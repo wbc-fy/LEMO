@@ -14,3 +14,7 @@ Thumbs.db
 
 # 截图用的浏览器配置(含隐私数据,不入库)
 .shots/edge-profile/
+
+# 浏览器截图工具产生的临时数据
+.shots/edge-profile/
+.shots$name.png
