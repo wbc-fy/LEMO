@@ -1,0 +1,166 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 全局可调参数配置
+ * 依据：两份文档中所有"可调整/待验证"的业务参数集中在此，
+ *       修改行为只需改这个文件，不必翻找页面代码。
+ * ============================================================
+ */
+import type { CabinetStatus, OrgKind } from "./types";
+
+/* ---------- 站点信息 ---------- */
+export const siteConfig = {
+  name: "乐模",
+  en: "LEMO",
+  slogan: "3D 真实预拼装 × 个人数字展柜",
+} as const;
+
+/* ---------- 底部导航：五位布局（向小红书看齐） ----------
+   首页 / 预拼装 / 发布（中央红色 + 按钮）/ 展柜 / 我
+   展柜是双核心功能之一，占据原消息位并常驻高亮突出；
+   消息入口收进顶栏铃铛与「我的」菜单（/notifications）。
+   收藏集功能整体暂存：代码保留，入口移除。 */
+export const navItems = [
+  { key: "home", label: "首页", href: "/", icon: "home" },
+  { key: "build", label: "预拼装", href: "/build", icon: "build" },
+  { key: "publish", label: "发布", href: "/publish", icon: "publish" },
+  { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
+  { key: "me", label: "我", href: "/me", icon: "me" },
+] as const;
+
+/** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航） */
+export const fullscreenRoutePrefixes = ["/build/"] as const;
+
+/** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
+export const fullscreenExactRoutes = ["/publish"] as const;
+
+/** 判断某路径是否需要全屏（隐藏底部导航）；/build 列表页保留导航 */
+export function isFullscreenRoute(pathname: string): boolean {
+  if (!pathname) return false;
+  if ((fullscreenExactRoutes as readonly string[]).includes(pathname)) return true;
+  return fullscreenRoutePrefixes.some(
+    (prefix) => pathname.startsWith(prefix) && pathname !== "/build"
+  );
+}
+
+/* ---------- 首页二级标签（小红书命名：发现/论坛/官方，位置固定） ---------- */
+export const homeTabs = [
+  { key: "plaza", label: "发现" },
+  { key: "forum", label: "论坛" },
+  { key: "official", label: "官方" },
+] as const;
+
+/* ---------- 论坛板块（规划 §05.1 初始分区） ---------- */
+export const forumBoards = [
+  "作品展示",
+  "制作交流",
+  "模型讨论",
+  "堆积收藏",
+  "求助问答",
+] as const;
+
+/** 帖子排序方式 */
+export const postSorts = [
+  { key: "lastReply", label: "最新回复" },
+  { key: "newest", label: "最新发布" },
+] as const;
+
+/* ---------- 数字展柜 ---------- */
+
+/** 藏品状态展示元数据：文案 + 视觉（不只靠颜色，均有文字标签） */
+export const cabinetStatusMeta: Record<
+  CabinetStatus,
+  { label: string; tone: "neutral" | "warning" | "success" | "info" }
+> = {
+  stash: { label: "堆积", tone: "neutral" },
+  building: { label: "制作中", tone: "warning" },
+  done: { label: "完成", tone: "success" },
+  sealed: { label: "未开封", tone: "info" },
+  display: { label: "展示中", tone: "success" },
+};
+
+/** 展柜主分区标签（收藏集分区暂时下线：功能保留在代码中，入口移除） */
+export const cabinetSections = [
+  { key: "physical", label: "实体收藏" },
+  { key: "virtual", label: "虚拟收藏" },
+] as const;
+
+/** 实体收藏内的状态筛选 */
+export const cabinetStatusFilters: { key: CabinetStatus | "all"; label: string }[] = [
+  { key: "all", label: "全部" },
+  { key: "stash", label: "堆积" },
+  { key: "building", label: "制作中" },
+  { key: "done", label: "完成" },
+  { key: "sealed", label: "未开封" },
+  { key: "display", label: "展示中" },
+];
+
+/** 展柜布局（规范 §07.2：切换布局不改变藏品数据） */
+export const cabinetLayouts = [
+  { key: "grid", label: "标准网格", icon: "grid" },
+  { key: "gallery", label: "精选画廊", icon: "gallery" },
+  { key: "compact", label: "紧凑陈列", icon: "rows" },
+] as const;
+
+/* ---------- 3D 预拼装工作台 ---------- */
+export const buildConfig = {
+  /** 播放速度档位（规范 §06.2：1×/2×/4×） */
+  speeds: [1, 2, 4],
+  /** 快速模式自动播放的基础步进间隔（毫秒），实际间隔 = 基础值 / 速度 */
+  baseStepIntervalMs: 2600,
+  /** 型号品类筛选（规划 §01：初期重点圈层） */
+  categories: ["全部", "高达/机甲", "手办/雕像", "军事", "汽车", "原创"] as const,
+  /** 会话存档 localStorage 键前缀（退出前自动保存、断点恢复） */
+  sessionStoragePrefix: "lemo.build.session.",
+  /** 进度列表（继续上次进度）使用的键 */
+  indexStorageKey: "lemo.build.sessions",
+} as const;
+
+/* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
+export const storageKeys = {
+  /** 用户自行添加的实体藏品 */
+  addedModels: "lemo.cabinet.added",
+  /** 藏品录入草稿（表单容错：网络失败/中断保留未提交内容） */
+  addItemDraft: "lemo.cabinet.addItemDraft",
+  /** 预拼装完成生成的虚拟收藏 */
+  virtualCollectibles: "lemo.cabinet.virtual",
+  /** 用户创建的收藏集 */
+  userSets: "lemo.cabinet.userSets",
+  /** 收藏集编辑器草稿 */
+  setEditorDraft: "lemo.cabinet.setEditorDraft",
+  /** 展柜布局偏好 */
+  cabinetLayout: "lemo.cabinet.layout",
+  /** 帖子点赞记录（喜欢） */
+  likedPosts: "lemo.posts.liked",
+  /** 帖子收藏记录（我的收藏） */
+  favoritedPosts: "lemo.posts.favorited",
+  /** 本机发布的帖子（演示闭环：发布后首页客户端合并展示） */
+  localPosts: "lemo.posts.local",
+} as const;
+
+/* ---------- 功能开关（规范 §08.2 广告规则等策略集中管理） ---------- */
+export const featureFlags = {
+  /** 发现广场可投放品牌广告（必须带"广告/赞助"标识） */
+  plazaAds: true,
+  /** 论坛不插商业广告 —— 文档硬性要求，保持 false */
+  forumAds: false,
+  /** 3D 工作台不插入营销弹窗 —— 文档硬性要求，保持 false */
+  workbenchAds: false,
+  /** 广场广告插入位置（第 N 张卡片后） */
+  adInsertIndex: 2,
+} as const;
+
+/* ---------- 官方身份类型文案（规范 §05.3） ---------- */
+export const orgKindMeta: Record<OrgKind, { label: string; icon: string }> = {
+  brand: { label: "模型厂商", icon: "🏭" },
+  shop: { label: "经销店铺", icon: "🏪" },
+  studio: { label: "涂装工作室", icon: "🎨" },
+  event: { label: "活动机构", icon: "🎪" },
+};
+
+/* ---------- 数据访问层参数 ---------- */
+export const apiConfig = {
+  /** 模拟网络延迟（毫秒）；接真实后端后可移除。设为 0 关闭。 */
+  mockLatencyMs: 250,
+  /** 后端 API 基础地址（预留：接入后端时在此统一配置） */
+  baseUrl: "/api",
+} as const;

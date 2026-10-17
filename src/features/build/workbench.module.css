@@ -1,0 +1,336 @@
+/**
+ * 3D 工作台专属样式（CSS Module，避免污染全局）
+ * 布局依据规范 §06.2：顶部 48–56px / 中间主视窗 / 底部控制条 / 底部抽屉
+ * 桌面端（≥1200px）抽屉改为右侧分栏（规范 §03.3：工作台可以使用左右分栏）
+ */
+
+/* 全屏容器：占满视口，纵向三段式 */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--lemo-bg);
+  overflow: hidden;
+}
+
+/* ---------- 顶部栏 ---------- */
+.topbar {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  background: var(--lemo-surface);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.topbarTitle {
+  font-weight: 700;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40vw;
+}
+.savedTip {
+  font-size: 12px;
+  color: var(--lemo-success);
+  white-space: nowrap;
+  transition: opacity 0.4s ease;
+}
+
+/* ---------- 主列（视窗 + 控制条）：移动端纵向充满剩余高度 ---------- */
+.mainCol {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 中间主视窗：浅灰 3D 工作台 + 网格背景 ---------- */
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, #ffffff 0%, #eef1f5 58%, #e2e7ee 100%);
+}
+/* 工作台网格线（示意 3D 场景地面） */
+.viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(102, 112, 133, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(102, 112, 133, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  pointer-events: none;
+}
+
+/* 视窗角标：当前零件编号 / 水口开关（标注对齐零件而非固定屏幕坐标） */
+.viewportHud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 3;
+}
+.viewportHud > * {
+  pointer-events: auto;
+}
+
+/* ---------- 零件块（空壳 Demo：以定位色块模拟装配状态） ---------- */
+.part {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 8px;
+  border: 1.5px solid rgba(32, 41, 56, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(32, 41, 56, 0.75);
+  cursor: pointer;
+  transition: left 0.45s ease, top 0.45s ease, opacity 0.3s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+/* 未安装的"幽灵"零件：虚线半透明（当前步骤待装） */
+.partGhost {
+  opacity: 0.35;
+  border-style: dashed;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.5; }
+}
+/* 选中零件：主蓝描边高亮（点击零件高亮，放大不丢失选择） */
+.partSelected {
+  border-color: var(--lemo-primary);
+  box-shadow: 0 0 0 3px var(--lemo-primary-soft), 0 4px 14px rgba(46, 101, 207, 0.35);
+  z-index: 2;
+}
+
+/* 水口标记点：叠加在对应零件上（对齐零件，非固定屏幕坐标） */
+.gateDot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--lemo-warning);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* 选中零件信息浮层（视窗底部） */
+.infoPanel {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 4;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--lemo-border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--lemo-shadow-soft);
+  max-height: 38%;
+  overflow-y: auto;
+}
+
+/* ---------- 底部控制条 ---------- */
+.controlBar {
+  flex: none;
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  padding: 8px 12px calc(8px + var(--lemo-bottom-safe));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 5;
+}
+.progressRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--lemo-text-secondary);
+}
+/* 步骤时间轴：可拖动跳转，恢复前置步骤正确状态（§06.4 状态跳转） */
+.timeline {
+  flex: 1;
+  accent-color: var(--lemo-primary);
+  height: 28px; /* 保证触控高度 */
+}
+.controlsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ctlBtn {
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: var(--lemo-surface-soft);
+  font-size: 17px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lemo-text);
+}
+.ctlBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ctlBtnPrimary {
+  background: var(--lemo-primary);
+  color: #fff;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.ctlChip {
+  /* 行内弹性 + 不换行：容纳"线性图标 + 文字"单行排布 */
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--lemo-text-secondary);
+}
+.ctlChipActive {
+  background: var(--lemo-primary-soft);
+  border-color: transparent;
+  color: var(--lemo-primary);
+}
+
+/* ---------- 底部抽屉 ---------- */
+.drawer {
+  flex: none;
+  max-height: 42dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--lemo-shadow-sheet);
+  z-index: 6;
+}
+.drawerTabs {
+  flex: none;
+  display: flex;
+  border-bottom: 1px solid var(--lemo-border);
+}
+.drawerTab {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.drawerTabActive {
+  color: var(--lemo-primary);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--lemo-primary);
+}
+.drawerBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px calc(10px + var(--lemo-bottom-safe));
+}
+.rowItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+}
+.rowItem:active {
+  background: var(--lemo-surface-soft);
+}
+.rowItemActive {
+  background: var(--lemo-primary-soft);
+}
+
+/* ---------- 完成庆祝浮层 ---------- */
+.completeOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(247, 248, 250, 0.88);
+  backdrop-filter: blur(4px);
+}
+.completeCard {
+  width: min(88vw, 340px);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: 20px;
+  box-shadow: var(--lemo-shadow-soft);
+  padding: 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---------- 桌面端：抽屉改为右侧分栏（≥1200px） ---------- */
+@media (min-width: 1200px) {
+  .wrap {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .topbar {
+    width: 100%;
+  }
+  .mainCol {
+    height: calc(100dvh - 52px);
+    flex: 1;
+  }
+  .drawer {
+    width: 340px;
+    flex: none;
+    max-height: none;
+    height: calc(100dvh - 52px);
+    border-radius: 0;
+    border-top: none;
+    border-left: 1px solid var(--lemo-border);
+    box-shadow: none;
+  }
+}

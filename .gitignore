@@ -1,0 +1,16 @@
+# 依赖与构建产物
+/node_modules
+/.next
+/out
+next-env.d.ts
+*.tsbuildinfo
+
+# 环境变量（防止密钥入库）
+.env*
+
+# 系统与编辑器杂项
+.DS_Store
+Thumbs.db
+
+# 截图用的浏览器配置(含隐私数据,不入库)
+.shots/edge-profile/

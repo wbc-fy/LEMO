@@ -1,0 +1,324 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 全局数据类型定义
+ * 依据：《产品功能规划 V1.0》§08 数据关系与系统约束
+ * 核心对象：User / Organization / OwnedModel / Collection(收藏集) /
+ *           Post / BuildModel / Runner / Part / Gate(水口) /
+ *           AssemblyStep / BuildSession / Achievement / VirtualCollectible
+ *
+ * 后端对接说明：
+ *   本文件是前端唯一的数据契约。后端接口就绪后，可直接以此文件
+ *   为准约定 JSON 结构（或由 OpenAPI 自动生成替换），调用方无需改动。
+ * ============================================================
+ */
+
+/* ---------- 通用 ---------- */
+
+/**
+ * 封面占位样式。
+ * 首版不依赖外部图片服务：用「渐变色 + emoji」渲染封面，
+ * 保证弱网/离线环境下不破图（规范 §04.2 离线/弱网要求）。
+ * 接入真实图片后，可在此基础上增加 url 字段并优先展示。
+ */
+export interface CoverStyle {
+  /** 渐变起止色 [起, 止] */
+  gradient: [string, string];
+  /** 封面中心展示的 emoji（可选） */
+  emoji?: string;
+}
+
+/** 数据精度标识：未核实的数据不能标成"精确"（规范 §06.4 数据置信度） */
+export type DataIntegrity = "verified" | "beta";
+
+/* ---------- 用户与组织 ---------- */
+
+export interface User {
+  id: string;
+  /** 公开主页地址句柄：/u/[handle] */
+  handle: string;
+  name: string;
+  avatar: CoverStyle;
+  bio?: string;
+  /** 是否官方认证身份（认证=身份核验，不代表质量担保） */
+  verified?: boolean;
+  stats: {
+    collections: number;  // 实体藏品数
+    virtual: number;      // 虚拟收藏数（与实体严格区分，不合并计算）
+    sets: number;         // 收藏集数
+    posts: number;        // 帖子数
+    following: number;    // 关注数（个人主页展示，向小红书看齐）
+    followers: number;    // 关注者数
+  };
+}
+
+/** 官方身份类型（规范 §05.3：厂商/店铺/工作室/活动机构统一进入官方分区） */
+export type OrgKind = "brand" | "shop" | "studio" | "event";
+
+export interface Organization {
+  id: string;
+  /** 官方主页地址：/official/[slug] */
+  slug: string;
+  name: string;
+  kind: OrgKind;
+  /** 是否已通过人工身份核验 */
+  verified: boolean;
+  intro: string;
+  cover: CoverStyle;
+  /** 新品发布 / 公告 */
+  announcements?: { title: string; date: string }[];
+}
+
+/* ---------- 论坛与广场 ---------- */
+
+/** 帖子形态：图文帖 / 纯文字帖（规范 §05.1） */
+export type PostKind = "gallery" | "text";
+
+export interface PostComment {
+  id: string;
+  authorName: string;
+  text: string;
+  time: string;
+}
+
+/**
+ * 帖子。
+ * 广场与论坛共用同一帖子 ID / 点赞 / 评论数据（规范 §08.1 双渠道分发，
+ * 广场只是精选展示层，不重复创建独立内容）。
+ */
+export interface Post {
+  id: string;
+  /** 所属板块（见 config.forumBoards） */
+  board: string;
+  kind: PostKind;
+  title: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: CoverStyle;
+  time: string;
+  /** 最近回复时间（用于"最新回复"排序） */
+  lastReplyTime: string;
+  likes: number;
+  views: number;
+  excerpt?: string;
+  covers: CoverStyle[];
+  tags: string[];
+  comments: PostComment[];
+  /** 是否为商业广告帖：仅广场可出现，必须带"广告/赞助"标识（规范 §08.2） */
+  isAd?: boolean;
+  adLabel?: "广告" | "赞助";
+  /** 关联的可预拼装型号（打通「浏览→发现模型→预拼装」行动闭环） */
+  linkedModelId?: string;
+  /** 关联的收藏集（帖子可关联藏品或收藏集，规划 §08） */
+  linkedSetIds?: string[];
+  /** 是否被广场精选 */
+  featured?: boolean;
+}
+
+/** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */
+export interface AdSlot {
+  id: string;
+  title: string;
+  brand: string;
+  cover: CoverStyle;
+  label: "广告" | "赞助";
+}
+
+/* ---------- 消息通知（小红书式互动消息） ---------- */
+
+/** 消息类型：赞 / 收藏 / 关注 / 评论 / 系统 */
+export type NotificationKind = "like" | "favorite" | "follow" | "comment" | "system";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  /** 触发消息的用户（系统消息可为空） */
+  actorName?: string;
+  actorAvatar?: CoverStyle;
+  /** 消息正文（如"赞了你的笔记"） */
+  text: string;
+  time: string;
+  /** 关联帖子（点击跳转详情） */
+  postId?: string;
+}
+
+/* ---------- 数字展柜 ---------- */
+
+/**
+ * 藏品状态：
+ *  - 拼装模型：stash 堆积 / building 制作中 / done 完成（规范 §04.1）
+ *  - 成品手办等品类：sealed 未开封 / display 展示中
+ */
+export type CabinetStatus = "stash" | "building" | "done" | "sealed" | "display";
+
+/** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
+export interface OwnedModel {
+  id: string;
+  ownerId: string;
+  modelName: string;
+  brand?: string;
+  status: CabinetStatus;
+  cover: CoverStyle;
+  /** 入库时间（ISO 字符串） */
+  addedAt: string;
+  /** 同型号盒数（批量入库仍为独立记录，这里用于合并显示） */
+  boxes: number;
+  /** 制作进度 0–100（building 状态使用） */
+  progress?: number;
+  note?: string;
+  /** 制作日志入口（规范 §07.1 制作中具备进度和日志入口） */
+  buildLog?: string[];
+}
+
+/** 虚拟收藏：预拼装完成获得，独立统计，不冒充实体拥有（规范 §07.1） */
+export interface VirtualCollectible {
+  id: string;
+  ownerId: string;
+  modelName: string;
+  modelId: string;
+  /** 完成方式：快速体验 / 自由完成 */
+  mode: "quick" | "free";
+  completedAt: string;
+  cover: CoverStyle;
+  achievementIds: string[];
+}
+
+/** 收藏集内容块类型（规范 §04.2：标题/段落/藏品组/横幅/分隔线，纵向模块编排）
+ *  wishlist：心愿单 —— 期望拥有但尚未入柜的模型（与已拥有藏品同集编排） */
+export type BlockKind = "title" | "paragraph" | "models" | "wishlist" | "banner" | "divider";
+
+/**
+ * 心愿条目：收藏集中"期望拥有的模型"。
+ * 采用快照内嵌（名称+封面+备注）而非 ID 引用：
+ * 心愿对象尚不属于用户，是记录当下意愿的快照，商品库变化不影响已发布内容。
+ */
+export interface WishItem {
+  id: string;
+  modelName: string;
+  brand?: string;
+  cover: CoverStyle;
+  /** 心愿理由/备注（选填，如"等再版"、"年终奖奖励自己"） */
+  note?: string;
+}
+
+export interface CollectionBlock {
+  id: string;
+  kind: BlockKind;
+  /** 标题/段落文本 */
+  text?: string;
+  /** 藏品组：引用藏品 ID（引用而非重复上传，底层藏品数据唯一） */
+  modelIds?: string[];
+  /** 心愿单：期望拥有的模型快照列表 */
+  wishes?: WishItem[];
+  /** 横幅封面 */
+  cover?: CoverStyle;
+}
+
+/** 收藏集：展柜内部创作功能，非独立一级模块（规范 §04.2） */
+export interface CollectionSet {
+  id: string;
+  ownerId: string;
+  ownerHandle: string;
+  title: string;
+  subtitle?: string;
+  cover: CoverStyle;
+  blocks: CollectionBlock[];
+  updatedAt: string;
+  isPublic: boolean;
+}
+
+/* ---------- 3D 预拼装（Build Lab） ---------- */
+
+/** 水口（Gate）：零件上的浇口位置标注 */
+export interface Gate {
+  id: string;
+  /** 位置描述（如"左侧边缘中部"）；精确坐标由三维资产提供 */
+  position: string;
+}
+
+/** 零件：具备真实板件编号（如 A12），水口列表，以及空壳 Demo 用的视口百分比坐标 */
+export interface Part {
+  id: string;
+  /** 真实板件编号，如 A12（规范 §06.4 点击零件显示编号） */
+  code: string;
+  name: string;
+  runnerId: string;
+  gates: Gate[];
+  /** 装配后在视口中的百分比位置 {x: 0–100, y: 0–100}，供空壳演示布局 */
+  position: { x: number; y: number };
+  /** 演示用零件块尺寸（px）与颜色 */
+  size?: { w: number; h: number };
+  color?: string;
+}
+
+/** 板件（Runner）：一组零件的载体 */
+export interface Runner {
+  id: string;
+  code: string;
+  name: string;
+  partIds: string[];
+}
+
+/** 装配步骤：每一步具备可重现的装配快照（规范 §06.4 状态跳转） */
+export interface AssemblyStep {
+  id: string;
+  index: number;
+  title: string;
+  /** 本步骤安装的零件 ID 列表 */
+  partIds: string[];
+  /** 操作提示（如"注意水口修整位置"） */
+  hint?: string;
+  /** 是否关键步骤（跳过时仍需更新实际装配状态） */
+  isKey?: boolean;
+}
+
+/** 型号列表页使用的摘要信息 */
+export interface BuildModelSummary {
+  id: string;
+  name: string;
+  series: string;
+  /** 品类（高达/拼装机甲、手办/雕像……见 config.buildCategories） */
+  category: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  cover: CoverStyle;
+  /** 数据精度：verified 已验证 / beta 测试版（未核实不标精确） */
+  integrity: DataIntegrity;
+  /** 预计快速体验分钟数：有验证数据才显示（规范 §05.2） */
+  estQuickMinutes?: number;
+  partsCount: number;
+  stepsCount: number;
+}
+
+/** 型号完整资料包（规划 §03.3：版本/授权记录、板件、零件标号、水口、步骤依赖等） */
+export interface BuildModelDetail extends BuildModelSummary {
+  /** 数据来源与授权说明（工作台"更多"中可查看） */
+  sourceNote: string;
+  runners: Runner[];
+  parts: Part[];
+  steps: AssemblyStep[];
+}
+
+/** 拼装会话状态：记录特定用户、模型版本、步骤状态与跳过情况（规划 §08） */
+export interface BuildSessionState {
+  modelId: string;
+  /** 当前已完成到的步骤序号（0 表示未开始） */
+  stepIndex: number;
+  speed: number;
+  mode: "quick" | "free";
+  /** 跳过过的步骤 ID（跳过也要更新实际装配状态） */
+  skippedStepIds?: string[];
+  completedAt?: string;
+  updatedAt: string;
+}
+
+/** 成就（完成徽章等） */
+export interface Achievement {
+  id: string;
+  name: string;
+  desc: string;
+  icon: string;
+}
+
+/* ---------- 展柜展示 ---------- */
+
+/** 展柜布局样式（规范 §07.2：标准网格 / 精选画廊 / 紧凑陈列，切换不改数据） */
+export type CabinetLayout = "grid" | "gallery" | "compact";

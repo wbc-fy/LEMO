@@ -1,0 +1,154 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 全局基础样式（重置 + 通用布局工具类）
+ * 依据：《LEMO UI/UX 前端设计规范 V1.0》§01 产品体验原则、§09 可用性
+ * ============================================================
+ */
+@import "./tokens.css";
+
+/* ---------- 重置 ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%; /* 防止横屏时字号被放大 */
+}
+
+body {
+  font-family: var(--lemo-font-family);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.55;
+  color: var(--lemo-text);
+  background: var(--lemo-bg);
+  /* 移动端点击高亮去除，观感更接近原生 */
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+/* 无障碍：仅供读屏器可见的文本（规范 §09.1 键盘/读屏要求） */
+.lm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 尊重系统"减少动态效果"偏好（规范 §09.1） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- 页面骨架 ---------- */
+/* 主内容区：底部留出导航高度 + 安全区，避免内容被遮挡 */
+.lm-main {
+  min-height: 100dvh;
+  padding-bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-space-4));
+}
+
+/* 页面容器：移动端全宽 + 侧边距；桌面端居中限宽（规范 §03.3） */
+.lm-page {
+  max-width: var(--lemo-page-max);
+  margin: 0 auto;
+  padding: var(--lemo-space-4) var(--lemo-page-gutter);
+}
+
+/* 工作台等全屏页面：不需要底部留白 */
+.lm-main--fullscreen {
+  padding-bottom: 0;
+}
+
+/* 桌面端（≥960px）：底部导航隐藏、改用顶栏，底部留白相应收紧 */
+@media (min-width: 960px) {
+  .lm-main {
+    padding-bottom: var(--lemo-space-6);
+  }
+}
+
+/* ---------- 通用工具类 ---------- */
+.lm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+
+.lm-row--between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+
+.lm-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+}
+
+/* 文本截断：单行 / 两行（规范：卡片标题最多 2 行） */
+.lm-ellipsis-1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-ellipsis-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lm-muted {
+  color: var(--lemo-text-secondary);
+}
+.lm-meta {
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+
+/* 分区标题行（如"精选收藏集"） */
+.lm-section-title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  line-height: 1.35;
+}
+/* 小尺寸分区标题（侧边栏等紧凑容器）：加在 SectionHeader 外层容器上 */
+.lm-section-title--sm .lm-section-title {
+  font-size: 15px;
+}

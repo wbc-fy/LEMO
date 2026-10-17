@@ -1,0 +1,73 @@
+/**
+ * 玩家公开主页（路由 /u/[handle]，向小红书看齐）
+ * 结构：资料头（头像/昵称/LEMO号/简介/数据行/关注按钮）+「笔记 / 喜欢」标签瀑布流。
+ * 收藏集与展柜功能暂时下线：展柜管理入口保留在 /cabinet（「我的」菜单进入）。
+ */
+import { notFound } from "next/navigation";
+import Cover from "@/components/ui/Cover";
+import TopBar from "@/components/ui/TopBar";
+import FollowButton from "@/features/profile/FollowButton";
+import ProfileTabs from "@/features/profile/ProfileTabs";
+import { getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { CURRENT_USER_ID } from "@/lib/mock";
+import { formatCount } from "@/lib/utils";
+
+interface Props {
+  params: Promise<{ handle: string }>;
+}
+
+export default async function UserProfilePage({ params }: Props) {
+  const { handle } = await params;
+  const user = await getUserByHandle(handle);
+  if (!user) notFound();
+
+  /* TA 的笔记与公开喜欢（并行取数） */
+  const [notes, likes] = await Promise.all([
+    getPostsByAuthor(user.id),
+    getPublicLikes(user.id),
+  ]);
+
+  /* 获赞与收藏总数：以笔记获赞合计近似（mock 无独立收藏计数） */
+  const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
+  const isSelf = user.id === CURRENT_USER_ID;
+
+  return (
+    <>
+      <TopBar title={user.name} showBack />
+      <div className="lm-page" style={{ maxWidth: 960 }}>
+        {/* ---- 资料头（小红书式：白底面板） ---- */}
+        <section className="lm-panel" style={{ padding: 20, marginBottom: 16 }}>
+          <div className="lm-row" style={{ gap: 16, alignItems: "flex-start" }}>
+            <div style={{ width: 72, height: 72, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
+              <Cover cover={user.avatar} height={72} emojiSize={34} />
+            </div>
+            <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
+              <div className="lm-row" style={{ gap: 6 }}>
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
+                {user.verified ? <span className="lm-badge lm-badge--info">已认证</span> : null}
+              </div>
+              <span className="lm-meta">LEMO号：{user.handle}</span>
+              {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}
+            </div>
+            <FollowButton isSelf={isSelf} />
+          </div>
+          {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布） */}
+          <div className="lm-row" style={{ gap: 24, marginTop: 16 }}>
+            <span className="lm-meta">
+              关注 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.following ?? 0)}</b>
+            </span>
+            <span className="lm-meta">
+              粉丝 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.followers)}</b>
+            </span>
+            <span className="lm-meta">
+              获赞与收藏 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
+            </span>
+          </div>
+        </section>
+
+        {/* ---- 笔记 / 喜欢 标签瀑布流 ---- */}
+        <ProfileTabs notes={notes} likes={likes} />
+      </div>
+    </>
+  );
+}
