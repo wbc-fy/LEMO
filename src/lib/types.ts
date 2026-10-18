@@ -144,11 +144,15 @@ export interface AppNotification {
 /* ---------- 数字展柜 ---------- */
 
 /**
- * 藏品状态：
- *  - 拼装模型：stash 堆积 / building 制作中 / done 完成（规范 §04.1）
- *  - 成品手办等品类：sealed 未开封 / display 展示中
+ * 藏品状态（v0.3.0 四值枚举，收藏展示居首位）：
+ *  - display 收藏展示：陈列展示的收藏成品（含未开封盒绘陈列的典藏版）
+ *  - reserved 预定中：已预订/预定，尚未到货
+ *  - stash 堆积中：已到货入库，未开工或拼装进行中
+ *  - done 已完成：拼装完成
+ * 兼容：旧五值枚举存量数据按 building(制作中)→stash、sealed(未开封)→display 归一，
+ *   入口统一走 schemas.ts normalizeCabinetStatus；远程旧行由 backend/pb_migrations 迁移。
  */
-export type CabinetStatus = "stash" | "building" | "done" | "sealed" | "display";
+export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
@@ -162,7 +166,9 @@ export interface OwnedModel {
   addedAt: string;
   /** 同型号盒数（批量入库仍为独立记录，这里用于合并显示） */
   boxes: number;
-  /** 制作进度 0–100（building 状态使用） */
+  /** 入手价格（元，选填；用于"按入手价格排序"与详情展示） */
+  price?: number;
+  /** 制作进度 0–100（兼容字段：旧"制作中"藏品并入堆积中后仍保留进度） */
   progress?: number;
   note?: string;
   /** 制作日志入口（规范 §07.1 制作中具备进度和日志入口） */
@@ -330,3 +336,9 @@ export interface Achievement {
 
 /** 展柜布局样式（规范 §07.2：标准网格 / 精选画廊 / 紧凑陈列，切换不改数据） */
 export type CabinetLayout = "grid" | "gallery" | "compact";
+
+/** 实体收藏排序字段（展柜右上角 chips：录入时间 / 入手价格） */
+export type CabinetSortKey = "addedAt" | "price";
+
+/** 排序方向（点选中的排序字段翻转升/降序） */
+export type CabinetSortDir = "asc" | "desc";

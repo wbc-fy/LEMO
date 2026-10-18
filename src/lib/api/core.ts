@@ -104,7 +104,7 @@ async function rowByLegacyId(
 /* 约定：可选字段一律补默认值（空串/空数组/0/true），PB 列不接受 undefined；
    legacyId 恒为前端稳定 ID，读取端经 withId 映射回 id（规范 §04.2）。 */
 
-/** 实体藏品 → PB 行：brand/note 空串兜底、boxes 默认 1、progress/buildLog 允许 null */
+/** 实体藏品 → PB 行：brand/note 空串兜底、boxes 默认 1、price/progress/buildLog 允许 null */
 function serializeOwnedModel(m: OwnedModel): Row {
   return {
     legacyId: m.id,
@@ -115,6 +115,7 @@ function serializeOwnedModel(m: OwnedModel): Row {
     cover: m.cover,
     addedAt: m.addedAt,
     boxes: m.boxes ?? 1,
+    price: m.price ?? null,
     progress: m.progress ?? null,
     note: m.note ?? "",
     buildLog: m.buildLog ?? null,

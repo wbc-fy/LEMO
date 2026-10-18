@@ -11,13 +11,15 @@
  *     （机甲蓝 / 军模土黄 / GK 红 / 舰船靛蓝），与帖子 mock 的封面同源同风格；
  *   时间字段 —— addedAt/completedAt/updatedAt 均为带 +08:00 时区的 ISO 8601，
  *     取值围绕演示叙事时间线 2026 年 2–10 月铺排，保证"最近添加"排序有层次；
- *   status —— 五值枚举（done/building/stash/sealed/display）每组数据都尽量覆盖，
- *     供展柜状态筛选与进度条两种形态的 UI 演示。
+ *   status —— 四值枚举（display 收藏展示/reserved 预定中/stash 堆积中/done 已完成，
+ *     收藏展示居首）每组数据都尽量覆盖，供展柜状态筛选与进度条两种形态的 UI 演示
+ *     （旧"制作中"存量并入堆积中，progress 字段保留）；
+ *   price —— 入手价格（元）梯度分布（89–999），供"按入手价格排序"演示。
  */
 import type { CollectionSet, OwnedModel, VirtualCollectible } from "../types";
 import { CURRENT_USER_ID } from "./users";
 
-/* ---------- 实体藏品（当前用户 u1）：10 条覆盖五种状态，om3 为同型号两盒的多盒用例 ---------- */
+/* ---------- 实体藏品（当前用户 u1）：11 条覆盖四种状态，om3 为同型号两盒的多盒用例、om11 为预定中用例 ---------- */
 export const mockOwnedModels: OwnedModel[] = [
   {
     id: "om1",
@@ -28,6 +30,7 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#1e3a8a", "#60a5fa"], emoji: "🤖" },
     addedAt: "2026-08-02T10:00:00+08:00",
     boxes: 1,
+    price: 299,
     note: "素组完成，水口二次剪法处理，肩部接缝打磨。",
     buildLog: ["2026-09-20 开盒检查板件", "2026-10-01 躯干完成", "2026-10-14 全部完成并拍照"],
   },
@@ -36,10 +39,11 @@ export const mockOwnedModels: OwnedModel[] = [
     ownerId: CURRENT_USER_ID,
     modelName: "沙漠巡逻坦克 Type-7",
     brand: "军模老厂",
-    status: "building",
+    status: "stash",
     cover: { gradient: ["#78350f", "#d97706"], emoji: "🛞" },
     addedAt: "2026-09-10T10:00:00+08:00",
     boxes: 1,
+    price: 189,
     progress: 45,
     note: "底盘已拼装，等待旧化教程更新后继续。",
     buildLog: ["2026-10-05 底盘与悬挂完成", "2026-10-12 车体上装甲 45%"],
@@ -53,6 +57,7 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#0c4a6e", "#38bdf8"], emoji: "🔱" },
     addedAt: "2026-09-28T10:00:00+08:00",
     boxes: 2, // 同型号两盒：合并显示数量，也可逐件展开管理
+    price: 459,
     note: "限定版 ×2，一盒自拼一盒收藏。",
   },
   {
@@ -64,6 +69,7 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#7f1d1d", "#dc2626"], emoji: "🗡️" },
     addedAt: "2026-07-15T10:00:00+08:00",
     boxes: 1,
+    price: 680,
     note: "树脂件，需要整修气泡，暂缓开工。",
   },
   {
@@ -75,6 +81,7 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#991b1b", "#f87171"], emoji: "☄️" },
     addedAt: "2026-05-20T10:00:00+08:00",
     boxes: 1,
+    price: 259,
     note: "渗线+水贴，第一台认真做的机甲。",
   },
   {
@@ -82,10 +89,11 @@ export const mockOwnedModels: OwnedModel[] = [
     ownerId: CURRENT_USER_ID,
     modelName: "1/64 民用跑车 珠光白",
     brand: "车迷坊",
-    status: "building",
+    status: "stash",
     cover: { gradient: ["#334155", "#cbd5e1"], emoji: "🏎️" },
     addedAt: "2026-10-01T10:00:00+08:00",
     boxes: 1,
+    price: 89,
     progress: 20,
   },
   {
@@ -97,16 +105,18 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#475569", "#e2e8f0"], emoji: "🎿" },
     addedAt: "2026-06-18T10:00:00+08:00",
     boxes: 1,
+    price: 128,
   },
   {
     id: "om8",
     ownerId: CURRENT_USER_ID,
     modelName: "星海巡洋舰 典藏版",
     brand: "星河重工",
-    status: "sealed",
+    status: "display",
     cover: { gradient: ["#312e81", "#a5b4fc"], emoji: "🛸" },
     addedAt: "2026-04-02T10:00:00+08:00",
     boxes: 1,
+    price: 999,
     note: "典藏版未开封收藏，仅展示盒绘。",
   },
   {
@@ -118,6 +128,7 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#701a75", "#e879f9"], emoji: "🦾" },
     addedAt: "2026-03-08T10:00:00+08:00",
     boxes: 1,
+    price: 760,
     note: "成品手办，展示中。",
   },
   {
@@ -129,6 +140,19 @@ export const mockOwnedModels: OwnedModel[] = [
     cover: { gradient: ["#365314", "#84cc16"], emoji: "🌿" },
     addedAt: "2026-02-11T10:00:00+08:00",
     boxes: 1,
+    price: 158,
+  },
+  {
+    id: "om11",
+    ownerId: CURRENT_USER_ID,
+    modelName: "和风武士姬 1/7 预订版",
+    brand: "樱工房",
+    status: "reserved",
+    cover: { gradient: ["#831843", "#fbcfe8"], emoji: "🌸" },
+    addedAt: "2026-10-16T10:00:00+08:00",
+    boxes: 1,
+    price: 860,
+    note: "预订尾款已付，预计年底发货。",
   },
 ];
 
@@ -144,6 +168,7 @@ export const mockPublicModels: OwnedModel[] = [
     cover: { gradient: ["#7f1d1d", "#fca5a5"], emoji: "🗡️" },
     addedAt: "2026-09-30T10:00:00+08:00",
     boxes: 1,
+    price: 680,
   },
   {
     id: "pm2",
@@ -154,16 +179,18 @@ export const mockPublicModels: OwnedModel[] = [
     cover: { gradient: ["#9d174d", "#f9a8d4"], emoji: "🌸" },
     addedAt: "2026-08-08T10:00:00+08:00",
     boxes: 1,
+    price: 860,
   },
   {
     id: "pm3",
     ownerId: "u3",
     modelName: "蒸汽朋克飞空艇",
     brand: "黄铜社",
-    status: "building",
+    status: "stash",
     cover: { gradient: ["#713f12", "#fcd34d"], emoji: "🎈" },
     addedAt: "2026-10-02T10:00:00+08:00",
     boxes: 1,
+    price: 520,
     progress: 60,
   },
   {
@@ -175,6 +202,7 @@ export const mockPublicModels: OwnedModel[] = [
     cover: { gradient: ["#0c4a6e", "#7dd3fc"], emoji: "🔱" },
     addedAt: "2026-09-15T10:00:00+08:00",
     boxes: 1,
+    price: 459,
   },
   {
     id: "pm5",
@@ -185,6 +213,7 @@ export const mockPublicModels: OwnedModel[] = [
     cover: { gradient: ["#78350f", "#fbbf24"], emoji: "🛞" },
     addedAt: "2026-09-01T10:00:00+08:00",
     boxes: 1,
+    price: 189,
   },
 ];
 

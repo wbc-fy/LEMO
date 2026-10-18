@@ -9,6 +9,7 @@
  *   - types.ts 仍是唯一数据契约，本文件只负责"校验并归一化"。
  */
 import { z } from "zod";
+import type { CabinetStatus } from "./types";
 
 /** PB 空字符串 / null → undefined（前端为可选字段） */
 const textOpt = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().optional());
@@ -25,15 +26,30 @@ const coverDef = json(coverSchema).default({ gradient: ["#e6eaf0", "#f2f5f8"] })
 
 /* ---------- 数字展柜 ---------- */
 
+/**
+ * 旧状态值 → 新四值归一（映射规则单一来源）：
+ *   building(制作中)→stash(堆积中)、sealed(未开封)→display(收藏展示)。
+ * 消费点：本文件 zod 边界 / api/cabinet.ts 与 useCabinetData 的 localStorage
+ *   直读行 / AddItemSheet 草稿恢复；远程存量行由 backend/pb_migrations 同规则迁移。
+ * 缺省/未知值兜底为 stash（宁可归入堆积，也不整行丢弃）。
+ */
+export function normalizeCabinetStatus(v: unknown): CabinetStatus {
+  if (v === "building") return "stash";
+  if (v === "sealed") return "display";
+  if (v === "display" || v === "reserved" || v === "stash" || v === "done") return v;
+  return "stash";
+}
+
 export const ownedModelSchema = z.object({
   id: z.string(),
   ownerId: z.string(),
   modelName: z.string(),
   brand: textOpt,
-  status: z.enum(["stash", "building", "done", "sealed", "display"]),
+  status: z.preprocess(normalizeCabinetStatus, z.enum(["display", "reserved", "stash", "done"])),
   cover: coverDef,
   addedAt: z.string(),
   boxes: z.number().default(1),
+  price: numOpt,
   progress: numOpt,
   note: textOpt,
   buildLog: json(z.array(z.string())).optional(),

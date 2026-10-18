@@ -25,7 +25,16 @@ export const addItemFormSchema = z.object({
     .int("盒数需为整数")
     .min(1, "至少 1 盒")
     .max(99, "单次最多 99 盒"),
-  status: z.enum(["stash", "building", "done", "sealed", "display"]),
+  /** 入手价格（元，选填）：valueAsNumber 下清空输入为 NaN，放行后由提交侧归一为未填。
+   *  不用 preprocess —— 输入类型会变 unknown 与 useForm 泛型不匹配
+   *  （同下方 collectionSetFormSchema 的裁决注释） */
+  price: z
+    .union([
+      z.number().min(0, "价格不能为负数").max(9999999, "价格超出合理范围"),
+      z.nan(),
+    ])
+    .optional(),
+  status: z.enum(["display", "reserved", "stash", "done"]),
   coverIndex: z.number().int().min(0),
   /** 用户上传图的 dataURL 预览（objectURL 不持久，仅当次会话） */
   customCoverDataUrl: z.string().optional(),
@@ -39,6 +48,7 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
   name: "",
   brand: "",
   boxes: 1,
+  price: undefined,
   status: "stash",
   coverIndex: 0,
   customCoverDataUrl: undefined,

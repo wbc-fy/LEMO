@@ -24,6 +24,7 @@ import { useToast } from "@/components/ui/Toast";
 import { addOwnedModel } from "@/lib/api";
 import { cabinetStatusFilters, storageKeys } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
+import { normalizeCabinetStatus } from "@/lib/schemas";
 import type { CabinetStatus, CoverStyle, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
 import { clamp, uid } from "@/lib/utils";
@@ -69,7 +70,8 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded }: AddIte
     if (!open) return;
     const saved = draft.readDraft();
     if (saved) {
-      reset({ ...ADD_ITEM_DEFAULT, ...saved });
+      // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
+      reset({ ...ADD_ITEM_DEFAULT, ...saved, status: normalizeCabinetStatus(saved.status) });
       toast.show("已恢复上次未提交的草稿", "info");
     }
     // 仅在打开时执行一次
@@ -115,8 +117,9 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded }: AddIte
       cover,
       addedAt: new Date().toISOString(),
       boxes: clamp(Math.round(data.boxes), 1, 99), // 99 = 展柜统计行显示位数上限
+      // 入手价格（选填）：清空输入经 valueAsNumber 为 NaN，归一为未填
+      price: typeof data.price === "number" && !Number.isNaN(data.price) ? data.price : undefined,
       note: data.note || undefined, // zod 契约已 trim
-      progress: data.status === "building" ? 0 : undefined, // 制作中才有进度，初值 0
     };
     try {
       await addOwnedModel(newItem);
@@ -166,7 +169,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded }: AddIte
           {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
         </section>
 
-        {/* ---- 第三步：状态（五值枚举见 CabinetStatus 契约，四处硬编码同步） ---- */}
+        {/* ---- 第三步：状态（四值枚举见 CabinetStatus 契约，收藏展示居首） ---- */}
         <section className="lm-col" style={{ gap: 8 }}>
           <span className="lm-field__label">③ 状态</span>
           <ChipRow
@@ -187,7 +190,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded }: AddIte
             onClick={() => setValue("showMore", !showMore)}
             aria-expanded={showMore}
           >
-            {showMore ? "收起选填项 ▲" : "更多属性（品牌 / 盒数 / 备注）▼"}
+            {showMore ? "收起选填项 ▲" : "更多属性（品牌 / 盒数 / 入手价格 / 备注）▼"}
           </button>
           {showMore ? (
             <div className="lm-col" style={{ gap: 12 }}>
@@ -216,6 +219,21 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded }: AddIte
                   {...register("boxes", { valueAsNumber: true })}
                 />
                 {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
+              </div>
+              {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
+              <div className="lm-field">
+                <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>
+                <input
+                  id="item-price"
+                  className={`lm-input ${errors.price ? "lm-input--error" : ""}`}
+                  type="number"
+                  min={0}
+                  max={9999999}
+                  placeholder="如：299"
+                  aria-invalid={Boolean(errors.price)}
+                  {...register("price", { valueAsNumber: true })}
+                />
+                {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
               </div>
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-note">备注（选填）</label>

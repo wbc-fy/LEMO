@@ -108,7 +108,7 @@ export const mockPosts: Post[] = [
     lastReplyTime: "2026-10-15T20:41:00+08:00",
     likes: 243,
     views: 8923,
-    excerpt: "用乐模展柜把堆积/制作中/完成分了区，才发现自己囤了这么多。立个 flag：今年消化 5 盒！",
+    excerpt: "用乐模展柜把堆积中/已完成/收藏展示分了区，才发现自己囤了这么多。立个 flag：今年消化 5 盒！",
     covers: [
       { gradient: ["#14532d", "#4ade80"], emoji: "🗄️" },
       { gradient: ["#166534", "#86efac"], emoji: "📦" },

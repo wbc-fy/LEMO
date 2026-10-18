@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { CabinetStatus, OrgKind } from "./types";
+import type { CabinetSortKey, CabinetStatus, OrgKind } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -71,16 +71,16 @@ export const postSorts = [
 
 /* ---------- 数字展柜 ---------- */
 
-/** 藏品状态展示元数据：文案 + 视觉（不只靠颜色，均有文字标签） */
+/** 藏品状态展示元数据：文案 + 视觉（不只靠颜色，均有文字标签）
+ *  v0.3.0 四值枚举，键序 = 展示序（收藏展示居首位） */
 export const cabinetStatusMeta: Record<
   CabinetStatus,
   { label: string; tone: "neutral" | "warning" | "success" | "info" }
 > = {
-  stash: { label: "堆积", tone: "neutral" },
-  building: { label: "制作中", tone: "warning" },
-  done: { label: "完成", tone: "success" },
-  sealed: { label: "未开封", tone: "info" },
-  display: { label: "展示中", tone: "success" },
+  display: { label: "收藏展示", tone: "success" },
+  reserved: { label: "预定中", tone: "info" },
+  stash: { label: "堆积中", tone: "neutral" },
+  done: { label: "已完成", tone: "success" },
 };
 
 /** 展柜主分区标签（M4：收藏集入口恢复上线 —— 编辑器/公开页链路已完整） */
@@ -90,14 +90,19 @@ export const cabinetSections = [
   { key: "sets", label: "收藏集" },
 ] as const;
 
-/** 实体收藏内的状态筛选 */
+/** 实体收藏内的状态筛选（四值，收藏展示居首位） */
 export const cabinetStatusFilters: { key: CabinetStatus | "all"; label: string }[] = [
   { key: "all", label: "全部" },
-  { key: "stash", label: "堆积" },
-  { key: "building", label: "制作中" },
-  { key: "done", label: "完成" },
-  { key: "sealed", label: "未开封" },
-  { key: "display", label: "展示中" },
+  { key: "display", label: "收藏展示" },
+  { key: "reserved", label: "预定中" },
+  { key: "stash", label: "堆积中" },
+  { key: "done", label: "已完成" },
+];
+
+/** 实体收藏排序字段（展柜右上角；点选中的字段翻转升/降序，偏好持久化） */
+export const cabinetSorts: { key: CabinetSortKey; label: string }[] = [
+  { key: "addedAt", label: "录入时间" },
+  { key: "price", label: "入手价格" },
 ];
 
 /** 展柜布局（规范 §07.2：切换布局不改变藏品数据） */
@@ -135,6 +140,8 @@ export const storageKeys = {
   setEditorDraft: "lemo.cabinet.setEditorDraft",
   /** 展柜布局偏好 */
   cabinetLayout: "lemo.cabinet.layout",
+  /** 展柜实体收藏排序偏好（{ key: CabinetSortKey, dir: CabinetSortDir }） */
+  cabinetSort: "lemo.cabinet.sort",
   /** 帖子点赞记录（喜欢） */
   likedPosts: "lemo.posts.liked",
   /** 帖子收藏记录（我的收藏） */

@@ -3,7 +3,7 @@
 /**
  * 藏品详情抽屉（点击实体卡片进入；只读展示，不含编辑动作）。
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
- * 展示字段：封面大图 / 名称 / 品牌与盒数徽标 / 备注 / 制作日志 / 入库时间。
+ * 展示字段：封面大图 / 名称 / 品牌、盒数与入手价格徽标 / 备注 / 制作日志 / 入库时间。
  */
 import Sheet from "@/components/ui/Sheet";
 import Cover from "@/components/ui/Cover";
@@ -26,6 +26,7 @@ export default function ModelDetailSheet({ model, onClose }: ModelDetailSheetPro
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
               {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
               {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
+              {model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
             </div>
           </div>
           {model.note ? <p className="lm-muted">{model.note}</p> : null}

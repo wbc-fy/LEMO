@@ -5,7 +5,7 @@
  * 交互组件（onClick/onKeyDown 事件处理器）——必须声明为客户端组件，
  * 否则被服务端组件渲染时事件函数无法跨 RSC 边界序列化。
  * - 同型号多盒：右上角 ×N 合并显示数量（规划 §04.1）
- * - 制作中：显示进度条（不只靠颜色，附百分比文字）
+ * - 带制作进度的藏品（旧"制作中"并入堆积中）：显示进度条（不只靠颜色，附百分比文字）
  * - 点击进入详情；长按不承担唯一操作
  */
 import Cover from "@/components/ui/Cover";
@@ -56,8 +56,8 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
         {!compact ? (
           <div className="lm-col" style={{ gap: 6, marginTop: 6 }}>
             <StatusBadge status={model.status} />
-            {/* 制作中显示进度条 + 文字（双重表达） */}
-            {model.status === "building" ? (
+            {/* 有制作进度的存量藏品显示进度条 + 文字（双重表达） */}
+            {model.progress != null ? (
               <div>
                 <div
                   role="progressbar"

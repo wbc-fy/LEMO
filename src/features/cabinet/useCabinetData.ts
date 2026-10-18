@@ -20,10 +20,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { getBuildModels } from "@/lib/api";
-import { cabinetSections, storageKeys } from "@/lib/config";
+import { cabinetSections, cabinetStatusMeta, storageKeys } from "@/lib/config";
+import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
   BuildModelSummary,
   CabinetLayout,
+  CabinetSortDir,
+  CabinetSortKey,
   CabinetStatus,
   CollectionSet,
   OwnedModel,
@@ -41,11 +44,18 @@ interface UseCabinetDataOptions {
 }
 
 export interface CabinetDataApi {
-  /* ---- 分区/筛选/布局 ---- */
+  /* ---- 分区/筛选/搜索/排序/布局 ---- */
   section: string;
   setSection: (key: string) => void;
   statusFilter: CabinetStatus | "all";
   setStatusFilter: (key: CabinetStatus | "all") => void;
+  /** 搜索词（名称/厂商/备注/制作日志/状态标签 关键词过滤） */
+  query: string;
+  setQuery: (q: string) => void;
+  sortKey: CabinetSortKey;
+  sortDir: CabinetSortDir;
+  /** 点排序字段：异键切换（默认降序）、同键翻转升/降序，偏好持久化 */
+  changeSort: (key: CabinetSortKey) => void;
   layout: CabinetLayout;
   changeLayout: (key: string) => void;
   gridClass: string;
@@ -80,6 +90,9 @@ export default function useCabinetData({
 }: UseCabinetDataOptions): CabinetDataApi {
   const [section, setSection] = useState<string>(cabinetSections[0].key);
   const [statusFilter, setStatusFilter] = useState<CabinetStatus | "all">("all");
+  const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
+  const [sortDir, setSortDir] = useState<CabinetSortDir>("desc");
   const [layout, setLayout] = useState<CabinetLayout>("grid");
   const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
@@ -119,6 +132,23 @@ export default function useCabinetData({
     storageSet(storageKeys.cabinetLayout, next);
   };
 
+  /* 排序偏好：读取/持久化（右上角 录入时间/入手价格，同布局偏好模式） */
+  useEffect(() => {
+    const saved = storageGet<{ key?: CabinetSortKey; dir?: CabinetSortDir } | null>(
+      storageKeys.cabinetSort,
+      null
+    );
+    if (saved?.key === "addedAt" || saved?.key === "price") setSortKey(saved.key);
+    if (saved?.dir === "asc" || saved?.dir === "desc") setSortDir(saved.dir);
+  }, []);
+  const changeSort = (key: CabinetSortKey) => {
+    // 异键切换默认降序（最新/最高在前）；同键再点翻转升/降序
+    const nextDir: CabinetSortDir = key === sortKey && sortDir === "desc" ? "asc" : "desc";
+    setSortKey(key);
+    setSortDir(nextDir);
+    storageSet(storageKeys.cabinetSort, { key, dir: nextDir });
+  };
+
   /* 外部数据变化时同步（如路由返回后服务端重新取数） */
   useEffect(() => setModels(initialModels ?? []), [initialModels]);
   useEffect(() => setVirtual(initialVirtual ?? []), [initialVirtual]);
@@ -130,9 +160,10 @@ export default function useCabinetData({
      后端接入后此逻辑可整体移除，由接口统一返回。 */
   useEffect(() => {
     if (mode !== "own") return;
-    const localModels = storageGet<OwnedModel[]>(storageKeys.addedModels, []).filter(
-      (m) => m?.ownerId === owner.id
-    );
+    /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
+    const localModels = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
+      .filter((m) => m?.ownerId === owner.id)
+      .map((m) => ({ ...m, status: normalizeCabinetStatus(m.status) }));
     if (localModels.length > 0) {
       setModels((prev) => [...localModels.filter((m) => !prev.some((p) => p.id === m.id)), ...prev]);
     }
@@ -152,11 +183,41 @@ export default function useCabinetData({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* 实体藏品：状态筛选 */
-  const filteredModels = useMemo(
-    () => (statusFilter === "all" ? models : models.filter((m) => m.status === statusFilter)),
-    [models, statusFilter]
-  );
+  /* 实体藏品：状态筛选 → 关键词搜索 → 排序（三级管线，只读派生不改数据） */
+  const filteredModels = useMemo(() => {
+    let list = statusFilter === "all" ? models : models.filter((m) => m.status === statusFilter);
+
+    /* 搜索：名称 / 厂商 / 备注描述 / 制作日志 / 状态中文标签，任一命中即保留 */
+    const kw = query.trim().toLowerCase();
+    if (kw) {
+      list = list.filter((m) => {
+        const statusLabel = cabinetStatusMeta[m.status]?.label ?? "";
+        return [m.modelName, m.brand, m.note, statusLabel, ...(m.buildLog ?? [])].some(
+          (t) => typeof t === "string" && t.toLowerCase().includes(kw)
+        );
+      });
+    }
+
+    /* 排序：始终产出新数组，不改 models 原序（布局/排序切换不改变数据） */
+    const dir = sortDir === "asc" ? 1 : -1;
+    if (sortKey === "price") {
+      // 未填价格的藏品恒排末尾（升/降序一致，避免 0 值假象）
+      list = [...list].sort((a, b) => {
+        if (a.price == null && b.price == null) return 0;
+        if (a.price == null) return 1;
+        if (b.price == null) return -1;
+        return ((a.price as number) - (b.price as number)) * dir;
+      });
+    } else {
+      // 录入时间：时间戳比较（mock 带 +08:00、新增为 Z 后缀，字符串直比会错）
+      const ts = (v: string) => {
+        const t = new Date(v).getTime();
+        return Number.isNaN(t) ? 0 : t;
+      };
+      list = [...list].sort((a, b) => (ts(a.addedAt) - ts(b.addedAt)) * dir);
+    }
+    return list;
+  }, [models, statusFilter, query, sortKey, sortDir]);
 
   /* 藏品总数（同型号多盒按盒数累计，仅实体区展示） */
   const totalBoxes = useMemo(() => models.reduce((sum, m) => sum + (m.boxes || 1), 0), [models]);
@@ -187,6 +248,11 @@ export default function useCabinetData({
     setSection,
     statusFilter,
     setStatusFilter,
+    query,
+    setQuery,
+    sortKey,
+    sortDir,
+    changeSort,
     layout,
     changeLayout,
     gridClass,

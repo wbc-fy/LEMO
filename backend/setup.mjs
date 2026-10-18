@@ -47,8 +47,9 @@ const COLLECTIONS = [
     name: "owned_models",
     fields: [
       text("legacyId"), text("ownerId"), text("modelName", true), text("brand"),
-      select("status", ["stash", "building", "done", "sealed", "display"]),
-      jsonField("cover"), text("addedAt"), num("boxes"), num("progress"),
+      // v0.3.0 状态四值（收藏展示居首）；旧五值行由 pb_migrations/1792315527_* 迁移
+      select("status", ["display", "reserved", "stash", "done"]),
+      jsonField("cover"), text("addedAt"), num("boxes"), num("price"), num("progress"),
       text("note"), jsonField("buildLog"),
     ],
   },

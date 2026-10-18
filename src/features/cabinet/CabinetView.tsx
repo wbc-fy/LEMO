@@ -69,6 +69,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
               mode={mode}
               statusFilter={data.statusFilter}
               onStatusFilter={data.setStatusFilter}
+              query={data.query}
+              onQuery={data.setQuery}
+              sortKey={data.sortKey}
+              sortDir={data.sortDir}
+              onSort={data.changeSort}
               layout={data.layout}
               onChangeLayout={data.changeLayout}
               gridClass={data.gridClass}

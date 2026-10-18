@@ -18,6 +18,7 @@ import {
 import { pb } from "../pocketbase";
 import {
   collectionSetSchema,
+  normalizeCabinetStatus,
   ownedModelSchema,
   parseRow,
   parseRows,
@@ -70,9 +71,10 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
       added = parseRows(ownedModelSchema, rows.map(withId));
     } catch { added = []; }
   }
-  const localAdded = storageGet<OwnedModel[]>(storageKeys.addedModels, []).filter(
-    (m) => m.ownerId === ownerId
-  );
+  /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
+  const localAdded = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
+    .filter((m) => m.ownerId === ownerId)
+    .map((m) => ({ ...m, status: normalizeCabinetStatus(m.status) }));
   const base =
     ownerId === CURRENT_USER_ID
       ? [...mockOwnedModels, ...mockPublicModels.filter((m) => m.ownerId === ownerId)]
