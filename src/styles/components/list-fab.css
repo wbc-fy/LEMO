@@ -1,0 +1,78 @@
+/* ============================================================
+   列表单元（论坛帖子行、设置菜单行等通用行布局）
+   ============================================================ */
+.lm-list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3);
+  background: var(--lemo-surface);
+  border: none;
+  border-radius: var(--lemo-radius-md);
+  cursor: pointer;
+  text-align: left;
+}
+.lm-list-item:active {
+  background: var(--lemo-surface-soft);
+}
+.lm-list-item__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+  font-size: 18px; /* 兼容旧字符串图标 */
+}
+.lm-list-item__main {
+  flex: 1;
+  min-width: 0;
+}
+.lm-list-item__arrow {
+  flex: none;
+  color: var(--lemo-text-muted);
+}
+
+/* 白色分组容器（设置页菜单组） */
+.lm-panel {
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  overflow: hidden;
+}
+.lm-panel__divider {
+  height: 1px;
+  background: var(--lemo-border);
+  margin: 0 var(--lemo-space-3);
+}
+
+/* ============================================================
+   悬浮操作按钮（发帖 / 添加藏品）
+   ============================================================ */
+.lm-fab {
+  position: fixed;
+  right: var(--lemo-space-4);
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 16px);
+  z-index: 45;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: var(--lemo-primary);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(255, 36, 66, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lm-fab:active {
+  transform: scale(0.96);
+}
+

@@ -1,0 +1,100 @@
+/* ============================================================
+   按钮（规范 §04.1：主按钮 44–48px 圆角 14–16；一个视图只突出一个主要动作）
+   ============================================================ */
+.lm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-2);
+  min-height: 44px;
+  padding: 0 var(--lemo-space-4);
+  border-radius: 14px;
+  border: 1px solid transparent;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.lm-btn:active {
+  opacity: 0.85;
+}
+.lm-btn:disabled,
+.lm-btn[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* 主按钮：主蓝底白字（对比度满足 WCAG AA） */
+.lm-btn--primary {
+  background: var(--lemo-primary);
+  color: #fff;
+}
+
+/* 次按钮：白底浅边框，不可与主按钮视觉同权 */
+.lm-btn--secondary {
+  background: var(--lemo-surface);
+  border-color: var(--lemo-border);
+  color: var(--lemo-text);
+}
+
+/* 轻量按钮：浅蓝底深蓝字 */
+.lm-btn--soft {
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+
+/* 危险按钮：破坏性操作（需配合确认交互） */
+.lm-btn--danger {
+  background: var(--lemo-surface);
+  border-color: var(--lemo-danger);
+  color: var(--lemo-danger);
+}
+
+/* 小尺寸按钮（列表内操作，仍保证 ≥36px 可点高度，主操作请用默认尺寸） */
+.lm-btn--sm {
+  min-height: 36px;
+  padding: 0 var(--lemo-space-3);
+  font-size: var(--lemo-fs-aux);
+  border-radius: var(--lemo-radius-md);
+}
+
+/* 块级按钮（占满一行，常用于抽屉/表单提交） */
+.lm-btn--block {
+  width: 100%;
+}
+
+/* 加载中按钮：转圈图标 */
+.lm-btn__spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: lm-spin 0.8s linear infinite;
+}
+@keyframes lm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 图标按钮：热区 ≥44px，图标 20–22px，必须有可访问标签 */
+.lm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: none;
+  border-radius: var(--lemo-radius-md);
+  background: transparent;
+  font-size: 21px;
+  cursor: pointer;
+  color: var(--lemo-text);
+}
+.lm-icon-btn:active {
+  background: var(--lemo-surface-soft);
+}
+

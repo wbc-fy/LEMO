@@ -1,0 +1,78 @@
+/* ============================================================
+   标签 / 筛选 Chips（规范 §04.1：28–34px 胶囊型，可横向滚动）
+   ============================================================ */
+.lm-chip-row {
+  display: flex;
+  gap: var(--lemo-space-2);
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none; /* 隐藏滚动条，保持简洁 */
+}
+.lm-chip-row::-webkit-scrollbar {
+  display: none;
+}
+.lm-chip {
+  flex: none;
+  height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+/* 选中态：黑底白字（模块选项统一黑灰语言，不用品牌红；字重同时加深） */
+.lm-chip--active {
+  background: var(--lemo-text);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ============================================================
+   顶部标签（小红书式：居中文字标签 + 黑色下划线；面板保持挂载由 JS 实现）
+   ============================================================ */
+.lm-tabs {
+  display: flex;
+  gap: var(--lemo-space-6);
+  align-items: center;
+  justify-content: center;
+}
+.lm-tab {
+  position: relative;
+  padding: var(--lemo-space-2) 0;
+  border: none;
+  background: transparent;
+  font-size: var(--lemo-fs-h2);
+  font-weight: 500;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+/* 选中下划线指示条（黑灰语言：黑色指示条，不用品牌红） */
+.lm-tab--active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--lemo-text);
+}
+/* M3 Radix Tabs：Root 不产生盒子，标签条与面板维持在原布局流中的位置 */
+.lm-tabs-root {
+  display: contents;
+}
+/* 面板常驻挂载、非激活隐藏 —— 保持各面板滚动位置（首版策略的 CSS 承接） */
+.lm-tab-panel[data-state="inactive"] {
+  display: none;
+}
+

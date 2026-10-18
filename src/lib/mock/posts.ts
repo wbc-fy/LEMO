@@ -3,11 +3,23 @@
  * 规范 §08.1：论坛是原始内容与讨论场所；广场是精选展示层。
  * 同一帖子共用 ID / 点赞 / 评论，不重复创建独立内容。
  * 广告帖（isAd）只允许出现在广场流，且必须带"广告/赞助"标识。
+ * 字段组合规则（本文件全部数据通用）：
+ *   id 前缀约定 —— ad* 广告帖 / p* 玩家帖 / ads* 广场侧边广告位；
+ *     评论 id（c*）在各帖内独立编号可重复；
+ *   作者归属 —— authorId 取 users mock 的 u1-u5（玩家）或 orgs mock 的 org*（机构），
+ *     广告帖作者恒为机构；authorName/authorAvatar 与对应 mock 保持一致以便主页互跳；
+ *   kind 与 covers 联动 —— gallery 必有 covers（1-3 张渐变+emoji 占位，色系贴题材），
+ *     text 帖 covers 恒为空数组（列表与详情页据此切换纯文排版）；
+ *   跨域联动字段 —— linkedModelId 指向 builds mock 型号（帖子→预拼装入口），
+ *     linkedSetIds 指向 cabinet mock 收藏集（帖子→收藏集入口），二者可都不挂；
+ *   featured: true 才会进入广场精选层（§08.1），广告帖恒 featured；
+ *   时间字段 —— time/lastReplyTime 为带 +08:00 的 ISO 8601，围绕演示叙事时间线
+ *     2026-10 上中旬铺排；lastReplyTime 恒 ≥ time 且与末条评论同刻（排序字段自洽）。
  */
 import type { AdSlot, Post } from "../types";
 
 export const mockPosts: Post[] = [
-  /* ---------- 广告位（仅广场展示，明确标识） ---------- */
+  /* ---------- 广告位（仅广场展示，明确标识）：ad1 广告 / ad2 赞助两种标识各一条 ---------- */
   {
     id: "ad1",
     board: "作品展示",
@@ -53,7 +65,9 @@ export const mockPosts: Post[] = [
     featured: true,
   },
 
-  /* ---------- 玩家帖子 ---------- */
+  /* ---------- 玩家帖子：p1-p10 覆盖五个板块、gallery/text 两种形态；
+     p1/p7 归当前用户 u1（「我」页笔记 tab 的数据源），其余分布 u2-u5；
+     跨域联动示例：p1/p5→lm01、p4→lm02、p2→set1、p6→set2 ---------- */
   {
     id: "p1",
     board: "作品展示",

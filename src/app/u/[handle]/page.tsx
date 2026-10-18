@@ -8,8 +8,7 @@ import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileTabs from "@/features/profile/ProfileTabs";
-import { getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
-import { CURRENT_USER_ID } from "@/lib/mock";
+import { getPostsByAuthor, getPublicLikes, getUserByHandle, CURRENT_USER_ID } from "@/lib/api";
 import { formatCount } from "@/lib/utils";
 
 interface Props {

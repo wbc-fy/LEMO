@@ -1,0 +1,34 @@
+"use client";
+
+/**
+ * 虚拟收藏分区面板（预拼装成果，独立分区，不冒充实体拥有）。
+ * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
+ * 空态行动入口跳转 /build（预拼装型号列表），与实体区空态入口区分。
+ */
+import Button from "@/components/ui/Button";
+import { IconSpark } from "@/components/ui/Icons";
+import { EmptyState } from "@/components/ui/States";
+import { VirtualCard } from "@/features/cabinet/OwnedModelCard";
+import type { CabinetLayout, VirtualCollectible } from "@/lib/types";
+
+interface VirtualSectionProps {
+  virtual: VirtualCollectible[];
+  gridClass: string;
+  layout: CabinetLayout;
+}
+
+export default function VirtualSection({ virtual, gridClass, layout }: VirtualSectionProps) {
+  return virtual.length === 0 ? (
+    <EmptyState
+      icon={<IconSpark size={40} strokeWidth={1.5} />}
+      text="完成 3D 预拼装后，成果会自动收入这里（不冒充实体拥有）"
+      action={<Button variant="soft" onClick={() => { if (typeof window !== "undefined") window.location.href = "/build"; }}>去预拼装</Button>}
+    />
+  ) : (
+    <div className={gridClass}>
+      {virtual.map((v) => (
+        <VirtualCard key={v.id} item={v} compact={layout === "compact"} />
+      ))}
+    </div>
+  );
+}

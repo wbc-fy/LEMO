@@ -1,0 +1,99 @@
+/* ============================================================
+   骨架屏（规范 §04.2：图片卡片使用骨架屏）
+   ============================================================ */
+.lm-skel {
+  position: relative;
+  overflow: hidden;
+  background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-sm);
+}
+.lm-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.7),
+    transparent
+  );
+  animation: lm-skel-move 1.4s infinite;
+}
+@keyframes lm-skel-move {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.lm-skel--card {
+  border-radius: var(--lemo-radius-card);
+}
+.lm-skel--circle {
+  border-radius: 50%;
+}
+.lm-skel--text {
+  height: 14px;
+}
+
+/* ============================================================
+   空状态（规范 §04.2：图标 + 一句话价值说明 + 一个主要按钮）
+   ============================================================ */
+.lm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-10) var(--lemo-space-4);
+  text-align: center;
+}
+.lm-empty__icon {
+  /* 线性图标容器：圆形浅灰底，图标随文字色继承 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  /* 白圆底：在浅灰页面背景上形成柔和层次 */
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: 40px; /* 兼容旧字符串图标 */
+  line-height: 1;
+}
+.lm-empty__text {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+}
+
+/* ============================================================
+   错误状态（规范 §04.2：说明发生什么、是否保存、如何重试）
+   ============================================================ */
+.lm-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-8) var(--lemo-space-4);
+  text-align: center;
+}
+.lm-error-box__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #fdf1e0;
+  color: var(--lemo-warning);
+}
+.lm-error-box__title {
+  font-weight: 700;
+}
+.lm-error-box__desc {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  max-width: 320px;
+}
+

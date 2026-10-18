@@ -1,0 +1,63 @@
+/* ============================================================
+   徽章 / 标识（广告标识、认证标识、状态标识 —— 不可仅靠颜色，均带文字）
+   ============================================================ */
+.lm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: var(--lemo-radius-pill);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+/* 广告/赞助标识：醒目警示色（规范 §08.2 必须有清晰字样） */
+.lm-badge--ad {
+  background: #fdf0e3;
+  color: var(--lemo-warning);
+  border: 1px solid #f0d9b5;
+}
+/* 官方认证：身份核验而非质量担保 */
+.lm-badge--verify {
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+/* 成功/完成 */
+.lm-badge--success {
+  background: #e6f2ec;
+  color: var(--lemo-success);
+}
+/* 中性信息（如"测试版"数据精度标识） */
+.lm-badge--neutral {
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+}
+/* 警告（如进度提醒） */
+.lm-badge--warning {
+  background: #fdf0e3;
+  color: var(--lemo-warning);
+}
+/* 虚拟收藏标识：与实体严格区分（规范 §07.1 不冒充实体拥有） */
+.lm-badge--virtual {
+  background: #f0eafb;
+  color: #6b46c1;
+}
+/* 心愿单标识：期望拥有的模型（与"已拥有"藏品明确区分，不冒充实体） */
+.lm-badge--info {
+  background: #e8f0fe;
+  color: #3b5bdb;
+}
+
+/* 卡片角标（浮在封面左上/右上） */
+.lm-corner-badge {
+  position: absolute;
+  top: var(--lemo-space-2);
+  left: var(--lemo-space-2);
+  z-index: 1;
+}
+.lm-corner-badge--right {
+  left: auto;
+  right: var(--lemo-space-2);
+}
+

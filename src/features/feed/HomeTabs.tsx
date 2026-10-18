@@ -21,10 +21,10 @@ import { IconComment, IconMegaphone, IconSearch } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
-import NoteCard from "@/features/feed/NoteCard";
+import NoteCard from "@/components/post/NoteCard";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
 import PostItem from "@/features/feed/PostItem";
-import WaterfallFeed from "@/features/feed/WaterfallFeed";
+import WaterfallFeed from "@/components/post/WaterfallFeed";
 import { getLocalPosts } from "@/lib/api";
 import { featureFlags, forumBoards, homeTabs, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
@@ -52,6 +52,19 @@ function matchKeyword(post: Post, keyword: string): boolean {
   );
 }
 
+/**
+ * 按 id 去重（保留靠前者）：M2 远程模式下，服务端帖子列表可能已包含
+ * 本机发布的同一条帖子（本地副本与远程行共用 legacyId），置顶合并时防止重复渲染。
+ */
+function dedupeById(posts: Post[]): Post[] {
+  const seen = new Set<string>();
+  return posts.filter((p) => {
+    if (!p?.id || seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
+}
+
 export default function HomeTabs({ plazaPosts, ads, forumPosts, orgs }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [keyword, setKeyword] = useState("");
@@ -71,13 +84,13 @@ export default function HomeTabs({ plazaPosts, ads, forumPosts, orgs }: HomeTabs
   /* 发现流：本机发布（featured）置顶 + 搜索过滤 */
   const plazaItems = useMemo(() => {
     const mine = localPosts.filter((p) => p.featured);
-    return [...mine, ...(plazaPosts ?? [])].filter((p) => matchKeyword(p, keyword));
+    return dedupeById([...mine, ...(plazaPosts ?? [])]).filter((p) => matchKeyword(p, keyword));
   }, [plazaPosts, localPosts, keyword]);
 
   /* 论坛流：本机发布（论坛帖）置顶 + 板块 + 排序 + 搜索（永不插入广告） */
   const forumItems = useMemo(() => {
     const mine = localPosts.filter((p) => !p.featured);
-    let list = [...mine, ...(forumPosts ?? [])].filter((p) => matchKeyword(p, keyword));
+    let list = dedupeById([...mine, ...(forumPosts ?? [])]).filter((p) => matchKeyword(p, keyword));
     if (board !== "全部") list = list.filter((p) => p.board === board);
     const timeKey = sort === "lastReply" ? "lastReplyTime" : "time";
     return [...list].sort((a, b) => (a[timeKey] < b[timeKey] ? 1 : -1));

@@ -1,0 +1,62 @@
+"use client";
+
+/**
+ * 收藏集分区面板（own 模式含新建/编辑入口；public 模式只读陈列）。
+ * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
+ * 编辑入口为卡片右下角绝对定位按钮（own 模式独有）；
+ *   新建与编辑共用 onOpenEditor（null = 新建，传 set = 编辑）。
+ */
+import Button from "@/components/ui/Button";
+import { IconArchive, IconPlus } from "@/components/ui/Icons";
+import { EmptyState } from "@/components/ui/States";
+import CollectionSetCard from "@/features/cabinet/CollectionSetCard";
+import type { CollectionSet } from "@/lib/types";
+
+interface SetsSectionProps {
+  mode: "own" | "public";
+  sets: CollectionSet[];
+  /** null = 新建收藏集；传 set = 编辑该收藏集 */
+  onOpenEditor: (set: CollectionSet | null) => void;
+}
+
+export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionProps) {
+  return (
+    <div className="lm-col" style={{ gap: 12 }}>
+      {mode === "own" ? (
+        <Button
+          variant="soft"
+          onClick={() => {
+            onOpenEditor(null);
+          }}
+        >
+          <IconPlus size={16} /> 新建收藏集（已拥有的藏品 + 期望拥有的心愿，编排成专题画册）
+        </Button>
+      ) : null}
+      {sets.length === 0 ? (
+        <EmptyState icon={<IconArchive size={40} strokeWidth={1.5} />} text="还没有收藏集。挑选自己的藏品、加上期望拥有的心愿模型，编排成专题画册并分享。" />
+      ) : (
+        /* ---- 收藏集卡片双列网格；own 模式叠加编辑入口 ---- */
+        <div className="lm-grid-2col">
+          {sets.map((s) => (
+            <div key={s.id} style={{ position: "relative" }}>
+              <CollectionSetCard set={s} />
+              {/* own 模式：非公开草稿提供编辑入口 */}
+              {mode === "own" ? (
+                <button
+                  type="button"
+                  className="lm-btn lm-btn--secondary lm-btn--sm"
+                  style={{ position: "absolute", right: 8, bottom: 8 }}
+                  onClick={() => {
+                    onOpenEditor(s);
+                  }}
+                >
+                  编辑
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

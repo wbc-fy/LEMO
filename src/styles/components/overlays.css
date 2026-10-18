@@ -1,0 +1,119 @@
+/* ============================================================
+   底部抽屉 Sheet（规范 §04.1：顶部圆角24，可关闭、支持滚动、键盘不遮挡）
+   ============================================================ */
+.lm-sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(32, 41, 56, 0.45);
+  animation: lm-fade-in 0.2s ease;
+}
+.lm-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 91;
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-sheet) var(--lemo-radius-sheet) 0 0;
+  box-shadow: var(--lemo-shadow-sheet);
+  padding-bottom: var(--lemo-bottom-safe);
+  animation: lm-sheet-up 0.25s ease;
+}
+@keyframes lm-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lm-sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0.6;
+  }
+}
+.lm-sheet__handle {
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: var(--lemo-space-2) auto 0;
+  border-radius: 2px;
+  background: var(--lemo-border);
+}
+.lm-sheet__header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--lemo-space-3) var(--lemo-space-4);
+}
+.lm-sheet__title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+}
+.lm-sheet__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 var(--lemo-space-4) var(--lemo-space-4);
+}
+
+/* ============================================================
+   轻提示 Toast（规范 §04.1：圆角12；成功轻提示，失败提供重试）
+   ============================================================ */
+/* M3：Radix Toast Viewport 渲染为 <ol>，清除列表默认样式 */
+.lm-toast-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 24px);
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  pointer-events: none;
+  width: max-content;
+  max-width: min(90vw, 400px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Toast 内容行：图标 + 文案（Radix Title 承载，读屏播报） */
+.lm-toast__line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3) var(--lemo-space-4);
+  background: rgba(32, 41, 56, 0.92);
+  color: #fff;
+  border-radius: var(--lemo-radius-md);
+  font-size: var(--lemo-fs-aux);
+  box-shadow: var(--lemo-shadow-soft);
+  animation: lm-toast-in 0.2s ease;
+  pointer-events: auto;
+}
+@keyframes lm-toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+.lm-toast--error {
+  background: rgba(150, 42, 42, 0.95);
+}
+.lm-toast__retry {
+  border: none;
+  background: transparent;
+  color: #ffd9d9;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+

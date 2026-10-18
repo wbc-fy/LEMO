@@ -1,0 +1,114 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 表单校验契约（M4：react-hook-form + zod）
+ * ============================================================
+ * 与 schemas.ts 的分工：
+ *   - schemas.ts：远程行 → 前端类型（数据入口校验）；
+ *   - formSchemas.ts：用户输入 → 提交结构（表单出口校验），
+ *     错误文案即此处定义，紧贴字段展示（规范 §04.2）。
+ * react-hook-form 通过 zodResolver 消费本文件，组件内不再手写 if 校验。
+ */
+import { z } from "zod";
+
+/* ---------- 藏品录入（AddItemSheet，规范 §05.3 最短任务流） ---------- */
+
+export const addItemFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "请填写藏品名称")
+    .max(60, "名称不超过 60 字"),
+  brand: z.string().trim().max(30, "品牌不超过 30 字"),
+  /** 搭配 register("boxes", { valueAsNumber: true })：输入清空时为 NaN → 报"需为数字" */
+  boxes: z
+    .number({ error: "盒数需为数字" })
+    .int("盒数需为整数")
+    .min(1, "至少 1 盒")
+    .max(99, "单次最多 99 盒"),
+  status: z.enum(["stash", "building", "done", "sealed", "display"]),
+  coverIndex: z.number().int().min(0),
+  /** 用户上传图的 dataURL 预览（objectURL 不持久，仅当次会话） */
+  customCoverDataUrl: z.string().optional(),
+  note: z.string().trim().max(200, "备注不超过 200 字"),
+  /** 选填区折叠状态（随草稿保留） */
+  showMore: z.boolean(),
+});
+export type AddItemFormValues = z.infer<typeof addItemFormSchema>;
+
+export const ADD_ITEM_DEFAULT: AddItemFormValues = {
+  name: "",
+  brand: "",
+  boxes: 1,
+  status: "stash",
+  coverIndex: 0,
+  customCoverDataUrl: undefined,
+  note: "",
+  showMore: false,
+};
+
+/* ---------- 发布笔记（/publish） ---------- */
+
+export const publishFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "请填写标题后再发布")
+    .max(40, "标题不超过 40 字"),
+  content: z.string().max(1000, "正文不超过 1000 字"),
+  /** 发布目标：发现（广场）或论坛板块名 */
+  dest: z.string().min(1, "请选择发布目标"),
+  coverIdx: z.number().int().min(0),
+});
+export type PublishFormValues = z.infer<typeof publishFormSchema>;
+
+export const PUBLISH_DEFAULT: PublishFormValues = {
+  title: "",
+  content: "",
+  dest: "发现",
+  coverIdx: 0,
+};
+
+/* ---------- 收藏集编辑器（CollectionEditor） ---------- */
+
+/* blocks 与 schemas.collectionBlockSchema（远程契约）字段同构，但此处用纯类型定义：
+   远程契约带 json()/textOpt 预处理（容忍行内 JSON 字符串/脏值），输入类型为 unknown，
+   与 useForm 泛型不匹配；表单输入本就是结构化 JS 数据，无需容忍。 */
+const formCoverSchema = z.object({
+  gradient: z.tuple([z.string(), z.string()]),
+  emoji: z.string().optional(),
+});
+const formWishSchema = z.object({
+  id: z.string(),
+  modelName: z.string(),
+  brand: z.string().optional(),
+  cover: formCoverSchema,
+  note: z.string().optional(),
+});
+const formBlockSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["title", "paragraph", "models", "wishlist", "banner", "divider"]),
+  text: z.string().optional(),
+  modelIds: z.array(z.string()).optional(),
+  wishes: z.array(formWishSchema).optional(),
+  cover: formCoverSchema.optional(),
+});
+
+export const collectionSetFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "请填写收藏集标题")
+    .max(30, "标题不超过 30 字"),
+  subtitle: z.string().trim().max(50, "副标题不超过 50 字"),
+  coverIndex: z.number().int().min(0),
+  /** 内容模块（章节/段落/藏品组/心愿单/横幅/分隔线），结构同远程契约 */
+  blocks: z.array(formBlockSchema),
+});
+export type CollectionSetFormValues = z.infer<typeof collectionSetFormSchema>;
+
+export const SET_FORM_DEFAULT: CollectionSetFormValues = {
+  title: "",
+  subtitle: "",
+  coverIndex: 0,
+  blocks: [],
+};

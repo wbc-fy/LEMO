@@ -3,6 +3,11 @@
  * 乐模 LEMO —— 全局可调参数配置
  * 依据：两份文档中所有"可调整/待验证"的业务参数集中在此，
  *       修改行为只需改这个文件，不必翻找页面代码。
+ * 不拆分的论证（2026-10 重构裁决）：179 行、分区横幅完备，是"魔法数字集中注释"
+ *   风格约定的本体；storageKeys（存储契约）与 CabinetStatus 两处硬编码都在其中，
+ *   移动即触发整体同步义务，收益仅是 8 个小节变 8 个文件。
+ * 预案：若未来超过 300 行，按现有分区横幅（横线条注释）边界切分子文件 + barrel 保
+ *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
 import type { CabinetStatus, OrgKind } from "./types";
@@ -78,10 +83,11 @@ export const cabinetStatusMeta: Record<
   display: { label: "展示中", tone: "success" },
 };
 
-/** 展柜主分区标签（收藏集分区暂时下线：功能保留在代码中，入口移除） */
+/** 展柜主分区标签（M4：收藏集入口恢复上线 —— 编辑器/公开页链路已完整） */
 export const cabinetSections = [
   { key: "physical", label: "实体收藏" },
   { key: "virtual", label: "虚拟收藏" },
+  { key: "sets", label: "收藏集" },
 ] as const;
 
 /** 实体收藏内的状态筛选 */
@@ -159,8 +165,20 @@ export const orgKindMeta: Record<OrgKind, { label: string; icon: string }> = {
 
 /* ---------- 数据访问层参数 ---------- */
 export const apiConfig = {
-  /** 模拟网络延迟（毫秒）；接真实后端后可移除。设为 0 关闭。 */
+  /** 模拟网络延迟（毫秒）；仅 mock 回落路径使用。设为 0 关闭。 */
   mockLatencyMs: 250,
-  /** 后端 API 基础地址（预留：接入后端时在此统一配置） */
+  /** 后端 API 基础地址（预留：自建 REST 网关时使用） */
   baseUrl: "/api",
+  /**
+   * 后端模式（M2：PocketBase 本地单二进制后端）：
+   *   auto      —— 默认；探测 /api/health，可达走远程，不可达回落 mock
+   *   pocketbase—— 强制远程（连接错误由调用方 catch 回落）
+   *   mock      —— 纯前端演示（CI/离线环境）
+   */
+  backend: (process.env.NEXT_PUBLIC_LEMO_BACKEND ?? "auto") as "auto" | "pocketbase" | "mock",
+  /** PocketBase 服务地址（本机或 VPS 单二进制部署） */
+  pbUrl: process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "http://127.0.0.1:8090",
+  /** 本地开发演示账号（backend/setup.mjs 创建；正式版换真实登录） */
+  demoEmail: "demo@lemo.local",
+  demoPassword: "demo12345678",
 } as const;

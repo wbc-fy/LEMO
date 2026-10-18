@@ -135,6 +135,87 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
+/* ---------- 3D 视口（R3F Canvas 容器，M2 真实渲染层） ---------- */
+.canvasBox {
+  position: absolute;
+  inset: 0;
+  z-index: 1; /* 低于 HUD(3)/信息浮层(4)/完成浮层(8) */
+}
+.canvasBox :global(canvas) {
+  touch-action: none; /* 保证移动端手势交给 OrbitControls */
+  outline: none;
+}
+/* 自研 3D 标注层（替代 drei Html）：覆盖画布、事件穿透；
+   锚点 div 由 Canvas 内 useFrame 每帧投影写 transform，
+   显隐写 visibility（hidden 对读屏同为隐藏语义） */
+.labelLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 1; /* canvasBox 内部高于 canvas；整体仍低于 HUD(3)/信息浮层(4) */
+  pointer-events: none;
+  overflow: hidden;
+}
+.labelAnchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform; /* 每帧投影位移，提升合成层避免重排 */
+}
+.canvasLoading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--lemo-text-secondary);
+}
+/* 3D 场景操作提示（视窗底部居中，读屏隐藏） */
+.hint3d {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lemo-border);
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  color: var(--lemo-text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* 3D 场景内的水口数量徽标（与 2D 层 gateDot 视觉一致） */
+.gateDot3d {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--lemo-warning);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+/* 3D 场景内的选中零件标注（编号 + 名称） */
+.partLabel3d {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--lemo-border);
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lemo-text);
+  white-space: nowrap;
+  box-shadow: var(--lemo-shadow-soft);
+}
+
 /* 选中零件信息浮层（视窗底部） */
 .infoPanel {
   position: absolute;
@@ -282,6 +363,10 @@
 .rowItem:active {
   background: var(--lemo-surface-soft);
 }
+/* 行内弹性子项允许收缩，省略号才能生效（否则长文本撑出横向滚动条） */
+.rowItem > * {
+  min-width: 0;
+}
 .rowItemActive {
   background: var(--lemo-primary-soft);
 }
@@ -310,24 +395,35 @@
   gap: 12px;
 }
 
-/* ---------- 桌面端：抽屉改为右侧分栏（≥1200px） ---------- */
+/* ---------- 桌面端：抽屉改为右侧分栏（≥1200px） ----------
+   采用显式 grid 行列定义。旧实现为 flex-wrap：主列 flex-basis 为 0%，
+   换行算法按"假设尺寸"判断能否同排（100% 顶栏 + 0 仍 ≤ 容器宽），
+   主列被塞进顶栏行且自由空间为 0 → 视窗宽度塌缩为 0（首版即存在的
+   桌面布局缺陷，仅因仓库只有移动端截图而未暴露）。grid 不受内容尺寸影响。 */
 @media (min-width: 1200px) {
   .wrap {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: 52px minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "main drawer";
   }
   .topbar {
-    width: 100%;
+    grid-area: top;
+    width: auto;
   }
   .mainCol {
-    height: calc(100dvh - 52px);
-    flex: 1;
+    grid-area: main;
+    height: auto;
+    min-height: 0;
   }
   .drawer {
-    width: 340px;
-    flex: none;
+    grid-area: drawer;
+    width: auto;
+    height: auto;
     max-height: none;
-    height: calc(100dvh - 52px);
+    min-height: 0;
     border-radius: 0;
     border-top: none;
     border-left: 1px solid var(--lemo-border);

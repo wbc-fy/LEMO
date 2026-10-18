@@ -1,0 +1,439 @@
+"use client";
+
+/**
+ * ============================================================
+ * 底部抽屉（规范 §06.2）：板件清单 / 当前步骤 / 工具 / 结构视图
+ * ============================================================
+ * 2026-10 模块化重构自 Workbench.tsx 拆出，DOM 与文案逐字迁移。
+ * 为什么四面板放同一文件：各面板 JSX 均 <45 行且只被本抽屉消费，
+ *   拆成独立文件属过度碎片化；以内部函数组件分节即可。
+ * 内化的状态与订阅：
+ *   - drawerTab（当前面板）为纯抽屉内 UI 态，拆分后不再进主状态机；
+ *   - 视口交互态（选中零件/水口/爆炸视图）直接订阅 workbenchStore
+ *     （zustand），不经 props 钻取——与 Canvas 场景跨层共享同一 store。
+ * M5-B 增量（按部位自由拼装）：
+ *   - 板件清单面板 = 部位 UI 宿主（本就是按 runner 分组的天然骨架）：
+ *     顶部布局开关 + 每部位进度/「先拼此部位」+ 总装锁定行；
+ *   - 步骤面板吃"有效步骤序列"（linear 下与全局序列引用相等，DOM 零
+ *     变化），byPart 下按部位边界插分组小标题；
+ *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
+ */
+import { Fragment, useState } from "react";
+import { IconBurst, IconTrash } from "@/components/ui/Icons";
+import type { AssemblyStep, Part, Runner } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
+import { useWorkbenchView } from "./workbenchStore";
+import styles from "./workbench.module.css";
+
+/** 抽屉标签定义 */
+const DRAWER_TABS = [
+  { key: "runners", label: "板件清单" },
+  { key: "steps", label: "当前步骤" },
+  { key: "tools", label: "工具" },
+  { key: "structure", label: "结构视图" },
+] as const;
+type DrawerTab = (typeof DRAWER_TABS)[number]["key"];
+
+/* ---------- 面板一：板件清单（板件 → 零件，点击定位选中，视窗同步高亮） ---------- */
+
+/** 板件清单：按板件（runner）分组罗列零件；点击行 = 切换选中，
+ *  视窗经 workbenchStore 同步高亮同一零件（跨 Canvas 共享，无需回传）。
+ *  行尾三态徽标读装配快照：已装 / 待装（本步幽灵件）/ —（未轮到）。
+ *  M5-B：兼作"按部位拼装"控制面板——布局开关 + 部位进度/聚焦按钮 +
+ *  总装锁定行（linear 下三块新 UI 均不渲染或为关闭态，旧 DOM 不变）。 */
+function RunnersPanel({
+  runners,
+  partsById,
+  installedIds,
+  ghostIds,
+  selectedPartId,
+  toggleSelect,
+  layout,
+  runnerProgress,
+  activeRunnerId,
+  allPartsDone,
+  inFinal,
+  onSwitchLayout,
+  onFocusRunner,
+}: {
+  runners: Runner[];
+  partsById: Record<string, Part>;
+  installedIds: Set<string>;
+  ghostIds: Set<string>;
+  selectedPartId: string | null;
+  toggleSelect: (id: string) => void;
+  layout: "linear" | "byPart";
+  runnerProgress: RunnerProgress[];
+  activeRunnerId: string | null;
+  allPartsDone: boolean;
+  inFinal: boolean;
+  onSwitchLayout: (next: "linear" | "byPart") => void;
+  onFocusRunner: (runnerId: string) => void;
+}) {
+  /* 总装行数据（无总装步骤的型号为 undefined，行整体不渲染——lm02 形态） */
+  const finalProg = runnerProgress.find((p) => p.isFinal);
+  return (
+    <div className="lm-col" style={{ gap: 10 }}>
+      {/* ---- M5-B：按部位拼装布局开关（全新 aria 锚点「按部位拼装」） ---- */}
+      <button
+        type="button"
+        className={cn(styles.ctlChip, layout === "byPart" && styles.ctlChipActive)}
+        aria-pressed={layout === "byPart"}
+        aria-label="按部位拼装"
+        onClick={() => onSwitchLayout(layout === "byPart" ? "linear" : "byPart")}
+        title="开启后可任选部位先拼，全部部位完成后最后总装"
+      >
+        🧩 按部位拼装 {layout === "byPart" ? "开" : "关"}
+      </button>
+      {layout === "byPart" ? (
+        <p className="lm-meta" style={{ margin: "-4px 0 0" }}>
+          任选部位先拼，进度按已完成步骤数换算；全部部位完成后进入总装
+        </p>
+      ) : null}
+      {runners.map((r) => {
+        /* 部位进度行（byPart 专属）：n/m 步 + 聚焦按钮/状态徽标 */
+        const prog = layout === "byPart" ? runnerProgress.find((p) => p.key === r.id) : undefined;
+        return (
+        <section key={r.id}>
+          <div className="lm-field__label" style={{ marginBottom: 4 }}>
+            {r.name}
+            {prog ? (
+              <span className="lm-row" style={{ gap: 6, marginLeft: 8, verticalAlign: "middle" }}>
+                <span className="lm-meta">{prog.done}/{prog.count} 步</span>
+                {prog.done >= prog.count ? (
+                  <span className="lm-badge lm-badge--success">✓ 完成</span>
+                ) : activeRunnerId === r.id ? (
+                  <span className="lm-badge lm-badge--success">拼装中</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="lm-badge lm-badge--neutral"
+                    style={{ cursor: "pointer", border: "none", font: "inherit" }}
+                    aria-label={`先拼此部位 ${r.name}`}
+                    onClick={() => onFocusRunner(r.id)}
+                  >
+                    先拼此部位
+                  </button>
+                )}
+              </span>
+            ) : null}
+          </div>
+          {(r.partIds ?? []).map((pid) => {
+            const p = partsById[pid];
+            if (!p) return null; // 坏数据防御
+            return (
+              <button
+                key={pid}
+                type="button"
+                className={cn(styles.rowItem, selectedPartId === pid && styles.rowItemActive)}
+                onClick={() => toggleSelect(pid)}
+              >
+                <span className="lm-badge lm-badge--neutral">{p.code}</span>
+                <span className="lm-ellipsis-1" style={{ flex: 1 }}>{p.name}</span>
+                {/* 装配状态三态：已装=快照在册；待装=本步将出现的幽灵件（警示色）；—=未轮到 */}
+                {installedIds.has(pid) ? (
+                  <span className="lm-meta">已装</span>
+                ) : ghostIds.has(pid) ? (
+                  <span className="lm-meta" style={{ color: "var(--lemo-warning)" }}>待装</span>
+                ) : (
+                  <span className="lm-meta">—</span>
+                )}
+                <span className="lm-meta">水口×{p.gates?.length ?? 0}</span>
+              </button>
+            );
+          })}
+        </section>
+        );
+      })}
+      {/* ---- M5-B：总装段（恒锁定最后；全部部位完成后解锁，无总装步骤
+            的型号不渲染此行——lm02 形态） ---- */}
+      {layout === "byPart" && finalProg ? (
+        <section>
+          <div className="lm-field__label" style={{ marginBottom: 4 }}>
+            总装 · 各部位合体
+            <span className="lm-row" style={{ gap: 6, marginLeft: 8, verticalAlign: "middle" }}>
+              <span className="lm-meta">{finalProg.done}/{finalProg.count} 步</span>
+              {finalProg.done >= finalProg.count ? (
+                <span className="lm-badge lm-badge--success">✓ 完成</span>
+              ) : allPartsDone ? (
+                <span className="lm-badge lm-badge--success">{inFinal ? "拼装中" : "已解锁"}</span>
+              ) : (
+                <span className="lm-meta" style={{ color: "var(--lemo-warning)" }}>
+                  🔒 需全部部位完成后进行
+                </span>
+              )}
+            </span>
+          </div>
+          <p className="lm-meta" style={{ margin: 0 }}>
+            跨板件步骤：把各部位组合为整机（完成全部部位后自动进入）
+          </p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------- 面板二：步骤列表（点击跳转，装配快照可重现 §06.4） ---------- */
+
+/** 步骤列表：点击任意步骤跳转（装配状态按快照重现，非线性锁定）；
+ *  done = 已过步骤（✓ 徽标），current = 当前步且未完成（高亮 + aria-current）。
+ *  M5-B：steps 吃"有效步骤序列"（byPart 下为重排后的 orderedSteps，序号
+ *  徽标仍显示步骤原始 index——数据编号是零件说明书语言，不随重排变化）；
+ *  groupOf 提供部位分组标签，相邻步骤组不同时插小标题（linear 不传，
+ *  DOM 与原实现逐字节一致）。 */
+function StepsPanel({
+  steps,
+  stepIndex,
+  completed,
+  onGoStep,
+  groupOf,
+}: {
+  steps: AssemblyStep[];
+  stepIndex: number;
+  completed: boolean;
+  onGoStep: (index: number) => void;
+  groupOf?: (s: AssemblyStep) => string;
+}) {
+  return (
+    <div className="lm-col" style={{ gap: 2 }}>
+      {steps.map((s, i) => {
+        /* 完成后（completed）不再有"当前步"高亮，全部步骤归入已完成态 */
+        const done = i < stepIndex;
+        const current = i === stepIndex && !completed;
+        /* 分组小标题：本步组标签与前一步不同即渲染（首步恒渲染） */
+        const group = groupOf?.(s);
+        const showGroupHeader =
+          !!group && group !== (i > 0 ? groupOf?.(steps[i - 1]) : undefined);
+        return (
+          <Fragment key={s.id}>
+            {showGroupHeader ? (
+              <div className="lm-field__label" style={{ marginTop: i === 0 ? 0 : 8, marginBottom: 2 }}>
+                {group}
+              </div>
+            ) : null}
+            <button
+              type="button"
+              className={cn(styles.rowItem, current && styles.rowItemActive)}
+              onClick={() => onGoStep(i)}
+              aria-current={current ? "step" : undefined}
+            >
+              <span className="lm-badge" style={{ background: done ? "#e6f2ec" : "var(--lemo-surface-soft)", color: done ? "var(--lemo-success)" : "var(--lemo-text-secondary)" }}>
+                {done ? "✓" : s.index}
+              </span>
+              <span className="lm-col" style={{ flex: 1, gap: 0 }}>
+                <span className="lm-ellipsis-1">
+                  {s.title}
+                  {s.isKey ? <span className="lm-meta"> · 关键步骤</span> : null}
+                </span>
+                {s.hint ? <span className="lm-meta lm-ellipsis-1">{s.hint}</span> : null}
+              </span>
+            </button>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- 面板三：工具（视图开关与进度管理） ---------- */
+
+/** 工具面板：两个视图开关（水口标记 / 爆炸视图）均带 aria-pressed 供读屏；
+ *  「回到起点」= 跳第 0 步（不清进度），「重置进度」为破坏性操作（主文件弹确认）。 */
+function ToolsPanel({
+  showGates,
+  toggleGates,
+  explode,
+  toggleExplode,
+  onBackToStart,
+  onResetProgress,
+}: {
+  showGates: boolean;
+  toggleGates: () => void;
+  explode: boolean;
+  toggleExplode: () => void;
+  onBackToStart: () => void;
+  onResetProgress: () => void;
+}) {
+  return (
+    <div className="lm-col" style={{ gap: 8 }}>
+      <button type="button" className={styles.rowItem} onClick={toggleGates} aria-pressed={showGates}>
+        <span>●</span> 水口标记 <span className="lm-meta">{showGates ? "开" : "关"}</span>
+      </button>
+      <button type="button" className={styles.rowItem} onClick={toggleExplode} aria-pressed={explode}>
+        <span style={{ display: "inline-flex", verticalAlign: "-3px" }}>
+          <IconBurst size={15} strokeWidth={1.8} />
+        </span>{" "}
+        爆炸视图 <span className="lm-meta">{explode ? "开" : "关"}</span>
+      </button>
+      <button type="button" className={styles.rowItem} onClick={onBackToStart}>
+        <span>↩️</span> 回到起点
+      </button>
+      {/* 危险色 + 垃圾桶图标：重置会清空全部装配进度，视觉强度须与破坏性匹配 */}
+      <button type="button" className={styles.rowItem} style={{ color: "var(--lemo-danger)" }} onClick={onResetProgress}>
+        <IconTrash size={16} /> 重置进度（需确认）
+      </button>
+      {/* 面板尾注：向用户说明 3D 视窗的能力边界与资产替换路径（演示期文案） */}
+      <p className="lm-meta" style={{ padding: "4px 8px" }}>
+        说明：视窗为真实 3D 场景（拖动旋转 / 缩放），WebGL 不可用的设备自动回退 2D 色块层。接入正式 glTF 资产时仅需替换 Viewport3D 中的零件网格，交互与数据流不变。
+      </p>
+    </div>
+  );
+}
+
+/* ---------- 面板四：结构视图（装配先后关系，层级列表简化版） ---------- */
+
+/** 结构视图：把步骤序列压成"先后关系总览"（每步一行 + 零件编号串）；
+ *  未到的步骤降透明度（0.55）表达"尚未装配"，不隐藏——保持全局结构可见。 */
+function StructurePanel({
+  modelName,
+  steps,
+  partsById,
+  stepIndex,
+}: {
+  modelName: string;
+  steps: AssemblyStep[];
+  partsById: Record<string, Part>;
+  stepIndex: number;
+}) {
+  return (
+    <div className="lm-col" style={{ gap: 6 }}>
+      <div className="lm-field__label">{modelName} · 装配结构</div>
+      {steps.map((s, i) => (
+        <div key={s.id} className="lm-row" style={{ gap: 8, fontSize: 13, opacity: i < stepIndex ? 1 : 0.55 }}>
+          <span className="lm-meta" style={{ width: 22, flex: "none" }}>{s.index}.</span>
+          <span className="lm-ellipsis-1">{s.title}</span>
+          <span className="lm-meta" style={{ flex: "none" }}>
+            {(s.partIds ?? []).map((pid) => partsById[pid]?.code ?? "?").join(" + ")}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- 抽屉主体 ---------- */
+interface WorkbenchDrawerProps {
+  modelName: string;
+  runners: Runner[];
+  /** 有效步骤序列（M5-B：byPart 下为重排序列；linear 下 === 全局 steps） */
+  steps: AssemblyStep[];
+  partsById: Record<string, Part>;
+  stepIndex: number;
+  completed: boolean;
+  installedIds: Set<string>;
+  ghostIds: Set<string>;
+  onGoStep: (index: number) => void;
+  onResetProgress: () => void;
+  /* ---- M5-B：按部位自由拼装（linear 下均为默认值，面板 UI 不渲染新块） ---- */
+  layout: "linear" | "byPart";
+  ownerByStepId: Record<string, string>;
+  runnerProgress: RunnerProgress[];
+  activeRunnerId: string | null;
+  allPartsDone: boolean;
+  inFinal: boolean;
+  onSwitchLayout: (next: "linear" | "byPart") => void;
+  onFocusRunner: (runnerId: string) => void;
+}
+
+export default function WorkbenchDrawer({
+  modelName,
+  runners,
+  steps,
+  partsById,
+  stepIndex,
+  completed,
+  installedIds,
+  ghostIds,
+  onGoStep,
+  onResetProgress,
+  layout,
+  ownerByStepId,
+  runnerProgress,
+  activeRunnerId,
+  allPartsDone,
+  inFinal,
+  onSwitchLayout,
+  onFocusRunner,
+}: WorkbenchDrawerProps) {
+  /* 当前面板：纯抽屉内 UI 态（拆分后内化，不进主状态机/存档）；
+   * 默认 "steps"——作业中最高频查看的是当前步骤指引 */
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("steps");
+
+  /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
+   * StepsPanel 不渲染任何小标题，DOM 与原实现一致） */
+  const groupOf =
+    layout === "byPart"
+      ? (s: AssemblyStep) => {
+          const owner = ownerByStepId[s.id];
+          if (!owner) return "";
+          if (owner === FINAL_OWNER) return "总装 · 各部位合体";
+          return runners.find((r) => r.id === owner)?.name ?? "";
+        }
+      : undefined;
+
+  /* 视口交互态（zustand store）：直接订阅，与 Canvas 场景跨层共享 */
+  const selectedPartId = useWorkbenchView((s) => s.selectedPartId);
+  const showGates = useWorkbenchView((s) => s.showGates);
+  const explode = useWorkbenchView((s) => s.explode);
+  const toggleGates = useWorkbenchView((s) => s.toggleGates);
+  const toggleExplode = useWorkbenchView((s) => s.toggleExplode);
+  const toggleSelect = useWorkbenchView((s) => s.toggleSelect);
+
+  return (
+    <div className={styles.drawer}>
+      {/* ---- 面板切换 tab 栏 ---- */}
+      <div className={styles.drawerTabs} role="tablist">
+        {DRAWER_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={drawerTab === t.key}
+            className={cn(styles.drawerTab, drawerTab === t.key && styles.drawerTabActive)}
+            onClick={() => setDrawerTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {/* 四面板条件挂载：面板均无内部 state，切换即重建与"保持挂载隐藏"渲染等价，
+       * 但条件挂载省去三块隐藏 DOM（移动端抽屉高度敏感） */}
+      <div className={styles.drawerBody}>
+        {drawerTab === "runners" ? (
+          <RunnersPanel
+            runners={runners}
+            partsById={partsById}
+            installedIds={installedIds}
+            ghostIds={ghostIds}
+            selectedPartId={selectedPartId}
+            toggleSelect={toggleSelect}
+            layout={layout}
+            runnerProgress={runnerProgress}
+            activeRunnerId={activeRunnerId}
+            allPartsDone={allPartsDone}
+            inFinal={inFinal}
+            onSwitchLayout={onSwitchLayout}
+            onFocusRunner={onFocusRunner}
+          />
+        ) : null}
+        {drawerTab === "steps" ? (
+          <StepsPanel steps={steps} stepIndex={stepIndex} completed={completed} onGoStep={onGoStep} groupOf={groupOf} />
+        ) : null}
+        {drawerTab === "tools" ? (
+          <ToolsPanel
+            showGates={showGates}
+            toggleGates={toggleGates}
+            explode={explode}
+            toggleExplode={toggleExplode}
+            onBackToStart={() => onGoStep(0)}
+            onResetProgress={onResetProgress}
+          />
+        ) : null}
+        {drawerTab === "structure" ? (
+          <StructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,107 @@
+/* ============================================================
+   封面占位（首版不依赖外部图片：渐变底 + emoji，避免弱网破图）
+   ============================================================ */
+.lm-cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--lemo-surface-soft);
+}
+.lm-cover__emoji {
+  font-size: 40px;
+  line-height: 1;
+  filter: saturate(1.1);
+}
+/* 比例修饰符：作品卡 4:5，藏品卡 1:1（规范 §04.1） */
+.lm-cover--4-5 {
+  aspect-ratio: 4 / 5;
+}
+.lm-cover--1-1 {
+  aspect-ratio: 1 / 1;
+}
+.lm-cover--16-9 {
+  aspect-ratio: 16 / 9;
+}
+.lm-cover--3-4 {
+  aspect-ratio: 3 / 4;
+}
+
+/* ============================================================
+   卡片（小红书式：白底无边框，靠浅灰页面底色区分层次）
+   ============================================================ */
+.lm-card {
+  background: var(--lemo-surface);
+  border: none;
+  border-radius: var(--lemo-radius-card);
+  overflow: hidden;
+}
+.lm-card--pad {
+  padding: var(--lemo-space-3);
+}
+.lm-card__body {
+  padding: var(--lemo-space-2) var(--lemo-space-3) var(--lemo-space-3);
+}
+.lm-card__title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lm-card__sub {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+
+/* 双列封面流（广场推荐，规范 §03.3 Mobile 双列） */
+.lm-grid-2col {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--lemo-space-3);
+}
+/* 平板及以上提升列数 */
+@media (min-width: 768px) {
+  .lm-grid-2col {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .lm-grid-2col {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* 藏品网格：移动端双列（小红书式），宽屏逐级加列（展柜 §07.2 三种样式之一） */
+.lm-grid-cabinet {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--lemo-space-3);
+}
+@media (min-width: 768px) {
+  .lm-grid-cabinet {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (min-width: 1200px) {
+  .lm-grid-cabinet {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+/* 精选画廊：大图 2 列 */
+.lm-grid-cabinet--gallery {
+  grid-template-columns: repeat(2, 1fr);
+}
+/* 紧凑陈列：小图 3 列（移动端） */
+.lm-grid-cabinet--compact {
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--lemo-space-2);
+}
+@media (min-width: 768px) {
+  .lm-grid-cabinet--gallery {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .lm-grid-cabinet--compact {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+

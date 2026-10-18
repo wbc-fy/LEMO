@@ -1,0 +1,270 @@
+/* ============================================================
+   头部导航（规范 §03.2：56px，吸顶时轻边框）
+   ============================================================ */
+.lm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--lemo-header-h);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-topbar__inner {
+  max-width: var(--lemo-page-max);
+  margin: 0 auto;
+  height: 100%;
+  padding: 0 var(--lemo-page-gutter);
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-topbar__logo {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--lemo-primary);
+  letter-spacing: 0.5px;
+  flex: none;
+}
+.lm-topbar__title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-topbar__spacer {
+  flex: 1;
+}
+
+/* ============================================================
+   渠道条（白色吸顶：小红书 app 顶部白区；标签 + 搜索）
+   ============================================================ */
+.lm-channelbar {
+  position: sticky;
+  top: var(--lemo-header-h);
+  z-index: 30;
+  background: var(--lemo-surface);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-channelbar__inner {
+  max-width: var(--lemo-page-max);
+  margin: 0 auto;
+  padding: 0 var(--lemo-page-gutter) 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* 吸顶条内搜索框改浅灰胶囊，保证可见层级（小红书式） */
+.lm-channelbar .lm-search {
+  background: var(--lemo-bg);
+}
+@media (min-width: 960px) {
+  .lm-channelbar__inner > .lm-search {
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+}
+
+/* ============================================================
+   桌面顶导航（向哔哩哔哩 web 看齐：≥960px 替代底部导航）
+   - 左：主导航文字链（B 站式 14px 深灰，选中品牌红加粗）
+   - 中：B 站式搜索框（灰底圆角盒 + 内侧右置搜索按钮，提交跳 /?q=）
+   - 右：TopNavActions（投稿红按钮 + 圆形头像入口）
+   ============================================================ */
+.lm-topnav,
+.lm-topnav-actions {
+  display: none;
+}
+.lm-topnav__item {
+  position: relative;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--lemo-text);
+}
+.lm-topnav__item:hover {
+  background: var(--lemo-bg);
+}
+/* 选中项：黑灰语言（与其余导航同色），仅靠加粗 + 下划线区分 */
+.lm-topnav__item--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+.lm-topnav__item--active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--lemo-text);
+}
+/* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再额外加粗；
+   类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
+/* B 站式搜索框：灰底圆角盒，右端独立搜索按钮 */
+.lm-topnav__search {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  margin-left: 24px;
+  height: 38px;
+  padding-left: 14px;
+  background: var(--lemo-bg);
+  border: 1px solid var(--lemo-border);
+  border-radius: 8px;
+}
+.lm-topnav__search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--lemo-text);
+}
+.lm-topnav__search-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  border: none;
+  border-left: 1px solid var(--lemo-border);
+  border-radius: 0 8px 8px 0;
+  background: transparent;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-topnav__search-btn:hover {
+  color: var(--lemo-text);
+}
+.lm-topnav-actions {
+  align-items: center;
+  gap: 12px;
+}
+.lm-topnav__publish {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 18px;
+  border-radius: 8px;
+  background: var(--lemo-primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lm-topnav__publish:hover {
+  opacity: 0.92;
+  color: #fff;
+}
+/* 头像：B 站式圆形头像位 */
+.lm-topnav__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+@media (min-width: 960px) {
+  .lm-topnav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    margin-left: 20px;
+  }
+  .lm-topnav-actions {
+    display: flex;
+  }
+  /* 桌面端导航交给顶栏，底部导航隐藏 */
+  .lm-bottomnav {
+    display: none;
+  }
+  /* B 站式 64px 顶栏 + 宽屏容器 */
+  :root {
+    --lemo-header-h: 64px;
+    --lemo-page-max: 1400px;
+  }
+  /* 渠道条：搜索已进顶栏；标签左对齐（B 站频道导航式） */
+  .lm-channelbar .lm-search {
+    display: none;
+  }
+  .lm-tabs {
+    justify-content: flex-start;
+    gap: 24px;
+  }
+  .lm-channelbar__inner {
+    padding: 0 var(--lemo-page-gutter);
+  }
+}
+
+/* ============================================================
+   底部导航（小红书式五位布局：60px + 安全区；中央红色发布按钮）
+   ============================================================ */
+.lm-bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--lemo-border);
+  padding-bottom: var(--lemo-bottom-safe);
+}
+.lm-bottomnav__inner {
+  max-width: var(--lemo-page-max);
+  margin: 0 auto;
+  height: var(--lemo-bottomnav-h);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.lm-bottomnav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  min-height: var(--lemo-touch-min);
+}
+.lm-bottomnav__icon {
+  font-size: 20px;
+  line-height: 1;
+}
+/* 选中项：与其他导航项同色（黑灰语言），仅靠加粗区分 */
+.lm-bottomnav__item--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+/* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再加粗；
+   类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
+/* 中央发布按钮：红色圆角矩形 + 白色加号（小红书标志性元素） */
+.lm-bottomnav__publish {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--lemo-primary);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(255, 36, 66, 0.35);
+}
+

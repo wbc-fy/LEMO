@@ -1,0 +1,51 @@
+/* ============================================================
+   桌面信息流（向哔哩哔哩 web 看齐：统一网格 + 16:9 封面 + 透明卡底）
+   移动端保持小红书瀑布流 + 白卡，两套语言各守其断点。
+   本块必须位于 .lm-waterfall / .lm-note 基础样式之后（同优先级后者胜）。
+   ============================================================ */
+@media (min-width: 960px) {
+  .lm-waterfall {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-count: auto;
+    gap: 24px 16px;
+  }
+  .lm-waterfall > * {
+    margin-bottom: 0;
+    break-inside: auto;
+  }
+  /* B 站式卡片：无白底，封面独立圆角，文字直接落在页面灰底上 */
+  .lm-note {
+    background: transparent;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .lm-note:hover {
+    transform: none;
+  }
+  .lm-note:hover .lm-note__title {
+    color: var(--lemo-primary);
+  }
+  .lm-note .lm-cover {
+    aspect-ratio: 16 / 9;
+    border-radius: 8px;
+  }
+  .lm-note__body {
+    padding: 8px 2px 0;
+  }
+  .lm-note__title {
+    line-height: 1.5;
+  }
+  /* B 站 meta 行：无头像，仅 UP 主名 + 数据 */
+  .lm-note__avatar {
+    display: none;
+  }
+  .lm-note__name {
+    font-size: 13px;
+  }
+}
+@media (min-width: 1440px) {
+  .lm-waterfall {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

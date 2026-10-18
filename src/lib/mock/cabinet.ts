@@ -1,11 +1,23 @@
 /**
  * Mock 数据 —— 数字展柜（实体藏品 / 虚拟收藏 / 收藏集）
  * 规划 §04：同一型号支持多盒独立记录；实体与虚拟严格分区，不合并计算。
+ * 字段组合规则（本文件全部数据通用）：
+ *   id 前缀约定 —— om* 当前用户实体藏品 / pm* 其他玩家公开藏品 / vc* 虚拟收藏 /
+ *     set* 收藏集 / ach* 成就；收藏集内 block id（b*）与心愿 id（w*）各集独立编号可重复；
+ *   ownerId 归属 —— om 系 / vc 系 / set1 / set3 归 CURRENT_USER_ID（suzaku），
+ *     pm 系与 set2 归他人
+ *     （u3 qingfeng 为主、u2 一条），用于 /u/[handle] 主页与广场的他人数据演示；
+ *   cover —— 双色渐变 + emoji 占位（演示期无真实图床），色系跟随型号题材
+ *     （机甲蓝 / 军模土黄 / GK 红 / 舰船靛蓝），与帖子 mock 的封面同源同风格；
+ *   时间字段 —— addedAt/completedAt/updatedAt 均为带 +08:00 时区的 ISO 8601，
+ *     取值围绕演示叙事时间线 2026 年 2–10 月铺排，保证"最近添加"排序有层次；
+ *   status —— 五值枚举（done/building/stash/sealed/display）每组数据都尽量覆盖，
+ *     供展柜状态筛选与进度条两种形态的 UI 演示。
  */
 import type { CollectionSet, OwnedModel, VirtualCollectible } from "../types";
 import { CURRENT_USER_ID } from "./users";
 
-/* ---------- 实体藏品（当前用户 u1） ---------- */
+/* ---------- 实体藏品（当前用户 u1）：10 条覆盖五种状态，om3 为同型号两盒的多盒用例 ---------- */
 export const mockOwnedModels: OwnedModel[] = [
   {
     id: "om1",
@@ -120,7 +132,8 @@ export const mockOwnedModels: OwnedModel[] = [
   },
 ];
 
-/* ---------- 其他玩家的公开藏品（/u/[handle] 演示） ---------- */
+/* ---------- 其他玩家的公开藏品（/u/[handle] 演示）：pm1-4 归 u3、pm5 归 u2，
+   型号刻意与当前用户藏品部分重合（武将像/苍蓝猎手/坦克），演示"同型号不同玩家" ---------- */
 export const mockPublicModels: OwnedModel[] = [
   {
     id: "pm1",
@@ -175,7 +188,8 @@ export const mockPublicModels: OwnedModel[] = [
   },
 ];
 
-/* ---------- 虚拟收藏（预拼装完成生成，不冒充实体拥有） ---------- */
+/* ---------- 虚拟收藏（预拼装完成生成，不冒充实体拥有）：modelId 指向 builds mock 的型号，
+   achievementIds 挂载下方成就表；两条分别覆盖快速/自由两种完成模式 ---------- */
 export const mockVirtualCollectibles: VirtualCollectible[] = [
   {
     id: "vc1",
@@ -199,7 +213,7 @@ export const mockVirtualCollectibles: VirtualCollectible[] = [
   },
 ];
 
-/* ---------- 成就 ---------- */
+/* ---------- 成就（预拼装完成时按模式/行为派生发放；ach1-3 已被上方虚拟收藏挂载） ---------- */
 export const mockAchievements = [
   { id: "ach1", name: "初次预拼装", desc: "第一次完成 3D 预拼装", icon: "🥇" },
   { id: "ach2", name: "速度组装手", desc: "以 4× 速度完成快速预拼装", icon: "⚡" },
@@ -207,7 +221,9 @@ export const mockAchievements = [
   { id: "ach4", name: "水口观察员", desc: "查看过全部零件的水口标注", icon: "🔍" },
 ];
 
-/* ---------- 收藏集（展柜内创作功能，纵向模块编排） ---------- */
+/* ---------- 收藏集（展柜内创作功能，纵向模块编排）：set1/set3 归当前用户（set3 为未公开草稿，
+   演示 isPublic=false 仅自己可见），set2 归 u3；set1 的 blocks 依次用到六种块型
+   （title/paragraph/models/divider/banner/wishlist），是块型枚举的全覆盖演示样本 ---------- */
 export const mockCollectionSets: CollectionSet[] = [
   {
     id: "set1",

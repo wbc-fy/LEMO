@@ -243,8 +243,10 @@ export interface Part {
   name: string;
   runnerId: string;
   gates: Gate[];
-  /** 装配后在视口中的百分比位置 {x: 0–100, y: 0–100}，供空壳演示布局 */
-  position: { x: number; y: number };
+  /** 装配后位置：x/y 为视口百分比（0–100，2D 回退层直接使用）；
+   *  z 为三维场景深度（世界单位，正值朝观察者），供 R3F 视口分层，
+   *  精确坐标最终由三维资产（glTF）提供 */
+  position: { x: number; y: number; z?: number };
   /** 演示用零件块尺寸（px）与颜色 */
   size?: { w: number; h: number };
   color?: string;
@@ -306,6 +308,12 @@ export interface BuildSessionState {
   mode: "quick" | "free";
   /** 跳过过的步骤 ID（跳过也要更新实际装配状态） */
   skippedStepIds?: string[];
+  /** M5-B 布局形态：linear 线性顺序（默认）/ byPart 按部位自由拼装。
+   *  旧档无此字段静默视为 linear（零迁移）；与 mode 正交（播放风格不变） */
+  layout?: "linear" | "byPart";
+  /** M5-B：byPart 下的有效步骤次序（步骤 id 全排列）。
+   *  非法排列（增删/重复/未知 id）读取时静默回落 linear，同未知 mode 先例 */
+  stepOrder?: string[];
   completedAt?: string;
   updatedAt: string;
 }

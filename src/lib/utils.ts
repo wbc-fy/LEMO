@@ -77,6 +77,25 @@ export function uid(prefix = "id"): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/**
+ * 生成 15 位小写字母数字 ID（PocketBase 自定义记录 ID 格式）。
+ * 客户端预生成 ID 用于远程创建：发布/入库后 URL 与本地引用立即稳定，
+ * 无需等服务器往返（弱网体验，规范 §04.2）。
+ */
+export function uid15(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  try {
+    const arr = crypto.getRandomValues(new Uint8Array(15));
+    let out = "";
+    for (let i = 0; i < 15; i++) out += chars[arr[i] % chars.length];
+    return out;
+  } catch {
+    let out = "";
+    while (out.length < 15) out += Math.random().toString(36).slice(2, 8);
+    return out.slice(0, 15);
+  }
+}
+
 /** 日期格式化：ISO 字符串 → "YYYY-MM-DD"；非法输入返回占位符 */
 export function formatDate(iso?: string): string {
   if (!iso) return "—";

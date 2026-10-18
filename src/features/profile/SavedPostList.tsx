@@ -8,8 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconHeart, IconStar } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
-import NoteCard from "@/features/feed/NoteCard";
-import WaterfallFeed from "@/features/feed/WaterfallFeed";
+import NoteCard from "@/components/post/NoteCard";
+import WaterfallFeed from "@/components/post/WaterfallFeed";
 import { getPostsByIds } from "@/lib/api";
 import { useInteractions } from "@/lib/interactions";
 import type { Post } from "@/lib/types";

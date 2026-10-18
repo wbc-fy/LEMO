@@ -41,6 +41,8 @@ interface MenuItem {
   danger?: boolean;
 }
 
+/** 内容管理组：公开主页与展柜已接通真实路由；我的帖子/草稿箱待后端接入
+ *  （无 href，点击走 onMenuClick 的"将在后端接入后开放"演示提示） */
 const CONTENT_MENUS: MenuItem[] = [
   { icon: IconGlobe, label: "我的公开主页", href: "/u/suzaku" },
   { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
@@ -48,6 +50,8 @@ const CONTENT_MENUS: MenuItem[] = [
   { icon: IconArchive, label: "草稿箱" },
 ];
 
+/** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
+ *  关注与粉丝待后端接入（无 href） */
 const SOCIAL_MENUS: MenuItem[] = [
   { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
   { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
@@ -55,6 +59,7 @@ const SOCIAL_MENUS: MenuItem[] = [
   { icon: IconBell, label: "消息通知", href: "/notifications" },
 ];
 
+/** 更多设置组：三项均待后端接入（无 href），点击仅演示提示 */
 const SETTING_MENUS: MenuItem[] = [
   { icon: IconSliders, label: "账号与隐私设置" },
   { icon: IconShield, label: "内容安全与举报记录" },
@@ -68,6 +73,7 @@ export default function MePage() {
   const { liked, favorited } = useInteractions();
   const toast = useToast();
 
+  /** 取当前用户资料；先复位错误态，避免重试时旧错误面板闪烁 */
   const load = () => {
     setLoadError(false);
     getCurrentUser()
@@ -82,6 +88,7 @@ export default function MePage() {
     if (!item.href) toast.show(`「${item.label}」将在后端接入后开放`, "info");
   };
 
+  /** 退出登录为演示占位：确认对话框文案承诺"草稿保留在本机"（本地优先策略） */
   const onLogout = () => {
     // 重要/破坏性操作需确认（规范 §04.2 全局交互约束）
     if (window.confirm("确定退出登录吗？未发布的草稿会保留在本机。")) {
@@ -89,6 +96,8 @@ export default function MePage() {
     }
   };
 
+  /** 菜单组通用渲染：有 href → Link 跳转；无 → button + onMenuClick 演示提示；
+   *  两分支 DOM 结构刻意保持一致（仅标签不同），视觉与触控目标零差异 */
   const renderMenu = (items: MenuItem[], title: string) => (
     <section className="lm-col" style={{ gap: 8 }}>
       <h2 className="lm-section-title">{title}</h2>
@@ -127,6 +136,7 @@ export default function MePage() {
     <>
       <TopBar title="我" />
       <div className="lm-page lm-col" style={{ gap: 20, maxWidth: 720 }}>
+        {/* 三态：错误（可重试）→ 骨架（4 行≈资料+两组菜单高度）→ 正文 */}
         {loadError ? (
           <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={load} />
         ) : !user ? (
@@ -174,6 +184,11 @@ export default function MePage() {
                     <IconBell size={19} strokeWidth={1.7} />
                   </span>
                   <span className="lm-list-item__main">站内基础通知</span>
+                  {/* iOS 式拨动开关（自绘，几何关系如下）：
+                   * 轨道 48×28 + borderRadius 999 成药丸形；
+                   * 圆点 22 = 28 − 3×2（上下各留 3px 轨道边），top: 3 即垂直居中；
+                   * left 关态 3 = 左边距，开态 23 = 48 − 22 − 3（右边距对称）。
+                   * 改尺寸时四个数须按上述公式联动，否则圆点出框。 */}
                   <button
                     type="button"
                     role="switch"
@@ -201,10 +216,12 @@ export default function MePage() {
 
             {renderMenu(SETTING_MENUS, "更多设置")}
 
+            {/* 危险色整宽按钮：与「确认对话框」共同构成破坏性操作双保险（§04.2） */}
             <Button variant="danger" block onClick={onLogout}>
               退出登录（演示）
             </Button>
 
+            {/* 页脚免责声明：演示版身份，避免用户误以为已有真实账户体系 */}
             <p className="lm-meta" style={{ textAlign: "center" }}>
               乐模 LEMO · 前端首版演示 · 账户体系待后端接入
             </p>

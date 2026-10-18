@@ -1,82 +1,55 @@
 "use client";
 
 /**
- * 收藏集编辑器（规范 §04.2 / §05.3）
+ * 收藏集编辑器（规范 §04.2 / §05.3）—— M4：react-hook-form + useFieldArray
  * - 手机友好的纵向模块编辑：标题 / 段落 / 藏品组 / 心愿单 / 横幅 / 分隔线
  * - 收藏集 = 已拥有的藏品 + 期望拥有的模型（心愿单），可同集编排
  * - 支持排序、草稿（自动保留）、预览（与公开页同一渲染器）、公开发布
  * - 藏品组"引用"藏品而非重复上传（底层藏品数据唯一）；
  *   心愿单为快照内嵌（心愿对象尚不属于用户，记录当下意愿）
  * - 首版不做自由画布
+ * M4 改造要点：
+ * - 标题/副标题/封面/模块列表全部纳入 RHF 契约（zod 单一来源）；
+ *   模块列表用 useFieldArray（append/swap/remove/update），文本块直接 register
+ * - 草稿自动保存 = watch 订阅即写（仅新建时；编辑已发布内容不打扰原稿）
+ * - 心愿选择器/藏品选择器等"挑选暂存"仍为局部 UI 状态（不属于发布数据契约）
+ *
+ * 2026-10 模块化重构拆分导览：
+ * - BlockList.tsx          —— 模块列表 + 六块型行内编辑控件（BLOCK_KIND_LABEL 随迁）
+ * - ModelPicker.tsx        —— 藏品选择器（内嵌展开，§04.2 模态禁止多层嵌套）
+ * - WishPicker.tsx         —— 心愿选择器（型号库勾选 / 手动录入，挑选暂存状态内化）
+ * - collectionPresets.ts   —— BANNER/SET_COVER/WISH_COVER 三组预设（与 PRESET_COVERS 归拢）
+ * - @/lib/useDraftForm.ts  —— 草稿生命周期共享 hook（watch 即写/skip 吞写/读与清）
+ * 本文件保留：useForm + useFieldArray + open 初始化编排 + 块操作 + 提交 + 预览快照。
  */
-import { useEffect, useMemo, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
-import ChipRow from "@/components/ui/Chips";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconClose,
-  IconPlus,
-  IconStar,
-  IconTrash,
-} from "@/components/ui/Icons";
+import { IconPlus } from "@/components/ui/Icons";
 import CollectionBlocks from "@/features/cabinet/CollectionBlocks";
 import { useToast } from "@/components/ui/Toast";
 import { saveCollectionSet } from "@/lib/api";
 import { storageKeys } from "@/lib/config";
+import { collectionSetFormSchema, SET_FORM_DEFAULT, type CollectionSetFormValues } from "@/lib/formSchemas";
 import type {
   BuildModelSummary,
   CollectionBlock,
   CollectionSet,
-  CoverStyle,
   OwnedModel,
   WishItem,
 } from "@/lib/types";
-import { formatDate, storageGet, storageRemove, storageSet, uid } from "@/lib/utils";
+import useDraftForm from "@/lib/useDraftForm";
+import { formatDate, uid } from "@/lib/utils";
+import BlockList from "./BlockList";
+import ModelPicker from "./ModelPicker";
+import WishPicker from "./WishPicker";
+import { BANNER_PRESETS, SET_COVER_PRESETS } from "./collectionPresets";
 
-/** 可选横幅封面预设 */
-const BANNER_PRESETS: CoverStyle[] = [
-  { gradient: ["#0c4a6e", "#38bdf8"], emoji: "🌌" },
-  { gradient: ["#7f1d1d", "#f87171"], emoji: "🔥" },
-  { gradient: ["#14532d", "#86efac"], emoji: "🏞️" },
-  { gradient: ["#312e81", "#a5b4fc"], emoji: "✨" },
-];
-
-const SET_COVER_PRESETS: CoverStyle[] = [
-  { gradient: ["#1e3a8a", "#60a5fa"], emoji: "📘" },
-  { gradient: ["#7f1d1d", "#dc2626"], emoji: "📕" },
-  { gradient: ["#14532d", "#4ade80"], emoji: "📗" },
-  { gradient: ["#713f12", "#fcd34d"], emoji: "📙" },
-];
-
-/** 手动录入心愿时的封面预设（星星主题渐变） */
-const WISH_COVER_PRESETS: CoverStyle[] = [
-  { gradient: ["#312e81", "#a5b4fc"], emoji: "⭐" },
-  { gradient: ["#0c4a6e", "#38bdf8"], emoji: "🌠" },
-  { gradient: ["#701a75", "#e879f9"], emoji: "✨" },
-  { gradient: ["#713f12", "#fcd34d"], emoji: "🌟" },
-];
-
-/** 编辑器草稿结构 */
-interface EditorDraft {
-  title: string;
-  subtitle: string;
-  coverIndex: number;
-  blocks: CollectionBlock[];
-}
-
-const EMPTY_DRAFT: EditorDraft = { title: "", subtitle: "", coverIndex: 0, blocks: [] };
-
-const BLOCK_KIND_LABEL: Record<string, string> = {
-  title: "章节标题",
-  paragraph: "段落",
-  models: "藏品组",
-  wishlist: "心愿单",
-  banner: "横幅",
-  divider: "分隔线",
-};
+/* 表单契约见 @/lib/formSchemas（zod 单一来源：校验文案 + 类型 + 草稿结构；
+   blocks 复用 schemas.ts 的 collectionBlockSchema，与远程行契约保持同构） */
 
 interface CollectionEditorProps {
   open: boolean;
@@ -102,190 +75,150 @@ export default function CollectionEditor({
   editingSet,
   onSaved,
 }: CollectionEditorProps) {
-  const [draft, setDraft] = useState<EditorDraft>(EMPTY_DRAFT);
+  const {
+    register,
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+    getValues,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<CollectionSetFormValues>({
+    resolver: zodResolver(collectionSetFormSchema),
+    defaultValues: SET_FORM_DEFAULT,
+    reValidateMode: "onChange", // 首次提交报错后，边改边消错
+  });
+  const { fields, append, remove, swap, update } = useFieldArray({ control, name: "blocks" });
+
   const [preview, setPreview] = useState(false);
   const [picking, setPicking] = useState(false); // 藏品选择器开关
-  const [pickedIds, setPickedIds] = useState<string[]>([]);
-  const [titleError, setTitleError] = useState("");
-  const [saving, setSaving] = useState(false);
   const toast = useToast();
+  const busyRef = useRef(false); // 防重复提交（异步发布期间）
 
-  /* ---- 心愿选择器状态 ----
-     wishPicker.blockId 为 null 表示新建心愿单模块，否则为向已有模块追加 */
+  /* ---- 心愿选择器开关状态 ----
+     wishPicker.blockId 为 null 表示新建心愿单模块，否则为向已有模块追加。
+     挑选暂存（tab/待添加列表/手动录入表单）已内化进 WishPicker：
+     条件挂载 = 每次打开全新 state，等价于原 openWishPicker 的显式重置 */
   const [wishPicker, setWishPicker] = useState<{ blockId: string | null } | null>(null);
-  const [wishTab, setWishTab] = useState<"catalog" | "manual">("catalog");
-  /** 本次挑选暂存的心愿条目（型号库勾选 + 手动录入统一进这里） */
-  const [pendingWishes, setPendingWishes] = useState<WishItem[]>([]);
-  /* 手动录入表单 */
-  const [wishName, setWishName] = useState("");
-  const [wishNote, setWishNote] = useState("");
-  const [wishCoverIdx, setWishCoverIdx] = useState(0);
+
+  /* 草稿生命周期：编辑已发布内容时 autoSave 关闭（不打扰原稿，
+     原 watch 回调内 if (editingSet) return 守卫的布尔化） */
+  const draft = useDraftForm<CollectionSetFormValues>({
+    key: storageKeys.setEditorDraft,
+    watch,
+    autoSave: !editingSet,
+  });
+
+  /* 编辑区需要即时响应的字段（封面选中态等） */
+  const coverIndex = watch("coverIndex");
 
   /* 打开时初始化：编辑已有 → 载入其内容；新建 → 尝试恢复草稿 */
   useEffect(() => {
     if (!open) return;
     setPreview(false);
     setPicking(false);
-    setPickedIds([]);
     setWishPicker(null);
-    setPendingWishes([]);
-    setTitleError("");
+    draft.skipNextSave(); // 初始化 reset 不算"用户编辑"，不写草稿
     if (editingSet) {
-      setDraft({
+      reset({
         title: editingSet.title ?? "",
         subtitle: editingSet.subtitle ?? "",
+        // CollectionSet 存 cover 对象无索引反查，编辑回载取预设 0 为近似
+        //（封面区选中态仅作编辑起点，保存时按当时选择重新落盘）
         coverIndex: 0,
-        blocks: editingSet.blocks ?? [],
+        blocks: (editingSet.blocks ?? []) as CollectionSetFormValues["blocks"],
       });
       return;
     }
-    const saved = storageGet<EditorDraft | null>(storageKeys.setEditorDraft, null);
-    if (saved && typeof saved === "object" && Array.isArray(saved.blocks)) {
-      setDraft({ ...EMPTY_DRAFT, ...saved });
+    const saved = draft.readDraft((s) => Array.isArray(s.blocks));
+    if (saved) {
+      reset({ ...SET_FORM_DEFAULT, ...saved });
       toast.show("已恢复收藏集草稿", "info");
     } else {
-      setDraft(EMPTY_DRAFT);
+      reset(SET_FORM_DEFAULT);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingSet?.id]);
+  }, [open, editingSet?.id, reset]);
 
-  /* 草稿自动保存（仅新建时；编辑已发布内容不打扰原稿） */
-  const update = (patch: Partial<EditorDraft>) => {
-    setDraft((prev) => {
-      const next = { ...prev, ...patch };
-      if (!editingSet) storageSet(storageKeys.setEditorDraft, next);
-      return next;
-    });
-    if (patch.title !== undefined) setTitleError("");
-  };
-
-  /* 块操作：添加 / 上移 / 下移 / 删除 / 更新文本 */
+  /* 块操作（useFieldArray）：添加 / 上移 / 下移 / 删除；文本编辑走 register */
   const addBlock = (block: Omit<CollectionBlock, "id">) =>
-    update({ blocks: [...draft.blocks, { ...block, id: uid("b") }] });
+    append({ ...block, id: uid("b") } as CollectionSetFormValues["blocks"][number]);
 
   const moveBlock = (index: number, dir: -1 | 1) => {
-    const next = [...draft.blocks];
     const target = index + dir;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    update({ blocks: next });
+    if (target < 0 || target >= fields.length) return;
+    swap(index, target);
   };
 
-  const removeBlock = (index: number) =>
-    update({ blocks: draft.blocks.filter((_, i) => i !== index) });
+  /* ---- 心愿单操作（挑选过程在 WishPicker 内完成，这里只承接确认结果） ---- */
 
-  const updateBlockText = (index: number, text: string) =>
-    update({
-      blocks: draft.blocks.map((b, i) => (i === index ? { ...b, text } : b)),
-    });
-
-  /* ---- 心愿单操作 ---- */
-
-  /** 打开心愿选择器（blockId 为 null = 新建心愿单模块） */
-  const openWishPicker = (blockId: string | null) => {
-    setPendingWishes([]);
-    setWishName("");
-    setWishNote("");
-    setWishCoverIdx(0);
-    setWishTab((catalogModels?.length ?? 0) > 0 ? "catalog" : "manual");
-    setWishPicker({ blockId });
-  };
-
-  /** 型号库勾选/取消勾选（转为心愿快照条目；id 带 wc- 前缀标识来源便于取消） */
-  const toggleCatalogWish = (m: BuildModelSummary) => {
-    const wid = `wc-${m.id}`;
-    setPendingWishes((list) =>
-      list.some((w) => w.id === wid)
-        ? list.filter((w) => w.id !== wid)
-        : [...list, { id: wid, modelName: m.name, brand: m.series, cover: m.cover }]
-    );
-  };
-
-  /** 手动录入一条心愿（名称必填；封面用预设；备注选填） */
-  const addManualWish = () => {
-    const name = wishName.trim();
-    if (!name) {
-      toast.show("请填写模型名称", "error");
-      return;
-    }
-    setPendingWishes((list) => [
-      ...list,
-      {
-        id: uid("w"),
-        modelName: name,
-        cover: WISH_COVER_PRESETS[wishCoverIdx % WISH_COVER_PRESETS.length],
-        note: wishNote.trim() || undefined,
-      },
-    ]);
-    setWishName("");
-    setWishNote("");
-  };
-
-  /** 确认挑选：合并进目标块（null = 新建 wishlist 块） */
-  const confirmWishes = () => {
-    if (pendingWishes.length === 0) return;
+  /** 确认挑选：合并进目标块（null = 新建 wishlist 块）。
+   *  pending 由 WishPicker 提交（其卸载即清空暂存，无需再显式重置） */
+  const confirmWishes = (pending: WishItem[]) => {
+    if (pending.length === 0) return;
     const target = wishPicker?.blockId ?? null;
     if (target === null) {
-      addBlock({ kind: "wishlist", wishes: pendingWishes });
+      addBlock({ kind: "wishlist", wishes: pending });
     } else {
-      update({
-        blocks: draft.blocks.map((b) =>
-          b.id === target ? { ...b, wishes: [...(b.wishes ?? []), ...pendingWishes] } : b
-        ),
-      });
+      const idx = fields.findIndex((f) => f.id === target);
+      if (idx >= 0) {
+        const cur = getValues(`blocks.${idx}`);
+        update(idx, { ...cur, wishes: [...(cur.wishes ?? []), ...pending] });
+      }
     }
     setWishPicker(null);
-    setPendingWishes([]);
   };
 
   /** 从块中移除单条心愿 */
-  const removeWish = (blockId: string, wishId: string) =>
-    update({
-      blocks: draft.blocks.map((b) =>
-        b.id === blockId ? { ...b, wishes: (b.wishes ?? []).filter((w) => w.id !== wishId) } : b
-      ),
-    });
+  const removeWish = (blockId: string, wishId: string) => {
+    const idx = fields.findIndex((f) => f.id === blockId);
+    if (idx < 0) return;
+    const cur = getValues(`blocks.${idx}`);
+    update(idx, { ...cur, wishes: (cur.wishes ?? []).filter((w) => w.id !== wishId) });
+  };
 
-  /* 藏品查找表（预览渲染用） */
+  /* 藏品查找表（预览渲染 + BlockList 引用展示用） */
   const modelsById = useMemo(() => {
     const map: Record<string, OwnedModel | undefined> = {};
     for (const m of ownModels ?? []) map[m.id] = m;
     return map;
   }, [ownModels]);
 
-  const onPublish = async () => {
-    if (!draft.title.trim()) {
-      setTitleError("请填写收藏集标题");
-      return;
-    }
-    if (saving) return;
-    setSaving(true);
+  const onSubmit = handleSubmit(async (data) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     const set: CollectionSet = {
       id: editingSet?.id ?? uid("set"),
       ownerId,
       ownerHandle,
-      title: draft.title.trim(),
-      subtitle: draft.subtitle.trim() || undefined,
-      cover: SET_COVER_PRESETS[draft.coverIndex % SET_COVER_PRESETS.length],
-      blocks: draft.blocks,
+      title: data.title,
+      subtitle: data.subtitle.trim() || undefined,
+      cover: SET_COVER_PRESETS[data.coverIndex % SET_COVER_PRESETS.length],
+      blocks: data.blocks as CollectionBlock[],
       updatedAt: new Date().toISOString(),
       isPublic: true,
     };
     try {
       await saveCollectionSet(set);
-      storageRemove(storageKeys.setEditorDraft);
-      setDraft(EMPTY_DRAFT);
+      // 成功：清草稿、重置表单、通知父组件
+      draft.clearDraft();
+      reset(SET_FORM_DEFAULT);
       toast.show("收藏集已公开发布 🎉");
       onSaved(set);
       onClose();
     } catch (err) {
+      // 失败：保留编辑内容，提供重试（规范 §04.2）
       toast.show(err instanceof Error ? err.message : "发布失败，请重试", "error", () => {
-        void onPublish();
+        void onSubmit();
       });
     } finally {
-      setSaving(false);
+      busyRef.current = false;
     }
-  };
+  });
+
+  /* 预览快照：预览模式下不可编辑，取切换瞬间的表单值即可 */
+  const snapshot = preview ? getValues() : null;
 
   return (
     <Sheet
@@ -298,43 +231,48 @@ export default function CollectionEditor({
         </button>
       }
     >
-      {preview ? (
+      {snapshot ? (
         /* ---------- 预览模式：与公开页共用渲染器，所见即所得 ---------- */
         <div className="lm-col" style={{ gap: 16 }}>
-          <Cover cover={SET_COVER_PRESETS[draft.coverIndex % SET_COVER_PRESETS.length]} ratio="16-9" emojiSize={48} rounded />
+          <Cover cover={SET_COVER_PRESETS[snapshot.coverIndex % SET_COVER_PRESETS.length]} ratio="16-9" emojiSize={48} rounded />
           <div>
-            <h2 style={{ fontSize: 21, fontWeight: 800 }}>{draft.title || "（未命名收藏集）"}</h2>
-            {draft.subtitle ? <p className="lm-muted">{draft.subtitle}</p> : null}
+            <h2 style={{ fontSize: 21, fontWeight: 800 }}>{snapshot.title || "（未命名收藏集）"}</h2>
+            {snapshot.subtitle ? <p className="lm-muted">{snapshot.subtitle}</p> : null}
           </div>
-          <CollectionBlocks blocks={draft.blocks} modelsById={modelsById} />
+          <CollectionBlocks blocks={snapshot.blocks as CollectionBlock[]} modelsById={modelsById} />
         </div>
       ) : (
         /* ---------- 编辑模式 ---------- */
         <div className="lm-col" style={{ gap: 16 }}>
+          {/* ---- 基本信息：标题 / 副标题（maxLength 30/50 与 formSchemas 的
+                 zod 上限双保险：前端限输入、契约限提交） ---- */}
           <div className="lm-field">
             <label className="lm-field__label" htmlFor="set-title">标题 *</label>
             <input
               id="set-title"
-              className={`lm-input ${titleError ? "lm-input--error" : ""}`}
+              className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
               placeholder="如：我的机甲之路"
-              value={draft.title}
               maxLength={30}
-              onChange={(e) => update({ title: e.target.value })}
-              aria-invalid={Boolean(titleError)}
+              aria-invalid={Boolean(errors.title)}
+              {...register("title")}
             />
-            {titleError ? <span className="lm-field__error">{titleError}</span> : null}
+            {errors.title ? <span className="lm-field__error">{errors.title.message}</span> : null}
           </div>
           <div className="lm-field">
             <label className="lm-field__label" htmlFor="set-subtitle">副标题（选填）</label>
             <input
               id="set-subtitle"
-              className="lm-input"
+              className={`lm-input ${errors.subtitle ? "lm-input--error" : ""}`}
               placeholder="一句话介绍这个专题"
-              value={draft.subtitle}
               maxLength={50}
-              onChange={(e) => update({ subtitle: e.target.value })}
+              aria-invalid={Boolean(errors.subtitle)}
+              {...register("subtitle")}
             />
+            {errors.subtitle ? <span className="lm-field__error">{errors.subtitle.message}</span> : null}
           </div>
+          {/* ---- 封面：四方案 56px 定宽一行排开（与 AddItemSheet 的 84px
+                 自适应 8 列网格场景不同——收藏集预设仅 4 个且无照片上传，
+                 两处 DOM 差异大，不强行复用 CoverPicker，保持逐字节等价） ---- */}
           <div className="lm-field">
             <span className="lm-field__label">封面</span>
             <div className="lm-row" style={{ gap: 8 }}>
@@ -343,11 +281,11 @@ export default function CollectionEditor({
                   key={i}
                   type="button"
                   aria-label={`封面方案 ${i + 1}`}
-                  aria-pressed={draft.coverIndex === i}
-                  onClick={() => update({ coverIndex: i })}
+                  aria-pressed={coverIndex === i}
+                  onClick={() => setValue("coverIndex", i)}
                   style={{
                     width: 56, borderRadius: 10, overflow: "hidden", padding: 0, cursor: "pointer",
-                    border: draft.coverIndex === i ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                    border: coverIndex === i ? "2px solid var(--lemo-primary)" : "2px solid transparent",
                     background: "none",
                   }}
                 >
@@ -357,235 +295,57 @@ export default function CollectionEditor({
             </div>
           </div>
 
-          {/* ---- 模块列表（纵向编排 + 排序） ---- */}
-          <div className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">内容模块（{draft.blocks.length}）</span>
-            {draft.blocks.length === 0 ? (
-              <p className="lm-meta" style={{ padding: "12px 0" }}>
-                还没有模块。用下方按钮添加章节标题、段落、藏品组、心愿单、横幅或分隔线。
-              </p>
-            ) : null}
-            {draft.blocks.map((block, i) => (
-              <div key={block.id} className="lm-panel" style={{ padding: 10 }}>
-                <div className="lm-row--between" style={{ marginBottom: 6 }}>
-                  <span className="lm-badge lm-badge--neutral">{BLOCK_KIND_LABEL[block.kind] ?? block.kind}</span>
-                  <span className="lm-row" style={{ gap: 2 }}>
-                    <button type="button" className="lm-icon-btn" style={{ width: 34, height: 34 }} aria-label="上移" onClick={() => moveBlock(i, -1)}>
-                      <IconArrowUp size={16} />
-                    </button>
-                    <button type="button" className="lm-icon-btn" style={{ width: 34, height: 34 }} aria-label="下移" onClick={() => moveBlock(i, 1)}>
-                      <IconArrowDown size={16} />
-                    </button>
-                    <button type="button" className="lm-icon-btn" style={{ width: 34, height: 34, color: "var(--lemo-danger)" }} aria-label="删除模块" onClick={() => removeBlock(i)}>
-                      <IconTrash size={16} />
-                    </button>
-                  </span>
-                </div>
-                {/* 按块类型渲染对应的编辑控件 */}
-                {block.kind === "title" ? (
-                  <input className="lm-input" value={block.text ?? ""} placeholder="章节标题" maxLength={30} onChange={(e) => updateBlockText(i, e.target.value)} />
-                ) : null}
-                {block.kind === "paragraph" ? (
-                  <textarea className="lm-textarea" value={block.text ?? ""} placeholder="故事段落…" maxLength={500} onChange={(e) => updateBlockText(i, e.target.value)} />
-                ) : null}
-                {block.kind === "models" ? (
-                  <div className="lm-row" style={{ flexWrap: "wrap", gap: 6 }}>
-                    {(block.modelIds ?? []).map((id) => {
-                      const m = modelsById[id];
-                      return (
-                        <span key={id} className="lm-badge lm-badge--neutral">
-                          {m ? `${m.cover.emoji ?? ""} ${m.modelName}` : "（藏品已删除）"}
-                        </span>
-                      );
-                    })}
-                    {(block.modelIds ?? []).length === 0 ? <span className="lm-meta">未选择藏品</span> : null}
-                  </div>
-                ) : null}
-                {block.kind === "wishlist" ? (
-                  <div className="lm-col" style={{ gap: 8 }}>
-                    <div className="lm-row" style={{ flexWrap: "wrap", gap: 6 }}>
-                      {(block.wishes ?? []).map((w) => (
-                        <span key={w.id} className="lm-badge lm-badge--info" style={{ gap: 4 }}>
-                          ☆ {w.modelName}
-                          <button
-                            type="button"
-                            aria-label={`移除心愿 ${w.modelName}`}
-                            onClick={() => removeWish(block.id, w.id)}
-                            style={{ display: "inline-flex", background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 0 }}
-                          >
-                            <IconClose size={12} strokeWidth={2.2} />
-                          </button>
-                        </span>
-                      ))}
-                      {(block.wishes ?? []).length === 0 ? <span className="lm-meta">还没有心愿，点击下方按钮添加</span> : null}
-                    </div>
-                    <Button variant="soft" size="sm" onClick={() => openWishPicker(block.id)}>
-                      <IconPlus size={14} /> 添加心愿
-                    </Button>
-                  </div>
-                ) : null}
-                {block.kind === "banner" ? <Cover cover={block.cover} height={72} emojiSize={26} rounded /> : null}
-                {block.kind === "divider" ? <div style={{ height: 1, background: "var(--lemo-border)" }} aria-hidden /> : null}
-              </div>
-            ))}
-          </div>
+          {/* ---- 模块列表（纵向编排 + 排序 + 六块型行内编辑，见 BlockList） ---- */}
+          <BlockList
+            fields={fields}
+            register={register}
+            modelsById={modelsById}
+            onMove={moveBlock}
+            onRemove={remove}
+            onRemoveWish={removeWish}
+            onOpenWishPicker={(blockId) => setWishPicker({ blockId })}
+          />
 
-          {/* ---- 添加模块按钮组 ---- */}
+          {/* ---- 添加模块按钮组（六块型入口；藏品组/心愿单先开挑选器再建块） ---- */}
           <div className="lm-row" style={{ flexWrap: "wrap", gap: 8 }}>
             <Button variant="soft" size="sm" onClick={() => addBlock({ kind: "title", text: "" })}><IconPlus size={14} /> 章节标题</Button>
             <Button variant="soft" size="sm" onClick={() => addBlock({ kind: "paragraph", text: "" })}><IconPlus size={14} /> 段落</Button>
-            <Button variant="soft" size="sm" onClick={() => { setPickedIds([]); setPicking(true); }}><IconPlus size={14} /> 藏品组</Button>
-            <Button variant="soft" size="sm" onClick={() => openWishPicker(null)}><IconPlus size={14} /> 心愿单</Button>
+            <Button variant="soft" size="sm" onClick={() => setPicking(true)}><IconPlus size={14} /> 藏品组</Button>
+            <Button variant="soft" size="sm" onClick={() => setWishPicker({ blockId: null })}><IconPlus size={14} /> 心愿单</Button>
             <Button
               variant="soft"
               size="sm"
-              onClick={() => addBlock({ kind: "banner", cover: BANNER_PRESETS[draft.blocks.length % BANNER_PRESETS.length] })}
+              onClick={() => addBlock({ kind: "banner", cover: BANNER_PRESETS[fields.length % BANNER_PRESETS.length] })}
             >
               <IconPlus size={14} /> 横幅
             </Button>
             <Button variant="soft" size="sm" onClick={() => addBlock({ kind: "divider" })}><IconPlus size={14} /> 分隔线</Button>
           </div>
 
-          {/* ---- 藏品选择器（内嵌展开，遵守"模态禁止多层嵌套"约束） ---- */}
+          {/* ---- 藏品选择器（内嵌展开；勾选暂存内化于 ModelPicker，
+                 条件挂载 = 每次打开全新 state，等价原打开前清空） ---- */}
           {picking ? (
-            <div className="lm-panel lm-col" style={{ padding: 12, gap: 10 }}>
-              <span className="lm-field__label">选择藏品（引用，不重复上传）</span>
-              {(ownModels ?? []).length === 0 ? (
-                <p className="lm-meta">展柜里还没有藏品，先去添加第一件吧</p>
-              ) : (
-                <div style={{ maxHeight: 220, overflowY: "auto" }} className="lm-col">
-                  {ownModels.map((m) => {
-                    const checked = pickedIds.includes(m.id);
-                    return (
-                      <label key={m.id} className="lm-row" style={{ cursor: "pointer", minHeight: 44 }}>
-                        <input type="checkbox" checked={checked} onChange={() => setPickedIds((ids) => (checked ? ids.filter((x) => x !== m.id) : [...ids, m.id]))} />
-                        <span>{m.cover.emoji}</span>
-                        <span className="lm-ellipsis-1">{m.modelName}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="lm-row" style={{ gap: 8 }}>
-                <Button
-                  size="sm"
-                  disabled={pickedIds.length === 0}
-                  onClick={() => {
-                    addBlock({ kind: "models", modelIds: pickedIds });
-                    setPicking(false);
-                  }}
-                >
-                  添加所选（{pickedIds.length}）
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => setPicking(false)}>取消</Button>
-              </div>
-            </div>
+            <ModelPicker
+              ownModels={ownModels}
+              onConfirm={(ids) => {
+                addBlock({ kind: "models", modelIds: ids });
+                setPicking(false);
+              }}
+              onCancel={() => setPicking(false)}
+            />
           ) : null}
 
-          {/* ---- 心愿选择器：从型号库挑选 或 手动录入期望拥有的模型 ---- */}
+          {/* ---- 心愿选择器（型号库勾选 / 手动录入；挑选暂存内化于 WishPicker） ---- */}
           {wishPicker ? (
-            <div className="lm-panel lm-col" style={{ padding: 12, gap: 10 }}>
-              <span className="lm-field__label">添加心愿（期望拥有的模型）</span>
-              <ChipRow
-                items={[
-                  { key: "catalog", label: "从型号库挑选" },
-                  { key: "manual", label: "手动录入" },
-                ]}
-                activeKey={wishTab}
-                onChange={(k) => setWishTab(k as "catalog" | "manual")}
-                ariaLabel="心愿来源"
-              />
-
-              {wishTab === "catalog" ? (
-                (catalogModels?.length ?? 0) === 0 ? (
-                  <p className="lm-meta">型号库暂不可用，请切换到「手动录入」</p>
-                ) : (
-                  <div style={{ maxHeight: 200, overflowY: "auto" }} className="lm-col">
-                    {(catalogModels ?? []).map((m) => {
-                      const wid = `wc-${m.id}`;
-                      const checked = pendingWishes.some((w) => w.id === wid);
-                      return (
-                        <label key={m.id} className="lm-row" style={{ cursor: "pointer", minHeight: 44 }}>
-                          <input type="checkbox" checked={checked} onChange={() => toggleCatalogWish(m)} />
-                          <span>{m.cover.emoji}</span>
-                          <span className="lm-ellipsis-1">{m.name}</span>
-                          <span className="lm-meta" style={{ flex: "none" }}>{m.series}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )
-              ) : (
-                <div className="lm-col" style={{ gap: 8 }}>
-                  <input
-                    className="lm-input"
-                    placeholder="模型名称 *（如：星海巡洋舰 旗舰版）"
-                    value={wishName}
-                    maxLength={40}
-                    onChange={(e) => setWishName(e.target.value)}
-                  />
-                  <input
-                    className="lm-input"
-                    placeholder="心愿备注（选填，如：等再版、拼完堆积就入手）"
-                    value={wishNote}
-                    maxLength={60}
-                    onChange={(e) => setWishNote(e.target.value)}
-                  />
-                  <div className="lm-row" style={{ gap: 8 }}>
-                    {WISH_COVER_PRESETS.map((c, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        aria-label={`心愿封面方案 ${idx + 1}`}
-                        aria-pressed={wishCoverIdx === idx}
-                        onClick={() => setWishCoverIdx(idx)}
-                        style={{
-                          width: 44, borderRadius: 10, overflow: "hidden", padding: 0, cursor: "pointer",
-                          border: wishCoverIdx === idx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
-                          background: "none",
-                        }}
-                      >
-                        <Cover cover={c} ratio="1-1" emojiSize={18} />
-                      </button>
-                    ))}
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={addManualWish}>
-                    <IconPlus size={14} /> 加入待添加列表
-                  </Button>
-                </div>
-              )}
-
-              {/* 本次已挑选的心愿（两种来源统一暂存） */}
-              {pendingWishes.length > 0 ? (
-                <div className="lm-row" style={{ flexWrap: "wrap", gap: 6 }}>
-                  {pendingWishes.map((w) => (
-                    <span key={w.id} className="lm-badge lm-badge--info" style={{ gap: 4 }}>
-                      <IconStar size={11} strokeWidth={2} />
-                      {w.modelName}
-                      <button
-                        type="button"
-                        aria-label={`移除 ${w.modelName}`}
-                        onClick={() => setPendingWishes((list) => list.filter((x) => x.id !== w.id))}
-                        style={{ display: "inline-flex", background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 0 }}
-                      >
-                        <IconClose size={12} strokeWidth={2.2} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="lm-row" style={{ gap: 8 }}>
-                <Button size="sm" disabled={pendingWishes.length === 0} onClick={confirmWishes}>
-                  确认添加（{pendingWishes.length}）
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => setWishPicker(null)}>取消</Button>
-              </div>
-            </div>
+            <WishPicker
+              catalogModels={catalogModels}
+              onConfirm={confirmWishes}
+              onCancel={() => setWishPicker(null)}
+            />
           ) : null}
 
-          <Button block loading={saving} onClick={onPublish}>
-            {saving ? "发布中…" : editingSet ? "保存并更新" : "公开发布"}
+          <Button block loading={isSubmitting} onClick={onSubmit}>
+            {isSubmitting ? "发布中…" : editingSet ? "保存并更新" : "公开发布"}
           </Button>
           <p className="lm-meta" style={{ textAlign: "center" }}>
             草稿自动保留在本机 · 最近更新 {formatDate(new Date().toISOString())}

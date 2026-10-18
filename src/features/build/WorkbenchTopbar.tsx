@@ -1,0 +1,52 @@
+"use client";
+
+/**
+ * 工作台顶部栏（规范 §06.2）：返回 / 模型名 / 精度徽章 / 保存状态 / 更多入口。
+ * 2026-10 模块化重构自 Workbench.tsx 拆出，DOM 与文案逐字迁移。
+ * 纯展示组件：路由跳转与弹层开关由父级以回调传入。
+ */
+import { IntegrityBadge } from "@/components/ui/Badges";
+import { IconChevronLeft } from "@/components/ui/Icons";
+import type { DataIntegrity } from "@/lib/types";
+import styles from "./workbench.module.css";
+
+interface WorkbenchTopbarProps {
+  modelName: string;
+  integrity: DataIntegrity;
+  /** 「✓ 已保存」闪现（自动保存 effect 驱动，opacity 0/1 切换不引起布局跳动） */
+  savedFlash: boolean;
+  onBack: () => void;
+  /** 右上角「⋯」：打开数据来源与精度弹层 */
+  onOpenSource: () => void;
+}
+
+export default function WorkbenchTopbar({
+  modelName,
+  integrity,
+  savedFlash,
+  onBack,
+  onOpenSource,
+}: WorkbenchTopbarProps) {
+  return (
+    <div className={styles.topbar}>
+      <button
+        type="button"
+        className="lm-icon-btn"
+        aria-label="退出工作台"
+        onClick={onBack}
+        style={{ display: "inline-flex", alignItems: "center" }}
+      >
+        <IconChevronLeft size={22} strokeWidth={2} />
+      </button>
+      <span className={styles.topbarTitle}>{modelName}</span>
+      <IntegrityBadge integrity={integrity} />
+      <div style={{ flex: 1 }} />
+      <span className={styles.savedTip} style={{ opacity: savedFlash ? 1 : 0 }} aria-live="polite">
+        ✓ 已保存
+      </span>
+      <button type="button" className="lm-icon-btn" aria-label="查看数据来源与精度" onClick={onOpenSource}>
+        ⋯
+      </button>
+    </div>
+  );
+}

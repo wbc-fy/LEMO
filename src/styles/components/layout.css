@@ -1,0 +1,32 @@
+/* ============ 首页广场双栏布局（桌面端，解决宽屏"太空"问题） ============ */
+/* 窄屏：单列纵排（侧边栏隐藏，其内容回落为主流内模块） */
+.lm-plaza-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.lm-plaza-side {
+  display: none;
+}
+/* 桌面端：主内容流 + 300px 侧边栏（sticky 跟随滚动） */
+@media (min-width: 960px) {
+  .lm-plaza-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+  }
+  .lm-plaza-side {
+    display: block;
+    position: sticky;
+    top: calc(var(--lemo-header-h) + 12px);
+  }
+  /* 已移入侧边栏的模块（精选收藏集/新品推广/广告插入位）在主流中隐藏，避免重复 */
+  .lm-only-mobile {
+    display: none !important;
+  }
+  /* 论坛/官方面板限宽居中：宽屏下行式卡片不至于过宽显空 */
+  .lm-home-constrain {
+    max-width: 820px;
+    margin: 0 auto;
+  }
+}
+

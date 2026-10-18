@@ -18,3 +18,8 @@ Thumbs.db
 # 浏览器截图工具产生的临时数据
 .shots/edge-profile/
 .shots$name.png
+
+# 本地后端（PocketBase 二进制/数据库/下载包不入库，仅保留初始化脚本）
+backend/*
+!backend/setup.mjs
+backend/pb_data/

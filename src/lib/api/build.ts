@@ -1,0 +1,102 @@
+/**
+ * 3D 预拼装域（数据访问层拆分模块 7/8）—— 型号内容 / 会话存档 / 虚拟收藏发放。
+ * 模式详见 ./index.ts 总纲；本域特有：型号资料为 mock（Phase 2 迁 CMS），
+ * 会话存档本地优先 + 写穿（换设备可恢复最近一次成功同步的进度）；
+ * grantVirtualCollectible 写 virtual_collectibles 表是既有的 cabinet 跨域耦合
+ * （序列化器在 core，无循环）。
+ */
+import { buildConfig, storageKeys } from "../config";
+import { findBuildModel, mockAchievements, mockBuildModels } from "../mock";
+import { pb } from "../pocketbase";
+import type {
+  Achievement,
+  BuildModelDetail,
+  BuildModelSummary,
+  BuildSessionState,
+  VirtualCollectible,
+} from "../types";
+import { storageGet, storageSet } from "../utils";
+import { mockReturn, q, remoteBoot, rk, serializeVirtual, upsertSession } from "./core";
+import type { Row } from "./core";
+
+/* ---------- 3D 预拼装（型号内容为 mock，Phase 2 迁 CMS） ---------- */
+
+/** 型号列表（摘要字段，列表页不加载完整 3D 资源 —— 规范 §05.2） */
+export async function getBuildModels(): Promise<BuildModelSummary[]> {
+  const summaries: BuildModelSummary[] = mockBuildModels.map((m) => ({
+    id: m.id,
+    name: m.name,
+    series: m.series,
+    category: m.category,
+    difficulty: m.difficulty,
+    cover: m.cover,
+    integrity: m.integrity,
+    estQuickMinutes: m.estQuickMinutes,
+    partsCount: m.partsCount,
+    stepsCount: m.stepsCount,
+  }));
+  return mockReturn(summaries);
+}
+
+/** 型号完整资料包（仅工作台页面按需加载） */
+export async function getBuildModelDetail(id: string): Promise<BuildModelDetail | undefined> {
+  return mockReturn(findBuildModel(id));
+}
+
+/** 成就定义列表 */
+export async function getAchievements(): Promise<Achievement[]> {
+  return mockReturn(mockAchievements);
+}
+
+/**
+ * 保存拼装会话（退出前自动保存 + 断点恢复，规范 §06.2/§09.2）。
+ * 本地优先：同步写 localStorage（读取方是同步的）；
+ * 写穿：异步 upsert 到服务器，失败静默（换设备时可恢复最近一次成功同步的进度）。
+ */
+export function saveBuildSession(state: BuildSessionState): void {
+  storageSet(buildConfig.sessionStoragePrefix + state.modelId, state);
+  const index = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
+  const next = [state, ...index.filter((s) => s.modelId !== state.modelId)].slice(0, 20);
+  storageSet(buildConfig.indexStorageKey, next);
+  void (async () => {
+    if (await remoteBoot()) await upsertSession(state);
+  })();
+}
+
+/** 读取某型号的会话存档；无存档返回 null（本地缓存，启动时已从服务器拉取合并） */
+export function loadBuildSession(modelId: string): BuildSessionState | null {
+  return storageGet<BuildSessionState | null>(
+    buildConfig.sessionStoragePrefix + modelId,
+    null
+  );
+}
+
+/** 全部会话存档（列表页"继续上次进度"） */
+export function loadAllSessions(): BuildSessionState[] {
+  return storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
+}
+
+/**
+ * 预拼装完成 → 生成虚拟收藏记录（不伪装成实体库存，规划 §08）。
+ * 幂等：同型号+模式已存在（本地或远程）则不重复写入。
+ * M2 起为异步：本地写入 + 远程写穿，两路任一成功即返回 true。
+ */
+export async function grantVirtualCollectible(item: VirtualCollectible): Promise<boolean> {
+  const all = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []);
+  const dupLocal = all.some((v) => v.modelId === item.modelId && v.mode === item.mode);
+  const localOk = dupLocal || storageSet(storageKeys.virtualCollectibles, [item, ...all]);
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const filter =
+        `ownerId=${q(item.ownerId)} && modelId=${q(item.modelId)} && mode=${q(item.mode)}`;
+      const dupe = await pb()
+        .collection("virtual_collectibles")
+        .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
+        .catch(() => null);
+      if (!dupe) await pb().collection("virtual_collectibles").create(serializeVirtual(item));
+      return true;
+    } catch { /* 远程失败回落本地结果 */ }
+  }
+  return localOk;
+}

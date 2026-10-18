@@ -1,0 +1,88 @@
+/* ============================================================
+   搜索框（规范 §04.1：44–48px 浅灰底，历史/热门在搜索页展开）
+   ============================================================ */
+.lm-search {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  height: 40px;
+  padding: 0 var(--lemo-space-4);
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-pill); /* 小红书式白底胶囊搜索框 */
+  border: 1px solid transparent;
+  transition: border-color 0.15s ease;
+}
+/* 焦点态：主色描边 */
+.lm-search:focus-within {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-surface);
+}
+.lm-search__icon {
+  flex: none;
+  color: var(--lemo-text-muted);
+  font-size: 15px;
+}
+.lm-search__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--lemo-fs-body);
+}
+.lm-search__input::placeholder {
+  color: var(--lemo-text-muted);
+}
+
+/* ============================================================
+   输入框与表单（规范 §04.1：46–48px 圆角12；错误文案紧贴字段下方）
+   ============================================================ */
+.lm-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 var(--lemo-space-3);
+  background: var(--lemo-surface-soft);
+  border: 1px solid transparent;
+  border-radius: var(--lemo-radius-md);
+  outline: none;
+  font-size: var(--lemo-fs-body);
+  transition: border-color 0.15s ease;
+}
+.lm-input:focus {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-surface);
+}
+.lm-input--error {
+  border-color: var(--lemo-danger);
+}
+.lm-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+}
+.lm-field__label {
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+}
+.lm-field__error {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-danger);
+}
+.lm-textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: var(--lemo-space-3);
+  background: var(--lemo-surface-soft);
+  border: 1px solid transparent;
+  border-radius: var(--lemo-radius-md);
+  outline: none;
+  font-size: var(--lemo-fs-body);
+  line-height: 1.55;
+  resize: vertical;
+}
+.lm-textarea:focus {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-surface);
+}
+

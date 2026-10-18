@@ -26,6 +26,7 @@ export default function ModelList({ models }: { models: BuildModelSummary[] }) {
     setSessions(loadAllSessions());
   }, []);
 
+  /* 本地进度存档按 modelId 建索引：型号卡据此显示"继续拼装"进度徽标 */
   const sessionByModel = useMemo(() => {
     const map: Record<string, BuildSessionState> = {};
     for (const s of sessions ?? []) {
@@ -34,6 +35,7 @@ export default function ModelList({ models }: { models: BuildModelSummary[] }) {
     return map;
   }, [sessions]);
 
+  /* 品类精确匹配 + 名称/系列/品类三字段模糊搜索（空关键词不过滤） */
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return (models ?? []).filter((m) => {
@@ -56,6 +58,7 @@ export default function ModelList({ models }: { models: BuildModelSummary[] }) {
         onChange={setCategory}
         ariaLabel="品类筛选"
       />
+      {/* 空态文案须解释"为什么少"（授权推进中），避免用户误判为数据丢失 */}
       {filtered.length === 0 ? (
         <EmptyState icon={<IconWrench size={40} strokeWidth={1.5} />} text="没有符合条件的型号。首版仅收录少量已授权/自制模型，更多型号将随授权推进逐步上架。" />
       ) : (
