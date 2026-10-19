@@ -32,6 +32,11 @@
 - **CDP 43/43**（干净 profile 先体检；应用侧 console 0 error，扩展噪声已滤）：敏感词发布拒绝（toast+表单保留+不落本地）→ 帖子举报提交 → **重复举报幂等文案**（修复后回归）→ 评论举报（防串台断言）→ /me/reports 记录 → 注册引导视图 → 403 精确文案 → 重发入口 → REST 置 verified 后登录成功跳 /me → 徽章解耦（新用户无徽章/suzaku 有）→ /verify 伪 token 失败态
 - 测试数据零残留（举报行/测试账号/localStorage 全清）；验证 Edge 按 CommandLine 身份整树杀、%TEMP% 脚本与 profile 已删
 
+### 🌐 生产首部署（2026-10-19 同日，阿里云轻量 2C2G · 阶段1 IP:端口直连）
+- 首部署实弹两连修：①backend 镜像内 GitHub release 下载被掐（curl 56/28）→ `ARG PB_MIRROR`（默认 gh-proxy.com，目标机实测 637KB/s 选型）+ 3 次重试（LESSONS §八.22）②ssh 长构建随本地会话中断而死 → nohup 子shell 脱管 + 日志轮询（§八.23）
+- 验收闸门全过（DEPLOY.md §7.3 新增清单）：日志判读全绿（`Server started` / ✓14 集合 / ✓设置注入 SMTP+appURL+备份 cron / `Ready in 391ms`）· 外部 health 200 · 首页 78KB/0.77s · **QQ 授权码实测发信 204** · 未验证登录 403 · 中文名注册 200（内联中文 curl 是 GBK argv 坑，§八.24）· 超管「内 200 外 400」孤立异常 → 文件级重置密码收口（§八.25）· CDP 抽查：远程模式（浏览器直连 :8090）+ demo 零自动登录（localStorage 空）+ 登录页零明文凭据 + 应用 console 0 error
+- 诊断痕迹零残留：临时超管×2、测试用户×3、双端 /tmp 文件全清；服务器超管仅剩 1 个
+
 ---
 
 ## 未发布（2026-10-19）—— 前后端联调打磨：「待后端接入」占位清理

@@ -233,6 +233,13 @@
     - `PATCH /api/settings` 是 **merge 语义**（部分 body 安全，未发键保留）；`GET /api/settings` 对 smtp.password **脱敏** → **严禁把 GET 结果全量回发**（脱敏空值会覆盖真密码），永远只拼最小部分 body
 20. **拒绝型 Request 钩子 = 「finally{e.next()}」铁律的唯一例外**（moderation.pb.js 定型模板）：`onRecordCreate/UpdateRequest` 拒绝分支 throw BadRequestError 且**不调 e.next()**（响应已写、记录未建、无广播义务——§八.8 铁律4 的 realtime 截断风险只存在于 Success 链，注释写明防后人"修复"）；**超管豁免判断置 try 之外**（豁免直放与 catch 吞错后放行会双 next）；词表读取自身异常 → log 放行（可用性优先，词表同库读失败=全站已瘫）
 21. **引导脚本凭据必须跟随 env**（批次6① 生产化）：setup.mjs 曾硬编码 admin@lemo.local/lemo-admin-2026 → 生产按 `SUPERUSER_PASSWORD` 改密后（entrypoint 以新密 upsert）setup 登录必挂。对策：凭据读同名 env + 默认值；**同一秘密永远只在一处定义**
+22. **镜像内下载 GitHub release 必须「镜像前缀 ARG + 重试循环」**（2026-10-19 生产首部署实证）：
+    - 症状：backend 镜像 curl pocketbase zip，16.1MB 处 SSL 掐断（curl 56）；复测 25s 收 0 字节（curl 28）→ build 必炸
+    - 根因：国内机房 GitHub Release 直连不稳（「慢但 200」会恶化成中途断流/全超时），单发 curl 无重试无回退
+    - 对策：`ARG PB_MIRROR="https://gh-proxy.com/"` 拼在 URL 前 + `until curl…; do [ $i -ge 3 ] && exit 1; sleep 3; done` 重试；镜像先在目标机实测选型（gh-proxy 637KB/s > ghfast.top 369KB/s；ghproxy.net 43KB/s 不可用），海外机 `--build-arg PB_MIRROR=""` 回直连
+23. **ssh 远程长构建必须 nohup 脱管**：`npm run deploy`（ssh 内 compose build）挂在本地会话上，会话切换/中断 → 本地 ssh 被杀 → SIGHUP 传导远程构建同死，服务器留半截状态（无镜像无容器）。对策：`ssh host '(nohup docker compose up -d --build > /root/deploy-build.log 2>&1 < /dev/null &)'` ——**子shell包裹 + stdin 重定向**缺一不可（裸 `nohup … &` 时后台链仍持有 ssh 管道 → ssh 不返回）；之后短连接 `tail` 日志轮询
+24. **Windows curl 内联非 ASCII JSON = 静默 400**：`curl -d "{…\"name\":\"部署测试\"}"` → PB 回 generic 400 "Something went wrong" 且**零日志**；同构纯 ASCII body 200。根因：Git Bash → curl.exe 走 **argv 传参**被系统代码页（GBK）转码破坏 UTF-8；Go json 解码失败 PB 不落日志。对策：非 ASCII body 一律 `--data-binary @file`（Write 工具建文件 + `od -An -tx1` 核字节）；⚠️ `printf '中文'|od` 显示正确 UTF-8 也别信——**管道路径 ≠ argv 路径**
+25. **上线必测「外部」超管登录；内外不一致直接文件级重置密码**：entrypoint upsert 的超管，服务器 localhost 登录 200、外部同字节（od 双端核验）400 "Failed to authenticate"；对照实验排除全部常规嫌疑（superuserIPs=[]、.env/容器 env 无 CRLF、Host 头、ID identity、qq.com 域、`!` 字符——新建第二超管内外全通）。原记录异常重置后不可复现，定性为记录级孤立异常。对策：①验收清单加「**外部** curl 超管登录 200」硬闸门（内部通≠外部通）②遇不一致别恋战传输层：文件级 PATCH 重置为**纯字母数字**强密码 → **同步改 .env 的 SUPERUSER_PASSWORD**（否则容器重启 entrypoint 按旧值 upsert 回滚）→ 删除诊断用临时超管
 
 ---
 

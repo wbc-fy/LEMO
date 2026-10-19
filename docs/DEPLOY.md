@@ -150,6 +150,12 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 **人工判读**（LESSONS §八.14：exit 0 ≠ 成功）：pocketbase 段有 `Server started at`
 且 setup.mjs 打出 `✓ 14 个业务集合齐备`/`✓ 设置注入`；web 段有 `Ready in`。
 
+**上线必测闸门**（2026-10-19 首部署定型，坑源详见 LESSONS §八.22–25）：
+1. 本机（非服务器）`curl http://<公网IP>:8090/api/health` = 200；
+2. **超管外部登录** = 200（内部 127.0.0.1 通≠外部通，§八.25；不一致 → 文件级 PATCH 重置纯字母数字密码 + 同步 .env）；
+3. SMTP 闭环：文件级 `--data-binary @utf8.json` 注册测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 未验证登录 403 → 超管删测试记录；
+4. 浏览器抽查首页/登录页：localStorage 空（demo 未自动登录）、登录页无演示按钮/明文凭据、应用 console 0 error（浏览器扩展噪声除外）。
+
 ### 7.4 双地址语义（最容易搞混的一处）
 
 | 谁访问后端 | 用哪个变量 | 生产值 |
