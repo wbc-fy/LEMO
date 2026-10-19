@@ -1,51 +1,129 @@
-# 乐模 LEMO · 前端首版
+# 乐模 LEMO · 3D 真实预拼装 × 个人数字展柜
 
-以 **3D 真实预拼装** 和 **个人数字展柜** 为双核心的模型爱好者社区前端。
-依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
+模型爱好者社区的**全栈实现**。依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
+
+**当前进度 v0.6.0**：前端 15 条路由完整落地；后端 PocketBase 批次 1–5 全部完成——
+真实账号与权限、服务端计数与通知、realtime 实时推送、图片上传、CMS 内容种子、
+匿名浏览计数、Docker 部署形态；前后端连接已实测验证
+（REST 行为验证 24/24 + 浏览器 CDP 全流程 27/27，本地与容器双环境）。
+
+## 成果一览（版本里程碑）
+
+| 版本 | 里程碑 |
+|---|---|
+| v0.1.0 | 前端首版：13 页面、双核心交互骨架（首页三标签 / 3D 工作台 / 数字展柜）、设计 Token 与参数集中管理 |
+| v0.2.0 | M2–M4：three.js **真实 3D 工作台**（程序化零件 + 装配计划）、**PocketBase 后端接入**（数据层重构为 `api/` 九模块）、react-hook-form + zod 表单体系、Radix UI 可访问性底座 |
+| v0.3.0 | 展柜实体收藏增强：状态四值化、关键词搜索、排序（录入时间/入手价格）、入手价格全链路 |
+| v0.3.1 | 后端地基修复：`pb_migrations/` 入库成为 **schema 唯一真相源**，setup.mjs 降级为数据引导 |
+| v0.4.0 | 用户体系与权限（批次2+3）：真实注册/登录、8 集合写规则收紧、评论独立集合、藏品/帖子改删、photo 图片上传（两步写范式） |
+| v0.5.0 | 社交数据闭环（批次4）：follows 关注体系、likes/views **服务端真实计数**、通知服务端生成、**realtime SSE 实时推送** |
+| v0.6.0 | CMS 与部署（批次5）：orgs/ad_slots/post_views 三集合、**内容种子迁入**（12 帖 + 5 机构 + 16 评论 + 8 通知 + 1 广告位）、通知聚合去重 + 取消撤回、匿名浏览计数、photo UI 全接线、**Docker 一键全站** |
+
+## 技术栈
+
+- **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
+- **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
+- **后端**：PocketBase v0.40.5 单二进制 —— 12 业务集合 + users 认证集合、24 条迁移、3 个 pb_hooks 服务端事件脚本
+- **部署**：Docker Compose 一键全站（本地生产化就绪，pb_data 数据卷持久化）
 
 ## 快速开始
 
+### 方式 A：Docker 一键全站（推荐体验完整形态）
+
 ```bash
-npm install     # 安装依赖（已完成可跳过）
-npm run dev     # 开发模式，浏览器打开 http://localhost:3000
-npm run build   # 生产构建（含类型检查）
-npm run start   # 启动生产构建
-npm run typecheck # 仅类型检查
+npm run docker:up     # pocketbase(:8090) + web(:3000)，迁移/钩子/演示账号/种子全自动
+npm run docker:down   # 停止（数据卷保留）
 ```
 
-技术栈：Next.js 15（App Router）+ React 19 + TypeScript，无其他运行时依赖。
+### 方式 B：本地开发
+
+```bash
+npm install
+npm run pb:serve      # 终端1：PocketBase (:8090)，启动即自动应用迁移与钩子
+npm run pb:setup      # 首次：集合校验 + 演示账号 + 种子归属收敛（幂等可重跑）
+npm run dev           # 终端2：前端 (:3000)
+```
+
+- 演示账号 `demo@lemo.local / demo12345678`；首访自动演示登录，可随时注册真实账号切换
+- 前端默认 `auto` 模式：自动探测 `/api/health`，可达走真实数据、不可达整体回落
+  mock + localStorage（弱网/离线不白屏）；后端晚启动也会自动切入远程模式
+- ⚠️ `next dev` 运行期间勿跑 `npm run build`（共用 .next 互污）；部署细节见 [docs/DEPLOY.md](docs/DEPLOY.md)
+- ⚠️ `NEXT_PUBLIC_POCKETBASE_URL` 是构建期内联（须填浏览器可达地址），改值要重新构建
+
+## 后端架构（三真相源）
+
+```
+backend/
+  pb_migrations/   # ★ schema 唯一真相源（24 条迁移，serve 启动自动应用；加/改字段只写这里）
+  pb_hooks/        # ★ 服务端事件真相源（JSVM）：
+                   #   interactions.pb.js —— 点赞/收藏计数 ±1、通知聚合去重、取消互动撤回通知
+                   #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回
+                   #   counters.pb.js     —— 匿名浏览计数（同人同日去重）+ 每日清理旧行
+  setup.mjs        # 数据引导：集合校验 + 演示账号 + 种子归属收敛（不管 schema）
+```
+
+- **内容种子**：12 帖 / 5 官方机构 / 1 广告位 / 16 评论 / 8 演示通知随迁移入库
+  （legacyId 判重，幂等可重跑）；mock 降级为离线回落垫底
+- **权限模型**：读公开、写需登录且限本人（`ownerId = @request.auth.id`）、
+  CMS 内容仅超管可写；通知私有化（仅接收者可见）
+- **服务端权威计数**：likes/views 只能走钩子/自定义路由，客户端零直写；
+  UNIQUE 索引兜底幂等（互动 / 拼装会话 / 浏览记录）
+- **realtime**：通知与评论 SSE 实时推送（create/update/delete 三事件，前端合并渲染，
+  反复赞·取关通知列表始终 1 条且实时增删）
+
+## 前端数据层（src/lib/api/）
+
+barrel + core 内核 + 八域模块（users / posts / orgs / cabinet / build /
+interactions / notifications / follows），全站唯一取数入口：
+
+- **三路合并读取**：远程行（权威，legacyId 映射回前端稳定 id）>
+  localStorage 副本（离线兜底）> mock 内容（垫底演示）
+- **契约边界**：远程行经 zod（`schemas.ts`）逐行校验，坏行丢弃不崩页；
+  `types.ts` 仍是唯一数据契约
+- **legacyId 约定**：客户端生成稳定 ID，发布后 URL 与本地引用立即稳定，
+  无需等服务器分配（规范 §04.2）
+- **图片两步写**：数据行走 JSON → photo 单字段 FormData 上传；photo 字段是图片
+  唯一真相源，url 为前端视图字段不入库（防服务器地址变更留死链）
 
 ## 目录结构（对应设计规范 §10.1）
 
 ```
 src/
-  app/                          # 路由与页面
-    page.tsx                    # 首页：推荐广场 / 论坛 / 官方（三标签）
+  app/                          # 15 条路由
+    page.tsx                    # 首页：发现 / 论坛 / 官方（三标签）
     build/page.tsx              # 预拼装型号列表
     build/[modelId]/page.tsx    # 3D 工作台（全屏，隐藏底部导航）
     cabinet/page.tsx            # 我的数字展柜
+    login/page.tsx              # 注册 / 登录 / 退出
+    publish/page.tsx            # 发布 / 编辑帖子（?edit=<id>）
+    posts/[id]/page.tsx         # 统一帖子详情（广场/论坛共用，评论 realtime）
+    notifications/page.tsx      # 通知（realtime 实时增删）
+    official/[slug]/page.tsx    # 官方机构主页（CMS 种子数据）
     u/[handle]/page.tsx         # 玩家公开主页与展柜
     u/[handle]/collections/[id] # 公开收藏集
-    posts/[id]/page.tsx         # 统一帖子详情（广场/论坛共用）
-    official/[slug]/page.tsx    # 官方账号主页
-    me/page.tsx                 # 我的（账户与设置）
-    layout / loading / error / not-found  # 骨架与全局状态
-  components/ui/                # 基础组件（Button/Tabs/Sheet/Toast/状态组件…）
+    me/page.tsx                 # 我的（favorites / follows / likes 子页）
+    layout / loading / error / not-found   # 骨架与全局状态
+  components/
+    ui/                         # 基础组件（Button/Tabs/Sheet/Toast/状态组件…）
+    post/                       # 帖子统一组件
   features/
     feed/                       # 广场/论坛内容卡片、首页三面板
     cabinet/                    # 展柜视图、藏品录入、收藏集编辑器
-    build/                      # 型号列表、3D 工作台（动态加载）
-    official/                   # 官方主页头部
+    build/                      # 型号列表、3D 工作台组件族（动态加载）
+    auth/                       # 认证表单与 useAuth 三态门控
+    notifications/ official/ profile/
   lib/
     types.ts                    # 全局数据契约（对应规划 §08 核心对象）
+    schemas.ts                  # zod 行级校验（远程数据契约边界 + 枚举迁移映射）
     config.ts                   # ★ 业务参数集中地（导航/板块/状态/开关/存储键）
-    api.ts                      # ★ 数据访问层（现为 mock，后端接入只改这里）
-    utils.ts                    # 防御性工具（存储容错/时间格式化等）
-    mock/                       # 演示数据（用户/帖子/展柜/型号…）
+    pocketbase.ts               # SDK 单实例 + health 探测 + 会话管理
+    api/                        # ★ 数据访问层（barrel + core + 八域模块）
+    formSchemas.ts              # 表单校验 schema（react-hook-form resolver）
+    mock/                       # 演示数据（离线回落垫底）
   styles/
     tokens.css                  # ★ 设计 Token（颜色/间距/圆角/字体，规范 §02–03）
     globals.css                 # 重置与布局基础
-    components.css              # 通用组件样式（规范 §04）
+    components/                 # 通用组件样式（模块化，规范 §04）
 ```
 
 ## 参数修改指南（模块化）
@@ -57,47 +135,56 @@ src/
 | 藏品状态文案、展柜布局档位 | `src/lib/config.ts` |
 | 工作台播放速度、自动播放节奏 | `src/lib/config.ts → buildConfig` |
 | 广告策略（广场开/论坛关） | `src/lib/config.ts → featureFlags` |
-| 演示数据 | `src/lib/mock/*.ts` |
+| 上传限制（大小/MIME，与迁移同步改） | `src/lib/config.ts → uploadConfig` |
+| 后端模式 / PB 地址 / 演示账号 | `src/lib/config.ts → apiConfig` |
+| 离线演示数据 | `src/lib/mock/*.ts` |
+| 集合 schema / 索引 / 规则 | `backend/pb_migrations/`（新增迁移，不改旧文件） |
+| 服务端事件（计数/通知/撤回） | `backend/pb_hooks/`（改后必须重启 serve） |
 
-## 后端与部署
+## 已实现功能清单
 
-后端 = **PocketBase 单二进制**（`backend/`），数据访问层 `src/lib/api/`
-（barrel + core 内核 + 八域模块）是全站唯一取数入口：
+**双核心**
 
-- **schema 唯一真相源 = `backend/pb_migrations/`**（serve 启动自动应用）；
-  服务端事件真相源 = `backend/pb_hooks/`（计数/通知/聚合撤回/浏览去重）；
-- `backend/setup.mjs` 只做数据引导（演示账号 + 种子归属收敛），幂等可重跑；
-- 读取端三路合并：远程行（权威，legacyId 映射回前端 id）> localStorage 副本
-  （离线兜底）> mock 内容（垫底演示）；远程不可达自动整体回落 mock，不白屏；
-- 契约边界：远程行经 `src/lib/schemas.ts`（zod）逐行校验，坏行丢弃不崩页；
-  `src/lib/types.ts` 仍是唯一数据契约。
+- 3D 工作台：真实渲染（程序化零件几何 + 装配计划）、快速/自由模式、1×/2×/4× 变速、
+  上一步/跳过（同步装配状态）、时间轴拖拽恢复任意步骤快照、零件编号与水口标注、
+  爆炸视图、自动存档与断点恢复、完成徽章 → 发放虚拟收藏写入展柜
+- 数字展柜：实体/虚拟/收藏集严格分区不合并计数、状态四值筛选、关键词搜索、
+  排序（录入时间/入手价格，偏好持久化）、三布局（网格/画廊/紧凑）、
+  藏品录入最短任务流（拍照 → 名称 → 状态 → 保存，草稿自动保留）、
+  收藏集纵向模块编辑（标题/段落/藏品组/横幅/分隔线）+ 排序 + 预览=发布效果
 
-**Docker 一键起全站**（批次5⑦ 本地生产化就绪，详见 [docs/DEPLOY.md](docs/DEPLOY.md)）：
+**社区与账号**
 
-```bash
-npm run docker:up    # pocketbase(:8090) + web(:3000)，迁移/钩子/演示账号全自动
-npm run docker:down  # 停止（数据卷保留）
-```
+- 真实注册/登录/退出（会话持久化，首访自动演示登录兜底）；个人主页与公开展柜、
+  关注/粉丝体系与列表页、六路真实统计
+- 发帖/编辑/删除：板块选择、预设渐变封面或真实照片上传（mime/5MB 前后端双重预检）、
+  编辑三态（新图替换 / 改用预设清空 / 保留原图）
+- 评论：独立集合、发表/删除（本人隔离）、realtime 免刷新出现
+- 互动：点赞/收藏（服务端真实计数）、匿名浏览计数（同人同日只计一次，登录与游客均可）
+- 通知：服务端生成、按 (接收者,类型,行为人[,帖子]) 聚合去重、取消互动实时撤回
+- 官方：机构主页（厂商/店铺/工作室/活动四类 + 认证标识 + 公告），CMS 内容全服务端种子
 
-本地开发仍用：`npm run pb:serve` + `npm run pb:setup` + `npm run dev`。
-⚠️ `NEXT_PUBLIC_POCKETBASE_URL` 是构建期内联（浏览器可达地址），改值须重新构建。
+**规范与可用性**
 
-## 已实现的规范要点
-
-- 四入口底部导航（六大模块 ≠ 六个按钮）；3D 工作台自动全屏并隐藏导航
+- 四入口底部导航（六大模块 ≠ 六个按钮）；3D 工作台与发布页自动全屏
 - 论坛流无商业广告；广场广告位强制「广告/赞助」标识（数据层双保险）
-- 实体收藏与虚拟收藏严格分区，不合并计数；虚拟成果不冒充实体拥有
-- 工作台：快速/自由模式、1×/2×/4× 变速、上一步/跳过（同步装配状态）、
-  时间轴拖拽恢复任意步骤快照、零件编号与水口标注、爆炸视图、
-  自动存档与断点恢复、完成徽章并写入展柜虚拟分区
-- 收藏集：纵向模块编辑（标题/段落/藏品组/横幅/分隔线）、排序、草稿保留、
-  预览=发布效果（共用渲染器）
-- 藏品录入最短任务流：拍照 → 名称 → 状态 → 保存；草稿自动保留、失败可重试
 - 页面五种状态：骨架屏加载 / 空状态 / 错误说明+重试 / Toast 成功反馈 / 未同步提示
-- 可用性：触控目标 ≥44px、WCAG AA 对比度、状态不只靠颜色、
-  读屏标签、减少动态效果偏好、桌面 ≥1200px 限宽 1160px、底部安全区适配
+- 触控目标 ≥44px、WCAG AA 对比度、状态不只靠颜色、读屏标签、
+  减少动态效果偏好、桌面 ≥1200px 限宽 1160px、底部安全区适配
 
-## 首版边界（文档明确不做）
+## 当前边界
 
-站内交易/支付、真实 3D 资产渲染（Three.js 待 M2 接入，工作台为交互完整的空壳）、
-AI 自动识别板件、复杂拟真失败模拟（白痕/断件）、自助广告竞价。
+- 3D 资产为**程序化几何**；glTF 真实模型资产管线未接入（唯一明确 backlog）
+- 站内交易/支付、AI 自动识别板件、复杂拟真失败模拟（白痕/断件）、
+  自助广告竞价 —— 规划文档明确不做
+- 部署形态 = **本地生产化就绪**（Docker Compose + 数据卷 + 部署手册），未上云托管
+
+## 项目文档
+
+| 文档 | 内容 |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → v0.6.0，含每批验证闸门记录） |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
+| [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |
+| [CLAUDE.md](CLAUDE.md) | 工作守则（高频红线 / 验证闸门 / 新增字段 checklist） |
+| docs/*.docx | 《LEMO 产品功能规划 V1.0》《LEMO UI/UX 前端设计规范 V1.0》原件 |
