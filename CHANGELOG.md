@@ -17,7 +17,9 @@
 - `tsc --noEmit` 0 错误；`npm run build` 21 路由全绿
 - CDP 11/11（干净 profile 先体检）：V1 本地演示体验不变（demo 自动登录，首页示例内容/通知 mock 垫底/展柜 om 种子/u/suzaku 档案页全在）· V3 登出态通知页 mock 垫底消失（空态）、首页 RSC 正常 · console 0 意外错误
 - V2 离线回落不回归：停 PB 后首页四个 mock 标记全命中、/u/suzaku 200；PB 恢复自动重连（health=false 不缓存）
-- 待部署后生产复核：首页 HTML 探针不含 mock 标题（仅剩用户 2 条真帖）· /u/suzaku → 404 · 经 /_/ 删 DB 残留种子行（orgs×2/ad_slots/demo 名下通知）——修复后删行才真消失
+- **生产发版 2026-10-20（725bdc9）**：`npm run deploy` 全绿（git pull → web 镜像重建 21 路由 172s → ✓ Ready、serve 日志无 ERR）；P2 首页 HTML 探针 **12 个 mock/种子标记字零命中**、仅剩用户 2 条真帖（DOM 卡片链接 + 属性内标题完整渲染；innerText 不含属性文本，断言须查 DOM）；P3 `/official/<mock slug>` → 404（**门控实证：删 DB 行后 remote miss 不回落 mock**）· 真帖详情按 legacyId 路由 200；P6 headless Edge 登出态：通知页诚实空态「暂时没有新消息」、展柜登录引导、console 0 意外错误
+- **生产 DB 种子行一次性清理（30 行，超管 API 删除）**：orgs×5 + ad_slots×1 + comments×16（legacyId=c1-c3 种子）+ notifications×8（n1-n8）；真实数据零误删（posts×2、真评论×2、运营管理员展柜行 owned_models/virtual_collectibles 各 1 全保留）；种子迁移已应用不重跑、setup.mjs 不建内容行 → **删后不复活**（修复前删了也白删）。匿名 list 规则隔离下探针只见己方数据，种子盘点必须持超管 token
+- 遗留 backlog（不阻塞）：生产 demo 壳账号（demo@lemo.local，handle=suzaku）由 setup.mjs 每次启动幂等维护 → `/u/suzaku` 仍 200（真实空档案页，非 mock 回落；删行重启即复活），根除需 setup 生产跳过——待用户决策；P5 操作员冒烟（/admin 五页签）本次未动 admin 域、待操作员顺手复核
 
 ## 未发布（2026-10-19）—— 批次7 中文可视化运营后台 /admin：概览 · 举报处置 · 敏感词 · 用户管理（封禁/指认） · 内容巡查 · 站点公告
 
