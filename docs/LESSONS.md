@@ -212,6 +212,9 @@
 14. **Docker 构建两坑**（批次5⑦ 本机实证，全是"看起来能构建"型）：
     - **CLI 存在 ≠ daemon 运行**：Docker Desktop 没起时 `docker compose build` 输出 npipe 连接失败**但外层 exit 0**（compose 包装层吞码）→ 后台任务"成功"通知是假象，**必须 tail 日志找 `Built`/`ERROR` 字样**；daemon 可 `cmd //c start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"` 拉起（就绪轮询 `docker info`）
     - **`# syntax=docker/dockerfile:1` 指令绕过 registry mirror 直连 docker.io**：受限网络下必炸（failed to fetch anonymous token）→ 删掉该行（Docker 29 内置 frontend 语法全够用）；docker.io 整体不可达时基础镜像走可达 mirror 拉取重打标签：`docker pull docker.m.daocloud.io/library/node:22-alpine && docker tag … node:22-alpine`（mirror 探活：`curl https://<mirror>/v2/` 回 401 = 正常应答）
+15. **REST 交叉验证的两个静默陷阱**（前后端联调实测踩，均"零报错假象"型）：
+    - **auth 路径少 `collections/` 段**（`/api/users/auth-with-password` → 404）+ `node -pe` 吞错 → token 变量变字符串 `"undefined"`（len 9）污染后续查询；带坏 token 查带规则集合返回 **200 + 空 items 而非 403** → 极易误诊为"种子数据丢了"。对策：验证脚本取 token 后必须**断言长度 >100 再继续**
+    - **子集合 postId 存的是前端稳定 id（legacyId），不是 PB 真实 id**（withId 回映射语义，规范 §04.2）：post_views/user_interactions 按真实 id filter 零命中；站内路由同理只认 legacyId（`/posts/<PB真实id>` 404 是**设计内行为**，getPostById 按 legacyId 查）。对策：查库、构造 URL、复原清理一律用 legacyId
 
 ---
 
