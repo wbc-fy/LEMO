@@ -1,7 +1,9 @@
 /**
  * 数字展柜域（数据访问层拆分模块 6/8）—— 实体藏品 / 虚拟收藏 / 收藏集。
  * 模式详见 ./index.ts 总纲；本域特有：读 = 远程行（权威）+ localStorage 副本
- * （离线兜底）+ mock 内容三路按 id 去重合并、用户新增置顶；写 = 本地立即写 +
+ * （离线兜底）按 id 去重合并、用户新增置顶；mock 内容垫底仅离线/本地演示放行
+ * （批次8 demoLocal 门控——展柜内容无 DB 种子，本地演示靠它撑窗口；生产远程
+ * 含生产 demo 壳账号登录一律不垫）。写 = 本地立即写 +
  * 远程写穿，两路都失败才抛错（录入表单错误态展示，规范 §04.2）。
  * getFeaturedSets 虽被广场页消费，但查 collection_sets 表返回 CollectionSet，
  * 归本域（调用方经 barrel 零感知）。
@@ -29,6 +31,7 @@ import { storageGet, storageSet } from "../utils";
 import {
   currentOwnerId,
   delay,
+  demoLocal,
   derivePhotoUrl,
   listRows,
   mergeById,
@@ -46,7 +49,7 @@ import {
 } from "./core";
 import type { Row } from "./core";
 
-/** 广场"精选收藏集"横向栏：仅公开收藏集（远程公开集 + mock 内容集） */
+/** 广场"精选收藏集"横向栏：仅公开收藏集（远程公开集；mock 内容集仅离线/本地演示垫底，批次8） */
 export async function getFeaturedSets(): Promise<CollectionSet[]> {
   const remote = await remoteBoot();
   let pub: CollectionSet[] = [];
@@ -56,7 +59,8 @@ export async function getFeaturedSets(): Promise<CollectionSet[]> {
       pub = parseRows(collectionSetSchema, rows.map(withId));
     } catch { pub = []; }
   }
-  return result(mergeById(pub, mockCollectionSets.filter((s) => s.isPublic)), remote);
+  const pad = !remote || demoLocal();
+  return result(mergeById(pub, pad ? mockCollectionSets.filter((s) => s.isPublic) : []), remote);
 }
 
 /* ---------- 数字展柜 ---------- */
@@ -89,11 +93,16 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
     .filter((m) => m.ownerId === ownerId)
     .map((m) => ({ ...m, status: normalizeCabinetStatus(m.status) }));
   // mock 种子内容（om1-om11 示例藏品）只对演示身份显示：mock 模式（ownerId=u1）
-  // 或远程演示会话（isDemoSession）；真实注册用户只看自己的服务器数据，不混入 demo 示例
-  const base =
-    ownerId === CURRENT_USER_ID || isDemoSession()
-      ? [...mockOwnedModels, ...mockPublicModels.filter((m) => m.ownerId === ownerId)]
-      : mockPublicModels.filter((m) => m.ownerId === ownerId);
+  // 或远程演示会话（isDemoSession）；真实注册用户只看自己的服务器数据，不混入 demo 示例。
+  // 批次8：外层再加离线/本地演示门控——生产远程（isLocalBackend()=false，含生产
+  // demo 壳账号登录）一律不垫 mock；本地演示展柜体验不变（本域无 DB 种子）
+  let base: OwnedModel[] = [];
+  if (!remote || demoLocal()) {
+    base =
+      ownerId === CURRENT_USER_ID || isDemoSession()
+        ? [...mockOwnedModels, ...mockPublicModels.filter((m) => m.ownerId === ownerId)]
+        : mockPublicModels.filter((m) => m.ownerId === ownerId);
+  }
   // 批次3 删除墓碑：mock 种子内容无远程/本地行，删除后仍会被 base 重新并入，
   // 须按 deletedModels 过滤才能跨刷新持久消失（真实行删除后本就查不到，过滤冗余无害）
   const deleted = new Set(storageGet<string[]>(storageKeys.deletedModels, []));
@@ -123,7 +132,9 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
         .filter((v): v is VirtualCollectible => v !== null);
     } catch { mine = []; }
   }
-  const base = mockVirtualCollectibles.filter((v) => v.ownerId === ownerId);
+  // 批次8：mock 垫底仅离线/本地演示放行（生产展柜只出真实行 + 本地副本）
+  const base =
+    !remote || demoLocal() ? mockVirtualCollectibles.filter((v) => v.ownerId === ownerId) : [];
   const local = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []).filter(
     (v) => v.ownerId === ownerId
   );
@@ -277,7 +288,7 @@ export async function deleteOwnedModel(id: string): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-/** 获取收藏集（远程 + 本地副本 + mock 内容，去重合并） */
+/** 获取收藏集（远程 + 本地副本去重合并；mock 垫底仅离线/本地演示放行，批次8） */
 export async function getCollectionSets(ownerHandle: string): Promise<CollectionSet[]> {
   const remote = await remoteBoot();
   let mine: CollectionSet[] = [];
@@ -287,7 +298,9 @@ export async function getCollectionSets(ownerHandle: string): Promise<Collection
       mine = parseRows(collectionSetSchema, rows.map(withId));
     } catch { mine = []; }
   }
-  const base = mockCollectionSets.filter((s) => s.ownerHandle === ownerHandle);
+  // 批次8：mock 垫底仅离线/本地演示放行
+  const base =
+    !remote || demoLocal() ? mockCollectionSets.filter((s) => s.ownerHandle === ownerHandle) : [];
   const local = storageGet<CollectionSet[]>(storageKeys.userSets, []).filter(
     (s) => s.ownerHandle === ownerHandle
   );
@@ -311,12 +324,16 @@ export async function getCollectionSet(
         const parsed = parseRow(collectionSetSchema, withId(row));
         if (parsed) return parsed;
       }
-    } catch { /* 回落本地/mock */ }
+    } catch { /* 回落本地副本/门控 mock */ }
   }
+  // 本地副本（离线创建/编辑未写穿）优先于 mock 兜底——批次8 保留本机副本路径
   const local = storageGet<CollectionSet[]>(storageKeys.userSets, []).find(
     (s) => s.id === setId && s.ownerHandle === ownerHandle
   );
   if (local) return mockReturn(local);
+  // 批次8：生产远程无此集 → undefined（collections/[id] 页 notFound 404）；
+  // 离线/本地演示回落 mock（本域无 DB 种子，本地演示靠它渲染）
+  if (remote && !demoLocal()) return undefined;
   const found = findSetById(setId);
   return mockReturn(found && found.ownerHandle === ownerHandle ? found : undefined);
 }

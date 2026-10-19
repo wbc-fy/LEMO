@@ -3,7 +3,8 @@
  *   - 行由 pb_hooks 生成（interactions.pb.js 点赞/收藏、notifier.pb.js 评论/关注），
  *     客户端零写入（create/update/delete 规则仅超管，见迁移 1792441601）；
  *   - 读取按 ownerId=当前会话过滤（服务端 list 规则同款隔离，双保险），
- *     登出/匿名查询会被规则拒绝（403）→ 回落 mock 内容；
+ *     登出/匿名查询会被规则拒绝（403）→ 生产给空列表诚实展示（批次8），
+ *     离线/本地演示回落 mock 内容；
  *   - realtime 订阅（subscribeNotifications，批次5③ 三 action：create 追加 /
  *     update 聚合刷新 / delete 撤回移除）→ 通知页免刷新实时反映。
  * ⚠️ 本域函数只应在客户端调用（会话在 localStorage，RSC 读不到——通知页
@@ -16,6 +17,7 @@ import { notificationSchema, parseRow, parseRows } from "../schemas";
 import type { AppNotification } from "../types";
 import {
   currentOwnerId,
+  demoLocal,
   listRows,
   mergeById,
   mockReturn,
@@ -29,9 +31,9 @@ import type { Row } from "./core";
 /* ---------- 消息通知 ---------- */
 
 /**
- * 消息列表：远程真实通知（服务端钩子产生，按 ownerId 过滤本人）+ mock 内容通知垫底
- * （演示内容丰富度；mock 行无 ownerId，仅本地展示用）。
- * 登出态/规则拒绝/离线 → 纯 mock 回落。
+ * 消息列表：远程真实通知（服务端钩子产生，按 ownerId 过滤本人）。
+ * mock 内容垫底仅离线回落/本地演示放行（批次8：mock 行无 ownerId，仅演示
+ * 展示用）；生产登出态/规则拒绝 → 空列表诚实展示，UI 层走登录引导。
  */
 export async function getNotifications(): Promise<AppNotification[]> {
   const remote = await remoteBoot();
@@ -43,10 +45,14 @@ export async function getNotifications(): Promise<AppNotification[]> {
         "-created"
       );
       const mine = parseRows(notificationSchema, rows.map(withId));
-      return mergeById(mine, mockNotifications);
-    } catch { /* 403（登出态被规则拒）/网络失败 → 回落 mock */ }
+      // 批次8：mock 垫底仅本地演示放行——生产只出真实钩子行
+      return mergeById(mine, demoLocal() ? mockNotifications : []);
+    } catch {
+      // 403（登出态被规则拒）/网络失败：生产 → 空列表（诚实）；本地演示落 mock 回落
+      if (!demoLocal()) return [];
+    }
   }
-  return mockReturn(mockNotifications);
+  return mockReturn(mockNotifications); // 离线回落 / 本地演示
 }
 
 /* ---------- realtime 订阅（批次4） ---------- */

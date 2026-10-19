@@ -2,6 +2,8 @@
  * 帖子域（数据访问层拆分模块 5/8）—— 论坛 / 广场 / 个人主页帖子查询 / 本地发布。
  * 模式详见 ./index.ts 总纲；本域特有：论坛流不输出广告帖（规范 §08.2），
  * 广场流才含广告位；本地发布走"置顶插入 + 写穿"保证演示闭环。
+ * 批次8：mock 垫底/兜底仅离线回落或本地演示放行（core.demoLocal 门控）——
+ * 生产远程只出真实帖子，查询失败给空结果诚实展示，不回落 mock。
  */
 import { storageKeys } from "../config";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
@@ -11,6 +13,7 @@ import type { AdSlot, CoverStyle, Post, PostComment } from "../types";
 import { storageGet, storageSet, uid } from "../utils";
 import {
   currentOwnerId,
+  demoLocal,
   derivePhotoUrl,
   listRows,
   mergeById,
@@ -54,7 +57,7 @@ function parsePostRows(rows: Row[]): Post[] {
 
 /* ---------- 论坛 / 广场 ---------- */
 
-/** 获取帖子列表；可按板块过滤（"全部"或空表示不过滤）。远程用户帖 + mock 内容帖合并 */
+/** 获取帖子列表；可按板块过滤（"全部"或空表示不过滤）。远程用户帖 + mock 内容帖合并（mock 垫底仅离线/本地演示放行，批次8） */
 export async function getPosts(board?: string): Promise<Post[]> {
   const remote = await remoteBoot();
   let userPosts: Post[] = [];
@@ -65,16 +68,21 @@ export async function getPosts(board?: string): Promise<Post[]> {
       userPosts = parsePostRows(rows).filter((p) => !p.isAd);
     } catch { userPosts = []; }
   }
-  const list =
-    board && board !== "全部" ? mockPosts.filter((p) => p.board === board) : mockPosts;
+  // 批次8：mock 垫底仅离线回落/本地演示放行——生产远程只出真实帖子
+  //（示例内容由 DB 种子行治理，/admin 删行即真消失，不再露出代码副本）
+  const pad = !remote || demoLocal();
+  const list = pad
+    ? (board && board !== "全部" ? mockPosts.filter((p) => p.board === board) : mockPosts)
+    : [];
   // 论坛流不输出广告帖（规范 §08.2：论坛不插商业广告；广告只属于广场）
   return result(mergeById(userPosts, list.filter((p) => !p.isAd)), remote);
 }
 
 /**
  * 广场推荐流：精选帖 + 广告位（批次5① 真实化：featured 帖远程优先 + ad_slots
- * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock，mock 垫底
- * 保离线不空窗）。广告位查询内联本域——域间禁止互 import（防循环规则②），
+ * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock。批次8：
+ * mock 垫底仅离线回落/本地演示放行（保离线不空窗）——生产远程只出真实行）。
+ * 广告位查询内联本域——域间禁止互 import（防循环规则②），
  * 广告只随广场流消费，orgs.ts 不设独立导出。
  */
 export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> {
@@ -94,7 +102,8 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
       const rows = await listRows("ad_slots", "", "created");
       ads = parseRows(adSlotSchema, rows.map(withId));
     } catch { ads = []; }
-    const base = mockFeed();
+    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实精选帖/广告行）
+    const base = demoLocal() ? mockFeed() : { posts: [], ads: [] };
     return result(
       { posts: mergeById(featured, base.posts), ads: mergeById(ads, base.ads) },
       remote
@@ -112,12 +121,14 @@ export async function getPostById(id: string): Promise<Post | undefined> {
         const parsed = parseRow(postSchema, withId(row));
         if (parsed) return withPostPhoto(row, parsed);
       }
-    } catch { /* 回落 mock */ }
+    } catch { /* 远程查询失败 → 走本地副本/门控 mock 兜底 */ }
   }
   // 本机副本（发布/编辑写穿时同步落本地）：远程暂不可达时仍能打开自己的帖子
   const local = getLocalPosts().find((p) => p.id === id);
   if (local) return mockReturn(local);
-  return mockReturn(findPostById(id));
+  // 批次8：mock 兜底仅离线/本地演示放行；生产远程无此行 → undefined
+  //（posts/[id] 页 notFound 404——示例帖删 DB 行后不再能直链打开）
+  return mockReturn(!remote || demoLocal() ? findPostById(id) : undefined);
 }
 
 /** 按作者查帖子（官方主页展示其发布内容；广告帖保留标识） */
@@ -130,7 +141,14 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
       mine = parsePostRows(rows);
     } catch { mine = []; }
   }
-  return result(mergeById(mine, mockPosts.filter((p) => p.authorId === authorId)), remote);
+  // 批次8：mock 垫底仅离线/本地演示放行（生产个人主页只列真实帖）
+  return result(
+    mergeById(
+      mine,
+      !remote || demoLocal() ? mockPosts.filter((p) => p.authorId === authorId) : []
+    ),
+    remote
+  );
 }
 
 /* ---------- 帖子查询（我的收藏 / 我的喜欢 / 个人主页） ---------- */
@@ -147,7 +165,11 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
       for (const p of parsePostRows(rows)) found.set(p.id, p);
     } catch { /* 回落 mock */ }
   }
-  const byId = new Map(mockPosts.map((p) => [p.id, p]));
+  // 批次8：per-id mock 兜底仅离线/本地演示放行；生产远程缺项静默跳过
+  //（「我的收藏」引用已删示例帖时少卡不报错，与函数头注释语义一致）
+  const byId = new Map(
+    !remote || demoLocal() ? mockPosts.map((p) => [p.id, p] as [string, Post]) : []
+  );
   const out = safeIds
     .map((id) => found.get(id) ?? byId.get(id))
     .filter((p): p is Post => Boolean(p));
@@ -158,9 +180,10 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
  * 某用户主页公开的"喜欢"列表（批次4 真实化）。
  * 远程：user_interactions(kind=like, ownerId=userId，list 规则公开，RSC 匿名可调)
  *   按 -created 取 postId 序列 → getPostsByIds 批量取帖（保持时间序）。
- *   - mock 用户（u1 等，互动表无行）：保留确定性 mock 挑选垫底，演示主页不空窗；
+ *   - 本地演示的 mock 用户（u1 等，互动表无行）：保留确定性 mock 挑选垫底，
+ *     演示主页不空窗（批次8：仅 demoLocal 门控放行，生产远程一律不垫）；
  *   - 真实用户：只展示真实数据（无喜欢 = 空列表，诚实展示，不掺 mock）。
- * 离线/查询失败：回落 mock 挑选。
+ * 离线：回落 mock 挑选；远程查询失败：本地演示回落 mock，生产给空列表（批次8）。
  */
 export async function getPublicLikes(userId: string): Promise<Post[]> {
   const mockPick = (): Post[] => {
@@ -180,12 +203,15 @@ export async function getPublicLikes(userId: string): Promise<Post[]> {
       const ids = rows
         .map((r) => (typeof r.postId === "string" ? r.postId : ""))
         .filter(Boolean);
-      if (findUserById(userId)) {
-        // mock 用户：真实数据（通常为空）+ mock 挑选垫底
+      if (demoLocal() && findUserById(userId)) {
+        // 本地演示 mock 用户：真实数据（通常为空）+ mock 挑选垫底（批次8 门控）
         return mergeById(await getPostsByIds(ids), mockPick());
       }
       return ids.length ? await getPostsByIds(ids) : [];
-    } catch { /* 查询失败 → 回落 mock */ }
+    } catch {
+      // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 挑选
+      return demoLocal() ? mockReturn(mockPick()) : [];
+    }
   }
   return mockReturn(mockPick());
 }
@@ -418,8 +444,9 @@ export async function deletePost(id: string): Promise<{ ok: boolean }> {
    按 authorId 隔离改删（服务端规则 authorId=@request.auth.id）。 */
 
 /**
- * 取某帖全部评论（独立集合，按创建时间升序）。远程不可用时回落内嵌 mock 评论
- * （旧演示内容仍可见）。坏行由 parseRows 丢弃，不整页崩。
+ * 取某帖全部评论（独立集合，按创建时间升序）。离线/本地演示回落内嵌 mock 评论
+ * （旧演示内容仍可见，批次8 门控）；生产远程查询失败给空列表诚实展示。
+ * 坏行由 parseRows 丢弃，不整页崩。
  */
 export async function getComments(postId: string): Promise<PostComment[]> {
   const remote = await remoteBoot();
@@ -428,7 +455,8 @@ export async function getComments(postId: string): Promise<PostComment[]> {
     const rows = await listRows("comments", `postId=${q(postId)}`, "created");
     return parseRows(commentSchema, rows.map(withId));
   } catch {
-    return findPostById(postId)?.comments ?? [];
+    // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
+    return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
   }
 }
 

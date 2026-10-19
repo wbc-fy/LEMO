@@ -2,14 +2,15 @@
  * 官方机构域（数据访问层拆分模块 3/8）—— 批次5① 真实化：orgs/ad_slots 集合
  * 已由迁移 1792528000 建好、1792528003 种子灌入（legacyId=mock id org1..org5/ads1）。
  * 模式：远程行优先（withId 把 legacyId 映射回 id → 与 mock 同 id，mergeById
- * 去重时远程压过 mock），mock 退居离线回落——与 notifications.ts 同款结构。
+ * 去重时远程压过 mock），mock 退居离线回落/本地演示（批次8 demoLocal 门控：
+ * 生产远程只出真实行，查询失败给空结果诚实展示）——与 notifications.ts 同款结构。
  * 读规则公开（匿名可 list）；写仅超管（CMS 内容由种子/管理端维护），前端零写入。
  */
 import { findOrgBySlug, mockOrgs } from "../mock";
 import { pb } from "../pocketbase";
 import { orgSchema, parseRow, parseRows } from "../schemas";
 import type { Organization } from "../types";
-import { listRows, mergeById, mockReturn, q, remoteBoot, result, rk, withId } from "./core";
+import { demoLocal, listRows, mergeById, mockReturn, q, remoteBoot, result, rk, withId } from "./core";
 import type { Row } from "./core";
 
 /* 广场广告位（ad_slots 集合）的查询在 posts.ts getPlazaFeed 内联——广告只随
@@ -23,12 +24,15 @@ export async function getOrgs(): Promise<Organization[]> {
     try {
       const rows = await listRows("orgs", "", "created");
       const orgs = parseRows(orgSchema, rows.map(withId));
-      // mergeById：同 id 远程行压过 mock（种子内容与 mock 同 legacyId，正常
-      // 全量覆盖）；远程缺行/坏行被 parseRows 丢弃时 mock 垫底，分区不空窗
-      return result(mergeById(orgs, mockOrgs), remote);
-    } catch { /* 查询失败 → 回落 mock */ }
+      // 批次8：mock 垫底仅本地演示放行——生产远程只出真实组织行
+      //（示例组织由 DB 种子行治理，/_/ 删行即真消失，不再露出代码副本）
+      return result(mergeById(orgs, demoLocal() ? mockOrgs : []), remote);
+    } catch {
+      // 批次8：生产查询失败 → 空列表（诚实）；本地演示落到下方 mock 回落
+      if (!demoLocal()) return [];
+    }
   }
-  return mockReturn(mockOrgs);
+  return mockReturn(mockOrgs); // 离线回落 / 本地演示查询失败
 }
 
 export async function getOrgBySlug(slug: string): Promise<Organization | undefined> {
@@ -43,7 +47,9 @@ export async function getOrgBySlug(slug: string): Promise<Organization | undefin
         const parsed = parseRow(orgSchema, withId(row));
         if (parsed) return parsed;
       }
-    } catch { /* 回落 mock */ }
+    } catch { /* 查询失败 → 走下方门控 */ }
+    // 批次8：生产远程无此 slug/查询失败 → undefined（official/[slug] 页 notFound 404）
+    if (!demoLocal()) return undefined;
   }
-  return mockReturn(findOrgBySlug(slug));
+  return mockReturn(findOrgBySlug(slug)); // 离线回落 / 本地演示
 }

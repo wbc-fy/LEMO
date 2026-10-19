@@ -9,14 +9,24 @@
  *   mapUserRow（users 行 → User 共享映射，
  *   批次4 沉底：users/follows 两域共用且域间禁止互 import）、序列化器 ×5
  *   （前端类型 → PB 行）、remoteBoot（探测 → 登录 → 迁移/拉取）、
- *   upsertSession/syncInteraction（写穿原语）。
+ *   upsertSession/syncInteraction（写穿原语）、demoLocal（mock 垫底门控，
+ *   批次8：仅离线回落/本地演示放行，生产远程一律真实数据）。
  * 不管什么：任何域业务函数（见各域文件）；公开面仅 remoteBoot —— 本文件其余
  *   导出均为"包内导出"供域文件 import，index.ts 不 re-export（内部工具不泄入公开面）。
  * 防循环规则：本文件只 import config/mock/pocketbase/schemas/types/utils 六个叶子。
  */
 import { apiConfig, buildConfig, storageKeys } from "../config";
 import { CURRENT_USER_ID, findUserByHandle } from "../mock";
-import { ensureSession, isServer, pb, remoteAvailable, sessionHandle, sessionUserId } from "../pocketbase";
+import {
+  ensureSession,
+  isDemoSession,
+  isLocalBackend,
+  isServer,
+  pb,
+  remoteAvailable,
+  sessionHandle,
+  sessionUserId,
+} from "../pocketbase";
 import { buildSessionSchema, parseRows } from "../schemas";
 import type {
   BuildSessionState,
@@ -200,6 +210,24 @@ export function currentOwnerId(): string {
 /** 当前会话 handle（收藏集 ownerHandle 用）；无会话回落演示 handle "suzaku" */
 function currentOwnerHandle(fallback: string): string {
   return sessionHandle() ?? fallback;
+}
+
+/**
+ * mock 垫底/兜底是否放行（批次8 全站示例内容清理）：仅本地演示环境放行。
+ * 判据 = 本地后端 × (RSC 无会话旁路 或 演示会话)：
+ * - 生产恒 false——浏览器端 NEXT_PUBLIC_POCKETBASE_URL 与 RSC 端
+ *   LEMO_PB_SERVER_URL（容器网络服务名）均非 localhost；生产 demo 壳账号
+ *   登录也不放行（isLocalBackend 挡住），mock 内容不再回流生产。
+ * - isServer 旁路：RSC（首页/个人主页/官方主页）读不到客户端会话，无法区分
+ *   本地演示与本地真实用户 → 本地 RSC 一律放行保演示体验；生产 RSC 靠
+ *   isLocalBackend()=false 天然拆除，无泄漏风险。
+ * - 客户端函数（展柜/通知等 Loader 消费）：实际判据 = isLocalBackend ×
+ *   isDemoSession，与 cabinet 批次3「demo 种子只对演示身份显示」先例一致。
+ * 用法：pad = !remote || demoLocal() —— 「离线回落 + 本地演示」两种放行场景；
+ * 生产远程分支查询失败给空真实数据（[]/undefined），不再回落 mock。
+ */
+export function demoLocal(): boolean {
+  return isLocalBackend() && (isServer() || isDemoSession());
 }
 
 /* ---------- 错误形状判定（批次6 CDP 修复） ---------- */

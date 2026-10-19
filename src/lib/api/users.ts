@@ -3,7 +3,8 @@
  * 批次4 接真实服务端统计（getUserStats）。模式详见 ./index.ts 总纲；本域特有：
  *   - 身份统一出口 currentOwnerId()（= 会话 ID，mock 模式回落演示 u1）在此再导出，
  *     消费方（页面/hook）一律经此拿"当前归属 ID"，不再直连 CURRENT_USER_ID；
- *   - getCurrentUser/getUserByHandle 远程优先（PB users 记录 → User），mock 模式回落；
+ *   - getCurrentUser/getUserByHandle 远程优先（PB users 记录 → User）；mock 回落
+ *     仅离线/本地演示放行（批次8：生产远程无此人 → undefined/throw，页面 404、UI 走登录引导）；
  *   - 行映射骨架 mapUserRow 沉在 core（follows 域共用，防循环规则②），本域在其上
  *     异步补真实 stats（六路 totalItems 并行）。
  * 关键：远程模式下一切用户 ID 用真实 PB id（会话/按 handle 查得），与 mock "u1"
@@ -12,7 +13,7 @@
 import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
 import { currentUserRecord, pb } from "../pocketbase";
 import type { User } from "../types";
-import { EMPTY_STATS, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
+import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
 import type { Row } from "./core";
 
 /* ---------- 身份出口（Phase 2：会话 ID 优先，mock 模式回落演示身份） ---------- */
@@ -70,13 +71,17 @@ async function mapRecordToUser(rec: Row): Promise<User> {
 /**
  * 当前登录用户：
  * - 先确保会话（remoteBoot 触发 ensureSession：真实账号复用持久化会话 / 首访自动演示登录）；
- * - 有会话 → 映射真实 PB 记录（真实 id + 真实 stats）；无会话（mock 模式）→ 回落 mock u1。
- * 注：登出态由 UI 层用 sessionUserId() 门控（展示登录引导），不依赖本函数返回 null。
+ * - 有会话 → 映射真实 PB 记录（真实 id + 真实 stats）；
+ * - 无会话：离线/本地演示 → 回落 mock u1（演示体验不变）；生产远程 → throw
+ *   「未登录」（批次8：比返回 mock u1 诚实——消费方 useAuth/publish 均 catch→null，
+ *   useAuth INITIAL 本就 user:null，UI 走 loggedOut 分支展示登录引导）。
+ * 注：登出态由 UI 层用 sessionUserId() 门控（展示登录引导），不依赖本函数返回值。
  */
 export async function getCurrentUser(): Promise<User> {
-  await remoteBoot();
+  const remote = await remoteBoot();
   const rec = currentUserRecord();
   if (rec) return mapRecordToUser(rec);
+  if (remote && !demoLocal()) throw new Error("未登录：无当前用户会话");
   const user = findUserById(CURRENT_USER_ID);
   if (!user) throw new Error("当前用户不存在（mock 数据异常）");
   return mockReturn(user);
@@ -85,7 +90,9 @@ export async function getCurrentUser(): Promise<User> {
 /**
  * 按 handle 查用户（公开主页 /u/[handle] 使用）：
  * - 远程优先查 PB users（users list/view 规则公开读，见批次2 规则迁移）；
- * - 403/未找到/离线 → 回落 mock（保证公开主页在 mock 模式仍可渲染）。
+ * - 批次8：生产远程无此 handle/查询失败 → undefined（页面 notFound 404，
+ *   /u/suzaku 等 mock 档案页不再在生产渲染）；离线/本地演示 → 回落 mock
+ *   （保证公开主页在演示模式仍可渲染）。
  */
 export async function getUserByHandle(handle: string): Promise<User | undefined> {
   const remote = await remoteBoot();
@@ -96,10 +103,11 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
         .getFirstListItem<Row>(`handle=${q(handle)}`, { requestKey: rk() });
       if (rec) return await mapRecordToUser(rec);
     } catch {
-      /* 规则未放开(403)/无此 handle → 回落 mock */
+      /* 规则未放开(403)/查询失败 → 走下方门控 */
     }
+    if (!demoLocal()) return undefined;
   }
-  return mockReturn(findUserByHandle(handle));
+  return mockReturn(findUserByHandle(handle)); // 离线回落 / 本地演示
 }
 
 /* 批次4 清理：getFeaturedUsers（首页侧边栏"活跃玩家"）删除——消费方

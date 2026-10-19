@@ -1,5 +1,24 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-20）—— 全站 mock 垫底清理：生产环境只显示真实数据
+
+> 缘起：运营者在 /admin 内容巡查删除示例帖后，生产首页仍显示示例内容（「星空侦察机甲」等）——根因不是缓存，而是 API 层「读 = 远程行 + mock 内容合并垫底」旧教义：DB 种子行 legacyId=mock id 平时压住代码副本，删行即重新露出（LESSONS §八.30）。用户拍板「全站清理」：远程模式一律只出真实数据；mock 收敛为**离线回落（后端不可达）+ 本地演示**两种场景，本地演示体验不变。
+
+### 🧹 core.demoLocal() 统一门控（唯一新增原语，包内导出）
+- `demoLocal() = isLocalBackend() && (isServer() || isDemoSession())`：生产恒 false（浏览器端/RSC 的 pbUrl 均非 localhost，生产 demo 壳账号登录也挡住）；本地演示恒 true（isServer 旁路解决 RSC 读不到会话）
+- 用法 `pad = !remote || demoLocal()`；生产远程分支查询失败 → 空真实数据（`[]`/`undefined`，页面既有 notFound 自然 404），不再回落 mock
+
+### 🔧 五域 17 处改动（全在 src/lib/api/；grep 实证组件/页面零直连 mock，UI 零改动）
+- posts ×7（getPosts/getPlazaFeed/getPostsByAuthor/getPostsByIds 垫底门控 · getPostById 兜底门控 · getPublicLikes mock 用户分支+catch · getComments catch）· orgs ×2 · notifications ×1 · users ×2（getCurrentUser 生产登出改 throw「未登录」——useAuth/publish 均 catch→null；getUserByHandle 生产 miss → undefined，/u/suzaku 生产 404）· cabinet ×5（展柜内容无 DB 种子，本地演示靠门控撑窗口；localStorage 本机副本/删除墓碑全保留）
+- 不动：build.ts 型号资料（产品功能内容，Phase 2 迁 CMS）· mock/ 目录与导出面（离线+本地演示仍全量消费）· core.mapUserRow stats 借用（仅 follows 列表数字垫底，记遗留随 Phase 2 解决）
+- index.ts 总纲教义改写（「读 = 远程行 + localStorage 副本」，mock 垫底限离线/本地演示）+ 五域头注释同步
+
+### ✅ 验证
+- `tsc --noEmit` 0 错误；`npm run build` 21 路由全绿
+- CDP 11/11（干净 profile 先体检）：V1 本地演示体验不变（demo 自动登录，首页示例内容/通知 mock 垫底/展柜 om 种子/u/suzaku 档案页全在）· V3 登出态通知页 mock 垫底消失（空态）、首页 RSC 正常 · console 0 意外错误
+- V2 离线回落不回归：停 PB 后首页四个 mock 标记全命中、/u/suzaku 200；PB 恢复自动重连（health=false 不缓存）
+- 待部署后生产复核：首页 HTML 探针不含 mock 标题（仅剩用户 2 条真帖）· /u/suzaku → 404 · 经 /_/ 删 DB 残留种子行（orgs×2/ad_slots/demo 名下通知）——修复后删行才真消失
+
 ## 未发布（2026-10-19）—— 批次7 中文可视化运营后台 /admin：概览 · 举报处置 · 敏感词 · 用户管理（封禁/指认） · 内容巡查 · 站点公告
 
 > 缘起：PB 自带 `/_/` 后台纯英文、编译进二进制无汉化机制，运营者用着不顺手 → 站内自建 **/admin 中文运营后台**（六页签），管理员 = 站内账号打 `isAdmin` 标记（超管凭据绝不进浏览器）；低频深度设置（SMTP 测试/备份/超管改密/删号）仍留 `/_/`。用户开工追加三能力全部落地：**封禁任何用户**（选时长，到期自动解封）、**删除任何帖子**（内容巡查）、**发公告**（首页顶部横幅）+ **指认其他管理员**。架构 = PB 规则放宽（`@request.auth.isAdmin = true`）+ 客户端直连 SDK + **guard 钩子堵提权洞**，不建服务端代理（仓内零 route handler 先例，避免新架构层）。
