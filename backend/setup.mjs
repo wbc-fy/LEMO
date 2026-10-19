@@ -23,13 +23,20 @@
  *       种子迁移 1792528003 查不到 demo → u1 相关归属暂存（posts.authorId="u1"、
  *       种子通知 ownerId=""）；本步在 demo 账号就绪后把它们 PATCH 到 demo 真实 id
  *   - 验证演示账号可登录（前端 ensureSession 同款流程）
+ *   - 设置注入（批次6①，env 驱动）：meta.appURL（验证邮件 {APP_URL} 占位符的来源）
+ *       + PB 原生自动备份 cron（backups.cron/cronMaxKeep）恒注入（有默认值）；
+ *       SMTP 发信设置仅 SMTP_HOST env 齐备时注入（本机开发无 SMTP 零影响——
+ *       验证邮件发不出时由超管在 /_/ 后台手动勾 verified 兜底，见 docs/DEPLOY.md）
  *
  * ⚠️ 集合 schema / 权限规则 / 索引一律在 pb_migrations 里定义（唯一真相源）。
  *    新增或修改字段 = 写迁移，不要改回本文件建集合（否则又变双真相源、重蹈漂移覆辙）。
  */
 const PB_URL = process.env.PB_URL ?? "http://127.0.0.1:8090";
-const ADMIN_EMAIL = "admin@lemo.local";
-const ADMIN_PASSWORD = "lemo-admin-2026";
+// 批次6①：超管凭据支持 env 覆盖（生产部署必改强密码——compose 经
+// SUPERUSER_EMAIL/PASSWORD 注入 entrypoint upsert，这里读同名 env 保持一致；
+// 硬编码时代改密后 setup 登录必失败，演示账号引导整段瘫痪）
+const ADMIN_EMAIL = process.env.SUPERUSER_EMAIL ?? "admin@lemo.local";
+const ADMIN_PASSWORD = process.env.SUPERUSER_PASSWORD ?? "lemo-admin-2026";
 const DEMO_EMAIL = "demo@lemo.local";
 const DEMO_PASSWORD = "demo12345678";
 
@@ -40,6 +47,8 @@ const REQUIRED_COLLECTIONS = [
   "follows", // 批次4：关注关系（schema 由迁移 1792441600 建，此处只校验存在性）
   "orgs", "ad_slots", // 批次5①：CMS 官方机构 + 广场广告位（迁移 1792528000）
   "post_views", // 批次5⑥：匿名浏览去重（迁移 1792528002）
+  "reports", // 批次6③：内容举报（迁移 1792528005；处置走 /_/ 后台）
+  "sensitive_words", // 批次6②：敏感词库（迁移 1792528006；钩子服务端直读，API 不开放）
 ];
 
 // 批次5①：种子通知的 legacyId 清单（迁移 1792528003；收敛步按精确 id 匹配，
@@ -104,7 +113,8 @@ async function main() {
     handle: "suzaku",
     bio: "高达/拼装机甲玩家 · 堆积是暂时的，完成是永恒的",
     avatarStyle: { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🦅" },
-    verified: true,
+    verified: true, // 邮箱验证位（批次6① authRule=verified=true 后 demo 必须已验证才能登录）
+    official: true, // 官方认证徽章（批次6①与 verified 解耦；迁移 1792528008 建字段）
   };
   const demoExists = await req(`/api/collections/users/records?filter=email%3D%22${encodeURIComponent(DEMO_EMAIL)}%22`, { token });
   const existing = demoExists.ok && demoExists.data?.items?.length > 0 ? demoExists.data.items[0] : null;
@@ -188,6 +198,50 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ 演示账号登录验证通过（userId=${demoAuth.data.record.id})`);
+
+  // 5) 设置注入（批次6①，env 驱动，幂等）
+  //    ⚠️ PATCH /api/settings 是 **merge 语义**（2026-10 本机实证：只发变更小节，
+  //    未发小节原样保留）——绝不回发 GET 结果全量：GET 对 smtp.password 脱敏
+  //    （types.d.ts Settings.marshalJSON 注释），回发会把已存密码清空。
+  const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+  const BACKUP_CRON = process.env.BACKUP_CRON ?? "17 3 * * *";
+  const BACKUP_MAX_KEEP = Number(process.env.BACKUP_MAX_KEEP ?? 7);
+  const settingsPatch = {
+    // 验证邮件模板 {APP_URL} 占位符发信时解析自此（迁移 1792528007 的 /verify 链接）
+    meta: { appURL: APP_URL },
+    // PB 原生自动备份（pb_data/backups/，零钩子代码；宿主机异机备份另见 DEPLOY.md）
+    backups: { cron: BACKUP_CRON, cronMaxKeep: BACKUP_MAX_KEEP },
+  };
+  const SMTP_HOST = process.env.SMTP_HOST ?? "";
+  if (SMTP_HOST) {
+    if (!process.env.SMTP_PASSWORD) {
+      console.error("⚠️ 设置了 SMTP_HOST 但缺 SMTP_PASSWORD——SMTP 段跳过注入（防 merge 空密码覆盖已存密码）");
+    } else {
+      settingsPatch.smtp = {
+        enabled: true,
+        host: SMTP_HOST,
+        port: Number(process.env.SMTP_PORT ?? 465), // QQ 邮箱 SSL 默认 465
+        username: process.env.SMTP_USERNAME ?? "",
+        password: process.env.SMTP_PASSWORD,
+        authMethod: process.env.SMTP_AUTH_METHOD ?? "PLAIN",
+        tls: (process.env.SMTP_TLS ?? "true") !== "false",
+      };
+      if (process.env.MAIL_SENDER_ADDRESS) {
+        // 发件人展示信息在 meta 段（SMTPConfig 里没有 sender 字段，types.d.ts 查证）
+        settingsPatch.meta.senderAddress = process.env.MAIL_SENDER_ADDRESS;
+        settingsPatch.meta.senderName = process.env.MAIL_SENDER_NAME ?? "乐模 LEMO";
+      }
+    }
+  } else {
+    console.log("· 未设置 SMTP_HOST → 跳过发信设置注入（本机无 SMTP：注册后验证邮件发不出，超管在 /_/ 手动勾 verified；生产配置见 docs/DEPLOY.md）");
+  }
+  const setRes = await req("/api/settings", { method: "PATCH", token, body: settingsPatch });
+  if (!setRes.ok) {
+    console.error("✗ 设置注入失败：", JSON.stringify(setRes.data));
+    process.exit(1);
+  }
+  console.log(`✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）${settingsPatch.smtp ? " · SMTP 已配置" : ""}`);
+
   console.log("\n引导完成。schema 真相源在 backend/pb_migrations/；前端启动后将自动探测并切入远程模式。");
 }
 

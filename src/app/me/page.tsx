@@ -4,7 +4,7 @@
  * 我（一级入口 5/5，路由 /me，向小红书看齐）
  * 结构：资料区（头像/昵称/LEMO号/数据行）+ 内容管理 + 互动（收藏/喜欢）+ 设置。
  * 收藏集功能暂时下线：展柜管理入口保留在「内容」菜单中。
- * 首版为客户端取数演示；后端接入后改为服务端会话渲染。
+ * 客户端会话渲染（useAuth 三态门控）；账号体系与互动/关注数据已接真实后端。
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,14 +43,14 @@ interface MenuItem {
   danger?: boolean;
 }
 
-/** 内容管理组：公开主页与展柜已接通真实路由；我的帖子/草稿箱待后端接入
- *  （无 href，点击走 onMenuClick 的"将在后端接入后开放"演示提示）。
+/** 内容管理组：四项均已接通真实路由——我的帖子按 authorId 查服务端（/me/posts）；
+ *  草稿箱列本机表单草稿（/me/drafts，本地优先设计，与后端无关）。
  *  公开主页 href 按当前登录用户 handle 动态生成（不再硬编码 /u/suzaku）。 */
 const contentMenus = (handle: string): MenuItem[] => [
   { icon: IconGlobe, label: "我的公开主页", href: `/u/${handle}` },
   { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
-  { icon: IconFileText, label: "我的帖子" },
-  { icon: IconArchive, label: "草稿箱" },
+  { icon: IconFileText, label: "我的帖子", href: "/me/posts" },
+  { icon: IconArchive, label: "草稿箱", href: "/me/drafts" },
 ];
 
 /** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
@@ -62,10 +62,12 @@ const SOCIAL_MENUS: MenuItem[] = [
   { icon: IconBell, label: "消息通知", href: "/notifications" },
 ];
 
-/** 更多设置组：三项均待后端接入（无 href），点击仅演示提示 */
+/** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
+ *  处置状态，reports 集合服务端只放行本人行）；其余两项为尚未开发的产品设置页
+ *  （无 href），点击提示"开发中" */
 const SETTING_MENUS: MenuItem[] = [
   { icon: IconSliders, label: "账号与隐私设置" },
-  { icon: IconShield, label: "内容安全与举报记录" },
+  { icon: IconShield, label: "我的举报记录", href: "/me/reports" },
   { icon: IconHelp, label: "帮助与反馈" },
 ];
 
@@ -76,9 +78,9 @@ export default function MePage() {
   const { liked, favorited } = useInteractions();
   const toast = useToast();
 
-  /** 未接后端的功能统一给出清晰反馈，而不是无响应 */
+  /** 尚未开发的功能统一给出清晰反馈，而不是无响应 */
   const onMenuClick = (item: MenuItem) => {
-    if (!item.href) toast.show(`「${item.label}」将在后端接入后开放`, "info");
+    if (!item.href) toast.show(`「${item.label}」功能开发中，敬请期待`, "info");
   };
 
   /** 退出登录：清 PB 会话（AsyncAuthStore 同步清 localStorage）→ 回首页。

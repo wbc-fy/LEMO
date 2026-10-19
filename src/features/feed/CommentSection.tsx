@@ -8,6 +8,8 @@
  *   append（按 id 去重：本人评论已本地 append，广播回来跳过）；卸载解除订阅。
  * 身份 = useAuth 当前登录用户（作者名/头像）；登出态（远程无会话）显示"登录后评论"。
  * 权限 = 仅本人可删（c.authorId === user.id）；服务端 deleteRule 二次兜底（非本人 404）。
+ * 举报（批次6③）= 与删除互斥位——非本人评论显示「举报」，ReportSheet → reports 集合
+ *   （targetKind=comment、targetId=评论行 legacyId、postId=父帖；处置在 PB /_/ 后台）。
  */
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
@@ -16,6 +18,7 @@ import { EmptyState } from "@/components/ui/States";
 import { IconComment } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
+import ReportSheet from "@/features/feed/ReportSheet";
 import { addComment, deleteComment, getComments, subscribeComments } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
@@ -32,6 +35,8 @@ export default function CommentSection({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /* 批次6③：待举报评论 id（非空即打开 ReportSheet；同一时刻只有一个模态） */
+  const [reportId, setReportId] = useState<string | null>(null);
   const toast = useToast();
 
   /* 挂载后拉独立集合评论，与内嵌 mock 评论合并去重（按 id） */
@@ -163,7 +168,25 @@ export default function CommentSection({
                 >
                   删除
                 </button>
-              ) : null}
+              ) : (
+                /* 批次6③：非本人评论 → 举报入口（与删除同位同样式，语义互斥） */
+                <button
+                  type="button"
+                  onClick={() => setReportId(c.id)}
+                  aria-label="举报评论"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "var(--lemo-text-muted)",
+                    cursor: "pointer",
+                    fontSize: 12,
+                    padding: "2px 6px",
+                    flex: "none",
+                  }}
+                >
+                  举报
+                </button>
+              )}
             </div>
           </div>
         ))
@@ -202,6 +225,16 @@ export default function CommentSection({
           </button>
         </form>
       )}
+
+      {/* 举报抽屉（批次6③）：评论级举报，targetId=评论行 legacyId、postId=父帖 */}
+      <ReportSheet
+        open={Boolean(reportId)}
+        onClose={() => setReportId(null)}
+        targetKind="comment"
+        targetId={reportId ?? ""}
+        postId={postId}
+        targetLabel="评论"
+      />
     </section>
   );
 }

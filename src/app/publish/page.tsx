@@ -6,7 +6,8 @@
  * - 顶栏：取消（返回）+ 标题 + 右侧红色「发布」按钮
  * - 标题必填：zod 契约（formSchemas.publishFormSchema）校验，错误内联在字段下方
  *   （首版用 Toast 报错，M4 升级为紧贴字段的即时反馈）
- * - 演示闭环：提交后写入本地（addLocalPost，远程可达时异步写穿 PocketBase），
+ * - 新建走 publishPost（批次6②）：远程可达时 await 创建——敏感词/规则拒绝
+ *   （服务端 4xx）直达 catch toast 且表单内容保留；离线/网络级失败回落本地优先，
  *   首页「发现/论坛」流挂载时合并置顶展示
  *
  * 批次3：复用为编辑页（/publish?edit=<id>，PostManage 编辑入口跳转）——
@@ -23,7 +24,7 @@ import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import CoverPicker from "@/features/cabinet/CoverPicker";
-import { addLocalPost, currentOwnerId, getCurrentUser, getPostById, savePost } from "@/lib/api";
+import { currentOwnerId, getCurrentUser, getPostById, publishPost, savePost } from "@/lib/api";
 import { forumBoards, uploadConfig } from "@/lib/config";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post } from "@/lib/types";
@@ -195,15 +196,17 @@ function PublishForm() {
         comments: [],
         featured: data.dest === "发现",
       };
-      const ok = addLocalPost(post, photoFile); // 批次5⑤：照片随行两步写上传
-      if (!ok) {
-        toast.show("本机存储失败（隐私模式？），内容未保存", "error");
-        return;
+      /* 批次6②：远程可达必成——敏感词 400（moderation 钩子）抛入下方 catch，
+         toast 服务端消息且表单内容保留；成功才落本地置顶副本并跳首页 */
+      const res = await publishPost(post, photoFile); // 批次5⑤：照片随行两步写上传
+      if (res.mode === "remote") {
+        toast.show("发布成功！已置顶显示在首页流中", "success");
+      } else {
+        toast.show("服务器暂不可达，帖子已暂存本机（仅本设备首页可见）", "info");
       }
-      toast.show("发布成功！已置顶显示在首页流中", "success");
       router.push("/");
     } catch (err) {
-      // 编辑保存失败：保留填写内容，toast 服务端原因（规范 §04.2 错误态约束）
+      // 发布被拒（敏感词/规则）或编辑保存失败：保留填写内容，toast 服务端原因（规范 §04.2 错误态约束）
       toast.show(err instanceof Error ? err.message : "保存失败，请重试", "error");
     } finally {
       busyRef.current = false;
@@ -287,7 +290,7 @@ function PublishForm() {
 
           {isEdit ? null : (
             <p className="lm-meta" style={{ textAlign: "center" }}>
-              演示版：内容保存在本机浏览器，接入后端后将同步到账号
+              发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
             </p>
           )}
         </div>

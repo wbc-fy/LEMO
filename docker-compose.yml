@@ -1,13 +1,20 @@
 # ============================================================
-# 乐模 LEMO —— 本地生产化部署编排（批次5⑦，详见 docs/DEPLOY.md）
+# 乐模 LEMO —— 部署编排（批次5⑦ 本地生产化 + 批次6④ 公网内测参数化）
+# 详见 docs/DEPLOY.md
 # ============================================================
 # 两个服务：
 #   pocketbase —— 后端单二进制（迁移/钩子/数据引导全在 entrypoint 自动跑）
 #   web        —— Next.js standalone 产物（node server.js）
 #
-# ⚠️ web 的 NEXT_PUBLIC_POCKETBASE_URL 是构建期内联（Next.js 语义），值必须是
-#   【浏览器可达】地址：默认 http://localhost:8090（宿主机映射端口）。
-#   改端口/换域名 → 改这里并 docker compose build web 重建。
+# 本机与生产同一份编排，差异全部走 .env（生产参考 .env.production.example）：
+#   - 端口：PB_PORT / WEB_PORT（默认 8090/3000）
+#   - NEXT_PUBLIC_POCKETBASE_URL 是构建期内联（Next.js 语义），值必须是
+#     【浏览器可达】地址：本机默认 http://localhost:8090；生产 = http://<公网IP>:8090，
+#     改后 docker compose build web 重建。
+#   - web 服务端（RSC）另经 LEMO_PB_SERVER_URL 运行时读容器内网地址（默认
+#     http://pocketbase:8090）——SSR 数据不依赖构建期值（批次6① 修 RSC 回落 mock）。
+#   - SMTP_*/MAIL_*/APP_URL/BACKUP_* 透传给 setup.mjs 步骤5 注入 PB settings
+#     （批次6① 邮箱验证发信 + 原生自动备份；SMTP_HOST 空 = 跳过，本机零影响）。
 #
 # 起停：npm run docker:up / docker:down（或 docker compose up --build / down）
 # 数据：pb_data 命名 volume 持久化（down 不丢；docker volume rm 才删）
@@ -17,13 +24,27 @@ services:
     build: ./backend
     restart: unless-stopped
     ports:
-      - "8090:8090" # REST + 管理后台（http://localhost:8090/_/）
+      - "${PB_PORT:-8090}:8090" # REST + 管理后台（生产防火墙策略见 DEPLOY.md §5）
     volumes:
       - pb_data:/pb/pb_data
     environment:
-      # 生产环境务必改掉默认超管密码（也可经 .env 注入）
+      # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-lemo-admin-2026}
+      # ---- 批次6①：setup.mjs 步骤5 设置注入（空值 = 跳过对应段） ----
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      SMTP_AUTH_METHOD: ${SMTP_AUTH_METHOD:-PLAIN}
+      MAIL_SENDER_ADDRESS: ${MAIL_SENDER_ADDRESS:-}
+      MAIL_SENDER_NAME: ${MAIL_SENDER_NAME:-乐模 LEMO}
+      # 验证邮件 {APP_URL} 占位符来源：生产 = 前端公网地址 http://<公网IP>:<WEB_PORT>
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
+      BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
+      BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
 
   web:
     build:
@@ -33,7 +54,11 @@ services:
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      # 服务端组件（RSC）运行时访问 PB 的容器内网地址（批次6①；勿填 localhost——
+      # 那是 web 容器自己）。浏览器侧地址仍走上面的构建期 arg，两者职责不同。
+      LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
     depends_on:
       pocketbase:
         condition: service_healthy

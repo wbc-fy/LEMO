@@ -5,9 +5,10 @@
 next-env.d.ts
 *.tsbuildinfo
 
-# 环境变量（防止密钥入库）；样例文件除外（批次5⑦ 部署形态）
+# 环境变量（防止密钥入库）；样例文件除外（批次5⑦ 部署形态 + 批次6④ 生产样例）
 .env*
 !.env.example
+!.env.production.example
 
 # 系统与编辑器杂项
 .DS_Store

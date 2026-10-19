@@ -13,6 +13,14 @@
  *       首次访问（无身份选择）→ 演示账号自动登录兜底（无缝体验），
  *       用户可随时注册/登录切换为真实身份。
  *     • login/register/logout 供认证 UI；currentUserRecord 供 getCurrentUser 映射资料。
+ * - 批次6①（邮箱验证注册门槛 + 生产门控）：
+ *     • users.authRule="verified = true"（迁移 1792528007）→ 未验证用户登录被拒
+ *       （403 可区分形状，探针实证）；register() 改为 create + requestVerification，
+ *       **不再自动登录**，注册成功进入"待验证"态（login 页第三视图）；
+ *     • isLocalBackend()：演示自动登录/演示登录入口只在本地后端开放——生产
+ *       （公网后端）严禁静默登录 demo 账号，否则注册门槛形同虚设；
+ *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
+ *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
 import PocketBase, { AsyncAuthStore } from "pocketbase";
 import { apiConfig } from "./config";
@@ -33,6 +41,20 @@ const AUTH_CHOICE_KEY = "lemo.auth.choice";
 
 export function isServer(): boolean {
   return typeof window === "undefined";
+}
+
+/**
+ * 后端地址是否本机（127.0.0.1 / localhost / ::1）。批次6① 生产门控的唯一判据：
+ *   demo 自动登录（ensureSession）与登录页"用演示账号登录"入口、页脚明文凭据
+ *   只在本地后端开放；后端指向公网服务器时全部关闭（人人变朱雀流 = 注册门槛作废）。
+ */
+export function isLocalBackend(): boolean {
+  try {
+    const host = new URL(apiConfig.pbUrl).hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "::1";
+  } catch {
+    return false; // 地址不可解析按非本地处理（保守：宁可少演示入口，不可生产漏 demo）
+  }
 }
 
 /** 安全读 localStorage（SSR/隐私模式下抛错时返回 null） */
@@ -57,8 +79,10 @@ function lsSet(key: string, value: string): void {
 export function pb(): PocketBase {
   if (!client) {
     if (isServer()) {
-      // 服务端：默认内存 authStore，不持久化用户会话（防 SSR 单例跨请求污染）
-      client = new PocketBase(apiConfig.pbUrl);
+      // 服务端：默认内存 authStore，不持久化用户会话（防 SSR 单例跨请求污染）。
+      // LEMO_PB_SERVER_URL = 运行时可读的容器内网地址（compose 注入 http://pocketbase:8090），
+      //   修 RSC 生产回落 mock：NEXT_PUBLIC_POCKETBASE_URL 构建期内联，容器内不可达 localhost。
+      client = new PocketBase(process.env.LEMO_PB_SERVER_URL ?? apiConfig.pbUrl);
     } else {
       // 客户端：AsyncAuthStore 把会话序列化进 localStorage，刷新页面保持登录
       const store = new AsyncAuthStore({
@@ -112,6 +136,7 @@ export async function ensureSession(): Promise<string | null> {
   if (isServer()) return null;
   const choice = lsGet(AUTH_CHOICE_KEY);
   if (choice === "out" || choice === "user") return null;
+  if (!isLocalBackend()) return null; // 生产后端不做 demo 自动登录（批次6①门控）
   try {
     const auth = await p
       .collection("users")
@@ -131,26 +156,50 @@ export async function login(email: string, password: string): Promise<string> {
 }
 
 /**
- * 注册新账号并自动登录；handle 受偏唯一索引约束
- * （重复会抛 validation_not_unique，由 UI 展示"句柄已被占用"）。
+ * 注册新账号（批次6①：users 开启邮箱验证门槛 authRule="verified = true"）。
+ * - create 成功后**不再自动登录**——未验证用户 authWithPassword 被拒（403，探针实证）；
+ * - 随即 requestVerification 发验证邮件；发送失败（本机开发未配 SMTP 是常态）不抛错：
+ *   账号已建成，verificationSent=false 交 UI 引导兜底（本机 = 超管 /_/ 后台手动勾
+ *   verified；生产 = 登录页/引导页"重发验证邮件"入口）；
+ * - choice 置 "user"：真实账号意向已表达，ensureSession 不再静默回落演示身份；
+ * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"句柄已被占用"）。
  */
 export async function register(input: {
   email: string;
   password: string;
   handle?: string;
   name?: string;
-}): Promise<string> {
+}): Promise<{ id: string; verificationSent: boolean }> {
   const p = pb();
-  await p.collection("users").create({
+  const rec = await p.collection("users").create({
     email: input.email,
     password: input.password,
     passwordConfirm: input.password,
     handle: input.handle ?? "",
     name: input.name ?? "",
   });
-  const auth = await p.collection("users").authWithPassword(input.email, input.password);
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
-  return auth.record.id;
+  let verificationSent = false;
+  try {
+    await p.collection("users").requestVerification(input.email);
+    verificationSent = true;
+  } catch {
+    /* SMTP 未配置/发送失败：注册不回滚（账号已建成），UI 按 verificationSent 分支引导 */
+  }
+  return { id: String(rec.id), verificationSent };
+}
+
+/**
+ * 重发验证邮件（login 页"邮箱未验证？"入口 / 注册成功引导视图"重发"按钮）。
+ * 无需登录态即可调用（PB 对该端点自带限频）；成败都以 boolean 返回，UI 只 toast 不抛栈。
+ */
+export async function resendVerification(email: string): Promise<boolean> {
+  try {
+    await pb().collection("users").requestVerification(email);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */

@@ -177,7 +177,8 @@ function mapUserRow(rec: Row): User {
     name: typeof rec.name === "string" && rec.name ? rec.name : handle,
     avatar,
     bio: typeof rec.bio === "string" && rec.bio ? rec.bio : undefined,
-    verified: Boolean(rec.verified),
+    verified: Boolean(rec.verified), // 邮箱验证位（批次6①）——徽章只读 official
+    official: Boolean(rec.official), // 官方认证（超管人工核验，与邮箱验证解耦）
     stats: mockMatch?.stats ?? EMPTY_STATS,
   };
 }
@@ -196,6 +197,29 @@ export function currentOwnerId(): string {
 /** 当前会话 handle（收藏集 ownerHandle 用）；无会话回落演示 handle "suzaku" */
 function currentOwnerHandle(fallback: string): string {
   return sessionHandle() ?? fallback;
+}
+
+/* ---------- 错误形状判定（批次6 CDP 修复） ---------- */
+
+/**
+ * PB 唯一索引冲突判定（create 撞 UNIQUE 时的幂等分支用：toggleFollow/submitReport）。
+ * 实测响应形状（REST 探针，PB v0.40.5）：400 + message="Failed to create record."
+ * + data.<各冲突字段>.code="validation_not_unique"——**全文不含 "UNIQUE" 字样**
+ * （SQLite 原文只进服务端日志）。SDK 0.28 把**整个响应体**挂到 err.response
+ * （this.message = this.response.message 可证），字段错误在 err.response.data 下一层；
+ * 判定兼容 response 与 response.data 两种嵌套。旧写法 String(err).includes("UNIQUE")
+ * 永不命中（重复举报漏英文报错 toast，CDP T4/T6 实证）。String 兜底保留给旧版 PB。
+ */
+export function isUniqueConflict(err: unknown): boolean {
+  const resp = (err as { response?: unknown } | null)?.response;
+  const layers = [resp, (resp as { data?: unknown } | null)?.data];
+  for (const layer of layers) {
+    if (layer && typeof layer === "object") {
+      const fields = Object.values(layer as Record<string, unknown>);
+      if (fields.some((f) => (f as { code?: string } | null)?.code === "validation_not_unique")) return true;
+    }
+  }
+  return String(err).includes("UNIQUE");
 }
 
 /* ---------- 序列化：前端类型 → PB 行 ---------- */

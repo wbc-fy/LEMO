@@ -12,7 +12,7 @@
 import { pb, sessionUserId } from "../pocketbase";
 import { followSchema, parseRow } from "../schemas";
 import type { User } from "../types";
-import { currentOwnerId, listRows, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
+import { currentOwnerId, isUniqueConflict, listRows, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
 import type { Row } from "./core";
 
 /* ---------- 关注状态 ---------- */
@@ -63,8 +63,9 @@ export async function toggleFollow(targetId: string): Promise<boolean> {
     await pb().collection("follows").create({ ownerId: me, targetId });
     return true;
   } catch (err) {
-    // UNIQUE 冲突 = 另一设备/并发已关注：幂等返回目标状态，不当失败处理
-    if (String(err).includes("UNIQUE")) return true;
+    // UNIQUE 冲突 = 另一设备/并发已关注：幂等返回目标状态，不当失败处理。
+    // 判定走 isUniqueConflict（批次4 同款字符串写法永不命中的潜伏 bug，批次6 一并修）
+    if (isUniqueConflict(err)) return true;
     throw err;
   }
 }

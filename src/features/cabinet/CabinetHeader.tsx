@@ -30,7 +30,8 @@ export default function CabinetHeader({ owner, totalBoxes, virtualCount, setsCou
         <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <div className="lm-row" style={{ gap: 6 }}>
             <span style={{ fontSize: 18, fontWeight: 700 }} className="lm-ellipsis-1">{owner.name}</span>
-            {owner.verified ? <span className="lm-badge lm-badge--verify">✓ 认证</span> : null}
+            {/* 官方认证徽章读 official（批次6①与邮箱验证 verified 解耦） */}
+            {owner.official ? <span className="lm-badge lm-badge--verify">✓ 认证</span> : null}
           </div>
           {owner.bio ? <div className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{owner.bio}</div> : null}
         </div>

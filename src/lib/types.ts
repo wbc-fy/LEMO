@@ -44,8 +44,10 @@ export interface User {
   name: string;
   avatar: CoverStyle;
   bio?: string;
-  /** 是否官方认证身份（认证=身份核验，不代表质量担保） */
+  /** 邮箱是否已验证（PB verified 本义，批次6①注册门槛；⚠️ 不再用于认证徽章） */
   verified?: boolean;
+  /** 官方认证身份（认证=身份核验，不代表质量担保；超管人工核验，批次6①与邮箱验证解耦） */
+  official?: boolean;
   stats: {
     collections: number;  // 实体藏品数
     virtual: number;      // 虚拟收藏数（与实体严格区分，不合并计算）
@@ -152,6 +154,40 @@ export interface AppNotification {
   ownerId?: string;
   /** 批次5③：触发者用户 ID（服务端聚合键组成部分，前端只读；mock/存量行为空） */
   actorId?: string;
+}
+
+/* ---------- 内容举报（批次6③，reports 集合） ---------- */
+
+/** 举报目标类型：帖子 / 评论（双入口，用户拍板） */
+export type ReportTargetKind = "post" | "comment";
+
+/**
+ * 举报原因枚举——白名单三处同步：本联合类型 / schemas.reportSchema /
+ * 迁移 1792528005 reports.reason select values（改选项 = 三处 + 追加新迁移）。
+ * 中文文案在 config.reportReasons 单一来源。
+ */
+export type ReportReason = "porn" | "abuse" | "ad" | "fraud" | "infringe" | "political" | "other";
+
+/** 处置状态：pending 待处理（创建即此态）→ resolved 已处置 / rejected 不成立；仅超管可改 */
+export type ReportStatus = "pending" | "resolved" | "rejected";
+
+/**
+ * reports 集合行（纯服务端实体，无 legacyId——follows 先例的第二处豁免）。
+ * targetId/postId 存前端稳定 ID（legacyId）：post 举报 targetId=postId；
+ * comment 举报 targetId=评论行 legacyId、postId=父帖（跳转举报现场用）。
+ */
+export interface ReportRecord {
+  id: string;
+  targetKind: ReportTargetKind;
+  targetId: string;
+  postId: string;
+  reason: ReportReason;
+  /** 补充说明（选填） */
+  detail?: string;
+  reporterId: string;
+  status: ReportStatus;
+  /** autodate 创建时间（ISO 字符串；-created 排序展示用） */
+  created?: string;
 }
 
 /* ---------- 数字展柜 ---------- */

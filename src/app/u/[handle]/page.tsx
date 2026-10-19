@@ -42,7 +42,8 @@ export default async function UserProfilePage({ params }: Props) {
             <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
               <div className="lm-row" style={{ gap: 6 }}>
                 <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
-                {user.verified ? <span className="lm-badge lm-badge--info">已认证</span> : null}
+                {/* 官方认证徽章读 official（批次6①与邮箱验证 verified 解耦） */}
+                {user.official ? <span className="lm-badge lm-badge--info">已认证</span> : null}
               </div>
               <span className="lm-meta">LEMO号：{user.handle}</span>
               {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}

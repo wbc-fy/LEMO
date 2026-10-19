@@ -290,6 +290,46 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
   return ok;
 }
 
+/**
+ * 发布新帖（批次6②：敏感词服务端拒绝可见化，发布页新建分支专用）。
+ * 与 addLocalPost（fire-and-forget）的关键差异：远程可达时 **await 远程创建**——
+ * moderation 钩子的 400（"内容包含违规词「X」"）与规则拒绝会原样抛给 UI，
+ * 且**不落本地副本**（否则用户见"发布成功"、服务器却无此帖 = 假成功真丢失）。
+ * - 远程不可达（离线模式）→ 本地优先（演示闭环不变，addLocalPost 原语义）；
+ * - 远程可达但网络级失败（断连/超时，非 HTTP 状态错）→ 回落本地优先 + mode="local"，
+ *   UI 提示"暂存本机"（弱网不丢内容，§09.2）。
+ * 远程创建成功后仍落一份本地副本：首页流 localPosts 置顶语义不变；写穿按
+ * legacyId 找到既有行即跳过创建、photo 不再传，不会重复建/重复上传。
+ */
+export async function publishPost(post: Post, photo?: File | null): Promise<{ mode: "remote" | "local" }> {
+  if (!(await remoteBoot())) {
+    if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
+    return { mode: "local" };
+  }
+  try {
+    const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
+    let finalPost = post;
+    if (photo) {
+      const uploaded = await uploadPhoto("posts", created.id, photo);
+      if (uploaded) {
+        finalPost = {
+          ...post,
+          covers: post.covers.map((c, i) => (i === 0 ? { ...c, url: uploaded.url } : c)),
+        };
+      }
+    }
+    addLocalPost(finalPost); // 本地置顶副本（写穿发现既有行即跳过；存储失败可容忍——服务器已是真相源）
+    return { mode: "remote" };
+  } catch (err) {
+    // HTTP 明确拒绝（敏感词 400 / 规则 403 等）→ 原样上抛
+    //（ClientResponseError.message = 服务端中文消息，发布页 catch 直接 toast；表单内容保留）
+    if (typeof (err as { status?: number }).status === "number") throw err;
+    // 网络级失败 → 回落本地优先，内容不丢
+    if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
+    return { mode: "local" };
+  }
+}
+
 /** photo 上传成功后回填本地副本 covers[0].url（离线兜底路径也能显示照片） */
 function patchLocalPostCoverUrl(postId: string, url: string): void {
   const list = getLocalPosts();

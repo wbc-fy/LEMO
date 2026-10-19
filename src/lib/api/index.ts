@@ -25,7 +25,7 @@
  * 立即稳定，无需等服务器分配 ID（规范 §04.2 弱网体验）。
  *
  * ------------------------------------------------------------
- * 2026-10 模块化拆分导览（原 api.ts 793 行单文件 → 本目录 10 文件）：
+ * 2026-10 模块化拆分导览（原 api.ts 793 行单文件 → 本目录 11 文件）：
  *   core.ts          —— 共享工具/序列化器 ×5/远程启动链（remoteBoot 唯一公开导出，
  *                       其余为包内导出；先沉底是防循环依赖的先决步骤）
  *   users.ts         —— 演示身份出口 + 用户查询（Phase 2 接真实账号）
@@ -36,6 +36,7 @@
  *   interactions.ts  —— 点赞/收藏的存储与写穿（lib/interactions.ts = 事件广播与 hook）
  *   notifications.ts —— 消息通知（批次4：服务端钩子产行 + ownerId 过滤 + realtime 订阅）
  *   follows.ts       —— 关注/粉丝（批次4：follows 集合读写、状态切换、双向列表）
+ *   reports.ts       —— 内容举报（批次6③：reports 集合提交/本人记录，处置在 PB 后台）
  * 防循环四规则：
  *   ① core 只 import config/mock/pocketbase/schemas/types/utils 六叶子；
  *   ② 域文件只 import core + 六叶子，域间互相 import 一律禁止；
@@ -48,7 +49,7 @@
 /* 远程启动（唯一从 core 泄入公开面的导出） */
 export { remoteBoot } from "./core";
 
-/* 八个域（公开面 = 各域 export 的并集；follows 为批次4 新增关注域） */
+/* 九个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域） */
 export * from "./users";
 export * from "./posts";
 export * from "./orgs";
@@ -57,3 +58,4 @@ export * from "./build";
 export * from "./interactions";
 export * from "./notifications";
 export * from "./follows";
+export * from "./reports";

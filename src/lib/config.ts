@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { CabinetSortKey, CabinetStatus, OrgKind } from "./types";
+import type { CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -183,6 +183,35 @@ export const orgKindMeta: Record<OrgKind, { label: string; icon: string }> = {
   studio: { label: "涂装工作室", icon: "🎨" },
   event: { label: "活动机构", icon: "🎪" },
 };
+
+/* ---------- 内容举报（批次6③） ----------
+   reason 枚举白名单三处同步：types.ReportReason / schemas.reportSchema /
+   迁移 1792528005 reports.reason select values（改选项 = 三处 + 追加新迁移）。 */
+
+/** 举报原因选项（ReportSheet 单选 chips；键序 = 展示序） */
+export const reportReasons: { key: ReportReason; label: string }[] = [
+  { key: "porn", label: "色情低俗" },
+  { key: "abuse", label: "骚扰谩骂" },
+  { key: "ad", label: "垃圾广告" },
+  { key: "fraud", label: "诈骗谣言" },
+  { key: "infringe", label: "侵权抄袭" },
+  { key: "political", label: "涉政违规" },
+  { key: "other", label: "其他" },
+];
+
+/** 举报原因 key → 中文文案（举报记录页展示；未知 key 兜底"其他"） */
+export const reportReasonLabel = (key: string): string =>
+  reportReasons.find((r) => r.key === key)?.label ?? "其他";
+
+/** 处置状态元数据（超管在 PB /_/ 后台流转，前端只读；tone 复用 lm-badge--* 类） */
+export const reportStatusMeta: Record<ReportStatus, { label: string; tone: "neutral" | "warning" | "success" }> = {
+  pending: { label: "待处理", tone: "warning" },
+  resolved: { label: "已处置", tone: "success" },
+  rejected: { label: "未成立", tone: "neutral" },
+};
+
+/** 举报补充说明长度上限（ReportSheet textarea maxLength） */
+export const reportDetailMax = 200;
 
 /* ---------- 数据访问层参数 ---------- */
 export const apiConfig = {

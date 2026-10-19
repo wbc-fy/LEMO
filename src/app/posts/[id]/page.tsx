@@ -94,8 +94,13 @@ export default async function PostPage({ params }: Props) {
           </div>
         ) : null}
 
-        {/* 互动条：点赞/分享/举报 */}
-        <PostActions postId={post.id} initialLikes={post.likes} commentCount={post.comments?.length ?? 0} />
+        {/* 互动条：点赞/分享/举报（批次6③：authorId 供本人帖隐藏举报入口） */}
+        <PostActions
+          postId={post.id}
+          initialLikes={post.likes}
+          commentCount={post.comments?.length ?? 0}
+          authorId={post.authorId}
+        />
 
         {/* 本人管理入口（批次3：编辑/删除；客户端按会话身份门控，非本人不渲染） */}
         <PostManage post={post} />

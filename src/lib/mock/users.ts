@@ -14,6 +14,7 @@ export const mockUsers: User[] = [
     name: "朱雀流",
     avatar: { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🦅" },
     bio: "高达/拼装机甲玩家 · 堆积是暂时的，完成是永恒的",
+    official: true, // 演示身份=官方认证（与远程 demo 账号 setup.mjs official:true 对齐，批次6①）
     stats: { collections: 10, virtual: 2, sets: 2, posts: 3, following: 56, followers: 128 },
   },
   {

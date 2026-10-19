@@ -13,7 +13,9 @@
     "pb:migrate": "backend\\pocketbase.exe migrate up",
     "pb:setup": "node backend/setup.mjs",
     "docker:up": "docker compose up --build -d",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "deploy": "node scripts/deploy.mjs",
+    "deploy:init": "node scripts/deploy.mjs --init"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",

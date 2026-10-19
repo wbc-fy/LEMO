@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * 登录 / 注册（路由 /login，批次2 真实账号体系）
+ * 登录 / 注册（路由 /login，批次2 真实账号体系；批次6① 邮箱验证门槛）
  * - 客户端组件：直接调 @/lib/pocketbase 的 login/register，会话经 AsyncAuthStore 落 localStorage；
- * - 双模式切换：登录（邮箱+密码）/ 注册（邮箱+句柄+昵称+密码×2），契约走 formSchemas（zod）；
- * - 服务端错误（凭证错误 / 句柄·邮箱已占用）映射为中文内联提示，不直接抛栈；
- * - 演示提示：一键用演示账号登录（demo@lemo.local / demo12345678）；
- * - 成功后跳 /me；TopNavActions 经 authStore.onChange 自动切登录态（无需手动刷新）。
+ * - 三视图切换：登录（邮箱+密码）/ 注册（邮箱+句柄+昵称+密码×2）/ 验证引导
+ *   （注册成功 → "验证邮件已发送，点链接后回来登录"，含重发入口），契约走 formSchemas（zod）；
+ * - 服务端错误映射中文内联提示：400=凭证错、403=邮箱未验证（authRule 拒绝，探针实证
+ *   形状可区分）→ 恒显"重发验证邮件"辅助入口（对错误形状不敏感的兜底）；
+ * - 演示入口生产门控（批次6①）：demo 一键登录按钮与页脚明文凭据仅本地后端显示
+ *   （isLocalBackend()），公网部署自动隐藏——防止人人静默变朱雀流；
+ * - 登录成功跳 /me；TopNavActions 经 authStore.onChange 自动切登录态（无需手动刷新）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -24,9 +27,16 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from "@/lib/formSchemas";
-import { login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
+import {
+  isLocalBackend,
+  login as pbLogin,
+  register as pbRegister,
+  resendVerification,
+} from "@/lib/pocketbase";
 
-/** 服务端认证错误 → 用户可读中文（PB ClientResponseError 鸭子类型，不硬依赖 SDK 类型） */
+/** 服务端认证错误 → 用户可读中文（PB ClientResponseError 鸭子类型，不硬依赖 SDK 类型）。
+ *  403 = users.authRule("verified = true") 拒绝未验证用户（批次6①探针实证：消息
+ *  "The request doesn't satisfy the collection requirements..."，与密码错 400 可区分）。 */
 function authErrorMessage(err: unknown, fallback: string): string {
   const e = err as {
     status?: number;
@@ -36,6 +46,7 @@ function authErrorMessage(err: unknown, fallback: string): string {
   const data = e?.response?.data;
   if (data?.handle) return "该句柄已被占用，换一个试试";
   if (data?.email) return "该邮箱已被注册，可直接登录";
+  if (e?.status === 403) return "该邮箱尚未完成验证，请先点击验证邮件中的链接（未收到可在下方重发）";
   if (e?.status === 400) return fallback;
   return e?.message || "操作失败，请稍后重试";
 }
@@ -98,9 +109,13 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
+  const [resending, setResending] = useState(false);
+  /* 批次6①：演示入口只在本地后端开放（生产隐藏，防人人静默变朱雀流） */
+  const local = isLocalBackend();
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -123,6 +138,23 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
       setServerError(authErrorMessage(err, "邮箱或密码错误"));
     }
   });
+
+  /** 批次6①：重发验证邮件（恒显辅助入口，对登录失败错误形状不敏感的兜底——
+   *  未验证被 authRule 拒 403 时 serverError 已有精确引导，这里补"没收到邮件"场景） */
+  const onResend = async () => {
+    const email = getValues("email").trim();
+    if (!email) {
+      setServerError("请先填写注册邮箱，再重发验证邮件");
+      return;
+    }
+    setResending(true);
+    const sent = await resendVerification(email);
+    setResending(false);
+    toast.show(
+      sent ? `验证邮件已发送至 ${email}，请查收（含垃圾箱）` : "发送失败，请稍后重试或联系管理员",
+      sent ? "success" : "error",
+    );
+  };
 
   /** 演示账号一键登录（首访本会自动登录；此处供显式登出后快速回到演示态） */
   const demoLogin = async () => {
@@ -160,9 +192,17 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
       <Button type="submit" block loading={isSubmitting}>
         登录
       </Button>
-      <Button type="button" variant="soft" block disabled={isSubmitting} onClick={() => void demoLogin()}>
-        用演示账号登录
-      </Button>
+      {/* 批次6①：邮箱验证辅助入口（未收到/未点击验证邮件的用户由此补救） */}
+      <p className="lm-meta" style={{ textAlign: "center" }}>
+        <LinkButton onClick={() => void onResend()}>
+          {resending ? "发送中…" : "邮箱未验证？重发验证邮件"}
+        </LinkButton>
+      </p>
+      {local ? (
+        <Button type="button" variant="soft" block disabled={isSubmitting} onClick={() => void demoLogin()}>
+          用演示账号登录
+        </Button>
+      ) : null}
       <p className="lm-meta" style={{ textAlign: "center" }}>
         还没有账号？ <LinkButton onClick={onSwitch}>立即注册</LinkButton>
       </p>
@@ -170,9 +210,17 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   );
 }
 
-function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: () => void }) {
-  const router = useRouter();
-  const toast = useToast();
+/**
+ * 注册表单（批次6①改造）：成功后不再自动登录/跳 /me（authRule 拒发 token），
+ * 改回调 onRegistered(email, verificationSent) → 父级切「验证引导」第三视图。
+ */
+function RegisterForm({
+  onSwitch,
+  onRegistered,
+}: {
+  onSwitch: () => void;
+  onRegistered: (email: string, verificationSent: boolean) => void;
+}) {
   const [serverError, setServerError] = useState("");
   const {
     register,
@@ -187,15 +235,13 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
     try {
-      await pbRegister({
+      const res = await pbRegister({
         email: data.email,
         password: data.password,
         handle: data.handle,
         name: data.name || undefined,
       });
-      toast.show("注册成功，已自动登录！", "success");
-      onSuccess();
-      router.push("/me");
+      onRegistered(data.email, res.verificationSent);
     } catch (err) {
       setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
     }
@@ -250,7 +296,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       />
       {serverError ? <span className="lm-field__error">{serverError}</span> : null}
       <Button type="submit" block loading={isSubmitting}>
-        注册并登录
+        注册
       </Button>
       <p className="lm-meta" style={{ textAlign: "center" }}>
         已有账号？ <LinkButton onClick={onSwitch}>返回登录</LinkButton>
@@ -259,36 +305,120 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   );
 }
 
+/**
+ * 注册成功后的「验证引导」第三视图（批次6①）：
+ * verificationSent=true → 引导查收邮件点链接后回来登录；
+ * false（本机未配 SMTP 是常态）→ 明示账号已建成 + 重发按钮 + 联系管理员兜底
+ * （生产 DEPLOY.md 记录：超管可在 /_/ 后台手动勾 verified）。
+ */
+function SentView({
+  email,
+  verificationSent,
+  onBackToLogin,
+}: {
+  email: string;
+  verificationSent: boolean;
+  onBackToLogin: () => void;
+}) {
+  const toast = useToast();
+  const [resending, setResending] = useState(false);
+
+  const onResend = async () => {
+    setResending(true);
+    const sent = await resendVerification(email);
+    setResending(false);
+    toast.show(
+      sent ? `验证邮件已发送至 ${email}，请查收（含垃圾箱）` : "发送失败，请稍后重试或联系管理员",
+      sent ? "success" : "error",
+    );
+  };
+
+  return (
+    <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
+      <div style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>
+        {verificationSent ? "📬" : "⚠️"}
+      </div>
+      <h2 style={{ fontSize: 18, fontWeight: 700 }}>
+        {verificationSent ? "注册成功，请验证邮箱" : "注册成功，但验证邮件发送失败"}
+      </h2>
+      <p className="lm-meta" style={{ lineHeight: 1.8 }}>
+        {verificationSent ? (
+          <>
+            验证邮件已发送至 <b>{email}</b>（没收到的话看看垃圾箱）。
+            <br />
+            点击邮件中的「验证邮箱地址」链接后，回到本页登录即可。
+          </>
+        ) : (
+          <>
+            账号已创建（{email}），但验证邮件暂时发不出去。
+            <br />
+            可以点击下方「重发验证邮件」重试；若持续失败，请联系管理员协助完成验证。
+          </>
+        )}
+      </p>
+      <Button block onClick={onBackToLogin}>
+        去登录
+      </Button>
+      <Button variant="soft" block loading={resending} onClick={() => void onResend()}>
+        重发验证邮件
+      </Button>
+    </div>
+  );
+}
+
 export default function LoginPage() {
-  const [mode, setMode] = useState<"login" | "register">("login");
-  // 登录/注册成功后强制重挂表单（清空字段），并触发上层 useAuth 重读会话
+  /* 三视图（批次6①）：login / register / sent（注册成功后的验证引导） */
+  const [mode, setMode] = useState<"login" | "register" | "sent">("login");
+  const [sentInfo, setSentInfo] = useState<{ email: string; verificationSent: boolean } | null>(null);
+  // 登录成功后强制重挂表单（清空字段），并触发上层 useAuth 重读会话
   const [nonce, setNonce] = useState(0);
   const onSuccess = () => setNonce((n) => n + 1);
+  /* 批次6①：页脚演示凭据仅本地后端明文展示（生产隐藏） */
+  const local = isLocalBackend();
 
   return (
     <>
-      <TopBar title="登录 / 注册" showBack backHref="/" />
+      <TopBar title={mode === "sent" ? "验证邮箱" : "登录 / 注册"} showBack backHref="/" />
       <div className="lm-page" style={{ maxWidth: 420 }}>
         <section className="lm-panel lm-col" style={{ gap: 18, padding: 24 }}>
-          <div className="lm-col" style={{ gap: 4 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 700 }}>
-              {mode === "login" ? "欢迎回来" : "加入乐模"}
-            </h1>
-            <p className="lm-meta">
-              {mode === "login"
-                ? "登录以同步你的展柜、笔记与收藏"
-                : "注册一个账号，开启你的数字展柜"}
-            </p>
-          </div>
-          {mode === "login" ? (
-            <LoginForm key={`login-${nonce}`} onSwitch={() => setMode("register")} onSuccess={onSuccess} />
+          {mode === "sent" && sentInfo ? (
+            <SentView
+              email={sentInfo.email}
+              verificationSent={sentInfo.verificationSent}
+              onBackToLogin={() => setMode("login")}
+            />
           ) : (
-            <RegisterForm key={`reg-${nonce}`} onSwitch={() => setMode("login")} onSuccess={onSuccess} />
+            <>
+              <div className="lm-col" style={{ gap: 4 }}>
+                <h1 style={{ fontSize: 22, fontWeight: 700 }}>
+                  {mode === "login" ? "欢迎回来" : "加入乐模"}
+                </h1>
+                <p className="lm-meta">
+                  {mode === "login"
+                    ? "登录以同步你的展柜、笔记与收藏"
+                    : "注册一个账号，开启你的数字展柜（需邮箱验证）"}
+                </p>
+              </div>
+              {mode === "login" ? (
+                <LoginForm key={`login-${nonce}`} onSwitch={() => setMode("register")} onSuccess={onSuccess} />
+              ) : (
+                <RegisterForm
+                  key={`reg-${nonce}`}
+                  onSwitch={() => setMode("login")}
+                  onRegistered={(email, verificationSent) => {
+                    setSentInfo({ email, verificationSent });
+                    setMode("sent");
+                  }}
+                />
+              )}
+            </>
           )}
         </section>
-        <p className="lm-meta" style={{ textAlign: "center" }}>
-          演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}
-        </p>
+        {local && mode !== "sent" ? (
+          <p className="lm-meta" style={{ textAlign: "center" }}>
+            演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}
+          </p>
+        ) : null}
       </div>
     </>
   );

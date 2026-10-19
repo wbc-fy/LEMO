@@ -167,6 +167,26 @@ export const followSchema = z.object({
   targetId: z.string(),
 });
 
+/* ---------- 内容举报（批次6③，纯服务端实体） ---------- */
+
+/**
+ * reports 集合行 → ReportRecord。与 follows 同款"无 legacyId 豁免"（无离线/mock
+ * 对应物）→ 读取不经 withId，直接用 PB 行 id。枚举白名单与迁移 1792528005 的
+ * select values 一致；status 由超管在 /_/ 后台流转，前端只读展示。
+ * created 为 autodate 字符串（-created 排序、timeAgo 展示），解析失败容忍缺省。
+ */
+export const reportSchema = z.object({
+  id: z.string(),
+  targetKind: z.enum(["post", "comment"]),
+  targetId: z.string(),
+  postId: z.string(),
+  reason: z.enum(["porn", "abuse", "ad", "fraud", "infringe", "political", "other"]),
+  detail: textOpt,
+  reporterId: z.string(),
+  status: z.enum(["pending", "resolved", "rejected"]),
+  created: textOpt,
+});
+
 /* ---------- 用户发布的帖子 ---------- */
 
 export const postCommentSchema = z.object({

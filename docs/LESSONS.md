@@ -137,6 +137,8 @@
    - 对策：**命令位路径用反斜杠** `backend\\pocketbase.exe`（JSON 里双写）；但**参数位**的路径正斜杠没事（如 `node backend/setup.mjs`，node 自己解析 `/`），只有"被执行的程序路径"需要反斜杠
    - 判据：脚本第一个 token 是带路径的可执行文件 → 反斜杠；是 PATH 里的裸命令（node/next/tsc）→ 无所谓
 7. **`core.autocrlf=true` 会毒化入库的 shell 脚本**（批次5⑦ 部署实证）：本机 git 检出时把 LF 转 CRLF → 容器内 `#!/bin/sh\r` 直接解释器找不到/语法错。**对策**：`.gitattributes` 加 `*.sh text eol=lf`（入库强制 LF）；写完用 `od -c entrypoint.sh | head -2` 核实无 `\r`
+8. **`grep -c` 零匹配 exit 1 会截断 `&&` 链**（批次6 后端重启时踩）：`(cmd; grep -icE "ERR|panic" log) && next` 模式里"零错误"这个**好消息**反而让链断掉（后续 upsert/serve 静默不执行，只留下游 ECONNREFUSED 误导排查方向）。**对策**：日志判错别放 `&&` 链尾；必须放时 `|| true` 兜底，或改 `if grep -q ...; then` 显式分支
+9. **长脚本别用 bash heredoc 写**（批次6 CDP 脚本 200+ 行含中文/引号/`$` → `cat > f <<'EOF'` 报 "unexpected EOF while looking for matching `'`"，行号还指向无关处）。**对策**：临时验证脚本一律用**写文件工具**直接落 %TEMP%（§2.6 的"写临时 .mjs"连写入方式也要绕开 shell 转义层）
 
 ---
 
@@ -215,6 +217,22 @@
 15. **REST 交叉验证的两个静默陷阱**（前后端联调实测踩，均"零报错假象"型）：
     - **auth 路径少 `collections/` 段**（`/api/users/auth-with-password` → 404）+ `node -pe` 吞错 → token 变量变字符串 `"undefined"`（len 9）污染后续查询；带坏 token 查带规则集合返回 **200 + 空 items 而非 403** → 极易误诊为"种子数据丢了"。对策：验证脚本取 token 后必须**断言长度 >100 再继续**
     - **子集合 postId 存的是前端稳定 id（legacyId），不是 PB 真实 id**（withId 回映射语义，规范 §04.2）：post_views/user_interactions 按真实 id filter 零命中；站内路由同理只认 legacyId（`/posts/<PB真实id>` 404 是**设计内行为**，getPostById 按 legacyId 查）。对策：查库、构造 URL、复原清理一律用 legacyId
+16. **CDP 验证工具链的三重引号/转义陷阱 + kill 不杀进程树**（/me 占位修复验证实测踩，全是"报错离真相差一层"型）：
+    - **JSON 传输层吃反斜杠**：经工具参数传入的脚本内容，`\\` 被剥成 `\`，JS 非法转义 `\P` 再吞反斜杠（`C:\Program Files` → `C:Program Files`）→ spawn ENOENT，且报错路径"干干净净"误导排查方向。对策：临时 Node 脚本里 Windows 路径**一律正斜杠** `C:/...`（spawn 认）或 String.raw
+    - **bash 双引号里 `$_` 先被 bash 吃掉**：`powershell -Command "...$_..."` → `$_` 展开成 bash 上条命令参数（垃圾路径 → 每进程一条 CommandNotFoundException 刷屏）。对策：`-Command` 外层必须 bash 单引号
+    - **bash 单引号内 `''` 是拼接不是转义**：`-Filter "Name=''x''"` 实际传出 `Name=x` → WQL 无效查询。对策：PS 内部全用双引号；Name 过滤走 `Where-Object { $_.Name -eq "..." }` 而非 -Filter
+    - **`child.kill()` 只杀直接子进程**：headless Edge 的 renderer/utility 进程树存活并锁 profile 目录（rm 报 busy，finally 里 sleep 1s 也不够）。对策：收尾按 CommandLine 含 profile 名**整树杀**，且只杀 `msedge.exe`——按字符串过滤会自匹配（grep/rm 命令自己的命令行也含该串，bash/powershell 会出现在结果里，严禁误杀）
+17. **UNIQUE 冲突的 API 响应形状——没有 "UNIQUE" 字样**（批次6 CDP T4/T6 真凶，同款判定自批次4 潜伏）：
+    - 症状：`String(err).includes("UNIQUE")` 幂等分支永不命中 → 重复举报/重复关注漏英文报错 toast「Failed to create record.」，且失败路径抽屉滞留引发后续测试串台
+    - 根因：PB 撞唯一索引返回 **400 + message="Failed to create record." + data.<各冲突字段>.code="validation_not_unique"**（SQLite 原文只进服务端日志）；SDK 0.28 的 `ClientResponseError.response` = **整个响应体**（`this.message = this.response.message` 可证），字段错误在 `response.data` 再下一层
+    - 对策：core.ts `isUniqueConflict()` 兼容 response / response.data 两层查 code + String 兜底旧版；**幂等与错误形状判定必须先探针实测响应体再写**，别凭错误文本想象
+18. **authRule 不满足的登录拒绝 = 403 可区分形状**（批次6① 实测）：未验证用户 auth-with-password → **403**「The request doesn't satisfy the collection requirements to authenticate.」，与密码错 **400**「Failed to authenticate.」不同形 → 前端可按 `e.status===403` 给精确引导（「先去点验证邮件链接」+ 重发入口），不必做形状无关的含糊兜底
+19. **JSVM settings/模板写入三件套**（批次6① 探针实证）：
+    - `new EmailTemplate(...)` ReferenceError（JSVM 无该构造器绑定）→ struct 属性**赋普通对象**：`users.verificationTemplate = {subject, body, link}`（持久化成功，{APP_URL}/{TOKEN} 宏正常展开）
+    - `$app` 在钩子文件**顶层**不可用（nil pointer）→ 只能在 handler 运行期取
+    - `PATCH /api/settings` 是 **merge 语义**（部分 body 安全，未发键保留）；`GET /api/settings` 对 smtp.password **脱敏** → **严禁把 GET 结果全量回发**（脱敏空值会覆盖真密码），永远只拼最小部分 body
+20. **拒绝型 Request 钩子 = 「finally{e.next()}」铁律的唯一例外**（moderation.pb.js 定型模板）：`onRecordCreate/UpdateRequest` 拒绝分支 throw BadRequestError 且**不调 e.next()**（响应已写、记录未建、无广播义务——§八.8 铁律4 的 realtime 截断风险只存在于 Success 链，注释写明防后人"修复"）；**超管豁免判断置 try 之外**（豁免直放与 catch 吞错后放行会双 next）；词表读取自身异常 → log 放行（可用性优先，词表同库读失败=全站已瘫）
+21. **引导脚本凭据必须跟随 env**（批次6① 生产化）：setup.mjs 曾硬编码 admin@lemo.local/lemo-admin-2026 → 生产按 `SUPERUSER_PASSWORD` 改密后（entrypoint 以新密 upsert）setup 登录必挂。对策：凭据读同名 env + 默认值；**同一秘密永远只在一处定义**
 
 ---
 

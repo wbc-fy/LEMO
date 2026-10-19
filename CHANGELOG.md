@@ -1,5 +1,58 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-19）—— 批次6 上线加固包：邮箱验证 · 敏感词拦截 · 举报闭环 · 生产部署编排
+
+> 面向**国内圈内封闭内测**（阶段1 IP:端口直连 → 阶段2 域名+备案）。五项用户裁决全部落地：注册门槛=邮箱验证（SMTP）、敏感词命中=直接拒绝发布、举报=帖子+评论双入口、处置后台=PB 自带 `/_/`（零站内开发）、服务器=先做代码稍后买。
+
+### 🔐 批次6①：邮箱验证注册流 + official 徽章解耦
+- 迁移 1792528007/1792528008：`users.authRule="verified = true"`（未验证登录 → **403 可区分形状**，非密码错 400）+ verificationTemplate 中文化（JSVM 无 EmailTemplate 构造器 → 普通对象赋值，`{APP_URL}/verify?token={TOKEN}` 宏探针实证持久化）+ users 新增 `official` 布尔字段
+- **解耦**：PB verified 回归邮箱验证本义（门槛开启后人人将有），「已认证」徽章改只读 official（超管人工核验授予）——徽章两处消费点（`u/[handle]`、CabinetHeader）+ mock u1 + mapUserRow 同步
+- 前端流：注册不再自动登录 → 新增验证引导视图 SentView（邮件发送成功/失败双分支）+ 新页 `/verify`（confirmVerification 三态）+ 登录页 403 → 精确「尚未完成验证」文案 + 恒显「重发验证邮件」入口（resendVerification 软失败不炸）
+- **isLocalBackend() 生产门控**：demo 自动登录（ensureSession）/登录页演示按钮/页脚明文凭据仅对 127.0.0.1/localhost/::1 后端生效——杜绝生产「人人变朱雀流」
+- setup.mjs：超管凭据跟随 `SUPERUSER_EMAIL/PASSWORD` env（生产改密不再断引导）；新步骤5 **设置注入**（meta.appURL / SMTP 段缺 HOST 或 PASSWORD 即整段跳过 / backups.cron="17 3 * * *"×7 原生自动备份；**PATCH merge 语义只发部分 body**——GET 回显对 smtp.password 脱敏，回发全量会清空真密码）
+
+### 🛡 批次6②：敏感词服务端硬拦截 + 发布拒绝可见化
+- 迁移 1792528006：`sensitive_words` 集合（规则全 null=仅超管/钩子可读写）+ 27 个种子词（`/_/` 后台增删即时生效）
+- `moderation.pb.js`：onRecordCreate/UpdateRequest × posts/comments——小写化子串匹配，命中 → throw BadRequestError「内容包含违规词「X」，请修改后重试」；**拒绝分支不调 e.next() 是 Request 链的文档化例外**（响应已写、记录未建、无广播义务）；超管豁免判断置 try 外；词表读取异常 log 放行（可用性优先）
+- `publishPost()`（api/posts.ts 新）：远程可达 → await create，**HTTP 状态错误直接上抛**（UI toast 服务端文案、表单内容保留、不落本地副本——拆掉「假成功真丢失」地雷）；仅网络级失败回落本地暂存；离线仍本地优先。发布页按 mode 区分 toast
+
+### 🚩 批次6③：举报闭环（帖子 + 评论）
+- 迁移 1792528005：`reports` 集合——UNIQUE(reporterId,targetKind,targetId) 防重；规则带 `@request.auth.id != '' &&` 守卫（**guest 空串洞探针实测修复**：guest 的 @request.auth.id 解析为空串而非拒绝）；update/delete 仅超管（处置=审计流转）
+- api/reports.ts（远程 only 不假成功；重复举报幂等返回 false）+ ReportSheet 抽屉（7 类原因 chips + 200 字选填说明 + 失败保留内容）+ PostActions/评论区双入口（本人内容隐藏）+ `/me/reports` 记录页（状态徽章只读：待处理/已处置/未成立）
+- **CDP 抓到批次4 起潜伏的真 bug**：PB 撞 UNIQUE 的 API 响应**全文无 "UNIQUE" 字样**（400 "Failed to create record." + `data.<字段>.code="validation_not_unique"`，SDK 0.28 把整个响应体挂 err.response）→ 旧 `String(err).includes("UNIQUE")` 判定永不命中，重复举报会漏英文报错 toast → core.ts 新增 **isUniqueConflict()** 共享判定，reports/follows 两处换上（LESSONS §八.17）
+
+### 🚀 批次6④：生产部署编排（服务器稍后买，产物先齐）
+- docker-compose.yml 参数化：`PB_PORT/WEB_PORT` + SMTP 全套 + MAIL_SENDER_* + APP_URL + BACKUP_CRON 透传；web 注入 `LEMO_PB_SERVER_URL`（RSC 走容器内网的**运行时**地址，与浏览器侧 `NEXT_PUBLIC_POCKETBASE_URL` **构建期内联**分离——双地址语义表见 DEPLOY.md §7.4）
+- `.env.production.example`（QQ 授权码 SMTP 样例、强超管密码警告、构建期内联警告）+ `scripts/deploy.mjs`（`--init` 首次 clone+.env 模板；日常 = pull + compose up -d --build + **自动 tail 双服务日志与人工判读清单**——LESSONS §八.14「exit 0 ≠ 成功」内建）+ `npm run deploy` / `deploy:init`
+- DEPLOY.md 新增：§7 公网内测部署（选型/防火墙/首次三步/日常发版）· §8 `/_/` 运营手册（举报处置流/敏感词维护/手动 verified/official 授予/超管改密+Mail Test）· §9 阶段2 域名+ICP+Caddy 预告（trustedProxy 必配、UGC 个人备案风险）· §10 隐私与数据说明；§4 补原生自动备份与异机备份选配；§6 补验证邮件/403 两行排障
+
+### ✅ 验证闸门
+- `tsc --noEmit` 0 错误（×3 轮）；`npm run build` 跳过（用户 dev 占 :3000，红线 §1.1——容器内 next build 已等价通过类型+构建）
+- **隔离探针矩阵**（throwaway 库三轮，零污染真库）：14 集合 + 27 词 ✓ · authRule 403 形状 ✓ · 模板持久化 ✓ · moderation create/update 拦截 + 超管豁免 + realtime 链完整 ✓ · reports 全生命周期 + guest 加固 ✓ · settings PATCH merge / GET 脱敏 ✓
+- **CDP 43/43**（干净 profile 先体检；应用侧 console 0 error，扩展噪声已滤）：敏感词发布拒绝（toast+表单保留+不落本地）→ 帖子举报提交 → **重复举报幂等文案**（修复后回归）→ 评论举报（防串台断言）→ /me/reports 记录 → 注册引导视图 → 403 精确文案 → 重发入口 → REST 置 verified 后登录成功跳 /me → 徽章解耦（新用户无徽章/suzaku 有）→ /verify 伪 token 失败态
+- 测试数据零残留（举报行/测试账号/localStorage 全清）；验证 Edge 按 CommandLine 身份整树杀、%TEMP% 脚本与 profile 已删
+
+---
+
+## 未发布（2026-10-19）—— 前后端联调打磨：「待后端接入」占位清理
+
+> 批次1–5 后端已全部就绪，但前端首版的一批"演示占位"提示仍在——其中「我的帖子/草稿箱」实际已具备数据基础，过时文案误导用户以为后端未接入。本轮占位两个真实化，其余改诚实文案。
+
+### 🧭 「我」页：占位菜单真实化
+- **「我的帖子」真实化**：新路由 `/me/posts` —— 按 useAuth 身份以 authorId 查服务端（远程权威、离线回落 mock），瀑布流渲染与 SavedPostList 同款；演示账号名下种子帖 p1/p7 直接可见
+- **「草稿箱」真实化**：新路由 `/me/drafts` —— 集中查看/删除本机表单草稿（藏品录入 addItemDraft / 收藏集编辑 setEditorDraft；发布页无草稿机制）。草稿本就是本地优先设计（断网/中断保留、重开表单自动恢复），**与后端无关**；blob 字段防御性读取、坏数据按无草稿处理；删除需确认（§04.2）
+- **设置三项文案**：账号与隐私 / 内容安全 / 帮助与反馈的 toast「将在后端接入后开放」→「功能开发中，敬请期待」（未开发的产品页与后端无关，不再甩锅后端）
+
+### 📝 发布页横幅修正
+- 「演示版：内容保存在本机浏览器，接入后端后将同步到账号」（已过时）→「发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响」（准确描述本地优先 + 远程写穿语义）
+
+### ✅ 验证闸门
+- `tsc --noEmit` 0 错误；`npm run build` 跳过（用户 dev server 占 :3000，红线 §1.1）
+- **CDP 14/14**（干净 profile 先体检）：演示自动登录 → 两菜单项变真实链接 → /me/posts 展示 2 张种子帖（Network 捕获 authorId 过滤查询）→ /me/drafts 空态 → toast/横幅新旧文案双查 → **前端→:8090 共 128 次真实请求、0 失败请求、console 0 error**
+- 收尾清理实测踩出进程树坑（`edge.kill()` 不杀整树 → profile 目录被锁 + PowerShell 嵌套引号三连），按身份整树杀后 TEMP CLEAN（LESSONS §八.16）
+
+---
+
 ## v0.6.0（2026-10-19）—— 后端批次5：CMS 内容迁入 · 通知聚合撤回 · photo 全接线 · 匿名浏览计数 · Docker 部署形态
 
 > 用户指令「除了②真实模型外，其他的逐一完善」：①orgs/CMS ③通知聚合 ④UNIQUE ⑤photo 接线 ⑥匿名 views ⑦部署，全部落地并双环境验证。
