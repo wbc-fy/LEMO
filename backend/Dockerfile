@@ -21,8 +21,14 @@ ARG PB_VERSION=0.40.5
 WORKDIR /pb
 
 # curl/unzip 取官方 release；wget(busybox 自带) 供健康检查
+# PB_MIRROR：国内服务器 GitHub Release 直连不稳（2026-10-19 生产机实测：
+#   16MB 处 SSL 掐断 curl 56 / 复测 25s 0 字节超时），默认走 gh-proxy.com
+#   镜像（同机实测 637KB/s，备选 ghfast.top 369KB/s）；海外机器可 --build-arg
+#   PB_MIRROR="" 回直连。下载带 3 次重试（curl -f 对 4xx/5xx 也判败）。
+ARG PB_MIRROR="https://gh-proxy.com/"
 RUN apk add --no-cache curl unzip \
-    && curl -fsSL "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip" -o /tmp/pb.zip \
+    && URL="${PB_MIRROR}https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip" \
+    && i=1; until curl -fsSL "$URL" -o /tmp/pb.zip; do [ "$i" -ge 3 ] && exit 1; echo "pb.zip 下载失败，第 $i/3 次重试…"; i=$((i+1)); sleep 3; done \
     && unzip /tmp/pb.zip -d /pb pocketbase \
     && rm /tmp/pb.zip \
     && chmod +x /pb/pocketbase
