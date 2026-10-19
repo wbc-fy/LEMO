@@ -21,6 +21,7 @@
 
 ### ✅ 验证闸门
 - `tsc --noEmit` 0 错误；`npm run build` ✅（首跑因用户 next dev 占 :3000 按红线 §1.1 跳过——计划预授权分支；2026-10-20 用户授权停 dev 后补跑通过：编译 10.4s + 类型检查过 + 18 路由全产出，/admin=12.7 kB 静态壳（门控在客户端 AdminLoader）、首页 ƒ 动态=RSC 读最新置顶公告）
+- **生产发版 2026-10-20（d1c0a41）**：push + `npm run deploy` 全绿（双镜像 Built、容器 healthy、serve 日志无 ERR/无 guard JSVM 报错、setup 步骤6「· 跳过」=ADMIN_USER_EMAIL 待配）；外部闸门 §8.25+§8.5 全过：外部超管登录 200、提权自检①guard 回滚 official ②注册压特权字段全 false ③guest 拉词表 200-空 ④普通 token 删他人帖 404、迁移效果间接直读三件套（LESSONS §八.29：_migrations 不开放 REST）、一次性探针账号清理 204/404 零残留；五连⑤与操作员指认同日收口：操作员邮箱写入服务器 `.env` ADMIN_USER_EMAIL（邮箱不进仓库）+ recreate pocketbase → setup 日志「✓ 运营管理员已标记」+ 超管回读 isAdmin=true；操作员重登进 /admin，界面指认一次性靶子账号 → 靶子登录持 admin token 全量读生效（sensitive_words 27 条、用户搜索命中、reports 200）→ 界面撤权 → **旧 token 即时降级**（词表 27→0、self 回读 isAdmin=false——e.auth 每请求实时读库生产实证）→ 靶子 DELETE 204 + 回读 404 + token 临时文件删，零残留。**DEPLOY §8.5 提权自检五连生产环境全绿，批次7 上线闸门全部收口**
 - **CDP 76/77**（干净 profile 先体检；fixture 造数→UI 全流程→REST 双验→数据清理归零）：demo 非管理员面板/无入口 · 登出 LoginPrompt · admin1 真实 UI 登录 · visited 门网络断言（首访不拉词表/公告，回切零重拉）· 举报处置+删除内容并处置（帖删+状态 REST 双验）· 敏感词增/重复/删 · 特权开关+指认管理员+封禁1天+解封（每步 REST 回读）· 巡查删帖+评论惰性加载 · 公告发布→首页横幅→关闭记忆→刷新不复现→取消置顶→删除 · 桌面/移动布局 · console 0 error。唯一失败项定性为**测试预期错误**（桌面首页底部导航本就隐藏，移动宽度复核可见，产品行为正确——LESSONS §2.8）
 - 踩坑当天入 LESSONS：§二.8（button[type=submit] 不唯一）· §二.9（CDP 端口旧实例占 IPv4、新实例静默绑 IPv6）· §五.10（Node Windows 退出 libuv 断言噪音）· §八.26–28（跨字段规则/manageRule · guard 改值续行范式 · 自建封禁机制）
 - 测试数据零残留（fixture 用户/帖/举报/词/公告全清，demo official 还原 true）；本地保留测试管理员 **admin1@lemo.local**（密码 admin12345678，仅本地库，供手动体验 /admin；生产不受影响）

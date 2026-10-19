@@ -258,6 +258,7 @@
     - `e.auth` = 服务端**每请求实时读 DB** 的 users 行（非 token 内快照）→ 撤 isAdmin 后旧 token 立即降级（P18），无需登出/换 token
 27. **guard 型 Request 钩子 = 「改值续行」范式**（与 moderation 的「throw 拒绝」是两种模板，批次7 P10/P11/BAN-5 实证）：`onRecordCreate/UpdateRequest` 里 `e.record.set(字段, 回滚值)` 后照常 `e.next()` → 记录以**修正后的值**入库、其余字段照常生效、客户端拿到 200（静默回滚，不炸请求）；回滚基准用 **`record.original()`**（types.d.ts L13137，返回 DB 原状态浅拷贝——**不是 originalCopy**，凭记忆写会 undefined）；创建守卫压注册自带特权字段；超管豁免判断置于 try 外（同 §八.20）。**users 特权字段无字段级写权限，全靠这层钩子**——改 users 写规则或 guard 必跑提权探针五连（自提 isAdmin 回滚/注册压字段/自我解封回滚/普通 token PATCH official 回读 false/guest 拉词表 200-空）
 28. **PB 无原生可用封禁 → 自建 isBanned+bannedUntil，到期靠 authRule 日期比较自动放行**（批次7 BAN-1/2/3 实证）：types.d.ts 全文无 bannedUntil/ban 字段；原生 ban 端点仅超管 token 可用（管理员非超管用不了）。方案：users 加 `isBanned`(bool)+`bannedUntil`(date)，authRule=`verified = true && (isBanned != true || bannedUntil < @now)`——未封禁走 bool 短路不碰日期（零 NULL 风险）；解封只清 bool（残留日期被短路，无害）；永久封禁=远未来哨兵 `2099-12-31 23:59:59`；到期后登录即自动放行，**无需 cron**。⚠️ authRule 写错会锁死全站登录——改动必须探针验证「已验证未封禁用户仍能登录」；日期字面量空格形与 ISO"T"形 filter 皆可解析（P15）
+29. **发版迁移应用证据：`_migrations` 不可 REST 直读（v0.40 未开放）**（批次7 发版闸门实证）：`GET /api/collections/_migrations/records` 带超管 token 仍 **404**——PB 迁移日志是内部表，非 REST 集合。改走**迁移效果间接直读**三件套：①行输出见新字段（guest 读 users 行见 isAdmin/isBanned）；②超管 `GET /api/collections/<名>` 规则字面量与迁移原文逐字一致（updateRule/manageRule/authRule/announcements 五条）；③新集合 guest 可读 200（announcements）。三者齐即判已应用，别再试 _migrations
 
 ---
 

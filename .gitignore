@@ -10,9 +10,10 @@ next-env.d.ts
 !.env.example
 !.env.production.example
 
-# 系统与编辑器杂项
+# 系统与编辑器杂项（.qoder/ = AI 编辑器工具生成目录，2026-10-20 发版收口起忽略）
 .DS_Store
 Thumbs.db
+.qoder/
 
 # 截图用的浏览器配置(含隐私数据,不入库)
 .shots/edge-profile/
