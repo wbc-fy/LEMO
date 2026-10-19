@@ -70,6 +70,17 @@
 - **根因**：该 portal 是 dev 徽标（build indicator）容器，dev 模式下**始终**挂载；真实错误看 shadowRoot 内部
 - **对策**：错误判据 = `portal.shadowRoot` 内有 `[data-nextjs-dialog]`，或徽标 `[data-next-badge]` 的 `data-error='true'`；portal 不存在或 `data-error='false'` 都是健康
 
+### 2.8 `button[type=submit]` 不唯一——Button 组件未写 type，顶栏返回键也是 submit（批次7 登录自动化踩）
+- **症状**：登录脚本 `querySelector('button[type=submit]')` 点下去 → 页面静默跳回首页，表单从未提交、零报错（一度误诊为凭据/水合问题，REST 直登 200 才排除）
+- **根因**：仓内 `Button` 组件不设 `type` 属性 → 浏览器默认 `submit`；TopBar 返回按钮在文档序上**先于**登录表单的提交按钮，querySelector 命中它（点击=router.back）
+- **对策**：自动化定位提交钮**按 textContent**（如「登录」）而非 type 属性；写新表单组件显式 `type="button"`/`type="submit"` 可根除此类串台
+- 连带教训：**响应式断点先查设计再写断言**——桌面 ≥960px 底部导航全站 `display:none` 是既有设计，"首页应可见底部导航"的对照组必须用移动宽度；`/admin`（fullscreen 前缀）在移动宽度是**整个不渲染**（exists=false），桌面宽度是渲染但隐藏
+
+### 2.9 CDP 端口被旧 headless 实例占用：新实例静默绑到 IPv6，curl 127.0.0.1 连上的是旧实例
+- **症状**：`rm -rf profile && msedge --remote-debugging-port=9222` 启动"成功"（exit 0），`curl 127.0.0.1:9222/json/list` 却返回**旧会话的页面**（陈旧 URL）；netstat 显示 127.0.0.1:9222 与 [::1]:9222 分属**两个 PID**
+- **根因**：上一轮验证的 headless 实例没杀干净仍占 IPv4:9222；新实例绑定失败不报错，落到 IPv6 继续跑——curl 走 IPv4 命中的是旧实例
+- **对策**：启动后必核 `/json/list` 内容身份（干净新实例 = about:blank）；发现双栈两 PID → 逐个 CommandLine 验身份（都是 temp profile 的 msedge 才杀）→ 整树杀 → netstat 复查两栈清空 → 重启单实例
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
@@ -138,7 +149,8 @@
    - 判据：脚本第一个 token 是带路径的可执行文件 → 反斜杠；是 PATH 里的裸命令（node/next/tsc）→ 无所谓
 7. **`core.autocrlf=true` 会毒化入库的 shell 脚本**（批次5⑦ 部署实证）：本机 git 检出时把 LF 转 CRLF → 容器内 `#!/bin/sh\r` 直接解释器找不到/语法错。**对策**：`.gitattributes` 加 `*.sh text eol=lf`（入库强制 LF）；写完用 `od -c entrypoint.sh | head -2` 核实无 `\r`
 8. **`grep -c` 零匹配 exit 1 会截断 `&&` 链**（批次6 后端重启时踩）：`(cmd; grep -icE "ERR|panic" log) && next` 模式里"零错误"这个**好消息**反而让链断掉（后续 upsert/serve 静默不执行，只留下游 ECONNREFUSED 误导排查方向）。**对策**：日志判错别放 `&&` 链尾；必须放时 `|| true` 兜底，或改 `if grep -q ...; then` 显式分支
-9. **长脚本别用 bash heredoc 写**（批次6 CDP 脚本 200+ 行含中文/引号/`$` → `cat > f <<'EOF'` 报 "unexpected EOF while looking for matching `'`"，行号还指向无关处）。**对策**：临时验证脚本一律用**写文件工具**直接落 %TEMP%（§2.6 的"写临时 .mjs"连写入方式也要绕开 shell 转义层）
+9. **长脚本别用 bash heredoc 写**（批次6 CDP 脚本 200+ 行含中文/引号/`$` → `cat > f <<'EOF'` 报 "unexpected EOF while looking for matching `'`"，行号还指向无关处）。**对策**：临时验证脚本一律用**写文件工具**直接落 %TEMP%（§2.6 的"写临时 .mjs"连写入方式也要绕开 shell 转义层）。注：短脚本（<50 行、无嵌套引号地雷）heredoc 仍可用，批次7 两个诊断脚本实证
+10. **Node on Windows：脚本尾部 `process.exit()` 偶发 libuv 断言崩溃**（批次7 清理脚本踩）：业务输出全部打完、成功标记已 stdout 后，exit 瞬间 `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING) (src\win\async.c)` + exit 127——undici keep-alive socket 等句柄未关时 process.exit 的退出竞态，**数据操作已完成不受影响**。对策：一次性脚本以「stdout 的成功标记」为判据，别只看 exit code；见到该断言先核对输出完整性再决定是否重跑
 
 ---
 
@@ -168,11 +180,11 @@
    - 症状：任何 `sort=created`/`-created`/`-updated` 的 list 请求返 400「Something went wrong」；api 层 `listRows` 抛错被 `catch` 吞掉 → **静默回落 mock**（远程帖从未并入列表、migrateAndPull 拉取失效，长期被 mock 垫底掩盖）
    - 根因：`new Collection({fields:[{name,type}]})` 最小范式与 setup.mjs REST 建集合都只自动补 `id`，**不补 autodate 时间戳字段**
    - 对策：迁移里 `col.fields.add(new AutodateField({name:"created",onCreate:true,onUpdate:false}))`（updated 再 `onUpdate:true`）；用 `col.fields.fieldNames().indexOf(...)` 判断幂等。见 `1792343524_add_autodate_fields.js`
-2. **规则拒绝的状态码分三类**（实证，别一律断言 403）：
+2. **规则拒绝的状态码分三类**（实证，别一律断言 403；批次7 探针矩阵补全 list 语义）：
    - `create` 规则拒绝（匿名写 auth-required 集合）→ **400**「Failed to create record.」（data 空，非字段校验错）
    - `update`/`delete`/`view` 记录级拒绝（非属主改删他人行）→ **404**（防存在性泄露/enumeration oracle）
-   - `list` 级拒绝 / 鉴权失败 → **403 / 401**
-   - 验证脚本判"被拒"要接受 400/401/403/404 四者；判"放行"才用精确 200/204
+   - **`list` 规则不满足 → 200 + items=[]（不是 403！）**——list 规则兼作行过滤器，恒假只是"一行都看不见"；403/401 仅出现在鉴权本身失败（坏 token/authRule 拦截认证）
+   - 验证脚本判"被拒"要接受 400/401/403/404 四者；判"放行"才用精确 200/204；**判"管理权限"不能靠拉集合看 403**（拿到的是 200-空）→ 批次7 checkAdmin 改为自读本人 users 行的 isAdmin（viewRule="" 公开 + 该字段不受 emailVisibility 保护，服务端权威且撤权即时反映）
 3. **最小 Collection 范式可用**（types.d.ts L397-416 为准）：`new Collection({type:"base",name,listRule,viewRule,createRule,updateRule,deleteRule,fields:[{name,type,required?}],indexes:["CREATE INDEX ..."]})` → `app.save(collection)`；PB 自动补 `id` 系统字段与各 field 的 id。但**时间戳要自己加**（见坑1）
 4. **JSVM 数据 API**（别凭记忆，查 `pb_data/types.d.ts`）：`app.findAuthRecordByEmail("users",email)`（查无抛错）、`app.findRecordsByFilter(coll,filter,sort,limit,offset)`→`Array<Record|undefined>`、`record.set(k,v)`+`app.save(record)`、`app.findCollectionByNameOrId(name)`；迁移在规则豁免下运行（可改任意行）
 5. **emailVisibility 默认 false**：users 放开 list/view 为 `""`（公开资料）后，email 仍对匿名/非本人隐藏（REST 实证：匿名查 users 响应无 email 字段）——公开主页与隐私可兼得，无需额外规则
@@ -240,6 +252,12 @@
 23. **ssh 远程长构建必须 nohup 脱管**：`npm run deploy`（ssh 内 compose build）挂在本地会话上，会话切换/中断 → 本地 ssh 被杀 → SIGHUP 传导远程构建同死，服务器留半截状态（无镜像无容器）。对策：`ssh host '(nohup docker compose up -d --build > /root/deploy-build.log 2>&1 < /dev/null &)'` ——**子shell包裹 + stdin 重定向**缺一不可（裸 `nohup … &` 时后台链仍持有 ssh 管道 → ssh 不返回）；之后短连接 `tail` 日志轮询
 24. **Windows curl 内联非 ASCII JSON = 静默 400**：`curl -d "{…\"name\":\"部署测试\"}"` → PB 回 generic 400 "Something went wrong" 且**零日志**；同构纯 ASCII body 200。根因：Git Bash → curl.exe 走 **argv 传参**被系统代码页（GBK）转码破坏 UTF-8；Go json 解码失败 PB 不落日志。对策：非 ASCII body 一律 `--data-binary @file`（Write 工具建文件 + `od -An -tx1` 核字节）；⚠️ `printf '中文'|od` 显示正确 UTF-8 也别信——**管道路径 ≠ argv 路径**
 25. **上线必测「外部」超管登录；内外不一致直接文件级重置密码**：entrypoint upsert 的超管，服务器 localhost 登录 200、外部同字节（od 双端核验）400 "Failed to authenticate"；对照实验排除全部常规嫌疑（superuserIPs=[]、.env/容器 env 无 CRLF、Host 头、ID identity、qq.com 域、`!` 字符——新建第二超管内外全通）。原记录异常重置后不可复现，定性为记录级孤立异常。对策：①验收清单加「**外部** curl 超管登录 200」硬闸门（内部通≠外部通）②遇不一致别恋战传输层：文件级 PATCH 重置为**纯字母数字**强密码 → **同步改 .env 的 SUPERUSER_PASSWORD**（否则容器重启 entrypoint 按旧值 upsert 回滚）→ 删除诊断用临时超管
+26. **跨字段规则 `@request.auth.<字段>` 运行时正确求值 + manageRule 管凭据类直改**（批次7 探针 P5/P8/P18 实证）：
+    - `listRule="… || @request.auth.isAdmin = true"` 生效（guest 解析为假不报错，admin 全量可见）——types.d.ts L13046-13063 文档能力首次落地；**规则改动前先隔离探针**，失败回退 routerAdd 特权路由（本批实测未用上）
+    - 管理员直改他人 `verified/email/password` 必须 **manageRule**（types.d.ts L8721-8728"directly updating the verified state"）；只放 updateRule 时 PATCH verified 静默不生效
+    - `e.auth` = 服务端**每请求实时读 DB** 的 users 行（非 token 内快照）→ 撤 isAdmin 后旧 token 立即降级（P18），无需登出/换 token
+27. **guard 型 Request 钩子 = 「改值续行」范式**（与 moderation 的「throw 拒绝」是两种模板，批次7 P10/P11/BAN-5 实证）：`onRecordCreate/UpdateRequest` 里 `e.record.set(字段, 回滚值)` 后照常 `e.next()` → 记录以**修正后的值**入库、其余字段照常生效、客户端拿到 200（静默回滚，不炸请求）；回滚基准用 **`record.original()`**（types.d.ts L13137，返回 DB 原状态浅拷贝——**不是 originalCopy**，凭记忆写会 undefined）；创建守卫压注册自带特权字段；超管豁免判断置于 try 外（同 §八.20）。**users 特权字段无字段级写权限，全靠这层钩子**——改 users 写规则或 guard 必跑提权探针五连（自提 isAdmin 回滚/注册压字段/自我解封回滚/普通 token PATCH official 回读 false/guest 拉词表 200-空）
+28. **PB 无原生可用封禁 → 自建 isBanned+bannedUntil，到期靠 authRule 日期比较自动放行**（批次7 BAN-1/2/3 实证）：types.d.ts 全文无 bannedUntil/ban 字段；原生 ban 端点仅超管 token 可用（管理员非超管用不了）。方案：users 加 `isBanned`(bool)+`bannedUntil`(date)，authRule=`verified = true && (isBanned != true || bannedUntil < @now)`——未封禁走 bool 短路不碰日期（零 NULL 风险）；解封只清 bool（残留日期被短路，无害）；永久封禁=远未来哨兵 `2099-12-31 23:59:59`；到期后登录即自动放行，**无需 cron**。⚠️ authRule 写错会锁死全站登录——改动必须探针验证「已验证未封禁用户仍能登录」；日期字面量空格形与 ISO"T"形 filter 皆可解析（P15）
 
 ---
 

@@ -187,6 +187,34 @@ export const reportSchema = z.object({
   created: textOpt,
 });
 
+/* ---------- 运营后台（批次7：敏感词库 / 全站公告，纯服务端实体） ---------- */
+
+/**
+ * sensitive_words 集合行 → SensitiveWord。无 legacyId（纯服务端，同 reports/follows）→
+ *   直接用 PB 行 id。category 6 类白名单与迁移 1792528006 一致（⊂ 举报 reason，不含 infringe）。
+ *   moderation.pb.js 经 $app 直读本集合拦截发帖，前端仅管理员读写（规则 @request.auth.isAdmin）。
+ */
+export const sensitiveWordSchema = z.object({
+  id: z.string(),
+  word: z.string(),
+  category: z.enum(["porn", "abuse", "ad", "fraud", "political", "other"]),
+  created: textOpt,
+});
+
+/**
+ * announcements 集合行 → Announcement。无 legacyId（纯服务端）→ 直接用 PB 行 id。
+ *   list/view 公开（首页 RSC 匿名读最新 pinned）；create/update/delete 仅管理员。
+ *   body 选填纯文本；pinned 缺失兜底 false；created/updated autodate 字符串排序用。
+ */
+export const announcementSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: textOpt,
+  pinned: z.boolean().default(false),
+  created: textOpt,
+  updated: textOpt,
+});
+
 /* ---------- 用户发布的帖子 ---------- */
 
 export const postCommentSchema = z.object({

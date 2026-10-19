@@ -179,6 +179,9 @@ function mapUserRow(rec: Row): User {
     bio: typeof rec.bio === "string" && rec.bio ? rec.bio : undefined,
     verified: Boolean(rec.verified), // 邮箱验证位（批次6①）——徽章只读 official
     official: Boolean(rec.official), // 官方认证（超管人工核验，与邮箱验证解耦）
+    isAdmin: Boolean(rec.isAdmin), // 运营管理员标记（批次7，/admin 准入；guard 保护）
+    isBanned: Boolean(rec.isBanned), // 封禁中（批次7）——到期由 authRule 自动放行
+    bannedUntil: typeof rec.bannedUntil === "string" && rec.bannedUntil ? rec.bannedUntil : undefined,
     stats: mockMatch?.stats ?? EMPTY_STATS,
   };
 }

@@ -45,6 +45,10 @@ services:
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
       BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
       BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
+      # ---- 批次7：setup.mjs 步骤6 运营管理员标记（/admin 中文后台准入身份） ----
+      # 只放 email 不放凭据：管理员是站内普通账号打 isAdmin 标记，超管凭据绝不进 web/浏览器。
+      # 空值 = 跳过标记（/admin 无人可进）。改动此 env 需 docker compose up -d pocketbase 重建。
+      ADMIN_USER_EMAIL: ${ADMIN_USER_EMAIL:-}
 
   web:
     build:

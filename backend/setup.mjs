@@ -27,6 +27,9 @@
  *       + PB 原生自动备份 cron（backups.cron/cronMaxKeep）恒注入（有默认值）；
  *       SMTP 发信设置仅 SMTP_HOST env 齐备时注入（本机开发无 SMTP 零影响——
  *       验证邮件发不出时由超管在 /_/ 后台手动勾 verified 兜底，见 docs/DEPLOY.md）
+ *   - 运营管理员标记（批次7，env 驱动，幂等）：ADMIN_USER_EMAIL 指定的站内账号打
+ *       isAdmin 标记（/admin 中文运营后台准入身份，超管凭据不进浏览器）。未找到则提示
+ *       先注册验证再重跑；失败不致命（可重跑，或由现有管理员在 /admin 用户管理面板指认）
  *
  * ⚠️ 集合 schema / 权限规则 / 索引一律在 pb_migrations 里定义（唯一真相源）。
  *    新增或修改字段 = 写迁移，不要改回本文件建集合（否则又变双真相源、重蹈漂移覆辙）。
@@ -241,6 +244,31 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）${settingsPatch.smtp ? " · SMTP 已配置" : ""}`);
+
+  // 6) 运营管理员标记（批次7，env 驱动，幂等；/admin 中文运营后台的准入身份）
+  //    管理员 = 站内普通账号打 isAdmin 标记（超管凭据不进浏览器）。用超管 token
+  //    PATCH，经 guard.pb.js 超管豁免分支放行。只标记 email，绝不涉及操作员密码。
+  const ADMIN_USER_EMAIL = (process.env.ADMIN_USER_EMAIL ?? "").trim();
+  if (!ADMIN_USER_EMAIL) {
+    console.log("· 未设置 ADMIN_USER_EMAIL → 跳过运营管理员标记（/admin 将无人可进；配置见 docs/DEPLOY.md §8.5）");
+  } else {
+    const found = await req(
+      `/api/collections/users/records?filter=${encodeURIComponent(`email="${ADMIN_USER_EMAIL}"`)}&perPage=1`,
+      { token },
+    );
+    const row = found.ok ? (found.data?.items ?? [])[0] : null;
+    if (!row) {
+      console.log(`⚠️ ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 未找到——请先在前端注册该邮箱并完成验证，再重跑 npm run pb:setup（本步幂等；也可由现有管理员在 /admin 用户管理面板指认）`);
+    } else if (row.isAdmin === true) {
+      console.log(`· 运营管理员 ${ADMIN_USER_EMAIL} 已标记（isAdmin=true，跳过）`);
+    } else {
+      const upd = await req(`/api/collections/users/records/${row.id}`, {
+        method: "PATCH", token, body: { isAdmin: true },
+      });
+      if (upd.ok) console.log(`✓ 运营管理员已标记：${ADMIN_USER_EMAIL}（isAdmin=true）`);
+      else console.error("· 运营管理员标记失败（不致命，可重跑）：", JSON.stringify(upd.data));
+    }
+  }
 
   console.log("\n引导完成。schema 真相源在 backend/pb_migrations/；前端启动后将自动探测并切入远程模式。");
 }

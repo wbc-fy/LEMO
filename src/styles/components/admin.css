@@ -1,0 +1,164 @@
+/* ============================================================
+   运营后台 /admin（批次7）
+   命名：lm-admin- 前缀 BEM（本段专属，不与既有段冲突）。
+   颜色/圆角一律引用 tokens.css 变量；组件类复用优先
+   （卡片 lm-card、面板 lm-panel、徽章 lm-badge、按钮 lm-btn），
+   本段只补后台特有形态：页签条覆盖、统计卡网格、CSS 柱形图、
+   特权开关、两行截断。
+   ⚠️ 聚合顺序：本段插在 feed-desktop 之前（feed-desktop 为
+   同优先级覆盖段必须最后导入，见 components.css 头注释红线）。
+   ============================================================ */
+
+/* ---- 页签条覆盖：6 页签左对齐 + 可横向滚动（.lm-tabs 原为居中不滚动） ---- */
+.lm-admin-tabs {
+  justify-content: flex-start;
+  gap: var(--lemo-space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lm-admin-tabs::-webkit-scrollbar {
+  display: none;
+}
+.lm-admin-tabs .lm-tab {
+  flex: none;              /* 页签不压缩，超出走滚动 */
+  font-size: var(--lemo-fs-body);
+  white-space: nowrap;
+}
+
+/* ---- 概览统计卡网格：移动 2 列 → ≥640px 4 列 ---- */
+.lm-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .lm-admin-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.lm-admin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+}
+.lm-admin-stat__num {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--lemo-text);
+}
+/* 待处理举报 > 0：警示色（文案侧同时有「需尽快处理」，不只靠颜色） */
+.lm-admin-stat__num--warn {
+  color: var(--lemo-warning);
+}
+
+/* ---- 近 14 天趋势柱形图（无图表库，CSS 自绘；数值文字由组件明写） ---- */
+.lm-admin-trend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 150px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lm-admin-trend::-webkit-scrollbar {
+  display: none;
+}
+.lm-admin-trend__col {
+  flex: 1 0 30px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.lm-admin-trend__num {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--lemo-text-secondary);
+}
+/* 轨道：浅底占满中段，柱从底部生长（height % 由组件内联） */
+.lm-admin-trend__track {
+  flex: 1;
+  width: 100%;
+  max-width: 26px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-sm);
+  overflow: hidden;
+}
+.lm-admin-trend__bar {
+  width: 100%;
+  background: var(--lemo-primary);
+  border-radius: var(--lemo-radius-sm) var(--lemo-radius-sm) 0 0;
+}
+.lm-admin-trend__day {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--lemo-text-muted);
+  white-space: nowrap;
+}
+
+/* ---- 用户特权开关（role=switch 小药丸 + 文字标签；开态主色轨道） ---- */
+.lm-admin-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+  user-select: none;
+}
+.lm-admin-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* 轨道 26×16 + 圆点 12：关态 left 2，开态 left 12 = 26 − 12 − 2（改尺寸须联动） */
+.lm-admin-switch__dot {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 16px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+  transition: background 0.15s ease;
+}
+.lm-admin-switch__dot::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: left 0.15s ease;
+}
+.lm-admin-switch[aria-checked="true"] {
+  color: var(--lemo-text);
+  border-color: var(--lemo-primary);
+}
+.lm-admin-switch[aria-checked="true"] .lm-admin-switch__dot {
+  background: var(--lemo-primary);
+}
+.lm-admin-switch[aria-checked="true"] .lm-admin-switch__dot::after {
+  left: 12px;
+}
+
+/* ---- 两行截断（举报补充说明 / 评论巡查摘要） ---- */
+.lm-admin-clamp2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

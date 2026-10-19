@@ -1,5 +1,33 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-19）—— 批次7 中文可视化运营后台 /admin：概览 · 举报处置 · 敏感词 · 用户管理（封禁/指认） · 内容巡查 · 站点公告
+
+> 缘起：PB 自带 `/_/` 后台纯英文、编译进二进制无汉化机制，运营者用着不顺手 → 站内自建 **/admin 中文运营后台**（六页签），管理员 = 站内账号打 `isAdmin` 标记（超管凭据绝不进浏览器）；低频深度设置（SMTP 测试/备份/超管改密/删号）仍留 `/_/`。用户开工追加三能力全部落地：**封禁任何用户**（选时长，到期自动解封）、**删除任何帖子**（内容巡查）、**发公告**（首页顶部横幅）+ **指认其他管理员**。架构 = PB 规则放宽（`@request.auth.isAdmin = true`）+ 客户端直连 SDK + **guard 钩子堵提权洞**，不建服务端代理（仓内零 route handler 先例，避免新架构层）。
+
+### 🗄 后端：迁移 ×4 + guard 钩子（第 5 个 pb_hooks 文件）
+- 迁移 1792614400/01/02/03：users 加 `isAdmin`/`isBanned`/`bannedUntil` 三字段 · 8 条规则放宽（reports list/view/update、sensitive_words 全部、users update+**manageRule**、posts/comments delete 各加 ADMIN 分支，down 全部还原原文）· **authRule 扩展** `verified = true && (isBanned != true || bannedUntil < @now)`（到期自动解封，无需 cron；永久=2099 哨兵）· 新集合 **announcements**（title/body/pinned；公开读 + 仅管理员写；第 15 个集合，setup 校验清单保持 14 = 发版日志闸门文案不动）
+- `guard.pb.js`：users 特权三字段保护——创建守卫压注册自带 isAdmin/official/verified；更新守卫 isAdmin 仅超管、official/verified 超管或 admin，普通用户**静默回滚**（`record.original()` 取 DB 原值 set 回，照常 `e.next()`，其余字段生效不炸请求）；撤权即时生效（`e.auth` 每请求实时读 DB）
+- setup.mjs 步骤6：`ADMIN_USER_EMAIL` env → 超管 token 幂等标记 isAdmin（三态日志，失败不阻断）；compose 透传（**只放 email 不放操作员凭据**）+ `.env.production.example` 模板段
+
+### 🔬 隔离探针定型（REST 矩阵全绿 → 规则放宽方案成立，无需 routerAdd 回退）
+- 核心实证：跨字段规则 `@request.auth.isAdmin` 运行时正确求值（零泄露）；manageRule 是 verified 直改的必要条件；guard 回滚/注册压字段/自我解封拦截全生效；封禁 authRule 四态（封禁拒登/过期放行/解封 OK/未封禁不误伤）；**P18 撤权即时生效**（旧 token 立刻降级）
+- **PB 拒绝语义定型**（LESSONS §八.2 改写）：list 规则不满足 = **200 items=[]**（非 403）、create 越权 = 400、记录级越权 = 404 → checkAdmin 改为**自读本人 users 行 isAdmin**（服务端权威），admin 写操作把 400/404 一并当拒绝处理
+
+### 🖥 前端：契约层 + 六面板 UI + 首页公告横幅
+- `src/lib/api/admin.ts`（第 10 域，**远程 only 抛真错误**——管理后台要看到真错误，与 C 端容错语义刻意相反）：checkAdmin/统计4路/趋势14路 count-only、举报处置（deleteReportTarget 返回 "missing" 自愈语义）、敏感词增删（isUniqueConflict 幂等）、用户搜索/特权开关/封禁、巡查真分页、公告 CRUD；连带 types/schemas/core/config/index 按 §四 checklist 走完
+- `/admin` 六页签（AdminLoader 门控四态 + **visited 挂载门**防进页六路并发）：**概览**（统计卡×4 警示态不只靠颜色 + 近14天 CSS 柱形图 progressbar 语义）· **举报处理**（状态筛选默认 pending；处置/驳回/删除内容并处置全部二次确认）· **敏感词**（受控轻量表单，取舍注明不上 RHF）· **用户管理**（防抖搜索 + 三特权开关乐观更新失败回滚 + 封禁 Sheet 选时长/立即解封，isAdmin 指认带自我撤销专属警示）· **内容巡查**（帖子/评论独立分页惰性加载）· **公告**（发布/置顶/删除，maxLength UI 层约定 60/500）
+- 首页 `AnnouncementBanner`：RSC 匿名读最新 pinned 公告 → 顶部横幅（**mount 后才显示**=无水合不匹配+已关闭用户零闪屏；关闭记忆按公告 id 存 localStorage，新公告重新展示）；`/me` 更多设置组按 isAdmin 快照插「运营后台」入口（被标记后需重登才显示入口，/admin 直访以实时探针为准——设计内）
+- 样式 `admin.css`（lm-admin- BEM，插在 feed-desktop 前的顺序红线内）；`fullscreenRoutePrefixes += "/admin"`
+
+### ✅ 验证闸门
+- `tsc --noEmit` 0 错误；`npm run build` ✅（首跑因用户 next dev 占 :3000 按红线 §1.1 跳过——计划预授权分支；2026-10-20 用户授权停 dev 后补跑通过：编译 10.4s + 类型检查过 + 18 路由全产出，/admin=12.7 kB 静态壳（门控在客户端 AdminLoader）、首页 ƒ 动态=RSC 读最新置顶公告）
+- **CDP 76/77**（干净 profile 先体检；fixture 造数→UI 全流程→REST 双验→数据清理归零）：demo 非管理员面板/无入口 · 登出 LoginPrompt · admin1 真实 UI 登录 · visited 门网络断言（首访不拉词表/公告，回切零重拉）· 举报处置+删除内容并处置（帖删+状态 REST 双验）· 敏感词增/重复/删 · 特权开关+指认管理员+封禁1天+解封（每步 REST 回读）· 巡查删帖+评论惰性加载 · 公告发布→首页横幅→关闭记忆→刷新不复现→取消置顶→删除 · 桌面/移动布局 · console 0 error。唯一失败项定性为**测试预期错误**（桌面首页底部导航本就隐藏，移动宽度复核可见，产品行为正确——LESSONS §2.8）
+- 踩坑当天入 LESSONS：§二.8（button[type=submit] 不唯一）· §二.9（CDP 端口旧实例占 IPv4、新实例静默绑 IPv6）· §五.10（Node Windows 退出 libuv 断言噪音）· §八.26–28（跨字段规则/manageRule · guard 改值续行范式 · 自建封禁机制）
+- 测试数据零残留（fixture 用户/帖/举报/词/公告全清，demo official 还原 true）；本地保留测试管理员 **admin1@lemo.local**（密码 admin12345678，仅本地库，供手动体验 /admin；生产不受影响）
+
+### 📄 文档
+- DEPLOY.md §8 重构：日常运营四板块迁至 /admin 中文界面（/_/ 仅留 SMTP 测试/备份/超管改密/删号/手动 verified 兜底）+ 新 §8.5 管理员配置与发版后闸门（含提权自检五连）；OPERATIONS.md 同步（ADMIN_USER_EMAIL 资产行/guard 失效症状/撤权即时生效）；CLAUDE.md 红线5 更新（钩子 5 文件、15 集合、guard 探针红线）；README 功能清单 += /admin
+
 ## 未发布（2026-10-19）—— 批次6 上线加固包：邮箱验证 · 敏感词拦截 · 举报闭环 · 生产部署编排
 
 > 面向**国内圈内封闭内测**（阶段1 IP:端口直连 → 阶段2 域名+备案）。五项用户裁决全部落地：注册门槛=邮箱验证（SMTP）、敏感词命中=直接拒绝发布、举报=帖子+评论双入口、处置后台=PB 自带 `/_/`（零站内开发）、服务器=先做代码稍后买。
@@ -36,6 +64,7 @@
 - 首部署实弹两连修：①backend 镜像内 GitHub release 下载被掐（curl 56/28）→ `ARG PB_MIRROR`（默认 gh-proxy.com，目标机实测 637KB/s 选型）+ 3 次重试（LESSONS §八.22）②ssh 长构建随本地会话中断而死 → nohup 子shell 脱管 + 日志轮询（§八.23）
 - 验收闸门全过（DEPLOY.md §7.3 新增清单）：日志判读全绿（`Server started` / ✓14 集合 / ✓设置注入 SMTP+appURL+备份 cron / `Ready in 391ms`）· 外部 health 200 · 首页 78KB/0.77s · **QQ 授权码实测发信 204** · 未验证登录 403 · 中文名注册 200（内联中文 curl 是 GBK argv 坑，§八.24）· 超管「内 200 外 400」孤立异常 → 文件级重置密码收口（§八.25）· CDP 抽查：远程模式（浏览器直连 :8090）+ demo 零自动登录（localStorage 空）+ 登录页零明文凭据 + 应用 console 0 error
 - 诊断痕迹零残留：临时超管×2、测试用户×3、双端 /tmp 文件全清；服务器超管仅剩 1 个
+- 新增 `docs/OPERATIONS.md` **生产运维注意文档（速查）**：运营者视角汇总——资产与凭据位置（敏感值只活在服务器 .env，仓库零凭据）、超管改密双写红线（.env 是真相源，§八.25）、发版日志判读+必测闸门+双地址语义、备份与 `down -v` 警告、阶段1 暴露面意识、SMTP 排障、症状→排查速查表、阶段2 预告注意事项
 
 ---
 

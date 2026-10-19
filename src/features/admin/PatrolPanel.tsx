@@ -1,0 +1,228 @@
+"use client";
+
+/**
+ * 内容巡查面板（批次7）：直接浏览全站帖子/评论（-created 新在前，真分页）+
+ * 删除任意内容（posts/comments deleteRule 的 ADMIN 分支，探针 P13 实证；
+ * 普通用户删他人内容 → 404，P14 实证）。
+ *
+ * 结构：ChipRow 帖子/评论切换，**两类各自独立分页状态**（来回切换不丢已加载页）；
+ * 首访本页签只加载当前类型第一页（visited 挂载门 + 类型惰性加载双层节流）。
+ * 「加载更多」= page+1 追加（items.length < totalItems 时显示）。
+ *
+ * 删除语义：不做级联清理（与作者自删同语义——删帖后其评论按现行产品逻辑处理）；
+ * PB 记录级 404 =「目标已不存在」→ 本地移除 + info toast（探针定型的拒绝语义：
+ * record 级越权/不存在统一 404，非 403）。
+ */
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import Button from "@/components/ui/Button";
+import ChipRow from "@/components/ui/Chips";
+import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
+import {
+  deleteAnyComment,
+  deleteAnyPost,
+  listCommentsPaged,
+  listPostsPaged,
+  type AdminCommentRow,
+  type AdminPostRow,
+} from "@/lib/api";
+import { timeAgo } from "@/lib/utils";
+import { errText, isNotFound } from "./shared";
+
+const PER_PAGE = 20;
+
+const KINDS = [
+  { key: "posts", label: "帖子" },
+  { key: "comments", label: "评论" },
+];
+
+/** 每类内容独立的分页状态（null = 尚未首次加载） */
+interface PostPage { items: AdminPostRow[]; totalItems: number; page: number; loading: boolean; error: string; }
+interface CommentPage { items: AdminCommentRow[]; totalItems: number; page: number; loading: boolean; error: string; }
+
+export default function PatrolPanel() {
+  const toast = useToast();
+  const [kind, setKind] = useState("posts");
+  const [ps, setPs] = useState<PostPage | null>(null);
+  const [cs, setCs] = useState<CommentPage | null>(null);
+
+  const loadPosts = useCallback(async (page: number) => {
+    setPs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: true, error: "" }));
+    try {
+      const p = await listPostsPaged(page, PER_PAGE);
+      setPs((s) => ({
+        items: page === 1 ? p.items : [...(s?.items ?? []), ...p.items],
+        totalItems: p.totalItems,
+        page: p.page,
+        loading: false,
+        error: "",
+      }));
+    } catch (err) {
+      setPs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: false, error: errText(err) }));
+    }
+  }, []);
+
+  const loadComments = useCallback(async (page: number) => {
+    setCs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: true, error: "" }));
+    try {
+      const p = await listCommentsPaged(page, PER_PAGE);
+      setCs((s) => ({
+        items: page === 1 ? p.items : [...(s?.items ?? []), ...p.items],
+        totalItems: p.totalItems,
+        page: p.page,
+        loading: false,
+        error: "",
+      }));
+    } catch (err) {
+      setCs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: false, error: errText(err) }));
+    }
+  }, []);
+
+  /* 类型惰性首载：切到某类型且从未加载过 → 拉第一页（回切不重拉，状态保留） */
+  useEffect(() => {
+    if (kind === "posts" && ps === null) void loadPosts(1);
+  }, [kind, ps, loadPosts]);
+  useEffect(() => {
+    if (kind === "comments" && cs === null) void loadComments(1);
+  }, [kind, cs, loadComments]);
+
+  const removePost = (id: string) =>
+    setPs((s) => (s ? { ...s, items: s.items.filter((x) => x.id !== id), totalItems: Math.max(0, s.totalItems - 1) } : s));
+  const removeComment = (id: string) =>
+    setCs((s) => (s ? { ...s, items: s.items.filter((x) => x.id !== id), totalItems: Math.max(0, s.totalItems - 1) } : s));
+
+  const onDeletePost = async (row: AdminPostRow) => {
+    if (!window.confirm(`确认删除帖子「${row.title}」？删除后不可恢复。`)) return;
+    try {
+      await deleteAnyPost(row.id);
+      removePost(row.id);
+      toast.show("已删除帖子", "success");
+    } catch (err) {
+      if (isNotFound(err)) {
+        removePost(row.id);
+        toast.show("内容已不存在，已从列表移除", "info");
+      } else {
+        toast.show(`删除失败：${errText(err)}`, "error", () => void onDeletePost(row));
+      }
+    }
+  };
+
+  const onDeleteComment = async (row: AdminCommentRow) => {
+    if (!window.confirm(`确认删除 @${row.authorName || "匿名"} 的这条评论？删除后不可恢复。`)) return;
+    try {
+      await deleteAnyComment(row.id);
+      removeComment(row.id);
+      toast.show("已删除评论", "success");
+    } catch (err) {
+      if (isNotFound(err)) {
+        removeComment(row.id);
+        toast.show("内容已不存在，已从列表移除", "info");
+      } else {
+        toast.show(`删除失败：${errText(err)}`, "error", () => void onDeleteComment(row));
+      }
+    }
+  };
+
+  const s = kind === "posts" ? ps : cs;
+
+  return (
+    <div className="lm-col" style={{ gap: 12 }}>
+      <p className="lm-meta" style={{ margin: 0 }}>
+        全站内容按发布时间倒序巡查；删除为最终操作（二次确认后执行），请谨慎。
+      </p>
+      <ChipRow items={KINDS} activeKey={kind} onChange={setKind} ariaLabel="巡查内容类型" />
+
+      {s === null || (s.loading && s.items.length === 0) ? (
+        <SkeletonRows count={5} />
+      ) : s.error && s.items.length === 0 ? (
+        <ErrorBox
+          title={kind === "posts" ? "帖子列表加载失败" : "评论列表加载失败"}
+          desc={s.error}
+          onRetry={() => void (kind === "posts" ? loadPosts(1) : loadComments(1))}
+        />
+      ) : s.items.length === 0 ? (
+        <EmptyState text={kind === "posts" ? "全站还没有帖子" : "全站还没有评论"} />
+      ) : (
+        <>
+          <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
+            {kind === "posts"
+              ? (ps?.items ?? []).map((row) => (
+                  <li key={row.id} className="lm-card lm-card--pad lm-col" style={{ gap: 6 }}>
+                    <div className="lm-row lm-row--between" style={{ gap: 8 }}>
+                      <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{row.title}</b>
+                      <Button size="sm" variant="danger" style={{ flex: "none" }} onClick={() => void onDeletePost(row)}>
+                        删除
+                      </Button>
+                    </div>
+                    <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
+                      <span className="lm-meta lm-ellipsis-1" style={{ minWidth: 0 }}>
+                        {row.board ? `${row.board} · ` : ""}
+                        {row.authorName || "匿名"} · {timeAgo(row.created)}
+                      </span>
+                      {row.legacyId ? (
+                        <Link
+                          href={`/posts/${row.legacyId}`}
+                          className="lm-btn lm-btn--soft lm-btn--sm"
+                          style={{ flex: "none" }}
+                        >
+                          查看
+                        </Link>
+                      ) : null}
+                    </div>
+                  </li>
+                ))
+              : (cs?.items ?? []).map((row) => (
+                  <li key={row.id} className="lm-card lm-card--pad lm-col" style={{ gap: 6 }}>
+                    <div className="lm-row lm-row--between" style={{ gap: 8 }}>
+                      <span className="lm-admin-clamp2" style={{ fontSize: 14, minWidth: 0 }}>
+                        {row.text || "（空评论）"}
+                      </span>
+                      <Button size="sm" variant="danger" style={{ flex: "none" }} onClick={() => void onDeleteComment(row)}>
+                        删除
+                      </Button>
+                    </div>
+                    <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
+                      <span className="lm-meta lm-ellipsis-1" style={{ minWidth: 0 }}>
+                        {row.authorName || "匿名"} · {timeAgo(row.created)}
+                      </span>
+                      {row.postId ? (
+                        <Link
+                          href={`/posts/${row.postId}`}
+                          className="lm-btn lm-btn--soft lm-btn--sm"
+                          style={{ flex: "none" }}
+                        >
+                          查看所在帖
+                        </Link>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+          </ul>
+
+          {/* 加载更多（真分页追加；失败重试重新请求失败的下一页） */}
+          {s.error && s.items.length > 0 ? (
+            <ErrorBox
+              title="加载更多失败"
+              desc={s.error}
+              onRetry={() => void (kind === "posts" ? loadPosts((ps?.page ?? 0) + 1) : loadComments((cs?.page ?? 0) + 1))}
+            />
+          ) : s.items.length < s.totalItems ? (
+            <Button
+              variant="soft"
+              block
+              loading={s.loading}
+              onClick={() => void (kind === "posts" ? loadPosts((ps?.page ?? 0) + 1) : loadComments((cs?.page ?? 0) + 1))}
+            >
+              加载更多（已显示 {s.items.length} / {s.totalItems} 条）
+            </Button>
+          ) : (
+            <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
+              已全部加载（共 {s.totalItems} 条）
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

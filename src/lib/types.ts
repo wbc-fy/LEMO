@@ -48,6 +48,13 @@ export interface User {
   verified?: boolean;
   /** 官方认证身份（认证=身份核验，不代表质量担保；超管人工核验，批次6①与邮箱验证解耦） */
   official?: boolean;
+  /** 运营管理员标记（批次7）：/admin 中文运营后台准入身份。仅超管/setup/现有管理员可授予，
+   *  guard.pb.js 拦普通用户自提。users viewRule="" 公开 → 该字段任意读可见（非 email 受保护字段）。 */
+  isAdmin?: boolean;
+  /** 是否封禁中（批次7，管理员施加）：authRule 据此拒登录；到期（bannedUntil<now）自动放行 */
+  isBanned?: boolean;
+  /** 解封时刻（ISO 字符串；永久封禁 = 远未来哨兵）。未封禁时为空 */
+  bannedUntil?: string;
   stats: {
     collections: number;  // 实体藏品数
     virtual: number;      // 虚拟收藏数（与实体严格区分，不合并计算）
@@ -189,6 +196,47 @@ export interface ReportRecord {
   /** autodate 创建时间（ISO 字符串；-created 排序展示用） */
   created?: string;
 }
+
+/* ---------- 运营后台（批次7：/admin 中文可视化管理） ---------- */
+
+/**
+ * 敏感词分类（6 类）—— 是举报 reason 7 类的子集（不含 infringe 侵权抄袭：
+ * 侵权是内容归属争议，非"词"能命中，故敏感词库不收）。中文文案复用
+ * config.reportReasonLabel（单一来源，不造第二份映射）。白名单三处同步：
+ * 本联合类型 / schemas.sensitiveWordSchema / 迁移 1792528006 sensitive_words.category。
+ */
+export type SensitiveWordCategory = "porn" | "abuse" | "ad" | "fraud" | "political" | "other";
+
+/** sensitive_words 集合行（纯服务端实体，无 legacyId；moderation.pb.js 经 $app 直读拦截发帖） */
+export interface SensitiveWord {
+  id: string;
+  word: string;
+  category: SensitiveWordCategory;
+  created?: string;
+}
+
+/**
+ * 全站公告（批次7，announcements 集合）—— 管理员在 /admin 发布，首页顶部横幅展示
+ * 最新一条 pinned=true。⚠️ 与 Organization.announcements（机构级新品公告字段）无关。
+ * 纯服务端实体，无 legacyId；正文纯文本（不引富文本）。
+ */
+export interface Announcement {
+  id: string;
+  title: string;
+  /** 正文（纯文本，选填——可只发标题） */
+  body?: string;
+  /** 是否置顶（首页横幅只显最新一条 pinned=true） */
+  pinned: boolean;
+  created?: string;
+  updated?: string;
+}
+
+/**
+ * 封禁时长选项（批次7，用户管理面板）。前端把选项换算成 bannedUntil 时刻写入：
+ * day/week/month = now + 对应时长；forever = 远未来哨兵（2099）。到期由 authRule
+ * `bannedUntil < @now` 自动放行（无需 cron）。
+ */
+export type BanDuration = "day" | "week" | "month" | "forever";
 
 /* ---------- 数字展柜 ---------- */
 

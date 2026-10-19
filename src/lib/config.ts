@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus } from "./types";
+import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus, SensitiveWordCategory } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -33,7 +33,7 @@ export const navItems = [
 ] as const;
 
 /** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航） */
-export const fullscreenRoutePrefixes = ["/build/"] as const;
+export const fullscreenRoutePrefixes = ["/build/", "/admin"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
 export const fullscreenExactRoutes = ["/publish"] as const;
@@ -212,6 +212,34 @@ export const reportStatusMeta: Record<ReportStatus, { label: string; tone: "neut
 
 /** 举报补充说明长度上限（ReportSheet textarea maxLength） */
 export const reportDetailMax = 200;
+
+/* ---------- 运营后台（批次7：/admin 中文可视化管理） ---------- */
+
+/**
+ * 敏感词分类选项（WordsPanel 单选 chips）—— 直接复用 reportReasons 的中文文案
+ * （单一来源），去掉 infringe（侵权是内容归属争议，非"词"能命中，词库不收）。
+ * 6 类与迁移 1792528006 sensitive_words.category select values 一致。
+ */
+export const sensitiveWordCategories: { key: SensitiveWordCategory; label: string }[] =
+  reportReasons.filter(
+    (r): r is { key: SensitiveWordCategory; label: string } => r.key !== "infringe"
+  );
+
+/**
+ * 封禁时长选项（UsersPanel 封禁 Sheet）—— days=null 表示永久（远未来哨兵）。
+ * admin.setUserBan 据此把选项换算成 bannedUntil 时刻；到期由 authRule
+ * `bannedUntil < @now` 自动放行（无需 cron）。
+ */
+export const banDurations: { key: BanDuration; label: string; days: number | null }[] = [
+  { key: "day", label: "1 天", days: 1 },
+  { key: "week", label: "7 天", days: 7 },
+  { key: "month", label: "30 天", days: 30 },
+  { key: "forever", label: "永久", days: null },
+];
+
+/** 封禁时长 key → 中文标签（未知兜底"永久"） */
+export const banDurationLabel = (key: string): string =>
+  banDurations.find((b) => b.key === key)?.label ?? "永久";
 
 /* ---------- 数据访问层参数 ---------- */
 export const apiConfig = {

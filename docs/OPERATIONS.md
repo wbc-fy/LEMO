@@ -1,0 +1,147 @@
+# LEMO 生产运维注意文档（速查）
+
+> 2026-10-19 生产首部署后定稿。本文是**运营者视角的注意事项汇总**——把
+> DEPLOY.md（部署手册）、LESSONS.md §八（坑记录）、CLAUDE.md（开发红线）里
+> 与"线上站点日常运转"相关的要点收拢成一页速查。细节与操作命令以
+> **DEPLOY.md 对应章节为准**，本文只讲"注意什么、为什么、去哪查"。
+>
+> 当前形态：阿里云轻量 2C2G · 阶段1 IP:端口直连（HTTP）· docker compose 双容器
+> （pocketbase + web）· 代码在服务器 `/opt/lemo`，数据在命名卷 `pb_data`。
+
+## 一、资产与凭据（先看这里）
+
+| 资产 | 位置 | 注意 |
+|---|---|---|
+| 前端 | `http://<公网IP>:3000` | 浏览器侧后端地址是**构建期内联**的，改地址必须重建 web（§三.2） |
+| API + 管理后台 | `http://<公网IP>:8090/api/` · `/_/` | 后台暴露公网，密码必须强（§五） |
+| 超管账号密码 | 服务器 `/opt/lemo/.env` 的 `SUPERUSER_EMAIL/PASSWORD` | **唯一真相源是 .env**，见下方头号红线 |
+| 运营管理员邮箱 | 同上 `.env` 的 `ADMIN_USER_EMAIL`（批次7） | 只放 email 不放密码；setup 据此给该站内账号打 isAdmin 标记，日常运营走 `http://<公网IP>:3000/admin` 中文后台（DEPLOY §8.5） |
+| QQ SMTP 授权码 | 同上 `.env` 的 `SMTP_PASSWORD` | 是授权码不是 QQ 密码；**永不进仓库** |
+| 全部业务数据 | docker 卷 `pb_data`（SQLite + 上传照片 + 自动备份） | `down -v` 会连锅端，见 §四 |
+
+> **仓库纪律**：`.env*`（除两个 example 模板）已 gitignore；任何真实密码、
+> 授权码、公网凭据**一律不写进仓库任何文件**（包括本文）。本文出现
+> `<公网IP>` 占位而不写死 IP，同一道理——敏感值只活在服务器 .env 里。
+
+## 二、头号红线：超管改密必须双写
+
+**症状**：在 `/_/` 后台改了超管密码，容器一重启（发版/重启服务器）密码又变回旧的，
+后台登不上，像"密码被改回去了"。
+
+**原因**：`backend/entrypoint.sh` 每次容器启动都按 `.env` 的
+`SUPERUSER_EMAIL/PASSWORD` 执行 `superuser upsert`（幂等引导设计）——
+.env 是事实上的密码真相源。
+
+**正确姿势**（改密 = 两步，缺一不可）：
+1. `/_/` → Settings → Admin 改密（或直接改 .env 后重启容器）；
+2. 同步服务器 `/opt/lemo/.env` 的 `SUPERUSER_PASSWORD=` 为新值。
+
+**连带注意**（LESSONS §八.25 实战教训）：
+- 新密码**建议纯字母数字**：含 `!` 等符号经 shell/HTTP 多层转义极易被悄悄改写；
+- 改完必须从**外部**（自己电脑，不是服务器上）登录一次 `/_/` 验证——
+  内部 127.0.0.1 通 ≠ 外部通，这是上线必测闸门之一；
+- 万一出现"内通外不通"的诡异 400：文件级 PATCH 重置为纯字母数字密码收口，
+  别在命令行里嵌套引号硬刚（§八.24/§八.25 两个坑叠加过）。
+
+## 三、日常发版（每次上线新代码）
+
+标准流程只有一条：本机 push → `npm run deploy -- --host root@<公网IP>`。
+但有三件事必须人工做：
+
+1. **判读日志，别信 exit 0**（LESSONS §八.14）：deploy 脚本会自动 tail 两服务日志，
+   人工确认三段标志——pocketbase 段 `Server started at` + setup 的
+   `✓ 14 个业务集合齐备`/`✓ 设置注入`；web 段 `Ready in`。任一缺失 = 发版失败，排查。
+2. **记住双地址语义**（DEPLOY.md §7.4）：浏览器走 `NEXT_PUBLIC_POCKETBASE_URL`
+   （构建期内联进 JS），RSC 走 `LEMO_PB_SERVER_URL`（运行时容器内网）。
+   改 IP/端口/域名 → 必须改 .env 并**重建 web 镜像**，只重启容器无效。
+   症状区分：SSR 正常但浏览器直连失败 = 前者错；首页永远全是演示数据 = 后者错。
+3. **过上线必测闸门 4 条**（DEPLOY.md §7.3，2026-10-19 首部署定型）：
+   ① 本机 curl `:8090/api/health` = 200；② 超管**外部**登录 200；
+   ③ SMTP 闭环（文件级注册测试号 → 验证邮件 2xx → 未验证登录 403 → 删测试号）；
+   ④ 浏览器抽查（localStorage 空 = demo 未自动登录、登录页无明文凭据、console 0 error）。
+   闸门③的 curl 中文 body **必须走 `--data-binary @UTF-8文件`**，内联中文会被
+   Windows GBK argv 损坏成 PB 静默 400 零日志（§八.24）。
+   **批次7 起追加**：发版涉及 users 规则 / guard.pb.js / pb_hooks 时，必过
+   **提权自检五连**（DEPLOY §8.5）+ /admin 六页签冒烟；日志判读多一眼——
+   serve 启动无 guard JSVM 报错、setup 步骤6 打出三态之一（✓ 已标记/· 跳过/⚠️ 未找到）。
+
+**长构建注意**（§八.23）：镜像构建含 GitHub 下载，服务器上可能跑几分钟。
+ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管写日志文件，
+短连接轮询 tail。PB 二进制下载已走 `ARG PB_MIRROR`（默认 gh-proxy.com）+3 次
+重试（§八.22）；若镜像站也失效，可换 `--build-arg PB_MIRROR=<其他前缀>`。
+
+## 四、数据与备份（唯一不可再生的东西）
+
+- 一切都在卷 `pb_data`：SQLite（账号/帖子/评论/举报）+ `storage/`（上传照片原件）
+  + `backups/`（自动备份落点）。**`docker compose down -v` 的 `-v` 会删卷 = 删全部数据**，
+  日常起停用 `docker:down`（不带 -v），永远别顺手加 -v。
+- 自动备份已开（setup.mjs 注入 cron `17 3 * * *`，滚动保留 7 份），
+  `/_/` → Settings → Backups 可手动触发/下载。
+- **备份在卷内 = 与数据同生共死**：磁盘级故障一起丢。正式内测有真实用户后
+  强烈建议开异机备份（宿主机 cron tar 卷 + scp/对象存储外传，命令见 DEPLOY.md §4）。
+- 删号请求 = `/_/` 删 users 行 + 其名下内容处置（DEPLOY.md §10 隐私说明）。
+
+## 五、安全面（阶段1 IP 直连的暴露面意识）
+
+- **8090 公网可见**：API 规则已收紧（用户只能改自己、举报仅本人可见、
+  敏感词/设置仅超管），但 `/_/` 登录页本身暴露——强密码是底线；
+  上线稳定后可在云控制台把 8090 收紧为仅自己 IP，或关外网走 ssh 隧道进后台。
+- **22 端口**：建议云防火墙限源 IP（自己常用的出口 IP）。
+- **demo 演示账号已生产门控**：`isLocalBackend()` 保证生产后端不自动登录、
+  不显示演示按钮/明文凭据——若某天在登录页看到演示凭据，说明构建变量错了
+  （`NEXT_PUBLIC_POCKETBASE_URL` 指到了 localhost），立即停发排查。
+- **settings PATCH 是 merge、GET 对 smtp.password 脱敏**（§八.19）：
+  任何脚本改 `/api/settings` 只发要改的字段，**禁止把 GET 回显全量回发**
+  （会把真 SMTP 密码清空成脱敏占位符）。
+- 敏感词表在 **/admin → 敏感词**（或 `/_/` sensitive_words）增删即时生效；
+  **只加多字词**，单字/常见组合会误伤模型圈正常用语（DEPLOY.md §8.2）。
+- **guard.pb.js 是 users 特权字段的唯一防线**（批次7）：PB 无字段级写权限，
+  isAdmin/official/verified 靠钩子静默回滚保护——guard 未加载 = 提权洞开。
+  失效信号：**普通用户挂上「已认证」徽章**（自提 official 未被回滚）。
+  处置：查 serve 日志 JSVM 报错 → `up -d --force-recreate pocketbase` →
+  仍失败 `/_/` 临时收紧 users.updateRule；每次发版跑提权自检五连（§三/DEPLOY §8.5）。
+- **撤销管理员即时生效**：/admin 用户管理关掉「管理员」开关后，对方即使在线、
+  持旧 token 也立刻降级（服务端每请求实时读 DB）——无需等其登出。
+- 封禁用户走 /admin 用户管理（选时长，到期自动解封）；被封者登录被 authRule 拒绝，
+  与未验证 403 同形——用户申诉时先查 isBanned 再查 verified。
+
+## 六、邮件（SMTP）注意
+
+- QQ 邮箱必须用**授权码**（.env `SMTP_PASSWORD`），不是 QQ 登录密码；
+  授权码在 QQ 邮箱设置里可作废重发——若某天发信全挂，先怀疑授权码被重置。
+- 排障最快入口：`/_/` → Settings → Mail → **Test email** 实发一封看报错。
+- 用户"注册后登录报 403" = **预期行为**（邮箱未验证），引导点邮件链接；
+  收不到邮件 → 登录页「重发验证邮件」；兜底 = `/_/` → users 手动勾 `verified`。
+- 发件人 `MAIL_SENDER_ADDRESS` 建议与 SMTP_USERNAME 一致（QQ 对不一致发件人可能拒发）。
+- 验证邮件里的链接域名来自 `.env` `APP_URL`——换域名/端口后记得同步，
+  否则用户点链接跳错地方。
+
+## 七、症状 → 排查速查（详表见 DEPLOY.md §6）
+
+| 症状 | 第一反应 |
+|---|---|
+| 前端全回落演示内容（朱雀流满屏） | `NEXT_PUBLIC_POCKETBASE_URL` 构建值错了或 pocketbase 容器不 healthy |
+| web 容器起不来 EADDRINUSE | 宿主端口被占（服务器上罕见；本机 = next dev 还开着） |
+| pocketbase crash-loop | `docker compose logs pocketbase`，常见 = 新迁移报错（修迁移文件后 up --build） |
+| 超管密码"失效" | 容器重启按 .env upsert 回去了 → §二 |
+| 发版命令跑一半断了 | 长构建没脱管 → §三 nohup 模式 |
+| curl 测注册返回 400 且 PB 零日志 | 中文 body 走了内联 argv → 改 `--data-binary @UTF-8文件`（§八.24） |
+| 上传照片 404 | 卷被动过？查 `docker volume ls` + 是否有人跑过 `down -v` |
+| 匿名浏览数不涨 | 同日同人只计一次是预期；上反代后 = trustedProxy 没配（DEPLOY.md §3） |
+| 普通用户挂「已认证」徽章 | guard.pb.js 未加载/失效 → §五 处置三步 + 提权自检五连 |
+| /admin 显示「不是运营管理员」 | 该账号 isAdmin 未标记或已被撤销；配置见 DEPLOY §8.5（标记后需重登 /me 才显示入口，/admin 直访实时校验） |
+| 被标记管理员后 /me 没入口 | authStore 快照语义——重新登录即出现（非 bug） |
+| 首页公告横幅没出现 | 只展示**最新一条置顶**公告；用户关闭过 = 本机记忆（换浏览器/清 localStorage 复现）；RSC 服务端渲染，发布后刷新首页即生效 |
+
+## 八、阶段2 预告（域名 + ICP 备案 + HTTPS）
+
+启动前注意三件事（路线详见 DEPLOY.md §9）：
+1. UGC 社区属交互类目，**个人备案有驳回风险**——内测期控制规模，正式运营前评估企业主体；
+2. 上 Caddy 反代后**必须**配 PB `settings.trustedProxy`（否则匿名计数全员折叠成反代 IP）；
+3. 换域名 = 改 .env 三处（`NEXT_PUBLIC_POCKETBASE_URL`/`APP_URL`/发件相关）+ **重建 web** + 重发验证邮件模板核对。
+
+## 九、给协作开发者的一句话索引
+
+- 动手前读 `docs/LESSONS.md` 对应小节（环境/构建 §一，浏览器验证 §二，表单 §三，加字段 §四 checklist，PocketBase §八）；
+- 开发红线全文在 `CLAUDE.md`（构建互斥、schema 只写迁移、钩子四铁律、`finally{e.next()}` 等）；
+- 踩新坑当天记 LESSONS，成果记 CHANGELOG 顶部小节，版本号不动。

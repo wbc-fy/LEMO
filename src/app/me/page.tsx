@@ -19,6 +19,7 @@ import {
   IconCabinet,
   IconChevronRight,
   IconFileText,
+  IconFlag,
   IconGlobe,
   IconHeart,
   IconHelp,
@@ -64,10 +65,16 @@ const SOCIAL_MENUS: MenuItem[] = [
 
 /** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
  *  处置状态，reports 集合服务端只放行本人行）；其余两项为尚未开发的产品设置页
- *  （无 href），点击提示"开发中" */
-const SETTING_MENUS: MenuItem[] = [
+ *  （无 href），点击提示"开发中"。
+ *  批次7：isAdmin=true 时置顶插入「运营后台」入口（/admin 中文运营面板）。
+ *  ⚠️ authStore 快照语义：user 是登录时的快照——登录后才被标记为管理员的账号
+ *  需重新登录入口才显示；直访 /admin 不受影响（页内是服务端实时探针，
+ *  准入与撤权均以 DB 实时值为准）。举报记录图标改 IconFlag（IconShield 让位
+ *  给运营后台，语义也更准）。 */
+const settingMenus = (isAdmin: boolean): MenuItem[] => [
+  ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
   { icon: IconSliders, label: "账号与隐私设置" },
-  { icon: IconShield, label: "我的举报记录", href: "/me/reports" },
+  { icon: IconFlag, label: "我的举报记录", href: "/me/reports" },
   { icon: IconHelp, label: "帮助与反馈" },
 ];
 
@@ -214,7 +221,7 @@ export default function MePage() {
               </div>
             </section>
 
-            {renderMenu(SETTING_MENUS, "更多设置")}
+            {renderMenu(settingMenus(Boolean(user.isAdmin)), "更多设置")}
 
             {/* 危险色整宽按钮：与「确认对话框」共同构成破坏性操作双保险（§04.2） */}
             <Button variant="danger" block onClick={onLogout}>

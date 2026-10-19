@@ -37,6 +37,8 @@
  *   notifications.ts —— 消息通知（批次4：服务端钩子产行 + ownerId 过滤 + realtime 订阅）
  *   follows.ts       —— 关注/粉丝（批次4：follows 集合读写、状态切换、双向列表）
  *   reports.ts       —— 内容举报（批次6③：reports 集合提交/本人记录，处置在 PB 后台）
+ *   admin.ts         —— 运营后台（批次7：/admin 中文可视化管理——概览统计/举报处置/
+ *                       敏感词/用户管理(封禁·指认)/内容巡查/公告发布 + 首页横幅公开读）
  * 防循环四规则：
  *   ① core 只 import config/mock/pocketbase/schemas/types/utils 六叶子；
  *   ② 域文件只 import core + 六叶子，域间互相 import 一律禁止；
@@ -49,7 +51,7 @@
 /* 远程启动（唯一从 core 泄入公开面的导出） */
 export { remoteBoot } from "./core";
 
-/* 九个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域） */
+/* 十个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域、admin 批次7 运营后台域） */
 export * from "./users";
 export * from "./posts";
 export * from "./orgs";
@@ -59,3 +61,4 @@ export * from "./interactions";
 export * from "./notifications";
 export * from "./follows";
 export * from "./reports";
+export * from "./admin";
