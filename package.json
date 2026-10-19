@@ -8,7 +8,12 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "verify:3d": "node scripts/verify-3d.mjs"
+    "verify:3d": "node scripts/verify-3d.mjs",
+    "pb:serve": "backend\\pocketbase.exe serve --http=127.0.0.1:8090",
+    "pb:migrate": "backend\\pocketbase.exe migrate up",
+    "pb:setup": "node backend/setup.mjs",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",

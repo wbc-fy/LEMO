@@ -59,15 +59,28 @@ src/
 | 广告策略（广场开/论坛关） | `src/lib/config.ts → featureFlags` |
 | 演示数据 | `src/lib/mock/*.ts` |
 
-## 后端接入说明
+## 后端与部署
 
-数据访问层 `src/lib/api.ts` 是唯一取数入口：
+后端 = **PocketBase 单二进制**（`backend/`），数据访问层 `src/lib/api/`
+（barrel + core 内核 + 八域模块）是全站唯一取数入口：
 
-- 每个函数当前返回本地 mock（带模拟延迟 `apiConfig.mockLatencyMs`）；
-- 接入后端时，把函数体替换为 `fetch(apiConfig.baseUrl + ...)` 即可，
-  入参/出参类型（`src/lib/types.ts`）不变，页面零改动；
-- 首版用 localStorage 模拟持久化的数据（藏品录入、收藏集、拼装存档、点赞），
-  均已在 `config.ts → storageKeys` 登记，接入后对应替换为接口。
+- **schema 唯一真相源 = `backend/pb_migrations/`**（serve 启动自动应用）；
+  服务端事件真相源 = `backend/pb_hooks/`（计数/通知/聚合撤回/浏览去重）；
+- `backend/setup.mjs` 只做数据引导（演示账号 + 种子归属收敛），幂等可重跑；
+- 读取端三路合并：远程行（权威，legacyId 映射回前端 id）> localStorage 副本
+  （离线兜底）> mock 内容（垫底演示）；远程不可达自动整体回落 mock，不白屏；
+- 契约边界：远程行经 `src/lib/schemas.ts`（zod）逐行校验，坏行丢弃不崩页；
+  `src/lib/types.ts` 仍是唯一数据契约。
+
+**Docker 一键起全站**（批次5⑦ 本地生产化就绪，详见 [docs/DEPLOY.md](docs/DEPLOY.md)）：
+
+```bash
+npm run docker:up    # pocketbase(:8090) + web(:3000)，迁移/钩子/演示账号全自动
+npm run docker:down  # 停止（数据卷保留）
+```
+
+本地开发仍用：`npm run pb:serve` + `npm run pb:setup` + `npm run dev`。
+⚠️ `NEXT_PUBLIC_POCKETBASE_URL` 是构建期内联（浏览器可达地址），改值须重新构建。
 
 ## 已实现的规范要点
 

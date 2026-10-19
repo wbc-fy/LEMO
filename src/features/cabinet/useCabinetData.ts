@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { getBuildModels } from "@/lib/api";
+import { deleteOwnedModel, getBuildModels } from "@/lib/api";
 import { cabinetSections, cabinetStatusMeta, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
@@ -75,8 +75,22 @@ export interface CabinetDataApi {
   setEditingSet: (set: CollectionSet | null) => void;
   detailModel: OwnedModel | null;
   setDetailModel: (model: OwnedModel | null) => void;
+  /** 批次3：正在编辑的藏品（非空 = AddItemSheet 处于编辑态） */
+  editingModel: OwnedModel | null;
   /* ---- 操作 ---- */
   onAdded: (item: OwnedModel) => void;
+  /** 批次3：编辑保存后按 id 替换列表项，并关闭编辑/详情抽屉 */
+  onUpdated: (item: OwnedModel) => void;
+  /** 批次5⑤：虚拟收藏换封面后按 id 原地替换（saveVirtualPhoto 返回带 cover.url 的副本） */
+  onVirtualUpdated: (item: VirtualCollectible) => void;
+  /** 批次3：删除藏品（调 api 落墓碑/删远程行 + 移除列表项 + toast）；确认弹窗由 UI 侧承接 */
+  onDeleted: (model: OwnedModel) => Promise<void>;
+  /** 批次3：从详情进入编辑（置顶 editModel + 开添加抽屉 + 关详情） */
+  onEditModel: (model: OwnedModel) => void;
+  /** 批次3：新建入口（清编辑态再开抽屉，避免复用上次编辑预填） */
+  openAddNew: () => void;
+  /** 批次3：关闭添加/编辑抽屉（同时清编辑态） */
+  closeAdd: () => void;
   onSetSaved: (set: CollectionSet) => void;
   onShare: () => Promise<void>;
 }
@@ -101,6 +115,8 @@ export default function useCabinetData({
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<CollectionSet | null>(null);
   const [detailModel, setDetailModel] = useState<OwnedModel | null>(null);
+  /** 批次3：正在编辑的藏品（非空 → AddItemSheet 编辑态，预填其字段） */
+  const [editingModel, setEditingModel] = useState<OwnedModel | null>(null);
   /** 型号库（收藏集心愿单可从中挑选期望拥有的模型） */
   const [catalogModels, setCatalogModels] = useState<BuildModelSummary[]>([]);
   const toast = useToast();
@@ -227,6 +243,53 @@ export default function useCabinetData({
     setDetailModel(null);
   }, []);
 
+  /* 批次5⑤：虚拟收藏换封面——按 id 原地替换（保留列表位置，cover.url 即时生效） */
+  const onVirtualUpdated = useCallback((item: VirtualCollectible) => {
+    setVirtual((list) => list.map((v) => (v.id === item.id ? item : v)));
+  }, []);
+
+  /* 批次3：编辑保存——按 id 原地替换（保留列表位置），关编辑/详情抽屉 */
+  const onUpdated = useCallback((item: OwnedModel) => {
+    setModels((list) => list.map((m) => (m.id === item.id ? item : m)));
+    setEditingModel(null);
+    setAddOpen(false);
+    setDetailModel(null);
+  }, []);
+
+  /* 批次3：删除——调 api（本地落墓碑 + 删远程行），成功后移除列表项 + toast */
+  const onDeleted = useCallback(
+    async (model: OwnedModel) => {
+      try {
+        await deleteOwnedModel(model.id);
+        setModels((list) => list.filter((m) => m.id !== model.id));
+        setDetailModel(null);
+        toast.show("藏品已删除", "success");
+      } catch (err) {
+        toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
+      }
+    },
+    [toast]
+  );
+
+  /* 批次3：详情 → 编辑（置顶 editModel、开添加抽屉、关详情） */
+  const onEditModel = useCallback((model: OwnedModel) => {
+    setEditingModel(model);
+    setDetailModel(null);
+    setAddOpen(true);
+  }, []);
+
+  /* 批次3：新建入口——先清编辑态，避免抽屉复用上次编辑的预填值 */
+  const openAddNew = useCallback(() => {
+    setEditingModel(null);
+    setAddOpen(true);
+  }, []);
+
+  /* 批次3：关闭添加/编辑抽屉（同时清编辑态） */
+  const closeAdd = useCallback(() => {
+    setAddOpen(false);
+    setEditingModel(null);
+  }, []);
+
   const onSetSaved = useCallback((set: CollectionSet) => {
     setSets((list) => [set, ...list.filter((s) => s.id !== set.id)]);
   }, []);
@@ -270,7 +333,14 @@ export default function useCabinetData({
     setEditingSet,
     detailModel,
     setDetailModel,
+    editingModel,
     onAdded,
+    onUpdated,
+    onVirtualUpdated,
+    onDeleted,
+    onEditModel,
+    openAddNew,
+    closeAdd,
     onSetSaved,
     onShare,
   };

@@ -1,5 +1,171 @@
 # 乐模 LEMO · 成果日志
 
+## v0.6.0（2026-10-19）—— 后端批次5：CMS 内容迁入 · 通知聚合撤回 · photo 全接线 · 匿名浏览计数 · Docker 部署形态
+
+> 用户指令「除了②真实模型外，其他的逐一完善」：①orgs/CMS ③通知聚合 ④UNIQUE ⑤photo 接线 ⑥匿名 views ⑦部署，全部落地并双环境验证。
+
+### 🏛 批次5①：orgs/ad_slots 集合 + CMS 内容种子迁入（mock 降级为离线回落）
+- 新集合 `orgs`（slug 偏唯一索引；list/view 公开、写入仅超管——CMS 内容客户端零写入）+ `ad_slots`（广场广告位）——迁移 1792528000
+- 内容种子迁移 1792528003：mock **12 帖（p1-p10+ad1+ad2）+ 5 官方机构 + 1 广告位 + 16 条评论 + 8 条演示通知**全量迁入服务端（幂等：legacyId 判重，可重跑）；评论 authorId 是 required 列 → 哨兵值 `"seed"`（永不匹配真实 id/匿名空串，天然无人可改删）+ comments 规则收紧纵深防御
+- fresh 环境迁移先于演示账号执行 → u1 归属暂存（posts.authorId="u1"、通知 ownerId=""），setup.mjs 第 4 步在账号就绪后 PATCH 收敛到 demo 真实 id（本批 setup.mjs 唯一新职责）
+- `api/orgs.ts` 真实化：三路合并（远程权威 > mock 垫底），离线整体回落；`getPlazaFeed` 真实化（featured + 广告位查询内联 posts.ts——域间禁互 import）；`/official/[slug]`、首页官方 tab 从此吃服务端数据
+
+### 🔔 批次5③：通知聚合去重 + 取消互动撤回（兑现批次4 backlog）
+- `notifications.actorId` 列 + (ownerId,kind,actorId) 索引（迁移 1792528001）
+- **聚合语义**：like/favorite 按 (ownerId,kind,actorId,postId) 四元组、follow 按 (ownerId,kind,actorId) 三元组——命中既有行则刷新 time/actorName/actorAvatar（update 广播），未命中才新建；**评论不聚合**（每条内容独立），以 legacyId=`srv_<评论行id>` 精确映射撤回
+- **撤回**：Delete×user_interactions / Delete×follows / Delete×comments → 删除对应通知行（delete 广播）；双守卫——actor 与接收者都必须是真实 users 行（"seed"/已删用户/mock authorId u2-u5 静默跳过，种子帖互动只计数不产通知）
+- `notifier.pb.js` 全重写（4 handler，四铁律全守）；`subscribeNotifications` 放行 create/update/delete 三事件 → `NotificationsLoader` 前端合并（create 去重插入 / update 置顶 / delete 移除）——反复赞·取关通知列表始终 1 条且实时增删
+
+### 🔢 批次5④⑥：build_sessions UNIQUE + 匿名浏览计数
+- `UNIQUE(ownerId,modelId)`（迁移 1792528004：存量按 updatedAt 最大去重后置换索引）；`upsertSession` 竞态兜底——create 撞 400 → 重查转 update 重试一次（多标签页并发安全）
+- 新集合 `post_views`（第 12 个）：UNIQUE(postId,viewerKey,day)；view 路由**去 requireAuth 匿名可达**——viewerKey = 登录用户 id 或 `ip:` + `e.realIP()`，day = UTC 日期，插行冲突即静默去重（同人同日只计一次）；cronAdd 每日 03:17 清理 2 天前旧行
+- `recordPostView` 前端登录闸移除；PostViewTracker sessionStorage 每帖一次去重保留（前端节流 + 服务端幂等双保险）
+
+### 📷 批次5⑤：photo 文件字段 UI 全接线（posts + virtual_collectibles）
+- `derivePhotoUrl`/`uploadPhoto` 沉底 core.ts（posts/cabinet 两域共用）；serializePost/serializeVirtual **剥 url**（photo 文件字段是图片唯一真相源，读取端从原始行派生回填 covers[0].url / cover.url）
+- 发布页：复用展柜 `CoverPicker`（+label 可配置）——📷 选照片（mime/5MB 前端预检）→ dataURL 即时预览 → 提交两步写上传；**编辑态三态**：新图替换 > 「改用预设封面」清空远程 photo（`PATCH {photo:null}`，REST+CDP 双实证）> 保留原图（预填远程 url 预览，序列化剥 url 不误伤）
+- 展柜虚拟卡（own 模式）「📷 换封面」：`saveVirtualPhoto` —— mock 种子项先晋升真实行（盖当前 ownerId）再传图（saveOwnedModel 晋升先例同款）；成功 `onVirtualUpdated` 原地刷新卡片
+- 读取端全挂派生：getPostById/getPosts/getPostsByAuthor/getPostsByIds/getPlazaFeed/getVirtualCollectibles
+
+### 🐳 批次5⑦：本地生产化部署（Docker 一键全站）
+- 根 `Dockerfile` 三段式（deps→build→runner：standalone 产物、非 root nextjs:1001）；`backend/Dockerfile`（PB v0.40.5 linux-amd64 钉版本从官方 release 下载；entrypoint：superuser upsert → serve 自动迁移+钩子 → 健康等待 → setup.mjs 种子 → 常驻）
+- `docker-compose.yml`（pb_data 命名卷 + healthcheck + web depends_on healthy）；`next.config.mjs` 加 `output:"standalone"`；`.env.example`；`.gitattributes`（*.sh 强制 LF——本机 autocrlf=true 会毒化容器 sh）；补 `public/`（.gitkeep）
+- `npm run docker:up` / `docker:down`；**`docs/DEPLOY.md`** 部署手册（编排结构 / 环境变量表 / NEXT_PUBLIC 构建期内联陷阱 / 备份与裸机替代 / 故障排查表）；README「后端与部署」章节重写（api/ 九模块 + 三真相源 + docker 快速上手）
+- 构建两坑实证入库（LESSONS §八.14）：`# syntax=docker/dockerfile:1` 绕过 mirror 直连 docker.io 受限网络必炸 → 两个 Dockerfile 均删除该行；docker.io 不可达时基础镜像经 mirror 拉取重打标签（`docker.m.daocloud.io/library/node:22-alpine` → `node:22-alpine`）
+
+### ✅ 验证闸门（双环境：本地 serve + Docker 容器）
+- `tsc --noEmit` 0 错误；宿主 `npm run build` 跳过（next dev 占 :3000，红线 §1.1）——**build 闸门由容器内 `next build` 等价通过**（web 镜像构建成功即全量类型检查+产物构建通过）
+- 迁移×5 应用核对；容器 fresh 环境 entrypoint 链全绿（12 集合 → demo 账号 → 归属收敛 2 帖+8 通知）；种子行数核对 orgs=5 / ad_slots=1 / posts=12 / notifications=8 / comments=16
+- **REST 行为验证 24/24 ×2 环境**（本地库 + 容器库，跑完零残留）：like/follow 聚合去重+取消撤回+反复切换仅 1 条、评论不聚合+逐条精确撤回、接收者守卫（p2 mock 作者零通知）、种子帖激活（p1 赞 → demo 收真实通知）、UNIQUE 拒双插、multipart 上传+`{photo:null}` 清空实证
+- **CDP 全流程 27/27**（干净 profile 先体检 §2.1，容器 PB + next dev）：官方 tab/机构主页/广场 featured 吃种子数据 → 通知页种子可见 → **realtime：REST 以 B 赞 p1 免刷新出现、撤赞免刷新消失** → 发布照片帖（dataURL 预览→两步写上传→详情页 /api/files/ 渲染）→ 编辑保留 photo → 「改用预设」清空 photo → 虚拟卡换封面（toast+上传+即时刷新）→ p2 访问 views+1、post_views 落行、重访去重 → console 0 error、全程无 ≥400、REST 零残留
+- web 容器 standalone 验证：Ready 92ms、`GET /` 200、chunk 200（:3100 一次性映射，不触用户 :3000）
+
+### 📝 经验沉淀（LESSONS.md）
+- §八.11 Collection 构造器静默丢字段类实例（构造用 plain object + 构造后 fields.add）
+- §八.12 required text 列拒空串 → 种子哨兵 `"seed"`；§八.13 迁移重放模式（改原文件 + `echo y | migrate down N` + up）
+- §八.14 Docker 两坑（CLI≠daemon 假 exit 0 / syntax 指令绕过 mirror）；§五.7 autocrlf 毒化入库 sh → .gitattributes；§七.5 测试脚本 headers spread 覆盖坑
+
+---
+
+## v0.5.0（2026-10-19）—— 后端批次4：社交数据闭环 · 服务端计数与通知 · realtime 实时推送
+
+### 🔗 批次4①：follows 关注体系（第 9 个集合）
+- 新集合 `follows`（ownerId 关注人 / targetId 被关注人 + autodate）：list/view 公开（粉丝列表可查）、create/delete 限 `ownerId = @request.auth.id`（只能以自己身份关注）、update 拒绝所有人；**UNIQUE(ownerId,targetId)** 幂等防重（无存量直接唯一）+ targetId 单列索引。纯服务端实体，**唯一无 legacyId 的集合**（无离线/mock 对应，偏离"每行 legacyId"约定的豁免）
+- `src/lib/api/follows.ts`（新域，八域 barrel）：`getFollowState`（查关注态）/ `toggleFollow`（关注·取关，离线 throw、UNIQUE 冲突幂等视为已关注）/ `getFollowUsers`（follows 行 → users 批量 in-filter → 按关注顺序重排）
+- **FollowButton 解禁**（原纯占位 toast）：`useAuth` 三态门控——离线 toast、未登录跳 `/login`、远程登录真关注（乐观更新 + 失败回滚 + toast）→ `router.refresh()` 让 RSC 统计行重取；`/u/[handle]` 与 `/me` 的关注/粉丝数经 `getUserStats` 真值
+- **`/me/follows` 关注与粉丝列表页**（兑现"将在后端接入后开放"的空头支票）：客户端 Loader + 两 tab（关注/粉丝），行 = 头像+名字+LEMO号（→ `/u/[handle]`）；`/me` 菜单项由 toast 改 Link
+- `getUserStats`（users.ts 新）：6 路 `getList(1,1,{filter}).totalItems` 并行（following/followers/posts/collections/virtual/sets）；`mapRecordToUser` 改异步接真实 stats（mock 用户回落 mock 值）
+
+### 🔢 批次4②：likes/views 服务端真实计数（客户端零直写）
+- `posts.likes`：`interactions.pb.js` 钩子——`user_interactions` create(kind=like) → posts.likes +1、delete → -1（封底 0）；posts updateRule=作者本人，计数只能走服务端钩子（`$app.save` 豁免 API 规则）
+- `posts.views`：`counters.pb.js` 自定义路由 `POST /api/lemo/posts/view {legacyId}` → views +1（`$apis.requireAuth()` 挡匿名刷量）；前端 `PostViewTracker` 微组件 fire-and-forget 上报（sessionStorage 每帖一次去重，展示值不乐观 +1，刷新见真值）
+- **`savePost` 更新路径剥离 likes/views**（`const {likes:_l, views:_v, ...body}`）：服务端权威字段不被编辑回写用客户端陈旧值覆盖
+- 迁移 `1792441602` 兑现批次3 暂缓项：user_interactions 先 dedupe → 加 UNIQUE(ownerId,kind,postId) → 回填 posts.likes = count(like)
+
+### 🔔 批次4③：通知服务端生成（pb_hooks，客户端零写入）
+- `notifier.pb.js`：comments/follows create → notifications 行（评论→帖子作者、关注→被关注人；actor==接收者跳过、mock 帖无行跳过）；`interactions.pb.js`：like/fav create → like/favorite 通知。接收者 `ownerId` 字段（迁移 1792441601 加）+ list/view 收紧为 `@request.auth.id != '' && ownerId = @request.auth.id`（通知私有化，仅接收者可见）
+- actor 信息实时从 users 行取（name 缺省回落 handle；avatarStyle 经 `publicExport()` 搬运避字节数组坑）；legacyId=`srv_<源行id>` 可溯源；不去重（反复点赞多条通知，演示级可接受，backlog 按 (ownerId,kind,actor) 聚合）
+- `/notifications` 由 async RSC 改「RSC 壳 + 客户端 `NotificationsLoader`」（照 CabinetLoader 先例）：客户端按会话过滤拉取
+
+### ⚡ 批次4④：realtime 实时推送（首批 SSE 订阅）
+- 通知页订阅 `notifications`（filter ownerId=me）→ create 事件 prepend（id 去重）；帖子详情页 `CommentSection` 订阅 `comments`（filter postId）→ create 事件 append（本人评论已本地 append，按 id 去重）；均仅远程模式，订阅失败回落静态列表（不炸页面）
+- `getPublicLikes` 真实化：`user_interactions(kind=like,ownerId)` → `getPostsByIds`；mock 用户保留 mock 挑选垫底、真实用户走真数据（无则空）
+- 死代码清理：删除 `HomeSidebar.tsx` / `PlazaCard.tsx` / `getFeaturedUsers`（全仓零导入确认）
+
+### 🐛 关键修复：pb_hooks handler 未续链导致 realtime 静默假死（批次4 唯一 CDP 失败真凶）
+- **症状**：评论区订阅"有钩子的集合"（comments/follows/user_interactions）的 create 事件**永远收不到**，无钩子的 posts 正常，钩子内 `app.save(别的集合)`（通知）也正常广播——现象酷似"注册 create 钩子就抑制本集合广播"，4 轮 SDK 探针一度误判为 PB 固有行为
+- **根因**：`RecordEvent extends hook.Event`，核心 realtime 广播 handler 挂在**同一条 `onRecord*Success` 链的后续位置**；JSVM handler 不调 `e.next()`（含任意早退 `return`）→ 链在此截断 → 本集合 CREATE/DELETE 永不广播、零报错零日志
+- **修复**：4 个 record 钩子统一 `finally { e.next() }`（JS 语义保证 finally 在 return 生效前必执行，覆盖所有早退路径）；counters 路由 handler 是终端（返回 `e.json`）无需 next。修复前 comments create 零广播、修复后 2/2 收到
+- **教训**：`subscriptions.Broker` 无 broadcast 方法（JSVM 层无法手动重播），正解是续链而非重播；LESSONS §八.8 三铁律 → **四铁律**（新增"handler 必须 e.next() 续链"），CLAUDE.md 红线 §5 同步
+
+### ✅ 验证闸门
+- `tsc --noEmit` 0 错误；`npm run build` 跳过（next dev PID 135180 运行中，红线 §1.1 禁互污）
+- 迁移应用：停 serve → 重启自动应用 → REST 核对 follows 集合 / notifications.ownerId / 唯一索引存在
+- REST 脚本：关注幂等 / 通知生成与规则隔离 / likes±1 / views+1 / getPublicLikes 数据源全过
+- **CDP 全流程 27/27**（干净 profile 先体检 §2.1）：首页水合+demo 自动登录 → /u/<B> 关注流（乐观更新+粉丝真值+刷新持久+REST 交叉验证 follows 行与 B 的 follow 通知）→ /me/follows 列表 → **通知 realtime 免刷新出现** → **帖子详情评论 realtime 免刷新出现 + views≥1 + likes=1** → console 0 error → 测试数据零残留
+- realtime 排查沉淀 4 个独立 SDK 订阅探针（LESSONS §八.10 记录 node 探针 file:/// 前缀 + `--experimental-eventsource` 两坑）
+
+### 📝 经验沉淀（LESSONS.md）
+- §八.8-④ pb_hooks handler 必须 `finally{e.next()}` 续链（否则 realtime 静默假死）——本批次最贵坑
+- §八.10 Node 独立探针脚本环境坑（ESM `file:///` 前缀 / node v24 `--experimental-eventsource`）
+
+---
+
+## v0.4.0（2026-10-19）—— 后端批次2+3：用户体系与权限 · 评论解禁 · 藏品/帖子改删 · 图片上传
+
+### 👤 批次2：用户体系与权限（迁移 = 唯一真相源）
+- **users 资料字段**：`handle`（非空唯一索引，公开主页路由键）/ `name` / `avatarStyle`(json) / `bio`；setup.mjs 对存量演示账号 PATCH 收敛补齐（不再"存在即跳过"）
+- **写规则收紧**：8 集合 update/delete 一律 `ownerId = @request.auth.id`（posts 用 authorId，comments 同）；create 要求登录；读保持公开。权限拒绝状态码三类映射实证：create 拒=400、记录级改删/查看拒=404（反枚举）、list/鉴权拒=403/401（LESSONS §八.2）
+- **索引**：legacyId、ownerId、(ownerId,kind,postId) 唯一等，随迁移建出
+- **前端认证接入**：新增 `/login`（注册/登录/退出，react-hook-form+zod）与 `src/features/auth/`；`useAuth` 三态（isLoggedIn 真实 PB 会话 / loggedOut 远程未登录 / mock 模式回落演示身份 u1）；`ensureSession` 从硬编码演示账号切换为真实会话持久化复用，首访自动演示登录保留（组件零改动）
+- **验证**：REST 规则矩阵脚本全过（A 用户改删 B 用户记录 404、匿名写 400、本人 200/204）；CDP 登录/注册 UI 流程通过
+
+### 💬 批次3①：评论独立集合，详情页输入解禁
+- 新集合 `comments`（postId/authorId/authorName/authorAvatar/text/legacyId），每条评论一行：可单条增删、按 authorId 服务端隔离（内嵌 posts.comments JSON 做不到）
+- `CommentSection`：远程评论 + 内嵌 mock 评论合并展示；本人评论显示删除按钮；发表/删除写穿远程，离线明确报错（不静默假成功）
+- mock 内容帖（p1 等）评论仍可见但不可写——服务端内容以远程为准
+
+### 🗃 批次3②：藏品编辑/删除（展柜 own 模式）
+- `ModelDetailSheet` 解禁：own 模式出现「编辑/删除」按钮（删除走 confirm）；`AddItemSheet` 支持编辑模式（预填原值 + 保存修改）
+- api 层 `saveOwnedModel`（按 legacyId upsert）/ `deleteOwnedModel`；**墓碑机制** `storageKeys.deletedModels`：删除 mock 种子藏品后本地记墓碑，防重载复活；`saveOwnedModel` 撤销墓碑
+- 公开页 /u/[handle] 只读（canEdit=false），入口仅自己展柜
+
+### 📝 批次3③：帖子编辑/删除（服务端权威门控）
+- `PostManage`（详情页）：`isRemote && 本人 && 非广告` 才渲染编辑/删除——离线 mock 内容不开放改删（RSC 服务端读不到 localStorage，墓碑无法在服务端渲染路径执行，删了刷新会复活）
+- `/publish?edit=<id>` 复用发布页做编辑器（useSearchParams 包 Suspense 防静态预渲染 bailout）：预填标题/正文/板块/封面，归属校验（非本人 → 拒绝加载）
+- `savePost`/`deletePost`：远程 upsert/delete 失败即抛错（同评论语义）；本地副本同步维护，首页流 dedupe 本地优先立即反映编辑
+
+### 🖼 批次3④：图片上传（photo 文件字段，两步写范式）
+- 迁移：owned_models / virtual_collectibles / posts 增 `photo` file 字段（≤5MB、mime 白名单 jpeg/png/gif/webp/avif、maxSelect=1 替换语义、protected=false 公开直链）；owned_models UI 已接线，其余两集合 schema 就绪待接
+- **两步写**：数据行走 JSON（复用序列化器）→ photo 单字段 FormData PATCH（避开 multipart 全字段类型转换歧义）；上传失败静默回落预设封面（演示闭环不破）
+- **`CoverStyle.url` 设计**：图片唯一真相源 = photo 字段；url 为前端视图字段，`serializeOwnedModel` 剔除不入库（防服务器地址变更留死链），读取时 `pb.files.getURL(原始行, photo)` 派生回填；`Cover` 组件改客户端渲染，img onError 回落渐变+emoji（不破图）
+- 前端 `uploadConfig`（config.ts，与迁移同步）：类型/大小双重预检，超限 toast 提示
+
+### 🐛 关键修复：zod json() helper 整行静默丢弃（潜伏至本次 CDP 验证才暴露）
+- **症状**：新发布帖子详情页 404（notFound）；远程帖子/藏品行从未真正进入列表——一直被本地优先合并 + mock 回落掩盖
+- **根因**：`json(z.array(...)).optional()` 的 optional 在 preprocess **外层**，只对原始 undefined 短路；PB 行的 `linkedSetIds:null` 经 preprocess 变 undefined 后内层 z.array 拒收 → 整行 safeParse 失败被静默丢弃。同病字段：buildLog / skippedStepIds / stepOrder / authorAvatar(null)
+- **修复**：optional 收进 preprocess 内层（schemas.ts `json()` 单点改，全局生效）；LESSONS §3.4 记录
+- **教训**：数据链路验证必须直打"纯远程读取"路径（干净 profile 无本地副本 + SSR 页面），只看客户端合并结果会漏掉解析层全灭
+
+### ✅ 验证闸门
+- `tsc --noEmit` 0 错误；`npm run build` 跳过（next dev 运行中，红线 §1.1 禁互污）
+- REST 脚本：批次2 规则矩阵全过、批次3③④ 19/19（权限隔离/两步上传/替换语义/mime 拒绝/直链可达）
+- CDP 全流程 23/23：体检（水合/无 overlay/chunk 无 400+）→ 评论发删 → 藏品改名/删除+墓碑 → 照片上传+重载派生 → 帖子发布/编辑/删除闭环；console error 0 条
+- 纯远程读取补充验证 8/8：清 localStorage 后 null 字段行可解析、photo→getURL 派生照片可加载
+- 数据清理：PB 历次验证残留（8 帖 + 4 藏品 + 3 画册）已删；验证 profile/临时脚本已清
+
+### 📝 经验沉淀（LESSONS.md）
+- §2.7 Next 15 dev `nextjs-portal` 常驻，错误判据 = shadowRoot 内 dialog / 徽标 data-error
+- §3.4 zod v4 preprocess+外层 optional 整行静默丢弃（本次最贵坑）
+- §八.6 PB v0.40 REST 集合响应字段属性平铺形状（options 包装是 v0.22 旧形状）
+- §八.7 文件上传两步写范式 + getURL 三要点 + url 不入库设计
+
+---
+
+## v0.3.1（2026-10-19）—— 后端地基修复：schema 漂移修复 · 真相源翻转（红线§5）· 后端 npm scripts
+
+### 🐛 build_sessions schema 漂移修复（M5-B 遗留 bug）
+- **症状**：3D 工作台"按部位拼装"布局与自定义步序无法跨会话持久化——前端 `saveBuildSession` 写 `layout`/`stepOrder` 时被 PocketBase **静默丢弃**（不报错）
+- **根因**：M5-B 改 build_sessions 结构时只更新了 `backend/setup.mjs`（全新环境生效），漏了对应迁移（LESSONS §四 站 11）；存量库集合已存在 → setup.mjs 集合级跳过 → 两列永远建不出来 → PB 对不存在字段的写入直接丢弃
+- **修复**：新增幂等迁移 `backend/pb_migrations/1792343518_update_build_sessions.js`（`layout` select linear/byPart + `stepOrder` json），serve 启动自动应用；与 setup.mjs 定义收敛同一 schema
+- **验证**：超管读 build_sessions 确认两列存在且类型正确；demo 账号写入 `layout=byPart` + `stepOrder=[...]` → 读回一致（E2E_PASS），测试记录已清理
+
+### 🔧 后端 npm scripts（package.json version 不动）
+- 新增 `pb:serve`（启动 PocketBase，自动应用迁移）/ `pb:migrate`（手动应用迁移，幂等）/ `pb:setup`（校验集合 + 建演示账号）；PocketBase 默认目录相对 exe 解析，脚本从项目根跑即正确定位 pb_data/pb_migrations
+- 坑：npm 在 Windows 走 cmd.exe，脚本命令位路径须用反斜杠 `backend\pocketbase.exe`，正斜杠会报 `'backend' 不是内部或外部命令`（详见 LESSONS §五.6）
+
+### 🏛 schema 真相源翻转（红线 §5 修订，经用户拍板）
+- **旧状 = 双真相源**：setup.mjs（入库/全新环境）+ pb_migrations（gitignore/存量环境）并行；加字段要改两处、漏一处就漂移——上面的 build_sessions bug 正是这么来的
+- **翻转**：.gitignore 加白名单 `!backend/pb_migrations/`，9 条迁移入库成为 **schema 唯一真相源**（exe/pb_data/pb.zip 仍忽略，不违 §5"二进制不入库"原意）
+- **setup.mjs 降级**：删除全部集合定义，只保留引导（健康检查 + 超管登录 + **7 集合存在性校验** + 演示账号 + 登录验证）；schema 职责全部移交迁移
+- **文档同步改写**：CLAUDE.md 红线 §5（入库约定）+ §4（12 站 checklist → 11 站，移除 setup.mjs 站）；LESSONS §六.1 + §四
+- **验证**：独立临时数据目录做 fresh bootstrap（superuser upsert + migrate up 应用全部 9 条）→ 读回 7 集合 schema 与 setup.mjs 原定义逐字段比对 → **SCHEMA_MATCH**（owned_models 四值枚举、build_sessions layout/stepOrder 类型全对），证明迁移可独立从零重建；降级版 pb:setup live 幂等跑通
+
+### 📝 经验沉淀
+- LESSONS.md 追加：§五.6（npm cmd.exe 正斜杠坑）、§四（漏迁移 → 存量库静默丢字段的判据与对策 + JSONField 全大写拼写）；§四 checklist 12→11 站、§六.1 gitignore 约定随翻转改写
+
+---
+
 ## v0.3.0（2026-10-18）—— 展柜实体收藏增强：状态四值化 · 搜索 · 排序 · 入手价格
 
 ### 🔖 藏品状态四值化（收藏展示居首位）

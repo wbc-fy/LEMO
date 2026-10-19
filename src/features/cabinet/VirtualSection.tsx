@@ -15,9 +15,13 @@ interface VirtualSectionProps {
   virtual: VirtualCollectible[];
   gridClass: string;
   layout: CabinetLayout;
+  /** 批次5⑤：own 模式传 true → 卡片显示"换封面"入口（他人展柜只读） */
+  canEdit?: boolean;
+  /** 换封面成功后按 id 原地替换列表项（useCabinetData.onVirtualUpdated） */
+  onCoverChanged?: (item: VirtualCollectible) => void;
 }
 
-export default function VirtualSection({ virtual, gridClass, layout }: VirtualSectionProps) {
+export default function VirtualSection({ virtual, gridClass, layout, canEdit, onCoverChanged }: VirtualSectionProps) {
   return virtual.length === 0 ? (
     <EmptyState
       icon={<IconSpark size={40} strokeWidth={1.5} />}
@@ -27,7 +31,13 @@ export default function VirtualSection({ virtual, gridClass, layout }: VirtualSe
   ) : (
     <div className={gridClass}>
       {virtual.map((v) => (
-        <VirtualCard key={v.id} item={v} compact={layout === "compact"} />
+        <VirtualCard
+          key={v.id}
+          item={v}
+          compact={layout === "compact"}
+          canEdit={canEdit}
+          onCoverChanged={onCoverChanged}
+        />
       ))}
     </div>
   );

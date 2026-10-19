@@ -25,6 +25,11 @@ export interface CoverStyle {
   gradient: [string, string];
   /** 封面中心展示的 emoji（可选） */
   emoji?: string;
+  /** 批次3④：真实照片绝对地址（由 PB photo 文件字段 files.getURL 派生）。
+   *  Cover 优先渲染 <img>，加载失败回落渐变+emoji 占位（规范 §04.2 不破图）。
+   *  注意：远程 cover json 列不存本字段（图片唯一真相源 = photo 文件字段），
+   *  读取时由 getOwnedModels 派生回填；localStorage 本地副本则直接携带。 */
+  url?: string;
 }
 
 /** 数据精度标识：未核实的数据不能标成"精确"（规范 §06.4 数据置信度） */
@@ -78,6 +83,10 @@ export interface PostComment {
   authorName: string;
   text: string;
   time: string;
+  /** 批次3：独立 comments 集合的评论带作者 ID（权限隔离键）与头像；
+   *  旧的内嵌 post.comments（mock 内容）无这两个字段，故为可选。 */
+  authorId?: string;
+  authorAvatar?: CoverStyle;
 }
 
 /**
@@ -139,6 +148,10 @@ export interface AppNotification {
   time: string;
   /** 关联帖子（点击跳转详情） */
   postId?: string;
+  /** 批次4：接收者用户 ID（服务端钩子写入，list 规则据此隔离；mock 内容无此字段） */
+  ownerId?: string;
+  /** 批次5③：触发者用户 ID（服务端聚合键组成部分，前端只读；mock/存量行为空） */
+  actorId?: string;
 }
 
 /* ---------- 数字展柜 ---------- */

@@ -15,9 +15,19 @@ import type { CabinetStatus } from "./types";
 const textOpt = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().optional());
 const numOpt = z.preprocess((v) => (v == null ? undefined : v), z.number().optional());
 const boolOpt = z.preprocess((v) => (v == null ? undefined : v), z.boolean().optional());
-/** PB json 字段未设置时为 null → undefined */
-const json = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v == null ? undefined : v), s);
+/**
+ * PB json 字段未设置时为 null → undefined。
+ * ⚠️ optional 必须包在 preprocess **内层**（zod v4 实证坑）：调用点的 `.optional()` 在
+ * 外层只对"原始输入 undefined"短路，null 会先进 preprocess 变成 undefined 再交给内层
+ * schema——内层非 optional 时直接拒收（"expected array, received undefined"），整行
+ * safeParse 失败被 parseRows 静默丢弃。先例：serializePost 恒写 linkedSetIds:null →
+ * 全部远程帖子行解析失败 → 帖子详情页 404、远程帖从未进列表（被本地优先合并掩盖）。
+ */
+const json = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v == null ? undefined : v), s.optional());
 
+/* 批次3④：远程契约刻意不含 CoverStyle.url —— 图片唯一真相源是 photo 文件字段，
+   url 由读取端 files.getURL 派生回填（zod strip 掉列内残留 url 正是期望行为，
+   防服务器地址变化后的陈旧死链入库）。本地 localStorage 副本不经此边界，直接携带 url。 */
 export const coverSchema = z.object({
   gradient: z.tuple([z.string(), z.string()]),
   emoji: z.string().optional(),
@@ -107,6 +117,54 @@ export const notificationSchema = z.object({
   text: z.string(),
   time: z.string(),
   postId: textOpt,
+  /** 批次4：接收者 ID（服务端钩子写入；list 规则据此隔离，前端只读展示） */
+  ownerId: textOpt,
+  /** 批次5③：触发者 ID（聚合键 ownerId+kind+actorId+postId 的组成部分；
+   *  存量批次4 行为空串 → undefined。前端只读，不据此做任何权限判断） */
+  actorId: textOpt,
+});
+
+/* ---------- 官方机构 / 广场广告位（批次5①：CMS 种子迁入，orgs/ad_slots 集合） ---------- */
+
+/**
+ * orgs 集合行 → Organization。读规则公开（官方内容匿名可看）；写仅超管，
+ * 前端零写入。legacyId=mock id（org1..org5）经 withId 映射 → 与 mockOrgs
+ * 同 id，mergeById 远程优先、mock 垫底（离线回落）。
+ */
+export const orgSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  kind: z.enum(["brand", "shop", "studio", "event"]),
+  verified: z.boolean().default(false),
+  intro: z.string().default(""),
+  cover: coverDef,
+  announcements: json(z.array(z.object({ title: z.string(), date: z.string() }))).optional(),
+});
+
+/**
+ * ad_slots 集合行 → AdSlot。label 空串/未知值回落 "广告"（catch：单行 label
+ * 配置错误不该丢整个广告位——展示侧兜底永远比拒收温和）。
+ */
+export const adSlotSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  brand: z.string().default(""),
+  cover: coverDef,
+  label: z.enum(["广告", "赞助"]).catch("广告"),
+});
+
+/* ---------- 关注关系（批次4，纯服务端实体） ---------- */
+
+/**
+ * follows 集合行。⚠️ 全站唯一无 legacyId 的集合（无离线/mock 对应，
+ * 见迁移 1792441600 注释）→ 读取端不经 withId，直接用 PB 行 id。
+ * created/updated 为 autodate 字符串，前端排序用 -created，无需解析。
+ */
+export const followSchema = z.object({
+  id: z.string(),
+  ownerId: z.string(),
+  targetId: z.string(),
 });
 
 /* ---------- 用户发布的帖子 ---------- */
@@ -114,6 +172,24 @@ export const notificationSchema = z.object({
 export const postCommentSchema = z.object({
   id: z.string(),
   authorName: z.string(),
+  text: z.string(),
+  time: z.string(),
+  // 批次3：内嵌评论也可能带作者身份（向前兼容），旧 mock 内容无此二字段
+  authorId: textOpt,
+  authorAvatar: json(coverSchema).optional(),
+});
+
+/**
+ * 独立评论集合（comments）行 → PostComment。批次3 评论解禁：每条评论一行，
+ * 按 postId 查询、按 authorId 隔离改删（服务端规则 authorId=@request.auth.id）。
+ * 与内嵌 postCommentSchema 的区别：postId/authorId 为必有（集合行天然带归属）。
+ */
+export const commentSchema = z.object({
+  id: z.string(),
+  postId: z.string(),
+  authorId: z.string(),
+  authorName: z.string(),
+  authorAvatar: json(coverSchema).optional(),
   text: z.string(),
   time: z.string(),
 });

@@ -1,0 +1,30 @@
+"use client";
+
+/**
+ * 登录引导面板（批次2）——远程登出态下替代"我的/展柜"等需身份的内容。
+ * 纯展示组件：一个上锁提示 + 跳转 /login 的按钮（用 lm-btn 类直接渲染 Link，
+ * 避免 <a> 套 <button> 的非法嵌套，与 FollowButton 同法）。
+ */
+import Link from "next/link";
+
+export default function LoginPrompt({ title = "登录后查看" }: { title?: string }) {
+  return (
+    <section
+      className="lm-panel lm-col"
+      style={{ gap: 12, padding: 32, alignItems: "center", textAlign: "center" }}
+    >
+      <span style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>
+        🔒
+      </span>
+      <h2 style={{ fontSize: 18, fontWeight: 700 }}>{title}</h2>
+      <p className="lm-meta">登录或注册，同步你的展柜、笔记与收藏到账号</p>
+      <Link
+        href="/login"
+        className="lm-btn lm-btn--primary lm-btn--block"
+        style={{ maxWidth: 240 }}
+      >
+        去登录 / 注册
+      </Link>
+    </section>
+  );
+}

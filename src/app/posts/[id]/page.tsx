@@ -9,9 +9,11 @@ import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { AdBadge } from "@/components/ui/Badges";
-import { IconChevronRight, IconComment } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
+import { IconChevronRight } from "@/components/ui/Icons";
+import CommentSection from "@/features/feed/CommentSection";
 import PostActions from "@/features/feed/PostActions";
+import PostManage from "@/features/feed/PostManage";
+import PostViewTracker from "@/features/feed/PostViewTracker";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
 
@@ -95,6 +97,9 @@ export default async function PostPage({ params }: Props) {
         {/* 互动条：点赞/分享/举报 */}
         <PostActions postId={post.id} initialLikes={post.likes} commentCount={post.comments?.length ?? 0} />
 
+        {/* 本人管理入口（批次3：编辑/删除；客户端按会话身份门控，非本人不渲染） */}
+        <PostManage post={post} />
+
         {/* 关联预拼装型号 */}
         {linkedModel ? (
           <Link href={`/build/${linkedModel.id}`} className="lm-card lm-row" style={{ gap: 12, padding: 12 }}>
@@ -115,25 +120,12 @@ export default async function PostPage({ params }: Props) {
           </Link>
         ) : null}
 
-        {/* 评论区 */}
-        <section className="lm-col" style={{ gap: 10 }}>
-          <h2 className="lm-section-title">评论（{post.comments?.length ?? 0}）</h2>
-          {post.comments?.length ? (
-            post.comments.map((c) => (
-              <div key={c.id} className="lm-panel" style={{ padding: 12 }}>
-                <div className="lm-row--between">
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{c.authorName}</span>
-                  <span className="lm-meta">{timeAgo(c.time)}</span>
-                </div>
-                <p className="lm-muted" style={{ fontSize: 14, marginTop: 4 }}>{c.text}</p>
-              </div>
-            ))
-          ) : (
-            <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="还没有评论，来说说你的看法" />
-          )}
-          {/* 评论输入（演示版：后端接入后开放） */}
-          <input className="lm-input" placeholder="演示版：评论功能将在后端接入后开放" disabled aria-label="评论输入框" />
-        </section>
+        {/* 评论区（批次3：独立 comments 集合，客户端合并内嵌 mock 评论 + 真实评论，输入解禁；
+            批次4：realtime 订阅他人新评论免刷新出现） */}
+        <CommentSection postId={post.id} initialComments={post.comments ?? []} />
+
+        {/* 浏览上报（批次4：views 服务端计数，无渲染输出；mock 帖/未登录自动跳过） */}
+        <PostViewTracker postId={post.id} />
       </div>
     </>
   );

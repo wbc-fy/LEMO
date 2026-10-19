@@ -15,10 +15,11 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 1. **`next dev` 运行中禁止 `npm run build`**（共用 .next 互污 → chunk 404 → 页面未水合"假死"，一切点击无响应却像产品 bug）；构建/验证前先查 :3000 端口占用者身份（§1.1）
 2. **浏览器自动化验证先体检再断言**：chunk 200 + `window.next` 存在 + 干净 profile；症状诡异先抓 Network，误诊两轮就换诊断层级（§2.1/§2.2/§七）
 3. **formSchemas.ts 禁用 `z.preprocess`**（resolver 输入变 unknown，炸 useForm 泛型）；宽容输入用 union + submit 侧归一化 NaN（§3.1/§3.2）
-4. **新增字段必走 §四 12 站 checklist**（types → config → schemas → formSchemas → hook → UI → mock → api 序列化 → api 直读容错 → setup.mjs → pb_migration → CHANGELOG）；枚举迁移映射只写 schemas.ts 一处
-5. `backend/*` 仅 setup.mjs 入库（.gitignore 约定）；PB 迁移 JSVM API 以 `backend/pb_data/types.d.ts` 为准，别凭记忆写
+4. **新增字段必走 §四 11 站 checklist**（types → config → schemas → formSchemas → hook → UI → mock → api 序列化 → api 直读容错 → pb_migration → CHANGELOG）；枚举迁移映射只写 schemas.ts 一处；**schema 改动只写迁移**（v0.3.1 起 setup.mjs 不管 schema，只管引导/演示账号）
+5. `backend/*` 入库 = setup.mjs（引导）+ **pb_migrations/（schema 唯一真相源，v0.3.1 翻转）**+ **pb_hooks/（服务端事件真相源，批次4：计数/通知钩子）**+ Dockerfile/entrypoint.sh（批次5⑦ 容器部署，*.sh 走 .gitattributes 强制 LF）；exe/pb_data/pb.zip 仍忽略；**加/改字段只写迁移，setup.mjs 禁止再建集合**（防双真相源漂移，详见 §六.1）；setup.mjs 职责=演示账号+**种子归属收敛**（CMS 内容种子本体在迁移 1792528003，fresh 环境迁移先于账号执行→u1 归属暂存、setup 第4步 PATCH 收敛到 demo 真实 id）；共 **12 集合**（批次5 +orgs/ad_slots/post_views）；通知聚合语义：like/fav 按 (ownerId,kind,actorId,postId) 四元组、follow 按 (ownerId,kind,actorId) 三元组聚合去重，**评论不聚合**（legacyId=`srv_<评论id>` 精确撤回）；JSVM API 以 `backend/pb_data/types.d.ts` 为准，别凭记忆写（类名 JSONField 全大写）；pb_hooks 四铁律：改钩子必须重启 serve、同(事件,集合tag)全局仅一个注册生效、handler 必须自包含内联、**handler 必须 `finally{e.next()}` 续钩子链**（否则核心 realtime 广播被截断→本集合 CREATE/DELETE 永不广播、零日志，realtime 假死）（§八.8）
 6. 可见性判断：`position: fixed` 元素（.lm-fab）offsetParent 恒 null → 用 `checkVisibility()`（§2.3）
 7. 杀进程前先确认身份（CommandLine），只杀验证用实例；TaskStop 后 netstat 复查端口，子进程可能存活（§1.3/§五）
+8. **容器部署（批次5⑦）**：Dockerfile 禁写 `# syntax=docker/dockerfile:1`（绕过 mirror 直连 docker.io，受限网络必炸）；docker CLI 存在≠daemon 运行，`docker compose build` 连接失败也可能 exit 0 → **必 tail 日志找 `Built`/`ERROR`**；compose up 需 :3000/:8090 空闲（与 next dev/本地 serve 互斥，二选一）；`npm run docker:up`/`docker:down`（§八.14）
 
 ## 验证闸门（顺序固定）
 

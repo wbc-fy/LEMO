@@ -4,12 +4,14 @@
  * 广场流才含广告位；本地发布走"置顶插入 + 写穿"保证演示闭环。
  */
 import { storageKeys } from "../config";
-import { findPostById, mockAdSlots, mockPosts } from "../mock";
-import { pb } from "../pocketbase";
-import { parseRow, parseRows, postSchema } from "../schemas";
-import type { AdSlot, Post } from "../types";
-import { storageGet, storageSet } from "../utils";
+import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
+import { isServer, pb } from "../pocketbase";
+import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
+import type { AdSlot, CoverStyle, Post, PostComment } from "../types";
+import { storageGet, storageSet, uid } from "../utils";
 import {
+  currentOwnerId,
+  derivePhotoUrl,
   listRows,
   mergeById,
   mockReturn,
@@ -17,9 +19,38 @@ import {
   remoteBoot,
   result,
   rowByLegacyId,
+  rk,
+  serializeComment,
   serializePost,
+  uploadPhoto,
   withId,
 } from "./core";
+import type { Row } from "./core";
+
+/* ---------- photo → covers[0].url 读取端派生（批次5⑤） ----------
+   图片唯一真相源 = posts.photo 文件字段（coverSchema 刻意不含 url，序列化剥 url）；
+   读取端从原始行派生绝对地址回填 covers[0].url（Cover 组件 url 优先渲染、
+   onError 回落渐变——owned_models 批次3④ 同款范式）。 */
+
+/** 照片挂载兜底渐变（covers 为空的纯文字帖传了图时造单元素数组承载 url） */
+const PHOTO_GRADIENT: [string, string] = ["#e6eaf0", "#f2f5f8"];
+
+function withPostPhoto(row: Row, parsed: Post): Post {
+  const url = derivePhotoUrl(row);
+  if (!url) return parsed;
+  const covers = parsed.covers.length ? parsed.covers : [{ gradient: PHOTO_GRADIENT }];
+  return { ...parsed, covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)) };
+}
+
+/** 行批量解析 + photo 派生（getPosts/getPostsByAuthor/getPostsByIds/getPlazaFeed 共用） */
+function parsePostRows(rows: Row[]): Post[] {
+  return rows
+    .map((r) => {
+      const parsed = parseRow(postSchema, withId(r));
+      return parsed ? withPostPhoto(r, parsed) : null;
+    })
+    .filter((p): p is Post => p !== null);
+}
 
 /* ---------- 论坛 / 广场 ---------- */
 
@@ -31,7 +62,7 @@ export async function getPosts(board?: string): Promise<Post[]> {
     try {
       const filter = board && board !== "全部" ? `board=${q(board)}` : "";
       const rows = await listRows("posts", filter, "-created");
-      userPosts = parseRows(postSchema, rows.map(withId)).filter((p) => !p.isAd);
+      userPosts = parsePostRows(rows).filter((p) => !p.isAd);
     } catch { userPosts = []; }
   }
   const list =
@@ -40,10 +71,36 @@ export async function getPosts(board?: string): Promise<Post[]> {
   return result(mergeById(userPosts, list.filter((p) => !p.isAd)), remote);
 }
 
-/** 广场推荐流：精选帖 + 广告位（内容与广告暂留 mock，Phase 2 迁 CMS） */
+/**
+ * 广场推荐流：精选帖 + 广告位（批次5① 真实化：featured 帖远程优先 + ad_slots
+ * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock，mock 垫底
+ * 保离线不空窗）。广告位查询内联本域——域间禁止互 import（防循环规则②），
+ * 广告只随广场流消费，orgs.ts 不设独立导出。
+ */
 export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> {
-  const featured = mockPosts.filter((p) => p.featured);
-  return mockReturn({ posts: featured, ads: mockAdSlots });
+  const mockFeed = () => ({
+    posts: mockPosts.filter((p) => p.featured),
+    ads: mockAdSlots,
+  });
+  const remote = await remoteBoot();
+  if (remote) {
+    let featured: Post[] = [];
+    let ads: AdSlot[] = [];
+    try {
+      const rows = await listRows("posts", "featured=true", "-created");
+      featured = parsePostRows(rows);
+    } catch { featured = []; }
+    try {
+      const rows = await listRows("ad_slots", "", "created");
+      ads = parseRows(adSlotSchema, rows.map(withId));
+    } catch { ads = []; }
+    const base = mockFeed();
+    return result(
+      { posts: mergeById(featured, base.posts), ads: mergeById(ads, base.ads) },
+      remote
+    );
+  }
+  return mockReturn(mockFeed());
 }
 
 export async function getPostById(id: string): Promise<Post | undefined> {
@@ -53,10 +110,13 @@ export async function getPostById(id: string): Promise<Post | undefined> {
       const row = await rowByLegacyId("posts", id);
       if (row) {
         const parsed = parseRow(postSchema, withId(row));
-        if (parsed) return parsed;
+        if (parsed) return withPostPhoto(row, parsed);
       }
     } catch { /* 回落 mock */ }
   }
+  // 本机副本（发布/编辑写穿时同步落本地）：远程暂不可达时仍能打开自己的帖子
+  const local = getLocalPosts().find((p) => p.id === id);
+  if (local) return mockReturn(local);
   return mockReturn(findPostById(id));
 }
 
@@ -67,7 +127,7 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
   if (remote) {
     try {
       const rows = await listRows("posts", `authorId=${q(authorId)}`, "-created");
-      mine = parseRows(postSchema, rows.map(withId));
+      mine = parsePostRows(rows);
     } catch { mine = []; }
   }
   return result(mergeById(mine, mockPosts.filter((p) => p.authorId === authorId)), remote);
@@ -84,7 +144,7 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
     try {
       const filter = `(${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
       const rows = await listRows("posts", filter);
-      for (const p of parseRows(postSchema, rows.map(withId))) found.set(p.id, p);
+      for (const p of parsePostRows(rows)) found.set(p.id, p);
     } catch { /* 回落 mock */ }
   }
   const byId = new Map(mockPosts.map((p) => [p.id, p]));
@@ -95,16 +155,105 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
 }
 
 /**
- * 某用户主页公开的"喜欢"列表。
- * mock 实现：按用户 ID 确定性挑选一批他人帖子模拟其公开喜欢记录，
- * Phase 2 替换为账号维度接口。
+ * 某用户主页公开的"喜欢"列表（批次4 真实化）。
+ * 远程：user_interactions(kind=like, ownerId=userId，list 规则公开，RSC 匿名可调)
+ *   按 -created 取 postId 序列 → getPostsByIds 批量取帖（保持时间序）。
+ *   - mock 用户（u1 等，互动表无行）：保留确定性 mock 挑选垫底，演示主页不空窗；
+ *   - 真实用户：只展示真实数据（无喜欢 = 空列表，诚实展示，不掺 mock）。
+ * 离线/查询失败：回落 mock 挑选。
  */
 export async function getPublicLikes(userId: string): Promise<Post[]> {
-  const seed = (userId ?? "").length;
-  const liked = mockPosts
-    .filter((p, i) => !p.isAd && p.authorId !== userId && (i + seed) % 3 !== 0)
-    .slice(0, 8);
-  return mockReturn(liked);
+  const mockPick = (): Post[] => {
+    const seed = (userId ?? "").length;
+    return mockPosts
+      .filter((p, i) => !p.isAd && p.authorId !== userId && (i + seed) % 3 !== 0)
+      .slice(0, 8);
+  };
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const rows = await listRows(
+        "user_interactions",
+        `kind=${q("like")} && ownerId=${q(userId)}`,
+        "-created"
+      );
+      const ids = rows
+        .map((r) => (typeof r.postId === "string" ? r.postId : ""))
+        .filter(Boolean);
+      if (findUserById(userId)) {
+        // mock 用户：真实数据（通常为空）+ mock 挑选垫底
+        return mergeById(await getPostsByIds(ids), mockPick());
+      }
+      return ids.length ? await getPostsByIds(ids) : [];
+    } catch { /* 查询失败 → 回落 mock */ }
+  }
+  return mockReturn(mockPick());
+}
+
+/* ---------- 浏览上报（批次4：views 服务端计数） ---------- */
+
+/**
+ * 上报一次浏览（PostViewTracker 在帖子详情页 useEffect 调用，fire-and-forget）。
+ * - 钩子路由 POST /api/lemo/posts/view（counters.pb.js）：posts.views +1；
+ * - 批次5⑥ 匿名可上报（requireAuth 已移除）：服务端防刷 = post_views 集合
+ *   UNIQUE(postId,viewerKey,day) 同人同帖同日只计一次（登录=用户 id 跨设备合并，
+ *   匿名=IP 键）；前端闸随之拆除——原"mock 帖跳过"（种子迁移后 p1 等都有服务端
+ *   行）与"未登录跳过"（匿名正是要计数的对象）均不再成立；
+ * - sessionStorage 每帖一次去重保留（第一道省流：同标签页反复进出不发请求；
+ *   服务端 UNIQUE 是权威道；键容量封顶 300）；
+ * - 仅本地存在、尚未写穿的帖子会 404 一次（会话内去重后不再重发，可接受）；
+ * - 展示值不乐观 +1：浏览数无即时反馈需求，刷新见真值。
+ */
+export function recordPostView(legacyId: string): void {
+  if (!legacyId || isServer()) return;
+  const KEY = "lemo.viewed.v1";
+  try {
+    const seen = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]") as unknown;
+    if (Array.isArray(seen)) {
+      if (seen.includes(legacyId)) return;
+      seen.push(legacyId);
+      window.sessionStorage.setItem(KEY, JSON.stringify(seen.slice(-300)));
+    }
+  } catch {
+    /* 去重不可用（隐私模式等）：继续上报，服务端 UNIQUE 兜底防重复计数 */
+  }
+  void (async () => {
+    try {
+      if (!(await remoteBoot())) return;
+      await pb().send("/api/lemo/posts/view", { method: "POST", body: { legacyId } });
+    } catch { /* 静默：上报失败不打扰用户 */ }
+  })();
+}
+
+/* ---------- 评论 realtime（批次4） ---------- */
+
+/**
+ * 订阅某帖新评论（CommentSection 挂载期订阅，返回解除函数供卸载调用）。
+ * comments list 规则公开 → 匿名也可订阅；仅远程模式有意义，mock 模式返回 noop。
+ * 广播行经 commentSchema 校验 + withId（legacyId → id），坏行丢弃。
+ * 去重在 UI 侧按 id：本人评论已本地 append，广播回来跳过。
+ */
+export async function subscribeComments(
+  postId: string,
+  onNew: (c: PostComment) => void
+): Promise<() => void> {
+  const noop = () => {};
+  if (!(await remoteBoot()) || !postId) return noop;
+  try {
+    return await pb()
+      .collection("comments")
+      .subscribe(
+        "*",
+        (e) => {
+          if (e.action !== "create") return;
+          const parsed = parseRow(commentSchema, withId(e.record as unknown as Row));
+          if (parsed && parsed.postId === postId) onNew(parsed);
+        },
+        { filter: `postId=${q(postId)}`, requestKey: rk() }
+      );
+  } catch {
+    return noop; // 订阅失败：页面仍显示已拉取的评论，只是无实时更新
+  }
 }
 
 /* ---------- 本地发布（发布 → 本地立即可见 + 写穿服务器 → 首页合并展示） ---------- */
@@ -117,18 +266,167 @@ export function getLocalPosts(): Post[] {
 /**
  * 保存一条发布的帖子：本地置顶插入（立即可见），同时写穿服务器
  * （legacyId=客户端 id，两端同 id，首页合并时按 id 去重）。
+ * 批次5⑤：可选 photo 随行两步写上传（对齐 addOwnedModel 范式——数据行走 JSON、
+ * 文件单独 multipart PATCH）；成功后把派生 url 回填本地副本（离线兜底也能显示
+ * 照片）。上传失败静默降级（帖子本体已保存，封面回落预设渐变）。
  */
-export function addLocalPost(post: Post): boolean {
+export function addLocalPost(post: Post, photo?: File | null): boolean {
   if (!post?.id) return false;
   const all = getLocalPosts();
   const ok = storageSet(storageKeys.localPosts, [post, ...all]);
   void (async () => {
     if (!(await remoteBoot())) return;
     try {
-      if (!(await rowByLegacyId("posts", post.id))) {
-        await pb().collection("posts").create(serializePost(post));
+      const existing = await rowByLegacyId("posts", post.id);
+      const rowId = existing
+        ? existing.id
+        : (await pb().collection("posts").create<{ id: string }>(serializePost(post))).id;
+      if (photo) {
+        const uploaded = await uploadPhoto("posts", rowId, photo);
+        if (uploaded) patchLocalPostCoverUrl(post.id, uploaded.url);
       }
     } catch { /* 弱网静默：本地副本仍保证演示闭环 */ }
   })();
   return ok;
+}
+
+/** photo 上传成功后回填本地副本 covers[0].url（离线兜底路径也能显示照片） */
+function patchLocalPostCoverUrl(postId: string, url: string): void {
+  const list = getLocalPosts();
+  storageSet(
+    storageKeys.localPosts,
+    list.map((p) => {
+      if (p.id !== postId) return p;
+      const covers = p.covers?.length ? p.covers : [{ gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] }];
+      return { ...p, covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)) };
+    })
+  );
+}
+
+/* ---------- 帖子编辑 / 删除（批次3：本人帖子的服务端权威操作） ---------- */
+/* 门控设计（PostManage.tsx）：isRemote && post.authorId === user.id && !isAd。
+   为什么离线 mock 内容不开放改删：RSC 服务端读不到 localStorage，墓碑过滤在
+   服务端渲染的首页流/详情页全部失效（删了刷新又出现），故编辑/删除只对
+   服务器上的真实帖子开放，远程写失败即抛错（不静默假成功，同 addComment）。 */
+
+/**
+ * 保存（更新）帖子：远程按 legacyId upsert（updateRule authorId=@request.auth.id，
+ * 非本人 404 抛错）；成功后本地副本同步 upsert（首页流 dedupe 本地优先，立即反映编辑）。
+ * 离线直接抛错——编辑入口本就仅在远程模式渲染，此处是兜底。
+ * 批次5⑤：可选 photo 随行上传（替换旧图，PB 单文件字段自动删旧）；成功回填本地
+ * 副本 covers[0].url；上传失败静默降级（正文编辑已生效，照片保持原状）。
+ * clearPhoto=true（编辑态"改用预设封面"且原帖已有照片）→ 显式清空 photo 文件
+ * 字段（PATCH {photo:null}）——否则读取端派生会让照片"复活"盖住新选的预设渐变；
+ * 与新 photo 同传时以 photo 为准（先清后传语义多余，上传本身即替换）。
+ */
+export async function savePost(
+  post: Post,
+  photo?: File | null,
+  clearPhoto?: boolean
+): Promise<{ ok: boolean }> {
+  if (!(await remoteBoot())) {
+    throw new Error("离线模式无法保存帖子，请检查网络后重试");
+  }
+  const existing = await rowByLegacyId("posts", post.id);
+  let rowId = "";
+  if (existing) {
+    // 批次4：likes/views 是服务端权威字段（interactions.pb.js/counters.pb.js 钩子计数），
+    // 编辑回写必须剥离，防客户端陈旧快照把真实计数覆盖回去（创建路径保留：新帖从 0 起）。
+    const { likes: _likes, views: _views, ...body } = serializePost(post);
+    await pb().collection("posts").update(existing.id, body);
+    rowId = existing.id;
+  } else {
+    const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
+    rowId = created.id;
+  }
+  if (clearPhoto && !photo && rowId) {
+    try {
+      await pb().collection("posts").update(rowId, { photo: null });
+    } catch { /* 清图失败静默：最坏照片仍在，不阻断正文保存 */ }
+  }
+  let saved = post;
+  if (photo && rowId) {
+    const uploaded = await uploadPhoto("posts", rowId, photo);
+    if (uploaded) {
+      const covers = post.covers?.length ? post.covers : [{ gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] }];
+      saved = { ...post, covers: covers.map((c, i) => (i === 0 ? { ...c, url: uploaded.url } : c)) };
+    }
+  }
+  const all = getLocalPosts();
+  storageSet(storageKeys.localPosts, [saved, ...all.filter((p) => p.id !== post.id)]);
+  return { ok: true };
+}
+
+/**
+ * 删除帖子：远程按 legacyId 定位后删除（deleteRule 隔离，非本人 404 抛错 → UI 提示）；
+ * 无远程行视为已删（幂等）。成功后清理本地副本（防离线兜底路径复活）。
+ */
+export async function deletePost(id: string): Promise<{ ok: boolean }> {
+  if (!(await remoteBoot())) {
+    throw new Error("离线模式无法删除帖子，请检查网络后重试");
+  }
+  const existing = await rowByLegacyId("posts", id);
+  if (existing) await pb().collection("posts").delete(existing.id);
+  const all = getLocalPosts();
+  storageSet(storageKeys.localPosts, all.filter((p) => p.id !== id));
+  return { ok: true };
+}
+
+/* ---------- 评论（批次3：独立 comments 集合，详情页评论解禁） ---------- */
+/* 为什么独立集合而非内嵌 posts.comments JSON：内嵌无法单条增删改、无法做作者级
+   权限隔离、写入要整帖 PATCH（并发覆盖）。独立集合每条评论一行，按 postId 查、
+   按 authorId 隔离改删（服务端规则 authorId=@request.auth.id）。 */
+
+/**
+ * 取某帖全部评论（独立集合，按创建时间升序）。远程不可用时回落内嵌 mock 评论
+ * （旧演示内容仍可见）。坏行由 parseRows 丢弃，不整页崩。
+ */
+export async function getComments(postId: string): Promise<PostComment[]> {
+  const remote = await remoteBoot();
+  if (!remote) return mockReturn(findPostById(postId)?.comments ?? []);
+  try {
+    const rows = await listRows("comments", `postId=${q(postId)}`, "created");
+    return parseRows(commentSchema, rows.map(withId));
+  } catch {
+    return findPostById(postId)?.comments ?? [];
+  }
+}
+
+/**
+ * 发表评论：写穿服务器（评论天然是服务端内容，离线不落本地）。authorId 由
+ * serializeComment 盖当前会话身份；createRule 要求登录，未登录/离线会抛错由 UI 提示。
+ * 返回含 authorId 的新评论（UI 据此判定本人可删）。
+ */
+export async function addComment(input: {
+  postId: string;
+  text: string;
+  authorName: string;
+  authorAvatar?: CoverStyle;
+}): Promise<PostComment> {
+  const comment = {
+    id: uid("cmt"),
+    postId: input.postId,
+    authorName: input.authorName,
+    authorAvatar: input.authorAvatar,
+    text: input.text,
+    time: new Date().toISOString(),
+  };
+  if (!(await remoteBoot())) {
+    throw new Error("离线模式无法发表评论，请检查网络后重试");
+  }
+  await pb().collection("comments").create(serializeComment(comment));
+  return { ...comment, authorId: currentOwnerId() };
+}
+
+/** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */
+export async function deleteComment(commentId: string): Promise<boolean> {
+  if (!(await remoteBoot())) return false;
+  const existing = await rowByLegacyId("comments", commentId);
+  if (!existing) return false;
+  try {
+    await pb().collection("comments").delete(existing.id);
+    return true;
+  } catch {
+    return false; // 非作者/弱网：静默失败，UI 保留原评论
+  }
 }

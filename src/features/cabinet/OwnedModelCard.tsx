@@ -8,9 +8,13 @@
  * - 带制作进度的藏品（旧"制作中"并入堆积中）：显示进度条（不只靠颜色，附百分比文字）
  * - 点击进入详情；长按不承担唯一操作
  */
+import { useState } from "react";
 import Cover from "@/components/ui/Cover";
 import { StatusBadge, VirtualBadge } from "@/components/ui/Badges";
 import { IconBolt, IconWrench } from "@/components/ui/Icons";
+import { useToast } from "@/components/ui/Toast";
+import { saveVirtualPhoto } from "@/lib/api";
+import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
 import { clamp } from "@/lib/utils";
 
@@ -79,9 +83,48 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
   );
 }
 
-/** 虚拟收藏卡片：独立标记，不冒充实体拥有（规范 §07.1） */
-export function VirtualCard({ item, compact = false }: { item: VirtualCollectible; compact?: boolean }) {
+/**
+ * 虚拟收藏卡片：独立标记，不冒充实体拥有（规范 §07.1）。
+ * 批次5⑤：own 模式（canEdit）显示"换封面"入口——隐藏 file input + uploadConfig
+ * 前端预检（AddItemSheet onPickPhoto 同款）→ saveVirtualPhoto（photo 文件两步写，
+ * mock 种子项先提升为真实行）→ 成功以返回值原地刷新（onCoverChanged），失败 toast。
+ */
+export function VirtualCard({
+  item,
+  compact = false,
+  canEdit = false,
+  onCoverChanged,
+}: {
+  item: VirtualCollectible;
+  compact?: boolean;
+  canEdit?: boolean;
+  onCoverChanged?: (item: VirtualCollectible) => void;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
   if (!item) return null;
+
+  const onPickPhoto = async (file?: File | null) => {
+    if (!file || busy) return;
+    if (!uploadConfig.mimeTypes.includes(file.type)) {
+      toast.show("只支持 JPG / PNG / GIF / WebP / AVIF 图片", "error");
+      return;
+    }
+    if (file.size > uploadConfig.maxBytes) {
+      toast.show("图片超过 5MB，请压缩后再上传", "error");
+      return;
+    }
+    setBusy(true);
+    const saved = await saveVirtualPhoto(item, file);
+    setBusy(false);
+    if (saved) {
+      onCoverChanged?.(saved);
+      toast.show("封面已更新", "success");
+    } else {
+      toast.show("换封面失败：请确认后端在线后重试", "error");
+    }
+  };
+
   return (
     <div className="lm-card" aria-label={`虚拟收藏 ${item.modelName}`}>
       <div style={{ position: "relative" }}>
@@ -95,19 +138,39 @@ export function VirtualCard({ item, compact = false }: { item: VirtualCollectibl
           {item.modelName}
         </div>
         {!compact ? (
-          <span className="lm-badge lm-badge--neutral" style={{ marginTop: 6 }}>
-            {item.mode === "quick" ? (
-              <>
-                <IconBolt size={11} strokeWidth={2} />
-                快速体验
-              </>
-            ) : (
-              <>
-                <IconWrench size={11} strokeWidth={2} />
-                自由完成
-              </>
-            )}
-          </span>
+          <div className="lm-col" style={{ gap: 6, marginTop: 6, alignItems: "flex-start" }}>
+            <span className="lm-badge lm-badge--neutral">
+              {item.mode === "quick" ? (
+                <>
+                  <IconBolt size={11} strokeWidth={2} />
+                  快速体验
+                </>
+              ) : (
+                <>
+                  <IconWrench size={11} strokeWidth={2} />
+                  自由完成
+                </>
+              )}
+            </span>
+            {canEdit ? (
+              <label
+                className="lm-btn lm-btn--soft lm-btn--sm"
+                style={{ cursor: busy ? "wait" : "pointer" }}
+              >
+                {busy ? "上传中…" : "📷 换封面"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: "none" }}
+                  disabled={busy}
+                  onChange={(e) => {
+                    void onPickPhoto(e.target.files?.[0]);
+                    e.target.value = ""; // 允许重选同一文件
+                  }}
+                />
+              </label>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

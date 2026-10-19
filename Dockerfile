@@ -1,0 +1,49 @@
+# ============================================================
+# 乐模 LEMO 前端镜像（批次5⑦ 本地生产化就绪）
+# ============================================================
+# 注：刻意不写 `# syntax=docker/dockerfile:1`（同 backend/Dockerfile：受限网络下
+#   frontend 拉取绕过 mirror 直连 docker.io 必炸；内置 frontend 语法已够用）。
+# 三段式：deps（装依赖）→ build（next build 产 standalone）→ runner（最小运行层）。
+#
+# ⚠️ NEXT_PUBLIC_POCKETBASE_URL 是【构建期】内联进 JS 产物的（Next.js 语义：
+#   NEXT_PUBLIC_* 在 build 时被静态替换进 bundle）——运行时改环境变量无效！
+#   值必须是【浏览器可达】的 PocketBase 地址（不是容器互访地址）：
+#   compose 默认传 http://localhost:8090（宿主机端口映射）；改端口/上域名时
+#   用 --build-arg 重新构建。详见 docs/DEPLOY.md。
+#
+# 构建：docker compose up --build web（或 npm run docker:up）
+# 运行层用 standalone 自包含包（next.config.mjs output:"standalone"）。
+
+########## ① deps：仅锁文件变化时才重装（层缓存） ##########
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+########## ② build：产出 .next/standalone ##########
+FROM node:22-alpine AS build
+WORKDIR /app
+ARG NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:8090
+ARG NEXT_PUBLIC_LEMO_BACKEND=auto
+ENV NEXT_PUBLIC_POCKETBASE_URL=$NEXT_PUBLIC_POCKETBASE_URL \
+    NEXT_PUBLIC_LEMO_BACKEND=$NEXT_PUBLIC_LEMO_BACKEND \
+    NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+########## ③ runner：最小运行层（不装 devDependencies、不含源码） ##########
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+# next 官方建议：非 root 用户运行
+RUN addgroup -S nodejs -g 1001 && adduser -S nextjs -u 1001 -G nodejs
+COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=build --chown=nextjs:nodejs /app/public ./public
+USER nextjs
+EXPOSE 3000
+CMD ["node", "server.js"]

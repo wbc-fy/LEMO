@@ -28,7 +28,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { loadBuildSession, saveBuildSession, grantVirtualCollectible, CURRENT_USER_ID } from "@/lib/api";
+import { loadBuildSession, saveBuildSession, grantVirtualCollectible, currentOwnerId } from "@/lib/api";
 import { buildConfig } from "@/lib/config";
 import type { AssemblyStep, BuildModelDetail, Part, Runner } from "@/lib/types";
 import { clamp, uid } from "@/lib/utils";
@@ -466,7 +466,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
     }
     const ok = await grantVirtualCollectible({
       id: uid("vc"),
-      ownerId: CURRENT_USER_ID, // 演示身份；正式版由登录会话决定
+      ownerId: currentOwnerId(), // 当前会话身份（mock 模式回落演示 u1）
       modelName: model.name,
       modelId: model.id,
       mode,

@@ -8,18 +8,23 @@
  *   （首版用 Toast 报错，M4 升级为紧贴字段的即时反馈）
  * - 演示闭环：提交后写入本地（addLocalPost，远程可达时异步写穿 PocketBase），
  *   首页「发现/论坛」流挂载时合并置顶展示
+ *
+ * 批次3：复用为编辑页（/publish?edit=<id>，PostManage 编辑入口跳转）——
+ * - 挂载后按 id 取帖、校验归属（authorId === currentOwnerId()）、预填表单
+ * - 提交走 savePost（远程 upsert，服务端 updateRule 二次把关非本人 404）
+ * - useSearchParams 须包 Suspense（静态预渲染 bailout 约束），故拆 PublishForm
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
-import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
-import { addLocalPost, getCurrentUser } from "@/lib/api";
-import { forumBoards } from "@/lib/config";
+import CoverPicker from "@/features/cabinet/CoverPicker";
+import { addLocalPost, currentOwnerId, getCurrentUser, getPostById, savePost } from "@/lib/api";
+import { forumBoards, uploadConfig } from "@/lib/config";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post } from "@/lib/types";
 import { uid } from "@/lib/utils";
@@ -46,14 +51,37 @@ function extractTags(text: string): string[] {
   return [...new Set(tags)].slice(0, 5);
 }
 
-export default function PublishPage() {
+/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，封面按渐变起色匹配预设；
+ *  批次5⑤：已上传照片（covers[0].url，读取端从 photo 文件字段派生）直接作
+ *  customCoverDataUrl 预填——img src 同时吃 dataURL 与远程 url，预览即现图。 */
+function postToForm(p: Post): PublishFormValues {
+  const coverIdx = COVER_PRESETS.findIndex(
+    (c) => c.gradient[0] === (p.covers?.[0]?.gradient?.[0] ?? "")
+  );
+  return {
+    title: p.title,
+    content: p.excerpt ?? "",
+    dest: p.board === "广场" ? "发现" : p.board,
+    coverIdx: coverIdx >= 0 ? coverIdx : 0,
+    customCoverDataUrl: p.covers?.[0]?.url,
+  };
+}
+
+function PublishForm() {
   const router = useRouter();
   const toast = useToast();
+  const searchParams = useSearchParams();
+  /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
+  const editId = searchParams.get("edit");
+  const isEdit = Boolean(editId);
+  const [original, setOriginal] = useState<Post | null>(null);
+  const [loadError, setLoadError] = useState("");
   const {
     register,
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<PublishFormValues>({
     resolver: zodResolver(publishFormSchema),
@@ -61,15 +89,92 @@ export default function PublishPage() {
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false); // 防重复提交（异步发布期间）
+  /* 批次5⑤ 照片上传（AddItemSheet 批次3④ 同款范式）：File 引用留存待提交，
+     dataURL 走表单字段即时预览；clearPhoto = 编辑态"改用预设"且原帖有照片，
+     提交时显式清空远程 photo（防读取端派生让旧照片复活盖住预设） */
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [clearPhoto, setClearPhoto] = useState(false);
 
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
+  const customCoverDataUrl = watch("customCoverDataUrl");
+
+  /** 拍照/选择照片：dataURL 即时预览 + File 留存；前端先按 uploadConfig 拦截
+   *  （省一次往返），服务端 FileField 白名单守底 */
+  const onPickPhoto = (file?: File | null) => {
+    if (!file) return;
+    if (!uploadConfig.mimeTypes.includes(file.type)) {
+      toast.show("只支持 JPG / PNG / GIF / WebP / AVIF 图片", "error");
+      return;
+    }
+    if (file.size > uploadConfig.maxBytes) {
+      toast.show("图片超过 5MB，请压缩后再上传", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setValue("customCoverDataUrl", String(reader.result ?? ""));
+      setPhotoFile(file);
+      setClearPhoto(false); // 新图即替换，无需再清旧图
+    };
+    reader.onerror = () => toast.show("图片读取失败，请重试或选择预设封面", "error");
+    reader.readAsDataURL(file);
+  };
+
+  /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    (async () => {
+      const found = await getPostById(editId).catch(() => undefined);
+      if (cancelled) return;
+      if (!found) {
+        setLoadError("帖子不存在或已被删除");
+        return;
+      }
+      if (found.authorId !== currentOwnerId()) {
+        setLoadError("只能编辑自己发布的帖子");
+        return;
+      }
+      setOriginal(found);
+      reset(postToForm(found));
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // 仅在编辑目标变化时执行
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, reset]);
 
   const onPublish = handleSubmit(async (data) => {
     if (busyRef.current) return;
     busyRef.current = true;
     try {
-      /* 取当前用户信息作为作者（失败时用兜底身份，不阻断发布演示） */
+      /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
+      if (isEdit) {
+        if (!original) return; // 未加载完成（按钮已禁用，此为兜底）
+        /* 批次5⑤ 封面三态：新选图（photoFile，上传即替换）> 显式清图（clearPhoto，
+           改用预设且原有照片）> 保留原图（本地副本带既有 url，序列化剥 url 入库、
+           照片文件不动，读取端派生回填） */
+        const preset = COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0];
+        const existingUrl = original.covers?.[0]?.url;
+        const keepPhoto = !photoFile && !clearPhoto && existingUrl;
+        const updated: Post = {
+          ...original,
+          board: data.dest === "发现" ? "广场" : data.dest,
+          title: data.title, // zod 契约已 trim
+          excerpt: data.content.trim() || undefined,
+          covers: [keepPhoto ? { ...preset, url: existingUrl } : preset],
+          tags: extractTags(data.content),
+          featured: data.dest === "发现",
+        };
+        // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
+        await savePost(updated, photoFile, clearPhoto && !photoFile && Boolean(existingUrl));
+        toast.show("帖子已更新", "success");
+        router.push(`/posts/${updated.id}`);
+        return;
+      }
+      /* ---- 新建分支：取当前用户信息作为作者（失败时用兜底身份，不阻断发布演示） ---- */
       const me = await getCurrentUser().catch(() => null);
       const now = new Date().toISOString();
       const post: Post = {
@@ -77,7 +182,7 @@ export default function PublishPage() {
         board: data.dest === "发现" ? "广场" : data.dest,
         kind: "gallery",
         title: data.title, // zod 契约已 trim
-        authorId: me?.id ?? "u1",
+        authorId: me?.id ?? currentOwnerId(),
         authorName: me?.name ?? "朱雀流",
         authorAvatar: me?.avatar ?? COVER_PRESETS[1],
         time: now,
@@ -90,90 +195,112 @@ export default function PublishPage() {
         comments: [],
         featured: data.dest === "发现",
       };
-      const ok = addLocalPost(post);
+      const ok = addLocalPost(post, photoFile); // 批次5⑤：照片随行两步写上传
       if (!ok) {
         toast.show("本机存储失败（隐私模式？），内容未保存", "error");
         return;
       }
       toast.show("发布成功！已置顶显示在首页流中", "success");
       router.push("/");
+    } catch (err) {
+      // 编辑保存失败：保留填写内容，toast 服务端原因（规范 §04.2 错误态约束）
+      toast.show(err instanceof Error ? err.message : "保存失败，请重试", "error");
     } finally {
       busyRef.current = false;
     }
   });
 
+  /* 编辑模式加载中/失败：只渲染状态行（表单未预填前不可提交） */
+  const editLoading = isEdit && !original;
+
   return (
     <>
       <TopBar
-        title="发布笔记"
+        title={isEdit ? "编辑笔记" : "发布笔记"}
         showBack
-        backHref="/"
+        backHref={isEdit && editId ? `/posts/${editId}` : "/"}
       >
-        <Button size="sm" loading={isSubmitting} onClick={() => void onPublish()} style={{ minWidth: 72 }}>
-          发布
+        <Button
+          size="sm"
+          loading={isSubmitting}
+          disabled={editLoading}
+          onClick={() => void onPublish()}
+          style={{ minWidth: 72 }}
+        >
+          {isEdit ? "保存" : "发布"}
         </Button>
       </TopBar>
 
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-        {/* 标题与正文（zod 校验，错误内联展示） */}
-        <div className="lm-col" style={{ gap: 4 }}>
-          <input
-            className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
-            maxLength={40}
-            placeholder="填写标题，让更多人看到你（必填）"
-            aria-label="笔记标题"
-            aria-invalid={Boolean(errors.title)}
-            style={{ fontWeight: 600 }}
-            {...register("title")}
-          />
-          {errors.title ? <span className="lm-field__error">{errors.title.message}</span> : null}
+      {editLoading ? (
+        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+          <p className="lm-meta" style={{ textAlign: "center" }}>{loadError || "加载帖子…"}</p>
         </div>
-        <div className="lm-col" style={{ gap: 4 }}>
-          <textarea
-            className={`lm-textarea ${errors.content ? "lm-input--error" : ""}`}
-            maxLength={1000}
-            rows={6}
-            placeholder="分享你的模型故事… 添加 #话题 会被识别为标签"
-            aria-label="笔记正文"
-            aria-invalid={Boolean(errors.content)}
-            {...register("content")}
-          />
-          {errors.content ? <span className="lm-field__error">{errors.content.message}</span> : null}
-        </div>
-
-        {/* 封面风格（占位体系：渐变 + emoji；接入图片上传后替换） */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          <span className="lm-field__label">封面风格</span>
-          <div className="lm-row" style={{ gap: 10, flexWrap: "wrap" }}>
-            {COVER_PRESETS.map((c, i) => (
-              <button
-                key={i}
-                type="button"
-                aria-label={`封面风格 ${i + 1}`}
-                aria-pressed={i === coverIdx}
-                onClick={() => setValue("coverIdx", i)}
-                style={{
-                  width: 64, height: 64, borderRadius: 12, overflow: "hidden",
-                  border: i === coverIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
-                  cursor: "pointer", padding: 0, background: "none",
-                }}
-              >
-                <Cover cover={c} height={60} emojiSize={26} />
-              </button>
-            ))}
+      ) : (
+        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+          {/* 标题与正文（zod 校验，错误内联展示） */}
+          <div className="lm-col" style={{ gap: 4 }}>
+            <input
+              className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
+              maxLength={40}
+              placeholder="填写标题，让更多人看到你（必填）"
+              aria-label="笔记标题"
+              aria-invalid={Boolean(errors.title)}
+              style={{ fontWeight: 600 }}
+              {...register("title")}
+            />
+            {errors.title ? <span className="lm-field__error">{errors.title.message}</span> : null}
           </div>
-        </section>
+          <div className="lm-col" style={{ gap: 4 }}>
+            <textarea
+              className={`lm-textarea ${errors.content ? "lm-input--error" : ""}`}
+              maxLength={1000}
+              rows={6}
+              placeholder="分享你的模型故事… 添加 #话题 会被识别为标签"
+              aria-label="笔记正文"
+              aria-invalid={Boolean(errors.content)}
+              {...register("content")}
+            />
+            {errors.content ? <span className="lm-field__error">{errors.content.message}</span> : null}
+          </div>
 
-        {/* 发布目标 */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          <span className="lm-field__label">发布到</span>
-          <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />
-        </section>
+          {/* 封面（批次5⑤：复用展柜 CoverPicker——照片上传/dataURL 预览/预设网格
+              一体；选了照片后预设网格隐藏，"改用预设封面"回到网格并丢弃待传文件） */}
+          <CoverPicker
+            coverIndex={coverIdx}
+            customCoverDataUrl={customCoverDataUrl}
+            presets={COVER_PRESETS}
+            label="封面（可上传照片）"
+            onSelectPreset={(i) => setValue("coverIdx", i)}
+            onPickPhoto={onPickPhoto}
+            onClearCustom={() => {
+              setValue("customCoverDataUrl", undefined);
+              setPhotoFile(null); // 清预览同时丢弃待上传文件
+              setClearPhoto(true); // 编辑态若原有照片 → 提交时显式清远程 photo
+            }}
+          />
 
-        <p className="lm-meta" style={{ textAlign: "center" }}>
-          演示版：内容保存在本机浏览器，接入后端后将同步到账号
-        </p>
-      </div>
+          {/* 发布目标 */}
+          <section className="lm-col" style={{ gap: 8 }}>
+            <span className="lm-field__label">{isEdit ? "所属板块" : "发布到"}</span>
+            <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />
+          </section>
+
+          {isEdit ? null : (
+            <p className="lm-meta" style={{ textAlign: "center" }}>
+              演示版：内容保存在本机浏览器，接入后端后将同步到账号
+            </p>
+          )}
+        </div>
+      )}
     </>
+  );
+}
+
+/* useSearchParams 须包 Suspense 边界（静态预渲染时 CSR bailout 约束） */
+export default function PublishPage() {
+  return (
+    <Suspense fallback={null}>
+      <PublishForm />
+    </Suspense>
   );
 }

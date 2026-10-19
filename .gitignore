@@ -5,8 +5,9 @@
 next-env.d.ts
 *.tsbuildinfo
 
-# 环境变量（防止密钥入库）
+# 环境变量（防止密钥入库）；样例文件除外（批次5⑦ 部署形态）
 .env*
+!.env.example
 
 # 系统与编辑器杂项
 .DS_Store
@@ -19,7 +20,12 @@ Thumbs.db
 .shots/edge-profile/
 .shots$name.png
 
-# 本地后端（PocketBase 二进制/数据库/下载包不入库，仅保留初始化脚本）
+# 本地后端：PocketBase 二进制/数据库/下载包不入库；
+# 入库 = setup.mjs（引导脚本）+ pb_migrations/（schema 唯一真相源，v0.3.1 起，翻转原红线§5）
 backend/*
 !backend/setup.mjs
+!backend/pb_migrations/
+!backend/pb_hooks/
+!backend/Dockerfile
+!backend/entrypoint.sh
 backend/pb_data/

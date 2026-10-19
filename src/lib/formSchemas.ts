@@ -68,6 +68,9 @@ export const publishFormSchema = z.object({
   /** 发布目标：发现（广场）或论坛板块名 */
   dest: z.string().min(1, "请选择发布目标"),
   coverIdx: z.number().int().min(0),
+  /** 批次5⑤：用户上传图的 dataURL 预览（编辑态预填既有照片远程 url——img 直吃；
+   *  新选图为 FileReader dataURL。objectURL 不持久，仅当次会话，同 addItem 先例） */
+  customCoverDataUrl: z.string().optional(),
 });
 export type PublishFormValues = z.infer<typeof publishFormSchema>;
 
@@ -76,6 +79,7 @@ export const PUBLISH_DEFAULT: PublishFormValues = {
   content: "",
   dest: "发现",
   coverIdx: 0,
+  customCoverDataUrl: undefined,
 };
 
 /* ---------- 收藏集编辑器（CollectionEditor） ---------- */
@@ -121,4 +125,44 @@ export const SET_FORM_DEFAULT: CollectionSetFormValues = {
   subtitle: "",
   coverIndex: 0,
   blocks: [],
+};
+
+/* ---------- 登录 / 注册（/login，批次2 真实账号体系） ---------- */
+
+export const loginFormSchema = z.object({
+  email: z.string().trim().email("请输入有效的邮箱地址"),
+  password: z.string().min(1, "请输入密码"),
+});
+export type LoginFormValues = z.infer<typeof loginFormSchema>;
+
+export const LOGIN_DEFAULT: LoginFormValues = { email: "", password: "" };
+
+/**
+ * 注册契约：handle 受 PB 偏唯一索引约束（重复 → validation_not_unique，UI 展示"已被占用"）；
+ * 格式（3-20 位小写字母/数字/下划线）在此把关，与 users 迁移注释约定一致。
+ * passwordConfirm 用 refine 交叉校验（不用 preprocess，避免输入类型变 unknown 炸 useForm 泛型，§3.1）。
+ */
+export const registerFormSchema = z
+  .object({
+    email: z.string().trim().email("请输入有效的邮箱地址"),
+    handle: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9_]{3,20}$/, "句柄为 3-20 位小写字母、数字或下划线"),
+    name: z.string().trim().max(30, "昵称不超过 30 字"),
+    password: z.string().min(8, "密码至少 8 位").max(72, "密码不超过 72 位"),
+    passwordConfirm: z.string().min(1, "请再次输入密码"),
+  })
+  .refine((d) => d.password === d.passwordConfirm, {
+    message: "两次输入的密码不一致",
+    path: ["passwordConfirm"],
+  });
+export type RegisterFormValues = z.infer<typeof registerFormSchema>;
+
+export const REGISTER_DEFAULT: RegisterFormValues = {
+  email: "",
+  handle: "",
+  name: "",
+  password: "",
+  passwordConfirm: "",
 };

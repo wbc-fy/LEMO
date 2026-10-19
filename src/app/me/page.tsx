@@ -7,7 +7,8 @@
  * 首版为客户端取数演示；后端接入后改为服务端会话渲染。
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -28,10 +29,11 @@ import {
   type IconProps,
 } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { getCurrentUser } from "@/lib/api";
+import LoginPrompt from "@/features/auth/LoginPrompt";
+import { useAuth } from "@/features/auth/useAuth";
 import { useInteractions } from "@/lib/interactions";
+import { logout } from "@/lib/pocketbase";
 import { formatCount } from "@/lib/utils";
-import type { User } from "@/lib/types";
 
 /** 菜单项定义（集中管理，方便增删）；图标统一为自绘线性 SVG */
 interface MenuItem {
@@ -42,20 +44,21 @@ interface MenuItem {
 }
 
 /** 内容管理组：公开主页与展柜已接通真实路由；我的帖子/草稿箱待后端接入
- *  （无 href，点击走 onMenuClick 的"将在后端接入后开放"演示提示） */
-const CONTENT_MENUS: MenuItem[] = [
-  { icon: IconGlobe, label: "我的公开主页", href: "/u/suzaku" },
+ *  （无 href，点击走 onMenuClick 的"将在后端接入后开放"演示提示）。
+ *  公开主页 href 按当前登录用户 handle 动态生成（不再硬编码 /u/suzaku）。 */
+const contentMenus = (handle: string): MenuItem[] => [
+  { icon: IconGlobe, label: "我的公开主页", href: `/u/${handle}` },
   { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
   { icon: IconFileText, label: "我的帖子" },
   { icon: IconArchive, label: "草稿箱" },
 ];
 
 /** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
- *  关注与粉丝待后端接入（无 href） */
+ *  关注与粉丝批次4 接通真实路由（/me/follows，follows 集合） */
 const SOCIAL_MENUS: MenuItem[] = [
   { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
   { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
-  { icon: IconUsers, label: "关注与粉丝" },
+  { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
   { icon: IconBell, label: "消息通知", href: "/notifications" },
 ];
 
@@ -67,32 +70,25 @@ const SETTING_MENUS: MenuItem[] = [
 ];
 
 export default function MePage() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const router = useRouter();
+  const { user, loggedOut, ready, refresh } = useAuth();
   const [notifyEnabled, setNotifyEnabled] = useState(true); // 演示用通知开关
   const { liked, favorited } = useInteractions();
   const toast = useToast();
-
-  /** 取当前用户资料；先复位错误态，避免重试时旧错误面板闪烁 */
-  const load = () => {
-    setLoadError(false);
-    getCurrentUser()
-      .then(setUser)
-      .catch(() => setLoadError(true));
-  };
-
-  useEffect(load, []);
 
   /** 未接后端的功能统一给出清晰反馈，而不是无响应 */
   const onMenuClick = (item: MenuItem) => {
     if (!item.href) toast.show(`「${item.label}」将在后端接入后开放`, "info");
   };
 
-  /** 退出登录为演示占位：确认对话框文案承诺"草稿保留在本机"（本地优先策略） */
+  /** 退出登录：清 PB 会话（AsyncAuthStore 同步清 localStorage）→ 回首页。
+   *  choice 置 out，ensureSession 不再静默重登演示；确认对话框承诺草稿保留本机（本地优先策略）。 */
   const onLogout = () => {
     // 重要/破坏性操作需确认（规范 §04.2 全局交互约束）
     if (window.confirm("确定退出登录吗？未发布的草稿会保留在本机。")) {
-      toast.show("演示版：退出登录待接入账户系统", "info");
+      logout();
+      toast.show("已退出登录", "success");
+      router.push("/");
     }
   };
 
@@ -136,17 +132,19 @@ export default function MePage() {
     <>
       <TopBar title="我" />
       <div className="lm-page lm-col" style={{ gap: 20, maxWidth: 720 }}>
-        {/* 三态：错误（可重试）→ 骨架（4 行≈资料+两组菜单高度）→ 正文 */}
-        {loadError ? (
-          <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={load} />
-        ) : !user ? (
+        {/* 四态：登出（登录引导）→ 加载（骨架）→ 失败（可重试）→ 正文 */}
+        {loggedOut ? (
+          <LoginPrompt title="登录后查看「我的」" />
+        ) : !ready ? (
           <SkeletonRows count={4} />
+        ) : !user ? (
+          <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
         ) : (
           <>
             {/* 资料区（小红书式：头像 + 昵称 + LEMO号 + 数据行） */}
             <section className="lm-col" style={{ gap: 10 }}>
               <div className="lm-row" style={{ gap: 14 }}>
-                <Link href="/u/suzaku" style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="查看我的公开主页">
+                <Link href={`/u/${user.handle}`} style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="查看我的公开主页">
                   <Cover cover={user.avatar} height={64} emojiSize={30} />
                 </Link>
                 <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
@@ -173,7 +171,7 @@ export default function MePage() {
             </section>
 
             {renderMenu(SOCIAL_MENUS, "互动")}
-            {renderMenu(CONTENT_MENUS, "内容")}
+            {renderMenu(contentMenus(user.handle), "内容")}
 
             {/* 设置区：通知开关（演示本地状态） */}
             <section className="lm-col" style={{ gap: 8 }}>
@@ -218,12 +216,12 @@ export default function MePage() {
 
             {/* 危险色整宽按钮：与「确认对话框」共同构成破坏性操作双保险（§04.2） */}
             <Button variant="danger" block onClick={onLogout}>
-              退出登录（演示）
+              退出登录
             </Button>
 
-            {/* 页脚免责声明：演示版身份，避免用户误以为已有真实账户体系 */}
+            {/* 页脚：标注当前登录身份（真实账号 / 演示账号），账户体系已接入 */}
             <p className="lm-meta" style={{ textAlign: "center" }}>
-              乐模 LEMO · 前端首版演示 · 账户体系待后端接入
+              乐模 LEMO · 已登录：{user.handle}
             </p>
           </>
         )}

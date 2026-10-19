@@ -65,6 +65,11 @@
 
 ### 2.6 临时验证脚本放 %TEMP%，用完即删；正式闸门脚本进 `scripts/`（先例：verify-3d.mjs / shot-routes.mjs）
 
+### 2.7 Next 15 dev 模式 `nextjs-portal` 常驻，存在≠有错
+- **症状**：体检断言 `document.querySelector("nextjs-portal")` 非空即判"有 error overlay" → 永远 FAIL，白白中止全流程
+- **根因**：该 portal 是 dev 徽标（build indicator）容器，dev 模式下**始终**挂载；真实错误看 shadowRoot 内部
+- **对策**：错误判据 = `portal.shadowRoot` 内有 `[data-nextjs-dialog]`，或徽标 `[data-next-badge]` 的 `data-error='true'`；portal 不存在或 `data-error='false'` 都是健康
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
@@ -85,11 +90,17 @@
 
 ### 3.3 质量闸门顺序：`npx tsc --noEmit` → `npm run build` → 浏览器验证（先体检）
 
+### 3.4 `z.preprocess(null→undefined)` 外面套 `.optional()` = 整行静默丢弃（zod v4 实证）
+- **症状**：远程行 parseRows 全灭但不报错（坏行静默丢弃）；帖子详情 notFound、远程数据"消失"，而本地副本照常显示——被本地优先合并掩盖数月
+- **根因**：外层 ZodOptional 只对**原始输入 undefined** 短路；输入 null 会先进 preprocess 变 undefined 再交给内层 schema，内层非 optional → `expected array, received undefined` → 整行 safeParse 失败
+- **对策**：optional 包在 preprocess **内层**：`z.preprocess(fn, s.optional())`（本项目收口 schemas.ts 的 json() helper，单点修复全局生效）；先例字段 linkedSetIds/buildLog/skippedStepIds/stepOrder/authorAvatar（序列化器恒写 null）
+- **验证教训**：数据链路必须直打"纯远程读取"路径（干净 profile 无本地副本 + 服务端渲染页），只看客户端合并结果会漏掉解析层全灭
+
 ---
 
 ## 四、数据链路 checklist（新增/修改字段必走全程）
 
-改一个藏品字段（先例：v0.3.0 的 `price`），以下每一站都要落：
+改一个藏品字段（先例：v0.3.0 的 `price`），以下每一站都要落（**v0.3.1 起 schema 只走迁移，原 setup.mjs 站移除，12 站→11 站**）：
 
 1. `src/lib/types.ts` —— 类型契约（唯一真相源）
 2. `src/lib/config.ts` —— meta / filters / storageKeys（存储键契约也在这）
@@ -100,14 +111,16 @@
 7. `src/lib/mock/*.ts` —— mock 数据补齐（新字段给梯度值，便于演示排序/筛选）
 8. `src/lib/api/core.ts` —— serialize 序列化（可选字段 PB null/"" 兜底；legacyId 约定）
 9. `src/lib/api/*.ts` —— **localStorage 直读行不经 zod**，需手动过归一化函数
-10. `backend/setup.mjs` —— 全新环境集合定义
-11. `backend/pb_migrations/<ts>_xxx.js` —— 存量环境迁移（serve 启动自动执行）
-12. `CHANGELOG.md` —— 顶部加版本小节
+10. `backend/pb_migrations/<ts>_xxx.js` —— **schema 唯一真相源**（serve 启动自动执行；幂等模板见 1792315527 / 1792343518）
+11. `CHANGELOG.md` —— 顶部加版本小节
+
+> v0.3.1 起 setup.mjs 降级为引导（superuser 前置 + 演示账号 + 集合存在性校验），**不再定义集合 schema**。仅当新字段需要演示账号带种子值时，才顺带改 setup.mjs 的 demo 创建体。
 
 配套细节坑：
 - **时间格式混排**：mock 用 `+08:00`、运行时新增用 `Z` 后缀 → 排序比较必须 `new Date(x).getTime()`，字符串直比会错
 - **枚举值迁移**：旧值映射规则只写一处（schemas.ts），所有消费点（zod 入口 / api 直读 / hook 合并回落 / 表单草稿恢复）统一调用，漏一处就是脏数据入口
-- PocketBase JSVM API **以 `backend/pb_data/types.d.ts` 为准**（NumberField/SelectField 构造器、findRecordsByFilter、app.save 都在），别凭记忆写迁移
+- PocketBase JSVM API **以 `backend/pb_data/types.d.ts` 为准**（NumberField/SelectField 构造器、findRecordsByFilter、app.save 都在），别凭记忆写迁移；类名是 **JSONField（全大写）不是 JsonField**，凭记忆写会 ReferenceError
+- **只改 setup.mjs 不改迁移（漏站 11）→ 存量库静默丢字段**：setup.mjs 集合级跳过（"已存在，跳过"），存量环境永远补不上新列；PocketBase 对不存在字段的写入**不报错、直接丢弃**，前端以为存了其实没存（先例：M5-B 的 build_sessions.layout/stepOrder）。判据=新库正常、老库该字段读回恒 null/缺省；对策=补一条幂等 update 迁移（照 `1792315527_update_owned_models.js` 模板：getByName try/catch 判存在 → fields.add → app.save），serve 启动自动应用
 
 ---
 
@@ -118,12 +131,18 @@
 3. 内联 `node -e "..."` 多层转义极易翻车 → **写临时 .mjs 文件跑**（放 %TEMP%）
 4. curl `-w` 输出里的 `$var` 可能被 MSYS 路径转换显示成 `E:/Git/...`——显示问题，以 HTTP 状态码为准
 5. `powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=<pid>').CommandLine"` 是确认进程身份的标准手段（杀进程前必查，防误杀用户自己的浏览器/服务）
+6. **npm scripts 在 Windows 走 cmd.exe，命令位的正斜杠路径会炸**：
+   - 症状：`"pb:serve": "backend/pocketbase.exe serve"` → `'backend' 不是内部或外部命令`（cmd 把 `/pocketbase.exe` 当开关，程序名只剩 `backend`）
+   - 根因：npm 在 Windows 的 script-shell 默认 cmd.exe（与你的交互 shell 无关，Git Bash 里 `npm run` 也走 cmd）；cmd 命令位的 `/` = 开关前缀
+   - 对策：**命令位路径用反斜杠** `backend\\pocketbase.exe`（JSON 里双写）；但**参数位**的路径正斜杠没事（如 `node backend/setup.mjs`，node 自己解析 `/`），只有"被执行的程序路径"需要反斜杠
+   - 判据：脚本第一个 token 是带路径的可执行文件 → 反斜杠；是 PATH 里的裸命令（node/next/tsc）→ 无所谓
+7. **`core.autocrlf=true` 会毒化入库的 shell 脚本**（批次5⑦ 部署实证）：本机 git 检出时把 LF 转 CRLF → 容器内 `#!/bin/sh\r` 直接解释器找不到/语法错。**对策**：`.gitattributes` 加 `*.sh text eol=lf`（入库强制 LF）；写完用 `od -c entrypoint.sh | head -2` 核实无 `\r`
 
 ---
 
 ## 六、仓库约定（别破坏）
 
-1. `.gitignore`：`backend/*` 全忽略、仅白名单 `!backend/setup.mjs`、`backend/pb_data/` 忽略 → **新增迁移/后端文件不出现在 git status 是约定，不是遗漏**
+1. `.gitignore`：`backend/*` 忽略，白名单 `!backend/setup.mjs`（引导）+ `!backend/pb_migrations/`（schema 唯一真相源，**v0.3.1 翻转**）；exe/pb_data/pb.zip 仍忽略（二进制不入库，符合红线§5 原意）→ **迁移 .js 现在会出现在 git status，应随改动一起提交**；pb_data/exe/pb.zip 不出现仍是约定
 2. 版本号：`package.json` version 不动，版本记录只写 `CHANGELOG.md` 顶部小节
 3. `docs/` 是归档设计文档（docx），不回改历史内容；本文档（LESSONS.md）是唯一活文档
 4. 浏览器 profile / 截图等临时敏感数据严禁入库（v0.1.0 曾清理过 2,393 个文件的 edge-profile，教训在前）
@@ -137,7 +156,63 @@
 2. 长验证脚本运行前，把前置依赖（服务器状态 / 浏览器实例 / 端口 / localStorage 清洁度）写成 checklist 逐项确认，任何一项存疑先体检
 3. 排查心法：**先问"环境坏了还是代码坏了"**——判据：SSR 正常 + 全部交互死 = 环境层；单一交互死 + 其余正常 = 代码层
 4. 误诊超过两轮就停下来换诊断层级（本次教训：产品层 → 事件层 → 网络层，早两层就是答案）
+5. **REST 测试脚本报 400「缺字段」先自查请求再怀疑服务端**（批次5 实证）：helper 里 `{ headers: {...merged}, ...opt }` 的 spread 顺序让 `opt.headers`（只带 Authorization）**整体覆盖** merged headers → Content-Type 丢失 → PB 不解析 JSON body → 报"缺少 legacyId"，症状酷似钩子 bug。对策：headers 只在一处组装；诡异 400 先打印实际发出的 headers/body
 
 ---
 
-*创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。*
+## 八、PocketBase 后端（批次1-4 后端构建实录）
+
+1. **建集合不会自动补 `created`/`updated`**（致命·静默降级）：
+   - 症状：任何 `sort=created`/`-created`/`-updated` 的 list 请求返 400「Something went wrong」；api 层 `listRows` 抛错被 `catch` 吞掉 → **静默回落 mock**（远程帖从未并入列表、migrateAndPull 拉取失效，长期被 mock 垫底掩盖）
+   - 根因：`new Collection({fields:[{name,type}]})` 最小范式与 setup.mjs REST 建集合都只自动补 `id`，**不补 autodate 时间戳字段**
+   - 对策：迁移里 `col.fields.add(new AutodateField({name:"created",onCreate:true,onUpdate:false}))`（updated 再 `onUpdate:true`）；用 `col.fields.fieldNames().indexOf(...)` 判断幂等。见 `1792343524_add_autodate_fields.js`
+2. **规则拒绝的状态码分三类**（实证，别一律断言 403）：
+   - `create` 规则拒绝（匿名写 auth-required 集合）→ **400**「Failed to create record.」（data 空，非字段校验错）
+   - `update`/`delete`/`view` 记录级拒绝（非属主改删他人行）→ **404**（防存在性泄露/enumeration oracle）
+   - `list` 级拒绝 / 鉴权失败 → **403 / 401**
+   - 验证脚本判"被拒"要接受 400/401/403/404 四者；判"放行"才用精确 200/204
+3. **最小 Collection 范式可用**（types.d.ts L397-416 为准）：`new Collection({type:"base",name,listRule,viewRule,createRule,updateRule,deleteRule,fields:[{name,type,required?}],indexes:["CREATE INDEX ..."]})` → `app.save(collection)`；PB 自动补 `id` 系统字段与各 field 的 id。但**时间戳要自己加**（见坑1）
+4. **JSVM 数据 API**（别凭记忆，查 `pb_data/types.d.ts`）：`app.findAuthRecordByEmail("users",email)`（查无抛错）、`app.findRecordsByFilter(coll,filter,sort,limit,offset)`→`Array<Record|undefined>`、`record.set(k,v)`+`app.save(record)`、`app.findCollectionByNameOrId(name)`；迁移在规则豁免下运行（可改任意行）
+5. **emailVisibility 默认 false**：users 放开 list/view 为 `""`（公开资料）后，email 仍对匿名/非本人隐藏（REST 实证：匿名查 users 响应无 email 字段）——公开主页与隐私可兼得，无需额外规则
+6. **REST 集合响应的字段属性是平铺形状**（v0.40 实证）：
+   - 症状：验证脚本断言 `f.options.maxSize` 取到 null，photo 字段"看起来"没建出来（但上传/直链/mime 拒绝等功能项全过）——差点误诊为迁移失败
+   - 根因：`GET /api/collections/<name>` 的 `fields[]` 每项属性直接平铺（`f.maxSize`/`f.mimeTypes`/`f.maxSelect`），`options` 包装是 v0.22 旧 schema API 的形状；`new FileField({...})` 构造同样是平铺键（`Partial<core.FileField>`）
+   - 对策：按平铺读；**断言形状存疑先 curl 打印真实响应再写断言**（功能过 + schema 断言挂 = 十有八九是断言读错了形状）
+7. **文件上传：两步写范式 + getURL 三要点**（批次3④ 实证 19/19 全过）：
+   - SDK `create/update` 的 bodyParams 接受 FormData（es.d.ts 实证），但**别全字段 multipart**：json/number/null 需手工转字符串，PB 绑定器边角行为多。两步写：数据行走 JSON（复用既有序列化器）→ photo-only FormData 单独 PATCH（只触一个 file 字段，零歧义）
+   - 单文件字段（maxSelect≤1）= 替换语义：二次上传换文件名、PB 自动删旧文件（旧直链 404 实证）
+   - `pb.files.getURL(record, filename)`（getUrl 已废弃）需要 `record.id + collectionId/collectionName` → 必须用 **zod 解析前的原始行**（parseRow 后这些键已被剥掉）；protected=false 时直链免 token
+   - 前端视图字段 `CoverStyle.url` 不入库（serializeOwnedModel 剔除）：图片唯一真相源 = photo 字段，读取时派生回填，防服务器地址变更后 cover 列留死链
+   - **清空文件字段 = `PATCH {photo: null}`**（批次5 REST 行为验证实证：上传→null→photo=""，文件同删）；`{photo: ""}` 亦可但 null 语义最明确
+8. **JSVM pb_hooks 四铁律**（批次4 探针实证，全是静默失效型）：
+   - **handler 隔离作用域**：同文件顶层 `function`/`globalThis` 赋值在 handler 运行期一律 `ReferenceError`（handler 被重编译进隔离上下文，探针四策略仅"handler 体内闭包"存活）；且 handler 抛错 → 源 API 请求 **400 整体回滚**（一个通知 bug 能把点赞/评论全炸成 400）。对策：handler 完全自包含内联辅助逻辑 + 整体 try/catch 吞错只 console.log（副作用失败不回滚本体）
+   - **同 (事件, 集合tag) 全局仅第一个注册生效**：第二个静默失效、零日志（counters 与 notifier 同时注册 CreateSuccess×user_interactions → 点赞通知从未触发）。对策：pb_hooks 按"事件源"组织文件（一集合的事件只在一个文件注册），新增前先 grep 全部钩子文件查冲突
+   - **改钩子必须手动重启 serve**：普通 serve 对文件变更只打日志 "please restart the app manually"（--dev 才自动重载）；serve 启动后才新建的 pb_hooks 目录整个不被加载（路由 404、钩子不触发、无任何报错）。对策：动完钩子 TaskStop→netstat 复查→重启
+   - **handler 必须 `e.next()` 续链**（致命·静默，批次4 唯一 CDP 失败真凶）：`RecordEvent extends hook.Event`，`next()` 语义="调用链上下一个 handler"（types.d.ts L20311）；PocketBase 核心的 realtime 广播 handler 就挂在**同一条 `onRecord*Success` 链的后续位置**。JSVM handler 不调 `e.next()`（含任意早退 `return` 分支）→ 链在此截断 → **该集合的 CREATE/DELETE 事件永不广播**，realtime 订阅端收不到、零报错零日志。误诊陷阱：现象酷似"注册了 create 钩子就抑制本集合广播"——实测有钩子的 comments/follows/user_interactions create 全部收不到，无钩子的 posts 正常，钩子内 `app.save(别的集合)` 也正常广播（那是另一条链），一度被当成 PB 的固有行为。**对策**：每个 handler 结尾统一 `finally { e.next() }`（JS 语义保证 finally 在 return 生效前必执行，覆盖所有早退路径）；实证修复前 comments create 零广播、修复后 2/2 收到（CDP 27/27）。
+9. **JSVM Record/规则细节**（别凭记忆，types.d.ts 为准；探针脚本一次性验证最省时）：
+   - `record.getNumber` **不存在**（那是 SDK 方法名）→ `getInt/getFloat`；症状 `TypeError: Object has no member`
+   - `record.get("json列")` 返回**字节数组**（stringify 得 `[123,34,...]`），直接 set 给另一 json 列会存坏形状 → 用 `record.publicExport()`（返回 dict）取干净对象搬运
+   - 规则 `ownerId = @request.auth.id` 对**匿名**解析成空串普通过滤（200 + 匹配 ownerId="" 的行，不是 403）→"必须登录"要显式 `@request.auth.id != '' &&` 前置
+   - 注册响应**不回显 email**（emailVisibility=false）→ 后续 auth-with-password 的 identity 用本地变量；**Git Bash curl 发中文 body 编码损坏**（服务端报 `jsontext: invalid UTF-8`）→ 验证脚本一律 node fetch（curl 只发纯 ASCII）
+10. **Node 独立探针脚本（realtime/SSE 类）两个环境坑**（批次4 排查 realtime 时踩）：
+   - **ESM 绝对路径导入必须加 `file:///` 前缀**：`import PocketBase from "E:/LEMO/node_modules/pocketbase/dist/pocketbase.es.mjs"` 在 Windows node 报 `ERR_UNSUPPORTED_ESM_URL_SCHEME` → 写成 `import PocketBase from "file:///E:/LEMO/node_modules/pocketbase/dist/pocketbase.es.mjs"`
+   - **node v24 无全局 `EventSource`**：PB SDK 的 realtime 订阅依赖它，直接跑报 `ReferenceError: EventSource is not defined` → 用 `node --experimental-eventsource probe.mjs` 启动（启动时的 `ExperimentalWarning`/`UNDICI-ES` 是噪音，grep 过滤掉）；脚本结尾必 `process.exit()` 否则 SSE 连接挂住不退出
+   - 排查 realtime 广播最省时法：写独立 SDK 订阅探针（订阅→建事件→打印 action），比在浏览器里猜快得多；42KB 压缩源报错刷屏时 `tail -c 1200 <持久化输出文件>` 取真错误
+11. **`new Collection({fields:[...]})` 构造器会静默丢字段类实例**（批次5 建 orgs 迁移踩）：
+    - 症状：构造参数里 `fields: [new SelectField({...}), ...]` 存库后变纯对象/字段缺失，无报错
+    - 根因：JSVM 构造器把 fields 数组元素按 plain object 反序列化，类实例被剥成 `{name,type,...}` 死数据
+    - 对策：**构造器里 fields 全用 plain object**（`{name,type,required?,values?}`），需要类实例能力的字段（Autodate/File/Select 的 options 细节）在构造后 `col.fields.add(new AutodateField({...}))` 追加（1792441600 已示范，1792528000 沿用）；建完 `app.save(col)` 后必 curl `GET /api/collections/<name>` 核对 fields 真形状（§八.6 平铺）
+12. **required text 列拒绝空串种子**（批次5 内容种子踩，16 连败）：
+    - 症状：迁移灌 mock 评论 `authorId: ""` → `GoError: authorId: cannot be blank`，整批迁移回滚
+    - 根因：required 校验对 text 列 = 非空串（PB 语义），mock 数据的"无作者"占位空串过不了
+    - 对策：哨兵值 `authorId: "seed"`——永不匹配真实 15 位 PB id、也不匹配匿名空串 → 规则 `authorId=@request.auth.id` 天然无人能改删种子行（纵深防御），通知/守卫逻辑对 "seed" 显式跳过
+13. **迁移重放模式：已应用的迁移发现有 bug**（种子半失败/数据错）：
+    - **直接改原迁移文件**（它仍是 fresh 环境的唯一真相源），然后 `echo y | pocketbase migrate down N` + `migrate up` 重放（down 有交互确认必须管道喂 y；down 设计成幂等可重入）
+    - 别追加"修复迁移"文件——两份种子迁移=漂移的开始；重放后核对行数分布（node:sqlite 直查 `backend/pb_data/data.db` 最快）
+14. **Docker 构建两坑**（批次5⑦ 本机实证，全是"看起来能构建"型）：
+    - **CLI 存在 ≠ daemon 运行**：Docker Desktop 没起时 `docker compose build` 输出 npipe 连接失败**但外层 exit 0**（compose 包装层吞码）→ 后台任务"成功"通知是假象，**必须 tail 日志找 `Built`/`ERROR` 字样**；daemon 可 `cmd //c start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"` 拉起（就绪轮询 `docker info`）
+    - **`# syntax=docker/dockerfile:1` 指令绕过 registry mirror 直连 docker.io**：受限网络下必炸（failed to fetch anonymous token）→ 删掉该行（Docker 29 内置 frontend 语法全够用）；docker.io 整体不可达时基础镜像走可达 mirror 拉取重打标签：`docker pull docker.m.daocloud.io/library/node:22-alpine && docker tag … node:22-alpine`（mirror 探活：`curl https://<mirror>/v2/` 回 401 = 正常应答）
+
+---
+
+*创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*

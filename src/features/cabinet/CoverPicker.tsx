@@ -14,9 +14,12 @@ import type { CoverStyle } from "@/lib/types";
 interface CoverPickerProps {
   coverIndex: number;
   /** 用户自选照片的 dataURL；存在时隐藏预设网格并显示照片预览。
-   *  注意 dataURL 为内存放大形态（base64 ≈ 原文件 1.37 倍），故限制 5MB 源文件 */
+   *  注意 dataURL 为内存放大形态（base64 ≈ 原文件 1.37 倍），故限制 5MB 源文件。
+   *  批次5⑤：编辑态也接受远程照片 url（img src 通吃两种形态，发布页预填先例） */
   customCoverDataUrl?: string;
   presets: CoverStyle[];
+  /** 区块标题（AddItemSheet 步骤编号"①"语境默认值；发布页无步骤编号，传"封面"） */
+  label?: string;
   onSelectPreset: (index: number) => void;
   onPickPhoto: (file?: File | null) => void;
   onClearCustom: () => void;
@@ -26,19 +29,20 @@ export default function CoverPicker({
   coverIndex,
   customCoverDataUrl,
   presets,
+  label = "① 拍照 / 选择照片",
   onSelectPreset,
   onPickPhoto,
   onClearCustom,
 }: CoverPickerProps) {
   return (
     <section className="lm-col" style={{ gap: 8 }}>
-      <span className="lm-field__label">① 拍照 / 选择照片</span>
+      <span className="lm-field__label">{label}</span>
       {/* ---- 主预览 + 相册入口 ---- */}
       <div className="lm-row" style={{ gap: 12 }}>
         <div style={{ width: 84, flex: "none", borderRadius: 12, overflow: "hidden" }}>
           {customCoverDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={customCoverDataUrl} alt="藏品照片预览" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
+            <img src={customCoverDataUrl} alt="封面照片预览" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
           ) : (
             <Cover cover={presets[coverIndex % presets.length]} ratio="1-1" emojiSize={30} />
           )}

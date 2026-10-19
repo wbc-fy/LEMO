@@ -4,21 +4,27 @@
  *   本文件的 mock 回落 / 远程查询 / 序列化 / 写穿原语。先沉底是防循环依赖的
  *   先决步骤（migrateAndPull 用到全部 5 个序列化器，放域文件则 core→域 = 循环）。
  * 职责：delay/mockReturn/result（mock 回落兜底）、Row/q/withId/mergeById/rk/
- *   listRows/rowByLegacyId（远程查询原语）、序列化器 ×5（前端类型 → PB 行）、
- *   remoteBoot（探测 → 登录 → 迁移/拉取）、upsertSession/syncInteraction（写穿原语）。
+ *   listRows/rowByLegacyId（远程查询原语）、derivePhotoUrl/uploadPhoto（photo
+ *   文件字段原语，批次5⑤ 沉底：posts/cabinet 两域共用且域间禁止互 import）、
+ *   mapUserRow（users 行 → User 共享映射，
+ *   批次4 沉底：users/follows 两域共用且域间禁止互 import）、序列化器 ×5
+ *   （前端类型 → PB 行）、remoteBoot（探测 → 登录 → 迁移/拉取）、
+ *   upsertSession/syncInteraction（写穿原语）。
  * 不管什么：任何域业务函数（见各域文件）；公开面仅 remoteBoot —— 本文件其余
  *   导出均为"包内导出"供域文件 import，index.ts 不 re-export（内部工具不泄入公开面）。
  * 防循环规则：本文件只 import config/mock/pocketbase/schemas/types/utils 六个叶子。
  */
 import { apiConfig, buildConfig, storageKeys } from "../config";
-import { CURRENT_USER_ID } from "../mock";
-import { ensureSession, isServer, pb, remoteAvailable } from "../pocketbase";
+import { CURRENT_USER_ID, findUserByHandle } from "../mock";
+import { ensureSession, isServer, pb, remoteAvailable, sessionHandle, sessionUserId } from "../pocketbase";
 import { buildSessionSchema, parseRows } from "../schemas";
 import type {
   BuildSessionState,
   CollectionSet,
+  CoverStyle,
   OwnedModel,
   Post,
+  User,
   VirtualCollectible,
 } from "../types";
 import { storageGet, storageSet } from "../utils";
@@ -100,19 +106,117 @@ async function rowByLegacyId(
   }
 }
 
+/**
+ * 批次5⑤：photo 文件字段 → 绝对 URL 派生（posts/virtual_collectibles/owned_models
+ * 三集合共用）。⚠️ 必须从原始行取 filename——zod 解析后的对象已把 photo 等
+ * 契约外列剥掉（cabinet.ts getOwnedModels 批次3 先例）；getURL 需要行的
+ * collectionId/id，同样只能来自原始行。无照片/派生失败返回空串（封面回落渐变）。
+ */
+function derivePhotoUrl(row: Row): string {
+  try {
+    const filename = typeof row.photo === "string" ? row.photo : "";
+    if (!filename) return "";
+    return pb().files.getURL(row, filename);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 批次3④ 首创（cabinet.ts），批次5⑤ 沉底共享（posts 发布传图 / 虚拟收藏换封面）。
+ * 上传 photo 文件字段（两步写：数据行走 JSON、文件单独 multipart PATCH）。
+ * 为什么两步：JSON 路径类型语义已被序列化器验证；全字段 multipart 需把 json/number/
+ * null 手工转字符串，PB 绑定器边角行为多。photo-only FormData 只触一个 file 字段，
+ * 零歧义。单文件字段替换即覆盖（PB 自动删旧图）。
+ * 失败返回 null（主记录已保存成功，封面回落渐变占位——静默降级不打断入库流程）。
+ */
+async function uploadPhoto(
+  collection: string,
+  recordId: string,
+  file: File
+): Promise<{ url: string } | null> {
+  try {
+    const fd = new FormData();
+    fd.append("photo", file, file.name || `cover_${Date.now()}.jpg`);
+    const row = await pb()
+      .collection(collection)
+      .update<{ id: string; photo?: unknown }>(recordId, fd);
+    const filename = typeof row?.photo === "string" ? row.photo : "";
+    if (!filename) return null;
+    return { url: pb().files.getURL(row, filename) };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- 共享映射：PB users 行 → 前端 User（批次4 沉底） ---------- */
+/* 为什么放 core：users.mapRecordToUser 与 follows.getFollowUsers 都需要同一份
+   行映射，而域文件间禁止互相 import（防循环规则②）→ 与序列化器 ×5 同类，
+   共享原语一律沉底内核。真实 stats 由 users.getUserStats 异步补齐（批次4），
+   本映射只给同步骨架（列表场景不需要 stats 真值）。 */
+
+/** 缺省头像样式（avatarStyle 缺失/非法时兜底，避免 Cover 组件拿到坏值） */
+const FALLBACK_AVATAR: CoverStyle = { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🦅" };
+
+/** 空 stats（远程统计不可用时按 0 诚实展示） */
+const EMPTY_STATS: User["stats"] = {
+  collections: 0, virtual: 0, sets: 0, posts: 0, following: 0, followers: 0,
+};
+
+/** PB users 行 → User（同步）：id/handle/name/bio/verified 直取；avatar 校验
+ *  avatarStyle 形状；stats 对已知 handle（demo/种子）借用 mock 值垫底，其余 0。 */
+function mapUserRow(rec: Row): User {
+  const handle = typeof rec.handle === "string" ? rec.handle : "";
+  const style = rec.avatarStyle as CoverStyle | undefined;
+  const avatar =
+    style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
+  const mockMatch = handle ? findUserByHandle(handle) : undefined;
+  return {
+    id: String(rec.id ?? ""),
+    handle,
+    name: typeof rec.name === "string" && rec.name ? rec.name : handle,
+    avatar,
+    bio: typeof rec.bio === "string" && rec.bio ? rec.bio : undefined,
+    verified: Boolean(rec.verified),
+    stats: mockMatch?.stats ?? EMPTY_STATS,
+  };
+}
+
+/* ---------- 身份：当前归属 ID（Phase 2 会话收口） ---------- */
+
+/**
+ * 当前归属 ID 的统一出口：有 PB 会话 → 真实用户 ID；mock 模式/未登录 → 演示身份 "u1"。
+ * 所有"我的数据"写入（序列化器 ownerId/authorId）与按归属查询一律经此，
+ * 换账号体系只此一处（原 serializeSession 注释的"唯一改动点"上移到这里）。
+ */
+export function currentOwnerId(): string {
+  return sessionUserId() ?? CURRENT_USER_ID;
+}
+
+/** 当前会话 handle（收藏集 ownerHandle 用）；无会话回落演示 handle "suzaku" */
+function currentOwnerHandle(fallback: string): string {
+  return sessionHandle() ?? fallback;
+}
+
 /* ---------- 序列化：前端类型 → PB 行 ---------- */
 /* 约定：可选字段一律补默认值（空串/空数组/0/true），PB 列不接受 undefined；
-   legacyId 恒为前端稳定 ID，读取端经 withId 映射回 id（规范 §04.2）。 */
+   legacyId 恒为前端稳定 ID，读取端经 withId 映射回 id（规范 §04.2）。
+   归属字段（ownerId/authorId/ownerHandle）一律盖当前会话身份（currentOwnerId），
+   不信任传入对象的值——保证"我的数据"恒归当前登录用户，且一次性迁移的存量
+   localStorage 行（ownerId 曾是 u1）也在写穿时重新归属到会话 ID。 */
 
-/** 实体藏品 → PB 行：brand/note 空串兜底、boxes 默认 1、price/progress/buildLog 允许 null */
+/** 实体藏品 → PB 行：brand/note 空串兜底、boxes 默认 1、price/progress/buildLog 允许 null。
+ *  批次3④：cover 列剔除 url —— 图片唯一真相源是 photo 文件字段（读取时 getURL 派生），
+ *  url 入库会在服务器地址变化后变成陈旧死链。 */
 function serializeOwnedModel(m: OwnedModel): Row {
+  const { url: _coverUrl, ...cover } = m.cover ?? { gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] };
   return {
     legacyId: m.id,
-    ownerId: m.ownerId,
+    ownerId: currentOwnerId(),
     modelName: m.modelName,
     brand: m.brand ?? "",
     status: m.status,
-    cover: m.cover,
+    cover,
     addedAt: m.addedAt,
     boxes: m.boxes ?? 1,
     price: m.price ?? null,
@@ -122,16 +226,19 @@ function serializeOwnedModel(m: OwnedModel): Row {
   };
 }
 
-/** 虚拟收藏 → PB 行：achievementIds 默认空数组（成就为可选挂载） */
+/** 虚拟收藏 → PB 行：achievementIds 默认空数组（成就为可选挂载）。
+ *  批次5⑤：cover 列剔除 url——图片唯一真相源是 photo 文件字段（对齐
+ *  serializeOwnedModel 批次3④；此前漏剥属不一致，url 入库会变陈旧死链）。 */
 function serializeVirtual(v: VirtualCollectible): Row {
+  const { url: _coverUrl, ...cover } = v.cover ?? { gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] };
   return {
     legacyId: v.id,
-    ownerId: v.ownerId,
+    ownerId: currentOwnerId(),
     modelName: v.modelName,
     modelId: v.modelId,
     mode: v.mode,
     completedAt: v.completedAt,
-    cover: v.cover,
+    cover,
     achievementIds: v.achievementIds ?? [],
   };
 }
@@ -140,8 +247,8 @@ function serializeVirtual(v: VirtualCollectible): Row {
 function serializeSet(s: CollectionSet): Row {
   return {
     legacyId: s.id,
-    ownerId: s.ownerId,
-    ownerHandle: s.ownerHandle,
+    ownerId: currentOwnerId(),
+    ownerHandle: currentOwnerHandle(s.ownerHandle),
     title: s.title,
     subtitle: s.subtitle ?? "",
     cover: s.cover,
@@ -151,14 +258,16 @@ function serializeSet(s: CollectionSet): Row {
   };
 }
 
-/** 帖子 → PB 行：计数默认 0、数组默认空、广告与关联字段默认空值（§08.2 标识不丢） */
+/** 帖子 → PB 行：计数默认 0、数组默认空、广告与关联字段默认空值（§08.2 标识不丢）。
+ *  批次5⑤：covers 逐元素剔除 url——图片唯一真相源是 photo 文件字段（读取端
+ *  derivePhotoUrl 派生回填 covers[0].url；url 入库会在服务器地址变化后变陈旧死链）。 */
 function serializePost(p: Post): Row {
   return {
     legacyId: p.id,
     board: p.board,
     kind: p.kind,
     title: p.title,
-    authorId: p.authorId,
+    authorId: currentOwnerId(),
     authorName: p.authorName,
     authorAvatar: p.authorAvatar,
     time: p.time,
@@ -166,7 +275,7 @@ function serializePost(p: Post): Row {
     likes: p.likes ?? 0,
     views: p.views ?? 0,
     excerpt: p.excerpt ?? "",
-    covers: p.covers ?? [],
+    covers: (p.covers ?? []).map(({ url: _u, ...c }) => c),
     tags: p.tags ?? [],
     comments: p.comments ?? [],
     isAd: p.isAd ?? false,
@@ -177,10 +286,31 @@ function serializePost(p: Post): Row {
   };
 }
 
-/** 会话 → PB 行：ownerId 恒演示身份（服务端按此列区分设备归属，换账号体系时唯一改动点） */
+/** 评论 → PB 行（批次3 独立集合）：authorId 盖当前会话身份（服务端隔离键，
+ *  update/delete 规则 authorId=@request.auth.id 据此放行本人）；legacyId 为前端稳定 id。 */
+function serializeComment(c: {
+  id: string;
+  postId: string;
+  authorName: string;
+  authorAvatar?: CoverStyle;
+  text: string;
+  time: string;
+}): Row {
+  return {
+    legacyId: c.id,
+    postId: c.postId,
+    authorId: currentOwnerId(),
+    authorName: c.authorName,
+    authorAvatar: c.authorAvatar ?? null,
+    text: c.text,
+    time: c.time,
+  };
+}
+
+/** 会话 → PB 行：ownerId 盖当前会话身份（服务端按此列区分设备归属） */
 function serializeSession(s: BuildSessionState): Row {
   return {
-    ownerId: CURRENT_USER_ID,
+    ownerId: currentOwnerId(),
     modelId: s.modelId,
     stepIndex: s.stepIndex,
     speed: s.speed,
@@ -200,8 +330,9 @@ const MIGRATION_KEY = "lemo.migrated.v1";
 let bootPromise: Promise<boolean> | null = null;
 
 /**
- * 远程启动（幂等，可被任意 API 调用触发）：
- *   健康探测 → 演示账号登录 → 客户端一次性迁移 + 拉取其他设备数据。
+ * 远程启动（幂等，可被任意 API 调用触发）：健康探测 → 进入远程模式。
+ * 读不依赖会话（公开数据匿名可读，登出态也能浏览广场/帖子/公开主页）；
+ * 仅客户端在有会话时做一次性迁移 + 拉取（需要归属身份），服务端不碰会话防 SSR 单例污染。
  * 返回是否进入远程模式；失败不缓存（下次调用重新探测，后端晚启动也能自动接入）。
  */
 export function remoteBoot(force = false): Promise<boolean> {
@@ -209,8 +340,12 @@ export function remoteBoot(force = false): Promise<boolean> {
     bootPromise = (async () => {
       try {
         if (!(await remoteAvailable(force))) return false;
-        if (!(await ensureSession())) return false;
-        if (!isServer()) await migrateAndPull();
+        if (!isServer()) {
+          // 客户端：确保会话（首访自动演示登录 / 真实账号复用持久化；登出态返回 null），
+          // 有会话才迁移+拉取（写/归属相关一律需要身份）
+          await ensureSession();
+          if (sessionUserId()) await migrateAndPull();
+        }
         return true;
       } catch {
         return false;
@@ -223,18 +358,32 @@ export function remoteBoot(force = false): Promise<boolean> {
   return bootPromise;
 }
 
-/** 会话写穿：按 ownerId+modelId upsert（失败静默，本地副本仍在） */
+/** 会话写穿：按 ownerId+modelId upsert（失败静默，本地副本仍在）。
+ *  批次5④：build_sessions 已加 UNIQUE(ownerId,modelId)（迁移 1792528004）——
+ *  get-then-create 非原子，并发双写（多标签页/fire-and-forget）都查无行同去
+ *  create 时输家撞 400 → 重查转 update 重试一次（幂等收敛，照 toggleFollow 先例）。 */
 export async function upsertSession(state: BuildSessionState): Promise<void> {
+  const filter = `ownerId=${q(currentOwnerId())} && modelId=${q(state.modelId)}`;
   try {
     const data = serializeSession(state);
     const existing = await pb()
       .collection("build_sessions")
-      .getFirstListItem<Row & { id: string }>(`ownerId=${q(CURRENT_USER_ID)} && modelId=${q(state.modelId)}`, {
-        requestKey: rk(),
-      })
+      .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
       .catch(() => null);
-    if (existing) await pb().collection("build_sessions").update(existing.id, data);
-    else await pb().collection("build_sessions").create(data);
+    if (existing) {
+      await pb().collection("build_sessions").update(existing.id, data);
+    } else {
+      try {
+        await pb().collection("build_sessions").create(data);
+      } catch {
+        // UNIQUE 竞态兜底：对手先插入成功 → 重查其行转 update
+        const raced = await pb()
+          .collection("build_sessions")
+          .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
+          .catch(() => null);
+        if (raced) await pb().collection("build_sessions").update(raced.id, data);
+      }
+    }
   } catch {
     /* 弱网静默：本地存档不受影响 */
   }
@@ -243,13 +392,13 @@ export async function upsertSession(state: BuildSessionState): Promise<void> {
 /** 互动写穿：like/fav 行的创建或删除（失败静默） */
 export async function syncInteraction(kind: "like" | "fav", postId: string, active: boolean): Promise<void> {
   try {
-    const filter = `ownerId=${q(CURRENT_USER_ID)} && kind=${q(kind)} && postId=${q(postId)}`;
+    const filter = `ownerId=${q(currentOwnerId())} && kind=${q(kind)} && postId=${q(postId)}`;
     const existing = await pb()
       .collection("user_interactions")
       .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
       .catch(() => null);
     if (active && !existing) {
-      await pb().collection("user_interactions").create({ ownerId: CURRENT_USER_ID, kind, postId });
+      await pb().collection("user_interactions").create({ ownerId: currentOwnerId(), kind, postId });
     } else if (!active && existing) {
       await pb().collection("user_interactions").delete(existing.id);
     }
@@ -305,7 +454,7 @@ async function migrateAndPull(): Promise<void> {
 
   /* ② 每次启动拉取：其他设备产生的会话/互动 → 本地缓存（本地已有的不覆盖） */
   try {
-    const rows = await listRows("build_sessions", `ownerId=${q(CURRENT_USER_ID)}`, "-updated");
+    const rows = await listRows("build_sessions", `ownerId=${q(currentOwnerId())}`, "-updated");
     const remote = parseRows(buildSessionSchema, rows);
     if (remote.length) {
       const index = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
@@ -318,7 +467,7 @@ async function migrateAndPull(): Promise<void> {
     }
   } catch { /* 拉取失败不影响本地数据 */ }
   try {
-    const rows = await listRows("user_interactions", `ownerId=${q(CURRENT_USER_ID)}`);
+    const rows = await listRows("user_interactions", `ownerId=${q(currentOwnerId())}`);
     const likes = storageGet<string[]>(storageKeys.likedPosts, []);
     const favs = storageGet<string[]>(storageKeys.favoritedPosts, []);
     const lSet = new Set(likes);
@@ -340,5 +489,6 @@ async function migrateAndPull(): Promise<void> {
 
 export { delay, mockReturn, result };
 export type { Row };
-export { q, withId, mergeById, rk, listRows, rowByLegacyId };
-export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost };
+export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, uploadPhoto };
+export { mapUserRow, EMPTY_STATS };
+export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeComment };

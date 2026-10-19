@@ -1,0 +1,42 @@
+# ============================================================
+# 乐模 LEMO —— 本地生产化部署编排（批次5⑦，详见 docs/DEPLOY.md）
+# ============================================================
+# 两个服务：
+#   pocketbase —— 后端单二进制（迁移/钩子/数据引导全在 entrypoint 自动跑）
+#   web        —— Next.js standalone 产物（node server.js）
+#
+# ⚠️ web 的 NEXT_PUBLIC_POCKETBASE_URL 是构建期内联（Next.js 语义），值必须是
+#   【浏览器可达】地址：默认 http://localhost:8090（宿主机映射端口）。
+#   改端口/换域名 → 改这里并 docker compose build web 重建。
+#
+# 起停：npm run docker:up / docker:down（或 docker compose up --build / down）
+# 数据：pb_data 命名 volume 持久化（down 不丢；docker volume rm 才删）
+
+services:
+  pocketbase:
+    build: ./backend
+    restart: unless-stopped
+    ports:
+      - "8090:8090" # REST + 管理后台（http://localhost:8090/_/）
+    volumes:
+      - pb_data:/pb/pb_data
+    environment:
+      # 生产环境务必改掉默认超管密码（也可经 .env 注入）
+      SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
+      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-lemo-admin-2026}
+
+  web:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_POCKETBASE_URL: ${NEXT_PUBLIC_POCKETBASE_URL:-http://localhost:8090}
+        NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
+volumes:
+  pb_data:

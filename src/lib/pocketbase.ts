@@ -1,27 +1,83 @@
 /**
  * ============================================================
- * PocketBase 客户端与会话管理（M2 后端接入）
+ * PocketBase 客户端与会话管理（M2 后端接入 → Phase 2 真实账号体系）
  * ============================================================
  * - 单实例 SDK；通过 /api/health 自动探测远程可用性：
  *     可用 → 远程模式（用户数据走服务器）；
  *     不可用 → 调用方回落 mock / localStorage（弱网/离线不崩溃，§09.2）。
- * - 本地开发演示账号自动登录（backend/setup.mjs 创建）；
- *   正式版将 ensureSession 替换为真实注册/登录流程即可，
- *   页面与组件层零改动（仍只调用 api.ts）。
+ * - Phase 2 真实认证（批次2）：
+ *     • 客户端会话用 AsyncAuthStore 持久化 localStorage（刷新页面保持登录态）；
+ *       服务端（RSC）用内存态、不持有用户会话——防 SSR 单例跨请求污染，
+ *       且服务端只读公开数据（登录态相关一律走客户端组件）。
+ *     • ensureSession：有有效会话直接复用；显式登出/真实账号会话失效 → null；
+ *       首次访问（无身份选择）→ 演示账号自动登录兜底（无缝体验），
+ *       用户可随时注册/登录切换为真实身份。
+ *     • login/register/logout 供认证 UI；currentUserRecord 供 getCurrentUser 映射资料。
  */
-import PocketBase from "pocketbase";
+import PocketBase, { AsyncAuthStore } from "pocketbase";
 import { apiConfig } from "./config";
 
 let client: PocketBase | null = null;
 let health = false;
 
+/** 客户端会话持久化键（AsyncAuthStore 序列化到此 localStorage 键） */
+const AUTH_STORE_KEY = "lemo.pb.auth";
+/**
+ * 身份选择标记：区分"从未选择"（首访可演示登录）与"显式登出 / 真实账号"。
+ *   未设 → 首次访问，ensureSession 自动登录演示账号（无缝体验）
+ *   "demo" → 当前为演示身份（允许继续自动重登演示）
+ *   "user" → 真实账号（会话失效应重新登录，不静默降级为演示）
+ *   "out"  → 已显式登出（尊重用户选择，不自动重登）
+ */
+const AUTH_CHOICE_KEY = "lemo.auth.choice";
+
 export function isServer(): boolean {
   return typeof window === "undefined";
 }
 
-/** SDK 单实例 */
+/** 安全读 localStorage（SSR/隐私模式下抛错时返回 null） */
+function lsGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** 安全写 localStorage（写失败静默忽略，不影响主流程） */
+function lsSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* 忽略写失败 */
+  }
+}
+
+/** SDK 单实例；客户端接 AsyncAuthStore（localStorage 持久化），服务端用默认内存态 */
 export function pb(): PocketBase {
-  if (!client) client = new PocketBase(apiConfig.pbUrl);
+  if (!client) {
+    if (isServer()) {
+      // 服务端：默认内存 authStore，不持久化用户会话（防 SSR 单例跨请求污染）
+      client = new PocketBase(apiConfig.pbUrl);
+    } else {
+      // 客户端：AsyncAuthStore 把会话序列化进 localStorage，刷新页面保持登录
+      const store = new AsyncAuthStore({
+        // save/clear 须返回 Promise<void>（AsyncSaveFunc/AsyncClearFunc 契约）；localStorage 本身同步，包成 async 即可
+        save: async (serialized) => {
+          lsSet(AUTH_STORE_KEY, serialized);
+        },
+        clear: async () => {
+          try {
+            window.localStorage.removeItem(AUTH_STORE_KEY);
+          } catch {
+            /* 忽略 */
+          }
+        },
+        initial: lsGet(AUTH_STORE_KEY) ?? undefined,
+      });
+      client = new PocketBase(apiConfig.pbUrl, store);
+    }
+  }
   return client;
 }
 
@@ -43,18 +99,64 @@ export async function remoteAvailable(force = false): Promise<boolean> {
   return health;
 }
 
-/** 确保已登录（演示账号）；返回用户 ID，失败返回 null */
+/**
+ * 确保已登录；返回用户 ID 或 null。
+ * - 已有有效会话（持久化的真实/演示账号）→ 直接返回其 ID；
+ * - 服务端 → null（不自动登录，防 SSR 单例污染；服务端读走公开数据）；
+ * - 显式登出（out）或真实账号会话失效（user）→ null（尊重选择 / 提示重登）；
+ * - 首次访问（无选择）或演示续用 → 自动登录演示账号（无缝体验兜底）。
+ */
 export async function ensureSession(): Promise<string | null> {
   const p = pb();
   if (p.authStore.isValid) return (p.authStore.record?.id as string) ?? null;
+  if (isServer()) return null;
+  const choice = lsGet(AUTH_CHOICE_KEY);
+  if (choice === "out" || choice === "user") return null;
   try {
     const auth = await p
       .collection("users")
       .authWithPassword(apiConfig.demoEmail, apiConfig.demoPassword);
+    lsSet(AUTH_CHOICE_KEY, "demo");
     return auth.record.id;
   } catch {
     return null;
   }
+}
+
+/** 真实账号登录；成功返回用户 ID，失败抛出（认证 UI 捕获展示错误文案） */
+export async function login(email: string, password: string): Promise<string> {
+  const auth = await pb().collection("users").authWithPassword(email, password);
+  if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
+  return auth.record.id;
+}
+
+/**
+ * 注册新账号并自动登录；handle 受偏唯一索引约束
+ * （重复会抛 validation_not_unique，由 UI 展示"句柄已被占用"）。
+ */
+export async function register(input: {
+  email: string;
+  password: string;
+  handle?: string;
+  name?: string;
+}): Promise<string> {
+  const p = pb();
+  await p.collection("users").create({
+    email: input.email,
+    password: input.password,
+    passwordConfirm: input.password,
+    handle: input.handle ?? "",
+    name: input.name ?? "",
+  });
+  const auth = await p.collection("users").authWithPassword(input.email, input.password);
+  if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
+  return auth.record.id;
+}
+
+/** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */
+export function logout(): void {
+  pb().authStore.clear();
+  if (!isServer()) lsSet(AUTH_CHOICE_KEY, "out");
 }
 
 /** 当前登录用户 ID（未登录/未初始化返回 null） */
@@ -67,4 +169,21 @@ export function sessionHandle(): string | null {
   if (!client?.authStore.isValid) return null;
   const rec = client.authStore.record as { handle?: string } | undefined;
   return rec?.handle ?? null;
+}
+
+/** 当前登录用户完整记录（未登录返回 null）；供 getCurrentUser 映射资料字段 */
+export function currentUserRecord(): Record<string, unknown> | null {
+  if (!client?.authStore.isValid) return null;
+  return (client.authStore.record as unknown as Record<string, unknown>) ?? null;
+}
+
+/**
+ * 当前会话是否为演示账号（按 email 比对配置，鲁棒于 demo 的真实 PB id 因库而异）。
+ * 用途：展柜 mock 种子内容（om1-om11 等示例藏品）只对演示身份显示，
+ * 真实注册用户看到自己的服务器数据、不混入 demo 示例（见 cabinet.ts 的 base 合并）。
+ */
+export function isDemoSession(): boolean {
+  if (!client?.authStore.isValid) return false;
+  const rec = client.authStore.record as { email?: string } | undefined;
+  return rec?.email === apiConfig.demoEmail;
 }

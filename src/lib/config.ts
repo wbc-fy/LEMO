@@ -130,6 +130,9 @@ export const buildConfig = {
 export const storageKeys = {
   /** 用户自行添加的实体藏品 */
   addedModels: "lemo.cabinet.added",
+  /** 已删除实体藏品的墓碑 id 列表（批次3）：mock 种子内容（om1-om11）无远程行，
+   *  删除后 getOwnedModels 会重新并入 mock 基，须按此列表过滤才能跨刷新持久消失 */
+  deletedModels: "lemo.cabinet.deleted",
   /** 藏品录入草稿（表单容错：网络失败/中断保留未提交内容） */
   addItemDraft: "lemo.cabinet.addItemDraft",
   /** 预拼装完成生成的虚拟收藏 */
@@ -149,6 +152,17 @@ export const storageKeys = {
   /** 本机发布的帖子（演示闭环：发布后首页客户端合并展示） */
   localPosts: "lemo.posts.local",
 } as const;
+
+/* ---------- 图片上传（批次3④） ----------
+   必须与 backend/pb_migrations/1792355200_add_photo_file_fields.js 的 photo
+   FileField（maxSize/mimeTypes）保持一致：前端先拦（省一次往返），服务端守底。
+   改限制 = 两处同步改（迁移只增不改原则下需追加新迁移）。 */
+export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[] } = {
+  /** 单图大小上限（字节）；与 FileField.maxSize 一致 */
+  maxBytes: 5 * 1024 * 1024,
+  /** 允许的 MIME 白名单；与 FileField.mimeTypes 一致（PB 不支持通配符） */
+  mimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"],
+};
 
 /* ---------- 功能开关（规范 §08.2 广告规则等策略集中管理） ---------- */
 export const featureFlags = {

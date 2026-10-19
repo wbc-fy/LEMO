@@ -78,12 +78,18 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
               onChangeLayout={data.changeLayout}
               gridClass={data.gridClass}
               onOpenDetail={data.setDetailModel}
-              onOpenAdd={() => data.setAddOpen(true)}
+              onOpenAdd={data.openAddNew}
             />
           ),
           /* ============ 虚拟收藏（预拼装成果，独立分区） ============ */
           virtual: (
-            <VirtualSection virtual={data.virtual} gridClass={data.gridClass} layout={data.layout} />
+            <VirtualSection
+              virtual={data.virtual}
+              gridClass={data.gridClass}
+              layout={data.layout}
+              canEdit={mode === "own"}
+              onCoverChanged={data.onVirtualUpdated}
+            />
           ),
           /* ============ 收藏集 ============ */
           sets: (
@@ -99,13 +105,26 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         }}
       />
 
-      {/* ---------- 藏品详情抽屉（点击卡片进入） ---------- */}
-      <ModelDetailSheet model={data.detailModel} onClose={() => data.setDetailModel(null)} />
+      {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
+      <ModelDetailSheet
+        model={data.detailModel}
+        onClose={() => data.setDetailModel(null)}
+        canEdit={mode === "own"}
+        onEdit={data.onEditModel}
+        onDelete={(m) => void data.onDeleted(m)}
+      />
 
-      {/* ---------- 添加藏品 / 收藏集编辑器（仅 own 模式挂载） ---------- */}
+      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅 own 模式挂载） ---------- */}
       {mode === "own" ? (
         <>
-          <AddItemSheet open={data.addOpen} onClose={() => data.setAddOpen(false)} ownerId={owner.id} onAdded={data.onAdded} />
+          <AddItemSheet
+            open={data.addOpen}
+            onClose={data.closeAdd}
+            ownerId={owner.id}
+            onAdded={data.onAdded}
+            editModel={data.editingModel}
+            onUpdated={data.onUpdated}
+          />
           <CollectionEditor
             open={data.editorOpen}
             onClose={() => data.setEditorOpen(false)}
@@ -118,7 +137,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           />
           {/* 快捷入库悬浮按钮（最短任务流入口） */}
           {data.section === "physical" ? (
-            <button type="button" className="lm-fab" aria-label="添加藏品" onClick={() => data.setAddOpen(true)}>
+            <button type="button" className="lm-fab" aria-label="添加藏品" onClick={data.openAddNew}>
               <IconPlus size={24} strokeWidth={2.2} />
             </button>
           ) : null}

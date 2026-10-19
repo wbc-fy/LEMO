@@ -8,7 +8,7 @@ import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileTabs from "@/features/profile/ProfileTabs";
-import { getPostsByAuthor, getPublicLikes, getUserByHandle, CURRENT_USER_ID } from "@/lib/api";
+import { getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
 import { formatCount } from "@/lib/utils";
 
 interface Props {
@@ -28,7 +28,6 @@ export default async function UserProfilePage({ params }: Props) {
 
   /* 获赞与收藏总数：以笔记获赞合计近似（mock 无独立收藏计数） */
   const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
-  const isSelf = user.id === CURRENT_USER_ID;
 
   return (
     <>
@@ -48,7 +47,7 @@ export default async function UserProfilePage({ params }: Props) {
               <span className="lm-meta">LEMO号：{user.handle}</span>
               {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}
             </div>
-            <FollowButton isSelf={isSelf} />
+            <FollowButton profileUserId={user.id} />
           </div>
           {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布） */}
           <div className="lm-row" style={{ gap: 24, marginTop: 16 }}>

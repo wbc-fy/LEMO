@@ -1,0 +1,26 @@
+# Docker 构建上下文瘦身 + 防宿主机产物污染容器构建
+# （尤其 .next：宿主机 next dev 与容器 next build 共用会互污——红线 §1.1 同源教训）
+node_modules
+.next
+out
+.git
+.gitignore
+
+# 本地后端产物：容器内 PocketBase 由 backend/Dockerfile 从官方 release 下载 linux 版
+backend/pb_data
+backend/*.exe
+backend/*.zip
+backend/pocketbase
+
+# 浏览器验证临时数据（含隐私）
+.shots
+
+# 环境变量与文档杂项
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+Thumbs.db
+claude-*.md
