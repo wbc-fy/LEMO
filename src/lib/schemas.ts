@@ -240,6 +240,11 @@ export const commentSchema = z.object({
   authorAvatar: json(coverSchema).optional(),
   text: z.string(),
   time: z.string(),
+  // 批次9 楼层化三件（迁移 1792700800）：缺省/空串 = 顶层楼层/无回复目标/名字不链
+  //（textOpt 直读容错：迁移前的存量行与内嵌 mock 评论无这三列也不丢行）
+  parentId: textOpt,
+  replyToHandle: textOpt,
+  authorHandle: textOpt,
 });
 
 export const postSchema = z.object({
@@ -263,6 +268,10 @@ export const postSchema = z.object({
   linkedModelId: textOpt,
   linkedSetIds: json(z.array(z.string())).optional(),
   featured: boolOpt,
+  // 批次9：回复数服务端权威列（迁移 1792700801）；作者 handle 为读取端富化字段
+  //（不入库，getPostById 单查 users 行回填——schema 收录只为直读容错缺省）
+  repliesCount: z.number().default(0),
+  authorHandle: textOpt,
 });
 
 /* ---------- 拼装会话 ---------- */

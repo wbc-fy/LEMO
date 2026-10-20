@@ -12,7 +12,8 @@
  *   段索引：buttons 按钮 / media 封面卡片 / badges 徽章 / chips-tabs 筛选标签 /
  *   nav 导航 / forms 表单 / overlays Sheet+Toast / states 骨架空态 /
  *   list-fab 列表单元+FAB / layout 广场双栏 / feed 瀑布流 /
- *   admin 运营后台（批次7，插在 feed-desktop 前）/ feed-desktop 桌面覆盖。
+ *   admin 运营后台（批次7，插在 feed-desktop 前）/ thread 详情页楼层化（批次9，
+ *   同插 feed-desktop 前）/ feed-desktop 桌面覆盖。
  */
 @import "./components/buttons.css";
 @import "./components/media.css";
@@ -26,4 +27,5 @@
 @import "./components/layout.css";
 @import "./components/feed.css";
 @import "./components/admin.css";
+@import "./components/thread.css";
 @import "./components/feed-desktop.css";

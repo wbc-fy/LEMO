@@ -1,5 +1,25 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-20）—— 批次9 帖子详情页贴吧化：楼层/楼中楼/@提及/只看楼主/吸底回复栏/回帖顶帖
+
+> 缘起：贴吧对标方案（批次9–12）首批落地。旧评论区纯扁平（无楼层号/楼中楼/@提及/只看楼主）、作者名不可点、`lastReplyTime` 无钩子维护（「最新回复」排序名存实亡）、详情页评论数只算内嵌 mock 数组（bug）。本批结构向贴吧看齐、视觉沿用 LEMO tokens。
+
+### 🗄 后端：迁移 ×2 + notifier 改造（After 系独占权不变）
+- 迁移 1792700800：comments + `parentId`（存父楼层 legacyId，含索引）/`replyToHandle`/`authorHandle`，存量行按 authorId 回填 authorHandle（查无静默跳过）；1792700801：posts + `repliesCount`（int 含楼中楼全行，含索引，批次11 热帖排序预铺）+ 单遍聚合回填 + 空 lastReplyTime 回落最新评论 time
+- `notifier.pb.js` 重排：**顶帖先行独立于通知成败**（lastReplyTime=now + repliesCount+1，app.save 不触发 Request 系钩子——探针实证与批次11 moderation 零互踩）；主通知分流（parentId 非空→被回复者，replyToHandle 查无回落父楼层作者；空→帖作者；自回复不通知）；**@提及**（`/@([a-z0-9_]{3,20})/gi` 去重取前5、邮箱排除、自提及/已通知跳过、legacyId 拼 `_m<handle>`）；**删除级联**（遍历 parentId=本行 legacyId 子行逐个 app.delete 重入各自撤回减数 + repliesCount−1 封底0 + lastReplyTime 不回退 + 前缀 `srv_<行id>` 撤回通知）；四 handler 全 finally e.next() 铁律不动
+- R1 风险探针先行：AfterDelete 内 app.delete 重入同 handler 同步派发 ✓、app.save 只触发 After 系不触发 Request 系 ✓、findAllRecords 不吃 filter 串（全表遍历+JS 谓词）✓、delete 广播带全量 record ✓
+
+### 🖥 前端：契约层四层 + UI 三件 + thread.css 新段
+- types/schemas/api：PostComment +parentId/replyToHandle/authorHandle/**rowId 影子字段**（PB 行 id 不入库，realtime delete 精确移除键）；Post +repliesCount/authorHandle；getComments 平铺+rowId 富化、addComment 入参扩、subscribeComments 第三参 onDelete(rowId)、getPostById 单查 users 富化 authorHandle；**repliesCount 结构性免疫编辑覆盖**（serializePost 显式白名单不含，省 savePost 剥离）
+- `ThreadSection`（取代 CommentSection）：楼层=time 升序顶层评论、楼层号 N=index+2（楼主隐含1楼，只看楼主不改号）；楼中楼一层扁平 >3 折叠「查看全部 N 条回复」；「回复 @handle：」前缀与楼层作者相同省略；楼主徽章 lm-badge--op；作者名有 handle 则链 /u/[handle]；realtime create 去重 append + delete 按 rowId 移除整层含子行
+- `QuickReplyBar` 吸底快速回复栏：收起态伪输入「回复楼主…」/「回复 @x…」，展开 textarea（500 字、Enter 发送、错误红字不清文本、登出登录引导）；config `fullscreenRoutePrefixes += "/posts/"`（详情页隐藏 BottomNav）；`thread.css` 插 admin.css 后 feed-desktop.css 前（≥960px 限宽 720 居中 + 移动 safe-area）
+- 详情页互动条 commentCount 吃 `post.repliesCount ?? 内嵌长度`（修复只算 mock 的 bug）
+
+### ✅ 验证（本地 CDP 双会话矩阵 40/40 ALL_PASS + 离线段 4/4）
+- tsc 0 错 → build 21 路由绿 → 干净 profile 双 Edge 会话（A=demo 楼主 / B=随机探针用户，C 走 REST）：UI 登录身份精确断言（防 demo 自动登录顶替误判）→ B 发评=2楼 + A realtime 无刷新收到 → 顶帖 REST 断言（repliesCount=1、lastReplyTime 更新）→ A 回复 B 楼层=楼中楼前缀省略 + B 收「回复了你的评论」→ B 回复子回复前缀「回复 @suzaku：」显示 → C 评论 @B → B 收提及 → 只看楼主仅楼主楼层且不改号 → 作者名点击跳 /u/suzaku → B 删 2楼（带 2 子回复，confirm 自动 accept）→ A realtime 整层消失 + repliesCount 级联减2 + lastReplyTime 不回退 + 通知精确撤回（B2F 系撤、C 提及保留）→ 视口 390 全宽/1280 限宽720 居中/桌面无 BottomNav → 停 serve 离线回落 p1 mock 评论照常渲染楼层（楼层号从2起、无 handle 不链）
+- 钩子改动重启 serve 铁律执行；探针六轮数据收尾全清（posts6/users12/comments7，终检零残留）
+- 已知限制（不回归、批次11 统一处理）：会话内发评后互动条计数保持 RSC 加载值（标题「全部回复(n)」为实时源），刷新即一致——与点赞计数同属 RSC+客户端两层既有语义
+
 ## 未发布（2026-10-20）—— 全站 mock 垫底清理：生产环境只显示真实数据
 
 > 缘起：运营者在 /admin 内容巡查删除示例帖后，生产首页仍显示示例内容（「星空侦察机甲」等）——根因不是缓存，而是 API 层「读 = 远程行 + mock 内容合并垫底」旧教义：DB 种子行 legacyId=mock id 平时压住代码副本，删行即重新露出（LESSONS §八.30）。用户拍板「全站清理」：远程模式一律只出真实数据；mock 收敛为**离线回落（后端不可达）+ 本地演示**两种场景，本地演示体验不变。

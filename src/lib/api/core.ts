@@ -350,6 +350,9 @@ function serializeComment(c: {
   authorAvatar?: CoverStyle;
   text: string;
   time: string;
+  parentId?: string;
+  replyToHandle?: string;
+  authorHandle?: string;
 }): Row {
   return {
     legacyId: c.id,
@@ -359,6 +362,11 @@ function serializeComment(c: {
     authorAvatar: c.authorAvatar ?? null,
     text: c.text,
     time: c.time,
+    // 批次9 楼层化三件：空串 = 顶层楼层/无回复目标（PB 列默认空串同款语义）；
+    // authorHandle 缺省盖当前会话 handle（快照语义，迁移 1792700800 头注释）
+    parentId: c.parentId ?? "",
+    replyToHandle: c.replyToHandle ?? "",
+    authorHandle: c.authorHandle ?? sessionHandle() ?? "",
   };
 }
 

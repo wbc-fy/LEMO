@@ -7,7 +7,7 @@
  */
 import { storageKeys } from "../config";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
-import { isServer, pb } from "../pocketbase";
+import { isServer, pb, sessionHandle } from "../pocketbase";
 import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
 import type { AdSlot, CoverStyle, Post, PostComment } from "../types";
 import { storageGet, storageSet, uid } from "../utils";
@@ -119,7 +119,18 @@ export async function getPostById(id: string): Promise<Post | undefined> {
       const row = await rowByLegacyId("posts", id);
       if (row) {
         const parsed = parseRow(postSchema, withId(row));
-        if (parsed) return withPostPhoto(row, parsed);
+        if (parsed) {
+          // 批次9：作者 handle 富化（详情页作者名链 /u/[handle]）——单查 users 行，
+          // 失败静默（handle 缺省 = 名字不链，同评论 authorHandle 教义）
+          let authorHandle = "";
+          try {
+            const u = await pb().collection("users").getFirstListItem(`id=${q(parsed.authorId)}`);
+            authorHandle = typeof u.handle === "string" ? u.handle : "";
+          } catch {
+            authorHandle = "";
+          }
+          return withPostPhoto(row, { ...parsed, authorHandle });
+        }
       }
     } catch { /* 远程查询失败 → 走本地副本/门控 mock 兜底 */ }
   }
@@ -261,7 +272,8 @@ export function recordPostView(legacyId: string): void {
  */
 export async function subscribeComments(
   postId: string,
-  onNew: (c: PostComment) => void
+  onNew: (c: PostComment) => void,
+  onDelete?: (rowId: string) => void
 ): Promise<() => void> {
   const noop = () => {};
   if (!(await remoteBoot()) || !postId) return noop;
@@ -271,9 +283,19 @@ export async function subscribeComments(
       .subscribe(
         "*",
         (e) => {
+          // 批次9：delete 广播实证带全量 record（含行 id，探针 2026-10-20）；
+          // 级联删子行时每个子行各自广播 → UI 按 rowId 逐行移除
+          if (e.action === "delete") {
+            const rowId = (e.record as { id?: string } | undefined)?.id ?? "";
+            if (onDelete && rowId) onDelete(rowId);
+            return;
+          }
           if (e.action !== "create") return;
-          const parsed = parseRow(commentSchema, withId(e.record as unknown as Row));
-          if (parsed && parsed.postId === postId) onNew(parsed);
+          const raw = e.record as unknown as Row;
+          const parsed = parseRow(commentSchema, withId(raw));
+          if (parsed && parsed.postId === postId) {
+            onNew({ ...parsed, rowId: typeof raw.id === "string" ? raw.id : "" });
+          }
         },
         { filter: `postId=${q(postId)}`, requestKey: rk() }
       );
@@ -453,7 +475,14 @@ export async function getComments(postId: string): Promise<PostComment[]> {
   if (!remote) return mockReturn(findPostById(postId)?.comments ?? []);
   try {
     const rows = await listRows("comments", `postId=${q(postId)}`, "created");
-    return parseRows(commentSchema, rows.map(withId));
+    // 批次9：rowId 影子字段（PB 行 id）从原始行取——withId 会把 id 覆盖成 legacyId，
+    // 行 id 必须在覆盖前捕获（realtime delete 广播按行 id 移除）
+    const out: PostComment[] = [];
+    for (const r of rows) {
+      const parsed = parseRow(commentSchema, withId(r));
+      if (parsed) out.push({ ...parsed, rowId: typeof r.id === "string" ? r.id : "" });
+    }
+    return out;
   } catch {
     // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
     return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
@@ -470,6 +499,10 @@ export async function addComment(input: {
   text: string;
   authorName: string;
   authorAvatar?: CoverStyle;
+  /** 批次9：父楼层 legacyId（楼中楼；空/缺省 = 顶层楼层） */
+  parentId?: string;
+  /** 批次9：楼中楼内被回复者 handle（「回复 @x：」前缀） */
+  replyToHandle?: string;
 }): Promise<PostComment> {
   const comment = {
     id: uid("cmt"),
@@ -478,12 +511,18 @@ export async function addComment(input: {
     authorAvatar: input.authorAvatar,
     text: input.text,
     time: new Date().toISOString(),
+    parentId: input.parentId ?? "",
+    replyToHandle: input.replyToHandle ?? "",
+    // 作者 handle 快照：本地 append 立即可链（serializeComment 同款缺省会话 handle）
+    authorHandle: sessionHandle() ?? "",
   };
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法发表评论，请检查网络后重试");
   }
-  await pb().collection("comments").create(serializeComment(comment));
-  return { ...comment, authorId: currentOwnerId() };
+  // 批次9：create 返回的行 id 塞 rowId——否则本人行在本设备 realtime delete 广播
+  // 按 rowId 匹配不到（本人删除/级联仍走本地 id 路径，不受影响）
+  const row = await pb().collection("comments").create<{ id: string }>(serializeComment(comment));
+  return { ...comment, authorId: currentOwnerId(), rowId: row?.id ?? "" };
 }
 
 /** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */

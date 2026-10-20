@@ -10,10 +10,10 @@ import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight } from "@/components/ui/Icons";
-import CommentSection from "@/features/feed/CommentSection";
 import PostActions from "@/features/feed/PostActions";
 import PostManage from "@/features/feed/PostManage";
 import PostViewTracker from "@/features/feed/PostViewTracker";
+import ThreadSection from "@/features/feed/ThreadSection";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
 
@@ -56,7 +56,16 @@ export default async function PostPage({ params }: Props) {
             <Cover cover={post.authorAvatar} height={40} emojiSize={18} />
           </div>
           <div className="lm-col" style={{ gap: 0 }}>
-            <span style={{ fontWeight: 600, fontSize: 14 }}>{post.authorName}</span>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>
+              {/* 批次9：作者 handle 富化后名字可点（贴吧式作者链 /u/[handle]） */}
+              {post.authorHandle ? (
+                <Link href={`/u/${post.authorHandle}`} style={{ color: "inherit", textDecoration: "none" }}>
+                  {post.authorName}
+                </Link>
+              ) : (
+                post.authorName
+              )}
+            </span>
             <span className="lm-meta">
               {timeAgo(post.time)} · 浏览 {post.views ?? 0}
             </span>
@@ -98,7 +107,9 @@ export default async function PostPage({ params }: Props) {
         <PostActions
           postId={post.id}
           initialLikes={post.likes}
-          commentCount={post.comments?.length ?? 0}
+          /* 批次9：回复数吃服务端权威 repliesCount（修复只算内嵌 mock 数组的 bug）；
+             离线回落内嵌长度 */
+          commentCount={post.repliesCount ?? post.comments?.length ?? 0}
           authorId={post.authorId}
         />
 
@@ -125,9 +136,13 @@ export default async function PostPage({ params }: Props) {
           </Link>
         ) : null}
 
-        {/* 评论区（批次3：独立 comments 集合，客户端合并内嵌 mock 评论 + 真实评论，输入解禁；
-            批次4：realtime 订阅他人新评论免刷新出现） */}
-        <CommentSection postId={post.id} initialComments={post.comments ?? []} />
+        {/* 评论区（批次9 楼层化：楼层/楼中楼/只看楼主/吸底快速回复栏；
+            批次3 独立集合 + 批次4 realtime 语义平移进 ThreadSection） */}
+        <ThreadSection
+          postId={post.id}
+          postAuthorId={post.authorId}
+          initialComments={post.comments ?? []}
+        />
 
         {/* 浏览上报（批次4：views 服务端计数，无渲染输出；mock 帖/未登录自动跳过） */}
         <PostViewTracker postId={post.id} />

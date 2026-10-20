@@ -96,6 +96,15 @@ export interface PostComment {
    *  旧的内嵌 post.comments（mock 内容）无这两个字段，故为可选。 */
   authorId?: string;
   authorAvatar?: CoverStyle;
+  /** 批次9 楼层化：父楼层的 legacyId（缺省/空串 = 顶层楼层；楼中楼保持一层扁平） */
+  parentId?: string;
+  /** 批次9：楼中楼内被回复者 handle（「回复 @x：」前缀；与楼层作者相同时 UI 省略） */
+  replyToHandle?: string;
+  /** 批次9：评论作者 handle 快照（作者名链 /u/[handle]；空 = 名字不链） */
+  authorHandle?: string;
+  /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
+   *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
+  rowId?: string;
 }
 
 /**
@@ -130,6 +139,13 @@ export interface Post {
   linkedSetIds?: string[];
   /** 是否被广场精选 */
   featured?: boolean;
+  /** 批次9：真实回复数（comments 集合行数含楼中楼；服务端钩子权威 +
+   *  迁移 1792700801 存量回填；缺省 0 直读容错。serializePost 白名单不含本字段 →
+   *  编辑回写结构性免疫陈旧覆盖，无需进 savePost 剥离清单） */
+  repliesCount?: number;
+  /** 批次9：帖子作者 handle（getPostById 远程命中后单查 users 行富化；
+   *  不入库，同 avatar.url 的读取端派生教义） */
+  authorHandle?: string;
 }
 
 /** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */

@@ -32,8 +32,10 @@ export const navItems = [
   { key: "me", label: "我", href: "/me", icon: "me" },
 ] as const;
 
-/** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航） */
-export const fullscreenRoutePrefixes = ["/build/", "/admin"] as const;
+/** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航；
+ *  批次9：帖子详情页全屏化——贴吧贴页语义，吸底快速回复栏取代 BottomNav；
+ *  详情页保留 TopBar 返回（风险 R7，CDP 移动+桌面双验证）） */
+export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
 export const fullscreenExactRoutes = ["/publish"] as const;

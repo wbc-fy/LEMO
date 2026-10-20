@@ -1,0 +1,218 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 帖子详情页楼层化（批次9 贴吧对齐）
+ * 楼层卡片 / 楼中楼折叠 / 楼主徽章 / 楼层号 / 吸底快速回复栏。
+ * 视觉沿用 LEMO tokens（不抄贴吧蓝色皮肤）；结构语义向贴吧看齐。
+ * 聚合位置：components.css 插 admin.css 之后、feed-desktop.css 之前
+ *   （桌面覆盖段必须最后；本段 ≥960px 规则自带媒体查询不依赖覆盖段）。
+ * ============================================================
+ */
+
+.lm-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- 楼层 ---------- */
+
+.lm-thread__floor {
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lm-thread__head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.lm-thread__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  background: var(--lemo-bg); /* 无头像（seed 等）空圈占位不破版 */
+}
+
+.lm-thread__author {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--lemo-text);
+  text-decoration: none;
+}
+
+a.lm-thread__author:hover {
+  color: var(--lemo-primary);
+}
+
+/* 楼主徽章：lm-badge 语义新变体（badge 基类在 badges.css，本段只出语义色） */
+.lm-badge--op {
+  background: rgba(255, 36, 66, 0.1);
+  color: var(--lemo-primary);
+}
+
+/* 楼层号（右上角弱化；楼主帖隐含 1 楼，楼层从 2 起） */
+.lm-thread__no {
+  flex: none;
+  margin-left: auto;
+  color: var(--lemo-text-muted);
+  font-size: 12px;
+}
+
+.lm-thread__text {
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+  color: var(--lemo-text);
+}
+
+.lm-thread__actions {
+  display: flex;
+  gap: 12px;
+}
+
+.lm-thread__actions button,
+.lm-thread__submeta button {
+  background: none;
+  border: none;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+.lm-thread__actions button:hover,
+.lm-thread__submeta button:hover {
+  color: var(--lemo-primary);
+}
+
+/* ---------- 楼中楼（一层扁平 + >3 折叠） ---------- */
+
+.lm-thread__sub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--lemo-bg);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.lm-thread__subitem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lm-thread__subtext {
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: break-word;
+  color: var(--lemo-text);
+}
+
+.lm-thread__submeta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.lm-thread__more {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--lemo-primary);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+/* 吸底栏遮挡补偿（内容末尾留白） */
+.lm-thread__spacer {
+  height: 84px;
+}
+
+/* ---------- 吸底快速回复栏 ---------- */
+
+.lm-qreply {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40; /* 内容之上、Sheet/Toast 遮罩之下 */
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lm-qreply__collapsed {
+  text-align: left;
+  color: var(--lemo-text-muted);
+  background: var(--lemo-bg);
+  border: none;
+  border-radius: 18px;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lm-qreply__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lm-qreply__form textarea {
+  resize: none;
+}
+
+.lm-qreply__target {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--lemo-primary);
+}
+
+.lm-qreply__target button {
+  background: none;
+  border: none;
+  color: var(--lemo-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lm-qreply__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lm-qreply__login {
+  text-align: center;
+  font-size: 13px;
+  color: var(--lemo-text-muted);
+  padding: 4px 0;
+}
+
+/* 桌面 ≥960px：限宽居中（与详情页阅读宽度对齐） */
+@media (min-width: 960px) {
+  .lm-qreply {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 720px;
+    border: 1px solid var(--lemo-border);
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+  }
+}

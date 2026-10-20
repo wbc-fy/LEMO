@@ -262,6 +262,13 @@
 30. **删 DB 行 ≠ 删内容——代码 mock 垫底会重新露出**（批次8 生产实证）：症状：运营者经 /admin 删掉示例帖，生产首页仍显示"已删"内容，强刷无效（极易误诊为浏览器/CDN 缓存）。根因：API 层旧教义「读 = 远程行 + localStorage 副本 + mock 内容按 id 去重合并」——DB 种子行 legacyId=mock id，平时远程行压住代码副本；**删行即解封**（生产 SSR HTML no-store 实证含 mock 标题，与缓存无关）。且 remoteBoot 成功 ≠ 单查询成功：各域 catch 再回落 mock，假内容二次重现。对策：core.ts `demoLocal()` 门控把 mock 垫底/兜底收敛到「离线回落 + 本地演示」两场景，生产远程一律真实数据、查询失败给空结果（[]/undefined → 页面 notFound）；**诊断"旧内容还在"先查数据源合并层，再谈缓存**
 31. **生产探针假红灯：断言词命中≠mock 泄漏**（批次8 部署复核实证）：首页探针 6 断言 5 红，按 R1（env 误配）诊断一轮后发现命中全部来自 **DB 真种子行内容**（orgs 行的 intro/announcements 字段含「星空侦察机甲」「LM-01」——与 mock/builds.ts 型号资料同词三源）。教训：①断言词先溯源——**持超管 token 盘点 DB + grep 该词在 mock/产品资料的分布**，选 mock 域唯一词（如 mock 帖标题「古代武将像」），删 DB 行后复跑才是门控实证（/official/mock-slug → 404）；②**innerText 不含属性文本**——水合断言假阴性（真帖标题渲染在 aria-label/img alt），查 `outerHTML`/`a[href]` 或 RSC HTML 全量；③匿名 list 规则隔离下探针只见己方数据，种子盘点必须超管 token；④PowerShell `-Filter "Name = 'x.exe'"` 经 bash 单引号 -Command 会碎（无效查询）→ 写临时 .ps1 `-File` 执行（§八.16 变体）
 
+32. **CDP 验证环境四坑（批次9 双会话矩阵实证，六轮才 ALL_PASS）**：
+    - ① **`button[type=submit]` 首个是 TopNav 搜索表单的**（/login 页 forms=2）：点了静默跳走、登录表单从未提交、auth 请求零发出——提交按钮必须 `closest("form")` 限定或用 id 锚定
+    - ② **insertText 过早 = 值进 DOM 但 RHF state 空**：wait 到 `#login-email` 存在即键入，水合未完成 onChange 未挂 → zod 校验静默失败（无请求无跳转无错误文案，最难诊）；对策：表单出现后 sleep ≥1.2s 水合缓冲 + 键入后回读 DOM 值 + 身份不符整段重试一次
+    - ③ **Edge headless 新 profile 弹 MS 账户 SSO `edge://sync-confirmation-dialog` 抢注 page target**：`list.find(t=>t.type==="page")` 选中对话框 → 一切 querySelector 恒 null（假死现场）；对策：过滤 `! /^(edge|devtools|chrome):/` + `--disable-sync`；另 **多实例互抢焦点** → insertText 前 `Page.bringToFront`
+    - ④ **`next start` 与 `output: standalone` 不兼容**（启动警告即用 standalone server.js）；验证期 next dev 与已完成 build 不互斥（红线1 只禁 build×dev 同跑）
+    - 通用教训：**登录断言必须验 record.email 精确匹配**——ensureSession demo 自动登录也写 lemo.pb.auth，只看 token 存在会把「探针登录失败被 demo 顶替」误判成功，下游六个断言连锁假红
+
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*
