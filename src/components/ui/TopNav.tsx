@@ -11,10 +11,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import Cover from "@/components/ui/Cover";
 import { IconPlus, IconSearch, IconUser } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import { navItems } from "@/lib/config";
-import { cn, gradientStyle } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 /** 判断某导航项是否处于激活状态（按路由前缀匹配） */
 function isActive(pathname: string, href: string): boolean {
@@ -84,7 +85,8 @@ export function TopNav() {
 /**
  * 右侧动作区：投稿 + 头像（B 站式圆头像入口）
  * 登录态三态（useAuth）：
- *  - 已登录：圆头像用本人 avatar 渐变+emoji 填充，点击进 /me；
+ *  - 已登录：圆头像走 Cover 组件（批次10：真图 url 优先、渐变+emoji 兜底，
+ *    与全站头像渲染同源），点击进 /me；
  *  - 远程登出：红色「登录」pill → /login（明确 CTA）；
  *  - mock/加载中：默认 IconUser → /me（离线演示，me 页回落 u1）。
  * 首屏（未 ready）与 SSR 均落到默认图标分支，客户端 useEffect 后再切换，无水合不一致。
@@ -98,15 +100,8 @@ export function TopNavActions() {
         投稿
       </Link>
       {isLoggedIn && user ? (
-        <Link
-          href="/me"
-          className="lm-topnav__avatar"
-          aria-label="我的"
-          style={{ overflow: "hidden", background: gradientStyle(user.avatar.gradient) }}
-        >
-          <span aria-hidden style={{ fontSize: 16, lineHeight: 1 }}>
-            {user.avatar.emoji}
-          </span>
+        <Link href="/me" className="lm-topnav__avatar" aria-label="我的" style={{ overflow: "hidden" }}>
+          <Cover cover={user.avatar} height={34} emojiSize={16} />
         </Link>
       ) : loggedOut ? (
         <Link href="/login" className="lm-topnav__publish" aria-label="登录">

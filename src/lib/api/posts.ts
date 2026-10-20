@@ -18,6 +18,7 @@ import {
   listRows,
   mergeById,
   mockReturn,
+  overlayAuthors,
   q,
   remoteBoot,
   result,
@@ -65,7 +66,8 @@ export async function getPosts(board?: string): Promise<Post[]> {
     try {
       const filter = board && board !== "全部" ? `board=${q(board)}` : "";
       const rows = await listRows("posts", filter, "-created");
-      userPosts = parsePostRows(rows).filter((p) => !p.isAd);
+      // 批次10：读时作者覆盖（改名/换头像历史帖实时联动；失败静默保快照）
+      userPosts = await overlayAuthors(parsePostRows(rows).filter((p) => !p.isAd));
     } catch { userPosts = []; }
   }
   // 批次8：mock 垫底仅离线回落/本地演示放行——生产远程只出真实帖子
@@ -96,7 +98,7 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
     let ads: AdSlot[] = [];
     try {
       const rows = await listRows("posts", "featured=true", "-created");
-      featured = parsePostRows(rows);
+      featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { featured = []; }
     try {
       const rows = await listRows("ad_slots", "", "created");
@@ -120,16 +122,10 @@ export async function getPostById(id: string): Promise<Post | undefined> {
       if (row) {
         const parsed = parseRow(postSchema, withId(row));
         if (parsed) {
-          // 批次9：作者 handle 富化（详情页作者名链 /u/[handle]）——单查 users 行，
-          // 失败静默（handle 缺省 = 名字不链，同评论 authorHandle 教义）
-          let authorHandle = "";
-          try {
-            const u = await pb().collection("users").getFirstListItem(`id=${q(parsed.authorId)}`);
-            authorHandle = typeof u.handle === "string" ? u.handle : "";
-          } catch {
-            authorHandle = "";
-          }
-          return withPostPhoto(row, { ...parsed, authorHandle });
+          // 批次9 的 authorHandle 单查富化并入批次10 overlayAuthors 统一覆盖：
+          // name/avatar/handle 三件快照全取 DB 现值（失败静默保快照，名字不链）
+          const [live] = await overlayAuthors([parsed]);
+          return withPostPhoto(row, live ?? parsed);
         }
       }
     } catch { /* 远程查询失败 → 走本地副本/门控 mock 兜底 */ }
@@ -149,7 +145,7 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
   if (remote) {
     try {
       const rows = await listRows("posts", `authorId=${q(authorId)}`, "-created");
-      mine = parsePostRows(rows);
+      mine = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { mine = []; }
   }
   // 批次8：mock 垫底仅离线/本地演示放行（生产个人主页只列真实帖）
@@ -173,7 +169,7 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
     try {
       const filter = `(${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
       const rows = await listRows("posts", filter);
-      for (const p of parsePostRows(rows)) found.set(p.id, p);
+      for (const p of await overlayAuthors(parsePostRows(rows))) found.set(p.id, p); // 批次10 作者覆盖
     } catch { /* 回落 mock */ }
   }
   // 批次8：per-id mock 兜底仅离线/本地演示放行；生产远程缺项静默跳过
@@ -482,7 +478,9 @@ export async function getComments(postId: string): Promise<PostComment[]> {
       const parsed = parseRow(commentSchema, withId(r));
       if (parsed) out.push({ ...parsed, rowId: typeof r.id === "string" ? r.id : "" });
     }
-    return out;
+    // 批次10：读时作者覆盖——楼层区改名/换头像实时联动（realtime 新行是刚写的
+    // 快照=现值，无需覆盖；下次整页加载自然刷新）
+    return overlayAuthors(out);
   } catch {
     // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
     return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];

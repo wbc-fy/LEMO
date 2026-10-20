@@ -74,12 +74,23 @@
 - **症状**：登录脚本 `querySelector('button[type=submit]')` 点下去 → 页面静默跳回首页，表单从未提交、零报错（一度误诊为凭据/水合问题，REST 直登 200 才排除）
 - **根因**：仓内 `Button` 组件不设 `type` 属性 → 浏览器默认 `submit`；TopBar 返回按钮在文档序上**先于**登录表单的提交按钮，querySelector 命中它（点击=router.back）
 - **对策**：自动化定位提交钮**按 textContent**（如「登录」）而非 type 属性；写新表单组件显式 `type="button"`/`type="submit"` 可根除此类串台
+- **批次10 变体（同坑二踩）**：桌面端 TopNav 搜索框自带显式 `type="submit"` 按钮且 DOM 序在一切页面表单之前 → `querySelector('button[type=submit]')` 误点搜索跳 `/?q=`，保存 PATCH 从未发生（症状酷似"保存后莫名回首页"）；关键表单提交钮加显式 id（如 `/me/edit` 的 `#pf-save`）供自动化精确定位
 - 连带教训：**响应式断点先查设计再写断言**——桌面 ≥960px 底部导航全站 `display:none` 是既有设计，"首页应可见底部导航"的对照组必须用移动宽度；`/admin`（fullscreen 前缀）在移动宽度是**整个不渲染**（exists=false），桌面宽度是渲染但隐藏
 
 ### 2.9 CDP 端口被旧 headless 实例占用：新实例静默绑到 IPv6，curl 127.0.0.1 连上的是旧实例
 - **症状**：`rm -rf profile && msedge --remote-debugging-port=9222` 启动"成功"（exit 0），`curl 127.0.0.1:9222/json/list` 却返回**旧会话的页面**（陈旧 URL）；netstat 显示 127.0.0.1:9222 与 [::1]:9222 分属**两个 PID**
 - **根因**：上一轮验证的 headless 实例没杀干净仍占 IPv4:9222；新实例绑定失败不报错，落到 IPv6 继续跑——curl 走 IPv4 命中的是旧实例
 - **对策**：启动后必核 `/json/list` 内容身份（干净新实例 = about:blank）；发现双栈两 PID → 逐个 CommandLine 验身份（都是 temp profile 的 msedge 才杀）→ 整树杀 → netstat 复查两栈清空 → 重启单实例
+
+### 2.10 CDP 文件注入：`DOM.setFileInputFiles` 不触发 React onChange（批次10 头像上传自动化踩）
+- **症状**：setFileInputFiles 返回成功、页面零报错，但预览不出现、上传从未发生（保存链静默跳过 uploadUserAvatar）
+- **根因**：对隐藏/受控 file input，CDP 直设 files 不派发 React 合成事件所需的冒泡 change
+- **对策**：`DataTransfer` + `new File([bytes], name, {type})` 赋 `input.files` → `dispatchEvent(new Event('change',{bubbles:true}))`；**字节必须真实**（PB 上传按内容嗅探 mime，全零字节判 octet-stream 被 FileField 白名单拒收——脚本内联真图 base64）；前端拦截场景（svg/超限）假字节即可（到不了上传）
+
+### 2.11 详情页 URL 参数是 legacyId 不是 PB 行 id（批次10 CDP 脚本踩）
+- **症状**：`/posts/<15位行id>` 404，误判 overlay/getPostById 改坏了
+- **根因**：全站路由 id 语义 = legacyId（读取教义的映射键），`rowByLegacyId` 查不到行 id
+- **对策**：验证脚本开详情页一律用行内 `legacyId` 字段值；REST 造数时自定 legacyId（如 `post_b10_probe_0001`）让 URL 可预测
 
 ---
 

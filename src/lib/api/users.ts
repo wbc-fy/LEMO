@@ -12,8 +12,8 @@
  */
 import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
 import { currentUserRecord, pb } from "../pocketbase";
-import type { User } from "../types";
-import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
+import type { CoverStyle, User, UserGender } from "../types";
+import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk, uploadPhoto } from "./core";
 import type { Row } from "./core";
 
 /* ---------- 身份出口（Phase 2：会话 ID 优先，mock 模式回落演示身份） ---------- */
@@ -112,6 +112,74 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
 
 /* 批次4 清理：getFeaturedUsers（首页侧边栏"活跃玩家"）删除——消费方
    HomeSidebar/PlazaCard 早已无人 import（死代码），按批次4 计划一并移除。 */
+
+/* ---------- 资料编辑（批次10：/me/edit 写路径） ---------- */
+
+/**
+ * 保存本人资料：name/bio/gender/region 四件 + 预设渐变轨 avatarStyle。
+ * - 本人 PATCH（updateRule 放行）；guard.pb.js 兜底：特权字段/handle 静默回滚
+ *   （表单本就不含 handle，D4）、name/bio **改值**敏感词拒绝——400 的中文 message
+ *   由 UI toast 原样展示（publishPost 敏感词同款教义，此处不 catch HTTP 拒绝）；
+ * - avatarStyle 剥 url 入库（图片唯一真相源 = avatar 文件字段，serializeSet 同款约定）；
+ * - clearAvatar=true（已有真图改用预设）→ 显式 PATCH {avatar:null}——否则读取端
+ *   派生会让旧图"复活"盖住新预设（savePost clearPhoto 同款语义）；
+ * - SDK 对"更新当前认证记录"的响应会自动同步 authStore.record，仍兜底 authRefresh
+ *   一次 → authStore.onChange → useAuth 自动重载（TopNav/me 页立即反映新值）。
+ */
+export async function updateMyProfile(input: {
+  name: string;
+  bio: string;
+  gender: UserGender;
+  region: string;
+  /** 预设渐变轨（真图上传时也随行提交——作为图裂/删图后的兜底渐变） */
+  avatarStyle?: CoverStyle;
+  clearAvatar?: boolean;
+}): Promise<User> {
+  if (!(await remoteBoot())) throw new Error("离线模式无法保存资料，请检查网络后重试");
+  const rec = currentUserRecord();
+  if (!rec) throw new Error("请先登录后再编辑资料");
+  const body: Record<string, unknown> = {
+    name: input.name,
+    bio: input.bio,
+    gender: input.gender,
+    region: input.region,
+  };
+  if (input.avatarStyle) {
+    const { url: _url, ...style } = input.avatarStyle;
+    body.avatarStyle = style;
+  }
+  const p = pb();
+  const myId = String(rec.id);
+  await p.collection("users").update(myId, body);
+  if (input.clearAvatar) {
+    try {
+      await p.collection("users").update(myId, { avatar: null });
+    } catch { /* 清图失败静默：最坏旧图仍在，不阻断资料保存 */ }
+  }
+  try {
+    await p.collection("users").authRefresh(); // 兜底刷新 authStore 快照（含清图后的 avatar 列）
+  } catch { /* 刷新失败不阻断：SDK 已自动同步 update 响应 */ }
+  return mapRecordToUser((currentUserRecord() as Row | null) ?? (rec as Row));
+}
+
+/**
+ * 上传本人头像真图：multipart 单字段键 "avatar"（uploadPhoto fieldKey 变体）。
+ * 前端先按 uploadConfig 拦截（5MB/mime 白名单，省一次往返）；服务端 FileField
+ * 选项守底（迁移 1792787200：svg 已剔除/avif 已补入，两处列表同步）。
+ * 与帖子 photo 的静默语义**不同**：头像是用户刚点击的操作，失败必须可感知
+ * → 抛错交 UI toast（返回 url 为原图地址，展示端 mapUserRow 统一走 192 缩略）。
+ */
+export async function uploadUserAvatar(file: File): Promise<string> {
+  if (!(await remoteBoot())) throw new Error("离线模式无法上传头像，请检查网络后重试");
+  const rec = currentUserRecord();
+  if (!rec) throw new Error("请先登录后再上传头像");
+  const uploaded = await uploadPhoto("users", String(rec.id), file, "avatar");
+  try {
+    await pb().collection("users").authRefresh(); // 同步 authStore（新 avatar 文件名）
+  } catch { /* 静默：下次 getCurrentUser 仍会读到新行 */ }
+  if (!uploaded) throw new Error("头像上传失败，请重试或改用预设头像");
+  return uploaded.url;
+}
 
 /* ---------- 会话读取便捷出口（转发自 pocketbase，消费方经 api 统一拿） ---------- */
 

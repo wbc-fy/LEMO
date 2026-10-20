@@ -64,8 +64,9 @@ const SOCIAL_MENUS: MenuItem[] = [
 ];
 
 /** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
- *  处置状态，reports 集合服务端只放行本人行）；其余两项为尚未开发的产品设置页
- *  （无 href），点击提示"开发中"。
+ *  处置状态，reports 集合服务端只放行本人行）；「账号与隐私设置」批次10 接通
+ *  /me/edit（资料编辑骨架，密码/隐私项等独立设置页仍在 backlog）；
+ *  「帮助与反馈」为尚未开发的产品设置页（无 href），点击提示"开发中"。
  *  批次7：isAdmin=true 时置顶插入「运营后台」入口（/admin 中文运营面板）。
  *  ⚠️ authStore 快照语义：user 是登录时的快照——登录后才被标记为管理员的账号
  *  需重新登录入口才显示；直访 /admin 不受影响（页内是服务端实时探针，
@@ -73,7 +74,7 @@ const SOCIAL_MENUS: MenuItem[] = [
  *  给运营后台，语义也更准）。 */
 const settingMenus = (isAdmin: boolean): MenuItem[] => [
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
-  { icon: IconSliders, label: "账号与隐私设置" },
+  { icon: IconSliders, label: "账号与隐私设置", href: "/me/edit" },
   { icon: IconFlag, label: "我的举报记录", href: "/me/reports" },
   { icon: IconHelp, label: "帮助与反馈" },
 ];
@@ -153,14 +154,29 @@ export default function MePage() {
             {/* 资料区（小红书式：头像 + 昵称 + LEMO号 + 数据行） */}
             <section className="lm-col" style={{ gap: 10 }}>
               <div className="lm-row" style={{ gap: 14 }}>
-                <Link href={`/u/${user.handle}`} style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="查看我的公开主页">
+                {/* 头像点击进编辑资料（批次10 入口修复②；公开主页另有「内容」菜单入口） */}
+                <Link href="/me/edit" style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="编辑资料">
                   <Cover cover={user.avatar} height={64} emojiSize={30} />
                 </Link>
                 <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
                   <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
                   <span className="lm-meta">LEMO号：{user.handle}</span>
+                  {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「男 · 上海」） */}
+                  {(user.gender && user.gender !== "保密") || user.region ? (
+                    <span className="lm-meta">
+                      {[user.gender && user.gender !== "保密" ? user.gender : "", user.region ?? ""].filter(Boolean).join(" · ")}
+                    </span>
+                  ) : null}
                   {user.bio ? <span className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{user.bio}</span> : null}
                 </div>
+                {/* 编辑资料按钮（批次10 入口修复②之显式位；与头像点击同路由） */}
+                <Link
+                  href="/me/edit"
+                  className="lm-btn lm-btn--secondary lm-btn--sm"
+                  style={{ marginLeft: "auto", alignSelf: "center", flex: "none" }}
+                >
+                  编辑资料
+                </Link>
               </div>
               {/* 数据行：关注 / 粉丝 / 喜欢·收藏（本机真实互动数，实时变化）/ 笔记 */}
               <div className="lm-row" style={{ gap: 20 }}>

@@ -1,5 +1,28 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-20）—— 批次10 个人资料编辑（骨架）：/me/edit 表单 + 头像双轨 + overlayAuthors 全站资料实时联动
+
+> 缘起：贴吧对标方案（批次9–12）第二批。此前资料编辑整层前端缺失（「编辑资料」按钮 /u/[handle]→/me 死循环无表单）、PB 内置 avatar file 字段完全闲置（全员共用 🦅 兜底头像、bio 无写入 UI、无性别/地区）、authorName/authorAvatar 是发布时快照改名不联动（贴吧是实时联动）。
+
+### 🗄 后端：迁移 ×1 + guard 三职责（users Request 钩子唯一注册者）
+- 迁移 1792787200：users + `gender`（select 保密/男/女——PB SelectField 无默认值机制，空串由前端 mapUserRow 归一化为保密）+ `region`（text，fieldNames 判重幂等）；avatar **原位收紧**（getByName→属性赋值防字段 id 抖动，1792315527 先例）：maxSize 显式 5MB、mimeTypes 剔 svg 补 avif（公开直链 SVG = 存储型 XSS 向量，与 config.uploadConfig 五类型两处同步）、thumbs 96x96/192x192（GIF 缩略取首帧静态化，v1 取舍）；down 还原内置默认
+- `guard.pb.js` 重写为三职责：① 批次7 特权五字段「改值续行」静默回滚不变；② **handle 纳入 update 回滚集**（D4 强制不可改：除超管外**含管理员**一律回滚——管理员职能是运营 flag 非身份重建，/u/[handle] 与 @提及全依赖其永久稳定；注册首写走 create 不受影响）；③ **name/bio 敏感词**（**改值才查**防存量违规词阻塞管理员改 flag、双 toLowerCase 子串=moderation 同款语义、超管/isAdmin 豁免、命中 throw BadRequestError 拒绝分支不 next——§八.20 唯一例外条款同款）；头注释「本文件无拒绝分支」同步改写
+- REST 探针 18/18 绿：迁移证据三件套 · 提权五连①-⑤ · **第六探针**（注册违规名 400「刷单」/ update 违规 name·bio 400 / 干净四件 200 / R4 改值才查三步实证 / handle 普通用户+admin 双回滚 / admin official 放行）· 头像 png 200+thumb 直链 200 / svg 400 / 6MB 400 · gender 非法值 400 · authRefresh 200
+
+### 🖥 前端：API 层三件 + /me/edit 新页 + 入口修复 ×3（§四 11 站全程）
+- core.ts：`uploadPhoto` fieldKey 参数化（默认 "photo" 零破坏）· `deriveAvatarUrl`（avatar 文件名 → files.getURL?thumb=192x192 派生 url 不入库，图片唯一真相源=文件字段）· mapUserRow 补 gender 归一化/region 容错/avatar.url · **`overlayAuthors(rows)`**（authorId 去重 → in-filter 单批查 users（follows.getFollowUsers 先例）→ 覆盖 authorName/authorAvatar/authorHandle 三件快照；查无此人保快照、整查失败静默返回原 rows——R5 降级；每列表 +1 次查询）
+- posts.ts 六读路径接 overlay（getPosts/getPlazaFeed/getPostById/getPostsByAuthor/getPostsByIds/getComments，批次9 authorHandle 单查并入统一覆盖）——**改名/换头像后历史帖、详情页、评论区全站实时联动**，快照列降级为离线兜底
+- users.ts：`updateMyProfile`（四件 + avatarStyle 剥 url 入库 + **clearAvatar 显式 PATCH {avatar:null}** 防读取端派生让旧图"复活"盖住新预设——savePost clearPhoto 同款语义 + authRefresh 兜底同步 authStore；HTTP 拒绝不 catch，敏感词 400 中文 message 交 UI toast）· `uploadUserAvatar`（multipart 键 "avatar"；与帖子 photo 静默语义**不同**——用户刚点击的操作失败必须可感知，抛错）
+- §四 11 站：types（UserGender + gender/region 可选）→ config（genderOptions）→ formSchemas（profileFormSchema：name 1–30/bio ≤100/gender enum/region ≤30/头像双轨字段，无 z.preprocess）→ mock（u1–u5 梯度值）→ api 序列化/直读容错 → 迁移 → UI → CHANGELOG
+- 新页 `/me/edit`（client）：react-hook-form + zodResolver，四态门控（LoginPrompt/骨架/可重试/表单）；头像双轨 = 真图上传（uploadConfig 5MB/mime 前端先拦 + dataURL 即时预览 + File 留存提交）或 CoverPicker 预设 8 枚（预填按渐变起色匹配既有 avatarStyle）；LEMO号只读行（handle 刻意不进表单，guard 守底 API 直改）；提交链 updateMyProfile → uploadUserAvatar → toast → refresh() → /me；保存按钮显式 `id="pf-save"`（LESSONS §2.8 二踩教训）
+- 入口修复 ×3：FollowButton「编辑资料」href /me → **/me/edit**（死循环终结）· me 页头像点击 → /me/edit + 资料行显式「编辑资料」按钮 · /me「账号与隐私设置」→ /me/edit；me 与 /u/[handle] 资料头 + 「男 · 北京」性别地区行（保密/缺省不渲染）；TopNav 头像 Cover 化（真图 url 优先、渐变+emoji 兜底，与全站渲染同源）
+
+### ✅ 验证（tsc 0 错 → build 21 路由绿 → CDP 双会话矩阵 28/28 ALL_PASS）
+- 双 headless Edge 独立 profile（甲=探针A / 乙=探针B）：甲登录 → /me 三入口+TopNav → /me/edit 预填（DB 现值/三 chip 男选中/远程真图 url 预览/handle「永久句柄不可修改」说明）→ 改四件保存跳 /me（新昵称+「男 · 北京」+TopNav 真图）→ **乙视角 overlay 实证：详情页（/posts/<legacyId>）作者名=改后新名而 DB 快照仍「探针甲」、作者头像 /api/files 真图；/u/[handle] 新名+性别地区+真图** → DataTransfer 注入真实 PNG 字节（LESSONS §2.10）上传：dataURL 预览 → multipart 写穿 → TopNav 换新文件名 → 敏感词昵称「刷单大王」400 toast「违规词」停留原页 → svg / 6MB 前端双拦截 toast → 干净值还原
+- 已知不可达：登出态 LoginPrompt 本地测不了（isLocalBackend 自动演示登录，红线9 语义；分支与 /me 页同款已被批次8 覆盖），标 SKIP
+- 验证脚本层两坑当天记 LESSONS：§2.8 批次10 变体（TopNav 搜索 submit 误抓）、§2.10（setFileInputFiles 不触发 React onChange + PB 内容嗅探拒全零字节）、§2.11（详情页 URL=legacyId 非行 id）
+- **延后 backlog**：改密码 UI（计划可选扩展⑥）——PB mailer 模板/Site URL 落点需与批次D 域名切换联动（APP_URL 会变），现验证邮件本就走 dashboard confirm 页，不阻塞
+
 ## 未发布（2026-10-20）—— 批次9 帖子详情页贴吧化：楼层/楼中楼/@提及/只看楼主/吸底回复栏/回帖顶帖
 
 > 缘起：贴吧对标方案（批次9–12）首批落地。旧评论区纯扁平（无楼层号/楼中楼/@提及/只看楼主）、作者名不可点、`lastReplyTime` 无钩子维护（「最新回复」排序名存实亡）、详情页评论数只算内嵌 mock 数组（bug）。本批结构向贴吧看齐、视觉沿用 LEMO tokens。

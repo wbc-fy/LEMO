@@ -3,9 +3,11 @@
 模型爱好者社区的**全栈实现**。依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
 
 **当前进度**：**已上线公网内测**（阶段1 IP:端口直连 · Docker Compose 双容器）；
-前端 20 个页面完整落地；后端 PocketBase 批次 1–8 全部完成——
+前端 21 个页面完整落地；后端 PocketBase 批次 1–10 全部完成——
 真实账号与权限（邮箱验证注册门槛）、服务端计数与通知、realtime 实时推送、图片上传、
 CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin（六面板）、
+详情页贴吧化（楼层/楼中楼/@提及/吸底回复栏/回帖顶帖）、
+个人资料编辑（/me/edit 头像双轨 + 全站作者资料实时联动 overlayAuthors）、
 **生产只显示真实数据**（mock 垫底仅限离线回落与本地演示）。
 
 ## 成果一览（版本里程碑）
@@ -23,12 +25,13 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 | 批次7 | **中文运营后台 /admin**：概览/举报处置/敏感词/用户管理（封禁到期自动解封 · 管理员指认）/内容巡查/站点公告六面板；guard 钩子守 users 特权三字段（isAdmin/official/verified 静默回滚）；首页公告横幅 |
 | 批次8 | **全站 mock 垫底清理**：`core.demoLocal()` 门控五域 17 处——生产远程一律只出真实数据（miss/查询失败 → 诚实空态），mock 仅离线回落与本地演示；生产 DB 种子行 30 行一次性清理（删后不复活） |
 | 批次9 | **帖子详情页贴吧化**：楼层（N=index+2 · 楼主徽章）/ 楼中楼（>3 折叠）/ @提及通知 / 只看楼主 / 吸底快速回复栏（移动 safe-area · 桌面限宽）；回帖顶帖（lastReplyTime+repliesCount 钩子）+ 删楼层级联撤通知；作者名链 /u/[handle] |
+| 批次10 | **个人资料编辑（骨架）**：/me/edit 表单（昵称/签名/性别/地区 + 头像双轨=真图上传 5MB·mime 双检 / CoverPicker 预设）；`overlayAuthors` 读时作者覆盖——改名换头像历史内容全站实时联动（贴吧语义）；guard 三职责（+handle 不可改回滚 + name/bio 敏感词改值才查）；入口修复 ×3（「编辑资料」死循环终结） |
 
 ## 技术栈
 
 - **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
 - **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
-- **后端**：PocketBase v0.40.5 单二进制 —— 15 业务集合 + users 认证集合、33 条迁移、5 个 pb_hooks 服务端事件脚本
+- **后端**：PocketBase v0.40.5 单二进制 —— 15 业务集合 + users 认证集合、34 条迁移、5 个 pb_hooks 服务端事件脚本
 - **部署**：Docker Compose 一键全站；**已上线公网内测**（阶段1 IP:端口直连，pb_data 数据卷持久化 + 原生自动备份 cron）
 
 ## 快速开始
@@ -62,7 +65,7 @@ npm run dev           # 终端2：前端 (:3000)
 
 ```
 backend/
-  pb_migrations/   # ★ schema 唯一真相源（33 条迁移，serve 启动自动应用；加/改字段只写这里）
+  pb_migrations/   # ★ schema 唯一真相源（34 条迁移，serve 启动自动应用；加/改字段只写这里）
   pb_hooks/        # ★ 服务端事件真相源（JSVM，5 脚本）：
                    #   interactions.pb.js —— 点赞/收藏计数 ±1、通知聚合去重、取消互动撤回通知
                    #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回
@@ -104,7 +107,7 @@ interactions / notifications / follows / reports / admin），全站唯一取数
 
 ```
 src/
-  app/                          # 20 个页面
+  app/                          # 21 个页面
     page.tsx                    # 首页：发现 / 论坛 / 官方（三标签）+ 置顶公告横幅
     build/page.tsx              # 预拼装型号列表
     build/[modelId]/page.tsx    # 3D 工作台（全屏，隐藏底部导航）
@@ -117,7 +120,8 @@ src/
     official/[slug]/page.tsx    # 官方机构主页（CMS 内容）
     u/[handle]/page.tsx         # 玩家公开主页与展柜
     u/[handle]/collections/[id] # 公开收藏集
-    me/page.tsx                 # 我的（favorites / follows / likes / posts / drafts / reports 子页）
+    me/page.tsx                 # 我的（edit / favorites / follows / likes / posts / drafts / reports 子页）
+    me/edit/page.tsx            # 编辑资料（批次10：表单 + 头像双轨，handle 只读）
     admin/page.tsx              # 运营后台（六页签，isAdmin 客户端门控 + 服务端规则双保险）
     layout / loading / error / not-found   # 骨架与全局状态
   components/
@@ -214,7 +218,7 @@ src/
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次8，含每批验证闸门与生产发版实录） |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次10，含每批验证闸门与生产发版实录） |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |

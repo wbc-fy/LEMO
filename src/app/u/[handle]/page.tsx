@@ -46,6 +46,12 @@ export default async function UserProfilePage({ params }: Props) {
                 {user.official ? <span className="lm-badge lm-badge--info">已认证</span> : null}
               </div>
               <span className="lm-meta">LEMO号：{user.handle}</span>
+              {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「女 · 杭州」） */}
+              {(user.gender && user.gender !== "保密") || user.region ? (
+                <span className="lm-meta">
+                  {[user.gender && user.gender !== "保密" ? user.gender : "", user.region ?? ""].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
               {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}
             </div>
             <FollowButton profileUserId={user.id} />

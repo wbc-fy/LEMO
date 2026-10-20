@@ -2,29 +2,45 @@
 /**
  * ============================================================
  * 乐模 LEMO —— users 特权字段守卫（批次7：/admin 运营后台配套）
+ *   批次10③ 扩职：+ 资料敏感词拦截（name/bio）+ handle 强制不可改（D4）
  * ============================================================
- * 职责：PB **无字段级写权限**（1792528005/008 注释在案）——users updateRule 放宽为
- *   `id = @request.auth.id || @request.auth.isAdmin = true`（1792614401）后，普通用户
- *   能 PATCH 自己整行，理论上可自带 isAdmin/official/verified/isBanned 提权或自我解封。
- *   本钩子在**请求级**对比 record.original()（DB 原值），把越权的特权字段静默回滚。
+ * 职责一（批次7）：PB **无字段级写权限**（1792528005/008 注释在案）——users updateRule
+ *   放宽为 `id = @request.auth.id || @request.auth.isAdmin = true`（1792614401）后，
+ *   普通用户能 PATCH 自己整行，理论上可自带 isAdmin/official/verified/isBanned 提权
+ *   或自我解封。本钩子在**请求级**对比 record.original()（DB 原值），把越权的特权
+ *   字段静默回滚。
+ * 职责二（批次10③）：name/bio 敏感词检查——users 的 Request 钩子已被本文件独占
+ *   （铁律②同(事件,tag)单注册），故敏感词并入此处而非 moderation.pb.js。
+ *   语义与 moderation 同款（词表 toLowerCase 子串包含，命中即 400 拒绝），差异：
+ *   **update 只检查相对 original() 变化的字段**——存量违规词（词表后补/历史数据）
+ *   不阻塞用户改 bio 以外的字段，也不阻塞任何正常编辑（R4 缓解）。
+ * 职责三（批次10 D4）：handle 强制不可改——URL /u/[handle] 永久稳定 + 批次9
+ *   authorHandle 快照/@提及 `_m<handle>` 全依赖 handle 不变；只约束 UI 挡不住
+ *   API 直改，故 update 分支对**除超管外所有人**（含管理员）回滚 handle。
+ *   超管是身份重建的唯一逃生口（/_/ 后台，运维留痕场景）。注册首写走 create 不受影响。
  *
- * 特权字段判定矩阵（谁是请求者 → 可改哪些特权字段）：
+ * 特权字段判定矩阵（谁是请求者 → 可改什么）：
  *   - 超管（e.auth.isSuperuser()）：全部放行（setup.mjs 建 demo、/_/ 运营、步骤6 标记）
  *   - 管理员（e.auth.getBool("isAdmin")）：isAdmin/official/verified/isBanned/bannedUntil
- *     全放行——用户管理面板职能（手动置 verified、official 徽章、封禁、**指认其他管理员**）
- *   - 普通用户：五个特权字段**全部回滚**为原值（改自己的 name/bio/handle 等普通字段不受影响）
- *   - 匿名（注册，e.auth undefined）：create 时五字段一律压默认值（false/空）
+ *     全放行——用户管理面板职能（手动置 verified、official 徽章、封禁、**指认其他管理员**）；
+ *     **handle 仍回滚**（职能是运营 flag 不是身份重建）；敏感词豁免（运营处置不被词表锁死）
+ *   - 普通用户：五个特权字段 + handle **全部回滚**为原值；name/bio 改值过敏感词检查
+ *   - 匿名（注册，e.auth undefined）：create 时特权字段一律压默认值（false/空）；
+ *     name/bio 过敏感词检查（handle 有前端 zod 正则 + 注册后不可改，无需入检）
  *
- * ⚠️ 与 moderation.pb.js 的关键差异：**本文件无拒绝分支**——越权不 throw（可用性优先，
- *   请求成功、其余字段照常生效、前端无需区分错误形状），只回滚特权字段后**恒 e.next()**。
- *   回滚语义 = record.set(特权字段, original().get(同字段))，再续链由核心持久化合并后的值。
+ * ⚠️ 与 moderation.pb.js 的分支结构已同款（批次10 起）：本文件**有一个拒绝分支**
+ *   ——敏感词命中 throw BadRequestError 且**不调 e.next()**（Request 链拒绝无广播
+ *   义务，铁律④例外条款，§八.20）。特权/handle 越权仍是「改值续行」静默回滚
+ *   （可用性优先：请求成功、其余字段照常生效、前端无需区分错误形状），恒 e.next()。
+ *   回滚语义 = record.set(字段, original().get(同字段))，再续链由核心持久化合并后的值。
  *
  * ⚠️ 高危关注点（探针必验）：verified 回滚**不能误伤邮箱验证确认流**。confirmVerification
  *   走 PB 独立 auth 路由（非 record update 请求），理论上不触发 onRecordUpdateRequest；
  *   若探针发现验证流被本钩子回滚 verified → 从 update 守卫移除 verified（保留 create 守卫，
  *   注册自带 verified 仍被压），登录门槛由 authRule 兜底。
+ *   authRefresh / confirmPasswordReset 同为独立 auth 路由，不经本钩子（批次10 探针⑥ 覆盖）。
  *
- * 事件占用：Create/Update Request × users 此前全仓零注册（moderation 占 posts/comments，
+ * 事件占用：Create/Update Request × users 全仓仅本文件注册（moderation 占 posts/comments，
  *   tag 不同无撞单，铁律②按 (事件,tag) 判）。handler 自包含内联（顶层函数在 handler 内
  *   ReferenceError，LESSONS §八.8）。改本文件必须重启 serve 才生效（铁律①）。
  *
@@ -32,10 +48,11 @@
  *   onRecordCreateRequest L1331 / onRecordUpdateRequest L1342；
  *   RecordRequestEvent.record L9919 / RequestEvent.auth L9595（非超管 token 时 auth =
  *     服务端从 DB 实时加载的 users 行 → getBool("isAdmin") 读库值非 token 快照，撤权即时生效）；
- *   Record.original() L13137（ORIGINAL db 状态浅拷贝）/ get / getBool / set / isSuperuser L13545。
+ *   Record.original() L13137（ORIGINAL db 状态浅拷贝）/ get / getBool / getString / set / isSuperuser L13545；
+ *   BadRequestError L1096-1098 / findAllRecords L6750（moderation 同款词表全读，几十行代价可忽略）。
  */
 
-/* ---------- 创建守卫：堵注册自带特权字段提权/自验证/预封禁 ---------- */
+/* ---------- 创建守卫：压特权字段 + 注册资料敏感词 ---------- */
 onRecordCreateRequest((e) => {
   // 超管豁免（置于 try 外：下游错误须原样上抛，不被 catch 吞后二次 next）：
   // setup.mjs 以超管 token 建 demo（verified:true/official:true 必须保留）
@@ -43,6 +60,9 @@ onRecordCreateRequest((e) => {
     e.next();
     return;
   }
+  let admin = false;
+  try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  let hitWord = "";
   try {
     const rec = e.record;
     if (rec) {
@@ -50,14 +70,36 @@ onRecordCreateRequest((e) => {
       rec.set("official", false);
       rec.set("verified", false);   // verified 只经邮件确认流/超管手勾，不由注册请求自带
       rec.set("isBanned", false);   // 新用户不预封禁；bannedUntil 默认空不动
+      // 批次10③：注册资料敏感词（name 主要来自注册表单；bio 注册不写、防御性同检）。
+      // 管理员豁免（同 update 语义；超管已在顶部 early-return）
+      if (!admin) {
+        const text = (rec.getString("name") || "") + "\n" + (rec.getString("bio") || "");
+        if (text.trim()) {
+          const lower = text.toLowerCase();
+          const words = e.app.findAllRecords("sensitive_words");
+          for (let i = 0; i < words.length; i++) {
+            const w = words[i];
+            if (!w) continue;
+            const word = (w.getString("word") || "").trim().toLowerCase();
+            if (word && lower.indexOf(word) !== -1) {
+              hitWord = w.getString("word") || word;
+              break;
+            }
+          }
+        }
+      }
     }
   } catch (err) {
     console.log("[guard] users create 保护异常（放行，注册可用性优先）: " + err);
   }
-  e.next(); // 本文件无拒绝分支：恒续行
+  if (hitWord) {
+    // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
+    throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
+  }
+  e.next();
 }, "users");
 
-/* ---------- 更新守卫：特权字段越权静默回滚 ---------- */
+/* ---------- 更新守卫：特权字段/handle 越权静默回滚 + 改值敏感词 ---------- */
 onRecordUpdateRequest((e) => {
   // 超管豁免（同 create：置于 try 外）
   if (e.auth && e.auth.isSuperuser()) {
@@ -66,26 +108,47 @@ onRecordUpdateRequest((e) => {
   }
   let admin = false;
   try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
-  if (admin) {
-    // 管理员：五特权字段全放行（含指认其他管理员 isAdmin、封禁 isBanned/bannedUntil）
-    e.next();
-    return;
-  }
-  // 普通用户：特权字段全部回滚为 DB 原值（普通资料字段 name/bio/handle 不受影响）
+  let hitWord = "";
   try {
     const rec = e.record;
-    if (rec) {
-      const orig = rec.original();
-      if (orig) {
+    const orig = rec ? rec.original() : null;
+    if (rec && orig) {
+      // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
+      rec.set("handle", orig.get("handle"));
+      if (!admin) {
+        // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）
         rec.set("isAdmin", orig.get("isAdmin"));
         rec.set("official", orig.get("official"));
         rec.set("verified", orig.get("verified"));
         rec.set("isBanned", orig.get("isBanned"));
         rec.set("bannedUntil", orig.get("bannedUntil"));
+        // 批次10③：敏感词只查**改值字段**（存量违规词不阻塞无关编辑，R4）
+        const nameNow = rec.getString("name") || "";
+        const bioNow = rec.getString("bio") || "";
+        let text = "";
+        if (nameNow !== (orig.getString("name") || "")) text += nameNow + "\n";
+        if (bioNow !== (orig.getString("bio") || "")) text += bioNow;
+        if (text.trim()) {
+          const lower = text.toLowerCase();
+          const words = e.app.findAllRecords("sensitive_words");
+          for (let i = 0; i < words.length; i++) {
+            const w = words[i];
+            if (!w) continue;
+            const word = (w.getString("word") || "").trim().toLowerCase();
+            if (word && lower.indexOf(word) !== -1) {
+              hitWord = w.getString("word") || word;
+              break;
+            }
+          }
+        }
       }
     }
   } catch (err) {
     console.log("[guard] users update 保护异常（放行）: " + err);
+  }
+  if (hitWord) {
+    // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
+    throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
   e.next();
 }, "users");

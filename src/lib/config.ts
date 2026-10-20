@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus, SensitiveWordCategory } from "./types";
+import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus, SensitiveWordCategory, UserGender } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -165,6 +165,11 @@ export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[] } = 
   /** 允许的 MIME 白名单；与 FileField.mimeTypes 一致（PB 不支持通配符） */
   mimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"],
 };
+
+/* ---------- 个人资料（批次10） ----------
+   与 users.gender SelectField values 同列表（迁移 1792787200，两处同步约定同
+   uploadConfig 注释）；UI 消费本常量不硬编码枚举（§四 站6）。 */
+export const genderOptions: UserGender[] = ["保密", "男", "女"];
 
 /* ---------- 功能开关（规范 §08.2 广告规则等策略集中管理） ---------- */
 export const featureFlags = {

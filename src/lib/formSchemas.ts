@@ -166,3 +166,38 @@ export const REGISTER_DEFAULT: RegisterFormValues = {
   password: "",
   passwordConfirm: "",
 };
+
+/* ---------- 个人资料编辑（/me/edit，批次10） ---------- */
+
+/**
+ * 资料编辑契约：name 必填 1-30（与注册同款上限）；bio ≤100（贴吧签名档量级）；
+ * gender 三值枚举（config.genderOptions 同列表）；region ≤30 自由文本。
+ * 头像双轨（真图上传 / 预设渐变+emoji）不进 zod 值域——文件与预设索引走
+ * coverIndex + customCoverDataUrl（addItem/publish 先例同款结构）；
+ * handle 刻意**不在表单**（D4 不可改，guard 回滚集守底）。
+ * 服务端还有一道：guard.pb.js 敏感词（name/bio 改值检查），400 message 由 UI toast 原样展示。
+ */
+export const profileFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "请填写昵称")
+    .max(30, "昵称不超过 30 字"),
+  bio: z.string().trim().max(100, "签名不超过 100 字"),
+  gender: z.enum(["保密", "男", "女"]),
+  region: z.string().trim().max(30, "地区不超过 30 字"),
+  /** 预设头像索引（AVATAR_PRESETS 网格；真图上传时无效但不剔除——作图裂兜底渐变） */
+  coverIndex: z.number().int().min(0),
+  /** 头像预览：新选图 = FileReader dataURL；编辑预填 = 既有远程 url（img 直吃两种形态） */
+  customCoverDataUrl: z.string().optional(),
+});
+export type ProfileFormValues = z.infer<typeof profileFormSchema>;
+
+export const PROFILE_DEFAULT: ProfileFormValues = {
+  name: "",
+  bio: "",
+  gender: "保密",
+  region: "",
+  coverIndex: 0,
+  customCoverDataUrl: undefined,
+};

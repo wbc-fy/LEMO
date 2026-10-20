@@ -37,13 +37,21 @@ export type DataIntegrity = "verified" | "beta";
 
 /* ---------- 用户与组织 ---------- */
 
+/** 性别三值（批次10；与 users.gender SelectField values 一致——迁移 1792787200。
+ *  PB select 无默认值机制：存量行/未设置为空串，mapUserRow 一律归一化为「保密」 */
+export type UserGender = "保密" | "男" | "女";
+
 export interface User {
   id: string;
-  /** 公开主页地址句柄：/u/[handle] */
+  /** 公开主页地址句柄：/u/[handle]（批次10 D4：注册后不可改，guard 回滚集保护） */
   handle: string;
   name: string;
   avatar: CoverStyle;
   bio?: string;
+  /** 性别（批次10 资料编辑；缺省 = 保密） */
+  gender?: UserGender;
+  /** 地区（批次10，自由文本 ≤30 字；资料头「男 · 北京」式展示） */
+  region?: string;
   /** 邮箱是否已验证（PB verified 本义，批次6①注册门槛；⚠️ 不再用于认证徽章） */
   verified?: boolean;
   /** 官方认证身份（认证=身份核验，不代表质量担保；超管人工核验，批次6①与邮箱验证解耦） */

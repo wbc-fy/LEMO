@@ -133,25 +133,44 @@ function derivePhotoUrl(row: Row): string {
 }
 
 /**
+ * 批次10：users.avatar 文件字段 → 头像绝对 URL（mapUserRow 专用，头像双轨的真图轨）。
+ * 与 derivePhotoUrl 同款教义（filename 只从原始行取、失败空串回落渐变），差异：
+ *   - 字段名 avatar（users 内置 file 字段，迁移 1792787200 收紧选项：svg 剔除/avif 补入）；
+ *   - 带 ?thumb=192x192（迁移配置的头像档位，覆盖 ≤96px CSS @2x——列表/楼层小头像省流；
+ *     GIF 缩略取首帧静态化，v1 取舍，迁移头注释留痕）。
+ */
+function deriveAvatarUrl(rec: Row): string {
+  try {
+    const filename = typeof rec.avatar === "string" ? rec.avatar : "";
+    if (!filename) return "";
+    return pb().files.getURL(rec, filename, { thumb: "192x192" });
+  } catch {
+    return "";
+  }
+}
+
+/**
  * 批次3④ 首创（cabinet.ts），批次5⑤ 沉底共享（posts 发布传图 / 虚拟收藏换封面）。
  * 上传 photo 文件字段（两步写：数据行走 JSON、文件单独 multipart PATCH）。
  * 为什么两步：JSON 路径类型语义已被序列化器验证；全字段 multipart 需把 json/number/
  * null 手工转字符串，PB 绑定器边角行为多。photo-only FormData 只触一个 file 字段，
  * 零歧义。单文件字段替换即覆盖（PB 自动删旧图）。
  * 失败返回 null（主记录已保存成功，封面回落渐变占位——静默降级不打断入库流程）。
+ * 批次10：fieldKey 参数化（默认 "photo" 零破坏既有调用；users 头像传 "avatar"）。
  */
 async function uploadPhoto(
   collection: string,
   recordId: string,
-  file: File
+  file: File,
+  fieldKey = "photo"
 ): Promise<{ url: string } | null> {
   try {
     const fd = new FormData();
-    fd.append("photo", file, file.name || `cover_${Date.now()}.jpg`);
+    fd.append(fieldKey, file, file.name || `cover_${Date.now()}.jpg`);
     const row = await pb()
       .collection(collection)
-      .update<{ id: string; photo?: unknown }>(recordId, fd);
-    const filename = typeof row?.photo === "string" ? row.photo : "";
+      .update<Record<string, unknown>>(recordId, fd);
+    const filename = typeof row?.[fieldKey] === "string" ? (row[fieldKey] as string) : "";
     if (!filename) return null;
     return { url: pb().files.getURL(row, filename) };
   } catch {
@@ -173,13 +192,19 @@ const EMPTY_STATS: User["stats"] = {
   collections: 0, virtual: 0, sets: 0, posts: 0, following: 0, followers: 0,
 };
 
-/** PB users 行 → User（同步）：id/handle/name/bio/verified 直取；avatar 校验
- *  avatarStyle 形状；stats 对已知 handle（demo/种子）借用 mock 值垫底，其余 0。 */
+/** PB users 行 → User（同步）：id/handle/name/bio/verified 直取；avatar 双轨
+ *  （批次10：avatar 文件字段真图 url 优先，avatarStyle 预设渐变兜底——Cover 组件
+ *  url 优先渲染、onError 回落渐变+emoji 不破图）；gender 空串/非法一律归一「保密」；
+ *  stats 对已知 handle（demo/种子）借用 mock 值垫底，其余 0。 */
 function mapUserRow(rec: Row): User {
   const handle = typeof rec.handle === "string" ? rec.handle : "";
   const style = rec.avatarStyle as CoverStyle | undefined;
-  const avatar =
+  const base =
     style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
+  // 批次10 头像双轨：真图派生 url（读取端派生不入库，photo 同款教义）盖在预设之上
+  const url = deriveAvatarUrl(rec);
+  const avatar = url ? { ...base, url } : base;
+  const gender = rec.gender;
   const mockMatch = handle ? findUserByHandle(handle) : undefined;
   return {
     id: String(rec.id ?? ""),
@@ -187,6 +212,8 @@ function mapUserRow(rec: Row): User {
     name: typeof rec.name === "string" && rec.name ? rec.name : handle,
     avatar,
     bio: typeof rec.bio === "string" && rec.bio ? rec.bio : undefined,
+    gender: gender === "男" || gender === "女" ? gender : "保密", // PB select 无默认值：空串=保密
+    region: typeof rec.region === "string" && rec.region ? rec.region : undefined,
     verified: Boolean(rec.verified), // 邮箱验证位（批次6①）——徽章只读 official
     official: Boolean(rec.official), // 官方认证（超管人工核验，与邮箱验证解耦）
     isAdmin: Boolean(rec.isAdmin), // 运营管理员标记（批次7，/admin 准入；guard 保护）
@@ -194,6 +221,45 @@ function mapUserRow(rec: Row): User {
     bannedUntil: typeof rec.bannedUntil === "string" && rec.bannedUntil ? rec.bannedUntil : undefined,
     stats: mockMatch?.stats ?? EMPTY_STATS,
   };
+}
+
+/* ---------- 读时作者覆盖（批次10：贴吧式实时联动） ----------
+   帖子/评论行的 authorName/authorAvatar/authorHandle 是**发布时快照**，改名/换头像
+   后历史内容不联动（贴吧是实时的）。overlayAuthors 收集 authorId 去重后单次
+   in-filter 批量查 users（follows.getFollowUsers 先例），命中者用 DB 现值覆盖快照。
+   降级教义（R5）：查无此人（mock id/seed 哨兵/已删用户）保留快照——离线兜底；
+   查询失败原样返回——快照列就是兜底；每列表 +1 次 users 查询，演示规模可接受。
+   应用点：getPosts/getPlazaFeed/getPostById/getPostsByAuthor/getPostsByIds/getComments。 */
+
+/** 带作者快照三件套的行（Post/PostComment 均满足；结构约束只为泛型推导） */
+interface AuthorStamped {
+  authorId?: string;
+  authorName?: string;
+  authorAvatar?: CoverStyle | null;
+  authorHandle?: string;
+}
+
+async function overlayAuthors<T extends AuthorStamped>(rows: T[]): Promise<T[]> {
+  if (!rows.length) return rows;
+  const ids = [...new Set(rows.map((r) => r.authorId).filter((v): v is string => Boolean(v)))];
+  if (!ids.length) return rows;
+  try {
+    const userRows = await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`);
+    if (!userRows.length) return rows;
+    const byId = new Map(userRows.map((u) => [String(u.id), mapUserRow(u)]));
+    return rows.map((r) => {
+      const u = r.authorId ? byId.get(r.authorId) : undefined;
+      if (!u) return r; // 快照兜底（mock/seed/已删用户）
+      return {
+        ...r,
+        authorName: u.name,
+        authorAvatar: u.avatar,
+        authorHandle: u.handle || r.authorHandle, // handle 不可改（D4）：补空缺不覆现值
+      };
+    });
+  } catch {
+    return rows; // 静默降级：快照原样（不空窗不崩页）
+  }
 }
 
 /* ---------- 身份：当前归属 ID（Phase 2 会话收口） ---------- */
@@ -553,5 +619,5 @@ async function migrateAndPull(): Promise<void> {
 export { delay, mockReturn, result };
 export type { Row };
 export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, uploadPhoto };
-export { mapUserRow, EMPTY_STATS };
+export { mapUserRow, overlayAuthors, EMPTY_STATS };
 export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeComment };

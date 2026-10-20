@@ -2,7 +2,7 @@
 
 /**
  * 个人主页操作按钮（小红书式）—— 批次4 解禁真关注：
- * - 看自己：白底「编辑资料」按钮，跳转 /me；
+ * - 看自己：白底「编辑资料」按钮，跳转 /me/edit（批次10 资料编辑页，此前指回 /me 是死循环）；
  * - 看别人（远程已登录）：「关注 / 已关注」两态真按钮——挂载查 getFollowState，
  *   点击 toggleFollow（乐观更新 + 失败回滚 + toast），成功后 router.refresh()
  *   让 RSC 统计行（粉丝数）重取真值；
@@ -54,7 +54,7 @@ export default function FollowButton({ profileUserId }: FollowButtonProps) {
   if (isSelf) {
     return (
       <Link
-        href="/me"
+        href="/me/edit"
         className="lm-btn lm-btn--secondary"
         style={{ minWidth: 96, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
       >
