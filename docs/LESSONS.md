@@ -281,6 +281,8 @@
     - 通用教训：**登录断言必须验 record.email 精确匹配**——ensureSession demo 自动登录也写 lemo.pb.auth，只看 token 存在会把「探针登录失败被 demo 顶替」误判成功，下游六个断言连锁假红
 33. **轻量机远程构建期全机用户态饥饿——「服务器死了」是假象，构建完自动恢复**（批次9 生产发版实证）：症状：nohup 脱管构建启动后 ~50 分钟全黑——ping 23ms 存活、SSH 先「banner exchange 超时」后彻底 connect 超时、HTTP :3000/:8090 全 000，极易误判死机去强制重启。根因：1.7GB 内存机 Docker 内 next build 吃满内存+swap，sshd/用户态整体饿死，唯内核 ICMP 仍应答。对策：①**先等别重启**——批次7/8/9 三连同机型全部成功自愈（恢复后 uptime 连续可证从未重启）；②轮询只用短连接 curl/ssh + 宽超时，不挂长连接干等；③后台轮询任务随会话终止而失联——跨会话恢复时**先手动直探一次**（curl health + 短 ssh）再决定是否重挂轮询；④真要强启只有云控制台一条路，重启后 `restart: unless-stopped` 先拉旧容器恢复服务；⑤附带小坑：PB `/api/backups` 自定义 name 只收原生 zip 格式（起名 .tar.gz → 400 validation_match_invalid），POST `{}` 走自动命名最稳；bash 双引号内联 PowerShell 会吞 `$_` → 身份杀进程脚本必写 .ps1 走 `-File`（§八.31④ 同款）
 
+34. **生产探针造数两坑：select 非法值连锁 FAIL + CIM 首查空集**（批次10 生产发版实证）：① 探针直建 sensitive_words 行 category 传「探针」→ 400——该字段是 select，合法值 porn/abuse/ad/fraud/political/other；且是**连锁假阴性**：词没进表 → 敏感词拦截三连全 200 假 FAIL → 注册违规名意外建号残留。对策=造数前先拉 `/api/collections/<name>` 核对 select 合法值与必填字段（与本地盘点 filter 字段名猜错 user_interactions=ownerId 同族教训），失败必打印响应体 `data.<字段>.code`；② `Get-CimInstance -Filter "Name='msedge.exe'"` 按 CommandLine 过滤**首次查询返回空集**（NO_MATCH）但目标进程实际存活（:9335 仍 LISTENING、单 PID 查得到完整命令行），第二次同查询命中 9 个——CIM/WMI 查询存在瞬时空返回。红线7 身份验证纪律延伸：**「查无匹配」结论必须 netstat 端口归属 + 单 PID 复查交叉验证后才能下**，否则漏杀（本次靠 netstat :9335 LISTENING PID 复查兜住）
+
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*

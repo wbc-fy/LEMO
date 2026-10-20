@@ -22,6 +22,7 @@
 - 已知不可达：登出态 LoginPrompt 本地测不了（isLocalBackend 自动演示登录，红线9 语义；分支与 /me 页同款已被批次8 覆盖），标 SKIP
 - 验证脚本层两坑当天记 LESSONS：§2.8 批次10 变体（TopNav 搜索 submit 误抓）、§2.10（setFileInputFiles 不触发 React onChange + PB 内容嗅探拒全零字节）、§2.11（详情页 URL=legacyId 非行 id）
 - **延后 backlog**：改密码 UI（计划可选扩展⑥）——PB mailer 模板/Site URL 落点需与批次D 域名切换联动（APP_URL 会变），现验证邮件本就走 dashboard confirm 页，不阻塞
+- **生产发版 2026-10-20（1b1c4a6）**：§11.2 纪律执行（先行手动备份 pre_batch10_deploy.zip 11.6MB + 低峰窗口）；`npm run deploy` 全绿——本次未复现 §八.33 全机饥饿（deps 层 CACHED 仅重建应用层，web build 段 ~3 分钟）：双镜像 Built、迁移日志**直接打出**「[migrate users_profile] gender/region 就绪 + avatar 选项收紧（svg 剔除 / avif 补入 / thumbs 96+192）」、serve 零 ERR/JSVM、setup ✓14 集合 ✓设置注入 · 运营管理员「· 跳过」、web Ready in 316ms、pocketbase healthy；**生产闸门 30/30 ALL_PASS**：§7.3 四项（health 200 · 外部超管登录 200=§八.25 · SMTP 闭环四步=中文名注册 200/request-verification 204/未验证登录 403/超管删 204 · headless Edge 三页抽查=首页 window.next+localStorage 空「demo 未自动登录」+console 0 error、登录页无演示按钮/明文凭据、/me/edit 登出态 🔒LoginPrompt 且不渲染 #pf-save；唯一资源 404=favicon 既有 backlog 非本批回归）+ **提权六连生产全过**（①自提 official 回滚 ②注册压特权三字段 ③guest 拉词表 200-空 ④删他人帖 404 ⑤admin 指认/撤权即时降级 ⑥敏感词改值才查三步+handle 普通与 admin 双回滚+注册违规名 400）+ 迁移证据三件套（gender select 保密/男/女 · region text · avatar maxSize=5242880/无 svg/含 avif/thumbs 96+192）+ **overlay 生产实证**（探针甲改名后 DB 快照仍「探针甲原」而详情页 RSC HTML 含「探针甲改名」、/u/[handle] 同步）；探针零残留（词/帖/甲/乙/注册压制号/⑥e 兜底 204×6 + 终检 users/posts/words 全 0）；LESSONS §八.34 两坑当天记录
 
 ## 未发布（2026-10-20）—— 批次9 帖子详情页贴吧化：楼层/楼中楼/@提及/只看楼主/吸底回复栏/回帖顶帖
 
