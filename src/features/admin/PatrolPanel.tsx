@@ -4,6 +4,10 @@
  * 内容巡查面板（批次7）：直接浏览全站帖子/评论（-created 新在前，真分页）+
  * 删除任意内容（posts/comments deleteRule 的 ADMIN 分支，探针 P13 实证；
  * 普通用户删他人内容 → 404，P14 实证）。
+ * 批次11 +帖子运营标记开关：置顶/取消置顶、加精/取消加精（admin.setPostFlag，
+ * posts updateRule ADMIN 分支 = 迁移 1792873600；moderation 特权回滚对 admin 放行）。
+ * 乐观更新 + 失败回滚 + toast（UsersPanel 标记开关同款交互）；400/404 一并当拒绝
+ * （红线10 教义，isNotFound →「内容已不存在」提示）。
  *
  * 结构：ChipRow 帖子/评论切换，**两类各自独立分页状态**（来回切换不丢已加载页）；
  * 首访本页签只加载当前类型第一页（visited 挂载门 + 类型惰性加载双层节流）。
@@ -24,8 +28,10 @@ import {
   deleteAnyPost,
   listCommentsPaged,
   listPostsPaged,
+  setPostFlag,
   type AdminCommentRow,
   type AdminPostRow,
+  type PostFlag,
 } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
 import { errText, isNotFound } from "./shared";
@@ -108,6 +114,25 @@ export default function PatrolPanel() {
     }
   };
 
+  /* 批次11：置顶/加精开关（乐观更新 + 失败回滚 + toast；按钮文案 = 即将执行的动作） */
+  const patchPost = (id: string, patch: Partial<AdminPostRow>) =>
+    setPs((s) => (s ? { ...s, items: s.items.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : s));
+
+  const onToggleFlag = async (row: AdminPostRow, flag: PostFlag) => {
+    const next = !row[flag];
+    const noun = flag === "pinned" ? "置顶" : "加精";
+    const action = next ? noun : `取消${noun}`;
+    patchPost(row.id, { [flag]: next });
+    try {
+      await setPostFlag(row.id, flag, next);
+      toast.show(`已${action}`, "success");
+    } catch (err) {
+      patchPost(row.id, { [flag]: row[flag] }); // 回滚现值
+      if (isNotFound(err)) toast.show("内容已不存在，请刷新列表", "info");
+      else toast.show(`${action}失败：${errText(err)}`, "error");
+    }
+  };
+
   const onDeleteComment = async (row: AdminCommentRow) => {
     if (!window.confirm(`确认删除 @${row.authorName || "匿名"} 的这条评论？删除后不可恢复。`)) return;
     try {
@@ -150,7 +175,12 @@ export default function PatrolPanel() {
               ? (ps?.items ?? []).map((row) => (
                   <li key={row.id} className="lm-card lm-card--pad lm-col" style={{ gap: 6 }}>
                     <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-                      <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{row.title}</b>
+                      <span className="lm-row" style={{ gap: 6, minWidth: 0, alignItems: "center" }}>
+                        {/* 批次11：现值徽章（[顶][精] 与论坛列表 PostItem 同款语义色） */}
+                        {row.pinned ? <span className="lm-badge lm-badge--danger" style={{ flex: "none" }}>顶</span> : null}
+                        {row.essence ? <span className="lm-badge lm-badge--warning" style={{ flex: "none" }}>精</span> : null}
+                        <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{row.title}</b>
+                      </span>
                       <Button size="sm" variant="danger" style={{ flex: "none" }} onClick={() => void onDeletePost(row)}>
                         删除
                       </Button>
@@ -160,15 +190,31 @@ export default function PatrolPanel() {
                         {row.board ? `${row.board} · ` : ""}
                         {row.authorName || "匿名"} · {timeAgo(row.created)}
                       </span>
-                      {row.legacyId ? (
-                        <Link
-                          href={`/posts/${row.legacyId}`}
+                      <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
+                        {/* 批次11：置顶/加精开关（按钮文案 = 即将执行的动作） */}
+                        <button
+                          type="button"
                           className="lm-btn lm-btn--soft lm-btn--sm"
-                          style={{ flex: "none" }}
+                          onClick={() => void onToggleFlag(row, "pinned")}
                         >
-                          查看
-                        </Link>
-                      ) : null}
+                          {row.pinned ? "取消置顶" : "置顶"}
+                        </button>
+                        <button
+                          type="button"
+                          className="lm-btn lm-btn--soft lm-btn--sm"
+                          onClick={() => void onToggleFlag(row, "essence")}
+                        >
+                          {row.essence ? "取消加精" : "加精"}
+                        </button>
+                        {row.legacyId ? (
+                          <Link
+                            href={`/posts/${row.legacyId}`}
+                            className="lm-btn lm-btn--soft lm-btn--sm"
+                          >
+                            查看
+                          </Link>
+                        ) : null}
+                      </span>
                     </div>
                   </li>
                 ))

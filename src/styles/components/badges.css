@@ -38,6 +38,11 @@
   background: #fdf0e3;
   color: var(--lemo-warning);
 }
+/* 危险/强调红（批次11：论坛列表 [顶] 徽章——置顶帖最醒目；[精] 用 --warning） */
+.lm-badge--danger {
+  background: #fdeaea;
+  color: var(--lemo-danger);
+}
 /* 虚拟收藏标识：与实体严格区分（规范 §07.1 不冒充实体拥有） */
 .lm-badge--virtual {
   background: #f0eafb;

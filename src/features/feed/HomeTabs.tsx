@@ -17,25 +17,27 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconComment, IconMegaphone, IconSearch } from "@/components/ui/Icons";
+import { IconMegaphone, IconSearch } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
+import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import NoteCard from "@/components/post/NoteCard";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
-import PostItem from "@/features/feed/PostItem";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
-import { getLocalPosts } from "@/lib/api";
+import { getLocalPosts, type PostsPage } from "@/lib/api";
 import { featureFlags, forumBoards, homeTabs, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface HomeTabsProps {
   /** 广场精选帖（可含广告帖，卡片自带广告标识） */
   plazaPosts: Post[];
   /** 广场侧边广告位（新品推广横幅） */
   ads: AdSlot[];
-  /** 论坛帖（已剔除广告） */
-  forumPosts: Post[];
+  /** 论坛首屏（批次11：getPostsPaged 第 1 页结果，ForumFeedLoader 消费；
+   *  chip 切换与「加载更多」走客户端续查，RSC props 只供首屏） */
+  forumInitial: PostsPage;
   /** 官方组织列表 */
   orgs: Organization[];
 }
@@ -65,12 +67,13 @@ function dedupeById(posts: Post[]): Post[] {
   });
 }
 
-export default function HomeTabs({ plazaPosts, ads, forumPosts, orgs }: HomeTabsProps) {
+export default function HomeTabs({ plazaPosts, ads, forumInitial, orgs }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [keyword, setKeyword] = useState("");
-  /* 论坛面板内部状态：板块筛选 + 排序 */
+  /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
+  const [essenceOnly, setEssenceOnly] = useState(false);
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
@@ -87,14 +90,8 @@ export default function HomeTabs({ plazaPosts, ads, forumPosts, orgs }: HomeTabs
     return dedupeById([...mine, ...(plazaPosts ?? [])]).filter((p) => matchKeyword(p, keyword));
   }, [plazaPosts, localPosts, keyword]);
 
-  /* 论坛流：本机发布（论坛帖）置顶 + 板块 + 排序 + 搜索（永不插入广告） */
-  const forumItems = useMemo(() => {
-    const mine = localPosts.filter((p) => !p.featured);
-    let list = dedupeById([...mine, ...(forumPosts ?? [])]).filter((p) => matchKeyword(p, keyword));
-    if (board !== "全部") list = list.filter((p) => p.board === board);
-    const timeKey = sort === "lastReply" ? "lastReplyTime" : "time";
-    return [...list].sort((a, b) => (a[timeKey] < b[timeKey] ? 1 : -1));
-  }, [forumPosts, localPosts, board, sort, keyword]);
+  /* 论坛流（批次11）：取数/合并/排序整体下沉 ForumFeedLoader（服务端真分页；
+     板块/排序/关键词状态仍在本组件——chip UI 与三面板挂载结构不动） */
 
   /* 官方列表：搜索过滤；认证组织排前 */
   const orgItems = useMemo(() => {
@@ -161,20 +158,31 @@ export default function HomeTabs({ plazaPosts, ads, forumPosts, orgs }: HomeTabs
               style={{ marginBottom: 8 }}
             />
             <div className="lm-row--between" style={{ marginBottom: 12 }}>
-              <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
+              <span className="lm-row" style={{ gap: 8, alignItems: "center", minWidth: 0 }}>
+                <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
+                {/* 精华区开关（与排序正交的独立 toggle：贴吧「只看精华」语义） */}
+                <button
+                  type="button"
+                  className={cn("lm-chip", essenceOnly && "lm-chip--active")}
+                  aria-pressed={essenceOnly}
+                  style={{ flex: "none" }}
+                  onClick={() => setEssenceOnly((v) => !v)}
+                >
+                  精华
+                </button>
+              </span>
               <Link href="/me" className="lm-meta" style={{ color: "var(--lemo-primary)", flex: "none" }}>
                 我的帖子 ›
               </Link>
             </div>
-            {forumItems.length === 0 ? (
-              <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="该板块还没有帖子，来发布第一帖吧" />
-            ) : (
-              <div className="lm-col" style={{ gap: 12 }}>
-                {forumItems.map((post) => (
-                  <PostItem key={post.id} post={post} />
-                ))}
-              </div>
-            )}
+            <ForumFeedLoader
+              initial={forumInitial}
+              board={board}
+              sort={sort}
+              essenceOnly={essenceOnly}
+              keyword={keyword}
+              localPosts={localPosts}
+            />
           </div>
 
           {/* ============ 面板三：官方（认证组织与新品信息） ============ */}

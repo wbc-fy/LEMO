@@ -98,6 +98,9 @@ export interface AdminPostRow {
   authorName: string;
   board: string;
   created?: string;
+  /** 批次11：置顶/加精现值（巡查面板切换开关的展示依据；缺省 false 直读容错） */
+  pinned?: boolean;
+  essence?: boolean;
 }
 /** 巡查评论行（带父帖 legacyId 供跳转现场） */
 export interface AdminCommentRow {
@@ -308,6 +311,8 @@ export async function listPostsPaged(page: number, perPage = 20): Promise<Paged<
       authorName: typeof r.authorName === "string" ? r.authorName : "",
       board: typeof r.board === "string" ? r.board : "",
       created: typeof r.created === "string" ? r.created : undefined,
+      pinned: r.pinned === true, // 批次11：置顶/加精现值（bool 列缺省 false）
+      essence: r.essence === true,
     })),
     totalItems: res.totalItems,
     page: res.page,
@@ -338,6 +343,20 @@ export async function listCommentsPaged(page: number, perPage = 20): Promise<Pag
 export async function deleteAnyPost(rowId: string): Promise<void> {
   await requireRemote();
   await pb().collection("posts").delete(rowId, { requestKey: rk() });
+}
+
+/** 可切换的帖子运营标记（批次11：置顶 / 加精） */
+export type PostFlag = "pinned" | "essence";
+
+/**
+ * 置顶/取消置顶、加精/取消加精（批次11；posts updateRule 的 ADMIN 分支，迁移 1792873600）。
+ * moderation 特权回滚对 admin 放行（e.auth.getBool("isAdmin") 实时读 DB，撤权即时失效）。
+ * 失败抛错（面板乐观更新回滚 + toast）；400(create)/404(update·delete) 一并当拒绝处理
+ * （红线10 教义，调用方 isNotFound 判定「内容已不存在」）。
+ */
+export async function setPostFlag(rowId: string, flag: PostFlag, value: boolean): Promise<void> {
+  await requireRemote();
+  await pb().collection("posts").update(rowId, { [flag]: value }, { requestKey: rk() });
 }
 
 /** 删任意评论（deleteRule ADMIN 分支，P13b 实证） */

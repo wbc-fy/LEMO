@@ -1,5 +1,31 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-21）—— 批次11 论坛列表贴吧化：服务端真分页 + 热帖排序 + 置顶/加精运营 + 贴吧紧凑行
+
+> 缘起：贴吧对标方案（批次9–12）第三批。旧论坛列表是小红书式白卡（无置顶/加精语义）、一次拉 200 条无分页、无热帖排序、管理员无运营标记入口（posts updateRule=仅作者本人，管理员想置顶都改不动）；adInsertIndex 死配置全仓零消费。
+
+### 🗄 后端：迁移 ×1 + moderation 扩职双职责（posts Request 钩子唯一注册者）
+- 迁移 1792873600：posts + `pinned`/`essence`（BoolField，fieldNames 判重幂等）+ `idx_posts_pinned` 索引 + **updateRule 放宽** `authorId = @request.auth.id || @request.auth.isAdmin = true`（ADMIN 片段=1792614401 探针实证语法；down 还原 1792343522 原文→删索引→删列）
+- `moderation.pb.js` 扩职（敏感词拒绝分支原样不动）：create 对非超管非管理员**压制** pinned/essence/likes/views/repliesCount 五字段默认值；update 用 `record.original()` 对五字段**改值续行静默回滚**（guard 同款范式，**顺带堵上现存的作者直 PATCH 计数洞** = 计划 R6 落点）；admin 判定 `e.auth.getBool("isAdmin")` 实时读 DB 撤权即时生效；守卫块异常放行（可用性优先），超管 early-return 豁免不变
+- REST 探针 21/21 绿：迁移证据三件套（字段/updateRule/索引）· 守卫五连（普通 create 200+五字段压制 / 作者 PATCH 200 改值续行回滚+正文照常生效 / admin PATCH 置顶加精生效 / admin create 带 pinned 放行 / 匿名 PATCH 404）· SORT_MAP 三序服务端 200 + 置顶块先于非置顶块 · board+isAd!=true 组合 / title~||authorName~ 服务端关键词 / totalItems·totalPages 真分页形状 · 终检零残留
+- 探针断言设计教训（当天修）：多条置顶帖 lastReplyTime 等值时次序任意——断言验证「**块结构**」（置顶块整体先于非置顶块）而非写死单条行序
+
+### 🖥 前端：真分页 API + ForumFeedLoader + 贴吧紧凑行 + /admin 运营开关（§四 11 站全程）
+- posts.ts：`getPostsPaged({board,sort,keyword,page,perPage=20})` → `PostsPage{items,totalItems,page,totalPages,paged,remote}`；SORT_MAP 三序统一 `-pinned` 前缀（lastReply=`-pinned,-lastReplyTime` / newest=`-pinned,-created` / hot=`-pinned,-repliesCount,-likes`）；置顶帖**不单独查询**——排序前缀恒拼第一页头部（与计划语义等价省一次请求，注释留痕）；keyword 迁服务端 filter（`title~||authorName~`，tags 维度明示降级——PB json 列 ~ 语义未实证不猜）；**回落路径三条件**（!serverPagedForum ‖ !remote ‖ demoLocal() → getPosts 全量 + filterByKeyword/sortPosts 客户端处理，paged=false，读取教义不动=细节④⑤）；真分页查询失败**抛错上抛**（ErrorBox 诚实展示，不静默空列表假装「没帖子」）
+- `ForumFeedLoader`（NotificationsLoader 先例的 client 取数器）：RSC initial 只供首屏（INITIAL_KEY=`全部|lastReply|` 命中 seeded ref 零重复请求）；chip 切换/续页客户端重查；**keyword 300ms 防抖**（SearchInput 无内建防抖，服务端过滤路径必须收敛请求频率）；续页按 id 去重追加（细节③）；localPosts 非精选帖过滤后前置合并（细节①——回落路径合并后整段重排、真分页路径仅去重不重排保服务端排序）；HomeTabs 论坛面板取数整体下沉（三面板挂载结构/chip UI 不动）；**「精华」筛选 chip**（用户过页面拍板新增：与排序正交的独立 toggle、aria-pressed；服务端路径 filter 追加 `essence=true`，回落路径客户端过滤，本机帖未加精同样不进精华区）
+- page.tsx 首屏 `forumFirstScreen()`：try getPostsPaged page1 / catch 降级 getPosts 全量（首页永不崩）
+- PostItem → 贴吧紧凑行（grep 实证消费点=论坛面板+官方主页两处，广场走 NoteCard 零回归）：标题行=[顶]（`lm-badge--danger` 新语义变体）[精]（warning）[图文]（info）前缀徽章+单行加粗标题；左下 24px 头像+作者+timeAgo(lastReplyTime)；右侧数字列=回复数/浏览数两行小字（**同规格 11px 灰字** `.lm-postrow__replies/__views`——用户过页面定稿：评论数不再大字，与浏览量规格一致；**列表首显浏览数**）；64px 缩略图；整行单 Link（作者名不单独成链——嵌套 `<a>` 非法 HTML）；新段 `thread-list.css` 插 thread.css 后、feed-desktop.css 前（桌面覆盖段必须最后的既有规则；≥960px hover 段内自带）
+- config：postSorts += 热帖（hot）；featureFlags **+serverPagedForum=true**（false=一键回旧路径，回退不入代码 diff）/ **−adInsertIndex 死配置删除**；admin.ts + `setPostFlag(rowId, flag, value)`（400/404 一并当拒绝，红线10 教义）；PatrolPanel 帖子行 + [顶][精] 现值徽章 + 置顶/取消置顶·加精/取消加精开关（乐观更新+失败回滚+toast，UsersPanel 标记开关同款交互）；types/schemas + pinned/essence（**serializePost 白名单不含**=savePost 编辑回写结构性免疫陈旧覆盖，repliesCount 同款教义）
+
+### ✅ 验证（tsc 0 错 → build 绿 → REST 21/21 → 本地 CDP 双阶段矩阵 22/22 ALL_PASS）
+- Phase A（demo 会话回落路径——本地 demoLocal 教义恒 paged=false）：紧凑行 35 条全量无续页脚部 · 首行 n01 [顶][精]+浏览小字 · 次行 n02 仅 [顶] · 热帖 chip → n25（repliesCount=25 最大）居首 · 搜索防抖 1 行命中 · 清空恢复全量
+- Phase B（b11admin **会话播种** → 客户端真分页实证）：最新发布 chip = 20 行+「加载更多（已显示 20 / 35 条）」→ 续页 35 行+「已全部加载（共 35 条）」→ 关键词服务端过滤 1 行 → 最新回复 [顶] n01 居前 → /admin 内容巡查 n15 置顶/加精开关徽章翻转 + **DB 回读 pinned/essence=true 硬证**（防乐观更新假阳性，链路=UI→setPostFlag→updateRule ADMIN 分支→moderation 对 admin 放行）→ 全程 console 零意外错误
+- 验证层两新坑当天记 LESSONS：§2.12（Radix Tabs Trigger 在 onMouseDown 激活，裸 .click() 不切面板——/admin「巡查列表 0 行」假失败的根因，一度误判 PB 宕机）、§2.13（CDP 换身份走 localStorage 会话播种替代登录表单时序博弈）
+- 插曲：pb serve 后台壳到时限被 TaskStop，**pocketbase.exe 子进程存活**继续服务（红线7「TaskStop 后 netstat 复查」场景复现）；收尾验身份杀掉 PID，三端口（3000/8090/9334）netstat 全空
+- 收尾：造数全清（probe_b11 帖 25 + b11admin 用户，终检零残留）· %TEMP% 三临时脚本 + CDP profile 删除 · 不主动 commit（等授权）
+- **用户过页面复核收口（2026-10-21）**：审查期两处修正——①评论数从大字改为与浏览量**同规格 11px 小字**；②新增**精华筛选 chip**（AskUserQuestion 拍板「加筛选 chip」）；修正后 tsc 复跑 0 错，build 因 :3000 被用户 next dev 占用按红线 §1.1 跳过（批次7 同款先例，生产 docker build 兜底）；用户确认「可以了，推吧」后 commit
+- 审查期环境坑（LESSONS §1.4 加固）：本地 pb 随会话压缩**反复静默死亡**（前端回落 mock 造成「退出登录没作用」假象）——Claude 后台任务与 `Start-Process` 脱管均实测扛不过 compact，最终 **WMI/CIM 挂系统进程树**常驻（父=WmiPrvSE.exe）根治；新记「CIM 假成功坑」（端口被占时 ReturnValue 照样 0，须 taskkill 旧实例+端口空闲复核+health 实证三步）
+
 ## 未发布（2026-10-20）—— 批次10 个人资料编辑（骨架）：/me/edit 表单 + 头像双轨 + overlayAuthors 全站资料实时联动
 
 > 缘起：贴吧对标方案（批次9–12）第二批。此前资料编辑整层前端缺失（「编辑资料」按钮 /u/[handle]→/me 死循环无表单）、PB 内置 avatar file 字段完全闲置（全员共用 🦅 兜底头像、bio 无写入 UI、无性别/地区）、authorName/authorAvatar 是发布时快照改名不联动（贴吧是实时联动）。

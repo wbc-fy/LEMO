@@ -154,6 +154,12 @@ export interface Post {
   /** 批次9：帖子作者 handle（getPostById 远程命中后单查 users 行富化；
    *  不入库，同 avatar.url 的读取端派生教义） */
   authorHandle?: string;
+  /** 批次11：管理员置顶（迁移 1792873600；服务端排序 `-pinned,...` 恒排最前。
+   *  serializePost 白名单不含本字段 → 编辑回写结构性免疫陈旧覆盖（repliesCount 同款），
+   *  直造/直改由 moderation posts 分支压制/回滚，缺省 false 直读容错） */
+  pinned?: boolean;
+  /** 批次11：管理员加精（[精] 徽章，纯展示标记不参与排序；守卫同 pinned） */
+  essence?: boolean;
 }
 
 /** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */

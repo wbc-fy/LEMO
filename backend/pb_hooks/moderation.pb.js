@@ -2,11 +2,23 @@
 /**
  * ============================================================
  * 乐模 LEMO —— 内容安全钩子（批次6②：敏感词过滤，发布侧拦截）
+ *   批次11② 扩职：+ posts 特权/计数字段守卫（置顶·加精·计数越权回滚）
  * ============================================================
- * 职责：帖子（posts）与评论（comments）的 create/update **请求级**拦截——
+ * 职责一（批次6②）：帖子（posts）与评论（comments）的 create/update **请求级**拦截——
  *   命中 sensitive_words 词表即拒绝发布（用户拍板"直接拒绝"而非"先审后发"），
  *   返回 400 + 中文提示；前端 addComment/savePost 的 catch 会把 message 原样
  *   toast 给用户（ClientResponseError.message = 服务端 response.message）。
+ * 职责二（批次11②）：posts 特权/计数字段守卫——updateRule 已放宽给管理员
+ *   （迁移 1792873600，/admin 置顶/加精通道），作者本人 PATCH 整行随之可自带
+ *   pinned/essence 提权或 likes/views/repliesCount 刷数。PB 无字段级写权限
+ *   （guard.pb.js 职责一同款前提），本钩子在请求级对比 record.original()：
+ *   - create：非超管非管理员一律压默认值（pinned/essence=false、likes/views/repliesCount=0，
+ *     注册压特权字段同款语义；serializePost 白名单本就不含五字段，此处堵 API 直造）；
+ *   - update：非超管非管理员五字段**改值续行静默回滚**（可用性优先：请求成功、
+ *     正文编辑照常生效，恒 e.next()——顺带堵上存量的作者直 PATCH 计数洞）；
+ *   - 管理员（e.auth.getBool("isAdmin") 实时读 DB，撤权即时生效）与超管放行
+ *     （置顶/加精是其职能）；钩子内部 app.save（notifier 顶帖计数/counters 浏览数）
+ *     不走 API 请求链，天然不经本钩子，计数维护零互踩。
  *
  * 为什么用 onRecordCreateRequest/onRecordUpdateRequest（请求级钩子）：
  *   - After 系钩子（onRecordAfterCreateSuccess）触发时已持久化，只能"删了再说"，
@@ -37,6 +49,8 @@
  *   RecordRequestEvent L9919-9922（record?/collection?/auth + 全部响应方法）；
  *   BadRequestError L1096-1098（构造 400 + 自定义 message）；
  *   findAllRecords L6750；Record.getString / Record.isSuperuser L13545；
+ *   Record.original() L13137（ORIGINAL db 状态浅拷贝）/ Record.getBool（guard.pb.js
+ *   同款管理员判定：e.auth 非超管 token 时 = 服务端实时加载的 users 行）；
  *   handler 必须自包含内联（顶层函数在 handler 内 ReferenceError，LESSONS §八.8）。
  * 铁律提醒：改本文件必须重启 serve（pb:serve 窗口 Ctrl+C 重开）才生效。
  */
@@ -48,6 +62,23 @@ onRecordCreateRequest((e) => {
   if (e.auth && e.auth.isSuperuser()) {
     e.next();
     return;
+  }
+  // 批次11②：posts 特权/计数字段压制——非管理员创建一律压默认值（guard 注册压制同款；
+  // 管理员放行：置顶/加精帖可由 /admin 直造。独立 try：压制异常不连累敏感词检查）
+  let admin = false;
+  try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  try {
+    const prec = e.record;
+    const pcol = e.collection ? String(e.collection.name) : "";
+    if (prec && pcol === "posts" && !admin) {
+      prec.set("pinned", false);
+      prec.set("essence", false);
+      prec.set("likes", 0);
+      prec.set("views", 0);
+      prec.set("repliesCount", 0);
+    }
+  } catch (err) {
+    console.log("[moderation] posts create 特权压制异常（放行，可用性优先）: " + err);
   }
   let hitWord = "";
   try {
@@ -91,6 +122,28 @@ onRecordUpdateRequest((e) => {
   if (e.auth && e.auth.isSuperuser()) {
     e.next();
     return;
+  }
+  // 批次11②：posts 特权/计数字段越权静默回滚（updateRule 放宽后作者可 PATCH 整行）。
+  // 改值续行语义（guard 职责一同款）：set 回 record.original() 原值后照常 e.next()——
+  // 请求成功、正文编辑照常生效、前端无需区分错误形状（R6 缓解）。
+  // 管理员放行（置顶/加精职能）；回滚基准是 original() 不是 originalCopy（红线5）。
+  let admin = false;
+  try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  try {
+    const rec0 = e.record;
+    const col0 = e.collection ? String(e.collection.name) : "";
+    if (rec0 && col0 === "posts" && !admin) {
+      const orig0 = rec0.original();
+      if (orig0) {
+        rec0.set("pinned", orig0.get("pinned"));
+        rec0.set("essence", orig0.get("essence"));
+        rec0.set("likes", orig0.get("likes"));
+        rec0.set("views", orig0.get("views"));
+        rec0.set("repliesCount", orig0.get("repliesCount"));
+      }
+    }
+  } catch (err) {
+    console.log("[moderation] posts update 特权回滚异常（放行，可用性优先）: " + err);
   }
   let hitWord = "";
   try {

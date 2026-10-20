@@ -272,6 +272,9 @@ export const postSchema = z.object({
   //（不入库，getPostById 单查 users 行回填——schema 收录只为直读容错缺省）
   repliesCount: z.number().default(0),
   authorHandle: textOpt,
+  // 批次11：管理员置顶/加精（迁移 1792873600；moderation 守卫，缺省 false 直读容错）
+  pinned: boolOpt,
+  essence: boolOpt,
 });
 
 /* ---------- 拼装会话 ---------- */

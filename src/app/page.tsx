@@ -8,17 +8,31 @@ import { IconBell } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeTabs from "@/features/feed/HomeTabs";
-import { getActiveAnnouncement, getOrgs, getPlazaFeed, getPosts } from "@/lib/api";
+import { getActiveAnnouncement, getOrgs, getPlazaFeed, getPosts, getPostsPaged, type PostsPage } from "@/lib/api";
 
 export const metadata = { title: "首页" };
+
+/**
+ * 论坛首屏（批次11：服务端真分页的第 1 页，ForumFeedLoader 消费）。
+ * 真分页查询失败 → 降级 getPosts 全量旧路径（内部已含离线/mock 容错，首页永不崩；
+ * paged=false 时 loader 不渲染「加载更多」，chip 切换仍会重试真分页）。
+ */
+async function forumFirstScreen(): Promise<PostsPage> {
+  try {
+    return await getPostsPaged({ page: 1 });
+  } catch {
+    const items = await getPosts();
+    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote: false };
+  }
+}
 
 export default async function HomePage() {
   /* 并行取数，缩短首屏时间（规范 §09.1：优先优化首屏可见内容加载）。
    * getActiveAnnouncement（批次7 站点公告）容错设计：离线/无置顶公告/查询失败
    * 一律返回 null，绝不拖垮首页 Promise.all。 */
-  const [plaza, forumPosts, orgs, announcement] = await Promise.all([
+  const [plaza, forumInitial, orgs, announcement] = await Promise.all([
     getPlazaFeed(),
-    getPosts(),
+    forumFirstScreen(),
     getOrgs(),
     getActiveAnnouncement(),
   ]);
@@ -46,7 +60,7 @@ export default async function HomePage() {
       <HomeTabs
         plazaPosts={plaza.posts}
         ads={plaza.ads}
-        forumPosts={forumPosts}
+        forumInitial={forumInitial}
         orgs={orgs}
       />
     </>

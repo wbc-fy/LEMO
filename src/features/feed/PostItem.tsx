@@ -1,55 +1,56 @@
 /**
- * 论坛帖子行（贴吧式单列列表，规范 §05.1）
- * 论坛流内不出现商业广告（广告帖不会传入本组件，由 api 层过滤）。
+ * 论坛帖子行（批次11 贴吧紧凑行，规范 §05.1；样式段 thread-list.css）
+ * 标题行 = [顶][精][图文] 前缀徽章 + 单行加粗标题（贴吧列表密度：不再展示摘要行）；
+ * 左下 = 24px 头像 + 作者 + 最后回复时间（批次9 顶帖钩子后 = 真实活跃时间）；
+ * 右侧数字列 = 回复数 / 浏览数两行小字（同规格，列表首显浏览数）；64px 缩略图保留。
+ * 论坛流内不出现商业广告（广告帖由 api 层过滤；官方主页复用本组件时广告帖
+ * 自动带 AdBadge——标识任何位置必显，规范 §08.2）。
+ * 整行单 Link：作者名不再单独成链（嵌套 <a> 非法 HTML；作者主页入口在
+ * 详情页楼层区与 /u/[handle]，批次9 已铺）。
+ * 消费点（批次11 grep 实证）：HomeTabs 论坛面板（经 ForumFeedLoader）+
+ * 官方主页发布内容列表；广场走 NoteCard 不经本组件（零回归）。
  */
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
-import { IconComment, IconHeart } from "@/components/ui/Icons";
 import type { Post } from "@/lib/types";
 import { formatCount, timeAgo } from "@/lib/utils";
 
 export default function PostItem({ post }: { post: Post }) {
   if (!post) return null;
+  // 回复数：服务端权威列优先（批次9），离线 mock 回落内嵌数组长度（详情页同款判定）
+  const replies = post.repliesCount ?? post.comments?.length ?? 0;
   return (
-    <Link href={`/posts/${post.id}`} className="lm-card lm-card--pad" aria-label={`查看帖子：${post.title}`}>
-      <div className="lm-row" style={{ alignItems: "flex-start", gap: 12 }}>
-        {/* 作者头像（渐变占位） */}
-        <div style={{ flex: "none", width: 40, height: 40, borderRadius: "50%", overflow: "hidden" }}>
-          <Cover cover={post.authorAvatar} height={40} emojiSize={18} />
+    <Link
+      href={`/posts/${post.id}`}
+      className="lm-card lm-card--pad lm-postrow"
+      aria-label={`查看帖子：${post.title}`}
+    >
+      <div className="lm-postrow__main">
+        <div className="lm-postrow__title">
+          {post.pinned ? <span className="lm-badge lm-badge--danger">顶</span> : null}
+          {post.essence ? <span className="lm-badge lm-badge--warning">精</span> : null}
+          {post.isAd ? <AdBadge label={post.adLabel ?? "广告"} /> : null}
+          {post.kind === "text" ? null : <span className="lm-badge lm-badge--info">图文</span>}
+          <span className="lm-ellipsis-1">{post.title}</span>
         </div>
-        <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <div className="lm-row" style={{ gap: 6 }}>
-            <span className="lm-badge lm-badge--neutral">{post.board}</span>
-            {/* 广告帖在任何位置出现都必须带标识（规范 §08.2） */}
-            {post.isAd ? <AdBadge label={post.adLabel ?? "广告"} /> : null}
-            {post.kind === "text" ? null : <span className="lm-meta">图文</span>}
-          </div>
-          <div style={{ fontWeight: 600, lineHeight: 1.4 }} className="lm-ellipsis-2">
-            {post.title}
-          </div>
-          {post.excerpt ? (
-            <div className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>
-              {post.excerpt}
-            </div>
-          ) : null}
-          <div className="lm-row lm-meta" style={{ gap: 12, marginTop: 2 }}>
-            <span className="lm-ellipsis-1" style={{ maxWidth: 110 }}>{post.authorName}</span>
-            <span>{timeAgo(post.lastReplyTime)}</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <IconComment size={13} /> {formatCount(post.comments?.length ?? 0)}
-            </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <IconHeart size={13} /> {formatCount(post.likes)}
-            </span>
-          </div>
+        <div className="lm-postrow__meta">
+          <span className="lm-postrow__avatar">
+            <Cover cover={post.authorAvatar} height={24} emojiSize={12} />
+          </span>
+          <span className="lm-ellipsis-1">{post.authorName}</span>
+          <span style={{ flex: "none" }}>{timeAgo(post.lastReplyTime)}</span>
         </div>
-        {/* 首图缩略（图文帖） */}
-        {post.covers?.[0] ? (
-          <div style={{ flex: "none", width: 64, borderRadius: 8, overflow: "hidden" }}>
-            <Cover cover={post.covers[0]} ratio="1-1" emojiSize={24} />
-          </div>
-        ) : null}
+      </div>
+      {/* 首图缩略（图文帖） */}
+      {post.covers?.[0] ? (
+        <div className="lm-postrow__thumb">
+          <Cover cover={post.covers[0]} ratio="1-1" emojiSize={24} />
+        </div>
+      ) : null}
+      <div className="lm-postrow__nums">
+        <span className="lm-postrow__replies">{formatCount(replies)} 回复</span>
+        <span className="lm-postrow__views">{formatCount(post.views)} 浏览</span>
       </div>
     </Link>
   );

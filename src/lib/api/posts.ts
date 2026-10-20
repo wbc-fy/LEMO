@@ -5,7 +5,7 @@
  * 批次8：mock 垫底/兜底仅离线回落或本地演示放行（core.demoLocal 门控）——
  * 生产远程只出真实帖子，查询失败给空结果诚实展示，不回落 mock。
  */
-import { storageKeys } from "../config";
+import { featureFlags, storageKeys } from "../config";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
 import { isServer, pb, sessionHandle } from "../pocketbase";
 import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
@@ -78,6 +78,103 @@ export async function getPosts(board?: string): Promise<Post[]> {
     : [];
   // 论坛流不输出广告帖（规范 §08.2：论坛不插商业广告；广告只属于广场）
   return result(mergeById(userPosts, list.filter((p) => !p.isAd)), remote);
+}
+
+/* ---------- 论坛列表服务端分页（批次11⑥：贴吧化真分页） ---------- */
+
+/**
+ * 排序 key → PB 服务端 sort（config.postSorts 三值；未知 key 兜底 lastReply）。
+ * 三序统一 `-pinned` 前缀 = 置顶帖恒排最前（idx_posts_pinned 索引消费）。
+ * posts 有 created autodate 列（1792343524 补建），newest 按其降序。
+ */
+const SORT_MAP: Record<string, string> = {
+  lastReply: "-pinned,-lastReplyTime",
+  newest: "-pinned,-created",
+  hot: "-pinned,-repliesCount,-likes",
+};
+
+/** getPostsPaged 返回形状（ForumFeedLoader / 首页 RSC 首屏共用） */
+export interface PostsPage {
+  items: Post[];
+  totalItems: number;
+  page: number;
+  totalPages: number;
+  /** true = 服务端真分页（「加载更多」可续页）；false = 旧路径整段返回（不分页） */
+  paged: boolean;
+  remote: boolean;
+}
+
+/**
+ * 论坛列表分页查询（批次11⑥，计划五细节落点）：
+ * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
+ *   filter = isAd!=true（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
+ *   + keyword（细节②迁服务端：title~/authorName~ 模糊——旧 matchKeyword 的 tags 维度
+ *   不支持：PB json 列 ~ 语义未探针实证，不猜，明示降级）；
+ *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
+ *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
+ * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
+ *   一次全量（含 mock 垫底门控与内部容错），keyword/排序客户端做（HomeTabs 旧
+ *   useMemo 同款语义），paged=false——读取教义不动。
+ * - 真分页查询失败**抛错上抛**（loader ErrorBox+重试诚实展示，不静默空列表——
+ *   静默空 = 假"该板块没帖子"）；调用方是 RSC 首屏时须自行 catch 降级（page.tsx）。
+ * - overlayAuthors 照常应用（批次10 读时作者覆盖，每页 +1 次 users 批查，R5 已接受）。
+ */
+export async function getPostsPaged(
+  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; page?: number; perPage?: number } = {}
+): Promise<PostsPage> {
+  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, page = 1, perPage = 20 } = opts;
+  const remote = await remoteBoot();
+  if (!featureFlags.serverPagedForum || !remote || demoLocal()) {
+    // 回落路径：整段旧语义（getPosts 内部已含 board 过滤/mock 垫底/远程失败容错）；
+    // 精华筛选客户端做（essence 是视图字段，mock/离线行无值 = 自然滤除）
+    const all = await getPosts(board);
+    const base = essenceOnly ? all.filter((p) => p.essence) : all;
+    const items = sortPosts(filterByKeyword(base, keyword), sort);
+    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
+  }
+  const filters = ["isAd!=true"];
+  if (board && board !== "全部") filters.push(`board=${q(board)}`);
+  // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
+  if (essenceOnly) filters.push("essence=true");
+  const kw = keyword.trim();
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  const res = await pb()
+    .collection("posts")
+    .getList<Row>(page, perPage, {
+      filter: filters.join(" && "),
+      sort: SORT_MAP[sort] ?? SORT_MAP.lastReply,
+      requestKey: rk(),
+    });
+  const items = await overlayAuthors(parsePostRows(res.items));
+  return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
+}
+
+/** 关键词过滤（回落路径用；与 HomeTabs 旧 matchKeyword 同维度：标题/作者/标签） */
+export function filterByKeyword(posts: Post[], keyword: string): Post[] {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return posts;
+  return posts.filter(
+    (p) =>
+      p.title?.toLowerCase().includes(kw) ||
+      p.authorName?.toLowerCase().includes(kw) ||
+      (p.tags ?? []).some((t) => t.toLowerCase().includes(kw))
+  );
+}
+
+/**
+ * 客户端排序（回落路径 + ForumFeedLoader 合并本机帖后的重排用）。
+ * lastReply/newest 按时间字符串降序（旧 HomeTabs 同款）；hot 按回复数→点赞数降序
+ * （服务端 `-repliesCount,-likes` 的客户端等价，批次9 repliesCount 消费点）。
+ */
+export function sortPosts(posts: Post[], sort: string): Post[] {
+  if (sort === "hot") {
+    return [...posts].sort(
+      (a, b) =>
+        (b.repliesCount ?? 0) - (a.repliesCount ?? 0) || (b.likes ?? 0) - (a.likes ?? 0)
+    );
+  }
+  const key = sort === "newest" ? "time" : "lastReplyTime";
+  return [...posts].sort((a, b) => ((a[key] ?? "") < (b[key] ?? "") ? 1 : -1));
 }
 
 /**

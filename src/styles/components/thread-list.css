@@ -1,0 +1,93 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 论坛列表贴吧紧凑行（批次11 贴吧对齐）
+ * 标题行（[顶][精][图文] 前缀徽章 + 单行加粗标题）/ 左下作者行（24px 头像）/
+ * 右侧数字列（回复数 / 浏览数两行小字同规格，列表首显浏览数）/ 64px 缩略图保留。
+ * 视觉沿用 LEMO tokens（不抄贴吧蓝色皮肤）；结构语义向贴吧看齐。
+ * 聚合位置：components.css 插 thread.css 之后、feed-desktop.css 之前
+ *   （桌面覆盖段必须最后；本段 ≥960px 规则自带媒体查询不依赖覆盖段，
+ *   feed-desktop.css 只管广场瀑布流 .lm-waterfall/.lm-note，与本段零交集）。
+ * ============================================================
+ */
+
+/* 整行卡片：主体列 | 缩略图 | 数字列（Link 根元素，复用 lm-card 白卡底） */
+.lm-postrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.lm-postrow__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 标题行：徽章前缀 + 单行省略标题（贴吧列表密度：不再展示摘要行） */
+.lm-postrow__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--lemo-text);
+}
+
+.lm-postrow__title .lm-badge {
+  flex: none;
+  padding: 1px 6px; /* 比标准徽章更紧凑（行内前缀语义） */
+}
+
+/* 作者行：24px 头像 + 作者名 + 最后回复时间（批次9 顶帖钩子后 = 真实活跃时间） */
+.lm-postrow__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--lemo-text-muted);
+  min-width: 0;
+}
+
+.lm-postrow__avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--lemo-bg); /* 无头像（seed 等）空圈占位不破版 */
+}
+
+/* 首图缩略（图文帖 64px；纯文字帖不占位） */
+.lm-postrow__thumb {
+  flex: none;
+  width: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* 右侧数字列：回复数 / 浏览数两行小字（贴吧「回复/浏览」双数语义，同规格） */
+.lm-postrow__nums {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 48px;
+}
+
+/* 「N 回复」与「N 浏览」完全同款：11px 灰字（用户拍板 2026-10-21，防裸数字不可读） */
+.lm-postrow__replies,
+.lm-postrow__views {
+  font-size: 11px;
+  color: var(--lemo-text-muted);
+}
+
+/* 桌面：整行 hover 标题变主色（feed-desktop 的 .lm-note hover 同款交互语言） */
+@media (min-width: 960px) {
+  .lm-postrow:hover .lm-postrow__title {
+    color: var(--lemo-primary);
+  }
+}

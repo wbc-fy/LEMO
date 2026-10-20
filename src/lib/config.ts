@@ -65,10 +65,12 @@ export const forumBoards = [
   "求助问答",
 ] as const;
 
-/** 帖子排序方式 */
+/** 帖子排序方式（批次11：+热帖；服务端排序映射见 api/posts.ts SORT_MAP，
+ *  三序统一 `-pinned` 前缀 = 置顶帖恒排最前，贴吧列表语义） */
 export const postSorts = [
   { key: "lastReply", label: "最新回复" },
   { key: "newest", label: "最新发布" },
+  { key: "hot", label: "热帖" },
 ] as const;
 
 /* ---------- 数字展柜 ---------- */
@@ -179,8 +181,11 @@ export const featureFlags = {
   forumAds: false,
   /** 3D 工作台不插入营销弹窗 —— 文档硬性要求，保持 false */
   workbenchAds: false,
-  /** 广场广告插入位置（第 N 张卡片后） */
-  adInsertIndex: 2,
+  /** 批次11：论坛列表服务端分页（getPostsPaged + ForumFeedLoader 真分页）。
+   *  false = 一键回旧路径（getPosts 一次 200 条 + HomeTabs 客户端 useMemo 排序过滤，
+   *  回退只翻本开关不进代码 diff——计划细节⑤；离线/demoLocal 恒走旧路径，细节④）。
+   *  原 adInsertIndex 死配置已删（批次11 清理：全仓零消费，广场已有固定顶部广告位）。 */
+  serverPagedForum: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */

@@ -30,6 +30,12 @@
 - **根因**：TaskStop 只杀 bash 包装进程，node/msedge 子进程存活
 - **对策**：`netstat -ano` 找 LISTEN 的 PID → `taskkill //PID <pid> //F //T` → 再 netstat 确认端口释放
 
+### 1.4 会话后台任务扛不过 compact/退出 → 本地后端静默死亡（1.3 的对偶坑）
+- **症状**：Claude 后台任务起的 `pb:serve` 在会话压缩/退出后被拆掉，:8090 无监听；前端回落**离线 mock 模式**（「我的」页恒演示 u1），用户侧表现为「退出登录刷新后没作用」——像登出 bug 实为后端挂了
+- **对策（2026-10-21 二次实证加固）**：跨会话常驻的本地服务**不要挂 Claude 后台任务**；`Start-Process` 脱管也实测扛不过 compact（起了又死）→ 用 **CIM 挂到系统进程树**：写 .ps1 跑 `Invoke-CimMethod Win32_Process Create`（CommandLine+CurrentDirectory），新进程父=WmiPrvSE.exe，与会话进程树无关；起后 health 200 + netstat 记 PID + CommandLine/ParentProcessId 验身份（收尾清单要杀）
+- **CIM 假成功坑**：端口被旧实例占用时 `Invoke-CimMethod` 照样 ReturnValue=0 并给 NewPID，但新进程绑不上端口秒退——重启前必须先 taskkill 旧实例（验身份后）并 netstat 复核端口空闲，CIM 返回后必 curl health 实证
+- **排查口诀**：用户报「登录态/退出异常」先 `curl :8090/api/health`，别先怀疑前端代码
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
@@ -91,6 +97,16 @@
 - **症状**：`/posts/<15位行id>` 404，误判 overlay/getPostById 改坏了
 - **根因**：全站路由 id 语义 = legacyId（读取教义的映射键），`rowByLegacyId` 查不到行 id
 - **对策**：验证脚本开详情页一律用行内 `legacyId` 字段值；REST 造数时自定 legacyId（如 `post_b10_probe_0001`）让 URL 可预测
+
+### 2.12 Radix Tabs Trigger 在 onMouseDown 激活——裸 `.click()` 不切面板（批次11 /admin CDP 踩）
+- **症状**：点「内容巡查」trigger 后 `li.lm-card` 恒 0，误判 PB 宕机/列表加载失败（实际 active 仍停「概览」，DB/服务全绿）
+- **根因**：Radix Tabs Trigger 的 onValueChange 挂在 **onMouseDown**（button===0）；合成 `.click()` 只派发 click 不产生 mousedown。首页 HomeTabs 无 panels 模式是手写 button onClick（`.click()` 有效）——同仓两套 Tabs 行为不一致，经验易混用
+- **对策**：Radix 系点击走 §2.5 `Input.dispatchMouseEvent` 完整序列，或 JS 兜底 `dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))` + mouseup + click；面板切换断言先验 active 态（`[data-state=active]`/`aria-selected`）再查内容，「内容 0 行」先怀疑面板根本没切
+
+### 2.13 CDP 换身份用「会话播种」替代登录表单（批次11 真分页验证）
+- **症状**：填 b11admin 凭据提交后轮询 /me 永不出现，最终停 path="/"——无错误文案、无 console error，轨迹不可解释，再赌一轮时序成本高
+- **根因**：dev 按需编译页的水合/导航/RHF 提交时序链长，点击可能落在 React 未挂载窗口（§八.32② 同族）；且本地 demo 自动登录与会话持久化叠加，UI 登录路径变量太多
+- **对策**：登录表单本身非验证对象时，REST `auth-with-password` 取 token → `localStorage.setItem('lemo.pb.auth', JSON.stringify({token, record}))` + `lemo.auth.choice='user'` → 重载即确定性生效（AsyncAuthStore initial 就是此格式，record.email 回读断言）；脚本开头**会话归一**（清 store + choice='demo' + 重载）保多轮幂等——上轮播种的管理员会话会毒化本轮「demo 回落路径」断言
 
 ---
 

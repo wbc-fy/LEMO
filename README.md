@@ -26,6 +26,7 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 | 批次8 | **全站 mock 垫底清理**：`core.demoLocal()` 门控五域 17 处——生产远程一律只出真实数据（miss/查询失败 → 诚实空态），mock 仅离线回落与本地演示；生产 DB 种子行 30 行一次性清理（删后不复活） |
 | 批次9 | **帖子详情页贴吧化**：楼层（N=index+2 · 楼主徽章）/ 楼中楼（>3 折叠）/ @提及通知 / 只看楼主 / 吸底快速回复栏（移动 safe-area · 桌面限宽）；回帖顶帖（lastReplyTime+repliesCount 钩子）+ 删楼层级联撤通知；作者名链 /u/[handle] |
 | 批次10 | **个人资料编辑（骨架）**：/me/edit 表单（昵称/签名/性别/地区 + 头像双轨=真图上传 5MB·mime 双检 / CoverPicker 预设）；`overlayAuthors` 读时作者覆盖——改名换头像历史内容全站实时联动（贴吧语义）；guard 三职责（+handle 不可改回滚 + name/bio 敏感词改值才查）；入口修复 ×3（「编辑资料」死循环终结） |
+| 批次11 | **论坛列表贴吧化**：服务端真分页（`getPostsPaged` + ForumFeedLoader「加载更多」，`serverPagedForum` 一键回退）+ 热帖排序 + 置顶/加精（posts updateRule ADMIN 分支 + moderation 特权回滚兜底 + /admin 巡查开关）+ PostItem 贴吧紧凑行（[顶][精][图文] 徽章 · 回复/浏览数同规格小字）+ 精华筛选 chip；adInsertIndex 死配置清理 |
 
 ## 技术栈
 
@@ -218,7 +219,7 @@ src/
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次10，含每批验证闸门与生产发版实录） |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次11，含每批验证闸门与生产发版实录） |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |
