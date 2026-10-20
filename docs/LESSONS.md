@@ -299,6 +299,8 @@
 
 34. **生产探针造数两坑：select 非法值连锁 FAIL + CIM 首查空集**（批次10 生产发版实证）：① 探针直建 sensitive_words 行 category 传「探针」→ 400——该字段是 select，合法值 porn/abuse/ad/fraud/political/other；且是**连锁假阴性**：词没进表 → 敏感词拦截三连全 200 假 FAIL → 注册违规名意外建号残留。对策=造数前先拉 `/api/collections/<name>` 核对 select 合法值与必填字段（与本地盘点 filter 字段名猜错 user_interactions=ownerId 同族教训），失败必打印响应体 `data.<字段>.code`；② `Get-CimInstance -Filter "Name='msedge.exe'"` 按 CommandLine 过滤**首次查询返回空集**（NO_MATCH）但目标进程实际存活（:9335 仍 LISTENING、单 PID 查得到完整命令行），第二次同查询命中 9 个——CIM/WMI 查询存在瞬时空返回。红线7 身份验证纪律延伸：**「查无匹配」结论必须 netstat 端口归属 + 单 PID 复查交叉验证后才能下**，否则漏杀（本次靠 netstat :9335 LISTENING PID 复查兜住）
 
+35. **批次11 生产闸门探针四坑**（2026-10-21 发版实证）：① 探针「按 schema 补必填默认值」把 `id` 也塞了值——users.id 是 required text 且 **min15、服务端自动生成**→ 注册全 400、下游 20 项级联假阴性；造数必跳过 primaryKey/autogeneratePattern 字段（§八.34① 同族：先侦察后造数）；② PB 对**不存在的邮箱** request-verification 也回 204（防枚举）——注册邮箱与登录邮箱两个变量拼写不一致时，204 成空证、「未验证登录 403」退化为 400 查无此人；SMTP 闭环多步断言必须用**同一邮箱变量**贯穿；③ v0.40 集合 JSON 的 select 选项**平铺在字段上（`f.values`）**而非 `f.options.values`——凭旧版形状记忆读字段即 undefined 崩脚本；④ CDP `Log.entryAdded` 的资源 404 console 错误 text 不含 URL → favicon 白名单失效误报，须连 `entry.url` 一起抓；另分页脚部「已全部加载」渲染条件=`paged && totalPages>1`，**单页无脚部是设计内**（探针预期错，§2.8 同族）
+
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*

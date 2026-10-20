@@ -25,6 +25,10 @@
 - 收尾：造数全清（probe_b11 帖 25 + b11admin 用户，终检零残留）· %TEMP% 三临时脚本 + CDP profile 删除 · 不主动 commit（等授权）
 - **用户过页面复核收口（2026-10-21）**：审查期两处修正——①评论数从大字改为与浏览量**同规格 11px 小字**；②新增**精华筛选 chip**（AskUserQuestion 拍板「加筛选 chip」）；修正后 tsc 复跑 0 错，build 因 :3000 被用户 next dev 占用按红线 §1.1 跳过（批次7 同款先例，生产 docker build 兜底）；用户确认「可以了，推吧」后 commit
 - 审查期环境坑（LESSONS §1.4 加固）：本地 pb 随会话压缩**反复静默死亡**（前端回落 mock 造成「退出登录没作用」假象）——Claude 后台任务与 `Start-Process` 脱管均实测扛不过 compact，最终 **WMI/CIM 挂系统进程树**常驻（父=WmiPrvSE.exe）根治；新记「CIM 假成功坑」（端口被占时 ReturnValue 照样 0，须 taskkill 旧实例+端口空闲复核+health 实证三步）
+- **生产发版 2026-10-21（4e25687）**：§11.2 纪律执行（先行手动备份 pre_batch11_deploy.zip 11.7MB + 凌晨低峰窗口）；`npm run deploy` 全绿——deps 层 CACHED、web 编译 77s（顺带补上本地因红线1 跳过的构建闸门）、双镜像 Built、迁移日志直出「[migrate posts_pinned_essence] pinned/essence 就绪 + idx_posts_pinned + updateRule 放宽」、serve 零 ERR/JSVM、setup ✓14 集合 ✓设置注入 · 运营管理员「· 跳过」、web Ready in 317ms、pocketbase healthy
+- **生产闸门 46/46 ALL_PASS**：§7.3 四项（health 200 · 外部超管登录 200=§八.25 · SMTP 闭环=中文名注册 200/request-verification 204/未验证登录 403 · headless Edge 三页抽查）+ 迁移证据三件套（pinned/essence bool · updateRule 含 ADMIN 分支 · idx_posts_pinned）+ 批次11 守卫五连（普通 create 五字段全压制 / 作者 PATCH 改值续行回滚·正文照常生效 / admin 旧 token 实时置顶+加精生效 / admin create 带 pinned 放行 / 匿名 PATCH 404）+ **提权六连全过**（①自提 official 回滚 ②注册压特权三字段 ③guest 拉词表 200-空 ④删他人帖 404 ⑤admin 指认/撤权即时降级 ⑥敏感词改值才查三步+handle 普通与 admin 双回滚+注册违规名 400 归因「资料包含违规词」）+ 读路径八项（三序 200 · 置顶块结构断言 · 真分页形状 totalItems/totalPages · title~ 服务端关键词 · essence=true 服务端精华 filter · board+isAd 组合）+ CDP 三页 10/10（首页体检 window.next/localStorage 空/紧凑行 5 条/回复浏览数 11px 同规格/精华 chip aria-pressed · 登录页零演示痕迹 · 详情页 .lm-thread 批次9 零回归 · console 0 意外错误 · 唯一 404=favicon 既有 backlog）
+- **生产服务端真分页路径硬证**：点精华 chip 后客户端请求 URL 含 `essence=true`（回落路径是客户端过滤、URL 不带此参数——含之即证明 serverPagedForum 远程分支生效）；单页（5 帖 totalPages=1）无续页脚部为设计内
+- 探针零残留（posts legacyId~probe_b11p / users handle~p11p+email~b11p 双查全 0 · 超管 token/凭据临时件删除）；LESSONS §八.35 探针四坑当天记录（id 必填 min15 级联假阴性 / 不存在邮箱也回 204 致空证 / v0.40 select values 平铺 / CDP Log 404 白名单需 entry.url）
 
 ## 未发布（2026-10-20）—— 批次10 个人资料编辑（骨架）：/me/edit 表单 + 头像双轨 + overlayAuthors 全站资料实时联动
 
