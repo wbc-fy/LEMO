@@ -268,6 +268,7 @@
     - ③ **Edge headless 新 profile 弹 MS 账户 SSO `edge://sync-confirmation-dialog` 抢注 page target**：`list.find(t=>t.type==="page")` 选中对话框 → 一切 querySelector 恒 null（假死现场）；对策：过滤 `! /^(edge|devtools|chrome):/` + `--disable-sync`；另 **多实例互抢焦点** → insertText 前 `Page.bringToFront`
     - ④ **`next start` 与 `output: standalone` 不兼容**（启动警告即用 standalone server.js）；验证期 next dev 与已完成 build 不互斥（红线1 只禁 build×dev 同跑）
     - 通用教训：**登录断言必须验 record.email 精确匹配**——ensureSession demo 自动登录也写 lemo.pb.auth，只看 token 存在会把「探针登录失败被 demo 顶替」误判成功，下游六个断言连锁假红
+33. **轻量机远程构建期全机用户态饥饿——「服务器死了」是假象，构建完自动恢复**（批次9 生产发版实证）：症状：nohup 脱管构建启动后 ~50 分钟全黑——ping 23ms 存活、SSH 先「banner exchange 超时」后彻底 connect 超时、HTTP :3000/:8090 全 000，极易误判死机去强制重启。根因：1.7GB 内存机 Docker 内 next build 吃满内存+swap，sshd/用户态整体饿死，唯内核 ICMP 仍应答。对策：①**先等别重启**——批次7/8/9 三连同机型全部成功自愈（恢复后 uptime 连续可证从未重启）；②轮询只用短连接 curl/ssh + 宽超时，不挂长连接干等；③后台轮询任务随会话终止而失联——跨会话恢复时**先手动直探一次**（curl health + 短 ssh）再决定是否重挂轮询；④真要强启只有云控制台一条路，重启后 `restart: unless-stopped` 先拉旧容器恢复服务；⑤附带小坑：PB `/api/backups` 自定义 name 只收原生 zip 格式（起名 .tar.gz → 400 validation_match_invalid），POST `{}` 走自动命名最稳；bash 双引号内联 PowerShell 会吞 `$_` → 身份杀进程脚本必写 .ps1 走 `-File`（§八.31④ 同款）
 
 ---
 

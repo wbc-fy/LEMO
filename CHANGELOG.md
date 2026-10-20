@@ -19,6 +19,12 @@
 - tsc 0 错 → build 21 路由绿 → 干净 profile 双 Edge 会话（A=demo 楼主 / B=随机探针用户，C 走 REST）：UI 登录身份精确断言（防 demo 自动登录顶替误判）→ B 发评=2楼 + A realtime 无刷新收到 → 顶帖 REST 断言（repliesCount=1、lastReplyTime 更新）→ A 回复 B 楼层=楼中楼前缀省略 + B 收「回复了你的评论」→ B 回复子回复前缀「回复 @suzaku：」显示 → C 评论 @B → B 收提及 → 只看楼主仅楼主楼层且不改号 → 作者名点击跳 /u/suzaku → B 删 2楼（带 2 子回复，confirm 自动 accept）→ A realtime 整层消失 + repliesCount 级联减2 + lastReplyTime 不回退 + 通知精确撤回（B2F 系撤、C 提及保留）→ 视口 390 全宽/1280 限宽720 居中/桌面无 BottomNav → 停 serve 离线回落 p1 mock 评论照常渲染楼层（楼层号从2起、无 handle 不链）
 - 钩子改动重启 serve 铁律执行；探针六轮数据收尾全清（posts6/users12/comments7，终检零残留）
 - 已知限制（不回归、批次11 统一处理）：会话内发评后互动条计数保持 RSC 加载值（标题「全部回复(n)」为实时源），刷新即一致——与点赞计数同属 RSC+客户端两层既有语义
+- **生产发版 2026-10-20（9cde94c）**：§11.2 纪律执行（低峰窗口 + 先行手动备份 pb_backup_acme_20261020104847.zip 11.5MB）；nohup 脱管构建后 1.7GB 轻量机**全机用户态饥饿 ~50 分钟**（ping 存活 / SSH banner→connect 超时演进 / HTTP 全 000——Docker 内 next build 吃满内存所致，LESSONS §八.33），构建完成自动恢复、未重启（uptime 连续实证）：双镜像 Built、pocketbase healthy、迁移日志「authorHandle 回填 3/3」+「回填 2/5 帖（评论行 3）」、setup ✓14 集合 ✓设置注入、serve 日志零 ERR/JSVM、web Ready in 291ms
+- **§7.3 四项 + §8.5 提权五连生产全绿**：health 200 · 外部超管登录 200（§八.25）· SMTP 闭环（文件级注册中文名测试号 → **五连②注册压特权字段** isAdmin/official/verified 全 false → request-verification 204 → 未验证登录 403 预期 → 超管 verified 兜底 + 双探针号登录取 token）· 五连①自提 official 200 回读 false · ③guest 拉词表 200-空 · ④普通 token 删他人帖 404 · ⑤admin 标记旧 token 即时生效、撤权后立刻降级（PATCH 404、目标 isAdmin 回读仍 true）
+- **迁移证据三件套（§八.29）**：comments 行输出见 parentId/replyToHandle/authorHandle + idx_comments_parentId、authorHandle 回填 3/3；posts 见 repliesCount + idx_posts_repliesCount、lastReplyTime 5/5 无空值（孤儿评论 postId 无对应帖正确跳过回填）
+- **批次9 楼层化生产探针 13/13**：顶帖 lastReplyTime 回帖即上浮（12:00→12:17）· repliesCount 0→1→4 与楼层数一致 · 楼中楼通知分流父评论作者（legacyId=srv_<子行id>）· @提及去重（帖作者已被主通知则不建 `_m` 重复行）· 自帖自提及无主通知、提及独立生效（仅 `_mp9probeb` 一行）· 删楼层级联带走子回复（双 404）· repliesCount 4→2 · lastReplyTime 不回退 · 交叉前缀撤回（F1 系通知全灭、F2/F3 系完好；清理删 F2/F3 时各自通知又被自动撤回——钩子二次实证）
+- **CDP 三页抽查（闸门④，干净 profile 先体检）**：首页/登录页 window.next ✓、localStorage 空、无演示按钮、无 demo 凭据；详情页 .lm-thread 楼层 + 楼层号 + 「只看楼主」chip + 吸底回复栏 position:fixed、登出态登录引导正确（「回复楼主…」为登录后占位——首轮断言选错对象误报，补正 3/3 通过）；console 0 意外错误，唯一 404 = **favicon 仓库从未存在**（与本批无关，backlog 收录）
+- 探针数据零残留（comments 回 3 / posts 回 5 / 探针用户·通知全清，超管 token 临时文件删除）；backlog +1：站点 favicon 缺失（/favicon.ico 404，纯外观不阻塞）
 
 ## 未发布（2026-10-20）—— 全站 mock 垫底清理：生产环境只显示真实数据
 
