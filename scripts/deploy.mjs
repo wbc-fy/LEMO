@@ -117,10 +117,11 @@ echo "── pocketbase 日志（找 Server started / [migrate / ✓ 14 个业�
 docker compose logs --tail 40 pocketbase
 echo "── web 日志（找 Ready / Error）──"
 docker compose logs --tail 20 web
-echo "── 三查（§八.39 旧镜像假象闸门）──"
+echo "── 三查（§八.39 旧镜像假象闸门；✗ 自愈=force-recreate 复核——§八.42 两次实证 up -d 判 Running 不 recreate，BuildKit provenance 附件令全 CACHED 构建每次也换镜像 id）──"
+GATE_FAIL=0
 for svc in pocketbase web; do
   cid=$(docker compose ps -q $svc)
-  if [ -z "$cid" ]; then echo "✗ 三查 $svc: 容器未运行"; continue; fi
+  if [ -z "$cid" ]; then echo "✗ 三查 $svc: 容器未运行"; GATE_FAIL=1; continue; fi
   run_id=$(docker inspect -f '{{.Image}}' $cid)
   img=$(docker inspect -f '{{.Config.Image}}' $cid)
   tag_id=$(docker image inspect -f '{{.Id}}' "$img" 2>/dev/null)
@@ -128,11 +129,25 @@ for svc in pocketbase web; do
   if [ "$run_id" = "$tag_id" ]; then
     echo "✓ 三查 $svc: 容器镜像==最新 $img（构建于 $created）"
   else
-    echo "✗ 三查 $svc: 容器在跑旧镜像 run=$run_id latest=$tag_id —— 旧镜像假象，重跑 up -d"
+    echo "✗ 三查 $svc: 容器在跑旧镜像 run=$run_id latest=$tag_id —— 旧镜像假象；自动 force-recreate 收口…"
+    docker compose up -d --force-recreate $svc >/dev/null 2>&1
+    sleep 20
+    cid2=$(docker compose ps -q $svc)
+    img2=$(docker inspect -f '{{.Config.Image}}' $cid2 2>/dev/null)
+    run_id2=$(docker inspect -f '{{.Image}}' $cid2 2>/dev/null)
+    tag_id2=$(docker image inspect -f '{{.Id}}' "$img2" 2>/dev/null)
+    if [ -n "$run_id2" ] && [ "$run_id2" = "$tag_id2" ]; then
+      echo "✓ 三查 $svc（force-recreate 后复核）: 容器镜像==最新 $img2；新容器日志（重新判读 Server started/Ready/ERR）："
+      docker compose logs --tail 12 $svc
+    else
+      echo "✗ 三查 $svc: force-recreate 后仍不一致 run=$run_id2 latest=$tag_id2 —— 部署失败，人工介入"
+      GATE_FAIL=1
+    fi
   fi
 done
 echo "── git HEAD ──"
 git log --oneline -1
+if [ "$GATE_FAIL" = "1" ]; then echo "DEPLOY_EXIT=93（三查未收口）"; exit 93; fi
 echo "DEPLOY_EXIT=0"
 `;
 

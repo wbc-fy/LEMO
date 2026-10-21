@@ -18,6 +18,10 @@
 - YARL 挂载断言选择器实证：真实 DOM 标志是 `.yarl__portal`（Portal createPortal 根节点）——`.yarl__container` 只是 CSS 变量前缀、DOM 中不存在，探针选错类名会把「已挂载」误判成「空壳」（LESSONS §八.45）
 - 造数踩坑全录 LESSONS §八.43（REST 直造行缺应用层快照 → parseRow null → 静默 404/空列表；同 legacyId 旧坏行劫持 getFirstListItem；authorId="" 行 demo 删不动要超管；FormData 同键多文件必须 append 多次）
 - 收尾：测试行删除 204×2 + ZERO_RESIDUE 三查（legacyId/标题模糊双 filter 全 0）；next start/pocketbase 按身份纪律杀（CommandLine 核对）、端口复查空；%TEMP% 脚本/profile/测试图/凭据快照全删
+- **生产发版 2026-10-22（5667b31 触控 CSS 专项 + 06ba2df 批次14 本体，两笔分开入库后同推）全绿收口**：push 绕过失效本地代理（gitconfig 127.0.0.1:7897 未启动 → `-c http.proxy=` 置空直连成功）；deploy.mjs v2 脱管串行构建 ~8 分钟（YARL 新依赖 = npm ci 层缓存失效一次，预期内、无饥饿）；**三查 web ✓（镜像 00:26 构建、HEAD=06ba2df）但 pocketbase ✗ 旧镜像假象二度重演**（§八.42 同坑：全层 CACHED 但 BuildKit provenance 附件每次构建换镜像 id + compose up -d 判 Running 不 recreate）→ `--force-recreate` 20s 收口：镜像 id 比对 ✓ + Server started + ✓ 14 个业务集合 + setup 幂等重放 ✓ + health 200；**deploy.mjs 三查 ✗ 分支同步升级自愈**（自动 force-recreate+复核+新容器日志直出，复核仍败才 DEPLOY_EXIT=93；node --check + 内嵌 sh -n 预检过，LESSONS §八.46④）
+- 生产闸门 **REST 11 PASS/0 FAIL/1 诚实SKIP + CDP 18/18**（凭据 ssh 读服务器 .env 注入 shell 变量零回显、用完即 unset）：health/超管外部登录 200（§7.3.1/2）、posts+owned_models thumbs=640x0,1080x0（本批 1080x0 消费的服务端前提回归）、三档直链 200+image（原图 65KB webp/640x0 66KB/1080x0 167KB）、SMTP 闭环（中文名探针号注册 200 → request-verification 204 → 未验证登录 403 → 超管删）、ZERO_RESIDUE；CDP：首页水合+console 0 error+**chip 行 minHeight=44（触控专项生产回归）**+640x0 列表档 n=7、登录页门控三连（无明文凭据/无演示按钮/localStorage 无会话键）、**详情页 1080x0 主图 nw=1080、rendered=1.424=natural=1.425 完整不裁、rh=604≤642 限高生效、YARL .yarl__portal 挂载、灯箱原图直链 nw=1837（无 thumb 参数=全站唯一原图出口）、Esc 只关灯箱页面仍在、console 0 error**
+- 首跑 1+3 FAIL 全为探针缺陷、生产零回归（批次12/13 首跑 6+1 FAIL 同款形态）：①详情路由键=**legacyId**（裸 REST row.id=404 notFound，§八.43① 生产形态重演）②灯箱断言需**挂载/加载两段轮询**（原图字节未到 naturalWidth=0 时序假阴性）③「thumb≤原图」只对大原图成立——**观察项（backlog 候选）**：小源（≤200KB 已压缩 webp、源宽 1837px）1080x0 重编码 167KB 反超原图 65KB，功能正常仅带宽不优，候选对策=详情档 thumb>原图时回落原图（LESSONS §八.46 三条全录）
+- 入库插曲：工作区出现来历不明新文件 AGENTS.md（非批次14 产物、收尾盘点后才出现，疑似外部 agent 工具生成的规则入口，内容指向 CLAUDE.md 单一真相源无冲突）——已从批次14 提交剔除保持 untracked 待用户裁决
 
 ## 未发布（2026-10-21）—— 热修：生产论坛/详情页照片失联根治（RSC 文件直链数据面/消费面分离）
 
