@@ -3,12 +3,16 @@
 模型爱好者社区的**全栈实现**。依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
 
 **当前进度**：**已上线公网内测**（阶段1 IP:端口直连 · Docker Compose 双容器）；
-前端 21 个页面完整落地；后端 PocketBase 批次 1–10 全部完成——
+前端 24 个页面完整落地；后端 PocketBase 批次 1–13 全部完成——
 真实账号与权限（邮箱验证注册门槛）、服务端计数与通知、realtime 实时推送、图片上传、
 CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin（六面板）、
 详情页贴吧化（楼层/楼中楼/@提及/吸底回复栏/回帖顶帖）、
 个人资料编辑（/me/edit 头像双轨 + 全站作者资料实时联动 overlayAuthors）、
-**生产只显示真实数据**（mock 垫底仅限离线回落与本地演示）。
+论坛列表贴吧化（服务端真分页/热帖排序/置顶加精运营）、
+**私信 + 拉黑**（全双工会话 realtime · 双方独立隐藏 · 举报上下文审计闸门 · 黑名单双向拒发）、
+**运营体验四连修**（后台挂载即拉全量 · 封禁即时踢出=realtime 踢 + 服务端拦双层 ·
+图片三档缩略 + 上传压缩 + 灯箱查看原图 · 展柜多图 ≤9 张 + 用户选封面 · 广场真分页）、
+**生产只显示真实数据**（mock 垫底仅限离线回落与本地演示；私信域零 mock——离线诚实空态）。
 
 ## 成果一览（版本里程碑）
 
@@ -27,6 +31,8 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 | 批次9 | **帖子详情页贴吧化**：楼层（N=index+2 · 楼主徽章）/ 楼中楼（>3 折叠）/ @提及通知 / 只看楼主 / 吸底快速回复栏（移动 safe-area · 桌面限宽）；回帖顶帖（lastReplyTime+repliesCount 钩子）+ 删楼层级联撤通知；作者名链 /u/[handle] |
 | 批次10 | **个人资料编辑（骨架）**：/me/edit 表单（昵称/签名/性别/地区 + 头像双轨=真图上传 5MB·mime 双检 / CoverPicker 预设）；`overlayAuthors` 读时作者覆盖——改名换头像历史内容全站实时联动（贴吧语义）；guard 三职责（+handle 不可改回滚 + name/bio 敏感词改值才查）；入口修复 ×3（「编辑资料」死循环终结） |
 | 批次11 | **论坛列表贴吧化**：服务端真分页（`getPostsPaged` + ForumFeedLoader「加载更多」，`serverPagedForum` 一键回退）+ 热帖排序 + 置顶/加精（posts updateRule ADMIN 分支 + moderation 特权回滚兜底 + /admin 巡查开关）+ PostItem 贴吧紧凑行（[顶][精][图文] 徽章 · 回复/浏览数同规格小字）+ 精华筛选 chip；adInsertIndex 死配置清理 |
+| 批次12 | **私信 + 拉黑**：private_messages/user_blocks 两集合 + moderation 第三职责（拉黑双向校验先于敏感词，文案区分拒收方向）+ messages.pb.js 三数据路由（read 结构性只动己方行 / hide 单侧软删·admin 双端留审计痕 / message-context **审计闸门=必须存在关联举报**）；前端零 mock 首例、realtime 宽订阅窄判断、无已读回执、拉黑反枚举、`privateMessages` 一键回退；举报全链接通（ReportSheet/ReportsPanel「查看上下文」「隐藏并处置」/me 举报记录三分支） |
+| 批次13 | **运营体验四连修**（双会话并行协作首例）：①后台用户面板挂载即拉全量（listUsersPaged 真分页，空白主诉根治）；②封禁即时生效双层——BanKickListener realtime 踢出（logout+toast+跳登录）+ moderation 第四职责拦旧 token API 直写（400「账号已被封禁」，到期自动放行）；③图片数据流——photo 三集合 thumbs 640x0/1080x0 迁移 + uploadPhoto 入口统一 canvas 压缩（webp 0.85 实测 78% 压缩率，GIF 直通保动图）+ Cover 懒加载 + Lightbox 全屏查看原图 + 广场服务端真分页（`serverPagedPlaza` 一键回退）；④展柜多图——photo maxSelect=9（实体+虚拟同批）+ MultiPhotoPicker 点图设封面（cover.photo 选中键持久化）+ 详情主图 contain「显示不全」根治 + 缩略条切换 + clearPhoto 复活 bug 与编辑不显旧图 bug 同批修复；P-I3 探针定音 PB 多文件 PATCH 四形态（§八.37） |
 
 ## 技术栈
 
@@ -108,7 +114,7 @@ interactions / notifications / follows / reports / admin），全站唯一取数
 
 ```
 src/
-  app/                          # 21 个页面
+  app/                          # 24 个页面
     page.tsx                    # 首页：发现 / 论坛 / 官方（三标签）+ 置顶公告横幅
     build/page.tsx              # 预拼装型号列表
     build/[modelId]/page.tsx    # 3D 工作台（全屏，隐藏底部导航）
@@ -118,10 +124,12 @@ src/
     publish/page.tsx            # 发布 / 编辑帖子（?edit=<id>）
     posts/[id]/page.tsx         # 统一帖子详情（广场/论坛共用，评论 realtime）
     notifications/page.tsx      # 通知（realtime 实时增删）
+    messages/page.tsx           # 私信会话列表（批次12：未读徽标 · realtime 重拉）
+    messages/[userId]/page.tsx  # 聊天页（全屏吸底输入栏 · 隐藏/举报 · 拉黑置灰）
     official/[slug]/page.tsx    # 官方机构主页（CMS 内容）
     u/[handle]/page.tsx         # 玩家公开主页与展柜
     u/[handle]/collections/[id] # 公开收藏集
-    me/page.tsx                 # 我的（edit / favorites / follows / likes / posts / drafts / reports 子页）
+    me/page.tsx                 # 我的（edit / favorites / follows / likes / posts / drafts / reports / blocks 子页）
     me/edit/page.tsx            # 编辑资料（批次10：表单 + 头像双轨，handle 只读）
     admin/page.tsx              # 运营后台（六页签，isAdmin 客户端门控 + 服务端规则双保险）
     layout / loading / error / not-found   # 骨架与全局状态
@@ -133,7 +141,7 @@ src/
     cabinet/                    # 展柜视图、藏品录入、收藏集编辑器
     build/                      # 型号列表、3D 工作台组件族（动态加载）
     auth/                       # 认证表单与 useAuth 三态门控
-    notifications/ official/ profile/
+    notifications/ official/ profile/ messages/   # messages=私信九组件（批次12）
   lib/
     types.ts                    # 全局数据契约（对应规划 §08 核心对象）
     schemas.ts                  # zod 行级校验（远程数据契约边界 + 枚举迁移映射）
@@ -219,7 +227,7 @@ src/
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次11，含每批验证闸门与生产发版实录） |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次13，含每批验证闸门与生产发版实录） |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |

@@ -6,6 +6,8 @@
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
+import BlockButton from "@/features/messages/BlockButton";
+import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileTabs from "@/features/profile/ProfileTabs";
 import { getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
@@ -54,7 +56,16 @@ export default async function UserProfilePage({ params }: Props) {
               ) : null}
               {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}
             </div>
-            <FollowButton profileUserId={user.id} />
+            {/* 操作列（批次12：私信+拉黑随关注按钮下排，三者均 client 岛；
+                DMButton/BlockButton 对 isSelf 返回 null——本人主页仍只剩「编辑资料」，
+                flag=false 时两按钮整体消失=Q4 可摘除验收） */}
+            <div className="lm-col" style={{ gap: 6, flex: "none" }}>
+              <FollowButton profileUserId={user.id} />
+              <div className="lm-row" style={{ gap: 6 }}>
+                <DMButton profileUserId={user.id} />
+                <BlockButton profileUserId={user.id} displayName={user.name} />
+              </div>
+            </div>
           </div>
           {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布） */}
           <div className="lm-row" style={{ gap: 24, marginTop: 16 }}>

@@ -1,14 +1,19 @@
 "use client";
 
 /**
- * 用户管理面板（批次7）：搜索用户 → 特权标记开关（邮箱验证/官方认证/管理员指认）
- * + 封禁管理（选时长，到期自动解封）。
+ * 用户管理面板（批次7；批次13 问题1：挂载即拉全量替代「先搜索才有结果」）。
+ * 默认列出全部用户（-created 新在前，真分页 20/页 + 「加载更多」续页），
+ * 搜索框变成**过滤器**（300ms 防抖重拉第 1 页，handle~/name~ 模糊匹配）——
+ * 旧版空查询给「输入昵称开始搜索」空态被用户点名（后台应显示全部资源而非空白，
+ * 帖子/评论面板挂载即拉同款语义；listUsersPaged 与 listPostsPaged 统一 Paged<T>）。
  *
  * 权限依据（全部探针实证）：
  *   - verified/official 直改：users manageRule=ADMIN（P8）+ guard 放行 admin（不回滚）；
  *   - isAdmin 指认/撤销：guard「admin 全放行」分支（P9 管理员可造同级）；
  *     **撤销即时生效**（e.auth 每请求实时读 DB，P18）——UI 确认文案明示；
  *   - 封禁：setUserBan 写 isBanned/bannedUntil，authRule 到期自动放行（BAN-1/2/3）；
+ *     批次13 问题2：封禁即时生效双保险——在线会话被 BanKickListener realtime 踢出，
+ *     旧 token 写操作被 moderation 封禁拦截（400「账号已被封禁」）；
  *   - guard 兜底：普通用户即使拿到本面板代码也无法自提（P10/P11 服务端回滚）。
  *
  * 交互取舍：verified/official = 低风险可逆 → 直接乐观更新（失败回滚+toast）；
@@ -23,12 +28,14 @@ import SearchInput from "@/components/ui/SearchInput";
 import Sheet from "@/components/ui/Sheet";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { searchUsers, setUserBan, setUserFlag, type UserFlag } from "@/lib/api";
+import { listUsersPaged, setUserBan, setUserFlag, type Paged, type UserFlag } from "@/lib/api";
 import { banDurationLabel, banDurations } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import type { BanDuration, User } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { errText } from "./shared";
+
+const PER_PAGE = 20;
 
 /** 三个特权开关的中文文案（toast/confirm 复用） */
 const FLAG_LABELS: Record<UserFlag, string> = {
@@ -76,8 +83,9 @@ export default function UsersPanel() {
   const toast = useToast();
   const me = sessionUserId();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<User[] | null>(null); // null = 尚未搜索
+  const [paged, setPaged] = useState<Paged<User> | null>(null); // null = 首载未完成
   const [searching, setSearching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [seq, setSeq] = useState(0); // ErrorBox 重试触发
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -85,36 +93,51 @@ export default function UsersPanel() {
   const [banDuration, setBanDuration] = useState<BanDuration>("week");
   const [banning, setBanning] = useState(false);
 
-  /* 搜索：300ms 防抖；清空输入回到「未搜索」提示态 */
+  /* 批次13 问题1：挂载即拉全量（空查询=全列表）；输入 300ms 防抖重拉第 1 页 */
   useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setResults(null);
-      setError("");
-      setSearching(false);
-      return;
-    }
     let active = true;
     setSearching(true);
     const timer = setTimeout(() => {
-      searchUsers(q)
-        .then((list) => { if (active) { setResults(list); setError(""); } })
-        .catch((err) => { if (active) { setError(errText(err)); setResults(null); } })
+      listUsersPaged(1, PER_PAGE, query.trim())
+        .then((p) => { if (active) { setPaged(p); setError(""); } })
+        .catch((err) => { if (active) { setError(errText(err)); setPaged(null); } })
         .finally(() => { if (active) setSearching(false); });
     }, 300);
     return () => { active = false; clearTimeout(timer); };
   }, [query, seq]);
 
+  /** 续页追加（id 去重防跨页漂移重复；PatrolPanel「加载更多」同款语义） */
+  const loadMore = async () => {
+    if (!paged || paged.page >= paged.totalPages || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await listUsersPaged(paged.page + 1, PER_PAGE, query.trim());
+      const seen = new Set(paged.items.map((x) => x.id));
+      setPaged({
+        ...next,
+        items: [...paged.items, ...next.items.filter((x) => !seen.has(x.id))],
+      });
+    } catch (err) {
+      toast.show(`加载更多失败：${errText(err)}`, "error", () => void loadMore());
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  /** 行内替换（乐观更新共用）：按 id 打补丁 */
+  const patchUser = (id: string, patch: Partial<User>) => {
+    setPaged((p) => (p ? { ...p, items: p.items.map((x) => (x.id === id ? { ...x, ...patch } : x)) } : p));
+  };
+
   /** 特权开关（乐观更新，失败回滚 + toast 真错误 + 重试） */
   const toggleFlag = async (u: User, flag: UserFlag, next: boolean) => {
-    const before = results;
     setBusyId(u.id);
-    setResults((list) => list?.map((x) => (x.id === u.id ? { ...x, [flag]: next } : x)) ?? list);
+    patchUser(u.id, { [flag]: next });
     try {
       await setUserFlag(u.id, flag, next);
       toast.show(`已${next ? "开启" : "关闭"} @${u.handle} 的「${FLAG_LABELS[flag]}」`, "success");
     } catch (err) {
-      setResults(before); // 回滚
+      patchUser(u.id, { [flag]: u[flag] }); // 回滚原值
       toast.show(`操作失败（已回滚）：${errText(err)}`, "error", () => void toggleFlag(u, flag, next));
     } finally {
       setBusyId(null);
@@ -132,21 +155,20 @@ export default function UsersPanel() {
     await toggleFlag(u, "isAdmin", next);
   };
 
-  /** 确认封禁（Sheet 内按钮）：写 isBanned+bannedUntil，本地行同步近似到期时刻 */
+  /** 确认封禁（Sheet 内按钮）：写 isBanned+bannedUntil，本地行同步近似到期时刻。
+   *  批次13 问题2：对方若在线，BanKickListener 收到 realtime 广播即刻踢出（无需重登生效）。 */
   const confirmBan = async () => {
     if (!banTarget) return;
     const label = banDurationLabel(banDuration);
-    if (!window.confirm(`确认封禁 @${banTarget.handle}（时长：${label}）？封禁期间该用户无法登录。`)) return;
+    if (!window.confirm(`确认封禁 @${banTarget.handle}（时长：${label}）？封禁立即生效：在线会话会被马上踢出，封禁期间无法登录和发布内容。`)) return;
     setBanning(true);
     try {
       await setUserBan(banTarget.id, banDuration);
       const days = banDurations.find((b) => b.key === banDuration)?.days ?? null;
       const until =
         days === null ? "2099-12-31 23:59:59" : new Date(Date.now() + days * 86400000).toISOString();
-      setResults((list) =>
-        list?.map((x) => (x.id === banTarget.id ? { ...x, isBanned: true, bannedUntil: until } : x)) ?? list
-      );
-      toast.show(`已封禁 @${banTarget.handle}（${label}），到期自动解封`, "success");
+      patchUser(banTarget.id, { isBanned: true, bannedUntil: until });
+      toast.show(`已封禁 @${banTarget.handle}（${label}），在线会话已即时踢出，到期自动解封`, "success");
       setBanTarget(null);
     } catch (err) {
       toast.show(`封禁失败：${errText(err)}`, "error", () => void confirmBan());
@@ -161,9 +183,7 @@ export default function UsersPanel() {
     setBanning(true);
     try {
       await setUserBan(u.id, null);
-      setResults((list) =>
-        list?.map((x) => (x.id === u.id ? { ...x, isBanned: false } : x)) ?? list
-      );
+      patchUser(u.id, { isBanned: false });
       toast.show(`已解封 @${u.handle}`, "success");
       setBanTarget(null);
     } catch (err) {
@@ -173,76 +193,91 @@ export default function UsersPanel() {
     }
   };
 
+  const items = paged?.items ?? [];
+  const hasMore = paged ? paged.page < paged.totalPages : false;
+
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <p className="lm-meta" style={{ margin: 0 }}>
-        按昵称或 LEMO 号（handle）模糊搜索，最多显示 50 条。邮箱仅超级管理员在 PB 后台（/_/）可见，本面板不展示。
+        默认显示全部用户（最新注册在前，每页 {PER_PAGE} 条）；输入昵称或 LEMO 号（handle）可模糊过滤。
+        邮箱仅超级管理员在 PB 后台（/_/）可见，本面板不展示。
       </p>
       <SearchInput
         value={query}
         onChange={setQuery}
-        placeholder="搜索昵称或 LEMO 号…"
+        placeholder="过滤昵称或 LEMO 号…（清空 = 全部用户）"
         ariaLabel="搜索用户"
       />
 
-      {searching ? (
-        <SkeletonRows count={3} />
+      {searching && !paged ? (
+        <SkeletonRows count={5} />
       ) : error ? (
-        <ErrorBox title="搜索失败" desc={error} onRetry={() => setSeq((s) => s + 1)} />
-      ) : results === null ? (
-        <EmptyState text="输入昵称或 LEMO 号开始搜索用户" />
-      ) : results.length === 0 ? (
-        <EmptyState text={`未找到与「${query.trim()}」匹配的用户`} />
+        <ErrorBox title="加载用户失败" desc={error} onRetry={() => setSeq((s) => s + 1)} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          text={query.trim() ? `未找到与「${query.trim()}」匹配的用户` : "暂无用户"}
+        />
       ) : (
-        <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
-          {results.map((u) => (
-            <li key={u.id} className="lm-card lm-card--pad lm-row" style={{ gap: 12, alignItems: "flex-start" }}>
-              <span style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-hidden>
-                <Cover cover={u.avatar} height={44} emojiSize={22} />
-              </span>
-              <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-                  <span className="lm-col" style={{ minWidth: 0, gap: 0 }}>
-                    <b className="lm-ellipsis-1">{u.name}{u.id === me ? "（我）" : ""}</b>
-                    <span className="lm-meta lm-ellipsis-1">@{u.handle}</span>
-                  </span>
-                  <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
-                    {u.isBanned ? (
-                      <span className="lm-badge lm-badge--warning">封禁至 {banUntilText(u)}</span>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      variant={u.isBanned ? "secondary" : "danger"}
-                      onClick={() => { setBanTarget(u); setBanDuration("week"); }}
-                    >
-                      {u.isBanned ? "封禁管理" : "封禁"}
-                    </Button>
-                  </span>
+        <>
+          <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
+            {items.map((u) => (
+              <li key={u.id} className="lm-card lm-card--pad lm-row" style={{ gap: 12, alignItems: "flex-start" }}>
+                <span style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-hidden>
+                  <Cover cover={u.avatar} height={44} emojiSize={22} />
+                </span>
+                <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
+                  <div className="lm-row lm-row--between" style={{ gap: 8 }}>
+                    <span className="lm-col" style={{ minWidth: 0, gap: 0 }}>
+                      <b className="lm-ellipsis-1">{u.name}{u.id === me ? "（我）" : ""}</b>
+                      <span className="lm-meta lm-ellipsis-1">@{u.handle}</span>
+                    </span>
+                    <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
+                      {u.isBanned ? (
+                        <span className="lm-badge lm-badge--warning">封禁至 {banUntilText(u)}</span>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant={u.isBanned ? "secondary" : "danger"}
+                        onClick={() => { setBanTarget(u); setBanDuration("week"); }}
+                      >
+                        {u.isBanned ? "封禁管理" : "封禁"}
+                      </Button>
+                    </span>
+                  </div>
+                  <div className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <FlagSwitch
+                      flag="verified"
+                      checked={Boolean(u.verified)}
+                      disabled={busyId === u.id}
+                      onToggle={(next) => void toggleFlag(u, "verified", next)}
+                    />
+                    <FlagSwitch
+                      flag="official"
+                      checked={Boolean(u.official)}
+                      disabled={busyId === u.id}
+                      onToggle={(next) => void toggleFlag(u, "official", next)}
+                    />
+                    <FlagSwitch
+                      flag="isAdmin"
+                      checked={Boolean(u.isAdmin)}
+                      disabled={busyId === u.id}
+                      onToggle={(next) => void toggleAdmin(u, next)}
+                    />
+                  </div>
                 </div>
-                <div className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  <FlagSwitch
-                    flag="verified"
-                    checked={Boolean(u.verified)}
-                    disabled={busyId === u.id}
-                    onToggle={(next) => void toggleFlag(u, "verified", next)}
-                  />
-                  <FlagSwitch
-                    flag="official"
-                    checked={Boolean(u.official)}
-                    disabled={busyId === u.id}
-                    onToggle={(next) => void toggleFlag(u, "official", next)}
-                  />
-                  <FlagSwitch
-                    flag="isAdmin"
-                    checked={Boolean(u.isAdmin)}
-                    disabled={busyId === u.id}
-                    onToggle={(next) => void toggleAdmin(u, next)}
-                  />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+          {hasMore ? (
+            <Button variant="secondary" block loading={loadingMore} onClick={() => void loadMore()}>
+              加载更多（已显示 {items.length} / {paged?.totalItems ?? items.length} 位用户）
+            </Button>
+          ) : (
+            <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
+              共 {paged?.totalItems ?? items.length} 位用户，已全部显示
+            </p>
+          )}
+        </>
       )}
 
       {/* 封禁管理抽屉（同一时刻仅此一个 Sheet，遵守模态不嵌套约束） */}
@@ -254,7 +289,8 @@ export default function UsersPanel() {
         {banTarget ? (
           <div className="lm-col" style={{ gap: 14 }}>
             <p className="lm-meta" style={{ margin: 0 }}>
-              封禁期间该用户无法登录；限时封禁到期后自动解封（无需人工操作）。当前状态：
+              封禁立即生效：对方在线会话会被马上踢出下线，封禁期间无法登录、发帖、评论和发私信；
+              限时封禁到期后自动解封（无需人工操作）。当前状态：
               {banTarget.isBanned ? `封禁中（至 ${banUntilText(banTarget)}）` : "正常"}。
             </p>
             <div className="lm-col" style={{ gap: 6 }}>

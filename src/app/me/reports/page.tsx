@@ -6,6 +6,8 @@
  * （服务端只放行本人行），-created 新在前。
  * 处置状态（待处理/已处置/未成立）由超管在 PocketBase /_/ 后台流转，本页只读展示；
  * 每行可跳转举报现场（postId 存父帖 legacyId，帖子/评论举报都可直达详情页）。
+ * 批次12：message 类举报 postId=""（私信是独立会话无所属帖，也无公开现场可看）
+ * → 该行渲染为不可点行（隐私正确），仅展示原因与处置进度。
  * 离线/未登录/查询失败 → 空列表（getMyReports 内部兜底不抛），页面按空态渲染。
  */
 import { useEffect, useState } from "react";
@@ -67,35 +69,49 @@ export default function MyReportsPage() {
             <div className="lm-panel">
               {reports.map((r, i) => {
                 const status = reportStatusMeta[r.status] ?? reportStatusMeta.pending;
+                const kindNoun =
+                  r.targetKind === "post" ? "帖子" : r.targetKind === "comment" ? "评论" : "私信";
+                /* 行内容（Link/div 两分支共用，DOM 结构一致仅外层标签不同——me 页菜单同款约定） */
+                const inner = (
+                  <>
+                    <span className="lm-list-item__icon" aria-hidden>
+                      <IconFlag size={19} strokeWidth={1.7} />
+                    </span>
+                    <span className="lm-list-item__main">
+                      <span className="lm-row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        <b style={{ fontSize: 14 }}>
+                          举报{kindNoun}：{reportReasonLabel(r.reason)}
+                        </b>
+                        {/* 处置状态徽章（不只靠颜色，均带文字标签，§04） */}
+                        <span className={`lm-badge lm-badge--${status.tone}`}>{status.label}</span>
+                      </span>
+                      <span className="lm-meta lm-ellipsis-1" style={{ display: "block", fontSize: 12 }}>
+                        {r.created ? `${timeAgo(r.created)} · ` : ""}
+                        {r.detail?.trim() ? r.detail.trim() : "未填写补充说明"}
+                      </span>
+                    </span>
+                  </>
+                );
                 return (
                   <div key={r.id}>
                     {i > 0 ? <div className="lm-panel__divider" /> : null}
-                    <Link
-                      href={`/posts/${r.postId}`}
-                      className="lm-list-item"
-                      aria-label={`查看举报现场（${r.targetKind === "post" ? "帖子" : "评论"}）`}
-                    >
-                      <span className="lm-list-item__icon" aria-hidden>
-                        <IconFlag size={19} strokeWidth={1.7} />
-                      </span>
-                      <span className="lm-list-item__main">
-                        <span className="lm-row" style={{ gap: 6, flexWrap: "wrap" }}>
-                          <b style={{ fontSize: 14 }}>
-                            {r.targetKind === "post" ? "举报帖子" : "举报评论"}
-                            ：{reportReasonLabel(r.reason)}
-                          </b>
-                          {/* 处置状态徽章（不只靠颜色，均带文字标签，§04） */}
-                          <span className={`lm-badge lm-badge--${status.tone}`}>{status.label}</span>
+                    {r.postId ? (
+                      <Link
+                        href={`/posts/${r.postId}`}
+                        className="lm-list-item"
+                        aria-label={`查看举报现场（${kindNoun}）`}
+                      >
+                        {inner}
+                        <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+                          <IconChevronRight size={15} strokeWidth={2} />
                         </span>
-                        <span className="lm-meta lm-ellipsis-1" style={{ display: "block", fontSize: 12 }}>
-                          {r.created ? `${timeAgo(r.created)} · ` : ""}
-                          {r.detail?.trim() ? r.detail.trim() : "未填写补充说明"}
-                        </span>
-                      </span>
-                      <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                        <IconChevronRight size={15} strokeWidth={2} />
-                      </span>
-                    </Link>
+                      </Link>
+                    ) : (
+                      /* 私信举报：无所属帖不渲染跳转（无箭头=不可点暗示） */
+                      <div className="lm-list-item" style={{ cursor: "default" }} aria-label={`举报${kindNoun}记录`}>
+                        {inner}
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -24,7 +24,13 @@ import { deleteReportTarget, listAllReports, setReportStatus } from "@/lib/api";
 import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
 import type { ReportRecord, ReportStatus } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
+import MessageContextSheet from "./MessageContextSheet";
 import { errText } from "./shared";
+
+/** 举报目标文案（批次12 三分支；message 处置=hide 路由双端软删留审计痕，
+ *  文案用「隐藏」不用「删除」——语义诚实，与 deleteReportTarget 实现对齐） */
+const kindText = (k: ReportRecord["targetKind"]): string =>
+  k === "comment" ? "评论" : k === "message" ? "私信" : "帖子";
 
 /** 筛选 chips：全部 + 三种处置状态（label 复用 reportStatusMeta 单一来源；默认待处理=工作队列） */
 const FILTERS: { key: string; label: string }[] = [
@@ -42,6 +48,8 @@ export default function ReportsPanel() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /* 私信上下文抽屉目标（批次12：message 行「查看上下文」，null=关闭） */
+  const [ctxMsgId, setCtxMsgId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,12 +85,17 @@ export default function ReportsPanel() {
     }
   };
 
-  /** 删除被举报内容 + 标记已处置（双动作，见头注释的自愈说明） */
+  /** 删除被举报内容 + 标记已处置（双动作，见头注释的自愈说明；
+   *  批次12：message 分支 deleteReportTarget 走 hide 路由=双端软删，
+   *  confirm/toast 文案用「隐藏」——软删留审计痕可逆，与硬删语义区分） */
   const deleteAndResolve = async (r: ReportRecord) => {
-    const kindText = r.targetKind === "comment" ? "评论" : "帖子";
+    const label = kindText(r.targetKind);
+    const isMsg = r.targetKind === "message";
     if (
       !window.confirm(
-        `将删除被举报的${kindText}，并把举报标记为「已处置」。删除后不可恢复，确认继续？`
+        isMsg
+          ? `将隐藏被举报的私信（双方聊天记录中均移除，保留审计痕迹），并把举报标记为「已处置」。确认继续？`
+          : `将删除被举报的${label}，并把举报标记为「已处置」。删除后不可恢复，确认继续？`
       )
     ) return;
     setBusyId(r.id);
@@ -91,7 +104,7 @@ export default function ReportsPanel() {
       await setReportStatus(r.id, "resolved");
       patchLocal(r.id, "resolved");
       if (outcome === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
-      else toast.show(`已删除${kindText}并标记为「已处置」`, "success");
+      else toast.show(isMsg ? `已隐藏${label}并标记为「已处置」` : `已删除${label}并标记为「已处置」`, "success");
     } catch (err) {
       toast.show(`操作失败：${errText(err)}`, "error", () => void deleteAndResolve(r));
     } finally {
@@ -128,9 +141,7 @@ export default function ReportsPanel() {
                       <IconFlag size={15} strokeWidth={1.8} />
                     </span>
                     <b style={{ fontSize: 14 }}>{reportReasonLabel(r.reason)}</b>
-                    <span className="lm-badge lm-badge--neutral">
-                      {r.targetKind === "comment" ? "评论" : "帖子"}
-                    </span>
+                    <span className="lm-badge lm-badge--neutral">{kindText(r.targetKind)}</span>
                   </span>
                   <span className={`lm-badge lm-badge--${meta.tone}`}>{meta.label}</span>
                 </div>
@@ -144,9 +155,23 @@ export default function ReportsPanel() {
                 <div className="lm-row lm-row--between" style={{ gap: 8, flexWrap: "wrap" }}>
                   <span className="lm-meta">{timeAgo(r.created)}</span>
                   <span className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    <Link href={`/posts/${r.postId}`} className="lm-btn lm-btn--soft lm-btn--sm">
-                      查看现场
-                    </Link>
+                    {/* 查看现场仅 postId 非空渲染（批次12：message 举报无所属帖，
+                        且私信无公开现场可看——上下文经服务端审计闸门走抽屉） */}
+                    {r.postId ? (
+                      <Link href={`/posts/${r.postId}`} className="lm-btn lm-btn--soft lm-btn--sm">
+                        查看现场
+                      </Link>
+                    ) : null}
+                    {r.targetKind === "message" ? (
+                      <Button
+                        size="sm"
+                        variant="soft"
+                        disabled={busyId !== null}
+                        onClick={() => setCtxMsgId(r.targetId)}
+                      >
+                        查看上下文
+                      </Button>
+                    ) : null}
                     {r.status === "pending" ? (
                       <>
                         <Button
@@ -156,7 +181,7 @@ export default function ReportsPanel() {
                           disabled={busyId !== null && !busy}
                           onClick={() => void deleteAndResolve(r)}
                         >
-                          删除内容并处置
+                          {r.targetKind === "message" ? "隐藏并处置" : "删除内容并处置"}
                         </Button>
                         <Button
                           size="sm"
@@ -183,6 +208,13 @@ export default function ReportsPanel() {
           })}
         </ul>
       )}
+
+      {/* 私信上下文抽屉（批次12 Q3；模态单层——本面板唯一 Sheet，打开期间处置按钮 disabled） */}
+      <MessageContextSheet
+        open={ctxMsgId !== null}
+        messageId={ctxMsgId ?? ""}
+        onClose={() => setCtxMsgId(null)}
+      />
     </div>
   );
 }

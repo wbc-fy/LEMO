@@ -3,6 +3,8 @@
  * ============================================================
  * 乐模 LEMO —— 内容安全钩子（批次6②：敏感词过滤，发布侧拦截）
  *   批次11② 扩职：+ posts 特权/计数字段守卫（置顶·加精·计数越权回滚）
+ *   批次12③ 扩职：+ 私信拦截（拉黑双向校验先于敏感词，仅 CreateRequest）
+ *   批次13② 扩职：+ 封禁写拦截（isBanned 用户 create 一律拒绝，判定位分支链最前）
  * ============================================================
  * 职责一（批次6②）：帖子（posts）与评论（comments）的 create/update **请求级**拦截——
  *   命中 sensitive_words 词表即拒绝发布（用户拍板"直接拒绝"而非"先审后发"），
@@ -19,6 +21,28 @@
  *   - 管理员（e.auth.getBool("isAdmin") 实时读 DB，撤权即时生效）与超管放行
  *     （置顶/加精是其职能）；钩子内部 app.save（notifier 顶帖计数/counters 浏览数）
  *     不走 API 请求链，天然不经本钩子，计数维护零互踩。
+ * 职责三（批次12③）：私信（private_messages）create 拦截——拉黑校验**先于**敏感词：
+ *   - user_blocks 双向单查（复合索引一次命中 (A拉黑B)||(B拉黑A)），比全表读词轻；
+ *     被拉黑者不应再收到内容级反馈（词名泄露拦截逻辑给骚扰者）；
+ *   - 命中文案区分两类（刻意选择：用户有权知道发不出去的原因，贴吧同语义）：
+ *     被对方拉黑 →「对方拒收你的私信」/ 自己拉黑了对方 →「你已将对方加入黑名单，
+ *     移除后才能发送」；查询自身异常一律放行 + 日志（可用性优先既有教义）；
+ *   - 敏感词检查（text 列，max 500 由迁移字段约束服务端兜底）；
+ *   - **UpdateRequest 不加 private_messages**——私信写入即终态不可编辑（无更新通道）。
+ * 职责四（批次13②）：封禁写拦截——isBanned 用户的 posts/comments/私信 create 一律拒绝：
+ *   - 为什么服务端也要拦（前端 BanKickListener realtime 踢出已做 UI 层）：PB JWT
+ *     无状态，authRule 只拦登录/refresh——被踢用户的旧 token 到期前仍能 API 直写，
+ *     本判定是数据面对偶兜底（用户拍板 Q4：两层都做）；
+ *   - 判定放分支链**最前**（先于拉黑与敏感词）：封禁是最粗粒度闸门，被封禁者不应
+ *     再收到内容级反馈（批次12 拉黑先于敏感词同款排序逻辑）；
+ *   - bannedUntil 到期自动放行：PB UTC "YYYY-MM-DD HH:MM:SS…" 形字符串字典序=时间序，
+ *     与 authRule `bannedUntil < @now` 同语义（空 bannedUntil 视同永久；解封=只清
+ *     isBanned bool，红线10 既有约定）；
+ *   - 超管/isAdmin 豁免（敏感词同款判定，e.auth.getBool 实时读 DB 撤权即时生效）；
+ *     e.auth 为空=匿名（Request 钩子先于 API 规则执行）跳过——create 规则自会拒；
+ *   - **update 不加**（编辑旧内容拦截=次生面记 backlog：本钩子 update 已担特权回滚
+ *     职责，authRule+前端踢出已断新会话主路径）；
+ *   - 拒绝分支 throw 不 next = §八.20 例外同款；客户端匹配一律 includes（§八.36 尾点坑）。
  *
  * 为什么用 onRecordCreateRequest/onRecordUpdateRequest（请求级钩子）：
  *   - After 系钩子（onRecordAfterCreateSuccess）触发时已持久化，只能"删了再说"，
@@ -67,6 +91,23 @@ onRecordCreateRequest((e) => {
   // 管理员放行：置顶/加精帖可由 /admin 直造。独立 try：压制异常不连累敏感词检查）
   let admin = false;
   try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  // 批次13② 职责四：封禁写拦截（分支链最前——被封禁者不应再收到内容级反馈）。
+  // e.auth 判空：Request 钩子先于 API 规则执行，匿名请求也会进 handler（规则自会拒，
+  // 此处跳过）；admin/超管豁免同上。bannedUntil 字符串字典序比较（PB UTC 定长格式，
+  // 字典序=时间序；空串视同永久）。判定自身异常放行+日志（可用性优先既有教义）。
+  let banMsg = "";
+  try {
+    if (e.auth && !admin && e.auth.getBool("isBanned")) {
+      const until = e.auth.getString("bannedUntil") || "";
+      const nowPB = new Date().toISOString().slice(0, 19).replace("T", " ");
+      if (!until || until >= nowPB) banMsg = "账号已被封禁";
+    }
+  } catch (err) {
+    console.log("[moderation] 封禁判定异常，放行: " + err);
+  }
+  if (banMsg) {
+    throw new BadRequestError(banMsg, null);
+  }
   try {
     const prec = e.record;
     const pcol = e.collection ? String(e.collection.name) : "";
@@ -80,6 +121,39 @@ onRecordCreateRequest((e) => {
   } catch (err) {
     console.log("[moderation] posts create 特权压制异常（放行，可用性优先）: " + err);
   }
+  // 批次12③ 职责三：私信拉黑双向校验（先于敏感词）。findFirstRecordByFilter 一次
+  // 命中双向（blockerId/blockedId 两个析取支都走 idx_ub_blocker_blocked 复合索引），
+  // 无行（常态）/查询异常均 → null 放行；命中按 blockerId 归属区分文案。
+  // 拒绝分支 throw 不 next = §八.20 例外同款（Request 链拒绝无广播义务）。
+  let blockMsg = "";
+  try {
+    const brec = e.record;
+    const bcol = e.collection ? String(e.collection.name) : "";
+    if (brec && bcol === "private_messages") {
+      const a = brec.getString("senderId") || "";
+      const b = brec.getString("recipientId") || "";
+      if (a && b) {
+        let blk = null;
+        try {
+          blk = e.app.findFirstRecordByFilter(
+            "user_blocks",
+            "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
+            { a: a, b: b }
+          );
+        } catch (err) { blk = null; } // 查无行 = 未拉黑（常态），异常同样放行
+        if (blk) {
+          blockMsg = (blk.getString("blockerId") || "") === a
+            ? "你已将对方加入黑名单，移除后才能发送"
+            : "对方拒收你的私信";
+        }
+      }
+    }
+  } catch (err) {
+    console.log("[moderation] 私信拉黑校验异常，放行: " + err);
+  }
+  if (blockMsg) {
+    throw new BadRequestError(blockMsg, null);
+  }
   let hitWord = "";
   try {
     const rec = e.record;
@@ -90,6 +164,9 @@ onRecordCreateRequest((e) => {
       const tags = rec.get("tags"); // json 列：数组或 null
       if (Array.isArray(tags)) text += "\n" + tags.join("\n");
     } else if (rec && colName === "comments") {
+      text = rec.getString("text") || "";
+    } else if (rec && colName === "private_messages") {
+      // 批次12③：私信正文（拉黑校验已在上方先行，此处只查内容词）
       text = rec.getString("text") || "";
     }
     if (text) {
@@ -114,7 +191,7 @@ onRecordCreateRequest((e) => {
     throw new BadRequestError("内容包含违规词「" + hitWord + "」，请修改后重试", null);
   }
   e.next(); // 放行分支：续链（核心 create handler 与 realtime 广播在后）
-}, "posts", "comments");
+}, "posts", "comments", "private_messages");
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
 onRecordUpdateRequest((e) => {

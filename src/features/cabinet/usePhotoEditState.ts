@@ -1,0 +1,199 @@
+"use client";
+
+/**
+ * 批次13④：藏品多图编辑状态机（AddItemSheet 与 VirtualCard「管理图片」共用）。
+ *
+ * 为什么是 hook 不是组件内散装 state：keep/remove/add 三集合 + 封面选中键的
+ * 一致性规则（删封面自动回落首图、local 离线项不可删不可选封面、终态索引换算）
+ * 有两处消费方，散装必漂移——状态机收口单点，UI 组件（MultiPhotoPicker）纯受控。
+ *
+ * 数据流对齐 core.applyPhotoEdit 的 PhotoEdit 契约（P-I3 系列探针实证语义）：
+ * - existing（有 filename）→ keep（有新增时 fetch-blob 重传）或 remove（photo- 文本值）；
+ * - new（本地 File）→ add；
+ * - local（离线副本/无远程行的 dataURL/url，无 filename）→ 只展示，不进 keep/remove
+ *   （服务端本无此图可保/可删；提交只带 add 时它自然被 REPLACE 语义替换掉——
+ *   离线本地图在联网编辑后由服务端真图接管，语义诚实）。
+ */
+import { useCallback, useState } from "react";
+import type { PhotoEdit } from "@/lib/api";
+import { uploadConfig } from "@/lib/config";
+import type { ModelPhoto } from "@/lib/types";
+
+/** 图片条目（三态：existing=服务端已有 / new=本地待上传 / local=离线展示项） */
+export interface PhotoEntry {
+  /** 本地稳定键（existing 用 filename；new/local 用生成键） */
+  key: string;
+  /** 预览地址（existing=640x0 thumb url / new=FileReader dataURL / local=本地副本 url） */
+  src: string;
+  kind: "existing" | "new" | "local";
+  /** 服务端文件名（仅 existing 有——keep/remove 计算依据） */
+  filename?: string;
+  /** 本地文件（仅 new 有——上传依据） */
+  file?: File;
+}
+
+let entrySeq = 0;
+const nextKey = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(entrySeq += 1)}`;
+
+export interface PhotoEditState {
+  entries: PhotoEntry[];
+  /** 选中封面键；null = 默认（有图 → 首张可上传项；无图 → 预设渐变） */
+  coverKey: string | null;
+  /** 用户是否动过图片区（编辑态未动 → 封面保留原样，coverTouched 旧语义承接） */
+  touched: boolean;
+  /** 打开表单时初始化：photos=服务端派生三档（getOwnedModels 已带），fallbackUrl=
+   *  无 photos 但 cover.url 有值（本地副本/mock 行）时的单条 local 展示项 */
+  init: (photos?: ModelPhoto[] | null, fallbackUrl?: string) => void;
+  /** 新建态清空 */
+  reset: () => void;
+  /** 追加本地新图（逐张 mime/5MB 校验 + 张数上限；FileReader dataURL 即时预览，
+   *  旧 onPickPhoto 校验语义原样承接——toast 走 onError 回调） */
+  addFiles: (files: File[]) => void;
+  removeEntry: (key: string) => void;
+  pickCover: (key: string) => void;
+  /** 提交用：无变更返回 null（saveOwnedModel 不动 photo 字段的信号） */
+  buildEdit: () => PhotoEdit | null;
+  /** 提交用：选中封面在终态 [keep..., add...] 中的索引；无可上传图返回 null
+   *  （null 时 API 端按 cover.photo 命中 → photos[0] 兜底推断） */
+  coverIndexOf: () => number | null;
+  /** 当前有效封面键（coverKey ?? 首张可上传项 ?? 首条 local；无图 null=预设） */
+  effectiveCoverKey: () => string | null;
+}
+
+export function usePhotoEditState(opts: {
+  maxFiles?: number;
+  onError: (msg: string) => void;
+}): PhotoEditState {
+  const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
+  const [entries, setEntries] = useState<PhotoEntry[]>([]);
+  const [removedFilenames, setRemovedFilenames] = useState<string[]>([]);
+  const [coverKey, setCoverKey] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+
+  const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string) => {
+    setRemovedFilenames([]);
+    setCoverKey(null);
+    setTouched(false);
+    const list: PhotoEntry[] = (photos ?? [])
+      .filter((p) => Boolean(p.filename))
+      .map((p) => ({ key: p.filename, src: p.url, kind: "existing" as const, filename: p.filename }));
+    if (!list.length && fallbackUrl) {
+      list.push({ key: nextKey("local"), src: fallbackUrl, kind: "local" as const });
+    }
+    setEntries(list);
+  }, []);
+
+  const reset = useCallback(() => {
+    setEntries([]);
+    setRemovedFilenames([]);
+    setCoverKey(null);
+    setTouched(false);
+  }, []);
+
+  const addFiles = useCallback(
+    (files: File[]) => {
+      const incoming = Array.from(files ?? []);
+      if (!incoming.length) return;
+      setEntries((prev) => {
+        const room = maxFiles - prev.length;
+        if (room <= 0) {
+          opts.onError(`最多上传 ${maxFiles} 张图片`);
+          return prev;
+        }
+        const accepted: File[] = [];
+        for (const f of incoming) {
+          if (accepted.length >= room) {
+            opts.onError(`最多上传 ${maxFiles} 张图片，已忽略多余选择`);
+            break;
+          }
+          if (!uploadConfig.mimeTypes.includes(f.type)) {
+            opts.onError(`「${f.name || "所选文件"}」格式不支持：只支持 JPG / PNG / GIF / WebP / AVIF`);
+            continue;
+          }
+          if (f.size > uploadConfig.maxBytes) {
+            opts.onError(`「${f.name || "所选图片"}」超过 5MB，请压缩后再上传`);
+            continue;
+          }
+          accepted.push(f);
+        }
+        if (!accepted.length) return prev;
+        // FileReader dataURL 即时预览（旧 onPickPhoto 同款；异步读完后逐条追加，
+        // 读失败的单张跳过 + toast，不连累其余）
+        for (const f of accepted) {
+          const key = nextKey("new");
+          const reader = new FileReader();
+          reader.onload = () => {
+            setEntries((cur) => [
+              ...cur,
+              { key, src: String(reader.result ?? ""), kind: "new" as const, file: f },
+            ]);
+          };
+          reader.onerror = () => opts.onError(`「${f.name || "所选图片"}」读取失败，请重试`);
+          reader.readAsDataURL(f);
+        }
+        setTouched(true);
+        return prev; // 本帧不变；dataURL 就绪后逐条追加（异步）
+      });
+      setTouched(true);
+    },
+    [maxFiles, opts]
+  );
+
+  const removeEntry = useCallback((key: string) => {
+    setEntries((prev) => {
+      const target = prev.find((e) => e.key === key);
+      if (!target || target.kind === "local") return prev; // 离线展示项不可删（服务端无对应图）
+      if (target.kind === "existing" && target.filename) {
+        setRemovedFilenames((r) => (r.includes(target.filename!) ? r : [...r, target.filename!]));
+      }
+      return prev.filter((e) => e.key !== key);
+    });
+    setCoverKey((c) => (c === key ? null : c)); // 删的是封面 → 回落首图
+    setTouched(true);
+  }, []);
+
+  const pickCover = useCallback((key: string) => {
+    setCoverKey(key);
+    setTouched(true);
+  }, []);
+
+  const effectiveCoverKey = useCallback((): string | null => {
+    if (coverKey) return coverKey;
+    const firstUploadable = entries.find((e) => e.kind !== "local");
+    return firstUploadable?.key ?? entries[0]?.key ?? null;
+  }, [coverKey, entries]);
+
+  const buildEdit = useCallback((): PhotoEdit | null => {
+    const add = entries.filter((e) => e.kind === "new" && e.file).map((e) => e.file as File);
+    if (!add.length && !removedFilenames.length) return null; // 未动图
+    const keep = entries
+      .filter((e) => e.kind === "existing" && e.filename)
+      .map((e) => e.filename as string);
+    return { keep, remove: removedFilenames, add };
+  }, [entries, removedFilenames]);
+
+  const coverIndexOf = useCallback((): number | null => {
+    // 终态顺序 = applyPhotoEdit 的 multipart append 顺序 [keep..., add...]
+    const keep = entries.filter((e) => e.kind === "existing" && e.filename);
+    const add = entries.filter((e) => e.kind === "new" && e.file);
+    const order = [...keep, ...add];
+    if (!order.length) return null;
+    const active = effectiveCoverKey();
+    const idx = order.findIndex((e) => e.key === active);
+    return idx >= 0 ? idx : null; // 选中项是 local（不参与终态）→ null 交 API 兜底
+  }, [entries, effectiveCoverKey]);
+
+  return {
+    entries,
+    coverKey,
+    touched,
+    init,
+    reset,
+    addFiles,
+    removeEntry,
+    pickCover,
+    buildEdit,
+    coverIndexOf,
+    effectiveCoverKey,
+  };
+}

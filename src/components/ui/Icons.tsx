@@ -48,7 +48,7 @@ export {
   IconArrowDown,
 } from "./icons/actions";
 
-/* ---------- 互动与官方（8） ---------- */
+/* ---------- 互动与官方（9） ---------- */
 export {
   IconHeart,
   IconComment,
@@ -58,6 +58,7 @@ export {
   IconFlame,
   IconMegaphone,
   IconInbox,
+  IconMail,
 } from "./icons/social";
 
 /* ---------- 视图与工具（7） ---------- */
@@ -71,5 +72,5 @@ export {
   IconTray,
 } from "./icons/views";
 
-/* ---------- 状态与标记（4） ---------- */
-export { IconLock, IconCompass, IconWarn, IconSpark } from "./icons/states";
+/* ---------- 状态与标记（5） ---------- */
+export { IconLock, IconCompass, IconWarn, IconSpark, IconBan } from "./icons/states";

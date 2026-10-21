@@ -42,6 +42,9 @@
  *   reports.ts       —— 内容举报（批次6③：reports 集合提交/本人记录，处置在 PB 后台）
  *   admin.ts         —— 运营后台（批次7：/admin 中文可视化管理——概览统计/举报处置/
  *                       敏感词/用户管理(封禁·指认)/内容巡查/公告发布 + 首页横幅公开读）
+ *   messages.ts      —— 私信与拉黑（批次12：private_messages/user_blocks 读写 +
+ *                       realtime 订阅 + read/hide 数据路由消费；零 mock 首例——
+ *                       隐私语义实体不做假数据，离线/未登录一律空态）
  * 防循环四规则：
  *   ① core 只 import config/mock/pocketbase/schemas/types/utils 六叶子；
  *   ② 域文件只 import core + 六叶子，域间互相 import 一律禁止；
@@ -51,10 +54,12 @@
  *   公开面 = 原 api.ts 全部导出（含 CURRENT_USER_ID）。
  */
 
-/* 远程启动（唯一从 core 泄入公开面的导出） */
+/* 远程启动（唯一从 core 泄入公开面的运行时导出）；批次13④：PhotoEdit 类型导出
+   （AddItemSheet 等 UI 调用方构造多图编辑意图需显式类型——type-only 不泄运行时工具） */
 export { remoteBoot } from "./core";
+export type { PhotoEdit } from "./core";
 
-/* 十个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域、admin 批次7 运营后台域） */
+/* 十一个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域、admin 批次7 运营后台域、messages 批次12 私信与拉黑域） */
 export * from "./users";
 export * from "./posts";
 export * from "./orgs";
@@ -65,3 +70,4 @@ export * from "./notifications";
 export * from "./follows";
 export * from "./reports";
 export * from "./admin";
+export * from "./messages";

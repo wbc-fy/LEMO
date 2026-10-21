@@ -11,7 +11,7 @@
  *   两套身份空间在 currentOwnerId() 收口——mock 种子数据仍归 u1，仅 mock 模式命中。
  */
 import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
-import { currentUserRecord, pb } from "../pocketbase";
+import { currentUserRecord, pb, sessionUserId } from "../pocketbase";
 import type { CoverStyle, User, UserGender } from "../types";
 import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk, uploadPhoto } from "./core";
 import type { Row } from "./core";
@@ -181,6 +181,57 @@ export async function uploadUserAvatar(file: File): Promise<string> {
   return uploaded.url;
 }
 
+/* ---------- 封禁实时踢出订阅（批次13 问题2 前端数据面） ---------- */
+
+/** PB 日期串（UTC "YYYY-MM-DD HH:MM:SS" 空格形，或 ISO 带 T/Z 形）→ 毫秒；失败 NaN */
+function parsePBDate(v: string): number {
+  const s = v.includes("T") ? v : v.replace(" ", "T") + (v.endsWith("Z") ? "" : "Z");
+  return Date.parse(s);
+}
+
+/**
+ * 订阅本人 users 行的封禁广播（BanKickListener 挂载期调用，返回解除函数）。
+ * 成立前提（P-B5/B6 探针实证）：users listRule="" 完全公开 + admin setUserBan 走
+ *   PATCH {isBanned,bannedUntil} 触发 realtime update 广播——被封禁者持旧 token
+ *   也能收到自己的行（authRule 只拦登录/refresh，不拦 realtime 与数据面读）。
+ * 宽订阅窄判断教义（批次12）：subscribe("*") + filter id=本人（服务端收窄），
+ *   handler 再窄判「update && 本人行 && isBanned===true && bannedUntil 未过期」——
+ *   本人行其他字段变化（资料编辑/撤权/解封）一律不触发；解封无需事件（重登即可）。
+ *   bannedUntil 空/不可解析视同永久（宁可多踢不可漏禁，与 moderation 职责四同口径）。
+ * 门控：远程 + 已登录，否则 noop（离线/mock 演示无封禁语义）；订阅失败 noop
+ *   （封禁仍在下次登录被 authRule 拦，只是失去实时踢出——功能不崩）。
+ */
+export async function subscribeSelfBan(onBanned: () => void): Promise<() => void> {
+  const noop = () => {};
+  if (!(await remoteBoot())) return noop;
+  const me = sessionUserId();
+  if (!me) return noop;
+  try {
+    return await pb()
+      .collection("users")
+      .subscribe(
+        "*",
+        (e) => {
+          if (e.action !== "update") return;
+          const rec = e.record as
+            | { id?: string; isBanned?: boolean; bannedUntil?: string }
+            | undefined;
+          if (!rec || rec.id !== me) return; // filter 之外的客户端双保险
+          if (rec.isBanned !== true) return;
+          const until = typeof rec.bannedUntil === "string" ? rec.bannedUntil : "";
+          if (until) {
+            const t = parsePBDate(until);
+            if (!Number.isNaN(t) && t < Date.now()) return; // 已到期 = authRule 放行态，不踢
+          }
+          onBanned();
+        },
+        { filter: `id=${q(me)}`, requestKey: rk() }
+      );
+  } catch {
+    return noop;
+  }
+}
+
 /* ---------- 会话读取便捷出口（转发自 pocketbase，消费方经 api 统一拿） ---------- */
 
-export { sessionUserId, sessionHandle } from "../pocketbase";
+export { sessionHandle } from "../pocketbase";

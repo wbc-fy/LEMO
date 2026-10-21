@@ -40,10 +40,16 @@ import type { Row } from "./core";
 const PHOTO_GRADIENT: [string, string] = ["#e6eaf0", "#f2f5f8"];
 
 function withPostPhoto(row: Row, parsed: Post): Post {
-  const url = derivePhotoUrl(row);
+  // 批次13③：列表/详情统一 640x0 缩略档（迁移 1793046400；NoteCard 瀑布流与详情
+  // 大图同一 Post 对象只带一档 url，「查看原图」需求由 photoFull + Lightbox 承接）
+  const url = derivePhotoUrl(row, "640x0");
   if (!url) return parsed;
   const covers = parsed.covers.length ? parsed.covers : [{ gradient: PHOTO_GRADIENT }];
-  return { ...parsed, covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)) };
+  return {
+    ...parsed,
+    covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)),
+    photoFull: derivePhotoUrl(row), // 原图直链（灯箱消费；派生不入库）
+  };
 }
 
 /** 行批量解析 + photo 派生（getPosts/getPostsByAuthor/getPostsByIds/getPlazaFeed 共用） */
@@ -192,15 +198,11 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
   const remote = await remoteBoot();
   if (remote) {
     let featured: Post[] = [];
-    let ads: AdSlot[] = [];
     try {
       const rows = await listRows("posts", "featured=true", "-created");
       featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { featured = []; }
-    try {
-      const rows = await listRows("ad_slots", "", "created");
-      ads = parseRows(adSlotSchema, rows.map(withId));
-    } catch { ads = []; }
+    const ads = await getPlazaAds();
     // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实精选帖/广告行）
     const base = demoLocal() ? mockFeed() : { posts: [], ads: [] };
     return result(
@@ -209,6 +211,75 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
     );
   }
   return mockReturn(mockFeed());
+}
+
+/**
+ * 广场广告位（批次13③ 从 getPlazaFeed 抽出独立查询——PlazaFeedLoader 真分页路径
+ * 只拉一次广告，不随「加载更多」重复；getPlazaFeed 旧路径内部复用零语义变化）。
+ * 广告位查询内联本域——域间禁止互 import（防循环规则②）；mock 垫底同门控。
+ */
+export async function getPlazaAds(): Promise<AdSlot[]> {
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const rows = await listRows("ad_slots", "", "created");
+      const ads = parseRows(adSlotSchema, rows.map(withId));
+      return mergeById(ads, demoLocal() ? mockAdSlots : []);
+    } catch {
+      return demoLocal() ? mockAdSlots : [];
+    }
+  }
+  return mockReturn(mockAdSlots);
+}
+
+/* ---------- 广场列表服务端分页（批次13③：ForumFeedLoader/getPostsPaged 同款范本） ---------- */
+
+/** getPlazaFeedPaged 返回形状（PlazaFeedLoader / 首页 RSC 首屏共用；PostsPage 同构） */
+export interface PlazaPage {
+  items: Post[];
+  totalItems: number;
+  page: number;
+  totalPages: number;
+  /** true = 服务端真分页（「加载更多」可续页）；false = 旧路径整段返回（不分页） */
+  paged: boolean;
+  remote: boolean;
+}
+
+/**
+ * 广场精选流分页查询（批次13③ 用户拍板 Q1：图片数据流+广场真分页都做——
+ * 一次 200 行全量渲染是「页面卡顿」的另一半根因）。getPostsPaged 五细节同款：
+ * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
+ *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
+ *   + keyword 服务端 title~/authorName~（细节②同款）；sort=-created；
+ * - 回落路径（离线/demoLocal/开关关）：整段退回 getPlazaFeed().posts +
+ *   filterByKeyword 客户端过滤，paged=false——读取教义不动（细节④⑤）；
+ * - 真分页查询失败**抛错上抛**（loader ErrorBox 诚实展示；RSC 首屏调用方自行
+ *   catch 降级——page.tsx plazaFirstScreen try/catch，forumFirstScreen 同款）；
+ * - overlayAuthors 照常（每页 +1 次 users 批查，R5 已接受）；
+ * - 广告不随分页（getPlazaAds 挂载期一次，PlazaFeedLoader 消费）。
+ */
+export async function getPlazaFeedPaged(
+  opts: { keyword?: string; page?: number; perPage?: number } = {}
+): Promise<PlazaPage> {
+  const { keyword = "", page = 1, perPage = 20 } = opts;
+  const remote = await remoteBoot();
+  if (!featureFlags.serverPagedPlaza || !remote || demoLocal()) {
+    const feed = await getPlazaFeed();
+    const items = filterByKeyword(feed.posts, keyword);
+    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
+  }
+  const filters = ["featured=true"];
+  const kw = keyword.trim();
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  const res = await pb()
+    .collection("posts")
+    .getList<Row>(page, perPage, {
+      filter: filters.join(" && "),
+      sort: "-created",
+      requestKey: rk(),
+    });
+  const items = await overlayAuthors(parsePostRows(res.items));
+  return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }
 
 export async function getPostById(id: string): Promise<Post | undefined> {

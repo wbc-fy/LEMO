@@ -77,3 +77,11 @@ export const IconInbox = (p: IconProps) => (
     <path d="M5.4 5h13.2a2 2 0 0 1 1.9 1.4L22 13v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4l1.5-6.6A2 2 0 0 1 5.4 5Z" />
   </Svg>
 );
+
+/** 信封（批次12：私信入口——首页顶栏红点 Badge / me 菜单 /messages） */
+export const IconMail = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+    <path d="m3.5 7.5 7.4 5.1a2 2 0 0 0 2.2 0l7.4-5.1" />
+  </Svg>
+);

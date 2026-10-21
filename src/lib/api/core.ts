@@ -16,6 +16,7 @@
  * 防循环规则：本文件只 import config/mock/pocketbase/schemas/types/utils 六个叶子。
  */
 import { apiConfig, buildConfig, storageKeys } from "../config";
+import { compressImageFile } from "../image";
 import { CURRENT_USER_ID, findUserByHandle } from "../mock";
 import {
   ensureSession,
@@ -32,6 +33,7 @@ import type {
   BuildSessionState,
   CollectionSet,
   CoverStyle,
+  ModelPhoto,
   OwnedModel,
   Post,
   User,
@@ -116,19 +118,49 @@ async function rowByLegacyId(
   }
 }
 
+/** photo 文件字段值归一为 filename 数组（批次13④：maxSelect>1 的集合行返回
+ *  string[]，maxSelect=1 返回 string——P-I3.0 探针实证数组形；两态通吃） */
+function photoNames(row: Row, fieldKey = "photo"): string[] {
+  const v = row[fieldKey];
+  if (typeof v === "string") return v ? [v] : [];
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === "string" && Boolean(x));
+  return [];
+}
+
 /**
  * 批次5⑤：photo 文件字段 → 绝对 URL 派生（posts/virtual_collectibles/owned_models
  * 三集合共用）。⚠️ 必须从原始行取 filename——zod 解析后的对象已把 photo 等
  * 契约外列剥掉（cabinet.ts getOwnedModels 批次3 先例）；getURL 需要行的
  * collectionId/id，同样只能来自原始行。无照片/派生失败返回空串（封面回落渐变）。
+ * 批次13③：+thumb 可选档（迁移 1793046400 thumbs=["640x0","1080x0"]，Wx0 定宽等比
+ * P-I1b 实证；deriveAvatarUrl 192x192 同款 getURL 第三参）；多图行取首元素
+ * （posts 单图零变化；展柜多图的逐图派生走 derivePhotoList）。
  */
-function derivePhotoUrl(row: Row): string {
+function derivePhotoUrl(row: Row, thumb?: string): string {
   try {
-    const filename = typeof row.photo === "string" ? row.photo : "";
+    const filename = photoNames(row)[0] ?? "";
     if (!filename) return "";
-    return pb().files.getURL(row, filename);
+    return pb().files.getURL(row, filename, thumb ? { thumb } : undefined);
   } catch {
     return "";
+  }
+}
+
+/**
+ * 批次13④：photo 多文件字段 → ModelPhoto[] 三档派生（展柜域专用，读取端派生
+ * 不入库——avatar.url 同款教义）。url=640x0 列表小图 / urlLg=1080x0 详情大图 /
+ * urlFull=原图直链（灯箱「查看原图」）。单图行天然兼容（返回单元素数组）。
+ */
+function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
+  try {
+    return photoNames(row, fieldKey).map((filename) => ({
+      filename,
+      url: pb().files.getURL(row, filename, { thumb: "640x0" }),
+      urlLg: pb().files.getURL(row, filename, { thumb: "1080x0" }),
+      urlFull: pb().files.getURL(row, filename),
+    }));
+  } catch {
+    return [];
   }
 }
 
@@ -157,6 +189,9 @@ function deriveAvatarUrl(rec: Row): string {
  * 零歧义。单文件字段替换即覆盖（PB 自动删旧图）。
  * 失败返回 null（主记录已保存成功，封面回落渐变占位——静默降级不打断入库流程）。
  * 批次10：fieldKey 参数化（默认 "photo" 零破坏既有调用；users 头像传 "avatar"）。
+ * 批次13③：入口统一 compressImageFile（全仓唯一 multipart 出口单点接入，7 调用方
+ * 零 diff；GIF/小图/异常直通——image.ts 头注释即取舍记录）。返回 url 保持**原图**
+ * 直链（本地副本回填/头像消费端各自派生 thumb：mapUserRow 走 deriveAvatarUrl 192）。
  */
 async function uploadPhoto(
   collection: string,
@@ -165,14 +200,95 @@ async function uploadPhoto(
   fieldKey = "photo"
 ): Promise<{ url: string } | null> {
   try {
+    const compressed = await compressImageFile(file);
     const fd = new FormData();
-    fd.append(fieldKey, file, file.name || `cover_${Date.now()}.jpg`);
+    fd.append(fieldKey, compressed, compressed.name || `cover_${Date.now()}.jpg`);
     const row = await pb()
       .collection(collection)
       .update<Record<string, unknown>>(recordId, fd);
-    const filename = typeof row?.[fieldKey] === "string" ? (row[fieldKey] as string) : "";
+    const filename = photoNames(row, fieldKey)[0] ?? "";
     if (!filename) return null;
     return { url: pb().files.getURL(row, filename) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 批次13④：多文件上传（同键多次 append，PB 接受——P-I4.1 九图一次 200 实证）。
+ * 逐张 compressImageFile（webp 输出仍在 mime 白名单）；REPLACE 语义（P-I3.b：
+ * photo= 键整体替换文件集）由调用方经 applyPhotoEdit 管理 kept 重传。
+ * 返回三档派生 photos（响应行直出）；失败 null 静默（uploadPhoto 同款降级教义）。
+ */
+async function uploadPhotoMulti(
+  collection: string,
+  recordId: string,
+  files: File[],
+  fieldKey = "photo"
+): Promise<{ photos: ModelPhoto[] } | null> {
+  try {
+    if (!files.length) return { photos: [] };
+    const fd = new FormData();
+    for (const f of files) {
+      const cf = await compressImageFile(f);
+      fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
+    }
+    const row = await pb()
+      .collection(collection)
+      .update<Row>(recordId, fd, { requestKey: rk() });
+    return { photos: derivePhotoList(row, fieldKey) };
+  } catch {
+    return null;
+  }
+}
+
+/** 批次13④：图片编辑意图（saveOwnedModel/saveVirtualPhotos 共用契约）。
+ *  keep/remove 用服务端 filename（ModelPhoto.filename），add 为本地新图。 */
+interface PhotoEdit {
+  /** 保留的既有图（REPLACE 语义下需 fetch-blob 重传，见 applyPhotoEdit） */
+  keep: string[];
+  /** 删除的既有图（无新增时走 photo- 文本值轻量路径） */
+  remove: string[];
+  /** 新增本地图（有新增时 keep 一并重传，remove 自然被替换语义排除） */
+  add: File[];
+}
+
+/**
+ * 批次13④：把 PhotoEdit 意图落到 PB 文件字段（P-I3 系列探针实证的三条语义路径）：
+ * - 未动图（add/remove 皆空）→ null，不发文件键（P-I3.a：不含 photo 键=文件集不变）；
+ * - 有新增 → **kept fetch-blob 重传 + add 合并单 PATCH**（P-I3.b REPLACE 语义下
+ *   唯一可靠加法，P-I3e 实证路径）；任何 kept 拉取失败 → 整体放弃返回 null
+ *   （宁可编辑失败重试，不可静默丢用户的图——数据完整性优先）；
+ * - 纯删除 → `photo-` **纯文本值**逐张标记（P-I3c3 实证；⚠️ 文件形态 Blob 无效
+ *   P-I3c2）。重传后文件名会变（服务端重命名），响应行是最终真相源。
+ */
+async function applyPhotoEdit(
+  collection: string,
+  recordId: string,
+  edit: PhotoEdit,
+  fieldKey = "photo"
+): Promise<Row | null> {
+  if (!edit.add.length && !edit.remove.length) return null;
+  try {
+    const fd = new FormData();
+    if (edit.add.length) {
+      if (edit.keep.length) {
+        const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
+        for (const name of edit.keep) {
+          // getURL 第三参是 FileOptions({thumb?})；文件直链路径与字段名无关，不传
+          const res = await fetch(pb().files.getURL(row, name));
+          if (!res.ok) return null; // kept 拉取失败：整体放弃（不静默丢图）
+          fd.append(fieldKey, await res.blob(), name);
+        }
+      }
+      for (const f of edit.add) {
+        const cf = await compressImageFile(f);
+        fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
+      }
+    } else {
+      for (const name of edit.remove) fd.append(`${fieldKey}-`, name);
+    }
+    return await pb().collection(collection).update<Row>(recordId, fd, { requestKey: rk() });
   } catch {
     return null;
   }
@@ -618,6 +734,7 @@ async function migrateAndPull(): Promise<void> {
 
 export { delay, mockReturn, result };
 export type { Row };
-export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, uploadPhoto };
+export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
+export type { PhotoEdit };
 export { mapUserRow, overlayAuthors, EMPTY_STATS };
 export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeComment };

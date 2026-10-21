@@ -11,6 +11,7 @@ import TopBar from "@/components/ui/TopBar";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight } from "@/components/ui/Icons";
 import PostActions from "@/features/feed/PostActions";
+import PostGallery from "@/features/feed/PostGallery";
 import PostManage from "@/features/feed/PostManage";
 import PostViewTracker from "@/features/feed/PostViewTracker";
 import ThreadSection from "@/features/feed/ThreadSection";
@@ -72,22 +73,9 @@ export default async function PostPage({ params }: Props) {
           </div>
         </div>
 
-        {/* 图片区（渐变占位封面；正式版按可见尺寸请求压缩图并懒加载） */}
-        {(post.covers?.length ?? 0) > 0 ? (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: post.covers.length === 1 ? "1fr" : "repeat(2, 1fr)",
-              gap: 8,
-            }}
-          >
-            {post.covers.map((c, i) => (
-              <div key={i} style={{ borderRadius: 12, overflow: "hidden" }}>
-                <Cover cover={c} ratio={post.covers.length === 1 ? "16-9" : "1-1"} emojiSize={44} />
-              </div>
-            ))}
-          </div>
-        ) : null}
+        {/* 图片区（批次13③：旧注释「正式版按可见尺寸请求压缩图并懒加载」兑现——
+            640x0 缩略档 + Cover 懒加载 + 点击首图灯箱查看原图，客户端岛 PostGallery） */}
+        <PostGallery covers={post.covers ?? []} photoFull={post.photoFull} />
 
         {/* 正文摘要 */}
         {post.excerpt ? (

@@ -1,0 +1,272 @@
+/**
+ * 私信与拉黑（批次12）—— lm-msg- 前缀，避开 thread（详情页楼层）与 thread-list 撞名。
+ * 段内容：顶栏信封红点徽标 / 会话列表卡 / 聊天流容器 / 气泡（mine·peer·failed）/
+ * 气泡操作菜单 / 吸底输入栏（lm-qreply 同构：fixed + safe-area + 桌面 ≥960px 限宽居中）。
+ * 借模式不引库（chatscope A 档拍板）：结构参考聊天 UI 通行范式，样式全用 LEMO tokens。
+ * ≥960px 覆盖媒体查询段内自带（thread-list.css 先例），feed-desktop.css 不涉本段。
+ */
+
+/* ---------- 顶栏信封 + 红点徽标 ---------- */
+
+.lm-msg-badge-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* 未读徽标：数字（99+ 截断在组件层）；红色胶囊白字，右上角外挂 */
+.lm-msg-badge {
+  position: absolute;
+  top: -2px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none; /* 点击穿透到信封 Link */
+  box-sizing: border-box;
+}
+
+/* ---------- 会话列表卡 ---------- */
+
+/* 整卡是 Link（lm-list-item 语义的自定义排布）：头像 48 + 主列 + 右列时间与未读 */
+.lm-msg-conv {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.lm-msg-conv:hover {
+  background: var(--lemo-bg);
+}
+
+.lm-msg-conv__avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+}
+
+.lm-msg-conv__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lm-msg-conv__right {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+/* 卡片未读小徽标（与顶栏大徽标分开：列表内尺寸更收敛） */
+.lm-msg-unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* ---------- 聊天流 ---------- */
+
+/* 聊天页容器：底部让位吸底输入栏（栏高 ≈57px + safe-area，见 .lm-msg-bar） */
+.lm-msg-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+/* 消息行：mine 右对齐 / peer 左对齐（气泡+操作按钮成组） */
+.lm-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.lm-msg-row--mine {
+  justify-content: flex-end;
+}
+
+.lm-msg-row--peer {
+  justify-content: flex-start;
+}
+
+/* 气泡：正文 + 时间小字；max-width 防长句撑破行 */
+.lm-msg-bubble {
+  max-width: min(75%, 520px);
+  padding: 9px 13px;
+  border-radius: var(--lemo-radius-md);
+  font-size: 14.5px;
+  line-height: 1.55;
+  word-break: break-word;
+  white-space: pre-wrap; /* 保留换行（输入栏 Shift+Enter 换行语义） */
+}
+
+.lm-msg-bubble--peer {
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  color: var(--lemo-text);
+  border-bottom-left-radius: 4px; /* 朝向头像侧收角（聊天 UI 通行细节） */
+}
+
+.lm-msg-bubble--mine {
+  background: var(--lemo-primary);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.lm-msg-bubble__time {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+/* 气泡操作按钮（⋯）：桌面 hover 行内浮现，移动端常显（触控无 hover） */
+.lm-msg-more {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--lemo-text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lm-msg-more:hover {
+  background: var(--lemo-bg);
+  color: var(--lemo-text-secondary);
+}
+
+/* 气泡菜单：行内 absolute 浮层（行容器 relative 由组件层挂） */
+.lm-msg-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 30; /* 气泡之上、Sheet/Toast 之下 */
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-sm);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 108px;
+}
+
+.lm-msg-menu--mine {
+  right: 0;
+}
+
+.lm-msg-menu--peer {
+  left: 0;
+}
+
+.lm-msg-menu button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  color: var(--lemo-text);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.lm-msg-menu button:hover {
+  background: var(--lemo-bg);
+}
+
+.lm-msg-menu button.lm-msg-menu__danger {
+  color: var(--lemo-danger);
+}
+
+/* ---------- 吸底输入栏（lm-qreply 同构） ---------- */
+
+.lm-msg-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40; /* 内容之上、Sheet/Toast 遮罩之下（lm-qreply 同值） */
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column; /* 错误行在上、输入行在下（QuickReplyBar 同款纵向） */
+  gap: 6px;
+}
+
+.lm-msg-bar__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.lm-msg-bar__row textarea {
+  flex: 1;
+  resize: none;
+  min-height: 40px;
+  max-height: 120px;
+}
+
+/* 拉黑置灰态：输入区替换为提示行 + 解除按钮 */
+.lm-msg-bar__blocked {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--lemo-text-muted);
+  padding: 8px 2px;
+}
+
+/* 桌面 ≥960px：限宽居中（与详情页阅读宽度、lm-qreply 对齐） */
+@media (min-width: 960px) {
+  .lm-msg-bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 720px;
+    border: 1px solid var(--lemo-border);
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+  }
+
+  /* 桌面气泡操作按钮默认隐藏，行 hover 浮现（移动端不受影响） */
+  .lm-msg-more {
+    opacity: 0;
+  }
+
+  .lm-msg-row:hover .lm-msg-more,
+  .lm-msg-more:focus-visible {
+    opacity: 1;
+  }
+}

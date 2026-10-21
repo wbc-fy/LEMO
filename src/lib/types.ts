@@ -28,8 +28,29 @@ export interface CoverStyle {
   /** 批次3④：真实照片绝对地址（由 PB photo 文件字段 files.getURL 派生）。
    *  Cover 优先渲染 <img>，加载失败回落渐变+emoji 占位（规范 §04.2 不破图）。
    *  注意：远程 cover json 列不存本字段（图片唯一真相源 = photo 文件字段），
-   *  读取时由 getOwnedModels 派生回填；localStorage 本地副本则直接携带。 */
+   *  读取时由 getOwnedModels 派生回填；localStorage 本地副本则直接携带。
+   *  批次13③：列表/卡片消费点为 640x0 缩略档位（迁移 1793046400），
+   *  「查看原图」走 Lightbox 的原图 url（Post.photoFull / ModelPhoto.urlFull）。 */
   url?: string;
+  /** 批次13④：多图展柜的**选中封面图 filename**（持久化在 cover json 列——与 url
+   *  相反，本字段入库：它是用户选择，不是派生地址）。读取端派生规则：命中 photo
+   *  文件字段数组 → 该图 640x0 url 回填 cover.url；未命中/缺省 → photos[0]；
+   *  都无 → 不设 url 落回预设渐变。serializeOwnedModel 只剥 url 不剥 photo。 */
+  photo?: string;
+}
+
+/**
+ * 批次13④：藏品多图派生形状（读取端从 row.photo string[] 派生，不入库——
+ * CoverStyle.url 同款教义）。三档 url（迁移 1793046400 thumbs=["640x0","1080x0"]，
+ * Wx0=定宽等比 P-I1b 实证）：url=640x0 列表小图 / urlLg=1080x0 详情大图 /
+ * urlFull=原图直链（灯箱「查看原图」）。
+ */
+export interface ModelPhoto {
+  /** PB 存储文件名（photo- 删除标记与 cover.photo 选中键都用它） */
+  filename: string;
+  url: string;
+  urlLg: string;
+  urlFull: string;
 }
 
 /** 数据精度标识：未核实的数据不能标成"精确"（规范 §06.4 数据置信度） */
@@ -160,6 +181,10 @@ export interface Post {
   pinned?: boolean;
   /** 批次11：管理员加精（[精] 徽章，纯展示标记不参与排序；守卫同 pinned） */
   essence?: boolean;
+  /** 批次13③：photo 文件字段的**原图**直链（读取端派生不入库，serializePost
+   *  白名单不含 → 编辑回写结构性免疫）。covers[0].url 是 640x0 缩略档（列表/详情
+   *  统一），本字段只给灯箱「查看原图」消费；无照片时缺省。 */
+  photoFull?: string;
 }
 
 /** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */
@@ -195,8 +220,9 @@ export interface AppNotification {
 
 /* ---------- 内容举报（批次6③，reports 集合） ---------- */
 
-/** 举报目标类型：帖子 / 评论（双入口，用户拍板） */
-export type ReportTargetKind = "post" | "comment";
+/** 举报目标类型：帖子 / 评论 / 私信（批次12 扩 message，用户拍板 Q3 v1 接通举报全链）。
+ *  白名单三处同步：本联合类型 / schemas.reportSchema / 迁移 1792960002 select values。 */
+export type ReportTargetKind = "post" | "comment" | "message";
 
 /**
  * 举报原因枚举——白名单三处同步：本联合类型 / schemas.reportSchema /
@@ -210,8 +236,11 @@ export type ReportStatus = "pending" | "resolved" | "rejected";
 
 /**
  * reports 集合行（纯服务端实体，无 legacyId——follows 先例的第二处豁免）。
- * targetId/postId 存前端稳定 ID（legacyId）：post 举报 targetId=postId；
- * comment 举报 targetId=评论行 legacyId、postId=父帖（跳转举报现场用）。
+ * ⚠️ targetId/postId 语义分支（批次12）：
+ *   - post 举报：targetId=postId=帖子 legacyId；
+ *   - comment 举报：targetId=评论行 legacyId、postId=父帖 legacyId（跳转现场用）；
+ *   - message 举报：targetId=private_messages 行 id（私信无 legacyId，第三处豁免）、
+ *     postId=""（迁移 1792960002 放宽 required；展示层不渲染跳转链接=隐私正确）。
  */
 export interface ReportRecord {
   id: string;
@@ -225,6 +254,93 @@ export interface ReportRecord {
   status: ReportStatus;
   /** autodate 创建时间（ISO 字符串；-created 排序展示用） */
   created?: string;
+}
+
+/* ---------- 私信与拉黑（批次12，private_messages / user_blocks 集合） ---------- */
+
+/**
+ * private_messages 集合行（纯服务端实体，无 legacyId——第三处豁免：私信无
+ * 离线/mock 对应物，PB 行 id 即唯一真相源；读取不经 withId）。
+ * 写入即终态不可编辑（无 update 通道）；双方独立隐藏位由 hide 路由翻转。
+ */
+export interface PrivateMessage {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  /** 接收方已读位（只服务红点计数，不向对方展示已读回执——微信语义取舍） */
+  read: boolean;
+  /** autodate 创建时间（ISO 字符串；排序与 timeAgo 展示依据） */
+  created: string;
+}
+
+/** realtime 订阅消费的私信全行（含双方隐藏位——「我这侧位=true → 移除」窄判断用） */
+export interface PrivateMessageRow extends PrivateMessage {
+  deletedForSender: boolean;
+  deletedForRecipient: boolean;
+}
+
+/**
+ * 会话列表卡（v1 客户端聚合产物；契约按服务端聚合形状设计=(b) 演进位，
+ * 届时只换 getConversations 函数体，消费方零改动）。
+ */
+export interface ConversationCard {
+  peerId: string;
+  /** 对端资料（in-filter 批查 users + mapUserRow 实时取名；查无/失败 null，UI 回落 peerId 展示） */
+  peer: User | null;
+  /** 末条消息文本（卡片截断展示） */
+  lastMessage: string;
+  /** 末条消息时间（ISO；卡片 timeAgo 与本地重排依据） */
+  lastTime: string;
+  /** 末条消息 PB 行 id（去重/幂等依据） */
+  lastMessageId: string;
+  /** 已拉流内未读计数（⚠️ 非全量精确值——红点精确数以 getUnreadCount 为权威道；
+   *  续页合并只累加不覆盖 last，R2 缓解注释） */
+  unread: number;
+}
+
+/** getConversations 返回契约 */
+export interface ConversationsPage {
+  items: ConversationCard[];
+  page: number;
+  hasMore: boolean;
+  /** 远程可达且已登录（false = 空 items 是诚实空态而非查询失败） */
+  remote: boolean;
+}
+
+/** getMessages 返回契约（-created 流；UI 反转渲染 + 上滑加载更早） */
+export interface MessagesPage {
+  items: PrivateMessageRow[];
+  page: number;
+  hasMore: boolean;
+}
+
+/** user_blocks 集合行 + 被拉黑者富化（仅本人发起的单向可见；被拉黑方 200-空=反枚举） */
+export interface BlockEntry {
+  id: string;
+  blockedId: string;
+  /** 被拉黑者资料（in-filter 批查；查无/失败 null，UI 回落 id 展示） */
+  user: User | null;
+  created?: string;
+}
+
+/** /api/lemo/admin/message-context 返回（最小字段暴露，messages.pb.js ③ 审计闸门路由） */
+export interface MessageContext {
+  target: PrivateMessage;
+  /** 目标 ±5 条会话窗口（created 升序，目标居中；超窗降级只含目标） */
+  context: PrivateMessage[];
+  users: {
+    sender: { id: string; handle: string; name: string } | null;
+    recipient: { id: string; handle: string; name: string } | null;
+  };
+  report: {
+    id: string;
+    reason: string;
+    detail: string;
+    reporterId: string;
+    status: string;
+    created?: string;
+  };
 }
 
 /* ---------- 运营后台（批次7：/admin 中文可视化管理） ---------- */
@@ -300,6 +416,10 @@ export interface OwnedModel {
   note?: string;
   /** 制作日志入口（规范 §07.1 制作中具备进度和日志入口） */
   buildLog?: string[];
+  /** 批次13④：全部图片（读取端从 photo 文件字段派生，不入库——maxSelect=9，
+   *  迁移 1793046401）。cover.url=选中封面（cover.photo 指定，缺省 photos[0]）；
+   *  详情抽屉消费本数组（缩略条+灯箱），卡片只吃 cover 零改动。 */
+  photos?: ModelPhoto[];
 }
 
 /** 虚拟收藏：预拼装完成获得，独立统计，不冒充实体拥有（规范 §07.1） */
@@ -313,6 +433,9 @@ export interface VirtualCollectible {
   completedAt: string;
   cover: CoverStyle;
   achievementIds: string[];
+  /** 批次13④：多图（owned_models 同构同批——用户拍板 Q2 实体+虚拟语义统一；
+   *  读取端派生不入库，maxSelect=9 迁移 1793046401 两集合同放宽） */
+  photos?: ModelPhoto[];
 }
 
 /** 收藏集内容块类型（规范 §04.2：标题/段落/藏品组/横幅/分隔线，纵向模块编排）

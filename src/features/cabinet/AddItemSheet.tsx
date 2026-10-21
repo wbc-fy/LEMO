@@ -9,10 +9,21 @@
  * - 名称必填校验：错误文案紧贴字段下方（zod 契约 + reValidateMode=onChange）
  *
  * 2026-10 模块化重构拆分导览：
- * - CoverPicker.tsx        —— ① 封面选择区（照片预览 / 相册 / 预设 8 列网格）
+ * - CoverPicker.tsx        —— 单图封面选择区（publish/me-edit 继续消费，本表单已迁多图）
+ * - MultiPhotoPicker.tsx   —— ① 多图选择区（批次13④：≤9 张、点图设封面、预设回落）
+ * - usePhotoEditState.ts   —— 图片状态机（keep/remove/add + 封面选中键，两处消费共用）
  * - collectionPresets.ts   —— PRESET_COVERS 等四组预设（与收藏集域归拢）
  * - @/lib/useDraftForm.ts  —— 草稿生命周期共享 hook（watch 即写/skip 吞写/读与清）
- * 本文件保留：useForm + 草稿接入 + cover 派生 + 照片读取 + 提交 + ②③与选填区。
+ * 本文件保留：useForm + 草稿接入 + cover 派生 + 提交 + ②③与选填区。
+ *
+ * 批次13④ 图片契约升级（单 File → 多图）：
+ * - 编辑态预填**显示旧图**（modelToForm 旧实现 customCoverDataUrl:undefined 的
+ *   「编辑不显旧图」缺口对齐 publish postToForm 预填先例——photos 三档派生直喂
+ *   MultiPhotoPicker，existing 项吃 640x0 thumb url）；
+ * - 提交走 saveOwnedModel(item, PhotoEdit, coverIndex) / addOwnedModel(item, File[], coverIndex)
+ *   （cabinet.ts 批次13④ 契约：keep 重传/remove photo- 标记/add 追加，P-I3 探针实证语义）；
+ * - customCoverDataUrl 表单键退役（图片不进 RHF——File 数组由 hook 状态机管，
+ *   zod 契约只管文本字段；formSchemas 同步删键，旧草稿携带该键被 zod strip 无害）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,8 +39,9 @@ import { normalizeCabinetStatus } from "@/lib/schemas";
 import type { CabinetStatus, CoverStyle, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
 import { clamp, uid } from "@/lib/utils";
-import CoverPicker from "./CoverPicker";
+import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
+import { usePhotoEditState } from "./usePhotoEditState";
 
 /* 表单契约见 @/lib/formSchemas（zod 单一来源：校验文案 + 类型 + 草稿结构） */
 
@@ -56,7 +68,9 @@ function presetIndexOf(cover?: CoverStyle | null): number {
   );
 }
 
-/** OwnedModel → 表单初值（编辑预填）：封面映射回预设索引，选填区默认展开 */
+/** OwnedModel → 表单初值（编辑预填）：封面映射回预设索引，选填区默认展开。
+ *  批次13④：customCoverDataUrl 键退役——旧图预填走 photos 状态机（见 open effect），
+ *  不再经表单值（File/dataURL 不进 RHF 的新契约）。 */
 function modelToForm(m: OwnedModel): AddItemFormValues {
   const idx = presetIndexOf(m.cover);
   return {
@@ -66,7 +80,6 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     price: m.price ?? undefined,
     status: normalizeCabinetStatus(m.status),
     coverIndex: idx >= 0 ? idx : 0,
-    customCoverDataUrl: undefined,
     note: m.note ?? "",
     showMore: true, // 编辑态展开选填区，方便一次看全所有字段
   };
@@ -88,32 +101,32 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
-  /* 批次3 编辑态：用户是否动过封面选择器。未动 → 保留原封面（含自选照片灰底/未知渐变，
-     避免把非预设封面误改成预设）；动过 → 用新选择。打开时重置为 false */
-  const [coverTouched, setCoverTouched] = useState(false);
-  /* 批次3④：待上传的真实照片文件（dataURL 仅供即时预览，提交时随 api 层上传，
-     成功后服务端返回 cover.url 回填列表项）。打开/清空自定义封面时重置 */
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  /* 批次13④：图片状态机（entries/coverKey/touched + buildEdit/coverIndexOf）——
+     旧 coverTouched+photoFile 双散装的收口替代；预设选择的 touched 单列
+     （presetTouched：无图态下换预设也算「动过封面」，编辑态原封面不保留） */
+  const photos = usePhotoEditState({ onError: (m) => toast.show(m, "error") });
+  const [presetTouched, setPresetTouched] = useState(false);
 
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
      编辑态 autoSave=false：改已有藏品不写"新建草稿"，避免污染下次新建的恢复内容 */
   const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit });
 
   const coverIndex = watch("coverIndex");
-  const customCoverDataUrl = watch("customCoverDataUrl");
   const status = watch("status");
   const showMore = watch("showMore");
 
-  /* 打开时初始化：编辑态预填藏品字段（autoSave 已关，reset 不写草稿）；
-     新建态恢复草稿（若有）。关闭时不销毁草稿（容错保留） */
+  /* 打开时初始化：编辑态预填藏品字段 + **旧图**（photos 三档派生；无 photos 但
+     cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
+     关闭时不销毁草稿（容错保留） */
   useEffect(() => {
     if (!open) return;
-    setCoverTouched(false); // 每次打开重置封面改动标记
-    setPhotoFile(null); // 每次打开清空待上传照片（上次会话的选择不残留）
+    setPresetTouched(false); // 每次打开重置预设改动标记
     if (editModel) {
       reset(modelToForm(editModel));
+      photos.init(editModel.photos, editModel.cover?.url);
       return;
     }
+    photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）
     const saved = draft.readDraft();
     if (saved) {
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
@@ -125,40 +138,19 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   }, [open, editModel, reset]);
 
   /* 提交用封面派生：
-     - 自选照片 → 浅灰占底（照片本身即视觉主体，正式版见批次3 图片上传）
-     - 编辑态且未动封面选择器 → 保留原封面（含灰底/未知渐变，避免误改）
-     - 否则 → 预设循环取用 */
+     - 编辑态且图片区/预设都未动 → 保留原封面（含 photo 选中键与 url，避免误改）
+     - 有图 → 浅灰占底（照片本身即视觉主体；cover.photo 选中键由 api 层按
+       coverIndex 从上传响应回写——服务端 filename 与本地不同名，前端不猜）
+     - 无图 → 预设循环取用 */
   const cover = useMemo<CoverStyle>(() => {
-    if (customCoverDataUrl) {
-      return { gradient: ["#e6eaf0", "#f2f5f8"], emoji: undefined };
-    }
-    if (isEdit && !coverTouched && editModel?.cover) {
+    if (isEdit && !photos.touched && !presetTouched && editModel?.cover) {
       return editModel.cover;
     }
+    if (photos.entries.length) {
+      return { gradient: ["#e6eaf0", "#f2f5f8"], emoji: undefined };
+    }
     return PRESET_COVERS[coverIndex % PRESET_COVERS.length];
-  }, [customCoverDataUrl, coverIndex, isEdit, coverTouched, editModel]);
-
-  /** 拍照/选择照片（批次3④ 真实上传）：dataURL 即时预览 + File 引用留存待提交上传。
-   *  前端先按 uploadConfig 拦截（省一次往返），服务端 FileField 白名单守底 */
-  const onPickPhoto = (file?: File | null) => {
-    if (!file) return;
-    if (!uploadConfig.mimeTypes.includes(file.type)) {
-      toast.show("只支持 JPG / PNG / GIF / WebP / AVIF 图片", "error");
-      return;
-    }
-    if (file.size > uploadConfig.maxBytes) {
-      toast.show("图片超过 5MB，请压缩后再上传", "error");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setValue("customCoverDataUrl", String(reader.result ?? ""));
-      setPhotoFile(file);
-      setCoverTouched(true);
-    };
-    reader.onerror = () => toast.show("图片读取失败，请重试或选择预设封面", "error");
-    reader.readAsDataURL(file);
-  };
+  }, [photos.touched, photos.entries.length, presetTouched, coverIndex, isEdit, editModel]);
 
   /** 提交：busyRef 防连点重复入库；成功 = 清草稿 + 重置 + 通知父组件更新列表；
    *  失败 = 保留填写内容并以可重试 toast 反馈（规范 §04.2 错误态约束） */
@@ -182,10 +174,12 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           price,
           note: data.note || undefined, // zod 契约已 trim
         };
-        // 批次3④：以返回值入列表（携带上传成功后回填的 cover.url），不传 photoFile 时原样返回
-        const saved = await saveOwnedModel(updated, photoFile);
+        // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
+        // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
+        const edit = photos.buildEdit();
+        const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null);
         reset(ADD_ITEM_DEFAULT);
-        setPhotoFile(null);
+        photos.reset();
         toast.show("藏品已更新");
         onUpdated?.(saved);
         onClose();
@@ -202,11 +196,14 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           price,
           note: data.note || undefined,
         };
-        const saved = await addOwnedModel(newItem, photoFile);
-        // 成功：清草稿、重置表单、通知父组件（用带 cover.url 的返回值）
+        const files = photos.entries
+          .filter((e) => e.kind === "new" && e.file)
+          .map((e) => e.file as File);
+        const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
+        // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
         draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
-        setPhotoFile(null);
+        photos.reset();
         toast.show("藏品已入库 🎉");
         onAdded(saved);
         onClose();
@@ -227,20 +224,20 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   return (
     <Sheet open={open} onClose={onClose} title={isEdit ? "编辑藏品" : "添加藏品"}>
       <div className="lm-col" style={{ gap: 20 }}>
-        {/* ---- 第一步：拍照 / 选择照片（预览/相册/预设网格见 CoverPicker） ---- */}
-        <CoverPicker
-          coverIndex={coverIndex}
-          customCoverDataUrl={customCoverDataUrl}
+        {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
+        <MultiPhotoPicker
+          entries={photos.entries}
+          coverKey={photos.effectiveCoverKey()}
           presets={PRESET_COVERS}
+          presetIndex={coverIndex}
+          maxFiles={uploadConfig.maxPhotos}
+          busy={isSubmitting}
+          onAddFiles={photos.addFiles}
+          onRemove={photos.removeEntry}
+          onPickCover={photos.pickCover}
           onSelectPreset={(i) => {
             setValue("coverIndex", i);
-            setCoverTouched(true);
-          }}
-          onPickPhoto={onPickPhoto}
-          onClearCustom={() => {
-            setValue("customCoverDataUrl", undefined);
-            setPhotoFile(null); // 清预览同时丢弃待上传文件
-            setCoverTouched(true);
+            setPresetTouched(true);
           }}
         />
 

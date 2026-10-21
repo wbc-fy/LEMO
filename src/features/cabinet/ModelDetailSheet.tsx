@@ -5,11 +5,23 @@
  * 展示字段：封面大图 / 名称 / 品牌、盒数与入手价格徽标 / 备注 / 制作日志 / 入库时间。
  * 批次3：own 模式（/cabinet）解禁编辑与删除；public 只读浏览（/u/[handle]）不显示动作。
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
+ *
+ * 批次13④ 多图展示（「图片显示不全」根治 + 多图浏览）：
+ * - 主图 16-9 **fit=contain**（旧版 objectFit:cover 竖图上下裁切是用户主诉根因②；
+ *   contain 完整显示不裁，渐变底天然留边）；
+ * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
+ *   640x0 小图；单图/无图不渲染缩略条；
+ * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
+ *   与主图共享索引）；
+ * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
+ *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
+import { useEffect, useMemo, useState } from "react";
 import Button from "@/components/ui/Button";
-import Sheet from "@/components/ui/Sheet";
 import Cover from "@/components/ui/Cover";
-import type { OwnedModel } from "@/lib/types";
+import Lightbox from "@/components/ui/Lightbox";
+import Sheet from "@/components/ui/Sheet";
+import type { ModelPhoto, OwnedModel } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
 interface ModelDetailSheetProps {
@@ -28,6 +40,34 @@ export default function ModelDetailSheet({
   onEdit,
   onDelete,
 }: ModelDetailSheetProps) {
+  /* 当前主图索引（多图切换；切换藏品时重置） */
+  const [idx, setIdx] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const modelId = model?.id ?? null;
+  useEffect(() => {
+    setIdx(0);
+    setLightboxOpen(false);
+  }, [modelId]);
+
+  /* 展示图集：photos 三档派生优先；本地副本/mock 行回落 cover.url 合成单图 */
+  const photos = useMemo<ModelPhoto[]>(() => {
+    if (!model) return [];
+    if (model.photos?.length) return model.photos;
+    if (model.cover?.url) {
+      const u = model.cover.url;
+      return [{ filename: model.cover.photo ?? "", url: u, urlLg: u, urlFull: u }];
+    }
+    return [];
+  }, [model]);
+  const safeIdx = photos.length ? Math.min(Math.max(idx, 0), photos.length - 1) : 0;
+  const main = photos[safeIdx];
+  /* 主图 cover 对象：选中图 urlLg（1080x0 详情档）盖在藏品渐变上；无图 = 原 cover 渐变 */
+  const mainCover = model
+    ? main
+      ? { ...model.cover, url: main.urlLg }
+      : model.cover
+    : null;
+
   /* 删除前二次确认（不可逆）；确认后交父组件落 api + 更新列表 */
   const confirmDelete = () => {
     if (!model) return;
@@ -40,7 +80,53 @@ export default function ModelDetailSheet({
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情">
       {model ? (
         <div className="lm-col" style={{ gap: 12 }}>
-          <Cover cover={model.cover} ratio="16-9" emojiSize={52} rounded />
+          <Cover
+            cover={mainCover}
+            ratio="16-9"
+            emojiSize={52}
+            rounded
+            fit="contain"
+            onClick={main ? () => setLightboxOpen(true) : undefined}
+          />
+          {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
+          {photos.length > 1 ? (
+            <div
+              className="lm-row"
+              style={{ gap: 8, overflowX: "auto", paddingBottom: 2 }}
+              role="tablist"
+              aria-label="藏品图片列表"
+            >
+              {photos.map((p, i) => (
+                <button
+                  key={p.filename || i}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === safeIdx}
+                  aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
+                  onClick={() => setIdx(i)}
+                  style={{
+                    width: 56,
+                    height: 56,
+                    flex: "none",
+                    borderRadius: 10,
+                    overflow: "hidden",
+                    padding: 0,
+                    cursor: "pointer",
+                    border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                    background: "var(--lemo-surface-soft)",
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
+                  <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {main ? (
+            <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
+              点击大图查看原图{photos.length > 1 ? `（第 ${safeIdx + 1} / ${photos.length} 张，缩略图可切换）` : ""}
+            </p>
+          ) : null}
           <div>
             <h3 style={{ fontSize: 18, fontWeight: 700 }}>{model.modelName}</h3>
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
@@ -73,6 +159,17 @@ export default function ModelDetailSheet({
           ) : null}
         </div>
       ) : null}
+
+      {/* 灯箱叠在抽屉之上（z 95/96 > Sheet 90/91，lightbox.css 层序注释）；
+          Esc 只关最顶层灯箱（Radix DismissableLayer 栈语义），抽屉保留 */}
+      <Lightbox
+        open={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        images={photos.map((p) => p.urlFull)}
+        index={safeIdx}
+        onIndexChange={setIdx}
+        alt={model ? `藏品 ${model.modelName} 原图` : "藏品原图"}
+      />
     </Sheet>
   );
 }

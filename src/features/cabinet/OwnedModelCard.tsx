@@ -9,14 +9,19 @@
  * - 点击进入详情；长按不承担唯一操作
  */
 import { useState } from "react";
+import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
+import Sheet from "@/components/ui/Sheet";
 import { StatusBadge, VirtualBadge } from "@/components/ui/Badges";
 import { IconBolt, IconWrench } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { saveVirtualPhoto } from "@/lib/api";
+import { saveVirtualPhotos } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
 import { clamp } from "@/lib/utils";
+import MultiPhotoPicker from "./MultiPhotoPicker";
+import { PRESET_COVERS } from "./collectionPresets";
+import { usePhotoEditState } from "./usePhotoEditState";
 
 interface OwnedModelCardProps {
   model: OwnedModel;
@@ -85,9 +90,12 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
 
 /**
  * 虚拟收藏卡片：独立标记，不冒充实体拥有（规范 §07.1）。
- * 批次5⑤：own 模式（canEdit）显示"换封面"入口——隐藏 file input + uploadConfig
- * 前端预检（AddItemSheet onPickPhoto 同款）→ saveVirtualPhoto（photo 文件两步写，
- * mock 种子项先提升为真实行）→ 成功以返回值原地刷新（onCoverChanged），失败 toast。
+ * 批次5⑤ own 模式（canEdit）"换封面"单文件直传 → 批次13④ 升级「管理图片」Sheet：
+ * MultiPhotoPicker 多图编辑（≤9 张、点图设封面）+ usePhotoEditState 状态机
+ * （AddItemSheet 同款）→ saveVirtualPhotos(PhotoEdit)（mock 种子项先提升为真实行，
+ * 原语义保留）→ 成功以返回值原地刷新（onCoverChanged），失败 toast。
+ * 预设渐变不在此 Sheet 提供（showPresets=false——虚拟收藏渐变来自工作台产物，
+ * 只编图片防「选了预设却没保存」误导）。模态不嵌套：本 Sheet 独立于详情抽屉。
  */
 export function VirtualCard({
   item,
@@ -102,26 +110,31 @@ export function VirtualCard({
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [presetIndex, setPresetIndex] = useState(0); // showPresets=false 下仅占位（契约需要）
+  const photos = usePhotoEditState({ onError: (m) => toast.show(m, "error") });
   if (!item) return null;
 
-  const onPickPhoto = async (file?: File | null) => {
-    if (!file || busy) return;
-    if (!uploadConfig.mimeTypes.includes(file.type)) {
-      toast.show("只支持 JPG / PNG / GIF / WebP / AVIF 图片", "error");
-      return;
-    }
-    if (file.size > uploadConfig.maxBytes) {
-      toast.show("图片超过 5MB，请压缩后再上传", "error");
+  const openManage = () => {
+    photos.init(item.photos, item.cover?.url); // 编辑预填旧图（批次13④ 缺口修复同款）
+    setManageOpen(true);
+  };
+
+  const saveManage = async () => {
+    const edit = photos.buildEdit();
+    if (!edit) {
+      setManageOpen(false); // 未动图：直接关闭（无变更可保存）
       return;
     }
     setBusy(true);
-    const saved = await saveVirtualPhoto(item, file);
+    const saved = await saveVirtualPhotos(item, edit, photos.coverIndexOf());
     setBusy(false);
     if (saved) {
       onCoverChanged?.(saved);
-      toast.show("封面已更新", "success");
+      toast.show("图片已更新", "success");
+      setManageOpen(false);
     } else {
-      toast.show("换封面失败：请确认后端在线后重试", "error");
+      toast.show("图片保存失败：请确认后端在线后重试", "error");
     }
   };
 
@@ -153,26 +166,36 @@ export function VirtualCard({
               )}
             </span>
             {canEdit ? (
-              <label
-                className="lm-btn lm-btn--soft lm-btn--sm"
-                style={{ cursor: busy ? "wait" : "pointer" }}
-              >
-                {busy ? "上传中…" : "📷 换封面"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  disabled={busy}
-                  onChange={(e) => {
-                    void onPickPhoto(e.target.files?.[0]);
-                    e.target.value = ""; // 允许重选同一文件
-                  }}
-                />
-              </label>
+              <button type="button" className="lm-btn lm-btn--soft lm-btn--sm" onClick={openManage}>
+                🖼 管理图片{item.photos?.length ? `（${item.photos.length}）` : ""}
+              </button>
             ) : null}
           </div>
         ) : null}
       </div>
+
+      {/* 管理图片抽屉（own 模式专属；模态不嵌套——与实体详情抽屉互斥出现） */}
+      <Sheet open={manageOpen} onClose={() => setManageOpen(false)} title="管理图片">
+        <div className="lm-col" style={{ gap: 16 }}>
+          <MultiPhotoPicker
+            entries={photos.entries}
+            coverKey={photos.effectiveCoverKey()}
+            presets={PRESET_COVERS}
+            presetIndex={presetIndex}
+            showPresets={false}
+            maxFiles={uploadConfig.maxPhotos}
+            label="图片（可多张，点图设为封面）"
+            busy={busy}
+            onAddFiles={photos.addFiles}
+            onRemove={photos.removeEntry}
+            onPickCover={photos.pickCover}
+            onSelectPreset={setPresetIndex}
+          />
+          <Button block loading={busy} onClick={() => void saveManage()}>
+            保存
+          </Button>
+        </div>
+      </Sheet>
     </div>
   );
 }

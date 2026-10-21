@@ -8,7 +8,18 @@ import { IconBell } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeTabs from "@/features/feed/HomeTabs";
-import { getActiveAnnouncement, getOrgs, getPlazaFeed, getPosts, getPostsPaged, type PostsPage } from "@/lib/api";
+import MessagesBadge from "@/features/messages/MessagesBadge";
+import {
+  getActiveAnnouncement,
+  getOrgs,
+  getPlazaAds,
+  getPlazaFeed,
+  getPlazaFeedPaged,
+  getPosts,
+  getPostsPaged,
+  type PlazaPage,
+  type PostsPage,
+} from "@/lib/api";
 
 export const metadata = { title: "首页" };
 
@@ -26,12 +37,27 @@ async function forumFirstScreen(): Promise<PostsPage> {
   }
 }
 
+/**
+ * 广场首屏（批次13③：getPlazaFeedPaged 第 1 页 × 无关键词，PlazaFeedLoader 消费）。
+ * forumFirstScreen 同款降级：真分页查询失败 → getPlazaFeed 全量旧路径（内部已含
+ * 离线/mock 容错），首页永不崩；广告位独立 getPlazaAds（一次拉取不随续页重复）。
+ */
+async function plazaFirstScreen(): Promise<PlazaPage> {
+  try {
+    return await getPlazaFeedPaged({ page: 1 });
+  } catch {
+    const feed = await getPlazaFeed();
+    return { items: feed.posts, totalItems: feed.posts.length, page: 1, totalPages: 1, paged: false, remote: false };
+  }
+}
+
 export default async function HomePage() {
   /* 并行取数，缩短首屏时间（规范 §09.1：优先优化首屏可见内容加载）。
    * getActiveAnnouncement（批次7 站点公告）容错设计：离线/无置顶公告/查询失败
    * 一律返回 null，绝不拖垮首页 Promise.all。 */
-  const [plaza, forumInitial, orgs, announcement] = await Promise.all([
-    getPlazaFeed(),
+  const [plazaInitial, ads, forumInitial, orgs, announcement] = await Promise.all([
+    plazaFirstScreen(),
+    getPlazaAds(),
     forumFirstScreen(),
     getOrgs(),
     getActiveAnnouncement(),
@@ -40,6 +66,9 @@ export default async function HomePage() {
   return (
     <>
       <TopBar>
+        {/* 私信信封红点（批次12，铃铛前=微信「私信/通知」分栏语义）：client 岛，
+            flag=false 内部返回 null 入口整体消失（Q4 可摘除验收） */}
+        <MessagesBadge />
         <Link
           href="/notifications"
           className="lm-icon-btn"
@@ -58,8 +87,8 @@ export default async function HomePage() {
       ) : null}
       {/* 渠道条全宽吸顶 + 内容区限宽，均由 HomeTabs 内部管理 */}
       <HomeTabs
-        plazaPosts={plaza.posts}
-        ads={plaza.ads}
+        plazaInitial={plazaInitial}
+        ads={ads}
         forumInitial={forumInitial}
         orgs={orgs}
       />

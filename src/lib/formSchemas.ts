@@ -35,9 +35,10 @@ export const addItemFormSchema = z.object({
     ])
     .optional(),
   status: z.enum(["display", "reserved", "stash", "done"]),
+  /** 预设渐变索引（无图态的封面选择）。批次13④：图片不进 RHF——多图 File 数组
+   *  由 usePhotoEditState 状态机管（旧 customCoverDataUrl 单 dataURL 键退役；
+   *  旧草稿携带该键会被 zod strip 无害），z.preprocess 红线自然规避。 */
   coverIndex: z.number().int().min(0),
-  /** 用户上传图的 dataURL 预览（objectURL 不持久，仅当次会话） */
-  customCoverDataUrl: z.string().optional(),
   note: z.string().trim().max(200, "备注不超过 200 字"),
   /** 选填区折叠状态（随草稿保留） */
   showMore: z.boolean(),
@@ -51,7 +52,6 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
   price: undefined,
   status: "stash",
   coverIndex: 0,
-  customCoverDataUrl: undefined,
   note: "",
   showMore: false,
 };

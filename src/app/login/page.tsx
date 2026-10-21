@@ -35,8 +35,10 @@ import {
 } from "@/lib/pocketbase";
 
 /** 服务端认证错误 → 用户可读中文（PB ClientResponseError 鸭子类型，不硬依赖 SDK 类型）。
- *  403 = users.authRule("verified = true") 拒绝未验证用户（批次6①探针实证：消息
- *  "The request doesn't satisfy the collection requirements..."，与密码错 400 可区分）。 */
+ *  403 = users.authRule 拒绝，批次7 起规则是**双因子**：
+ *  `verified = true && (isBanned != true || bannedUntil < @now)`——未验证邮箱与
+ *  封禁中账号同样回 403 且 PB 响应无法区分两因（批次13 问题2 顺带修：原文案写死
+ *  「尚未完成验证」会误导被封禁用户；合并文案两因都引导，不新增枚举探测面）。 */
 function authErrorMessage(err: unknown, fallback: string): string {
   const e = err as {
     status?: number;
@@ -46,7 +48,8 @@ function authErrorMessage(err: unknown, fallback: string): string {
   const data = e?.response?.data;
   if (data?.handle) return "该句柄已被占用，换一个试试";
   if (data?.email) return "该邮箱已被注册，可直接登录";
-  if (e?.status === 403) return "该邮箱尚未完成验证，请先点击验证邮件中的链接（未收到可在下方重发）";
+  if (e?.status === 403)
+    return "登录被拒绝：该邮箱尚未完成验证，或账号已被封禁。未验证请先点击验证邮件中的链接（可在下方重发）；若已验证，请联系管理员";
   if (e?.status === 400) return fallback;
   return e?.message || "操作失败，请稍后重试";
 }

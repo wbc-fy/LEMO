@@ -40,3 +40,11 @@ export const IconSpark = (p: IconProps) => (
     <path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z" />
   </Svg>
 );
+
+/** 禁止符（批次12：拉黑——BlockButton / me 菜单「黑名单」/me/blocks） */
+export const IconBan = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m5.6 5.6 12.8 12.8" />
+  </Svg>
+);

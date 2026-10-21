@@ -26,13 +26,14 @@ import {
   parseRows,
   virtualCollectibleSchema,
 } from "../schemas";
-import type { CollectionSet, OwnedModel, VirtualCollectible } from "../types";
+import type { CollectionSet, CoverStyle, ModelPhoto, OwnedModel, VirtualCollectible } from "../types";
 import { storageGet, storageSet } from "../utils";
 import {
+  applyPhotoEdit,
   currentOwnerId,
   delay,
   demoLocal,
-  derivePhotoUrl,
+  derivePhotoList,
   listRows,
   mergeById,
   mockReturn,
@@ -44,10 +45,10 @@ import {
   serializeOwnedModel,
   serializeSet,
   serializeVirtual,
-  uploadPhoto,
+  uploadPhotoMulti,
   withId,
 } from "./core";
-import type { Row } from "./core";
+import type { PhotoEdit, Row } from "./core";
 
 /** 广场"精选收藏集"横向栏：仅公开收藏集（远程公开集；mock 内容集仅离线/本地演示垫底，批次8） */
 export async function getFeaturedSets(): Promise<CollectionSet[]> {
@@ -66,6 +67,31 @@ export async function getFeaturedSets(): Promise<CollectionSet[]> {
 /* ---------- 数字展柜 ---------- */
 
 /**
+ * 批次13④：photo 多文件行 → photos 三档派生 + cover.url 回填**选中封面**：
+ * cover.photo（持久化 filename）命中 photos → 该图 640x0；未命中/缺省 → photos[0]
+ * （防御：删图后旧选中键失效自动降级）；无图 → 不设 url 落回预设渐变。
+ * 卡片消费点（OwnedModelCard/VirtualCard/CollectionBlocks）吃 cover.url **零改动**；
+ * mock 49 处 cover 无 photo 键天然兼容。photos 派生不入库（avatar.url 同款教义）。
+ */
+function withPhotos<T extends { cover: CoverStyle; photos?: ModelPhoto[] }>(
+  row: Row,
+  parsed: T
+): T {
+  const photos = derivePhotoList(row);
+  if (!photos.length) return { ...parsed, photos };
+  const chosenName = typeof parsed.cover?.photo === "string" ? parsed.cover.photo : "";
+  const chosen = photos.find((p) => p.filename === chosenName) ?? photos[0];
+  return { ...parsed, photos, cover: { ...parsed.cover, url: chosen.url } };
+}
+
+/** cover 剥 url 入库（serializeOwnedModel 同款约定：图片真相源=photo 文件字段，
+ *  photo 选中键**保留**——它是用户选择不是派生地址，批次13④） */
+function coverJson(cover: CoverStyle): Record<string, unknown> {
+  const { url: _u, ...rest } = cover;
+  return rest;
+}
+
+/**
  * 获取某用户的实体藏品：远程入库记录（权威）+ 本地副本（离线兜底）
  * + mock 内容，按 id 去重合并、用户新增置顶。
  */
@@ -79,11 +105,9 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
         .map((r) => {
           const parsed = parseRow(ownedModelSchema, withId(r));
           if (!parsed) return null;
-          // 批次3④：photo 文件字段 → cover.url 绝对地址（getURL 需原始行的
-          // collectionId/id，zod 解析后的对象已被剥掉，故在解析前取）
-          const filename = typeof r.photo === "string" ? r.photo : "";
-          const url = filename ? pb().files.getURL(r, filename) : "";
-          return url ? { ...parsed, cover: { ...parsed.cover, url } } : parsed;
+          // 批次13④：多图派生 + 选中封面回填（原批次3④ 单图内联派生升级，
+          // getURL 需原始行 collectionId/id 故仍在 zod 解析前取行）
+          return withPhotos(r, parsed);
         })
         .filter((m): m is OwnedModel => m !== null);
     } catch { added = []; }
@@ -126,8 +150,7 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
         .map((r) => {
           const parsed = parseRow(virtualCollectibleSchema, withId(r));
           if (!parsed) return null;
-          const url = derivePhotoUrl(r);
-          return url ? { ...parsed, cover: { ...parsed.cover, url } } : parsed;
+          return withPhotos(r, parsed); // 批次13④：多图派生（owned_models 同款）
         })
         .filter((v): v is VirtualCollectible => v !== null);
     } catch { mine = []; }
@@ -142,16 +165,19 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
 }
 
 /**
- * 批次5⑤：虚拟收藏换封面——photo 文件两步写 + 本地副本 cover.url 回填。
- * mock 种子项（无远程行）先"提升"为真实行再传图（saveOwnedModel 编辑提升同款：
+ * 批次13④：虚拟收藏多图编辑（原 saveVirtualPhoto 单图换封面的多图升级，
+ * PhotoEdit 契约与 saveOwnedModel 同款——keep/remove/add + coverIndex 选封面）。
+ * mock 种子项（无远程行）先"提升"为真实行再编图（原 saveVirtualPhoto 提升语义保留：
  * serializeVirtual 盖当前会话 ownerId，legacyId=原 id → mergeById 远程压 mock）。
- * 返回更新后的藏品（UI 以返回值刷新状态）；离线/上传失败返回 null（UI 提示重试）。
+ * 返回更新后的藏品（UI 以返回值刷新状态）；离线/编辑失败返回 null（UI 提示重试）。
  */
-export async function saveVirtualPhoto(
+export async function saveVirtualPhotos(
   item: VirtualCollectible,
-  file: File
+  edit: PhotoEdit,
+  coverIndex?: number | null
 ): Promise<VirtualCollectible | null> {
   if (!(await remoteBoot())) return null;
+  if (!edit.add.length && !edit.remove.length) return null; // 未动图：无事可做
   let row = await rowByLegacyId("virtual_collectibles", item.id);
   if (!row) {
     try {
@@ -162,9 +188,25 @@ export async function saveVirtualPhoto(
       return null; // 提升失败（弱网等）：不改本地，UI 提示重试
     }
   }
-  const uploaded = await uploadPhoto("virtual_collectibles", row.id, file);
-  if (!uploaded) return null;
-  const saved: VirtualCollectible = { ...item, cover: { ...item.cover, url: uploaded.url } };
+  const updated = await applyPhotoEdit("virtual_collectibles", row.id, edit);
+  if (!updated) return null;
+  const photos = derivePhotoList(updated);
+  const chosen =
+    typeof coverIndex === "number" && coverIndex >= 0 && photos.length
+      ? photos[Math.min(coverIndex, photos.length - 1)]
+      : item.cover?.photo
+        ? photos.find((p) => p.filename === item.cover.photo) ?? null
+        : null;
+  const cover: CoverStyle = chosen
+    ? { ...item.cover, photo: chosen.filename, url: chosen.url }
+    : (() => { const { url: _u, photo: _p, ...rest } = item.cover; return rest; })(); // 预设/全删：清 url+选中键落回渐变
+  if (chosen && chosen.filename !== item.cover?.photo) {
+    // 选中键回写 cover json 列（重传会重命名文件，旧 photo 键必须刷新）
+    try {
+      await pb().collection("virtual_collectibles").update(row.id, { cover: coverJson(cover) }, { requestKey: rk() });
+    } catch { /* 回写失败：读取端 photos[0] 兜底，不阻断 */ }
+  }
+  const saved: VirtualCollectible = { ...item, cover, photos };
   const list = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []);
   storageSet(
     storageKeys.virtualCollectibles,
@@ -175,22 +217,28 @@ export async function saveVirtualPhoto(
   return saved;
 }
 
-/** 照片上传成功后回填本地副本的 cover.url（离线兜底路径也能显示照片） */
-function patchLocalCoverUrl(item: OwnedModel, url: string): OwnedModel {
-  const saved: OwnedModel = { ...item, cover: { ...item.cover, url } };
+/** 图片编辑成功后回填本地副本（cover.url/photo + photos 三档；离线兜底路径也能显示） */
+function patchLocalModel(item: OwnedModel): OwnedModel {
   const list = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  storageSet(storageKeys.addedModels, list.map((m) => (m.id === saved.id ? saved : m)));
-  return saved;
+  storageSet(storageKeys.addedModels, list.map((m) => (m.id === item.id ? item : m)));
+  return item;
 }
 
 /**
  * 新增实体藏品：本地副本立即写入（离线可用），远程创建成功即服务器权威；
  * 两路都失败才抛错（由录入表单的错误态展示，规范 §04.2）。
- * 批次3④：可选 photo 文件随行上传，成功则返回带 cover.url 的最终版本
+ * 批次13④：photo 单 File → **File[] 多图**（maxSelect=9，迁移 1793046401）；
+ * coverIndex=用户选中的封面在 files 中的索引（MultiPhotoPicker aria-pressed 选择），
+ * 上传后服务端 filename 与本地不同名 → 以响应 photos[coverIndex].filename 回写
+ * cover.photo（选中键持久化），成功则返回带 photos/cover.url 的最终版本
  * （调用方以返回值入列表，而非传入的原对象）。离线路径照片不上传（本地
  * 副本存渐变占位封面）——联网后编辑重选可补传。
  */
-export async function addOwnedModel(item: OwnedModel, photo?: File | null): Promise<OwnedModel> {
+export async function addOwnedModel(
+  item: OwnedModel,
+  photos?: File[] | null,
+  coverIndex = 0
+): Promise<OwnedModel> {
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
   const localOk = storageSet(storageKeys.addedModels, [item, ...existing]);
   const remote = await remoteBoot();
@@ -204,16 +252,30 @@ export async function addOwnedModel(item: OwnedModel, photo?: File | null): Prom
       } else {
         const created = await pb()
           .collection("owned_models")
-          .create<{ id: string }>(serializeOwnedModel(item));
+          .create<Row & { id: string }>(serializeOwnedModel(item));
         rowId = created.id;
       }
       remoteOk = true;
     } catch { remoteOk = false; }
   }
   let saved = item;
-  if (photo && remoteOk && rowId) {
-    const uploaded = await uploadPhoto("owned_models", rowId, photo);
-    if (uploaded) saved = patchLocalCoverUrl(item, uploaded.url);
+  const files = (photos ?? []).filter((f): f is File => Boolean(f));
+  if (files.length && remoteOk && rowId) {
+    const uploaded = await uploadPhotoMulti("owned_models", rowId, files);
+    if (uploaded && uploaded.photos.length) {
+      const list = uploaded.photos;
+      // coverIndex<0 = 用户选了预设渐变封面（图只进相册不当封面）——不回写 photo 选中键
+      const chosen = coverIndex >= 0 ? list[Math.min(coverIndex, list.length - 1)] : null;
+      if (chosen) {
+        const cover: CoverStyle = { ...item.cover, photo: chosen.filename, url: chosen.url };
+        try {
+          await pb().collection("owned_models").update(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
+        } catch { /* 选中键回写失败：读取端 photos[0] 兜底，不阻断入库 */ }
+        saved = patchLocalModel({ ...item, cover, photos: list });
+      } else {
+        saved = patchLocalModel({ ...item, photos: list });
+      }
+    }
   }
   if (!remote) await delay(150); // 纯本地路径模拟提交延迟，让加载态可见
   if (!remoteOk && !localOk) {
@@ -227,9 +289,18 @@ export async function addOwnedModel(item: OwnedModel, photo?: File | null): Prom
  * 远程 upsert（按 legacyId 定位，存在则 update 否则 create）。编辑 mock 种子内容
  * （无远程行）时将其"提升"为真实行（legacyId=同 id），序列化器盖当前会话 ownerId。
  * 若该 id 曾被删除（墓碑），编辑即撤销墓碑（重新拥有）。两路都失败才抛错。
- * 批次3④：可选 photo 文件随行上传（替换旧图），成功则返回带 cover.url 的最终版本。
+ * 批次13④：photo 单 File → PhotoEdit 多图编辑契约（keep/remove/add，core.applyPhotoEdit
+ * 三语义路径落地）；**clearPhoto 现存 bug 根治**——旧实现改预设封面后不清远程
+ * photo，读取端派生让旧图"复活"；新契约下「删光图」= remove 全部 filename →
+ * photo- 轻量路径清空（P-I3c3 实证），选封面=item.cover.photo 键随 JSON upsert 持久化。
+ * coverIndex：有新增图时**必传**（重传会重命名 kept 文件，选中键需按响应
+ * photos[coverIndex] 刷新；索引指向 [keep..., add...] 终态顺序）。
  */
-export async function saveOwnedModel(item: OwnedModel, photo?: File | null): Promise<OwnedModel> {
+export async function saveOwnedModel(
+  item: OwnedModel,
+  edit?: PhotoEdit | null,
+  coverIndex?: number | null
+): Promise<OwnedModel> {
   // 本地副本也盖当前会话 ownerId（与远程序列化器一致）：编辑 mock 种子项（ownerId=u1）
   // 时若不盖，刷新后 getOwnedModels 按 owner.id 过滤本地行会漏掉它（远程行已盖故不受影响）
   const stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
@@ -258,9 +329,38 @@ export async function saveOwnedModel(item: OwnedModel, photo?: File | null): Pro
     } catch { remoteOk = false; }
   }
   let saved = stamped;
-  if (photo && remoteOk && rowId) {
-    const uploaded = await uploadPhoto("owned_models", rowId, photo);
-    if (uploaded) saved = patchLocalCoverUrl(stamped, uploaded.url);
+  if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
+    const updated = await applyPhotoEdit("owned_models", rowId, edit);
+    if (updated) {
+      const photos = derivePhotoList(updated);
+      // 选中键推导：coverIndex 显式指定（有新增图时必传——重传会重命名 kept 文件）；
+      // 未指定则沿用 item.cover.photo 现值（纯删除不重命名，旧键仍有效）；
+      // 都没有 = 预设渐变封面（不强写 photos[0]——封面选择是用户意图不是默认值）
+      const chosen =
+        typeof coverIndex === "number" && coverIndex >= 0 && photos.length
+          ? photos[Math.min(coverIndex, photos.length - 1)]
+          : stamped.cover?.photo
+            ? photos.find((p) => p.filename === stamped.cover.photo) ?? null
+            : null;
+      const cover: CoverStyle = chosen
+        ? { ...stamped.cover, photo: chosen.filename, url: chosen.url }
+        : (() => {
+            // 预设封面/全删：清派生 url 落回渐变（photo 选中键一并清除）
+            const { url: _u, photo: _p, ...rest } = stamped.cover;
+            return rest;
+          })();
+      if (chosen && chosen.filename !== stamped.cover?.photo) {
+        // 重传会重命名 kept 文件（P-I3e）——选中键按响应刷新回 cover json 列
+        try {
+          await pb()
+            .collection("owned_models")
+            .update(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
+        } catch { /* 回写失败：读取端 photos[0] 兜底，不阻断 */ }
+      }
+      saved = patchLocalModel({ ...stamped, cover, photos });
+    }
+    // applyPhotoEdit 失败（kept 拉取失败/弱网）：文本字段已保存、图片编辑未生效——
+    // UI 重读列表即见真实状态（不静默假成功，也不抛错连累正文保存）
   }
   if (!remoteOk && !localOk) throw new Error("藏品未保存：服务器与本地存储均写入失败");
   return saved;

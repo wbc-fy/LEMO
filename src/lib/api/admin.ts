@@ -32,6 +32,8 @@ import {
 import type {
   Announcement,
   BanDuration,
+  MessageContext,
+  PrivateMessage,
   ReportRecord,
   ReportStatus,
   SensitiveWord,
@@ -205,14 +207,92 @@ export async function setReportStatus(id: string, status: ReportStatus): Promise
  * - "deleted"：目标存在并已删；
  * - "missing"：目标已不存在（作者自删/重复处置）→ UI 提示「内容已不存在，直接标记已处置」。
  * 删除 posts/comments 经放宽的 deleteRule（ADMIN 分支，P13 实证）。
+ * 批次12 message 分支：私信 targetId=PB 行 id（无 legacyId 不走 rowByLegacyId），
+ *   处置 = hide 路由**双端软删**（messages.pb.js ②：isAdmin/超管 → 两 hidden 位全置，
+ *   留审计痕可逆，超管可在 /_/ 还原位）；路由 404（消息不存在）→ "missing"。
  */
 export async function deleteReportTarget(report: ReportRecord): Promise<"deleted" | "missing"> {
   await requireRemote();
+  if (report.targetKind === "message") {
+    try {
+      await pb().send("/api/lemo/messages/hide", {
+        method: "POST",
+        body: { messageId: report.targetId },
+        requestKey: rk(),
+      });
+      return "deleted";
+    } catch (err) {
+      // 400/404 一并当拒绝教义（批次7）；404 = 消息已不存在 → missing
+      if ((err as { status?: number })?.status === 404) return "missing";
+      throw err;
+    }
+  }
   const coll = report.targetKind === "comment" ? "comments" : "posts";
   const row = await rowByLegacyId(coll, report.targetId);
   if (!row) return "missing";
   await pb().collection(coll).delete(row.id, { requestKey: rk() });
   return "deleted";
+}
+
+/* ---------- 私信举报上下文（批次12，MessageContextSheet 消费） ---------- */
+
+/**
+ * 拉取被举报私信的会话上下文（目标 ±5 条）。服务端三重闸门（messages.pb.js ③）：
+ * 管理员准入 + **必须存在关联举报行**（审计闸门，防凭权窥私）+ 最小字段暴露。
+ * 返回 null = 无权/无关联举报/消息不存在/网络失败（400/404 一并当拒绝教义，
+ * UI 显示「无法查看上下文」而非报错——与 checkAdmin 的"离线抛错"相反，本函数
+ * 失败无重试意义：闸门拒绝是确定性语义）。
+ */
+export async function getMessageContext(messageId: string): Promise<MessageContext | null> {
+  await requireRemote();
+  if (!messageId) return null;
+  try {
+    const res = await pb().send<Record<string, unknown>>(
+      "/api/lemo/admin/message-context?messageId=" + encodeURIComponent(messageId),
+      { method: "GET", requestKey: rk() }
+    );
+    if (!res || res.ok !== true) return null;
+    // 手工窄化（路由回最小字段形状，不经 zod——形状由 messages.pb.js ③ 服务端保证）
+    const toMsg = (m: unknown): PrivateMessage | null => {
+      const r = m as Record<string, unknown> | null;
+      if (!r || typeof r.id !== "string" || typeof r.senderId !== "string") return null;
+      return {
+        id: r.id,
+        senderId: r.senderId,
+        recipientId: typeof r.recipientId === "string" ? r.recipientId : "",
+        text: typeof r.text === "string" ? r.text : "",
+        read: Boolean(r.read),
+        created: typeof r.created === "string" ? r.created : "",
+      };
+    };
+    const target = toMsg(res.target);
+    if (!target) return null;
+    const rawCtx = Array.isArray(res.context) ? res.context : [];
+    const context = rawCtx.map(toMsg).filter((m): m is PrivateMessage => m !== null);
+    const u = (res.users ?? {}) as Record<string, unknown>;
+    const minU = (x: unknown) => {
+      const r = x as Record<string, unknown> | null;
+      return r && typeof r.id === "string"
+        ? { id: r.id, handle: String(r.handle ?? ""), name: String(r.name ?? "") }
+        : null;
+    };
+    const rep = (res.report ?? {}) as Record<string, unknown>;
+    return {
+      target,
+      context: context.length ? context : [target],
+      users: { sender: minU(u.sender), recipient: minU(u.recipient) },
+      report: {
+        id: String(rep.id ?? ""),
+        reason: String(rep.reason ?? ""),
+        detail: String(rep.detail ?? ""),
+        reporterId: String(rep.reporterId ?? ""),
+        status: String(rep.status ?? ""),
+        created: typeof rep.created === "string" ? rep.created : undefined,
+      },
+    };
+  } catch {
+    return null; // 401/403/404/网络失败：一律 null（UI「无法查看上下文」）
+  }
 }
 
 /* ---------- 敏感词面板 ---------- */
@@ -252,18 +332,33 @@ export async function deleteSensitiveWord(id: string): Promise<void> {
 /* ---------- 用户管理面板 ---------- */
 
 /**
- * 搜索用户：handle~/name~ 模糊匹配（contains），最多 50 条（P17 实证语法）。
- * 空查询返回空数组（不发请求）。映射走 core.mapUserRow（含 isAdmin/verified/official 标记）。
+ * 用户真分页（批次13 问题1：面板挂载即拉全量，替代旧 searchUsers 的「空查询空态」）。
+ * - query 空 = 全量列表（-created 新在前）；非空 = handle~/name~ 模糊匹配（P17 实证语法，
+ *   旧 searchUsers 同款 filter 原样迁移）；
+ * - 映射走 core.mapUserRow（含 isAdmin/verified/official/isBanned 标记）；
+ * - 形状与 listPostsPaged/listCommentsPaged 统一 Paged<T>（UsersPanel「加载更多」续页）。
  * ⚠️ email 仅超管/manageRule 持有者可见（emailVisibility）——面板不展示 email，注明「邮箱仅 /_/ 可见」。
  */
-export async function searchUsers(query: string): Promise<User[]> {
+export async function listUsersPaged(
+  page: number,
+  perPage = 20,
+  query = ""
+): Promise<Paged<User>> {
   await requireRemote();
   const qw = query.trim();
-  if (!qw) return [];
   const res = await pb()
     .collection("users")
-    .getList<Row>(1, 50, { filter: `handle~${q(qw)} || name~${q(qw)}`, sort: "-created", requestKey: rk() });
-  return res.items.map(mapUserRow);
+    .getList<Row>(page, perPage, {
+      filter: qw ? `handle~${q(qw)} || name~${q(qw)}` : "",
+      sort: "-created",
+      requestKey: rk(),
+    });
+  return {
+    items: res.items.map(mapUserRow),
+    totalItems: res.totalItems,
+    page: res.page,
+    totalPages: res.totalPages,
+  };
 }
 
 /**

@@ -27,10 +27,13 @@ const json = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v == null ? 
 
 /* 批次3④：远程契约刻意不含 CoverStyle.url —— 图片唯一真相源是 photo 文件字段，
    url 由读取端 files.getURL 派生回填（zod strip 掉列内残留 url 正是期望行为，
-   防服务器地址变化后的陈旧死链入库）。本地 localStorage 副本不经此边界，直接携带 url。 */
+   防服务器地址变化后的陈旧死链入库）。本地 localStorage 副本不经此边界，直接携带 url。
+   批次13④：photo 键**透传**（选中封面 filename 是用户选择、持久化在 cover json 列，
+   与派生 url 语义相反——serializeOwnedModel 只剥 url 不剥 photo）。 */
 export const coverSchema = z.object({
   gradient: z.tuple([z.string(), z.string()]),
   emoji: z.string().optional(),
+  photo: z.string().optional(),
 });
 const coverDef = json(coverSchema).default({ gradient: ["#e6eaf0", "#f2f5f8"] });
 
@@ -177,13 +180,41 @@ export const followSchema = z.object({
  */
 export const reportSchema = z.object({
   id: z.string(),
-  targetKind: z.enum(["post", "comment"]),
+  // 批次12：+message（私信举报，迁移 1792960002 select values 同步；无 .catch——
+  // 枚举外脏行本就该整行丢弃，down 迁移留痕同款教义）
+  targetKind: z.enum(["post", "comment", "message"]),
   targetId: z.string(),
-  postId: z.string(),
+  postId: z.string(), // message 举报 = ""（required 已放宽，空串合法）
   reason: z.enum(["porn", "abuse", "ad", "fraud", "infringe", "political", "other"]),
   detail: textOpt,
   reporterId: z.string(),
   status: z.enum(["pending", "resolved", "rejected"]),
+  created: textOpt,
+});
+
+/* ---------- 私信与拉黑（批次12，纯服务端实体） ---------- */
+
+/**
+ * private_messages 集合行 → PrivateMessageRow。无 legacyId（第三处豁免）→ 不经 withId；
+ * bool 列 PB 恒回 false/true 无缺省（探针实证），不做宽容归一——坏行整行丢弃。
+ * realtime 订阅与 getList 读取共用本 schema（宽订阅窄判断的行校验层）。
+ */
+export const privateMessageRowSchema = z.object({
+  id: z.string(),
+  senderId: z.string(),
+  recipientId: z.string(),
+  text: z.string(),
+  read: z.boolean(),
+  deletedForSender: z.boolean(),
+  deletedForRecipient: z.boolean(),
+  created: z.string(),
+});
+
+/** user_blocks 集合行骨架（被拉黑者资料富化在 messages.getMyBlocks 侧 in-filter 批查） */
+export const blockSchema = z.object({
+  id: z.string(),
+  blockerId: z.string(),
+  blockedId: z.string(),
   created: textOpt,
 });
 

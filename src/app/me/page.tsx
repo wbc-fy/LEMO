@@ -15,6 +15,7 @@ import Cover from "@/components/ui/Cover";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import {
   IconArchive,
+  IconBan,
   IconBell,
   IconCabinet,
   IconChevronRight,
@@ -23,6 +24,7 @@ import {
   IconGlobe,
   IconHeart,
   IconHelp,
+  IconMail,
   IconShield,
   IconSliders,
   IconStar,
@@ -32,6 +34,7 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
+import { featureFlags } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { logout } from "@/lib/pocketbase";
 import { formatCount } from "@/lib/utils";
@@ -55,12 +58,21 @@ const contentMenus = (handle: string): MenuItem[] => [
 ];
 
 /** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
- *  关注与粉丝批次4 接通真实路由（/me/follows，follows 集合） */
-const SOCIAL_MENUS: MenuItem[] = [
+ *  关注与粉丝批次4 接通真实路由（/me/follows，follows 集合）。
+ *  批次12 函数化：flag 门控插「私信」（/messages，信封图标）与「黑名单」
+ *  （/me/blocks，禁止图标）两项——v1 菜单项不带计数（红点集中首页信封，
+ *  Q4 可分离拍板）；flag=false 两项整体消失，直访路由另有空态兜底。 */
+const socialMenus = (): MenuItem[] => [
+  ...(featureFlags.privateMessages
+    ? [{ icon: IconMail, label: "私信", href: "/messages" }]
+    : []),
   { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
   { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
   { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
   { icon: IconBell, label: "消息通知", href: "/notifications" },
+  ...(featureFlags.privateMessages
+    ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }]
+    : []),
 ];
 
 /** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
@@ -195,7 +207,7 @@ export default function MePage() {
               </div>
             </section>
 
-            {renderMenu(SOCIAL_MENUS, "互动")}
+            {renderMenu(socialMenus(), "互动")}
             {renderMenu(contentMenus(user.handle), "内容")}
 
             {/* 设置区：通知开关（演示本地状态） */}

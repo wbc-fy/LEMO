@@ -9,7 +9,9 @@
  * ⚠️ reports 无 legacyId：纯服务端实体（无离线/mock 对应，follows 先例的第二处
  *   豁免）→ 读取不经 withId，直接用 PB 行 id。
  * ⚠️ targetId/postId 存前端稳定 ID（legacyId，规范 §04.2）：post 举报 targetId=
- *   postId；comment 举报 targetId=评论行 legacyId、postId=父帖（跳转现场用）。
+ *   postId；comment 举报 targetId=评论行 legacyId、postId=父帖（跳转现场用）；
+ *   批次12 message 举报 targetId=private_messages 行 id（私信无 legacyId，第三处
+ *   豁免）、postId=""（迁移 1792960002 放宽 required）。
  * 防循环规则②：本文件只 import core + 六叶子。
  */
 import { pb, sessionUserId } from "../pocketbase";
@@ -20,10 +22,12 @@ import { currentOwnerId, isUniqueConflict, listRows, mockReturn, q, remoteBoot }
 /** submitReport 入参（ReportSheet 组装） */
 export interface ReportInput {
   targetKind: ReportTargetKind;
-  /** 目标 legacyId：帖子 = postId；评论 = 评论行 id */
+  /** 目标稳定 id：帖子 = postId(legacyId)；评论 = 评论行 legacyId；
+   *  私信 = private_messages 行 id（私信无 legacyId，批次12 第三处豁免） */
   targetId: string;
-  /** 所属帖子 legacyId（两种目标都必填——举报只发生在帖子详情页） */
-  postId: string;
+  /** 所属帖子 legacyId（post/comment 必填——举报发生在帖子详情页；
+   *  message 无所属帖子，缺省 ""，迁移 1792960002 已放宽 required） */
+  postId?: string;
   reason: ReportReason;
   /** 补充说明（选填，服务端 text 列，前端限 reportDetailMax 字） */
   detail?: string;
@@ -40,12 +44,15 @@ export async function submitReport(input: ReportInput): Promise<boolean> {
     throw new Error("离线模式无法提交举报，请检查网络后重试");
   }
   if (!sessionUserId()) throw new Error("请先登录后再举报");
-  if (!input.targetId || !input.postId) throw new Error("举报目标缺失，请刷新页面后重试");
+  // postId 只对 post/comment 必填（message 举报无所属帖子——批次12 分支）
+  if (!input.targetId || (input.targetKind !== "message" && !input.postId)) {
+    throw new Error("举报目标缺失，请刷新页面后重试");
+  }
   try {
     await pb().collection("reports").create({
       targetKind: input.targetKind,
       targetId: input.targetId,
-      postId: input.postId,
+      postId: input.postId ?? "",
       reason: input.reason,
       detail: input.detail?.trim() || "",
       reporterId: currentOwnerId(),

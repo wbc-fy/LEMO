@@ -81,7 +81,8 @@ export interface CabinetDataApi {
   onAdded: (item: OwnedModel) => void;
   /** 批次3：编辑保存后按 id 替换列表项，并关闭编辑/详情抽屉 */
   onUpdated: (item: OwnedModel) => void;
-  /** 批次5⑤：虚拟收藏换封面后按 id 原地替换（saveVirtualPhoto 返回带 cover.url 的副本） */
+  /** 批次5⑤（批次13④ 多图升级）：虚拟收藏「管理图片」保存后按 id 原地替换
+   *  （saveVirtualPhotos 返回带 photos/cover.url 的副本） */
   onVirtualUpdated: (item: VirtualCollectible) => void;
   /** 批次3：删除藏品（调 api 落墓碑/删远程行 + 移除列表项 + toast）；确认弹窗由 UI 侧承接 */
   onDeleted: (model: OwnedModel) => Promise<void>;

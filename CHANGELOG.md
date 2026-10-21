@@ -1,5 +1,71 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-21）—— 批次13 运营体验四连修：后台全量列表 / 封禁即时踢出（双层）/ 图片数据流（thumbs+压缩+灯箱+广场真分页）/ 展柜多图
+
+> 缘起：用户四问题原话——①后台搜索下面应显示全部用户而非空白；②封禁对在线账户不起作用应马上踢出；③页面卡顿图片加载慢，压缩图片优化数据流，加查看原图；④展柜藏品只支持一张图且显示不全，应传多图+用户选封面。四项拍板（AskUserQuestion）：问题3=图片+广场真分页都做；问题4=实体+虚拟同批、上限 9 张；问题2=前端踢出+服务端拦截双层。**本批为双会话并行协作首例**（数据面/后端与本侧 UI 归主对话，展柜 UI 五件归并行会话，文件所有权自然分工，教训入 §1.5）。
+
+### 🗄 后端：迁移 ×2 + moderation 第四职责（探针全绿后才动 UI）
+- 迁移 1793046400 `photo_thumbs`：三集合（owned_models/virtual_collectibles/posts）photo 原位补 `thumbs=["640x0","1080x0"]`（Wx0 定宽等比——NoteCard 移动 3-4/4-5 与桌面强制 16-9 两种裁切形态并存，等比+客户端 objectFit 裁比方裁稳；1792787200 原位赋值范本）；请求期生成+失败回落原图（types.d.ts 实证）、存量旧图无需回填（P-I1.3 实证）、落盘 `thumbs_<文件名>/<size>_*`
+- 迁移 1793046401 `photo_multiselect`：owned_models+virtual_collectibles photo `maxSelect 1→9`（posts.photo 保持 1——帖子多封面是预设渐变语义）；**P-I3 四形态语义实证回填头注释**：不含键=不变 / `photo=`整体替换（非 append！）/ `photo-`纯文本值删除（文件形态静默无效）/ `{photo:null}` 清空；超 maxSelect 静默截断
+- moderation.pb.js 第四职责=**封禁写拦截**：isBanned 且未到期用户的 posts/comments/私信 create 一律 400「账号已被封禁」（PB JWT 无状态、authRule 只拦登录/refresh——旧 token API 直写洞的数据面兜底，与前端踢出成对偶）；判定在分支链最前（被封禁者不应再收到内容级反馈，拉黑先于敏感词同款排序）；bannedUntil UTC 字符串字典序比较到期自动放行；isAdmin/超管豁免；update 不加（backlog）
+
+### 🖥 前端：四问题落点
+- **问题1**：admin.ts `listUsersPaged(page,perPage,query)→Paged<User>`（searchUsers 删除防双真相源）+ UsersPanel 重写=挂载即拉全量、搜索 300ms 防抖、「加载更多」续页、「暂无匹配用户」空态（空白主诉根治）
+- **问题2**：users.ts `subscribeSelfBan`（宽订阅窄判断：`"*"`+filter id=本人，handler 只消费 update&&isBanned&&未过期；users listRule="" 公开=被踢者持旧 token 也能收自己行广播，P-B5/B6 实证）+ `BanKickListener`（layout ToastProvider 内全局挂载：logout()（含 out 标记防 demo 重登）→toast→push /login；authStore.onChange 全站自动翻 loggedOut 零额外状态）+ login 403 文案改合并式「未完成验证或已被封禁」（PB 403 不可分辨两因，原文案误导封禁用户）
+- **问题3**：src/lib/image.ts `compressImageFile`（core.uploadPhoto 入口单点接入 7 调用方零 diff：GIF/≤200KB/非图直通，canvas 长边 2560→webp 0.85，输出≥原用原，异常直通）；`derivePhotoUrl(row,thumb?)`+帖域 covers[0].url 统一 640x0+`Post.photoFull` 原图直链；Cover.tsx `loading="lazy" decoding="async"`+`fit="contain"` 变体+onClick 透传；Lightbox.tsx（Radix Dialog 全屏，z 95/96 介于 Sheet 90/91 与 Toast 100 之间，多图切换+键盘箭头+n/N 计数）；PostGallery（详情页大图点击看原图+「点击首图可查看原图」提示）；**广场真分页** `getPlazaFeedPaged`+`getPlazaAds`（抽出独立查询不随续页重复）+PlazaFeedLoader（ForumFeedLoader 同款：RSC 首屏+防抖搜索+续页去重+三条件回落）+HomeTabs/page.tsx 改造+`featureFlags.serverPagedPlaza` 一键回退
+- **问题4**：types `ModelPhoto{filename,url,urlLg(1080),urlFull}`+OwnedModel/VirtualCollectible `photos?`（派生不入库）+CoverStyle `photo?`（**选中封面 filename，持久化**——与 url 语义相反）；core `derivePhotoList/uploadPhotoMulti/applyPhotoEdit(PhotoEdit{keep,remove,add})`（kept fetch-blob 重传+photo- 文本值删除双路径）；cabinet.ts withPhotos（cover.url=选中图，mock 49 处零改动）+addOwnedModel(files[],coverIndex)+saveOwnedModel(PhotoEdit)——**clearPhoto 复活 bug 根治**（删光=remove 全部）；MultiPhotoPicker（≤9 张、点图设封面 aria-pressed、预设常显兜底；CoverPicker 零改动保 publish/me-edit）+usePhotoEditState 状态机（三态 entry：existing/new/local）+AddItemSheet 多图化（**编辑态预填旧图=顺手修 modelToForm 不显旧图 bug**）+ModelDetailSheet（主图 fit=contain「显示不全」根治+缩略条横滚切换+灯箱原图多图）+VirtualCard「🖼 管理图片」Sheet
+
+### ✅ 验证（闸门全绿；build×build 互污坑入 §1.5）
+- tsc 0 错；**build EXIT=0**（批次12 因红线1 跳过的构建闸门顺带补上；首两次失败=与并行会话 build 互污 .next，静默窗口重跑即绿）
+- REST 探针：P-I1 thumb 三档尺寸等比实证（640x480/1080x810）+存量旧图请求期生成；P-I3 四形态定音；P-I4 九图 200/静默截断；P-B6 封禁矩阵六连（400 三集合+封禁先于拉黑+到期放行+admin 豁免+解封恢复+敏感词三集合零回归+干净对照）；P-U1/P-P1 分页形状
+- 提权探针六连 **11/11**（含第六探针 abc/def 全项）；三钩子回归抽查 4/4（notifier 评论链+顶帖计数/interactions 点赞+通知/counters 浏览，探针通知零残留）
+- CDP 双实例矩阵：phase1（体检/挂载即拉全量/搜索防抖/续页/**封禁在线踢出实况**=URL /login+auth 清空+choice=out/403 合并文案/UI 解封/重登落 /me/广场客户端真分页 20→40/详情 thumb 640x0+灯箱原图+Esc）+ phase2（新增 3 图+选第 2 张封面→DB coverIdx=1/详情 contain+缩略条 3 张+灯箱 1/3→2/3/编辑预填 3 张旧图/删 1 张 photo- 路径 DB=2 封面键仍有效/展柜卡 640x0/虚拟管理图片 DB=1）+ **压缩实证 2118KB PNG→465KB webp（78%）**+kept 重传重命名实证
+- 假 FAIL 复盘入 §2.15（files.length 假 0/mask 兄弟节点/canvas 双阈值/登录落点 /me）；本地 RSC 首屏广场=demoLocal 回落全量是教义内行为（生产 isLocalBackend=false 走真分页），真分页由客户端 reload 路径实证
+- 收尾：headless/临时 serve 按身份纪律处置（:3000/serve 归属并行会话侧遗留项在汇报中明示）；b13* 探针数据全清
+- **主对话侧独立复验（收口会话，环境孤儿化重建后全链重跑）**：tsc 0 错 + build EXIT=0（陈旧 .next 残留 ENOENT→BUILD_ID 缺失，rm -rf 全量重建即绿，§1.6）+ 提权六连 **15/15**（含职责四与 guard 正交：封禁期发帖 400 未被六连场景破坏）+ REST 探针 P-I1（thumb 640x480/1080x810 等比+存量请求期生成+落盘目录实证）/P-I2 mime 回归/P-I3 四形态定音（§八.37）/P-I4 九图+静默截断/P-B6 封禁矩阵七项+敏感词三集合零回归/P-U1/P-P1 全绿 + CDP Phase A **18/18**（T1 挂载即拉全量·防抖过滤 1 行·清空恢复/T2 封禁踢出四连=0.5-12s 内 path /login+auth 清空+403 合并文案+解封重登/T3 客户端真分页 20→22 零重复+「已全部加载」/T4 卡片与详情 640x0+灯箱原图无 thumb+Esc）+ Phase B **14/15**（T6 多图全链=3 图选第 2 封面→DB cover.photo=第 2 张·详情 contain+3 缩略切换·灯箱 3/3→1/3 循环·编辑预填 3 旧图+删1增1换封面 DB 一致/T7 虚拟 2 图封面第 2/T9 压缩实证 293KB png→183KB webp+小图直通 png；T8.1 假 FAIL 经 dbg8 独立复验推翻=杀 serve 后 1s 渲染完整+零页面错误，T8.2 恢复 PASS）+ 踢出双会话复现实验 0.5s（dbg6）+ 终清 **ZERO_RESIDUE**（3 账号/22 帖/1 藏品/1 虚拟/2 post_views）+ 端口全空 + %TEMP% b13_* 全删；LESSONS 补 §2.16（submit 误点 TopNav 搜索=导航监控技术定位/poll 吞异常假阴性/踢出瞬间 SDK 403 噪音白名单）+ §1.6（跨会话环境孤儿化四件盘点）
+
+## 未发布（2026-10-21）—— 批次12 私信 + 拉黑：全双工会话 / 双方独立隐藏 / 举报上下文审计闸门 / 黑名单双向拒发
+
+> 缘起：贴吧对标方案（批次9–12）第四批（细化规格 v1 已评审：Q1=登录即可互发、Q2=双方独立隐藏、Q3=v1 接通举报全链、Q4=首页信封红点+me 菜单入口；用户新增需求原话「要用户可互相拉黑，防止私信轰炸」→ 拉黑整域并入）。**零新增依赖**（chatscope 等聊天 kit 评估后 A 档借模式不引入——第二设计体系与 LEMO tokens 冲突；结构参考其会话卡/气泡/吸底栏，代码 lm- 体系自写）。**本域零 mock 首例**（隐私语义实体，离线诚实空态不放假对话）。
+
+### 🗄 后端：迁移 ×3 + moderation 第三职责 + 新文件 messages.pb.js 三数据路由
+- 迁移 1792960000 `private_messages`：senderId/recipientId/text(required max500——写入即终态不可编辑，服务端 max 是唯一防线)/read(只服务接收方未读数，**不向对方展示已读回执**)/deletedForSender/deletedForRecipient(Q2 双方独立隐藏位)+autodate；索引四枚（pair_a/pair_b 会话窗、inbox(recipientId,read) 红点、created）；**刻意不加 updateRule ADMIN 分支**（与 posts 相反——隐私优先，管理员读通道仅举报上下文路由）；无 legacyId（纯服务端实体第三处豁免）、无作者快照列（对端唯一，in-filter 批查实时取名）
+- 迁移 1792960001 `user_blocks`：blockerId/blockedId + `UNIQUE(blockerId,blockedId)`；create 规则含 `blockerId != blockedId` 防自拉黑（跨字段比较新形状 P-B1 探针实证）；list/view 仅本人（**被拉黑者不可见谁拉黑了自己=反枚举**）；delete 只能解除自己拉的黑
+- 迁移 1792960002 `reports`：targetKind values 全量覆盖 `["post","comment","message"]`（v0.40 select values 平铺字段上，§八.35③）+ postId.required=false（私信无所属帖；哨兵值方案污染语义被否；存量 post/comment 链恒传 postId 零回归）
+- 规则新形状 P-M0 隔离探针先于一切：list/view=`@request.auth.id != '' && (senderId=@request.auth.id || recipientId=@request.auth.id)`（全仓首例「两字段 or 同一 auth.id」）——实证 200 双方可见/无关方 200-空+view 404/匿名 200-空零泄露
+- `moderation.pb.js` 第三职责（仅动 tags+分支两处；(CreateRequest, private_messages) 全仓未占零撞单；**UpdateRequest 不加**——私信不可编辑）：**拉黑校验先于敏感词**（单条索引查询比全表读词轻；被拉黑者不应再收到内容级反馈），`findFirstRecordByFilter` 一次命中双向；文案区分「对方拒收你的私信」/「你已将对方加入黑名单，移除后才能发送」（区分是刻意选择：用户有权知道发不出去的原因，贴吧同语义）；查询自身异常放行+日志（可用性优先教义）；拒绝分支 throw 不 next（§八.20 例外同款）
+- 新文件 `messages.pb.js` 三路由（routerAdd 零撞单；鉴权=handler 内 e.auth 软判定+中文 {ok,error}，**不用 $apis.requireAuth**——英文拒绝体破坏全仓契约；形状全对齐 counters 先例）：①`POST /messages/read` filter 写死 recipientId=本人**结构性只动「我是接收方」的行**（单批 500 上限防广播风暴；app.save 触发 update 广播=红点递减数据源）②`POST /messages/hide` 按 e.auth 角色置对应 deletedFor 位，**isAdmin/超管双位置 true=举报处置双端软删留审计痕**，非当事人 404 不泄露存在性，不触碰 read（隐藏≠已读）③`GET /admin/message-context` **审计闸门=必须存在关联 reports 行否则 404**（暴露面举报驱动，操作员不能凭权任意窥私）+ 目标 ±5 会话窗 + 最小字段暴露（消息只回 6 字段、users 只补 handle/name）
+- JSVM 实证回填钩子头注释：`app.findRecordsByFilter` 签名可用（**App 方法非 $apis**）、`e.requestInfo().query` 直取 GET 参数可用；**新坑：PB 给 BadRequestError message 自动补尾点**（LESSONS §八.36）
+- notifier 零改动（明确决策）：私信不进通知流——触达职责由红点入口承担（微信「私信/通知」分栏语义）
+
+### 🖥 前端：api 层 messages.ts（14 导出）+ 九组件三壳页六入口（§四 11 站全程）
+- `api/messages.ts` 新建：**零 mock**（头注释留痕；读函数非远程/未登录一律返回空，写函数抛中文 Error 交 UI；sendMessage 的 ClientResponseError.message 原样上抛=敏感词/拉黑 400 中文直达就地红字）；`getConversations` 客户端聚合（-created 流 200/页 → Map<peerId> 首现即 lastMessage 终值、续页只累加 unread 不覆盖 last → lastTime desc 本地重排；**返回契约按服务端聚合形状设计=(b) 演进位，届时只换函数体消费方零改动**）；`getUnreadCount`=totalItems 计数法（filter 带 deletedForRecipient=false=hide 后红点一致性权威道）；**拉黑域并入本文件**（v1 拉黑只作用私信链路=同域内聚）：blockUser/unblockUser（isUniqueConflict 幂等）/getMyBlocks（in-filter 批查富化）/getMyBlockOn（**只查我发起的单向**——被拉黑方 list 200-空不可预查=反枚举，「被对方拉黑」态由发送 400 诚实告知）
+- realtime **宽订阅窄判断**（核心纪律）：filter 一律只用不可变字段（subscribeMessages=双 id 双层括号 or / subscribeInbox=recipientId 单字段最宽）；read/deletedFor 可变位变化在客户端 cb 内判断——根除「update 翻出 filter 域是否仍广播」不确定性（R3）；read 变化一律忽略（回执不展示教义）
+- 红点权威道：重挂载基线重拉 getUnreadCount + 事件防抖 600ms 重拉（吸收 markRead 广播风暴 R9）；无 zustand 无跨组件共享
+- types/schemas/config：PrivateMessage/PrivateMessageRow/ConversationCard/ConversationsPage/MessagesPage/BlockEntry/MessageContext；ReportTargetKind 扩 "message"；`featureFlags.privateMessages=true`（false=五入口全隐藏+直访空态，一键回退不入 diff）；`fullscreenRoutePrefixes += "/messages/"`（带斜杠=仅聊天子路由全屏吸底，列表页保留 BottomNav）
+- 举报链改造：submitReport postId 放宽可选（targetId 语义分支留痕：post/comment=legacyId，message=PB 行 id）；ReportSheet postId prop 可选；admin.ts + getMessageContext（任何错误→null 确定性语义无 onRetry）+ deleteReportTarget message 分支=调 hide 路由双端软删；ReportsPanel message 行全套（badge「私信」/无「查看现场」/「查看上下文」/「隐藏并处置」confirm+toast 文案用「隐藏」不用「删除」=软删语义诚实）；me/reports kindNoun 三分支+postId 空渲染不可点行（隐私正确）
+- 九组件：MessagesLoader（四态门控+续页 mergeConversationPages+subscribeInbox 整体替换页码复位）/ConversationList（整卡 Link+未读徽标 99+）/ChatPane（主岛：首屏 Promise.all 三查+items reverse 旧→新+挂载 markRead fire-and-forget+subscribeMessages append 去重/nearBottom 才跟随滚动+loadOlder prepend 高度差补偿+isSelf 防御空态+**我拉黑→输入栏置灰行内解除；被拉黑→发送必 400 同款文案诚实**）/MessageBubble（mine 右主色/peer 左白底收角；⋯ 菜单=隐藏 confirm 双保险+举报仅对端；**发送失败=就地红字+输入保留+无临时气泡**不留假成功）/MessageInput（QuickReplyBar 契约平移：Enter 发送/Shift+Enter 换行/500 字数计数/blocked 置灰行）/MessagesBadge（Q4 可摘除岛）/BlockButton（FollowButton 同款三态门控+乐观更新失败回滚）/DMButton（Q1 可分离单点）/MessageContextSheet（Q3 可摘除：举报元信息+会话窗目标行 primary-soft 高亮+「发送方/接收方」角色标注不猜真实身份）
+- 三壳页：/messages（瘦 RSC 壳）+ /messages/[userId]（ChatPane）+ /me/blocks（黑名单管理整页 client）；六入口：首页顶栏信封红点/me 菜单「私信」「黑名单」（SOCIAL_MENUS 函数化 flag 门控）/u/[handle] 操作列 DM+拉黑（FollowButton 下排）/ReportSheet/ReportsPanel/me/reports
+- `messages.css` 新段（lm-msg- 前缀避 thread 撞名）插 thread-list.css 后、feed-desktop.css 前；气泡 max-width min(75%,520px)+pre-wrap、吸底栏 column 结构（错误行上+输入行下）+safe-area+≥960px 限宽 720 居中（lm-qreply 同构）、桌面 ⋯ 按钮 hover 浮现
+
+### ✅ 验证（tsc 0 错 → build 本地跳过记档 → REST 探针 55+4 → CDP 三阶段矩阵 94 断言全绿）
+- build 闸门：用户 next dev 占 :3000（红线1 禁 build×dev 同跑）→ 本地跳过记档、生产部署补上（批次11 先例）
+- REST 探针（写 UI 前先行全绿 + 收口重跑）：P-M0 规则新形状隔离 / P-M1+M1b JSVM 形状 / P-M2 moderation 矩阵（私信含词 400 中文 + **帖/评含词 400 零回归** + 超管放行 + 词表即时生效）/ P-M3 read（**A 发出的行 read 恒 false**）/ P-M4 hide 四态 / P-M5 admin-context 六连（匿名 401/普通 403/**无关联举报 404 审计闸门**/有关联 200 最小字段 ±5/超管 200）/ P-M6 越权五连 / P-M7 reports（message+postId="" 200/存量形状零回归/重复举报 UNIQUE）/ P-B1~B4 拉黑全链（自拉黑 400/双向拒发+解除恢复/拉黑×敏感词正交=先拉黑文案/被拉黑者 list 不见+view 拒）——收口清库重跑 55 PASS + 2 旧断言口径 FAIL（M0.7 匿名 list=200-空是规则语义非泄露、B2.1 尾点——fix 补验 4/4 全过，LESSONS §八.36 记录）
+- 既有闸门回归：提权六连+三钩子抽查 18/18 ALL_PASS（follows/notifier 撤回/interactions 计数链完整=moderation 被改连带面）；setup 文案「✓ 14 个业务集合齐备」不动（REQUIRED_COLLECTIONS 清单未增——两新集合由迁移建出）
+- CDP 三阶段（headless Edge 会话播种 §2.13；phase2 第三会话 9233 桌面宽度播 b12admin——/admin 移动宽度整个不渲染）：**phase1 38/38**（T1 收发 realtime 免刷新/T2 红点+1→进聊天页归零→返回精确+**全程无已读回执**/T3 隐藏单侧软删两端语义/T5 敏感词 400 就地红字+输入保留+无临时气泡/T9 拉黑全链 11 项含反枚举「被拉黑方按钮仍显拉黑」）；**phase2 29/29**（T4 B 举报→admin Radix tab mousedown 切「举报处理」→上下文抽屉目标高亮+双方 handle→「隐藏并处置」→**A/B 双端气泡 realtime 消失**+状态流转「已处置」/T6 登出退订→B 发信 6s 徽标恒不出现→重登红点基线=2 服务端计数精确）；**phase3 26/27+复核 PASS**（T7 flag=false 五入口消失+三路由「暂未开放」空态+全程无 overlay → 翻回 sanity 恢复；T8 验身份杀 serve→/messages「服务器不可达…离线演示不提供假对话」零 mock+离线 /u/qingfeng（mock 回落）DM/拉黑按钮 toast「后端不可达」→重启 health 200→会话列表恢复）——T7.7 首跑 FAIL 复核 PASS=dev 热编译时序假阴性（LESSONS §2.14②）
+- 探针脚本三坑当天记 LESSONS §2.14：UI 发送后同步读 DOM 必假阴性→REST 兜底重发**双份入库**（红点=3 恰证基线精确，坏的是脚本判定）；点击与断言分离纪律扩展到**兜底降级判定**；翻 config 首次导航撞热编译窗口
+- 收尾：四探针账号（b12a/b/c/admin）+ 全部测试私信/举报/拉黑行超管物理删（终检零残留）· serve 验身份杀（PID 复查）· %TEMP% b12_* 临时件全删 · config.ts flag 复原核对 · 不主动 commit（等授权）
+- 可分离性验收实证（评审改选时整段摘除路径）：Q1 门槛=DMButton+sendMessage 前置单点；Q3 摘举报=回退迁移 602+删 MessageContextSheet/admin 分支/ReportSheet 放宽三点；Q4 入口=Badge/SOCIAL_MENUS/DMButton 三点独立（T7 flag=false 全隐藏即验收）；拉黑域整体摘除=回退迁移 601+moderation 分支+三 UI 处（messages.ts 主链不动）
+
+## 未发布（2026-10-21）—— 工程协议：多 Agent 并行分发（docs/PARALLEL.md）
+
+> 缘起：用户提出「大方案 → 主对话解析分发多个子 Agent 并行 → 冲突主对话裁决」工作模式，落成协议文档待下次批次试运行。
+
+- 新增 `docs/PARALLEL.md`：三段式协议（阶段0 分工契约五要素 → 阶段1 主干先行串行 → 阶段2 并行分发铁规则 → 阶段3 主对话唯一集成点收口）；核心教义=**按文件所有权切分而非按任务**
+- LEMO 四大反并行结构盘点（§二）：11 站 checklist 纵贯共享文件 / pb_hooks 同(事件,集合)单注册语义冲突 git 不报错 / .next 与三端口独占（agent 只许 tsc，build/CDP/serve 归主对话）/ LESSONS·CHANGELOG 单写者
+- 附 agent prompt 模板（§四）、资源互斥速查表（§五）、worktree/Workflow/Explore 侦察三个增强选项（§七）、试运行记录活文档段（§八）
+- CLAUDE.md「核心机制」挂一句索引
+
 ## 未发布（2026-10-21）—— 批次11 论坛列表贴吧化：服务端真分页 + 热帖排序 + 置顶/加精运营 + 贴吧紧凑行
 
 > 缘起：贴吧对标方案（批次9–12）第三批。旧论坛列表是小红书式白卡（无置顶/加精语义）、一次拉 200 条无分页、无热帖排序、管理员无运营标记入口（posts updateRule=仅作者本人，管理员想置顶都改不动）；adInsertIndex 死配置全仓零消费。

@@ -42,7 +42,7 @@ export default function CoverPicker({
         <div style={{ width: 84, flex: "none", borderRadius: 12, overflow: "hidden" }}>
           {customCoverDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={customCoverDataUrl} alt="封面照片预览" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
+            <img src={customCoverDataUrl} alt="封面照片预览" loading="lazy" decoding="async" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
           ) : (
             <Cover cover={presets[coverIndex % presets.length]} ratio="1-1" emojiSize={30} />
           )}

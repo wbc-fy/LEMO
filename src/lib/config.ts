@@ -34,8 +34,10 @@ export const navItems = [
 
 /** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航；
  *  批次9：帖子详情页全屏化——贴吧贴页语义，吸底快速回复栏取代 BottomNav；
- *  详情页保留 TopBar 返回（风险 R7，CDP 移动+桌面双验证）） */
-export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/"] as const;
+ *  详情页保留 TopBar 返回（风险 R7，CDP 移动+桌面双验证）；
+ *  批次12："/messages/" 带斜杠=仅聊天子路由全屏（吸底输入栏让位），
+ *  /messages 会话列表页保留 BottomNav——与 "/build/" 列表页保留同构） */
+export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
 export const fullscreenExactRoutes = ["/publish"] as const;
@@ -157,15 +159,20 @@ export const storageKeys = {
   localPosts: "lemo.posts.local",
 } as const;
 
-/* ---------- 图片上传（批次3④） ----------
+/* ---------- 图片上传（批次3④，批次13③④ 扩充） ----------
    必须与 backend/pb_migrations/1792355200_add_photo_file_fields.js 的 photo
    FileField（maxSize/mimeTypes）保持一致：前端先拦（省一次往返），服务端守底。
-   改限制 = 两处同步改（迁移只增不改原则下需追加新迁移）。 */
-export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[] } = {
+   改限制 = 两处同步改（迁移只增不改原则下需追加新迁移）。
+   批次13：maxPhotos 与迁移 1793046401 的 maxSelect=9 两处同步（同款纪律）；
+   压缩参数见 src/lib/image.ts（上传出口 core.uploadPhoto 统一压缩，GIF 直通保动图）。 */
+export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; maxPhotos: number } = {
   /** 单图大小上限（字节）；与 FileField.maxSize 一致 */
   maxBytes: 5 * 1024 * 1024,
   /** 允许的 MIME 白名单；与 FileField.mimeTypes 一致（PB 不支持通配符） */
   mimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"],
+  /** 单藏品多图上限（批次13④ 用户拍板 Q3=9）；与迁移 1793046401 photo.maxSelect
+   *  两处同步——仅 owned_models/virtual_collectibles 消费（posts.photo 保持单图） */
+  maxPhotos: 9,
 };
 
 /* ---------- 个人资料（批次10） ----------
@@ -186,6 +193,15 @@ export const featureFlags = {
    *  回退只翻本开关不进代码 diff——计划细节⑤；离线/demoLocal 恒走旧路径，细节④）。
    *  原 adInsertIndex 死配置已删（批次11 清理：全仓零消费，广场已有固定顶部广告位）。 */
   serverPagedForum: true,
+  /** 批次12：私信 + 拉黑总开关（可分离性验收 Q4——false = 首页信封红点/me 菜单
+   *  「私信」「黑名单」两项/u/[handle] DM 与拉黑按钮全部隐藏，直访 /messages 与
+   *  /me/blocks 给空态不崩；回退只翻本开关不进代码 diff，serverPagedForum 同款语义）。 */
+  privateMessages: true,
+  /** 批次13③：广场列表服务端分页（getPlazaFeedPaged + PlazaFeedLoader 真分页，
+   *  ForumFeedLoader/serverPagedForum 同款范本）。false = 一键回旧路径
+   *  （getPlazaFeed 一次 ≤200 条 + HomeTabs 全量渲染）；离线/demoLocal 恒走旧路径。
+   *  回退只翻本开关不进代码 diff。 */
+  serverPagedPlaza: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */

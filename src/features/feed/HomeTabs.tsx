@@ -17,23 +17,24 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSearch } from "@/components/ui/Icons";
+import { IconMegaphone } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
-import NoteCard from "@/components/post/NoteCard";
+import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
-import WaterfallFeed from "@/components/post/WaterfallFeed";
-import { getLocalPosts, type PostsPage } from "@/lib/api";
+import { getLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
 import { featureFlags, forumBoards, homeTabs, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface HomeTabsProps {
-  /** 广场精选帖（可含广告帖，卡片自带广告标识） */
-  plazaPosts: Post[];
-  /** 广场侧边广告位（新品推广横幅） */
+  /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
+   *  旧 plazaPosts 全量 props 退役，搜索过滤与「加载更多」下沉 loader，
+   *  ForumFeedLoader/forumInitial 同款结构；matchKeyword/dedupeById 随之迁入） */
+  plazaInitial: PlazaPage;
+  /** 广场侧边广告位（新品推广横幅；getPlazaAds 一次拉取，不随续页重复） */
   ads: AdSlot[];
   /** 论坛首屏（批次11：getPostsPaged 第 1 页结果，ForumFeedLoader 消费；
    *  chip 切换与「加载更多」走客户端续查，RSC props 只供首屏） */
@@ -42,32 +43,7 @@ interface HomeTabsProps {
   orgs: Organization[];
 }
 
-/** 简单文本过滤：标题/作者/标签任一命中即保留（首版就地搜索） */
-function matchKeyword(post: Post, keyword: string): boolean {
-  if (!keyword) return true;
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return true;
-  return (
-    post.title?.toLowerCase().includes(kw) ||
-    post.authorName?.toLowerCase().includes(kw) ||
-    (post.tags ?? []).some((t) => t.toLowerCase().includes(kw))
-  );
-}
-
-/**
- * 按 id 去重（保留靠前者）：M2 远程模式下，服务端帖子列表可能已包含
- * 本机发布的同一条帖子（本地副本与远程行共用 legacyId），置顶合并时防止重复渲染。
- */
-function dedupeById(posts: Post[]): Post[] {
-  const seen = new Set<string>();
-  return posts.filter((p) => {
-    if (!p?.id || seen.has(p.id)) return false;
-    seen.add(p.id);
-    return true;
-  });
-}
-
-export default function HomeTabs({ plazaPosts, ads, forumInitial, orgs }: HomeTabsProps) {
+export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [keyword, setKeyword] = useState("");
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
@@ -84,11 +60,8 @@ export default function HomeTabs({ plazaPosts, ads, forumInitial, orgs }: HomeTa
     if (q) setKeyword(q);
   }, []);
 
-  /* 发现流：本机发布（featured）置顶 + 搜索过滤 */
-  const plazaItems = useMemo(() => {
-    const mine = localPosts.filter((p) => p.featured);
-    return dedupeById([...mine, ...(plazaPosts ?? [])]).filter((p) => matchKeyword(p, keyword));
-  }, [plazaPosts, localPosts, keyword]);
+  /* 发现流（批次13③）：取数/搜索过滤/本机帖合并/续页整体下沉 PlazaFeedLoader
+     （服务端真分页；关键词状态仍在本组件——三面板共享搜索框不动） */
 
   /* 论坛流（批次11）：取数/合并/排序整体下沉 ForumFeedLoader（服务端真分页；
      板块/排序/关键词状态仍在本组件——chip UI 与三面板挂载结构不动） */
@@ -131,15 +104,7 @@ export default function HomeTabs({ plazaPosts, ads, forumInitial, orgs }: HomeTa
               </section>
             ) : null}
 
-            {plazaItems.length === 0 ? (
-              <EmptyState icon={<IconSearch size={40} strokeWidth={1.5} />} text="没有找到相关内容，换个关键词试试" />
-            ) : (
-              <WaterfallFeed>
-                {plazaItems.map((post) => (
-                  <NoteCard key={post.id} post={post} />
-                ))}
-              </WaterfallFeed>
-            )}
+            <PlazaFeedLoader initial={plazaInitial} keyword={keyword} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}

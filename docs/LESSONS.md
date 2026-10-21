@@ -36,6 +36,15 @@
 - **CIM 假成功坑**：端口被旧实例占用时 `Invoke-CimMethod` 照样 ReturnValue=0 并给 NewPID，但新进程绑不上端口秒退——重启前必须先 taskkill 旧实例（验身份后）并 netstat 复核端口空闲，CIM 返回后必 curl health 实证
 - **排查口诀**：用户报「登录态/退出异常」先 `curl :8090/api/health`，别先怀疑前端代码
 
+### 1.5 双会话并行 build 互污 .next（红线1 实战延伸：不止 dev×build，build×build 同炸）
+- **症状**（批次13 双会话实证）：编译全绿 21/21 页后收尾炸 `ENOENT rename .next/export/500.html`；`rm -rf .next` 重跑又炸 `ENOENT routes-manifest.json`——两次失败点还不同
+- **根因**：另一并行会话同时在跑 `npm run build`，两个 next build 共享同一 .next 目录互相删写（对方进程 12:59:59 启动，CIM CommandLine 实锤）
+- **对策**：build 前不止查 :3000 端口——**CIM 列 node 进程 CommandLine 匹配 `next.*build|npm.*build`**，有并行 build 就轮询等它结束（进程数=0）再跑；静默窗口重跑一次即绿。并行分工纪律（PARALLEL.md）在双主对话场景同样适用：build/serve/CDP 独占资源单点收口
+
+### 1.6 跨会话环境孤儿化：进程/临时件/数据库全不可信，恢复会话先盘点四件
+- **症状**（批次13 双会话实证）：上一会话中断后 ① next start/serve 成孤儿子进程（shell 死子存活——随时可能被系统清理回收，验证中途 ECONNREFUSED/页面全灭）；② %TEMP% 上午的脚本被清理策略清掉（node 报 MODULE_NOT_FOUND）；③ **数据库已被并行会话终清**（b13 账号/帖全没了、users 只剩 3 个——初判误为「数据回滚事故」，实为对方会话的正常收尾）；④ next build 尾段 ENOENT（nft.json）→ BUILD_ID 缺失 = 陈旧 .next 崩溃残留（§1.5 互污之外的第三形态：残留污染）
+- **对策**：恢复会话开工前必盘点四件——端口监听者身份（netstat+CIM CommandLine）/ 临时脚本存在性（ls %TEMP%）/ DB 数据面（关键集合 total 快查）/ git status；seed 与 cleanup 脚本一律幂等可重跑（撞 UNIQUE 复用既有行）；build 失败先 `rm -rf .next` 全量重建再定性
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
@@ -107,6 +116,25 @@
 - **症状**：填 b11admin 凭据提交后轮询 /me 永不出现，最终停 path="/"——无错误文案、无 console error，轨迹不可解释，再赌一轮时序成本高
 - **根因**：dev 按需编译页的水合/导航/RHF 提交时序链长，点击可能落在 React 未挂载窗口（§八.32② 同族）；且本地 demo 自动登录与会话持久化叠加，UI 登录路径变量太多
 - **对策**：登录表单本身非验证对象时，REST `auth-with-password` 取 token → `localStorage.setItem('lemo.pb.auth', JSON.stringify({token, record}))` + `lemo.auth.choice='user'` → 重载即确定性生效（AsyncAuthStore initial 就是此格式，record.email 回读断言）；脚本开头**会话归一**（清 store + choice='demo' + 重载）保多轮幂等——上轮播种的管理员会话会毒化本轮「demo 回落路径」断言
+
+### 2.14 CDP 异步竞态两新变体：兜底重发双份入库 + 翻 config 首次导航撞热编译（批次12 踩）
+- **症状①**：T6 断言「重登后未读=2」实得 3——DB 里 T6b 消息**双份**（同文本两行同秒入库）
+- **根因①**：`sendMessageUI()` 后**同步**读 `body.innerText.includes(T6b)` 判定 UI 发送成败——发送是异步链（网络 POST + realtime append 回渲染），同步读必假阴性 → REST 兜底再发一次 = 双份入库（T3.0「点击后同步读菜单」同族的第三变体：**一切「操作→断言/判定」都必须过 pollUntil**，兜底降级判定也不例外）
+- **对策①**：兜底前 `pollUntil(气泡出现, 8s)`，缺席才走 REST；产品侧无恙（红点=3 恰证明基线重拉精确），坏的是脚本
+- **症状②**：翻 `featureFlags` 回 true 后立即导航首页，断言徽标岛恢复 FAIL；稍后 me 页同断言 PASS
+- **根因②**：next dev 改 config.ts 触发全量失效重编译，**首次导航撞编译窗口**拿到旧产物/未完成水合（首页是重路由 RSC 取数多）
+- **对策②**：翻 flag 后先 curl 目标路由预热一次（或首导航 settle 加倍），FAIL 先在稳定态复核再定性；本例复核 PASS=编译时序假阴性
+
+### 2.15 CDP 批次13 三新变体：files.length 假 0 / mask 内找不到按钮 / canvas 测试图双阈值
+- **① DataTransfer 注入后读 `input.files.length`=0 假象**：组件 onChange 里 `e.target.value=""` 复位（允许重复选同一文件的正确写法）同步先执行——注入成功与否**以渲染 cell 数/DB 回读为准**，别信 files.length（批次13 C1 假 FAIL）
+- **② Radix Sheet/Dialog 的 Content 与 mask 是 Portal 平铺的兄弟节点**：`.lm-sheet-mask` 内 querySelector 按钮恒空（批次13 A4 debug 两轮空 dump）——找弹层内容用 `[role=dialog]`（=Content 本体），mask 只管遮罩
+- **③ canvas 造测试图有双阈值陷阱**：纯色图 <200KB 命中上传压缩直通阈值（.png 原样落库=「压缩没生效」假象）；噪声图 >5MB 被 uploadConfig 白名单前端拦截（=「上传失败」假象，产品行为其实正确）。压缩实证用中间档：噪声 900×700 PNG≈2.1MB → webp 465KB（78% 压缩率实测）
+- **通用**：登录成功断言别写死 `pathname==="/"`——login 成功回调落点是 **/me**（批次13 B4 假 FAIL）
+
+### 2.16 CDP 批次13 主对话复验两新变体：全局 submit 误点 TopNav 搜索 + poll 吞异常假阴性
+- **① `button[type="submit"]` 全局第一个 = TopNav 搜索表单**（§2.8 老坑新变体）：登录表单与顶栏搜索表单的 submit 同页并存，裸 querySelector+click 提交的是空搜索 → `pushState "/?q="` 把页面带回首页，症状酷似「登录表单莫名消失」。**定位技术=导航监控**：包裹 history 的 pushState/replaceState/back/go/forward 五方法 + popstate 监听并记录调用栈，一次采样即见导航来源（url+stack 直指组件）。对策：表单提交一律 `input.closest('form').querySelector('button[type="submit"]')` 限定作用域
+- **② poll 静默吞 ev 异常 → 整段假阴性**：CDP 执行上下文销毁期（整页导航/reload 中）Runtime.evaluate 持续抛错，poll 的 try/catch 全吞恒 false——T8.1 离线展柜假 FAIL（独立 dbg 脚本同场景杀 serve 后 1 秒渲染完整）。对策：poll 全 false 必须换独立脚本复核再定性（§2.14② 同款纪律）
+- **③ 踢出瞬间错误白名单**：logout 清 authStore 时 in-flight 的 SDK realtime pending 订阅请求 403「The current and the previous request authorization don't match」→ unhandled rejection（SDK 内部 promise 无消费方，功能零影响，踢出本身照常）——CDP 页面错误断言需过滤该文案与 chrome-extension:// 噪音，否则假 FAIL
 
 ---
 
@@ -300,6 +328,17 @@
 34. **生产探针造数两坑：select 非法值连锁 FAIL + CIM 首查空集**（批次10 生产发版实证）：① 探针直建 sensitive_words 行 category 传「探针」→ 400——该字段是 select，合法值 porn/abuse/ad/fraud/political/other；且是**连锁假阴性**：词没进表 → 敏感词拦截三连全 200 假 FAIL → 注册违规名意外建号残留。对策=造数前先拉 `/api/collections/<name>` 核对 select 合法值与必填字段（与本地盘点 filter 字段名猜错 user_interactions=ownerId 同族教训），失败必打印响应体 `data.<字段>.code`；② `Get-CimInstance -Filter "Name='msedge.exe'"` 按 CommandLine 过滤**首次查询返回空集**（NO_MATCH）但目标进程实际存活（:9335 仍 LISTENING、单 PID 查得到完整命令行），第二次同查询命中 9 个——CIM/WMI 查询存在瞬时空返回。红线7 身份验证纪律延伸：**「查无匹配」结论必须 netstat 端口归属 + 单 PID 复查交叉验证后才能下**，否则漏杀（本次靠 netstat :9335 LISTENING PID 复查兜住）
 
 35. **批次11 生产闸门探针四坑**（2026-10-21 发版实证）：① 探针「按 schema 补必填默认值」把 `id` 也塞了值——users.id 是 required text 且 **min15、服务端自动生成**→ 注册全 400、下游 20 项级联假阴性；造数必跳过 primaryKey/autogeneratePattern 字段（§八.34① 同族：先侦察后造数）；② PB 对**不存在的邮箱** request-verification 也回 204（防枚举）——注册邮箱与登录邮箱两个变量拼写不一致时，204 成空证、「未验证登录 403」退化为 400 查无此人；SMTP 闭环多步断言必须用**同一邮箱变量**贯穿；③ v0.40 集合 JSON 的 select 选项**平铺在字段上（`f.values`）**而非 `f.options.values`——凭旧版形状记忆读字段即 undefined 崩脚本；④ CDP `Log.entryAdded` 的资源 404 console 错误 text 不含 URL → favicon 白名单失效误报，须连 `entry.url` 一起抓；另分页脚部「已全部加载」渲染条件=`paged && totalPages>1`，**单页无脚部是设计内**（探针预期错，§2.8 同族）
+
+36. **PB BadRequestError message 自动补尾点 + 批次12 JSVM 形状实证三件**（2026-10-21 本地探针实证）：① 钩子 `throw new BadRequestError("对方拒收你的私信")` 客户端收到的 `ClientResponseError.message` 实为「对方拒收你的私信**.**」——PB 核心自动补尾点；**前端与探针匹配服务端文案一律 `includes` 不用 `===`/不带尾点**（probe 精确匹配假 FAIL 一次）。② `app.findRecordsByFilter(coll, filter, sort, limit, offset, params)` 签名可用（types.d.ts L6786，是 **App 方法**非 $apis——凭记忆写 `$apis.findRecordsByFilter` 即 undefined）；异常降级 findAllRecords+JS 过滤双轨保住（counters cron 实证路径）。③ `e.requestInfo().query.messageId` 直接取 GET 参数可用（L9634-9641 字典形状），无需降级 POST。另：匿名 list 被 listRule 拒绝=**200-空**非 403（§八.2 同族，规则探针断言按「200 且 items 不含他方行」写，期待 403 必假 FAIL）
+
+37. **PB v0.40 多文件字段 PATCH 四形态语义实证**（批次13 展柜多图 P-I3 系列探针，saveOwnedModel 实现的决策根基）：
+    - ① multipart **不含**文件键 = 文件集不变（安全 no-op）；
+    - ② `photo=`文件 = **整体替换 REPLACE**（9 图行补传 1 张 → n=1！**不是 append**，maxSelect=1 时代「替换语义」在多文件字段照旧）→「保旧图+加新图」唯一路径 = **kept 逐张 fetch-blob 重传 + 新增合并单 PATCH**（重传会被服务端重命名，选中封面键必须按响应数组刷新）；
+    - ③ `photo-` 删除标记 = **纯文本值（filename 字符串）**才生效；**文件形态（0 字节 Blob+name）被静默忽略**（200 但没删——形态错不报错，探针必须决定性验证）；
+    - ④ JSON PATCH `{photo:null}` = 清空全部；超 maxSelect **静默截断**不 400（maxSelect=1 字段传 2 文件 → 200 留 1 张）。
+    - thumbs 补充（P-I1）：**请求期生成**（首次 ?thumb= 请求 200 后落盘 `storage/<集合id>/<记录id>/thumbs_<文件名>/<size>_<文件名>`+.attrs），存量旧图天然覆盖**无需回填**；生成失败自动回落原图（types.d.ts L9849）；⚠️ 合成 PNG 的 thumb 重编码可能比高压缩原图大（测试图形态artifact），真实照片必然更小
+
+38. **PATCH 改密码必须 password+passwordConfirm 配对**（批次13 本地测试重置运营管理员密码踩）：超管持 `/_/` token `PATCH /api/collections/users/records/<id>` 只传 `{"password":"X"}` → **400 `{"passwordConfirm":{"code":"validation_required"}}`**——PB v0.40 对 password 字段的写入校验与注册同款要求配对确认字段，超管身份不豁免。对策：任何 API 改密（users 行、_superusers 行、探针造数重置密码）body 一律 `{"password":"X","passwordConfirm":"X"}` 成对；`/_/` 后台 UI 表单天然双框所以人工操作感知不到，纯 REST 脚本才会踩。
 
 ---
 

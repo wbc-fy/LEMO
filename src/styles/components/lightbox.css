@@ -1,0 +1,180 @@
+/* ============================================================
+   Lightbox 全屏原图查看器（批次13③：「查看原图」）
+   层序：Sheet(90/91) < Lightbox(95/96) < Toast(100)——
+   详情抽屉之上开灯箱、错误 toast 不被灯箱压住；
+   Esc 由 Radix DismissableLayer 栈只关最顶层（灯箱），抽屉保留。
+   ============================================================ */
+.lm-lightbox-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(8, 10, 14, 0.94);
+  animation: lm-fade-in 0.18s ease;
+}
+.lm-lightbox-content {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+}
+.lm-lightbox-img {
+  max-width: 100vw;
+  max-height: 100vh;
+  max-height: 100dvh; /* 移动浏览器地址栏收展不遮图（vh 之后声明覆盖） */
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.lm-lightbox-close,
+.lm-lightbox-nav {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.lm-lightbox-close:hover,
+.lm-lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.lm-lightbox-close {
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+}
+.lm-lightbox-nav {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.lm-lightbox-nav--prev {
+  left: 12px;
+}
+.lm-lightbox-nav--next {
+  right: 12px;
+}
+.lm-lightbox-count {
+  position: absolute;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+/* Radix 无障碍 Title（视觉隐藏，契约满足不碍全屏） */
+.lm-lightbox-srtitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   多图选择器（批次13④ MultiPhotoPicker.tsx）
+   封面选中态 = aria-pressed + 2px primary 边框（CoverPicker 预设网格同款交互）
+   ============================================================ */
+.lm-mpp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.lm-mpp-cell {
+  position: relative;
+}
+.lm-mpp-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+  position: relative;
+}
+.lm-mpp-thumb[aria-pressed="true"] {
+  border-color: var(--lemo-primary);
+}
+.lm-mpp-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lm-mpp-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--lemo-primary);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.lm-mpp-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+.lm-mpp-del:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+.lm-mpp-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  border: 2px dashed #c8ced8;
+  border-radius: 10px;
+  color: #6b7280;
+  font-size: 12px;
+  text-align: center;
+  padding: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.lm-mpp-add:hover {
+  border-color: var(--lemo-primary);
+  color: var(--lemo-primary);
+}
+.lm-mpp-presets {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+}
+.lm-mpp-preset {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+}
+.lm-mpp-preset[aria-pressed="true"] {
+  border-color: var(--lemo-primary);
+}
