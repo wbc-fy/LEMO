@@ -24,6 +24,7 @@ import {
   isLocalBackend,
   isServer,
   pb,
+  pbPublic,
   remoteAvailable,
   sessionHandle,
   sessionUserId,
@@ -140,7 +141,9 @@ function derivePhotoUrl(row: Row, thumb?: string): string {
   try {
     const filename = photoNames(row)[0] ?? "";
     if (!filename) return "";
-    return pb().files.getURL(row, filename, thumb ? { thumb } : undefined);
+    // 批次14：直链走 pbPublic（浏览器可达基址）——RSC 派生给 <img> 消费，
+    // 用 pb()（LEMO_PB_SERVER_URL 容器内网）会让生产图片全挂（数据面/消费面分离）
+    return pbPublic().files.getURL(row, filename, thumb ? { thumb } : undefined);
   } catch {
     return "";
   }
@@ -155,9 +158,10 @@ function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
     return photoNames(row, fieldKey).map((filename) => ({
       filename,
-      url: pb().files.getURL(row, filename, { thumb: "640x0" }),
-      urlLg: pb().files.getURL(row, filename, { thumb: "1080x0" }),
-      urlFull: pb().files.getURL(row, filename),
+      // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
+      url: pbPublic().files.getURL(row, filename, { thumb: "640x0" }),
+      urlLg: pbPublic().files.getURL(row, filename, { thumb: "1080x0" }),
+      urlFull: pbPublic().files.getURL(row, filename),
     }));
   } catch {
     return [];
@@ -175,7 +179,8 @@ function deriveAvatarUrl(rec: Row): string {
   try {
     const filename = typeof rec.avatar === "string" ? rec.avatar : "";
     if (!filename) return "";
-    return pb().files.getURL(rec, filename, { thumb: "192x192" });
+    // 批次14：头像直链同款消费面教义（RSC 页作者头像此前同样受容器内网基址影响）
+    return pbPublic().files.getURL(rec, filename, { thumb: "192x192" });
   } catch {
     return "";
   }

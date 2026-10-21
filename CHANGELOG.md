@@ -1,5 +1,20 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-21）—— 热修：生产论坛/详情页照片失联根治（RSC 文件直链数据面/消费面分离）
+
+> 缘起：用户报告「生产论坛照片刷不出来，进去后是预设的红色图片」。根因=详情页/首屏 RSC 在服务端用 `pb().files.getURL()` 派生图片直链，而 web 容器 `pb()` 基址=`LEMO_PB_SERVER_URL=http://pocketbase:8090`（容器内网名）→ HTML 里 `<img src>` 浏览器 `ENOTFOUND` → Cover onError 回落 `COVER_PRESETS[0]` 红渐变。本机 next dev 两侧地址同为 localhost 永不复现、REST 探针直打公网 IP 不经 RSC——批次13 发版闸门对此组合全盲（LESSONS §八.41）。
+
+### 改动（2 文件；单点收口——全仓浏览器消费的文件 URL 只经 core.ts 三个派生函数）
+- pocketbase.ts：新增 `pbPublic()`（恒 `apiConfig.pbUrl`=NEXT_PUBLIC_POCKETBASE_URL 浏览器可达基址，直链派生专用；getURL 纯拼接无网络无鉴权）；`remoteAvailable` 探测基址改 `pb().baseUrl`（探测与数据面同源——此前打消费面地址，生产 RSC 全靠容器→公网 hairpin 可达侥幸）
+- core.ts：`derivePhotoUrl/derivePhotoList/deriveAvatarUrl` 三处直链派生改走 `pbPublic()`——口诀**拉取走 pb()（数据面）、直链走 pbPublic()（消费面）**；受益面=帖子封面/photoFull 灯箱原图/作者头像/展柜三档图的全部 RSC 页面（/posts/[id]、首页与广场首屏、/u/[handle]）
+
+### ✅ 验证（RED→GREEN 双镜像实证；本机 compose 移位复现=生产拓扑）
+- tsc 0 错 ×2；容器内 next build 成功（宿主机 `npm run build` 因用户 dev server 占 .next 触红线1 跳过，容器构建等效编译闸门）
+- 复现环境：compose WEB_PORT=3001/PB_PORT=8091 移位（零触碰用户 :3000 dev server）+ build arg=LAN IP（对齐生产「容器与浏览器双可达」拓扑）；种子=demo REST 建帖+程序生成 800x600 纯蓝 PNG（node fetch 非 curl，§八.24 纪律）
+- **RED（git HEAD 旧代码镜像）**：详情页 HTML 两条 `/api/files/` URL 均 `http://pocketbase:8090/…`、浏览器侧 ENOTFOUND——bug 复现硬证
+- **GREEN（修复后镜像）**：HTML 层 2/2 URL=`http://<LAN-IP>:8091/…` 且 HTTP 200（640x0 thumb+原图）；CDP 6/6 全 PASS（水合 window.next/非 404/img 渲染/主机可达/naturalWidth=640 真实加载/console 0 error）
+- 收尾：种子帖删除 204、compose down、%TEMP%/lemo-repro 全删、:3001 端口空（:8091 残留为 Docker wslrelay 中继句柄非业务进程，不动）；待办=生产重部署（用户已拍板，DEPLOY_HOST 待提供）
+
 ## 未发布（2026-10-21）—— 批次13 运营体验四连修：后台全量列表 / 封禁即时踢出（双层）/ 图片数据流（thumbs+压缩+灯箱+广场真分页）/ 展柜多图
 
 > 缘起：用户四问题原话——①后台搜索下面应显示全部用户而非空白；②封禁对在线账户不起作用应马上踢出；③页面卡顿图片加载慢，压缩图片优化数据流，加查看原图；④展柜藏品只支持一张图且显示不全，应传多图+用户选封面。四项拍板（AskUserQuestion）：问题3=图片+广场真分页都做；问题4=实体+虚拟同批、上限 9 张；问题2=前端踢出+服务端拦截双层。**本批为双会话并行协作首例**（数据面/后端与本侧 UI 归主对话，展柜 UI 五件归并行会话，文件所有权自然分工，教训入 §1.5）。

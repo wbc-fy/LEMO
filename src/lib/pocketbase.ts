@@ -106,6 +106,22 @@ export function pb(): PocketBase {
 }
 
 /**
+ * 文件直链派生专用实例（批次14：数据面/消费面分离）。
+ * files.getURL 产出的 URL 是给浏览器 <img>/灯箱消费的，必须恒用「浏览器可达」
+ * 地址 = NEXT_PUBLIC_POCKETBASE_URL（apiConfig.pbUrl，构建期内联，服务端/客户端
+ * 同值）。RSC 数据拉取仍走 pb()（LEMO_PB_SERVER_URL 容器内网）——若用 pb() 派生，
+ * 服务端渲染的 HTML 里直链全是 http://pocketbase:8090/…，浏览器解析不了容器主机名
+ * → 图片全部 onError 回落预设渐变（生产论坛照片变「红色预设封面」的根因；
+ * 本机 next dev 两侧地址同为 localhost 故永不复现，批次5⑦ 遗留至今）。
+ * getURL 纯字符串拼接（无网络/无鉴权），独立内存实例即可，不与 pb() 共享会话。
+ */
+let publicClient: PocketBase | null = null;
+export function pbPublic(): PocketBase {
+  if (!publicClient) publicClient = new PocketBase(apiConfig.pbUrl);
+  return publicClient;
+}
+
+/**
  * 探测远程可用性。只缓存"可达"结果；不可达时每次都重新探测
  * （localhost 拒连是毫秒级的），这样后端晚启动也能自动切入远程模式。
  * backend=mock 恒 false，backend=pocketbase 恒 true。
@@ -115,7 +131,10 @@ export async function remoteAvailable(force = false): Promise<boolean> {
   if (apiConfig.backend === "pocketbase") return true;
   if (!force && health === true) return true;
   try {
-    const res = await fetch(`${apiConfig.pbUrl}/api/health`, { cache: "no-store" });
+    // 批次14：探测基址与数据面一致（pb().baseUrl——服务端=LEMO_PB_SERVER_URL 容器内网，
+    // 客户端=构建期公网/本机地址）。「远程可用」的定义是数据拉取可达，探测打消费面地址
+    // 在容器部署下靠公网 IP 回环可达纯属侥幸（hairpin NAT 被云商禁掉即 RSC 全落 mock）
+    const res = await fetch(`${pb().baseUrl}/api/health`, { cache: "no-store" });
     health = res.ok;
   } catch {
     health = false;
