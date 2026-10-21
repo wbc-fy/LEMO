@@ -148,9 +148,18 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 
 ### 7.3 日常更新发版
 
-本机 push → `npm run deploy -- --host root@<公网IP>`。脚本会自动 tail 两服务日志；
-**人工判读**（LESSONS §八.14：exit 0 ≠ 成功）：pocketbase 段有 `Server started at`
-且 setup.mjs 打出 `✓ 14 个业务集合齐备`/`✓ 设置注入`；web 段有 `Ready in`。
+本机 push → `npm run deploy -- --host root@<公网IP>`（可选 `--timeout-min 120` 调轮询预算）。
+脚本 v2（2026-10-21 批次12/13 发版复盘后重写，教训 §八.23/§八.33/§八.39 内建）：
+- **nohup 脱管构建**：远端构建不依赖本地 ssh 会话——本地客户端被杀（会话压缩/断网）照常推进；
+  **重跑脚本自动检测远端构建仍在跑并续接轮询**，不会重复点火；
+- **串行构建**：先 pocketbase 后 web——1.7GB 轻量机双镜像并行构建会整机饥饿假死甚至内核自重启
+  （§八.33/§八.39）；串行+层缓存实测 4.5 分钟收工。构建期轻量机可能进入饥饿窗口
+  （ping 活/ssh banner 超时/HTTP 000），脚本轮询会打印提示继续等，**别强制重启**；
+- **三查硬闸门**：完成后自动比对「容器运行镜像 id == 最新 tag 镜像 id」+ git HEAD——
+  饥饿期内核重启后 `restart: unless-stopped` 拉起旧镜像容器形成「部署成功」假象，三查 ✗ = 失败；
+- 全量日志自动拉回本地打印，**人工判读**（LESSONS §八.14：exit 0 ≠ 成功）：三查两行全 ✓、
+  pocketbase 段有 `Server started at` + 本批迁移「[migrate …] 就绪」直出
+  且 setup.mjs 打出 `✓ 14 个业务集合齐备`/`✓ 设置注入`；web 段有 `Ready in`。
 
 **上线必测闸门**（2026-10-19 首部署定型，坑源详见 LESSONS §八.22–25）：
 1. 本机（非服务器）`curl http://<公网IP>:8090/api/health` = 200；

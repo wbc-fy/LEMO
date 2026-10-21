@@ -60,3 +60,16 @@ npm run verify:3d    # = node scripts/verify-3d.mjs
 | F | 水口开关（文本 /水口标记/）+ 徽标可见 + 截图 |
 | G | 点选与步骤推进并发 ×4 |
 | H | 全程 console 清洁（IGNORE：THREE.Clock 上游弃用警告） |
+
+# gate/ —— 生产发版闸门探针骨架（每批复制改断言，2026-10-21 批次12/13 发版复盘固化）
+
+- `gate/probe-skeleton.mjs`：REST 闸门骨架——api()/fillRequired/迁移 schema 元数据断言/探针账号流程/清零 ZERO_RESIDUE 全内建，头部十条避坑清单（§八.24/29/35/36/38/40 等生产实证坑）
+- `gate/cdp-skeleton.mjs`：CDP 抽查骨架——Edge **全封闭启动参数默认带 `--disable-extensions`**（getAllPromptList 扩展噪音坑，本文件首录教训的固化落点）、raw WebSocket CDP、console 白名单按 entry.url、异常抓 exception.description、水合体检先行
+
+```bash
+# 凭据/生产地址只走环境变量（仓库绝不入生产 IP/超管凭据）：
+LEMO_BASE=http://<生产IP>:8090 LEMO_SU_EMAIL=<超管邮箱> LEMO_SU_PASS=<超管密码> node scripts/gate/probe-skeleton.mjs
+LEMO_WEB=http://<生产IP>:3000 node scripts/gate/cdp-skeleton.mjs
+```
+
+发版流程配合 `deploy.mjs` v2（nohup 脱管 + 串行构建 + 断线重跑自动续接 + 三查旧镜像假象闸门，§八.39）。
