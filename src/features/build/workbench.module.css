@@ -261,6 +261,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  /* 窄屏（390px）实测两组控件合计 444px > 366px 可用宽，速度档 1×/2×/4× 被推出视口
+     点不到；允许换行后第二组落到下一行，宽屏不触发（各控件合计 < 容器宽）。 */
+  flex-wrap: wrap;
 }
 .ctlBtn {
   min-width: 44px;
@@ -289,11 +292,14 @@
 }
 .ctlChip {
   /* 行内弹性 + 不换行：容纳"线性图标 + 文字"单行排布 */
+  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   flex: none;
   white-space: nowrap;
+  min-width: var(--lemo-touch-min); /* 短文本片（如速度档 1×）实测 36 宽，补到 §09 下限；与 .ctlBtn 同规格 */
   min-height: 36px;
   padding: 0 10px;
   border-radius: 999px;
@@ -303,6 +309,12 @@
   font-weight: 600;
   cursor: pointer;
   color: var(--lemo-text-secondary);
+}
+/* 视觉 36px 不动，热区上下各扩 4px 补足 §09 的 44px（控制条各行间距 8px，相邻热区不相交） */
+.ctlChip::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 .ctlChipActive {
   background: var(--lemo-primary-soft);

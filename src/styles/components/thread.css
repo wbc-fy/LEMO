@@ -80,12 +80,22 @@ a.lm-thread__author:hover {
 
 .lm-thread__actions button,
 .lm-thread__submeta button {
+  position: relative;
   background: none;
   border: none;
   color: var(--lemo-text-muted);
   cursor: pointer;
   font-size: 12px;
   padding: 2px 6px;
+}
+/* 触控热区（§09 ≥44）：楼层操作实测 36×23 —— 全应用最小可点目标。
+   视觉不动，伪元素上下各扩 11px（落在楼层卡 12px 内边距里，不外溢不被裁）、
+   左右各扩 4px（行内 gap 12px/10px，相邻按钮热区不相交）。 */
+.lm-thread__actions button::before,
+.lm-thread__submeta button::before {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
 }
 
 .lm-thread__actions button:hover,
@@ -161,6 +171,7 @@ a.lm-thread__author:hover {
   border: none;
   border-radius: 18px;
   padding: 10px 14px;
+  min-height: var(--lemo-touch-min); /* 实测 42px，补到 §09 下限（吸底主输入条，拇指最常点） */
   font-size: 14px;
   cursor: pointer;
 }
@@ -184,11 +195,19 @@ a.lm-thread__author:hover {
 }
 
 .lm-qreply__target button {
+  position: relative;
   background: none;
   border: none;
   color: var(--lemo-text-muted);
   font-size: 12px;
   cursor: pointer;
+}
+
+/* 「取消回复」实测热区同样偏小，伪元素撑到 §09 下限（行内左右空间充裕） */
+.lm-qreply__target button::before {
+  content: "";
+  position: absolute;
+  inset: -11px -8px;
 }
 
 .lm-qreply__row {

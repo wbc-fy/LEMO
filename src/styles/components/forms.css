@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
-  height: 40px;
+  height: 44px;
   padding: 0 var(--lemo-space-4);
   background: var(--lemo-surface);
   border-radius: var(--lemo-radius-pill); /* 小红书式白底胶囊搜索框 */
@@ -28,7 +28,7 @@
   border: none;
   outline: none;
   background: transparent;
-  font-size: var(--lemo-fs-body);
+  font-size: var(--lemo-fs-input);
 }
 .lm-search__input::placeholder {
   color: var(--lemo-text-muted);
@@ -45,7 +45,7 @@
   border: 1px solid transparent;
   border-radius: var(--lemo-radius-md);
   outline: none;
-  font-size: var(--lemo-fs-body);
+  font-size: var(--lemo-fs-input);
   transition: border-color 0.15s ease;
 }
 .lm-input:focus {
@@ -77,12 +77,27 @@
   border: 1px solid transparent;
   border-radius: var(--lemo-radius-md);
   outline: none;
-  font-size: var(--lemo-fs-body);
+  font-size: var(--lemo-fs-input);
   line-height: 1.55;
-  resize: vertical;
+  /* 触控端拖拽手柄既点不动又误触，桌面端才给 resize（见文件末覆盖段） */
+  resize: none;
 }
 .lm-textarea:focus {
   border-color: var(--lemo-primary);
   background: var(--lemo-surface);
+}
+
+/* ---------- 桌面端（≥960px）回落：输入字号维持 15px 观感、文本域可拖高 ----------
+   移动端 16px 是为挡 iOS 聚焦缩放（见 tokens.css --lemo-fs-input 注释），
+   桌面不存在该问题，且 16px 会撑宽既有表单排版，故仅在 ≥960 覆盖回 15px。 */
+@media (min-width: 960px) {
+  .lm-search__input,
+  .lm-input,
+  .lm-textarea {
+    font-size: var(--lemo-fs-body);
+  }
+  .lm-textarea {
+    resize: vertical;
+  }
 }
 
