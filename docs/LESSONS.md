@@ -353,6 +353,8 @@
 
 41. **RSC 派生的文件 URL 必须用浏览器可达基址——数据面/消费面分离**（2026-10-21 生产事故实证：论坛/详情页照片全回落红色预设渐变，本机 next dev 正常、批次13 生产闸门三绿全盲区）：症状——生产 `/posts/[id]` HTML 里 `<img src>` 是 `http://pocketbase:8090/api/files/…`，浏览器 `ENOTFOUND` → Cover onError 回落 `COVER_PRESETS[0]` 红渐变（用户主诉「预设的红色图片」）。根因——详情页/首屏是 RSC，`derivePhotoUrl/derivePhotoList/deriveAvatarUrl` 用 `pb().files.getURL()` 派生直链，而 web 容器 `pb()` 基址=`LEMO_PB_SERVER_URL`（容器内网名）——该地址**只对数据面（fetch）有效**，嵌进 HTML 交浏览器必解析失败。闸门盲区三角：本机 dev 两侧地址同为 localhost 永不复现；REST 探针直打公网 IP 不经 RSC；CDP 抽查未断言图片。对策——①pocketbase.ts 加 `pbPublic()`（恒 `apiConfig.pbUrl`=NEXT_PUBLIC_POCKETBASE_URL 构建期内联、服务端/客户端同值；getURL 纯字符串拼接无网络无鉴权，独立实例零副作用），core.ts 三派生函数统一改走——口诀：**拉取走 pb()（数据面）、直链走 pbPublic()（消费面）**；②`remoteAvailable` 探测基址顺手改 `pb().baseUrl`（与数据面同源；此前探测打消费面地址，生产 RSC 全靠容器→公网 IP hairpin 可达侥幸）；③本机复现配方=compose 移位端口（WEB_PORT=3001/PB_PORT=8091 避开 dev server）+ **build arg 必须给 LAN IP**（默认 localhost arg 容器内 RSC 健康探测不可达→恒回落 mock→详情页 404 掩盖真症状；生产 arg=公网 IP 才出真数据）。RED/GREEN 双镜像实证：旧代码 img src=pocketbase:8090 ENOTFOUND；修复后=LAN-IP thumb 640x0 HTTP 200 + CDP naturalWidth=640 + console 0 error。
 
+42. **三查 pocketbase ✗ 的另一半：`docker compose up -d` 不 recreate 服务定义未变的容器**（2026-10-21 热修发版实证）：只改 web 代码的批次，deploy.mjs 重建了双镜像，三查 web ✓ 但 pocketbase ✗（容器仍旧镜像 id、`Up 2 hours`）；重跑 `docker compose up -d pocketbase` 输出 **"Running" 原地不动**——compose v2 的 recreate 触发条件是服务配置 hash 变化，镜像 retag 但 compose.yaml 服务定义一字未改时判「已满足」。对策：三查 ✗ 收口必须 **`docker compose up -d --force-recreate <svc>`**（PB 重启秒级、数据在 volume、迁移/setup 幂等——实证 8s healthy+setup 重放 ✓ 演示账号验证过）；即便该批镜像内容零 diff 也要 recreate 维持三查不变量（run==latest 全绿才收口）。
+
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*

@@ -13,7 +13,8 @@
 - 复现环境：compose WEB_PORT=3001/PB_PORT=8091 移位（零触碰用户 :3000 dev server）+ build arg=LAN IP（对齐生产「容器与浏览器双可达」拓扑）；种子=demo REST 建帖+程序生成 800x600 纯蓝 PNG（node fetch 非 curl，§八.24 纪律）
 - **RED（git HEAD 旧代码镜像）**：详情页 HTML 两条 `/api/files/` URL 均 `http://pocketbase:8090/…`、浏览器侧 ENOTFOUND——bug 复现硬证
 - **GREEN（修复后镜像）**：HTML 层 2/2 URL=`http://<LAN-IP>:8091/…` 且 HTTP 200（640x0 thumb+原图）；CDP 6/6 全 PASS（水合 window.next/非 404/img 渲染/主机可达/naturalWidth=640 真实加载/console 0 error）
-- 收尾：种子帖删除 204、compose down、%TEMP%/lemo-repro 全删、:3001 端口空（:8091 残留为 Docker wslrelay 中继句柄非业务进程，不动）；待办=生产重部署（用户已拍板，DEPLOY_HOST 待提供）
+- 收尾：种子帖删除 204、compose down、%TEMP%/lemo-repro 全删、:3001 端口空（:8091 残留为 Docker wslrelay 中继句柄非业务进程，不动）
+- **生产发版 2026-10-21（4a8e5f8）全绿收口**：先行备份 `pre_rsc_urlfix_20261021_1926.zip` 14MB 落盘实证（容器内 node 跑 PB backups API，超管凭据读服务器 env 零回显）；**部署前生产实拍 RED**=4 条真实带图帖 12 条直链（封面 640x0 thumb+灯箱原图+作者头像 192x192）全部 `pocketbase:8090` ENOTFOUND——头像路径同病实证；deploy.mjs 脱管构建 ~4 分钟（编译 90s+类型检查过+traces）；三查 web ✓（镜像 19:29:38 构建、git HEAD=4a8e5f8）但 **pocketbase ✗=旧镜像假象重演，且 `up -d` 判 "Running" 不 recreate → `--force-recreate` 收口 8s healthy+setup 幂等重放 ✓**（LESSONS §八.42 新坑入库）；**部署后 GREEN**=直链层 12/12 host=`60.205.4.163:8090` 全 200（与 RED 12/12 全挂完全对称）+ **生产 CDP 9/9 ALL PASS**（首页/详情页水合 window.next、img 主机=公网 IP、naturalWidth>0 真实加载、作者头像直链消费面同款、photoFull「点击首图可查看原图」提示存在、双页 console 0 error）；探针全程只读零残留、临时脚本 %TEMP%/lemo-prod-gate 全删
 
 ## 未发布（2026-10-21）—— 批次13 运营体验四连修：后台全量列表 / 封禁即时踢出（双层）/ 图片数据流（thumbs+压缩+灯箱+广场真分页）/ 展柜多图
 
