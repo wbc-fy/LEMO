@@ -340,6 +340,10 @@
 
 38. **PATCH 改密码必须 password+passwordConfirm 配对**（批次13 本地测试重置运营管理员密码踩）：超管持 `/_/` token `PATCH /api/collections/users/records/<id>` 只传 `{"password":"X"}` → **400 `{"passwordConfirm":{"code":"validation_required"}}`**——PB v0.40 对 password 字段的写入校验与注册同款要求配对确认字段，超管身份不豁免。对策：任何 API 改密（users 行、_superusers 行、探针造数重置密码）body 一律 `{"password":"X","passwordConfirm":"X"}` 成对；`/_/` 后台 UI 表单天然双框所以人工操作感知不到，纯 REST 脚本才会踩。
 
+39. **§八.33 饥饿升级形态：内核自重启 + 旧镜像自启 =「部署成功」假象**（2026-10-21 批次12+13 发版实证）：双镜像并行构建（pocketbase+web 同时 build）把 1.7GB 轻量机饿死 ~60 分钟，本次**未自愈而是内核自重启**（恢复后 `uptime`=2min 实证；批次9 是 50 分钟自愈不重启）。重启后 `restart: unless-stopped` 自动拉起**旧镜像**容器——git 已是新代码、pocketbase 新镜像已建成但未 recreate，双端口 200 也全是旧版本在服务。对策：①饥饿恢复后必查三件套 `docker images CreatedSince` + `docker ps` 容器所用镜像 id/创建时间 + `git log`，确认「新代码真在跑」再进闸门；②重跑构建必 **nohup 脱管**（§八.23）——本地 ssh 客户端被会话压缩杀掉也不影响远端构建；③重跑时单镜像+层缓存（pocketbase 全命中、deps CACHED、编译 74s）**4.5 分钟平滑零饥饿**——首跑饿死根因是双镜像并行吃爆内存，非 next build 本身。
+
+40. **生产闸门探针三坑全是旧坑重踩：新脚本动笔前先重读旧文档**（2026-10-21 发版实证）：① `/api/collections/_migrations/records` 超管也 404「Missing collection context」——**§八.29 早已记录 _migrations 不开放 REST**，凭记忆又写一遍；迁移证据改用**集合 schema 元数据断言**（`/api/collections/<name>` 的 fields/indexes——迁移落库效果即 schema 本身）+ 容器日志与迁移执行顺序旁证；② PATCH 写 date 字段 `"2099-01-01 00:00:00"` 回读被 PB 归一化为 `"2099-01-01 00:00:00.000Z"`（补毫秒+Z）——**date 断言禁严格相等**，用 startsWith/解析比较（六连③自我解封假 FAIL，guard 回滚本身正确=isBanned 仍 true+后续 create 400 旁证）；③ CDP 临时脚本漏 `--disable-extensions` → `getAllPromptList` 第三方扩展 content script 噪音**复发**（scripts/README.md 2026-10-18 已白纸黑字记录该坑与对策）——写 CDP 临时脚本**默认带全封闭参数**（干净 profile+--disable-extensions）。
+
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*
