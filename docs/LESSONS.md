@@ -45,6 +45,13 @@
 - **症状**（批次13 双会话实证）：上一会话中断后 ① next start/serve 成孤儿子进程（shell 死子存活——随时可能被系统清理回收，验证中途 ECONNREFUSED/页面全灭）；② %TEMP% 上午的脚本被清理策略清掉（node 报 MODULE_NOT_FOUND）；③ **数据库已被并行会话终清**（b13 账号/帖全没了、users 只剩 3 个——初判误为「数据回滚事故」，实为对方会话的正常收尾）；④ next build 尾段 ENOENT（nft.json）→ BUILD_ID 缺失 = 陈旧 .next 崩溃残留（§1.5 互污之外的第三形态：残留污染）
 - **对策**：恢复会话开工前必盘点四件——端口监听者身份（netstat+CIM CommandLine）/ 临时脚本存在性（ls %TEMP%）/ DB 数据面（关键集合 total 快查）/ git status；seed 与 cleanup 脚本一律幂等可重跑（撞 UNIQUE 复用既有行）；build 失败先 `rm -rf .next` 全量重建再定性
 
+### 1.7 会话 token 消耗纪律（2026-10-21 发版自查实证，五条全是本轮真实浪费）
+- **① 转录/任务输出文件是 JSONL**：每行=完整对话 JSON（含 thinking/工具结果全文），裸 `grep -B/-A` 命中 2 行即吐 ~15k 纯噪音——必用 `grep -o` 只取匹配段或先 `cut -c1-200` 截行宽
+- **② 长输出命令必 `tee` 落盘再 tail**：探针首跑直接 `| tail -60` 截丢前段 FAIL → 71 项生产探针全量重跑+探针账号再建删一轮；`| tee file | tail` 一个词省一整轮
+- **③ commit message 首行短标题（≤50字）+空行+body**：巨型单行 message 被 gitStatus/`--oneline` 每会话全文回显反复重读（已同步 CLAUDE.md）
+- **④ Windows 身份杀进程/内联转义脚本直接 Write 落盘 .ps1/.mjs**：bash 双引号内联 PowerShell 吞 `$_`（§八.33⑤ 重踩）、node -e 转义炸各浪费一轮——「临时脚本一律 Write 落盘」纪律覆盖所有内联场景
+- **⑤ 一批次一会话 + 计划完成即截断 plan 文件**：长会话多次 compact 每次 ~10k 摘要且上下文只增不减；已执行完的 plan 文件每轮全文注入 ~12k——完成后截断为存档指针（保留未尽事项），细节已在 CHANGELOG/commit 不会丢
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）

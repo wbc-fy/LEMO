@@ -31,3 +31,6 @@ backend/*
 !backend/Dockerfile
 !backend/entrypoint.sh
 backend/pb_data/
+
+# Claude Code 个人本地配置（skill 裁剪等，不入库）
+.claude/settings.local.json

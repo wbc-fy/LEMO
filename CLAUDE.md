@@ -9,6 +9,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
   - 动手前读相关小节（环境/构建 → §一，浏览器验证 → §二，表单/zod → §三，加字段 → §四 checklist）
   - **踩到新坑，解决后当场追加条目**（症状 → 根因 → 对策，≤10 行）；高频致命坑同步一句摘要到本文件
 - 迭代成果记 `CHANGELOG.md` 顶部小节；`package.json` 版本号不动
+- **commit message 首行短标题（≤50字）+ 空行 + 详细 body**：巨型单行 message 会被 `git log --oneline`/会话 gitStatus 全文回显，每会话反复重读数 k token（2026-10-21 token 自查实证）；细节进 body 或 CHANGELOG
 - **多 Agent 并行分发走 `docs/PARALLEL.md`**：三段式（分工契约 → 主干先行串行 → 并行分支 → 主对话单点收口）；按**文件所有权**切分而非按任务；agent 只许 `tsc --noEmit`，build/CDP/serve/杀进程/LESSONS/CHANGELOG/commit 全归主对话（.next 与端口独占，§二.3）
 
 ## 高频红线（详见 LESSONS.md 对应章节）
