@@ -40,8 +40,8 @@ import type { Row } from "./core";
 const PHOTO_GRADIENT: [string, string] = ["#e6eaf0", "#f2f5f8"];
 
 function withPostPhoto(row: Row, parsed: Post): Post {
-  // 批次13③：列表/详情统一 640x0 缩略档（迁移 1793046400；NoteCard 瀑布流与详情
-  // 大图同一 Post 对象只带一档 url，「查看原图」需求由 photoFull + Lightbox 承接）
+  // 批次13③：列表 640x0 缩略档（迁移 1793046400）；批次14：详情单图大图改吃
+  // 1080x0 详情档 photoLg（640x0 大屏偏糊），「查看原图」仍由 photoFull + Lightbox 承接
   const url = derivePhotoUrl(row, "640x0");
   if (!url) return parsed;
   const covers = parsed.covers.length ? parsed.covers : [{ gradient: PHOTO_GRADIENT }];
@@ -49,6 +49,7 @@ function withPostPhoto(row: Row, parsed: Post): Post {
     ...parsed,
     covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)),
     photoFull: derivePhotoUrl(row), // 原图直链（灯箱消费；派生不入库）
+    photoLg: derivePhotoUrl(row, "1080x0"), // 详情档（批次14；派生不入库）
   };
 }
 

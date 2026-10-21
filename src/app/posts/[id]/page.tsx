@@ -73,9 +73,9 @@ export default async function PostPage({ params }: Props) {
           </div>
         </div>
 
-        {/* 图片区（批次13③：旧注释「正式版按可见尺寸请求压缩图并懒加载」兑现——
-            640x0 缩略档 + Cover 懒加载 + 点击首图灯箱查看原图，客户端岛 PostGallery） */}
-        <PostGallery covers={post.covers ?? []} photoFull={post.photoFull} />
+        {/* 图片区（批次13③ 建立；批次14 贴吧式整改：单图自适应比例限高完整显示 +
+            1080x0 详情档 + YARL 灯箱缩放/滑动，客户端岛 PostGallery） */}
+        <PostGallery covers={post.covers ?? []} photoFull={post.photoFull} photoLg={post.photoLg} />
 
         {/* 正文摘要 */}
         {post.excerpt ? (

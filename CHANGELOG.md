@@ -1,5 +1,24 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-21）—— 批次14 贴吧式图片整改：YARL 灯箱引擎 + 详情限高自适应 + 1080x0 详情档进帖域
+
+> 缘起：用户主诉「展柜的图片打开看不全，帖子进去也看不全」，要求按贴吧式优化图片逻辑、优先适配开源框架；AskUserQuestion 拍板 **yet-another-react-lightbox v3.32.2**（peerDeps 显式含 React ^19、零依赖 ~35KB、Zoom/Counter 插件齐全；换壳不换接口）。三根因实锤：①帖子详情单图钉死 16-9 + Cover 默认 object-fit:cover → 竖图上下裁切；②展柜抽屉主图 16-9 contain → 竖图钉在比例框内两侧大留白「又小又不全」；③自研灯箱无缩放无触摸滑动 + 帖域只喂 640x0 缩略档（大屏偏糊）。**双会话并行冲突实录**：两会话未按 PARALLEL.md 契约分工、互写对方文件（数据链 + Cover 变体 + 两消费方 + Lightbox 终版修复均出现过并发写入），用户两次裁决后由主对话独占收口——审查采纳并行会话写入（内容与技术诊断一致）、重跑全部闸门以收口实跑为准（LESSONS §八.45）。
+
+### 改动
+- **Lightbox.tsx 引擎替换**（对外 props 接口不变 open/onClose/images/index/onIndexChange/alt，消费方零改动）：外壳保留 Radix Dialog（叠在 Sheet 之上时焦点栈/Esc/滚动锁语义原生正确），YARL 经 `portal.root` 挂进 Dialog.Content 内部；plugins=[Zoom,Counter]、closeOnBackdropClick/closeOnPullDown、单图隐藏左右箭头、labels 中文化（放大/缩小/上一张/下一张）；src 一律喂原图（photoFull/urlFull，「灯箱=全站唯一原图出口」doctrine 不变）
+- **⚠️ 挂载点反模式热修**（主对话 CDP dbg 抓到的生产构建实锤：Content 内 boxRef div 为空、零异常）：初版 `useRef+useEffect` 「第二帧读 .current」条件挂载在生产构建**永不触发重渲** → 灯箱空壳（Dialog 开、div 在、YARL 不渲、零异常）；并行会话被终止前最后写入 **callback ref → state** 修复（`<div ref={setBox}/>`，commit 即 setState 必重渲），主对话审查采纳后重跑闸门 26/26 全绿（LESSONS §八.44 新坑入库）
+- **Cover.tsx 限高自适应变体**：新增 opt-in `maxHeight` prop——解除固定比例，容器 height:auto+maxHeight+minHeight(120 防跳动)+flex 居中，img 静态流内 max-width/max-height 双封顶按原始比例完整显示，渐变底留作 letterbox；默认路径（ratio+fit）零 diff，~25 个既有消费点不动
+- **数据链 photoLg**（§四 checklist 精简版：读取端派生字段不入库，photoFull 同款先例）：types.ts `Post.photoLg?` → posts.ts `withPostPhoto` 派生 `derivePhotoUrl(row,"1080x0")` → posts/[id]/page.tsx 传参 → PostGallery 单图消费（640x0 大屏偏糊根治）；列表/卡片仍吃 640x0 不动（三档教义：列表 640/详情 1080/灯箱原图）
+- **PostGallery.tsx**：单图=Cover maxHeight 变体 `min(75vh,640px)`+1080x0 档（竖图完整显示不裁）；多图 grid 保持 1-1 裁切缩略（贴吧九宫格同款）；提示文案区分单图/首图
+- **ModelDetailSheet.tsx**：主图 `maxHeight="min(46vh,420px)"`（替换 16-9 contain）；缩略条/灯箱多图共享索引不变
+- **lightbox.css**：删自研版 mask/img/nav/count 段；YARL 背板色对齐旧 mask（--yarl__color_backdrop），`.yarl__portal` z-index 钉 96——层序 doctrine 可读：Sheet(90/91) < Lightbox(96) < Toast(100)（portal 被 Content 堆叠上下文 confine 不会真压 Toast）；.lm-mpp-* 多图选择器段保留
+
+### ✅ 验证（闸门全绿：tsc 0 错 → build EXIT=0 → CDP 收口实跑 26/26）
+- CDP 双场景（本地 next start :3000 + PB :8090，全封闭参数+水合体检先行+demo 一键登录）：**A 帖子详情 12/12**——竖图 1349×2100 详情渲染 ratio=0.642=自然比例完整不裁（旧版 16-9 cover 会得 1.778 裁切比）、img src 含 thumb=1080x0 详情档、高度封顶 rh=640、灯箱喂原图（无 thumb=）、Zoom「放大」按钮存在、单图无左右箭头、Esc 关灯箱页面仍在、console 0 error；**B 展柜抽屉+灯箱叠层 11/11**——抽屉主图 1080x0+ratio 0.642 不裁不留宽框、缩略条 2 张、抽屉之上灯箱开、下一张箭头、Counter 切至 2 / 2、**Esc 只关灯箱抽屉保留**（Radix 焦点栈重点回归项，防空过断言以灯箱确实开过为前提）、再 Esc 关抽屉、console 0 error
+- YARL 挂载断言选择器实证：真实 DOM 标志是 `.yarl__portal`（Portal createPortal 根节点）——`.yarl__container` 只是 CSS 变量前缀、DOM 中不存在，探针选错类名会把「已挂载」误判成「空壳」（LESSONS §八.45）
+- 造数踩坑全录 LESSONS §八.43（REST 直造行缺应用层快照 → parseRow null → 静默 404/空列表；同 legacyId 旧坏行劫持 getFirstListItem；authorId="" 行 demo 删不动要超管；FormData 同键多文件必须 append 多次）
+- 收尾：测试行删除 204×2 + ZERO_RESIDUE 三查（legacyId/标题模糊双 filter 全 0）；next start/pocketbase 按身份纪律杀（CommandLine 核对）、端口复查空；%TEMP% 脚本/profile/测试图/凭据快照全删
+
 ## 未发布（2026-10-21）—— 热修：生产论坛/详情页照片失联根治（RSC 文件直链数据面/消费面分离）
 
 > 缘起：用户报告「生产论坛照片刷不出来，进去后是预设的红色图片」。根因=详情页/首屏 RSC 在服务端用 `pb().files.getURL()` 派生图片直链，而 web 容器 `pb()` 基址=`LEMO_PB_SERVER_URL=http://pocketbase:8090`（容器内网名）→ HTML 里 `<img src>` 浏览器 `ENOTFOUND` → Cover onError 回落 `COVER_PRESETS[0]` 红渐变。本机 next dev 两侧地址同为 localhost 永不复现、REST 探针直打公网 IP 不经 RSC——批次13 发版闸门对此组合全盲（LESSONS §八.41）。

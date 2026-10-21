@@ -7,8 +7,9 @@
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  *
  * 批次13④ 多图展示（「图片显示不全」根治 + 多图浏览）：
- * - 主图 16-9 **fit=contain**（旧版 objectFit:cover 竖图上下裁切是用户主诉根因②；
- *   contain 完整显示不裁，渐变底天然留边）；
+ * - 主图**限高自适应完整显示**（批次14 贴吧式整改：旧版 16-9 fit=contain 竖图虽不裁
+ *   但被钉死比例框内、两侧大留白又小又「看不全」——maxHeight 变体解除固定比例，
+ *   容器高度随图片内容封顶 min(46vh,420px)，渐变底留作 letterbox）；
  * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
  *   640x0 小图；单图/无图不渲染缩略条；
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
@@ -82,10 +83,9 @@ export default function ModelDetailSheet({
         <div className="lm-col" style={{ gap: 12 }}>
           <Cover
             cover={mainCover}
-            ratio="16-9"
             emojiSize={52}
             rounded
-            fit="contain"
+            maxHeight="min(46vh, 420px)"
             onClick={main ? () => setLightboxOpen(true) : undefined}
           />
           {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
@@ -124,7 +124,7 @@ export default function ModelDetailSheet({
           ) : null}
           {main ? (
             <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-              点击大图查看原图{photos.length > 1 ? `（第 ${safeIdx + 1} / ${photos.length} 张，缩略图可切换）` : ""}
+              点击大图查看原图（双击缩放{photos.length > 1 ? `，第 ${safeIdx + 1} / ${photos.length} 张，缩略图可切换` : ""}）
             </p>
           ) : null}
           <div>

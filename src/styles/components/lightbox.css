@@ -1,85 +1,24 @@
 /* ============================================================
-   Lightbox 全屏原图查看器（批次13③：「查看原图」）
+   Lightbox 全屏原图查看器（批次13③创建；批次14 引擎换 yet-another-react-lightbox）
    层序：Sheet(90/91) < Lightbox(95/96) < Toast(100)——
    详情抽屉之上开灯箱、错误 toast 不被灯箱压住；
-   Esc 由 Radix DismissableLayer 栈只关最顶层（灯箱），抽屉保留。
+   Esc 由 Radix DismissableLayer 栈只关最顶层（灯箱），抽屉保留
+   （外壳仍 Radix Dialog，YARL 经 portal.root 挂进 Content 内）。
+   自研版 mask/img/nav/count/close 规则随引擎替换删除；YARL 自带
+   fade 动画、滑动切换、缩放与工具条，此处只做 token 对齐。
    ============================================================ */
-.lm-lightbox-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  background: rgba(8, 10, 14, 0.94);
-  animation: lm-fade-in 0.18s ease;
-}
 .lm-lightbox-content {
   position: fixed;
   inset: 0;
   z-index: 96;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   outline: none;
+  /* YARL 背板色对齐旧自研 mask；CSS 变量经 portal div 继承到 .yarl__container */
+  --yarl__color_backdrop: rgba(8, 10, 14, 0.94);
 }
-.lm-lightbox-img {
-  max-width: 100vw;
-  max-height: 100vh;
-  max-height: 100dvh; /* 移动浏览器地址栏收展不遮图（vh 之后声明覆盖） */
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-.lm-lightbox-close,
-.lm-lightbox-nav {
-  position: absolute;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.lm-lightbox-close:hover,
-.lm-lightbox-nav:hover {
-  background: rgba(255, 255, 255, 0.26);
-}
-.lm-lightbox-close {
-  top: calc(12px + env(safe-area-inset-top));
-  right: 12px;
-}
-.lm-lightbox-nav {
-  top: 50%;
-  transform: translateY(-50%);
-}
-.lm-lightbox-nav--prev {
-  left: 12px;
-}
-.lm-lightbox-nav--next {
-  right: 12px;
-}
-.lm-lightbox-count {
-  position: absolute;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 13px;
-  background: rgba(0, 0, 0, 0.45);
-  padding: 4px 12px;
-  border-radius: 999px;
-}
-
-/* Radix 无障碍 Title（视觉隐藏，契约满足不碍全屏） */
-.lm-lightbox-srtitle {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+/* YARL portal 虽 fixed + 默认 z-index 9999，但被 Content(z96) 堆叠上下文 confine，
+   不会压 Toast(100)；显式钉回 96 仅为层序 doctrine 可读（见本文件头注释） */
+.lm-lightbox-content .yarl__portal {
+  z-index: 96;
 }
 
 /* ============================================================
