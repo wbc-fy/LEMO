@@ -83,6 +83,12 @@
 - 两处返回点（`!ready || !user` 与 `!data`）统一改用它；`SkeletonRows` 在本文件不再引用
 - **✅ 实测**：SSR 首帧 HTML 现在含 `lm-card lm-card--pad` × 1、`lm-chip-row` × 1、`lm-grid-cabinet` × 1（此前只有 6 条列表骨架、`lm-grid-cabinet` 为 0）；正文态头卡高 128、网格首块 y 324、页高 1051 与骨架同结构；`npx tsc --noEmit` 通过
 
+### ⑬发版提速基建：`.dockerignore` 收口构建上下文（纯文档/钩子批次回分钟级）
+- web 镜像 `Dockerfile:34` 是 `COPY . .`，build 层缓存键 = 整个上下文内容哈希；原 ignore 没排 `docs/ *.md scripts/ backend/`，改一行 LESSONS 或一个 pb_hook 都会触发 2C2G 上 ~24 分钟全量 `next build`——"5 分钟 vs 25 分钟"的跳变就是这个，不是机器状态
+- 补 `docs/ scripts/ .qoder/ .claude/ *.md **/*.md`；四条 backend 细规则收成 `backend/`（pocketbase 镜像上下文是 `./backend`，不吃根 ignore，互不影响；web 镜像本就不需要 backend）
+- **已知代价**：本 commit 之后的第一次部署仍付一次全量重建（层哈希变了），从第二次起纯文档/钩子批次才吃全 CACHED
+- 不触发运行时行为变化，**本 commit 不需要发版**；坑档 LESSONS §1.8
+
 ## 未发布（2026-10-22）—— P0-3 计数写路径原子化 + P0-2 闸门绕过修复 + R2 冷备 + entrypoint 凭据守卫
 
 > 缘起：P0 清单收口。四件事同批做掉——① 钩子里 `getInt()+1 → save` 的读-改-写会丢更新（原清单标注"高紧迫/低难度"）；② 复核 P0-2 已上线代码时发现闸门是**客户端自愿**的；③ 3-2-1 备份缺第二介质；④ `.env` 被拼行时超管密码会被 PocketBase 回显进容器日志。

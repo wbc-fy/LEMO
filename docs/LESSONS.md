@@ -52,6 +52,12 @@
 - **④ Windows 身份杀进程/内联转义脚本直接 Write 落盘 .ps1/.mjs**：bash 双引号内联 PowerShell 吞 `$_`（§八.33⑤ 重踩）、node -e 转义炸各浪费一轮——「临时脚本一律 Write 落盘」纪律覆盖所有内联场景
 - **⑤ 一批次一会话 + 计划完成即截断 plan 文件**：长会话多次 compact 每次 ~10k 摘要且上下文只增不减；已执行完的 plan 文件每轮全文注入 ~12k——完成后截断为存档指针（保留未尽事项），细节已在 CHANGELOG/commit 不会丢
 
+### 1.8 web 镜像重建范围由 `.dockerignore` 决定，不是由"改没改 src"决定（2026-10-23）
+- **症状**：发版耗时在"5 分钟"与"25 分钟"之间无规律跳变，误以为机器状态问题
+- **根因**：web 镜像 `Dockerfile:34` 是 `COPY . .`——build 层缓存键 = **整个构建上下文的内容哈希**。原 `.dockerignore` 没排 `docs/`、`*.md`、`scripts/`、`backend/`，于是改一行 LESSONS、改一个 pb_hook 都让 `COPY . .` 失效 → 2C2G 上重跑 ~24 分钟 `next build`；只有"上下文一个字节都没变"的提交才吃到全 CACHED 的分钟级
+- **对策**：`.dockerignore` 补 `docs/ scripts/ .qoder/ .claude/ *.md **/*.md`，并把四条 backend 细规则收成 `backend/`（pocketbase 镜像上下文是 `./backend`，不吃根 ignore，互不影响）。**注意**：改 ignore 后的第一次部署仍要付一次全量重建（层哈希变了），之后纯文档/钩子批次才回分钟级
+- **判定口径**：怀疑"为什么这次构建慢"先 `git show --stat <commit>` 看动了哪些路径，再对照 `.dockerignore`；别先怀疑饥饿（§八.33 的特征是 ssh/HTTP 全 000）
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）

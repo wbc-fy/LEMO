@@ -7,10 +7,9 @@ out
 .gitignore
 
 # 本地后端产物：容器内 PocketBase 由 backend/Dockerfile 从官方 release 下载 linux 版
-backend/pb_data
-backend/*.exe
-backend/*.zip
-backend/pocketbase
+# backend/ 整体不进 web 镜像构建上下文：pocketbase 镜像的上下文是 ./backend（不吃根 .dockerignore），
+# 而钩子/迁移改动不该触发 web 的 2C2G 全量 next build（§八.33）
+backend/
 
 # 浏览器验证临时数据（含隐私）
 .shots
@@ -24,3 +23,12 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 claude-*.md
+# 文档/本机工具/编辑器配置不进构建上下文：web 镜像 Dockerfile 是 `COPY . .`（第 34 行），
+# 上下文里任何未忽略文件变动都会让 build 层失效 → 2C2G 上重跑 ~24 分钟 next build。
+# 改一行 LESSONS / 动 deploy.mjs 不该付这个代价；纯文档批次因此回到层缓存分钟级
+docs/
+scripts/
+.qoder/
+.claude/
+*.md
+**/*.md
