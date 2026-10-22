@@ -89,6 +89,12 @@
 - **已知代价**：本 commit 之后的第一次部署仍付一次全量重建（层哈希变了），从第二次起纯文档/钩子批次才吃全 CACHED
 - 不触发运行时行为变化，**本 commit 不需要发版**；坑档 LESSONS §1.8
 
+### ⑭发版链路 v3：web 镜像外运（本地构建 → gzip 过 ssh → 服务器 load），服务器不再编译
+- `deploy.mjs` 默认改外运：本地分钟级 `next build` 替代服务器 24min；链路 = 本地 `docker build`（`NEXT_PUBLIC_*` 三键从服务器 `.env` 现取，构建期内联必须同源）→ `docker save | gzip -1 | ssh "gunzip | docker load"` → 服务器只 `build pocketbase` + `up -d` + 三查
+- 前置硬校验三条（任一不过退出，不静默回退）：工作区干净、`HEAD == origin/main`、本地 Docker daemon 在跑；`--server-build` 显式回退旧路径
+- nohup 脱管 / 续接轮询 / 三查 / DEPLOY_EXIT 码全保留；服务器侧新增 `DEPLOY_EXIT=96` = 外运镜像未落到服务器
+- DEPLOY.md §7.3 升 v3 口径；LESSONS §1.9 记两条坑：compose web 无 `image:` 键 → 隐式名 `lemo-web`，本地 tag 必须同名；Docker Desktop 进程起 ≠ 引擎就绪
+
 ## 未发布（2026-10-22）—— P0-3 计数写路径原子化 + P0-2 闸门绕过修复 + R2 冷备 + entrypoint 凭据守卫
 
 > 缘起：P0 清单收口。四件事同批做掉——① 钩子里 `getInt()+1 → save` 的读-改-写会丢更新（原清单标注"高紧迫/低难度"）；② 复核 P0-2 已上线代码时发现闸门是**客户端自愿**的；③ 3-2-1 备份缺第二介质；④ `.env` 被拼行时超管密码会被 PocketBase 回显进容器日志。

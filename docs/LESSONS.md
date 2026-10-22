@@ -58,6 +58,13 @@
 - **对策**：`.dockerignore` 补 `docs/ scripts/ .qoder/ .claude/ *.md **/*.md`，并把四条 backend 细规则收成 `backend/`（pocketbase 镜像上下文是 `./backend`，不吃根 ignore，互不影响）。**注意**：改 ignore 后的第一次部署仍要付一次全量重建（层哈希变了），之后纯文档/钩子批次才回分钟级
 - **判定口径**：怀疑"为什么这次构建慢"先 `git show --stat <commit>` 看动了哪些路径，再对照 `.dockerignore`；别先怀疑饥饿（§八.33 的特征是 ssh/HTTP 全 000）
 
+### 1.9 web 镜像外运：本地构建 + save/load，服务器不再编译（2026-10-23 定稿，deploy.mjs v3）
+- **动机**：编译成本花在强机器上——2C2G 上 `next build` 24.1min（本会话日志实测），本机分钟级；服务器只搬运结果 + 起容器
+- **链路**：本地 `docker build`（`NEXT_PUBLIC_*` 三键从服务器 `.env` 现取——构建期内联进 bundle，值必须同源；只取这三个公开键，密钥不过脚本）→ `docker save | gzip -1 | ssh "gunzip | docker load"` → 服务器 `build pocketbase` + `up -d` + 三查；`--server-build` 一键回退旧路径
+- **安全阀**：外运前置硬校验 = 工作区干净 + `HEAD == origin/main` + 本地 daemon 在跑，任一不过直接退出——否则镜像可能装进未推送代码
+- **坑①**：compose 的 web 服务**没有 `image:` 键**，镜像名是隐式 `<项目名>-<服务名>`（/opt/lemo → `lemo-web`）——本地 build 必须 `-t lemo-web:latest`，名字错了服务器 `up -d` 会当镜像缺失去自建，外运白做
+- **坑②**：Windows 上 Docker Desktop 进程起来 ≠ 引擎就绪（`docker version` 的 Server 段空着能持续一两分钟），脚本前置探测要报"启动 Docker Desktop 或 --server-build"而不是静默回退
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）

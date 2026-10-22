@@ -8,11 +8,17 @@
  *
  * 用法：
  *   node scripts/deploy.mjs --init --host root@1.2.3.4   # 首次：clone + 生成 .env 待填
- *   node scripts/deploy.mjs --host root@1.2.3.4          # 日常：脱管构建 + 轮询 + 三查
+ *   node scripts/deploy.mjs --host root@1.2.3.4          # 日常：本地构镜像外运 + 脱管 up + 轮询 + 三查
+ *   node scripts/deploy.mjs --host root@1.2.3.4 --server-build   # 回退：服务器自构建（2C2G ~24min）
  *   （--host 也可用环境变量 DEPLOY_HOST；--dir 覆盖远程目录，默认 /opt/lemo；
  *     --timeout-min 覆盖轮询预算，默认 90 分钟）
  *
  * 设计约束（LESSONS §八.14/§八.23/§八.33/§八.39 教训直接内建）：
+ *   - **镜像外运（2026-10-23 定稿）**：web 镜像默认本地构建后 `docker save | gzip | ssh | docker load`，
+ *     服务器不再跑 next build（2C2G 上 ~24min，是发版全部成本）；前置硬校验 = 工作区干净 +
+ *     HEAD == origin/main（镜像必须等于已推送的 commit）；NEXT_PUBLIC_* 从服务器 .env 现取
+ *     （构建期内联进 bundle，值必须同源）；pocketbase 镜像仍在服务器构建（上下文小、秒级）；
+ *     `--server-build` 一键回退旧路径
  *   - docker CLI 存在 ≠ daemon 在跑；compose build 连接失败也可能 exit 0
  *     → 部署后**必须 tail 日志找 Built/ERROR**，本脚本自动做并给出判读（§八.14）；
  *   - **nohup 脱管**：远端构建不依赖本地 ssh 会话存活——本地客户端被杀（会话压缩/
@@ -40,6 +46,7 @@ const getArg = (name) => {
 const HOST = getArg("host") || process.env.DEPLOY_HOST || "";
 const DIR = getArg("dir") || "/opt/lemo";
 const INIT = args.includes("--init");
+const SERVER_BUILD = args.includes("--server-build");
 const TIMEOUT_MIN = Number(getArg("timeout-min") || 90);
 const RUN_ID = String(Date.now());
 const RLOG = "/tmp/lemo_deploy.log";
@@ -97,6 +104,81 @@ if (INIT) {
   process.exit(0);
 }
 
+/* ---------- 镜像外运（默认路径）：本地构建 web → gzip 过 ssh → 服务器 docker load ----------
+ * 为什么：2C2G 上 `next build` 实测 ~24min，是发版的全部成本；本地分钟级编译，
+ *   服务器只做 load + up -d + 三查（LESSONS §1.8/§1.9）。
+ * NEXT_PUBLIC_* 是构建期内联进 bundle 的（Dockerfile 头注），必须与服务器 .env 同值，
+ *   故只从服务器 .env 取这三个 NEXT_PUBLIC_ 键——它们本就内联进每个访客的 JS，属公开值；
+ *   TURNSTILE_SECRET 等服务端密钥不进镜像、不过本脚本（运行时由 compose environment 注入）。
+ * 安全阀：工作区必须干净且 HEAD == origin/main，杜绝把未提交/未推送代码装进镜像。
+ * 回退：--server-build 恢复旧路径（服务器自构建，24min 那种）。 */
+let webShipped = false;
+if (!INIT && !SERVER_BUILD) {
+  const gitOut = (a) => spawnSync("git", a, { encoding: "utf8", shell: false }).stdout.trim();
+  spawnSync("git", ["fetch", "origin", "--quiet"], { shell: false, stdio: "ignore" });
+  const dirty = gitOut(["status", "--porcelain"]);
+  const head = gitOut(["rev-parse", "HEAD"]);
+  const originHead = gitOut(["rev-parse", "origin/main"]);
+  if (dirty) {
+    console.error("✗ 外运前置：工作区有未提交改动——镜像必须等于已推送的 commit。先 commit/push，或 --server-build");
+    process.exit(2);
+  }
+  if (head !== originHead) {
+    console.error(`✗ 外运前置：HEAD(${head.slice(0, 7)}) != origin/main(${originHead.slice(0, 7)})。先 push，或 --server-build`);
+    process.exit(2);
+  }
+  const dv = spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { encoding: "utf8", shell: false });
+  if (!dv.stdout || !dv.stdout.trim()) {
+    console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
+    process.exit(2);
+  }
+  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY)=' ${DIR}/.env; echo __SSH_OK__`, 30000);
+  if (!envOut) {
+    console.error("✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 不可达）；--server-build 可绕过");
+    process.exit(2);
+  }
+  const pub = {};
+  for (const line of envOut.split("\n")) {
+    const m = line.match(/^(NEXT_PUBLIC_[A-Z_]+)=(.*)$/);
+    if (m) pub[m[1]] = m[2].trim();
+  }
+  if (!pub.NEXT_PUBLIC_POCKETBASE_URL) {
+    console.error("✗ 服务器 .env 缺 NEXT_PUBLIC_POCKETBASE_URL——构建期内联值不能靠猜，中止");
+    process.exit(2);
+  }
+  console.log(`· 外运构建参数键：${Object.keys(pub).join(", ")}（值不打印；NEXT_PUBLIC_* 本就内联进访客 JS）`);
+  const tb = Date.now();
+  const b = spawnSync(
+    "docker",
+    [
+      "build",
+      "--build-arg", `NEXT_PUBLIC_POCKETBASE_URL=${pub.NEXT_PUBLIC_POCKETBASE_URL}`,
+      "--build-arg", `NEXT_PUBLIC_LEMO_BACKEND=${pub.NEXT_PUBLIC_LEMO_BACKEND || "auto"}`,
+      "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
+      "-t", "lemo-web:latest",
+      ".",
+    ],
+    { stdio: "inherit", shell: false },
+  );
+  if (b.status !== 0) {
+    console.error("✗ 本地 docker build 失败（看上面 BuildKit 输出）");
+    process.exit(3);
+  }
+  console.log(`✓ 本地构建完成（${((Date.now() - tb) / 60000).toFixed(1)}min），gzip -1 过 ssh 传输中…`);
+  const ts = Date.now();
+  const ship = spawnSync(
+    "bash",
+    ["-c", `docker save lemo-web:latest | gzip -1 | ssh -o BatchMode=yes ${HOST} "gunzip | docker load"`],
+    { stdio: "inherit", shell: false },
+  );
+  if (ship.status !== 0) {
+    console.error("✗ 镜像传输或服务器 load 失败");
+    process.exit(4);
+  }
+  console.log(`✓ 镜像已 load 到服务器（${((Date.now() - ts) / 1000).toFixed(0)}s）`);
+  webShipped = true;
+}
+
 /* ---------- 远端脱管构建脚本（POSIX sh；RUN_ID 注入供人工比对） ---------- */
 const remoteScript = `#!/bin/sh
 echo "RUN_ID=${RUN_ID} 开始 $(date -u +%H:%M:%SZ)"
@@ -106,8 +188,14 @@ echo "── git pull ──"
 git pull || { echo "DEPLOY_EXIT=92"; exit 92; }
 echo "── build pocketbase（串行防饥饿 §八.39）──"
 docker compose build pocketbase || { echo "DEPLOY_EXIT=93"; exit 93; }
-echo "── build web ──"
-docker compose build web || { echo "DEPLOY_EXIT=94"; exit 94; }
+if [ "${webShipped ? 1 : 0}" = "1" ]; then
+  echo "── web 镜像已外运（本地构建 + docker load），校验服务器已收到 ──"
+  docker image inspect lemo-web >/dev/null 2>&1 || { echo "✗ 服务器无 lemo-web 镜像——外运未生效；--server-build 可回退服务器构建"; echo "DEPLOY_EXIT=96"; exit 96; }
+  docker image inspect -f '{{.Id}} {{.Created}}' lemo-web
+else
+  echo "── build web ──"
+  docker compose build web || { echo "DEPLOY_EXIT=94"; exit 94; }
+fi
 echo "── up -d（不带 build，镜像已就绪）──"
 docker compose up -d || { echo "DEPLOY_EXIT=95"; exit 95; }
 sleep 20
