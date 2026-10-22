@@ -135,13 +135,18 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
-    if (tsToken) {
+    /* 闸门判定权在服务端：无 token 也要发一次 /verify，由路由决定"放行（未配置
+       TURNSTILE_SECRET 的本地/占位态）"还是"拒绝（已启用但没解题）"。
+       若改成 if (tsToken) 才校验，脚本只要不渲染控件就等于整条闸门不存在。 */
+    try {
       const v = await fetch("/api/turnstile/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: tsToken }),
       });
       if (!v.ok) { setServerError("请先完成人机验证"); return; }
+    } catch {
+      setServerError("网络异常，请稍后重试"); return;
     }
     try {
       await pbLogin(data.email, data.password);
@@ -249,13 +254,15 @@ function RegisterForm({
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
-    if (tsToken) {
+    try {
       const v = await fetch("/api/turnstile/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: tsToken }),
       });
       if (!v.ok) { setServerError("请先完成人机验证"); return; }
+    } catch {
+      setServerError("网络异常，请稍后重试"); return;
     }
     try {
       const res = await pbRegister({

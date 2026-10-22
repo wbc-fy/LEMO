@@ -14,6 +14,8 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 图片三档缩略 + 上传压缩 + 灯箱查看原图 · 展柜多图 ≤9 张 + 用户选封面 · 广场真分页）、
 **贴吧式图片整改**（YARL 灯箱引擎 · 详情页限高自适应不裁 · 1080x0 详情档 · 三档教义收口）、
 **异地备份已上线**（rclone sidecar 每日增量推阿里云 OSS · 30 天恢复窗口 · 内网零流量费）、
+**上线加固二连**（Turnstile 人机验证三处接入=闸门判定权在服务端 · 服务端计数改原子 SQL，
+N=40 并发实测零丢更新）、
 **生产只显示真实数据**（mock 垫底仅限离线回落与本地演示；私信域零 mock——离线诚实空态）。
 
 ## 成果一览（版本里程碑）
@@ -37,6 +39,9 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 | 批次13 | **运营体验四连修**（双会话并行协作首例）：①后台用户面板挂载即拉全量（listUsersPaged 真分页，空白主诉根治）；②封禁即时生效双层——BanKickListener realtime 踢出（logout+toast+跳登录）+ moderation 第四职责拦旧 token API 直写（400「账号已被封禁」，到期自动放行）；③图片数据流——photo 三集合 thumbs 640x0/1080x0 迁移 + uploadPhoto 入口统一 canvas 压缩（webp 0.85 实测 78% 压缩率，GIF 直通保动图）+ Cover 懒加载 + Lightbox 全屏查看原图 + 广场服务端真分页（`serverPagedPlaza` 一键回退）；④展柜多图——photo maxSelect=9（实体+虚拟同批）+ MultiPhotoPicker 点图设封面（cover.photo 选中键持久化）+ 详情主图 contain「显示不全」根治 + 缩略条切换 + clearPhoto 复活 bug 与编辑不显旧图 bug 同批修复；P-I3 探针定音 PB 多文件 PATCH 四形态（§八.37） |
 | 批次14 | **贴吧式图片整改**：YARL 灯箱引擎替换自研（Zoom/Counter 插件、Radix Dialog 叠层焦点栈正确）+ Cover maxHeight 限高自适应变体（竖图完整显示不裁）+ 详情页 1080x0 档进帖域数据链 + 展柜主图自适应根治 |
 | P0-1 | **异地备份上线**：rclone sidecar 容器每日增量推阿里云 OSS（DB 备份 30 天滚动 + 图片永久）、RAM 最小权限策略、内网 endpoint 零流量费、生命周期自动清理；部署从双容器升级为三容器 |
+| P0-2 | **Turnstile 人机验证**：注册/登录/发帖三处接入（`@marsidev/react-turnstile` + 服务端 `siteverify` 路由）；构建期 sitekey 与运行期 secret 双段注入；无密钥=降级放行不误伤本地开发。复核实锤原实现「有 token 才校验」可被静默绕过 → 判定权收回服务端，占位符按未配置处理（避免假 secret 把全站登录锁死）；已知边界：裸打 PB API 不受本闸门约束 |
+| P0-3 | **服务端计数原子化**：likes/views/repliesCount 从 JS 读-改-写改为 raw `UPDATE … SET x = COALESCE(x,0)±1`（`e.app.db().newQuery()`），浏览去重行与计数同事务提交；A/B 并发探针（40 账号并发打同一帖）实测旧路径丢更新 42%–85%、新路径 40/40/40 全中；计数列保留（热帖服务端排序 + post_views 每日清理决定不能改走 COUNT） |
+| 运维加固 | **备份第二介质 + 凭据守卫**：rclone 循环加 R2 冷备分支（`R2_BUCKET` 留空即跳过，待开通）堵住"OSS 与服务器同账号一起丢"；entrypoint upsert 前校验 `SUPERUSER_EMAIL` 形态，防 `.env` 拼行时把超管密码回显进容器日志 |
 
 ## 技术栈
 
@@ -78,9 +83,9 @@ npm run dev           # 终端2：前端 (:3000)
 backend/
   pb_migrations/   # ★ schema 唯一真相源（34 条迁移，serve 启动自动应用；加/改字段只写这里）
   pb_hooks/        # ★ 服务端事件真相源（JSVM，6 脚本）：
-                   #   interactions.pb.js —— 点赞/收藏计数 ±1、通知聚合去重、取消互动撤回通知
-                   #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回
-                   #   counters.pb.js     —— 匿名浏览计数（同人同日去重）+ 每日清理旧行
+                   #   interactions.pb.js —— 点赞/收藏计数 ±1（原子 SQL）、通知聚合去重、取消互动撤回通知
+                   #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回 + 顶帖计数（原子 SQL）
+                   #   counters.pb.js     —— 匿名浏览计数（去重行+自增同事务）+ 每日清理旧行
                    #   moderation.pb.js   —— 敏感词硬拦截 + posts 特权/计数五字段守卫 + 私信拦截 + 封禁写拦截（四职责）
                    #   guard.pb.js        —— users 特权三字段守卫 + handle 回滚 + name/bio 敏感词（三职责）
                    #   messages.pb.js     —— 私信三数据路由（read/hide/admin-context 审计闸门）

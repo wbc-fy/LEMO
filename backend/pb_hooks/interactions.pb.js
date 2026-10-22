@@ -14,6 +14,13 @@
  *   finally e.next() 续钩子链（realtime 广播在后，§八.8-④）；
  *   json 列（users.avatarStyle）经 publicExport() 取干净对象（get() 返回字节数组）。
  *
+ * P0-3 计数写路径原子化（2026-10-22）：likes ±1 不再用 JS 读-改-写，改下
+ *   `UPDATE posts SET likes = COALESCE(likes,0) ± ...` 单语句（e.app.db() 即
+ *   types.d.ts L6241 App.db(): dbx.Builder，Query.bind/execute L4798/L4804）。
+ *   raw UPDATE 不触发 record 钩子也不广播 realtime——本集合无 posts 订阅者
+ *   （全站 subscribe 只挂 comments/notifications/users/private_messages），
+ *   且计数本就由前端乐观更新 + 下次拉取取真值，语义无变化。
+ *
  * 批次5③ 聚合去重设计：
  *   - 聚合键 = (ownerId, kind, actorId, postId)，actorId 列由迁移 1792528001 补；
  *   - create 时先查既有行：命中 → 刷新既有行（time=now、actorName/actorAvatar/text
@@ -47,10 +54,19 @@ onRecordAfterCreateSuccess((e) => {
     if (!post) return;
 
     // ① 计数：仅 like 动 posts.likes（fav 是收藏不是赞）
+    //    P0-3 原子化：走 SQL 表达式自增，不在 JS 里读-改-写。
+    //    理由：钩子按请求各自开写事务，`getInt()+1` 的读与写之间有窗口，并发点赞
+    //    会静默丢更新（无报错、无日志、无法察觉）；`SET likes = likes + 1` 由
+    //    SQLite 在语句级串行，从原理上不可能丢。COALESCE 兜 NULL：NumberField 无
+    //    default 选项（迁移 1792700801 头注释），NULL+1 在 SQLite 恒为 NULL，
+    //    不加兜底一次 NULL 就永久失去计数能力。
     if (kind === "like") {
       try {
-        post.set("likes", post.getInt("likes") + 1);
-        e.app.save(post);
+        e.app
+          .db()
+          .newQuery("UPDATE `posts` SET `likes` = COALESCE(`likes`, 0) + 1 WHERE `legacyId` = {:lid}")
+          .bind({ lid: postId })
+          .execute();
       } catch (err) {
         console.log("[interactions] like +1 失败: " + err);
       }
@@ -141,17 +157,16 @@ onRecordAfterDeleteSuccess((e) => {
     }
     if (!post) return;
 
-    // ① likes -1（仅 like；封底 0；值没变不 save）
+    // ① likes -1（仅 like；封底 0；P0-3 原子化同 create 分支，MAX 承担封底语义）
     if (kind === "like") {
-      const cur = post.getInt("likes");
-      const next = Math.max(0, cur - 1);
-      if (next !== cur) {
-        post.set("likes", next);
-        try {
-          e.app.save(post);
-        } catch (err) {
-          console.log("[interactions] like -1 失败: " + err);
-        }
+      try {
+        e.app
+          .db()
+          .newQuery("UPDATE `posts` SET `likes` = MAX(COALESCE(`likes`, 0) - 1, 0) WHERE `legacyId` = {:lid}")
+          .bind({ lid: postId })
+          .execute();
+      } catch (err) {
+        console.log("[interactions] like -1 失败: " + err);
       }
     }
 

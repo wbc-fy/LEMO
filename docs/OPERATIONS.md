@@ -82,11 +82,18 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
   零流量费）+ `storage/` 图片同步。生命周期规则：`db/` 30 天滚动删除、`storage/`
   图片本体永久保留（历史版本 30 天清理）。RAM 子账号 `lemo1` 绑最小权限策略
   `lemo-backup-rw`（仅读写该 bucket）。环境变量见 `.env.production.example` 异地备份段。
-- **验证备份在跑**：`docker compose logs backup` 看最近一次 `Done` 日志；
-  阿里云 OSS 控制台 → `lemo-backup-hb2` → `db/` 前缀下应有当日 zip。
+- **第二介质冷备（Cloudflare R2，待开通）**：OSS bucket 与服务器同在阿里云同一账号，
+  账号出事/欠费冻结会一起丢，3-2-1 要求另一厂商一份。开启方式 = CF Dashboard → R2 建
+  bucket → 签 API Token（权限 Template=Include，只勾该 bucket 读写）→ `.env` 填
+  `R2_BUCKET / R2_BACKUP_AK / R2_BACKUP_SK / R2_BACKUP_ENDPOINT` 四行 →
+  `docker compose up -d backup`。**`R2_BUCKET` 留空即整段跳过**，不填不影响现有 OSS 链路。
+  R2 出口流量免费、10GB 内不收费，就是"另一栋楼里的副本"。
+- **验证备份在跑**：`docker compose logs backup` 看最近一次 `Done` 日志（开了 R2 会多一段
+  `Syncing cold backups to R2...`）；阿里云 OSS 控制台 → `lemo-backup-hb2` → `db/` 前缀下应有当日 zip。
 - **恢复演练（月度必做）**：
   1. 本地 `docker run -d --name pb-restore -v ./test_pb_data:/pb/pb_data pocketbase/pocketbase serve`
-  2. `rclone copy oss:lemo-backup-hb2/db/<最新>.zip ./test_pb_data/backups/`
+  2. `rclone copy oss:lemo-backup-hb2/db/<最新>.zip ./test_pb_data/backups/`（R2 已开通时把
+     remote 换成 `r2:lemo-backup-cold/db/` 再演一次——**两个介质各自单独演练过才算备份存在**）
   3. 进 PB 容器 `unzip backups/<最新>.zip -d /pb/pb_data/`（或 `/_/` → Backups → Restore）
   4. 浏览器验证：登录 ✓ 帖子列表 ✓ 图片显示 ✓ admin 后台 ✓
   5. 清理：`docker rm -f pb-restore && rm -rf test_pb_data`
@@ -97,6 +104,23 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 - **8090 公网可见**：API 规则已收紧（用户只能改自己、举报仅本人可见、
   敏感词/设置仅超管），但 `/_/` 登录页本身暴露——强密码是底线；
   上线稳定后可在云控制台把 8090 收紧为仅自己 IP，或关外网走 ssh 隧道进后台。
+- **Turnstile 人机验证（P0-2，2026-10-22）**：注册 / 登录 / 发帖三处提交前必过
+  `/api/turnstile/verify`。**闸门判定权在服务端**——前端无条件发一次校验，
+  路由按 `TURNSTILE_SECRET` 决定：空值或仍是 `<…>` 占位符 = 降级放行（本地开发用），
+  已填真 secret = 无 token 直接 400 拒绝。
+  - 一眼判断生产上到底有没有生效（不会泄露密钥）：
+    `curl -X POST -H 'Content-Type: application/json' -d '{"token":""}' http://<公网IP>:3000/api/turnstile/verify`
+    → **400 = 已启用**；**200 = 未启用**（secret 没填或还是占位符，需去 `.env` 补 + `up -d web`）。
+  - `NEXT_PUBLIC_TURNSTILE_SITEKEY` 是**构建期内联**：改值必须 `docker compose build web`，
+    只重启容器无效；且 `Dockerfile` 的 `ARG` 与 `ENV` 必须成对存在，只写在 compose
+    `build.args` 里会被静默丢弃（踩过：首轮构建全 CACHED，控件根本没烧进产物）。
+  - **残余风险（未收口，别当已完成）**：只挡走前端页面的流量；脚本直打 PocketBase
+    `/api/collections/users/auth-with-password` 或 `/_/` 后台登录不受影响。要封喉需把
+    token 校验下沉到 PB `asAuthRequest` 钩子（见 LESSONS §三.5）。
+- **`.env` 形态错误的次生灾害已被 entrypoint 拦住**（2026-10-22）：`.env` 变量被挤成一行时
+  `SUPERUSER_EMAIL` 的值会包含 `SUPERUSER_PASSWORD=…`，PocketBase 报错时把整串回显进容器日志
+  = **超管密码进日志**。`backend/entrypoint.sh` 现在 upsert 前先校验邮箱形态，不合规直接退出
+  且提示不含值。服务器 `.env` 只用 `nano` 编辑、不从 Windows 传（§五.11/12）。
 - **22 端口**：建议云防火墙限源 IP（自己常用的出口 IP）。
 - **demo 演示账号已生产门控**：`isLocalBackend()` 保证生产后端不自动登录、
   不显示演示按钮/明文凭据——若某天在登录页看到演示凭据，说明构建变量错了

@@ -151,13 +151,20 @@ function PublishForm() {
 
   const onPublish = handleSubmit(async (data) => {
     if (busyRef.current) return;
-    if (!isEdit && tsToken) {
-      const v = await fetch("/api/turnstile/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: tsToken }),
-      });
-      if (!v.ok) { toast.show("请先完成人机验证", "error"); return; }
+    /* 闸门判定权在服务端（同 login 页教义）：无 token 也发 /verify，
+       路由按 TURNSTILE_SECRET 决定放行或拒绝；客户端跳过 = 闸门可被绕过。
+       编辑态不校验（isEdit）：编辑只能改自己的帖（登录 + 本人行双重前置），风险面不同。 */
+    if (!isEdit) {
+      try {
+        const v = await fetch("/api/turnstile/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: tsToken }),
+        });
+        if (!v.ok) { toast.show("请先完成人机验证", "error"); return; }
+      } catch {
+        toast.show("网络异常，请稍后重试", "error"); return;
+      }
     }
     busyRef.current = true;
     try {

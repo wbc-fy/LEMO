@@ -27,8 +27,9 @@
  *     通知行 legacyId = "srv_"+源评论行 id（提及行再拼 "_m"+handle）→ 删评论时
  *     遍历 notifications 按 legacyId 前缀删（主行+全部提及行一次清；15 位随机 id
  *     前缀碰撞概率可忽略）；
- *   - 批次9 顶帖：评论 Create 先查 post 并 app.save(lastReplyTime=now、
- *     repliesCount+1)——独立于通知成败（探针实证 2026-10-20：app.save 只走 After
+ *   - 批次9 顶帖：评论 Create 先查 post（守卫 + 只读取 title/authorId），计数写于
+ *     P0-3 起改为 raw 单语句 UPDATE（lastReplyTime=now、repliesCount 表达式自增，
+ *     不再 JS 读-改-写）——仍独立于通知成败（探针实证 2026-10-20：app.save 只走 After
  *     系现无注册者、不走 Request 系 → moderation 的 posts UpdateRequest 不会
  *     回滚顶帖）；Delete 时 repliesCount−1 封底 0，**lastReplyTime 不回退**
  *     （顶帖不因删评论撤销，贴吧同语义）；
@@ -71,9 +72,19 @@ onRecordAfterCreateSuccess((e) => {
       post = null;
     }
     if (!post) return; // 帖无服务端行：防御性跳过（批次5 种子后远程帖都有行）
-    post.set("lastReplyTime", new Date().toISOString());
-    post.set("repliesCount", post.getInt("repliesCount") + 1);
-    e.app.save(post);
+    // P0-3 原子化：单条 UPDATE 同时写 lastReplyTime 与 repliesCount 自增，
+    //   不在 JS 里读旧值（并发评论会丢计数）。post 变量此后只作只读用途。
+    try {
+      e.app
+        .db()
+        .newQuery(
+          "UPDATE `posts` SET `lastReplyTime` = {:now}, `repliesCount` = COALESCE(`repliesCount`, 0) + 1 WHERE `legacyId` = {:lid}",
+        )
+        .bind({ now: new Date().toISOString(), lid: postId })
+        .execute();
+    } catch (err) {
+      console.log("[notifier] 顶帖计数失败: " + err);
+    }
 
     // actor 守卫："seed" 哨兵/已删用户查无行 → 不产生通知（顶帖已完成，不受影响）
     let actor = null;
@@ -220,16 +231,16 @@ onRecordAfterDeleteSuccess((e) => {
     // 2) repliesCount−1 封底 0；lastReplyTime 不回退（顶帖不因删评论撤销，贴吧同语义）
     const postId = rec.getString("postId");
     if (postId) {
-      let post = null;
       try {
-        post = e.app.findFirstRecordByFilter("posts", "legacyId={:id}", { id: postId });
+        e.app
+          .db()
+          .newQuery(
+            "UPDATE `posts` SET `repliesCount` = MAX(COALESCE(`repliesCount`, 0) - 1, 0) WHERE `legacyId` = {:lid}",
+          )
+          .bind({ lid: postId })
+          .execute();
       } catch (err) {
-        post = null;
-      }
-      if (post) {
-        const n = post.getInt("repliesCount") - 1;
-        post.set("repliesCount", n > 0 ? n : 0);
-        e.app.save(post);
+        console.log("[notifier] 回复计数 -1 失败: " + err);
       }
     }
 

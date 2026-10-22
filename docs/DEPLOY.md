@@ -18,9 +18,12 @@ docker-compose.yml
 │                 → 健康等待 → node setup.mjs（演示账号 + 种子归属收敛）→ 常驻
 │     端口 8090：REST API + 管理后台（http://localhost:8090/_/）
 │     数据卷 pb_data → /pb/pb_data（迁移记录/业务数据/上传的图片文件全在这）
-└── web          Next.js standalone（根 Dockerfile，三段式 deps→build→runner）
-      node server.js，端口 3000，depends_on pocketbase healthy
-      非 root 运行（nextjs:1001）
+├── web          Next.js standalone（根 Dockerfile，三段式 deps→build→runner）
+│     node server.js，端口 3000，depends_on pocketbase healthy
+│     非 root 运行（nextjs:1001）
+└── backup       rclone sidecar（P0-1，官方镜像不构建）
+      只读挂 pb_data → /pb/pb_data:ro，depends_on pocketbase healthy
+      启动等 1800s → 每 BACKUP_SYNC_INTERVAL 秒 copy 备份+图片到 OSS（R2 选配双写）
 ```
 
 - PocketBase 版本由 `backend/Dockerfile` 的 `ARG PB_VERSION=0.40.5` 钉死，
@@ -63,6 +66,13 @@ npm run docker:down    # = docker compose down（pb_data 卷保留，数据不�
 | `MAIL_SENDER_ADDRESS/NAME` | 同上 → settings.meta | 空 / 乐模 LEMO | 发件人展示（建议与 SMTP_USERNAME 一致） |
 | `APP_URL` | 同上 → settings.meta.appURL | `http://localhost:3000` | 验证邮件 `{APP_URL}` 占位符来源；生产 = 前端公网地址 |
 | `BACKUP_CRON` / `BACKUP_MAX_KEEP` | 同上 → settings.backups | `17 3 * * *` / `7` | PB 原生自动备份（见 §4） |
+| `OSS_BACKUP_AK` / `OSS_BACKUP_SK` | backup 容器（P0-1） | 空 | RAM 子账号 AccessKey（最小权限策略只读写备份桶）；经 `RCLONE_CONFIG_OSS_*` 注入，无需 rclone.conf |
+| `OSS_BACKUP_ENDPOINT` / `OSS_BUCKET` | backup 容器 | `oss-cn-beijing-internal.aliyuncs.com` / `lemo-backup-hb2` | 同 region 用内网 endpoint = 零流量费；跨 region 改公网域名 |
+| `BACKUP_SYNC_INTERVAL` | backup 容器 | `86400` | 异地同步间隔（秒）；容器启动后先等 1800s 再首次同步 |
+| `R2_BUCKET` / `R2_BACKUP_AK` / `R2_BACKUP_SK` / `R2_BACKUP_ENDPOINT` | backup 容器（第二介质冷备） | 全空 = **整段跳过** | Cloudflare R2 双写；`R2_BUCKET` 留空即不推，填了才走 `r2:` remote（endpoint 形如 `https://<账户ID>.r2.cloudflarestorage.com`） |
+| `NEXT_PUBLIC_TURNSTILE_SITEKEY` | web（**构建期**，P0-2） | 空 = 控件不渲染 | Cloudflare Turnstile Site Key；改值必须 `docker compose build web`，且 Dockerfile 的 `ARG`+`ENV` 要成对存在（只写 compose `build.args` 会被静默丢弃） |
+| `TURNSTILE_SECRET` | web（**运行时**） | 空或 `<…>` 占位 = 降级放行 | Secret Key，只活在服务端；已填真值时注册/登录/发帖**必须**带有效 token（无 token → 400） |
+| `ADMIN_USER_EMAIL` | pocketbase 容器 → setup.mjs 步骤6（批次7） | 空 = 跳过标记 | 只放 email，操作员密码永不进 env/仓库；改动需 `up -d pocketbase` 重建才重跑标记 |
 | `PB_URL` | backend/setup.mjs（裸机直跑时） | `http://127.0.0.1:8090` | 容器内 entrypoint 已自动注入 |
 
 ### ⚠️ 头号陷阱：`NEXT_PUBLIC_*` 是构建期内联
@@ -90,10 +100,11 @@ Next.js 在 `next build` 时把 `NEXT_PUBLIC_*` 的值**静态替换进 JS bundl
 - **自动备份（批次6① 已默认开启）**：setup.mjs 步骤5 注入 `backups.cron="17 3 * * *"`
   （每天 03:17）+ `cronMaxKeep=7`（滚动保留 7 份），PB 原生能力零钩子代码；
   `/_/` 后台 → Settings → Backups 可立即手动触发/下载；
-- **异机备份（选配，强烈建议生产开启）**：备份落在数据卷内 = 与数据同生共死，
-  磁盘级故障一起丢。宿主机 cron 每日拉出：
-  `docker run --rm -v lemo_pb_data:/data -v /opt/backups:/out alpine tar czf /out/pb_data_$(date +%F).tgz -C /data .`
-  （卷名前缀 = compose 项目名，`docker volume ls` 确认；再配 scp/对象存储外传）；
+- **异地备份（P0-1 已内置，2026-10-22 上线）**：`backup` 服务（`rclone/rclone:latest`，
+  只读挂 `pb_data` 卷）每 `BACKUP_SYNC_INTERVAL` 秒把 `backups/*.zip` 与 `storage/`
+  增量推到对象存储；`OSS_*` 四个变量配好即推阿里云 OSS，`R2_BUCKET` 非空则再双写一份
+  Cloudflare R2（第二介质，防同账号一起丢）。**不用再手写宿主机 cron tar**——
+  验证与月度恢复演练步骤见 [OPERATIONS.md §四](OPERATIONS.md)（唯一真相源，别在此复制）；
 - 手动整卷备份：`docker compose exec pocketbase tar czf - /pb/pb_data > backup.tgz`
   （或停服后直接拷卷）；恢复 = 解包回卷再起容器（迁移幂等，自动跳过已应用项）；
 - `docker compose down -v` 会**删卷**（连同全部数据），慎用；

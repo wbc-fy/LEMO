@@ -169,6 +169,13 @@
 - **对策**：optional 包在 preprocess **内层**：`z.preprocess(fn, s.optional())`（本项目收口 schemas.ts 的 json() helper，单点修复全局生效）；先例字段 linkedSetIds/buildLog/skippedStepIds/stepOrder/authorAvatar（序列化器恒写 null）
 - **验证教训**：数据链路必须直打"纯远程读取"路径（干净 profile 无本地副本 + 服务端渲染页），只看客户端合并结果会漏掉解析层全灭
 
+### 3.5 人机闸门写成 `if (token) 才校验` = 闸门形同虚设（P0-2 Turnstile 复核实锤）
+- **症状**：控件正常显示、真人解题正常放行，看起来"已上线"；但脚本只要不加载控件（`tsToken` 恒为 `""`），提交分支直接跳过 `/api/turnstile/verify` 走原逻辑——注册/登录/发帖三处全部如此
+- **根因**：**"要不要校验"这个判定权交给了客户端**（前端根据本地 state 决定发不发校验请求），服务端只有"来了就验"的一半逻辑
+- **对策**：前端**无条件**发一次 `/verify`（token 可以为空），由服务端按 `TURNSTILE_SECRET` 决定"未配置=降级放行 / 已配置=必须有有效 token"；本地开发零影响（无 secret → 200），已实测两条路径：占位态 200、启动态无 token 400、假 token 403
+- **配套坑**：占位符 `<你的 …Key>` 原样构建/运行时必须当"未配置"（`startsWith("<")` 判掉）——拿假 secret 去 CF 永远失败 = 全站登录注册一起锁死；这是手工改 `.env` 流程下最高概率的自杀姿势
+- **残余风险（backlog，别当成已完成）**：本闸门只挡**走我们前端页面**的流量；PocketBase 的 `/api/collections/users/auth-with-password` 与裸建号 API 公网直暴，脚本绕过 Next.js 直打 PB 不受任何影响。真正的封喉位置是 PB 钩子 `asAuthRequest`/`onRecordAuthRequest` 里校验 token——那要求前端把 token 随 SDK 请求一起送进 PB body。
+
 ---
 
 ## 四、数据链路 checklist（新增/修改字段必走全程）
@@ -364,6 +371,14 @@
 45. **批次14 收口探针三坑 + 双会话无契约并发实录**（2026-10-21 CDP 26/26 收口实证）：① **YARL 挂载断言选 `.yarl__portal`**——dist 源码核实 Portal `createPortal` 根节点类名=`yarl__portal`(+`_open`)，而 `.yarl__container` **DOM 中不存在**（只是 `--yarl__container_*` CSS 变量前缀）；选错类名时「灯箱已挂载」与「§八.44 空壳」症状完全同款（查询恒 null、零异常），鉴别法=先 dump 挂载点 `innerHTML` 再谈根因，别急着改组件。② **文档级 200 断言必须抓 Network 真实状态码**（`Network.responseReceived` 且 `type==="Document"`）——Next notFound 页文案不含字面 "404"，`body.innerText.includes("404")` 恒假=断言空过；demo 一键登录落地页是 **/me** 不是 /（登录跳转断言按真实目的地写）。③ **杀并发会话会连带其子进程链**：另一会话被终止后 PB(:8090) 一起消失（ECONNREFUSED），而 :3000 上它拉起的 next start 也成孤儿——收口/重启验证前先 netstat 双端口体检+CommandLine 验身份，缺哪个按纪律重拉哪个。④ **并发教义**：两会话未按 PARALLEL.md 契约分工 → 互写对方文件、双跑 CDP、双写 CHANGELOG/LESSONS（文档数字各写各的 19/19 vs 26/26）；对策=无契约并发一经发现立即请用户裁决单点收口，收口方对对方写入**审查采纳不盲覆盖**（本批 Lightbox callback-ref 修复即对方最后写入、审查一致后采纳），文档验证数字一律以**收口实跑**为准并如实标注。
 
 46. **批次14 生产发版探针三坑 + deploy 三查自愈**（2026-10-22 生产闸门 REST 11+1SKIP / CDP 18/18 实跑）：① **详情路由键=legacyId**——`/posts/<id>` 的 id 是应用层 Post.id（序列化器取 row.legacyId，PostItem href 同款语义），探针拿裸 REST row.id 直访必 404 notFound（§八.43① 的生产形态变体重演；鉴别靠 §八.45② Network Document 状态码，别信页面文案）——探针换环境第一反应先确认「路由键是什么」。② **灯箱 CDP 断言两段轮询**：挂载（`.yarl__portal`+`.yarl__slide_image` 元素存在）与加载（`naturalWidth>0`）必须拆两段 pollUntil——单段轮询在原图字节未到时序假阴性 FAIL（console 0 error 可佐证非真 404）。③ **小源 thumb 重编码反超**：客户端压缩后 ≤200KB 的 webp（源宽 1837px/65KB）经 PB 1080x0 档重编码成 167KB 反超原图——「thumb≤原图」带宽断言只对大原图成立，探针对小源诚实 SKIP；backlog 候选=详情档 thumb>原图时回落原图。④ **三查 ✗ 自愈升级**：pocketbase 旧镜像假象二度重演（BuildKit provenance 附件令全 CACHED 构建每次也换镜像 id + compose up -d 判 Running 不 recreate，§八.42 同坑），deploy.mjs 三查 ✗ 分支已改为自动 `--force-recreate`+复核+新容器日志直出，复核仍败才 DEPLOY_EXIT=93——元教训：**坑入档时要把对策一并写进工具提示/逻辑，只写文档会被复读重踩**（旧提示「重跑 up -d」本身就是无效对策的实证）。
+
+47. **JSVM 里"原子计数"有正规通道，别再手写读-改-写**（P0-3 2026-10-22 A/B 实测）：`e.app.db()`（types.d.ts **L6241** `App.db(): dbx.Builder`，注意是 App 上直接挂、**没有 `dao()`**）→ `.newQuery("UPDATE ...")`（L3377）→ `.bind({lid})`（L4798）→ `.execute()`（L4804）。多写要一起提交时用 `e.app.runInTransaction((tx) => …)`（L6480，可安全嵌套，事务内一律用 `tx.xxx()`、`tx.db()` 指向同一 tx），**混用 `e.app.save` + tx 载入的 record 会自己等自己的写锁**。
+ - **A/B 数据**（本地 PB + 一次性账号 N=40 并发打同一帖，同一探针分别跑新旧钩子）：旧 `getInt()+1 → save` 三处计数分别只加成功 **8 / 6 / 23** 次（views 655→663、likes 18→24、repliesCount 2→25，**丢 32/34/17**）；新 raw UPDATE **40/40/40 全中零丢**，且删行回调 -1 与封底 0 语义不回归。旧代码的丢更新不是理论风险，是 80% 量级的实测。
+ - **COALESCE 不是多余的防御**：NumberField 无 default 选项（迁移 1792700801 头注释），存量行可能是 NULL，而 SQLite 里 `NULL + 1 = NULL` —— 不加兜底一次 NULL 就让该帖计数永久失去增长能力。封底 0 用 `MAX(COALESCE(x,0)-1, 0)`（SQLite 标量 max 双参）。
+ - **事务里插唯一索引冲突行是安全的**（补测实证）：`runInTransaction` 内 `tx.save()` 撞 UNIQUE 后 catch 掉再 `return`，事务照常提交、后续 `tx.db()` 语句不受影响——同账号同帖连发 3 次浏览上报得 200/200/200 且第 2、3 次 `deduped:true`。**但这条路径必须单独测**：SQLite 是语句级回滚不是事务级，靠"看起来没问题"推断不出来，而浏览上报是全站最热路径，一旦事务被打毒就是每次重复浏览 500。
+ - **raw UPDATE 在 record 钩子里不会自锁**（A/B 探针 40/40 实证）：钩子本身可能跑在请求事务里，`e.app.db()` 在事务中返回的就是同一个 `*dbx.TX`（types.d.ts L6251 注释），不会另开连接去等自己持有的写锁；这也是"混用 `e.app.save` + tx record 才会自等"的反面。
+ - **raw UPDATE 的副作用边界**：不触发 record 钩子、不广播 realtime。改之前先 `grep -rn 'subscribe(' src` 确认没有集合订阅者（本项目 realtime 只挂 comments/notifications/users/private_messages，posts 无订阅 → 计数不广播无影响）。
+ - **为什么最终不走路 A（删计数字段用 COUNT）**：热帖排序是服务端 `sort=-pinned,-repliesCount,-likes`（批次11 真分页的地基），删列即失去服务端排序、分页语义崩；且 `post_views` 有每日清理 cron（只留 2 天窗口），COUNT 出来的不是历史浏览量。两条加起来说明"路 A 便宜"是错觉——**列留着，把写改成原子**才是这块的正确解。
 
 ---
 

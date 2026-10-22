@@ -9,6 +9,24 @@
 # ============================================================
 set -e
 
+# 超管凭据先做形态检查，且失败信息绝不回显值本身。
+# 原因（LESSONS §五.11/12 实证）：服务器 .env 被 echo 追加挤成一行、或 Windows
+# 编辑带入 CRLF 时，SUPERUSER_EMAIL 的值会变成 "x@x.com SUPERUSER_PASSWORD=y"，
+# PocketBase 把整串当邮箱报错并**回显该值** → 超管密码进容器日志。
+# 本地判掉这一形态，既避免 crash-loop，也堵住日志泄密。
+# 写法刻意避开 case 的 [[:space:]] 字符类（BusyBox ash 支持度不确定，语法错=容器起不来），
+# 只用 printf/tr/[ 这些 POSIX 铁定有的东西。
+CLEAN_EMAIL=$(printf '%s' "${SUPERUSER_EMAIL-}" | tr -d ' \t\r\n=')
+if [ -z "${CLEAN_EMAIL}" ] || [ "$CLEAN_EMAIL" != "${SUPERUSER_EMAIL-}" ]; then
+  echo "[entrypoint] ✗ SUPERUSER_EMAIL 缺失或含空格/等号——.env 有变量被拼到同一行，请逐行检查（不回显值）"
+  exit 1
+fi
+if [ -z "${SUPERUSER_PASSWORD-}" ]; then
+  # 只判空，不判空白字符：强密码里含空格是合法的，管太宽等于给自己造一次起不来的事故
+  echo "[entrypoint] ✗ SUPERUSER_PASSWORD 缺失（不回显值）"
+  exit 1
+fi
+
 echo "[entrypoint] 超管 upsert：${SUPERUSER_EMAIL}"
 /pb/pocketbase superuser upsert "${SUPERUSER_EMAIL}" "${SUPERUSER_PASSWORD}"
 

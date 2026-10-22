@@ -2,9 +2,11 @@
 # 乐模 LEMO —— 部署编排（批次5⑦ 本地生产化 + 批次6④ 公网内测参数化）
 # 详见 docs/DEPLOY.md
 # ============================================================
-# 两个服务：
+# 三个服务：
 #   pocketbase —— 后端单二进制（迁移/钩子/数据引导全在 entrypoint 自动跑）
 #   web        —— Next.js standalone 产物（node server.js）
+#   backup     —— rclone sidecar（P0-1）：只读挂 pb_data 卷，定时把备份与图片
+#                 增量推到对象存储（OSS 必配、R2 选配；R2_BUCKET 留空即跳过）
 #
 # 本机与生产同一份编排，差异全部走 .env（生产参考 .env.production.example）：
 #   - 端口：PB_PORT / WEB_PORT（默认 8090/3000）
@@ -67,12 +69,26 @@ services:
       RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY: ${OSS_BACKUP_SK}
       RCLONE_CONFIG_OSS_ENDPOINT: ${OSS_BACKUP_ENDPOINT:-oss-cn-beijing-internal.aliyuncs.com}
       RCLONE_CONFIG_OSS_REGION: cn-beijing
+      # ---- R2 冷备第二介质（R2_BUCKET 留空 = 命令里整段跳过） ----
+      R2_BUCKET: ${R2_BUCKET:-}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENV_AUTH: "false"
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${R2_BACKUP_AK:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${R2_BACKUP_SK:-}
+      RCLONE_CONFIG_R2_ENDPOINT: ${R2_BACKUP_ENDPOINT:-}
+      RCLONE_CONFIG_R2_REGION: auto
     command: -c '
       sleep 1800;
       while true; do
         echo "[$$(date)] Syncing backups to OSS...";
         rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO;
         rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO;
+        if [ -n "$${R2_BUCKET:-}" ]; then
+          echo "[$$(date)] Syncing cold backups to R2...";
+          rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO;
+          rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO;
+        fi;
         echo "[$$(date)] Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
         sleep $${BACKUP_SYNC_INTERVAL};
       done

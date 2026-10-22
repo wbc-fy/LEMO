@@ -13,6 +13,10 @@
  *     并发双请求由唯一索引兜底（输家冲突）。为什么不用内存/缓存：JSVM handler
  *     隔离作用域拿不到顶层变量、无 $app.cache/store 全局绑定（types.d.ts 查证）；
  *   - 行体积控制：cronAdd 每日清理 2 天前的 post_views 行（去重只需当日+昨日）；
+ *   - P0-3 原子化（2026-10-22）：去重行写入与 views 自增包进 runInTransaction，
+ *     自增改 raw UPDATE（views = COALESCE(views,0)+1）——旧路径两个独立 save 之间
+ *     失败会留下"去重行已提交、计数未加"的静默永久少 1，且 getInt()+1 有并发丢更新；
+ *     提交后回读 findRecordById 取真值再返回（自增前的 post 快照不可直接回给前端）；
  *   - 前端 PostViewTracker fire-and-forget 上报（sessionStorage 每帖一次去重是第一道，
  *     服务端 UNIQUE 是权威道），展示值不乐观 +1（刷新见真值）；
  *   - 整体 try/catch，错误详情回传（无敏感数据，演示期便于定位）；
@@ -53,17 +57,34 @@ routerAdd("POST", "/api/lemo/posts/view", (e) => {
     }
     const day = new Date().toISOString().slice(0, 10); // UTC 日，跨日再访重新计数
 
-    // 先落去重行：UNIQUE(postId,viewerKey,day) 冲突 = 同人同日重复浏览 → 不加计数
-    try {
-      const viewsCol = e.app.findCollectionByNameOrId("post_views");
-      e.app.save(new Record(viewsCol, { postId: legacyId, viewerKey: viewerKey, day: day }));
-    } catch (err) {
-      return e.json(200, { ok: true, deduped: true, views: post.getInt("views") });
-    }
+    // P0-3 原子化：去重行 + 计数自增同事务，自增走 SQL 表达式。
+    //   旧路径两个独立 save 之间有失败间隙——去重行提交成功而计数没加，该访客
+    //   该帖当天永不再计入（下次上报直接 deduped 返回）= 静默永久少 1；
+    //   且 getInt("views")+1 的读与写之间有并发窗口，多人同日首访会丢更新。
+    let deduped = false;
+    e.app.runInTransaction((tx) => {
+      try {
+        const viewsCol = tx.findCollectionByNameOrId("post_views");
+        tx.save(new Record(viewsCol, { postId: legacyId, viewerKey: viewerKey, day: day }));
+      } catch (err) {
+        deduped = true; // UNIQUE(postId,viewerKey,day) 冲突 = 同人同日重复浏览
+        return; // 本事务无写入，提交即空操作
+      }
+      tx.db()
+        .newQuery("UPDATE `posts` SET `views` = COALESCE(`views`, 0) + 1 WHERE `legacyId` = {:lid}")
+        .bind({ lid: legacyId })
+        .execute();
+    });
 
-    post.set("views", post.getInt("views") + 1);
-    e.app.save(post);
-    return e.json(200, { ok: true, views: post.getInt("views") });
+    if (deduped) return e.json(200, { ok: true, deduped: true, views: post.getInt("views") });
+
+    // 事务已提交，回读真值（post 是自增前的快照，不能直接回给前端）
+    let viewsNow = post.getInt("views");
+    try {
+      const fresh = e.app.findRecordById("posts", post.id);
+      if (fresh) viewsNow = fresh.getInt("views");
+    } catch (err) { /* 帖刚被删：回落快照值 */ }
+    return e.json(200, { ok: true, views: viewsNow });
   } catch (err) {
     console.log("[counters] view 路由异常: " + err);
     return e.json(500, { ok: false, error: String(err) });

@@ -1,5 +1,67 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-22）—— P0-3 计数写路径原子化 + P0-2 闸门绕过修复 + R2 冷备 + entrypoint 凭据守卫
+
+> 缘起：P0 清单收口。四件事同批做掉——① 钩子里 `getInt()+1 → save` 的读-改-写会丢更新（原清单标注"高紧迫/低难度"）；② 复核 P0-2 已上线代码时发现闸门是**客户端自愿**的；③ 3-2-1 备份缺第二介质；④ `.env` 被拼行时超管密码会被 PocketBase 回显进容器日志。
+
+### ① 计数器原子化（backend/pb_hooks/ 三文件，路 B 不是原定的路 A）
+- **interactions.pb.js**：`likes ±1` 改 raw 单语句 `UPDATE posts SET likes = COALESCE(likes,0) ± …`（`e.app.db().newQuery().bind().execute()`）；-1 用 `MAX(…, 0)` 承担封底语义
+- **notifier.pb.js**：`lastReplyTime` 与 `repliesCount +1` 合并成一条 UPDATE；删除评论的 -1 同款（顺带把"顶帖计数失败"从外层 try 里拆出来单独 catch，通知不再被计数失败连坐）
+- **counters.pb.js**：浏览去重行写入 + `views +1` 包进 `runInTransaction`（旧路径两个独立 save 之间失败会留下"去重行已提交、计数没加"→ 该访客该帖当天**永久少 1**），提交后回读 `findRecordById` 取真值再返回
+- **为什么翻案不走路 A（删字段用 COUNT）**：热帖排序 `sort=-pinned,-repliesCount,-likes` 是服务端排序（批次11 真分页地基），删列即失去排序能力；且 `post_views` 有每日清理 cron 只留 2 天窗口，COUNT 出来的不是历史浏览量。列留着、把写改成原子，才是这处的正解
+
+### ② P0-2 复核修复：闸门判定权从客户端收回服务端
+- **症状**：三处提交都是 `if (tsToken) 才发 /verify` —— 脚本只要不加载控件（token 恒空）就整条闸门不存在，"已上线"实为"未生效"
+- **修复**：login（登录 + 注册）/ publish（仅新建态）**无条件**发一次 `/api/turnstile/verify`，由路由按 `TURNSTILE_SECRET` 决定放行或拒绝；`<…>` 占位符按"未配置"处理（`startsWith("<")`），前端组件同款判定不渲染控件——否则拿假 secret 去 CF 永远失败 = 全站登录注册一起锁死
+- **配套**：坏 JSON body 不再抛 500（按无 token → 400）；verify 调用包 try/catch，网络异常给"请稍后重试"而不是按钮假死
+
+### ③ R2 冷备第二介质（docker-compose.yml + .env.production.example）
+- backup 服务新增 `RCLONE_CONFIG_R2_*` 环境变量组（provider=Cloudflare）；循环里 `if [ -n "$R2_BUCKET" ]` 才推，**留空即整段跳过**，现有 OSS 链路零影响
+- 双写理由：OSS bucket 与服务器同在阿里云同一账号，账号出事/欠费冻结一起丢；R2 是另一厂商且出口流量免费、10GB 内不收费
+- 用户侧只需在 CF Dashboard 建 bucket + 签 API Token，填 `.env` 四行（`R2_BUCKET/R2_BACKUP_AK/R2_BACKUP_SK/R2_BACKUP_ENDPOINT`）并 `docker compose up -d backup`
+
+### ④ entrypoint.sh 超管凭据守卫
+- upsert 前先判 `SUPERUSER_EMAIL` 非空且不含空白/等号，不合规直接退出并打印**不含值**的提示
+- 堵住的是 §五.11 那个坑的**次生灾害**：`.env` 被 echo 拼成一行时，PB 会把畸形邮箱值（内含 `SUPERUSER_PASSWORD=…`）回显进容器日志 = 密码进日志
+
+### ✅ 验证（本地 PB 实跑，非纸面推演）
+- **A/B 并发探针**（一次性建 40 个 verified 账号并发打同一帖，同一脚本分别跑新旧钩子；跑完自动删号、删行、计数复原，本地库无残留）：
+  - 旧代码：views 655→663、likes 18→24、repliesCount 2→25（**丢 32 / 34 / 17**，丢更新率 42%–85%）
+  - 新代码：三处 **+40/+40/+40 全中，零丢更新**；删除路径 -1 与封底 0 语义不回归
+- `node --check` 六个 pb_hooks 全过；PB 启动加载钩子零 JSVM 报错
+- Turnstile 三态实测：无 secret（本地/占位）→ 200 放行；有 secret 无 token → 400 拒绝；假 token → 403（1.04s 内返回，**siteverify 网络可达**）；坏 JSON → 400
+- 生产构建 CDP 实跑登录：`/login` 填 demo 账号 → 断言 `performance` 资源条目含**恰好 1 次** `/api/turnstile/verify` → toast「登录成功，欢迎回来！」→ 跳 `/me`（新闸门不误伤真人路径）
+- **发布页闸门两态 CDP 实跑（复核补测）**：无 secret → 提交成功、帖子出现在首页流、恰好 1 次 verify 调用；有 secret 且无 token → toast「请先完成人机验证」、停留 `/publish`、**DB 里查无该帖行**（拦截真生效，不是只弹提示）
+- **浏览去重路径（复核补测）**：同账号同帖连发 3 次上报 → 200/200/200，第 2、3 次 `deduped:true` 且 views 不再增长——证明事务内 UNIQUE 冲突**不会把事务打毒**（否则重复浏览会 500，而这是全站最热路径）
+- 测试数据全清：测试帖行删除（204）、探针账号 0 残留、孤儿 `post_views` 94 行清除、计数复原到基线
+- `npx tsc --noEmit` 干净；`npm run build` ✓ Compiled successfully；`docker compose config --quiet` exit 0
+- 收尾：验证用 next start / pocketbase 进程按 CommandLine 验身份后逐个终止，:3000/:8090 复查已释放，临时脚本与日志已删
+
+### 踩坑（LESSONS 追加）
+- **§三.5 新坑**：人机闸门写成 `if (token) 才校验` = 判定权在客户端，形同虚设；且占位符 secret 会被当成"已配置"导致全站锁死
+- **§八.47 新坑**：JSVM 原子 SQL 通道查证坐标（`App.db()` L6241、**没有 `dao()`**）、事务内混用 `e.app.save` 与 tx record 会自等写锁、`NULL + 1 = NULL` 让 COALESCE 成为必需而非防御
+- **元结论**：上线≠生效。P0-2 当时"控件显示了"就记了完成，复核才看出整条链路可以被静默绕过——**安全类改动必须以"绕过路径实测被拒"为验收断言**，不是以"界面看得到"
+
+## 已发布（2026-10-22）—— P0-2 Turnstile 人机验证三处接入（注册 / 登录 / 发帖）
+
+> 缘起：注册/发帖无频次限制，PB `/_/` 后台直暴公网，脚本刷号是真实风险。选型 Cloudflare Turnstile 而非 reCAPTCHA：**Google 大陆不可用**（注册页会直接白屏），Turnstile 免费无限量、大陆可用、多数场景隐形不扰民。
+
+### 改动
+- **src/components/ui/Turnstile.tsx**（新）：`@marsidev/react-turnstile`（peerDeps 显式含 React 19）封装，`size:"flexible"` 自适应窄屏、`theme:"light"` 对齐站点；`onSuccess/onExpire/onError` 统一回调 token（过期与失败置空）
+- **src/app/api/turnstile/verify/route.ts**（新）：服务端 `siteverify` 校验，secret 只活在 web 容器 env 不进浏览器
+- **login/page.tsx**（登录 + 注册两表单）、**publish/page.tsx**（仅新建态，编辑态豁免）：提交前校验
+- **构建期与运行期双段注入**：`NEXT_PUBLIC_TURNSTILE_SITEKEY` 是**构建期内联**（Dockerfile `ARG` + `ENV` 必须成对加，compose 的 `build.args` 单独加无效），`TURNSTILE_SECRET` 走容器 `environment`；`.env.production.example` 加对应两行
+- **降级设计**：无 sitekey → 组件返回 null 不渲染；无 secret → 校验放行。本地开发与"密钥还没填"的中间态都不会把站点锁死（这也是当时埋下的雷，见上一节 ②）
+
+### ✅ 验证（生产实跑）
+- 服务器 `.env` 填真实密钥 → `docker compose build web` → `up -d web` → 三容器 healthy
+- http://60.205.4.163:3000/login 用户目视确认 **控件已渲染**
+- ⚠️ 首轮构建全 `CACHED` 未生效：Dockerfile 缺 `ARG NEXT_PUBLIC_TURNSTILE_SITEKEY`，compose 传的 build arg 被静默丢弃 → 补 ARG+ENV（`09a41bd`）重构建才真正烧进产物
+
+### 已知边界（backlog，不假装做完）
+- 闸门只挡走前端页面的流量；裸打 PocketBase API 仍可绕过，封喉位置是 PB `asAuthRequest` 钩子（记 §三.5 残余风险）
+- PB `/_/` 管理后台的爆破风险未由本次覆盖（前端 Turnstile 管不到 PB 自带登录页）
+
 ## 已发布（2026-10-22）—— P0-1 异地备份 rclone sidecar 上线
 
 > 缘起：LEMO 全站数据（SQLite + 图片）仅存阿里云轻量机单卷 `pb_data`，磁盘故障/误操作/账号封禁 = 全站归零。PB 原生 cron 备份已开（日 03:17、保留 7 份），但"备份在卷内 = 与数据同生共死"。本次加 rclone sidecar 容器每日增量推 OSS，实现 3-2-1 备份原则中的"异地一份"。
