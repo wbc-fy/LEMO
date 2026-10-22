@@ -14,6 +14,8 @@ interface SearchInputProps {
   /** 无障碍标签（读屏器） */
   ariaLabel?: string;
   className?: string;
+  /** 挂载即聚焦（就地展开式搜索：省掉"点开后再点输入框"的第二次点击） */
+  autoFocus?: boolean;
 }
 
 export default function SearchInput({
@@ -22,6 +24,7 @@ export default function SearchInput({
   placeholder = "搜索模型、帖子、玩家…",
   ariaLabel = "搜索",
   className,
+  autoFocus = false,
 }: SearchInputProps) {
   return (
     <label className={cn("lm-search", className)}>
@@ -34,6 +37,7 @@ export default function SearchInput({
         type="search"
         value={value ?? ""}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         // 回车收起移动端软键盘，避免遮挡内容
         onKeyDown={(e) => {

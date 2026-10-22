@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { deleteOwnedModel, getBuildModels } from "@/lib/api";
-import { cabinetSections, cabinetStatusMeta, storageKeys } from "@/lib/config";
+import { cabinetSections, cabinetSorts, cabinetStatusMeta, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
   BuildModelSummary,
@@ -54,8 +54,8 @@ export interface CabinetDataApi {
   setQuery: (q: string) => void;
   sortKey: CabinetSortKey;
   sortDir: CabinetSortDir;
-  /** 点排序字段：异键切换（默认降序）、同键翻转升/降序，偏好持久化 */
-  changeSort: (key: CabinetSortKey) => void;
+  /** 单枚排序 chip 四态循环：同键先翻转升/降，到升序端点后切下一字段（默认降序），偏好持久化 */
+  cycleSort: () => void;
   layout: CabinetLayout;
   changeLayout: (key: string) => void;
   gridClass: string;
@@ -108,7 +108,7 @@ export default function useCabinetData({
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
   const [sortDir, setSortDir] = useState<CabinetSortDir>("desc");
-  const [layout, setLayout] = useState<CabinetLayout>("grid");
+  const [layout, setLayout] = useState<CabinetLayout>("gallery");
   const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
   const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
@@ -138,10 +138,10 @@ export default function useCabinetData({
     };
   }, [mode]);
 
-  /* 布局偏好：读取/持久化（切换布局不改变数据） */
+  /* 布局偏好：读取/持久化（切换布局不改变数据）；历史值 "grid" 不在候选内，自动回落默认精选 */
   useEffect(() => {
-    const saved = storageGet<CabinetLayout | null>(storageKeys.cabinetLayout, null);
-    if (saved === "grid" || saved === "gallery" || saved === "compact") setLayout(saved);
+    const saved = storageGet<string | null>(storageKeys.cabinetLayout, null);
+    if (saved === "gallery" || saved === "compact") setLayout(saved);
   }, []);
   const changeLayout = (key: string) => {
     const next = key as CabinetLayout;
@@ -158,12 +158,17 @@ export default function useCabinetData({
     if (saved?.key === "addedAt" || saved?.key === "price") setSortKey(saved.key);
     if (saved?.dir === "asc" || saved?.dir === "desc") setSortDir(saved.dir);
   }, []);
-  const changeSort = (key: CabinetSortKey) => {
-    // 异键切换默认降序（最新/最高在前）；同键再点翻转升/降序
-    const nextDir: CabinetSortDir = key === sortKey && sortDir === "desc" ? "asc" : "desc";
-    setSortKey(key);
-    setSortDir(nextDir);
-    storageSet(storageKeys.cabinetSort, { key, dir: nextDir });
+  const cycleSort = () => {
+    /* 四态循环：时间↓ → 时间↑ → 价格↓ → 价格↑ → …（换字段要点两下，换方向一下，
+       摊开两枚 chip 要占 178px，单枚 64px） */
+    const keys = cabinetSorts.map((s) => s.key);
+    const next: { key: CabinetSortKey; dir: CabinetSortDir } =
+      sortDir === "desc"
+        ? { key: sortKey, dir: "asc" }
+        : { key: keys[(keys.indexOf(sortKey) + 1) % keys.length], dir: "desc" };
+    setSortKey(next.key);
+    setSortDir(next.dir);
+    storageSet(storageKeys.cabinetSort, next);
   };
 
   /* 外部数据变化时同步（如路由返回后服务端重新取数） */
@@ -296,7 +301,9 @@ export default function useCabinetData({
   }, []);
 
   const onShare = async () => {
-    const url = typeof window !== "undefined" ? `${window.location.origin}/u/${owner.handle}` : "";
+    /* 分享落点 = 公开展柜本身（/u/<handle>/cabinet），不是公开主页 /u/<handle>——
+       后者是笔记/喜欢，展柜分享出去落在笔记流上属于串语义 */
+    const url = typeof window !== "undefined" ? `${window.location.origin}/u/${owner.handle}/cabinet` : "";
     const ok = await copyText(url);
     toast.show(ok ? "展柜链接已复制，快去分享吧" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
   };
@@ -316,7 +323,7 @@ export default function useCabinetData({
     setQuery,
     sortKey,
     sortDir,
-    changeSort,
+    cycleSort,
     layout,
     changeLayout,
     gridClass,

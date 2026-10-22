@@ -55,6 +55,19 @@
   flex-direction: column;
   gap: 8px;
 }
+/* 标签行：搜索按钮绝对定位在右端，行内左右各让出 44px —— 居中标签的光轴不位移，
+   按钮也压不到末位标签的热区（44×44 触控下限见 §09） */
+.lm-channelbar__row {
+  position: relative;
+  padding-inline: var(--lemo-touch-min);
+}
+.lm-channelbar__search-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--lemo-text-secondary);
+}
 /* 吸顶条内搜索框改浅灰胶囊，保证可见层级（小红书式） */
 .lm-channelbar .lm-search {
   background: var(--lemo-bg);
@@ -200,6 +213,13 @@
   /* 渠道条：搜索已进顶栏；标签左对齐（B 站频道导航式） */
   .lm-channelbar .lm-search {
     display: none;
+  }
+  /* 点击展开搜索是移动端形态：桌面走顶栏搜索框，开关与腾位一并撤掉 */
+  .lm-channelbar__search-btn {
+    display: none;
+  }
+  .lm-channelbar__row {
+    padding-inline: 0;
   }
   .lm-tabs {
     justify-content: flex-start;

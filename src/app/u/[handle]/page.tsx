@@ -1,8 +1,10 @@
 /**
  * 玩家公开主页（路由 /u/[handle]，向小红书看齐）
  * 结构：资料头（头像/昵称/LEMO号/简介/数据行/关注按钮）+「笔记 / 喜欢」标签瀑布流。
- * 收藏集与展柜功能暂时下线：展柜管理入口保留在 /cabinet（「我的」菜单进入）。
+ * 展柜不在本页（也不在本页数据行里链过去）：公开展柜是独立路由 /u/[handle]/cabinet，
+ * 由展柜页的「分享」按钮产出链接；自己的展柜管理入口在 /cabinet。
  */
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
@@ -67,17 +69,26 @@ export default async function UserProfilePage({ params }: Props) {
               </div>
             </div>
           </div>
-          {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布） */}
-          <div className="lm-row" style={{ gap: 24, marginTop: 16 }}>
-            <span className="lm-meta">
+          {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布）+ 右端公开展柜入口。
+              三项 flex:none + 整行 wrap：宁可让入口自己掉一行，也不把"获赞与收藏 2"挤成两行 */}
+          <div className="lm-row" style={{ gap: 24, marginTop: 16, flexWrap: "wrap" }}>
+            <span className="lm-meta" style={{ flex: "none" }}>
               关注 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.following ?? 0)}</b>
             </span>
-            <span className="lm-meta">
+            <span className="lm-meta" style={{ flex: "none" }}>
               粉丝 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.followers)}</b>
             </span>
-            <span className="lm-meta">
+            <span className="lm-meta" style={{ flex: "none" }}>
               获赞与收藏 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
             </span>
+            {/* 展柜与笔记是两件事（公开展柜 = /u/<handle>/cabinet，分享链接的同一落点） */}
+            <Link
+              href={`/u/${user.handle}/cabinet`}
+              className="lm-meta"
+              style={{ color: "var(--lemo-primary)", marginLeft: "auto", flex: "none" }}
+            >
+              TA 的展柜 ›
+            </Link>
           </div>
         </section>
 

@@ -33,7 +33,15 @@ export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionPro
         </Button>
       ) : null}
       {sets.length === 0 ? (
-        <EmptyState icon={<IconArchive size={40} strokeWidth={1.5} />} text="还没有收藏集。挑选自己的藏品、加上期望拥有的心愿模型，编排成专题画册并分享。" />
+        /* 公开访客看到的是"TA 还没有"，不是教主人怎么建——owner 口吻文案只给 own 模式 */
+        <EmptyState
+          icon={<IconArchive size={40} strokeWidth={1.5} />}
+          text={
+            mode === "own"
+              ? "还没有收藏集。挑选自己的藏品、加上期望拥有的心愿模型，编排成专题画册并分享。"
+              : "TA 还没有公开收藏集"
+          }
+        />
       ) : (
         /* ---- 收藏集卡片双列网格；own 模式叠加编辑入口 ---- */
         <div className="lm-grid-2col">

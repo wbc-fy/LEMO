@@ -12,7 +12,7 @@
  * 抖动导致无谓重拉；登录/登出切换时 id/handle 变化 → 自动按新身份重取。
  */
 import { useEffect, useState } from "react";
-import { ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { ErrorBox, SkeletonGrid, SkeletonText } from "@/components/ui/States";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import CabinetView from "@/features/cabinet/CabinetView";
@@ -23,6 +23,40 @@ interface CabinetData {
   models: OwnedModel[];
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
+}
+
+/**
+ * 进场占位：外形照抄正文（头卡 + 筛选行 + 藏品网格），不用通用的横条列表骨架——
+ * 竖屏下"6 条密排灰横条 → 突然变成头卡+网格"会被看成页面先挤错一帧再自己修好。
+ */
+function CabinetSkeleton() {
+  return (
+    <div className="lm-col" style={{ gap: 16 }}>
+      <div className="lm-card lm-card--pad" aria-hidden>
+        <div className="lm-row" style={{ gap: 12 }}>
+          <div className="lm-skel lm-skel--circle" style={{ width: 56, height: 56, flex: "none" }} />
+          <div className="lm-col" style={{ flex: 1, gap: 8 }}>
+            <SkeletonText width="40%" />
+            <SkeletonText width="65%" height={12} />
+          </div>
+        </div>
+        <div className="lm-row" style={{ gap: 24, marginTop: 12, height: 36 }}>
+          {[48, 48, 36, 36].map((w, i) => (
+            <div key={i} className="lm-col" style={{ gap: 4, alignItems: "center" }}>
+              <SkeletonText width={w} height={12} />
+              <SkeletonText width={w * 0.5} height={18} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="lm-chip-row" aria-hidden>
+        {[52, 78, 64, 88].map((w) => (
+          <span key={w} className="lm-skel" style={{ width: w, height: 32, borderRadius: "var(--lemo-radius-pill)", flex: "none" }} />
+        ))}
+      </div>
+      <SkeletonGrid count={6} ratio="1-1" />
+    </div>
+  );
 }
 
 export default function CabinetLoader() {
@@ -59,11 +93,11 @@ export default function CabinetLoader() {
   }, [ready, loggedOut, uid, uhandle, reloadKey]);
 
   if (loggedOut) return <LoginPrompt title="登录后查看我的展柜" />;
-  if (!ready || !user) return <SkeletonRows count={6} />;
+  if (!ready || !user) return <CabinetSkeleton />;
   if (error) {
     return <ErrorBox desc="展柜数据加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
   }
-  if (!data) return <SkeletonRows count={6} />;
+  if (!data) return <CabinetSkeleton />;
 
   return (
     <CabinetView

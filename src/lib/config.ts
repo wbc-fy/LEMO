@@ -105,17 +105,18 @@ export const cabinetStatusFilters: { key: CabinetStatus | "all"; label: string }
   { key: "done", label: "已完成" },
 ];
 
-/** 实体收藏排序字段（展柜右上角；点选中的字段翻转升/降序，偏好持久化） */
-export const cabinetSorts: { key: CabinetSortKey; label: string }[] = [
-  { key: "addedAt", label: "录入时间" },
-  { key: "price", label: "入手价格" },
+/** 实体收藏排序字段（展柜工具条；单枚 chip 四态循环，short 保持窄，label 进 title/aria） */
+export const cabinetSorts: { key: CabinetSortKey; label: string; short: string }[] = [
+  { key: "addedAt", label: "录入时间", short: "时间" },
+  { key: "price", label: "入手价格", short: "价格" },
 ];
 
-/** 展柜布局（规范 §07.2：切换布局不改变藏品数据） */
+/** 展柜布局（规范 §07.2：切换布局不改变藏品数据）
+ *  2026-10-22 收口：原「标准网格」在 <768px 与「精选画廊」列数/gap/卡片完全一致（实测像素相同），
+ *  移动端等于摆了个空开关，故只留两档，标签统一两字。 */
 export const cabinetLayouts = [
-  { key: "grid", label: "标准网格", icon: "grid" },
-  { key: "gallery", label: "精选画廊", icon: "gallery" },
-  { key: "compact", label: "紧凑陈列", icon: "rows" },
+  { key: "gallery", label: "精选", icon: "gallery" },
+  { key: "compact", label: "紧凑", icon: "rows" },
 ] as const;
 
 /* ---------- 3D 预拼装工作台 ---------- */
@@ -182,8 +183,10 @@ export const genderOptions: UserGender[] = ["保密", "男", "女"];
 
 /* ---------- 功能开关（规范 §08.2 广告规则等策略集中管理） ---------- */
 export const featureFlags = {
-  /** 发现广场可投放品牌广告（必须带"广告/赞助"标识） */
-  plazaAds: true,
+  /** 发现广场可投放品牌广告（必须带"广告/赞助"标识）。
+   *  2026-10-22 关闭：当前只有运营后台手建的演示广告，没有真实投放，首页顶部那条
+   *  「新品推广」属于演示噪声；要恢复只翻本开关（渲染侧 HomeTabs 判本标志 + 搜索态隐藏）。 */
+  plazaAds: false,
   /** 论坛不插商业广告 —— 文档硬性要求，保持 false */
   forumAds: false,
   /** 3D 工作台不插入营销弹窗 —— 文档硬性要求，保持 false */

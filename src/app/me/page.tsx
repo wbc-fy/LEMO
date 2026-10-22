@@ -152,7 +152,7 @@ export default function MePage() {
 
   return (
     <>
-      <TopBar title="我" />
+      <TopBar />
       <div className="lm-page lm-col" style={{ gap: 20, maxWidth: 720 }}>
         {/* 四态：登出（登录引导）→ 加载（骨架）→ 失败（可重试）→ 正文 */}
         {loggedOut ? (

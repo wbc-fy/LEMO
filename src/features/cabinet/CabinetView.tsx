@@ -12,18 +12,16 @@
  * 2026-10 模块化重构拆分导览：
  * - useCabinetData.ts    —— 11 state + 6 effect + 派生 + 操作
  *   （含挂载时 localStorage 合并回落，后端接入后可整体移除）
- * - CabinetHeader.tsx    —— 资料头卡（头像/统计/分享）
- * - PhysicalSection.tsx  —— 实体收藏面板（筛选/三布局/网格空态）
+ * - CabinetHeader.tsx    —— 资料头卡（头像/统计/分享；统计行前三项即分区开关）
+ * - PhysicalSection.tsx  —— 实体收藏面板（筛选/两布局/网格空态）
  * - VirtualSection.tsx   —— 虚拟收藏面板（预拼装成果独立分区）
  * - SetsSection.tsx      —— 收藏集面板（新建/编辑入口）
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
 import { IconPlus } from "@/components/ui/Icons";
-import Tabs from "@/components/ui/Tabs";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
-import { cabinetSections } from "@/lib/config";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
 import ModelDetailSheet from "./ModelDetailSheet";
@@ -46,64 +44,56 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   return (
     <div className="lm-col" style={{ gap: 16 }}>
       {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
+      {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
       <CabinetHeader
         owner={owner}
         totalBoxes={data.totalBoxes}
         virtualCount={data.virtual.length}
         setsCount={data.sets.length}
         onShare={data.onShare}
+        section={data.section}
+        onSection={data.setSection}
       />
 
-      {/* ---------- 分区标签：实体 / 虚拟 / 收藏集 ---------- */}
-      {/* M3：分区面板迁入 Tabs（Radix 常驻挂载，滚动位置互不干扰） */}
-      <Tabs
-        tabs={[...cabinetSections]}
-        activeKey={data.section}
-        onChange={data.setSection}
-        panels={{
-          /* ============ 实体收藏 ============ */
-          physical: (
-            <PhysicalSection
-              filteredModels={data.filteredModels}
-              modelsCount={data.models.length}
-              mode={mode}
-              statusFilter={data.statusFilter}
-              onStatusFilter={data.setStatusFilter}
-              query={data.query}
-              onQuery={data.setQuery}
-              sortKey={data.sortKey}
-              sortDir={data.sortDir}
-              onSort={data.changeSort}
-              layout={data.layout}
-              onChangeLayout={data.changeLayout}
-              gridClass={data.gridClass}
-              onOpenDetail={data.setDetailModel}
-              onOpenAdd={data.openAddNew}
-            />
-          ),
-          /* ============ 虚拟收藏（预拼装成果，独立分区） ============ */
-          virtual: (
-            <VirtualSection
-              virtual={data.virtual}
-              gridClass={data.gridClass}
-              layout={data.layout}
-              canEdit={mode === "own"}
-              onCoverChanged={data.onVirtualUpdated}
-            />
-          ),
-          /* ============ 收藏集 ============ */
-          sets: (
-            <SetsSection
-              mode={mode}
-              sets={data.sets}
-              onOpenEditor={(set: CollectionSet | null) => {
-                data.setEditingSet(set);
-                data.setEditorOpen(true);
-              }}
-            />
-          ),
-        }}
-      />
+      {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+        <PhysicalSection
+          filteredModels={data.filteredModels}
+          modelsCount={data.models.length}
+          mode={mode}
+          statusFilter={data.statusFilter}
+          onStatusFilter={data.setStatusFilter}
+          query={data.query}
+          onQuery={data.setQuery}
+          sortKey={data.sortKey}
+          sortDir={data.sortDir}
+          onCycleSort={data.cycleSort}
+          layout={data.layout}
+          onChangeLayout={data.changeLayout}
+          gridClass={data.gridClass}
+          onOpenDetail={data.setDetailModel}
+          onOpenAdd={data.openAddNew}
+        />
+      </div>
+      <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
+        <VirtualSection
+          virtual={data.virtual}
+          gridClass={data.gridClass}
+          layout={data.layout}
+          canEdit={mode === "own"}
+          onCoverChanged={data.onVirtualUpdated}
+        />
+      </div>
+      <div style={{ display: data.section === "sets" ? "block" : "none" }}>
+        <SetsSection
+          mode={mode}
+          sets={data.sets}
+          onOpenEditor={(set: CollectionSet | null) => {
+            data.setEditingSet(set);
+            data.setEditorOpen(true);
+          }}
+        />
+      </div>
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       <ModelDetailSheet

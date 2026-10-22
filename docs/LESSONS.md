@@ -131,6 +131,7 @@
 - **症状②**：翻 `featureFlags` 回 true 后立即导航首页，断言徽标岛恢复 FAIL；稍后 me 页同断言 PASS
 - **根因②**：next dev 改 config.ts 触发全量失效重编译，**首次导航撞编译窗口**拿到旧产物/未完成水合（首页是重路由 RSC 取数多）
 - **对策②**：翻 flag 后先 curl 目标路由预热一次（或首导航 settle 加倍），FAIL 先在稳定态复核再定性；本例复核 PASS=编译时序假阴性
+- **变体③（批次14 首页搜索实证）**：清空关键词后 1.3s 读到「0 卡片」是 `data===null` 的**骨架屏中间态**（防抖 300ms + 重拉第 1 页），不是"清空没生效"——同一路径改点组件内建 X 清空、等 1.6s 即恢复 9 张。判据要落在**渲染的是哪个状态块**（`.lm-skel` / ErrorBox / EmptyState）上，光数卡片条数会把中间态误定性成 bug
 
 ### 2.15 CDP 批次13 三新变体：files.length 假 0 / mask 内找不到按钮 / canvas 测试图双阈值
 - **① DataTransfer 注入后读 `input.files.length`=0 假象**：组件 onChange 里 `e.target.value=""` 复位（允许重复选同一文件的正确写法）同步先执行——注入成功与否**以渲染 cell 数/DB 回读为准**，别信 files.length（批次13 C1 假 FAIL）
@@ -142,6 +143,35 @@
 - **① `button[type="submit"]` 全局第一个 = TopNav 搜索表单**（§2.8 老坑新变体）：登录表单与顶栏搜索表单的 submit 同页并存，裸 querySelector+click 提交的是空搜索 → `pushState "/?q="` 把页面带回首页，症状酷似「登录表单莫名消失」。**定位技术=导航监控**：包裹 history 的 pushState/replaceState/back/go/forward 五方法 + popstate 监听并记录调用栈，一次采样即见导航来源（url+stack 直指组件）。对策：表单提交一律 `input.closest('form').querySelector('button[type="submit"]')` 限定作用域
 - **② poll 静默吞 ev 异常 → 整段假阴性**：CDP 执行上下文销毁期（整页导航/reload 中）Runtime.evaluate 持续抛错，poll 的 try/catch 全吞恒 false——T8.1 离线展柜假 FAIL（独立 dbg 脚本同场景杀 serve 后 1 秒渲染完整）。对策：poll 全 false 必须换独立脚本复核再定性（§2.14② 同款纪律）
 - **③ 踢出瞬间错误白名单**：logout 清 authStore 时 in-flight 的 SDK realtime pending 订阅请求 403「The current and the previous request authorization don't match」→ unhandled rejection（SDK 内部 promise 无消费方，功能零影响，踢出本身照常）——CDP 页面错误断言需过滤该文案与 chrome-extension:// 噪音，否则假 FAIL
+
+### 2.17 移动端「图标互相遮挡」先分清两种根因：真叠压 vs 横滚裁切（批次14 展柜 chip 行）
+- **症状**：展柜筛选行「预定中」只剩一条白边，看着像被右侧「录入时间 ↓」压住（用户报「图标互相遮挡」）
+- **根因**：`.lm-row--between` 不换行 + ChipRow 内联 `flex:1;min-width:0` → 380px 视口下 chip 行被压到 147px（内容 354px），后三档被 `overflow-x:auto` 裁到 2px，再叠加右缘 mask 渐隐 = 视觉重叠**假象**；真正坏的是热区——`elementFromPoint` 实测三档中心全部命中相邻排序 chip
+- **判定口径**：遮挡类反馈一律三点探针（中心 / 左上+4 / 右下−4）比 `elementFromPoint` 与自身包含关系，再读 `scrollWidth vs clientWidth` 区分「裁切」与「叠压」；截图只能看出"像坏了"，定不了性
+- **对策**：`.lm-chip-toolbar { flex-wrap: wrap }` + `> .lm-chip-row { flex: 1 1 auto; min-width: 0 }`——`flex-basis: auto` 让**内容宽**参与换行判定，故不需要断点（实测容器 ≥640px 自动回到同一行，桌面零变化）
+
+### 2.18 无头截图的三条退路（in-app Browser 面不可见时）
+- `take_screenshot` 报 `NATIVE_BROWSER_VIEWPORT_UNAVAILABLE`（`visibilityState=hidden`）= 面板在后台，但 **`evaluate_script` / `take_snapshot` 照常可用** → 几何断言先做，视觉另找路子
+- 退路①：Edge CLI 直接出图 `--headless=new --window-size=390,844 --virtual-time-budget=20000 --screenshot=<png> <url>`（不占 9222，与常驻 CDP 实例互不干扰）；但产物 png 用 Read 工具读会被权限拦，只能靠几何数据自证
+- 退路②：node-repl 沙箱**没有全局 `WebSocket`、也没有 `process`**，`import('node:ws')` 不存在 → 别指望在 REPL 里手搓 CDP，走 `scripts/shot-routes.mjs` 那类项目脚本
+
+### 2.19 「切换后界面缩放」= 经典滚动条进出改变视口宽，不是 transform（批次14 展柜筛选）
+- **症状**：`预定中`(5 卡) 切 `堆积中`(9 卡) 整页像被缩了一下；无任何动画/transform
+- **根因**：内容高度跨过视口高度 → 经典滚动条出现/消失 → `documentElement.clientWidth` 365↔380（差 15px）→ `repeat(2,1fr)` 网格首卡 160.33↔168、chip 行 333↔348 全列重排
+- **取证口径**：状态切换类反馈先跑一遍"逐态快照"（`clientWidth` / `scrollHeight` vs `clientHeight` / 关键元素 rect），宽度集合大小 >1 即坐实重排；移动端覆盖式滚动条不会有这问题，所以**只在桌面窄窗复现的"缩放"第一嫌疑人就是它**
+- **对策**：`html { scrollbar-gutter: stable }`（globals.css）。注意修好后 `clientWidth` **仍会报 365/380**（预留槽不计进 clientWidth），断言要落在"内容元素 rect 恒定"上，别拿 clientWidth 当判据
+
+### 2.20 布局/视图类开关必须实测"每个选项真的改变渲染"（批次14 展柜三布局去一档）
+- **症状**：展柜「标准网格 / 精选画廊」在手机上**完全同形**——`--gallery` 只写了 `repeat(2,1fr)`，与基础值一字不差；列数差异要到 ≥768 才显形。等于给移动端摆了个按了没反应的开关
+- **取证口径**：逐档切换取样「差异集合」——`gridTemplateColumns` / 卡 rect / 封面高 / 字号 / line-clamp / 子元素存在性，任一集合 size>1 才算真区别；只看类名字符串会变会骗人（类挂上了 ≠ 样式不同）
+- **附带坑**：卡片高度随首条数据的内容（标题一行还是两行、有无进度条）浮动，跨轮次对比**同一档位**也可能得不同数——比档位差异要先固定筛选态，别把它当成回归
+- **收口**：删选项时 CSS 基础值未必能一起删——`.lm-grid-cabinet` 还被骨架屏与收藏集区块直用，折叠进 `--gallery` 会连带改它们
+
+### 2.21 「刚进入先挤一帧、一会自己好了」= 骨架与正文不同形，不是竞态（批次14 展柜进场）
+- **症状**：竖屏进 /cabinet 先看到一屏密排灰横条（拥挤、像排版坏了），数据到位后突然变成头卡 + 筛选行 + 双列网格
+- **排查顺序**（三条各自一票否决）：① `curl` 首帧 HTML 数 `rel="stylesheet"` 与 `lm-skel` 结构 → 判断是不是样式迟到（本例两个 link 齐全，排除）；② 看 loading 态返回的是哪个骨架组件（本例 `SkeletonRows`＝列表行骨架，用在网格页上就是整块换版）；③ 才怀疑水合/竞态
+- **对策**：骨架必须**照抄正文外形**——复用正文的容器类（`.lm-card--pad` / `.lm-chip-row` / `.lm-grid-cabinet`）而不是挑一个现成的通用骨架；行高按正文盒算对齐（头卡 12+56+12+36+12=128）
+- 客户端取数的页面（服务端读不到会话，批次2 既定）**必然有骨架期**，能消的是跳变不是等待；要连等待一起消得把身份送进 RSC，属另一件事
 
 ---
 

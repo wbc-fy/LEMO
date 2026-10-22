@@ -21,6 +21,17 @@
 .lm-chip-row::-webkit-scrollbar {
   display: none;
 }
+/* 工具条：一行 chip 行 + 一组操作（排序/开关）。放不下时让 chip 行独占一行，
+   而不是把它压扁——展柜实测 380px 视口下 nowrap 硬挤只剩 147px，
+   预定中/堆积中/已完成 三档只剩 2px 可见，中心命中还全落在相邻排序 chip 上。
+   flex-basis:auto 以内容宽参与换行判定，故无需断点：宽屏自然回到同一行。 */
+.lm-chip-toolbar {
+  flex-wrap: wrap;
+}
+.lm-chip-toolbar > .lm-chip-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .lm-chip {
   position: relative;
   flex: none;

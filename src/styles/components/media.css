@@ -52,6 +52,51 @@
   font-size: var(--lemo-fs-aux);
   color: var(--lemo-text-secondary);
 }
+/* 统计单元：标签在上、数字在下（展柜资料头）。横排时"实体藏品 12"这种四字标签
+   会把数字挤到下一行，四列各自断行位置还都不一样。
+   前三项兼作分区开关（渲染成 button），故这里把 UA 按钮外观抹平 */
+.lm-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  line-height: 1.2;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+button.lm-stat {
+  cursor: pointer;
+}
+/* 热区撑到 §09 的 44（单元实测 36 高，上下各补 4px）；横向不外扩，
+   避免与相邻统计项热区互相抢点击——overflow 不在滚动容器里，伪元素可外溢 */
+button.lm-stat::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+/* 数字与标签只差一档字号、不加粗：这里比的是密度不是强调，粗体会把资料头卡压沉一档 */
+.lm-stat > b {
+  font-size: var(--lemo-fs-body);
+  font-weight: 400;
+  color: var(--lemo-text);
+}
+/* 分区选中态：黑色指示条 + 标签转主文本色（不靠颜色单表达，也不给数字加粗） */
+.lm-stat--active > .lm-meta {
+  color: var(--lemo-text);
+}
+.lm-stat--active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--lemo-text);
+}
 
 /* 双列封面流（广场推荐，规范 §03.3 Mobile 双列） */
 .lm-grid-2col {
@@ -71,7 +116,9 @@
   }
 }
 
-/* 藏品网格：移动端双列（小红书式），宽屏逐级加列（展柜 §07.2 三种样式之一） */
+/* 藏品网格基础：移动端双列（小红书式），宽屏逐级加列。
+   展柜布局切换器只在此之上覆盖列数（--gallery / --compact，规范 §07.2 两档）；
+   收藏集区块与骨架屏直接用基础值 */
 .lm-grid-cabinet {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

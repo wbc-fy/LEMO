@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone } from "@/components/ui/Icons";
+import { IconMegaphone, IconSearch } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
@@ -46,6 +46,17 @@ interface HomeTabsProps {
 export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [keyword, setKeyword] = useState("");
+  /* 搜索框「点击出现」：默认收起，吸顶条少占一行；收起即清空关键词，
+     不留一个看不见却仍在生效的筛选（桌面端渠道条搜索框本就 CSS 隐藏，走顶导航搜索框） */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const toggleSearch = () => {
+    if (searchOpen) setKeyword("");
+    setSearchOpen(!searchOpen);
+  };
+  /* 关键词从别处来（顶导航提交跳 /?q=、深链带参）→ 自动展开，避免"在筛但看不见搜索框" */
+  useEffect(() => {
+    if (keyword.trim()) setSearchOpen(true);
+  }, [keyword]);
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -76,12 +87,30 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
 
   return (
     <>
-      {/* 渠道条：白色吸顶（标签 + 搜索），与顶栏白底连成整体 */}
+      {/* 渠道条：白色吸顶（居中标签 + 右端搜索开关），与顶栏白底连成整体 */}
       <div className="lm-channelbar">
         <div className="lm-channelbar__inner">
-          {/* 标签位置固定（小红书式居中文字标签） */}
-          <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={setActiveTab} />
-          <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索你感兴趣的模型笔记" />
+          <div className="lm-channelbar__row">
+            {/* 标签位置固定（小红书式居中文字标签） */}
+            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={setActiveTab} />
+            <button
+              type="button"
+              className="lm-icon-btn lm-channelbar__search-btn"
+              aria-label={searchOpen ? "收起搜索" : "搜索笔记"}
+              aria-expanded={searchOpen}
+              onClick={toggleSearch}
+            >
+              <IconSearch size={18} />
+            </button>
+          </div>
+          {searchOpen ? (
+            <SearchInput
+              value={keyword}
+              onChange={setKeyword}
+              placeholder="搜索你感兴趣的模型笔记"
+              autoFocus
+            />
+          ) : null}
         </div>
       </div>
 

@@ -5,11 +5,14 @@
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  * 统计行遵守"实体与虚拟分开计数，不合并"规则（规划 §04.1）：
  *   实体按盒数累计（totalBoxes 由 useCabinetData 派生），虚拟/收藏集按条目数。
+ * 2026-10-22：统计行前三项兼作分区开关 —— 原「实体收藏/虚拟收藏/收藏集」标签行整行删掉，
+ *   少一行 chrome；选中态走黑色指示条 + 标签加深（不加粗，数字不加粗是本卡口径）。
  */
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { IconShare } from "@/components/ui/Icons";
 import type { User } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface CabinetHeaderProps {
   owner: User;
@@ -18,9 +21,53 @@ interface CabinetHeaderProps {
   virtualCount: number;
   setsCount: number;
   onShare: () => void;
+  /** 当前分区（physical / virtual / sets） */
+  section: string;
+  onSection: (key: string) => void;
 }
 
-export default function CabinetHeader({ owner, totalBoxes, virtualCount, setsCount, onShare }: CabinetHeaderProps) {
+/** 统计单元：传 onSelect 即可点（分区开关），不传则纯展示（关注者） */
+function Stat({
+  label,
+  value,
+  tabKey,
+  active = false,
+  onSelect,
+}: {
+  label: string;
+  value: number;
+  tabKey?: string;
+  active?: boolean;
+  onSelect?: (key: string) => void;
+}) {
+  const inner = (
+    <>
+      <span className="lm-meta">{label}</span>
+      <b>{value}</b>
+    </>
+  );
+  if (!tabKey || !onSelect) return <span className="lm-stat">{inner}</span>;
+  return (
+    <button
+      type="button"
+      className={cn("lm-stat", active && "lm-stat--active")}
+      aria-pressed={active}
+      onClick={() => onSelect(tabKey)}
+    >
+      {inner}
+    </button>
+  );
+}
+
+export default function CabinetHeader({
+  owner,
+  totalBoxes,
+  virtualCount,
+  setsCount,
+  onShare,
+  section,
+  onSection,
+}: CabinetHeaderProps) {
   return (
     <div className="lm-card lm-card--pad">
       <div className="lm-row" style={{ gap: 12 }}>
@@ -37,12 +84,12 @@ export default function CabinetHeader({ owner, totalBoxes, virtualCount, setsCou
         </div>
         <Button variant="secondary" size="sm" onClick={onShare}><IconShare size={15} /> 分享</Button>
       </div>
-      {/* 统计行：实体与虚拟分开计数，不合并 */}
-      <div className="lm-row" style={{ gap: 20, marginTop: 12, justifyContent: "space-around" }}>
-        <span className="lm-meta">实体藏品 <b style={{ color: "var(--lemo-text)", fontSize: 16 }}>{totalBoxes}</b></span>
-        <span className="lm-meta">虚拟收藏 <b style={{ color: "var(--lemo-text)", fontSize: 16 }}>{virtualCount}</b></span>
-        <span className="lm-meta">收藏集 <b style={{ color: "var(--lemo-text)", fontSize: 16 }}>{setsCount}</b></span>
-        <span className="lm-meta">关注者 <b style={{ color: "var(--lemo-text)", fontSize: 16 }}>{owner.stats?.followers ?? 0}</b></span>
+      {/* 统计行 = 分区开关 + 一项纯展示（标签在上、数字在下） */}
+      <div className="lm-row" style={{ marginTop: 12, justifyContent: "space-around" }}>
+        <Stat label="实体藏品" value={totalBoxes} tabKey="physical" active={section === "physical"} onSelect={onSection} />
+        <Stat label="虚拟收藏" value={virtualCount} tabKey="virtual" active={section === "virtual"} onSelect={onSection} />
+        <Stat label="收藏集" value={setsCount} tabKey="sets" active={section === "sets"} onSelect={onSection} />
+        <Stat label="关注者" value={owner.stats?.followers ?? 0} />
       </div>
     </div>
   );

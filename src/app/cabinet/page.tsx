@@ -14,7 +14,7 @@ export const metadata = { title: "我的数字展柜" };
 export default function CabinetPage() {
   return (
     <>
-      <TopBar title="我的数字展柜" />
+      <TopBar />
       <div className="lm-page">
         <CabinetLoader />
       </div>

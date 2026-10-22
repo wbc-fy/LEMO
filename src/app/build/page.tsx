@@ -12,7 +12,7 @@ export default async function BuildPage() {
   const models = await getBuildModels();
   return (
     <>
-      <TopBar title="3D 预拼装 · Build Lab" />
+      <TopBar />
       <div className="lm-page">
         <ModelList models={models} />
       </div>

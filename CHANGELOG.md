@@ -1,5 +1,88 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-22）—— 移动端 UI 一批十二修（展柜工具区与分区切换 / 进场骨架 / 首页渠道条 / 演示广告 / 顶栏商标 / 公开展柜路由）
+
+> 缘起：用户报「移动端图标互相遮挡」。实测根因不是叠压，是**挤**——`.lm-row--between` 不换行，5 档状态 chip（内容 354px）与 2 个排序 chip（178px）抢 333px 一行，chip 行被压到 147px，`overflow-x:auto` 把「预定中/堆积中/已完成」裁成 2px 白边，右缘 mask 渐隐再把它化成一团"叠住的图标"。坏的不只是观感：三档中心 `elementFromPoint` 全落在相邻排序 chip 上，**热区被抢 = 移动端选不到这三档筛选**。
+- **chips-tabs.css**：新增 `.lm-chip-toolbar`（`flex-wrap: wrap` + `> .lm-chip-row { flex: 1 1 auto; min-width: 0 }`）。用 `flex-basis: auto` 让内容宽参与换行判定，**不新增断点**（960 主开关不动）——容器 ≥640px 自动回到同一行，桌面零变化
+- **PhysicalSection.tsx**：工具条挂 `lm-chip-toolbar`，删掉 ChipRow 上与换行判定打架的内联 `flex:1;min-width:0`
+- **✅ 验证（380px 真实视口 + 容器宽 320→1200 扫描）**：chip 行 147→333px，四档完整可见、第五档可滑到且中心命中自身；五个筛选 chip 三点探针全 OK；排序行另起一行（y 390），与布局行（y 434）顶边 3px 命中互不抢；实点「堆积中」→ `aria-selected=true` 且藏品网格 13→7，复位「全部」回到 13；页面横向零溢出（scrollWidth==clientWidth==365）；`npx tsc --noEmit` 通过
+- 详见 LESSONS §2.17（遮挡类反馈的判定口径）
+
+### ②切换筛选时整页"缩放"了一下 → 经典滚动条进出（`html { scrollbar-gutter: stable }`）
+- **实测根因**：`全部`(15 卡) 内容高 2071 > 视口 819 有滚动条 → `clientWidth` 365；切到 `收藏展示`(6 卡)/`预定中`(5 卡) 内容不足一屏，滚动条消失 → `clientWidth` 380。**同一时刻视口宽变了 15px**，而藏品网格是 `repeat(2, 1fr)` → 首卡 160.33px ↔ 168px、chip 行 333 ↔ 348 全列重排，看着就是整页缩放
+- **修复**：`globals.css` 的 `html` 加 `scrollbar-gutter: stable` 常驻滚动条槽。复测六个切换态：头卡/chip 行/首卡宽度**恒定**（集合大小 1），`clientWidth` 数字仍会报 365/380（该属性预留的槽不计进 clientWidth），但布局不再重排
+- 移动端是覆盖式滚动条，本就不跳；此修只救桌面/窄窗调试场景
+
+### ③展柜资料头统计行：数字挪到汉字下面（`.lm-stat`）
+- 原状「实体藏品 12」横排，四字标签 + 数字在 333px 里挤成两行、四列断行位置各不相同（数字有的跟在字后、有的掉到下一行）
+- **media.css** 新增 `.lm-stat`（列向 flex：标签在上、数字在下，`--lemo-fs-meta` 12 标签 + `--lemo-fs-body` 15 数字**不加粗**——追补要求"小一号、不要粗"，`<b>` 只当选择器钩子，字重由 CSS 定）；**CabinetHeader.tsx** 四个统计项改用它，顺带收掉两处 off-ladder 内联值（`gap: 20` 与 `fontSize: 16`）
+- 复测：四列标签 12px / 数字 15px `fontWeight=400`、数字全在标签下方（`y` 均大于标签底边），统计行高 36、头卡总高 128、无断行
+- **未统一**：`/me` 与 `/u/[handle]` 的数据行仍是横排（同款 `关注者 <b>128</b>` 写法），要不要一起换成 `.lm-stat` 待定
+
+### ④展柜布局三档收两档：去掉「标准网格」，标签统一两字（精选 / 紧凑）
+- **依据**：实测 `标准网格` 与 `精选画廊` 在 <768px 下**像素完全一致**（2 列 / gap 12 / 卡 160×228 / 封面 160 / 标题 13px 两行 / 带状态徽章），列数差异只在 ≥768（4 vs 3）与 ≥1200（6 vs 3）显形 —— 移动端摆了个空开关
+- **落点**：`config.ts` `cabinetLayouts` 删 grid 项、label 改「精选」「紧凑」；`types.ts` `CabinetLayout` 收窄成 `"gallery" | "compact"`；`useCabinetData` 默认值 `"grid"→"gallery"`，偏好读取只认这两个键（**老用户存的 `"grid"` 自动回落精选**，不重写存储）；`PhysicalSection` 的 `LAYOUT_ICONS` 删死键
+- **CSS 不动**：`.lm-grid-cabinet` 基础值仍被骨架屏（`States.tsx`）与收藏集区块（`CollectionBlocks.tsx`）直接用着，删/折叠会连带改它们，超出本批范围
+- **✅ 实测**：带 `lemo.cabinet.layout="grid"` 旧值重载 → 选中「精选」、网格 2 列 160px；点「紧凑」→ 3 列 106px、状态徽章消失、存储写 `"compact"`；点回「精选」恢复 2 列；布局行只剩两枚 chip，横向零溢出、无 dev 遮罩
+- **代价**：桌面端少了一档中密度（原 4 列），现在 ≥768 只有精选 3 列与紧凑 6 列两档
+
+### ⑤分区标签降字号 + 搜索框改「点击出现」
+- **标签字号**：新增 `.lm-tabs--sm` 修饰符只挂展柜 Tabs（`CabinetView`），17px → `--lemo-fs-body` 15px；首页/后台/关注列表共用 `.lm-tab`，不做全局改。选中态仍是「字重 700 + 黑色指示条」，不靠字号表达 **（已被 ⑩ 取代：展柜标签行整行删除，`.lm-tabs--sm` 随之删掉）**
+- **点击出现**：搜索框默认不渲染，布局行右端 44×44 图标按钮（`aria-expanded`）点开才占一行；`SearchInput` 加可选 `autoFocus`（展开即聚焦，省掉第二次点击）；**收起即清空关键词**，不留一个看不见却生效的筛选
+- **不做"仅移动端收起"**：本项目两套语言纯 CSS 切换、零 JS 断点探测，要按视口分叉就得引入 `matchMedia`，破的是既有纪律 → 两端同一行为
+- **首屏收益**：首卡 y 482 → 426（省 56px），把 ① 三行化多出的 44px 吃了回去，比改造前的 438 还高一点
+- **✅ 实测（380px）**：收起态 `.lm-search` 不在 DOM、按钮中心命中自身；点开后输入框落在布局行下方且 `document.activeElement` 即它、`aria-expanded=true`、按钮文案转「收起搜索」；输「寿屋」→ 藏品网格 13→2；再点收起 → 搜索框消失、关键词清空、回到 13；标签 `fontSize=15px`、active `fontWeight=700`；横向零溢出
+
+### ⑥首页渠道条搜索同款「点击出现」（移动端形态，桌面本就 CSS 隐藏）
+- 渠道条原本恒占两行（居中标签 + 搜索胶囊）；现在搜索默认收起，标签行右端一枚 44×44 图标按钮点开才出第二行
+- **标签仍严格居中**：新增 `.lm-channelbar__row`（`position:relative` + `padding-inline: var(--lemo-touch-min)`），按钮绝对定位 `right:0` 落在这 44px 腾位里——不给标签加偏移 wrapper，也不引入 JS 判宽
+- ≥960 随搜索框一起 `display:none` 且 `padding-inline:0`（桌面搜索在 B 站式顶栏里，`.lm-channelbar .lm-search` 本就隐藏）
+- 同款纪律：**收起即清空关键词**；另补 `keyword → 展开` 的 effect，顶导航提交跳 `/?q=xxx` 或深链带参时自动展开，不出现"在筛却看不见搜索框"
+- **✅ 实测（380px）**：收起态渠道条高 105→53、`.lm-search` 不在 DOM、标签居中偏差 0px、按钮 44×44 中心命中自身且与末位标签零重叠；点开即聚焦、`aria-expanded` 与文案同步；输「高达」发现流 9→0，点 X 清空 1.6s 后回到 9；`/?q=机` 深链自动展开且值=机；横向零溢出
+- 中途一次假警报记进 LESSONS §2.14 变体③：清空后 1.3s 数到 0 张是 `data===null` 的骨架屏中间态，不是"清空没生效"
+
+### ⑦首页演示广告关掉（`featureFlags.plazaAds = false`）
+- 现在只有运营后台手建的演示广告、没有真实投放，广场顶部那条「新品推广」属演示噪声；渲染侧本就走这个开关（`HomeTabs` 判 `plazaAds && ads.length && !keyword`），**翻开关即恢复，不进代码 diff**
+- 后台广告位管理与 `getPlazaAds` 数据链原样保留（首页 RSC 仍会查一次 ads，只是不渲染；要连查询一起省掉再说一声）
+- **✅ 实测**：`/` 广场面板 `section` 数 0、广告/赞助标识 0、9 张笔记照常、水合正常无 dev 遮罩、横向零溢出
+
+### ⑧一级页顶栏统一成品牌 Logo（预拼装 / 展柜 / 我 不再各报一个标题）
+- 原来 首页 显示「LEMO 乐模」商标，切到 预拼装 变「3D 预拼装 · Build Lab」、展柜 变「我的数字展柜」、我 变「我」——五个底导位里只有一页用商标，来回切像在换 App
+- **改法**：`/build` `/cabinet` `/me` 三处去掉 `TopBar` 的 `title` prop（组件本就约定"不传 title 即显示品牌 Logo"，零新代码）；页面 `metadata.title`（浏览器标签/历史）不动
+- **不动的**：`/publish`、`/posts/*` 这类带 `showBack` 的二级/任务页保留标题——它们不在底导五位上，且「发布笔记 / 编辑笔记」的区分有实际信息量
+- 定位不丢：底导当前项仍是「展柜」加粗选中态（小红书式：靠底导不靠标题）
+- **✅ 实测**：SSR 标记逐路由核 `/ /build /cabinet /me` 全部 `logo=1 title=0 返回键=0`，`/publish /posts/p1` 保持 `logo=0 title=1 返回键=1`；380px 下展柜页 Logo 文本「LEMO 乐模」、头部高 56 不变、首卡 y 424 不变、底导选中=展柜、无 dev 遮罩
+
+### ⑨展柜排序与布局各收成一枚控件，和搜索开关挤进同一行
+- 原来工具区摊三行（筛选 chips / 排序两枚 / 布局两枚+搜索），①的换行修复虽然治好了遮挡，代价是多占一行；现在**排序 2 枚 → 1 枚、布局 2 枚 → 1 枚**，和搜索开关并成一行，工具区三行变两行
+- **排序 = 四态循环单 chip**：`时间↓ → 时间↑ → 价格↓ → 价格↑ →`（chip 上只显示当前档，`title`/`aria-label` 念全称「按录入时间降序，点击切换下一档」）。没上 DropdownMenu 是因为仓内只有 dialog/tabs/toast 三个 Radix 原语，为一个四选项菜单拉新依赖不值；`cycleSort` 落在 useCabinetData（与 `changeSort` 同款持久化语义，原 `changeSort` 退役不留死代码）
+- **布局 = 两态互切单 chip**：图标 + 当前档名（精选 ⇄ 紧凑），`onChangeLayout` 直接递给另一档
+- `cabinetSorts` 加 `short` 字段（时间/价格）保持 chip 窄，全称 `label` 只进 title/aria；PhysicalSection 的 `onSort` prop 换成 `onCycleSort`
+- **✅ 实测（430px）**：工具组宽 196、三枚控件（搜索 44 / 时间↓ 69 / 精选 71）中心命中全部为自身；排序连点五下走完 `时间↓→时间↑→价格↓→价格↑→时间↓`，首卡随之实换（和风武士姬 → 丛林运输半履带车 → 星海巡洋舰 → 1/64 民用跑车 → 回到第一），`lemo.cabinet.sort` 逐档落库正确；布局连点三次 `精选(2列)→紧凑(3列)→精选` 且 `lemo.cabinet.layout` 同步；搜索点开在工具行下方出输入框并聚焦（首卡 380→436），收起回 380。工具区少一行 = 省 56px（44 行高 + 12 间距）
+
+### ⑩分区标签行删掉，选择功能并进头卡统计行（点「实体藏品/虚拟收藏/收藏集」即切分区）
+- 他原话「把实体收藏、虚拟收藏、收藏集几个大字去掉。把选择功能集成到个人卡片底下那几个文字」→ 那行 15px 大字整行消失，头卡统计行前三项变成分区开关，第四项「关注者」保持纯展示
+- **CabinetHeader**：统计单元抽成局部 `Stat`（传 `onSelect` 渲染成 `<button aria-pressed>`，不传渲染 `<span>`），`section`/`onSection` 由 CabinetView 递进来；**CabinetView** 不再用 Radix `Tabs`，改回"三面板常驻挂载 + `display:none` 隐非激活"（与 HomeTabs 同构，切走不丢各自滚动位置；`section` 初值恒为 physical，SSR/水合一致，不再踩 §2.4 那类"未水合时隐藏面板也可见"）
+- **media.css `.lm-stat` 升级为可点单元**：抹平 UA 按钮外观（`border/padding/background` 重置——全局 reset 只管 `font/color`，button 会带灰底边框）；`::before { inset: -4px 0 }` 把 36px 高的单元撑到 §09 的 44 热区，**横向不外扩**（相邻统计项之间只留 space-around 的气，横向扩了就会互抢）；选中态 = 黑色 20×3 指示条 + 标签转主文本色，**不给数字加粗**（③/⑤ 定的口径）
+- 连带清理：`.lm-tabs--sm`（⑤ 刚加的那条，唯一消费者就是被删掉的展柜标签行）一并删除，不留死 CSS；`cabinetSections` 配置保留（`useCabinetData` 仍用它的 `[0].key` 作默认分区）
+- **✅ 实测（430px）**：`.lm-tabs` 不存在；统计行 = 3 个 BUTTON + 1 个 SPAN（关注者不可点）；默认「实体藏品」带 `lm-stat--active` + 指示条 computed width 20px；单元视觉高 36、上探 3px 仍命中自身（热区已撑开）；点「虚拟收藏」→ 选中标记迁移 + 实体面板隐藏 + 快捷入库 FAB 消失，点「收藏集」→ 新建收藏集入口可见，点回「实体藏品」→ 全部复原；**首卡 y 380 → 324（再省 56px）**；横向零溢出
+
+### ⑪分享链接改指公开展柜，并补上那条路由（原来根本没有"个人展柜"可指）
+- 原 `onShare` 生成的是 `/u/<handle>` = **公开主页（笔记/喜欢）**，分享展柜却落在笔记流上，串了语义
+- 查下来公开展柜路由**此前不存在**：`CabinetView` 的 `mode="public"` 是条死路径（`CabinetLoader` 硬写 `mode="own"`），而 `/u/[handle]/page.tsx` 头注还写着"展柜功能暂时下线"。数据面倒是早就备好了——迁移 1792343522 头注原话「读（list/view）保持公开 ""（展柜分享、广场、论坛本就公开浏览）」，`owned_models`/`virtual_collectibles`/`collection_sets` 匿名可读，**零 schema 改动**
+- **新增** `src/app/u/[handle]/cabinet/page.tsx`：RSC 按 handle 解析用户 → 并行三路取数（`storageGet` 已 SSR 安全）→ 渲染 `CabinetView mode="public"`；TopBar `title=「<昵称>的展柜」` + 返回链回公开主页
+- **改链接**：`useCabinetData.onShare` 产出 `${origin}/u/<handle>/cabinet`；顺带把 `/u/[handle]` 那条"展柜暂时下线"的过期注释改成正确导流
+- 只读性由既有 `mode` 分支保证（FAB / AddItemSheet / CollectionEditor 仅 own 挂载，VirtualSection `canEdit=false`，详情抽屉不给写操作），搜索/排序/布局对访客保留（属自己的浏览偏好）
+- **✅ 实测**：拦 `navigator.clipboard.writeText` 后点「分享」，捕获 `http://127.0.0.1:3000/u/suzaku/cabinet`、吐司「展柜链接已复制」；打开该路由 → 200、标题「朱雀流的展柜」、返回链 `/u/suzaku`、13 件藏品渲染、统计行三枚分区开关可点、**管理按钮 0 / FAB 0 / 详情抽屉内写操作 0**、水合正常、无 dev 遮罩、横向零溢出
+- **主页入口**（同批补上，否则这条路由只有分享链接能到达）：`/u/[handle]` 数据行右端加「TA 的展柜 ›」文字链（`lm-meta` + 品牌色，与 HomeTabs「我的帖子 ›」同款先例，零新 CSS）。首版直接塞进行内实测发现 **390px 起三项数据被挤成两行**（"获赞与收藏" 掉行），改为整行 `flex-wrap: wrap` + 三项 `flex: none` → 数据单元恒单行，宽度不够时**入口自己掉一行**（实测 430 一行 / 390·360·320 两行，四档零溢出）；点链实走 `/u/suzaku` → `/u/suzaku/cabinet` 落点正确
+
+### ⑫展柜进场"先挤一帧再自己好"：通用列表骨架换成照抄正文外形的骨架
+- **症状**（他描述：竖屏刚进入时显示不正常、拥挤，一会又好了）：`CabinetLoader` 数据到位前一直返回通用的 `SkeletonRows count={6}` —— 六条密排的"圆头像 + 两行灰条"横块，既没有头卡也没有筛选行；数据到达后整块换成「头卡 + 工具行 + 双列网格」，看着就像页面先排错一帧再自我修正
+- **根因不是竞态也不是 CSS 迟到**：SSR `<head>` 里两个 stylesheet link 齐全（无未样式化窗口期）；`/cabinet` 必须客户端取数是批次2 的既定结构（服务端读不到 localStorage 里的会话），所以**一定有一段骨架期**，问题只在骨架长得不像正文
+- **修法**：`CabinetLoader` 内新增局部 `CabinetSkeleton` = 头卡骨架（56 圆 + 两行文字 + 一行 4 格"标签/数字"双条，`height: 36` + `marginTop: 12` 与 `.lm-stat` 实际盒高对齐）+ `.lm-chip-row` 骨架（同容器同 44 行高）+ `SkeletonGrid count={6} ratio="1-1"`（就是正文那个 `.lm-grid-cabinet`）。三块全部复用正文的类，位移按构造对齐，不再整块换版
+- 两处返回点（`!ready || !user` 与 `!data`）统一改用它；`SkeletonRows` 在本文件不再引用
+- **✅ 实测**：SSR 首帧 HTML 现在含 `lm-card lm-card--pad` × 1、`lm-chip-row` × 1、`lm-grid-cabinet` × 1（此前只有 6 条列表骨架、`lm-grid-cabinet` 为 0）；正文态头卡高 128、网格首块 y 324、页高 1051 与骨架同结构；`npx tsc --noEmit` 通过
+
 ## 未发布（2026-10-22）—— P0-3 计数写路径原子化 + P0-2 闸门绕过修复 + R2 冷备 + entrypoint 凭据守卫
 
 > 缘起：P0 清单收口。四件事同批做掉——① 钩子里 `getInt()+1 → save` 的读-改-写会丢更新（原清单标注"高紧迫/低难度"）；② 复核 P0-2 已上线代码时发现闸门是**客户端自愿**的；③ 3-2-1 备份缺第二介质；④ `.env` 被拼行时超管密码会被 PocketBase 回显进容器日志。
