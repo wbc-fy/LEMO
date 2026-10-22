@@ -77,8 +77,19 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
   日常起停用 `docker:down`（不带 -v），永远别顺手加 -v。
 - 自动备份已开（setup.mjs 注入 cron `17 3 * * *`，滚动保留 7 份），
   `/_/` → Settings → Backups 可手动触发/下载。
-- **备份在卷内 = 与数据同生共死**：磁盘级故障一起丢。正式内测有真实用户后
-  强烈建议开异机备份（宿主机 cron tar 卷 + scp/对象存储外传，命令见 DEPLOY.md §4）。
+- **异地备份已启用（rclone sidecar，2026-10-22 P0-1）**：`backup` 容器每日把
+  `backups/*.zip` 增量推到阿里云 OSS（bucket `lemo-backup-hb2`，华北2 内网 endpoint
+  零流量费）+ `storage/` 图片同步。生命周期规则：`db/` 30 天滚动删除、`storage/`
+  图片本体永久保留（历史版本 30 天清理）。RAM 子账号 `lemo1` 绑最小权限策略
+  `lemo-backup-rw`（仅读写该 bucket）。环境变量见 `.env.production.example` 异地备份段。
+- **验证备份在跑**：`docker compose logs backup` 看最近一次 `Done` 日志；
+  阿里云 OSS 控制台 → `lemo-backup-hb2` → `db/` 前缀下应有当日 zip。
+- **恢复演练（月度必做）**：
+  1. 本地 `docker run -d --name pb-restore -v ./test_pb_data:/pb/pb_data pocketbase/pocketbase serve`
+  2. `rclone copy oss:lemo-backup-hb2/db/<最新>.zip ./test_pb_data/backups/`
+  3. 进 PB 容器 `unzip backups/<最新>.zip -d /pb/pb_data/`（或 `/_/` → Backups → Restore）
+  4. 浏览器验证：登录 ✓ 帖子列表 ✓ 图片显示 ✓ admin 后台 ✓
+  5. 清理：`docker rm -f pb-restore && rm -rf test_pb_data`
 - 删号请求 = `/_/` 删 users 行 + 其名下内容处置（DEPLOY.md §10 隐私说明）。
 
 ## 五、安全面（阶段1 IP 直连的暴露面意识）

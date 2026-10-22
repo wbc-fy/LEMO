@@ -50,6 +50,37 @@ services:
       # 空值 = 跳过标记（/admin 无人可进）。改动此 env 需 docker compose up -d pocketbase 重建。
       ADMIN_USER_EMAIL: ${ADMIN_USER_EMAIL:-}
 
+  backup:
+    image: rclone/rclone:latest
+    container_name: lemo-backup
+    restart: unless-stopped
+    entrypoint: /bin/sh
+    volumes:
+      - pb_data:/pb/pb_data:ro
+    environment:
+      BACKUP_SYNC_INTERVAL: ${BACKUP_SYNC_INTERVAL:-86400}
+      OSS_BUCKET: ${OSS_BUCKET:-lemo-backup-hb2}
+      RCLONE_CONFIG_OSS_TYPE: s3
+      RCLONE_CONFIG_OSS_PROVIDER: Alibaba
+      RCLONE_CONFIG_OSS_ENV_AUTH: "false"
+      RCLONE_CONFIG_OSS_ACCESS_KEY_ID: ${OSS_BACKUP_AK}
+      RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY: ${OSS_BACKUP_SK}
+      RCLONE_CONFIG_OSS_ENDPOINT: ${OSS_BACKUP_ENDPOINT:-oss-cn-beijing-internal.aliyuncs.com}
+      RCLONE_CONFIG_OSS_REGION: cn-beijing
+    command: -c '
+      sleep 1800;
+      while true; do
+        echo "[$$(date)] Syncing backups to OSS...";
+        rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO;
+        rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO;
+        echo "[$$(date)] Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+        sleep $${BACKUP_SYNC_INTERVAL};
+      done
+      '
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
   web:
     build:
       context: .
@@ -60,8 +91,6 @@ services:
     ports:
       - "${WEB_PORT:-3000}:3000"
     environment:
-      # 服务端组件（RSC）运行时访问 PB 的容器内网地址（批次6①；勿填 localhost——
-      # 那是 web 容器自己）。浏览器侧地址仍走上面的构建期 arg，两者职责不同。
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
     depends_on:
       pocketbase:
