@@ -2,8 +2,8 @@
 
 模型爱好者社区的**全栈实现**。依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
 
-**当前进度**：**已上线公网内测**（阶段1 IP:端口直连 · Docker Compose 双容器）；
-前端 24 个页面完整落地；后端 PocketBase 批次 1–13 全部完成——
+**当前进度**：**已上线公网内测**（阶段1 IP:端口直连 · Docker Compose 三容器）；
+前端 24 个页面完整落地；后端 PocketBase 批次 1–14 全部完成——
 真实账号与权限（邮箱验证注册门槛）、服务端计数与通知、realtime 实时推送、图片上传、
 CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin（六面板）、
 详情页贴吧化（楼层/楼中楼/@提及/吸底回复栏/回帖顶帖）、
@@ -12,6 +12,8 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 **私信 + 拉黑**（全双工会话 realtime · 双方独立隐藏 · 举报上下文审计闸门 · 黑名单双向拒发）、
 **运营体验四连修**（后台挂载即拉全量 · 封禁即时踢出=realtime 踢 + 服务端拦双层 ·
 图片三档缩略 + 上传压缩 + 灯箱查看原图 · 展柜多图 ≤9 张 + 用户选封面 · 广场真分页）、
+**贴吧式图片整改**（YARL 灯箱引擎 · 详情页限高自适应不裁 · 1080x0 详情档 · 三档教义收口）、
+**异地备份已上线**（rclone sidecar 每日增量推阿里云 OSS · 30 天恢复窗口 · 内网零流量费）、
 **生产只显示真实数据**（mock 垫底仅限离线回落与本地演示；私信域零 mock——离线诚实空态）。
 
 ## 成果一览（版本里程碑）
@@ -33,13 +35,15 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 | 批次11 | **论坛列表贴吧化**：服务端真分页（`getPostsPaged` + ForumFeedLoader「加载更多」，`serverPagedForum` 一键回退）+ 热帖排序 + 置顶/加精（posts updateRule ADMIN 分支 + moderation 特权回滚兜底 + /admin 巡查开关）+ PostItem 贴吧紧凑行（[顶][精][图文] 徽章 · 回复/浏览数同规格小字）+ 精华筛选 chip；adInsertIndex 死配置清理 |
 | 批次12 | **私信 + 拉黑**：private_messages/user_blocks 两集合 + moderation 第三职责（拉黑双向校验先于敏感词，文案区分拒收方向）+ messages.pb.js 三数据路由（read 结构性只动己方行 / hide 单侧软删·admin 双端留审计痕 / message-context **审计闸门=必须存在关联举报**）；前端零 mock 首例、realtime 宽订阅窄判断、无已读回执、拉黑反枚举、`privateMessages` 一键回退；举报全链接通（ReportSheet/ReportsPanel「查看上下文」「隐藏并处置」/me 举报记录三分支） |
 | 批次13 | **运营体验四连修**（双会话并行协作首例）：①后台用户面板挂载即拉全量（listUsersPaged 真分页，空白主诉根治）；②封禁即时生效双层——BanKickListener realtime 踢出（logout+toast+跳登录）+ moderation 第四职责拦旧 token API 直写（400「账号已被封禁」，到期自动放行）；③图片数据流——photo 三集合 thumbs 640x0/1080x0 迁移 + uploadPhoto 入口统一 canvas 压缩（webp 0.85 实测 78% 压缩率，GIF 直通保动图）+ Cover 懒加载 + Lightbox 全屏查看原图 + 广场服务端真分页（`serverPagedPlaza` 一键回退）；④展柜多图——photo maxSelect=9（实体+虚拟同批）+ MultiPhotoPicker 点图设封面（cover.photo 选中键持久化）+ 详情主图 contain「显示不全」根治 + 缩略条切换 + clearPhoto 复活 bug 与编辑不显旧图 bug 同批修复；P-I3 探针定音 PB 多文件 PATCH 四形态（§八.37） |
+| 批次14 | **贴吧式图片整改**：YARL 灯箱引擎替换自研（Zoom/Counter 插件、Radix Dialog 叠层焦点栈正确）+ Cover maxHeight 限高自适应变体（竖图完整显示不裁）+ 详情页 1080x0 档进帖域数据链 + 展柜主图自适应根治 |
+| P0-1 | **异地备份上线**：rclone sidecar 容器每日增量推阿里云 OSS（DB 备份 30 天滚动 + 图片永久）、RAM 最小权限策略、内网 endpoint 零流量费、生命周期自动清理；部署从双容器升级为三容器 |
 
 ## 技术栈
 
 - **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
 - **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
-- **后端**：PocketBase v0.40.5 单二进制 —— 15 业务集合 + users 认证集合、34 条迁移、5 个 pb_hooks 服务端事件脚本
-- **部署**：Docker Compose 一键全站；**已上线公网内测**（阶段1 IP:端口直连，pb_data 数据卷持久化 + 原生自动备份 cron）
+- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、34 条迁移、6 个 pb_hooks 服务端事件脚本
+- **部署**：Docker Compose 三容器（pocketbase + web + backup）；**已上线公网内测**（阶段1 IP:端口直连，阿里云轻量 2C2G）；rclone sidecar 每日增量推阿里云 OSS 异地备份（30 天恢复窗口）
 
 ## 快速开始
 
@@ -73,12 +77,13 @@ npm run dev           # 终端2：前端 (:3000)
 ```
 backend/
   pb_migrations/   # ★ schema 唯一真相源（34 条迁移，serve 启动自动应用；加/改字段只写这里）
-  pb_hooks/        # ★ 服务端事件真相源（JSVM，5 脚本）：
+  pb_hooks/        # ★ 服务端事件真相源（JSVM，6 脚本）：
                    #   interactions.pb.js —— 点赞/收藏计数 ±1、通知聚合去重、取消互动撤回通知
                    #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回
                    #   counters.pb.js     —— 匿名浏览计数（同人同日去重）+ 每日清理旧行
-                   #   moderation.pb.js   —— 帖子/评论敏感词硬拦截（命中即拒，词表增删即时生效）
-                   #   guard.pb.js        —— users 特权三字段守卫（isAdmin/official/verified 静默回滚）
+                   #   moderation.pb.js   —— 敏感词硬拦截 + posts 特权/计数五字段守卫 + 私信拦截 + 封禁写拦截（四职责）
+                   #   guard.pb.js        —— users 特权三字段守卫 + handle 回滚 + name/bio 敏感词（三职责）
+                   #   messages.pb.js     —— 私信三数据路由（read/hide/admin-context 审计闸门）
   setup.mjs        # 数据引导：集合校验 + 演示账号 + 种子归属收敛 + 运营管理员标记（不管 schema）
 ```
 
@@ -221,13 +226,13 @@ src/
 - 3D 资产为**程序化几何**；glTF 真实模型资产管线未接入（唯一明确 backlog）
 - 站内交易/支付、AI 自动识别板件、复杂拟真失败模拟（白痕/断件）、
   自助广告竞价 —— 规划文档明确不做
-- 部署形态 = **已上线公网内测**（2026-10-19 首部署，阿里云轻量 2C2G · 阶段1 IP:端口直连 · Docker Compose 双容器；2026-10-20 批次8 上线后生产只显示真实数据），运营注意事项见 [docs/OPERATIONS.md](docs/OPERATIONS.md)；阶段2 = 域名 + ICP 备案 + HTTPS
+- 部署形态 = **已上线公网内测**（2026-10-19 首部署，阿里云轻量 2C2G · 阶段1 IP:端口直连 · Docker Compose 三容器 pocketbase + web + backup；2026-10-20 批次8 上线后生产只显示真实数据；**2026-10-22 P0-1 异地备份上线**：rclone sidecar 每日推阿里云 OSS，30 天恢复窗口），运营注意事项见 [docs/OPERATIONS.md](docs/OPERATIONS.md)；阶段2 = 域名 + ICP 备案 + HTTPS
 
 ## 项目文档
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次13，含每批验证闸门与生产发版实录） |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次14 + P0-1 异地备份，含每批验证闸门与生产发版实录） |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |
