@@ -1,5 +1,30 @@
 # 乐模 LEMO · 成果日志
 
+## 已发布（2026-10-22）—— P0-1 异地备份 rclone sidecar 上线
+
+> 缘起：LEMO 全站数据（SQLite + 图片）仅存阿里云轻量机单卷 `pb_data`，磁盘故障/误操作/账号封禁 = 全站归零。PB 原生 cron 备份已开（日 03:17、保留 7 份），但"备份在卷内 = 与数据同生共死"。本次加 rclone sidecar 容器每日增量推 OSS，实现 3-2-1 备份原则中的"异地一份"。
+
+### 改动（3 文件，54 行新增）
+- **docker-compose.yml**：新增 `backup` 服务（`rclone/rclone:latest`，只读挂 `pb_data` 卷），启动后 sleep 1800s → 每 86400s `rclone copy` 推 `backups/*.zip` → `oss:lemo-backup-hb2/db/` + `storage/` → `oss:lemo-backup-hb2/storage/`；rclone 配置全走环境变量（`RCLONE_CONFIG_OSS_*`），无需 rclone.conf 文件；默认华北2 内网 endpoint（零流量费）
+- **.env.production.example**：加"异地备份"段 5 行（`OSS_BACKUP_AK/SK/ENDPOINT/BUCKET/SYNC_INTERVAL`）
+- **docs/OPERATIONS.md §四**：更新为"异地备份已启用"+ 验证命令 + 月度恢复演练 5 步 checklist
+
+### 阿里云侧配置（非代码，记此备查）
+- RAM 子账号 `lemo1`（仅 API 访问、无控制台登录），绑自定义策略 `lemo-backup-rw`（最小权限：只读写 `lemo-backup-hb2` 一个 bucket）
+- OSS bucket `lemo-backup-hb2`（华北2 北京、标准存储、本地冗余 LRS、私有、版本控制开启）
+- 生命周期规则 2 条：`db/` 当前+历史版本 30 天删除/碎片 7 天；`storage/` 当前版本永久/历史版本 30 天/碎片 7 天
+
+### ✅ 验证（生产实跑）
+- `docker compose up -d` 三容器全 healthy（backup Up / pocketbase healthy / web Up）
+- 手动触发 `rclone copy /pb/pb_data/backups oss:lemo-backup-hb2/db/ -v`：**16 个 zip、94.67 MB、1.2s 全推成功**
+- 手动触发 `rclone copy /pb/pb_data/storage oss:lemo-backup-hb2/storage/ -v`：**34 个文件、12.47 MB、0.5s 全推成功**
+- 内网 endpoint 走通（同 region 零流量费）
+
+### 踩坑（LESSONS §五 追加）
+- `.env` 追加变量时 `echo` 前一行缺换行 → `SUPERUSER_EMAIL` 与 `SUPERUSER_PASSWORD` 挤同一行 → PB entrypoint 把整串当邮箱 → `missing or invalid email address` crash-loop；修复 `sed -i 's|...qq.com SUPERUSER_PASSWORD|...qq.com\nSUPERUSER_PASSWORD|' .env` + `--force-recreate pocketbase`
+- 本机 Windows 编辑 `.env` 引入 CRLF → Linux 容器内 `\r` 混入 env 值 → 同形 crash；修复 `sed -i 's/\r$//' .env`
+- **教训**：服务器 `.env` 编辑只用 `nano`（Linux 原生），不在 Windows 端编辑后 scp 上去；`echo >>` 追加前先 `echo ''` 确保前一行有换行
+
 ## 未发布（2026-10-21）—— 批次14 贴吧式图片整改：YARL 灯箱引擎 + 详情限高自适应 + 1080x0 详情档进帖域
 
 > 缘起：用户主诉「展柜的图片打开看不全，帖子进去也看不全」，要求按贴吧式优化图片逻辑、优先适配开源框架；AskUserQuestion 拍板 **yet-another-react-lightbox v3.32.2**（peerDeps 显式含 React ^19、零依赖 ~35KB、Zoom/Counter 插件齐全；换壳不换接口）。三根因实锤：①帖子详情单图钉死 16-9 + Cover 默认 object-fit:cover → 竖图上下裁切；②展柜抽屉主图 16-9 contain → 竖图钉在比例框内两侧大留白「又小又不全」；③自研灯箱无缩放无触摸滑动 + 帖域只喂 640x0 缩略档（大屏偏糊）。**双会话并行冲突实录**：两会话未按 PARALLEL.md 契约分工、互写对方文件（数据链 + Cover 变体 + 两消费方 + Lightbox 终版修复均出现过并发写入），用户两次裁决后由主对话独占收口——审查采纳并行会话写入（内容与技术诊断一致）、重跑全部闸门以收口实跑为准（LESSONS §八.45）。

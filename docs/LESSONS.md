@@ -213,6 +213,8 @@
 8. **`grep -c` 零匹配 exit 1 会截断 `&&` 链**（批次6 后端重启时踩）：`(cmd; grep -icE "ERR|panic" log) && next` 模式里"零错误"这个**好消息**反而让链断掉（后续 upsert/serve 静默不执行，只留下游 ECONNREFUSED 误导排查方向）。**对策**：日志判错别放 `&&` 链尾；必须放时 `|| true` 兜底，或改 `if grep -q ...; then` 显式分支
 9. **长脚本别用 bash heredoc 写**（批次6 CDP 脚本 200+ 行含中文/引号/`$` → `cat > f <<'EOF'` 报 "unexpected EOF while looking for matching `'`"，行号还指向无关处）。**对策**：临时验证脚本一律用**写文件工具**直接落 %TEMP%（§2.6 的"写临时 .mjs"连写入方式也要绕开 shell 转义层）。注：短脚本（<50 行、无嵌套引号地雷）heredoc 仍可用，批次7 两个诊断脚本实证
 10. **Node on Windows：脚本尾部 `process.exit()` 偶发 libuv 断言崩溃**（批次7 清理脚本踩）：业务输出全部打完、成功标记已 stdout 后，exit 瞬间 `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING) (src\win\async.c)` + exit 127——undici keep-alive socket 等句柄未关时 process.exit 的退出竞态，**数据操作已完成不受影响**。对策：一次性脚本以「stdout 的成功标记」为判据，别只看 exit code；见到该断言先核对输出完整性再决定是否重跑
+11. **远程 `echo >> .env` 追加变量前必须确保前一行有换行**（P0-1 异地备份部署实证）：`echo 'NEW_VAR=val' >> .env` 如果 `.env` 末尾无 `\n`，新变量会和最后一行**挤成一行**（`SUPERUSER_EMAIL=x@x.com SUPERUSER_PASSWORD=y`），PB entrypoint 把整串当邮箱值 → `missing or invalid email address` crash-loop。**对策**：追加前先 `echo '' >> .env`（空行兜底）；或改用 `printf '\nNEW_VAR=val\n' >> .env`。排查手段：`cat -A .env | grep KEY` 看行尾是否 `$`（正常）还是被拼成一行
+12. **Windows 编辑 Linux 服务器 `.env` 引入 CRLF → 容器 env 值带 `\r` → 静默逻辑错**（P0-1 同次部署）：`nano` 在 Linux 上编辑不会引入 `\r`，但如果从 Windows scp 上去或 Git autocrlf 检出则每行末尾有 `\r`。**对策**：服务器 `.env` 只用服务器端 `nano` 编辑，不从 Windows 传；万一引入，`sed -i 's/\r$//' .env` 一键清除
 
 ---
 
