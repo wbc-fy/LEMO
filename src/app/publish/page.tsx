@@ -22,6 +22,7 @@ import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import CoverPicker from "@/features/cabinet/CoverPicker";
 import { currentOwnerId, getCurrentUser, getPostById, publishPost, savePost } from "@/lib/api";
@@ -90,6 +91,7 @@ function PublishForm() {
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false); // 防重复提交（异步发布期间）
+  const [tsToken, setTsToken] = useState("");
   /* 批次5⑤ 照片上传（AddItemSheet 批次3④ 同款范式）：File 引用留存待提交，
      dataURL 走表单字段即时预览；clearPhoto = 编辑态"改用预设"且原帖有照片，
      提交时显式清空远程 photo（防读取端派生让旧照片复活盖住预设） */
@@ -149,6 +151,14 @@ function PublishForm() {
 
   const onPublish = handleSubmit(async (data) => {
     if (busyRef.current) return;
+    if (!isEdit && tsToken) {
+      const v = await fetch("/api/turnstile/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tsToken }),
+      });
+      if (!v.ok) { toast.show("请先完成人机验证", "error"); return; }
+    }
     busyRef.current = true;
     try {
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
@@ -289,9 +299,12 @@ function PublishForm() {
           </section>
 
           {isEdit ? null : (
-            <p className="lm-meta" style={{ textAlign: "center" }}>
-              发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
-            </p>
+            <>
+              <Turnstile onToken={setTsToken} />
+              <p className="lm-meta" style={{ textAlign: "center" }}>
+                发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
+              </p>
+            </>
           )}
         </div>
       )}

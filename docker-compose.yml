@@ -87,11 +87,13 @@ services:
       args:
         NEXT_PUBLIC_POCKETBASE_URL: ${NEXT_PUBLIC_POCKETBASE_URL:-http://localhost:8090}
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
+        NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-3000}:3000"
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
     depends_on:
       pocketbase:
         condition: service_healthy

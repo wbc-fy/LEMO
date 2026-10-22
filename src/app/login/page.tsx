@@ -17,6 +17,7 @@ import { useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { apiConfig } from "@/lib/config";
 import {
@@ -113,6 +114,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   const toast = useToast();
   const [serverError, setServerError] = useState("");
   const [resending, setResending] = useState(false);
+  const [tsToken, setTsToken] = useState("");
   /* 批次6①：演示入口只在本地后端开放（生产隐藏，防人人静默变朱雀流） */
   const local = isLocalBackend();
   const {
@@ -133,6 +135,14 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
+    if (tsToken) {
+      const v = await fetch("/api/turnstile/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tsToken }),
+      });
+      if (!v.ok) { setServerError("请先完成人机验证"); return; }
+    }
     try {
       await pbLogin(data.email, data.password);
       toast.show("登录成功，欢迎回来！", "success");
@@ -192,6 +202,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
         inputProps={register("password")}
       />
       {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      <Turnstile onToken={setTsToken} />
       <Button type="submit" block loading={isSubmitting}>
         登录
       </Button>
@@ -225,6 +236,7 @@ function RegisterForm({
   onRegistered: (email: string, verificationSent: boolean) => void;
 }) {
   const [serverError, setServerError] = useState("");
+  const [tsToken, setTsToken] = useState("");
   const {
     register,
     handleSubmit,
@@ -237,6 +249,14 @@ function RegisterForm({
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
+    if (tsToken) {
+      const v = await fetch("/api/turnstile/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tsToken }),
+      });
+      if (!v.ok) { setServerError("请先完成人机验证"); return; }
+    }
     try {
       const res = await pbRegister({
         email: data.email,
@@ -298,6 +318,7 @@ function RegisterForm({
         inputProps={register("passwordConfirm")}
       />
       {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      <Turnstile onToken={setTsToken} />
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
