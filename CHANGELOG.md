@@ -1,6 +1,6 @@
 # 乐模 LEMO · 成果日志
 
-## 未发布（2026-10-23）—— 点头像进主页（A 类 4 处；B/C 类留档待做）
+## 已发布（2026-10-24 · `34b9a6b`）—— 点头像进主页（A 类 4 处；B/C 类留档待做）
 
 > 缘起：用户要「在任何页面点击一个人的头像，都能进到 TA 的主页」。范围经 AskUserQuestion 定为**只做 A 类**（最稳、零回归风险），B 类（卡片内头像）与 C 类（通知列表）明确留下。
 
@@ -35,9 +35,23 @@
 - **⑥ 复审中改掉的自己的错**：`CabinetHeader` 新增过一处 `gap: 6`（**6 不在间距阶格** 4/8/12/16/24/32/40 上，守则明写不许新增）→ 改 `var(--lemo-space-2)`，实测 computed `gap=8px`、动作组 157×36、卡片不溢出；`avatarBox` 原写在 render 体内（每次渲染新建对象）→ 已随 ② 一并消失。
 - **⑦ 一条写进 LESSONS 的事实被复审核出是错的**：§八.48 原写「`users` 是**唯一**没有 legacyId 的集合」。逐集合拉 fields 实测：有 legacyId 的 **8 个**全是内容/展示型（posts/comments/notifications/orgs/ad_slots/展柜三件套），没有的 **10 个**（users/follows/user_interactions/private_messages/user_blocks/post_views/build_sessions/reports/sensitive_words/announcements）全是关系/行为/配置型。已改正，并把判据从"记清单"换成"记分界线"。**元教训：别把单次探针的结论写成"唯一/全部/从不"这类全称判断——要么穷举，要么别写全称。**
 - **复审结论（查过没问题的部分）**：安全——无 `dangerouslySetInnerHTML`、分类 filter 值全部来自 config 白名单再经 `q()` 转义（用户输入进不了 filter）、`href` 由 React 转义（handle 再脏最坏 404，不可注入）、无新增外链、`backend/` 一行未改（夹具全在 gitignore 的 pb_data 卷里，**发版不会带上线**）；红线——zod preprocess 未碰、§四 十一站 checklist 不适用（复用 tags，types/schemas/迁移全未动）、无钩子/迁移改动故不需重建 pocketbase、杀进程前按 CommandLine 验身份；守则——未新增断点、未引入第三种样式范式、选中态不只靠颜色、新增开关按钮守住 44×44；鲁棒性——`categoryFilter`/`matchCategory` 对未知 key/空 tags/undefined 分类安全返回，`INITIAL_KEY` 段数已同步（4→5），真分页与离线回落同语义且本机副本也过客户端过滤，发布页标签上限 5→6 实测一个话题不丢、编辑态别名反推实测（机甲娘→机娘）。`npx tsc --noEmit` 0 错、`npm run build` 通过、全程 0 条 ≥400。
-- **一处解释不了的观测（不编理由）**：删临时拉黑行时 DELETE 曾返回 **404 但列表已是 0 行**；同类操作在复审这轮正常返回 **204**（两次终态都对）。成因未查明，若再现先查该 id 是否已被别处删除。
+- **一处解释不了的观测（不编理由，但有了新的嫌疑对象）**：删临时拉黑行时 DELETE 曾返回 **404 但列表已是 0 行**；同类操作在复审这轮正常返回 **204**（两次终态都对）。成因未查明。**发版复核时发现本机所有 Python/浏览器流量都走代理 `127.0.0.1:7897`（见下条与 LESSONS §2.26），这个 404 很可能同样是代理发的而非 PB**——但两次都走同一条路径却结果不同，所以仍不下结论；若再现，先用 curl 直连同 URL 复核。
 
-## 未发布（2026-10-23）—— 他人展柜页加「私信」入口（复用 DMButton，含一次自查纠错）
+### 🚀 上线（`34b9a6b`，deploy v3 外运，构建 1.0min）与生产复核
+
+- **闸门**：三查两行全 ✓（pocketbase 又是"旧镜像假象"→ 脚本自愈 `--force-recreate` 后复核 ✓，§八.42 第三次重演）；web 镜像 15:46 新建；远端 `git HEAD=34b9a6b`；`Server started`／`✓ 14 个业务集合齐备`／`Ready in 315ms` 齐；`DEPLOY_EXIT=0`，无 ERR/panic。
+- **产物级取证**（比看 HEAD 硬）：线上下发的 `/_next/static/css/c7dc3047a204cc0b.css` 里 `.lm-avatar{…width:var(--avatar-size)…}`、`a.lm-avatar:before{inset:min(0px,calc((var(--avatar-size) - var(--lemo-touch-min)) / 2))}`、`.lm-avatar .lm-cover{border-radius:50%}` 三条全在，**死规则 `.lm-thread__avatar` 0 命中**（确实随包清掉了）。
+- **功能实测（生产，浏览器 profile 里存着 `LEMO/test` 真实登录态，正好两种身份都验到）**：
+  - `/posts/local_mvketohu_3vwnyd`：作者头像 = `<a href="/u/1919810">` + aria-label「查看 LEMO/test 的主页」，40×40、`::before inset=-2px`（热区 44）、外层 `overflow:visible`、两层 `border-radius:50%`；**这个账号用的是真实照片头像**，等于顺带验了"裁切职责交给 `.lm-cover`"在真图路径上没破。盒外 1px 命中链接本身。
+  - `/u/suzaku/cabinet`（**他人**展柜）：「私信 + 分享」两枚都在（74×36），头像 56×56 链到 `/u/suzaku`、`inset=0px`（达标不外扩）、盒外 1px 命中的是卡片不抢按钮；点「私信」→ `/messages/9dbxdzdv1d5tjko`，会话头解析出「🦅 朱雀流 / LEMO号：suzaku」+ 输入框与发送键 —— **线上也证实了 users 的对外 id 就是 PB 行 id**（§八.48 那条结论的生产佐证）。**没有发消息**：那是两个真实账号之间的可见数据，不在授权范围。
+  - `/u/1919810/cabinet`（**本人**展柜，当前登录身份就是它）：**只有「分享」没有「私信」** —— isSelf 门控在生产按设计生效（这一处本来差点被我当成"私信按钮丢了"的缺陷，查了 `localStorage['lemo.pb.auth']` 才确认是自己看自己）。
+  - `/u/suzaku`：主页头像**仍不是链接**（本人/资料页自指，刻意不做），关注/私信/拉黑三枚齐全，全页零 `undefined`/`#` 坏链。
+  - 首页：分类按钮 44×44 在左端预留位、三档 chip 正常，选「机甲」→ 发现流空态文案正确渲染、**收起后仍保留筛选**（按钮文字「机甲」、`aria-controls` 收起时为 null）；生产那 1 篇帖子无标签，故两档皆空——**用"切回全部能看到它"做正向对照**，不看"筛出了内容"。
+- **⚠️ 复核中抓到的重要测量陷阱（已记 LESSONS §2.26，并撤回我先前两个错误归因）**：浏览器里那条 PB 查询 `duration=5062ms`、Python 直打 0.6–6s、外加一次 `/?_rsc=` **502**，看着像"新 filter 拖垮查询 + 服务端在抖"。**全是假的**：本机跑着代理 `127.0.0.1:7897`，**Python urllib 与 Chromium 都走它，而 Git Bash 的 curl 故意不认大写 `HTTP_PROXY`**；curl 直连 `/api/health`（50 字节零查询）= **37–47ms**，服务器 `uptime` load **0.04**、三容器 CPU **0%**、可用内存 654MB、备份侧车 12 小时前就同步完（`Next sync in 86400s`）、磁盘 46%。那个 502 极可能也是代理发的（curl 直连同 URL 九次全 200）。**我先前说的"502 是容器重建窗口期的瞬态"是猜测，撤回。**
+  - 纪律固化：**测延迟只用 curl 直连且同工具同口径**；判"服务器慢还是链路慢"先打 `/api/health`；看到 4xx/5xx 先确认是谁发的（curl 复核 + 服务器只读快照）。浏览器只用来数**请求条数**与断言行为，不用来判快慢。
+  - **不影响既有结论**：性能第一批（`2e1ac70`）的 TTFB 新旧对照全程 curl，有效。
+
+## 已发布（2026-10-24 · `34b9a6b`，与上节同一个 commit）—— 他人展柜页加「私信」入口（复用 DMButton，含一次自查纠错）
 
 > 缘起：用户提「我需要用户在浏览他人主页时，可以私信选项」。**先查现状再动手**：`/u/[handle]` 批次12 起就有「关注/私信/拉黑」三个按钮，线上实拍也确认渲染正常——所以缺的不是主页，而是别的落点。把"能落到某个人"的页面全查了一遍：公开展柜 `/u/<handle>/cabinet`（主页右端「TA 的展柜 ›」的落点）**只有名字和统计，一个动作按钮都没有**；收藏集详情、帖子详情页也都没有直接入口。AskUserQuestion 让他定范围，**选了「只补展柜页」**。
 
