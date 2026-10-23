@@ -14,6 +14,34 @@
   line-height: 1;
   filter: saturate(1.1);
 }
+/* ============================================================
+   人物头像（AvatarLink 组件的唯一样式落点）
+   - 视觉直径由组件内联的 --avatar-size 给（运行时值），静态规则全在这里
+   - **外层刻意不 overflow:hidden**：圆形裁切交给自带 overflow 的 .lm-cover。
+     外层一旦裁切，下面 ::before 撑出来的热区就会被自己吃掉（LESSONS：热区扩展
+     必须留在容器盒内，overflow 会把它裁掉）——这是 32px 头像也能有 44px 热区的前提
+   - 热区用 min() 只在不足 --lemo-touch-min(44) 时外扩：32 → -6px、40 → -2px、
+     56 → 0（已达标的展柜头像不外扩，否则会去抢旁边按钮的点击）
+   ============================================================ */
+.lm-avatar {
+  position: relative;
+  display: block; /* 挂在 <a> 上时必需：inline 的 a 上 width/height 不生效会塌成一条 */
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 50%;
+  background: var(--lemo-bg); /* 无头像（seed 等）时的空圈占位，不破版 */
+}
+.lm-avatar .lm-cover {
+  border-radius: 50%;
+}
+/* 热区只给**链接态**：降级的占位 span 是纯装饰（身份由旁边的名字承载），
+   让它也外扩 2–6px 只会白白吃掉邻接元素边缘的指针事件 */
+a.lm-avatar::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((var(--avatar-size) - var(--lemo-touch-min)) / 2));
+}
 /* 比例修饰符：作品卡 4:5，藏品卡 1:1（规范 §04.1） */
 .lm-cover--4-5 {
   aspect-ratio: 4 / 5;

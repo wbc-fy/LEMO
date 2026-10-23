@@ -7,10 +7,14 @@
  *   实体按盒数累计（totalBoxes 由 useCabinetData 派生），虚拟/收藏集按条目数。
  * 2026-10-22：统计行前三项兼作分区开关 —— 原「实体收藏/虚拟收藏/收藏集」标签行整行删掉，
  *   少一行 chrome；选中态走黑色指示条 + 标签加深（不加粗，数字不加粗是本卡口径）。
+ * 2026-10-23：动作组加「私信」（复用 /u/[handle] 的 DMButton）——本卡被自己的展柜
+ *   （/cabinet，mode=own）与他人的公开展柜（/u/<handle>/cabinet，mode=public）共用，
+ *   靠 DMButton 自身的 isSelf 门控在本人页自动不渲染，不需要在这里分支 mode。
  */
 import Button from "@/components/ui/Button";
-import Cover from "@/components/ui/Cover";
+import AvatarLink from "@/components/ui/AvatarLink";
 import { IconShare } from "@/components/ui/Icons";
+import DMButton from "@/features/profile/DMButton";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -71,9 +75,10 @@ export default function CabinetHeader({
   return (
     <div className="lm-card lm-card--pad">
       <div className="lm-row" style={{ gap: 12 }}>
-        <div style={{ width: 56, height: 56, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-          <Cover cover={owner.avatar} height={56} emojiSize={26} />
-        </div>
+        {/* 点头像进 TA 的公开主页：own 模式下就是自己的主页（与 /me 菜单项「我的公开
+            主页」同一落点），所以不必按 mode 分支；无 handle 的老账号由 AvatarLink
+            自己退回不可点占位 */}
+        <AvatarLink handle={owner.handle} name={owner.name} cover={owner.avatar} size={56} emojiSize={26} />
         <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <div className="lm-row" style={{ gap: 6 }}>
             <span style={{ fontSize: 18, fontWeight: 700 }} className="lm-ellipsis-1">{owner.name}</span>
@@ -82,7 +87,14 @@ export default function CabinetHeader({
           </div>
           {owner.bio ? <div className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{owner.bio}</div> : null}
         </div>
-        <Button variant="secondary" size="sm" onClick={onShare}><IconShare size={15} /> 分享</Button>
+        {/* 动作组：私信 + 分享。DMButton 自带三态门控——本人展柜（mode="own"）与
+            featureFlags.privateMessages=false 时返回 null，故自己展柜仍只有「分享」，
+            不必在这里再判一次 mode。flex:none 保证按钮不被名字列挤扁，名字列自己省略号截断。
+            gap 走 Token（6px 不在阶格 4/8/12/16/24/32/40 上，守则明写不许新增） */}
+        <div className="lm-row" style={{ gap: "var(--lemo-space-2)", flex: "none" }}>
+          <DMButton profileUserId={owner.id} />
+          <Button variant="secondary" size="sm" onClick={onShare}><IconShare size={15} /> 分享</Button>
+        </div>
       </div>
       {/* 统计行 = 分区开关 + 一项纯展示（标签在上、数字在下） */}
       <div className="lm-row" style={{ marginTop: 12, justifyContent: "space-around" }}>

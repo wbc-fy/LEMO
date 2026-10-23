@@ -1,6 +1,57 @@
 # 乐模 LEMO · 成果日志
 
-## 未发布（2026-10-23）—— 首页分类筛选：渠道条「分类」三档 + 发布页一键打标（**复用 tags 列，零迁移**）
+## 未发布（2026-10-23）—— 点头像进主页（A 类 4 处；B/C 类留档待做）
+
+> 缘起：用户要「在任何页面点击一个人的头像，都能进到 TA 的主页」。范围经 AskUserQuestion 定为**只做 A 类**（最稳、零回归风险），B 类（卡片内头像）与 C 类（通知列表）明确留下。
+
+- **动手前先做全站穷举侦察**（Explore 只读扫 14 处人头像落点，排除 16 处 `Cover` 用于藏品/广告/机构封面的非人物头像）。结论把问题分成三档，**关键判据不是"有没有头像"，而是"头像是不是已经在一个 `<a>` 里面"**：
+  - **A 类｜独立渲染 → 直接套 Link（本批 4 处）**：帖子详情作者头像、评论区楼层头像、展柜头部头像、黑名单列表头像。
+  - **B 类｜已在卡片链接内（3 处，本批不做）**：论坛列表行 `PostItem`、首页笔记卡 `NoteCard`、私信会话列表 `ConversationList`——整行/整卡本身就是 `<Link href="/posts/…">`。**`<a>` 里不能再嵌 `<a>`，也不能放 `<button>`**（非法 HTML，浏览器会重排 DOM 把内层顶出来）。正解是把头像**拆成外层链接的兄弟节点**（两个平级真链接），代价是卡片 DOM 重排 + 瀑布流 hover/尺寸两端回归 → 用户选择这轮不动。
+  - **C 类｜拿不到 handle（1 处，本批不做）**：通知列表操作者头像。`AppNotification` 只有 `actorName/actorAvatar/actorId`，**没有 `actorHandle`**；要动 types → zod（否则解析器静默丢字段）→ 服务端钩子写 handle → mock 补字段，属"新增字段"级改动且改钩子必须重建 pocketbase 容器 → 建议另起一批。
+  - **已存在、当范本抄的 2 处**：私信会话头 `ChatPane.tsx:211`、关注/粉丝列表 `FollowLists.tsx:36`（都是"头像+名字同链"的 `inner` 三元写法）。
+  - **刻意不动的 2 处本人头像**：顶栏头像→`/me`、`/me` 页头像→`/me/edit`（批次10 的既有设计，不是缺陷）。`/u/[handle]` 页自己的头像也**不加链**（点了是本页，价值为零）。
+- **改法与三处必须守住的约束**（都写进了代码注释）：
+  1. **有 handle 才成链**，无 handle 保持不可点的原样。`post.authorHandle` **不入库**，只在远程模式由 `overlayAuthors` 回填（`serializePost` 白名单里根本没有这一列）→ mock 帖与离线态拿不到；硬链出去就是 `/u/undefined` 坏链。四处全部沿用各文件既有的"名字行同款降级"。
+  2. **`<a>` 上固定 width/height 不生效**（inline 元素），必须 `display:block`。所以 `thread.css` 的 `.lm-thread__avatar` 补了 `display: block`（该值对原来的 `<div>` 无影响），另两处用内联样式带上 `display:"block"`。**不补这一条的症状是"头像塌成一条"**，且只在有 handle 那条分支出现——mock/演示态看不到，极易漏检。
+  3. **头像一旦成链，容器上的 `aria-hidden` 必须摘掉**（`aria-hidden` 子树里不能有可聚焦元素：读屏会跳过它，Tab 却能停上去）。四处里 `me/blocks` 原来就带 `aria-hidden`，已按"成链分支不写 aria-hidden、只有降级分支保留"处理。同时补 `aria-label="查看 X 的主页"`，与 `ChatPane` 既有文案一致。
+- **✅ 实测（本地 lemoprobe 夹具 + dev，逐处取证）**：
+  - `/posts/p30`：作者头像 = `<a href="/u/mecha-friend">` 40×40 `display:block` 带 aria-label；两个评论楼层头像 = `<a href="/u/suzaku">` 32×32；页内 `/u/` 链共 4 条（头像 3 + 名字 1），**0 条含 `undefined` 或 `#` 的坏链**。
+  - **降级分支实测**（不是推理）：`/posts/p9` 作者 `authorId="u5"` 是 mock 身份、库里无行 → 头像保持 `<div>`、页内 `/u/` 链接数 **0**、无坏链。
+  - `/u/mecha-friend/cabinet`（他人）：头像 `<a href="/u/mecha-friend">` 56×56，同卡「私信 + 分享」两按钮不受影响；`/cabinet`（本人）：头像链到 `/u/suzaku`（与 `/me` 菜单「我的公开主页」同落点），**「私信」仍不渲染**——上一批的 isSelf 门控没被这次改动碰坏。
+  - `/me/blocks`：为造这一处数据临时建了一条拉黑行（验完删除，`user_blocks` 回到 0 行、私信 5 行未受影响、账号仍 2 个）；页面里头像与名字是两条独立 `/u/mecha-friend` 链接，头像 `aria-hidden=null`，且 **`[aria-hidden]` 内含可聚焦元素的计数 = 0**。
+  - `npx tsc --noEmit` 0 错、`npm run build` 通过；上述取证全部发生在改代码之后（浏览器跑的是 dev 版，build 之后未重跑浏览器，按闸门顺序视为同一份源码）。
+- **明确出范围（下次要接上就从这条清单开始）**：B 类 3 处（`PostItem.tsx:39` / `NoteCard.tsx:66` + 同卡 `covers[0] ?? authorAvatar` 的兜底封面即头像 `NoteCard.tsx:60` / `ConversationList.tsx:30`，另注意 `feed-desktop.css:40-42` 桌面端 `.lm-note__avatar{display:none}`——桌面根本没有头像可点，只能点作者名）；C 类 1 处通知（`NotificationsLoader.tsx:115-119`，还叠加"有 postId 在 Link 内、无 postId 不在"的双形态）；`admin/UsersPanel.tsx:226` 后台头像（工具页，未纳入"任何页面"）。
+
+### 同日复审收口（他令「重新审查有没有代码漏洞/鲁棒性/红线/模块化」→ 抓出 4 项，全部已改）
+
+- **① 触控热区不达 44px（真缺陷，红线级）**：新头像链接是 32×32（评论楼层）与 40×40（详情/黑名单），低于 `--lemo-touch-min`。项目 2026-10-21 的裁定是"视觉不动 + `::before` 撑热区"，但**这三处撑不了**：容器为了圆形裁切带 `overflow:hidden`，伪元素伸出盒外的部分会被自己裁掉（LESSONS 早记过这条）。**解法是把裁切职责换人**：`.lm-cover` 本来就自带 `overflow:hidden`，给它补 `border-radius:50%` 即可成圆，外层容器于是**可以不再裁切** → `::before` 撑热区成立。热区量用 `inset: min(0px, calc((var(--avatar-size) - var(--lemo-touch-min)) / 2))`：**只在不足 44 时外扩**（32→−6px、40→−2px），已达标的（展柜 56）算出 0 不外扩，否则会去抢旁边按钮的点击。
+  - **实测（elementFromPoint，不是看代码）**：32px 头像 `::before inset=-6px`，盒子外 3px 的点命中链接本身；**名字链接（x=71）仍归自己**（头像热区右缘 67，留 4px）；40px 头像 `inset=-2px`、伪元素实测 44×44；56px 头像 `inset=0px`，盒子外 1px 命中的是卡片、私信按钮照常可点。圆形没丢：`.lm-avatar` 与内层 `.lm-cover` 的 computed `border-radius` 均为 50%，`.lm-cover` 仍 `overflow:hidden`。
+  - **热区只给链接态**：`a.lm-avatar::before`——降级的占位 `<span>` 是纯装饰（身份由旁边名字承载），让它也外扩只会白吃邻接元素边缘的指针事件。实测占位分支 computed `::before.content = none`。
+- **② 同一个三元写了 4 遍 → 抽 `components/ui/AvatarLink.tsx`**：handle 门控、圆形、44 热区、`aria-label` 文案、降级占位**五件事全站只写一处**（组件无 hook，**刻意不加 `"use client"`**，帖子详情那个服务端组件也能直接用）。`emojiSize` 设为**必填**：`Cover` 的默认值是 40，套进 32px 头像会撑破，必填比给个"看起来合理"的默认值安全。四个落点改为传 `size/emojiSize`，删掉 `AUTHOR_AVATAR_BOX`、`OWNER_AVATAR_BOX` 两个模块常量与 blocks 页两份内联样式（**顺手把内联静态值收回 CSS**，符合守则"静态值写成 lm- 类"）。
+  - 已有的两处"头像+名字同链"（`FollowLists`、`ChatPane`）**刻意不迁**：它们链的是整行/整块资料头，不是头像单点，与 `AvatarLink` 不是同一个形状，硬套反而要多一层。
+- **③ 死 CSS 清掉**：`.lm-thread__avatar` 整条删除（规则搬进 `.lm-avatar`，含无头像时的 `background: var(--lemo-bg)` 空圈占位），thread.css 留一行指路注释。全仓 grep 确认零残留引用。
+- **④ 顺手收掉已上线那批（`9322f04`）复审时抓到的三处小瑕疵**：分类按钮的 `aria-controls` **只在展开时挂**（收起后 `#lm-channelbar-cats` 不存在，指向不存在的 id 是无效 ARIA 引用；实测收起=null、展开=有值）；删掉改口后留下的多余别名 `const catRowOpen = catOpen`；首页推广位 `AdCard` 的隐藏条件补 `&& !category`（原来只看 `keyword`——选了分类还挂一条无关推广，看着像筛选没生效；当前 `plazaAds=false` 无实害，属一致性收口）。
+- **⑤ 复审补验的唯一未走过分支**：把 `user_blocks.blockedId` 指向不存在的 id → `/me/blocks` 回落「用户 zzzzzz」+ 头像为不可点 `<span aria-hidden>`、`[aria-hidden]` 内可聚焦元素 **0**、零 `/u/` 链接；同页另一行真人 → `<a>` + aria-label + 头像与名字两条链接。验完两行脏数据都删（`user_blocks` 回 0、私信 5 行、24 篇 published 未受影响）。
+- **⑥ 复审中改掉的自己的错**：`CabinetHeader` 新增过一处 `gap: 6`（**6 不在间距阶格** 4/8/12/16/24/32/40 上，守则明写不许新增）→ 改 `var(--lemo-space-2)`，实测 computed `gap=8px`、动作组 157×36、卡片不溢出；`avatarBox` 原写在 render 体内（每次渲染新建对象）→ 已随 ② 一并消失。
+- **⑦ 一条写进 LESSONS 的事实被复审核出是错的**：§八.48 原写「`users` 是**唯一**没有 legacyId 的集合」。逐集合拉 fields 实测：有 legacyId 的 **8 个**全是内容/展示型（posts/comments/notifications/orgs/ad_slots/展柜三件套），没有的 **10 个**（users/follows/user_interactions/private_messages/user_blocks/post_views/build_sessions/reports/sensitive_words/announcements）全是关系/行为/配置型。已改正，并把判据从"记清单"换成"记分界线"。**元教训：别把单次探针的结论写成"唯一/全部/从不"这类全称判断——要么穷举，要么别写全称。**
+- **复审结论（查过没问题的部分）**：安全——无 `dangerouslySetInnerHTML`、分类 filter 值全部来自 config 白名单再经 `q()` 转义（用户输入进不了 filter）、`href` 由 React 转义（handle 再脏最坏 404，不可注入）、无新增外链、`backend/` 一行未改（夹具全在 gitignore 的 pb_data 卷里，**发版不会带上线**）；红线——zod preprocess 未碰、§四 十一站 checklist 不适用（复用 tags，types/schemas/迁移全未动）、无钩子/迁移改动故不需重建 pocketbase、杀进程前按 CommandLine 验身份；守则——未新增断点、未引入第三种样式范式、选中态不只靠颜色、新增开关按钮守住 44×44；鲁棒性——`categoryFilter`/`matchCategory` 对未知 key/空 tags/undefined 分类安全返回，`INITIAL_KEY` 段数已同步（4→5），真分页与离线回落同语义且本机副本也过客户端过滤，发布页标签上限 5→6 实测一个话题不丢、编辑态别名反推实测（机甲娘→机娘）。`npx tsc --noEmit` 0 错、`npm run build` 通过、全程 0 条 ≥400。
+- **一处解释不了的观测（不编理由）**：删临时拉黑行时 DELETE 曾返回 **404 但列表已是 0 行**；同类操作在复审这轮正常返回 **204**（两次终态都对）。成因未查明，若再现先查该 id 是否已被别处删除。
+
+## 未发布（2026-10-23）—— 他人展柜页加「私信」入口（复用 DMButton，含一次自查纠错）
+
+> 缘起：用户提「我需要用户在浏览他人主页时，可以私信选项」。**先查现状再动手**：`/u/[handle]` 批次12 起就有「关注/私信/拉黑」三个按钮，线上实拍也确认渲染正常——所以缺的不是主页，而是别的落点。把"能落到某个人"的页面全查了一遍：公开展柜 `/u/<handle>/cabinet`（主页右端「TA 的展柜 ›」的落点）**只有名字和统计，一个动作按钮都没有**；收藏集详情、帖子详情页也都没有直接入口。AskUserQuestion 让他定范围，**选了「只补展柜页」**。
+
+- **改动只有一处**：`CabinetHeader.tsx` 的动作位从单枚「分享」变成一个 `gap:6` 的动作组（`DMButton` + 分享）。**不写新组件、不加新文案、不动 api 层**——`DMButton` 自带三态门控（`isSelf` / `featureFlags.privateMessages=false` / 未登录跳 `/login` / 后端不可达 toast 提示），而本卡被自己的展柜（`/cabinet`，mode=own）与他人展柜（mode=public）**共用**，靠它自身的 isSelf 就能在本人页隐身，**刻意没有在 CabinetHeader 里再判一次 `mode`**（双份判据迟早漂移，同 §六.1 双真相源纪律）。
+- **✅ 实测（本地 lemoprobe PB + dev，身份=demo 朱雀流）**：
+  - 他人展柜头部按钮 = `私信 + 分享`（各 36px 高，`--sm` 档与主页同款），430px 视口下卡片 `scrollWidth == clientWidth` **不溢出**；
+  - 自己的 `/cabinet` = **只有「分享」**，私信不渲染（isSelf 门控生效，不需要 mode 分支）；
+  - **真实账号全链路**：本地库里只 1 个真实用户，为验链路用超管建了第二个真实账号（`机娘师傅 / mecha-friend`，密码由脚本 `secrets` 生成、零回显）→ 进它的展柜点私信 → `/messages/avgk7ubl0ml4q67`，会话头渲染出 **头像 + 机娘师傅 + LEMO号 + 可点回主页的 Link** → 输入并发送一条 → 气泡出现且标"刚刚" → **`location.reload()` 后消息仍在**（真落库）→ 全程 **0 条 ≥400 请求**。
+  - `npx tsc --noEmit` 0 错。
+- **⚠️ 自查纠错：我把一条既有经验错误地推广到 `users` 集合**（已记 LESSONS §八.48）。从他人主页点私信会跳 `/messages/u5`，而 `users/records/u5` 返回 404、会话头只剩"私信"两字——我据此判定这是"legacyId 被当 PB 行 id 用"的既有缺陷（§八.15 同族），动手给 `getPeerProfile` 加了"先按 legacyId 查、再按行 id 兜"。**探针当场证伪**：`users` 按 `legacyId=` 过滤是 **400，字段根本不存在**（对外 id 就是行 id，`getOne` 本来就是正确读法）；而 `喵匠/u5` 只活在 `src/lib/mock` 里，**本地库压根没有这行**——那个 404 是"查无此人"的正确降级，ChatPane 头注早写明 `peer=null 回落 id 前缀`。**已全部撤销**（`messages.ts` 现在与改前逐字一致，只多了一段把这个结论钉住的注释），改为"建一个真实账号再验"的正路。**元教训：本地是 mock 与远程混跑的混合态，任何"查不到"要先分诊成 mock 垫底嫌疑，再谈是不是缺陷。**
+  - **⚠️ 二次纠错（复审时抓到自己）**：上面这段第一版还写了「users 是**唯一**没有 legacyId 的集合」——**也是假的**。逐集合拉 fields 实测：有 legacyId 的 8 个全是内容/展示型（posts/comments/notifications/orgs/ad_slots/展柜三件套），没有的 **10 个**（users/follows/user_interactions/private_messages/user_blocks/post_views/build_sessions/reports/sensitive_words/announcements）全是关系/行为/配置型。**正确的判据是这条分界线，不是"谁唯一"**（详见 LESSONS §八.48 已改正版）。教训：把一次探针的结论写成"唯一/全部/从不"这类全称判断之前，要么穷举要么别写全称。
+- **明确出范围**：帖子详情页作者行、收藏集详情页仍无直接私信入口（他没选）；`/u/[handle]` 主页的原有三按钮不动。
+
+## 已发布（2026-10-23）—— 首页分类筛选：渠道条「分类」三档 + 发布页一键打标（**复用 tags 列，零迁移**）
 
 > 缘起：用户要「最上方增加一个筛选机制，三种类型：机娘 / 机甲 / 其他；点开分类标出现三个选项，选完之后发现、论坛、官方只显示该分类下的内容」。第二轮定调：**复用发帖标签**——作者发帖时加标签，加了就能被筛出来；不加也行，因为筛选可以不开（「全部」就是不过滤）。四项建议经「全部执行」采纳：① 先探针再写代码；② 发布页加一键分类标签（否则自由标签命中率太稀）；③ **砍掉「其他」档**（没人会主动打 `#其他`，三档改成 全部/机娘/机甲，UI 形态不变）；④ 官方面板不参与。
 
@@ -32,7 +83,9 @@
   - **同一批踩两次「轮询抢跑」假阴性**（已记 LESSONS §2.24）：点 chip 后立刻读面板读到上一档结果、同步读 `classList` 读到未激活态——React 提交前有一帧旧条目仍在且骨架屏未挂，退出条件"有内容 && 无骨架屏"首轮即命中。对策是**断言"变化"而不是"存在"**（比对基线集合 / 等网络增量 / 二次读）。两次都差点误报成缺陷。
   - **真 ≥960 桌面视口没实测到**：内置浏览器视口固定在 ~430，拿不到宽屏。桌面侧改用**产物级取证**（CSSOM 规则归属 + 编译后 CSS）+ 几何推算（按钮在左端 44px 预留位内，宽屏只会更宽松）。这是取证口径的替代，不是等价实测。
   - **本地首屏与客户端续查不同源**：RSC 首屏在本地恒 `demoLocal()=true` 走回落路径（会垫 mock，发现面板首屏 8 条含 p1/p6），客户端真分页只出 DB 行（6 条）。这是既有教义不是本批引入，但**做集合断言时必须先确认这一屏是哪条路径产的**，否则数目对不上会误判。
-- **明确出范围**：① 关键词搜索仍不带 tags 维度（子串语义，会改变既有搜索行为，需独立决定）；② 分类筛选只作用于首页发现/论坛两面板，`/me/posts`、`/u/[handle]`、收藏/喜欢、后台巡查都不受影响；③ 贴吧模式（板块实体化）仍另起一批；④ 分类值目前只有两档，加档只需在 `postCategories` 加一行（匹配语义由 api 层统一保证）。
+- **🚀 上线（`9322f04`，deploy v3 外运）**：三查两行全 ✓（pocketbase 首判"跑旧镜像"→ 脚本自愈 `--force-recreate` 后复核 ✓，§八.42 既定行为）；web 镜像构建于当日 12:50，远端 `git HEAD=9322f04`。**线上取证**：`curl http://<IP>:3000/` 的 HTML 里命中新类名 `lm-channelbar__cat-btn`；线上 PB 匿名打分类 filter（游客身份、纯 `\uXXXX` 构造避 argv 编码坑）**200 且语法被接受**；生产页面真点一遍——控件渲染、三档 chip、`tags~` 请求实发 2 条（游客＝服务端真分页路径在生产生效）、选「机甲」后收起按钮仍显示「机甲」（62×44，与首位标签 x=138 无重叠）、0 条 ≥400 请求。
+  - **线上内容量决定了这次验收只能走正向对照**：published posts = **1 条且 tags 为空** → 机娘/机甲两档必然都是空态。所以断言写成「切回全部能看到那 1 条 `/posts/local_mvketohu_3vwnyd`」＋「两档各自空态文案正确」，**不看"筛出了内容"**。内容长起来之后这个功能的可见性才真正成立（与性能第二批同一个触发条件）。
+- **明确出范围**：① 关键词搜索仍不带 tags 维度（子串语义，会改变既有搜索行为，需独立决定）；② 分类筛选只作用于首页发现/论坛两面板，`/me/posts`、`/u/[handle]`、收藏/喜欢、后台巡查都不受影响；③ 贴吧模式（板块实体化）仍另起一批；④ 分类值目前只有两档，加档只需在 `postCategories` 加一行（匹配语义由 api 层统一保证）；⑤ **刷新/重新进站不记住上次分类**（收起 chip 行会保留，跨刷新不会）——用户这次要的是"关掉别再变全部"，已满足；要不要连刷新也记住待他定（成本：`storageKeys` 加一键 + `useState` 初值读它 + 处理官方面板不参与这个例外）。
 
 ## 未发布（2026-10-23）—— 性能第一批：拆掉「每次路由切换白发 6 条统计查询」+ 清掉生产路径上的 250ms 人为延迟
 

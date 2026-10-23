@@ -32,14 +32,8 @@
   align-items: flex-start;
 }
 
-.lm-thread__avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  overflow: hidden;
-  flex: none;
-  background: var(--lemo-bg); /* 无头像（seed 等）空圈占位不破版 */
-}
+/* 头像的圆形/尺寸/44px 热区统一在 media.css 的 .lm-avatar（AvatarLink 组件），
+   这里不再有 .lm-thread__avatar —— 楼层头像与帖子详情/展柜/黑名单是同一套规则 */
 
 .lm-thread__author {
   font-weight: 600;

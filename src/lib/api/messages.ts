@@ -139,7 +139,13 @@ export async function getMessages(peerId: string, opts?: { page?: number }): Pro
   }
 }
 
-/** 对端公开资料（ChatPane 头部：名字 Link /u/[handle] + 头像）；查无/失败 null（回落 id 展示） */
+/** 对端公开资料（ChatPane 头部：名字 Link /u/[handle] + 头像）；查无/失败 null（回落 id 展示）
+ *
+ *  对端 id 只有一副面孔：`users` 集合**没有 legacyId 字段**（2026-10-23 探针实证：按
+ *  `legacyId=` 过滤直接 400），所以这里的入参恒为 PB 行 id，`getOne` 是正确读法。
+ *  本地演示会出现「查无此人 → 回落成无名的会话头」，那是 **mock 垫底身份**（喵匠 u5 等
+ *  只存在于 `src/lib/mock`，DB 里没有行）的正常降级，不是缺陷；生产里能打开的主页都对应
+ *  真实账号，头部正常解析。 */
 export async function getPeerProfile(peerId: string): Promise<User | null> {
   if (!(await remoteBoot()) || !peerId) return null;
   try {

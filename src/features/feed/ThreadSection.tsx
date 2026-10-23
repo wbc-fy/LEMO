@@ -19,7 +19,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Cover from "@/components/ui/Cover";
+import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
 import { IconComment } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
@@ -199,9 +199,15 @@ export default function ThreadSection({
           return (
             <article key={f.id} className="lm-thread__floor">
               <div className="lm-thread__head">
-                <div className="lm-thread__avatar">
-                  {f.authorAvatar ? <Cover cover={f.authorAvatar} height={32} emojiSize={15} /> : null}
-                </div>
+                {/* 楼层头像：与 AuthorName 同一个入口。楼中楼子项不渲染头像（只有名字），
+                    所以全站评论里只有这一处头像落点 */}
+                <AvatarLink
+                  handle={f.authorHandle}
+                  name={f.authorName}
+                  cover={f.authorAvatar}
+                  size={32}
+                  emojiSize={15}
+                />
                 <div className="lm-col" style={{ gap: 2, flex: 1, minWidth: 0 }}>
                   <div className="lm-row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <AuthorName c={f} />

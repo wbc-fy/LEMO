@@ -67,7 +67,6 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
      `""` = 全部（不筛）。 */
   const [category, setCategory] = useState<string>("");
   const [catOpen, setCatOpen] = useState(false);
-  const catRowOpen = catOpen;
   /* 收起后筛选**保留**（用户 2026-10-23 明确要求，不照搜索框那样收起即清空）：
      可见性改由按钮上长出的分类名承担——文字标签是非颜色信号（红线）。
      只有显式点「全部」chip 才清除筛选。 */
@@ -120,20 +119,22 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
                 type="button"
                 className="lm-channelbar__cat-btn"
                 aria-label={
-                  catRowOpen
+                  catOpen
                     ? "收起分类筛选"
                     : category
                       ? `当前分类：${category}，点开可更改`
                       : "分类筛选"
                 }
-                aria-expanded={catRowOpen}
-                aria-controls="lm-channelbar-cats"
+                aria-expanded={catOpen}
+                /* aria-controls 只在展开时挂：收起后 #lm-channelbar-cats 不存在，
+                   指向不存在的 id 是无效 ARIA 引用（读屏会报找不到受控元素） */
+                {...(catOpen ? { "aria-controls": "lm-channelbar-cats" } : null)}
                 onClick={() => setCatOpen((v) => !v)}
               >
                 <IconSliders size={16} />
                 {/* 收起状态下也看得出筛的是哪一档：文字标签＝非颜色状态信号（红线）。
                     分类名限 2–4 字（见 nav.css 同处的宽度约束说明） */}
-                {!catRowOpen && category ? <span>{category}</span> : null}
+                {!catOpen && category ? <span>{category}</span> : null}
               </button>
             ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
@@ -150,7 +151,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
           </div>
           {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
               不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
-          {showCatFilter && catRowOpen ? (
+          {showCatFilter && catOpen ? (
             <div id="lm-channelbar-cats">
               <ChipRow
                 items={[
@@ -183,8 +184,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             aria-labelledby="lm-tab-plaza"
             style={{ display: activeTab === "plaza" ? "block" : "none" }}
           >
-            {/* 新品推广（广告标识明确；搜索时隐藏推广，聚焦结果） */}
-            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !keyword ? (
+            {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
+                否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
+            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !keyword && !category ? (
               <section style={{ margin: "4px 0 12px" }}>
                 <AdCard ad={ads[0]} />
               </section>

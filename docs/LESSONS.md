@@ -215,6 +215,14 @@
 - MCP `evaluate_script` 单次 **15s 上限**（§2.23 已记）：一次脚本里"点 chip + 等 2.5s + 逐条 fetch 回读标签 + 轮询 40×300ms"必撞线（本批真撞了一次）→ 拆成两次调用。
 - **切面板会让"条件渲染的开关控件"卸载再挂回，但它的开合状态留在父组件里** → 脚本以为要点开、实际点的是"收起"，随后找不到子元素就抛 `undefined.dispatchEvent`（本批真抛一次）。**切换面板后的第一次点击前先读 `aria-expanded` 决定要不要点**，别假设控件回到初始态。
 
+### 2.25 `overflow:hidden` 的容器撑不出热区——把裁切职责交给内层（2026-10-23 头像进主页批）
+- **症状**：给 32/40px 的头像按项目裁定（视觉不动 + `::before` 撑到 44）加热区，**加了没用**：`getComputedStyle(el,'::before')` 看着正常，`elementFromPoint` 在盒子外却命中的是父容器。
+- **根因**：容器为了做圆形头像带 `border-radius:50% + overflow:hidden`，而 **`overflow:hidden` 会把伸出盒外的伪元素一起裁掉**（§2.17 那条"热区必须留在容器盒内"的同一机制，只是这次裁它的是自己的 `overflow`，不是滚动容器）。
+- **对策：换人负责裁切**。`.lm-cover` 本来就自带 `overflow:hidden`（弱网不破图的兜底结构），给它补一条 `border-radius:50%` 就能自己成圆 → 外层容器**不再需要** `overflow:hidden`，于是 `::before` 能自由外扩。外层保留 `border-radius:50%` 只为它自己的 `background`（无头像时的空圈占位）。
+- **热区尺寸别写死**：多个落点尺寸不同（32/40/56），用 `inset: min(0px, calc((var(--avatar-size) - var(--lemo-touch-min)) / 2))`——**只在不足 44 时外扩**，已达标的算出 0，否则会去抢旁边按钮的点击（56px 头像旁边就是「私信」）。尺寸走组件内联的 CSS 变量（运行时值，守则允许），静态规则留在 CSS。
+- **热区只给可点的那一支**：写成 `a.lm-avatar::before` 而不是 `.lm-avatar::before`。降级占位是纯装饰（身份由旁边名字承载），让它也外扩只会白吃邻接元素边缘的指针事件。
+- **验收口径**：`elementFromPoint` 三点起——① 盒子中心 ② 盒子外但在热区内（应命中链接本身）③ **邻接可点元素的中心与左缘+1px（必须仍归它自己）**。第 ③ 点是这类改动最容易闯的祸（§2.17 那次就是热区被相邻 chip 抢走），只测①②会漏。同时量 `getComputedStyle(el,'::before').inset` 与伪元素宽高，确认外扩量符合预期（32→−6px、40→−2px、56→0）。
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
@@ -456,6 +464,14 @@
  - **raw UPDATE 在 record 钩子里不会自锁**（A/B 探针 40/40 实证）：钩子本身可能跑在请求事务里，`e.app.db()` 在事务中返回的就是同一个 `*dbx.TX`（types.d.ts L6251 注释），不会另开连接去等自己持有的写锁；这也是"混用 `e.app.save` + tx record 才会自等"的反面。
  - **raw UPDATE 的副作用边界**：不触发 record 钩子、不广播 realtime。改之前先 `grep -rn 'subscribe(' src` 确认没有集合订阅者（本项目 realtime 只挂 comments/notifications/users/private_messages，posts 无订阅 → 计数不广播无影响）。
  - **为什么最终不走路 A（删计数字段用 COUNT）**：热帖排序是服务端 `sort=-pinned,-repliesCount,-likes`（批次11 真分页的地基），删列即失去服务端排序、分页语义崩；且 `post_views` 有每日清理 cron（只留 2 天窗口），COUNT 出来的不是历史浏览量。两条加起来说明"路 A 便宜"是错觉——**列留着，把写改成原子**才是这块的正确解。
+
+48. **`users` 没有 `legacyId` 字段——别把"全站键都是 legacyId"推广到它**（2026-10-23 自查纠错。**本条第一版写成"users 是唯一没有 legacyId 的集合"，实测为假，已按下方全量清单改正**）：
+ - **全量实测**（逐集合拉 `/api/collections/<name>` 看 fields，18 个业务集合）：**有 legacyId 的 8 个全是"内容/展示型"**——`posts` `comments` `notifications` `orgs` `ad_slots` `owned_models` `virtual_collectibles` `collection_sets`；**没有的 10 个全是"关系/行为/配置型"**——`users` `follows` `user_interactions` `private_messages` `user_blocks` `post_views` `build_sessions` `reports` `sensitive_words` `announcements`。
+ - **该记的是分界线不是清单**：legacyId 只服务于"有前端稳定 ID 需求的内容行"（离线先落本机、写穿后 URL 立即稳定）；关系行与行为行本来没有这个语义，它们的键就是 PB 行 id 或业务字段（注意 `user_interactions.postId` 存的是**帖子的 legacyId**，不是行 id）。所以 `getPeerProfile` 用 `collection.getOne(id)` 是**正确读法**；§八.15/§八.46① 那条"路由键与外键都是 legacyId"**只对内容集合成立**，套到 users 上会白写一条 legacyId 查询——症状是**多一条 400**（字段不存在时 PB 报 400 不是 404），功能照旧因为外层 catch 吞掉了。
+ - **我是怎么误诊的**：本地从他人主页点「私信」→ 跳 `/messages/u5` → `users/records/u5` 404 → 会话头只剩"私信"两个字 → 判成"legacyId 当行 id 用的既有缺陷"。**真相**：本地库里只有 1 个真实账号（demo/suzaku），`喵匠(u5)` 只活在 `src/lib/mock` 里、**DB 没有行**，404 是"查无此人"的**正确降级**（ChatPane 头注早写明 `peer=null 回落 id 前缀`）。
+ - **对策（这条比结论重要）**：本地看到 404/空态，**第一步先确认这个 id 在 DB 里到底有没有行**（`GET /api/collections/<coll>/records?perPage=1` 数总数、或按 handle 查），再谈是不是缺陷——本地是 mock 与远程混跑的混合态，**任何"查不到"都先分诊为 mock 垫底嫌疑**。真要验链路就**建一个真实账号再验**（超管 POST users：`password` 与 `passwordConfirm` **必须成对**，缺一必 400 `validation_required`），本次就是这么把 私信→会话→发送→落库重载 全链路跑绿的（0 条 ≥400）。
+ - **降级分支要主动造脏数据才验得到**：把 `user_blocks.blockedId` 指向一个不存在的 id（`zzzzzzzzzzzzzzz`），`/me/blocks` 正确回落成「用户 zzzzzz」+ 头像保持不可点的 `<span aria-hidden>`、零 `/u/` 链接、零 ≥400。**正常夹具永远走不进这条分支**，靠"看起来没坏"是验不到的。
+ - **顺带一条 UI 事实**：`/u/[handle]` 与 `/u/[handle]/cabinet` 共用 `DMButton`，后者靠组件自身的 `isSelf` 门控在本人展柜自动隐身，**不需要在 CabinetHeader 里再判 `mode`**。
 
 ### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
 

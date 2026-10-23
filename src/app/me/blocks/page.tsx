@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
-import Cover from "@/components/ui/Cover";
+import AvatarLink from "@/components/ui/AvatarLink";
 import Button from "@/components/ui/Button";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import { IconBan } from "@/components/ui/Icons";
@@ -94,12 +94,9 @@ export default function MyBlocksPage() {
                     <div key={b.id}>
                       {i > 0 ? <div className="lm-panel__divider" /> : null}
                       <div className="lm-list-item" style={{ gap: 12 }}>
-                        <span
-                          style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flex: "none" }}
-                          aria-hidden
-                        >
-                          <Cover cover={b.user?.avatar} height={40} emojiSize={18} />
-                        </span>
+                        {/* 头像与下面的名字同一个入口（AvatarLink：有 handle 才成链，
+                            查无此人退回不可点占位并自带 aria-hidden） */}
+                        <AvatarLink handle={b.user?.handle} name={name} cover={b.user?.avatar} size={40} emojiSize={18} />
                         <span className="lm-list-item__main" style={{ minWidth: 0 }}>
                           {b.user?.handle ? (
                             <Link href={`/u/${b.user.handle}`} className="lm-ellipsis-1" style={{ fontSize: 14.5, fontWeight: 600 }}>

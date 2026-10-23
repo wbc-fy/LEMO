@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
+import AvatarLink from "@/components/ui/AvatarLink";
 import TopBar from "@/components/ui/TopBar";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight } from "@/components/ui/Icons";
@@ -53,9 +54,15 @@ export default async function PostPage({ params }: Props) {
 
         {/* 作者行 */}
         <div className="lm-row" style={{ gap: 10 }}>
-          <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-            <Cover cover={post.authorAvatar} height={40} emojiSize={18} />
-          </div>
+          {/* 头像与下面的作者名是同一个入口（AvatarLink 内部按 handle 有无决定成链或
+              退回不可点占位：mock/离线帖拿不到 handle，硬链会跳去 /u/undefined） */}
+          <AvatarLink
+            handle={post.authorHandle}
+            name={post.authorName}
+            cover={post.authorAvatar}
+            size={40}
+            emojiSize={18}
+          />
           <div className="lm-col" style={{ gap: 0 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>
               {/* 批次9：作者 handle 富化后名字可点（贴吧式作者链 /u/[handle]） */}
