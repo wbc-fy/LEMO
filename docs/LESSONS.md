@@ -186,6 +186,12 @@
 - **对策**：骨架必须**照抄正文外形**——复用正文的容器类（`.lm-card--pad` / `.lm-chip-row` / `.lm-grid-cabinet`）而不是挑一个现成的通用骨架；行高按正文盒算对齐（头卡 12+56+12+36+12=128）
 - 客户端取数的页面（服务端读不到会话，批次2 既定）**必然有骨架期**，能消的是跳变不是等待；要连等待一起消得把身份送进 RSC，属另一件事
 
+### 2.22 居中/对齐断言的参考系必须是**内容盒**，不是 `window.innerWidth`（批次：首页渠道条降字号）
+- **症状**：改完渠道条测出「标签居中偏差 −8px」，看着像缩小字号把居中打歪了
+- **真相**：参考系取错了。`window.innerWidth` 包含 ① `scrollbar-gutter: stable` 预留的滚动条槽（本项目 §2.19 专门加过，约 15px）② 容器自身的 `padding-inline`（渠道条行左右各让出 44px 给搜索按钮）。按「元素左缘 + padding-inline → 右缘 − padding-inline」算内容盒中心再比，偏差 = **0**，本来就没歪
+- **对策**：对齐类断言一律先算 `rect.x + paddingLeft` / `rect.right − paddingRight` 当参考系；`getBoundingClientRect()` 给的是 border-box，`padding`/`margin` 要用 `getComputedStyle` 取出来减掉。判"居中坏了"之前先怀疑参考系，别先怀疑改动
+- **同类自坑**：断言字段名与它实际装的值写反了（`收起后_搜索框移除: false` 里存的是 `hasSearch`）——读起来像"没移除"，其实是"已移除"。**字段名要直白到不可能读反**（写成 `收起后_搜索框仍在DOM: false`），否则自己造的假阴性比代码缺陷更难查，尤其是这种一次跑十几个键值的综合断言
+
 ---
 
 ## 三、TypeScript / zod / 表单契约

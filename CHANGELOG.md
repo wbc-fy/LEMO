@@ -1,5 +1,18 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-23）—— 首页两处收口：摘掉「继续拼装」+ 渠道条去横线并降一号
+
+> 缘起：用户两条口头要求——「把首页继续拼装的提醒删了」「在首页，发现论坛官方、还有搜索这一行，底下不要有横线，小一点」。
+- **继续拼装**：`HomeTabs.tsx` 移除 `<ContinueBuildBar />` 及其 import；组件文件 `src/features/feed/ContinueBuildBar.tsx` **整个删除**（`grep -rn ContinueBuildBar src/` 确认移除后零消费者，留文件就是死代码；要找回在 git 历史里）。顺带把 `OverviewPanel.tsx` 头注里对它的先例引用改成不指向已删文件的「视觉+文字并行」。**入口没被砍掉**：底部导航「预拼装」与 `/build`、`/build/[modelId]` 全部原样在，删的只是首页那条提醒
+- **渠道条（发现/论坛/官方 + 搜索这一行）**，四处 `nav.css`：
+  - 去掉 `border-bottom`。**为什么敢去**：顶栏 `.lm-topbar` 自己有一条下边线（`nav.css:11`），渠道条再来一条就把标签行夹在两道横线中间；渠道条白底（`--lemo-surface`）与页面灰底本身已有分界，线是重复信息。**实测确认顶栏那条线仍在**（computed `0.667px`），所以"整页没有边界"的担心不成立
+  - **选中态只靠字**：`.lm-channelbar .lm-tab--active::after { content: none }` 摘掉「发现」字底下那根 20×3 黑色指示条（用户第二轮明确指定的是这根短条，不是全宽线）。**仍满足红线「选中态不得只靠颜色」**——字重 500 → 700 是非颜色信号，颜色再加深一层（实测 `fontWeight=700 / color=rgb(51,51,51)` vs 非选中 `500 / rgb(102,102,102)`）。作用域刻意限定：后台页签与关注列表共用 `.lm-tab--active::after`，那里标签多、横向排布紧，指示条是主要定位线索，不能跟着一起摘（**产物级验证**：编译后 CSS 里全局那条 `content:""…width:20px;height:3px` 原样在，新增的只有 `.lm-channelbar .lm-tab--active:after{content:none}`）
+  - `.lm-channelbar__inner` 下内距 `10px → var(--lemo-space-2)` 8px：**10px 本来就不在间距阶格上**（4/8/12/16/24/32/40），属于"改动经过就顺手收"的那类，同时整行更紧凑
+  - `.lm-channelbar .lm-tab { font-size: var(--lemo-fs-body) }`（17 → 15）。**刻意用作用域选择器而不是 `.lm-tabs--sm` 修饰符**：后台页签与关注列表共用 `.lm-tab`，全局改字号会串台（上一批加过又删掉的 `--sm` 修饰符就是同一处）。**触控热区一个像素没动**：`.lm-tab::before` 仍左右各扩 8px，搜索按钮仍是 44×44
+- **两端同规则**：这三条都不在任何媒体查询里，移动端与 ≥960 桌面同样生效——"小一点"是对这一行本身的诉求，不是按断点分叉。桌面端渠道条本就 `padding-inline: 0` 且隐藏搜索按钮（`@media 960` 内既有规则），与本次改动无重叠
+- **✅ 实测（430px 真实视口，几何断言）**：`继续拼装`/`断点续拼` 文案 0 命中；渠道条 `border-bottom-width: 0px / style: none`；顶栏边线 `0.667px` 仍在；`padding-bottom: 8px`；三枚标签 `15px`；标签行高 39px、渠道条底边 y=103；**标签居中偏差 = 0px**（对 `.lm-channelbar__row` 去掉 `padding-inline` 后的内容盒算，非对 `window.innerWidth`——见 LESSONS §二）；搜索按钮 rect 44×44、中心点 `elementFromPoint` 命中自身；横向溢出 0；`#lm-panel-plaza` 只剩 1 个子节点（删除后没留零高度空壳）；搜索展开/收起回归通过（收起态不在 DOM、展开态高 44 且与标签行不重叠、`__inner` 高精确 99 = 39+8+44+8、再点即移除）；指示条摘除后三枚标签 computed `::after content: none`、`::before inset: -1px -8px` **全部保留**且三枚中心 `elementFromPoint` 均命中自身（热区没因去条+缩字失守）；选中态 `fontWeight=700 / color=rgb(51,51,51)` vs 非选中 `500 / rgb(102,102,102)`，去条不丢非颜色信号；console 0 应用错误（仅 3 条本地无 PB 的 health 连接拒绝 + 1 条 Next 自身 CSS preload 提示）
+- **未验**：① ≥960 真实宽屏截图仍拿不到（in-app 视口漂移 + popup 被拦）。但本次改的四条规则都不在媒体查询里，`getComputedStyle` 读数与视口无关，桌面端由窄视口读数 + 层叠推导覆盖；已核对 `feed-desktop.css` 不碰 `.lm-tab`（无竞争规则）。② 后台页签指示条的**运行时**没看成——本地 PB 已停，管理员探针失败即关闭（「未验证前不展示任何管理数据」），页签根本不渲染（顺带第 N 次确认这个失败关闭设计是对的）。改用**编译产物级**证据替代：`.next/static/css/*.css` 里全局 `.lm-tab--active:after{content:""…width:20px;height:3px}` 原样存在，新增只有渠道条作用域那条 `content:none`
+
 ## 未发布（2026-10-23）—— 帖子生命周期状态机：管理员回收站(30天) / 退回草稿箱 / 重发待审队列
 
 > 缘起：用户四项要求——已删帖进管理员回收站保留 30 天、增加帖子退回功能退回个人草稿箱、（贴吧模式代码框架另起一批）。四项定调（AskUserQuestion）：**重发进待审队列**（退回时通知作者"你的稿件被管理员退回"，作者重发时提示"待管理员审核后重新发布"）、**处置必填原因 + 通知作者**、**评论点赞保留重发即恢复**、**作者自删不进回收站保持硬删**。

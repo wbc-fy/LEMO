@@ -22,7 +22,6 @@ import Tabs from "@/components/ui/Tabs";
 import { IconMegaphone, IconSearch } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
-import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
@@ -131,9 +130,6 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             aria-labelledby="lm-tab-plaza"
             style={{ display: activeTab === "plaza" ? "block" : "none" }}
           >
-            {/* 继续拼装：LEMO 核心入口，本机有进度显示进度卡，无进度显示引导条 */}
-            <ContinueBuildBar />
-
             {/* 新品推广（广告标识明确；搜索时隐藏推广，聚焦结果） */}
             {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !keyword ? (
               <section style={{ margin: "4px 0 12px" }}>

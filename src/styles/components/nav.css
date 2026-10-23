@@ -45,15 +45,32 @@
   top: var(--lemo-header-h);
   z-index: 30;
   background: var(--lemo-surface);
-  border-bottom: 1px solid var(--lemo-border);
+  /* 刻意不再有 border-bottom：顶栏 .lm-topbar 自带一条下边线，渠道条再来一条就把
+     「发现/论坛/官方」夹在两道横线中间；渠道条白底与页面灰底本身已有分界，线是多余的 */
 }
 .lm-channelbar__inner {
   max-width: var(--lemo-page-max);
   margin: 0 auto;
-  padding: 0 var(--lemo-page-gutter) 10px;
+  /* 原 10px 不在间距阶格上（4/8/12/16/24/32/40），顺手收成 space-2 8px，整行同时更紧凑 */
+  padding: 0 var(--lemo-page-gutter) var(--lemo-space-2);
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/** 渠道条标签降一号（17 → 15）。**作用域刻意限定在 .lm-channelbar 内**而不是加
+   `.lm-tabs--sm` 修饰符：后台页签与关注列表共用 `.lm-tab`，全局改字号会串到那两处。
+   触控热区不动——`.lm-tab::before` 仍左右各扩 8px，44×44 下限不因字号缩小而失守。
+   两端同规则（本条不在任何媒体查询里）：移动端与 ≥960 桌面都是这一行，缩小是意图本身。 */
+.lm-channelbar .lm-tab {
+  font-size: var(--lemo-fs-body);
+}
+/** 首页渠道条的选中态**只靠字**：去掉 `.lm-tab--active::after` 那根 20×3 黑色指示条。
+   仍然满足红线「选中态不得只靠颜色」——字重 500 → 700 是非颜色信号，颜色再加深一层。
+   作用域刻意限定在渠道条内：后台页签与关注列表共用 `.lm-tab--active::after`，那里
+   标签多、横向排布紧，指示条是它们的主要定位线索，不能跟着一起摘。
+   `.lm-tab::before`（热区扩 8px）保留——那是 44×44 触控下限的一部分，与装饰无关。 */
+.lm-channelbar .lm-tab--active::after {
+  content: none;
 }
 /* 标签行：搜索按钮绝对定位在右端，行内左右各让出 44px —— 居中标签的光轴不位移，
    按钮也压不到末位标签的热区（44×44 触控下限见 §09） */
