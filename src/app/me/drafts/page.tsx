@@ -1,28 +1,38 @@
 "use client";
 
 /**
- * 草稿箱（路由 /me/drafts）
- * 集中查看/删除本机自动保存的表单草稿。当前草稿来源为展柜两个表单
- * （useDraftForm watch 订阅即写）：藏品录入草稿（addItemDraft）与
- * 收藏集编辑器草稿（setEditorDraft）；发布页无草稿机制（busyRef 防重提交）。
- * 草稿是本地优先设计（断网/中断保留未提交内容），不依赖后端——
- * 重新打开展柜中对应表单即自动恢复，此页提供集中管理入口。
- * 草稿是无类型本地存储 blob：字段一律防御性读取（typeof 收窄），坏数据按无草稿处理。
+ * 草稿箱（路由 /me/drafts）—— 同页两类草稿，来源与权威性完全不同：
+ *
+ * ① **我的稿件**（服务端权威，迁移 1793132800）：被管理员退回的帖子（status=draft）
+ *    与已重新发布、正在待审的帖子（status=pending）。可编辑 / 重新发布 / 删除。
+ *    重新发布进的是**待审队列**不是直接公开（用户定调），故按钮文案与 toast 都要
+ *    把"待管理员审核"说清楚，否则作者会以为发了却没人看得见。
+ *    退回原因（modNote）随行展示——不告诉作者哪儿违规，退回就只是"帖子消失了"。
+ * ② **表单草稿**（本机 blob，原有）：展柜两个表单的自动保存（addItemDraft /
+ *    setEditorDraft），断网/中断保留未提交内容，重开对应表单即自动恢复。
+ *
+ * 刻意不合并成一个列表：①在服务器上、跨设备可见、有状态机；②只在本机、无状态。
+ * 混排会让人误以为表单草稿也躺在服务器上（换台设备就找不到 = 又一次"内容丢了"）。
+ * 表单草稿是无类型本地存储 blob：字段一律防御性读取（typeof 收窄），坏数据按无草稿处理。
  */
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
-import { EmptyState } from "@/components/ui/States";
+import Button from "@/components/ui/Button";
+import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import {
   IconArchive,
   IconCabinet,
   IconChevronRight,
+  IconComment,
   IconStar,
   type IconProps,
 } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { storageKeys } from "@/lib/config";
-import { storageGet, storageRemove } from "@/lib/utils";
+import { deletePost, getMyPostsByStatus, republishDraft } from "@/lib/api";
+import { postStatusMeta, storageKeys } from "@/lib/config";
+import type { Post } from "@/lib/types";
+import { storageGet, storageRemove, timeAgo } from "@/lib/utils";
 
 interface DraftEntry {
   key: string;
@@ -74,7 +84,70 @@ export default function DraftsPage() {
   const [drafts, setDrafts] = useState<DraftEntry[]>(collectDrafts);
   const toast = useToast();
 
-  /** 删除草稿 = 破坏性操作，需确认（规范 §04.2 全局交互约束） */
+  /* ---- ① 我的稿件（服务端权威）：draft = 被退回，pending = 重新发布后待审 ---- */
+  const [returned, setReturned] = useState<Post[]>([]);
+  const [waiting, setWaiting] = useState<Post[]>([]);
+  const [loadingPosts, setLoadingPosts] = useState(true);
+  const [busyId, setBusyId] = useState("");
+
+  const loadPosts = useCallback(async () => {
+    // ⚠️ 不要在这里用 sessionUserId() 做门控：它读的是 pocketbase.ts 的模块级 client，
+    // 本页首次挂载时 pb() 还没被任何代码调用过 → client 为 null → 恒返回 null，
+    // 会把**已登录**用户也判成游客、整个「我的稿件」段永远空（本地 UI 冒烟实测踩中）。
+    // 登录态由 getMyPostsByStatus 内部的 remoteBoot() 负责（它初始化 client 并恢复会话）；
+    // 游客查询返回 200-空（listRule 只放行本人），天然就是"没有稿件"，无需额外门控。
+    setLoadingPosts(true);
+    const [d, p] = await Promise.all([
+      getMyPostsByStatus("draft"),
+      getMyPostsByStatus("pending"),
+    ]);
+    setReturned(d);
+    setWaiting(p);
+    setLoadingPosts(false);
+  }, []);
+
+  useEffect(() => {
+    void loadPosts();
+  }, [loadPosts]);
+
+  const msg = (err: unknown) =>
+    err instanceof Error && err.message ? err.message : String(err ?? "未知错误");
+
+  /** 重新发布：draft → pending（**进待审队列，不是直接公开**——文案必须说清，
+   *  否则作者以为发了、别人却看不到，就是下一次"帖子消失了"的客诉） */
+  const onRepublish = async (post: Post) => {
+    setBusyId(post.id);
+    try {
+      const res = await republishDraft(post.id);
+      toast.show(
+        res.ok ? "已提交，待管理员审核后重新发布" : (res.error ?? "提交失败"),
+        res.ok ? "success" : "error"
+      );
+    } catch (err) {
+      toast.show(`提交失败：${msg(err)}`, "error");
+    } finally {
+      setBusyId("");
+      // 无论成败都重拉：失败也可能是状态已被别处改掉（并发处置），列表要对齐服务器
+      await loadPosts();
+    }
+  };
+
+  /** 删除稿件：作者自删保持**硬删**、不进回收站（用户定调，与管理员处置分开语义） */
+  const onDeletePost = async (post: Post) => {
+    if (!window.confirm(`确定删除稿件「${post.title}」吗？删除后不可恢复。`)) return;
+    setBusyId(post.id);
+    try {
+      await deletePost(post.id);
+      toast.show("稿件已删除", "success");
+    } catch (err) {
+      toast.show(`删除失败：${msg(err)}`, "error");
+    } finally {
+      setBusyId("");
+      await loadPosts();
+    }
+  };
+
+  /** 删除表单草稿 = 破坏性操作，需确认（规范 §04.2 全局交互约束） */
   const onDelete = (entry: DraftEntry) => {
     if (!window.confirm(`确定删除「${entry.label}」吗？删除后不可恢复。`)) return;
     storageRemove(entry.key);
@@ -82,22 +155,94 @@ export default function DraftsPage() {
     toast.show("草稿已删除", "success");
   };
 
+  const postRows = [...returned, ...waiting];
+
   return (
     <>
       <TopBar title="草稿箱" showBack backHref="/me" />
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-        <p className="lm-meta">
-          在展柜录入藏品或编辑收藏集时，表单内容会自动保存在本机浏览器（断网/中断不丢失）；
-          重新打开对应表单即自动恢复，可在此集中删除。
-        </p>
+        {/* ① 我的稿件（服务端权威：被退回 / 待审） */}
+        <section className="lm-col" style={{ gap: 8 }}>
+          <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>我的稿件</h2>
+          <p className="lm-meta" style={{ margin: 0 }}>
+            被管理员退回的帖子会回到这里，改完点「重新发布」进入待审队列，审核通过才重新公开。
+          </p>
+          {loadingPosts ? (
+            <SkeletonRows count={2} />
+          ) : postRows.length === 0 ? (
+            <EmptyState
+              icon={<IconComment size={40} strokeWidth={1.5} />}
+              text="没有被退回或待审的稿件"
+            />
+          ) : (
+            <div className="lm-panel">
+              {postRows.map((p, i) => {
+                const isPending = p.status === "pending";
+                const meta = postStatusMeta[isPending ? "pending" : "draft"];
+                return (
+                  <div key={p.id}>
+                    {i > 0 ? <div className="lm-panel__divider" /> : null}
+                    <div className="lm-col" style={{ gap: 8, padding: "12px 16px" }}>
+                      <div className="lm-row lm-row--between" style={{ gap: 8 }}>
+                        <span className="lm-row" style={{ gap: 6, minWidth: 0, alignItems: "center" }}>
+                          {/* 状态不只靠颜色：徽章一律带文字（postStatusMeta.label） */}
+                          <span
+                            className={isPending ? "lm-badge lm-badge--info" : "lm-badge lm-badge--warning"}
+                            style={{ flex: "none" }}
+                          >
+                            {meta.label}
+                          </span>
+                          <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{p.title}</b>
+                        </span>
+                        <span className="lm-meta" style={{ flex: "none" }}>{timeAgo(p.time)}</span>
+                      </div>
+                      {p.modNote ? (
+                        <p className="lm-meta" style={{ margin: 0 }}>处置原因：{p.modNote}</p>
+                      ) : null}
+                      <p className="lm-meta" style={{ margin: 0 }}>{meta.hint}</p>
+                      <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
+                        <Link href={`/publish?edit=${p.id}`} className="lm-btn lm-btn--soft lm-btn--sm">
+                          编辑
+                        </Link>
+                        {isPending ? null : (
+                          <Button
+                            size="sm"
+                            loading={busyId === p.id}
+                            onClick={() => void onRepublish(p)}
+                          >
+                            重新发布
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="soft"
+                          disabled={busyId === p.id}
+                          onClick={() => void onDeletePost(p)}
+                        >
+                          删除
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-        {drafts.length === 0 ? (
-          <EmptyState
-            icon={<IconArchive size={40} strokeWidth={1.5} />}
-            text="没有待恢复的草稿"
-          />
-        ) : (
-          <section className="lm-col" style={{ gap: 8 }}>
+        {/* ② 表单草稿（本机 blob，与①不同源：只在这台设备上） */}
+        <section className="lm-col" style={{ gap: 8 }}>
+          <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>表单草稿（本机）</h2>
+          <p className="lm-meta" style={{ margin: 0 }}>
+            在展柜录入藏品或编辑收藏集时，表单内容会自动保存在本机浏览器（断网/中断不丢失）；
+            重新打开对应表单即自动恢复。<b>只存在于这台设备</b>，不在服务器上。
+          </p>
+          {drafts.length === 0 ? (
+            <EmptyState
+              icon={<IconArchive size={40} strokeWidth={1.5} />}
+              text="没有待恢复的表单草稿"
+            />
+          ) : (
             <div className="lm-panel">
               {drafts.map((entry, i) => (
                 <div key={entry.key}>
@@ -136,8 +281,8 @@ export default function DraftsPage() {
                 </div>
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </section>
       </div>
     </>
   );

@@ -217,6 +217,22 @@ onRecordUpdateRequest((e) => {
         rec0.set("likes", orig0.get("likes"));
         rec0.set("views", orig0.get("views"));
         rec0.set("repliesCount", orig0.get("repliesCount"));
+        // 生命周期三列（迁移 1793132800）：removedAt / modNote 是管理员专属处置痕迹，
+        // 作者一律还原原值。status 只放行**一个**转移 = 作者把自己的草稿重新发布
+        // （draft → pending）；其余全部还原，否则 removed→published（自恢复）、
+        // published→draft（自隐身）、draft→published（跳过复审）都能一键绕过
+        // 回收站与退回闸门（红线5 提权面同源）。
+        rec0.set("removedAt", orig0.get("removedAt"));
+        rec0.set("modNote", orig0.get("modNote"));
+        let self = false;
+        try {
+          self = !!(e.auth && rec0.getString("authorId") === String(e.auth.id));
+        } catch (errSelf) { self = false; }
+        const canRepublish =
+          self &&
+          orig0.getString("status") === "draft" &&
+          rec0.getString("status") === "pending";
+        if (!canRepublish) rec0.set("status", orig0.get("status"));
       }
     }
   } catch (err) {

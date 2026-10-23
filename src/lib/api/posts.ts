@@ -25,6 +25,7 @@ import {
   rowByLegacyId,
   rk,
   serializeComment,
+  serializeNewPost,
   serializePost,
   uploadPhoto,
   withId,
@@ -65,13 +66,22 @@ function parsePostRows(rows: Row[]): Post[] {
 
 /* ---------- 论坛 / 广场 ---------- */
 
+/**
+ * 公开列表恒带的状态过滤（迁移 1793132800：status 四态，只有 published 进公开流）。
+ * 为什么 PB 的 listRule 收窄了还要在应用层再过滤一道：listRule 里的
+ * `authorId = @request.auth.id` 分支让**本人**能读自己的 draft/pending/removed，
+ * 于是已登录用户在客户端续查时，自己的草稿和回收站帖会混进首页流。
+ * 规则层管"能不能读"，应用层管"该不该出现在这个列表"——两层缺一不可。
+ */
+const PUBLISHED = "status='published'";
+
 /** 获取帖子列表；可按板块过滤（"全部"或空表示不过滤）。远程用户帖 + mock 内容帖合并（mock 垫底仅离线/本地演示放行，批次8） */
 export async function getPosts(board?: string): Promise<Post[]> {
   const remote = await remoteBoot();
   let userPosts: Post[] = [];
   if (remote) {
     try {
-      const filter = board && board !== "全部" ? `board=${q(board)}` : "";
+      const filter = board && board !== "全部" ? `${PUBLISHED} && board=${q(board)}` : PUBLISHED;
       const rows = await listRows("posts", filter, "-created");
       // 批次10：读时作者覆盖（改名/换头像历史帖实时联动；失败静默保快照）
       userPosts = await overlayAuthors(parsePostRows(rows).filter((p) => !p.isAd));
@@ -139,7 +149,7 @@ export async function getPostsPaged(
     const items = sortPosts(filterByKeyword(base, keyword), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = ["isAd!=true"];
+  const filters = [PUBLISHED, "isAd!=true"];
   if (board && board !== "全部") filters.push(`board=${q(board)}`);
   // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
   if (essenceOnly) filters.push("essence=true");
@@ -200,7 +210,7 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
   if (remote) {
     let featured: Post[] = [];
     try {
-      const rows = await listRows("posts", "featured=true", "-created");
+      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-created");
       featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { featured = []; }
     const ads = await getPlazaAds();
@@ -269,7 +279,7 @@ export async function getPlazaFeedPaged(
     const items = filterByKeyword(feed.posts, keyword);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = ["featured=true"];
+  const filters = [PUBLISHED, "featured=true"];
   const kw = keyword.trim();
   if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
   const res = await pb()
@@ -315,7 +325,7 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
   let mine: Post[] = [];
   if (remote) {
     try {
-      const rows = await listRows("posts", `authorId=${q(authorId)}`, "-created");
+      const rows = await listRows("posts", `${PUBLISHED} && authorId=${q(authorId)}`, "-created");
       mine = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { mine = []; }
   }
@@ -338,7 +348,7 @@ export async function getPostsByIds(ids: string[]): Promise<Post[]> {
   const found = new Map<string, Post>();
   if (remote && safeIds.length) {
     try {
-      const filter = `(${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
+      const filter = `${PUBLISHED} && (${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
       const rows = await listRows("posts", filter);
       for (const p of await overlayAuthors(parsePostRows(rows))) found.set(p.id, p); // 批次10 作者覆盖
     } catch { /* 回落 mock */ }
@@ -509,9 +519,11 @@ function unmarkLocalPostPending(ids: string[]): void {
 }
 
 /**
- * 对账本机副本：返回「服务器已无行」的失效 id 列表；远程不可达/查询失败返回 null
- * （= 本次未对账，维持现状，绝不在拿不到服务器真相时隐藏用户内容）。
- * 分批 25 条一次 OR 查询（只取 legacyId 字段），避免副本多时 filter 串过长。
+ * 对账本机副本：返回「不该再出现在公开流里」的失效 id 列表——服务器查无行，
+ * 或行还在但状态已不是 published（退回草稿箱 / 移入回收站 / 待审）。
+ * 远程不可达/查询失败返回 null（= 本次未对账，维持现状，绝不在拿不到服务器真相时
+ * 隐藏用户内容）。分批 25 条一次 OR 查询（只取 legacyId+status 两列），避免副本多时
+ * filter 串过长。
  */
 export async function reconcileLocalPosts(): Promise<string[] | null> {
   const all = getLocalPosts();
@@ -524,10 +536,17 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
       const chunk = all.slice(i, i + 25);
       const res = await pb().collection("posts").getList<Row>(1, chunk.length, {
         filter: chunk.map((p) => `legacyId=${q(p.id)}`).join("||"),
-        fields: "legacyId",
+        fields: "legacyId,status",
         requestKey: rk(),
       });
-      for (const r of res.items) if (typeof r.legacyId === "string") alive.add(r.legacyId);
+      // 「活着」= 行在**且**仍是 published。被退回草稿箱 / 移入回收站 / 待审的帖子行还在，
+      // 但对公开首页流而言与"查无行"同义——不看 status 就会把管理员刚退回的稿件
+      // 继续挂在作者自己的首页上（迁移 1793132800 引入状态机后必须补这一层）
+      for (const r of res.items) {
+        if (typeof r.legacyId !== "string") continue;
+        const st = typeof r.status === "string" && r.status ? r.status : "published";
+        if (st === "published") alive.add(r.legacyId);
+      }
     }
     // 服务器有行 = 已写穿，从豁免名单摘掉（否则该帖日后被删会漏判、残留复现）
     unmarkLocalPostPending([...alive]);
@@ -539,7 +558,7 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
   }
 }
 
-/** 首页流合并用的本机副本：剔除已对账为失效的（服务器已无行 → 点进去必 404） */
+/** 首页流合并用的本机副本：剔除已对账为失效的（服务器查无行，或状态已非 published） */
 export function getVisibleLocalPosts(): Post[] {
   const all = getLocalPosts();
   const stale = storageGet<string[]>(storageKeys.staleLocalPosts, []);
@@ -565,7 +584,7 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
       const existing = await rowByLegacyId("posts", post.id);
       const rowId = existing
         ? existing.id
-        : (await pb().collection("posts").create<{ id: string }>(serializePost(post))).id;
+        : (await pb().collection("posts").create<{ id: string }>(serializeNewPost(post))).id;
       unmarkLocalPostPending([post.id]); // 远程行已确证存在 → 撤销离线豁免
       if (photo) {
         const uploaded = await uploadPhoto("posts", rowId, photo);
@@ -596,7 +615,7 @@ export async function publishPost(post: Post, photo?: File | null): Promise<{ mo
     return { mode: "local" };
   }
   try {
-    const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
+    const created = await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
     unmarkLocalPostPending([post.id]); // 远程行已建成 → 撤销可能存在的离线豁免
     let finalPost = post;
     if (photo) {
@@ -667,7 +686,7 @@ export async function savePost(
     await pb().collection("posts").update(existing.id, body);
     rowId = existing.id;
   } else {
-    const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
+    const created = await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
     rowId = created.id;
   }
   unmarkLocalPostPending([post.id]); // upsert 成功 = 服务器确有此行，撤销离线豁免
@@ -701,6 +720,43 @@ export async function deletePost(id: string): Promise<{ ok: boolean }> {
   if (existing) await pb().collection("posts").delete(existing.id);
   const all = getLocalPosts();
   storageSet(storageKeys.localPosts, all.filter((p) => p.id !== id));
+  return { ok: true };
+}
+
+/* ---------- 帖子生命周期·作者侧（迁移 1793132800：退回草稿箱 → 重新发布待审） ----------
+   管理员侧的处置动作（退回 / 移入回收站 / 恢复 / 放行 / 彻底删除）在 api/admin.ts。
+   这里只有作者能做的两件事：读自己的稿件、把草稿提交复审。 */
+
+/**
+ * 我的稿件（按状态取）：`draft` = 被管理员退回的草稿，`pending` = 已提交待审。
+ * 只有本人读得到（listRule 的 authorId 分支）；远程不可达返回**空数组**——
+ * 草稿箱是服务器权威数据，离线时不拿本机副本冒充（副本没有状态机语义，
+ * 冒充会显示出一堆实际已被处置的帖子）。
+ */
+export async function getMyPostsByStatus(status: "draft" | "pending"): Promise<Post[]> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const rows = await listRows("posts", `status=${q(status)}`, "-updated");
+    return await overlayAuthors(parsePostRows(rows));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 重新发布草稿：`draft` → `pending`（**不是**直接 published——用户定调：重发进待审队列）。
+ * 越权面由服务端兜底：moderation.pb.js R6 只放行作者本人这一个转移，其余 status 改写
+ * 一律还原原值，所以前端即使被篡改也跳不过复审。
+ * 状态不符不抛错、返回 error 文案（UI 直接 toast），因为「已在审核中」是正常并发态而非故障。
+ */
+export async function republishDraft(id: string): Promise<{ ok: boolean; error?: string }> {
+  if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
+  const existing = await rowByLegacyId("posts", id);
+  if (!existing) return { ok: false, error: "稿件不存在或已被彻底删除" };
+  const st = typeof existing.status === "string" ? existing.status : "";
+  if (st === "pending") return { ok: false, error: "已在审核中，无需重复提交" };
+  if (st !== "draft") return { ok: false, error: "当前状态不允许重新发布" };
+  await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
   return { ok: true };
 }
 

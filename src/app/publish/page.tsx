@@ -238,7 +238,14 @@ function PublishForm() {
       <TopBar
         title={isEdit ? "编辑笔记" : "发布笔记"}
         showBack
-        backHref={isEdit && editId ? `/posts/${editId}` : "/"}
+        // 被退回的稿件详情页对未登录渲染是 404（RSC 无会话），返回键改回草稿箱
+        backHref={
+          isEdit && editId
+            ? original?.status === "draft"
+              ? "/me/drafts"
+              : `/posts/${editId}`
+            : "/"
+        }
       >
         <Button
           size="sm"
@@ -257,6 +264,14 @@ function PublishForm() {
         </div>
       ) : (
         <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+          {/* 被退回的稿件：保存 ≠ 重新发布。不说清这点，作者改完点保存就以为发出去了，
+              下一句客诉就是"我改了怎么还没出来"（重发必须走草稿箱的「重新发布」→ pending） */}
+          {original?.status === "draft" ? (
+            <p className="lm-meta" style={{ margin: 0 }}>
+              这篇稿件已被管理员退回{original.modNote ? `（原因：${original.modNote}）` : ""}。
+              保存后<b>仍是草稿</b>，需到「草稿箱」点「重新发布」才会进入审核。
+            </p>
+          ) : null}
           {/* 标题与正文（zod 校验，错误内联展示） */}
           <div className="lm-col" style={{ gap: 4 }}>
             <input

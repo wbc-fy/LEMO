@@ -33,6 +33,7 @@ import type {
   Announcement,
   BanDuration,
   MessageContext,
+  PostStatus,
   PrivateMessage,
   ReportRecord,
   ReportStatus,
@@ -94,15 +95,23 @@ export interface Paged<T> {
 }
 /** 巡查帖子行（轻量映射，不过 postSchema——管理面板只需标题/作者/时间/删除键） */
 export interface AdminPostRow {
-  id: string; // PB 行 id（删除用）
+  id: string; // PB 行 id（处置/删除用）
   legacyId: string; // 前端稳定 id（跳转 /posts/{legacyId} 用）
   title: string;
   authorName: string;
   board: string;
   created?: string;
+  /** autodate 更新时间；待审队列按它升序（先提交先审）并作为"提交于"展示 */
+  updated?: string;
   /** 批次11：置顶/加精现值（巡查面板切换开关的展示依据；缺省 false 直读容错） */
   pinned?: boolean;
   essence?: boolean;
+  /** 生命周期（迁移 1793132800）：回收站/待审面板的展示与倒计时依据 */
+  status?: PostStatus;
+  /** 移入回收站时刻（PB 日期字面量 "YYYY-MM-DD HH:MM:SS"，UTC） */
+  removedAt?: string;
+  /** 管理员处置原因（退回/移除时必填，作者通知与草稿箱都引用） */
+  modNote?: string;
 }
 /** 巡查评论行（带父帖 legacyId 供跳转现场） */
 export interface AdminCommentRow {
@@ -150,7 +159,10 @@ export async function getAdminStats(): Promise<AdminStats> {
       .catch(() => 0);
   const [users, posts, comments, pendingReports] = await Promise.all([
     count("users", ""),
-    count("posts", ""),
+    // 只数线上可见的（迁移 1793132800）：概览的"帖子"是站点内容量，管理员移除一帖
+    // 就该看到它掉下来。getPostTrend 刻意**不加**此过滤——那图量的是"当日新增发帖行为"，
+    // 加了会让历史柱子随后续处置回缩，读图的人会以为数据丢了
+    count("posts", "status='published'"),
     count("comments", ""),
     count("reports", `status=${q("pending")}`),
   ]);
@@ -227,10 +239,21 @@ export async function deleteReportTarget(report: ReportRecord): Promise<"deleted
       throw err;
     }
   }
-  const coll = report.targetKind === "comment" ? "comments" : "posts";
+  const isComment = report.targetKind === "comment";
+  const coll = isComment ? "comments" : "posts";
   const row = await rowByLegacyId(coll, report.targetId);
   if (!row) return "missing";
-  await pb().collection(coll).delete(row.id, { requestKey: rk() });
+  if (isComment) {
+    await pb().collection("comments").delete(row.id, { requestKey: rk() });
+  } else {
+    // 帖子改走软删进回收站（迁移 1793132800）：举报处置误判可在 30 天内恢复，
+    // 硬删一旦处置错了就再也找不回来。原因取举报理由+补充说明，作者通知里看得到
+    await moderatePost(
+      row.id,
+      "remove",
+      `举报处置：${report.reason}${report.detail ? "（" + report.detail + "）" : ""}`
+    );
+  }
   return "deleted";
 }
 
@@ -394,21 +417,62 @@ export async function setUserBan(id: string, duration: BanDuration | null): Prom
 
 /* ---------- 内容巡查面板 ---------- */
 
-/** 帖子真分页（-created 新在前）；轻量映射 AdminPostRow（不过 postSchema） */
+/** PB 行 → AdminPostRow（不过 postSchema：后台要看原始值，含缺列/脏值） */
+function toAdminPostRow(r: Row): AdminPostRow {
+  return {
+    id: String(r.id ?? ""),
+    legacyId: typeof r.legacyId === "string" ? r.legacyId : "",
+    title: typeof r.title === "string" ? r.title : "(无标题)",
+    authorName: typeof r.authorName === "string" ? r.authorName : "",
+    board: typeof r.board === "string" ? r.board : "",
+    created: typeof r.created === "string" ? r.created : undefined,
+    updated: typeof r.updated === "string" ? r.updated : undefined,
+    pinned: r.pinned === true, // 批次11：置顶/加精现值（bool 列缺省 false）
+    essence: r.essence === true,
+    status: typeof r.status === "string" && r.status ? (r.status as PostStatus) : "published",
+    removedAt: typeof r.removedAt === "string" && r.removedAt ? r.removedAt : undefined,
+    modNote: typeof r.modNote === "string" && r.modNote ? r.modNote : undefined,
+  };
+}
+
+/**
+ * 帖子真分页（-created 新在前）；**只取 published**——巡查面板管的是线上内容，
+ * 回收站/待审走 listPostsByStatusPaged。迁移 1793132800 之前这里无过滤（当时只有
+ * 一种状态），加状态机后不加过滤就会把草稿和回收站帖混进巡查列表。
+ */
 export async function listPostsPaged(page: number, perPage = 20): Promise<Paged<AdminPostRow>> {
   await requireRemote();
-  const res = await pb().collection("posts").getList<Row>(page, perPage, { sort: "-created", requestKey: rk() });
+  const res = await pb().collection("posts").getList<Row>(page, perPage, {
+    filter: "status='published'",
+    sort: "-created",
+    requestKey: rk(),
+  });
   return {
-    items: res.items.map((r) => ({
-      id: String(r.id ?? ""),
-      legacyId: typeof r.legacyId === "string" ? r.legacyId : "",
-      title: typeof r.title === "string" ? r.title : "(无标题)",
-      authorName: typeof r.authorName === "string" ? r.authorName : "",
-      board: typeof r.board === "string" ? r.board : "",
-      created: typeof r.created === "string" ? r.created : undefined,
-      pinned: r.pinned === true, // 批次11：置顶/加精现值（bool 列缺省 false）
-      essence: r.essence === true,
-    })),
+    items: res.items.map(toAdminPostRow),
+    totalItems: res.totalItems,
+    page: res.page,
+    totalPages: res.totalPages,
+  };
+}
+
+/**
+ * 按状态取帖子真分页（后台「稿件处置」面板）：
+ * - `removed` 回收站，按 removedAt **升序** = 最早到期的排最前（30 天倒计时紧的先看）
+ * - `pending` 待审，按 updated **升序** = 先提交先审
+ */
+export async function listPostsByStatusPaged(
+  status: "removed" | "pending",
+  page: number,
+  perPage = 20
+): Promise<Paged<AdminPostRow>> {
+  await requireRemote();
+  const res = await pb().collection("posts").getList<Row>(page, perPage, {
+    filter: `status=${q(status)}`,
+    sort: status === "removed" ? "removedAt" : "updated",
+    requestKey: rk(),
+  });
+  return {
+    items: res.items.map(toAdminPostRow),
     totalItems: res.totalItems,
     page: res.page,
     totalPages: res.totalPages,
@@ -434,8 +498,44 @@ export async function listCommentsPaged(page: number, perPage = 20): Promise<Pag
   };
 }
 
-/** 删任意帖（deleteRule ADMIN 分支，P13a 实证）；不做级联（与作者自删同语义） */
-export async function deleteAnyPost(rowId: string): Promise<void> {
+/** 管理员处置动作（迁移 1793132800 状态机的四个入口；彻底删除不在此列，它是 DELETE 不是转移） */
+export type PostAction = "return" | "remove" | "restore" | "approve";
+
+/**
+ * 处置帖子 = 状态机唯一写入口。
+ * - `return`  → draft    退回作者草稿箱（原因必填）
+ * - `remove`  → removed  移入回收站，记 removedAt 起算 30 天（原因必填）
+ * - `restore` → published 回收站恢复（清 removedAt；原因留档不抹，是审计痕）
+ * - `approve` → published 放行待审稿件
+ * **原因必填闸门写在这里而不是各面板里**：四个动作分散校验迟早漏一个，而漏掉原因的
+ * 退回等于告诉作者「你违规了」却不说哪儿违规。
+ * 通知作者由服务端 lifecycle.pb.js 在状态转移成功后发（前端不参与 → 漏发不了）；
+ * 越权面由 moderation.pb.js R6 兜底（非管理员改 status 一律还原原值）。
+ * 走 update 而非 delete → deleteRule 完全不用动，且回收站里的帖子评论/点赞原样保留。
+ */
+export async function moderatePost(rowId: string, action: PostAction, note?: string): Promise<void> {
+  await requireRemote();
+  const reason = (note ?? "").trim();
+  if ((action === "return" || action === "remove") && !reason) {
+    throw new Error("请填写处置原因（作者会在通知和草稿箱里看到它）");
+  }
+  const body: Row =
+    action === "return"
+      ? { status: "draft", modNote: reason }
+      : action === "remove"
+        ? { status: "removed", removedAt: fmtPB(new Date()), modNote: reason }
+        : action === "restore"
+          ? { status: "published", removedAt: null } // null 清 DateField（savePost 清 photo 同款）
+          : { status: "published" };
+  await pb().collection("posts").update(rowId, body, { requestKey: rk() });
+}
+
+/**
+ * 彻底删除（回收站里的不可逆动作）：真 DELETE，与 30 天到期 cron 做的是同一件事。
+ * 不做评论级联——与作者自删同语义（deleteAnyPost 旧注释的既有裁决），孤行评论因父帖
+ * 详情页 404 而不可达，不额外引入级联复杂度。
+ */
+export async function purgePost(rowId: string): Promise<void> {
   await requireRemote();
   await pb().collection("posts").delete(rowId, { requestKey: rk() });
 }

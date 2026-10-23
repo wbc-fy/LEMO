@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, ReportReason, ReportStatus, SensitiveWordCategory, UserGender } from "./types";
+import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, PostStatus, ReportReason, ReportStatus, SensitiveWordCategory, UserGender } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -74,6 +74,21 @@ export const postSorts = [
   { key: "newest", label: "最新发布" },
   { key: "hot", label: "热帖" },
 ] as const;
+
+/** 帖子生命周期状态展示元数据（迁移 1793132800）：后台处置面板与 /me/drafts 共用，
+ *  UI 不硬编码枚举（同 CabinetStatus meta 纪律）。hint 是给操作者看的后果说明，
+ *  不是装饰——「移入回收站」与「彻底删除」必须让人一眼看出可逆性差别。 */
+export const postStatusMeta: Record<PostStatus, { label: string; hint: string }> = {
+  published: { label: "已发布", hint: "公开可见" },
+  pending: { label: "待审核", hint: "作者已重新发布，等管理员放行后才公开" },
+  draft: { label: "草稿", hint: "已退回作者草稿箱，仅作者可见" },
+  removed: { label: "回收站", hint: "已移除，30 天后彻底删除，期间可恢复" },
+};
+
+/** 回收站保留天数。**与 backend/pb_hooks/lifecycle.pb.js 的 RETENTION_DAYS 两处同步**
+ *  （同款纪律见 uploadConfig 与迁移的双向注释）：这里是 UI 倒计时文案的依据，
+ *  那里是 cron 硬删的判据，改一处不改另一处 = 界面说还有 3 天、实际明天就删。 */
+export const recycleRetentionDays = 30;
 
 /* ---------- 数字展柜 ---------- */
 

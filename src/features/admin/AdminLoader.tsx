@@ -9,13 +9,13 @@
  *   ③ 探针抛错（离线/网络）   → ErrorBox 可重试（**不误判为非管理员**——离线时
  *      checkAdmin 刻意抛错而非返回 false，见 admin.ts 头注释）；
  *   ④ 探针 false             → 非管理员面板（说明 isAdmin 机制与获取路径）；
- *   ⑤ 探针 true              → 六页签管理面板。
+ *   ⑤ 探针 true              → 七页签管理面板。
  *
  * 探针 = checkAdmin()（自读用户记录 isAdmin，服务端权威、读实时 DB、撤权即时
  * 生效——探针 P18 实证）。随会话 uid 变化自动重探（登录/登出/换号）。
  *
  * ⚠️ visited 挂载门：Tabs 传 panels 走 Radix forceMount——**所有面板常驻挂载**
- * （保滚动位置与状态），若不设门，进页即六路并发取数。故用 visited:Set 记录
+ * （保滚动位置与状态），若不设门，进页即七路并发取数。故用 visited:Set 记录
  * 「激活过的页签」，首次激活才渲染面板真身；回切时因常驻挂载而保留状态。
  */
 import Link from "next/link";
@@ -30,17 +30,20 @@ import { sessionUserId } from "@/lib/pocketbase";
 import AnnouncementsPanel from "./AnnouncementsPanel";
 import OverviewPanel from "./OverviewPanel";
 import PatrolPanel from "./PatrolPanel";
+import RecyclePanel from "./RecyclePanel";
 import ReportsPanel from "./ReportsPanel";
 import UsersPanel from "./UsersPanel";
 import WordsPanel from "./WordsPanel";
 
-/** 六页签（键序 = 展示序：概览居首，公告居末） */
+/** 七页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
+ *  巡查管线上内容（只 published），处置管已下线内容（回收站/待审），动作可逆性不同 */
 const ADMIN_TABS = [
   { key: "overview", label: "概览" },
   { key: "reports", label: "举报处理" },
   { key: "words", label: "敏感词" },
   { key: "users", label: "用户管理" },
   { key: "patrol", label: "内容巡查" },
+  { key: "recycle", label: "稿件处置" },
   { key: "announcements", label: "公告" },
 ];
 
@@ -111,13 +114,14 @@ export default function AdminLoader() {
     );
   }
 
-  /* ---- 管理员态：六页签（visited 挂载门，见头注释） ---- */
+  /* ---- 管理员态：七页签（visited 挂载门，见头注释） ---- */
   const panels: Record<string, ReactNode> = {
     overview: visited.has("overview") ? <OverviewPanel /> : null,
     reports: visited.has("reports") ? <ReportsPanel /> : null,
     words: visited.has("words") ? <WordsPanel /> : null,
     users: visited.has("users") ? <UsersPanel /> : null,
     patrol: visited.has("patrol") ? <PatrolPanel /> : null,
+    recycle: visited.has("recycle") ? <RecyclePanel /> : null,
     announcements: visited.has("announcements") ? <AnnouncementsPanel /> : null,
   };
 

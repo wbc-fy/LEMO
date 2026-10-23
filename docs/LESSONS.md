@@ -245,6 +245,8 @@
 - PocketBase JSVM API **以 `backend/pb_data/types.d.ts` 为准**（NumberField/SelectField 构造器、findRecordsByFilter、app.save 都在），别凭记忆写迁移；类名是 **JSONField（全大写）不是 JsonField**，凭记忆写会 ReferenceError
 - **只改 setup.mjs 不改迁移（漏站 11）→ 存量库静默丢字段**：setup.mjs 集合级跳过（"已存在，跳过"），存量环境永远补不上新列；PocketBase 对不存在字段的写入**不报错、直接丢弃**，前端以为存了其实没存（先例：M5-B 的 build_sessions.layout/stepOrder）。判据=新库正常、老库该字段读回恒 null/缺省；对策=补一条幂等 update 迁移（照 `1792315527_update_owned_models.js` 模板：getByName try/catch 判存在 → fields.add → app.save），serve 启动自动应用
 - **localStorage 副本合并进服务端列表 = 必须有对账，否则「服务端删除」在客户端永不生效**（2026-10-23 首页残留已删帖实证）：本机副本的存在理由是「发布后立即可见」+ 离线兜底，但它一旦被**无条件前置合并**进服务端结果并按 id 去重（本地优先），服务端那次删除就再也传不回来——副本只有「作者本人在同一浏览器自删」才会清，而管理员删帖是服务器硬删、碰不到别人浏览器里的副本。**判定口径**：用户报「服务端明明删了/改了，前端还是老样子」，先问「这条数据有没有本地副本参与合并」，别先去查服务端过滤条件（本例生产 `posts` 实测 `totalItems=0`，一行都没有，过滤条件无从谈起）。**两条安全边界**：① 对账只**隐藏**不删除——误判时内容还在存储里，删掉就是不可逆销毁；② 「查无行」有两种成因：「被删了」与「从没传上去」（离线发布回落），必须用白名单区分，否则离线暂存的内容会在用户眼前从首页消失（= 代码注释里自己写过的「假成功真丢失」同源形态）。**批量 OR 存在性查询必须单独验语法**：过滤串写错不会报错、只会返回空 → 表现为「全部判失效」的静默灾难；拿一个**有真实行**的集合打同款 filter（两真 id → 返回 2、一真一假 → 1、全假 → 0）确认后再上
+- **`sessionUserId()` 在组件首次挂载时恒为 null（2026-10-23 实证）**：它读 `pocketbase.ts` 的**模块级 client**，而 client 只在 `pb()` 首次被调用后才存在。在页面挂载 effect 里拿它做「未登录就不请求」的门控 → **已登录用户也被判成游客、整段数据永远空**，且不报任何错，看着像后端没数据。对策：**别在组件里用同步会话探测做数据门控**，交给 api 层的 `remoteBoot()`（它初始化 client 并恢复会话）；游客查询本就是 200-空，门控纯属多余。**判据 = 该接口从未出现在 network 里**（而不是"返回了空"），两者根因完全不同
+- **JSX 文本里写 Markdown 的 `**加粗**` 会原样显示星号**：TSX 不解析 Markdown，要强调就用 `<b>`。tsc 与 build 全绿、只有真跑浏览器才看得到——文案缺陷里最容易漏的一类；UI 批次收尾前把新文案用 `innerText` 在 DOM 里读一遍比看代码可靠
 
 ---
 
@@ -423,6 +425,16 @@
  - **raw UPDATE 在 record 钩子里不会自锁**（A/B 探针 40/40 实证）：钩子本身可能跑在请求事务里，`e.app.db()` 在事务中返回的就是同一个 `*dbx.TX`（types.d.ts L6251 注释），不会另开连接去等自己持有的写锁；这也是"混用 `e.app.save` + tx record 才会自等"的反面。
  - **raw UPDATE 的副作用边界**：不触发 record 钩子、不广播 realtime。改之前先 `grep -rn 'subscribe(' src` 确认没有集合订阅者（本项目 realtime 只挂 comments/notifications/users/private_messages，posts 无订阅 → 计数不广播无影响）。
  - **为什么最终不走路 A（删计数字段用 COUNT）**：热帖排序是服务端 `sort=-pinned,-repliesCount,-likes`（批次11 真分页的地基），删列即失去服务端排序、分页语义崩；且 `post_views` 有每日清理 cron（只留 2 天窗口），COUNT 出来的不是历史浏览量。两条加起来说明"路 A 便宜"是错觉——**列留着，把写改成原子**才是这块的正确解。
+
+### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
+
+ - **给已有集合加"状态列 + 收窄读规则"必须按这个顺序，反了就是全站内容瞬间不可见**：SelectField 缺省读回**空串**，若先把 `listRule/viewRule` 从 `""`（全公开）改成 `status='published' || …`，存量行 status 为空 → 一律不匹配 → **所有内容对所有人消失**。正确顺序：① 加列+索引并 `app.save`（此时规则仍公开，可见性不变）→ ② raw SQL `UPDATE … SET status='published' WHERE status IS NULL OR status=''` 回填 → ③ **自检**：`findRecordsByFilter(coll, "status = ''", "", 1, 0)` 仍有行就 `throw` 中止迁移（宁可迁移失败让容器起不来，不可静默上线一个空站）→ ④ 才重新 `findCollectionByNameOrId` 取集合改规则并 save（**别复用已 save 过的实例**）。这样任何一步中断，最坏状态都是"列已加、规则仍公开"= 良性。
+ - **规则收窄了，应用层过滤一个都不能少**：`listRule` 里的 `authorId = @request.auth.id` 分支让本人能读自己的非公开行 → 已登录用户客户端查询会把**自己的**草稿/回收站帖混进公开列表。PB 规则管"能不能读"，`src/lib/api/*.ts` 的 filter 管"该不该出现在这个列表"，**两层缺一不可**（本批六个公开查询 + admin 列表 + 概览计数全部显式加 `status='published'`；`getPostTrend` 刻意不加，因为它量的是"当日新增发帖行为"，加了会让历史柱子随后续处置回缩）。
+ - **新建行必须显式写状态列**：序列化白名单刻意不含 status（防作者编辑回写把 draft 改回 published 跳过复审，pinned/essence 同款"结构性免疫"教义），代价是 create 缺值 → 空串行对所有人不可见 = **发出去就石沉大海**。故拆 `serializeNewPost = serializePost + status:'published'`，**所有 create 站点都要换**（含 `core.migrateAndPull` 的一次性回写，最容易漏）。本地实测坐实：缺 status 建行 → `status=""` 且不进 published 列表。
+ - **改状态机的越权面挂在既有 R6 回滚块上，别新开注册**：`moderation.pb.js` 已注册 `onRecordUpdateRequest×posts`，四铁律下同 (event, collection) 只能一个 → 只能扩既有 handler。放行"作者重发"要在回滚里挖**一个**例外（`origStatus==='draft' && newStatus==='pending' && 本人`），其余转移全还原；`removedAt`/`modNote` 无条件还原。改值续行回滚的语义是"请求 **200** 但值被改回原样"，前端不必区分错误形状——**验证时必须读回服务器实际值**，只看 HTTP 200 会误判成越权成功（本批四连测就是这么设计的）。
+ - **`onRecordAfterUpdateSuccess` 此前全仓未注册** → 生命周期通知可独立成 `lifecycle.pb.js`，不违四铁律。通知发在**服务端状态转移成功后**而不是前端调用后（前端发 = 漏发得了）；`notifications.kind` 建表时就有 `"system"` 值、`schemas.ts` 枚举与 📢 图标也已就绪 → **加一类系统通知的前端成本是零**，别以为要改前端。通知行由 `e.app.save` 直写，绕开 `createRule=null`（仅超管），与 notifier 同款权限路径。
+ - **cron 里的日期比较放 JS 侧，别写进 PB filter**：`Date.parse(r.getString("removedAt"))` 比在 filter 里拼日期字面量稳（格式不确定性 > 那点性能）；先用 `findRecordsByFilter` 按 status 把行数收窄再 JS 比较。解析不出时间戳的行**跳过不删**——宁可留一行等人工，不可误删无时间戳的内容；UI 侧对应显示「未记时（不会自动删除）」而不是"剩 0 天"，**界面必须与 cron 的真实行为一致**。cron 时间要与既有任务错开（备份 17 3、post_views 清理 17 3 → 回收站清理用 41 3）。
+ - **本地起一个独立 PB 验迁移，别拿生产当试验场**：`PB_PORT=8091 docker compose up -d --build pocketbase` 即可（compose 本机默认值齐全：超管 `admin@lemo.local`、SMTP 空即跳过），迁移与钩子在容器启动时自动跑，日志里直接看 `[migrate …] 就绪`。之后用超管 token 建管理员号 + 用演示账号当普通作者，两个身份就能把状态机与越权回滚全跑一遍（本批 34 项断言）。**顺带发现**：compose 的 `BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}` 默认值**带字面双引号** → 本地无 `.env` 时 setup.mjs 收到含引号的串 → PB 报 `validation_invalid_cron`、设置注入整段失败；生产 `.env` 显式赋值不带引号故一直正常，**只影响本地/新环境首启**。
 
 ---
 

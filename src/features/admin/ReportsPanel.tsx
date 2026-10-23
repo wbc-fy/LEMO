@@ -4,7 +4,10 @@
  * 举报处理面板（批次7）：全量举报队列（listRule 的 isAdmin 分支放行，探针 P5 实证）。
  *
  * 处置动作（仅 pending 行显示，全部 window.confirm 二次确认——全仓删除场景先例）：
- *   [删除内容并处置]（danger）：deleteReportTarget 删目标帖/评论 → 标记 resolved。
+ *   [处置内容按钮]（danger）：deleteReportTarget 处置目标 → 标记 resolved。
+ *     三种目标三种可逆性（迁移 1793132800 后）：私信=双端软删隐藏、
+ *     **帖子=移入回收站**（30 天内可恢复，按钮文案随之改成「移入回收站并处置」）、
+ *     评论=硬删不可逆。帖子不再硬删的理由：举报处置误判的成本远高于多留 30 天。
  *     返回 "missing"（目标已被作者自删/重复处置）→ toast info「内容已不存在，
  *     直接标记已处置」，不视为失败；
  *   [处置] → resolved；[驳回] → rejected。
@@ -181,7 +184,13 @@ export default function ReportsPanel() {
                           disabled={busyId !== null && !busy}
                           onClick={() => void deleteAndResolve(r)}
                         >
-                          {r.targetKind === "message" ? "隐藏并处置" : "删除内容并处置"}
+                          {/* 三种目标三种可逆性，文案必须各自诚实（迁移 1793132800）：
+                              私信=双端软删隐藏、帖子=进回收站 30 天可恢复、评论=硬删不可逆 */}
+                          {r.targetKind === "message"
+                            ? "隐藏并处置"
+                            : r.targetKind === "post"
+                              ? "移入回收站并处置"
+                              : "删除内容并处置"}
                         </Button>
                         <Button
                           size="sm"

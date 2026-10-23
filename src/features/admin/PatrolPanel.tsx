@@ -25,16 +25,16 @@ import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import {
   deleteAnyComment,
-  deleteAnyPost,
   listCommentsPaged,
   listPostsPaged,
+  moderatePost,
   setPostFlag,
   type AdminCommentRow,
   type AdminPostRow,
   type PostFlag,
 } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
-import { errText, isNotFound } from "./shared";
+import { askReason, errText, isNotFound } from "./shared";
 
 const PER_PAGE = 20;
 
@@ -98,18 +98,31 @@ export default function PatrolPanel() {
   const removeComment = (id: string) =>
     setCs((s) => (s ? { ...s, items: s.items.filter((x) => x.id !== id), totalItems: Math.max(0, s.totalItems - 1) } : s));
 
-  const onDeletePost = async (row: AdminPostRow) => {
-    if (!window.confirm(`确认删除帖子「${row.title}」？删除后不可恢复。`)) return;
+  /**
+   * 帖子处置：退回草稿箱 / 移入回收站（迁移 1793132800 状态机）。
+   * 两者都**不是**硬删——巡查面板里不再有"删除后不可恢复"的帖子动作，
+   * 彻底删除只存在于「稿件处置」面板的回收站页签（30 天内可恢复）。
+   * 成功后从巡查列表移除：本列表只收 published（admin.listPostsPaged 已带过滤）。
+   */
+  const onModeratePost = async (row: AdminPostRow, action: "return" | "remove") => {
+    const noun = action === "return" ? "退回草稿箱" : "移入回收站";
+    const reason = askReason(noun, row.title, () => toast.show("处置原因不能为空", "error"));
+    if (!reason) return;
     try {
-      await deleteAnyPost(row.id);
+      await moderatePost(row.id, action, reason);
       removePost(row.id);
-      toast.show("已删除帖子", "success");
+      toast.show(
+        action === "return"
+          ? "已退回作者草稿箱，作者已收到通知"
+          : "已移入回收站（30 天内可恢复），作者已收到通知",
+        "success"
+      );
     } catch (err) {
       if (isNotFound(err)) {
         removePost(row.id);
         toast.show("内容已不存在，已从列表移除", "info");
       } else {
-        toast.show(`删除失败：${errText(err)}`, "error", () => void onDeletePost(row));
+        toast.show(`${noun}失败：${errText(err)}`, "error", () => void onModeratePost(row, action));
       }
     }
   };
@@ -154,7 +167,8 @@ export default function PatrolPanel() {
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <p className="lm-meta" style={{ margin: 0 }}>
-        全站内容按发布时间倒序巡查；删除为最终操作（二次确认后执行），请谨慎。
+        全站线上内容按发布时间倒序巡查（不含草稿与回收站）。帖子处置<b>均可逆</b>：退回 = 回作者草稿箱、
+        移除 = 进回收站（30 天内可恢复），两者都要填原因；评论删除仍是最终操作，请谨慎。
       </p>
       <ChipRow items={KINDS} activeKey={kind} onChange={setKind} ariaLabel="巡查内容类型" />
 
@@ -181,9 +195,26 @@ export default function PatrolPanel() {
                         {row.essence ? <span className="lm-badge lm-badge--warning" style={{ flex: "none" }}>精</span> : null}
                         <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{row.title}</b>
                       </span>
-                      <Button size="sm" variant="danger" style={{ flex: "none" }} onClick={() => void onDeletePost(row)}>
-                        删除
-                      </Button>
+                      {/* 迁移 1793132800：巡查面板不再有硬删——退回=回作者草稿箱，
+                          移除=进回收站（30 天可恢复）。彻底删除只在「稿件处置」面板里 */}
+                      <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
+                        <Button
+                          size="sm"
+                          variant="soft"
+                          title="退回作者草稿箱：作者可修改后重新发布（需管理员复审）"
+                          onClick={() => void onModeratePost(row, "return")}
+                        >
+                          退回
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          title="移入回收站：30 天内可恢复，到期自动彻底删除"
+                          onClick={() => void onModeratePost(row, "remove")}
+                        >
+                          移除
+                        </Button>
+                      </span>
                     </div>
                     <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
                       <span className="lm-meta lm-ellipsis-1" style={{ minWidth: 0 }}>

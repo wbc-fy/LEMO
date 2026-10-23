@@ -137,6 +137,17 @@ export interface PostComment {
 }
 
 /**
+ * 帖子生命周期状态（迁移 1793132800）。
+ * - `published` 公开——**唯一进公开列表的状态**；
+ * - `removed`   管理员移入回收站，`removedAt` 起算 30 天后由 lifecycle.pb.js 的 cron 硬删；
+ * - `draft`     管理员退回给作者，落在 /me/drafts，可改可重新发布；
+ * - `pending`   作者重新发布后的待审态，管理员放行才回 published。
+ * 状态只能由管理员改写，唯一例外是作者把自己的 `draft` 提交为 `pending`
+ * （moderation.pb.js R6 回滚块守卫；越权 PATCH 一律还原原值）。
+ */
+export type PostStatus = "published" | "removed" | "draft" | "pending";
+
+/**
  * 帖子。
  * 广场与论坛共用同一帖子 ID / 点赞 / 评论数据（规范 §08.1 双渠道分发，
  * 广场只是精选展示层，不重复创建独立内容）。
@@ -189,6 +200,14 @@ export interface Post {
    *  教义）。详情页单图大图消费（640x0 大屏偏糊是「看不全」主诉的伴生抱怨）；
    *  列表/卡片仍吃 covers[0].url 的 640x0。无照片时缺省。 */
   photoLg?: string;
+  /** 生命周期状态（迁移 1793132800）。**刻意可选**：本机副本与 mock 内容没有这一列，
+   *  读取端按 published 兜底（schemas.ts postSchema `.catch("published")`）。
+   *  serializePost 白名单不含 → 编辑回写结构性免疫（pinned/essence 同款教义）。 */
+  status?: PostStatus;
+  /** 移入回收站的时刻（仅 status="removed" 有值）；30 天到期清理的起算点 */
+  removedAt?: string;
+  /** 管理员处置原因（退回 / 移入回收站必填）；草稿箱与通知正文都引用它 */
+  modNote?: string;
 }
 
 /** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */

@@ -528,6 +528,18 @@ function serializePost(p: Post): Row {
   };
 }
 
+/**
+ * **新建**帖子行 = serializePost + 显式 status='published'。
+ * status/removedAt/modNote 刻意不进 serializePost 白名单（pinned/essence/repliesCount
+ * 同款教义）：编辑回写带上 status 会让作者把 draft 直接改回 published 跳过复审、
+ * 把 removed 拽回公开——结构性免疫比依赖 moderation 钩子回滚更稳。
+ * 但新建时必须显式给值：SelectField 缺省是**空串**，而迁移 1793132800 把 listRule
+ * 收窄成 `status='published'`，空串行对所有人不可见 = 发出去就石沉大海。
+ */
+function serializeNewPost(p: Post): Row {
+  return { ...serializePost(p), status: "published" };
+}
+
 /** 评论 → PB 行（批次3 独立集合）：authorId 盖当前会话身份（服务端隔离键，
  *  update/delete 规则 authorId=@request.auth.id 据此放行本人）；legacyId 为前端稳定 id。 */
 function serializeComment(c: {
@@ -689,7 +701,8 @@ async function migrateAndPull(): Promise<void> {
     for (const p of posts) {
       try {
         if (p?.id && !(await rowByLegacyId("posts", p.id))) {
-          await pb().collection("posts").create(serializePost(p));
+          // serializeNewPost：缺 status 的行在新读规则下对所有人不可见（迁移 1793132800）
+          await pb().collection("posts").create(serializeNewPost(p));
         }
       } catch { /* 同上 */ }
     }
@@ -742,4 +755,4 @@ export type { Row };
 export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
 export type { PhotoEdit };
 export { mapUserRow, overlayAuthors, EMPTY_STATS };
-export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeComment };
+export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeNewPost, serializeComment };

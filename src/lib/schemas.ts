@@ -306,6 +306,12 @@ export const postSchema = z.object({
   // 批次11：管理员置顶/加精（迁移 1792873600；moderation 守卫，缺省 false 直读容错）
   pinned: boolOpt,
   essence: boolOpt,
+  // 生命周期（迁移 1793132800）：status 缺省/异常一律按 published 兜底——本机副本与
+  // mock 内容没有这一列。用 .catch 而非 preprocess + .optional 组合（LESSONS §3.4：
+  // 那组合会让整行静默丢弃，帖子会凭空从列表里消失）
+  status: z.enum(["published", "removed", "draft", "pending"]).catch("published"),
+  removedAt: textOpt,
+  modNote: textOpt,
 });
 
 /* ---------- 拼装会话 ---------- */

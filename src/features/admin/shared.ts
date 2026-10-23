@@ -23,3 +23,23 @@ export function errText(e: unknown): string {
 export function isNotFound(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { status?: unknown }).status === 404;
 }
+
+/**
+ * 处置原因输入（必填）。巡查面板与稿件处置面板共用，故放这里而不是各写一份。
+ * 用 window.prompt 而非自建弹层：后台的二次确认本来就是 window.confirm，同一套原生
+ * 对话框语义一致，不为一个输入框引入 Sheet/Modal。
+ * 返回 null = 取消，或点了确定却没填（由 onEmpty 告知"不能为空"）；否则返回已 trim 的原因。
+ * 服务端 admin.moderatePost 有同款必填闸门兜底——这里只是把失败提前到点确定那一刻。
+ */
+export function askReason(noun: string, title: string, onEmpty: () => void): string | null {
+  const input = window.prompt(
+    `${noun}「${title}」\n\n请填写处置原因（作者会在通知和草稿箱里看到它）：`
+  );
+  if (input === null) return null;
+  const reason = input.trim();
+  if (!reason) {
+    onEmpty();
+    return null;
+  }
+  return reason;
+}
