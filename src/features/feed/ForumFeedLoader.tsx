@@ -25,7 +25,7 @@ import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconComment } from "@/components/ui/Icons";
 import PostItem from "@/features/feed/PostItem";
-import { filterByKeyword, getPostsPaged, sortPosts, type PostsPage } from "@/lib/api";
+import { filterByKeyword, getPostsPaged, matchCategory, sortPosts, type PostsPage } from "@/lib/api";
 import { postSorts } from "@/lib/config";
 import type { Post } from "@/lib/types";
 
@@ -38,14 +38,20 @@ interface ForumFeedLoaderProps {
   sort: string;
   /** 只看精华（HomeTabs「精华」toggle chip；服务端 essence=true filter / 回落客户端过滤） */
   essenceOnly?: boolean;
+  /** 分类筛选（HomeTabs 渠道条「分类」；config.postCategories 的 key，"" = 全部不筛。
+   *  服务端走 tags 精确匹配 filter，回落路径与本机副本走 matchCategory 同语义） */
+  category?: string;
   /** 搜索关键词（三面板共享的 HomeTabs 状态；本组件内防抖消费） */
   keyword: string;
   /** 本机发布的帖子（HomeTabs 挂载后读 localStorage 传入；SSR 首帧空数组水合安全） */
   localPosts: Post[];
 }
 
-/** 首屏 RSC 结果对应的查询键（命中 = 免重复请求直接消费 initial；四元组含精华位） */
-const INITIAL_KEY = `全部|${postSorts[0].key}||`;
+/** 首屏 RSC 结果对应的查询键（命中 = 免重复请求直接消费 initial）。
+ *  五段 = board|sort|keyword|essence|category，默认查询（全部板块 × 最新回复 ×
+ *  无关键词 × 不看精华 × 不筛分类）即尾部三个空段——**段数改动必须同步这里的竖线数**，
+ *  否则首屏命中判定永久失效（症状：进首页多发一次与 RSC 首屏完全相同的请求）。 */
+const INITIAL_KEY = `全部|${postSorts[0].key}|||`;
 
 /** 按 id 去重（保留靠前者；mergeById 是 api 包内工具不泄入公开面，此处同款三行） */
 function dedupeById(posts: Post[]): Post[] {
@@ -63,7 +69,7 @@ function toErrText(err: unknown): string {
   return msg || "网络错误，请重试";
 }
 
-export default function ForumFeedLoader({ initial, board, sort, essenceOnly = false, keyword, localPosts }: ForumFeedLoaderProps) {
+export default function ForumFeedLoader({ initial, board, sort, essenceOnly = false, category = "", keyword, localPosts }: ForumFeedLoaderProps) {
   /* data=null：切换查询中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<PostsPage | null>(initial);
   const [error, setError] = useState("");
@@ -76,16 +82,16 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     return () => clearTimeout(t);
   }, [keyword]);
 
-  const queryKey = `${board}|${sort}|${debouncedKw.trim()}|${essenceOnly ? "e" : ""}`;
+  const queryKey = `${board}|${sort}|${debouncedKw.trim()}|${essenceOnly ? "e" : ""}|${category}`;
   const query = useMemo(
-    () => ({ board, sort, essenceOnly, keyword: debouncedKw }),
-    [board, sort, essenceOnly, debouncedKw]
+    () => ({ board, sort, essenceOnly, category, keyword: debouncedKw }),
+    [board, sort, essenceOnly, category, debouncedKw]
   );
 
   /* 查询变化 → 重拉第 1 页；首跑命中 INITIAL_KEY 直接消费 RSC 首屏（零重复请求） */
   const seeded = useRef(false);
   const reload = useCallback(
-    async (q: { board: string; sort: string; essenceOnly: boolean; keyword: string }) => {
+    async (q: { board: string; sort: string; essenceOnly: boolean; category: string; keyword: string }) => {
       setError("");
       setData(null); // 切换期骨架屏（旧板块条目短暂残留比空窗更误导）
       try {
@@ -120,9 +126,10 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     }
   }, [data, loadingMore, query]);
 
-  /* 本机发布的论坛帖（!featured）：板块/关键词过滤后合并——细节①
+  /* 本机发布的论坛帖（!featured）：板块/分类/关键词过滤后合并——细节①
      回落路径（paged=false）：合并后整段客户端重排（旧 HomeTabs useMemo 同款语义）；
-     真分页路径：前置置顶 + 按 id 去重（服务端排序不被打乱，本机新帖恒可见）。 */
+     真分页路径：前置置顶 + 按 id 去重（服务端排序不被打乱，本机新帖恒可见）。
+     本机副本必须在这里过一遍 matchCategory：服务端只管远程行，副本不经 PB。 */
   const items = useMemo<Post[]>(() => {
     const base = data?.items ?? [];
     const mine = filterByKeyword(
@@ -130,13 +137,14 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
         (p) =>
           !p.featured &&
           (!board || board === "全部" || p.board === board) &&
+          matchCategory(p, category) &&
           (!essenceOnly || p.essence) // 精华区本机帖同样过滤（未加精 = 不进精华区）
       ),
       debouncedKw
     );
     const merged = dedupeById([...mine, ...base]);
     return data?.paged ? merged : sortPosts(merged, sort);
-  }, [data, localPosts, board, debouncedKw, sort, essenceOnly]);
+  }, [data, localPosts, board, debouncedKw, sort, essenceOnly, category]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial）：
      失败 → ErrorBox（不能被骨架屏吞掉错误态）；进行中 → 骨架屏 */
@@ -150,6 +158,12 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
   if (items.length === 0) {
     return debouncedKw.trim() ? (
       <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="没有找到相关帖子，换个关键词试试" />
+    ) : category ? (
+      /* 分类空态要点明"是这一类没有"，否则看着像筛选坏了；顺带告诉作者怎么让帖子进来 */
+      <EmptyState
+        icon={<IconComment size={40} strokeWidth={1.5} />}
+        text={`「${category}」分类下还没有帖子——发帖时选上这个分类标签就会出现`}
+      />
     ) : essenceOnly ? (
       <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="还没有精华帖" />
     ) : (

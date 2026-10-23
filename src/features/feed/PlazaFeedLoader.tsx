@@ -9,7 +9,8 @@
  *
  * 与 ForumFeedLoader 的差异点（广场特有）：
  * - 渲染形态是瀑布流 NoteCard（WaterfallFeed 包裹），不是单列 PostItem；
- * - 无板块/排序/精华 chip——查询维度只有 keyword（HomeTabs 共享搜索态，防抖 300ms）；
+ * - 无板块/排序/精华 chip——查询维度只有 keyword + category（分类是渠道条全局筛选，
+ *   HomeTabs 共享态，防抖只对 keyword 生效：分类是点选不是击键，无需收敛）；
  * - 广告位不在本组件（HomeTabs 持有 ads RSC props + AdCard 固定顶插——广告只随
  *   首屏一次，不随「加载更多」重复）；
  * - 本机发布合并语义同款细节①：localPosts 里 featured 帖前置置顶 + 按 id 去重
@@ -22,14 +23,17 @@ import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
-import { filterByKeyword, getPlazaFeedPaged, type PlazaPage } from "@/lib/api";
+import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api";
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {
-  /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词结果；page.tsx plazaFirstScreen） */
+  /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词 × 不筛分类结果；page.tsx plazaFirstScreen） */
   initial: PlazaPage;
   /** 搜索关键词（HomeTabs 三面板共享状态；本组件内防抖消费） */
   keyword: string;
+  /** 分类筛选（HomeTabs 渠道条「分类」；config.postCategories 的 key，"" = 全部不筛。
+   *  广场本就先被 featured=true 收窄，再叠分类极易空 → 空态文案点明"精选"这一层） */
+  category?: string;
   /** 本机发布的帖子（HomeTabs 挂载后读 localStorage 传入；SSR 首帧空数组水合安全） */
   localPosts: Post[];
 }
@@ -50,7 +54,7 @@ function toErrText(err: unknown): string {
   return msg || "网络错误，请重试";
 }
 
-export default function PlazaFeedLoader({ initial, keyword, localPosts }: PlazaFeedLoaderProps) {
+export default function PlazaFeedLoader({ initial, keyword, category = "", localPosts }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<PlazaPage | null>(initial);
   const [error, setError] = useState("");
@@ -64,14 +68,17 @@ export default function PlazaFeedLoader({ initial, keyword, localPosts }: PlazaF
   }, [keyword]);
 
   const kwKey = debouncedKw.trim();
+  /* 查询键 = 关键词 | 分类（ForumFeedLoader queryKey 同款思路，广场只有这两维） */
+  const queryKey = `${kwKey}|${category}`;
+  const query = useMemo(() => ({ keyword: debouncedKw, category }), [debouncedKw, category]);
 
-  /* 查询变化 → 重拉第 1 页；首跑无关键词直接消费 RSC 首屏（零重复请求，seeded ref 判定） */
+  /* 查询变化 → 重拉第 1 页；首跑是默认查询（无关键词 × 不筛分类）直接消费 RSC 首屏 */
   const seeded = useRef(false);
-  const reload = useCallback(async (kw: string) => {
+  const reload = useCallback(async (q: { keyword: string; category: string }) => {
     setError("");
     setData(null); // 切换期骨架屏（旧条目短暂残留比空窗更误导）
     try {
-      setData(await getPlazaFeedPaged({ keyword: kw, page: 1 }));
+      setData(await getPlazaFeedPaged({ ...q, page: 1 }));
     } catch (err) {
       setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
     }
@@ -79,11 +86,11 @@ export default function PlazaFeedLoader({ initial, keyword, localPosts }: PlazaF
   useEffect(() => {
     if (!seeded.current) {
       seeded.current = true;
-      if (!kwKey) return; // 首屏即无关键词查询：消费 initial
+      if (!kwKey && !category) return; // 首屏即默认查询：消费 initial
     }
-    void reload(kwKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- kwKey 防抖后才是查询键
-  }, [kwKey]);
+    void reload(query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后二元组），只按 key 触发
+  }, [queryKey]);
 
   /* 加载更多（真分页续页；按 id 去重后追加） */
   const loadMore = useCallback(async () => {
@@ -91,29 +98,30 @@ export default function PlazaFeedLoader({ initial, keyword, localPosts }: PlazaF
     setLoadingMore(true);
     setError("");
     try {
-      const next = await getPlazaFeedPaged({ keyword: kwKey, page: data.page + 1 });
+      const next = await getPlazaFeedPaged({ ...query, page: data.page + 1 });
       setData({ ...next, items: dedupeById([...data.items, ...next.items]) });
     } catch (err) {
       setError(toErrText(err));
     } finally {
       setLoadingMore(false);
     }
-  }, [data, loadingMore, kwKey]);
+  }, [data, loadingMore, query]);
 
-  /* 本机发布（featured）置顶合并 + 关键词过滤（回落路径 api 层已滤，本机帖在此滤） */
+  /* 本机发布（featured）置顶合并 + 关键词/分类过滤（回落路径 api 层已滤远程行，
+     本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
   const items = useMemo<Post[]>(() => {
     const base = data?.items ?? [];
     const mine = filterByKeyword(
-      localPosts.filter((p) => p.featured),
+      localPosts.filter((p) => p.featured && matchCategory(p, category)),
       debouncedKw
     );
     return dedupeById([...mine, ...base]);
-  }, [data, localPosts, debouncedKw]);
+  }, [data, localPosts, debouncedKw, category]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
   if (data === null) {
     return error ? (
-      <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(kwKey)} />
+      <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(query)} />
     ) : (
       <SkeletonRows count={6} />
     );
@@ -122,7 +130,14 @@ export default function PlazaFeedLoader({ initial, keyword, localPosts }: PlazaF
     return (
       <EmptyState
         icon={<IconSearch size={40} strokeWidth={1.5} />}
-        text={kwKey ? "没有找到相关内容，换个关键词试试" : "广场还没有精选内容"}
+        text={
+          kwKey
+            ? "没有找到相关内容，换个关键词试试"
+            : category
+              ? /* 广场先被 featured 收窄再叠分类，空是常态而非故障——文案必须点明"精选" */
+                `「${category}」分类下还没有精选笔记，切回「全部」可看全部内容`
+              : "广场还没有精选内容"
+        }
       />
     );
   }

@@ -26,7 +26,7 @@ import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import CoverPicker from "@/features/cabinet/CoverPicker";
 import { currentOwnerId, getCurrentUser, getPostById, publishPost, savePost } from "@/lib/api";
-import { forumBoards, uploadConfig } from "@/lib/config";
+import { forumBoards, postCategories, uploadConfig } from "@/lib/config";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post } from "@/lib/types";
 import { uid } from "@/lib/utils";
@@ -51,6 +51,30 @@ const DEST_ITEMS = [
 function extractTags(text: string): string[] {
   const tags = [...text.matchAll(/#([^#\s]+)/g)].map((m) => m[1]);
   return [...new Set(tags)].slice(0, 5);
+}
+
+/** 分类 chip → 写库标签：**只落白名单里的第一个（规范值）**。
+ *  别名（如「机甲娘」归「机娘」）是读取端的宽容，不是写入端的形态——写入统一规范值，
+ *  将来改别名表不用回改历史数据。 */
+function categoryTag(category: string): string[] {
+  const hit = postCategories.find((c) => c.key === category);
+  return hit ? [hit.tags[0]] : [];
+}
+
+/** 已有标签 → 分类 chip 初值（编辑预填）：命中任一类别名即算该类，多类命中取白名单靠前者 */
+function categoryOfTags(tags?: string[]): string {
+  const list = tags ?? [];
+  return postCategories.find((c) => c.tags.some((t) => list.includes(t)))?.key ?? "";
+}
+
+/** 分类标签并入正文 #话题：分类排在前。
+ *  **上限随分类放宽一格（5 → 6）**：extractTags 的 5 个上限是给作者的话题预算，
+ *  分类是系统加的规范值，不该占作者的额度——否则正文打满 5 个话题时，第 5 个会被
+ *  静默挤掉（作者看不出少了什么）。去重后总数自然收敛：作者自己打了 #机甲 又选了
+ *  「机甲」分类时仍是一个。 */
+function mergeCategoryTags(category: string, content: string): string[] {
+  const cat = categoryTag(category);
+  return [...new Set([...cat, ...extractTags(content)])].slice(0, 5 + (cat.length ? 1 : 0));
 }
 
 /** Post → 表单初值（编辑预填）：广场帖映射回"发现"，封面按渐变起色匹配预设；
@@ -98,6 +122,11 @@ function PublishForm() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [clearPhoto, setClearPhoto] = useState(false);
 
+  /* 分类标签（config.postCategories；"" = 不分类）。刻意做成组件 state 而不是
+     react-hook-form 字段：它最终落成 tags 数组的一项，不是独立入参，进 form 就要
+     动 formSchemas/zod（红线：formSchemas 禁 z.preprocess），收益为零。 */
+  const [category, setCategory] = useState<string>("");
+
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
   const customCoverDataUrl = watch("customCoverDataUrl");
@@ -141,6 +170,8 @@ function PublishForm() {
       }
       setOriginal(found);
       reset(postToForm(found));
+      // 分类 chip 从已有标签反推（含别名命中），否则编辑一次就把分类丢了
+      setCategory(categoryOfTags(found.tags));
     })();
     return () => {
       cancelled = true;
@@ -183,7 +214,7 @@ function PublishForm() {
           title: data.title, // zod 契约已 trim
           excerpt: data.content.trim() || undefined,
           covers: [keepPhoto ? { ...preset, url: existingUrl } : preset],
-          tags: extractTags(data.content),
+          tags: mergeCategoryTags(category, data.content),
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
@@ -209,7 +240,7 @@ function PublishForm() {
         views: 0,
         excerpt: data.content.trim() || undefined,
         covers: [COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]],
-        tags: extractTags(data.content),
+        tags: mergeCategoryTags(category, data.content),
         comments: [],
         featured: data.dest === "发现",
       };
@@ -318,6 +349,24 @@ function PublishForm() {
           <section className="lm-col" style={{ gap: 8 }}>
             <span className="lm-field__label">{isEdit ? "所属板块" : "发布到"}</span>
             <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />
+          </section>
+
+          {/* 分类标签（首页渠道条「分类」筛选的入口）。不选也能发——帖子照样出现在
+              「全部」下，只是不参与分类筛选；文案把这个后果讲明，别让人以为必填 */}
+          <section className="lm-col" style={{ gap: 8 }}>
+            <span className="lm-field__label">分类标签（可选）</span>
+            <ChipRow
+              items={[
+                { key: "", label: "不分类" },
+                ...postCategories.map((c) => ({ key: c.key, label: c.label })),
+              ]}
+              activeKey={category}
+              onChange={setCategory}
+              ariaLabel="分类标签"
+            />
+            <span className="lm-meta">
+              选了分类，首页顶部的「分类」筛选才能把这篇挑出来；正文里的 #话题 照常作为普通标签保留
+            </span>
           </section>
 
           {isEdit ? null : (

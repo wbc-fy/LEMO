@@ -10,6 +10,9 @@
  * 结构（向小红书看齐）：白色吸顶渠道条（居中标签 + 搜索胶囊）独立于内容区，
  * 内容区走 .lm-page 限宽容器；发现流为多列瀑布流笔记卡（NoteCard + WaterfallFeed），
  * 宽屏靠增加列数自然铺满，不再使用侧边栏。
+ * 分类筛选（渠道条左端开关 → 全部/机娘/机甲）：**发现与论坛两面板共享同一份状态**，
+ * 官方面板不渲染该控件（它列的是 Organization，没有 tags 概念）；分类维度复用
+ * posts.tags json 列（config.postCategories 是标签别名白名单），不新增字段。
  * 本机发布的笔记（/publish，localStorage）挂载后合并进对应流置顶展示；合并前先与服务器
  * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
  * 永远残留一张点进去 404 的卡）。
@@ -19,14 +22,14 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSearch } from "@/components/ui/Icons";
+import { IconMegaphone, IconSearch, IconSliders } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
 import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
-import { featureFlags, forumBoards, homeTabs, postSorts } from "@/lib/config";
+import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +61,19 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   useEffect(() => {
     if (keyword.trim()) setSearchOpen(true);
   }, [keyword]);
+  /* 分类筛选（渠道条「分类」开关 → 全部/机娘/机甲 三档 chip）。
+     复用 posts.tags 而不是新增字段：分类 = config.postCategories 里的标签别名组，
+     服务端走元素级精确匹配 filter，离线回落与本机副本走 matchCategory 同语义。
+     `""` = 全部（不筛）。 */
+  const [category, setCategory] = useState<string>("");
+  const [catOpen, setCatOpen] = useState(false);
+  const catRowOpen = catOpen;
+  /* 收起后筛选**保留**（用户 2026-10-23 明确要求，不照搜索框那样收起即清空）：
+     可见性改由按钮上长出的分类名承担——文字标签是非颜色信号（红线）。
+     只有显式点「全部」chip 才清除筛选。 */
+  /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
+     而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
+  const showCatFilter = activeTab !== "official";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -98,6 +114,28 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
       <div className="lm-channelbar">
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
+            {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
+            {showCatFilter ? (
+              <button
+                type="button"
+                className="lm-channelbar__cat-btn"
+                aria-label={
+                  catRowOpen
+                    ? "收起分类筛选"
+                    : category
+                      ? `当前分类：${category}，点开可更改`
+                      : "分类筛选"
+                }
+                aria-expanded={catRowOpen}
+                aria-controls="lm-channelbar-cats"
+                onClick={() => setCatOpen((v) => !v)}
+              >
+                <IconSliders size={16} />
+                {/* 收起状态下也看得出筛的是哪一档：文字标签＝非颜色状态信号（红线）。
+                    分类名限 2–4 字（见 nav.css 同处的宽度约束说明） */}
+                {!catRowOpen && category ? <span>{category}</span> : null}
+              </button>
+            ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
             <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={setActiveTab} />
             <button
@@ -110,6 +148,21 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               <IconSearch size={18} />
             </button>
           </div>
+          {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
+              不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
+          {showCatFilter && catRowOpen ? (
+            <div id="lm-channelbar-cats">
+              <ChipRow
+                items={[
+                  { key: "", label: "全部" },
+                  ...postCategories.map((c) => ({ key: c.key, label: c.label })),
+                ]}
+                activeKey={category}
+                onChange={setCategory}
+                ariaLabel="帖子分类筛选"
+              />
+            </div>
+          ) : null}
           {searchOpen ? (
             <SearchInput
               value={keyword}
@@ -137,7 +190,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               </section>
             ) : null}
 
-            <PlazaFeedLoader initial={plazaInitial} keyword={keyword} localPosts={localPosts} />
+            <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
@@ -178,6 +231,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               board={board}
               sort={sort}
               essenceOnly={essenceOnly}
+              category={category}
               keyword={keyword}
               localPosts={localPosts}
             />

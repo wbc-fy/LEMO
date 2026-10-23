@@ -75,6 +75,31 @@ export const postSorts = [
   { key: "hot", label: "热帖" },
 ] as const;
 
+/** 帖子分类（首页渠道条「分类」筛选 + 发布页「分类标签」一键打标，共用这一份）。
+ *
+ *  **复用 posts.tags json 列，不新增字段、不写迁移、不动后台**：一个分类 = 一组
+ *  标签别名，帖子标签里出现任一别名即算命中。
+ *  `tags` 是别名数组而不是单值，因为标签是作者自由打的（发布页 chip 只是给了
+ *  一个稳定入口，正文 `#话题` 照样抽）——最常见的写法「机甲娘」若不在别名里，
+ *  就会两个分类都不命中，筛选看起来像坏了。
+ *
+ *  筛选值**只从这份白名单取**：api 层 `categoryFilter` 按 key 查表拼 filter，
+ *  任何未知 key 一律当"不筛"处理，用户输入永远进不了 filter 串。
+ *
+ *  服务端写法有硬约束（本地 PB 探针实证，详见 docs/LESSONS.md §八）：
+ *  json 列上 `tags="机甲"` **恒 0 命中**（`=` 比的是整列 json 值，不是元素）；
+ *  裸 `tags~"机甲"` 会把「机甲娘」一起吃掉（LIKE 子串）；
+ *  只有 **`tags~'"机甲"'`（LIKE 模式里带上 JSON 的双引号）才是元素级精确匹配**。
+ *  故新分类只需在此加一行，匹配语义由 api 层统一保证。 */
+export const postCategories = [
+  { key: "机娘", label: "机娘", tags: ["机娘", "机甲娘"] },
+  { key: "机甲", label: "机甲", tags: ["机甲"] },
+] as const;
+
+/** 分类筛选的类型出口（组件 state 用；`""` = 全部/不分类，刻意不进 postCategories
+ *  ——它不是一个分类，是"不筛"，混进去会让 publish 页与筛选行各写一份特例） */
+export type PostCategoryKey = (typeof postCategories)[number]["key"] | "";
+
 /** 帖子生命周期状态展示元数据（迁移 1793132800）：后台处置面板与 /me/drafts 共用，
  *  UI 不硬编码枚举（同 CabinetStatus meta 纪律）。hint 是给操作者看的后果说明，
  *  不是装饰——「移入回收站」与「彻底删除」必须让人一眼看出可逆性差别。 */

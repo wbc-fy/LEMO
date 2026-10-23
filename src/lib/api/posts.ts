@@ -5,7 +5,7 @@
  * 批次8：mock 垫底/兜底仅离线回落或本地演示放行（core.demoLocal 门控）——
  * 生产远程只出真实帖子，查询失败给空结果诚实展示，不回落 mock。
  */
-import { featureFlags, storageKeys } from "../config";
+import { featureFlags, postCategories, storageKeys } from "../config";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
 import { isServer, pb, sessionHandle } from "../pocketbase";
 import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
@@ -75,6 +75,31 @@ function parsePostRows(rows: Row[]): Post[] {
  */
 const PUBLISHED = "status='published'";
 
+/* ---------- 分类筛选（复用 posts.tags json 列；白名单见 config.postCategories） ----------
+   两种路径必须同语义，否则「离线看到的」和「联网看到的」不是同一个集合：
+   - 服务端（真分页）：categoryFilter 拼 PB filter；
+   - 客户端（离线/demoLocal 回落路径 + 本机副本合并）：matchCategory 逐个精确比对。
+   探针实证的三条硬约束（LESSONS §八）：json 列上 `=` 恒 0 命中、裸 `~` 子串吞并
+   前缀（「机甲」吃「机甲娘」）、只有 LIKE 模式带上 JSON 双引号才是元素级精确匹配。 */
+
+/** 分类 → PB filter 片段；未选或未知 key 返回空串（调用方不入 filters 数组）。
+ *  标签值恒来自 config 常量、按 key 查表取，用户输入进不了 filter 串；仍走 q()
+ *  统一转义（q 会把内层双引号转成 \"，与单引号包裹写法实测等价）。 */
+function categoryFilter(category?: string): string {
+  const hit = postCategories.find((c) => c.key === category);
+  if (!hit) return "";
+  return `(${hit.tags.map((t) => `tags~${q(`"${t}"`)}`).join(" || ")})`;
+}
+
+/** 分类匹配的客户端等价（categoryFilter 的同语义实现）：标签数组里出现任一类
+ *  别名即命中，**精确相等不做子串**——「机甲」不吃「机甲娘」。未选分类恒 true。 */
+export function matchCategory(post: Post, category?: string): boolean {
+  const hit = postCategories.find((c) => c.key === category);
+  if (!hit) return true;
+  const tags = post.tags ?? [];
+  return hit.tags.some((t) => tags.includes(t));
+}
+
 /** 获取帖子列表；可按板块过滤（"全部"或空表示不过滤）。远程用户帖 + mock 内容帖合并（mock 垫底仅离线/本地演示放行，批次8） */
 export async function getPosts(board?: string): Promise<Post[]> {
   const remote = await remoteBoot();
@@ -125,27 +150,31 @@ export interface PostsPage {
  * 论坛列表分页查询（批次11⑥，计划五细节落点）：
  * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
  *   filter = isAd!=true（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
- *   + keyword（细节②迁服务端：title~/authorName~ 模糊——旧 matchKeyword 的 tags 维度
- *   不支持：PB json 列 ~ 语义未探针实证，不猜，明示降级）；
+ *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
+ *   + keyword（细节②迁服务端：title~/authorName~ 模糊。**tags 维度仍不参与关键词搜索**：
+ *   json 列 `~` 语义现已探针实证（LESSONS §八）——裸 `tags~"kw"` 就是子串 LIKE，技术上
+ *   可加回来，但那会改变既有搜索行为（打"机"要能搜出"机甲"帖），属独立决定，本批不做；
+ *   分类筛选要的是**元素级精确**，故走带引号的 `tags~'"机甲"'`，与关键词搜索不同口径）；
  *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
  *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
  * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
- *   一次全量（含 mock 垫底门控与内部容错），keyword/排序客户端做（HomeTabs 旧
+ *   一次全量（含 mock 垫底门控与内部容错），keyword/分类/排序客户端做（HomeTabs 旧
  *   useMemo 同款语义），paged=false——读取教义不动。
  * - 真分页查询失败**抛错上抛**（loader ErrorBox+重试诚实展示，不静默空列表——
  *   静默空 = 假"该板块没帖子"）；调用方是 RSC 首屏时须自行 catch 降级（page.tsx）。
  * - overlayAuthors 照常应用（批次10 读时作者覆盖，每页 +1 次 users 批查，R5 已接受）。
  */
 export async function getPostsPaged(
-  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; page?: number; perPage?: number } = {}
+  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; category?: string; page?: number; perPage?: number } = {}
 ): Promise<PostsPage> {
-  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, page = 1, perPage = 20 } = opts;
+  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, category = "", page = 1, perPage = 20 } = opts;
   const remote = await remoteBoot();
   if (!featureFlags.serverPagedForum || !remote || demoLocal()) {
     // 回落路径：整段旧语义（getPosts 内部已含 board 过滤/mock 垫底/远程失败容错）；
-    // 精华筛选客户端做（essence 是视图字段，mock/离线行无值 = 自然滤除）
+    // 精华与分类筛选客户端做（essence 是视图字段，mock/离线行无值 = 自然滤除；
+    // 分类走 matchCategory = categoryFilter 的同语义客户端等价）
     const all = await getPosts(board);
-    const base = essenceOnly ? all.filter((p) => p.essence) : all;
+    const base = all.filter((p) => matchCategory(p, category) && (!essenceOnly || p.essence));
     const items = sortPosts(filterByKeyword(base, keyword), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
@@ -153,6 +182,8 @@ export async function getPostsPaged(
   if (board && board !== "全部") filters.push(`board=${q(board)}`);
   // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
   if (essenceOnly) filters.push("essence=true");
+  const catFilter = categoryFilter(category);
+  if (catFilter) filters.push(catFilter);
   const kw = keyword.trim();
   if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
   const res = await pb()
@@ -261,25 +292,31 @@ export interface PlazaPage {
  * 一次 200 行全量渲染是「页面卡顿」的另一半根因）。getPostsPaged 五细节同款：
  * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
  *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
- *   + keyword 服务端 title~/authorName~（细节②同款）；sort=-created；
+ *   + keyword 服务端 title~/authorName~（细节②同款）+ category（分类筛选，同
+ *   getPostsPaged 的 categoryFilter）；sort=-created；
+ *   **注意广场叠分类很容易空**：本流已经先被 featured=true 收窄过，再加分类
+ *   通常只剩个位数甚至 0 条（探针实测 6 → 1），故空态文案必须点明"精选"这一层，
+ *   否则用户会以为分类筛选坏了（PlazaFeedLoader 已按此措辞）；
  * - 回落路径（离线/demoLocal/开关关）：整段退回 getPlazaFeed().posts +
- *   filterByKeyword 客户端过滤，paged=false——读取教义不动（细节④⑤）；
+ *   filterByKeyword/matchCategory 客户端过滤，paged=false——读取教义不动（细节④⑤）；
  * - 真分页查询失败**抛错上抛**（loader ErrorBox 诚实展示；RSC 首屏调用方自行
  *   catch 降级——page.tsx plazaFirstScreen try/catch，forumFirstScreen 同款）；
  * - overlayAuthors 照常（每页 +1 次 users 批查，R5 已接受）；
  * - 广告不随分页（getPlazaAds 挂载期一次，PlazaFeedLoader 消费）。
  */
 export async function getPlazaFeedPaged(
-  opts: { keyword?: string; page?: number; perPage?: number } = {}
+  opts: { keyword?: string; category?: string; page?: number; perPage?: number } = {}
 ): Promise<PlazaPage> {
-  const { keyword = "", page = 1, perPage = 20 } = opts;
+  const { keyword = "", category = "", page = 1, perPage = 20 } = opts;
   const remote = await remoteBoot();
   if (!featureFlags.serverPagedPlaza || !remote || demoLocal()) {
     const feed = await getPlazaFeed();
-    const items = filterByKeyword(feed.posts, keyword);
+    const items = filterByKeyword(feed.posts, keyword).filter((p) => matchCategory(p, category));
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
   const filters = [PUBLISHED, "featured=true"];
+  const catFilter = categoryFilter(category);
+  if (catFilter) filters.push(catFilter);
   const kw = keyword.trim();
   if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
   const res = await pb()

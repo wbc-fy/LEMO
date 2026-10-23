@@ -85,6 +85,38 @@
   transform: translateY(-50%);
   color: var(--lemo-text-secondary);
 }
+/** 分类筛选开关：与搜索按钮对称落在左端 44px 预留位内（`__row` 的 padding-inline），
+   故居中标签的光轴不位移、也压不到首位标签热区。
+   **两端都显示**——桌面媒体查询里隐藏的是搜索开关（桌面走顶栏搜索框），分类筛选
+   在桌面同样是唯一入口，不能跟着一起 display:none。
+   刻意不挂 `.lm-icon-btn`：那个类写死 `width:44px`，而本按钮收起状态要长出分类名
+   （宽度可变），同优先级类靠导入顺序决胜不可靠 → 自己给全套基线（44×44 下限守住）。
+   **宽度约束**：分类名限 2–4 字（config.postCategories 的 label）。按 320px 窄屏算，
+   本按钮右缘约落在 x=78，首位标签热区左缘约 x=91，仍留 13px 余量；
+   将来加更长的分类名要先改成 chip 行常驻方案，别硬塞进这 44px 预留位。 */
+.lm-channelbar__cat-btn {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  min-width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  border: none;
+  border-radius: var(--lemo-radius-md);
+  background: transparent;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lm-channelbar__cat-btn:active {
+  background: var(--lemo-surface-soft);
+}
 /* 吸顶条内搜索框改浅灰胶囊，保证可见层级（小红书式） */
 .lm-channelbar .lm-search {
   background: var(--lemo-bg);
