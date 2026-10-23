@@ -10,7 +10,9 @@
  * 结构（向小红书看齐）：白色吸顶渠道条（居中标签 + 搜索胶囊）独立于内容区，
  * 内容区走 .lm-page 限宽容器；发现流为多列瀑布流笔记卡（NoteCard + WaterfallFeed），
  * 宽屏靠增加列数自然铺满，不再使用侧边栏。
- * 本机发布的笔记（/publish，localStorage）挂载后合并进对应流置顶展示。
+ * 本机发布的笔记（/publish，localStorage）挂载后合并进对应流置顶展示；合并前先与服务器
+ * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
+ * 永远残留一张点进去 404 的卡）。
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -24,7 +26,7 @@ import ContinueBuildBar from "@/features/feed/ContinueBuildBar";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
-import { getLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
+import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
 import { featureFlags, forumBoards, homeTabs, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -65,10 +67,16 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
   useEffect(() => {
-    setLocalPosts(getLocalPosts());
+    setLocalPosts(getVisibleLocalPosts());
     /* 桌面顶导航搜索提交跳 /?q=：进入首页时同步为过滤关键词 */
     const q = new URLSearchParams(window.location.search).get("q");
     if (q) setKeyword(q);
+    /* 本机副本对账：管理员删帖是服务器硬删，碰不到作者浏览器里的副本，而副本被
+       无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
+       返回 null = 远程不可达/查询失败（拿不到服务器真相时绝不隐藏用户内容） */
+    void reconcileLocalPosts().then((stale) => {
+      if (stale) setLocalPosts(getVisibleLocalPosts());
+    });
   }, []);
 
   /* 发现流（批次13③）：取数/搜索过滤/本机帖合并/续页整体下沉 PlazaFeedLoader

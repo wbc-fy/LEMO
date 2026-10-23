@@ -299,8 +299,10 @@ export async function getPostById(id: string): Promise<Post | undefined> {
       }
     } catch { /* 远程查询失败 → 走本地副本/门控 mock 兜底 */ }
   }
-  // 本机副本（发布/编辑写穿时同步落本地）：远程暂不可达时仍能打开自己的帖子
-  const local = getLocalPosts().find((p) => p.id === id);
+  // 本机副本（发布/编辑写穿时同步落本地）：远程暂不可达时仍能打开自己的帖子。
+  // 用 getVisibleLocalPosts 而非 getLocalPosts：已对账为失效（服务器确认无行）的副本
+  // 不得在此复活详情页，否则管理员删掉的帖子仍能靠本机副本直链打开
+  const local = getVisibleLocalPosts().find((p) => p.id === id);
   if (local) return mockReturn(local);
   // 批次8：mock 兜底仅离线/本地演示放行；生产远程无此行 → undefined
   //（posts/[id] 页 notFound 404——示例帖删 DB 行后不再能直链打开）
@@ -476,6 +478,76 @@ export function getLocalPosts(): Post[] {
   return storageGet<Post[]>(storageKeys.localPosts, []);
 }
 
+/* ---------- 本机副本对账（管理员删帖后首页残留修复） ----------
+   缺陷形态：管理员删帖走 admin.deleteAnyPost = 服务器硬删，碰不到作者浏览器里的
+   本机副本；而副本是被无条件前置合并进首页流的（ForumFeedLoader/PlazaFeedLoader），
+   于是作者首页永远挂着一张点进去 404 的卡（副本只有作者本人在同一浏览器自删才清）。
+   对账 = 远程可达时批量核对服务器是否仍有该行，把「已写穿却查无行」的记为失效。
+   两条安全边界：
+   ① **只隐藏不删除**——万一误判，内容还在 localPosts 里，没被销毁；
+   ② **离线暂存豁免**——publishPost 的 mode="local" 回落路径写下的副本同样「查无行」，
+      但那是用户唯一的一份内容，靠 pendingLocalPosts 白名单排除在失效判定之外。 */
+
+/** 从未写穿服务器的本机帖 id（离线/网络级失败回落路径登记） */
+function getPendingLocalPostIds(): string[] {
+  return storageGet<string[]>(storageKeys.pendingLocalPosts, []);
+}
+
+/** 登记「这条副本还没上服务器」——对账时不得判其失效 */
+function markLocalPostPending(id: string): void {
+  if (!id) return;
+  const list = getPendingLocalPostIds();
+  if (!list.includes(id)) storageSet(storageKeys.pendingLocalPosts, [...list, id]);
+}
+
+/** 撤销登记（远程行已确证存在：补传成功 / 编辑写穿 / 对账查到活行） */
+function unmarkLocalPostPending(ids: string[]): void {
+  if (!ids.length) return;
+  const drop = new Set(ids);
+  const next = getPendingLocalPostIds().filter((x) => !drop.has(x));
+  storageSet(storageKeys.pendingLocalPosts, next);
+}
+
+/**
+ * 对账本机副本：返回「服务器已无行」的失效 id 列表；远程不可达/查询失败返回 null
+ * （= 本次未对账，维持现状，绝不在拿不到服务器真相时隐藏用户内容）。
+ * 分批 25 条一次 OR 查询（只取 legacyId 字段），避免副本多时 filter 串过长。
+ */
+export async function reconcileLocalPosts(): Promise<string[] | null> {
+  const all = getLocalPosts();
+  if (!all.length) return null;
+  if (!(await remoteBoot())) return null;
+  const pending = new Set(getPendingLocalPostIds());
+  try {
+    const alive = new Set<string>();
+    for (let i = 0; i < all.length; i += 25) {
+      const chunk = all.slice(i, i + 25);
+      const res = await pb().collection("posts").getList<Row>(1, chunk.length, {
+        filter: chunk.map((p) => `legacyId=${q(p.id)}`).join("||"),
+        fields: "legacyId",
+        requestKey: rk(),
+      });
+      for (const r of res.items) if (typeof r.legacyId === "string") alive.add(r.legacyId);
+    }
+    // 服务器有行 = 已写穿，从豁免名单摘掉（否则该帖日后被删会漏判、残留复现）
+    unmarkLocalPostPending([...alive]);
+    const stale = all.map((p) => p.id).filter((id) => !alive.has(id) && !pending.has(id));
+    storageSet(storageKeys.staleLocalPosts, stale);
+    return stale;
+  } catch {
+    return null;
+  }
+}
+
+/** 首页流合并用的本机副本：剔除已对账为失效的（服务器已无行 → 点进去必 404） */
+export function getVisibleLocalPosts(): Post[] {
+  const all = getLocalPosts();
+  const stale = storageGet<string[]>(storageKeys.staleLocalPosts, []);
+  if (!stale.length) return all;
+  const drop = new Set(stale);
+  return all.filter((p) => !drop.has(p.id));
+}
+
 /**
  * 保存一条发布的帖子：本地置顶插入（立即可见），同时写穿服务器
  * （legacyId=客户端 id，两端同 id，首页合并时按 id 去重）。
@@ -494,6 +566,7 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
       const rowId = existing
         ? existing.id
         : (await pb().collection("posts").create<{ id: string }>(serializePost(post))).id;
+      unmarkLocalPostPending([post.id]); // 远程行已确证存在 → 撤销离线豁免
       if (photo) {
         const uploaded = await uploadPhoto("posts", rowId, photo);
         if (uploaded) patchLocalPostCoverUrl(post.id, uploaded.url);
@@ -516,11 +589,15 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
  */
 export async function publishPost(post: Post, photo?: File | null): Promise<{ mode: "remote" | "local" }> {
   if (!(await remoteBoot())) {
+    // 离线回落：服务器查无此行是「还没传上去」而非「已被删除」，先登记豁免，
+    // 否则下次首页对账会把用户唯一的一份内容判为失效隐藏掉
+    markLocalPostPending(post.id);
     if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
     return { mode: "local" };
   }
   try {
     const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
+    unmarkLocalPostPending([post.id]); // 远程行已建成 → 撤销可能存在的离线豁免
     let finalPost = post;
     if (photo) {
       const uploaded = await uploadPhoto("posts", created.id, photo);
@@ -537,7 +614,8 @@ export async function publishPost(post: Post, photo?: File | null): Promise<{ mo
     // HTTP 明确拒绝（敏感词 400 / 规则 403 等）→ 原样上抛
     //（ClientResponseError.message = 服务端中文消息，发布页 catch 直接 toast；表单内容保留）
     if (typeof (err as { status?: number }).status === "number") throw err;
-    // 网络级失败 → 回落本地优先，内容不丢
+    // 网络级失败 → 回落本地优先，内容不丢（同离线分支：登记豁免防对账误隐藏）
+    markLocalPostPending(post.id);
     if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
     return { mode: "local" };
   }
@@ -592,6 +670,7 @@ export async function savePost(
     const created = await pb().collection("posts").create<{ id: string }>(serializePost(post));
     rowId = created.id;
   }
+  unmarkLocalPostPending([post.id]); // upsert 成功 = 服务器确有此行，撤销离线豁免
   if (clearPhoto && !photo && rowId) {
     try {
       await pb().collection("posts").update(rowId, { photo: null });

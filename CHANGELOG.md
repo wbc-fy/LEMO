@@ -1,5 +1,19 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-23）—— 热修：管理员删帖后首页仍残留（本机副本对账，只隐藏不删除）
+
+> 缘起：用户报「帖子管理员已经删除了，还会在首页显示，点进去提示帖子已被删除」。根因**不在服务端**——生产 `posts` 集合实测 `totalItems=0`，服务器根本没有行可返回，他首页看到的帖子全部来自浏览器 localStorage 的本机副本。
+- **缺陷链**：`publishPost` 远程创建成功后仍落一份本机副本（`lemo.posts.local`，置顶语义）→ `ForumFeedLoader`/`PlazaFeedLoader` 把副本**无条件前置合并**进服务端结果并按 id 去重（本地优先）→ 而管理员删帖走 `admin.deleteAnyPost` = **服务器硬删**，碰不到作者浏览器里的副本；副本只有作者本人在同一浏览器自删（`deletePost`）才会清。作者兼管理员的单机浏览器于是永远挂着一张点进去 404 的卡（详情页 RSC 读不到 localStorage → `getPostById` 返回 undefined → `notFound()`）
+- **修复（不动 schema、不触发 §四 11 站）**：新增 `reconcileLocalPosts()` —— 首页挂载时按 `legacyId` 分批（25/次）OR 查询核对服务器是否仍有该行，把「已写穿却查无行」的 id 写进 `lemo.posts.local.stale`；两个流与 `getPostById` 的本机副本兜底统一改用 `getVisibleLocalPosts()`（副本减去失效名单），防已删帖靠副本在详情页复活。**每次对账全量重写失效名单** → 服务器恢复该行即自动重新可见，无需额外清理
+- **两条安全边界（本修的核心约束，不是可选优化）**：
+  ① **只隐藏不删除**——副本仍留在 `lemo.posts.local` 里，万一误判也不销毁用户唯一的一份内容；
+  ② **离线暂存豁免**——`publishPost` 的 `mode="local"` 回落路径（远程不可达 / 网络级失败）写下的副本同样「查无行」，但那是「还没传上去」不是「被删了」。新增 `lemo.posts.local.pending` 白名单：两处回落分支登记，远程写穿成功（`addLocalPost` 补传 / `publishPost` 创建 / `savePost` upsert）即撤销，对账只判白名单外的失效。**没有这条，「暂存本机」的内容会在用户眼前从首页消失**——正是 `publishPost` 头注自己写的「假成功真丢失」的同源形态
+- **顺带排除的一个更严重隐患（本批不动，仅记录）**：`core.migrateAndPull` 的一次性迁移块里有段回写——本机副本查无行即 `create` 回服务器（`core.ts:688`），等于**管理员删掉的帖子会在作者浏览器里复活**。实测该块被 `lemo.migrated.v1` 一次性闸门关着（跑过就不再跑），存量浏览器无风险；新浏览器 localStorage 为空、无副本可回写 → 不构成现实路径
+- **落点**：`config.ts` 两个新存储键（沿用 `deletedModels` 墓碑列表范式）、`posts.ts` 对账 + 豁免登记、`HomeTabs.tsx` 挂载时对账并改用 `getVisibleLocalPosts`
+- **✅ 实测**（本地 `next start` 指向生产 PB，全程只读；未登录 → PB `createRule` 结构性挡住任何写入；首次加载 localStorage 为空 → 一次性迁移块不写任何行）：注入三份夹具（两份「查无行且非白名单」、一份「查无行但在白名单」）→ 重载对账 → 失效名单**精确**等于前两份、第三份仍在首页渲染；`lemo.posts.local` 三条**一条没删**；对账只发 1 次 `posts` 查询（`perPage=3&filter=legacyId=".."||legacyId=".."`，200）；console 0 error / 0 warn，PB 网络层 0 个 ≥400；`npx tsc --noEmit` + `npm run build` 通过
+- **过滤语法单独验过**（本修最大风险 = OR 串写错会让**所有**帖子被集体误隐藏，且失败形态是静默的）：拿生产 `owned_models` 真实 `legacyId` 打同款 `filter` + `fields=legacyId` —— 两真 id → 返回 2、一真一假 → 返回 1、全假 → 返回 0，假 id 不报错只是不匹配
+- **未修（本批范围外，需单独定调）**：`dedupeById([...mine, ...base])` 是**本地副本优先**——服务器有行时副本仍盖住服务端版本，于是他人编辑、管理员置顶/加精、真实点赞浏览数在自己首页看不到最新值。同属「客户端副本压过服务器真相」，但改动会动到「本机新帖恒置顶」的既有语义
+
 ## 未发布（2026-10-22）—— 移动端 UI 一批十二修（展柜工具区与分区切换 / 进场骨架 / 首页渠道条 / 演示广告 / 顶栏商标 / 公开展柜路由）
 
 > 缘起：用户报「移动端图标互相遮挡」。实测根因不是叠压，是**挤**——`.lm-row--between` 不换行，5 档状态 chip（内容 354px）与 2 个排序 chip（178px）抢 333px 一行，chip 行被压到 147px，`overflow-x:auto` 把「预定中/堆积中/已完成」裁成 2px 白边，右缘 mask 渐隐再把它化成一团"叠住的图标"。坏的不只是观感：三档中心 `elementFromPoint` 全落在相邻排序 chip 上，**热区被抢 = 移动端选不到这三档筛选**。

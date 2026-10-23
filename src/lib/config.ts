@@ -158,6 +158,13 @@ export const storageKeys = {
   favoritedPosts: "lemo.posts.favorited",
   /** 本机发布的帖子（演示闭环：发布后首页客户端合并展示） */
   localPosts: "lemo.posts.local",
+  /** 从未写穿服务器的本机帖 id（publishPost 的 mode="local" 回落路径登记）：
+   *  对账时这些 id「查无行」属正常状态，不能被判定为已删除而隐藏——否则
+   *  「暂存本机」的内容会从作者自己的首页消失（假成功真丢失的同源形态） */
+  pendingLocalPosts: "lemo.posts.local.pending",
+  /** 对账判定服务器已无行的本机帖 id（首页流合并前据此过滤）。只隐藏不删除：
+   *  副本仍留在 localPosts 里，万一误判也不销毁用户唯一的一份内容 */
+  staleLocalPosts: "lemo.posts.local.stale",
 } as const;
 
 /* ---------- 图片上传（批次3④，批次13③④ 扩充） ----------
