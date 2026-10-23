@@ -16,8 +16,8 @@ import { ErrorBox, SkeletonGrid, SkeletonText } from "@/components/ui/States";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSets, getOwnedModels, getVirtualCollectibles } from "@/lib/api";
-import type { CollectionSet, OwnedModel, VirtualCollectible } from "@/lib/types";
+import { getCollectionSets, getFollowerCount, getOwnedModels, getVirtualCollectibles } from "@/lib/api";
+import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 
 interface CabinetData {
   models: OwnedModel[];
@@ -67,6 +67,22 @@ export default function CabinetLoader() {
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
+  /* 关注者数**单独取 1 条**，不搭 useAuth 的便车——见 users.mapRecordToUser 头注：
+     TopBar 是每页各自渲染的，useAuth 因此每次路由切换都重跑，把 getUserStats 的
+     6 条 count 挂在它身上 = 每切一页白发 6 个请求，而 CabinetHeader 只展示「关注者」
+     一项。null = 尚未取到 → 沿用 user.stats 里的值（骨架映射给的 0），不闪 —。 */
+  const [followers, setFollowers] = useState<number | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    void getFollowerCount(uid).then((n) => {
+      if (active) setFollowers(n);
+    });
+    return () => {
+      active = false;
+    };
+  }, [uid]);
+
   useEffect(() => {
     // 未就绪 / 登出 / 无身份 → 清空数据（渲染对应态），不以错误身份取数
     if (!ready || loggedOut || !uid) {
@@ -99,10 +115,16 @@ export default function CabinetLoader() {
   }
   if (!data) return <CabinetSkeleton />;
 
+  /** 传给 CabinetHeader 的 owner：authStore 里的骨架资料 + 上面单独取到的关注者数 */
+  const owner: User = {
+    ...user,
+    stats: { ...user.stats, followers: followers ?? user.stats.followers },
+  };
+
   return (
     <CabinetView
       mode="own"
-      owner={user}
+      owner={owner}
       initialModels={data.models}
       initialVirtual={data.virtual}
       initialSets={data.sets}

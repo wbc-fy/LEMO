@@ -56,14 +56,40 @@ export async function getUserStats(userId: string): Promise<User["stats"]> {
 /* ---------- PB 记录 → 前端 User ---------- */
 
 /**
- * PB users 记录 → 前端 User（批次4 起异步）：骨架映射（core.mapUserRow）+
- * 真实服务端统计覆盖。远程不可用时调用方走 mock 回落（不进本函数），
- * getUserStats 单路失败按 0 诚实展示（不再借用 mock stats 造假）。
+ * PB users 记录 → 前端 User（骨架字段；**stats 一律 EMPTY_STATS，不在这里拉**）。
+ *
+ * 为什么不顺手补齐统计：本函数被 `getCurrentUser` 调用，而 getCurrentUser 挂在
+ * `TopBar → TopNav → useAuth` 上，TopBar 是**每页各自渲染**的（root layout 里只有
+ * BottomNav）→ 每次路由切换 TopNav 重挂载、useAuth 重跑。实测一次切换因此白发
+ * **6 条 count 查询**（follows×2 / posts / owned_models / virtual_collectibles /
+ * collection_sets，各 72–104ms），而 TopNav 通篇只用 `user.avatar` 一个字段、
+ * 六个计数一个都不显示；这 6 条还全打在 `:8090`，与 feed 图片抢同一个
+ * HTTP/1.1 六连接池。
+ *
+ * 统计改为「**谁展示谁去取**」：
+ *   - `getUserByHandle`（/u/[handle]、公开展柜、收藏集页）→ 本文件内显式补齐；
+ *   - `/me`（关注/粉丝/笔记三个数）→ 页面自己调 `getUserStats`；
+ *   - `/cabinet`（CabinetHeader 只展示「关注者」）→ CabinetLoader 调 `getFollowerCount`，1 条。
  */
-async function mapRecordToUser(rec: Row): Promise<User> {
-  const base = mapUserRow(rec);
-  const stats = await getUserStats(base.id);
-  return { ...base, stats };
+function mapRecordToUser(rec: Row): User {
+  return { ...mapUserRow(rec), stats: EMPTY_STATS };
+}
+
+/**
+ * 只取粉丝数（1 条 count 查询）。/cabinet 的 CabinetHeader 只展示「关注者」一项，
+ * 为它跑 getUserStats 的 6 条是纯浪费。失败按 0 诚实展示（getUserStats 同款教义）。
+ */
+export async function getFollowerCount(userId: string): Promise<number> {
+  const remote = await remoteBoot();
+  if (!remote || !userId) return 0;
+  try {
+    const r = await pb()
+      .collection("follows")
+      .getList(1, 1, { filter: `targetId=${q(userId)}`, requestKey: rk() });
+    return r.totalItems;
+  } catch {
+    return 0;
+  }
 }
 
 /* ---------- 用户查询（远程优先 + mock 回落） ---------- */
@@ -101,7 +127,12 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
       const rec = await pb()
         .collection("users")
         .getFirstListItem<Row>(`handle=${q(handle)}`, { requestKey: rk() });
-      if (rec) return await mapRecordToUser(rec);
+      if (rec) {
+        const base = mapRecordToUser(rec);
+        // 公开主页 / 公开展柜 / 收藏集页都要展示关注·粉丝数 → 在这里显式补齐
+        //（一次访问一轮，不像 getCurrentUser 那样每页重挂载都跑一遍）
+        return { ...base, stats: await getUserStats(base.id) };
+      }
     } catch {
       /* 规则未放开(403)/查询失败 → 走下方门控 */
     }

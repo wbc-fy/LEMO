@@ -65,6 +65,20 @@ async function result<T>(data: T, remote: boolean): Promise<T> {
   return remote ? data : mockReturn(data);
 }
 
+/**
+ * mock 数据的深拷贝出口，**不带模拟延迟**。
+ * 给"数据本来就打包在 JS 里、却仍走 mockReturn"的静态目录用（build.ts 的型号库/
+ * 成就表）：那里模拟网络毫无意义，用户却每次进页面都白等 `mockLatencyMs`（250ms）。
+ * 深拷贝必须保留——少了它，消费方一改返回值就污染全局 mock 源，下次读到脏数据。
+ */
+async function mockClone<T>(data: T): Promise<T> {
+  try {
+    return typeof structuredClone === "function" ? structuredClone(data) : data;
+  } catch {
+    return data;
+  }
+}
+
 /* ---------- 内部工具（远程路径） ---------- */
 
 type Row = Record<string, unknown>;
@@ -750,7 +764,7 @@ async function migrateAndPull(): Promise<void> {
 
 /* ---------- 包内导出（域文件消费；不进 index.ts 公开面） ---------- */
 
-export { delay, mockReturn, result };
+export { delay, mockReturn, mockClone, result };
 export type { Row };
 export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
 export type { PhotoEdit };

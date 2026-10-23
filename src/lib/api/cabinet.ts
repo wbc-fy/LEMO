@@ -430,7 +430,9 @@ export async function getCollectionSet(
   const local = storageGet<CollectionSet[]>(storageKeys.userSets, []).find(
     (s) => s.id === setId && s.ownerHandle === ownerHandle
   );
-  if (local) return mockReturn(local);
+  // result 而非 mockReturn：本机副本命中时若远程可达，那 250ms 模拟延迟是纯白等
+  //（posts.getPostById 同款修正）；离线时仍保留延迟以维持演示手感
+  if (local) return result(local, remote);
   // 批次8：生产远程无此集 → undefined（collections/[id] 页 notFound 404）；
   // 离线/本地演示回落 mock（本域无 DB 种子，本地演示靠它渲染）
   if (remote && !demoLocal()) return undefined;

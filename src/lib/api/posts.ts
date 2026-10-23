@@ -313,10 +313,13 @@ export async function getPostById(id: string): Promise<Post | undefined> {
   // 用 getVisibleLocalPosts 而非 getLocalPosts：已对账为失效（服务器确认无行）的副本
   // 不得在此复活详情页，否则管理员删掉的帖子仍能靠本机副本直链打开
   const local = getVisibleLocalPosts().find((p) => p.id === id);
-  if (local) return mockReturn(local);
+  if (local) return result(local, remote);
   // 批次8：mock 兜底仅离线/本地演示放行；生产远程无此行 → undefined
   //（posts/[id] 页 notFound 404——示例帖删 DB 行后不再能直链打开）
-  return mockReturn(!remote || demoLocal() ? findPostById(id) : undefined);
+  // **result 而非 mockReturn**：mockReturn 无条件 await delay(mockLatencyMs=250)，
+  // 远程模式下这 250ms 是纯白等——生产实测 /posts/<不存在的id> 的 TTFB 因此是
+  // 350–810ms，而 /build /cabinet /me /login 都只有 47–78ms
+  return result(!remote || demoLocal() ? findPostById(id) : undefined, remote);
 }
 
 /** 按作者查帖子（官方主页展示其发布内容；广告帖保留标识） */

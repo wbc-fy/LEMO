@@ -16,10 +16,14 @@ import type {
   VirtualCollectible,
 } from "../types";
 import { storageGet, storageSet } from "../utils";
-import { mockReturn, q, remoteBoot, rk, serializeVirtual, upsertSession } from "./core";
+import { mockClone, q, remoteBoot, rk, serializeVirtual, upsertSession } from "./core";
 import type { Row } from "./core";
 
-/* ---------- 3D 预拼装（型号内容为 mock，Phase 2 迁 CMS） ---------- */
+/* ---------- 3D 预拼装（型号内容为 mock，Phase 2 迁 CMS） ----------
+   本域三个读函数一律走 core.mockClone 而不是 mockReturn：型号库/成就表是**打包在
+   JS 里的静态数据**，mockReturn 那 250ms 模拟网络延迟在这里等于让用户每次进
+   预拼装页白等四分之一秒（实测路由切换总传输才 0.8KB，慢的根本不是带宽）。
+   深拷贝保留——消费方一改返回值就会污染全局 mock 源。 */
 
 /** 型号列表（摘要字段，列表页不加载完整 3D 资源 —— 规范 §05.2） */
 export async function getBuildModels(): Promise<BuildModelSummary[]> {
@@ -35,17 +39,17 @@ export async function getBuildModels(): Promise<BuildModelSummary[]> {
     partsCount: m.partsCount,
     stepsCount: m.stepsCount,
   }));
-  return mockReturn(summaries);
+  return mockClone(summaries);
 }
 
 /** 型号完整资料包（仅工作台页面按需加载） */
 export async function getBuildModelDetail(id: string): Promise<BuildModelDetail | undefined> {
-  return mockReturn(findBuildModel(id));
+  return mockClone(findBuildModel(id));
 }
 
 /** 成就定义列表 */
 export async function getAchievements(): Promise<Achievement[]> {
-  return mockReturn(mockAchievements);
+  return mockClone(mockAchievements);
 }
 
 /**

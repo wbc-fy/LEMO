@@ -65,6 +65,12 @@
 - **坑①**：compose 的 web 服务**没有 `image:` 键**，镜像名是隐式 `<项目名>-<服务名>`（/opt/lemo → `lemo-web`）——本地 build 必须 `-t lemo-web:latest`，名字错了服务器 `up -d` 会当镜像缺失去自建，外运白做
 - **坑②**：Windows 上 Docker Desktop 进程起来 ≠ 引擎就绪（`docker version` 的 Server 段空着能持续一两分钟），脚本前置探测要报"启动 Docker Desktop 或 --server-build"而不是静默回退
 
+### 1.10 判断一处延迟是不是"用户付的"，先看 build 输出里那路由是 ○ 还是 ƒ（2026-10-23 性能批实证）
+- **踩法**：`apiConfig.mockLatencyMs = 250` 的模拟延迟被 `build.ts` 三个函数用着，我据此断言"用户每次进预拼装页都白等 250ms"——**错**。`/build` 在 `npm run build` 输出里是 **○（Static，预渲染）**，`getBuildModels()` 在**构建期**就跑完了，那 250ms 是一次性构建成本；生产实测 `/build` TTFB 58ms ≈ 纯 RTT，压根没有延迟。真正每次请求都睡的是 **`/build/[modelId]`（ƒ 动态）**，实测生产 318–330ms vs 改后 8–12ms
+- **判定口径**：`npm run build` 尾部那张路由表就是权威——`○ (Static) prerendered`＝构建期跑、用户不付；`ƒ (Dynamic) server-rendered on demand`＝每次请求跑、用户付。看到"某处有人为延迟/慢查询"先查它的调用方落在哪种路由上，再决定值不值得改
+- **推论**：本项目里 `no-store` 让 `/` 与 `/posts/[id]` 都是 ƒ（`pocketbase.ts` 的健康探测 `cache:"no-store"` 会把整条路由拉成动态），所以**首页与帖子详情每次都真跑 RSC**；而 `/build` `/cabinet` `/me` `/login` `/admin` 都是 ○，数据全靠客户端挂载后取——延迟归属完全不同，别一概而论
+- **性能对照必须同口径**：localhost 的 177ms 和生产的 689ms **不可比**（RTT ~1ms vs ~55ms），拿它当"加速 3.9 倍"是自我欺骗。跨环境只能比**请求条数**这类结构性指标（本批：路由切换 6 条 count → 0 条）；毫秒数必须同环境新旧对照，或者拿生产旧代码当对照组打同一探针
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
@@ -192,6 +198,15 @@
 - **对策**：对齐类断言一律先算 `rect.x + paddingLeft` / `rect.right − paddingRight` 当参考系；`getBoundingClientRect()` 给的是 border-box，`padding`/`margin` 要用 `getComputedStyle` 取出来减掉。判"居中坏了"之前先怀疑参考系，别先怀疑改动
 - **同类自坑**：断言字段名与它实际装的值写反了（`收起后_搜索框移除: false` 里存的是 `hasSearch`）——读起来像"没移除"，其实是"已移除"。**字段名要直白到不可能读反**（写成 `收起后_搜索框仍在DOM: false`），否则自己造的假阴性比代码缺陷更难查，尤其是这种一次跑十几个键值的综合断言
 
+### 2.23 「切换卡」的剖析顺序：先证伪带宽，再数请求条数（2026-10-23 性能批）
+用户报"卡"并自带归因（"压缩一下数据流"）时，**先量再改**，量的结果经常推翻提问前提：
+1. **是不是带宽**：一次切换的 `performance.getEntriesByType('resource')` 增量求 `transferSize` 总和。本批实测 **0.8 KB** → 带宽假设当场出局，压缩/`fields` 白名单不可能治它
+2. **是不是主线程**：`PerformanceObserver({entryTypes:['longtask']})`。本批 **0 个长任务** → 不是渲染/脚本阻塞
+3. **是不是往返次数**：把增量请求按集合名归类计数。本批抓出**每次路由切换齐发 6 条 count 查询**，各 72–104ms → 真因
+4. **是不是服务端**：`curl -w '%{time_starttransfer}'` 逐路由打 3 次，与静态 chunk 的 TTFB 当基线比。**某条路由明显高于同类且方差极大**（本批 `/posts/<不存在>` 349/810/493ms vs 其他 47–78ms）＝ 那条路径上有 sleep 或串行等待，去 grep `delay(`/`mockReturn`
+- **陷阱**：`PerformanceObserver` 必须在动作**之前**装好；MCP `evaluate_script` 单次调用有 **15s 上限**，一次脚本里串四个路由各等 3s 必超时 → 拆成一次一个
+- **点击方式**：`a[href]` 的 `.click()` 能正常触发 Next 客户端路由（本批靠它做切换计时）；但 **Radix Tabs 的 trigger 挂 onMouseDown，`.click()` 无效**（§2.12），要用真点击工具
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
@@ -253,6 +268,8 @@
 - **localStorage 副本合并进服务端列表 = 必须有对账，否则「服务端删除」在客户端永不生效**（2026-10-23 首页残留已删帖实证）：本机副本的存在理由是「发布后立即可见」+ 离线兜底，但它一旦被**无条件前置合并**进服务端结果并按 id 去重（本地优先），服务端那次删除就再也传不回来——副本只有「作者本人在同一浏览器自删」才会清，而管理员删帖是服务器硬删、碰不到别人浏览器里的副本。**判定口径**：用户报「服务端明明删了/改了，前端还是老样子」，先问「这条数据有没有本地副本参与合并」，别先去查服务端过滤条件（本例生产 `posts` 实测 `totalItems=0`，一行都没有，过滤条件无从谈起）。**两条安全边界**：① 对账只**隐藏**不删除——误判时内容还在存储里，删掉就是不可逆销毁；② 「查无行」有两种成因：「被删了」与「从没传上去」（离线发布回落），必须用白名单区分，否则离线暂存的内容会在用户眼前从首页消失（= 代码注释里自己写过的「假成功真丢失」同源形态）。**批量 OR 存在性查询必须单独验语法**：过滤串写错不会报错、只会返回空 → 表现为「全部判失效」的静默灾难；拿一个**有真实行**的集合打同款 filter（两真 id → 返回 2、一真一假 → 1、全假 → 0）确认后再上
 - **`sessionUserId()` 在组件首次挂载时恒为 null（2026-10-23 实证）**：它读 `pocketbase.ts` 的**模块级 client**，而 client 只在 `pb()` 首次被调用后才存在。在页面挂载 effect 里拿它做「未登录就不请求」的门控 → **已登录用户也被判成游客、整段数据永远空**，且不报任何错，看着像后端没数据。对策：**别在组件里用同步会话探测做数据门控**，交给 api 层的 `remoteBoot()`（它初始化 client 并恢复会话）；游客查询本就是 200-空，门控纯属多余。**判据 = 该接口从未出现在 network 里**（而不是"返回了空"），两者根因完全不同
 - **JSX 文本里写 Markdown 的 `**加粗**` 会原样显示星号**：TSX 不解析 Markdown，要强调就用 `<b>`。tsc 与 build 全绿、只有真跑浏览器才看得到——文案缺陷里最容易漏的一类；UI 批次收尾前把新文案用 `innerText` 在 DOM 里读一遍比看代码可靠
+- **`mockReturn` 会睡，`result` 不会——远程路径误用前者等于给用户加 250ms 延迟**（2026-10-23 实证）：`core.mockReturn(data)` 无条件 `await delay(apiConfig.mockLatencyMs=250)` 再深拷贝，`core.result(data, remote)` 才是"远程直接返回、只有 mock 模式才延迟"。写兜底分支时最容易顺手用错（`posts.getPostById` 未命中分支、`cabinet.getCollectionSet` 本机副本分支都中过），后果是**生产上每个 404 详情页白等 250ms**（实测 TTFB 393ms → 改后 14–25ms）。判据：某路由 TTFB 明显高于同类且方差大 → `grep -rn "mockReturn(" src/lib/api/` 逐个看守卫是不是 `!remote` / `demoLocal()`。纯静态目录（数据打包在 JS 里）改用新增的 `core.mockClone`——**只深拷贝不睡**；深拷贝不能省，否则消费方一改返回值就污染全局 mock 源
+- **取数挂在"每页重挂载的组件"上 = 每次路由切换都重跑一遍**（2026-10-23 实证）：本项目 `TopBar` 是**每页各自渲染**的（`root layout` 里只有 `BottomNav`），所以 `TopBar → TopNav → useAuth → getCurrentUser` 这条链每次切页都重来；而 `getCurrentUser → mapRecordToUser` 里顺手 `await getUserStats()` 会并发 **6 条 count 查询**——顶栏却只用 `user.avatar` 一个字段，六个计数一个都不显示。**判定口径**：怀疑"某请求为什么每页都发"，先看调用方组件是在 `layout.tsx` 里（常驻，只跑一次）还是在页面级组件里（每次路由重挂载）。**对策是「谁展示谁去取」**：把聚合统计从共享映射函数里摘出来，让真正显示它的页面各自取，且**只取自己要的那几个**（`/cabinet` 的 CabinetHeader 只显示关注者 → 新增 `getFollowerCount` 发 1 条而非 6 条）。别急着上缓存——缓存就得配失效时机，换来的只是把该付的查询挪个位置
 
 ---
 

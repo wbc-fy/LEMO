@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -34,9 +34,11 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
+import { getUserStats } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { logout } from "@/lib/pocketbase";
+import type { User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
 
 /** 菜单项定义（集中管理，方便增删）；图标统一为自绘线性 SVG */
@@ -97,6 +99,24 @@ export default function MePage() {
   const [notifyEnabled, setNotifyEnabled] = useState(true); // 演示用通知开关
   const { liked, favorited } = useInteractions();
   const toast = useToast();
+
+  /* 本人统计（关注/粉丝/笔记）**由本页显式取**，不再搭 useAuth 的便车：TopBar 是
+     每页各自渲染的（root layout 里只有 BottomNav），useAuth 因此每次路由切换都重跑；
+     把 getUserStats 挂在它身上 = 每切一页白发 6 条 count 查询，而顶栏只用 user.avatar、
+     一个计数都不显示。null = 尚未取到 → 数字位显示「—」，不用 0 冒充加载态
+     （0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了）。 */
+  const [stats, setStats] = useState<User["stats"] | null>(null);
+  useEffect(() => {
+    const id = user?.id;
+    if (!id) return;
+    let live = true;
+    void getUserStats(id).then((s) => {
+      if (live) setStats(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [user?.id]);
 
   /** 尚未开发的功能统一给出清晰反馈，而不是无响应 */
   const onMenuClick = (item: MenuItem) => {
@@ -190,19 +210,20 @@ export default function MePage() {
                   编辑资料
                 </Link>
               </div>
-              {/* 数据行：关注 / 粉丝 / 喜欢·收藏（本机真实互动数，实时变化）/ 笔记 */}
+              {/* 数据行：关注 / 粉丝（以上两者 + 笔记来自本页显式取的 stats，加载中显示 —）
+                  / 喜欢·收藏（本机真实互动数，实时变化） */}
               <div className="lm-row" style={{ gap: 20 }}>
                 <span className="lm-meta">
-                  关注 <b style={{ color: "var(--lemo-text)" }}>{formatCount(user.stats.following ?? 0)}</b>
+                  关注 <b style={{ color: "var(--lemo-text)" }}>{stats ? formatCount(stats.following ?? 0) : "—"}</b>
                 </span>
                 <span className="lm-meta">
-                  粉丝 <b style={{ color: "var(--lemo-text)" }}>{formatCount(user.stats.followers)}</b>
+                  粉丝 <b style={{ color: "var(--lemo-text)" }}>{stats ? formatCount(stats.followers) : "—"}</b>
                 </span>
                 <span className="lm-meta">
                   喜欢·收藏 <b style={{ color: "var(--lemo-text)" }}>{formatCount(liked.length + favorited.length)}</b>
                 </span>
                 <span className="lm-meta">
-                  笔记 <b style={{ color: "var(--lemo-text)" }}>{user.stats.posts}</b>
+                  笔记 <b style={{ color: "var(--lemo-text)" }}>{stats ? stats.posts : "—"}</b>
                 </span>
               </div>
             </section>
