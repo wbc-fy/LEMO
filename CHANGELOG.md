@@ -1,4 +1,6 @@
-## 待发布 —— Turnstile 只留注册一处 + 修「显示已通过却注册不了」
+# 乐模 LEMO · 成果日志
+
+## 已发布（2026-10-24 · `874346c`）—— Turnstile 只留注册一处 + 修「显示已通过却注册不了」
 
 > 缘起：他两条指令——「Cloudflare 人机验证只要注册页面有就可以了，其他的删了」+「现在用户注册时下方显示已经通过人机验证，但是却无法注册，点击注册会弹请通过人机验证，解决一下」。
 
@@ -51,12 +53,18 @@
 - **闸门顺序**：`npx tsc --noEmit` 0 错 → 杀掉 dev（按 CommandLine 验身份，确认是 `next\dist\bin\next dev` 那条链才杀）→ `npm run build` 通过 → 之后重开 dev 复跑浏览器取证。
 - **夹具残留（诚实报）**：这轮在**临时探针库**（compose project `lemoprobe`，:8090）里真建了一个账号 `ts_smoke_24` / `ts-smoke@example.invalid`，未验证所以登不进；`docker compose -p lemoprobe down -v` 连库一起消失，我没有替它删行。
 
-### 七、还没做 / 需要他点头
+### 七、🚀 上线（`874346c`，deploy v3 镜像外运）与生产复核
 
-- **本批未发版**：生产上跑的还是旧镜像（`34b9a6b`），**"注册不了"此刻仍在发生**——sitekey 与 secret 都不用改，只是代码，等他一句「推」就走 commit+push+deploy。
+- **链路**：commit `874346c` → push `43e31f1..874346c` → `npm run deploy -- --host root@<IP>`；`DEPLOY_EXIT=0`、远端 `git HEAD=874346c`、web `✓ Ready in 310ms`；三查 **web ✓**、**pocketbase ✗→自愈 ✓**（§八.42 旧镜像假象第四次复发，脚本 `--force-recreate` 复核通过）、`✓ 14 个业务集合齐备`、无 ERR/panic。sitekey 与 secret 都没动，纯代码发版。
+- **改前后同一条探针的对称反转**（这就是本批的验收断言）：`/api/turnstile/verify` 带假 token —— **改前 500**（`docker logs` 里 `TypeError: fetch failed … ETIMEDOUT`）→ **改后 403**（1.17s 首发 / 0.41s 热）；空 token 仍 **400**=闸门在。新容器日志最近 3 分钟 `fetch failed`/`ETIMEDOUT` 计数 **0**，并出现新格式 `[turnstile] 校验失败 http=200 error-codes=invalid-input-response`（顺带证实 CF 的失败响应是 **HTTP 200 + success:false**，所以路由必须按 `data.success` 判、不能按状态码判）。
+- **产物层（证明线上跑的就是这份代码，不看 HEAD）**：`/_next/static/chunks/app/login/page-2323ec8d5dcdfd22.js` 命中本批新文案「人机验证服务暂时不可达」；同一 chunk 内 `api/turnstile/verify` 出现次数 **2 → 1**（登录提交路径已不调用）；`/publish` 页面引用的**全部 chunk 里 `turnstile` 零命中**（发帖闸门连代码一起不存在）。
+- **生产真控件端到端（不建号的做法）**：`/login` 登录视图 `cf-turnstile-response` **不存在**；切到注册视图控件自解，拿到**真 token 837 字符**；用已占用句柄 `suzaku` 提交 → **恰好 1 发 `/verify`** → 错误是「该句柄已被占用」而**不是**「请先完成人机验证」= 校验真的过了、请求真的到了 PB；提交后控件 id 由 `…cmsdh` 变成 `…r86sm` = **重挂在生产生效**。`gate-check@example.invalid` 全程未落库（create 被句柄冲突拒绝）。
+- **回归与资源复核**：`/publish` 水合 ✓、标题字段与「发布」按钮在、板块 chip 正常、console 0 条；`posts` 游客 list 200（规则求值正常）。TTFB 三轮热态对照改前基线：`/ 0.137–0.138s`（基线 0.162）、`/login 0.050–0.058`（0.054）、`/cabinet 0.050–0.052`（0.076）、`/posts 0.103–0.114`（0.111）——**没有一条变慢**；服务器 load 0.17（我自己在 curl 它）、web 容器 `cpu 0.01% / 75.3MiB`（改前 92.7MiB）、可用内存 664MB。
+
+### 八、还没做 / 需要他点头
+
 - 登录与发帖从此**不受人机验证保护**（按他的要求）：撞库与刷帖的回退手段只剩 PB `authRule` + 邮箱验证 + 后台封禁 + moderation 钩子。若之后要恢复，`/api/turnstile/verify` 与 `Turnstile` 组件都还在，两处各接回三行即可。
 - `PB /_/` 后台登录仍无验证码（历史边界，未变）。
-# 乐模 LEMO · 成果日志
 
 ## 已发布（2026-10-24 · `34b9a6b`）—— 点头像进主页（A 类 4 处；B/C 类留档待做）
 
