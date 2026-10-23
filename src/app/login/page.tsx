@@ -7,13 +7,15 @@
  *   （注册成功 → "验证邮件已发送，点链接后回来登录"，含重发入口），契约走 formSchemas（zod）；
  * - 服务端错误映射中文内联提示：400=凭证错、403=邮箱未验证（authRule 拒绝，探针实证
  *   形状可区分）→ 恒显"重发验证邮件"辅助入口（对错误形状不敏感的兜底）；
+ * - 人机验证（Turnstile）只挂在**注册**视图：登录与发帖已于 2026-10-24 摘掉闸门，
+ *   本文件里 `请先完成人机验证` 只可能来自注册表单；
  * - 演示入口生产门控（批次6①）：demo 一键登录按钮与页脚明文凭据仅本地后端显示
  *   （isLocalBackend()），公网部署自动隐藏——防止人人静默变朱雀流；
  * - 登录成功跳 /me；TopNavActions 经 authStore.onChange 自动切登录态（无需手动刷新）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
@@ -114,7 +116,6 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   const toast = useToast();
   const [serverError, setServerError] = useState("");
   const [resending, setResending] = useState(false);
-  const [tsToken, setTsToken] = useState("");
   /* 批次6①：演示入口只在本地后端开放（生产隐藏，防人人静默变朱雀流） */
   const local = isLocalBackend();
   const {
@@ -135,19 +136,8 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
-    /* 闸门判定权在服务端：无 token 也要发一次 /verify，由路由决定"放行（未配置
-       TURNSTILE_SECRET 的本地/占位态）"还是"拒绝（已启用但没解题）"。
-       若改成 if (tsToken) 才校验，脚本只要不渲染控件就等于整条闸门不存在。 */
-    try {
-      const v = await fetch("/api/turnstile/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: tsToken }),
-      });
-      if (!v.ok) { setServerError("请先完成人机验证"); return; }
-    } catch {
-      setServerError("网络异常，请稍后重试"); return;
-    }
+    /* 人机闸门只留注册一处（2026-10-24 定调）：登录被脚本撞库的风险由 PB 侧
+       authRule + 邮箱验证 + 后台封禁承担，不再在这里挂 Turnstile */
     try {
       await pbLogin(data.email, data.password);
       toast.show("登录成功，欢迎回来！", "success");
@@ -207,7 +197,6 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
         inputProps={register("password")}
       />
       {serverError ? <span className="lm-field__error">{serverError}</span> : null}
-      <Turnstile onToken={setTsToken} />
       <Button type="submit" block loading={isSubmitting}>
         登录
       </Button>
@@ -242,6 +231,16 @@ function RegisterForm({
 }) {
   const [serverError, setServerError] = useState("");
   const [tsToken, setTsToken] = useState("");
+  /* 每次发出 /verify 就 +1 重挂控件（见 Turnstile 的 resetKey）：CF 的 token 是一次性的，
+     校验过就作废。不重挂的话，「句柄已被占用」这类注册失败后用户改完再点，会拿同一个
+     死 token 再打一次 siteverify → 服务端 403 → 前端弹"请先完成人机验证"，而控件上明明
+     还写着已通过——看起来就像"验证过了却注册不了"。 */
+  const [tsRound, setTsRound] = useState(0);
+  /* 防重入用 ref 不用 isSubmitting：Button 的 disabled 要等下一次 render 才落到 DOM，
+     同一 tick 内的二连点（快速双击/脚本合成事件）照样能进两次 onSubmit。发布页
+     busyRef 同因（publish/page.tsx:116）。这里不加的后果被一次性 token 放大：
+     第二次带死 token 打 /verify → 403「请先完成人机验证」，可账号其实已经建好了。 */
+  const busyRef = useRef(false);
   const {
     register,
     handleSubmit,
@@ -253,27 +252,47 @@ function RegisterForm({
   });
 
   const onSubmit = handleSubmit(async (data) => {
-    setServerError("");
+    if (busyRef.current) return;
+    busyRef.current = true;
     try {
-      const v = await fetch("/api/turnstile/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: tsToken }),
-      });
-      if (!v.ok) { setServerError("请先完成人机验证"); return; }
-    } catch {
-      setServerError("网络异常，请稍后重试"); return;
-    }
-    try {
-      const res = await pbRegister({
-        email: data.email,
-        password: data.password,
-        handle: data.handle,
-        name: data.name || undefined,
-      });
-      onRegistered(data.email, res.verificationSent);
-    } catch (err) {
-      setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
+      setServerError("");
+      /* 闸门判定权在服务端：无 token 也要发一次 /verify，由路由按 TURNSTILE_SECRET 决定
+         放行（未配置=本地/占位态）还是拒绝。写成"有 token 才校验"等于闸门不存在。 */
+      const token = tsToken;
+      setTsToken("");
+      setTsRound((n) => n + 1);
+      let v: Response;
+      try {
+        v = await fetch("/api/turnstile/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+      } catch {
+        setServerError("网络异常，请稍后重试");
+        return;
+      }
+      if (!v.ok) {
+        /* 4xx=题没解对，5xx=服务端到 CF 的路不通——两者以前共用一句"请先完成人机验证"，
+           把我们的网络故障说成用户的错，还让人反复重解题 */
+        setServerError(v.status >= 500 ? "人机验证服务暂时不可达，请稍后重试" : "请先完成人机验证");
+        return;
+      }
+      try {
+        const res = await pbRegister({
+          email: data.email,
+          password: data.password,
+          handle: data.handle,
+          name: data.name || undefined,
+        });
+        onRegistered(data.email, res.verificationSent);
+      } catch (err) {
+        setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
+      }
+    } finally {
+      /* 成功路径也会走到这里：此时 mode 已切到 sent，RegisterForm 即将卸载，
+         复位 ref 只为"注册失败留在本页重试"那条路径服务 */
+      busyRef.current = false;
     }
   });
 
@@ -325,7 +344,7 @@ function RegisterForm({
         inputProps={register("passwordConfirm")}
       />
       {serverError ? <span className="lm-field__error">{serverError}</span> : null}
-      <Turnstile onToken={setTsToken} />
+      <Turnstile onToken={setTsToken} resetKey={tsRound} />
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>

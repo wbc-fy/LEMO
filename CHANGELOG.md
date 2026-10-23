@@ -1,3 +1,61 @@
+## 待发布 —— Turnstile 只留注册一处 + 修「显示已通过却注册不了」
+
+> 缘起：他两条指令——「Cloudflare 人机验证只要注册页面有就可以了，其他的删了」+「现在用户注册时下方显示已经通过人机验证，但是却无法注册，点击注册会弹请通过人机验证，解决一下」。
+
+### 一、Bug 定位：控件显示"已通过"是真通过，弹"请先完成人机验证"是假指控
+
+- **生产容器日志直出真凶**：`TypeError: fetch failed … [cause]: [AggregateError: ] { code: 'ETIMEDOUT' }`，栈指 `/api/turnstile/v0/siteverify` 那次 `await fetch`。该调用**没包 try/catch** → 抛错 = Next **500** → 前端 `if (!v.ok)` 一律弹「请先完成人机验证」。**服务端到 CF 的路不通，被写成"你没解题"**。
+- **为什么"已通过"却是这样**：客户端出题走访问者浏览器（能到 CF），校验走服务端；两边不成对，所以"✓ 已通过"与"注册失败"能同时为真。
+- **为什么服务端到不了 CF**（逐层量化，全部在容器内实测）：`challenges.cloudflare.com` 解析给 2 条 A + 2 条 AAAA；容器**没有 IPv6 出口**（`ENETUNREACH`），而 IPv4 TCP 握手实测 **261–307ms**，Node happy-eyeballs 给"单个地址"的默认判死线是 **250ms** → 每次都卡在换下一个地址、四个地址全灭。宿主机 `curl` 却 0.84s 正常拿到 405——**宿主通 ≠ 容器通**（这个差别差点把结论带偏）。
+- **A/B 定量（同容器同 dummy secret 各 12 发）**：默认 250ms → **12/12 `ETIMEDOUT`**（每发 ~510ms）；`setDefaultAutoSelectFamilyAttemptTimeout(2000)` → **0/12 失败**（每发 ~330ms）。修法就是 route.ts 顶部那一行。
+- **密钥配错这条路已经排除**：在服务器上 `awk` 取 secret 直接喂 curl、只回显 CF 的 error-codes（值不出网络不出对话）→ `invalid-input-response` 而非 `invalid-input-secret` = **sitekey/secret 是配对的真值**。三形态（`invalid-input-secret` 配错 / `already-seen-response` 复用 / fetch 抛错链路断）从此在日志里可一眼区分。
+
+### 二、第二个同症状坑：CF 的 token 是一次性的
+
+`siteverify` 校验过一次之后，同一 token 再打 → `already-seen-response` → 403 → 又是那句「请先完成人机验证」。典型链：**句柄撞车 → 改完句柄再点注册 → 永远出不去**（控件不会自己重新出题，屏幕上还挂着"✓ 已通过"）。与第一个坑症状一字不差，只修网络会留下一半。
+
+### 三、改了什么
+
+- **`src/app/api/turnstile/verify/route.ts`**：① 模块级 `setDefaultAutoSelectFamilyAttemptTimeout(2000)`（注释带 12/12 vs 0/12 这组数字）；② CF 调用包 `try/catch` + `AbortSignal.timeout(8000)`，链路失败回**可识别的 502**，不再裸抛成 500；③ `res.json()` 加 `.catch` 兜非 JSON；④ CF 的 `error-codes` **只 `console.warn` 进服务端日志、不进响应体**（不给探测者区分"密钥错"与"token 过期"的面）；⑤ 日志抓 cause 的 `code / errors[*].code / message` 三路（undici 抛 AggregateError，死因不在 `err` 本身；`AbortSignal` 的 TimeoutError 又没有 cause，故留 name+message 兜底）。
+- **`src/components/ui/Turnstile.tsx`**：加 `resetKey` prop（父组件自增 → React `key` 变化 → 控件卸载重挂 → CF 重新出题带回新 token）；顺手删掉那个从来没用的 `useRef`（原 `ref` 拿到实例却不做任何事）。
+- **`src/app/login/page.tsx`**：**注册**表单每次发 `/verify` 前就把 token 读进局部量、清空 state、`tsRound+1` 重挂（宁可在"新题还没出"时吃一次 400，也不复用死 token）；文案按状态码分叉——**4xx = 「请先完成人机验证」，5xx = 「人机验证服务暂时不可达，请稍后重试」**；**登录表单摘掉控件与 `/verify` 调用**。
+- **`src/app/publish/page.tsx`**：摘掉控件、`tsToken` state、`/verify` 调用与 import；`isEdit ? null : <>…</>` 收缩成只留那句说明文案。发帖前置本来就是"必须登录"，滥写风险由 `pb_hooks` 的封禁/敏感词拦（已在服务端）。
+- **文档口径同步**（改 UI 之外必须动的四处）：`CLAUDE.md` 红线 11② 从"三处"改"仅注册一处"并补两条硬约束（siteverify 必须包 try/catch + 放宽判死线；token 一次性必须重挂）；`docs/OPERATIONS.md` Turnstile 节加**假 token 探针**（403=容器能到 CF，502=到不了）；`docs/DEPLOY.md` env 表、`.env.production.example` 注释、`README.md` 两处批次描述。LESSONS 新增两节（happy-eyeballs 判死线 / token 一次性）。
+
+### 四、并发审查（他令「仔细审查自己的代码逻辑，有没有并发错误」→ 抓到 2 项、修 2 项、排除 3 项）
+
+- **① 注册提交没有防重入守卫（真缺陷，已修，A/B 实跑定量）**：`<Button loading={isSubmitting}>` 看着"提交中会禁用"，但 `disabled` 要等下一次 render 才落到 DOM，**同一 tick 的二连点照样进两次 `onSubmit`**。把守卫临时删掉复测：`/api/turnstile/verify` 计数 **2 次**；加回守卫后三连点仍 **1 次**。后果被一次性 token 放大成最难查的那种：并发两次送**同一个** token → 第二次 `already-seen-response` → 403 → 弹「请先完成人机验证」，而账号**第一次就已经建成功**，用户再试只会收到「该邮箱已被注册」，全程像站点在骗人。修法照抄仓内既有范式（`publish/page.tsx:116` 的 `busyRef`），不新造轮子。
+- **② 卸载后的 CF 回调能写脏 token（隐患，已修）**：本批为了修一次性 token 而"每次提交都重挂控件"，于是**每一次注册都会走一遍卸载**——CF 的 `callback` 由它自己排队，可能在 `turnstile.remove()` 之后才落地，把已经被 `/verify` 消费掉的旧 token 写回 `tsToken`，正好盖掉新控件刚拿到的好 token。`Turnstile.tsx` 加 `aliveRef`（effect 内写 true、cleanup 写 false，兼容 StrictMode 的挂载-卸载-再挂载）+ `emit()` 门控，**只有当前挂着的那只控件能写父状态**。
+- **③ 排除：`setDefaultAutoSelectFamilyAttemptTimeout(2000)` 是进程级全局可变状态**——并发面正好被"模块级、赋常量"这一形态消掉：**若写成"每次请求 set 完再还原"，A 的还原就会落在 B 的连接中途**，那是真竞态。现在的形态重复 import 幂等、无读写交错。代价（已在注释里写明）：本进程所有出站连接的换地址窗口一起放宽到 2s，含 RSC 拉 PocketBase；但 PB 走容器网 IPv4 单地址、微秒级握手，走不到这条线。
+- **④ 排除：`resetKey` 自增与 `await` 的交错**——`setTsToken("")`/`setTsRound(n+1)` 都在第一个 `await` 之前同步发出，token 已先存进局部量，重挂与请求互不干扰；新控件的 `onSuccess` 只可能晚于清空，不存在"旧值覆盖新值"的时序。
+- **⑤ 排除：路由侧无共享可变状态**（secret 每请求读 env、每请求独立 `AbortSignal`），并发请求互不影响；PB `users.email/handle` 的 UNIQUE 约束本来就是"两个并发建号"的服务端兜底，客户端守卫只是把误伤降到一次。
+- **⑥ 记录未修（低危、非本批引入）**：登录页「邮箱未验证？重发验证邮件」是 `LinkButton`，`resending` 只换文案不换可点 → 连点会发多封邮件。要收口得给 `LinkButton` 补 `disabled` 形态，属另一件事，未擅自动。
+
+### 五、资源账（他问「改动会不会增加资源压力变卡」→ 全部实测，不靠推理）
+
+**结论：不会。首页与所有浏览路径一行新代码都不执行**（`/api/turnstile/verify` 只有点注册才打；控件只有注册视图才挂载）。逐项算：
+
+- **服务端热路径没被碰**：容器内 `dns.resolve` 实测 `pocketbase` = **A 1 条 / AAAA ENODATA**（单地址、压根没有换地址这回事），双地址的只有 `challenges.cloudflare.com`（A 2 + AAAA 2）。所以"判死线 250ms→2000ms"这个全局放宽**只作用于注册那一次 CF 出站**，RSC 拉 PocketBase 的链路一个字节都没变。
+- **CF 那一次的实际耗时**：放宽后单次 siteverify 实测 **330ms–1.2s**（正常响应）；对照旧状态 = 每发 ~510ms 然后 **100% 失败**。也就是"以前是必然多花 0.5s 再报错"，现在是花 0.3–1.2s 拿到成功。
+- **超时不是变长而是变短**：旧代码那句 `await fetch` **没有 signal**，CF 应答慢/挂住时吃到 undici 的默认长窗口（`headersTimeout`/`bodyTimeout` 默认都是 300s 量级）；现在 `AbortSignal.timeout(8000)` 封顶，且"无路由"形态实测 **26–60ms 就返回 502**（`ENETUNREACH`/拒连都是即时错误，不等 2s）。并发最坏情况=一次注册持有一个 socket 最多 8s，而注册本身被人机题限速，量级不可能堆起来。
+- **出站调用总量是下降的**：登录与发帖不再打 `/verify`，`/login` 页面连 CF 脚本都不加载（实测：注册视图 CF 资源条目 7 条 → **切回登录视图增量 0 条** → 再切回注册 +1 条）。旧实现是登录/注册/发帖三处都要付这份脚本 + 一只控件。
+- **重挂控件会不会累积泄漏（本批唯一新增的客户端动作）——不会**：连点 5 次注册，`#cf-turnstile` 容器恒 **1**、`input[name=cf-turnstile-response]` 恒 **1**、全页节点 127→128（多的是那条错误文案）后**保持平**、`usedJSHeapSize` 54→54MB **持平**。结构上也堵死了：`key` 变化让 React 连容器子树一起销毁，库自己的 effect cleanup 又调 `window.turnstile.remove(id)`。代价如实说：**每次重挂多 1 发 CF 请求**（只发生在注册页、只发生在点提交之后）。
+- **防重入守卫是减压的**：实测它把同 tick 二连点的 2 发 `/verify` + 2 次建号压回 1 发 1 次。
+- **生产基线（改前，供发版后同 URL 对照）**：`load 0.08`、web 容器 `cpu 0.00% / 92.7MiB`、可用内存 643MB；TTFB 直连 curl `/=0.162s /login=0.054s /cabinet=0.076s /posts/=0.111s`。
+
+### 六、✅ 实测
+
+- **路由四态**（本地 dev 挂 CF **公开测试密钥**=非凭据，可进对话）：空 token → **400 缺少验证码**；任意 token（always-pass 测试 secret）→ **200**，真打一次 CF 往返 0.77s；坏 JSON body → **400**；链路不通 → **502** 且日志出码——两种形态分别验：URL 指死端口 → `bad port`；指不可路由 IP → `ENETUNREACH / connect ENETUNREACH 240.0.0.1:443`（临时改 URL 取证后已还原，`grep` 确认常量是原值）。
+- **控件只在注册**：`/login` 登录视图 `iframe=0`、无 `min-height:65` 容器；点「立即注册」后 CF `api.js` 起来、`input[name=cf-turnstile-response]` 出 token（测试 sitekey 给 `XXXX.DUMMY.TOKEN.XXXX`）；`/publish` DOM 里 `turnstile` **零匹配**（含 iframe 与文案）。
+- **一次性 token 重挂实测**（不是推理）：填表 → 句柄填已占用的 `suzaku` → 提交 → 报错「该句柄已被占用」且 widget id 由 `cf-chl-widget-v8v51` 变成 `…0jh01` = **确实重新出题**；改唯一句柄再点 → 进「注册成功，请验证邮箱」第三视图。
+- **闸门顺序**：`npx tsc --noEmit` 0 错 → 杀掉 dev（按 CommandLine 验身份，确认是 `next\dist\bin\next dev` 那条链才杀）→ `npm run build` 通过 → 之后重开 dev 复跑浏览器取证。
+- **夹具残留（诚实报）**：这轮在**临时探针库**（compose project `lemoprobe`，:8090）里真建了一个账号 `ts_smoke_24` / `ts-smoke@example.invalid`，未验证所以登不进；`docker compose -p lemoprobe down -v` 连库一起消失，我没有替它删行。
+
+### 七、还没做 / 需要他点头
+
+- **本批未发版**：生产上跑的还是旧镜像（`34b9a6b`），**"注册不了"此刻仍在发生**——sitekey 与 secret 都不用改，只是代码，等他一句「推」就走 commit+push+deploy。
+- 登录与发帖从此**不受人机验证保护**（按他的要求）：撞库与刷帖的回退手段只剩 PB `authRule` + 邮箱验证 + 后台封禁 + moderation 钩子。若之后要恢复，`/api/turnstile/verify` 与 `Turnstile` 组件都还在，两处各接回三行即可。
+- `PB /_/` 后台登录仍无验证码（历史边界，未变）。
 # 乐模 LEMO · 成果日志
 
 ## 已发布（2026-10-24 · `34b9a6b`）—— 点头像进主页（A 类 4 处；B/C 类留档待做）

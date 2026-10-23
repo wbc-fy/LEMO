@@ -264,7 +264,15 @@
 - **根因**：**"要不要校验"这个判定权交给了客户端**（前端根据本地 state 决定发不发校验请求），服务端只有"来了就验"的一半逻辑
 - **对策**：前端**无条件**发一次 `/verify`（token 可以为空），由服务端按 `TURNSTILE_SECRET` 决定"未配置=降级放行 / 已配置=必须有有效 token"；本地开发零影响（无 secret → 200），已实测两条路径：占位态 200、启动态无 token 400、假 token 403
 - **配套坑**：占位符 `<你的 …Key>` 原样构建/运行时必须当"未配置"（`startsWith("<")` 判掉）——拿假 secret 去 CF 永远失败 = 全站登录注册一起锁死；这是手工改 `.env` 流程下最高概率的自杀姿势
-- **残余风险（backlog，别当成已完成）**：本闸门只挡**走我们前端页面**的流量；PocketBase 的 `/api/collections/users/auth-with-password` 与裸建号 API 公网直暴，脚本绕过 Next.js 直打 PB 不受任何影响。真正的封喉位置是 PB 钩子 `asAuthRequest`/`onRecordAuthRequest` 里校验 token——那要求前端把 token 随 SDK 请求一起送进 PB body。
+- **残余风险（backlog，别当成已完成）**：本闸门只挡**走我们前端页面**的流量；PocketBase 的 `/api/collections/users/auth-with-password` 与裸建号 API 公网直暴，脚本绕过 Next.js 直打 PB 不受任何影响。真正的封喉位置是 PB 钩子 `asAuthRequest`/`onRecordAuthRequest` 里校验 token——那要求前端把 token 随 SDK 请求一起送进 PB body。（2026-10-24：闸门范围已按用户要求收窄为**仅注册一处**，本条教义对"有闸门的那一处"照样成立。）
+
+### 3.6 `loading`/`isSubmitting` 挡不住二连点：disabled 要等下一次 render 才落到 DOM（2026-10-24 并发审查，A/B 实跑）
+
+- **症状**：注册按钮写 `<Button loading={isSubmitting}>`，肉眼"提交中会变灰"，看着已经防重入了；同一 tick 内连发两次完整事件序列，**`/api/turnstile/verify` 打到 2 次、`pbRegister` 走 2 次**（去掉 ref 守卫实测 delta=2；加回守卫 delta=1，三连点仍 1）。
+- **根因**：`isSubmitting` 是 React state，`disabled` 属性要等**下一次 commit** 才写进 DOM；两次 click 落在同一个 task 里时，第二次进入处理函数时按钮还没被禁用。表单本身也不拦 submit——`<form>` 的 submit 事件在 disabled 落地前可以连发。
+- **对策（仓内已有先例，别再发明一遍）**：`const busyRef = useRef(false)` + 进函数先 `if (busyRef.current) return; busyRef.current = true;` + `finally { busyRef.current = false; }`（`publish/page.tsx:116/182/245` 就是这么写的；注册表单历史上没有这层守卫）。**判据是"这个动作的副作用能不能承受被并发执行两次"，不是"界面有没有转圈"**。
+- **为什么在一次性 token 的场景里特别致命**：并发两次会拿**同一个 token** 打两次 siteverify，第二次必 `already-seen-response` → 用户看到「请先完成人机验证」，可账号其实第一次就建好了 → 他再试一次收到「该邮箱已被注册」，全程像站点在骗人。**"验证类闸门 + 无防重入"是一对复合缺陷**，单看两边都不像 bug。
+- **同文件的另一处未收口（低危、非本批引入）**：「邮箱未验证？重发验证邮件」是 `LinkButton`（无 `disabled` 形态），`resending` 只改文案不改可点 → 连点会发多封邮件。要收口就给 LinkButton 补 `disabled` 或套同款 ref。
 
 ---
 
@@ -513,3 +521,22 @@
 ---
 
 *创建于 2026-10-19（v0.3.0 展柜增强迭代的完整踩坑复盘）。首版条目来源：状态四值化 + 搜索 + 排序 + 入手价格全链路开发实录。§八为后端构建（批次1-3）追加。*
+### 中国大陆服务器调 Cloudflare siteverify 全灭：Node happy-eyeballs 的 250ms 判死线（2026-10-24 生产实锤）
+
+症状：注册页人机验证控件显示「✓ 已通过」，点「注册」却弹「请先完成人机验证」，注册进不去。真根因**不在前端也不在 CF 密钥**——
+
+- 生产容器日志：`TypeError: fetch failed … [cause]: [AggregateError: ] { code: 'ETIMEDOUT' }`，栈指向 `/api/turnstile/verify`。路由里那句 `await fetch(CF_VERIFY_URL)` 没包 try/catch，**抛错 = Next 500 = 前端 `!v.ok` = 那句骗人的文案**（服务端故障被说成用户没解题）。
+- 容器内实测：`challenges.cloudflare.com` 解析出 A（104.18.94.41 / 104.18.95.41）与 AAAA 各两条；**裸 TCP 到 IPv4:443 通，耗时 261–307ms**；到 IPv6 恒 `ENETUNREACH`（容器无 v6 出口）。而 Node 的 `net.getDefaultAutoSelectFamilyAttemptTimeout()` 默认 **250ms** —— 北京→CF 的握手刚好压线，于是每个地址都在 250ms 被判死、换下一个、四个全灭。
+- **A/B 定量**（同一容器、同一 dummy secret，各跑 12 次）：默认 250ms → **12/12 `ETIMEDOUT`（每次 ~510ms）**；`setDefaultAutoSelectFamilyAttemptTimeout(2000)` → **0/12 失败（HTTP 400 invalid-input-secret 之外的正常响应，~330ms）**。修法就一行模块级调用，写在 route.ts 顶部并注上这组数字。
+- **误判成本极高的形态区分**（这次靠它一次到位）：密钥配错 → CF 回 `invalid-input-secret`；token 过期/复用 → `already-seen-response`；链路不通 → fetch 直接抛。三者在前端若是同一条文案，就只能靠猜。→ **路由现在把 `error-codes` 只 `console.warn` 进服务端日志、不进响应体**，探针时一眼定位。
+- **验证纪律**：`curl` 在宿主机通 ≠ 容器内通（宿主机 curl 拿 405 只证明"宿主可达"，容器内 Node 全灭）。宿主机 → 容器要**分别验**，且 Node 侧必须用**真 runtime**（`docker exec -i <c> node` 喂脚本，不是宿主 node）。
+- **改全局网络默认值之后用「数地址条数」划影响面**（别凭感觉说"应该不影响别的路径"）：容器内 `dns.resolve(host,'A')` 与 `dns.resolve(host,'AAAA')` 各解析一遍——**只有 A 与 AAAA 同时非空的域名才会走到 happy-eyeballs 的换地址窗口**，单地址（本项目 `pocketbase` 实测 A=1 / AAAA=ENODATA）根本不经过这条线。本项目全部双地址出站只有 CF siteverify 一处 → 放宽判死线对 RSC 拉数据的热路径零影响，这条实测才是"会不会变卡"的答案，不是推理。
+
+### Turnstile 的 token 是**一次性**的：注册失败后原样重交必然卡在「请先完成人机验证」（2026-10-24）
+
+siteverify 校验过一次（无论 success 与否）之后，同一个 token 再打第二次 → CF 回 `already-seen-response` → 403。落到注册表单上的用户可见症状与上一个坑**一字不差**：控件上还挂着「✓ 已通过」，点注册却弹「请先完成人机验证」，而且**怎么点都出不去**——因为控件自己不会重新出题。
+
+典型触发链：句柄撞车（「该句柄已被占用」）→ 用户改句柄再点 → 死。
+
+- **对策（结构性，不是补丁）**：把"发一次 /verify"等同于"这只 token 已废"，**发完立刻重挂控件**（`Turnstile` 加 `resetKey` prop，父组件自增；React `key` 变化 → 卸载重挂 → CF 重新出题 → `onSuccess` 带回新 token）。同时把 token state 清成 `""`，防止"新题还没出、用户已二连点"时把死 token 再发一次（宁可回 400 让人等一下，也别让 CF 记一次复用）。
+- **本地测不出来**：CF 的**公开测试 sitekey** `1x00000000000000000000AA` + 测试 secret `1x0000000000000000000000000000000AA` 是"永远通过"，怎么复用都 200 → 本地只能验"重挂发生没有"（比对两次 `input[name=cf-turnstile-response]` 的 **widget id**），验不了"复用被 CF 拒"。测试密钥不含任何凭据，可以进对话、进脚本、进 commit message；**生产真密钥一律不进对话**（本次核对配的是真 sitekey/secret，判"secret 配错还是链路不通"的那发探针是在服务器上 `awk` 出来直接喂 curl、只回显 error-codes，值不过网络也不过对话）。

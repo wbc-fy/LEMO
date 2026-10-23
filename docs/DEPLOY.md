@@ -71,7 +71,7 @@ npm run docker:down    # = docker compose down（pb_data 卷保留，数据不�
 | `BACKUP_SYNC_INTERVAL` | backup 容器 | `86400` | 异地同步间隔（秒）；容器启动后先等 1800s 再首次同步 |
 | `R2_BUCKET` / `R2_BACKUP_AK` / `R2_BACKUP_SK` / `R2_BACKUP_ENDPOINT` | backup 容器（第二介质冷备） | 全空 = **整段跳过** | Cloudflare R2 双写；`R2_BUCKET` 留空即不推，填了才走 `r2:` remote（endpoint 形如 `https://<账户ID>.r2.cloudflarestorage.com`） |
 | `NEXT_PUBLIC_TURNSTILE_SITEKEY` | web（**构建期**，P0-2） | 空 = 控件不渲染 | Cloudflare Turnstile Site Key；改值必须 `docker compose build web`，且 Dockerfile 的 `ARG`+`ENV` 要成对存在（只写 compose `build.args` 会被静默丢弃） |
-| `TURNSTILE_SECRET` | web（**运行时**） | 空或 `<…>` 占位 = 降级放行 | Secret Key，只活在服务端；已填真值时注册/登录/发帖**必须**带有效 token（无 token → 400） |
+| `TURNSTILE_SECRET` | web（**运行时**） | 空或 `<…>` 占位 = 降级放行 | Secret Key，只活在服务端；已填真值时**注册**（2026-10-24 起仅此一处）**必须**带有效 token（无 token → 400；容器到不了 Cloudflare → 502，判读见 OPERATIONS「Turnstile」节与 LESSONS §八 happy-eyeballs 条） |
 | `ADMIN_USER_EMAIL` | pocketbase 容器 → setup.mjs 步骤6（批次7） | 空 = 跳过标记 | 只放 email，操作员密码永不进 env/仓库；改动需 `up -d pocketbase` 重建才重跑标记 |
 | `PB_URL` | backend/setup.mjs（裸机直跑时） | `http://127.0.0.1:8090` | 容器内 entrypoint 已自动注入 |
 

@@ -104,13 +104,18 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 - **8090 公网可见**：API 规则已收紧（用户只能改自己、举报仅本人可见、
   敏感词/设置仅超管），但 `/_/` 登录页本身暴露——强密码是底线；
   上线稳定后可在云控制台把 8090 收紧为仅自己 IP，或关外网走 ssh 隧道进后台。
-- **Turnstile 人机验证（P0-2，2026-10-22）**：注册 / 登录 / 发帖三处提交前必过
-  `/api/turnstile/verify`。**闸门判定权在服务端**——前端无条件发一次校验，
+- **Turnstile 人机验证（P0-2，2026-10-22；2026-10-24 收窄）**：**只挂注册一处**——登录与
+  发帖的闸门已于 2026-10-24 摘掉（控件与 `/verify` 调用一并删除，判定逻辑与路由原样留着），
+  注册提交前必过 `/api/turnstile/verify`。**闸门判定权在服务端**——前端无条件发一次校验，
   路由按 `TURNSTILE_SECRET` 决定：空值或仍是 `<…>` 占位符 = 降级放行（本地开发用），
   已填真 secret = 无 token 直接 400 拒绝。
   - 一眼判断生产上到底有没有生效（不会泄露密钥）：
     `curl -X POST -H 'Content-Type: application/json' -d '{"token":""}' http://<公网IP>:3000/api/turnstile/verify`
     → **400 = 已启用**；**200 = 未启用**（secret 没填或还是占位符，需去 `.env` 补 + `up -d web`）。
+  - 带**假 token** 打同一发：`-d '{"token":"a.b.c"}'` → **403 = 容器能到 Cloudflare**；
+    **502 = 容器到不了 Cloudflare**（先看 `docker logs lemo-web-1` 里 `[turnstile] siteverify 不可达`
+    那行的错误码；2026-10-24 那次是 Node happy-eyeballs 250ms 判死，已在 route.ts 顶部放宽到 2s，
+    详见 LESSONS §八 happy-eyeballs 条）。
   - `NEXT_PUBLIC_TURNSTILE_SITEKEY` 是**构建期内联**：改值必须 `docker compose build web`，
     只重启容器无效；且 `Dockerfile` 的 `ARG` 与 `ENV` 必须成对存在，只写在 compose
     `build.args` 里会被静默丢弃（踩过：首轮构建全 CACHED，控件根本没烧进产物）。

@@ -22,7 +22,6 @@ import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
-import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import CoverPicker from "@/features/cabinet/CoverPicker";
 import { currentOwnerId, getCurrentUser, getPostById, publishPost, savePost } from "@/lib/api";
@@ -115,7 +114,6 @@ function PublishForm() {
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false); // 防重复提交（异步发布期间）
-  const [tsToken, setTsToken] = useState("");
   /* 批次5⑤ 照片上传（AddItemSheet 批次3④ 同款范式）：File 引用留存待提交，
      dataURL 走表单字段即时预览；clearPhoto = 编辑态"改用预设"且原帖有照片，
      提交时显式清空远程 photo（防读取端派生让旧照片复活盖住预设） */
@@ -182,21 +180,8 @@ function PublishForm() {
 
   const onPublish = handleSubmit(async (data) => {
     if (busyRef.current) return;
-    /* 闸门判定权在服务端（同 login 页教义）：无 token 也发 /verify，
-       路由按 TURNSTILE_SECRET 决定放行或拒绝；客户端跳过 = 闸门可被绕过。
-       编辑态不校验（isEdit）：编辑只能改自己的帖（登录 + 本人行双重前置），风险面不同。 */
-    if (!isEdit) {
-      try {
-        const v = await fetch("/api/turnstile/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: tsToken }),
-        });
-        if (!v.ok) { toast.show("请先完成人机验证", "error"); return; }
-      } catch {
-        toast.show("网络异常，请稍后重试", "error"); return;
-      }
-    }
+    /* 人机闸门已于 2026-10-24 摘掉（只留注册一处）：发帖前置=必须登录 + 拉黑/封禁由
+       pb_hooks moderation 在服务端拦，风险面不在这里 */
     busyRef.current = true;
     try {
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
@@ -370,12 +355,9 @@ function PublishForm() {
           </section>
 
           {isEdit ? null : (
-            <>
-              <Turnstile onToken={setTsToken} />
-              <p className="lm-meta" style={{ textAlign: "center" }}>
-                发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
-              </p>
-            </>
+            <p className="lm-meta" style={{ textAlign: "center" }}>
+              发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
+            </p>
           )}
         </div>
       )}
