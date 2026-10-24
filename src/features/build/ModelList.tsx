@@ -85,6 +85,9 @@ export default function ModelList({ models }: ModelListProps) {
         <button
           type="button"
           className={cn("lm-chip", catOpen && "lm-chip--active")}
+          /* 全局 reset 把 svg 设为 display:block（globals.css）——图标与文字
+             并排必须 flex 化，否则文字被块级 svg 挤到下一行 */
+          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
           aria-expanded={catOpen}
           aria-label={catOpen ? "收起分类筛选" : `分类筛选${isPlainCategory ? `，当前：${category}` : ""}`}
           onClick={() => setCatOpen((v) => !v)}
