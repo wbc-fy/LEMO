@@ -13,6 +13,7 @@
 - **控制条**（`ControlBar`）：步骤标题从时间轴右侧（最长 38vw 挤压滑杆）移到滑杆下方独立一行，滑杆恒定吃满整行；空标题保留行位防步骤切换跳动。
 - **验证**：每轮 `tsc --noEmit` ✓；`npm test` 87/87 ✓（收口补跑）；`verify:3d` 两轮 12/0 ✓（PartMesh 两改各跑一次）；`npm run build` 未跑（dev 占用 .next，红线1 互斥——**commit/上线前停 dev 补跑**）；IAB 实测覆盖收藏链路/筛选切换/折叠交互/回拨瞬隐/滑杆定长（两步骤标题宽度断言）。
 - 新坑已记 LESSONS 2.30/2.31/2.32、§五.13（grid min-width、wrapper 拉伸链、HMR CSS 陈旧态、npm.ps1 签名拦截）。
+- **上线取证（2026-10-25 发版，7b61287 + e9df213 两笔）**：停 dev → build 22/22 页 → 服务器 ssh SOCKS 隧道推送（本机代理 7897 未开、直连被重置，§一.12）；首跑传输段撞 WSL bash 坑 → `e9df213` 修复（Git Bash 显式解析）后全绿——镜像外运 44s、三查 pocketbase 旧镜像假象被脚本 force-recreate 自愈后复核 ✓、DEPLOY_EXIT=0、setup ✓14 集合 ✓设置注入、web Ready 317ms。**生产闸门全过**：外部 health 200、超管外部登录 200（token 223 位零回显）、SMTP 闭环（中文名探针注册 200 → 验证信 204 → **未验证登录 403**（首测 400 系探针体字段错用 email 非 identity，LESSONS §八 探针口径条）→ 超管删 204）、零残留 0；浏览器实证新 UI 已上线（/build 三入口筛选行 + 星标 + 水合 + localStorage 无登录态、登录页零演示痕迹）。发版踩坑已记 LESSONS §一.11/§一.12、§五.14、§八 探针口径条。
 
 ## 已发布（2026-10-24）—— 文档漂移收口 + 薄测试层：pb_hooks / 表单契约固化为 `npm test`
 

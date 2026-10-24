@@ -76,6 +76,11 @@
 - **根因**：deploy.mjs `spawn("bash", ["-c", …])` 在 Windows 走 PATH，首位是 `C:\Windows\System32\bash.exe`（WSL 启动器）；本机 WSL 只有 docker-desktop 发行版、无真 Linux 根，bash 启动即 execvpe 失败。**Git Bash 装在 E:\Git 且不在 PATH**（`where bash` 看不见它，别信 dir 双命令连跑的输出归属）
 - **对策**：deploy.mjs 内置 Git Bash 落地路径候选表（C:\Program Files\Git / E:\Git / D:\Git / scoop）`existsSync` 显式解析；失败时报错打印所用 bash 路径。**判据：凡 Windows 下 spawn("bash") 的脚本都要显式解析宿主**；连带纪律：改部署脚本本身会弄脏工作区，触发外运前置"工作区干净"硬校验——工具修复先 commit 再 deploy，别 stash 绕
 
+### 1.12 本机代理死 + GitHub 直连重置时的推送通道：借部署服务器 ssh -D 隧道（2026-10-25 发版实证）
+- **症状**：push 报 `Failed to connect to github.com port 443 via 127.0.0.1`（git 代理 127.0.0.1:7897 指向的代理应用没开）；置空代理直连又 `Connection was reset`（墙内直推不稳，2026-10-22 那次能直连是运气好）
+- **对策（已两次实证）**：部署服务器（阿里云）到 GitHub 通畅 → `ssh -D 11080 -N root@<服务器>` 起 SOCKS 隧道，`git -c http.proxy=socks5h://127.0.0.1:11080 push` 即通。**隧道会偶发 schannel close_notify / SOCKS channel connect 超时**（服务器→GitHub 路由间歇抽风，curl 探测 200 但首连可到 15s）——别恋战，杀隧道重起 + 重试（本会话重试环第 1 轮即过）；用完即杀
+- **判读纪律**：`npm run deploy` 外面包一层 `Tee-Object` 时 **PowerShell 包装层的 exit code 不可信**（docker stderr 进度行被 PS5.1 当 error stream → 包装 exit 1，实际 DEPLOY_EXIT=0）——判成败看脚本自己的 `DEPLOY_EXIT=` 与三查行，别看包装层退出码
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
@@ -367,6 +372,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 11. **远程 `echo >> .env` 追加变量前必须确保前一行有换行**（P0-1 异地备份部署实证）：`echo 'NEW_VAR=val' >> .env` 如果 `.env` 末尾无 `\n`，新变量会和最后一行**挤成一行**（`SUPERUSER_EMAIL=x@x.com SUPERUSER_PASSWORD=y`），PB entrypoint 把整串当邮箱值 → `missing or invalid email address` crash-loop。**对策**：追加前先 `echo '' >> .env`（空行兜底）；或改用 `printf '\nNEW_VAR=val\n' >> .env`。排查手段：`cat -A .env | grep KEY` 看行尾是否 `$`（正常）还是被拼成一行
 12. **Windows 编辑 Linux 服务器 `.env` 引入 CRLF → 容器 env 值带 `\r` → 静默逻辑错**（P0-1 同次部署）：`nano` 在 Linux 上编辑不会引入 `\r`，但如果从 Windows scp 上去或 Git autocrlf 检出则每行末尾有 `\r`。**对策**：服务器 `.env` 只用服务器端 `nano` 编辑，不从 Windows 传；万一引入，`sed -i 's/\r$//' .env` 一键清除
 13. **PowerShell 里裸 `npm` 会命中未签名的 npm.ps1 被执行策略拦下**（2026-10-24 实证）：`powershell -Command "npm run x"` → `无法加载文件 E:\nodejs\npm.ps1 ... 未进行数字签名`。**对策**：PowerShell 内一律用 **`npm.cmd`**。另：ZCode 的系统 shell 是 cmd（无 `tee`/`grep`），长输出落盘用 PowerShell 的 `Tee-Object`，文本检索用 `Select-String`（注意空格分隔多 pattern 是"整个字符串匹配"不是 OR，OR 要传 `-Pattern a,b` 数组）；含中文注释的 .ps1 要 ASCII 注释或确保 UTF-8 BOM，否则 PS5.1 按 ANSI 误读可能吞掉行内容（本会话 `$env:TEMP` 插值被吃成空串即此）
+14. **PowerShell 文本管道会静默毁掉 UTF-8 中文文件（2026-10-25 闸门脚本惨案，§五.13 的进阶形态）**：`Get-Content $f -Raw -replace "`r","" | Set-Content` 处理带中文注释的 .sh，PS5.1 默认按 GBK 读 → 中文多字节序列误读后**把换行吞进"注释行"**，`BASE=http://…` 赋值行并入上一行注释静默消失 → bash 里 `$BASE` 为空，curl 打到裸 `/api/...` 全部 code=000，无任何报错指向真凶。**对策**：① 需要 LF 化的脚本**一开始就写成纯 ASCII**（中文进注释=埋雷）；② 必须处理中文文件时 `Get-Content -Encoding UTF8` / `[IO.File]::ReadAllText(path, UTF8)`；③ bash 脚本排查看 `bash -x` 逐行 trace——`+ BASE=…` 一行缺失立刻现形。**同场加映**：内联 `tr -d '\r'` 经 PS 转义丢反斜杠后变成"删除所有字母 r"（curl→cul、grep→gep、root→oot），§1.7④"临时脚本一律落盘"纪律的又一次血泪实证；Git Bash 的 ssh 不带系统 OpenSSH 密钥（publickey 拒绝）——凭据先用系统 ssh 取好落盘，bash 脚本读文件
 
 ---
 
@@ -624,3 +630,9 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **块注释里写 `onRecord*/routerAdd` 这种 API 罗列，`*/` 会当场闭合注释**：`_harness.ts` 头注第 6 行的 `onRecord*/routerAdd/cronAdd` 把 `/** … */` 提前终止，余下注释文本变成代码 → oxc `[PARSE_ERROR] Unexpected token` 指向**下一行**的中文注释，报错位置与真凶隔一行、且错误行本身看不出问题（7 个引用 harness 的测试文件整批 0 test）。对策：注释里列举 API 一律用空格分隔（`onRecord 系 / routerAdd`），出现 `xxx*/` 排版先怀疑注释闭合。
 - **vitest 配置在无 `"type": "module"` 的 CJS 项目里用 `.ts` 会告警**（`ESM syntax in a file loaded as CommonJS`，未来 vitest 原生 configLoader 会不兼容）：配置文件命名 `vitest.config.mts` 即强制 ESM 加载，警告消失且行为不变。
 - 顺带一条测试设计经验：**同文件注册同名事件（notifier 的 Create×comments 与 ×follows）时，测试的 handler 查找必须带 tag 消歧**——只按事件名取会拿到第一个注册，follows 测试全程在调 comments handler，失败症状是"断言对不上"而不是"调错了人"，极易误诊为 fixture 问题。
+
+### 探针口径：auth-with-password 的字段是 identity，不是 email（2026-10-25 生产闸门踩，假阴性经典）
+
+- **症状**：SMTP 闭环闸门的「未验证登录应 403」实测 **400**，body 是 `identity: validation_required Cannot be blank`——探针图省事复用了注册 JSON（字段 `email/password/...`）当登录体，而 auth-with-password 要的是 **`identity`** 键
+- **根因**：注册与登录走不同字段名；PB 对缺 identity 直接 400 校验错，根本没走到 authRule——**测了个寂寞，还差点误判生产回归**
+- **对策**：登录探针体固定 `{"identity":"<email>","password":"…"}`；判据：**403 才证明 authRule（verified=true）真的拦了**，400 只是请求没成形——看到 400 先查字段名再怀疑服务端。同族提醒：探针脚本把注册体当登录体复用前，过一遍字段交集
