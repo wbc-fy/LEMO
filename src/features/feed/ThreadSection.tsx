@@ -17,7 +17,7 @@
  * 数据 = 内嵌 mock 评论（initialComments，离线演示内容）+ getComments 远程行按 id 去重
  *   合并；挂载后拉取，SSR/首帧只渲染 initialComments（水合安全，旧语义平移）。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
@@ -46,11 +46,16 @@ export default function ThreadSection({
   postId,
   postAuthorId,
   initialComments,
+  children,
 }: {
   postId: string;
   /** 楼主用户 id（楼主徽章判定键） */
   postAuthorId: string;
   initialComments: PostComment[];
+  /** 主楼 = 显式第 1 楼（贴吧语义），由服务端详情页作为 children 传进来。
+   *  与回复楼共用 `.lm-thread__floor` 一套结构与分隔线，所以它和回复楼视觉连续；
+   *  回复楼的楼号仍是 `index+2`（1 楼已被主楼占用）。 */
+  children?: ReactNode;
 }) {
   const { user, loggedOut } = useAuth();
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
@@ -179,93 +184,101 @@ export default function ThreadSection({
   );
 
   return (
-    <section className="lm-thread">
-      <div className="lm-row--between" style={{ alignItems: "center" }}>
-        <h2 className="lm-section-title">全部回复（{comments.length}）</h2>
-        <button
-          type="button"
-          className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
-          aria-pressed={onlyOp}
-          onClick={() => setOnlyOp((v) => !v)}
-        >
-          只看楼主
-        </button>
-      </div>
+    <div className="lm-thread-wrap">
+      <section className="lm-thread">
+        {/* 主楼（第 1 楼）由详情页作为 children 传入，与回复楼共用一套楼层结构，
+            所以桌面端它也有左侧作者竖栏、移动端也是横排头 */}
+        {children}
 
-      {visibleFloors.length ? (
-        visibleFloors.map((f) => {
-          const kids = childrenOf(f.id);
-          const shown = expanded[f.id] ? kids : kids.slice(0, 3);
-          return (
-            <article key={f.id} className="lm-thread__floor">
-              <div className="lm-thread__head">
-                {/* 楼层头像：与 AuthorName 同一个入口。楼中楼子项不渲染头像（只有名字），
-                    所以全站评论里只有这一处头像落点 */}
-                <AvatarLink
-                  handle={f.authorHandle}
-                  name={f.authorName}
-                  cover={f.authorAvatar}
-                  size={32}
-                  emojiSize={15}
-                />
-                <div className="lm-col" style={{ gap: 2, flex: 1, minWidth: 0 }}>
-                  <div className="lm-row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <AuthorName c={f} />
-                    {f.authorId === postAuthorId ? (
-                      <span className="lm-badge lm-badge--op">楼主</span>
-                    ) : null}
-                  </div>
-                  <span className="lm-meta">{timeAgo(f.time)}</span>
-                </div>
-                <span className="lm-thread__no">{floorNo.get(f.id)}楼</span>
-              </div>
-              <p className="lm-thread__text">{f.text}</p>
-              <div className="lm-thread__actions">
-                {actionButtons(f, () =>
-                  setReplyTarget({ parentId: f.id, replyToHandle: f.authorHandle ?? "" })
-                )}
-              </div>
-              {kids.length ? (
-                <div className="lm-thread__sub">
-                  {shown.map((k) => (
-                    <div key={k.id} className="lm-thread__subitem">
-                      <p className="lm-thread__subtext">
-                        <AuthorName c={k} />{" "}
-                        {k.replyToHandle && k.replyToHandle !== f.authorHandle ? (
-                          <span className="lm-meta">回复 @{k.replyToHandle}：</span>
-                        ) : null}
-                        {k.text}
-                      </p>
-                      <div className="lm-thread__submeta">
-                        <span className="lm-meta">{timeAgo(k.time)}</span>
-                        {actionButtons(k, () =>
-                          setReplyTarget({ parentId: f.id, replyToHandle: k.authorHandle ?? "" })
-                        )}
-                      </div>
+        <div className="lm-thread__bar">
+          <h2 className="lm-section-title">全部回复（{comments.length}）</h2>
+          <button
+            type="button"
+            className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
+            aria-pressed={onlyOp}
+            onClick={() => setOnlyOp((v) => !v)}
+          >
+            只看楼主
+          </button>
+        </div>
+
+        {visibleFloors.length ? (
+          visibleFloors.map((f) => {
+            const kids = childrenOf(f.id);
+            const shown = expanded[f.id] ? kids : kids.slice(0, 3);
+            return (
+              <article key={f.id} className="lm-thread__floor">
+                <div className="lm-thread__head">
+                  {/* 楼层头像：与 AuthorName 同一个入口。楼中楼子项不渲染头像（只有名字），
+                      所以全站评论里只有这一处头像落点 */}
+                  <AvatarLink
+                    handle={f.authorHandle}
+                    name={f.authorName}
+                    cover={f.authorAvatar}
+                    size={32}
+                    emojiSize={15}
+                  />
+                  <div className="lm-thread__author-col">
+                    <div className="lm-thread__namerow">
+                      <AuthorName c={f} />
+                      {f.authorId === postAuthorId ? (
+                        <span className="lm-badge lm-badge--op">楼主</span>
+                      ) : null}
                     </div>
-                  ))}
-                  {kids.length > 3 && !expanded[f.id] ? (
-                    <button
-                      type="button"
-                      className="lm-thread__more"
-                      onClick={() => setExpanded((m) => ({ ...m, [f.id]: true }))}
-                    >
-                      查看全部 {kids.length} 条回复
-                    </button>
+                    <span className="lm-meta">{timeAgo(f.time)}</span>
+                  </div>
+                  <span className="lm-thread__no">{floorNo.get(f.id)}楼</span>
+                </div>
+                <div className="lm-thread__main">
+                  <p className="lm-thread__text">{f.text}</p>
+                  <div className="lm-thread__actions">
+                    {actionButtons(f, () =>
+                      setReplyTarget({ parentId: f.id, replyToHandle: f.authorHandle ?? "" })
+                    )}
+                  </div>
+                  {kids.length ? (
+                    <div className="lm-thread__sub">
+                      {shown.map((k) => (
+                        <div key={k.id} className="lm-thread__subitem">
+                          <p className="lm-thread__subtext">
+                            <AuthorName c={k} />{" "}
+                            {k.replyToHandle && k.replyToHandle !== f.authorHandle ? (
+                              <span className="lm-meta">回复 @{k.replyToHandle}：</span>
+                            ) : null}
+                            {k.text}
+                          </p>
+                          <div className="lm-thread__submeta">
+                            <span className="lm-meta">{timeAgo(k.time)}</span>
+                            {actionButtons(k, () =>
+                              setReplyTarget({ parentId: f.id, replyToHandle: k.authorHandle ?? "" })
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {kids.length > 3 && !expanded[f.id] ? (
+                        <button
+                          type="button"
+                          className="lm-thread__more"
+                          onClick={() => setExpanded((m) => ({ ...m, [f.id]: true }))}
+                        >
+                          查看全部 {kids.length} 条回复
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
-              ) : null}
-            </article>
-          );
-        })
-      ) : (
-        <EmptyState
-          icon={<IconComment size={40} strokeWidth={1.5} />}
-          text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
-        />
-      )}
+              </article>
+            );
+          })
+        ) : (
+          <EmptyState
+            icon={<IconComment size={40} strokeWidth={1.5} />}
+            text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
+          />
+        )}
+      </section>
 
-      {/* 吸底栏遮挡补偿：内容末尾留白保证最后一楼可滚出遮挡区 */}
+      {/* 吸底栏遮挡补偿：留白放在面板**之外**（放里面会在白面板尾部挂一条空带） */}
       <div className="lm-thread__spacer" aria-hidden />
 
       <QuickReplyBar
@@ -284,6 +297,6 @@ export default function ThreadSection({
         postId={postId}
         targetLabel="评论"
       />
-    </section>
+    </div>
   );
 }

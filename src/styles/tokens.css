@@ -48,6 +48,10 @@
   --lemo-bottomnav-h: 60px;     /* 底部导航高度（另加安全区） */
   --lemo-page-max: 1160px;      /* 桌面端居中最大宽度 */
   --lemo-page-gutter: 16px;     /* 移动侧边距（窄屏可 12px） */
+  /* 帖子详情页楼层左作者栏宽（贴吧 PC 结构，仅 ≥960 生效；移动端作者头是横排行式） */
+  --lemo-thread-aside: 128px;
+  /* 帖子详情页阅读列宽：正文面板与吸底回复栏共用同一个中线与宽度（≥960 生效） */
+  --lemo-thread-w: 720px;
   --lemo-bottom-safe: env(safe-area-inset-bottom, 0px); /* iOS 底部安全区 */
 
   /* ---------- 字体（规范 §03.1：系统字体栈，避免下载大型中文字库） ---------- */

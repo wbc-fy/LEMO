@@ -1,5 +1,42 @@
 # 乐模 LEMO · 成果日志
 
+## 待发布 —— 帖子详情页贴吧化（桌面左作者栏 + 主楼并 1 楼 + 通栏分隔线）
+
+> 缘起：他一句「改一下帖子内部的前端布局，向贴吧看齐」。范围经 AskUserQuestion 三连定为：**只做桌面贴吧 PC 结构**（移动端保持行式）、**主楼并进第一个楼层容器当显式 1 楼**、**楼层容器改通栏 + 分隔线**。
+
+### 一、动手前先盘清"已经贴吧到哪一步"
+
+批次9 已把评论做成楼层（楼号 / 楼中楼 / 只看楼主 / 吸底回复栏），批次14 又做过贴吧式图片整改，所以**这次剩下的差距只有三条**，不是重做一个贴吧：① 主楼是一堆散装区块、不成"楼"；② 桌面端没有贴吧 PC 那个左侧作者竖栏（两端共用同一套横排头）；③ 每楼各套一张圆角小卡、卡间留 10px 灰缝 → 楼层一多看着像"一叠卡片"而不是"一条帖子"。
+
+### 二、改了什么（4 个文件，全部走 lm- 类，不新增第三种范式）
+
+- **`tokens.css` 新增两个 Token**（不改任何既有值）：`--lemo-thread-aside: 128px`（桌面作者竖栏宽）、`--lemo-thread-w: 720px`（阅读列宽）。后者把 thread.css 里原本裸写的 `width: 720px` 收编——正文面板与吸底回复栏从此**同源一个宽度**。
+- **`thread.css` 结构重写**：`.lm-thread` 从"带 10px gap 的纵排"改成**一叠白面板**（surface + border + radius-card + `padding: 0 12px`），楼层自己 `padding: 12px 0` + `border-top` 分隔线；新增 `.lm-thread__bar`（全部回复 / 只看楼主 工具条）、`.lm-thread__author-col` / `__namerow` / `__main` / `__tags` / `__title` / `__bodytext`、`.lm-page--thread`。吸底遮挡补偿 `.lm-thread__spacer` 移到**面板之外**（留在面板内会在白底尾部挂一条 84px 空带）。
+- **≥960 桌面段**（复用工程唯一开关 960，不自创断点）：`.lm-thread__floor` 改 `grid-template-columns: var(--lemo-thread-aside) minmax(0,1fr)`，作者头 `flex-direction: column` 变竖栏（头像 / 昵称+楼主 / 时间 / 楼号 竖排居中），楼号撤掉 `margin-left:auto`；整页 `.lm-page--thread { max-width: 720px }`。
+- **`posts/[id]/page.tsx`**：正文 / 图片 / 标签 / 互动条 / 管理入口 / 关联型号全部搬进 `<article class="lm-thread__floor">`，作为 **children 交给 ThreadSection**，与回复楼同构；页头只剩「板块+广告标识」与标题。顺手收掉四处内联静态值：标题 `fontSize:21 / fontWeight:800`（都不在阶格）→ `--lemo-fs-h1` + 700；标签行 `gap:6` → `.lm-thread__tags` 走 `space-2`；正文 `lineHeight:1.8` 内联 → `.lm-thread__bodytext`；`lm-page lm-col` + `gap:16` → `.lm-page--thread`。作者名那层 `span[style] + Link[color:inherit]` 也换成 `.lm-thread__author`，成链与降级两分支从此同一条样式。
+- **`ThreadSection.tsx`**：加 `children` 槽（主楼），根节点从 `<section class="lm-thread">` 改成双层 `.lm-thread-wrap > section.lm-thread`；楼层内容收进 `.lm-thread__main`。**楼号逻辑一行未动**——回复楼仍 `index+2`，因为第 1 楼现在由主楼显式占用，语义与改前一致。
+
+### 三、✅ 实测（两端各验，桌面端用 §2.27 的同源 iframe 法）
+
+- **移动 430px 真视口**：楼层 `[1楼, 2楼, 3楼]`（p30）/ `[1楼…4楼]`（p1）= 主楼并进成 1 楼生效；面板 `rgb(255,255,255)` + 12px 圆角 + `padding-left:12px`；`.lm-thread__floor` computed `display:flex`、作者头 `flex-direction:row`（**桌面结构没串到移动端**）；标题 23px/700；页宽 415 未受 720 约束；横向溢出 **0px**；楼层头像 2px 外扩热区仍命中链接本身（AvatarLink 的 44 契约没被重排弄坏）。
+- **桌面 1280px（同源 iframe，`innerWidth=1280` → 媒体查询真激活）**：`.lm-thread__floor` computed `display:grid`、`grid-template-columns: 128px 510.67px`；作者头 `column` + `align-items:center`、实测宽 **128px**、头像在竖栏内居中（偏差 <3px）；楼号归位左栏（距面板左缘 71px）；整页 **720px** 居中，面板 688、吸底回复栏 720，**三者中线差 0px**（改前是"正文 1160 宽、回复框 720 居中"两套宽度打架）；关联型号卡 511px 恰等内容列宽、不出格；横向溢出 **0px**。
+- **分隔线逐条 computed 断言**：`borderTopWidth = [0px, 0.667px, 0.667px]`（1 楼贴面板上边不再叠线，回复楼之间各一条）+ 工具条自带一条。**这里第一次写错**：用 `.lm-thread__floor + .lm-thread__floor` 时回复区第一条实测 **0px**——主楼与 2 楼之间隔着工具条，相邻兄弟选择器失配 → 改「全给 border-top + `:first-child` 摘掉」（坑档 §2.28）。
+- **只看楼主在桌面竖栏下实测可用**：点工具条 chip，楼层 3 → 1（只剩 1 楼）、楼号数组回到 `["1楼"]`；主楼属楼主，过滤后保留，符合贴吧语义。
+- **楼中楼右列落位**：夹具库没有子回复（23 条 seed 评论 `parentId` 全空），于是在探针 iframe 内按同一套 class 注入一个 `.lm-thread__sub` 测几何：`left` 与 `.lm-thread__main` 完全相同（偏移 0px）、宽 511 = 内容列宽 → 楼中楼整体待在右列不越栏。**注入节点验完已 remove，夹具数据一条未动。**
+- `npx tsc --noEmit` 0 错、`npm run build` 通过（`/posts/[id]` 9.58 kB，与改前 9.59 kB 持平，没塞新依赖）。
+
+### 四、明确出范围 / 待他点头
+
+- **移动端刻意没动**（他选的就是"只做桌面贴吧 PC 结构"）：作者头仍是横排行式，这本身也是贴吧 App 自己的形态。
+- **观感未经真宽屏目视**：§2.27 的 iframe 法只证明结构与几何，宽屏下竖栏够不够宽、留白舒不舒服要他在 ≥960 窗口看一眼；`--lemo-thread-aside` / `--lemo-thread-w` 都是单点 Token，一句话就能调。
+- 贴吧有而本次**没做**：楼层分页 / 楼层电梯 / 作者等级与发帖数 / 全部楼层引用。楼层电梯与"下一页"要先有服务端楼号分页（当前回复是一次性全量拉取），属另起一批。
+- **详情页「本帖关联的可预拼装型号」这张卡 = 演示残留，经他定调原样留着**（复核本批时发现，不是本批引入）：
+  - 出处：卡片文字在 **Initial commit `30a54a7`**，取数函数 `getBuildModelDetail` 在 `32a549d`（v0.2.0）。本批只把它从页面散装区搬进 1 楼内容列，`src/lib/` 一行未改。
+  - 数据源是前端 mock 常量 `mockBuildModels`（`findBuildModel`），**不是**后端 `owned_models` 集合；格子看着像图其实是 `cover:{gradient:["#1e3a8a","#60a5fa"],emoji:"🤖"}` 的**无图兜底**（`.lm-cover` 弱网不破图契约），LM-01 压根没有 `photo` 字段。
+  - 关键事实：**发布页没有关联型号的入口**（`grep linkedModel src/app/publish/page.tsx` 为空），序列化通道虽有（`core.ts:539` 白名单带 `linkedModelId`）但没人能填 → **真实用户发的帖永远不会出现这张卡，只有 mock 种子帖会亮**。
+  - 他的裁定原话「留着演示就够了」= **不摘、不接真**。将来再看到"这张卡是不是 bug"，这条是终点，别重复排查；真要接真属 §四 11 站 checklist 级（types→schemas→formSchemas→发布页控件→迁移→mock 同步），另起一批。
+- 贴吧化本批**未提交未发版**。
+
 ## 已发布（2026-10-24 · `874346c`）—— Turnstile 只留注册一处 + 修「显示已通过却注册不了」
 
 > 缘起：他两条指令——「Cloudflare 人机验证只要注册页面有就可以了，其他的删了」+「现在用户注册时下方显示已经通过人机验证，但是却无法注册，点击注册会弹请通过人机验证，解决一下」。

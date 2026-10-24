@@ -1,35 +1,131 @@
 /**
  * ============================================================
- * 乐模 LEMO —— 帖子详情页楼层化（批次9 贴吧对齐）
- * 楼层卡片 / 楼中楼折叠 / 楼主徽章 / 楼层号 / 吸底快速回复栏。
- * 视觉沿用 LEMO tokens（不抄贴吧蓝色皮肤）；结构语义向贴吧看齐。
+ * 乐模 LEMO —— 帖子详情页楼层化（批次9 贴吧化；2026-10-24 贴吧 PC 结构收口）
+ *
+ * 一、楼层容器：整条帖子流是**一叠白面板**，楼层通栏排在里面、彼此只隔一条分隔线
+ *   （旧形态是每楼各套一张圆角小卡，卡间留 10px 灰缝 → 楼层多时读起来是"一叠卡片"
+ *   而不是"一条帖子"，这正是要向贴吧收掉的部分）。
+ * 二、两端两套语言（守 skill 的 960 主开关，不做一套布局硬适配）：
+ *   - 移动 <960：作者头保持**横排行式**（头像在左 / 昵称与时间在右 / 楼号靠右），
+ *     贴吧 App 本身也是这个形态，紧凑且不动既有热区契约。
+ *   - 桌面 ≥960：作者头转成**左侧 128px 竖栏**（头像/昵称/楼主/时间/楼号竖排），
+ *     右列放正文，整条流锁在 --lemo-thread-w 阅读列里（与吸底回复栏同宽）。
+ * 三、主楼（正文+图片）= 显式 1 楼，由 `posts/[id]/page.tsx` 作为 children 交进
+ *   ThreadSection 渲染；回复楼仍从 2 起（`floorNo` 的 `i+2` 语义不变）。
  * 聚合位置：components.css 插 admin.css 之后、feed-desktop.css 之前
- *   （桌面覆盖段必须最后；本段 ≥960px 规则自带媒体查询不依赖覆盖段）。
+ *   （桌面覆盖段必须最后；本段 ≥960 规则自带媒体查询不依赖覆盖段）。
  * ============================================================
  */
+
+/* 帖子流外层：面板 + 吸底栏留白 的纵排容器 */
+.lm-thread-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 面板（一叠白，内部分隔线） ---------- */
 
 .lm-thread {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  padding: 0 var(--lemo-space-3);
+}
+
+/* 「全部回复 N」+「只看楼主」工具条：主楼与回复区之间的那道分隔线 */
+.lm-thread__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) 0;
+  border-top: 1px solid var(--lemo-border);
 }
 
 /* ---------- 楼层 ---------- */
 
 .lm-thread__floor {
-  background: var(--lemo-surface);
-  border: 1px solid var(--lemo-border);
-  border-radius: 12px;
-  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3) 0;
+  border-top: 1px solid var(--lemo-border);
 }
 
+/* 主楼是面板的第一个孩子 → 它上面就是面板上边框，不再叠一条线。
+   注意这里**不能**用 `.lm-thread__floor + .lm-thread__floor`：主楼与回复楼之间隔着
+   `.lm-thread__bar` 工具条，相邻兄弟选择器选不到"工具条后面的第一个楼"，实测那条分隔线
+   会整条消失（computed borderTopWidth=0），楼层看着黏成一块 */
+.lm-thread__floor:first-child {
+  border-top: none;
+}
+
+/* 作者头：移动端横排，桌面端转竖栏（见文件末尾 ≥960 段） */
 .lm-thread__head {
   display: flex;
-  gap: 10px;
+  gap: var(--lemo-space-3);
   align-items: flex-start;
+}
+
+/* 昵称 + 时间那一竖列。横排时要 flex:1 吃满剩余宽度（名字长要省略号），
+   竖栏里改成随内容收缩并居中（桌面段覆盖） */
+.lm-thread__author-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.lm-thread__namerow {
+  display: flex;
+  gap: var(--lemo-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* 内容列：移动端是作者头下面的一竖排，桌面端是右列 */
+.lm-thread__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+
+/* 主楼标签行（原内联 gap:6 不在间距阶格上，收进类里走 space-2） */
+.lm-thread__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+
+/* ---------- 页头（板块标识 + 标题）与详情页阅读列 ---------- */
+
+/* 详情页整页纵排：标题与帖子流面板之间统一走 space-4；
+   ≥960 的宽度约束见文件末尾桌面段（components.css 在 globals.css 之后导入，
+   所以这条同名类的覆盖关系成立） */
+.lm-page--thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+}
+
+/* 帖子标题（贴吧语义：标题在楼层流之上）。收进类里走 --lemo-fs-h1，
+   替代原来写死的 fontSize:21 / fontWeight:800（都不在字号阶格上） */
+.lm-thread__title {
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* 主楼正文（比回复楼的 .lm-thread__text 松一档行距，长文读起来不压） */
+.lm-thread__bodytext {
+  font-size: var(--lemo-fs-body);
+  line-height: 1.8;
+  color: var(--lemo-text);
+  word-break: break-word;
 }
 
 /* 头像的圆形/尺寸/44px 热区统一在 media.css 的 .lm-avatar（AvatarLink 组件），
@@ -52,7 +148,7 @@ a.lm-thread__author:hover {
   color: var(--lemo-primary);
 }
 
-/* 楼层号（右上角弱化；楼主帖隐含 1 楼，楼层从 2 起） */
+/* 楼层号（移动端靠右弱化；主楼是显式 1 楼，回复楼从 2 起） */
 .lm-thread__no {
   flex: none;
   margin-left: auto;
@@ -69,7 +165,7 @@ a.lm-thread__author:hover {
 
 .lm-thread__actions {
   display: flex;
-  gap: 12px;
+  gap: var(--lemo-space-3);
 }
 
 .lm-thread__actions button,
@@ -83,8 +179,8 @@ a.lm-thread__author:hover {
   padding: 2px 6px;
 }
 /* 触控热区（§09 ≥44）：楼层操作实测 36×23 —— 全应用最小可点目标。
-   视觉不动，伪元素上下各扩 11px（落在楼层卡 12px 内边距里，不外溢不被裁）、
-   左右各扩 4px（行内 gap 12px/10px，相邻按钮热区不相交）。 */
+   视觉不动，伪元素上下各扩 11px（落在楼层内边距里，不外溢不被裁）、
+   左右各扩 4px（行内 gap 12px，相邻按钮热区不相交）。 */
 .lm-thread__actions button::before,
 .lm-thread__submeta button::before {
   content: "";
@@ -102,16 +198,16 @@ a.lm-thread__author:hover {
 .lm-thread__sub {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--lemo-space-2);
   background: var(--lemo-bg);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: var(--lemo-radius-sm);
+  padding: var(--lemo-space-2) var(--lemo-space-3);
 }
 
 .lm-thread__subitem {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--lemo-space-1);
 }
 
 .lm-thread__subtext {
@@ -123,7 +219,7 @@ a.lm-thread__author:hover {
 
 .lm-thread__submeta {
   display: flex;
-  gap: 10px;
+  gap: var(--lemo-space-2);
   align-items: center;
 }
 
@@ -137,7 +233,7 @@ a.lm-thread__author:hover {
   padding: 2px 0;
 }
 
-/* 吸底栏遮挡补偿（内容末尾留白） */
+/* 吸底栏遮挡补偿（内容末尾留白）：放在面板**之外**，否则白面板尾部会挂一条 84px 空带 */
 .lm-thread__spacer {
   height: 84px;
 }
@@ -217,15 +313,61 @@ a.lm-thread__author:hover {
   padding: 4px 0;
 }
 
-/* 桌面 ≥960px：限宽居中（与详情页阅读宽度对齐） */
+/* ============================================================
+   桌面 ≥960px —— 贴吧 PC 双栏 + 单一阅读列
+   （960 是本工程唯一语言开关，不自创新断点；720 与吸底回复栏同源一个 Token）
+   ============================================================ */
 @media (min-width: 960px) {
+  /* 详情页整页锁进阅读列：标题、面板、吸底回复栏同一个宽度与中线，
+     不再出现"正文 1160 宽、回复框 720 居中"两套宽度打架 */
+  .lm-page--thread {
+    max-width: var(--lemo-thread-w);
+  }
+
+  .lm-thread {
+    padding: 0 var(--lemo-space-4);
+  }
+
+  /* 楼层改成两列：左作者栏固定宽，右内容列吃掉剩余（minmax(0,1fr) 防长词撑破） */
+  .lm-thread__floor {
+    display: grid;
+    grid-template-columns: var(--lemo-thread-aside) minmax(0, 1fr);
+    gap: var(--lemo-space-4);
+    align-items: start;
+    padding: var(--lemo-space-4) 0;
+  }
+
+  /* 作者头横排 → 竖栏 */
+  .lm-thread__head {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--lemo-space-2);
+    text-align: center;
+  }
+
+  .lm-thread__author-col {
+    flex: none;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .lm-thread__namerow {
+    justify-content: center;
+  }
+
+  /* 竖栏里楼号不再靠 margin-left:auto 顶右（顶右在 column 下等于顶到底部外边） */
+  .lm-thread__no {
+    margin-left: 0;
+  }
+
+  /* 操作行贴内容列左缘，楼中楼仍占满右列 */
   .lm-qreply {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    width: 720px;
+    width: var(--lemo-thread-w);
     border: 1px solid var(--lemo-border);
     border-bottom: none;
-    border-radius: 12px 12px 0 0;
+    border-radius: var(--lemo-radius-card) var(--lemo-radius-card) 0 0;
   }
 }
