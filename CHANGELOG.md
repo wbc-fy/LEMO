@@ -1,6 +1,6 @@
 # 乐模 LEMO · 成果日志
 
-## 待发布 —— 帖子详情页贴吧化（桌面左作者栏 + 主楼并 1 楼 + 通栏分隔线）
+## 已发布（2026-10-24 · `bcd1835`）—— 帖子详情页贴吧化（桌面左作者栏 + 主楼并 1 楼 + 通栏分隔线）
 
 > 缘起：他一句「改一下帖子内部的前端布局，向贴吧看齐」。范围经 AskUserQuestion 三连定为：**只做桌面贴吧 PC 结构**（移动端保持行式）、**主楼并进第一个楼层容器当显式 1 楼**、**楼层容器改通栏 + 分隔线**。
 
@@ -35,7 +35,16 @@
   - 数据源是前端 mock 常量 `mockBuildModels`（`findBuildModel`），**不是**后端 `owned_models` 集合；格子看着像图其实是 `cover:{gradient:["#1e3a8a","#60a5fa"],emoji:"🤖"}` 的**无图兜底**（`.lm-cover` 弱网不破图契约），LM-01 压根没有 `photo` 字段。
   - 关键事实：**发布页没有关联型号的入口**（`grep linkedModel src/app/publish/page.tsx` 为空），序列化通道虽有（`core.ts:539` 白名单带 `linkedModelId`）但没人能填 → **真实用户发的帖永远不会出现这张卡，只有 mock 种子帖会亮**。
   - 他的裁定原话「留着演示就够了」= **不摘、不接真**。将来再看到"这张卡是不是 bug"，这条是终点，别重复排查；真要接真属 §四 11 站 checklist 级（types→schemas→formSchemas→发布页控件→迁移→mock 同步），另起一批。
-- 贴吧化本批**未提交未发版**。
+- 本批已上线（见下节）。
+
+### 五、🚀 上线（`bcd1835`，deploy v3 镜像外运）与生产复核
+
+- **发版前置插曲**：本机 Docker Desktop 没在跑 → deploy 预检直接 `✗ 本地 Docker 守护进程未运行` 拦住（这也顺手解释了 `:8090` 夹具库为何掉了：daemon 停着，不是容器被删）。启动后 `lemoprobe-pocketbase` 按 restart 策略自己回来了，夹具卷没丢、health 200。
+- **链路**：`41c3af9..bcd1835` push → `npm run deploy -- --host root@<IP>` → `DEPLOY_EXIT=0`；远端 `git HEAD=bcd1835`、web `✓ Ready in 336ms`、`✓ 14 个业务集合齐备`；三查 **web ✓**、**pocketbase ✗→脚本自愈 ✓**（§八.42 旧镜像假象第五次复发，`--force-recreate` 复核通过）。
+- **产物层（CSS 是这批的唯一真相）**：线上 `/_next/static/css/dccf2d343b385a24.css` 命中 `.lm-page--thread`×2、`--lemo-thread-aside`×2、`.lm-thread__bar`×2、`.lm-thread__floor`×4、`.lm-thread__title`×1，且两条关键规则原文都在：`.lm-thread__floor:first-child{border-top:none}` 与 `grid-template-columns:var(--lemo-thread-aside) minmax(0,1fr)` → **移动端基础规则与 ≥960 覆盖层都烧进产物了**。
+- **生产移动端（430 真视口，`/posts/local_mvketohu_3vwnyd`）**：水合 ✓、楼层 `[1楼,2楼,3楼]`、面板 `rgb(255,255,255)` + 0.667px 边框、`.lm-thread__floor` computed `display:flex` 且作者头 `flex-direction:row`（**桌面结构没串到移动端**）、分隔线 `[0px, 0.667px, 0.667px]`、标题 23px/700、页宽 415、横向溢出 **0px**；`<img>` 全部 host=`60.205.4.163:8090` 且 `naturalWidth>0`（192/1080 档）、**破图 0 张**——§八.41 那条消费面契约没被这次重排碰坏。
+- **生产桌面端（同源 iframe 1280）**：`display:grid`、`grid-template-columns: 128px 510.67px`、作者头 `column` 实测宽 **128px** 且头像在竖栏内居中（偏差<3px）、页 **720** / 面板 688、**面板·页面·吸底回复栏三者中线同为 632px**、横向溢出 **0px**。探针 iframe 验完已 remove。
+- **回归**：`/ /login /cabinet /posts /publish /u/suzaku /messages /notifications` 全 200；PB 游客 `posts` list 200（规则求值正常）；web 容器近 6 分钟日志 error/panic 计数 **0**；load 0.05。热态 TTFB 两轮对照改前基线：`/ 0.097–0.146`（基线 0.137）、`/cabinet 0.048`（0.050）、`/posts 0.096–0.102`（0.103）——**无变慢**。**注意**：发版后第一轮 `/` 曾测到 0.189s，是容器刚重建的冷态，按 §2.26 的教训必须补热态轮次再下结论。
 
 ## 已发布（2026-10-24 · `874346c`）—— Turnstile 只留注册一处 + 修「显示已通过却注册不了」
 
