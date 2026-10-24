@@ -1,5 +1,29 @@
 # 乐模 LEMO · 成果日志
 
+## 已发布（2026-10-24）—— 文档漂移收口 + 薄测试层：pb_hooks / 表单契约固化为 `npm test`
+
+> 缘起：会话复盘的三条结论落地——① CLAUDE.md 红线5 膨胀成几千字单条目，违背自身"红线=短摘要"设计；② README 计数漂移三处；③ 项目零测试，探针换来的认知只活在文档里。本批一次收口，**零生产代码改动**（src/ 未触碰）。
+
+### 一、文档漂移修复（四处，全部对齐实测值）
+
+- **CLAUDE.md 红线5 瘦身**：批次4→13 的钩子逐批扩职史、17 集合账本、通知聚合语义、提权探针六连清单，整体迁入 LESSONS §八 新条目**「pb_hooks 职责总表」**（红线5 只留不变量 + 指针）；顺手修正两处口径——例外条款从「moderation 拒绝分支」改为「Request 链拒绝分支」（guard 批次10 起也有拒绝分支）、users 特权回滚集补全 isBanned/bannedUntil/handle。
+- **README**：api 层「十域」→**十一域**（+messages）；pb_hooks「6 脚本」→**7 脚本**（+lifecycle.pb.js 架构块条目）；迁移「34 条」→**43 条**（两处）。
+- **验证闸门升级**（CLAUDE.md + .qoder skill + PARALLEL.md 五处同步）：`tsc → npm test → build → CDP` 四段；PARALLEL.md 同时放开 agent 验证边界——`npm test` 与 tsc 同为无副作用（只读源码，不碰 .next/端口/pb_data），任意 agent 可随时跑。
+- LESSONS §八 新增「pb_hooks 职责总表」：七脚本 × 注册面 × 批次职责一张表 + 集合账本 + 聚合语义 + 探针六连清单 + 机器闸门边界声明（**测试过了 ≠ 探针免跑**，两层覆盖不同失败面）。
+
+### 二、薄测试层（vitest，`npm test` = 8 文件 87 测，~0.7s）
+
+- **JSVM mock harness**（`tests/hooks/_harness.ts`）：读 `backend/pb_hooks/*.pb.js` **真实源文件**在 `node:vm` 沙箱注入 mock 全局（onRecord 系/routerAdd/cronAdd/$app/Record/BadRequestError）执行，捕获注册的 handler 逐个调用——**测的是钩子本体不是复制品**，钩子改动即被感知。mock 语义对齐探针结论：findFirst/byId 查无 throw、newQuery 捕获 SQL 文本与参数（原子 SQL 断言物）、runInTransaction 同 app 回调。
+- **七个钩子全覆盖的关键契约**：铁律④ finally 续链（app 抛错仍 next）；moderation/guard 拒绝分支 throw 不 next（例外条款）；特权/生命周期字段回滚集（含 status 唯一放行 draft→pending 本人重发）；封禁判定在分支链最前 + bannedUntil 字典序到期放行；拉黑双向文案；计数原子 SQL 形状（COALESCE / MAX 封底、fav 不动 likes）；通知聚合 bump / 撤回 / 接收者守卫；楼中楼分流与 @提及 `_m` 后缀 + 邮箱排除；级联删 + 前缀撤回；counters 去重行冲突 → deduped 且**不加计数**（原子性关键分支）；messages 三路由鉴权 + 非当事人 404 反枚举 + **审计闸门**（无举报行 404）；lifecycle 四类转移文案 + removedAt 不可解析跳过不删。
+- **表单层**（`tests/forms/formSchemas.test.ts`）：§3.1 红线机器化（源码禁 `z.preprocess`，回归即红）、price NaN 放行（submit 侧归一化前提）、boxes/price/标题/正文字段边界与文案、handle 正则、密码交叉校验落点。
+- 基建：`vitest.config.mts`（node 环境，仅收 `tests/**`）+ `npm test` / `test:watch` 脚本；测试文件入 tsconfig，tsc 闸门同步覆盖。
+
+### 三、✅ 实测
+
+- `npx tsc --noEmit` 0 错；`npm test` **87/87 全绿**（首跑 83/87，修的三处全是测试自身问题：harness 头注释 `onRecord*/` 意外闭合块注释、handlerOf 需按 tag 消歧 comments/follows 同名注册、fixture mock 覆盖语义）；`npm run build` ✓（22 页，构建前已核 ：3000 无本地监听）。
+- 本批未触生产代码（src/ 零改动），CDP 浏览器验证不适用；真 DB / realtime / 提权探针六连仍走既有探针路径（职责总表尾段已声明边界）。
+- 踩坑已记 LESSONS（`*/` 闭合注释、vitest + CJS 项目配置用 .mts）。
+
 ## 已发布（2026-10-24 · `94f5f96`）—— 全站系统 emoji 退场：封面/头像占位与 UI 图标换成自绘线描
 
 > 缘起：他一句「把前端所有系统自带的图标换成自己生成的简约线性图标」。经 AskUserQuestion 两连定调：**连封面/头像占位美术一起换**（不是只换 UI 图标）+ **文案里的装饰 emoji 去掉，✓ ★ ☆ β ↑↓ ✦ 这类文本符号保留**。

@@ -47,7 +47,7 @@ N=40 并发实测零丢更新）、
 
 - **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
 - **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
-- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、34 条迁移、6 个 pb_hooks 服务端事件脚本
+- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、43 条迁移、7 个 pb_hooks 服务端事件脚本
 - **部署**：Docker Compose 三容器（pocketbase + web + backup）；**已上线公网内测**（阶段1 IP:端口直连，阿里云轻量 2C2G）；rclone sidecar 每日增量推阿里云 OSS 异地备份（30 天恢复窗口）
 
 ## 快速开始
@@ -81,14 +81,15 @@ npm run dev           # 终端2：前端 (:3000)
 
 ```
 backend/
-  pb_migrations/   # ★ schema 唯一真相源（34 条迁移，serve 启动自动应用；加/改字段只写这里）
-  pb_hooks/        # ★ 服务端事件真相源（JSVM，6 脚本）：
+  pb_migrations/   # ★ schema 唯一真相源（43 条迁移，serve 启动自动应用；加/改字段只写这里）
+  pb_hooks/        # ★ 服务端事件真相源（JSVM，7 脚本）：
                    #   interactions.pb.js —— 点赞/收藏计数 ±1（原子 SQL）、通知聚合去重、取消互动撤回通知
                    #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回 + 顶帖计数（原子 SQL）
                    #   counters.pb.js     —— 匿名浏览计数（去重行+自增同事务）+ 每日清理旧行
                    #   moderation.pb.js   —— 敏感词硬拦截 + posts 特权/计数五字段守卫 + 私信拦截 + 封禁写拦截（四职责）
                    #   guard.pb.js        —— users 特权三字段守卫 + handle 回滚 + name/bio 敏感词（三职责）
                    #   messages.pb.js     —— 私信三数据路由（read/hide/admin-context 审计闸门）
+                   #   lifecycle.pb.js    —— 帖子生命周期：状态转移通知作者（kind=system）+ 回收站 30 天到期清理
   setup.mjs        # 数据引导：集合校验 + 演示账号 + 种子归属收敛 + 运营管理员标记（不管 schema）
 ```
 
@@ -105,8 +106,8 @@ backend/
 
 ## 前端数据层（src/lib/api/）
 
-barrel + core 内核 + 十域模块（users / posts / orgs / cabinet / build /
-interactions / notifications / follows / reports / admin），全站唯一取数入口：
+barrel + core 内核 + 十一域模块（users / posts / orgs / cabinet / build /
+interactions / notifications / follows / reports / admin / messages），全站唯一取数入口：
 
 - **读取教义（批次8 修订）**：读 = 远程行（权威，legacyId 映射回前端稳定 id）+
   localStorage 副本（本机副本）；**mock 垫底仅限「离线回落」或「本地演示」**

@@ -562,3 +562,43 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 - **对策（结构性，不是补丁）**：把"发一次 /verify"等同于"这只 token 已废"，**发完立刻重挂控件**（`Turnstile` 加 `resetKey` prop，父组件自增；React `key` 变化 → 卸载重挂 → CF 重新出题 → `onSuccess` 带回新 token）。同时把 token state 清成 `""`，防止"新题还没出、用户已二连点"时把死 token 再发一次（宁可回 400 让人等一下，也别让 CF 记一次复用）。
 - **本地测不出来**：CF 的**公开测试 sitekey** `1x00000000000000000000AA` + 测试 secret `1x0000000000000000000000000000000AA` 是"永远通过"，怎么复用都 200 → 本地只能验"重挂发生没有"（比对两次 `input[name=cf-turnstile-response]` 的 **widget id**），验不了"复用被 CF 拒"。测试密钥不含任何凭据，可以进对话、进脚本、进 commit message；**生产真密钥一律不进对话**（本次核对配的是真 sitekey/secret，判"secret 配错还是链路不通"的那发探针是在服务器上 `awk` 出来直接喂 curl、只回显 error-codes，值不过网络也不过对话）。
+
+### pb_hooks 职责总表（CLAUDE.md 红线5 瘦身的详情落点，2026-10-24）
+
+红线5 曾把批次4→13 的钩子扩职史内联成几千字单条目，违背它自己"红线=短摘要、细节进 LESSONS"的设计——本条是那段的**唯一详情落点**（红线5 只留不变量+指针）。**动任何钩子前按此表定位职责归属与事件占用**：
+
+**七脚本 × 注册面（铁律②：同 (事件,集合tag) 全仓仅一个注册生效）**
+
+| 脚本 | 注册面 | 职责（按批次累积） |
+|---|---|---|
+| interactions.pb.js | Create/Delete AfterSuccess × user_interactions | 批次4：点赞/收藏 posts.likes ±1（P0-3 起原子 SQL，MAX 封底 0）+ 通知聚合去重 + 取消互动撤回通知 |
+| notifier.pb.js | Create/Delete AfterSuccess × comments、Create/Delete AfterSuccess × follows | 批次4 评论/关注通知；批次9 楼层化——顶帖计数先行独立于通知成败（app.save 只走 After 系不触发 Request 系，与 moderation 零互踩）、删楼层级联=遍历子行 app.delete 重入各自撤回减数、lastReplyTime 不回退、通知前缀 `srv_<行id>` 供精确撤回、@提及 `_m<handle>` 后缀行（≤5、邮箱局部串排除） |
+| counters.pb.js | routerAdd POST /api/lemo/posts/view + cron post_views_cleanup(17 3) | 批次4 浏览计数（批次5⑥ 放开匿名）；批次5 post_views 每日清理（只留 2 天窗口）；P0-3 去重行+计数同事务（runInTransaction + raw UPDATE） |
+| moderation.pb.js | Create Request × posts/comments/private_messages、Update Request × posts/comments | 批次6 敏感词硬拦截（title+excerpt+tags / text，toLowerCase 子串）；批次11 敏感词之外 +posts 特权/计数五字段守卫（pinned/essence/likes/views/repliesCount：create 压默认值、update `record.original()` 改值续行静默回滚，admin 判定 e.auth.getBool 实时读 DB=updateRule 放宽 ADMIN 分支的对偶兜底）+生命周期三列守卫（removedAt/modNote 无条件还原；status 只放行作者 draft→pending 一个转移）；批次12 +private_messages 私信拦截（**拉黑双向校验先于敏感词**，文案区分「对方拒收」/「你已将对方加入黑名单」，仅 CreateRequest——私信不可编辑；**PB 给 BadRequestError message 自动补尾点，匹配一律 includes**，§八.36）；批次13 +封禁写拦截（isBanned 未到期 create 一律 400「账号已被封禁」——PB JWT 无状态、authRule 只拦登录/refresh，旧 token API 直写洞的数据面兜底，与前端 BanKickListener realtime 踢出成对偶；判定在分支链**最前**，bannedUntil UTC 字符串字典序到期自动放行，isAdmin/超管豁免，update 不加=backlog） |
+| guard.pb.js | Create/Update Request × users | 批次7 特权字段守卫（改值续行静默回滚）；批次10 三职责——特权守卫之外 +handle 纳入 update 回滚集（D4 不可改，除超管外**含管理员**一律回滚）+name/bio 敏感词**改值才查**（超管/isAdmin 豁免，存量违规词不阻塞无关编辑；头注释「无拒绝分支」已改写为有一个拒绝分支） |
+| messages.pb.js | routerAdd ×3：POST /api/lemo/messages/read、POST /api/lemo/messages/hide、GET /api/lemo/admin/message-context | 批次12 私信三数据路由（updateRule=null 的受限写全走服务端按 e.auth 角色结构性保证）：read 结构性只动"我是接收方"的行；hide 单侧软删、isAdmin/超管双端软删留审计痕；admin 读私信**必须存在关联举报行**=审计闸门 404，操作员不能凭权窥私 |
+| lifecycle.pb.js | Update AfterSuccess × posts + cron removed_posts_purge(41 3) | 帖子生命周期（迁移 1793132800 配套，2026-10-23）：状态转移通知作者（kind="system"，legacyId=`srv_<行id>_<时间戳>`）；回收站 30 天到期硬删（removedAt 不可解析跳过不删） |
+
+（Request 系钩子的拒绝分支 throw 不 next=铁律④唯一例外，§八.20；终端路由 handler return e.json 无需 next。）
+
+**集合账本**：共 **17 业务集合** +users 认证集合——批次5 +orgs/ad_slots/post_views、批次6 +reports/sensitive_words、批次7 +announcements、批次12 +private_messages/user_blocks；setup.mjs 的 REQUIRED_COLLECTIONS 校验清单保持 **14** = 发版日志闸门文案「✓ 14 个业务集合齐备」**不动**（新增集合时不改此数，除非同步改 deploy.mjs 文案）。
+
+**setup.mjs 职责边界**：演示账号 + 种子归属收敛（CMS 内容种子本体在迁移 1792528003；fresh 环境迁移先于账号执行 → u1 归属暂存、setup 第 4 步 PATCH 收敛到 demo 真实 id）+ 运营管理员标记。**禁止再建集合**（红线5）。
+
+**通知聚合语义**：like/fav 按 (ownerId,kind,actorId,postId) 四元组、follow 按 (ownerId,kind,actorId) 三元组聚合去重（命中刷新既有行不新建）；**评论不聚合**（每条文本独立，legacyId=`srv_<评论id>` 前缀匹配精确撤回，提及行再拼 `_m<handle>`）。
+
+**提权探针六连**（改 users 写规则或 guard.pb.js 必跑；前五连=§八.26–28）：
+1. 普通用户自提 isAdmin → 静默回滚（读回 false）
+2. 注册请求自带特权字段 → 压制默认值（false/空）
+3. 自我解封（PATCH isBanned）→ 回滚
+4. 普通 token PATCH official → 回读 false
+5. guest 拉敏感词表 → 200-空（词表不泄露）
+6. 批次10 三步：敏感词改值才查（改 bio 命中 400 / 不改 bio 不拦）+ handle 回滚普通与 admin 双探针 + 注册违规名 400
+
+**机器闸门（本批新增，2026-10-24）**：上述可离线断言的契约——拒绝分支 throw 不 next、特权/生命周期字段回滚集、封禁/拉黑判定与文案、计数原子 SQL 形状（COALESCE/MAX、无 JS 读改写）、finally 续链、私信路由鉴权与审计闸门——已固化为 `npm test`（`tests/hooks/` JSVM mock harness + `tests/forms/` 表单契约；harness 读真实 .pb.js 源文件在 vm 里注入 mock 运行，**不是复制品**）。跑不动的真 DB 行为、realtime 广播、探针六连仍走 CDP/REST 探针——**测试过了 ≠ 探针免跑**，两层覆盖不同的失败面。
+
+### 测试基建两坑（2026-10-24 薄测试层落地时踩，症状都是"整文件 0 测试挂载失败"）
+
+- **块注释里写 `onRecord*/routerAdd` 这种 API 罗列，`*/` 会当场闭合注释**：`_harness.ts` 头注第 6 行的 `onRecord*/routerAdd/cronAdd` 把 `/** … */` 提前终止，余下注释文本变成代码 → oxc `[PARSE_ERROR] Unexpected token` 指向**下一行**的中文注释，报错位置与真凶隔一行、且错误行本身看不出问题（7 个引用 harness 的测试文件整批 0 test）。对策：注释里列举 API 一律用空格分隔（`onRecord 系 / routerAdd`），出现 `xxx*/` 排版先怀疑注释闭合。
+- **vitest 配置在无 `"type": "module"` 的 CJS 项目里用 `.ts` 会告警**（`ESM syntax in a file loaded as CommonJS`，未来 vitest 原生 configLoader 会不兼容）：配置文件命名 `vitest.config.mts` 即强制 ESM 加载，警告消失且行为不变。
+- 顺带一条测试设计经验：**同文件注册同名事件（notifier 的 Create×comments 与 ×follows）时，测试的 handler 查找必须带 tag 消歧**——只按事件名取会拿到第一个注册，follows 测试全程在调 comments handler，失败症状是"断言对不上"而不是"调错了人"，极易误诊为 fixture 问题。

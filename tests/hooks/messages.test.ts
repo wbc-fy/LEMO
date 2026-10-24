@@ -1,0 +1,154 @@
+/**
+ * messages.pb.js 契约测试 —— 私信三数据路由（批次12④）
+ * 断言物：read 结构性只动"我是接收方"的行、hide 按角色置位 + 非当事人 404
+ * 反枚举、admin 上下文的三重闸门（登录→管理员→**审计闸门**）。
+ */
+import { describe, expect, it } from "vitest";
+import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord, type AppMock } from "./_harness";
+
+function call(app: AppMock, path: string, opts: { body?: Record<string, unknown>; query?: Record<string, string>; auth?: MockRecord | null } = {}) {
+  const h = loadHook("messages.pb.js");
+  const route = h.routes.find((r) => r.path === path);
+  if (!route) throw new Error("路由未注册: " + path);
+  return route.fn(makeRouteEvent({ app, auth: opts.auth ?? null, body: opts.body, query: opts.query })) as {
+    status: number;
+    data: Record<string, unknown>;
+  };
+}
+
+const ME = "u_me";
+const PEER = "u_peer";
+
+describe("注册面", () => {
+  it("三条路由：read/hide POST、message-context GET", () => {
+    const h = loadHook("messages.pb.js");
+    expect(h.routes.map((r) => [r.method, r.path])).toEqual([
+      ["POST", "/api/lemo/messages/read"],
+      ["POST", "/api/lemo/messages/hide"],
+      ["GET", "/api/lemo/admin/message-context"],
+    ]);
+  });
+});
+
+describe("① read：未读置位", () => {
+  it("未登录 401 / 缺 peerId 400", () => {
+    expect(call(makeApp(), "/api/lemo/messages/read", { body: { peerId: PEER } }).status).toBe(401);
+    expect(call(makeApp(), "/api/lemo/messages/read", { body: {}, auth: authOf({}, { id: ME }) }).status).toBe(400);
+  });
+
+  it("filter 结构性限定 recipientId=本人 && senderId=对端 && 未读；逐行置 read", () => {
+    const seenFilters: string[] = [];
+    const unread1 = new MockRecord({ id: "m1", data: { recipientId: ME, senderId: PEER, read: false } });
+    const unread2 = new MockRecord({ id: "m2", data: { recipientId: ME, senderId: PEER, read: false } });
+    const app = makeApp({
+      byFilter: (coll, filter) => {
+        if (coll === "private_messages") {
+          seenFilters.push(filter);
+          return [unread1, unread2];
+        }
+        return [];
+      },
+    });
+    const res = call(app, "/api/lemo/messages/read", { body: { peerId: PEER }, auth: authOf({}, { id: ME }) });
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ ok: true, marked: 2 });
+    expect(seenFilters[0]).toContain("recipientId={:me}"); // 只动"我是接收方"的行（我发的行 read 恒 false）
+    expect(unread1.data.read).toBe(true);
+    expect(unread2.data.read).toBe(true);
+    expect(app.saved).toEqual([unread1, unread2]); // save 触发 update 广播 = 红点递减数据源
+  });
+});
+
+describe("② hide：单方隐藏 / 管理员双端软删", () => {
+  const msg = () => new MockRecord({ id: "m9", data: { senderId: PEER, recipientId: ME, read: false } });
+
+  it("未登录 401 / 缺参 400 / 查无 404", () => {
+    expect(call(makeApp(), "/api/lemo/messages/hide", { body: { messageId: "m9" } }).status).toBe(401);
+    expect(call(makeApp(), "/api/lemo/messages/hide", { body: {}, auth: authOf({}, { id: ME }) }).status).toBe(400);
+    expect(call(makeApp(), "/api/lemo/messages/hide", { body: { messageId: "ghost" }, auth: authOf({}, { id: ME }) }).status).toBe(404);
+  });
+
+  it("非当事人 404（与查无同文案，反枚举不泄露存在性）且零写入", () => {
+    const m = msg();
+    const app = makeApp({ byId: (coll, id) => (coll === "private_messages" && id === "m9" ? m : undefined) });
+    const res = call(app, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({}, { id: "u_stranger" }) });
+    expect(res.status).toBe(404);
+    expect(app.saved).toHaveLength(0);
+  });
+
+  it("接收方隐藏 → 只置 deletedForRecipient，不碰 read", () => {
+    const m = msg();
+    const app = makeApp({ byId: (coll, id) => (coll === "private_messages" && id === "m9" ? m : undefined) });
+    const res = call(app, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({}, { id: ME }) });
+    expect(res.status).toBe(200);
+    expect(m.data.deletedForRecipient).toBe(true);
+    expect(m.data.deletedForSender).toBeUndefined();
+    expect(m.data.read).toBe(false); // 隐藏≠已读，语义分离
+  });
+
+  it("发送方隐藏 → 只置 deletedForSender；管理员 → 双端置位（举报处置留审计痕）", () => {
+    const sender = msg();
+    const appS = makeApp({ byId: () => sender });
+    call(appS, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({}, { id: PEER }) });
+    expect(sender.data.deletedForSender).toBe(true);
+    expect(sender.data.deletedForRecipient).toBeUndefined();
+
+    const adminMsg = msg();
+    const appA = makeApp({ byId: () => adminMsg });
+    call(appA, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({ isAdmin: true }, { id: "u_adm" }) });
+    expect(adminMsg.data.deletedForSender).toBe(true);
+    expect(adminMsg.data.deletedForRecipient).toBe(true);
+  });
+});
+
+describe("③ admin/message-context：三重闸门", () => {
+  const target = () => new MockRecord({ id: "m5", data: { senderId: PEER, recipientId: ME, text: "内容", read: false } });
+
+  it("未登录 401 → 普通用户 403", () => {
+    expect(call(makeApp(), "/api/lemo/admin/message-context", { query: { messageId: "m5" } }).status).toBe(401);
+    const res = call(makeApp(), "/api/lemo/admin/message-context", {
+      query: { messageId: "m5" },
+      auth: authOf({}, { id: ME }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("管理员但无关联举报行 → 404（审计闸门：操作员不能凭权窥私）", () => {
+    const app = makeApp({ byId: () => target() });
+    const res = call(app, "/api/lemo/admin/message-context", {
+      query: { messageId: "m5" },
+      auth: authOf({ isAdmin: true }, { id: "u_adm" }),
+    });
+    expect(res.status).toBe(404);
+    expect(res.data.error).toContain("举报");
+  });
+
+  it("缺 messageId 400；有举报 → 200 最小字段形状 + 目标 ±5 窗口", () => {
+    const admin = authOf({ isAdmin: true }, { id: "u_adm" });
+    expect(call(makeApp(), "/api/lemo/admin/message-context", { query: {}, auth: admin }).status).toBe(400);
+
+    const t = target();
+    const rows = Array.from({ length: 12 }, (_, i) =>
+      new MockRecord({ id: "m" + i, data: { senderId: i % 2 ? ME : PEER, recipientId: i % 2 ? PEER : ME, text: "msg" + i, read: true } }),
+    );
+    const report = new MockRecord({ id: "rep1", data: { reason: "spam", detail: "d", reporterId: "u_x", status: "open" } });
+    const app = makeApp({
+      findFirst: (coll) => (coll === "reports" ? report : undefined),
+      byId: (coll, id) => {
+        if (coll === "private_messages" && id === "m5") return t;
+        if (coll === "users") return new MockRecord({ id, data: { handle: "h" + id, name: "n" + id } });
+        return undefined;
+      },
+      byFilter: (coll, filter, sort) => {
+        expect(sort).toBe("created"); // 会话窗口按时间升序
+        return coll === "private_messages" ? rows : [];
+      },
+    });
+    const res = call(app, "/api/lemo/admin/message-context", { query: { messageId: "m5" }, auth: admin });
+    expect(res.status).toBe(200);
+    const ctx = res.data.context as Array<{ id: string }>;
+    expect(ctx.map((m) => m.id)).toEqual(["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"]); // 12 行里目标第 6 → ±5 截 11
+    expect(res.data.target).toMatchObject({ id: "m5", senderId: PEER, recipientId: ME, text: "内容" });
+    expect(res.data.report).toMatchObject({ id: "rep1", reason: "spam", status: "open" });
+  });
+});

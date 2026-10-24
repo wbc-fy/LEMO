@@ -19,7 +19,7 @@
 
 1. **§四 11 站 checklist 是纵贯线**：加一个字段串 types → config → schemas → formSchemas → hook → UI → mock → api → 迁移 → CHANGELOG，全是共享文件。两个 agent 各加一个字段 = 每个文件都撞。→ **加字段类任务永远归主干（阶段1）串行做，不拆给分支 agent。**
 2. **pb_hooks 铁律「同(事件,集合tag)全局仅一个注册」**：两个 agent 都往 `moderation.pb.js`/`guard.pb.js` 塞逻辑，文本能合并、语义上静默丢一个，git 不报错，最难查。→ **backend/pb_hooks 同一文件只允许一个 agent 持有；钩子扩职归主干。**
-3. **红线1 `.next` 互污 + 端口独占**：并行 `npm run build`、或一个 dev 一个 build → chunk 404 假死。:3000/:8090/:9334 均独占资源；backend agent 不能并行 serve 同一个 `pb_data`。→ **build/CDP/serve 全部归主对话收口阶段，agent 只许跑 `npx tsc --noEmit`（无副作用）。**
+3. **红线1 `.next` 互污 + 端口独占**：并行 `npm run build`、或一个 dev 一个 build → chunk 404 假死。:3000/:8090/:9334 均独占资源；backend agent 不能并行 serve 同一个 `pb_data`。→ **build/CDP/serve 全部归主对话收口阶段，agent 只许跑 `npx tsc --noEmit` 与 `npm test`（均无副作用）。**
 4. **LESSONS.md / CHANGELOG.md 是单活文档**：并行追加必冲突。→ **两文档只由主对话写**；agent 把踩坑写进汇报，主对话统一落笔。
 
 **安全切分边界（实证天然不相交）**：
@@ -38,7 +38,7 @@
 | 可写文件白名单 | 明确到路径；**白名单外一律只读** |
 | 接口约定 | 依赖/提供的函数签名、字段名、返回形状（防"局部合理、全局不一致"） |
 | 红线摘要 | 禁 z.preprocess（红线3）· 迁移唯一真相源（红线4/5）· hooks 四铁律（红线5）· 中文注释 · 不 commit |
-| 验证边界 | 只许 `npx tsc --noEmit`；禁 build/dev/serve/CDP（§二.3） |
+| 验证边界 | 只许 `npx tsc --noEmit` 与 `npm test`；禁 build/dev/serve/CDP（§二.3） |
 | 汇报格式 | 改了哪些文件 + 做了哪些决策 + 踩了什么坑 + 需要别人配合什么 |
 
 同时主对话完成**主干识别**：哪些文件是多个分支共同依赖的"根"（types/schemas/config/迁移/pb_hooks），列出来归阶段1。
@@ -58,7 +58,7 @@
 
 1. 读各 agent 汇报，核对实际改动 vs 白名单（`git status --short` / `git diff --stat`）
 2. 裁决冲突：接口不一致、语义重叠（尤其 pb_hooks）、命名分歧
-3. **验证闸门由主对话跑且只跑一遍**（顺序固定）：`npx tsc --noEmit` → `npm run build` → 浏览器 CDP（先体检！）
+3. **验证闸门由主对话跑且只跑一遍**（顺序固定）：`npx tsc --noEmit` → `npm test` → `npm run build` → 浏览器 CDP（先体检！）
 4. LESSONS.md / CHANGELOG.md 由主对话统一补记（agent 汇报里的坑逐条过筛）
 5. 收尾清单照常：杀 headless/临时服务器 → 删 %TEMP% 临时件 → 清 localStorage → `git status --short` 汇报（不主动 commit）
 
@@ -70,7 +70,7 @@
 【接口契约】你消费的：<签名/字段，来自阶段1主干定稿>；你提供的：<签名/字段，谁消费>。
 【项目红线】注释用中文；formSchemas.ts 禁 z.preprocess；schema 改动只写迁移不碰 setup.mjs；
 pb_hooks handler 必须自包含内联 + finally{e.next()}；不 commit。
-【验证边界】只许 npx tsc --noEmit。禁 npm run build / next dev / pb serve / 浏览器自动化 / 杀进程。
+【验证边界】只许 npx tsc --noEmit 与 npm test（vitest run，无副作用）。禁 npm run build / next dev / pb serve / 浏览器自动化 / 杀进程。
 【汇报格式】①改动文件清单 ②关键决策与理由 ③踩坑（供 LESSONS 过筛）④需要主对话或其他分支配合的事项。
 ```
 
@@ -83,6 +83,7 @@ pb_hooks handler 必须自包含内联 + finally{e.next()}；不 commit。
 | :8090（pb serve） | 全局唯一 | 主对话或**单个** backend agent（串行段内） |
 | `backend/pb_data` | serve 实例唯一 | 同上；改钩子必须重启 serve（红线5） |
 | `npx tsc --noEmit` | 无副作用 | 任意 agent 随时 |
+| `npm test`（vitest run，tests/ 只读源码不碰 .next/端口/pb_data） | 无副作用 | 任意 agent 随时 |
 | LESSONS/CHANGELOG/git commit | 单写者 | 主对话 |
 
 ## §六 冲突处理原则
