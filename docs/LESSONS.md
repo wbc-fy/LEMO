@@ -252,6 +252,22 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **权限层边界（实测）**：双实例 `next start`（各起一个端口做同条件 HTTP 对照）**会被分类器拦**，理由是偏离标准闸门且 env 易配错——**别再试**。要 HTTP 级对照就用已上线的旧版本当"改前基线"，或只比磁盘上的预渲染产物（注意无数据的静态壳量不出东西：本例 `cabinet.html` 两版都是 321 标签/0 封面，白测）。
 - **口径提醒**：Next 报的 Size/First Load 是 **gzip 后**；HTML 的 raw 增长要用真实产物字符串 × 数量再单独 gzip，才能得到"传输实际多付多少"（本批首页 raw +31 kB → gzip 仅 +410 B，重复标记压缩比 ~76:1，**只看 raw 会严重高估**）。
 
+### 2.30 省略号文本（nowrap）会把 CSS Grid 的 `1fr` 列挤歪：网格项要 `min-width: 0`（2026-10-24 卡片等宽批）
+- **症状**：`.lm-grid-2col`（`repeat(2, 1fr)`）两列宽度 210/171 不等；卡内标题用 `lm-ellipsis-1`（nowrap）
+- **根因**：grid 项默认 `min-width: auto` → min-content = nowrap 文本的全宽，长文本列把 `1fr` 的"均分"挤成"按最小内容分配"——与 flex 同源的老坑，grid 里更隐蔽（列宽看着"应该"均分）
+- **对策**：`.[grid] > * { min-width: 0 }` 一条规则根治；判据：**grid/flex 子项内含 nowrap/省略号文本时，必须显式 min-width:0**，否则 ellipsis 与等宽列两个目标都会随机坏一个
+
+### 2.31 给网格项外包一层定位容器后，内层卡片不再随行高拉伸（2026-10-24 收藏星标批踩）
+- **症状**：为做"按钮不嵌套在 `<a>` 里"把卡片包进 `<div style="position:relative">`，同行卡片高度 400 里只有 299——网格拉伸的是**外层 div**，内层卡片仍是内容高
+- **根因**：grid/flex 的 stretch 只作用于直接子项；包一层后直接子项变成无样式的 wrapper，内层失去拉伸链
+- **对策**：wrapper 加 `display:flex; flex-direction:column` + 内层 `flex:1`（顺带 `min-width:0`，见 2.30）。**通用判据：凡给网格项包 wrapper（角标/浮层定位需要），必须显式恢复内外拉伸链**，否则"同行等高"静默失效
+
+### 2.32 dev 长 HMR 链后 CSS Module 规则可能陈旧丢失：布局诡异先硬刷新再定性（2026-10-24 实证）
+- **症状**：同一标签页经历 10+ 轮热更新后，`.timeline { flex:1 }` 计算值变 `flex-grow:0`、宽度 129px（= range 默认固有宽）；class 名正常挂在元素上，规则却像不存在
+- **根因**：长链 HMR 的样式注入/替换竞态（陈旧样式表版本残留）；**不是代码问题**——硬刷新后 flexGrow=1、344px 立即恢复
+- **对策**：布局"回退"类症状（规则明明在 CSS 里却不生效）先 `tab.reload()` 硬刷新复核，再动代码；给用户报"看着还是旧样式"时 likewise 让刷新。顺带：验证 DOM 几何时把 `getComputedStyle` 关键值（flexGrow/width）打进断言，截图看不出 129 vs 344 的语义差
+
+
 
 ---
 
@@ -345,6 +361,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 10. **Node on Windows：脚本尾部 `process.exit()` 偶发 libuv 断言崩溃**（批次7 清理脚本踩）：业务输出全部打完、成功标记已 stdout 后，exit 瞬间 `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING) (src\win\async.c)` + exit 127——undici keep-alive socket 等句柄未关时 process.exit 的退出竞态，**数据操作已完成不受影响**。对策：一次性脚本以「stdout 的成功标记」为判据，别只看 exit code；见到该断言先核对输出完整性再决定是否重跑
 11. **远程 `echo >> .env` 追加变量前必须确保前一行有换行**（P0-1 异地备份部署实证）：`echo 'NEW_VAR=val' >> .env` 如果 `.env` 末尾无 `\n`，新变量会和最后一行**挤成一行**（`SUPERUSER_EMAIL=x@x.com SUPERUSER_PASSWORD=y`），PB entrypoint 把整串当邮箱值 → `missing or invalid email address` crash-loop。**对策**：追加前先 `echo '' >> .env`（空行兜底）；或改用 `printf '\nNEW_VAR=val\n' >> .env`。排查手段：`cat -A .env | grep KEY` 看行尾是否 `$`（正常）还是被拼成一行
 12. **Windows 编辑 Linux 服务器 `.env` 引入 CRLF → 容器 env 值带 `\r` → 静默逻辑错**（P0-1 同次部署）：`nano` 在 Linux 上编辑不会引入 `\r`，但如果从 Windows scp 上去或 Git autocrlf 检出则每行末尾有 `\r`。**对策**：服务器 `.env` 只用服务器端 `nano` 编辑，不从 Windows 传；万一引入，`sed -i 's/\r$//' .env` 一键清除
+13. **PowerShell 里裸 `npm` 会命中未签名的 npm.ps1 被执行策略拦下**（2026-10-24 实证）：`powershell -Command "npm run x"` → `无法加载文件 E:\nodejs\npm.ps1 ... 未进行数字签名`。**对策**：PowerShell 内一律用 **`npm.cmd`**。另：ZCode 的系统 shell 是 cmd（无 `tee`/`grep`），长输出落盘用 PowerShell 的 `Tee-Object`，文本检索用 `Select-String`（注意空格分隔多 pattern 是"整个字符串匹配"不是 OR，OR 要传 `-Pattern a,b` 数组）；含中文注释的 .ps1 要 ASCII 注释或确保 UTF-8 BOM，否则 PS5.1 按 ANSI 误读可能吞掉行内容（本会话 `$env:TEMP` 插值被吃成空串即此）
 
 ---
 

@@ -192,6 +192,8 @@ export const storageKeys = {
   cabinetLayout: "lemo.cabinet.layout",
   /** 展柜实体收藏排序偏好（{ key: CabinetSortKey, dir: CabinetSortDir }） */
   cabinetSort: "lemo.cabinet.sort",
+  /** 预拼装型号收藏（星标；首版无后端集合，本机记录） */
+  buildFavorites: "lemo.build.favorites",
   /** 帖子点赞记录（喜欢） */
   likedPosts: "lemo.posts.liked",
   /** 帖子收藏记录（我的收藏） */

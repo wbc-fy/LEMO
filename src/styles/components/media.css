@@ -132,7 +132,14 @@ button.lm-stat::before {
 .lm-grid-2col {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  /* 所有行等高：单行内容差（如带进度条的卡）不再让各行高矮不一 */
+  grid-auto-rows: 1fr;
   gap: var(--lemo-space-3);
+}
+/* 卡片等宽：压掉网格项默认 min-width:auto——省略号文本（lm-ellipsis-* 的 nowrap）
+   会把 min-content 撑大，1fr 列被内容挤得不均分（实测 210/171） */
+.lm-grid-2col > * {
+  min-width: 0;
 }
 /* 平板及以上提升列数 */
 @media (min-width: 768px) {

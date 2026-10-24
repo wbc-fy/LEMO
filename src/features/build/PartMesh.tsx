@@ -110,20 +110,23 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
     const showGateBadge = st.showGates && (installed || overview) && gateDots.length > 0;
     if (gateGroup.current) gateGroup.current.visible = showGateBadge;
 
-    /* --- 可见度 / 飞入进度 / 布局过渡阻尼（三者同构，reducedMotion 直接吸附） --- */
+    /* --- 可见度 / 飞入进度 / 布局过渡 ---
+           离场瞬隐（2026-10-24 用户定版）：回退卸装（含越过的幽灵件、退出总览）
+           不做任何离场动画，目标为隐即直接消失——此前试过"原地消散"淡出，
+           用户明确只要直接消失；出场（0→1）仍保留淡入 + 飞入。 */
     const shown = installed || ghost || overview;
     const appearTarget = shown ? 1 : 0;
     const layoutTarget = overview ? 1 : 0;
-    if (reducedMotion) {
-      appear.current = appearTarget;
-      fly.current = appearTarget;
+    if (reducedMotion || appearTarget === 0) {
+      appear.current = 0;
+      fly.current = 0;
       layoutCur.current = layoutTarget;
     } else {
-      appear.current = THREE.MathUtils.damp(appear.current, appearTarget, 7, dt);
-      fly.current = THREE.MathUtils.damp(fly.current, appearTarget, 6, dt);
+      appear.current = THREE.MathUtils.damp(appear.current, 1, 7, dt);
+      fly.current = THREE.MathUtils.damp(fly.current, 1, 6, dt);
       layoutCur.current = THREE.MathUtils.damp(layoutCur.current, layoutTarget, 5, dt);
-      if (Math.abs(appear.current - appearTarget) < 0.003) appear.current = appearTarget;
-      if (Math.abs(fly.current - appearTarget) < 0.003) fly.current = appearTarget;
+      if (appear.current > 0.997) appear.current = 1;
+      if (fly.current > 0.997) fly.current = 1;
       if (Math.abs(layoutCur.current - layoutTarget) < 0.003) layoutCur.current = layoutTarget;
     }
     const partVisible = appear.current > 0.004;
@@ -178,9 +181,11 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
         m.opacity = reducedMotion ? 0.35 : 0.26 + 0.12 * Math.sin(state.clock.elapsedTime * 3.2);
         m.depthWrite = false;
       } else {
-        m.depthWrite = true;
         m.opacity = Math.min(1, appear.current * 1.6);
         m.transparent = m.opacity < 0.995;
+        /* 飞入淡入的半透明阶段关闭深度写入：透明材质写深度会错误遮挡
+           其余零件（透明 + 深度写入的经典错误）；离场已瞬隐，仅此路径用到 */
+        m.depthWrite = !m.transparent;
       }
       const emissiveTarget = selected ? 0.5 : hovered ? 0.22 : 0;
       m.emissiveIntensity = THREE.MathUtils.damp(m.emissiveIntensity, emissiveTarget, 12, dt);

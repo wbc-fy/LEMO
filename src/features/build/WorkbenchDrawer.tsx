@@ -3,6 +3,8 @@
 /**
  * ============================================================
  * 底部抽屉（规范 §06.2）：板件清单 / 当前步骤 / 工具 / 结构视图
+ * 折叠收口（2026-10-24）：四面板点标签才展开（再点收起）；移动端默认
+ *   全收起（抽屉只剩一行标签），桌面右侧分栏默认展开。
  * ============================================================
  * 2026-10 模块化重构自 Workbench.tsx 拆出，DOM 与文案逐字迁移。
  * 为什么四面板放同一文件：各面板 JSX 均 <45 行且只被本抽屉消费，
@@ -18,7 +20,7 @@
  *     变化），byPart 下按部位边界插分组小标题；
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
  */
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -362,6 +364,23 @@ export default function WorkbenchDrawer({
    * 默认 "steps"——作业中最高频查看的是当前步骤指引 */
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("steps");
 
+  /* 折叠态（移动端空间收口，用户 2026-10-24 要求）：点标签才展开对应面板，
+   * 再点已展开的标签收起；移动端默认全收起（抽屉只剩一行标签 ≈44px，
+   * 视窗收回 42dvh），桌面端（≥1200px 右侧分栏）默认展开保持旧观感。
+   * SSR/首帧恒收起保证水合一致，挂载后按 matchMedia 修正初值 */
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 1200px)").matches) setOpen(true);
+  }, []);
+  const activateTab = (key: DrawerTab) => {
+    if (key === drawerTab) {
+      setOpen((v) => !v); // 点已选中的标签 = 展开/收起切换
+    } else {
+      setDrawerTab(key);
+      setOpen(true); // 切换面板恒为展开（收起态下点任意标签 = 展开该面板）
+    }
+  };
+
   /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
    * StepsPanel 不渲染任何小标题，DOM 与原实现一致） */
   const groupOf =
@@ -384,7 +403,7 @@ export default function WorkbenchDrawer({
 
   return (
     <div className={styles.drawer}>
-      {/* ---- 面板切换 tab 栏 ---- */}
+      {/* ---- 面板切换 tab 栏（兼折叠开关：点选中项展开/收起） ---- */}
       <div className={styles.drawerTabs} role="tablist">
         {DRAWER_TABS.map((t) => (
           <button
@@ -392,16 +411,34 @@ export default function WorkbenchDrawer({
             type="button"
             role="tab"
             aria-selected={drawerTab === t.key}
+            aria-expanded={open && drawerTab === t.key}
             className={cn(styles.drawerTab, drawerTab === t.key && styles.drawerTabActive)}
-            onClick={() => setDrawerTab(t.key)}
+            onClick={() => activateTab(t.key)}
           >
             {t.label}
+            {/* 选中项上的展开/收起方向标（▾ 旋转 -90° 即朝右＝当前收起） */}
+            {drawerTab === t.key ? (
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "inline-block",
+                  marginLeft: 4,
+                  fontSize: 11,
+                  transition: "transform 0.2s ease",
+                  transform: open ? "rotate(0deg)" : "rotate(-90deg)",
+                }}
+              >
+                ▾
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
       {/* 四面板条件挂载：面板均无内部 state，切换即重建与"保持挂载隐藏"渲染等价，
-       * 但条件挂载省去三块隐藏 DOM（移动端抽屉高度敏感） */}
-      <div className={styles.drawerBody}>
+       * 但条件挂载省去三块隐藏 DOM（移动端抽屉高度敏感）；open=false 时整个
+       * drawerBody 不渲染——抽屉收成一行标签 */}
+      {open ? (
+        <div className={styles.drawerBody}>
         {drawerTab === "runners" ? (
           <RunnersPanel
             runners={runners}
@@ -435,7 +472,8 @@ export default function WorkbenchDrawer({
         {drawerTab === "structure" ? (
           <StructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
         ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

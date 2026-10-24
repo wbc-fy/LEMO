@@ -5,7 +5,6 @@
  * 交互组件（onClick/onKeyDown 事件处理器）——必须声明为客户端组件，
  * 否则被服务端组件渲染时事件函数无法跨 RSC 边界序列化。
  * - 同型号多盒：右上角 ×N 合并显示数量（规划 §04.1）
- * - 带制作进度的藏品（旧"制作中"并入堆积中）：显示进度条（不只靠颜色，附百分比文字）
  * - 点击进入详情；长按不承担唯一操作
  */
 import { useState } from "react";
@@ -18,7 +17,6 @@ import { useToast } from "@/components/ui/Toast";
 import { saveVirtualPhotos } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
-import { clamp } from "@/lib/utils";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -32,7 +30,6 @@ interface OwnedModelCardProps {
 
 export default function OwnedModelCard({ model, compact = false, onClick }: OwnedModelCardProps) {
   if (!model) return null;
-  const progress = clamp(model.progress ?? 0, 0, 100);
   return (
     <div
       className="lm-card"
@@ -65,22 +62,6 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
         {!compact ? (
           <div className="lm-col" style={{ gap: 6, marginTop: 6 }}>
             <StatusBadge status={model.status} />
-            {/* 有制作进度的存量藏品显示进度条 + 文字（双重表达） */}
-            {model.progress != null ? (
-              <div>
-                <div
-                  role="progressbar"
-                  aria-valuenow={progress}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="制作进度"
-                  style={{ height: 6, borderRadius: 3, background: "var(--lemo-surface-soft)", overflow: "hidden" }}
-                >
-                  <div style={{ width: `${progress}%`, height: "100%", borderRadius: 3, background: "var(--lemo-warning)" }} />
-                </div>
-                <span className="lm-meta">{progress}%</span>
-              </div>
-            ) : null}
           </div>
         ) : null}
       </div>

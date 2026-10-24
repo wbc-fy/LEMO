@@ -29,7 +29,7 @@ interface ControlBarProps {
   mode: "quick" | "free";
   playing: boolean;
   speed: number;
-  /** 当前步骤标题（时间轴右侧文案）；undefined 时显示空串 */
+  /** 当前步骤标题（时间轴下方独立一行）；undefined 时显示空串 */
   currentStepTitle?: string;
   onGoStep: (index: number) => void;
   onTogglePlay: () => void;
@@ -66,7 +66,9 @@ export default function ControlBar({
 }: ControlBarProps) {
   return (
     <div className={styles.controlBar}>
-      {/* ---- 步骤时间轴：拖动跳转任意已定义步骤，装配状态正确恢复 ---- */}
+      {/* ---- 步骤时间轴：拖动跳转任意已定义步骤，装配状态正确恢复。
+            标题独占滑杆下一行（2026-10-24）：不再同排挤占滑杆长度，
+            滑杆恒定吃满整行，长短不受文字宽度影响 ---- */}
       <div className={styles.progressRow}>
         <span style={{ flex: "none" }}>
           {Math.min(stepIndex + (completed ? 0 : 1), total)}/{total}
@@ -81,10 +83,11 @@ export default function ControlBar({
           aria-label="拼装步骤时间轴"
           onChange={(e) => onGoStep(Number(e.target.value))}
         />
-        <span className="lm-ellipsis-1" style={{ flex: "none", maxWidth: "38vw" }}>
-          {completed ? "已完成" : currentStepTitle ?? ""}
-        </span>
       </div>
+      {/* 步骤标题：恒占一行——空标题也保留行位，步骤切换时控制行不跳动 */}
+      <p className="lm-meta lm-ellipsis-1" style={{ margin: 0, minHeight: 18 }}>
+        {completed ? "已完成" : currentStepTitle ?? ""}
+      </p>
       {/* ---- 播放控制行：模式切换（左） + 步进/播放/速度（右） ---- */}
       <div className={styles.controlsRow}>
         <span className="lm-row" style={{ gap: 6 }}>
