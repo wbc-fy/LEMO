@@ -44,7 +44,7 @@ export default function PostGallery({ covers, photoFull, photoLg }: PostGalleryP
               cover={single && photoLg ? { ...c, url: photoLg } : c}
               ratio="1-1"
               maxHeight={single ? "min(75vh, 640px)" : undefined}
-              emojiSize={44}
+              artSize={44}
               onClick={i === 0 && photoFull ? () => setOpen(true) : undefined}
             />
           </div>

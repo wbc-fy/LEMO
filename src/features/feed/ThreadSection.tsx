@@ -216,7 +216,7 @@ export default function ThreadSection({
                     name={f.authorName}
                     cover={f.authorAvatar}
                     size={32}
-                    emojiSize={15}
+                    artSize={15}
                   />
                   <div className="lm-thread__author-col">
                     <div className="lm-thread__namerow">

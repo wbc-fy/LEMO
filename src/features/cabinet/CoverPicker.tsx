@@ -9,6 +9,7 @@
  *   网格使全部 8 个方案单屏可见、触控目标 ≥40px（移动端不换行）。
  */
 import Cover from "@/components/ui/Cover";
+import { IconCamera } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 
 interface CoverPickerProps {
@@ -44,12 +45,12 @@ export default function CoverPicker({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={customCoverDataUrl} alt="封面照片预览" loading="lazy" decoding="async" style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
           ) : (
-            <Cover cover={presets[coverIndex % presets.length]} ratio="1-1" emojiSize={30} />
+            <Cover cover={presets[coverIndex % presets.length]} ratio="1-1" artSize={30} />
           )}
         </div>
         <div className="lm-col" style={{ gap: 8 }}>
           <label className="lm-btn lm-btn--secondary lm-btn--sm" style={{ cursor: "pointer" }}>
-            📷 从相册选择
+            <IconCamera size={14} strokeWidth={2} /> 从相册选择
             <input
               type="file"
               accept="image/*"
@@ -87,7 +88,7 @@ export default function CoverPicker({
                 background: "none",
               }}
             >
-              <Cover cover={c} ratio="1-1" emojiSize={18} />
+              <Cover cover={c} ratio="1-1" artSize={18} />
             </button>
           ))}
         </div>

@@ -6,6 +6,7 @@
  * 避免 <a> 套 <button> 的非法嵌套，与 FollowButton 同法）。
  */
 import Link from "next/link";
+import { IconLock } from "@/components/ui/Icons";
 
 export default function LoginPrompt({ title = "登录后查看" }: { title?: string }) {
   return (
@@ -13,9 +14,7 @@ export default function LoginPrompt({ title = "登录后查看" }: { title?: str
       className="lm-panel lm-col"
       style={{ gap: 12, padding: 32, alignItems: "center", textAlign: "center" }}
     >
-      <span style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>
-        🔒
-      </span>
+      <IconLock size={40} strokeWidth={1.5} style={{ color: "var(--lemo-text-muted)" }} />
       <h2 style={{ fontSize: 18, fontWeight: 700 }}>{title}</h2>
       <p className="lm-meta">登录或注册，同步你的展柜、笔记与收藏到账号</p>
       <Link

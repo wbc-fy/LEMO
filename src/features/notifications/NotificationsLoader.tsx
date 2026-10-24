@@ -35,7 +35,7 @@ import type { AppNotification, NotificationKind } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
 /** 消息类型 → 角标视觉（自绘线性图标 + 同色系浅底；不只靠颜色区分）
- *  glyph 为 emoji 字形，仅用于无头像时的渐变占位封面（内容型，保留 emoji） */
+ *  glyph 仅作无头像时渐变占位封面的语义键（渲染层查 coverArt 出自绘线描图形） */
 const KIND_META: Record<
   NotificationKind,
   { icon: ReactNode; glyph: string; bg: string; color: string }
@@ -115,7 +115,7 @@ export default function NotificationsLoader() {
                 <Cover
                   cover={n.actorAvatar ?? { gradient: ["#d9d9d9", "#f0f0f0"], emoji: meta.glyph }}
                   height={44}
-                  emojiSize={20}
+                  artSize={20}
                 />
               </span>
               <span

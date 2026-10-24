@@ -125,7 +125,7 @@ export default function BlockList({
               </Button>
             </div>
           ) : null}
-          {field.kind === "banner" ? <Cover cover={field.cover} height={72} emojiSize={26} rounded /> : null}
+          {field.kind === "banner" ? <Cover cover={field.cover} height={72} artSize={26} rounded /> : null}
           {field.kind === "divider" ? <div style={{ height: 1, background: "var(--lemo-border)" }} aria-hidden /> : null}
         </div>
       ))}

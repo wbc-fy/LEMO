@@ -2,11 +2,14 @@
 
 /**
  * 封面组件
- * 首版不依赖外部图片服务：以「渐变底色 + emoji」渲染封面，
+ * 首版不依赖外部图片服务：以「渐变底色 + 中心图形」渲染封面，
  * 保证弱网/离线不破图（规范 §04.2 离线/弱网要求）。
+ * 2026-10-24：中心图形从系统 emoji 字体换成自绘线描（`coverArt.tsx` 按 emoji 语义键
+ * 查 icons/art.tsx 的组件）。**数据里的 `cover.emoji` 字段照旧不动**——它现在只是
+ * 一个语义键，生产行与本机副本都靠它取图，改名等于白走一遍 §四 11 站 + 迁移风险。
  * 批次3④：CoverStyle.url 启用 —— 有真实照片时优先渲染 <img>（objectFit: cover，
  * .lm-cover 已 position:relative + overflow:hidden）；加载失败（服务器不可达/
- * 文件被删）onError 回落渐变+emoji 占位，不破图约定不变。
+ * 文件被删）onError 回落渐变+图形占位，不破图约定不变。
  * 批次13③：img 加 loading="lazy" + decoding="async"（渐变底天然就是加载期占位，
  * 只缺视口外延迟——列表 200 卡全量原图是「页面卡顿」根因之一）；+onClick 透传
  * （灯箱「查看原图」入口，有值时 cursor:zoom-in）。
@@ -16,7 +19,8 @@
  */
 import { useEffect, useState } from "react";
 import type { CoverStyle } from "@/lib/types";
-import { cn, gradientStyle } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { coverArt } from "./coverArt";
 
 type Ratio = "4-5" | "1-1" | "16-9" | "3-4";
 
@@ -26,8 +30,8 @@ interface CoverProps {
   ratio?: Ratio;
   /** 自定义高度（如工作台内横幅），传入后忽略 ratio */
   height?: number | string;
-  /** emoji 字号（px） */
-  emojiSize?: number;
+  /** 中心图形的盒边长（px）。原名 artSize，2026-10-24 图形换线描后改名，语义不变 */
+  artSize?: number;
   className?: string;
   /** 圆角（默认不圆角，由外层卡片裁切） */
   rounded?: boolean;
@@ -45,7 +49,7 @@ export default function Cover({
   cover,
   ratio = "4-5",
   height,
-  emojiSize = 40,
+  artSize = 40,
   className,
   rounded = false,
   fit = "cover",
@@ -53,6 +57,7 @@ export default function Cover({
   onClick,
 }: CoverProps) {
   const url = cover?.url;
+  const { Art, ink, background } = coverArt(cover);
   /* img 可用态：加载失败置 false 回落占位；url 变化（换记录）时重置重试 */
   const [imgOk, setImgOk] = useState(true);
   useEffect(() => setImgOk(true), [url]);
@@ -65,7 +70,12 @@ export default function Cover({
     <div
       className={cn("lm-cover", !height && !mh && `lm-cover--${ratio}`, rounded && "lm-card", className)}
       style={{
-        background: gradientStyle(cover?.gradient),
+        /* 有真实照片在显示 → **容器彻底透明**，letterbox 就是它所在父层的底色
+           （详情页=白面板、卡片内=白卡、页面灰处=灰），不再自己拍一圈颜色；
+           照片缺席或 onError 回落 → 同色系**淡染**底（coverArt 的 coverTint，
+           13%~22% 透明度，页面底色从底下透上来），既保住破图兜底也不违和。
+           连淡染都算不出来（缺色/脏值）时交回 media.css 的 .lm-cover 中性底 */
+        background: showImg ? "transparent" : background,
         ...(height ? { height: typeof height === "number" ? `${height}px` : height } : null),
         ...(mh
           ? {
@@ -81,16 +91,14 @@ export default function Cover({
         ...(onClick ? { cursor: "zoom-in" } : null),
       }}
       role="img"
-      aria-label={
-        showImg ? "封面图片" : cover?.emoji ? `封面 ${cover.emoji}` : "封面占位图"
-      }
+      aria-label={showImg ? "封面图片" : "封面占位图"}
       onClick={onClick}
     >
       {showImg ? (
         /* 真实照片：默认绝对定位铺满容器（容器已 relative + hidden），alt 留空因容器带 aria-label；
            lazy+async 批次13③（视口外不加载、解码不阻塞主线程）。
            批次14 限高变体：静态流内按原始比例自适应（max-width/max-height 双封顶，
-           CSS 约束替换算法保比例），flex 居中 + 渐变底 letterbox */
+           CSS 约束替换算法保比例），flex 居中；四周是容器中性底，不再是彩色占位渐变 */
         <img
           src={url}
           alt=""
@@ -112,9 +120,9 @@ export default function Cover({
           }
         />
       ) : cover?.emoji ? (
-        <span className="lm-cover__emoji" style={{ fontSize: emojiSize }} aria-hidden>
-          {cover.emoji}
-        </span>
+        /* 占位图形：按数据里的语义键查自绘线描（未知键回落 IconSpark，永不留空洞）。
+           描边色按渐变亮度定，浅色底上转墨、深色底上留白，避免"图形看不见" */
+        <Art className="lm-cover__art" size={artSize} style={{ color: ink }} />
       ) : null}
     </div>
   );

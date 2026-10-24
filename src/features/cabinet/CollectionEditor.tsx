@@ -204,7 +204,7 @@ export default function CollectionEditor({
       // 成功：清草稿、重置表单、通知父组件
       draft.clearDraft();
       reset(SET_FORM_DEFAULT);
-      toast.show("收藏集已公开发布 🎉");
+      toast.show("收藏集已公开发布");
       onSaved(set);
       onClose();
     } catch (err) {
@@ -234,7 +234,7 @@ export default function CollectionEditor({
       {snapshot ? (
         /* ---------- 预览模式：与公开页共用渲染器，所见即所得 ---------- */
         <div className="lm-col" style={{ gap: 16 }}>
-          <Cover cover={SET_COVER_PRESETS[snapshot.coverIndex % SET_COVER_PRESETS.length]} ratio="16-9" emojiSize={48} rounded />
+          <Cover cover={SET_COVER_PRESETS[snapshot.coverIndex % SET_COVER_PRESETS.length]} ratio="16-9" artSize={48} rounded />
           <div>
             <h2 style={{ fontSize: 21, fontWeight: 800 }}>{snapshot.title || "（未命名收藏集）"}</h2>
             {snapshot.subtitle ? <p className="lm-muted">{snapshot.subtitle}</p> : null}
@@ -289,7 +289,7 @@ export default function CollectionEditor({
                     background: "none",
                   }}
                 >
-                  <Cover cover={c} ratio="1-1" emojiSize={20} />
+                  <Cover cover={c} ratio="1-1" artSize={20} />
                 </button>
               ))}
             </div>

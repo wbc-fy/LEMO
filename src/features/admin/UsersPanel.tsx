@@ -223,7 +223,7 @@ export default function UsersPanel() {
             {items.map((u) => (
               <li key={u.id} className="lm-card lm-card--pad lm-row" style={{ gap: 12, alignItems: "flex-start" }}>
                 <span style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-hidden>
-                  <Cover cover={u.avatar} height={44} emojiSize={22} />
+                  <Cover cover={u.avatar} height={44} artSize={22} />
                 </span>
                 <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
                   <div className="lm-row lm-row--between" style={{ gap: 8 }}>

@@ -96,3 +96,67 @@ export const IconArrowDown = (p: IconProps) => (
     <path d="m19 12-7 7-7-7" />
   </Svg>
 );
+
+/* ---------- 2026-10-24 自绘图标补全：系统 emoji 退场（播放控制 / 等待 / 成功 / 拼图） ---------- */
+
+/** 播放（替代 ▶ 文本符号，工作台放映条） */
+export const IconPlay = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 5.6 19 12 8 18.4Z" />
+  </Svg>
+);
+
+/** 暂停（替代 ⏸） */
+export const IconPause = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.4 5.4v13.2M14.6 5.4v13.2" />
+  </Svg>
+);
+
+/** 回到上一步（替代 ⏮） */
+export const IconStepBack = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18.6 5.6 8.4 12l10.2 6.4Z" />
+    <path d="M5.4 5v14" />
+  </Svg>
+);
+
+/** 前往下一步（替代 ⏭） */
+export const IconStepForward = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.4 5.6 15.6 12 5.4 18.4Z" />
+    <path d="M18.6 5v14" />
+  </Svg>
+);
+
+/** 快进 / 跳过至结尾（替代 ⏩） */
+export const IconFastForward = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.4 6.6 11 12l-7.6 5.4Z" />
+    <path d="M12.6 6.6 20.2 12l-7.6 5.4Z" />
+  </Svg>
+);
+
+/** 沙漏（等待态，替代 ⏳） */
+export const IconHourglass = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6.4 3.4h11M6.4 20.6h11" />
+    <path d="M7.6 3.4v3.2c0 1.6 4.4 3.2 4.4 5.4s-4.4 3.8-4.4 5.4v3.2M16.4 3.4v3.2c0 1.6-4.4 3.2-4.4 5.4s4.4 3.8 4.4 5.4v3.2" />
+  </Svg>
+);
+
+/** 成功（圆内勾，替代 ✅；线框版比裸 ✓ 更像一个状态标记） */
+export const IconCheckCircle = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.8" />
+    <path d="m7.8 12.4 2.8 2.8 5.6-6" />
+  </Svg>
+);
+
+/** 拼图块（按部位拼装的语义，替代 🧩） */
+export const IconPuzzle = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.4 8.6h3.2a2.2 2.2 0 1 1 4.2 0h3.6v3.2a2.2 2.2 0 1 1 0 4.2v3.4H4.4Z" />
+    <path d="M15.4 8.6h4.2v4.2" />
+  </Svg>
+);

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
 import { IntegrityBadge } from "@/components/ui/Badges";
-import { IconStar } from "@/components/ui/Icons";
+import { IconPlay, IconStar } from "@/components/ui/Icons";
 import type { BuildModelSummary, BuildSessionState } from "@/lib/types";
 
 interface ModelCardProps {
@@ -30,10 +30,10 @@ export default function ModelCard({ model, session }: ModelCardProps) {
         </span>
         {hasProgress ? (
           <span className="lm-corner-badge lm-corner-badge--right lm-badge lm-badge--warning">
-            ▶ 继续 {progressPct}%
+            <IconPlay size={12} strokeWidth={2} /> 继续 {progressPct}%
           </span>
         ) : null}
-        <Cover cover={model.cover} ratio="4-5" emojiSize={44} />
+        <Cover cover={model.cover} ratio="4-5" artSize={44} />
       </div>
       <div className="lm-card__body lm-col" style={{ gap: 4 }}>
         <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{model.name}</div>

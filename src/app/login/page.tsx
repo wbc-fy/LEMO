@@ -19,6 +19,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import { IconMail, IconWarn } from "@/components/ui/Icons";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { apiConfig } from "@/lib/config";
@@ -385,9 +386,11 @@ function SentView({
 
   return (
     <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
-      <div style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>
-        {verificationSent ? "📬" : "⚠️"}
-      </div>
+      {verificationSent ? (
+        <IconMail size={40} strokeWidth={1.6} style={{ color: "var(--lemo-success)" }} />
+      ) : (
+        <IconWarn size={40} strokeWidth={1.6} style={{ color: "var(--lemo-warning)" }} />
+      )}
       <h2 style={{ fontSize: 18, fontWeight: 700 }}>
         {verificationSent ? "注册成功，请验证邮箱" : "注册成功，但验证邮件发送失败"}
       </h2>

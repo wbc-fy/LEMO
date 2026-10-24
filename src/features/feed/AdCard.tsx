@@ -17,7 +17,7 @@ export default function AdCard({ ad }: { ad: AdSlot }) {
       aria-label={`广告：${ad.title}`}
     >
       <div style={{ flex: "none", width: 88, borderRadius: 12, overflow: "hidden" }}>
-        <Cover cover={ad.cover} ratio="1-1" emojiSize={30} />
+        <Cover cover={ad.cover} ratio="1-1" artSize={30} />
       </div>
       <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <div className="lm-row" style={{ gap: 6 }}>

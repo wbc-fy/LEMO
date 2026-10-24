@@ -17,6 +17,7 @@
  * 定案——改 multiple 会波及，双组件并存；预设数据源 PRESET_COVERS 单一来源防漂移）。
  */
 import Cover from "@/components/ui/Cover";
+import { IconCamera } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 import type { PhotoEntry } from "./usePhotoEditState";
 
@@ -141,14 +142,14 @@ export default function MultiPhotoPicker({
           {/* 无图态：主预览 + 相册入口 + 预设网格（CoverPicker 布局延续） */}
           <div className="lm-row" style={{ gap: 12 }}>
             <div style={{ width: 84, flex: "none", borderRadius: 12, overflow: "hidden" }}>
-              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" emojiSize={30} />
+              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" artSize={30} />
             </div>
             <div className="lm-col" style={{ gap: 8 }}>
               <label
                 className="lm-btn lm-btn--secondary lm-btn--sm"
                 style={{ cursor: busy ? "wait" : "pointer" }}
               >
-                📷 从相册选择（可多选）
+                <IconCamera size={14} strokeWidth={2} /> 从相册选择（可多选）
                 {fileInput}
               </label>
               <span className="lm-meta">或从下方预设渐变中挑一个封面</span>
@@ -164,7 +165,7 @@ export default function MultiPhotoPicker({
                 aria-pressed={presetIndex === i}
                 onClick={() => onSelectPreset(i)}
               >
-                <Cover cover={c} ratio="1-1" emojiSize={18} />
+                <Cover cover={c} ratio="1-1" artSize={18} />
               </button>
             ))}
           </div>

@@ -30,15 +30,15 @@ interface AvatarLinkProps {
   cover?: CoverStyle | null;
   /** 视觉直径 px。热区由 CSS 自动撑到 ≥ --lemo-touch-min，已达标的不外扩 */
   size: number;
-  /** emoji 字号 px。刻意必填：Cover 的默认值是 40，套进 32px 头像会撑破 */
-  emojiSize: number;
+  /** 中心图形盒边长 px。刻意必填：Cover 的默认值是 40，套进 32px 头像会撑破 */
+  artSize: number;
 }
 
-export default function AvatarLink({ handle, name, cover, size, emojiSize }: AvatarLinkProps) {
+export default function AvatarLink({ handle, name, cover, size, artSize }: AvatarLinkProps) {
   /* --avatar-size 是运行时值（每个落点尺寸不同），按守则允许走内联；
      圆形、热区、占位底色等静态规则全在 media.css 的 .lm-avatar */
   const style = { "--avatar-size": `${size}px` } as CSSProperties;
-  const inner = <Cover cover={cover} height={size} emojiSize={emojiSize} />;
+  const inner = <Cover cover={cover} height={size} artSize={artSize} />;
   if (!handle) {
     return (
       <span className="lm-avatar" style={style} aria-hidden>

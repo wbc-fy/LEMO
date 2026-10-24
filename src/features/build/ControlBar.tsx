@@ -9,7 +9,16 @@
  * 不触碰既有断言）；总览是视口态（zustand viewMode），与 quick/free 流程
  * 模式正交——三枚 chip 同排但语义分界，前两枚管播放风格、第三枚管视图。
  */
-import { IconBolt, IconTray, IconWrench } from "@/components/ui/Icons";
+import {
+  IconBolt,
+  IconFastForward,
+  IconPause,
+  IconPlay,
+  IconStepBack,
+  IconStepForward,
+  IconTray,
+  IconWrench,
+} from "@/components/ui/Icons";
 import { cn } from "@/lib/utils";
 import styles from "./workbench.module.css";
 
@@ -104,7 +113,7 @@ export default function ControlBar({
         </span>
         <span className="lm-row" style={{ gap: 6 }}>
           <button type="button" className={styles.ctlBtn} aria-label="上一步" onClick={onPrev} disabled={stepIndex === 0}>
-            ⏮
+            <IconStepBack size={15} strokeWidth={2} />
           </button>
           {mode === "quick" ? (
             <button
@@ -114,7 +123,7 @@ export default function ControlBar({
               onClick={onTogglePlay}
               disabled={completed}
             >
-              {playing ? "⏸" : "▶"}
+              {playing ? <IconPause size={16} strokeWidth={2} /> : <IconPlay size={16} strokeWidth={2} />}
             </button>
           ) : (
             /* 自由模式：主按钮变为"安装"（简化取件/修件交互） */
@@ -129,10 +138,10 @@ export default function ControlBar({
             </button>
           )}
           <button type="button" className={styles.ctlBtn} aria-label="下一步" onClick={onNext} disabled={completed}>
-            ⏭
+            <IconStepForward size={15} strokeWidth={2} />
           </button>
           <button type="button" className={styles.ctlBtn} aria-label="跳过至结尾" onClick={onSkip} disabled={completed}>
-            ⏩
+            <IconFastForward size={15} strokeWidth={2} />
           </button>
           <button type="button" className={styles.ctlChip} onClick={onCycleSpeed} aria-label={`播放速度 ${speed} 倍，点击切换`}>
             {speed}×

@@ -24,7 +24,7 @@ function FollowRow({ u }: { u: User }) {
   const inner = (
     <div className="lm-list-item">
       <span style={{ display: "block", width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-        <Cover cover={u.avatar} height={44} emojiSize={20} />
+        <Cover cover={u.avatar} height={44} artSize={20} />
       </span>
       <span className="lm-list-item__main" style={{ minWidth: 0 }}>
         <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>{u.name}</span>

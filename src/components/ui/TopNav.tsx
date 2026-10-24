@@ -101,7 +101,7 @@ export function TopNavActions() {
       </Link>
       {isLoggedIn && user ? (
         <Link href="/me" className="lm-topnav__avatar" aria-label="我的" style={{ overflow: "hidden" }}>
-          <Cover cover={user.avatar} height={34} emojiSize={16} />
+          <Cover cover={user.avatar} height={34} artSize={16} />
         </Link>
       ) : loggedOut ? (
         <Link href="/login" className="lm-topnav__publish" aria-label="登录">

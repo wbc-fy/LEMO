@@ -1,5 +1,7 @@
 /* ============================================================
-   封面占位（首版不依赖外部图片：渐变底 + emoji，避免弱网破图）
+   封面占位（渐变底 + 自绘线描图形，零网络请求 → 弱网不破图）
+   2026-10-24：中心图形从系统 emoji 字体换成 icons/art.tsx 的矢量图形，
+   渲染逻辑与"emoji 键 → 图形"映射见 src/components/ui/coverArt.tsx
    ============================================================ */
 .lm-cover {
   position: relative;
@@ -9,10 +11,10 @@
   overflow: hidden;
   background: var(--lemo-surface-soft);
 }
-.lm-cover__emoji {
-  font-size: 40px;
-  line-height: 1;
-  filter: saturate(1.1);
+/* 图形本身不缩不弯（flex:none 防被容器挤压变形），描边色由 Cover 按渐变亮度定 */
+.lm-cover__art {
+  display: block;
+  flex: none;
 }
 /* ============================================================
    人物头像（AvatarLink 组件的唯一样式落点）

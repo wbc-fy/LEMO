@@ -19,7 +19,7 @@
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
  */
 import { Fragment, useState } from "react";
-import { IconBurst, IconTrash } from "@/components/ui/Icons";
+import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
@@ -84,7 +84,8 @@ function RunnersPanel({
         onClick={() => onSwitchLayout(layout === "byPart" ? "linear" : "byPart")}
         title="开启后可任选部位先拼，全部部位完成后最后总装"
       >
-        🧩 按部位拼装 {layout === "byPart" ? "开" : "关"}
+        <IconPuzzle size={14} strokeWidth={2} />
+        按部位拼装 {layout === "byPart" ? "开" : "关"}
       </button>
       {layout === "byPart" ? (
         <p className="lm-meta" style={{ margin: "-4px 0 0" }}>
@@ -160,7 +161,8 @@ function RunnersPanel({
                 <span className="lm-badge lm-badge--success">{inFinal ? "拼装中" : "已解锁"}</span>
               ) : (
                 <span className="lm-meta" style={{ color: "var(--lemo-warning)" }}>
-                  🔒 需全部部位完成后进行
+                  <IconLock size={12} strokeWidth={2} />
+                  需全部部位完成后进行
                 </span>
               )}
             </span>
@@ -267,7 +269,7 @@ function ToolsPanel({
         爆炸视图 <span className="lm-meta">{explode ? "开" : "关"}</span>
       </button>
       <button type="button" className={styles.rowItem} onClick={onBackToStart}>
-        <span>↩️</span> 回到起点
+        <IconStepBack size={14} strokeWidth={2} /> 回到起点
       </button>
       {/* 危险色 + 垃圾桶图标：重置会清空全部装配进度，视觉强度须与破坏性匹配 */}
       <button type="button" className={styles.rowItem} style={{ color: "var(--lemo-danger)" }} onClick={onResetProgress}>

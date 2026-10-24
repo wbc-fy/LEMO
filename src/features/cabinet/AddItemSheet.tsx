@@ -204,7 +204,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
         draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show("藏品已入库 🎉");
+        toast.show("藏品已入库");
         onAdded(saved);
         onClose();
       }

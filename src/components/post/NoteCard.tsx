@@ -57,13 +57,13 @@ export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
             <AdBadge label={post.adLabel ?? "广告"} />
           </span>
         ) : null}
-        <Cover cover={cover} ratio={ratio} emojiSize={44} />
+        <Cover cover={cover} ratio={ratio} artSize={44} />
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{post.title}</div>
         <div className="lm-note__author">
           <span className="lm-note__avatar" aria-hidden>
-            <Cover cover={post.authorAvatar} height={18} emojiSize={10} />
+            <Cover cover={post.authorAvatar} height={18} artSize={10} />
           </span>
           <span className="lm-note__name lm-ellipsis-1">{post.authorName}</span>
           <span

@@ -41,7 +41,7 @@ export default async function UserProfilePage({ params }: Props) {
         <section className="lm-panel" style={{ padding: 20, marginBottom: 16 }}>
           <div className="lm-row" style={{ gap: 16, alignItems: "flex-start" }}>
             <div style={{ width: 72, height: 72, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-              <Cover cover={user.avatar} height={72} emojiSize={34} />
+              <Cover cover={user.avatar} height={72} artSize={34} />
             </div>
             <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
               <div className="lm-row" style={{ gap: 6 }}>

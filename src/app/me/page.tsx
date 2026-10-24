@@ -188,7 +188,7 @@ export default function MePage() {
               <div className="lm-row" style={{ gap: 14 }}>
                 {/* 头像点击进编辑资料（批次10 入口修复②；公开主页另有「内容」菜单入口） */}
                 <Link href="/me/edit" style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="编辑资料">
-                  <Cover cover={user.avatar} height={64} emojiSize={30} />
+                  <Cover cover={user.avatar} height={64} artSize={30} />
                 </Link>
                 <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
                   <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>

@@ -78,7 +78,7 @@ export default function CabinetHeader({
         {/* 点头像进 TA 的公开主页：own 模式下就是自己的主页（与 /me 菜单项「我的公开
             主页」同一落点），所以不必按 mode 分支；无 handle 的老账号由 AvatarLink
             自己退回不可点占位 */}
-        <AvatarLink handle={owner.handle} name={owner.name} cover={owner.avatar} size={56} emojiSize={26} />
+        <AvatarLink handle={owner.handle} name={owner.name} cover={owner.avatar} size={56} artSize={26} />
         <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <div className="lm-row" style={{ gap: 6 }}>
             <span style={{ fontSize: 18, fontWeight: 700 }} className="lm-ellipsis-1">{owner.name}</span>

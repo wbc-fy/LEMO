@@ -214,7 +214,7 @@ export default function ChatPane({ userId }: { userId: string }) {
             aria-label={`查看 ${peerName} 的主页`}
           >
             <span style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-hidden>
-              <Cover cover={peer.avatar} height={40} emojiSize={18} />
+              <Cover cover={peer.avatar} height={40} artSize={18} />
             </span>
             <span className="lm-col" style={{ gap: 1, minWidth: 0 }}>
               <b style={{ fontSize: 15 }} className="lm-ellipsis-1">{peerName}</b>

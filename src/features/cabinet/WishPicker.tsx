@@ -133,7 +133,7 @@ export default function WishPicker({ catalogModels, onConfirm, onCancel }: WishP
                   background: "none",
                 }}
               >
-                <Cover cover={c} ratio="1-1" emojiSize={18} />
+                <Cover cover={c} ratio="1-1" artSize={18} />
               </button>
             ))}
           </div>

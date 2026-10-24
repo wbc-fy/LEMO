@@ -14,7 +14,7 @@ export default function OfficialOrgCard({ org }: { org: Organization }) {
   const latest = org.announcements?.[0];
   return (
     <Link href={`/official/${org.slug}`} className="lm-card" aria-label={`进入 ${org.name} 官方主页`}>
-      <Cover cover={org.cover} height={96} emojiSize={36} />
+      <Cover cover={org.cover} height={96} artSize={36} />
       <div className="lm-card__body lm-col" style={{ gap: 6 }}>
         <div className="lm-row--between">
           <span className="lm-card__title lm-ellipsis-1">{org.name}</span>

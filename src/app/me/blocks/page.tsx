@@ -96,7 +96,7 @@ export default function MyBlocksPage() {
                       <div className="lm-list-item" style={{ gap: 12 }}>
                         {/* 头像与下面的名字同一个入口（AvatarLink：有 handle 才成链，
                             查无此人退回不可点占位并自带 aria-hidden） */}
-                        <AvatarLink handle={b.user?.handle} name={name} cover={b.user?.avatar} size={40} emojiSize={18} />
+                        <AvatarLink handle={b.user?.handle} name={name} cover={b.user?.avatar} size={40} artSize={18} />
                         <span className="lm-list-item__main" style={{ minWidth: 0 }}>
                           {b.user?.handle ? (
                             <Link href={`/u/${b.user.handle}`} className="lm-ellipsis-1" style={{ fontSize: 14.5, fontWeight: 600 }}>

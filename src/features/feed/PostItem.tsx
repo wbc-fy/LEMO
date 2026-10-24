@@ -36,7 +36,7 @@ export default function PostItem({ post }: { post: Post }) {
         </div>
         <div className="lm-postrow__meta">
           <span className="lm-postrow__avatar">
-            <Cover cover={post.authorAvatar} height={24} emojiSize={12} />
+            <Cover cover={post.authorAvatar} height={24} artSize={12} />
           </span>
           <span className="lm-ellipsis-1">{post.authorName}</span>
           <span style={{ flex: "none" }}>{timeAgo(post.lastReplyTime)}</span>
@@ -45,7 +45,7 @@ export default function PostItem({ post }: { post: Post }) {
       {/* 首图缩略（图文帖） */}
       {post.covers?.[0] ? (
         <div className="lm-postrow__thumb">
-          <Cover cover={post.covers[0]} ratio="1-1" emojiSize={24} />
+          <Cover cover={post.covers[0]} ratio="1-1" artSize={24} />
         </div>
       ) : null}
       <div className="lm-postrow__nums">

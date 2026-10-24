@@ -6,7 +6,7 @@
  * {APP_URL} 发信时解析自 settings.meta.appURL——setup.mjs 按 env APP_URL 注入）。
  *
  * 流程：读 token → pb confirmVerification → 三态渲染：
- *   checking（确认中）/ ok（✅ 已验证，引导登录；若服务端顺带签发了会话则直接进 /me）
+ *   checking（确认中，沙漏）/ ok（成功圆勾，引导登录；若服务端顺带签发了会话则直接进 /me）
  *   / fail（链接无效或已过期 → 引导登录页重发验证邮件）。
  * token 一次性有效（PB 语义），重复打开已用过的链接落 fail 态属预期。
  * useSearchParams 必须包在 Suspense 边界内（Next 15 客户端页静态渲染约束，publish 页先例）。
@@ -15,6 +15,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/ui/Button";
+import { IconCheckCircle, IconHourglass, IconWarn } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import { pb } from "@/lib/pocketbase";
 
@@ -53,7 +54,7 @@ function VerifyBody() {
   if (state === "checking") {
     return (
       <div className="lm-col" style={{ gap: 12, textAlign: "center" }}>
-        <div style={{ fontSize: 36, lineHeight: 1 }} aria-hidden>⏳</div>
+        <IconHourglass size={36} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
         <p className="lm-meta">正在确认你的邮箱…</p>
       </div>
     );
@@ -62,7 +63,7 @@ function VerifyBody() {
   if (state === "ok") {
     return (
       <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
-        <div style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>✅</div>
+        <IconCheckCircle size={40} strokeWidth={1.6} style={{ color: "var(--lemo-success)" }} />
         <h1 style={{ fontSize: 18, fontWeight: 700 }}>邮箱验证成功</h1>
         <p className="lm-meta" style={{ lineHeight: 1.8 }}>
           {autoLoggedIn
@@ -84,7 +85,7 @@ function VerifyBody() {
 
   return (
     <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
-      <div style={{ fontSize: 40, lineHeight: 1 }} aria-hidden>⚠️</div>
+      <IconWarn size={40} strokeWidth={1.6} style={{ color: "var(--lemo-warning)" }} />
       <h1 style={{ fontSize: 18, fontWeight: 700 }}>链接无效或已过期</h1>
       <p className="lm-meta" style={{ lineHeight: 1.8 }}>
         验证链接是一次性的，可能已被使用或超过有效期。
@@ -107,7 +108,7 @@ export default function VerifyPage() {
           <Suspense
             fallback={
               <div className="lm-col" style={{ gap: 12, textAlign: "center" }}>
-                <div style={{ fontSize: 36, lineHeight: 1 }} aria-hidden>⏳</div>
+                <IconHourglass size={36} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
                 <p className="lm-meta">正在确认你的邮箱…</p>
               </div>
             }

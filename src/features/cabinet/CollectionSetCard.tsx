@@ -15,7 +15,7 @@ export default function CollectionSetCard({ set }: { set: CollectionSet }) {
         {!set.isPublic ? (
           <span className="lm-corner-badge lm-badge lm-badge--neutral">未公开</span>
         ) : null}
-        <Cover cover={set.cover} ratio="4-5" emojiSize={38} />
+        <Cover cover={set.cover} ratio="4-5" artSize={38} />
       </div>
       <div className="lm-card__body">
         <div className="lm-ellipsis-1" style={{ fontSize: 14, fontWeight: 600 }}>

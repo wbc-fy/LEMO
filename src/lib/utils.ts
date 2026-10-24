@@ -128,12 +128,6 @@ export function formatCount(n?: number): string {
   return `${(n / 10_000).toFixed(1)}万`;
 }
 
-/** 生成 CSS 线性渐变背景值（封面占位组件使用） */
-export function gradientStyle(gradient?: [string, string]): string {
-  const [from, to] = gradient ?? ["#e6eaf0", "#f2f5f8"];
-  return `linear-gradient(135deg, ${from} 0%, ${to} 100%)`;
-}
-
 /** 复制文本到剪贴板：兼容旧浏览器，失败返回 false（分享按钮用） */
 export async function copyText(text: string): Promise<boolean> {
   try {

@@ -13,7 +13,7 @@ import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import Sheet from "@/components/ui/Sheet";
 import { StatusBadge, VirtualBadge } from "@/components/ui/Badges";
-import { IconBolt, IconWrench } from "@/components/ui/Icons";
+import { IconBolt, IconGallery, IconWrench } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { saveVirtualPhotos } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
@@ -56,7 +56,7 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
             ×{model.boxes}
           </span>
         ) : null}
-        <Cover cover={model.cover} ratio="1-1" emojiSize={compact ? 26 : 34} />
+        <Cover cover={model.cover} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body" style={{ padding: compact ? "6px 8px" : undefined }}>
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: compact ? 12 : 13, fontWeight: 600 }}>
@@ -144,7 +144,7 @@ export function VirtualCard({
         <span className="lm-corner-badge">
           <VirtualBadge />
         </span>
-        <Cover cover={item.cover} ratio="1-1" emojiSize={compact ? 26 : 34} />
+        <Cover cover={item.cover} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body">
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: 13, fontWeight: 600 }}>
@@ -167,7 +167,7 @@ export function VirtualCard({
             </span>
             {canEdit ? (
               <button type="button" className="lm-btn lm-btn--soft lm-btn--sm" onClick={openManage}>
-                🖼 管理图片{item.photos?.length ? `（${item.photos.length}）` : ""}
+                <IconGallery size={14} strokeWidth={2} /> 管理图片{item.photos?.length ? `（${item.photos.length}）` : ""}
               </button>
             ) : null}
           </div>

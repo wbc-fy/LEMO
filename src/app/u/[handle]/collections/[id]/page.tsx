@@ -46,7 +46,7 @@ export default async function CollectionPage({ params }: Props) {
           <EmptyState icon={<IconLock size={40} strokeWidth={1.5} />} text="这个收藏集尚未公开，仅作者可见" />
         ) : (
           <>
-            <Cover cover={set.cover} ratio="16-9" emojiSize={52} rounded />
+            <Cover cover={set.cover} ratio="16-9" artSize={52} rounded />
             <header className="lm-col" style={{ gap: 4 }}>
               <h1 style={{ fontSize: 22, fontWeight: 800 }}>{set.title}</h1>
               {set.subtitle ? <p className="lm-muted">{set.subtitle}</p> : null}

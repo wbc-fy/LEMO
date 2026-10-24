@@ -74,7 +74,7 @@ export default async function PostPage({ params }: Props) {
                 name={post.authorName}
                 cover={post.authorAvatar}
                 size={40}
-                emojiSize={18}
+                artSize={18}
               />
               <div className="lm-thread__author-col">
                 <div className="lm-thread__namerow">
@@ -137,7 +137,7 @@ export default async function PostPage({ params }: Props) {
                   style={{ gap: 12, padding: 12 }}
                 >
                   <div style={{ width: 64, flex: "none", borderRadius: 10, overflow: "hidden" }}>
-                    <Cover cover={linkedModel.cover} ratio="1-1" emojiSize={26} />
+                    <Cover cover={linkedModel.cover} ratio="1-1" artSize={26} />
                   </div>
                   <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
                     <span className="lm-field__label">本帖关联的可预拼装型号</span>

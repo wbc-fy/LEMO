@@ -23,7 +23,9 @@
 export interface CoverStyle {
   /** 渐变起止色 [起, 止] */
   gradient: [string, string];
-  /** 封面中心展示的 emoji（可选） */
+  /** 封面中心图形语义键（历史原因字段名叫 emoji，值仍是 emoji 字符）。
+   *  2026-10-24 起渲染层按它查自绘线描图形（见 components/ui/coverArt.tsx），
+   *  数据与序列化一概不变 —— 改名要动迁移与全部本机副本，收益为零。 */
   emoji?: string;
   /** 批次3④：真实照片绝对地址（由 PB photo 文件字段 files.getURL 派生）。
    *  Cover 优先渲染 <img>，加载失败回落渐变+emoji 占位（规范 §04.2 不破图）。

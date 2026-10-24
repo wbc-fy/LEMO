@@ -83,7 +83,7 @@ export default function ModelDetailSheet({
         <div className="lm-col" style={{ gap: 12 }}>
           <Cover
             cover={mainCover}
-            emojiSize={52}
+            artSize={52}
             rounded
             maxHeight="min(46vh, 420px)"
             onClick={main ? () => setLightboxOpen(true) : undefined}

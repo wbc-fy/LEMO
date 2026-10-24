@@ -27,7 +27,7 @@ export default function ConversationList({ items }: { items: ConversationCard[] 
               aria-label={`与 ${name} 的私信${c.unread > 0 ? `，${c.unread} 条未读` : ""}`}
             >
               <span className="lm-msg-conv__avatar" aria-hidden>
-                <Cover cover={c.peer?.avatar} height={48} emojiSize={22} />
+                <Cover cover={c.peer?.avatar} height={48} artSize={22} />
               </span>
               <span className="lm-msg-conv__main">
                 <b className="lm-ellipsis-1" style={{ fontSize: 14.5 }}>{name}</b>

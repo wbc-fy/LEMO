@@ -244,6 +244,15 @@
 - **对策（默认就该这么写）**：**全给 `border-top`，再用 `:first-child` 摘掉第一条**（`.x { border-top: 1px solid var(--lemo-border) } .x:first-child { border-top: none }`）。它不依赖"前面是什么节点"，以后往中间插东西也不会破。**通用判据：列表容器允许插入非条目节点时，不要用 `+`/`~` 表达"条目之间"。**
 - **取证方式**：这类"少一条线"用 computed style 逐条断言（把 `borderTopWidth` 收成数组比长度）比看截图可靠——`0.667px`（1px 在 DPR 1.5 下）与 `0px` 是硬差异，而浅灰 `#eee` 的线肉眼在缩略图里很容易看漏。
 
+### 2.29 要 A/B 产物体积就开 HEAD 的 worktree，但 Junction 必须先摘再删（2026-10-24 图标批资源账）
+- **需求**：想给"这批改动到底多重"拿真数字（First Load JS / HTML / DOM 节点），而 `git diff` 与估算都答不了 → 需要 **HEAD 版本与当前版本各构建一次**。
+- **可用做法**：`git worktree add ../<name> HEAD --detach` → 用 **PowerShell `New-Item -ItemType Junction`**（不是符号链接，普通用户无需管理员/开发者模式）把主仓 `node_modules` 挂进 worktree → 各跑一次 `npx next build`（各自的 `.next`，天然不互污）→ 比 `First Load JS` 行与产物字符串。
+- **两个必须守的顺序**：① **删除时先 `cmd /c rmdir <worktree>
+ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反过来的话工具可能顺着链接递归删进**主仓真实的 node_modules**（摘完立刻复查主仓条目数确认没被啃）；② 收尾把主仓 `.next` 整目录删掉再重开 dev，别留"生产构建产物 + dev 混写"的 `.next`（§1.1 那个 chunk 404 假死坑的另一个入口）。
+- **权限层边界（实测）**：双实例 `next start`（各起一个端口做同条件 HTTP 对照）**会被分类器拦**，理由是偏离标准闸门且 env 易配错——**别再试**。要 HTTP 级对照就用已上线的旧版本当"改前基线"，或只比磁盘上的预渲染产物（注意无数据的静态壳量不出东西：本例 `cabinet.html` 两版都是 321 标签/0 封面，白测）。
+- **口径提醒**：Next 报的 Size/First Load 是 **gzip 后**；HTML 的 raw 增长要用真实产物字符串 × 数量再单独 gzip，才能得到"传输实际多付多少"（本批首页 raw +31 kB → gzip 仅 +410 B，重复标记压缩比 ~76:1，**只看 raw 会严重高估**）。
+
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
@@ -346,6 +355,8 @@
 3. `docs/` 是归档设计文档（docx），不回改历史内容；本文档（LESSONS.md）是唯一活文档
 4. 浏览器 profile / 截图等临时敏感数据严禁入库（v0.1.0 曾清理过 2,393 个文件的 edge-profile，教训在前）
 5. 提交需用户明确要求才做；改动清单以 `git status --short` 为准向用户汇报
+6. **视觉换皮不动数据：emoji 字符串降级成"语义键"**（2026-10-24 全站 emoji 退场批立的规）。`cover.emoji` / 成就 `icon` / 机构类型 `icon` 在 PB json 列与浏览器本机副本里都已经存了值，改字段名或改枚举要动 §四 11 站 + 迁移 + 冒副本回写盖掉老值的风险，而这次收益只是"渲染成什么"。**正解 = 数据原样 + 渲染层查表**（`components/ui/coverArt.tsx` 的 `COVER_ART`，查不到回落 `IconSpark`）。判据一句话：**"这条信息是内容还是呈现？"呈现方式的变更绝不该惊动内容契约。**
+7. **把彩色 emoji 换成 `currentColor` 线描时，必须处理底色对比**：emoji 自带颜色所以任何渐变底都看得见；线描继承文字色后，**浅色渐变底上白色描边直接消失**。`coverArtInk()` 按两端色的 sRGB 加权和取均值定白/墨（阈值 150/255）。验收要**两种墨色都真出现**（本批实测首页 73 张全白、展柜 15 张里 1 张墨）——只看到一种，等于亮度分支根本没被执行过。
 
 ---
 

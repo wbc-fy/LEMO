@@ -40,13 +40,13 @@ export default function PostActions({ postId, initialLikes, commentCount, author
 
   const onLike = () => {
     const nowLiked = toggleLike(postId);
-    if (nowLiked) toast.show("已喜欢 ❤ 可在「我的喜欢」中查看", "success");
+    if (nowLiked) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
   };
 
   const onFavorite = () => {
     const nowFav = toggleFavorite(postId);
     toast.show(
-      nowFav ? "已收藏 ★ 可在「我的收藏」中查看" : "已取消收藏",
+      nowFav ? "已收藏，可在「我的收藏」中查看" : "已取消收藏",
       nowFav ? "success" : "info"
     );
   };

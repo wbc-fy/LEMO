@@ -309,7 +309,9 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  color: var(--lemo-text-muted);
+  /* 未选中项：#999 在 12px 小字上太不明显（2026-10-24 他指），提到 #666。
+     与选中项仍靠两层非颜色差区分：字重 500 vs 700 + 图标描边 1.8 vs 2.2（红线：不只靠颜色） */
+  color: var(--lemo-text-secondary);
   font-size: var(--lemo-fs-meta);
   min-height: var(--lemo-touch-min);
 }

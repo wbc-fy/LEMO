@@ -3,7 +3,7 @@
  * 规范 §04.2：纵向模块编排 —— 标题 / 段落 / 藏品组 / 心愿单 / 横幅 / 分隔线
  */
 import Cover from "@/components/ui/Cover";
-import { IconStar } from "@/components/ui/Icons";
+import { IconStar, IconWarn } from "@/components/ui/Icons";
 import OwnedModelCard from "@/features/cabinet/OwnedModelCard";
 import type { CollectionBlock, OwnedModel, WishItem } from "@/lib/types";
 
@@ -17,7 +17,7 @@ function WishCard({ wish }: { wish: WishItem }) {
           <IconStar size={11} strokeWidth={2} />
           心愿
         </span>
-        <Cover cover={wish.cover} ratio="1-1" emojiSize={26} />
+        <Cover cover={wish.cover} ratio="1-1" artSize={26} />
       </div>
       <div className="lm-card__body" style={{ padding: "6px 8px" }}>
         <div className="lm-ellipsis-1" style={{ fontSize: 12, fontWeight: 600 }}>
@@ -83,7 +83,7 @@ export default function CollectionBlocks({ blocks, modelsById }: CollectionBlock
             );
           }
           case "banner":
-            return <Cover key={block.id} cover={block.cover} ratio="16-9" emojiSize={44} rounded />;
+            return <Cover key={block.id} cover={block.cover} ratio="16-9" artSize={44} rounded />;
           case "divider":
             return (
               <div
@@ -106,7 +106,7 @@ export default function CollectionBlocks({ blocks, modelsById }: CollectionBlock
                   ))}
                 </div>
                 {missingCount > 0 ? (
-                  <p className="lm-meta">⚠ {missingCount} 件引用的藏品已被隐藏或删除</p>
+                  <p className="lm-meta lm-row"><IconWarn size={12} strokeWidth={2} /> {missingCount} 件引用的藏品已被隐藏或删除</p>
                 ) : null}
               </div>
             );
