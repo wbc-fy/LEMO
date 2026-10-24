@@ -71,6 +71,11 @@
 - **推论**：本项目里 `no-store` 让 `/` 与 `/posts/[id]` 都是 ƒ（`pocketbase.ts` 的健康探测 `cache:"no-store"` 会把整条路由拉成动态），所以**首页与帖子详情每次都真跑 RSC**；而 `/build` `/cabinet` `/me` `/login` `/admin` 都是 ○，数据全靠客户端挂载后取——延迟归属完全不同，别一概而论
 - **性能对照必须同口径**：localhost 的 177ms 和生产的 689ms **不可比**（RTT ~1ms vs ~55ms），拿它当"加速 3.9 倍"是自我欺骗。跨环境只能比**请求条数**这类结构性指标（本批：路由切换 6 条 count → 0 条）；毫秒数必须同环境新旧对照，或者拿生产旧代码当对照组打同一探针
 
+### 1.11 Windows 脚本 spawn("bash") 会解析到 WSL 壳：传输管道显式找 Git Bash（2026-10-24 发版实证）
+- **症状**：`npm run deploy` 镜像构建/导出全绿，`docker save | gzip | ssh` 传输段炸 `<3>WSL ERROR: execvpe(/bin/bash) failed: No such file or directory`
+- **根因**：deploy.mjs `spawn("bash", ["-c", …])` 在 Windows 走 PATH，首位是 `C:\Windows\System32\bash.exe`（WSL 启动器）；本机 WSL 只有 docker-desktop 发行版、无真 Linux 根，bash 启动即 execvpe 失败。**Git Bash 装在 E:\Git 且不在 PATH**（`where bash` 看不见它，别信 dir 双命令连跑的输出归属）
+- **对策**：deploy.mjs 内置 Git Bash 落地路径候选表（C:\Program Files\Git / E:\Git / D:\Git / scoop）`existsSync` 显式解析；失败时报错打印所用 bash 路径。**判据：凡 Windows 下 spawn("bash") 的脚本都要显式解析宿主**；连带纪律：改部署脚本本身会弄脏工作区，触发外运前置"工作区干净"硬校验——工具修复先 commit 再 deploy，别 stash 绕
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）

@@ -36,6 +36,23 @@
  *     冲突即说明有残留容器，脚本提示 docker compose down）。
  */
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
+/* ---------- bash 解析（镜像外运管道宿主） ----------
+   Windows 上 PATH 里的 bash 常是 WSL 启动器（System32\bash.exe）——无发行版时
+   execvpe(/bin/bash) 直接炸（2026-10-24 实证：本机仅 docker-desktop 发行版）；
+   管道所需 docker/gzip/ssh 由 Git Bash 环境提供，显式找 Git Bash 落地路径。 */
+const GIT_BASH_CANDIDATES = [
+  "C:\\Program Files\\Git\\bin\\bash.exe",
+  "C:\\Program Files (x86)\\Git\\bin\\bash.exe",
+  "E:\\Git\\bin\\bash.exe", /* 本机实际安装位（2026-10-24 实证，不在 PATH） */
+  "D:\\Git\\bin\\bash.exe",
+  `${process.env.USERPROFILE || ""}\\scoop\\apps\\git\\current\\bin\\bash.exe`,
+].filter(Boolean);
+const BASH =
+  process.platform === "win32"
+    ? GIT_BASH_CANDIDATES.find((p) => existsSync(p)) || "bash" /* 回退 PATH（找不到再报，见传输段错误提示） */
+    : "bash";
 
 /* ---------- 参数解析 ---------- */
 const args = process.argv.slice(2);
@@ -167,12 +184,15 @@ if (!INIT && !SERVER_BUILD) {
   console.log(`✓ 本地构建完成（${((Date.now() - tb) / 60000).toFixed(1)}min），gzip -1 过 ssh 传输中…`);
   const ts = Date.now();
   const ship = spawnSync(
-    "bash",
+    BASH,
     ["-c", `docker save lemo-web:latest | gzip -1 | ssh -o BatchMode=yes ${HOST} "gunzip | docker load"`],
     { stdio: "inherit", shell: false },
   );
   if (ship.status !== 0) {
     console.error("✗ 镜像传输或服务器 load 失败");
+    if (process.platform === "win32") {
+      console.error(`· 传输管道宿主 bash = ${BASH}（PATH 里的 bash 若是 WSL 启动器且无发行版会 execvpe 报错；需装 Git for Windows 或把 Git\\bin 加入 PATH）`);
+    }
     process.exit(4);
   }
   console.log(`✓ 镜像已 load 到服务器（${((Date.now() - ts) / 1000).toFixed(0)}s）`);
