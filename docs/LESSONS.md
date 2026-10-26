@@ -373,6 +373,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 12. **Windows 编辑 Linux 服务器 `.env` 引入 CRLF → 容器 env 值带 `\r` → 静默逻辑错**（P0-1 同次部署）：`nano` 在 Linux 上编辑不会引入 `\r`，但如果从 Windows scp 上去或 Git autocrlf 检出则每行末尾有 `\r`。**对策**：服务器 `.env` 只用服务器端 `nano` 编辑，不从 Windows 传；万一引入，`sed -i 's/\r$//' .env` 一键清除
 13. **PowerShell 里裸 `npm` 会命中未签名的 npm.ps1 被执行策略拦下**（2026-10-24 实证）：`powershell -Command "npm run x"` → `无法加载文件 E:\nodejs\npm.ps1 ... 未进行数字签名`。**对策**：PowerShell 内一律用 **`npm.cmd`**。另：ZCode 的系统 shell 是 cmd（无 `tee`/`grep`），长输出落盘用 PowerShell 的 `Tee-Object`，文本检索用 `Select-String`（注意空格分隔多 pattern 是"整个字符串匹配"不是 OR，OR 要传 `-Pattern a,b` 数组）；含中文注释的 .ps1 要 ASCII 注释或确保 UTF-8 BOM，否则 PS5.1 按 ANSI 误读可能吞掉行内容（本会话 `$env:TEMP` 插值被吃成空串即此）
 14. **PowerShell 文本管道会静默毁掉 UTF-8 中文文件（2026-10-25 闸门脚本惨案，§五.13 的进阶形态）**：`Get-Content $f -Raw -replace "`r","" | Set-Content` 处理带中文注释的 .sh，PS5.1 默认按 GBK 读 → 中文多字节序列误读后**把换行吞进"注释行"**，`BASE=http://…` 赋值行并入上一行注释静默消失 → bash 里 `$BASE` 为空，curl 打到裸 `/api/...` 全部 code=000，无任何报错指向真凶。**对策**：① 需要 LF 化的脚本**一开始就写成纯 ASCII**（中文进注释=埋雷）；② 必须处理中文文件时 `Get-Content -Encoding UTF8` / `[IO.File]::ReadAllText(path, UTF8)`；③ bash 脚本排查看 `bash -x` 逐行 trace——`+ BASE=…` 一行缺失立刻现形。**同场加映**：内联 `tr -d '\r'` 经 PS 转义丢反斜杠后变成"删除所有字母 r"（curl→cul、grep→gep、root→oot），§1.7④"临时脚本一律落盘"纪律的又一次血泪实证；Git Bash 的 ssh 不带系统 OpenSSH 密钥（publickey 拒绝）——凭据先用系统 ssh 取好落盘，bash 脚本读文件
+15. **Blender CLI 自动化四连坑（2026-10-25 机甲拆件实录）**：① **本会话 shell 会拆坏复杂命令行**——带 .blend 文件参数 + 含空格引号路径的 blender 命令，进程实际没按预期启动，零输出 + exit 0 的"假成功"（前台模式还有 stdout 全缓冲、超时截杀丢日志的问题）→ 对策：**复杂命令一律包 .bat 文件执行**（bat 里随便写引号），工作文件放无空格目录（如 `E:\bwork\`），长任务跑后台任务防超时；② **GUI/被杀进程的 stdout 不可信** → 脚本内第一行就 open 文件日志、逐行 flush + 完成标记文件，判断成功以标记为准；③ **用户 Blender 挂重型自启动插件**（CharMorph 加载角色库/ARP/terranode，启动 4 分钟+）→ 无关任务一律 `--factory-startup`；④ **后台 `--background` 访问打包贴图的 `.pixels` 会原生崩溃**（无 Python 异常、日志戛然而止）→ 需要贴图颜色判读时改渲染小图用眼睛/视觉模型看，别在 Python 里逐像素采样。另：`--python-exit-code 1` 让 exit code 区分脚本成败（0=成功）；`mesh.separate` 后识别新对象**按对象身份（`o is not src`）记账**，按名字记账会被 Blender 自动复用的 `.001` 名字骗到（同一对象被反复改名成"新零件"）
 
 ---
 
@@ -395,6 +396,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 3. 排查心法：**先问"环境坏了还是代码坏了"**——判据：SSR 正常 + 全部交互死 = 环境层；单一交互死 + 其余正常 = 代码层
 4. 误诊超过两轮就停下来换诊断层级（本次教训：产品层 → 事件层 → 网络层，早两层就是答案）
 5. **REST 测试脚本报 400「缺字段」先自查请求再怀疑服务端**（批次5 实证）：helper 里 `{ headers: {...merged}, ...opt }` 的 spread 顺序让 `opt.headers`（只带 Authorization）**整体覆盖** merged headers → Content-Type 丢失 → PB 不解析 JSON body → 报"缺少 legacyId"，症状酷似钩子 bug。对策：headers 只在一处组装；诡异 400 先打印实际发出的 headers/body
+6. **commit / push / 部署 = 用户明示授权制（红线，2026-10-25 用户立线）**：违规实录——用户前一天说过「部署了」，次日报 UI 小 bug，agent 据此自行推断"修复也该发版"，未问一句就 commit+push+deploy 全程跑完。用户定性：**历史指令不构成后续授权，每次都要单独确认**。对策：改动完成后停在 `git status --short` 汇报（含建议的 commit message 与是否发版），等用户明示再动；唯一例外是用户当轮消息里明确说了 commit/部署
 
 ---
 
