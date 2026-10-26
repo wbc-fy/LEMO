@@ -7,14 +7,15 @@
  */
 import { featureFlags, postCategories, storageKeys } from "../config";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
-import { isServer, pb, sessionHandle } from "../pocketbase";
+import { isServer, pb, persistedUserId, sessionHandle } from "../pocketbase";
 import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
-import type { AdSlot, CoverStyle, Post, PostComment } from "../types";
-import { storageGet, storageSet, uid } from "../utils";
+import type { AdSlot, CoverStyle, ModelPhoto, Post, PostComment, PostDraftSnapshot } from "../types";
+import { storageGet, storageRemove, storageSet, uid } from "../utils";
 import {
+  applyPhotoEdit,
   currentOwnerId,
   demoLocal,
-  derivePhotoUrl,
+  derivePhotoList,
   listRows,
   mergeById,
   mockReturn,
@@ -25,33 +26,64 @@ import {
   rowByLegacyId,
   rk,
   serializeComment,
+  serializeDraftPost,
   serializeNewPost,
   serializePost,
-  uploadPhoto,
+  uploadPhotoMulti,
   withId,
 } from "./core";
-import type { Row } from "./core";
+import type { PhotoEdit, Row } from "./core";
 
-/* ---------- photo → covers[0].url 读取端派生（批次5⑤） ----------
+/* ---------- photo 文件字段 → 图集 + 选中封面派生（批次5⑤ 单图 → 批次14 多图） ----------
    图片唯一真相源 = posts.photo 文件字段（coverSchema 刻意不含 url，序列化剥 url）；
-   读取端从原始行派生绝对地址回填 covers[0].url（Cover 组件 url 优先渲染、
-   onError 回落渐变——owned_models 批次3④ 同款范式）。 */
+   读取端从原始行派生三档图集 photos[]，并把**选中那一张**的 640x0 回填 covers[0].url
+   ——与 owned_models 的 withPhotos 逐字同构（选中键命中→该图 / 缺省→photos[0] /
+   无图→不设 url 落回预设渐变），卡片、详情页、展柜因此只有一套封面语义。 */
 
 /** 照片挂载兜底渐变（covers 为空的纯文字帖传了图时造单元素数组承载 url） */
 const PHOTO_GRADIENT: [string, string] = ["#e6eaf0", "#f2f5f8"];
 
-function withPostPhoto(row: Row, parsed: Post): Post {
-  // 批次13③：列表 640x0 缩略档（迁移 1793046400）；批次14：详情单图大图改吃
-  // 1080x0 详情档 photoLg（640x0 大屏偏糊），「查看原图」仍由 photoFull + Lightbox 承接
-  const url = derivePhotoUrl(row, "640x0");
-  if (!url) return parsed;
-  const covers = parsed.covers.length ? parsed.covers : [{ gradient: PHOTO_GRADIENT }];
+/** covers json 列入库前剥派生 url（serializePost 内联同款规则；选中键 photo 必须留着入库） */
+function coversForStore(covers: CoverStyle[]): CoverStyle[] {
+  return covers.map(({ url: _u, ...c }) => c);
+}
+
+/** 清掉首元素的封面选中键与派生 url（用户改回预设渐变 / 图全删光时的落点） */
+function clearCoverSelection(covers: CoverStyle[]): CoverStyle[] {
+  return covers.map((c, i) => {
+    if (i !== 0) return c;
+    const { url: _u, photo: _p, ...rest } = c;
+    return rest;
+  });
+}
+
+/**
+ * 把「服务端最终图集 + 选中索引」折进 Post：covers[0] 的 photo(入库选中键)与
+ * url(派生) 一并写；photoLg/photoFull 语义收窄为**选中那一张**（多图灯箱另吃 photos[]）。
+ * coverIndex<0 / null 或图集为空 → 不写封面键（预设渐变封面：那是用户意图不是默认值）。
+ */
+function withPhotoSelection(post: Post, photos: ModelPhoto[], coverIndex: number | null): Post {
+  if (!photos.length) return post;
+  const chosen =
+    coverIndex != null && coverIndex >= 0 ? photos[Math.min(coverIndex, photos.length - 1)] : null;
+  if (!chosen) return { ...post, photos };
+  const base = post.covers.length ? post.covers : [{ gradient: PHOTO_GRADIENT }];
   return {
-    ...parsed,
-    covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)),
-    photoFull: derivePhotoUrl(row), // 原图直链（灯箱消费；派生不入库）
-    photoLg: derivePhotoUrl(row, "1080x0"), // 详情档（批次14；派生不入库）
+    ...post,
+    photos,
+    covers: base.map((c, i) => (i === 0 ? { ...c, photo: chosen.filename, url: chosen.url } : c)),
+    photoFull: chosen.urlFull,
+    photoLg: chosen.urlLg,
   };
+}
+
+function withPostPhoto(row: Row, parsed: Post): Post {
+  const photos = derivePhotoList(row);
+  if (!photos.length) return parsed;
+  // 选中键命中优先（covers[0].photo 是入库的用户意图）；未命中/缺省 → 首图
+  const chosenName = typeof parsed.covers?.[0]?.photo === "string" ? parsed.covers[0].photo : "";
+  const idx = photos.findIndex((p) => p.filename === chosenName);
+  return withPhotoSelection(parsed, photos, idx >= 0 ? idx : 0);
 }
 
 /** 行批量解析 + photo 派生（getPosts/getPostsByAuthor/getPostsByIds/getPlazaFeed 共用） */
@@ -610,11 +642,11 @@ export function getVisibleLocalPosts(): Post[] {
 /**
  * 保存一条发布的帖子：本地置顶插入（立即可见），同时写穿服务器
  * （legacyId=客户端 id，两端同 id，首页合并时按 id 去重）。
- * 批次5⑤：可选 photo 随行两步写上传（对齐 addOwnedModel 范式——数据行走 JSON、
- * 文件单独 multipart PATCH）；成功后把派生 url 回填本地副本（离线兜底也能显示
- * 照片）。上传失败静默降级（帖子本体已保存，封面回落预设渐变）。
+ * 图片上传**不在这里**：publishPost 负责 await 上传并把结果折进 finalPost 再落副本
+ * （离线/失败时 File 无处可存，诚实提示由发布页承担）。本函数只做文本行的
+ * 「本地落盘 + 远程写穿」——离线时 remoteBoot 早退，本地副本仍保证演示闭环。
  */
-export function addLocalPost(post: Post, photo?: File | null): boolean {
+export function addLocalPost(post: Post): boolean {
   if (!post?.id) return false;
   const all = getLocalPosts();
   const ok = storageSet(storageKeys.localPosts, [post, ...all]);
@@ -622,14 +654,8 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
     if (!(await remoteBoot())) return;
     try {
       const existing = await rowByLegacyId("posts", post.id);
-      const rowId = existing
-        ? existing.id
-        : (await pb().collection("posts").create<{ id: string }>(serializeNewPost(post))).id;
+      if (!existing) await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
       unmarkLocalPostPending([post.id]); // 远程行已确证存在 → 撤销离线豁免
-      if (photo) {
-        const uploaded = await uploadPhoto("posts", rowId, photo);
-        if (uploaded) patchLocalPostCoverUrl(post.id, uploaded.url);
-      }
     } catch { /* 弱网静默：本地副本仍保证演示闭环 */ }
   })();
   return ok;
@@ -644,53 +670,73 @@ export function addLocalPost(post: Post, photo?: File | null): boolean {
  * - 远程可达但网络级失败（断连/超时，非 HTTP 状态错）→ 回落本地优先 + mode="local"，
  *   UI 提示"暂存本机"（弱网不丢内容，§09.2）。
  * 远程创建成功后仍落一份本地副本：首页流 localPosts 置顶语义不变；写穿按
- * legacyId 找到既有行即跳过创建、photo 不再传，不会重复建/重复上传。
+ * legacyId 找到既有行即跳过创建、照片不再传，不会重复建/重复上传。
+ *
+ * 批次14（多图，迁移 1793400000 posts.photo maxSelect=9）：`photos`=待上传文件数组，
+ * `coverIndex`=选中封面在上传结果里的索引（<0 = 用户选预设渐变当封面，图只进正文）。
+ * 三步写：① JSON 建行 → ② uploadPhotoMulti（同键多 append，P-I4.1 九图一次 200 实证）
+ * → ③ 把 `covers[0].photo`（选中键，入库）剥 url 后 PATCH 回 json 列。
+ * 第③步失败不阻断发布，但**必须如实上报**（coverPersisted=false）——上传与回写都在
+ * 内部 catch 降级，外面看到的仍是 mode="remote"；调用方只有拿返回值才能分辨
+ * 「全成了」和「文字发了、图没上」，否则就会替失败弹成功提示。
+ * ⚠️ 离线/网络级失败回落本地时 File 会丢——mode="local" + photosRequested 让发布页
+ *   **当场诚实告知**，不静默假装存好了。
  */
-export async function publishPost(post: Post, photo?: File | null): Promise<{ mode: "remote" | "local" }> {
+export async function publishPost(
+  post: Post,
+  photos?: File[] | null,
+  coverIndex = 0
+): Promise<{
+  mode: "remote" | "local";
+  /** 用户选了多少张（落本机时一张都不在） */
+  photosRequested: number;
+  /** 服务端实际存下多少张（上传整体失败=0；超上限静默截断时 < requested） */
+  photosUploaded: number;
+  /** 选中封面 filename 是否已写进 covers json 列（无需写= true） */
+  coverPersisted: boolean;
+}> {
+  const files = (photos ?? []).filter((f): f is File => Boolean(f));
   if (!(await remoteBoot())) {
     // 离线回落：服务器查无此行是「还没传上去」而非「已被删除」，先登记豁免，
     // 否则下次首页对账会把用户唯一的一份内容判为失效隐藏掉
     markLocalPostPending(post.id);
-    if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
-    return { mode: "local" };
+    if (!addLocalPost(post)) throw new Error("本机存储失败（隐私模式？），内容未保存");
+    return { mode: "local", photosRequested: files.length, photosUploaded: 0, coverPersisted: false };
   }
   try {
-    const created = await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
+    const created = await pb()
+      .collection("posts")
+      .create<Row & { id: string }>(serializeNewPost(post));
     unmarkLocalPostPending([post.id]); // 远程行已建成 → 撤销可能存在的离线豁免
     let finalPost = post;
-    if (photo) {
-      const uploaded = await uploadPhoto("posts", created.id, photo);
-      if (uploaded) {
-        finalPost = {
-          ...post,
-          covers: post.covers.map((c, i) => (i === 0 ? { ...c, url: uploaded.url } : c)),
-        };
+    let photosUploaded = 0;
+    let coverPersisted = true; // 无选中键要落库时视为已满足
+    if (files.length) {
+      const uploaded = await uploadPhotoMulti("posts", created.id, files);
+      if (uploaded && uploaded.photos.length) {
+        photosUploaded = uploaded.photos.length;
+        finalPost = withPhotoSelection(post, uploaded.photos, coverIndex);
+        if (finalPost.covers?.[0]?.photo) {
+          // 选中键落库（url 是派生值，coversForStore 剥掉）
+          try {
+            await pb()
+              .collection("posts")
+              .update(created.id, { covers: coversForStore(finalPost.covers) }, { requestKey: rk() });
+          } catch { coverPersisted = false; } // 不阻断发布，但调用方要能如实告知
+        }
       }
     }
     addLocalPost(finalPost); // 本地置顶副本（写穿发现既有行即跳过；存储失败可容忍——服务器已是真相源）
-    return { mode: "remote" };
+    return { mode: "remote", photosRequested: files.length, photosUploaded, coverPersisted };
   } catch (err) {
     // HTTP 明确拒绝（敏感词 400 / 规则 403 等）→ 原样上抛
     //（ClientResponseError.message = 服务端中文消息，发布页 catch 直接 toast；表单内容保留）
     if (typeof (err as { status?: number }).status === "number") throw err;
     // 网络级失败 → 回落本地优先，内容不丢（同离线分支：登记豁免防对账误隐藏）
     markLocalPostPending(post.id);
-    if (!addLocalPost(post, photo)) throw new Error("本机存储失败（隐私模式？），内容未保存");
-    return { mode: "local" };
+    if (!addLocalPost(post)) throw new Error("本机存储失败（隐私模式？），内容未保存");
+    return { mode: "local", photosRequested: files.length, photosUploaded: 0, coverPersisted: false };
   }
-}
-
-/** photo 上传成功后回填本地副本 covers[0].url（离线兜底路径也能显示照片） */
-function patchLocalPostCoverUrl(postId: string, url: string): void {
-  const list = getLocalPosts();
-  storageSet(
-    storageKeys.localPosts,
-    list.map((p) => {
-      if (p.id !== postId) return p;
-      const covers = p.covers?.length ? p.covers : [{ gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] }];
-      return { ...p, covers: covers.map((c, i) => (i === 0 ? { ...c, url } : c)) };
-    })
-  );
 }
 
 /* ---------- 帖子编辑 / 删除（批次3：本人帖子的服务端权威操作） ---------- */
@@ -703,17 +749,28 @@ function patchLocalPostCoverUrl(postId: string, url: string): void {
  * 保存（更新）帖子：远程按 legacyId upsert（updateRule authorId=@request.auth.id，
  * 非本人 404 抛错）；成功后本地副本同步 upsert（首页流 dedupe 本地优先，立即反映编辑）。
  * 离线直接抛错——编辑入口本就仅在远程模式渲染，此处是兜底。
- * 批次5⑤：可选 photo 随行上传（替换旧图，PB 单文件字段自动删旧）；成功回填本地
- * 副本 covers[0].url；上传失败静默降级（正文编辑已生效，照片保持原状）。
- * clearPhoto=true（编辑态"改用预设封面"且原帖已有照片）→ 显式清空 photo 文件
- * 字段（PATCH {photo:null}）——否则读取端派生会让照片"复活"盖住新选的预设渐变；
- * 与新 photo 同传时以 photo 为准（先清后传语义多余，上传本身即替换）。
+ *
+ * 批次14（多图）：图片编辑参数从 `(photo: File, clearPhoto: boolean)` 换成
+ * `(edit: PhotoEdit, coverIndex)`，与 saveOwnedModel 同一套契约：
+ *   - edit=null（没动图）→ 不发文件键，PB 文件集不变（P-I3.a）；正文里带来的
+ *     `covers[0].photo` 选中键随 body 一起写（在同一种既有图之间换封面就走这条，零上传）；
+ *   - 有新增 → core.applyPhotoEdit 走 kept fetch-blob 重传 + add 合并单 PATCH
+ *     （P-I3.b REPLACE 语义下唯一可靠加法）；**重传会重命名 kept 文件**（P-I3e），
+ *     所以选中键必须按响应行重新折算，不能沿用前端旧 filename；
+ *   - 纯删除 → `photo-` 文本值逐张（P-I3c3）；旧 `{photo:null}` 的"改用预设"语义
+ *     由"remove 掉全部既有图"自然覆盖，不再单列参数；
+ *   - applyPhotoEdit 返回 null（kept 拉取失败/弱网）→ 正文已保存、图片编辑未生效：
+ *     不抛错连累正文，但必须如实上报（photosApplied=false）——否则 UI 会对着
+ *     「图根本没删掉/没传上」弹「帖子已更新」。
+ * 任何一次「服务端最终图集」确定后，若选中键与库里现值不一致（或该清掉却还留着），
+ * 追加一次 covers json 列 PATCH（剥 url 入库）；回写失败不阻断保存，但同样计入
+ * photosApplied=false（下次读取会回落到首图，用户需要被告知）。
  */
 export async function savePost(
   post: Post,
-  photo?: File | null,
-  clearPhoto?: boolean
-): Promise<{ ok: boolean }> {
+  edit?: PhotoEdit | null,
+  coverIndex?: number | null
+): Promise<{ ok: boolean; photosApplied: boolean }> {
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
   }
@@ -730,22 +787,51 @@ export async function savePost(
     rowId = created.id;
   }
   unmarkLocalPostPending([post.id]); // upsert 成功 = 服务器确有此行，撤销离线豁免
-  if (clearPhoto && !photo && rowId) {
-    try {
-      await pb().collection("posts").update(rowId, { photo: null });
-    } catch { /* 清图失败静默：最坏照片仍在，不阻断正文保存 */ }
-  }
+
   let saved = post;
-  if (photo && rowId) {
-    const uploaded = await uploadPhoto("posts", rowId, photo);
-    if (uploaded) {
-      const covers = post.covers?.length ? post.covers : [{ gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] }];
-      saved = { ...post, covers: covers.map((c, i) => (i === 0 ? { ...c, url: uploaded.url } : c)) };
+  let photosApplied = true; // edit=null 或无需落盘时恒真
+  /* 没动文件、只在既有图集里换封面：也要把选中 url 折算进返回值与本地副本——
+     否则副本停在渐变底，回首页要等下次拉服务端才显出新封面（选中键本身随 body 已入库） */
+  if (!(edit && (edit.add.length || edit.remove.length)) && post.photos?.length) {
+    const idx =
+      coverIndex != null && coverIndex >= 0
+        ? Math.min(coverIndex, post.photos.length - 1)
+        : post.photos.findIndex((p) => p.filename === post.covers?.[0]?.photo);
+    saved = withPhotoSelection(post, post.photos, idx);
+  }
+  if (edit && (edit.add.length || edit.remove.length) && rowId) {
+    const updated = await applyPhotoEdit("posts", rowId, edit);
+    if (updated) {
+      const photos = derivePhotoList(updated);
+      const prevKey = post.covers?.[0]?.photo;
+      const chosen =
+        coverIndex != null && coverIndex >= 0 && photos.length
+          ? photos[Math.min(coverIndex, photos.length - 1)]
+          : photos.find((p) => p.filename === prevKey) ?? null;
+      saved = chosen
+        ? withPhotoSelection(post, photos, photos.indexOf(chosen))
+        : {
+            ...post,
+            photos: photos.length ? photos : undefined,
+            covers: clearCoverSelection(post.covers),
+          };
+      // 选中键要落库的两种情形：换了新键 / 旧键该清掉（改回预设或图全删）
+      if (chosen ? chosen.filename !== prevKey : Boolean(prevKey)) {
+        try {
+          await pb()
+            .collection("posts")
+            .update(rowId, { covers: coversForStore(saved.covers) }, { requestKey: rk() });
+        } catch {
+          photosApplied = false; // 选中键没落库 → 下次读取回落到首图，需告知
+        }
+      }
+    } else {
+      photosApplied = false; // 文件字段没改成功（正文已保存）
     }
   }
   const all = getLocalPosts();
   storageSet(storageKeys.localPosts, [saved, ...all.filter((p) => p.id !== post.id)]);
-  return { ok: true };
+  return { ok: true, photosApplied };
 }
 
 /**
@@ -798,6 +884,127 @@ export async function republishDraft(id: string): Promise<{ ok: boolean; error?:
   if (st !== "draft") return { ok: false, error: "当前状态不允许重新发布" };
   await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
   return { ok: true };
+}
+
+/* ---------- 发帖自动草稿（批次14：不明原因退出兜底，用户定调「本机快照 + 服务器草稿双写」） ----------
+   两层兜底各防各的事故：
+   - **本机快照**（防抖 1.5s 写）防「打字打到一半就没了」——崩溃/杀进程时 pagehide
+     经常不触发，只有边写边存才兜得住；图片刻意不进（见 types.ts PostDraftSnapshot）。
+   - **服务器草稿行**（防抖 20s upsert，status=draft）防「换设备/清了缓存」，并让
+     内容真的出现在草稿箱里；它是尽力而为的第二层，失败只降级成「仅存本机」。
+   总开关 featureFlags.postDraftAutosave=false → 两层全部停写，读也读不到。 */
+
+/** 本机快照完整键（按 uid 分键，换账号不串味） */
+function postDraftKey(ownerId: string): string {
+  return `${storageKeys.postDraftPrefix}${ownerId}`;
+}
+
+/**
+ * 自动草稿用的身份（发布页与草稿箱必须算出同一个值）。
+ * 持久化会话 id 优先——`currentOwnerId()` 在 `pb()` 尚未被调用过时只会给出演示
+ * 兜底 id，那样发布页把草稿存进 A 键、草稿箱去读 B 键，用户看到的就是一条
+ * "明明写了却没存下来"的草稿（本函数存在的唯一理由）。
+ */
+export function postDraftOwnerId(): string {
+  return persistedUserId() ?? currentOwnerId();
+}
+
+/** 读本机快照：字段一律防御性收窄（草稿箱表单草稿同款），坏数据按无草稿处理；
+ *  标题与正文都空 = 没什么可恢复的，直接当没有（否则空壳提示会一直挂着） */
+export function readPostDraft(ownerId: string): PostDraftSnapshot | null {
+  if (!ownerId || !featureFlags.postDraftAutosave) return null;
+  const raw = storageGet<Record<string, unknown> | null>(postDraftKey(ownerId), null);
+  if (!raw || typeof raw !== "object") return null;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const legacyId = text(raw.legacyId);
+  const title = text(raw.title);
+  const content = text(raw.content);
+  if (!legacyId || (!title.trim() && !content.trim())) return null;
+  const coverIdx = typeof raw.coverIdx === "number" ? Math.trunc(raw.coverIdx) : 0;
+  return {
+    legacyId,
+    title,
+    content,
+    dest: text(raw.dest) || "发现",
+    category: text(raw.category),
+    coverIdx: coverIdx >= 0 ? coverIdx : 0,
+    savedAt: text(raw.savedAt),
+    serverDraft: raw.serverDraft === true,
+  };
+}
+
+/** 写本机快照（存储失败=隐私模式/配额满，静默——服务器草稿层照常尽力） */
+export function writePostDraft(ownerId: string, snap: PostDraftSnapshot): void {
+  if (!ownerId || !featureFlags.postDraftAutosave) return;
+  storageSet(postDraftKey(ownerId), snap);
+}
+
+/** 清本机快照（提交成功、或用户主动「丢弃草稿」时） */
+export function clearPostDraft(ownerId: string): void {
+  if (!ownerId) return;
+  storageRemove(postDraftKey(ownerId));
+}
+
+/**
+ * 把当前填写内容落成**服务器草稿行**（status=draft，只有作者读得到）。三条语义
+ * 都是「不破坏既有状态」的守门：
+ * - 查无行 → 建行（serializeDraftPost；敏感词会被 moderation 的 create 钩子 400 拒掉，
+ *   返回 error 交调用方降级到「仅本机」，**不重试**——自动保存刷屏比丢一轮更糟）；
+ * - 已有行且 status=draft → 只更新正文列（serializePost 白名单不含 status/计数，
+ *   这次写入既不可能把草稿推上公开、也不可能把它送进审核）；
+ * - 已有行但状态不是 draft（published/pending/removed）→ **整笔跳过**：编辑一篇
+ *   已发布的帖子时，半截内容绝不能被自动写进线上帖（那等于把草稿公开）。
+ * 离线/游客返回 ok:false——本机快照才是兜底，本函数是第二层。
+ */
+export async function saveDraftPost(post: Post): Promise<{ ok: boolean; error?: string }> {
+  if (!featureFlags.postDraftAutosave) return { ok: false, error: "自动草稿已关闭" };
+  if (!(await remoteBoot())) return { ok: false, error: "服务器暂不可达" };
+  try {
+    const existing = await rowByLegacyId("posts", post.id);
+    if (existing) {
+      const st = typeof existing.status === "string" ? existing.status : "";
+      if (st !== "draft") return { ok: false, error: "目标不是草稿，未写入服务器" };
+      // 计数同 savePost 剥离：likes/views 是服务端权威（自动草稿不该带陈旧快照回写）
+      const { likes: _likes, views: _views, ...body } = serializePost(post);
+      await pb().collection("posts").update(existing.id, body, { requestKey: rk() });
+      return { ok: true };
+    }
+    await pb().collection("posts").create(serializeDraftPost(post), { requestKey: rk() });
+    return { ok: true };
+  } catch (err) {
+    const status = typeof (err as { status?: number }).status === "number" ? (err as { status: number }).status : 0;
+    const raw = err instanceof Error && err.message ? err.message : "";
+    // 会话失效时 PB 只回英文 "Failed to create record."——原样抛给用户没有信息量，
+    // 翻译成真实后果（草稿没上服务器、只有本机那份）；敏感词那类服务端中文消息照原样给
+    return {
+      ok: false,
+      error: status === 400 && raw ? raw : status === 401 ? "登录状态已失效" : raw || "服务器未接受这条草稿",
+    };
+  }
+}
+
+/** 服务器上是否确有这条草稿（发布页恢复时决定「本机回填」还是「切编辑态」）。
+ *  游客/他人读到的是 200-空 → false，不会把一个不存在的编辑目标塞进 URL */
+export async function isDraftOnServer(legacyId: string): Promise<boolean> {
+  if (!legacyId || !featureFlags.postDraftAutosave) return false;
+  if (!(await remoteBoot())) return false;
+  try {
+    const row = await rowByLegacyId("posts", legacyId);
+    if (!row) return false;
+    return typeof row.status === "string" ? row.status === "draft" : false;
+  } catch {
+    return false;
+  }
+}
+
+/** 发布成功后清理影子草稿行（作者自删=硬删，与草稿箱「删除」同一条路）。
+ *  失败静默：最坏是草稿箱里多留一条内容相同的「未提交」，用户能自己删——反过来
+ *  （先删后发）一旦发布被敏感词拦下，就把用户唯一的草稿整个丢了。 */
+export async function dropServerDraft(legacyId: string): Promise<void> {
+  if (!legacyId) return;
+  try {
+    await deletePost(legacyId);
+  } catch { /* 静默：影子草稿滞留不影响新帖已发布 */ }
 }
 
 /* ---------- 评论（批次3：独立 comments 集合，详情页评论解禁） ---------- */

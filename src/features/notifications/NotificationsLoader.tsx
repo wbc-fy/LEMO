@@ -30,7 +30,7 @@ import {
   IconUsers,
 } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { getNotifications, subscribeNotifications } from "@/lib/api";
+import { getNotifications, markNotifsSeen, subscribeNotifications } from "@/lib/api";
 import type { AppNotification, NotificationKind } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
@@ -48,7 +48,7 @@ const KIND_META: Record<
 };
 
 export default function NotificationsLoader() {
-  const { user } = useAuth();
+  const { user, isRemote } = useAuth();
   const uid = user?.id ?? "";
   const [list, setList] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
@@ -61,6 +61,10 @@ export default function NotificationsLoader() {
       try {
         const data = await getNotifications();
         if (active) setList(data);
+        /* 「已读基线」只在远程 + 有会话 + 列表拉到之后才置（批次14 红点归零）：
+           mock 垫底与离线态置位等于凭空抹掉真实未读；拉取失败走 catch 不置位，
+           下次进页仍会报数——宁可多亮一轮，不可漏亮 */
+        if (active && uid && isRemote) markNotifsSeen();
       } catch {
         if (active) setError(true);
       }
@@ -93,7 +97,7 @@ export default function NotificationsLoader() {
       active = false;
       if (unsub) unsub();
     };
-  }, [uid, reloadKey]);
+  }, [uid, isRemote, reloadKey]);
 
   if (error) {
     return <ErrorBox desc="消息加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;

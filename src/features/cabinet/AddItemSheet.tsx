@@ -123,7 +123,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
     setPresetTouched(false); // 每次打开重置预设改动标记
     if (editModel) {
       reset(modelToForm(editModel));
-      photos.init(editModel.photos, editModel.cover?.url);
+      photos.init(editModel.photos, editModel.cover?.url, editModel.cover?.photo);
       return;
     }
     photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）

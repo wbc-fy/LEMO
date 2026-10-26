@@ -96,10 +96,14 @@ export default async function PostPage({ params }: Props) {
             </div>
 
             <div className="lm-thread__main">
-              {/* 图片区（批次13③ 建立；批次14 贴吧式整改：单图自适应比例限高完整显示 +
-                  1080x0 详情档 + YARL 灯箱缩放/滑动，客户端岛 PostGallery） */}
+              {/* 图片区（批次13③ 建立；批次14 贴吧式整改：单图限高自适应 + 1080x0
+                  详情档 + YARL 灯箱；批次14 多图：photos 驱动首图大图 + 缩略条 + 灯箱遍历） */}
+              {/* key=帖子 id：图片区内部有「当前第 N 张 / 灯箱开合」状态，跨帖复用
+                  组件实例时会把上一篇的索引带过来（safeIdx 只会 clamp 到末张） */}
               <PostGallery
+                key={post.id}
                 covers={post.covers ?? []}
+                photos={post.photos}
                 photoFull={post.photoFull}
                 photoLg={post.photoLg}
               />

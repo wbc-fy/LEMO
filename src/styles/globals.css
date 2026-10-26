@@ -125,6 +125,18 @@ ol {
   gap: var(--lemo-space-2);
 }
 
+/* 松一档的纵列（详情页式排布 = 16px；此前各处靠内联 gap:16 凑，新增工具类收口） */
+.lm-col--loose {
+  gap: var(--lemo-space-4);
+}
+
+/* 页面级标题（走 --lemo-fs-h1 23px 档；旧页内联的 19/22px 不合规格，新页一律用本类） */
+.lm-title {
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
 /* 文本截断：单行 / 两行（规范：卡片标题最多 2 行） */
 .lm-ellipsis-1 {
   overflow: hidden;

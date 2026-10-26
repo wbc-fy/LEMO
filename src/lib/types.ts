@@ -196,12 +196,21 @@ export interface Post {
   essence?: boolean;
   /** 批次13③：photo 文件字段的**原图**直链（读取端派生不入库，serializePost
    *  白名单不含 → 编辑回写结构性免疫）。covers[0].url 是 640x0 缩略档（列表/详情
-   *  统一），本字段只给灯箱「查看原图」消费；无照片时缺省。 */
+   *  统一），本字段只给灯箱「查看原图」消费；无照片时缺省。
+   *  ⚠️ 批次14 帖子多图后语义收窄为**选中封面那一张**的原图（整帖图集见 photos，
+   *  灯箱左右切换消费 photos[].urlFull；本字段保留给单点消费方零改动回落）。 */
   photoFull?: string;
   /** 批次14：photo 文件字段的 **1080x0 详情档**直链（读取端派生不入库，photoFull 同款
    *  教义）。详情页单图大图消费（640x0 大屏偏糊是「看不全」主诉的伴生抱怨）；
-   *  列表/卡片仍吃 covers[0].url 的 640x0。无照片时缺省。 */
+   *  列表/卡片仍吃 covers[0].url 的 640x0。无照片时缺省。多图时指向选中封面那一张。 */
   photoLg?: string;
+  /** 批次14（帖子多图，迁移 1793400000 posts.photo maxSelect=9）：整帖图集。
+   *  读取端从 row.photo 数组派生三档（ModelPhoto，与藏品多图同构，**不入库**——
+   *  serializePost 白名单不含 → 编辑回写结构性免疫）。
+   *  封面选择持久化在 `covers[0].photo`（filename=用户意图，入库；url 一律派生），
+   *  派生规则与 owned_models 的 withPhotos 逐字一致：选中键命中 → 该图 640x0 回填
+   *  covers[0].url；未命中/缺省 → photos[0]；图集为空 → 不设 url，落回预设渐变。 */
+  photos?: ModelPhoto[];
   /** 生命周期状态（迁移 1793132800）。**刻意可选**：本机副本与 mock 内容没有这一列，
    *  读取端按 published 兜底（schemas.ts postSchema `.catch("published")`）。
    *  serializePost 白名单不含 → 编辑回写结构性免疫（pinned/essence 同款教义）。 */
@@ -210,6 +219,30 @@ export interface Post {
   removedAt?: string;
   /** 管理员处置原因（退回 / 移入回收站必填）；草稿箱与通知正文都引用它 */
   modNote?: string;
+}
+
+/**
+ * 发帖自动草稿的**本机快照**（批次14：用户口述「遇到不明原因退出，自动存到草稿箱里」）。
+ * 只保文字与本表单可编辑字段——**刻意不存图片**：File 进不了 localStorage，九张 dataURL
+ * 会顶穿 ~5MB 配额（写失败等于没存，比丢图更糟），所以恢复时如实告诉用户重选图片。
+ * `legacyId` 是本机生成的稳定 id：服务器草稿行按它 upsert（重复保存不会建重复行）；
+ * `serverDraft=true` 表示服务器上确有这一行——换设备/清缓存也找得回，且草稿箱里看得见。
+ */
+export interface PostDraftSnapshot {
+  legacyId: string;
+  title: string;
+  /** 正文（表单 content，落库为 excerpt） */
+  content: string;
+  /** 发布目标：发现（广场）或论坛板块名 */
+  dest: string;
+  /** 分类 chip key（config.postCategories；"" = 不分类） */
+  category: string;
+  /** 预设封面索引（图片不进草稿，封面只能保预设渐变） */
+  coverIdx: number;
+  /** 最后一次写入时刻（ISO，仅用于展示"多久以前存的"） */
+  savedAt: string;
+  /** 是否已在服务器落成草稿行（status=draft，只有作者读得到） */
+  serverDraft: boolean;
 }
 
 /** 广场精选收藏集横幅 / 新品推广位使用的通用推荐项 */

@@ -45,7 +45,10 @@ export async function getUserStats(userId: string): Promise<User["stats"]> {
   const [following, followers, posts, collections, virtual, sets] = await Promise.all([
     count("follows", `ownerId=${q(userId)}`),
     count("follows", `targetId=${q(userId)}`),
-    count("posts", `authorId=${q(userId)}`),
+    // 帖子数必须显式排除 draft/pending/removed：匿名调用时 listRule 已经挡住了非公开行，
+    // 但**作者本人**带会话调用时自己的草稿是读得到的——批次14 上线自动草稿后，
+    // 不写这道 filter 就会出现「还没发出去的东西算进了主页帖子数」。
+    count("posts", `authorId=${q(userId)} && status='published'`),
     count("owned_models", `ownerId=${q(userId)}`),
     count("virtual_collectibles", `ownerId=${q(userId)}`),
     count("collection_sets", `ownerId=${q(userId)}`),

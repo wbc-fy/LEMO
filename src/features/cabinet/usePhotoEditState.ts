@@ -42,8 +42,12 @@ export interface PhotoEditState {
   /** 用户是否动过图片区（编辑态未动 → 封面保留原样，coverTouched 旧语义承接） */
   touched: boolean;
   /** 打开表单时初始化：photos=服务端派生三档（getOwnedModels 已带），fallbackUrl=
-   *  无 photos 但 cover.url 有值（本地副本/mock 行）时的单条 local 展示项 */
-  init: (photos?: ModelPhoto[] | null, fallbackUrl?: string) => void;
+   *  无 photos 但 cover.url 有值（本地副本/mock 行）时的单条 local 展示项；
+   *  coverFilename=**库里已选定的封面 filename**（批次14 修：不传就把封面重置到首张，
+   *  用户编辑一次正文，封面悄悄跳回第一张图）。命中现有条目才置位，命中失败（图已删/
+   *  旧数据无选中键）保持 null=effectiveCoverKey 回落首张可上传项。刻意不置 touched：
+   *  预填不是用户动作，不能因此让 buildEdit 认为图被改过。 */
+  init: (photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => void;
   /** 新建态清空 */
   reset: () => void;
   /** 追加本地新图（逐张 mime/5MB 校验 + 张数上限；FileReader dataURL 即时预览，
@@ -70,9 +74,8 @@ export function usePhotoEditState(opts: {
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
-  const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string) => {
+  const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => {
     setRemovedFilenames([]);
-    setCoverKey(null);
     setTouched(false);
     const list: PhotoEntry[] = (photos ?? [])
       .filter((p) => Boolean(p.filename))
@@ -81,6 +84,9 @@ export function usePhotoEditState(opts: {
       list.push({ key: nextKey("local"), src: fallbackUrl, kind: "local" as const });
     }
     setEntries(list);
+    /* 封面沿用库里已选定的那张：只在命中现有条目时置位，否则保持 null 回落首张
+       （批次14 修——旧实现无条件 setCoverKey(null) 让每次编辑都把封面跳回第一张） */
+    setCoverKey(coverFilename && list.some((e) => e.key === coverFilename) ? coverFilename : null);
   }, []);
 
   const reset = useCallback(() => {

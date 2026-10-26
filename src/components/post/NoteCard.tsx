@@ -44,17 +44,26 @@ export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
   const liked = forceLiked || isLiked(post.id);
   const likeCount = Math.max(0, (post.likes ?? 0) + (liked && !forceLiked ? 1 : 0));
   const ratio = pickRatio(post.id);
+  /* 批次14（帖子多图）：多图角标张数。读的是派生图集 photos（服务端 photo 文件字段
+     三档派生），老帖/mock 帖没有该字段 → 0 → 不显角标（不虚报） */
+  const photoCount = post.photos?.length ?? 0;
 
   return (
     <Link
       href={`/posts/${post.id}`}
       className="lm-note"
-      aria-label={`查看笔记：${post.title}`}
+      aria-label={`查看笔记：${post.title}${photoCount > 1 ? `（${photoCount} 张图）` : ""}`}
     >
       <div style={{ position: "relative" }}>
         {post.isAd ? (
           <span className="lm-corner-badge">
             <AdBadge label={post.adLabel ?? "广告"} />
+          </span>
+        ) : null}
+        {/* 多图角标占右上角（广告标在左上，两不冲突）；纯装饰，张数已进 aria-label */}
+        {photoCount > 1 ? (
+          <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
+            <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
         <Cover cover={cover} ratio={ratio} artSize={44} />

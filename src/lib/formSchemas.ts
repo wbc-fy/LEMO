@@ -68,9 +68,9 @@ export const publishFormSchema = z.object({
   /** 发布目标：发现（广场）或论坛板块名 */
   dest: z.string().min(1, "请选择发布目标"),
   coverIdx: z.number().int().min(0),
-  /** 批次5⑤：用户上传图的 dataURL 预览（编辑态预填既有照片远程 url——img 直吃；
-   *  新选图为 FileReader dataURL。objectURL 不持久，仅当次会话，同 addItem 先例） */
-  customCoverDataUrl: z.string().optional(),
+  /* 批次14（帖子多图）：`customCoverDataUrl` 键退役——图片不进 RHF，File 数组与
+     封面选中键由 usePhotoEditState 状态机管（AddItemSheet 批次13④ 同款收口），
+     zod 契约只管文本字段。旧草稿里残留的该键被 zod 解析 strip，无害。 */
 });
 export type PublishFormValues = z.infer<typeof publishFormSchema>;
 
@@ -79,7 +79,6 @@ export const PUBLISH_DEFAULT: PublishFormValues = {
   content: "",
   dest: "发现",
   coverIdx: 0,
-  customCoverDataUrl: undefined,
 };
 
 /* ---------- 收藏集编辑器（CollectionEditor） ---------- */

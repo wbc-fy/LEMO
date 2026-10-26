@@ -3,12 +3,11 @@
  * 结构（向小红书看齐）：顶部 56px 头部（标识/通知）+ 居中标签
  * 发现 / 论坛 / 官方 —— 数据在服务端一次性取好，交互交给 HomeTabs。
  */
-import Link from "next/link";
-import { IconBell } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeTabs from "@/features/feed/HomeTabs";
 import MessagesBadge from "@/features/messages/MessagesBadge";
+import NotificationsBadge from "@/features/notifications/NotificationsBadge";
 import {
   getActiveAnnouncement,
   getOrgs,
@@ -69,14 +68,9 @@ export default async function HomePage() {
         {/* 私信信封红点（批次12，铃铛前=微信「私信/通知」分栏语义）：client 岛，
             flag=false 内部返回 null 入口整体消失（Q4 可摘除验收） */}
         <MessagesBadge />
-        <Link
-          href="/notifications"
-          className="lm-icon-btn"
-          aria-label="消息通知"
-          style={{ display: "inline-flex", alignItems: "center" }}
-        >
-          <IconBell size={20} />
-        </Link>
+        {/* 消息通知铃铛 + 未读徽标（批次14）：新评论/回复/提及/赞/藏/关注都计数，
+            本机基线判未读（零迁移）；未登录与非远程后端退化为素铃铛 */}
+        <NotificationsBadge />
       </TopBar>
       {/* 站点公告横幅（批次7）：/admin 发布的最新置顶公告，可关闭+本机记忆。
           外层限宽容器与内容区对齐；无公告时整块不渲染（RSC 判定，零客户端成本） */}

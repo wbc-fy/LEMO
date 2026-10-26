@@ -207,6 +207,15 @@ export const storageKeys = {
   /** 对账判定服务器已无行的本机帖 id（首页流合并前据此过滤）。只隐藏不删除：
    *  副本仍留在 localPosts 里，万一误判也不销毁用户唯一的一份内容 */
   staleLocalPosts: "lemo.posts.local.stale",
+  /** 消息通知「已读基线」键前缀（批次14 铃铛徽标，零迁移方案）：
+   *  完整键 = 前缀 + uid，值 = 上次进消息页时刻的 ISO 串。按 uid 分键，
+   *  换账号不串味；本机语义（换浏览器/清缓存会重新计未读），服务端零写入 */
+  notifSeenPrefix: "lemo.notifications.seen.",
+  /** 发帖自动草稿的本机快照键前缀（批次14，值=PostDraftSnapshot）：
+   *  完整键 = 前缀 + uid，一人一条（后写覆盖前写，多标签页同账号 = 最后动手的那个赢）。
+   *  与服务器草稿行（posts.status=draft）是两层兜底：本机快照防「打字中就被截断」，
+   *  服务器行防「换设备/清了缓存」。见 featureFlags.postDraftAutosave */
+  postDraftPrefix: "lemo.post.draft.",
 } as const;
 
 /* ---------- 图片上传（批次3④，批次13③④ 扩充） ----------
@@ -220,8 +229,10 @@ export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; max
   maxBytes: 5 * 1024 * 1024,
   /** 允许的 MIME 白名单；与 FileField.mimeTypes 一致（PB 不支持通配符） */
   mimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"],
-  /** 单藏品多图上限（批次13④ 用户拍板 Q3=9）；与迁移 1793046401 photo.maxSelect
-   *  两处同步——仅 owned_models/virtual_collectibles 消费（posts.photo 保持单图） */
+  /** 单次提交多图上限（批次13④ 用户拍板 Q3=9；批次14 帖子沿用同一数字）；
+   *  与迁移双处同步：1793046401（owned_models/virtual_collectibles）+
+   *  1793400000（posts）的 photo.maxSelect 都是 9——服务端守底、本常量先拦（第 10 张
+   *  toast），改上限 = 本行 + 追加新迁移（迁移只增不改） */
   maxPhotos: 9,
 };
 
@@ -254,6 +265,11 @@ export const featureFlags = {
    *  （getPlazaFeed 一次 ≤200 条 + HomeTabs 全量渲染）；离线/demoLocal 恒走旧路径。
    *  回退只翻本开关不进代码 diff。 */
   serverPagedPlaza: true,
+  /** 批次14：发帖自动草稿总开关。false = 一键回退到"什么都没发生过"——
+   *  发布页不再写本机快照、不再向服务器 upsert 草稿行、恢复提示与草稿箱里的
+   *  「未提交」条目全部消失（已存在的草稿行由作者在草稿箱自行删除）。
+   *  回退只翻本开关，不进代码 diff（serverPagedForum 同款语义）。 */
+  postDraftAutosave: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */

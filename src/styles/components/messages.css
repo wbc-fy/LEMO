@@ -13,7 +13,9 @@
   display: inline-flex;
 }
 
-/* 未读徽标：数字（99+ 截断在组件层）；红色胶囊白字，右上角外挂 */
+/* 未读徽标：数字（99+ 截断在组件层）；红色胶囊白字，右上角外挂。
+   ⚠️ 批次14 起消息铃铛（NotificationsBadge）共用这两枚类——同款徽标不另开范式，
+      改这里等于同时改私信信封与通知铃铛，别再复制一份到 notifications 段 */
 .lm-msg-badge {
   position: absolute;
   top: -2px;

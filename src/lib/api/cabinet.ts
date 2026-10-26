@@ -135,6 +135,56 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
 }
 
 /**
+ * 服务器单件实体藏品（分享页 /u/[handle]/collectibles/[id] 与分享前置探测的唯一读取口）。
+ *
+ * 与 getOwnedModels 的关键差别——**只讲服务器事实**：不并 localStorage 本机副本、
+ * 不垫 om1-om11 演示种子、不走 result() 的 250ms 演示延迟。理由：分享页的读者是访客，
+ * 本机独有的件与演示种子在访客端根本不存在；页面若给本地演示垫 mock，就会出现
+ * 「探测说没同步、页面却渲染得出来」的自相矛盾。查无 → undefined → 页面 notFound，
+ * 就是诚实语义（同 getCollectionSet 生产远程无此集返回 undefined 的先例）。
+ *
+ * filter 双条件 `ownerId && legacyId`：legacyId 全局唯一但不是归属凭证，
+ * 绑上 handle 解析出的 ownerId 才能杜绝「拿别人的 handle 拼别人的展品 id 也能开」。
+ */
+async function fetchServerOwnedModel(
+  ownerId: string,
+  legacyId: string
+): Promise<OwnedModel | undefined> {
+  if (!(await remoteBoot())) return undefined;
+  try {
+    const row = await pb()
+      .collection("owned_models")
+      .getFirstListItem<Row & { id: string }>(
+        `ownerId=${q(ownerId)} && legacyId=${q(legacyId)}`,
+        { requestKey: rk() }
+      )
+      .catch(() => null);
+    if (!row) return undefined;
+    const parsed = parseRow(ownedModelSchema, withId(row));
+    return parsed ? withPhotos(row, parsed) : undefined;
+  } catch {
+    return undefined; // 查无行（getFirstListItem 无匹配即抛）与网络失败同口径：当作"没有"
+  }
+}
+
+/** 分享页读取端（RSC 可直接调：不读 localStorage，匿名访客按 listRule="" 公开读） */
+export async function getPublicOwnedModel(
+  ownerId: string,
+  legacyId: string
+): Promise<OwnedModel | undefined> {
+  return fetchServerOwnedModel(ownerId, legacyId);
+}
+
+/**
+ * 分享前置探测：这件在服务器上到底有没有行（批次14）。
+ * 假阳性的代价是「链接发出去对方看到 404」，所以分享按钮必须先探再复制；
+ * 与页面共用同一个 fetchServerOwnedModel，绝不另写一条 filter（防两侧判定漂移）。
+ */
+export async function isOwnedModelOnServer(ownerId: string, legacyId: string): Promise<boolean> {
+  return (await fetchServerOwnedModel(ownerId, legacyId)) !== undefined;
+}
+
+/**
  * 获取虚拟收藏（远程 + 本地副本 + mock 内容，去重合并）。
  * 批次5⑤：photo 文件字段 → cover.url 派生（getVirtualCollectibles 原为全站
  * 唯一漏掉派生的读取端——owned_models 批次3④ 已有；范式同款：原始行取

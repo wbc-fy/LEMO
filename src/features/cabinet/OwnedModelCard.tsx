@@ -97,7 +97,7 @@ export function VirtualCard({
   if (!item) return null;
 
   const openManage = () => {
-    photos.init(item.photos, item.cover?.url); // 编辑预填旧图（批次13④ 缺口修复同款）
+    photos.init(item.photos, item.cover?.url, item.cover?.photo); // 编辑预填旧图 + 沿用库里选定的封面（批次14 修）
     setManageOpen(true);
   };
 

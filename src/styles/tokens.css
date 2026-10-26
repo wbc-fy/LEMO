@@ -52,6 +52,9 @@
   --lemo-thread-aside: 128px;
   /* 帖子详情页阅读列宽：正文面板与吸底回复栏共用同一个中线与宽度（≥960 生效） */
   --lemo-thread-w: 720px;
+  /* 展品分享页（/u/[handle]/collectibles/[id]）整页限宽：取 420 与藏品详情抽屉
+     主图上限 min(46vh,420px) 同值——同一件展品在抽屉里和分享页里视觉大小一致 */
+  --lemo-collectible-w: 420px;
   --lemo-bottom-safe: env(safe-area-inset-bottom, 0px); /* iOS 底部安全区 */
 
   /* ---------- 字体（规范 §03.1：系统字体栈，避免下载大型中文字库） ---------- */

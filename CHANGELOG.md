@@ -1,5 +1,68 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-26 · 第二批）—— 发帖自动草稿：不明原因退出不再吃掉写过的字
+
+> 用户口述需求原话「用户在发帖子的时候，遇到不明原因退出，自动存到草稿箱里」。四项定调（选择式提问）：**本机快照 + 服务器草稿双写 / 文字进草稿、图片不保并当场说明 / 进发布页自动回填 + 顶部一条提示 / 草稿箱同一列表按 modNote 有无区分文案**。零新增集合、零新列（复用迁移 1793132800 的 `status=draft`），零钩子改动。
+
+- **两层兜底各防各的事故**（`featureFlags.postDraftAutosave` 一键全关）：① 本机快照——字段变化防抖 **1.5s** 写 `lemo.post.draft.<uid>`（`storageKeys.postDraftPrefix`）。这一层存在的原因是 `pagehide` 在崩溃/杀进程时**经常不触发**，只靠"退出时保存"= 恰恰在最需要的时候失灵。② 服务器草稿行——停止输入 **20s** 且内容指纹变了才 upsert 一行 `status=draft`（进「草稿箱」，跨设备可见）；`pagehide` 再尽力补一脚（那趟 fetch 大概率被掐，本机那份一定落得住）。
+- **数据链**：`core.serializeDraftPost`（= serializePost + `status:'draft'`，与 `serializeNewPost` 只差状态）；`posts.saveDraftPost` 三条守门语义——查无行→建行 / 已有行且 draft→只更新正文列（body 不带 status，计数同 `savePost` 剥离）/ **已有行但不是 draft → 整笔跳过**（编辑线上帖时半截内容绝不能被自动贴上去）；`isDraftOnServer` 供恢复时探路；`dropServerDraft` 复用作者硬删。快照字段一律防御性收窄（草稿箱表单草稿同款），标题正文全空当无草稿。
+- **图片明确不进草稿**：File 进不了 localStorage，九张 dataURL 顶穿 ~5MB 配额等于**整份写失败**，所以只保文字，恢复提示与落盘状态行两处都写清「图片不在草稿里，需重选」。
+- **「发布」不走后门**：自动草稿点发布 = 新建 `status=published` 行 + 删掉影子草稿，而不是原地把 draft 改成 published——`moderation` R6 只放行 `draft→pending`（防自恢复/跳过复审），服务端策略不为便利让路。探针实证这条前提（见下）。因此编辑态里自动草稿的按钮/标题改成「发布 / 继续草稿」，而被管理员退回的稿件（有 modNote）仍是「保存 + 草稿箱重新发布」那条复审通道，两件事不混。
+- **幽灵草稿防线**：提交一开始就置 `draftBlockedRef` 并作废待发定时器——否则发布成功后那发延迟的 20s 写会把刚删掉的影子草稿再 upsert 回来。失败回落：没落地就恢复自动保存，用户接着改的内容仍然受保护。
+- **身份收口（本轮修掉一个真 bug）**：草稿按 uid 分键，而 `currentOwnerId()` 在 `pb()` 尚未初始化时只会给演示兜底 id——发布页存 A 键、草稿箱读 B 键，草稿会"凭空消失"（实测复现）。新增 `pocketbase.persistedUserId()` 同步读持久化会话，`postDraftOwnerId()` 统一出口，两个页面共用。
+- **顺带堵一处计数虚增**：`users.getUserStats` 的帖子那路 COUNT 原本只按 `authorId` 过滤。匿名调用时 listRule 天然挡掉草稿，但**作者本人带会话**调用读得到自己的 draft/pending/removed——自动草稿上线后「主页帖子数」会把没发出去的东西算进去。补 `&& status='published'`。
+- **草稿箱（`/me/drafts`）**：同一列表按 modNote 有无区分——无 modNote 的 draft 标「未提交」+ 提示「图片不在草稿里，先编辑补齐再发布」，并**刻意不给「重新发布」按钮**（直接提交会发出一条缺图的帖）；有 modNote 保持原「已退回 + 原因 + 重新发布」。②「表单草稿（本机）」新增一类「发帖草稿（未上传）」（只在服务器那行还没建成时出现，避免两处同列像两条），去处改成 `/publish`。
+- **验证**：`tsc --noEmit` ✓ / `npm test` 8 文件 87 测 ✓ / `npm run build` 未跑（dev 占 .next，红线1 互斥——commit 前停 dev 补跑）。**SDK 探针五条断言**（本机 PB，临时行建完即删）：游客按 `legacyId` 查 draft → 0 行、加公开 filter 亦 0；作者查得到（1 行）；`authorId` 裸数=4、加 `status='published'`=3（就是那句补漏的依据）；作者把 draft 原地 PATCH 成 published → 读回仍是 draft（moderation 回滚，证实"另建一行+删影子"是正路）；只更新正文列时 status 保持 draft、featured 保持 false。**浏览器产品路径**（切演示号验完还原）：打字 → 1.5s 落本机快照（标题/正文/板块/分类四值齐）→ 20s 后状态行「已存进草稿箱 · 刚刚」且快照 `serverDraft=true` → 草稿箱卡片「未提交 / 编辑 / 删除」无「重新发布」→ 点编辑进 `/publish?edit=…`：顶栏「继续草稿」+ 按钮「发布」+ 自动草稿说明，正文板块分类从服务器行回填 → 点发布：服务器只剩 1 行 `status=published`（影子草稿被删干净）、`photo` 数组长度 0（没幽灵图）、本机快照被清。会话失效那侧也实测到：token 无效时状态行诚实显示「只存了这台设备的浏览器里（…）」而不是假装进了草稿箱。
+- **测量教训**：CDP 的 `click` 在隐藏面板里对 Radix tab / 普通按钮都可能不触发 React handler（"Successfully clicked" 但 `aria-selected` 不变、confirm 弹不出来），DOM `.click()` 才吃；本轮"点了分类没进快照"就是它，不是产品 bug。清理测试帖时产品删除按钮同样点不动，改走作者 token 的 REST DELETE（204 + 复查 0 行）——`deletePost` 的产品路径本身已被"发布后影子草稿消失"间接验过。浏览器 localStorage 13 键先整体快照进 sessionStorage、验完逐字节回写并清暂存（我自己的草稿残留键排除在外，不进对话不落盘）。
+- **已知边界**：一人一条本机快照（多标签页同账号=最后动手的赢）；服务器草稿行走的是 posts 集合，超管在 /admin 内容巡查里看得见这些「未提交」行（作者侧 listRule 只放行本人，游客读不到）；快照没有"过期清理"，用户不发布也不丢弃就一直在（草稿箱可删）；`notifications` 无 `(ownerId, created)` 索引那条旧债与本轮无关。
+
+
+
+## 未发布（2026-10-26 · 第一批）—— 发帖多图（≤9 张）+ 自选封面，展柜同款机制平移到帖子域
+
+> 用户口述需求原话「发帖子时要求可以发多张照片(最多九张)，自己选择封面」。四项定调（选择式提问）：**详情页首图大图 + 缩略条 / 广场卡加「N 图」角标 / 一期把编辑态也做全 / 离线带图走诚实提示**。零新增依赖，多图机制全部复用批次13④ 已上线的展柜那套（`MultiPhotoPicker` + `usePhotoEditState` + `core.applyPhotoEdit`）。
+
+- **迁移 `1793400000_posts_photo_multiselect.js`**：`posts.photo.maxSelect 1 → 9`（幂等 update 模板，1793046401 当年 L7 明确「posts 保持单图、不在批次13 范围」，本条把口子补齐）。上线后必做权威确认 `GET /api/collections/posts` 的 `photo.maxSelect===9`——**超上限 PB 不报错只静默截断**（P-I4.3b 实证），不查就等于没验。本机已确认 `maxSelect=9 maxSize=5242880 thumbs=["640x0","1080x0"]`，thumbs 早含 posts 无需回填。
+- **上限两处同步**：`uploadConfig.maxPhotos` 注释改为「藏品 + 帖子共用一个数字」，与迁移双向注释（前端先拦第 10 张，服务端守底）。
+- **数据链**（`types.ts` / `posts.ts` / `formSchemas.ts`）：Post 新增 **`photos?: ModelPhoto[]`**（读取端派生不入库，serializePost 白名单不含 → 编辑回写结构性免疫）；`photoFull`/`photoLg` 语义收窄为「**选中封面那一张**」，多图灯箱另吃 `photos[].urlFull`。`withPostPhoto` 从单值派生改为 `derivePhotoList` + 选中键折算，与 owned_models 的 `withPhotos` **逐字同构**（命中→该图 / 缺省→photos[0] / 无图→不设 url 落预设），卡片、详情页、展柜三处从此只有一套封面语义。写入三步：create（`serializeNewPost` 带 `status=published`，漏了会对所有人不可见）→ `uploadPhotoMulti` 同键多 append → `covers[0].photo`(filename) 剥 url 回写 json 列。`savePost` 签名由 `(post, photo: File, clearPhoto)` 换成 `(post, edit: PhotoEdit, coverIndex)`，与 `saveOwnedModel` 同契约；旧 `{photo:null}` 的「改用预设」语义由「remove 掉全部既有图」自然覆盖，不再单列参数。
+- **发布页**（`publish/page.tsx`）：`CoverPicker` 换 `MultiPhotoPicker`（`input multiple`、点图设封面、删光图回落 8 枚预设），mime/5MB/9 张拦截全在 hook 内；**图片从此不进 react-hook-form**，`customCoverDataUrl` 表单键随之退役（zod 与 `PUBLISH_DEFAULT` 同步删，旧草稿残留该键被 strip 无害）。离线回落路径当场说清「N 张照片没有保留」——`addLocalPost` 的写穿在 `remoteBoot=false` 时早退，File 随调用丢弃，不写这句就是静默丢图。
+- **详情页 `PostGallery` 重写为三条路径**（`thread.css` 新增 `.lm-gallery*` 类，旧内联 grid/borderRadius/fontSize 一并收进 Token 化样式）：① 多图=首图大图(1080x0)+缩略条点切+灯箱遍历；② 单图=沿用限高自适应完整显示；③ 无真实照片=预设网格零灯箱（**老帖与 mock 帖原样不变**）。缩略项选中态「描边 + 不透明度」双通道（守则 §六.6 不只靠颜色）。
+- **广场卡角标**（`NoteCard.tsx`）：`photos.length > 1` 时右上角 `lm-corner-badge--right` 显「N 图」，张数同时进 `aria-label`（视觉标 `aria-hidden`）；广告标在左上，两不冲突。论坛行缩略图太小不加角标。
+- **修掉一个共享 hook 的真 bug**（`usePhotoEditState.init`）：旧实现无条件 `setCoverKey(null)`，**编辑既有内容时封面被重置到第一张**——用户改一次正文/换一张图，封面就悄悄跳回首图，且随下一次保存写进库里。新增第三参 `coverFilename`（命中现有条目才置位，否则保持 null 回落首张；刻意不置 `touched`，预填不是用户动作）。**三处消费方全部补传**：发布页 `covers[0].photo`、`AddItemSheet` 与 `OwnedModelCard` 的 `cover.photo`（展柜「管理图片/编辑藏品」此前同样中招，属批次13④ 遗留缺陷，这次一并修）。
+- **审查后修正（同批，2026-10-26）**：① `publishPost` 增返 `photosUploaded` / `coverPersisted`——原先上传在 API 内静默降级，发布页却按 `files.length` 弹「N 张图已上传」，弱网时等于替失败说谎；现在 `photosUploaded < photosRequested` 或封面回写失败都走真话 toast。② `savePost` 增返 `photosApplied`——`applyPhotoEdit` 返回 null（kept 拉取失败）或封面键回写失败时不再报「帖子已更新」，改报「正文已保存，但图片改动未生效」。③ 删掉 `addLocalPost` 的死参数 `photos` 与 `patchLocalPostPhotos`（三处调用均不传，离线分支本就早退；留着会误导"离线图会被补传"）。④ 详情页 `<PostGallery key={post.id}>`，防同位置复用组件时把上一篇的图片索引带过去。⑤ 迁移 down 注释写明回滚后多图行**再写入会被静默截断到 1 张**，不再写成"安全回滚"。⑥ 多图主图从「限高自适应」改为**固定 4:5 舞台 + contain**（`PostGallery.tsx`）：此前换图时容器高度跟着图片比例变，移动端页面来回伸缩（用户实测反馈）；现在高度只由列宽决定、图在框内留边完整显示，不裁切约束不变。实测：430 视口 357×447 恒定；1200 同源 iframe 内 511×638 恒定，竖图（1080×1646）切到方图（1080×1080）数值不变，且无横向溢出。原实现的高度随图片比例变（方图=列宽、竖图按比例更高），正是伸缩来源。
+- **验证**：`tsc --noEmit` ✓ / `npm test` 8 文件 87 测 ✓ / `npm run build` 未跑（dev 占 .next，红线1 互斥——**commit 上线前停 dev 补跑**）。数据链走 SDK 直打本机 PB（产品同款三步写）：3 张一次 multipart 后 `photo` 张数=3、`covers[0]` 落库键集 `[emoji,gradient,photo]` **不含 url**、三档直链 `原图/640x0/1080x0` 全 200、`photo-` 删一张后剩 2 张且选中封面存活、文件名集合未变=**零无谓重传**。UI 走真实编辑流：打开 `/publish?edit=…` 时 aria 标「第 2 张（当前封面）」（修 hook 前是错标第 1 张）→ 点第 1 张 → 保存 → 服务端 `covers[0].photo` 变绿、张数仍 2、`featured=true` 由表单补齐。渲染层：详情页主图吃 `shot_c_blue…?thumb=1080x0`（=选中那张）、缩略条 2 项 56×56、点缩略图主图换源、灯箱 `1 / 2` 计数；广场卡 `badgeText="2 图"`、`right:8px`、封面 `shot_b_green…?thumb=640x0`、`aria-label` 含「（2 张图）」。
+- **两条测量教训**：① 右侧面板隐藏态 `innerWidth=0`，一切 `getBoundingClientRect` 全 0——本轮先误判成「主图宽度 0 + 横向溢出」两个缺陷，同源 iframe 给真视口后才是实数（1280 档主图 510×510、390 档 317 宽，均无横向滚动）；② iframe 里 `loading="lazy"` 的图永不交叉 → `naturalWidth=0`、盒子 0×0，必须强转 eager 或先看 `complete/naturalWidth` 再断言尺寸。
+- **已知边界（不做/留痕）**：`<input type=file>` 由 OS 文件框驱动，本会话两次尝试（脚本改可见、脚本点删除）均被权限层拦——**「选文件」这一步没有浏览器级实测**，只有 `multiple=true` 接线核对 + 该组件本身批次13④ 已在展柜上线的同源证据；九张上限的服务端截断风险靠「超上限静默」教训与两处同步纪律兜。另观察到 500×500 原图请求 `thumb=1080x0` 返回 **1080×1080**（服务端放大，字节数可能大于原图，§八.46③ 同源现象），本轮未动。
+- 本机遗留：测试帖 `legacyId=shot_e2e_mvox901a`（标题「多图端到端验证（临时）」，2 张图）**仍在开发库里**，删除动作被权限层拦下等点头；产品内详情页「删除」或 /admin 删行都可以。LESSONS 待补条目同上一批（`docs/LESSONS.md` 仍被并行客户端改动中，避免互相覆盖本轮不写）。
+
+## 未发布（2026-10-25 · 第二批）—— 展品分享链接：每件实体藏品一个公开详情页
+
+> 用户口述需求原话「在个人展柜页面，把每个展品增加一个可分享的链接，用户可以分享自己的每一个展品」。四项定调（选择式提问）：**每件建公开详情页 / 入口放详情抽屉 / 分享前先探服务端 / 只覆盖实体藏品**。零 schema、零迁移、零钩子。
+
+- **新路由 `/u/[handle]/collectibles/[id]`**（`src/app/u/[handle]/collectibles/[id]/page.tsx`）：骨架照 `collections/[id]` 先例——纯 RSC、`handle → user → (ownerId && legacyId) 双条件取行`、查无 `notFound()`。`generateMetadata` 与页面体各取一次会打两遍库，用 React `cache()` 按参数在单次请求内去重（2×user+2×row → 1×user+1×row）。
+- **新读取口 `getPublicOwnedModel` / `isOwnedModelOnServer`**（`api/cabinet.ts`，共用私有 `fetchServerOwnedModel`）：**只讲服务器事实**——不并 localStorage 本机副本、不垫 om1-om11 演示种子、不走 `result()` 的 250ms 演示延迟。这是与 `getCollectionSet`（本地演示垫 mock）刻意的差别：分享页的读者是访客，本机独有件在访客端根本不存在；探测与页面同一个函数，「探到能分享」和「打开能渲染」不会两侧漂移。
+- **分享入口**（`ModelDetailSheet.tsx`，仅 `canEdit` 即 own 模式）：抽屉里 编辑/删除 之上加整行 soft 按钮「分享这件展品 · 复制链接」→ 探测 → `copyText` + toast。放抽屉不放卡片的两条理由：窄卡常驻图标会挤掉藏品名；「一个视图仅一个主动作」。剪贴板沿用既有 `copyText`，全仓不引 `navigator.share`。
+- **公开面字段口径（刻意收窄）**：只放展柜卡片本就对外可见的——封面/名称/品牌/盒数/状态/入柜时间。`note`（备注）、`buildLog`（制作日志）、`price`（入手价）**不上公开页**：三者此前只在本人模式的抽屉里出现过，分享页加上它们等于悄悄扩大隐私面。数据行本身公开读（owned_models list/view 规则 = ""，迁移 1792343522 头注原话），要放开只改这一页，无权限障碍。
+- **新样式（无内联静态值）**：`globals.css` 加 `.lm-col--loose`（gap=space-4，替掉旧页 `style={{gap:16}}` 那类写法）与 `.lm-title`（走 `--lemo-fs-h1` 23px；旧页内联的 19/22px 都不在字号阶格上）；`media.css` 加 `.lm-page--collectible` + `tokens.css` 加 `--lemo-collectible-w: 420px`。
+- **桌面端巨方图缺陷当场抓住并修**：首版只用 `lm-page` + `ratio="1-1"`，1280 同源 iframe 实测主图 **1233×1233**（page-max 1160/1400 把方图撑满）→ 加 `.lm-page--collectible` 限宽 420（与详情抽屉主图上限 `min(46vh,420px)` 同值，同一件展品两处视觉大小一致）后复测 **388×388 居中、无横向滚动**。`.lm-page` 同名修饰符的覆盖关系照 `.lm-page--thread` 先例（components.css 在 globals.css 之后导入）。
+- **验证（切演示号跑真链路，验完还原）**：`tsc` ✓ / `npm test` 87/87 ✓；负路径三条 curl 直断——未知 legacyId → 404、未知 handle → 404、空段 → 308；**归属交叉**：造一行 `om_64458bb6`（owner=suzaku）后用别人的 handle 拼同一个 id → **404**，证明双条件 filter 生效；正路径——页面 200、`<title>` = 「分享链路验证（临时） · 朱雀流 的展品 · 乐模 LEMO」、description 有值、h1/状态徽标/作者链/回展柜链/入柜日期齐；守卫路径——点演示种子卡（om1 类）的分享 → 诚实 toast「这件还没同步到服务器，分享出去别人看不到——先编辑保存一次」，剪贴板零写入。**剪贴板要真实用户手势**：`evaluate_script` 派发的 click 走 `copyText` 两条路都拒（报「复制失败」），换 CDP 受信任点击后立刻成功——教训同 §二 假阴性清单。
+- **造数与清场**：临时行经产品自身「添加藏品」FAB 落库（不走手写 SQL/REST），验完经「删除」按钮清掉并 REST 复查服务器回到原有 2 行；浏览器 localStorage 13 键含 token 先整体快照进 sessionStorage（不进对话不落盘）、验完逐字节回写并清暂存，墓碑键无残留。
+- **顺手发现（未修，属既有状态）**：① 本机 `owned_models` 里有 2 行 `legacyId`/`ownerId` 全空的历史 CDP 残留（`批次14竖图验证藏品`、`批次14 CDP 双图藏品（临时）`）——它们是绕开产品路径直写出来的，正常写入不会这样；`withId()` 对空 legacyId 会把 `id` 变成空串，属潜在 React key 冲突面。② 面板里那个会话的 uid `rievdwq7neovas9` 在本地 users 表已不存在（只剩 suzaku / lemowrwrwr / admin1），所以展柜与通知都落演示回落——这也是铃铛在他当前面板上恒不亮的原因，不是新功能的问题。
+- 待补文档：LESSONS §八 的「PB 日期界四种写法全 200 静默少算」与「剪贴板需真实用户手势」两条——`docs/LESSONS.md` 本会话期间被并行客户端改动中，避免互相覆盖本轮不写。
+
+## 未发布（2026-10-25）—— 回复框文案收口 + 首页铃铛未读徽标（批次14，零迁移）
+
+> 缘起两条口述需求：①「回复输入窗口把括号里内容删去，就是 Enter 发送之类的」；②「当有人评论，就在消息页面加个红点提示一下」。全部前端 + 数据访问层，**零 schema / 零迁移 / 零钩子改动 / 零服务端写入**。
+
+- **占位文案**（`QuickReplyBar` / `MessageInput`）：帖子回复框与私信框删去「（Enter 发送，Shift+Enter 换行）」提示串，键盘行为一字不改（`onKeyDown` 保留），文件头注释里的同款描述属实现约束说明、非界面文案，保留。折叠态按钮（`回复 @层主…` / `回复楼主…`）本就无括号。
+- **铃铛未读徽标**（新文件 `features/notifications/NotificationsBadge.tsx`，`app/page.tsx` 换掉静态 Link 并摘掉不再使用的 `Link`/`IconBell` 导入）：照隔壁私信 `MessagesBadge` 的既有权威道——挂载基线重拉 + realtime 事件防抖 600ms 重拉；进消息页由 `NotificationsLoader` 置基线、回首页重挂载归零；无跨组件共享状态。徽标复用 `.lm-msg-badge-wrap` / `.lm-msg-badge` 两枚类（`messages.css` 段头已标注共用，不再复制第二份），未登录与非远程后端退化为素铃铛。
+- **未读判定=本机基线（用户三选一定调：本机基线 / 数字徽标 / 全部新通知）**：`notifications` 表没有 read 列且 create/update/delete 规则全 = null（迁移 1792441601），客户端本就写不动行——故「已读」落 localStorage（键 `lemo.notifications.seen.<ownerId>`，`storageKeys.notifSeenPrefix`），换浏览器/清缓存重计一轮。数的是**新行**（`created`）：点赞/关注的聚合刷新改的是既有行的 `time`，不再点亮；@提及/评论每事件一行，必亮。`markNotifsSeen()` 取 `now` 而非「本页最新行 created」，宁可多算一秒内的行（下次进页自愈）不可漏算。
+- **计数口径**（`api/notifications.ts` 新增 `getNewNotifCount` / `markNotifsSeen` / `pbDateTime`）：`getList(1,1)` 只取 `totalItems`（照 `messages.getUnreadCount` 计数法）；无基线 → 不带 `created` 条件数全部（首轮报数即真未读）；本地演示的 mock 垫底行不在 PB 里，天然不计入徽标。
+- **资源账**：每次首页挂载 +1 条 count-only 查询（与已上线的信封徽标同形状同数量级）+1 条 notifications realtime 订阅（与消息页同款，只是 filter 相同不合并）；JS 增量 ≈ 一个新岛屿，依赖（Icons / useAuth / api）全在首页既有 chunk 内。已知债：`notifications` 无 `(ownerId, created)` 索引 → 该 count 走全表扫，与 `admin.getPostTrend` 同一条登记在册的债（十万行级前无碍，到量级补索引迁移）。
+- **验证**：`tsc --noEmit` ✓ / `npm test` 87/87 ✓ / `npm run build` 未跑（dev 占 .next，红线1 互斥——**commit 上线前停 dev 补跑**）。CDP 实证：① 首页铃铛 44×44、`aria-label` 未读时变「消息通知，8 条未读」、徽标 16×16 胶囊 `rgb(217,43,43)` 底白字；② 1280 同源 iframe 桌面档：徽标不裁（祖先链零 overflow 裁剪）、`scrollWidth 1265 ≤ clientWidth` 无横向溢出；③ 演示账号真数据闭环：无基线→8 → 进消息页写基线 → 回首页归零 → 基线回拨 2020 → 重新亮 8；④ 会话恢复：验完把 localStorage 13 键含 token 原样回写（快照只在浏览器 sessionStorage 内流转、不进对话不落盘），演示账号残留键与暂存均已清除，当前账号回到 `rievdwq7neovas9` 素铃铛态。
+- **踩坑（PB 日期界写法，实测 2026-10-25，同一批 16 行 posts、其中 12 行 `created` 同为 `2026-10-19 03:01:44.673Z`）**：界 `>“…03:01:44”`→16 ✓；`>“…03:01:44.673Z”`→4；`>“…T03:01:44.673Z”`→4；`>“…T03:01:44”`→**4**（带 `T` 不带 `Z` 也认，但把界判晚了一整批同秒行）；`>“not-a-date”`→**0**。**四种写法全部 HTTP 200、零报错**——写错只会静默少算，徽标永远不亮也没日志。定版：`toISOString().slice(0,19).replace("T"," ")` 空格形截到秒（`admin.getPostTrend` 的 P15 实证写法），已在 `pbDateTime` 注释里钉死这四个数。
+- 待补文档：`docs/LESSONS.md` §八 的日期界条目与 CLAUDE.md 指针——两文件本会话期间被并行客户端改动中，为避免互相覆盖本轮不写，条目正文见上一条。
+
 ## 已发布（2026-10-24 · 第二批）—— 预拼装列表/工作台 + 展柜卡片 UI 十连改（右侧实时预览窗口驱动）
 
 > 本批全程在 ZCode 内置浏览器面板对 localhost:3000 边改边验（dev + pb 均按 §1.4 CIM 挂系统进程树常驻）。全部为前端改动，零 schema / 零迁移 / 零钩子。

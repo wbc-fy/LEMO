@@ -4,6 +4,8 @@
  * 藏品详情抽屉（点击实体卡片进入）。
  * 展示字段：封面大图 / 名称 / 品牌、盒数与入手价格徽标 / 备注 / 制作日志 / 入库时间。
  * 批次3：own 模式（/cabinet）解禁编辑与删除；public 只读浏览（/u/[handle]）不显示动作。
+ * 批次14：own 模式加「分享这件展品」——先探服务器有没有行再复制 /u/[handle]/collectibles/[id]
+ *   详情页链接（落点页见该路由；探测与页面共用同一读取口，判定不会两侧漂移）。
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  *
  * 批次13④ 多图展示（「图片显示不全」根治 + 多图浏览）：
@@ -22,8 +24,12 @@ import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import Sheet from "@/components/ui/Sheet";
+import { IconShare } from "@/components/ui/Icons";
+import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/features/auth/useAuth";
+import { isOwnedModelOnServer } from "@/lib/api";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { copyText, formatDate } from "@/lib/utils";
 
 interface ModelDetailSheetProps {
   model: OwnedModel | null;
@@ -44,6 +50,9 @@ export default function ModelDetailSheet({
   /* 当前主图索引（多图切换；切换藏品时重置） */
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const { user } = useAuth();
+  const toast = useToast();
   const modelId = model?.id ?? null;
   useEffect(() => {
     setIdx(0);
@@ -74,6 +83,29 @@ export default function ModelDetailSheet({
     if (!model) return;
     if (window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) {
       onDelete?.(model);
+    }
+  };
+
+  /**
+   * 分享这件展品（批次14）：探测 → 复制详情页链接。
+   * 探测不能跳：本机未写穿的副本（saveOwnedModel 远程失败仍留本地行）与 om1-om11
+   * 演示种子在**访客端根本不存在**，跳过探测就等于把一张 404 发进群里。
+   * 复制用既有 copyText（与展柜级分享同一条路，全仓不引 navigator.share）。
+   */
+  const onShare = async () => {
+    if (!model || !user?.handle) return;
+    setSharing(true);
+    try {
+      const synced = await isOwnedModelOnServer(model.ownerId, model.id);
+      if (!synced) {
+        toast.show("这件还没同步到服务器，分享出去别人看不到——先编辑保存一次", "error");
+        return;
+      }
+      const url = `${window.location.origin}/u/${user.handle}/collectibles/${model.id}`;
+      const ok = await copyText(url);
+      toast.show(ok ? "展品链接已复制，发给朋友就能看这一件" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -145,6 +177,15 @@ export default function ModelDetailSheet({
             </div>
           ) : null}
           <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>
+
+          {/* 批次14：分享入口只在本件确属本人时出现（canEdit=own 模式）。
+              放抽屉不放卡片：窄卡上常驻图标会挤掉藏品名，且"一个视图仅一个主动作"
+              的纪律下分享属次要动作，走 soft 次要色 */}
+          {canEdit ? (
+            <Button variant="soft" block icon={<IconShare size={15} />} loading={sharing} onClick={() => void onShare()}>
+              分享这件展品 · 复制链接
+            </Button>
+          ) : null}
 
           {/* 批次3：own 模式的编辑 / 删除入口（一个视图仅一个主动作，编辑用次要色、删除用危险色） */}
           {canEdit ? (

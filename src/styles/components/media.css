@@ -57,6 +57,12 @@ a.lm-avatar::before {
 .lm-cover--3-4 {
   aspect-ratio: 3 / 4;
 }
+/* 展品分享页整页限宽居中（.lm-page 的同名修饰符，components.css 在 globals.css
+   之后导入故覆盖成立——.lm-page--thread 先例）。不限的话桌面端 page-max 1160/1400
+   会把 1-1 主图拉成实测 1233×1233 的巨方，分享页要的是一张居中展品卡而非一屏渐变 */
+.lm-page--collectible {
+  max-width: var(--lemo-collectible-w);
+}
 
 /* ============================================================
    卡片（小红书式：白底无边框，靠浅灰页面底色区分层次）

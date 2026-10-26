@@ -65,7 +65,7 @@ export default function MessageInput({ onSubmit, blocked = false, onUnblock }: M
               className="lm-input"
               rows={1}
               maxLength={500}
-              placeholder="发消息…（Enter 发送，Shift+Enter 换行）"
+              placeholder="发消息…"
               aria-label="私信输入框"
               value={text}
               onChange={(e) => setText(e.target.value)}

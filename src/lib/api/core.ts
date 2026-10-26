@@ -554,6 +554,18 @@ function serializeNewPost(p: Post): Row {
   return { ...serializePost(p), status: "published" };
 }
 
+/**
+ * **自动草稿**行 = serializePost + 显式 status='draft'（批次14 发帖自动存草稿）。
+ * 与 serializeNewPost 的差别只有状态：草稿对所有人不可见（迁移 1793132800 的
+ * list/view 规则只放行 published 或作者本人），既不进公开流也不进审核队列。
+ * ⚠️ 作者"发布"一条自动草稿走的是**另建一行 published + 删掉这行影子草稿**，
+ *   不是把本行改成 published——moderation.pb.js R6 只放行 draft→pending 一个
+ *   转移（防自恢复/自隐身/跳过复审），服务端策略不为 convenience 让步。
+ */
+function serializeDraftPost(p: Post): Row {
+  return { ...serializePost(p), status: "draft" };
+}
+
 /** 评论 → PB 行（批次3 独立集合）：authorId 盖当前会话身份（服务端隔离键，
  *  update/delete 规则 authorId=@request.auth.id 据此放行本人）；legacyId 为前端稳定 id。 */
 function serializeComment(c: {
@@ -769,4 +781,4 @@ export type { Row };
 export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
 export type { PhotoEdit };
 export { mapUserRow, overlayAuthors, EMPTY_STATS };
-export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeNewPost, serializeComment };
+export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeNewPost, serializeDraftPost, serializeComment };

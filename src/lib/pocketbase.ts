@@ -232,6 +232,26 @@ export function sessionUserId(): string | null {
   return client && client.authStore.isValid ? (client.authStore.record?.id as string) ?? null : null;
 }
 
+/**
+ * 同步读**持久化**会话里的用户 id（AsyncAuthStore 落盘在 AUTH_STORE_KEY）。
+ * 与 sessionUserId() 的差别：那个要等 `pb()` 被调用过、store 已水合才有条目，
+ * 页面首次挂载时恒为 null（本页 §「不要用 sessionUserId 做门控」那条老坑）。
+ * 需要"两个页面拿到同一个身份"的场景必须走这里——发帖自动草稿按 uid 分键，
+ * 发布页存进 A 键、草稿箱去读 B 键，草稿就会凭空"不存在"。
+ */
+export function persistedUserId(): string | null {
+  if (isServer()) return null;
+  try {
+    const raw = lsGet(AUTH_STORE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { record?: { id?: unknown } } | null;
+    const id = parsed?.record?.id;
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 当前登录用户 handle（收藏集等按 handle 查询的数据匹配用） */
 export function sessionHandle(): string | null {
   if (!client?.authStore.isValid) return null;

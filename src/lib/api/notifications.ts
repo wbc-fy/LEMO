@@ -15,6 +15,8 @@ import { mockNotifications } from "../mock";
 import { pb, sessionUserId } from "../pocketbase";
 import { notificationSchema, parseRow, parseRows } from "../schemas";
 import type { AppNotification } from "../types";
+import { storageKeys } from "../config";
+import { storageGet, storageSet } from "../utils";
 import {
   currentOwnerId,
   demoLocal,
@@ -53,6 +55,69 @@ export async function getNotifications(): Promise<AppNotification[]> {
     }
   }
   return mockReturn(mockNotifications); // 离线回落 / 本地演示
+}
+
+/* ---------- 未读基线与徽标计数（批次14，零迁移） ---------- */
+
+/**
+ * 「已读」是本机事实，不是服务端事实：notifications 表没有 read 列，且
+ * create/update/delete 规则全 = null（迁移 1792441601），客户端本就写不动行。
+ * 故基线存 localStorage（键 = storageKeys.notifSeenPrefix + 本人 ownerId），
+ * 语义 = 上次进消息页的时刻；换浏览器/清缓存会重新计一轮未读，属方案内取舍。
+ *
+ * 键用 currentOwnerId() 而非 useAuth 的 user.id：与列表查询同一个身份，杜绝
+ * 「列表拉得到、徽标数不出」的键不一致。
+ */
+function baselineKey(): string {
+  return storageKeys.notifSeenPrefix + currentOwnerId();
+}
+
+/** 存的 ISO 串 → PB 过滤用的「空格形」UTC 字面量（admin.getPostTrend 实证写法）。
+ * ⚠️ 实测 2026-10-25 同一批 16 行 posts（12 行 created 同为 03:01:44.673Z）：
+ *   界="…03:01:44"        → 16 ✓ 想要的语义
+ *       "…03:01:44.673Z"  → 4   （毫秒精度，等值行被 > 排除）
+ *       "…T03:01:44"      → 4   （带 T 不带 Z：PB 认这个串，但把界判晚了整整一批同秒行）
+ *       "not-a-date"      → 0   （不报错，静默空集）
+ *   → 结论：日期界必须空格形且截到秒，写错不报错只少算。脏值解析失败给空串 = 不设界 */
+function pbDateTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  return new Date(t).toISOString().slice(0, 19).replace("T", " ");
+}
+
+/**
+ * 进消息页时置基线（NotificationsLoader 列表拉到成功后调）。
+ * 取 now 而非「本页最新行的 created」：列表请求与置位之间那几百毫秒里落库的行
+ * 会被多算一条未读——宁可多亮一轮（下次进页自愈），不可漏亮（错过评论是真丢）。
+ */
+export function markNotifsSeen(): void {
+  storageSet(baselineKey(), new Date().toISOString());
+}
+
+/**
+ * 比基线新的本人通知行数（首页铃铛徽标权威道，照 messages.getUnreadCount 的
+ * getList(1,1) 计数法，只取 totalItems 不取行）。
+ * - 从没进过消息页（无基线）→ 不带 created 条件，数全部：首轮报数是真未读；
+ * - 数的是**新行**（created），点赞/关注的聚合刷新（同改既有行 time）不再点亮；
+ * - 本地演示的 mock 垫底行不在 PB 里，天然不计入徽标（列表里能看到但不报数，
+ *   诚实方向：假消息不该催真人去看）；
+ * - 离线/未登录/查询失败 → 0（徽标隐藏）。
+ */
+export async function getNewNotifCount(): Promise<number> {
+  const me = sessionUserId();
+  if (!(await remoteBoot()) || !me) return 0;
+  const bound = pbDateTime(storageGet<string>(baselineKey(), ""));
+  const filter = bound
+    ? `ownerId=${q(me)} && created>${q(bound)}`
+    : `ownerId=${q(me)}`;
+  try {
+    const res = await pb()
+      .collection("notifications")
+      .getList(1, 1, { filter, requestKey: rk() });
+    return res.totalItems;
+  } catch {
+    return 0;
+  }
 }
 
 /* ---------- realtime 订阅（批次4） ---------- */

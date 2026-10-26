@@ -94,7 +94,7 @@ export default function QuickReplyBar({
           ) : null}
           <textarea
             className={`lm-input${error ? " lm-input--error" : ""}`}
-            placeholder="说说你的看法…（Enter 发送，Shift+Enter 换行）"
+            placeholder="说说你的看法…"
             value={text}
             rows={2}
             maxLength={500}
