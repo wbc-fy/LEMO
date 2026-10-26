@@ -161,7 +161,7 @@ export default function Workbench({ model }: WorkbenchProps) {
               真实 3D（React Three Fiber）优先；WebGL 不可用回退 2D 色块。
               装配状态（已安装/幽灵/隐藏）由 useBuildSession 派生，两层同源。 */}
           {webglOk ? (
-            <Viewport3D parts={parts} installedIds={installedIds} ghostIds={ghostIds} />
+            <Viewport3D modelId={model.id} parts={parts} installedIds={installedIds} ghostIds={ghostIds} />
           ) : (
             <PartLayer2D parts={parts} installedIds={installedIds} ghostIds={ghostIds} />
           )}

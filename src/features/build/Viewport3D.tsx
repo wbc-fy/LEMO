@@ -13,8 +13,9 @@
  *     worldY = (50 - y) / 50 * SCALE_Y   （屏幕 y 向下，世界 y 向上）
  *     worldZ = position.z ?? 0           （三维资产深度，正值朝前）
  *   Part.size.w/h（px）÷ SIZE_DIV 得到零件截面尺寸，厚度按比例派生。
- *   正式 glTF 资产接入后，仅需把 PartMesh 内的 RoundedBox 换成
- *   useGLTF 加载的网格（编号/水口/装配状态逻辑不变）。
+ *   M5-B 真资产接入后：命中 realAssets.REAL_ASSET_URL 的型号渲染 GLB 真网格，
+ *   未命中的型号（lm02/lm03）仍走 PartMesh 内的 RoundedBox 色块；
+ *   编号/水口/装配状态逻辑两路共用，未改。
  *   （SCALE_X/SCALE_Y/SIZE_DIV/EXPLODE_Z 常量随消费方位于 PartMesh.tsx）
  *
  * 已实现的规范点（§06.4）：
@@ -24,7 +25,8 @@
  *     —— 标注 DOM 为自研投影层（LabelLayer），不用 drei Html，
  *        原因与实现见下方「自研 3D 标注层」注释
  *   - 爆炸视图：以场景中心外扩（z 轴额外分离，体现三维层次）
- *   - OrbitControls 旋转/缩放（禁平移，防迷失）；点击空白取消选中
+ *   - OrbitControls 旋转/缩放/平移（双指拖动=平移视角，捏合=缩放；
+ *     鼠标单键拖=旋转、中键拖=平移）；点击空白取消选中
  *   - prefers-reduced-motion：关闭飞入动画与脉冲，状态直接切换
  *   - 离屏不加载外部 HDR/字体等资源，弱网可用（灯光全程序化）
  *
@@ -55,7 +57,7 @@
  * 总览为纯视口态（zustand viewMode），本组件不订阅——零件平铺动画在
  * PartMesh 的 useFrame 内读快照完成，相机适配在 ViewportModeRig，零重渲染。
  */
-import { useMemo, useRef } from "react";
+import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
@@ -68,16 +70,44 @@ import usePrefersReducedMotion from "./usePrefersReducedMotion";
 import { computeOverviewLayout } from "./overviewLayout";
 import { useWorkbenchView } from "./workbenchStore";
 import { type LabelEntry } from "./labelBridge";
+import { REAL_ASSET_URL, glbNodeName, usePartAssets, type PartAssetMap } from "./realAssets";
 import styles from "./workbench.module.css";
 
 /* ---------- 场景 ---------- */
 interface Viewport3DProps {
+  /** 型号 id：命中 REAL_ASSET_URL 则渲染真 GLB 分件，否则回退色块 */
+  modelId: string;
   parts: Part[];
   installedIds: Set<string>;
   ghostIds: Set<string>;
 }
 
-export default function Viewport3D({ parts, installedIds, ghostIds }: Viewport3DProps) {
+/** 色块型号的共享空索引（模块级常量，避免每次渲染新建对象） */
+const NO_ASSETS: PartAssetMap = {};
+
+/**
+ * 入口只做一件事：按型号决定走真资产还是色块。
+ * 真资产用 Suspense 包一层，**fallback 就是色块版场景**——GLB（4.3 MB）
+ * 下载期间用户先看到熟悉的色块摆好位置，加载完原地换成真网格，
+ * 不需要额外的骨架屏，也不会出现空白视口。
+ */
+export default function Viewport3D(props: Viewport3DProps) {
+  const url = REAL_ASSET_URL[props.modelId];
+  if (!url) return <Scene {...props} assets={NO_ASSETS} />;
+  return (
+    <Suspense fallback={<Scene {...props} assets={NO_ASSETS} />}>
+      <AssetScene {...props} url={url} />
+    </Suspense>
+  );
+}
+
+/** 挂起在此处取 GLB（useGLTF 在 Canvas 外调用，几何建好后作为 props 传入场景） */
+function AssetScene({ url, ...rest }: Viewport3DProps & { url: string }) {
+  const assets = usePartAssets(url);
+  return <Scene {...rest} assets={assets} />;
+}
+
+function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { assets: PartAssetMap }) {
   const reducedMotion = usePrefersReducedMotion();
   /** 标注桥：Canvas 内（useFrame 写入方）与 Canvas 外（LabelLayer 注册方）共享 */
   const bridge = useRef<Map<string, LabelEntry>>(new Map());
@@ -110,21 +140,27 @@ export default function Viewport3D({ parts, installedIds, ghostIds }: Viewport3D
                 reducedMotion={reducedMotion}
                 bridge={bridge}
                 tile={layout.posById[p.id]}
+                asset={assets[glbNodeName(p)]}
               />
             );
           })}
 
           {/* 接地软阴影：增强「摆在台面上」的空间感（随场景同步缩放；
-              包装 group 供 Rig 在总览下整体隐藏——平铺面远大于阴影平面） */}
+              包装 group 供 Rig 在总览下整体隐藏——平铺面远大于阴影平面）。
+              y=-2.12 来自真资产 manifest 的整机包围盒：脚底 y=-2.05，
+              留 0.07 间隙防鞋底与阴影面相交被切；旧值 -3.05 比脚低整整
+              1 个单位，整机看着像悬在阴影上方。 */}
           <group ref={shadowGroup}>
-            <ContactShadows position={[0, -3.05, 0]} opacity={0.32} scale={13} blur={2.4} far={3.4} resolution={512} color="#3a465c" frames={reducedMotion ? 1 : Infinity} />
+            <ContactShadows position={[0, -2.12, 0]} opacity={0.32} scale={13} blur={2.4} far={3.4} resolution={512} color="#3a465c" frames={reducedMotion ? 1 : Infinity} />
           </group>
         </SceneFit>
 
-        {/* 装配态控制基线（总览态参数由 ViewportModeRig 每帧覆盖，双写一致） */}
+        {/* 装配态控制基线（总览态参数由 ViewportModeRig 每帧覆盖，双写一致）。
+            enablePan 开：触屏双指拖动平移视角（OrbitControls 默认单指=旋转、
+            双指=平移+捏合缩放），鼠标端为中键拖动。 */}
         <OrbitControls
           makeDefault
-          enablePan={false}
+          enablePan
           enableDamping
           dampingFactor={0.08}
           minDistance={4.5}
@@ -133,8 +169,8 @@ export default function Viewport3D({ parts, installedIds, ghostIds }: Viewport3D
           target={[0, 0.15, 0]}
         />
 
-        {/* M5-A：视口模式适配（控制参数切换 + 总览取景过渡 + 阴影显隐） */}
-        <ViewportModeRig extent={layout.extent} reducedMotion={reducedMotion} shadowGroup={shadowGroup} />
+        {/* M5-A：视口模式适配（控制参数切换 + 总览固定观察距离 + 阴影显隐） */}
+        <ViewportModeRig reducedMotion={reducedMotion} shadowGroup={shadowGroup} />
       </Canvas>
 
       {/* 3D 标注层：普通 DOM，位置由 useFrame 投影直写（替代 drei Html） */}

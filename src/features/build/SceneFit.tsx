@@ -29,7 +29,10 @@ export default function SceneFit({ children }: { children: ReactNode }) {
     ref.current.scale.setScalar(THREE.MathUtils.damp(ref.current.scale.x, target, 8, dt));
   });
   return (
-    <group ref={ref} position={[0, 0.15, 0]}>
+    /* 组原点必须在 0：真资产导出的 position 已把模型包围盒中心落在 CENTER_Y=0.15
+       （对齐 OrbitControls target），这里再抬 0.15 就成了双重偏移、整机比瞄准点高。
+       旧手填 mock 的中心在 0，靠这个抬升对齐——那条补偿已随真资产接入作废。 */
+    <group ref={ref} position={[0, 0, 0]}>
       {children}
     </group>
   );

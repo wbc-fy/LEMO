@@ -27,6 +27,7 @@ import type { Part } from "@/lib/types";
 import { EXPLODE_FACTOR, useWorkbenchView } from "./workbenchStore";
 import { syncAnchor, type LabelBridge } from "./labelBridge";
 import { partWorldSize } from "./partGeometry";
+import type { PartAsset } from "./realAssets";
 
 /* ---------- 坐标映射常量（可按视觉效果调参） ---------- */
 const SCALE_X = 3.1;
@@ -46,9 +47,12 @@ interface PartMeshProps {
   bridge: LabelBridge;
   /** 总览平铺位（overviewLayout 计算；缺省时总览回退装配位，lm03 空包不进总览） */
   tile?: [number, number, number];
+  /** 真 3D 资产（M5-B）：有则渲染 GLB 网格，无则回退 RoundedBox 色块。
+   *  材质由 realAssets 逐件克隆，本组件直接改它的 opacity/emissive 做动画 */
+  asset?: PartAsset;
 }
 
-export default function PartMesh({ part, installed, ghost, reducedMotion, bridge, tile }: PartMeshProps) {
+export default function PartMesh({ part, installed, ghost, reducedMotion, bridge, tile, asset }: PartMeshProps) {
   const group = useRef<THREE.Group>(null);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   /** 水口定位球组：显隐由 useFrame 命令式切 three 的 visible（不经 React） */
@@ -174,8 +178,9 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
     /* --- 材质：幽灵脉冲 / 飞入淡入 / 选中与悬停发光。
            总览下不显示幽灵脉冲（!overview）：盒内全部零件一律实色展示，
            呼吸脉冲只服务装配模式的"当前步骤待装"语义 --- */
-    const m = mat.current;
-    if (m) {
+    const mats = asset ? asset.materials : mat.current ? [mat.current] : [];
+    const emissiveTarget = selected ? 0.5 : hovered ? 0.22 : 0;
+    for (const m of mats) {
       if (ghost && !installed && !overview) {
         m.transparent = true;
         m.opacity = reducedMotion ? 0.35 : 0.26 + 0.12 * Math.sin(state.clock.elapsedTime * 3.2);
@@ -187,7 +192,6 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
            其余零件（透明 + 深度写入的经典错误）；离场已瞬隐，仅此路径用到 */
         m.depthWrite = !m.transparent;
       }
-      const emissiveTarget = selected ? 0.5 : hovered ? 0.22 : 0;
       m.emissiveIntensity = THREE.MathUtils.damp(m.emissiveIntensity, emissiveTarget, 12, dt);
     }
   });
@@ -208,16 +212,22 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
 
   return (
     <group ref={group} onClick={onClick} onPointerOver={onOver} onPointerOut={onOut}>
-      <RoundedBox args={[geo.w, geo.h, geo.d]} radius={geo.radius} smoothness={3}>
-        <meshStandardMaterial
-          ref={mat}
-          color={part.color ?? "#93c5fd"}
-          emissive="#2e65cf"
-          emissiveIntensity={0}
-          roughness={0.42}
-          metalness={0.06}
-        />
-      </RoundedBox>
+      {asset ? (
+        /* 真网格：节点已在 realAssets 里克隆并逐件配好独占材质；几何已烘到
+           自身原点、节点为单位变换，挂在 group 原点即落装配位 */
+        <primitive object={asset.object} />
+      ) : (
+        <RoundedBox args={[geo.w, geo.h, geo.d]} radius={geo.radius} smoothness={3}>
+          <meshStandardMaterial
+            ref={mat}
+            color={part.color ?? "#93c5fd"}
+            emissive="#2e65cf"
+            emissiveIntensity={0}
+            roughness={0.42}
+            metalness={0.06}
+          />
+        </RoundedBox>
+      )}
 
       {/* 水口 3D 定位点（橙色小球，对齐零件顶边）：常驻挂载，
           显隐由 useFrame 命令式切 gateGroup.visible（纯 three 对象）。
