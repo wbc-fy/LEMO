@@ -47,7 +47,7 @@ N=40 并发实测零丢更新）、
 
 - **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
 - **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
-- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、43 条迁移、7 个 pb_hooks 服务端事件脚本
+- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、45 条迁移、7 个 pb_hooks 服务端事件脚本
 - **部署**：Docker Compose 三容器（pocketbase + web + backup）；**已上线公网内测**（阶段1 IP:端口直连，阿里云轻量 2C2G）；rclone sidecar 每日增量推阿里云 OSS 异地备份（30 天恢复窗口）
 
 ## 快速开始
@@ -81,7 +81,7 @@ npm run dev           # 终端2：前端 (:3000)
 
 ```
 backend/
-  pb_migrations/   # ★ schema 唯一真相源（43 条迁移，serve 启动自动应用；加/改字段只写这里）
+  pb_migrations/   # ★ schema 唯一真相源（45 条迁移，serve 启动自动应用；加/改字段只写这里）
   pb_hooks/        # ★ 服务端事件真相源（JSVM，7 脚本）：
                    #   interactions.pb.js —— 点赞/收藏计数 ±1（原子 SQL）、通知聚合去重、取消互动撤回通知
                    #   notifier.pb.js     —— 评论/关注通知服务端生成 + 删除时精确撤回 + 顶帖计数（原子 SQL）
@@ -229,7 +229,10 @@ src/
 
 ## 当前边界
 
-- 3D 资产为**程序化几何**；glTF 真实模型资产管线未接入（唯一明确 backlog）
+- 3D 预拼装：**lm01 已接入真分件 glTF**（234 件 / 4.35 MB，`public/models/lm01/parts.glb`，
+  导出管线 `scripts/blender/export_parts.py`，业务真相源 [docs/BUILD.md](docs/BUILD.md)）；
+  **未收口**——其余型号（lm02/lm03）仍是程序化 `RoundedBox` 色块、GLB 从 `public/` 直出
+  （OSS+CDN 未接；2026-10-28 ICP 备案已通过、反代代码就位但**尚未切换上线**）、4.35 MB 超 BUILD §2 阶段7 自设的「单个 GLB ≤3 MB」闸门
 - 站内交易/支付、AI 自动识别板件、复杂拟真失败模拟（白痕/断件）、
   自助广告竞价 —— 规划文档明确不做
 - 部署形态 = **已上线公网内测**（2026-10-19 首部署，阿里云轻量 2C2G · 阶段1 IP:端口直连 · Docker Compose 三容器 pocketbase + web + backup；2026-10-20 批次8 上线后生产只显示真实数据；**2026-10-22 P0-1 异地备份上线**：rclone sidecar 每日推阿里云 OSS，30 天恢复窗口），运营注意事项见 [docs/OPERATIONS.md](docs/OPERATIONS.md)；阶段2 = 域名 + ICP 备案 + HTTPS

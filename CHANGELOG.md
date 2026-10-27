@@ -98,6 +98,19 @@
 - **踩坑（PB 日期界写法，实测 2026-10-25，同一批 16 行 posts、其中 12 行 `created` 同为 `2026-10-19 03:01:44.673Z`）**：界 `>“…03:01:44”`→16 ✓；`>“…03:01:44.673Z”`→4；`>“…T03:01:44.673Z”`→4；`>“…T03:01:44”`→**4**（带 `T` 不带 `Z` 也认，但把界判晚了一整批同秒行）；`>“not-a-date”`→**0**。**四种写法全部 HTTP 200、零报错**——写错只会静默少算，徽标永远不亮也没日志。定版：`toISOString().slice(0,19).replace("T"," ")` 空格形截到秒（`admin.getPostTrend` 的 P15 实证写法），已在 `pbDateTime` 注释里钉死这四个数。
 - 待补文档：`docs/LESSONS.md` §八 的日期界条目与 CLAUDE.md 指针——两文件本会话期间被并行客户端改动中，为避免互相覆盖本轮不写，条目正文见上一条。
 
+## 已发布（2026-10-27 · `aaef494` + `31fb8f2`）—— 预拼装接入真 3D 分件资产（234 件）× 视口按住滚轮平移【复查补记】
+
+> 本小节是 2026-10-27 文档复查时**补记**：这两批当天随发版上线（复查时点的运维记录记着线上镜像 = `31fb8f2`，**本轮未重新打线上取证**），当时只写了 commit message，漏了 CHANGELOG（违 CLAUDE.md「迭代成果记 CHANGELOG 顶部小节」）。内容全部取自 commit 原文与 `docs/BUILD.md`，未新增任何未经当轮验证的说法。
+
+- **资产与管线**（`aaef494`）：Blender 侧分件定稿 **234 件 / 导出 105,122 面**（整包 ≤120k 未超）；`public/models/lm01/parts.glb` = **4.35 MB / 234 节点 / 32 材质 / 无贴图**随镜像分发；导出脚本 `scripts/blender/export_parts.py` 加 `--budget=N` 放宽单件面数上限（本机最肥一件 17,996 面，不降面比 decimate 掉形划算）。
+- **修轴序双换 bug**：`_normalize_and_bake` 曾把 three 空间坐标写进 `v.co`，导出器再换一次 → 几何留 Z-up 而 position 是 Y-up（症状 = 零件落位正确但各自横躺）。现在写进 `v.co` 的是 Blender 空间坐标，**换轴只发生一次**。
+- **前端接真网格**：新增 `src/features/build/realAssets.ts`，按 **GLB 顶层节点**取件——多材质零件被 GLTFLoader 拆成 Group + 数据块名子 Mesh，按 `mesh.name` 收集会整件漏掉（**234 件只收到 206**，其余静默退回色块方块 = 用户看到的"莫名其妙的方块"）；节点 clone 后逐件克隆材质，否则幽灵脉冲/选中发光会连带同材质其他零件。`PartMesh` 有 asset 渲染 primitive、无则回退 `RoundedBox`；`Viewport3D` 按 modelId 命中资产表才加载 GLB，`Suspense` fallback 用色块场景（加载期不空白）。
+- **装配改一件一步**：`mock/builds.ts` 的 lm01 换成真数据 **234 件 / 8 模块组 / 234 步每步一件**，模块首步标 `isKey`，difficulty 2 → 5。本轮只做拼装流程，**不标水口、不做板件视图**（用户定调，`docs/BUILD.md` §2 阶段 5 / 6.5 冻结）。
+- **视口三项**：总览不再按布局包围盒 fit-all（234 件平铺会把一切缩成像素）改固定观察距离 9 + 用户自拖；`SceneFit` 组原点归 0（真资产 position 已含 `CENTER_Y`，再抬一次成双重偏移）；`ContactShadows` y `-3.05 → -2.12`（脚底 -2.05，旧值整整低 1 单位看着悬空）。
+- **按住滚轮平移**（`31fb8f2`）：OrbitControls 的 `mouseButtons.MIDDLE` 默认是 DOLLY，不改拿不到平移 → 显式设 `{ LEFT: ROTATE, MIDDLE: PAN, RIGHT: PAN }`；滚轮缩放走 `enableZoom`、与 MIDDLE 无关，改后滚轮照样缩放，与移动端双指平移对齐。顺带纠正上一轮自己写错的注释（曾写"鼠标端中键拖动=平移"，默认映射其实是 DOLLY、平移挂在右键）。
+- **验证**：`npx tsc --noEmit` 0 错 / `npm test` 87 passed / `npm run build` 未跑（:3000 有 next dev 在跑，共用 .next 互污，红线1）。浏览器已验：GLB 200、**234/234 节点名配对**、步骤覆盖不重不漏、整机装配姿态与接地阴影正确（截图看过）。`31fb8f2` 本会话**未做程序化手感验证**（合成中键 pointer 事件未必能驱动 OrbitControls，且无本地可见画面），手感以用户本机实测为准。
+- **已知未收口**（2026-10-27 复查时分别归位到 [docs/TODO.md](docs/TODO.md) 与 `docs/BUILD.md`）：GLB 4.35 MB 超 §2 阶段7 自设的「单个 GLB ≤3 MB」闸门（待放宽或上 meshopt，首访实测 2.76s）· `POST /api/collections/build_sessions → 400`（拼装进度存不进库，lm02 同样复现 = 非本批资产引入）· 35 个物体上 392 个散点顶点待导出前清理 · 「板件清单 / 8 组板件」措辞与实际"模块"语义不符 · 全站缺「复位视角」入口 · lm02/lm03 无真资产仍走色块 · **`README.md`「当前边界」此前仍写"glTF 真实模型资产管线未接入（唯一明确 backlog）"，与已上线事实相反，本次复查已改正**。
+
 ## 已发布（2026-10-24 · 第二批）—— 预拼装列表/工作台 + 展柜卡片 UI 十连改（右侧实时预览窗口驱动）
 
 > 本批全程在 ZCode 内置浏览器面板对 localhost:3000 边改边验（dev + pb 均按 §1.4 CIM 挂系统进程树常驻）。全部为前端改动，零 schema / 零迁移 / 零钩子。

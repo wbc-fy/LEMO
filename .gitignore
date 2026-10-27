@@ -18,9 +18,10 @@ Thumbs.db
 # 截图用的浏览器配置(含隐私数据,不入库)
 .shots/edge-profile/
 
-# 浏览器截图工具产生的临时数据
-.shots/edge-profile/
-.shots$name.png
+# 浏览器截图工具产生的临时数据（LESSONS §六.4：截图等临时敏感数据严禁入库）
+# 注：原规则写作 `.shots$name.png`，只能匹配仓库根目录那一个字面名文件，
+# 匹配不到 `.shots/` 下的截图 → 44 张 png 曾被 git 跟踪（2026-10-27 复查实证）。
+.shots/*.png
 
 # 本地后端：PocketBase 二进制/数据库/下载包不入库；
 # 入库 = setup.mjs（引导脚本）+ pb_migrations/（schema 唯一真相源，v0.3.1 起，翻转原红线§5）
