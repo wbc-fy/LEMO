@@ -1,0 +1,38 @@
+# ============================================================
+# 乐模 LEMO —— 阶段2 反向代理（域名 + ICP 备案 + HTTPS）
+# 操作手册见 docs/DEPLOY.md §9；上线后注意事项见 docs/OPERATIONS.md §八
+#
+# 站点域名由 compose 从服务器 .env 注入，`{$VAR}` 是 Caddy 的环境变量占位语法
+# （文本替换，值来自 docker-compose.yml 的 caddy.environment）。
+#
+# 分流方式 = 子域名，**不要改回同域路径分流**：Next 自己占了 /api/turnstile/verify，
+#   与 PocketBase 的 /api/* 前缀重叠，按 `/api/* → pocketbase` 写会把注册的人机验证
+#   静默转给 PocketBase（撞车分析与上线闸门见 docs/DEPLOY.md §9.1）。
+#
+# 具体映射：
+#   主域     → web:3000        （Next 的 /api/*、/_next/* 全归它，路径规则一条都不写）
+#   api 子域 → pocketbase:8090 （REST /api/*、文件直链、/_/ 超管后台、/api/realtime SSE）
+#
+# 80 → 443 跳转与证书签发/续期由 Caddy 自动 HTTPS 负责，本文件不写 http:// 站点块。
+#
+# ⚠️ 别在任何块里加 `encode gzip`/`encode zstd`：PocketBase 的 realtime 走 SSE
+#   （/api/realtime，浏览器侧 ThreadSection 楼层 append 与 BanKickListener 都订阅它）。
+#   压缩会把事件流攒在缓冲区里，症状是"广播永不达、零报错"。Go 的 ReverseProxy 对
+#   Content-Type=text/event-stream 本就逐块直 flush，不写 encode 即可，无需 flush_interval。
+# ============================================================
+
+{$LEMO_DOMAIN} {
+	reverse_proxy web:3000
+}
+
+# www 归一到主域。不用 www 就删掉本块，并只加一条 @ 的 A 记录
+# （留着 www 但不配 A 记录 → Caddy 启动时会为 www 签证书并失败刷日志，站点其他块不受影响）
+www.{$LEMO_DOMAIN} {
+	redir https://{$LEMO_DOMAIN}{uri} permanent
+}
+
+# 浏览器直连后端的地址 = NEXT_PUBLIC_POCKETBASE_URL 指到这里
+# 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
+{$LEMO_API_DOMAIN} {
+	reverse_proxy pocketbase:8090
+}

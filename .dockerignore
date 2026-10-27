@@ -28,6 +28,9 @@ claude-*.md
 # 改一行 LESSONS / 动 deploy.mjs 不该付这个代价；纯文档批次因此回到层缓存分钟级
 docs/
 scripts/
+# Caddyfile 由 compose 以宿主目录 bind mount 进 caddy 容器（./proxy/Caddyfile:ro），
+# 不进 web 镜像；否则改一行反代配置就令 COPY . . 层失效、白付一次全量 next build
+proxy/
 .qoder/
 .claude/
 *.md

@@ -2,11 +2,12 @@
 # 乐模 LEMO —— 部署编排（批次5⑦ 本地生产化 + 批次6④ 公网内测参数化）
 # 详见 docs/DEPLOY.md
 # ============================================================
-# 三个服务：
+# 三个常驻服务 + 一个 profile 门控服务：
 #   pocketbase —— 后端单二进制（迁移/钩子/数据引导全在 entrypoint 自动跑）
 #   web        —— Next.js standalone 产物（node server.js）
 #   backup     —— rclone sidecar（P0-1）：只读挂 pb_data 卷，定时把备份与图片
 #                 增量推到对象存储（OSS 必配、R2 选配；R2_BUCKET 留空即跳过）
+#   caddy      —— 阶段2 反代（域名+HTTPS）：仅当 .env 里 COMPOSE_PROFILES=proxy 才起
 #
 # 本机与生产同一份编排，差异全部走 .env（生产参考 .env.production.example）：
 #   - 端口：PB_PORT / WEB_PORT（默认 8090/3000）
@@ -44,6 +45,9 @@ services:
       MAIL_SENDER_NAME: ${MAIL_SENDER_NAME:-乐模 LEMO}
       # 验证邮件 {APP_URL} 占位符来源：生产 = 前端公网地址 http://<公网IP>:<WEB_PORT>
       APP_URL: ${APP_URL:-http://localhost:3000}
+      # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
+      # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
+      TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
       BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
       BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
@@ -97,6 +101,35 @@ services:
       pocketbase:
         condition: service_healthy
 
+  # 阶段2 反代（域名 + ICP 备案 + HTTPS）：80/443 接住，按子域名分流给 web / pocketbase。
+  # profiles 门控——本机 npm run docker:up 默认【不】起它（Caddy 会去给真实域名签 Let's
+  # Encrypt 证书，本机必然失败刷日志）。生产启用 = 服务器 .env 里 COMPOSE_PROFILES=proxy，
+  # compose 自动读同目录 .env，故 npm run deploy 的 `up -d` 无需改脚本即可带上本服务。
+  caddy:
+    profiles: ["proxy"]
+    image: caddy:2
+    container_name: lemo-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 站点域名（Caddyfile 里以 {$LEMO_DOMAIN} / {$LEMO_API_DOMAIN} 取用）
+      # ⚠️ 两个值必须同时非空，否则 Caddyfile 展开出空站点地址 → 容器启动即报错退出
+      LEMO_DOMAIN: ${LEMO_DOMAIN:-}
+      LEMO_API_DOMAIN: ${LEMO_API_DOMAIN:-}
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
+      #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+      web:
+        condition: service_started
+
   web:
     build:
       context: .
@@ -116,3 +149,5 @@ services:
 
 volumes:
   pb_data:
+  caddy_data:
+  caddy_config:

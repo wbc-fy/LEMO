@@ -238,12 +238,29 @@ async function main() {
   } else {
     console.log("· 未设置 SMTP_HOST → 跳过发信设置注入（本机无 SMTP：注册后验证邮件发不出，超管在 /_/ 手动勾 verified；生产配置见 docs/DEPLOY.md）");
   }
+  // 阶段2 反代：真实客户端 IP 的依据头（env 驱动，留空 = 不注入本小节，本机零影响）
+  // ⚠️ PB 0.40 的 settings.trustedProxy 形状是 { headers: string[], useLeftmostIP: bool }，
+  //   不是早期版本的 CIDR 白名单字符串（backend/pb_data/types.d.ts:14046 查证）。
+  // useLeftmostIP 固定 false：Caddy 在 X-Forwarded-For 末尾追加它看到的对端地址，
+  //   最右端才是真实访客；最左端是客户端可自填的，信它 = 匿名浏览去重键可被伪造。
+  const TRUSTED_PROXY_HEADERS = (process.env.TRUSTED_PROXY_HEADERS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (TRUSTED_PROXY_HEADERS.length > 0) {
+    settingsPatch.trustedProxy = { headers: TRUSTED_PROXY_HEADERS, useLeftmostIP: false };
+  } else {
+    console.log("· 未设置 TRUSTED_PROXY_HEADERS → 跳过 trustedProxy 注入（站点在反代后面时，匿名浏览量会全员折叠成反代 IP）");
+  }
   const setRes = await req("/api/settings", { method: "PATCH", token, body: settingsPatch });
   if (!setRes.ok) {
     console.error("✗ 设置注入失败：", JSON.stringify(setRes.data));
     process.exit(1);
   }
-  console.log(`✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）${settingsPatch.smtp ? " · SMTP 已配置" : ""}`);
+  console.log(
+    `✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）` +
+      `${settingsPatch.smtp ? " · SMTP 已配置" : ""}${settingsPatch.trustedProxy ? ` · trustedProxy=${settingsPatch.trustedProxy.headers.join("|")}(取最右端)` : ""}`,
+  );
 
   // 6) 运营管理员标记（批次7，env 驱动，幂等；/admin 中文运营后台的准入身份）
   //    管理员 = 站内普通账号打 isAdmin 标记（超管凭据不进浏览器）。用超管 token

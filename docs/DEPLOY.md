@@ -21,9 +21,14 @@ docker-compose.yml
 ├── web          Next.js standalone（根 Dockerfile，三段式 deps→build→runner）
 │     node server.js，端口 3000，depends_on pocketbase healthy
 │     非 root 运行（nextjs:1001）
-└── backup       rclone sidecar（P0-1，官方镜像不构建）
+├── backup       rclone sidecar（P0-1，官方镜像不构建）
       只读挂 pb_data → /pb/pb_data:ro，depends_on pocketbase healthy
       启动等 1800s → 每 BACKUP_SYNC_INTERVAL 秒 copy 备份+图片到 OSS（R2 选配双写）
+└── caddy        阶段2 反代（官方镜像 caddy:2，profiles=["proxy"] 门控）
+      ⚠️ 仅当 .env 里 COMPOSE_PROFILES=proxy 才参与 up/down——本机开发默认不起
+      端口 80/443（80 自动跳 443，证书签发与续期自动化）
+      配置 bind mount ./proxy/Caddyfile:ro；证书落命名卷 caddy_data/caddy_config
+      分流：主域 → web:3000，api 子域 → pocketbase:8090（详见 §9.1）
 ```
 
 - PocketBase 版本由 `backend/Dockerfile` 的 `ARG PB_VERSION=0.40.5` 钉死，
@@ -57,7 +62,10 @@ npm run docker:down    # = docker compose down（pb_data 卷保留，数据不�
 
 | 变量 | 消费方 | 默认 | 说明 |
 |---|---|---|---|
-| `NEXT_PUBLIC_POCKETBASE_URL` | web（**构建期**） | `http://localhost:8090` | 浏览器可达的 PB 地址；生产 = `http://<公网IP>:8090` |
+| `NEXT_PUBLIC_POCKETBASE_URL` | web（**构建期**） | `http://localhost:8090` | 浏览器可达的 PB 地址；阶段1 = `http://<公网IP>:8090`，阶段2 = `https://api.<域名>` |
+| `LEMO_DOMAIN` / `LEMO_API_DOMAIN` | caddy 容器（阶段2） | 空 = 容器不起 | 反代站点地址（Caddyfile 里 `{$LEMO_DOMAIN}` 文本占位取用）；**缺一即空站点地址，caddy 启动即退出** |
+| `COMPOSE_PROFILES` | compose 自身（阶段2） | 空 | 设为 `proxy` 才把 caddy 服务纳入 `up/down`（deploy.mjs 读同一份 .env，脚本零改动）；本机留空即完全跳过 |
+| `TRUSTED_PROXY_HEADERS` | pocketbase 容器 → setup.mjs 步骤5 | 空 = 跳过注入 | 逗号分隔的真实 IP 依据头（反代后填 `X-Forwarded-For`）；`useLeftmostIP` 由代码固定 `false`，形状说明见上方「反代 / 公网部署注意」 |
 | `NEXT_PUBLIC_LEMO_BACKEND` | web（**构建期**） | `auto` | `auto` 探测健康走远程，不可达回落 mock；`pocketbase` 强制远程；`mock` 纯前端 |
 | `LEMO_PB_SERVER_URL` | web（**运行时**，批次6①） | `http://pocketbase:8090` | RSC 服务端组件访问 PB 的容器内网地址——SSR 数据不依赖构建期值 |
 | `PB_PORT` / `WEB_PORT` | compose（批次6④） | `8090` / `3000` | 宿主机映射端口；改动同步防火墙放行 |
@@ -87,9 +95,16 @@ Next.js 在 `next build` 时把 `NEXT_PUBLIC_*` 的值**静态替换进 JS bundl
 
 ### 反代 / 公网部署注意
 
-- PocketBase 走反代（nginx/caddy/traefik）时须转发真实客户端 IP，并在
-  PB 设置里开启 trustedProxy（否则匿名浏览计数的 `e.realIP()` 全部折叠成
-  反代地址，同日只计一次——批次5⑥ 的去重键语义）；
+- PocketBase 走反代（caddy/nginx/traefik）时须转发真实客户端 IP，并在
+  PB 设置里配 `trustedProxy`——**0.40 的形状是 `{ headers: string[], useLeftmostIP: boolean }`，
+  不是早期版本的 CIDR 字符串**（`backend/pb_data/types.d.ts` L13817/L14046）。本仓已把它 env 化：
+  `.env` 的 `TRUSTED_PROXY_HEADERS=X-Forwarded-For` → setup.mjs 步骤5 注入，`useLeftmostIP` 固定
+  `false`（取最右端=反代看到的真实对端；取最左端=信任客户端自填）。不配的后果是匿名浏览计数的
+  `e.realIP()` 全部折叠成反代地址，同日只计一次（批次5⑥ 的去重键语义）；
+- **配套安全账**：开了头信任就必须收掉 `PB_PORT` 的公网直连映射，否则访客绕过反代直接自填
+  `X-Forwarded-For`，去重键任其伪造（收法见 §9.3）；
+- 反代分流用**子域名**而不是同域路径：`/api/*` 归 PocketBase 会吃掉 Next 自己的
+  `/api/turnstile/verify`（§9.1）；
 - 全站上 HTTPS 后 `NEXT_PUBLIC_POCKETBASE_URL` 同步换 `https://`，重建 web；
 - PB 管理后台 `/_/` 建议用反代做 IP 白名单或 basic auth 加锁。
 
@@ -253,15 +268,62 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 - 手动置 verified 兜底：users → 该用户 → `verified` 勾选保存（/admin 开关等效，
   后台不可用时用）。
 
-## 9. 阶段2：域名 + ICP 备案 + HTTPS（预告，未实施）
+## 9. 阶段2：域名 + ICP 备案 + HTTPS（2026-10-28 落地；代码就位，尚未上线）
 
-- 备案期间站点可继续 IP 直连内测；备案下来后：域名 A 记录 → 服务器，
-  前置 Caddy（`handle /api/* → pocketbase:8090`、`/_/* → pocketbase:8090`、
-  其余 → web:3000，单端口 443 自动 HTTPS）；
-- 上反代后**必须**配 PB `settings.trustedProxy`（否则匿名浏览计数全员折叠成反代 IP，
-  §3 已有说明）；`NEXT_PUBLIC_POCKETBASE_URL`/`APP_URL` 换 `https://域名` 并重建 web；
-- ⚠️ UGC 社区（发帖/评论/关注）属交互类目，个人备案有被驳回风险——圈内自测阶段
-  控制规模，正式运营前评估企业主体备案。
+> 前置事实：`lemo67.com` ICP 备案已通过、接入商=阿里云轻量本机，80/443 可直接对外。
+> 反代配置在 [proxy/Caddyfile](../proxy/Caddyfile)，编排接线在 `docker-compose.yml` 的 `caddy` 服务。
+
+### 9.1 分流方式 = 子域名（不要改回同域路径分流）
+
+| 站点 | 上游 | 说明 |
+|---|---|---|
+| `lemo67.com` / `www.lemo67.com` | `web:3000` | www 块 301 归一到主域；主域收下全部路径，含 Next 自己的 `/api/*` |
+| `api.lemo67.com` | `pocketbase:8090` | `/api/*`（REST + 文件直链）+ `/_/`（超管后台） |
+
+**为什么不用路径分流**：`/api/*` 归 PocketBase 会把 Next 的 [/api/turnstile/verify](../src/app/api/turnstile/verify/route.ts) 一起吃掉，注册人机验证静默失败（坑档 LESSONS §八「上域名反代三坑」①）。子域被主域备案覆盖，不需要单独备案。
+
+### 9.2 落地六步
+
+1. **DNS**：域名解析控制台加 A 记录 `@`、`www`、`api` → 服务器公网 IP（三条都给同一个 IP）。
+   过闸：`nslookup lemo67.com` / `api.lemo67.com` 都返回该 IP。
+2. **云防火墙**：阿里云轻量控制台放行 **80 / 443**（22/3000/8090 已有）。
+3. **`.env`**（服务器 `/opt/lemo/.env`，只用 nano 编辑，见 §11 相关教训）：
+   新增 `COMPOSE_PROFILES=proxy`、`LEMO_DOMAIN`、`LEMO_API_DOMAIN`、`TRUSTED_PROXY_HEADERS=X-Forwarded-For`；
+   改 `NEXT_PUBLIC_POCKETBASE_URL=https://api.<域名>`、`APP_URL=https://<域名>`。
+   ⚠️ 两个 LEMO_*DOMAIN 缺一 → Caddyfile 展开出空站点地址 → caddy 容器启动即退出。
+   ⚠️ 行尾 CRLF / 缺换行会让 PocketBase 报 `missing or invalid email address`（§OPERATIONS）：
+   改完 `cat -A .env | grep -E "LEMO_DOMAIN|APP_URL"` 看行尾只应是 `$`。
+4. **先验配置再起服务**（Caddyfile 语法错 = 全站 80/443 无响应，不是"某功能坏了"）：
+   ```bash
+   cd /opt/lemo && docker run --rm --env-file .env \
+     -v "$PWD/proxy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+     caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   ```
+   用裸 `docker run` 而不是 `docker compose run caddy`：后者在设了 `container_name` 的服务上行为我未实测
+   （compose 是否接受 run 与固定容器名共存存疑），而这条命令是**切换当天的闸门**，必须无一失败。
+   `--env-file .env` 让 Caddyfile 里的 `{$LEMO_DOMAIN}` / `{$LEMO_API_DOMAIN}` 拿到真实值。
+5. **发版**：`npm run deploy -- --host root@<公网IP>`。deploy.mjs v3 从服务器 `.env` 现取
+   `NEXT_PUBLIC_*` 三个构建期键本地构镜像外运，`up -d` 自动带上 caddy（同一份 .env 读 profiles）——**脚本零改动**。
+   判读日志时多看一眼 `docker compose ps`：caddy 应 Up，且 `compose logs caddy` 里两条域名各自 `serving initial configuration` / 证书签发成功。
+6. **上线闸门**（在 1–5 之后，逐条实测不许看过）：
+   - `curl -I https://<域名>/` = 200 且 `location` 不是 http；
+   - **照片直链**：`curl -s https://<域名>/ | grep -o 'https://api\.[^"]*api/files[^"]*' | head -3` 能取到且 `curl -I` 之 = 200（数据面/消费面分离教义 §八.41，域名换了这里最容易漏验）；
+   - **人机验证**：`curl -X POST -H 'Content-Type: application/json' -d '{"token":""}' https://<域名>/api/turnstile/verify` → 400 = 走的是 Next（反代分流正确）且 Turnstile 已启用；若是 PB 的报错形状 = 分流写错了；
+   - **CF 控制台把 Turnstile Widget 的域名白名单加上** `lemo67.com` + `www.lemo67.com`（Site Key 不变，不用重构镜像；不加 = 注册全挂，症状与"容器到不了 CF"同形，靠 CF error-codes 区分）；
+   - 游客 `GET https://api.<域名>/api/collections/posts/records?perPage=1` = 200（跨源可达 + 规则能正常求值）；
+   - **realtime（SSE 经反代）**：两个浏览器同开一帖，A 发评论 → B **即刻** append；再在 /admin 封 A → A 即刻被踢。
+     PB 的 `/api/realtime` 是 SSE，反代把它缓冲住的症状是**广播永不达且零报错**，只能这样正向验，
+     看 HTTP 状态码一律验不到（这也是 Caddyfile 里刻意不写 `encode` 的原因）；
+   - **真实 IP**：两个不同出口各刷同一帖一次，浏览量应 +2（折叠成一个 IP 则 = `TRUSTED_PROXY_HEADERS` 没生效，查 setup 日志的 `✓ 设置注入…trustedProxy=` 字段）；
+   - 验证邮件实发一封，链接域名应是 `https://<域名>/verify?token=…`（`APP_URL` 生效）。
+
+### 9.3 收尾（切流稳定后再做，属危险动作别急）
+
+- **收掉公网直连**：`PB_PORT`/`WEB_PORT` 的宿主映射去掉（compose 里删 `ports:` 或改 `expose`），只留 80/443 进 caddy。
+  动机不只是收窄暴露面——**开着 8090 直连 = 访客可绕过反代自填 `X-Forwarded-For` 伪造浏览去重键**（§9.2 第 3 步刚开了头信任）。
+  风险：`/_/` 后台、`npm run deploy` 的日志判读、以及你自己的 curl 探针都改走域名；`docker compose down -v` 纪律照旧（§4）。
+- **合规两件**：ICP 号签发后 30 天内做**公安备案**（beian.mps.gov.cn），并在站内页脚同时挂 ICP 备案号与公安备案号（都链到官方查询页）。个人主体 + UGC 交互类目的驳回风险已在旧预告记录，规模上来前评估企业主体。
+- deploy.mjs 结尾打印的「浏览器验证：前端 `http://<公网IP>:3000`」提示在收口后同步换成域名。
 
 ## 10. 隐私与数据说明（上线前建议）
 
