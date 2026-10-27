@@ -156,11 +156,15 @@ function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { as
         </SceneFit>
 
         {/* 装配态控制基线（总览态参数由 ViewportModeRig 每帧覆盖，双写一致）。
-            enablePan 开：触屏双指拖动平移视角（OrbitControls 默认单指=旋转、
-            双指=平移+捏合缩放），鼠标端为中键拖动。 */}
+            平移两种模式都开，且鼠标/触屏手感对齐：
+              触屏 单指=旋转、双指=平移(+捏合缩放)
+              鼠标 左键=旋转、**中键(按住滚轮)拖动=平移**、右键=平移、滚轮=缩放
+            ⚠ OrbitControls 的 MIDDLE 默认是 DOLLY（按住推拉缩放），不改成 PAN
+              就得不到「按住滚轮拖视角」；滚轮缩放走 enableZoom，与 MIDDLE 无关。 */}
         <OrbitControls
           makeDefault
           enablePan
+          mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
           enableDamping
           dampingFactor={0.08}
           minDistance={4.5}
