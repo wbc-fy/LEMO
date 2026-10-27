@@ -15,19 +15,24 @@
  * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
  *   640x0 小图；单图/无图不渲染缩略条；
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
- *   与主图共享索引）；
+ *   与主图共享索引）；批次14 追加右上角「原图」角标（PhotoOriginalAction）把这一层
+ *   说明白——默认吃 1080x0 展示档是省流设计，看不见原图入口就等于没有；
+ * - 批次14 切换提速：主图 `eager`（当帧内容不该 lazy）+ 展示档预取（相邻两张先行，
+ *   用户翻过一张再补齐其余；原图永不预取）；
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
+import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import Sheet from "@/components/ui/Sheet";
 import { IconShare } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
+import { preloadPhotoTiers } from "@/lib/image";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
 import { copyText, formatDate } from "@/lib/utils";
 
@@ -54,9 +59,12 @@ export default function ModelDetailSheet({
   const { user } = useAuth();
   const toast = useToast();
   const modelId = model?.id ?? null;
+  /* 用户是否手动翻过图（换藏品时重置）——翻过才补齐其余展示档 */
+  const engagedRef = useRef(false);
   useEffect(() => {
     setIdx(0);
     setLightboxOpen(false);
+    engagedRef.current = false;
   }, [modelId]);
 
   /* 展示图集：photos 三档派生优先；本地副本/mock 行回落 cover.url 合成单图 */
@@ -77,6 +85,15 @@ export default function ModelDetailSheet({
       ? { ...model.cover, url: main.urlLg }
       : model.cover
     : null;
+
+  /* 展示档预取（批次14 切换提速，PostGallery 同款两条）：相邻两张先行，翻过一张
+     之后补齐其余；原图永不预取（灯箱是唯一原图出口，按需）。单图无需预取。 */
+  useEffect(() => {
+    if (photos.length < 2) return;
+    const n = photos.length;
+    preloadPhotoTiers([photos[(safeIdx + 1) % n]?.urlLg, photos[(safeIdx - 1 + n) % n]?.urlLg]);
+    if (engagedRef.current) preloadPhotoTiers(photos.map((p) => p.urlLg));
+  }, [photos, safeIdx]);
 
   /* 删除前二次确认（不可逆）；确认后交父组件落 api + 更新列表 */
   const confirmDelete = () => {
@@ -113,13 +130,23 @@ export default function ModelDetailSheet({
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情">
       {model ? (
         <div className="lm-col" style={{ gap: 12 }}>
-          <Cover
-            cover={mainCover}
-            artSize={52}
-            rounded
-            maxHeight="min(46vh, 420px)"
-            onClick={main ? () => setLightboxOpen(true) : undefined}
-          />
+          <div className="lm-photo-frame">
+            <Cover
+              cover={mainCover}
+              artSize={52}
+              rounded
+              maxHeight="min(46vh, 420px)"
+              eager
+              onClick={main ? () => setLightboxOpen(true) : undefined}
+            />
+            {/* 有真实照片才给原图入口（渐变封面没有原图可看，诚实降级） */}
+            {main ? (
+              <PhotoOriginalAction
+                onOpen={() => setLightboxOpen(true)}
+                label={photos.length > 1 ? `查看第 ${safeIdx + 1} 张原图` : "查看原图"}
+              />
+            ) : null}
+          </div>
           {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
           {photos.length > 1 ? (
             <div
@@ -135,7 +162,10 @@ export default function ModelDetailSheet({
                   role="tab"
                   aria-selected={i === safeIdx}
                   aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
-                  onClick={() => setIdx(i)}
+                  onClick={() => {
+                    engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
+                    setIdx(i);
+                  }}
                   style={{
                     width: 56,
                     height: 56,

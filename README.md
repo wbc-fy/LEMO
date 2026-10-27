@@ -242,5 +242,6 @@ src/
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |
+| [docs/TODO.md](docs/TODO.md) | 待做清单（未开工项 + 每条的触发条件；没到触发条件就不做） |
 | [CLAUDE.md](CLAUDE.md) | 工作守则（高频红线 / 验证闸门 / 新增字段 checklist） |
 | docs/*.docx | 《LEMO 产品功能规划 V1.0》《LEMO UI/UX 前端设计规范 V1.0》原件 |

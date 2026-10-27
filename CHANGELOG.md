@@ -1,5 +1,40 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-10-27 · 第二批）—— 通知已读游标上服务端（换设备不再重报未读）
+
+> 用户口述需求原话「现在每换一个设备消息就会重新弹出，给出解决方案」。病根是批次14 铃铛徽标的「已读基线」落在 localStorage（`lemo.notifications.seen.<uid>`）——换设备=本机无基线=把全部历史通知当新未读重报，这条代价当时就登记在注释里，现在兑现。
+
+- **落点选择（一次改判）**：原定 `users.notificationsReadAt`，核查后否掉——`users` 的 list/view 是**公开读**（迁移 1792343522 `up` 段刻意放开，官方主页按 handle 查人 + 评论作者名覆盖都依赖它），挂上去等于公开"任意用户上次看消息的时间"。改为新集合 **`user_prefs`**（迁移 1793500000）：`ownerId` + `notifReadAt` + UNIQUE(ownerId)，list/view/create/update/delete 全 = `登录 && ownerId=本人`。客户端可直接写（不动 `guard.pb.js` 特权回滚名单，本表字段无任何权限语义），`notifications` 行依旧只有钩子能写。
+- **双写降级**：`markNotifsSeen()` 先同步写本机兜底（徽标当场归零，不等网络）、再写服务端游标；`getNewNotifCount()` **游标优先取服务端**，读不到才回落本机值，两处都没有才"数全部"。⚠️ 明确不把服务端游标写回 localStorage 当缓存——缓存正是这次的病根（另一设备置的已读在本机看不见）。
+- **游标格式沿用实测纪律**：存 PB 空格形 UTC 串（`YYYY-MM-DD HH:mm:ss`），与 `notifications.created` 的过滤界同型——`pbDateTime` 注释里那张四值表证明其它写法全是 HTTP 200 但静默少算。UNIQUE(ownerId) 是"懒建 + 之后更新"的幂等前置：没有它，两端并发首写会留下多行、读到哪一行不确定（= 徽标忽亮忽灭）。
+- **顺带登记的安全项（本轮未修，见 [`docs/TODO.md`](docs/TODO.md) §2）**：核查权限面时发现 `GET /api/collections/users/records` 匿名返回 `isAdmin/isBanned/bannedUntil/verified`，本机实测读出 `admin1 → isAdmin:true`，即**管理员 handle 可被任何人枚举**（email 没漏，`emailVisibility=false` 生效）。不能简单打 `hidden=true`：PB 对非超管一律隐藏，而后台准入正依赖客户端读本人 `isAdmin`（`api/admin.ts` 头注 L16），需要先给"本人"开一条能取自己特权位的通道。用户决定先记账不动。
+- **验证**（本机 dev PB；dev 服务与 PB 进程均需重启才让新迁移生效——`migrate up` 改的是 DB，跑着的 serve 有 schema 缓存）：
+  - 数据层七连：重启日志直出 `[migrate user_prefs] user_prefs 就绪`；匿名 list = **0 行**（200-空，§八.26 语义）；本人首查无行→懒建→读回 `2026-10-27 09:00:00`；同 ownerId 二次 create 被 UNIQUE 拒（400 `validation_not_unique`）且仍只 1 行；游标界生效（全量 8 / 游标后 0）。
+  - **换设备验收（就是用户报的那条）**：suzaku 首页徽标 8 → 进 `/notifications` 置游标（服务端游标推进 + 本机兜底同值）→ 回首页徽标消失 → **删掉全部 `lemo.*` 键（只留会话两把）模拟新设备并重载**：首页确实发出一条 `user_prefs` 游标读 + 一条计数读，徽标**仍不亮**、铃铛 aria 回到「消息通知」（旧行为这里是 8）。
+  - `tsc --noEmit` ✓ / `npm test` 87 ✓ / build 未跑（dev 占 .next，红线 1）。
+- **上线后的一次性现象（不是 bug）**：已有用户各设备的服务端游标行还不存在，第一次进首页会按"数全部"报一次真未读（本机旧基线不再权威）；进一次消息页后写入游标，此后所有设备一致。
+- **资源账**：首页每次挂载 +1 条 `user_prefs` 单行读（走 UNIQUE 索引，per-page=1 不取正文）；徽标岛屿的重挂载/防抖策略不变。
+- **发版**：本批含新迁移，**必须发版**才生效（`pocketbase serve` 启动时自动应用）；上线后打一发游客 `user_prefs` list 探针（期望 200-空）。
+
+
+## 未发布（2026-10-27）—— 图片切换提速 + 所有主图右上角「查看原图」
+
+> 用户口述需求原话「目前帖子/展柜内切换照片新照片加载慢，所有照片在右上角增加查看原图功能，新照片默认加载压缩过的」。三件事都落在**展示侧**，零迁移、零新列、零钩子。
+
+- **主图不再 lazy**：`Cover` 新增 `eager`（默认 false → 列表卡/头像零回归），主视口图 `loading="eager"` + `fetchpriority="high"`。此前主图也吃 `loading="lazy"`，当帧要看的内容被排进交集之后。
+- **展示档预取**（`src/lib/image.ts` 新增 `preloadPhotoTiers`）：帖子详情与展柜详情抽屉进入即预取**相邻两张** 1080x0；用户**真的翻过一张**（`engagedRef`，换藏品时重置）才补齐其余。**原图永不预取**——灯箱仍是全站唯一原图出口，替访客预取九张原图等于凭空多下几 MB。
+- **右上角「查看原图」角标**（新组件 `components/ui/PhotoOriginalAction.tsx` + `lightbox.css` 的 `.lm-photo-frame` / `.lm-photo-zoom`）：帖子单图、帖子多图、展柜详情抽屉三处主图统一挂上；`stopPropagation` 保证点角标不会二次触发整图 onClick；无障碍名带序号（「查看第 N 张原图」）。**没有真实照片（预设渐变封面）不给这个入口**——没原图可看就不摆按钮。三档纪律里「默认压缩、原图按需」此前只靠点整张图发现，看不见等于没这个功能，这是本条的动机。
+- **实测数据**（本机 dev PB，临时造三图帖 + 两图藏品，验完删；面板 `innerWidth=430`）：
+  - 挂载即预取：三张 1080x0 全部进入 resource timing，而缩略条 640x0 **一条都没发**（在视口外，lazy 正常省流）；`full`（原图）请求数 **0**。
+  - 切换成本：点缩略图后主图换源，两条新条目的 `transferSize=0 / encodedBodySize=0 / duration=3–4ms` → 命中缓存，零下载。
+  - 原图按需：点角标开灯箱之后才出现 `full` 请求（此前恒 0）。
+  - 不伸缩回归：主图框高 447px 在三张不同比例图（780×1688 / 1280×900 / 1280×~900）之间切换**恒定不变**；1280 同源 iframe 内 511×638 恒定、`scrollWidth==clientWidth` 无横向溢出。
+  - 角标几何：58×44（触控下限 44 ✓），距框上/右各 8px（space-2），完整落在图片框内；字号走 `--lemo-fs-meta`、圆角走 pill Token。
+- **新登记的成本（本轮未改，实测暴露）**：灯箱一开，图集**所有**原图都会发起请求（三图帖 = 3 条 full，两图藏品 = 2 条）。这是 YARL 的邻接渲染 + 面板可见性叠加所致，属既有行为（多图批次上线时还没这个观测手段）。九张原图一次性下载在弱网下是真开销，要治得给灯箱做窗口化——留待你定优先级。
+- **闸门**：`tsc --noEmit` ✓ / `npm test` 87 测 ✓ / `npm run build` 未跑（dev 占 .next，红线 1）。
+- **顺带查出的环境事故（不是代码 bug，但值得记）**：验证时发现 `:8090` 被另一会话 12:40 起的探针容器 `lemoprobe-pocketbase-1` 占着，其镜像构建于 2026-10-23、**不含 `1793400000`**，于是 `posts.photo` 在该后端仍是单文件——产品三步写传三张会被**静默截断成一张**（P-I4.3b 现场复现），昨天的测试帖与展柜行也"看起来消失了"。经用户同意：`docker stop lemoprobe-pocketbase-1`（容器与 volume `lemoprobe_pb_data` 保留，`docker start` 即回；`unless-stopped` 策略下不会被 Docker Desktop 再自动带起）+ 起本机 `pocketbase.exe serve`（`backend/pb_data`，迁移齐全，13 条帖的 `photo` 全部是数组、`shot_e2e_mvox901a` 两图完好）。**教训：本机排障第一步应该是 `netstat -ano | grep :8090` 确认谁在服务，别把"数据消失"当产品 bug 查**——CLI 管道报错只说明 context 指向 Docker Desktop，不代表引擎没在跑。
+
+
 ## 未发布（2026-10-26 · 第二批）—— 发帖自动草稿：不明原因退出不再吃掉写过的字
 
 > 用户口述需求原话「用户在发帖子的时候，遇到不明原因退出，自动存到草稿箱里」。四项定调（选择式提问）：**本机快照 + 服务器草稿双写 / 文字进草稿、图片不保并当场说明 / 进发布页自动回填 + 顶部一条提示 / 草稿箱同一列表按 modNote 有无区分文案**。零新增集合、零新列（复用迁移 1793132800 的 `status=draft`），零钩子改动。

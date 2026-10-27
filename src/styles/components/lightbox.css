@@ -117,3 +117,35 @@
 .lm-mpp-preset[aria-pressed="true"] {
   border-color: var(--lemo-primary);
 }
+
+/* ---------- 主图右上角「查看原图」（批次14；帖子详情 + 展柜详情抽屉共用） ----------
+   底色沿用本文件灯箱背板的同族字面量（tokens.css 无浮层 scrim Token，灯箱段是先例），
+   文字走 --lemo-surface（= 白）。定位靠父层 position:relative 的图片框（.lm-photo-frame）、
+   z-index 1 压在 img 上、不压灯箱（层序见本文件头注释）。 */
+.lm-photo-frame {
+  position: relative;
+}
+.lm-photo-zoom {
+  position: absolute;
+  top: var(--lemo-space-2);
+  right: var(--lemo-space-2);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--lemo-space-2);
+  border: none;
+  border-radius: var(--lemo-radius-pill);
+  background: rgba(8, 10, 14, 0.5);
+  color: var(--lemo-surface);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+.lm-photo-zoom:hover {
+  background: rgba(8, 10, 14, 0.68);
+}

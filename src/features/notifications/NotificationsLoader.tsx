@@ -64,7 +64,7 @@ export default function NotificationsLoader() {
         /* 「已读基线」只在远程 + 有会话 + 列表拉到之后才置（批次14 红点归零）：
            mock 垫底与离线态置位等于凭空抹掉真实未读；拉取失败走 catch 不置位，
            下次进页仍会报数——宁可多亮一轮，不可漏亮 */
-        if (active && uid && isRemote) markNotifsSeen();
+        if (active && uid && isRemote) void markNotifsSeen();
       } catch {
         if (active) setError(true);
       }

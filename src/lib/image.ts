@@ -72,3 +72,20 @@ export async function compressImageFile(file: File): Promise<File> {
     return file; // 解码失败（损坏文件/不支持格式）：直通，交服务端白名单守底
   }
 }
+
+/**
+ * 预取**展示档**图片（批次14 图片切换提速）。
+ * 为什么要显式预取：主图 img 的 src 只在切到那张那一刻才变，切换 = 现场开始下载，
+ * 首屏之后每次点缩略图都要空等一次网络 + 服务端首次生成缩略（PB 缩略是懒做的）。
+ * 预取只碰展示档（1080x0），**绝不预取原图**——原图的唯一出口仍是灯箱按需加载，
+ * 替访客预取九张原图等于凭空多下几 MB。失败静默（预取属加速，不是正确性依赖）。
+ */
+export function preloadPhotoTiers(urls: Array<string | undefined | null>): void {
+  if (typeof window === "undefined" || typeof Image !== "function") return;
+  for (const url of urls) {
+    if (!url) continue;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  }
+}

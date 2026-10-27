@@ -41,6 +41,9 @@ interface CoverProps {
    *  内容（封顶 maxHeight，minHeight 防加载跳动），图片按原始比例完整显示不裁切，
    *  渐变底留作 letterbox/加载占位。默认路径（ratio+fit）不变，既有消费点零影响。 */
   maxHeight?: number | string;
+  /** 批次14 图片切换提速：主视口图**不该 lazy**——它是当帧就要看见的内容，
+   *  lazy 只会让浏览器把解码/下载排到交集之后。默认 false（列表卡保持 lazy 省流）。 */
+  eager?: boolean;
   /** 点击回调（批次13③ 灯箱入口）；有值时 cursor:zoom-in */
   onClick?: () => void;
 }
@@ -54,6 +57,7 @@ export default function Cover({
   rounded = false,
   fit = "cover",
   maxHeight,
+  eager = false,
   onClick,
 }: CoverProps) {
   const url = cover?.url;
@@ -102,7 +106,8 @@ export default function Cover({
         <img
           src={url}
           alt=""
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
+          {...(eager ? { fetchPriority: "high" as const } : {})}
           decoding="async"
           onError={() => setImgOk(false)}
           style={

@@ -1,7 +1,9 @@
 /**
  * 消息通知域（数据访问层拆分模块 4/8）—— 批次4 起通知为服务端事实：
  *   - 行由 pb_hooks 生成（interactions.pb.js 点赞/收藏、notifier.pb.js 评论/关注），
- *     客户端零写入（create/update/delete 规则仅超管，见迁移 1792441601）；
+ *     **通知行本身客户端零写入**（create/update/delete 规则仅超管，见迁移 1792441601）；
+ *     批次14 例外一处：已读游标写在私有集合 user_prefs（本人可读写，迁移 1793500000），
+ *     不碰 notifications 行；
  *   - 读取按 ownerId=当前会话过滤（服务端 list 规则同款隔离，双保险），
  *     登出/匿名查询会被规则拒绝（403）→ 生产给空列表诚实展示（批次8），
  *     离线/本地演示回落 mock 内容；
@@ -57,16 +59,20 @@ export async function getNotifications(): Promise<AppNotification[]> {
   return mockReturn(mockNotifications); // 离线回落 / 本地演示
 }
 
-/* ---------- 未读基线与徽标计数（批次14，零迁移） ---------- */
+/* ---------- 已读游标与徽标计数（批次14 零迁移版 → 同批上服务端游标） ---------- */
 
 /**
- * 「已读」是本机事实，不是服务端事实：notifications 表没有 read 列，且
- * create/update/delete 规则全 = null（迁移 1792441601），客户端本就写不动行。
- * 故基线存 localStorage（键 = storageKeys.notifSeenPrefix + 本人 ownerId），
- * 语义 = 上次进消息页的时刻；换浏览器/清缓存会重新计一轮未读，属方案内取舍。
+ * 「已读到哪一刻」= **每人一行的私有游标**（集合 user_prefs，迁移 1793500000，
+ * 规则 = 登录且 ownerId 是本人）。为什么不是 users 上一列：users 的 list/view 是
+ * 公开读（1792343522 官方主页/作者名覆盖必需），挂上去等于公开别人的阅读时间。
  *
- * 键用 currentOwnerId() 而非 useAuth 的 user.id：与列表查询同一个身份，杜绝
- * 「列表拉得到、徽标数不出」的键不一致。
+ * localStorage 那份基线**降级为兜底**（键仍是 notifSeenPrefix + ownerId）：
+ * 服务端读失败（弱网/迁移未应用的旧库）时仍能用本机值算未读，比直接数全部诚实。
+ * ⚠️ 不拿本机值"缓存"服务端游标——缓存就是这次要修的病根（另一设备置的已读
+ *   在本机看不见 = 换设备重报一轮未读）。
+ *
+ * 身份键用 currentOwnerId() 而非 useAuth 的 user.id：与列表查询同一个身份，
+ * 杜绝「列表拉得到、徽标数不出」的键不一致（自动草稿那条 persistedUserId 坑同源）。
  */
 function baselineKey(): string {
   return storageKeys.notifSeenPrefix + currentOwnerId();
@@ -85,28 +91,69 @@ function pbDateTime(iso: string): string {
   return new Date(t).toISOString().slice(0, 19).replace("T", " ");
 }
 
-/**
- * 进消息页时置基线（NotificationsLoader 列表拉到成功后调）。
- * 取 now 而非「本页最新行的 created」：列表请求与置位之间那几百毫秒里落库的行
- * 会被多算一条未读——宁可多亮一轮（下次进页自愈），不可漏亮（错过评论是真丢）。
- */
-export function markNotifsSeen(): void {
-  storageSet(baselineKey(), new Date().toISOString());
+/** 读服务端游标（UNIQUE(ownerId) → 一人最多一行）。查无行或查询失败都返回空串=不设界 */
+async function readServerCursor(me: string): Promise<string> {
+  try {
+    const rows = await pb()
+      .collection("user_prefs")
+      .getList(1, 1, { filter: `ownerId=${q(me)}`, requestKey: rk() });
+    const v = rows.items?.[0]?.notifReadAt;
+    return typeof v === "string" ? v : "";
+  } catch {
+    return ""; // 旧库未应用迁移/规则拒绝/弱网：调用方回落本机基线
+  }
+}
+
+/** 写服务端游标：有行更新、无行懒建（UNIQUE 保证并发首写只会有一行存活，
+ *  另一发 create 撞 UNIQUE → 走 catch 返 false，调用方保留本机兜底，不重试刷屏） */
+async function writeServerCursor(me: string, bound: string): Promise<boolean> {
+  try {
+    const rows = await pb()
+      .collection("user_prefs")
+      .getList(1, 1, { filter: `ownerId=${q(me)}`, requestKey: rk() });
+    const row = rows.items?.[0];
+    if (row) {
+      await pb().collection("user_prefs").update(row.id, { notifReadAt: bound }, { requestKey: rk() });
+    } else {
+      await pb().collection("user_prefs").create({ ownerId: me, notifReadAt: bound }, { requestKey: rk() });
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
- * 比基线新的本人通知行数（首页铃铛徽标权威道，照 messages.getUnreadCount 的
+ * 进消息页时置已读游标（NotificationsLoader 列表拉到成功后 fire-and-forget 调用）。
+ * 双写：本机兜底先落（这一发必然成功，徽标当场归零），服务端游标随后——
+ * 服务端写失败只影响"另一台设备"，本机体验不受累。
+ * 取 now 而非「本页最新行的 created」：列表请求与置位之间那几百毫秒里落库的行
+ * 会被多算一条未读——宁可多亮一轮（下次进页自愈），不可漏亮（错过评论是真丢）。
+ */
+export async function markNotifsSeen(): Promise<void> {
+  const nowIso = new Date().toISOString();
+  storageSet(baselineKey(), nowIso); // 兜底先行（同步、无网络）
+  const me = sessionUserId();
+  if (!me || !(await remoteBoot())) return;
+  await writeServerCursor(me, pbDateTime(nowIso));
+}
+
+/**
+ * 比游标新的本人通知行数（首页铃铛徽标权威道，照 messages.getUnreadCount 的
  * getList(1,1) 计数法，只取 totalItems 不取行）。
- * - 从没进过消息页（无基线）→ 不带 created 条件，数全部：首轮报数是真未读；
+ * - 游标**优先取服务端**（跨设备一致，这正是本轮要修的病）；服务端读不到才回落
+ *   本机基线；两处都没有 → 不带 created 条件数全部（首轮报数是真未读）；
  * - 数的是**新行**（created），点赞/关注的聚合刷新（同改既有行 time）不再点亮；
  * - 本地演示的 mock 垫底行不在 PB 里，天然不计入徽标（列表里能看到但不报数，
  *   诚实方向：假消息不该催真人去看）；
  * - 离线/未登录/查询失败 → 0（徽标隐藏）。
+ * 成本：每次首页挂载 +1 条 user_prefs 单行读（UNIQUE(ownerId) 走索引）。
  */
 export async function getNewNotifCount(): Promise<number> {
   const me = sessionUserId();
   if (!(await remoteBoot()) || !me) return 0;
-  const bound = pbDateTime(storageGet<string>(baselineKey(), ""));
+  const server = await readServerCursor(me);
+  const bound = server || pbDateTime(storageGet<string>(baselineKey(), ""));
   const filter = bound
     ? `ownerId=${q(me)} && created>${q(bound)}`
     : `ownerId=${q(me)}`;
