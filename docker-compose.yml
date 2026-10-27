@@ -10,7 +10,8 @@
 #   caddy      —— 阶段2 反代（域名+HTTPS）：仅当 .env 里 COMPOSE_PROFILES=proxy 才起
 #
 # 本机与生产同一份编排，差异全部走 .env（生产参考 .env.production.example）：
-#   - 端口：PB_PORT / WEB_PORT（默认 8090/3000）
+#   - 端口：PB_PORT / WEB_PORT（默认 8090/3000）；宿主绑定地址 HOST_BIND（默认 127.0.0.1，
+#     公网流量一律走 caddy——阶段2 的安全前提，详见 DEPLOY.md §9.3）
 #   - NEXT_PUBLIC_POCKETBASE_URL 是构建期内联（Next.js 语义），值必须是
 #     【浏览器可达】地址：本机默认 http://localhost:8090；生产 = http://<公网IP>:8090，
 #     改后 docker compose build web 重建。
@@ -27,7 +28,13 @@ services:
     build: ./backend
     restart: unless-stopped
     ports:
-      - "${PB_PORT:-8090}:8090" # REST + 管理后台（生产防火墙策略见 DEPLOY.md §5）
+      # 默认绑 127.0.0.1 而不是 0.0.0.0：阶段2 之后公网流量一律走 caddy（api 子域 → 本容器），
+      # 宿主端口只留给「服务器本机 curl 自检」与本机开发。
+      # ⚠️ 这同时是 trustedProxy 的安全前提——PB 已信任 X-Forwarded-For，若 8090 仍公网
+      #    直连，访客绕过反代自填该头就能伪造匿名浏览的去重键（DEPLOY §9.3）。
+      # 需要局域网可达时（§八.41 复现生产破图的配方：浏览器要用 LAN IP 打文件直链）
+      # 临时 `HOST_BIND=0.0.0.0` 覆盖；不设 = loopback，忘了设也是安全的。
+      - "${HOST_BIND:-127.0.0.1}:${PB_PORT:-8090}:8090"
     volumes:
       - pb_data:/pb/pb_data
     environment:
@@ -139,7 +146,7 @@ services:
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}

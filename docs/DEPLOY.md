@@ -68,7 +68,8 @@ npm run docker:down    # = docker compose down（pb_data 卷保留，数据不�
 | `TRUSTED_PROXY_HEADERS` | pocketbase 容器 → setup.mjs 步骤5 | 空 = 跳过注入 | 逗号分隔的真实 IP 依据头（反代后填 `X-Forwarded-For`）；`useLeftmostIP` 由代码固定 `false`，形状说明见上方「反代 / 公网部署注意」 |
 | `NEXT_PUBLIC_LEMO_BACKEND` | web（**构建期**） | `auto` | `auto` 探测健康走远程，不可达回落 mock；`pocketbase` 强制远程；`mock` 纯前端 |
 | `LEMO_PB_SERVER_URL` | web（**运行时**，批次6①） | `http://pocketbase:8090` | RSC 服务端组件访问 PB 的容器内网地址——SSR 数据不依赖构建期值 |
-| `PB_PORT` / `WEB_PORT` | compose（批次6④） | `8090` / `3000` | 宿主机映射端口；改动同步防火墙放行 |
+| `PB_PORT` / `WEB_PORT` | compose | `8090` / `3000` | 宿主机映射端口；改动同步防火墙放行 |
+| `HOST_BIND` | compose | `127.0.0.1` | 宿主绑定地址。**默认 loopback = 公网不可达，生产别设这个变量**；仅本机复现 §八.41 破图配方时临时 `0.0.0.0`。阶段2 收口的落点（§9.3） |
 | `SUPERUSER_EMAIL/PASSWORD` | pocketbase 容器 + setup.mjs | admin@lemo.local / … | entrypoint 幂等 upsert；setup.mjs 同名 env 跟随登录（批次6① 起不再硬编码） |
 | `SMTP_HOST/PORT/USERNAME/PASSWORD/TLS/AUTH_METHOD` | setup.mjs 步骤5 → PB settings（批次6①） | 空=跳过 | 注册验证邮件发信；**SMTP_HOST 或 SMTP_PASSWORD 缺失则整段跳过**（本机零影响） |
 | `MAIL_SENDER_ADDRESS/NAME` | 同上 → settings.meta | 空 / 乐模 LEMO | 发件人展示（建议与 SMTP_USERNAME 一致） |
@@ -192,8 +193,9 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
   pocketbase 段有 `Server started at` + 本批迁移「[migrate …] 就绪」直出
   且 setup.mjs 打出 `✓ 14 个业务集合齐备`/`✓ 设置注入`；web 段有 `Ready in`。
 
-**上线必测闸门**（2026-10-19 首部署定型，坑源详见 LESSONS §八.22–25）：
-1. 本机（非服务器）`curl http://<公网IP>:8090/api/health` = 200；
+**上线必测闸门**（2026-10-19 首部署定型；2026-10-28 阶段2 收口后地址改域名，坑源详见 LESSONS §八.22–25）：
+1. 本机（非服务器）`curl https://api.<域名>/api/health` = 200（收口前是 `http://<公网IP>:8090/…`，
+   现在 8090/3000 只绑 loopback，公网打必拒——见 §9.3；服务器上自检仍可 `curl 127.0.0.1:8090/api/health`）；
 2. **超管外部登录** = 200（内部 127.0.0.1 通≠外部通，§八.25；不一致 → 文件级 PATCH 重置纯字母数字密码 + 同步 .env）；
 3. SMTP 闭环：文件级 `--data-binary @utf8.json` 注册测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 未验证登录 403 → 超管删测试记录；
 4. 浏览器抽查首页/登录页：localStorage 空（demo 未自动登录）、登录页无演示按钮/明文凭据、应用 console 0 error（浏览器扩展噪声除外）。
@@ -202,7 +204,7 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 
 | 谁访问后端 | 用哪个变量 | 生产值 |
 |---|---|---|
-| **浏览器**（客户端 JS） | `NEXT_PUBLIC_POCKETBASE_URL`（构建期内联） | `http://<公网IP>:8090` |
+| **浏览器**（客户端 JS） | `NEXT_PUBLIC_POCKETBASE_URL`（构建期内联） | `https://api.lemo67.com` |
 | **web 容器内 RSC**（服务端组件取数） | `LEMO_PB_SERVER_URL`（运行时） | `http://pocketbase:8090`（容器网络，默认即是） |
 
 只改其一的症状：浏览器直连失败但 SSR 正常（或反过来，SSR 永远回落 mock 首页全是演示数据）。
@@ -210,8 +212,8 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 ## 8. 运营手册：/admin 中文后台（日常）+ /_/ 超管后台（低频深度设置）
 
 > 批次7 起，日常运营全部在站内中文后台 **/admin**：入口
-> `http://<公网IP>:3000/admin`，用**打了管理员标记（isAdmin）的站内账号**登录
-> （配置见 §8.5）。`/_/`（超管，`http://<公网IP>:8090/_/`）只保留低频深度设置：
+> `https://lemo67.com/admin`，用**打了管理员标记（isAdmin）的站内账号**登录
+> （配置见 §8.5）。`/_/`（超管，`https://api.lemo67.com/_/`）只保留低频深度设置：
 > SMTP 测试、备份、超管改密、删号、手动 verified 兜底（§8.6）。
 
 ### 8.1 举报处理（/admin → 举报处理页签）
@@ -317,13 +319,19 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
    - **真实 IP**：两个不同出口各刷同一帖一次，浏览量应 +2（折叠成一个 IP 则 = `TRUSTED_PROXY_HEADERS` 没生效，查 setup 日志的 `✓ 设置注入…trustedProxy=` 字段）；
    - 验证邮件实发一封，链接域名应是 `https://<域名>/verify?token=…`（`APP_URL` 生效）。
 
-### 9.3 收尾（切流稳定后再做，属危险动作别急）
+### 9.3 收尾（2026-10-28 已做第一件）
 
-- **收掉公网直连**：`PB_PORT`/`WEB_PORT` 的宿主映射去掉（compose 里删 `ports:` 或改 `expose`），只留 80/443 进 caddy。
-  动机不只是收窄暴露面——**开着 8090 直连 = 访客可绕过反代自填 `X-Forwarded-For` 伪造浏览去重键**（§9.2 第 3 步刚开了头信任）。
-  风险：`/_/` 后台、`npm run deploy` 的日志判读、以及你自己的 curl 探针都改走域名；`docker compose down -v` 纪律照旧（§4）。
+- ✅ **公网直连已收口**：`docker-compose.yml` 两处 `ports:` 前缀加了 `${HOST_BIND:-127.0.0.1}`
+  → 默认只绑回环，公网 `:3000`/`:8090` 一律拒绝；容器间走 docker 网络，**caddy 不受影响**，
+  本机 `localhost:3000`/`localhost:8090` 也不受影响（开发形态不变）。
+  动机不只是收窄暴露面——**开着 8090 直连 = 访客可绕过反代自填 `X-Forwarded-For` 伪造浏览去重键**（§9.2 第 3 步刚开了头信任，这条是它的对账）。
+  需要局域网可达（§八.41 复现生产破图的配方）时临时 `HOST_BIND=0.0.0.0`，**别写进生产 .env**。
+  云控制台那两条 3000/8090 入方向规则建议一并删掉做纵深防御——代码层已经自己站得住，
+  防火墙那层是"就算哪天忘了 `HOST_BIND` 也进不来"的第二道。
+  `docker compose down -v` 纪律照旧（§4）。
+- **`/_/` 后台现在只在 `https://api.<域名>/_/`**：仍是公网可达的登录页，强密码底线不变；
+  想再收紧就在 Caddyfile 的 api 块加 `@admin path /_/*` + `remote_ip` 白名单。
 - **合规两件**：ICP 号签发后 30 天内做**公安备案**（beian.mps.gov.cn），并在站内页脚同时挂 ICP 备案号与公安备案号（都链到官方查询页）。个人主体 + UGC 交互类目的驳回风险已在旧预告记录，规模上来前评估企业主体。
-- deploy.mjs 结尾打印的「浏览器验证：前端 `http://<公网IP>:3000`」提示在收口后同步换成域名。
 
 ## 10. 隐私与数据说明（上线前建议）
 

@@ -316,5 +316,6 @@ console.log(`
   - pocketbase 段应有「Server started at」且无 ERR/panic；本批新迁移应有「[migrate …] 就绪」直出；
     setup.mjs 段应有「✓ 14 个业务集合齐备」「✓ 设置注入」；
   - web 段应有「Ready in」；git HEAD 应为本批 commit；
-  - 浏览器验证：前端 http://<公网IP>:3000 · 后台 http://<公网IP>:8090/_/
+  - 浏览器验证：前端 https://<你的域名> · 后台 https://api.<你的域名>/_/
+    （8090/3000 已只绑 127.0.0.1，公网打不通属预期，见 DEPLOY §9.3；服务器上自检走 127.0.0.1）
   异常回滚：cd ${DIR} && git log --oneline -5 && git checkout <上个提交> && 重跑本脚本`);
