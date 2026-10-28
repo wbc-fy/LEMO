@@ -1,5 +1,40 @@
 # 乐模 LEMO · 成果日志
 
+## 已发布（2026-10-28 · `f05ba85` + `bf5c19a` + `2f6b10d`）—— 阶段2 域名 + ICP 备案 + HTTPS 切换上线，并收口公网直连
+
+> 用户口述需求原话「lemo67.com 我的域名 icp 备案下来了，如何让域名指向我的网站」。
+> 备案是全站基建的总堵头（CDN / OSS 国内节点 / 微信 / 支付宝 / 短信的共同前置），2026-10-28 解除。
+> **先纠正一个概念：备案 ≠ 解析。** 备案只解决"80/443 允许对外"；域名可用还要 DNS A 记录 + 云防火墙放行 + 反代接住，三件事各自独立、缺一各样症状。
+
+- **分流定稿 = 子域名，不是同域路径**（推翻 `docs/DEPLOY.md` §9 旧预告）。旧预告写 `handle /api/* → pocketbase:8090`，而仓里 Next 自己有 [/api/turnstile/verify](src/app/api/turnstile/verify/route.ts) —— 照它做会把**注册的人机验证静默转给 PocketBase**，且前端按状态码分叉后会显示成「请先完成人机验证」，把排查方向带去查 Turnstile 而不是查反代。现：`lemo67.com` → `web:3000`（主域下所有路径归 Next，一条路径规则都不写）、`api.lemo67.com` → `pocketbase:8090`、`www` 301 归主域。子域由主域备案覆盖，不需单独备案。
+- **反代 = Caddy，用 compose `profiles: ["proxy"]` 门控**。生产启用 = 服务器 `.env` 里 `COMPOSE_PROFILES=proxy`；本机不带该值则 caddy 完全不参与 `up/down`（实测 `docker compose config` 里 caddy 出现 **0 次**，开发形态零污染）。`deploy.mjs` 读同一份 `.env`，**脚本零改动**就能带上它。证书落命名卷 `caddy_data`/`caddy_config` → 「永不 `down -v`」纪律的范围从 `pb_data` 一个卷扩到四个。
+- **trustedProxy 按 PB 0.40 的真实形状注入**（`settings.trustedProxy` 早已不是早期版本的 CIDR 字符串，而是 `{headers: string[], useLeftmostIP: boolean}`，`backend/pb_data/types.d.ts:14046` 查证）。env 驱动：`TRUSTED_PROXY_HEADERS=X-Forwarded-For` → setup.mjs 步骤5 注入，空值整段跳过（本机零影响）。**`useLeftmostIP` 写死 `false`** —— Caddy 在 XFF 末尾追加它看到的对端，最右端才是真实访客；取最左端等于信任客户端自填的头。
+- **⚠️ 上一条欠的安全账，本批用 `2f6b10d` 还清**：compose 两处 `ports:` 加前缀 `${HOST_BIND:-127.0.0.1}` → 公网 `:3000`/`:8090` 一律拒绝，入口只剩 caddy 的 80/443。**不收口 = 绕过反代直打 8090 就能自填 XFF 伪造匿名浏览去重键**（帖+日+IP 三键）。做成变量而非写死，是因为 LESSONS §八.41 那条"本机复现生产破图"的配方要求浏览器用 LAN IP 打文件直链；默认值方向 fail-safe——不设 = 安全。
+- **`.dockerignore` 必须同步排除 `proxy/`**：web 镜像 Dockerfile 是 `COPY . .`，漏写的症状不是报错而是"改一行 Caddyfile 白送一次全量 next build"（§1.8 同源教训）。Caddyfile 由 compose 以宿主目录 bind mount 进容器，本来就不该进镜像。
+- **Caddyfile 刻意不写 `encode`**：PB realtime 走 SSE（`/api/realtime`，`ThreadSection` 楼层 append 与 `BanKickListener` 都订阅），压缩会把事件流攒进缓冲区且**零报错**。Go 的 `httputil.ReverseProxy` 对 `text/event-stream` 本就逐块直 flush，不需要 `flush_interval`。
+- **deploy.mjs 两处 ssh 探针加固**（切换当晚一次瞬时抖动白跑一整轮发版换来的）：`sshOnce` 加 `tries` 参数（2s/4s 退避，同步等待用 `Atomics.wait`——脚本全程 `spawnSync` 串行，异步 sleep 在这些位置用不上），只给**点火前的只读探针**用：读 `NEXT_PUBLIC_*` 那发失败=整轮作废（本批真踩），**续接探测那发失败更危险**——返回 null 会被判成"远端空闲"而重复点火，正是 §八.39 双镜像并行饿死整机的成因；现在探测三发全灭直接 `exit 2` 拒绝点火，绝不猜"空闲"。点火那一发**故意不加** tries（重发才真会重复构建；失败后重跑脚本会由探测逻辑自愈）。
+- **验证（全部生产实测，非推理）**：
+  - 切换前闸门：`caddy validate` 在服务器上跑 `Valid configuration`（这是本批唯一没在本地实跑过的东西，本机 Docker 当时没起）；`nslookup` 三条 A 记录生效；防火墙 80/443 用**对照法**量的——`8888`（未放行）= 8 秒超时丢包，`80/443` = 2.1 秒**拒绝连接**（RST 进得来、只是没进程监听），两种形状可区分。
+  - 跨源可达：打生产 8090 的 OPTIONS 预检回 `Access-Control-Allow-Origin: *` + 全方法，PB SDK 走 localStorage 的 Bearer token 不用 cookie → **子域名方案不需动 CORS 配置**（这条在定方案阶段是假设，发版前实测掉了）。
+  - 域名侧：`https://lemo67.com/` 200、`http://` 308→https、`www` 301→主域、`api/health` 200（不带 `-k` 走真证书校验）、`/_/` 200、人机验证空 token **400** / 假 token **403**（分流正确 + 容器到得了 Cloudflare）。
+  - **照片直链**（§八.41 那条教义在换域名后的必验闸门）：首页 HTML 里 **54 处**全指 `https://api.lemo67.com/api/files/…`，残留旧 IP **0 处**；抽一条实打 = 200 / `image/webp` / 103KB。收口端口后复测仍 54 处，逐条同量法。
+  - **真实 IP 四发对照**（证明 trustedProxy 真的生效，而不是"数字变了"）：我的 IP `6→7`；同 IP 重打不变（去重生效）；**伪造 `X-Forwarded-For: 8.8.8.8` 不变**（取最右端生效，头伪造无效）；从服务器用 `--resolve …:443:127.0.0.1` 这一源再 `7→8`。最后一发才是判据——若 trustedProxy 没生效，前两发与这发会全部折叠成同一个 caddy 容器 IP，`7→8` 那一步就不可能涨。
+  - SSE 通道：`/api/realtime` 首字节 **0.100s**、`content-type=text/event-stream`、立刻收到 `PB_CONNECT` + clientId → 反代没缓冲事件流。
+  - 视觉：无头 Edge 出图 1280 与 390 两幅，三张真实照片加载正常、无图卡正确回落线描占位、公告横幅与点赞数在位，console 0 条；收口端口后重拍与收口前一致。
+  - 收口后宿主监听面 `ss` 实证：`127.0.0.1:3000`、`127.0.0.1:8090`，`0.0.0.0`/`[::]` 上只有 80/443；服务器本机 `curl 127.0.0.1:8090/api/health` = 200（自检路没断）。
+  - 发版日志判读：三查两行全 ✓、`Server started at`、`✓ 14 个业务集合齐备`、`✓ 设置注入：appURL=https://lemo67.com · … · trustedProxy=X-Forwarded-For(取最右端)`、`Ready in`。
+  - **资源账**（2C2G 加第四个服务的真实代价，`docker stats` 实测）：caddy **21.66 MiB / 1.25%**；整机 1736MB 里 used 930MB、**avail 621MB**；load 0.02。加得起。
+- **⚠️ 三条未验，别当已完成**：① **真实注册闭环** —— Turnstile 的 hostname 白名单只有"从新域名发出的 token"才会触发校验，上面那发 400/403 证明不了它（挂了的症状是「请先完成人机验证」，CF 后台会写 hostname 不匹配）。② **验证邮件实发** —— `appURL=https://lemo67.com` 已由 setup 日志直出，但没实发一封；跑闭环要超管凭据。③ **realtime 真实广播** —— 只证了通道不被缓冲，没做"两个浏览器 A 发评论 B 即刻见"。
+- **现场事实两条（排查时会用）**：① **LE 签发会卡在"出境"**：`http-01` 应答全部成功（反证 80 对外可达 + 分流正确），但服务器**出站**访问 `acme-v02.api.letsencrypt.org` 反复 `TLS handshake timeout` / `http2: timeout awaiting response headers`，finalize 与下载链拿不到 → 症状"解析对、80 通、https 就是没证书"，与配置错长得一模一样；`docker compose restart caddy` 催一轮立刻签成（Caddy 本会 60s 自动重试、最长 30 天）。② **ZeroSSL 备援已废**：日志里 `HTTP 422: caddy_legacy_user_removed (code 2977)` 是 ZeroSSL 停掉了给 Caddy 的 legacy EAB，属外部事实不是本地错，实际只有 LE 一条路。
+- **还挂着**：公安备案（ICP 下来 30 天内，beian.mps.gov.cn）+ 页脚挂 ICP/公安双号；云控制台那两条 3000/8090 入方向规则建议删掉做纵深防御（代码层已自己站得住，那是"哪天 `HOST_BIND` 被误设也进不来"的第二道）；`/_/` 想再收紧就在 Caddyfile 的 api 块加 `@admin path /_/*` + `remote_ip`。
+- **文档同步**：`docs/DEPLOY.md` §1 编排图 / §3 环境变量表与反代注意 / §7.3 上线闸门 / §7.4 双地址表 / §8 运营手册入口 / **§9 整节从"预告"重写为六步落地 + 七条闸门** / §9.3 收口记为已做；`docs/OPERATIONS.md` §一 资产表 / §三 闸门 / §五 安全面 / §七 症状表 / §八 换成上线后的事实；`docs/LESSONS.md` §八 新增「上域名反代四坑」、§五.16 新增「判 CRLF 的可靠姿势与未展开变量同族坑」。
+
+### 本批自己踩的两个方法错（都写进了 LESSONS，这里留个索引）
+
+- **`cat -A | grep -c '\^M'` 判 CRLF 会假阳性**：GNU grep 的 BRE 对 `\^` 语义未定义，那次数出"15 处 CR"实际两侧 CR 字节数都是 **0**。可靠判据三条：`tr -cd '\r' < f | wc -c`（字节计数）、`grep -n $'\r' f`（行号）、`git ls-files --eol`（仓库级）。§五.11 教的 `cat -A` 是给人眼看行尾 `$` 的，接进 `grep -c` 就是拿它当量具。
+- **`grep -c` 数的是行数不是次数**：收口后复测照片直链，`grep -c` 报"1"差点让我报成从 54 退化到 1 —— 首页 HTML 基本是一整行。换回 `grep -o | wc -l` 才是 54。**前后对比必须同量法**，否则自己造假警报（同族：§八.45②「断言空过」）。
+
+
 ## 未发布（2026-10-27 · 第二批）—— 通知已读游标上服务端（换设备不再重报未读）
 
 > 用户口述需求原话「现在每换一个设备消息就会重新弹出，给出解决方案」。病根是批次14 铃铛徽标的「已读基线」落在 localStorage（`lemo.notifications.seen.<uid>`）——换设备=本机无基线=把全部历史通知当新未读重报，这条代价当时就登记在注释里，现在兑现。

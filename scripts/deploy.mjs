@@ -87,11 +87,30 @@ function ssh(cmd, label) {
 }
 
 /** 一次性短连接远程执行（轮询专用：宽超时、失败不退出、返回 stdout|null） */
-function sshOnce(cmd, ms = 40000) {
-  const r = spawnSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", HOST, cmd], {
-    encoding: "utf8", timeout: ms, shell: false, stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (r.status === 0 && typeof r.stdout === "string" && r.stdout.includes("__SSH_OK__")) return r.stdout;
+/* 同步睡：本脚本的 ssh 全程 spawnSync 串行，异步 sleep() 在这些位置用不上；
+   Atomics.wait 是主线程唯一可靠的同步阻塞（2026-10-28 实测一次瞬时抖动白跑一整轮发版） */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * 单发 ssh；tries>1 时按 2s/4s 退避重发。
+ * ⚠️ 只给**点火前的只读探针**加 tries：这类探针返回 null 会被判成"远端空闲/读不到配置"，
+ *    一次瞬时抖动就能造成整轮发版作废（读 NEXT_PUBLIC_* 那发）或**双构建并行**
+ *    （续接探测那发：null → 误判空闲 → 重复点火，§八.39 饿死整机的成因）。
+ *    点火那一发**不要**加 tries——重发才真会重复构建；它失败后重跑本脚本会由探测逻辑自愈。
+ */
+function sshOnce(cmd, ms = 40000, tries = 1) {
+  for (let i = 1; i <= tries; i++) {
+    const r = spawnSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", HOST, cmd], {
+      encoding: "utf8", timeout: ms, shell: false, stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (r.status === 0 && typeof r.stdout === "string" && r.stdout.includes("__SSH_OK__")) return r.stdout;
+    if (i < tries) {
+      console.log(`· ssh 第 ${i}/${tries} 发未成功（瞬时抖动？），${2 * i}s 后重发…`);
+      sleepSync(2000 * i);
+    }
+  }
   return null;
 }
 
@@ -149,9 +168,9 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
     process.exit(2);
   }
-  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY)=' ${DIR}/.env; echo __SSH_OK__`, 30000);
+  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
   if (!envOut) {
-    console.error("✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 不可达）；--server-build 可绕过");
+    console.error(`✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 连发 3 发均不可达）；--server-build 可绕过`);
     process.exit(2);
   }
   const pub = {};
@@ -262,9 +281,16 @@ echo "DEPLOY_EXIT=0"
 /* ---------- 点火 or 续接 ---------- */
 const b64 = Buffer.from(remoteScript, "utf8").toString("base64");
 // pgrep 用 [l] 括号技巧防匹配到自身命令行
-const probe = sshOnce(`pgrep -f "[l]emo_deploy_run.sh" >/dev/null && echo __RUNNING__ || echo __IDLE__; echo __SSH_OK__`, 30000);
+const probe = sshOnce(`pgrep -f "[l]emo_deploy_run.sh" >/dev/null && echo __RUNNING__ || echo __IDLE__; echo __SSH_OK__`, 30000, 3);
+if (probe === null) {
+  // 三发都连不上 = 不知道远端在不在跑。此时**绝不能**当作"空闲"点火：
+  // 远端若正在构建，重复点火就是 §八.39 的双镜像并行 → 2C2G 整机饿死甚至内核自重启。
+  console.error(`✗ 探测远端构建状态连发 3 发均不可达——无法判断是否已有构建在跑，拒绝点火。`);
+  console.error(`  等网络恢复后重跑本脚本即可（远端若在跑会自动续接轮询，不会重复构建）。`);
+  process.exit(2);
+}
 let attached = false;
-if (probe && probe.includes("__RUNNING__")) {
+if (probe.includes("__RUNNING__")) {
   attached = true;
   console.log(`· 检测到远端脱管构建仍在进行（${RSH}），跳过点火直接进入轮询（续接模式）`);
 } else {
