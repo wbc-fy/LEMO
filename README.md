@@ -2,8 +2,9 @@
 
 模型爱好者社区的**全栈实现**。依据《LEMO 产品功能规划 V1.0》与《LEMO UI/UX 前端设计规范 V1.0》构建。
 
-**当前进度**：**已上线公网内测**（阶段1 IP:端口直连 · Docker Compose 三容器）；
-前端 24 个页面完整落地；后端 PocketBase 批次 1–14 全部完成——
+**当前进度**：**已上线自有域名 + HTTPS**（2026-10-28 阶段2 切换：`https://lemo67.com` +
+`https://api.lemo67.com` · Caddy 子域名反代 · Docker Compose 四容器 · 公网 `:3000`/`:8090` 直连已收口）；
+前端 26 个页面完整落地；后端 PocketBase 批次 1–14 + P0 三连 + 阶段2 全部完成——
 真实账号与权限（邮箱验证注册门槛）、服务端计数与通知、realtime 实时推送、图片上传、
 CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin（六面板）、
 详情页贴吧化（楼层/楼中楼/@提及/吸底回复栏/回帖顶帖）、
@@ -13,6 +14,10 @@ CMS 内容种子、敏感词硬拦截、举报闭环、中文运营后台 /admin
 **运营体验四连修**（后台挂载即拉全量 · 封禁即时踢出=realtime 踢 + 服务端拦双层 ·
 图片三档缩略 + 上传压缩 + 灯箱查看原图 · 展柜多图 ≤9 张 + 用户选封面 · 广场真分页）、
 **贴吧式图片整改**（YARL 灯箱引擎 · 详情页限高自适应不裁 · 1080x0 详情档 · 三档教义收口）、
+**批次14 四连**（帖子多图 ≤9 张 + 自选封面 · 发帖自动草稿=本机快照与服务器草稿双写 ·
+每件展品一个公开分享页 · 首页铃铛未读徽标）、
+**真 3D 分件资产接入**（lm01 = Blender 手工拆 234 件真 glTF，装配改「一件一步」共 234 步）、
+**通知已读游标上服务端**（新集合 `user_prefs`，换设备不再重报未读）、
 **异地备份已上线**（rclone sidecar 每日增量推阿里云 OSS · 30 天恢复窗口 · 内网零流量费）、
 **上线加固二连**（Turnstile 人机验证接入=闸门判定权在服务端，2026-10-24 收窄为只挂注册 · 服务端计数改原子 SQL，
 N=40 并发实测零丢更新）、
@@ -42,20 +47,25 @@ N=40 并发实测零丢更新）、
 | P0-2 | **Turnstile 人机验证**：注册/登录/发帖三处接入（`@marsidev/react-turnstile` + 服务端 `siteverify` 路由）；构建期 sitekey 与运行期 secret 双段注入；无密钥=降级放行不误伤本地开发。复核实锤原实现「有 token 才校验」可被静默绕过 → 判定权收回服务端，占位符按未配置处理（避免假 secret 把全站登录锁死）；**2026-10-24 按用户要求收窄为只挂注册一处**（登录/发帖的控件与校验调用已删，路由保留）；已知边界：裸打 PB API 不受本闸门约束 |
 | P0-3 | **服务端计数原子化**：likes/views/repliesCount 从 JS 读-改-写改为 raw `UPDATE … SET x = COALESCE(x,0)±1`（`e.app.db().newQuery()`），浏览去重行与计数同事务提交；A/B 并发探针（40 账号并发打同一帖）实测旧路径丢更新 42%–85%、新路径 40/40/40 全中；计数列保留（热帖服务端排序 + post_views 每日清理决定不能改走 COUNT） |
 | 运维加固 | **备份第二介质 + 凭据守卫**：rclone 循环加 R2 冷备分支（`R2_BUCKET` 留空即跳过，待开通）堵住"OSS 与服务器同账号一起丢"；entrypoint upsert 前校验 `SUPERUSER_EMAIL` 形态，防 `.env` 拼行时把超管密码回显进容器日志 |
+| 批次14 四连 | **帖子多图 + 自动草稿 + 展品分享 + 未读徽标**：①发帖 ≤9 张 + 点图设封面（展柜那套 `MultiPhotoPicker`/`usePhotoEditState` 平移到帖子域，顺带修掉共享 hook 的「编辑即重置封面」真 bug）；②不明原因退出不再吃掉写过的字——字段防抖 1.5s 写本机快照、停输 20s 且指纹变了才 upsert 服务器 `status=draft` 行，**图片明确不进草稿并两处诚实说明**，草稿箱按 `modNote` 有无区分「未提交 / 已退回」；③每件实体藏品一个公开详情页 `/u/[handle]/collectibles/[id]`；④首页铃铛未读徽标（服务端 count + 事件防抖重拉） |
+| 预拼装 3D 资产线 | Blender 手工分件定稿 **234 件 / 105,122 面**（不标水口、不做板件视图，整体冻结）→ lm01 接入真 glTF：`public/models/lm01/parts.glb` 4.35 MB / 234 节点 / 32 材质；导出管线 `scripts/blender/export_parts.py`（修轴序双换 + `--budget` 放宽单件面数）；前端 `realAssets.ts` **按 GLB 顶层节点取件**（按 mesh.name 收会整件漏掉多材质零件 = 234 只收到 206 的根因），装配改「一件一步」共 234 步；视口 PC 按住滚轮平移 / 移动端双指；业务真相源 [docs/BUILD.md](docs/BUILD.md) |
+| 体验二连 | **图片切换提速**（主图一律吃 1080x0 详情档 + 所有主图右上角「查看原图」，灯箱仍是全站唯一原图出口）· **通知已读游标上服务端**（新集合 `user_prefs` + UNIQUE(ownerId)，换设备不再把历史通知当新未读重报） |
+| 阶段2 | **域名 + ICP 备案 + HTTPS 切换上线**（备案 = 全站基建总堵头，2026-10-28 解除）：Caddy 子域名分流 `api.*`→PocketBase / 主域→Next（**刻意不用路径分流**，否则吃掉 Next 自己的 `/api/turnstile/verify` 让注册静默失败），`profiles: ["proxy"]` 门控使本机开发零污染；PocketBase `settings.trustedProxy` 按 0.40 真实形状 `{headers, useLeftmostIP:false}` 由 env 注入（匿名浏览去重不再全员折叠成反代 IP，四发对照实测）；Caddyfile **刻意不写 `encode`**——压缩会把 PB realtime 的 SSE 攒进缓冲区且零报错；随后 `HOST_BIND` 默认 `127.0.0.1` 收口公网 `:3000`/`:8090`（不收 = 直打 8090 可自填 XFF 伪造浏览去重键）；2C2G 加第四个服务的代价实测 caddy 21.66 MiB / 1.25% |
 
 ## 技术栈
 
 - **前端**：Next.js 15（App Router）+ React 19 + TypeScript + Radix UI + react-hook-form / zod
 - **3D**：three.js + @react-three/fiber + @react-three/drei + zustand
-- **后端**：PocketBase v0.40.5 单二进制 —— 17 业务集合 + users 认证集合、45 条迁移、7 个 pb_hooks 服务端事件脚本
-- **部署**：Docker Compose 三容器（pocketbase + web + backup）；**已上线公网内测**（阶段1 IP:端口直连，阿里云轻量 2C2G）；rclone sidecar 每日增量推阿里云 OSS 异地备份（30 天恢复窗口）
+- **后端**：PocketBase v0.40.5 单二进制 —— 18 业务集合（含 2026-10-27 新增 `user_prefs`）+ users 认证集合、45 条迁移、7 个 pb_hooks 服务端事件脚本
+- **部署**：Docker Compose 四容器（pocketbase + web + backup + caddy）；**已上线自有域名 + HTTPS**（`https://lemo67.com` / `https://api.lemo67.com`，阿里云轻量 2C2G，公网 `:3000`/`:8090` 直连已收口）；rclone sidecar 每日增量推阿里云 OSS 异地备份（30 天恢复窗口）
 
 ## 快速开始
 
 ### 方式 A：Docker 一键全站（推荐体验完整形态）
 
 ```bash
-npm run docker:up     # pocketbase(:8090) + web(:3000)，迁移/钩子/演示账号/种子全自动
+npm run docker:up     # pocketbase(:8090) + web(:3000) + backup，迁移/钩子/演示账号/种子全自动
+                      # caddy 反代由 .env 的 COMPOSE_PROFILES=proxy 门控——本机不带该值即完全跳过
 npm run docker:down   # 停止（数据卷保留）
 ```
 
@@ -125,7 +135,7 @@ interactions / notifications / follows / reports / admin / messages），全站�
 
 ```
 src/
-  app/                          # 24 个页面
+  app/                          # 26 个页面
     page.tsx                    # 首页：发现 / 论坛 / 官方（三标签）+ 置顶公告横幅
     build/page.tsx              # 预拼装型号列表
     build/[modelId]/page.tsx    # 3D 工作台（全屏，隐藏底部导航）
@@ -140,6 +150,7 @@ src/
     official/[slug]/page.tsx    # 官方机构主页（CMS 内容）
     u/[handle]/page.tsx         # 玩家公开主页与展柜
     u/[handle]/collections/[id] # 公开收藏集
+    u/[handle]/collectibles/[id] # 单件实体展品公开页（批次14：可分享链接）
     me/page.tsx                 # 我的（edit / favorites / follows / likes / posts / drafts / reports / blocks 子页）
     me/edit/page.tsx            # 编辑资料（批次10：表单 + 头像双轨，handle 只读）
     admin/page.tsx              # 运营后台（六页签，isAdmin 客户端门控 + 服务端规则双保险）
@@ -231,18 +242,28 @@ src/
 
 - 3D 预拼装：**lm01 已接入真分件 glTF**（234 件 / 4.35 MB，`public/models/lm01/parts.glb`，
   导出管线 `scripts/blender/export_parts.py`，业务真相源 [docs/BUILD.md](docs/BUILD.md)）；
-  **未收口**——其余型号（lm02/lm03）仍是程序化 `RoundedBox` 色块、GLB 从 `public/` 直出
-  （OSS+CDN 未接；2026-10-28 ICP 备案已通过、反代代码就位但**尚未切换上线**）、4.35 MB 超 BUILD §2 阶段7 自设的「单个 GLB ≤3 MB」闸门
+  **未收口**——其余型号（lm02/lm03）仍是程序化 `RoundedBox` 色块、GLB 随 web 镜像从 `public/`
+  直出（OSS+CDN 未接；备案总堵头已于 2026-10-28 解除，属可选优化）、4.35 MB 超 BUILD §2
+  阶段7 自设的「单个 GLB ≤3 MB」闸门（首访实测 2.76s，待你定"放宽闸门"还是"上 meshopt"）
 - 站内交易/支付、AI 自动识别板件、复杂拟真失败模拟（白痕/断件）、
   自助广告竞价 —— 规划文档明确不做
-- 部署形态 = **已上线公网内测**（2026-10-19 首部署，阿里云轻量 2C2G · 阶段1 IP:端口直连 · Docker Compose 三容器 pocketbase + web + backup；2026-10-20 批次8 上线后生产只显示真实数据；**2026-10-22 P0-1 异地备份上线**：rclone sidecar 每日推阿里云 OSS，30 天恢复窗口），运营注意事项见 [docs/OPERATIONS.md](docs/OPERATIONS.md)；阶段2 = 域名 + ICP 备案 + HTTPS
+- 部署形态 = **已上线自有域名 + HTTPS 内测**（2026-10-19 首部署走 IP:端口；**2026-10-22 P0-1
+  异地备份上线**：rclone sidecar 每日推阿里云 OSS，30 天恢复窗口；**2026-10-28 阶段2 切换上线**
+  = Caddy 反代 + Let's Encrypt 证书 + `trustedProxy`，随后收口公网 `:3000`/`:8090`），
+  运营注意事项见 [docs/OPERATIONS.md](docs/OPERATIONS.md)，切换六步与七条闸门见
+  [docs/DEPLOY.md §9](docs/DEPLOY.md)
+- **阶段2 切换当晚留的三条未验**（只有真人/真账号能验，别当已完成）：① **真实注册闭环**
+  —— Turnstile 的 hostname 白名单只在"从新域名发出的 token"上触发，那发 400/403 证明不了它；
+  ② **验证邮件实发**一封（`appURL` 已由 setup 日志直出）；③ **realtime 双人广播**
+  —— 只验了 SSE 通道不被反代缓冲，没做"A 发评论 B 即刻见"
+- **合规两件**：ICP 号签发后 30 天内做**公安备案**；页脚挂 ICP + 公安双号
 
 ## 项目文档
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次14 + P0-1 异地备份，含每批验证闸门与生产发版实录） |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查） |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本成果日志（v0.1.0 → 批次14 四连 / 3D 分件资产 / P0 三连 / 阶段2 域名上线，含每批验证闸门与生产发版实录） |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署手册（Docker / 裸机替代 / 环境变量表 / 备份 / 故障排查；**§9 = 阶段2 六步落地 + 七条上线闸门**） |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 生产运维注意文档（速查：凭据管理 / 发版闸门 / 备份 / 安全面 / 症状→排查） |
 | [docs/LESSONS.md](docs/LESSONS.md) | 坑记录（唯一活文档：症状 → 根因 → 对策，同一个坑只踩一次） |
 | [docs/TODO.md](docs/TODO.md) | 待做清单（未开工项 + 每条的触发条件；没到触发条件就不做） |
