@@ -18,6 +18,11 @@
  *   viewMode==="overview" 时零件从装配位阻尼过渡到平铺位（layoutCur
  *   混合系数，与 appear/fly/explodeCur 同构），全部零件可见、实色展示，
  *   爆炸系数不生效（平铺位与爆炸语义互斥，store 进入总览时已强制关闭）。
+ * 零件改色（2026-10-29）：
+ *   色值取 partColors store 的 colorById 快照（同 selected/hovered 一条路，
+ *   零重渲染）；真资产走 applyPartColor 整件覆盖子材质，色块回退改材质自身
+ *   color。与既有动画不打架——改色只动 color，脉冲/淡入/发光动的是
+ *   opacity 与 emissiveIntensity。
  */
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -25,9 +30,10 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import type { Part } from "@/lib/types";
 import { EXPLODE_FACTOR, useWorkbenchView } from "./workbenchStore";
+import { usePartColors } from "./partColors";
 import { syncAnchor, type LabelBridge } from "./labelBridge";
 import { partWorldSize } from "./partGeometry";
-import type { PartAsset } from "./realAssets";
+import { applyPartColor, type PartAsset } from "./realAssets";
 
 /* ---------- 坐标映射常量（可按视觉效果调参） ---------- */
 const SCALE_X = 3.1;
@@ -36,6 +42,9 @@ const SCALE_Y = 3.3;
 const EXPLODE_Z = EXPLODE_FACTOR + 0.5;
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+/** 改色落笔的目标：真资产（一张零件可能有多份子材质）或色块那一份标准材质 */
+type PaintTarget = PartAsset | THREE.MeshStandardMaterial | null;
 
 /* ---------- 单个零件网格 ---------- */
 interface PartMeshProps {
@@ -66,6 +75,10 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
   const explodeCur = useRef(1);
   /** 布局过渡系数 0→1：0=装配位、1=总览平铺位（M5-A，与 appear/fly 同构阻尼） */
   const layoutCur = useRef(0);
+  /** 改色落笔记录：记住"上一次是把哪个颜色涂在哪个材质对象上"。
+   *  比对对象身份而不只比色值——色块↔真资产切换、资产索引重建都会换掉
+   *  材质对象，那时即使色值没变也必须重涂（否则新材质是出厂色）。 */
+  const paint = useRef<{ target: PaintTarget; color: string | null }>({ target: null, color: null });
 
   /* 注意：selected / hovered / explode / showGates 一律不在这里订阅。
      高频交互态全部在 useFrame 里用 useWorkbenchView.getState() 读快照，
@@ -113,6 +126,18 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
     const overview = st.viewMode === "overview";
     const showGateBadge = st.showGates && (installed || overview) && gateDots.length > 0;
     if (gateGroup.current) gateGroup.current.visible = showGateBadge;
+
+    /* --- 零件改色：覆盖表同样读快照（高频态不进 props）。只在"色值变了"
+           或"材质对象换了"时落笔，每帧成本是一次对象比较。
+           放在 partVisible 早退之前——隐藏零件也要先把色涂好，
+           实装现身那一帧才不会闪一下出厂色。 --- */
+    const color = usePartColors.getState().colorById[part.id] ?? null;
+    const target: PaintTarget = asset ?? mat.current;
+    if (paint.current.target !== target || paint.current.color !== color) {
+      paint.current = { target, color };
+      if (asset) applyPartColor(asset, color);
+      else if (mat.current) mat.current.color.set(color ?? part.color ?? "#93c5fd");
+    }
 
     /* --- 可见度 / 飞入进度 / 布局过渡 ---
            离场瞬隐（2026-10-24 用户定版）：回退卸装（含越过的幽灵件、退出总览）

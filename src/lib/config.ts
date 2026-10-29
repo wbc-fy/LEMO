@@ -194,6 +194,10 @@ export const storageKeys = {
   cabinetSort: "lemo.cabinet.sort",
   /** 预拼装型号收藏（星标；首版无后端集合，本机记录） */
   buildFavorites: "lemo.build.favorites",
+  /** 零件改色覆盖表（预拼装工作台）：{ [modelId]: { [partId]: "#rrggbb" } }。
+   *  同 buildFavorites 先例：首版只落本机、不写穿 build_sessions（接服务器时
+   *  只换这一层的读写，组件与 store 零改动） */
+  buildPartColors: "lemo.build.partColors",
   /** 帖子点赞记录（喜欢） */
   likedPosts: "lemo.posts.liked",
   /** 帖子收藏记录（我的收藏） */

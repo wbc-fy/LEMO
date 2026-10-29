@@ -33,7 +33,7 @@
  */
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorBox } from "@/components/ui/States";
 import type { BuildModelDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,7 @@ import SourceInfoSheet from "./SourceInfoSheet";
 import useBuildSession from "./useBuildSession";
 import WorkbenchDrawer from "./WorkbenchDrawer";
 import WorkbenchTopbar from "./WorkbenchTopbar";
+import { usePartColors } from "./partColors";
 import { useWorkbenchView } from "./workbenchStore";
 import styles from "./workbench.module.css";
 
@@ -91,6 +92,13 @@ export default function Workbench({ model }: WorkbenchProps) {
   const selectPart = useWorkbenchView((s) => s.select);
   const viewMode = useWorkbenchView((s) => s.viewMode);
   const toggleViewMode = useWorkbenchView((s) => s.toggleViewMode);
+
+  /* 零件改色：进入工作台/换型号时按型号从本机档恢复覆盖表。
+     不需要抢在首帧前读完——PartMesh 每帧读 store 快照，hydrate 后下一帧
+     即上色，最坏情况是一帧出厂色的闪现，不影响点选改色的即时性。 */
+  useEffect(() => {
+    usePartColors.getState().hydrate(model.id);
+  }, [model.id]);
 
   /* 「更多」弹层开关：主文件纯 UI 态（数据来源/精度） */
   const [moreOpen, setMoreOpen] = useState(false); // 数据来源/精度弹层

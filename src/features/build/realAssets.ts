@@ -38,9 +38,24 @@ export interface PartAsset {
   object: THREE.Object3D;
   /** 该零件的全部材质（多图元会有多份），动画逐份驱动 */
   materials: THREE.MeshStandardMaterial[];
+  /** 各材质的出厂色（与 materials 同序）：零件"恢复原色"的基准，
+   *  必须在克隆当下抓取——一旦被改色覆盖就再也问不回来了 */
+  baseColors: THREE.Color[];
 }
 
 export type PartAssetMap = Record<string, PartAsset>;
+
+/**
+ * 整件重涂：把 hex 覆盖到该零件的**全部**子材质；传 null 逐份还原出厂色。
+ * 只动 color，不动 roughness/metalness——金属件染白会带金属光泽，
+ * 这是"素色板件换色"的语义边界，不做配色引擎。
+ */
+export function applyPartColor(asset: PartAsset, hex: string | null): void {
+  asset.materials.forEach((m, i) => {
+    if (hex) m.color.set(hex);
+    else m.color.copy(asset.baseColors[i]);
+  });
+}
 
 /**
  * 加载 GLB 并建「节点名 → 可渲染对象 + 该件独占材质列表」索引。
@@ -57,6 +72,7 @@ export function usePartAssets(url: string): PartAssetMap {
       if (!node.name.startsWith("PART_")) continue;
       const object = node.clone(true);
       const materials: THREE.MeshStandardMaterial[] = [];
+      const baseColors: THREE.Color[] = [];
       object.traverse((child) => {
         const mesh = child as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -70,9 +86,13 @@ export function usePartAssets(url: string): PartAssetMap {
           return c;
         });
         mesh.material = clones.length === 1 ? clones[0] : clones;
-        materials.push(...clones);
+        /* materials 与 baseColors 必须同序追加：applyPartColor 按下标还原 */
+        for (const c of clones) {
+          materials.push(c);
+          baseColors.push(c.color.clone());
+        }
       });
-      map[node.name] = { object, materials };
+      map[node.name] = { object, materials, baseColors };
     }
     return map;
   }, [gltf]);
