@@ -9,7 +9,8 @@
  *      通知行由 e.app.save 直写，绕开 notifications 的 createRule=null（仅超管）——
  *      与 notifier.pb.js 的关注/评论通知同款权限路径。
  *   ② 回收站 30 天到期 → 硬删。cronAdd 范式照 counters.pb.js:100 的 post_views_cleanup：
- *      handler 无事件参数、$app 全局取实例、整体 try/catch（清理失败只记日志，次日重试，
+ *      handler 无事件参数、$app 全局取实例、**handler 自包含**（连常量都声明在体内，
+ *      见下方 ⚠）、整体 try/catch（清理失败只记日志，次日重试，
  *      绝不影响主服务）。时间戳与备份 cron（17 3）和 post_views 清理（17 3）错开。
  *
  * 事件占位（红线：同一 (event, collection) 只能注册一次）：onRecordAfterUpdateSuccess
@@ -67,10 +68,15 @@ onRecordAfterUpdateSuccess((e) => {
 }, "posts");
 
 /* ---------- ② 回收站 30 天到期清理 ---------- */
-const RETENTION_DAYS = 30;
-
 cronAdd("removed_posts_purge", "41 3 * * *", () => {
   try {
+    // ⚠ 常量必须声明在 handler 体内：handler 会被重编译进隔离上下文，只有体内闭包
+    //   存活（LESSONS §八.8「handler 隔离作用域」记的是顶层 function 与 globalThis；
+    //   2026-10-29 生产日志补第三种——顶层 const 同样 ReferenceError：本行若上移到
+    //   文件顶层，回收站每晚抛错、一晚不清）。
+    //   且离线 harness 是 vm.runInContext 整文件求值，闭包拿得到顶层 const →
+    //   这条坑 npm test 恒绿抓不到，别把它"整理"回文件顶层。
+    const RETENTION_DAYS = 30;
     const cutoff = Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000;
     // 先按 status 收窄（行数本身受 30 天窗口封顶），日期比较放 JS 侧做——
     // PB filter 里的日期串格式不如 Date.parse 稳，写错会静默漏删或误删
