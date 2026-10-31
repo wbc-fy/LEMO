@@ -15,13 +15,19 @@
 #
 # 80 → 443 跳转与证书签发/续期由 Caddy 自动 HTTPS 负责，本文件不写 http:// 站点块。
 #
-# ⚠️ 别在任何块里加 `encode gzip`/`encode zstd`：PocketBase 的 realtime 走 SSE
+# ⚠️ **api 子域块里别加 `encode gzip`/`encode zstd`**：PocketBase 的 realtime 走 SSE
 #   （/api/realtime，浏览器侧 ThreadSection 楼层 append 与 BanKickListener 都订阅它）。
 #   压缩会把事件流攒在缓冲区里，症状是"广播永不达、零报错"。Go 的 ReverseProxy 对
 #   Content-Type=text/event-stream 本就逐块直 flush，不写 encode 即可，无需 flush_interval。
+#   主域块例外（2026-10-31 PLAN v2 阶段 0-3）：SSE 只走 api 子域，主域代理的
+#   HTML/JS/CSS 在 0.44 MB/s 出口上裸奔白涨首屏字节，故主域开压缩并用
+#   flush_interval -1（逐写即 flush）保住 Next 流式渲染不被攒住。
 # ============================================================
 
 {$LEMO_DOMAIN} {
+	encode zstd gzip {
+		flush_interval -1
+	}
 	reverse_proxy web:3000
 }
 

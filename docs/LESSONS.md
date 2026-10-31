@@ -431,6 +431,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
    - **清空文件字段 = `PATCH {photo: null}`**（批次5 REST 行为验证实证：上传→null→photo=""，文件同删）；`{photo: ""}` 亦可但 null 语义最明确
 8. **JSVM pb_hooks 四铁律**（批次4 探针实证，全是静默失效型）：
    - **handler 隔离作用域**：同文件顶层 `function`/`globalThis` 赋值在 handler 运行期一律 `ReferenceError`（handler 被重编译进隔离上下文，探针四策略仅"handler 体内闭包"存活）；且 handler 抛错 → 源 API 请求 **400 整体回滚**（一个通知 bug 能把点赞/评论全炸成 400）。对策：handler 完全自包含内联辅助逻辑 + 整体 try/catch 吞错只 console.log（副作用失败不回滚本体）
+     - **2026-10-29 补：第三种形态是顶层 `const`，而且 `npm test` 恒绿抓不到**。lifecycle 的回收站 cron 引用文件顶层 `const RETENTION_DAYS` → 生产日志连两晚 `03:41 回收站清理任务异常: ReferenceError`，一晚没清；同机 counters 的 `post_views_cleanup` 把常量声明在体内 → 每晚 03:17 正常。**同一 runtime、同一形状差 = 最硬的 A/B 证据**，不必再探针。假绿根因：`tests/hooks/_harness.ts` 用 `vm.runInContext` **整文件求值**，闭包天然拿得到顶层绑定 → 测试过了照样在生产抛错。**自查扫描**（对每个钩子文件跑一次）：`grep -oP '^(const|let|function)\s+\K[A-Za-z_$][\w$]*'` 取顶层名，再找这些名字出现在**缩进行**里的引用；2026-10-29 全量扫过 pb_hooks，仅 lifecycle 一例，已修。
    - **同 (事件, 集合tag) 全局仅第一个注册生效**：第二个静默失效、零日志（counters 与 notifier 同时注册 CreateSuccess×user_interactions → 点赞通知从未触发）。对策：pb_hooks 按"事件源"组织文件（一集合的事件只在一个文件注册），新增前先 grep 全部钩子文件查冲突
    - **改钩子必须手动重启 serve**：普通 serve 对文件变更只打日志 "please restart the app manually"（--dev 才自动重载）；serve 启动后才新建的 pb_hooks 目录整个不被加载（路由 404、钩子不触发、无任何报错）。对策：动完钩子 TaskStop→netstat 复查→重启
    - **handler 必须 `e.next()` 续链**（致命·静默，批次4 唯一 CDP 失败真凶）：`RecordEvent extends hook.Event`，`next()` 语义="调用链上下一个 handler"（types.d.ts L20311）；PocketBase 核心的 realtime 广播 handler 就挂在**同一条 `onRecord*Success` 链的后续位置**。JSVM handler 不调 `e.next()`（含任意早退 `return` 分支）→ 链在此截断 → **该集合的 CREATE/DELETE 事件永不广播**，realtime 订阅端收不到、零报错零日志。误诊陷阱：现象酷似"注册了 create 钩子就抑制本集合广播"——实测有钩子的 comments/follows/user_interactions create 全部收不到，无钩子的 posts 正常，钩子内 `app.save(别的集合)` 也正常广播（那是另一条链），一度被当成 PB 的固有行为。**对策**：每个 handler 结尾统一 `finally { e.next() }`（JS 语义保证 finally 在 return 生效前必执行，覆盖所有早退路径）；实证修复前 comments create 零广播、修复后 2/2 收到（CDP 27/27）。
@@ -652,3 +653,28 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **配套的两条非坑事实**：caddy 服务用 compose **`profiles: ["proxy"]`** 门控，生产启用 = 服务器 `.env` 里 `COMPOSE_PROFILES=proxy`（compose 自动读同目录 .env，deploy.mjs 零改动；不带该值时 `docker compose config` 里 caddy 出现 0 次，本机开发形态不变，已实测）；域名值走 `{$LEMO_DOMAIN}` 文本占位注入 Caddyfile，**两个域名变量缺一即展开成空站点地址，caddy 容器启动即退出**——`up -d` 之后要单独看一眼 `compose ps caddy`，它不在 deploy.mjs 的三查循环里（那个循环只 `for svc in pocketbase web`）。
 - **④ 上线实跑补一条：LE 签发会卡在"出境"这一步，配置没错**（2026-10-28 切换当晚实测）：`http-01` challenge 应答全部成功（日志 `validations succeeded; finalizing order`，反证 80 端口对外可达 + Caddyfile 分流正确），但服务器**出站**访问 `acme-v02.api.letsencrypt.org` 反复 `TLS handshake timeout` / `http2: timeout awaiting response headers`，finalize 与下载证书链就是拿不到 → 症状"解析对、80 通、https 无证书"，与配置错长得一模一样。`docker compose restart caddy` 催一轮立刻签成（Caddy 本会每 60s 自动重试、最长 30 天，所以多数时候等得起；催只是省时间）。**别去修 ZeroSSL 那条备援**——日志里 `HTTP 422: caddy_legacy_user_removed (code 2977)` 是 ZeroSSL 停掉了给 Caddy 的 legacy EAB，属外部事实不是本地错，实际只有 LE 一条路。同场教训：**切换类批次要留"证书还没下来时旧入口仍可用"的退路**——本批 `NEXT_PUBLIC_POCKETBASE_URL` 已内联成 `https://api.lemo67.com`，证书没下来的那两分钟里浏览器侧接口与图片直链全 TLS 失败，SSR 页面照常渲染掩盖了故障（与 §八.41「兜底把故障盖住」同型）。
 
+
+## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
+
+### 9.1 rclone copyto 报 403 "The bucket you access does not belong to you" = 预检查被拒，不是 PutObject 权限问题
+
+- **症状**：`rclone copyto` 写小文件到桶内任意前缀（含 Condition 已放行的前缀）一律 403 AccessDenied「The bucket you access does not belong to you」；同一凭据的 `rclone copy` 目录形同步同桶写正常（当晚 Copied 22.9 MB 新备份）、GetObject/ListObjects 全正常。极易误诊成「RAM 策略坏了 / 跨账号 / 桶不存在」。
+- **根因**：该 403 文案是 OSS 对**权限拒绝**的伪装（与桶归属无关）；copyto 在某个预检查请求（ListObjects/GetBucketInfo 族，策略未单独授权）被隐式拒后中止，**PutObject 根本没发出**；目录形 copy 的预检查路径不同故能通过。
+- **对策**：**管线上传一律用 copy/sync 目录形**；copyto 403 先换目录形对照，别先查 RAM 策略；定案用 `--log-level DEBUG --dump headers` 抓真实 403 的请求序列（dump 只在 DEBUG 级输出，配 ERROR 级会静默）。
+
+### 9.2 RAM 策略编辑三坑：非法 JSON 吞整段 / 多版本默认要亲眼确认 / 传播分钟级
+
+- **症状**：给策略追加桶权限时贴了同一 statement 两个 `Resource` 键的 JSON，控制台容错保存；生效后两桶对象读写全拒、两段列举活着。重贴正确文本后第一发探针仍失败。
+- **根因**：① 控制台容错解析把**语法坏的 statement 整段丢弃**；② 自定义策略多版本，生效看「默认版本」，编辑页看到的是草稿（实测贴回过草稿与 v1 两次）；③ 策略传播有分钟级延迟。
+- **对策**：走**脚本编辑**标签、清空再贴；保存后去版本管理**亲眼确认新版本标默认**；刚保存探针失败隔几分钟复打再下结论；核对生效内容的权威路 = 版本详情「源代码」视图（或 CloudShell `GetPolicyVersion`）。判别探针三件套：带前缀 list / 单对象 Get / 即写即删 Put。
+
+### 9.3 采样远端目录先看排序：`@` 排在字母前，head/tail 会说谎
+
+- **症状**：`rclone lsl bucket/db/ | tail -3` 只见 pre_* 旧文件 → 误判「备份自 10-21 没推」；实际每日 @auto_ zip 全在远端（排序在头部）。
+- **根因**：ASCII 序 `@`(0x40) < 字母；head/tail 采样等于只看排序序列的一端。
+- **对策**：采样远端目录**先 grep 前缀过滤再看头尾**；「nothing to transfer / 0 ERROR」既不能证写链路健康也不能证坏——用真实写探针对照。
+
+### 9.4 OSS 计费与 ACL 边界
+
+- 内网 endpoint 免流量只覆盖**服务器↔OSS 段**（上传 0 元）；玩家浏览器下载必走外网计费（直链约 0.5 元/GB、CDN 约 0.2 元/GB）⇒ 业务桶必须与 VPS 同区域（华北2）。
+- 桶 ACL「公共读写」**只救匿名请求**：改后匿名 curl PUT 立刻 200、RAM 签名 PUT 仍 403；公共读写 = 全网可覆盖/删除/塞违规文件，当试验脚手架用完即撤（生产形态 = 私有桶 + 签名 URL，授权在 URL 层）。

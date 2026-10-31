@@ -28,6 +28,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 11. **P0 收口两条硬不变量（2026-10-22 实测立规）**：① **服务端计数一律原子 SQL**——钩子里禁 `record.getInt()+1 → save`（N=40 并发实测丢更新 42%–85%），改 `e.app.db().newQuery("UPDATE … SET x = COALESCE(x,0)+1 …").bind(…).execute()`（App 上直接挂 `db()`，**没有 `dao()`**），多处写要一起提交用 `e.app.runInTransaction(tx => …)` 且事务内只用 `tx.*`；计数列**不许改成 COUNT 派生**（热帖服务端排序 + post_views 每日清理两条硬约束，LESSONS §八.47）。② **安全闸门的判定权必须在服务端**——Turnstile **只挂注册一处**（2026-10-24 由"注册/登录/发帖"三处收窄；登录与发帖已摘），注册提交无条件发 `/api/turnstile/verify`，路由按 `TURNSTILE_SECRET` 决定放行/拒绝（空或 `<…>` 占位=降级放行，真 secret+无 token=400）；写成 `if (token) 才校验` 等于闸门不存在（§三.5）；验收断言必须是"绕过路径实测被拒"，不是"界面看得到控件"。**路由里那句 `fetch(siteverify)` 必须包 try/catch 并放宽 happy-eyeballs 判死线**——北京容器→Cloudflare 的 IPv4 握手 260–310ms 压过 Node 默认 250ms，未捕获的 `TypeError: fetch failed` 会变成 500 并让前端把"已通过验证"的用户弹成"请先完成人机验证"（§八 happy-eyeballs 条，实测默认 12/12 全灭 / 放宽后 0/12）。CF 的 token 是**一次性**的，发过 /verify 必须重挂控件换新题，否则「句柄已被占用」改完再点必死（§八 token 一次性条）。已知未收口：脚本直打 PB API 不受本闸门约束。
 
 12. **commit / push / 部署 = 用户明示授权制（2026-10-25 立线）**：历史指令（"上次让部署过"）不构成后续授权；改动完成后停在 `git status --short` 汇报，等用户当轮明示再 commit/发版（详情见 LESSONS §七.6）
+13. **OSS 上传一律 rclone copy 目录形（2026-10-31 立线）**：copyto 会被预检查 403「The bucket you access does not belong to you」中止（PutObject 根本没发出），文案伪装成桶归属问题、极易误诊为 RAM 策略损坏；RAM 策略改完生效有分钟级延迟、多版本看默认（LESSONS §九.1/§九.2）
 
 ## 验证闸门（顺序固定）
 
