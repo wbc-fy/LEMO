@@ -59,7 +59,7 @@
 export { remoteBoot } from "./core";
 export type { PhotoEdit } from "./core";
 
-/* 十一个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域、admin 批次7 运营后台域、messages 批次12 私信与拉黑域） */
+/* 十二个域（公开面 = 各域 export 的并集；follows 批次4 关注域、reports 批次6 举报域、admin 批次7 运营后台域、messages 批次12 私信与拉黑域、modparts M0 改件索引域） */
 export * from "./users";
 export * from "./posts";
 export * from "./orgs";
@@ -71,3 +71,4 @@ export * from "./follows";
 export * from "./reports";
 export * from "./admin";
 export * from "./messages";
+export * from "./modparts";

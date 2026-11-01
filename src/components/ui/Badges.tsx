@@ -8,8 +8,8 @@
  * - ModeBadge      预拼装完成方式（快速体验/自由完成）
  */
 import { IconBolt, IconCheck, IconSpark, IconWrench } from "@/components/ui/Icons";
-import { cabinetStatusMeta, orgKindMeta } from "@/lib/config";
-import type { CabinetStatus, DataIntegrity, OrgKind } from "@/lib/types";
+import { cabinetStatusMeta, modPartLicenseMeta, orgKindMeta } from "@/lib/config";
+import type { CabinetStatus, DataIntegrity, ModPartLicense, OrgKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** 广告/赞助标识：醒目警示样式 */
@@ -43,6 +43,16 @@ export function StatusBadge({ status, className }: { status: CabinetStatus; clas
         ? "lm-badge--warning"
         : "lm-badge--neutral";
   return <span className={cn("lm-badge", toneClass, className)}>{meta.label}</span>;
+}
+
+/** 改件授权档徽章（M0；三档文案与 tone 单一来源 config.modPartLicenseMeta） */
+export function LicenseBadge({ license, className }: { license: ModPartLicense; className?: string }) {
+  const meta = modPartLicenseMeta[license];
+  return (
+    <span className={cn("lm-badge", meta.tone === "success" ? "lm-badge--success" : "lm-badge--neutral", className)}>
+      {meta.label}
+    </span>
+  );
 }
 
 /** 数据精度徽章：verified 已验证 / beta 测试版 */

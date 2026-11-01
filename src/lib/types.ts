@@ -113,6 +113,59 @@ export interface Organization {
   announcements?: { title: string; date: string }[];
 }
 
+/* ---------- 改件索引（M0，PLAN v2 §5；schema 真相源=迁移 1793600000） ---------- */
+
+/** 机体等级（select 枚举，与迁移 kits.grade values 两处同步） */
+export type KitGrade = "HG" | "MG" | "RG" | "PG" | "MGEX" | "other";
+
+/** 机体型号：只存事实字段，零 3D 文件（IP 干净落点，PLAN §2-12） */
+export interface Kit {
+  id: string;
+  name: string;
+  brand?: string;
+  grade?: KitGrade;
+  scale?: string;
+  intro?: string;
+}
+
+/** 授权三档（D1 默认 online；文案见 config.modPartLicenseMeta） */
+export type ModPartLicense = "online" | "display" | "original";
+
+export interface ModPart {
+  id: string;
+  /** 设计师 users.id（设计师=users 行+official 标志，不建 designers 集合） */
+  authorId: string;
+  title: string;
+  intro?: string;
+  license: ModPartLicense;
+  /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12） */
+  kitIds: string[];
+  /** 效果图三档（读取端由 effectPhotos 文件字段派生 ModelPhoto，数据面/消费面教义同
+   *  posts.photo；灯箱只吃 urlFull——"灯箱是唯一原图出口"纪律） */
+  effectPhotos: ModelPhoto[];
+  /** OSS 对象键（M1 上传管线填；不进 pb_data） */
+  glbKey?: string;
+  /** 运营隐藏位（游客侧 list 规则已拦，前端只见 published） */
+  status?: "published" | "hidden";
+  created?: string;
+  /** 读取端富化（不入库）：设计师展示名/handle/认证位 */
+  authorName?: string;
+  authorHandle?: string;
+  authorOfficial?: boolean;
+}
+
+/** 店铺平台（select 枚举，与迁移 shops.platform values 两处同步） */
+export type ShopPlatform = "xianyu" | "taobao" | "wechat" | "other";
+
+/** 设计师店铺外链（§2-2 跳转索引；点击计数在 M1 看板批） */
+export interface DesignerShop {
+  id: string;
+  ownerId: string;
+  platform: ShopPlatform;
+  url: string;
+  label?: string;
+}
+
 /* ---------- 论坛与广场 ---------- */
 
 /** 帖子形态：图文帖 / 纯文字帖（规范 §05.1） */

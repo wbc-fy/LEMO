@@ -157,6 +157,47 @@ export const adSlotSchema = z.object({
   label: z.enum(["广告", "赞助"]).catch("广告"),
 });
 
+/* ---------- 改件索引（M0：kits/mod_parts/shops 集合，迁移 1793600000） ---------- */
+
+/**
+ * kits 集合行 → Kit。读公开、前端零写入。无本地副本参与合并 → 枚举外脏行
+ * 整行丢弃（reports 同款教义，不用 .catch）。
+ */
+export const kitSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  brand: textOpt,
+  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).optional(),
+  scale: textOpt,
+  intro: textOpt,
+});
+
+/**
+ * mod_parts 行骨架（原始列）。kitIds 与效果图 URL 都是**读取端富化**：
+ * 链接表批量拼接 / effectPhotos 文件名经 getURL 派生（数据面/消费面教义同 posts.photo），
+ * 故本 schema 不含它们，完整 ModPart 由 api/modparts.ts 组装。
+ */
+export const modPartRowSchema = z.object({
+  id: z.string(),
+  authorId: z.string(),
+  title: z.string(),
+  intro: textOpt,
+  glbKey: textOpt,
+  license: z.enum(["online", "display", "original"]),
+  status: z.enum(["published", "hidden"]),
+  effectPhotos: textOpt,
+  created: textOpt,
+});
+
+/** shops 集合行 → DesignerShop */
+export const shopSchema = z.object({
+  id: z.string(),
+  ownerId: z.string(),
+  platform: z.enum(["xianyu", "taobao", "wechat", "other"]),
+  url: z.string(),
+  label: textOpt,
+});
+
 /* ---------- 关注关系（批次4，纯服务端实体） ---------- */
 
 /**

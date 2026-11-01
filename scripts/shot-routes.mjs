@@ -16,11 +16,12 @@ const BASE = "http://127.0.0.1:9222";
 const OUT = process.argv[2] ?? `${process.env.TEMP ?? "C:\\Users\\a5588\\AppData\\Local\\Temp"}\\lemo-refactor-backup\\ui-baseline`;
 const WIDTHS = [390, 768, 1200, 1600];
 const HEIGHT = 900;
-/** 13 条路由（动态段取 mock 真实实例；lm01 写档特性固定排尾） */
+/** 15 条路由（动态段取 mock 真实实例；lm01 写档特性固定排尾；M0-b 加改件索引两页） */
 const ROUTES = [
   "/", "/build", "/cabinet", "/me", "/me/likes", "/me/favorites",
   "/notifications", "/posts/p1", "/publish", "/u/suzaku",
-  "/u/suzaku/collections/set1", "/official/xinghe-heavy", "/build/lm01",
+  "/u/suzaku/collections/set1", "/official/xinghe-heavy",
+  "/mod-parts", "/mod-parts/mp1", "/build/lm01",
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (r) => (r === "/" ? "home" : r.slice(1).replaceAll("/", "-"));

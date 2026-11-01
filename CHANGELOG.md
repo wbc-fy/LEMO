@@ -1,5 +1,24 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-01 · M0-a + M0-b）—— 改件索引：四实体 schema + 列表/条目/主页三视图
+
+> PLAN v2 §5 的 M0 前两件事；数据由运营手工灌入（录入界面在 M1），第一位设计师入驻 = M0 第三件事（王睿侧）。
+
+- **M0-a schema+契约**：迁移 `1793600000` 建 `kits`（只存事实零 3D 文件）/ `mod_parts`（glbKey=OSS 对象键不进 pb_data；效果图 FileField 与 posts 同款三档；hidden 行游客侧由 list 规则拦）/ `mod_part_kits`（text-ID 链接表+唯一索引，本仓不用 RelationField 的约定延续）/ `shops`（platform select + url，M0 无计数列）。types/schemas(严格枚举)/config(三档 meta+渐变池+`featureFlags.modPartsIndex`)/api(`getModPartCatalog()` 一次拉全目录读端 join，mod_parts 豁免 withId 保 join 键——两处决策均文件头注留痕)/mock(3+3+2 梯度演示值) 全落。
+- **M0-b UI**：`/mod-parts` 列表（RSC 全量→client 本地过滤：SearchInput + 机体 ChipRow + 授权 ChipRow + `.lm-note` 瀑布流卡白嫖桌面覆盖层）；`/mod-parts/[id]` 条目页（React.cache 去重 + generateMetadata + lm-gallery 三档画廊/灯箱只吃 urlFull + 适配机体 chip 深链回列表 `?kit=` + 去哪买外链面板 + 授权档说明含 §3-2 技术真相三句）；`u/[handle]` 条件第三 tab「改件」（小店外链+改件卡，无数据不出 tab）；首页官方面板顶部入口卡 + `/me` 菜单行（均 flag 门控）。**全站首例 `<a target="_blank">`，rel="noopener noreferrer" 断言过**。shot-routes 路由表 13→15。
+- **验证（本地，发版后须生产复验）**：tsc 0 错；87/87 用例；`next build` ✓；本地迁移应用（四集合游客 list 200、14 闸门文案未动）；截图 60 张两端各看过（列表 390/1200、详情 1200、主页 tab 在位）；结构断言：改件 tab 面板双店双件、外链 rel 正确、首页入口卡在官方面板且全站唯一。**已知边界**：mock 值仅离线演示；flag 回退=翻一行重构建（编译期常量，与既有 flag 同款）；改件 tab 无 `?tab=` 深链（未设计不进）。
+
+## 已发布（2026-11-01 · `98f6a6f` + `90ae0fe` + `b992243` + `a5a6c50`）—— 中期规划 v2 收口 + 阶段 0 基建过闸（压缩 / CDN / GLB 指针）
+
+> 三层叙事收口：第一层产品方针（改件=预拼装新主打、设计师自传+看板+外链、效果图自拍、支架摆位、机体自选、展柜标签）、第二层技术结论（OSS/CDN/管线/看板）、第三层执行清单（阶段 0/M0–M4）。真相源 `docs/PLAN.md` v2；D1–D4 按建议定案（王睿保留后期修改权）。
+
+- **阶段 0 四项全绿（生产实测）**：① 桶 ACL 收回公共读（匿名 PUT 403 / GET 200）；② CDN `assets.lemo67.com`（大文件下载档、仅内地）回源 OSS 桶 `lemo-assets-hb2`——首访 MISS / 二访 `TCP_MEM_HIT`、ETag 与桶 md5 一致、**4 并发合计 30.7 MB/s**（VPS 基线 0.43 MB/s）；③ 主域压缩 `encode zstd gzip { flush_interval -1 }`（api 块不动保 SSE）——HTML **57,034→10,036 B（-82%）**、SSE 首字节 0.123s 不受影响；④ GLB 指针 `NEXT_PUBLIC_ASSETS_BASE` 内联生效——浏览器 resource timing 实测 GLB host=assets 域、**66–75ms**，工作台整页画面亲眼验过（shot-routes 52 张 + 生产同构镜像）。
+- **外运构建链扩四键**：deploy.mjs 取键正则与 build-arg、Dockerfile ARG/ENV、compose web build args 同步补 `NEXT_PUBLIC_ASSETS_BASE`（`b992243`）；**compose args 子键缩进坑**——插成 `build:` 同级键被服务器 compose 校验拒（DEPLOY_EXIT=93），归位 8 空格 + 本地先过 `docker compose config` 再提交（`a5a6c50`）。
+- **10-31 前置试验（OSS 直链）**：单拉 9.64s/0.47MB/s → **0.36s/12.8MB/s（27×）**、4 并发合计 13.25 MB/s、md5 三处一致——"下载流量不过 VPS"从推断变实证；该结论是阶段 0 的立项依据。
+- **RAM 策略事故闭环（含两次自我误诊撤回）**：403 文案 `The bucket you access does not belong to you` = 权限不足伪装；真凶 = **rclone copyto 的预检查请求被隐式拒后中止，PutObject 根本没发出**——备份链全程健康（当晚同步 Copied 22.9 MB 新 zip）；管线上传一律 `copy` 目录形。坑入 LESSONS §九 四条 + CLAUDE.md 红线 13。
+- **搭车**：`90ae0fe` = 另一会话的回收站 cron 修复（`RETENTION_DAYS` 移进 handler 体内，PB 隔离作用域第三种形态：顶层 const 同样 ReferenceError），经用户当轮点头单独成提交以满足外运干净工作区前置。
+- **验证与清理**：三查双 ✓ ×三轮发版；冒烟三发 200；本地栈临时起验后 down、headless 实例与 profile 已清。**已知边界**：HTML/JS/API 仍走 VPS 3 Mbps（压缩缓解、天花板仍在）；CDN 免费证书 3 个月有效期 → 续期任务入 TODO §6（约 2027-02 初）；私有桶+签名 URL 形态留 M1。
+
 ## 已发布（2026-10-28 · `f05ba85` + `bf5c19a` + `2f6b10d`）—— 阶段2 域名 + ICP 备案 + HTTPS 切换上线，并收口公网直连
 
 > 用户口述需求原话「lemo67.com 我的域名 icp 备案下来了，如何让域名指向我的网站」。

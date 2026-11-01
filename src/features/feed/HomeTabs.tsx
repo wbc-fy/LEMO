@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSearch, IconSliders } from "@/components/ui/Icons";
+import { IconChevronRight, IconMegaphone, IconSearch, IconSliders } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
@@ -247,6 +247,19 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             className="lm-home-constrain"
             style={{ display: activeTab === "official" ? "block" : "none" }}
           >
+            {/* M0-b：改件索引入口（官方面板顶部，静态卡零数据依赖，orgItems 空也在；
+                flag=false 整块消失=回退语义「入口全部隐藏」） */}
+            {featureFlags.modPartsIndex ? (
+              <div className="lm-col" style={{ gap: 12, marginBottom: orgItems.length > 0 ? 12 : 0 }}>
+                <Link href="/mod-parts" className="lm-card lm-card--pad lm-row--between" aria-label="进入改件索引">
+                  <div className="lm-col" style={{ gap: 4, minWidth: 0 }}>
+                    <b>改件索引</b>
+                    <span className="lm-meta">设计师改件 · 适配机体 · 小店直达</span>
+                  </div>
+                  <IconChevronRight size={18} strokeWidth={2} />
+                </Link>
+              </div>
+            ) : null}
             {orgItems.length === 0 ? (
               <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="没有找到相关官方账号" />
             ) : (

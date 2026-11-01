@@ -1,0 +1,45 @@
+import Link from "next/link";
+import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
+import Cover from "@/components/ui/Cover";
+import { modPartCoverPalette } from "@/lib/config";
+import type { CoverStyle, ModPart } from "@/lib/types";
+
+/**
+ * 改件卡（M0-b）——NoteCard 同款骨架（.lm-note 白嫖 ≥960 桌面覆盖层：
+ * grid 多列/透明底/16:9，见 feed-desktop.css；本卡不另写桌面规则）。
+ * ModPart 无 cover 列：封面按 id 稳定哈希从 config 渐变池取对 +
+ * 效果图首图 url（img 失败回落渐变是 Cover 的契约，弱网不破图）。
+ */
+
+/** id → 稳定渐变对（SSR/CSR 同函数同结果，无水合闪烁；哈希法同 NoteCard.pickRatio） */
+export function modPartCover(part: ModPart): CoverStyle {
+  let h = 0;
+  for (let i = 0; i < part.id.length; i++) h = (h * 31 + part.id.charCodeAt(i)) >>> 0;
+  const gradient = modPartCoverPalette[h % modPartCoverPalette.length];
+  const url = part.effectPhotos[0]?.url || undefined;
+  return { gradient, ...(url ? { url } : {}) };
+}
+
+export default function ModPartCard({ part }: { part: ModPart }) {
+  const photoCount = part.effectPhotos.length;
+  return (
+    <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
+      <div style={{ position: "relative" }}>
+        {photoCount > 1 ? (
+          <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
+            <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
+          </span>
+        ) : null}
+        <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
+      </div>
+      <div className="lm-note__body">
+        <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
+        <div className="lm-note__author">
+          <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
+          {part.authorOfficial ? <VerifyBadge /> : null}
+          <LicenseBadge license={part.license} />
+        </div>
+      </div>
+    </Link>
+  );
+}

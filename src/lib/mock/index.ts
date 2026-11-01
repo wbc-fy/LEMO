@@ -9,3 +9,4 @@ export * from "./posts";
 export * from "./cabinet";
 export * from "./builds";
 export * from "./notifications";
+export * from "./modparts";

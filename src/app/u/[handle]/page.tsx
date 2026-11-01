@@ -12,7 +12,8 @@ import BlockButton from "@/features/messages/BlockButton";
 import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileTabs from "@/features/profile/ProfileTabs";
-import { getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { getModPartCatalog, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { featureFlags } from "@/lib/config";
 import { formatCount } from "@/lib/utils";
 
 interface Props {
@@ -24,11 +25,15 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  /* TA 的笔记与公开喜欢（并行取数） */
-  const [notes, likes] = await Promise.all([
+  /* TA 的笔记与公开喜欢（并行取数）；M0-b：改件索引目录第三路（flag 门控，
+     关闭时不请求、不传数据 → ProfileTabs 自然不出第三个 tab，零回归） */
+  const [notes, likes, catalog] = await Promise.all([
     getPostsByAuthor(user.id),
     getPublicLikes(user.id),
+    featureFlags.modPartsIndex ? getModPartCatalog() : Promise.resolve(null),
   ]);
+  const parts = (catalog?.parts ?? []).filter((p) => p.authorId === user.id);
+  const shops = (catalog?.shops ?? []).filter((s) => s.ownerId === user.id);
 
   /* 获赞与收藏总数：以笔记获赞合计近似（mock 无独立收藏计数） */
   const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
@@ -92,8 +97,8 @@ export default async function UserProfilePage({ params }: Props) {
           </div>
         </section>
 
-        {/* ---- 笔记 / 喜欢 标签瀑布流 ---- */}
-        <ProfileTabs notes={notes} likes={likes} />
+        {/* ---- 笔记 / 喜欢（/ 改件 M0-b flag 门控）标签瀑布流 ---- */}
+        <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} />
       </div>
     </>
   );

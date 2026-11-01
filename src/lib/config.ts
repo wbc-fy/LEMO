@@ -10,7 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
-import type { BanDuration, CabinetSortKey, CabinetStatus, OrgKind, PostStatus, ReportReason, ReportStatus, SensitiveWordCategory, UserGender } from "./types";
+import type { BanDuration, CabinetSortKey, CabinetStatus, ModPartLicense, OrgKind, PostStatus, ReportReason, ReportStatus, ShopPlatform, SensitiveWordCategory, UserGender } from "./types";
 
 /* ---------- 站点信息 ---------- */
 export const siteConfig = {
@@ -275,6 +275,9 @@ export const featureFlags = {
    *  「未提交」条目全部消失（已存在的草稿行由作者在草稿箱自行删除）。
    *  回退只翻本开关，不进代码 diff（serverPagedForum 同款语义）。 */
   postDraftAutosave: true,
+  /** M0：改件索引总开关（PLAN v2 §5）。false = 一键回退——索引入口/改件条目页
+   *  全部隐藏、直访给空态不崩；数据表与读取路径保留（回退只翻本开关不进代码 diff）。 */
+  modPartsIndex: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */
@@ -283,6 +286,35 @@ export const orgKindMeta: Record<OrgKind, { label: string; icon: string }> = {
   shop: { label: "经销店铺", icon: "🏪" },
   studio: { label: "涂装工作室", icon: "🎨" },
   event: { label: "活动机构", icon: "🎪" },
+};
+
+/* ---------- 改件索引文案（M0；枚举与迁移 1793600000 两处同步，改选项=三处+新迁移） ---------- */
+
+/** 授权三档（D1 默认 online；档位说明用于上传流程与条目页展示；tone 供 LicenseBadge，
+ *  纪律：状态不只靠颜色——徽章均带文字） */
+export const modPartLicenseMeta: Record<ModPartLicense, { label: string; desc: string; tone: "neutral" | "success" }> = {
+  online: { label: "仅在线体验", desc: "只能在线观看与预览，不提供下载", tone: "neutral" },
+  display: { label: "可下载展示档", desc: "可下载平台按所选精度生成的展示版文件", tone: "success" },
+  original: { label: "可下载原始档", desc: "可下载设计师上传的原始文件", tone: "success" },
+};
+
+/** 改件无图封面的稳定渐变池（ModPart 无 cover 列，卡片按 id 哈希取对——
+ *  色值为数据级兜底，先例同 mock 藏品封面；新增视觉常量勿改 tokens 既有变量） */
+export const modPartCoverPalette: [string, string][] = [
+  ["#1e3a8a", "#60a5fa"],
+  ["#78350f", "#d97706"],
+  ["#0c4a6e", "#38bdf8"],
+  ["#334155", "#cbd5e1"],
+  ["#312e81", "#a5b4fc"],
+  ["#134e4a", "#5eead4"],
+];
+
+/** 店铺平台（跳转索引外链来源） */
+export const shopPlatformMeta: Record<ShopPlatform, { label: string }> = {
+  xianyu: { label: "闲鱼" },
+  taobao: { label: "淘宝" },
+  wechat: { label: "微信小店" },
+  other: { label: "其他平台" },
 };
 
 /* ---------- 内容举报（批次6③） ----------
