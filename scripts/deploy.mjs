@@ -144,7 +144,7 @@ if (INIT) {
  * 为什么：2C2G 上 `next build` 实测 ~24min，是发版的全部成本；本地分钟级编译，
  *   服务器只做 load + up -d + 三查（LESSONS §1.8/§1.9）。
  * NEXT_PUBLIC_* 是构建期内联进 bundle 的（Dockerfile 头注），必须与服务器 .env 同值，
- *   故只从服务器 .env 取这三个 NEXT_PUBLIC_ 键——它们本就内联进每个访客的 JS，属公开值；
+ *   故只从服务器 .env 取这四个 NEXT_PUBLIC_ 键——它们本就内联进每个访客的 JS，属公开值；
  *   TURNSTILE_SECRET 等服务端密钥不进镜像、不过本脚本（运行时由 compose environment 注入）。
  * 安全阀：工作区必须干净且 HEAD == origin/main，杜绝把未提交/未推送代码装进镜像。
  * 回退：--server-build 恢复旧路径（服务器自构建，24min 那种）。 */
@@ -168,7 +168,7 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
     process.exit(2);
   }
-  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
+  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY|ASSETS_BASE)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
   if (!envOut) {
     console.error(`✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 连发 3 发均不可达）；--server-build 可绕过`);
     process.exit(2);
@@ -191,6 +191,7 @@ if (!INIT && !SERVER_BUILD) {
       "--build-arg", `NEXT_PUBLIC_POCKETBASE_URL=${pub.NEXT_PUBLIC_POCKETBASE_URL}`,
       "--build-arg", `NEXT_PUBLIC_LEMO_BACKEND=${pub.NEXT_PUBLIC_LEMO_BACKEND || "auto"}`,
       "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
+      "--build-arg", `NEXT_PUBLIC_ASSETS_BASE=${pub.NEXT_PUBLIC_ASSETS_BASE || ""}`,
       "-t", "lemo-web:latest",
       ".",
     ],
