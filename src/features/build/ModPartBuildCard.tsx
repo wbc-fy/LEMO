@@ -1,0 +1,48 @@
+"use client";
+
+/**
+ * 预拼装型号卡片同款视觉的改件卡（M0-c：改件并入预拼装「全部」，
+ * 王睿令「沿用之前预拼装的卡片设计」）。与 ModelCard 的差异只在信息位：
+ * 角标=授权档、meta=设计师/适配机体/效果图数；无收藏星与拼装进度（改件不是可拼对象）。
+ */
+import Link from "next/link";
+import Cover from "@/components/ui/Cover";
+import { LicenseBadge } from "@/components/ui/Badges";
+import { modPartCover } from "@/features/modparts/ModPartCard";
+import type { Kit, ModPart } from "@/lib/types";
+
+export default function ModPartBuildCard({ part, kits }: { part: ModPart; kits: Kit[] }) {
+  const kitNames = part.kitIds
+    .map((id) => kits.find((k) => k.id === id)?.name)
+    .filter(Boolean) as string[];
+  const kitText =
+    kitNames.length === 0
+      ? "适配机体未标注"
+      : kitNames.length <= 2
+        ? `适配：${kitNames.join("、")}`
+        : `适配：${kitNames.slice(0, 2).join("、")} 等 ${kitNames.length} 台`;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <Link href={`/mod-parts/${part.id}`} className="lm-card" style={{ flex: 1 }} aria-label={`查看改件：${part.title}`}>
+        <div style={{ position: "relative" }}>
+          <span className="lm-corner-badge">
+            <LicenseBadge license={part.license} />
+          </span>
+          <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
+        </div>
+        <div className="lm-card__body lm-col" style={{ gap: 4 }}>
+          <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{part.title}</div>
+          <div className="lm-meta lm-ellipsis-1">
+            {part.authorName || "设计师"}
+            {part.authorOfficial ? " · 已认证" : ""}
+          </div>
+          <div className="lm-meta lm-ellipsis-1">
+            {part.category ? `${part.category} · ` : ""}
+            {kitText}
+            {part.effectPhotos.length > 0 ? ` · ${part.effectPhotos.length} 效果图` : ""}
+          </div>
+        </div>
+      </Link>
+    </div>
+  );
+}

@@ -1,0 +1,20 @@
+{
+  "name": "lemo-mods-worker",
+  "private": true,
+  "type": "module",
+  "description": "M1-d 改件 GLB 加工 worker（扫 upload_jobs pending → gltf-transform → 回传）",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "draco3dgltf": "^1.5.9",
+    "meshoptimizer": "^1.3.0"
+  }
+}

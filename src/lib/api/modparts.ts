@@ -32,7 +32,11 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
     try {
       const [kitRows, partRows, linkRows, shopRows, userRows] = await Promise.all([
         listRows("kits", "", "created"),
-        listRows("mod_parts", "", "-created"),
+        // 显式只要已发布行：M1-b 起 mod_parts 多了 draft（设计师本人草稿）与
+        // 放宽后的 listRule（authorId = @request.auth.id 分支）。RSC 侧 pb() 是匿名
+        // 客户端、规则本就会拦，但读路径写死口径 = 不依赖"谁在问"，浏览器端带会话
+        // 的调用也不会把草稿混进预拼装改件库。
+        listRows("mod_parts", 'status="published"', "-created"),
         listRows("mod_part_kits", "", "created"),
         listRows("shops", "", "created"),
         // 作者富化（name/handle/official）：users 公开面游客可读（§八.27 探针口径）
@@ -63,6 +67,7 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
           authorId: p.authorId,
           title: p.title,
           intro: p.intro,
+          category: p.category,
           license: p.license,
           status: p.status,
           glbKey: p.glbKey,

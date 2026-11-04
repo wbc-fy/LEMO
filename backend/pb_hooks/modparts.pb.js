@@ -1,0 +1,73 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * ============================================================
+ * 乐模 LEMO —— 改件（mod_parts）写入守卫（M1-b/M1-c 配套）
+ * ============================================================
+ * 职责一（M1-b）：**authorId 的服务端真相**。
+ *   迁移 1793770001 把 createRule 放宽成「任意登录用户」（王睿决策 1：设计师不设
+ *   上传门槛），而 authorId 只是普通 text 字段、客户端可自带——**规则只决定谁能写，
+ *   不决定他声称自己是谁**。没有这一层，放宽等于开放冒名投稿：任何人可 POST 一行
+ *   authorId=别人的 users id，条目页署名与「我的投稿」列表都会指向错的人。
+ *   - create：非超管一律 record.set("authorId", e.auth.id)，自带值直接覆盖；
+ *   - update：非超管一律回滚成 e.record.original() 的 authorId（改值续行、不报错），
+ *     与 guard.pb.js 职责三（handle 强制不可改）同款判定：**连 isAdmin 也回滚**，
+ *     超管是身份重建的唯一逃生口（/_/ 后台留痕）。
+ *
+ * 职责二（M1-c）：**glbKey 必须落在申请人自己的 OSS 前缀下**。
+ *   签发路由（/api/mod-parts/upload-ticket）只会给 `mod-parts/<本人uid>/…` 的键签名，
+ *   但 glbKey 本身是个可直写的 text 列——不校验的话，登录用户可把键写成别人的前缀，
+ *   借后续"给键签发限时可读 URL"那条通道读走他人的原始文件（私有桶的隔离就只剩键名
+ *   不可猜，而键名会出现在日志、Referer 与浏览器历史里）。
+ *   - 判定用**前缀**不用白名单：键由服务端随机 id 生成，无法预枚举；
+ *   - 空值放行（草稿可以先不带文件）；
+ *   - 非超管改别人的键 → **400 拒绝**而非静默清空：这是调用方写错（或心怀不轨），
+ *     静默清空会让用户看到"我传的文件怎么没了"，把服务端判定伪装成 UI 故障。
+ *     拒绝分支 throw 不 next = §八.20 铁律④的既有例外（Request 链拒绝无广播义务）。
+ *   - ⚠ 前缀字面量与 src/lib/config.ts 的 `modGlbConfig.keyPrefix` **两处同步**
+ *     （JSVM 不能 import 前端常量，与枚举值两处同步同款纪律）。
+ *
+ * 事件占用（铁律②按 (事件,tag) 判，grep 实证）：
+ *   onRecordCreateRequest 现占 users（guard）+ posts/comments/private_messages（moderation）；
+ *   onRecordUpdateRequest 同上。两者均无 mod_parts → 本文件是全仓第一个也是唯一一个。
+ *
+ * 铁律：改本文件必须重启 serve 才生效（①）；handler 自包含内联，顶层函数在 handler
+ *   内 ReferenceError（§八.8）；放行分支恒 e.next()（④），否则核心 realtime 广播被截断。
+ *
+ * JSVM API 依据 backend/pb_data/types.d.ts：onRecordCreateRequest / onRecordUpdateRequest；
+ *   RecordRequestEvent.record / .auth；Record.original() / getString() / set() / isSuperuser()；
+ *   BadRequestError。
+ */
+
+/* ---------- 创建：盖身份 + 校验键前缀 ---------- */
+onRecordCreateRequest(
+  (e) => {
+    // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
+    // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
+    if (e.auth && !e.auth.isSuperuser()) {
+      const own = "mod-parts/" + e.auth.id + "/";
+      const key = e.record.getString("glbKey");
+      if (key && key.indexOf(own) !== 0) {
+        throw new BadRequestError("文件键不属于你的上传目录");
+      }
+      e.record.set("authorId", e.auth.id);
+    }
+    e.next();
+  },
+  "mod_parts"
+);
+
+/* ---------- 更新：authorId 不可改 + 键前缀复校 ---------- */
+onRecordUpdateRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      const own = "mod-parts/" + e.auth.id + "/";
+      const key = e.record.getString("glbKey");
+      if (key && key.indexOf(own) !== 0) {
+        throw new BadRequestError("文件键不属于你的上传目录");
+      }
+      e.record.set("authorId", e.record.original().getString("authorId"));
+    }
+    e.next();
+  },
+  "mod_parts"
+);

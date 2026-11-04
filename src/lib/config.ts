@@ -241,6 +241,37 @@ export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; max
   maxPhotos: 9,
 };
 
+/* ---------- 改件 3D 文件直传（M1-c；与图片通道**刻意不同**） ----------
+   文件不进 PocketBase（不进 pb_data）：字节走浏览器 → OSS 直传，库里只存对象键
+   mod_parts.glbKey。上限的理由是 worker 的内存账而不是 OSS 的账（OSS 单次 PUT 上限 5GB）：
+   gltf-transform 处理是内存密集，2C2G 上给 worker 的额度先按 512MB 设计，
+   抬高本上限 = 同时抬高 worker 的 mem_limit，两处一起动才成立。 */
+export const modGlbConfig: {
+  maxBytes: number;
+  contentType: string;
+  putExpiresSec: number;
+  readExpiresSec: number;
+  keyPrefix: string;
+} = {
+  /** 单文件上限 32MB。**这是测出来的，不是拍的**（2026-11-04 worker/mem-probe.mjs，
+   *  真件 234 件 parts.glb 4.35MB）：worker 启动常驻 RSS 68MB，跑一遍 weld+dedup+prune+
+   *  resample+draco 峰值 114MB ⇒ 工作集 ≈ 46MB / 4.35MB 输入 ≈ **10.7× 输入**。
+   *  按此线性估：32MB → ~410MB（给 worker 的 512MB 上限留 ~100MB 余量）；
+   *  原本写的 100MB → ~1.1GB，这台 2C2G（实测空闲 ~654MB）必被 OOM 杀。
+   *  ⚠ 抬这个数 = 同时抬 worker 的 mem_limit，且要先解决"谁给这台机器加内存"；
+   *  另注：10.7× 是从单点外推，真正 30MB 级的实测要等一个大文件。 */
+  maxBytes: 32 * 1024 * 1024,
+  /** 服务端定值并参与签名；客户端 PUT 必须带同一个头（见 src/lib/oss.ts 头注） */
+  contentType: "model/gltf-binary",
+  /** 上传票据有效期 15 分钟：够传 100MB，短到"关掉页面就作废" */
+  putExpiresSec: 900,
+  /** 读取票据有效期 1 小时（播放/下载共用；M1-f 决定要不要改 CDN 鉴权） */
+  readExpiresSec: 3600,
+  /** 对象键前缀。**必须与 pb_hooks/modparts.pb.js 里的前缀守卫同值**——
+   *  改这一行不改钩子 = 任何人都能把 glbKey 指向别人的对象 */
+  keyPrefix: "mod-parts",
+};
+
 /* ---------- 个人资料（批次10） ----------
    与 users.gender SelectField values 同列表（迁移 1792787200，两处同步约定同
    uploadConfig 注释）；UI 消费本常量不硬编码枚举（§四 站6）。 */
@@ -275,9 +306,16 @@ export const featureFlags = {
    *  「未提交」条目全部消失（已存在的草稿行由作者在草稿箱自行删除）。
    *  回退只翻本开关，不进代码 diff（serverPagedForum 同款语义）。 */
   postDraftAutosave: true,
-  /** M0：改件索引总开关（PLAN v2 §5）。false = 一键回退——索引入口/改件条目页
-   *  全部隐藏、直访给空态不崩；数据表与读取路径保留（回退只翻本开关不进代码 diff）。 */
+  /** M0：改件总开关（PLAN v2 §5；M0-c 起改件并入预拼装「全部」）。
+   *  false = 一键回退——预拼装的改件卡/「改件」分类/上传入口全部消失（页面回到
+   *  纯型号形态），/mod-parts 条目页直访 404；数据表与读取路径保留。
+   *  回退只翻本开关不进代码 diff（serverPagedForum 同款语义）。 */
   modPartsIndex: true,
+  /** M1-c：改件文件直传总开关。false = 一键回退——签发路由恒 503、上传表单不再出现，
+   *  已入库的改件条目与 glbKey 全部保留（只管"能不能传新文件"，不管"能不能看旧的"）。
+   *  与 modPartsIndex 分层：关掉索引是整个改件域消失，关掉上传是域还在、只锁新投稿。
+   *  回退只翻本开关不进代码 diff（serverPagedForum 同款语义）。 */
+  modPartsUpload: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */

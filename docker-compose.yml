@@ -27,6 +27,11 @@ services:
   pocketbase:
     build: ./backend
     restart: unless-stopped
+    # M1-d 起四个服务都带上限。**这是"爆炸半径上限"，不是按实测配的额度**——
+    # 收紧之前先在服务器 `docker stats --no-stream` 看真实 RSS（本机测不到生产占用）。
+    # 意图：超限的容器被 OOM 杀 + 自动重启（响亮的局部故障），
+    # 而不是像 copyto 预检查那次把整台 2C2G 吃干、连带内核重启（LESSONS §八.33/§九.1）。
+    mem_limit: 512m
     ports:
       # 默认绑 127.0.0.1 而不是 0.0.0.0：阶段2 之后公网流量一律走 caddy（api 子域 → 本容器），
       # 宿主端口只留给「服务器本机 curl 自检」与本机开发。
@@ -67,6 +72,9 @@ services:
     image: rclone/rclone:latest
     container_name: lemo-backup
     restart: unless-stopped
+    # 备份容器是**历史上真吃过干这台机器的那个**（copyto 预检查那次，见 §九.1/RAM 事故闭环），
+    # 给它一个明确上限；rclone 单目录同步在 128m 内够用，超了宁可让它崩重启也别拖垮 web+PB。
+    mem_limit: 128m
     entrypoint: /bin/sh
     volumes:
       - pb_data:/pb/pb_data:ro
@@ -146,11 +154,55 @@ services:
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
         NEXT_PUBLIC_ASSETS_BASE: ${NEXT_PUBLIC_ASSETS_BASE:-}
     restart: unless-stopped
+    # 上限而非配额：四个服务（含下一批的 worker）相加 > 物理 2G 是**有意的**——
+    # 目标是"谁越界谁被杀并重启"，不是"承诺都能拿到这么多"。真实占用等上服务器
+    # `docker stats --no-stream` 再收紧，别在这拍。
+    mem_limit: 768m
     ports:
       - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      # M1-c 改件文件直传（私有桶）。运行时键，不过 Dockerfile/deploy.mjs 那条构建期链
+      # （那条四键同步只管 NEXT_PUBLIC_* 内联值，见 a5a6c50/b992243）。
+      # 缺值 = 签发路由返回 503「未配置」，不影响其他任何功能。
+      OSS_MODS_AK: ${OSS_MODS_AK:-}
+      OSS_MODS_SK: ${OSS_MODS_SK:-}
+      OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
+      OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
+      OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
+  # ---- M1-d 改件加工 worker（**默认不启动**，profiles 门控） ----
+  # 门控的理由：它依赖的两件事都还没落地——① 桶的 RAM 授权（现在签名的 PUT/GET 仍 403），
+  # ② 真·镜像构建从未跑过（本机 Docker 起不来；依赖面已静态查证，见 worker/Dockerfile 注释）。
+  # 与 caddy 的 profiles: ["proxy"] 同款语义：`docker compose up -d` 不带它，
+  # 开法 = 服务器 .env 里 `COMPOSE_PROFILES=proxy,worker`（或显式 `docker compose up -d worker`）。
+  # ⚠ 上线前还差一步：deploy.mjs 的三查循环 `for svc in pocketbase web` 要加 worker，
+  #   否则发版不会确认它活着（caddy/backup 同样不在检查面里，是既有缺口）。
+  worker:
+    build:
+      context: ./worker
+    profiles: ["worker"]
+    container_name: lemo-worker
+    restart: unless-stopped
+    # 512m = 实测估：常驻 68MB + 32MB 输入 × ~10.7 工作集 ≈ 410MB，留 ~100MB 余量
+    # （数字来源见 src/lib/config.ts 的 modGlbConfig.maxBytes 注释）
+    mem_limit: 512m
+    # 只给一核：2C2G 上别让 weld/draco 把 Next 与 PocketBase 饿死（§八.33 双构建打到内核重启）
+    cpus: "1.0"
+    environment:
+      LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
+      # 领取任务用超管凭据（compose 里已有，不新增密钥；代价与升级路径见 worker/pb.mjs 头注）
+      SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
+      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-lemo-admin-2026}
+      OSS_MODS_AK: ${OSS_MODS_AK:-}
+      OSS_MODS_SK: ${OSS_MODS_SK:-}
+      OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
+      OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
+      OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
     depends_on:
       pocketbase:
         condition: service_healthy

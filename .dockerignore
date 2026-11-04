@@ -35,3 +35,8 @@ proxy/
 .claude/
 *.md
 **/*.md
+
+# M1-d worker 有自己的镜像与依赖，根 web 构建上下文完全不需要它
+# （不加这条的话 `COPY . .` 会因 worker/ 变动重跑 ~24 分钟 next build；
+#  且顶部的 `node_modules` 只匹配根级，worker/node_modules 不会被排除）
+worker/

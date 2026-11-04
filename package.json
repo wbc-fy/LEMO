@@ -17,7 +17,10 @@
     "docker:up": "docker compose up --build -d",
     "docker:down": "docker compose down",
     "deploy": "node scripts/deploy.mjs",
-    "deploy:init": "node scripts/deploy.mjs --init"
+    "deploy:init": "node scripts/deploy.mjs --init",
+    "worker:e2e": "node worker/e2e-local.mjs",
+    "worker:bench": "node worker/bench.mjs",
+    "verify:m1": "node scripts/verify-m1.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",

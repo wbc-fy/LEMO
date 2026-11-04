@@ -236,6 +236,18 @@ else
   echo "── build web ──"
   docker compose build web || { echo "DEPLOY_EXIT=94"; exit 94; }
 fi
+echo "── build worker（M1-d；**仅当 compose 实际启用了 worker 服务**）──"
+# 判据用 docker compose config --services（profiles 解析后的真实服务清单），
+# 不是直接 grep .env 里的 COMPOSE_PROFILES——后者要自己处理 proxy,worker/空格/引号，
+# 而 compose 已经算过一遍了，复用它的答案 = 单一真相源。
+# ⚠ 本文件是 JS 模板字符串里的 shell 脚本：**注释里绝不能出现反引号**，
+#   反引号会当场截断模板串（node --check 立刻 SyntaxError，11-04 实证踩过）。
+# 不开 profile 时**完全不碰 worker**：不构建、不 up、不进三查，行为与本批之前逐字节一致。
+if docker compose config --services 2>/dev/null | grep -qx worker; then
+  docker compose build worker || { echo "DEPLOY_EXIT=97"; exit 97; }
+else
+  echo "（COMPOSE_PROFILES 未含 worker，跳过构建与检查）"
+fi
 echo "── up -d（不带 build，镜像已就绪）──"
 docker compose up -d || { echo "DEPLOY_EXIT=95"; exit 95; }
 sleep 20
@@ -245,9 +257,15 @@ echo "── pocketbase 日志（找 Server started / [migrate / ✓ 14 个业�
 docker compose logs --tail 40 pocketbase
 echo "── web 日志（找 Ready / Error）──"
 docker compose logs --tail 20 web
+if docker compose config --services 2>/dev/null | grep -qx worker; then
+  echo "── worker 日志（找 ev:start / ev:done / ev:fail / 启动失败）──"
+  docker compose logs --tail 15 worker
+fi
 echo "── 三查（§八.39 旧镜像假象闸门；✗ 自愈=force-recreate 复核——§八.42 两次实证 up -d 判 Running 不 recreate，BuildKit provenance 附件令全 CACHED 构建每次也换镜像 id）──"
 GATE_FAIL=0
-for svc in pocketbase web; do
+SVCS="pocketbase web"
+if docker compose config --services 2>/dev/null | grep -qx worker; then SVCS="$SVCS worker"; fi
+for svc in $SVCS; do
   cid=$(docker compose ps -q $svc)
   if [ -z "$cid" ]; then echo "✗ 三查 $svc: 容器未运行"; GATE_FAIL=1; continue; fi
   run_id=$(docker inspect -f '{{.Image}}' $cid)

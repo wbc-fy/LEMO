@@ -1,39 +1,76 @@
 "use client";
 
 /**
- * 预拼装型号列表（规范 §05.2）
- * - 搜索 + 筛选行（并列三入口）：「分类」（全部/各品类，点开才展开）、
- *   「我的」（所有开始拼过的型号，最近在前）、「我的收藏」（星标型号）
- * - 型号卡右上角星标收藏（favorites.ts 本地优先 + 事件联动）
- * - 列表页不加载完整 3D 资源（轻量化，§01.1）
+ * 预拼装列表（规范 §05.2 + M0-c 改件并入）
+ * - 顶部五枚并列互斥：`全部 / 改件 / 品牌 / 看过 / 我的收藏`（状态机见 filter.ts）
+ *   「全部」有两层：顶层那枚 = 两库全部混排；库内面板那枚 = 本库全部（清细分档，不回混排）
+ * - 改件与品牌各带一套品类分类（同一根品类轴）；选完细分档面板自收、chip 不被档名顶替
+ * - 「看过」= 本机有拼装存档的型号；「我的收藏」= 点亮星标的型号（改件没有这两条轴）
+ * - 上传投稿入口只出现在改件模块内（M1 上传管线未开工，王睿定「先挂占位」）
+ * - ?cat=<品类>&lib=改件 深链：直接落到该库该档（改件条目页"分类"chip 的落点）
  * - 会话存档只在客户端读取（避免 SSR/CSR 数据不一致导致水合错误）
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
-import { IconSliders, IconWrench } from "@/components/ui/Icons";
+import { IconGrid, IconPlus, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
 import ModelCard from "@/features/build/ModelCard";
+import ModPartBuildCard from "@/features/build/ModPartBuildCard";
+import {
+  ALL,
+  BRAND,
+  FAVORITES,
+  MINE,
+  PANEL_ALL,
+  PARTS,
+  activeCat,
+  filterReducer,
+  initialFilter,
+  modelsVisible,
+  panelActiveKey,
+  partsVisible,
+} from "@/features/build/filter";
 import { useModelFavorites } from "@/features/build/favorites";
 import { loadAllSessions } from "@/lib/api";
-import { buildConfig } from "@/lib/config";
-import type { BuildModelSummary, BuildSessionState } from "@/lib/types";
+import { buildConfig, featureFlags } from "@/lib/config";
+import type { BuildModelSummary, BuildSessionState, Kit, ModPart } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const MINE = "我的";
-const FAVORITES = "我的收藏";
 
 interface ModelListProps {
   models: BuildModelSummary[];
+  /** M0-c：改件目录（flag 关闭时传空数组） */
+  parts: ModPart[];
+  kits: Kit[];
+  /** /build?cat=<品类> 深链初始档 */
+  initialCat?: string;
+  /** 深链落哪个库（改件 | 品牌） */
+  initialLib?: string;
 }
 
-export default function ModelList({ models }: ModelListProps) {
+/** 品类轴选项（改件与品牌共用同一根轴，11-03 王睿定） */
+const CATEGORY_ITEMS = buildConfig.categories
+  .filter((c) => c !== ALL)
+  .map((c) => ({ key: c, label: c }));
+
+export default function ModelList({ models, parts, kits, initialCat, initialLib }: ModelListProps) {
+  /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
+  const modPartsOn = featureFlags.modPartsIndex;
+  /* 深链品类必须是品类轴上的值，否则不锁档（避免落进空分类的死角）；
+     flag=false 时改件 chip 整枚不渲染，且 initialFilter 收到 partsEnabled=false
+     → view 不可能落到 PARTS（编译期常量，无需运行时再兜一道） */
+  const knownCat = (v?: string) => (v && CATEGORY_ITEMS.some((c) => c.key === v) ? v : undefined);
+  const [f, dispatch] = useReducer(
+    filterReducer,
+    initialFilter(knownCat(initialCat), initialLib === PARTS ? PARTS : BRAND, modPartsOn)
+  );
+
   const [keyword, setKeyword] = useState("");
-  const [category, setCategory] = useState<string>("全部");
-  /* 分类选项面板：默认收起，选中任一档后自动收回（下拉菜单语义） */
-  const [catOpen, setCatOpen] = useState(false);
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
   const { favorites, isFavorite, toggle } = useModelFavorites();
+  const { show } = useToast();
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
@@ -49,90 +86,153 @@ export default function ModelList({ models }: ModelListProps) {
     return map;
   }, [sessions]);
 
-  /* 名称/系列/品类三字段模糊搜索（空关键词不过滤） */
-  const filtered = useMemo(() => {
-    const kw = keyword.trim().toLowerCase();
+  const kitNameById = useMemo(() => new Map(kits.map((k) => [k.id, k.name])), [kits]);
+  const kw = keyword.trim().toLowerCase();
+
+  /* 型号：品牌模块吃品类档；看过/收藏走本机存档与收藏轴；改件模块内不出型号 */
+  const filteredModels = useMemo(() => {
+    if (!modelsVisible(f)) return [];
     const hit = (m: BuildModelSummary) =>
       !kw ||
       m.name.toLowerCase().includes(kw) ||
       m.series.toLowerCase().includes(kw) ||
       m.category.toLowerCase().includes(kw);
-    const result = (models ?? []).filter((m) => {
-      if (category === MINE) return !!sessionByModel[m.id] && hit(m);
-      if (category === FAVORITES) return favorites.includes(m.id) && hit(m);
-      if (category !== "全部" && m.category !== category) return false;
+    const result = models.filter((m) => {
+      if (f.view === MINE) return !!sessionByModel[m.id] && hit(m);
+      if (f.view === FAVORITES) return favorites.includes(m.id) && hit(m);
+      if (f.view === BRAND && f.brandCat && m.category !== f.brandCat) return false;
       return hit(m);
     });
-    if (category === MINE) {
-      /* 「我的」= 所有开始拼过的（有存档即算），最近拼过的排前 */
+    if (f.view === MINE) {
+      /* 「看过」= 所有开始拼过的（有本地存档即算），最近拼过的排前 */
       result.sort(
         (a, b) =>
           (sessionByModel[b.id]?.updatedAt ?? "").localeCompare(sessionByModel[a.id]?.updatedAt ?? "")
       );
     }
     return result;
-  }, [models, keyword, category, sessionByModel, favorites]);
+  }, [models, kw, f, sessionByModel, favorites]);
 
-  /* 收起状态下也看得出筛的是哪一档：按钮长出当前分类名＝非颜色状态信号（红线） */
-  const isPlainCategory = category !== "全部" && category !== MINE && category !== FAVORITES;
-  const catLabel = !catOpen && isPlainCategory ? category : "分类";
+  /* 改件：改件模块吃品类档（与型号同一条品类轴）；品牌/看过/收藏模块内不出改件 */
+  const filteredParts = useMemo(() => {
+    if (!modPartsOn || !partsVisible(f)) return [];
+    return parts.filter((p) => {
+      if (f.view === PARTS && f.partsCat && p.category !== f.partsCat) return false;
+      if (!kw) return true;
+      return (
+        p.title.toLowerCase().includes(kw) ||
+        (p.intro ?? "").toLowerCase().includes(kw) ||
+        (p.category ?? "").toLowerCase().includes(kw) ||
+        (p.authorName ?? "").toLowerCase().includes(kw) ||
+        p.kitIds.some((id) => (kitNameById.get(id) ?? "").toLowerCase().includes(kw))
+      );
+    });
+  }, [modPartsOn, parts, kw, f, kitNameById]);
+
+  /* chip 恒显示模块名（细分档不顶替库名，11-03 第七轮定稿）；筛选位由面板高亮承载 */
+  const panelLib = f.view === PARTS ? PARTS : f.view === BRAND ? BRAND : null;
+  const cat = activeCat(f);
+
+  const nothing = filteredParts.length === 0 && filteredModels.length === 0;
+
+  /* 空态文案跟着当前模块走，各档说各自的话 */
+  const emptyText =
+    f.view === PARTS
+      ? cat
+        ? `「${cat}」这一档还没有收录改件：换个档看看，或从上方「上传我的改件」投稿。`
+        : "改件库里还没有收录：设计师入驻与收录正在推进，可从上方「上传我的改件」投稿。"
+      : f.view === MINE
+        ? "还没有看过的型号：进入任意型号工作台开拼，就会出现在这里。"
+        : f.view === FAVORITES
+          ? "还没有收藏的型号：点亮卡片右上角的星标，收藏会出现在这里。"
+          : f.view === BRAND
+            ? cat
+              ? `「${cat}」这一档还没有收录型号。`
+              : "品牌库里还没有符合条件的型号。"
+            : "没有符合条件的内容，换个分类档或换个模块试试。";
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索型号 / 系列…" ariaLabel="搜索预拼装型号" />
-      {/* 筛选行：分类（下拉）/ 我的 / 我的收藏 三入口并列；点激活中的独立 chip 可回「全部」 */}
+      <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索型号 / 系列 / 改件…" ariaLabel="搜索预拼装内容" />
+      {/* 筛选行（11-03 王睿第七轮定稿）：全部 / 改件 / 品牌 / 看过 / 我的收藏 五枚并列互斥；
+          顶层「全部」= 两库全部混排，面板里的「全部」= 本库全部（不回混排）；
+          细分档只筛选、不顶替 chip 上的库名 */}
       <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button
           type="button"
-          className={cn("lm-chip", catOpen && "lm-chip--active")}
-          /* 全局 reset 把 svg 设为 display:block（globals.css）——图标与文字
-             并排必须 flex 化，否则文字被块级 svg 挤到下一行 */
-          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-          aria-expanded={catOpen}
-          aria-label={catOpen ? "收起分类筛选" : `分类筛选${isPlainCategory ? `，当前：${category}` : ""}`}
-          onClick={() => setCatOpen((v) => !v)}
+          className={cn("lm-chip", f.view === ALL && "lm-chip--active")}
+          aria-pressed={f.view === ALL}
+          onClick={() => dispatch({ type: "pick-view", view: ALL })}
         >
-          <IconSliders size={14} strokeWidth={2} /> {catLabel}
+          {ALL}
+        </button>
+        {modPartsOn ? (
+          <button
+            type="button"
+            className={cn("lm-chip", f.view === PARTS && "lm-chip--active")}
+            aria-expanded={f.view === PARTS && f.panel}
+            aria-pressed={f.view === PARTS}
+            aria-label={f.view === PARTS && f.panel ? "收起改件分类" : `改件分类：品类${f.partsCat ? `，当前：${f.partsCat}` : ""}`}
+            onClick={() => dispatch({ type: "pick-view", view: PARTS })}
+          >
+            {PARTS}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={cn("lm-chip", f.view === BRAND && "lm-chip--active")}
+          aria-expanded={f.view === BRAND && f.panel}
+          aria-pressed={f.view === BRAND}
+          aria-label={f.view === BRAND && f.panel ? "收起品牌筛选" : `品牌分类：品类${f.brandCat ? `，当前：${f.brandCat}` : ""}`}
+          onClick={() => dispatch({ type: "pick-view", view: BRAND })}
+        >
+          {BRAND}
         </button>
         {[MINE, FAVORITES].map((key) => (
           <button
             key={key}
             type="button"
-            className={cn("lm-chip", category === key && "lm-chip--active")}
-            aria-pressed={category === key}
-            onClick={() => setCategory(category === key ? "全部" : key)}
+            className={cn("lm-chip", f.view === key && "lm-chip--active")}
+            aria-pressed={f.view === key}
+            onClick={() => dispatch({ type: "pick-view", view: key as typeof MINE | typeof FAVORITES })}
           >
             {key}
             {key === FAVORITES && favorites.length > 0 ? `（${favorites.length}）` : ""}
           </button>
         ))}
       </div>
-      {catOpen ? (
+      {panelLib && f.panel ? (
         <ChipRow
-          items={[{ key: "全部", label: "全部" }, ...buildConfig.categories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c }))]}
-          activeKey={isPlainCategory ? category : "全部"}
-          onChange={(k) => {
-            setCategory(k);
-            setCatOpen(false);
-          }}
-          ariaLabel="型号分类筛选"
+          items={[{ key: PANEL_ALL, label: ALL }, ...CATEGORY_ITEMS]}
+          activeKey={panelActiveKey(f)}
+          onChange={(k) => dispatch({ type: "pick-category", lib: panelLib, value: k })}
+          ariaLabel={panelLib === PARTS ? "改件分类：品类" : "品牌筛选：品类"}
         />
       ) : null}
-      {/* 空态文案须解释"为什么少"，避免用户误判为数据丢失；各筛选模式另有专属引导 */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<IconWrench size={40} strokeWidth={1.5} />}
-          text={
-            category === MINE
-              ? "还没有开始拼过的型号：进入任意型号工作台开工，就会出现在这里。"
-              : category === FAVORITES
-                ? "还没有收藏的型号：点亮卡片右上角的星标，收藏会出现在这里。"
-                : "没有符合条件的型号。首版仅收录少量已授权/自制模型，更多型号将随授权推进逐步上架。"
+      {f.view === PARTS ? (
+        <Button
+          variant="soft"
+          block
+          icon={<IconPlus size={16} strokeWidth={2} />}
+          onClick={() =>
+            show("改件上传通道即将开放：先由设计师联系平台完成入驻与收录，开放后可自助投稿。")
           }
+        >
+          上传我的改件（投稿）
+        </Button>
+      ) : null}
+      {/* 空态文案须解释"为什么少"，避免用户误判为数据丢失；各筛选模式另有专属引导 */}
+      {nothing ? (
+        <EmptyState
+          icon={f.view === PARTS ? <IconGrid size={40} strokeWidth={1.5} /> : <IconWrench size={40} strokeWidth={1.5} />}
+          text={emptyText}
         />
       ) : (
         <div className="lm-grid-2col">
-          {filtered.map((m) => (
+          {filteredParts.map((p) => (
+            <ModPartBuildCard key={p.id} part={p} kits={kits} />
+          ))}
+          {filteredModels.map((m) => (
             <ModelCard
               key={m.id}
               model={m}

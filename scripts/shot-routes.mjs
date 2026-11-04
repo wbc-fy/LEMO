@@ -13,15 +13,18 @@
  * 输出命名：{路由slug}-{宽度}.png，13 路由 × 4 宽度（390/768/1200/1600）= 52 张。
  */
 const BASE = "http://127.0.0.1:9222";
+/** 被测站点基址：默认本地栈；SHOT_BASE=https://lemo67.com 打生产（CORS/发版复核用） */
+const SITE = process.env.SHOT_BASE ?? "http://localhost:3000";
 const OUT = process.argv[2] ?? `${process.env.TEMP ?? "C:\\Users\\a5588\\AppData\\Local\\Temp"}\\lemo-refactor-backup\\ui-baseline`;
 const WIDTHS = [390, 768, 1200, 1600];
 const HEIGHT = 900;
-/** 15 条路由（动态段取 mock 真实实例；lm01 写档特性固定排尾；M0-b 加改件索引两页） */
+/** 14 条路由（动态段取 mock 真实实例；lm01 写档特性固定排尾；M0-c 改件并入预拼装，
+ *  列表路由退役只剩条目页，/build 即含改件混排） */
 const ROUTES = [
   "/", "/build", "/cabinet", "/me", "/me/likes", "/me/favorites",
   "/notifications", "/posts/p1", "/publish", "/u/suzaku",
   "/u/suzaku/collections/set1", "/official/xinghe-heavy",
-  "/mod-parts", "/mod-parts/mp1", "/build/lm01",
+  "/mod-parts/mp1", "/build/lm01",
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (r) => (r === "/" ? "home" : r.slice(1).replaceAll("/", "-"));
@@ -43,15 +46,18 @@ function connect(wsUrl) {
   });
 }
 
-/* 等 dev 就绪（首轮编译可能较慢） */
+/* 等站点就绪（首轮编译可能较慢）。⚠ 连接被拒也要计入失败并在最后硬退出——
+   旧版只在"返回了非 200"时退出，连接拒绝被 catch 吞掉后照常跑完，
+   产出整批错误页截图当结果（2026-11-02 实证，一批 60 张全是拒绝页） */
+let ready = false;
 for (let i = 0; i < 40; i++) {
   try {
-    const r = await fetch("http://localhost:3000/", { signal: AbortSignal.timeout(15000) });
-    if (r.status === 200) { console.log(`dev 就绪（第 ${i + 1} 次探测）`); break; }
-    if (i === 39) { console.error("dev 始终未返回 200，退出"); process.exit(1); }
-  } catch { /* 编译中 */ }
+    const r = await fetch(`${SITE}/`, { signal: AbortSignal.timeout(15000) });
+    if (r.status === 200) { console.log(`站点就绪（第 ${i + 1} 次探测）`); ready = true; break; }
+  } catch { /* 编译中/拒绝连接 */ }
   await sleep(3000);
 }
+if (!ready) { console.error(`✗ ${SITE} 始终未返回 200，退出（不出垃圾图）`); process.exit(1); }
 
 const list = await (await fetch(`${BASE}/json/list`)).json();
 const page = list.find((t) => t.type === "page");
@@ -64,7 +70,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 let count = 0;
 for (const route of ROUTES) {
-  await send("Page.navigate", { url: `http://localhost:3000${route}` });
+  await send("Page.navigate", { url: `${SITE}${route}` });
   // 3D 工作台软渲染初始化慢，多等；其余页面 6s 足够（含 dev 按需编译首访）
   await sleep(route === "/build/lm01" ? 14000 : 6000);
   for (const w of WIDTHS) {

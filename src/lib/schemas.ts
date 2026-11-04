@@ -173,20 +173,32 @@ export const kitSchema = z.object({
 });
 
 /**
- * mod_parts 行骨架（原始列）。kitIds 与效果图 URL 都是**读取端富化**：
- * 链接表批量拼接 / effectPhotos 文件名经 getURL 派生（数据面/消费面教义同 posts.photo），
- * 故本 schema 不含它们，完整 ModPart 由 api/modparts.ts 组装。
+ * mod_parts 行骨架（原始列）。⚠ effectPhotos 文件字段**不入本 schema**——
+ * PB 对文件字段回数组（空为 []），textOpt 声明会整行拒收（2026-11-02 本地实证）；
+ * postSchema 不列 photo 列同款先例。三档 URL 由读取端 derivePhotoList 从原始行派生。
+ * kitIds 同样是读取端富化（mod_part_kits 链接表拼接），故均不在此声明。
  */
 export const modPartRowSchema = z.object({
   id: z.string(),
   authorId: z.string(),
   title: z.string(),
   intro: textOpt,
+  category: textOpt,
   glbKey: textOpt,
   license: z.enum(["online", "display", "original"]),
-  status: z.enum(["published", "hidden"]),
-  effectPhotos: textOpt,
+  // draft = 设计师自己还没发布（迁移 1793770001 新增；游客与恒不可见，靠 listRule 挡）
+  status: z.enum(["draft", "published", "hidden"]),
   created: textOpt,
+});
+
+/** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。
+ *  **刻意不收 uid / key / contentType**：申请人身份由服务端拿 Bearer token 向 PocketBase
+ *  验真后得出，对象键与 Content-Type 由服务端定值——客户端能影响的只有"文件名像不像
+ *  .glb"和"声称多大"，而这两项一个决定签发、一个决定拒绝，没有第三条通道。
+ *  体积上限是业务规则不是形状，留在路由里比 config（两处同步纪律同 uploadConfig）。 */
+export const uploadTicketSchema = z.object({
+  fileName: z.string().min(1).max(200),
+  size: z.number().int().positive(),
 });
 
 /** shops 集合行 → DesignerShop */

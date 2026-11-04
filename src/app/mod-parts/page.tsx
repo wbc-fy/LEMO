@@ -1,40 +1,10 @@
 /**
- * 改件索引列表页（M0-b，路由 /mod-parts）——RSC 一次拉全目录（getModPartCatalog），
- * 过滤/搜索全在 client 的 ModPartsList 本地做。不在 fullscreen 路由清单，
- * 自动带底导与桌面顶栏。flag=false 时直访给空态不崩（modPartsIndex 回退语义）。
+ * /mod-parts 列表页退役（M0-c，王睿令：改件分在预拼装「全部」分类里）。
+ * 308 永久重定向到 /build——外部已分发的旧链接（sitemap/收藏）自动改道；
+ * 条目页 /mod-parts/[id] 保留（详情页信息结构独立，不塞进型号工作台）。
  */
-import TopBar from "@/components/ui/TopBar";
-import { IconGrid } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
-import ModPartsList from "@/features/modparts/ModPartsList";
-import { getModPartCatalog } from "@/lib/api";
-import { featureFlags } from "@/lib/config";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata = { title: "改件索引" };
-
-interface Props {
-  searchParams: Promise<{ kit?: string; q?: string }>;
-}
-
-export default async function ModPartsPage({ searchParams }: Props) {
-  if (!featureFlags.modPartsIndex) {
-    return (
-      <>
-        <TopBar />
-        <div className="lm-page">
-          <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="改件索引维护中，敬请期待。" />
-        </div>
-      </>
-    );
-  }
-  const sp = await searchParams;
-  const { kits, parts } = await getModPartCatalog();
-  return (
-    <>
-      <TopBar />
-      <div className="lm-page">
-        <ModPartsList parts={parts} kits={kits} initialKitId={sp.kit} initialKeyword={sp.q} />
-      </div>
-    </>
-  );
+export default function ModPartsIndexRedirect() {
+  permanentRedirect("/build");
 }

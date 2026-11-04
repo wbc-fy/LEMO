@@ -15,6 +15,7 @@ import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { IconChevronRight } from "@/components/ui/Icons";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import { modPartCover } from "@/features/modparts/ModPartCard";
+import { PARTS } from "@/features/build/filter";
 import { getModPartCatalog } from "@/lib/api";
 import { featureFlags, modPartLicenseMeta, shopPlatformMeta } from "@/lib/config";
 
@@ -45,7 +46,7 @@ export default async function ModPartDetailPage({ params }: Props) {
 
   return (
     <>
-      <TopBar title="改件详情" showBack backHref="/mod-parts" />
+      <TopBar title="改件详情" showBack backHref="/build" />
       <div className="lm-page lm-col" style={{ gap: 20 }}>
         <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
 
@@ -53,6 +54,11 @@ export default async function ModPartDetailPage({ params }: Props) {
           <h1 style={{ fontSize: "var(--lemo-fs-title)", fontWeight: 800, margin: 0 }}>{part.title}</h1>
           <div className="lm-row" style={{ gap: 8, marginTop: 8 }}>
             <LicenseBadge license={part.license} />
+            {part.category ? (
+              <Link href={`/build?cat=${encodeURIComponent(part.category)}&lib=${encodeURIComponent(PARTS)}`} className="lm-chip">
+                分类：{part.category}
+              </Link>
+            ) : null}
             {part.authorHandle ? (
               <Link href={`/u/${part.authorHandle}`} className="lm-meta">
                 {part.authorName || "设计师"}
@@ -73,10 +79,11 @@ export default async function ModPartDetailPage({ params }: Props) {
           ) : (
             <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
               {matchedKits.map((k) => (
-                <Link key={k.id} href={`/mod-parts?kit=${encodeURIComponent(k.id)}`} className="lm-chip">
+                /* 机体不再是改件的分类轴（11-03 定稿：改件按品类分），此处退回纯信息展示 */
+                <span key={k.id} className="lm-chip">
                   {k.name}
                   {k.grade ? ` · ${k.grade}` : ""}
-                </Link>
+                </span>
               ))}
             </div>
           )}

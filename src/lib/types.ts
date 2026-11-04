@@ -137,6 +137,8 @@ export interface ModPart {
   authorId: string;
   title: string;
   intro?: string;
+  /** 改件门类（11-03 王睿令：与型号共用品类轴 高达/机甲…原创；空=未标，只进「全部」） */
+  category?: string;
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12） */
   kitIds: string[];
@@ -145,8 +147,9 @@ export interface ModPart {
   effectPhotos: ModelPhoto[];
   /** OSS 对象键（M1 上传管线填；不进 pb_data） */
   glbKey?: string;
-  /** 运营隐藏位（游客侧 list 规则已拦，前端只见 published） */
-  status?: "published" | "hidden";
+  /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
+   *  游客侧 list 规则只放 published，前端常规路径恒见 published */
+  status?: "draft" | "published" | "hidden";
   created?: string;
   /** 读取端富化（不入库）：设计师展示名/handle/认证位 */
   authorName?: string;

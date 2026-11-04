@@ -22,7 +22,6 @@ import {
   IconFileText,
   IconFlag,
   IconGlobe,
-  IconGrid,
   IconHeart,
   IconHelp,
   IconMail,
@@ -56,7 +55,6 @@ interface MenuItem {
 const contentMenus = (handle: string): MenuItem[] => [
   { icon: IconGlobe, label: "我的公开主页", href: `/u/${handle}` },
   { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
-  ...(featureFlags.modPartsIndex ? [{ icon: IconGrid, label: "改件索引", href: "/mod-parts" }] : []),
   { icon: IconFileText, label: "我的帖子", href: "/me/posts" },
   { icon: IconArchive, label: "草稿箱", href: "/me/drafts" },
 ];

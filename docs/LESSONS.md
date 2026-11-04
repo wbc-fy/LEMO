@@ -81,10 +81,11 @@
 - **对策（已两次实证）**：部署服务器（阿里云）到 GitHub 通畅 → `ssh -D 11080 -N root@<服务器>` 起 SOCKS 隧道，`git -c http.proxy=socks5h://127.0.0.1:11080 push` 即通。**隧道会偶发 schannel close_notify / SOCKS channel connect 超时**（服务器→GitHub 路由间歇抽风，curl 探测 200 但首连可到 15s）——别恋战，杀隧道重起 + 重试（本会话重试环第 1 轮即过）；用完即杀
 - **判读纪律**：`npm run deploy` 外面包一层 `Tee-Object` 时 **PowerShell 包装层的 exit code 不可信**（docker stderr 进度行被 PS5.1 当 error stream → 包装 exit 1，实际 DEPLOY_EXIT=0）——判成败看脚本自己的 `DEPLOY_EXIT=` 与三查行，别看包装层退出码
 
+10. **deploy.mjs 的 remoteScript 是 JS 模板字符串，注释里出现反引号会当场截断模板**（2026-11-04 实证）：给 worker 加门控时，shell 注释里写了 `` `docker compose config --services` `` —— 反引号直接闭合模板串，`node --check` 立刻 `SyntaxError: Unexpected identifier 'docker'`，症状酷似"shell 语法错"。对策：**模板串内的 shell 注释一律不带反引号**（命令名用裸文字写）；验证顺序 = ① `node --check scripts/deploy.mjs` ② 把 remoteScript 抽出来（`${...}` 占位替换）落盘 ③ `sh -n` 验 POSIX 语法 ④ 再单独验谓词本身（`docker compose config --services | grep -qx worker`，不开 profile 时必须为假）。第 ④ 步是真正决定"这次发版会不会去碰 worker"的那一刀，别只靠读代码。
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
-
 ### 2.1 验证脚本第一步是"体检"，不是业务断言
 - 30 秒体检省一小时误诊，顺序固定：
   1. Network 层：有没有 ≥400 的请求（尤其 `/_next/static/*`）
@@ -277,6 +278,17 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：长链 HMR 的样式注入/替换竞态（陈旧样式表版本残留）；**不是代码问题**——硬刷新后 flexGrow=1、344px 立即恢复
 - **对策**：布局"回退"类症状（规则明明在 CSS 里却不生效）先 `tab.reload()` 硬刷新复核，再动代码；给用户报"看着还是旧样式"时 likewise 让刷新。顺带：验证 DOM 几何时把 `getComputedStyle` 关键值（flexGrow/width）打进断言，截图看不出 129 vs 344 的语义差
 
+### 2.33 多枚 chip 共享筛选状态 = 静默改道 + 死路视图（2026-11-03 M0-d 自查实证）
+- **症状**：并列的「改件」「品牌」「我的」「我的收藏」共用 `activeLib` + `category` 两个变量；在改件库点「我的」会把库静默切到品牌 → 两库同时空，只剩一条与刚才操作无关的空态文案；用户没有丢任何东西，却找不到回到的路
+- **根因**：状态机散在 JSX 里，每枚 chip 各自 set 多个变量；「哪一格决定当前看哪个库」没有唯一真相，chip 的副作用互相踩
+- **对策**：① 状态机搬出组件成纯函数 reducer + `modelsVisible/partsVisible` 唯一判定（过滤、空态文案、图标、上传入口全读它），配单测上锁不变量；② 复位口只留一个（`reset`），chip 不做"再点一次回默认"的隐藏 toggle；③ 不适用于当前库的档显式让位（我的/收藏一选就退出改件库），别让用户点了才知道不适用；④ **闸门：按顺序真点一遍 chip 的两两组合**（本轮 CDP 脚本自己就踩在 A 组合上），只看单张截图不算验过
+
+### 2.34 长 CDP 脚本转后台后"零输出 + 0% CPU"是 stdout 缓冲，不是卡死（2026-11-03 E2E 互斥矩阵误判）
+- **症状**：`node xxx.mjs | tail -35` 超 2 分钟被自动转后台，输出文件 0 字节、进程 `PercentProcessorTime=0`，看起来像 WebSocket 挂死；我据此杀掉 PID，随后任务通知报 **exit code 0**，落盘输出 2.6 KB / 26 条断言全 PASS——脚本早就跑完了
+- **根因**：Node 的 stdout 接管道/文件时是**全缓冲**（非 TTY），`console.log` 攒到进程退出才一次性写；0% CPU 只是 `setTimeout` 睡眠期的正常形态
+- **对策**：长验证脚本**不要接 `| tail`**，直接 `> 文件 2>&1` 后台跑再 `cat` 文件；判活看"输出文件是否增长"而不是 CPU；被自动转后台时**先等任务通知**，别凭 0% CPU 就杀（会误杀已完成/即将完成的活）
+
+
 
 
 ---
@@ -342,6 +354,12 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 配套细节坑：
 - **时间格式混排**：mock 用 `+08:00`、运行时新增用 `Z` 后缀 → 排序比较必须 `new Date(x).getTime()`，字符串直比会错
+- **修一条"已经应用过"的迁移 = 补一条幂等 ensure 迁移，别改旧文件**（2026-11-04 实证）：`1793686400` 当年用 `indexes.push()`（静默不生效）加 `idx_mod_parts_category`，文件后来修正了，但**已应用过它的库不会重跑**（记在 `_migrations`，0.40 无 `/api/db-queries` 可改）。结果就是三库分叉：新跑的库有索引、老库没有、生产还没跑。对策 = 追加 `1793770002_ensure_*.js`：**先读现有数组、判 marker 在不在、不在才 push 再整体赋回**，两种形态都要实测（缺的库要出现、已有的库不许重复）。判据用 `GET /api/collections/<name>` 的 `indexes` 原文，别看迁移文件写了什么。**推论**：只要某迁移曾经"应用过但效果不全"，光修正文件等于没修——本地/容器卷/生产要分别点验。
+- **select 字段的 `values` 与 `indexes` 同法可改；放宽 createRule 必须同批配身份守卫钩子**（2026-11-04 M1-b 实证）：① 想给**已存在的 select 字段加枚举值**，`field.values` 也是活视图代理，但与 indexes 一样**整体赋回普通数组就生效**——`const a=[]; for(...) a.push(String(field.values[i])); a.unshift("draft"); field.values = a; app.save(collection)`，随后**必须读回 `/api/collections/<name>` 断言**（`push` 那条路静默不生效，不读回就等于没验）。别用 `removeByName`+`add` 重建字段绕过它：PB 删字段会掉列，存量数据没了。② **规则放宽 = 冒名面打开**：把 `createRule` 从 null 放到 `@request.auth.id != ''` 时，若归属字段（authorId/ownerId）是普通 text 列，客户端可自带别人的 id 建行——**规则只决定谁能写，不决定他声称自己是谁**。对策是 Request 钩子里 create 强制盖 `@request.auth.id`、update 回滚 `original()` 值，且与迁移**同批发版**（本仓先例：posts/comments 靠 core.ts 客户端盖 + 规则限本人，mod_parts 因任意登录用户可写才必须上服务端钩子，见 pb_hooks/modparts.pb.js）。
+- **`collection.indexes.push(...)` 静默无效；改完迁移也无法在本地重验**（2026-11-03 同批实证，两处）：① PB 的 `collection.indexes` 是**活视图代理**，`push` 进去的语句不会被 `app.save()` 持久化——症状是"字段加上了、索引条数不变、零报错"；正确写法照 `1792343520_add_business_indexes.js`：读成普通数组 → `collection.indexes = 新数组` → `app.save()`。② 迁移一旦应用过就记在 `_migrations` 表里，**编辑同一个时间戳文件不会重跑**，而 0.40 **没有 `/api/db-queries`**（404）改不了这张表。本地要验编辑后的迁移，用**一次性空库容器**最轻：`docker run -d -p 127.0.0.1:8099:8090 -v $(pwd)/backend/pb_migrations:/pb/pb_migrations:ro -e SUPERUSER_EMAIL=… -e SUPERUSER_PASSWORD=… lemo-pocketbase serve --http=0.0.0.0:8090`，起来后打 `/api/collections/mod_parts` 看 `indexes` 数组，验完 `docker rm -f`（不碰真 `pb_data` 卷）
+- **`pb_migrations/` 烤进镜像而非 bind mount：新加迁移文件后只 `restart` 容器 = 迁移永不应用、字段静默不存在**（2026-11-03 M0-d 本地实证，症状是"迁移写了、集合读回没有该字段、零报错"）：compose 里 pocketbase 只挂 `pb_data` 卷，`/pb/pb_migrations` 来自 `COPY`；正确姿势 `docker compose build pocketbase && docker compose up -d pocketbase`（serve 启动时自动应用）。判据=`docker compose exec pocketbase ls /pb/pb_migrations` 能否看到新文件名（⚠ Git Bash 会把 `/pb/...` 改写成 Windows 路径，加 `MSYS_NO_PATHCONV=1`）
+- **PocketBase 文件字段回数组，zod 行 schema 用 textOpt 声明会静默丢整行**（2026-11-02 M0-c 本地实证）：空文件字段的值是 `[]` 不是 `""`——`textOpt`（string 语义）拒收 → parseRows 整行丢 → 页面数据凭空消失且零报错（当时改件卡死活不出现，PB 侧探针明明 200 有数据）。**教义：photo/effectPhotos 这类文件列不进行 schema**（postSchema 先例：URL 由读取端 derivePhotoList 从原始行派生，schema 只声明消费的可标量列）。同族提醒：list 空态与"整行被丢"症状相同，判据=直接拉原始行 JSON 对字段形态
+- **CDN"自定义响应头"填位串了会发出名为 `1` 的畸形头**（2026-11-02 生产，见 §9.5）：验证必须看**原始头块全貌**，`grep -i access-control` 会被畸形行的子串命中造成假通过
 - **枚举值迁移**：旧值映射规则只写一处（schemas.ts），所有消费点（zod 入口 / api 直读 / hook 合并回落 / 表单草稿恢复）统一调用，漏一处就是脏数据入口
 - PocketBase JSVM API **以 `backend/pb_data/types.d.ts` 为准**（NumberField/SelectField 构造器、findRecordsByFilter、app.save 都在），别凭记忆写迁移；类名是 **JSONField（全大写）不是 JsonField**，凭记忆写会 ReferenceError
 - **只改 setup.mjs 不改迁移（漏站 11）→ 存量库静默丢字段**：setup.mjs 集合级跳过（"已存在，跳过"），存量环境永远补不上新列；PocketBase 对不存在字段的写入**不报错、直接丢弃**，前端以为存了其实没存（先例：M5-B 的 build_sessions.layout/stepOrder）。判据=新库正常、老库该字段读回恒 null/缺省；对策=补一条幂等 update 迁移（照 `1792315527_update_owned_models.js` 模板：getByName try/catch 判存在 → fields.add → app.save），serve 启动自动应用
@@ -380,6 +398,8 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
     - **对策**：判 CR 只认字节计数 `tr -cd '\r' < 文件 | wc -c`（0 = 干净）；要定位行号用 `grep -n $'\r' 文件`（bash ANSI-C 引用，不是反斜杠转义）；仓库级一次看全用 `git ls-files --eol`（index 与 working 两侧形态同屏）。
     - **同族**：仓库根那个 `.shots$name.png`（10-16 的浏览器验证截图，`30a54a7` 误入库、`0aba2d3` 摘跟踪、2026-10-28 删除）证明**截图命令里的 `$name` 没展开，字面量就成了文件名落在仓库根**——与 §五.11（`.env` 两键挤成一行）、§五.14（PS 把 `tr -d '\r'` 的反斜杠吃掉，变成"删掉所有字母 r"）同族：**变量与转义穿过多层 shell 时静默失效，产出的东西看着像名字其实不是名字**。对策同 §五.9：要拼变量的落盘路径，用写文件工具直接给全名，别在命令行里拼。
 
+17. **`next dev` 与容器 `lemo-web` 能同时"监听 3000"，而更精确的绑定赢——探针打到的是旧镜像不是你的代码**（2026-11-04 实证，症状＝新加的 `/api/**` 路由一律 404，酷似"路由没注册"）：compose 把 web 服务绑成 `"127.0.0.1:3000:3000"`（`com.docker.backend.exe`），`next dev` 默认绑 `0.0.0.0:3000`（`node.exe`）；**Windows 选绑定更精确的那个**，所以 `curl http://127.0.0.1:3000/...` 走的是容器里 22 小时前的旧镜像，`/` 返回 200 让人误以为 dev 起着。判据（别急着重启或改代码）：`netstat -ano | grep :3000` 会列出**两行两个 PID**，再 `Get-CimInstance Win32_Process -Filter 'ProcessId=<pid>'` 看 `Name`/`CommandLine` 认身份。对策：本地验证期要么 `docker compose stop web`，要么**给 dev 换端口**（`npx next dev -p 3100`，探针基址跟着改）——后者不动容器、零副作用，本轮用的就是它。同族既有纪律：杀进程前先认 CommandLine（红线7）。
+
 ---
 
 ## 六、仓库约定（别破坏）
@@ -402,6 +422,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 4. 误诊超过两轮就停下来换诊断层级（本次教训：产品层 → 事件层 → 网络层，早两层就是答案）
 5. **REST 测试脚本报 400「缺字段」先自查请求再怀疑服务端**（批次5 实证）：helper 里 `{ headers: {...merged}, ...opt }` 的 spread 顺序让 `opt.headers`（只带 Authorization）**整体覆盖** merged headers → Content-Type 丢失 → PB 不解析 JSON body → 报"缺少 legacyId"，症状酷似钩子 bug。对策：headers 只在一处组装；诡异 400 先打印实际发出的 headers/body
 6. **commit / push / 部署 = 用户明示授权制（红线，2026-10-25 用户立线）**：违规实录——用户前一天说过「部署了」，次日报 UI 小 bug，agent 据此自行推断"修复也该发版"，未问一句就 commit+push+deploy 全程跑完。用户定性：**历史指令不构成后续授权，每次都要单独确认**。对策：改动完成后停在 `git status --short` 汇报（含建议的 commit message 与是否发版），等用户明示再动；唯一例外是用户当轮消息里明确说了 commit/部署
+7. **给王睿的"可整段复制"配置模板里，注释必须独占一行**（2026-11-04 M1-c 实证）：我在一条消息里给了带**行尾注释**的 `.env` 代码块，下一条消息才讲"别加行尾注释"——他照抄了第一份，结果本地 `.env` 变成 `OSS_MODS_ENDPOINT="oss-cn-beijing.aliyuncs.com          # 公网：签发浏览器用的 presigned URL\r"`：引号 + 注释 + CRLF 三样一起进值，签名必失败，且不同消费方（compose 插值 / dotenv / `docker --env-file`）对 `#` 与引号的语义还不一致，排查成本全花在分辨"是谁写的"上。对策：**模板只放键与值**；解释写进正文或独占注释行；同一轮里别先给坏形态再讲正确形态。他报"完事了"仍要复查（这次复查发现本地那份根本没建，只有服务器那份写了）。
 
 ---
 
@@ -603,7 +624,7 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 红线5 曾把批次4→13 的钩子扩职史内联成几千字单条目，违背它自己"红线=短摘要、细节进 LESSONS"的设计——本条是那段的**唯一详情落点**（红线5 只留不变量+指针）。**动任何钩子前按此表定位职责归属与事件占用**：
 
-**七脚本 × 注册面（铁律②：同 (事件,集合tag) 全仓仅一个注册生效）**
+**八脚本 × 注册面（铁律②：同 (事件,集合tag) 全仓仅一个注册生效）**
 
 | 脚本 | 注册面 | 职责（按批次累积） |
 |---|---|---|
@@ -614,10 +635,11 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 | guard.pb.js | Create/Update Request × users | 批次7 特权字段守卫（改值续行静默回滚）；批次10 三职责——特权守卫之外 +handle 纳入 update 回滚集（D4 不可改，除超管外**含管理员**一律回滚）+name/bio 敏感词**改值才查**（超管/isAdmin 豁免，存量违规词不阻塞无关编辑；头注释「无拒绝分支」已改写为有一个拒绝分支） |
 | messages.pb.js | routerAdd ×3：POST /api/lemo/messages/read、POST /api/lemo/messages/hide、GET /api/lemo/admin/message-context | 批次12 私信三数据路由（updateRule=null 的受限写全走服务端按 e.auth 角色结构性保证）：read 结构性只动"我是接收方"的行；hide 单侧软删、isAdmin/超管双端软删留审计痕；admin 读私信**必须存在关联举报行**=审计闸门 404，操作员不能凭权窥私 |
 | lifecycle.pb.js | Update AfterSuccess × posts + cron removed_posts_purge(41 3) | 帖子生命周期（迁移 1793132800 配套，2026-10-23）：状态转移通知作者（kind="system"，legacyId=`srv_<行id>_<时间戳>`）；回收站 30 天到期硬删（removedAt 不可解析跳过不删） |
+| modparts.pb.js | Create/Update Request × mod_parts | M1-b（迁移 1793770001 配套，2026-11-04）**authorId 的服务端真相**：createRule 放宽成「任意登录用户」后，authorId 只是客户端可自带的 text 字段——**规则只决定谁能写，不决定他声称自己是谁**，缺这层等于开放冒名投稿。create 非超管一律盖成 `@request.auth.id`；update 非超管一律回滚成 `original()` 值（改值续行不报错，与 guard handle 同款：连 isAdmin 也回滚，超管是唯一身份重建逃生口）。无拒绝分支，恒 finally next。待 M1-c 补第二条职责：glbKey 必须落在申请人自己的 OSS 前缀下 |
 
 （Request 系钩子的拒绝分支 throw 不 next=铁律④唯一例外，§八.20；终端路由 handler return e.json 无需 next。）
 
-**集合账本**：共 **17 业务集合** +users 认证集合——批次5 +orgs/ad_slots/post_views、批次6 +reports/sensitive_words、批次7 +announcements、批次12 +private_messages/user_blocks；setup.mjs 的 REQUIRED_COLLECTIONS 校验清单保持 **14** = 发版日志闸门文案「✓ 14 个业务集合齐备」**不动**（新增集合时不改此数，除非同步改 deploy.mjs 文案）。
+**集合账本**：**23 个业务 base 集合 + users 认证集合**（2026-11-04 实测 `/api/collections` 全量点数，别再凭记忆写这个数：批次5 +orgs/ad_slots/post_views、批次6 +reports/sensitive_words、批次7 +announcements、批次12 +private_messages/user_blocks、批次13 +user_prefs、M0-a +kits/mod_parts/mod_part_kits/shops、M1-a +upload_jobs；表内另有 PB 内建 `_mfas/_otps/_externalAuths/_authOrigins` 四个 base 集合**不计入业务数**，auth 侧 `_superusers` 也不算）。setup.mjs 的 REQUIRED_COLLECTIONS 校验清单保持 **14** = 发版日志闸门文案「✓ 14 个业务集合齐备」**不动**（新增集合时不改此数，除非同步改 deploy.mjs 文案）。
 
 **setup.mjs 职责边界**：演示账号 + 种子归属收敛（CMS 内容种子本体在迁移 1792528003；fresh 环境迁移先于账号执行 → u1 归属暂存、setup 第 4 步 PATCH 收敛到 demo 真实 id）+ 运营管理员标记。**禁止再建集合**（红线5）。
 
@@ -654,6 +676,22 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **④ 上线实跑补一条：LE 签发会卡在"出境"这一步，配置没错**（2026-10-28 切换当晚实测）：`http-01` challenge 应答全部成功（日志 `validations succeeded; finalizing order`，反证 80 端口对外可达 + Caddyfile 分流正确），但服务器**出站**访问 `acme-v02.api.letsencrypt.org` 反复 `TLS handshake timeout` / `http2: timeout awaiting response headers`，finalize 与下载证书链就是拿不到 → 症状"解析对、80 通、https 无证书"，与配置错长得一模一样。`docker compose restart caddy` 催一轮立刻签成（Caddy 本会每 60s 自动重试、最长 30 天，所以多数时候等得起；催只是省时间）。**别去修 ZeroSSL 那条备援**——日志里 `HTTP 422: caddy_legacy_user_removed (code 2977)` 是 ZeroSSL 停掉了给 Caddy 的 legacy EAB，属外部事实不是本地错，实际只有 LE 一条路。同场教训：**切换类批次要留"证书还没下来时旧入口仍可用"的退路**——本批 `NEXT_PUBLIC_POCKETBASE_URL` 已内联成 `https://api.lemo67.com`，证书没下来的那两分钟里浏览器侧接口与图片直链全 TLS 失败，SSR 页面照常渲染掩盖了故障（与 §八.41「兜底把故障盖住」同型）。
 
 
+### compose 的 `${VAR:-"带引号的默认值"}` 会把引号原样传进应用层（2026-11-04 容器日志抓到，既有缺陷未修）
+
+`docker-compose.yml` 里 `BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}` —— 回落值里那对双引号**不是 YAML 语法、是值的一部分**，容器收到的就是 `"17 3 * * *"`（含引号），setup.mjs 原样塞进 PB 的 `backups.cron` → `Strconv.Atoi: parsing "\"17\": invalid syntax"` → **PB 原生自动备份设置注入 400**，日志里是一行 `✗ 设置注入失败`。生产 .env 显式给了无引号值所以线上没事，**本地这条一直在静默失败**（PB 原生备份没配上，rclone sidecar 那条不受影响，所以从没被发现）。
+
+- **判据**：compose 插值的回落值**不要写引号**（`:-17 3 * * *` 直接裸写；YAML 里以字母/数字开头的标量含空格与 `*` 是安全的，只有以 `*`、`&`、`[`、`{`、`#` 等开头才需要引号）。
+- **推论**：任何"本地没配、靠回落值"的 env，都要看一眼**应用层实际收到的字符串**，别假设它和 YAML 里写的一样。
+
+### 本机有两个 PocketBase 库：`npm run pb:serve` 用 `backend/pb_data`，compose 用**命名卷**（2026-11-04 M1 验证实证）
+
+`docker-compose.yml` 尾部 `volumes: pb_data:` 是**命名卷**，不是 `./backend/pb_data` bind mount。后果：`npm run pb:migrate` / `pocketbase.exe serve` 读写的是仓库里那个 `backend/pb_data`，**容器栈的库一根手指都没碰**——我在本地跑完迁移、看到索引和字段全建出来，就差点说出"本地已验过"，而容器库要到下次 `docker compose build pocketbase && up` 才应用。两条纪律：
+
+1. **报"本地验过"必须点名是哪一库**（`pb:serve` 库 / compose 卷库 / 生产库），三者 schema 可以不同步；迁移类断言的最低口径 = 「在**顺序应用了这批迁移文件**的一个库上验过」，与它是哪个库无关，但不能冒充"容器栈已生效"。
+2. 不依赖 Docker 时，`backend/pocketbase.exe`（`npm run pb:serve` / `pb:migrate`）是**最快的真 PB**：同版本、同迁移文件、同钩子，schema 与规则探针全能跑，只有 UI 端到端需要容器栈 + Next。
+
+同批一条探针口径：**PB 对"按规则不可见"的行做 PATCH/DELETE 返回 404，不是 403**（`Record not found`）。这是红线10「400/404 一并当拒绝处理」的另一半——写越权探针时把 403 当唯一合格答案会造出假 FAIL（本轮 17 连里就这么假失败过一条，代码本身是对的）。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 
 ### 9.1 rclone copyto 报 403 "The bucket you access does not belong to you" = 预检查被拒，不是 PutObject 权限问题
@@ -678,3 +716,10 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 - 内网 endpoint 免流量只覆盖**服务器↔OSS 段**（上传 0 元）；玩家浏览器下载必走外网计费（直链约 0.5 元/GB、CDN 约 0.2 元/GB）⇒ 业务桶必须与 VPS 同区域（华北2）。
 - 桶 ACL「公共读写」**只救匿名请求**：改后匿名 curl PUT 立刻 200、RAM 签名 PUT 仍 403；公共读写 = 全网可覆盖/删除/塞违规文件，当试验脚手架用完即撤（生产形态 = 私有桶 + 签名 URL，授权在 URL 层）。
+
+### 9.5 CDN 换源后 GLB 加载死于 CORS：响应头配错形态 + 三层假阳性连环（2026-11-02 生产事故，用户报"拼装打不开"）
+
+- **症状**：阶段 0 把 GLB 指针切到 `assets.lemo67.com` 后，生产 /build/lm01 报"页面加载出现问题"；`<img>` 照片全正常，**只有 JS fetch 的资源死**——跨源 fetch 需 `Access-Control-Allow-Origin`，`<img>` 不需要，所以照片与 GLB 同域名不同命运。
+- **根因链（三坑连爆）**：① CDN"自定义响应头"填法串位，实际发出的是**名为 `1` 的头、值为整串 `Access-Control-Allow-Origin: *`**——真头不存在；② 我用 `grep -i access-control` 验证，**子串命中了那行畸形头**判成"已生效"（假阳性一）；③ 更早的"生产验证通过"吃的是 resource timing `66ms/transferSize=0`——**0 字节是 CORS 掐死不是缓存命中**（假阳性二）；④ 本地栈"验过 CDN 路径"其实跑的是 compose 用本地 .env 另构的同源镜像（假阳性三）。
+- **对策/判据（换域名批必做）**：跨源 fetch 类资源验证 = **原始头块全貌**（`curl -sI | sed -n '1,25p'`，禁子串 grep）+ **全新 profile 浏览器截图看到内容** + console 零 CORS 报错，三样齐才算；`transferSize=0` 一律按失败读；本地栈验生产配置时必须确认镜像的构建期 env 真带上了生产值。
+- **配套修**：shot-routes 健康检查连接被拒时静默跑完整批（曾产出 60 张拒绝页当结果）→ 已加 `SHOT_BASE` 生产基址参数 + 探测失败硬退出。旧 profile 在修复窗口访问过的人会缓存无头副本（无 Cache-Control 走启发式，小时级自愈），报障先让其 Ctrl+F5。

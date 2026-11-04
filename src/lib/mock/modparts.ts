@@ -15,17 +15,20 @@ export const mockModParts: ModPart[] = [
   {
     id: "mp1", authorId: "u1", title: "LM-01 改件头雕·刻线重制",
     intro: "替换式头雕，含两种表情与天线刻线加深", license: "online",
+    category: "高达/机甲",
     kitIds: ["k1"], effectPhotos: [],
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },
   {
     id: "mp2", authorId: "u2", title: "GX-07 肩甲展翼升级件",
+    category: "手办/雕像",
     license: "display", kitIds: ["k2", "k3"], effectPhotos: [],
     authorName: "铁甲马师傅", authorHandle: "iron-ma",
   },
   {
     id: "mp3", authorId: "u1", title: "LM-01 背包推进器改件",
     intro: "开源共享件，原始文件可直接下载", license: "original",
+    category: "汽车",
     kitIds: ["k1"], effectPhotos: [],
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },

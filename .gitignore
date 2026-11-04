@@ -38,3 +38,6 @@ backend/pb_data/
 
 # ZCode 会话工具本地配置（同 .qoder/ 一类，2026-10-24 薄测试批误入后摘除）
 .zcode/
+
+# M1-d worker 自己的依赖（根 /node_modules 只匹配根级，嵌套的要单独写）
+worker/node_modules/
