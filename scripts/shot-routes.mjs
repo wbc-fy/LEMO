@@ -24,7 +24,7 @@ const ROUTES = [
   "/", "/build", "/cabinet", "/me", "/me/likes", "/me/favorites",
   "/notifications", "/posts/p1", "/publish", "/u/suzaku",
   "/u/suzaku/collections/set1", "/official/xinghe-heavy",
-  "/mod-parts/mp1", "/build/lm01",
+  "/mod-parts/mp1", "/build/lm01", "/publish/mod-part", "/me/parts",
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (r) => (r === "/" ? "home" : r.slice(1).replaceAll("/", "-"));

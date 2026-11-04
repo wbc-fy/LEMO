@@ -103,7 +103,30 @@ ok("任务只进本人列表", (jobsA.j?.items || []).some((x) => x.id === job.j
 const jobPatch = await call("PATCH", "/api/collections/upload_jobs/records/" + job.j?.id, as(tokA), { status: "succeeded" });
 ok("本人不能把任务改成 succeeded", jobPatch.s === 403 || jobPatch.s === 400 || jobPatch.s === 404, "status=" + jobPatch.s);
 
+/* ---------- M1-e：mod_part_kits 父行归属（决策12 设计师自选适配机体） ---------- */
+const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });
+ok("探针机体建出（超管通道，kits 写=仅超管）", kit.s === 200, "status=" + kit.s);
+const theirPart = await call("POST", "/api/collections/mod_parts/records", AH,
+  { title: "探针他人改件" + TS, authorId: B.id, status: "published", license: "online" });
+ok("造出归属 B 的改件（超管可代建）", theirPart.s === 200, "status=" + theirPart.s);
+
+const linkOwn = await call("POST", "/api/collections/mod_part_kits/records", as(tokA), { partId: rowId, kitId: kit.j.id });
+ok("A 给自己改件挂机体 → 200", linkOwn.s === 200, "status=" + linkOwn.s + " " + (linkOwn.j?.message || ""));
+const linkTheirs = await call("POST", "/api/collections/mod_part_kits/records", as(tokA), { partId: theirPart.j?.id, kitId: kit.j.id });
+ok("⚠ A 往 B 的改件上挂 → 被父行归属拒", linkTheirs.s === 400, "status=" + linkTheirs.s + " " + (linkTheirs.j?.message || ""));
+const linkGhost = await call("POST", "/api/collections/mod_part_kits/records", as(tokA), { partId: "nosuchpart", kitId: kit.j.id });
+ok("⚠ 挂到不存在的改件 → 拒（垃圾数据不留）", linkGhost.s === 400, "status=" + linkGhost.s);
+const linkGuest = await call("POST", "/api/collections/mod_part_kits/records", {}, { partId: rowId, kitId: kit.j.id });
+ok("匿名挂链接被拒", linkGuest.s === 400 || linkGuest.s === 401, "status=" + linkGuest.s);
+const kitList = await call("GET", "/api/collections/mod_part_kits/records?perPage=50", {});
+ok("链接对游客可读（条目页要反显适配机体）", kitList.s === 200 && (kitList.j?.items || []).some((x) => x.id === linkOwn.j?.id), "status=" + kitList.s);
+const delTheirs = await call("DELETE", "/api/collections/mod_part_kits/records/" + linkOwn.j?.id, as(tokB));
+ok("B 删不掉 A 的链接（父行归属）", [400, 403, 404].includes(delTheirs.s), "status=" + delTheirs.s);
+
 /* ---------- 清理 ---------- */
+await call("DELETE", "/api/collections/mod_part_kits/records/" + linkOwn.j?.id, AH);
+await call("DELETE", "/api/collections/kits/records/" + kit.j?.id, AH);
+await call("DELETE", "/api/collections/mod_parts/records/" + theirPart.j?.id, AH);
 await call("DELETE", "/api/collections/upload_jobs/records/" + job.j?.id, AH);
 await call("DELETE", "/api/collections/mod_parts/records/" + rowId, AH);
 for (const u of [A, B]) await call("DELETE", "/api/collections/users/records/" + u.id, AH);

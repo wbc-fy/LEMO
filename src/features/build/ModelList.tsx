@@ -6,7 +6,7 @@
  *   「全部」有两层：顶层那枚 = 两库全部混排；库内面板那枚 = 本库全部（清细分档，不回混排）
  * - 改件与品牌各带一套品类分类（同一根品类轴）；选完细分档面板自收、chip 不被档名顶替
  * - 「看过」= 本机有拼装存档的型号；「我的收藏」= 点亮星标的型号（改件没有这两条轴）
- * - 上传投稿入口只出现在改件模块内（M1 上传管线未开工，王睿定「先挂占位」）
+ * - 上传投稿入口只出现在改件模块内（M1-e 起指向 /publish/mod-part 真表单；未登录时表单自己会拒）
  * - ?cat=<品类>&lib=改件 深链：直接落到该库该档（改件条目页"分类"chip 的落点）
  * - 会话存档只在客户端读取（避免 SSR/CSR 数据不一致导致水合错误）
  */
@@ -16,7 +16,7 @@ import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import { IconGrid, IconPlus, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
+import { useRouter } from "next/navigation";
 import ModelCard from "@/features/build/ModelCard";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
 import {
@@ -70,7 +70,7 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
   const [keyword, setKeyword] = useState("");
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
   const { favorites, isFavorite, toggle } = useModelFavorites();
-  const { show } = useToast();
+  const router = useRouter();
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
@@ -214,9 +214,7 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
           variant="soft"
           block
           icon={<IconPlus size={16} strokeWidth={2} />}
-          onClick={() =>
-            show("改件上传通道即将开放：先由设计师联系平台完成入驻与收录，开放后可自助投稿。")
-          }
+          onClick={() => router.push("/publish/mod-part")}
         >
           上传我的改件（投稿）
         </Button>

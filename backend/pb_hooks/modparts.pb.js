@@ -28,7 +28,9 @@
  *
  * 事件占用（铁律②按 (事件,tag) 判，grep 实证）：
  *   onRecordCreateRequest 现占 users（guard）+ posts/comments/private_messages（moderation）；
- *   onRecordUpdateRequest 同上。两者均无 mod_parts → 本文件是全仓第一个也是唯一一个。
+ *   onRecordUpdateRequest 同上。两者均无 mod_parts/mod_part_kits → 本文件是全仓唯一注册方。
+ *   onRecordDeleteRequest 本文件是**全仓第一个**（此前三个钩子文件都只占 Create/Update/After 系）。
+ *   顶层不定义任何函数：§八.8 实证 handler 内会 ReferenceError，判定逻辑一律内联。
  *
  * 铁律：改本文件必须重启 serve 才生效（①）；handler 自包含内联，顶层函数在 handler
  *   内 ReferenceError（§八.8）；放行分支恒 e.next()（④），否则核心 realtime 广播被截断。
@@ -70,4 +72,77 @@ onRecordUpdateRequest(
     e.next();
   },
   "mod_parts"
+);
+
+/* ============================================================
+ * 职责三（M1-e，迁移 1793770003 配套）：mod_part_kits 的父行归属校验
+ *   这张表只有 partId/kitId、**没有 authorId**，所以"谁能写"放不开到任意登录用户后
+ *   必须由服务端查父行：partId 指向的 mod_parts 是不是请求者的。缺这一层，任何登录
+ *   用户都能往别人的改件上挂机体链接，或把别人的链接改到自己名下。
+ *   - create：新 partId 必须归本人；
+ *   - update：**新旧两个 partId 都要归本人**（否则可以"从别人的行改过来"或"改过去"）；
+ *   - delete：该行 partId 必须归本人；
+ *   - 父行查不到 = 拒绝（挂到不存在的改件上是垃圾数据，不是自由）。
+ *   拒绝分支 throw 不 next（§八.20 既有例外）；放行分支恒 e.next()。
+ *   超管豁免（运营可代挂/清理）；匿名不改写——规则先放行到 Request 钩子，随后
+ *   `@request.auth.id != ''` 自会拒，这里 e.auth 为空时直接续链避免误报 500。
+ * ============================================================ */
+
+/* 归属判定**必须在每个 handler 体内自包含**（§八.8：顶层函数在 handler 里 ReferenceError，
+ * 而离线 mock harness 整文件求值能看到顶层绑定，测试全绿也测不出来）。
+ * 判定逻辑：partId 指向的 mod_parts 行存在且 authorId === 请求者，否则不通过。 */
+
+onRecordCreateRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      let ok = false;
+      try {
+        const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
+        ok = part.getString("authorId") === e.auth.id;
+      } catch (err) {
+        ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
+      }
+      if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
+    }
+    e.next();
+  },
+  "mod_part_kits"
+);
+
+onRecordUpdateRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      // 新旧两个 partId 都要归本人：否则可以"从别人的行改过来"或"改过去"
+      const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
+      for (const id of ids) {
+        let ok = false;
+        try {
+          const part = e.app.findRecordById("mod_parts", id);
+          ok = part.getString("authorId") === e.auth.id;
+        } catch (err) {
+          ok = false;
+        }
+        if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
+      }
+    }
+    e.next();
+  },
+  "mod_part_kits"
+);
+
+onRecordDeleteRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      let ok = false;
+      try {
+        const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
+        ok = part.getString("authorId") === e.auth.id;
+      } catch (err) {
+        ok = false;
+      }
+      if (!ok) throw new BadRequestError("只能删除自己改件的适配机体链接");
+    }
+    e.next();
+  },
+  "mod_part_kits"
 );

@@ -1,8 +1,10 @@
 /**
  * 改件索引域（M0-a，PLAN v2 §5）—— kits / mod_parts / mod_part_kits / shops
  * 四集合的读路径（迁移 1793600000）。orgs.ts 同款模式：远程优先、mock 离线回落
- * （demoLocal 门控，生产查询失败给空目录诚实展示）。前端零写入（写规则仅超管，
- * M0 数据由运营手工灌入；上传与录入界面在 M1）。
+ * （demoLocal 门控，生产查询失败给空目录诚实展示）。
+ * **M1-e 起本域有写路径**（文件末尾「设计师自助投稿」段）：mod_parts 与 mod_part_kits
+ * 的写规则已由迁移 1793770001/1793770003 放开到登录本人，kits/shops 仍仅超管；
+ * 写路径**不做 mock 回落**（上传的每一步都要真后端，假成功比拒绝更坏）。
  *
  * 为什么一次拉全目录（getModPartCatalog）而不是按筛选条件打服务端 filter：
  *   M0 量级 = 几十改件 × 几十机体，全量读端 join 一次搞定；引入 filter `in` 语法
@@ -13,9 +15,10 @@
  * hidden 位由服务端 list 规则拦（游客拿不到），读路径不再二次过滤。
  */
 import { mockKits, mockModParts, mockShops } from "../mock";
+import { pb } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
 import type { DesignerShop, Kit, ModPart } from "../types";
-import { demoLocal, derivePhotoList, listRows, mockReturn, remoteBoot, result } from "./core";
+import { demoLocal, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti } from "./core";
 import type { Row } from "./core";
 
 export interface ModPartCatalog {
@@ -88,4 +91,206 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
     }
   }
   return mockReturn({ kits: mockKits, parts: mockModParts, shops: mockShops });
+}
+
+/* ============================================================
+ * M1-e 写路径 —— 设计师自助投稿
+ * ============================================================
+ * 与读路径刻意不同：**没有 mock 回落**。上传的每一步都要真后端（签发要 PB 会话与桶凭据、
+ * 直传要 OSS、建行要写规则），假数据只会让界面演一场"提交成功"的戏。落到离线模式时
+ * 一律返回诚实错误（remoteBoot 判据同全仓），由表单把原因显示出来。
+ *
+ * 顺序是**先传文件、后建行**：
+ *   签发 → PUT 到 OSS → 建 mod_parts（带 glbKey，服务端盖 authorId）→ 效果图 → 适配机体链接。
+ *   反过来（先建行）会留一批 glbKey 为空的孤儿行，而文件传失败的概率远高于建表失败。
+ *   中途失败的代价是"桶里多一个没人引用的对象"——worker 只处理 upload_jobs 里有的键，
+ *   孤儿对象不会被加工、也不会出现在任何页面；清理它归 M1-h 的运营面，不在这里凭猜测先建闸门。
+ *
+ * authorId 一律不写：服务端钩子盖（modparts.pb.js 职责一）。客户端传了也会被覆盖，
+ * 不传是**默认正确姿势**（红线：规则决定谁能写，钩子决定他声称自己是谁）。
+ */
+
+export interface GlbTicket {
+  key: string;
+  uploadUrl: string;
+  contentType: string;
+  expiresAt: number;
+}
+
+export interface StepResult<T = undefined> {
+  ok: boolean;
+  error?: string;
+  data?: T;
+}
+
+const fail = <T,>(error: string): StepResult<T> => ({ ok: false, error });
+
+/** ① 索取直传票据（Bearer = 浏览器自己的 PB 会话；uid 由服务端向 PB 验真得出，不经客户端） */
+export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
+  const token = pb().authStore.token;
+  if (!token) return fail("请先登录后再上传");
+  let res: Response;
+  try {
+    res = await fetch("/api/mod-parts/upload-ticket", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ fileName: file.name, size: file.size }),
+    });
+  } catch {
+    return fail("签发服务连不上，稍后再试");
+  }
+  const j = (await res.json().catch(() => null)) as
+    | (GlbTicket & { ok?: boolean; error?: string })
+    | null;
+  if (!res.ok || !j?.uploadUrl || !j.key) {
+    return fail(j?.error || `签发失败（${res.status}）`);
+  }
+  return { ok: true, data: { key: j.key, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt } };
+}
+
+/** ② 浏览器直传 OSS（字节不过 VPS；Content-Type 必须与签发时同值，否则签名不匹配） */
+export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepResult> {
+  try {
+    const r = await fetch(ticket.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": ticket.contentType },
+      body: file,
+    });
+    if (!r.ok) {
+      const body = (await r.text().catch(() => "")).slice(0, 160);
+      const code = (body.match(/<Code>([^<]+)<\/Code>/) || [])[1];
+      return fail(`上传被存储端拒绝（${r.status}${code ? " " + code : ""}）`);
+    }
+    return { ok: true };
+  } catch {
+    return fail("上传中断（网络或票据过期），请重试");
+  }
+}
+
+export interface ModPartDraftInput {
+  title: string;
+  intro?: string;
+  category?: string;
+  license: "online" | "display" | "original";
+  glbKey: string;
+  kitIds: string[];
+}
+
+/** ③ 建改件行（draft）+ ④ 适配机体链接。返回行 id 供后续效果图上传与「我的投稿」编辑 */
+export async function createModPartDraft(input: ModPartDraftInput): Promise<StepResult<{ id: string }>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
+  if (!pb().authStore.isValid || !pb().authStore.record) return fail("请先登录后再上传");
+  try {
+    const row = await pb().collection("mod_parts").create({
+      title: input.title,
+      intro: input.intro ?? "",
+      category: input.category ?? "",
+      license: input.license,
+      glbKey: input.glbKey,
+      status: "draft",
+    });
+    // 链接表逐行建（本仓不用 RelationField 的既有约定）：单行失败不影响改件行本身，
+    // 但要把失败如实带回去——设计师以为挂了的机体其实没挂上，比少挂一条更糟。
+    const failed: string[] = [];
+    for (const kitId of input.kitIds) {
+      try {
+        await pb().collection("mod_part_kits").create({ partId: row.id, kitId });
+      } catch {
+        failed.push(kitId);
+      }
+    }
+    if (failed.length) {
+      return {
+        ok: true,
+        data: { id: row.id },
+        error: `改件已存为草稿，但 ${failed.length} 个适配机体没挂上，可在「我的投稿」里重试`,
+      };
+    }
+    return { ok: true, data: { id: row.id } };
+  } catch (e) {
+    const err = e as { message?: string; statusCode?: number };
+    return fail(err?.message || `建草稿失败（${err?.statusCode ?? "?"}）`);
+  }
+}
+
+/** ⑤ 效果图（复用现成照片通道：≤6 张、≤5MB、入口统一压缩，见 core.uploadPhotoMulti） */
+export async function attachModPartPhotos(partId: string, files: File[]): Promise<StepResult<{ uploaded: number }>> {
+  if (!files.length) return { ok: true, data: { uploaded: 0 } };
+  try {
+    const r = await uploadPhotoMulti("mod_parts", partId, files, "effectPhotos");
+    const uploaded = r?.photos?.length ?? 0;
+    // 一张都没存下来 = 失败（不能拿"请求了 6 张"当结果，photosRequested 与 uploaded 的
+    // 差值是批次13 教义里"界面显示有图、实际全落红"的那条老路）
+    if (uploaded === 0) return fail("效果图一张都没存下（超 6 张或单张超 5MB？），改件已存为草稿");
+    return { ok: true, data: { uploaded } };
+  } catch (e) {
+    const err = e as { message?: string };
+    return fail(err?.message || "效果图上传失败，改件本身已存为草稿");
+  }
+}
+
+/** 适配机体候选（上传表单的选择器专用，只读 kits 的 name/id）
+ *  为什么不用 getModPartCatalog：那个要一次拉全目录 + users 富化，选机体只要一张短表。 */
+export async function listKitsForPicker(): Promise<Array<{ id: string; name: string }>> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const rows = await listRows("kits", "", "name");
+    return parseRows(kitSchema, rows)
+      .filter((k) => Boolean(k.id))
+      .map((k) => ({ id: k.id, name: String(k.name ?? "") }));
+  } catch {
+    return [];
+  }
+}
+
+/** 删除自己的投稿（作者本人；服务端 updateRule/deleteRule 二次把关，非本人 404）。
+ *  ⚠ 只删 PB 行，**不删桶里的对象**：删对象要签 DELETE，那条通道归 worker 侧
+ *  （transport-oss），且"设计师撤稿后原始件留多久"是运营口径（M1-h 一并定），
+ *  不在这里凭猜测先删——留着的后果只是桶里多一个没人引用的对象。 */
+export async function deleteModPart(partId: string): Promise<StepResult> {
+  try {
+    await pb().collection("mod_parts").delete(partId);
+    return { ok: true };
+  } catch (e) {
+    const err = e as { message?: string };
+    return fail(err?.message || "删除没生效");
+  }
+}
+
+/** 「我的投稿」：本人的 draft + published（服务端 list 规则只放本人看自己的 draft） */
+export async function listMyModParts(): Promise<ModPart[]> {
+  if (!(await remoteBoot())) return [];
+  const me = pb().authStore.record;
+  if (!me?.id) return [];
+  try {
+    const res = await pb()
+      .collection("mod_parts")
+      .getList<Row>(1, 100, { filter: `authorId=${q(me.id)}`, sort: "-created", requestKey: rk() });
+    const rows = res.items ?? [];
+    // **遍历原始行、逐行 parse**（getModPartCatalog 同款）：parseRows 会静默丢不合格行，
+    // 拿它的下标去索引 rows[i] 就会把效果图挂到别的改件上（文件列不进 zod 行 schema 的
+    // 既有教义 + §四「文件字段回数组」同族坑）。
+    // kitIds 这里留空是**有意的**：列表只给"标题/状态/有没有文件"，适配机体在编辑表单里再取。
+    const out: ModPart[] = [];
+    for (const raw of rows) {
+      const p = parseRow(modPartRowSchema, raw);
+      if (!p) continue;
+      out.push({ ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
+export async function setModPartStatus(partId: string, status: "draft" | "published"): Promise<StepResult> {
+  try {
+    await pb().collection("mod_parts").update(partId, { status });
+    return { ok: true };
+  } catch (e) {
+    const err = e as { message?: string };
+    return fail(err?.message || "状态没改成");
+  }
 }

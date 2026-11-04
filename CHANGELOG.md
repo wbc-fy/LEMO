@@ -41,6 +41,23 @@
 - **M1-c 探针（真桶、真签名，2026-11-04）**：路由侧 **12 条全绿**——无 token 401 / 假 token 401（不是 500）/ 非 .glb 400 / 超 100MB 400 且文案带数字 / 坏请求体 400 / 正常 200 且键落在 `mod-parts/<本人uid>/` / 请求体塞 `uid`+`key` 改不动落点 / 有效期实测 801–900 秒。云端侧：**CORS 预检原始头块形态全对**（`access-control-allow-origin: http://localhost:3000` 精确回显、methods `GET, PUT, HEAD`、allow-headers `content-type`、expose `ETag`、max-age 600、200）——按 §9.5 判据看的是头块全貌不是子串；**匿名 GET 403** 证明桶确实私有；**签名被改 403**、**带前缀列举 403** 证明最小权限收窄生效。**未过的一条**：签名 PUT 真桶 → `403 AccessDenied "You have no right to access this object because of bucket acl"`。鉴别探针（对不存在对象签 GET）同样 403 AccessDenied 而非 `SignatureDoesNotMatch`/`InvalidAccessKeyId`/`NoSuchKey` ⇒ **AK 存在、签名算法正确、桶名解析正确，缺的是 RAM 授权落地**。待王睿侧核对四项（按可能性排序）：① 策略是否真的**绑定到 `lemo-mods-app` 这个用户**；② 用的 AK 是不是那个新用户的（不是备份用的 lemo1）；③ 策略**默认版本**是否新那版（§9.2 实测踩过两次）；④ `Resource` 里的桶名/前缀拼写。
 - **验证缺口（明写）**：① **直传闭环没走完**——签名 PUT 被 RAM 授权挡在 403（四项待核见上条），对象从未真落桶，因此"读回字节一致""删后 GET 404"两条也没验到；授权落地后复打。② `presignGet` 注释里"V1 签名不含 host ⇒ 公网签的 URL 换内网主机名仍成立"是**算法推导、未实测**，只能在 VPS 内验，已当 TODO 写进代码注释。③ UI 端到端未验：Docker Desktop 这次没能由我拉起（`cmd /c start` 后进程未出现），且容器栈的 PB 库还没应用本批两条迁移——compose 用命名卷，与 `backend/pb_data` 是两个库（LESSONS §八 新增条）。④ 生产首发会顺序应用迁移，无历史缺口。另两处坑入 LESSONS：§八（两个本地库 + 不可见行的 PATCH 返 404）、§四（select `values` 与 indexes 同法可改 + 放宽 createRule 必配身份守卫钩子）。
 
+- **M1-e 第二段已完成（同日续）：「我的投稿」`/me/parts`**（[src/app/me/parts/page.tsx](src/app/me/parts/page.tsx)）+ `deleteModPart` + `/me` 菜单行（`modPartsIndex` 门控）+ shot-routes 路由表 16→17。**真登录流程跑通并截图看过**：headless 浏览器走 app 自己的登录表单（原生 value setter + input 事件喂 React，再 `button.click()`）→ 跳 `/me` 且菜单出现「我的投稿」→ 列表页两条行状态文案/授权档/有无模型文件/效果图数/时间全对，按钮按状态给（draft→发布上架、published→撤回为草稿）→ **真点一次「发布上架」**：卡片就地翻转，服务端复查 `status=published`、游客列表当场多出一条。
+- **这一段抓到并修掉一个真缺陷**：`/me/parts` 是静态预渲染（`○`），我最初在**渲染期同步读 `pb().authStore`** 判登录 → **SSR 把"未登录"烘进 HTML**，已登录也显示「请先登录」。改成 effect 里 `persistedUserId()`（直读 localStorage，首挂载就有值；`sessionUserId()` 在水合前恒 null，pocketbase.ts:237 注释在案）+ 三态渲染（null=正在读取）。另一次"仍是请先登录"是**我的测试脚手架错**（手工写的会话形状缺 `record`、键前缀没核对），换成真登录才见真相——**假会话造出的假阴性差点被我当成代码没问题**。
+- 探针账号与两条改件行已全删（游客条数复查回到 1）；`next start`/headless Edge/profile 与临时件已清，:3100/:9222 空闲。
+
+## 待发版（2026-11-04 · M1-e 第一段）—— 设计师上传表单 `/publish/mod-part` 跑通
+
+
+
+- **新路由 `/publish/mod-part`**（[src/app/publish/mod-part/page.tsx](src/app/publish/mod-part/page.tsx)）：选 .glb（≤32MB 当场拦、非 .glb 当场拒）→ 权属三句 + 显式勾选（决策 4，不勾不能提交）→ 授权三档默认「仅在线体验」且把"别人能拿到什么"写在标签下（D1）→ 标题/简介/品类 → 适配机体多选（真数据，`listKitsForPicker()`）→ 效果图 ≤6 张。提交顺序 = 票据 → 直传 OSS → 建 draft → 效果图 → 机体链接，**失败不回滚已成功的部分**，toast 说清缺哪块、回哪儿补。
+- **写路径落在 [src/lib/api/modparts.ts](src/lib/api/modparts.ts)**：`requestGlbTicket / putGlbToOss / createModPartDraft / attachModPartPhotos / listMyModParts / setModPartStatus`。**刻意不做 mock 回落**——上传每一步都要真后端，假成功比拒绝更坏。`authorId` 一律不写（服务端钩子盖）。
+- **M1-e 后端配套（e1）**：迁移 `1793770003` 放开 `mod_part_kits` 写规则到登录用户 + 钩子职责三（**这张表没有 authorId，归属必须查父行**：create 查新 partId、update 新旧两个都查、delete 查该行；父行查不到也拒）。⚠ 我第一版把判定写成顶层函数 `ownsPart()`，正是 LESSONS §八.8「顶层函数在 handler 里 ReferenceError、mock 整文件求值测不出来」——改成三个 handler 各自内联，并加一条**源码级断言**（顶层不得出现函数定义）把这条路堵死。
+- **两处自查抓到**：① 品类 chip 里同时出现「不选」和「全部」——`buildConfig.categories` 本身含「全部」（筛选行语义），投稿表单要过滤掉；**看截图才发现的，代码 review 时没抓到**。② `useToast()` 返回 `{ show }` 不是函数，写成 `toast(...)` 直接 14 个 TS 错。
+- **验证**：`verify:m1` 扩到 **30 条断言全绿**（新增机体归属四条拒绝路径 + 游客可读链接）；钩子契约测试 14 → **25 例**；`npm test` **128/128**；`tsc` 0 错；**删掉 `.next` 从零重跑 `npm run build` ✓**（第一次构建时 3100 上残留 dev 子进程没杀干净 = 红线1 的 dev/build 共存，结果不算数，已杀 PID 后重跑）；截图两端我自己看过（390 与 1200，`lemo-shots-m1e2/`）。shot-routes 路由表 15 → 16。
+- **本段未完成（明说）**：**「我的投稿」界面没做**——`listMyModParts` / `setModPartStatus` 两个 API 已就位，但设计师现在**存了 draft 却没有地方点"发布"**，等于上传闭环缺最后一环。这一段做完之前 M1-e 不算完成，也不该发版给真实设计师用。另：效果图走的是原生多选一次性提交（展柜同款 `MultiPhotoPicker` 要接 `usePhotoEditState` 且改件没有"封面"语义，留到投稿界面一起做）；表单在浏览器里的整笔点击流未实测（各段分别验过：路由 12 断言、REST 30 断言、云端 13 断言）。
+
+
+
 ## 待发版（2026-11-01 · M0-a + M0-b）—— 改件索引：四实体 schema + 列表/条目/主页三视图
 
 > PLAN v2 §5 的 M0 前两件事；数据由运营手工灌入（录入界面在 M1），第一位设计师入驻 = M0 第三件事（王睿侧）。

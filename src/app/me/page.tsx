@@ -29,6 +29,7 @@ import {
   IconSliders,
   IconStar,
   IconUsers,
+  IconWrench,
   type IconProps,
 } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
@@ -71,6 +72,9 @@ const socialMenus = (): MenuItem[] => [
   { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
   { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
   { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
+  ...(featureFlags.modPartsIndex
+    ? [{ icon: IconWrench, label: "我的投稿", href: "/me/parts" }]
+    : []),
   { icon: IconBell, label: "消息通知", href: "/notifications" },
   ...(featureFlags.privateMessages
     ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }]
