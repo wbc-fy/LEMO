@@ -4,12 +4,15 @@
  * 覆盖面 = 可离线断言的四件事：盖身份 / 回滚归属 / 超管豁免 / 恒续链；
  * 真 DB 的越权 404、realtime 广播仍走 REST 探针。
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { authOf, handlerOf, loadHook, makeApp, makeRecordEvent, MockRecord } from "./_harness";
 
 const f = "modparts.pb.js";
 const ADMIN_ID = "adm0000000001";
 const OTHER_ID = "oth0000000001";
+const ME = "usr0000000001";
 
 /** 请求体声称作者是别人（冒名投稿）的一行 */
 function claimingOther(authorId: string) {
@@ -19,15 +22,24 @@ function claimingOther(authorId: string) {
   });
 }
 
-describe(`注册面：${f} 只占 Create/Update Request × mod_parts`, () => {
-  it("两个 handler、tag 恰为 mod_parts（铁律②按 (事件,tag) 判，防与 guard/moderation 抢单注册）", () => {
+describe(`注册面：${f} 占 mod_parts 的 Create/Update + mod_part_kits 的三系`, () => {
+  it("五个 handler、tag 归属正确（铁律②按 (事件,tag) 判，防与 guard/moderation 抢单注册）", () => {
     const h = loadHook(f);
     expect(h.hooks.map((x) => [x.event, x.tags])).toEqual([
       ["onRecordCreateRequest", ["mod_parts"]],
       ["onRecordUpdateRequest", ["mod_parts"]],
+      ["onRecordCreateRequest", ["mod_part_kits"]],
+      ["onRecordUpdateRequest", ["mod_part_kits"]],
+      ["onRecordDeleteRequest", ["mod_part_kits"]],
     ]);
     expect(h.routes).toHaveLength(0);
     expect(h.crons).toHaveLength(0);
+  });
+
+  it("判定逻辑内联在 handler 体内，顶层不定义函数（§八.8：顶层函数在 handler 里 ReferenceError，mock 测不出来）", () => {
+    const src = readFileSync(join(process.cwd(), "backend", "pb_hooks", f), "utf8");
+    const topLevelFn = [...src.matchAll(/^(?:function|const \w+ = (?:async )?\()/gm)].map((m) => m[0].trim());
+    expect(topLevelFn).toHaveLength(0);
   });
 });
 
@@ -197,5 +209,99 @@ describe("update：authorId 不可改（改值续行静默回滚）", () => {
     fn()(e);
     expect(rec.getString("authorId")).toBe(OTHER_ID);
     expect(nextCount()).toBe(1);
+  });
+});
+
+/* ---------- 职责三：mod_part_kits 的父行归属（M1-e） ---------- */
+const MY_PART = "part_mine";
+const THEIR_PART = "part_theirs";
+
+/** 父行桩：mod_parts 里 MY_PART 归 ME、THEIR_PART 归 OTHER，其余查无（harness 转 throw） */
+const kitApp = () =>
+  makeApp({
+    byId: (coll, id) => {
+      if (coll !== "mod_parts") return null;
+      if (id === MY_PART) return new MockRecord({ id, collection: "mod_parts", data: { authorId: ME } });
+      if (id === THEIR_PART) return new MockRecord({ id, collection: "mod_parts", data: { authorId: OTHER_ID } });
+      return null;
+    },
+  });
+
+const kitRow = (partId: string, originalPartId?: string) =>
+  new MockRecord({
+    collection: "mod_part_kits",
+    data: { partId, kitId: "kit_1" },
+    original: { partId: originalPartId ?? partId, kitId: "kit_1" },
+  });
+
+describe("mod_part_kits：create 查父行归属", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordCreateRequest", "mod_part_kits");
+
+  it("给自己的改件挂机体 → 放行续链", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(MY_PART), auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("往别人的改件上挂 → 拒绝且**不续链**", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(THEIR_PART), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+
+  it("父行不存在也拒（挂到不存在的改件 = 垃圾数据）", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow("part_ghost"), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+
+  it("超管豁免（运营代挂/清理是职能）", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(THEIR_PART), auth: authOf({}, { id: ADMIN_ID, superuser: true }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("匿名放行续链，交给 createRule 拒（钩子先于规则执行）", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(THEIR_PART), auth: null });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+});
+
+describe("mod_part_kits：update 新旧两个父行都要归本人", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_part_kits");
+
+  it("自己两件改件之间迁移 → 放行", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(MY_PART), auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("把别人的链接改到自己改件下（原行属他人）→ 拒绝", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(MY_PART, THEIR_PART), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+
+  it("把自己的链接改到别人改件下（新行属他人）→ 拒绝", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(THEIR_PART, MY_PART), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+});
+
+describe("mod_part_kits：delete 查父行归属", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordDeleteRequest", "mod_part_kits");
+
+  it("删自己改件的链接 → 放行", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(MY_PART), auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("删别人改件的链接 → 拒绝且不续链", () => {
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: kitRow(THEIR_PART), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
   });
 });
