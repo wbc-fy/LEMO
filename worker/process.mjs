@@ -5,16 +5,17 @@
  * gltf-transform 是 CPU+内存密集，2C2G 上和 Next/PocketBase 抢核会连带整站变慢，
  * 而且一次 100MB 文件的处理时长（分钟级）远超任何 HTTP 超时预算。
  *
- * 阶段顺序有讲究：
- *   weld   —— 合并重合顶点（GLB 导出器常把顶点按面拆开，是体积大头，且是 simplify 的前提）
+ * v1 的阶段顺序（**实际跑的就是这五步，见下方 STAGES**）：
+ *   weld   —— 合并重合顶点（GLB 导出器常把顶点按面拆开，是体积大头）
  *   dedup  —— 去重复资源（材质/网格/mesh 副本）
- *   resample/prune —— 先瘦身再简化，省 CPU
- *   simplify —— meshopt 网格简化（唯一需要"精度取舍"的一步，见下）
+ *   prune  —— 清掉没被引用的资源
+ *   resample —— 动画/插值重采样
  *   draco  —— 几何压缩（播放端必须支持；不支持的浏览器要靠 M1-f 的兜底）
  *
- * ⚠ **simplify 的 ratio 不是可以随手调的旋钮**：改它 = 改所有历史文件的加工结果，
- *   而库里只存最终产物键，用户看到的是"模型突然变丑/变精细"。参数版本要进
- *   upload_jobs 的 inputKey 之外的字段（本批先固定常量，动它之前先想清楚重跑策略）。
+ * ⚠ **刻意不做 simplify**（meshopt 网格简化）：它会改几何，而设计师卖的就是几何本身。
+ *   所以本文件里没有 simplify，也别"顺手补上"——真要补，先想清楚重跑策略：
+ *   参数版本进的是产物键名（PIPELINE_VERSION），而库里只存最终产物键，
+ *   改参数 = 用户看到"模型突然变丑/变精细"，历史文件不会自动重跑。
  */
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";

@@ -1,7 +1,7 @@
 /**
  * M1-d worker —— OSS 传输（服务端到服务端，走内网 endpoint 免流量）
  *
- * transport 接口只有两个方法（get/put），与 worker/transport-local.mjs 同形：
+ * transport 接口只有三个方法（head/get/put），与 worker/transport-local.mjs 同形：
  * 队列与加工逻辑因此能在**没有桶权限的环境里**端到端验通，云端只需换注入对象。
  *
  * ⚠ 与签发路由（src/lib/oss.ts）是**两份实现**，不是共享模块：worker 是独立镜像、
@@ -36,6 +36,14 @@ export function makeOssTransport(env, { timeoutMs = 120000 } = {}) {
 
   return {
     name: `oss:${bucket}@${endpoint}`,
+    /** 只问体积不取字节。**必须在 get 之前调用**：签发侧的 32MB 上限校验的是客户端
+     *  自报的 size，而预签名 PUT 无法限制对象实际大小（V1 签名串不含 Content-Length，
+     *  x-oss-content-length-range 只对 PostObject 表单上传有效）——真实闸门只有这里。 */
+    async head(key) {
+      const r = await fetch(url(key, "HEAD"), { method: "HEAD", signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok) throw new Error(`OSS HEAD 失败 status=${r.status} key=${key}`);
+      return { size: Number(r.headers.get("content-length") || 0) };
+    },
     async get(key) {
       const r = await fetch(url(key, "GET"), { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`OSS GET 失败 status=${r.status} key=${key}`);
@@ -48,7 +56,7 @@ export function makeOssTransport(env, { timeoutMs = 120000 } = {}) {
         body: bytes,
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!r.ok && (r.status < 200 || r.status >= 300)) {
+      if (!r.ok) {
         const body = (await r.text().catch(() => "")).slice(0, 200).replace(/\s+/g, " ");
         throw new Error(`OSS PUT 失败 status=${r.status} key=${key} ${body}`);
       }

@@ -17,12 +17,22 @@
  * 效果图 v1 = 一次选满 ≤6 张的原生多选（与迁移 1793600000 的 maxSelect=6 两处同步）；
  * 展柜同款 MultiPhotoPicker 的编辑期增删要配 usePhotoEditState 的封面语义，而改件没有
  * "封面"概念——那套状态机留到「我的投稿」改造时一起接，不在这里铺半套。
+ *
+ * 两道入口闸门（都不是可选装饰）：
+ *   - **未登录不给表单**：否则匿名用户可以选完 30MB 文件、填完全部字段、勾完声明，
+ *     点提交才吃到"请先登录"——把鉴权失败推迟到用户付出最多之后。判定用
+ *     persistedUserId()（直读 localStorage，首挂载即有值），不能在渲染期同步读
+ *     pb().authStore：本页是静态预渲染，SSR 会把"未登录"烘进 HTML（/me/parts 实测过）。
+ *   - **featureFlags.modPartsUpload=false 不给表单**：config.ts 对这个开关的承诺是
+ *     "签发路由恒 503、上传表单不再出现"。只翻路由那一处等于承诺是假的——入口还在、
+ *     表单还在，用户填完才吃 503。开关的两半必须都在代码里生效。
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import TopBar from "@/components/ui/TopBar";
+import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import {
   attachModPartPhotos,
@@ -31,7 +41,8 @@ import {
   putGlbToOss,
   requestGlbTicket,
 } from "@/lib/api/modparts";
-import { buildConfig, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
+import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
+import { persistedUserId } from "@/lib/pocketbase";
 import type { ModPartLicense } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -65,9 +76,14 @@ export default function ModPartUploadPage() {
   const [kitIds, setKitIds] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState("");
+  /** null = 还没判过（SSR 与首帧）；true/false 只在客户端 effect 里落定。
+   *  同 /me/parts：静态预渲染页不能在渲染期同步读 authStore。 */
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
-    listKitsForPicker().then(setKits);
+    const me = persistedUserId();
+    setLoggedIn(Boolean(me));
+    if (me) listKitsForPicker().then(setKits);
   }, []);
 
   const pickGlb = (f: File | null) => {
@@ -119,15 +135,50 @@ export default function ModPartUploadPage() {
       const ph = await attachModPartPhotos(draft.data.id, photos);
       setBusy("");
       // 效果图或机体链接失败都**不回滚改件**：文件已经传上去了，缺的部分回「我的投稿」补
+      // 张数一律报 uploaded（服务端实存数）而不是 photos.length（我请求了几张）——
+      // 批次13 那条"界面显示有图、实际全落红"的教义就是栽在报请求数上
+      const uploaded = ph.ok ? (ph.data?.uploaded ?? 0) : 0;
       if (!ph.ok) toast(ph.error || "效果图没传上，改件已存为草稿");
       else if (draft.error) toast(draft.error);
-      else toast(photos.length ? `已存为草稿（${photos.length} 张效果图）` : "已存为草稿");
-      router.push("/build");
+      else toast(uploaded ? `已存为草稿（${uploaded} 张效果图）` : "已存为草稿");
+      // 落「我的投稿」而不是 /build：草稿只有本人可见，发布/撤回按钮也在那一页。
+      // 跳去预拼装等于"存了却找不到"，正是 PLAN 里"传得上、发不出"的那个断点。
+      router.push("/me/parts");
     } catch (e) {
       setBusy("");
       toast((e as Error)?.message || "提交中断");
     }
   };
+
+  /* 两道入口闸门：开关关了不给表单、没登录不给表单（理由见文件头注）。
+     两者都放在所有 hook 之后 return，hooks 顺序恒定。 */
+  if (!featureFlags.modPartsUpload) {
+    return (
+      <div className="lm-page lm-col">
+        <TopBar title="上传改件" showBack />
+        <EmptyState text="上传通道当前没有开放。改件索引照常可看，新投稿暂停。" />
+      </div>
+    );
+  }
+  if (loggedIn === null) {
+    return (
+      <div className="lm-page lm-col">
+        <TopBar title="上传改件" showBack />
+        <p className="lm-meta">正在读取…</p>
+      </div>
+    );
+  }
+  if (!loggedIn) {
+    return (
+      <div className="lm-page lm-col">
+        <TopBar title="上传改件" showBack />
+        <EmptyState
+          text="登录后才能上传改件。"
+          action={<Button size="sm" variant="primary" onClick={() => router.push("/login")}>去登录</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="lm-page lm-col">

@@ -263,7 +263,8 @@ export const modGlbConfig: {
   maxBytes: 32 * 1024 * 1024,
   /** 服务端定值并参与签名；客户端 PUT 必须带同一个头（见 src/lib/oss.ts 头注） */
   contentType: "model/gltf-binary",
-  /** 上传票据有效期 15 分钟：够传 100MB，短到"关掉页面就作废" */
+  /** 上传票据有效期 15 分钟：够传满 32MB 上限还有富余，短到"关掉页面就作废"。
+   *  客户端的 PUT 超时也是从这个值推出来的（modparts.ts putGlbToOss），不另拍数字。 */
   putExpiresSec: 900,
   /** 读取票据有效期 1 小时（播放/下载共用；M1-f 决定要不要改 CDN 鉴权） */
   readExpiresSec: 3600,

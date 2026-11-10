@@ -14,6 +14,7 @@ import TopBar from "@/components/ui/TopBar";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { IconChevronRight } from "@/components/ui/Icons";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
+import ModPartViewer from "@/features/modparts/ModPartViewer";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { PARTS } from "@/features/build/filter";
 import { getModPartCatalog } from "@/lib/api";
@@ -49,6 +50,13 @@ export default async function ModPartDetailPage({ params }: Props) {
       <TopBar title="改件详情" showBack backHref="/build" />
       <div className="lm-page lm-col" style={{ gap: 20 }}>
         <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
+
+        {part.glbKey ? (
+          <section>
+            <SectionHeader title="在线预览" />
+            <ModPartViewer partId={part.id} />
+          </section>
+        ) : null}
 
         <header>
           <h1 style={{ fontSize: "var(--lemo-fs-title)", fontWeight: 800, margin: 0 }}>{part.title}</h1>

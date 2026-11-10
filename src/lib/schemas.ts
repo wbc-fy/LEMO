@@ -185,9 +185,15 @@ export const modPartRowSchema = z.object({
   intro: textOpt,
   category: textOpt,
   glbKey: textOpt,
-  license: z.enum(["online", "display", "original"]),
-  // draft = 设计师自己还没发布（迁移 1793770001 新增；游客与恒不可见，靠 listRule 挡）
-  status: z.enum(["draft", "published", "hidden"]),
+  // 两个枚举都带 .catch 兜到**最保守的那一档**，与 postSchema:365 的 `.catch("published")`
+  // 同款理由：将来加枚举值忘了同步这里，不带 catch 的后果是 parseRow 返回 null →
+  // 整行**静默消失**（「我的投稿」少一条、目录少一件，界面看着完全正常），
+  // 那是最难查的一类故障。兜底方向刻意选保守侧：
+  //   license → online（仅在线体验）：未知授权不能被当成最宽松的 original（可下载原始件）；
+  //   status  → draft（还没发布）：未知状态不能冒充已上架。
+  license: z.enum(["online", "display", "original"]).catch("online"),
+  // draft = 设计师自己还没发布（迁移 1793770001 新增；游客恒不可见，靠 listRule 挡）
+  status: z.enum(["draft", "published", "hidden"]).catch("draft"),
   created: textOpt,
 });
 

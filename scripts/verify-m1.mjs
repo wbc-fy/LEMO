@@ -49,7 +49,14 @@ const mp = (await call("GET", "/api/collections/mod_parts", AH)).j;
 const st = (mp.fields || []).find((f) => f.name === "status");
 ok("mod_parts.status 枚举含 draft", (st?.values || []).includes("draft"), JSON.stringify(st?.values));
 ok("mod_parts createRule=任意登录用户", mp.createRule === "@request.auth.id != ''", String(mp.createRule));
-ok("mod_parts updateRule=本人或管理员", mp.updateRule === "authorId = @request.auth.id || @request.auth.isAdmin = true", String(mp.updateRule));
+// 1793770004 起四条规则都带 `@request.auth.id != ''` 前置（LESSONS §八:462：单写
+// authorId = @request.auth.id 对匿名解析成空串普通过滤，不是 403）。与迁移**两处同步**。
+const OWN_RULE = "@request.auth.id != '' && (authorId = @request.auth.id || @request.auth.isAdmin = true)";
+const READ_RULE = "status = \"published\" || (@request.auth.id != '' && authorId = @request.auth.id) || @request.auth.isAdmin = true";
+ok("mod_parts updateRule=本人或管理员（带非空前置）", mp.updateRule === OWN_RULE, String(mp.updateRule));
+ok("mod_parts deleteRule 同款", mp.deleteRule === OWN_RULE, String(mp.deleteRule));
+ok("mod_parts listRule 保留游客读 published 那一支", mp.listRule === READ_RULE, String(mp.listRule));
+ok("mod_parts viewRule 同款", mp.viewRule === READ_RULE, String(mp.viewRule));
 ok("category 索引在（1793770002 幂等补建）", (mp.indexes || []).some((s) => String(s).includes("idx_mod_parts_category")), (mp.indexes || []).length + " 条索引");
 const jobs = (await call("GET", "/api/collections/upload_jobs", AH)).j;
 ok("upload_jobs 存在且三索引齐", jobs.id && (jobs.indexes || []).length === 3, jobs.id ? (jobs.indexes || []).length + " 条" : "集合缺失");
@@ -73,6 +80,25 @@ ok("登录用户可投稿（决策1：不设上传门槛）", fake.s === 200, "s
 ok("⚠ 冒名投稿被服务端盖回本人", fake.j?.authorId === A.id, "声称=" + String(B.id).slice(0, 6) + " 实得=" + String(fake.j?.authorId).slice(0, 6));
 const rowId = fake.j?.id;
 
+/* ---------- A1：建带 glbKey 的改件行 = 自动入队（钩子职责四） ----------
+   upload_jobs 的 createRule=null（仅超管）⇒ 浏览器建不了任务行，而入队又必须在服务端
+   发生，唯一干净落点是 mod_parts 的 onRecordAfterCreateSuccess（e.app.save 不走 API
+   规则链，lifecycle.pb.js:50 写 notifications 同款权限路径）。缺这一环 = worker 永远空转。
+   任务行的 partId 用 filter 精确取，**不做全表断言**（生产上会有别人的真任务行）。 */
+const jobsOf = (pid) => call("GET", "/api/collections/upload_jobs/records?perPage=50&filter=" + encodeURIComponent(`partId="${pid}"`), AH);
+const noKeyJobs = await jobsOf(rowId);
+ok("没带 glbKey 的投稿不入队（不造注定失败的任务）", (noKeyJobs.j?.items || []).length === 0, "条数=" + (noKeyJobs.j?.items || []).length);
+
+const withKey = await call("POST", "/api/collections/mod_parts/records", as(tokA),
+  { title: "探针带件改件" + TS, status: "draft", license: "online", glbKey: "mod-parts/" + A.id + "/auto.glb" });
+ok("带 glbKey 的投稿建出", withKey.s === 200, "status=" + withKey.s + " " + (withKey.j?.message || ""));
+const autoJobs = await jobsOf(withKey.j?.id);
+const aj = (autoJobs.j?.items || [])[0];
+ok("⚠ 建行即自动入队一条任务（否则加工链永不触发）", (autoJobs.j?.items || []).length === 1, "条数=" + (autoJobs.j?.items || []).length);
+ok("任务字段对：pending / download / inputKey=glbKey / ownerId=作者",
+  Boolean(aj) && aj.status === "pending" && aj.stage === "download" && aj.inputKey === withKey.j?.glbKey && aj.ownerId === A.id,
+  aj ? `${aj.status}/${aj.stage}/${aj.inputKey}/${aj.ownerId}` : "无任务行");
+
 const guest = await call("GET", "/api/collections/mod_parts/records?perPage=100", {});
 ok("draft 游客不可见", guest.s === 200 && !(guest.j?.items || []).some((x) => x.id === rowId));
 const self = await call("GET", "/api/collections/mod_parts/records?perPage=100", as(tokA));
@@ -88,12 +114,15 @@ ok("⚠ glbKey 指他人前缀 → 400 拒绝", foreign.s === 400, "status=" + f
 const own = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokA), { glbKey: "mod-parts/" + A.id + "/ok.glb", status: "published" });
 ok("本人前缀内的键可写 + 可发布", own.s === 200, "status=" + own.s + " " + (own.j?.message || ""));
 ok("authorId 仍回滚（归属改不动）", own.j?.authorId === A.id);
+const patchJobs = await jobsOf(rowId);
+ok("PATCH 补键不追加入队（入队只认 create；补件走「重新上传一份」= 新行新任务）",
+  (patchJobs.j?.items || []).length === 0, "条数=" + (patchJobs.j?.items || []).length);
 const guest2 = await call("GET", "/api/collections/mod_parts/records?perPage=100", {});
 ok("published 后游客可见", (guest2.j?.items || []).some((x) => x.id === rowId));
 
 const jobTry = await call("POST", "/api/collections/upload_jobs/records", as(tokA),
   { partId: rowId, ownerId: A.id, status: "pending", inputKey: "mod-parts/" + A.id + "/x.glb" });
-ok("设计师不能自建任务（createRule=null）", jobTry.s === 403 || jobTry.s === 400, "status=" + jobTry.s);
+ok("设计师不能**直接**自建任务（createRule=null；入队只由服务端钩子做）", jobTry.s === 403 || jobTry.s === 400, "status=" + jobTry.s);
 const job = await call("POST", "/api/collections/upload_jobs/records", AH,
   { partId: rowId, ownerId: A.id, status: "pending", stage: "download", inputKey: "mod-parts/" + A.id + "/x.glb", originalBytes: 123 });
 ok("worker（超管）可建任务", job.s === 200, "status=" + job.s + " " + (job.j?.message || ""));
@@ -102,6 +131,18 @@ const jobsB = await call("GET", "/api/collections/upload_jobs/records?perPage=10
 ok("任务只进本人列表", (jobsA.j?.items || []).some((x) => x.id === job.j?.id) && !(jobsB.j?.items || []).some((x) => x.id === job.j?.id));
 const jobPatch = await call("PATCH", "/api/collections/upload_jobs/records/" + job.j?.id, as(tokA), { status: "succeeded" });
 ok("本人不能把任务改成 succeeded", jobPatch.s === 403 || jobPatch.s === 400 || jobPatch.s === 404, "status=" + jobPatch.s);
+
+/* ---------- M1-f：succeeded 回写产物键（钩子职责六，迁移 1794300800 新列） ---------- */
+const OUTKEY = "mod-parts/" + A.id + "/x.processed.v1.glb";
+const jobDone = await call("PATCH", "/api/collections/upload_jobs/records/" + job.j?.id, AH,
+  { status: "succeeded", outputKey: OUTKEY });
+ok("超管（worker 身份）可把任务改 succeeded", jobDone.s === 200, "status=" + jobDone.s);
+const partAfter = await call("GET", "/api/collections/mod_parts/records/" + rowId, AH);
+ok("⚠ 钩子职责六：succeeded 时 outputKey 回写父行 processedKey",
+  partAfter.j?.processedKey === OUTKEY, "processedKey=" + (partAfter.j?.processedKey ?? "(空)"));
+const guestSeeKey = await call("GET", "/api/collections/mod_parts/records/" + rowId, {});
+ok("processedKey 对游客可读（播放端含游客；键名本身不是凭据，匿名取字节仍 403）",
+  guestSeeKey.s === 200 && guestSeeKey.j?.processedKey === OUTKEY, "status=" + guestSeeKey.s);
 
 /* ---------- M1-e：mod_part_kits 父行归属（决策12 设计师自选适配机体） ---------- */
 const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });
@@ -123,17 +164,30 @@ ok("链接对游客可读（条目页要反显适配机体）", kitList.s === 20
 const delTheirs = await call("DELETE", "/api/collections/mod_part_kits/records/" + linkOwn.j?.id, as(tokB));
 ok("B 删不掉 A 的链接（父行归属）", [400, 403, 404].includes(delTheirs.s), "status=" + delTheirs.s);
 
-/* ---------- 清理 ---------- */
-await call("DELETE", "/api/collections/mod_part_kits/records/" + linkOwn.j?.id, AH);
+/* ---------- 清理 + B7 级联断言 ----------
+   刻意**不**手工删 linkOwn：让父行删除去级联，把清理动作本身变成断言。 */
 await call("DELETE", "/api/collections/kits/records/" + kit.j?.id, AH);
 await call("DELETE", "/api/collections/mod_parts/records/" + theirPart.j?.id, AH);
-await call("DELETE", "/api/collections/upload_jobs/records/" + job.j?.id, AH);
-await call("DELETE", "/api/collections/mod_parts/records/" + rowId, AH);
+// ⚠ 证人任务行（job，partId=rowId）在这里**不能先删**：下面 jobKept 断言的就是
+// "删父行不级联删任务"，先删证人等于断言空气；它的清理由末尾按 partId 精确循环做。
+const delPart = await call("DELETE", "/api/collections/mod_parts/records/" + rowId, AH);
+ok("删改件行 = 204", delPart.s === 204, "status=" + delPart.s);
+const linkLeft = await call("GET", "/api/collections/mod_part_kits/records?perPage=50&filter=" + encodeURIComponent(`partId="${rowId}"`), AH);
+ok("⚠ 适配机体链接被级联清掉（父行没了不留孤儿）", (linkLeft.j?.items || []).length === 0, "残留=" + (linkLeft.j?.items || []).length);
+const jobKept = await jobsOf(rowId);
+ok("任务行**保留**（PLAN §6「上传→发布转化率」的分母不可抹）", (jobKept.j?.items || []).length >= 1, "条数=" + (jobKept.j?.items || []).length);
+await call("DELETE", "/api/collections/mod_parts/records/" + withKey.j?.id, AH);
+// 任务行按 partId 精确清：钩子自动建的那些我手里没有 id，而**全表删会毁掉生产上的真任务行**
+for (const pid of [rowId, withKey.j?.id]) {
+  for (const r of ((await jobsOf(pid)).j?.items || [])) await call("DELETE", "/api/collections/upload_jobs/records/" + r.id, AH);
+}
 for (const u of [A, B]) await call("DELETE", "/api/collections/users/records/" + u.id, AH);
 const leftU = await call("GET", "/api/collections/users/records?perPage=50&filter=" + encodeURIComponent('email ~ "@probe.lemo.local"'), AH);
-const leftJ = await call("GET", "/api/collections/upload_jobs/records?perPage=50", AH);
-ok("探针账号与任务已清干净", (leftU.j?.items || []).length === 0 && (leftJ.j?.items || []).length === 0,
-  "账号剩 " + (leftU.j?.items || []).length + "，任务剩 " + (leftJ.j?.items || []).length);
+const leftP = await call("GET", "/api/collections/mod_parts/records?perPage=50&filter=" + encodeURIComponent(`title ~ "${TS}"`), AH);
+const leftJ = [...(((await jobsOf(rowId)).j?.items) || []), ...(((await jobsOf(withKey.j?.id)).j?.items) || [])];
+ok("探针数据清干净（账号 / 改件行 / 任务行）",
+  (leftU.j?.items || []).length === 0 && (leftP.j?.items || []).length === 0 && leftJ.length === 0,
+  `账号剩 ${(leftU.j?.items || []).length}，改件剩 ${(leftP.j?.items || []).length}，任务剩 ${leftJ.length}`);
 
 console.log(bad === 0 ? "\nALL GREEN" : "\nFAILURES=" + bad);
 process.exit(bad === 0 ? 0 : 1);

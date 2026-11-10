@@ -125,6 +125,26 @@ export interface StepResult<T = undefined> {
 
 const fail = <T,>(error: string): StepResult<T> => ({ ok: false, error });
 
+/** PocketBase 的拒绝形状有三类（400 create / 404 update·delete / 403 规则），
+ *  而 SDK 抛出来的 message 是英文（"Failed to update record."）——原样吐给用户
+ *  等于让用户读服务端日志。按 **statusCode** 分档给中文，不按 message 匹配：
+ *  PB 会给 BadRequestError 的文案自动补尾点（messages.pb.js:53 实证），字符串比对天生不稳。 */
+function pbErrorText(e: unknown, fallback: string): string {
+  const err = e as { statusCode?: number };
+  switch (err?.statusCode) {
+    case 401:
+      return "登录状态已失效，请重新登录";
+    case 403:
+      return "没有权限操作这条改件";
+    case 404:
+      return "这条改件不存在，或已经不是你名下（可能已被删除）";
+    case 400:
+      return "内容没通过校验（标题、授权方式或文件键其中一项不合规）";
+    default:
+      return fallback;
+  }
+}
+
 /** ① 索取直传票据（Bearer = 浏览器自己的 PB 会话；uid 由服务端向 PB 验真得出，不经客户端） */
 export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
@@ -151,11 +171,17 @@ export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket
 
 /** ② 浏览器直传 OSS（字节不过 VPS；Content-Type 必须与签发时同值，否则签名不匹配） */
 export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepResult> {
+  // 超时从**票据自己的到期时刻**推出来，不另拍一个数字：过期之后 OSS 必然回 403，
+  // 再等下去只是让用户对着转圈。+30s 宽限留给"已经在传、正在收尾"的那一段；
+  // 票据已过期（msLeft 为负）时下限 30s 兜住，不至于算出负超时。
+  const msLeft = ticket.expiresAt * 1000 - Date.now();
+  const timeoutMs = Math.max(30_000, msLeft + 30_000);
   try {
     const r = await fetch(ticket.uploadUrl, {
       method: "PUT",
       headers: { "Content-Type": ticket.contentType },
       body: file,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!r.ok) {
       const body = (await r.text().catch(() => "")).slice(0, 160);
@@ -163,8 +189,14 @@ export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepRe
       return fail(`上传被存储端拒绝（${r.status}${code ? " " + code : ""}）`);
     }
     return { ok: true };
-  } catch {
-    return fail("上传中断（网络或票据过期），请重试");
+  } catch (e) {
+    // AbortSignal.timeout 抛的是 name="TimeoutError" 的 DOMException，网络断是 TypeError
+    const timedOut = (e as { name?: string })?.name === "TimeoutError";
+    return fail(
+      timedOut
+        ? `上传超过 ${Math.round(timeoutMs / 60000)} 分钟没传完，已中止——换个网络环境或压缩后再试`
+        : "上传中断（网络或票据过期），请重试"
+    );
   }
 }
 
@@ -209,8 +241,7 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
     }
     return { ok: true, data: { id: row.id } };
   } catch (e) {
-    const err = e as { message?: string; statusCode?: number };
-    return fail(err?.message || `建草稿失败（${err?.statusCode ?? "?"}）`);
+    return fail(pbErrorText(e, "建草稿失败（后端没给出原因），请稍后再试"));
   }
 }
 
@@ -249,12 +280,12 @@ export async function listKitsForPicker(): Promise<Array<{ id: string; name: str
  *  （transport-oss），且"设计师撤稿后原始件留多久"是运营口径（M1-h 一并定），
  *  不在这里凭猜测先删——留着的后果只是桶里多一个没人引用的对象。 */
 export async function deleteModPart(partId: string): Promise<StepResult> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，删除没生效");
   try {
     await pb().collection("mod_parts").delete(partId);
     return { ok: true };
   } catch (e) {
-    const err = e as { message?: string };
-    return fail(err?.message || "删除没生效");
+    return fail(pbErrorText(e, "删除没生效，请稍后再试"));
   }
 }
 
@@ -286,11 +317,48 @@ export async function listMyModParts(): Promise<ModPart[]> {
 
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
 export async function setModPartStatus(partId: string, status: "draft" | "published"): Promise<StepResult> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
     await pb().collection("mod_parts").update(partId, { status });
     return { ok: true };
   } catch (e) {
-    const err = e as { message?: string };
-    return fail(err?.message || "状态没改成");
+    return fail(pbErrorText(e, "状态没改成，请稍后再试"));
+  }
+}
+
+/* ---------- M1-f 播放地址（详情页预览器消费） ----------
+ * 走自家 Next 路由而不是浏览器直连 PB 拼 URL：签名字节（OSS AK / CDN 鉴权 KEY）
+ * 只在服务端进程内（modDelivery.ts 头注），浏览器拿到的永远是成品限时 URL。
+ * Bearer 有就带（作者看自己的 draft），没有就是游客口径——可见性由 PB 规则判。 */
+export interface ModPlayLink {
+  url: string;
+  via: "cdn_auth" | "presigned";
+  expiresAt: number;
+  /** processed=加工件（DRACO），original=原始件；播放端按它决定要不要兜底重试 */
+  kind: "processed" | "original";
+}
+
+export async function fetchModPlayUrl(
+  partId: string,
+  prefer: "processed" | "original"
+): Promise<{ ok: true; link: ModPlayLink } | { ok: false; error: string }> {
+  const token = pb().authStore.token;
+  const qs = `?partId=${encodeURIComponent(partId)}&prefer=${prefer}`;
+  try {
+    const res = await fetch(`/api/mod-parts/play-url${qs}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const body = (await res.json().catch(() => null)) as
+      | ({ ok: true } & ModPlayLink)
+      | { ok: false; error?: string }
+      | null;
+    if (body && body.ok === true) {
+      const { ok, ...link } = body;
+      void ok;
+      return { ok: true, link };
+    }
+    return { ok: false, error: body?.error || "预览通道暂不可用" };
+  } catch {
+    return { ok: false, error: "预览通道暂不可用" };
   }
 }

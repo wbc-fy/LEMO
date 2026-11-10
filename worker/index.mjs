@@ -23,7 +23,9 @@ import { makeIO, processGlb, PIPELINE_VERSION } from "./process.mjs";
 import { makeOssTransport } from "./transport-oss.mjs";
 
 const IDLE_MS = 30_000;
-/** 与 src/lib/config.ts 的 modGlbConfig.maxBytes 同值（两处同步；签发先拦，这里是兜底） */
+/** 与 src/lib/config.ts 的 modGlbConfig.maxBytes 同值（两处同步）。
+ *  ⚠ 这里才是**真闸门**：签发侧校验的是客户端自报的 size，预签名 PUT 限制不了对象
+ *  实际大小，所以桶里可能躺着超限件——只能在取字节之前用 head 拦（见 runOnce）。 */
 const MAX_INPUT_BYTES = 32 * 1024 * 1024;
 
 const log = (obj) => console.log(JSON.stringify({ at: new Date().toISOString(), ...obj }));
@@ -36,8 +38,17 @@ export async function runOnce({ pb, transport, io }) {
   log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name });
   try {
     await pb.setStage(job.id, "download");
+    // **先问体积，再取字节**：MAX_INPUT_BYTES 的理由是内存账（常驻 68MB + 10.7× 输入），
+    // 而签发侧只校验客户端自报的 size——预签名 PUT 限制不了对象实际大小（见
+    // transport-oss.mjs head 的注释），所以桶里完全可能躺着一个远超上限的对象。
+    // 等字节进了内存再判就不是闸门而是事故：超限件先把工作集顶上去，
+    // 靠 mem_limit 把它 OOM 杀掉只是"崩得体面"，不是"拦得住"。
+    const head = await transport.head(job.inputKey);
+    if (head.size > MAX_INPUT_BYTES) {
+      throw new Error(`对象 ${Math.round(head.size / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB（下载前拦下，未占内存）`);
+    }
     const bytes = await transport.get(job.inputKey);
-    // 兜底闸门：任务行可由超管直造，签发侧的上限管不到它
+    // 兜底：transport 的 head 可能不可信（本地 transport 与真实字节同源，但多一道不吃亏）
     if (bytes.length > MAX_INPUT_BYTES) {
       throw new Error(`输入 ${Math.round(bytes.length / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB`);
     }
@@ -90,6 +101,8 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
     const r = await runOnce({ pb, transport, io });
     if (r) {
       done++;
+      idle = 0; // 干成一件就把"连续空轮"计数清零：否则有界自检（maxIdlePasses=N）
+      //          会在"跑了 N 件、其间累计空轮 N 次"时提前退出，把正常路径测成失败
       continue;
     }
     idle++;

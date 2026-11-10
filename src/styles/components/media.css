@@ -195,3 +195,30 @@ button.lm-stat::before {
   }
 }
 
+
+/* ---------- 改件 3D 在线预览（M1-f） ----------
+   容器固定 4:3：Canvas 自己撑满，尺度差异由 FitToView 摆相机吸收，
+   不让模型宽高牵着页面布局跳。touch-action: none 交给 OrbitControls 管手势。 */
+.lm-modviewer {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  overflow: hidden;
+}
+.lm-modviewer canvas {
+  display: block;
+  touch-action: none;
+}
+.lm-modviewer__hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--lemo-space-4);
+  text-align: center;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  pointer-events: none;
+}

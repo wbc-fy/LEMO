@@ -1,0 +1,75 @@
+/**
+ * ============================================================
+ * 乐模 LEMO —— 改件播放地址解析（M1-f）
+ *   GET /api/mod-parts/play-url?partId=…&prefer=processed|original
+ * ============================================================
+ * 职责只有一件：**在规则允许的前提下，告诉浏览器"这个改件该播哪个对象、从哪条腿取"**。
+ * 字节不过本路由（CDN/ OSS 直取），本路由也不写库。
+ *
+ * 可见性交给 PocketBase 规则判，不在这里复刻一份：
+ *   把调用方的 Bearer 原样转交给 PB 的 records/:id（与 upload-ticket 转交验真同款
+ *   思路，只是这里连"读"也一并委托）——游客只拿得到 published，作者能看自己的
+ *   draft，超管全见。**规则改了这里不用改**，双真相源漂移为零。
+ *
+ * 播哪个键：processedKey（钩子在 upload_jobs succeeded 时回写，迁移 1794300800）
+ *   优先，空则回落原始件 glbKey；prefer=original 是播放端"加工件加载失败"的
+ *   兜底重试口（DRACO 解码器起不来等场景），不是给用户挑画质用的。
+ *
+ * 降级面（四档可区分，绝不伪装成用户过错，与 upload-ticket 同纪律）：
+ *   400 = 缺 partId；401 = 登录失效（PB 原样回的）；404 = 不可见或没有可播文件；
+ *   503 = 后端不可达 / 播放通道未配置（两条腿都缺凭据）。
+ */
+import { NextResponse } from "next/server";
+
+import { apiConfig } from "@/lib/config";
+import { resolveModGlbUrl } from "@/lib/modDelivery";
+
+/** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
+function pbBase(): string {
+  return process.env.LEMO_PB_SERVER_URL ?? apiConfig.pbUrl;
+}
+
+export async function GET(req: Request) {
+  const sp = new URL(req.url).searchParams;
+  const partId = (sp.get("partId") ?? "").trim();
+  const prefer = sp.get("prefer") === "original" ? "original" : "processed";
+  if (!partId) {
+    return NextResponse.json({ ok: false, error: "缺少 partId" }, { status: 400 });
+  }
+
+  const auth = req.headers.get("authorization");
+  let res: Response;
+  try {
+    res = await fetch(`${pbBase()}/api/collections/mod_parts/records/${encodeURIComponent(partId)}`, {
+      headers: auth ? { authorization: auth } : {},
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return NextResponse.json({ ok: false, error: "后端暂不可达，稍后再试" }, { status: 503 });
+  }
+  if (res.status === 401) {
+    return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
+  }
+  if (!res.ok) {
+    return NextResponse.json({ ok: false, error: "改件不存在或不可见" }, { status: 404 });
+  }
+
+  const row = (await res.json().catch(() => null)) as { glbKey?: string; processedKey?: string } | null;
+  const glbKey = row?.glbKey ?? "";
+  const processedKey = row?.processedKey ?? "";
+  const key = prefer === "original" ? glbKey : processedKey || glbKey;
+  if (!key) {
+    return NextResponse.json({ ok: false, error: "该改件还没有可播放的文件" }, { status: 404 });
+  }
+
+  const link = resolveModGlbUrl(key);
+  if (!link) {
+    return NextResponse.json(
+      { ok: false, error: "播放通道未配置（桶凭据缺失），请联系管理员" },
+      { status: 503 }
+    );
+  }
+
+  const kind: "processed" | "original" = processedKey && key === processedKey ? "processed" : "original";
+  return NextResponse.json({ ok: true, kind, ...link });
+}

@@ -171,6 +171,12 @@ services:
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
       OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
       OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
+      # M1-f 播放链路开关：LEMO_MOD_DELIVERY=cdn_auth 走 mods 域 Type A 鉴权签名，
+      # 其余值走 presigned；选 cdn_auth 但下面两键缺失 = 自动回落 presigned（modDelivery.ts）。
+      # CDN_MODS_AUTH_KEY 是 URL 鉴权 Type A 主 KEY，服务端专属，绝不进 NEXT_PUBLIC_*。
+      LEMO_MOD_DELIVERY: ${LEMO_MOD_DELIVERY:-}
+      CDN_MODS_BASE: ${CDN_MODS_BASE:-}
+      CDN_MODS_AUTH_KEY: ${CDN_MODS_AUTH_KEY:-}
     depends_on:
       pocketbase:
         condition: service_healthy

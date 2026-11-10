@@ -288,6 +288,23 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：Node 的 stdout 接管道/文件时是**全缓冲**（非 TTY），`console.log` 攒到进程退出才一次性写；0% CPU 只是 `setTimeout` 睡眠期的正常形态
 - **对策**：长验证脚本**不要接 `| tail`**，直接 `> 文件 2>&1` 后台跑再 `cat` 文件；判活看"输出文件是否增长"而不是 CPU；被自动转后台时**先等任务通知**，别凭 0% CPU 就杀（会误杀已完成/即将完成的活）
 
+### 2.35 本地栈永远走不到"未登录"支路：`isLocalBackend()=true` 会演示自动登录（2026-11-07 M1 审查实证）
+- **症状**：清了 localStorage、重载，`/me/parts` 仍显示已登录态；以为新写的登录闸门失效，其实是 `ensureSession()` 在首访无身份时自动登录演示账号（pocketbase.ts:158，`isLocalBackend()` 门控）
+- **根因**：`isLocalBackend()` 只按 `NEXT_PUBLIC_POCKETBASE_URL` 的**主机名字符串**判（127.0.0.1/localhost/::1），本地栈恒真 ⇒ 匿名支路在本机不可达，而它恰恰是生产上每个新访客的第一眼
+- **对策**：要看匿名画面，用非本地主机名重建一次：`NEXT_PUBLIC_POCKETBASE_URL=http://<LAN IP>:8090 npm run build` + PB 改绑 `--http=0.0.0.0:8090`（直连 LAN IP 实测 200，CORS 无碍）；验完**删 .next 重建恢复**（见 2.37）。生产形态的登录/已登录支路仍用默认构建验，别拿合成构建的结论顶替
+
+### 2.36 数"发了几次请求"必须按 method 过滤：PB 带 Authorization 会先发 CORS 预检（2026-11-07 实证）
+- **症状**：修掉重复拉取后网络计数仍是 2，一度以为修复无效；实际是 `Network.requestWillBeSent` 把 **OPTIONS 预检**也算一条——带 `Authorization` 头的跨源请求一次逻辑 fetch = 两条事件
+- **对策**：计数断言一律 `m.params.request.method === "GET"` 过滤；同族坑：`Object.keys(localStorage)` 在 Edge 里返回 `[]`（键不在 own 属性上），判空用 `localStorage.length`
+
+### 2.37 换过 `NEXT_PUBLIC_*` 重建后，`.next` 里旧哈希 chunk 仍在盘上（2026-11-07 实证）
+- **症状**：恢复默认构建后 `grep -rl "<旧值>" .next` 仍命中，误判"构建没恢复"；Next 只写新哈希文件、不清理旧的，webpack cache 里也留着
+- **对策**：换过构建期内联值后一律 `rm -rf .next` 再 build（与 §1.5 的 dev×build 互污同族：.next 是不可信共享态）；判据用**服务出来的页面**（或 `isLocalBackend()` 行为）而不是盘上 grep
+
+### 2.38 CDP 截图脚本两条归属判据（2026-11-10 实证）
+- **ws 端点要连页面级 target**：`/json/version` 给的是**浏览器级** ws，对它发 `Page.navigate`/`captureScreenshot` 全部石沉大海（症状 = 命令响应 undefined、截图报 Cannot read 'data'，极易误诊成"页面没开"）；正确做法是 `/json/list` 里 `type==="page"` 那条的 `webSocketDebuggerUrl`
+- **控制台异常先按 `exceptionDetails.url` 归属再定罪**：headless Edge 也会带扩展，`chrome-extension://…/content-all.js` 抛的 `Uncaught (in promise)` 是环境噪音不是本仓缺陷；不看 url 就会去修一个不存在的 bug（与 §2 假阴性清单同族：归因错和漏报一样坏）
+
 
 
 
@@ -456,6 +473,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
    - **同 (事件, 集合tag) 全局仅第一个注册生效**：第二个静默失效、零日志（counters 与 notifier 同时注册 CreateSuccess×user_interactions → 点赞通知从未触发）。对策：pb_hooks 按"事件源"组织文件（一集合的事件只在一个文件注册），新增前先 grep 全部钩子文件查冲突
    - **改钩子必须手动重启 serve**：普通 serve 对文件变更只打日志 "please restart the app manually"（--dev 才自动重载）；serve 启动后才新建的 pb_hooks 目录整个不被加载（路由 404、钩子不触发、无任何报错）。对策：动完钩子 TaskStop→netstat 复查→重启
    - **handler 必须 `e.next()` 续链**（致命·静默，批次4 唯一 CDP 失败真凶）：`RecordEvent extends hook.Event`，`next()` 语义="调用链上下一个 handler"（types.d.ts L20311）；PocketBase 核心的 realtime 广播 handler 就挂在**同一条 `onRecord*Success` 链的后续位置**。JSVM handler 不调 `e.next()`（含任意早退 `return` 分支）→ 链在此截断 → **该集合的 CREATE/DELETE 事件永不广播**，realtime 订阅端收不到、零报错零日志。误诊陷阱：现象酷似"注册了 create 钩子就抑制本集合广播"——实测有钩子的 comments/follows/user_interactions create 全部收不到，无钩子的 posts 正常，钩子内 `app.save(别的集合)` 也正常广播（那是另一条链），一度被当成 PB 的固有行为。**对策**：每个 handler 结尾统一 `finally { e.next() }`（JS 语义保证 finally 在 return 生效前必执行，覆盖所有早退路径）；实证修复前 comments create 零广播、修复后 2/2 收到（CDP 27/27）。
+   - **「建 A 行必须伴随 B 行」的副作用落 After 系钩子，不落 Request 系**（2026-11-07 M1 审查实证）：Request 系在主写入失败/被回滚时也照样跑过，会留下指向不存在父行的孤儿行；`AfterSuccess` 才保证"行真的入库了"。写受限集合（如 `upload_jobs` 的 createRule=null）用 `e.app.save(new Record(...))` 直写绕开 API 规则（lifecycle.pb.js:50 写 notifications 的先例），**不必为它开规则豁免**。副作用失败只记日志不上抛：主写入已成功，入队失败的人工补任务即可，绝不能让用户的投稿凭空消失。反例同批：删父行级联清从属链接行走 `AfterDeleteSuccess`，但**审计/指标类从属行刻意不删**（upload_jobs 是转化率分母）。
 9. **JSVM Record/规则细节**（别凭记忆，types.d.ts 为准；探针脚本一次性验证最省时）：
    - `record.getNumber` **不存在**（那是 SDK 方法名）→ `getInt/getFloat`；症状 `TypeError: Object has no member`
    - `record.get("json列")` 返回**字节数组**（stringify 得 `[123,34,...]`），直接 set 给另一 json 列会存坏形状 → 用 `record.publicExport()`（返回 dict）取干净对象搬运
@@ -635,7 +653,7 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 | guard.pb.js | Create/Update Request × users | 批次7 特权字段守卫（改值续行静默回滚）；批次10 三职责——特权守卫之外 +handle 纳入 update 回滚集（D4 不可改，除超管外**含管理员**一律回滚）+name/bio 敏感词**改值才查**（超管/isAdmin 豁免，存量违规词不阻塞无关编辑；头注释「无拒绝分支」已改写为有一个拒绝分支） |
 | messages.pb.js | routerAdd ×3：POST /api/lemo/messages/read、POST /api/lemo/messages/hide、GET /api/lemo/admin/message-context | 批次12 私信三数据路由（updateRule=null 的受限写全走服务端按 e.auth 角色结构性保证）：read 结构性只动"我是接收方"的行；hide 单侧软删、isAdmin/超管双端软删留审计痕；admin 读私信**必须存在关联举报行**=审计闸门 404，操作员不能凭权窥私 |
 | lifecycle.pb.js | Update AfterSuccess × posts + cron removed_posts_purge(41 3) | 帖子生命周期（迁移 1793132800 配套，2026-10-23）：状态转移通知作者（kind="system"，legacyId=`srv_<行id>_<时间戳>`）；回收站 30 天到期硬删（removedAt 不可解析跳过不删） |
-| modparts.pb.js | Create/Update Request × mod_parts | M1-b（迁移 1793770001 配套，2026-11-04）**authorId 的服务端真相**：createRule 放宽成「任意登录用户」后，authorId 只是客户端可自带的 text 字段——**规则只决定谁能写，不决定他声称自己是谁**，缺这层等于开放冒名投稿。create 非超管一律盖成 `@request.auth.id`；update 非超管一律回滚成 `original()` 值（改值续行不报错，与 guard handle 同款：连 isAdmin 也回滚，超管是唯一身份重建逃生口）。无拒绝分支，恒 finally next。待 M1-c 补第二条职责：glbKey 必须落在申请人自己的 OSS 前缀下 |
+| modparts.pb.js | Create/Update Request × mod_parts；Create/Update/Delete Request × mod_part_kits；**Create/Delete AfterSuccess × mod_parts** | M1-b（迁移 1793770001 配套，2026-11-04）**authorId 的服务端真相**：createRule 放宽成「任意登录用户」后，authorId 只是客户端可自带的 text 字段——**规则只决定谁能写，不决定他声称自己是谁**，缺这层等于开放冒名投稿。create 非超管一律盖成 `@request.auth.id`；update 非超管一律回滚成 `original()` 值（改值续行不报错，与 guard handle 同款：连 isAdmin 也回滚，超管是唯一身份重建逃生口）。M1-c **glbKey 前缀守卫**：非超管的键必须落在 `mod-parts/<本人uid>/` 下，越界 400 拒绝（拒绝分支 throw 不 next=§八.20 例外；前缀字面量与 config.ts `modGlbConfig.keyPrefix` 两处同步）。M1-e **mod_part_kits 父行归属**：该表无 authorId，create/update/delete 一律查 partId 指向的 mod_parts 是否归本人（update 新旧两个 partId 都查）。**M1 审查（2026-11-07）+两条 After 系**：① **建行即入队**——`upload_jobs.createRule=null` 意味着浏览器建不了任务行、worker 只 PATCH 不 CREATE，没人入队整条加工链就是死的；落点 `onRecordAfterCreateSuccess` 用 `e.app.save` 直写绕规则（lifecycle.pb.js:50 先例），只给「mod-parts/ 前缀 + 有主」的键入队；② **删行级联清 mod_part_kits 但保留 upload_jobs**（后者是 PLAN §6 转化率分母，删父行抹掉"传了又撤稿"这段供给数据）。Request 系无拒绝分支恒 finally next；After 系失败只记日志不上抛（主写入已成功，副作用失败不能让用户的内容凭空消失） |
 
 （Request 系钩子的拒绝分支 throw 不 next=铁律④唯一例外，§八.20；终端路由 handler return e.json 无需 next。）
 

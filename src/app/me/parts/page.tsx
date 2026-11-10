@@ -10,11 +10,14 @@
  * 1. **状态说人话**：draft=还没发布、published=已上架、hidden=平台已下架（后者是运营处置，
  *    不是我自己改的，措辞不能含糊成"失败了"）。
  * 2. **发布/撤回就地做**，走 setModPartStatus；服务端 updateRule 二次把关（非本人 404）。
+ *    删除是**不可逆**的，一律 window.confirm 二次确认（全仓 7 处既有惯例，/me/drafts 同款文案）。
  * 3. **没做的事当场说**：效果图补传与适配机体编辑这版没接（要配 MultiPhotoPicker 的
  *    编辑期状态机 + applyPhotoEdit 的封面语义，改件没有"封面"概念），页尾留一句诚实指引，
  *    不摆一个点了没反应的按钮。
  *
  * 未登录：列表为空 + 明确提示去登录（不演"你还没有投稿"，那是把鉴权失败说成空数据）。
+ * featureFlags.modPartsUpload=false：列表与发布/撤回照旧（开关只管"能不能传新文件"），
+ * 只有两个"去上传"入口消失——否则开关的承诺（config.ts："上传表单不再出现"）只兑了一半。
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -24,7 +27,7 @@ import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { deleteModPart, listMyModParts, setModPartStatus } from "@/lib/api/modparts";
 import { persistedUserId } from "@/lib/pocketbase";
-import { modPartLicenseMeta } from "@/lib/config";
+import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
@@ -33,6 +36,10 @@ const STATUS_LABEL: Record<string, string> = {
   published: "已上架",
   hidden: "平台已下架",
 };
+
+/** 开关只管"能不能传新文件"，不管"能不能看旧的"（config.ts 的分层口径）：
+ *  关掉时列表照旧可读、发布/撤回照旧可用，只有两个"去上传"的入口消失。 */
+const uploadOpen = featureFlags.modPartsUpload;
 
 export default function MyPartsPage() {
   const router = useRouter();
@@ -44,50 +51,66 @@ export default function MyPartsPage() {
    *  实测症状＝已登录仍显示「请先登录」。用 persistedUserId()（直读 localStorage，
    *  首挂载就有值，pocketbase.ts:237 注释正是这条差别）。 */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
-  const [busyId, setBusyId] = useState("");
+  /** 值形如 "act:<id>" / "del:<id>"——同一行上「发布」与「删除」是两个动作，
+   *  只用 id 当忙碌键会让点删除时发布按钮也一起转圈。 */
+  const [busyKey, setBusyKey] = useState("");
 
   useEffect(() => {
-    const me = persistedUserId();
-    setLoggedIn(Boolean(me));
-    if (me) listMyModParts().then(setRows);
+    setLoggedIn(Boolean(persistedUserId()));
   }, []);
 
+  /* 只有这一处拉列表。⚠ 别在挂载 effect 里再拉一次：setLoggedIn(true) 必然触发
+     本 effect，两处都拉 = 每次进页两遍请求，且两次响应无顺序保证（后到的覆盖先到的）。 */
   useEffect(() => {
     if (loggedIn) listMyModParts().then(setRows);
   }, [loggedIn]);
 
   const act = async (id: string, next: "draft" | "published", label: string) => {
-    setBusyId(id);
+    setBusyKey("act:" + id);
     const r = await setModPartStatus(id, next);
-    setBusyId("");
+    setBusyKey("");
     if (!r.ok) return toast(r.error || `${label}没生效`);
     setRows((prev) => (prev ?? []).map((p) => (p.id === id ? { ...p, status: next } : p)));
     toast(next === "published" ? "已上架，现在所有人都能看到了" : "已撤回为草稿");
   };
 
-  const remove = async (id: string) => {
-    setBusyId(id);
+  const remove = async (id: string, title: string) => {
+    // 不可逆操作一律二次确认，文案与 /me/drafts 删除稿件同款（全仓 7 处既有惯例）
+    if (!window.confirm(`确定删除「${title}」吗？删除后不可恢复。`)) return;
+    setBusyKey("del:" + id);
     const r = await deleteModPart(id);
-    setBusyId("");
+    setBusyKey("");
     if (!r.ok) return toast(r.error || "没删掉");
     setRows((prev) => (prev ?? []).filter((p) => p.id !== id));
-    toast("已删除（存储里的文件稍后统一清理）");
+    toast("已删除");
   };
 
   return (
     <div className="lm-page lm-col">
       <TopBar title="我的投稿" showBack>
-        <Button size="sm" onClick={() => router.push("/publish/mod-part")}>
-          上传新改件
-        </Button>
+        {uploadOpen ? (
+          <Button size="sm" onClick={() => router.push("/publish/mod-part")}>
+            上传新改件
+          </Button>
+        ) : null}
       </TopBar>
 
       {loggedIn === null || (loggedIn && rows === null) ? (
         <p className="lm-meta">正在读取…</p>
       ) : !loggedIn ? (
-        <EmptyState text="登录后才能看到自己的投稿。" />
+        <EmptyState
+          text="登录后才能看到自己的投稿。"
+          action={<Button size="sm" variant="primary" onClick={() => router.push("/login")}>去登录</Button>}
+        />
       ) : !rows?.length ? (
-        <EmptyState text="还没有投稿。上传一个 .glb 就会出现在这里；提交后先存为草稿，你确认过再上架。" action={<Button size="sm" onClick={() => router.push("/publish/mod-part")}>上传改件</Button>} />
+        <EmptyState
+          text={
+            uploadOpen
+              ? "还没有投稿。上传一个 .glb 就会出现在这里；提交后先存为草稿，你确认过再上架。"
+              : "还没有投稿，且上传通道当前没有开放。"
+          }
+          action={uploadOpen ? <Button size="sm" onClick={() => router.push("/publish/mod-part")}>上传改件</Button> : undefined}
+        />
       ) : (
         <div className="lm-col">
           {(rows ?? []).map((p) => {
@@ -102,11 +125,11 @@ export default function MyPartsPage() {
                 </p>
                 <div className="lm-row">
                   {status === "draft" ? (
-                    <Button size="sm" variant="primary" loading={busyId === p.id} onClick={() => act(p.id, "published", "上架")}>
+                    <Button size="sm" variant="primary" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "published", "上架")}>
                       发布上架
                     </Button>
                   ) : status === "published" ? (
-                    <Button size="sm" variant="soft" loading={busyId === p.id} onClick={() => act(p.id, "draft", "撤回")}>
+                    <Button size="sm" variant="soft" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "draft", "撤回")}>
                       撤回为草稿
                     </Button>
                   ) : null}
@@ -115,7 +138,7 @@ export default function MyPartsPage() {
                       看条目页
                     </Button>
                   ) : null}
-                  <Button size="sm" variant="secondary" loading={busyId === p.id} onClick={() => remove(p.id)}>
+                  <Button size="sm" variant="secondary" loading={busyKey === "del:" + p.id} onClick={() => remove(p.id, p.title)}>
                     删除
                   </Button>
                 </div>

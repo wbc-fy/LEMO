@@ -1,5 +1,33 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-10 · M1-f 控制台侧 + 回写钩子）—— mods.lemo67.com 私有桶 CDN 闭环，cdn_auth 定案
+
+> 王睿按判定表在控制台逐项配置，验收探针由我跑（脚本在 %TEMP%、跑完即删；凭据与 URL query 全程未打印）。**cdn_auth 定案**：它胜过 presigned 的唯一理由——跨用户可缓存——被探针实证成立。代码留 `LEMO_MOD_DELIVERY=cdn_auth|presigned` 切换口，接线完成前默认 presigned。
+
+- **控制台配置清单**：加速域名 `mods.lemo67.com`（大文件下载 / 源站 OSS 域名 `lemo-mods-hb2` / 回源端口 443 + 回源协议 HTTPS）；CNAME + 免费 DV 证书；**私有 Bucket 回源授权 = 同账号回源**（STS 自动轮转、仅只读授权、不新增永久凭据）；URL 鉴权 Type A（主 KEY 32 位、有效时间 3600s 与 `readExpiresSec` 对齐、备 KEY 留空）；缓存过期 `/` 目录 1 个月；修改出站响应头 `Access-Control-Allow-Origin: *`。**参数过滤刻意不配**：控制台文档写明鉴权通过后 CDN 去掉鉴权参数、用原始 URL 生成缓存键——跨用户共享缓存是 URL 鉴权原生行为。
+- **探针三连实测**：匿名 GET 403；签名 GET 200 且头块含 `x-oss-cdn-auth: success`（=回源授权在干活）与 `access-control-allow-origin: *`（全貌核对）；换 `auth_key` 再 GET **首试即 `HIT TCP_MEM_HIT`**（=跨用户缓存成立，`x-swift-cachetime: 2592000` 佐证缓存规则生效）。探针对象用完 DELETE（204）。
+- **两处误判如实纠**：① 曾把匿名 403 判成"E 在拦人"，实际当时 URL 鉴权未设置，403 来自私有桶拒匿名回源；② 探针脚本初版把 Unix 时间戳写进 OSS V1 Authorization 签名串、却发 HTTP Date 头 → 必 403 SignatureDoesNotMatch，改成两处同一 Date 串。H 首跑也缺（头块全貌无 ACAO）→ 复核配置重跑绿。
+- **list 403 不是故障**：RAM 策略刻意不给 ListObjects（M1-c 定案），业务链路从不列桶。
+- **代码侧第一半**：迁移 `1794300800` 给 mod_parts 加 `processedKey`（text 选填）；`modparts.pb.js` 职责六 `onRecordAfterUpdateSuccess×upload_jobs`：任务 succeeded 时把 outputKey 盖到父行 processedKey（游客读不到任务行、web 容器无超管凭据，回写只能在钩子；worker 业务行写权仍为零）。
+- **代码侧第二半**：`src/lib/modDelivery.ts`（Type A 签名器 + 开关回落矩阵：cdn_auth 缺凭据自动落回 presigned）+ `/api/mod-parts/play-url` 路由（可见性**委托 PB 规则**：Bearer 原样转交 records/:id，规则改了路由不用改；降级四档 400/401/404/503 可区分）+ `ModPartViewer`（手动 GLTFLoader 换显式 onError 出口——Suspense 只接挂起不接失败；DRACO 解码器自托管 `/draco/`，drei 默认 gstatic 国内不可达；加工件加载失败自动回落原始件再试一次）+ 条目页接线 + media.css `.lm-modviewer`；compose web 透传三键 + `.env.example` 占位符。
+- **验证**：tsc 0 错；163/163（+14：签名冻结向量与开关矩阵 8、职责六钩子 6）；verify-m1 **19/19**（新增职责六三连；修我自己一处断言顺序 bug——清理先删了证人任务行再断言"任务行保留"）；真浏览器两端截图：加工件（DRACO）在 390/1200 均满框渲染、坏 processedKey 行**实测自动回落原始件**；唯一控制台异常经 url 归属为 Edge 扩展 content script（环境噪音，LESSONS §2.38）。种子全清：两改件行/两任务行/探针用户/桶内五对象，探针用户剩 0。
+- **债登记**：mods 域免费证书同 3 个月（2026-11-10 签发，约 2027-02 初到期），并入 TODO §6 与 assets 域一起续。
+
+## 待发版（2026-11-07 · M1 审查收口）—— 全量自审 19 项：接通入队、真体积闸门、规则前置、两端画面验过
+
+> 起因是王睿令「现在重新审查一下新业务的所有代码改动」。审查按鲁棒性/模块化/可读性 + 红线 + 项目规则三面全读（4 迁移、钩子、oss.ts、签发路由、写路径、worker 六文件、两页面、compose/deploy 差异），出 19 项缺陷清单；本批修掉其中可修的 17 项，2 项归他拍板（见下「未修」）。**修完不是"看过没问题"，是每条都配了会红的闸门**：新增 21 条测试（128→149）、verify-m1 加 8 条断言、两条关键闸门做了变异自证（把实现改坏 → 测试当场红）。
+
+- **A1 接通入队（最重的一条）**：此前**没有任何代码建 `upload_jobs` 行**——它的 createRule=null（仅超管），浏览器建不了，worker 只 PATCH 不 CREATE ⇒ 设计师传完文件后 worker 永远空转、M1-f 无产物可播，整条加工链在生产上是死的。落点 = `modparts.pb.js` 新增 `onRecordAfterCreateSuccess`：`e.app.save(new Record(upload_jobs))` 直写绕开规则（lifecycle.pb.js:50 写 notifications 同款权限路径，本仓既有先例），只给「`mod-parts/` 前缀 + 有主」的键入队（运营/种子行的 `lm01/parts.glb` 不在业务桶里，入队只会造注定 failed 的任务）。真库实测 16/16（本地 `backend/pb_data`）：建行即一条 pending 任务、字段全对、无键/异前缀不入队。
+- **A2 真体积闸门**：签发侧校验的只是客户端**自报**的 size，而预签名 PUT 限制不了对象实际大小（V1 签名串不含 Content-Length，`x-oss-content-length-range` 只对 PostObject 有效）⇒ 桶里可能躺着远超 32MB 的对象。worker 新增 `transport.head()`（OSS 签 HEAD / 本地 statSync），**先问体积再取字节**；`tests/worker/pipeline-gate.test.ts` 断言"超限时 `get` 一次都没被调用"，并做了变异自证。
+- **B1 规则补 `@request.auth.id != ''` 前置**（迁移 `1793770004`，幂等）：LESSONS §八:462 记过的坑——单写 `authorId = @request.auth.id` 对匿名解析成空串普通过滤而非 403。当前打不穿（authorId required:true，API 建不出空值行），所以是纪律收口不是补活漏洞；前置只加在"本人"那一支，**不动** `status = "published"` 那一支（否则游客整表 403，M0 目录当场死）——这条用真库游客探针验过：加前置后游客 list 仍 200 且看得到 published 行。
+- **A3/A5/A6/B2 前端四处**：`/me/parts` 删除补 `window.confirm`（全仓 7 处不可逆操作的既有惯例，此前单击即删）；提交成功改跳 `/me/parts`（此前跳 `/build`，与"缺的部分回我的投稿补"三处文案矛盾）；`/publish/mod-part` 未登录不给表单（此前匿名能填完 30MB 表单才在提交时吃 401）；`/me/parts` 删掉重复拉取（每次进页两遍列表请求 → 一遍，网络计数实测）。
+- **A4 开关承诺兑现**：`featureFlags.modPartsUpload` 此前只有签发路由一处消费，config 注释却承诺"上传表单不再出现"。现在两个页面都判它：关掉 = 表单与两个"去上传"入口消失，列表与发布/撤回照旧（开关只管"能不能传新文件"）。
+- **B7 级联清理（带一处刻意不删）**：删改件行级联清 `mod_part_kits`（父行没了链接行就是永久孤儿）；**`upload_jobs` 刻意保留**——它是 PLAN §6「上传→发布转化率」的分母真相源，删父行就抹掉"传了又撤稿"这段供给数据。桶里的对象也不删（撤稿后留多久是运营口径，归 M1-h）。
+- **其余**：`putGlbToOss` 超时从票据到期时刻推出（不另拍数字，过期后 OSS 必 403，再等只是让用户看转圈）；写路径错误按 statusCode 分档给中文（PB 原文是英文，且会给 BadRequestError 自动补尾点，不能按文案匹配）；`modPartRowSchema` 两个枚举补 `.catch` 兜到**最保守档**（license→online、status→draft，防将来加枚举值忘同步导致整行静默消失）；`mainLoop` 的 idle 计数随成功复位（否则有界自检提前退出）；transport-local 读写两侧各自夹沙箱（此前 put 不校验越界）；三份注释与代码漂移修正（process.mjs 头注列了并不存在的 simplify、putExpiresSec 注释还写着 100MB、transport-oss 恒真条件）。
+- **C5 两份 V1 签名实现的一致性闸门**：`src/lib/oss.ts` 与 `worker/transport-oss.mjs` 是有意分叉（worker 独立镜像不装 Next 依赖），"两处一起改"此前只靠注释纪律；新增 `tests/worker/oss-signature.test.ts` 4 条，冻结时钟比对签名字面量，变异自证会红。
+- **未修（归王睿拍板，明写不装）**：① **费用面配额**——登录用户可无限索取票据、无限往自己前缀 PUT（预签名 PUT 无大小闸、路由无频控），桶里字节数没有上限；这是产品口径（每人几件/几 GB），我不拍数字。② **`modGlbConfig.readExpiresSec` 保留**——全仓零消费，本仓先例是删死配置，但 M1-f 下一步就消费它，删了再加重来一遍。
+- **验证**：`tsc --noEmit` 0 错；`npm test` 149/149（+21）；worker e2e-local 12 断言全绿（4.35MB→0.64MB / 234 网格 / rss 142MB）；真库探针 16/16（本地 `backend/pb_data`，点名不混库）；构建通过；**两端画面亲眼看**：未登录闸门两页 ×390/1200（LAN-IP 重建一次才拍得到——本地栈 `isLocalBackend()=true` 会演示自动登录，匿名支路在本机永远走不到）、已登录表单与列表 ×390/1200。截图在 `%TEMP%\lemo-m1fix-shots\` 与 `%TEMP%\lemo-m1fix-login\`。
+
 ## 待发版（2026-11-04 · M1-a/M1-b）—— 改件自助通道开闸：任务表 + 写权限 + 服务端身份守卫
 
 > 王睿令「设计师入驻要等功能完善后」→ 入驻后置、M1 直接开工（PLAN §5）。本批只做 M1 的**后端地基**：谁能写、写到哪张表、身份由谁说了算。上传通道（presign）与 worker 在下一批。

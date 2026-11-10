@@ -30,7 +30,12 @@
  *   onRecordCreateRequest 现占 users（guard）+ posts/comments/private_messages（moderation）；
  *   onRecordUpdateRequest 同上。两者均无 mod_parts/mod_part_kits → 本文件是全仓唯一注册方。
  *   onRecordDeleteRequest 本文件是**全仓第一个**（此前三个钩子文件都只占 Create/Update/After 系）。
- *   顶层不定义任何函数：§八.8 实证 handler 内会 ReferenceError，判定逻辑一律内联。
+ *   onRecordAfterCreateSuccess 现占 user_interactions（interactions）+ comments/follows（notifier）；
+ *   onRecordAfterDeleteSuccess 现占 user_interactions + comments/follows。均无 mod_parts →
+ *   职责四/五的两个 After 注册同样不与任何文件抢单。
+ *   onRecordAfterUpdateSuccess 现占 posts（lifecycle）；无 upload_jobs → 职责六不抢单。
+ *   顶层不定义任何函数、也不定义任何常量：§八.8 实证 handler 内会 ReferenceError
+ *   （顶层 const 同罪，lifecycle.pb.js:73 生产日志实证），判定逻辑与字面量一律内联。
  *
  * 铁律：改本文件必须重启 serve 才生效（①）；handler 自包含内联，顶层函数在 handler
  *   内 ReferenceError（§八.8）；放行分支恒 e.next()（④），否则核心 realtime 广播被截断。
@@ -145,4 +150,117 @@ onRecordDeleteRequest(
     e.next();
   },
   "mod_part_kits"
+);
+
+/* ============================================================
+ * 职责四（M1-e 收口）：**建改件行 = 给加工队列入队**
+ *   没有这一段，整条加工链在生产上永远不会被触发：upload_jobs 的 createRule 是
+ *   null（仅超管），浏览器建不了任务行，而 worker 只 PATCH 不 CREATE——设计师传完
+ *   文件、建了草稿，桶里躺着对象、库里躺着 glbKey，**没有任何一行任务**，worker
+ *   空转，M1-f 也就没有 .processed 产物可播。
+ *   为什么落在钩子而不是 Next 路由：web 容器没有超管凭据（只有 worker 有），
+ *   而 e.app.save 直写**不走 API 规则链**，天生绕开 createRule=null——
+ *   与 lifecycle.pb.js:50 写 notifications 同款权限路径（本仓既有先例）。
+ *   为什么是 AfterCreateSuccess 而不是 Request：入队是"行已经真的建出来了"之后
+ *   的副作用，放在 Request 里会在建行失败时留下一条指向不存在改件的任务。
+ *   失败只记日志不上抛：改件行已入库，加工可以人工补任务，不能因为入队失败
+ *   让用户的投稿凭空消失。
+ * ============================================================ */
+onRecordAfterCreateSuccess(
+  (e) => {
+    try {
+      // ⚠ 常量必须在 handler 体内（LESSONS §八.8：顶层 const 在 handler 里同样
+      //   ReferenceError，而离线 harness 整文件求值拿得到 → npm test 恒绿抓不到）
+      const PREFIX = "mod-parts/";
+      const key = e.record.getString("glbKey");
+      const owner = e.record.getString("authorId");
+      // 只给「本人前缀下的真上传件」入队。运营/种子行的 glbKey 可能指向别的路径
+      // （如 lm01/parts.glb 随镜像分发、不在业务桶里），拿它去取件必然失败，
+      // 只会造出一条注定 failed 的任务行污染队列与转化率分母。
+      if (!key || key.indexOf(PREFIX) !== 0 || !owner) return;
+      const col = e.app.findCollectionByNameOrId("upload_jobs");
+      e.app.save(
+        new Record(col, {
+          partId: e.record.id,
+          ownerId: owner,
+          status: "pending",
+          stage: "download",
+          inputKey: key,
+          attempts: 0,
+        })
+      );
+    } catch (err) {
+      console.log("[modparts] 入队失败（改件行已建，加工需人工补任务）: " + err);
+    } finally {
+      e.next(); // 续钩子链（realtime 广播在后），覆盖上面的早退路径
+    }
+  },
+  "mod_parts"
+);
+
+/* ============================================================
+ * 职责五：删改件行 → 清掉它的适配机体链接
+ *   mod_part_kits 是"指着父行活"的纯链接行，父行没了它就是永远匹配不上任何改件的
+ *   脏数据（读路径不会因此出错——getModPartCatalog 只对存在的 part 取 kitIds——
+ *   但会一直堆积）。
+ *   ⚠ **upload_jobs 刻意不跟着删**：它是 PLAN §6「上传→发布转化率」的分母真相源
+ *   （迁移 1793770000 头注：要能区分「传了没发」和「传了但没跑成」）。删掉父行
+ *   的任务史等于把"传了又撤稿"这一段供给数据抹掉，正是那个指标最想看的一段。
+ *   ⚠ 桶里的对象也不删（deleteModPart 注释同口径）：撤稿后原始件留多久是运营口径，
+ *   归 M1-h 一并定。
+ *   用 findRecordsByFilter + app.delete 而不是裸 SQL DELETE：走 PB 的删除路径才会
+ *   触发 mod_part_kits 自己的 After 钩子与 realtime 广播（lifecycle.pb.js:83 范式）。
+ * ============================================================ */
+onRecordAfterDeleteSuccess(
+  (e) => {
+    try {
+      const pid = e.record.id;
+      const links = e.app.findRecordsByFilter("mod_part_kits", "partId = {:pid}", "", 500, 0, { pid: pid });
+      let n = 0;
+      for (let i = 0; i < links.length; i++) {
+        if (!links[i]) continue;
+        try {
+          e.app.delete(links[i]);
+          n++;
+        } catch (err) { /* 单行失败跳过（并发已删），不中断整批——messages.pb.js:100 同款 */ }
+      }
+      if (n > 0) console.log("[modparts] 改件 " + pid + " 删除，级联清掉 " + n + " 条适配机体链接");
+    } catch (err) {
+      console.log("[modparts] 级联清理失败（父行已删，链接行成孤儿）: " + err);
+    } finally {
+      e.next();
+    }
+  },
+  "mod_parts"
+);
+
+/* ---------- 职责六：任务 succeeded → 产物键回写 mod_parts.processedKey ----------
+ * 为什么在钩子里而不在 worker 里：播放端含游客，而 upload_jobs 读规则是
+ *   ownerId=本人||超管——游客选不出产物键；web 容器没有也不该有超管凭据代查。
+ *   After 系钩子 e.app.save 直写绕规则（职责四入队同款权限路径），于是 worker
+ *   依旧只写 upload_jobs、业务行写权为零，游客却能从 mod_parts 行上直接读到产物键。
+ * 只认 status=succeeded 且 outputKey 非空：failed/running 不动旧值（重跑成功才覆盖）。
+ * 值没变不 save：worker 回写 stage 也会触发本事件，别为无关 PATCH 产生空写。
+ * 父行已删（findRecordById 抛错）只记日志：任务行刻意比改件行活得久（职责五注释）。
+ * ============================================================ */
+onRecordAfterUpdateSuccess(
+  (e) => {
+    try {
+      const rec = e.record;
+      if (rec.getString("status") !== "succeeded") return;
+      const out = rec.getString("outputKey");
+      const pid = rec.getString("partId");
+      if (!out || !pid) return;
+      const part = e.app.findRecordById("mod_parts", pid);
+      if (part.getString("processedKey") === out) return;
+      part.set("processedKey", out);
+      e.app.save(part);
+      console.log("[modparts] 改件 " + pid + " 产物键已回写（播放端可播加工件）");
+    } catch (err) {
+      console.log("[modparts] 产物键回写失败（播放端将回落原始件）: " + err);
+    } finally {
+      e.next();
+    }
+  },
+  "upload_jobs"
 );
