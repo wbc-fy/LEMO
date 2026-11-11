@@ -144,6 +144,18 @@ const guestSeeKey = await call("GET", "/api/collections/mod_parts/records/" + ro
 ok("processedKey 对游客可读（播放端含游客；键名本身不是凭据，匿名取字节仍 403）",
   guestSeeKey.s === 200 && guestSeeKey.j?.processedKey === OUTKEY, "status=" + guestSeeKey.s);
 
+/* ---------- M1-g：摆位 transform（迁移 1794400000 的 json 列；写规则=本人既有规则） ---------- */
+const PL = { p: [0, 1.2, 0.25], r: [0, 0.5, 0], s: 1.25, standV: 1 };
+const plOwn = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokA), { placement: PL });
+ok("作者可写自己改件的摆位", plOwn.s === 200, "status=" + plOwn.s);
+const plRead = await call("GET", "/api/collections/mod_parts/records/" + rowId, as(tokA));
+ok("⚠ 摆位存读回合：写进去的 = 读回来的（json 列不被 PB 改形）",
+  JSON.stringify(plRead.j?.placement) === JSON.stringify(PL), "read=" + JSON.stringify(plRead.j?.placement));
+const plForeign = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokB), { placement: PL });
+ok("非作者改不了摆位（404 是 PB 对不可见行的正确拒绝形状）", [403, 404].includes(plForeign.s), "status=" + plForeign.s);
+const plGuest = await call("GET", "/api/collections/mod_parts/records/" + rowId, {});
+ok("摆位对游客可读（详情页支架形态含游客）", plGuest.s === 200 && JSON.stringify(plGuest.j?.placement) === JSON.stringify(PL), "status=" + plGuest.s);
+
 /* ---------- M1-e：mod_part_kits 父行归属（决策12 设计师自选适配机体） ---------- */
 const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });
 ok("探针机体建出（超管通道，kits 写=仅超管）", kit.s === 200, "status=" + kit.s);

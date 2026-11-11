@@ -1,0 +1,203 @@
+"use client";
+
+/**
+ * M1-g 摆位编辑器：设计师把自己的件摆到通用展示支架上，存 transform 进 mod_parts.placement。
+ *   - 操作形态（11-11 王睿定）：七根滑杆（位移 xyz / 旋转 xyz / 等比缩放）+ 数值直读，
+ *     两端同形态可测可复现；拖拽 gizmo 不做（移动端触控精度不够，桌面端滑杆也够快）。
+ *   - 旋转在 UI 上走角度、存储走弧度（人读角度，three 吃弧度，边界在 placement.ts）。
+ *   - 保存 = pb update 本行 placement（写规则=本人，迁移 1793770001）；跳过/返回不留脏状态。
+ *   - 场景里同时渲染支架与件：所见即所存——消费端 ModPartViewer 用同一套常量复现。
+ */
+import { useEffect, useMemo, useState } from "react";
+import type { Group } from "three";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import { useRouter } from "next/navigation";
+
+import Button from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/States";
+import { pb } from "@/lib/pocketbase";
+import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
+import type { ModPlacement } from "@/lib/types";
+import DisplayStand from "./DisplayStand";
+import { FitToView, GlbScene } from "./glbScene";
+import { DEFAULT_PLACEMENT, SLIDER_BOUNDS, STAND_VERSION, degToRad, radToDeg } from "./placement";
+
+interface SliderSpec {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  get: (pl: ModPlacement) => number;
+  set: (pl: ModPlacement, v: number) => ModPlacement;
+  fmt: (v: number) => string;
+}
+
+const withP = (i: number, v: number) => (pl: ModPlacement): ModPlacement => {
+  const p = [...pl.p];
+  p[i] = v;
+  return { ...pl, p };
+};
+const withR = (i: number, deg: number) => (pl: ModPlacement): ModPlacement => {
+  const r = [...pl.r];
+  r[i] = degToRad(deg);
+  return { ...pl, r };
+};
+
+const SLIDERS: SliderSpec[] = [
+  { key: "px", label: "左右 X", min: SLIDER_BOUNDS.pX[0], max: SLIDER_BOUNDS.pX[1], step: 0.01, get: (pl) => pl.p[0], set: (pl, v) => withP(0, v)(pl), fmt: (v) => v.toFixed(2) },
+  { key: "py", label: "高低 Y", min: SLIDER_BOUNDS.pY[0], max: SLIDER_BOUNDS.pY[1], step: 0.01, get: (pl) => pl.p[1], set: (pl, v) => withP(1, v)(pl), fmt: (v) => v.toFixed(2) },
+  { key: "pz", label: "前后 Z", min: SLIDER_BOUNDS.pZ[0], max: SLIDER_BOUNDS.pZ[1], step: 0.01, get: (pl) => pl.p[2], set: (pl, v) => withP(2, v)(pl), fmt: (v) => v.toFixed(2) },
+  { key: "rx", label: "俯仰 X", min: SLIDER_BOUNDS.deg[0], max: SLIDER_BOUNDS.deg[1], step: 1, get: (pl) => radToDeg(pl.r[0]), set: (pl, v) => withR(0, v)(pl), fmt: (v) => `${Math.round(v)}°` },
+  { key: "ry", label: "转向 Y", min: SLIDER_BOUNDS.deg[0], max: SLIDER_BOUNDS.deg[1], step: 1, get: (pl) => radToDeg(pl.r[1]), set: (pl, v) => withR(1, v)(pl), fmt: (v) => `${Math.round(v)}°` },
+  { key: "rz", label: "侧倾 Z", min: SLIDER_BOUNDS.deg[0], max: SLIDER_BOUNDS.deg[1], step: 1, get: (pl) => radToDeg(pl.r[2]), set: (pl, v) => withR(2, v)(pl), fmt: (v) => `${Math.round(v)}°` },
+  { key: "s", label: "大小", min: SLIDER_BOUNDS.s[0], max: SLIDER_BOUNDS.s[1], step: 0.01, get: (pl) => pl.s, set: (pl, v) => ({ ...pl, s: v }), fmt: (v) => `×${v.toFixed(2)}` },
+];
+
+const canon = (x: ModPlacement) => JSON.stringify([x.p, x.r, x.s, x.standV]);
+
+export default function PlacementEditor({ partId }: { partId: string }) {
+  const router = useRouter();
+  const [pl, setPl] = useState<ModPlacement>(DEFAULT_PLACEMENT);
+  const [saved, setSaved] = useState<string>("");
+  const [link, setLink] = useState<ModPlayLink | null>(null);
+  const [phase, setPhase] = useState<"loading" | "ready" | "error" | "forbidden">("loading");
+  const [msg, setMsg] = useState("");
+  const [saving, setSaving] = useState(false);
+  const dirty = useMemo(() => canon(pl) !== saved, [pl, saved]);
+
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const row = await pb().collection("mod_parts").getOne(partId);
+        if (dead) return;
+        const stored = (row.placement as ModPlacement | undefined) ?? null;
+        if (stored) {
+          setPl(stored);
+          setSaved(canon(stored));
+        } else {
+          setSaved(canon(DEFAULT_PLACEMENT));
+        }
+      } catch {
+        if (!dead) setPhase("forbidden");
+        return;
+      }
+      const first = await fetchModPlayUrl(partId, "processed");
+      if (dead) return;
+      if (first.ok) {
+        setLink(first.link);
+        return;
+      }
+      const second = await fetchModPlayUrl(partId, "original");
+      if (dead) return;
+      if (second.ok) setLink(second.link);
+      else {
+        setPhase("error");
+        setMsg(second.error);
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [partId]);
+
+  if (phase === "forbidden") {
+    return <EmptyState text="看不到这件改件：它可能已被删除，或不属于当前账号。" />;
+  }
+  if (phase === "error") {
+    return <EmptyState text={msg || "模型没加载出来"} />;
+  }
+
+  const save = async () => {
+    setSaving(true);
+    setMsg("");
+    try {
+      await pb().collection("mod_parts").update(partId, {
+        placement: { p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION },
+      });
+      setSaved(canon(pl));
+    } catch {
+      setMsg("保存没成功，请稍后再试");
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div className="lm-place">
+      <div className="lm-place__view">
+        {link ? (
+          <Canvas dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
+            <ambientLight intensity={1.1} />
+            <directionalLight position={[2, 3, 2]} intensity={1.6} />
+            <Stage pl={pl} url={link.url} onOk={() => setPhase("ready")} onFail={() => setPhase("error")} />
+            <OrbitControls makeDefault enableDamping />
+          </Canvas>
+        ) : null}
+        {phase === "loading" ? <span className="lm-modviewer__hint">模型加载中…</span> : null}
+      </div>
+
+      <div className="lm-col" style={{ gap: 8 }}>
+        {SLIDERS.map((sp) => (
+          <label key={sp.key} className="lm-place__row">
+            <span className="lm-meta">{sp.label}</span>
+            <input
+              className="lm-slider"
+              type="range"
+              min={sp.min}
+              max={sp.max}
+              step={sp.step}
+              value={sp.get(pl)}
+              aria-label={sp.label}
+              onChange={(e) => setPl(sp.set(pl, Number(e.target.value)))}
+            />
+            <span className="lm-meta">{sp.fmt(sp.get(pl))}</span>
+          </label>
+        ))}
+        <div className="lm-row" style={{ gap: 8, marginTop: 8 }}>
+          <Button size="sm" variant="primary" loading={saving} disabled={!dirty} onClick={save}>
+            保存摆位
+          </Button>
+          <Button size="sm" variant="soft" onClick={() => setPl(DEFAULT_PLACEMENT)}>
+            复位
+          </Button>
+          <Button size="sm" variant="soft" onClick={() => router.push("/me/parts")}>
+            返回
+          </Button>
+        </div>
+        {msg ? <p className="lm-meta" style={{ margin: 0 }}>{msg}</p> : null}
+        <p className="lm-meta" style={{ margin: 0 }}>
+          摆位会展示在改件详情页的在线预览里；支架是平台通用展示架，只作参照不进下载件。
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** 支架 + 件同场景；取景按合并包围盒（所见即所存）。
+ *  GLB 落地后 remount FitToView 重取一次景：首帧只有支架的包围盒，不重取会把件甩出画框。 */
+function Stage({ pl, url, onOk, onFail }: { pl: ModPlacement; url: string; onOk: () => void; onFail: () => void }) {
+  const [group, setGroup] = useState<Group | null>(null);
+  const [fitKey, setFitKey] = useState(0);
+  return (
+    <group
+      ref={(g) => {
+        if (g && g !== group) setGroup(g);
+      }}
+    >
+      <DisplayStand />
+      <group position={[pl.p[0], pl.p[1], pl.p[2]]} rotation={[pl.r[0], pl.r[1], pl.r[2]]} scale={pl.s}>
+        <GlbScene
+          url={url}
+          onOk={() => {
+            onOk();
+            setFitKey((k) => k + 1);
+          }}
+          onFail={onFail}
+        />
+      </group>
+      {group ? <FitToView key={fitKey} object={group} /> : null}
+    </group>
+  );
+}

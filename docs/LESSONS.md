@@ -305,6 +305,11 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **ws 端点要连页面级 target**：`/json/version` 给的是**浏览器级** ws，对它发 `Page.navigate`/`captureScreenshot` 全部石沉大海（症状 = 命令响应 undefined、截图报 Cannot read 'data'，极易误诊成"页面没开"）；正确做法是 `/json/list` 里 `type==="page"` 那条的 `webSocketDebuggerUrl`
 - **控制台异常先按 `exceptionDetails.url` 归属再定罪**：headless Edge 也会带扩展，`chrome-extension://…/content-all.js` 抛的 `Uncaught (in promise)` 是环境噪音不是本仓缺陷；不看 url 就会去修一个不存在的 bug（与 §2 假阴性清单同族：归因错和漏报一样坏）
 
+### 2.39 CDP 注入本应用会话的三个键 + 合成栈表单登录 400 artifact（2026-11-11 实证）
+- **会话注入要写应用自己的键**：本应用 pb() 客户端用 `AsyncAuthStore` 持久化到 **`lemo.pb.auth`**（pocketbase.ts:32），不是 SDK 默认的 `pocketbase_auth`/legacy `pb_auth`；且 **`lemo.auth.choice` 必须设 `"user"`**——本地栈 `isLocalBackend()=true` 时 ensureSession 会演示自动登录，不压住它就把注入的会话覆盖成 demo（§2.35 同族机关）。序列化形状 = SDK `AsyncAuthStore.save` 的 `{token, record}`（读 SDK dist 源码确认，别试错）。
+- **合成栈（临时库+改端口重建）里表单登录可能 400 而同凭据 curl 200**：与 M1-f 的 LAN-IP 重建 artifact 同族；判别法 = 直连 API 登录对照 + 抓 400 响应体；别拿它否定生产登录（生产登录有 M1-e 真登录验通在案）。
+- **CDP profile 目录跨 run 复用 = localStorage 交叉污染**：同一 user-data-dir 里前一轮注入的键会活到下一轮，把"这轮注入生效了吗"变成不可判读。一轮一 profile，用完即删；判注入是否生效直接 dump `Object.keys(localStorage)` 而不是看行为。
+
 
 
 

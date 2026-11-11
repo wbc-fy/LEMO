@@ -178,6 +178,14 @@ export const kitSchema = z.object({
  * postSchema 不列 photo 列同款先例。三档 URL 由读取端 derivePhotoList 从原始行派生。
  * kitIds 同样是读取端富化（mod_part_kits 链接表拼接），故均不在此声明。
  */
+/** M1-g 摆位 transform 的 zod 镜像（存储形状真相在 placement.ts 注释与迁移 1794400000） */
+export const modPlacementSchema = z.object({
+  p: z.array(z.number()).length(3),
+  r: z.array(z.number()).length(3),
+  s: z.number().finite().positive(),
+  standV: z.number().int(),
+});
+
 export const modPartRowSchema = z.object({
   id: z.string(),
   authorId: z.string(),
@@ -195,6 +203,11 @@ export const modPartRowSchema = z.object({
   // draft = 设计师自己还没发布（迁移 1793770001 新增；游客恒不可见，靠 listRule 挡）
   status: z.enum(["draft", "published", "hidden"]).catch("draft"),
   created: textOpt,
+  // M1-g 摆位 transform（迁移 1794400000 的 json 列）。形状镜像 placement.ts：
+  // p/r 三元数组（r 弧度）+ 等比 s + 支架版本 standV。脏值 .catch(undefined) =
+  // 回落"没摆过位"的旧形态，而不是让整行消失（与 license/status 同款保守侧教义）；
+  // 数值越界由消费端 clampPlacement 夹住（写规则是本人，REST 能写任何数字）。
+  placement: modPlacementSchema.optional().catch(undefined),
 });
 
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。

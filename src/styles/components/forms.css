@@ -101,3 +101,14 @@
   }
 }
 
+
+/* ---------- 摆位编辑器滑杆（M1-g） ----------
+   触控下限走 --lemo-touch-min：range 的可见轨道虽细，命中区必须够拇指；
+   accent-color 用主色 Token，不引新范式（原生 range + Token，不写裸十六进制）。 */
+.lm-slider {
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+  margin: 0;
+  accent-color: var(--lemo-primary);
+  background: transparent;
+}

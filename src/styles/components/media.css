@@ -222,3 +222,34 @@ button.lm-stat::before {
   font-size: var(--lemo-fs-meta);
   pointer-events: none;
 }
+
+/* ---------- 摆位编辑器布局（M1-g） ----------
+   移动单列（视口在上、滑杆在下），≥960 双栏（视口 + 320 滑杆列）——
+   与首页双栏同断点，不自创。视口盒复用 modviewer 的圆角/底/裁切语义。 */
+.lm-place {
+  display: grid;
+  gap: var(--lemo-space-4);
+}
+.lm-place__view {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  overflow: hidden;
+}
+.lm-place__view canvas {
+  display: block;
+  touch-action: none;
+}
+.lm-place__row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+@media (min-width: 960px) {
+  .lm-place {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+}

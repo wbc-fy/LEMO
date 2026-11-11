@@ -1,95 +1,35 @@
 "use client";
 
 /**
- * 改件条目页 3D 在线预览（M1-f）。
+ * 改件条目页 3D 在线预览（M1-f；M1-g 起有摆位时上通用支架）。
  * 取链走自家路由 /api/mod-parts/play-url（签名字节不出服务端）；
  * 加工件（DRACO 压缩）优先，**加载失败自动回落原始件再试一次**——
  * 解码器起不来 / 加工产物损坏时用户仍能看到设计师的原始几何，
  * 两次都败才给错误文案，不把服务端判定伪装成"网络不好"一种说法。
- * 解码器自托管在 /draco/（three 包内 wasm 拷进 public）：drei 默认的 gstatic
- *  CDN 在国内不可达，外部依赖一律不进这条链（与"不引 web font"同精神）。
- * 手动 GLTFLoader 而非 useGLTF：Suspense 只接挂起不接失败，兜底重试需要一个
- * 显式的 onError 出口，error boundary 包 Canvas 会把整页拖进去。
+ * M1-g：有 placement = DisplayStand + 件按 transform 进场景（先 clampPlacement，
+ * REST 能写任何数字，场景不能被一行脏数据带崩），取景按合并包围盒；
+ * 无 placement = 存量形态"无支架自取景"。
+ * 加载器/取景共享件在 glbScene.tsx（摆位编辑器共用），别各抄一份。
  */
 import { Suspense, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
+import type { ModPlacement } from "@/lib/types";
+import DisplayStand from "./DisplayStand";
+import { FitToView, GlbScene } from "./glbScene";
+import { clampPlacement } from "./placement";
 
-/** 按包围球摆相机：设计师件的尺度从天到米都有可能，不_fit 就是空场景 */
-function FitToView({ object }: { object: THREE.Object3D }) {
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null;
-  useEffect(() => {
-    const box = new THREE.Box3().setFromObject(object);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    if (!Number.isFinite(size.length()) || size.length() <= 0) return;
-    // 按包围盒最长边 + 视口纵横比取景：包围球会被细长比例撑大（模型缩成一小团），
-    // 设计师件尺度从天到米都有可能，不 fit 就是空场景
-    const cam = camera as THREE.PerspectiveCamera;
-    const vFov = (cam.fov * Math.PI) / 180;
-    const fitH = size.y / (2 * Math.tan(vFov / 2));
-    const fitW = size.x / (2 * Math.tan(vFov / 2) * Math.max(0.1, cam.aspect));
-    const dist = Math.max(fitH, fitW, size.z) * 1.3;
-    const dir = new THREE.Vector3(0.6, 0.35, 1).normalize();
-    cam.position.copy(center.clone().add(dir.multiplyScalar(dist)));
-    cam.near = Math.max(0.01, dist / 1000);
-    cam.far = dist * 100;
-    cam.updateProjectionMatrix();
-    if (controls) {
-      controls.target.copy(center);
-      controls.update();
-    }
-  }, [object, camera, controls]);
-  return null;
-}
-
-function GlbScene({ url, onOk, onFail }: { url: string; onOk: () => void; onFail: () => void }) {
-  const [scene, setScene] = useState<THREE.Group | null>(null);
-  useEffect(() => {
-    let dead = false;
-    const draco = new DRACOLoader();
-    draco.setDecoderPath("/draco/");
-    const loader = new GLTFLoader();
-    loader.setDRACOLoader(draco);
-    loader.load(
-      url,
-      (g) => {
-        if (dead) return;
-        setScene(g.scene);
-        onOk();
-      },
-      undefined,
-      () => {
-        if (!dead) onFail();
-      }
-    );
-    return () => {
-      dead = true;
-      draco.dispose();
-    };
-    // onOk/onFail 由父组件随渲染重建，进依赖会每次渲染重拉模型
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
-  if (!scene) return null;
-  return (
-    <>
-      <FitToView object={scene} />
-      <primitive object={scene} />
-    </>
-  );
-}
-
-export default function ModPartViewer({ partId }: { partId: string }) {
+export default function ModPartViewer({ partId, placement }: { partId: string; placement?: ModPlacement }) {
   const [link, setLink] = useState<ModPlayLink | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
+  const stageRef = useRef<THREE.Group>(null);
   const alive = useRef(true);
+  const pl = placement ? clampPlacement(placement) : undefined;
+
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -144,9 +84,19 @@ export default function ModPartViewer({ partId }: { partId: string }) {
           <Canvas dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
             <ambientLight intensity={1.1} />
             <directionalLight position={[2, 3, 2]} intensity={1.6} />
-            <Suspense fallback={null}>
-              <GlbScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} />
-            </Suspense>
+            <group ref={stageRef}>
+              {pl ? <DisplayStand /> : null}
+              <group
+                position={pl ? [pl.p[0], pl.p[1], pl.p[2]] : [0, 0, 0]}
+                rotation={pl ? [pl.r[0], pl.r[1], pl.r[2]] : [0, 0, 0]}
+                scale={pl ? pl.s : 1}
+              >
+                <Suspense fallback={null}>
+                  <GlbScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} />
+                </Suspense>
+              </group>
+            </group>
+            {stageRef.current ? <FitToView object={stageRef.current} /> : null}
             <OrbitControls makeDefault enableDamping />
           </Canvas>
         ) : null}
@@ -157,6 +107,7 @@ export default function ModPartViewer({ partId }: { partId: string }) {
         <p className="lm-meta" style={{ marginTop: 8 }}>
           在线预览 · {link.kind === "processed" ? "加工件（DRACO 压缩）" : "原始件"} ·{" "}
           {link.via === "cdn_auth" ? "CDN 分发" : "签名直传"}
+          {pl ? " · 支架摆位" : ""}
         </p>
       ) : null}
     </>

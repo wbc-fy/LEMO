@@ -131,6 +131,14 @@ export interface Kit {
 /** 授权三档（D1 默认 online；文案见 config.modPartLicenseMeta） */
 export type ModPartLicense = "online" | "display" | "original";
 
+/** M1-g 摆位 transform（与 schemas.modPlacementSchema / placement.ts 三处同形状） */
+export interface ModPlacement {
+  p: number[];
+  r: number[];
+  s: number;
+  standV: number;
+}
+
 export interface ModPart {
   id: string;
   /** 设计师 users.id（设计师=users 行+official 标志，不建 designers 集合） */
@@ -147,6 +155,10 @@ export interface ModPart {
   effectPhotos: ModelPhoto[];
   /** OSS 对象键（M1 上传管线填；不进 pb_data） */
   glbKey?: string;
+  /** M1-g 摆位 transform（迁移 1794400000 的 json 列；空 = 没摆过位，播放端走无支架自取景）。
+   *  p 位移 / r 旋转（弧度）/ s 等比缩放，单位 = 支架单位（placement.ts）；
+   *  standV = 写入时的支架几何版本，支架换代后旧摆位靠它区分 */
+  placement?: ModPlacement;
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
   status?: "draft" | "published" | "hidden";

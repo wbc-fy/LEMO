@@ -74,6 +74,7 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
           license: p.license,
           status: p.status,
           glbKey: p.glbKey,
+          placement: p.placement,
           created: p.created,
           kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
           // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；

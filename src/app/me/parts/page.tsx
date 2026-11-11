@@ -138,6 +138,11 @@ export default function MyPartsPage() {
                       看条目页
                     </Button>
                   ) : null}
+                  {p.glbKey ? (
+                    <Button size="sm" variant="soft" onClick={() => router.push(`/me/parts/${p.id}/place`)}>
+                      摆位
+                    </Button>
+                  ) : null}
                   <Button size="sm" variant="secondary" loading={busyKey === "del:" + p.id} onClick={() => remove(p.id, p.title)}>
                     删除
                   </Button>

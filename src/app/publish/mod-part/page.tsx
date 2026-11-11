@@ -141,9 +141,9 @@ export default function ModPartUploadPage() {
       if (!ph.ok) toast(ph.error || "效果图没传上，改件已存为草稿");
       else if (draft.error) toast(draft.error);
       else toast(uploaded ? `已存为草稿（${uploaded} 张效果图）` : "已存为草稿");
-      // 落「我的投稿」而不是 /build：草稿只有本人可见，发布/撤回按钮也在那一页。
-      // 跳去预拼装等于"存了却找不到"，正是 PLAN 里"传得上、发不出"的那个断点。
-      router.push("/me/parts");
+      // 落「摆位编辑」而不是 /me/parts：上传闭环的下一站是把件摆上通用展示架（M1-g，
+      // PLAN §2 决策11），编辑器里可跳过回我的投稿；草稿只有本人可见，发布/撤回也在那页。
+      router.push(`/me/parts/${draft.data.id}/place?from=upload`);
     } catch (e) {
       setBusy("");
       toast((e as Error)?.message || "提交中断");
