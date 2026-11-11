@@ -1,5 +1,14 @@
 # 乐模 LEMO · 成果日志
 
+## 已发版（2026-11-11 · M1 全链 + worker 生产起跑）—— b6fe2aa…f89e936 六笔上线
+
+> 王睿令「两项全做」：发版整链 + 服务器 .env 三键（KEY 行经点头由我 ssh stdin 管道送入，值未进对话）。本地 Docker 恢复后走镜像外运默认路径，两轮 deploy 三查全 ✓。
+- **上线内容**：M1 上传通道地基 / M1-e 上传闭环 / 钩子契约测试 / M1-f 在线预览链路 + 审查收口 17 项 / caddy 崩溃循环修复 / mem_limit 首测收紧。
+- **worker 生产起跑**：`COMPOSE_PROFILES=proxy,worker` 开启，ev:start 走**内网 endpoint**（③ 云端实测已过：公网签名打内网 host = 404 NoSuchKey，签名被接受）；空闲 RSS 27.8MiB/512MiB。
+- **cdn_auth 生产生效**：三键在位（`CDN_MODS_AUTH_KEY` 32 字符核验）；生产边缘复测三连绿（签名 200 + `x-oss-cdn-auth: success` + ACAO *、换 key 首试 HIT、匿名 403）。
+- **mem_limit 首测收紧**（11-11 stats）：PB 512→384（空闲 52–78MiB）、backup 128→96（0.44MiB）、web 768→512（57–63MiB）；worker 512 是 10.7× 输入的实测依据不动。
+- **未竟（明写不装）**：① play-url→cdn_auth 的**生产全链**待第一笔真实上传实证（生产库暂无带 glbKey 的行）——各段已单独验：路由降级形状（400/404 诚实）、边缘三方一致 + HIT、内网签名；② 生产 verify-m1 未跑（本地无生产超管凭据），以游客探针替代（列表 200、upload_jobs 集合存在 = 迁移已应用）；③ 本地 `%TEMP%\mods-cdn-key.txt` 已冗余，建议王睿删除。
+
 ## 待发版（2026-11-11 · 生产恢复）—— caddy 无效配置崩溃循环修复；压缩今日才真正上线
 
 > 实例重启后 caddy 崩溃循环、全站 000。根因：`flush_interval` 是 reverse_proxy 专属子指令，98f6a6f（11-01）把它写进 encode 块 = 任何 caddy 2.x 解析必败；生产 caddy 自 10-28 没被重建（Caddyfile 是 ro 挂载、文件变化不触发 recreate），老进程内存持旧配置，该行从未生效；11-10 deploy 把新文件 pull 上盘、11-11 重启强制重解析即炸。修复 = 摘掉该行（1322f2c）+ 单容器 recreate 应急修边。
