@@ -31,7 +31,8 @@ services:
     # 收紧之前先在服务器 `docker stats --no-stream` 看真实 RSS（本机测不到生产占用）。
     # 意图：超限的容器被 OOM 杀 + 自动重启（响亮的局部故障），
     # 而不是像 copyto 预检查那次把整台 2C2G 吃干、连带内核重启（LESSONS §八.33/§九.1）。
-    mem_limit: 512m
+    # 2026-11-11 首测（空闲）：PB 52MiB → 上限 512→384（7× 余量，仍远大于任何实测峰值）。
+    mem_limit: 384m
     ports:
       # 默认绑 127.0.0.1 而不是 0.0.0.0：阶段2 之后公网流量一律走 caddy（api 子域 → 本容器），
       # 宿主端口只留给「服务器本机 curl 自检」与本机开发。
@@ -73,8 +74,9 @@ services:
     container_name: lemo-backup
     restart: unless-stopped
     # 备份容器是**历史上真吃过干这台机器的那个**（copyto 预检查那次，见 §九.1/RAM 事故闭环），
-    # 给它一个明确上限；rclone 单目录同步在 128m 内够用，超了宁可让它崩重启也别拖垮 web+PB。
-    mem_limit: 128m
+    # 给它一个明确上限；rclone 单目录同步在 96m 内够用（2026-11-11 空闲实测 0.44MiB），
+    # 超了宁可让它崩重启也别拖垮 web+PB。
+    mem_limit: 96m
     entrypoint: /bin/sh
     volumes:
       - pb_data:/pb/pb_data:ro
@@ -155,9 +157,10 @@ services:
         NEXT_PUBLIC_ASSETS_BASE: ${NEXT_PUBLIC_ASSETS_BASE:-}
     restart: unless-stopped
     # 上限而非配额：四个服务（含下一批的 worker）相加 > 物理 2G 是**有意的**——
-    # 目标是"谁越界谁被杀并重启"，不是"承诺都能拿到这么多"。真实占用等上服务器
-    # `docker stats --no-stream` 再收紧，别在这拍。
-    mem_limit: 768m
+    # 目标是"谁越界谁被杀并重启"，不是"承诺都能拿到这么多"。
+    # 2026-11-11 首测（空闲）：web 57MiB → 上限 768→512（9× 余量；SSR 峰值未实测，
+    # 留足倍数，下次 stats 见到常态峰值再议）。
+    mem_limit: 512m
     ports:
       - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
