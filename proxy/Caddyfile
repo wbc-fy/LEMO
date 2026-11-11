@@ -20,14 +20,15 @@
 #   压缩会把事件流攒在缓冲区里，症状是"广播永不达、零报错"。Go 的 ReverseProxy 对
 #   Content-Type=text/event-stream 本就逐块直 flush，不写 encode 即可，无需 flush_interval。
 #   主域块例外（2026-10-31 PLAN v2 阶段 0-3）：SSE 只走 api 子域，主域代理的
-#   HTML/JS/CSS 在 0.44 MB/s 出口上裸奔白涨首屏字节，故主域开压缩并用
-#   flush_interval -1（逐写即 flush）保住 Next 流式渲染不被攒住。
+#   HTML/JS/CSS 在 0.44 MB/s 出口上裸奔白涨首屏字节，故主域开压缩。
+#   ⚠ 2026-11-11 更正：flush_interval 是 reverse_proxy 的子指令，encode 从来没有它
+#   （98f6a6f 曾写进 encode 块 = 解析必败、caddy 起不来；生产当时没炸只因 caddy 自
+#   10-28 后没被重建、老进程内存里持旧配置，该行从未真正生效，11-01「-82%」数字
+#   出处待复测更正）。流式渲染靠 encode 逐块压缩直出保住，不需要也不存在该开关。
 # ============================================================
 
 {$LEMO_DOMAIN} {
-	encode zstd gzip {
-		flush_interval -1
-	}
+	encode zstd gzip
 	reverse_proxy web:3000
 }
 
