@@ -19,6 +19,7 @@ import {
   IconBell,
   IconCabinet,
   IconChevronRight,
+  IconArrowUp,
   IconFileText,
   IconFlag,
   IconGlobe,
@@ -73,7 +74,10 @@ const socialMenus = (): MenuItem[] => [
   { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
   { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
   ...(featureFlags.modPartsIndex
-    ? [{ icon: IconWrench, label: "我的投稿", href: "/me/parts" }]
+    ? [
+        { icon: IconWrench, label: "我的投稿", href: "/me/parts" },
+        { icon: IconArrowUp, label: "我的数据", href: "/me/stats" },
+      ]
     : []),
   { icon: IconBell, label: "消息通知", href: "/notifications" },
   ...(featureFlags.privateMessages

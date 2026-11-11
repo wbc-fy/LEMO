@@ -593,8 +593,11 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
  - **降级分支要主动造脏数据才验得到**：把 `user_blocks.blockedId` 指向一个不存在的 id（`zzzzzzzzzzzzzzz`），`/me/blocks` 正确回落成「用户 zzzzzz」+ 头像保持不可点的 `<span aria-hidden>`、零 `/u/` 链接、零 ≥400。**正常夹具永远走不进这条分支**，靠"看起来没坏"是验不到的。
  - **顺带一条 UI 事实**：`/u/[handle]` 与 `/u/[handle]/cabinet` 共用 `DMButton`，后者靠组件自身的 `isSelf` 门控在本人展柜自动隐身，**不需要在 CabinetHeader 里再判 `mode`**。
 
+
 49. **ro 挂载的配置文件不触发容器 recreate = 无效配置可潜伏数天、首次重启才炸**（2026-11-11 生产事故：重启后 caddy 崩溃循环、全站 000）：`proxy/Caddyfile` 是 `:ro` 挂载，**文件变了 compose 仍判服务无变化不 recreate** → 98f6a6f（11-01）把 `flush_interval -1` 写进 encode 块（**reverse_proxy 专属子指令，encode 从来没有它，任何 caddy 2.x 解析必败**）后，生产 caddy 因自 10-28 没被重建、老进程内存持旧配置继续服务，该行**从未生效**；11-10 deploy 把新文件 pull 上盘、11-11 实例重启强制重解析 → `module not registered: http.encoders.flush_interval` 崩溃循环、边缘全死。伴生事实两条：① 11-01「压缩 -82%」**不是生产实测**（生产当时根本没压缩），与 §9.5 同族假阳性；11-11 修后首测真数字 = 65289→10695 = **-83.6%**；② 对策：**配置类改动必须伴随 recreate 并当场验解析**（`docker logs` 无新错 / `caddy validate`），文件挂载上去不等于"已生效"；**"压缩生效"判据 = 响应头 content-encoding + 两种 Accept-Encoding 的字节对比**，单一数字不信。
 50. **§八.33 饥饿的"先等别重启"有时限：单次 --server-build 也能饿 21 小时不自愈**（2026-11-10→11 实证）：旧教义依据批次 7/8/9 的 50–60 分钟自愈；本次**单镜像**服务器构建点火后 ssh banner 超时持续 ~21 小时（ping 活 + HTTP 000 + 控制台报 kcompactd hung task / 云盘 IOPS 受限 / CPU 80% 三件齐 = thrashing 签名），本地轮询进程 ×29 后已退、远端 nohup 构建空转吃机器。对策：① **饥饿超 70 分钟即判构建死亡**，走控制台恢复（VNC 杀构建或重启实例；重启后 `restart: unless-stopped` 先拉旧容器恢复服务）；② 恢复后先查残留构建（`pgrep -af "next build|buildkitd"`）再谈重点火；③ **这台 2C2G 不再跑 --server-build**：发版走镜像外运（本地构建 ~1.7min），本地 Docker 起不来就先解决"谁构建"（起 Docker Desktop / 加实例内存），别把构建压给生产机；④ /tmp 日志随重启消失、本地轮询随会话死——跨会话续接必先手动直探（§八.33③ 延伸）。
+51. **PB 的 required number 按 IsZero 判空：首写 0 会被拒 "cannot be blank"**（2026-11-11 M1-h 真库探针实证）：mod_event_days 的 persons/total 开 required 后，钩子首写 `{persons:0,total:0}` 直接校验失败（自增靠后续 SQL COALESCE+1，建行时必然是 0）。对策：**计数列不开 required**，空值兜底放 SQL 自增侧（COALESCE）；text/select 的 required 语义正常不受影响。建表前想不清"首行长什么样"就先别开 required。
+52. **REST 探针 POST 不带 Content-Type: application/json = PB 不解析 body**（2026-11-11 同批）：verify-m1 的事件三连首跑全 400「缺少 partId」，钩子与前端都无罪——PB 对无 content-type 的请求体不做 JSON 解析，`e.requestInfo().body` 恒空。对策：探针 call() 的 POST 一律显式 JSON_CT；排查"钩子读不到 body"先抓请求头再读钩子。
 
 ### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
 

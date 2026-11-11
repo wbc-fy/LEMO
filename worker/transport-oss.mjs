@@ -44,6 +44,12 @@ export function makeOssTransport(env, { timeoutMs = 120000 } = {}) {
       if (!r.ok) throw new Error(`OSS HEAD 失败 status=${r.status} key=${key}`);
       return { size: Number(r.headers.get("content-length") || 0) };
     },
+    /** M1-h 清扫用：404 视作已删（幂等），其余非 ok 上抛 */
+    async del(key) {
+      const r = await fetch(url(key, "DELETE"), { method: "DELETE", signal: AbortSignal.timeout(timeoutMs) });
+      if (!r.ok && r.status !== 404) throw new Error(`OSS DELETE 失败 status=${r.status} key=${key}`);
+      return r.status;
+    },
     async get(key) {
       const r = await fetch(url(key, "GET"), { signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`OSS GET 失败 status=${r.status} key=${key}`);

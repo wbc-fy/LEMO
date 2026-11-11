@@ -29,6 +29,13 @@ function stubPb(claimQueue: Array<unknown>) {
       calls.push({ fn: "reclaimStale" });
       return 0;
     },
+    async listStaleJobs() {
+      calls.push({ fn: "listStaleJobs" });
+      return [];
+    },
+    async partExists() {
+      return true;
+    },
     async claimNext() {
       calls.push({ fn: "claimNext" });
       return claimQueue.length ? claimQueue.shift() : null;

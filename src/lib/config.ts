@@ -273,6 +273,17 @@ export const modGlbConfig: {
   keyPrefix: "mod-parts",
 };
 
+/* ---------- 每人配额（M1-h，2026-11-11 王睿拍板：20 件 + 640MB） ----------
+   件数 = 本人 mod_parts 行数（含草稿——草稿也占桶字节）；
+   容量 = 本人 upload_jobs succeeded 的 originalBytes 合计（**保守口径**：换件重传的
+   旧件也计入，宁可算多不算少；精确到"当前在桶字节"要列桶，RAM 刻意不给 ListObjects）。
+   双闸 = 签发路由 + create 钩子（与 glbKey 前缀守卫同款：路由拦"索取票据"，
+   钩子拦"绕路由直接建行"）。⚠ 钩子侧字面量与本处两处同步（JSVM 不能 import 前端常量）。 */
+export const modQuota = {
+  maxParts: 20,
+  maxBytes: 640 * 1024 * 1024,
+};
+
 /* ---------- 个人资料（批次10） ----------
    与 users.gender SelectField values 同列表（迁移 1792787200，两处同步约定同
    uploadConfig 注释）；UI 消费本常量不硬编码枚举（§四 站6）。 */

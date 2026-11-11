@@ -1,5 +1,16 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-11 · M1-h 数据看板）—— D2/D3 落地 + 配额 20 件/640MB + 删行 30 天清扫
+
+> 王睿拍板两件产品口径：配额 **20 件 + 640MB**、删行后原始件 **留 30 天 + 本批做清扫**。D2/D3 用 10-31 已批细化执行。
+- **存储**：`mod_event_days`（日聚合 persons/total）+ `mod_event_seen`（去重账本），迁移 1794500000；UNIQUE 是权威道、自增走 SQL COALESCE（P0-3 教义）；去重身份 = 钩子侧 realIP+UA+link+kind+日+盐 的 sha256 截断——**原始 IP 不落库**，客户端传什么都影响不到人次口径；authorId 冗余进两表 = 权限隔离靠 listRule 本人||超管，不靠前端。
+- **路由**：`events.pb.js` = POST /api/lemo/mod-events（计数）+ GET /api/lemo/mod-magnitude（D3 量级桶 10+/100+/1000+，**真值不出这个口**）+ cron 03:23 清 2 天前 seen（与 counters 17 3 / lifecycle 41 3 错峰）。
+- **消费面**：详情页下载按钮三档（online 无按钮 / display=加工件 / original=原始件，取链复用 M1-f play-url）+ 小店外链跳转信标（keepalive fire-and-forget，丢了可接受）；`/me/stats` 看板（转化率=已发布/传过文件、按改件人次+次数、三档分布）；/me 菜单加「我的数据」。
+- **配额双闸**：签发路由 + create 钩子（与 glbKey 前缀守卫同款两道），超限 400 带数字文案；容量按 succeeded 任务 originalBytes 保守合计（换件重传旧件也计入，宁多勿少）。
+- **清扫**：worker 每日 sweep——任务行 updated 早于 30 天且改件行已不存在 → 删原始+产物两对象、**任务行保留**（转化率分母）、stage=swept 防重扫；撤稿/下架（行还在）不碰字节。孤儿键（行在但 glbKey 被换走的旧键）明写不在本 pass（要键↔行对账，成本另议）。
+- **验证**：tsc 0；192/192（+20：events 钩子契约 10 / sweep 6 / 配额 4）；verify-m1 **27/27 全新临时库**（事件四连：首写 persons=1、复写 deduped 人次不涨次数涨、draft 游客 404、量级 <10 藏）；事件路由真库实测首写/复写数字对齐；截图四张亲眼看（看板未登录门控 390 / 登录态 390 / 1200 / 详情页下载按钮）。种子与临时库全清。
+- **自踩两雷如实记**（LESSONS §八.51/52）：PB 的 required number 按 IsZero 判空（首写 persons=0 被拒 cannot be blank → 改非 required + COALESCE 兜底）；REST 探针 POST 不带 Content-Type 时 PB 不解析 body（400 缺参，极易误诊成钩子缺陷）。
+
 ## 待发版（2026-11-11 · M1-g 摆位编辑器）—— 通用展示支架 + transform 存储 + 两端编辑器
 
 > PLAN §2 决策11 落地：抽象形体支架绕开 IP（程序化生成、零资产管线），设计师上传后自摆位、transform 存 `mod_parts.placement`（json 列，迁移 1794400000）。操作形态按王睿定：七根滑杆 + 数值直读、两端同形态；入口 = 上传成功下一站（可跳过）+ 我的投稿每行「摆位」按钮。

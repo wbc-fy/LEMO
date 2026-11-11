@@ -37,6 +37,7 @@ const call = async (m, p, h, b) => {
   try { j = await r.json(); } catch { /* 空响应 */ }
   return { s: r.status, j };
 };
+const JSON_CT = { "Content-Type": "application/json" };
 const as = (t) => ({ Authorization: "Bearer " + t, "Content-Type": "application/json" });
 
 const adm = await call("POST", "/api/collections/_superusers/auth-with-password", { "Content-Type": "application/json" }, { identity: EMAIL, password: PASS });
@@ -156,6 +157,17 @@ ok("非作者改不了摆位（404 是 PB 对不可见行的正确拒绝形状�
 const plGuest = await call("GET", "/api/collections/mod_parts/records/" + rowId, {});
 ok("摆位对游客可读（详情页支架形态含游客）", plGuest.s === 200 && JSON.stringify(plGuest.j?.placement) === JSON.stringify(PL), "status=" + plGuest.s);
 
+/* ---------- M1-h：事件计数路由（D2 去重 / D3 量级 / 未发布隔离） ---------- */
+const ev1 = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "jump", link: "https://shop.example/probe" });
+ok("游客 jump 事件首写 200 且 persons=1", ev1.s === 200 && ev1.j?.persons === 1 && ev1.j?.deduped === false, "status=" + ev1.s);
+const ev2 = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "jump", link: "https://shop.example/probe" });
+ok("⚠ D2 去重：同 IP+UA 同链接同日 → deduped、persons 不涨、total 涨",
+  ev2.s === 200 && ev2.j?.deduped === true && ev2.j?.persons === 1 && ev2.j?.total === 2, JSON.stringify(ev2.j));
+const evDraft = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: withKey.j?.id, kind: "download" });
+ok("draft 件游客计写被拒 404（未发布的数只许作者自己试计）", evDraft.s === 404, "status=" + evDraft.s);
+const mag = await call("GET", "/api/lemo/mod-magnitude?partId=" + rowId, {});
+ok("D3 量级：persons<10 藏（空串）、路由形状对", mag.s === 200 && mag.j?.magnitudes?.jump === "", JSON.stringify(mag.j));
+
 /* ---------- M1-e：mod_part_kits 父行归属（决策12 设计师自选适配机体） ---------- */
 const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });
 ok("探针机体建出（超管通道，kits 写=仅超管）", kit.s === 200, "status=" + kit.s);
@@ -192,6 +204,11 @@ await call("DELETE", "/api/collections/mod_parts/records/" + withKey.j?.id, AH);
 // 任务行按 partId 精确清：钩子自动建的那些我手里没有 id，而**全表删会毁掉生产上的真任务行**
 for (const pid of [rowId, withKey.j?.id]) {
   for (const r of ((await jobsOf(pid)).j?.items || [])) await call("DELETE", "/api/collections/upload_jobs/records/" + r.id, AH);
+}
+// 事件两表按全表清（探针库语义；生产跑本脚本时**不可**用全表删——届时改成按 partId filter）
+for (const coll of ["mod_event_days", "mod_event_seen"]) {
+  const left = await call("GET", `/api/collections/${coll}/records?perPage=200`, AH);
+  for (const r of left.j?.items || []) await call("DELETE", `/api/collections/${coll}/records/${r.id}`, AH);
 }
 for (const u of [A, B]) await call("DELETE", "/api/collections/users/records/" + u.id, AH);
 const leftU = await call("GET", "/api/collections/users/records?perPage=50&filter=" + encodeURIComponent('email ~ "@probe.lemo.local"'), AH);

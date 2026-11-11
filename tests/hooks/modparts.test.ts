@@ -569,3 +569,48 @@ describe("AfterUpdate×upload_jobs：succeeded 回写产物键到 processedKey�
     expect(nextCount()).toBe(1);
   });
 });
+
+describe("create：每人配额闸（M1-h，20 件 / 640MB，与 config.modQuota 两处同步）", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordCreateRequest", "mod_parts");
+  const rec = () =>
+    new MockRecord({
+      collection: "mod_parts",
+      data: { title: "探针", authorId: ME, status: "draft", license: "online", glbKey: `mod-parts/${ME}/x.glb` },
+    });
+
+  it("已有 20 行 → 400 拒（含草稿：草稿也占桶字节）", () => {
+    const app = makeApp({
+      byFilter: (coll) => (coll === "mod_parts" ? Array.from({ length: 20 }, () => new MockRecord({ collection: coll })) : []),
+    });
+    const { e } = makeRecordEvent({ app, record: rec(), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow(/20 件/);
+  });
+
+  it("succeeded 任务合计 ≥640MB → 400 拒（保守口径：换件重传旧件也计入）", () => {
+    const big = new MockRecord({ collection: "upload_jobs", data: { originalBytes: 640 * 1024 * 1024 } });
+    const app = makeApp({
+      byFilter: (coll) => (coll === "upload_jobs" ? [big] : []),
+    });
+    const { e } = makeRecordEvent({ app, record: rec(), auth: authOf({}, { id: ME }) });
+    expect(() => fn()(e)).toThrow(/640MB/);
+  });
+
+  it("配额内 → 放行且续链（闸不能截钩子链，铁律④）", () => {
+    const small = new MockRecord({ collection: "upload_jobs", data: { originalBytes: 1024 } });
+    const app = makeApp({
+      byFilter: (coll) => (coll === "upload_jobs" ? [small] : coll === "mod_parts" ? [new MockRecord({ collection: coll })] : []),
+    });
+    const { e, nextCount } = makeRecordEvent({ app, record: rec(), auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("超管豁免配额（运营代建/身份重建通道不能被闸死）", () => {
+    const app = makeApp({
+      byFilter: (coll) => (coll === "mod_parts" ? Array.from({ length: 20 }, () => new MockRecord({ collection: coll })) : []),
+    });
+    const { e, nextCount } = makeRecordEvent({ app, record: rec(), auth: authOf({}, { id: ADMIN_ID, superuser: true }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+});

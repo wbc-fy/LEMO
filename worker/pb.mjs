@@ -103,4 +103,16 @@ export class Pb {
     }
     return (await r.json()).items || [];
   }
+
+  /** M1-h 清扫：拉 updated 早于 cutoff 的任务行（updated=最后写时刻 ≈ 删行时刻的上界；
+   *  格式对齐 PB autodate 存储形 "YYYY-MM-DD HH:MM:SS.mmmZ"，字符串比较才成立） */
+  async listStaleJobs(cutoff, limit = 200) {
+    return this.#list(`updated < "${cutoff}"`, "updated", limit);
+  }
+
+  /** 改件行是否还在（撤稿/下架=还在，不碰字节；删行=不在，进清扫） */
+  async partExists(id) {
+    const r = await this.#req(`/api/collections/mod_parts/records/${encodeURIComponent(id)}`);
+    return r.ok;
+  }
 }

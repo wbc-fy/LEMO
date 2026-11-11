@@ -20,6 +20,7 @@
  * 仍走 CDP/REST 探针（LESSONS §八「pb_hooks 职责总表」尾段）。
  */
 import { readFileSync } from "node:fs";
+import { createHash, createHmac } from "node:crypto";
 import { join } from "node:path";
 import vm from "node:vm";
 
@@ -316,6 +317,13 @@ export function loadHook(file: string): LoadedHook {
       return new MockRecord({ collection: collection?.name ?? "", data: { ...(data ?? {}) } });
     },
     BadRequestError: class MockBadRequestError extends Error {},
+    // events.pb.js 用 $security.sha256 算去重键、$os.getenv 读盐：mock 给真 sha256
+    // （去重契约要真哈希才测得出"同输入同键"）与空盐（走固定盐分支）
+    $security: {
+      sha256: (s: string) => createHash("sha256").update(String(s)).digest("hex"),
+      hs256: (s: string) => createHmac("sha256", "mock").update(String(s)).digest("hex"),
+    },
+    $os: { getenv: () => "" },
     onRecordCreateRequest: reg("onRecordCreateRequest"),
     onRecordUpdateRequest: reg("onRecordUpdateRequest"),
     onRecordDeleteRequest: reg("onRecordDeleteRequest"),

@@ -91,13 +91,55 @@ export async function runOnce({ pb, transport, io }) {
  *   maxIdlePasses —— 连续几轮"没活干"就停（守护进程 = Infinity，即永远轮询）
  * 没有 maxIdlePasses 时，"无任务"这条路径在测试里根本退不出来。
  */
-export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity }) {
+/** M1-h 清扫（2026-11-11 王睿拍板：删行后原始件留 30 天）：
+ *  条件 = 任务行 updated 早于 30 天 **且** 改件行已不存在（撤稿/下架=行还在，不碰字节；
+ *  删行才是终态）。删 inputKey + outputKey 两个对象，**任务行保留**（转化率分母教义，
+ *  B7 同款）并盖 stage="swept" 防重复扫。404 视作已删（transport.del 幂等）。
+ *  孤儿键（行还在但 glbKey 被 PATCH 换走的旧键）不在本 pass 范围——要键↔行对账，
+ *  成本高，明写不做（CHANGELOG 同批未竟）。 */
+export const SWEEP_RETENTION_DAYS = 30;
+export const SWEEP_EVERY_MS = 24 * 3600 * 1000;
+
+export async function sweepOnce({ pb, transport, retentionDays = SWEEP_RETENTION_DAYS, limit = 200 }) {
+  const cutoff = new Date(Date.now() - retentionDays * 86400000).toISOString().replace("T", " ");
+  const jobs = await pb.listStaleJobs(cutoff, limit);
+  let swept = 0;
+  for (const job of jobs) {
+    if (String(job.stage || "") === "swept") continue;
+    const pid = String(job.partId || "");
+    if (!pid) continue;
+    if (await pb.partExists(pid)) continue;
+    for (const k of [String(job.inputKey || ""), String(job.outputKey || "")]) {
+      if (!k) continue;
+      try {
+        await transport.del(k);
+      } catch (err) {
+        log({ ev: "sweep-del-fail", key: k, err: String(err).slice(0, 200) });
+      }
+    }
+    await pb.setStage(job.id, "swept");
+    swept++;
+  }
+  if (swept) log({ ev: "sweep", swept, cutoff: cutoff.slice(0, 10) });
+  return swept;
+}
+
+export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS }) {
   const reclaimed = await pb.reclaimStale();
   if (reclaimed) log({ ev: "reclaim", count: reclaimed });
   log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs });
   let done = 0;
   let idle = 0;
+  let lastSweep = 0; // 0 = 启动即扫一次（清扫幂等，重启重扫无副作用）
   while (done < maxJobs && idle < maxIdlePasses) {
+    if (Date.now() - lastSweep > sweepEveryMs) {
+      lastSweep = Date.now();
+      try {
+        await sweepOnce({ pb, transport });
+      } catch (err) {
+        log({ ev: "sweep-fail", err: String(err).slice(0, 300) }); // 清扫失败不中断加工主责
+      }
+    }
     const r = await runOnce({ pb, transport, io });
     if (r) {
       done++;

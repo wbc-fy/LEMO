@@ -58,6 +58,8 @@ services:
       MAIL_SENDER_NAME: ${MAIL_SENDER_NAME:-乐模 LEMO}
       # 验证邮件 {APP_URL} 占位符来源：生产 = 前端公网地址 http://<公网IP>:<WEB_PORT>
       APP_URL: ${APP_URL:-http://localhost:3000}
+      # M1-h 事件去重键的盐（events.pb.js）：缺省退固定串并日志提醒，功能不坏但隐私降级
+      LEMO_EVENT_SALT: ${LEMO_EVENT_SALT:-}
       # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
       # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
       TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}

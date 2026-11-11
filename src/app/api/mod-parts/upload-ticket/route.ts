@@ -28,7 +28,7 @@ import { randomUUID } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
-import { apiConfig, featureFlags, modGlbConfig } from "@/lib/config";
+import { apiConfig, featureFlags, modGlbConfig, modQuota } from "@/lib/config";
 import { buildGlbKey, ossCreds, presignPut } from "@/lib/oss";
 import { uploadTicketSchema } from "@/lib/schemas";
 
@@ -63,6 +63,33 @@ async function verifyBearer(token: string): Promise<BearerResult> {
   return typeof uid === "string" && uid ? { kind: "ok", uid } : { kind: "invalid" };
 }
 
+/** 配额读取（M1-h）：本人行数用 perPage=1 只取 totalItems；字节合计拉 succeeded 任务行
+ *  （perPage 500 有界——单人超 500 件成功任务前配额早就先拦住了）。任一读取失败 =
+ *  放行不拦（服务端故障不该报成用户超限，与三档降级同纪律）。 */
+async function checkQuota(token: string, uid: string): Promise<string | null> {
+  const headers = { Authorization: `Bearer ${token}` };
+  try {
+    const parts = (await fetch(
+      `${pbBase()}/api/collections/mod_parts/records?perPage=1&filter=${encodeURIComponent(`authorId="${uid}"`)}`,
+      { headers, signal: AbortSignal.timeout(5000) }
+    ).then((r) => r.json())) as { totalItems?: number } | null;
+    if (typeof parts?.totalItems === "number" && parts.totalItems >= modQuota.maxParts) {
+      return `已达每人 ${modQuota.maxParts} 件投稿上限，先删旧件再传新件`;
+    }
+    const jobs = (await fetch(
+      `${pbBase()}/api/collections/upload_jobs/records?perPage=500&filter=${encodeURIComponent(`ownerId="${uid}" && status="succeeded"`)}`,
+      { headers, signal: AbortSignal.timeout(5000) }
+    ).then((r) => r.json())) as { items?: Array<{ originalBytes?: number }> } | null;
+    const bytes = (jobs?.items ?? []).reduce((a, r) => a + Number(r.originalBytes ?? 0), 0);
+    if (bytes >= modQuota.maxBytes) {
+      return `已达每人 ${Math.floor(modQuota.maxBytes / 1024 / 1024)}MB 容量上限（当前约 ${Math.floor(bytes / 1024 / 1024)}MB）`;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   if (!featureFlags.modPartsUpload) {
     return NextResponse.json({ ok: false, error: "上传通道未开放" }, { status: 503 });
@@ -82,6 +109,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
   }
   const uid = bearer.uid;
+
+  /* M1-h 配额闸一（20 件 / 640MB，config.modQuota）：在签发前拦，让超限者
+     连票据都拿不到（PUT 才发生的费用不给他起头）。读本人行数/字节走他自己的
+     token（listRule 本人分支），不引入超管凭据。 */
+  const quotaErr = await checkQuota(token, uid);
+  if (quotaErr) {
+    return NextResponse.json({ ok: false, error: quotaErr }, { status: 400 });
+  }
 
   const parsed = uploadTicketSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {

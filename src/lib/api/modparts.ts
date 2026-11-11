@@ -14,6 +14,7 @@
  *   无 mock 历史债，教义豁免（头注留痕，mock 的 mp1/k1 与 PB id 天然不撞）。
  * hidden 位由服务端 list 规则拦（游客拿不到），读路径不再二次过滤。
  */
+import { apiConfig } from "../config";
 import { mockKits, mockModParts, mockShops } from "../mock";
 import { pb } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
@@ -361,5 +362,76 @@ export async function fetchModPlayUrl(
     return { ok: false, error: body?.error || "预览通道暂不可用" };
   } catch {
     return { ok: false, error: "预览通道暂不可用" };
+  }
+}
+
+/* ---------- M1-h 事件信标与量级（D2/D3） ----------
+   信标 fire-and-forget：计数丢了可接受（D2 不反刷、不承诺完整），但绝不能阻塞主操作、
+   不能向调用方抛错；keepalive 保证跳转/下载导航后信标仍发出。 */
+export function reportModEvent(partId: string, kind: "jump" | "download", link?: string): void {
+  try {
+    fetch(`${apiConfig.pbUrl}/api/lemo/mod-events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ partId, kind, link: link || "" }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch { /* 信标是装饰，失败静默 */ }
+}
+
+/* D3 量级：玩家侧冷启动期藏数字、达阈值只显量级；失败=藏（本就该藏） */
+export async function fetchModMagnitudes(partId: string): Promise<{ jump: string; download: string }> {
+  try {
+    const res = await fetch(`${apiConfig.pbUrl}/api/lemo/mod-magnitude?partId=${encodeURIComponent(partId)}`);
+    const body = await res.json().catch(() => null);
+    if (body && body.ok && body.magnitudes) {
+      return { jump: String(body.magnitudes.jump || ""), download: String(body.magnitudes.download || "") };
+    }
+  } catch { /* 同上 */ }
+  return { jump: "", download: "" };
+}
+
+/* ---------- M1-h 看板读取（规则即权限隔离：listRule 本人||超管，读端不再二次过滤） ---------- */
+export interface ModEventDay {
+  partId: string;
+  kind: string;
+  dayKey: string;
+  persons: number;
+  total: number;
+}
+
+export async function listMyEventDays(): Promise<ModEventDay[]> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const res = await pb().collection("mod_event_days").getList<Row>(1, 500, { sort: "-dayKey", requestKey: rk() });
+    return (res.items ?? []).map((r) => ({
+      partId: String(r.partId ?? ""),
+      kind: String(r.kind ?? ""),
+      dayKey: String(r.dayKey ?? ""),
+      persons: Number(r.persons ?? 0),
+      total: Number(r.total ?? 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export interface ModJobBrief {
+  partId: string;
+  status: string;
+  originalBytes: number;
+}
+
+export async function listMyUploadJobs(): Promise<ModJobBrief[]> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const res = await pb().collection("upload_jobs").getList<Row>(1, 500, { sort: "-created", requestKey: rk() });
+    return (res.items ?? []).map((r) => ({
+      partId: String(r.partId ?? ""),
+      status: String(r.status ?? ""),
+      originalBytes: Number(r.originalBytes ?? 0),
+    }));
+  } catch {
+    return [];
   }
 }
