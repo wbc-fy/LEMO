@@ -28,6 +28,8 @@ interface PartStat {
   jumpTotal: number;
   dlPersons: number;
   dlTotal: number;
+  expOpen: number;
+  expDone: number;
 }
 
 export default function MyStatsPage() {
@@ -49,7 +51,7 @@ export default function MyStatsPage() {
   const stats = useMemo(() => {
     const byPart = new Map<string, PartStat>();
     for (const p of parts) {
-      byPart.set(p.id, { id: p.id, title: p.title, jumpPersons: 0, jumpTotal: 0, dlPersons: 0, dlTotal: 0 });
+      byPart.set(p.id, { id: p.id, title: p.title, jumpPersons: 0, jumpTotal: 0, dlPersons: 0, dlTotal: 0, expOpen: 0, expDone: 0 });
     }
     for (const ev of events) {
       const row = byPart.get(ev.partId);
@@ -60,6 +62,10 @@ export default function MyStatsPage() {
       } else if (ev.kind === "download") {
         row.dlPersons += ev.persons;
         row.dlTotal += ev.total;
+      } else if (ev.kind === "experience_open") {
+        row.expOpen += ev.persons;
+      } else if (ev.kind === "experience") {
+        row.expDone += ev.persons;
       }
     }
     const uploaded = parts.filter((p) => p.glbKey).length;
@@ -123,6 +129,10 @@ export default function MyStatsPage() {
                     <span className="lm-ellipsis-1">{r.title}</span>
                     <span className="lm-meta">
                       跳转 {r.jumpPersons} 人次 / {r.jumpTotal} 次 · 下载 {r.dlPersons} 人次 / {r.dlTotal} 次
+                    </span>
+                    <span className="lm-meta">
+                      体验完成 {r.expDone} / 打开 {r.expOpen}
+                      {r.expOpen > 0 ? `（完成率 ${Math.round((r.expDone / r.expOpen) * 100)}%）` : ""}
                     </span>
                   </div>
                 </div>

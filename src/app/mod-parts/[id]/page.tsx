@@ -17,7 +17,7 @@ import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import ModPartViewer from "@/features/modparts/ModPartViewer";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { PARTS } from "@/features/build/filter";
-import { getModPartCatalog } from "@/lib/api";
+import { getModPartCatalog, getModPartInstances } from "@/lib/api";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 
 const loadCatalog = cache(async () => getModPartCatalog());
@@ -40,6 +40,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   const { parts, kits, shops } = await loadCatalog();
   const part = parts.find((p) => p.id === id);
   if (!part) notFound();
+  const instances = await getModPartInstances(part.id);
 
   const matchedKits = kits.filter((k) => part.kitIds.includes(k.id));
   const authorShops = shops.filter((s) => s.ownerId === part.authorId);
@@ -101,6 +102,33 @@ export default async function ModPartDetailPage({ params }: Props) {
           <section>
             <SectionHeader title="去哪买" />
             <ModPartShops partId={part.id} shops={authorShops} />
+          </section>
+        ) : null}
+
+        {instances.length > 0 ? (
+          <section>
+            <SectionHeader title="玩家装机实例" />
+            <div className="lm-panel">
+              {instances.map((ins, i) => (
+                <div key={ins.id}>
+                  {i > 0 ? <div className="lm-panel__divider" /> : null}
+                  {ins.ownerHandle ? (
+                    <Link href={`/u/${ins.ownerHandle}`} className="lm-list-item lm-row--between" aria-label={`查看玩家展柜：${ins.ownerName || ins.ownerHandle}`}>
+                      <span className="lm-ellipsis-1">{ins.name}</span>
+                      <span className="lm-meta lm-ellipsis-1">{ins.ownerName || ins.ownerHandle} 的展柜</span>
+                    </Link>
+                  ) : (
+                    <div className="lm-list-item lm-row--between">
+                      <span className="lm-ellipsis-1">{ins.name}</span>
+                      <span className="lm-meta">玩家展柜</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="lm-meta" style={{ marginTop: 8 }}>
+              来自玩家公开展柜的「用过这件改件」标签；标签由玩家自己挂，平台不核验实物。
+            </p>
           </section>
         ) : null}
 

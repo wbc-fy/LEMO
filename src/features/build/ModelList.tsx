@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/States";
 import { useRouter } from "next/navigation";
 import ModelCard from "@/features/build/ModelCard";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
+import ModPartExperience from "@/features/modparts/ModPartExperience";
 import {
   ALL,
   BRAND,
@@ -58,6 +59,8 @@ const CATEGORY_ITEMS = buildConfig.categories
 export default function ModelList({ models, parts, kits, initialCat, initialLib }: ModelListProps) {
   /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
   const modPartsOn = featureFlags.modPartsIndex;
+  /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注） */
+  const [expPart, setExpPart] = useState<ModPart | null>(null);
   /* 深链品类必须是品类轴上的值，否则不锁档（避免落进空分类的死角）；
      flag=false 时改件 chip 整枚不渲染，且 initialFilter 收到 partsEnabled=false
      → view 不可能落到 PARTS（编译期常量，无需运行时再兜一道） */
@@ -228,7 +231,12 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
       ) : (
         <div className="lm-grid-2col">
           {filteredParts.map((p) => (
-            <ModPartBuildCard key={p.id} part={p} kits={kits} />
+            <ModPartBuildCard
+              key={p.id}
+              part={p}
+              kits={kits}
+              onExperience={(id) => setExpPart(parts.find((x) => x.id === id) ?? null)}
+            />
           ))}
           {filteredModels.map((m) => (
             <ModelCard
@@ -244,6 +252,7 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
       <p className="lm-meta" style={{ textAlign: "center" }}>
         数据精度说明：「已验证」= 官方资料核验；「测试版」= 扫描重建中，不作精确承诺
       </p>
+      {expPart ? <ModPartExperience part={expPart} onClose={() => setExpPart(null)} /> : null}
     </div>
   );
 }

@@ -112,3 +112,14 @@
   accent-color: var(--lemo-primary);
   background: transparent;
 }
+
+/* ---------- 展柜表单的改件标签选择区（M2-b） ----------
+   芯片流式换行 + 限高滚动：改件目录会长，不撑爆 Sheet 的 82dvh。 */
+.lm-modtag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  max-height: 160px;
+  overflow-y: auto;
+  padding: var(--lemo-space-1) 0;
+}

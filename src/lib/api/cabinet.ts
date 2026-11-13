@@ -507,3 +507,107 @@ export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boole
   if (!remoteOk && !localOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
   return { ok: true };
 }
+
+/* ---------- M2-b 改件标签（owned_model_parts，迁移 1794700000） ----------
+ * 关系链接表：藏品 × 改件（relation 字段，PB 保证目标存在 + cascadeDelete 防孤儿）；
+ * 归属靠跨集合规则 ownedModelId.ownerId = 本人（零钩子）；读全公开（条目页反向展要游客可读）。
+ * 自由文本兜底行 = modPartId 空 + note 非空（D4：未收录改件也能记一句）。 */
+export interface OwnedModTag {
+  id: string;
+  modPartId: string;
+  note: string;
+}
+
+export async function listModTagsByRow(rowId: string): Promise<OwnedModTag[]> {
+  try {
+    const res = await pb()
+      .collection("owned_model_parts")
+      .getList<Row>(1, 100, { filter: `ownedModelId=${q(rowId)}`, requestKey: rk() });
+    return (res.items ?? []).map((r) => ({
+      id: String(r.id ?? ""),
+      modPartId: String(r.modPartId ?? ""),
+      note: String(r.note ?? ""),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function listModTagsByLegacy(legacyId: string): Promise<OwnedModTag[]> {
+  const row = await rowByLegacyId("owned_models", legacyId);
+  return row ? listModTagsByRow(row.id) : [];
+}
+
+/** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
+ *  失败不抛（主记录已保存成功，标签缺了编辑态可补——与效果图补传同纪律），返回布尔供 toast。 */
+export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string): Promise<boolean> {
+  const remote = await remoteBoot();
+  if (!remote) return false;
+  try {
+    const row = await rowByLegacyId("owned_models", legacyId);
+    if (!row) return false;
+    const wantNote = note.trim();
+    const want = new Set(modPartIds);
+    const existing = await listModTagsByRow(row.id);
+    let noteRowKept = false;
+    for (const t of existing) {
+      const isNote = !t.modPartId;
+      const keep = isNote ? wantNote !== "" && t.note === wantNote : want.has(t.modPartId);
+      if (!keep) {
+        await pb().collection("owned_model_parts").delete(t.id);
+        continue;
+      }
+      if (isNote) noteRowKept = true;
+      else want.delete(t.modPartId);
+    }
+    if (wantNote && !noteRowKept) {
+      await pb().collection("owned_model_parts").create({ ownedModelId: row.id, note: wantNote });
+    }
+    for (const mp of want) {
+      await pb().collection("owned_model_parts").create({ ownedModelId: row.id, modPartId: mp });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** M2-c 反向展：某改件被哪些藏品挂了标签（游客可读面，含自由文本行外的结构化行） */
+export interface ModPartInstance {
+  id: string;
+  name: string;
+  cover: CoverStyle | null;
+  ownerHandle: string;
+  ownerName: string;
+}
+
+export async function getModPartInstances(partId: string): Promise<ModPartInstance[]> {
+  const remote = await remoteBoot();
+  // 无 mock 形态：标签是玩家真实行为数据，离线/演示期就是空，不垫假数据
+  if (!remote) return [];
+  try {
+    const tags = await pb()
+      .collection("owned_model_parts")
+      .getList<Row>(1, 50, { filter: `modPartId=${q(partId)}`, sort: "-created", requestKey: rk() });
+    const rowIds = (tags.items ?? []).map((t) => String(t.ownedModelId ?? "")).filter(Boolean);
+    if (rowIds.length === 0) return [];
+    const models = await listRows("owned_models", rowIds.map((id) => `id=${q(id)}`).join(" || "), "-created");
+    const ownerIds = [...new Set(models.map((m) => String(m.ownerId ?? "")))].filter(Boolean);
+    const users = ownerIds.length ? await listRows("users", ownerIds.map((id) => `id=${q(id)}`).join(" || "), "created") : [];
+    const userById = new Map(users.map((u) => [String(u.id), u]));
+    return models.map((m) => {
+      const owner = userById.get(String(m.ownerId ?? ""));
+      const coverRaw = m.cover as CoverStyle | string | null;
+      const cover = typeof coverRaw === "string" ? (JSON.parse(coverRaw || "null") as CoverStyle | null) : coverRaw;
+      return {
+        id: String(m.id ?? ""),
+        name: String(m.name ?? m.modelName ?? "藏品"),
+        cover: cover ?? null,
+        ownerHandle: String(owner?.handle ?? ""),
+        ownerName: String(owner?.name ?? ""),
+      };
+    });
+  } catch {
+    return [];
+  }
+}

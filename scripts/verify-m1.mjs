@@ -167,6 +167,12 @@ const evDraft = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: wi
 ok("draft 件游客计写被拒 404（未发布的数只许作者自己试计）", evDraft.s === 404, "status=" + evDraft.s);
 const mag = await call("GET", "/api/lemo/mod-magnitude?partId=" + rowId, {});
 ok("D3 量级：persons<10 藏（空串）、路由形状对", mag.s === 200 && mag.j?.magnitudes?.jump === "", JSON.stringify(mag.j));
+const evOpen = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "experience_open" });
+ok("M2-a experience_open 收（体验打开）", evOpen.s === 200, "status=" + evOpen.s);
+const evDone = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "experience" });
+ok("M2-a experience 收（完成口径≥3s 或一次交互，客户端发）", evDone.s === 200, "status=" + evDone.s);
+const tagGuest = await call("POST", "/api/collections/owned_model_parts/records", {}, { ownedModelId: "nosuch", modPartId: rowId });
+ok("⚠ 游客挂不了改件标签（归属靠跨集合规则 ownedModelId.ownerId）", [400, 401, 403, 404].includes(tagGuest.s), "status=" + tagGuest.s);
 
 /* ---------- M1-e：mod_part_kits 父行归属（决策12 设计师自选适配机体） ---------- */
 const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });

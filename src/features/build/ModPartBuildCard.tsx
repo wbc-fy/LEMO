@@ -11,7 +11,16 @@ import { LicenseBadge } from "@/components/ui/Badges";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import type { Kit, ModPart } from "@/lib/types";
 
-export default function ModPartBuildCard({ part, kits }: { part: ModPart; kits: Kit[] }) {
+export default function ModPartBuildCard({
+  part,
+  kits,
+  onExperience,
+}: {
+  part: ModPart;
+  kits: Kit[];
+  /** M2-a：有模型文件的改件给「体验」入口（支架摆位浮层）；不传 = 纯卡片（零回归） */
+  onExperience?: (id: string) => void;
+}) {
   const kitNames = part.kitIds
     .map((id) => kits.find((k) => k.id === id)?.name)
     .filter(Boolean) as string[];
@@ -23,26 +32,38 @@ export default function ModPartBuildCard({ part, kits }: { part: ModPart; kits: 
         : `适配：${kitNames.slice(0, 2).join("、")} 等 ${kitNames.length} 台`;
   return (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <Link href={`/mod-parts/${part.id}`} className="lm-card" style={{ flex: 1 }} aria-label={`查看改件：${part.title}`}>
-        <div style={{ position: "relative" }}>
-          <span className="lm-corner-badge">
-            <LicenseBadge license={part.license} />
-          </span>
-          <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
-        </div>
-        <div className="lm-card__body lm-col" style={{ gap: 4 }}>
-          <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{part.title}</div>
-          <div className="lm-meta lm-ellipsis-1">
-            {part.authorName || "设计师"}
-            {part.authorOfficial ? " · 已认证" : ""}
+      <div style={{ position: "relative" }}>
+        <Link href={`/mod-parts/${part.id}`} className="lm-card" style={{ flex: 1 }} aria-label={`查看改件：${part.title}`}>
+          <div style={{ position: "relative" }}>
+            <span className="lm-corner-badge">
+              <LicenseBadge license={part.license} />
+            </span>
+            <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
           </div>
-          <div className="lm-meta lm-ellipsis-1">
-            {part.category ? `${part.category} · ` : ""}
-            {kitText}
-            {part.effectPhotos.length > 0 ? ` · ${part.effectPhotos.length} 效果图` : ""}
+          <div className="lm-card__body lm-col" style={{ gap: 4 }}>
+            <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{part.title}</div>
+            <div className="lm-meta lm-ellipsis-1">
+              {part.authorName || "设计师"}
+              {part.authorOfficial ? " · 已认证" : ""}
+            </div>
+            <div className="lm-meta lm-ellipsis-1">
+              {part.category ? `${part.category} · ` : ""}
+              {kitText}
+              {part.effectPhotos.length > 0 ? ` · ${part.effectPhotos.length} 效果图` : ""}
+            </div>
           </div>
-        </div>
-      </Link>
+        </Link>
+        {onExperience && part.glbKey ? (
+          <button
+            type="button"
+            className="lm-btn lm-btn--sm lm-btn--soft lm-modexp-btn"
+            aria-label={`体验改件：${part.title}`}
+            onClick={() => onExperience(part.id)}
+          >
+            体验
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

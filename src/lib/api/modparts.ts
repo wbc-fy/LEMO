@@ -368,7 +368,11 @@ export async function fetchModPlayUrl(
 /* ---------- M1-h 事件信标与量级（D2/D3） ----------
    信标 fire-and-forget：计数丢了可接受（D2 不反刷、不承诺完整），但绝不能阻塞主操作、
    不能向调用方抛错；keepalive 保证跳转/下载导航后信标仍发出。 */
-export function reportModEvent(partId: string, kind: "jump" | "download", link?: string): void {
+export function reportModEvent(
+  partId: string,
+  kind: "jump" | "download" | "experience_open" | "experience",
+  link?: string
+): void {
   try {
     fetch(`${apiConfig.pbUrl}/api/lemo/mod-events`, {
       method: "POST",

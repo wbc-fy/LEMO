@@ -117,3 +117,37 @@
   padding: 0;
 }
 
+
+/* ---------- 改件体验浮层（M2-a） ----------
+   z-index 80：压底导/顶栏（nav 30–50），让 toast/灯箱/sheet（90+）仍浮其上。
+   全屏而非 sheet：3D 舞台要吃满高度，82dvh 的抽屉在移动端只剩一条缝。
+   底部留 safe-area（本项目固定底元素纪律，skill §四）。 */
+.lm-modexp {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) var(--lemo-space-4) calc(var(--lemo-space-4) + var(--lemo-bottom-safe));
+  background: var(--lemo-surface);
+}
+.lm-modexp__view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface-soft);
+  overflow: hidden;
+}
+.lm-modexp__view canvas {
+  display: block;
+  touch-action: none;
+}
+/* 卡片上的体验入口：盖在封面右下角，与 Link 平级（交互元素不嵌套进 <a>） */
+.lm-modexp-btn {
+  position: absolute;
+  right: var(--lemo-space-2);
+  bottom: var(--lemo-space-2);
+  z-index: 1;
+}

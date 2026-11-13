@@ -1,6 +1,17 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-11 · M1-h 数据看板）—— D2/D3 落地 + 配额 20 件/640MB + 删行 30 天清扫
+## 待发版（2026-11-13 · M2 上手体验与装机关系图）—— 体验浮层 + 展柜改件标签 + 条目页反向展
+
+> PLAN §M2 三决策王睿拍板：工作台新视图模式（**落地为 /build 全屏体验浮层**）/ 关系链接表 / **≥3s 或一次交互为完成**。改件从"只能看条目"变成"一键上手转一圈"，且玩家装机关系双向可见。
+- **体验形态（M2-a）**：`ModPartStage` 自 `ModPartViewer` 抽出（渲染核单一真相：processed→original 取链 / clampPlacement / 取景合并包围盒 / onInteract 回调）；`ModPartExperience` 全屏浮层（role=dialog、z-80、含 safe-area）挂 /build「全部」改件卡——按钮仅 `glbKey` 存在时渲染、与 Link 兄弟节点不嵌套交互元素；体验态恒显支架（摆位形态即产品形态）。信标两段：进浮层 `experience_open`、完成 `experience`（≥3s 或一次指针交互，done ref 只报一次）。
+- **装机标签（M2-b）**：新集合 `owned_model_parts`（ownedModelId+modPartId+note≤200，三元唯一索引防重；所有权走 relation 规则 `ownedModelId.ownerId = @request.auth.id`，不写钩子复刻）；展柜 AddItemSheet「用了哪些改件」块 = 搜索 + chips 多选≤20 + 备注，保存后 diff-sync（keep/del/create），**同步失败不挡主保存**、toast 诚实告知可后补。
+- **反向展（M2-c）**：改件条目页「玩家装机实例」段 = 反查公开展柜标签行（owner 链 /u/handle + 展柜入口），脚注口径明写「标签由玩家自己挂，平台不核验实物」。
+- **看板接新 kind**：迁移 1794600000 给两事件表加 experience_open/experience；与 jump/download 同走 D2 去重账本 + COALESCE 自增；/me/stats 每改件加「体验完成 X / 打开 Y（完成率 Z%）」行。
+- **验证**：tsc 0；193/193（+1 体验 kinds 契约）；verify-m1 **30/30 全新临时库**（体验两段 200 对 + 游客挂标签 400/401/403/404）；截图三张亲眼看（浮层 390/1200 模型+支架齐、条目页装机实例行+口径脚注）。种子/桶对象/临时库/profile 全清。
+- **自踩雷如实记**：`getModPartInstances` 初版带 `demoLocal()` 短路——本地演示登录态下反向展**恒空**（首拍截图 13 缺段是此 bug 不是数据问题）；标签是玩家真实行为数据，离线就该空，短路已删。
+- **CORS 补记**：presigned 直连腿是浏览器↔OSS，Origin = **页面 origin** 而非 API origin——本地验端口 3100 需桶 CORS 单独加行（独立新建规则、旧四条不动零回归；探针自证 3100 回显 / 3000 不变 / 预检放 content-type）。见 LESSONS §9.6。
+
+## 已发版（2026-11-11 · M1-h 数据看板）—— D2/D3 落地 + 配额 20 件/640MB + 删行 30 天清扫
 
 > 王睿拍板两件产品口径：配额 **20 件 + 640MB**、删行后原始件 **留 30 天 + 本批做清扫**。D2/D3 用 10-31 已批细化执行。
 - **存储**：`mod_event_days`（日聚合 persons/total）+ `mod_event_seen`（去重账本），迁移 1794500000；UNIQUE 是权威道、自增走 SQL COALESCE（P0-3 教义）；去重身份 = 钩子侧 realIP+UA+link+kind+日+盐 的 sha256 截断——**原始 IP 不落库**，客户端传什么都影响不到人次口径；authorId 冗余进两表 = 权限隔离靠 listRule 本人||超管，不靠前端。
@@ -11,7 +22,7 @@
 - **验证**：tsc 0；192/192（+20：events 钩子契约 10 / sweep 6 / 配额 4）；verify-m1 **27/27 全新临时库**（事件四连：首写 persons=1、复写 deduped 人次不涨次数涨、draft 游客 404、量级 <10 藏）；事件路由真库实测首写/复写数字对齐；截图四张亲眼看（看板未登录门控 390 / 登录态 390 / 1200 / 详情页下载按钮）。种子与临时库全清。
 - **自踩两雷如实记**（LESSONS §八.51/52）：PB 的 required number 按 IsZero 判空（首写 persons=0 被拒 cannot be blank → 改非 required + COALESCE 兜底）；REST 探针 POST 不带 Content-Type 时 PB 不解析 body（400 缺参，极易误诊成钩子缺陷）。
 
-## 待发版（2026-11-11 · M1-g 摆位编辑器）—— 通用展示支架 + transform 存储 + 两端编辑器
+## 已发版（2026-11-11 · M1-g 摆位编辑器）—— 通用展示支架 + transform 存储 + 两端编辑器
 
 > PLAN §2 决策11 落地：抽象形体支架绕开 IP（程序化生成、零资产管线），设计师上传后自摆位、transform 存 `mod_parts.placement`（json 列，迁移 1794400000）。操作形态按王睿定：七根滑杆 + 数值直读、两端同形态；入口 = 上传成功下一站（可跳过）+ 我的投稿每行「摆位」按钮。
 - **存储**：json 列不建新集合（一对一关系不为单行造 join）；`standV` 进存储备支架几何换代；脏值三道防线 = zod `.optional().catch(undefined)`（行不消失）→ 消费端 `clampPlacement`（场景不崩）→ 滑杆边界（UI 不飘）。

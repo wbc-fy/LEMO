@@ -752,3 +752,9 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **根因链（三坑连爆）**：① CDN"自定义响应头"填法串位，实际发出的是**名为 `1` 的头、值为整串 `Access-Control-Allow-Origin: *`**——真头不存在；② 我用 `grep -i access-control` 验证，**子串命中了那行畸形头**判成"已生效"（假阳性一）；③ 更早的"生产验证通过"吃的是 resource timing `66ms/transferSize=0`——**0 字节是 CORS 掐死不是缓存命中**（假阳性二）；④ 本地栈"验过 CDN 路径"其实跑的是 compose 用本地 .env 另构的同源镜像（假阳性三）。
 - **对策/判据（换域名批必做）**：跨源 fetch 类资源验证 = **原始头块全貌**（`curl -sI | sed -n '1,25p'`，禁子串 grep）+ **全新 profile 浏览器截图看到内容** + console 零 CORS 报错，三样齐才算；`transferSize=0` 一律按失败读；本地栈验生产配置时必须确认镜像的构建期 env 真带上了生产值。
 - **配套修**：shot-routes 健康检查连接被拒时静默跑完整批（曾产出 60 张拒绝页当结果）→ 已加 `SHOT_BASE` 生产基址参数 + 探测失败硬退出。旧 profile 在修复窗口访问过的人会缓存无头副本（无 Cache-Control 走启发式，小时级自愈），报障先让其 Ctrl+F5。
+
+### 9.6 桶 CORS 只回显配过的 origin：presigned 直连腿的 Origin 是**页面 origin**，换本地验端口必须同步加行（2026-11-13 实证）
+
+- **症状**：M2 体验浮层在 3100 端口验时模型 fetch 失败，而 3000 端口同代码同桶全好；控制台看不出问题（规则"在"）。
+- **根因**：presigned 直连腿是**浏览器↔OSS** 一段，请求的 Origin = 页面 origin（3100），不是 API/PB 的 origin；桶 CORS 只回显**配过的** origin（探针：Origin 3000 → ACAO 3000，Origin 3100 → ACAO null），没配就是掐死，与签名对错无关。CDN 腿（mods 域）ACAO * 是另一套配置，别拿它推断桶腿。
+- **对策/判据**：① 换本地验端口 = 桶 CORS 加行的**前置动作**，写进验证清单；② 加行优先**独立新建规则**（origin 与旧规则不重叠就会命中，旧规则零回归，别动别人在用的行）；③ 自证三连：GET 带 Origin 看 ACAO 回显 / OPTIONS 预检看 ACAM+ACAH / 旧 origin 复测不变；④ 匿名 HEAD 私有桶不存在对象回 **403 不是 404**（防枚举），删对象后验活要用 403 读。

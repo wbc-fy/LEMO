@@ -31,7 +31,9 @@ routerAdd("POST", "/api/lemo/mod-events", (e) => {
     const kind = String(body.kind || "");
     const link = String(body.link || "");
     if (!partId) return e.json(400, { ok: false, error: "缺少 partId" });
-    if (kind !== "jump" && kind !== "download") return e.json(400, { ok: false, error: "事件种类只支持 jump/download" });
+    if (kind !== "jump" && kind !== "download" && kind !== "experience_open" && kind !== "experience") {
+      return e.json(400, { ok: false, error: "事件种类只支持 jump/download/experience_open/experience" });
+    }
     if (kind === "jump" && !link) return e.json(400, { ok: false, error: "jump 事件必须带 link" });
 
     let part = null;

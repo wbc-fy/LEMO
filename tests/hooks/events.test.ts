@@ -57,6 +57,15 @@ describe("POST /api/lemo/mod-events：入参与可见性", () => {
     expect((fn(evFor({ partId: "mp1", kind: "jump" })) as { status: number }).status).toBe(400);
   });
 
+  it("M2-a 体验两种 kind 收（experience_open / experience），旧枚举不受影响", () => {
+    const { fn } = route("POST", "/api/lemo/mod-events");
+    const app = appWithSavedLookup({ byId: (c, id) => (id === "mp1" ? partRow() : null) });
+    const open = fn(evFor({ partId: "mp1", kind: "experience_open" }, { app })) as { status: number };
+    const done = fn(evFor({ partId: "mp1", kind: "experience" }, { app })) as { status: number };
+    expect(open.status).toBe(200);
+    expect(done.status).toBe(200);
+  });
+
   it("改件不存在 → 404（不泄露存在性给乱猜的 id）", () => {
     const { fn } = route("POST", "/api/lemo/mod-events");
     const r = fn(evFor({ partId: "ghost", kind: "download" })) as { status: number };

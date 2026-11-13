@@ -40,6 +40,10 @@ export const addItemFormSchema = z.object({
    *  旧草稿携带该键会被 zod strip 无害），z.preprocess 红线自然规避。 */
   coverIndex: z.number().int().min(0),
   note: z.string().trim().max(200, "备注不超过 200 字"),
+  /** M2-b 改件标签（D4）：关联已收录改件 id 列表 + 自由文本兜底（未收录改件记一句）。
+   *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
+  modPartIds: z.array(z.string()).max(20, "最多关联 20 件改件"),
+  modNote: z.string().trim().max(200, "改件备注不超过 200 字"),
   /** 选填区折叠状态（随草稿保留） */
   showMore: z.boolean(),
 });
@@ -53,6 +57,8 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
   status: "stash",
   coverIndex: 0,
   note: "",
+  modPartIds: [],
+  modNote: "",
   showMore: false,
 };
 

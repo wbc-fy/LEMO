@@ -31,14 +31,15 @@ import { useForm } from "react-hook-form";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
+import SearchInput from "@/components/ui/SearchInput";
 import { useToast } from "@/components/ui/Toast";
-import { addOwnedModel, saveOwnedModel } from "@/lib/api";
-import { cabinetStatusFilters, storageKeys, uploadConfig } from "@/lib/config";
+import { addOwnedModel, getModPartCatalog, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
-import type { CabinetStatus, CoverStyle, OwnedModel } from "@/lib/types";
+import type { CabinetStatus, CoverStyle, ModPart, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
-import { clamp, uid } from "@/lib/utils";
+import { clamp, cn, uid } from "@/lib/utils";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -81,6 +82,8 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     status: normalizeCabinetStatus(m.status),
     coverIndex: idx >= 0 ? idx : 0,
     note: m.note ?? "",
+    modPartIds: [], // 标签不在 owned_models 行上，编辑预填走 listModTagsByLegacy
+    modNote: "",
     showMore: true, // 编辑态展开选填区，方便一次看全所有字段
   };
 }
@@ -101,6 +104,26 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
+  /* M2-b 改件标签：目录懒加载（开 sheet 才拉）+ 搜索过滤；标签不进草稿以外的状态机 */
+  const modPartsOn = featureFlags.modPartsIndex;
+  const [tagQ, setTagQ] = useState("");
+  const [tagAll, setTagAll] = useState<ModPart[]>([]);
+  const tagOptions = useMemo(() => {
+    const q = tagQ.trim();
+    const hit = q ? tagAll.filter((p) => p.title.includes(q)) : tagAll;
+    return hit.slice(0, 30);
+  }, [tagAll, tagQ]);
+  useEffect(() => {
+    if (!open || !modPartsOn) return;
+    let dead = false;
+    getModPartCatalog().then((c) => {
+      if (!dead) setTagAll(c.parts);
+    });
+    return () => {
+      dead = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   /* 批次13④：图片状态机（entries/coverKey/touched + buildEdit/coverIndexOf）——
      旧 coverTouched+photoFile 双散装的收口替代；预设选择的 touched 单列
      （presetTouched：无图态下换预设也算「动过封面」，编辑态原封面不保留） */
@@ -124,6 +147,13 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
     if (editModel) {
       reset(modelToForm(editModel));
       photos.init(editModel.photos, editModel.cover?.url, editModel.cover?.photo);
+      // M2-b 标签预填：关系表读回（modPartIds + 自由文本行）
+      if (modPartsOn) {
+        listModTagsByLegacy(editModel.id).then((tags) => {
+          setValue("modPartIds", tags.filter((t) => t.modPartId).map((t) => t.modPartId));
+          setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
+        });
+      }
       return;
     }
     photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）
@@ -152,6 +182,13 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
     return PRESET_COVERS[coverIndex % PRESET_COVERS.length];
   }, [photos.touched, photos.entries.length, presetTouched, coverIndex, isEdit, editModel]);
 
+  /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
+  const syncTags = async (legacyId: string, data: AddItemFormValues) => {
+    if (!modPartsOn) return;
+    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "");
+    if (!ok) toast.show("已保存，但改件标签没写上，可稍后编辑补", "error");
+  };
+
   /** 提交：busyRef 防连点重复入库；成功 = 清草稿 + 重置 + 通知父组件更新列表；
    *  失败 = 保留填写内容并以可重试 toast 反馈（规范 §04.2 错误态约束） */
   const onSubmit = handleSubmit(async (data) => {
@@ -178,6 +215,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
         const edit = photos.buildEdit();
         const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null);
+        await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
         toast.show("藏品已更新");
@@ -200,6 +238,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           .filter((e) => e.kind === "new" && e.file)
           .map((e) => e.file as File);
         const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
+        await syncTags(saved.id, data);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
         draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
@@ -333,6 +372,47 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
                 />
                 {errors.note ? <span className="lm-field__error">{errors.note.message}</span> : null}
               </div>
+              {modPartsOn ? (
+                <div className="lm-field">
+                  <span className="lm-field__label">用过的改件（选填）</span>
+                  <SearchInput value={tagQ} onChange={setTagQ} placeholder="搜改件名" ariaLabel="搜索改件" />
+                  <div className="lm-modtag-list" role="group" aria-label="用过的改件">
+                    {tagOptions.length === 0 ? (
+                      <span className="lm-meta">没有匹配的改件；未收录的可在下方兜底写一句。</span>
+                    ) : (
+                      tagOptions.map((p) => {
+                        const picked = watch("modPartIds") ?? [];
+                        const on = picked.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className={cn("lm-chip", on && "lm-chip--active")}
+                            aria-pressed={on}
+                            onClick={() =>
+                              setValue(
+                                "modPartIds",
+                                on ? picked.filter((x) => x !== p.id) : [...picked, p.id],
+                                { shouldDirty: true }
+                              )
+                            }
+                          >
+                            {p.title}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                  <input
+                    id="item-modnote"
+                    className="lm-input"
+                    placeholder="其他改件描述（未收录改件兜底，选填）"
+                    maxLength={200}
+                    {...register("modNote")}
+                  />
+                  {errors.modNote ? <span className="lm-field__error">{errors.modNote.message}</span> : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>
