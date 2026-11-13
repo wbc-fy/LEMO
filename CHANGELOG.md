@@ -1,8 +1,9 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-13 · fix）—— /build 首屏 three.js 拆按需chunk（移动端卡半秒）
+## 已发版（2026-11-13 · fix）—— /build 首屏 three.js 拆按需chunk（移动端卡半秒）
 
 > 王睿报「手机端点进预拼装卡半秒」。chunkdiff 实证：M2-a 的 `ModelList` 静态 import 浮层，把 three.js 三块 raw 924KB + R3F/drei 两块拖进 /build 首屏（桌面无感、移动 CPU 付账）。改 `next/dynamic(ssr:false)` 按需拉：首屏额外chunk 6 块 ~1.01MB → 1 块 21KB；回点「体验」证浮层 dialog+canvas 照常。手法记 LESSONS §1.13。
+- **发版**：a1df5cb 镜像外运；三查 pocketbase/worker 旧镜像 ✗ 均自动 force-recreate 收口 ✓（worker 首跑 timeout 是与 PB 重建竞态，restart 策略自愈后 ev:start 在位）；生产 chunkdiff 复测 = 额外 1 块页面块、three 指纹 0 命中；游客 list 探针 200。
 
 ## 已发版（2026-11-13 · M2 上手体验与装机关系图）—— 体验浮层 + 展柜改件标签 + 条目页反向展
 
