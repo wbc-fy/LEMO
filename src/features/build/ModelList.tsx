@@ -17,9 +17,9 @@ import SearchInput from "@/components/ui/SearchInput";
 import { IconGrid, IconPlus, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import ModelCard from "@/features/build/ModelCard";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
-import ModPartExperience from "@/features/modparts/ModPartExperience";
 import {
   ALL,
   BRAND,
@@ -39,6 +39,13 @@ import { loadAllSessions } from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
 import type { BuildModelSummary, BuildSessionState, Kit, ModPart } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/** 体验浮层按需加载：three.js 全家桶约 1MB raw，静态 import 会让列表页首屏
+ *  移动端多 parse 约半秒（2026-11-13 王睿报「点进预拼装卡半秒」实测chunkdiff）。
+ *  浮层只在点卡后挂载，ssr:false 无渲染差异。 */
+const ModPartExperience = dynamic(() => import("@/features/modparts/ModPartExperience"), {
+  ssr: false,
+});
 
 interface ModelListProps {
   models: BuildModelSummary[];

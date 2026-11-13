@@ -83,6 +83,13 @@
 
 10. **deploy.mjs 的 remoteScript 是 JS 模板字符串，注释里出现反引号会当场截断模板**（2026-11-04 实证）：给 worker 加门控时，shell 注释里写了 `` `docker compose config --services` `` —— 反引号直接闭合模板串，`node --check` 立刻 `SyntaxError: Unexpected identifier 'docker'`，症状酷似"shell 语法错"。对策：**模板串内的 shell 注释一律不带反引号**（命令名用裸文字写）；验证顺序 = ① `node --check scripts/deploy.mjs` ② 把 remoteScript 抽出来（`${...}` 占位替换）落盘 ③ `sh -n` 验 POSIX 语法 ④ 再单独验谓词本身（`docker compose config --services | grep -qx worker`，不开 profile 时必须为假）。第 ④ 步是真正决定"这次发版会不会去碰 worker"的那一刀，别只靠读代码。
 
+### 1.13 列表页首屏chunkdiff：重依赖被静态 import 拖进轻路由，移动端入口卡半秒（2026-11-13 王睿报障实证）
+
+- **症状**：M2 发版后手机端点进 /build 卡约半秒；桌面无感（parse 快），**只有移动 CPU 付账**，本地复现要按移动端读chunk而不是看桌面体感。
+- **根因**：`ModelList.tsx` 静态 import 了 `ModPartExperience`（浮层），three.js 全家桶三块 raw 924KB + R3F/drei 两块跟着进 /build 首屏chunk组——规范 §01.1「列表页不加载完整 3D 资源」原意指 3D 资产，**JS bundle 同理**：浮层只在点卡后挂载，首屏 parse 它纯属替用户保管行李。
+- **对策**：`next/dynamic(() => import(…), { ssr: false })`——浮层由客户端状态挂载、SSR 本就不渲染它，ssr:false 零渲染差异；three 组chunk移到点「体验」时按需拉。
+- **闸门手法（chunkdiff）**：`curl 路由HTML | grep -o 'src="…chunks…js"'` 取首屏chunk列表，与首页列表 `comm -13` 求差集再称字节：修前 /build 比 / 多 6 块 ~1.01MB（含 three 三块），修后只多 1 块 21KB 页面块。**任何往轻路由加重组件（3D/图表/编辑器）的改动，交前跑一次这个 diff**；修完必须回点一次重入口（本例：浮层 dialog+canvas 截图）证按需链没断。
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）

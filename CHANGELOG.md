@@ -1,5 +1,9 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-13 · fix）—— /build 首屏 three.js 拆按需chunk（移动端卡半秒）
+
+> 王睿报「手机端点进预拼装卡半秒」。chunkdiff 实证：M2-a 的 `ModelList` 静态 import 浮层，把 three.js 三块 raw 924KB + R3F/drei 两块拖进 /build 首屏（桌面无感、移动 CPU 付账）。改 `next/dynamic(ssr:false)` 按需拉：首屏额外chunk 6 块 ~1.01MB → 1 块 21KB；回点「体验」证浮层 dialog+canvas 照常。手法记 LESSONS §1.13。
+
 ## 已发版（2026-11-13 · M2 上手体验与装机关系图）—— 体验浮层 + 展柜改件标签 + 条目页反向展
 
 > PLAN §M2 三决策王睿拍板：工作台新视图模式（**落地为 /build 全屏体验浮层**）/ 关系链接表 / **≥3s 或一次交互为完成**。改件从"只能看条目"变成"一键上手转一圈"，且玩家装机关系双向可见。
