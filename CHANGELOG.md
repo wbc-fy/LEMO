@@ -1,6 +1,6 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-13 · M2 上手体验与装机关系图）—— 体验浮层 + 展柜改件标签 + 条目页反向展
+## 已发版（2026-11-13 · M2 上手体验与装机关系图）—— 体验浮层 + 展柜改件标签 + 条目页反向展
 
 > PLAN §M2 三决策王睿拍板：工作台新视图模式（**落地为 /build 全屏体验浮层**）/ 关系链接表 / **≥3s 或一次交互为完成**。改件从"只能看条目"变成"一键上手转一圈"，且玩家装机关系双向可见。
 - **体验形态（M2-a）**：`ModPartStage` 自 `ModPartViewer` 抽出（渲染核单一真相：processed→original 取链 / clampPlacement / 取景合并包围盒 / onInteract 回调）；`ModPartExperience` 全屏浮层（role=dialog、z-80、含 safe-area）挂 /build「全部」改件卡——按钮仅 `glbKey` 存在时渲染、与 Link 兄弟节点不嵌套交互元素；体验态恒显支架（摆位形态即产品形态）。信标两段：进浮层 `experience_open`、完成 `experience`（≥3s 或一次指针交互，done ref 只报一次）。
@@ -10,6 +10,7 @@
 - **验证**：tsc 0；193/193（+1 体验 kinds 契约）；verify-m1 **30/30 全新临时库**（体验两段 200 对 + 游客挂标签 400/401/403/404）；截图三张亲眼看（浮层 390/1200 模型+支架齐、条目页装机实例行+口径脚注）。种子/桶对象/临时库/profile 全清。
 - **自踩雷如实记**：`getModPartInstances` 初版带 `demoLocal()` 短路——本地演示登录态下反向展**恒空**（首拍截图 13 缺段是此 bug 不是数据问题）；标签是玩家真实行为数据，离线就该空，短路已删。
 - **CORS 补记**：presigned 直连腿是浏览器↔OSS，Origin = **页面 origin** 而非 API origin——本地验端口 3100 需桶 CORS 单独加行（独立新建规则、旧四条不动零回归；探针自证 3100 回显 / 3000 不变 / 预检放 content-type）。见 LESSONS §9.6。
+- **发版**：11-13 deploy 镜像外运（worker 三查旧镜像 ✗ → 脚本自动 force-recreate 收口 ✓）；生产游客探针全绿：owned_model_parts 游客 list 200（迁移落地、公读口径不变）、mod-events 假 kind 400 / experience_open 不存在 part 404（新 kind 生效且仍先查可见性）、magnitude partId 200 空桶冷启动藏、/build 200。
 
 ## 已发版（2026-11-11 · M1-h 数据看板）—— D2/D3 落地 + 配额 20 件/640MB + 删行 30 天清扫
 
