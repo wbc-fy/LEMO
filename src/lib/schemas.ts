@@ -208,6 +208,9 @@ export const modPartRowSchema = z.object({
   // 回落"没摆过位"的旧形态，而不是让整行消失（与 license/status 同款保守侧教义）；
   // 数值越界由消费端 clampPlacement 夹住（写规则是本人，REST 能写任何数字）。
   placement: modPlacementSchema.optional().catch(undefined),
+  // 展示形体（迁移 1794800000 的 select 列）。缺值/未知枚举一律兜 none = 不放形体，
+  // 与 license/status 同款保守侧教义：既不整行消失，也不凭空造参照。
+  displayBody: z.enum(["mech", "human", "vehicle", "none"]).catch("none"),
 });
 
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。

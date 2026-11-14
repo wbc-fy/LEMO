@@ -123,3 +123,10 @@
   overflow-y: auto;
   padding: var(--lemo-space-1) 0;
 }
+
+/* ---------- 改件上传表单分组（2026-11-13 王睿「简约线条风格」） ----------
+   单 lm-panel 白组 + 组内 lm-panel__divider 发丝线 = 设置页线条语言；
+   组内边距契约里没有现成容器，补这一个类，值全走 Token。 */
+.lm-form-group {
+  padding: var(--lemo-space-3);
+}

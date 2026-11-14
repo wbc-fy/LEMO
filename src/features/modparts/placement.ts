@@ -1,7 +1,8 @@
 /**
- * M1-g 摆位编辑器常量（PLAN §2 决策11：通用展示支架 + 设计师自摆位存 transform）。
- * 单位 = "支架单位"：支架底座半径 0.6、环高 1.2，设计师件的绝对尺度未知，
- * 摆位与缩放都是相对这套抽象形体说的（绕开 IP，几何程序化生成，无资产管线）。
+ * M1-g 摆位编辑器常量（PLAN §2 决策11；2026-11-13 王睿拍：形体取代通用支架）。
+ * 单位 = "参照单位"：原支架环高 1.2 现为形体胸位参照（默认摆位 p[1]），
+ * 设计师件的绝对尺度未知，摆位与缩放都是相对这套参照说的；
+ * 形体几何在 displayBodies.tsx 程序化生成（零资产管线、模糊块面绕开 IP）。
  * 存储形状与 schemas.ts 的 modPlacementSchema 镜像；消费端一律先 clampPlacement
  * 再进场景——写规则是本人，但 REST 能写进任何数字，场景不能被一行脏数据带崩。
  */
@@ -9,7 +10,7 @@ import type { ModPlacement } from "@/lib/types";
 
 export const STAND_VERSION = 1;
 
-/** 支架几何（DisplayStand 与取景共用）：底座高 0.06、杆顶 1.16、环心 1.2 */
+/** 参照高度（原 M1-g 支架几何常量；支架已退役，ringY 保留为形体胸位/默认摆位高度） */
 export const STAND = {
   baseRadius: 0.6,
   baseHeight: 0.06,

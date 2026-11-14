@@ -219,7 +219,7 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
           ariaLabel={panelLib === PARTS ? "改件分类：品类" : "品牌筛选：品类"}
         />
       ) : null}
-      {f.view === PARTS ? (
+      {f.view === PARTS || f.view === ALL ? (
         <Button
           variant="soft"
           block

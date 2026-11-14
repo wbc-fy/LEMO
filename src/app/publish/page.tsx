@@ -31,6 +31,7 @@
  * 而不是把草稿行改成 published：moderation R6 只放行 draft→pending，服务端策略不让路。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -614,6 +615,12 @@ function PublishForm() {
         </div>
       ) : (
         <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+          {/* 笔记表单是中央红色 + 的落点，改件上传在此无入口 = 死胡同（2026-11-13 王睿「双端没看见上传按钮」） */}
+          {!isEdit && !autoDraftEditing ? (
+            <p className="lm-meta">
+              想传 3D 改件（.glb）？ <Link href="/publish/mod-part" className="lm-chip">改件上传</Link>
+            </p>
+          ) : null}
           {/* 被管理员退回的稿件：保存 ≠ 重新发布。不说清这点，作者改完点保存就以为
               发出去了，下一句客诉就是"我改了怎么还没出来"（重发必须走草稿箱→pending） */}
           {isEdit && original?.status === "draft" && original?.modNote ? (

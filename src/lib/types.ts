@@ -139,6 +139,10 @@ export interface ModPlacement {
   standV: number;
 }
 
+/** 展示形体（2026-11-13 王睿拍：取代 M1-g 通用支架）：机甲人型 / 人型（机娘）/ 载具 / 无。
+ *  几何在前端程序化生成（displayBodies.tsx），库里只存选择；空串 = 老行 = 无形体。 */
+export type ModDisplayBody = "mech" | "human" | "vehicle" | "none";
+
 export interface ModPart {
   id: string;
   /** 设计师 users.id（设计师=users 行+official 标志，不建 designers 集合） */
@@ -159,6 +163,8 @@ export interface ModPart {
    *  p 位移 / r 旋转（弧度）/ s 等比缩放，单位 = 支架单位（placement.ts）；
    *  standV = 写入时的支架几何版本，支架换代后旧摆位靠它区分 */
   placement?: ModPlacement;
+  /** 展示形体（迁移 1794800000 的 select 列；空/none = 不放形体参照） */
+  displayBody?: ModDisplayBody | "";
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
   status?: "draft" | "published" | "hidden";

@@ -31,6 +31,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
+import { DISPLAY_BODY_ITEMS } from "@/features/modparts/displayBodies";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
@@ -43,7 +44,7 @@ import {
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
-import type { ModPartLicense } from "@/lib/types";
+import type { ModDisplayBody, ModPartLicense } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
@@ -71,6 +72,7 @@ export default function ModPartUploadPage() {
   const [title, setTitle] = useState("");
   const [intro, setIntro] = useState("");
   const [category, setCategory] = useState("");
+  const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("");
   const [license, setLicense] = useState<ModPartLicense>("online");
   const [kits, setKits] = useState<Array<{ id: string; name: string }>>([]);
   const [kitIds, setKitIds] = useState<string[]>([]);
@@ -126,6 +128,7 @@ export default function ModPartUploadPage() {
         license,
         glbKey: ticket.data.key,
         kitIds,
+        displayBody,
       });
       if (!draft.ok || !draft.data?.id) {
         setBusy("");
@@ -182,13 +185,10 @@ export default function ModPartUploadPage() {
 
   return (
     <div className="lm-page lm-col">
-      <TopBar title="上传改件" showBack>
-        <Button size="sm" loading={!!busy} disabled={!confirmed || !glb || !title.trim()} onClick={submit}>
-          存为草稿
-        </Button>
-      </TopBar>
+      <TopBar title="上传改件" showBack />
 
-      <div className="lm-col">
+      <section className="lm-panel">
+        <div className="lm-form-group lm-col">
         <span className="lm-field__label">模型文件（.glb，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
         <input
           type="file"
@@ -199,9 +199,9 @@ export default function ModPartUploadPage() {
         <p className="lm-meta">
           {glb ? `已选：${glb.name} · ${Math.round(glb.size / MB)}MB` : "单个 .glb，贴图请烘进文件里——带外部引用的 .gltf 在平台上放不出来。"}
         </p>
-      </div>
-
-      <div className="lm-col">
+        </div>
+        <div className="lm-panel__divider" />
+        <div className="lm-form-group lm-col">
         <span className="lm-field__label">权属与风险</span>
         <p className="lm-meta">
           1. 你必须是这个文件的作者，或已拿到作者的书面授权。
@@ -215,15 +215,12 @@ export default function ModPartUploadPage() {
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> 我已读过上面三句，确认由我自己承担上传决定
           </span>
         </label>
-      </div>
-
-      <div className="lm-col">
+        </div>
+        <div className="lm-panel__divider" />
+        <div className="lm-form-group lm-col">
         <span className="lm-field__label">授权方式</span>
         <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(k) => setLicense(k as ModPartLicense)} ariaLabel="授权方式" />
         <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
-      </div>
-
-      <div className="lm-col">
         <span className="lm-field__label">改件名称</span>
         <input className="lm-input" placeholder="必填" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
         <span className="lm-field__label">简介</span>
@@ -234,14 +231,16 @@ export default function ModPartUploadPage() {
           maxLength={500}
           onChange={(e) => setIntro(e.target.value)}
         />
-      </div>
-
-      <div className="lm-col">
         <span className="lm-field__label">品类</span>
         <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="品类" />
-      </div>
-
-      <div className="lm-col">
+        <span className="lm-field__label">展示形体</span>
+        <ChipRow
+          items={DISPLAY_BODY_ITEMS}
+          activeKey={displayBody || "none"}
+          onChange={(k) => setDisplayBody(k as ModDisplayBody)}
+          ariaLabel="展示形体"
+        />
+        <p className="lm-meta">平台按所选形体生成一个模糊参照（机甲人型 / 人型 / 载具），只作展示背景，不进下载件。</p>
         <span className="lm-field__label">适配机体（可多选）</span>
         {kits.length === 0 ? (
           <p className="lm-meta">机体库还没有可选条目，可以先提交，之后再补。</p>
@@ -260,9 +259,9 @@ export default function ModPartUploadPage() {
             ))}
           </div>
         )}
-      </div>
-
-      <div className="lm-col">
+        </div>
+        <div className="lm-panel__divider" />
+        <div className="lm-form-group lm-col">
         <span className="lm-field__label">实装效果图（最多 {MAX_EFFECT_PHOTOS} 张）</span>
         <input
           type="file"
@@ -278,7 +277,14 @@ export default function ModPartUploadPage() {
         <p className="lm-meta">
           {photos.length ? `已选 ${photos.length} 张` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
         </p>
-      </div>
+        </div>
+      </section>
+
+      {/* 主提交放表单尾部的拇指热区：TopBar 小按钮在移动端既不显眼也不够手（2026-11-13 王睿「双端没看见上传按钮」） */}
+      <Button variant="primary" block loading={!!busy} disabled={!confirmed || !glb || !title.trim()} onClick={submit}>
+        上传改件
+      </Button>
+      <p className="lm-meta">上传后先存为草稿；摆位与发布在「我的投稿」完成。</p>
     </div>
   );
 }
