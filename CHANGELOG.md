@@ -1,11 +1,12 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-14 · perf）—— 首页//build ISR 60s（修正式端首屏卡 2s）
+## 已发版（2026-11-14 · perf）—— 首页//build ISR 60s（修正式端首屏卡 2s）
 
 > 王睿报「正式端打开首页与预拼装卡 2s」。排查实测：2s = 动态 RSC 在 2C2G 慢核每请求现渲染（静息 0.3–0.5s，burst 时 PSI cpu some avg10=72 放大）+ 首访 ~400kB gzip 爬 3Mbps 出口（≈+1s）；PB 磁盘 IO / 爬虫 / caddy 压缩均有反证排除。王睿拍 A 案：ISR 先上。
 - **改动**：首页与 /build `revalidate=60`；/build 深链 ?cat&lib 服务端 searchParams 改 ModelList 挂载读 URL（两段 dispatch 过 pick-category 守卫）；**pocketbase.ts 健康探测 `cache:"no-store"` → `next:{revalidate:60}`——就是一个 no-store 把两条路由钉成动态**（SDK 默认 fetch 不钉，构建表实证）。
 - **验证**：构建表两路由翻 ○ + revalidate 1m；本地 warm TTFB 5–8ms（改前 20–50ms，生产改前 300–500ms+压力浮动）；深链回归面板实证落档正确；tsc 0。
 - **代价明写**：新帖/新型号/新改件最多迟 60s 上首页与 /build；深链缓存命中时一帧默认视图再切档。首访 chunk 字节腿（~1s）未动，B 案（static 上 CDN）留作下一批。
+- **发版**：0897e23 镜像外运（worker 旧镜像 ✗ 自动 force-recreate 收口 ✓）；生产实测 warm TTFB 0.7–1.15s → **0.32–0.49s**、cold（每 60s 窗口首发）0.76–1.08s、一例 total 2.7s 出口抖动；**残留两段明写不装**：每请求 ~0.3s 盒子自身 TLS+caddy 开销（慢性 CPU 压力域，C 案升核才消）、首访 chunk ~1s（B 案）。
 
 ## 已发版（2026-11-14 · 展示形体）—— 模糊形体参照取代通用支架（displayBody）
 
