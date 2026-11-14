@@ -10,7 +10,7 @@
  *   - 场景里同时渲染形体参照与件：所见即所存——消费端 ModPartViewer 用同一套常量复现。
  */
 import { useEffect, useMemo, useState } from "react";
-import type { Group } from "three";
+import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { useRouter } from "next/navigation";
@@ -141,7 +141,13 @@ export default function PlacementEditor({ partId }: { partId: string }) {
             <ambientLight intensity={1.1} />
             <directionalLight position={[2, 3, 2]} intensity={1.6} />
             <Stage pl={pl} body={body} url={link.url} onOk={() => setPhase("ready")} onFail={() => setPhase("error")} />
-            <OrbitControls makeDefault enableDamping />
+            {/* 操作契约与预拼装/预览同款（2026-11-14 王睿令）：左键旋转 / 中键拖动=平移 / 右键平移 / 滚轮缩放 */}
+            <OrbitControls
+              makeDefault
+              enablePan
+              mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
+              enableDamping
+            />
           </Canvas>
         ) : null}
         {phase === "loading" ? <span className="lm-modviewer__hint">模型加载中…</span> : null}
@@ -208,7 +214,7 @@ function Stage({
   onOk: () => void;
   onFail: () => void;
 }) {
-  const [group, setGroup] = useState<Group | null>(null);
+  const [group, setGroup] = useState<THREE.Group | null>(null);
   const [fitKey, setFitKey] = useState(0);
   return (
     <group

@@ -121,7 +121,16 @@ export default function ModPartStage({
             </group>
           </group>
           {stageRef.current ? <FitToView object={stageRef.current} /> : null}
-          <OrbitControls makeDefault enableDamping onStart={onInteract} />
+          {/* 操作契约与预拼装 Viewport3D 同款（2026-11-14 王睿令「预览逻辑跟预拼装一样」）：
+              左键旋转 / 中键(按住滚轮)拖动=平移 / 右键平移 / 滚轮缩放。
+              OrbitControls 的 MIDDLE 默认是 DOLLY，不改成 PAN 就没有「按住滚轮拖视角」。 */}
+          <OrbitControls
+            makeDefault
+            enablePan
+            mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
+            enableDamping
+            onStart={onInteract}
+          />
         </Canvas>
       ) : null}
       {phase === "loading" ? <span className="lm-modviewer__hint">模型加载中…</span> : null}
