@@ -361,6 +361,12 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **为什么在一次性 token 的场景里特别致命**：并发两次会拿**同一个 token** 打两次 siteverify，第二次必 `already-seen-response` → 用户看到「请先完成人机验证」，可账号其实第一次就建好了 → 他再试一次收到「该邮箱已被注册」，全程像站点在骗人。**"验证类闸门 + 无防重入"是一对复合缺陷**，单看两边都不像 bug。
 - **同文件的另一处未收口（低危、非本批引入）**：「邮箱未验证？重发验证邮件」是 `LinkButton`（无 `disabled` 形态），`resending` 只改文案不改可点 → 连点会发多封邮件。要收口就给 LinkButton 补 `disabled` 或套同款 ref。
 
+### 3.7 加数据库新列必须同步加**行 schema**：zod 静默剥列，消费面拿到 undefined 且零报错（2026-11-14 实证）
+
+- **症状**：displayBody 列（迁移 1794800000）落地后，摆位编辑器里形体正常、**体验浮层却永远无形体**——两消费面症状不一致；控制台零报错、tsc 零报错（类型是 optional，undefined 合法）。
+- **根因**：目录/详情走 `modPartRowSchema`（zod object 默认 **strip 未声明键**），新列没进 schema → parse 后 displayBody 消失；编辑器直读 PB 行不过 schema，所以只有它正常。**optional 类型把"列被剥"伪装成"没填"**，比整行消失（parseRow null）还难查。
+- **对策**：§四 checklist 加列那步之外，**凡有行 schema 的集合，加列同批改 schema + mapper 两处**；验收时挑"过 schema 的消费面"截图，别只验直读行那面（本批若只拍编辑器就会漏）。
+
 ---
 
 ## 四、数据链路 checklist（新增/修改字段必走全程）
