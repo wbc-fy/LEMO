@@ -52,10 +52,6 @@ interface ModelListProps {
   /** M0-c：改件目录（flag 关闭时传空数组） */
   parts: ModPart[];
   kits: Kit[];
-  /** /build?cat=<品类> 深链初始档 */
-  initialCat?: string;
-  /** 深链落哪个库（改件 | 品牌） */
-  initialLib?: string;
 }
 
 /** 品类轴选项（改件与品牌共用同一根轴，11-03 王睿定） */
@@ -63,7 +59,7 @@ const CATEGORY_ITEMS = buildConfig.categories
   .filter((c) => c !== ALL)
   .map((c) => ({ key: c, label: c }));
 
-export default function ModelList({ models, parts, kits, initialCat, initialLib }: ModelListProps) {
+export default function ModelList({ models, parts, kits }: ModelListProps) {
   /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
   const modPartsOn = featureFlags.modPartsIndex;
   /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注） */
@@ -72,10 +68,7 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
      flag=false 时改件 chip 整枚不渲染，且 initialFilter 收到 partsEnabled=false
      → view 不可能落到 PARTS（编译期常量，无需运行时再兜一道） */
   const knownCat = (v?: string) => (v && CATEGORY_ITEMS.some((c) => c.key === v) ? v : undefined);
-  const [f, dispatch] = useReducer(
-    filterReducer,
-    initialFilter(knownCat(initialCat), initialLib === PARTS ? PARTS : BRAND, modPartsOn)
-  );
+  const [f, dispatch] = useReducer(filterReducer, initialFilter(undefined, BRAND, modPartsOn));
 
   const [keyword, setKeyword] = useState("");
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
@@ -85,6 +78,21 @@ export default function ModelList({ models, parts, kits, initialCat, initialLib 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
     setSessions(loadAllSessions());
+  }, []);
+
+  /* 深链 ?cat=<品类>&lib=改件 挂载时读 URL（2026-11-14 ISR 化后 HTML 是共享缓存，
+     服务端不再读 searchParams）。两段 dispatch 顺序不可换：pick-category 有
+     view===lib 守卫，先把 view 切到目标库再投档。ISR 缓存命中时深链会有一帧
+     默认视图再切档——可接受，换的是首屏 TTFB 从 0.3–0.5s 到毫秒级。 */
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const cat = knownCat((sp.get("cat") ?? "").trim() || undefined);
+    if (!cat) return;
+    const lib = (sp.get("lib") ?? "").trim() === PARTS && modPartsOn ? PARTS : BRAND;
+    dispatch({ type: "pick-view", view: lib });
+    dispatch({ type: "pick-category", lib, value: cat });
+    // 仅挂载一次：深链语义是"落点"，不是"跟随地址栏"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* 本地进度存档按 modelId 建索引：型号卡据此显示底部进度条 */

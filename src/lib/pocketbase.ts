@@ -133,8 +133,10 @@ export async function remoteAvailable(force = false): Promise<boolean> {
   try {
     // 批次14：探测基址与数据面一致（pb().baseUrl——服务端=LEMO_PB_SERVER_URL 容器内网，
     // 客户端=构建期公网/本机地址）。「远程可用」的定义是数据拉取可达，探测打消费面地址
-    // 在容器部署下靠公网 IP 回环可达纯属侥幸（hairpin NAT 被云商禁掉即 RSC 全落 mock）
-    const res = await fetch(`${pb().baseUrl}/api/health`, { cache: "no-store" });
+    // 在容器部署下靠公网 IP 回环可达纯属侥幸（hairpin NAT 被云商禁掉即 RSC 全落 mock）。
+    // 2026-11-14 ISR 化：no-store 会把整条路由钉成动态（首页//build 慢核现渲染 0.3–0.5s
+    // 的根因之一），改 60s fetch 缓存与 revalidate 窗口同寿命；客户端忽略该选项。
+    const res = await fetch(`${pb().baseUrl}/api/health`, { next: { revalidate: 60 } });
     health = res.ok;
   } catch {
     health = false;

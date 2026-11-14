@@ -90,6 +90,13 @@
 - **对策**：`next/dynamic(() => import(…), { ssr: false })`——浮层由客户端状态挂载、SSR 本就不渲染它，ssr:false 零渲染差异；three 组chunk移到点「体验」时按需拉。
 - **闸门手法（chunkdiff）**：`curl 路由HTML | grep -o 'src="…chunks…js"'` 取首屏chunk列表，与首页列表 `comm -13` 求差集再称字节：修前 /build 比 / 多 6 块 ~1.01MB（含 three 三块），修后只多 1 块 21KB 页面块。**任何往轻路由加重组件（3D/图表/编辑器）的改动，交前跑一次这个 diff**；修完必须回点一次重入口（本例：浮层 dialog+canvas 截图）证按需链没断。
 
+### 1.14 一个 `cache:"no-store"` 的 fetch 会把整条路由钉成动态，ISR 静默不生效（2026-11-14  perf 批实证）
+
+- **症状**：首页//build 加了 `export const revalidate = 60` 后构建表仍是 ƒ；生产 TTFB 0.3–0.5s/请求不变。**revalidate 是"请求级"配置，路由被任何请求级 opt-in 顶掉时它不报错、只是静默失效**。
+- **根因**：路由图里任何一个 `fetch(..., { cache: "no-store" })`（本例 = pocketbase.ts 的健康探测）都会把整条路由 opt-in 成动态渲染；PocketBase SDK 的默认 fetch（不带 cache 选项）**不钉**（Next 15 默认 fetch 不 opt-in，构建表对照实证）——钉与不钉只差显式 no-store 这一种写法。
+- **对策**：健康/探测类 fetch 改 `next: { revalidate: N }` 与页面窗口同寿命（客户端忽略该选项，行为不变）；**加 revalidate 后必查构建表该路由是 ○ 且带 revalidate 列**（或 prerender-manifest），ƒ = 没生效，别拿"我写了 revalidate"当验过；warm/cold 两次 TTFB 实测（warm 应毫秒级）才是最终判据。
+- **连带纪律**：深链 searchParams 在服务端读也会钉动态——ISR 页的 URL 参数改由客户端组件挂载时读（本例 ModelList 两段 dispatch：pick-view 先切库、pick-category 再投档，守卫顺序不可换）。
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
