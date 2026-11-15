@@ -97,6 +97,13 @@
 - **对策**：健康/探测类 fetch 改 `next: { revalidate: N }` 与页面窗口同寿命（客户端忽略该选项，行为不变）；**加 revalidate 后必查构建表该路由是 ○ 且带 revalidate 列**（或 prerender-manifest），ƒ = 没生效，别拿"我写了 revalidate"当验过；warm/cold 两次 TTFB 实测（warm 应毫秒级）才是最终判据。
 - **连带纪律**：深链 searchParams 在服务端读也会钉动态——ISR 页的 URL 参数改由客户端组件挂载时读（本例 ModelList 两段 dispatch：pick-view 先切库、pick-category 再投档，守卫顺序不可换）。
 
+### 1.15 本地浏览器上传失败 ≠ 上传代码坏：客户端 PB 基址是构建期内联，与服务端运行时基址不一致（2026-11-15 实证）
+
+- **症状**：本地种子栈（PB 8091 + next 3100）浏览器上传，票据 200、OSS PUT 200，但建 mod_parts 行 POST **400**；抓包发现客户端打的是 `127.0.0.1:8090`（别会话 Docker 栈的 PB），不是种子 8091。
+- **根因**：`apiConfig.pbUrl = NEXT_PUBLIC_POCKETBASE_URL ?? "http://127.0.0.1:8090"` 是**构建期**内联进客户端 bundle；服务端 RSC/route 用**运行时** `LEMO_PB_SERVER_URL`。只给运行时注入 8091、构建时没设 NEXT_PUBLIC，就造成「验 token 走 8091 过、浏览器建行打 8090 被拒」的双基址撕裂。8090 上恰好有别的 PB 在跑，故不是连接拒绝而是 400，更易误诊成 schema/权限问题。
+- **对策**：本地要测浏览器写链路，**构建时**就 `NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:8091 npm run build`，运行时再 `LEMO_PB_SERVER_URL=…8091`，两基址对齐；只改运行时 env 重启无效（客户端基址已烤进 bundle）。生产 deploy 自带正确 NEXT_PUBLIC，不受本地这次重建影响。
+- **判据**：上传失败先抓包看建行 POST 的**主机:端口**是否等于种子 PB，再怀疑代码；票据/PUT 绿而建行红 = 基址或 token 归属问题，不是表单/校验问题。
+
 ---
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
