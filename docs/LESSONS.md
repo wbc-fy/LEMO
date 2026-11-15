@@ -741,6 +741,12 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 同批一条探针口径：**PB 对"按规则不可见"的行做 PATCH/DELETE 返回 404，不是 403**（`Record not found`）。这是红线10「400/404 一并当拒绝处理」的另一半——写越权探针时把 403 当唯一合格答案会造出假 FAIL（本轮 17 连里就这么假失败过一条，代码本身是对的）。
 
+### select 值表落后于写入代码 = 首跑必 400 的潜雷：swept 写了四天没在值表里（2026-11-15 STL 批顺带实锤）
+
+- **症状**：加 "skipped" 值时顺手核对，发现 worker sweep 自 11-11 上线起就 `setStage(id,"swept")`，而建表迁移 1793770000 的 stage 值表只有 download/optimize/upload/verify——**PATCH 会被 PB 判 400，sweep 首跑即炸**；生产没炸只因还没跑到有 stale 行的那一天（潜雷未爆 ≠ 雷不存在）。
+- **根因族**：select 值表是 schema 真相（迁移里），写入方是应用代码（worker/钩子），**两侧没有编译期耦合**——加写入点不改值表，tsc/测试全绿（测试桩不校验 select），只有真库第一次走到才爆。与 §3.7 的 zod 剥列是同一族：「契约在 A 处、写入在 B 处、无编译期连线」。
+- **对策**：① 任何往 select 列写新值的代码改动，**同批带幂等 ensure 迁移补值**（1794900000 同款 append 守卫）；② 审查存量 worker/钩子时把「PATCH 的每个字面值 ⊆ 迁移值表」列成检查项（本次靠加新值时顺带核对才抓到 swept）；③ 测试桩要能挡这类缺陷得做 schema 感知桩，成本另议，先靠 ①+② 纪律。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 
 ### 9.1 rclone copyto 报 403 "The bucket you access does not belong to you" = 预检查被拒，不是 PutObject 权限问题
