@@ -100,7 +100,7 @@ export default function MyStatsPage() {
 
   return (
     <>
-      <TopBar title="我的数据" showBack backHref="/me/parts" />
+      <TopBar title="我的数据" showBack backHref="/me" />
       <div className="lm-page lm-col" style={{ gap: 20 }}>
         <section className="lm-card lm-card--pad">
           <p className="lm-card__title">总览</p>

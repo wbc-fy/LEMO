@@ -87,7 +87,7 @@ export default function MyPartsPage() {
 
   return (
     <div className="lm-page lm-col">
-      <TopBar title="我的投稿" showBack>
+      <TopBar title="我的投稿" showBack backHref="/me">
         {uploadOpen ? (
           <Button size="sm" onClick={() => router.push("/publish/mod-part")}>
             上传新改件
