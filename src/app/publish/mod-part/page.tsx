@@ -90,8 +90,8 @@ export default function ModPartUploadPage() {
 
   const pickGlb = (f: File | null) => {
     if (!f) return setGlb(null);
-    if (!/\.glb$/i.test(f.name)) {
-      toast("只接受 .glb 单文件（贴图要烘进文件里）");
+    if (!/\.(glb|stl)$/i.test(f.name)) {
+      toast("只接受 .glb / .stl 单文件");
       return setGlb(null);
     }
     if (f.size > modGlbConfig.maxBytes) {
@@ -105,7 +105,7 @@ export default function ModPartUploadPage() {
     setKitIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const submit = async () => {
-    if (!glb) return toast("先选一个 .glb 文件");
+    if (!glb) return toast("先选一个 .glb / .stl 文件");
     if (!title.trim()) return toast("标题必填");
     if (!confirmed) return toast("请先勾选权属声明");
     setBusy("上传模型文件");
@@ -189,15 +189,17 @@ export default function ModPartUploadPage() {
 
       <section className="lm-panel">
         <div className="lm-form-group lm-col">
-        <span className="lm-field__label">模型文件（.glb，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
+        <span className="lm-field__label">模型文件（.glb / .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
         <input
           type="file"
-          accept=".glb,model/gltf-binary"
+          accept=".glb,.stl,model/gltf-binary,model/stl"
           className="lm-input"
           onChange={(e) => pickGlb(e.target.files?.[0] ?? null)}
         />
         <p className="lm-meta">
-          {glb ? `已选：${glb.name} · ${Math.round(glb.size / MB)}MB` : "单个 .glb，贴图请烘进文件里——带外部引用的 .gltf 在平台上放不出来。"}
+          {glb
+            ? `已选：${glb.name} · ${Math.round(glb.size / MB)}MB`
+            : ".glb 自包含单文件（贴图烘进文件里）；.stl 纯几何无材质，平台不加工、直播原始件。"}
         </p>
         </div>
         <div className="lm-panel__divider" />

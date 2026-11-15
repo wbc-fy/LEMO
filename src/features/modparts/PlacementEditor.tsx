@@ -22,7 +22,7 @@ import { pb } from "@/lib/pocketbase";
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
 import { DisplayBody, DISPLAY_BODY_ITEMS } from "./displayBodies";
-import { FitToView, GlbScene } from "./glbScene";
+import { FitToView, ModelScene } from "./glbScene";
 import { DEFAULT_PLACEMENT, SLIDER_BOUNDS, STAND_VERSION, degToRad, radToDeg } from "./placement";
 
 interface SliderSpec {
@@ -224,7 +224,7 @@ function Stage({
     >
       <DisplayBody kind={body} />
       <group position={[pl.p[0], pl.p[1], pl.p[2]]} rotation={[pl.r[0], pl.r[1], pl.r[2]]} scale={pl.s}>
-        <GlbScene
+        <ModelScene
           url={url}
           onOk={() => {
             onOk();

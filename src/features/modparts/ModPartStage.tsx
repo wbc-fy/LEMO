@@ -17,7 +17,7 @@ import { OrbitControls } from "@react-three/drei";
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
 import { DisplayBody } from "./displayBodies";
-import { FitToView, GlbScene } from "./glbScene";
+import { FitToView, ModelScene } from "./glbScene";
 import { clampPlacement } from "./placement";
 
 export interface ModPartStageStatus {
@@ -116,7 +116,7 @@ export default function ModPartStage({
               scale={pl ? pl.s : 1}
             >
               <Suspense fallback={null}>
-                <GlbScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} />
+                <ModelScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} />
               </Suspense>
             </group>
           </group>

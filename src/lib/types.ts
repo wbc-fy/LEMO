@@ -159,6 +159,8 @@ export interface ModPart {
   effectPhotos: ModelPhoto[];
   /** OSS 对象键（M1 上传管线填；不进 pb_data） */
   glbKey?: string;
+  /** 加工产物键（worker 回写；STL 直播件恒空 = 无加工档） */
+  processedKey?: string;
   /** M1-g 摆位 transform（迁移 1794400000 的 json 列；空 = 没摆过位，播放端走无支架自取景）。
    *  p 位移 / r 旋转（弧度）/ s 等比缩放，单位 = 支架单位（placement.ts）；
    *  standV = 写入时的支架几何版本，支架换代后旧摆位靠它区分 */

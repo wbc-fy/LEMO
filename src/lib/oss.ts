@@ -78,9 +78,8 @@ function sign(secret: string, stringToSign: string): string {
  * 签发「上传票据」。不校验 key 归属——那是调用方（路由）与 PB 钩子（前缀守卫）的职责，
  * 本函数只负责"把这个键变成一个限时可写 URL"。
  */
-export function presignPut(creds: OssCreds, key: string): OssTicket {
+export function presignPut(creds: OssCreds, key: string, contentType: string): OssTicket {
   const expiresAt = Math.floor(Date.now() / 1000) + modGlbConfig.putExpiresSec;
-  const contentType = modGlbConfig.contentType;
   const resource = `/${creds.bucket}/${key}`;
   const stringToSign = ["PUT", "", contentType, String(expiresAt), resource].join("\n");
   const signature = sign(creds.sk, stringToSign);
@@ -115,7 +114,9 @@ export function presignGet(creds: OssCreds, key: string, seconds: number): strin
   return `https://${creds.bucket}.${creds.endpoint}/${encodeKey(key)}?${query}`;
 }
 
-/** 对象键生成：前缀 / 申请人 uid / 随机名。uid 必须由服务端身份给出，不接受客户端传入 */
-export function buildGlbKey(uid: string, nano: string): string {
-  return `${modGlbConfig.keyPrefix}/${uid}/${nano}.glb`;
+/** 对象键生成：前缀 / 申请人 uid / 随机名 + 扩展名（.glb/.stl，2026-11-15 STL 批）。
+ *  uid 必须由服务端身份给出，不接受客户端传入；扩展名服务端从文件名定值，
+ *  与签名 Content-Type 同源（客户端影响不到键，也影响不到类型）。 */
+export function buildModKey(uid: string, nano: string, ext: string): string {
+  return `${modGlbConfig.keyPrefix}/${uid}/${nano}${ext}`;
 }

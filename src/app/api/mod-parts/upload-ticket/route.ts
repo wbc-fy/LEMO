@@ -28,8 +28,8 @@ import { randomUUID } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
-import { apiConfig, featureFlags, modGlbConfig, modQuota } from "@/lib/config";
-import { buildGlbKey, ossCreds, presignPut } from "@/lib/oss";
+import { apiConfig, featureFlags, modGlbConfig, modModelContentType, modModelExt, modQuota } from "@/lib/config";
+import { buildModKey, ossCreds, presignPut } from "@/lib/oss";
 import { uploadTicketSchema } from "@/lib/schemas";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
@@ -124,9 +124,11 @@ export async function POST(req: Request) {
   }
 
   const name = parsed.data.fileName.trim();
-  if (!/\.glb$/i.test(name)) {
+  const contentType = modModelContentType(name);
+  const ext = modModelExt(name);
+  if (!contentType || !ext) {
     return NextResponse.json(
-      { ok: false, error: "只接受 .glb 文件（自包含单文件，不带外部贴图）" },
+      { ok: false, error: "只接受 .glb / .stl 单文件（.glb 自包含不带外部贴图；.stl 纯几何、平台不加工直播原始件）" },
       { status: 400 }
     );
   }
@@ -148,9 +150,9 @@ export async function POST(req: Request) {
     );
   }
 
-  // 键名用服务端随机 id：客户端连"文件叫什么"都影响不到最终对象键
-  const key = buildGlbKey(uid, randomUUID().replace(/-/g, ""));
-  const ticket = presignPut(creds, key);
+  // 键名用服务端随机 id：客户端连"文件叫什么"都影响不到最终对象键；扩展名服务端定值
+  const key = buildModKey(uid, randomUUID().replace(/-/g, ""), ext);
+  const ticket = presignPut(creds, key, contentType);
 
   return NextResponse.json({
     ok: true,

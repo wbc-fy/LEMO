@@ -75,6 +75,7 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
           license: p.license,
           status: p.status,
           glbKey: p.glbKey,
+          processedKey: p.processedKey,
           placement: p.placement,
           displayBody: p.displayBody,
           created: p.created,

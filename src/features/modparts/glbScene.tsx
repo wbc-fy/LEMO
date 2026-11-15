@@ -2,7 +2,9 @@
 
 /**
  * 改件 3D 场景共享件（M1-f 播放器 / M1-g 摆位编辑器共用）：
- *   - GlbScene：手动 GLTFLoader + DRACOLoader（解码器自托管 /draco/）。
+ *   - ModelScene：按扩展名分支加载器（2026-11-15 STL 批）：
+ *     .glb = 手动 GLTFLoader + DRACOLoader（解码器自托管 /draco/）；
+ *     .stl = STLLoader + 中性哑光材质（STL 无材质无贴图，几何直播原始件、平台不加工）。
  *     不用 useGLTF/Suspense 的理由在 ModPartViewer 头注：Suspense 只接挂起不接失败，
  *     兜底重试需要显式 onError 出口。
  *   - FitToView：按包围盒最长边 + 视口纵横比取景（包围球会被细长比例撑大）。
@@ -13,6 +15,7 @@ import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 export function FitToView({ object }: { object: THREE.Object3D }) {
   const camera = useThree((s) => s.camera);
@@ -40,10 +43,41 @@ export function FitToView({ object }: { object: THREE.Object3D }) {
   return null;
 }
 
-export function GlbScene({ url, onOk, onFail }: { url: string; onOk: () => void; onFail: () => void }) {
+export function ModelScene({ url, onOk, onFail }: { url: string; onOk: () => void; onFail: () => void }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
+  const isStl = (() => {
+    try {
+      return new URL(url).pathname.toLowerCase().endsWith(".stl");
+    } catch {
+      return url.toLowerCase().split("?")[0].endsWith(".stl");
+    }
+  })();
   useEffect(() => {
     let dead = false;
+    if (isStl) {
+      /* STL 无材质：中性哑光灰一件套，让几何本身说话；法线缺失时补算（ASCII 件常见） */
+      const stl = new STLLoader();
+      stl.load(
+        url,
+        (geo) => {
+          if (dead) return;
+          if (!geo.attributes.normal) geo.computeVertexNormals();
+          const group = new THREE.Group();
+          group.add(
+            new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: "#c8ccd4", roughness: 0.6, metalness: 0.15 })),
+          );
+          setScene(group);
+          onOk();
+        },
+        undefined,
+        () => {
+          if (!dead) onFail();
+        },
+      );
+      return () => {
+        dead = true;
+      };
+    }
     const draco = new DRACOLoader();
     draco.setDecoderPath("/draco/");
     const loader = new GLTFLoader();
@@ -66,7 +100,7 @@ export function GlbScene({ url, onOk, onFail }: { url: string; onOk: () => void;
     };
     // onOk/onFail 由父组件随渲染重建，进依赖会每次渲染重拉模型
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [url, isStl]);
   if (!scene) return null;
   return <primitive object={scene} />;
 }

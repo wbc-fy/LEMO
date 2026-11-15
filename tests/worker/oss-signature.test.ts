@@ -83,7 +83,7 @@ describe("两份 V1 签名实现必须逐字一致", () => {
     try {
       const t = makeOssTransport(CREDS);
       const workerUrl = await captureUrl(() => t.put(KEY, new Uint8Array([1, 2, 3])));
-      const mine = presignPut(CREDS, KEY);
+      const mine = presignPut(CREDS, KEY, "model/gltf-binary");
       expect(queryOf(workerUrl).Signature).toBe(queryOf(mine.uploadUrl).Signature);
       expect(baseOf(workerUrl)).toBe(baseOf(mine.uploadUrl));
       // 签的是同一个 Content-Type：改任一边都会让签名对不上，这里把值也钉住

@@ -137,7 +137,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           <p style={{ margin: 0 }}>
             <LicenseBadge license={part.license} /> {license.desc}
           </p>
-          <ModPartDownload partId={part.id} license={part.license} />
+          <ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />
           <p className="lm-meta" style={{ marginTop: 8 }}>
             只要模型能被在线看到，完整几何就已送达访客浏览器；"不开放下载"意味着没有下载按钮，不意味着对方拿不到。精度即授权，由设计师自行取舍。
           </p>

@@ -126,3 +126,25 @@ describe("B3：mainLoop 的 idle 计数随成功复位", () => {
     expect(pb.calls.filter((c) => c.fn === "claimNext")).toHaveLength(3);
   });
 });
+
+describe("STL 不加工直播原始件（2026-11-15 批）", () => {
+  it(".stl 键 → succeed(stage=skipped) 结案：get 一次不调、setStage(download) 不进", async () => {
+    const get = vi.fn();
+    const transport = {
+      name: "stub",
+      head: async () => ({ size: 2 * MB }),
+      get,
+      put: vi.fn(),
+    };
+    const pb = stubPb([{ id: "stl1", partId: "part_stl1", inputKey: "mod-parts/u/a.stl", attempts: 0 }]);
+    const r = await runOnce({ pb, transport, io: {} });
+    expect(r).toBeTruthy();
+    expect(get).not.toHaveBeenCalled();
+    expect(pb.calls.some((c) => c.fn === "setStage")).toBe(false);
+    const ok = pb.calls.find((c) => c.fn === "succeed");
+    const patch = ok?.patch as { stage?: string; originalBytes?: number; outputKey?: string };
+    expect(patch?.stage).toBe("skipped");
+    expect(patch?.originalBytes).toBe(2 * MB);
+    expect(patch?.outputKey).toBe("");
+  });
+});

@@ -193,6 +193,7 @@ export const modPartRowSchema = z.object({
   intro: textOpt,
   category: textOpt,
   glbKey: textOpt,
+  processedKey: textOpt,
   // 两个枚举都带 .catch 兜到**最保守的那一档**，与 postSchema:365 的 `.catch("published")`
   // 同款理由：将来加枚举值忘了同步这里，不带 catch 的后果是 parseRow 返回 null →
   // 整行**静默消失**（「我的投稿」少一条、目录少一件，界面看着完全正常），

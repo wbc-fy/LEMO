@@ -36,6 +36,15 @@ export async function runOnce({ pb, transport, io }) {
   if (!job) return null;
   const t0 = Date.now();
   log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name });
+  /* 2026-11-15 STL 批：.stl 不加工、直播原始件（王睿拍）。只 head 拿真实字节进配额账
+     （succeeded 的 originalBytes 合计口径不漏 STL），不取字节；stage=skipped 结案
+     （值表由迁移 1794900000 补）。outputKey 空 = 播放端回落原始件。 */
+  if (String(job.inputKey || "").toLowerCase().endsWith(".stl")) {
+    const head = await transport.head(job.inputKey);
+    await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "" });
+    log({ ev: "skip", job: job.id, reason: "stl-not-processed", bytes: head.size });
+    return job;
+  }
   try {
     await pb.setStage(job.id, "download");
     // **先问体积，再取字节**：MAX_INPUT_BYTES 的理由是内存账（常驻 68MB + 10.7× 输入），

@@ -273,6 +273,23 @@ export const modGlbConfig: {
   keyPrefix: "mod-parts",
 };
 
+/** 模型文件扩展名 → 服务端定值 Content-Type（参与预签名，客户端 PUT 必须带同一个头）。
+ *  2026-11-15 STL 批：.stl 走 model/stl；返回 null = 不收的扩展名（路由据此 400）。 */
+export function modModelContentType(fileName: string): string | null {
+  const n = fileName.toLowerCase();
+  if (n.endsWith(".glb")) return "model/gltf-binary";
+  if (n.endsWith(".stl")) return "model/stl";
+  return null;
+}
+
+/** 对象键扩展名（服务端从文件名定值；与 modModelContentType 同源判据） */
+export function modModelExt(fileName: string): string | null {
+  const n = fileName.toLowerCase();
+  if (n.endsWith(".glb")) return ".glb";
+  if (n.endsWith(".stl")) return ".stl";
+  return null;
+}
+
 /* ---------- 每人配额（M1-h，2026-11-11 王睿拍板：20 件 + 640MB） ----------
    件数 = 本人 mod_parts 行数（含草稿——草稿也占桶字节）；
    容量 = 本人 upload_jobs succeeded 的 originalBytes 合计（**保守口径**：换件重传的

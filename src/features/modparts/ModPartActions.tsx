@@ -22,7 +22,16 @@ const DOWNLOAD_LABEL: Record<string, string> = {
   original: "下载原始档",
 };
 
-export function ModPartDownload({ partId, license }: { partId: string; license: ModPartLicense }) {
+export function ModPartDownload({
+  partId,
+  license,
+  processedKey,
+}: {
+  partId: string;
+  license: ModPartLicense;
+  /** 空 = 平台没产出加工档（STL 直播原始件 / 加工失败）：展示档按钮 honest 回落原始件并改标签 */
+  processedKey?: string;
+}) {
   const [mag, setMag] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -37,9 +46,10 @@ export function ModPartDownload({ partId, license }: { partId: string; license: 
 
   if (license === "online") return null;
 
+  const fallbackOriginal = license === "display" && !processedKey;
   const onDownload = async () => {
     setBusy(true);
-    const r = await fetchModPlayUrl(partId, license === "original" ? "original" : "processed");
+    const r = await fetchModPlayUrl(partId, license === "original" || fallbackOriginal ? "original" : "processed");
     setBusy(false);
     if (!r.ok) return;
     reportModEvent(partId, "download", license);
@@ -49,7 +59,7 @@ export function ModPartDownload({ partId, license }: { partId: string; license: 
   return (
     <div className="lm-row" style={{ gap: 8, marginTop: 8 }}>
       <Button size="sm" variant="soft" loading={busy} onClick={onDownload}>
-        {DOWNLOAD_LABEL[license]}
+        {fallbackOriginal ? "下载原始件（未加工）" : DOWNLOAD_LABEL[license]}
       </Button>
       {mag ? <span className="lm-meta">累计 {mag} 人次</span> : null}
     </div>
