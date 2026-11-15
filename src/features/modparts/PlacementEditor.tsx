@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * M1-g 摆位编辑器：设计师把自己的件摆到展示形体参照上，存 transform 进 mod_parts.placement
- *   （2026-11-13 王睿拍：形体取代通用支架，displayBody 同页可选可存）。
+ * M1-g 摆位编辑器：设计师把自己的件摆位，存 transform 进 mod_parts.placement
+ *   （2026-11-15 王睿令：取消模糊形体、单纯展示改件；displayBody 列保留但不再渲染）。
  *   - 操作形态（11-11 王睿定）：七根滑杆（位移 xyz / 旋转 xyz / 等比缩放）+ 数值直读，
  *     两端同形态可测可复现；拖拽 gizmo 不做（移动端触控精度不够，桌面端滑杆也够快）。
  *   - 旋转在 UI 上走角度、存储走弧度（人读角度，three 吃弧度，边界在 placement.ts）。
  *   - 保存 = pb update 本行 placement（写规则=本人，迁移 1793770001）；跳过/返回不留脏状态。
- *   - 场景里同时渲染形体参照与件：所见即所存——消费端 ModPartViewer 用同一套常量复现。
+ *   - 所见即所存——消费端 ModPartViewer 用同一套常量复现。
  */
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
@@ -16,12 +16,10 @@ import { OrbitControls } from "@react-three/drei";
 import { useRouter } from "next/navigation";
 
 import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
 import { EmptyState } from "@/components/ui/States";
 import { pb } from "@/lib/pocketbase";
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
-import type { ModDisplayBody, ModPlacement } from "@/lib/types";
-import { DisplayBody, DISPLAY_BODY_ITEMS } from "./displayBodies";
+import type { ModPlacement } from "@/lib/types";
 import { FitToView, ModelScene } from "./glbScene";
 import { DEFAULT_PLACEMENT, SLIDER_BOUNDS, STAND_VERSION, degToRad, radToDeg } from "./placement";
 
@@ -63,13 +61,11 @@ export default function PlacementEditor({ partId }: { partId: string }) {
   const router = useRouter();
   const [pl, setPl] = useState<ModPlacement>(DEFAULT_PLACEMENT);
   const [saved, setSaved] = useState<string>("");
-  const [body, setBody] = useState<ModDisplayBody | "">("");
-  const [savedBody, setSavedBody] = useState<ModDisplayBody | "">("");
   const [link, setLink] = useState<ModPlayLink | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error" | "forbidden">("loading");
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
-  const dirty = useMemo(() => canon(pl) !== saved || body !== savedBody, [pl, saved, body, savedBody]);
+  const dirty = useMemo(() => canon(pl) !== saved, [pl, saved]);
 
   useEffect(() => {
     let dead = false;
@@ -84,9 +80,6 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         } else {
           setSaved(canon(DEFAULT_PLACEMENT));
         }
-        const b = (row.displayBody as ModDisplayBody | "" | undefined) ?? "";
-        setBody(b);
-        setSavedBody(b);
       } catch {
         if (!dead) setPhase("forbidden");
         return;
@@ -123,10 +116,8 @@ export default function PlacementEditor({ partId }: { partId: string }) {
     try {
       await pb().collection("mod_parts").update(partId, {
         placement: { p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION },
-        displayBody: body,
       });
       setSaved(canon(pl));
-      setSavedBody(body);
     } catch {
       setMsg("保存没成功，请稍后再试");
     }
@@ -140,7 +131,7 @@ export default function PlacementEditor({ partId }: { partId: string }) {
           <Canvas dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
             <ambientLight intensity={1.1} />
             <directionalLight position={[2, 3, 2]} intensity={1.6} />
-            <Stage pl={pl} body={body} url={link.url} onOk={() => setPhase("ready")} onFail={() => setPhase("error")} />
+            <Stage pl={pl} url={link.url} onOk={() => setPhase("ready")} onFail={() => setPhase("error")} />
             {/* 操作契约与预拼装/预览同款（2026-11-14 王睿令）：左键旋转 / 中键拖动=平移 / 右键平移 / 滚轮缩放 */}
             <OrbitControls
               makeDefault
@@ -154,15 +145,6 @@ export default function PlacementEditor({ partId }: { partId: string }) {
       </div>
 
       <div className="lm-col" style={{ gap: 8 }}>
-        <label className="lm-place__row">
-          <span className="lm-meta">展示形体</span>
-          <ChipRow
-            items={DISPLAY_BODY_ITEMS}
-            activeKey={body || "none"}
-            onChange={(k) => setBody(k as ModDisplayBody)}
-            ariaLabel="展示形体"
-          />
-        </label>
         {SLIDERS.map((sp) => (
           <label key={sp.key} className="lm-place__row">
             <span className="lm-meta">{sp.label}</span>
@@ -192,24 +174,22 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         </div>
         {msg ? <p className="lm-meta" style={{ margin: 0 }}>{msg}</p> : null}
         <p className="lm-meta" style={{ margin: 0 }}>
-          摆位与展示形体都会展示在改件详情页在线预览与体验浮层里；形体是平台生成的模糊参照，只作背景不进下载件。
+          摆位会展示在改件详情页在线预览与体验浮层里。
         </p>
       </div>
     </div>
   );
 }
 
-/** 形体参照 + 件同场景；取景按合并包围盒（所见即所存）。
- *  GLB 落地后 remount FitToView 重取一次景：首帧只有形体的包围盒，不重取会把件甩出画框。 */
+/** 件场景；取景按包围盒（所见即所存）。
+ *  GLB 落地后 remount FitToView 重取一次景：首帧包围盒是空的，不重取会把件甩出画框。 */
 function Stage({
   pl,
-  body,
   url,
   onOk,
   onFail,
 }: {
   pl: ModPlacement;
-  body: ModDisplayBody | "";
   url: string;
   onOk: () => void;
   onFail: () => void;
@@ -222,7 +202,6 @@ function Stage({
         if (g && g !== group) setGroup(g);
       }}
     >
-      <DisplayBody kind={body} />
       <group position={[pl.p[0], pl.p[1], pl.p[2]]} rotation={[pl.r[0], pl.r[1], pl.r[2]]} scale={pl.s}>
         <ModelScene
           url={url}

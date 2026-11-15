@@ -15,8 +15,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
-import type { ModDisplayBody, ModPlacement } from "@/lib/types";
-import { DisplayBody } from "./displayBodies";
+import type { ModPlacement } from "@/lib/types";
 import { FitToView, ModelScene } from "./glbScene";
 import { clampPlacement } from "./placement";
 
@@ -29,15 +28,12 @@ export interface ModPartStageStatus {
 export default function ModPartStage({
   partId,
   placement,
-  body,
   className = "lm-modviewer",
   onStatus,
   onInteract,
 }: {
   partId: string;
   placement?: ModPlacement;
-  /** 展示形体参照（2026-11-13 取代支架）；空/none = 不放形体 */
-  body?: ModDisplayBody | "";
   className?: string;
   onStatus?: (s: ModPartStageStatus) => void;
   onInteract?: () => void;
@@ -109,7 +105,6 @@ export default function ModPartStage({
           <ambientLight intensity={1.1} />
           <directionalLight position={[2, 3, 2]} intensity={1.6} />
           <group ref={stageRef}>
-            <DisplayBody kind={body ?? ""} />
             <group
               position={pl ? [pl.p[0], pl.p[1], pl.p[2]] : [0, 0, 0]}
               rotation={pl ? [pl.r[0], pl.r[1], pl.r[2]] : [0, 0, 0]}

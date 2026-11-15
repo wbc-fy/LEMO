@@ -31,7 +31,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
-import { DISPLAY_BODY_ITEMS } from "@/features/modparts/displayBodies";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
@@ -44,7 +43,7 @@ import {
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
-import type { ModDisplayBody, ModPartLicense } from "@/lib/types";
+import type { ModPartLicense } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
@@ -72,7 +71,6 @@ export default function ModPartUploadPage() {
   const [title, setTitle] = useState("");
   const [intro, setIntro] = useState("");
   const [category, setCategory] = useState("");
-  const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("");
   const [license, setLicense] = useState<ModPartLicense>("online");
   const [kits, setKits] = useState<Array<{ id: string; name: string }>>([]);
   const [kitIds, setKitIds] = useState<string[]>([]);
@@ -128,7 +126,6 @@ export default function ModPartUploadPage() {
         license,
         glbKey: ticket.data.key,
         kitIds,
-        displayBody,
       });
       if (!draft.ok || !draft.data?.id) {
         setBusy("");
@@ -235,14 +232,6 @@ export default function ModPartUploadPage() {
         />
         <span className="lm-field__label">品类</span>
         <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="品类" />
-        <span className="lm-field__label">展示形体</span>
-        <ChipRow
-          items={DISPLAY_BODY_ITEMS}
-          activeKey={displayBody || "none"}
-          onChange={(k) => setDisplayBody(k as ModDisplayBody)}
-          ariaLabel="展示形体"
-        />
-        <p className="lm-meta">平台按所选形体生成一个模糊参照（机甲人型 / 人型 / 载具），只作展示背景，不进下载件。</p>
         <span className="lm-field__label">适配机体（可多选）</span>
         {kits.length === 0 ? (
           <p className="lm-meta">机体库还没有可选条目，可以先提交，之后再补。</p>

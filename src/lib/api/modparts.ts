@@ -18,7 +18,7 @@ import { apiConfig } from "../config";
 import { mockKits, mockModParts, mockShops } from "../mock";
 import { pb } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
-import type { DesignerShop, Kit, ModDisplayBody, ModPart } from "../types";
+import type { DesignerShop, Kit, ModPart } from "../types";
 import { demoLocal, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti } from "./core";
 import type { Row } from "./core";
 
@@ -211,7 +211,6 @@ export interface ModPartDraftInput {
   license: "online" | "display" | "original";
   glbKey: string;
   kitIds: string[];
-  displayBody?: ModDisplayBody | "";
 }
 
 /** ③ 建改件行（draft）+ ④ 适配机体链接。返回行 id 供后续效果图上传与「我的投稿」编辑 */
@@ -226,7 +225,6 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       license: input.license,
       glbKey: input.glbKey,
       status: "draft",
-      displayBody: input.displayBody ?? "",
     });
     // 链接表逐行建（本仓不用 RelationField 的既有约定）：单行失败不影响改件行本身，
     // 但要把失败如实带回去——设计师以为挂了的机体其实没挂上，比少挂一条更糟。
