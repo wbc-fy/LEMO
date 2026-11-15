@@ -55,7 +55,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {part.glbKey ? (
           <section>
             <SectionHeader title="在线预览" />
-            <ModPartViewer partId={part.id} placement={part.placement} />
+            <ModPartViewer partId={part.id} placement={part.placement} body={part.displayBody} />
           </section>
         ) : null}
 

@@ -50,10 +50,11 @@ export default function ModPartExperience({ part, onClose }: { part: ModPart; on
           </button>
         </span>
       </header>
-      {/* 体验 = 摆位形态：设计师没摆过位也给默认环高摆位 */}
+      {/* 体验 = 摆位形态 + 可选虚拟模特：设计师没摆过位也给默认环高摆位 */}
       <ModPartStage
         partId={part.id}
         placement={part.placement ?? DEFAULT_PLACEMENT}
+        body={part.displayBody}
         className="lm-modexp__view"
         onStatus={setSt}
         onInteract={complete}

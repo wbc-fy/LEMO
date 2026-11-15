@@ -43,7 +43,7 @@ export function FitToView({ object }: { object: THREE.Object3D }) {
   return null;
 }
 
-export function ModelScene({ url, onOk, onFail }: { url: string; onOk: () => void; onFail: () => void }) {
+export function ModelScene({ url, onOk, onFail, onLoaded }: { url: string; onOk: () => void; onFail: () => void; onLoaded?: (o: THREE.Object3D) => void }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const isStl = (() => {
     try {
@@ -68,6 +68,7 @@ export function ModelScene({ url, onOk, onFail }: { url: string; onOk: () => voi
           );
           setScene(group);
           onOk();
+          onLoaded?.(group);
         },
         undefined,
         () => {
@@ -88,6 +89,7 @@ export function ModelScene({ url, onOk, onFail }: { url: string; onOk: () => voi
         if (dead) return;
         setScene(g.scene);
         onOk();
+        onLoaded?.(g.scene);
       },
       undefined,
       () => {

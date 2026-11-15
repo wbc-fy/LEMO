@@ -15,8 +15,10 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
-import type { ModPlacement } from "@/lib/types";
+import type { ModDisplayBody, ModPlacement } from "@/lib/types";
+import { DisplayBody } from "./displayBodies";
 import { FitToView, ModelScene } from "./glbScene";
+import { PartInspectPanel } from "./PartInspect";
 import { clampPlacement } from "./placement";
 
 export interface ModPartStageStatus {
@@ -28,17 +30,21 @@ export interface ModPartStageStatus {
 export default function ModPartStage({
   partId,
   placement,
+  body,
   className = "lm-modviewer",
   onStatus,
   onInteract,
 }: {
   partId: string;
   placement?: ModPlacement;
+  /** 展示方式：none/空=直接展示；mech/human/vehicle=虚拟模特参照 */
+  body?: ModDisplayBody | "";
   className?: string;
   onStatus?: (s: ModPartStageStatus) => void;
   onInteract?: () => void;
 }) {
   const [link, setLink] = useState<ModPlayLink | null>(null);
+  const [obj, setObj] = useState<THREE.Object3D | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
   const stageRef = useRef<THREE.Group>(null);
@@ -99,19 +105,21 @@ export default function ModPartStage({
   };
 
   return (
+    <>
     <div className={className} role="img" aria-label="改件 3D 在线预览">
       {link ? (
         <Canvas dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
           <ambientLight intensity={1.1} />
           <directionalLight position={[2, 3, 2]} intensity={1.6} />
           <group ref={stageRef}>
+            <DisplayBody kind={body ?? ""} />
             <group
               position={pl ? [pl.p[0], pl.p[1], pl.p[2]] : [0, 0, 0]}
               rotation={pl ? [pl.r[0], pl.r[1], pl.r[2]] : [0, 0, 0]}
               scale={pl ? pl.s : 1}
             >
               <Suspense fallback={null}>
-                <ModelScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} />
+                <ModelScene url={link.url} onOk={() => setPhase("ready")} onFail={onGlbFail} onLoaded={setObj} />
               </Suspense>
             </group>
           </group>
@@ -131,5 +139,7 @@ export default function ModPartStage({
       {phase === "loading" ? <span className="lm-modviewer__hint">模型加载中…</span> : null}
       {phase === "error" ? <span className="lm-modviewer__hint">{msg}</span> : null}
     </div>
+    <PartInspectPanel object={obj} />
+    </>
   );
 }

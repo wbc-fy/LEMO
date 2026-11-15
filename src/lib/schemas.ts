@@ -209,7 +209,7 @@ export const modPartRowSchema = z.object({
   // 回落"没摆过位"的旧形态，而不是让整行消失（与 license/status 同款保守侧教义）；
   // 数值越界由消费端 clampPlacement 夹住（写规则是本人，REST 能写任何数字）。
   placement: modPlacementSchema.optional().catch(undefined),
-  // 展示形体（迁移 1794800000 的 select 列；2026-11-15 王睿令取消渲染，列保留存历史选择）。
+  // 展示方式（迁移 1794800000 的 select 列；none=直接展示，其余=虚拟模特）。
   // 缺值/未知枚举一律兜 none，与 license/status 同款保守侧教义：既不整行消失，也不凭空造值。
   displayBody: z.enum(["mech", "human", "vehicle", "none"]).catch("none"),
 });
