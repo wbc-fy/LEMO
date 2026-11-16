@@ -25,6 +25,7 @@ import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/comp
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
+import { usePartColors } from "./partColors";
 import { useWorkbenchView } from "./workbenchStore";
 import styles from "./workbench.module.css";
 
@@ -259,6 +260,14 @@ function ToolsPanel({
   onBackToStart: () => void;
   onResetProgress: () => void;
 }) {
+  const colorById = usePartColors((s) => s.colorById);
+  const schemes = usePartColors((s) => s.schemes);
+  const clearAll = usePartColors((s) => s.clearAll);
+  const saveScheme = usePartColors((s) => s.saveScheme);
+  const applyScheme = usePartColors((s) => s.applyScheme);
+  const deleteScheme = usePartColors((s) => s.deleteScheme);
+  const [schemeName, setSchemeName] = useState("");
+  const painted = Object.keys(colorById).length;
   return (
     <div className="lm-col" style={{ gap: 8 }}>
       <button type="button" className={styles.rowItem} onClick={toggleGates} aria-pressed={showGates}>
@@ -270,6 +279,58 @@ function ToolsPanel({
         </span>{" "}
         爆炸视图 <span className="lm-meta">{explode ? "开" : "关"}</span>
       </button>
+      {/* ---- 配色（2026-11-15 王睿令）：整模型一键恢复原色 + 命名改色方案存/套/删 ---- */}
+      <div className="lm-field__label" style={{ marginTop: 4 }}>配色</div>
+      <button
+        type="button"
+        className={styles.rowItem}
+        style={{ opacity: painted === 0 ? 0.5 : 1 }}
+        disabled={painted === 0}
+        onClick={clearAll}
+      >
+        一键恢复原色 <span className="lm-meta">{painted === 0 ? "当前无改色" : `清 ${painted} 件`}</span>
+      </button>
+      <div className="lm-row" style={{ gap: 6 }}>
+        <input
+          className="lm-input"
+          style={{ flex: 1, height: 36, minHeight: 36 }}
+          placeholder="方案名（选填）"
+          value={schemeName}
+          maxLength={20}
+          aria-label="改色方案名"
+          onChange={(e) => setSchemeName(e.target.value)}
+        />
+        <button
+          type="button"
+          className={styles.ctlChip}
+          style={{ opacity: painted === 0 ? 0.5 : 1 }}
+          disabled={painted === 0}
+          onClick={() => {
+            if (saveScheme(schemeName)) setSchemeName("");
+          }}
+        >
+          保存当前方案
+        </button>
+      </div>
+      {schemes.length === 0 ? (
+        <p className="lm-meta" style={{ margin: 0 }}>还没有保存的改色方案；先改色再「保存当前方案」。</p>
+      ) : (
+        schemes.map((s) => (
+          <div key={s.id} className={styles.rowItem} style={{ cursor: "default" }}>
+            <span className="lm-ellipsis-1" style={{ flex: 1 }}>{s.name}</span>
+            <span className="lm-meta">{Object.keys(s.colors).length} 件</span>
+            <button type="button" className={styles.ctlChip} onClick={() => applyScheme(s.id)}>套用</button>
+            <button
+              type="button"
+              className={styles.ctlChip}
+              style={{ color: "var(--lemo-danger)" }}
+              onClick={() => deleteScheme(s.id)}
+            >
+              删除
+            </button>
+          </div>
+        ))
+      )}
       <button type="button" className={styles.rowItem} onClick={onBackToStart}>
         <IconStepBack size={14} strokeWidth={2} /> 回到起点
       </button>

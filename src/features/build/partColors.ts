@@ -51,16 +51,35 @@ export const PART_COLOR_PALETTE: PartColorSwatch[] = [
 /** 存档形状：型号 id → 零件 id → 十六进制色值 */
 type ColorByModel = Record<string, Record<string, string>>;
 
+/** 命名改色方案（2026-11-15 王睿令「把一套改色方案保存」）：一份覆盖表快照 + 名字。
+ *  与"当前覆盖表"分开存：清覆盖表/恢复原色不动方案库，套用方案才写覆盖表。 */
+export interface ColorScheme {
+  id: string;
+  name: string;
+  colors: Record<string, string>;
+  savedAt: number;
+}
+type SchemesByModel = Record<string, ColorScheme[]>;
+
 interface PartColorState {
   /** 当前已 hydrate 的型号（写档的归属键；null=尚未挂载工作台） */
   modelId: string | null;
   /** 型号内的改色覆盖表：零件 id → 色值；缺省即"保持原色" */
   colorById: Record<string, string>;
+  /** 本型号已保存的命名方案（新→旧） */
+  schemes: ColorScheme[];
   /** 切型号/进工作台时从本机档位恢复（纯读，不改档） */
   hydrate: (modelId: string) => void;
   setColor: (partId: string, hex: string) => void;
   /** 恢复原色：从覆盖表移除该件，渲染层据此 copy 回 baseColor */
   clearColor: (partId: string) => void;
+  /** 一键恢复原色（整模型）：清空覆盖表，渲染层全部 copy 回 baseColor */
+  clearAll: () => void;
+  /** 把当前覆盖表存为命名方案（空表不存）；返回是否存成功 */
+  saveScheme: (name: string) => boolean;
+  /** 套用方案：覆盖表整份替换为方案快照 */
+  applyScheme: (id: string) => void;
+  deleteScheme: (id: string) => void;
 }
 
 /** 读取某型号档内的全部改色（SSR 与坏档均回落空表） */
@@ -75,11 +94,24 @@ function persist(modelId: string | null, colorById: Record<string, string>): voi
   storageSet(storageKeys.buildPartColors, { ...all, [modelId]: colorById });
 }
 
+function readModelSchemes(modelId: string): ColorScheme[] {
+  const list = storageGet<SchemesByModel>(storageKeys.buildColorSchemes, {})[modelId];
+  return Array.isArray(list) ? list : [];
+}
+
+function persistSchemes(modelId: string | null, schemes: ColorScheme[]): void {
+  if (!modelId) return;
+  const all = storageGet<SchemesByModel>(storageKeys.buildColorSchemes, {});
+  storageSet(storageKeys.buildColorSchemes, { ...all, [modelId]: schemes });
+}
+
 export const usePartColors = create<PartColorState>((set, get) => ({
   modelId: null,
   colorById: {},
+  schemes: [],
 
-  hydrate: (modelId) => set({ modelId, colorById: readModelColors(modelId) }),
+  hydrate: (modelId) =>
+    set({ modelId, colorById: readModelColors(modelId), schemes: readModelSchemes(modelId) }),
 
   setColor: (partId, hex) => {
     const colorById = { ...get().colorById, [partId]: hex };
@@ -92,5 +124,41 @@ export const usePartColors = create<PartColorState>((set, get) => ({
     delete next[partId];
     set({ colorById: next });
     persist(get().modelId, next);
+  },
+
+  clearAll: () => {
+    set({ colorById: {} });
+    persist(get().modelId, {});
+  },
+
+  saveScheme: (name) => {
+    const { modelId, colorById, schemes } = get();
+    if (!modelId || Object.keys(colorById).length === 0) return false;
+    const scheme: ColorScheme = {
+      id: `cs_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      name: name.trim() || `方案 ${schemes.length + 1}`,
+      colors: { ...colorById },
+      savedAt: Date.now(),
+    };
+    const next = [scheme, ...schemes];
+    set({ schemes: next });
+    persistSchemes(modelId, next);
+    return true;
+  },
+
+  applyScheme: (id) => {
+    const { modelId, schemes } = get();
+    const scheme = schemes.find((s) => s.id === id);
+    if (!scheme) return;
+    const colorById = { ...scheme.colors };
+    set({ colorById });
+    persist(modelId, colorById);
+  },
+
+  deleteScheme: (id) => {
+    const { modelId, schemes } = get();
+    const next = schemes.filter((s) => s.id !== id);
+    set({ schemes: next });
+    persistSchemes(modelId, next);
   },
 }));

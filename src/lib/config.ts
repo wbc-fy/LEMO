@@ -199,6 +199,9 @@ export const storageKeys = {
    *  同 buildFavorites 先例：首版只落本机、不写穿 build_sessions（接服务器时
    *  只换这一层的读写，组件与 store 零改动） */
   buildPartColors: "lemo.build.partColors",
+  /** 改色方案存档（预拼装工作台）：{ [modelId]: ColorScheme[] }，命名方案可套用/删除。
+   *  同 buildPartColors 先例只落本机；与覆盖表分开键，清覆盖表不动方案库 */
+  buildColorSchemes: "lemo.build.colorSchemes",
   /** 帖子点赞记录（喜欢） */
   likedPosts: "lemo.posts.liked",
   /** 帖子收藏记录（我的收藏） */
