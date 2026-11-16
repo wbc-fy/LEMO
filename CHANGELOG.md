@@ -1,13 +1,14 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-16 · fix）—— 改件卡圆角失效（inline 盒不裁切根因）
+## 已发版（2026-11-16 · fix）—— 改件卡圆角失效（inline 盒不裁切根因）
 
 > 王睿报「改件卡片边缘怎么没有圆角处理像其他一样」。
 - **根因**：`.lm-card` 的 radius+overflow 只对块容器生效；型号卡 Link 是直接 flex item 被 blockify 故圆角正常，改件卡 Link 外多包一层 relative div（承体验按钮）→ Link 保持 `display:inline` → overflow/radius 不裁切 → 方角，且 flex:1 无效连带等高失效（LESSONS §2.41）。
 - **修法**：ModPartBuildCard 承按钮中间层改 `display:flex;flexDirection:column;flex:1`，Link 回 flex item 被 blockify——圆角+网格等高一次修好；不改全局 CSS。
 - **验证**：CDP 实测 display 由 inline→block、卡高 500→533（等高恢复）；角部 scale=3 clip 截图由方变圆；整列表截图改件卡与型号卡同款 12px 圆角+等高。
+- **发版**：1bcb677 镜像外运（HEAD 2f0381b）；三查全 ✓、web Ready 687ms；生产 /build 200。
 
-## 待发版（2026-11-16 · feat）—— 改件 PC 展示优化：详情左图右模型 + 卡片 meta 换改件语义
+## 已发版（2026-11-16 · feat）—— 改件 PC 展示优化：详情左图右模型 + 卡片 meta 换改件语义
 
 > 王睿令「改件 PC 端展示优化：左侧放图片右侧放模型预览；改件卡片与其他一样，把装备数量等换成改件数量/适配名称/设计师姓名等」。卡片 meta 经确认取四项：设计师姓名/适配名称/改件分件数/效果图数。
 - **详情双栏**：新增 `.lm-moddetail__media`（media.css），移动堆叠沿用旧序、≥960 双栏左效果图右 3D 预览（复用主断点 960，minmax(0,1fr) 防撑破）；详情页把 ModPartPhotos+在线预览包进该容器。**二次令（同日）**：左右等高（align-items:stretch）+ 手机横排比例（两媒体盒同 16:9，详情内 .lm-modviewer 覆盖 4:3→16:9）+ 图片全貌（ModPartPhotos 主图 fit=contain 不裁、eager 当帧，与帖子 PostGallery 同语义；gallery/缩略/灯箱三档逻辑本就同帖子）。
@@ -15,13 +16,15 @@
 - **整页精炼（11-16 王睿令「加载前端 skill 按你的想法优化、与网站整体风格相符」）**：取 frontend-design 的层级/留白/意图性精神、落在 LEMO 既有语言内（不引 webfont/深色/新范式）。英雄区前置（标题+授权/品类/作者+简介 lead 段）→ 等高媒体双栏 → 信息双栏（左适配/实例、右授权/去哪买）；授权档做成 lm-panel CTA（下载按钮+诚实注记同框）；新增 .lm-moddetail__lead/__info/__col/__license 全用 token。桌面/移动两端截图亲眼看协调。
 - **分件数数据链**（不破坏 worker「只写 upload_jobs」教义）：upload_jobs.pieces（1795100000）+ mod_parts.pieceCount（1795200000）两幂等迁移；process.mjs piecesOf=场景顶层含几何节点数（与 PartInspect 同口径，不用 listMeshes 因 dedup 会合并）；worker succeed 记 pieces（STL=1）+ idle 有界回填存量（backfill=true 仅守护进程，每轮限 1 件）；钩子职责六扩为 succeeded 时同批回写 processedKey+pieceCount（STL 无 outputKey 也写分件数）；types/schemas/catalog 接 pieceCount。
 - **验证**：tsc 0、194/194（钩子断言更新+补 pieceCount=234 回写断言、STL pieces=1 断言）；headless Edge 1440 宽实测双栏 cols=669.5px×2、左 x16 右 x710，截图亲眼看左图右模型；移动 718 宽单列堆叠；卡片 meta DOM 断言含设计师/适配/效果图、无品类。**二次令实测**：两列总高均 438、左图盒与右模型盒均 670×377（ratio 1.78=16:9）、img objectFit=contain，带效果图件截图亲眼看竖图完整不裁、左右等高。分件数本地 worker 未跑暂隐，生产回填后显（发版后验）。
+- **发版**：cacb344 镜像外运（HEAD 2f0381b）；三查全 ✓、worker ev:start + **ev:backfill-pieces 在跑**、PB 钩子日志「改件 fsahnfrn8gvmmhp 产物键/分件数已回写」；**生产公开读 pieceCount=1 实锤回填落库**；探针全 200（首页 0.28s / 详情 0.27s / /build 部署首 hit 0.56s 为 ISR 冷启）。
 
-## 待发版（2026-11-16 · fix）—— 首页选中 tab「发现」字发虚（合成粗体根因）
+## 已发版（2026-11-16 · fix）—— 首页选中 tab「发现」字发虚（合成粗体根因）
 
 > 王睿报「首页发现这个字样模糊」（附截图：选中「发现」糊、邻 tab 清晰）。
 - **根因**：字体栈里 PingFang SC 已安装优先命中，而 PingFang 字重只到 Semibold(600)、无 700 面 → 选中态 700 触发浏览器合成粗体（faux bold），小字号 CJK 发虚；未选中 500 真面清晰。计算样式无 transform/filter/shadow，排除布局/滤镜因素；canvas 拉丁字宽指纹实证 PingFang 安装且被命中（LESSONS §2.40）。
 - **修法**：`.lm-tab--active` 加 `font-synthesis-weight: none` → 700 回落最近真面（PingFang=Semibold / YaHei=Bold），边缘锐利；字重 500→600 + 颜色加深仍满足「选中态不得只靠颜色」红线。后台/关注页签共用 `.lm-tab--active` 同受益。
 - **验证**：对照实验 inline 强制 synthesis none 截元素图由糊变锐；落 CSS 重建后计算样式 fontSynthesisWeight=none 生效。修复前后元素截图对比在案。
+- **发版**：75e5cc7 镜像外运（HEAD 2f0381b）；三查全 ✓；生产首页 200、warm TTFB 0.28s。
 
 ## 已发版（2026-11-15 · feat）—— 预拼装配色：一键恢复原色 + 命名改色方案保存/套用
 
