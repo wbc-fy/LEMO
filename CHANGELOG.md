@@ -1,19 +1,21 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-15 · feat）—— 预拼装配色：一键恢复原色 + 命名改色方案保存/套用
+## 已发版（2026-11-15 · feat）—— 预拼装配色：一键恢复原色 + 命名改色方案保存/套用
 
 > 王睿令「预拼装加个一键恢复原色功能，和可以把一套改色方案保存的功能」。既有逐件改色/逐件恢复保留，本批加整模型级与方案级。
 - **store 扩**（partColors.ts）：`clearAll()` 整模型清覆盖表（渲染层逐件 copy 回 baseColor）；`schemes` 命名方案库 + `saveScheme/applyScheme/deleteScheme`。方案与当前覆盖表**分键存**（新增 storageKeys.buildColorSchemes），清覆盖表不动方案库；沿用按型号 localStorage 先例（不写穿 build_sessions、无迁移）。
 - **UI**（WorkbenchDrawer 工具面板新增「配色」节）：一键恢复原色（无改色时禁用）+ 方案名输入+保存当前方案（空表禁存）+ 方案列表（件数/套用/删除）。订阅 zustand 与既有面板同先例，无 props 钻取。
 - **验证**：tsc 0、194/194、build 干净；本地工作台闭环实测：改色 15 件→存「测试红」→一键恢复=「当前无改色」→套用=「清 15 件」；截图亲眼看工具面板配色节与 3D 改色生效。测试 localStorage 已清。
+- **发版**：d9342e4 镜像外运（HEAD ef18b73）；三查 worker 首判 ✗ 自动 force-recreate 复核 ✓、PB/web ✓、worker ev:start 在位、web Ready 362ms。生产 /build/lm01 0.19s / 上传页 0.15s（首页//build 部署后首 hit 0.55/0.75s 为 ISR 冷启，warm 回落）。
 
-## 待发版（2026-11-15 · feat）—— 改件/品牌品类轴加「机娘」分区（全站同步）
+## 已发版（2026-11-15 · feat）—— 改件/品牌品类轴加「机娘」分区（全站同步）
 
 > 王睿令「改件品牌加机娘分区，全网站相关逻辑加上相关分类」。
 - **单一真相源**：config.buildConfig.categories 加「机娘」（插于高达/机甲后）。预拼装改件/品牌两面板筛选、上传页品类 chip、深链 ?cat 校验（ModelList knownCat）全部派生自该轴——一处加、全站生效；filter.ts 为值无关纯函数无需改逻辑。
 - **值表同步**：mod_parts.category select 幂等补「机娘」（迁移 1795000000，append 守卫同 1794900000）。写入端加值而值表不加 = 首跑 400 潜雷（LESSONS §八 select 值表纪律）。
 - **不动的面**：feed 轴 postCategories 本就含机娘（标签别名 机娘/机甲娘）；kits 无 category 列、品牌型号为 mock（Phase 2 迁 CMS），机娘品牌内容待真实/CMS 数据，分区先立起来。
 - **验证**：tsc 0、194/194、build 干净；本地上传选「机娘」建行 200（值表接受实锤）+ 跳摆位编辑器；预拼装改件/品牌面板 DOM 断言含机娘 chip。面板视口隐藏未能截图，以 DOM+网络实证（不冒充看过画面）。
+- **发版**：3fd2350 镜像外运（HEAD ef18b73）；**生产 mod_parts.category 值表实测含「机娘」**（服务器侧只读探针，1795000000 落库实锤）；三查全 ✓（worker 自愈）。
 
 ## 已发版（2026-11-15 · feat）—— 展示方式两选项（虚拟模特/直接展示）+ 多分件爆炸/隐藏
 
