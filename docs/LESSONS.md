@@ -334,6 +334,21 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 
 
+### 2.40 CJK「选中字发虚」= 合成粗体：PingFang SC 无 700 面（2026-11-16 首页发现 tab 实证）
+
+- **症状**：首页渠道条选中「发现」(font-weight 700) 边缘发虚，邻 tab (500) 清晰；计算样式无 transform/filter/text-shadow，差异仅字重。
+- **根因**：字体栈 `-apple-system,…,"PingFang SC","Noto Sans SC","Microsoft YaHei",…` 中 **PingFang SC 若已安装会优先命中**（本机实测安装），而 PingFang 字重只到 Semibold(600)、**没有 700 面** → 浏览器对 700 做 faux bold（合成粗体），小字号 CJK 合成边发虚；500 是真面故清晰。`document.fonts.check()` 对系统字体恒真、**不能**判面是否存在。
+- **判安装/判命中用 canvas 拉丁字宽指纹**：CJK 全角宽各字体相同无法指纹，改测拉丁串（如 `RWiIl10Oo`）宽度——等于 sans-serif 宽 = 未安装回落；不同 = 真实安装。实测 PingFang 73.3 ≠ sans 72.4 = 安装且被栈命中；Noto 72.4 = sans = 未安装。
+- **修法**：选中态加 `font-synthesis-weight: none`（chips-tabs.css `.lm-tab--active`）→ 700 回落最近真面（PingFang=Semibold / YaHei=Bold），边缘锐利；字重 500→600 + 颜色加深仍满足「选中态不得只靠颜色」红线。对照实验法：inline 强制单一字体 / 强制 synthesis none 各截元素图比糊度，再落 CSS。
+- **连带**：凡 CJK 700 标题在装了 PingFang 的机器上都有同款合成发虚风险；本批只修 tab（用户报的面），全站是否统一禁合成另议。
+
+### 2.41 「卡片没圆角」根因常是 Link 处于 inline：overflow:hidden+radius 对 inline 盒不裁切（2026-11-16 改件卡实证）
+
+- **症状**：改件卡封面/卡体方角，型号卡圆角正常；两者都用 `.lm-card{border-radius:12px;overflow:hidden}`，计算样式 radius/overflow 全对，极易误判成「CSS 没生效」去加 position:relative / 改 radius（均无效，实测走过弯路）。
+- **根因**：`overflow:hidden` 与 `border-radius` 裁切只对**块容器**生效。型号卡 `<Link className="lm-card">` 是 flex 容器的**直接 flex item**→被 blockify→裁切生效；改件卡在 Link 外**多包了一层 `div{position:relative}`**（为承体验按钮），Link 变成 block div 的 inline 子→`display:inline`→overflow/radius 不裁切→方角。`flex:1` 写在 inline 盒上无效，连带网格等高也失效。
+- **判据**：圆角失效先 `getComputedStyle(card).display`——`inline` 即此坑；别只看 radius/overflow。放大角部 clip 截图（CDP `Page.captureScreenshot.clip.scale=3`）比整页截图更能定真方/圆。
+- **修法**：让承按钮的中间层改 `display:flex;flexDirection:column;flex:1`，Link 回到 flex item 被 blockify（圆角+等高一次修好）；或给 Link 显式 `display:block`。改组件结构而非改全局 CSS（全局加 position:relative 治不了 inline）。
+
 ---
 
 ## 三、TypeScript / zod / 表单契约
