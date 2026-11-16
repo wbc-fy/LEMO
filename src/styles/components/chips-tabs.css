@@ -90,6 +90,12 @@
 .lm-tab--active {
   color: var(--lemo-text);
   font-weight: 700;
+  /* 2026-11-16 王睿报「首页发现字样模糊」根因：字体栈里 PingFang SC 若已安装会优先
+     命中，而 PingFang 字重只到 Semibold(600)、**没有 700 面** → 浏览器对 700 做合成
+     粗体（faux bold），小字号 CJK 合成边发虚；未选中 500 是真面故清晰。禁合成粗体后
+     700 回落最近真面（PingFang=Semibold / YaHei=Bold），边缘恢复锐利；字重 500→600+
+     颜色加深仍满足「选中态不得只靠颜色」红线。 */
+  font-synthesis-weight: none;
 }
 /* 选中下划线指示条（黑灰语言：黑色指示条，不用品牌红） */
 .lm-tab--active::after {
