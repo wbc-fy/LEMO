@@ -142,6 +142,7 @@ export default function ModelList({ models, parts, kits }: ModelListProps) {
         (p.intro ?? "").toLowerCase().includes(kw) ||
         (p.category ?? "").toLowerCase().includes(kw) ||
         (p.authorName ?? "").toLowerCase().includes(kw) ||
+        (p.fitText ?? "").toLowerCase().includes(kw) ||
         p.kitIds.some((id) => (kitNameById.get(id) ?? "").toLowerCase().includes(kw))
       );
     });

@@ -4,7 +4,7 @@
  * 设计师上传改件（路由 /publish/mod-part，M1-e）
  *
  * 流程（顺序即失败代价，见 src/lib/api/modparts.ts 写路径头注）：
- *   选文件 → 索取直传票据 → 浏览器直传 OSS → 建 mod_parts 草稿 → 效果图 → 适配机体链接
+ *   选文件 → 索取直传票据 → 浏览器直传 OSS → 建 mod_parts 草稿（含适配自填文本）→ 效果图
  *
  * 三件刻意的设计：
  * 1. **提交落 draft，不落 published**——设计师要能在「我的投稿」里看见"传了没发"这件事
@@ -38,14 +38,12 @@ import { useToast } from "@/components/ui/Toast";
 import {
   attachModPartPhotos,
   createModPartDraft,
-  listKitsForPicker,
   putGlbToOss,
   requestGlbTicket,
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import type { ModDisplayBody, ModPartLicense } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
 const MAX_EFFECT_PHOTOS = 6;
@@ -74,8 +72,7 @@ export default function ModPartUploadPage() {
   const [category, setCategory] = useState("");
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
   const [license, setLicense] = useState<ModPartLicense>("online");
-  const [kits, setKits] = useState<Array<{ id: string; name: string }>>([]);
-  const [kitIds, setKitIds] = useState<string[]>([]);
+  const [fitText, setFitText] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState("");
   /** null = 还没判过（SSR 与首帧）；true/false 只在客户端 effect 里落定。
@@ -85,7 +82,6 @@ export default function ModPartUploadPage() {
   useEffect(() => {
     const me = persistedUserId();
     setLoggedIn(Boolean(me));
-    if (me) listKitsForPicker().then(setKits);
   }, []);
 
   const pickGlb = (f: File | null) => {
@@ -100,9 +96,6 @@ export default function ModPartUploadPage() {
     }
     setGlb(f);
   };
-
-  const toggleKit = (id: string) =>
-    setKitIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const submit = async () => {
     if (!glb) return toast("先选一个 .glb / .stl 文件");
@@ -127,7 +120,7 @@ export default function ModPartUploadPage() {
         category: category || undefined,
         license,
         glbKey: ticket.data.key,
-        kitIds,
+        fitText: fitText.trim() || undefined,
         displayBody,
       });
       if (!draft.ok || !draft.data?.id) {
@@ -238,24 +231,15 @@ export default function ModPartUploadPage() {
         <span className="lm-field__label">展示方式</span>
         <DisplayModeField value={displayBody} onChange={setDisplayBody} />
         <p className="lm-meta">直接展示=单纯看件；虚拟模特=套一个方块参照（机甲/人型/载具），只作展示背景，不进下载件。</p>
-        <span className="lm-field__label">适配机体（可多选）</span>
-        {kits.length === 0 ? (
-          <p className="lm-meta">机体库还没有可选条目，可以先提交，之后再补。</p>
-        ) : (
-          <div className="lm-chip-row" role="group" aria-label="适配机体">
-            {kits.map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                aria-pressed={kitIds.includes(k.id)}
-                className={cn("lm-chip", kitIds.includes(k.id) && "lm-chip--active")}
-                onClick={() => toggleKit(k.id)}
-              >
-                {k.name}
-              </button>
-            ))}
-          </div>
-        )}
+        <span className="lm-field__label">适配机体（自行填写）</span>
+        <input
+          className="lm-input"
+          placeholder="如：MG 独角兽、RG 牛高达（多个用、分隔，选填）"
+          value={fitText}
+          maxLength={120}
+          onChange={(e) => setFitText(e.target.value)}
+        />
+        <p className="lm-meta">会展示为改件页的小标签；不填则不展示适配信息。</p>
         </div>
         <div className="lm-panel__divider" />
         <div className="lm-form-group lm-col">

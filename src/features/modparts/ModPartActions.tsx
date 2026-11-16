@@ -57,7 +57,7 @@ export function ModPartDownload({
   };
 
   return (
-    <div className="lm-row" style={{ gap: 8, marginTop: 8 }}>
+    <div className="lm-row">
       <Button size="sm" variant="soft" loading={busy} onClick={onDownload}>
         {fallbackOriginal ? "下载原始件（未加工）" : DOWNLOAD_LABEL[license]}
       </Button>
@@ -80,7 +80,7 @@ export function ModPartShops({ partId, shops }: { partId: string; shops: Designe
 
   return (
     <>
-      <div className="lm-panel">
+      <div>
         {shops.map((s, i) => (
           <div key={s.id}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
@@ -101,7 +101,7 @@ export function ModPartShops({ partId, shops }: { partId: string; shops: Designe
           </div>
         ))}
       </div>
-      <p className="lm-meta" style={{ marginTop: 8 }}>
+      <p className="lm-moddetail__foot">
         外链直达设计师自营小店，交易与售后由小店负责，平台不代售。
         {mag ? ` 累计 ${mag} 人次跳转。` : ""}
       </p>

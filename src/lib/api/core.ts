@@ -200,6 +200,16 @@ function deriveAvatarUrl(rec: Row): string {
   }
 }
 
+/** users 行 → 头像 CoverStyle（真图 url 盖预设渐变，mapUserRow 同款双轨教义）。
+ *  导出供改件目录作者富化复用——头像派生单源，不散写。 */
+function deriveAvatarCover(rec: Row): CoverStyle {
+  const style = rec.avatarStyle as CoverStyle | undefined;
+  const base =
+    style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
+  const url = deriveAvatarUrl(rec);
+  return url ? { ...base, url } : base;
+}
+
 /**
  * 批次3④ 首创（cabinet.ts），批次5⑤ 沉底共享（posts 发布传图 / 虚拟收藏换封面）。
  * 上传 photo 文件字段（两步写：数据行走 JSON、文件单独 multipart PATCH）。
@@ -333,12 +343,7 @@ const EMPTY_STATS: User["stats"] = {
  *  stats 对已知 handle（demo/种子）借用 mock 值垫底，其余 0。 */
 function mapUserRow(rec: Row): User {
   const handle = typeof rec.handle === "string" ? rec.handle : "";
-  const style = rec.avatarStyle as CoverStyle | undefined;
-  const base =
-    style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
-  // 批次10 头像双轨：真图派生 url（读取端派生不入库，photo 同款教义）盖在预设之上
-  const url = deriveAvatarUrl(rec);
-  const avatar = url ? { ...base, url } : base;
+  const avatar = deriveAvatarCover(rec);
   const gender = rec.gender;
   const mockMatch = handle ? findUserByHandle(handle) : undefined;
   return {
@@ -778,7 +783,7 @@ async function migrateAndPull(): Promise<void> {
 
 export { delay, mockReturn, mockClone, result };
 export type { Row };
-export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
+export { q, withId, mergeById, rk, listRows, rowByLegacyId, derivePhotoUrl, derivePhotoList, deriveAvatarCover, uploadPhoto, uploadPhotoMulti, applyPhotoEdit };
 export type { PhotoEdit };
 export { mapUserRow, overlayAuthors, EMPTY_STATS };
 export { serializeOwnedModel, serializeVirtual, serializeSet, serializePost, serializeNewPost, serializeDraftPost, serializeComment };

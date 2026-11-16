@@ -23,8 +23,9 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** B 站式搜索框：回车 / 点击按钮提交，跳首页并按关键词过滤 */
-function HeaderSearch() {
+/** B 站式搜索框：回车 / 点击按钮提交，跳首页并按关键词过滤。
+ *  11-16 起独立导出挂顶栏中栏（绝对居中），不再跟随左导航流式排布。 */
+export function HeaderSearch() {
   const router = useRouter();
   const [value, setValue] = useState("");
   return (
@@ -50,7 +51,7 @@ function HeaderSearch() {
   );
 }
 
-/** 左侧主导航 + 搜索框（「我」由右侧头像承担，同 B 站） */
+/** 左侧主导航文字链（「我」由右侧头像承担，同 B 站；搜索框独立挂中栏） */
 export function TopNav() {
   const pathname = usePathname() ?? "/";
 
@@ -77,7 +78,6 @@ export function TopNav() {
             </Link>
           );
         })}
-      <HeaderSearch />
     </nav>
   );
 }

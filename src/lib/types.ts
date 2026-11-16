@@ -152,8 +152,11 @@ export interface ModPart {
   /** 改件门类（11-03 王睿令：与型号共用品类轴 高达/机甲、机娘…原创；空=未标，只进「全部」） */
   category?: string;
   license: ModPartLicense;
-  /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12） */
+  /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
+  /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
+   *  消费端优先它，空才回落 kitIds 拼名） */
+  fitText?: string;
   /** 效果图三档（读取端由 effectPhotos 文件字段派生 ModelPhoto，数据面/消费面教义同
    *  posts.photo；灯箱只吃 urlFull——"灯箱是唯一原图出口"纪律） */
   effectPhotos: ModelPhoto[];
@@ -173,10 +176,11 @@ export interface ModPart {
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
   status?: "draft" | "published" | "hidden";
   created?: string;
-  /** 读取端富化（不入库）：设计师展示名/handle/认证位 */
+  /** 读取端富化（不入库）：设计师展示名/handle/认证位/头像 */
   authorName?: string;
   authorHandle?: string;
   authorOfficial?: boolean;
+  authorAvatar?: CoverStyle;
 }
 
 /** 店铺平台（select 枚举，与迁移 shops.platform values 两处同步） */

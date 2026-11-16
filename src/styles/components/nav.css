@@ -33,8 +33,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lm-topbar__spacer {
+/* 三区 wrapper（11-16 参考 B 站整齐对称）：移动 flex（左弹性+右靠右），
+   桌面 grid 1fr|居中搜索|1fr —— 搜索光轴恒等于页面光轴，左右两组各自对齐 */
+.lm-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
   flex: 1;
+}
+.lm-topbar__center {
+  display: none;
+}
+.lm-topbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  margin-left: auto;
 }
 
 /* ============================================================
@@ -146,6 +161,7 @@
   font-size: 14px;
   font-weight: 500;
   color: var(--lemo-text);
+  white-space: nowrap;
 }
 .lm-topnav__item:hover {
   background: var(--lemo-bg);
@@ -211,6 +227,7 @@
 .lm-topnav-actions {
   align-items: center;
   gap: 12px;
+  flex: none;
 }
 .lm-topnav__publish {
   display: inline-flex;
@@ -222,6 +239,8 @@
   color: #fff;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  flex: none;
 }
 .lm-topnav__publish:hover {
   opacity: 0.92;
@@ -237,15 +256,48 @@
   border-radius: 50%;
   background: var(--lemo-primary-soft);
   color: var(--lemo-primary);
+  flex: none;
 }
 @media (min-width: 960px) {
+  /* 三栏对称：左右 1fr 等分剩余宽，搜索中栏绝对居中（B 站式）。
+     960–1279 中栏 400、导航收紧，保证左组（标识+三链）放得下；≥1280 放宽 560。 */
+  .lm-topbar__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr);
+    gap: var(--lemo-space-4);
+  }
+  .lm-topbar__left {
+    flex: none;
+  }
+  .lm-topbar__center {
+    display: block;
+    width: 100%;
+  }
+  .lm-topbar__right {
+    margin-left: 0;
+    justify-self: end;
+  }
   .lm-topnav {
     display: flex;
     align-items: center;
-    gap: 4px;
-    flex: 1;
+    gap: 2px;
+    flex: none;
     min-width: 0;
-    margin-left: 20px;
+    margin-left: 12px;
+  }
+  .lm-topnav__item {
+    padding: 6px 8px;
+  }
+  /* 窄桌面左槽让位：品牌副名收起（≥1280 恢复），保导航不折行 */
+  .lm-topbar__logo > span {
+    display: none;
+  }
+  .lm-topnav__search {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+    height: 40px;
   }
   .lm-topnav-actions {
     display: flex;
@@ -259,7 +311,8 @@
     --lemo-header-h: 64px;
     --lemo-page-max: 1400px;
   }
-  /* 渠道条：搜索已进顶栏；标签左对齐（B 站频道导航式） */
+  /* 渠道条：搜索已进顶栏；标签居中——与顶栏搜索同光轴（11-16 王睿令整齐对称，
+     覆盖旧「左对齐 B 站频道式」决定） */
   .lm-channelbar .lm-search {
     display: none;
   }
@@ -268,14 +321,31 @@
     display: none;
   }
   .lm-channelbar__row {
-    padding-inline: 0;
+    padding-inline: var(--lemo-touch-min);
   }
   .lm-tabs {
-    justify-content: flex-start;
+    justify-content: center;
     gap: 24px;
   }
   .lm-channelbar__inner {
     padding: 0 var(--lemo-page-gutter);
+  }
+}
+
+/* 宽屏放宽中栏与导航呼吸（960–1279 收紧档保证左组放得下） */
+@media (min-width: 1280px) {
+  .lm-topbar__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 560px) minmax(0, 1fr);
+  }
+  .lm-topnav {
+    gap: 4px;
+    margin-left: 20px;
+  }
+  .lm-topnav__item {
+    padding: 6px 10px;
+  }
+  .lm-topbar__logo > span {
+    display: inline;
   }
 }
 

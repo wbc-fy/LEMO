@@ -25,12 +25,16 @@ export default function ModPartBuildCard({
   const kitNames = part.kitIds
     .map((id) => kits.find((k) => k.id === id)?.name)
     .filter(Boolean) as string[];
+  // 适配信息自填文本优先（11-16 王睿令），空才回落旧链接表拼名
+  const fitNames = part.fitText
+    ? part.fitText.split(/[,，、;；]+/).map((s) => s.trim()).filter(Boolean)
+    : kitNames;
   const kitText =
-    kitNames.length === 0
+    fitNames.length === 0
       ? "适配机体未标注"
-      : kitNames.length <= 2
-        ? `适配：${kitNames.join("、")}`
-        : `适配：${kitNames.slice(0, 2).join("、")} 等 ${kitNames.length} 台`;
+      : fitNames.length <= 2
+        ? `适配：${fitNames.join("、")}`
+        : `适配：${fitNames.slice(0, 2).join("、")} 等 ${fitNames.length} 台`;
   return (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
       {/* 11-16 修「改件卡没圆角」：本层须为 flex column，Link.lm-card 才是 flex item

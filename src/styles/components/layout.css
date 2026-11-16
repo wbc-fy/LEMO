@@ -23,8 +23,12 @@
   .lm-only-mobile {
     display: none !important;
   }
-  /* 论坛/官方面板限宽居中：宽屏下行式卡片不至于过宽显空 */
+  /* 论坛/官方面板限宽居中：宽屏下行式卡片不至于过宽显空。
+     width:100% 必带：父 .lm-col 是 flex column，交叉轴 auto margin 会取消
+     stretch → 宽度取 fit-content 随内容变（论坛切换板块实测 572/565/508 三档跳）；
+     100% + max-width 才是恒定 820 居中（2026-11-16 王睿报排版跳变根因之一）。 */
   .lm-home-constrain {
+    width: 100%;
     max-width: 820px;
     margin: 0 auto;
   }

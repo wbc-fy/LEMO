@@ -214,6 +214,8 @@ export const modPartRowSchema = z.object({
   displayBody: z.enum(["mech", "human", "vehicle", "none"]).catch("none"),
   // 分件数（迁移 1795200000 的 number 列；钩子回写）。坏值/缺值兜 0 = 卡片不显示分件。
   pieceCount: z.number().catch(0),
+  // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
+  fitText: textOpt,
 });
 
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。

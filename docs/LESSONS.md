@@ -349,6 +349,18 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **判据**：圆角失效先 `getComputedStyle(card).display`——`inline` 即此坑；别只看 radius/overflow。放大角部 clip 截图（CDP `Page.captureScreenshot.clip.scale=3`）比整页截图更能定真方/圆。
 - **修法**：让承按钮的中间层改 `display:flex;flexDirection:column;flex:1`，Link 回到 flex item 被 blockify（圆角+等高一次修好）；或给 Link 显式 `display:block`。改组件结构而非改全局 CSS（全局加 position:relative 治不了 inline）。
 
+### 2.42 筛选切换「排版一直变化」双根因：flex 交叉轴 auto margin 取消 stretch + gutter stable 短页丢槽（2026-11-16 论坛 PC 实证）
+
+- **症状**：PC 论坛切板块/排序/精华，居中列宽度与位置逐次跳（实测 forumX 426→430→459、forumW 572→565→508），且内容短于视口时整页像「缩放了一下」。
+- **根因①**：`.lm-home-constrain{max-width:820;margin:0 auto}` 挂在 `.lm-col`（flex column）下——**交叉轴 auto margin 会取消 stretch**，宽度取 fit-content 随内容变（10 帖 572 / 3 帖 565 / 空态 508）。修法补 `width:100%`，max-width+auto margin 才恒定居中。
+- **根因②**：html 的 `scrollbar-gutter:stable` 计算值生效，但 Edge 157 短页（内容≤视口）仍丢 15px 槽（html 定高 805px、非典型滚动容器）；长页 sb=15 短页 sb=0 → clientWidth 1425↔1440 跳。修法 `html{overflow-y:scroll}` 常驻经典滚动条（移动端覆盖式无副作用）。**判据**：切换前后量 `innerWidth-clientWidth` 与居中列 rect，别只看 gutter 计算值。
+
+### 2.43 横滚 chip 行的边缘渐隐 mask 必须条件挂：不溢出也渐隐会吃掉末个选中色块（2026-11-16 热帖实证）
+
+- **症状**：桌面论坛排序行放得下全部 chip，但选中「热帖」的黑色胶囊右缘被渐隐成灰白，「色块显示不全」；行外的精华按钮不受影响（mask 只作用于 row 盒）。
+- **根因**：`.lm-chip-row` 无条件挂右缘 `mask-image` 渐隐（本意是移动端横滚「右边还有」的暗示）；mask 不区分是否真溢出，桌面末个 chip 恒被吃 14px。
+- **修法**：ChipRow 量 `scrollWidth-clientWidth` 与 `scrollLeft`（scroll 监听 + ResizeObserver），真溢出才挂 `--fade-right`/`--fade-left` 修饰符（双边态组合 gradient）；不溢出 mask=none。**判据**：computed `maskImage` 与 overflow 差值联看；放大 clip 截图（scale=2）定色块完整性。
+
 ---
 
 ## 三、TypeScript / zod / 表单契约

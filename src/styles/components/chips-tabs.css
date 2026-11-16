@@ -13,10 +13,22 @@
   overflow-x: auto;
   padding: 0;
   scrollbar-width: none; /* 隐藏滚动条，保持简洁 */
-  /* 右缘渐隐：横滚容器把末个 chip 切成半字，视觉上像坏版；渐隐给出「右边还有」的暗示 */
   scroll-snap-type: x proximity; /* 松手后吸附到 chip 起点，避免停在半字位置 */
+}
+/* 边缘渐隐只在**真溢出**时挂（ChipRow 量 scrollWidth/scrollLeft 后加修饰符）：
+   不溢出也渐隐会把末个 chip 的选中色块吃掉一角（2026-11-16 王睿报「热帖色块显示不全」，
+   桌面排序行放得下仍被右缘 mask 渐隐）。左/右/双边三态对应还能滚的方向。 */
+.lm-chip-row--fade-right {
   -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
   mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+.lm-chip-row--fade-left {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 100%);
+}
+.lm-chip-row--fade-left.lm-chip-row--fade-right {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 .lm-chip-row::-webkit-scrollbar {
   display: none;
@@ -36,6 +48,11 @@
   position: relative;
   flex: none;
   scroll-snap-align: start;
+  /* 11-16 修「分类标签文字顶格」：挂在 Link 上时 inline-block 的 32px 盒
+     文本靠顶不居中；inline-flex 居中后 button/a 两形态统一 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 32px;
   padding: 0 var(--lemo-space-3);
   border-radius: var(--lemo-radius-pill);
@@ -59,6 +76,18 @@
   border-color: transparent;
   color: #fff;
   font-weight: 600;
+}
+/* 信息小标签（非交互，11-16 适配机体退为标签）：比 chip 小一档，
+   无热区伪元素——纯展示不吃指针事件，不抢邻接点击 */
+.lm-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--lemo-space-2);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  white-space: nowrap;
 }
 
 /* ============================================================

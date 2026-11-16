@@ -19,7 +19,7 @@ import { mockKits, mockModParts, mockShops } from "../mock";
 import { pb } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
 import type { DesignerShop, Kit, ModDisplayBody, ModPart } from "../types";
-import { demoLocal, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti } from "./core";
+import { demoLocal, deriveAvatarCover, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti } from "./core";
 import type { Row } from "./core";
 
 export interface ModPartCatalog {
@@ -81,12 +81,14 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
           displayBody: p.displayBody,
           created: p.created,
           kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
+          fitText: p.fitText,
           // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
           // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
           effectPhotos: derivePhotoList(raw, "effectPhotos"),
           authorName: author ? String(author.name ?? "") : undefined,
           authorHandle: author ? String(author.handle ?? "") : undefined,
           authorOfficial: author ? Boolean(author.official) : undefined,
+          authorAvatar: author ? deriveAvatarCover(author) : undefined,
         });
       }
       return result({ kits, parts, shops }, remote);
@@ -106,7 +108,7 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
  * 一律返回诚实错误（remoteBoot 判据同全仓），由表单把原因显示出来。
  *
  * 顺序是**先传文件、后建行**：
- *   签发 → PUT 到 OSS → 建 mod_parts（带 glbKey，服务端盖 authorId）→ 效果图 → 适配机体链接。
+ *   签发 → PUT 到 OSS → 建 mod_parts（带 glbKey 与适配自填文本，服务端盖 authorId）→ 效果图。
  *   反过来（先建行）会留一批 glbKey 为空的孤儿行，而文件传失败的概率远高于建表失败。
  *   中途失败的代价是"桶里多一个没人引用的对象"——worker 只处理 upload_jobs 里有的键，
  *   孤儿对象不会被加工、也不会出现在任何页面；清理它归 M1-h 的运营面，不在这里凭猜测先建闸门。
@@ -211,11 +213,12 @@ export interface ModPartDraftInput {
   category?: string;
   license: "online" | "display" | "original";
   glbKey: string;
-  kitIds: string[];
+  /** 适配机体自填文本（11-16 王睿令：设计师自行填写，替代旧机体库 picker） */
+  fitText?: string;
   displayBody?: ModDisplayBody | "";
 }
 
-/** ③ 建改件行（draft）+ ④ 适配机体链接。返回行 id 供后续效果图上传与「我的投稿」编辑 */
+/** ③ 建改件行（draft）。返回行 id 供后续效果图上传与「我的投稿」编辑 */
 export async function createModPartDraft(input: ModPartDraftInput): Promise<StepResult<{ id: string }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
   if (!pb().authStore.isValid || !pb().authStore.record) return fail("请先登录后再上传");
@@ -228,24 +231,8 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       glbKey: input.glbKey,
       status: "draft",
       displayBody: input.displayBody ?? "",
+      fitText: input.fitText ?? "",
     });
-    // 链接表逐行建（本仓不用 RelationField 的既有约定）：单行失败不影响改件行本身，
-    // 但要把失败如实带回去——设计师以为挂了的机体其实没挂上，比少挂一条更糟。
-    const failed: string[] = [];
-    for (const kitId of input.kitIds) {
-      try {
-        await pb().collection("mod_part_kits").create({ partId: row.id, kitId });
-      } catch {
-        failed.push(kitId);
-      }
-    }
-    if (failed.length) {
-      return {
-        ok: true,
-        data: { id: row.id },
-        error: `改件已存为草稿，但 ${failed.length} 个适配机体没挂上，可在「我的投稿」里重试`,
-      };
-    }
     return { ok: true, data: { id: row.id } };
   } catch (e) {
     return fail(pbErrorText(e, "建草稿失败（后端没给出原因），请稍后再试"));
@@ -265,20 +252,6 @@ export async function attachModPartPhotos(partId: string, files: File[]): Promis
   } catch (e) {
     const err = e as { message?: string };
     return fail(err?.message || "效果图上传失败，改件本身已存为草稿");
-  }
-}
-
-/** 适配机体候选（上传表单的选择器专用，只读 kits 的 name/id）
- *  为什么不用 getModPartCatalog：那个要一次拉全目录 + users 富化，选机体只要一张短表。 */
-export async function listKitsForPicker(): Promise<Array<{ id: string; name: string }>> {
-  if (!(await remoteBoot())) return [];
-  try {
-    const rows = await listRows("kits", "", "name");
-    return parseRows(kitSchema, rows)
-      .filter((k) => Boolean(k.id))
-      .map((k) => ({ id: k.id, name: String(k.name ?? "") }));
-  } catch {
-    return [];
   }
 }
 

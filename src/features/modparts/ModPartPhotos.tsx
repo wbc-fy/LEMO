@@ -44,7 +44,6 @@ export default function ModPartPhotos({ photos, cover }: { photos: ModelPhoto[];
           ))}
         </div>
       ) : null}
-      <p className="lm-gallery__hint">点击图片可查看原图（双击缩放）</p>
       <Lightbox
         open={open}
         onClose={() => setOpen(false)}

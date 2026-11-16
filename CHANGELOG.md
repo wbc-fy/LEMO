@@ -1,5 +1,37 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-16 · feat）—— 桌面顶栏三区对称：搜索绝对居中（参考 B 站）
+
+> 王睿附 B 站首页截图令「参考哔哩哔哩搜索居中,和其他板块摆放,要求整齐对称」。
+- **结构**：TopBar 改三区 wrapper（左=返回/标识+主导航文字链；中=HeaderSearch 独立导出挂中栏；右=页面操作+投稿/头像），spacer 退役。桌面 ≥960 `grid: minmax(0,1fr)|minmax(0,380px)|minmax(0,1fr)`（≥1280 中栏 560）——搜索光轴恒等于客户区光轴，左右 1fr 等分对称；移动回落 flex 现状不变。
+- **渠道条**：桌面发现/论坛/官方标签回居中（覆盖旧「左对齐」决定），与顶栏搜索同光轴；分类开关仍左端 44 预留位。
+- **窄桌面不挤**：960–1279 导航收紧（gap2/padding8/副名「乐模」收起）+ 导航/投稿/头像全 nowrap+flex:none（实测 1000 宽导航折行、960 宽投稿折行两缺陷当场修）；≥1280 恢复呼吸档。
+- **验证**：CDP 四视口量——1440 搜索 cx713=客户区中心(1425/2，与全站居中内容同轴)、1000 cx493、960 cx473 且左组 251≈右组 241 对称、导航/投稿单行高 34、无重叠；移动 390 搜索隐藏/标签居中不变。四视口截图亲验。tsc 0、194/194、build 干净。
+
+## 待发版（2026-11-16 · fix）——  chip 行边缘渐隐条件化（热帖选中色块被吃角）
+
+> 王睿报「切换到热帖时色块显示不全」（放大截图：黑色胶囊右缘渐隐成灰白）。
+- **根因**：`.lm-chip-row` 无条件右缘 mask 渐隐（移动端横滚暗示），桌面排序行不溢出也照渐隐 → 末个 chip（热帖）选中色块被吃 14px；行外精华按钮不受影响故对比明显。
+- **修法**：ChipRow 量 scrollWidth/scrollLeft（scroll 监听 + ResizeObserver）真溢出才挂 `--fade-left/--fade-right`（双边组合 gradient）；CSS 三态修饰符替代无条件 mask。滚动暗示 affordance 保留且更准（左滚后左缘也渐隐）。
+- **验证**：桌面排序行 overflow=0 → maskImage=none，热帖全黑锐边 clip 截图亲验；移动板块行 overflow=150 → fade-right 保留截图亲验。tsc 0、194/194、build 干净。LESSONS §2.43 立条。
+
+## 待发版（2026-11-16 · fix）—— 论坛 PC 切换板块/排序/精华排版跳变（双根因）
+
+> 王睿报「pc端在论坛切换模块和帖子状态时,会出现页面排版一直变化」。
+- **根因①（列宽随内容跳）**：`.lm-home-constrain{max-width:820;margin:0 auto}` 是 `.lm-col`（flex column）的子项——交叉轴 auto margin 取消 stretch，宽度取 fit-content：实测 10 帖 572 / 3 帖 565 / 空态 508 三档跳。补 `width:100%` 后恒定 820 居中。
+- **根因②（滚动条进出 15px 跳）**：html `scrollbar-gutter:stable` 计算值生效但 Edge 157 短页仍丢槽（html 定高 805px 非典型滚动容器），长页 clientW 1425 / 短页 1440 → 居中列 x 426→430→459 连跳。改 `html{overflow-y:scroll}` 常驻经典滚动条（移动端覆盖式无副作用）。
+- **验证**：CDP 逐状态量（全部/作品/精华/骨架中间态）clientW 恒 1425、forumX 恒 303、forumW 恒 820；桌面全帖与精华空态截图同轴亲验；移动 390 宽论坛无副作用。tsc 0、194/194、build 干净。LESSONS §2.42 立条（判据：量 innerWidth-clientWidth 与居中列 rect，别只看 gutter 计算值）。
+
+## 待发版（2026-11-16 · feat/fix）—— 改件详情块面体系 + 适配自填/设计师身份重点展示
+
+> 王睿两轮令：①「页面没有整齐感、左右没分块、色块混乱」→ 整页统一白面板块面；②「简介给的位置要多、适配机体卡片换简介、适配做小标签、上传可自填适配、分类标签居中、重点展示设计师头像+名称」。
+- **块面体系**（media.css `lm-moddetail` 族重写）：英雄面板 + 左效果图/右预览对称媒体块 + 左简介/右授权对称信息面板；块内三段「标题栏(白+发丝线)/灰底舞台(左 contain 图与右透明 canvas 同底 245)/底注(margin-top:auto 钉块底)」；≥960 双栏 minmax(0,1fr)+stretch。CDP 数值实锤：双媒体块 672×465 顶线对齐、双信息面板 672×204 对齐、标题栏/底注逐行对齐。
+- **英雄区**：设计师 40px 头像（AvatarLink 唯一实现）+加粗名称+认证徽标置顶；标题跟随；meta 行=授权徽标+分类 chip+适配小标签（新 `.lm-tag`，非交互无热区）。**分类标签不居中根因**：`.lm-chip` 无 display/align-items，挂 Link 时 inline-block 32px 盒文本顶格 → 补 inline-flex 居中（button/a 两形态统一，全站 chip 同受益）。
+- **简介升格**：左信息卡由「适配机体」换「简介」（`.lm-moddetail__body--intro` 内边距抬档 + 1.9 行高 + pre-line）；适配退为英雄区小标签（≤6 枚）。
+- **fitText 字段 11 站**：迁移 1795300000 幂等加列（text max120）；types/schemas(textOpt)/mock 梯度值/catalog mapper/上传表单自填输入（替代旧机体库 picker，listKitsForPicker 与链接表写环退役）/卡片 meta 与 ModelList 搜索优先 fitText、空回落旧 kitIds 拼名（只读兼容不写回）。
+- **作者头像富化**：core 导出 `deriveAvatarCover`（mapUserRow 同款双轨单源重构），catalog 作者富化加 authorAvatar；头像直链恒走 pbPublic 消费面教义。
+- **验证**：tsc 0、194/194、build 干净；8091 重启迁移生效，REST 探针 fitText 建/读/删 roundtrip OK（探针草稿已删）；本地 3100 桌面+移动+上传表单（注入演示会话）三截图亲验：头像名称置顶、chip 居中、小标签、简介卡、自填栏均在位。
+
 ## 已发版（2026-11-16 · fix）—— 改件卡圆角失效（inline 盒不裁切根因）
 
 > 王睿报「改件卡片边缘怎么没有圆角处理像其他一样」。

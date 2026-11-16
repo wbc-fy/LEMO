@@ -17,6 +17,7 @@ export const mockModParts: ModPart[] = [
     intro: "替换式头雕，含两种表情与天线刻线加深", license: "online",
     category: "高达/机甲",
     kitIds: ["k1"], effectPhotos: [],
+    fitText: "星空侦察机甲 LM-01、MG 独角兽",
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },
   {
@@ -30,6 +31,7 @@ export const mockModParts: ModPart[] = [
     intro: "开源共享件，原始文件可直接下载", license: "original",
     category: "汽车",
     kitIds: ["k1"], effectPhotos: [],
+    fitText: "LM-01 全系通用",
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },
 ];

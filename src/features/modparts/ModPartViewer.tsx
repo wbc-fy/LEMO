@@ -2,7 +2,8 @@
 
 /**
  * 改件条目页 3D 在线预览壳（M1-f 起；M2-a 起渲染核在 ModPartStage）。
- * 本壳只多一件事：ready 时出 meta 行（加工件/原始件 · CDN/签名直传 · 摆位）。
+ * 本壳只多一件事：ready 时出底注行（加工件/原始件 · CDN/签名直传 · 摆位）。
+ * 块面体系（11-16）：舞台灰底与左栏效果图同底，底注钉块底。
  */
 import { useState } from "react";
 
@@ -21,15 +22,21 @@ export default function ModPartViewer({
   const [st, setSt] = useState<ModPartStageStatus>({ phase: "loading", link: null, msg: "" });
   return (
     <>
-      <ModPartStage partId={partId} placement={placement} body={body} onStatus={setSt} />
-      {st.phase === "ready" && st.link ? (
-        <p className="lm-meta" style={{ marginTop: 8 }}>
-          在线预览 · {st.link.kind === "processed" ? "加工件（DRACO 压缩）" : "原始件"} ·{" "}
-          {st.link.via === "cdn_auth" ? "CDN 分发" : "签名直传"}
-          {placement ? " · 摆位" : ""}
-          {body && body !== "none" ? " · 虚拟模特" : ""}
-        </p>
-      ) : null}
+      <div className="lm-moddetail__stage">
+        <ModPartStage partId={partId} placement={placement} body={body} onStatus={setSt} />
+      </div>
+      <p className="lm-moddetail__foot">
+        {st.phase === "ready" && st.link ? (
+          <>
+            在线预览 · {st.link.kind === "processed" ? "加工件（DRACO 压缩）" : "原始件"} ·{" "}
+            {st.link.via === "cdn_auth" ? "CDN 分发" : "签名直传"}
+            {placement ? " · 摆位" : ""}
+            {body && body !== "none" ? " · 虚拟模特" : ""}
+          </>
+        ) : (
+          "模型加载中…"
+        )}
+      </p>
     </>
   );
 }
