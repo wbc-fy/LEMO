@@ -63,6 +63,8 @@ services:
       # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
       # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
       TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}
+      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；空 = 不注入，本机零影响） ----
+      LOGS_MAX_DAYS: ${LOGS_MAX_DAYS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
       BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
       BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
@@ -143,6 +145,8 @@ services:
       #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。
       - caddy_data:/data
       - caddy_config:/config
+      # 访问日志独立卷（法定留存 ≥6 个月，轮转参数在 Caddyfile 全局段）
+      - caddy_logs:/var/log/caddy
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -222,3 +226,4 @@ volumes:
   pb_data:
   caddy_data:
   caddy_config:
+  caddy_logs:
