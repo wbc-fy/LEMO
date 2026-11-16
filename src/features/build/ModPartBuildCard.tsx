@@ -3,7 +3,8 @@
 /**
  * 预拼装型号卡片同款视觉的改件卡（M0-c：改件并入预拼装「全部」，
  * 王睿令「沿用之前预拼装的卡片设计」）。与 ModelCard 的差异只在信息位：
- * 角标=授权档、meta=设计师/适配机体/效果图数；无收藏星与拼装进度（改件不是可拼对象）。
+ * 角标=授权档、meta=设计师/适配机体/分件数/效果图数（11-16 换改件语义，去品类）；
+ * 无收藏星与拼装进度（改件不是可拼对象）。
  */
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
@@ -32,7 +33,10 @@ export default function ModPartBuildCard({
         : `适配：${kitNames.slice(0, 2).join("、")} 等 ${kitNames.length} 台`;
   return (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div style={{ position: "relative" }}>
+      {/* 11-16 修「改件卡没圆角」：本层须为 flex column，Link.lm-card 才是 flex item
+          被 blockify；否则 Link 保持 inline，inline 盒的 overflow:hidden+radius 不裁切
+          → 封面方角（型号卡 Link 是直接 flex item 故一直圆角）。flex:1 同时保网格等高。 */}
+      <div style={{ position: "relative", display: "flex", flexDirection: "column", flex: 1 }}>
         <Link href={`/mod-parts/${part.id}`} className="lm-card" style={{ flex: 1 }} aria-label={`查看改件：${part.title}`}>
           <div style={{ position: "relative" }}>
             <span className="lm-corner-badge">
@@ -47,8 +51,8 @@ export default function ModPartBuildCard({
               {part.authorOfficial ? " · 已认证" : ""}
             </div>
             <div className="lm-meta lm-ellipsis-1">
-              {part.category ? `${part.category} · ` : ""}
               {kitText}
+              {part.pieceCount && part.pieceCount > 0 ? ` · ${part.pieceCount} 分件` : ""}
               {part.effectPhotos.length > 0 ? ` · ${part.effectPhotos.length} 效果图` : ""}
             </div>
           </div>
