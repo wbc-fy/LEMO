@@ -35,6 +35,8 @@
   }
   .lm-note__title {
     line-height: 1.5;
+    /* 桌面 B 站式标题盒不强制两行（移动整齐行诉求止于 <960） */
+    min-height: 0;
   }
   /* B 站 meta 行：无头像，仅 UP 主名 + 数据 */
   .lm-note__avatar {

@@ -1,36 +1,22 @@
 /* ============================================================
-   小红书式瀑布流（发现流 / 个人主页 / 喜欢·收藏列表共用）
-   纯 CSS columns：窄屏 2 列 → 平板 3 列 → 桌面 4 列 → 宽屏 5 列
+   笔记流（发现流 / 个人主页 / 喜欢·收藏列表共用）
+   11-16 王睿令「大小不一不整齐」：columns 瀑布流改等宽 grid——
+   窄屏 2 列 → 平板 3 列（桌面 4/5 列归 feed-desktop.css），
+   配合 NoteCard 统一 4:5 封面 + 两行标题盒 → 卡高全等、行序即时间序。
    ============================================================ */
 .lm-waterfall {
-  column-count: 2;
-  column-gap: 8px;
-}
-.lm-waterfall > * {
-  break-inside: avoid;
-  margin-bottom: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 @media (min-width: 768px) {
   .lm-waterfall {
-    column-count: 3;
-    column-gap: 12px;
-  }
-  .lm-waterfall > * {
-    margin-bottom: 12px;
-  }
-}
-@media (min-width: 1200px) {
-  .lm-waterfall {
-    column-count: 4;
-  }
-}
-@media (min-width: 1600px) {
-  .lm-waterfall {
-    column-count: 5;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
 }
 
-/* ---------- 笔记卡（瀑布流单元） ---------- */
+/* ---------- 笔记卡（流单元） ---------- */
 .lm-note {
   display: block;
   background: var(--lemo-surface);
@@ -49,6 +35,8 @@
   font-weight: 500;
   line-height: 1.45;
   color: var(--lemo-text);
+  /* 固定两行盒：单行标题也占两行高 → 全流卡高全等（整齐行） */
+  min-height: 2.9em;
 }
 .lm-note__author {
   display: flex;

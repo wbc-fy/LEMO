@@ -4,9 +4,9 @@
  * 小红书式笔记卡（瀑布流单元）
  * 共享组件：首页瀑布流与个人主页「笔记/喜欢」双消费方——
  * 2026-10 模块化重构自 features/feed 上提至 components/post，消除 feature 横向耦合。
- * 结构：不等高封面图 + 标题（最多 2 行）+ 作者行（小圆头像 + 昵称 + ❤ 喜欢数）
- * - 封面比例按帖子 ID 稳定哈希在 3:4 / 1:1 / 4:5 / 16:9 中挑选，
- *   同一帖子在任何页面/任何次渲染比例一致，瀑布流才有自然错落感；
+ * 结构：统一 4:5 封面 + 标题（固定两行盒）+ 作者行（小圆头像 + 昵称 + ❤ 喜欢数）
+ * - 11-16 王睿令「移动端帖子大小不一不整齐」：废掉旧 ID 哈希四比例错落设计，
+ *   封面恒 4:5（桌面 ≥960 由 feed-desktop.css 覆盖 16:9），卡高全等成整齐行；
  * - 已喜欢的笔记心形显示小红书红（读取本地互动记录，跨组件联动）；
  * - 广告帖保留"广告/赞助"角标（规范硬性要求）。
  */
@@ -17,18 +17,6 @@ import { IconHeart } from "@/components/ui/Icons";
 import { useInteractions } from "@/lib/interactions";
 import type { Post } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
-
-/** 瀑布流可选封面比例（制造错落高度） */
-const RATIOS = ["3-4", "1-1", "4-5", "16-9"] as const;
-
-/** 按 ID 稳定哈希挑比例：与渲染环境无关，SSR/CSR 一致，避免水合闪烁 */
-function pickRatio(id: string): (typeof RATIOS)[number] {
-  let h = 0;
-  for (let i = 0; i < (id?.length ?? 0); i += 1) {
-    h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  }
-  return RATIOS[h % RATIOS.length];
-}
 
 interface NoteCardProps {
   post: Post;
@@ -43,7 +31,6 @@ export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
   const cover = post.covers?.[0] ?? post.authorAvatar;
   const liked = forceLiked || isLiked(post.id);
   const likeCount = Math.max(0, (post.likes ?? 0) + (liked && !forceLiked ? 1 : 0));
-  const ratio = pickRatio(post.id);
   /* 批次14（帖子多图）：多图角标张数。读的是派生图集 photos（服务端 photo 文件字段
      三档派生），老帖/mock 帖没有该字段 → 0 → 不显角标（不虚报） */
   const photoCount = post.photos?.length ?? 0;
@@ -66,7 +53,7 @@ export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={cover} ratio={ratio} artSize={44} />
+        <Cover cover={cover} ratio="4-5" artSize={44} />
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{post.title}</div>
