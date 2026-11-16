@@ -165,8 +165,9 @@ export const buildConfig = {
   speeds: [1, 2, 4],
   /** 快速模式自动播放的基础步进间隔（毫秒），实际间隔 = 基础值 / 速度 */
   baseStepIntervalMs: 2600,
-  /** 型号品类筛选（规划 §01：初期重点圈层） */
-  categories: ["全部", "高达/机甲", "手办/雕像", "军事", "汽车", "原创"] as const,
+  /** 型号品类筛选（规划 §01：初期重点圈层；2026-11-15 王睿令加「机娘」分区，
+   *  与 mod_parts.category select 值表同步——迁移 1795000000 幂等补值） */
+  categories: ["全部", "高达/机甲", "机娘", "手办/雕像", "军事", "汽车", "原创"] as const,
   /** 会话存档 localStorage 键前缀（退出前自动保存、断点恢复） */
   sessionStoragePrefix: "lemo.build.session.",
   /** 进度列表（继续上次进度）使用的键 */
