@@ -27,28 +27,32 @@
 #   出处待复测更正）。流式渲染靠 encode 逐块压缩直出保住，不需要也不存在该开关。
 # ============================================================
 #
-# 全局段：访问日志落盘 + 轮转（法定留存要求，见 docs/COMMUNITY.md 3.7 与备案填报口径）
-#   roll_keep_for 4380h = 182.5 天 > 六个月；roll_size 50mb × roll_keep 20 = 上限约 1GB，
-#   落在独立卷 caddy_logs 里，不混进 caddy_data 的证书目录。
-#   format json 默认**不记录请求/响应头**，所以不会把 Cookie、Authorization 写进日志——
-#   但日志里的客户端 IP 属个人信息，站内隐私说明需一并披露。
-#   runtime 日志仍走 stderr（docker compose logs caddy 看得到），两者互不影响。
-# ============================================================
 # 访问日志（法定留存要求，见 docs/COMMUNITY.md 3.7 与备案填报口径）
-#   写法只有一种能用：站点级 `log { output file ... }` 内联块。
-#   2026-11-16 在服务器上对 caddy:2 逐个 validate 实测过五种形式——
-#     · 全局 `servers { logs { ... } }`      → unrecognized servers option 'logs'
-#     · 站点 `log access` / `log access {}`  → Wrong argument count（站点 log 指令不收参数）
-#     · 站点 `log <path>`                    → 同上，路径简写也不认
-#     · 站点 `log { output access }`         → module not registered: caddy.logging.writers.access
-#     · 站点 `log_name`                      → unrecognized directive
-#   结论：站点 `log` 只接受块。因此下面两个站各写各的文件——共用一个路径会有
-#   两个 writer 各自轮转、改名互相踩；www 那块是纯 301，不记。
-#   roll_keep_for 4380h = 182.5 天 > 六个月；roll_size 50mb × roll_keep 20 = 单文件上限约 1GB，
-#   落在独立卷 caddy_logs:/var/log/caddy（不混进 caddy_data 的证书目录）。
-#   format json 默认不记录请求/响应头 → 不会把 Cookie、Authorization 落进日志；
-#   但日志含客户端 IP，属个人信息，站内隐私说明需一并披露。
+#
+# 写法是实测出来的，别再改回别的形式。2026-11-16 在服务器上对生产镜像 caddy v2.4.6
+# 逐个 validate、并起一次性容器实打实看日志内容，结论：
+#   · 全局 `servers { logs { ... } }`        → unrecognized servers option 'logs'
+#   · 站点 `log access` / `log access {}`    → Wrong argument count（站点 log 指令不收参数）
+#   · 站点 `log <path>`                      → 同上，路径简写也不认
+#   · 站点 `log { output access }`           → module not registered: caddy.logging.writers.access
+#   · 站点 `log_name`                        → unrecognized directive（2.4.6 无此指令）
+#   · log 块里写 headers { request { ... } } → unrecognized subdirective（那是新版语法）
+#   唯一可用形式：站点内联 log { output file ...  format filter { fields { <路径> delete } wrap json } }
+#   两站各写各的文件——共用一个路径会有两个 writer 各自轮转、改名互相踩；www 块是纯 301，不记。
+#
+# ⚠️ 那段 filter 是**凭据防线，不是可选优化**：实测 2.4.6 会把 Authorization / Cookie 的
+#   **原值**写进日志（新版才默认 REDACTED，本镜像是 2021 年的版本，不认）。PocketBase 的
+#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 183 天的文件里。
+#   不加 filter → Authorization/Cookie 值原样可见；加上 → 凭据零残留，而
+#   User-Agent / Accept / remote_addr / host / method / uri / status / duration 全部保留
+#   （remote_addr 记的是真实对端，伪造 X-Forwarded-For 改不动它，取证源干净）。
+#
+# 轮转与容量：roll_size 50mb × roll_keep 20 × roll_keep_for 4380h（=183 天 > 六个月），
+#   单文件上限约 1GB；落独立卷 caddy_logs:/var/log/caddy，不与 caddy_data 证书目录混写。
 #   runtime 日志仍走 stderr（docker compose logs caddy），与访问日志互不干扰。
+#
+# ⚠️ 另记一笔待办：`caddy:2` 这个 tag 在本机镜像源上解析到的是 **v2.4.6（2021 年）**。
+#   公网入口跑五年前的版本是已知问题，但升级要连带解决镜像源可达性，别顺手改 tag。
 # ============================================================
 
 {$LEMO_DOMAIN} {
@@ -58,7 +62,15 @@
 			roll_keep 20
 			roll_keep_for 4380h
 		}
-		format json
+		format filter {
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Proxy-Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+			wrap json
+		}
 	}
 	encode zstd gzip
 	reverse_proxy web:3000
@@ -72,7 +84,7 @@ www.{$LEMO_DOMAIN} {
 
 # 浏览器直连后端的地址 = NEXT_PUBLIC_POCKETBASE_URL 指到这里
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
-# ⚠️ 本块绝不加 encode（SSE 见文件头第 18-21 行）
+# ⚠️ 本块绝不加 encode（SSE 见文件头）
 {$LEMO_API_DOMAIN} {
 	log {
 		output file /var/log/caddy/access-api.log {
@@ -80,7 +92,15 @@ www.{$LEMO_DOMAIN} {
 			roll_keep 20
 			roll_keep_for 4380h
 		}
-		format json
+		format filter {
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				request>headers>Proxy-Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+			wrap json
+		}
 	}
 	reverse_proxy pocketbase:8090
 }
