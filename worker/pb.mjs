@@ -115,4 +115,14 @@ export class Pb {
     const r = await this.#req(`/api/collections/mod_parts/records/${encodeURIComponent(id)}`);
     return r.ok;
   }
+
+  /** 存量分件数回填候选：succeeded 且有产物键但 pieces=0（本批前的老任务） */
+  async listSucceededNoPieces(limit = 1) {
+    return this.#list(`status = "succeeded" && outputKey != "" && pieces = 0`, "created", limit);
+  }
+
+  /** 回填只写 pieces（worker 只写 upload_jobs 教义）；钩子职责六复制到 mod_parts */
+  async setPieces(id, pieces) {
+    await this.#req(`/api/collections/upload_jobs/records/${id}`, { method: "PATCH", body: JSON.stringify({ pieces }) });
+  }
 }

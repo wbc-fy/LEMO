@@ -19,7 +19,7 @@
 import { pathToFileURL } from "node:url";
 
 import { Pb } from "./pb.mjs";
-import { makeIO, processGlb, PIPELINE_VERSION } from "./process.mjs";
+import { makeIO, processGlb, countPieces, PIPELINE_VERSION } from "./process.mjs";
 import { makeOssTransport } from "./transport-oss.mjs";
 
 const IDLE_MS = 30_000;
@@ -41,7 +41,8 @@ export async function runOnce({ pb, transport, io }) {
      （值表由迁移 1794900000 补）。outputKey 空 = 播放端回落原始件。 */
   if (String(job.inputKey || "").toLowerCase().endsWith(".stl")) {
     const head = await transport.head(job.inputKey);
-    await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "" });
+    // STL 单 solid = 1 分件（STLLoader 产单 mesh）；pieces 供卡片「N 分件」
+    await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 });
     log({ ev: "skip", job: job.id, reason: "stl-not-processed", bytes: head.size });
     return job;
   }
@@ -74,6 +75,7 @@ export async function runOnce({ pb, transport, io }) {
       outputKey: outKey,
       originalBytes: res.stats.inBytes,
       optimizedBytes: res.stats.outBytes,
+      pieces: res.stats.pieces,
     });
     log({
       ev: "done",
@@ -133,7 +135,30 @@ export async function sweepOnce({ pb, transport, retentionDays = SWEEP_RETENTION
   return swept;
 }
 
-export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS }) {
+/** 存量分件数回填（2026-11-16 改件 PC 展示批）：本批之前 succeeded 的任务 pieces=0。
+ *  idle 时每轮最多补 1 件（取字节解析有内存账，串行+限 1 与加工主责同纪律）。
+ *  只写 upload_jobs.pieces（worker 教义不变），钩子职责六再复制到 mod_parts.pieceCount。
+ *  补过 pieces>0 即不再被选中，天然幂等；失败只记日志不中断主责。 */
+export async function backfillPieces({ pb, transport, io, limit = 1 }) {
+  const jobs = await pb.listSucceededNoPieces(limit);
+  let n = 0;
+  for (const job of jobs) {
+    const key = String(job.outputKey || "");
+    if (!key) continue;
+    try {
+      const bytes = await transport.get(key);
+      const pieces = await countPieces(io, bytes);
+      await pb.setPieces(job.id, pieces);
+      n++;
+      log({ ev: "backfill-pieces", job: job.id, pieces });
+    } catch (err) {
+      log({ ev: "backfill-fail", job: job.id, err: String(err).slice(0, 200) });
+    }
+  }
+  return n;
+}
+
+export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, backfill = false }) {
   const reclaimed = await pb.reclaimStale();
   if (reclaimed) log({ ev: "reclaim", count: reclaimed });
   log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs });
@@ -158,6 +183,15 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
     }
     idle++;
     if (idle >= maxIdlePasses) break;
+    /* 存量分件数回填只在守护进程开（backfill=true）；自检 mainLoop 默认关，
+       测试桩 pb 无需补回填方法。每 idle 轮限 1 件，内存账与加工主责同纪律。 */
+    if (backfill) {
+      try {
+        await backfillPieces({ pb, transport, io });
+      } catch (err) {
+        log({ ev: "backfill-pass-fail", err: String(err).slice(0, 300) });
+      }
+    }
     await new Promise((res) => setTimeout(res, idleMs));
   }
   return done;
@@ -189,7 +223,7 @@ async function boot() {
   const pb = new Pb(cfg.pb);
   const transport = makeOssTransport(cfg.oss);
   const io = await makeIO();
-  await mainLoop({ pb, transport, io });
+  await mainLoop({ pb, transport, io, backfill: true });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

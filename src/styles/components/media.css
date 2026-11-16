@@ -223,6 +223,51 @@ button.lm-stat::before {
   pointer-events: none;
 }
 
+/* ---------- 改件详情媒体区（2026-11-16 王睿令 PC 左图右模型） ----------
+   移动堆叠（图在上、预览在下，沿用旧序）；≥960 双栏：左效果图、右 3D 预览。
+   断点复用主开关 960（不自创）；两列 minmax(0,1fr) 防 Canvas/图撑破列。
+   11-16 二次令：左右等高 + 手机横排比例（16:9）+ 图片全貌（contain，见 ModPartPhotos）。
+   stretch 让两列总高对齐；两媒体盒同宽同 16:9 → 盒高天然相等。 */
+.lm-moddetail__media {
+  display: grid;
+  gap: var(--lemo-space-4);
+  align-items: stretch;
+}
+.lm-moddetail__media .lm-modviewer {
+  aspect-ratio: 16 / 9;
+}
+@media (min-width: 960px) {
+  .lm-moddetail__media {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--lemo-space-6);
+  }
+}
+/* 英雄区 lead 段（简介）：次级色 + 宽松行高，作标题与媒体之间的呼吸层 */
+.lm-moddetail__lead {
+  margin: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.7;
+}
+/* 信息区：移动单列堆叠；≥960 双栏（左适配/实例、右授权/去哪买），顶对齐 */
+.lm-moddetail__info {
+  display: grid;
+  gap: var(--lemo-space-6);
+  align-items: start;
+}
+.lm-moddetail__col {
+  gap: var(--lemo-space-6);
+}
+@media (min-width: 960px) {
+  .lm-moddetail__info {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* 授权档面板 CTA：内边距用 token，下载按钮与诚实注记同框 */
+.lm-moddetail__license {
+  padding: var(--lemo-space-4);
+}
+
 /* ---------- 摆位编辑器布局（M1-g） ----------
    移动单列（视口在上、滑杆在下），≥960 双栏（视口 + 320 滑杆列）——
    与首页双栏同断点，不自创。视口盒复用 modviewer 的圆角/底/裁切语义。 */

@@ -212,6 +212,8 @@ export const modPartRowSchema = z.object({
   // 展示方式（迁移 1794800000 的 select 列；none=直接展示，其余=虚拟模特）。
   // 缺值/未知枚举一律兜 none，与 license/status 同款保守侧教义：既不整行消失，也不凭空造值。
   displayBody: z.enum(["mech", "human", "vehicle", "none"]).catch("none"),
+  // 分件数（迁移 1795200000 的 number 列；钩子回写）。坏值/缺值兜 0 = 卡片不显示分件。
+  pieceCount: z.number().catch(0),
 });
 
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。

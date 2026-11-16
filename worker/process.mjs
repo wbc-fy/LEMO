@@ -63,6 +63,23 @@ export async function stagesFor(io, inputBytes) {
   return { doc, stages: out };
 }
 
+/** 分件数（2026-11-16 改件 PC 展示批）：场景顶层"子树含几何"的节点数。
+ *  与播放端 PartInspect.collectParts 同口径（顶层含几何子节点），不用 listMeshes
+ *  （dedup 会合并相同 mesh 资源，数出来比实际分件少）。无场景时回落 listMeshes。 */
+export function piecesOf(doc) {
+  const root = doc.getRoot();
+  const scene = root.getDefaultScene() || root.listScenes()[0];
+  if (!scene) return root.listMeshes().length;
+  const hasMesh = (n) => (n.getMesh() ? true : n.listChildren().some(hasMesh));
+  return scene.listChildren().filter(hasMesh).length;
+}
+
+/** 只读计数（存量回填用）：不跑加工链，只解析数分件 */
+export async function countPieces(io, inputBytes) {
+  const doc = await io.readBinary(inputBytes);
+  return piecesOf(doc);
+}
+
 /** 生产入口：原始字节 → 展示档字节 + 统计 */
 export async function processGlb(io, inputBytes) {
   const { doc, stages } = await stagesFor(io, inputBytes);
@@ -74,6 +91,7 @@ export async function processGlb(io, inputBytes) {
       inBytes: inputBytes.length,
       outBytes: bytes.length,
       meshes: doc.getRoot().listMeshes().length,
+      pieces: piecesOf(doc),
       nodes: doc.getRoot().listNodes().length,
       materials: doc.getRoot().listMaterials().length,
     },

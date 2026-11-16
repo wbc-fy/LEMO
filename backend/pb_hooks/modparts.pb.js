@@ -250,12 +250,14 @@ onRecordAfterDeleteSuccess(
   "mod_parts"
 );
 
-/* ---------- 职责六：任务 succeeded → 产物键回写 mod_parts.processedKey ----------
+/* ---------- 职责六：任务 succeeded → 产物键 + 分件数回写 mod_parts ----------
  * 为什么在钩子里而不在 worker 里：播放端含游客，而 upload_jobs 读规则是
  *   ownerId=本人||超管——游客选不出产物键；web 容器没有也不该有超管凭据代查。
  *   After 系钩子 e.app.save 直写绕规则（职责四入队同款权限路径），于是 worker
  *   依旧只写 upload_jobs、业务行写权为零，游客却能从 mod_parts 行上直接读到产物键。
- * 只认 status=succeeded 且 outputKey 非空：failed/running 不动旧值（重跑成功才覆盖）。
+ * 只认 status=succeeded：failed/running 不动旧值（重跑成功才覆盖）。
+ * 产物键需要 outputKey 非空；分件数 pieces>0 即写（STL 直播件 outputKey 空但 pieces=1，
+ *   2026-11-16 改件 PC 展示批：卡片「N 分件」读 mod_parts.pieceCount）。
  * 值没变不 save：worker 回写 stage 也会触发本事件，别为无关 PATCH 产生空写。
  * 父行已删（findRecordById 抛错）只记日志：任务行刻意比改件行活得久（职责五注释）。
  * ============================================================ */
@@ -264,16 +266,25 @@ onRecordAfterUpdateSuccess(
     try {
       const rec = e.record;
       if (rec.getString("status") !== "succeeded") return;
-      const out = rec.getString("outputKey");
       const pid = rec.getString("partId");
-      if (!out || !pid) return;
+      if (!pid) return;
+      const out = rec.getString("outputKey");
+      const pieces = rec.getInt("pieces");
       const part = e.app.findRecordById("mod_parts", pid);
-      if (part.getString("processedKey") === out) return;
-      part.set("processedKey", out);
+      let changed = false;
+      if (out && part.getString("processedKey") !== out) {
+        part.set("processedKey", out);
+        changed = true;
+      }
+      if (pieces > 0 && part.getInt("pieceCount") !== pieces) {
+        part.set("pieceCount", pieces);
+        changed = true;
+      }
+      if (!changed) return;
       e.app.save(part);
-      console.log("[modparts] 改件 " + pid + " 产物键已回写（播放端可播加工件）");
+      console.log("[modparts] 改件 " + pid + " 产物键/分件数已回写（播放端可播加工件、卡片显分件数）");
     } catch (err) {
-      console.log("[modparts] 产物键回写失败（播放端将回落原始件）: " + err);
+      console.log("[modparts] 产物键/分件数回写失败（播放端将回落原始件）: " + err);
     } finally {
       e.next();
     }

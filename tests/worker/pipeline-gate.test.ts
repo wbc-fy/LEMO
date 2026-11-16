@@ -142,9 +142,11 @@ describe("STL 不加工直播原始件（2026-11-15 批）", () => {
     expect(get).not.toHaveBeenCalled();
     expect(pb.calls.some((c) => c.fn === "setStage")).toBe(false);
     const ok = pb.calls.find((c) => c.fn === "succeed");
-    const patch = ok?.patch as { stage?: string; originalBytes?: number; outputKey?: string };
+    const patch = ok?.patch as { stage?: string; originalBytes?: number; outputKey?: string; pieces?: number };
     expect(patch?.stage).toBe("skipped");
     expect(patch?.originalBytes).toBe(2 * MB);
     expect(patch?.outputKey).toBe("");
+    // 11-16 分件数：STL 单 solid = 1 分件（供卡片「N 分件」）
+    expect(patch?.pieces).toBe(1);
   });
 });

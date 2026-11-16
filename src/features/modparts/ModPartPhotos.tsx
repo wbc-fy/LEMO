@@ -24,7 +24,9 @@ export default function ModPartPhotos({ photos, cover }: { photos: ModelPhoto[];
   const mainCover: CoverStyle = { ...cover, url: main.urlLg || main.urlFull || main.url };
   return (
     <div className="lm-gallery">
-      <Cover cover={mainCover} ratio="16-9" rounded onClick={() => setOpen(true)} />
+      {/* 11-16 王睿令：展示全貌（contain 不裁，帖子 PostGallery 同语义）+ 当帧 eager；
+          16:9 横排比例与右栏模型预览等高（.lm-moddetail__media 双栏同宽同比例） */}
+      <Cover cover={mainCover} ratio="16-9" rounded fit="contain" eager onClick={() => setOpen(true)} />
       {photos.length > 1 ? (
         <div className="lm-gallery__thumbs" role="tablist" aria-label="改件效果图切换">
           {photos.map((p, i) => (

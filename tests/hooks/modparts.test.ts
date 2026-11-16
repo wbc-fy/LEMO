@@ -484,18 +484,20 @@ describe("AfterUpdate×upload_jobs：succeeded 回写产物键到 processedKey�
   const OUT = "mod-parts/u/1.processed.v1.glb";
 
   it("succeeded + outputKey → 盖到父行 processedKey 并 save、续链", () => {
-    const part = new MockRecord({ collection: "mod_parts", id: "mp1", data: { processedKey: "" } });
+    const part = new MockRecord({ collection: "mod_parts", id: "mp1", data: { processedKey: "", pieceCount: 0 } });
     const app = makeApp({ byId: (c, id) => (c === "mod_parts" && id === "mp1" ? part : null) });
     const { h, fn } = load();
     const { e, nextCount } = makeRecordEvent({
       app,
-      record: job({ status: "succeeded", outputKey: OUT, partId: "mp1" }),
+      record: job({ status: "succeeded", outputKey: OUT, partId: "mp1", pieces: 234 }),
     });
     fn(e);
     expect(part.getString("processedKey")).toBe(OUT);
+    // 11-16 分件数同批回写（卡片「N 分件」读 mod_parts.pieceCount）
+    expect(part.getInt("pieceCount")).toBe(234);
     expect(app.saved).toEqual([part]);
     expect(nextCount()).toBe(1);
-    expect(h.logs.join(" ")).toContain("产物键已回写");
+    expect(h.logs.join(" ")).toContain("产物键/分件数已回写");
   });
 
   it("status 非 succeeded（running/failed）→ 不查父行不写（重跑失败不动旧值）", () => {
@@ -552,7 +554,7 @@ describe("AfterUpdate×upload_jobs：succeeded 回写产物键到 processedKey�
     });
     fn(e);
     expect(app.saved).toHaveLength(0);
-    expect(h.logs.join(" ")).toContain("产物键回写失败");
+    expect(h.logs.join(" ")).toContain("产物键/分件数回写失败");
     expect(nextCount()).toBe(1);
   });
 
@@ -565,7 +567,7 @@ describe("AfterUpdate×upload_jobs：succeeded 回写产物键到 processedKey�
       record: job({ status: "succeeded", outputKey: OUT, partId: "mp1" }),
     });
     fn(e);
-    expect(h.logs.join(" ")).toContain("产物键回写失败");
+    expect(h.logs.join(" ")).toContain("产物键/分件数回写失败");
     expect(nextCount()).toBe(1);
   });
 });
