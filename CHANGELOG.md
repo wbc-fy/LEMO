@@ -1,28 +1,31 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-16 · feat）—— 桌面顶栏三区对称：搜索绝对居中（参考 B 站）
+## 已发版（2026-11-16 · feat）—— 桌面顶栏三区对称：搜索绝对居中（参考 B 站）
 
 > 王睿附 B 站首页截图令「参考哔哩哔哩搜索居中,和其他板块摆放,要求整齐对称」。
 - **结构**：TopBar 改三区 wrapper（左=返回/标识+主导航文字链；中=HeaderSearch 独立导出挂中栏；右=页面操作+投稿/头像），spacer 退役。桌面 ≥960 `grid: minmax(0,1fr)|minmax(0,380px)|minmax(0,1fr)`（≥1280 中栏 560）——搜索光轴恒等于客户区光轴，左右 1fr 等分对称；移动回落 flex 现状不变。
 - **渠道条**：桌面发现/论坛/官方标签回居中（覆盖旧「左对齐」决定），与顶栏搜索同光轴；分类开关仍左端 44 预留位。
 - **窄桌面不挤**：960–1279 导航收紧（gap2/padding8/副名「乐模」收起）+ 导航/投稿/头像全 nowrap+flex:none（实测 1000 宽导航折行、960 宽投稿折行两缺陷当场修）；≥1280 恢复呼吸档。
 - **验证**：CDP 四视口量——1440 搜索 cx713=客户区中心(1425/2，与全站居中内容同轴)、1000 cx493、960 cx473 且左组 251≈右组 241 对称、导航/投稿单行高 34、无重叠；移动 390 搜索隐藏/标签居中不变。四视口截图亲验。tsc 0、194/194、build 干净。
+- **发版**：209be1e 外运（干净 worktree 法，本地构建 1.1min+传输 10s）；生产首页截图亲验搜索 cx713=clientCx713、左右组对称。
 
-## 待发版（2026-11-16 · fix）——  chip 行边缘渐隐条件化（热帖选中色块被吃角）
+## 已发版（2026-11-16 · fix）——  chip 行边缘渐隐条件化（热帖选中色块被吃角）
 
 > 王睿报「切换到热帖时色块显示不全」（放大截图：黑色胶囊右缘渐隐成灰白）。
 - **根因**：`.lm-chip-row` 无条件右缘 mask 渐隐（移动端横滚暗示），桌面排序行不溢出也照渐隐 → 末个 chip（热帖）选中色块被吃 14px；行外精华按钮不受影响故对比明显。
 - **修法**：ChipRow 量 scrollWidth/scrollLeft（scroll 监听 + ResizeObserver）真溢出才挂 `--fade-left/--fade-right`（双边组合 gradient）；CSS 三态修饰符替代无条件 mask。滚动暗示 affordance 保留且更准（左滚后左缘也渐隐）。
 - **验证**：桌面排序行 overflow=0 → maskImage=none，热帖全黑锐边 clip 截图亲验；移动板块行 overflow=150 → fade-right 保留截图亲验。tsc 0、194/194、build 干净。LESSONS §2.43 立条。
+- **发版**：209be1e 外运；生产论坛热帖选中态截图亲验全黑无吃角、sortMask=none。
 
-## 待发版（2026-11-16 · fix）—— 论坛 PC 切换板块/排序/精华排版跳变（双根因）
+## 已发版（2026-11-16 · fix）—— 论坛 PC 切换板块/排序/精华排版跳变（双根因）
 
 > 王睿报「pc端在论坛切换模块和帖子状态时,会出现页面排版一直变化」。
 - **根因①（列宽随内容跳）**：`.lm-home-constrain{max-width:820;margin:0 auto}` 是 `.lm-col`（flex column）的子项——交叉轴 auto margin 取消 stretch，宽度取 fit-content：实测 10 帖 572 / 3 帖 565 / 空态 508 三档跳。补 `width:100%` 后恒定 820 居中。
 - **根因②（滚动条进出 15px 跳）**：html `scrollbar-gutter:stable` 计算值生效但 Edge 157 短页仍丢槽（html 定高 805px 非典型滚动容器），长页 clientW 1425 / 短页 1440 → 居中列 x 426→430→459 连跳。改 `html{overflow-y:scroll}` 常驻经典滚动条（移动端覆盖式无副作用）。
 - **验证**：CDP 逐状态量（全部/作品/精华/骨架中间态）clientW 恒 1425、forumX 恒 303、forumW 恒 820；桌面全帖与精华空态截图同轴亲验；移动 390 宽论坛无副作用。tsc 0、194/194、build 干净。LESSONS §2.42 立条（判据：量 innerWidth-clientWidth 与居中列 rect，别只看 gutter 计算值）。
+- **发版**：209be1e 外运；生产论坛 forumX=303/forumW=820 复量+截图亲验。
 
-## 待发版（2026-11-16 · feat/fix）—— 改件详情块面体系 + 适配自填/设计师身份重点展示
+## 已发版（2026-11-16 · feat/fix）—— 改件详情块面体系 + 适配自填/设计师身份重点展示
 
 > 王睿两轮令：①「页面没有整齐感、左右没分块、色块混乱」→ 整页统一白面板块面；②「简介给的位置要多、适配机体卡片换简介、适配做小标签、上传可自填适配、分类标签居中、重点展示设计师头像+名称」。
 - **块面体系**（media.css `lm-moddetail` 族重写）：英雄面板 + 左效果图/右预览对称媒体块 + 左简介/右授权对称信息面板；块内三段「标题栏(白+发丝线)/灰底舞台(左 contain 图与右透明 canvas 同底 245)/底注(margin-top:auto 钉块底)」；≥960 双栏 minmax(0,1fr)+stretch。CDP 数值实锤：双媒体块 672×465 顶线对齐、双信息面板 672×204 对齐、标题栏/底注逐行对齐。
@@ -31,6 +34,7 @@
 - **fitText 字段 11 站**：迁移 1795300000 幂等加列（text max120）；types/schemas(textOpt)/mock 梯度值/catalog mapper/上传表单自填输入（替代旧机体库 picker，listKitsForPicker 与链接表写环退役）/卡片 meta 与 ModelList 搜索优先 fitText、空回落旧 kitIds 拼名（只读兼容不写回）。
 - **作者头像富化**：core 导出 `deriveAvatarCover`（mapUserRow 同款双轨单源重构），catalog 作者富化加 authorAvatar；头像直链恒走 pbPublic 消费面教义。
 - **验证**：tsc 0、194/194、build 干净；8091 重启迁移生效，REST 探针 fitText 建/读/删 roundtrip OK（探针草稿已删）；本地 3100 桌面+移动+上传表单（注入演示会话）三截图亲验：头像名称置顶、chip 居中、小标签、简介卡、自填栏均在位。
+- **发版**：209be1e 外运（干净 worktree 法绕别会话在途文件外运闸；server-build 回退曾致 2C2G 全机饥饿 36min+用户控制台重启，违反 §八.50③ 已废路径，教训与 worktree 外运法记 LESSONS §八.51）；三查 PB✓ web✓ worker✗→force-recreate✓、web Ready 301ms、worker ev:start；**生产公开读 fitText 键已在**（旧行 ""=迁移落库）、pieceCount=1 仍在；探针全 200（首页 0.46s/详情 0.30s/投稿 0.15s/build 0.85s ISR 冷）；生产详情截图亲验块面 672×465 双块+头像+官方认证+简介卡。
 
 ## 已发版（2026-11-16 · fix）—— 改件卡圆角失效（inline 盒不裁切根因）
 
