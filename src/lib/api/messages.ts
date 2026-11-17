@@ -51,8 +51,9 @@ import type { Row } from "./core";
  */
 export async function getConversations(opts?: { page?: number }): Promise<ConversationsPage> {
   const page = Math.max(1, opts?.page ?? 1);
+  if (!(await remoteBoot())) return { items: [], page, hasMore: false, remote: false };
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me) return { items: [], page, hasMore: false, remote: false };
+  if (!me) return { items: [], page, hasMore: false, remote: false };
   try {
     const filter =
       `(senderId=${q(me)} && deletedForSender=false) || (recipientId=${q(me)} && deletedForRecipient=false)`;
@@ -124,8 +125,9 @@ export function mergeConversationPages(
  */
 export async function getMessages(peerId: string, opts?: { page?: number }): Promise<MessagesPage> {
   const page = Math.max(1, opts?.page ?? 1);
+  if (!(await remoteBoot())) return { items: [], page, hasMore: false };
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me || !peerId) return { items: [], page, hasMore: false };
+  if (!me || !peerId) return { items: [], page, hasMore: false };
   try {
     const filter =
       `((senderId=${q(me)} && recipientId=${q(peerId)} && deletedForSender=false)` +
@@ -220,8 +222,9 @@ export async function hideMessage(messageId: string): Promise<void> {
  * 离线/未登录/失败 → 0（徽标隐藏，诚实展示）。
  */
 export async function getUnreadCount(): Promise<number> {
+  if (!(await remoteBoot())) return 0;
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me) return 0;
+  if (!me) return 0;
   try {
     const res = await pb()
       .collection("private_messages")
@@ -253,8 +256,9 @@ export async function subscribeMessages(
   onEvent: (evt: MessageEvent) => void
 ): Promise<() => void> {
   const noop = () => {};
+  if (!(await remoteBoot())) return noop;
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me || !peerId) return noop;
+  if (!me || !peerId) return noop;
   try {
     return await pb()
       .collection("private_messages")
@@ -302,8 +306,9 @@ export type InboxEvent = { action: "create" | "update" | "delete"; message: Priv
  */
 export async function subscribeInbox(onEvent: (evt: InboxEvent) => void): Promise<() => void> {
   const noop = () => {};
+  if (!(await remoteBoot())) return noop;
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me) return noop;
+  if (!me) return noop;
   try {
     return await pb()
       .collection("private_messages")
@@ -370,8 +375,9 @@ export async function unblockUser(blockedId: string): Promise<void> {
 
 /** 我的黑名单列表（/me/blocks 消费）：-created 新在前 + 被拉黑者资料 in-filter 批查富化 */
 export async function getMyBlocks(): Promise<BlockEntry[]> {
+  if (!(await remoteBoot())) return [];
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me) return [];
+  if (!me) return [];
   try {
     const rows = await listRows("user_blocks", `blockerId=${q(me)}`, "-created");
     const out: BlockEntry[] = parseRows(blockSchema, rows).map((b) => ({
@@ -401,8 +407,9 @@ export async function getMyBlocks(): Promise<BlockEntry[]> {
  * 查无/失败 → false（按钮显"拉黑"，误放行由发送侧兜底）。
  */
 export async function getMyBlockOn(peerId: string): Promise<boolean> {
+  if (!(await remoteBoot())) return false;
   const me = sessionUserId();
-  if (!(await remoteBoot()) || !me || !peerId) return false;
+  if (!me || !peerId) return false;
   try {
     await pb()
       .collection("user_blocks")

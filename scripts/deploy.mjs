@@ -156,11 +156,11 @@ if (!INIT && !SERVER_BUILD) {
   const head = gitOut(["rev-parse", "HEAD"]);
   const originHead = gitOut(["rev-parse", "origin/main"]);
   if (dirty) {
-    console.error("✗ 外运前置：工作区有未提交改动——镜像必须等于已推送的 commit。先 commit/push，或 --server-build");
+    console.error("✗ 外运前置：工作区有未提交改动——镜像必须等于已推送的 commit。先 commit/push 自己的改动；脏树若属别会话在途文件，用干净 worktree 外运：git worktree add --detach E:/lemo-rel-wt HEAD 后 cd 进去重跑（LESSONS §八.51）。--server-build 在 2C2G 已废（§八.50③）");
     process.exit(2);
   }
   if (head !== originHead) {
-    console.error(`✗ 外运前置：HEAD(${head.slice(0, 7)}) != origin/main(${originHead.slice(0, 7)})。先 push，或 --server-build`);
+    console.error(`✗ 外运前置：HEAD(${head.slice(0, 7)}) != origin/main(${originHead.slice(0, 7)})。先 push；脏树用干净 worktree 外运（LESSONS §八.51）。--server-build 在 2C2G 已废（§八.50③）`);
     process.exit(2);
   }
   const dv = spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { encoding: "utf8", shell: false });
