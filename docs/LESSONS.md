@@ -819,3 +819,10 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **症状**：M2 体验浮层在 3100 端口验时模型 fetch 失败，而 3000 端口同代码同桶全好；控制台看不出问题（规则"在"）。
 - **根因**：presigned 直连腿是**浏览器↔OSS** 一段，请求的 Origin = 页面 origin（3100），不是 API/PB 的 origin；桶 CORS 只回显**配过的** origin（探针：Origin 3000 → ACAO 3000，Origin 3100 → ACAO null），没配就是掐死，与签名对错无关。CDN 腿（mods 域）ACAO * 是另一套配置，别拿它推断桶腿。
 - **对策/判据**：① 换本地验端口 = 桶 CORS 加行的**前置动作**，写进验证清单；② 加行优先**独立新建规则**（origin 与旧规则不重叠就会命中，旧规则零回归，别动别人在用的行）；③ 自证三连：GET 带 Origin 看 ACAO 回显 / OPTIONS 预检看 ACAM+ACAH / 旧 origin 复测不变；④ 匿名 HEAD 私有桶不存在对象回 **403 不是 404**（防枚举），删对象后验活要用 403 读。
+
+### 9.7 阿里云 CDN 回源 SNI 默认跟加速域名：回源 HOST 只改 Host 头，单证书源站 502（2026-11-17 B 案 static 新域实测）
+
+- **症状**：static.lemo67.com 回源 VPS（Caddy 单证书 lemo67.com），回源协议 HTTPS + 端口 443 + 默认回源 HOST=lemo67.com 全对仍 502（`X-Swift-Error: orig response 5xx`）；且 502 错误页会被 CDN 缓存 1 秒，**HIT ≠ 成功**。
+- **根因**：回源 SNI 默认跟加速域名（static），Caddy 对未知 SNI 直接断握手；回源 HOST 只影响 Host 头（实测 Caddy 任意 Host 都 200，只认 SNI）。
+- **对策/判据**：① 单证书源站必须设**回源 SNI = 源站域名**；② 诊断用 SNI/Host 解耦探针（`--resolve` 定 SNI + `-H Host` 定头，两组合对照）定位死在哪腿；③ 配置改后复测换**新路径**避错误缓存；④ 成功判据 = 200 + 二次 HIT + CDN↔源站 sha256 一致 + 非 JS 类（CSS）覆盖。
+- **连带**：源站已发 `Cache-Control: immutable, max-age=31536000` 时 CDN 默认跟随（实测 HIT），控制台缓存过期规则可省；DNS 通配 `*` CNAME 能覆盖新子域但会把所有未定义子域扫进 CDN，用完收显式记录。

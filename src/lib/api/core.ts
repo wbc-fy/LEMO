@@ -356,8 +356,8 @@ function mapUserRow(rec: Row): User {
     region: typeof rec.region === "string" && rec.region ? rec.region : undefined,
     verified: Boolean(rec.verified), // 邮箱验证位（批次6①）——徽章只读 official
     official: Boolean(rec.official), // 官方认证（超管人工核验，与邮箱验证解耦）
-    isAdmin: Boolean(rec.isAdmin), // 运营管理员标记（批次7，/admin 准入；guard 保护）
-    isBanned: Boolean(rec.isBanned), // 封禁中（批次7）——到期由 authRule 自动放行
+    isAdmin: Boolean(rec.isAdmin), // 1795500000 起 hidden：返回体恒缺 → 此处 false 兜底；真值由 getCurrentUser/listUsersPaged 经 self-flags/user-flags 通道 overlay
+    isBanned: Boolean(rec.isBanned), // 同上 hidden；BanKick 改以 realtime 事件触发 + self-flags 取真值
     bannedUntil: typeof rec.bannedUntil === "string" && rec.bannedUntil ? rec.bannedUntil : undefined,
     stats: mockMatch?.stats ?? EMPTY_STATS,
   };

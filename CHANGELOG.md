@@ -1,5 +1,14 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-16 · feat/fix）—— 旧账清欠第一批：B 案接线 + build_sessions 私有化
+
+> 王睿令「性能选a,另外几个也依次做了」→ A/B/C/D 四组依次清欠，本批=A 组代码侧 + B 组首项。
+- **B 案接线（_next/static 上 CDN）**：next.config `assetPrefix` 读**新键** `NEXT_PUBLIC_ASSET_PREFIX`（不复用 NEXT_PUBLIC_ASSETS_BASE——那是模型 GLB 基址且服务器已有值，复用会误启用）；deploy.mjs 转发该键 + Dockerfile ARG/ENV。**落点改 static.lemo67.com 新域**（assets 域回源 OSS、无按路径回源能力，11-17 控制台判定）；同日控制台闭环：源站 lemo67.com:443 + 回源协议 HTTPS + 回源 HOST/SNI 均 lemo67.com（**SNI 默认跟加速域名=502 根因**，LESSONS §9.7），DNS 通配收显式 static。实测 200+二次 HIT、CDN↔源站 sha256 一致、CSS 覆盖；源站 immutable 365d CDN 默认跟随→缓存规则可省。服务器 .env 11-17 设值，本批发版生效。
+- **build_sessions 私有化（TODO §3）**：迁移 1795400000 幂等收紧 list/view 到 `ownerId = @request.auth.id`（照 notifications 先例，down 还原）。探针：有存量行时匿名 list=0 items、本人未过滤=过滤=1（他人行不泄）；前端读路径本就带 ownerId 过滤零破坏。诚实边界：本地第二账号断言未跑（种子超管口令未知），匿名+本人+行归属三件已实锤。
+- **users 特权字段 hidden + 只读通道（TODO §2）**：迁移 1795500000 四字段 hidden=true（PB 0.40 无 hiddenRule，types.d.ts 实测）；新钩子 userflags.pb.js 两路由 self-flags（本人）/user-flags?ids=（管理员≤50）；消费方改线 getCurrentUser overlay / checkAdmin / listUsersPaged 批量 overlay / subscribeSelfBan 改「realtime 事件触发 + self-flags 取真值」。探针实锤：匿名 self-flags 401、本人 200 真值、非管理员 user-flags 403、匿名 REST 零漏、**realtime CREATE 事件 payload 零 isAdmin（hidden 对 realtime 同样生效）**。写路径不受伤：bio PATCH 200；封禁写只送 isBanned/bannedUntil 同形态安全。**诚实缺口**：管理员腿+提权六连本地无管理员身份可跑（guard 无超管豁免、种子管理员口令未知）→ 待生产用他浏览器控制台snippet（只回布尔不回 token）或开放注册前补；**新发现待查**：users name PATCH 恒 400 而 bio 200（字段级钩子疑似 moderation 抛错，与 hidden 无因果证据），登记 TODO 待查；本地遗留 rt-probe 种子行（deleteRule 非本人可删，404）。
+- **控制台侧状态**（他开车）：① B 案 static 新域 11-17 闭环（见上）；② C 案升配 11-16 否（预算不足）；③ LEMO_EVENT_SALT 自生成自写 .env 仍待他（值不过 AI）。
+- **验证**：tsc 0、194/194、带/不带前缀双构建干净；8091 重启迁移生效探针如上。
+
 ## 已发版（2026-11-16 · fix）—— 移动端发现流卡片统一尺寸（废 ID 哈希错落比例）
 
 > 王睿附手机截图报「移动端首页发现里每个帖子大小不一不整齐」。

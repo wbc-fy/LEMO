@@ -43,6 +43,7 @@ import type {
 } from "../types";
 import { isUniqueConflict, listRows, mapUserRow, q, remoteBoot, rk, rowByLegacyId } from "./core";
 import type { Row } from "./core";
+import { fetchSelfFlags, fetchUserFlags } from "./users";
 
 /* ---------- 内部工具 ---------- */
 
@@ -138,8 +139,10 @@ export async function checkAdmin(): Promise<boolean> {
   if (!(await remoteBoot())) throw new Error("离线模式无法验证管理员身份，请检查网络后重试");
   const uid = sessionUserId();
   if (!uid) return false;
-  const rec = await pb().collection("users").getOne(uid, { requestKey: rk() });
-  return Boolean(rec.isAdmin);
+  // hidden 迁移后自读 users 不再带 isAdmin → 走 self-flags 通道（服务端实时真值）
+  const flags = await fetchSelfFlags();
+  if (!flags) throw new Error("管理员身份验证失败（网络或通道异常），请重试");
+  return flags.isAdmin;
 }
 
 /* ---------- 概览面板 ---------- */
@@ -376,8 +379,11 @@ export async function listUsersPaged(
       sort: "-created",
       requestKey: rk(),
     });
+  const items = res.items.map(mapUserRow);
+  // hidden 迁移后列表返回体不含特权位 → 管理员批量通道 overlay（非管理员 403 空表不合并）
+  const flags = await fetchUserFlags(items.map((u) => u.id));
   return {
-    items: res.items.map(mapUserRow),
+    items: items.map((u) => (flags[u.id] ? { ...u, ...flags[u.id] } : u)),
     totalItems: res.totalItems,
     page: res.page,
     totalPages: res.totalPages,

@@ -6,6 +6,11 @@
 const nextConfig = {
   // 严格模式：开发期自动检测副作用与不安全生命周期，提升鲁棒性
   reactStrictMode: true,
+  // B 案（11-16 王睿拍）：_next/static 上 CDN。独立新键 NEXT_PUBLIC_ASSET_PREFIX
+  // （不复用 NEXT_PUBLIC_ASSETS_BASE——那是模型 GLB 的 CDN 基址且服务器已有值，
+  // 复用会让 static 前缀在 CDN 规则就绪前被误启用）。服务器 .env 未设 = 空 = 同源现状；
+  // 控制台 /_next/static 回源规则就绪 + .env 设值 + 发版，三步齐才生效。
+  assetPrefix: (process.env.NEXT_PUBLIC_ASSET_PREFIX ?? "").replace(/\/+$/, "") || undefined,
   // three 生态包含 ESM/CJS 混合产物，交由 Next 统一转译（M2：R3F 3D 视口）
   transpilePackages: ["three", "@react-three/fiber", "@react-three/drei", "three-stdlib"],
   // 批次5⑦：产出 .next/standalone 自包含运行包（仅含用到的 node_modules 子集），

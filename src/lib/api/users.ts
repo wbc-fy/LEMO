@@ -11,6 +11,7 @@
  *   两套身份空间在 currentOwnerId() 收口——mock 种子数据仍归 u1，仅 mock 模式命中。
  */
 import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
+import { apiConfig } from "../config";
 import { currentUserRecord, pb, sessionUserId } from "../pocketbase";
 import type { CoverStyle, User, UserGender } from "../types";
 import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk, uploadPhoto } from "./core";
@@ -109,11 +110,62 @@ export async function getFollowerCount(userId: string): Promise<number> {
 export async function getCurrentUser(): Promise<User> {
   const remote = await remoteBoot();
   const rec = currentUserRecord();
-  if (rec) return mapRecordToUser(rec);
+  if (rec) {
+    const base = mapRecordToUser(rec);
+    // 1795500000 起四特权字段 hidden：users 返回体（含自读）不再带 → 本人走
+    // self-flags 只读通道 overlay；通道失败回落 base（特权位按 false，门控另有 checkAdmin 抛错语义）
+    const flags = await fetchSelfFlags();
+    return flags ? { ...base, ...flags } : base;
+  }
   if (remote && !demoLocal()) throw new Error("未登录：无当前用户会话");
   const user = findUserById(CURRENT_USER_ID);
   if (!user) throw new Error("当前用户不存在（mock 数据异常）");
   return mockReturn(user);
+}
+
+/** 本人特权位（hidden 迁移配套通道）。失败/未登录/离线 = null（消费方各自兜底）。 */
+export interface SelfFlags {
+  isAdmin: boolean;
+  isBanned: boolean;
+  bannedUntil?: string;
+  verified: boolean;
+}
+
+export async function fetchSelfFlags(): Promise<SelfFlags | null> {
+  if (!(await remoteBoot())) return null;
+  const token = pb().authStore.token;
+  if (!token) return null;
+  try {
+    const res = await fetch(`${apiConfig.pbUrl}/api/lemo/self-flags`, { headers: { Authorization: token } });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { ok?: boolean } & Record<string, unknown>;
+    if (j?.ok !== true) return null;
+    return {
+      isAdmin: Boolean(j.isAdmin),
+      isBanned: Boolean(j.isBanned),
+      bannedUntil: typeof j.bannedUntil === "string" && j.bannedUntil ? j.bannedUntil : undefined,
+      verified: Boolean(j.verified),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 管理员批量读他人特权位（UsersPanel 列表 overlay）。非管理员 403 → 空表不合并。 */
+export async function fetchUserFlags(ids: string[]): Promise<Record<string, SelfFlags>> {
+  if (!ids.length || !(await remoteBoot())) return {};
+  const token = pb().authStore.token;
+  if (!token) return {};
+  try {
+    const res = await fetch(`${apiConfig.pbUrl}/api/lemo/user-flags?ids=${encodeURIComponent(ids.join(","))}`, {
+      headers: { Authorization: token },
+    });
+    if (!res.ok) return {};
+    const j = (await res.json()) as { ok?: boolean; flags?: Record<string, SelfFlags> };
+    return j?.ok === true && j.flags ? j.flags : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -247,17 +299,18 @@ export async function subscribeSelfBan(onBanned: () => void): Promise<() => void
         "*",
         (e) => {
           if (e.action !== "update") return;
-          const rec = e.record as
-            | { id?: string; isBanned?: boolean; bannedUntil?: string }
-            | undefined;
+          const rec = e.record as { id?: string } | undefined;
           if (!rec || rec.id !== me) return; // filter 之外的客户端双保险
-          if (rec.isBanned !== true) return;
-          const until = typeof rec.bannedUntil === "string" ? rec.bannedUntil : "";
-          if (until) {
-            const t = parsePBDate(until);
-            if (!Number.isNaN(t) && t < Date.now()) return; // 已到期 = authRule 放行态，不踢
-          }
-          onBanned();
+          // hidden 迁移后 realtime payload 不含特权位 → 事件只作触发器，真值走 self-flags
+          void fetchSelfFlags().then((f) => {
+            if (!f || f.isBanned !== true) return;
+            const until = f.bannedUntil ?? "";
+            if (until) {
+              const t = parsePBDate(until);
+              if (!Number.isNaN(t) && t < Date.now()) return; // 已到期 = authRule 放行态，不踢
+            }
+            onBanned();
+          });
         },
         { filter: `id=${q(me)}`, requestKey: rk() }
       );
