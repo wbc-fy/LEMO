@@ -81,10 +81,11 @@ describe("收藏集 collectionSetFormSchema", () => {
 });
 
 describe("登录 loginFormSchema", () => {
-  it("邮箱格式与密码必填", () => {
-    expect(loginFormSchema.safeParse({ email: "a@b.co", password: "x" }).success).toBe(true);
-    expect(loginFormSchema.safeParse({ email: "不是邮箱", password: "x" }).success).toBe(false);
-    expect(loginFormSchema.safeParse({ email: "a@b.co", password: "" }).success).toBe(false);
+  it("邮箱或用户名双通道 + 密码必填（11-17 推广期）", () => {
+    expect(loginFormSchema.safeParse({ identity: "a@b.co", password: "x" }).success).toBe(true);
+    expect(loginFormSchema.safeParse({ identity: "good_handle1", password: "x" }).success).toBe(true);
+    expect(loginFormSchema.safeParse({ identity: "不是邮箱也不是句柄", password: "x" }).success).toBe(false);
+    expect(loginFormSchema.safeParse({ identity: "a@b.co", password: "" }).success).toBe(false);
   });
 });
 
@@ -108,6 +109,10 @@ describe("注册 registerFormSchema", () => {
     const mismatch = registerFormSchema.safeParse({ ...ok, passwordConfirm: "different" });
     expect(mismatch.success).toBe(false);
     expect(!mismatch.success && mismatch.error.issues.some((i) => i.path[0] === "passwordConfirm" && i.message === "两次输入的密码不一致")).toBe(true);
+  });
+  it("邮箱选填：空串放行、非空必须有效（11-17 推广期）", () => {
+    expect(registerFormSchema.safeParse({ ...ok, email: "" }).success).toBe(true);
+    expect(registerFormSchema.safeParse({ ...ok, email: "坏邮箱" }).success).toBe(false);
   });
 });
 

@@ -169,58 +169,38 @@ export async function ensureSession(): Promise<string | null> {
   }
 }
 
-/** 真实账号登录；成功返回用户 ID，失败抛出（认证 UI 捕获展示错误文案） */
-export async function login(email: string, password: string): Promise<string> {
-  const auth = await pb().collection("users").authWithPassword(email, password);
+/** 真实账号登录（identity=邮箱或用户名 handle，11-17 推广期 identityFields 双通道）；
+ *  成功返回用户 ID，失败抛出（认证 UI 捕获展示错误文案） */
+export async function login(identity: string, password: string): Promise<string> {
+  const auth = await pb().collection("users").authWithPassword(identity, password);
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
   return auth.record.id;
 }
 
 /**
- * 注册新账号（批次6①：users 开启邮箱验证门槛 authRule="verified = true"）。
- * - create 成功后**不再自动登录**——未验证用户 authWithPassword 被拒（403，探针实证）；
- * - 随即 requestVerification 发验证邮件；发送失败（本机开发未配 SMTP 是常态）不抛错：
- *   账号已建成，verificationSent=false 交 UI 引导兜底（本机 = 超管 /_/ 后台手动勾
- *   verified；生产 = 登录页/引导页"重发验证邮件"入口）；
+ * 注册新账号（11-17 推广期形态：邮箱选填 + 用户名/密码即可注册，验证门槛暂停）。
+ * - create 成功后**直接自动登录**（authRule 已去 verified 子句，迁移 1795600000）；
+ * - email 空串=选填未填；填了也不发验证邮件（推广期暂停），找回走 requestPasswordReset；
  * - choice 置 "user"：真实账号意向已表达，ensureSession 不再静默回落演示身份；
- * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"句柄已被占用"）。
+ * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"已被占用"）。
  */
 export async function register(input: {
-  email: string;
+  email?: string;
   password: string;
-  handle?: string;
+  handle: string;
   name?: string;
-}): Promise<{ id: string; verificationSent: boolean }> {
+}): Promise<{ id: string }> {
   const p = pb();
   const rec = await p.collection("users").create({
-    email: input.email,
+    email: input.email ?? "",
     password: input.password,
     passwordConfirm: input.password,
-    handle: input.handle ?? "",
+    handle: input.handle,
     name: input.name ?? "",
   });
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
-  let verificationSent = false;
-  try {
-    await p.collection("users").requestVerification(input.email);
-    verificationSent = true;
-  } catch {
-    /* SMTP 未配置/发送失败：注册不回滚（账号已建成），UI 按 verificationSent 分支引导 */
-  }
-  return { id: String(rec.id), verificationSent };
-}
-
-/**
- * 重发验证邮件（login 页"邮箱未验证？"入口 / 注册成功引导视图"重发"按钮）。
- * 无需登录态即可调用（PB 对该端点自带限频）；成败都以 boolean 返回，UI 只 toast 不抛栈。
- */
-export async function resendVerification(email: string): Promise<boolean> {
-  try {
-    await pb().collection("users").requestVerification(email);
-    return true;
-  } catch {
-    return false;
-  }
+  await p.collection("users").authWithPassword(input.email || input.handle, input.password);
+  return { id: String(rec.id) };
 }
 
 /** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */

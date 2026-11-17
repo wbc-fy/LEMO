@@ -1,5 +1,26 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-17 · feat）—— 推广期注册形态：停邮箱验证 / 邮箱选填 / 用户名+密码注册 / 找回提示
+
+> 王睿令：推广期暂停邮箱验证、保留人机验证、用户选填邮箱、用户名加密码即可注册、提示填写邮箱可进行账号找回。
+- **迁移 1795600000（可逆）**：authRule 去 verified 子句、**保留封禁子句**；email required=false；passwordAuth.identityFields=["email","handle"]——**handle 偏唯一索引被 PB 接受（8091 实测，文档口径仅说单列 UNIQUE）**。down 完整还原验证门槛（推广期结束可回滚）。
+- **探针矩阵（8091）**：无邮箱建号 200 / handle 登录 200 / 带邮箱建号 200 / email 登录 200 / request-password-reset 204 / 双探针自删 204 零残留。
+- **前端**：loginFormSchema identity 双通道（email 或 handle 正则）；registerFormSchema email 选填（空串放行、非空必须有效）；register() 建号后**自动登录**（废 verificationSent / requestVerification / resendVerification / SentView 第三视图）；登录 label「邮箱 / 用户名」；注册视图用户名前置、邮箱（选填）placeholder「填写邮箱可进行账号找回」、昵称 placeholder 统一「用户名」；403 文案改封禁单因；**Turnstile 不动**（仍只挂注册视图，服务端判定权不变）。
+- **测试 194→195**：登录双通道例改写 + 邮箱选填新例。
+- **UI E2E（本地 3100 baked 8091 + CDP）**：无邮箱填表注册 → 直跳 /me 登录态 → 自删 204 → 删后 handle 登录 400；四张截图亲眼看（登录视图 1280 / 注册视图 1280+390 / 注册后 /me）；站点 console 零报错（仅 profile 扩展噪声）。
+- **诚实边界**：生产发版前仍是旧门槛；发版后存量未验证账号立即可登录（authRule 放开，预期内）；无邮箱账号无法密码找回（产品取舍，表单已提示）。
+- **验证**：tsc 0、195/195、迁移探针矩阵、UI E2E 全绿。
+
+## 待发版（2026-11-17 · chore/security）—— 仓库卫生收口批：截图脱跟踪 + 超管默认字面量改空 + name-400 查证结论
+
+> 王睿 11-17 拍板：截图 git rm --cached 脱跟踪、字面名 PNG 挪 .shots/；「旧账都做了」授权清剩余旧账。
+- **截图脱跟踪**：`git rm -r --cached .shots` 实脱 **47 张**（TODO 记 44 为旧数；文件留磁盘）；.gitignore 规则本就修对（`.shots/*.png`）。字面名 `.shots$name.png` 全仓 find 核实**已不存在**（早前会话已清），决策记「核实已无」。
+- **超管默认字面量改空 + 缺失报错**：setup.mjs / backend/Dockerfile / .env.example / docker-compose.yml×2 五处弱默认改空值；setup 缺失即报错 exit 1（**实测 NODE_EXIT=1**，首版测量误取 head 退出码已纠）；worker e2e-local/e2e-oss 改读 SUPERUSER_PASSWORD env 缺失报错；LESSONS 历史条目字面量占位化。**生产零影响**：.env 覆盖在位（只验键名+长度 20，值不读）；带 env 成功路径生产 entrypoint 已实证（本会话部署日志 upsert+登录 ✓）。**本地影响**：重seed/e2e 需自 export SUPERUSER_PASSWORD（轮换前=旧默认，视同已泄露待轮换）；local-up.ps1 不走 setup 零影响。compose config 校验 exit 0。
+- **name-400 查证结论：无通用缺陷**。8090/8091 两库中性值+probe/测试用户/admin 全 200；guard 代码 400 分支仅「改值命中敏感词」触发（设计内）；原 400 body 未留无法归因 → 挂账翻「查证无缺陷」，复发先抓 body。
+- **注册闭环/邮件实发两闸门翻绿（11-17 晚实测）**：首探被 email 唯一约束挡（a55881838@163.com 已是生产存量账号）；未验证号无法登录→无法自删→占位邮箱方案否掉；王睿给新收件箱 a55581838@163.com 后全闭环：create 200 → request-verification 204（SMTP 接收）→ 验证前登录 403（门槛在拦）→ **他收件箱实收并点链接** → 登录 200 → self-flags verified=true/isAdmin=false → 自删 204 → 匿名读 404，**零残留**；探针凭据临时文件已删。
+- **待王睿**：生产超管轮换（公开默认视同已泄露）、SALT 自写、管理员腿 snippet、新收件邮箱。DEPLOY.md 内字面量属别会话在途文件，不碰、转告。
+- **验证**：node --check×3、compose config 0、setup 缺失报错 exit 1、tsc 0、194/194。
+
 ## 已发版（2026-11-17 · fix/chore）—— C/D 组：messages 读路径门控顺序 + deploy 闸文案 worktree 化 + 承重假设查证（bf114a6）
 
 > 王睿令「继续推进 C/D 组」。纯代码+查证批，无 schema 变更。

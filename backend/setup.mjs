@@ -8,7 +8,7 @@
  * 前置（全新环境，按序执行）：
  *   1. 下载 pocketbase.exe 放到 backend/（二进制不入库，见 pocketbase.io）
  *   2. 创建超级管理员（仅一次，服务停止时可执行）：
- *        backend/pocketbase.exe superuser upsert admin@lemo.local lemo-admin-2026
+ *        backend/pocketbase.exe superuser upsert admin@lemo.local <自生成强口令>
  *   3. 启动服务（自动应用 pb_migrations/ 建出全部业务集合并灌入 CMS 种子内容）：
  *        npm run pb:serve
  *   4. 运行本脚本创建演示账号：
@@ -39,7 +39,11 @@ const PB_URL = process.env.PB_URL ?? "http://127.0.0.1:8090";
 // SUPERUSER_EMAIL/PASSWORD 注入 entrypoint upsert，这里读同名 env 保持一致；
 // 硬编码时代改密后 setup 登录必失败，演示账号引导整段瘫痪）
 const ADMIN_EMAIL = process.env.SUPERUSER_EMAIL ?? "admin@lemo.local";
-const ADMIN_PASSWORD = process.env.SUPERUSER_PASSWORD ?? "lemo-admin-2026";
+const ADMIN_PASSWORD = process.env.SUPERUSER_PASSWORD ?? "";
+if (!ADMIN_PASSWORD) {
+  console.error("[setup] SUPERUSER_PASSWORD 缺失：拒绝用弱默认建超管。生产由 compose 注入 /opt/lemo/.env；本地运行 setup 前先 export SUPERUSER_PASSWORD=<自生成强口令>。");
+  process.exit(1);
+}
 const DEMO_EMAIL = "demo@lemo.local";
 const DEMO_PASSWORD = "demo12345678";
 
@@ -92,7 +96,7 @@ async function main() {
     body: { identity: ADMIN_EMAIL, password: ADMIN_PASSWORD },
   });
   if (!auth.ok) {
-    console.error("✗ 超级管理员登录失败——请先执行：backend/pocketbase.exe superuser upsert admin@lemo.local lemo-admin-2026");
+    console.error("✗ 超级管理员登录失败——请先执行：backend/pocketbase.exe superuser upsert admin@lemo.local <你的强口令>（与 SUPERUSER_PASSWORD env 同值）");
     console.error("  响应：", JSON.stringify(auth.data));
     process.exit(1);
   }

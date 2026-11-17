@@ -135,21 +135,30 @@ export const SET_FORM_DEFAULT: CollectionSetFormValues = {
 /* ---------- 登录 / 注册（/login，批次2 真实账号体系） ---------- */
 
 export const loginFormSchema = z.object({
-  email: z.string().trim().email("请输入有效的邮箱地址"),
+  identity: z
+    .string()
+    .trim()
+    .min(1, "请填写邮箱或用户名")
+    .refine(
+      (v) => z.string().email().safeParse(v).success || /^[a-z0-9_]{3,20}$/.test(v),
+      "请输入有效邮箱，或 3-20 位小写字母/数字/下划线的用户名",
+    ),
   password: z.string().min(1, "请输入密码"),
 });
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
 
-export const LOGIN_DEFAULT: LoginFormValues = { email: "", password: "" };
+export const LOGIN_DEFAULT: LoginFormValues = { identity: "", password: "" };
 
 /**
- * 注册契约：handle 受 PB 偏唯一索引约束（重复 → validation_not_unique，UI 展示"已被占用"）；
+ * 注册契约（11-17 推广期形态：邮箱选填、用户名+密码即可注册）：
+ * handle=用户名，受 PB 偏唯一索引约束（重复 → validation_not_unique，UI 展示"已被占用"）；
  * 格式（3-20 位小写字母/数字/下划线）在此把关，与 users 迁移注释约定一致。
+ * email 选填：空串放行，非空必须是有效邮箱（填了才能走密码找回）。
  * passwordConfirm 用 refine 交叉校验（不用 preprocess，避免输入类型变 unknown 炸 useForm 泛型，§3.1）。
  */
 export const registerFormSchema = z
   .object({
-    email: z.string().trim().email("请输入有效的邮箱地址"),
+    email: z.union([z.literal(""), z.string().trim().email("请输入有效的邮箱地址")]),
     handle: z
       .string()
       .trim()

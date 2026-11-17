@@ -41,7 +41,7 @@ RUN chmod +x ./entrypoint.sh
 
 # 超管凭据（可被 compose environment 覆盖；生产环境务必改密）
 ENV SUPERUSER_EMAIL=admin@lemo.local \
-    SUPERUSER_PASSWORD=lemo-admin-2026
+    SUPERUSER_PASSWORD=
 
 VOLUME /pb/pb_data
 EXPOSE 8090

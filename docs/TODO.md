@@ -16,37 +16,20 @@
 
 ---
 
-## 2. 收口：users 公开面泄漏特权字段（安全）
-
-- **现状（本机实测）**：`GET /api/collections/users/records` 匿名可读（1792343522 `up` 段刻意放开 list/view，官方主页按 handle 查人 + `overlayAuthors` 作者名覆盖都依赖它），返回体含 **`isAdmin` / `isBanned` / `bannedUntil` / `verified`**。本机三行样本直接读出 `admin1 → isAdmin:true`。`email` 没漏（`emailVisibility=false` 生效）。
-- **危害**：任何人可枚举**哪个 handle 是管理员**（钓鱼/定向撞库的第一步），以及谁被封禁、封到几时。不涉及凭据泄露，但显著降低攻击成本。
-- **为什么不能只打 `hidden=true`**：PB 的字段 hidden 对**非超管一律隐藏**，而后台准入正是靠客户端读**本人** `isAdmin`（[`src/lib/api/admin.ts`](../src/lib/api/admin.ts) 头注 L16 记录的设计：`getOne(myId).isAdmin` 即服务端真值，无服务端代理）。直接隐藏 = 他的 /admin 入口坏掉。
-- **打算怎么做**（要动安全面，改完必须跑 LESSONS §八 的**提权探针六连**）：
-  1. 给"本人"开一条能取自己特权位的通道——`pb_hooks` 加只读路由（如 `GET /api/users/self-flags`，handler 自包含 + `finally { e.next() }`），或 users 加 `@request.auth.id != "" && id = @request.auth.id` 的字段级 `hiddenRule`（先核 `backend/pb_data/types.d.ts` 是否支持该属性，别凭记忆写）；
-  2. `admin.ts` / `useAuth` 的 `isAdmin` 读取改走这条通道；
-  3. 迁移里把四个字段设 `hidden=true`，并用匿名 + 本人 + 他人三种身份各打一发断言（匿名读不到、本人读得到、他人读不到）。
-- **触发条件**：这条不该等触发条件——**建议在对外开放注册/发广告之前做**（现在内测，风险可容忍但记账中）。
-- **登记时间**：2026-10-27（排查"通知已读游标放哪"时发现；用户决定先记账不动）。
+## 2. （11-17 已挪出）users 公开面泄漏特权字段——hidden + self/user-flags 通道已发版 f6a4359，见 CHANGELOG 清欠第一批
 
 
-## 3. 收口：build_sessions 匿名可读（安全，与 §2 同根）
-
-- **现状（本机实测）**：匿名 `GET /api/collections/build_sessions/records` 直接返回真实行——本轮无凭据打本机 PB，读回 `ownerId / modelId / stepIndex / mode / layout / completedAt`。根因：迁移 1792229127 建表时 `listRule`/`viewRule` 都是 `""`，而 1792343522 的 `up` 段对 ownerColls **只收紧了 update/delete**，没碰 list/view。同一段里 users 放开匿名读是刻意的（官方主页按 handle 查人 + `overlayAuthors` 依赖它，见 §2），**build_sessions 没有这个依赖**。
-- **危害**：任何人可枚举「谁（ownerId）在拼哪个型号、拼到第几步、拼完没有」。拼装进度 = 消费偏好 + 在线作息画像；且 `ownerId` 可直接 join §2 泄漏的 users 公开面（谁 `isAdmin`、谁被封），两洞叠起来就是"点名盯人"。
-- **打算怎么做**（抄现成范式，零前端改动）：新增一条幂等 update 迁移，照 notifications 私有化那段（1792441601 把 `listRule`/`viewRule` 设成 `ownerId = @request.auth.id`，`down` 还原 `""`）。前端读路径本就带 `ownerId=` 过滤（`src/lib/api/core.ts:746`），收紧后不破。
-- **验收断言**：① 匿名 list → **200 + items=[]**（§八.2：list 规则不满足不是 403）；② 本人 token 读得到自己行；③ 他人 token 读到空；④ 登录后换设备仍能恢复拼装进度（证明读路径没被打破）。
-- **触发条件**：与 §2 同一条线（对外开放注册前）。**但这条比 §2 便宜得多**——纯迁移、不动 `admin.ts`/`useAuth`、不需要新路由，建议排在 §2 前面做。
-- **登记时间**：2026-10-27（本轮代码严谨性复查，匿名 curl 实测拿到行）。
+## 3. （11-17 已挪出）build_sessions 匿名可读——迁移 1795400000 私有化已发版 f6a4359，见 CHANGELOG 清欠第一批
 
 ---
 
-## 4. 仓库卫生：真 IP 入 git / 超管默认口令字面量 / 44 张截图已入库（安全纪律）
+## 4. 仓库卫生余项（11-17 大部已收口挪出，见 CHANGELOG 同日批；只剩两件归王睿）
 
-- **现状三处**：① `CHANGELOG.md` 三处写死生产公网 IP（L224、L628、L697），直接违 [OPERATIONS.md](./OPERATIONS.md) §一 的明文纪律「任何真实密码、授权码、公网凭据一律不写进仓库任何文件……本文出现 `<公网IP>` 占位而不写死 IP」。② 超管密码**默认字面量**明文四处：`backend/setup.mjs:42`、`backend/Dockerfile:44`、`.env.example:22`、`docker-compose.yml:35`（`${SUPERUSER_PASSWORD:-…}` 兜底）；`DEPLOY.md` 只写了"生产务必改掉"，没把"默认值本身在仓库里"记成债。③ `.gitignore` 的截图规则写成 `.shots$name.png`——它只匹配**这一个字面文件名**（仓库根目录确有一张 2026-10-16 的 99 KB PNG 就叫这名字，是某次 shell 变量没展开的产物），**匹配不到 `.shots/*.png`** → **44 张截图被 git 跟踪**，违 LESSONS §六.4（v0.1.0 清过 2,393 个文件的旧账重演，这次量小）。
-- **关键判断**：⚠️ **进过 git 历史的值，删掉当前文件里的字面量不等于撤回**——历史 commit 仍含，只能**视同已泄露**处置。
-- **打算怎么做**：① 截图：`.gitignore` 本轮已改对（`.shots/*.png`）；**已跟踪的 44 张要 `git rm --cached` 才真正脱离**（git 写操作，逐次点头），或你裁定"内测截图留作 UI 对照资产"，那就把 LESSONS §六.4 改掉、别再当违规。另：旧规则失效后，根目录那张字面名 `.shots$name.png`（10-16 的 99 KB 产物）现在会以 `??` 出现在 `git status` 里——**待你定**：挪进 `.shots/`（新规则即忽略）或直接删。② IP：历史行不回改（LESSONS §六.3 不回改历史内容），今后新条目一律 `<公网IP>`；若要彻底从历史抹掉 = `git filter-repo` 重写历史，**破坏性、需单独决策**（改完所有本地克隆都得重 clone）。③ 默认口令：四处字面量改成**空值 + 读不到就让 setup 报错退出**（不再静默用弱默认登录），并核实生产 `.env` 的 `SUPERUSER_PASSWORD` 真已覆盖、该弱默认在任何环境都不再可用。
-- **触发条件**：②③ 建议与 §2/§3 同批（对外开放注册前）收口；① 的 `git rm --cached` 越早越省将来的清理。
-- **登记时间**：2026-10-27。
+- **已收口（11-17）**：47 张截图 `git rm -r --cached .shots` 脱跟踪（文件留磁盘）；字面名 `.shots$name.png` 核实全仓已无；超管弱默认五处字面量改空 + setup/e2e 缺失报错（生产 .env 覆盖在位零影响）；LESSONS 历史条目占位化。
+- **剩①：生产超管口令轮换（王睿）**——旧默认进过 git 历史=视同已泄露；控制台/Workbench 自改强口令并同步 /opt/lemo/.env 的 SUPERUSER_PASSWORD（值不过 AI）。本地重seed/e2e 此后需 export 同值。
+- **剩②：真 IP 进 git 历史是否 filter-repo 抹掉（王睿单独决策）**——破坏性（所有克隆重 clone）；默认不回改（LESSONS §六.3），今后新条目一律 `<公网IP>` 占位。
+- **转告别会话**：docs/DEPLOY.md 在途文件内仍有旧默认口令字面量，归该会话收口。
+- **登记时间**：2026-10-27；11-17 收口改写。
 
 ---
 

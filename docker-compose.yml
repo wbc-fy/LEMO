@@ -46,7 +46,7 @@ services:
     environment:
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
-      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-lemo-admin-2026}
+      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
       # ---- 批次6①：setup.mjs 步骤5 设置注入（空值 = 跳过对应段） ----
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -212,7 +212,7 @@ services:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       # 领取任务用超管凭据（compose 里已有，不新增密钥；代价与升级路径见 worker/pb.mjs 头注）
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
-      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-lemo-admin-2026}
+      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}

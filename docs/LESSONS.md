@@ -574,7 +574,7 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
     - `$app` 在钩子文件**顶层**不可用（nil pointer）→ 只能在 handler 运行期取
     - `PATCH /api/settings` 是 **merge 语义**（部分 body 安全，未发键保留）；`GET /api/settings` 对 smtp.password **脱敏** → **严禁把 GET 结果全量回发**（脱敏空值会覆盖真密码），永远只拼最小部分 body
 20. **拒绝型 Request 钩子 = 「finally{e.next()}」铁律的唯一例外**（moderation.pb.js 定型模板）：`onRecordCreate/UpdateRequest` 拒绝分支 throw BadRequestError 且**不调 e.next()**（响应已写、记录未建、无广播义务——§八.8 铁律4 的 realtime 截断风险只存在于 Success 链，注释写明防后人"修复"）；**超管豁免判断置 try 之外**（豁免直放与 catch 吞错后放行会双 next）；词表读取自身异常 → log 放行（可用性优先，词表同库读失败=全站已瘫）
-21. **引导脚本凭据必须跟随 env**（批次6① 生产化）：setup.mjs 曾硬编码 admin@lemo.local/lemo-admin-2026 → 生产按 `SUPERUSER_PASSWORD` 改密后（entrypoint 以新密 upsert）setup 登录必挂。对策：凭据读同名 env + 默认值；**同一秘密永远只在一处定义**
+21. **引导脚本凭据必须跟随 env**（批次6① 生产化）：setup.mjs 曾硬编码 admin@lemo.local/<旧默认口令，11-17 已废改空值+缺失报错> → 生产按 `SUPERUSER_PASSWORD` 改密后（entrypoint 以新密 upsert）setup 登录必挂。对策：凭据读同名 env + 默认值；**同一秘密永远只在一处定义**
 22. **镜像内下载 GitHub release 必须「镜像前缀 ARG + 重试循环」**（2026-10-19 生产首部署实证）：
     - 症状：backend 镜像 curl pocketbase zip，16.1MB 处 SSL 掐断（curl 56）；复测 25s 收 0 字节（curl 28）→ build 必炸
     - 根因：国内机房 GitHub Release 直连不稳（「慢但 200」会恶化成中途断流/全超时），单发 curl 无重试无回退
