@@ -25,9 +25,11 @@ const PREFIX = "mod-parts/e2e-" + TS;
 let bad = 0;
 const ok = (n, c, e = "") => { if (!c) bad++; console.log((c ? "PASS " : "FAIL ") + n + (e ? "  " + e : "")); };
 
+const SUP_PW = process.env.SUPERUSER_PASSWORD ?? "";
+if (!SUP_PW) { console.error("SUPERUSER_PASSWORD env 缺失（与本地超管口令同值）"); process.exit(1); }
 const admin = await (await fetch(`${PB_URL}/api/collections/_superusers/auth-with-password`, {
   method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ identity: "admin@lemo.local", password: "lemo-admin-2026" }),
+  body: JSON.stringify({ identity: "admin@lemo.local", password: SUP_PW }),
 })).json();
 if (!admin.token) { console.error("PB(8099) 登录失败——先起 pocketbase.exe serve --http=127.0.0.1:8099"); process.exit(2); }
 const AH = { Authorization: `Bearer ${admin.token}`, "Content-Type": "application/json" };
@@ -51,7 +53,7 @@ ok("任务建出 pending", Boolean(job.id) && job.status === "pending", job.mess
 
 /* 3) 跑 worker（本地 node 进程，非容器） */
 const io = await makeIO();
-const ran = await mainLoop({ pb: new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: "lemo-admin-2026" }), transport, io, maxJobs: 1, idleMs: 50 });
+const ran = await mainLoop({ pb: new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW }), transport, io, maxJobs: 1, idleMs: 50 });
 ok("worker 跑完 1 件", ran === 1, "实得 " + ran);
 
 /* 4) 断言任务终态 */

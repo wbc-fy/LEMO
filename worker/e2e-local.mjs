@@ -20,14 +20,16 @@ let bad = 0;
 const ok = (n, c, e = "") => { if (!c) bad++; console.log((c ? "PASS " : "FAIL ") + n + (e ? "  " + e : "")); };
 
 mkdirSync(OUT, { recursive: true });
-const pb = new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: "lemo-admin-2026" });
+const SUP_PW = process.env.SUPERUSER_PASSWORD ?? "";
+if (!SUP_PW) { console.error("SUPERUSER_PASSWORD env 缺失（与本地超管口令同值）"); process.exit(1); }
+const pb = new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW });
 const transport = makeLocalTransport({ inDir: "E:/LEMO/public/models", outDir: OUT });
 const io = await makeIO();
 
 const adminTok = await (async () => {
   const r = await fetch(`${PB_URL}/api/collections/_superusers/auth-with-password`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identity: "admin@lemo.local", password: "lemo-admin-2026" }),
+    body: JSON.stringify({ identity: "admin@lemo.local", password: SUP_PW }),
   });
   if (!r.ok) throw new Error("PB 登录失败——先跑 backend/pocketbase.exe serve");
   return (await r.json()).token;
