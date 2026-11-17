@@ -1,6 +1,6 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-17 · fix/chore）—— C/D 组：messages 读路径门控顺序 + deploy 闸文案 worktree 化 + 承重假设查证
+## 已发版（2026-11-17 · fix/chore）—— C/D 组：messages 读路径门控顺序 + deploy 闸文案 worktree 化 + 承重假设查证（bf114a6）
 
 > 王睿令「继续推进 C/D 组」。纯代码+查证批，无 schema 变更。
 - **messages.ts 七处读路径换位**（getConversations/getMessages/getUnreadCount/subscribeMessages/subscribeInbox/getMyBlocks/getMyBlockOn）：先 `await remoteBoot()` 再 `sessionUserId()`，与写路径同款（TODO §5 收口挪出）。**验收实测**（本地 3100 新构建 + CDP network 断言）：登录腿 private_messages list 两请求均带 filter、状态 200/204；匿名腿 **0 请求** + LoginPrompt 诚实空态（截图亲眼看）。测量两坑记实：① 同 URL navigate 不重载文档（匿名腿必须强制新文档）；② 本地 `lemo.auth.choice` 未设时 ensureSession 自动登演示（匿名腿须置 `out`；该自动登录仅本地后端开放、生产门控关，非缺陷）。
@@ -8,7 +8,7 @@
 - **C 组承重假设查证**（纯查证不写码）：PLAN §7 两行翻篇——无「改件索引+预览/拼装」垂直竞品（相邻=通用 STL 库/淘宝付费 STL/gunplacorps 收藏库/万代补件）；搜索下载需求真实且付费但精确查询形态仍假设。证据链接见本批汇报。
 - **C 组生产三闸门**：realtime 广播只读腿已立（SSE `PB_CONNECT` 实测）；**注册闭环/邮件实发两闸门待王睿点头**（副作用=生产建探针账号+发一封验证邮件，验完删）。
 - **M2 过闸指标**（体验完成率/首屏 P95）继续等生产真实数据，本轮不动。
-- **验证**：tsc 0、194/194；messages 验收断言如上；deploy 语法过。
+- **验证**：tsc 0、194/194；messages 验收断言如上；deploy 语法过。**生产（11-17 发版后实测）**：三查全 ✓（pb/worker 旧镜像假象 force-recreate 自愈常态）、PB 新容器引导全 ✓ 无 ERR、HEAD=bf114a6；HTML 22 引用落 static 域、新 webpack chunk CDN 200→二次 HIT；匿名 /messages 双端 LoginPrompt 诚实空态 + 首页回归截图三张亲眼看、站点 console 零报错。
 
 ## 已发版（2026-11-17 · feat/security）—— 旧账清欠第一批：B 案 static CDN 接线 + build_sessions 私有化 + users 特权字段 hidden（f6a4359）
 
