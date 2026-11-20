@@ -139,7 +139,7 @@ export async function getPosts(board?: string): Promise<Post[]> {
   if (remote) {
     try {
       const filter = board && board !== "全部" ? `${PUBLISHED} && board=${q(board)}` : PUBLISHED;
-      const rows = await listRows("posts", filter, "-created");
+      const rows = await listRows("posts", filter, "-time");
       // 批次10：读时作者覆盖（改名/换头像历史帖实时联动；失败静默保快照）
       userPosts = await overlayAuthors(parsePostRows(rows).filter((p) => !p.isAd));
     } catch { userPosts = []; }
@@ -159,11 +159,12 @@ export async function getPosts(board?: string): Promise<Post[]> {
 /**
  * 排序 key → PB 服务端 sort（config.postSorts 三值；未知 key 兜底 lastReply）。
  * 三序统一 `-pinned` 前缀 = 置顶帖恒排最前（idx_posts_pinned 索引消费）。
- * posts 有 created autodate 列（1792343524 补建），newest 按其降序。
+ * newest 按显示时间 time 降序（11-19 由 created 改：与广场/最新回复同语义，
+ * 真实帖优先的种子基底策略靠 time 承载；created 为 autodate 外部不可写）。
  */
 const SORT_MAP: Record<string, string> = {
   lastReply: "-pinned,-lastReplyTime",
-  newest: "-pinned,-created",
+  newest: "-pinned,-time",
   hot: "-pinned,-repliesCount,-likes",
 };
 
@@ -273,7 +274,7 @@ export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> 
   if (remote) {
     let featured: Post[] = [];
     try {
-      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-created");
+      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-time");
       featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
     } catch { featured = []; }
     const ads = await getPlazaAds();
@@ -325,7 +326,9 @@ export interface PlazaPage {
  * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
  *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
  *   + keyword 服务端 title~/authorName~（细节②同款）+ category（分类筛选，同
- *   getPostsPaged 的 categoryFilter）；sort=-created；
+ *   getPostsPaged 的 categoryFilter）；sort=-time（11-19 由 -created 改：显示时间
+ *   语义与论坛对齐；created 是 autodate 系统字段外部不可写，真实帖优先的种子
+ *   基底策略只能靠 time 承载排序）；
  *   **注意广场叠分类很容易空**：本流已经先被 featured=true 收窄过，再加分类
  *   通常只剩个位数甚至 0 条（探针实测 6 → 1），故空态文案必须点明"精选"这一层，
  *   否则用户会以为分类筛选坏了（PlazaFeedLoader 已按此措辞）；
@@ -355,7 +358,7 @@ export async function getPlazaFeedPaged(
     .collection("posts")
     .getList<Row>(page, perPage, {
       filter: filters.join(" && "),
-      sort: "-created",
+      sort: "-time",
       requestKey: rk(),
     });
   const items = await overlayAuthors(parsePostRows(res.items));

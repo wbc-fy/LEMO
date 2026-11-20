@@ -225,7 +225,7 @@ export default function ThreadSection({
                         <span className="lm-badge lm-badge--op">楼主</span>
                       ) : null}
                     </div>
-                    <span className="lm-meta">{timeAgo(f.time)}</span>
+                    <span className="lm-meta" suppressHydrationWarning>{timeAgo(f.time)}</span>
                   </div>
                   <span className="lm-thread__no">{floorNo.get(f.id)}楼</span>
                 </div>
@@ -248,7 +248,7 @@ export default function ThreadSection({
                             {k.text}
                           </p>
                           <div className="lm-thread__submeta">
-                            <span className="lm-meta">{timeAgo(k.time)}</span>
+                            <span className="lm-meta" suppressHydrationWarning>{timeAgo(k.time)}</span>
                             {actionButtons(k, () =>
                               setReplyTarget({ parentId: f.id, replyToHandle: k.authorHandle ?? "" })
                             )}

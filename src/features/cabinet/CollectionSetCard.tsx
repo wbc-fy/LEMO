@@ -22,7 +22,7 @@ export default function CollectionSetCard({ set }: { set: CollectionSet }) {
           {set.title}
         </div>
         {set.subtitle ? <div className="lm-meta lm-ellipsis-1">{set.subtitle}</div> : null}
-        <div className="lm-meta" style={{ marginTop: 4 }}>
+        <div className="lm-meta" style={{ marginTop: 4 }} suppressHydrationWarning>
           {set.blocks?.length ?? 0} 个模块 · 更新于 {timeAgo(set.updatedAt)}
         </div>
       </div>
