@@ -43,13 +43,13 @@
 - **触发条件**：2027-01 中旬动手（留两周余量）；或收到证书服务到期提醒即做。**两域一起续**（到期日只差 9 天，分两次做等于把同一件琐事跑两遍）。
 - **打算怎么做**：数字证书管理服务重申请免费 DV（DNS 自动验证），两域各一张 → CDN 控制台 → 域名管理 → HTTPS 配置 → 证书名称改选新证 → 确定；验：`curl -sI https://assets.lemo67.com/models/lm01/parts.glb` 与 `curl -sI https://mods.lemo67.com/`（后者匿名应 403——URL 鉴权在拦，证书错与 403 要分清）且 assets 二访 `X-Cache: HIT`。嫌琐事可改买一年期 DV 单域名（百元内）换周期。登记时间 2026-11-01（阶段 0 过闸时入册）；2026-11-10 并入 mods 域（M1-f 控制台闭环时）。
 
-## 7. （11-19 已修待发布）相对时间 hydration mismatch（React #418）——四处 suppressHydrationWarning，修前修后对照验过
+## 7. （11-20 已发版）相对时间 hydration mismatch（React #418）——四处 suppressHydrationWarning，修前修后对照验过
 
 - **实锤证据链（11-19 生产差分探针）**：ISR 缓存 HTML 与客户端 hydration 各算一次 `timeAgo()`（`src/lib/utils.ts:118` 含 `Date.now()`）；命中 load 上 SSR=「6/15/24/43/52分钟前」vs 客户端=「7/16/25/44/53分钟前」整排 +1 → React #418 抛错丢 SSR 改客户端重渲染。**画面正确、无数据损坏**，代价=console 报错+一次重渲染。
 - **为何以前不炸**：老帖时间戳天粒度（「24天前」跨分钟不变）；种子帖分钟粒度戳把命中率抬到约每几次加载一次。**非种子脚本缺陷，是既有设计潜伏问题**。
-- **已修（11-19，未提交待发布）**：四处加 `suppressHydrationWarning`——PostItem.tsx:42、ThreadSection.tsx:228/251、CollectionSetCard.tsx:26（第四处为代码审计同机制消费点：RSC initialSets → client SSR）。me/* 与 admin 腿登录后客户端取数、SSR 无该文本，不受影响不动。
+- **已修（11-19 修、11-20 发版 092e9ee）**：四处加 `suppressHydrationWarning`——PostItem.tsx:42、ThreadSection.tsx:228/251、CollectionSetCard.tsx:26（第四处为代码审计同机制消费点：RSC initialSets → client SSR）。me/* 与 admin 腿登录后客户端取数、SSR 无该文本，不受影响不动。
 - **对照验证**：本地陷阱法（20 行论坛帖 PATCH 成 now-90..147s 分钟粒度，按行作者 token——posts updateRule=作者或管理员，cast01 全行 PATCH 会 404）；修前 6 加载 #418=1，修后同陷阱 12 加载=0；陷阱行已收敛回策略。tsc 0、195/195。
-- **发布后闸门**：生产连加载 ≥6 次 `Runtime.exceptionThrown` 含 418 计数=0（探针手法：textContent 全量时间串差分，innerText 不含隐藏 tab 会假阴性；同 URL Page.navigate 不重载文档，预热须带 query）。
+- **发布后闸门（11-20 已过）**：生产 8 次加载 `Runtime.exceptionThrown`/console 含 418 计数=0（探针手法：textContent 全量时间串差分，innerText 不含隐藏 tab 会假阴性；同 URL Page.navigate 不重载文档，预热须带 query）。广场真实优先同批截图验过（见 CHANGELOG 种子批生产闸门条）。
 
 ## 归位指针（本文不复制内容）
 
