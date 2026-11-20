@@ -174,6 +174,11 @@ export const buildConfig = {
   indexStorageKey: "lemo.build.sessions",
 } as const;
 
+/* ---------- 互动变更广播 ---------- */
+/** 同页广播事件名：lib/interactions.ts（hook 订阅）与 api/interactions.ts
+ *  （写穿回拉后广播）共用——沉底 config 防 api↔lib 循环 import */
+export const INTERACTION_EVENT = "lemo:interactions";
+
 /* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
 export const storageKeys = {
   /** 用户自行添加的实体藏品 */

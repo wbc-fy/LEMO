@@ -597,8 +597,8 @@ function unmarkLocalPostPending(ids: string[]): void {
  * 对账本机副本：返回「不该再出现在公开流里」的失效 id 列表——服务器查无行，
  * 或行还在但状态已不是 published（退回草稿箱 / 移入回收站 / 待审）。
  * 远程不可达/查询失败返回 null（= 本次未对账，维持现状，绝不在拿不到服务器真相时
- * 隐藏用户内容）。分批 25 条一次 OR 查询（只取 legacyId+status 两列），避免副本多时
- * filter 串过长。
+ * 隐藏用户内容）。分批 25 条一次 OR 查询（取 legacyId,status + 三个权威计数列），
+ * 避免副本多时 filter 串过长；活行顺带回刷副本计数（见函数内注释）。
  */
 export async function reconcileLocalPosts(): Promise<string[] | null> {
   const all = getLocalPosts();
@@ -607,11 +607,12 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
   const pending = new Set(getPendingLocalPostIds());
   try {
     const alive = new Set<string>();
+    const liveRows = new Map<string, Row>();
     for (let i = 0; i < all.length; i += 25) {
       const chunk = all.slice(i, i + 25);
       const res = await pb().collection("posts").getList<Row>(1, chunk.length, {
         filter: chunk.map((p) => `legacyId=${q(p.id)}`).join("||"),
-        fields: "legacyId,status",
+        fields: "legacyId,status,likes,views,repliesCount",
         requestKey: rk(),
       });
       // 「活着」= 行在**且**仍是 published。被退回草稿箱 / 移入回收站 / 待审的帖子行还在，
@@ -620,8 +621,33 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
       for (const r of res.items) {
         if (typeof r.legacyId !== "string") continue;
         const st = typeof r.status === "string" && r.status ? r.status : "published";
-        if (st === "published") alive.add(r.legacyId);
+        if (st === "published") {
+          alive.add(r.legacyId);
+          liveRows.set(r.legacyId, r);
+        }
       }
+    }
+    // 计数回刷（2026-11-20 帖内外点赞数不一致根因②）：副本是发布时刻的快照
+    // （likes/views=0），首页合并去重保留靠前者 → 服务端真值被丢弃。对账既然
+    // 已查到活行，顺带把三个服务端权威计数写回副本（只改计数，内容快照不动）。
+    // 写回时重读当前存储按 id 合并：对账有网络窗口，期间用户可能新发帖/编辑，
+    // 用开头快照整表覆写会吞掉这些写入
+    const counts = new Map<string, Pick<Post, "likes" | "views" | "repliesCount">>();
+    for (const p of all) {
+      const r = liveRows.get(p.id);
+      if (!r) continue;
+      const likes = typeof r.likes === "number" ? r.likes : p.likes;
+      const views = typeof r.views === "number" ? r.views : p.views;
+      const repliesCount = typeof r.repliesCount === "number" ? r.repliesCount : p.repliesCount;
+      if (likes !== p.likes || views !== p.views || repliesCount !== p.repliesCount) {
+        counts.set(p.id, { likes, views, repliesCount });
+      }
+    }
+    if (counts.size) {
+      storageSet(
+        storageKeys.localPosts,
+        getLocalPosts().map((p) => (counts.has(p.id) ? { ...p, ...counts.get(p.id) } : p))
+      );
     }
     // 服务器有行 = 已写穿，从豁免名单摘掉（否则该帖日后被删会漏判、残留复现）
     unmarkLocalPostPending([...alive]);

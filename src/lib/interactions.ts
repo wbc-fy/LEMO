@@ -15,13 +15,12 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   getFavoritedPostIds,
+  getLikeCount,
   getLikedPostIds,
   toggleFavoritePost,
   toggleLikePost,
 } from "@/lib/api";
-
-/** 互动变更广播事件名 */
-const INTERACTION_EVENT = "lemo:interactions";
+import { INTERACTION_EVENT } from "@/lib/config";
 
 export interface InteractionState {
   /** 已喜欢（点赞）的帖子 ID */
@@ -75,6 +74,8 @@ export function useInteractions() {
     favorited: state.favorited,
     isLiked: (id: string) => state.liked.includes(id),
     isFavorited: (id: string) => state.favorited.includes(id),
+    /** 点赞展示数：权威基线 + 未确认乐观增量（写穿回拉后经广播触发重渲染取新值） */
+    likeCountOf: (id: string, fallback: number) => getLikeCount(id, fallback),
     toggleLike,
     toggleFavorite,
   };

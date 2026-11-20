@@ -27,10 +27,11 @@ interface PostActionsProps {
 
 export default function PostActions({ postId, initialLikes, commentCount, authorId }: PostActionsProps) {
   /* 互动状态中心：首帧空状态（水合安全），挂载后自动同步本地记录 */
-  const { isLiked, isFavorited, toggleLike, toggleFavorite } = useInteractions();
+  const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
   const liked = isLiked(postId);
   const favorited = isFavorited(postId);
-  const likes = Math.max(0, (initialLikes ?? 0) + (liked ? 1 : 0));
+  /* 服务端 likes 已含本机赞，乐观增量只在写穿回拉前叠加（双重计数根因①修复） */
+  const likes = likeCountOf(postId, initialLikes ?? 0);
   const toast = useToast();
   /* 批次6③ 举报：本人帖隐藏入口（身份就绪且 authorId 匹配才判定"本人"，
      未就绪时按非本人渲染——多显示入口无害，误报自己会被 UNIQUE 幂等兜底） */

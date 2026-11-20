@@ -682,8 +682,9 @@ export async function upsertSession(state: BuildSessionState): Promise<void> {
   }
 }
 
-/** 互动写穿：like/fav 行的创建或删除（失败静默） */
-export async function syncInteraction(kind: "like" | "fav", postId: string, active: boolean): Promise<void> {
+/** 互动写穿：like/fav 行的创建或删除（失败静默，返回是否成功——
+ *  点赞回拉权威计数前必须确认写穿成功，失败时保留乐观增量） */
+export async function syncInteraction(kind: "like" | "fav", postId: string, active: boolean): Promise<boolean> {
   try {
     const filter = `ownerId=${q(currentOwnerId())} && kind=${q(kind)} && postId=${q(postId)}`;
     const existing = await pb()
@@ -695,8 +696,10 @@ export async function syncInteraction(kind: "like" | "fav", postId: string, acti
     } else if (!active && existing) {
       await pb().collection("user_interactions").delete(existing.id);
     }
+    return true;
   } catch {
     /* 弱网静默 */
+    return false;
   }
 }
 

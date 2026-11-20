@@ -25,12 +25,14 @@ interface NoteCardProps {
 }
 
 export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
-  const { isLiked } = useInteractions();
+  const { isLiked, likeCountOf } = useInteractions();
   if (!post) return null; // 数据异常防御：单卡坏数据不拖垮整个流
 
   const cover = post.covers?.[0] ?? post.authorAvatar;
   const liked = forceLiked || isLiked(post.id);
-  const likeCount = Math.max(0, (post.likes ?? 0) + (liked && !forceLiked ? 1 : 0));
+  /* 服务端 likes 已含本机赞，禁止按 liked 无条件 +1（双重计数根因①）；
+     乐观增量只存在于「刚切换、写穿未回拉」窗口，由互动状态中心管理 */
+  const likeCount = likeCountOf(post.id, post.likes ?? 0);
   /* 批次14（帖子多图）：多图角标张数。读的是派生图集 photos（服务端 photo 文件字段
      三档派生），老帖/mock 帖没有该字段 → 0 → 不显角标（不虚报） */
   const photoCount = post.photos?.length ?? 0;
