@@ -26,6 +26,7 @@ describe("注册面", () => {
       ["POST", "/api/lemo/messages/read"],
       ["POST", "/api/lemo/messages/hide"],
       ["GET", "/api/lemo/admin/message-context"],
+      ["POST", "/api/lemo/messages/send"],
     ]);
   });
 });
@@ -150,5 +151,61 @@ describe("③ admin/message-context：三重闸门", () => {
     expect(ctx.map((m) => m.id)).toEqual(["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"]); // 12 行里目标第 6 → ±5 截 11
     expect(res.data.target).toMatchObject({ id: "m5", senderId: PEER, recipientId: ME, text: "内容" });
     expect(res.data.report).toMatchObject({ id: "rep1", reason: "spam", status: "open" });
+  });
+});
+
+describe("POST /api/lemo/messages/send：B5 请求标识去重 + 拉黑镜像", () => {
+  const ME = "usr0000000001";
+  const PEER = "usr0000000002";
+  const route = () => {
+    const h = loadHook("messages.pb.js");
+    const hit = h.routes.find((r) => r.path === "/api/lemo/messages/send");
+    if (!hit) throw new Error("send 路由未注册");
+    return hit.fn;
+  };
+  const call = (body: Record<string, unknown>, opts: { auth?: MockRecord | null; blocks?: MockRecord | null; dup?: MockRecord | null } = {}) => {
+    const app = makeApp({
+      findFirst: (coll) =>
+        coll === "user_blocks" ? opts.blocks ?? null : coll === "private_messages" ? opts.dup ?? null : null,
+    });
+    return route()(makeRouteEvent({ app, auth: opts.auth === undefined ? authOf({}, { id: ME }) : opts.auth, body })) as { status: number; data: Record<string, unknown> };
+  };
+
+  it("匿名 401；空文本/缺接收方/自送 400", () => {
+    expect(call({ recipientId: PEER, text: "hi" }, { auth: null }).status).toBe(401);
+    expect(call({ recipientId: PEER, text: "  " }).status).toBe(400);
+    expect(call({ text: "hi" }).status).toBe(400);
+    expect(call({ recipientId: ME, text: "hi" }).status).toBe(400);
+  });
+
+  it("对方拉黑我 → 400 对方拒收；我拉黑对方 → 400 黑名单文案（moderation 逐字镜像）", () => {
+    const blockedByPeer = new MockRecord({ collection: "user_blocks", data: { blockerId: PEER, blockedId: ME } });
+    const r1 = call({ recipientId: PEER, text: "hi" }, { blocks: blockedByPeer });
+    expect(r1.status).toBe(400);
+    expect((r1.data as { error: string }).error).toBe("对方拒收你的私信");
+    const blockedByMe = new MockRecord({ collection: "user_blocks", data: { blockerId: ME, blockedId: PEER } });
+    const r2 = call({ recipientId: PEER, text: "hi" }, { blocks: blockedByMe });
+    expect((r2.data as { error: string }).error).toBe("你已将对方加入黑名单，移除后才能发送");
+  });
+
+  it("同 token 重发 → 200 deduped=true 回原行（不建新行）", () => {
+    const orig = new MockRecord({ id: "msg000000001", collection: "private_messages", data: { senderId: ME, recipientId: PEER, text: "hi", clientToken: "tok-1" } });
+    const app = makeApp({ findFirst: (coll) => (coll === "private_messages" ? orig : null) });
+    const r = route()(makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: "hi", clientToken: "tok-1" } })) as { status: number; data: { deduped: boolean; message: { id: string } } };
+    expect(r.status).toBe(200);
+    expect(r.data.deduped).toBe(true);
+    expect(r.data.message.id).toBe("msg000000001");
+    expect(app.saved.length).toBe(0);
+  });
+
+  it("首发送建行：senderId 盖本人 + clientToken 落库", () => {
+    const app = makeApp({ findFirst: () => null });
+    const r = route()(makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: " hi ", clientToken: "tok-2" } })) as { status: number; data: { deduped: boolean } };
+    expect(r.status).toBe(200);
+    expect(r.data.deduped).toBe(false);
+    expect(app.saved.length).toBe(1);
+    expect(app.saved[0].getString("senderId")).toBe(ME);
+    expect(app.saved[0].getString("text")).toBe("hi");
+    expect(app.saved[0].getString("clientToken")).toBe("tok-2");
   });
 });

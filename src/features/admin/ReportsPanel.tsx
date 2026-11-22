@@ -17,13 +17,13 @@
  * 「内容已删但举报仍 pending」——重试即走 "missing" 分支补记 resolved，可自愈。
  */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import { IconFlag } from "@/components/ui/Icons";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { deleteReportTarget, listAllReports, setReportStatus } from "@/lib/api";
+import { deleteReportTarget, listAllReports, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
 import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
 import type { ReportRecord, ReportStatus } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
@@ -53,36 +53,67 @@ export default function ReportsPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   /* 私信上下文抽屉目标（批次12：message 行「查看上下文」，null=关闭） */
   const [ctxMsgId, setCtxMsgId] = useState<string | null>(null);
+  /* 竞态闸：快切筛选时两个 load 在途，晚到的旧响应会覆盖新筛选结果
+     （隔离 UI 腿实锤：pending 空响应盖掉 all 的行列表）——seq 只认最后一次 */
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const my = ++loadSeq.current;
     setLoading(true);
     setError("");
     try {
-      setReports(await listAllReports(filter === "all" ? undefined : (filter as ReportStatus)));
+      const rows = await listAllReports(filter === "all" ? undefined : (filter as ReportStatus));
+      if (my !== loadSeq.current) return;
+      setReports(rows);
     } catch (err) {
+      if (my !== loadSeq.current) return;
       setError(errText(err));
       setReports(null);
     } finally {
-      setLoading(false);
+      if (my === loadSeq.current) setLoading(false);
     }
   }, [filter]);
 
   useEffect(() => { void load(); }, [load]);
 
+  /* B6 处置对话框：内部备注（审计表）与举报者可见结论分开填 */
+  const [resolving, setResolving] = useState<{ id: string; status: "resolved" | "rejected" } | null>(null);
+  const [noteInternal, setNoteInternal] = useState("");
+  const [noteResult, setNoteResult] = useState("");
+  const [auditFor, setAuditFor] = useState<string | null>(null);
+  const [auditRows, setAuditRows] = useState<ReportAuditRow[] | null>(null);
+
+  const toggleAudit = async (id: string) => {
+    if (auditFor === id) { setAuditFor(null); setAuditRows(null); return; }
+    setAuditFor(id);
+    setAuditRows(null);
+    try { setAuditRows(await listReportAudit(id)); } catch { setAuditRows([]); }
+  };
+
   const patchLocal = (id: string, status: ReportStatus) =>
     setReports((list) => list?.map((r) => (r.id === id ? { ...r, status } : r)) ?? list);
 
-  /** 仅改状态（处置 / 驳回） */
-  const mark = async (r: ReportRecord, status: "resolved" | "rejected") => {
+  /** 仅改状态（处置 / 驳回）：B6 开对话框填双备注后确认 */
+  const mark = (r: ReportRecord, status: "resolved" | "rejected") => {
+    setNoteInternal("");
+    setNoteResult("");
+    setResolving({ id: r.id, status });
+  };
+
+  const confirmResolve = async () => {
+    if (!resolving) return;
+    const { id, status } = resolving;
     const label = reportStatusMeta[status].label;
-    if (!window.confirm(`确认将这条「${reportReasonLabel(r.reason)}」举报标记为「${label}」？`)) return;
-    setBusyId(r.id);
+    setBusyId(id);
     try {
-      await setReportStatus(r.id, status);
-      patchLocal(r.id, status);
-      toast.show(`已标记为「${label}」，举报人可在「我的举报记录」查看`, "success");
+      await setReportStatus(id, status, { handleNote: noteInternal, resultNote: noteResult });
+      patchLocal(id, status);
+      setResolving(null);
+      toast.show(`已标记为「${label}」，举报人可在「我的举报记录」查看结论`, "success");
     } catch (err) {
-      toast.show(`操作失败：${errText(err)}`, "error", () => void mark(r, status));
+      const msg = errText(err);
+      // 冲突（另一管理员先处理）：提示最新结果并重拉，不重试旧动作
+      toast.show(msg.includes("已被处理") ? msg : `操作失败：${msg}`, "error", () => void load());
     } finally {
       setBusyId(null);
     }
@@ -154,12 +185,37 @@ export default function ReportsPanel() {
                     补充说明：{r.detail}
                   </p>
                 ) : null}
+                {r.status !== "pending" ? (
+                  <p className="lm-meta" style={{ margin: 0 }}>
+                    处置人 {r.handlerId || "—"} · {r.resolvedAt ? timeAgo(r.resolvedAt) : "—"}
+                    {r.resultNote ? ` · 给举报者的结论：${r.resultNote}` : ""}
+                  </p>
+                ) : null}
+                {auditFor === r.id ? (
+                  <div className="lm-col" style={{ gap: 4 }}>
+                    {auditRows === null ? (
+                      <p className="lm-meta" style={{ margin: 0 }}>审计痕读取中…</p>
+                    ) : auditRows.length === 0 ? (
+                      <p className="lm-meta" style={{ margin: 0 }}>无审计痕（旧数据或落痕失败）。</p>
+                    ) : (
+                      auditRows.map((ar) => (
+                        <p key={ar.id} className="lm-meta" style={{ margin: 0 }}>
+                          [{ar.action}] {ar.created ? timeAgo(ar.created) : ""} 处置人 {ar.handlerId || "—"} · 前态 {ar.beforeState || "—"} → 后态 {ar.afterState || "—"}
+                          {ar.handleNote ? ` · 内部备注：${ar.handleNote}` : ""}
+                        </p>
+                      ))
+                    )}
+                  </div>
+                ) : null}
 
                 <div className="lm-row lm-row--between" style={{ gap: 8, flexWrap: "wrap" }}>
                   <span className="lm-meta">{timeAgo(r.created)}</span>
                   <span className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     {/* 查看现场仅 postId 非空渲染（批次12：message 举报无所属帖，
                         且私信无公开现场可看——上下文经服务端审计闸门走抽屉） */}
+                    <Button size="sm" variant="soft" disabled={busyId !== null} onClick={() => void toggleAudit(r.id)}>
+                      {auditFor === r.id ? "收起审计" : "审计痕"}
+                    </Button>
                     {r.postId ? (
                       <Link href={`/posts/${r.postId}`} className="lm-btn lm-btn--soft lm-btn--sm">
                         查看现场
@@ -224,6 +280,33 @@ export default function ReportsPanel() {
         messageId={ctxMsgId ?? ""}
         onClose={() => setCtxMsgId(null)}
       />
+      {resolving ? (
+        <div className="lm-card lm-card--pad lm-col" style={{ gap: 8 }}>
+          <p className="lm-card__title" style={{ margin: 0 }}>
+            确认{reportStatusMeta[resolving.status].label}（内部备注与举报者结论分开）
+          </p>
+          <textarea
+            className="lm-input"
+            rows={2}
+            placeholder="内部处置备注（仅管理员可见，进审计表）"
+            value={noteInternal}
+            onChange={(e) => setNoteInternal(e.target.value)}
+          />
+          <textarea
+            className="lm-input"
+            rows={2}
+            placeholder="给举报者的结论（我的举报记录可见；留空则只显状态）"
+            value={noteResult}
+            onChange={(e) => setNoteResult(e.target.value)}
+          />
+          <div className="lm-row" style={{ gap: 8 }}>
+            <Button size="sm" variant="primary" loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
+              确认{reportStatusMeta[resolving.status].label}
+            </Button>
+            <Button size="sm" variant="soft" onClick={() => setResolving(null)}>取消</Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

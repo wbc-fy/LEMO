@@ -7,7 +7,7 @@
  * 读规则公开（匿名可 list）；写仅超管（CMS 内容由种子/管理端维护），前端零写入。
  */
 import { findOrgBySlug, mockOrgs } from "../mock";
-import { pb } from "../pocketbase";
+import { pb, sessionUserId } from "../pocketbase";
 import { orgSchema, parseRow, parseRows } from "../schemas";
 import type { Organization } from "../types";
 import { demoLocal, listRows, mergeById, mockReturn, q, remoteBoot, result, rk, withId } from "./core";
@@ -52,4 +52,33 @@ export async function getOrgBySlug(slug: string): Promise<Organization | undefin
     if (!demoLocal()) return undefined;
   }
   return mockReturn(findOrgBySlug(slug)); // 离线回落 / 本地演示
+}
+
+/* ---------- B6 人工认领（M3）：用户申请 → 管理员核验（org_claims + 钩子联动 orgs） ---------- */
+
+/** 我对某组织的认领申请（最新一条）；无 = null */
+export async function getMyOrgClaim(orgId: string): Promise<{ id: string; status: string } | null> {
+  const me = sessionUserId();
+  if (!me || !(await remoteBoot())) return null;
+  try {
+    const rows = await listRows("org_claims", `orgId=${q(orgId)} && userId=${q(me)}`, "-created");
+    const r = rows[0];
+    return r ? { id: String(r.id), status: String(r.status ?? "pending") } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 提交认领申请（登录本人；同组织同人 pending 去重由钩子 400） */
+export async function submitOrgClaim(orgId: string, note: string): Promise<{ ok: boolean; error?: string }> {
+  const me = sessionUserId();
+  if (!me) return { ok: false, error: "请先登录后再申请认领" };
+  if (!(await remoteBoot())) return { ok: false, error: "离线模式无法提交认领申请" };
+  try {
+    await pb().collection("org_claims").create({ orgId, userId: me, note: note.slice(0, 200), status: "pending" });
+    return { ok: true };
+  } catch (err) {
+    const msg = (err as { response?: { message?: string } })?.response?.message ?? (err as { message?: string })?.message ?? "";
+    return { ok: false, error: msg.includes("认领申请") ? msg : "提交失败，请稍后重试" };
+  }
 }

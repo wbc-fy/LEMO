@@ -38,12 +38,13 @@ function evFor(body: Record<string, unknown>, opts: { app?: ReturnType<typeof ma
   return makeRouteEvent({ app: opts.app ?? makeApp(), auth: opts.auth, body, query: opts.query, realIP: opts.realIP ?? "203.0.113.9" });
 }
 
-describe("注册面：events.pb.js 两路由 + 一 cron", () => {
+describe("注册面：events.pb.js 三路由 + 一 cron", () => {
   it("routerAdd 路径全仓唯一形态、cron 与 counters/lifecycle 错峰", () => {
     const h = loadHook(f);
     expect(h.routes.map((r) => [r.method, r.path])).toEqual([
       ["POST", "/api/lemo/mod-events"],
       ["GET", "/api/lemo/mod-magnitude"],
+      ["POST", "/api/lemo/mod-stats"],
     ]);
     expect(h.crons.map((c) => [c.name, c.expr])).toEqual([["mod_event_seen_clean", "23 3 * * *"]]);
   });
@@ -173,5 +174,73 @@ describe("GET /api/lemo/mod-magnitude：D3 量级桶", () => {
     expect(mag(99).download).toBe("10+");
     expect(mag(100).download).toBe("100+");
     expect(mag(1000).download).toBe("1000+");
+  });
+});
+
+describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
+  const day = (partId: string, kind: string, dayKey: string, persons: number, total: number, authorId = ME) =>
+    new MockRecord({ collection: "mod_event_days", data: { partId, kind, dayKey, persons, total, authorId } });
+  const rows = [
+    day("mp1", "jump", "2026-11-01", 2, 5),
+    day("mp1", "jump", "2026-11-02", 3, 4),
+    day("mp2", "download", "2026-11-02", 1, 1),
+    day("mp1", "experience", "2026-11-02", 2, 2),
+  ];
+  const app = () =>
+    makeApp({
+      byFilter: (coll, filter, sort, limit, offset, params) => {
+        if (coll !== "mod_event_days") return [];
+        let out = rows.filter((r) => r.getString("authorId") === (params as Record<string, string>).a);
+        const f = (params as Record<string, string>).f;
+        const t = (params as Record<string, string>).t;
+        const p = (params as Record<string, string>).p;
+        if (f) out = out.filter((r) => r.getString("dayKey") >= f);
+        if (t) out = out.filter((r) => r.getString("dayKey") <= t);
+        if (p) out = out.filter((r) => r.getString("partId") === p);
+        if (sort === "dayKey" && limit === 1) return out.slice(0, 1);
+        return out;
+      },
+      byId: (coll, id) =>
+        coll === "users"
+          ? new MockRecord({ id, collection: "users", data: { isAdmin: id === "adm0000000001" } })
+          : coll === "mod_parts"
+            ? new MockRecord({ id, collection: "mod_parts", data: { title: "件" + id } })
+            : null,
+    });
+  const call = (body: Record<string, unknown>, auth: MockRecord | null) =>
+    route("POST", "/api/lemo/mod-stats").fn(makeRouteEvent({ app: app(), auth, body })) as { status: number; data: Record<string, unknown> };
+
+  it("匿名 401", () => {
+    expect(call({}, null).status).toBe(401);
+  });
+
+  it("本人读自己：跨日 persons 求和=累计日人次，total 求和=次数", () => {
+    const r = call({}, authOf({}, { id: ME }));
+    expect(r.status).toBe(200);
+    const kinds = r.data.kinds as Record<string, { persons: number; total: number }>;
+    expect(kinds.jump).toEqual({ persons: 5, total: 9 });
+    expect(kinds.download).toEqual({ persons: 1, total: 1 });
+    expect(kinds.experience).toEqual({ persons: 2, total: 2 });
+    expect(r.data.earliestDay).toBe("2026-11-01");
+  });
+
+  it("普通用户代读他人 403", () => {
+    expect(call({ authorId: "oth0000000001" }, authOf({}, { id: ME })).status).toBe(403);
+  });
+
+  it("isAdmin 可代读；区间闭区间过滤生效", () => {
+    const r = call({ authorId: ME, from: "2026-11-02", to: "2026-11-02" }, authOf({}, { id: "adm0000000001" }));
+    expect(r.status).toBe(200);
+    const kinds = r.data.kinds as Record<string, { persons: number; total: number }>;
+    expect(kinds.jump).toEqual({ persons: 3, total: 4 });
+    expect((r.data.parts as unknown[]).length).toBe(2);
+  });
+
+  it("partId 过滤 + 坏日期 400 + 起晚于止 400", () => {
+    const r = call({ partId: "mp2" }, authOf({}, { id: ME }));
+    expect((r.data.kinds as Record<string, { persons: number }>).download.persons).toBe(1);
+    expect((r.data.parts as Array<{ partId: string }>).map((x) => x.partId)).toEqual(["mp2"]);
+    expect(call({ from: "2026/11/01" }, authOf({}, { id: ME })).status).toBe(400);
+    expect(call({ from: "2026-11-03", to: "2026-11-01" }, authOf({}, { id: ME })).status).toBe(400);
   });
 });

@@ -28,10 +28,12 @@ import {
   parseRows,
   reportSchema,
   sensitiveWordSchema,
+  shopSchema,
 } from "../schemas";
 import type {
   Announcement,
   BanDuration,
+  DesignerShop,
   MessageContext,
   PostStatus,
   PrivateMessage,
@@ -210,10 +212,84 @@ export async function listAllReports(status?: ReportStatus): Promise<ReportRecor
   return parseRows(reportSchema, rows);
 }
 
-/** 流转举报处置状态（pending → resolved/rejected）；update 规则 = ADMIN（P7a 实证） */
-export async function setReportStatus(id: string, status: ReportStatus): Promise<void> {
+/** 流转举报处置状态（pending → resolved/rejected）；update 规则 = ADMIN（P7a 实证）。
+ *  B6：notes.handleNote 进内部审计表（钩子落痕），notes.resultNote 是举报者可见结论；
+ *  冲突（已被另一管理员处理）钩子 400，调用侧 toast 文案+重拉。 */
+export async function setReportStatus(
+  id: string,
+  status: ReportStatus,
+  notes?: { handleNote?: string; resultNote?: string }
+): Promise<void> {
   await requireRemote();
-  await pb().collection("reports").update(id, { status }, { requestKey: rk() });
+  await pb().collection("reports").update(
+    id,
+    { status, handleNote: notes?.handleNote ?? "", resultNote: notes?.resultNote ?? "" },
+    { requestKey: rk() }
+  );
+}
+
+/** B6 内部审计痕（仅管理员可读：report_audit 规则 isAdmin）：filed + 处置行 */
+export interface ReportAuditRow {
+  id: string;
+  reportId: string;
+  handlerId: string;
+  handleNote: string;
+  beforeState: string;
+  afterState: string;
+  action: string;
+  created?: string;
+}
+export async function listReportAudit(reportId: string): Promise<ReportAuditRow[]> {
+  await requireRemote();
+  const rows = await listRows("report_audit", `reportId=${q(reportId)}`, "created");
+  return rows.map((r) => ({
+    id: String(r.id ?? ""),
+    reportId: String(r.reportId ?? ""),
+    handlerId: String(r.handlerId ?? ""),
+    handleNote: String(r.handleNote ?? ""),
+    beforeState: String(r.beforeState ?? ""),
+    afterState: String(r.afterState ?? ""),
+    action: String(r.action ?? ""),
+    created: typeof r.created === "string" ? r.created : undefined,
+  }));
+}
+
+/** B6 店铺外链治理：全量列表 + 失效停用/恢复（update 规则 isAdmin||本人） */
+export async function listAllShops(): Promise<DesignerShop[]> {
+  await requireRemote();
+  return parseRows(shopSchema, await listRows("shops", "", "created"));
+}
+export async function setShopStatus(id: string, status: "active" | "disabled"): Promise<void> {
+  await requireRemote();
+  await pb().collection("shops").update(id, { status }, { requestKey: rk() });
+}
+
+/** B6 组织认领核验（M3 人工认领）：申请列表 + 批准/驳回（联动 orgs 由钩子做） */
+export interface OrgClaimRow {
+  id: string;
+  orgId: string;
+  userId: string;
+  note: string;
+  status: "pending" | "approved" | "rejected";
+  handleNote: string;
+  created?: string;
+}
+export async function listOrgClaims(status?: "pending" | "approved" | "rejected"): Promise<OrgClaimRow[]> {
+  await requireRemote();
+  const rows = await listRows("org_claims", status ? `status=${q(status)}` : "", "-created");
+  return rows.map((r) => ({
+    id: String(r.id ?? ""),
+    orgId: String(r.orgId ?? ""),
+    userId: String(r.userId ?? ""),
+    note: String(r.note ?? ""),
+    status: (r.status as OrgClaimRow["status"]) ?? "pending",
+    handleNote: String(r.handleNote ?? ""),
+    created: typeof r.created === "string" ? r.created : undefined,
+  }));
+}
+export async function setOrgClaimStatus(id: string, status: "approved" | "rejected", handleNote?: string): Promise<void> {
+  await requireRemote();
+  await pb().collection("org_claims").update(id, { status, handleNote: handleNote ?? "" }, { requestKey: rk() });
 }
 
 /**
@@ -632,4 +708,24 @@ export async function getActiveAnnouncement(): Promise<Announcement | null> {
   } catch {
     return null; // 无置顶公告（404）/ 网络异常 → 不显横幅
   }
+}
+
+/** B7 运维观测痕（ops_snapshots，仅管理员）：observe/drill/cdn 三类，新在前 */
+export interface OpsSnapshotRow {
+  id: string;
+  kind: "observe" | "drill" | "cdn";
+  sha: string;
+  payload: Record<string, unknown>;
+  created?: string;
+}
+export async function listOpsSnapshots(limit = 20): Promise<OpsSnapshotRow[]> {
+  await requireRemote();
+  const rows = await listRows("ops_snapshots", "", "-created");
+  return rows.slice(0, limit).map((r) => ({
+    id: String(r.id ?? ""),
+    kind: (r.kind as OpsSnapshotRow["kind"]) ?? "observe",
+    sha: String(r.sha ?? ""),
+    payload: (r.payload as Record<string, unknown>) ?? {},
+    created: typeof r.created === "string" ? r.created : undefined,
+  }));
 }

@@ -81,7 +81,7 @@ export function ModPartShops({ partId, shops }: { partId: string; shops: Designe
   return (
     <>
       <div>
-        {shops.map((s, i) => (
+        {shops.filter((s) => s.status !== "disabled").map((s, i) => (
           <div key={s.id}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
             <a

@@ -211,6 +211,8 @@ export const storageKeys = {
   likedPosts: "lemo.posts.liked",
   /** 帖子收藏记录（我的收藏） */
   favoritedPosts: "lemo.posts.favorited",
+  /** B5：写穿失败/离线期的互动待确认账（启动对账时 remote ∪ pending 为准） */
+  interactionPending: "lemo.interactions.pending",
   /** 本机发布的帖子（演示闭环：发布后首页客户端合并展示） */
   localPosts: "lemo.posts.local",
   /** 从未写穿服务器的本机帖 id（publishPost 的 mode="local" 回落路径登记）：

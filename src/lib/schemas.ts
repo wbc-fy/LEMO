@@ -144,6 +144,8 @@ export const orgSchema = z.object({
   intro: z.string().default(""),
   cover: coverDef,
   announcements: json(z.array(z.object({ title: z.string(), date: z.string() }))).optional(),
+  claimStatus: z.enum(["none", "pending", "claimed", "rejected"]).optional().catch("none"),
+  claimedBy: textOpt,
 });
 
 /**
@@ -238,6 +240,8 @@ export const shopSchema = z.object({
   platform: z.enum(["xianyu", "taobao", "wechat", "other"]),
   url: z.string(),
   label: textOpt,
+  // B6 失效标记：缺值/脏值兜 active（旧行无列时不停用真店铺）
+  status: z.enum(["active", "disabled"]).catch("active"),
 });
 
 /* ---------- 关注关系（批次4，纯服务端实体） ---------- */
@@ -273,6 +277,10 @@ export const reportSchema = z.object({
   reporterId: z.string(),
   status: z.enum(["pending", "resolved", "rejected"]),
   created: textOpt,
+  // B6：举报者可见结论 + 处置人/时间（内部证据在 report_audit 表，不进本 schema）
+  resultNote: textOpt,
+  handlerId: textOpt,
+  resolvedAt: textOpt,
 });
 
 /* ---------- 私信与拉黑（批次12，纯服务端实体） ---------- */

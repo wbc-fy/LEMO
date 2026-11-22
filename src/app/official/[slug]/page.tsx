@@ -10,6 +10,7 @@ import SectionHeader from "@/components/ui/SectionHeader";
 import { IconFileText, IconMegaphone } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import OrgHeader from "@/features/official/OrgHeader";
+import ClaimButton from "@/features/official/ClaimButton";
 import PostItem from "@/features/feed/PostItem";
 import { getOrgBySlug, getPostsByAuthor } from "@/lib/api";
 
@@ -35,6 +36,9 @@ export default async function OfficialPage({ params }: Props) {
       <TopBar title="官方主页" showBack />
       <div className="lm-page lm-col" style={{ gap: 20 }}>
         <OrgHeader org={org} />
+        <div className="lm-row" style={{ gap: 8, alignItems: "center" }}>
+          <ClaimButton orgId={org.id} claimedBy={org.claimedBy} />
+        </div>
 
         {/* 新品发布 / 公告 */}
         <section>

@@ -126,7 +126,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const finish = () => {
     onSuccess();
-    router.push("/me");
+    router.push(safeReturn());
   };
 
   const onSubmit = handleSubmit(async (data) => {
@@ -244,7 +244,7 @@ function RegisterForm({
         });
         toast.show("注册成功，欢迎加入乐模！", "success");
         onSuccess();
-        router.push("/me");
+        router.push(safeReturn());
       } catch (err) {
         setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
       }
@@ -312,6 +312,13 @@ function RegisterForm({
       </p>
     </form>
   );
+}
+
+/* B3 收口：登录/注册成功回原站内任务（?returnTo= 只收本站相对路径，防开放重定向） */
+function safeReturn(): string {
+  if (typeof window === "undefined") return "/me";
+  const p = new URLSearchParams(window.location.search).get("returnTo") || "";
+  return p.startsWith("/") && !p.startsWith("//") && !p.includes(":") ? p : "/me";
 }
 
 export default function LoginPage() {

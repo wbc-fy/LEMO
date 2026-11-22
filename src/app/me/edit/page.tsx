@@ -121,10 +121,22 @@ export default function ProfileEditPage() {
         avatarStyle: preset, // 真图轨也随行提交：图裂/删图后的兜底渐变
         clearAvatar,
       });
-      if (avatarFile) await uploadUserAvatar(avatarFile);
-      toast.show("资料已保存", "success");
+      /* B3 部分成功语义：文字已落库后头像失败 → 明确告知哪部分生效，留在本页可单重试头像 */
+      let avatarFailed = false;
+      if (avatarFile) {
+        try {
+          await uploadUserAvatar(avatarFile);
+        } catch {
+          avatarFailed = true;
+        }
+      }
+      if (avatarFailed) {
+        toast.show("文字资料已保存，但头像上传失败——可重选头像再保存一次", "error");
+      } else {
+        toast.show("资料已保存", "success");
+      }
       await refresh(); // useAuth 重载兜底（API 层已 authRefresh，顶栏/「我」页即时反映）
-      router.push("/me");
+      if (!avatarFailed) router.push("/me");
     } catch (err) {
       // 敏感词 400 / 网络错误原样可见（ClientResponseError.message = 服务端中文消息）
       toast.show(err instanceof Error ? err.message : "保存失败，请稍后重试", "error");

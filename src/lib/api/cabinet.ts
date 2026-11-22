@@ -50,6 +50,16 @@ import {
 } from "./core";
 import type { PhotoEdit, Row } from "./core";
 
+/** B5 版本冲突判定：钩子 400 + 中文文案（statusCode 分档教义同 pbErrorText） */
+function isVersionConflict(err: unknown): boolean {
+  const st = (err as { status?: number })?.status;
+  const msg =
+    (err as { response?: { message?: string } })?.response?.message ??
+    (err as { message?: string })?.message ??
+    "";
+  return st === 400 && msg.includes("别的设备");
+}
+
 /** 广场"精选收藏集"横向栏：仅公开收藏集（远程公开集；mock 内容集仅离线/本地演示垫底，批次8） */
 export async function getFeaturedSets(): Promise<CollectionSet[]> {
   const remote = await remoteBoot();
@@ -238,7 +248,7 @@ export async function saveVirtualPhotos(
       return null; // 提升失败（弱网等）：不改本地，UI 提示重试
     }
   }
-  const updated = await applyPhotoEdit("virtual_collectibles", row.id, edit);
+  const updated = await applyPhotoEdit("virtual_collectibles", row.id, edit, "photo", String(row.updated ?? "") || undefined);
   if (!updated) return null;
   const photos = derivePhotoList(updated);
   const chosen =
@@ -363,12 +373,17 @@ export async function saveOwnedModel(
   const remote = await remoteBoot();
   let remoteOk = false;
   let rowId = "";
+  let baseUpdated = "";
   if (remote) {
     try {
       const existing = await rowByLegacyId("owned_models", stamped.id);
       if (existing) {
-        await pb().collection("owned_models").update(existing.id, serializeOwnedModel(stamped));
+        const updRow = await pb().collection("owned_models").update<Row>(existing.id, serializeOwnedModel(stamped), {
+          query: { expectedUpdatedAt: String(existing.updated ?? "") },
+          requestKey: rk(),
+        });
         rowId = existing.id;
+        baseUpdated = String(updRow.updated ?? "");
       } else {
         const created = await pb()
           .collection("owned_models")
@@ -376,11 +391,14 @@ export async function saveOwnedModel(
         rowId = created.id;
       }
       remoteOk = true;
-    } catch { remoteOk = false; }
+    } catch (err) {
+      if (isVersionConflict(err)) throw new Error("这件藏品已在别的设备保存过，请刷新获取最新内容再编辑");
+      remoteOk = false;
+    }
   }
   let saved = stamped;
   if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
-    const updated = await applyPhotoEdit("owned_models", rowId, edit);
+    const updated = await applyPhotoEdit("owned_models", rowId, edit, "photo", baseUpdated || undefined);
     if (updated) {
       const photos = derivePhotoList(updated);
       // 选中键推导：coverIndex 显式指定（有新增图时必传——重传会重命名 kept 文件）；
@@ -499,10 +517,17 @@ export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boole
   if (remote) {
     try {
       const existing = await rowByLegacyId("collection_sets", set.id);
-      if (existing) await pb().collection("collection_sets").update(existing.id, serializeSet(set));
-      else await pb().collection("collection_sets").create(serializeSet(set));
+      if (existing) {
+        await pb().collection("collection_sets").update(existing.id, serializeSet(set), {
+          query: { expectedUpdatedAt: String(existing.updated ?? "") },
+          requestKey: rk(),
+        });
+      } else await pb().collection("collection_sets").create(serializeSet(set));
       remoteOk = true;
-    } catch { remoteOk = false; }
+    } catch (err) {
+      if (isVersionConflict(err)) throw new Error("这个收藏集已在别的设备保存过，请刷新获取最新内容再编辑");
+      remoteOk = false;
+    }
   }
   if (!remoteOk && !localOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
   return { ok: true };

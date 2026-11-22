@@ -142,6 +142,90 @@ routerAdd("GET", "/api/lemo/mod-magnitude", (e) => {
   }
 });
 
+/* ============================================================
+ * B4（ROADMAP 批 3）：设计师统计服务端汇总。
+ * 口径（11-23 定，标可推翻）：自然日 = **UTC**（dayKey 自 ISO 串切片，历史数据
+ *   不劈裂）；persons = 当日去重人次，跨日求和 = **累计日人次**（看板须标注）；
+ *   total = 总次数。范围按 dayKey 字符串闭区间（YYYY-MM-DD 字典序=时间序）。
+ * 权限：本人恒只读自己；isAdmin/超管可代读他人（治理面）。规则层同口径双保险。
+ * 诚实性：earliestDay = 该作者全局最早事件日（不受 range 限制），供看板标
+ *   「统计自 X 起，更早未采集」——不把未采集的历史当零活跃。
+ * 有界：单查询 limit 5000 行（作者× kinds × 日 量级远低于此；超了截断并在
+ *   truncated 标出，看板提示口径受限）。
+ * ============================================================ */
+routerAdd("POST", "/api/lemo/mod-stats", (e) => {
+  try {
+    const auth = e.auth;
+    if (!auth) return e.json(401, { ok: false, error: "需要登录" });
+    const body = e.requestInfo().body || {};
+    let authorId = auth.id;
+    if (!auth.isSuperuser()) {
+      let me = null;
+      try { me = e.app.findRecordById("users", auth.id); } catch (err) { me = null; }
+      const isAdmin = me ? me.getBool("isAdmin") : false;
+      const want = String(body.authorId || "");
+      if (want && want !== auth.id && !isAdmin) return e.json(403, { ok: false, error: "只能读自己的明细" });
+      if (want && isAdmin) authorId = want;
+    } else if (body.authorId) {
+      authorId = String(body.authorId);
+    }
+    const from = String(body.from || "");
+    const to = String(body.to || "");
+    const partId = String(body.partId || "");
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    if ((from && !DAY.test(from)) || (to && !DAY.test(to))) return e.json(400, { ok: false, error: "日期须为 YYYY-MM-DD" });
+    if (from && to && from > to) return e.json(400, { ok: false, error: "起始日不能晚于结束日" });
+    const clauses = ["authorId = {:a}"];
+    const params = { a: authorId };
+    if (from) { clauses.push("dayKey >= {:f}"); params.f = from; }
+    if (to) { clauses.push("dayKey <= {:t}"); params.t = to; }
+    if (partId) { clauses.push("partId = {:p}"); params.p = partId; }
+    const rows = e.app.findRecordsByFilter("mod_event_days", clauses.join(" && "), "dayKey", 5000, 0, params);
+    const kinds = {
+      jump: { persons: 0, total: 0 },
+      download: { persons: 0, total: 0 },
+      experience_open: { persons: 0, total: 0 },
+      experience: { persons: 0, total: 0 },
+    };
+    const byPart = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const k = r.getString("kind");
+      if (!kinds[k]) continue;
+      const persons = r.getInt("persons");
+      const total = r.getInt("total");
+      kinds[k].persons += persons;
+      kinds[k].total += total;
+      const pid = r.getString("partId");
+      let v = byPart.get(pid);
+      if (!v) {
+        v = { jumpPersons: 0, jumpTotal: 0, dlPersons: 0, dlTotal: 0, expOpenPersons: 0, expDonePersons: 0 };
+        byPart.set(pid, v);
+      }
+      if (k === "jump") { v.jumpPersons += persons; v.jumpTotal += total; }
+      else if (k === "download") { v.dlPersons += persons; v.dlTotal += total; }
+      else if (k === "experience_open") { v.expOpenPersons += persons; }
+      else if (k === "experience") { v.expDonePersons += persons; }
+    }
+    let earliestDay = "";
+    try {
+      const first = e.app.findRecordsByFilter("mod_event_days", "authorId = {:a}", "dayKey", 1, 0, { a: authorId });
+      earliestDay = first.length && first[0] ? first[0].getString("dayKey") : "";
+    } catch (err) { /* 查败 = 空串，看板不标起始日 */ }
+    const parts = [];
+    byPart.forEach((v, pid) => {
+      let title = "（已删作品）";
+      try { title = e.app.findRecordById("mod_parts", pid).getString("title") || title; } catch (err) { /* 已删回落 */ }
+      parts.push({ partId: pid, title: title, jumpPersons: v.jumpPersons, jumpTotal: v.jumpTotal, dlPersons: v.dlPersons, dlTotal: v.dlTotal, expOpenPersons: v.expOpenPersons, expDonePersons: v.expDonePersons });
+    });
+    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: rows.length >= 5000, kinds: kinds, parts: parts });
+  } catch (err) {
+    console.log("[events] mod-stats 路由异常: " + err);
+    return e.json(500, { ok: false, error: "汇总失败，请稍后重试" });
+  }
+});
+
 /* 每日 03:23 清 2 天前的去重账本——去重只需当日+昨日窗口（D2 的 24h），
    人次/次数在 days 表永久留，清 seen 不丢历史。limit 5000 有界，超了明天继续。 */
 cronAdd("mod_event_seen_clean", "23 3 * * *", () => {

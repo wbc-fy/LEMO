@@ -91,7 +91,7 @@ export class MockRecord {
     return false;
   }
   publicExport(): Record<string, unknown> {
-    return { ...this.data };
+    return { id: this.id, ...this.data };
   }
 }
 
@@ -238,6 +238,9 @@ export interface RecordEventOptions {
   record?: MockRecord | null;
   auth?: MockRecord | null;
   app: AppMock;
+  /** B5：update 钩子读 requestInfo().body/query（版本基线 expectedUpdatedAt） */
+  body?: Record<string, unknown>;
+  query?: Record<string, string>;
 }
 
 /** record 钩子事件；返回 nextCount 读取器（铁律④断言物） */
@@ -252,6 +255,7 @@ export function makeRecordEvent(opts: RecordEventOptions): {
     collection: opts.collection ? { name: opts.collection } : undefined,
     auth: opts.auth ?? undefined,
     app: opts.app,
+    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: {} }),
     next: () => {
       next++;
     },

@@ -39,6 +39,7 @@ import {
   hideMessage,
   markMessagesRead,
   sendMessage,
+  newMessageToken,
   subscribeMessages,
   unblockUser,
 } from "@/lib/api";
@@ -65,6 +66,10 @@ export default function ChatPane({ userId }: { userId: string }) {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(false);
+  /* B5：重发复用同 token（超时重发/失败重试只产生一条）；成功一次才换新 */
+  const pendingTokenRef = useRef("");
+  /* B5：首屏最后一行 = 重连补拉游标初值（load 完成后重订阅带上） */
+  const [cursor0, setCursor0] = useState<{ created: string; id: string } | null>(null);
 
   /* 首屏：对端资料 + 第一页消息 + 我的拉黑态（三查并行）→ 置已读 */
   useEffect(() => {
@@ -80,7 +85,10 @@ export default function ChatPane({ userId }: { userId: string }) {
       .then(([p, res, blk]) => {
         if (!alive) return;
         setPeer(p);
-        setItems([...res.items].reverse());
+        const chrono = [...res.items].reverse();
+        setItems(chrono);
+        const last = chrono[chrono.length - 1];
+        setCursor0(last ? { created: last.created, id: last.id } : null);
         setHasMore(res.hasMore);
         setBlocked(blk);
         // 加速道：进页即把「我收到的」未读全部置位（失败静默，权威道在 Badge 重挂载）
@@ -113,7 +121,7 @@ export default function ChatPane({ userId }: { userId: string }) {
       } else {
         setItems((prev) => prev?.filter((m) => m.id !== evt.id) ?? prev);
       }
-    }).then((fn) => {
+    }, cursor0 ?? undefined).then((fn) => {
       if (active) unsub = fn;
       else fn();
     });
@@ -121,7 +129,7 @@ export default function ChatPane({ userId }: { userId: string }) {
       active = false;
       if (unsub) unsub();
     };
-  }, [uid, userId, isSelf]);
+  }, [uid, userId, isSelf, cursor0]);
 
   /* items 变化后按需滚底（发送强制 / 收信仅贴底跟随） */
   useEffect(() => {
@@ -158,7 +166,9 @@ export default function ChatPane({ userId }: { userId: string }) {
   const handleSend = useCallback(
     async (text: string): Promise<string | null> => {
       try {
-        const row = await sendMessage(userId, text);
+        if (!pendingTokenRef.current) pendingTokenRef.current = newMessageToken();
+        const row = await sendMessage(userId, text, pendingTokenRef.current);
+        pendingTokenRef.current = ""; // 成功落地：下一条消息换新 token
         autoScrollRef.current = true; // 自己发的强制滚底
         setItems((prev) => (prev?.some((m) => m.id === row.id) ? prev : [...(prev ?? []), row]));
         return null;

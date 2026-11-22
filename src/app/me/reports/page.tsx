@@ -89,6 +89,12 @@ export default function MyReportsPage() {
                         {r.created ? `${timeAgo(r.created)} · ` : ""}
                         {r.detail?.trim() ? r.detail.trim() : "未填写补充说明"}
                       </span>
+                      {r.status !== "pending" ? (
+                        <span className="lm-meta" style={{ display: "block", fontSize: 12 }}>
+                          处理结论：{r.resultNote?.trim() || "见状态标签"}
+                          {r.resolvedAt ? ` · ${timeAgo(r.resolvedAt)}` : ""}
+                        </span>
+                      ) : null}
                     </span>
                   </>
                 );

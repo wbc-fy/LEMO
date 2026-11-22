@@ -29,6 +29,9 @@ import { checkAdmin } from "@/lib/api";
 import { sessionUserId } from "@/lib/pocketbase";
 import AnnouncementsPanel from "./AnnouncementsPanel";
 import JobsPanel from "./JobsPanel";
+import OpsPanel from "./OpsPanel";
+import OrgsPanel from "./OrgsPanel";
+import ShopsPanel from "./ShopsPanel";
 import OverviewPanel from "./OverviewPanel";
 import PatrolPanel from "./PatrolPanel";
 import RecyclePanel from "./RecyclePanel";
@@ -36,7 +39,7 @@ import ReportsPanel from "./ReportsPanel";
 import UsersPanel from "./UsersPanel";
 import WordsPanel from "./WordsPanel";
 
-/** 八页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
+/** 十一页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
  *  巡查管线上内容（只 published），处置管已下线内容（回收站/待审），动作可逆性不同；
  *  加工队列跟用户管理（B2 运营显式重试口） */
 const ADMIN_TABS = [
@@ -45,6 +48,9 @@ const ADMIN_TABS = [
   { key: "words", label: "敏感词" },
   { key: "users", label: "用户管理" },
   { key: "jobs", label: "加工队列" },
+  { key: "shops", label: "店铺外链" },
+  { key: "orgs", label: "组织认领" },
+  { key: "ops", label: "运维观测" },
   { key: "patrol", label: "内容巡查" },
   { key: "recycle", label: "稿件处置" },
   { key: "announcements", label: "公告" },
@@ -117,13 +123,16 @@ export default function AdminLoader() {
     );
   }
 
-  /* ---- 管理员态：八页签（visited 挂载门，见头注释） ---- */
+  /* ---- 管理员态：十一页签（visited 挂载门，见头注释） ---- */
   const panels: Record<string, ReactNode> = {
     overview: visited.has("overview") ? <OverviewPanel /> : null,
     reports: visited.has("reports") ? <ReportsPanel /> : null,
     words: visited.has("words") ? <WordsPanel /> : null,
     users: visited.has("users") ? <UsersPanel /> : null,
     jobs: visited.has("jobs") ? <JobsPanel /> : null,
+    shops: visited.has("shops") ? <ShopsPanel /> : null,
+    orgs: visited.has("orgs") ? <OrgsPanel /> : null,
+    ops: visited.has("ops") ? <OpsPanel /> : null,
     patrol: visited.has("patrol") ? <PatrolPanel /> : null,
     recycle: visited.has("recycle") ? <RecyclePanel /> : null,
     announcements: visited.has("announcements") ? <AnnouncementsPanel /> : null,

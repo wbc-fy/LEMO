@@ -44,7 +44,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   if (!part) notFound();
   const [kits, authorShops, instances] = await Promise.all([
     getKits(),
-    listShopsByOwner(part.authorId),
+    listShopsByOwner(part.authorId).then((ss) => ss.filter((x) => x.status !== "disabled")),
     getModPartInstances(part.id),
   ]);
 

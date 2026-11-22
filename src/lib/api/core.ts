@@ -296,7 +296,8 @@ async function applyPhotoEdit(
   collection: string,
   recordId: string,
   edit: PhotoEdit,
-  fieldKey = "photo"
+  fieldKey = "photo",
+  baseUpdated?: string
 ): Promise<Row | null> {
   if (!edit.add.length && !edit.remove.length) return null;
   try {
@@ -318,7 +319,11 @@ async function applyPhotoEdit(
     } else {
       for (const name of edit.remove) fd.append(`${fieldKey}-`, name);
     }
-    return await pb().collection(collection).update<Row>(recordId, fd, { requestKey: rk() });
+    return await pb().collection(collection).update<Row>(recordId, fd, {
+      requestKey: rk(),
+      // B5 版本基线走 query（multipart body 不经 JSON  bind，query 恒可达钩子）
+      query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : undefined,
+    });
   } catch {
     return null;
   }
@@ -683,11 +688,27 @@ export async function upsertSession(state: BuildSessionState): Promise<void> {
   }
 }
 
+/** B5 待确认账：写穿失败/离线的 toggle 登记在此，启动对账 remote ∪ pending 为准，
+ *  其余本地条目以账号真值覆盖（跨设备取消收藏后各入口一致的落点）。 */
+interface PendingInteractions { like: string[]; fav: string[] }
+function readPending(): PendingInteractions {
+  const p = storageGet<PendingInteractions>(storageKeys.interactionPending, { like: [], fav: [] });
+  return { like: Array.isArray(p?.like) ? p.like : [], fav: Array.isArray(p?.fav) ? p.fav : [] };
+}
+function markPending(kind: "like" | "fav", postId: string, pending: boolean): void {
+  const p = readPending();
+  const list = p[kind].filter((id) => id !== postId);
+  if (pending) list.push(postId);
+  p[kind] = list;
+  storageSet(storageKeys.interactionPending, p);
+}
+
 /** 互动写穿：like/fav 行的创建或删除（失败静默，返回是否成功——
- *  点赞回拉权威计数前必须确认写穿成功，失败时保留乐观增量） */
+ *  点赞回拉权威计数前必须确认写穿成功，失败时保留乐观增量+登记待确认账） */
 export async function syncInteraction(kind: "like" | "fav", postId: string, active: boolean): Promise<boolean> {
+  const filter = `ownerId=${q(currentOwnerId())} && kind=${q(kind)} && postId=${q(postId)}`;
+  let ok = false;
   try {
-    const filter = `ownerId=${q(currentOwnerId())} && kind=${q(kind)} && postId=${q(postId)}`;
     const existing = await pb()
       .collection("user_interactions")
       .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
@@ -697,15 +718,43 @@ export async function syncInteraction(kind: "like" | "fav", postId: string, acti
     } else if (!active && existing) {
       await pb().collection("user_interactions").delete(existing.id);
     }
-    return true;
+    ok = true;
   } catch {
     /* 弱网静默 */
-    return false;
   }
+  markPending(kind, postId, !ok);
+  return ok;
+}
+
+/** B5 启动对账：账号真值 ∪ 待确认账 → 本地副本（拉失败保留本地=离线教义） */
+async function reconcileInteractions(): Promise<void> {
+  try {
+    const rows = await listRows("user_interactions", `ownerId=${q(currentOwnerId())}`);
+    const remoteLike = new Set<string>();
+    const remoteFav = new Set<string>();
+    for (const r of rows) {
+      const postId = typeof r.postId === "string" ? r.postId : "";
+      if (!postId) continue;
+      if (r.kind === "like") remoteLike.add(postId);
+      else if (r.kind === "fav") remoteFav.add(postId);
+    }
+    const pend = readPending();
+    storageSet(storageKeys.likedPosts, [...remoteLike, ...pend.like.filter((id) => !remoteLike.has(id))]);
+    storageSet(storageKeys.favoritedPosts, [...remoteFav, ...pend.fav.filter((id) => !remoteFav.has(id))]);
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("lemo:interactions"));
+  } catch { /* 拉失败保留本地副本 */ }
 }
 
 /** 一次性迁移 + 每次启动拉取（仅客户端执行） */
 async function migrateAndPull(): Promise<void> {
+  /* B5 先对账互动（账号真值 ∪ pending），再走一次性迁移——顺序反了会把
+     别设备已取消的收藏经迁移 loop 复活写回服务器 */
+  await reconcileInteractions();
+  /* 待确认账每次启动都写穿（不能挂一次性迁移 loop：MIGRATION_KEY 置位后
+     离线期登记的 pending 会永远留在本地——跨设备对账腿实锤） */
+  const pend0 = readPending();
+  for (const id of pend0.like) await syncInteraction("like", id, true);
+  for (const id of pend0.fav) await syncInteraction("fav", id, true);
   /* ① 一次性迁移：localStorage 存量用户数据 → 服务器（按 legacyId 幂等跳过） */
   if (!storageGet<boolean>(MIGRATION_KEY, false)) {
     const owned = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
@@ -764,23 +813,6 @@ async function migrateAndPull(): Promise<void> {
       }
     }
   } catch { /* 拉取失败不影响本地数据 */ }
-  try {
-    const rows = await listRows("user_interactions", `ownerId=${q(currentOwnerId())}`);
-    const likes = storageGet<string[]>(storageKeys.likedPosts, []);
-    const favs = storageGet<string[]>(storageKeys.favoritedPosts, []);
-    const lSet = new Set(likes);
-    const fSet = new Set(favs);
-    let lChanged = false;
-    let fChanged = false;
-    for (const r of rows) {
-      const postId = typeof r.postId === "string" ? r.postId : "";
-      if (!postId) continue;
-      if (r.kind === "like" && !lSet.has(postId)) { likes.push(postId); lChanged = true; }
-      if (r.kind === "fav" && !fSet.has(postId)) { favs.push(postId); fChanged = true; }
-    }
-    if (lChanged) storageSet(storageKeys.likedPosts, likes);
-    if (fChanged) storageSet(storageKeys.favoritedPosts, favs);
-  } catch { /* 同上 */ }
 }
 
 /* ---------- 包内导出（域文件消费；不进 index.ts 公开面） ---------- */

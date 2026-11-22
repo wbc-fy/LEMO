@@ -256,3 +256,66 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
     return e.json(500, { ok: false, error: String(err) });
   }
 });
+
+/* ============================================================
+ * B5（ROADMAP 批 3）：可重发私信的发送路由——客户端请求标识 + 服务端去重。
+ * 为什么走路由而不是集合 create：去重要"同 token 重发返回原行"，create 钩子
+ *   做不到替换响应行；路由先查 (senderId, clientToken) 命中即回原行（deduped=true），
+ *   未命中才 app.save 建行。部分唯一索引兜底并发双插（撞索引=对手先建，重查回原行）。
+ * 拉黑双向校验镜像 moderation 职责三（app.save 不经过 Request 钩子，路由自校）；
+ *   文案与 moderation 逐字一致（前端按服务端文案匹配，§messages 头注）。
+ * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
+ * ============================================================ */
+routerAdd("POST", "/api/lemo/messages/send", (e) => {
+  try {
+    const auth = e.auth;
+    if (!auth) return e.json(401, { ok: false, error: "需要登录" });
+    const body = e.requestInfo().body || {};
+    const me = auth.id;
+    const recipientId = String(body.recipientId || "");
+    const text = String(body.text || "").trim();
+    const clientToken = String(body.clientToken || "");
+    if (!recipientId) return e.json(400, { ok: false, error: "缺少接收方，请刷新页面后重试" });
+    if (!text) return e.json(400, { ok: false, error: "消息内容不能为空" });
+    if (recipientId === me) return e.json(400, { ok: false, error: "不能给自己发私信" });
+    // 拉黑双向（moderation 职责三镜像）
+    try {
+      const blk = e.app.findFirstRecordByFilter(
+        "user_blocks",
+        "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
+        { a: me, b: recipientId }
+      );
+      if (blk) {
+        const msg = (blk.getString("blockerId") || "") === me
+          ? "你已将对方加入黑名单，移除后才能发送"
+          : "对方拒收你的私信";
+        return e.json(400, { ok: false, error: msg });
+      }
+    } catch (err) { /* 查无/异常放行（moderation 同款） */ }
+    const col = e.app.findCollectionByNameOrId("private_messages");
+    if (clientToken) {
+      try {
+        const dup = e.app.findFirstRecordByFilter("private_messages", "senderId={:s} && clientToken={:t}", { s: me, t: clientToken });
+        if (dup) return e.json(200, { ok: true, deduped: true, message: dup.publicExport() });
+      } catch (err) { /* 查无 = 首发送 */ }
+    }
+    const rec = new Record(col, { senderId: me, recipientId: recipientId, text: text, clientToken: clientToken });
+    try {
+      e.app.save(rec);
+    } catch (err) {
+      // 并发双插撞部分唯一索引：重查回原行（幂等收敛，toggleFollow 先例）
+      if (clientToken) {
+        try {
+          const dup = e.app.findFirstRecordByFilter("private_messages", "senderId={:s} && clientToken={:t}", { s: me, t: clientToken });
+          if (dup) return e.json(200, { ok: true, deduped: true, message: dup.publicExport() });
+        } catch (err2) { /* 落下面统一报错 */ }
+      }
+      console.log("[messages] send 建行失败: " + err);
+      return e.json(500, { ok: false, error: "发送失败，请稍后重试" });
+    }
+    return e.json(200, { ok: true, deduped: false, message: rec.publicExport() });
+  } catch (err) {
+    console.log("[messages] send 路由异常: " + err);
+    return e.json(500, { ok: false, error: "发送失败，请稍后重试" });
+  }
+});

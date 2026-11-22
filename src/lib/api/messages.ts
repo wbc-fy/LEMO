@@ -25,7 +25,8 @@
  *
  * 防循环规则②：本文件只 import core + 六叶子。
  */
-import { pb, sessionUserId } from "../pocketbase";
+import { pb, persistedToken, sessionUserId } from "../pocketbase";
+import { apiConfig } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
 import type {
   BlockEntry,
@@ -166,17 +167,32 @@ export async function getPeerProfile(peerId: string): Promise<User | null> {
  * 加入黑名单…」，PB 自动补尾点）直达 UI toast；输入保留由 ChatPane 负责。
  * create 成功即返回解析行（ChatPane 乐观气泡可换成真实行 id）。
  */
-export async function sendMessage(recipientId: string, text: string): Promise<PrivateMessageRow> {
+/** B5 客户端请求标识：同一条消息的重发（超时/双击/失败重试）复用同 token，
+ *  服务端 (senderId, clientToken) 去重只产生一条。成功一次后调用侧应换新 token。 */
+export function newMessageToken(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch { /* 落回落 */ }
+  return `m_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function sendMessage(recipientId: string, text: string, clientToken?: string): Promise<PrivateMessageRow> {
   if (!(await remoteBoot())) throw new Error("离线模式无法发送私信，请检查网络后重试");
   const me = sessionUserId();
   if (!me) throw new Error("请先登录后再发送私信");
   const t = text.trim();
   if (!t) throw new Error("消息内容不能为空");
   if (!recipientId) throw new Error("缺少接收方，请刷新页面后重试");
-  const row = await pb()
-    .collection("private_messages")
-    .create<Row>({ senderId: me, recipientId, text: t }, { requestKey: rk() });
-  const parsed = parseRow(privateMessageRowSchema, row);
+  const token = pb().authStore.token || persistedToken();
+  if (!token) throw new Error("请先登录后再发送私信");
+  const res = await fetch(`${apiConfig.pbUrl}/api/lemo/messages/send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ recipientId, text: t, clientToken: clientToken ?? newMessageToken() }),
+  });
+  const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: Row } | null;
+  if (!res.ok || !body?.ok) throw new Error(body?.error || "发送失败，请稍后重试");
+  const parsed = parseRow(privateMessageRowSchema, body.message ?? {});
   if (!parsed) throw new Error("发送失败，请稍后重试");
   return parsed;
 }
@@ -253,14 +269,60 @@ export type MessageEvent =
  */
 export async function subscribeMessages(
   peerId: string,
-  onEvent: (evt: MessageEvent) => void
+  onEvent: (evt: MessageEvent) => void,
+  initialCursor?: { created: string; id: string }
 ): Promise<() => void> {
   const noop = () => {};
   if (!(await remoteBoot())) return noop;
   const me = sessionUserId();
   if (!me || !peerId) return noop;
+  /* B5 重连补拉：realtime 断线窗口里的事件会丢——以 (created,id) 稳定序游标
+     补拉缺口（online 事件 + 45s 周期对账），emitted 去重防与实时事件双发。
+     游标初值由消费侧传入（首屏最后一行），没传则只从实时事件起算。 */
+  let cursor = initialCursor ?? null;
+  const emitted = new Set<string>();
+  const involvesFilter =
+    `((senderId=${q(me)} && recipientId=${q(peerId)})` +
+    ` || (recipientId=${q(me)} && senderId=${q(peerId)}))`;
+  const hiddenForMe = (row: PrivateMessageRow) =>
+    row.senderId === me ? row.deletedForSender : row.deletedForRecipient;
+  const emitNew = (row: PrivateMessageRow) => {
+    if (emitted.has(row.id)) return;
+    emitted.add(row.id);
+    if (!cursor || row.created > cursor.created || (row.created === cursor.created && row.id > cursor.id)) {
+      cursor = { created: row.created, id: row.id };
+    }
+    if (!hiddenForMe(row)) onEvent({ action: "new", message: row });
+  };
+  let backfilling = false;
+  const backfill = async () => {
+    if (!cursor || backfilling) return;
+    backfilling = true;
+    try {
+      for (let page = 1; page <= 20; page++) {
+        const c = cursor;
+        if (!c) break;
+        const res = await pb()
+          .collection("private_messages")
+          .getList<Row>(page, 100, {
+            filter: `${involvesFilter} && (created > ${q(c.created)} || (created = ${q(c.created)} && id > ${q(c.id)}))`,
+            sort: "created,id",
+            requestKey: rk(),
+          });
+        const items = res.items ?? [];
+        for (const raw of items) {
+          const row = parseRow(privateMessageRowSchema, raw);
+          if (row) emitNew(row);
+        }
+        if (items.length < 100) break;
+      }
+    } catch { /* 补拉失败：下轮周期再试，已拉消息不受影响 */ }
+    backfilling = false;
+  };
+  const onOnline = () => { void backfill(); };
+  let timer: ReturnType<typeof setInterval> | null = null;
   try {
-    return await pb()
+    const unsub = await pb()
       .collection("private_messages")
       .subscribe(
         "*",
@@ -273,23 +335,26 @@ export async function subscribeMessages(
             (row.senderId === me && row.recipientId === peerId) ||
             (row.recipientId === me && row.senderId === peerId);
           if (!involves) return;
-          const hiddenForMe = row.senderId === me ? row.deletedForSender : row.deletedForRecipient;
           if (e.action === "create") {
-            if (!hiddenForMe) onEvent({ action: "new", message: row });
+            emitNew(row);
           } else if (e.action === "update") {
-            if (hiddenForMe) onEvent({ action: "hidden", id: row.id });
+            if (hiddenForMe(row)) onEvent({ action: "hidden", id: row.id });
             // read 位变化：忽略（markMessagesRead 批量 save 的广播风暴在此吸收）
           } else {
             onEvent({ action: "hidden", id: row.id }); // delete 携最后已知 record（三处实证）
           }
         },
-        {
-          filter:
-            `((senderId=${q(me)} && recipientId=${q(peerId)})` +
-            ` || (recipientId=${q(me)} && senderId=${q(peerId)}))`,
-          requestKey: rk(),
-        }
+        { filter: involvesFilter, requestKey: rk() }
       );
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", onOnline);
+      timer = setInterval(() => { void backfill(); }, 45000);
+    }
+    return () => {
+      if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
+      if (timer) clearInterval(timer);
+      try { unsub(); } catch { /* 已断 */ }
+    };
   } catch {
     return noop; // 订阅失败：已拉消息仍展示，只是无实时更新
   }

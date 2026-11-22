@@ -113,6 +113,9 @@ export interface Organization {
   cover: CoverStyle;
   /** 新品发布 / 公告 */
   announcements?: { title: string; date: string }[];
+  /** B6 人工认领：none/pending/claimed/rejected + 认领人 users.id */
+  claimStatus?: "none" | "pending" | "claimed" | "rejected";
+  claimedBy?: string;
 }
 
 /* ---------- 改件索引（M0，PLAN v2 §5；schema 真相源=迁移 1793600000） ---------- */
@@ -197,6 +200,8 @@ export interface DesignerShop {
   platform: ShopPlatform;
   url: string;
   label?: string;
+  /** B6 失效标记：disabled 停用后消费端不渲染，作品详情仍可访问 */
+  status?: "active" | "disabled";
 }
 
 /* ---------- 论坛与广场 ---------- */
@@ -398,6 +403,10 @@ export interface ReportRecord {
   status: ReportStatus;
   /** autodate 创建时间（ISO 字符串；-created 排序展示用） */
   created?: string;
+  /** B6 举报者可见结论（内部证据在 report_audit，不在此） */
+  resultNote?: string;
+  handlerId?: string;
+  resolvedAt?: string;
 }
 
 /* ---------- 私信与拉黑（批次12，private_messages / user_blocks 集合） ---------- */
