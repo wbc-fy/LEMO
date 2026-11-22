@@ -57,10 +57,11 @@ MP_D=$(dcount mod_parts); MP_P=$(pcount mod_parts)
 PO_D=$(dcount posts); PO_P=$(pcount posts)
 US_D=$(dcount users); US_P=$(pcount users)
 JO_D=$(dcount upload_jobs); JO_P=$(pcount upload_jobs)
-# 文件引用抽查：恢复库最新一件有 photo 的帖子，其文件直链可达（storage 随备份恢复）
+# 文件引用抽查：恢复库最新一件有 photo 的帖子，其文件直链可达（storage 只读拷贝补齐）
 FILE_OK=false
 FID=$(curl -s -H "$DAUTH" "$DR/api/collections/posts/records?perPage=1&filter=photo!%3D%22%22&sort=-created&fields=id,photo" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
-FNAME=$(curl -s -H "$DAUTH" "$DR/api/collections/posts/records?perPage=1&filter=photo!%3D%22%22&sort=-created&fields=id,photo" | sed -n 's/.*"photo":"\([^"]*\)".*/\1/p')
+# photo 批次14 起是多图数组 ["x.webp"]——取首元素（单值旧 sed 失配，生产实跑实锤）
+FNAME=$(curl -s -H "$DAUTH" "$DR/api/collections/posts/records?perPage=1&filter=photo!%3D%22%22&sort=-created&fields=id,photo" | sed -n 's/.*"photo":\["\([^"]*\)".*/\1/p')
 if [ -n "$FID" ] && [ -n "$FNAME" ]; then
   CODE=$(curl -s -o /dev/null -w "%{http_code}" "$DR/api/files/posts/$FID/$FNAME")
   [ "$CODE" = "200" ] && FILE_OK=true
