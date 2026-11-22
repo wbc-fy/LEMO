@@ -1,35 +1,8 @@
-/**
- * ============================================================
- * 乐模 LEMO —— 改件文件直传票据（M1-c）
- *   POST /api/mod-parts/upload-ticket
- * ============================================================
- * 职责只有一件：**验明申请人，然后给他的那一个键签发一张限时可写 URL**。
- * 文件字节不经过本路由（直传 OSS），本路由也不写库——建 mod_parts 行与状态流转是
- * M1-e 上传表单的事，任务入队是 M1-d worker 的事。
- *
- * 身份从哪来（这条是整张设计里唯一不能省的一步）：
- *   浏览器带着自己的 PocketBase token 过来，本路由**把它转交给 PocketBase 验真**
- *   （auth-refresh），uid 只取 PocketBase 响应里的 record.id。
- *   ⚠ 绝不能用「客户端传来的 uid」或「客户端传来的 authorId」——那等于把签名通道
- *   开放成"谁都能往别人前缀下写文件"。src/lib/pocketbase.ts 的 sessionUserId()
- *   在这里也用不了：那是浏览器侧读 localStorage 的函数，route handler 里没有会话。
- *
- * 降级面（三档，全部可区分，绝不伪装成用户过错）：
- *   503 = 桶凭据未配置 / PocketBase 不可达（服务端故障，运维的锅）
- *   401 = token 缺失或验不过（要登录）
- *   400 = 文件不是 .glb / 超过体积上限（用户的锅，文案给具体数字）
- *   与 turnstile 路由同款判据：占位符 `<…>` 等同未配置。
- *
- * 已知未收口（明写不装）：本路由没有频率限制。签发一张 URL 的成本是几次 HMAC，
- * 登录用户可无限索取（每次只拿到自己前缀下的新键，写不到别人那里，也不产生费用——
- * 费用在真正 PUT 之后才发生）。等 M1-e 表单上线时按"一人一投稿"收口，不在这里凭猜测先建闸门。
- */
-import { randomUUID } from "node:crypto";
-
+/** 浏览器直传入口：向 PB 验证用户并原子预留件数和字节，再签发限时 OSS 表单。 */
 import { NextResponse } from "next/server";
 
-import { apiConfig, featureFlags, modGlbConfig, modModelContentType, modModelExt, modQuota } from "@/lib/config";
-import { buildModKey, ossCreds, presignPut } from "@/lib/oss";
+import { apiConfig, featureFlags, modGlbConfig, modModelContentType, modModelExt } from "@/lib/config";
+import { buildModKey, ossCreds, signUploadForm } from "@/lib/oss";
 import { uploadTicketSchema } from "@/lib/schemas";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
@@ -57,37 +30,11 @@ async function verifyBearer(token: string): Promise<BearerResult> {
   } catch {
     return { kind: "unreachable" };
   }
+  if (res.status >= 500 || res.status === 429) return { kind: "unreachable" };
   if (!res.ok) return { kind: "invalid" };
   const body = (await res.json().catch(() => null)) as { record?: { id?: string } } | null;
   const uid = body?.record?.id;
   return typeof uid === "string" && uid ? { kind: "ok", uid } : { kind: "invalid" };
-}
-
-/** 配额读取（M1-h）：本人行数用 perPage=1 只取 totalItems；字节合计拉 succeeded 任务行
- *  （perPage 500 有界——单人超 500 件成功任务前配额早就先拦住了）。任一读取失败 =
- *  放行不拦（服务端故障不该报成用户超限，与三档降级同纪律）。 */
-async function checkQuota(token: string, uid: string): Promise<string | null> {
-  const headers = { Authorization: `Bearer ${token}` };
-  try {
-    const parts = (await fetch(
-      `${pbBase()}/api/collections/mod_parts/records?perPage=1&filter=${encodeURIComponent(`authorId="${uid}"`)}`,
-      { headers, signal: AbortSignal.timeout(5000) }
-    ).then((r) => r.json())) as { totalItems?: number } | null;
-    if (typeof parts?.totalItems === "number" && parts.totalItems >= modQuota.maxParts) {
-      return `已达每人 ${modQuota.maxParts} 件投稿上限，先删旧件再传新件`;
-    }
-    const jobs = (await fetch(
-      `${pbBase()}/api/collections/upload_jobs/records?perPage=500&filter=${encodeURIComponent(`ownerId="${uid}" && status="succeeded"`)}`,
-      { headers, signal: AbortSignal.timeout(5000) }
-    ).then((r) => r.json())) as { items?: Array<{ originalBytes?: number }> } | null;
-    const bytes = (jobs?.items ?? []).reduce((a, r) => a + Number(r.originalBytes ?? 0), 0);
-    if (bytes >= modQuota.maxBytes) {
-      return `已达每人 ${Math.floor(modQuota.maxBytes / 1024 / 1024)}MB 容量上限（当前约 ${Math.floor(bytes / 1024 / 1024)}MB）`;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 export async function POST(req: Request) {
@@ -109,14 +56,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
   }
   const uid = bearer.uid;
-
-  /* M1-h 配额闸一（20 件 / 640MB，config.modQuota）：在签发前拦，让超限者
-     连票据都拿不到（PUT 才发生的费用不给他起头）。读本人行数/字节走他自己的
-     token（listRule 本人分支），不引入超管凭据。 */
-  const quotaErr = await checkQuota(token, uid);
-  if (quotaErr) {
-    return NextResponse.json({ ok: false, error: quotaErr }, { status: 400 });
-  }
 
   const parsed = uploadTicketSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -150,15 +89,25 @@ export async function POST(req: Request) {
     );
   }
 
-  // 键名用服务端随机 id：客户端连"文件叫什么"都影响不到最终对象键；扩展名服务端定值
-  const key = buildModKey(uid, randomUUID().replace(/-/g, ""), ext);
-  const ticket = presignPut(creds, key, contentType);
-
-  return NextResponse.json({
-    ok: true,
-    key: ticket.key,
-    uploadUrl: ticket.uploadUrl,
-    expiresAt: ticket.expiresAt,
-    contentType: ticket.contentType,
-  });
+  // 原子占位成功后才签发；数据库不可用时不产生有效票据。
+  let reservation: Response;
+  try {
+    reservation = await fetch(`${pbBase()}/api/collections/upload_reservations/records`, {
+      method: "POST", headers: { Authorization: authHeader, "Content-Type": "application/json" },
+      body: JSON.stringify({ ownerId: uid, bytes: parsed.data.size, ext: ext.slice(1) }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return NextResponse.json({ ok: false, error: "配额服务不可用，请稍后重试" }, { status: 503 });
+  }
+  if (!reservation.ok) {
+    const rejected = reservation.status === 400;
+    return NextResponse.json({ ok: false, error: rejected ? "无法预留上传额度，请检查件数和容量" : "配额服务暂不可用" }, { status: rejected ? 400 : 503 });
+  }
+  const row = await reservation.json().catch(() => null);
+  if (!row || typeof row.id !== "string" || !/^[a-zA-Z0-9]+$/.test(row.id)) {
+    return NextResponse.json({ ok: false, error: "未取得上传登记" }, { status: 503 });
+  }
+  const key = buildModKey(uid, "ticket-" + row.id, ext);
+  return NextResponse.json({ ok: true, ...signUploadForm(creds, key, contentType, parsed.data.size) });
 }

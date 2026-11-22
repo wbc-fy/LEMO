@@ -1,28 +1,4 @@
-/**
- * ============================================================
- * 乐模 LEMO —— OSS 预签名原语（M1-c，**服务端专用**）
- * ============================================================
- * 为什么是"浏览器直传 + 预签名 URL"而不是"文件过一遍我们的服务器"：
- *   VPS 出口只有 3 Mbps（实测 0.44 MB/s，见 [[出口带宽与下载并发]]），一个 100MB 的
- *   GLB 上下行都过容器 = 单文件独占出口近 8 分钟 + Node 侧缓冲把 2C2G 的 654MB 余量
- *   吃掉一块。直传让字节只走「浏览器 ↔ OSS」一段，服务器只签发一个 URL。
- *   授权落在 **URL 层**（私有桶 + 签名，见 LESSONS §9.4），不进请求体、不进前端代码。
- *
- * 为什么签名写在这里而不是 PocketBase 钩子里：
- *   PB 的 JSVM 只有 `$security.hs256`（输出十六进制），拿不到原始字节做 HMAC 链式派生，
- *   而 Node 侧 `node:crypto` 是完整实现。**本文件只能被 route handler / RSC import，
- *   绝不出现在 client component 的依赖链里**（AK/SK 会跟着打进浏览器包）。
- *
- * 签名版本 = **V1**（`OSSAccessKeyId/Expires/Signature` 三元组）：
- *   算法是「一次 HMAC-SHA1(SK, StringToSign) 取 base64」，无派生链、无规范请求串，
- *   实现面最小、可肉眼核对。阿里云官方仍支持 V1，推荐位是 V4；若哪天桶/区域拒收 V1，
- *   替换点集中在本文件两个函数内，路由与客户端契约（返回 {key, uploadUrl}）不变。
- *
- * Content-Type 由**服务端定值**（`modGlbConfig.contentType`）并参与签名：
- *   浏览器对 `.glb` 的 File.type 经常是空串（OS 未登记该扩展名），"按客户端给的类型签"
- *   会造出一批签名不匹配的 403。定值之后客户端 PUT 必须带同一个头，桶 CORS 的
- *   AllowedHeaders=* 已覆盖（预检会问 content-type）。
- */
+/** OSS 服务端签名。浏览器上传使用限字节的 PostObject 策略；下载使用限时 URL。 */
 import { createHmac } from "node:crypto";
 
 import { modGlbConfig } from "./config";
@@ -112,6 +88,21 @@ export function presignGet(creds: OssCreds, key: string, seconds: number): strin
     `&Expires=${expiresAt}` +
     `&Signature=${encodeURIComponent(signature)}`;
   return `https://${creds.bucket}.${creds.endpoint}/${encodeKey(key)}?${query}`;
+}
+
+/** OSS 按签名策略核对对象名和字节数，重放同一票据不能覆盖既有对象。 */
+export function signUploadForm(creds: OssCreds, key: string, contentType: string, bytes: number) {
+  const expiresAt = Math.floor(Date.now() / 1000) + modGlbConfig.putExpiresSec;
+  const policy = Buffer.from(JSON.stringify({
+    expiration: new Date(expiresAt * 1000).toISOString(),
+    conditions: [{ bucket: creds.bucket }, { key }, { "Content-Type": contentType },
+      { "x-oss-forbid-overwrite": "true" }, ["content-length-range", bytes, bytes]],
+  })).toString("base64");
+  return {
+    key, expiresAt, contentType, uploadUrl: `https://${creds.bucket}.${creds.endpoint}/`,
+    fields: { key, policy, Signature: sign(creds.sk, policy), OSSAccessKeyId: creds.ak,
+      "Content-Type": contentType, "x-oss-forbid-overwrite": "true" },
+  };
 }
 
 /** 对象键生成：前缀 / 申请人 uid / 随机名 + 扩展名（.glb/.stl，2026-11-15 STL 批）。

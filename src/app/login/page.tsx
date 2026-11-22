@@ -47,6 +47,7 @@ function authErrorMessage(err: unknown, fallback: string): string {
   const data = e?.response?.data;
   if (data?.handle) return "该用户名已被占用，换一个试试";
   if (data?.email) return "该邮箱已被注册，可直接登录";
+  if (e?.message?.includes("人机验证")) return e.message;
   if (e?.status === 403)
     return "登录被拒绝：账号已被封禁。若认为有误，请联系管理员";
   if (e?.status === 400) return fallback;
@@ -229,30 +230,13 @@ function RegisterForm({
     busyRef.current = true;
     try {
       setServerError("");
-      /* 闸门判定权在服务端：无 token 也要发一次 /verify，由路由按 TURNSTILE_SECRET 决定
-         放行（未配置=本地/占位态）还是拒绝。写成"有 token 才校验"等于闸门不存在。 */
+      // 一次性 token 由 PocketBase 在创建用户时消耗。
       const token = tsToken;
       setTsToken("");
       setTsRound((n) => n + 1);
-      let v: Response;
-      try {
-        v = await fetch("/api/turnstile/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-      } catch {
-        setServerError("网络异常，请稍后重试");
-        return;
-      }
-      if (!v.ok) {
-        /* 4xx=题没解对，5xx=服务端到 CF 的路不通——两者以前共用一句"请先完成人机验证"，
-           把我们的网络故障说成用户的错，还让人反复重解题 */
-        setServerError(v.status >= 500 ? "人机验证服务暂时不可达，请稍后重试" : "请先完成人机验证");
-        return;
-      }
       try {
         await pbRegister({
+          turnstileToken: token,
           email: data.email,
           password: data.password,
           handle: data.handle,

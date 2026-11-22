@@ -34,6 +34,8 @@
  * ⚠️ 集合 schema / 权限规则 / 索引一律在 pb_migrations 里定义（唯一真相源）。
  *    新增或修改字段 = 写迁移，不要改回本文件建集合（否则又变双真相源、重蹈漂移覆辙）。
  */
+import { readFileSync, writeFileSync, chmodSync, chownSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 const PB_URL = process.env.PB_URL ?? "http://127.0.0.1:8090";
 // 批次6①：超管凭据支持 env 覆盖（生产部署必改强密码——compose 经
 // SUPERUSER_EMAIL/PASSWORD 注入 entrypoint upsert，这里读同名 env 保持一致；
@@ -101,6 +103,32 @@ async function main() {
     process.exit(1);
   }
   const token = auth.data.token;
+  const credentialFile = process.env.WORKER_PASSWORD_FILE;
+  if (credentialFile) {
+    let password;
+    try { password = readFileSync(credentialFile, "utf8"); }
+    catch (err) {
+      if (err.code !== "ENOENT") throw err;
+      password = randomBytes(48).toString("base64url");
+      writeFileSync(credentialFile, password, { mode: 0o400, flag: "wx" });
+    }
+    if (password.length < 32) throw new Error("worker 凭据文件不完整");
+    if (process.platform === "linux" && process.getuid() === 0) {
+      chownSync(credentialFile, 0, 1000);
+      chmodSync(credentialFile, 0o440);
+    }
+    const base = "/api/collections/processing_workers";
+    const email = "processor@lemo.local";
+    const list = await req(base + "/records?perPage=1&filter=" + encodeURIComponent(`email="${email}"`), { token });
+    if (!list.ok) throw new Error("读取 worker 身份失败");
+    const id = list.data.items[0]?.id;
+    const login = id && await req(base + "/auth-with-password", { method: "POST", body: { identity: email, password } });
+    if (!login || !login.ok) {
+      const saved = await req(base + "/records" + (id ? "/" + id : ""), { method: id ? "PATCH" : "POST", token,
+        body: { email, password, passwordConfirm: password } });
+      if (!saved.ok) throw new Error("配置 worker 身份失败");
+    }
+  }
   console.log("✓ 超级管理员已登录");
 
   // 2) 校验业务集合已由迁移建出（缺失=迁移没应用，快速失败并指路）

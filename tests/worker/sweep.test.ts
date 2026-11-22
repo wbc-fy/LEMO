@@ -1,11 +1,12 @@
 /**
  * M1-h worker 清扫（sweepOnce）契约测试：删行 30 天后清对象、留任务行。
- * 边界：行还在不碰字节（撤稿≠删除）、stage=swept 不重扫、del 失败仍盖 swept
- * （下一轮不重复尝试同一坏键）、cutoff 用 PB autodate 存储形（空格非 T）。
+ * 边界：行还在不碰字节（撤稿≠删除）、stage=swept 不重扫、del 失败保留重试
+ * （已成功删除的键由 transport 按幂等处理）、cutoff 用 PB autodate 存储形（空格非 T）。
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { sweepOnce } from "../../worker/index.mjs";
+import { Pb } from "../../worker/pb.mjs";
 
 const job = (over: Record<string, unknown> = {}) => ({
   id: "job1",
@@ -25,7 +26,7 @@ function stubs(jobs: unknown[], partExists: boolean) {
       cutoff = c;
       return jobs;
     },
-    partExists: async () => partExists,
+    assetReferenced: async () => partExists,
     setStage: async (id: string, stage: string) => {
       stages.push([id, stage]);
     },
@@ -40,6 +41,17 @@ function stubs(jobs: unknown[], partExists: boolean) {
 }
 
 describe("sweepOnce：删行 30 天清对象、留任务行", () => {
+  it.each([403, 429, 500])("作品查询返回 %i 时保留所有文件", async status => {
+    const client = new Pb({ baseUrl: "http://fixture.invalid", identity: "test", password: "local" });
+    const s = stubs([job()], false);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ token: "fixture" }))
+      .mockResolvedValueOnce(new Response(null, { status })));
+    try {
+      await expect(sweepOnce({ pb: { ...s.pb, assetReferenced: client.assetReferenced.bind(client) }, transport: s.transport })).rejects.toThrow(String(status));
+      expect(s.dels).toEqual([]);
+      expect(s.stages).toEqual([]);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("改件行还在（撤稿/下架）→ 一个字节都不碰", async () => {
     const s = stubs([job()], true);
     const n = await sweepOnce({ pb: s.pb, transport: s.transport });
@@ -63,14 +75,14 @@ describe("sweepOnce：删行 30 天清对象、留任务行", () => {
     expect(s.dels).toEqual([]);
   });
 
-  it("del 抛错（键已不在/桶抽风）→ 记日志仍盖 swept，不让坏键每轮重试", async () => {
+  it("del 失败 → 保留任务供下轮重试", async () => {
     const s = stubs([job()], false);
     s.transport.del = async () => {
       throw new Error("stub: 桶抽风");
     };
     const n = await sweepOnce({ pb: s.pb, transport: s.transport });
-    expect(n).toBe(1);
-    expect(s.stages).toEqual([["job1", "swept"]]);
+    expect(n).toBe(0);
+    expect(s.stages).toEqual([]);
   });
 
   it("cutoff 用 PB autodate 存储形（空格分隔，不是 ISO 的 T）——字符串比较才成立", async () => {

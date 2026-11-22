@@ -107,11 +107,8 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
  * 直传要 OSS、建行要写规则），假数据只会让界面演一场"提交成功"的戏。落到离线模式时
  * 一律返回诚实错误（remoteBoot 判据同全仓），由表单把原因显示出来。
  *
- * 顺序是**先传文件、后建行**：
- *   签发 → PUT 到 OSS → 建 mod_parts（带 glbKey 与适配自填文本，服务端盖 authorId）→ 效果图。
- *   反过来（先建行）会留一批 glbKey 为空的孤儿行，而文件传失败的概率远高于建表失败。
- *   中途失败的代价是"桶里多一个没人引用的对象"——worker 只处理 upload_jobs 里有的键，
- *   孤儿对象不会被加工、也不会出现在任何页面；清理它归 M1-h 的运营面，不在这里凭猜测先建闸门。
+ * 先预留额度、POST 到 OSS，再建作品行。登记与入队在作品写入事务内完成。
+ * 放弃投稿的上传登记在过期清理后释放。
  *
  * authorId 一律不写：服务端钩子盖（modparts.pb.js 职责一）。客户端传了也会被覆盖，
  * 不传是**默认正确姿势**（红线：规则决定谁能写，钩子决定他声称自己是谁）。
@@ -120,6 +117,7 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
 export interface GlbTicket {
   key: string;
   uploadUrl: string;
+  fields: Record<string, string>;
   contentType: string;
   expiresAt: number;
 }
@@ -170,10 +168,10 @@ export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket
   const j = (await res.json().catch(() => null)) as
     | (GlbTicket & { ok?: boolean; error?: string })
     | null;
-  if (!res.ok || !j?.uploadUrl || !j.key) {
+  if (!res.ok || !j?.uploadUrl || !j.key || !j.fields) {
     return fail(j?.error || `签发失败（${res.status}）`);
   }
-  return { ok: true, data: { key: j.key, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt } };
+  return { ok: true, data: { key: j.key, fields: j.fields, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt } };
 }
 
 /** ② 浏览器直传 OSS（字节不过 VPS；Content-Type 必须与签发时同值，否则签名不匹配） */
@@ -184,10 +182,12 @@ export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepRe
   const msLeft = ticket.expiresAt * 1000 - Date.now();
   const timeoutMs = Math.max(30_000, msLeft + 30_000);
   try {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);
+    form.append("file", file); // OSS 约定文件字段最后发送
     const r = await fetch(ticket.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": ticket.contentType },
-      body: file,
+      method: "POST",
+      body: form,
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!r.ok) {

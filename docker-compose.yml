@@ -43,10 +43,14 @@ services:
       - "${HOST_BIND:-127.0.0.1}:${PB_PORT:-8090}:8090"
     volumes:
       - pb_data:/pb/pb_data
+      - worker_auth:/run/lemo-worker
     environment:
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
+      WORKER_PASSWORD_FILE: /run/lemo-worker/password
       # ---- 批次6①：setup.mjs 步骤5 设置注入（空值 = 跳过对应段） ----
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -210,19 +214,20 @@ services:
     cpus: "1.0"
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
-      # 领取任务用超管凭据（compose 里已有，不新增密钥；代价与升级路径见 worker/pb.mjs 头注）
-      SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
-      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
+      WORKER_PASSWORD_FILE: /run/lemo-worker/password
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
       OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
       OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
+    volumes:
+      - worker_auth:/run/lemo-worker:ro
     depends_on:
       pocketbase:
         condition: service_healthy
 
 volumes:
+  worker_auth:
   pb_data:
   caddy_data:
   caddy_config:

@@ -60,6 +60,19 @@ onRecordCreateRequest((e) => {
     e.next();
     return;
   }
+  const secret = $os.getenv("TURNSTILE_SECRET") || "";
+  if (secret && !secret.startsWith("<")) {
+    const token = e.requestInfo().body.turnstileToken;
+    if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
+    let result;
+    try { result = $http.send({
+      url: $os.getenv("LEMO_VERIFY_URL") || "http://127.0.0.1:3000/api/turnstile/verify",
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }), timeout: 12,
+    }); } catch { throw new ApiError(503, "人机验证暂不可用"); }
+    if (result.statusCode >= 500) throw new ApiError(503, "人机验证暂不可用");
+    if (result.statusCode !== 200 || !result.json || result.json.verified !== true) throw new BadRequestError("请重新完成人机验证");
+  }
   let admin = false;
   try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
   let hitWord = "";

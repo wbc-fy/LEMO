@@ -517,6 +517,9 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 ## 八、PocketBase 后端（批次1-4 后端构建实录）
 
+**2026-11-22 改件清理与签名**：清理前用受限后台身份读取有效引用。网络、权限和解析错误都不能作为删除证据；单对象删除失败保留整条任务重试。用户可写记录中的加工文件键需要写守卫、签名前的归属校验和存量数据核对。PB 创建事件读取用户输入用 `e.requestInfo().body`；仅靠 JSVM mock 验不过真实事件形状，使用临时库验收。
+
+
 1. **建集合不会自动补 `created`/`updated`**（致命·静默降级）：
    - 症状：任何 `sort=created`/`-created`/`-updated` 的 list 请求返 400「Something went wrong」；api 层 `listRows` 抛错被 `catch` 吞掉 → **静默回落 mock**（远程帖从未并入列表、migrateAndPull 拉取失效，长期被 mock 垫底掩盖）
    - 根因：`new Collection({fields:[{name,type}]})` 最小范式与 setup.mjs REST 建集合都只自动补 `id`，**不补 autodate 时间戳字段**

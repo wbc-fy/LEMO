@@ -54,9 +54,17 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "改件不存在或不可见" }, { status: 404 });
   }
 
-  const row = (await res.json().catch(() => null)) as { glbKey?: string; processedKey?: string } | null;
+  const row = (await res.json().catch(() => null)) as { glbKey?: string; processedKey?: string; authorId?: string } | null;
   const glbKey = row?.glbKey ?? "";
-  const processedKey = row?.processedKey ?? "";
+  const parts = glbKey.split("/");
+  if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||
+      parts[1] !== row.authorId || !/^[\w-]+\.(glb|stl)$/i.test(parts[2])) {
+    return NextResponse.json({ ok: false, error: "没有可播放的上传文件" }, { status: 404 });
+  }
+  const candidate = row.processedKey ?? "";
+  const prefix = glbKey.replace(/\.glb$/i, ".processed.");
+  const processedKey = /\.glb$/i.test(glbKey) && candidate.startsWith(prefix) &&
+    /^[\w-]+\.glb$/.test(candidate.slice(prefix.length)) ? candidate : "";
   const key = prefer === "original" ? glbKey : processedKey || glbKey;
   if (!key) {
     return NextResponse.json({ ok: false, error: "该改件还没有可播放的文件" }, { status: 404 });

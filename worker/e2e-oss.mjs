@@ -53,7 +53,7 @@ ok("任务建出 pending", Boolean(job.id) && job.status === "pending", job.mess
 
 /* 3) 跑 worker（本地 node 进程，非容器） */
 const io = await makeIO();
-const ran = await mainLoop({ pb: new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW }), transport, io, maxJobs: 1, idleMs: 50 });
+const ran = await mainLoop({ pb: new Pb({ collection: "_superusers", baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW }), transport, io, maxJobs: 1, idleMs: 50 });
 ok("worker 跑完 1 件", ran === 1, "实得 " + ran);
 
 /* 4) 断言任务终态 */

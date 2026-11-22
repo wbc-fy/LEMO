@@ -53,7 +53,7 @@ onRecordCreateRequest(
     if (e.auth && !e.auth.isSuperuser()) {
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
-      if (key && key.indexOf(own) !== 0) {
+      if (key && (!key.startsWith(own) || !/^[\w-]+\.(glb|stl)$/i.test(key.slice(own.length)))) {
         throw new BadRequestError("文件键不属于你的上传目录");
       }
       // 配额闸二（M1-h，2026-11-11 王睿拍板；与 src/lib/config.ts modQuota 两处同步）：
@@ -72,6 +72,8 @@ onRecordCreateRequest(
       if (bytes >= 671088640) {
         throw new BadRequestError("已达每人 640MB 容量上限，先删旧件再传新件");
       }
+      if (e.record.getString("processedKey")) e.record.set("processedKey", "");
+      if (e.record.getInt("pieceCount")) e.record.set("pieceCount", 0);
       e.record.set("authorId", e.auth.id);
     }
     e.next();
@@ -85,10 +87,16 @@ onRecordUpdateRequest(
     if (e.auth && !e.auth.isSuperuser()) {
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
-      if (key && key.indexOf(own) !== 0) {
+      if (key && (!key.startsWith(own) || !/^[\w-]+\.(glb|stl)$/i.test(key.slice(own.length)))) {
         throw new BadRequestError("文件键不属于你的上传目录");
       }
-      e.record.set("authorId", e.record.original().getString("authorId"));
+      const original = e.record.original();
+      const sameSource = original.getString("glbKey") === key;
+      const processed = sameSource ? original.getString("processedKey") : "";
+      const pieces = sameSource ? original.getInt("pieceCount") : 0;
+      if (e.record.getString("processedKey") !== processed) e.record.set("processedKey", processed);
+      if (e.record.getInt("pieceCount") !== pieces) e.record.set("pieceCount", pieces);
+      e.record.set("authorId", original.getString("authorId"));
     }
     e.next();
   },
@@ -194,6 +202,8 @@ onRecordAfterCreateSuccess(
       // （如 lm01/parts.glb 随镜像分发、不在业务桶里），拿它去取件必然失败，
       // 只会造出一条注定 failed 的任务行污染队列与转化率分母。
       if (!key || key.indexOf(PREFIX) !== 0 || !owner) return;
+      // 新票据已在绑定作品的同一数据库事务内入队；保留旧客户端的入队路径。
+      if (key.startsWith(PREFIX + owner + "/ticket-")) return;
       const col = e.app.findCollectionByNameOrId("upload_jobs");
       e.app.save(
         new Record(col, {
@@ -271,6 +281,8 @@ onRecordAfterUpdateSuccess(
       const out = rec.getString("outputKey");
       const pieces = rec.getInt("pieces");
       const part = e.app.findRecordById("mod_parts", pid);
+      if (part.getString("authorId") !== rec.getString("ownerId") ||
+          part.getString("glbKey") !== rec.getString("inputKey")) return;
       let changed = false;
       if (out && part.getString("processedKey") !== out) {
         part.set("processedKey", out);

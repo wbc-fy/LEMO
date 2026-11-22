@@ -15,7 +15,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // vitest 没配 `@/` 别名（vitest.config.ts 只有 include/environment），与 tests/build 同款走相对路径
 import { modGlbConfig } from "../../src/lib/config";
-import { presignGet, presignPut } from "../../src/lib/oss";
+import { presignGet, presignPut, signUploadForm } from "../../src/lib/oss";
+
+it("浏览器直传签名策略锁定键、字节数并禁止覆盖", () => {
+  const ticket = signUploadForm(CREDS, KEY, "model/stl", 124);
+  const policy = JSON.parse(Buffer.from(ticket.fields.policy, "base64").toString("utf8"));
+  expect(policy.conditions).toEqual(expect.arrayContaining([
+    { key: KEY }, { "Content-Type": "model/stl" }, { "x-oss-forbid-overwrite": "true" },
+    ["content-length-range", 124, 124],
+  ]));
+});
 // worker 侧那份（.mjs，allowJs=true 可直接 import）
 import { makeOssTransport } from "../../worker/transport-oss.mjs";
 

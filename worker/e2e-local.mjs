@@ -22,7 +22,7 @@ const ok = (n, c, e = "") => { if (!c) bad++; console.log((c ? "PASS " : "FAIL "
 mkdirSync(OUT, { recursive: true });
 const SUP_PW = process.env.SUPERUSER_PASSWORD ?? "";
 if (!SUP_PW) { console.error("SUPERUSER_PASSWORD env 缺失（与本地超管口令同值）"); process.exit(1); }
-const pb = new Pb({ baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW });
+const pb = new Pb({ collection: "_superusers", baseUrl: PB_URL, identity: "admin@lemo.local", password: SUP_PW });
 const transport = makeLocalTransport({ inDir: "E:/LEMO/public/models", outDir: OUT });
 const io = await makeIO();
 

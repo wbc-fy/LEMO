@@ -29,11 +29,12 @@ function stubPb(claimQueue: Array<unknown>) {
       calls.push({ fn: "reclaimStale" });
       return 0;
     },
+    async expiredReservations() { return []; },
     async listStaleJobs() {
       calls.push({ fn: "listStaleJobs" });
       return [];
     },
-    async partExists() {
+    async assetReferenced() {
       return true;
     },
     async claimNext() {
@@ -128,6 +129,12 @@ describe("B3：mainLoop 的 idle 计数随成功复位", () => {
 });
 
 describe("STL 不加工直播原始件（2026-11-15 批）", () => {
+  it.each([CAP + 1, 0, NaN])("STL 无有效且合规的对象大小时任务失败 (%s)", async (size) => {
+    const pb = stubPb([{ ...job("stl"), inputKey: "mod-parts/u/a.stl" }]);
+    const r = await runOnce({ pb, transport: { head: async () => ({ size }) }, io: {} });
+    expect(r?.ok).toBe(false);
+    expect(pb.calls.some(c => c.fn === "fail")).toBe(true);
+  });
   it(".stl 键 → succeed(stage=skipped) 结案：get 一次不调、setStage(download) 不进", async () => {
     const get = vi.fn();
     const transport = {

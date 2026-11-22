@@ -149,9 +149,10 @@ if (INIT) {
  * 安全阀：工作区必须干净且 HEAD == origin/main，杜绝把未提交/未推送代码装进镜像。
  * 回退：--server-build 恢复旧路径（服务器自构建，24min 那种）。 */
 let webShipped = false;
+let expectedHead = "";
 if (!INIT && !SERVER_BUILD) {
   const gitOut = (a) => spawnSync("git", a, { encoding: "utf8", shell: false }).stdout.trim();
-  spawnSync("git", ["fetch", "origin", "--quiet"], { shell: false, stdio: "ignore" });
+  if (spawnSync("git", ["fetch", "origin", "--quiet"], { shell: false, stdio: "inherit" }).status !== 0) process.exit(2);
   const dirty = gitOut(["status", "--porcelain"]);
   const head = gitOut(["rev-parse", "HEAD"]);
   const originHead = gitOut(["rev-parse", "origin/main"]);
@@ -159,7 +160,8 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 外运前置：工作区有未提交改动——镜像必须等于已推送的 commit。先 commit/push 自己的改动；脏树若属别会话在途文件，用干净 worktree 外运：git worktree add --detach E:/lemo-rel-wt HEAD 后 cd 进去重跑（LESSONS §八.51）。--server-build 在 2C2G 已废（§八.50③）");
     process.exit(2);
   }
-  if (head !== originHead) {
+  expectedHead = head;
+  if (!/^[0-9a-f]{40,64}$/.test(head) || head !== originHead) {
     console.error(`✗ 外运前置：HEAD(${head.slice(0, 7)}) != origin/main(${originHead.slice(0, 7)})。先 push；脏树用干净 worktree 外运（LESSONS §八.51）。--server-build 在 2C2G 已废（§八.50③）`);
     process.exit(2);
   }
@@ -225,8 +227,11 @@ const remoteScript = `#!/bin/sh
 echo "RUN_ID=${RUN_ID} 开始 $(date -u +%H:%M:%SZ)"
 cd ${DIR} || { echo "DEPLOY_EXIT=90"; exit 90; }
 [ -f .env ] || { echo "✗ 缺 .env——先跑 --init 并按提示填写"; echo "DEPLOY_EXIT=91"; exit 91; }
-echo "── git pull ──"
-git pull || { echo "DEPLOY_EXIT=92"; exit 92; }
+echo "── 核对并快进目标版本 ──"
+git fetch origin main || { echo "DEPLOY_EXIT=92"; exit 92; }
+target=$(git rev-parse FETCH_HEAD) || { echo "DEPLOY_EXIT=92"; exit 92; }
+[ -z "${expectedHead}" ] || [ "$target" = "${expectedHead}" ] || { echo "版本在构建期间变化，中止上线"; echo "DEPLOY_EXIT=92"; exit 92; }
+git diff --quiet && git diff --cached --quiet && git merge-base --is-ancestor HEAD "$target" && git merge --ff-only "$target" || { echo "DEPLOY_EXIT=92"; exit 92; }
 echo "── build pocketbase（串行防饥饿 §八.39）──"
 docker compose build pocketbase || { echo "DEPLOY_EXIT=93"; exit 93; }
 if [ "${webShipped ? 1 : 0}" = "1" ]; then

@@ -16,7 +16,7 @@ RUN npm ci --omit=dev ${NPM_REGISTRY:+--registry=${NPM_REGISTRY}}
 
 COPY *.mjs ./
 
-# 非 root：worker 拿到的是超管凭据，容器被攻破时至少拿不走宿主文件
+# node 用户只读挂载加工身份的凭据卷。
 USER node
 
 # 日志走 stdout，由 docker logs / deploy 脚本 tail 收取（不写文件、不自建轮转）

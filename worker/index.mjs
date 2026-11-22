@@ -17,6 +17,7 @@
  * 哪些错误可重试）现在定没有依据，等真出现失败样本再说。
  */
 import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
 
 import { Pb } from "./pb.mjs";
 import { makeIO, processGlb, countPieces, PIPELINE_VERSION } from "./process.mjs";
@@ -36,27 +37,22 @@ export async function runOnce({ pb, transport, io }) {
   if (!job) return null;
   const t0 = Date.now();
   log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name });
-  /* 2026-11-15 STL 批：.stl 不加工、直播原始件（王睿拍）。只 head 拿真实字节进配额账
-     （succeeded 的 originalBytes 合计口径不漏 STL），不取字节；stage=skipped 结案
-     （值表由迁移 1794900000 补）。outputKey 空 = 播放端回落原始件。 */
-  if (String(job.inputKey || "").toLowerCase().endsWith(".stl")) {
-    const head = await transport.head(job.inputKey);
-    // STL 单 solid = 1 分件（STLLoader 产单 mesh）；pieces 供卡片「N 分件」
-    await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 });
-    log({ ev: "skip", job: job.id, reason: "stl-not-processed", bytes: head.size });
-    return job;
-  }
   try {
-    await pb.setStage(job.id, "download");
     // **先问体积，再取字节**：MAX_INPUT_BYTES 的理由是内存账（常驻 68MB + 10.7× 输入），
     // 而签发侧只校验客户端自报的 size——预签名 PUT 限制不了对象实际大小（见
     // transport-oss.mjs head 的注释），所以桶里完全可能躺着一个远超上限的对象。
     // 等字节进了内存再判就不是闸门而是事故：超限件先把工作集顶上去，
     // 靠 mem_limit 把它 OOM 杀掉只是"崩得体面"，不是"拦得住"。
     const head = await transport.head(job.inputKey);
+    if (!Number.isSafeInteger(head.size) || head.size <= 0) throw new Error("无法确认文件大小");
     if (head.size > MAX_INPUT_BYTES) {
       throw new Error(`对象 ${Math.round(head.size / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB（下载前拦下，未占内存）`);
     }
+    if (job.inputKey.toLowerCase().endsWith(".stl")) {
+      await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 });
+      return { id: job.id, ok: true };
+    }
+    await pb.setStage(job.id, "download");
     const bytes = await transport.get(job.inputKey);
     // 兜底：transport 的 head 可能不可信（本地 transport 与真实字节同源，但多一道不吃亏）
     if (bytes.length > MAX_INPUT_BYTES) {
@@ -103,7 +99,7 @@ export async function runOnce({ pb, transport, io }) {
  * 没有 maxIdlePasses 时，"无任务"这条路径在测试里根本退不出来。
  */
 /** M1-h 清扫（2026-11-11 王睿拍板：删行后原始件留 30 天）：
- *  条件 = 任务行 updated 早于 30 天 **且** 改件行已不存在（撤稿/下架=行还在，不碰字节；
+ *  条件 = 父行删除时间早于 30 天 **且** 改件行已不存在（撤稿/下架=行还在，不碰字节；
  *  删行才是终态）。删 inputKey + outputKey 两个对象，**任务行保留**（转化率分母教义，
  *  B7 同款）并盖 stage="swept" 防重复扫。404 视作已删（transport.del 幂等）。
  *  孤儿键（行还在但 glbKey 被 PATCH 换走的旧键）不在本 pass 范围——要键↔行对账，
@@ -119,15 +115,18 @@ export async function sweepOnce({ pb, transport, retentionDays = SWEEP_RETENTION
     if (String(job.stage || "") === "swept") continue;
     const pid = String(job.partId || "");
     if (!pid) continue;
-    if (await pb.partExists(pid)) continue;
+    if (await pb.assetReferenced(job.id)) continue;
+    let deleted = true;
     for (const k of [String(job.inputKey || ""), String(job.outputKey || "")]) {
       if (!k) continue;
       try {
         await transport.del(k);
       } catch (err) {
+        deleted = false;
         log({ ev: "sweep-del-fail", key: k, err: String(err).slice(0, 200) });
       }
     }
+    if (!deleted) continue;
     await pb.setStage(job.id, "swept");
     swept++;
   }
@@ -170,6 +169,13 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
       lastSweep = Date.now();
       try {
         await sweepOnce({ pb, transport });
+        for (const reservation of await pb.expiredReservations()) {
+          const { id, ownerId, ext } = reservation;
+          if (!/^[a-zA-Z0-9]+$/.test(id) || !/^[a-zA-Z0-9]+$/.test(ownerId) ||
+              !["glb", "stl"].includes(ext)) continue;
+          await transport.del(`mod-parts/${ownerId}/ticket-${id}.${ext}`);
+          await pb.releaseReservation(id);
+        }
       } catch (err) {
         log({ ev: "sweep-fail", err: String(err).slice(0, 300) }); // 清扫失败不中断加工主责
       }
@@ -201,8 +207,8 @@ export function envConfig() {
   return {
     pb: {
       baseUrl: (process.env.LEMO_PB_SERVER_URL || "http://pocketbase:8090").replace(/\/+$/, ""),
-      identity: process.env.SUPERUSER_EMAIL || "",
-      password: process.env.SUPERUSER_PASSWORD || "",
+      identity: "processor@lemo.local",
+      password: process.env.WORKER_PASSWORD_FILE ? readFileSync(process.env.WORKER_PASSWORD_FILE, "utf8").trim() : "",
     },
     oss: {
       ak: process.env.OSS_MODS_AK || "",
@@ -217,7 +223,7 @@ export function envConfig() {
 async function boot() {
   const cfg = envConfig();
   if (!cfg.pb.identity || !cfg.pb.password) {
-    console.error("[worker] 缺 SUPERUSER_EMAIL/SUPERUSER_PASSWORD，无法领取任务");
+    console.error("[worker] 缺少加工身份凭据，无法领取任务");
     process.exit(1);
   }
   const pb = new Pb(cfg.pb);

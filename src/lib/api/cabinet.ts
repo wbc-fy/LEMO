@@ -100,7 +100,7 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
   let added: OwnedModel[] = [];
   if (remote) {
     try {
-      const rows = await listRows("owned_models", `ownerId=${q(ownerId)}`, "-created");
+      const rows = await pb().collection("owned_models").getFullList<Row>({ filter: `ownerId=${q(ownerId)}`, sort: "-created,id", requestKey: rk() });
       added = rows
         .map((r) => {
           const parsed = parseRow(ownedModelSchema, withId(r));
@@ -195,7 +195,7 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
   let mine: VirtualCollectible[] = [];
   if (remote) {
     try {
-      const rows = await listRows("virtual_collectibles", `ownerId=${q(ownerId)}`, "-created");
+      const rows = await pb().collection("virtual_collectibles").getFullList<Row>({ filter: `ownerId=${q(ownerId)}`, sort: "-created,id", requestKey: rk() });
       mine = rows
         .map((r) => {
           const parsed = parseRow(virtualCollectibleSchema, withId(r));
@@ -444,7 +444,7 @@ export async function getCollectionSets(ownerHandle: string): Promise<Collection
   let mine: CollectionSet[] = [];
   if (remote) {
     try {
-      const rows = await listRows("collection_sets", `ownerHandle=${q(ownerHandle)}`, "-created");
+      const rows = await pb().collection("collection_sets").getFullList<Row>({ filter: `ownerHandle=${q(ownerHandle)}`, sort: "-created,id", requestKey: rk() });
       mine = parseRows(collectionSetSchema, rows.map(withId));
     } catch { mine = []; }
   }

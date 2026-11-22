@@ -119,7 +119,7 @@ async function listRows(collection: string, filter?: string, sort?: string): Pro
   return res.items;
 }
 
-/** 按 legacyId 查一行；不存在/失败返回 null */
+/** 按 legacyId 查一行；仅记录不存在时返回 null */
 async function rowByLegacyId(
   collection: string,
   legacyId: string
@@ -128,8 +128,9 @@ async function rowByLegacyId(
     return await pb()
       .collection(collection)
       .getFirstListItem<Row & { id: string }>(`legacyId=${q(legacyId)}`, { requestKey: rk() });
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as { status?: number })?.status === 404) return null;
+    throw err;
   }
 }
 

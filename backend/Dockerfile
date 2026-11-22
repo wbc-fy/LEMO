@@ -18,6 +18,7 @@
 FROM node:22-alpine
 
 ARG PB_VERSION=0.40.5
+ARG PB_SHA256=1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
 WORKDIR /pb
 
 # curl/unzip 取官方 release；wget(busybox 自带) 供健康检查
@@ -29,6 +30,7 @@ ARG PB_MIRROR="https://gh-proxy.com/"
 RUN apk add --no-cache curl unzip \
     && URL="${PB_MIRROR}https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_amd64.zip" \
     && i=1; until curl -fsSL "$URL" -o /tmp/pb.zip; do [ "$i" -ge 3 ] && exit 1; echo "pb.zip 下载失败，第 $i/3 次重试…"; i=$((i+1)); sleep 3; done \
+    && echo "${PB_SHA256}  /tmp/pb.zip" | sha256sum -c - \
     && unzip /tmp/pb.zip -d /pb pocketbase \
     && rm /tmp/pb.zip \
     && chmod +x /pb/pocketbase
