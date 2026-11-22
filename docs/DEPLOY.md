@@ -200,7 +200,38 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 3. SMTP 闭环：文件级 `--data-binary @utf8.json` 注册测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 未验证登录 403 → 超管删测试记录；
 4. 浏览器抽查首页/登录页：localStorage 空（demo 未自动登录）、登录页无演示按钮/明文凭据、应用 console 0 error（浏览器扩展噪声除外）。
 
+### 7.3.1 分步编排 `scripts/release.mjs`（2026-11-16 新增，可选）
+
+把 commit → push → deploy → 验收串成六步、**每步执行前停下确认**的编排器。它不替代
+`deploy.mjs`（step 3 直接 spawn 它，脱管/续接/三查自愈那套逻辑一行不重写），补的是
+**步骤之间**的坑：并行会话的在途改动、ssh 瞬时抖动、bind-mount 配置静默不生效、验收探针手敲出错。
+
+```bash
+npm run release -- --host root@<IP> --files a.ts,b.yml --msg-file /tmp/msg.txt   # 全程分步确认
+npm run release -- --host root@<IP> --yes --only 4      # 只跑 gates（线上体检，只读）
+npm run release -- --host root@<IP> --only 0            # 只盘点工作区归属与前置条件
+```
+
+| 步 | 内容 | 关键设计 |
+|---|---|---|
+| 0 preflight | HEAD vs origin/main、工作区改动**按是否点名分组**、本机 Docker、ssh 免密、远端是否已有构建在跑 | 不猜归属，只报事实；远端在跑就直接退出，防 §八.39 双构建 |
+| 1 commit | `git add -- <显式路径>` → 校验暂存区没多出文件 → `git commit -F` | **拒绝 `-A`/`.`/`*`**；message 必须走文件（本机 `-m "$(heredoc)"` 会炸） |
+| 2 push | push 后用 `ls-remote` 比 SHA | 不看 push 的 stdout 判成功 |
+| 3 deploy | spawn `deploy.mjs`；前置再探一次远端构建状态 | 工作区不干净时**先说破**它会 exit 2，不替你 stash |
+| 4 gates | 只读探针：域名 200 / http→https / www 归一 / api health / `/_/` / 人机验证 400 / 游客 list / 照片直链走 api 域 / 无明文 http 残留 / **Caddyfile 与运行中 Caddy 的时间比对** / **测试凭据是否落进访问日志** / setup 注入行 | 后两条就是 11-16 踩过的两个坑，现在自动发现 |
+| 5 report | 汇总 + **固定打印"脚本代不了的五项"** | 绿灯 ≠ 验过了 |
+
+断点按工作目录、主机、文件清单、提交消息路径和写探针选项隔离。失败后用相同参数重跑，脚本核对 HEAD 后续接；完成后删除断点。`--fresh` 清除本次断点，`--from N` 指定起点，`--only N` 独立执行一步。步骤编号为 0–5。推送前须位于 main；两次远端进程检查均须明确返回空闲。
+验收会核对 Caddy 配置修改时间和进程启动时间；缺少时间证据按失败处理。该项属于时间比对，配置内容与线上行为仍按功能探针验收。
+会写生产的两条 trustedProxy 两源对照默认**不跑**，要 `--with-write-gates` 显式开。
+
+⚠ 三条如实说明：① step 1/2/3 **尚未端到端实跑过**（跑一次就是一次真发版），只验过它们的
+拒绝分支与 gates 全链；第一次真实发版请人工盯 step 1–3 的输出。② `package.json` 不在
+`.dockerignore` 里，为挂 `npm run release` 改了它 → **下一次发版会重跑 `npm ci` + `next build`**
+（本机几分钟，不占服务器）。③ 后端真相面仍归 `npm run verify:m1`，gates 不重复它，避免第二套口径。
+
 ### 7.4 双地址语义（最容易搞混的一处）
+
 
 | 谁访问后端 | 用哪个变量 | 生产值 |
 |---|---|---|
