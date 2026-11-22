@@ -1,5 +1,28 @@
 # 乐模 LEMO · 成果日志
 
+## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 3/4：B4 统计汇总 + B5 一致性 + B6 治理审计 + B7 观测恢复（7062670，脚本修 84340e1…5cb27ef）
+
+> 部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、启动段判读无 ERR；迁移功能探针（clientToken filter 200、report_audit/ops_snapshots 表在、私密集游客不可读）；observe.sh 与 recovery-drill.sh 服务器实跑（凭据只 source 在服务器 shell，回显与落库只有计数）。
+- **B4**：`/api/lemo/mod-stats` 服务端按作者/作品/日期区间汇总（UTC 自然日、累计日人次、earliestDay 统计起始日、本人恒只读自己/管理员代读）；看板区间 chips（7/30/全历史）+ 口径标注 + 「同期投稿转化」与全历史「上传→发布」口径分开 + 读取失败重试态。
+- **B5**：`messages/send` 客户端 clientToken + 服务端去重（双击/超时重发只一条）+ 拉黑双向镜像；重连按 (created,id) 游标稳定序补拉（online+45s 对账）；ChatPane 失败重试复用同 token；互动 pending 账每次 boot 写穿 + boot 对账以账号真值为准（跨设备取消后各入口一致）；**collection_sets 规则修两真缺陷（旧 updateRule=任意登录用户可改他人集、私密集公开可读）**；cabinetrev 版本基线钩子（陈旧基线 400「别的设备保存过」）。
+- **B6**：report_audit 内部证据分离表（仅管理员）+ filed/resolved 双痕（处置人/时间/前后状态）+ 双管理员同处一条冲突闸 400 + 举报者只见 resultNote 结论；shops 失效停用（作品详情仍可访问）；org_claims 人工认领（同组织同人 pending 去重→批准 claimedBy 落位）；后台店铺外链/组织认领页签。
+- **B7**：ops_snapshots + observe.sh 四类观测（队列最老等待/各步结果/三容器资源/源站按域流量/备份最新/CDN 证书与回源）+ recovery-drill.sh 隔离恢复（DB 备份 + storage 只读拷贝 → 一次性容器 → 计数对照 + 文件引用可达）+ 后台运维观测页签。
+- **页面收口**：login returnTo 回原站内任务（只收本站相对路径防开放重定向）、编辑资料部分成功语义（文字已保存/头像失败分开告知）、我的帖子管理行+更多菜单（动作失败保留原显示）、404 返回来源+首页双出口。
+- **验收**：286 单测 / tsc / build；隔离 API 对账 25/25；UI 腿 12/12 四截图亲眼看；跨设备对账腿 4/4；发版后回归电池 65/65；生产取证 10/10 四截图亲眼看（运维观测真痕+演练刚刚+看板诚实零+双端列表）。
+- **验证期修五真缺陷**：ReportsPanel 筛选竞态（晚到空响应盖掉行列表，seq 闸）、pending 账挂一次性迁移 loop（MIGRATION_KEY 置位后离线登记永远留本地）、PB 0.40 after-create 钩子 e.auth 恒 null、required 文本拒空串（filed 痕 handlerId）、filed 痕在 create request 阶段 id 未分配（移 AfterCreateSuccess）。
+- **脚本生产实跑修（同批验证 loop）**：.env 带空格值 sh source 不容忍→sed 只取超管两变量；caddy 访问日志在容器卷→docker exec 取；宿主无 unzip→PB 镜像解包；PB 原生备份只含 DB→storage 只读拷贝补文件引用；photo 多图数组单值 sed 失配 + `photo!=""` 命中空数组行→`photo:length>0` 取首元素；trap 早注册（解包/拷贝阶段失败也清目录）。
+- **演练实数**：backup pb_backup_acme_20261122162934.zip、4–5s、计数对照 mod_parts 4/4 / posts 312/312 / users 38/38 / jobs 4/4、fileRefOk=true。**观测实数（容量证据）**：api 域源站 20000 reqs/466MB vs www 17155/80MB（API 与文件流量占主导）；三容器内存 151/48/47MiB（上限 384/512MiB 余量足）；CDN 证书 assets 2027-01 / static 2027-02 / api 2027-01 到期。
+- **探针债**：隔离库随目录删；impersonate token 服务器临时文件用后即删；drill 临时目录 trap 清理零残留。
+
+## 已发版（2026-11-23 · feat）—— ROADMAP 批 2：B3 索引搜索公开读 + 找作品看作品页群（41f20b9）
+
+> v3 外运三查全 ✓（worker 自愈常态）；迁移功能探针 titleHistory filter 200（缺列会 400）；回归 65/65 + 生产腿 8/8 + 三截图亲眼看。
+- **B3**：listModPartsPage 服务端分页摘要（filter / `-created,id` 稳定排序 / fields 列投影 / 按页富化作者与机体，退役全目录+全 users 表读）；titleHistory 旧名搜索（钩子改名追加留最近 8 条）；getModPartPublic 详情单行取全量；sitemap 翻页破 200 上限；4 条按需索引（status+created / authorId+status / 链接表双向）。
+- **页群**：ModelList 客户端分页+加载更多跨页去重+返回保持（筛选态+已加载页+滚动位 sessionStorage）；体验浮层开前按需取全量；详情/作者页单行与服务端按作者筛选；续编机体多选落链接表（fitText 自填文本原样保留）；搭车队列 succeeded 行 stageLabel 收敛「加工完成」。
+- **同批流量对照**（worktree 9769584 vs 41f20b9，同源未压缩冷缓存 8s 同口径）：1,454,394 → 346,867 字节（**-76.1%**）；生产压缩冷缓存 303,082（批 0 基线 1,119,183 系批 1 前且压缩状态口径存疑=只作参考）。归因只写已验结构（目录出 RSC、客户端 fields 取数、play-url 按需）；入口 chunk 磁盘字节改后略大，1.1MB 差在 prefetch 等二次加载、chunk 级构成未解剖=不声称。
+- **验证期修四真缺陷（返回保持链）**：StrictMode 模拟卸载以初始空态覆盖好快照（loadingRef 同步守卫）、Next 路由归零事件污染滚动记录（点链接那一刻冻结）、rAF 早于 commit 被短页夹住（commit 后补滚）、快照不可信输入未 sanitize。
+- **验收**：254 单测 / tsc / build；隔离 PB 20/20；浏览器腿 16/16；生产 8/8；探针零残留。
+
 ## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 1：B1 续编 UI 腿 + B2 加工摘要与运营重试 + 摆位三动作（369ea8f / 23d278f / 9769584）
 
 > 批 1「后端先兼容旧前端再放开新入口」收口段。三次部署（批本体 / latch 修 / 水合修），三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb/web/worker 启动日志判读无 ERR。
