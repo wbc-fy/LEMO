@@ -215,6 +215,8 @@ export const modPartRowSchema = z.object({
   displayBody: z.enum(["mech", "human", "vehicle", "none"]).catch("none"),
   // 分件数（迁移 1795200000 的 number 列；钩子回写）。坏值/缺值兜 0 = 卡片不显示分件。
   pieceCount: z.number().catch(0),
+  // 并发保存修订号（迁移 1795800000；钩子自增、客户端只读回传）。坏值/缺值兜 0 = 旧行可编辑。
+  rev: z.number().catch(0),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
 });

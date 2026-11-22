@@ -97,6 +97,17 @@ onRecordUpdateRequest(
       if (e.record.getString("processedKey") !== processed) e.record.set("processedKey", processed);
       if (e.record.getInt("pieceCount") !== pieces) e.record.set("pieceCount", pieces);
       e.record.set("authorId", original.getString("authorId"));
+      // B1 并发保存：rev 由钩子自增；客户端回传读到的 rev，不符 = 别窗口先保存 → 400。
+      // 不带 rev 的旧前端 PATCH（状态切换/补图）record 保持原值，自然通过。
+      const origRev = original.getInt("rev");
+      if (e.record.getInt("rev") !== origRev) {
+        throw new BadRequestError("这件作品已在别的窗口保存过，请刷新获取最新内容再编辑");
+      }
+      e.record.set("rev", origRev + 1);
+      // 下架是运营处置：作者本人不能把 hidden 改回任何其他状态（其余字段编辑不受影响）
+      if (original.getString("status") === "hidden" && e.record.getString("status") !== "hidden") {
+        throw new BadRequestError("下架状态需运营复核，不能自行重新上架");
+      }
     }
     e.next();
   },

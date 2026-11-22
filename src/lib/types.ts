@@ -168,6 +168,8 @@ export interface ModPart {
   processedKey?: string;
   /** 模型分件数（迁移 1795200000；钩子从 upload_jobs.pieces 复制；0=未知，卡片仅 >0 显示） */
   pieceCount?: number;
+  /** 并发保存修订号（迁移 1795800000；钩子自增，续编回传做条件更新） */
+  rev?: number;
   /** M1-g 摆位 transform（迁移 1794400000 的 json 列；空 = 没摆过位，播放端走无支架自取景）。
    *  p 位移 / r 旋转（弧度）/ s 等比缩放，单位 = 支架单位（placement.ts）；
    *  standV = 写入时的支架几何版本，支架换代后旧摆位靠它区分 */

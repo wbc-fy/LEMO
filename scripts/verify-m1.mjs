@@ -61,7 +61,9 @@ ok("mod_parts viewRule 同款", mp.viewRule === READ_RULE, String(mp.viewRule));
 ok("category 索引在（1793770002 幂等补建）", (mp.indexes || []).some((s) => String(s).includes("idx_mod_parts_category")), (mp.indexes || []).length + " 条索引");
 const jobs = (await call("GET", "/api/collections/upload_jobs", AH)).j;
 ok("upload_jobs 存在且三索引齐", jobs.id && (jobs.indexes || []).length === 3, jobs.id ? (jobs.indexes || []).length + " 条" : "集合缺失");
-ok("upload_jobs 写=仅超管（null）", jobs.createRule === null && jobs.updateRule === null && jobs.deleteRule === null);
+ok("upload_jobs 写=超管建/删 + worker 专写（1795700002 起 updateRule 非 null）",
+  jobs.createRule === null && jobs.deleteRule === null && /@request\.auth\.collectionId = '/.test(jobs.updateRule || "") && /ownerId:changed = false/.test(jobs.updateRule || ""),
+  String(jobs.updateRule));
 ok("upload_jobs 读=本人或管理员", /ownerId = \@request\.auth\.id/.test(jobs.listRule || ""), String(jobs.listRule));
 
 /* ---------- 行为面 ---------- */
@@ -125,7 +127,7 @@ const jobTry = await call("POST", "/api/collections/upload_jobs/records", as(tok
   { partId: rowId, ownerId: A.id, status: "pending", inputKey: "mod-parts/" + A.id + "/x.glb" });
 ok("设计师不能**直接**自建任务（createRule=null；入队只由服务端钩子做）", jobTry.s === 403 || jobTry.s === 400, "status=" + jobTry.s);
 const job = await call("POST", "/api/collections/upload_jobs/records", AH,
-  { partId: rowId, ownerId: A.id, status: "pending", stage: "download", inputKey: "mod-parts/" + A.id + "/x.glb", originalBytes: 123 });
+  { partId: rowId, ownerId: A.id, status: "pending", stage: "download", inputKey: "mod-parts/" + A.id + "/ok.glb", originalBytes: 123 });
 ok("worker（超管）可建任务", job.s === 200, "status=" + job.s + " " + (job.j?.message || ""));
 const jobsA = await call("GET", "/api/collections/upload_jobs/records?perPage=100", as(tokA));
 const jobsB = await call("GET", "/api/collections/upload_jobs/records?perPage=100", as(tokB));

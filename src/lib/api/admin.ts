@@ -20,7 +20,7 @@
  * reports/sensitive_words/announcements 均无 legacyId（纯服务端实体）→ 直接用 PB 行 id；
  *   posts/comments 有 legacyId（前端 URL 用），巡查行同时带 id（删除用）与 legacyId（跳转用）。
  */
-import { banDurations } from "../config";
+import { apiConfig, banDurations } from "../config";
 import { pb, sessionUserId } from "../pocketbase";
 import {
   announcementSchema,
@@ -392,14 +392,26 @@ export async function listUsersPaged(
 
 /**
  * 切换用户特权标记（verified 邮箱验证 / official 认证徽章 / isAdmin 管理员指认）。
- * - verified 直改依赖 users manageRule = ADMIN（P8 实证）；
- * - isAdmin 指认依赖 guard 放行 admin（P9 实证「管理员可造同级」）；
- * - official 同理（guard 放行 admin）。
+ * 2026-11-22 D1：hidden 字段非超管 API 写入被 PB 剥离（200 静默无效）→ 改走
+ * /api/lemo/set-user-flag 管理员通道（hook 实时判 admin + app.save 直写）。
  * 失败抛错（面板乐观更新回滚 + toast）。
  */
 export async function setUserFlag(id: string, flag: UserFlag, value: boolean): Promise<void> {
   await requireRemote();
-  await pb().collection("users").update(id, { [flag]: value }, { requestKey: rk() });
+  await privilegedPatch(id, { [flag]: value });
+}
+
+/** D1 通道：五特权键白名单写（isAdmin/official/verified/isBanned/bannedUntil）。 */
+async function privilegedPatch(id: string, patch: Record<string, unknown>): Promise<void> {
+  const token = pb().authStore.token;
+  if (!token) throw new Error("登录状态已失效，请重新登录");
+  const res = await fetch(`${apiConfig.pbUrl}/api/lemo/set-user-flag`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ id, patch }),
+  });
+  const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+  if (!res.ok || !j?.ok) throw new Error(j?.error || `特权标记写入失败（${res.status}）`);
 }
 
 /**
@@ -413,12 +425,12 @@ export async function setUserFlag(id: string, flag: UserFlag, value: boolean): P
 export async function setUserBan(id: string, duration: BanDuration | null): Promise<void> {
   await requireRemote();
   if (duration === null) {
-    await pb().collection("users").update(id, { isBanned: false }, { requestKey: rk() });
+    await privilegedPatch(id, { isBanned: false });
     return;
   }
   const meta = banDurations.find((b) => b.key === duration);
   const until = !meta || meta.days === null ? FOREVER : fmtPB(new Date(Date.now() + meta.days * 86400000));
-  await pb().collection("users").update(id, { isBanned: true, bannedUntil: until }, { requestKey: rk() });
+  await privilegedPatch(id, { isBanned: true, bannedUntil: until });
 }
 
 /* ---------- 内容巡查面板 ---------- */

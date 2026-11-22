@@ -18,8 +18,8 @@ import { apiConfig } from "../config";
 import { mockKits, mockModParts, mockShops } from "../mock";
 import { pb } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
-import type { DesignerShop, Kit, ModDisplayBody, ModPart } from "../types";
-import { demoLocal, deriveAvatarCover, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti } from "./core";
+import type { DesignerShop, Kit, ModDisplayBody, ModPart, ModelPhoto } from "../types";
+import { demoLocal, deriveAvatarCover, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti, applyPhotoEdit } from "./core";
 import type { Row } from "./core";
 
 export interface ModPartCatalog {
@@ -143,8 +143,13 @@ function pbErrorText(e: unknown, fallback: string): string {
       return "没有权限操作这条改件";
     case 404:
       return "这条改件不存在，或已经不是你名下（可能已被删除）";
-    case 400:
+    case 400: {
+      // 钩子的中文拒绝（rev 冲突/下架复核/键前缀）经 response.message 透传；
+      // PB 自带校验文案是英文字段错误，不吐给用户
+      const msg = (e as { response?: { message?: string } })?.response?.message;
+      if (msg && /[一-龥]/.test(msg)) return msg;
       return "内容没通过校验（标题、授权方式或文件键其中一项不合规）";
+    }
     default:
       return fallback;
   }
@@ -424,4 +429,60 @@ export async function listMyUploadJobs(): Promise<ModJobBrief[]> {
   } catch {
     return [];
   }
+}
+
+/* ---------- B1 续编契约（ROADMAP 批 1）----------
+ * 读本人单件（含 draft）+ 按字段条件更新 + 效果图 keep/remove/add。
+ * 并发保存靠 rev：客户端回传读到的 rev，钩子比对 DB 原值不符即 400（别窗口先保存），
+ * 相符则钩子自增；不带 rev 的旧路径（状态切换/补图）自然通过，后端先兼容旧前端。 */
+
+/** 本人单件详情（编辑表单入口）。非本人/不存在 → 404 文案；游客 → 登录提示。 */
+export async function getMyModPart(partId: string): Promise<StepResult<ModPart>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，读不到投稿详情");
+  if (!pb().authStore.isValid) return fail("请先登录后再查看投稿详情");
+  try {
+    const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
+    const p = parseRow(modPartRowSchema, raw);
+    if (!p) return fail("这条投稿数据不完整，进不了编辑");
+    return { ok: true, data: { ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") } };
+  } catch (e) {
+    return fail(pbErrorText(e, "读不到这条投稿（可能已被删除）"));
+  }
+}
+
+export interface ModPartEditInput {
+  title?: string;
+  intro?: string;
+  category?: string;
+  license?: ModPart["license"];
+  fitText?: string;
+  displayBody?: ModDisplayBody | "";
+}
+
+/** 按字段更新（不碰 glbKey/效果图/状态）。expectedRev = 进入编辑时读到的 rev。 */
+export async function updateModPartFields(
+  partId: string,
+  input: ModPartEditInput,
+  expectedRev: number
+): Promise<StepResult<{ rev: number }>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，保存没生效");
+  try {
+    const row = await pb().collection("mod_parts").update<Row>(partId, { ...input, rev: expectedRev }, { requestKey: rk() });
+    return { ok: true, data: { rev: Number(row.rev ?? 0) } };
+  } catch (e) {
+    return fail(pbErrorText(e, "保存没生效，请稍后再试"));
+  }
+}
+
+/** 效果图编辑意图（keep/remove 用服务端 filename，add 为本地新图）。
+ *  复用 core.applyPhotoEdit 的 REPLACE 语义三路径；kept 拉取失败整体放弃 = 旧图不丢。 */
+export async function updateModPartPhotos(
+  partId: string,
+  edit: { keep: string[]; remove: string[]; add: File[] }
+): Promise<StepResult<{ photos: ModelPhoto[] }>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，效果图改动没生效");
+  if (!edit.add.length && !edit.remove.length) return fail("没有要改的效果图");
+  const row = await applyPhotoEdit("mod_parts", partId, edit, "effectPhotos");
+  if (!row) return fail("效果图改动没生效（保留图拉取失败或超 6 张/单张 5MB），草稿与旧图仍在，可重试");
+  return { ok: true, data: { photos: derivePhotoList(row, "effectPhotos") } };
 }
