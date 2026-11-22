@@ -20,6 +20,12 @@ BK=$(docker exec lemo-pocketbase-1 sh -c 'ls -t /pb/pb_data/backups/*.zip 2>/dev
 [ -n "$BK" ] || { echo "DRILL FAIL no backup"; exit 1; }
 D=/tmp/lemo-drill-$$
 mkdir -p "$D"
+# trap 早注册：解包/拷贝阶段失败也要清目录（旧版 trap 在 serve 后才注册，留过残留目录）
+cleanup() {
+  docker rm -f "${NAME:-}" >/dev/null 2>&1 || true
+  rm -rf "$D"
+}
+trap cleanup EXIT
 docker cp "lemo-pocketbase-1:$BK" "$D/backup.zip"
 # 宿主无 unzip（PB 镜像内有）——用镜像解包到挂载目录
 docker run --rm -v "$D:/d" --entrypoint unzip lemo-pocketbase:latest -q /d/backup.zip -d /d
@@ -30,11 +36,6 @@ docker run -d --name "$NAME" --network lemo_default \
   -v "$D:/pb/pb_data" -p 127.0.0.1:8099:8090 \
   --entrypoint /pb/pocketbase lemo-pocketbase:latest \
   serve --http 0.0.0.0:8090 --dir /pb/pb_data >/dev/null
-cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
-  rm -rf "$D"
-}
-trap cleanup EXIT
 for i in $(seq 1 60); do
   curl -s -o /dev/null "http://127.0.0.1:8099/api/health" && break
   sleep 1
