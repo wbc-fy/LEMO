@@ -1,5 +1,14 @@
 # 乐模 LEMO · 成果日志
 
+## 已发版（2026-11-23 · feat/fix）—— B1 续编契约 + D1 管理员写通道（6a30ba8 / bb234cd）
+
+> ROADMAP 批 1「后端先兼容旧前端」段。部署两次：6a30ba8 与 bb234cd 各一次 v3 外运，三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb `Server started`+✓14 集合+✓设置注入、web Ready、worker ev:start；rev 迁移以功能探针实锤（游客读 mod_parts 带 rev 列；PB 0.40 启动日志不逐条打迁移）。
+- **B1 续编契约**：迁移 1795800000 加 rev；hook 条件更新（stale rev 400 中文文案、钩子自增、不带 rev 的旧前端 PATCH 自然通过）+ hidden 禁作者再上架（余字段仍可编辑）；api 三件套 getMyModPart / updateModPartFields / updateModPartPhotos（复用 applyPhotoEdit 的 keep/remove/add 三路径）。隔离临时 PB 探针 12/12 + 生产腿 rev 三态/下架块全绿。
+- **D1 管理员写通道**：hidden 字段在 API 层剥离非超管写入（判别实锤：超管写生效、admin 写 official 生效而同请求 isAdmin 被丢、规则层仍真）→ `POST /api/lemo/set-user-flag`（e.auth 实时判 admin + app.save 直写、白名单五键、他集合身份 401）；admin.ts 指认/封禁改走通道；契约测试 9 条。生产腿指认回读/撤权 403/封禁解封全绿。
+- **bb234cd 更正记实**：该笔 commit message 声称「JSVM 日期列写空」系误诊——当时 46/47 的唯一 FAIL 是闸门回读 sed 不认带引号字符串的假阳性。对照实验（隔离 PB 跑 6a30ba8 旧钩子 vs 新钩子同探针）证旧钩子空格形日期落库正确（PB save 自动归一 .000Z），旧版唯一缺口=非法日期不拒。bb234cd 实际收益=非法日期 400 + 显式归一（防御性加固）。已推历史不改，于此更正；回读改 grep -o + cut 并以已知值自证后才重跑。
+- **验收闸门 48/48（截图亲眼看）**：真实注册闭环 A/B（Turnstile headless 拒 render、headed 解题）、提权①②④⑤、B1 生产腿、D1 封禁/解封、匿名首页/登录/详情双端+投稿页 console 0、无演示按钮/明文凭据；m1 生产腿容器网络内 ALL GREEN；预闸 tsc 0 / 224 测试 / build 0。
+- **探针债**：测试号/草稿/**任务行**自建自删全 204（任务行比草稿活得久是分母真相源设计，探针必须自清；上一轮遗留 failed 孤儿任务 q09xw4ylf2zuz5e 已手工清 204）。
+
 ## 已发版（2026-11-22 · 五批连发）—— 触摸反馈/投稿流程/模型预览 + 直传 MIME + 安全加固 + 分步发版工具 + 导航文档（07d57db…a21472e）
 
 > 部署时序：并行会话 ~15:30 已部署一次（按 commit 分段镜像 tag `lemo-web:a21472e`/`lemo-pb-release:3a0a68b` 与容器 Up 时长实证）；本会话 22:25 deploy v3 外运 recreate 复核（docs 批不进镜像、上下文与 a21472e 同），三查 pb✓ web✓ worker✗→force-recreate✓（§八.42 自愈常态），远端 HEAD=92bbd85，pb `Server started`+✓14 集合+✓设置注入、web `Ready in 488ms`、worker 新容器 ev:start 队列空闲。
