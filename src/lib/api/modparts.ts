@@ -16,7 +16,7 @@
  */
 import { apiConfig } from "../config";
 import { mockKits, mockModParts, mockShops } from "../mock";
-import { pb } from "../pocketbase";
+import { pb, persistedToken } from "../pocketbase";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../schemas";
 import type { DesignerShop, Kit, ModDisplayBody, ModPart, ModelPhoto } from "../types";
 import { demoLocal, deriveAvatarCover, derivePhotoList, listRows, mockReturn, q, remoteBoot, result, rk, uploadPhotoMulti, applyPhotoEdit } from "./core";
@@ -335,7 +335,8 @@ export async function fetchModPlayUrl(
   partId: string,
   prefer: "processed" | "original"
 ): Promise<{ ok: true; link: ModPlayLink } | { ok: false; error: string }> {
-  const token = pb().authStore.token;
+  // 首挂载 effect 里 store 可能未水合（AsyncAuthStore 异步）→ 落盘 token 兜底
+  const token = pb().authStore.token || persistedToken();
   const qs = `?partId=${encodeURIComponent(partId)}&prefer=${prefer}`;
   try {
     const res = await fetch(`/api/mod-parts/play-url${qs}`, {
@@ -545,7 +546,7 @@ export function mapJobSummary(r: Record<string, unknown>): ModJobSummary {
 
 /** 本人（或管理员全量）加工摘要：服务端映射，浏览器拿不到 error 原文与对象键。 */
 export async function fetchJobSummaries(partId?: string): Promise<ModJobSummary[]> {
-  const token = pb().authStore.token;
+  const token = pb().authStore.token || persistedToken();
   if (!token) return [];
   try {
     const qs = partId ? `?partId=${encodeURIComponent(partId)}` : "";

@@ -18,7 +18,8 @@ import { useRouter } from "next/navigation";
 
 import Button from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/States";
-import { pb } from "@/lib/pocketbase";
+import { apiConfig } from "@/lib/config";
+import { persistedToken } from "@/lib/pocketbase";
 import { fetchModPlayUrl, type ModPlayLink } from "@/lib/api/modparts";
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
 import { DisplayBody, DisplayModeField } from "./displayBodies";
@@ -95,9 +96,14 @@ export default function PlacementEditor({ partId }: { partId: string }) {
     setMsg("");
     (async () => {
       try {
-        const row = await pb().collection("mod_parts").getOne(partId);
+        const token = persistedToken() ?? "";
+        const res = await fetch(`${apiConfig.pbUrl}/api/collections/mod_parts/records/${encodeURIComponent(partId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw Object.assign(new Error("getOne"), { status: res.status });
+        const row = (await res.json()) as { placement?: ModPlacement; displayBody?: ModDisplayBody | "" };
         if (dead) return;
-        const stored = (row.placement as ModPlacement | undefined) ?? null;
+        const stored = row.placement ?? null;
         if (stored) {
           setPl(stored);
           setSavedPl(stored);
@@ -105,11 +111,14 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         } else {
           setSaved(canon(DEFAULT_PLACEMENT));
         }
-        const b = (row.displayBody as ModDisplayBody | "" | undefined) ?? "";
+        const b = row.displayBody ?? "";
         setBody(b);
         setSavedBody(b);
-      } catch {
-        if (!dead) setPhase("forbidden");
+      } catch (e) {
+        if (!dead) {
+          setPhase("forbidden");
+          setMsg(`读取失败（${(e as { status?: number })?.status ?? "网络"}）`);
+        }
         return;
       }
       const first = await fetchModPlayUrl(partId, "processed");
@@ -132,7 +141,7 @@ export default function PlacementEditor({ partId }: { partId: string }) {
   }, [partId]);
 
   if (phase === "forbidden") {
-    return <EmptyState text="看不到这件改件：它可能已被删除，或不属于当前账号。" />;
+    return <EmptyState text={`看不到这件改件：它可能已被删除，或不属于当前账号。${msg ? `（${msg}）` : ""}`} />;
   }
   if (phase === "error") {
     return <EmptyState text={msg || "模型没加载出来"} />;
@@ -142,10 +151,16 @@ export default function PlacementEditor({ partId }: { partId: string }) {
     setSaving(true);
     setMsg("");
     try {
-      await pb().collection("mod_parts").update(partId, {
-        placement: { p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION },
-        displayBody: body,
+      const token = persistedToken() ?? "";
+      const res = await fetch(`${apiConfig.pbUrl}/api/collections/mod_parts/records/${encodeURIComponent(partId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({
+          placement: { p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION },
+          displayBody: body,
+        }),
       });
+      if (!res.ok) throw new Error(String(res.status));
       setSavedPl({ p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION });
       setSaved(canon(pl));
       setSavedBody(body);

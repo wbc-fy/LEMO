@@ -142,6 +142,11 @@ export default function MyPartsPage() {
                   <p className="lm-card__sub">下架需运营复核才能重新上架；可续编内容或删除。</p>
                 )}
                 <div className="lm-row">
+                  {status === "hidden" && (
+                    <Button size="sm" variant="soft" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
+                      继续编辑
+                    </Button>
+                  )}
                   {status === "draft" ? (
                     <Button size="sm" variant="primary" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
                       继续编辑

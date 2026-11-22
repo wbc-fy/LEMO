@@ -236,6 +236,24 @@ export function persistedUserId(): string | null {
   }
 }
 
+/**
+ * 同步读持久化会话 token（11-23 摆位页实证：AsyncAuthStore 水合异步，首挂载 effect
+ * 里 pb().authStore.token 尚空 → getOne/play-url 走游客 404；与 persistedUserId 同款
+ * 教义：首帧就要身份的场景直读落盘值，不等 store 水合）。
+ */
+export function persistedToken(): string | null {
+  if (isServer()) return null;
+  try {
+    const raw = lsGet(AUTH_STORE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: unknown } | null;
+    const token = parsed?.token;
+    return typeof token === "string" && token ? token : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 当前登录用户 handle（收藏集等按 handle 查询的数据匹配用） */
 export function sessionHandle(): string | null {
   if (!client?.authStore.isValid) return null;
