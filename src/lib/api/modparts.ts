@@ -184,7 +184,8 @@ export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepRe
   try {
     const form = new FormData();
     for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);
-    form.append("file", file); // OSS 约定文件字段最后发送
+    // OSS 会按文件分段的 MIME 验签。系统可能没有为 .glb/.stl 注册类型。
+    form.append("file", file.slice(0, file.size, ticket.contentType), file.name);
     const r = await fetch(ticket.uploadUrl, {
       method: "POST",
       body: form,
