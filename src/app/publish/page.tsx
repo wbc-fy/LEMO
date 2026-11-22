@@ -165,6 +165,10 @@ function PublishForm() {
      一处，两处消费方各写一遍必漂移。mime/5MB/9 张上限也在 hook 内拦（服务端
      FileField 白名单守底），报错经 onError 走 toast。 */
   const photos = usePhotoEditState({ onError: (m) => toast.show(m, "error") });
+  const selectedCoverKey = photos.effectiveCoverKey();
+  const coverEntry = photos.entries.find((entry) => entry.key === selectedCoverKey);
+  const [focusByPhoto, setFocusByPhoto] = useState<Record<string, [number, number]>>({});
+  const focus = coverEntry ? focusByPhoto[coverEntry.key] : undefined;
 
   /* 分类标签（config.postCategories；"" = 不分类）。刻意做成组件 state 而不是
      react-hook-form 字段：它最终落成 tags 数组的一项，不是独立入参，进 form 就要
@@ -406,6 +410,9 @@ function PublishForm() {
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
       photos.init(found.photos, found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      const existingCover = found.covers[0];
+      const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
+      setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
       // 分类 chip 从已有标签反推（含别名命中），否则编辑一次就把分类丢了
       setCategory(categoryOfTags(found.tags));
       /* 自动草稿接线：这条行本身就是撰写目标（legacyId 沿用，绝不另起一条），
@@ -467,12 +474,12 @@ function PublishForm() {
     let draftDone = false; // 提交真的落地了才永久停自动草稿；失败要让下一轮输入继续受保护
     try {
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
+      const preset = { ...(COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]), focus };
       if (isEdit && !autoDraft) {
         if (!original) return; // 未加载完成（按钮已禁用，此为兜底）
         /* 批次14 多图：编辑意图与封面索引直接取自状态机（keep/remove/add +
            [keep…, add…] 终态索引）。edit=null = 没动图 → applyPhotoEdit 不发文件键
            （P-I3.a），只在既有图集里换封面时选中键随 body 写入 covers[0].photo */
-        const preset = COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0];
         const edit = photos.buildEdit();
         const coverIndex = photos.coverIndexOf();
         /* 选中键前端已知的情形（existing 项）直接写进 covers[0].photo；new 项与
@@ -515,7 +522,7 @@ function PublishForm() {
         likes: 0,
         views: 0,
         excerpt: data.content.trim() || undefined,
-        covers: [COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]],
+        covers: [preset],
         tags: mergeCategoryTags(category, data.content),
         comments: [],
         featured: data.dest === "发现",
@@ -698,6 +705,30 @@ function PublishForm() {
           />
 
           {/* 发布目标 */}
+          {coverEntry && (
+            <details className="lm-cover-focus" key={coverEntry.key}>
+              <summary>调整封面构图</summary>
+              <div className="lm-cover-focus__previews">
+                {(["手机 · 4:5", "桌面 · 16:9"] as const).map((label) => (
+                  <figure key={label}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={coverEntry.src} alt={label + "封面预览"} style={{ objectPosition: `${focus?.[0] ?? 50}% ${focus?.[1] ?? 50}%` }} />
+                    <figcaption className="lm-meta">{label}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              {(["水平焦点", "垂直焦点"] as const).map((label, axis) => (
+                <label className="lm-cover-focus__axis" key={label}>{label}
+                  <input type="range" min="0" max="100" value={focus?.[axis] ?? 50} onChange={(e) => {
+                    const next: [number, number] = [focus?.[0] ?? 50, focus?.[1] ?? 50];
+                    next[axis] = Number(e.target.value);
+                    setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }));
+                  }} />
+                </label>
+              ))}
+            </details>
+          )}
+
           <section className="lm-col" style={{ gap: 8 }}>
             <span className="lm-field__label">{isEdit ? "所属板块" : "发布到"}</span>
             <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />

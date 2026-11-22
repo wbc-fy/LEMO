@@ -103,9 +103,8 @@ export default async function ModPartDetailPage({ params }: Props) {
             <section className="lm-panel lm-moddetail__block">
               <div className="lm-moddetail__head">
                 <h2 className="lm-section-title">在线预览</h2>
-                <span className="lm-meta">拖动旋转 · 缩放查看</span>
               </div>
-              <ModPartViewer partId={part.id} placement={part.placement} body={part.displayBody} />
+              <ModPartViewer key={part.id} partId={part.id} placement={part.placement} body={part.displayBody} poster={part.effectPhotos[0]?.url} />
             </section>
           ) : null}
         </div>

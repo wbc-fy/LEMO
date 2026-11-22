@@ -374,6 +374,10 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 ---
 
+### 可滚动页面的按压反馈要在抬手前验证
+
+Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待 160ms，命中按钮但 `:active` 仍为空。仅测试 click 或鼠标会漏掉按住无反馈。用被动 pointer 监听标记触摸按下，在移动、取消、抬手时清除；分别断言按住时的样式，以及从卡片起滑后仍停在列表。
+
 ## 三、TypeScript / zod / 表单契约
 
 ### 3.1 formSchemas.ts 禁用 `z.preprocess`（会炸 useForm 泛型）

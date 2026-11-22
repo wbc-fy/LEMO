@@ -13,10 +13,7 @@
  * 3. **授权三档默认「仅在线体验」**（D1），且把"别人能拿到什么"写在标签下面——
  *    选到原始档等于把文件交给公众下载，措辞不能含糊。
  *
- * 样式只用既有 lm- 词表（守则 §六.4 不新增第三种范式）；本页没有自造类名。
- * 效果图 v1 = 一次选满 ≤6 张的原生多选（与迁移 1793600000 的 maxSelect=6 两处同步）；
- * 展柜同款 MultiPhotoPicker 的编辑期增删要配 usePhotoEditState 的封面语义，而改件没有
- * "封面"概念——那套状态机留到「我的投稿」改造时一起接，不在这里铺半套。
+ * 效果图在本页预览；模型直传、建草稿和挂图分别确认，重试复用已经成功的步骤。
  *
  * 两道入口闸门（都不是可选装饰）：
  *   - **未登录不给表单**：否则匿名用户可以选完 30MB 文件、填完全部字段、勾完声明，
@@ -27,7 +24,8 @@
  *     "签发路由恒 503、上传表单不再出现"。只翻路由那一处等于承诺是假的——入口还在、
  *     表单还在，用户填完才吃 503。开关的两半必须都在代码里生效。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
@@ -41,7 +39,7 @@ import {
   putGlbToOss,
   requestGlbTicket,
 } from "@/lib/api/modparts";
-import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta } from "@/lib/config";
+import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import type { ModDisplayBody, ModPartLicense } from "@/lib/types";
 
@@ -75,6 +73,17 @@ export default function ModPartUploadPage() {
   const [fitText, setFitText] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState("");
+  const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
+  const [draftId, setDraftId] = useState("");
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const uploadedKey = useRef("");
+  const submitting = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const urls = photos.map((photo) => URL.createObjectURL(photo));
+    setPhotoUrls(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [photos]);
   /** null = 还没判过（SSR 与首帧）；true/false 只在客户端 effect 里落定。
    *  同 /me/parts：静态预渲染页不能在渲染期同步读 authStore。 */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
@@ -85,64 +94,70 @@ export default function ModPartUploadPage() {
   }, []);
 
   const pickGlb = (f: File | null) => {
-    if (!f) return setGlb(null);
+    if (!f) return;
     if (!/\.(glb|stl)$/i.test(f.name)) {
-      toast("只接受 .glb / .stl 单文件");
-      return setGlb(null);
+      return toast("只接受 .glb / .stl 单文件", "error");
     }
     if (f.size > modGlbConfig.maxBytes) {
-      toast(`文件 ${Math.round(f.size / MB)}MB 超过 ${Math.round(modGlbConfig.maxBytes / MB)}MB 上限`);
-      return setGlb(null);
+      return toast(`文件 ${Math.round(f.size / MB)}MB 超过 ${Math.round(modGlbConfig.maxBytes / MB)}MB 上限`, "error");
     }
     setGlb(f);
+    uploadedKey.current = "";
+    setFailure(null);
   };
 
   const submit = async () => {
-    if (!glb) return toast("先选一个 .glb / .stl 文件");
-    if (!title.trim()) return toast("标题必填");
-    if (!confirmed) return toast("请先勾选权属声明");
-    setBusy("上传模型文件");
+    if (submitting.current || !glb || !title.trim() || !confirmed) return;
+    submitting.current = true;
+    setFailure(null);
+    let id = draftId;
+    let navigating = false;
     try {
-      const ticket = await requestGlbTicket(glb);
-      if (!ticket.ok || !ticket.data) {
-        setBusy("");
-        return toast(ticket.error || "签发失败");
+      if (!uploadedKey.current) {
+        setBusy("正在获取上传凭证…");
+        const ticket = await requestGlbTicket(glb);
+        if (!ticket.ok || !ticket.data) throw new Error(ticket.error || "签发失败");
+        setBusy("正在上传模型…");
+        const put = await putGlbToOss(ticket.data, glb);
+        if (!put.ok) throw new Error(put.error || "上传中断");
+        uploadedKey.current = ticket.data.key;
       }
-      const put = await putGlbToOss(ticket.data, glb);
-      if (!put.ok) {
-        setBusy("");
-        return toast(put.error || "上传中断");
+      if (!id) {
+        setBusy("正在保存草稿…");
+        const draft = await createModPartDraft({
+          title: title.trim(),
+          intro: intro.trim() || undefined,
+          category: category || undefined,
+          license,
+          glbKey: uploadedKey.current,
+          fitText: fitText.trim() || undefined,
+          displayBody,
+        });
+        if (!draft.ok || !draft.data?.id) throw new Error(draft.error || "保存草稿失败");
+        id = draft.data.id;
+        setDraftId(id);
       }
-      setBusy("建立草稿");
-      const draft = await createModPartDraft({
-        title: title.trim(),
-        intro: intro.trim() || undefined,
-        category: category || undefined,
-        license,
-        glbKey: ticket.data.key,
-        fitText: fitText.trim() || undefined,
-        displayBody,
-      });
-      if (!draft.ok || !draft.data?.id) {
-        setBusy("");
-        return toast(draft.error || "草稿没建起来");
+      if (photos.length) {
+        setBusy("正在上传效果图…");
+        const ph = await attachModPartPhotos(id, photos);
+        if (!ph.ok || ph.data?.uploaded !== photos.length) throw new Error(ph.error || "效果图未全部保存");
       }
-      setBusy("上传效果图");
-      const ph = await attachModPartPhotos(draft.data.id, photos);
-      setBusy("");
-      // 效果图或机体链接失败都**不回滚改件**：文件已经传上去了，缺的部分回「我的投稿」补
-      // 张数一律报 uploaded（服务端实存数）而不是 photos.length（我请求了几张）——
-      // 批次13 那条"界面显示有图、实际全落红"的教义就是栽在报请求数上
-      const uploaded = ph.ok ? (ph.data?.uploaded ?? 0) : 0;
-      if (!ph.ok) toast(ph.error || "效果图没传上，改件已存为草稿");
-      else if (draft.error) toast(draft.error);
-      else toast(uploaded ? `已存为草稿（${uploaded} 张效果图）` : "已存为草稿");
-      // 落「摆位编辑」而不是 /me/parts：上传闭环的下一站是把件摆上通用展示架（M1-g，
-      // PLAN §2 决策11），编辑器里可跳过回我的投稿；草稿只有本人可见，发布/撤回也在那页。
-      router.push(`/me/parts/${draft.data.id}/place?from=upload`);
+      setBusy("正在打开摆位编辑…");
+      toast(photos.length ? `已存为草稿（${photos.length} 张效果图）` : "已存为草稿");
+      router.push(`/me/parts/${id}/place?from=upload`);
+      navigating = true;
     } catch (e) {
-      setBusy("");
-      toast((e as Error)?.message || "提交中断");
+      setFailure({
+        message: id ? "草稿已保存，可以单独补传效果图。" : uploadedKey.current
+          ? "模型已上传，草稿尚未确认保存。重试会沿用已上传的文件。"
+          : "模型上传未完成。你选择的文件和填写的内容仍在本页。",
+        detail: e instanceof Error ? e.message : "提交中断",
+      });
+    } finally {
+      if (!navigating) {
+        submitting.current = false;
+        setBusy("");
+      }
     }
   };
 
@@ -176,22 +191,28 @@ export default function ModPartUploadPage() {
     );
   }
 
+  let submitLabel = "上传改件";
+  if (draftId) submitLabel = photos.length ? "补传效果图" : "继续摆位";
+  else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试上传";
   return (
     <div className="lm-page lm-col">
       <TopBar title="上传改件" showBack />
 
       <section className="lm-panel">
+        <fieldset className="lm-upload-fields" disabled={Boolean(busy || draftId)}>
         <div className="lm-form-group lm-col">
         <span className="lm-field__label">模型文件（.glb / .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
         <input
           type="file"
           accept=".glb,.stl,model/gltf-binary,model/stl"
-          className="lm-input"
-          onChange={(e) => pickGlb(e.target.files?.[0] ?? null)}
+          hidden
+          ref={fileInput}
+          onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }}
         />
+        <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>{glb ? "更换文件" : "选择模型文件"}</Button>
         <p className="lm-meta">
           {glb
-            ? `已选：${glb.name} · ${Math.round(glb.size / MB)}MB`
+            ? `${glb.name} · ${glb.name.split(".").pop()?.toUpperCase()} · ${glb.size >= MB ? (glb.size / MB).toFixed(1) + " MB" : Math.ceil(glb.size / 1024) + " KB"}`
             : ".glb 自包含单文件（贴图烘进文件里）；.stl 纯几何无材质，平台不加工、直播原始件。"}
         </p>
         </div>
@@ -241,6 +262,7 @@ export default function ModPartUploadPage() {
         />
         <p className="lm-meta">会展示为改件页的小标签；不填则不展示适配信息。</p>
         </div>
+        </fieldset>
         <div className="lm-panel__divider" />
         <div className="lm-form-group lm-col">
         <span className="lm-field__label">实装效果图（最多 {MAX_EFFECT_PHOTOS} 张）</span>
@@ -248,13 +270,28 @@ export default function ModPartUploadPage() {
           type="file"
           accept="image/*"
           multiple
+          aria-label="选择实装效果图"
+          disabled={Boolean(busy)}
           className="lm-input"
           onChange={(e) => {
             const fs = Array.from(e.target.files ?? []);
-            if (fs.length > MAX_EFFECT_PHOTOS) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${MAX_EFFECT_PHOTOS} 张`);
+            if (!fs.length) return;
+            if (fs.some((f) => !uploadConfig.mimeTypes.includes(f.type) || f.size > uploadConfig.maxBytes)) {
+              e.target.value = "";
+              return toast("请选择支持的图片格式，每张最多 5MB", "error");
+            }
+            if (fs.length > MAX_EFFECT_PHOTOS) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${MAX_EFFECT_PHOTOS} 张`, "info");
             setPhotos(fs.slice(0, MAX_EFFECT_PHOTOS));
+            e.target.value = "";
           }}
         />
+        {photos.length > 0 && <ul className="lm-upload-photos">{photos.map((photo, i) => (
+          <li key={`${i}-${photo.name}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {photoUrls[i] && <img src={photoUrls[i]} alt={photo.name} />}
+            <button type="button" className="lm-chip" disabled={!!busy} aria-label={`移除 ${photo.name}`} onClick={() => setPhotos((files) => files.filter((_, index) => i !== index))}>移除</button>
+          </li>
+        ))}</ul>}
         <p className="lm-meta">
           {photos.length ? `已选 ${photos.length} 张` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
         </p>
@@ -262,9 +299,15 @@ export default function ModPartUploadPage() {
       </section>
 
       {/* 主提交放表单尾部的拇指热区：TopBar 小按钮在移动端既不显眼也不够手（2026-11-13 王睿「双端没看见上传按钮」） */}
+      {failure && <div className="lm-panel lm-form-group" role="alert">
+        <p>{failure.message}</p>
+        <details><summary>查看错误详情</summary><p className="lm-meta">{failure.detail}</p></details>
+        {draftId && <Link href={`/me/parts/${draftId}/place?from=upload`} className="lm-chip">先去摆位</Link>}
+      </div>}
       <Button variant="primary" block loading={!!busy} disabled={!confirmed || !glb || !title.trim()} onClick={submit}>
-        上传改件
+        {busy || submitLabel}
       </Button>
+      <span role="status" className="lm-sr-only">{busy}</span>
       <p className="lm-meta">上传后先存为草稿；摆位与发布在「我的投稿」完成。</p>
     </div>
   );

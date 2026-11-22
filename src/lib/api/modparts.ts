@@ -236,6 +236,13 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
     });
     return { ok: true, data: { id: row.id } };
   } catch (e) {
+    // 创建响应丢失时，服务端可能已经绑定了该上传键。只恢复本人同一文件的草稿。
+    const owner = pb().authStore.record?.id;
+    if (owner) {
+      const filter = pb().filter("authorId = {:owner} && glbKey = {:key} && status = 'draft'", { owner, key: input.glbKey });
+      const saved = await pb().collection("mod_parts").getFirstListItem(filter, { fields: "id" }).catch(() => null);
+      if (saved) return { ok: true, data: { id: saved.id } };
+    }
     return fail(pbErrorText(e, "建草稿失败（后端没给出原因），请稍后再试"));
   }
 }

@@ -41,6 +41,9 @@
   /* ---------- 阴影（弹出层轻阴影；小红书风格卡片本身无边框无投影） ---------- */
   --lemo-shadow-soft: 0 6px 24px rgba(0, 0, 0, 0.08);
   --lemo-shadow-sheet: 0 -6px 32px rgba(0, 0, 0, 0.12);
+  --lemo-press-inset: inset 0 2px 4px rgb(0 0 0 / 18%);
+  --lemo-tap-highlight: rgb(0 0 0 / 10%);
+  --lemo-press-release: 140ms ease-out;
 
   /* ---------- 布局尺寸（规范 §03.2 / §03.3） ---------- */
   --lemo-touch-min: 44px;       /* 触控目标最小尺寸 ≥44×44 */

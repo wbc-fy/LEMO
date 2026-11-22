@@ -34,6 +34,7 @@ export const coverSchema = z.object({
   gradient: z.tuple([z.string(), z.string()]),
   emoji: z.string().optional(),
   photo: z.string().optional(),
+  focus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
 });
 const coverDef = json(coverSchema).default({ gradient: ["#e6eaf0", "#f2f5f8"] });
 

@@ -55,12 +55,13 @@ export default function ModPartExperience({ part, onClose }: { part: ModPart; on
         partId={part.id}
         placement={part.placement ?? DEFAULT_PLACEMENT}
         body={part.displayBody}
+        poster={part.effectPhotos[0]?.url}
         className="lm-modexp__view"
         onStatus={setSt}
         onInteract={complete}
       />
       <p className="lm-meta" style={{ margin: 0 }}>
-        {part.authorName || "设计师"} 的摆位 · 单指旋转 / 双指平移缩放
+        {part.authorName || "设计师"} 的摆位
         {st.phase === "ready" && st.link ? ` · ${st.link.kind === "processed" ? "加工件" : "原始件"}` : ""}
       </p>
     </div>

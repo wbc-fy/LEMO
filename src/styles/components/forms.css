@@ -130,3 +130,24 @@
 .lm-form-group {
   padding: var(--lemo-space-3);
 }
+.lm-cover-focus {
+  padding: var(--lemo-space-3);
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+}
+.lm-cover-focus summary { cursor: pointer; }
+.lm-cover-focus__previews {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  align-items: end;
+  gap: var(--lemo-space-3);
+  margin-block: var(--lemo-space-3);
+}
+.lm-cover-focus__previews img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--lemo-radius-sm); }
+.lm-cover-focus__previews figure + figure img { aspect-ratio: 16 / 9; }
+.lm-cover-focus__axis { display: flex; gap: var(--lemo-space-3); align-items: center; min-height: var(--lemo-touch-min); }
+.lm-cover-focus__axis input { flex: 1; }
+.lm-upload-fields { border: 0; min-width: 0; }
+.lm-upload-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lemo-space-2); }
+.lm-upload-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--lemo-radius-sm); }
+.lm-upload-photos button { margin-block-start: var(--lemo-space-2); }

@@ -121,7 +121,8 @@ export default function Cover({
                   margin: "0 auto",
                   objectFit: "contain",
                 }
-              : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit }
+                : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit,
+                    objectPosition: fit === "cover" && cover?.focus ? `${cover.focus[0]}% ${cover.focus[1]}%` : undefined }
           }
         />
       ) : cover?.emoji ? (

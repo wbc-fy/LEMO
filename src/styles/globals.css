@@ -31,8 +31,8 @@ body {
   line-height: 1.55;
   color: var(--lemo-text);
   background: var(--lemo-bg);
-  /* 移动端点击高亮去除，观感更接近原生 */
-  -webkit-tap-highlight-color: transparent;
+  /* 普通链接也保留系统点按反馈；浏览器负责在转为滚动时取消。 */
+  -webkit-tap-highlight-color: var(--lemo-tap-highlight);
 }
 
 img,

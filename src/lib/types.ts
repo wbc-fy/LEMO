@@ -39,6 +39,8 @@ export interface CoverStyle {
    *  文件字段数组 → 该图 640x0 url 回填 cover.url；未命中/缺省 → photos[0]；
    *  都无 → 不设 url 落回预设渐变。serializeOwnedModel 只剥 url 不剥 photo。 */
   photo?: string;
+  /** 作品封面裁切焦点，横纵百分比；旧作品默认居中。 */
+  focus?: [number, number];
 }
 
 /**

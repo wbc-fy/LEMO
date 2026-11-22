@@ -24,15 +24,31 @@
   overflow: hidden;
   transition: transform 0.15s ease;
 }
-.lm-note:hover {
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .lm-note:hover {
+    transform: translateY(-2px);
+  }
+}
+/* 封面反馈覆盖发现流与预拼装的卡片链接，标题和整块点击区域保持稳定。 */
+:is(a.lm-note, a.lm-card) > :first-child .lm-cover,
+a.lm-card > .lm-cover:first-child {
+  transition: filter var(--lemo-press-release);
+}
+:is(a.lm-note, a.lm-card):is(:active, [data-lm-pressed]) > :first-child .lm-cover,
+a.lm-card:is(:active, [data-lm-pressed]) > .lm-cover:first-child {
+  filter: brightness(.86);
+  transition-duration: 0s;
 }
 .lm-note__body {
   padding: 8px 10px 10px;
 }
+.lm-note:focus-visible {
+  outline: 2px solid var(--lemo-text);
+  outline-offset: 2px;
+}
 .lm-note__title {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
   line-height: 1.45;
   color: var(--lemo-text);
   /* 固定两行盒：单行标题也占两行高 → 全流卡高全等（整齐行） */

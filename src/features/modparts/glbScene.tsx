@@ -19,7 +19,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 export function FitToView({ object }: { object: THREE.Object3D }) {
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null;
+  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void; saveState?: () => void } | null;
   useEffect(() => {
     const box = new THREE.Box3().setFromObject(object);
     const size = box.getSize(new THREE.Vector3());
@@ -38,6 +38,7 @@ export function FitToView({ object }: { object: THREE.Object3D }) {
     if (controls) {
       controls.target.copy(center);
       controls.update();
+      controls.saveState?.();
     }
   }, [object, camera, controls]);
   return null;

@@ -9,9 +9,11 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { isFullscreenRoute } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { useTouchPress } from "./useTouchPress";
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
+  useTouchPress();
   return (
     <main className={cn("lm-main", isFullscreenRoute(pathname) && "lm-main--fullscreen")}>
       {children}

@@ -52,7 +52,7 @@ function coversForStore(covers: CoverStyle[]): CoverStyle[] {
 function clearCoverSelection(covers: CoverStyle[]): CoverStyle[] {
   return covers.map((c, i) => {
     if (i !== 0) return c;
-    const { url: _u, photo: _p, ...rest } = c;
+    const { url: _u, photo: _p, focus: _focus, ...rest } = c;
     return rest;
   });
 }

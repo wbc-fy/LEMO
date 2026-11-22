@@ -14,16 +14,18 @@ export default function ModPartViewer({
   partId,
   placement,
   body,
+  poster,
 }: {
   partId: string;
   placement?: ModPlacement;
   body?: ModDisplayBody | "";
+  poster?: string;
 }) {
   const [st, setSt] = useState<ModPartStageStatus>({ phase: "loading", link: null, msg: "" });
   return (
     <>
       <div className="lm-moddetail__stage">
-        <ModPartStage partId={partId} placement={placement} body={body} onStatus={setSt} />
+        <ModPartStage partId={partId} placement={placement} body={body} poster={poster} onStatus={setSt} />
       </div>
       <p className="lm-moddetail__foot">
         {st.phase === "ready" && st.link ? (
@@ -34,7 +36,7 @@ export default function ModPartViewer({
             {body && body !== "none" ? " · 虚拟模特" : ""}
           </>
         ) : (
-          "模型加载中…"
+          st.phase === "error" ? "预览未能打开" : "模型加载中…"
         )}
       </p>
     </>

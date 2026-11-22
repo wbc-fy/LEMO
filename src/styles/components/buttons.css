@@ -15,10 +15,6 @@
   line-height: 1.2;
   cursor: pointer;
   user-select: none;
-  transition: opacity 0.15s ease, background 0.15s ease;
-}
-.lm-btn:active {
-  opacity: 0.85;
 }
 .lm-btn:disabled,
 .lm-btn[aria-disabled="true"] {
@@ -94,7 +90,17 @@
   cursor: pointer;
   color: var(--lemo-text);
 }
-.lm-icon-btn:active {
+.lm-icon-btn:enabled:active {
   background: var(--lemo-surface-soft);
+}
+
+/* 按下立即加深并显出内阴影，松开才过渡。内阴影不改变按钮或 chip 的热区。 */
+:is(button, a[href]):is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-topnav__publish) {
+  transition: box-shadow var(--lemo-press-release), filter var(--lemo-press-release);
+}
+:is(button:enabled, a[href]):is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-topnav__publish):not([aria-disabled="true"]):is(:active, [data-lm-pressed]) {
+  box-shadow: var(--lemo-press-inset);
+  filter: brightness(.9);
+  transition-duration: 0s;
 }
 

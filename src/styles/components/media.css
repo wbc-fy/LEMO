@@ -363,3 +363,32 @@ button.lm-stat::before {
     align-items: start;
   }
 }
+.lm-modviewer__poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.lm-modviewer__tools {
+  position: absolute;
+  inset-inline: var(--lemo-space-3);
+  bottom: var(--lemo-space-3);
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.lm-modviewer__tools button { pointer-events: auto; }
+.lm-modviewer__caption {
+  padding: var(--lemo-space-1) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-modviewer__touch { display: none; }
+@media (pointer: coarse) {
+  .lm-modviewer__touch { display: inline; }
+  .lm-modviewer__mouse { display: none; }
+}

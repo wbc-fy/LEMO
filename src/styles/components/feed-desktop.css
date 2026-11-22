@@ -23,8 +23,10 @@
   .lm-note:hover {
     transform: none;
   }
-  .lm-note:hover .lm-note__title {
-    color: var(--lemo-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .lm-note:hover .lm-note__title {
+      color: var(--lemo-primary);
+    }
   }
   .lm-note .lm-cover {
     aspect-ratio: 16 / 9;
