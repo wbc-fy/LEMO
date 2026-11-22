@@ -1,5 +1,17 @@
 # 乐模 LEMO · 成果日志
 
+## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 1：B1 续编 UI 腿 + B2 加工摘要与运营重试 + 摆位三动作（369ea8f / 23d278f / 9769584）
+
+> 批 1「后端先兼容旧前端再放开新入口」收口段。三次部署（批本体 / latch 修 / 水合修），三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb/web/worker 启动日志判读无 ERR。
+- **B1 UI 腿**：投稿页 `?draftId=` 续编模式（预填 + rev 回传 + 效果图 keep/remove/add + 不碰 GLB + 补图后 rev 同步防同 tab 假冲突）；/me/parts 续编入口、作品与加工双状态分行、hidden 原因与可用操作（含续编）。
+- **B2**：job-status 服务端映射路由（error 原文与对象键不出服务端）+ job-retry 去重闸路由（failed 专用、同 part+inputKey 活跃即拒）+ /admin 第八页签「加工队列」（重试按钮仅 failed 行）；契约测试 11 条。
+- **摆位页**：保存摆位 / 恢复摆位（回最后一次成功保存）/ 复位视角（只回相机）三动作区分 + 未保存离开守卫（站内 confirm + beforeunload）+ 保存防重复。
+- **两个真缺陷（生产闸门抓出、对照实锤定位）**：① phase latch——首跑 getOne 404 锁死 forbidden、二跑成功不复位；② **AsyncAuthStore 水合异步**——首挂载 effect 里 authStore.token 尚空 → getOne/play-url 走游客 404（SDK getOne 404 / 同 URL 手动 Bearer 200 / performance responseStatus 抓包三重证）；修 = `persistedToken()` 直读落盘（persistedUserId 同款教义）+ 摆位读写显式 Bearer fetch + play-url/job-status 兜底。
+- **验收闸门 65/65（截图亲眼看）**：四变更面（续编模式 / 双状态行 / 摆位编辑器 / 加工队列）+ 匿名双端；真实注册闭环、提权五连、B1 rev 三态/下架块/续编 UI/效果图三态、摆位真上传腿（最小合法 GLB + ticket + PostObject）三动作 + 守卫取消腿、/admin 重试入队；m1 生产腿 ALL GREEN；预闸 tsc 0 / 235 测试 / build 0。
+- **批 0 桌面基线（发版前窗口采）**：六页 TTFB 32–161ms、请求字节、console 0、八截图；真机腿标待测归王睿。
+- **探针债**：测试号/草稿/任务行/OSS 对象自建自删全 204（含按 probe.glb 特征清孤儿任务）；impersonate token 只进脚本变量、服务器临时文件用后即删。
+- **残留润色（搭批 2）**：加工队列 succeeded 行 stageLabel 显「校验中」，应按 status 收敛「加工完成」；摆位真机取景腿归真机验收。
+
 ## 已发版（2026-11-23 · feat/fix）—— B1 续编契约 + D1 管理员写通道（6a30ba8 / bb234cd）
 
 > ROADMAP 批 1「后端先兼容旧前端」段。部署两次：6a30ba8 与 bb234cd 各一次 v3 外运，三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb `Server started`+✓14 集合+✓设置注入、web Ready、worker ev:start；rev 迁移以功能探针实锤（游客读 mod_parts 带 rev 列；PB 0.40 启动日志不逐条打迁移）。
