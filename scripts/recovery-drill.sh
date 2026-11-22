@@ -23,6 +23,8 @@ mkdir -p "$D"
 docker cp "lemo-pocketbase-1:$BK" "$D/backup.zip"
 # 宿主无 unzip（PB 镜像内有）——用镜像解包到挂载目录
 docker run --rm -v "$D:/d" --entrypoint unzip lemo-pocketbase:latest -q /d/backup.zip -d /d
+# PB 原生备份只含 DB；照片/文件在 storage（rclone 另道同步）——只读拷贝补文件引用
+docker cp lemo-pocketbase-1:/pb/pb_data/storage "$D/storage" 2>/dev/null || true
 NAME="lemo-drill-$$"
 docker run -d --name "$NAME" --network lemo_default \
   -v "$D:/pb/pb_data" -p 127.0.0.1:8099:8090 \
