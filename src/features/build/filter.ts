@@ -61,7 +61,9 @@ export function initialFilter(cat?: string, lib: PanelView = BRAND, partsEnabled
 export type FilterAction =
   | { type: "reset" }
   | { type: "pick-view"; view: View }
-  | { type: "pick-category"; lib: PanelView; value: string };
+  | { type: "pick-category"; lib: PanelView; value: string }
+  /** B3 返回保持：整态恢复（sessionStorage 快照），不走逐档 dispatch */
+  | { type: "restore"; state: FilterState };
 
 /** 该库当前的细分档（读态唯一入口，避免 UI 各处自己拼判断） */
 export function activeCat(state: FilterState): string {
@@ -74,6 +76,9 @@ export function filterReducer(state: FilterState, action: FilterAction): FilterS
   switch (action.type) {
     case "reset":
       return { view: ALL, partsCat: "", brandCat: "", panel: false };
+
+    case "restore":
+      return { ...action.state, panel: false };
 
     case "pick-view": {
       /* 顶层「全部」= 两库混排：清掉两库细分档 */

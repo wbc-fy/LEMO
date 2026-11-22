@@ -616,3 +616,65 @@ describe("create：每人配额闸（M1-h，20 件 / 640MB，与 config.modQuota
     expect(nextCount()).toBe(1);
   });
 });
+
+describe("update：B3 旧名历史（titleHistory 改名追加）", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_parts");
+  const row = (data: Record<string, unknown>, original: Record<string, unknown>) =>
+    new MockRecord({ id: "part000000001", collection: "mod_parts", data, original });
+
+  it("改名 → 旧标题进 titleHistory，续链", () => {
+    const rec = row(
+      { title: "新名", authorId: ME, status: "published" },
+      { title: "旧名", authorId: ME, status: "published", titleHistory: "" }
+    );
+    const { e, nextCount } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(rec.getString("titleHistory")).toBe("旧名");
+    expect(nextCount()).toBe(1);
+  });
+
+  it("再改 → 换行累积；连续同值不叠", () => {
+    const rec = row(
+      { title: "三名", authorId: ME, status: "published" },
+      { title: "二名", authorId: ME, status: "published", titleHistory: "旧名\n二名" }
+    );
+    const { e } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(rec.getString("titleHistory")).toBe("旧名\n二名");
+  });
+
+  it("留最近 8 条（防爆列）", () => {
+    const hist = Array.from({ length: 8 }, (_, i) => `名${i}`).join("\n");
+    const rec = row(
+      { title: "新名", authorId: ME, status: "published" },
+      { title: "名8", authorId: ME, status: "published", titleHistory: hist }
+    );
+    const { e } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
+    fn()(e);
+    const lines = rec.getString("titleHistory").split("\n");
+    expect(lines).toHaveLength(8);
+    expect(lines[0]).toBe("名1");
+    expect(lines[7]).toBe("名8");
+  });
+
+  it("标题没变 → 不写 titleHistory（补图/状态切换不误伤）", () => {
+    const rec = row(
+      { title: "同名", authorId: ME, status: "published" },
+      { title: "同名", authorId: ME, status: "draft", titleHistory: "旧名" }
+    );
+    const { e } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(rec.sets.some(([k]) => k === "titleHistory")).toBe(false);
+  });
+
+  it("超管改名同样留痕（运营代改名也进旧名搜索）", () => {
+    const rec = row(
+      { title: "运营改", authorId: ME, status: "published" },
+      { title: "作者名", authorId: ME, status: "published", titleHistory: "" }
+    );
+    const { e, nextCount } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ADMIN_ID, superuser: true }) });
+    fn()(e);
+    expect(rec.getString("titleHistory")).toBe("作者名");
+    expect(nextCount()).toBe(1);
+  });
+});

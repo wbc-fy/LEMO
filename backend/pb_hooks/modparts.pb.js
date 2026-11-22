@@ -109,6 +109,16 @@ onRecordUpdateRequest(
         throw new BadRequestError("下架状态需运营复核，不能自行重新上架");
       }
     }
+    // B3 旧名搜索：title 变更把旧值追加进 titleHistory（换行累积、留最近 8 条）。
+    // 作者与超管改名都留痕；连续重复不叠（同值连改只留一条）。旧行空列天然兼容。
+    const prevTitle = e.record.original().getString("title");
+    const nextTitle = e.record.getString("title");
+    if (prevTitle && nextTitle !== prevTitle) {
+      const hist = e.record.original().getString("titleHistory");
+      const lines = hist ? hist.split("\n") : [];
+      if (lines[lines.length - 1] !== prevTitle) lines.push(prevTitle);
+      e.record.set("titleHistory", lines.slice(-8).join("\n"));
+    }
     e.next();
   },
   "mod_parts"

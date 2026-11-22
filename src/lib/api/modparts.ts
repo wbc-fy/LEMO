@@ -6,13 +6,16 @@
  * 的写规则已由迁移 1793770001/1793770003 放开到登录本人，kits/shops 仍仅超管；
  * 写路径**不做 mock 回落**（上传的每一步都要真后端，假成功比拒绝更坏）。
  *
- * 为什么一次拉全目录（getModPartCatalog）而不是按筛选条件打服务端 filter：
- *   M0 量级 = 几十改件 × 几十机体，全量读端 join 一次搞定；引入 filter `in` 语法
- *   面要为「批量 OR 存在性查询单独验语法」付闸门成本（LESSONS §四），不划算。
+ * B3（11-23）起读路径改服务端分页摘要：listModPartsPage 把筛选/排序/列投影下推 PB
+ *   （fields 只给卡片消费列），作者与机体关联按页 in-filter 富化——旧版一次拉全目录
+ *   + 全 users 表富化的结构退役（M0 量级几十行时成立，users 增长后线性变贵）。
+ *   getModPartCatalog 保留为薄壳（kits/shops + 首页摘要），供 sitemap/挂标签选择器消费；
+ *   详情/体验浮层走 getModPartPublic 单行取全量（placement/displayBody 不进列表 payload）。
  * 为什么 mod_parts 不做 withId（legacyId→id 映射）：
  *   mod_part_kits 以 **PB id** 为连接键——改写 id 会断 join。M0 数据是真实灌入行、
  *   无 mock 历史债，教义豁免（头注留痕，mock 的 mp1/k1 与 PB id 天然不撞）。
- * hidden 位由服务端 list 规则拦（游客拿不到），读路径不再二次过滤。
+ * hidden 位由服务端 list 规则拦（游客拿不到），读路径再写死 status="published" 口径
+ *   = 不依赖"谁在问"，浏览器端带会话的调用也不会把草稿混进公开目录。
  */
 import { apiConfig } from "../config";
 import { mockKits, mockModParts, mockShops } from "../mock";
@@ -30,68 +33,276 @@ export interface ModPartCatalog {
 
 const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
 
+/** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody/processedKey 由
+ *  详情/体验浮层经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
+ *  不再背全行；status 保留供消费端判态（schema 缺值会兜 draft，不能省）。 */
+const CARD_FIELDS =
+  "id,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,created";
+
+/** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
+export interface PartsFilterQuery {
+  keyword?: string;
+  category?: string;
+  authorId?: string;
+  /** 机体反查预解析的改件 id 集；空数组 = 该机体无关联（恒假子句，不回落全表） */
+  partIds?: string[];
+  /** 关键词命中作者名/handle 预解析的 users id 集；空数组 = 不拼作者子句 */
+  authorIds?: string[];
+}
+
+/**
+ * 服务端筛选构造（纯函数，单测 tests/build/partsFilter.test.ts）。
+ * 口径恒 status="published"（草稿/下架双保险：规则拦 + 显式口径）。
+ * `~` = PB 子串 LIKE（11-23 生产自证：已知值命中 2 / 误配 0 / OR 组 2）；
+ * 旧名搜索走 titleHistory（钩子改名追加，B3 退出条件「搜索旧名称仍有结果」）。
+ */
+export function buildPartsFilter(query: PartsFilterQuery): string {
+  const clauses = ['status="published"'];
+  if (query.category) clauses.push(`category=${q(query.category)}`);
+  if (query.authorId) clauses.push(`authorId=${q(query.authorId)}`);
+  if (query.partIds) {
+    clauses.push(
+      query.partIds.length ? `(${query.partIds.map((id) => `id=${q(id)}`).join(" || ")})` : 'id=""'
+    );
+  }
+  const kw = (query.keyword ?? "").trim();
+  if (kw) {
+    const like = q(kw);
+    const hits = [
+      `title~${like}`,
+      `intro~${like}`,
+      `fitText~${like}`,
+      `titleHistory~${like}`,
+      `category~${like}`,
+    ];
+    if (query.authorIds?.length) {
+      hits.push(`(${query.authorIds.map((id) => `authorId=${q(id)}`).join(" || ")})`);
+    }
+    clauses.push(`(${hits.join(" || ")})`);
+  }
+  return clauses.join(" && ");
+}
+
+export interface ModPartPage {
+  parts: ModPart[];
+  totalItems: number;
+  totalPages: number;
+  page: number;
+  perPage: number;
+}
+
+/** 原始行 → ModPart（摘要行与全量行共用：schema 可选列缺值天然兼容摘要投影） */
+function mapPartRow(
+  raw: Row,
+  kitIdsByPart: Map<string, string[]>,
+  authorById: Map<string, Row>
+): ModPart | null {
+  const p = parseRow(modPartRowSchema, raw);
+  if (!p) return null;
+  const author = authorById.get(p.authorId);
+  return {
+    id: String(raw.id),
+    authorId: p.authorId,
+    title: p.title,
+    intro: p.intro,
+    category: p.category,
+    license: p.license,
+    status: p.status,
+    glbKey: p.glbKey,
+    processedKey: p.processedKey,
+    pieceCount: p.pieceCount,
+    placement: p.placement,
+    displayBody: p.displayBody,
+    created: p.created,
+    kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
+    fitText: p.fitText,
+    // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
+    // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
+    effectPhotos: derivePhotoList(raw, "effectPhotos"),
+    authorName: author ? String(author.name ?? "") : undefined,
+    authorHandle: author ? String(author.handle ?? "") : undefined,
+    authorOfficial: author ? Boolean(author.official) : undefined,
+    authorAvatar: author ? deriveAvatarCover(author) : undefined,
+  };
+}
+
+/** 链接行 → partId→kitIds 索引（按页富化与详情单行共用） */
+function kitIndex(linkRows: Row[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const r of linkRows) {
+    const partId = typeof r.partId === "string" ? r.partId : "";
+    const kitId = typeof r.kitId === "string" ? r.kitId : "";
+    if (!partId || !kitId) continue;
+    const arr = map.get(partId);
+    if (arr) arr.push(kitId);
+    else map.set(partId, [kitId]);
+  }
+  return map;
+}
+
+/**
+ * B3 服务端分页列表：筛选/稳定排序/列投影全在 PB 执行；作者与机体关联只富化当页
+ * （in-filter 批量，替代旧目录全 users 表读）。sort=-created,id：同秒行以 id 决胜，
+ * 跨页不重不漏（B3 退出条件）。kitId/作者名两轴先预解析存在性集再拼 filter。
+ * 离线回落 mock（本地演示垫底教义同旧目录）；生产查询失败给空页诚实展示。
+ */
+export async function listModPartsPage(
+  opts: { page?: number; perPage?: number; keyword?: string; category?: string; authorId?: string; kitId?: string } = {}
+): Promise<ModPartPage> {
+  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "" } = opts;
+  const kw = keyword.trim();
+  const remote = await remoteBoot();
+  if (!remote) {
+    const hit = mockModParts.filter((p) => {
+      if (category && p.category !== category) return false;
+      if (authorId && p.authorId !== authorId) return false;
+      if (!kw) return true;
+      const k = kw.toLowerCase();
+      return (
+        p.title.toLowerCase().includes(k) ||
+        (p.intro ?? "").toLowerCase().includes(k) ||
+        (p.fitText ?? "").toLowerCase().includes(k) ||
+        (p.category ?? "").toLowerCase().includes(k) ||
+        (p.authorName ?? "").toLowerCase().includes(k)
+      );
+    });
+    return {
+      parts: hit.slice((page - 1) * perPage, page * perPage),
+      totalItems: hit.length,
+      totalPages: Math.max(1, Math.ceil(hit.length / perPage)),
+      page,
+      perPage,
+    };
+  }
+  const empty: ModPartPage = { parts: [], totalItems: 0, totalPages: 0, page, perPage };
+  try {
+    let partIds: string[] | undefined;
+    if (kitId) {
+      const links = await listRows("mod_part_kits", `kitId=${q(kitId)}`);
+      partIds = [...new Set(links.map((l) => String(l.partId ?? "")).filter(Boolean))];
+    }
+    let authorIds: string[] | undefined;
+    if (kw) {
+      const us = await listRows("users", `name~${q(kw)} || handle~${q(kw)}`);
+      authorIds = us.map((u) => String(u.id));
+    }
+    const res = await pb()
+      .collection("mod_parts")
+      .getList<Row>(page, perPage, {
+        filter: buildPartsFilter({ keyword: kw, category, authorId, partIds, authorIds }),
+        sort: "-created,id",
+        fields: CARD_FIELDS,
+        requestKey: rk(),
+      });
+    const rows = res.items ?? [];
+    const ids = rows.map((r) => String(r.id));
+    const pageAuthorIds = [...new Set(rows.map((r) => String(r.authorId ?? "")).filter(Boolean))];
+    const [linkRows, userRows] = await Promise.all([
+      ids.length
+        ? listRows("mod_part_kits", `(${ids.map((id) => `partId=${q(id)}`).join(" || ")})`)
+        : Promise.resolve([] as Row[]),
+      pageAuthorIds.length
+        ? listRows("users", `(${pageAuthorIds.map((id) => `id=${q(id)}`).join(" || ")})`)
+        : Promise.resolve([] as Row[]),
+    ]);
+    const authorById = new Map(userRows.map((u) => [String(u.id), u]));
+    const kitIdsByPart = kitIndex(linkRows);
+    const parts: ModPart[] = [];
+    for (const raw of rows) {
+      const p = mapPartRow(raw, kitIdsByPart, authorById);
+      if (p) parts.push(p);
+    }
+    return { parts, totalItems: res.totalItems, totalPages: res.totalPages, page: res.page, perPage: res.perPage };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * B3 详情/体验浮层按需取全量：单行 getOne（规则拦草稿/下架/他人私密 → 404 → null）
+ * + 本行机体链接 + 作者单行。列表摘要缺的 placement/displayBody/intro 在这里补齐。
+ */
+export async function getModPartPublic(partId: string): Promise<ModPart | null> {
+  const remote = await remoteBoot();
+  if (!remote) return mockModParts.find((p) => p.id === partId) ?? null;
+  try {
+    const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
+    const [links, author] = await Promise.all([
+      listRows("mod_part_kits", `partId=${q(partId)}`),
+      pb()
+        .collection("users")
+        .getOne<Row>(String(raw.authorId ?? ""), { requestKey: rk() })
+        .catch(() => null),
+    ]);
+    const authorById = new Map(author ? [[String(author.id), author]] : []);
+    return mapPartRow(raw, kitIndex(links), authorById);
+  } catch {
+    return null;
+  }
+}
+
+/** 机体库（小静态目录，admin 维护）：卡片适配回落拼名与续编机体多选消费 */
+export async function getKits(): Promise<Kit[]> {
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      return parseRows(kitSchema, await listRows("kits", "", "created"));
+    } catch {
+      if (!demoLocal()) return [];
+    }
+  }
+  return mockReturn(mockKits);
+}
+
+/** 作者店铺（详情「去哪买」/主页 tab 按需取，替代全 shops 读后客户端过滤） */
+export async function listShopsByOwner(ownerId: string): Promise<DesignerShop[]> {
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      return parseRows(shopSchema, await listRows("shops", `ownerId=${q(ownerId)}`, "created"));
+    } catch {
+      if (!demoLocal()) return [];
+    }
+  }
+  return mockReturn(mockShops.filter((s) => s.ownerId === ownerId));
+}
+
+/**
+ * B3 增量关联已收录机体：续编表单机体多选的落库（diff 现有链接增删）。
+ * 写规则已放开登录本人 + 钩子校验父行归属（1793770003），无需新写通道；
+ * fitText 自填文本不动（保留教义），链接表只承载已收录机体的真关联。
+ */
+export async function syncModPartKits(partId: string, kitIds: string[]): Promise<boolean> {
+  const remote = await remoteBoot();
+  if (!remote) return false;
+  try {
+    const existing = await listRows("mod_part_kits", `partId=${q(partId)}`);
+    const have = new Map(existing.map((l) => [String(l.kitId ?? ""), String(l.id)]));
+    const want = new Set(kitIds);
+    for (const [kitId, linkId] of have) {
+      if (!want.has(kitId)) await pb().collection("mod_part_kits").delete(linkId);
+    }
+    for (const kitId of want) {
+      if (!have.has(kitId)) await pb().collection("mod_part_kits").create({ partId, kitId });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 薄壳目录（sitemap/挂标签选择器）：kits/shops 全量（小静态目录）+ 改件首页摘要。
+ *  超 200 件的 sitemap 由调用侧翻页（listModPartsPage），本壳只保首屏量级。 */
 export async function getModPartCatalog(): Promise<ModPartCatalog> {
   const remote = await remoteBoot();
   if (remote) {
     try {
-      const [kitRows, partRows, linkRows, shopRows, userRows] = await Promise.all([
-        listRows("kits", "", "created"),
-        // 显式只要已发布行：M1-b 起 mod_parts 多了 draft（设计师本人草稿）与
-        // 放宽后的 listRule（authorId = @request.auth.id 分支）。RSC 侧 pb() 是匿名
-        // 客户端、规则本就会拦，但读路径写死口径 = 不依赖"谁在问"，浏览器端带会话
-        // 的调用也不会把草稿混进预拼装改件库。
-        listRows("mod_parts", 'status="published"', "-created"),
-        listRows("mod_part_kits", "", "created"),
+      const [kits, shopRows, page] = await Promise.all([
+        getKits(),
         listRows("shops", "", "created"),
-        // 作者富化（name/handle/official）：users 公开面游客可读（§八.27 探针口径）
-        listRows("users", "", "created"),
+        listModPartsPage({ perPage: 200 }),
       ]);
-      const kits = parseRows(kitSchema, kitRows);
-      const shops = parseRows(shopSchema, shopRows);
-
-      const kitIdsByPart = new Map<string, string[]>();
-      for (const r of linkRows) {
-        const partId = typeof r.partId === "string" ? r.partId : "";
-        const kitId = typeof r.kitId === "string" ? r.kitId : "";
-        if (!partId || !kitId) continue;
-        const arr = kitIdsByPart.get(partId);
-        if (arr) arr.push(kitId);
-        else kitIdsByPart.set(partId, [kitId]);
-      }
-      const authorById = new Map<string, Row>();
-      for (const u of userRows) authorById.set(String(u.id), u);
-
-      const parts: ModPart[] = [];
-      for (const raw of partRows) {
-        const p = parseRow(modPartRowSchema, raw);
-        if (!p) continue;
-        const author = authorById.get(p.authorId);
-        parts.push({
-          id: String(raw.id),
-          authorId: p.authorId,
-          title: p.title,
-          intro: p.intro,
-          category: p.category,
-          license: p.license,
-          status: p.status,
-          glbKey: p.glbKey,
-          processedKey: p.processedKey,
-          pieceCount: p.pieceCount,
-          placement: p.placement,
-          displayBody: p.displayBody,
-          created: p.created,
-          kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
-          fitText: p.fitText,
-          // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
-          // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
-          effectPhotos: derivePhotoList(raw, "effectPhotos"),
-          authorName: author ? String(author.name ?? "") : undefined,
-          authorHandle: author ? String(author.handle ?? "") : undefined,
-          authorOfficial: author ? Boolean(author.official) : undefined,
-          authorAvatar: author ? deriveAvatarCover(author) : undefined,
-        });
-      }
-      return result({ kits, parts, shops }, remote);
+      return result({ kits, parts: page.parts, shops: parseRows(shopSchema, shopRows) }, remote);
     } catch {
       // 批次8 教义：生产查询失败 → 空目录（诚实）；本地演示落到 mock 回落
       if (!demoLocal()) return EMPTY_CATALOG;
@@ -536,7 +747,13 @@ export function mapJobSummary(r: Record<string, unknown>): ModJobSummary {
     jobId: String(r.id ?? ""),
     partId: String(r.partId ?? ""),
     status,
-    stageLabel: STAGE_LABEL[stage] ?? stage,
+    // succeeded 收敛到终态文案：stage 停在 verify 会让完成行仍显示「校验中」（批 1 残留润色）
+    stageLabel:
+      status === "succeeded"
+        ? stage === "skipped"
+          ? "STL 直播原件"
+          : "加工完成"
+        : STAGE_LABEL[stage] ?? stage,
     failKind,
     nextStep,
     attempts: Number(r.attempts ?? 0),

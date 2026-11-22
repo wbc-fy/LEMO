@@ -36,15 +36,18 @@ import { useToast } from "@/components/ui/Toast";
 import {
   attachModPartPhotos,
   createModPartDraft,
+  getKits,
   getMyModPart,
   putGlbToOss,
   requestGlbTicket,
+  syncModPartKits,
   updateModPartFields,
   updateModPartPhotos,
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
-import type { ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import type { Kit, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
 const MAX_EFFECT_PHOTOS = 6;
@@ -74,6 +77,9 @@ export default function ModPartUploadPage() {
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
   const [license, setLicense] = useState<ModPartLicense>("online");
   const [fitText, setFitText] = useState("");
+  /* B3：已收录机体多选（链接表真关联）；fitText 自填文本独立保留不动 */
+  const [kitSel, setKitSel] = useState<string[]>([]);
+  const [kitOptions, setKitOptions] = useState<Kit[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
@@ -122,10 +128,21 @@ export default function ModPartUploadPage() {
       setFitText(p.fitText ?? "");
       setDisplayBody(p.displayBody ?? "none");
       setKept(p.effectPhotos ?? []);
+      setKitSel(p.kitIds ?? []);
       setConfirmed(true); // 权属声明在首次上传时已显式勾选
     });
     return () => { alive = false; };
   }, [loggedIn]);
+
+  /* B3 增量关联已收录机体：续编态才取机体库（空库 = 选择器整块不出现，零回归） */
+  useEffect(() => {
+    if (!editId) return;
+    let alive = true;
+    getKits().then((ks) => {
+      if (alive) setKitOptions(ks);
+    });
+    return () => { alive = false; };
+  }, [editId]);
 
   const pickGlb = (f: File | null) => {
     if (!f) return;
@@ -172,6 +189,10 @@ export default function ModPartUploadPage() {
           setRemoved([]);
           setPhotos([]);
         }
+        // 机体关联独立落库：失败只提示不 throw（字段/图已保存且 rev 已推进，
+        // throw 会让下次续编带旧 rev 假冲突；链接可下次续编重挂）
+        const kitsOk = await syncModPartKits(editId, kitSel);
+        if (!kitsOk) toast("机体关联没保存上，下次续编可重挂", "error");
         toast("续编已保存");
         router.push("/me/parts");
         navigating = true;
@@ -336,6 +357,29 @@ export default function ModPartUploadPage() {
           onChange={(e) => setFitText(e.target.value)}
         />
         <p className="lm-meta">会展示为改件页的小标签；不填则不展示适配信息。</p>
+        {editId && kitOptions.length > 0 ? (
+          <>
+            <span className="lm-field__label">关联已收录机体（可多选）</span>
+            <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {kitOptions.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  className={cn("lm-chip", kitSel.includes(k.id) && "lm-chip--active")}
+                  aria-pressed={kitSel.includes(k.id)}
+                  onClick={() =>
+                    setKitSel((prev) =>
+                      prev.includes(k.id) ? prev.filter((x) => x !== k.id) : [...prev, k.id]
+                    )
+                  }
+                >
+                  {k.name}
+                </button>
+              ))}
+            </div>
+            <p className="lm-meta">上方自填文本原样保留；这里只给已收录机体挂真关联（搜索/筛选可命中）。</p>
+          </>
+        ) : null}
         </div>
         </fieldset>
         <div className="lm-panel__divider" />

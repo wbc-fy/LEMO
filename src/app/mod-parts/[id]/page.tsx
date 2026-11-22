@@ -19,10 +19,12 @@ import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import ModPartViewer from "@/features/modparts/ModPartViewer";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { PARTS } from "@/features/build/filter";
-import { getModPartCatalog, getModPartInstances } from "@/lib/api";
+import { getModPartPublic, getKits, listShopsByOwner, getModPartInstances } from "@/lib/api";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 
-const loadCatalog = cache(async () => getModPartCatalog());
+// B3：详情按需取单行全量 + 本行关联（旧版拉全目录找一行退役）；
+// cache 去重保 metadata 与页体各取一次只打一遍库
+const loadPart = cache(async (id: string) => getModPartPublic(id));
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -30,8 +32,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const { parts } = await loadCatalog();
-  const part = parts.find((p) => p.id === id);
+  const part = await loadPart(id);
   if (!part) return { title: "改件不存在" };
   return { title: `${part.title} · 改件索引`, description: part.intro ?? undefined };
 }
@@ -39,13 +40,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ModPartDetailPage({ params }: Props) {
   const { id } = await params;
   if (!featureFlags.modPartsIndex) notFound();
-  const { parts, kits, shops } = await loadCatalog();
-  const part = parts.find((p) => p.id === id);
+  const part = await loadPart(id);
   if (!part) notFound();
-  const instances = await getModPartInstances(part.id);
+  const [kits, authorShops, instances] = await Promise.all([
+    getKits(),
+    listShopsByOwner(part.authorId),
+    getModPartInstances(part.id),
+  ]);
 
   const matchedKits = kits.filter((k) => part.kitIds.includes(k.id));
-  const authorShops = shops.filter((s) => s.ownerId === part.authorId);
   const license = modPartLicenseMeta[part.license];
   // 适配小标签：自填文本优先（11-16 王睿令），空才回落旧链接表拼名；最多 6 枚防英雄区爆行
   const fitTags = (part.fitText ? part.fitText.split(/[,，、;；]+/) : matchedKits.map((k) => k.name))

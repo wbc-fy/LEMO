@@ -160,3 +160,11 @@ describe("深链初始态", () => {
     expect(initialFilter(undefined, PARTS)).toEqual({ view: ALL, partsCat: "", brandCat: "", panel: false });
   });
 });
+
+describe("filterReducer：B3 返回保持 restore", () => {
+  it("整态恢复且面板收回（快照不 carry 展开态）", () => {
+    const saved = { view: "改件" as const, partsCat: "机娘", brandCat: "高达/机甲", panel: true };
+    const out = filterReducer(initialFilter(), { type: "restore", state: saved });
+    expect(out).toEqual({ view: "改件", partsCat: "机娘", brandCat: "高达/机甲", panel: false });
+  });
+});

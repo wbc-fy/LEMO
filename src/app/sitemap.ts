@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getModPartCatalog } from "@/lib/api";
+import { listModPartsPage } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 
 /**
@@ -7,6 +7,7 @@ import { featureFlags } from "@/lib/config";
  * 收录：首页/预拼装/改件索引列表+各改件条目/设计师公开主页（去重）。
  * 不收录：登录态与个人数据页（/cabinet /me /notifications /messages /publish）、
  * 论坛帖（社区内容 SEO 策略另批定）。flag 关闭时退化为静态三页。
+ * B3：翻页取全量已发布改件（单页 200 上限不再截断后页；20 页 = 4000 件安全帽）。
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = "https://lemo67.com";
@@ -16,7 +17,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/build`, lastModified: now },
   ];
   if (!featureFlags.modPartsIndex) return statics;
-  const { parts } = await getModPartCatalog();
+  const parts: Awaited<ReturnType<typeof listModPartsPage>>["parts"] = [];
+  for (let page = 1; page <= 20; page++) {
+    const r = await listModPartsPage({ page, perPage: 200 });
+    parts.push(...r.parts);
+    if (page >= r.totalPages || r.parts.length === 0) break;
+  }
   const handles = [...new Set(parts.map((p) => p.authorHandle).filter(Boolean))] as string[];
   return [
     ...statics,

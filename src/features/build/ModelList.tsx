@@ -10,7 +10,7 @@
  * - ?cat=<品类>&lib=改件 深链：直接落到该库该档（改件条目页"分类"chip 的落点）
  * - 会话存档只在客户端读取（避免 SSR/CSR 数据不一致导致水合错误）
  */
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
@@ -34,11 +34,13 @@ import {
   panelActiveKey,
   partsVisible,
 } from "@/features/build/filter";
+import type { FilterState } from "@/features/build/filter";
 import { useModelFavorites } from "@/features/build/favorites";
-import { loadAllSessions } from "@/lib/api";
+import { loadAllSessions, listModPartsPage, getModPartPublic } from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
 import type { BuildModelSummary, BuildSessionState, Kit, ModPart } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/components/ui/Toast";
 
 /** 体验浮层按需加载：three.js 全家桶约 1MB raw，静态 import 会让列表页首屏
  *  移动端多 parse 约半秒（2026-11-13 王睿报「点进预拼装卡半秒」实测chunkdiff）。
@@ -49,9 +51,38 @@ const ModPartExperience = dynamic(() => import("@/features/modparts/ModPartExper
 
 interface ModelListProps {
   models: BuildModelSummary[];
-  /** M0-c：改件目录（flag 关闭时传空数组） */
-  parts: ModPart[];
+  /** 机体库（小静态目录，RSC 直传）：卡片适配回落拼名用 */
   kits: Kit[];
+}
+
+/** B3 返回保持：筛选态+已加载页+滚动位进 sessionStorage（详情页返回可继续浏览）。
+ *  模块级变量兜 SPA 内往返（sessionStorage 兜整页刷新）；只存摘要行不存全量。 */
+const LIST_STORE_KEY = "lemo.buildlist.v1";
+interface ListSnapshot {
+  f: FilterState;
+  keyword: string;
+  items: ModPart[];
+  total: number;
+  page: number;
+  scroll: number;
+}
+function readSnapshot(): ListSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LIST_STORE_KEY);
+    if (!raw) return null;
+    const snap = JSON.parse(raw) as ListSnapshot;
+    // 快照是不可信输入（手改/旧版残留）：坏态整份丢弃，坏行过滤，不崩卡片
+    const views = [ALL, PARTS, BRAND, MINE, FAVORITES];
+    if (!snap || !views.includes(snap.f?.view) || typeof snap.keyword !== "string") return null;
+    snap.items = (Array.isArray(snap.items) ? snap.items : []).filter(
+      (p) => p && typeof p.id === "string" && typeof p.title === "string" && Array.isArray(p.effectPhotos)
+    );
+    snap.f = { ...snap.f, panel: false };
+    return snap;
+  } catch {
+    return null;
+  }
 }
 
 /** 品类轴选项（改件与品牌共用同一根轴，11-03 王睿定） */
@@ -59,11 +90,13 @@ const CATEGORY_ITEMS = buildConfig.categories
   .filter((c) => c !== ALL)
   .map((c) => ({ key: c, label: c }));
 
-export default function ModelList({ models, parts, kits }: ModelListProps) {
+export default function ModelList({ models, kits }: ModelListProps) {
   /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
   const modPartsOn = featureFlags.modPartsIndex;
-  /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注） */
+  /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注）。
+     B3：浮层吃按需取的全量行（列表只有摘要，placement 不在列表 payload） */
   const [expPart, setExpPart] = useState<ModPart | null>(null);
+  const { show: toast } = useToast();
   /* 深链品类必须是品类轴上的值，否则不锁档（避免落进空分类的死角）；
      flag=false 时改件 chip 整枚不渲染，且 initialFilter 收到 partsEnabled=false
      → view 不可能落到 PARTS（编译期常量，无需运行时再兜一道） */
@@ -74,6 +107,130 @@ export default function ModelList({ models, parts, kits }: ModelListProps) {
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
   const { favorites, isFavorite, toggle } = useModelFavorites();
   const router = useRouter();
+
+  /* B3 服务端分页：筛选/排序/列投影下推 PB，本组件只持已加载页（跨页去重靠 id）。
+     seq 防竞态：快切筛选/关键词时旧响应不回写。 */
+  const [pItems, setPItems] = useState<ModPart[]>([]);
+  const [pTotal, setPTotal] = useState(0);
+  const [pPage, setPPage] = useState(1);
+  const [pLoading, setPLoading] = useState(false);
+  const [kwDeb, setKwDeb] = useState("");
+  const seq = useRef(0);
+  /* 在途标记同步置位：StrictMode 模拟卸载跑在 setState flush 之前，
+     渲染态的 pLoading 此刻还是 false（空快照覆盖实测缺陷）——ref 才准 */
+  const loadingRef = useRef(false);
+  const restoredKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setKwDeb(keyword.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keyword]);
+
+  const partsCatKey = f.view === PARTS ? f.partsCat : "";
+  const queryKey = `${kwDeb}|${f.view}|${partsCatKey}`;
+
+  useEffect(() => {
+    if (!modPartsOn || !partsVisible(f)) return;
+    // 返回恢复的首帧不重拉（恢复态就是上次离开时的服务端结果）；
+    // 同时作废挂载首帧已发出的默认查询响应（seq 推进使其回写被丢弃）
+    if (restoredKey.current === queryKey) {
+      restoredKey.current = null;
+      seq.current++;
+      return;
+    }
+    const my = ++seq.current;
+    loadingRef.current = true;
+    setPLoading(true);
+    listModPartsPage({ page: 1, perPage: 24, keyword: kwDeb, category: partsCatKey })
+      .then((r) => {
+        if (my !== seq.current) return;
+        setPItems(r.parts);
+        setPTotal(r.totalItems);
+        setPPage(r.page);
+      })
+      .finally(() => {
+        if (my === seq.current) {
+          loadingRef.current = false;
+          setPLoading(false);
+        }
+      });
+  }, [modPartsOn, f.view, partsCatKey, kwDeb, queryKey]);
+
+  const loadMore = () => {
+    const my = ++seq.current;
+    loadingRef.current = true;
+    setPLoading(true);
+    listModPartsPage({ page: pPage + 1, perPage: 24, keyword: kwDeb, category: partsCatKey })
+      .then((r) => {
+        if (my !== seq.current) return;
+        setPItems((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...r.parts.filter((p) => !seen.has(p.id))];
+        });
+        setPTotal(r.totalItems);
+        setPPage(r.page);
+      })
+      .finally(() => {
+        if (my === seq.current) {
+          loadingRef.current = false;
+          setPLoading(false);
+        }
+      });
+  };
+
+  /* B3 返回保持：挂载恢复快照（筛选态+已加载页+滚动位），卸载/pagehide 存快照。
+     深链 effect 在后声明：?cat&lib 落点会改 queryKey → 自然覆盖恢复态（深链优先）。 */
+  const liveRef = useRef({ f, keyword, items: pItems, total: pTotal, page: pPage });
+  liveRef.current = { f, keyword, items: pItems, total: pTotal, page: pPage };
+  /* 滚动位连续记录：Next 路由切换会先把 window 滚动归零再卸载组件，
+     卸载时读 scrollY 拿到的是 0（返回保持实测）——监听期值才是用户离开时的位置。
+     归零事件本身也会进监听器：点链接那一刻冻结（navPending），导航期 scroll 事件不收。 */
+  const scrollRef = useRef(0);
+  const navPending = useRef(false);
+  useEffect(() => {
+    const onScroll = () => {
+      if (navPending.current) return;
+      scrollRef.current = window.scrollY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    navPending.current = false;
+    const snap = readSnapshot();
+    if (snap && Array.isArray(snap.items) && snap.f) {
+      dispatch({ type: "restore", state: snap.f });
+      setKeyword(snap.keyword);
+      setKwDeb(snap.keyword.trim());
+      setPItems(snap.items);
+      setPTotal(snap.total);
+      setPPage(snap.page);
+      restoredKey.current = `${snap.keyword.trim()}|${snap.f.view}|${snap.f.view === PARTS ? snap.f.partsCat : ""}`;
+      // 恢复滚动须在恢复态 commit 之后：首帧 rAF 时 DOM 还是空的，scrollTo 会被短页夹住
+      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
+      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+    }
+    const save = () => {
+      const cur = liveRef.current;
+      // StrictMode 挂载模拟卸载会以初始空态+在途 fetch 跑一次 cleanup：此刻写快照
+      // 会把上一份好快照覆盖成空（返回保持实测缺陷）——初始空态且在途时不写
+      const pristine = cur.f.view === ALL && !cur.keyword && cur.items.length === 0 && cur.total === 0;
+      if (pristine && loadingRef.current) return;
+      const out: ListSnapshot = { f: cur.f, keyword: cur.keyword, items: cur.items, total: cur.total, page: cur.page, scroll: scrollRef.current };
+      try {
+        window.sessionStorage.setItem(LIST_STORE_KEY, JSON.stringify(out));
+      } catch {
+        /* 隐私模式等写不进：放弃保持，不挡浏览 */
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+    // 仅挂载/卸载：快照读写不进依赖环
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
@@ -104,7 +261,6 @@ export default function ModelList({ models, parts, kits }: ModelListProps) {
     return map;
   }, [sessions]);
 
-  const kitNameById = useMemo(() => new Map(kits.map((k) => [k.id, k.name])), [kits]);
   const kw = keyword.trim().toLowerCase();
 
   /* 型号：品牌模块吃品类档；看过/收藏走本机存档与收藏轴；改件模块内不出型号 */
@@ -131,28 +287,23 @@ export default function ModelList({ models, parts, kits }: ModelListProps) {
     return result;
   }, [models, kw, f, sessionByModel, favorites]);
 
-  /* 改件：改件模块吃品类档（与型号同一条品类轴）；品牌/看过/收藏模块内不出改件 */
-  const filteredParts = useMemo(() => {
-    if (!modPartsOn || !partsVisible(f)) return [];
-    return parts.filter((p) => {
-      if (f.view === PARTS && f.partsCat && p.category !== f.partsCat) return false;
-      if (!kw) return true;
-      return (
-        p.title.toLowerCase().includes(kw) ||
-        (p.intro ?? "").toLowerCase().includes(kw) ||
-        (p.category ?? "").toLowerCase().includes(kw) ||
-        (p.authorName ?? "").toLowerCase().includes(kw) ||
-        (p.fitText ?? "").toLowerCase().includes(kw) ||
-        p.kitIds.some((id) => (kitNameById.get(id) ?? "").toLowerCase().includes(kw))
-      );
-    });
-  }, [modPartsOn, parts, kw, f, kitNameById]);
+  /* 改件：B3 服务端筛选已生效（关键词/品类下推 PB），本层只决定"出不出"；
+     品牌/看过/收藏模块内不出改件 */
+  const filteredParts = modPartsOn && partsVisible(f) ? pItems : [];
 
   /* chip 恒显示模块名（细分档不顶替库名，11-03 第七轮定稿）；筛选位由面板高亮承载 */
   const panelLib = f.view === PARTS ? PARTS : f.view === BRAND ? BRAND : null;
   const cat = activeCat(f);
 
-  const nothing = filteredParts.length === 0 && filteredModels.length === 0;
+  const nothing = !pLoading && filteredParts.length === 0 && filteredModels.length === 0;
+
+  /* B3 体验浮层按需取全量：列表摘要没有 placement/displayBody，开浮层前单行取齐 */
+  const openExperience = (id: string) => {
+    getModPartPublic(id).then((full) => {
+      if (full) setExpPart(full);
+      else toast("这件改件已不公开，刷新列表再看看", "info");
+    });
+  };
 
   /* 空态文案跟着当前模块走，各档说各自的话 */
   const emptyText =
@@ -245,25 +396,43 @@ export default function ModelList({ models, parts, kits }: ModelListProps) {
           text={emptyText}
         />
       ) : (
-        <div className="lm-grid-2col">
-          {filteredParts.map((p) => (
-            <ModPartBuildCard
-              key={p.id}
-              part={p}
-              kits={kits}
-              onExperience={(id) => setExpPart(parts.find((x) => x.id === id) ?? null)}
-            />
-          ))}
-          {filteredModels.map((m) => (
-            <ModelCard
-              key={m.id}
-              model={m}
-              session={sessionByModel[m.id] ?? null}
-              favorite={isFavorite(m.id)}
-              onToggleFavorite={() => toggle(m.id)}
-            />
-          ))}
-        </div>
+        <>
+          <div
+            className="lm-grid-2col"
+            onClickCapture={(e) => {
+              if ((e.target as Element).closest("a")) {
+                navPending.current = true;
+                scrollRef.current = window.scrollY;
+              }
+            }}
+          >
+            {filteredParts.map((p) => (
+              <ModPartBuildCard
+                key={p.id}
+                part={p}
+                kits={kits}
+                onExperience={openExperience}
+              />
+            ))}
+            {filteredModels.map((m) => (
+              <ModelCard
+                key={m.id}
+                model={m}
+                session={sessionByModel[m.id] ?? null}
+                favorite={isFavorite(m.id)}
+                onToggleFavorite={() => toggle(m.id)}
+              />
+            ))}
+          </div>
+          {pLoading ? (
+            <p className="lm-meta" style={{ textAlign: "center" }}>加载中…</p>
+          ) : null}
+          {!pLoading && partsVisible(f) && filteredParts.length < pTotal ? (
+            <Button variant="soft" block onClick={loadMore}>
+              加载更多（{filteredParts.length}/{pTotal}）
+            </Button>
+          ) : null}
+        </>
       )}
       <p className="lm-meta" style={{ textAlign: "center" }}>
         数据精度说明：「已验证」= 官方资料核验；「测试版」= 扫描重建中，不作精确承诺
