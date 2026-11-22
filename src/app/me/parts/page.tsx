@@ -11,9 +11,9 @@
  *    不是我自己改的，措辞不能含糊成"失败了"）。
  * 2. **发布/撤回就地做**，走 setModPartStatus；服务端 updateRule 二次把关（非本人 404）。
  *    删除是**不可逆**的，一律 window.confirm 二次确认（全仓 7 处既有惯例，/me/drafts 同款文案）。
- * 3. **没做的事当场说**：效果图补传与适配机体编辑这版没接（要配 MultiPhotoPicker 的
- *    编辑期状态机 + applyPhotoEdit 的封面语义，改件没有"封面"概念），页尾留一句诚实指引，
- *    不摆一个点了没反应的按钮。
+ * 3. **续编复用原行 ID**（B1，2026-11-23）：draft/published/hidden 都可进
+ *    /publish/mod-part?draftId= 按字段续编 + 效果图 keep/remove/add；加工状态分行
+ *    显示服务端摘要（阶段/失败类别/下一步），不再提示「撤回重传整份」。
  *
  * 未登录：列表为空 + 明确提示去登录（不演"你还没有投稿"，那是把鉴权失败说成空数据）。
  * featureFlags.modPartsUpload=false：列表与发布/撤回照旧（开关只管"能不能传新文件"），
@@ -25,7 +25,7 @@ import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { deleteModPart, listMyModParts, setModPartStatus } from "@/lib/api/modparts";
+import { deleteModPart, fetchJobSummaries, listMyModParts, setModPartStatus, type ModJobSummary } from "@/lib/api/modparts";
 import { persistedUserId } from "@/lib/pocketbase";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
@@ -45,6 +45,7 @@ export default function MyPartsPage() {
   const router = useRouter();
   const { show: toast } = useToast();
   const [rows, setRows] = useState<ModPart[] | null>(null);
+  const [jobs, setJobs] = useState<Record<string, ModJobSummary>>({});
   /** null = 还没判过（SSR 与首帧都是它）；true/false 只在客户端 effect 里落定。
    *  ⚠ 不能在渲染期同步读 pb().authStore：AsyncAuthStore 是水合后异步灌入的，
    *  而本页是静态预渲染（○ /me/parts），SSR 会把"未登录"直接烘进 HTML ——
@@ -62,7 +63,14 @@ export default function MyPartsPage() {
   /* 只有这一处拉列表。⚠ 别在挂载 effect 里再拉一次：setLoggedIn(true) 必然触发
      本 effect，两处都拉 = 每次进页两遍请求，且两次响应无顺序保证（后到的覆盖先到的）。 */
   useEffect(() => {
-    if (loggedIn) listMyModParts().then(setRows);
+    if (loggedIn) {
+      listMyModParts().then(setRows);
+      fetchJobSummaries().then((list) => {
+        const map: Record<string, ModJobSummary> = {};
+        for (const s of list) map[s.partId] = s;
+        setJobs(map);
+      });
+    }
   }, [loggedIn]);
 
   const act = async (id: string, next: "draft" | "published", label: string) => {
@@ -115,6 +123,7 @@ export default function MyPartsPage() {
         <div className="lm-col">
           {(rows ?? []).map((p) => {
             const status = p.status ?? "draft";
+            const job = jobs[p.id];
             return (
               <div key={p.id} className="lm-card lm-card--pad">
                 <p className="lm-card__title">{p.title}</p>
@@ -123,21 +132,45 @@ export default function MyPartsPage() {
                   {p.glbKey ? " 已有模型文件" : " 还没有模型文件"} · {p.effectPhotos?.length ?? 0} 张效果图 ·{" "}
                   {timeAgo(p.created ?? "")}
                 </p>
+                {job && (
+                  <p className="lm-card__sub">
+                    加工：{job.stageLabel || job.status} · {job.nextStep}
+                    {job.status === "failed" && job.attempts > 0 ? `（已试 ${job.attempts} 次）` : ""}
+                  </p>
+                )}
+                {status === "hidden" && (
+                  <p className="lm-card__sub">下架需运营复核才能重新上架；可续编内容或删除。</p>
+                )}
                 <div className="lm-row">
                   {status === "draft" ? (
-                    <Button size="sm" variant="primary" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "published", "上架")}>
-                      发布上架
+                    <Button size="sm" variant="primary" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
+                      继续编辑
                     </Button>
                   ) : status === "published" ? (
+                    <Button size="sm" variant="primary" onClick={() => router.push(`/mod-parts/${p.id}`)}>
+                      查看作品
+                    </Button>
+                  ) : null}
+                  {status === "published" && (
+                    <Button size="sm" variant="soft" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
+                      编辑
+                    </Button>
+                  )}
+                  {status === "draft" && (
+                    <Button size="sm" variant="soft" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "published", "上架")}>
+                      发布上架
+                    </Button>
+                  )}
+                  {status === "published" && (
                     <Button size="sm" variant="soft" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "draft", "撤回")}>
                       撤回为草稿
                     </Button>
-                  ) : null}
-                  {status !== "hidden" ? (
+                  )}
+                  {status === "draft" && (
                     <Button size="sm" variant="soft" onClick={() => router.push(`/mod-parts/${p.id}`)}>
                       看条目页
                     </Button>
-                  ) : null}
+                  )}
                   {p.glbKey ? (
                     <Button size="sm" variant="soft" onClick={() => router.push(`/me/parts/${p.id}/place`)}>
                       摆位
@@ -150,9 +183,6 @@ export default function MyPartsPage() {
               </div>
             );
           })}
-          <p className="lm-meta">
-            效果图补传与适配机体修改还在做；要改这些，先撤回为草稿再重新上传一份。
-          </p>
         </div>
       )}
     </div>

@@ -9,10 +9,11 @@
  *   - 保存 = pb update 本行 placement（写规则=本人，迁移 1793770001）；跳过/返回不留脏状态。
  *   - 所见即所存——消费端 ModPartViewer 用同一套常量复现。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRouter } from "next/navigation";
 
 import Button from "@/components/ui/Button";
@@ -63,6 +64,8 @@ export default function PlacementEditor({ partId }: { partId: string }) {
   const router = useRouter();
   const [pl, setPl] = useState<ModPlacement>(DEFAULT_PLACEMENT);
   const [saved, setSaved] = useState<string>("");
+  const [savedPl, setSavedPl] = useState<ModPlacement>(DEFAULT_PLACEMENT);
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const [body, setBody] = useState<ModDisplayBody | "">("");
   const [savedBody, setSavedBody] = useState<ModDisplayBody | "">("");
   const [link, setLink] = useState<ModPlayLink | null>(null);
@@ -71,6 +74,17 @@ export default function PlacementEditor({ partId }: { partId: string }) {
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
   const dirty = useMemo(() => canon(pl) !== saved || body !== savedBody, [pl, saved, body, savedBody]);
+
+  /* B2/批1：仅有未保存修改才提示离开（浏览器关页/刷新腿；站内返回腿在 leave） */
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   useEffect(() => {
     let dead = false;
@@ -81,6 +95,7 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         const stored = (row.placement as ModPlacement | undefined) ?? null;
         if (stored) {
           setPl(stored);
+          setSavedPl(stored);
           setSaved(canon(stored));
         } else {
           setSaved(canon(DEFAULT_PLACEMENT));
@@ -126,12 +141,18 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         placement: { p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION },
         displayBody: body,
       });
+      setSavedPl({ p: pl.p, r: pl.r, s: pl.s, standV: STAND_VERSION });
       setSaved(canon(pl));
       setSavedBody(body);
     } catch {
       setMsg("保存没成功，请稍后再试");
     }
     setSaving(false);
+  };
+
+  const leave = () => {
+    if (dirty && !window.confirm("摆位有未保存的修改，确定离开吗？")) return;
+    router.push("/me/parts");
   };
 
   return (
@@ -144,6 +165,7 @@ export default function PlacementEditor({ partId }: { partId: string }) {
             <Stage pl={pl} body={body} url={link.url} onOk={() => setPhase("ready")} onFail={() => setPhase("error")} onLoaded={setObj} />
             {/* 操作契约与预拼装/预览同款（2026-11-14 王睿令）：左键旋转 / 中键拖动=平移 / 右键平移 / 滚轮缩放 */}
             <OrbitControls
+              ref={controlsRef}
               makeDefault
               enablePan
               mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
@@ -177,19 +199,22 @@ export default function PlacementEditor({ partId }: { partId: string }) {
           </label>
         ))}
         <div className="lm-row" style={{ gap: 8, marginTop: 8 }}>
-          <Button size="sm" variant="primary" loading={saving} disabled={!dirty} onClick={save}>
+          <Button size="sm" variant="primary" loading={saving} disabled={!dirty || saving} onClick={save}>
             保存摆位
           </Button>
-          <Button size="sm" variant="soft" onClick={() => setPl(DEFAULT_PLACEMENT)}>
-            复位
+          <Button size="sm" variant="soft" disabled={!dirty || saving} onClick={() => { setPl(savedPl); setBody(savedBody); }}>
+            恢复摆位
           </Button>
-          <Button size="sm" variant="soft" onClick={() => router.push("/me/parts")}>
+          <Button size="sm" variant="soft" onClick={() => controlsRef.current?.reset()}>
+            复位视角
+          </Button>
+          <Button size="sm" variant="soft" onClick={leave}>
             返回
           </Button>
         </div>
         {msg ? <p className="lm-meta" style={{ margin: 0 }}>{msg}</p> : null}
         <p className="lm-meta" style={{ margin: 0 }}>
-          摆位与展示方式会展示在改件详情页在线预览与体验浮层里；虚拟模特是平台生成的方块参照，只作背景不进下载件。
+          恢复摆位=回到最后一次成功保存；复位视角=只回初始相机、不改摆位数值。摆位与展示方式会展示在改件详情页在线预览与体验浮层里；虚拟模特是平台生成的方块参照，只作背景不进下载件。
         </p>
       </div>
     </div>

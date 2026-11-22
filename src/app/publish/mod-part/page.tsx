@@ -36,12 +36,15 @@ import { useToast } from "@/components/ui/Toast";
 import {
   attachModPartPhotos,
   createModPartDraft,
+  getMyModPart,
   putGlbToOss,
   requestGlbTicket,
+  updateModPartFields,
+  updateModPartPhotos,
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
-import type { ModDisplayBody, ModPartLicense } from "@/lib/types";
+import type { ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
 const MAX_EFFECT_PHOTOS = 6;
@@ -76,6 +79,13 @@ export default function ModPartUploadPage() {
   const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
   const [draftId, setDraftId] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  /* B1 续编模式（?draftId=）：复用原行 ID，按字段更新 + 效果图 keep/remove/add，不碰 GLB。
+     draftId 参数在 effect 里读 window.location（静态预渲染页不用 useSearchParams 免 Suspense）。 */
+  const [editId, setEditId] = useState("");
+  const [editRev, setEditRev] = useState(0);
+  const [kept, setKept] = useState<ModelPhoto[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [editStatus, setEditStatus] = useState("");
   const uploadedKey = useRef("");
   const submitting = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -93,6 +103,30 @@ export default function ModPartUploadPage() {
     setLoggedIn(Boolean(me));
   }, []);
 
+  useEffect(() => {
+    if (!loggedIn) return;
+    const q = new URLSearchParams(window.location.search).get("draftId") ?? "";
+    if (!q) return;
+    let alive = true;
+    getMyModPart(q).then((r) => {
+      if (!alive) return;
+      if (!r.ok || !r.data) return toast(r.error || "读不到这条投稿，无法续编", "error");
+      const p = r.data;
+      setEditId(p.id);
+      setEditRev(p.rev ?? 0);
+      setEditStatus(p.status ?? "draft");
+      setTitle(p.title);
+      setIntro(p.intro ?? "");
+      setCategory(p.category ?? "");
+      setLicense(p.license);
+      setFitText(p.fitText ?? "");
+      setDisplayBody(p.displayBody ?? "none");
+      setKept(p.effectPhotos ?? []);
+      setConfirmed(true); // 权属声明在首次上传时已显式勾选
+    });
+    return () => { alive = false; };
+  }, [loggedIn]);
+
   const pickGlb = (f: File | null) => {
     if (!f) return;
     if (!/\.(glb|stl)$/i.test(f.name)) {
@@ -107,18 +141,50 @@ export default function ModPartUploadPage() {
   };
 
   const submit = async () => {
-    if (submitting.current || !glb || !title.trim() || !confirmed) return;
+    if (submitting.current || (!editId && !glb) || !title.trim() || !confirmed) return;
     submitting.current = true;
     setFailure(null);
     let id = draftId;
     let navigating = false;
     try {
+      if (editId) {
+        setBusy("正在保存续编…");
+        const upd = await updateModPartFields(editId, {
+          title: title.trim(),
+          intro: intro.trim(),
+          category,
+          license,
+          fitText: fitText.trim(),
+          displayBody,
+        }, editRev);
+        if (!upd.ok || !upd.data) throw new Error(upd.error || "续编保存失败");
+        setEditRev(upd.data.rev);
+        if (removed.length || photos.length) {
+          setBusy("正在保存效果图…");
+          const ph = await updateModPartPhotos(editId, {
+            keep: kept.map((k) => k.filename),
+            remove: removed,
+            add: photos,
+          });
+          if (!ph.ok || !ph.data) throw new Error(ph.error || "效果图改动没生效");
+          setKept(ph.data.photos);
+          setEditRev(ph.data.rev); // 补图 PATCH 也会自增 rev，不同步则同 tab 下次保存假冲突
+          setRemoved([]);
+          setPhotos([]);
+        }
+        toast("续编已保存");
+        router.push("/me/parts");
+        navigating = true;
+        return;
+      }
       if (!uploadedKey.current) {
+        const file = glb;
+        if (!file) throw new Error("请先选择模型文件");
         setBusy("正在获取上传凭证…");
-        const ticket = await requestGlbTicket(glb);
+        const ticket = await requestGlbTicket(file);
         if (!ticket.ok || !ticket.data) throw new Error(ticket.error || "签发失败");
         setBusy("正在上传模型…");
-        const put = await putGlbToOss(ticket.data, glb);
+        const put = await putGlbToOss(ticket.data, file);
         if (!put.ok) throw new Error(put.error || "上传中断");
         uploadedKey.current = ticket.data.key;
       }
@@ -148,9 +214,11 @@ export default function ModPartUploadPage() {
       navigating = true;
     } catch (e) {
       setFailure({
-        message: id ? "草稿已保存，可以单独补传效果图。" : uploadedKey.current
-          ? "模型已上传，草稿尚未确认保存。重试会沿用已上传的文件。"
-          : "模型上传未完成。你选择的文件和填写的内容仍在本页。",
+        message: editId
+          ? "续编没保存，填写的内容与效果图意图仍在本页，可重试。"
+          : id ? "草稿已保存，可以单独补传效果图。" : uploadedKey.current
+            ? "模型已上传，草稿尚未确认保存。重试会沿用已上传的文件。"
+            : "模型上传未完成。你选择的文件和填写的内容仍在本页。",
         detail: e instanceof Error ? e.message : "提交中断",
       });
     } finally {
@@ -192,24 +260,31 @@ export default function ModPartUploadPage() {
   }
 
   let submitLabel = "上传改件";
-  if (draftId) submitLabel = photos.length ? "补传效果图" : "继续摆位";
+  if (editId) submitLabel = "保存续编";
+  else if (draftId) submitLabel = photos.length ? "补传效果图" : "继续摆位";
   else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试上传";
   return (
     <div className="lm-page lm-col">
-      <TopBar title="上传改件" showBack />
+      <TopBar title={editId ? "续编改件" : "上传改件"} showBack />
 
       <section className="lm-panel">
-        <fieldset className="lm-upload-fields" disabled={Boolean(busy || draftId)}>
+        <fieldset className="lm-upload-fields" disabled={Boolean(busy) || (Boolean(draftId) && !editId)}>
         <div className="lm-form-group lm-col">
         <span className="lm-field__label">模型文件（.glb / .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
-        <input
-          type="file"
-          accept=".glb,.stl,model/gltf-binary,model/stl"
-          hidden
-          ref={fileInput}
-          onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }}
-        />
-        <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>{glb ? "更换文件" : "选择模型文件"}</Button>
+        {editId ? (
+          <p className="lm-meta">模型文件已上传，续编不改模型；要换模型请重新上传一份新投稿。</p>
+        ) : (
+          <>
+            <input
+              type="file"
+              accept=".glb,.stl,model/gltf-binary,model/stl"
+              hidden
+              ref={fileInput}
+              onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }}
+            />
+            <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>{glb ? "更换文件" : "选择模型文件"}</Button>
+          </>
+        )}
         <p className="lm-meta">
           {glb
             ? `${glb.name} · ${glb.name.split(".").pop()?.toUpperCase()} · ${glb.size >= MB ? (glb.size / MB).toFixed(1) + " MB" : Math.ceil(glb.size / 1024) + " KB"}`
@@ -280,11 +355,23 @@ export default function ModPartUploadPage() {
               e.target.value = "";
               return toast("请选择支持的图片格式，每张最多 5MB", "error");
             }
-            if (fs.length > MAX_EFFECT_PHOTOS) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${MAX_EFFECT_PHOTOS} 张`, "info");
-            setPhotos(fs.slice(0, MAX_EFFECT_PHOTOS));
+            const room = MAX_EFFECT_PHOTOS - kept.length;
+            if (room <= 0) {
+              e.target.value = "";
+              return toast(`已有 ${kept.length} 张，先移除再添加`, "info");
+            }
+            if (fs.length > room) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${room} 张`, "info");
+            setPhotos(fs.slice(0, room));
             e.target.value = "";
           }}
         />
+        {kept.length > 0 && <ul className="lm-upload-photos">{kept.map((k) => (
+          <li key={k.filename}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={k.url} alt={k.filename} />
+            <button type="button" className="lm-chip" disabled={!!busy} aria-label={`移除 ${k.filename}`} onClick={() => { setKept((ks) => ks.filter((x) => x.filename !== k.filename)); setRemoved((rs) => [...rs, k.filename]); }}>移除</button>
+          </li>
+        ))}</ul>}
         {photos.length > 0 && <ul className="lm-upload-photos">{photos.map((photo, i) => (
           <li key={`${i}-${photo.name}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -293,7 +380,7 @@ export default function ModPartUploadPage() {
           </li>
         ))}</ul>}
         <p className="lm-meta">
-          {photos.length ? `已选 ${photos.length} 张` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
+          {kept.length + photos.length ? `已选 ${kept.length + photos.length} 张（含已存 ${kept.length} 张）` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
         </p>
         </div>
       </section>
@@ -304,11 +391,11 @@ export default function ModPartUploadPage() {
         <details><summary>查看错误详情</summary><p className="lm-meta">{failure.detail}</p></details>
         {draftId && <Link href={`/me/parts/${draftId}/place?from=upload`} className="lm-chip">先去摆位</Link>}
       </div>}
-      <Button variant="primary" block loading={!!busy} disabled={!confirmed || !glb || !title.trim()} onClick={submit}>
+      <Button variant="primary" block loading={!!busy} disabled={!confirmed || (!editId && !glb) || !title.trim()} onClick={submit}>
         {busy || submitLabel}
       </Button>
       <span role="status" className="lm-sr-only">{busy}</span>
-      <p className="lm-meta">上传后先存为草稿；摆位与发布在「我的投稿」完成。</p>
+      <p className="lm-meta">{editId ? "续编保存后回「我的投稿」；摆位与发布在那里完成。" : "上传后先存为草稿；摆位与发布在「我的投稿」完成。"}</p>
     </div>
   );
 }
