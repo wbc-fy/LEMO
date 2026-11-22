@@ -87,7 +87,12 @@ export default function PlacementEditor({ partId }: { partId: string }) {
   }, [dirty]);
 
   useEffect(() => {
+    // 静态预渲染页首帧 useParams 可能为空：空 id 跳过，且每次重跑重置 phase——
+    // 否则首跑 getOne(undefined) 404 会把 forbidden 锁死（二跑成功也不复位，11-23 生产实证）
+    if (!partId) return;
     let dead = false;
+    setPhase("loading");
+    setMsg("");
     (async () => {
       try {
         const row = await pb().collection("mod_parts").getOne(partId);
