@@ -94,7 +94,17 @@ routerAdd("POST", "/api/lemo/set-user-flag", (e) => {
     } catch (err) {
       return e.json(404, { ok: false, error: "用户不存在" });
     }
-    for (const k of keys) rec.set(k, patch[k]);
+    for (const k of keys) {
+      if (k === "bannedUntil") {
+        // JSVM rec.set 日期列不吃 API 路径的空格无毫秒形（生产实证写空）→ 归一 PB 规范形
+        const raw = String(patch[k]);
+        const d = new Date(raw.replace(" ", "T") + (raw.endsWith("Z") ? "" : "Z"));
+        if (isNaN(d.getTime())) return e.json(400, { ok: false, error: "bannedUntil 格式不合法" });
+        rec.set(k, d.toISOString().replace("T", " "));
+      } else {
+        rec.set(k, patch[k]);
+      }
+    }
     e.app.save(rec);
     const out = { ok: true, id };
     for (const k of keys) out[k] = k === "bannedUntil" ? rec.getString(k) : rec.getBool(k);

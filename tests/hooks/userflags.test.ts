@@ -76,7 +76,7 @@ describe("set-user-flag 写入（D1：绕 hidden 剥离）", () => {
     const res = call(app, { id: "u_target", patch: { isBanned: true, bannedUntil: "2099-12-31 23:59:59" } }, authOf({}, { id: "u_admin" }));
     expect(res.status).toBe(200);
     expect(app.saved[0].getBool("isBanned")).toBe(true);
-    expect(app.saved[0].getString("bannedUntil")).toBe("2099-12-31 23:59:59");
+    expect(app.saved[0].getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
   });
   it("超管亦可走（脚本通道）", () => {
     const app = appWith(targetRow(), false);
