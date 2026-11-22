@@ -4,7 +4,9 @@
 # 落库 ops_snapshots(kind=observe) 供管理后台「运维观测」页签读；不写令牌/私信/签名 URL。
 set -eu
 cd /opt/lemo
-. ./.env
+# .env 含带空格值（compose 容忍、sh source 不容忍）——只取超管两变量，不 source 全文件
+SUPERUSER_EMAIL=$(sed -n 's/^SUPERUSER_EMAIL=//p' .env | head -1)
+SUPERUSER_PASSWORD=$(sed -n 's/^SUPERUSER_PASSWORD=//p' .env | head -1)
 PB=http://127.0.0.1:8090
 TOK=$(curl -s -X POST "$PB/api/collections/_superusers/auth-with-password" \
   -H 'Content-Type: application/json' \
