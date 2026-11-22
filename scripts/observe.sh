@@ -40,9 +40,8 @@ SV=$(count upload_jobs 'stage%3D%22verify%22')
 # 三容器峰值资源（瞬时快照；峰值趋势靠周期跑本脚本积累）
 STATS=$(docker stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}' lemo-web-1 lemo-pocketbase-1 lemo-worker 2>/dev/null | tr '\n' ';')
 # 各资源域源站流量（caddy 访问日志近 20000 行按 host 聚合 reqs/bytes；CDN 命中侧流量归控制台）
-TRAFFIC=$(for f in /var/log/caddy/access-main.log /var/log/caddy/access-api.log; do
-    [ -f "$f" ] && tail -n 20000 "$f"
-  done | awk '{ h=""; s=0;
+# 访问日志在 caddy 容器内（caddy_logs 卷），宿主无 /var/log/caddy——docker exec 取
+TRAFFIC=$(docker exec lemo-caddy sh -c 'tail -n 20000 /var/log/caddy/access-main.log /var/log/caddy/access-api.log 2>/dev/null' | awk '{ h=""; s=0;
     if (match($0, /"host":"[^"]*"/)) h=substr($0, RSTART+8, RLENGTH-9);
     if (match($0, /"size":[0-9]+/)) s=substr($0, RSTART+7, RLENGTH-7);
     if (h!="") { r[h]++; b[h]+=s } }

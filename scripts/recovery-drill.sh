@@ -21,7 +21,8 @@ BK=$(docker exec lemo-pocketbase-1 sh -c 'ls -t /pb/pb_data/backups/*.zip 2>/dev
 D=/tmp/lemo-drill-$$
 mkdir -p "$D"
 docker cp "lemo-pocketbase-1:$BK" "$D/backup.zip"
-unzip -q "$D/backup.zip" -d "$D"
+# 宿主无 unzip（PB 镜像内有）——用镜像解包到挂载目录
+docker run --rm -v "$D:/d" --entrypoint unzip lemo-pocketbase:latest -q /d/backup.zip -d /d
 NAME="lemo-drill-$$"
 docker run -d --name "$NAME" --network lemo_default \
   -v "$D:/pb/pb_data" -p 127.0.0.1:8099:8090 \
