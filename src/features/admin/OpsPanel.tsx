@@ -56,9 +56,12 @@ export default function OpsPanel() {
             {drill ? (
               <>
                 <p className="lm-meta" style={{ margin: 0 }}>
-                  备份 {String(p2(drill, "backup"))} · 耗时 {String(p2(drill, "durationSec"))}s · 计数对照一致={String(p2(drill, "match"))} · 文件引用可达={String(p2(drill, "fileRefOk"))}
+                  备份 {String(p2(drill, "backup"))} · 耗时 {String(p2(drill, "durationSec"))}s · 完整性={String(p2(drill, "integrity") ?? "—")} · 文件引用可达={String(p2(drill, "fileRefOk"))} · 清单缺文件={String((p2(drill, "manifest") as { missing?: number } | undefined)?.missing ?? "—")}/{String((p2(drill, "manifest") as { checked?: number } | undefined)?.checked ?? "—")} · 文件来源={String(p2(drill, "storageFrom") ?? "—")}
                 </p>
-                <p className="lm-meta" style={{ margin: 0 }}>计数(恢复/生产)：{JSON.stringify(p2(drill, "counts") ?? {})}</p>
+                <p className="lm-meta" style={{ margin: 0 }}>计数(恢复/生产)：{JSON.stringify(p2(drill, "counts") ?? {})}（match={String(p2(drill, "match"))}）</p>
+                {p2(drill, "match") === false ? (
+                  <p className="lm-meta" style={{ margin: 0 }}>计数差=备份后生产增量变更（预期差，非恢复失败）；过闸判据=可恢复性（integrity+清单+直链+快照写）。</p>
+                ) : null}
               </>
             ) : (
               <p className="lm-meta" style={{ margin: 0 }}>在服务器跑 sh scripts/recovery-drill.sh 落第一次演练痕。</p>

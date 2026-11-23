@@ -42,21 +42,21 @@
 ## 四、当前实测台账
 
 <!-- METRICS:LIVE:START -->
-刷新时点：2026-11-23T06:01:26Z · 服务器 HEAD ffc72dc · 来源 scripts/metrics-refresh.mjs（ssh 聚合，凭据不出服务器）
+刷新时点：2026-11-23T07:27:34Z · 服务器 HEAD c8c6077 · 来源 scripts/metrics-refresh.mjs（ssh 聚合，凭据不出服务器）
 
 | 指标 | 值 | 来源 |
 | --- | --- | --- |
 | 注册用户 | 38 | users totalItems（公开读） |
 | 已发布帖子 | 312 | posts listRule=published |
-| 已发布改件 / 其中传过模型文件 | 2 / 4 | mod_parts 服务端 filter |
-| 上传→发布转化（推导） | 50%（2/4） | 已发布且传过文件 ÷ 传过文件（含草稿），件数口径 |
+| 已发布改件 / 其中传过模型文件 | 1 / 1 | mod_parts 服务端 filter |
+| 上传→发布转化（推导） | 100%（1/1） | 已发布且传过文件 ÷ 传过文件（含草稿），件数口径 |
 | 加工队列 排/加/成/败/清 | 0/0/4/0/0 | upload_jobs 超管计数 |
 | 队列最老等待 | 0s | observe payload |
-| 源站流量 reqs/bytes | lemo67.com=17155/80442952;api.lemo67.com=20000/465980906; | observe（caddy 日志按 host 聚合） |
-| 容器内存快照 | lemo-web-1|0.00%|67.48MiB / 512MiB;lemo-pocketbase-1|0.00%|151MiB / 384MiB;lemo-worker|0.00%|47.65MiB / 512MiB; | observe（docker stats 瞬时） |
-| 最新备份 | pb_backup_acme_20261122162934.zip | observe |
-| CDN 回源/证书 | assets.lemo67.com=MISS/Jan 29 23:59:59 2027 GMT;static.lemo67.com=HIT/Feb 14 23:59:59 2027 GMT;api.lemo67.com=none/Jan 25 16:39:08 2027 GMT; | observe |
-| 最近演练 | 7s · match=true · fileRefOk=true · 计数 {"mod_parts":[4,4],"posts":[312,312],"upload_jobs":[4,4],"users":[38,38]} | drill payload |
+| 源站流量 reqs/bytes | lemo67.com=18201/84954119;api.lemo67.com=20000/491967422; | observe（caddy 日志按 host 聚合） |
+| 容器内存快照 | lemo-web-1|0.00%|65.29MiB / 512MiB;lemo-pocketbase-1|0.00%|115.9MiB / 384MiB;lemo-worker|0.00%|36.78MiB / 512MiB; | observe（docker stats 瞬时） |
+| 最新备份 | @auto_pb_backup_acme_20261123031700.zip | observe |
+| CDN 回源/证书 | assets.lemo67.com=MISS/Jan 29 23:59:59 2027 GMT;static.lemo67.com=MISS/Feb 14 23:59:59 2027 GMT;api.lemo67.com=none/Jan 25 16:39:08 2027 GMT; | observe |
+| 最近演练 | 6s · match=false · fileRefOk=true · 计数 {"posts":[312,312],"upload_jobs":[4,4],"users":[38,38],"mod_parts":[4,1]} | drill payload |
 | 跳店事件 | 0 | mod_event_days 全作者求和（超管） |
 | 下载事件 | 0 | 同上 |
 | 体验打开 / 完成 | 0 / 0 | 同上；完成率=完成÷打开（推导） |
