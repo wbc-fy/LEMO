@@ -1,8 +1,10 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-23）
+## 已发版（2026-11-23 · feat）—— 按压反馈重设计（d93897b）
 
+> 闸门：tsc 0 / 单测 301/301 / build exit 0；本地 headless Edge CDP 13/13 + 截图亲验。部署 v3 外运三查全 ✓（pocketbase/worker ✗→force-recreate 自愈常态）、HEAD 对齐 d93897b、启动段无 ERR；生产探针 14/14（视口 5 图零破图、按压计算值+截图亲验、reduced-motion、滑动取消、console 清洁）；guest list 200 / PB health 200。
 - 按钮按下时轻微收缩、色调变深；论坛帖子行、发现流笔记和模型卡片从中心扩散半透明灰色，松手淡出。系统开启减少动态效果时保留明暗反馈。
+- **探针口径两纠（均非缺陷）**：① reduced-motion 下过渡读数 `1e-05s` 而非 `0s` = globals.css 全局 `.01ms !important` 钳位，行为即瞬时无动画；② 生产「破图」FAIL = 3Mbps 出口大图 800ms 未下完 + 折叠下 lazy（直链 curl 200/557KB 实证），改滚入视口后相交 img 25s 轮询断言。
 
 ## 已发版（2026-11-23 · fix）—— 审查六修 + drill 判据校正（25f5de9 / c8c6077 / 59ea8cc）
 
