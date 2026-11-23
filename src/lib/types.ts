@@ -552,7 +552,9 @@ export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
-  id: string;
+  /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
+   *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
+  baseUpdated?: string;  id: string;
   ownerId: string;
   modelName: string;
   brand?: string;
@@ -577,7 +579,9 @@ export interface OwnedModel {
 
 /** 虚拟收藏：预拼装完成获得，独立统计，不冒充实体拥有（规范 §07.1） */
 export interface VirtualCollectible {
-  id: string;
+  /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
+   *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
+  baseUpdated?: string;  id: string;
   ownerId: string;
   modelName: string;
   modelId: string;
@@ -624,7 +628,9 @@ export interface CollectionBlock {
 
 /** 收藏集：展柜内部创作功能，非独立一级模块（规范 §04.2） */
 export interface CollectionSet {
-  id: string;
+  /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
+   *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
+  baseUpdated?: string;  id: string;
   ownerId: string;
   ownerHandle: string;
   title: string;

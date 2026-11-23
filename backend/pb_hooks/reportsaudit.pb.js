@@ -55,6 +55,26 @@ onRecordUpdateRequest(
       if (prev !== "pending" && next !== prev) {
         throw new BadRequestError("这条举报已被处理，请刷新查看最新结果");
       }
+      if (prev !== "pending" && next === prev) {
+        // 审查 P2：同状态重提不得静默覆盖公开结论——落 amend 痕（修改人+前后结论）
+        const oldNote = original.getString("resultNote");
+        const newNote = e.record.getString("resultNote");
+        if (newNote !== oldNote) {
+          try {
+            const auditCol = e.app.findCollectionByNameOrId("report_audit");
+            e.app.save(new Record(auditCol, {
+              reportId: e.record.id,
+              handlerId: e.auth.id,
+              handleNote: "",
+              beforeState: oldNote,
+              afterState: newNote,
+              action: "amend",
+            }));
+          } catch (err) {
+            console.log("[reportsaudit] amend 审计落痕失败（不挡结论更新）: " + err);
+          }
+        }
+      }
       if (prev === "pending" && (next === "resolved" || next === "rejected")) {
         e.record.set("handlerId", e.auth.id);
         e.record.set("resolvedAt", new Date().toISOString());
@@ -108,6 +128,9 @@ onRecordCreateRequest(
         if (err instanceof BadRequestError) throw err;
         /* 查无 = 首申请，放行 */
       }
+      // 审查 P2：申请人不得自报审批态/处理备注——服务端固定 pending + 清空
+      e.record.set("status", "pending");
+      e.record.set("handleNote", "");
       try {
         const org = e.app.findRecordById("orgs", orgId);
         if (org.getString("claimStatus") !== "claimed") {
@@ -129,18 +152,18 @@ onRecordUpdateRequest(
       const original = e.record.original();
       const next = e.record.getString("status");
       if (original.getString("status") === "pending" && (next === "approved" || next === "rejected")) {
-        try {
-          const org = e.app.findRecordById("orgs", e.record.getString("orgId"));
-          if (next === "approved") {
-            org.set("claimStatus", "claimed");
-            org.set("claimedBy", e.record.getString("userId"));
-          } else if (org.getString("claimStatus") === "pending") {
-            org.set("claimStatus", "rejected");
+        // 审查 P2：批准前核对组织当前归属（已被他人认领 → 拒），查无组织 = 拒（throw 不被 catch 吞）
+        const org = e.app.findRecordById("orgs", e.record.getString("orgId"));
+        if (next === "approved") {
+          if (org.getString("claimStatus") === "claimed" && org.getString("claimedBy") !== e.record.getString("userId")) {
+            throw new BadRequestError("该组织已被其他账号认领，请先核验归属");
           }
-          e.app.save(org);
-        } catch (err) {
-          console.log("[reportsaudit] 认领核验联动 orgs 失败: " + err);
+          org.set("claimStatus", "claimed");
+          org.set("claimedBy", e.record.getString("userId"));
+        } else if (org.getString("claimStatus") === "pending") {
+          org.set("claimStatus", "rejected");
         }
+        e.app.save(org);
       }
     }
     e.next();

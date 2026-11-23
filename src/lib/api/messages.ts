@@ -267,6 +267,38 @@ export type MessageEvent =
  * 对方已读/我侧已读都不驱动 UI）；update 只消费「我这侧 deletedFor=true」。
  * subscribeNotifications 全套先例：门控 noop、catch noop、requestKey。
  */
+/** B5 补拉游标（created,id 稳定序） */
+export interface MsgCursor {
+  created: string;
+  id: string;
+}
+
+/**
+ * 游标驱动补拉纯函数（审查 P1 回归可测）：每批恒取第 1 页、filter 游标之后、
+ * 局部游标按行连续推进——页码与游标不同时推进，积压再多也不跳段。
+ * fetchPage 返回按 (created,id) 升序的原始行；onRow 逐行消费（去重由调用侧 emitted 负责）。
+ * 返回补拉连续补齐到的位置；maxBatches 有界（20×100=2000 行/轮，超出下轮继续）。
+ */
+export async function drainBackfill(
+  fetchPage: (c: MsgCursor) => Promise<Row[]>,
+  start: MsgCursor | null,
+  onRow: (row: PrivateMessageRow) => void,
+  maxBatches = 20
+): Promise<MsgCursor | null> {
+  let c = start;
+  for (let i = 0; i < maxBatches && c; i++) {
+    const items = await fetchPage(c);
+    for (const raw of items) {
+      const row = parseRow(privateMessageRowSchema, raw);
+      if (!row) continue;
+      onRow(row);
+      c = { created: row.created, id: row.id };
+    }
+    if (items.length < 100) break;
+  }
+  return c;
+}
+
 export async function subscribeMessages(
   peerId: string,
   onEvent: (evt: MessageEvent) => void,
@@ -299,22 +331,24 @@ export async function subscribeMessages(
     if (!cursor || backfilling) return;
     backfilling = true;
     try {
-      for (let page = 1; page <= 20; page++) {
-        const c = cursor;
-        if (!c) break;
-        const res = await pb()
-          .collection("private_messages")
-          .getList<Row>(page, 100, {
-            filter: `${involvesFilter} && (created > ${q(c.created)} || (created = ${q(c.created)} && id > ${q(c.id)}))`,
-            sort: "created,id",
-            requestKey: rk(),
-          });
-        const items = res.items ?? [];
-        for (const raw of items) {
-          const row = parseRow(privateMessageRowSchema, raw);
-          if (row) emitNew(row);
-        }
-        if (items.length < 100) break;
+      /* 游标驱动恒取第 1 页：页码+游标同时推进会跳过中间消息（审查 P1 实锤：
+         250 积压时第二轮取第 2 页直接读 201–250）。drain 内部局部游标连续推进，
+         与实时事件推进的共享游标分离，收尾取两者较新者。 */
+      const end = await drainBackfill(
+        (c) =>
+          pb()
+            .collection("private_messages")
+            .getList<Row>(1, 100, {
+              filter: `${involvesFilter} && (created > ${q(c.created)} || (created = ${q(c.created)} && id > ${q(c.id)}))`,
+              sort: "created,id",
+              requestKey: rk(),
+            })
+            .then((r) => r.items ?? []),
+        cursor,
+        emitNew
+      );
+      if (end && (!cursor || end.created > cursor.created || (end.created === cursor.created && end.id > cursor.id))) {
+        cursor = end;
       }
     } catch { /* 补拉失败：下轮周期再试，已拉消息不受影响 */ }
     backfilling = false;

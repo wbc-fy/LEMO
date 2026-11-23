@@ -112,12 +112,12 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
     try {
       const rows = await pb().collection("owned_models").getFullList<Row>({ filter: `ownerId=${q(ownerId)}`, sort: "-created,id", requestKey: rk() });
       added = rows
-        .map((r) => {
+        .map((r): OwnedModel | null => {
           const parsed = parseRow(ownedModelSchema, withId(r));
           if (!parsed) return null;
           // 批次13④：多图派生 + 选中封面回填（原批次3④ 单图内联派生升级，
           // getURL 需原始行 collectionId/id 故仍在 zod 解析前取行）
-          return withPhotos(r, parsed);
+          return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
         })
         .filter((m): m is OwnedModel => m !== null);
     } catch { added = []; }
@@ -207,10 +207,10 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
     try {
       const rows = await pb().collection("virtual_collectibles").getFullList<Row>({ filter: `ownerId=${q(ownerId)}`, sort: "-created,id", requestKey: rk() });
       mine = rows
-        .map((r) => {
+        .map((r): VirtualCollectible | null => {
           const parsed = parseRow(virtualCollectibleSchema, withId(r));
           if (!parsed) return null;
-          return withPhotos(r, parsed); // 批次13④：多图派生（owned_models 同款）
+          return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") }; // 批次13④：多图派生（owned_models 同款）
         })
         .filter((v): v is VirtualCollectible => v !== null);
     } catch { mine = []; }
@@ -248,7 +248,7 @@ export async function saveVirtualPhotos(
       return null; // 提升失败（弱网等）：不改本地，UI 提示重试
     }
   }
-  const updated = await applyPhotoEdit("virtual_collectibles", row.id, edit, "photo", String(row.updated ?? "") || undefined);
+  const updated = await applyPhotoEdit("virtual_collectibles", row.id, edit, "photo", item.baseUpdated || undefined);
   if (!updated) return null;
   const photos = derivePhotoList(updated);
   const chosen =
@@ -379,7 +379,8 @@ export async function saveOwnedModel(
       const existing = await rowByLegacyId("owned_models", stamped.id);
       if (existing) {
         const updRow = await pb().collection("owned_models").update<Row>(existing.id, serializeOwnedModel(stamped), {
-          query: { expectedUpdatedAt: String(existing.updated ?? "") },
+          // 基线=打开编辑器时捕获值（审查 P1）：提交时重读 existing.updated 会让旧表单覆盖别设备新修改
+          query: { expectedUpdatedAt: stamped.baseUpdated ?? "" },
           requestKey: rk(),
         });
         rowId = existing.id;
@@ -463,7 +464,12 @@ export async function getCollectionSets(ownerHandle: string): Promise<Collection
   if (remote) {
     try {
       const rows = await pb().collection("collection_sets").getFullList<Row>({ filter: `ownerHandle=${q(ownerHandle)}`, sort: "-created,id", requestKey: rk() });
-      mine = parseRows(collectionSetSchema, rows.map(withId));
+      mine = rows
+        .map((r): CollectionSet | null => {
+          const parsed = parseRow(collectionSetSchema, withId(r));
+          return parsed ? { ...parsed, baseUpdated: String(r.updated ?? "") } : null;
+        })
+        .filter((x): x is CollectionSet => x !== null);
     } catch { mine = []; }
   }
   // 批次8：mock 垫底仅离线/本地演示放行
@@ -490,7 +496,7 @@ export async function getCollectionSet(
         .catch(() => null);
       if (row) {
         const parsed = parseRow(collectionSetSchema, withId(row));
-        if (parsed) return parsed;
+        if (parsed) return { ...parsed, baseUpdated: String(row.updated ?? "") };
       }
     } catch { /* 回落本地副本/门控 mock */ }
   }
@@ -519,7 +525,7 @@ export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boole
       const existing = await rowByLegacyId("collection_sets", set.id);
       if (existing) {
         await pb().collection("collection_sets").update(existing.id, serializeSet(set), {
-          query: { expectedUpdatedAt: String(existing.updated ?? "") },
+          query: { expectedUpdatedAt: set.baseUpdated ?? "" },
           requestKey: rk(),
         });
       } else await pb().collection("collection_sets").create(serializeSet(set));

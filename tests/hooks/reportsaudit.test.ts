@@ -108,3 +108,59 @@ describe("org_claims：申请去重 + 批准联动", () => {
     expect(org.getString("claimedBy")).toBe(ME);
   });
 });
+
+describe("reports update：审查 P2 同状态重提落 amend 痕", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "reports");
+  const row = (oldNote: string, newNote: string) =>
+    new MockRecord({
+      id: "rep000000001",
+      collection: "reports",
+      data: { targetKind: "post", targetId: "p1", status: "resolved", resultNote: newNote },
+      original: { targetKind: "post", targetId: "p1", status: "resolved", resultNote: oldNote },
+    });
+
+  it("同状态改结论 → amend 痕携修改人与前后结论", () => {
+    const app = makeApp();
+    const { e, nextCount } = makeRecordEvent({ app, record: row("旧结论", "新结论"), auth: authOf({}, { id: "adm0000000001" }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+    const amend = app.saved.find((s) => s.collection === "report_audit" && s.getString("action") === "amend");
+    expect(amend?.getString("beforeState")).toBe("旧结论");
+    expect(amend?.getString("afterState")).toBe("新结论");
+    expect(amend?.getString("handlerId")).toBe("adm0000000001");
+  });
+
+  it("同状态同结论 → 不落 amend", () => {
+    const app = makeApp();
+    const { e, nextCount } = makeRecordEvent({ app, record: row("同", "同"), auth: authOf({}, { id: "adm0000000001" }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+    expect(app.saved.filter((s) => s.collection === "report_audit").length).toBe(0);
+  });
+});
+
+describe("org_claims：审查 P2 创建强制 pending + 批准核对归属", () => {
+  it("申请人自报 approved/handleNote → 被盖回 pending/空", () => {
+    const org = new MockRecord({ id: "org1", collection: "orgs", data: { claimStatus: "none" } });
+    const app = makeApp({ byId: (coll, id) => (coll === "orgs" && id === "org1" ? org : null), findFirst: () => null });
+    const rec = new MockRecord({ collection: "org_claims", data: { orgId: "org1", userId: ME, status: "approved", handleNote: "自批" } });
+    const { e, nextCount } = makeRecordEvent({ app, record: rec, auth: authOf({}, { id: ME }) });
+    handlerOf(loadHook(f), "onRecordCreateRequest", "org_claims")(e);
+    expect(rec.getString("status")).toBe("pending");
+    expect(rec.getString("handleNote")).toBe("");
+    expect(nextCount()).toBe(1);
+  });
+
+  it("组织已被他人认领时批准 → 400 不续链", () => {
+    const org = new MockRecord({ id: "org1", collection: "orgs", data: { claimStatus: "claimed", claimedBy: "oth0000000001" } });
+    const app = makeApp({ byId: (coll, id) => (coll === "orgs" && id === "org1" ? org : null) });
+    const rec = new MockRecord({
+      collection: "org_claims",
+      data: { orgId: "org1", userId: ME, status: "approved" },
+      original: { orgId: "org1", userId: ME, status: "pending" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app, record: rec, auth: authOf({}, { id: "adm0000000001" }) });
+    expect(() => handlerOf(loadHook(f), "onRecordUpdateRequest", "org_claims")(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+});
