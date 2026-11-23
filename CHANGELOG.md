@@ -1,5 +1,23 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-23）
+
+- 按钮按下时轻微收缩、色调变深；论坛帖子行、发现流笔记和模型卡片从中心扩散半透明灰色，松手淡出。系统开启减少动态效果时保留明暗反馈。
+
+## 已发版（2026-11-23 · fix）—— 审查六修 + drill 判据校正（25f5de9 / c8c6077 / 59ea8cc）
+
+> 静态审查六发现（点名三 P1 + drill P1 + 两 P2）逐条核实为真并修。部署三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、启动段无 ERR；回归电池 65/65；生产取证 8/8 四截图亲眼看；drill 服务器实跑 integrity=ok、清单 27 条 0 缺、storageFrom=oss-backup、REAL_EXIT=0、零残留。脏树属并行会话在途文件 → 干净 worktree 外运（§八.51）。
+- **P1 私信补拉跳段**：旧逻辑页码+游标同时推进（250 积压第二轮取第 2 页直读 201–250）。改纯函数 `drainBackfill`：恒取第 1 页、filter 游标之后、局部游标按行连续推进，与实时事件推进的共享游标分离、收尾取较新者。回归 4 例：250 积压三批取齐顺序连续、补拉期间注入新消息不漏不重、无游标不补拉、单批即停。
+- **P1 跨设备旧表单覆盖**：旧逻辑提交时重读 existing.updated 当基线=把别设备新修改当自己基线。改**打开编辑器时捕获基线**（baseUpdated 读取端派生不入库；三类型+五读取映射+三保存 threading）。隔离验收：设备 B 保存后 A 旧表单 400、重开新基线 200、旧内容未落库；收藏集同款。**残留边界**：钩子校验与 save 间毫秒级并发窗非原子（真原子需 SQL 级条件更新），登记不声称。
+- **P1 店主恢复运营停用**：PB 规则层做不到字段级限制 → shopsguard 钩子：非超管非管理员 status/ownerId 不可改（400 中文文案）、店铺资料可自维、创建强制 active。验收：店主恢复停用 400／改资料 200／转移归属 400／管理员恢复 200／创建带 disabled 被盖回。
+- **P1 drill 证明不了异地备份**：storage 改从 **OSS 备份桶 rclone 恢复**（backup 容器持配置；失败即演练失败、不回落生产卷）；对账升级为**恢复库 DB 五表全量文件引用清单**逐条查恢复 storage 存在性（多图数组/单值两态）+ sqlite integrity_check + 直链抽查；失败非零退出（实跑 REAL_EXIT=1 实测；管道 `$?` 取 tail 退出码的量具伪影已纠）。
+- **drill 判据校正（c8c6077，生产实跑实锤）**：计数对照「备份 vs 当前生产」在备份后有合法增删时必不等（并行会话清测试号致 mod_parts 4→1）→ 降为**信息性 delta + NOTE**；过闸判据=可恢复性（integrity+清单+直链+快照写）。
+- **P2 同状态覆盖举报结论**：prev=resolved 再提 resolved 且 resultNote 变化 → 落 `action=amend` 审计痕（修改人+前后结论）；跨状态仍 400。验收：amend 痕前后结论真、同结论不落痕。
+- **P2 认领自报审批态**：非超管创建强制 pending+清空 handleNote；批准前核对组织当前归属（已被他人认领 → 400 不续链，throw 不再被 catch 吞）。
+- **OpsPanel 渲染 drill 新字段**（integrity/清单/storageFrom）+ 计数差预期解释（59ea8cc）；METRICS 台账同步刷新（全局转化口径 100% 1/1，系生产测试号清理后实数）。
+- **验收**：301 单测 / tsc 0 / 隔离验收腿 17/17 / build exit 0；回归 65/65；生产取证 8/8。
+- **环境记实**：本链前本地 Docker Desktop daemon 停（v3 外运前置），启动并等就绪（本地可逆服务启动）；本地 8090 演示 PB 已停，build 静态生成走 mock 回落 exit 0，生产不受影响。
+
 ## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 3/4：B4 统计汇总 + B5 一致性 + B6 治理审计 + B7 观测恢复（7062670，脚本修 84340e1…5cb27ef）
 
 > 部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、启动段判读无 ERR；迁移功能探针（clientToken filter 200、report_audit/ops_snapshots 表在、私密集游客不可读）；observe.sh 与 recovery-drill.sh 服务器实跑（凭据只 source 在服务器 shell，回显与落库只有计数）。

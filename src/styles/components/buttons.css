@@ -90,17 +90,13 @@
   cursor: pointer;
   color: var(--lemo-text);
 }
-.lm-icon-btn:enabled:active {
-  background: var(--lemo-surface-soft);
+/* 直接改变控件自身的色调和比例，保留其圆角、阴影和布局位置。 */
+:where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(.lm-note, .lm-card, .lm-bottomnav__item) {
+  -webkit-tap-highlight-color: transparent;
+  transition: scale var(--lemo-press-release), filter var(--lemo-press-release);
 }
-
-/* 按下立即加深并显出内阴影，松开才过渡。内阴影不改变按钮或 chip 的热区。 */
-:is(button, a[href]):is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-topnav__publish) {
-  transition: box-shadow var(--lemo-press-release), filter var(--lemo-press-release);
+:where(button:enabled, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(:disabled, [aria-disabled="true"], .lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
+  scale: var(--lemo-press-scale);
+  filter: saturate(.88) brightness(.91);
+  transition-duration: 65ms;
 }
-:is(button:enabled, a[href]):is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-topnav__publish):not([aria-disabled="true"]):is(:active, [data-lm-pressed]) {
-  box-shadow: var(--lemo-press-inset);
-  filter: brightness(.9);
-  transition-duration: 0s;
-}
-

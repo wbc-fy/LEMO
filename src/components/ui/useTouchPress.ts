@@ -13,7 +13,7 @@ export function useTouchPress() {
     const down = (event: PointerEvent) => {
       clear();
       if (event.pointerType !== "touch" || !event.isPrimary || !(event.target instanceof Element)) return;
-      const element = event.target.closest("button, a[href]");
+      const element = event.target.closest("button, a[href], [role=button]");
       if (!element || element.matches(":disabled, [aria-disabled=true]")) return;
       element.setAttribute("data-lm-pressed", "");
       press = { element, id: event.pointerId, x: event.clientX, y: event.clientY };

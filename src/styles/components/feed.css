@@ -29,15 +29,34 @@
     transform: translateY(-2px);
   }
 }
-/* 封面反馈覆盖发现流与预拼装的卡片链接，标题和整块点击区域保持稳定。 */
-:is(a.lm-note, a.lm-card) > :first-child .lm-cover,
-a.lm-card > .lm-cover:first-child {
-  transition: filter var(--lemo-press-release);
+/* 裁剪圆的半径按归一化对角线计算，71% 足以覆盖宽卡和竖卡的四角。 */
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card) {
+  position: relative;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
 }
-:is(a.lm-note, a.lm-card):is(:active, [data-lm-pressed]) > :first-child .lm-cover,
-a.lm-card:is(:active, [data-lm-pressed]) > .lm-cover:first-child {
-  filter: brightness(.86);
-  transition-duration: 0s;
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--lemo-press-overlay);
+  opacity: 0;
+  clip-path: circle(0% at center);
+  transition: opacity var(--lemo-press-release), clip-path 0s 140ms;
+}
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card):not(:disabled, [aria-disabled="true"]):is(:active, [data-lm-pressed])::after {
+  opacity: 1;
+  clip-path: circle(71% at center);
+  transition: opacity 60ms ease-out, clip-path 260ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(a[href], button, [role="button"]):is(.lm-note, .lm-card)::after {
+    clip-path: circle(71% at center);
+    transition: none;
+  }
 }
 .lm-note__body {
   padding: 8px 10px 10px;

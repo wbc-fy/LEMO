@@ -14,9 +14,6 @@
   cursor: pointer;
   text-align: left;
 }
-.lm-list-item:active {
-  background: var(--lemo-surface-soft);
-}
 .lm-list-item__icon {
   flex: none;
   width: 36px;
@@ -71,8 +68,5 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.lm-fab:active {
-  transform: scale(0.96);
 }
 

@@ -129,9 +129,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.lm-channelbar__cat-btn:active {
-  background: var(--lemo-surface-soft);
-}
 /* 吸顶条内搜索框改浅灰胶囊，保证可见层级（小红书式） */
 .lm-channelbar .lm-search {
   background: var(--lemo-bg);
@@ -388,6 +385,9 @@
 .lm-bottomnav__icon {
   font-size: 20px;
   line-height: 1;
+}
+.lm-bottomnav__item {
+  -webkit-tap-highlight-color: transparent;
 }
 .lm-bottomnav__item > :first-child {
   transition: scale var(--lemo-press-release), opacity var(--lemo-press-release);
