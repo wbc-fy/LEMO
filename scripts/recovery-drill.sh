@@ -2,9 +2,9 @@
 # B7 隔离恢复演练（ROADMAP 批 4 退出条件）。**在生产服务器宿主跑**：sh scripts/recovery-drill.sh
 # 流程：取最新 PB 备份 zip → 解到临时目录 → **storage 从异地备份目的地（OSS 备份桶）rclone 恢复**
 #       （审查 P1：从生产卷拷照片证明不了异地文件备份可恢复）→ 起一次性 PB 容器（独立端口 8099）
-#       → 计数对照 + **恢复库 DB 全量文件引用清单对账恢复 storage 存在性** + 直链抽查
+#       → 计数对照（信息性 delta）+ **恢复库 integrity_check + DB 全量文件引用清单对账恢复 storage** + 直链抽查
 #       → 落 ops_snapshots(kind=drill) → 拆容器删目录。
-# 退出码：match/fileRef 任一失败、快照写失败、恢复阶段失败 → 非零（审查 P1）。
+# 退出码：integrity/清单/直链/快照写任一失败 → 非零；计数差=备份后生产增量变更（预期差，仅 NOTE）。
 # 凭据纪律：.env 只 sed 取超管两变量与 OSS_BUCKET（带空格值 sh source 不容忍）；回显只有计数/耗时/布尔。
 set -eu
 cd /opt/lemo
@@ -65,6 +65,13 @@ MP_D=$(dcount mod_parts); MP_P=$(pcount mod_parts)
 PO_D=$(dcount posts); PO_P=$(pcount posts)
 US_D=$(dcount users); US_P=$(pcount users)
 JO_D=$(dcount upload_jobs); JO_P=$(pcount upload_jobs)
+# 恢复库完整性：sqlite integrity_check（坏备份 = corruption 行即失败）
+INTEGRITY=$(python3 - "$D" <<'PY'
+import os, sqlite3, sys
+con = sqlite3.connect(os.path.join(sys.argv[1], "data.db"))
+print(con.execute("PRAGMA integrity_check").fetchone()[0])
+PY
+)
 # 清单对账：恢复库 DB 里全部文件引用（多图数组/单值两态）逐条查恢复 storage 存在性
 MANIFEST=$(python3 - "$D" <<'PY'
 import json, os, sqlite3, sys
@@ -106,15 +113,18 @@ fi
 [ "$MISSING" = "0" ] && [ "$CHECKED" != "0" ] || FILE_OK=false
 T1=$(date -u +%s)
 DUR=$((T1 - T0))
+# 计数对照 = 信息性 delta：备份后生产有合法增删时不等是预期差（审查轮实锤：
+# 并行会话清测试号致 4→1），不作过闸判据；过闸 = 可恢复性（integrity+清单+直链+快照写）
 MATCH=false
 [ "$MP_D" = "$MP_P" ] && [ "$PO_D" = "$PO_P" ] && [ "$US_D" = "$US_P" ] && [ "$JO_D" = "$JO_P" ] && MATCH=true
-PAYLOAD=$(printf '{"backup":"%s","durationSec":%s,"counts":{"mod_parts":[%s,%s],"posts":[%s,%s],"users":[%s,%s],"upload_jobs":[%s,%s]},"fileRefOk":%s,"match":%s,"manifest":{"checked":%s,"missing":%s},"storageFrom":"oss-backup"}' \
-  "$(echo "$BK" | sed 's|.*/||')" "$DUR" "$MP_D" "$MP_P" "$PO_D" "$PO_P" "$US_D" "$US_P" "$JO_D" "$JO_P" "$FILE_OK" "$MATCH" "$CHECKED" "$MISSING")
+PAYLOAD=$(printf '{"backup":"%s","durationSec":%s,"counts":{"mod_parts":[%s,%s],"posts":[%s,%s],"users":[%s,%s],"upload_jobs":[%s,%s]},"fileRefOk":%s,"match":%s,"manifest":{"checked":%s,"missing":%s},"integrity":"%s","storageFrom":"oss-backup"}' \
+  "$(echo "$BK" | sed 's|.*/||')" "$DUR" "$MP_D" "$MP_P" "$PO_D" "$PO_P" "$US_D" "$US_P" "$JO_D" "$JO_P" "$FILE_OK" "$MATCH" "$CHECKED" "$MISSING" "$INTEGRITY")
 SNAP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$PB/api/collections/ops_snapshots/records" \
   -H "$AUTH" -H 'Content-Type: application/json' \
   -d "{\"kind\":\"drill\",\"sha\":\"$(git -C /opt/lemo rev-parse --short HEAD)\",\"payload\":$PAYLOAD}")
 echo "DRILL HTTP $SNAP_CODE"
 [ "$SNAP_CODE" = "200" ] || [ "$SNAP_CODE" = "201" ] || { echo "DRILL FAIL snapshot write"; exit 1; }
-echo "DRILL | backup=$(echo "$BK" | sed 's|.*/||') | duration=${DUR}s | match=$MATCH | fileRefOk=$FILE_OK | manifest checked=$CHECKED missing=$MISSING | storageFrom=oss-backup"
-echo "DRILL | counts drill/prod: mod_parts=$MP_D/$MP_P posts=$PO_D/$PO_P users=$US_D/$US_P jobs=$JO_D/$JO_P"
-[ "$MATCH" = "true" ] && [ "$FILE_OK" = "true" ] || { echo "DRILL FAIL match/fileRef"; exit 1; }
+echo "DRILL | backup=$(echo "$BK" | sed 's|.*/||') | duration=${DUR}s | integrity=$INTEGRITY | fileRefOk=$FILE_OK | manifest checked=$CHECKED missing=$MISSING | storageFrom=oss-backup"
+echo "DRILL | counts drill/prod: mod_parts=$MP_D/$MP_P posts=$PO_D/$PO_P users=$US_D/$US_P jobs=$JO_D/$JO_P (match=$MATCH)"
+[ "$MATCH" = "true" ] || echo "DRILL NOTE | 计数差=备份后生产增量变更（预期差，非恢复失败）；过闸判据=可恢复性"
+[ "$INTEGRITY" = "ok" ] && [ "$FILE_OK" = "true" ] || { echo "DRILL FAIL integrity/fileRef"; exit 1; }
