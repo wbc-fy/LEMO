@@ -52,6 +52,13 @@
   clip-path: circle(71% at center);
   transition: opacity 60ms ease-out, clip-path 260ms ease-out;
 }
+/* 快 tap：满罩瞬现跳过晕开（晕开会被导航截断留灰半圆）；摘属性后走基础态 140ms 淡出，
+   淡出期间 clip 保持满罩 = 整卡淡暗。双标齐挂与按下态同特异性(0,4,1)、源序在后取胜。 */
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card)[data-lm-tap][data-lm-pressed]::after {
+  opacity: 1;
+  clip-path: circle(71% at center);
+  transition: opacity 60ms ease-out;
+}
 @media (prefers-reduced-motion: reduce) {
   :is(a[href], button, [role="button"]):is(.lm-note, .lm-card)::after {
     clip-path: circle(71% at center);

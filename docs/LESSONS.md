@@ -386,6 +386,12 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **同批口径坑连记**：/build 改件卡是水合后客户端拉取（curl HTML 断言必空）；帖子详情 URL 走 legacyId（rowByLegacyId 只按 legacyId 查）；getURL 路径段是 collectionId 不是集合名。
 - **续证（生产验收）**：columns 瀑布流**程序化滚动后**的 headless 截图封面空白=重绘伪影；不滚动帧与桌面 grid 帧正常、hit-test 中心=IMG。移动端视觉锚用不滚动首屏帧。
 
+### 特异性计数别漏 :not()：叠加态规则要同特异性+源序取胜（2026-11-24 按压 tap 批探针抓出）
+
+- **症状**：快 tap 满罩规则写了却仍走 260ms 晕开（半圆复现）；computed clip 读到中间值才暴露。
+- **根因**：按下态 `:is(...):is(...):not(:disabled,[aria-disabled]):is(:active,[data-lm-pressed])` = (0,4,1)——**:not() 取其参数最高特异性计入**，心算漏了它；tap 单属性标 (0,3,1) 输。
+- **对策**：叠加态（flash 与 pressed 双标齐挂）用双属性选择器凑同特异性、靠源序在后取胜；改 CSS 叠加规则后探针读 computed 中间值验证，别只看标记在不在。
+
 ## 三、TypeScript / zod / 表单契约
 
 ### 3.1 formSchemas.ts 禁用 `z.preprocess`（会炸 useForm 泛型）
