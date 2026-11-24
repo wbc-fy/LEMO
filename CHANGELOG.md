@@ -1,6 +1,9 @@
 # 乐模 LEMO · 成果日志
 
-## 待发版（2026-11-24）
+## 已发版（2026-11-24 · fix）—— 改件封面/展示名/首图取景（cce5666）
+
+> 闸门：tsc 0 / 单测 307/307 / build 0；本地 CDP 9/9 × 双窗口。部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐 cce5666、启动段无 ERR；迁移 1796300000 生产列探针 200（coverFocus 在）；生产探针 5/5 + 双端截图亲验（移动不滚动帧/桌面：两改件卡封面真图 nw640、作者名=text 非「设计师」）；worker 顺带加工菲尼克斯件 ev:done。
+> headless 口径记实：columns 瀑布流**程序化滚动后**截图封面空白=重绘伪影（hit-test 中心=IMG、不滚动帧正常），非产品缺陷；桌面 grid 不受影响。
 
 - **改件列表封面不显示修**：PB fields 投影只回请求列+id，丢 collectionId/collectionName 致 getURL 派生不出直链、封面全落渐变；CARD_FIELDS 补系统列（详情全行故此前正常）。
 - **作者展示名空串回落 handle**：11-17 起昵称选填，留空账户 name="" 被显示成「设计师」/空名；modparts 富化、posts overlayAuthors、发帖/评论写入口统一 `name || handle`；注册表单形态不动。影响面含新用户名下的帖子/评论（读时覆盖联动历史行）。

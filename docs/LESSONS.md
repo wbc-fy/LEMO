@@ -384,6 +384,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **根因**：测试图本身是一张含底导/赞助徽标的 feed 截图；focus [0,100] 裁的就是它的底部白条+底导行——"伪影"是封面真图内容。DOM 矩形/img naturalWidth/elementFromPoint 全正常。
 - **对策**：判"没渲染/被遮"前先 `elementFromPoint(区域中心)` + computed display/visibility/opacity 三件套；选测试图用纯色/渐变资产，别用带 UI  chrome 的截图当封面源。
 - **同批口径坑连记**：/build 改件卡是水合后客户端拉取（curl HTML 断言必空）；帖子详情 URL 走 legacyId（rowByLegacyId 只按 legacyId 查）；getURL 路径段是 collectionId 不是集合名。
+- **续证（生产验收）**：columns 瀑布流**程序化滚动后**的 headless 截图封面空白=重绘伪影；不滚动帧与桌面 grid 帧正常、hit-test 中心=IMG。移动端视觉锚用不滚动首屏帧。
 
 ## 三、TypeScript / zod / 表单契约
 
