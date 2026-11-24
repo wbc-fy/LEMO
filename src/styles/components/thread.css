@@ -34,47 +34,100 @@
   padding: 0 var(--lemo-space-3);
 }
 
-/* 「全部回复 N」+「只看楼主」工具条：主楼与回复区之间的那道分隔线 */
-.lm-thread__bar {
+/* ---------- 作者中心顶栏（B站语言，吸顶） ---------- */
+
+.lm-posthead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--lemo-space-2);
+  height: var(--lemo-posthead-h);
+  padding: 0 var(--lemo-space-2);
+  background: var(--lemo-surface);
+  border-bottom: 1px solid var(--lemo-border);
+}
+
+.lm-posthead__name {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--lemo-text);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.lm-posthead__spacer {
+  flex: 1;
+}
+
+.lm-posthead__more {
+  position: relative;
+}
+
+.lm-posthead__more summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  list-style: none;
+  cursor: pointer;
+}
+
+.lm-posthead__more summary::-webkit-details-marker {
+  display: none;
+}
+
+.lm-posthead__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 31;
+  min-width: 160px;
+  gap: var(--lemo-space-1);
+  padding: var(--lemo-space-2);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  box-shadow: var(--lemo-shadow-soft);
+}
+
+/* ---------- 评论/赞 tab 条（吸顶于顶栏之下） ---------- */
+
+.lm-posttabs {
+  position: sticky;
+  top: var(--lemo-posthead-h);
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--lemo-space-3);
-  padding: var(--lemo-space-3) 0;
+  padding: var(--lemo-space-2) 0;
+  background: var(--lemo-surface);
   border-top: 1px solid var(--lemo-border);
 }
 
-/* ---------- 楼层 ---------- */
+/* ---------- 楼层（B站语言：头像左 + 内容右，无楼号） ---------- */
 
 .lm-thread__floor {
   display: flex;
-  flex-direction: column;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-space-3);
+  align-items: flex-start;
   padding: var(--lemo-space-3) 0;
   border-top: 1px solid var(--lemo-border);
 }
 
 /* 主楼是面板的第一个孩子 → 它上面就是面板上边框，不再叠一条线。
    注意这里**不能**用 `.lm-thread__floor + .lm-thread__floor`：主楼与回复楼之间隔着
-   `.lm-thread__bar` 工具条，相邻兄弟选择器选不到"工具条后面的第一个楼"，实测那条分隔线
-   会整条消失（computed borderTopWidth=0），楼层看着黏成一块 */
+   `.lm-posttabs` tab 条，相邻兄弟选择器选不到"tab 条后面的第一个楼" */
 .lm-thread__floor:first-child {
   border-top: none;
 }
 
-/* 作者头：移动端横排，桌面端转竖栏（见文件末尾 ≥960 段） */
-.lm-thread__head {
-  display: flex;
-  gap: var(--lemo-space-3);
-  align-items: flex-start;
-}
-
-/* 昵称 + 时间那一竖列。横排时要 flex:1 吃满剩余宽度（名字长要省略号），
-   竖栏里改成随内容收缩并居中（桌面段覆盖） */
-.lm-thread__author-col {
+/* 内容列：名字行/正文/meta 行/楼中楼灰盒一竖排（两端同构，B站评论卡语言） */
+.lm-thread__content {
   display: flex;
   flex-direction: column;
-  gap: var(--lemo-space-1);
+  gap: var(--lemo-space-2);
   flex: 1;
   min-width: 0;
 }
@@ -86,13 +139,7 @@
   align-items: center;
 }
 
-/* 内容列：移动端是作者头下面的一竖排，桌面端是右列 */
-.lm-thread__main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lemo-space-2);
-  min-width: 0;
-}
+/* 内容列旧名 .lm-thread__main 退役（B站批统一 .lm-thread__content） */
 
 /* 主楼标签行（原内联 gap:6 不在间距阶格上，收进类里走 space-2） */
 .lm-thread__tags {
@@ -148,14 +195,6 @@ a.lm-thread__author:hover {
   color: var(--lemo-primary);
 }
 
-/* 楼层号（移动端靠右弱化；主楼是显式 1 楼，回复楼从 2 起） */
-.lm-thread__no {
-  flex: none;
-  margin-left: auto;
-  color: var(--lemo-text-muted);
-  font-size: 12px;
-}
-
 .lm-thread__text {
   font-size: 14px;
   line-height: 1.6;
@@ -163,12 +202,29 @@ a.lm-thread__author:hover {
   color: var(--lemo-text);
 }
 
-.lm-thread__actions {
+/* meta 行（B站语言）：时间+回复左，删除/举报右；12px 弱色 */
+.lm-thread__meta {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: var(--lemo-space-3);
 }
 
-.lm-thread__actions button,
+.lm-thread__metaleft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+
+.lm-thread__metaactions {
+  display: inline-flex;
+  gap: var(--lemo-space-2);
+  flex: none;
+}
+
+.lm-thread__metaleft button,
+.lm-thread__metaactions button,
 .lm-thread__submeta button {
   position: relative;
   background: none;
@@ -181,14 +237,16 @@ a.lm-thread__author:hover {
 /* 触控热区（§09 ≥44）：楼层操作实测 36×23 —— 全应用最小可点目标。
    视觉不动，伪元素上下各扩 11px（落在楼层内边距里，不外溢不被裁）、
    左右各扩 4px（行内 gap 12px，相邻按钮热区不相交）。 */
-.lm-thread__actions button::before,
+.lm-thread__metaleft button::before,
+.lm-thread__metaactions button::before,
 .lm-thread__submeta button::before {
   content: "";
   position: absolute;
   inset: -11px -4px;
 }
 
-.lm-thread__actions button:hover,
+.lm-thread__metaleft button:hover,
+.lm-thread__metaactions button:hover,
 .lm-thread__submeta button:hover {
   color: var(--lemo-primary);
 }
@@ -377,8 +435,72 @@ a.lm-thread__author:hover {
   overflow: hidden;
 }
 
+/* ---------- 赞 tab 列表（B站赞和转发列表语言） ---------- */
+
+.lm-likers {
+  display: flex;
+  flex-direction: column;
+}
+
+.lm-likers__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) 0;
+  border-top: 1px solid var(--lemo-border);
+}
+
+.lm-likers__row:first-child {
+  border-top: none;
+}
+
+.lm-likers__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--lemo-text);
+}
+
+.lm-likers__loading {
+  padding: var(--lemo-space-4) 0;
+}
+
+/* ---------- 吸底栏计数簇（B站底栏：输入胶囊 + 评论/收藏/赞） ---------- */
+
+.lm-qreply__row .lm-qreply__collapsed {
+  flex: 1;
+  min-width: 0;
+}
+
+.lm-qreply__cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  flex: none;
+}
+
+.lm-qreply__cluster button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  background: none;
+  border: none;
+  color: var(--lemo-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  min-height: var(--lemo-touch-min);
+}
+
+.lm-qreply__cluster button[aria-pressed="true"] {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+
 /* ============================================================
-   桌面 ≥960px —— 贴吧 PC 双栏 + 单一阅读列
+   桌面 ≥960px —— 单一阅读列（B站语言两端同构：头像左+内容右，无竖栏）
    （960 是本工程唯一语言开关，不自创新断点；720 与吸底回复栏同源一个 Token）
    ============================================================ */
 @media (min-width: 960px) {
@@ -390,38 +512,6 @@ a.lm-thread__author:hover {
 
   .lm-thread {
     padding: 0 var(--lemo-space-4);
-  }
-
-  /* 楼层改成两列：左作者栏固定宽，右内容列吃掉剩余（minmax(0,1fr) 防长词撑破） */
-  .lm-thread__floor {
-    display: grid;
-    grid-template-columns: var(--lemo-thread-aside) minmax(0, 1fr);
-    gap: var(--lemo-space-4);
-    align-items: start;
-    padding: var(--lemo-space-4) 0;
-  }
-
-  /* 作者头横排 → 竖栏 */
-  .lm-thread__head {
-    flex-direction: column;
-    align-items: center;
-    gap: var(--lemo-space-2);
-    text-align: center;
-  }
-
-  .lm-thread__author-col {
-    flex: none;
-    align-items: center;
-    max-width: 100%;
-  }
-
-  .lm-thread__namerow {
-    justify-content: center;
-  }
-
-  /* 竖栏里楼号不再靠 margin-left:auto 顶右（顶右在 column 下等于顶到底部外边） */
-  .lm-thread__no {
-    margin-left: 0;
   }
 
   /* 操作行贴内容列左缘，楼中楼仍占满右列 */

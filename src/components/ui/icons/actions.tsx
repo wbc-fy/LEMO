@@ -16,6 +16,15 @@ export const IconBell = (p: IconProps) => (
   </Svg>
 );
 
+/** 更多菜单（竖三点，B站详情页⋮同款语义） */
+export const IconMore = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none" />
+  </Svg>
+);
+
 /** 搜索放大镜 */
 export const IconSearch = (p: IconProps) => (
   <Svg {...p}>

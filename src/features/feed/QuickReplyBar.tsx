@@ -11,6 +11,10 @@
  */
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
+import { IconComment, IconHeart, IconStar } from "@/components/ui/Icons";
+import { useToast } from "@/components/ui/Toast";
+import { useInteractions } from "@/lib/interactions";
+import { formatCount } from "@/lib/utils";
 
 /** 回复目标：parentId=父楼层 id（楼中楼分组键），replyToHandle=被回复者 handle */
 export interface ReplyTarget {
@@ -23,17 +27,31 @@ export default function QuickReplyBar({
   replyTarget,
   onClearTarget,
   onSubmit,
+  postId,
+  initialLikes,
+  commentCount,
+  onJumpComments,
 }: {
   loggedOut: boolean;
   replyTarget: ReplyTarget | null;
   onClearTarget: () => void;
   /** 返回 null=成功（栏自行清文本收起）；返回字符串=错误文案就地展示 */
   onSubmit: (text: string) => Promise<string | null>;
+  /** B站底栏计数簇（2026-11-24）：评论数跳转 + 收藏 + 喜欢（PostActions 平移） */
+  postId: string;
+  initialLikes: number;
+  commentCount: number;
+  onJumpComments: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
+  const liked = isLiked(postId);
+  const favorited = isFavorited(postId);
+  const likes = likeCountOf(postId, initialLikes ?? 0);
+  const toast = useToast();
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -79,9 +97,38 @@ export default function QuickReplyBar({
           后参与讨论
         </p>
       ) : !open ? (
-        <button type="button" className="lm-qreply__collapsed" onClick={() => setOpen(true)}>
-          {placeholder}
-        </button>
+        <div className="lm-qreply__row">
+          <button type="button" className="lm-qreply__collapsed" onClick={() => setOpen(true)}>
+            {placeholder}
+          </button>
+          <span className="lm-qreply__cluster">
+            <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
+              <IconComment size={20} /> {formatCount(commentCount)}
+            </button>
+            <button
+              type="button"
+              aria-pressed={favorited}
+              aria-label={favorited ? "取消收藏" : "收藏"}
+              onClick={() => {
+                const next = toggleFavorite(postId);
+                toast.show(next ? "已收藏，可在「我的收藏」中查看" : "已取消收藏", next ? "success" : "info");
+              }}
+            >
+              <IconStar size={20} filled={favorited} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={liked}
+              aria-label={liked ? "取消喜欢" : "喜欢"}
+              onClick={() => {
+                const next = toggleLike(postId);
+                if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
+              }}
+            >
+              <IconHeart size={20} filled={liked} /> {formatCount(likes)}
+            </button>
+          </span>
+        </div>
       ) : (
         <form className="lm-qreply__form" onSubmit={onSubmitForm}>
           {replyTarget ? (

@@ -52,8 +52,8 @@
   --lemo-bottomnav-h: 60px;     /* 底部导航高度（另加安全区） */
   --lemo-page-max: 1160px;      /* 桌面端居中最大宽度 */
   --lemo-page-gutter: 16px;     /* 移动侧边距（窄屏可 12px） */
-  /* 帖子详情页楼层左作者栏宽（贴吧 PC 结构，仅 ≥960 生效；移动端作者头是横排行式） */
-  --lemo-thread-aside: 128px;
+  /* 帖子详情作者中心顶栏高（B站语言吸顶；tab 条吸在它下面） */
+  --lemo-posthead-h: 56px;
   /* 帖子详情页阅读列宽：正文面板与吸底回复栏共用同一个中线与宽度（≥960 生效） */
   --lemo-thread-w: 720px;
   /* 展品分享页（/u/[handle]/collectibles/[id]）整页限宽：取 420 与藏品详情抽屉

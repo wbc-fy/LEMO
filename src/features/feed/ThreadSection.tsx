@@ -1,12 +1,14 @@
 "use client";
 
 /**
- * 帖子详情页楼层化评论区（批次9 贴吧化，取代旧 CommentSection）。
+ * 帖子详情页评论区（批次9 贴吧化起家；2026-11-24 B站详情页排版批重排）：
  * 楼层 = 顶层评论（parentId 空，或 parentId 指向未知楼层——realtime 竞态容错降级），
- *   按 time 升序，楼层号 N=index+2（楼主帖隐含第 1 楼，贴吧语义）；只看楼主过滤
- *   不改楼层号（号按全量顶层序现算）。
- * 楼中楼 = parentId===楼层 id 的子行平铺（保持一层扁平，贴吧 web 同款）；>3 条折叠
- *   「查看全部 N 条回复」原位展开；「回复 @replyToHandle：」前缀与楼层作者相同时省略。
+ *   按 time 升序；**无楼号**（B站语言），楼主徽章保留；只看楼主过滤不改序。
+ * 结构 B站语言：头像左 + 内容右（名字行/正文/meta 行/楼中楼灰盒）；meta 行
+ *   时间+回复左、删除/举报右；楼中楼预览 2 条 + 「共 N 条回复」原位展开。
+ * tab 条（评论 N / 赞 N）吸顶于作者顶栏之下；赞 tab = LikersPanel（getPostLikers）。
+ * 楼中楼 = parentId===楼层 id 的子行平铺（保持一层扁平）；「回复 @replyToHandle：」
+ *   前缀与楼层作者相同时省略。
  * 回复目标 replyTarget 由本组件持有、与 QuickReplyBar 共享：回复楼层 →
  *   {parentId: 楼层id, replyToHandle: 楼层作者handle}；回复子回复 → parentId 仍填
  *   楼层 id（嵌套一层）、replyToHandle 填子作者 handle。
@@ -21,9 +23,11 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
+import Tabs from "@/components/ui/Tabs";
 import { IconComment } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
+import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
 import ReportSheet from "@/features/feed/ReportSheet";
 import { addComment, deleteComment, getComments, subscribeComments } from "@/lib/api";
@@ -46,21 +50,24 @@ export default function ThreadSection({
   postId,
   postAuthorId,
   initialComments,
+  initialLikes,
   children,
 }: {
   postId: string;
   /** 楼主用户 id（楼主徽章判定键） */
   postAuthorId: string;
   initialComments: PostComment[];
-  /** 主楼 = 显式第 1 楼（贴吧语义），由服务端详情页作为 children 传进来。
-   *  与回复楼共用 `.lm-thread__floor` 一套结构与分隔线，所以它和回复楼视觉连续；
-   *  回复楼的楼号仍是 `index+2`（1 楼已被主楼占用）。 */
+  /** 服务端权威赞数（赞 tab 标签计数；赞者列表另走 getPostLikers） */
+  initialLikes: number;
+  /** 主楼（正文+图片）由服务端详情页作为 children 传进来，与回复楼共用
+   *  `.lm-thread__floor` 一套结构与分隔线（B站语言：头像左 + 内容右，无楼号）。 */
   children?: ReactNode;
 }) {
   const { user, loggedOut } = useAuth();
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
+  const [tab, setTab] = useState<"comments" | "likes">("comments");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [reportId, setReportId] = useState<string | null>(null);
   const toast = useToast();
@@ -120,15 +127,12 @@ export default function ThreadSection({
   }, [postId]);
 
   /* 楼层/楼中楼分组（time 升序；parentId 指向未知行降级为顶层——竞态容错） */
-  const { floors, floorNo, childrenOf } = useMemo(() => {
+  const { floors, childrenOf } = useMemo(() => {
     const sorted = [...comments].sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
     const idSet = new Set(sorted.map((c) => c.id));
     const tops = sorted.filter((c) => !c.parentId || !idSet.has(c.parentId));
-    const no = new Map<string, number>();
-    tops.forEach((f, i) => no.set(f.id, i + 2)); // 楼主帖隐含第 1 楼
     return {
       floors: tops,
-      floorNo: no,
       childrenOf: (floorId: string) => sorted.filter((c) => c.parentId === floorId),
     };
   }, [comments]);
@@ -171,17 +175,21 @@ export default function ThreadSection({
       <button type="button" onClick={replyTo}>
         回复
       </button>
-      {c.authorId && user && c.authorId === user.id ? (
-        <button type="button" onClick={() => void onDelete(c.id)} aria-label="删除评论">
-          删除
-        </button>
-      ) : (
-        <button type="button" onClick={() => setReportId(c.id)} aria-label="举报评论">
-          举报
-        </button>
-      )}
+      {modButtons(c)}
     </>
   );
+
+  /* 管理/举报（meta 行右端）：仅本人可删，非本人举报（服务端二次兜底） */
+  const modButtons = (c: PostComment) =>
+    c.authorId && user && c.authorId === user.id ? (
+      <button type="button" onClick={() => void onDelete(c.id)} aria-label="删除评论">
+        删除
+      </button>
+    ) : (
+      <button type="button" onClick={() => setReportId(c.id)} aria-label="举报评论">
+        举报
+      </button>
+    );
 
   return (
     <div className="lm-thread-wrap">
@@ -190,51 +198,65 @@ export default function ThreadSection({
             所以桌面端它也有左侧作者竖栏、移动端也是横排头 */}
         {children}
 
-        <div className="lm-thread__bar">
-          <h2 className="lm-section-title">全部回复（{comments.length}）</h2>
-          <button
-            type="button"
-            className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
-            aria-pressed={onlyOp}
-            onClick={() => setOnlyOp((v) => !v)}
-          >
-            只看楼主
-          </button>
+        {/* B站语言 tab 条（吸顶于作者顶栏之下）：评论 N / 赞 N；只看楼主 chip 右端 */}
+        <div className="lm-posttabs">
+          <Tabs
+            tabs={[
+              { key: "comments", label: `评论 ${comments.length}` },
+              { key: "likes", label: `赞 ${initialLikes}` },
+            ]}
+            activeKey={tab}
+            onChange={(k) => setTab(k as "comments" | "likes")}
+          />
+          {tab === "comments" ? (
+            <button
+              type="button"
+              className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
+              aria-pressed={onlyOp}
+              onClick={() => setOnlyOp((v) => !v)}
+            >
+              只看楼主
+            </button>
+          ) : null}
         </div>
 
-        {visibleFloors.length ? (
+        {tab === "likes" ? (
+          <LikersPanel postId={postId} />
+        ) : visibleFloors.length ? (
           visibleFloors.map((f) => {
             const kids = childrenOf(f.id);
-            const shown = expanded[f.id] ? kids : kids.slice(0, 3);
+            const shown = expanded[f.id] ? kids : kids.slice(0, 2);
             return (
               <article key={f.id} className="lm-thread__floor">
-                <div className="lm-thread__head">
-                  {/* 楼层头像：与 AuthorName 同一个入口。楼中楼子项不渲染头像（只有名字），
-                      所以全站评论里只有这一处头像落点 */}
-                  <AvatarLink
-                    handle={f.authorHandle}
-                    name={f.authorName}
-                    cover={f.authorAvatar}
-                    size={32}
-                    artSize={15}
-                  />
-                  <div className="lm-thread__author-col">
-                    <div className="lm-thread__namerow">
-                      <AuthorName c={f} />
-                      {f.authorId === postAuthorId ? (
-                        <span className="lm-badge lm-badge--op">楼主</span>
-                      ) : null}
-                    </div>
-                    <span className="lm-meta" suppressHydrationWarning>{timeAgo(f.time)}</span>
+                <AvatarLink
+                  handle={f.authorHandle}
+                  name={f.authorName}
+                  cover={f.authorAvatar}
+                  size={32}
+                  artSize={15}
+                />
+                <div className="lm-thread__content">
+                  <div className="lm-thread__namerow">
+                    <AuthorName c={f} />
+                    {f.authorId === postAuthorId ? (
+                      <span className="lm-badge lm-badge--op">楼主</span>
+                    ) : null}
                   </div>
-                  <span className="lm-thread__no">{floorNo.get(f.id)}楼</span>
-                </div>
-                <div className="lm-thread__main">
                   <p className="lm-thread__text">{f.text}</p>
-                  <div className="lm-thread__actions">
-                    {actionButtons(f, () =>
-                      setReplyTarget({ parentId: f.id, replyToHandle: f.authorHandle ?? "" })
-                    )}
+                  {/* meta 行（B站语言）：时间+回复左，删除/举报右 */}
+                  <div className="lm-thread__meta">
+                    <span className="lm-thread__metaleft">
+                      <span className="lm-meta" suppressHydrationWarning>{timeAgo(f.time)}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReplyTarget({ parentId: f.id, replyToHandle: f.authorHandle ?? "" })
+                        }
+                      >
+                        回复
+                      </button>
+                    </span>
+                    <span className="lm-thread__metaactions">{modButtons(f)}</span>
                   </div>
                   {kids.length ? (
                     <div className="lm-thread__sub">
@@ -255,13 +277,13 @@ export default function ThreadSection({
                           </div>
                         </div>
                       ))}
-                      {kids.length > 3 && !expanded[f.id] ? (
+                      {kids.length > 2 && !expanded[f.id] ? (
                         <button
                           type="button"
                           className="lm-thread__more"
                           onClick={() => setExpanded((m) => ({ ...m, [f.id]: true }))}
                         >
-                          查看全部 {kids.length} 条回复
+                          共 {kids.length} 条回复
                         </button>
                       ) : null}
                     </div>
@@ -286,6 +308,13 @@ export default function ThreadSection({
         replyTarget={replyTarget}
         onClearTarget={() => setReplyTarget(null)}
         onSubmit={submitReply}
+        postId={postId}
+        initialLikes={initialLikes}
+        commentCount={comments.length}
+        onJumpComments={() => {
+          setTab("comments");
+          document.querySelector(".lm-posttabs")?.scrollIntoView({ block: "start" });
+        }}
       />
 
       {/* 举报抽屉（批次6③平移）：评论级举报，targetId=评论行 legacyId、postId=父帖 */}

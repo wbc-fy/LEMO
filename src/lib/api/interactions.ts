@@ -7,7 +7,8 @@
  */
 import { INTERACTION_EVENT, storageKeys } from "../config";
 import { storageGet, storageSet } from "../utils";
-import { remoteBoot, rowByLegacyId, syncInteraction } from "./core";
+import type { CoverStyle } from "../types";
+import { listRows, mapUserRow, q, remoteBoot, rowByLegacyId, syncInteraction } from "./core";
 
 /* ---------- 互动（点赞 —— 本地优先 + 写穿） ---------- */
 
@@ -79,4 +80,41 @@ export function toggleFavoritePost(postId: string): boolean {
     if (await remoteBoot()) await syncInteraction("fav", postId, !isFav);
   })();
   return !isFav;
+}
+
+/* ---------- 赞者列表（2026-11-24 B站详情页双 tab 批） ----------
+   user_interactions 读规则本就公开（1792343522 只收紧写删），like 行可直接
+   guest 读（生产 200 实锤）；fav 行公开属既有教义不动。作者富化走 users
+   in-filter 批查（overlayAuthors 先例），查无此人回落匿名不丢行。 */
+
+export interface PostLiker {
+  id: string;
+  name: string;
+  handle?: string;
+  avatar?: CoverStyle;
+  time: string;
+}
+
+export async function getPostLikers(postId: string): Promise<PostLiker[]> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const rows = await listRows("user_interactions", `kind="like" && postId=${q(postId)}`, "-created");
+    const ids = [...new Set(rows.map((r) => String(r.ownerId ?? "")).filter(Boolean))];
+    const users = ids.length
+      ? await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`)
+      : [];
+    const byId = new Map(users.map((u) => [String(u.id), mapUserRow(u)]));
+    return rows.map((r) => {
+      const u = byId.get(String(r.ownerId ?? ""));
+      return {
+        id: String(r.id),
+        name: u?.name || u?.handle || "匿名用户",
+        handle: u?.handle,
+        avatar: u?.avatar,
+        time: String(r.created ?? ""),
+      };
+    });
+  } catch {
+    return [];
+  }
 }

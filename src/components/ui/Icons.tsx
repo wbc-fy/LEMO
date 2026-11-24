@@ -41,6 +41,7 @@ export {
 /* ---------- 顶栏与通用操作（19） ---------- */
 export {
   IconBell,
+  IconMore,
   IconSearch,
   IconPlus,
   IconClose,
