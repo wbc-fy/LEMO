@@ -371,6 +371,13 @@ a.lm-thread__author:hover {
   padding: 4px 0;
 }
 
+/* 游客态：登录引导与计数簇同行（引导吃剩余宽、左对齐） */
+.lm-qreply__row .lm-qreply__login {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
 /* ---------- 帖子详情多图区（批次14：首图大图 + 缩略条，排布照展柜详情抽屉） ---------- */
 
 .lm-gallery {

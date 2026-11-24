@@ -87,47 +87,56 @@ export default function QuickReplyBar({
     ? `回复 @${replyTarget.replyToHandle || "层主"}…`
     : "回复楼主…";
 
+  /* 计数簇常驻（游客也见计数/可本地点赞收藏——本地优先教义，PostActions 旧语义平移；
+     B站参考图游客底栏也有计数）；登录引导与簇同行共存 */
+  const cluster = (
+    <span className="lm-qreply__cluster">
+      <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
+        <IconComment size={20} /> {formatCount(commentCount)}
+      </button>
+      <button
+        type="button"
+        aria-pressed={favorited}
+        aria-label={favorited ? "取消收藏" : "收藏"}
+        onClick={() => {
+          const next = toggleFavorite(postId);
+          toast.show(next ? "已收藏，可在「我的收藏」中查看" : "已取消收藏", next ? "success" : "info");
+        }}
+      >
+        <IconStar size={20} filled={favorited} />
+      </button>
+      <button
+        type="button"
+        aria-pressed={liked}
+        aria-label={liked ? "取消喜欢" : "喜欢"}
+        onClick={() => {
+          const next = toggleLike(postId);
+          if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
+        }}
+      >
+        <IconHeart size={20} filled={liked} /> {formatCount(likes)}
+      </button>
+    </span>
+  );
+
   return (
     <div className="lm-qreply">
       {loggedOut ? (
-        <p className="lm-qreply__login">
-          <Link href="/login" style={{ color: "var(--lemo-primary)", textDecoration: "underline" }}>
-            登录
-          </Link>{" "}
-          后参与讨论
-        </p>
+        <div className="lm-qreply__row">
+          <p className="lm-qreply__login">
+            <Link href="/login" style={{ color: "var(--lemo-primary)", textDecoration: "underline" }}>
+              登录
+            </Link>{" "}
+            后参与讨论
+          </p>
+          {cluster}
+        </div>
       ) : !open ? (
         <div className="lm-qreply__row">
           <button type="button" className="lm-qreply__collapsed" onClick={() => setOpen(true)}>
             {placeholder}
           </button>
-          <span className="lm-qreply__cluster">
-            <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
-              <IconComment size={20} /> {formatCount(commentCount)}
-            </button>
-            <button
-              type="button"
-              aria-pressed={favorited}
-              aria-label={favorited ? "取消收藏" : "收藏"}
-              onClick={() => {
-                const next = toggleFavorite(postId);
-                toast.show(next ? "已收藏，可在「我的收藏」中查看" : "已取消收藏", next ? "success" : "info");
-              }}
-            >
-              <IconStar size={20} filled={favorited} />
-            </button>
-            <button
-              type="button"
-              aria-pressed={liked}
-              aria-label={liked ? "取消喜欢" : "喜欢"}
-              onClick={() => {
-                const next = toggleLike(postId);
-                if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
-              }}
-            >
-              <IconHeart size={20} filled={liked} /> {formatCount(likes)}
-            </button>
-          </span>
+          {cluster}
         </div>
       ) : (
         <form className="lm-qreply__form" onSubmit={onSubmitForm}>
