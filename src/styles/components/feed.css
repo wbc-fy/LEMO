@@ -47,7 +47,9 @@
   clip-path: circle(0% at center);
   transition: opacity var(--lemo-press-release), clip-path 0s 140ms;
 }
-:is(a[href], button, [role="button"]):is(.lm-note, .lm-card):not(:disabled, [aria-disabled="true"]):is(:active, [data-lm-pressed])::after {
+/* 只认 touch hook 的属性标：:active 不分指针类型，鼠标 mousedown 也会起晕、
+   click 导航截断留灰半圆（2026-11-24 王睿桌面报障）；桌面卡面不要按压晕开。 */
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card):not(:disabled, [aria-disabled="true"])[data-lm-pressed]::after {
   opacity: 1;
   clip-path: circle(71% at center);
   transition: opacity 60ms ease-out, clip-path 260ms ease-out;
