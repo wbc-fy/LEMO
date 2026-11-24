@@ -822,7 +822,8 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 - **症状**：改件列表封面全落渐变占位、详情正常；作者行/文件列都在 payload 里，极易误诊成 URL 基址问题。
 - **根因**：PB `fields` 投影**只回请求列 + id**，不回 collectionId/collectionName；`files.getURL(row,…)` 硬依赖二者之一 → 派生 throw/undefined → Cover 回落渐变。详情 getOne 全行所以正常。
-- **对策**：凡投影列表 + 读取端派生直链，CARD_FIELDS 必带 `collectionId,collectionName` 和文件列/取焦点等派生输入列（coverFocus 同批二次踩：补了系统列漏了 coverFocus，取景消费静默失效）。
+- **对策**：凡投影列表 + 读取端派生直链，CARD_FIELDS 必带 `id,collectionId,collectionName` 和文件列/取焦点等派生输入列（coverFocus 同批二次踩：补了系统列漏了 coverFocus，取景消费静默失效）。
+- **加毒（同日副本回刷批实测）**：PB fields **不自动带 id**；SDK getURL 缺 id 或缺 collection **静默回空串不 throw** → derivePhotoList 产出 url="" 的"成功"数组，catch 兜不住、JSON 对照判"相等"跳过回刷、甚至把副本好 url 覆空。护栏：回刷前断言派生 url 非空；量具用 node 直调 SDK 三组对照（full/noId/noColl）。
 - **量具**：guest curl 同 fields 串看 keys 一眼判；别信"详情正常=派生函数没问题"。
 
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）

@@ -612,7 +612,9 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
       const chunk = all.slice(i, i + 25);
       const res = await pb().collection("posts").getList<Row>(1, chunk.length, {
         filter: chunk.map((p) => `legacyId=${q(p.id)}`).join("||"),
-        fields: "legacyId,status,likes,views,repliesCount",
+        // id/系统列必请求：PB fields 投影不自动带 id，getURL 缺 id 回空串 →
+        // 派生 url 全空且回刷会把副本好 url 覆写成空（2026-11-24 实测）
+        fields: "id,legacyId,status,likes,views,repliesCount,collectionId,collectionName,photo,covers",
         requestKey: rk(),
       });
       // 「活着」= 行在**且**仍是 published。被退回草稿箱 / 移入回收站 / 待审的帖子行还在，
@@ -629,24 +631,39 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
     }
     // 计数回刷（2026-11-20 帖内外点赞数不一致根因②）：副本是发布时刻的快照
     // （likes/views=0），首页合并去重保留靠前者 → 服务端真值被丢弃。对账既然
-    // 已查到活行，顺带把三个服务端权威计数写回副本（只改计数，内容快照不动）。
+    // 已查到活行，顺带把三个服务端权威计数写回副本。
+    // 封面回刷（2026-11-24 王睿手机报障根因③）：副本 covers 只有 gradient+photo 文件名、
+    // 无读取端派生 url → 合并保留靠前者时首页卡落渐变占位（详情 remote-first 正常）。
+    // 活行经 withPostPhoto 现派生三档直链回刷副本（顺带联动服务端改封面/多图）。
     // 写回时重读当前存储按 id 合并：对账有网络窗口，期间用户可能新发帖/编辑，
     // 用开头快照整表覆写会吞掉这些写入
-    const counts = new Map<string, Pick<Post, "likes" | "views" | "repliesCount">>();
+    const patches = new Map<string, Partial<Post>>();
     for (const p of all) {
       const r = liveRows.get(p.id);
       if (!r) continue;
+      const patch: Partial<Post> = {};
       const likes = typeof r.likes === "number" ? r.likes : p.likes;
       const views = typeof r.views === "number" ? r.views : p.views;
       const repliesCount = typeof r.repliesCount === "number" ? r.repliesCount : p.repliesCount;
       if (likes !== p.likes || views !== p.views || repliesCount !== p.repliesCount) {
-        counts.set(p.id, { likes, views, repliesCount });
+        Object.assign(patch, { likes, views, repliesCount });
       }
+      const refreshed = withPostPhoto(r, p);
+      // 派生 url 为空（投影缺列等量具故障）绝不回刷——宁保副本旧值不覆空
+      if (refreshed.photos?.length && refreshed.covers?.[0]?.url && JSON.stringify(refreshed.covers) !== JSON.stringify(p.covers)) {
+        Object.assign(patch, {
+          covers: refreshed.covers,
+          photos: refreshed.photos,
+          photoFull: refreshed.photoFull,
+          photoLg: refreshed.photoLg,
+        });
+      }
+      if (Object.keys(patch).length) patches.set(p.id, patch);
     }
-    if (counts.size) {
+    if (patches.size) {
       storageSet(
         storageKeys.localPosts,
-        getLocalPosts().map((p) => (counts.has(p.id) ? { ...p, ...counts.get(p.id) } : p))
+        getLocalPosts().map((p) => (patches.has(p.id) ? { ...p, ...patches.get(p.id) } : p))
       );
     }
     // 服务器有行 = 已写穿，从豁免名单摘掉（否则该帖日后被删会漏判、残留复现）
