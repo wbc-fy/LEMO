@@ -398,7 +398,7 @@ async function overlayAuthors<T extends AuthorStamped>(rows: T[]): Promise<T[]> 
       if (!u) return r; // 快照兜底（mock/seed/已删用户）
       return {
         ...r,
-        authorName: u.name,
+        authorName: u.name || u.handle, // 昵称选填留空时回落 handle（2026-11-24）
         authorAvatar: u.avatar,
         authorHandle: u.handle || r.authorHandle, // handle 不可改（D4）：补空缺不覆现值
       };

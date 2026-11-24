@@ -37,6 +37,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
+import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -195,7 +196,7 @@ function PublishForm() {
   });
   const valuesRef = useRef({ title: "", content: "", dest: "", category: "", coverIdx: 0 });
   const pendingSnapRef = useRef<PostDraftSnapshot | null>(null);
-  const authorRef = useRef<{ id: string; name: string; avatar: CoverStyle } | null>(null);
+  const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
   const serverEligibleRef = useRef(true);
   const draftBlockedRef = useRef(false);
   const timersRef = useRef<{
@@ -232,7 +233,7 @@ function PublishForm() {
         kind: "gallery",
         title: snap.title.trim(),
         authorId: me?.id ?? ownerId,
-        authorName: me?.name ?? "朱雀流",
+        authorName: me?.name || me?.handle || "朱雀流",
         authorAvatar: me?.avatar ?? COVER_PRESETS[1],
         time: now,
         lastReplyTime: now,
@@ -327,7 +328,7 @@ function PublishForm() {
     let cancelled = false;
     void (async () => {
       const me = await getCurrentUser().catch(() => null);
-      if (!cancelled && me) authorRef.current = { id: me.id, name: me.name, avatar: me.avatar };
+      if (!cancelled && me) authorRef.current = { id: me.id, name: me.name, handle: me.handle, avatar: me.avatar };
     })();
     return () => {
       cancelled = true;
@@ -515,7 +516,7 @@ function PublishForm() {
         kind: "gallery",
         title: data.title, // zod 契约已 trim
         authorId: me?.id ?? currentOwnerId(),
-        authorName: me?.name ?? "朱雀流",
+        authorName: me?.name || me?.handle || "朱雀流",
         authorAvatar: me?.avatar ?? COVER_PRESETS[1],
         time: now,
         lastReplyTime: now,
@@ -706,27 +707,12 @@ function PublishForm() {
 
           {/* 发布目标 */}
           {coverEntry && (
-            <details className="lm-cover-focus" key={coverEntry.key}>
-              <summary>调整封面构图</summary>
-              <div className="lm-cover-focus__previews">
-                {(["手机 · 4:5", "桌面 · 16:9"] as const).map((label) => (
-                  <figure key={label}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={coverEntry.src} alt={label + "封面预览"} style={{ objectPosition: `${focus?.[0] ?? 50}% ${focus?.[1] ?? 50}%` }} />
-                    <figcaption className="lm-meta">{label}</figcaption>
-                  </figure>
-                ))}
-              </div>
-              {(["水平焦点", "垂直焦点"] as const).map((label, axis) => (
-                <label className="lm-cover-focus__axis" key={label}>{label}
-                  <input type="range" min="0" max="100" value={focus?.[axis] ?? 50} onChange={(e) => {
-                    const next: [number, number] = [focus?.[0] ?? 50, focus?.[1] ?? 50];
-                    next[axis] = Number(e.target.value);
-                    setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }));
-                  }} />
-                </label>
-              ))}
-            </details>
+            <CoverFocusPicker
+              key={coverEntry.key}
+              src={coverEntry.src}
+              focus={focus}
+              onChange={(next) => setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }))}
+            />
           )}
 
           <section className="lm-col" style={{ gap: 8 }}>

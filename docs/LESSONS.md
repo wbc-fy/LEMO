@@ -378,6 +378,13 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待 160ms，命中按钮但 `:active` 仍为空。仅测试 click 或鼠标会漏掉按住无反馈。用被动 pointer 监听标记触摸按下，在移动、取消、抬手时清除；分别断言按住时的样式，以及从卡片起滑后仍停在列表。
 
+### 截图里的"UI 伪影"可能是测试图内容：判渲染缺陷前先 hit-test（2026-11-24 取景批实证）
+
+- **症状**：headless 截图里改件卡"封面消失"，位置被"底导伪影+赞助徽标"占据，连换 scroll/clip/双端五种拍法都一样，几乎要判 Cover 渲染缺陷。
+- **根因**：测试图本身是一张含底导/赞助徽标的 feed 截图；focus [0,100] 裁的就是它的底部白条+底导行——"伪影"是封面真图内容。DOM 矩形/img naturalWidth/elementFromPoint 全正常。
+- **对策**：判"没渲染/被遮"前先 `elementFromPoint(区域中心)` + computed display/visibility/opacity 三件套；选测试图用纯色/渐变资产，别用带 UI  chrome 的截图当封面源。
+- **同批口径坑连记**：/build 改件卡是水合后客户端拉取（curl HTML 断言必空）；帖子详情 URL 走 legacyId（rowByLegacyId 只按 legacyId 查）；getURL 路径段是 collectionId 不是集合名。
+
 ## 三、TypeScript / zod / 表单契约
 
 ### 3.1 formSchemas.ts 禁用 `z.preprocess`（会炸 useForm 泛型）
@@ -809,6 +816,13 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **根因②**：本机发布副本是发布时刻快照（likes=0），首页合并去重保留靠前者 → 服务端真值被丢弃；对账只取 legacyId,status 不回刷计数。卡片「碰巧对」= 快照 0 + 乐观 1，别人再赞就永久落后。
 - **对策**：展示 = 权威基线 + 未确认乐观增量（写穿成功后回拉该帖 likes 落地、清零增量、广播）；连点用序号 + 按帖串行链防 create/delete 乱序；对账顺带取 likes/views/repliesCount 回写副本（**写回时重读当前存储按 id 合并**——对账有网络窗口，整表覆写会吞掉期间的新发帖/编辑）。
 - **残留口径**：首页 ISR 60s 是已拍板的 TTFB 取舍（新帖/计数最多迟 60s），SPA 导航内权威基线 map 已桥接；整页刷新撞缓存窗仍会短暂旧值，属设计内不是缺陷。
+
+### PB fields 投影丢系统列 = 文件直链派生全灭（2026-11-24 改件封面报障实锤）
+
+- **症状**：改件列表封面全落渐变占位、详情正常；作者行/文件列都在 payload 里，极易误诊成 URL 基址问题。
+- **根因**：PB `fields` 投影**只回请求列 + id**，不回 collectionId/collectionName；`files.getURL(row,…)` 硬依赖二者之一 → 派生 throw/undefined → Cover 回落渐变。详情 getOne 全行所以正常。
+- **对策**：凡投影列表 + 读取端派生直链，CARD_FIELDS 必带 `collectionId,collectionName` 和文件列/取焦点等派生输入列（coverFocus 同批二次踩：补了系统列漏了 coverFocus，取景消费静默失效）。
+- **量具**：guest curl 同 fields 串看 keys 一眼判；别信"详情正常=派生函数没问题"。
 
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 

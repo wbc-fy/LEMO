@@ -17,7 +17,7 @@ export function modPartCover(part: ModPart): CoverStyle {
   for (let i = 0; i < part.id.length; i++) h = (h * 31 + part.id.charCodeAt(i)) >>> 0;
   const gradient = modPartCoverPalette[h % modPartCoverPalette.length];
   const url = part.effectPhotos[0]?.url || undefined;
-  return { gradient, ...(url ? { url } : {}) };
+  return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
 }
 
 export default function ModPartCard({ part }: { part: ModPart }) {

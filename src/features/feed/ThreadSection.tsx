@@ -141,7 +141,7 @@ export default function ThreadSection({
       const created = await addComment({
         postId,
         text,
-        authorName: user.name,
+        authorName: user.name || user.handle,
         authorAvatar: user.avatar,
         parentId: replyTarget?.parentId ?? "",
         replyToHandle: replyTarget?.replyToHandle ?? "",

@@ -221,6 +221,9 @@ export const modPartRowSchema = z.object({
   rev: z.number().catch(0),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
+  // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。
+  // 坏值/缺值兜 undefined = 居中取景，不整行消失（保守侧教义同 placement）。
+  coverFocus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
 });
 
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。

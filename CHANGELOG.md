@@ -1,5 +1,13 @@
 # 乐模 LEMO · 成果日志
 
+## 待发版（2026-11-24）
+
+- **改件列表封面不显示修**：PB fields 投影只回请求列+id，丢 collectionId/collectionName 致 getURL 派生不出直链、封面全落渐变；CARD_FIELDS 补系统列（详情全行故此前正常）。
+- **作者展示名空串回落 handle**：11-17 起昵称选填，留空账户 name="" 被显示成「设计师」/空名；modparts 富化、posts overlayAuthors、发帖/评论写入口统一 `name || handle`；注册表单形态不动。影响面含新用户名下的帖子/评论（读时覆盖联动历史行）。
+- **改件上传首图取景**：mod_parts 加 coverFocus json 列（迁移 1796300000，[x%,y%] 同 posts cover.focus）；抽 CoverFocusPicker 共享组件（双比例预览+水平/垂直滑杆），改件投稿/续编页接入、帖子页换用同组件；列表卡 Cover 消费 objectPosition。
+- **验证**：tsc 0 / 单测 307/307（+6 取景容错）/ build 0；本地 CDP 9/9 × 双窗口（空昵称显示 suzaku / 恢复显示朱雀流）；帖详情空快照→handle 端到端实锤；取景读回 [0,100]、键盘动滑杆预览联动、选图才给取景器；双端截图亲验（封面裁剪底部=focus 消费视觉实锤）。
+- **探针口径纠偏记实（均非产品缺陷）**：curl 中文 argv GBK 损坏（§八.24 复踩，改 UTF-8 文件体）；/build 改件卡水合后客户端拉取（curl HTML 断言必空）；详情 URL 走 legacyId；getURL 路径段=collectionId；headless 截图"伪影"实为测试图内容（hit-test 三件套判真，LESSONS §二新条）。
+
 ## 已发版（2026-11-23 · feat）—— 按压反馈重设计（d93897b）
 
 > 闸门：tsc 0 / 单测 301/301 / build exit 0；本地 headless Edge CDP 13/13 + 截图亲验。部署 v3 外运三查全 ✓（pocketbase/worker ✗→force-recreate 自愈常态）、HEAD 对齐 d93897b、启动段无 ERR；生产探针 14/14（视口 5 图零破图、按压计算值+截图亲验、reduced-motion、滑动取消、console 清洁）；guest list 200 / PB health 200。

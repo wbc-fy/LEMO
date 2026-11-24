@@ -29,6 +29,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
+import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
 import { DisplayModeField } from "@/features/modparts/displayBodies";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
@@ -91,6 +92,8 @@ export default function ModPartUploadPage() {
   const [editRev, setEditRev] = useState(0);
   const [kept, setKept] = useState<ModelPhoto[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  /* 首图取景（迁移 1796300000）：封面=kept 首图或新图首张；undefined=居中未调 */
+  const [coverFocus, setCoverFocus] = useState<[number, number] | undefined>(undefined);
   const [editStatus, setEditStatus] = useState("");
   const uploadedKey = useRef("");
   const submitting = useRef(false);
@@ -128,6 +131,7 @@ export default function ModPartUploadPage() {
       setFitText(p.fitText ?? "");
       setDisplayBody(p.displayBody ?? "none");
       setKept(p.effectPhotos ?? []);
+      setCoverFocus(p.coverFocus);
       setKitSel(p.kitIds ?? []);
       setConfirmed(true); // 权属声明在首次上传时已显式勾选
     });
@@ -173,6 +177,7 @@ export default function ModPartUploadPage() {
           license,
           fitText: fitText.trim(),
           displayBody,
+          coverFocus: coverFocus ?? null,
         }, editRev);
         if (!upd.ok || !upd.data) throw new Error(upd.error || "续编保存失败");
         setEditRev(upd.data.rev);
@@ -219,6 +224,7 @@ export default function ModPartUploadPage() {
           glbKey: uploadedKey.current,
           fitText: fitText.trim() || undefined,
           displayBody,
+          coverFocus,
         });
         if (!draft.ok || !draft.data?.id) throw new Error(draft.error || "保存草稿失败");
         id = draft.data.id;
@@ -284,6 +290,8 @@ export default function ModPartUploadPage() {
   if (editId) submitLabel = "保存续编";
   else if (draftId) submitLabel = photos.length ? "补传效果图" : "继续摆位";
   else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试上传";
+  /* 封面=效果图首张（已存优先，与新图上传顺序一致）；无图不给取景器 */
+  const coverSrc = kept[0]?.url || photoUrls[0];
   return (
     <div className="lm-page lm-col">
       <TopBar title={editId ? "续编改件" : "上传改件"} showBack />
@@ -426,6 +434,7 @@ export default function ModPartUploadPage() {
         <p className="lm-meta">
           {kept.length + photos.length ? `已选 ${kept.length + photos.length} 张（含已存 ${kept.length} 张）` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
         </p>
+        {coverSrc && <CoverFocusPicker src={coverSrc} focus={coverFocus} onChange={setCoverFocus} />}
         </div>
       </section>
 

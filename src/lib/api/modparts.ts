@@ -35,9 +35,11 @@ const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
 
 /** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody/processedKey 由
  *  详情/体验浮层经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
- *  不再背全行；status 保留供消费端判态（schema 缺值会兜 draft，不能省）。 */
+ *  不再背全行；status 保留供消费端判态（schema 缺值会兜 draft，不能省）。
+ *  collectionId/collectionName 必请求：PB 投影只回请求列+id，缺系统列会让
+ *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。 */
 const CARD_FIELDS =
-  "id,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,created";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {
@@ -116,10 +118,12 @@ function mapPartRow(
     created: p.created,
     kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
     fitText: p.fitText,
+    coverFocus: p.coverFocus,
     // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
     // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
     effectPhotos: derivePhotoList(raw, "effectPhotos"),
-    authorName: author ? String(author.name ?? "") : undefined,
+    // 展示名回落 handle：11-17 起昵称选填，留空账户 name="" 不能显示成「设计师」
+    authorName: author ? String(author.name ?? "") || String(author.handle ?? "") : undefined,
     authorHandle: author ? String(author.handle ?? "") : undefined,
     authorOfficial: author ? Boolean(author.official) : undefined,
     authorAvatar: author ? deriveAvatarCover(author) : undefined,
@@ -433,6 +437,8 @@ export interface ModPartDraftInput {
   /** 适配机体自填文本（11-16 王睿令：设计师自行填写，替代旧机体库 picker） */
   fitText?: string;
   displayBody?: ModDisplayBody | "";
+  /** 首图取景焦点（迁移 1796300000；不传=居中） */
+  coverFocus?: [number, number];
 }
 
 /** ③ 建改件行（draft）。返回行 id 供后续效果图上传与「我的投稿」编辑 */
@@ -449,6 +455,7 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       status: "draft",
       displayBody: input.displayBody ?? "",
       fitText: input.fitText ?? "",
+      ...(input.coverFocus ? { coverFocus: input.coverFocus } : {}),
     });
     return { ok: true, data: { id: row.id } };
   } catch (e) {
@@ -688,6 +695,8 @@ export interface ModPartEditInput {
   license?: ModPart["license"];
   fitText?: string;
   displayBody?: ModDisplayBody | "";
+  /** 首图取景焦点；null=清回居中（json 列清空语义） */
+  coverFocus?: [number, number] | null;
 }
 
 /** 按字段更新（不碰 glbKey/效果图/状态）。expectedRev = 进入编辑时读到的 rev。 */
