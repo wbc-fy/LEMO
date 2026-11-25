@@ -1,5 +1,18 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布（2026-11-24 · feat）—— 管理员「内容」页签：预拼装展示层 CMS + 改件/机体编辑
+
+> 待发布口令。本地隔离探针（E 盘副本独立 build + 临时 PB 8093 + next 3105，不碰主树 .next 与 :3000 别会话 dev）：tsc 0 / 单测 307/307 / build 0；服务端对照 400/404/404 防越权 + admin 200 + 种子 3 行；CDP desktop 17/18 + mobile 3/3（单 FAIL 为探针与 ISR reload 抢帧，现帧独立复断 4/4）；双端六截图亲验。
+
+- **/admin 第十二页签「内容」**：预拼装型号 / 改件 / 机体索引三区块；挂载即拉全量、区块切换保编辑态（display 切换同 visited 教义）；错误 toast 真因（管理端不静默）。
+- **预拼装展示层 CMS**（王睿定：展示层而非全量迁库）：新表 build_models（迁移 1796400001 + 种子 lm01/02/03）只存封面/文字/角标/排版行开关；234 分件几何仍走 Blender 管线代码。build.ts 远程行覆盖展示字段、离线/读失败回落 mock；封面 url 由 photo 文件字段派生 640x0 不入库（posts 教义）。
+- **型号编辑器**：封面真图上传/移除（复用 uploadPhoto/applyPhotoEdit）+ CoverFocusPicker 取景；名称/系列/品类/难度/精度/零件/步骤/预计时长/来源说明可改；layout 双行开关由 ModelCard 消费（undefined=显示、显式 false 才隐藏，卡片骨架不变）。
+- **改件管理编辑**（mod_parts isAdmin 兜底分支既有，零迁移）：标题/简介/适配文/门类/授权档/取景；效果图增删 + **点图设封面=移到首位**（PhotoEdit 新增 reorder 纯重排路径，core.applyPhotoEdit kept fetch-blob 重传；不传 reorder 既有调用方零回归）。
+- **机体索引开闸**（迁移 179640000 kits 写规则 isAdmin）：新增/编辑名称/厂商/等级/比例/简介；同名 UNIQUE 撞车转可读错误。
+- **自捉缺陷修**：改件重排保存后 hook 基线未重置 → 后续纯文字保存误判纯重排重传 kept；图片提交成功后 photo.init 重置基线（LESSONS 2.46）；复验实锤：重排落库改名一次、随后纯文字保存文件名零变化。
+- **已知边界**：/build ISR 60s（既有 A 案）管理员改动卡面最迟 60s 可见；内容面板无并发修订提示（同既有 admin 面板口径）；kits 删除未开（链接表孤儿行裁决留待）。
+- **新坑入 LESSONS**：2.44 ISR 探针等过期+reload、2.45 跨常驻面板点按钮 checkVisibility、2.46 状态机提交后重置基线。
+
 ## 已发版（2026-11-24 · fix）—— 桌面卡面 :active 晕开退役（5c765d5，王睿桌面灰圆报障）
 
 > 部署 v3 外运三查全 ✓（pb/worker 自愈常态）、HEAD 对齐、启动段无 ERR。生产桌面鼠标探针 3/3（按住 150ms :active 在但灰罩 opacity 0、抬手无残留、按钮仍 0.98+变深）。

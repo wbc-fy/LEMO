@@ -372,6 +372,24 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：`.lm-chip-row` 无条件挂右缘 `mask-image` 渐隐（本意是移动端横滚「右边还有」的暗示）；mask 不区分是否真溢出，桌面末个 chip 恒被吃 14px。
 - **修法**：ChipRow 量 `scrollWidth-clientWidth` 与 `scrollLeft`（scroll 监听 + ResizeObserver），真溢出才挂 `--fade-right`/`--fade-left` 修饰符（双边态组合 gradient）；不溢出 mask=none。**判据**：computed `maskImage` 与 overflow 差值联看；放大 clip 截图（scale=2）定色块完整性。
 
+### 2.44 ISR 页面的探针断言要等过期+再 reload 一帧（2026-11-24 内容编辑批）
+
+- **症状**：管理员保存型号展示字段后立刻断言 /build 卡面，FAIL；服务端回读与稍后现帧全对。
+- **根因**：/build `revalidate=60` 是 stale-while-revalidate——过期后**首请求仍回旧帧**并后台重验，探针拿到的就是旧帧。
+- **对策**：保存后等 65s → navigate → 等 4s → reload → 再断言；单条 FAIL 先回读服务端+现帧独立复断定性质（口径错 vs 真缺陷），别直接报产品缺陷。
+
+### 2.45 跨 forceMount 常驻面板按文本点按钮必须 checkVisibility 过滤（2026-11-24 内容编辑批）
+
+- **症状**：改件编辑器里点「保存」，落到的却是隐藏预拼装编辑器的保存（toast/落库都对不上当前面板）。
+- **根因**：AdminLoader/ContentPanel 隐藏区块 display:none 但按钮仍在 DOM；textContent 首匹配命中隐藏块，且 el.click() 隐藏态照样触发 React（§2.5 同族）。
+- **对策**：文本找按钮一律加 `b.checkVisibility()`；Radix Tabs 切页签另需 mousedown（§2.12 已有，写探针前先读 §2）。
+
+### 2.46 「对基线求差」的编辑状态机提交成功后必须重置基线（2026-11-24 内容编辑批自捉）
+
+- **症状**：改件重排设封面保存后，之后每次纯文字保存都再发一遍 kept 重传（服务端文件名逐次改名、带宽白烧）。
+- **根因**：usePhotoEditState 的 originalOrder 只在 init 置位；重排落库后基线仍旧顺序 → keep≠基线 被误判纯重排。
+- **对策**：图片提交成功后 `photo.init(photos)` 重置基线；通用判据——任何 diff-against-baseline 状态机，提交成功即更新基线，否则「无变更」判定失真。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证
