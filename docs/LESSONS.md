@@ -390,6 +390,17 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：usePhotoEditState 的 originalOrder 只在 init 置位；重排落库后基线仍旧顺序 → keep≠基线 被误判纯重排。
 - **对策**：图片提交成功后 `photo.init(photos)` 重置基线；通用判据——任何 diff-against-baseline 状态机，提交成功即更新基线，否则「无变更」判定失真。
 
+### 2.47 生产闸门期望值先对当期迁移，别照文档旧口径（2026-11-25 内容编辑批发版踩）
+
+- **症状**：闸门③「未验证登录 403」实测 200，险些报生产缺陷；同轮 bash 脚本拿 `UID` 当变量名撞 readonly 中断、删除腿没跑留探针号。
+- **根因**：1795600000 推广期已摘 authRule 的 verified 子句（有意决策），DEPLOY 闸门文案过期；UID 是 bash 内建 readonly。
+- **对策**：闸门断言前先 grep 当期迁移定口径（authRule/规则类尤甚）；shell 变量避开 UID/EUID/PPID 等内建名；探针中断后先查残留再重跑。
+
+### 2.48 headless Edge `--window-size` 偶发失效（500x320 默认帧）→ Emulation 强制视口（2026-11-25 发版截图踩）
+
+- **症状**：同一条启动命令上一轮 1440x900 生效、下一轮全部截图 500x320；Read 截图才发现视口不对。
+- **对策**：截图脚本里 `Emulation.setDeviceMetricsOverride {width,height,deviceScaleFactor:1,mobile}` 强制视口（移动语言 mobile:true），拍前 `innerWidth/innerHeight` 回读自证；别信启动 flag 一次生效。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证

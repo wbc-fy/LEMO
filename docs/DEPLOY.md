@@ -146,7 +146,7 @@ Next.js 在 `next build` 时把 `NEXT_PUBLIC_*` 的值**静态替换进 JS bundl
 | 匿名浏览数不涨 | 同日同人只计一次是**预期**（post_views UNIQUE 去重）；反代未透传真实 IP 也会全员折叠成一个键，见 §3 |
 | 上传的照片 404 | 图片文件存 `pb_data/storage/`——确认卷没被 `down -v` 删掉 |
 | 注册后收不到验证邮件 | ①`.env` SMTP 段是否填全（HOST+PASSWORD 缺一即跳过注入，setup 日志有提示）②`/_/` → Settings → Mail 点 Test 发测试信看报错 ③QQ 邮箱必须用**授权码**不是登录密码 ④收件方垃圾箱 |
-| 未验证用户登录报 403 | **预期行为**（批次6① authRule="verified = true"）：点邮件链接完成验证；没收到邮件走登录页「重发验证邮件」；兜底 = /admin 用户管理开「邮箱验证」开关（§8.3）或超管 `/_/` 勾 verified（§8.6） |
+| 未验证用户登录报 403 | **仅验证门槛期预期**（批次6① authRule="verified = true"）；**推广期（1795600000）authRule 不读 verified → 未验证登录 200 是预期**。验证门槛期：点邮件链接完成验证；没收到邮件走登录页「重发验证邮件」；兜底 = /admin 用户管理开「邮箱验证」开关（§8.3）或超管 `/_/` 勾 verified（§8.6） |
 
 ## 7. 公网内测部署（批次6④：国内轻量服务器，阶段1 IP:端口直连）
 
@@ -197,7 +197,8 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 1. 本机（非服务器）`curl https://api.<域名>/api/health` = 200（收口前是 `http://<公网IP>:8090/…`，
    现在 8090/3000 只绑 loopback，公网打必拒——见 §9.3；服务器上自检仍可 `curl 127.0.0.1:8090/api/health`）；
 2. **超管外部登录** = 200（内部 127.0.0.1 通≠外部通，§八.25；不一致 → 文件级 PATCH 重置纯字母数字密码 + 同步 .env）；
-3. SMTP 闭环：文件级 `--data-binary @utf8.json` 注册测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 未验证登录 403 → 超管删测试记录；
+3. SMTP 闭环：文件级 `--data-binary @utf8.json` 建测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 登录态按**当期 authRule** 断言 → 超管删测试记录；
+   **推广期口径（1795600000，2026-11-17 起）**：authRule 已摘 verified 子句 → 未验证登录 **200 是预期**（旧文案 403 过期）；闭环 = 建号 200 / 发信 204 / 登录 200 / 删 204。推广期结束 down 还原验证门槛后回 403 口径；
 4. 浏览器抽查首页/登录页：localStorage 空（demo 未自动登录）、登录页无演示按钮/明文凭据、应用 console 0 error（浏览器扩展噪声除外）。
 
 ### 7.3.1 分步编排 `scripts/release.mjs`（2026-11-16 新增，可选）
