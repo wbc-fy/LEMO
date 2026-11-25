@@ -226,6 +226,32 @@ export const modPartRowSchema = z.object({
   coverFocus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
 });
 
+/** 预拼装卡片排版开关行镜像（build_models.layout json 列；脏值兜 undefined=全显示） */
+export const buildCardLayoutSchema = z.object({
+  showSeriesRow: z.boolean().optional(),
+  showScaleRow: z.boolean().optional(),
+});
+
+/**
+ * build_models 展示层行镜像（迁移 1796400001）。photo 文件字段不入 schema
+ * （modPartRowSchema 同款先例），url 由读取端 derivePhotoUrl 从原始行派生。
+ * 枚举/数字一律 .catch 保守侧（整行静默消失是最难查的故障，modPartRowSchema 教义）。
+ */
+export const buildModelCmsSchema = z.object({
+  modelId: z.string(),
+  name: z.string(),
+  series: z.string().catch(""),
+  category: z.string().catch(""),
+  difficulty: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).catch(1),
+  integrity: z.enum(["verified", "beta"]).catch("beta"),
+  estQuickMinutes: z.number().catch(0),
+  partsCount: z.number().catch(0),
+  stepsCount: z.number().catch(0),
+  sourceNote: textOpt,
+  cover: coverSchema.catch({ gradient: ["#e6eaf0", "#f2f5f8"] }),
+  layout: buildCardLayoutSchema.optional().catch(undefined),
+});
+
 /** 上传票据请求体（M1-c `/api/mod-parts/upload-ticket` 的 HTTP 边界校验）。
  *  **刻意不收 uid / key / contentType**：申请人身份由服务端拿 Bearer token 向 PocketBase
  *  验真后得出，对象键与 Content-Type 由服务端定值——客户端能影响的只有"文件名像不像

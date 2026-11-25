@@ -28,6 +28,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { checkAdmin } from "@/lib/api";
 import { sessionUserId } from "@/lib/pocketbase";
 import AnnouncementsPanel from "./AnnouncementsPanel";
+import ContentPanel from "./ContentPanel";
 import JobsPanel from "./JobsPanel";
 import OpsPanel from "./OpsPanel";
 import OrgsPanel from "./OrgsPanel";
@@ -39,9 +40,9 @@ import ReportsPanel from "./ReportsPanel";
 import UsersPanel from "./UsersPanel";
 import WordsPanel from "./WordsPanel";
 
-/** 十一页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
+/** 十二页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
  *  巡查管线上内容（只 published），处置管已下线内容（回收站/待审），动作可逆性不同；
- *  加工队列跟用户管理（B2 运营显式重试口） */
+ *  内容编辑紧跟处置（巡查/处置管状态，内容管展示字段）；加工队列跟用户管理（B2 运营显式重试口） */
 const ADMIN_TABS = [
   { key: "overview", label: "概览" },
   { key: "reports", label: "举报处理" },
@@ -53,6 +54,7 @@ const ADMIN_TABS = [
   { key: "ops", label: "运维观测" },
   { key: "patrol", label: "内容巡查" },
   { key: "recycle", label: "稿件处置" },
+  { key: "content", label: "内容" },
   { key: "announcements", label: "公告" },
 ];
 
@@ -135,6 +137,7 @@ export default function AdminLoader() {
     ops: visited.has("ops") ? <OpsPanel /> : null,
     patrol: visited.has("patrol") ? <PatrolPanel /> : null,
     recycle: visited.has("recycle") ? <RecyclePanel /> : null,
+    content: visited.has("content") ? <ContentPanel /> : null,
     announcements: visited.has("announcements") ? <AnnouncementsPanel /> : null,
   };
 

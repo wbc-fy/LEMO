@@ -24,6 +24,9 @@ import { apiConfig, banDurations } from "../config";
 import { pb, sessionUserId } from "../pocketbase";
 import {
   announcementSchema,
+  buildModelCmsSchema,
+  kitSchema,
+  modPartRowSchema,
   parseRow,
   parseRows,
   reportSchema,
@@ -33,8 +36,13 @@ import {
 import type {
   Announcement,
   BanDuration,
+  BuildModelCms,
   DesignerShop,
+  Kit,
+  KitGrade,
   MessageContext,
+  ModPartLicense,
+  ModelPhoto,
   PostStatus,
   PrivateMessage,
   ReportRecord,
@@ -43,8 +51,20 @@ import type {
   SensitiveWordCategory,
   User,
 } from "../types";
-import { isUniqueConflict, listRows, mapUserRow, q, remoteBoot, rk, rowByLegacyId } from "./core";
-import type { Row } from "./core";
+import {
+  applyPhotoEdit,
+  derivePhotoList,
+  derivePhotoUrl,
+  isUniqueConflict,
+  listRows,
+  mapUserRow,
+  q,
+  remoteBoot,
+  rk,
+  rowByLegacyId,
+  uploadPhoto,
+} from "./core";
+import type { PhotoEdit, Row } from "./core";
 import { fetchSelfFlags, fetchUserFlags } from "./users";
 
 /* ---------- 内部工具 ---------- */
@@ -728,4 +748,226 @@ export async function listOpsSnapshots(limit = 20): Promise<OpsSnapshotRow[]> {
     payload: (r.payload as Record<string, unknown>) ?? {},
     created: typeof r.created === "string" ? r.created : undefined,
   }));
+}
+
+/* ---------- 内容编辑：机体索引 / 改件 / 预拼装型号（「内容」页签） ----------
+   写权限服务端兜底：kits=isAdmin（迁移 1796400000）；mod_parts=本人||isAdmin
+   （1793770001）；build_models=isAdmin（1796400001）。错误语义同本域总纲：
+   远程 only 抛真错，面板 toast 真因；400/404 一并当拒绝（红线10）。 */
+
+/** 机体列表（名称升序，录入/编辑共用） */
+export async function listKitsAdmin(): Promise<Kit[]> {
+  await requireRemote();
+  return parseRows(kitSchema, await listRows("kits", "", "name"));
+}
+
+export interface KitInput {
+  name: string;
+  brand?: string;
+  /** null=清空等级（select 空值语义） */
+  grade?: KitGrade | null;
+  scale?: string;
+  intro?: string;
+}
+
+/** 机体新增/编辑（id=null 新增）；同名 UNIQUE 撞车转可读错误 */
+export async function saveKit(id: string | null, input: KitInput): Promise<Kit> {
+  await requireRemote();
+  const name = input.name.trim();
+  if (!name) throw new Error("机体名称不能为空");
+  const body: Row = {
+    name,
+    brand: (input.brand ?? "").trim(),
+    scale: (input.scale ?? "").trim(),
+    intro: (input.intro ?? "").trim(),
+  };
+  if (input.grade !== undefined) body.grade = input.grade;
+  try {
+    const rec = id
+      ? await pb().collection("kits").update(id, body, { requestKey: rk() })
+      : await pb().collection("kits").create(body, { requestKey: rk() });
+    return parseRow(kitSchema, rec) ?? { id: String(rec.id), name };
+  } catch (err) {
+    if (isUniqueConflict(err)) throw new Error("已存在同名机体，请改名称后重试");
+    throw err;
+  }
+}
+
+/** 改件管理列表行（全状态可见——listRule isAdmin 豁免；效果图三档原始行派生） */
+export interface AdminModPartRow {
+  id: string;
+  title: string;
+  authorId: string;
+  authorName?: string;
+  status: "draft" | "published" | "hidden";
+  license: ModPartLicense;
+  category?: string;
+  intro?: string;
+  fitText?: string;
+  coverFocus?: [number, number];
+  effectPhotos: ModelPhoto[];
+  created?: string;
+}
+
+export async function listModPartsAdmin(): Promise<AdminModPartRow[]> {
+  await requireRemote();
+  const rows = await listRows("mod_parts", "", "-created");
+  const parsed = [];
+  for (const raw of rows) {
+    const p = parseRow(modPartRowSchema, raw);
+    if (p) parsed.push({ raw, p });
+  }
+  const authorIds = [...new Set(parsed.map((x) => x.p.authorId))];
+  const authors = authorIds.length
+    ? await listRows("users", authorIds.map((id) => `id=${q(id)}`).join(" || "), "")
+    : [];
+  const nameById = new Map(authors.map((a) => [String(a.id), String(a.name ?? "")]));
+  return parsed.map(({ raw, p }) => ({
+    id: String(raw.id),
+    title: p.title,
+    authorId: p.authorId,
+    authorName: nameById.get(p.authorId) || undefined,
+    status: p.status,
+    license: p.license,
+    category: p.category,
+    intro: p.intro,
+    fitText: p.fitText,
+    coverFocus: p.coverFocus,
+    effectPhotos: derivePhotoList(raw, "effectPhotos"),
+    created: p.created,
+  }));
+}
+
+export interface ModPartAdminPatch {
+  title?: string;
+  intro?: string;
+  fitText?: string;
+  /** 空串=清空门类（select 空值=null） */
+  category?: string;
+  license?: ModPartLicense;
+  /** null=清除取景回落居中 */
+  coverFocus?: [number, number] | null;
+}
+
+/** 改件文字/授权/取景编辑（管理员代设计师改内容；authorId 不动——钩子回滚改走者） */
+export async function adminUpdateModPart(id: string, patch: ModPartAdminPatch): Promise<void> {
+  await requireRemote();
+  const body: Row = {};
+  if (patch.title !== undefined) {
+    const t = patch.title.trim();
+    if (!t) throw new Error("改件标题不能为空");
+    body.title = t;
+  }
+  if (patch.intro !== undefined) body.intro = patch.intro.trim();
+  if (patch.fitText !== undefined) body.fitText = patch.fitText.trim();
+  if (patch.category !== undefined) body.category = patch.category.trim() || null;
+  if (patch.license !== undefined) body.license = patch.license;
+  if (patch.coverFocus !== undefined) body.coverFocus = patch.coverFocus;
+  if (!Object.keys(body).length) return;
+  await pb().collection("mod_parts").update(id, body, { requestKey: rk() });
+}
+
+/** 改件效果图增删（applyPhotoEdit 三路径；失败抛错——管理端不静默假成功） */
+export async function adminEditModPartPhotos(id: string, edit: PhotoEdit): Promise<ModelPhoto[]> {
+  await requireRemote();
+  const row = await applyPhotoEdit("mod_parts", id, edit, "effectPhotos");
+  if (!row) throw new Error("效果图保存失败，请重试（既有图片未丢失）");
+  return derivePhotoList(row, "effectPhotos");
+}
+
+/** 预拼装型号管理行（展示层 CMS + 封面真图派生；coverFilename 供「移除封面」） */
+export interface AdminBuildModelRow extends BuildModelCms {
+  id: string;
+  coverFilename?: string;
+}
+
+export async function listBuildModelsAdmin(): Promise<AdminBuildModelRow[]> {
+  await requireRemote();
+  const rows = await listRows("build_models", "", "modelId");
+  const out: AdminBuildModelRow[] = [];
+  for (const raw of rows) {
+    const p = parseRow(buildModelCmsSchema, raw);
+    if (!p) continue;
+    const url = derivePhotoUrl(raw, "640x0");
+    out.push({
+      ...p,
+      id: String(raw.id),
+      estQuickMinutes: p.estQuickMinutes || undefined,
+      cover: { ...p.cover, url: url || undefined },
+      coverFilename: derivePhotoList(raw)[0]?.filename,
+    });
+  }
+  return out;
+}
+
+export interface BuildModelAdminPatch {
+  name?: string;
+  series?: string;
+  category?: string;
+  difficulty?: number;
+  integrity?: "verified" | "beta";
+  estQuickMinutes?: number;
+  partsCount?: number;
+  stepsCount?: number;
+  sourceNote?: string;
+  /** 只存 gradient/emoji/focus——url 是读取端派生，不入库（posts 同款教义） */
+  cover?: { gradient: [string, string]; emoji?: string; focus?: [number, number] };
+  layout?: { showSeriesRow?: boolean; showScaleRow?: boolean };
+}
+
+export async function adminUpdateBuildModel(id: string, patch: BuildModelAdminPatch): Promise<void> {
+  await requireRemote();
+  const body: Row = {};
+  if (patch.name !== undefined) {
+    const t = patch.name.trim();
+    if (!t) throw new Error("型号名称不能为空");
+    body.name = t;
+  }
+  if (patch.series !== undefined) body.series = patch.series.trim();
+  if (patch.category !== undefined) body.category = patch.category.trim();
+  if (patch.difficulty !== undefined) {
+    if (!Number.isInteger(patch.difficulty) || patch.difficulty < 1 || patch.difficulty > 5) {
+      throw new Error("难度须为 1-5 整数");
+    }
+    body.difficulty = patch.difficulty;
+  }
+  if (patch.integrity !== undefined) body.integrity = patch.integrity;
+  if (patch.estQuickMinutes !== undefined) {
+    if (!Number.isInteger(patch.estQuickMinutes) || patch.estQuickMinutes < 0) {
+      throw new Error("预计时长须为非负整数（0=不显示）");
+    }
+    body.estQuickMinutes = patch.estQuickMinutes;
+  }
+  for (const key of ["partsCount", "stepsCount"] as const) {
+    const v = patch[key];
+    if (v !== undefined) {
+      if (!Number.isInteger(v) || v < 0) throw new Error("零件/步骤数须为非负整数");
+      body[key] = v;
+    }
+  }
+  if (patch.sourceNote !== undefined) body.sourceNote = patch.sourceNote.trim();
+  if (patch.cover !== undefined) body.cover = patch.cover;
+  if (patch.layout !== undefined) body.layout = patch.layout;
+  if (!Object.keys(body).length) return;
+  await pb().collection("build_models").update(id, body, { requestKey: rk() });
+}
+
+/** 预拼装封面上传（单图替换即覆盖；uploadPhoto 静默 null 转真错——管理端教义）。
+ *  回读一行取 filename——编辑器「移除封面」需要服务端文件名 */
+export async function adminUploadBuildModelCover(
+  id: string,
+  file: File
+): Promise<{ url: string; filename?: string }> {
+  await requireRemote();
+  const res = await uploadPhoto("build_models", id, file, "photo");
+  if (!res) throw new Error("封面上传失败，请重试");
+  const row = await pb().collection("build_models").getOne<Row>(id, { requestKey: rk() });
+  return { url: res.url, filename: derivePhotoList(row)[0]?.filename };
+}
+
+/** 移除封面真图 → 回落渐变+线描占位（纯删除走 photo- 文本值路径） */
+export async function adminClearBuildModelCover(id: string, filename: string): Promise<void> {
+  await requireRemote();
+  const row = await applyPhotoEdit("build_models", id, { keep: [], remove: [filename], add: [] }, "photo");
+  if (!row) throw new Error("移除封面失败，请重试");
 }

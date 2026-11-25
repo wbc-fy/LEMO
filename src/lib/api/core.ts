@@ -281,6 +281,9 @@ interface PhotoEdit {
   remove: string[];
   /** 新增本地图（有新增时 keep 一并重传，remove 自然被替换语义排除） */
   add: File[];
+  /** 纯重排（无 add/remove 时按 keep 顺序重传；改件「首图=封面」设封面用，
+   *  管理端内容编辑批新增；不传=false，既有调用方零回归） */
+  reorder?: boolean;
 }
 
 /**
@@ -299,7 +302,7 @@ async function applyPhotoEdit(
   fieldKey = "photo",
   baseUpdated?: string
 ): Promise<Row | null> {
-  if (!edit.add.length && !edit.remove.length) return null;
+  if (!edit.add.length && !edit.remove.length && !edit.reorder) return null;
   try {
     const fd = new FormData();
     if (edit.add.length) {
@@ -315,6 +318,15 @@ async function applyPhotoEdit(
       for (const f of edit.add) {
         const cf = await compressImageFile(f);
         fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
+      }
+    } else if (edit.reorder && edit.keep.length) {
+      /* 纯重排：keep 顺序即终态顺序（REPLACE 语义），kept 逐张 fetch-blob 重传；
+         任一拉取失败整体放弃（不静默丢图，add 路径同款教义） */
+      const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
+      for (const name of edit.keep) {
+        const res = await fetch(pb().files.getURL(row, name));
+        if (!res.ok) return null;
+        fd.append(fieldKey, await res.blob(), name);
       }
     } else {
       for (const name of edit.remove) fd.append(`${fieldKey}-`, name);

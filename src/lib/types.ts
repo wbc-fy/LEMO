@@ -705,6 +705,34 @@ export interface BuildModelSummary {
   estQuickMinutes?: number;
   partsCount: number;
   stepsCount: number;
+  /** 卡片排版开关（build_models.layout；undefined=显示，显式 false 才隐藏） */
+  layout?: BuildCardLayout;
+}
+
+/** 预拼装卡片信息行开关（管理员「内容」页签可调；骨架不变，只控行显隐） */
+export interface BuildCardLayout {
+  /** 系列·品类·难度行 */
+  showSeriesRow?: boolean;
+  /** 零件·步骤·预计时长行 */
+  showScaleRow?: boolean;
+}
+
+/** 预拼装型号展示层 CMS 行（build_models 集合，迁移 1796400001）。
+ *  几何 parts/steps/runners 仍走 Blender 管线代码，本表只存展示字段。 */
+export interface BuildModelCms {
+  modelId: string;
+  name: string;
+  series: string;
+  category: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  integrity: DataIntegrity;
+  /** 0=未设置（读取端转 undefined，beta 不显示预计时长教义不变） */
+  estQuickMinutes?: number;
+  partsCount: number;
+  stepsCount: number;
+  sourceNote?: string;
+  cover: CoverStyle;
+  layout?: BuildCardLayout;
 }
 
 /** 型号完整资料包（规划 §03.3：版本/授权记录、板件、零件标号、水口、步骤依赖等） */

@@ -55,8 +55,12 @@ export interface PhotoEditState {
   addFiles: (files: File[]) => void;
   removeEntry: (key: string) => void;
   pickCover: (key: string) => void;
-  /** 提交用：无变更返回 null（saveOwnedModel 不动 photo 字段的信号） */
+  /** 提交用：无变更返回 null（saveOwnedModel 不动 photo 字段的信号）；
+   *  纯重排（keep 顺序≠init 基线，无 add/remove）返回 reorder 意图——
+   *  改件「首图=封面」管理端设封面用，展柜无重排动作恒 null 零回归 */
   buildEdit: () => PhotoEdit | null;
+  /** 移到首位（改件管理端「点图设封面」=重排；展柜消费方不用） */
+  moveFirst: (key: string) => void;
   /** 提交用：选中封面在终态 [keep..., add...] 中的索引；无可上传图返回 null
    *  （null 时 API 端按 cover.photo 命中 → photos[0] 兜底推断） */
   coverIndexOf: () => number | null;
@@ -73,6 +77,8 @@ export function usePhotoEditState(opts: {
   const [removedFilenames, setRemovedFilenames] = useState<string[]>([]);
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  /* init 时既有图顺序基线：纯重排判定用（keep 顺序≠基线 → reorder 意图） */
+  const [originalOrder, setOriginalOrder] = useState<string[]>([]);
 
   const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => {
     setRemovedFilenames([]);
@@ -84,6 +90,7 @@ export function usePhotoEditState(opts: {
       list.push({ key: nextKey("local"), src: fallbackUrl, kind: "local" as const });
     }
     setEntries(list);
+    setOriginalOrder(list.filter((e) => e.filename).map((e) => e.filename as string));
     /* 封面沿用库里已选定的那张：只在命中现有条目时置位，否则保持 null 回落首张
        （批次14 修——旧实现无条件 setCoverKey(null) 让每次编辑都把封面跳回第一张） */
     setCoverKey(coverFilename && list.some((e) => e.key === coverFilename) ? coverFilename : null);
@@ -94,6 +101,19 @@ export function usePhotoEditState(opts: {
     setRemovedFilenames([]);
     setCoverKey(null);
     setTouched(false);
+    setOriginalOrder([]);
+  }, []);
+
+  const moveFirst = useCallback((key: string) => {
+    setEntries((prev) => {
+      const i = prev.findIndex((e) => e.key === key);
+      if (i <= 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(i, 1);
+      next.unshift(moved);
+      return next;
+    });
+    setTouched(true);
   }, []);
 
   const addFiles = useCallback(
@@ -171,12 +191,18 @@ export function usePhotoEditState(opts: {
 
   const buildEdit = useCallback((): PhotoEdit | null => {
     const add = entries.filter((e) => e.kind === "new" && e.file).map((e) => e.file as File);
-    if (!add.length && !removedFilenames.length) return null; // 未动图
     const keep = entries
       .filter((e) => e.kind === "existing" && e.filename)
       .map((e) => e.filename as string);
+    if (!add.length && !removedFilenames.length) {
+      /* 纯重排：keep 顺序≠init 基线才发意图（展柜无重排动作 → 恒 null 零回归） */
+      if (keep.length && keep.join("\0") !== originalOrder.join("\0")) {
+        return { keep, remove: [], add: [], reorder: true };
+      }
+      return null; // 未动图
+    }
     return { keep, remove: removedFilenames, add };
-  }, [entries, removedFilenames]);
+  }, [entries, removedFilenames, originalOrder]);
 
   const coverIndexOf = useCallback((): number | null => {
     // 终态顺序 = applyPhotoEdit 的 multipart append 顺序 [keep..., add...]
@@ -198,6 +224,7 @@ export function usePhotoEditState(opts: {
     addFiles,
     removeEntry,
     pickCover,
+    moveFirst,
     buildEdit,
     coverIndexOf,
     effectiveCoverKey,

@@ -1,13 +1,14 @@
 /**
  * 3D 预拼装域（数据访问层拆分模块 7/8）—— 型号内容 / 会话存档 / 虚拟收藏发放。
- * 模式详见 ./index.ts 总纲；本域特有：型号资料为 mock（Phase 2 迁 CMS），
- * 会话存档本地优先 + 写穿（换设备可恢复最近一次成功同步的进度）；
+ * 模式详见 ./index.ts 总纲；本域特有：型号几何为 mock/Blender 管线、展示层走
+ * build_models CMS（远程覆盖+离线回落）；会话存档本地优先 + 写穿（换设备可恢复最近一次成功同步的进度）；
  * grantVirtualCollectible 写 virtual_collectibles 表是既有的 cabinet 跨域耦合
  * （序列化器在 core，无循环）。
  */
 import { buildConfig, storageKeys } from "../config";
 import { findBuildModel, mockAchievements, mockBuildModels } from "../mock";
 import { pb } from "../pocketbase";
+import { buildModelCmsSchema, parseRow } from "../schemas";
 import type {
   Achievement,
   BuildModelDetail,
@@ -16,14 +17,37 @@ import type {
   VirtualCollectible,
 } from "../types";
 import { storageGet, storageSet } from "../utils";
-import { mockClone, q, remoteBoot, rk, serializeVirtual, upsertSession } from "./core";
+import { mockClone, q, remoteBoot, rk, serializeVirtual, upsertSession, listRows, derivePhotoUrl } from "./core";
 import type { Row } from "./core";
 
-/* ---------- 3D 预拼装（型号内容为 mock，Phase 2 迁 CMS） ----------
-   本域三个读函数一律走 core.mockClone 而不是 mockReturn：型号库/成就表是**打包在
-   JS 里的静态数据**，mockReturn 那 250ms 模拟网络延迟在这里等于让用户每次进
-   预拼装页白等四分之一秒（实测路由切换总传输才 0.8KB，慢的根本不是带宽）。
-   深拷贝保留——消费方一改返回值就会污染全局 mock 源。 */
+/* ---------- 3D 预拼装（几何=mock/Blender 管线；展示层=build_models CMS） ----------
+   本域读函数走 core.mockClone 而不是 mockReturn：型号几何是**打包在 JS 里的静态
+   数据**，mockReturn 那 250ms 模拟网络延迟在这里等于让用户每次进预拼装页白等四分之一秒。
+   深拷贝保留——消费方一改返回值就会污染全局 mock 源。
+   展示层 CMS（迁移 1796400001）：远程 build_models 行覆盖展示字段（封面真图/文字/
+   排版开关），离线/读失败回落 mock 展示值（C 端容错教义，管理端才抛真错）。 */
+
+/** 远程展示行 → 覆盖字段（url 由 photo 派生 640x0，不入库教义同 posts） */
+function cmsDisplay(raw: Row | undefined): Partial<BuildModelDetail> | null {
+  if (!raw) return null;
+  const p = parseRow(buildModelCmsSchema, raw);
+  if (!p) return null;
+  const url = derivePhotoUrl(raw, "640x0");
+  const out: Partial<BuildModelDetail> = {
+    name: p.name,
+    series: p.series,
+    category: p.category,
+    difficulty: p.difficulty,
+    integrity: p.integrity,
+    estQuickMinutes: p.estQuickMinutes || undefined,
+    partsCount: p.partsCount,
+    stepsCount: p.stepsCount,
+    cover: { ...p.cover, url: url || undefined },
+    layout: p.layout,
+  };
+  if (p.sourceNote !== undefined) out.sourceNote = p.sourceNote;
+  return out;
+}
 
 /** 型号列表（摘要字段，列表页不加载完整 3D 资源 —— 规范 §05.2） */
 export async function getBuildModels(): Promise<BuildModelSummary[]> {
@@ -39,12 +63,32 @@ export async function getBuildModels(): Promise<BuildModelSummary[]> {
     partsCount: m.partsCount,
     stepsCount: m.stepsCount,
   }));
+  if (await remoteBoot()) {
+    try {
+      const rows = await listRows("build_models", "", "");
+      const byModel = new Map(rows.map((r) => [String(r.modelId ?? ""), r]));
+      for (const s of summaries) {
+        const d = cmsDisplay(byModel.get(s.id));
+        if (d) Object.assign(s, d);
+      }
+    } catch { /* 读失败回落 mock 展示值 */ }
+  }
   return mockClone(summaries);
 }
 
-/** 型号完整资料包（仅工作台页面按需加载） */
+/** 型号完整资料包（仅工作台页面按需加载；展示字段同样吃 CMS 覆盖） */
 export async function getBuildModelDetail(id: string): Promise<BuildModelDetail | undefined> {
-  return mockClone(findBuildModel(id));
+  const base = findBuildModel(id);
+  if (!base) return undefined;
+  const detail = mockClone(base);
+  if (await remoteBoot()) {
+    try {
+      const rows = await listRows("build_models", `modelId=${q(id)}`, "");
+      const d = cmsDisplay(rows[0]);
+      if (d) Object.assign(detail, d);
+    } catch { /* 读失败回落 mock 展示值 */ }
+  }
+  return detail;
 }
 
 /** 成就定义列表 */

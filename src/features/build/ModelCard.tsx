@@ -51,32 +51,37 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
         </div>
         <div className="lm-card__body lm-col" style={{ gap: 4 }}>
           <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{model.name}</div>
-          <div className="lm-meta lm-ellipsis-1">
-            {model.series} · {model.category} · 难度{" "}
-            {/* 五星难度：自绘线性星（实心=已定级，轮廓=未定级），黑灰不抢色 */}
-            <span
-              style={{ display: "inline-flex", alignItems: "center", gap: 1, verticalAlign: "-1.5px" }}
-              aria-label={`难度 ${model.difficulty ?? 1} / 5`}
-            >
-              {Array.from({ length: 5 }, (_, i) => {
-                const on = i < (model.difficulty ?? 1);
-                return (
-                  <IconStar
-                    key={i}
-                    size={11}
-                    strokeWidth={1.6}
-                    filled={on}
-                    style={{ color: on ? "var(--lemo-text)" : "var(--lemo-border)" }}
-                  />
-                );
-              })}
-            </span>
-          </div>
-          <div className="lm-meta">
-            {model.partsCount} 零件 · {model.stepsCount} 步骤
-            {/* 预计时长：有验证数据才显示（规范 §05.2） */}
-            {model.estQuickMinutes ? ` · 快速体验约 ${model.estQuickMinutes} 分钟` : ""}
-          </div>
+          {/* 排版行开关（build_models.layout CMS）：undefined=显示，显式 false 才隐藏 */}
+          {model.layout?.showSeriesRow !== false ? (
+            <div className="lm-meta lm-ellipsis-1">
+              {model.series} · {model.category} · 难度{" "}
+              {/* 五星难度：自绘线性星（实心=已定级，轮廓=未定级），黑灰不抢色 */}
+              <span
+                style={{ display: "inline-flex", alignItems: "center", gap: 1, verticalAlign: "-1.5px" }}
+                aria-label={`难度 ${model.difficulty ?? 1} / 5`}
+              >
+                {Array.from({ length: 5 }, (_, i) => {
+                  const on = i < (model.difficulty ?? 1);
+                  return (
+                    <IconStar
+                      key={i}
+                      size={11}
+                      strokeWidth={1.6}
+                      filled={on}
+                      style={{ color: on ? "var(--lemo-text)" : "var(--lemo-border)" }}
+                    />
+                  );
+                })}
+              </span>
+            </div>
+          ) : null}
+          {model.layout?.showScaleRow !== false ? (
+            <div className="lm-meta">
+              {model.partsCount} 零件 · {model.stepsCount} 步骤
+              {/* 预计时长：有验证数据才显示（规范 §05.2） */}
+              {model.estQuickMinutes ? ` · 快速体验约 ${model.estQuickMinutes} 分钟` : ""}
+            </div>
+          ) : null}
           {/* 上次进度：卡片底部进度条（与展柜卡片同款视觉），不再与「已验证」角标抢封面空间 */}
           {hasProgress ? (
             <div>
