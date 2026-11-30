@@ -6,13 +6,14 @@
 
 - 用户令：「把展柜排版按小红书风格改造一遍」，按红线 12 走 PR 流程（**仅移动端**，桌面保持原样）。
 - 资料区：去卡片框改白底通栏（负边距抵消页面侧距），补 `LEMO号：<handle>` 与两行简介；昵称 17/700。
-- 统计行：移动端退化为纯数字流（数字在上、标签在下、左对齐），不再兼作分区开关（`pointer-events:none`，指示条撤掉）。
-- 分区切换：新增三格等分 tab（实体收藏 / 虚拟收藏 / 收藏集），选中加粗 + 24×3 黑色指示条（非纯颜色信号）；桌面由 CSS 隐藏，仍用统计行开关。
-- 卡片：网格间隙 12→8、正文内边距收紧、标题 13/600、状态 pill 改为 shrink-wrap（原 `.lm-card__body > .lm-col` 默认 stretch 把 pill 拉成整行灰条）。
+- 统计行：移动端换成**纯展示**那一份（无 button、零键盘焦点），数字在上、标签在下、左对齐；桌面那份仍兼作分区开关（两条 DOM 由 `--desk/--mob` 分隔）。
+- 分区切换：复用**项目 Radix Tabs**（`<Tabs panels>`），移动端三格等分 + 白底通栏，选中加粗 + 24×3 黑色指示条；键盘 ←/→ 漫游、`aria-selected`/`aria-controls`/`aria-labelledby` 与面板关联全部由 Radix 接线；桌面由 CSS 隐藏 tab 行。
+- 卡片：网格间隙 12→8、正文内边距收紧、标题 13/600、状态 pill 改 shrink-wrap（原 `.lm-card__body > .lm-col` 默认 stretch 把 pill 拉成整行灰条）。
 - 工具行：chips 独占一行后，搜索/排序/布局靠右收尾。
-- **移动端隐藏展柜 FAB**：添加入口已在底部导航「+」的发布/上传抽屉里，页内第二个红「+」既重复又压卡片；桌面保留 FAB。
-- 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`，桌面零新增覆盖。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390 宽：tabs=flex、stats=flow-start、FAB=none、状态 pill 52px、`cw==sw`；CDP 1280 宽：tabs=none、stats=space-around、handle 隐藏、FAB 可见，桌面版式与改前一致。
+- **移动端隐藏展柜 FAB**；添加入口统一到底部导航「+」抽屉，并修好**同页**再点「添加藏品」打不开抽屉的缺陷（同路径 push 不保证派发 hashchange → 改为 BottomNav 直发 `CABINET_ADD_EVENT`，与 `/cabinet#add` 落地共用 `openAddNew`）。
+- **样式作用域收口**：所有版面规则挂 `.lm-cab-view` / `.lm-cab-body`，不再裸覆盖共享类 `.lm-grid-cabinet`（收藏集详情页 `/u/<handle>/collections/<id>` 的网格间距不再被带偏）。
+- 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：同页「+→添加藏品」开抽屉、移动统计 0 个 button、Radix tab 右方向键焦点与选中态联动、`cw==sw`；CDP 1280：tabs=none、统计 row flex/space-around/3 个按钮、FAB 可见；收藏集详情页移动端网格 gap 仍 12px（仅展柜内为 8px）。
 
 ## 待评审：所有改动强制走「分支 + PR」流程（codex/pr-flow-policy）
 

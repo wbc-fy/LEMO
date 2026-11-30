@@ -19,10 +19,12 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { IconPlus } from "@/components/ui/Icons";
+import Tabs from "@/components/ui/Tabs";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
+import { CABINET_ADD_EVENT } from "@/lib/config";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
 import ModelDetailSheet from "./ModelDetailSheet";
@@ -43,19 +45,30 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
   const { openAddNew } = data;
 
-  /* 底部「+」→「添加藏品」落在 /cabinet#add：挂载后读 hash 自动打开添加抽屉，
-     随即清掉 hash（否则刷新/后退会再次弹抽屉）。只在自己的展柜生效。 */
-  const addFromHashRef = useRef(false);
+  /* 底部「+」→「添加藏品」落地入口（own 模式，评审 P1）：
+     - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash（刷新/后退不再弹）；
+     - **已在展柜页**再点「+ → 添加藏品」：同路径 push 只改 hash，App Router 不一定派发
+       hashchange（实测抽屉打不开），故 BottomNav 对同页点击直发 CABINET_ADD_EVENT；
+     - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
-    if (mode !== "own" || addFromHashRef.current) return;
-    if (window.location.hash !== "#add") return;
-    addFromHashRef.current = true;
-    openAddNew();
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    if (mode !== "own") return;
+    const openFromHash = () => {
+      if (window.location.hash !== "#add") return;
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      openAddNew();
+    };
+    const openFromEvent = () => openAddNew();
+    openFromHash(); // 挂载即判（跨页落地）
+    window.addEventListener("hashchange", openFromHash);
+    window.addEventListener(CABINET_ADD_EVENT, openFromEvent);
+    return () => {
+      window.removeEventListener("hashchange", openFromHash);
+      window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
+    };
   }, [mode, openAddNew]);
 
   return (
-    <div className="lm-col" style={{ gap: 16 }}>
+    <div className="lm-col lm-cab-view" style={{ gap: 16 }}>
       {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
       {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
       <CabinetHeader
@@ -73,45 +86,71 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         }}
       />
 
-      {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
-      <div className="lm-cab-body" style={{ display: data.section === "physical" ? "block" : "none" }}>
-        <PhysicalSection
-          filteredModels={data.filteredModels}
-          modelsCount={data.models.length}
-          mode={mode}
-          statusFilter={data.statusFilter}
-          onStatusFilter={data.setStatusFilter}
-          query={data.query}
-          onQuery={data.setQuery}
-          sortKey={data.sortKey}
-          sortDir={data.sortDir}
-          onCycleSort={data.cycleSort}
-          layout={data.layout}
-          onChangeLayout={data.changeLayout}
-          gridClass={data.gridClass}
-          onOpenDetail={data.setDetailModel}
-          onOpenAdd={data.openAddNew}
-        />
-      </div>
-      <div className="lm-cab-body" style={{ display: data.section === "virtual" ? "block" : "none" }}>
-        <VirtualSection
-          virtual={data.virtual}
-          gridClass={data.gridClass}
-          layout={data.layout}
-          canEdit={mode === "own"}
-          onCoverChanged={data.onVirtualUpdated}
-        />
-      </div>
-      <div className="lm-cab-body" style={{ display: data.section === "sets" ? "block" : "none" }}>
-        <SetsSection
-          mode={mode}
-          sets={data.sets}
-          onOpenEditor={(set: CollectionSet | null) => {
-            data.setEditingSet(set);
-            data.setEditorOpen(true);
-          }}
-        />
-      </div>
+      {/* ---------- 分区切换 + 三个面板（评审 P2：复用 Radix Tabs） ----------
+          移动端把上面这行的 tab 当主切换（键盘 ←/→、Home/End、aria-controls/aria-labelledby
+          全部由 Radix 接线）；桌面由 CSS 隐藏 tab 行、仍用资料区统计行开关。
+          forceMount：三面板常驻挂载，切走不丢各自筛选/滚动状态（旧 display:none 语义不变）。 */}
+      <Tabs
+        tabs={[
+          { key: "physical", label: "实体收藏" },
+          { key: "virtual", label: "虚拟收藏" },
+          { key: "sets", label: "收藏集" },
+        ]}
+        activeKey={data.section}
+        onChange={(next) => {
+          if (next === data.section) return;
+          data.setSection(next);
+          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
+        className="lm-cab-tabs"
+        panels={{
+          physical: (
+            <div className="lm-cab-body">
+              <PhysicalSection
+                filteredModels={data.filteredModels}
+                modelsCount={data.models.length}
+                mode={mode}
+                statusFilter={data.statusFilter}
+                onStatusFilter={data.setStatusFilter}
+                query={data.query}
+                onQuery={data.setQuery}
+                sortKey={data.sortKey}
+                sortDir={data.sortDir}
+                onCycleSort={data.cycleSort}
+                layout={data.layout}
+                onChangeLayout={data.changeLayout}
+                gridClass={data.gridClass}
+                onOpenDetail={data.setDetailModel}
+                onOpenAdd={data.openAddNew}
+              />
+            </div>
+          ),
+          virtual: (
+            <div className="lm-cab-body">
+              <VirtualSection
+                virtual={data.virtual}
+                gridClass={data.gridClass}
+                layout={data.layout}
+                canEdit={mode === "own"}
+                onCoverChanged={data.onVirtualUpdated}
+              />
+            </div>
+          ),
+          sets: (
+            <div className="lm-cab-body">
+              <SetsSection
+                mode={mode}
+                sets={data.sets}
+                onOpenEditor={(set: CollectionSet | null) => {
+                  data.setEditingSet(set);
+                  data.setEditorOpen(true);
+                }}
+              />
+            </div>
+          ),
+        }}
+      />
 
       {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
       {mode === "own" && data.section === "physical" ? (

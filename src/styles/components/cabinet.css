@@ -10,28 +10,29 @@
  * 移动端形态（小红书个人主页）：
  *   白底通栏资料区（头像/昵称/LEMO号/简介/操作）
  *   → 统计行（数字在上、标签在下，纯展示不再兼作分区开关）
- *   → 三格分区 tab（实体收藏 / 虚拟收藏 / 收藏集，加粗 + 黑色指示条）
+ *   → 三格分区 tab（实体收藏 / 虚拟收藏 / 收藏集，Radix Tabs 键盘与面板关联）
  *   → 筛选 chips 行 + 两列白卡网格。
  *
- * 落点纪律：本文件只放展柜专属类（lm-cab- 前缀）；通用骨架（.lm-card/.lm-chip/
- *   .lm-badge/.lm-grid-cabinet）不改，只在移动段内做版面级微调。
+ * 作用域纪律（评审 P3）：本文件的版面级规则一律挂在 `.lm-cab-view`（CabinetView 根）
+ *   或 `.lm-cab-body`（分区面板容器）下 —— `.lm-grid-cabinet` 是**共享类**
+ *   （独立收藏集详情页 /u/<handle>/collections/<id> 也在用），裸覆盖会外溢。
  * ============================================================
  */
 
 /* ---------- 资料区（两端共用骨架，移动段再改版式） ---------- */
 
-/* 统计行：桌面沿用原「space-around + 上留 12」；移动段改为左对齐数字流 */
+/* 桌面统计行：沿用原「space-around + 上留 12」，前三项兼作分区开关 */
 .lm-cab-stats {
   margin-top: var(--lemo-space-3);
   justify-content: space-around;
 }
 
-/* 分区 tab 只在移动端出现；桌面仍用统计行兼作开关 */
-.lm-cab-tabs {
+/* 移动端专用统计行默认不显示；资料区 tab 由 Radix Tabs 渲染、桌面隐藏 */
+.lm-cab-stats--mob {
   display: none;
 }
 
-/* 资料区文字：移动端字号在移动段里放大，这里给两端共用的语义类 */
+/* 资料区文字：两端共用语义类，移动段放大字号 */
 .lm-cab-head__name {
   font-size: 18px;
   font-weight: 700;
@@ -52,12 +53,17 @@
   overflow: hidden;
 }
 
+/* 分区 tab 行（Radix Tabs 的 List，className="lm-cab-tabs"）：桌面不渲染视觉 */
+.lm-cab-tabs {
+  display: none;
+}
+
 /* ============================================================
    移动端 <960 —— 小红书语言
    ============================================================ */
 @media (max-width: 959px) {
   /* 资料区：白底通栏（用负边距抵消 .lm-page 侧边距），去卡片框与圆角 */
-  .lm-cab-head {
+  .lm-cab-view .lm-cab-head {
     margin-inline: calc(var(--lemo-page-gutter) * -1);
     padding: var(--lemo-space-4) var(--lemo-page-gutter) 0;
     border: none;
@@ -65,131 +71,117 @@
     background: var(--lemo-surface);
   }
 
-  .lm-cab-head__name {
+  .lm-cab-view .lm-cab-head__name {
     font-size: var(--lemo-fs-h2);
   }
 
-  /* 简介两行封顶：资料区固定高度，卡片区不被长简介推走 */
-  .lm-cab-head__bio {
+  /* 简介两行封顶：资料区高度固定，卡片区不被长简介推走 */
+  .lm-cab-view .lm-cab-head__bio {
     -webkit-line-clamp: 2;
   }
 
-  /* 统计行：数字在上、标签在下，左对齐一条流（小红书观感） */
-  .lm-cab-stats {
+  /* 统计行：移动端换成纯展示那一份（--desk 隐藏），数字在上、标签在下、左对齐 */
+  .lm-cab-view .lm-cab-stats--desk {
+    display: none;
+  }
+
+  .lm-cab-view .lm-cab-stats--mob {
+    display: flex;
     margin-top: var(--lemo-space-3);
     justify-content: flex-start;
     gap: var(--lemo-space-6);
   }
 
-  /* 移动端统计只做展示：分区切换交給下方 tab，避免两处选中态打架 */
-  .lm-cab-stats .lm-stat {
+  .lm-cab-view .lm-cab-stats--mob .lm-stat {
     flex-direction: column-reverse;
     align-items: flex-start;
     gap: 0;
-    pointer-events: none;
   }
 
-  .lm-cab-stats .lm-stat > b {
+  .lm-cab-view .lm-cab-stats--mob .lm-stat > b {
     font-size: var(--lemo-fs-h2);
     font-weight: 700;
     color: var(--lemo-text);
     line-height: 1.2;
   }
 
-  .lm-cab-stats .lm-stat > .lm-meta {
+  .lm-cab-view .lm-cab-stats--mob .lm-stat > .lm-meta {
     font-size: var(--lemo-fs-meta);
   }
 
-  /* 桌面用黑色指示条标选中，移动端这里不该出现 */
-  .lm-cab-stats .lm-stat::after {
-    content: none;
-  }
-
-  /* 分区 tab：三格等分，选中加粗 + 24×3 黑色指示条（非纯颜色信号） */
+  /* 分区 tab：三格等分、白底通栏（负边距抵消页面侧距，与资料区连成一片）；
+     Radix 负责键盘漫游与 aria-controls/aria-labelledby */
   .lm-cab-tabs {
     display: flex;
-    margin-top: var(--lemo-space-4);
+    justify-content: stretch;
+    gap: 0;
+    margin: var(--lemo-space-4) calc(var(--lemo-page-gutter) * -1) 0;
+    padding-inline: var(--lemo-page-gutter);
     border-top: 1px solid var(--lemo-border);
+    background: var(--lemo-surface);
   }
 
-  .lm-cab-tab {
-    position: relative;
+  .lm-cab-tabs .lm-tab {
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: var(--lemo-touch-min);
-    border: none;
-    background: none;
+    padding: 0;
     font-size: var(--lemo-fs-body);
-    font-weight: 500;
     color: var(--lemo-text-secondary);
-    cursor: pointer;
   }
 
-  .lm-cab-tab--active {
+  .lm-cab-tabs .lm-tab--active {
     color: var(--lemo-text);
-    font-weight: 700;
     /* PingFang 无 700 面，禁合成粗体防发虚（详情页 .lm-tab--active 同因） */
     font-synthesis-weight: none;
   }
 
-  .lm-cab-tab--active::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    transform: translateX(-50%);
-    width: 20px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--lemo-text);
-  }
-
-  /* 分区主体：与资料区拉开一档呼吸，同时压紧网格间隙（小红书两列更紧凑） */
+  /* 分区主体：与 tab 行拉开一档呼吸；网格间隙压紧（小红书两列更紧凑） */
   .lm-cab-body {
     margin-top: var(--lemo-space-3);
   }
 
-  .lm-grid-cabinet,
-  .lm-grid-cabinet--gallery {
+  /* 只在本容器内收紧网格 —— .lm-grid-cabinet 同时被收藏集详情页复用（评审 P3） */
+  .lm-cab-body .lm-grid-cabinet,
+  .lm-cab-body .lm-grid-cabinet--gallery {
     gap: var(--lemo-space-2);
   }
 
   /* 卡片正文：标题两行、内边距收紧，信息更贴封面 */
-  .lm-cab-card .lm-card__body {
+  .lm-cab-body .lm-cab-card .lm-card__body {
     padding: var(--lemo-space-2);
   }
 
-  /* 状态徽章：.lm-card__body 内的 .lm-col 默认 stretch 会把 pill 拉成整行灰条，
-     移动端改成 shrink-wrap（只影响展柜卡片，桌面保持现状） */
-  .lm-cab-card .lm-card__body > .lm-col {
+  /* 状态徽章：.lm-card__body 内的 .lm-col 默认 stretch 会把 pill 拉成整行灰条 */
+  .lm-cab-body .lm-cab-card .lm-card__body > .lm-col {
     align-items: flex-start;
   }
 
-  .lm-cab-card__title {
+  .lm-cab-body .lm-cab-card__title {
     font-size: var(--lemo-fs-aux);
     font-weight: 600;
     line-height: 1.45;
   }
 
   /* 状态徽章降一档（仍带文字，不靠颜色单表达） */
-  .lm-cab-card .lm-badge {
+  .lm-cab-body .lm-cab-card .lm-badge {
     font-size: var(--lemo-fs-meta);
   }
 
   /* 筛选工具行：chips 独占一行后，工具组靠右收尾（小红书式右侧操作簇） */
-  .lm-cab-toolbar {
+  .lm-cab-body .lm-cab-toolbar {
     align-items: flex-start;
   }
 
-  .lm-cab-toolbar > .lm-row {
+  .lm-cab-body .lm-cab-toolbar > .lm-row {
     margin-left: auto;
   }
 
-  /* 移动端隐藏展柜 FAB：入口已统一进底部导航「+」的发布/上传抽屉
-     （用户 2026-11-30 令），避免页内再出现第二个红色「+」压住卡片 */
-  .lm-fab {
+  /* 移动端隐藏展柜 FAB：入口已统一进底部导航「+」的发布/上传抽屉，
+     避免页内再出现第二个红色「+」压住卡片（只作用于展柜页，不碰其他页 FAB） */
+  .lm-cab-view .lm-fab {
     display: none;
   }
 }

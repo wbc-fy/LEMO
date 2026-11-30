@@ -36,12 +36,7 @@ interface CabinetHeaderProps {
   onSection: (key: string) => void;
 }
 
-/** 三个分区（移动端 tab 与桌面统计开关共用同一份文案顺序） */
-const SECTIONS = [
-  { key: "physical", label: "实体收藏" },
-  { key: "virtual", label: "虚拟收藏" },
-  { key: "sets", label: "收藏集" },
-] as const;
+/** 三个分区的文案顺序以 CabinetView 的 Tabs 为准（这里不再重复定义） */
 
 /** 统计单元：传 onSelect 即可点（分区开关），不传则纯展示（关注者） */
 function Stat({
@@ -114,30 +109,19 @@ export default function CabinetHeader({
           <Button variant="secondary" size="sm" onClick={onShare}><IconShare size={15} /> 分享</Button>
         </div>
       </div>
-      {/* 统计行：桌面 = 分区开关（三项）+ 一项纯展示；移动端 = 纯数字流（CSS 置灰交互） */}
-      <div className="lm-row lm-cab-stats">
+      {/* 统计行（两端语义不同，见文件头）：
+          桌面 = 分区开关（前三项可点）+ 关注者；移动 = 纯展示（评审 P2：不再留可聚焦按钮） */}
+      <div className="lm-row lm-cab-stats lm-cab-stats--desk">
         <Stat label="实体藏品" value={totalBoxes} tabKey="physical" active={section === "physical"} onSelect={onSection} />
         <Stat label="虚拟收藏" value={virtualCount} tabKey="virtual" active={section === "virtual"} onSelect={onSection} />
         <Stat label="收藏集" value={setsCount} tabKey="sets" active={section === "sets"} onSelect={onSection} />
         <Stat label="关注者" value={owner.stats?.followers ?? 0} />
       </div>
-      {/* 移动端分区 tab（桌面由 CSS 隐藏）：三格等分，选中加粗 + 黑色指示条 */}
-      <div className="lm-cab-tabs" role="tablist" aria-label="展柜分区">
-        {SECTIONS.map((s) => {
-          const active = section === s.key;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={cn("lm-cab-tab", active && "lm-cab-tab--active")}
-              onClick={() => onSection(s.key)}
-            >
-              {s.label}
-            </button>
-          );
-        })}
+      <div className="lm-row lm-cab-stats lm-cab-stats--mob">
+        <Stat label="实体藏品" value={totalBoxes} />
+        <Stat label="虚拟收藏" value={virtualCount} />
+        <Stat label="收藏集" value={setsCount} />
+        <Stat label="关注者" value={owner.stats?.followers ?? 0} />
       </div>
     </div>
   );
