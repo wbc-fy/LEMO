@@ -186,7 +186,7 @@ export default function ModelDetailSheet({
           ) : null}
           {main ? (
             <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-              点击大图查看原图（双击缩放{photos.length > 1 ? `，第 ${safeIdx + 1} / ${photos.length} 张，缩略图可切换` : ""}）
+              点图看原图
             </p>
           ) : null}
           <div>

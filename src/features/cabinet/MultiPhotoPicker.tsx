@@ -48,7 +48,7 @@ export default function MultiPhotoPicker({
   presets,
   presetIndex,
   maxFiles,
-  label = "① 照片（可多张，点图设为封面）",
+  label = "① 照片",
   showPresets = true,
   busy = false,
   onAddFiles,
@@ -91,7 +91,7 @@ export default function MultiPhotoPicker({
             ) : null}
           </div>
           <p className="lm-meta" style={{ margin: 0 }}>
-            最多 {maxFiles} 张；添加后点击图片设为封面。
+            最多 {maxFiles} 张
           </p>
         </>
       ) : hasEntries ? (
@@ -134,7 +134,7 @@ export default function MultiPhotoPicker({
             ) : null}
           </div>
           <p className="lm-meta" style={{ margin: 0 }}>
-            点击图片设为封面（卡片与列表显示它）；最多 {maxFiles} 张，删光图片即回落预设渐变封面。
+            点图设为封面，最多 {maxFiles} 张
           </p>
         </>
       ) : (
@@ -152,7 +152,7 @@ export default function MultiPhotoPicker({
                 <IconCamera size={14} strokeWidth={2} /> 从相册选择（可多选）
                 {fileInput}
               </label>
-              <span className="lm-meta">或从下方预设渐变中挑一个封面</span>
+              <span className="lm-meta">或选预设封面</span>
             </div>
           </div>
           <div className="lm-mpp-presets">

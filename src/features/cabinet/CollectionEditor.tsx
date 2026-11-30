@@ -348,7 +348,7 @@ export default function CollectionEditor({
             {isSubmitting ? "发布中…" : editingSet ? "保存并更新" : "公开发布"}
           </Button>
           <p className="lm-meta" style={{ textAlign: "center" }}>
-            草稿自动保留在本机 · 最近更新 {formatDate(new Date().toISOString())}
+            本机草稿 · {formatDate(new Date().toISOString())}
           </p>
         </div>
       )}

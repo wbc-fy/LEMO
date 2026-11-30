@@ -74,7 +74,7 @@ export default function MyBlocksPage() {
         ) : (
           <>
             <p className="lm-meta">
-              黑名单中的用户无法与你互发私信（历史消息不受影响）。随时可解除，解除后立即恢复。
+              黑名单用户无法与你互发私信，解除后立即恢复。
             </p>
 
             {loggedOut ? (

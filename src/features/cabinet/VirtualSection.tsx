@@ -26,7 +26,7 @@ export default function VirtualSection({ virtual, gridClass, layout, canEdit, on
     /* 公开访客看到的是"TA 还没有"；「去预拼装」是主人侧行动入口，不给访客 */
     <EmptyState
       icon={<IconSpark size={40} strokeWidth={1.5} />}
-      text={canEdit ? "完成 3D 预拼装后，成果会自动收入这里（不冒充实体拥有）" : "TA 还没有虚拟收藏"}
+      text={canEdit ? "完成预拼装后自动收入这里" : "TA 还没有虚拟收藏"}
       action={
         canEdit ? (
           <Button variant="soft" onClick={() => { if (typeof window !== "undefined") window.location.href = "/build"; }}>去预拼装</Button>

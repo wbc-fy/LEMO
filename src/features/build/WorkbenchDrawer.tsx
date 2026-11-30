@@ -171,7 +171,7 @@ function RunnersPanel({
             </span>
           </div>
           <p className="lm-meta" style={{ margin: 0 }}>
-            跨板件步骤：把各部位组合为整机（完成全部部位后自动进入）
+            跨板件步骤：组合为整机
           </p>
         </section>
       ) : null}
@@ -340,7 +340,7 @@ function ToolsPanel({
       </button>
       {/* 面板尾注：向用户说明 3D 视窗的能力边界与资产替换路径（演示期文案） */}
       <p className="lm-meta" style={{ padding: "4px 8px" }}>
-        说明：视窗为真实 3D 场景（拖动旋转 / 缩放），WebGL 不可用的设备自动回退 2D 色块层。接入正式 glTF 资产时仅需替换 Viewport3D 中的零件网格，交互与数据流不变。
+        拖动旋转、缩放查看；WebGL 不可用时回退 2D 色块。
       </p>
     </div>
   );

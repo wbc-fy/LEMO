@@ -201,8 +201,7 @@ export default function DraftsPage() {
         <section className="lm-col" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>我的稿件</h2>
           <p className="lm-meta" style={{ margin: 0 }}>
-            发帖写到一半自动存在这里（只有你看得见），以及被管理员退回的帖子。
-            自动草稿点「编辑」补齐后发布；被退回的改完点「重新发布」进入待审队列，审核通过才重新公开。
+            未发布与被退回的帖子都在这里。补齐后发布，退回的改完点「重新发布」。
           </p>
           {loadingPosts ? (
             <SkeletonRows count={2} />
@@ -285,9 +284,7 @@ export default function DraftsPage() {
         <section className="lm-col" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>表单草稿（本机）</h2>
           <p className="lm-meta" style={{ margin: 0 }}>
-            发帖、展柜录入藏品、编辑收藏集时，未提交内容会自动保存在本机浏览器（崩溃/断网不丢失）；
-            重新打开对应表单即自动恢复。<b>只存在于这台设备</b>，不在服务器上——
-            发帖那份一旦成功写上服务器就会挪到上面的「我的稿件」里。
+            表单未提交内容自动存在这台设备，重新打开即恢复。
           </p>
           {drafts.length === 0 ? (
             <EmptyState

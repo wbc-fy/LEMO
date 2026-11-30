@@ -175,9 +175,6 @@ export default function BottomNav() {
               </button>
             );
           })}
-          <p className="lm-meta" style={{ textAlign: "center", margin: "4px 0 0" }}>
-            笔记与藏品支持多图上传；改件为 .glb 模型文件
-          </p>
         </div>
       </Sheet>
     </>

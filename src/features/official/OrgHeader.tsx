@@ -39,7 +39,7 @@ export default function OrgHeader({ org }: { org: Organization }) {
       <p className="lm-muted" style={{ fontSize: 14, lineHeight: 1.7 }}>{org.intro}</p>
       <p className="lm-meta" style={{ padding: "8px 12px", background: "var(--lemo-surface-soft)", borderRadius: 12 }}>
         <IconInfo size={13} strokeWidth={2} />
-        官方认证仅表示身份经人工核验，不构成对商品或服务质量的担保；站内不提供交易与担保功能。
+        认证仅代表身份核验，站内不提供交易担保。
       </p>
     </div>
   );

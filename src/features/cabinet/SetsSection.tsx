@@ -29,7 +29,7 @@ export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionPro
             onOpenEditor(null);
           }}
         >
-          <IconPlus size={16} /> 新建收藏集（已拥有的藏品 + 期望拥有的心愿，编排成专题画册）
+          <IconPlus size={16} /> 新建收藏集
         </Button>
       ) : null}
       {sets.length === 0 ? (
@@ -38,7 +38,7 @@ export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionPro
           icon={<IconArchive size={40} strokeWidth={1.5} />}
           text={
             mode === "own"
-              ? "还没有收藏集。挑选自己的藏品、加上期望拥有的心愿模型，编排成专题画册并分享。"
+              ? "还没有收藏集"
               : "TA 还没有公开收藏集"
           }
         />

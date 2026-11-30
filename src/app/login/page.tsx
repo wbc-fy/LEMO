@@ -375,7 +375,7 @@ export default function LoginPage() {
             <p className="lm-meta">
               {mode === "login"
                 ? "登录以同步你的展柜、笔记与收藏"
-                : "用户名加密码即可注册，开启你的数字展柜"}
+                : "用户名 + 密码即可注册"}
             </p>
           </div>
           {mode === "login" ? (

@@ -143,7 +143,7 @@ export default function PhysicalSection({
               ? "没有找到匹配的藏品，换个关键词试试"
               : modelsCount === 0
                 ? mode === "own"
-                  ? "手机拍照即可入库，添加你的第一件藏品"
+                  ? "拍照即可入库"
                   : "TA 的展柜还没有藏品"
                 : "该状态下暂无藏品"
           }
