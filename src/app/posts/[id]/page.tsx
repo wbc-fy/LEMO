@@ -3,14 +3,17 @@
  * 广场与论坛共用同一帖子（同一 ID / 点赞 / 评论，规范 §08.1）。
  * 广告帖在详情页同样展示"广告/赞助"标识。
  *
- * 2026-11-30 小红书语言改版（用户令「把帖子内部的 UI 照着小红书做」）：
- * 白底单列 —— 图片轮播 → 标题 → 正文 → #话题（点进搜索）→「猜你想搜」胶囊
- * → 时间/浏览行 → 评论区；顶部作者栏与吸底「说点什么」栏见 PostHead /
- * QuickReplyBar。旧贴吧楼号、B站双 tab 与主楼头像左排版退役。
+ * 两套语言（2026-11-30）：
+ *   - 移动 <960：小红书语言 —— 白底通栏、图片轮播圆点、大标题/正文/#话题、
+ *     「猜你想搜」、评论列表与吸底评论栏（样式在 thread.css 的移动基础段）。
+ *   - 桌面 ≥960：保持原有 B站/贴吧语言 —— 白面板 + 作者头像左栏 + 评论/赞 tab，
+ *     同一套 DOM 由 thread.css 的 ≥960 段还原（文字、圆点、"猜你想搜" 在桌面隐藏）。
+ * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
@@ -59,23 +62,37 @@ export default async function PostPage({ params }: Props) {
           initialLikes={post.likes ?? 0}
         >
           <article className="lm-note-view">
-            {/* 图片区（单图限高 / 多图底部圆点 + 灯箱；桌面恢复缩略条） */}
-            <PostGallery
-              key={post.id}
-              covers={post.covers ?? []}
-              photos={post.photos}
-              photoFull={post.photoFull}
-              photoLg={post.photoLg}
-            />
+            {/* 桌面：主楼左侧作者头像（移动端由顶栏承载，CSS 隐藏） */}
+            <div className="lm-note-view__avatar">
+              <AvatarLink
+                handle={post.authorHandle}
+                name={post.authorName}
+                cover={post.authorAvatar}
+                size={40}
+                artSize={18}
+              />
+            </div>
 
-            <div className="lm-note-view__body">
-              {post.isAd ? (
-                <div className="lm-row" style={{ gap: 6 }}>
-                  <AdBadge label={post.adLabel ?? "广告"} />
-                </div>
-              ) : null}
+            <div className="lm-note-view__main">
+              <div className="lm-note-view__badges">
+                {/* 桌面保留板块徽章；移动端板块并入 meta 行 */}
+                <span className="lm-badge lm-badge--neutral lm-note-view__board">{post.board}</span>
+                {post.isAd ? <AdBadge label={post.adLabel ?? "广告"} /> : null}
+              </div>
+
               <h1 className="lm-note-view__title">{post.title}</h1>
+
+              {/* 图片区（单图限高 / 多图圆点 + 灯箱；桌面恢复缩略条） */}
+              <PostGallery
+                key={post.id}
+                covers={post.covers ?? []}
+                photos={post.photos}
+                photoFull={post.photoFull}
+                photoLg={post.photoLg}
+              />
+
               {post.excerpt ? <p className="lm-note-view__text">{post.excerpt}</p> : null}
+
               {(post.tags?.length ?? 0) > 0 ? (
                 <div className="lm-note-view__tags">
                   {post.tags?.map((t) => (
@@ -85,6 +102,7 @@ export default async function PostPage({ params }: Props) {
                   ))}
                 </div>
               ) : null}
+
               {guess ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
                   <IconSearch size={14} strokeWidth={2} />
@@ -94,7 +112,7 @@ export default async function PostPage({ params }: Props) {
                 </Link>
               ) : null}
 
-              {/* 关联预拼装型号（LEMO 专有入口，保持白卡观感） */}
+              {/* 关联预拼装型号（LEMO 专有入口） */}
               {linkedModel ? (
                 <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
                   <div style={{ width: 56, flex: "none", borderRadius: 10, overflow: "hidden" }}>
@@ -117,12 +135,14 @@ export default async function PostPage({ params }: Props) {
                   </span>
                 </Link>
               ) : null}
-            </div>
 
-            <div className="lm-note-view__meta">
-              <span suppressHydrationWarning>
-                {post.board} · {timeAgo(post.time)} · 浏览 {post.views ?? 0}
-              </span>
+              <div className="lm-note-view__meta">
+                {/* 移动端把板块并进 meta 行（小红书没有板块徽章），桌面已在徽章行 */}
+                <span className="lm-only-mobile">{post.board} · </span>
+                <span suppressHydrationWarning>
+                  {timeAgo(post.time)} · 浏览 {post.views ?? 0}
+                </span>
+              </div>
             </div>
           </article>
         </ThreadSection>

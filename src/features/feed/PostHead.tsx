@@ -79,7 +79,15 @@ export default function PostHead({ post }: { post: Post }) {
           aria-pressed={followed}
           onClick={() => void onFollow()}
         >
-          {followed ? "已关注" : "关注"}
+          {followed ? (
+            "已关注"
+          ) : (
+            <>
+              {/* 移动端小红书「关注」；桌面保持旧的「+ 关注」 */}
+              <span className="lm-only-mobile">关注</span>
+              <span className="lm-only-desktop">+ 关注</span>
+            </>
+          )}
         </button>
       ) : null}
       <span className="lm-posthead__spacer" />

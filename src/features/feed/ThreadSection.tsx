@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
+import Tabs from "@/components/ui/Tabs";
 import { IconComment } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
@@ -183,10 +184,34 @@ export default function ThreadSection({
 
   return (
     <div className="lm-thread-wrap">
-      {/* 主楼（图片/标题/正文）由详情页传入：白底通栏，不再是白面板 */}
-      {children}
+      {/* 移动端 display:contents（整页白底通栏），桌面还原旧的白色圆角面板 */}
+      <section className="lm-thread">
+        {/* 主楼（图片/标题/正文）由详情页传入 */}
+        {children}
 
-      {tab === "likes" ? (
+        {/* 桌面：旧「评论 N / 赞 N」tab 条；移动端用 .lm-cmt__head（CSS 二选一） */}
+        <div className="lm-posttabs">
+          <Tabs
+            tabs={[
+              { key: "comments", label: `评论 ${comments.length}` },
+              { key: "likes", label: `赞 ${initialLikes}` },
+            ]}
+            activeKey={tab}
+            onChange={(k) => setTab(k as "comments" | "likes")}
+          />
+          {tab === "comments" ? (
+            <button
+              type="button"
+              className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
+              aria-pressed={onlyOp}
+              onClick={() => setOnlyOp((v) => !v)}
+            >
+              只看楼主
+            </button>
+          ) : null}
+        </div>
+
+        {tab === "likes" ? (
         <section className="lm-cmt" aria-label="赞过的人">
           <div className="lm-cmt__head">
             <h2 className="lm-cmt__count">{formatCount(initialLikes)} 人赞过</h2>
@@ -321,7 +346,8 @@ export default function ThreadSection({
             />
           )}
         </section>
-      )}
+        )}
+      </section>
 
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
       <div className="lm-thread__spacer" aria-hidden />

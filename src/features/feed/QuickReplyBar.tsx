@@ -134,7 +134,17 @@ export default function QuickReplyBar({
         <div className="lm-qreply__row">
           <button type="button" className="lm-qreply__collapsed" onClick={() => setOpen(true)}>
             <IconEdit size={15} strokeWidth={2} />
-            <span>{placeholder}</span>
+            <span>
+              {replyTarget ? (
+                placeholder
+              ) : (
+                <>
+                  {/* 两套语言各自的占位文案：移动端小红书「说点什么…」，桌面保持旧「回复楼主…」 */}
+                  <span className="lm-only-mobile">说点什么...</span>
+                  <span className="lm-only-desktop">回复楼主…</span>
+                </>
+              )}
+            </span>
           </button>
           {cluster}
         </div>

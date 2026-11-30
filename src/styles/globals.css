@@ -161,6 +161,16 @@ ol {
   overflow: hidden;
 }
 
+/* 仅桌面可见（与 layout.css 的 .lm-only-mobile 配对，960 为全站唯一语言开关） */
+.lm-only-desktop {
+  display: none;
+}
+@media (min-width: 960px) {
+  .lm-only-desktop {
+    display: inline;
+  }
+}
+
 .lm-muted {
   color: var(--lemo-text-secondary);
 }
