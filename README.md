@@ -4,7 +4,7 @@
 
 ## 从这里开始
 
-[文档索引](docs/README.md) · [脚本入口](scripts/README.md) · [备选后端](experiments/backend-lab-r2/README.md)
+[文档索引](docs/README.md) · [模块地图](docs/MODULES.md) · [Fork 与 PR 流程](docs/CONTRIBUTING.md) · [脚本入口](scripts/README.md) · [备选后端](experiments/backend-lab-r2/README.md)
 
 | 你要做什么 | 从哪里开始 |
 | --- | --- |
