@@ -866,6 +866,18 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - 症状与根因：点赞、表情分别写入后都用整条评论的快照更新界面，较早发出的读取最后返回会抹掉已成功的表情。读取失败和成功无记录共用空值，也会使页面误启用写入或保留旧计数。
 - 对策：等同一评论的写入全部结束再统一刷新，有新写入时丢弃之前的刷新。读取结果显式区分成功和失败，成功为空时清零，失败时保留当前状态并允许重试。
 
+### JSVM 里跑 SQL 聚合只能用 `arrayOf(new DynamicModel({...}))` 接收结果（2026-11-30 评论互动批实锤）
+
+- **症状**：想在钩子里 `GROUP BY` 一次算完评论计数，`dbx.Row` / `NullStringMap` 全是 `ReferenceError`；`all([])` 报 `must be a pointer`，`all([{}])` 报 `must be a slice of struct or NullStringMap`，`column([])` 报 `must be a pointer to a slice`；`rows()` 能拿到句柄、`scanMap({})` 却只回空对象（Go 侧无键可写）。
+- **根因**：JSVM 的 SQL 执行器要求 **Go 结构体（或其指针）** 作落点，JS 原生对象/数组不会被扫描填充；`dbx` 命名空间与 `NullStringMap` 也未暴露给脚本。
+- **对策**：`const models = arrayOf(new DynamicModel({ commentId: "", emoji: "", n: 0 }));` 再 `q.all(models)`；字段名按 shape 的 lowerCamelCase 读（`models[i].commentId`）。聚合查询优先用它，**不要**退回「逐页 findRecordsByFilter 再在 JS 里累加」——后者在互动量大时既慢又有静默截断风险（本批曾用 500/页×N 遍历，复审要求改 SQL）。
+- **量具**：先拿一条 `SELECT 1 AS a` 打最小探针确认绑定方式，再写正式查询；别凭 types.d.ts 里的 TS 签名想当然（`Query.all(slice: {})` 在 JS 里并不能传数组）。
+
+### 评论互动聚合口的回退纪律：只有 404 才回落分页（2026-11-30 PR 复审）
+
+- **症状**：聚合口返回 503（服务端主动拒绝高成本读取）后，客户端仍按「失败就分页」逻辑发出上千次 `getList`，把负载又加回去。
+- **对策**：分支按语义区分——**404 = 后端没有这条路由**（旧版本）才允许回落客户端分页；503 / 5xx / 网络错误一律保留现有状态并可重试。前端判定写成 `isRouteMissing(err) && status===404`，别用 `catch { fallback }` 一把抓。
+
 ### PB fields 投影丢系统列 = 文件直链派生全灭（2026-11-24 改件封面报障实锤）
 
 - **症状**：改件列表封面全落渐变占位、详情正常；作者行/文件列都在 payload 里，极易误诊成 URL 基址问题。
