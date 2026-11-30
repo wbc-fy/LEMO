@@ -2,7 +2,16 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
-## 待评审：展柜移动端小红书化（codex/cabinet-xhs）
+## 已发版（2026-12-01 · feat）—— 展柜移动端小红书化（eb5a83a，PR #5）
+
+> 部署 v3 镜像外运（本地构建 1.6min + 传输 12s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = eb5a83a，web 日志 0 error。生产闸门：首页 200、`/cabinet` 200、`/u/suzaku/cabinet` 200、www 301→主域、api health 200、`/_/` 200、超管外部登录 200。**本批纯前端无迁移**。生产浏览器复核（headless CDP）：**移动 390** — `lm-cab-view` 渲染、分区 tab `flex`、移动统计 `flex` 且 0 个 button、桌面统计 `none`、`cw==sw==390`、三格 tab 文案正确、`window.next` 已水化；**桌面 1280** — `tabs=none`、统计 `space-around` 且 3 个可点按钮，版式与改前一致。
+
+- **展柜移动端按小红书风格改版（仅 <960；桌面 ≥960 保持原版式）**：资料区改白底通栏并补 `LEMO号`/两行简介；统计行移动端退化为纯展示数字流；分区切换改用**Radix Tabs**（三格等分 + 黑色指示条，键盘 ←/→ 与 aria 面板关联）；卡片网格间隙 12→8、状态 pill 收成小胶囊；筛选工具组靠右收尾；移动端隐藏页内 FAB（添加入口统一到底导「+」）。
+- **同页「+ → 添加藏品」链路修通**：同路径 push 不派发 `hashchange` → 改由 `BottomNav` 直发 `CABINET_ADD_EVENT`；**加载期点击不丢** → 新增 `src/lib/cabinetAddIntent.ts`，请求写 window 单例缓冲（模块级变量在 layout/page 两个 chunk 里是两份，见 LESSONS §1.2），正文挂载时消费补开抽屉，事件命中时同步清缓冲、60s 过期。
+- **样式作用域收口**：展柜版面规则挂 `.lm-cab-view` / `.lm-cab-body`，不再裸覆盖共享类 `.lm-grid-cabinet`（收藏集详情页移动端网格保持 12px）。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #5）全绿；本地 CDP 390（含 Network 节流 2.2–2.5s 加载期点击）与 1280 双端复核。
+
+
 
 - 用户令：「把展柜排版按小红书风格改造一遍」，按红线 12 走 PR 流程（**仅移动端**，桌面保持原样）。
 - 资料区：去卡片框改白底通栏（负边距抵消页面侧距），补 `LEMO号：<handle>` 与两行简介；昵称 17/700。
@@ -16,7 +25,9 @@
 - 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`。
 - 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：同页「+→添加藏品」开抽屉、移动统计 0 个 button、Radix tab 右方向键焦点与选中态联动、`cw==sw`；CDP 1280：tabs=none、统计 row flex/space-around/3 个按钮、FAB 可见；收藏集详情页移动端网格 gap 仍 12px（仅展柜内为 8px）。
 
-## 待评审：所有改动强制走「分支 + PR」流程（codex/pr-flow-policy）
+## 已发版（2026-12-01 · docs）—— 所有改动强制走「分支 + PR」流程（031aa6e，PR #4；随 eb5a83a 上线）
+
+> 纯文档，无运行时代码/迁移；随本批 `eb5a83a` 镜像一起进生产（仓库内规则即时生效）。
 
 - 用户令：以后所有操作一律走 Fork/PR 流程，并写进项目文档。
 - `docs/CONTRIBUTING.md` 新增「强约束」段：独立工作树 → 功能分支 → 本地闸门 → push 分支 → PR → CI 绿 → 合并 → （明示后）发版；**禁止直推 `main`**、禁止在主工作树 build/删 `.next`（会污染用户 `next dev`，LESSONS §1.1）、合并与发版需用户当轮明示；所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现；合并后清理工作树。
@@ -46,7 +57,7 @@
 - 排版不变（仍为小红书语言：白色胶囊搜索 + 胶囊筛选行 + 2 列白卡网格）。
 - 验证：`tsc 0 / 315 测试 / build 通过`；CI（PR #3）pass；390 与 1280 宽截图确认红条消失、筛选行与网格不变、无横向溢出。
 
-## 待评审：无（PR #1/#2/#3 已合并发版）
+## 待评审：无（PR #1–#5 均已合并发版）
 
 
 
