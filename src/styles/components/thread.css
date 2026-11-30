@@ -475,8 +475,11 @@
   color: var(--lemo-text-muted);
 }
 
-.lm-cmt__meta button,
-.lm-cmt__replymeta button {
+/* 只命中 meta 行里的文本按钮（回复 / 删除 / 举报）；互动簇与表情面板有自己的尺寸，
+   不能被这条通配规则套上大热区 */
+.lm-cmt__meta > button,
+.lm-cmt__replymeta > button,
+.lm-cmt__actions button {
   position: relative;
   padding: 0;
   border: none;
@@ -487,17 +490,174 @@
 }
 
 /* 12px 字号实测热区不足 44：伪元素上下各扩 14px、左右各 6px（行内 gap 14 不相交） */
-.lm-cmt__meta button::before,
-.lm-cmt__replymeta button::before {
+.lm-cmt__meta > button::before,
+.lm-cmt__replymeta > button::before,
+.lm-cmt__actions button::before {
   content: "";
   position: absolute;
   inset: -14px -6px;
 }
 
+/* 删除/举报：桌面直接铺在 meta 行右端；移动端收进 ⋯ 菜单 */
 .lm-cmt__actions {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* ---------- 行内互动簇（移动端）：❤ 点赞 + ☺ 表情 + ⋯ ---------- */
+
+.lm-cmt__engage {
+  position: relative;
   margin-left: auto;
   display: inline-flex;
-  gap: 12px;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+
+.lm-cmt__like {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lemo-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lm-cmt__like[aria-pressed="true"] {
+  color: var(--lemo-primary);
+}
+
+/* 视觉 32 / 16，热区补到 44 */
+.lm-cmt__like::before,
+.lm-cmt__emoji-btn::before,
+.lm-cmt__more summary::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+
+.lm-cmt__emoji-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+}
+
+.lm-cmt__more {
+  position: relative;
+}
+
+.lm-cmt__more summary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  list-style: none;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+}
+
+.lm-cmt__more summary::-webkit-details-marker {
+  display: none;
+}
+
+.lm-cmt__moremenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 104px;
+  padding: 4px;
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-sm);
+  box-shadow: var(--lemo-shadow-soft);
+}
+
+.lm-cmt__moremenu button {
+  min-height: 40px;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  text-align: left;
+  color: var(--lemo-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lm-cmt__picker {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 7;
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  box-shadow: var(--lemo-shadow-soft);
+}
+
+.lm-cmt__picker button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lm-cmt__picker button[aria-pressed="true"] {
+  background: var(--lemo-primary-soft);
+}
+
+.lm-cmt__reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lm-cmt__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lm-cmt__chip.is-mine {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
 }
 
 /* 楼中楼：灰块 + 两层缩进，XHS「展开 N 条回复」语义 */
@@ -530,7 +690,8 @@
   color: var(--lemo-text-secondary);
 }
 
-.lm-cmt__more {
+/* 「展开 N 条回复」按钮（与 ⋯ 菜单的 .lm-cmt__more 分开命名） */
+.lm-cmt__more-toggle {
   align-self: flex-start;
   min-height: 32px;
   padding: 0;
@@ -669,6 +830,44 @@
   border-color: var(--lemo-danger);
 }
 
+/* 表情工具栏（仅移动端；桌面保持旧底栏） */
+.lm-qreply__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lm-qreply__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+
+.lm-qreply__emojis {
+  display: flex;
+  gap: 2px;
+}
+
+.lm-qreply__emojis button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .lm-qreply__target {
   display: flex;
   align-items: center;
@@ -726,6 +925,28 @@
   min-width: 0;
   font-size: 13px;
   color: var(--lemo-text-muted);
+}
+
+/* ---------- 移动端：竖屏照片铺满横向（小红书观感） ----------
+   只覆盖「真实图片已渲染」的封面（:has(> img)），预设渐变占位仍走圆角/比例；
+   桌面不受影响（≥960 的 max-height + contain 保持不变）。 */
+@media (max-width: 959px) {
+  .lm-gallery--post .lm-photo-frame > .lm-cover:has(> img) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+
+  .lm-gallery--post .lm-photo-frame > .lm-cover:has(> img) > img {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+  }
 }
 
 /* ============================================================
@@ -870,6 +1091,17 @@
     display: none;
   }
 
+  /* 评论互动（点赞/表情/⋯）是移动端语言：桌面保持原 删除/举报 直铺 */
+  .lm-cmt__engage,
+  .lm-cmt__reactions,
+  .lm-qreply__tools {
+    display: none;
+  }
+
+  .lm-cmt__actions {
+    display: inline-flex;
+  }
+
   /* 楼层：头像左 + 内容右，楼间发丝线 */
   .lm-cmt__item {
     gap: var(--lemo-space-3);
@@ -901,8 +1133,9 @@
   }
 
   @media (hover: hover) {
-    .lm-cmt__meta button:hover,
-    .lm-cmt__replymeta button:hover {
+    .lm-cmt__meta > button:hover,
+    .lm-cmt__replymeta > button:hover,
+    .lm-cmt__actions button:hover {
       color: var(--lemo-primary);
     }
   }

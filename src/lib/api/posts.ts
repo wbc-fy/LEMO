@@ -25,6 +25,13 @@ export {
   deleteComment,
 } from "./posts/comments";
 export {
+  COMMENT_REACTIONS,
+  EMPTY_COMMENT_ENGAGEMENT,
+  getCommentEngagement,
+  toggleCommentReaction,
+} from "./posts/commentReactions";
+export type { CommentEngagement } from "./posts/commentReactions";
+export {
   getLocalPosts,
   reconcileLocalPosts,
   getVisibleLocalPosts,

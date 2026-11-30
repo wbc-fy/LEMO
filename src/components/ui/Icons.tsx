@@ -67,6 +67,7 @@ export {
 export {
   IconHeart,
   IconComment,
+  IconSmile,
   IconShare,
   IconFlag,
   IconStar,

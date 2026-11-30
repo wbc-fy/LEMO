@@ -10,10 +10,17 @@
  * （thread.css），与旧版同构只换语言。
  * 错误展示：onSubmit 返回错误文案（服务端敏感词 400 等）就地红字，不清文本。
  */
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { IconComment, IconEdit, IconHeart, IconStar } from "@/components/ui/Icons";
+import {
+  IconComment,
+  IconEdit,
+  IconHeart,
+  IconSmile,
+  IconStar,
+} from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
+import { COMMENT_REACTIONS } from "@/lib/api";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount } from "@/lib/utils";
 
@@ -47,6 +54,22 @@ export default function QuickReplyBar({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /* 表情面板（移动端）：点选后插入光标处；桌面隐藏整个工具栏（保持原底栏） */
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const insertEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? start;
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(0, 500);
+    setText(next);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const caret = Math.min(500, start + emoji.length);
+      el?.setSelectionRange(caret, caret);
+    });
+  };
   const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
   const liked = isLiked(postId);
   const favorited = isFavorited(postId);
@@ -159,6 +182,7 @@ export default function QuickReplyBar({
             </div>
           ) : null}
           <textarea
+            ref={inputRef}
             className={`lm-qreply__input${error ? " lm-qreply__input--error" : ""}`}
             placeholder="说点什么..."
             value={text}
@@ -171,6 +195,27 @@ export default function QuickReplyBar({
             onKeyDown={onKeyDown}
           />
           {error ? <span className="lm-field__error">{error}</span> : null}
+          {/* 表情（仅移动端显示；桌面保持旧底栏） */}
+          <div className="lm-qreply__tools">
+            <button
+              type="button"
+              className="lm-qreply__tool"
+              aria-label="表情"
+              aria-expanded={emojiOpen}
+              onClick={() => setEmojiOpen((v) => !v)}
+            >
+              <IconSmile size={20} />
+            </button>
+            {emojiOpen ? (
+              <div className="lm-qreply__emojis" role="group" aria-label="选择表情">
+                {COMMENT_REACTIONS.map((emoji) => (
+                  <button key={emoji} type="button" onClick={() => insertEmoji(emoji)}>
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <div className="lm-qreply__foot">
             <button type="button" className="lm-qreply__cancel" onClick={() => setOpen(false)}>
               取消
