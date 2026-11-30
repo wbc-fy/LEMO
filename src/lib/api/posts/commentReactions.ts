@@ -43,12 +43,17 @@ interface EngagementPayload {
   mine?: Record<string, { liked?: boolean; reactions?: string[] }>;
 }
 
-/** 服务端聚合口（pb_hooks/commentreactions.pb.js） */
-async function readFromRoute(postId: string): Promise<Record<string, CommentEngagement>> {
-  const payload = await pb().send<EngagementPayload>(
-    `/api/lemo/comment-engagement?postId=${encodeURIComponent(postId)}`,
-    { method: "GET" }
-  );
+/** 服务端聚合口（pb_hooks/commentreactions.pb.js）；commentId 可选 = 只回该条评论 */
+async function readFromRoute(
+  postId: string,
+  commentId?: string
+): Promise<Record<string, CommentEngagement>> {
+  const qs = commentId
+    ? `postId=${encodeURIComponent(postId)}&commentId=${encodeURIComponent(commentId)}`
+    : `postId=${encodeURIComponent(postId)}`;
+  const payload = await pb().send<EngagementPayload>(`/api/lemo/comment-engagement?${qs}`, {
+    method: "GET",
+  });
   if (!payload || payload.ok !== true) throw new Error("engagement route unavailable");
   const out: Record<string, CommentEngagement> = {};
   const counts = payload.counts ?? {};
@@ -103,21 +108,48 @@ async function readByPaging(postId: string): Promise<Record<string, CommentEngag
   return out;
 }
 
+/** 路由是否「不存在」（旧后端）：只有这种情况才值得退回逐页读取 */
+function isRouteMissing(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  return status === 404;
+}
+
 /**
  * 拉全帖评论互动并按 commentId 聚合。
  * @returns commentId → 互动快照；离线/失败返回空对象（不阻塞评论区）。
+ *
+ * 回退纪律（评审第二轮 P2）：**只有 404（后端没有这条路由）才退回逐页读取**；
+ * 503（服务端明确拒绝高成本读取）或网络错误时直接返回空/抛错，不再用 1000 次
+ * 分页请求继续加压。
  */
 export async function getCommentEngagement(postId: string): Promise<Record<string, CommentEngagement>> {
   if (!postId || !(await remoteBoot())) return {};
   try {
     return await readFromRoute(postId);
-  } catch {
-    // 聚合口不可用（旧后端 / 尚未重启）：退回分页聚合，正确性优先
+  } catch (err) {
+    if (!isRouteMissing(err)) return {};
     try {
       return await readByPaging(postId);
     } catch {
       return {};
     }
+  }
+}
+
+/**
+ * 单条评论的权威计数（写入成功后校正：不依赖本地增量，避免并发/慢网下总数偏差）。
+ * 路由不可用或失败时返回 null，调用方保留本地乐观值。
+ */
+export async function getCommentEngagementOne(
+  postId: string,
+  commentId: string
+): Promise<CommentEngagement | null> {
+  if (!postId || !commentId || !(await remoteBoot())) return null;
+  try {
+    const map = await readFromRoute(postId, commentId);
+    return map[commentId] ?? null;
+  } catch {
+    return null;
   }
 }
 

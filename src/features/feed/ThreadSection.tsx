@@ -41,6 +41,7 @@ import {
   COMMENT_REACTIONS,
   EMPTY_COMMENT_ENGAGEMENT,
   getCommentEngagement,
+  getCommentEngagementOne,
   toggleCommentReaction,
   type CommentEngagement,
 } from "@/lib/api";
@@ -92,6 +93,9 @@ export default function ThreadSection({
    *  - inflight：按「评论 + 互动类型」限制并发，同一按钮连点不再发出并行读后写。 */
   const touchedRef = useRef<Map<string, Set<string>>>(new Map());
   const inflightRef = useRef<Set<string>>(new Set());
+  /** 初始快照就绪前暂缓互动（评审第三轮 P2）：没拿到权威总数就点赞，
+      本地从 0 起算会显示 1 而不是「原有 N + 1」。就绪后按钮才可点。 */
+  const [engageReady, setEngageReady] = useState(false);
 
   /* 挂载后拉独立集合评论，与内嵌 mock 评论合并去重（按 id，旧语义平移） */
   useEffect(() => {
@@ -125,8 +129,10 @@ export default function ThreadSection({
     let alive = true;
     touchedRef.current = new Map();
     inflightRef.current = new Set();
+    setEngageReady(false);
     getCommentEngagement(postId).then((map) => {
       if (!alive) return;
+      setEngageReady(true);
       setEngagement((prev) => {
         const next: Record<string, CommentEngagement> = { ...map };
         for (const [commentId, touched] of touchedRef.current) {
@@ -233,10 +239,24 @@ export default function ThreadSection({
     patchEngage(commentId, fn);
   };
 
+  /** 写入成功后拉这一条的权威计数并覆盖本地：
+   *  并发（别人同时点赞）或慢网下，本地 ±1 的增量可能不等于服务端总数；
+   *  以服务端返回为准，同时保留 touched 标记防止更旧的整帖快照回灌。 */
+  const refreshOne = async (commentId: string) => {
+    const fresh = await getCommentEngagementOne(postId, commentId);
+    if (!fresh) return;
+    setEngagement((m) => ({ ...m, [commentId]: fresh }));
+  };
+
   /** 点赞：乐观更新；服务端结果与乐观值不一致时以服务端为准；失败只回滚点赞字段 */
   const onToggleLike = async (c: PostComment) => {
     if (!user) {
       toast.show("登录后可以给评论点赞", "info");
+      return;
+    }
+    /* 初始快照未就绪：先不写（否则本地从 0 起算，会显示 1 而不是「原有 N + 1」） */
+    if (!engageReady) {
+      toast.show("评论数据加载中，请稍候", "info");
       return;
     }
     const id = c.id;
@@ -261,6 +281,7 @@ export default function ThreadSection({
           likes: Math.max(0, e.likes + (active ? 1 : -1)),
         }));
       }
+      await refreshOne(id); // 以服务端权威总数收口（含别人并发的赞）
     } catch (err) {
       /* 只回滚点赞字段：同一评论上别的表情操作不能被这条失败请求一起抹掉 */
       markTouched(id, "like");
@@ -279,6 +300,10 @@ export default function ThreadSection({
   const onToggleEmoji = async (c: PostComment, emoji: string) => {
     if (!user) {
       toast.show("登录后可以给评论发表情", "info");
+      return;
+    }
+    if (!engageReady) {
+      toast.show("评论数据加载中，请稍候", "info");
       return;
     }
     setPickerFor(null);
@@ -310,6 +335,7 @@ export default function ThreadSection({
           },
         }));
       }
+      await refreshOne(id); // 同上：以服务端权威计数收口
     } catch (err) {
       /* 只回滚这一个表情：点赞与其它表情的成功结果保持不变 */
       markTouched(id, emoji);
@@ -385,6 +411,8 @@ export default function ThreadSection({
               className="lm-cmt__like"
               aria-pressed={e.liked}
               aria-label={e.liked ? "取消点赞" : "点赞"}
+              aria-disabled={!engageReady || undefined}
+              title={engageReady ? undefined : "评论数据加载中"}
               onClick={() => void onToggleLike(c)}
             >
               <IconHeart size={15} filled={e.liked} />
@@ -395,6 +423,7 @@ export default function ThreadSection({
               className="lm-cmt__emoji-btn"
               aria-label="表情回应"
               aria-expanded={pickerFor === c.id}
+              aria-disabled={!engageReady || undefined}
               onClick={() => setPickerFor(pickerFor === c.id ? null : c.id)}
             >
               <IconSmile size={16} />

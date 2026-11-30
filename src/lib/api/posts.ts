@@ -28,6 +28,7 @@ export {
   COMMENT_REACTIONS,
   EMPTY_COMMENT_ENGAGEMENT,
   getCommentEngagement,
+  getCommentEngagementOne,
   toggleCommentReaction,
 } from "./posts/commentReactions";
 export type { CommentEngagement } from "./posts/commentReactions";

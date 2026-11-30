@@ -534,6 +534,13 @@
   color: var(--lemo-primary);
 }
 
+/* 初始互动快照未就绪：按钮置灰（点击由组件给出「加载中」提示，不写库） */
+.lm-cmt__like[aria-disabled="true"],
+.lm-cmt__emoji-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* 视觉 32 / 16，热区补到 44 */
 .lm-cmt__like::before,
 .lm-cmt__emoji-btn::before,

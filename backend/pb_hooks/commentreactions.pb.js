@@ -53,6 +53,8 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
   try {
     const query = e.requestInfo().query || {};
     const postId = String(query.postId || "");
+    /* 可选 commentId：写入成功后只回这一条评论的权威计数（前端做单条校正） */
+    const onlyCommentId = String(query.commentId || "");
     if (!postId) return e.json(400, { ok: false, error: "缺少 postId" });
 
     let me = "";
@@ -63,53 +65,69 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
       me = ""; // 游客/其他集合 token：只拿公开计数
     }
 
+    /* 计数与本人状态都交给数据库聚合（GROUP BY），不再逐页拉原始行：
+       - counts：按 (commentId, emoji) 分组计数，行数 = 不同表情组合数，远小于互动行数；
+       - mine：同一过滤下再按 ownerId 收窄，UNIQUE(ownerId,commentId,emoji) 保证每人每键至多一行。
+       两条查询都命中 idx_comment_reactions_postId / unique 索引，10 万条量级也是常数次往返。
+       JSVM 里 SQL 结果用 arrayOf(new DynamicModel({...})) 接收（dbx.Row / NullStringMap 在此版本不可用）。 */
+    const whereExtra = onlyCommentId ? " AND commentId = {:c}" : "";
+    const params = { p: postId };
+    if (onlyCommentId) params.c = onlyCommentId;
+
     const counts = {};
-    const mine = {};
-    const PAGE = 500;
-    /* 遍历到最后一页为止（不再设固定页数上限，避免把部分结果当完整结果）。
-       仅保留一个防失控的硬上限：50 万行仍未遍历完 → 明确报错，不静默截断。 */
-    let offset = 0;
-    let guard = 0;
-    while (true) {
-      const rows = e.app.findRecordsByFilter(
-        "comment_reactions",
-        "postId = {:p}",
-        "id",
-        PAGE,
-        offset,
-        { p: postId }
-      );
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r) continue;
-        const commentId = r.getString("commentId");
-        if (!commentId) continue;
-        const emoji = r.getString("emoji");
-        let cell = counts[commentId];
-        if (!cell) {
-          cell = { likes: 0, reactions: {} };
-          counts[commentId] = cell;
-        }
-        if (emoji) {
-          cell.reactions[emoji] = (cell.reactions[emoji] || 0) + 1;
-        } else {
-          cell.likes = (cell.likes || 0) + 1;
-        }
-        if (me && r.getString("ownerId") === me) {
-          let m = mine[commentId];
-          if (!m) {
-            m = { liked: false, reactions: [] };
-            mine[commentId] = m;
-          }
-          if (!emoji) m.liked = true;
-          else if (m.reactions.indexOf(emoji) === -1) m.reactions.push(emoji);
-        }
+    const agg = arrayOf(new DynamicModel({ commentId: "", emoji: "", n: 0 }));
+    e.app
+      .db()
+      .newQuery(
+        "SELECT commentId AS commentId, emoji AS emoji, COUNT(*) AS n FROM comment_reactions" +
+          " WHERE postId = {:p}" +
+          whereExtra +
+          " GROUP BY commentId, emoji"
+      )
+      .bind(params)
+      .all(agg);
+    for (let i = 0; i < agg.length; i++) {
+      const row = agg[i];
+      const commentId = String(row.commentId || "");
+      if (!commentId) continue;
+      const emoji = String(row.emoji || "");
+      const n = Number(row.n) || 0;
+      let cell = counts[commentId];
+      if (!cell) {
+        cell = { likes: 0, reactions: {} };
+        counts[commentId] = cell;
       }
-      if (rows.length < PAGE) break;
-      offset += PAGE;
-      guard += 1;
-      if (guard >= 1000) {
-        return e.json(503, { ok: false, error: "评论互动数据过大，请稍后再试" });
+      if (emoji) cell.reactions[emoji] = (cell.reactions[emoji] || 0) + n;
+      else cell.likes = (cell.likes || 0) + n;
+    }
+
+    const mine = {};
+    if (me) {
+      const mineParams = { p: postId, o: me };
+      if (onlyCommentId) mineParams.c = onlyCommentId; // whereExtra 里的 {:c} 必须绑定
+      const myRows = arrayOf(new DynamicModel({ commentId: "", emoji: "" }));
+      e.app
+        .db()
+        .newQuery(
+          "SELECT commentId AS commentId, emoji AS emoji FROM comment_reactions" +
+            " WHERE postId = {:p} AND ownerId = {:o}" +
+            whereExtra +
+            " GROUP BY commentId, emoji"
+        )
+        .bind(mineParams)
+        .all(myRows);
+      for (let i = 0; i < myRows.length; i++) {
+        const row = myRows[i];
+        const commentId = String(row.commentId || "");
+        if (!commentId) continue;
+        const emoji = String(row.emoji || "");
+        let m = mine[commentId];
+        if (!m) {
+          m = { liked: false, reactions: [] };
+          mine[commentId] = m;
+        }
+        if (!emoji) m.liked = true;
+        else if (m.reactions.indexOf(emoji) === -1) m.reactions.push(emoji);
       }
     }
     return e.json(200, { ok: true, counts: counts, mine: mine });
