@@ -69,12 +69,12 @@ async function readFromRoute(postId: string): Promise<Record<string, CommentEnga
   return out;
 }
 
-/** 回退：客户端分页聚合（旧后端没有聚合口时仍能算对 >200 行） */
+/** 回退：客户端分页聚合（旧后端没有聚合口时仍能算对，遍历到最后一页为止） */
 async function readByPaging(postId: string): Promise<Record<string, CommentEngagement>> {
   const me = sessionUserId();
   const out: Record<string, CommentEngagement> = {};
   const PAGE = 200;
-  for (let page = 1; page <= 50; page++) {
+  for (let page = 1; page <= 1000; page++) {
     const res = await pb()
       .collection("comment_reactions")
       .getList<{ ownerId?: string; commentId?: string; emoji?: string }>(page, PAGE, {
@@ -97,6 +97,8 @@ async function readByPaging(postId: string): Promise<Record<string, CommentEngag
       out[commentId] = cell;
     }
     if (res.items.length < PAGE) break;
+    // 到达硬上限仍未取完：抛错（交给上层回退/空态），不把部分结果当完整结果
+    if (page === 1000) throw new Error("评论互动数据过大");
   }
   return out;
 }

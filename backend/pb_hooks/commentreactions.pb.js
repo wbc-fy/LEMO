@@ -66,15 +66,17 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
     const counts = {};
     const mine = {};
     const PAGE = 500;
-    /* 20 页 = 1 万行上限：单帖互动量远超此数时计数会截断（属已知边界，
-       详情页评论量级到不了；真要扩容改这里与前端注释同步）。 */
-    for (let page = 0; page < 20; page++) {
+    /* 遍历到最后一页为止（不再设固定页数上限，避免把部分结果当完整结果）。
+       仅保留一个防失控的硬上限：50 万行仍未遍历完 → 明确报错，不静默截断。 */
+    let offset = 0;
+    let guard = 0;
+    while (true) {
       const rows = e.app.findRecordsByFilter(
         "comment_reactions",
         "postId = {:p}",
         "id",
         PAGE,
-        page * PAGE,
+        offset,
         { p: postId }
       );
       for (let i = 0; i < rows.length; i++) {
@@ -104,6 +106,11 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
         }
       }
       if (rows.length < PAGE) break;
+      offset += PAGE;
+      guard += 1;
+      if (guard >= 1000) {
+        return e.json(503, { ok: false, error: "评论互动数据过大，请稍后再试" });
+      }
     }
     return e.json(200, { ok: true, counts: counts, mine: mine });
   } catch (err) {

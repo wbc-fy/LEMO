@@ -22,7 +22,7 @@
  *   （targetKind=comment、targetId=评论 legacyId、postId=父帖）。
  * 数据 = 内嵌 mock 评论 + getComments 远程行按 id 去重合并（SSR/首帧只渲染内嵌）。
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
@@ -86,6 +86,12 @@ export default function ThreadSection({
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
+  /** 慢网保护（2026-11-30 复审 P2）：
+   *  - touched：本会话内用户已操作过的字段（`like` 或某 emoji）。初始/后续快照
+   *    到达时只填未被用户改过的字段，避免旧快照把刚成功的点赞/表情覆盖回去；
+   *  - inflight：按「评论 + 互动类型」限制并发，同一按钮连点不再发出并行读后写。 */
+  const touchedRef = useRef<Map<string, Set<string>>>(new Map());
+  const inflightRef = useRef<Set<string>>(new Set());
 
   /* 挂载后拉独立集合评论，与内嵌 mock 评论合并去重（按 id，旧语义平移） */
   useEffect(() => {
@@ -113,11 +119,37 @@ export default function ThreadSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postId]);
 
-  /* 评论互动一次性聚合（不阻塞评论区；离线/失败按无互动展示） */
+  /* 评论互动聚合（不阻塞评论区；离线/失败按无互动展示）。
+     慢网到达时**只合并用户没动过的字段**：用户已经点过赞/表情的评论保持本地状态。 */
   useEffect(() => {
     let alive = true;
+    touchedRef.current = new Map();
+    inflightRef.current = new Set();
     getCommentEngagement(postId).then((map) => {
-      if (alive) setEngagement(map);
+      if (!alive) return;
+      setEngagement((prev) => {
+        const next: Record<string, CommentEngagement> = { ...map };
+        for (const [commentId, touched] of touchedRef.current) {
+          const local = prev[commentId];
+          if (!local) continue;
+          const incoming = next[commentId] ?? EMPTY_COMMENT_ENGAGEMENT;
+          let likes = incoming.likes;
+          let liked = incoming.liked;
+          const reactions = { ...incoming.reactions };
+          const mine = { ...incoming.mine };
+          for (const key of touched) {
+            if (key === "like") {
+              likes = local.likes;
+              liked = local.liked;
+            } else {
+              reactions[key] = local.reactions[key] ?? 0;
+              mine[key] = Boolean(local.mine[key]);
+            }
+          }
+          next[commentId] = { likes, liked, reactions, mine };
+        }
+        return next;
+      });
     });
     return () => {
       alive = false;
@@ -184,16 +216,37 @@ export default function ThreadSection({
   const patchEngage = (commentId: string, fn: (e: CommentEngagement) => CommentEngagement) =>
     setEngagement((m) => ({ ...m, [commentId]: fn(m[commentId] ?? EMPTY_COMMENT_ENGAGEMENT) }));
 
-  /** 点赞：乐观更新；服务端结果与乐观值不一致时以服务端为准；失败回滚 */
+  /** 标记「本会话用户动过该字段」：快照到达时据此跳过，防止旧状态覆盖新操作 */
+  const markTouched = (commentId: string, key: string) => {
+    const set = touchedRef.current.get(commentId) ?? new Set<string>();
+    set.add(key);
+    touchedRef.current.set(commentId, set);
+  };
+
+  /** 乐观更新：先标 touched，再改状态（顺序保证快照合并时能看到已触碰字段） */
+  const optimisticEngage = (
+    commentId: string,
+    key: string,
+    fn: (e: CommentEngagement) => CommentEngagement
+  ) => {
+    markTouched(commentId, key);
+    patchEngage(commentId, fn);
+  };
+
+  /** 点赞：乐观更新；服务端结果与乐观值不一致时以服务端为准；失败只回滚点赞字段 */
   const onToggleLike = async (c: PostComment) => {
     if (!user) {
       toast.show("登录后可以给评论点赞", "info");
       return;
     }
     const id = c.id;
+    const key = `${id}|like`;
+    /* 同一按钮连点：上一次请求还没回来就忽略，避免并行读后写互相覆盖 */
+    if (inflightRef.current.has(key)) return;
+    inflightRef.current.add(key);
     const before = engageOf(id);
     const next = !before.liked;
-    patchEngage(id, (e) => ({
+    optimisticEngage(id, "like", (e) => ({
       ...e,
       liked: next,
       likes: Math.max(0, e.likes + (next ? 1 : -1)),
@@ -201,6 +254,7 @@ export default function ThreadSection({
     try {
       const active = await toggleCommentReaction({ postId, commentId: id });
       if (active !== next) {
+        markTouched(id, "like");
         patchEngage(id, (e) => ({
           ...e,
           liked: active,
@@ -209,16 +263,19 @@ export default function ThreadSection({
       }
     } catch (err) {
       /* 只回滚点赞字段：同一评论上别的表情操作不能被这条失败请求一起抹掉 */
+      markTouched(id, "like");
       patchEngage(id, (e) => ({
         ...e,
         liked: before.liked,
         likes: Math.max(0, e.likes + (before.liked ? 1 : -1)),
       }));
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
+    } finally {
+      inflightRef.current.delete(key);
     }
   };
 
-  /** 表情回应：同一表情再点即取消（乐观更新同款） */
+  /** 表情回应：同一表情再点即取消（乐观更新同款；同样按「评论+表情」限并发） */
   const onToggleEmoji = async (c: PostComment, emoji: string) => {
     if (!user) {
       toast.show("登录后可以给评论发表情", "info");
@@ -226,10 +283,13 @@ export default function ThreadSection({
     }
     setPickerFor(null);
     const id = c.id;
+    const key = `${id}|${emoji}`;
+    if (inflightRef.current.has(key)) return;
+    inflightRef.current.add(key);
     const before = engageOf(id);
     const mine = Boolean(before.mine[emoji]);
     const next = !mine;
-    patchEngage(id, (e) => ({
+    optimisticEngage(id, emoji, (e) => ({
       ...e,
       mine: { ...e.mine, [emoji]: next },
       reactions: {
@@ -240,6 +300,7 @@ export default function ThreadSection({
     try {
       const active = await toggleCommentReaction({ postId, commentId: id, emoji });
       if (active !== next) {
+        markTouched(id, emoji);
         patchEngage(id, (e) => ({
           ...e,
           mine: { ...e.mine, [emoji]: active },
@@ -251,6 +312,7 @@ export default function ThreadSection({
       }
     } catch (err) {
       /* 只回滚这一个表情：点赞与其它表情的成功结果保持不变 */
+      markTouched(id, emoji);
       patchEngage(id, (e) => ({
         ...e,
         mine: { ...e.mine, [emoji]: mine },
@@ -260,6 +322,8 @@ export default function ThreadSection({
         },
       }));
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
+    } finally {
+      inflightRef.current.delete(key);
     }
   };
 
