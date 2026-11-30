@@ -2,10 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
-## 仓库整理（本地）
+## 已发版（2026-11-30 · chore）—— 仓库整理：文档索引、更新日志归档与后端实验目录（f24858b）
 
-- 将 Java + MySQL + 可选 Redis 备选框架放入独立实验目录，补充启动、对照复跑和证据归档说明。
-- 在项目入口新增文档与脚本导航，将 10 月和 11 月早期更新记录归档。
+> 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 811ms`，PB `✓ 14 个业务集合齐备`/`✓ 设置注入`，worker `ev:start`。生产闸门：api health 200、首页 200、www 301、`/_/` 200、超管外部登录 200。**本批无运行时代码与 schema 变更**，SMTP 闭环沿用 `90e68ba` 发版记录，未重复发信。
+
+- 将 Java + MySQL + 可选 Redis 备选框架放入 `experiments/backend-lab-r2`，补充启动、对照复跑和证据归档说明；Docker 上下文忽略该目录，实验产物由嵌套 `.gitignore` 排除。
+- 新增 `docs/README.md` 与 `scripts/README.md` 导航，README/HANDOFF/LESSONS 接入锚点与入口；10 月和 11 月早期更新记录归档到 `docs/changelog/`，96 个既有小节全部保留，只调整了相对链接。
+- 验证：`npx tsc --noEmit` 通过；`npm test` 312/312；`next build` 通过（31 个静态页生成）。
 
 ## 已发版（2026-11-30 · feat）—— 互动账号隔离与加工任务字段权限（90e68ba）
 
