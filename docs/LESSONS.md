@@ -37,6 +37,9 @@
   - 新增判据：**HTML 里连 `/_next/static/*.css` 链接都没有** + `/_next/static/chunks/polyfills.js` 404（dev 的清单指向已被 build 覆盖的产物）。
   - 恢复：`taskkill` 掉 `npm run dev → next dev` 三个 node 进程（identity 用 CommandLine 认）→ `Remove-Item .next` → 重新 `npm run dev`（保持用户启动器那种 `cmd /k npm run dev` 窗口形式）→ 等端口 + 抽一个 chunk curl 200。
   - **收尾纪律补充**：会话里只要跑过 build/`next start`，收尾必须再查一次 :3000 是不是**用户自己**的 dev server（不是自己起的就别杀，但也别让它的 .next 被污染）；分工作要用独立 worktree（`docs/PARALLEL.md`）。
+- **2026-11-30 二次复发（`next start` 版）**：在同一 worktree 里先 `next start` 起了预览，再改 CSS 重跑 `npm run build` —— 旧进程继续按**启动时的 manifest** 吐 HTML，指向已不存在的 CSS hash，浏览器看到的是**改前样式**（computed style 与源码不符，极易误判成"规则写错/没进包"）。
+  - 判据：`curl` 页面抽出的 `/_next/static/css/<hash>.css`，在 `.next/static/css/` 里**找不到该文件名**（或文件里 grep 不到刚写的类名）→ 就是陈旧服务，不是 CSS 问题。
+  - 对策：`build` 与 `next start` 同 worktree 时**先停服务再构建、构建后重启**；验证前先确认 serving 的 CSS 里能 grep 到新类名。
 
 ### 1.2 服务启动失败但以为起来了（EADDRINUSE）
 - **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务

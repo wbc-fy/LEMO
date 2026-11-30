@@ -2,6 +2,18 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 待评审：展柜移动端小红书化（codex/cabinet-xhs）
+
+- 用户令：「把展柜排版按小红书风格改造一遍」，按红线 12 走 PR 流程（**仅移动端**，桌面保持原样）。
+- 资料区：去卡片框改白底通栏（负边距抵消页面侧距），补 `LEMO号：<handle>` 与两行简介；昵称 17/700。
+- 统计行：移动端退化为纯数字流（数字在上、标签在下、左对齐），不再兼作分区开关（`pointer-events:none`，指示条撤掉）。
+- 分区切换：新增三格等分 tab（实体收藏 / 虚拟收藏 / 收藏集），选中加粗 + 24×3 黑色指示条（非纯颜色信号）；桌面由 CSS 隐藏，仍用统计行开关。
+- 卡片：网格间隙 12→8、正文内边距收紧、标题 13/600、状态 pill 改为 shrink-wrap（原 `.lm-card__body > .lm-col` 默认 stretch 把 pill 拉成整行灰条）。
+- 工具行：chips 独占一行后，搜索/排序/布局靠右收尾。
+- **移动端隐藏展柜 FAB**：添加入口已在底部导航「+」的发布/上传抽屉里，页内第二个红「+」既重复又压卡片；桌面保留 FAB。
+- 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`，桌面零新增覆盖。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390 宽：tabs=flex、stats=flow-start、FAB=none、状态 pill 52px、`cw==sw`；CDP 1280 宽：tabs=none、stats=space-around、handle 隐藏、FAB 可见，桌面版式与改前一致。
+
 ## 待评审：所有改动强制走「分支 + PR」流程（codex/pr-flow-policy）
 
 - 用户令：以后所有操作一律走 Fork/PR 流程，并写进项目文档。

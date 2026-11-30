@@ -74,7 +74,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       />
 
       {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
-      <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+      <div className="lm-cab-body" style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
           filteredModels={data.filteredModels}
           modelsCount={data.models.length}
@@ -93,7 +93,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           onOpenAdd={data.openAddNew}
         />
       </div>
-      <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
+      <div className="lm-cab-body" style={{ display: data.section === "virtual" ? "block" : "none" }}>
         <VirtualSection
           virtual={data.virtual}
           gridClass={data.gridClass}
@@ -102,7 +102,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           onCoverChanged={data.onVirtualUpdated}
         />
       </div>
-      <div style={{ display: data.section === "sets" ? "block" : "none" }}>
+      <div className="lm-cab-body" style={{ display: data.section === "sets" ? "block" : "none" }}>
         <SetsSection
           mode={mode}
           sets={data.sets}

@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/Toast";
 import { saveVirtualPhotos } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -32,7 +33,7 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
   if (!model) return null;
   return (
     <div
-      className="lm-card"
+      className="lm-card lm-cab-card"
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
@@ -55,8 +56,14 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
         ) : null}
         <Cover cover={model.cover} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
-      <div className="lm-card__body" style={{ padding: compact ? "6px 8px" : undefined }}>
-        <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: compact ? 12 : 13, fontWeight: 600 }}>
+      <div className="lm-card__body lm-cab-card__body" style={{ padding: compact ? "6px 8px" : undefined }}>
+        <div
+          className={cn(
+            "lm-cab-card__title",
+            compact ? "lm-ellipsis-1" : "lm-ellipsis-2"
+          )}
+          style={{ fontSize: compact ? 12 : undefined }}
+        >
           {model.modelName}
         </div>
         {!compact ? (
