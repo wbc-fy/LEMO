@@ -3,6 +3,7 @@
 | 要做的事 | 从哪里开始 | 接着看什么 |
 | --- | --- | --- |
 | 接手仓库或跨会话继续任务 | [工作守则](../CLAUDE.md) | [交接模板](HANDOFF.md)、[并行协作协议](PARALLEL.md) |
+| 拆分任务、并行开发或提 PR | [模块地图](MODULES.md) | [Fork 与 PR 流程](CONTRIBUTING.md)、[并行协作协议](PARALLEL.md) |
 | 启动主站或跑基础验证 | [根 README](../README.md#本地开发) | [脚本索引](../scripts/README.md)、[环境与构建经验](LESSONS.md#environment) |
 | 复跑后端备选方案 | [Java + MySQL + Redis 启动说明](../experiments/backend-lab-r2/README.md) | [实验结论与归档](../experiments/backend-lab-r2/docs/report.md) |
 | 改表单、增加字段或调权限 | [表单与字段经验](LESSONS.md#data-changes) | [PocketBase 钩子与权限经验](LESSONS.md#pocketbase) |

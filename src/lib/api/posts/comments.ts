@@ -1,0 +1,141 @@
+import type { CoverStyle, PostComment } from "../../types";
+import {
+  currentOwnerId,
+  demoLocal,
+  listRows,
+  mockReturn,
+  overlayAuthors,
+  q,
+  remoteBoot,
+  rk,
+  rowByLegacyId,
+  serializeComment,
+  withId,
+} from "../core";
+import { pb, sessionHandle } from "../../pocketbase";
+import type { Row } from "../core";
+import { commentSchema, parseRow } from "../../schemas";
+import { findPostById } from "../../mock";
+import { uid } from "../../utils";
+
+/* ---------- 评论 realtime（批次4） ---------- */
+
+/**
+ * 订阅某帖新评论（CommentSection 挂载期订阅，返回解除函数供卸载调用）。
+ * comments list 规则公开 → 匿名也可订阅；仅远程模式有意义，mock 模式返回 noop。
+ * 广播行经 commentSchema 校验 + withId（legacyId → id），坏行丢弃。
+ * 去重在 UI 侧按 id：本人评论已本地 append，广播回来跳过。
+ */
+export async function subscribeComments(
+  postId: string,
+  onNew: (c: PostComment) => void,
+  onDelete?: (rowId: string) => void
+): Promise<() => void> {
+  const noop = () => {};
+  if (!(await remoteBoot()) || !postId) return noop;
+  try {
+    return await pb()
+      .collection("comments")
+      .subscribe(
+        "*",
+        (e) => {
+          // 批次9：delete 广播实证带全量 record（含行 id，探针 2026-10-20）；
+          // 级联删子行时每个子行各自广播 → UI 按 rowId 逐行移除
+          if (e.action === "delete") {
+            const rowId = (e.record as { id?: string } | undefined)?.id ?? "";
+            if (onDelete && rowId) onDelete(rowId);
+            return;
+          }
+          if (e.action !== "create") return;
+          const raw = e.record as unknown as Row;
+          const parsed = parseRow(commentSchema, withId(raw));
+          if (parsed && parsed.postId === postId) {
+            onNew({ ...parsed, rowId: typeof raw.id === "string" ? raw.id : "" });
+          }
+        },
+        { filter: `postId=${q(postId)}`, requestKey: rk() }
+      );
+  } catch {
+    return noop; // 订阅失败：页面仍显示已拉取的评论，只是无实时更新
+  }
+}
+
+/* ---------- 评论（批次3：独立 comments 集合，详情页评论解禁） ---------- */
+/* 为什么独立集合而非内嵌 posts.comments JSON：内嵌无法单条增删改、无法做作者级
+   权限隔离、写入要整帖 PATCH（并发覆盖）。独立集合每条评论一行，按 postId 查、
+   按 authorId 隔离改删（服务端规则 authorId=@request.auth.id）。 */
+
+/**
+ * 取某帖全部评论（独立集合，按创建时间升序）。离线/本地演示回落内嵌 mock 评论
+ * （旧演示内容仍可见，批次8 门控）；生产远程查询失败给空列表诚实展示。
+ * 坏行由 parseRows 丢弃，不整页崩。
+ */
+export async function getComments(postId: string): Promise<PostComment[]> {
+  const remote = await remoteBoot();
+  if (!remote) return mockReturn(findPostById(postId)?.comments ?? []);
+  try {
+    const rows = await listRows("comments", `postId=${q(postId)}`, "created");
+    // 批次9：rowId 影子字段（PB 行 id）从原始行取——withId 会把 id 覆盖成 legacyId，
+    // 行 id 必须在覆盖前捕获（realtime delete 广播按行 id 移除）
+    const out: PostComment[] = [];
+    for (const r of rows) {
+      const parsed = parseRow(commentSchema, withId(r));
+      if (parsed) out.push({ ...parsed, rowId: typeof r.id === "string" ? r.id : "" });
+    }
+    // 批次10：读时作者覆盖——楼层区改名/换头像实时联动（realtime 新行是刚写的
+    // 快照=现值，无需覆盖；下次整页加载自然刷新）
+    return overlayAuthors(out);
+  } catch {
+    // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
+    return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
+  }
+}
+
+/**
+ * 发表评论：写穿服务器（评论天然是服务端内容，离线不落本地）。authorId 由
+ * serializeComment 盖当前会话身份；createRule 要求登录，未登录/离线会抛错由 UI 提示。
+ * 返回含 authorId 的新评论（UI 据此判定本人可删）。
+ */
+export async function addComment(input: {
+  postId: string;
+  text: string;
+  authorName: string;
+  authorAvatar?: CoverStyle;
+  /** 批次9：父楼层 legacyId（楼中楼；空/缺省 = 顶层楼层） */
+  parentId?: string;
+  /** 批次9：楼中楼内被回复者 handle（「回复 @x：」前缀） */
+  replyToHandle?: string;
+}): Promise<PostComment> {
+  const comment = {
+    id: uid("cmt"),
+    postId: input.postId,
+    authorName: input.authorName,
+    authorAvatar: input.authorAvatar,
+    text: input.text,
+    time: new Date().toISOString(),
+    parentId: input.parentId ?? "",
+    replyToHandle: input.replyToHandle ?? "",
+    // 作者 handle 快照：本地 append 立即可链（serializeComment 同款缺省会话 handle）
+    authorHandle: sessionHandle() ?? "",
+  };
+  if (!(await remoteBoot())) {
+    throw new Error("离线模式无法发表评论，请检查网络后重试");
+  }
+  // 批次9：create 返回的行 id 塞 rowId——否则本人行在本设备 realtime delete 广播
+  // 按 rowId 匹配不到（本人删除/级联仍走本地 id 路径，不受影响）
+  const row = await pb().collection("comments").create<{ id: string }>(serializeComment(comment));
+  return { ...comment, authorId: currentOwnerId(), rowId: row?.id ?? "" };
+}
+
+/** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */
+export async function deleteComment(commentId: string): Promise<boolean> {
+  if (!(await remoteBoot())) return false;
+  const existing = await rowByLegacyId("comments", commentId);
+  if (!existing) return false;
+  try {
+    await pb().collection("comments").delete(existing.id);
+    return true;
+  } catch {
+    return false; // 非作者/弱网：静默失败，UI 保留原评论
+  }
+}

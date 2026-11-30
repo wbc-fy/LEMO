@@ -1,0 +1,444 @@
+import { featureFlags, postCategories } from "../../config";
+import {
+  demoLocal,
+  listRows,
+  mergeById,
+  mockReturn,
+  overlayAuthors,
+  q,
+  remoteBoot,
+  result,
+  rk,
+  rowByLegacyId,
+  withId,
+} from "../core";
+import type { AdSlot, Post } from "../../types";
+import { parsePostRows, withPostPhoto } from "./photos";
+import { findPostById, findUserById, mockAdSlots, mockPosts } from "../../mock";
+import { isServer, pb } from "../../pocketbase";
+import type { Row } from "../core";
+import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
+import { adSlotSchema, parseRow, parseRows, postSchema } from "../../schemas";
+import { getVisibleLocalPosts } from "./local";
+
+/* ---------- 论坛 / 广场 ---------- */
+
+/**
+ * 公开列表恒带的状态过滤（迁移 1793132800：status 四态，只有 published 进公开流）。
+ * 为什么 PB 的 listRule 收窄了还要在应用层再过滤一道：listRule 里的
+ * `authorId = @request.auth.id` 分支让**本人**能读自己的 draft/pending/removed，
+ * 于是已登录用户在客户端续查时，自己的草稿和回收站帖会混进首页流。
+ * 规则层管"能不能读"，应用层管"该不该出现在这个列表"——两层缺一不可。
+ */
+const PUBLISHED = "status='published'";
+
+/* ---------- 分类筛选（复用 posts.tags json 列；白名单见 config.postCategories） ----------
+   两种路径必须同语义，否则「离线看到的」和「联网看到的」不是同一个集合：
+   - 服务端（真分页）：categoryFilter 拼 PB filter；
+   - 客户端（离线/demoLocal 回落路径 + 本机副本合并）：matchCategory 逐个精确比对。
+   探针实证的三条硬约束（LESSONS §八）：json 列上 `=` 恒 0 命中、裸 `~` 子串吞并
+   前缀（「机甲」吃「机甲娘」）、只有 LIKE 模式带上 JSON 双引号才是元素级精确匹配。 */
+
+/** 分类 → PB filter 片段；未选或未知 key 返回空串（调用方不入 filters 数组）。
+ *  标签值恒来自 config 常量、按 key 查表取，用户输入进不了 filter 串；仍走 q()
+ *  统一转义（q 会把内层双引号转成 \"，与单引号包裹写法实测等价）。 */
+function categoryFilter(category?: string): string {
+  const hit = postCategories.find((c) => c.key === category);
+  if (!hit) return "";
+  return `(${hit.tags.map((t) => `tags~${q(`"${t}"`)}`).join(" || ")})`;
+}
+
+/** 分类匹配的客户端等价（categoryFilter 的同语义实现）：标签数组里出现任一类
+ *  别名即命中，**精确相等不做子串**——「机甲」不吃「机甲娘」。未选分类恒 true。 */
+export function matchCategory(post: Post, category?: string): boolean {
+  const hit = postCategories.find((c) => c.key === category);
+  if (!hit) return true;
+  const tags = post.tags ?? [];
+  return hit.tags.some((t) => tags.includes(t));
+}
+
+/** 获取帖子列表；可按板块过滤（"全部"或空表示不过滤）。远程用户帖 + mock 内容帖合并（mock 垫底仅离线/本地演示放行，批次8） */
+export async function getPosts(board?: string): Promise<Post[]> {
+  const remote = await remoteBoot();
+  let userPosts: Post[] = [];
+  if (remote) {
+    try {
+      const filter = board && board !== "全部" ? `${PUBLISHED} && board=${q(board)}` : PUBLISHED;
+      const rows = await listRows("posts", filter, "-time");
+      // 批次10：读时作者覆盖（改名/换头像历史帖实时联动；失败静默保快照）
+      userPosts = await overlayAuthors(parsePostRows(rows).filter((p) => !p.isAd));
+    } catch { userPosts = []; }
+  }
+  // 批次8：mock 垫底仅离线回落/本地演示放行——生产远程只出真实帖子
+  //（示例内容由 DB 种子行治理，/admin 删行即真消失，不再露出代码副本）
+  const pad = !remote || demoLocal();
+  const list = pad
+    ? (board && board !== "全部" ? mockPosts.filter((p) => p.board === board) : mockPosts)
+    : [];
+  // 论坛流不输出广告帖（规范 §08.2：论坛不插商业广告；广告只属于广场）
+  return result(mergeById(userPosts, list.filter((p) => !p.isAd)), remote);
+}
+
+/* ---------- 论坛列表服务端分页（批次11⑥：贴吧化真分页） ---------- */
+
+/**
+ * 排序 key → PB 服务端 sort（config.postSorts 三值；未知 key 兜底 lastReply）。
+ * 三序统一 `-pinned` 前缀 = 置顶帖恒排最前（idx_posts_pinned 索引消费）。
+ * newest 按显示时间 time 降序（11-19 由 created 改：与广场/最新回复同语义，
+ * 真实帖优先的种子基底策略靠 time 承载；created 为 autodate 外部不可写）。
+ */
+const SORT_MAP: Record<string, string> = {
+  lastReply: "-pinned,-lastReplyTime",
+  newest: "-pinned,-time",
+  hot: "-pinned,-repliesCount,-likes",
+};
+
+/** getPostsPaged 返回形状（ForumFeedLoader / 首页 RSC 首屏共用） */
+export interface PostsPage {
+  items: Post[];
+  totalItems: number;
+  page: number;
+  totalPages: number;
+  /** true = 服务端真分页（「加载更多」可续页）；false = 旧路径整段返回（不分页） */
+  paged: boolean;
+  remote: boolean;
+}
+
+/**
+ * 论坛列表分页查询（批次11⑥，计划五细节落点）：
+ * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
+ *   filter = isAd!=true（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
+ *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
+ *   + keyword（细节②迁服务端：title~/authorName~ 模糊。**tags 维度仍不参与关键词搜索**：
+ *   json 列 `~` 语义现已探针实证（LESSONS §八）——裸 `tags~"kw"` 就是子串 LIKE，技术上
+ *   可加回来，但那会改变既有搜索行为（打"机"要能搜出"机甲"帖），属独立决定，本批不做；
+ *   分类筛选要的是**元素级精确**，故走带引号的 `tags~'"机甲"'`，与关键词搜索不同口径）；
+ *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
+ *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
+ * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
+ *   一次全量（含 mock 垫底门控与内部容错），keyword/分类/排序客户端做（HomeTabs 旧
+ *   useMemo 同款语义），paged=false——读取教义不动。
+ * - 真分页查询失败**抛错上抛**（loader ErrorBox+重试诚实展示，不静默空列表——
+ *   静默空 = 假"该板块没帖子"）；调用方是 RSC 首屏时须自行 catch 降级（page.tsx）。
+ * - overlayAuthors 照常应用（批次10 读时作者覆盖，每页 +1 次 users 批查，R5 已接受）。
+ */
+export async function getPostsPaged(
+  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; category?: string; page?: number; perPage?: number } = {}
+): Promise<PostsPage> {
+  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, category = "", page = 1, perPage = 20 } = opts;
+  const remote = await remoteBoot();
+  if (!featureFlags.serverPagedForum || !remote || demoLocal()) {
+    // 回落路径：整段旧语义（getPosts 内部已含 board 过滤/mock 垫底/远程失败容错）；
+    // 精华与分类筛选客户端做（essence 是视图字段，mock/离线行无值 = 自然滤除；
+    // 分类走 matchCategory = categoryFilter 的同语义客户端等价）
+    const all = await getPosts(board);
+    const base = all.filter((p) => matchCategory(p, category) && (!essenceOnly || p.essence));
+    const items = sortPosts(filterByKeyword(base, keyword), sort);
+    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
+  }
+  const filters = [PUBLISHED, "isAd!=true"];
+  if (board && board !== "全部") filters.push(`board=${q(board)}`);
+  // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
+  if (essenceOnly) filters.push("essence=true");
+  const catFilter = categoryFilter(category);
+  if (catFilter) filters.push(catFilter);
+  const kw = keyword.trim();
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  const res = await pb()
+    .collection("posts")
+    .getList<Row>(page, perPage, {
+      filter: filters.join(" && "),
+      sort: SORT_MAP[sort] ?? SORT_MAP.lastReply,
+      requestKey: rk(),
+      ...(forumProjectionEnabled ? { fields: FORUM_POST_FIELDS } : {}),
+    });
+  const items = await overlayAuthors(
+    parsePostRows(res.items),
+    forumProjectionEnabled ? FORUM_USER_FIELDS : undefined
+  );
+  return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
+}
+
+/** 关键词过滤（回落路径用；与 HomeTabs 旧 matchKeyword 同维度：标题/作者/标签） */
+export function filterByKeyword(posts: Post[], keyword: string): Post[] {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return posts;
+  return posts.filter(
+    (p) =>
+      p.title?.toLowerCase().includes(kw) ||
+      p.authorName?.toLowerCase().includes(kw) ||
+      (p.tags ?? []).some((t) => t.toLowerCase().includes(kw))
+  );
+}
+
+/**
+ * 客户端排序（回落路径 + ForumFeedLoader 合并本机帖后的重排用）。
+ * lastReply/newest 按时间字符串降序（旧 HomeTabs 同款）；hot 按回复数→点赞数降序
+ * （服务端 `-repliesCount,-likes` 的客户端等价，批次9 repliesCount 消费点）。
+ */
+export function sortPosts(posts: Post[], sort: string): Post[] {
+  if (sort === "hot") {
+    return [...posts].sort(
+      (a, b) =>
+        (b.repliesCount ?? 0) - (a.repliesCount ?? 0) || (b.likes ?? 0) - (a.likes ?? 0)
+    );
+  }
+  const key = sort === "newest" ? "time" : "lastReplyTime";
+  return [...posts].sort((a, b) => ((a[key] ?? "") < (b[key] ?? "") ? 1 : -1));
+}
+
+/**
+ * 广场推荐流：精选帖 + 广告位（批次5① 真实化：featured 帖远程优先 + ad_slots
+ * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock。批次8：
+ * mock 垫底仅离线回落/本地演示放行（保离线不空窗）——生产远程只出真实行）。
+ * 广告位查询内联本域——域间禁止互 import（防循环规则②），
+ * 广告只随广场流消费，orgs.ts 不设独立导出。
+ */
+export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> {
+  const mockFeed = () => ({
+    posts: mockPosts.filter((p) => p.featured),
+    ads: mockAdSlots,
+  });
+  const remote = await remoteBoot();
+  if (remote) {
+    let featured: Post[] = [];
+    try {
+      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-time");
+      featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
+    } catch { featured = []; }
+    const ads = await getPlazaAds();
+    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实精选帖/广告行）
+    const base = demoLocal() ? mockFeed() : { posts: [], ads: [] };
+    return result(
+      { posts: mergeById(featured, base.posts), ads: mergeById(ads, base.ads) },
+      remote
+    );
+  }
+  return mockReturn(mockFeed());
+}
+
+/**
+ * 广场广告位（批次13③ 从 getPlazaFeed 抽出独立查询——PlazaFeedLoader 真分页路径
+ * 只拉一次广告，不随「加载更多」重复；getPlazaFeed 旧路径内部复用零语义变化）。
+ * 广告位查询内联本域——域间禁止互 import（防循环规则②）；mock 垫底同门控。
+ */
+export async function getPlazaAds(): Promise<AdSlot[]> {
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const rows = await listRows("ad_slots", "", "created");
+      const ads = parseRows(adSlotSchema, rows.map(withId));
+      return mergeById(ads, demoLocal() ? mockAdSlots : []);
+    } catch {
+      return demoLocal() ? mockAdSlots : [];
+    }
+  }
+  return mockReturn(mockAdSlots);
+}
+
+/* ---------- 广场列表服务端分页（批次13③：ForumFeedLoader/getPostsPaged 同款范本） ---------- */
+
+/** getPlazaFeedPaged 返回形状（PlazaFeedLoader / 首页 RSC 首屏共用；PostsPage 同构） */
+export interface PlazaPage {
+  items: Post[];
+  totalItems: number;
+  page: number;
+  totalPages: number;
+  /** true = 服务端真分页（「加载更多」可续页）；false = 旧路径整段返回（不分页） */
+  paged: boolean;
+  remote: boolean;
+}
+
+/**
+ * 广场精选流分页查询（批次13③ 用户拍板 Q1：图片数据流+广场真分页都做——
+ * 一次 200 行全量渲染是「页面卡顿」的另一半根因）。getPostsPaged 五细节同款：
+ * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
+ *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
+ *   + keyword 服务端 title~/authorName~（细节②同款）+ category（分类筛选，同
+ *   getPostsPaged 的 categoryFilter）；sort=-time（11-19 由 -created 改：显示时间
+ *   语义与论坛对齐；created 是 autodate 系统字段外部不可写，真实帖优先的种子
+ *   基底策略只能靠 time 承载排序）；
+ *   **注意广场叠分类很容易空**：本流已经先被 featured=true 收窄过，再加分类
+ *   通常只剩个位数甚至 0 条（探针实测 6 → 1），故空态文案必须点明"精选"这一层，
+ *   否则用户会以为分类筛选坏了（PlazaFeedLoader 已按此措辞）；
+ * - 回落路径（离线/demoLocal/开关关）：整段退回 getPlazaFeed().posts +
+ *   filterByKeyword/matchCategory 客户端过滤，paged=false——读取教义不动（细节④⑤）；
+ * - 真分页查询失败**抛错上抛**（loader ErrorBox 诚实展示；RSC 首屏调用方自行
+ *   catch 降级——page.tsx plazaFirstScreen try/catch，forumFirstScreen 同款）；
+ * - overlayAuthors 照常（每页 +1 次 users 批查，R5 已接受）；
+ * - 广告不随分页（getPlazaAds 挂载期一次，PlazaFeedLoader 消费）。
+ */
+export async function getPlazaFeedPaged(
+  opts: { keyword?: string; category?: string; page?: number; perPage?: number } = {}
+): Promise<PlazaPage> {
+  const { keyword = "", category = "", page = 1, perPage = 20 } = opts;
+  const remote = await remoteBoot();
+  if (!featureFlags.serverPagedPlaza || !remote || demoLocal()) {
+    const feed = await getPlazaFeed();
+    const items = filterByKeyword(feed.posts, keyword).filter((p) => matchCategory(p, category));
+    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
+  }
+  const filters = [PUBLISHED, "featured=true"];
+  const catFilter = categoryFilter(category);
+  if (catFilter) filters.push(catFilter);
+  const kw = keyword.trim();
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  const res = await pb()
+    .collection("posts")
+    .getList<Row>(page, perPage, {
+      filter: filters.join(" && "),
+      sort: "-time",
+      requestKey: rk(),
+    });
+  const items = await overlayAuthors(parsePostRows(res.items));
+  return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
+}
+
+export async function getPostById(id: string): Promise<Post | undefined> {
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const row = await rowByLegacyId("posts", id);
+      if (row) {
+        const parsed = parseRow(postSchema, withId(row));
+        if (parsed) {
+          // 批次9 的 authorHandle 单查富化并入批次10 overlayAuthors 统一覆盖：
+          // name/avatar/handle 三件快照全取 DB 现值（失败静默保快照，名字不链）
+          const [live] = await overlayAuthors([parsed]);
+          return withPostPhoto(row, live ?? parsed);
+        }
+      }
+    } catch { /* 远程查询失败 → 走本地副本/门控 mock 兜底 */ }
+  }
+  // 本机副本（发布/编辑写穿时同步落本地）：远程暂不可达时仍能打开自己的帖子。
+  // 用 getVisibleLocalPosts 而非 getLocalPosts：已对账为失效（服务器确认无行）的副本
+  // 不得在此复活详情页，否则管理员删掉的帖子仍能靠本机副本直链打开
+  const local = getVisibleLocalPosts().find((p) => p.id === id);
+  if (local) return result(local, remote);
+  // 批次8：mock 兜底仅离线/本地演示放行；生产远程无此行 → undefined
+  //（posts/[id] 页 notFound 404——示例帖删 DB 行后不再能直链打开）
+  // **result 而非 mockReturn**：mockReturn 无条件 await delay(mockLatencyMs=250)，
+  // 远程模式下这 250ms 是纯白等——生产实测 /posts/<不存在的id> 的 TTFB 因此是
+  // 350–810ms，而 /build /cabinet /me /login 都只有 47–78ms
+  return result(!remote || demoLocal() ? findPostById(id) : undefined, remote);
+}
+
+/** 按作者查帖子（官方主页展示其发布内容；广告帖保留标识） */
+export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
+  const remote = await remoteBoot();
+  let mine: Post[] = [];
+  if (remote) {
+    try {
+      const rows = await listRows("posts", `${PUBLISHED} && authorId=${q(authorId)}`, "-created");
+      mine = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
+    } catch { mine = []; }
+  }
+  // 批次8：mock 垫底仅离线/本地演示放行（生产个人主页只列真实帖）
+  return result(
+    mergeById(
+      mine,
+      !remote || demoLocal() ? mockPosts.filter((p) => p.authorId === authorId) : []
+    ),
+    remote
+  );
+}
+
+/* ---------- 帖子查询（我的收藏 / 我的喜欢 / 个人主页） ---------- */
+
+/** 按 ID 批量取帖子（保持传入顺序；远程用户帖优先，其余回落 mock；查不到静默跳过） */
+export async function getPostsByIds(ids: string[]): Promise<Post[]> {
+  const safeIds = ids ?? [];
+  const remote = await remoteBoot();
+  const found = new Map<string, Post>();
+  if (remote && safeIds.length) {
+    try {
+      const filter = `${PUBLISHED} && (${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
+      const rows = await listRows("posts", filter);
+      for (const p of await overlayAuthors(parsePostRows(rows))) found.set(p.id, p); // 批次10 作者覆盖
+    } catch { /* 回落 mock */ }
+  }
+  // 批次8：per-id mock 兜底仅离线/本地演示放行；生产远程缺项静默跳过
+  //（「我的收藏」引用已删示例帖时少卡不报错，与函数头注释语义一致）
+  const byId = new Map(
+    !remote || demoLocal() ? mockPosts.map((p) => [p.id, p] as [string, Post]) : []
+  );
+  const out = safeIds
+    .map((id) => found.get(id) ?? byId.get(id))
+    .filter((p): p is Post => Boolean(p));
+  return result(out, remote);
+}
+
+/**
+ * 某用户主页公开的"喜欢"列表（批次4 真实化）。
+ * 远程：user_interactions(kind=like, ownerId=userId，list 规则公开，RSC 匿名可调)
+ *   按 -created 取 postId 序列 → getPostsByIds 批量取帖（保持时间序）。
+ *   - 本地演示的 mock 用户（u1 等，互动表无行）：保留确定性 mock 挑选垫底，
+ *     演示主页不空窗（批次8：仅 demoLocal 门控放行，生产远程一律不垫）；
+ *   - 真实用户：只展示真实数据（无喜欢 = 空列表，诚实展示，不掺 mock）。
+ * 离线：回落 mock 挑选；远程查询失败：本地演示回落 mock，生产给空列表（批次8）。
+ */
+export async function getPublicLikes(userId: string): Promise<Post[]> {
+  const mockPick = (): Post[] => {
+    const seed = (userId ?? "").length;
+    return mockPosts
+      .filter((p, i) => !p.isAd && p.authorId !== userId && (i + seed) % 3 !== 0)
+      .slice(0, 8);
+  };
+  const remote = await remoteBoot();
+  if (remote) {
+    try {
+      const rows = await listRows(
+        "user_interactions",
+        `kind=${q("like")} && ownerId=${q(userId)}`,
+        "-created"
+      );
+      const ids = rows
+        .map((r) => (typeof r.postId === "string" ? r.postId : ""))
+        .filter(Boolean);
+      if (demoLocal() && findUserById(userId)) {
+        // 本地演示 mock 用户：真实数据（通常为空）+ mock 挑选垫底（批次8 门控）
+        return mergeById(await getPostsByIds(ids), mockPick());
+      }
+      return ids.length ? await getPostsByIds(ids) : [];
+    } catch {
+      // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 挑选
+      return demoLocal() ? mockReturn(mockPick()) : [];
+    }
+  }
+  return mockReturn(mockPick());
+}
+
+/* ---------- 浏览上报（批次4：views 服务端计数） ---------- */
+
+/**
+ * 上报一次浏览（PostViewTracker 在帖子详情页 useEffect 调用，fire-and-forget）。
+ * - 钩子路由 POST /api/lemo/posts/view（counters.pb.js）：posts.views +1；
+ * - 批次5⑥ 匿名可上报（requireAuth 已移除）：服务端防刷 = post_views 集合
+ *   UNIQUE(postId,viewerKey,day) 同人同帖同日只计一次（登录=用户 id 跨设备合并，
+ *   匿名=IP 键）；前端闸随之拆除——原"mock 帖跳过"（种子迁移后 p1 等都有服务端
+ *   行）与"未登录跳过"（匿名正是要计数的对象）均不再成立；
+ * - sessionStorage 每帖一次去重保留（第一道省流：同标签页反复进出不发请求；
+ *   服务端 UNIQUE 是权威道；键容量封顶 300）；
+ * - 仅本地存在、尚未写穿的帖子会 404 一次（会话内去重后不再重发，可接受）；
+ * - 展示值不乐观 +1：浏览数无即时反馈需求，刷新见真值。
+ */
+export function recordPostView(legacyId: string): void {
+  if (!legacyId || isServer()) return;
+  const KEY = "lemo.viewed.v1";
+  try {
+    const seen = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]") as unknown;
+    if (Array.isArray(seen)) {
+      if (seen.includes(legacyId)) return;
+      seen.push(legacyId);
+      window.sessionStorage.setItem(KEY, JSON.stringify(seen.slice(-300)));
+    }
+  } catch {
+    /* 去重不可用（隐私模式等）：继续上报，服务端 UNIQUE 兜底防重复计数 */
+  }
+  void (async () => {
+    try {
+      if (!(await remoteBoot())) return;
+      await pb().send("/api/lemo/posts/view", { method: "POST", body: { legacyId } });
+    } catch { /* 静默：上报失败不打扰用户 */ }
+  })();
+}
