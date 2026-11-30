@@ -87,15 +87,21 @@ export default function ThreadSection({
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
-  /** 慢网保护（2026-11-30 复审 P2）：
-   *  - touched：本会话内用户已操作过的字段（`like` 或某 emoji）。初始/后续快照
-   *    到达时只填未被用户改过的字段，避免旧快照把刚成功的点赞/表情覆盖回去；
-   *  - inflight：按「评论 + 互动类型」限制并发，同一按钮连点不再发出并行读后写。 */
-  const touchedRef = useRef<Map<string, Set<string>>>(new Map());
-  const inflightRef = useRef<Set<string>>(new Set());
-  /** 初始快照就绪前暂缓互动（评审第三轮 P2）：没拿到权威总数就点赞，
-      本地从 0 起算会显示 1 而不是「原有 N + 1」。就绪后按钮才可点。 */
-  const [engageReady, setEngageReady] = useState(false);
+  const engagementScope = JSON.stringify([postId, user?.id ?? null]);
+  const [engagementLoad, setEngagementLoad] = useState<{
+    scope: string;
+    status: "ready" | "error";
+  } | null>(null);
+  const [engagementAttempt, setEngagementAttempt] = useState(0);
+  const engagementStatus =
+    engagementLoad?.scope === engagementScope ? engagementLoad.status : "loading";
+  const engagementHint = {
+    loading: "评论数据加载中",
+    error: "互动加载失败，点击重试",
+    ready: undefined,
+  }[engagementStatus];
+  // 点赞和不同表情可以并行，同一评论的写入结束后共享一次权威刷新。
+  const inflightRef = useRef(new Map<string, Set<string>>());
 
   /* 挂载后拉独立集合评论，与内嵌 mock 评论合并去重（按 id，旧语义平移） */
   useEffect(() => {
@@ -123,44 +129,21 @@ export default function ThreadSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postId]);
 
-  /* 评论互动聚合（不阻塞评论区；离线/失败按无互动展示）。
-     慢网到达时**只合并用户没动过的字段**：用户已经点过赞/表情的评论保持本地状态。 */
+  /* 等待有效基线期间暂缓写入。帖子或账号切换后，旧请求的结果不再生效。 */
   useEffect(() => {
     let alive = true;
-    touchedRef.current = new Map();
-    inflightRef.current = new Set();
-    setEngageReady(false);
-    getCommentEngagement(postId).then((map) => {
+    const inflight = new Map<string, Set<string>>();
+    inflightRef.current = inflight;
+    getCommentEngagement(postId).then((result) => {
       if (!alive) return;
-      setEngageReady(true);
-      setEngagement((prev) => {
-        const next: Record<string, CommentEngagement> = { ...map };
-        for (const [commentId, touched] of touchedRef.current) {
-          const local = prev[commentId];
-          if (!local) continue;
-          const incoming = next[commentId] ?? EMPTY_COMMENT_ENGAGEMENT;
-          let likes = incoming.likes;
-          let liked = incoming.liked;
-          const reactions = { ...incoming.reactions };
-          const mine = { ...incoming.mine };
-          for (const key of touched) {
-            if (key === "like") {
-              likes = local.likes;
-              liked = local.liked;
-            } else {
-              reactions[key] = local.reactions[key] ?? 0;
-              mine[key] = Boolean(local.mine[key]);
-            }
-          }
-          next[commentId] = { likes, liked, reactions, mine };
-        }
-        return next;
-      });
+      if (result.ok) setEngagement(result.data);
+      setEngagementLoad({ scope: engagementScope, status: result.ok ? "ready" : "error" });
     });
     return () => {
       alive = false;
+      inflight.clear();
     };
-  }, [postId]);
+  }, [postId, engagementScope, engagementAttempt]);
 
   /* 表情面板点外面关闭 */
   useEffect(() => {
@@ -217,139 +200,86 @@ export default function ThreadSection({
 
   /* ---------- 评论互动 ---------- */
 
-  const engageOf = (commentId: string) => engagement[commentId] ?? EMPTY_COMMENT_ENGAGEMENT;
+  const engageOf = (commentId: string) =>
+    (engagementLoad?.scope === engagementScope ? engagement[commentId] : undefined) ??
+    EMPTY_COMMENT_ENGAGEMENT;
 
-  const patchEngage = (commentId: string, fn: (e: CommentEngagement) => CommentEngagement) =>
-    setEngagement((m) => ({ ...m, [commentId]: fn(m[commentId] ?? EMPTY_COMMENT_ENGAGEMENT) }));
-
-  /** 标记「本会话用户动过该字段」：快照到达时据此跳过，防止旧状态覆盖新操作 */
-  const markTouched = (commentId: string, key: string) => {
-    const set = touchedRef.current.get(commentId) ?? new Set<string>();
-    set.add(key);
-    touchedRef.current.set(commentId, set);
-  };
-
-  /** 乐观更新：先标 touched，再改状态（顺序保证快照合并时能看到已触碰字段） */
-  const optimisticEngage = (
-    commentId: string,
-    key: string,
-    fn: (e: CommentEngagement) => CommentEngagement
-  ) => {
-    markTouched(commentId, key);
-    patchEngage(commentId, fn);
-  };
-
-  /** 写入成功后拉这一条的权威计数并覆盖本地：
-   *  并发（别人同时点赞）或慢网下，本地 ±1 的增量可能不等于服务端总数；
-   *  以服务端返回为准，同时保留 touched 标记防止更旧的整帖快照回灌。 */
-  const refreshOne = async (commentId: string) => {
-    const fresh = await getCommentEngagementOne(postId, commentId);
-    if (!fresh) return;
-    setEngagement((m) => ({ ...m, [commentId]: fresh }));
-  };
-
-  /** 点赞：乐观更新；服务端结果与乐观值不一致时以服务端为准；失败只回滚点赞字段 */
-  const onToggleLike = async (c: PostComment) => {
-    if (!user) {
-      toast.show("登录后可以给评论点赞", "info");
-      return;
-    }
-    /* 初始快照未就绪：先不写（否则本地从 0 起算，会显示 1 而不是「原有 N + 1」） */
-    if (!engageReady) {
+  const ensureEngagementReady = () => {
+    if (engagementStatus === "ready") return true;
+    if (engagementStatus === "error") {
+      setEngagementLoad(null);
+      setEngagementAttempt((attempt) => attempt + 1);
+      toast.show("正在重试加载评论互动", "info");
+    } else {
       toast.show("评论数据加载中，请稍候", "info");
+    }
+    return false;
+  };
+
+  /** 点赞和表情共用写入生命周期，乐观更新与回滚仅修改本次操作的字段。 */
+  const onToggleReaction = async (c: PostComment, emoji?: string) => {
+    if (!user) {
+      toast.show(emoji ? "登录后可以给评论发表情" : "登录后可以给评论点赞", "info");
       return;
     }
+    if (!ensureEngagementReady()) return;
+    if (emoji) setPickerFor(null);
+
     const id = c.id;
-    const key = `${id}|like`;
-    /* 同一按钮连点：上一次请求还没回来就忽略，避免并行读后写互相覆盖 */
-    if (inflightRef.current.has(key)) return;
-    inflightRef.current.add(key);
-    const before = engageOf(id);
-    const next = !before.liked;
-    optimisticEngage(id, "like", (e) => ({
-      ...e,
-      liked: next,
-      likes: Math.max(0, e.likes + (next ? 1 : -1)),
-    }));
-    try {
-      const active = await toggleCommentReaction({ postId, commentId: id });
-      if (active !== next) {
-        markTouched(id, "like");
-        patchEngage(id, (e) => ({
-          ...e,
-          liked: active,
-          likes: Math.max(0, e.likes + (active ? 1 : -1)),
-        }));
+    const field = emoji ?? "like";
+    const inflight = inflightRef.current;
+    const previous = inflight.get(id);
+    // 新写入替换已经进入刷新阶段的批次，使旧刷新失效。
+    const pending = previous?.size ? previous : new Set<string>();
+    if (pending.has(field)) return;
+    pending.add(field);
+    inflight.set(id, pending);
+
+    const isActive = (value: CommentEngagement) =>
+      emoji ? Boolean(value.mine[emoji]) : value.liked;
+    const before = isActive(engageOf(id));
+    const setActive = (active: boolean) =>
+      setEngagement((all) => {
+        const value = all[id] ?? EMPTY_COMMENT_ENGAGEMENT;
+        if (active === isActive(value)) return all;
+        const delta = active ? 1 : -1;
+        const updated = emoji
+          ? {
+              ...value,
+              mine: { ...value.mine, [emoji]: active },
+              reactions: {
+                ...value.reactions,
+                [emoji]: Math.max(0, (value.reactions[emoji] ?? 0) + delta),
+              },
+            }
+          : { ...value, liked: active, likes: Math.max(0, value.likes + delta) };
+        return { ...all, [id]: updated };
+      });
+
+    const refresh = async () => {
+      if (inflight.get(id) !== pending) return;
+      const result = await getCommentEngagementOne(postId, id);
+      if (inflight.get(id) !== pending) return;
+      if (result.ok) {
+        inflight.delete(id);
+        setEngagement((all) => ({ ...all, [id]: result.data }));
+      } else {
+        toast.show("评论互动刷新失败", "error", () => void refresh());
       }
-      await refreshOne(id); // 以服务端权威总数收口（含别人并发的赞）
-    } catch (err) {
-      /* 只回滚点赞字段：同一评论上别的表情操作不能被这条失败请求一起抹掉 */
-      markTouched(id, "like");
-      patchEngage(id, (e) => ({
-        ...e,
-        liked: before.liked,
-        likes: Math.max(0, e.likes + (before.liked ? 1 : -1)),
-      }));
-      toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
-    } finally {
-      inflightRef.current.delete(key);
-    }
-  };
+    };
 
-  /** 表情回应：同一表情再点即取消（乐观更新同款；同样按「评论+表情」限并发） */
-  const onToggleEmoji = async (c: PostComment, emoji: string) => {
-    if (!user) {
-      toast.show("登录后可以给评论发表情", "info");
-      return;
-    }
-    if (!engageReady) {
-      toast.show("评论数据加载中，请稍候", "info");
-      return;
-    }
-    setPickerFor(null);
-    const id = c.id;
-    const key = `${id}|${emoji}`;
-    if (inflightRef.current.has(key)) return;
-    inflightRef.current.add(key);
-    const before = engageOf(id);
-    const mine = Boolean(before.mine[emoji]);
-    const next = !mine;
-    optimisticEngage(id, emoji, (e) => ({
-      ...e,
-      mine: { ...e.mine, [emoji]: next },
-      reactions: {
-        ...e.reactions,
-        [emoji]: Math.max(0, (e.reactions[emoji] ?? 0) + (next ? 1 : -1)),
-      },
-    }));
+    setActive(!before);
     try {
       const active = await toggleCommentReaction({ postId, commentId: id, emoji });
-      if (active !== next) {
-        markTouched(id, emoji);
-        patchEngage(id, (e) => ({
-          ...e,
-          mine: { ...e.mine, [emoji]: active },
-          reactions: {
-            ...e.reactions,
-            [emoji]: Math.max(0, (e.reactions[emoji] ?? 0) + (active ? 1 : -1)),
-          },
-        }));
-      }
-      await refreshOne(id); // 同上：以服务端权威计数收口
+      if (inflight.get(id) === pending) setActive(active);
     } catch (err) {
-      /* 只回滚这一个表情：点赞与其它表情的成功结果保持不变 */
-      markTouched(id, emoji);
-      patchEngage(id, (e) => ({
-        ...e,
-        mine: { ...e.mine, [emoji]: mine },
-        reactions: {
-          ...e.reactions,
-          [emoji]: Math.max(0, (e.reactions[emoji] ?? 0) + (mine ? 1 : -1)),
-        },
-      }));
-      toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
+      if (inflight.get(id) === pending) {
+        setActive(before);
+        toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
+      }
     } finally {
-      inflightRef.current.delete(key);
+      pending.delete(field);
+      if (!pending.size) void refresh();
     }
   };
 
@@ -411,9 +341,9 @@ export default function ThreadSection({
               className="lm-cmt__like"
               aria-pressed={e.liked}
               aria-label={e.liked ? "取消点赞" : "点赞"}
-              aria-disabled={!engageReady || undefined}
-              title={engageReady ? undefined : "评论数据加载中"}
-              onClick={() => void onToggleLike(c)}
+              aria-disabled={engagementStatus === "loading" || undefined}
+              title={engagementHint}
+              onClick={() => void onToggleReaction(c)}
             >
               <IconHeart size={15} filled={e.liked} />
               {e.likes > 0 ? <span>{formatCount(e.likes)}</span> : null}
@@ -423,8 +353,11 @@ export default function ThreadSection({
               className="lm-cmt__emoji-btn"
               aria-label="表情回应"
               aria-expanded={pickerFor === c.id}
-              aria-disabled={!engageReady || undefined}
-              onClick={() => setPickerFor(pickerFor === c.id ? null : c.id)}
+              aria-disabled={engagementStatus === "loading" || undefined}
+              title={engagementHint}
+              onClick={() => {
+                if (ensureEngagementReady()) setPickerFor(pickerFor === c.id ? null : c.id);
+              }}
             >
               <IconSmile size={16} />
             </button>
@@ -445,7 +378,7 @@ export default function ThreadSection({
                 role="menuitem"
                 aria-pressed={Boolean(e.mine[emoji])}
                 className={e.mine[emoji] ? "is-mine" : undefined}
-                onClick={() => void onToggleEmoji(c, emoji)}
+                onClick={() => void onToggleReaction(c, emoji)}
               >
                 {emoji}
               </button>
@@ -471,7 +404,7 @@ export default function ThreadSection({
             className={`lm-cmt__chip${e.mine[emoji] ? " is-mine" : ""}`}
             aria-pressed={Boolean(e.mine[emoji])}
             aria-label={`${emoji} ${n} 人`}
-            onClick={() => void onToggleEmoji(c, emoji)}
+            onClick={() => void onToggleReaction(c, emoji)}
           >
             {emoji} {formatCount(n)}
           </button>

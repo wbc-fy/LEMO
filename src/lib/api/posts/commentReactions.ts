@@ -6,10 +6,8 @@
  *   emoji = "❤️" → 表情回应（每人每评论每表情最多一行）
  *
  * 读取走服务端聚合口 GET /api/lemo/comment-engagement（评论互动评审修复）：
- *   旧实现用 listRows 每页 200 封顶，互动超过 200 行后计数与「我点过」会漏；
- *   现在由钩子分页遍历后只回 { commentId: { likes, reactions } } 与本人状态，
- *   详情页体积随评论数而不是互动行数增长。路由不可用（旧后端/未重启）时
- *   回退客户端分页聚合，仍保证 200 行以上正确。
+ *   服务端按评论和表情聚合，只回计数与本人状态。旧后端返回 404 时回退分页，
+ *   其他读取错误由调用方保留现有状态并提示重试。
  *
  * 写入语义：
  *   - 未登录 / 远端不可达 → 抛中文错误，UI 就地提示，不假装成功；
@@ -43,6 +41,8 @@ interface EngagementPayload {
   mine?: Record<string, { liked?: boolean; reactions?: string[] }>;
 }
 
+type EngagementRead<T> = { ok: true; data: T } | { ok: false };
+
 /** 服务端聚合口（pb_hooks/commentreactions.pb.js）；commentId 可选 = 只回该条评论 */
 async function readFromRoute(
   postId: string,
@@ -75,16 +75,19 @@ async function readFromRoute(
 }
 
 /** 回退：客户端分页聚合（旧后端没有聚合口时仍能算对，遍历到最后一页为止） */
-async function readByPaging(postId: string): Promise<Record<string, CommentEngagement>> {
+async function readByPaging(postId: string, commentId?: string): Promise<Record<string, CommentEngagement>> {
   const me = sessionUserId();
   const out: Record<string, CommentEngagement> = {};
   const PAGE = 200;
+  const postFilter = `postId=${q(postId)}`;
+  const filter = commentId ? `${postFilter} && commentId=${q(commentId)}` : postFilter;
   for (let page = 1; page <= 1000; page++) {
     const res = await pb()
       .collection("comment_reactions")
       .getList<{ ownerId?: string; commentId?: string; emoji?: string }>(page, PAGE, {
-        filter: `postId=${q(postId)}`,
+        filter,
         sort: "id",
+        requestKey: null,
       });
     for (const r of res.items) {
       const commentId = String(r.commentId ?? "");
@@ -114,43 +117,36 @@ function isRouteMissing(err: unknown): boolean {
   return status === 404;
 }
 
-/**
- * 拉全帖评论互动并按 commentId 聚合。
- * @returns commentId → 互动快照；离线/失败返回空对象（不阻塞评论区）。
- *
- * 回退纪律（评审第二轮 P2）：**只有 404（后端没有这条路由）才退回逐页读取**；
- * 503（服务端明确拒绝高成本读取）或网络错误时直接返回空/抛错，不再用 1000 次
- * 分页请求继续加压。
- */
-export async function getCommentEngagement(postId: string): Promise<Record<string, CommentEngagement>> {
-  if (!postId || !(await remoteBoot())) return {};
+async function readEngagement(
+  postId: string,
+  commentId?: string
+): Promise<EngagementRead<Record<string, CommentEngagement>>> {
   try {
-    return await readFromRoute(postId);
-  } catch (err) {
-    if (!isRouteMissing(err)) return {};
-    try {
-      return await readByPaging(postId);
-    } catch {
-      return {};
-    }
+    if (!postId || !(await remoteBoot())) return { ok: false };
+    const data = await readFromRoute(postId, commentId).catch((err) => {
+      if (!isRouteMissing(err)) throw err;
+      return readByPaging(postId, commentId);
+    });
+    return { ok: true, data };
+  } catch {
+    return { ok: false };
   }
 }
 
-/**
- * 单条评论的权威计数（写入成功后校正：不依赖本地增量，避免并发/慢网下总数偏差）。
- * 路由不可用或失败时返回 null，调用方保留本地乐观值。
- */
+/** 整帖互动基线。成功的空对象表示帖子没有任何互动。 */
+export function getCommentEngagement(postId: string) {
+  return readEngagement(postId);
+}
+
+/** 单条评论的权威快照。成功但无记录时返回零计数，以清除过期状态。 */
 export async function getCommentEngagementOne(
   postId: string,
   commentId: string
-): Promise<CommentEngagement | null> {
-  if (!postId || !commentId || !(await remoteBoot())) return null;
-  try {
-    const map = await readFromRoute(postId, commentId);
-    return map[commentId] ?? null;
-  } catch {
-    return null;
-  }
+): Promise<EngagementRead<CommentEngagement>> {
+  if (!commentId) return { ok: false };
+  const result = await readEngagement(postId, commentId);
+  if (!result.ok) return result;
+  return { ok: true, data: result.data[commentId] ?? EMPTY_COMMENT_ENGAGEMENT };
 }
 
 /**
