@@ -1,0 +1,129 @@
+﻿# ============================================================
+# LEMO backend-lab —— Java + MySQL (+Redis) 对照实验编排
+# 独立项目名：lemo-backend-lab-r2（不碰主 compose 的 lemo 项目）
+# 口径见 CONTRACT.md；所有宿主机端口只绑 127.0.0.1
+# ============================================================
+name: lemo-backend-lab-r2
+
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=512M
+      - --max-connections=200
+      - --performance-schema=OFF
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: labroot
+      MYSQL_DATABASE: lemo_lab
+      MYSQL_USER: lab
+      MYSQL_PASSWORD: lab
+    ports:
+      - "127.0.0.1:13406:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ulab", "-plab"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    cpus: "1.0"
+    mem_limit: 1024m
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    command: ["redis-server", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    ports:
+      - "127.0.0.1:16479:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    cpus: "0.25"
+    mem_limit: 128m
+
+  api:
+    build:
+      context: ./api
+    environment:
+      LAB_DB_URL: jdbc:mysql://mysql:3306/lemo_lab?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true
+      LAB_DB_USER: lab
+      LAB_DB_PASSWORD: lab
+      LAB_CACHE_ENABLED: ${LAB_CACHE_ENABLED:-false}
+      LAB_REDIS_HOST: redis
+      LAB_REDIS_PORT: "6379"
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=55 -XX:+ExitOnOutOfMemoryError
+    ports:
+      - "127.0.0.1:18185:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    cpus: "1.0"
+    mem_limit: 704m
+
+  # 对照组使用 Linux 命名卷，种子装载器在 PocketBase 停服后写入实验库。
+  pocketbase:
+    image: lemo-lab-pocketbase:local
+    build:
+      context: ../../backend
+    environment:
+      SUPERUSER_EMAIL: lab@lemo.local
+      SUPERUSER_PASSWORD: labadmin12345
+    ports:
+      - "127.0.0.1:18190:8090"
+    volumes:
+      - pb_data:/pb/pb_data
+    cpus: "2.0"
+    mem_limit: 1536m
+
+  # ---- 阶段5：3 Mbps 出口模拟（profile edge）。k6 经 edge 打两组，响应统一整形 ----
+  edge:
+    build:
+      context: ./bench/edge
+    profiles: ["edge"]
+    cap_add: ["NET_ADMIN"]
+    environment:
+      EDGE_RATE: ${EDGE_RATE:-3mbit}
+      EDGE_MODE: ${EDGE_MODE:-netem}
+      EDGE_BURST: ${EDGE_BURST:-256kbit}
+    ports:
+      - "127.0.0.1:18186:8080"
+      - "127.0.0.1:18187:8090"
+    cpus: "0.5"
+    mem_limit: 64m
+
+  # ---- 工具（profile tools）：种子装载，不常驻 ----
+  mysql-load:
+    image: mysql:8.4
+    profiles: ["tools"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./fixtures/out:/data:ro
+      - ./fixtures/mysql-bench-users.sql:/mysql-bench-users.sql:ro
+    entrypoint: ["sh", "-c"]
+    command: ["mysql -h mysql -ulab -plab lemo_lab < /data/mysql.sql && mysql -h mysql -ulab -plab lemo_lab < /mysql-bench-users.sql"]
+    cpus: "1.0"
+    mem_limit: 512m
+
+  pb-load:
+    image: node:22-alpine
+    profiles: ["tools"]
+    volumes:
+      - ./fixtures:/app:ro
+      - pb_data:/pb/pb_data
+    working_dir: /app
+    entrypoint: ["node", "--experimental-sqlite", "load-pocketbase.mjs", "/pb/pb_data/data.db", "/app/out"]
+    cpus: "1.0"
+    mem_limit: 512m
+
+volumes:
+  mysql_data:
+  pb_data:
+

@@ -1,0 +1,6 @@
+# 实验运行时产物：一律不入库
+.data/
+results/
+fixtures/out/
+api/target/
+.vs/

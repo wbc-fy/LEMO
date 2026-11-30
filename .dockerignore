@@ -40,3 +40,7 @@ proxy/
 # （不加这条的话 `COPY . .` 会因 worker/ 变动重跑 ~24 分钟 next build；
 #  且顶部的 `node_modules` 只匹配根级，worker/node_modules 不会被排除）
 worker/
+
+# Java 备选后端使用独立上下文
+experiments/
+_lab-archive/

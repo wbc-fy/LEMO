@@ -1,0 +1,42 @@
+# LEMO backend-lab Java API 配置（契约见 ../../CONTRACT.md §3/§4）
+server:
+  port: 8080
+
+spring:
+  application:
+    name: lemo-backend-lab-r2-api
+  datasource:
+    # 容器内由 compose 注入 LAB_DB_URL；默认值便于宿主机直连映射端口调试
+    url: ${LAB_DB_URL:jdbc:mysql://127.0.0.1:13406/lemo_lab?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC}
+    username: ${LAB_DB_USER:lab}
+    password: ${LAB_DB_PASSWORD:lab}
+    hikari:
+      maximum-pool-size: 12
+      minimum-idle: 2
+      connection-timeout: 2000
+      validation-timeout: 1000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${LAB_REDIS_HOST:127.0.0.1}
+      port: ${LAB_REDIS_PORT:16479}
+      # 契约 §4：连接/命令超时 200ms，异常回源 DB，不得 5xx
+      timeout: 200ms
+      connect-timeout: 200ms
+      lettuce:
+        shutdown-timeout: 100ms
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+lab:
+  cache:
+    enabled: ${LAB_CACHE_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
+    com.lemo.lab: INFO

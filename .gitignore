@@ -46,3 +46,7 @@ worker/node_modules/
 # 社区种子 cast 凭据（本地/导入机私有，不进仓库）
 backend/.seed-cast-creds.json
 backend/.seed-local-superuser.json
+
+# 旧实验副本与本机证据归档
+/experiments/backend-lab/
+/_lab-archive/
