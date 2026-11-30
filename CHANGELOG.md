@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 待评审：所有改动强制走「分支 + PR」流程（codex/pr-flow-policy）
+
+- 用户令：以后所有操作一律走 Fork/PR 流程，并写进项目文档。
+- `docs/CONTRIBUTING.md` 新增「强约束」段：独立工作树 → 功能分支 → 本地闸门 → push 分支 → PR → CI 绿 → 合并 → （明示后）发版；**禁止直推 `main`**、禁止在主工作树 build/删 `.next`（会污染用户 `next dev`，LESSONS §1.1）、合并与发版需用户当轮明示；所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现；合并后清理工作树。
+- `CLAUDE.md` 红线 12 由「停在 git status 等授权」改写为强制 PR 流程，并在验证闸门段写明「全程在功能分支的独立工作树里跑」；收尾清单同步改为「push 分支开 PR（CI 绿）→ 汇报 PR 链接」，不直推 main。
+- `AGENTS.md` 入口加一条硬性提醒；`docs/README.md` 导航行改为「提交任何改动（强制走 PR）」；`docs/PARALLEL.md` 收口段改为「收口即开 PR，合并/发版等明示」。
+- 验证：本改动为纯文档，无代码/迁移变更；CI（typecheck/test/build）作为闸门。
+
 ## 已发版（2026-11-30 · feat）—— 移动端可用性 + 详情页移动端小红书化 + 评论点赞/表情（dbc4157，PR #1/#2）
 
 > 部署 v3 镜像外运（本地构建 0.8min + 传输 9s + 远端 1.6min）；三查 pocketbase ✓、web ✓、worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 445ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = dbc4157。生产闸门：api health 200、首页 200、www 301→主域、`/_/` 200、超管外部登录 200、匿名写 `comment_reactions` 400（createRule 生效）。**本批含 schema 变更**：迁移 `1796500000_comment_reactions` 已应用（`/api/collections/comment_reactions/records` 200 = 集合存在）＋新钩子 `commentreactions.pb.js` 已加载（`/api/lemo/comment-engagement` 200）。SMTP 闭环沿用 `90e68ba` 记录，本批未重复发信。生产浏览器复核（headless CDP 390 宽）：首页无横向溢出、`window.next` 已水化、底导「+」打开「发布/上传」抽屉三行齐全；详情页白底通栏 + 移动评论头（`共 N 条评论`）+ 吸底评论栏，聚合口按预期各请求一次。

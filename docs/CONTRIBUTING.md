@@ -2,6 +2,20 @@
 
 从[模块地图](MODULES.md)确定可写范围。每项独立需求使用一个分支和工作树，同一需求的页面、接口和迁移可一起交付。若两项需求共用一个字段或钩子，先定共享契约并在 PR 说明依赖顺序。
 
+## 强约束：所有改动一律走「分支 + PR」（2026-11-30 用户令）
+
+**没有例外**：功能、修复、重构、文档、配置、一行改动，都走同一条链路。
+
+```
+独立工作树 → 功能分支 → 本地验证闸门 → push 分支 → PR → CI 绿 → 合并 → （用户明示后）发版
+```
+
+- **禁止直接 push `main`**。`main` 只接受 PR 合并产生的新提交。
+- **禁止在主工作树（`E:\LEMO`）做需要构建的验证**：`npm run build`、删 `.next`、`next start` 会污染用户「一键启动」脚本正在使用的 `next dev`（症状是整页无样式，见[经验 §1.1](LESSONS.md#environment)）。验证一律在独立工作树里做，并给独立端口（避免占用用户 `:3000` / `:8090`）。
+- **分支 push 与开 PR 属于流程本身**，不必逐次请示；**合并到 `main`、以及部署上线必须由用户当轮明示**（用户就该项需求明确说「落地 / 合并 / 发版」时，该次动作视为已授权；历史上说过「上次让部署过」不构成后续授权）。
+- **合并前 CI 必须绿**（类型检查 / 测试 / 构建），本地闸门也要先过一遍，顺序见[工作守则](../CLAUDE.md)「验证闸门」。
+- **同一需求的共享文件（迁移、钩子、字段）只能由一个 PR 改**：两个 PR 都要动时，先由一个 PR 定契约，另一个在 PR 里写清依赖与合并顺序。
+
 ## 协作者首次接入
 
 在 GitHub 上将私有上游仓库 `wbc-fy/LEMO` Fork 到自己有权限的空间，克隆自己的 Fork。克隆后 `origin` 指向 Fork，`upstream` 指向上游。
@@ -15,15 +29,17 @@ git worktree add -b codex/admin-content ../LEMO-admin upstream/main
 
 每个工作树独立安装依赖和生成 .next。若要并行启动真服务，为不同工作树分配独立 PB 数据目录、Web/PB 端口和浏览器 profile。共用任一环境时由一个人做整体验收。
 
-仓库所有者可以从自己的同仓库功能分支向 `main` 提 PR。创建工作树时使用 `origin/main` 作为基准。
+仓库所有者可以从自己的同仓库功能分支向 `main` 提 PR（GitHub 不允许 fork 自己名下的仓库，因此所有者一侧以「同仓库功能分支 + PR」作为 Fork 路径的等价实现，走同样的 review / CI / 合并闸门）。创建工作树时使用 `origin/main` 作为基准。
 
 ## 送审与合并
 
 1. 在对应工作树核对 `git status --short`、改动范围和共享文件归属。运行 `npm ci`、`npm ci --prefix worker` 后按[工作守则](../CLAUDE.md)验收。
-2. 使用 `git push -u origin codex/forum-query` 推送到自己的 Fork。到上游开 PR，base 选 `wbc-fy/LEMO:main`，head 选自己的 Fork 分支。同仓库 PR 的 base/head 均选上游仓库。
+2. 使用 `git push -u origin codex/forum-query` 推送到自己的 Fork（所有者为同仓库分支）。到上游开 PR，base 选 `wbc-fy/LEMO:main`，head 选自己的 Fork 分支。同仓库 PR 的 base/head 均选上游仓库。
 3. 按 PR 模板写清模块、兼容性、验证证据和依赖。由集成方核对分支间接口与迁移顺序，确认合并后的环境验收。
 4. PR 的 GitHub Actions 使用只读权限执行类型检查、测试和构建。私有 Fork 的运行取决于上游 Actions 策略，待授权的检查由有权维护者处理。PR 合并与生产发布分别执行，发版入口见[部署手册](DEPLOY.md)。
 
 维护者给功能分支同步上游时可用 `git fetch upstream` 后合并 `upstream/main`。共享分支同步优先采用合并，保持其他协作者已有提交可继续使用。
+
+完成后清理工作树：`git worktree remove <路径>`（合并后分支保留或按需删除），不要在主工作树留下实验分支或未提交改动。
 
 [GitHub Fork 指南](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo) · [GitHub PR 工作流触发说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)

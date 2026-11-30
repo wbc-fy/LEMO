@@ -60,9 +60,9 @@
 
 1. 读各 agent 汇报，核对实际改动 vs 白名单（`git status --short` / `git diff --stat`）
 2. 裁决冲突：接口不一致、语义重叠（尤其 pb_hooks）、命名分歧
-3. **验证闸门由主对话跑且只跑一遍**（顺序固定）：`npx tsc --noEmit` → `npm test` → `npm run build` → 浏览器 CDP（先体检！）
+3. **验证闸门由主对话跑且只跑一遍**（顺序固定）：`npx tsc --noEmit` → `npm test` → `npm run build` → 浏览器 CDP（先体检！）；全程在**功能分支的独立工作树**里跑，不在主工作树 build（红线 12）
 4. LESSONS.md / CHANGELOG.md 由主对话统一补记（agent 汇报里的坑逐条过筛）
-5. 收尾清单照常：杀 headless/临时服务器 → 删 %TEMP% 临时件 → 清 localStorage → `git status --short` 汇报（不主动 commit）
+5. **收口即开 PR**：把该需求的分支 push 上去开 PR（CI 绿），合并与发版等用户当轮明示；收尾清单照常：杀 headless/临时服务器 → 删 %TEMP% 临时件 → 清 localStorage → 汇报 PR 链接 + `git status --short`
 
 ## §四 Agent prompt 模板
 

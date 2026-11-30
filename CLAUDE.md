@@ -34,7 +34,12 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 
 11. **P0 收口两条硬不变量（2026-10-22 实测立规）**：① **服务端计数一律原子 SQL**——钩子里禁 `record.getInt()+1 → save`（N=40 并发实测丢更新 42%–85%），改 `e.app.db().newQuery("UPDATE … SET x = COALESCE(x,0)+1 …").bind(…).execute()`（App 上直接挂 `db()`，**没有 `dao()`**），多处写要一起提交用 `e.app.runInTransaction(tx => …)` 且事务内只用 `tx.*`；计数列**不许改成 COUNT 派生**（热帖服务端排序 + post_views 每日清理两条硬约束，LESSONS §八.47）。② **安全闸门的判定权必须在服务端**——Turnstile **只挂注册一处**（2026-10-24 由"注册/登录/发帖"三处收窄；登录与发帖已摘），注册提交无条件发 `/api/turnstile/verify`，路由按 `TURNSTILE_SECRET` 决定放行/拒绝（空或 `<…>` 占位=降级放行，真 secret+无 token=400）；写成 `if (token) 才校验` 等于闸门不存在（§三.5）；验收断言必须是"绕过路径实测被拒"，不是"界面看得到控件"。**路由里那句 `fetch(siteverify)` 必须包 try/catch 并放宽 happy-eyeballs 判死线**——北京容器→Cloudflare 的 IPv4 握手 260–310ms 压过 Node 默认 250ms，未捕获的 `TypeError: fetch failed` 会变成 500 并让前端把"已通过验证"的用户弹成"请先完成人机验证"（§八 happy-eyeballs 条，实测默认 12/12 全灭 / 放宽后 0/12）。CF 的 token 是**一次性**的，发过 /verify 必须重挂控件换新题，否则「句柄已被占用」改完再点必死（§八 token 一次性条）。2026-11-22 工作树改为在 PB users 创建守卫中消费验证结果，页面随注册提交 token；验证服务不可达时拒绝创建。
 
-12. **commit / push / 部署 = 用户明示授权制（2026-10-25 立线）**：历史指令（"上次让部署过"）不构成后续授权；改动完成后停在 `git status --short` 汇报，等用户当轮明示再 commit/发版（详情见 LESSONS §七.6）
+12. **所有改动一律走「独立工作树 → 功能分支 → PR → CI → 合并」（2026-11-30 用户令；取代 2026-10-25 的「停在 git status」口径）**：
+    - **禁止直接 push `main`**（含文档、一行修复）；`main` 只接受 PR 合并产生的提交。分支 push 与开 PR 属流程本体，无需逐次请示。
+    - **合并到 `main`、部署上线仍需用户当轮明示**：用户就某项需求明说「落地 / 合并 / 发版」时该次动作视为已授权；历史指令（「上次让部署过」）不构成后续授权（LESSONS §七.6）。
+    - **禁止在 `E:\LEMO` 主工作树做需要构建的验证**：`npm run build`、删 `.next`、`next start` 会污染用户「一键启动」脚本的 `next dev`（症状=整页无样式，LESSONS §1.1）。验证放独立工作树 + 独立端口，不占用用户 `:3000` / `:8090`。
+    - 合并前 CI 必须绿；PR 描述按模板写模块、兼容性、验证证据、依赖顺序。
+    - 完整条文见 [Fork 与 PR 流程](docs/CONTRIBUTING.md)（所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现）。
 13. **OSS 上传一律 rclone copy 目录形（2026-10-31 立线）**：copyto 会被预检查 403「The bucket you access does not belong to you」中止（PutObject 根本没发出），文案伪装成桶归属问题、极易误诊为 RAM 策略损坏；RAM 策略改完生效有分钟级延迟、多版本看默认（LESSONS §九.1/§九.2）
 
 ## 验证闸门（顺序固定）
@@ -43,4 +48,6 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 npx tsc --noEmit  →  npm test  →  npm run build  →  浏览器 CDP 验证（先体检！）
 ```
 
-收尾清单：杀 headless 浏览器与临时服务器 → 删 %TEMP% 临时脚本/profile → 清 localStorage 测试数据 → `git status --short` 向用户汇报改动（**不主动 commit**）。
+以上全程在**功能分支的独立工作树**里跑（不在主工作树构建，见红线 12）。
+
+收尾清单：在独立工作树跑完闸门 → 杀 headless 浏览器与临时服务器 → 删 %TEMP% 临时脚本/profile → 清 localStorage 测试数据 → push 分支并开 PR（CI 绿）→ 汇报 PR 链接 + `git status --short`；**不直推 `main`、未明示不合并/不发版**；不碰用户的 `:3000` dev server 与主工作树 `.next`。
