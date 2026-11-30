@@ -37,9 +37,16 @@
   - 新增判据：**HTML 里连 `/_next/static/*.css` 链接都没有** + `/_next/static/chunks/polyfills.js` 404（dev 的清单指向已被 build 覆盖的产物）。
   - 恢复：`taskkill` 掉 `npm run dev → next dev` 三个 node 进程（identity 用 CommandLine 认）→ `Remove-Item .next` → 重新 `npm run dev`（保持用户启动器那种 `cmd /k npm run dev` 窗口形式）→ 等端口 + 抽一个 chunk curl 200。
   - **收尾纪律补充**：会话里只要跑过 build/`next start`，收尾必须再查一次 :3000 是不是**用户自己**的 dev server（不是自己起的就别杀，但也别让它的 .next 被污染）；分工作要用独立 worktree（`docs/PARALLEL.md`）。
+- **2026-11-30 二次复发（`next start` 版）**：在同一 worktree 里先 `next start` 起了预览，再改 CSS 重跑 `npm run build` —— 旧进程继续按**启动时的 manifest** 吐 HTML，指向已不存在的 CSS hash，浏览器看到的是**改前样式**（computed style 与源码不符，极易误判成"规则写错/没进包"）。
+  - 判据：`curl` 页面抽出的 `/_next/static/css/<hash>.css`，在 `.next/static/css/` 里**找不到该文件名**（或文件里 grep 不到刚写的类名）→ 就是陈旧服务，不是 CSS 问题。
+  - 对策：`build` 与 `next start` 同 worktree 时**先停服务再构建、构建后重启**；验证前先确认 serving 的 CSS 里能 grep 到新类名。
 
-### 1.2 服务启动失败但以为起来了（EADDRINUSE）
-- **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务
+### 跨 chunk 的「模块级变量」不是单例：layout 写、page 读永远是两份（2026-12-01 展柜批实测）
+
+- **症状**：底部导航（layout chunk）往一个小模块写状态，页面组件（page chunk）读同一模块，读到的永远是初值——同页「+ → 添加藏品」在展柜加载期点击被吞，排查时看不出任何报错。
+- **根因**：Next 按 chunk 各自打包，小模块被 **layout 与 page 两个 chunk 各内联一份**；两份模块作用域互不相通（不是同一个模块实例）。
+- **对策**：需要跨 chunk / 跨组件共享的「一次性状态」放 **window 单例**（如 `window.__lemoXxxAt`），或用事件 + 挂载时消费缓冲；不要依赖模块级变量。判据：怀疑时在控制台读该变量，看写入侧与读取侧是否同一个值。
+### 1.2 服务启动失败但以为起来了（EADDRINUSE）- **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务
 - **对策**：起服务后必做两步确认：① 日志出现 `✓ Ready`；② `curl` 页面 200 **且**从 HTML 里抽一个 chunk URL curl 也是 200
 
 ### 1.3 TaskStop 杀不干净子进程

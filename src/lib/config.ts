@@ -179,6 +179,12 @@ export const buildConfig = {
  *  （写穿回拉后广播）共用——沉底 config 防 api↔lib 循环 import */
 export const INTERACTION_EVENT = "lemo:interactions";
 
+/* ---------- 展柜「添加藏品」同页唤起 ---------- */
+/** 底部导航「+ → 添加藏品」在**已经在展柜页**时用它唤起添加抽屉：
+ *  同路径 push 只改 hash，App Router 不保证派发 hashchange（评审 P1 实测抽屉打不开），
+ *  故直接派发同页事件；CabinetView 监听后走同一个 openAddNew。 */
+export const CABINET_ADD_EVENT = "lemo:cabinet-add";
+
 /* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
 export const storageKeys = {
   /** 用户自行添加的实体藏品 */

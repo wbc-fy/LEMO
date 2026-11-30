@@ -27,6 +27,7 @@ import {
   type IconProps,
 } from "@/components/ui/Icons";
 import { featureFlags, isFullscreenRoute, navItems } from "@/lib/config";
+import { requestCabinetAdd } from "@/lib/cabinetAddIntent";
 import { cn } from "@/lib/utils";
 
 /** 导航图标映射：config.navItems.icon（key 名）→ SVG 组件（publish 走特殊渲染） */
@@ -150,6 +151,14 @@ export default function BottomNav() {
                 className="lm-list-item"
                 onClick={() => {
                   setUploadOpen(false);
+                  /* 已在目标页（如展柜页内再点「添加藏品」）：同路径 push 只改 hash，
+                     App Router 不保证派发 hashchange → 直发同页事件由页面自己开抽屉
+                     （评审 P1：旧写法在展柜页点「添加藏品」抽屉不弹）。 */
+                  const [path] = opt.href.split("#");
+                  if (path === pathname) {
+                    if (opt.href.includes("#add")) requestCabinetAdd();
+                    return;
+                  }
                   router.push(opt.href);
                 }}
               >
