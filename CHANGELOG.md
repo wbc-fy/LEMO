@@ -12,6 +12,7 @@
 - 工具行：chips 独占一行后，搜索/排序/布局靠右收尾。
 - **移动端隐藏展柜 FAB**；添加入口统一到底部导航「+」抽屉，并修好**同页**再点「添加藏品」打不开抽屉的缺陷（同路径 push 不保证派发 hashchange → 改为 BottomNav 直发 `CABINET_ADD_EVENT`，与 `/cabinet#add` 落地共用 `openAddNew`）。
 - **样式作用域收口**：所有版面规则挂 `.lm-cab-view` / `.lm-cab-body`，不再裸覆盖共享类 `.lm-grid-cabinet`（收藏集详情页 `/u/<handle>/collections/<id>` 的网格间距不再被带偏）。
+- **加载期点击不丢**：同页「+ → 添加藏品」在展柜正文挂载前点击会被吞（监听器还没注册）——新增 `src/lib/cabinetAddIntent.ts`：请求先记到 **window 单例**（模块级变量在 layout/page 两个 chunk 里是两份，见 LESSONS §1.2），`CabinetView` 挂载时消费缓冲补开抽屉；事件路径命中时同步清缓冲，避免重挂载又补弹一次；缓冲 60s 过期，防登录/切页后延迟弹出。
 - 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`。
 - 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：同页「+→添加藏品」开抽屉、移动统计 0 个 button、Radix tab 右方向键焦点与选中态联动、`cw==sw`；CDP 1280：tabs=none、统计 row flex/space-around/3 个按钮、FAB 可见；收藏集详情页移动端网格 gap 仍 12px（仅展柜内为 8px）。
 

@@ -26,7 +26,8 @@ import {
   IconWrench,
   type IconProps,
 } from "@/components/ui/Icons";
-import { CABINET_ADD_EVENT, featureFlags, isFullscreenRoute, navItems } from "@/lib/config";
+import { featureFlags, isFullscreenRoute, navItems } from "@/lib/config";
+import { requestCabinetAdd } from "@/lib/cabinetAddIntent";
 import { cn } from "@/lib/utils";
 
 /** 导航图标映射：config.navItems.icon（key 名）→ SVG 组件（publish 走特殊渲染） */
@@ -155,7 +156,7 @@ export default function BottomNav() {
                      （评审 P1：旧写法在展柜页点「添加藏品」抽屉不弹）。 */
                   const [path] = opt.href.split("#");
                   if (path === pathname) {
-                    if (opt.href.includes("#add")) window.dispatchEvent(new Event(CABINET_ADD_EVENT));
+                    if (opt.href.includes("#add")) requestCabinetAdd();
                     return;
                   }
                   router.push(opt.href);

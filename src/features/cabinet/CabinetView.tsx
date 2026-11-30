@@ -25,6 +25,7 @@ import Tabs from "@/components/ui/Tabs";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
+import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
 import ModelDetailSheet from "./ModelDetailSheet";
@@ -57,8 +58,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
       openAddNew();
     };
-    const openFromEvent = () => openAddNew();
+    /* 事件到达时正文已挂载：顺手清掉缓冲，避免「这次已响应、下次重挂载又补弹一次」 */
+    const openFromEvent = () => {
+      consumeCabinetAddRequest();
+      openAddNew();
+    };
     openFromHash(); // 挂载即判（跨页落地）
+    /* 加载期点击缓冲（评审 P2）：正文挂载前没有监听器，事件会被丢掉 → 挂载时补消费 */
+    if (consumeCabinetAddRequest()) openAddNew();
     window.addEventListener("hashchange", openFromHash);
     window.addEventListener(CABINET_ADD_EVENT, openFromEvent);
     return () => {
