@@ -33,6 +33,10 @@
   - 预防：构建/验证前查端口占用者身份：`netstat -ano | grep :3000` → `powershell "(Get-CimInstance Win32_Process -Filter 'ProcessId=<pid>').CommandLine"`
   - 恢复：杀进程 → `rm -rf .next` → `npm run build` → `npm run start`
   - **dev 与 build 互斥**，二选一
+- **2026-11-30 复发（agent 侧）**：发版批次里在同一 worktree 连跑 `Remove-Item .next` + `npm run build` + `next start`，而用户的「LEMO一键启动」脚本正用 `next dev` 占着 :3000 —— 用户侧看到的是**整页无样式**（蓝链、默认字体、单列），比 §1.1 的"假死"更唬人。
+  - 新增判据：**HTML 里连 `/_next/static/*.css` 链接都没有** + `/_next/static/chunks/polyfills.js` 404（dev 的清单指向已被 build 覆盖的产物）。
+  - 恢复：`taskkill` 掉 `npm run dev → next dev` 三个 node 进程（identity 用 CommandLine 认）→ `Remove-Item .next` → 重新 `npm run dev`（保持用户启动器那种 `cmd /k npm run dev` 窗口形式）→ 等端口 + 抽一个 chunk curl 200。
+  - **收尾纪律补充**：会话里只要跑过 build/`next start`，收尾必须再查一次 :3000 是不是**用户自己**的 dev server（不是自己起的就别杀，但也别让它的 .next 被污染）；分工作要用独立 worktree（`docs/PARALLEL.md`）。
 
 ### 1.2 服务启动失败但以为起来了（EADDRINUSE）
 - **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务
