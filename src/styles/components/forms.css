@@ -33,6 +33,14 @@
 .lm-search__input::placeholder {
   color: var(--lemo-text-muted);
 }
+/* 隐藏浏览器为 type="search" 自带的清除 ×：本组件右侧已有自研「清空搜索」按钮，
+   不隐藏会出现两个 ×（Edge/Chrome 在输入有值时都渲染原生清除）。 */
+.lm-search__input::-webkit-search-cancel-button,
+.lm-search__input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
 
 /* ============================================================
    输入框与表单（规范 §04.1：46–48px 圆角12；错误文案紧贴字段下方）
