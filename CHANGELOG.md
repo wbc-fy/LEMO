@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 待评审：撤回展柜小红书版式（codex/revert-cabinet-xhs）
+
+- 用户令：「把展柜改回去，这版本不行」——PR #5 的展柜改版（已随 eb5a83a 上线）整体撤回，回到改版前的卡片式资料头 + 统计行分区开关 + 页内 FAB。
+- 撤回范围：`CabinetHeader`（资料区通栏/LEMO号行/两套统计行）、`CabinetView`（Radix Tabs 分区）、`OwnedModelCard`（`lm-cab-card` 类）、`PhysicalSection`（`lm-cab-toolbar`）、`src/styles/components/cabinet.css` 及其 `@import`。**文件全部用 `git checkout eb5a83a^` 逐字还原**，不是凭记忆重写。
+- **保留**两处与版式无关的行为修复（评审过的真实缺陷，回退版式不需要连坐）：
+  - 同页「+ → 添加藏品」打不开抽屉（同路径 push 不派发 hashchange）→ `CABINET_ADD_EVENT`；
+  - 加载期点击丢失 → `lib/cabinetAddIntent.ts` 的 window 缓冲 + 挂载补偿。
+- 桌面端本来就没改过，撤回后两端都与改版前一致。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：无 `.lm-cab-tabs`、FAB 可见、资料头 12px 圆角卡片、网格 gap 12px、统计 3 个可点按钮；同页添加藏品仍能弹抽屉；CDP 1280 同前；无横向溢出。
+
+
 ## 已发版（2026-12-01 · feat）—— 展柜移动端小红书化（eb5a83a，PR #5）
 
 > 部署 v3 镜像外运（本地构建 1.6min + 传输 12s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = eb5a83a，web 日志 0 error。生产闸门：首页 200、`/cabinet` 200、`/u/suzaku/cabinet` 200、www 301→主域、api health 200、`/_/` 200、超管外部登录 200。**本批纯前端无迁移**。生产浏览器复核（headless CDP）：**移动 390** — `lm-cab-view` 渲染、分区 tab `flex`、移动统计 `flex` 且 0 个 button、桌面统计 `none`、`cw==sw==390`、三格 tab 文案正确、`window.next` 已水化；**桌面 1280** — `tabs=none`、统计 `space-around` 且 3 个可点按钮，版式与改前一致。

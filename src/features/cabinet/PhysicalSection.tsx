@@ -85,7 +85,7 @@ export default function PhysicalSection({
   const dirText = sortDir === "asc" ? "升序" : "降序";
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      <div className="lm-row--between lm-chip-toolbar lm-cab-toolbar">
+      <div className="lm-row--between lm-chip-toolbar">
         <ChipRow
           items={cabinetStatusFilters.map((f) => ({ key: f.key, label: f.label }))}
           activeKey={statusFilter}
