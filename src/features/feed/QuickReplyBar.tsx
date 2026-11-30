@@ -155,6 +155,7 @@ export default function QuickReplyBar({
             rows={2}
             maxLength={500}
             aria-label="快速回复输入框"
+            enterKeyHint="send"
             autoFocus
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}

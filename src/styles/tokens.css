@@ -60,6 +60,8 @@
      主图上限 min(46vh,420px) 同值——同一件展品在抽屉里和分享页里视觉大小一致 */
   --lemo-collectible-w: 420px;
   --lemo-bottom-safe: env(safe-area-inset-bottom, 0px); /* iOS 底部安全区 */
+  /* 软键盘占位（运行时由 useKeyboardInset 写到 html 上；0 = 键盘收起/桌面端） */
+  --lemo-keyboard-inset: 0px;
 
   /* ---------- 字体（规范 §03.1：系统字体栈，避免下载大型中文字库） ---------- */
   --lemo-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",

@@ -12,9 +12,10 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--lemo-keyboard-inset, 0px);
   z-index: 91;
-  max-height: 82dvh;
+  max-height: 82vh;
+  max-height: min(82dvh, calc(100dvh - var(--lemo-keyboard-inset, 0px) - 24px));
   display: flex;
   flex-direction: column;
   background: var(--lemo-surface);
@@ -66,7 +67,10 @@
 .lm-toast-wrap {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 24px);
+  bottom: calc(
+    var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 24px +
+      var(--lemo-keyboard-inset, 0px)
+  );
   transform: translateX(-50%);
   z-index: 100;
   display: flex;

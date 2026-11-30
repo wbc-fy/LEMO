@@ -67,6 +67,7 @@ export default function MessageInput({ onSubmit, blocked = false, onUnblock }: M
               maxLength={500}
               placeholder="发消息…"
               aria-label="私信输入框"
+              enterKeyHint="send"
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}

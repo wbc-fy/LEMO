@@ -185,8 +185,10 @@
   text-decoration: none;
 }
 
-a.lm-thread__author:hover {
-  color: var(--lemo-primary);
+@media (hover: hover) {
+  a.lm-thread__author:hover {
+    color: var(--lemo-primary);
+  }
 }
 
 /* 楼主徽章：lm-badge 语义新变体（badge 基类在 badges.css，本段只出语义色） */
@@ -293,7 +295,8 @@ a.lm-thread__author:hover {
 
 /* 吸底栏遮挡补偿（内容末尾留白）：放在面板**之外**，否则白面板尾部会挂一条 84px 空带 */
 .lm-thread__spacer {
-  height: 84px;
+  /* 吸底栏 60px + 安全区 + 24px 呼吸，而不是写死 84：刘海机 Home 条下少算 10px 会压住末楼 */
+  height: calc(60px + var(--lemo-bottom-safe) + 24px);
 }
 
 /* ---------- 吸底快速回复栏 ---------- */
@@ -302,7 +305,7 @@ a.lm-thread__author:hover {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--lemo-keyboard-inset, 0px);
   z-index: 40; /* 内容之上、Sheet/Toast 遮罩之下 */
   background: var(--lemo-surface);
   border-top: 1px solid var(--lemo-border);

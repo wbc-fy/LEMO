@@ -110,3 +110,25 @@
   color: var(--lemo-text-muted);
 }
 
+/* ---------- 首页公告横幅（移动端首屏折叠） ---------- */
+.lm-announce__body {
+  overflow-wrap: anywhere;
+}
+/* 3 行截断里点「展开全文」：视觉 32px，伪元素把热区补到 44px（不额外撑高公告） */
+.lm-announce__toggle {
+  position: relative;
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.5;
+  padding: 0;
+  cursor: pointer;
+}
+.lm-announce__toggle::before {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+

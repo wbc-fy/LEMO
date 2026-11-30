@@ -22,9 +22,11 @@ interface NoteCardProps {
   post: Post;
   /** 强制显示"已喜欢"（他人主页的喜欢列表用：那是主页主人赞过的） */
   forceLiked?: boolean;
+  /** 首屏前两张：不要 lazy，直接参与 LCP（其余卡片仍懒加载省流） */
+  eager?: boolean;
 }
 
-export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
+export default function NoteCard({ post, forceLiked = false, eager = false }: NoteCardProps) {
   const { isLiked, likeCountOf } = useInteractions();
   if (!post) return null; // 数据异常防御：单卡坏数据不拖垮整个流
 
@@ -55,7 +57,7 @@ export default function NoteCard({ post, forceLiked = false }: NoteCardProps) {
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={cover} ratio="4-5" artSize={44} />
+        <Cover cover={cover} ratio="4-5" artSize={44} eager={eager} />
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{post.title}</div>

@@ -52,7 +52,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         setsCount={data.sets.length}
         onShare={data.onShare}
         section={data.section}
-        onSection={data.setSection}
+        onSection={(next) => {
+          if (next === data.section) return;
+          data.setSection(next);
+          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
       />
 
       {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
@@ -94,6 +99,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           }}
         />
       </div>
+
+      {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
+      {mode === "own" && data.section === "physical" ? (
+        <div className="lm-fab-spacer" aria-hidden />
+      ) : null}
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       <ModelDetailSheet

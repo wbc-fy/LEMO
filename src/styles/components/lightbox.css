@@ -80,6 +80,12 @@
   cursor: pointer;
   z-index: 1;
 }
+/* 视觉仍是 20px 的角标，热区补到 44px：手机拇指点 20px 圆点太容易落到缩略图上 */
+.lm-mpp-del::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
 .lm-mpp-del:hover {
   background: rgba(0, 0, 0, 0.75);
 }
@@ -103,8 +109,13 @@
 }
 .lm-mpp-presets {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+}
+@media (min-width: 960px) {
+  .lm-mpp-presets {
+    grid-template-columns: repeat(8, 1fr);
+  }
 }
 .lm-mpp-preset {
   border-radius: 10px;

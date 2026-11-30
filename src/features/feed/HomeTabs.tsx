@@ -53,10 +53,6 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 搜索框「点击出现」：默认收起，吸顶条少占一行；收起即清空关键词，
      不留一个看不见却仍在生效的筛选（桌面端渠道条搜索框本就 CSS 隐藏，走顶导航搜索框） */
   const [searchOpen, setSearchOpen] = useState(false);
-  const toggleSearch = () => {
-    if (searchOpen) setKeyword("");
-    setSearchOpen(!searchOpen);
-  };
   /* 关键词从别处来（顶导航提交跳 /?q=、深链带参）→ 自动展开，避免"在筛但看不见搜索框" */
   useEffect(() => {
     if (keyword.trim()) setSearchOpen(true);
@@ -79,6 +75,42 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   const [essenceOnly, setEssenceOnly] = useState(false);
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
+
+  /* 手机上的三个面板共用 document 滚动：切 tab / 改搜索或分类后若不回位，
+     新列表会在旧的 scrollY 处被截断（短面板直接夹到底部，看着像空了）。
+     这里在切换后把当前面板顶到吸顶条下方，桌面端同样适用且无副作用。
+     用事件回调而不是 effect：显示/隐藏刚 commit 时面板还没布局，双 rAF 等一帧再量。 */
+  const scrollToActivePanel = (key: string) => {
+    if (typeof window === "undefined") return;
+    const panel = document.getElementById(`lm-panel-${key}`);
+    const topbar = document.querySelector<HTMLElement>(".lm-topbar");
+    const channelbar = document.querySelector<HTMLElement>(".lm-channelbar");
+    if (!panel) return;
+    const offset = (topbar?.offsetHeight ?? 56) + (channelbar?.offsetHeight ?? 0);
+    const top = panel.getBoundingClientRect().top + window.scrollY - offset - 8;
+    window.scrollTo({ top: Math.max(0, top) });
+  };
+  const scrollNextFrame = (key: string) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
+  const changeTab = (key: string) => {
+    setActiveTab(key);
+    scrollNextFrame(key);
+  };
+  const changeCategory = (key: string) => {
+    setCategory(key);
+    scrollNextFrame(activeTab);
+  };
+  const toggleSearch = () => {
+    const next = !searchOpen;
+    if (!next) setKeyword("");
+    setSearchOpen(next);
+    scrollNextFrame(activeTab);
+  };
+  const changeKeyword = (value: string) => {
+    const firstInput = !keyword.trim() && Boolean(value.trim());
+    setKeyword(value);
+    if (firstInput) scrollNextFrame(activeTab);
+  };
 
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
@@ -138,7 +170,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               </button>
             ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
-            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={setActiveTab} />
+            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={changeTab} />
             <button
               type="button"
               className="lm-icon-btn lm-channelbar__search-btn"
@@ -159,7 +191,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
                   ...postCategories.map((c) => ({ key: c.key, label: c.label })),
                 ]}
                 activeKey={category}
-                onChange={setCategory}
+                onChange={changeCategory}
                 ariaLabel="帖子分类筛选"
               />
             </div>
@@ -167,7 +199,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
           {searchOpen ? (
             <SearchInput
               value={keyword}
-              onChange={setKeyword}
+              onChange={changeKeyword}
               placeholder="搜索你感兴趣的模型笔记"
               autoFocus
             />

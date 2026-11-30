@@ -66,6 +66,8 @@ export default function ChatPane({ userId }: { userId: string }) {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(false);
+  /* 首屏只在第一次拿到消息时滚到底；之后「加载更早」的 prepend 不能抢滚动位 */
+  const initialScrollRef = useRef(false);
   /* B5：重发复用同 token（超时重发/失败重试只产生一条）；成功一次才换新 */
   const pendingTokenRef = useRef("");
   /* B5：首屏最后一行 = 重连补拉游标初值（load 完成后重订阅带上） */
@@ -130,6 +132,34 @@ export default function ChatPane({ userId }: { userId: string }) {
       if (unsub) unsub();
     };
   }, [uid, userId, isSelf, cursor0]);
+
+  /* 首次进入会话：拉到的第一页是「最新 N 条」，必须直接落到最新一条，
+     否则用户看到的是这一页里最早的消息，还以为会话没更新。 */
+  useEffect(() => {
+    if (!items || items.length === 0 || initialScrollRef.current) return;
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        initialScrollRef.current = true;
+        bottomRef.current?.scrollIntoView({ block: "end" });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      if (inner) cancelAnimationFrame(inner);
+    };
+  }, [items]);
+
+  /* 键盘弹起/收起会改变可视视口高度；原本贴在底部阅读时，跟随最新消息。 */
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv || !items || items.length === 0) return;
+    const onResize = () => {
+      if (nearBottom()) bottomRef.current?.scrollIntoView({ block: "end" });
+    };
+    vv.addEventListener("resize", onResize);
+    return () => vv.removeEventListener("resize", onResize);
+  }, [items]);
 
   /* items 变化后按需滚底（发送强制 / 收信仅贴底跟随） */
   useEffect(() => {
@@ -204,10 +234,13 @@ export default function ChatPane({ userId }: { userId: string }) {
     }
   }, [userId, toast]);
 
-  /* 贴近底部判定（收新消息是否跟随滚动） */
+  /* 贴近底部判定（收新消息是否跟随滚动）。
+     键盘弹起时布局视口高度不变、可视视口变矮，必须用 visualViewport 的高度，
+     否则会把「已经被键盘遮住」误判成还在底部。 */
   function nearBottom(): boolean {
     if (typeof window === "undefined") return false;
-    return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    return viewportHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
   }
 
   const peerName = peer?.name ?? `用户 ${userId.slice(0, 6)}`;

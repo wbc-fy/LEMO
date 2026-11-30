@@ -14,7 +14,9 @@
   max-width: var(--lemo-page-max);
   margin: 0 auto;
   height: 100%;
-  padding: 0 var(--lemo-page-gutter);
+  padding:
+    0 max(var(--lemo-page-gutter), env(safe-area-inset-right)) 0
+    max(var(--lemo-page-gutter), env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
@@ -366,6 +368,7 @@
   height: var(--lemo-bottomnav-h);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 .lm-bottomnav__item {
   display: flex;
@@ -419,5 +422,15 @@
   background: var(--lemo-primary);
   color: #fff;
   box-shadow: 0 4px 12px rgba(255, 36, 66, 0.35);
+}
+
+/* 移动端吸顶/吸底改不透明白底：backdrop-filter 叠在无限滚动上，
+   中低端 Android 每帧做背景模糊容易掉帧；桌面保留半透明毛玻璃语言。 */
+@media (max-width: 959px) {
+  .lm-topbar,
+  .lm-bottomnav {
+    background: var(--lemo-surface);
+    backdrop-filter: none;
+  }
 }
 

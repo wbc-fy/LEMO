@@ -92,7 +92,10 @@ ol {
 .lm-page {
   max-width: var(--lemo-page-max);
   margin: 0 auto;
-  padding: var(--lemo-space-4) var(--lemo-page-gutter);
+  /* 横屏刘海机：左右安全区大于普通 gutter 时以安全区为准，竖屏/桌面值不变 */
+  padding:
+    var(--lemo-space-4) max(var(--lemo-page-gutter), env(safe-area-inset-right))
+    var(--lemo-space-4) max(var(--lemo-page-gutter), env(safe-area-inset-left));
 }
 
 /* 工作台等全屏页面：不需要底部留白 */
@@ -148,6 +151,12 @@ ol {
 .lm-ellipsis-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lm-ellipsis-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

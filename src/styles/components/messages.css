@@ -46,8 +46,10 @@
   color: inherit;
 }
 
-.lm-msg-conv:hover {
-  background: var(--lemo-bg);
+@media (hover: hover) {
+  .lm-msg-conv:hover {
+    background: var(--lemo-bg);
+  }
 }
 
 .lm-msg-conv__avatar {
@@ -147,6 +149,7 @@
 
 /* 气泡操作按钮（⋯）：桌面 hover 行内浮现，移动端常显（触控无 hover） */
 .lm-msg-more {
+  position: relative;
   flex: none;
   width: 26px;
   height: 26px;
@@ -161,10 +164,18 @@
   align-items: center;
   justify-content: center;
 }
+/* 移动端 ⋯ 常显，26px 视觉 + 伪元素热区补到 44px；桌面 hover 态不受影响 */
+.lm-msg-more::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
 
-.lm-msg-more:hover {
-  background: var(--lemo-bg);
-  color: var(--lemo-text-secondary);
+@media (hover: hover) {
+  .lm-msg-more:hover {
+    background: var(--lemo-bg);
+    color: var(--lemo-text-secondary);
+  }
 }
 
 /* 气泡菜单：行内 absolute 浮层（行容器 relative 由组件层挂） */
@@ -191,6 +202,9 @@
 }
 
 .lm-msg-menu button {
+  display: flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
   border: none;
   background: none;
   text-align: left;
@@ -201,8 +215,10 @@
   cursor: pointer;
 }
 
-.lm-msg-menu button:hover {
-  background: var(--lemo-bg);
+@media (hover: hover) {
+  .lm-msg-menu button:hover {
+    background: var(--lemo-bg);
+  }
 }
 
 .lm-msg-menu button.lm-msg-menu__danger {
@@ -215,7 +231,7 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--lemo-keyboard-inset, 0px);
   z-index: 40; /* 内容之上、Sheet/Toast 遮罩之下（lm-qreply 同值） */
   background: var(--lemo-surface);
   border-top: 1px solid var(--lemo-border);

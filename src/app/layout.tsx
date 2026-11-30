@@ -6,11 +6,12 @@
  */
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
 import MainShell from "@/components/ui/MainShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
-import { siteConfig } from "@/lib/config";
+import { apiConfig, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
 
@@ -28,10 +29,18 @@ export const viewport: Viewport = {
   initialScale: 1,
   /* 刘海屏底部安全区适配（底部导航 60px + safe-area） */
   viewportFit: "cover",
-  themeColor: "#F7F8FA",
+  /* Chrome/Android：键盘弹起时缩小布局视口，`bottom: 0` 的吸底栏自动让位；
+     iOS Safari 忽略此值，由 useKeyboardInset 写 --lemo-keyboard-inset 兜底。 */
+  interactiveWidget: "resizes-content",
+  themeColor: "#f5f5f5",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
+  /* 图片/接口都在 PocketBase 域：提前建连，弱网下省一次 DNS+TLS 握手 */
+  preconnect(apiConfig.pbUrl);
+  const assetsBase = process.env.NEXT_PUBLIC_ASSETS_BASE?.trim();
+  if (assetsBase) preconnect(assetsBase);
+
   return (
     <html lang="zh-CN">
       <body>

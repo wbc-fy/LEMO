@@ -91,14 +91,13 @@ export default function ReportSheet({
           ariaLabel="举报原因"
         />
         <textarea
-          className="lm-input"
+          className="lm-textarea"
           rows={3}
           maxLength={reportDetailMax}
           placeholder={`补充说明（选填，${reportDetailMax} 字以内）…`}
           aria-label="举报补充说明"
           value={detail}
           onChange={(e) => setDetail(e.target.value)}
-          style={{ resize: "vertical" }}
         />
         <Button block loading={busy} disabled={!reason} onClick={() => void onSubmit()}>
           提交举报
