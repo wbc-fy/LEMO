@@ -13,6 +13,7 @@
   --lemo-text: #333333;          /* 主文字 / 重要标题 */
   --lemo-text-secondary: #666666;/* 说明与次要文本 */
   --lemo-text-muted: #999999;    /* 弱提示（不用于关键说明） */
+  --lemo-link: #2f5aa8;          /* 正文内可点文字（#话题 等，白底对比度 ≥ 4.5） */
   --lemo-border: #eeeeee;        /* 低对比分割边界 */
   --lemo-primary: #ff2442;       /* 主按钮 / 选中项 / 高亮（小红书红） */
   --lemo-primary-soft: #fff0f2;  /* 轻量强调背景 */

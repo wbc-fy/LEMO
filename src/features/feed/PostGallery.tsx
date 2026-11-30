@@ -69,12 +69,14 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
   /* ---------- ③ 无真实照片：预设渐变封面（可多张）走原网格，零灯箱 ---------- */
   if (!list.length && !photoFull) {
     return (
-      <div className={cn("lm-gallery__presets", covers.length > 1 && "lm-gallery__presets--grid")}>
-        {covers.map((c, i) => (
-          <div key={i} className="lm-gallery__preset">
-            <Cover cover={c} ratio="1-1" artSize={44} />
-          </div>
-        ))}
+      <div className="lm-gallery lm-gallery--post">
+        <div className={cn("lm-gallery__presets", covers.length > 1 && "lm-gallery__presets--grid")}>
+          {covers.map((c, i) => (
+            <div key={i} className="lm-gallery__preset">
+              <Cover cover={c} ratio="1-1" artSize={44} />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -83,18 +85,18 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
   if (!multi) {
     return (
       <>
-        <div className="lm-photo-frame">
-          <Cover
-            cover={{ ...covers[0], url: photoLg ?? covers[0]?.url }}
-            ratio="1-1"
-            maxHeight="min(75vh, 640px)"
-            artSize={44}
-            rounded
-            eager
-            onClick={photoFull ? () => setOpen(true) : undefined}
-          />
-          {/* 有真实照片才有原图可看；预设渐变封面不给这个入口（诚实降级） */}
-          {photoFull ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
+        <div className="lm-gallery lm-gallery--post">
+          <div className="lm-photo-frame">
+            <Cover
+              cover={{ ...covers[0], url: photoLg ?? covers[0]?.url }}
+              maxHeight="min(75vh, 640px)"
+              artSize={44}
+              eager
+              onClick={photoFull ? () => setOpen(true) : undefined}
+            />
+            {/* 有真实照片才有原图可看；预设渐变封面不给这个入口（诚实降级） */}
+            {photoFull ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
+          </div>
         </div>
         {photoFull ? <p className="lm-gallery__hint">点击图片可查看原图（双击缩放）</p> : null}
         <Lightbox
@@ -113,14 +115,14 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
      contain 保住「完整显示不裁切」，不同比例的图在框内留边而不是把页面撑开。 */
   return (
     <>
-      <div className="lm-gallery">
+      <div className="lm-gallery lm-gallery--post">
         <div className="lm-photo-frame">
+          {/* 小红书式：图片按自身比例铺满宽度（限高 80vh 防竖长图撑爆），
+              不再套固定 4:5 留边——换图时高度随图变，圆点跟到图底 */}
           <Cover
             cover={{ ...covers[0], url: main.urlLg }}
-            ratio="4-5"
-            fit="contain"
+            maxHeight="min(80vh, 720px)"
             artSize={44}
-            rounded
             eager
             onClick={() => setOpen(true)}
           />
@@ -129,6 +131,23 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
             onOpen={() => setOpen(true)}
             label={`查看第 ${safeIdx + 1} 张原图`}
           />
+          {/* 小红书式轮播圆点：移动端缩略条收起后，这里是唯一的切图入口 */}
+          <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
+            {list.map((p, i) => (
+              <button
+                key={`dot-${p.filename || i}`}
+                type="button"
+                role="tab"
+                aria-selected={i === safeIdx}
+                aria-label={`第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
+                className={cn("lm-gallery__dot", i === safeIdx && "lm-gallery__dot--active")}
+                onClick={() => {
+                  engagedRef.current = true;
+                  setIdx(i);
+                }}
+              />
+            ))}
+          </div>
         </div>
         <div className="lm-gallery__thumbs" role="tablist" aria-label="帖子图片切换">
           {list.map((p, i) => (

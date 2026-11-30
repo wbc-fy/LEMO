@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * 帖子详情作者中心顶栏（2026-11-24 B站详情页排版批）：
- * 返回 + 作者头像/名字 + 关注（本人帖不渲染）+ 分享 + ⋮ 菜单（本人管理/他人举报）。
- * 吸顶（thread.css .lm-posthead），tab 条吸在它下面（--lemo-posthead-h）。
- * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）；分享=复制链接（PostActions 平移）。
+ * 帖子详情作者顶栏（2026-11-30 小红书语言改版）：
+ * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享 + ⋮ 菜单
+ * （本人管理 / 他人举报）。吸顶（thread.css .lm-posthead）。
+ * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）；分享=复制链接。
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -75,11 +75,11 @@ export default function PostHead({ post }: { post: Post }) {
       {!isOwn && followReady ? (
         <button
           type="button"
-          className={`lm-chip${followed ? " lm-chip--active" : ""}`}
+          className={`lm-posthead__follow${followed ? " lm-posthead__follow--on" : ""}`}
           aria-pressed={followed}
           onClick={() => void onFollow()}
         >
-          {followed ? "已关注" : "+ 关注"}
+          {followed ? "已关注" : "关注"}
         </button>
       ) : null}
       <span className="lm-posthead__spacer" />

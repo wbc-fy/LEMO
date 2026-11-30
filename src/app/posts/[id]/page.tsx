@@ -3,17 +3,17 @@
  * 广场与论坛共用同一帖子（同一 ID / 点赞 / 评论，规范 §08.1）。
  * 广告帖在详情页同样展示"广告/赞助"标识。
  *
- * 2026-11-24 B站详情页排版批：作者中心吸顶顶栏（PostHead：返回/头像名/关注/
- * 分享/⋮菜单）+ 主楼（头像左+内容右）+ 评论/赞双 tab（ThreadSection）+
- * 吸底输入栏计数簇（QuickReplyBar）。旧贴吧楼号/内嵌互动条退役。
+ * 2026-11-30 小红书语言改版（用户令「把帖子内部的 UI 照着小红书做」）：
+ * 白底单列 —— 图片轮播 → 标题 → 正文 → #话题（点进搜索）→「猜你想搜」胶囊
+ * → 时间/浏览行 → 评论区；顶部作者栏与吸底「说点什么」栏见 PostHead /
+ * QuickReplyBar。旧贴吧楼号、B站双 tab 与主楼头像左排版退役。
  */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
-import AvatarLink from "@/components/ui/AvatarLink";
 import { AdBadge } from "@/components/ui/Badges";
-import { IconChevronRight } from "@/components/ui/Icons";
+import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
@@ -32,6 +32,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: post?.title ?? "帖子详情" };
 }
 
+/** 站内搜索落点（首页读取 ?q= 后自动展开搜索框并过滤） */
+const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
+
 export default async function PostPage({ params }: Props) {
   const { id } = await params;
   const post = await getPostById(id);
@@ -42,67 +45,63 @@ export default async function PostPage({ params }: Props) {
     ? await getBuildModelDetail(post.linkedModelId)
     : undefined;
 
+  /* 「猜你想搜」：取第一个话题；没有话题时退回论坛板块名（广场没有检索意义） */
+  const guess = post.tags?.[0] || (post.board && post.board !== "广场" ? post.board : "");
+
   return (
     <>
       <PostHead post={post} />
       <div className="lm-page lm-page--thread">
-        {/* 帖子流面板：主楼（头像左+内容右）作为 children 进 ThreadSection，
-            回复楼由它自己渲染（B站语言：无楼号、楼主徽章保留） */}
         <ThreadSection
           postId={post.id}
           postAuthorId={post.authorId}
           initialComments={post.comments ?? []}
           initialLikes={post.likes ?? 0}
         >
-          <article className="lm-thread__floor">
-            <AvatarLink
-              handle={post.authorHandle}
-              name={post.authorName}
-              cover={post.authorAvatar}
-              size={40}
-              artSize={18}
+          <article className="lm-note-view">
+            {/* 图片区（单图限高 / 多图底部圆点 + 灯箱；桌面恢复缩略条） */}
+            <PostGallery
+              key={post.id}
+              covers={post.covers ?? []}
+              photos={post.photos}
+              photoFull={post.photoFull}
+              photoLg={post.photoLg}
             />
-            <div className="lm-thread__content">
-              <div className="lm-row" style={{ gap: 8 }}>
-                <span className="lm-badge lm-badge--neutral">{post.board}</span>
-                {post.isAd ? <AdBadge label={post.adLabel ?? "广告"} /> : null}
-              </div>
-              <h1 className="lm-thread__title">{post.title}</h1>
-              {/* 图片区（批次13③/14：单图限高 + 1080x0 详情档 + YARL 灯箱；多图缩略条遍历）
-                  key=帖子 id：防跨帖复用组件实例带上一篇索引 */}
-              <PostGallery
-                key={post.id}
-                covers={post.covers ?? []}
-                photos={post.photos}
-                photoFull={post.photoFull}
-                photoLg={post.photoLg}
-              />
-              {post.excerpt ? <p className="lm-thread__bodytext">{post.excerpt}</p> : null}
+
+            <div className="lm-note-view__body">
+              {post.isAd ? (
+                <div className="lm-row" style={{ gap: 6 }}>
+                  <AdBadge label={post.adLabel ?? "广告"} />
+                </div>
+              ) : null}
+              <h1 className="lm-note-view__title">{post.title}</h1>
+              {post.excerpt ? <p className="lm-note-view__text">{post.excerpt}</p> : null}
               {(post.tags?.length ?? 0) > 0 ? (
-                <div className="lm-thread__tags">
-                  {post.tags.map((t) => (
-                    <span key={t} className="lm-badge lm-badge--neutral">
+                <div className="lm-note-view__tags">
+                  {post.tags?.map((t) => (
+                    <Link key={t} href={searchHref(t)} className="lm-note-view__tag">
                       #{t}
-                    </span>
+                    </Link>
                   ))}
                 </div>
               ) : null}
-              <span className="lm-meta">
-                {timeAgo(post.time)} · 浏览 {post.views ?? 0}
-              </span>
+              {guess ? (
+                <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
+                  <IconSearch size={14} strokeWidth={2} />
+                  <span>猜你想搜</span>
+                  <span className="lm-guess-search__divider" aria-hidden />
+                  <span className="lm-guess-search__q">{guess}</span>
+                </Link>
+              ) : null}
 
-              {/* 关联预拼装型号 */}
+              {/* 关联预拼装型号（LEMO 专有入口，保持白卡观感） */}
               {linkedModel ? (
-                <Link
-                  href={`/build/${linkedModel.id}`}
-                  className="lm-card lm-row"
-                  style={{ gap: 12, padding: 12 }}
-                >
-                  <div style={{ width: 64, flex: "none", borderRadius: 10, overflow: "hidden" }}>
-                    <Cover cover={linkedModel.cover} ratio="1-1" artSize={26} />
+                <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
+                  <div style={{ width: 56, flex: "none", borderRadius: 10, overflow: "hidden" }}>
+                    <Cover cover={linkedModel.cover} ratio="1-1" artSize={24} />
                   </div>
-                  <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
-                    <span className="lm-field__label">本帖关联的可预拼装型号</span>
+                  <div className="lm-col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+                    <span className="lm-meta">本帖关联的可预拼装型号</span>
                     <span className="lm-ellipsis-1" style={{ fontWeight: 600 }}>
                       {linkedModel.name}
                     </span>
@@ -118,6 +117,12 @@ export default async function PostPage({ params }: Props) {
                   </span>
                 </Link>
               ) : null}
+            </div>
+
+            <div className="lm-note-view__meta">
+              <span suppressHydrationWarning>
+                {post.board} · {timeAgo(post.time)} · 浏览 {post.views ?? 0}
+              </span>
             </div>
           </article>
         </ThreadSection>

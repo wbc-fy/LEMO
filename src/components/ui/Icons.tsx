@@ -44,6 +44,7 @@ export {
   IconMore,
   IconSearch,
   IconPlus,
+  IconEdit,
   IconClose,
   IconCheck,
   IconInfo,

@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * 帖子详情页评论区（批次9 贴吧化起家；2026-11-24 B站详情页排版批重排）：
+ * 帖子详情页评论区（批次9 贴吧化起家；2026-11-30 小红书语言改版）：
  * 楼层 = 顶层评论（parentId 空，或 parentId 指向未知楼层——realtime 竞态容错降级），
- *   按 time 升序；**无楼号**（B站语言），楼主徽章保留；只看楼主过滤不改序。
- * 结构 B站语言：头像左 + 内容右（名字行/正文/meta 行/楼中楼灰盒）；meta 行
- *   时间+回复左、删除/举报右；楼中楼预览 2 条 + 「共 N 条回复」原位展开。
- * tab 条（评论 N / 赞 N）吸顶于作者顶栏之下；赞 tab = LikersPanel（getPostLikers）。
- * 楼中楼 = parentId===楼层 id 的子行平铺（保持一层扁平）；「回复 @replyToHandle：」
+ *   按 time 升序；**无楼号**（小红书语言），楼主徽章改为「作者」角标。
+ * 结构：头像左 + 内容右（名字行/正文/meta 行/楼中楼灰块）；meta 行 时间+回复 左、
+ *   删除/举报右；楼中楼预览 2 条 + 「展开 N 条回复」原位展开。
+ * 头部：`共 N 条评论` + 右端「只看楼主」「N 赞」两个文字入口（取代旧双 tab）；
+ *   赞入口切到 LikersPanel，返回用「查看评论」。
+ * 楼中楼 = parentId===楼层 id 的子行平铺（保持一层扁平）；「回复 @handle：」
  *   前缀与楼层作者相同时省略。
  * 回复目标 replyTarget 由本组件持有、与 QuickReplyBar 共享：回复楼层 →
  *   {parentId: 楼层id, replyToHandle: 楼层作者handle}；回复子回复 → parentId 仍填
@@ -23,7 +24,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
-import Tabs from "@/components/ui/Tabs";
 import { IconComment } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
@@ -32,18 +32,18 @@ import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
 import ReportSheet from "@/features/feed/ReportSheet";
 import { addComment, deleteComment, getComments, subscribeComments } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
+import { formatCount, timeAgo } from "@/lib/utils";
 
-/** 作者名：有 handle 快照则链 /u/[handle]（贴吧式作者可点），无则纯文本（seed 等） */
+/** 作者名：有 handle 快照则链 /u/[handle]（作者可点），无则纯文本（seed 等） */
 function AuthorName({ c }: { c: PostComment }) {
   if (c.authorHandle) {
     return (
-      <Link href={`/u/${c.authorHandle}`} className="lm-thread__author">
+      <Link href={`/u/${c.authorHandle}`} className="lm-cmt__author">
         {c.authorName}
       </Link>
     );
   }
-  return <span className="lm-thread__author">{c.authorName}</span>;
+  return <span className="lm-cmt__author">{c.authorName}</span>;
 }
 
 export default function ThreadSection({
@@ -54,13 +54,12 @@ export default function ThreadSection({
   children,
 }: {
   postId: string;
-  /** 楼主用户 id（楼主徽章判定键） */
+  /** 楼主用户 id（「作者」角标判定键） */
   postAuthorId: string;
   initialComments: PostComment[];
-  /** 服务端权威赞数（赞 tab 标签计数；赞者列表另走 getPostLikers） */
+  /** 服务端权威赞数（头部「N 赞」入口计数；赞者列表另走 getPostLikers） */
   initialLikes: number;
-  /** 主楼（正文+图片）由服务端详情页作为 children 传进来，与回复楼共用
-   *  `.lm-thread__floor` 一套结构与分隔线（B站语言：头像左 + 内容右，无楼号）。 */
+  /** 主楼（图片/标题/正文）由服务端详情页作为 children 传进来 */
   children?: ReactNode;
 }) {
   const { user, loggedOut } = useAuth();
@@ -170,15 +169,6 @@ export default function ThreadSection({
     }
   };
 
-  const actionButtons = (c: PostComment, replyTo: () => void) => (
-    <>
-      <button type="button" onClick={replyTo}>
-        回复
-      </button>
-      {modButtons(c)}
-    </>
-  );
-
   /* 管理/举报（meta 行右端）：仅本人可删，非本人举报（服务端二次兜底） */
   const modButtons = (c: PostComment) =>
     c.authorId && user && c.authorId === user.id ? (
@@ -193,60 +183,77 @@ export default function ThreadSection({
 
   return (
     <div className="lm-thread-wrap">
-      <section className="lm-thread">
-        {/* 主楼（第 1 楼）由详情页作为 children 传入，与回复楼共用一套楼层结构，
-            所以桌面端它也有左侧作者竖栏、移动端也是横排头 */}
-        {children}
+      {/* 主楼（图片/标题/正文）由详情页传入：白底通栏，不再是白面板 */}
+      {children}
 
-        {/* B站语言 tab 条（吸顶于作者顶栏之下）：评论 N / 赞 N；只看楼主 chip 右端 */}
-        <div className="lm-posttabs">
-          <Tabs
-            tabs={[
-              { key: "comments", label: `评论 ${comments.length}` },
-              { key: "likes", label: `赞 ${initialLikes}` },
-            ]}
-            activeKey={tab}
-            onChange={(k) => setTab(k as "comments" | "likes")}
-          />
-          {tab === "comments" ? (
-            <button
-              type="button"
-              className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
-              aria-pressed={onlyOp}
-              onClick={() => setOnlyOp((v) => !v)}
-            >
-              只看楼主
-            </button>
-          ) : null}
-        </div>
-
-        {tab === "likes" ? (
+      {tab === "likes" ? (
+        <section className="lm-cmt" aria-label="赞过的人">
+          <div className="lm-cmt__head">
+            <h2 className="lm-cmt__count">{formatCount(initialLikes)} 人赞过</h2>
+            <div className="lm-cmt__tools">
+              <button
+                type="button"
+                className="lm-cmt__tool"
+                onClick={() => {
+                  setTab("comments");
+                  document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
+                }}
+              >
+                查看评论
+              </button>
+            </div>
+          </div>
           <LikersPanel postId={postId} />
-        ) : visibleFloors.length ? (
-          visibleFloors.map((f) => {
-            const kids = childrenOf(f.id);
-            const shown = expanded[f.id] ? kids : kids.slice(0, 2);
-            return (
-              <article key={f.id} className="lm-thread__floor">
-                <AvatarLink
-                  handle={f.authorHandle}
-                  name={f.authorName}
-                  cover={f.authorAvatar}
-                  size={32}
-                  artSize={15}
-                />
-                <div className="lm-thread__content">
-                  <div className="lm-thread__namerow">
-                    <AuthorName c={f} />
-                    {f.authorId === postAuthorId ? (
-                      <span className="lm-badge lm-badge--op">楼主</span>
-                    ) : null}
-                  </div>
-                  <p className="lm-thread__text">{f.text}</p>
-                  {/* meta 行（B站语言）：时间+回复左，删除/举报右 */}
-                  <div className="lm-thread__meta">
-                    <span className="lm-thread__metaleft">
-                      <span className="lm-meta" suppressHydrationWarning>{timeAgo(f.time)}</span>
+        </section>
+      ) : (
+        <section id="lm-comments" className="lm-cmt" aria-label="评论">
+          <div className="lm-cmt__head">
+            <h2 className="lm-cmt__count">共 {comments.length} 条评论</h2>
+            <div className="lm-cmt__tools">
+              <button
+                type="button"
+                className={`lm-cmt__tool${onlyOp ? " lm-cmt__tool--on" : ""}`}
+                aria-pressed={onlyOp}
+                onClick={() => setOnlyOp((v) => !v)}
+              >
+                只看楼主
+              </button>
+              {initialLikes > 0 ? (
+                <button
+                  type="button"
+                  className="lm-cmt__tool"
+                  onClick={() => {
+                    setTab("likes");
+                    document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
+                  }}
+                >
+                  {formatCount(initialLikes)} 赞
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {visibleFloors.length ? (
+            visibleFloors.map((f) => {
+              const kids = childrenOf(f.id);
+              const shown = expanded[f.id] ? kids : kids.slice(0, 2);
+              return (
+                <article key={f.id} className="lm-cmt__item">
+                  <AvatarLink
+                    handle={f.authorHandle}
+                    name={f.authorName}
+                    cover={f.authorAvatar}
+                    size={36}
+                    artSize={16}
+                  />
+                  <div className="lm-cmt__main">
+                    <div className="lm-cmt__namerow">
+                      <AuthorName c={f} />
+                      {f.authorId === postAuthorId ? <span className="lm-cmt__op">作者</span> : null}
+                    </div>
+                    <p className="lm-cmt__text">{f.text}</p>
+                    <div className="lm-cmt__meta">
+                      <span suppressHydrationWarning>{timeAgo(f.time)}</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -255,52 +262,68 @@ export default function ThreadSection({
                       >
                         回复
                       </button>
-                    </span>
-                    <span className="lm-thread__metaactions">{modButtons(f)}</span>
-                  </div>
-                  {kids.length ? (
-                    <div className="lm-thread__sub">
-                      {shown.map((k) => (
-                        <div key={k.id} className="lm-thread__subitem">
-                          <p className="lm-thread__subtext">
-                            <AuthorName c={k} />{" "}
-                            {k.replyToHandle && k.replyToHandle !== f.authorHandle ? (
-                              <span className="lm-meta">回复 @{k.replyToHandle}：</span>
-                            ) : null}
-                            {k.text}
-                          </p>
-                          <div className="lm-thread__submeta">
-                            <span className="lm-meta" suppressHydrationWarning>{timeAgo(k.time)}</span>
-                            {actionButtons(k, () =>
-                              setReplyTarget({ parentId: f.id, replyToHandle: k.authorHandle ?? "" })
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {kids.length > 2 && !expanded[f.id] ? (
-                        <button
-                          type="button"
-                          className="lm-thread__more"
-                          onClick={() => setExpanded((m) => ({ ...m, [f.id]: true }))}
-                        >
-                          共 {kids.length} 条回复
-                        </button>
-                      ) : null}
+                      <span className="lm-cmt__actions">{modButtons(f)}</span>
                     </div>
-                  ) : null}
-                </div>
-              </article>
-            );
-          })
-        ) : (
-          <EmptyState
-            icon={<IconComment size={40} strokeWidth={1.5} />}
-            text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
-          />
-        )}
-      </section>
 
-      {/* 吸底栏遮挡补偿：留白放在面板**之外**（放里面会在白面板尾部挂一条空带） */}
+                    {kids.length ? (
+                      <div className="lm-cmt__replies">
+                        {shown.map((k) => (
+                          <div key={k.id} className="lm-cmt__reply">
+                            <p className="lm-cmt__replytext">
+                              {/* 回复行是行内文本流：作者角标放名字前，冒号紧跟名字才读得顺 */}
+                              {k.authorId === postAuthorId ? (
+                                <span className="lm-cmt__op">作者</span>
+                              ) : null}
+                              <b>{k.authorName}</b>
+                              {k.replyToHandle && k.replyToHandle !== f.authorHandle ? (
+                                <span className="lm-meta"> 回复 @{k.replyToHandle}</span>
+                              ) : null}
+                              ：{k.text}
+                            </p>
+                            <div className="lm-cmt__replymeta">
+                              <span suppressHydrationWarning>{timeAgo(k.time)}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReplyTarget({
+                                    parentId: f.id,
+                                    replyToHandle: k.authorHandle ?? "",
+                                  })
+                                }
+                              >
+                                回复
+                              </button>
+                              <span className="lm-cmt__actions">{modButtons(k)}</span>
+                            </div>
+                          </div>
+                        ))}
+                        {kids.length > 2 ? (
+                          <button
+                            type="button"
+                            className="lm-cmt__more"
+                            onClick={() =>
+                              setExpanded((m) => ({ ...m, [f.id]: !m[f.id] }))
+                            }
+                          >
+                            {expanded[f.id] ? "收起回复" : `展开 ${kids.length - 2} 条回复`}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })
+          ) : (
+            <EmptyState
+              icon={<IconComment size={40} strokeWidth={1.5} />}
+              text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
+            />
+          )}
+        </section>
+      )}
+
+      {/* 吸底栏遮挡补偿（放在白底内容之外） */}
       <div className="lm-thread__spacer" aria-hidden />
 
       <QuickReplyBar
@@ -313,7 +336,7 @@ export default function ThreadSection({
         commentCount={comments.length}
         onJumpComments={() => {
           setTab("comments");
-          document.querySelector(".lm-posttabs")?.scrollIntoView({ block: "start" });
+          document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
         }}
       />
 
