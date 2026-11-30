@@ -179,16 +179,19 @@
   word-break: break-word;
 }
 
+/* 小红书的话题是正文末尾连排的蓝字（#A#B#C 连写），不是一排独立胶囊 */
 .lm-note-view__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  display: block;
   padding: 8px var(--lemo-space-4) 0;
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: break-word;
 }
 
 .lm-note-view__tag {
+  display: inline;
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.7;
   font-weight: 500;
   color: var(--lemo-link);
   text-decoration: none;
@@ -265,22 +268,20 @@
   position: relative;
 }
 
-/* 圆点：视觉 6px，按钮 36×44（9 张图仍能在 390 宽内排下） */
+/* 圆点在图片下方的白底上（不压在图上）：视觉 6px，命中行 28px 高 */
 .lm-gallery__dots {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  z-index: 3;
   display: flex;
   align-items: center;
-  transform: translateX(-50%);
+  justify-content: center;
+  height: 28px;
+  margin-top: 2px;
 }
 
 .lm-gallery__dot {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   background: transparent;
@@ -292,13 +293,11 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 1px 2px rgba(0, 0, 0, 0.3);
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .lm-gallery__dot--active::after {
   background: var(--lemo-primary);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.92), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 /* 移动端：帖子详情只留圆点（XHS 观感） */
@@ -927,25 +926,33 @@
   color: var(--lemo-text-muted);
 }
 
-/* ---------- 移动端：竖屏照片铺满横向（小红书观感） ----------
-   只覆盖「真实图片已渲染」的封面（:has(> img)），预设渐变占位仍走圆角/比例；
-   桌面不受影响（≥960 的 max-height + contain 保持不变）。 */
+/* ---------- 移动端：图片圆角 + 更紧的限高 ----------
+   普通 4:3 / 4:5 照片仍按宽度铺满；只有超长截图会被 70vh 限高（contain 不裁切），
+   避免一张长图占满整屏。桌面沿用 Cover 自己的 80vh/75vh 与 contain。 */
 @media (max-width: 959px) {
-  .lm-gallery--post .lm-photo-frame > .lm-cover:has(> img) {
-    display: block !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
+  .lm-gallery--post .lm-photo-frame .lm-cover,
+  .lm-gallery--post .lm-photo-frame .lm-cover > img {
+    border-radius: var(--lemo-radius-card);
   }
 
-  .lm-gallery--post .lm-photo-frame > .lm-cover:has(> img) > img {
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    max-width: none !important;
-    max-height: none !important;
-    margin: 0 !important;
-    object-fit: contain !important;
+  .lm-gallery--post .lm-photo-frame .lm-cover {
+    max-height: 70vh !important;
+  }
+
+  .lm-gallery--post .lm-photo-frame .lm-cover > img {
+    max-height: 70vh !important;
+  }
+
+  /* 图片被限高后比容器窄：让图片框收缩到图片实际宽度，
+     「原图」角标才会贴住图片右上角，而不是飘在空白里 */
+  .lm-gallery--post .lm-photo-frame:has(> .lm-cover > img) {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .lm-gallery--post .lm-photo-frame:has(> .lm-cover > img) .lm-cover {
+    width: auto;
   }
 }
 
@@ -1018,6 +1025,8 @@
 
   /* 桌面话题回到旧「小灰标签」观感（不是小红书蓝色文字链） */
   .lm-note-view__tags {
+    display: flex;
+    flex-wrap: wrap;
     padding: 0;
     gap: var(--lemo-space-2);
   }

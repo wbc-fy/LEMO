@@ -137,8 +137,7 @@ export default async function PostPage({ params }: Props) {
               ) : null}
 
               <div className="lm-note-view__meta">
-                {/* 移动端把板块并进 meta 行（小红书没有板块徽章），桌面已在徽章行 */}
-                <span className="lm-only-mobile">{post.board} · </span>
+                {/* 小红书详情页 meta 行只有时间（板块徽章只在桌面显示） */}
                 <span suppressHydrationWarning>
                   {timeAgo(post.time)} · 浏览 {post.views ?? 0}
                 </span>

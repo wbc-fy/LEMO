@@ -111,14 +111,12 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
   }
 
   /* ---------- ① 多图：主图（选中那张）+ 缩略条点切 + 灯箱遍历 ----------
-     固定 4:5 舞台（与作品卡同一比例语言）：容器高度只由宽度决定，换图恒定；
-     contain 保住「完整显示不裁切」，不同比例的图在框内留边而不是把页面撑开。 */
+     图片按自身比例展示但限高（竖长图不撑满整屏）：contain 保完整显示，
+     圆点落在图下方白底上（与小红书详情页同构）。桌面仍显示缩略条。 */
   return (
     <>
       <div className="lm-gallery lm-gallery--post">
         <div className="lm-photo-frame">
-          {/* 小红书式：图片按自身比例铺满宽度（限高 80vh 防竖长图撑爆），
-              不再套固定 4:5 留边——换图时高度随图变，圆点跟到图底 */}
           <Cover
             cover={{ ...covers[0], url: main.urlLg }}
             maxHeight="min(80vh, 720px)"
@@ -131,23 +129,23 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
             onOpen={() => setOpen(true)}
             label={`查看第 ${safeIdx + 1} 张原图`}
           />
-          {/* 小红书式轮播圆点：移动端缩略条收起后，这里是唯一的切图入口 */}
-          <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
-            {list.map((p, i) => (
-              <button
-                key={`dot-${p.filename || i}`}
-                type="button"
-                role="tab"
-                aria-selected={i === safeIdx}
-                aria-label={`第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
-                className={cn("lm-gallery__dot", i === safeIdx && "lm-gallery__dot--active")}
-                onClick={() => {
-                  engagedRef.current = true;
-                  setIdx(i);
-                }}
-              />
-            ))}
-          </div>
+        </div>
+        {/* 圆点在图片下方白底上（不是压在图上） */}
+        <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
+          {list.map((p, i) => (
+            <button
+              key={`dot-${p.filename || i}`}
+              type="button"
+              role="tab"
+              aria-selected={i === safeIdx}
+              aria-label={`第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
+              className={cn("lm-gallery__dot", i === safeIdx && "lm-gallery__dot--active")}
+              onClick={() => {
+                engagedRef.current = true;
+                setIdx(i);
+              }}
+            />
+          ))}
         </div>
         <div className="lm-gallery__thumbs" role="tablist" aria-label="帖子图片切换">
           {list.map((p, i) => (
