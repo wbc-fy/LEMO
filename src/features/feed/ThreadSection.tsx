@@ -208,7 +208,12 @@ export default function ThreadSection({
         }));
       }
     } catch (err) {
-      patchEngage(id, () => before);
+      /* 只回滚点赞字段：同一评论上别的表情操作不能被这条失败请求一起抹掉 */
+      patchEngage(id, (e) => ({
+        ...e,
+        liked: before.liked,
+        likes: Math.max(0, e.likes + (before.liked ? 1 : -1)),
+      }));
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
     }
   };
@@ -245,7 +250,15 @@ export default function ThreadSection({
         }));
       }
     } catch (err) {
-      patchEngage(id, () => before);
+      /* 只回滚这一个表情：点赞与其它表情的成功结果保持不变 */
+      patchEngage(id, (e) => ({
+        ...e,
+        mine: { ...e.mine, [emoji]: mine },
+        reactions: {
+          ...e.reactions,
+          [emoji]: Math.max(0, (e.reactions[emoji] ?? 0) + (mine ? 1 : -1)),
+        },
+      }));
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
     }
   };
@@ -293,37 +306,44 @@ export default function ThreadSection({
       </button>
     );
 
-  /** 移动端行内互动簇：❤ 点赞 + ☺ 表情 + ⋯（删除/举报） */
+  /** 移动端行内互动簇：❤ 点赞 + ☺ 表情 + ⋯（删除/举报）。
+   *  只有服务端评论行（rowId 非空）才给点赞/表情：mock 内嵌评论没有 DB 行，
+   *  服务端校验会拒绝（评论不存在），不给假按钮比点了报错诚实。 */
   const engageButtons = (c: PostComment) => {
     const e = engageOf(c.id);
+    const serverBacked = Boolean(c.rowId);
     return (
       <span className="lm-cmt__engage">
-        <button
-          type="button"
-          className="lm-cmt__like"
-          aria-pressed={e.liked}
-          aria-label={e.liked ? "取消点赞" : "点赞"}
-          onClick={() => void onToggleLike(c)}
-        >
-          <IconHeart size={15} filled={e.liked} />
-          {e.likes > 0 ? <span>{formatCount(e.likes)}</span> : null}
-        </button>
-        <button
-          type="button"
-          className="lm-cmt__emoji-btn"
-          aria-label="表情回应"
-          aria-expanded={pickerFor === c.id}
-          onClick={() => setPickerFor(pickerFor === c.id ? null : c.id)}
-        >
-          <IconSmile size={16} />
-        </button>
+        {serverBacked ? (
+          <>
+            <button
+              type="button"
+              className="lm-cmt__like"
+              aria-pressed={e.liked}
+              aria-label={e.liked ? "取消点赞" : "点赞"}
+              onClick={() => void onToggleLike(c)}
+            >
+              <IconHeart size={15} filled={e.liked} />
+              {e.likes > 0 ? <span>{formatCount(e.likes)}</span> : null}
+            </button>
+            <button
+              type="button"
+              className="lm-cmt__emoji-btn"
+              aria-label="表情回应"
+              aria-expanded={pickerFor === c.id}
+              onClick={() => setPickerFor(pickerFor === c.id ? null : c.id)}
+            >
+              <IconSmile size={16} />
+            </button>
+          </>
+        ) : null}
         <details className="lm-cmt__more">
           <summary aria-label="更多操作">
             <IconMore size={16} />
           </summary>
           <div className="lm-cmt__moremenu">{modButtons(c)}</div>
         </details>
-        {pickerFor === c.id ? (
+        {serverBacked && pickerFor === c.id ? (
           <div className="lm-cmt__picker" role="menu" aria-label="选择表情">
             {COMMENT_REACTIONS.map((emoji) => (
               <button
@@ -345,6 +365,7 @@ export default function ThreadSection({
 
   /** 表情回复气泡（有点过的表情才出现；点气泡 = 同款取消/加入） */
   const reactionsRow = (c: PostComment) => {
+    if (!c.rowId) return null; // mock 内嵌评论没有服务端行
     const e = engageOf(c.id);
     const items = Object.entries(e.reactions).filter(([, n]) => n > 0);
     if (!items.length) return null;

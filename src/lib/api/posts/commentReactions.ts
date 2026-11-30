@@ -4,18 +4,22 @@
  * 数据形态：一行 = 某人对某条评论的一次表态。
  *   emoji = ""   → 点赞（每人每评论最多一行）
  *   emoji = "❤️" → 表情回应（每人每评论每表情最多一行）
- * 计数在读取侧按 postId 聚合：详情页一次拉全帖互动，评论列表按 commentId 取用，
- * 不引入 comments 计数列与自增钩子（少一套写路径，也就少一处并发口径）。
  *
- * 语义边界：
+ * 读取走服务端聚合口 GET /api/lemo/comment-engagement（评论互动评审修复）：
+ *   旧实现用 listRows 每页 200 封顶，互动超过 200 行后计数与「我点过」会漏；
+ *   现在由钩子分页遍历后只回 { commentId: { likes, reactions } } 与本人状态，
+ *   详情页体积随评论数而不是互动行数增长。路由不可用（旧后端/未重启）时
+ *   回退客户端分页聚合，仍保证 200 行以上正确。
+ *
+ * 写入语义：
  *   - 未登录 / 远端不可达 → 抛中文错误，UI 就地提示，不假装成功；
- *   - 并发双击撞 UNIQUE → 视为「已表态」，与 follows 的幂等处理同款；
- *   - 读失败静默空（评论照常展示，只是暂时看不到别人的点赞/表情）。
+ *   - 并发双击撞 UNIQUE → 视为「已表态」（与 follows 同款幂等）；
+ *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
 import { pb, sessionUserId } from "../../pocketbase";
 
-/** 可用的表情回应（XHS 风格固定集；emoji 字符属于内容，不违反「图标不用系统 emoji」纪律） */
+/** 可用的表情回应（XHS 风格固定集；必须与 pb_hooks/commentreactions.pb.js 白名单一致） */
 export const COMMENT_REACTIONS = ["❤️", "😂", "👍", "😮", "😢"] as const;
 
 /** 单条评论的互动快照（likes 不含表情；reactions 按 emoji 计数；mine 标记本人表态过的表情） */
@@ -33,22 +37,55 @@ export const EMPTY_COMMENT_ENGAGEMENT: CommentEngagement = {
   mine: {},
 };
 
-/**
- * 拉全帖评论互动并按 commentId 聚合。
- * @returns commentId → 互动快照；离线/失败返回空对象（不阻塞评论区）。
- */
-export async function getCommentEngagement(postId: string): Promise<Record<string, CommentEngagement>> {
-  if (!postId || !(await remoteBoot())) return {};
-  try {
-    const rows = await listRows("comment_reactions", `postId=${q(postId)}`);
-    const me = sessionUserId();
-    const out: Record<string, CommentEngagement> = {};
-    for (const r of rows) {
+interface EngagementPayload {
+  ok?: boolean;
+  counts?: Record<string, { likes?: number; reactions?: Record<string, number> }>;
+  mine?: Record<string, { liked?: boolean; reactions?: string[] }>;
+}
+
+/** 服务端聚合口（pb_hooks/commentreactions.pb.js） */
+async function readFromRoute(postId: string): Promise<Record<string, CommentEngagement>> {
+  const payload = await pb().send<EngagementPayload>(
+    `/api/lemo/comment-engagement?postId=${encodeURIComponent(postId)}`,
+    { method: "GET" }
+  );
+  if (!payload || payload.ok !== true) throw new Error("engagement route unavailable");
+  const out: Record<string, CommentEngagement> = {};
+  const counts = payload.counts ?? {};
+  for (const [commentId, c] of Object.entries(counts)) {
+    out[commentId] = {
+      likes: Number(c?.likes ?? 0),
+      liked: false,
+      reactions: { ...(c?.reactions ?? {}) },
+      mine: {},
+    };
+  }
+  for (const [commentId, m] of Object.entries(payload.mine ?? {})) {
+    const cell = out[commentId] ?? { likes: 0, liked: false, reactions: {}, mine: {} };
+    cell.liked = Boolean(m?.liked);
+    for (const emoji of m?.reactions ?? []) cell.mine[emoji] = true;
+    out[commentId] = cell;
+  }
+  return out;
+}
+
+/** 回退：客户端分页聚合（旧后端没有聚合口时仍能算对 >200 行） */
+async function readByPaging(postId: string): Promise<Record<string, CommentEngagement>> {
+  const me = sessionUserId();
+  const out: Record<string, CommentEngagement> = {};
+  const PAGE = 200;
+  for (let page = 1; page <= 50; page++) {
+    const res = await pb()
+      .collection("comment_reactions")
+      .getList<{ ownerId?: string; commentId?: string; emoji?: string }>(page, PAGE, {
+        filter: `postId=${q(postId)}`,
+        sort: "id",
+      });
+    for (const r of res.items) {
       const commentId = String(r.commentId ?? "");
       if (!commentId) continue;
       const emoji = String(r.emoji ?? "");
-      const cell =
-        out[commentId] ?? { likes: 0, liked: false, reactions: {}, mine: {} };
+      const cell = out[commentId] ?? { likes: 0, liked: false, reactions: {}, mine: {} };
       const byMe = Boolean(me) && String(r.ownerId ?? "") === me;
       if (!emoji) {
         cell.likes += 1;
@@ -59,14 +96,32 @@ export async function getCommentEngagement(postId: string): Promise<Record<strin
       }
       out[commentId] = cell;
     }
-    return out;
+    if (res.items.length < PAGE) break;
+  }
+  return out;
+}
+
+/**
+ * 拉全帖评论互动并按 commentId 聚合。
+ * @returns commentId → 互动快照；离线/失败返回空对象（不阻塞评论区）。
+ */
+export async function getCommentEngagement(postId: string): Promise<Record<string, CommentEngagement>> {
+  if (!postId || !(await remoteBoot())) return {};
+  try {
+    return await readFromRoute(postId);
   } catch {
-    return {};
+    // 聚合口不可用（旧后端 / 尚未重启）：退回分页聚合，正确性优先
+    try {
+      return await readByPaging(postId);
+    } catch {
+      return {};
+    }
   }
 }
 
 /**
  * 切换一次表态（点赞 emoji="" / 表情 emoji=某字符）。
+ * 服务端钩子会校验评论存在、属于该帖、表情白名单，非法请求 400 中文文案。
  * @returns true = 现在处于「已表态」；false = 已取消。
  */
 export async function toggleCommentReaction(input: {
