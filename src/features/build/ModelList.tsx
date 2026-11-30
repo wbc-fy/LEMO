@@ -6,7 +6,8 @@
  *   「全部」有两层：顶层那枚 = 两库全部混排；库内面板那枚 = 本库全部（清细分档，不回混排）
  * - 改件与品牌各带一套品类分类（同一根品类轴）；选完细分档面板自收、chip 不被档名顶替
  * - 「看过」= 本机有拼装存档的型号；「我的收藏」= 点亮星标的型号（改件没有这两条轴）
- * - 上传投稿入口只出现在改件模块内（M1-e 起指向 /publish/mod-part 真表单；未登录时表单自己会拒）
+ * - 上传投稿入口统一收在底部导航「+」（发布/上传抽屉）里：本页不再放红色投稿条
+ *   （2026-11-30 用户令「上边红色按钮影响观感」）；空态文案指向底部「+」。
  * - ?cat=<品类>&lib=改件 深链：直接落到该库该档（改件条目页"分类"chip 的落点）
  * - 会话存档只在客户端读取（避免 SSR/CSR 数据不一致导致水合错误）
  */
@@ -14,9 +15,8 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
-import { IconGrid, IconPlus, IconWrench } from "@/components/ui/Icons";
+import { IconGrid, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
-import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import ModelCard from "@/features/build/ModelCard";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
@@ -106,7 +106,6 @@ export default function ModelList({ models, kits }: ModelListProps) {
   const [keyword, setKeyword] = useState("");
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
   const { favorites, isFavorite, toggle } = useModelFavorites();
-  const router = useRouter();
 
   /* B3 服务端分页：筛选/排序/列投影下推 PB，本组件只持已加载页（跨页去重靠 id）。
      seq 防竞态：快切筛选/关键词时旧响应不回写。 */
@@ -309,8 +308,8 @@ export default function ModelList({ models, kits }: ModelListProps) {
   const emptyText =
     f.view === PARTS
       ? cat
-        ? `「${cat}」这一档还没有收录改件：换个档看看，或从上方「上传我的改件」投稿。`
-        : "改件库里还没有收录：设计师入驻与收录正在推进，可从上方「上传我的改件」投稿。"
+        ? `「${cat}」这一档还没有收录改件：换个档看看，或用底部「+」上传投稿。`
+        : "改件库里还没有收录：设计师入驻与收录正在推进，可用底部「+」上传投稿。"
       : f.view === MINE
         ? "还没有看过的型号：进入任意型号工作台开拼，就会出现在这里。"
         : f.view === FAVORITES
@@ -378,16 +377,6 @@ export default function ModelList({ models, kits }: ModelListProps) {
           onChange={(k) => dispatch({ type: "pick-category", lib: panelLib, value: k })}
           ariaLabel={panelLib === PARTS ? "改件分类：品类" : "品牌筛选：品类"}
         />
-      ) : null}
-      {f.view === PARTS || f.view === ALL ? (
-        <Button
-          variant="soft"
-          block
-          icon={<IconPlus size={16} strokeWidth={2} />}
-          onClick={() => router.push("/publish/mod-part")}
-        >
-          上传我的改件（投稿）
-        </Button>
       ) : null}
       {/* 空态文案须解释"为什么少"，避免用户误判为数据丢失；各筛选模式另有专属引导 */}
       {nothing ? (
