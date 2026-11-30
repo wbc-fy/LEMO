@@ -656,14 +656,15 @@ export interface ModJobBrief {
 }
 
 export async function listMyUploadJobs(): Promise<ModJobBrief[]> {
-  if (!(await remoteBoot())) return [];
+  const token = pb().authStore.token || persistedToken();
+  if (!token) return [];
   try {
-    const res = await pb().collection("upload_jobs").getList<Row>(1, 500, { sort: "-created", requestKey: rk() });
-    return (res.items ?? []).map((r) => ({
-      partId: String(r.partId ?? ""),
-      status: String(r.status ?? ""),
-      originalBytes: Number(r.originalBytes ?? 0),
-    }));
+    const res = await fetch("/api/mod-parts/job-status?mode=history", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return [];
+    const body = await res.json() as { jobs?: ModJobBrief[] };
+    return Array.isArray(body.jobs) ? body.jobs : [];
   } catch {
     return [];
   }
@@ -729,7 +730,7 @@ export async function updateModPartPhotos(
 
 /* ---------- B2 加工状态摘要与运营重试（ROADMAP 批 1）----------
  * error 原文与对象键留服务端：映射器只产出可读阶段/失败类别/允许的下一步。
- * 分类按 error 文本特征（worker fail 写的是内部 msg），未知一律 internal 不装懂。 */
+ * PB 摘要路由将原始错误转换为类别，前端只处理类别与提示文案。 */
 
 export interface ModJobSummary {
   jobId: string;
@@ -754,15 +755,12 @@ const STAGE_LABEL: Record<string, string> = {
 export function mapJobSummary(r: Record<string, unknown>): ModJobSummary {
   const status = String(r.status ?? "");
   const stage = String(r.stage ?? "");
-  const err = String(r.error ?? "");
-  let failKind: ModJobSummary["failKind"] = "";
-  if (status === "failed") {
-    if (/404|NoSuchKey|HEAD/i.test(err)) failKind = "missing_object";
-    else if (/EntityTooLarge|size|超限/i.test(err)) failKind = "oversize";
-    else if (/timeout|ETIMEDOUT|ECONN|socket/i.test(err)) failKind = "transient";
-    else if (/gltf|glb|draco|mesh|parse|JSON|accessor/i.test(err)) failKind = "bad_file";
-    else failKind = "internal";
-  }
+  const category = r.failKind;
+  const failKind: ModJobSummary["failKind"] = status !== "failed"
+    ? ""
+    : category === "missing_object" || category === "oversize" || category === "bad_file" || category === "transient"
+      ? category
+      : "internal";
   let nextStep: string;
   if (status === "pending" || status === "running") nextStep = "加工排队/进行中，请稍候";
   else if (status === "succeeded") nextStep = stage === "skipped" ? "STL 不加工，直播原始件" : "加工完成，可预览与发布";

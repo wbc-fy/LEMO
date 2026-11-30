@@ -5,81 +5,87 @@
  * 分工说明：本文件 = 存储与写穿（四个函数必须同文件，lib/interactions.ts
  * 对本包只有单一 import 边）；lib/interactions.ts = 事件广播与 hook。
  */
-import { INTERACTION_EVENT, storageKeys } from "../config";
-import { storageGet, storageSet } from "../utils";
+import { INTERACTION_EVENT } from "../config";
+import { sessionUserId } from "../pocketbase";
+import { queueInteraction, readInteractionIds, writeInteractionIds, type InteractionKind } from "./interaction-storage";
 import type { CoverStyle } from "../types";
-import { listRows, mapUserRow, q, remoteBoot, rowByLegacyId, syncInteraction } from "./core";
+import { listRows, mapUserRow, q, remoteBoot, rowByLegacyId, syncSessionInteraction } from "./core";
 
 /* ---------- 互动（点赞 —— 本地优先 + 写穿） ---------- */
 
-/* 点赞计数三件套（会话内存，不落盘：刷新后服务端数据已含本机赞，无需持久化）：
-   likeBase = 写穿成功后回拉的权威计数；likeDelta = 写穿确认前的乐观增量；
-   likeSeq/likeChain = 快速连点防护（只有最后一次 toggle 的回拉落地，
-   写穿按帖串行防 create/delete 网络乱序导致行状态与本地状态相反） */
-const likeBase = new Map<string, number>();
-const likeDelta = new Map<string, number>();
-const likeSeq = new Map<string, number>();
-const likeChain = new Map<string, Promise<void>>();
+// 展示计数只活在当前账号的页面会话中，写队列按账号、互动类型和帖子隔离。
+let viewCounts: {
+  ownerId: string | null;
+  base: Map<string, number>;
+  delta: Map<string, number>;
+} | undefined;
+const writeChains = new Map<string, Promise<void>>();
 
-/** 读取点赞记录（本地缓存；启动时已从服务器合并其他设备的记录） */
+function countsFor(ownerId: string | null) {
+  if (viewCounts?.ownerId !== ownerId) {
+    viewCounts = { ownerId, base: new Map(), delta: new Map() };
+  }
+  return viewCounts;
+}
+
+function countKey(ownerId: string | null, postId: string): string {
+  return JSON.stringify([ownerId, postId]);
+}
+
 export function getLikedPostIds(): string[] {
-  return storageGet<string[]>(storageKeys.likedPosts, []);
+  return readInteractionIds("like", sessionUserId());
 }
 
-/**
- * 点赞展示数 = 权威基线 + 未确认乐观增量。
- * 服务端 posts.likes 已含本机赞（interactions.pb.js 原子 ±1 落库），
- * 禁止按 liked 状态无条件 +1——刷新后数据已含赞再加即双重计数
- * （2026-11-20 帖内外点赞数不一致根因①）。
- */
+/** 服务端计数已包含确认的点赞，展示时只叠加尚未确认的本账号操作。 */
 export function getLikeCount(postId: string, fallback: number): number {
-  const base = likeBase.get(postId) ?? fallback;
-  return Math.max(0, base + (likeDelta.get(postId) ?? 0));
+  const counts = countsFor(sessionUserId());
+  return Math.max(0, (counts.base.get(postId) ?? fallback) + (counts.delta.get(postId) ?? 0));
 }
 
-/** 切换点赞状态，返回切换后是否已赞 */
-export function toggleLikePost(postId: string): boolean {
-  const liked = getLikedPostIds();
-  const isLiked = liked.includes(postId);
-  const next = isLiked ? liked.filter((id) => id !== postId) : [...liked, postId];
-  storageSet(storageKeys.likedPosts, next);
-  likeDelta.set(postId, (likeDelta.get(postId) ?? 0) + (isLiked ? -1 : 1));
-  const seq = (likeSeq.get(postId) ?? 0) + 1;
-  likeSeq.set(postId, seq);
-  const prev = likeChain.get(postId) ?? Promise.resolve();
-  const task = prev.then(async () => {
-    if (!(await remoteBoot())) return; // 离线：保留乐观增量（本地数据不含本次赞）
-    const ok = await syncInteraction("like", postId, !isLiked);
-    if (!ok || likeSeq.get(postId) !== seq) return; // 写穿失败保留乐观增量；已有更新 toggle 则本次回拉过期
-    const row = await rowByLegacyId("posts", postId);
-    if (likeSeq.get(postId) !== seq) return;
+function toggleInteraction(kind: InteractionKind, postId: string): boolean {
+  const ownerId = sessionUserId();
+  const ids = readInteractionIds(kind, ownerId);
+  const active = !ids.includes(postId);
+  writeInteractionIds(kind, ownerId, active ? [...ids, postId] : ids.filter((id) => id !== postId));
+
+  const counts = countsFor(ownerId);
+  if (kind === "like") {
+    counts.delta.set(postId, (counts.delta.get(postId) ?? 0) + (active ? 1 : -1));
+  }
+  if (!ownerId) return active;
+
+  queueInteraction(ownerId, kind, postId, active);
+  const chainKey = kind + countKey(ownerId, postId);
+  const previous = writeChains.get(chainKey) ?? Promise.resolve();
+  const task = previous.then(async () => {
+    if (writeChains.get(chainKey) !== task) return;
+    const ok = await syncSessionInteraction(kind, postId, active, ownerId);
+    if (!ok || kind !== "like" || sessionUserId() !== ownerId || writeChains.get(chainKey) !== task) return;
+    const row = await rowByLegacyId("posts", postId).catch(() => null);
+    if (sessionUserId() !== ownerId || writeChains.get(chainKey) !== task || viewCounts !== counts) return;
     if (row && typeof row.likes === "number") {
-      likeBase.set(postId, row.likes);
-      likeDelta.delete(postId);
+      counts.base.set(postId, row.likes);
+      counts.delta.delete(postId);
       window.dispatchEvent(new Event(INTERACTION_EVENT));
     }
   });
-  likeChain.set(postId, task);
-  return !isLiked;
+  writeChains.set(chainKey, task);
+  void task.finally(() => {
+    if (writeChains.get(chainKey) === task) writeChains.delete(chainKey);
+  });
+  return active;
 }
 
-/* ---------- 互动（收藏 —— 小红书式星标收藏） ---------- */
+export function toggleLikePost(postId: string): boolean {
+  return toggleInteraction("like", postId);
+}
 
-/** 读取收藏记录（本地缓存；启动时已从服务器合并） */
 export function getFavoritedPostIds(): string[] {
-  return storageGet<string[]>(storageKeys.favoritedPosts, []);
+  return readInteractionIds("fav", sessionUserId());
 }
 
-/** 切换收藏状态，返回切换后是否已收藏 */
 export function toggleFavoritePost(postId: string): boolean {
-  const favs = getFavoritedPostIds();
-  const isFav = favs.includes(postId);
-  const next = isFav ? favs.filter((id) => id !== postId) : [...favs, postId];
-  storageSet(storageKeys.favoritedPosts, next);
-  void (async () => {
-    if (await remoteBoot()) await syncInteraction("fav", postId, !isFav);
-  })();
-  return !isFav;
+  return toggleInteraction("fav", postId);
 }
 
 /* ---------- 赞者列表（2026-11-24 B站详情页双 tab 批） ----------

@@ -6,6 +6,7 @@
  * 生产远程只出真实帖子，查询失败给空结果诚实展示，不回落 mock。
  */
 import { featureFlags, postCategories, storageKeys } from "../config";
+import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../forumProjection";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../mock";
 import { isServer, pb, persistedUserId, sessionHandle } from "../pocketbase";
 import { adSlotSchema, commentSchema, parseRow, parseRows, postSchema } from "../schemas";
@@ -225,8 +226,12 @@ export async function getPostsPaged(
       filter: filters.join(" && "),
       sort: SORT_MAP[sort] ?? SORT_MAP.lastReply,
       requestKey: rk(),
+      ...(forumProjectionEnabled ? { fields: FORUM_POST_FIELDS } : {}),
     });
-  const items = await overlayAuthors(parsePostRows(res.items));
+  const items = await overlayAuthors(
+    parsePostRows(res.items),
+    forumProjectionEnabled ? FORUM_USER_FIELDS : undefined
+  );
   return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }
 

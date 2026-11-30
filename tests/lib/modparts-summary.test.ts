@@ -20,7 +20,7 @@ describe("mapJobSummary：succeeded 终态收敛", () => {
   });
 
   it("failed 行 failKind 分档不受影响", () => {
-    const s = mapJobSummary({ id: "j4", partId: "p1", status: "failed", stage: "download", error: "HEAD 404 NoSuchKey" });
+    const s = mapJobSummary({ id: "j4", partId: "p1", status: "failed", stage: "download", failKind: "missing_object" });
     expect(s.failKind).toBe("missing_object");
     expect(s.stageLabel).toBe("取文件中");
   });
