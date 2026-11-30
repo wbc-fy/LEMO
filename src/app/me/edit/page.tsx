@@ -202,7 +202,7 @@ export default function ProfileEditPage() {
               </label>
               <textarea
                 id="pf-bio"
-                className={`lm-input ${errors.bio ? "lm-input--error" : ""}`}
+                className={`lm-textarea ${errors.bio ? "lm-input--error" : ""}`}
                 rows={3}
                 maxLength={100}
                 placeholder="介绍一下自己（选填）"

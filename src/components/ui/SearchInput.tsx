@@ -38,6 +38,7 @@ export default function SearchInput({
         value={value ?? ""}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        enterKeyHint="search"
         onChange={(e) => onChange(e.target.value)}
         // 回车收起移动端软键盘，避免遮挡内容
         onKeyDown={(e) => {
@@ -49,7 +50,7 @@ export default function SearchInput({
         <button
           type="button"
           className="lm-icon-btn"
-          style={{ width: 32, height: 32, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+          style={{ flex: "none" }}
           aria-label="清空搜索"
           onClick={() => onChange("")}
         >

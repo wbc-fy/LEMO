@@ -23,6 +23,8 @@ const dismissKey = (id: string) => `lemo.announcement.dismissed:${id}`;
 
 export default function AnnouncementBanner({ announcement }: { announcement: Announcement | null }) {
   const [visible, setVisible] = useState(false);
+  /* 移动端首屏：公告正文默认只露 3 行，长文点「展开全文」再读完（法务文案仍可完整阅读） */
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (!announcement?.id) return;
@@ -36,6 +38,9 @@ export default function AnnouncementBanner({ announcement }: { announcement: Ann
   }, [announcement]);
 
   if (!announcement || !visible) return null;
+
+  const body = announcement.body ?? "";
+  const longBody = body.length > 60;
 
   const onClose = () => {
     try {
@@ -73,10 +78,23 @@ export default function AnnouncementBanner({ announcement }: { announcement: Ann
       </span>
       <span className="lm-col" style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <b style={{ fontSize: 14, color: "var(--lemo-text)" }}>{announcement.title}</b>
-        {announcement.body ? (
-          <span style={{ fontSize: 13, color: "var(--lemo-text-secondary)", whiteSpace: "pre-wrap" }}>
-            {announcement.body}
+        {body ? (
+          <span
+            className={`lm-announce__body${!expanded ? " lm-ellipsis-3" : ""}`}
+            style={{ fontSize: 13, color: "var(--lemo-text-secondary)", whiteSpace: "pre-wrap" }}
+          >
+            {body}
           </span>
+        ) : null}
+        {longBody ? (
+          <button
+            type="button"
+            className="lm-announce__toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? "收起" : "展开全文"}
+          </button>
         ) : null}
       </span>
       <button
@@ -84,7 +102,7 @@ export default function AnnouncementBanner({ announcement }: { announcement: Ann
         className="lm-icon-btn"
         aria-label="关闭公告"
         onClick={onClose}
-        style={{ flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 30, height: 30 }}
+        style={{ flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
       >
         <IconClose size={15} strokeWidth={2} />
       </button>

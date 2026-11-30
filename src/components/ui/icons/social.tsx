@@ -19,6 +19,16 @@ export const IconHeart = (p: IconProps & { filled?: boolean }) => (
   </Svg>
 );
 
+/** 表情（评论表情回应 / 输入框表情面板） */
+export const IconSmile = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" />
+    <path d="M9 9.6v.8" />
+    <path d="M15 9.6v.8" />
+  </Svg>
+);
+
 /** 评论气泡 */
 export const IconComment = (p: IconProps) => (
   <Svg {...p}>

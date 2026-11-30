@@ -146,8 +146,8 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <WaterfallFeed>
-        {items.map((post) => (
-          <NoteCard key={post.id} post={post} />
+        {items.map((post, i) => (
+          <NoteCard key={post.id} post={post} eager={i < 2} />
         ))}
       </WaterfallFeed>
 

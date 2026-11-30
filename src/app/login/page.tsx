@@ -62,11 +62,28 @@ function Field(props: {
   type?: string;
   placeholder?: string;
   autoComplete?: string;
+  autoCapitalize?: "none" | "sentences" | "words" | "characters";
+  autoCorrect?: "on" | "off";
+  spellCheck?: boolean;
+  enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   error?: string;
   inputProps: UseFormRegisterReturn;
   maxLength?: number;
 }) {
-  const { id, label, type = "text", placeholder, autoComplete, error, inputProps, maxLength } = props;
+  const {
+    id,
+    label,
+    type = "text",
+    placeholder,
+    autoComplete,
+    autoCapitalize,
+    autoCorrect,
+    spellCheck,
+    enterKeyHint,
+    error,
+    inputProps,
+    maxLength,
+  } = props;
   return (
     <div className="lm-col" style={{ gap: 4 }}>
       <label className="lm-field__label" htmlFor={id}>
@@ -78,6 +95,10 @@ function Field(props: {
         className={`lm-input ${error ? "lm-input--error" : ""}`}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        spellCheck={spellCheck}
+        enterKeyHint={enterKeyHint}
         maxLength={maxLength}
         aria-invalid={Boolean(error)}
         {...inputProps}
@@ -161,6 +182,10 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
         label="邮箱 / 用户名"
         placeholder="邮箱或用户名（LEMO号）"
         autoComplete="username"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="next"
         error={errors.identity?.message}
         inputProps={register("identity")}
       />
@@ -262,6 +287,10 @@ function RegisterForm({
         label="用户名（LEMO号）"
         placeholder="3-20 位小写字母、数字或下划线"
         autoComplete="username"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="next"
         maxLength={20}
         error={errors.handle?.message}
         inputProps={register("handle")}
@@ -272,6 +301,10 @@ function RegisterForm({
         type="email"
         placeholder="填写邮箱可进行账号找回"
         autoComplete="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="next"
         error={errors.email?.message}
         inputProps={register("email")}
       />

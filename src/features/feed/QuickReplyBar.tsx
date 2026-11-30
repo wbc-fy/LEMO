@@ -1,18 +1,26 @@
 "use client";
 
 /**
- * 吸底快速回复栏（批次9 贴吧化：取代评论区旧内嵌表单）。
- * 收起态单行「回复楼主…」伪输入框（贴吧贴页语义），点击展开 textarea；
- * 有 replyTarget 时显示「回复 @x · 取消」（取消只清回复目标，不清已输文本）。
- * Enter 发送 / Shift+Enter 换行 / maxLength 500（与旧表单同款约束平移）。
- * 登出态显示登录引导行（旧 CommentSection 登出文案平移）。
- * fixed bottom + safe-area（移动端home条）；桌面 ≥960px 限宽居中（thread.css）。
+ * 吸底评论栏（2026-11-30 小红书语言改版）。
+ * 收起态 = 灰胶囊「✎ 说点什么…」+ 右侧计数簇（❤ 喜欢 / ★ 收藏 / 💬 评论数）；
+ * 点击胶囊展开输入面（textarea + 取消/字数/发送），Enter 发送、Shift+Enter 换行、
+ * maxLength 500；有 replyTarget 时显示「回复 @x · 取消」（取消只清回复目标）。
+ * 登出态显示登录引导行（保留计数簇）。
+ * fixed bottom + safe-area + 软键盘变量（useKeyboardInset）；桌面 ≥960 限宽居中
+ * （thread.css），与旧版同构只换语言。
  * 错误展示：onSubmit 返回错误文案（服务端敏感词 400 等）就地红字，不清文本。
  */
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { IconComment, IconHeart, IconStar } from "@/components/ui/Icons";
+import {
+  IconComment,
+  IconEdit,
+  IconHeart,
+  IconSmile,
+  IconStar,
+} from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
+import { COMMENT_REACTIONS } from "@/lib/api";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount } from "@/lib/utils";
 
@@ -37,7 +45,6 @@ export default function QuickReplyBar({
   onClearTarget: () => void;
   /** 返回 null=成功（栏自行清文本收起）；返回字符串=错误文案就地展示 */
   onSubmit: (text: string) => Promise<string | null>;
-  /** B站底栏计数簇（2026-11-24）：评论数跳转 + 收藏 + 喜欢（PostActions 平移） */
   postId: string;
   initialLikes: number;
   commentCount: number;
@@ -47,6 +54,22 @@ export default function QuickReplyBar({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /* 表情面板（移动端）：点选后插入光标处；桌面隐藏整个工具栏（保持原底栏） */
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const insertEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? start;
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(0, 500);
+    setText(next);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const caret = Math.min(500, start + emoji.length);
+      el?.setSelectionRange(caret, caret);
+    });
+  };
   const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
   const liked = isLiked(postId);
   const favorited = isFavorited(postId);
@@ -85,14 +108,21 @@ export default function QuickReplyBar({
 
   const placeholder = replyTarget
     ? `回复 @${replyTarget.replyToHandle || "层主"}…`
-    : "回复楼主…";
+    : "说点什么...";
 
-  /* 计数簇常驻（游客也见计数/可本地点赞收藏——本地优先教义，PostActions 旧语义平移；
-     B站参考图游客底栏也有计数）；登录引导与簇同行共存 */
+  /* XHS 顺序：❤ 喜欢（带数字）→ ★ 收藏 → 💬 评论数；游客同样可见可点（本地优先） */
   const cluster = (
     <span className="lm-qreply__cluster">
-      <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
-        <IconComment size={20} /> {formatCount(commentCount)}
+      <button
+        type="button"
+        aria-pressed={liked}
+        aria-label={liked ? "取消喜欢" : "喜欢"}
+        onClick={() => {
+          const next = toggleLike(postId);
+          if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
+        }}
+      >
+        <IconHeart size={20} filled={liked} /> {formatCount(likes)}
       </button>
       <button
         type="button"
@@ -105,16 +135,8 @@ export default function QuickReplyBar({
       >
         <IconStar size={20} filled={favorited} />
       </button>
-      <button
-        type="button"
-        aria-pressed={liked}
-        aria-label={liked ? "取消喜欢" : "喜欢"}
-        onClick={() => {
-          const next = toggleLike(postId);
-          if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
-        }}
-      >
-        <IconHeart size={20} filled={liked} /> {formatCount(likes)}
+      <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
+        <IconComment size={20} /> {formatCount(commentCount)}
       </button>
     </span>
   );
@@ -124,7 +146,7 @@ export default function QuickReplyBar({
       {loggedOut ? (
         <div className="lm-qreply__row">
           <p className="lm-qreply__login">
-            <Link href="/login" style={{ color: "var(--lemo-primary)", textDecoration: "underline" }}>
+            <Link href="/login" style={{ color: "var(--lemo-primary)" }}>
               登录
             </Link>{" "}
             后参与讨论
@@ -134,7 +156,18 @@ export default function QuickReplyBar({
       ) : !open ? (
         <div className="lm-qreply__row">
           <button type="button" className="lm-qreply__collapsed" onClick={() => setOpen(true)}>
-            {placeholder}
+            <IconEdit size={15} strokeWidth={2} />
+            <span>
+              {replyTarget ? (
+                placeholder
+              ) : (
+                <>
+                  {/* 两套语言各自的占位文案：移动端小红书「说点什么…」，桌面保持旧「回复楼主…」 */}
+                  <span className="lm-only-mobile">说点什么...</span>
+                  <span className="lm-only-desktop">回复楼主…</span>
+                </>
+              )}
+            </span>
           </button>
           {cluster}
         </div>
@@ -149,22 +182,48 @@ export default function QuickReplyBar({
             </div>
           ) : null}
           <textarea
-            className={`lm-input${error ? " lm-input--error" : ""}`}
-            placeholder="说说你的看法…"
+            ref={inputRef}
+            className={`lm-qreply__input${error ? " lm-qreply__input--error" : ""}`}
+            placeholder="说点什么..."
             value={text}
-            rows={2}
+            rows={3}
             maxLength={500}
-            aria-label="快速回复输入框"
+            aria-label="评论输入框"
+            enterKeyHint="send"
             autoFocus
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
           />
           {error ? <span className="lm-field__error">{error}</span> : null}
-          <div className="lm-qreply__row">
+          {/* 表情（仅移动端显示；桌面保持旧底栏） */}
+          <div className="lm-qreply__tools">
+            <button
+              type="button"
+              className="lm-qreply__tool"
+              aria-label="表情"
+              aria-expanded={emojiOpen}
+              onClick={() => setEmojiOpen((v) => !v)}
+            >
+              <IconSmile size={20} />
+            </button>
+            {emojiOpen ? (
+              <div className="lm-qreply__emojis" role="group" aria-label="选择表情">
+                {COMMENT_REACTIONS.map((emoji) => (
+                  <button key={emoji} type="button" onClick={() => insertEmoji(emoji)}>
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="lm-qreply__foot">
+            <button type="button" className="lm-qreply__cancel" onClick={() => setOpen(false)}>
+              取消
+            </button>
             <span className="lm-meta">{text.length}/500</span>
             <button
               type="submit"
-              className="lm-btn lm-btn--primary"
+              className="lm-btn lm-btn--primary lm-qreply__send"
               disabled={busy || !text.trim()}
             >
               {busy ? "发送中…" : "发送"}

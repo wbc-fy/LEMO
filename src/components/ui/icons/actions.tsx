@@ -41,6 +41,14 @@ export const IconPlus = (p: IconProps) => (
   </Svg>
 );
 
+/** 写评论（小红书底栏「说点什么」的笔形） */
+export const IconEdit = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3" />
+    <path d="m13.5 6.5 4 4" />
+  </Svg>
+);
+
 /** 清空 ✕ */
 export const IconClose = (p: IconProps) => (
   <Svg {...p}>

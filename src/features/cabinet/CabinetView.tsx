@@ -19,6 +19,7 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
+import { useEffect, useRef } from "react";
 import { IconPlus } from "@/components/ui/Icons";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
@@ -40,6 +41,18 @@ interface CabinetViewProps {
 
 export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
+  const { openAddNew } = data;
+
+  /* 底部「+」→「添加藏品」落在 /cabinet#add：挂载后读 hash 自动打开添加抽屉，
+     随即清掉 hash（否则刷新/后退会再次弹抽屉）。只在自己的展柜生效。 */
+  const addFromHashRef = useRef(false);
+  useEffect(() => {
+    if (mode !== "own" || addFromHashRef.current) return;
+    if (window.location.hash !== "#add") return;
+    addFromHashRef.current = true;
+    openAddNew();
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+  }, [mode, openAddNew]);
 
   return (
     <div className="lm-col" style={{ gap: 16 }}>
@@ -52,7 +65,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         setsCount={data.sets.length}
         onShare={data.onShare}
         section={data.section}
-        onSection={data.setSection}
+        onSection={(next) => {
+          if (next === data.section) return;
+          data.setSection(next);
+          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
       />
 
       {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
@@ -94,6 +112,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           }}
         />
       </div>
+
+      {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
+      {mode === "own" && data.section === "physical" ? (
+        <div className="lm-fab-spacer" aria-hidden />
+      ) : null}
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       <ModelDetailSheet
