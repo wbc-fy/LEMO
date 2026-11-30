@@ -205,7 +205,7 @@ export default function ProfileEditPage() {
                 className={`lm-textarea ${errors.bio ? "lm-input--error" : ""}`}
                 rows={3}
                 maxLength={100}
-                placeholder="介绍一下自己（选填）"
+                placeholder="简介（选填）"
                 aria-invalid={Boolean(errors.bio)}
                 {...register("bio")}
               />

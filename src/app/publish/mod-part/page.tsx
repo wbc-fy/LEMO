@@ -346,7 +346,7 @@ export default function ModPartUploadPage() {
         <span className="lm-field__label">简介</span>
         <textarea
           className="lm-textarea"
-          placeholder="一两句说清楚它解决了什么（选填）"
+          placeholder="简介（选填）"
           value={intro}
           maxLength={500}
           onChange={(e) => setIntro(e.target.value)}

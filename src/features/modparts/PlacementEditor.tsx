@@ -234,7 +234,7 @@ export default function PlacementEditor({ partId }: { partId: string }) {
         </div>
         {msg ? <p className="lm-meta" style={{ margin: 0 }}>{msg}</p> : null}
         <p className="lm-meta" style={{ margin: 0 }}>
-          恢复摆位=回到最后一次成功保存；复位视角=只回初始相机、不改摆位数值。摆位与展示方式会展示在改件详情页在线预览与体验浮层里；虚拟模特是平台生成的方块参照，只作背景不进下载件。
+          恢复摆位=回到上次保存；复位视角=只重置相机。
         </p>
       </div>
     </div>

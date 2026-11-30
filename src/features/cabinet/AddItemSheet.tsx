@@ -422,7 +422,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
         </Button>
         {isEdit ? null : (
           <p className="lm-meta" style={{ textAlign: "center" }}>
-            草稿自动保留在本机，中断后可恢复；正式版将同步至账户云端
+            草稿自动保存在本机
           </p>
         )}
       </div>

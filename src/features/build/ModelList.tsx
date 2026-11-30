@@ -308,17 +308,17 @@ export default function ModelList({ models, kits }: ModelListProps) {
   const emptyText =
     f.view === PARTS
       ? cat
-        ? `「${cat}」这一档还没有收录改件：换个档看看，或用底部「+」上传投稿。`
-        : "改件库里还没有收录：设计师入驻与收录正在推进，可用底部「+」上传投稿。"
+        ? `「${cat}」暂无改件`
+        : "还没有改件"
       : f.view === MINE
-        ? "还没有看过的型号：进入任意型号工作台开拼，就会出现在这里。"
+        ? "还没有看过的型号"
         : f.view === FAVORITES
-          ? "还没有收藏的型号：点亮卡片右上角的星标，收藏会出现在这里。"
+          ? "还没有收藏的型号"
           : f.view === BRAND
             ? cat
-              ? `「${cat}」这一档还没有收录型号。`
-              : "品牌库里还没有符合条件的型号。"
-            : "没有符合条件的内容，换个分类档或换个模块试试。";
+              ? `「${cat}」暂无型号`
+              : "没有符合条件的型号"
+            : "没有符合条件的内容";
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
@@ -423,9 +423,6 @@ export default function ModelList({ models, kits }: ModelListProps) {
           ) : null}
         </>
       )}
-      <p className="lm-meta" style={{ textAlign: "center" }}>
-        数据精度说明：「已验证」= 官方资料核验；「测试版」= 扫描重建中，不作精确承诺
-      </p>
       {expPart ? <ModPartExperience part={expPart} onClose={() => setExpPart(null)} /> : null}
     </div>
   );

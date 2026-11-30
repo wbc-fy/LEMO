@@ -46,7 +46,7 @@ interface ErrorBoxProps {
 
 export function ErrorBox({
   title = "加载出现问题",
-  desc = "内容未能加载。你之前的操作已保留，可放心重试。",
+  desc = "内容未能加载，之前的操作已保留。",
   onRetry,
   className,
 }: ErrorBoxProps) {

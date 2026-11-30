@@ -59,7 +59,7 @@ export default function BlockList({
       <span className="lm-field__label">内容模块（{fields.length}）</span>
       {fields.length === 0 ? (
         <p className="lm-meta" style={{ padding: "12px 0" }}>
-          还没有模块。用下方按钮添加章节标题、段落、藏品组、心愿单、横幅或分隔线。
+          还没有模块
         </p>
       ) : null}
       {fields.map((field, i) => (

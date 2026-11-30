@@ -289,7 +289,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               </div>
             )}
             <p className="lm-meta" style={{ marginTop: 16, textAlign: "center" }}>
-              官方认证表示身份核验，不构成质量担保
+              认证仅代表身份核验
             </p>
           </div>
         </div>

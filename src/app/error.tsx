@@ -19,7 +19,7 @@ export default function GlobalError({
         title="页面加载出现问题"
         desc={
           <>
-            内容未能完成加载。你已填写/已保存的内容不会丢失，可放心重试。
+            内容未能加载，已保存的内容不会丢失。
             {error?.digest ? <span className="lm-meta">（错误代码：{error.digest}）</span> : null}
           </>
         }

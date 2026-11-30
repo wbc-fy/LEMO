@@ -626,23 +626,21 @@ function PublishForm() {
           {/* 笔记表单是中央红色 + 的落点，改件上传在此无入口 = 死胡同（2026-11-13 王睿「双端没看见上传按钮」） */}
           {!isEdit && !autoDraftEditing ? (
             <p className="lm-meta">
-              想传 3D 改件（.glb）？ <Link href="/publish/mod-part" className="lm-chip">改件上传</Link>
+              3D 改件？ <Link href="/publish/mod-part" className="lm-chip">上传改件（.glb）</Link>
             </p>
           ) : null}
           {/* 被管理员退回的稿件：保存 ≠ 重新发布。不说清这点，作者改完点保存就以为
               发出去了，下一句客诉就是"我改了怎么还没出来"（重发必须走草稿箱→pending） */}
           {isEdit && original?.status === "draft" && original?.modNote ? (
             <p className="lm-meta" style={{ margin: 0 }}>
-              这篇稿件已被管理员退回（原因：{original.modNote}）。
-              保存后<b>仍是草稿</b>，需到「草稿箱」点「重新发布」才会进入审核。
+              已退回（原因：{original.modNote}）。保存后仍是草稿，需在草稿箱点「重新发布」。
             </p>
           ) : null}
           {/* 自动草稿：把"这条只有你看得见、图片不在里面"说在前面，
               否则用户会以为图已经跟着草稿存好了 */}
           {autoDraftEditing ? (
             <p className="lm-meta" style={{ margin: 0 }}>
-              这是打字时自动存下的草稿，<b>只有你自己看得到</b>；图片没有进草稿——
-              补齐后点「发布」才会公开。
+              本机草稿，<b>仅你可见</b>；图片需重新选择。
             </p>
           ) : null}
           {draftNotice ? (
@@ -667,7 +665,7 @@ function PublishForm() {
             <input
               className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
               maxLength={40}
-              placeholder="填写标题，让更多人看到你（必填）"
+              placeholder="标题（必填）"
               aria-label="笔记标题"
               aria-invalid={Boolean(errors.title)}
               style={{ fontWeight: 600 }}
@@ -680,7 +678,7 @@ function PublishForm() {
               className={`lm-textarea ${errors.content ? "lm-input--error" : ""}`}
               maxLength={1000}
               rows={6}
-              placeholder="分享你的模型故事… 添加 #话题 会被识别为标签"
+              placeholder="正文…（#话题 自动识别）"
               aria-label="笔记正文"
               aria-invalid={Boolean(errors.content)}
               {...register("content")}
@@ -697,7 +695,7 @@ function PublishForm() {
             presets={COVER_PRESETS}
             presetIndex={coverIdx}
             maxFiles={uploadConfig.maxPhotos}
-            label="图片（最多 9 张，点图设为封面）"
+            label="图片（最多 9 张）"
             busy={isSubmitting}
             onAddFiles={(files) => photos.addFiles(files)}
             onRemove={photos.removeEntry}
@@ -733,16 +731,8 @@ function PublishForm() {
               onChange={setCategory}
               ariaLabel="分类标签"
             />
-            <span className="lm-meta">
-              选了分类，首页顶部的「分类」筛选才能把这篇挑出来；正文里的 #话题 照常作为普通标签保留
-            </span>
           </section>
 
-          {isEdit && !autoDraftEditing ? null : (
-            <p className="lm-meta" style={{ textAlign: "center" }}>
-              发布后立即同步到你的账号；后端暂不可达时先保存在本机浏览器，首页展示不受影响
-            </p>
-          )}
           {/* 自动草稿落盘的真实状态（"已存进草稿箱" vs "只存了这台设备"）——
               不说这句，用户会默认自己写的每个字都已经在服务器上了 */}
           {draftState ? (

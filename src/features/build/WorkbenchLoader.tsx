@@ -38,7 +38,7 @@ export function WorkbenchLoading() {
     >
       <div className="lm-btn__spinner" style={{ width: 32, height: 32, color: "var(--lemo-primary)" }} aria-hidden />
       <p className="lm-muted">正在加载 3D 工作台资源…</p>
-      <p className="lm-meta">首次进入需下载工作台模块，普通页面不受影响</p>
+      <p className="lm-meta">首次加载需下载模块</p>
       <Button variant="secondary" size="sm" onClick={() => router.push("/build")}>
         取消并返回型号列表
       </Button>

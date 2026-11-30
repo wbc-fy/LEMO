@@ -102,9 +102,6 @@ export default function ReportSheet({
         <Button block loading={busy} disabled={!reason} onClick={() => void onSubmit()}>
           提交举报
         </Button>
-        <p className="lm-meta" style={{ textAlign: "center" }}>
-          举报将进入平台内容安全核查；处理进度可在「我的举报记录」中查看
-        </p>
       </div>
     </Sheet>
   );

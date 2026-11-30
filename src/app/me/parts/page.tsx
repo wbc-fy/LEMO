@@ -139,7 +139,7 @@ export default function MyPartsPage() {
                   </p>
                 )}
                 {status === "hidden" && (
-                  <p className="lm-card__sub">下架需运营复核才能重新上架；可续编内容或删除。</p>
+                  <p className="lm-card__sub">下架后需运营复核才能重新上架。</p>
                 )}
                 <div className="lm-row">
                   {status === "hidden" && (

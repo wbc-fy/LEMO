@@ -116,8 +116,8 @@ export default function MessagesLoader() {
         icon={<IconMail size={40} strokeWidth={1.5} />}
         text={
           isRemote
-            ? "还没有私信——去玩家主页点「私信」开启对话"
-            : "服务器不可达，暂时无法加载私信（离线演示不提供假对话）"
+            ? "还没有私信"
+            : "服务器暂不可达"
         }
       />
     );

@@ -98,7 +98,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
             {photoFull ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
           </div>
         </div>
-        {photoFull ? <p className="lm-gallery__hint">点击图片可查看原图（双击缩放）</p> : null}
+        {photoFull ? <p className="lm-gallery__hint">点图看原图</p> : null}
         <Lightbox
           open={open}
           images={photoFull ? [photoFull] : []}
@@ -168,7 +168,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
         </div>
       </div>
       <p className="lm-gallery__hint">
-        点击大图查看原图（双击缩放，第 {safeIdx + 1} / {list.length} 张，缩略图可切换）
+        点图看原图
       </p>
       <Lightbox
         open={open}

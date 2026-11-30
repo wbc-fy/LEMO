@@ -105,7 +105,7 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
                       </WaterfallFeed>
                     )}
                     <p className="lm-meta" style={{ textAlign: "center" }}>
-                      改件与小店由设计师自主维护 · 官方认证仅表示身份核验 <VerifyBadge />
+                      改件与小店由设计师维护 <VerifyBadge />
                     </p>
                   </div>
                 ),

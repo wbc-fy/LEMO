@@ -52,7 +52,7 @@ export default function MyReportsPage() {
       <TopBar title="举报记录" showBack backHref="/me" />
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
         <p className="lm-meta">
-          你提交的内容举报会进入平台核查流程；处理结果（待处理 / 已处置 / 未成立）会更新在下方列表中。
+          举报进入平台核查，处理结果会更新在下表。
         </p>
 
         {loggedOut ? (
