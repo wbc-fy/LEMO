@@ -15,7 +15,6 @@
  *   admin 运营后台（批次7，插在 feed-desktop 前）/ thread 详情页楼层化（批次9，
  *   同插 feed-desktop 前）/ messages 私信与拉黑（批次12，同插 feed-desktop 前）/
  *   lightbox 全屏原图查看器 + lm-mpp 多图选择器（批次13③④，同插 feed-desktop 前）/
- *   cabinet 展柜小红书化（2026-11-30，仅移动端，同插 feed-desktop 前）/
  *   feed-desktop 桌面覆盖。
  */
 @import "./components/buttons.css";
@@ -34,5 +33,4 @@
 @import "./components/thread-list.css";
 @import "./components/messages.css";
 @import "./components/lightbox.css";
-@import "./components/cabinet.css";
 @import "./components/feed-desktop.css";

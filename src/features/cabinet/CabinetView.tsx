@@ -21,7 +21,6 @@
  */
 import { useEffect } from "react";
 import { IconPlus } from "@/components/ui/Icons";
-import Tabs from "@/components/ui/Tabs";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
@@ -46,10 +45,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
   const { openAddNew } = data;
 
-  /* 底部「+」→「添加藏品」落地入口（own 模式，评审 P1）：
-     - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash（刷新/后退不再弹）；
+  /* 底部「+」→「添加藏品」落地入口（own 模式）：
+     - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash；
      - **已在展柜页**再点「+ → 添加藏品」：同路径 push 只改 hash，App Router 不一定派发
-       hashchange（实测抽屉打不开），故 BottomNav 对同页点击直发 CABINET_ADD_EVENT；
+       hashchange（评审实测抽屉打不开），故对同页点击直发 CABINET_ADD_EVENT；
+     - 加载期点击时正文尚未挂载、监听器不存在 → 请求先落 window 缓冲，挂载时补消费
+       （见 lib/cabinetAddIntent.ts）；
      - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
     if (mode !== "own") return;
@@ -58,14 +59,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
       openAddNew();
     };
-    /* 事件到达时正文已挂载：顺手清掉缓冲，避免「这次已响应、下次重挂载又补弹一次」 */
     const openFromEvent = () => {
-      consumeCabinetAddRequest();
+      consumeCabinetAddRequest(); // 本次已响应，清缓冲避免重挂载再补弹
       openAddNew();
     };
     openFromHash(); // 挂载即判（跨页落地）
-    /* 加载期点击缓冲（评审 P2）：正文挂载前没有监听器，事件会被丢掉 → 挂载时补消费 */
-    if (consumeCabinetAddRequest()) openAddNew();
+    if (consumeCabinetAddRequest()) openAddNew(); // 加载期点击的补偿
     window.addEventListener("hashchange", openFromHash);
     window.addEventListener(CABINET_ADD_EVENT, openFromEvent);
     return () => {
@@ -75,7 +74,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   }, [mode, openAddNew]);
 
   return (
-    <div className="lm-col lm-cab-view" style={{ gap: 16 }}>
+    <div className="lm-col" style={{ gap: 16 }}>
       {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
       {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
       <CabinetHeader
@@ -93,71 +92,45 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         }}
       />
 
-      {/* ---------- 分区切换 + 三个面板（评审 P2：复用 Radix Tabs） ----------
-          移动端把上面这行的 tab 当主切换（键盘 ←/→、Home/End、aria-controls/aria-labelledby
-          全部由 Radix 接线）；桌面由 CSS 隐藏 tab 行、仍用资料区统计行开关。
-          forceMount：三面板常驻挂载，切走不丢各自筛选/滚动状态（旧 display:none 语义不变）。 */}
-      <Tabs
-        tabs={[
-          { key: "physical", label: "实体收藏" },
-          { key: "virtual", label: "虚拟收藏" },
-          { key: "sets", label: "收藏集" },
-        ]}
-        activeKey={data.section}
-        onChange={(next) => {
-          if (next === data.section) return;
-          data.setSection(next);
-          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-        }}
-        className="lm-cab-tabs"
-        panels={{
-          physical: (
-            <div className="lm-cab-body">
-              <PhysicalSection
-                filteredModels={data.filteredModels}
-                modelsCount={data.models.length}
-                mode={mode}
-                statusFilter={data.statusFilter}
-                onStatusFilter={data.setStatusFilter}
-                query={data.query}
-                onQuery={data.setQuery}
-                sortKey={data.sortKey}
-                sortDir={data.sortDir}
-                onCycleSort={data.cycleSort}
-                layout={data.layout}
-                onChangeLayout={data.changeLayout}
-                gridClass={data.gridClass}
-                onOpenDetail={data.setDetailModel}
-                onOpenAdd={data.openAddNew}
-              />
-            </div>
-          ),
-          virtual: (
-            <div className="lm-cab-body">
-              <VirtualSection
-                virtual={data.virtual}
-                gridClass={data.gridClass}
-                layout={data.layout}
-                canEdit={mode === "own"}
-                onCoverChanged={data.onVirtualUpdated}
-              />
-            </div>
-          ),
-          sets: (
-            <div className="lm-cab-body">
-              <SetsSection
-                mode={mode}
-                sets={data.sets}
-                onOpenEditor={(set: CollectionSet | null) => {
-                  data.setEditingSet(set);
-                  data.setEditorOpen(true);
-                }}
-              />
-            </div>
-          ),
-        }}
-      />
+      {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+        <PhysicalSection
+          filteredModels={data.filteredModels}
+          modelsCount={data.models.length}
+          mode={mode}
+          statusFilter={data.statusFilter}
+          onStatusFilter={data.setStatusFilter}
+          query={data.query}
+          onQuery={data.setQuery}
+          sortKey={data.sortKey}
+          sortDir={data.sortDir}
+          onCycleSort={data.cycleSort}
+          layout={data.layout}
+          onChangeLayout={data.changeLayout}
+          gridClass={data.gridClass}
+          onOpenDetail={data.setDetailModel}
+          onOpenAdd={data.openAddNew}
+        />
+      </div>
+      <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
+        <VirtualSection
+          virtual={data.virtual}
+          gridClass={data.gridClass}
+          layout={data.layout}
+          canEdit={mode === "own"}
+          onCoverChanged={data.onVirtualUpdated}
+        />
+      </div>
+      <div style={{ display: data.section === "sets" ? "block" : "none" }}>
+        <SetsSection
+          mode={mode}
+          sets={data.sets}
+          onOpenEditor={(set: CollectionSet | null) => {
+            data.setEditingSet(set);
+            data.setEditorOpen(true);
+          }}
+        />
+      </div>
 
       {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
       {mode === "own" && data.section === "physical" ? (
