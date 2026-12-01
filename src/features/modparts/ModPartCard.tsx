@@ -3,6 +3,7 @@ import { VerifyBadge } from "@/components/ui/Badges";
 import Cover from "@/components/ui/Cover";
 import { modPartCoverPalette } from "@/lib/config";
 import type { CoverStyle, ModPart } from "@/lib/types";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
 
 /**
  * 改件卡（M0-b）——NoteCard 同款骨架（.lm-note 白嫖 ≥960 桌面覆盖层：
@@ -22,6 +23,7 @@ export function modPartCover(part: ModPart): CoverStyle {
 
 export default function ModPartCard({ part }: { part: ModPart }) {
   const photoCount = part.effectPhotos.length;
+  const playable = canPreviewModPart(part);
   return (
     <Link href={`/mod-parts/${part.id}`} className="lm-note lm-part-card" aria-label={`查看改件：${part.title}`}>
       <div className="lm-part-card__media">
@@ -40,7 +42,7 @@ export default function ModPartCard({ part }: { part: ModPart }) {
           {part.authorOfficial ? <VerifyBadge /> : null}
         </div>
         <div className="lm-part-card__meta">
-          <span className={`lm-part-card__format${part.glbKey ? " lm-part-card__format--model" : ""}`}>{part.glbKey ? "含模型" : "图文展示"}</span>
+          <span className={`lm-part-card__format${playable ? " lm-part-card__format--model" : ""}`}>{playable ? "3D 体验" : part.glbKey ? "图文预览" : "图文展示"}</span>
           {part.category ? <span className="lm-meta lm-ellipsis-1">{part.category}</span> : null}
         </div>
       </div>

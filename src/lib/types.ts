@@ -156,6 +156,8 @@ export interface ModPart {
   intro?: string;
   /** 改件门类（11-03 王睿令：与型号共用品类轴 高达/机甲、机娘…原创；空=未标，只进「全部」） */
   category?: string;
+  /** 未设置时沿用作者店铺。空数组隐藏本作品店铺。 */
+  shopIds?: string[];
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
@@ -353,6 +355,7 @@ export interface AdSlot {
 export type NotificationKind = "like" | "favorite" | "follow" | "comment" | "system";
 
 export interface AppNotification {
+  created?: string;
   id: string;
   kind: NotificationKind;
   /** 触发消息的用户（系统消息可为空） */

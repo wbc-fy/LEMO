@@ -9,11 +9,13 @@ import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartAction
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import ModPartViewer from "@/features/modparts/ModPartViewer";
 import ShareWorkButton from "@/features/modparts/ShareWorkButton";
+import FavoritePartButton from "@/features/modparts/FavoritePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { getModPartPublic, getKits, listShopsByOwner } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
 
 const loadPart = cache(getModPartPublic);
 
@@ -34,12 +36,13 @@ export default async function ModPartDetailPage({ params }: Props) {
 
   const [kits, shops, instances] = await Promise.all([
     part.fitText ? [] : getKits(),
-    listShopsByOwner(part.authorId).then((items) => items.filter((shop) => shop.status !== "disabled")),
+    listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
+      shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id)))),
     getModPartInstances(part.id),
   ]);
   const fitTags = (part.fitText ? part.fitText.split(/[,，、;；]+/) : kits.filter((kit) => part.kitIds.includes(kit.id)).map((kit) => kit.name))
     .map((tag) => tag.trim()).filter(Boolean).slice(0, 6);
-  const hasModel = Boolean(part.glbKey);
+  const hasModel = canPreviewModPart(part);
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
   const author = (
     <span className="lm-work-bar__author">
@@ -58,13 +61,14 @@ export default async function ModPartDetailPage({ params }: Props) {
 
   return (
     <>
-      <TopBar title={author} showBack backHref="/mod-parts" className="lm-work-bar">
-        {part.authorHandle ? <FollowButton profileUserId={part.authorId} compact /> : null}
-        <ShareWorkButton title={part.title} />
-      </TopBar>
+      <TopBar title="作品详情" showBack backHref="/mod-parts" className="lm-work-bar" />
       <article className="lm-page lm-work">
+        <div className="lm-work__author-line">
+          {author}
+          {part.authorHandle ? <FollowButton profileUserId={part.authorId} compact /> : null}
+        </div>
         <section className="lm-work__gallery" aria-label="作品图片">
-          <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
+          <ModPartPhotos key={part.id} partId={part.id} photos={part.effectPhotos} cover={modPartCover(part)} />
           {!part.effectPhotos.length ? <p className="lm-meta">设计师尚未添加效果图</p> : null}
         </section>
         <div className="lm-work__summary lm-col lm-col--loose">
@@ -111,6 +115,13 @@ export default async function ModPartDetailPage({ params }: Props) {
           </div>
         ) : null}
       </article>
+      <div className="lm-v31-work-actions">
+        <div className="lm-v31-work-actions__inner">
+          <FavoritePartButton partId={part.id} />
+          <ShareWorkButton title={part.title} labeled />
+          {shops.length ? <a href="#design-shops" className="lm-btn lm-btn--primary">设计师店铺</a> : null}
+        </div>
+      </div>
     </>
   );
 }

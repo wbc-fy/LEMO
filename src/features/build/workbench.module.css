@@ -84,6 +84,16 @@
 .viewportHud > * {
   pointer-events: auto;
 }
+.viewportHud > span { align-self: flex-start; }
+.viewportActions {
+  display: flex;
+  gap: var(--lemo-space-2);
+  align-items: center;
+}
+.viewportActions > button {
+  min-height: var(--lemo-touch-min);
+}
+.viewportActions > button::before { content: none; }
 
 /* ---------- 零件块（空壳 Demo：以定位色块模拟装配状态） ---------- */
 .part {
@@ -335,24 +345,37 @@
 .progressRow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   font-size: 12px;
   color: var(--lemo-text-secondary);
 }
+.progressRow > strong {
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+}
+.progressRow > span { flex: none; }
 /* 步骤时间轴：可拖动跳转，恢复前置步骤正确状态（§06.4 状态跳转） */
 .timeline {
-  flex: 1;
-  accent-color: var(--lemo-primary);
-  height: 28px; /* 保证触控高度 */
+  width: 100%;
+  height: var(--lemo-touch-min);
+  margin: 0;
+  accent-color: var(--lemo-v31-action);
 }
 .controlsRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
   /* 窄屏（390px）实测两组控件合计 444px > 366px 可用宽，速度档 1×/2×/4× 被推出视口
      点不到；允许换行后第二组落到下一行，宽屏不触发（各控件合计 < 容器宽）。 */
   flex-wrap: wrap;
+}
+.modeRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--lemo-space-2);
 }
 .ctlBtn {
   min-width: 44px;
@@ -372,12 +395,14 @@
   cursor: not-allowed;
 }
 .ctlBtnPrimary {
-  background: var(--lemo-primary);
-  color: #fff;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  font-size: 20px;
+  flex: 0 1 160px;
+  min-height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-v31-action);
+  color: var(--lemo-action-foreground);
+  font-size: var(--lemo-fs-body);
+  font-weight: 700;
+  gap: var(--lemo-space-2);
 }
 .ctlChip {
   /* 行内弹性 + 不换行：容纳"线性图标 + 文字"单行排布 */
@@ -414,7 +439,7 @@
 /* ---------- 底部抽屉 ---------- */
 .drawer {
   flex: none;
-  max-height: 42dvh;
+  max-height: min(30dvh, 240px);
   display: flex;
   flex-direction: column;
   background: var(--lemo-surface);
@@ -431,6 +456,10 @@
 .drawerTab {
   flex: 1;
   min-height: 44px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--lemo-space-1);
   border: none;
   background: transparent;
   font-size: 13px;
@@ -438,9 +467,9 @@
   cursor: pointer;
 }
 .drawerTabActive {
-  color: var(--lemo-primary);
+  color: var(--lemo-v31-text);
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--lemo-primary);
+  box-shadow: inset 0 -2px 0 var(--lemo-v31-action);
 }
 .drawerBody {
   flex: 1;
@@ -473,27 +502,52 @@
 }
 
 /* ---------- 完成庆祝浮层 ---------- */
-.completeOverlay {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
+.completeSummary {
+  flex: none;
+  max-height: min(26dvh, 220px);
+  overflow-y: auto;
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  padding-inline: var(--lemo-space-3);
+}
+.completeSummary > summary {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(247, 248, 250, 0.88);
-  backdrop-filter: blur(4px);
+  min-height: var(--lemo-touch-min);
+  gap: var(--lemo-space-2);
+  color: var(--lemo-success);
+  font-weight: 700;
+  cursor: pointer;
 }
 .completeCard {
-  width: min(88vw, 340px);
-  background: var(--lemo-surface);
-  border: 1px solid var(--lemo-border);
-  border-radius: 20px;
-  box-shadow: var(--lemo-shadow-soft);
-  padding: 24px;
+  padding-block: var(--lemo-space-2);
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.structure > summary { list-style-position: inside; }
+
+@media (max-width: 959.98px) {
+  .wrap {
+    background: var(--lemo-surface);
+    padding-bottom: var(--lemo-bottom-safe);
+  }
+  .topbar { height: var(--lemo-header-h); }
+  .viewport {
+    margin: var(--lemo-space-2) var(--lemo-space-3) 0;
+    border-radius: var(--lemo-v31-radius);
+    background: radial-gradient(circle at center, var(--lemo-surface), var(--lemo-v31-control));
+  }
+  .viewport::before { display: none; }
+  .viewportActions { flex-direction: column; align-items: flex-end; }
+  .controlBar {
+    border-top: 0;
+    gap: var(--lemo-space-1);
+    padding: var(--lemo-space-2) var(--lemo-space-3);
+  }
+  .drawer { box-shadow: none; border-radius: 0; }
+  .drawerBody { padding-bottom: var(--lemo-space-2); }
 }
 
 /* ---------- 桌面端：抽屉改为右侧分栏（≥1200px） ----------

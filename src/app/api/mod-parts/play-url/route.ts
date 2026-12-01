@@ -23,6 +23,7 @@ import { NextResponse } from "next/server";
 
 import { apiConfig } from "@/lib/config";
 import { resolveModGlbUrl } from "@/lib/modDelivery";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
 function pbBase(): string {
@@ -55,13 +56,16 @@ export async function GET(req: Request) {
   }
 
   const row = (await res.json().catch(() => null)) as {
-    glbKey?: string; processedKey?: string; authorId?: string; license?: string;
+    glbKey?: string; processedKey?: string; authorId?: string; license?: string; pieceCount?: number;
   } | null;
   const glbKey = row?.glbKey ?? "";
   const parts = glbKey.split("/");
   if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||
       parts[1] !== row.authorId || !/^[\w-]+\.(glb|stl)$/i.test(parts[2])) {
     return NextResponse.json({ ok: false, error: "没有可播放的上传文件" }, { status: 404 });
+  }
+  if (!canPreviewModPart(row)) {
+    return NextResponse.json({ ok: false, error: "文件尚未完成处理" }, { status: 404 });
   }
   const candidate = row.processedKey ?? "";
   const prefix = glbKey.replace(/\.glb$/i, ".processed.");

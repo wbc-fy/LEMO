@@ -41,6 +41,7 @@ interface ModelDetailSheetProps {
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
+  canShare?: boolean;
   onEdit?: (model: OwnedModel) => void;
   onDelete?: (model: OwnedModel) => void;
 }
@@ -49,6 +50,7 @@ export default function ModelDetailSheet({
   model,
   onClose,
   canEdit,
+  canShare,
   onEdit,
   onDelete,
 }: ModelDetailSheetProps) {
@@ -193,12 +195,12 @@ export default function ModelDetailSheet({
             <h3 style={{ fontSize: 18, fontWeight: 700 }}>{model.modelName}</h3>
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
               {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
-              {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
+              {canEdit && model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
               {canEdit && model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
             </div>
           </div>
-          {model.note ? <p className="lm-muted">{model.note}</p> : null}
-          {model.buildLog?.length ? (
+          {canEdit && model.note ? <p className="lm-muted">{model.note}</p> : null}
+          {canEdit && model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
               <span className="lm-field__label">制作日志</span>
               {model.buildLog.map((line, i) => (
@@ -211,7 +213,7 @@ export default function ModelDetailSheet({
           {/* 批次14：分享入口只在本件确属本人时出现（canEdit=own 模式）。
               放抽屉不放卡片：窄卡上常驻图标会挤掉藏品名，且"一个视图仅一个主动作"
               的纪律下分享属次要动作，走 soft 次要色 */}
-          {canEdit ? (
+          {canShare ? (
             <Button variant="soft" block icon={<IconShare size={15} />} loading={sharing} onClick={() => void onShare()}>
               分享这件展品 · 复制链接
             </Button>

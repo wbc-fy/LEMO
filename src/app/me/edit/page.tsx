@@ -18,15 +18,14 @@
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import Button from "@/components/ui/Button";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
-import CoverPicker from "@/features/cabinet/CoverPicker";
+import Cover from "@/components/ui/Cover";
 import { updateMyProfile, uploadUserAvatar } from "@/lib/api";
 import { genderOptions, uploadConfig } from "@/lib/config";
 import { PROFILE_DEFAULT, profileFormSchema, type ProfileFormValues } from "@/lib/formSchemas";
@@ -44,21 +43,45 @@ const AVATAR_PRESETS: CoverStyle[] = [
   { gradient: ["#0f766e", "#5eead4"], emoji: "🤖" },
 ];
 
+async function cropAvatar(file: File, x: number, y: number): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = Math.min(512, side);
+    const context = canvas.getContext("2d");
+    if (!context || !side) throw new Error("图片无法裁切");
+    context.drawImage(image, (image.naturalWidth - side) * x / 100, (image.naturalHeight - side) * y / 100,
+      side, side, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((output) =>
+      output ? resolve(output) : reject(new Error("头像裁切失败")), "image/webp", 0.9));
+    return new File([blob], blob.type === "image/png" ? "avatar.png" : "avatar.webp", { type: blob.type });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function ProfileEditPage() {
   const router = useRouter();
   const toast = useToast();
   const { user, loggedOut, ready, refresh } = useAuth();
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  /** 挂载时已存在的远程真图（后来改用预设时需显式 clearAvatar 防派生复活） */
-  const [hadRemoteAvatar, setHadRemoteAvatar] = useState(false);
+  const [originalAvatar, setOriginalAvatar] = useState<CoverStyle>();
+  const [crop, setCrop] = useState<[number, number]>([50, 50]);
+  const [changedPreset, setChangedPreset] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [uploadError, setUploadError] = useState(false);
+  const loadedUser = useRef("");
+  const submission = useRef(false);
+  const latestRead = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
   const {
-    register,
-    handleSubmit,
-    setValue,
-    watch,
-    reset,
-    formState: { errors },
+    register, handleSubmit, setValue, watch, reset,
+    formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
     defaultValues: PROFILE_DEFAULT,
@@ -66,28 +89,38 @@ export default function ProfileEditPage() {
 
   const coverIndex = watch("coverIndex");
   const customCoverDataUrl = watch("customCoverDataUrl");
-  const gender = watch("gender");
   const bio = watch("bio") ?? "";
+  const dirty = isDirty || changedPreset || Boolean(avatarFile);
 
-  /* 预填（authStore 快照就绪后）：预设索引按渐变起色匹配既有 avatarStyle；
-     真图轨以既有远程 url 预填 customCoverDataUrl（img src 直吃，发布页编辑态先例） */
   useEffect(() => {
-    if (!user) return;
-    const idx = AVATAR_PRESETS.findIndex((c) => c.gradient[0] === user.avatar?.gradient?.[0]);
-    const remoteUrl = user.avatar?.url ?? "";
-    setHadRemoteAvatar(Boolean(remoteUrl));
+    if (!user || user.id === loadedUser.current) return;
+    loadedUser.current = user.id;
+    latestRead.current++;
+    setReading(false);
+    setAvatarFile(null);
+    setChangedPreset(false);
+    setOriginalAvatar(user.avatar);
     reset({
       name: user.name ?? "",
       bio: user.bio ?? "",
       gender: user.gender ?? "保密",
       region: user.region ?? "",
-      coverIndex: idx >= 0 ? idx : 0,
-      customCoverDataUrl: remoteUrl || undefined,
+      coverIndex: Math.max(0, AVATAR_PRESETS.findIndex((item) => item.gradient[0] === user.avatar?.gradient?.[0])),
+      customCoverDataUrl: user.avatar?.url || undefined,
     });
   }, [user, reset]);
 
-  /** 选图：uploadConfig 前端先拦（省一次往返），FileReader dataURL 即时预览 + File 留存 */
-  const onPickPhoto = (file?: File | null) => {
+  useEffect(() => {
+    if (!dirty) return;
+    const confirmUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmUnload);
+    return () => window.removeEventListener("beforeunload", confirmUnload);
+  }, [dirty]);
+
+  const pickPhoto = (file?: File) => {
     if (!file) return;
     if (!uploadConfig.mimeTypes.includes(file.type)) {
       toast.show("只支持 JPG / PNG / GIF / WebP / AVIF 图片", "error");
@@ -97,167 +130,156 @@ export default function ProfileEditPage() {
       toast.show("图片超过 5MB，请压缩后再上传", "error");
       return;
     }
+    const token = ++latestRead.current;
     const reader = new FileReader();
+    setReading(true);
     reader.onload = () => {
-      setValue("customCoverDataUrl", String(reader.result ?? ""));
+      if (token !== latestRead.current) return;
+      setValue("customCoverDataUrl", String(reader.result ?? ""), { shouldDirty: true });
       setAvatarFile(file);
+      setCrop([50, 50]);
+      setUploadError(false);
+      setReading(false);
     };
-    reader.onerror = () => toast.show("图片读取失败，请重试或选择预设头像", "error");
+    reader.onerror = () => {
+      if (token !== latestRead.current) return;
+      setReading(false);
+      toast.show("图片读取失败，请重试或选择预设头像", "error");
+    };
     reader.readAsDataURL(file);
   };
 
+  const choosePreset = (index: number) => {
+    latestRead.current++;
+    setReading(false);
+    setChangedPreset(true);
+    setValue("coverIndex", index, { shouldDirty: true });
+    setValue("customCoverDataUrl", undefined, { shouldDirty: true });
+    setAvatarFile(null);
+    setUploadError(false);
+  };
+
   const onSubmit = handleSubmit(async (data) => {
-    if (busy) return;
+    if (submission.current || reading) return;
+    submission.current = true;
     setBusy(true);
+    setUploadError(false);
     try {
       const preset = AVATAR_PRESETS[data.coverIndex % AVATAR_PRESETS.length];
-      // 预设轨 且 原有远程真图 且 本次未选新图 → 显式清 avatar 文件字段
-      const clearAvatar = hadRemoteAvatar && !avatarFile && !data.customCoverDataUrl;
+      const { url: _url, photo: _photo, ...existingStyle } = originalAvatar ?? preset;
       await updateMyProfile({
         name: data.name,
         bio: data.bio,
         gender: data.gender,
         region: data.region,
-        avatarStyle: preset, // 真图轨也随行提交：图裂/删图后的兜底渐变
-        clearAvatar,
+        avatarStyle: changedPreset ? preset : existingStyle,
+        clearAvatar: Boolean(originalAvatar?.url) && changedPreset && !avatarFile && !data.customCoverDataUrl,
       });
-      /* B3 部分成功语义：文字已落库后头像失败 → 明确告知哪部分生效，留在本页可单重试头像 */
-      let avatarFailed = false;
       if (avatarFile) {
         try {
-          await uploadUserAvatar(avatarFile);
+          const next = crop[0] === 50 && crop[1] === 50 ? avatarFile : await cropAvatar(avatarFile, ...crop);
+          await uploadUserAvatar(next);
         } catch {
-          avatarFailed = true;
+          reset(data);
+          setUploadError(true);
+          toast.show("文字资料已保存，头像上传失败。可保留这张图片重试。", "error");
+          return;
         }
       }
-      if (avatarFailed) {
-        toast.show("文字资料已保存，但头像上传失败——可重选头像再保存一次", "error");
-      } else {
-        toast.show("资料已保存", "success");
-      }
-      await refresh(); // useAuth 重载兜底（API 层已 authRefresh，顶栏/「我」页即时反映）
-      if (!avatarFailed) router.push("/me");
+      reset(data);
+      setAvatarFile(null);
+      setChangedPreset(false);
+      toast.show("资料已保存", "success");
+      await refresh();
+      router.push("/me");
     } catch (err) {
-      // 敏感词 400 / 网络错误原样可见（ClientResponseError.message = 服务端中文消息）
       toast.show(err instanceof Error ? err.message : "保存失败，请稍后重试", "error");
     } finally {
+      submission.current = false;
       setBusy(false);
     }
   });
 
+  const formReady = Boolean(user && ready && !loggedOut);
+  const preview = {
+    ...(changedPreset ? AVATAR_PRESETS[coverIndex] : originalAvatar) ?? AVATAR_PRESETS[0],
+    url: customCoverDataUrl,
+    focus: crop,
+  };
+
   return (
     <>
-      <TopBar title="编辑资料" showBack backHref="/me" />
-      <div className="lm-page lm-task lm-col lm-col--loose">
-        {loggedOut ? (
-          <LoginPrompt title="登录后编辑资料" />
-        ) : !ready ? (
-          <SkeletonRows count={4} />
-        ) : !user ? (
-          <ErrorBox desc="个人资料加载失败" onRetry={() => void refresh()} />
-        ) : (
-          <form className="lm-col" style={{ gap: 16 }} onSubmit={onSubmit} noValidate>
-            {/* 头像双轨：真图上传 / 预设渐变+emoji（CoverPicker 复用） */}
-            <CoverPicker
-              coverIndex={coverIndex}
-              customCoverDataUrl={customCoverDataUrl}
-              presets={AVATAR_PRESETS}
-              label="头像（上传照片或选择预设）"
-              onSelectPreset={(i) => setValue("coverIndex", i)}
-              onPickPhoto={onPickPhoto}
-              onClearCustom={() => {
-                setValue("customCoverDataUrl", undefined);
-                setAvatarFile(null);
-              }}
-            />
+      <TopBar title="编辑资料" showBack backHref="/me" beforeBack={() => !busy && (!dirty || window.confirm("资料尚未保存，确定离开？"))}>
+        {formReady ? (
+          <button id="pf-save" type="submit" form="lm-profile-edit" className="lm-v31-text-action lm-v31-save"
+            disabled={busy || reading}>{busy ? "保存中…" : "保存"}</button>
+        ) : null}
+      </TopBar>
+      <div className="lm-page lm-task lm-v31-account-list">
+        {loggedOut ? <LoginPrompt title="登录后编辑资料" /> : !ready ? <SkeletonRows count={4} />
+          : !user ? <ErrorBox desc="个人资料加载失败" onRetry={() => void refresh()} /> : (
+            <form id="lm-profile-edit" onSubmit={onSubmit} noValidate>
+              <fieldset className="lm-v31-profile-form" disabled={busy}>
+                <div className="lm-v31-profile-form__avatar">
+                  <span className="lm-v31-profile-avatar"><Cover cover={preview} ratio="1-1" artSize={38} /></span>
+                  <button type="button" className="lm-v31-text-action" onClick={() => input.current?.click()}>更换头像</button>
+                  <input ref={input} type="file" accept="image/*" className="lm-sr-only" tabIndex={-1} aria-label="选择头像图片"
+                    onChange={(event) => { pickPhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
+                  <details className="lm-v31-preset">
+                    <summary>选择预设头像</summary>
+                    <div className="lm-v31-preset__grid">
+                      {AVATAR_PRESETS.map((preset, index) => (
+                        <button type="button" key={preset.emoji} aria-label={`选择预设头像 ${index + 1}`}
+                          aria-pressed={!customCoverDataUrl && coverIndex === index} onClick={() => choosePreset(index)}>
+                          <Cover cover={preset} ratio="1-1" artSize={22} />
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                  {avatarFile && avatarFile.type !== "image/gif" ? (
+                    <details className="lm-v31-preset">
+                      <summary>调整头像裁切</summary>
+                      <label>横向 <input type="range" min={0} max={100} value={crop[0]} onChange={(event) => setCrop([Number(event.target.value), crop[1]])} /></label>
+                      <label>纵向 <input type="range" min={0} max={100} value={crop[1]} onChange={(event) => setCrop([crop[0], Number(event.target.value)])} /></label>
+                    </details>
+                  ) : null}
+                  {uploadError ? <p role="alert" className="lm-field__error">文字资料已保存，头像上传失败。再次保存可重试选中的图片。</p> : null}
+                </div>
 
-            {/* 昵称 */}
-            <div className="lm-col" style={{ gap: 4 }}>
-              <label className="lm-field__label" htmlFor="pf-name">
-                昵称
-              </label>
-              <input
-                id="pf-name"
-                className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
-                placeholder="1-30 字"
-                maxLength={30}
-                aria-invalid={Boolean(errors.name)}
-                {...register("name")}
-              />
-              {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
-            </div>
-
-            {/* LEMO号只读行（D4：handle 永久稳定不可改，注册后锁定） */}
-            <div className="lm-col" style={{ gap: 4 }}>
-              <span className="lm-field__label">LEMO号</span>
-              <span className="lm-meta">
-                {user.handle || "（未设置）"} · 永久句柄不可修改，你的主页链接与 @提及都依赖它
-              </span>
-            </div>
-
-            {/* 签名 */}
-            <div className="lm-col" style={{ gap: 4 }}>
-              <label className="lm-field__label" htmlFor="pf-bio">
-                签名
-              </label>
-              <textarea
-                id="pf-bio"
-                className={`lm-textarea ${errors.bio ? "lm-input--error" : ""}`}
-                rows={3}
-                maxLength={100}
-                placeholder="简介（选填）"
-                aria-invalid={Boolean(errors.bio)}
-                {...register("bio")}
-              />
-              <div className="lm-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                {errors.bio ? <span className="lm-field__error">{errors.bio.message}</span> : <span />}
-                <span className="lm-meta">{bio.length}/100</span>
-              </div>
-            </div>
-
-            {/* 性别三选（config.genderOptions，UI 不硬编码枚举——§四 站6） */}
-            <div className="lm-col" style={{ gap: 4 }}>
-              <span className="lm-field__label" id="pf-gender-label">
-                性别
-              </span>
-              <div className="lm-row" style={{ gap: 8 }} role="radiogroup" aria-labelledby="pf-gender-label">
-                {genderOptions.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    role="radio"
-                    aria-checked={gender === g}
-                    className={`lm-btn lm-btn--sm ${gender === g ? "lm-btn--primary" : "lm-btn--secondary"}`}
-                    onClick={() => setValue("gender", g)}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 地区 */}
-            <div className="lm-col" style={{ gap: 4 }}>
-              <label className="lm-field__label" htmlFor="pf-region">
-                地区
-              </label>
-              <input
-                id="pf-region"
-                className={`lm-input ${errors.region ? "lm-input--error" : ""}`}
-                placeholder="如：北京（选填）"
-                maxLength={30}
-                aria-invalid={Boolean(errors.region)}
-                {...register("region")}
-              />
-              {errors.region ? <span className="lm-field__error">{errors.region.message}</span> : null}
-            </div>
-
-            {/* id 供 CDP 精确定位（页面存在 TopNav 搜索框的 type=submit 按钮，全局选择器会误抓） */}
-            <Button id="pf-save" type="submit" variant="primary" block disabled={busy}>
-              {busy ? "保存中…" : "保存"}
-            </Button>
-          </form>
-        )}
+                <div className="lm-field">
+                  <label className="lm-field__label" htmlFor="pf-name">昵称</label>
+                  <input id="pf-name" className="lm-input" maxLength={30} aria-invalid={Boolean(errors.name)} {...register("name")} />
+                  {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
+                </div>
+                <div className="lm-field">
+                  <label className="lm-field__label" htmlFor="pf-handle">LEMO 号</label>
+                  <input id="pf-handle" className="lm-input" value={user.handle} readOnly aria-describedby="pf-handle-hint" />
+                  <span id="pf-handle-hint" className="lm-sr-only">LEMO 号用于主页链接与提及，注册后不可修改。</span>
+                </div>
+                <div className="lm-field">
+                  <label className="lm-field__label" htmlFor="pf-bio">个人简介</label>
+                  <textarea id="pf-bio" className="lm-textarea" rows={3} maxLength={100} placeholder="选填"
+                    aria-invalid={Boolean(errors.bio)} {...register("bio")} />
+                  <div className="lm-row--between"><span className="lm-field__error">{errors.bio?.message}</span><span className="lm-meta">{bio.length}/100</span></div>
+                </div>
+                <div className="lm-v31-profile-form__options">
+                  <div className="lm-v31-profile-option">
+                    <label htmlFor="pf-region">地区<span className="lm-meta">选填</span></label>
+                    <input id="pf-region" className="lm-input" placeholder="未设置" maxLength={30}
+                      aria-invalid={Boolean(errors.region)} {...register("region")} />
+                    {errors.region ? <span className="lm-field__error">{errors.region.message}</span> : null}
+                  </div>
+                  <div className="lm-v31-profile-option">
+                    <label htmlFor="pf-gender">性别<span className="lm-meta">可设为保密</span></label>
+                    <select id="pf-gender" className="lm-input" {...register("gender")}>
+                      {genderOptions.map((gender) => <option key={gender} value={gender}>{gender}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <p className="lm-v31-notice">资料保存以服务器确认结果为准。</p>
+              </fieldset>
+            </form>
+          )}
       </div>
     </>
   );

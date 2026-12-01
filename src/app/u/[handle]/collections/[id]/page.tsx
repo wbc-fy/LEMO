@@ -8,12 +8,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import Cover from "@/components/ui/Cover";
+import ProfileShare from "@/features/profile/ProfileShare";
 import { IconLock } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import CollectionBlocks from "@/features/cabinet/CollectionBlocks";
 import { getCollectionSet, getOwnedModels, getUserByHandle } from "@/lib/api";
 import type { OwnedModel } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
 
 interface Props {
   params: Promise<{ handle: string; id: string }>;
@@ -22,7 +22,7 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, id } = await params;
   const set = await getCollectionSet(handle, id);
-  return { title: set?.title ?? "收藏集" };
+  return { title: set?.isPublic ? set.title : "收藏集" };
 }
 
 export default async function CollectionPage({ params }: Props) {
@@ -33,14 +33,21 @@ export default async function CollectionPage({ params }: Props) {
   if (!set) notFound();
 
   /* 藏品查找表：收藏集"引用"藏品而非重复数据（底层唯一） */
-  const models = await getOwnedModels(user.id);
+  const models = set.isPublic ? await getOwnedModels(user.id) : [];
   const modelsById: Record<string, OwnedModel | undefined> = {};
-  for (const m of models) modelsById[m.id] = m;
+  for (const { id, ownerId, modelName, brand, status, cover, addedAt } of models) {
+    modelsById[id] = { id, ownerId, modelName, brand, status, cover, addedAt, boxes: 1 };
+  }
+  const itemCount = new Set(set.blocks.flatMap((block) =>
+    (block.modelIds ?? []).filter((id) => modelsById[id]),
+  )).size;
 
   return (
     <>
-      <TopBar title={set.title} showBack backHref={`/u/${handle}`} />
-      <div className="lm-page lm-col" style={{ gap: 16 }}>
+      <TopBar title="收藏集" showBack backHref={`/u/${handle}/cabinet`}>
+        {set.isPublic ? <ProfileShare label="分享收藏集" /> : null}
+      </TopBar>
+      <div className="lm-page lm-v31-detail">
         {!set.isPublic ? (
           /* 未公开状态：仅提示，不泄露内容 */
           <EmptyState icon={<IconLock size={40} strokeWidth={1.5} />} text="这个收藏集尚未公开，仅作者可见" />
@@ -48,14 +55,18 @@ export default async function CollectionPage({ params }: Props) {
           <>
             <Cover cover={set.cover} ratio="16-9" artSize={52} rounded />
             <header className="lm-col" style={{ gap: 4 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800 }}>{set.title}</h1>
+              <h1 className="lm-title">{set.title}</h1>
+              <Link className="lm-v31-profile-person lm-v31-collection-author" href={`/u/${handle}/cabinet`}>
+                <span className="lm-v31-profile-avatar"><Cover cover={user.avatar} ratio="1-1" artSize={22} /></span>
+                <span className="lm-v31-profile-person__text">
+                  <b>{user.name}</b>
+                  <span className="lm-meta">{itemCount} 件藏品 · 公开收藏集</span>
+                </span>
+              </Link>
               {set.subtitle ? <p className="lm-muted">{set.subtitle}</p> : null}
-              <p className="lm-meta">
-                作者 <Link href={`/u/${handle}`} style={{ color: "var(--lemo-primary)" }}>{user.name}</Link>
-                 · 更新于 {timeAgo(set.updatedAt)}
-              </p>
             </header>
-            <CollectionBlocks blocks={set.blocks} modelsById={modelsById} />
+            <CollectionBlocks blocks={set.blocks} modelsById={modelsById} ownerHandle={handle}
+              publicExhibitIds={models.filter((model) => model.baseUpdated).map((model) => model.id)} />
           </>
         )}
       </div>

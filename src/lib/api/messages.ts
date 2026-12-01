@@ -50,9 +50,12 @@ import type { Row } from "./core";
  *   红点精确数以 getUnreadCount 为权威道；卡片徽标是近似值。
  * 离线/未登录/查询失败 → 空 items（remote 标记区分「诚实空态」与「未接通」）。
  */
-export async function getConversations(opts?: { page?: number }): Promise<ConversationsPage> {
+export async function getConversations(opts?: { page?: number; strict?: boolean }): Promise<ConversationsPage> {
   const page = Math.max(1, opts?.page ?? 1);
-  if (!(await remoteBoot())) return { items: [], page, hasMore: false, remote: false };
+  if (!(await remoteBoot())) {
+    if (opts?.strict) throw new Error("暂时无法连接消息服务");
+    return { items: [], page, hasMore: false, remote: false };
+  }
   const me = sessionUserId();
   if (!me) return { items: [], page, hasMore: false, remote: false };
   try {
@@ -60,7 +63,7 @@ export async function getConversations(opts?: { page?: number }): Promise<Conver
       `(senderId=${q(me)} && deletedForSender=false) || (recipientId=${q(me)} && deletedForRecipient=false)`;
     const res = await pb()
       .collection("private_messages")
-      .getList<Row>(page, 200, { filter, sort: "-created", requestKey: rk() });
+      .getList<Row>(page, 200, { filter, sort: "-created,-id", requestKey: rk() });
     const rows = parseRows(privateMessageRowSchema, res.items);
     const cards = new Map<string, ConversationCard>();
     for (const r of rows) {
@@ -94,7 +97,8 @@ export async function getConversations(opts?: { page?: number }): Promise<Conver
     // Map 插入序=对端最近消息序（流 -created），排序仅保险（ISO 字符串比较）
     items.sort((a, b) => (a.lastTime < b.lastTime ? 1 : -1));
     return { items, page, hasMore: page < res.totalPages, remote: true };
-  } catch {
+  } catch (error) {
+    if (opts?.strict) throw error;
     return { items: [], page, hasMore: false, remote: true }; // 查询失败=诚实空态（零 mock）
   }
 }
@@ -124,9 +128,12 @@ export function mergeConversationPages(
  * 可见性结构 filter：(我发 && 我未隐藏) || (我收 && 我未隐藏)——双方独立隐藏位
  * 各自生效（Q2 拍板）；双层括号纪律（含 || 必括号，1792528005 先例）。
  */
-export async function getMessages(peerId: string, opts?: { page?: number }): Promise<MessagesPage> {
+export async function getMessages(peerId: string, opts?: { page?: number; strict?: boolean }): Promise<MessagesPage> {
   const page = Math.max(1, opts?.page ?? 1);
-  if (!(await remoteBoot())) return { items: [], page, hasMore: false };
+  if (!(await remoteBoot())) {
+    if (opts?.strict) throw new Error("暂时无法连接消息服务");
+    return { items: [], page, hasMore: false };
+  }
   const me = sessionUserId();
   if (!me || !peerId) return { items: [], page, hasMore: false };
   try {
@@ -135,9 +142,10 @@ export async function getMessages(peerId: string, opts?: { page?: number }): Pro
       ` || (recipientId=${q(me)} && senderId=${q(peerId)} && deletedForRecipient=false))`;
     const res = await pb()
       .collection("private_messages")
-      .getList<Row>(page, 50, { filter, sort: "-created", requestKey: rk() });
+      .getList<Row>(page, 50, { filter, sort: "-created,-id", requestKey: rk() });
     return { items: parseRows(privateMessageRowSchema, res.items), page, hasMore: page < res.totalPages };
-  } catch {
+  } catch (error) {
+    if (opts?.strict) throw error;
     return { items: [], page, hasMore: false };
   }
 }
@@ -473,8 +481,11 @@ export async function unblockUser(blockedId: string): Promise<void> {
 }
 
 /** 我的黑名单列表（/me/blocks 消费）：-created 新在前 + 被拉黑者资料 in-filter 批查富化 */
-export async function getMyBlocks(): Promise<BlockEntry[]> {
-  if (!(await remoteBoot())) return [];
+export async function getMyBlocks(opts?: { strict?: boolean }): Promise<BlockEntry[]> {
+  if (!(await remoteBoot())) {
+    if (opts?.strict) throw new Error("暂时无法连接黑名单服务");
+    return [];
+  }
   const me = sessionUserId();
   if (!me) return [];
   try {
@@ -494,7 +505,8 @@ export async function getMyBlocks(): Promise<BlockEntry[]> {
       } catch { /* user=null → UI 回落 id 展示 */ }
     }
     return out;
-  } catch {
+  } catch (error) {
+    if (opts?.strict) throw error;
     return []; // 会话过期/网络异常：空列表兜底（getMyReports 同款）
   }
 }

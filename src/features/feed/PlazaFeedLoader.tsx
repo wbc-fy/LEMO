@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
 import HomeNoteGrid from "@/features/feed/HomeNoteGrid";
 import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api";
+import { featureFlags } from "@/lib/config";
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {
@@ -106,6 +108,8 @@ export default function PlazaFeedLoader({ initial, keyword, category, localPosts
         text={query
           ? "没有找到相关内容，换个关键词试试"
           : category ? `「${category}」下还没有精选笔记，可切回推荐查看其他内容` : "还没有推荐笔记"}
+        action={featureFlags.modPartsIndex && !query && !category
+          ? <Link href="/mod-parts" className="lm-btn lm-btn--secondary">浏览改件</Link> : undefined}
       />
     );
   }

@@ -9,9 +9,10 @@
  *   —— 搜索开关（点开才出输入框）/ 排序单 chip 四态循环 / 布局单 chip 两态互切。
  */
 import { useState } from "react";
+import Link from "next/link";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
-import { IconCabinet, IconGallery, IconGrid, IconRows, IconSearch } from "@/components/ui/Icons";
+import { IconCabinet, IconGallery, IconGrid, IconRows, IconSearch, IconPlus } from "@/components/ui/Icons";
 import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState } from "@/components/ui/States";
 import OwnedModelCard from "@/features/cabinet/OwnedModelCard";
@@ -23,7 +24,6 @@ import type {
   CabinetStatus,
   OwnedModel,
 } from "@/lib/types";
-import { formatCount } from "@/lib/utils";
 
 /** 布局切换按钮的图标映射（SVG 线性图标，替代文本符号） */
 const LAYOUT_ICONS: Record<string, typeof IconGrid> = {
@@ -35,6 +35,10 @@ interface PhysicalSectionProps {
   filteredModels: OwnedModel[];
   models: OwnedModel[];
   mode: "own" | "public";
+  manage?: boolean;
+  onToggleManage: () => void;
+  publicExhibitIds?: string[];
+  ownerHandle: string;
   statusFilter: CabinetStatus | "all";
   onStatusFilter: (key: CabinetStatus | "all") => void;
   /** 搜索词（名称/厂商/描述等关键词过滤，空态文案随其细分） */
@@ -55,6 +59,10 @@ export default function PhysicalSection({
   filteredModels,
   models,
   mode,
+  manage,
+  onToggleManage,
+  publicExhibitIds,
+  ownerHandle,
   statusFilter,
   onStatusFilter,
   query,
@@ -83,26 +91,27 @@ export default function PhysicalSection({
   const nextLayout = cabinetLayouts[(layoutIdx + 1) % cabinetLayouts.length];
   const LayoutIcon = LAYOUT_ICONS[layoutMeta.icon] ?? IconGrid;
   const dirText = sortDir === "asc" ? "升序" : "降序";
-  const statusCounts = new Map<CabinetStatus, number>();
-  for (const model of models) {
-    statusCounts.set(model.status, (statusCounts.get(model.status) ?? 0) + 1);
-  }
   const modelsCount = models.length;
+  const linked = new Set(publicExhibitIds);
   return (
     <div className="lm-col lm-v3-cabinet__physical">
+      <ChipRow
+        items={cabinetStatusFilters}
+        activeKey={statusFilter}
+        onChange={(key) => onStatusFilter(key as CabinetStatus | "all")}
+        ariaLabel="藏品状态筛选"
+      />
       <div className="lm-row--between lm-chip-toolbar lm-v3-cabinet__toolbar">
-        <ChipRow
-          items={cabinetStatusFilters.map(({ key, label }) => ({
-            key,
-            label: `${label} ${formatCount(key === "all" ? modelsCount : statusCounts.get(key) ?? 0)}`,
-          }))}
-          activeKey={statusFilter}
-          onChange={(k) => onStatusFilter(k as CabinetStatus | "all")}
-          ariaLabel="藏品状态筛选"
-        />
-        {/* 工具组（一行装完）：搜索开关 + 排序单 chip 四态循环 + 布局单 chip 两态互切。
-            原先排序 2 枚 + 布局 2 枚摊成两行，窄屏还会把上面的筛选行挤扁 */}
+        <h2 className="lm-section-title">{mode === "own" ? "我的收藏" : "实体收藏"}</h2>
+        {mode === "own" ? (
+          <button type="button" className="lm-v31-text-action" aria-pressed={manage} onClick={onToggleManage}>
+            {manage ? "管理模式" : "展示模式"} ⌄
+          </button>
+        ) : null}
+      </div>
+      {manage || mode === "public" ? (
         <div className="lm-row lm-v3-cabinet__tools" role="group" aria-label="搜索与视图">
+          {manage ? <button type="button" className="lm-icon-btn" onClick={onOpenAdd} aria-label="添加藏品"><IconPlus size={21} /></button> : null}
           <button
             type="button"
             className="lm-icon-btn"
@@ -131,14 +140,14 @@ export default function PhysicalSection({
             <LayoutIcon size={15} /> {layoutMeta.label}
           </button>
         </div>
-      </div>
-      {searchOpen ? (
+      ) : null}
+      {searchOpen && (manage || mode === "public" || query) ? (
         <SearchInput
           value={query}
           onChange={onQuery}
           placeholder="搜索藏品名称、厂商、描述…"
           ariaLabel="搜索藏品"
-          autoFocus
+          autoFocus={manage || mode === "public"}
         />
       ) : null}
       {/* ---- 空态：区分"展柜全空（给行动入口）"、"搜索无结果"与"筛选后为空（仅提示）" ---- */}
@@ -163,11 +172,17 @@ export default function PhysicalSection({
       ) : (
         /* ---- 藏品网格：两布局共用 gridClass，紧凑模式卡片降密度 ---- */
         <div className={`${gridClass} lm-v3-cabinet__models`}>
-          {filteredModels.map((m) => (
+          {filteredModels.map((m) => linked.has(m.id) ? (
+            <Link key={m.id} className="lm-v31-collection-item" aria-label={`查看藏品 ${m.modelName}`}
+              href={`/u/${encodeURIComponent(ownerHandle)}/collectibles/${encodeURIComponent(m.id)}`}>
+              <OwnedModelCard model={m} compact={layout === "compact"} />
+            </Link>
+          ) : (
             <OwnedModelCard
               key={m.id}
               model={m}
               compact={layout === "compact"}
+              showInventory={manage}
               onClick={() => onOpenDetail(m)}
             />
           ))}

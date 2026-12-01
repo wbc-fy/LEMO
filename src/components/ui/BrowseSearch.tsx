@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Button from "./Button";
@@ -10,7 +10,7 @@ import BackButton from "./BackButton";
 const HISTORY_KEY = "lemo.search-history.v1";
 
 export default function BrowseSearch({
-  action, query, placeholder, filters, history = false, inlineBack = false,
+  action, query, placeholder, filters, history = false, inlineBack = false, live = false,
 }: {
   action: string;
   query: string;
@@ -18,12 +18,38 @@ export default function BrowseSearch({
   filters?: Record<string, string>;
   history?: boolean;
   inlineBack?: boolean;
+  live?: boolean;
 }) {
   const router = useRouter();
   const [value, setValue] = useState(query);
   const [recent, setRecent] = useState<string[]>([]);
+  const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const authored = useRef<string | undefined>(undefined);
+  const [pending, startTransition] = useTransition();
   const filterQuery = new URLSearchParams(filters).toString();
+  const lastFilters = useRef(filterQuery);
 
+  useEffect(() => () => clearTimeout(debounce.current), []);
+  useEffect(() => {
+    if (lastFilters.current !== filterQuery) {
+      clearTimeout(debounce.current);
+      authored.current = undefined;
+      lastFilters.current = filterQuery;
+    }
+    if (authored.current === undefined || authored.current === query) {
+      setValue(query);
+      authored.current = undefined;
+    }
+  }, [filterQuery, query]);
+  useEffect(() => {
+    function restore() {
+      authored.current = undefined;
+      clearTimeout(debounce.current);
+      setValue(new URLSearchParams(window.location.search).get("q") ?? "");
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   useEffect(() => {
     if (!history) return;
     try {
@@ -44,18 +70,38 @@ export default function BrowseSearch({
     return params.size ? `${action}?${params}` : action;
   }
 
+  function navigate(term: string, explicit: boolean) {
+    clearTimeout(debounce.current);
+    if (term === query && !pending) {
+      authored.current = undefined;
+      return;
+    }
+    authored.current = term;
+    startTransition(() => {
+      if (explicit) router.push(href(term), { scroll: false });
+      else router.replace(href(term), { scroll: false });
+    });
+  }
+
   return (
     <>
-      <form className={`lm-browse__search${inlineBack ? " lm-browse__search--full" : ""}`} role="search" onSubmit={(event) => {
+      <form className={`lm-browse__search${inlineBack ? " lm-browse__search--full" : ""}`} role="search" aria-busy={pending || undefined} onSubmit={(event) => {
         event.preventDefault();
-        router.push(href(value.trim()));
+        navigate(value.trim(), true);
       }}>
         {inlineBack ? <BackButton compact /> : null}
         <SearchInput
           value={value}
-          onChange={setValue}
+          onChange={(term) => {
+            setValue(term);
+            if (live) {
+              clearTimeout(debounce.current);
+              authored.current = term.trim();
+              debounce.current = setTimeout(() => navigate(term.trim(), false), 300);
+            }
+          }}
           placeholder={placeholder}
-          onClear={() => { if (query) router.push(href("")); }}
+          onClear={() => navigate("", true)}
           maxLength={80}
         />
         <button type="submit" className="lm-browse__submit">搜索</button>
@@ -70,7 +116,12 @@ export default function BrowseSearch({
             }}>清除记录</Button>
           </div>
           <div className="lm-browse__categories">
-            {recent.map((word) => <Link key={word} href={href(word)} className="lm-chip">{word}</Link>)}
+            {recent.map((word) => (
+              <Link key={word} href={href(word)} className="lm-chip" onClick={() => {
+                clearTimeout(debounce.current);
+                authored.current = undefined;
+              }}>{word}</Link>
+            ))}
           </div>
         </section>
       ) : null}

@@ -3,7 +3,7 @@
 import { IconShare } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 
-export default function ShareWorkButton({ title }: { title: string }) {
+export default function ShareWorkButton({ title, labeled = false }: { title: string; labeled?: boolean }) {
   const { show } = useToast();
   async function share() {
     const url = window.location.href;
@@ -20,8 +20,9 @@ export default function ShareWorkButton({ title }: { title: string }) {
     }
   }
   return (
-    <button type="button" className="lm-icon-btn" aria-label="分享作品" onClick={() => void share()}>
+    <button type="button" className={labeled ? "lm-btn lm-btn--secondary" : "lm-icon-btn"} aria-label="分享作品" onClick={() => void share()}>
       <IconShare size={22} aria-hidden />
+      {labeled ? "分享" : null}
     </button>
   );
 }

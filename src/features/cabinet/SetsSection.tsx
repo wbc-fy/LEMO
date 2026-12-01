@@ -15,14 +15,15 @@ import type { CollectionSet } from "@/lib/types";
 interface SetsSectionProps {
   mode: "own" | "public";
   sets: CollectionSet[];
+  manage?: boolean;
   /** null = 新建收藏集；传 set = 编辑该收藏集 */
   onOpenEditor: (set: CollectionSet | null) => void;
 }
 
-export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionProps) {
+export default function SetsSection({ mode, sets, manage, onOpenEditor }: SetsSectionProps) {
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      {mode === "own" ? (
+      {mode === "own" && manage ? (
         <Button
           variant="soft"
           onClick={() => {
@@ -49,7 +50,7 @@ export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionPro
             <div key={s.id} style={{ position: "relative" }}>
               <CollectionSetCard set={s} />
               {/* own 模式：非公开草稿提供编辑入口 */}
-              {mode === "own" ? (
+              {mode === "own" && manage ? (
                 <button
                   type="button"
                   className="lm-btn lm-btn--secondary lm-btn--sm"

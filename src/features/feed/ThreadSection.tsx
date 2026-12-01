@@ -79,6 +79,8 @@ export default function ThreadSection({
   const { user, loggedOut } = useAuth();
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const [inputRequest, setInputRequest] = useState(0);
+  const [composerHeight, setComposerHeight] = useState<number | undefined>();
   const [onlyOp, setOnlyOp] = useState(false);
   const [tab, setTab] = useState<"comments" | "likes">("comments");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -464,7 +466,7 @@ export default function ThreadSection({
         ) : (
           <section id="lm-comments" className="lm-cmt" aria-label="评论">
             <div className="lm-cmt__head">
-              <h2 className="lm-cmt__count">共 {comments.length} 条评论</h2>
+              <h2 className="lm-cmt__count">评论 {comments.length}</h2>
               <div className="lm-cmt__tools">
                 <button
                   type="button"
@@ -575,7 +577,12 @@ export default function ThreadSection({
             ) : (
               <EmptyState
                 icon={<IconComment size={40} strokeWidth={1.5} />}
-                text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
+                text={onlyOp ? "楼主还没有回帖" : "还没有评论"}
+                action={onlyOp ? undefined : loggedOut ? (
+                  <Link className="lm-btn lm-btn--soft" href={`/login?next=${encodeURIComponent(`/posts/${postId}`)}`}>登录后评论</Link>
+                ) : (
+                  <button type="button" className="lm-btn lm-btn--soft" onClick={() => setInputRequest((n) => n + 1)}>写第一条评论</button>
+                )}
               />
             )}
           </section>
@@ -583,10 +590,12 @@ export default function ThreadSection({
       </section>
 
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
-      <div className="lm-thread__spacer" aria-hidden />
+      <div className="lm-thread__spacer" style={composerHeight ? { height: `calc(${composerHeight}px + var(--lemo-keyboard-inset) + var(--lemo-space-4))` } : undefined} aria-hidden />
 
       <QuickReplyBar
         loggedOut={loggedOut}
+        inputRequest={inputRequest}
+        onHeightChange={setComposerHeight}
         replyTarget={replyTarget}
         onClearTarget={() => setReplyTarget(null)}
         onSubmit={submitReply}

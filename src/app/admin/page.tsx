@@ -14,8 +14,8 @@ export const metadata = { title: "运营后台" };
 export default function AdminPage() {
   return (
     <>
-      <TopBar title="运营后台" showBack backHref="/me" />
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 960 }}>
+      <TopBar title="运营后台" showBack backHref="/me" centerTitle />
+      <div className="lm-page lm-col lm-v31-admin">
         <AdminLoader />
       </div>
     </>

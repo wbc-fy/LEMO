@@ -14,6 +14,7 @@ import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { mockKits, mockModParts, mockShops } from "../../mock";
 import { pb } from "../../pocketbase";
+import { canPreviewModPart, previewableModPartFilter } from "../../modPartAvailability";
 
 export interface ModPartCatalog {
   kits: Kit[];
@@ -29,7 +30,7 @@ const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
  *  collectionId/collectionName 必请求：PB 投影只回请求列+id，缺系统列会让
  *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,processedKey,effectPhotos,coverFocus,created";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {
@@ -53,7 +54,7 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
   const clauses = ['status="published"'];
   if (query.category) clauses.push(`category=${q(query.category)}`);
   if (query.authorId) clauses.push(`authorId=${q(query.authorId)}`);
-  if (query.media === "model") clauses.push('glbKey!=""');
+  if (query.media === "model") clauses.push(previewableModPartFilter);
   if (query.media === "photos") clauses.push('glbKey=""', "effectPhotos:length>0");
   if (query.partIds) {
     clauses.push(
@@ -112,6 +113,7 @@ function mapPartRow(
     kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
     fitText: p.fitText,
     coverFocus: p.coverFocus,
+    shopIds: p.shopSelection ? (p.shopSelection === "none" ? [] : [p.shopSelection]) : undefined,
     // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
     // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
     effectPhotos: derivePhotoList(raw, "effectPhotos"),
@@ -144,7 +146,7 @@ function kitIndex(linkRows: Row[]): Map<string, string[]> {
  * 离线回落 mock（本地演示垫底教义同旧目录）；生产查询失败给空页诚实展示。
  */
 export async function listModPartsPage(
-  opts: Pick<PartsFilterQuery, "keyword" | "category" | "authorId" | "media"> & {
+  opts: Pick<PartsFilterQuery, "keyword" | "category" | "authorId" | "media" | "partIds"> & {
     page?: number;
     perPage?: number;
     kitId?: string;
@@ -161,7 +163,8 @@ export async function listModPartsPage(
       if (category && p.category !== category) return false;
       if (authorId && p.authorId !== authorId) return false;
       if (kitId && !p.kitIds.includes(kitId)) return false;
-      if (media === "model" && !p.glbKey) return false;
+      if (opts.partIds && !opts.partIds.includes(p.id)) return false;
+      if (media === "model" && !canPreviewModPart(p)) return false;
       if (media === "photos" && (p.glbKey || !p.effectPhotos.length)) return false;
       if (!kw) return true;
       const k = kw.toLowerCase();
@@ -183,10 +186,11 @@ export async function listModPartsPage(
   }
   const empty: ModPartPage = { parts: [], totalItems: 0, totalPages: 0, page, perPage };
   try {
-    let partIds: string[] | undefined;
+    let partIds = opts.partIds;
     if (kitId) {
       const links = await listRows("mod_part_kits", `kitId=${q(kitId)}`);
-      partIds = [...new Set(links.map((l) => String(l.partId ?? "")).filter(Boolean))];
+      const linkedIds = new Set(links.map((l) => String(l.partId ?? "")).filter(Boolean));
+      partIds = partIds ? partIds.filter((id) => linkedIds.has(id)) : [...linkedIds];
     }
     let authorIds: string[] | undefined;
     if (kw) {

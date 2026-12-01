@@ -32,9 +32,11 @@
  * 同层布局，保留在本文件。
  */
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ErrorBox } from "@/components/ui/States";
+import { EmptyState } from "@/components/ui/States";
+import { IconTray } from "@/components/ui/Icons";
 import type { BuildModelDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import CompleteOverlay from "./CompleteOverlay";
@@ -110,10 +112,9 @@ export default function Workbench({ model }: WorkbenchProps) {
   if (unavailable) {
     return (
       <div className={styles.wrap} style={{ justifyContent: "center" }}>
-        <ErrorBox
-          title="模型包不可用"
-          desc={model?.sourceNote ?? "该型号的三维资料尚未完成核验，暂不开放工作台体验。"}
-          onRetry={() => router.push("/build")}
+        <EmptyState
+          text="该型号资料包暂不可用，暂时无法进入拼装。"
+          action={<Link href="/build" className="lm-btn lm-btn--primary">返回型号列表</Link>}
         />
       </div>
     );
@@ -141,28 +142,22 @@ export default function Workbench({ model }: WorkbenchProps) {
                 M5-B：byPart 下步骤话术带部位/总装上下文，序号用有效序列位置
                 （重排后原步骤编号会乱序，位置序号与时间轴/计数器保持一致） */}
             <span className="lm-badge lm-badge--neutral">
-              {selectedPart
-                ? `零件 ${selectedPart.code} · ${selectedPart.name}`
-                : viewMode === "overview"
-                  ? `全板件总览 · ${runners.length} 组板件 · ${parts.length} 件零件`
-                  : currentStep && stepIndex < total
-                    ? layout === "byPart"
-                      ? `步骤 ${stepIndex + 1}/${total} · ${
-                          inFinal
-                            ? "总装"
-                            : `部位「${runners.find((r) => r.id === activeRunnerId)?.name ?? "—"}」`
-                        } · ${currentStep.title}`
-                      : `步骤 ${currentStep.index}/${total} · ${currentStep.title}`
-                    : `已完成 ${total}/${total}`}
+              {!webglOk ? "2D 拼装视图" : viewMode === "overview" ? "全板件总览" : "拼装视图"}
             </span>
-            <button
+            <div className={styles.viewportActions}>
+              <button type="button" className={cn(styles.ctlChip, viewMode === "overview" && styles.ctlChipActive)}
+                onClick={toggleViewMode} aria-pressed={viewMode === "overview"} disabled={!webglOk} aria-label="全板件总览">
+                <IconTray size={16} strokeWidth={1.8} /> 总览
+              </button>
+              <button
               type="button"
               className={cn(styles.ctlChip, showGates && styles.ctlChipActive)}
               aria-pressed={showGates}
               onClick={toggleGates}
             >
-              ● 水口标记 {showGates ? "开" : "关"}
-            </button>
+                水口标记 {showGates ? "开" : "关"}
+              </button>
+            </div>
           </div>
 
           {/* ============ 视窗渲染层（M2） ============
@@ -185,10 +180,9 @@ export default function Workbench({ model }: WorkbenchProps) {
             />
           ) : null}
 
-          {/* ============ 完成庆祝浮层 ============
-              总览模式下让位（M5-A）：用户主动进入全板件总览时，浮层不得遮挡
-              平铺视口与零件点选；退出总览浮层自动回归（completed 态未变） */}
-          {completed && viewMode !== "overview" ? (
+        </div>
+
+          {completed ? (
             <CompleteOverlay
               modelName={model.name}
               mode={mode}
@@ -200,8 +194,6 @@ export default function Workbench({ model }: WorkbenchProps) {
               onResetProgress={resetProgress}
             />
           ) : null}
-        </div>
-
         {/* ============ 底部控制条：时间轴 + 播放控制 ============ */}
         <ControlBar
           stepIndex={stepIndex}
@@ -218,9 +210,6 @@ export default function Workbench({ model }: WorkbenchProps) {
           onSkip={skipToEnd}
           onCycleSpeed={cycleSpeed}
           onSwitchMode={switchMode}
-          overview={viewMode === "overview"}
-          overviewDisabled={!webglOk}
-          onToggleOverview={toggleViewMode}
         />
       </div>
 

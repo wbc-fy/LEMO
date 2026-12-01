@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
@@ -44,6 +44,8 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
   const [sort, setSort] = useState("lastReply");
   const [essenceOnly, setEssenceOnly] = useState(false);
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
+  const [restored, setRestored] = useState(false);
+  const scrollByPanel = useRef<Record<string, number>>({});
 
   const scrollToPanel = (key: string) => {
     if (window.scrollY === 0) return;
@@ -65,6 +67,12 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
       setKeyword(q);
       setLegacySearch(true);
     }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("lemo.home.channels") ?? "{}");
+      if (channels.some(({ key }) => key === saved.channel)) setActiveTab(saved.channel);
+      if (categoryItems.some(({ key }) => key === saved.category)) setCategory(saved.category);
+    } catch { /* 存储不可用时使用首页默认状态 */ }
+    setRestored(true);
     // 远程确认内容被删除后才隐藏相应本机副本。
     let active = true;
     void reconcileLocalPosts().then((stale) => {
@@ -72,6 +80,11 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    try { sessionStorage.setItem("lemo.home.channels", JSON.stringify({ channel: activeTab, category })); } catch { /* 状态仍在本页保存 */ }
+  }, [restored, activeTab, category]);
 
   const orgItems = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -88,8 +101,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
             tabs={channels}
             activeKey={activeTab}
             onChange={(key) => {
+              if (key === activeTab) return;
+              scrollByPanel.current[activeTab] = window.scrollY;
               setActiveTab(key);
-              scrollToPanel(key);
+              requestAnimationFrame(() => window.scrollTo(0, scrollByPanel.current[key] ?? 0));
             }}
           />
           {activeTab === "plaza" || activeTab === "forum" ? (

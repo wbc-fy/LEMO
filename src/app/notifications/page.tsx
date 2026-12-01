@@ -8,8 +8,9 @@
 import TopBar from "@/components/ui/TopBar";
 import MessageNavigation, { notificationGroups } from "@/features/messages/MessageNavigation";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
+import MarkNotificationsReadButton from "@/features/notifications/MarkNotificationsReadButton";
 
-export const metadata = { title: "消息" };
+export const metadata = { title: "消息通知" };
 
 export default async function NotificationsPage({
   searchParams,
@@ -21,8 +22,8 @@ export default async function NotificationsPage({
 
   return (
     <>
-      <TopBar title="消息" showBack />
-      <div className="lm-page lm-task lm-col lm-v3-messages">
+      <TopBar title="消息通知" showBack><MarkNotificationsReadButton /></TopBar>
+      <div className="lm-page lm-task lm-col lm-v3-messages lm-v31-notification-page">
         <MessageNavigation current="notifications" group={activeGroup?.id} />
         <section aria-labelledby="notification-list-title">
           <h1 id="notification-list-title" className="lm-v3-messages__title">{activeGroup?.label ?? "全部通知"}</h1>

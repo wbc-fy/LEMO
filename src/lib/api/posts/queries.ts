@@ -137,7 +137,7 @@ export async function getPostsPaged(
     // 分类走 matchCategory = categoryFilter 的同语义客户端等价）
     const all = await getPosts(board);
     const base = all.filter((p) => matchCategory(p, category) && (!essenceOnly || p.essence));
-    const items = sortPosts(filterByKeyword(base, keyword), sort);
+    const items = sortPosts(filterByKeyword(base, keyword, search), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
   const filters = [PUBLISHED, "isAd!=true"];
@@ -147,7 +147,7 @@ export async function getPostsPaged(
   const catFilter = categoryFilter(category);
   if (catFilter) filters.push(catFilter);
   const kw = keyword.trim();
-  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)}${search ? ` || excerpt~${q(kw)}` : ""})`);
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
@@ -164,13 +164,14 @@ export async function getPostsPaged(
 }
 
 /** 关键词过滤（回落路径用；与 HomeTabs 旧 matchKeyword 同维度：标题/作者/标签） */
-export function filterByKeyword(posts: Post[], keyword: string): Post[] {
+export function filterByKeyword(posts: Post[], keyword: string, includeExcerpt = false): Post[] {
   const kw = keyword.trim().toLowerCase();
   if (!kw) return posts;
   return posts.filter(
     (p) =>
       p.title?.toLowerCase().includes(kw) ||
       p.authorName?.toLowerCase().includes(kw) ||
+      (includeExcerpt && p.excerpt?.toLowerCase().includes(kw)) ||
       (p.tags ?? []).some((t) => t.toLowerCase().includes(kw))
   );
 }

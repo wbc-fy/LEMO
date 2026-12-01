@@ -35,6 +35,13 @@
   --lemo-v3-tint: #fff0f0;
   --lemo-v3-line: #eceae7;
   --lemo-v3-work-w: 1160px;
+  --lemo-v31-bg: #f6f6f4;
+  --lemo-v31-control: #f1f1ef;
+  --lemo-v31-action: #c93845;
+  --lemo-v31-text: #242424;
+  --lemo-v31-secondary: #696965;
+  --lemo-v31-radius: 16px;
+  --lemo-v31-input-size: 16px;
 
   /* ---------- 间距体系（规范 §03.2：4/8/12/16/24/32/40） ---------- */
   --lemo-space-1: 4px;

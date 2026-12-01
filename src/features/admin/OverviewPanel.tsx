@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
+import { IconFlag, IconMegaphone, IconSearch, IconShield, IconUsers } from "@/components/ui/Icons";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { getAdminStats, getPostTrend, type AdminStats, type TrendPoint } from "@/lib/api";
 import { errText } from "./shared";
@@ -25,7 +26,7 @@ const CARDS: { key: keyof AdminStats; label: string }[] = [
   { key: "pendingReports", label: "待处理举报" },
 ];
 
-export default function OverviewPanel() {
+export default function OverviewPanel({ onTask }: { onTask: (key: string) => void }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [trend, setTrend] = useState<TrendPoint[] | null>(null);
   const [error, setError] = useState("");
@@ -56,6 +57,29 @@ export default function OverviewPanel() {
 
   return (
     <div className="lm-col" style={{ gap: 16 }}>
+      <section className="lm-v31-admin-home" aria-label="待办事项">
+        <div className="lm-v31-admin-home__metrics">
+          {([
+            ["待处理举报", stats?.pendingReports],
+            ["待审稿件", stats?.pendingReview],
+            ["今日已处置", stats?.resolvedToday],
+          ] as const).map(([label, value]) => <div key={label}><b>{value ?? "—"}</b><span>{label}</span></div>)}
+        </div>
+        <h2 className="lm-section-title">待办事项</h2>
+        {([
+          ["reports", "举报审核", `${stats?.pendingReports ?? "—"} 条待处理`, IconFlag],
+          ["patrol", "内容巡查", "检查社区内容", IconSearch],
+          ["users", "用户管理", "账号、认证与封禁", IconUsers],
+          ["announcements", "公告管理", "管理官方公告", IconMegaphone],
+          ["words", "敏感词管理", "治理规则", IconShield],
+        ] as const).map(([key, title, subtitle, Icon]) => (
+          <button type="button" key={key} className="lm-list-item" onClick={() => onTask(key)}>
+            <span className="lm-list-item__icon" aria-hidden><Icon size={18} /></span>
+            <span className="lm-list-item__main"><strong>{title}</strong><span className="lm-meta">{subtitle}</span></span>
+            <span aria-hidden>›</span>
+          </button>
+        ))}
+      </section>
       <div className="lm-row lm-row--between" style={{ gap: 8 }}>
         <h2 className="lm-section-title" style={{ margin: 0 }}>全站概览</h2>
         <Button size="sm" variant="soft" loading={loading} onClick={() => void load()}>

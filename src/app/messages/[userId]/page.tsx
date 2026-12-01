@@ -21,17 +21,17 @@ export default async function MessageChatPage({ params }: Props) {
   const { userId } = await params;
   return (
     <>
-      <TopBar title="私信" showBack backHref="/messages" />
-      <div className="lm-page" style={{ maxWidth: 720 }}>
-        {featureFlags.privateMessages ? (
-          <ChatPane userId={userId} />
-        ) : (
+      {featureFlags.privateMessages ? <ChatPane key={userId} userId={userId} /> : (
+        <>
+          <TopBar title="私信" showBack backHref="/messages" />
+          <div className="lm-page lm-task">
           <EmptyState
             icon={<IconMail size={40} strokeWidth={1.5} />}
             text="私信功能暂未开放"
           />
-        )}
-      </div>
+          </div>
+        </>
+      )}
     </>
   );
 }

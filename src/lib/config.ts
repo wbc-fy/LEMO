@@ -61,10 +61,10 @@ export function isNavActive(path: string, href: string): boolean {
  *  详情页保留 TopBar 返回（风险 R7，CDP 移动+桌面双验证）；
  *  批次12："/messages/" 带斜杠=仅聊天子路由全屏（吸底输入栏让位），
  *  /messages 会话列表页保留 BottomNav——与 "/build/" 列表页保留同构） */
-export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/"] as const;
+export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/", "/mod-parts/", "/me/parts/"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
-export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/me/edit"] as const;
+export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/me/edit", "/me/parts", "/me/stats", "/notifications", "/me/favorites", "/me/likes"] as const;
 
 /** 判断某路径是否需要全屏（隐藏底部导航）；/build 列表页保留导航 */
 export function isFullscreenRoute(pathname: string): boolean {
@@ -116,9 +116,15 @@ export const postSorts = [
  *  只有 **`tags~'"机甲"'`（LIKE 模式里带上 JSON 的双引号）才是元素级精确匹配**。
  *  故新分类只需在此加一行，匹配语义由 api 层统一保证。 */
 export const postCategories = [
+  { key: "制作记录", label: "制作记录", tags: ["制作", "制作记录", "拼装日常"] },
+  { key: "改造", label: "改造", tags: ["改造", "模型改造"] },
+  { key: "涂装", label: "涂装", tags: ["涂装", "模型涂装"] },
   { key: "机娘", label: "机娘", tags: ["机娘", "机甲娘"] },
   { key: "机甲", label: "机甲", tags: ["机甲"] },
 ] as const;
+
+/** 新增改件品类的同时兼容存量作品的机体类型。 */
+export const modPartCategories = ["全部", "装甲", "头雕", "武器", "机娘", "支架", "高达/机甲", "手办/雕像", "军事", "汽车", "原创"] as const;
 
 /** 分类筛选的类型出口（组件 state 用；`""` = 全部/不分类，刻意不进 postCategories
  *  ——它不是一个分类，是"不筛"，混进去会让 publish 页与筛选行各写一份特例） */

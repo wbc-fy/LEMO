@@ -27,12 +27,14 @@ interface TopBarProps {
   children?: ReactNode;
   className?: string;
   centerTitle?: boolean;
+  beforeBack?: () => boolean;
 }
 
-export default function TopBar({ title, showBack = false, backHref, children, className, centerTitle = false }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, children, className, centerTitle = false, beforeBack }: TopBarProps) {
   const router = useRouter();
   const task = isFullscreenRoute(usePathname() ?? "/");
   const onBack = () => {
+    if (beforeBack?.() === false) return;
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       return;

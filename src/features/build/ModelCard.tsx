@@ -28,32 +28,24 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
   const progressPct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   return (
-    <div
-      style={{
-        position: "relative",
-        /* 网格行内等高：网格拉齐的是外层容器，卡片本体须填满（flex 纵向 + flex:1） */
-        display: "flex",
-        flexDirection: "column",
-        minWidth: 0,
-      }}
-    >
+    <div className="lm-v31-model">
       <Link
         href={`/build/${model.id}`}
-        className="lm-card"
-        style={{ flex: 1 }}
+        prefetch={false}
+        className="lm-card lm-v31-model__link"
         aria-label={`进入工作台：${model.name}`}
       >
-        <div style={{ position: "relative" }}>
-          <span className="lm-corner-badge">
+        <div className="lm-v31-model__photo">
+          <span className="lm-corner-badge lm-only-desktop">
             <IntegrityBadge integrity={model.integrity} />
           </span>
           <Cover cover={model.cover} ratio="4-5" artSize={44} />
         </div>
-        <div className="lm-card__body lm-col" style={{ gap: 4 }}>
+        <div className="lm-card__body lm-col lm-v31-model__body">
           <div className="lm-card__title lm-ellipsis-1" style={{ fontSize: 15 }}>{model.name}</div>
           {/* 排版行开关（build_models.layout CMS）：undefined=显示，显式 false 才隐藏 */}
           {model.layout?.showSeriesRow !== false ? (
-            <div className="lm-meta lm-ellipsis-1">
+            <div className="lm-meta lm-ellipsis-1 lm-only-desktop">
               {model.series} · {model.category} · 难度{" "}
               {/* 五星难度：自绘线性星（实心=已定级，轮廓=未定级），黑灰不抢色 */}
               <span
@@ -76,12 +68,16 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
             </div>
           ) : null}
           {model.layout?.showScaleRow !== false ? (
-            <div className="lm-meta">
+            <div className="lm-meta lm-only-desktop">
               {model.partsCount} 零件 · {model.stepsCount} 步骤
               {/* 预计时长：有验证数据才显示（规范 §05.2） */}
               {model.estQuickMinutes ? ` · 快速体验约 ${model.estQuickMinutes} 分钟` : ""}
             </div>
           ) : null}
+          <div className="lm-meta lm-only-mobile lm-v31-model__meta">
+            <IntegrityBadge integrity={model.integrity} />
+            {model.layout?.showScaleRow !== false && total > 0 ? <span>{total} 步</span> : null}
+          </div>
           {/* 上次进度：卡片底部进度条（与展柜卡片同款视觉），不再与「已验证」角标抢封面空间 */}
           {hasProgress ? (
             <div>
@@ -104,23 +100,9 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
       {onToggleFavorite ? (
         <button
           type="button"
-          className="lm-corner-badge lm-corner-badge--right"
+          className="lm-corner-badge lm-corner-badge--right lm-v31-model__favorite"
           aria-pressed={favorite}
           aria-label={favorite ? `取消收藏 ${model.name}` : `收藏 ${model.name}`}
-          style={{
-            zIndex: 2,
-            width: 28,
-            height: 28,
-            borderRadius: 999,
-            border: "none",
-            padding: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "var(--lemo-surface)",
-            boxShadow: "0 1px 4px rgba(0,0,0,0.12)",
-            cursor: "pointer",
-          }}
           onClick={onToggleFavorite}
         >
           <IconStar

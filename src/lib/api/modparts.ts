@@ -1,4 +1,5 @@
 /** 保留现有导入路径。各模块的维护边界见 docs/MODULES.md。 */
+export { isModPartFavorite, listFavoriteModParts, setModPartFavorite } from "./modparts/favorites";
 export {
   buildPartsFilter,
   listModPartsPage,
@@ -20,6 +21,7 @@ export {
   attachModPartPhotos,
   deleteModPart,
   listMyModParts,
+  listMyModPartsResult,
   setModPartStatus,
   getMyModPart,
   updateModPartFields,

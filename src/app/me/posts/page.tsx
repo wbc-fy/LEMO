@@ -1,142 +1,141 @@
 "use client";
 
-/**
- * 我的帖子（路由 /me/posts）
- * 当前登录身份发布的笔记列表 —— 远程按 authorId 查询（服务端真实数据，
- * 含照片派生回填）；mock 离线模式回落演示用户本地帖。
- * 渲染与「我的喜欢/收藏」（SavedPostList）同款瀑布流；卡片进详情页后，
- * 本人远程帖可走 PostManage 编辑/删除（既有门控，不在此页重复）。
- */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonRows } from "@/components/ui/States";
-import { IconFileText } from "@/components/ui/Icons";
+import Cover from "@/components/ui/Cover";
+import SearchInput from "@/components/ui/SearchInput";
+import Tabs from "@/components/ui/Tabs";
+import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { IconFileText, IconMore, IconPlus } from "@/components/ui/Icons";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
-import { deletePost, getPostsByAuthor, republishDraft } from "@/lib/api";
-import type { Post } from "@/lib/types";
+import { deletePost, getMyPostsByStatus, getPostsByAuthor, republishDraft } from "@/lib/api";
+import type { Post, PostStatus } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
-/** B3 收口：管理视图每行状态+更新时间+主操作；撤回/删除收进菜单；
- *  动作失败保留原显示（state 不动）+ toast，不静默改列表。 */
-const STATUS_META: Record<string, { label: string; tone: string }> = {
-  published: { label: "已发布", tone: "success" },
-  pending: { label: "待审核", tone: "warning" },
-  draft: { label: "草稿", tone: "neutral" },
-  removed: { label: "回收站", tone: "neutral" },
+const tabs = [
+  { key: "all", label: "全部" },
+  { key: "published", label: "已发布" },
+  { key: "pending", label: "待审核" },
+];
+
+const statusLabels: Record<PostStatus, string> = {
+  published: "已发布",
+  pending: "待审核",
+  draft: "草稿",
+  removed: "已下架",
 };
 
 export default function MyPostsPage() {
-  const { user, loggedOut, ready } = useAuth();
-  const [posts, setPosts] = useState<Post[] | null>(null);
-  const authorId = user?.id ?? null;
+  const { user, loggedOut, ready, isRemote } = useAuth();
+  const uid = user?.id;
   const toast = useToast();
+  const [tab, setTab] = useState("all");
+  const [query, setQuery] = useState("");
+  const [snapshot, setSnapshot] = useState<{ uid: string; posts: Post[] } | null>(null);
+  const [error, setError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [busy, setBusy] = useState("");
+  const acting = useRef(false);
+  const posts = snapshot?.uid === uid ? snapshot?.posts : undefined;
 
-  /* 动作失败保留原显示：state 不动 + toast（B3 判据「状态更新失败恢复原显示」） */
-  const remove = async (post: Post) => {
-    if (!window.confirm(`删除「${post.title || "无标题"}」？作者删除不可恢复（运营处置才进回收站）。`)) return;
-    try {
-      await deletePost(post.id);
-      setPosts((list) => list?.filter((x) => x.id !== post.id) ?? null);
-      toast.show("已删除", "success");
-    } catch (err) {
-      toast.show(err instanceof Error ? err.message : "删除失败，请稍后重试", "error");
-    }
-  };
-  const resubmit = async (post: Post) => {
-    try {
-      const r = await republishDraft(post.id);
-      if (!r.ok) throw new Error(r.error || "重新提交失败");
-      setPosts((list) => list?.map((x) => (x.id === post.id ? { ...x, status: "pending" as const } : x)) ?? null);
-      toast.show("已重新提交，等待审核", "success");
-    } catch (err) {
-      toast.show(err instanceof Error ? err.message : "重新提交失败，请稍后重试", "error");
-    }
-  };
-
-  /* 身份就绪后按 authorId 拉取；authStore 变化（登录/登出）触发 useAuth
-   * 重渲染 → authorId 变化 → 自动重取（与 SavedPostList 的 idsKey 同款约定） */
   useEffect(() => {
-    if (!authorId) {
-      setPosts(null);
-      return;
-    }
-    let alive = true;
-    getPostsByAuthor(authorId)
-      .then((list) => {
-        if (alive) setPosts(list);
-      })
-      .catch(() => {
-        if (alive) setPosts([]); // 拉取失败按空列表展示（EmptyState），不炸页面
+    if (!uid || loggedOut) return;
+    let active = true;
+    setError(false);
+    const drafts = isRemote ? [
+      getMyPostsByStatus("draft", { strict: true }),
+      getMyPostsByStatus("pending", { strict: true }),
+      getMyPostsByStatus("removed", { strict: true }),
+    ] : [];
+    void Promise.all([getPostsByAuthor(uid), ...drafts]).then((lists) => {
+      if (!active) return;
+      const all = [...new Map(lists.flat().map((post) => [post.id, post])).values()];
+      setSnapshot({ uid, posts: all.sort((a, b) => b.time.localeCompare(a.time)) });
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [uid, loggedOut, isRemote, reload]);
+
+  const act = async (post: Post, action: "delete" | "resubmit") => {
+    if (acting.current || !uid) return;
+    if (action === "delete" && !window.confirm(`删除「${post.title || "无标题"}」？删除后不可恢复。`)) return;
+    acting.current = true;
+    setBusy(post.id);
+    try {
+      if (action === "delete") await deletePost(post.id);
+      else {
+        const result = await republishDraft(post.id);
+        if (!result.ok) throw new Error(result.error || "重新提交失败");
+      }
+      setSnapshot((current) => current?.uid !== uid ? current : {
+        ...current,
+        posts: action === "delete" ? current.posts.filter((item) => item.id !== post.id)
+          : current.posts.map((item) => item.id === post.id ? { ...item, status: "pending" } : item),
       });
-    return () => {
-      alive = false;
-    };
-  }, [authorId]);
+      toast.show(action === "delete" ? "已删除" : "已提交，等待审核", "success");
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
+    } finally {
+      acting.current = false;
+      setBusy("");
+    }
+  };
+
+  const visible = posts?.filter((post) => {
+    const matchStatus = tab === "all" || (post.status ?? "published") === tab;
+    return matchStatus && post.title.toLowerCase().includes(query.trim().toLowerCase());
+  }) ?? [];
 
   return (
     <>
-      <TopBar title="我的帖子" showBack backHref="/me" />
-      <div className="lm-page" style={{ maxWidth: 960 }}>
-        {loggedOut ? (
-          <LoginPrompt title="登录后查看「我的帖子」" />
-        ) : !ready || !posts ? (
-          <SkeletonRows count={3} />
-        ) : posts.length === 0 ? (
-          <EmptyState
-            icon={<IconFileText size={40} strokeWidth={1.5} />}
-            text="还没有发布过笔记，点底部「发布」分享你的第一件作品吧"
-          />
-        ) : (
-          <div className="lm-panel">
-            {posts.map((post, i) => {
-              const st = post.status ?? "published";
-              const meta = STATUS_META[st] ?? STATUS_META.published;
-              const returned = st === "draft" && Boolean(post.modNote);
-              return (
-                <div key={post.id}>
-                  {i > 0 ? <div className="lm-panel__divider" /> : null}
-                  <div className="lm-list-item lm-col" style={{ gap: 6 }}>
-                    <span className="lm-row lm-row--between" style={{ gap: 8 }}>
-                      <Link href={`/posts/${post.id}`} className="lm-ellipsis-1" style={{ fontSize: 14, fontWeight: 600 }}>
-                        {post.title || "（无标题）"}
-                      </Link>
-                      <span className={`lm-badge lm-badge--${meta.tone}`}>{returned ? "被退回" : meta.label}</span>
-                    </span>
-                    <span className="lm-meta">
-                      更新 {timeAgo(post.lastReplyTime || post.time)}
-                      {returned ? ` · 退回原因：${post.modNote}` : ""}
-                    </span>
-                    <span className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                      {st === "draft" ? (
-                        <Link href={`/publish?edit=${post.id}`} className="lm-btn lm-btn--sm lm-btn--primary">继续编辑</Link>
-                      ) : st === "removed" ? (
-                        <span className="lm-meta">30 天内可在运营回收站恢复</span>
-                      ) : (
-                        <Link href={`/posts/${post.id}`} className="lm-btn lm-btn--sm lm-btn--soft">查看</Link>
-                      )}
-                      {returned ? (
-                        <Button size="sm" variant="secondary" onClick={() => void resubmit(post)}>重新提交审核</Button>
-                      ) : null}
-                      <details style={{ marginLeft: "auto" }}>
-                        <summary className="lm-btn lm-btn--sm lm-btn--soft" style={{ cursor: "pointer", listStyle: "none" }}>更多</summary>
-                        <span className="lm-col" style={{ gap: 6, padding: 8 }}>
-                          {st !== "removed" ? (
-                            <Link href={`/publish?edit=${post.id}`} className="lm-btn lm-btn--sm lm-btn--soft">编辑</Link>
-                          ) : null}
-                          <Button size="sm" variant="danger" onClick={() => void remove(post)}>删除</Button>
+      <TopBar title="我的笔记" showBack backHref="/me">
+        {ready && !loggedOut ? <Link href="/publish" className="lm-icon-btn" aria-label="发布笔记"><IconPlus size={21} /></Link> : null}
+      </TopBar>
+      <div className="lm-page lm-task lm-v31-account-list">
+        {loggedOut ? <LoginPrompt title="登录后查看「我的笔记」" /> : !ready ? <SkeletonRows count={3} />
+          : error ? <ErrorBox desc="笔记加载失败" onRetry={() => setReload((key) => key + 1)} />
+            : !posts ? <SkeletonRows count={3} /> : (
+              <>
+                <Tabs className="lm-v3-profile-tabs" tabs={tabs} activeKey={tab} onChange={setTab} panels={{ all: null, published: null, pending: null }} />
+                <SearchInput value={query} onChange={setQuery} placeholder="搜索我的笔记" ariaLabel="搜索我的笔记" />
+                {visible.length ? (
+                  <div className="lm-v31-rows">
+                    {visible.map((post) => {
+                      const status = post.status ?? "published";
+                      const returned = status === "draft" && Boolean(post.modNote);
+                      const target = status === "draft" ? `/publish?edit=${encodeURIComponent(post.id)}` : `/posts/${encodeURIComponent(post.id)}`;
+                      const body = <>
+                        <span className="lm-v31-row-cover"><Cover cover={post.covers[0]} ratio="1-1" artSize={26} /></span>
+                        <span className="lm-v31-row-details">
+                          <b>{post.title || "无标题"}</b>
+                          <span className="lm-meta">{returned ? "已退回" : statusLabels[status]} · {timeAgo(post.time)}</span>
+                          {returned ? <span className="lm-meta">{post.modNote}</span> : null}
                         </span>
-                      </details>
-                    </span>
+                      </>;
+                      return (
+                        <div className="lm-v31-row" key={post.id}>
+                          {status === "removed" ? <div className="lm-v31-row__lead">{body}</div> : <Link className="lm-v31-row__lead" href={target}>{body}</Link>}
+                          <details className="lm-v31-menu">
+                            <summary className="lm-icon-btn" aria-label={`${post.title}的更多操作`}><IconMore size={21} /></summary>
+                            <div className="lm-v31-menu__panel">
+                              {status !== "removed" ? <Link className="lm-btn lm-btn--soft" href={`/publish?edit=${encodeURIComponent(post.id)}`}>编辑</Link> : null}
+                              {returned ? <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void act(post, "resubmit")}>重新提交</Button> : null}
+                              <Button variant="danger" disabled={Boolean(busy)} onClick={() => void act(post, "delete")}>删除</Button>
+                            </div>
+                          </details>
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                ) : <EmptyState icon={<IconFileText size={40} />} text={posts.length ? "没有符合条件的笔记" : "还没有笔记"} />}
+                <div className="lm-v31-publish-action"><Link href="/publish" className="lm-btn lm-btn--primary lm-v31-pill">发布笔记</Link></div>
+              </>
+            )}
       </div>
     </>
   );

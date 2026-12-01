@@ -94,7 +94,7 @@ export async function POST(req: Request) {
   try {
     reservation = await fetch(`${pbBase()}/api/collections/upload_reservations/records`, {
       method: "POST", headers: { Authorization: authHeader, "Content-Type": "application/json" },
-      body: JSON.stringify({ ownerId: uid, bytes: parsed.data.size, ext: ext.slice(1) }),
+      body: JSON.stringify({ ownerId: uid, bytes: parsed.data.size, ext: ext.slice(1), targetPartId: parsed.data.partId }),
       signal: AbortSignal.timeout(5000),
     });
   } catch {
@@ -102,7 +102,10 @@ export async function POST(req: Request) {
   }
   if (!reservation.ok) {
     const rejected = reservation.status === 400;
-    return NextResponse.json({ ok: false, error: rejected ? "无法预留上传额度，请检查件数和容量" : "配额服务暂不可用" }, { status: rejected ? 400 : 503 });
+    const explanation = parsed.data.partId
+      ? "无法为该作品预留上传额度，请检查作品状态、已有文件和存储容量"
+      : "无法预留上传额度，请检查件数和容量";
+    return NextResponse.json({ ok: false, error: rejected ? explanation : "配额服务暂不可用" }, { status: rejected ? 400 : 503 });
   }
   const row = await reservation.json().catch(() => null);
   if (!row || typeof row.id !== "string" || !/^[a-zA-Z0-9]+$/.test(row.id)) {

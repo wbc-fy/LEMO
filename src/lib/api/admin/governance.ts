@@ -19,20 +19,22 @@ export async function listAllReports(status?: ReportStatus): Promise<ReportRecor
   return parseRows(reportSchema, rows);
 }
 
-/** 流转举报处置状态（pending → resolved/rejected）；update 规则 = ADMIN（P7a 实证）。
- *  B6：notes.handleNote 进内部审计表（钩子落痕），notes.resultNote 是举报者可见结论；
- *  冲突（已被另一管理员处理）钩子 400，调用侧 toast 文案+重拉。 */
+/** 状态与审计通过同一服务端事务提交。 */
 export async function setReportStatus(
   id: string,
   status: ReportStatus,
-  notes?: { handleNote?: string; resultNote?: string }
-): Promise<void> {
+  notes?: { handleNote?: string; resultNote?: string; removeTarget?: boolean }
+): Promise<{ targetState: string }> {
   await requireRemote();
-  await pb().collection("reports").update(
-    id,
-    { status, handleNote: notes?.handleNote ?? "", resultNote: notes?.resultNote ?? "" },
-    { requestKey: rk() }
-  );
+  try {
+    return await pb().send("/api/lemo/admin/resolve-report", {
+      method: "POST", body: { id, status, ...notes }, requestKey: rk(),
+    });
+  } catch (error) {
+    const explanation = (error as { response?: { error?: unknown } })?.response?.error;
+    if (typeof explanation === "string" && explanation) throw new Error(explanation, { cause: error });
+    throw error;
+  }
 }
 
 /** B6 内部审计痕（仅管理员可读：report_audit 规则 isAdmin）：filed + 处置行 */

@@ -21,7 +21,7 @@
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
  */
 import { Fragment, useEffect, useState } from "react";
-import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
+import { IconBurst, IconGrid, IconLock, IconPalette, IconPuzzle, IconStepBack, IconTools, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
@@ -31,10 +31,10 @@ import styles from "./workbench.module.css";
 
 /** 抽屉标签定义 */
 const DRAWER_TABS = [
-  { key: "runners", label: "板件清单" },
-  { key: "steps", label: "当前步骤" },
-  { key: "tools", label: "工具" },
-  { key: "structure", label: "结构视图" },
+  { key: "runners", label: "板件清单", short: "板件", Icon: IconGrid },
+  { key: "steps", label: "当前步骤", short: "步骤", Icon: IconPuzzle },
+  { key: "colors", label: "配色", short: "配色", Icon: IconPalette },
+  { key: "tools", label: "工具", short: "工具", Icon: IconTools },
 ] as const;
 type DrawerTab = (typeof DRAWER_TABS)[number]["key"];
 
@@ -252,6 +252,7 @@ function ToolsPanel({
   toggleExplode,
   onBackToStart,
   onResetProgress,
+  children,
 }: {
   showGates: boolean;
   toggleGates: () => void;
@@ -259,15 +260,8 @@ function ToolsPanel({
   toggleExplode: () => void;
   onBackToStart: () => void;
   onResetProgress: () => void;
+  children: React.ReactNode;
 }) {
-  const colorById = usePartColors((s) => s.colorById);
-  const schemes = usePartColors((s) => s.schemes);
-  const clearAll = usePartColors((s) => s.clearAll);
-  const saveScheme = usePartColors((s) => s.saveScheme);
-  const applyScheme = usePartColors((s) => s.applyScheme);
-  const deleteScheme = usePartColors((s) => s.deleteScheme);
-  const [schemeName, setSchemeName] = useState("");
-  const painted = Object.keys(colorById).length;
   return (
     <div className="lm-col" style={{ gap: 8 }}>
       <button type="button" className={styles.rowItem} onClick={toggleGates} aria-pressed={showGates}>
@@ -279,8 +273,29 @@ function ToolsPanel({
         </span>{" "}
         爆炸视图 <span className="lm-meta">{explode ? "开" : "关"}</span>
       </button>
-      {/* ---- 配色（2026-11-15 王睿令）：整模型一键恢复原色 + 命名改色方案存/套/删 ---- */}
-      <div className="lm-field__label" style={{ marginTop: 4 }}>配色</div>
+      {children}
+      <button type="button" className={styles.rowItem} onClick={onBackToStart}>
+        <IconStepBack size={14} strokeWidth={2} /> 回到起点
+      </button>
+      <button type="button" className={styles.rowItem} style={{ color: "var(--lemo-danger)" }} onClick={onResetProgress}>
+        <IconTrash size={16} /> 重置进度（需确认）
+      </button>
+    </div>
+  );
+}
+
+function ColorsPanel() {
+  const colorById = usePartColors((s) => s.colorById);
+  const schemes = usePartColors((s) => s.schemes);
+  const clearAll = usePartColors((s) => s.clearAll);
+  const saveScheme = usePartColors((s) => s.saveScheme);
+  const applyScheme = usePartColors((s) => s.applyScheme);
+  const deleteScheme = usePartColors((s) => s.deleteScheme);
+  const [schemeName, setSchemeName] = useState("");
+  const painted = Object.keys(colorById).length;
+  return (
+    <div className="lm-col">
+      <p className="lm-meta">在视窗选中零件后可改色。</p>
       <button
         type="button"
         className={styles.rowItem}
@@ -331,17 +346,6 @@ function ToolsPanel({
           </div>
         ))
       )}
-      <button type="button" className={styles.rowItem} onClick={onBackToStart}>
-        <IconStepBack size={14} strokeWidth={2} /> 回到起点
-      </button>
-      {/* 危险色 + 垃圾桶图标：重置会清空全部装配进度，视觉强度须与破坏性匹配 */}
-      <button type="button" className={styles.rowItem} style={{ color: "var(--lemo-danger)" }} onClick={onResetProgress}>
-        <IconTrash size={16} /> 重置进度（需确认）
-      </button>
-      {/* 面板尾注：向用户说明 3D 视窗的能力边界与资产替换路径（演示期文案） */}
-      <p className="lm-meta" style={{ padding: "4px 8px" }}>
-        拖动旋转、缩放查看；WebGL 不可用时回退 2D 色块。
-      </p>
     </div>
   );
 }
@@ -466,32 +470,19 @@ export default function WorkbenchDrawer({
     <div className={styles.drawer}>
       {/* ---- 面板切换 tab 栏（兼折叠开关：点选中项展开/收起） ---- */}
       <div className={styles.drawerTabs} role="tablist">
-        {DRAWER_TABS.map((t) => (
+        {DRAWER_TABS.map(({ key, label, short, Icon }) => (
           <button
-            key={t.key}
+            key={key}
             type="button"
             role="tab"
-            aria-selected={drawerTab === t.key}
-            aria-expanded={open && drawerTab === t.key}
-            className={cn(styles.drawerTab, drawerTab === t.key && styles.drawerTabActive)}
-            onClick={() => activateTab(t.key)}
+            aria-label={label}
+            aria-selected={drawerTab === key}
+            aria-expanded={open && drawerTab === key}
+            className={cn(styles.drawerTab, drawerTab === key && styles.drawerTabActive)}
+            onClick={() => activateTab(key)}
           >
-            {t.label}
-            {/* 选中项上的展开/收起方向标（▾ 旋转 -90° 即朝右＝当前收起） */}
-            {drawerTab === t.key ? (
-              <span
-                aria-hidden="true"
-                style={{
-                  display: "inline-block",
-                  marginLeft: 4,
-                  fontSize: 11,
-                  transition: "transform 0.2s ease",
-                  transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-                }}
-              >
-                ▾
-              </span>
-            ) : null}
+            <Icon size={18} strokeWidth={1.8} aria-hidden />
+            {short}
           </button>
         ))}
       </div>
@@ -520,6 +511,7 @@ export default function WorkbenchDrawer({
         {drawerTab === "steps" ? (
           <StepsPanel steps={steps} stepIndex={stepIndex} completed={completed} onGoStep={onGoStep} groupOf={groupOf} />
         ) : null}
+        {drawerTab === "colors" ? <ColorsPanel /> : null}
         {drawerTab === "tools" ? (
           <ToolsPanel
             showGates={showGates}
@@ -528,10 +520,12 @@ export default function WorkbenchDrawer({
             toggleExplode={toggleExplode}
             onBackToStart={() => onGoStep(0)}
             onResetProgress={onResetProgress}
-          />
-        ) : null}
-        {drawerTab === "structure" ? (
-          <StructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
+          >
+            <details className={styles.structure}>
+              <summary className={styles.rowItem}>结构视图</summary>
+              <StructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
+            </details>
+          </ToolsPanel>
         ) : null}
         </div>
       ) : null}

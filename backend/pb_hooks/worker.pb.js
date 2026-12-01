@@ -22,38 +22,59 @@ routerAdd("POST", "/api/lemo/job-retry", (e) => {
   try {
     const auth = e.auth;
     if (!auth) return e.json(401, { ok: false, error: "请先登录" });
-    if (!auth.isSuperuser()) {
-      let me;
-      try {
-        me = e.app.findRecordById("users", auth.id);
-      } catch (err) {
-        return e.json(401, { ok: false, error: "请先登录" });
-      }
-      if (!me.getBool("isAdmin")) return e.json(403, { ok: false, error: "需要管理员权限" });
-    }
+    if (!auth.isSuperuser() && auth.collection().name !== "users") return e.json(403, { ok: false, error: "需要站内用户身份" });
     const id = String((e.requestInfo().body || {}).jobId || "");
     if (!id) return e.json(400, { ok: false, error: "缺 jobId" });
-    let job;
-    try {
-      job = e.app.findRecordById("upload_jobs", id);
-    } catch (err) {
-      return e.json(404, { ok: false, error: "任务不存在" });
-    }
-    const st = job.getString("status");
-    if (st === "pending" || st === "running") return e.json(400, { ok: false, error: "任务已在队列中，不必重复重试" });
-    if (st !== "failed") return e.json(400, { ok: false, error: st === "swept" ? "对象已清理，请重新上传模型" : "只有失败任务可重试" });
-    const dup = e.app.findRecordsByFilter(
-      "upload_jobs",
-      "partId = {:p} && inputKey = {:k} && id != {:id} && (status = 'pending' || status = 'running')",
-      "", 1, 0,
-      { p: job.getString("partId"), k: job.getString("inputKey"), id }
-    );
-    if (dup.length) return e.json(400, { ok: false, error: "同文件已有任务在队列中，不必重复重试" });
-    job.set("status", "pending");
-    job.set("stage", "download");
-    job.set("error", "");
-    e.app.save(job);
-    return e.json(200, { ok: true, id, status: "pending" });
+    let status = 200;
+    let message = "";
+    e.app.runInTransaction((tx) => {
+      const user = auth.isSuperuser() ? null : tx.findRecordById("users", auth.id);
+      const isAdmin = auth.isSuperuser() || user.getBool("isAdmin");
+      const job = tx.findRecordsByFilter("upload_jobs", "id={:id}", "", 1, 0, { id })[0];
+      if (!job || (!isAdmin && job.getString("ownerId") !== auth.id)) {
+        status = 404;
+        message = "任务不存在";
+        return;
+      }
+      const st = job.getString("status");
+      const partId = job.getString("partId");
+      const key = job.getString("inputKey");
+      if (st !== "failed" || job.getString("stage") === "swept" || job.getString("partDeletedAt")) {
+        status = 400;
+        message = st === "pending" || st === "running" ? "任务已在队列中"
+          : st === "swept" || job.getString("stage") === "swept" ? "对象已清理，请重新上传模型"
+          : "这条任务不可重试";
+        return;
+      }
+      if (!isAdmin) {
+        const part = tx.findRecordsByFilter("mod_parts", "id={:partId} && authorId={:owner} && glbKey={:key} && status!='hidden'",
+          "", 1, 0, { partId, owner: auth.id, key })[0];
+        const problem = job.getString("error").replace(/\bkey=\S+/gi, "");
+        const transient = /\b(?:429|5\d\d)\b|timeout|ETIMEDOUT|ECONN|socket/i.test(problem);
+        const missingOrOversize = /\b404\b|NoSuchKey|EntityTooLarge|size|超限/i.test(problem);
+        const corrupt = !transient && /gltf|glb|draco|mesh|parse|JSON|accessor/i.test(problem);
+        const banUntil = Date.parse(user.getString("bannedUntil").replace(" ", "T"));
+        const banned = user.getBool("isBanned") && (!Number.isFinite(banUntil) || banUntil > Date.now());
+        if (!part || banned || job.getInt("attempts") >= 5 || missingOrOversize || corrupt) {
+          status = 400;
+          message = "此任务无法自动重试，请检查文件或联系运营";
+          return;
+        }
+      }
+      const dup = tx.findRecordsByFilter("upload_jobs",
+        "partId={:partId} && inputKey={:key} && id!={:id} && (status='pending' || status='running')",
+        "", 1, 0, { partId, key, id });
+      if (dup.length) {
+        status = 400;
+        message = "同文件已有任务在队列中";
+        return;
+      }
+      job.set("status", "pending");
+      job.set("stage", "download");
+      job.set("error", "");
+      tx.save(job);
+    });
+    return status === 200 ? e.json(200, { ok: true, id, status: "pending" }) : e.json(status, { ok: false, error: message });
   } catch (err) {
     console.log("[worker] job-retry 异常: " + err);
     return e.json(500, { ok: false, error: String(err) });

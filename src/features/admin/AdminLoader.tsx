@@ -127,7 +127,7 @@ export default function AdminLoader() {
 
   /* ---- 管理员态：十一页签（visited 挂载门，见头注释） ---- */
   const panels: Record<string, ReactNode> = {
-    overview: visited.has("overview") ? <OverviewPanel /> : null,
+    overview: visited.has("overview") ? <OverviewPanel onTask={onTabChange} /> : null,
     reports: visited.has("reports") ? <ReportsPanel /> : null,
     words: visited.has("words") ? <WordsPanel /> : null,
     users: visited.has("users") ? <UsersPanel /> : null,

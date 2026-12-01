@@ -36,9 +36,9 @@ export async function getAdminStats(): Promise<AdminStats> {
     pb()
       .collection(collection)
       .getList(1, 1, { filter, requestKey: rk() })
-      .then((r) => r.totalItems)
-      .catch(() => 0);
-  const [users, posts, comments, pendingReports] = await Promise.all([
+      .then((r) => r.totalItems);
+  if (!(await checkAdmin())) throw new Error("当前账号没有运营权限");
+  const [users, posts, comments, pendingReports, pendingReview, resolvedToday] = await Promise.all([
     count("users", ""),
     // 只数线上可见的（迁移 1793132800）：概览的"帖子"是站点内容量，管理员移除一帖
     // 就该看到它掉下来。getPostTrend 刻意**不加**此过滤——那图量的是"当日新增发帖行为"，
@@ -46,8 +46,10 @@ export async function getAdminStats(): Promise<AdminStats> {
     count("posts", "status='published'"),
     count("comments", ""),
     count("reports", `status=${q("pending")}`),
+    count("posts", "status='pending'"),
+    count("reports", `status!='pending' && resolvedAt>=${q(utcMidnight(0).toISOString())}`),
   ]);
-  return { users, posts, comments, pendingReports };
+  return { users, posts, comments, pendingReports, pendingReview, resolvedToday };
 }
 
 /**

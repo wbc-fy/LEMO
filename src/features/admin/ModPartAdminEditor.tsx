@@ -14,11 +14,11 @@ import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
 import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
 import { adminEditModPartPhotos, adminUpdateModPart } from "@/lib/api";
 import type { AdminModPartRow } from "@/lib/api/admin";
-import { buildConfig, modPartLicenseMeta } from "@/lib/config";
+import { modPartCategories, modPartLicenseMeta } from "@/lib/config";
 import type { ModPartLicense } from "@/lib/types";
 import { errText } from "./shared";
 
-const CATEGORY_OPTIONS = buildConfig.categories.filter((c) => c !== "全部");
+const CATEGORY_OPTIONS = modPartCategories.filter((c) => c !== "全部");
 
 interface Props {
   row: AdminModPartRow;

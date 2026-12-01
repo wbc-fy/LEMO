@@ -114,6 +114,7 @@ export const collectionSetSchema = z.object({
 /* ---------- 消息通知 ---------- */
 
 export const notificationSchema = z.object({
+  created: textOpt,
   id: z.string(),
   kind: z.enum(["like", "favorite", "follow", "comment", "system"]),
   actorName: textOpt,
@@ -195,6 +196,7 @@ export const modPartRowSchema = z.object({
   title: z.string(),
   intro: textOpt,
   category: textOpt,
+  shopSelection: textOpt,
   glbKey: textOpt,
   processedKey: textOpt,
   // 两个枚举都带 .catch 兜到**最保守的那一档**，与 postSchema:365 的 `.catch("published")`
@@ -260,6 +262,7 @@ export const buildModelCmsSchema = z.object({
 export const uploadTicketSchema = z.object({
   fileName: z.string().min(1).max(200),
   size: z.number().int().positive(),
+  partId: z.string().regex(/^[a-z0-9]{15}$/).optional(),
 });
 
 /** shops 集合行 → DesignerShop */

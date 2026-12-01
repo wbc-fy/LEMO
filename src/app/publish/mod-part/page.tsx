@@ -7,8 +7,8 @@
  *   选文件 → 索取直传票据 → 浏览器直传 OSS → 建 mod_parts 草稿（含适配自填文本）→ 效果图
  *
  * 三件刻意的设计：
- * 1. **提交落 draft，不落 published**——设计师要能在「我的投稿」里看见"传了没发"这件事
- *    （PLAN §6 的「上传→发布转化率」分母就来自这里），也给了失败后回来补救的落点。
+ * 1. 图文可直接发布；新建带模型的作品先登记为草稿，可以接着摆位。
+ *    已有图文补模型更新原行，保留作品状态与链接。
  * 2. **权属声明 + 被盗风险三句必须显式勾选**（决策 4）。默认不勾，勾了才能提交。
  * 3. **授权三档默认「仅在线体验」**（D1），且把"别人能拿到什么"写在标签下面——
  *    选到原始档等于把文件交给公众下载，措辞不能含糊。
@@ -30,7 +30,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
-import { IconChevronRight, IconClose, IconPackage, IconPlus } from "@/components/ui/Icons";
+import { IconChevronRight, IconClose, IconPackage, IconPlus, IconShop } from "@/components/ui/Icons";
 import { DisplayModeField } from "@/features/modparts/displayBodies";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
@@ -40,6 +40,7 @@ import {
   createModPartDraft,
   getKits,
   getMyModPart,
+  listShopsByOwner,
   putGlbToOss,
   requestGlbTicket,
   setModPartStatus,
@@ -47,10 +48,10 @@ import {
   updateModPartFields,
   updateModPartPhotos,
 } from "@/lib/api/modparts";
-import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, uploadConfig } from "@/lib/config";
+import { featureFlags, modGlbConfig, modPartCategories, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import { cn } from "@/lib/utils";
-import type { Kit, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
+import type { DesignerShop, Kit, ModDisplayBody, ModPart, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 /** 与迁移 1793600000 的 effectPhotos.maxSelect=6 两处同步（抬上限=追加新迁移 + 这里） */
 const MAX_EFFECT_PHOTOS = 6;
@@ -61,11 +62,9 @@ const LICENSE_ITEMS = (Object.keys(modPartLicenseMeta) as ModPartLicense[]).map(
   label: modPartLicenseMeta[k].label,
 }));
 
-/** buildConfig.categories 里含「全部」（预拼装筛选行的语义），投稿表单不要它——
- *  这里"不选"就是"不打品类"，出现两枚同义 chip 会让人以为「全部」是某个具体门类。 */
 const CATEGORY_ITEMS = [
   { key: "", label: "不选" },
-  ...buildConfig.categories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c })),
+  ...modPartCategories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c })),
 ];
 
 export default function ModPartUploadPage() {
@@ -89,7 +88,7 @@ export default function ModPartUploadPage() {
   const [draftId, setDraftId] = useState("");
   const [photosSaved, setPhotosSaved] = useState(false);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
-  /* B1 续编模式（?draftId=）：复用原行 ID，按字段更新 + 效果图 keep/remove/add，不碰 GLB。
+  /* 续编模式复用原行 ID，在无模型的作品上可以补传模型。
      draftId 参数在 effect 里读 window.location（静态预渲染页不用 useSearchParams 免 Suspense）。 */
   const [editId, setEditId] = useState("");
   const [editRev, setEditRev] = useState(0);
@@ -98,13 +97,19 @@ export default function ModPartUploadPage() {
   /* 首图取景（迁移 1796300000）：封面=kept 首图或新图首张；undefined=居中未调 */
   const [coverFocus, setCoverFocus] = useState<[number, number] | undefined>(undefined);
   const [editHasModel, setEditHasModel] = useState(false);
+  const [editStatus, setEditStatus] = useState<ModPart["status"]>();
+  const [shops, setShops] = useState<DesignerShop[] | null>(null);
+  const [shopIds, setShopIds] = useState<string[] | undefined>(undefined);
+  const [shopChanged, setShopChanged] = useState(false);
   const [editIssue, setEditIssue] = useState("");
   const [editLoading, setEditLoading] = useState(false);
+  const attachedModelKey = useRef("");
   const uploadedKey = useRef("");
   const draftRecordId = useRef("");
   const submitting = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const modelFields = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const urls = photos.map((photo) => URL.createObjectURL(photo));
     setPhotoUrls(urls);
@@ -121,7 +126,10 @@ export default function ModPartUploadPage() {
 
   useEffect(() => {
     if (!loggedIn) return;
-    const q = new URLSearchParams(window.location.search).get("draftId") ?? "";
+    const ownerId = persistedUserId();
+    if (!ownerId) return;
+    const query = new URLSearchParams(window.location.search);
+    const q = query.get("draftId") || query.get("draft") || "";
     if (!q) return;
     let alive = true;
     setEditLoading(true);
@@ -133,9 +141,15 @@ export default function ModPartUploadPage() {
         return;
       }
       const p = r.data;
+      if (p.authorId !== ownerId) {
+        setEditIssue("只能编辑自己名下的作品。");
+        return;
+      }
       setEditId(p.id);
       setEditRev(p.rev ?? 0);
       setEditHasModel(Boolean(p.glbKey));
+      setEditStatus(p.status);
+      setShopIds(p.shopIds ?? undefined);
       setTitle(p.title);
       setIntro(p.intro ?? "");
       setCategory(p.category ?? "");
@@ -146,6 +160,23 @@ export default function ModPartUploadPage() {
       setCoverFocus(p.coverFocus);
       setKitSel(p.kitIds ?? []);
       setConfirmed(true); // 权属声明在首次上传时已显式勾选
+    });
+    return () => { alive = false; };
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (editId && new URLSearchParams(window.location.search).get("model") === "1" && modelFields.current) {
+      modelFields.current.open = true;
+    }
+  }, [editId]);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    const ownerId = persistedUserId();
+    if (!ownerId) return;
+    let alive = true;
+    listShopsByOwner(ownerId).then((items) => {
+      if (alive) setShops(items.filter((shop) => shop.ownerId === ownerId && shop.status !== "disabled" && /^https?:\/\//i.test(shop.url)));
     });
     return () => { alive = false; };
   }, [loggedIn]);
@@ -176,15 +207,26 @@ export default function ModPartUploadPage() {
 
   const hasModel = editHasModel || Boolean(glb);
   const canSubmit = Boolean(title.trim()) && confirmed && (Boolean(editId) || hasModel || photos.length > 0);
-  const submit = async () => {
+  const submit = async (saveAsDraft = false) => {
     if (submitting.current || !canSubmit) return;
     submitting.current = true;
     setFailure(null);
     let id = draftId;
     let navigating = false;
     try {
+      if (glb && !uploadedKey.current) {
+        const file = glb;
+        setBusy("正在获取上传凭证…");
+        const ticket = await requestGlbTicket(file, editId || undefined);
+        if (!ticket.ok || !ticket.data) throw new Error(ticket.error || "签发失败");
+        setBusy("正在上传模型…");
+        const put = await putGlbToOss(ticket.data, file);
+        if (!put.ok) throw new Error(put.error || "上传中断");
+        uploadedKey.current = ticket.data.key;
+      }
       if (editId) {
         setBusy("正在保存续编…");
+        const newModelKey = glb && !attachedModelKey.current ? uploadedKey.current : "";
         const upd = await updateModPartFields(editId, {
           title: title.trim(),
           intro: intro.trim(),
@@ -193,9 +235,23 @@ export default function ModPartUploadPage() {
           fitText: fitText.trim(),
           displayBody,
           coverFocus: coverFocus ?? null,
+          ...(newModelKey ? { glbKey: newModelKey } : {}),
+          ...(shopChanged && shopIds ? { shopIds } : {}),
         }, editRev);
-        if (!upd.ok || !upd.data) throw new Error(upd.error || "续编保存失败");
-        setEditRev(upd.data.rev);
+        if (upd.ok && upd.data) {
+          setEditRev(upd.data.rev);
+        } else if (newModelKey) {
+          // 更新回执丢失时检查原行，避免再次用已消费的票据登记同一文件。
+          const saved = await getMyModPart(editId);
+          if (saved.data?.glbKey !== newModelKey) throw new Error(upd.error || "续编保存失败");
+          setEditRev(saved.data.rev ?? 0);
+        } else {
+          throw new Error(upd.error || "续编保存失败");
+        }
+        if (newModelKey) {
+          attachedModelKey.current = newModelKey;
+          setEditHasModel(true);
+        }
         if (removed.length || photos.length) {
           setBusy("正在保存效果图…");
           const ph = await updateModPartPhotos(editId, {
@@ -213,20 +269,10 @@ export default function ModPartUploadPage() {
         // throw 会让下次续编带旧 rev 假冲突；链接可下次续编重挂）
         const kitsOk = await syncModPartKits(editId, kitSel);
         if (!kitsOk) toast("机体关联没保存上，下次续编可重挂", "error");
-        toast("续编已保存");
+        toast(attachedModelKey.current ? "模型已添加到原作品，处理完成后可编辑摆位" : "续编已保存");
         router.push("/me/parts");
         navigating = true;
         return;
-      }
-      if (glb && !uploadedKey.current) {
-        const file = glb;
-        setBusy("正在获取上传凭证…");
-        const ticket = await requestGlbTicket(file);
-        if (!ticket.ok || !ticket.data) throw new Error(ticket.error || "签发失败");
-        setBusy("正在上传模型…");
-        const put = await putGlbToOss(ticket.data, file);
-        if (!put.ok) throw new Error(put.error || "上传中断");
-        uploadedKey.current = ticket.data.key;
       }
       if (!id) {
         setBusy("正在保存草稿…");
@@ -242,6 +288,7 @@ export default function ModPartUploadPage() {
           glbKey: uploadedKey.current,
           fitText: fitText.trim() || undefined,
           displayBody,
+          shopIds: shopIds ?? [],
         });
         if (!draft.ok || !draft.data?.id) throw new Error(draft.error || "保存草稿失败");
         id = draft.data.id;
@@ -256,10 +303,12 @@ export default function ModPartUploadPage() {
         if (!ph.ok || ph.data?.uploaded !== photos.length) throw new Error(ph.error || "效果图未全部保存");
         setPhotosSaved(true);
       }
-      if (glb) {
-        setBusy("正在打开摆位编辑…");
-        toast(photos.length ? `已存为草稿（${photos.length} 张效果图）` : "已存为草稿");
-        router.push(`/me/parts/${id}/place?from=upload`);
+      if (saveAsDraft) {
+        toast("作品已保存到我的投稿");
+        router.push("/me/parts");
+      } else if (glb) {
+        toast("作品已保存为草稿，模型处理完成后可编辑摆位");
+        router.push("/me/parts");
       } else {
         setBusy("正在发布图文作品…");
         const published = await setModPartStatus(id, "published");
@@ -327,7 +376,7 @@ export default function ModPartUploadPage() {
   }
 
   let submitLabel = glb ? "保存草稿并摆位" : "发布作品";
-  if (editId) submitLabel = "保存续编";
+  if (editId) submitLabel = glb ? "保存并编辑摆位" : "保存修改";
   else if (draftId) submitLabel = glb ? (photos.length ? "补传效果图" : "继续摆位") : "重试发布";
   else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试提交";
   /* 封面取效果图首张，已存图排在新图前，与上传顺序一致。 */
@@ -336,6 +385,8 @@ export default function ModPartUploadPage() {
   const photosRequired = !editId && !hasModel;
   const photoLocked = Boolean(busy) || photosSaved;
   const fieldsLocked = Boolean(busy) || (Boolean(draftId) && !editId);
+  const canAddModel = !editHasModel && editStatus !== "hidden";
+  const selectedShop = shops?.find((shop) => shop.id === shopIds?.[0]);
   const addPhotos = (files: File[]) => {
     if (!files.length || photoLocked) return;
     if (files.some((file) => !uploadConfig.mimeTypes.includes(file.type) || file.size > uploadConfig.maxBytes)) {
@@ -350,9 +401,11 @@ export default function ModPartUploadPage() {
 
   return (
     <>
-      <TopBar title={editId ? "续编改件" : "发布作品"} showBack centerTitle backHref="/me/parts" />
+      <TopBar title={editId ? "编辑作品" : "发布作品"} showBack backHref="/me/parts">
+        {!editId ? <button type="button" className="lm-v31-task-action" disabled={!canSubmit || Boolean(busy)} onClick={() => void submit(true)}>保存草稿</button> : null}
+      </TopBar>
       <form
-        className="lm-page lm-task lm-v3-publish lm-v3-publish--parts"
+        className="lm-page lm-task lm-v3-publish lm-v3-publish--parts lm-v31-composer"
         onSubmit={(event) => { event.preventDefault(); void submit(); }}
       >
         <section className="lm-v3-publish__media" aria-labelledby="mod-photos-title">
@@ -447,11 +500,12 @@ export default function ModPartUploadPage() {
           </div>
           <div className="lm-v3-publish__rows">
             <label className="lm-v3-publish__row lm-v3-publish__category" htmlFor="mod-category">
-              <span className="lm-v3-publish__label" id="mod-category-label">改件分类</span>
-              <span className="lm-v3-publish__selection">
-                {category || "请选择"}
-                <IconChevronRight size={16} aria-hidden />
+              <span className="lm-v31-row-icon"><IconPackage size={19} aria-hidden /></span>
+              <span className="lm-v3-publish__row-copy">
+                <span className="lm-v3-publish__label" id="mod-category-label">改件分类</span>
+                <span className="lm-meta">{category || "选填"}</span>
               </span>
+              <IconChevronRight size={16} aria-hidden />
               <select
                 id="mod-category"
                 value={category}
@@ -462,18 +516,47 @@ export default function ModPartUploadPage() {
                 {CATEGORY_ITEMS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
               </select>
             </label>
-            {(!editId || editHasModel) ? (
-              <details className="lm-v3-publish__details">
+            <details className="lm-v3-publish__details">
+              <summary className="lm-v3-publish__row">
+                <span className="lm-v31-row-icon"><IconPackage size={19} aria-hidden /></span>
+                <span className="lm-v3-publish__row-copy">
+                  <span className="lm-v3-publish__label">适配机体</span>
+                  <span className="lm-meta">{fitText || "选填"}</span>
+                </span>
+                <IconChevronRight size={16} className="lm-v3-publish__chevron" aria-hidden />
+              </summary>
+              <div className="lm-v3-publish__details-body">
+                <input id="mod-fit" className="lm-input" aria-label="适配机体" placeholder="多个机体可用顿号分隔"
+                  value={fitText} maxLength={120} onChange={(event) => setFitText(event.currentTarget.value)} />
+                {editId && kitOptions.length > 0 ? (
+                  <div className="lm-field">
+                    <span className="lm-v3-publish__label">关联已收录机体</span>
+                    <div className="lm-browse__categories">
+                      {kitOptions.map((kit) => (
+                        <button key={kit.id} type="button"
+                          className={cn("lm-chip", kitSel.includes(kit.id) && "lm-chip--active")}
+                          aria-pressed={kitSel.includes(kit.id)}
+                          onClick={() => setKitSel((previous) => previous.includes(kit.id)
+                            ? previous.filter((id) => id !== kit.id) : [...previous, kit.id])}
+                        >{kit.name}</button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </details>
+            {(canAddModel || editHasModel) ? (
+              <details className="lm-v3-publish__details" ref={modelFields}>
                 <summary className="lm-v3-publish__row">
-                  <IconPackage size={26} aria-hidden />
+                  <span className="lm-v31-row-icon"><IconPackage size={19} aria-hidden /></span>
                   <span className="lm-v3-publish__row-copy">
                     <span className="lm-v3-publish__label">{editHasModel ? "模型展示与授权" : "添加 3D 模型文件"}</span>
-                    {!editId ? <span className="lm-meta">{glb?.name ?? "选填 · GLB / STL"}</span> : null}
+                    {canAddModel ? <span className="lm-meta">{glb?.name ?? "选填 · GLB / STL"}</span> : null}
                   </span>
                   <IconPlus size={19} className="lm-v3-publish__expand" aria-hidden />
                 </summary>
                 <div className="lm-v3-publish__details-body">
-                  {!editId ? (
+                  {canAddModel ? (
                     <>
                       <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl" hidden ref={fileInput}
                         onChange={(event) => {
@@ -510,30 +593,30 @@ export default function ModPartUploadPage() {
             ) : null}
             <details className="lm-v3-publish__details">
               <summary className="lm-v3-publish__row">
-                <span className="lm-v3-publish__label">适配机体</span>
-                <span className="lm-v3-publish__selection">
-                  {fitText ? <span className="lm-ellipsis-1">{fitText}</span> : "选填"}
-                  <IconChevronRight size={16} className="lm-v3-publish__chevron" aria-hidden />
+                <span className="lm-v31-row-icon"><IconShop size={19} aria-hidden /></span>
+                <span className="lm-v3-publish__row-copy">
+                  <span className="lm-v3-publish__label">关联设计师店铺</span>
+                  <span className="lm-meta">{selectedShop ? selectedShop.label || shopPlatformMeta[selectedShop.platform].label : "选填 · 站外购买渠道"}</span>
                 </span>
+                <IconChevronRight size={16} className="lm-v3-publish__chevron" aria-hidden />
               </summary>
               <div className="lm-v3-publish__details-body">
-                <input id="mod-fit" className="lm-input" aria-label="适配机体" placeholder="多个机体可用顿号分隔"
-                  value={fitText} maxLength={120} onChange={(event) => setFitText(event.currentTarget.value)} />
-                {editId && kitOptions.length > 0 ? (
-                  <div className="lm-field">
-                    <span className="lm-v3-publish__label">关联已收录机体</span>
-                    <div className="lm-browse__categories">
-                      {kitOptions.map((kit) => (
-                        <button key={kit.id} type="button"
-                          className={cn("lm-chip", kitSel.includes(kit.id) && "lm-chip--active")}
-                          aria-pressed={kitSel.includes(kit.id)}
-                          onClick={() => setKitSel((previous) => previous.includes(kit.id)
-                            ? previous.filter((id) => id !== kit.id) : [...previous, kit.id])}
-                        >{kit.name}</button>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
+                {shops === null ? <p className="lm-meta">正在读取店铺…</p> : shops.length ? (
+                  <label className="lm-field">
+                    <span className="lm-v3-publish__label">作品详情展示的店铺</span>
+                    <select className="lm-input" value={editId && shopIds === undefined ? "default" : shopIds?.[0] ?? ""}
+                      onChange={(event) => {
+                        const next = event.currentTarget.value;
+                        setShopChanged(true);
+                        setShopIds(next === "default" ? undefined : next ? [next] : []);
+                      }}>
+                      {editId && shopIds === undefined ? <option value="default">沿用当前设计师店铺</option> : null}
+                      <option value="">不展示店铺</option>
+                      {shopIds?.[0] && !selectedShop ? <option value={shopIds[0]}>原关联店铺已停用</option> : null}
+                      {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.label || shopPlatformMeta[shop.platform].label}</option>)}
+                    </select>
+                  </label>
+                ) : <p className="lm-meta">账号暂无可关联的店铺，仍可发布作品。</p>}
               </div>
             </details>
           </div>
@@ -554,11 +637,13 @@ export default function ModPartUploadPage() {
               </div> : null}
             </div>
           ) : null}
-          <Button type="submit" variant="primary" className="lm-v3-publish__submit" block loading={Boolean(busy)} disabled={!canSubmit}>
-            {busy || submitLabel}
-          </Button>
           <span role="status" className="lm-sr-only">{busy}</span>
           {hasModel && !editId ? <p className="lm-meta">模型会先保存为草稿，可在摆位后发布。</p> : null}
+          <div className="lm-v31-compose-actions">
+            <Button type="submit" variant="primary" className="lm-v3-publish__submit" block loading={Boolean(busy)} disabled={!canSubmit}>
+              {busy || submitLabel}
+            </Button>
+          </div>
         </div>
       </form>
     </>

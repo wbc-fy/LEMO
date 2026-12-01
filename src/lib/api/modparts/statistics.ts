@@ -23,6 +23,7 @@ export interface ModStatsSummary {
   truncated: boolean;
   kinds: Record<"jump" | "download" | "experience_open" | "experience", { persons: number; total: number }>;
   parts: ModStatsPartRow[];
+  days?: { day: string; jumpTotal: number; downloadTotal: number; experienceOpenTotal: number }[];
 }
 
 /** 区间汇总（from/to = YYYY-MM-DD UTC 自然日闭区间；空 = 全历史）。失败 null → 看板重试态。 */

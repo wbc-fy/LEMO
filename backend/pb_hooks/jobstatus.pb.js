@@ -45,10 +45,10 @@ routerAdd("GET", "/api/lemo/job-status", (e) => {
     seen.add(partId);
     let failKind = "";
     if (status === "failed") {
-      const err = row.getString("error");
-      if (/404|NoSuchKey|HEAD/i.test(err)) failKind = "missing_object";
+      const err = row.getString("error").replace(/\bkey=\S+/gi, "");
+      if (/\b404\b|NoSuchKey/i.test(err)) failKind = "missing_object";
       else if (/EntityTooLarge|size|超限/i.test(err)) failKind = "oversize";
-      else if (/timeout|ETIMEDOUT|ECONN|socket/i.test(err)) failKind = "transient";
+      else if (/\b(?:429|5\d\d)\b|timeout|ETIMEDOUT|ECONN|socket/i.test(err)) failKind = "transient";
       else if (/gltf|glb|draco|mesh|parse|JSON|accessor/i.test(err)) failKind = "bad_file";
       else failKind = "internal";
     }

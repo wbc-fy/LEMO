@@ -8,6 +8,8 @@ export interface AdminStats {
   posts: number;
   comments: number;
   pendingReports: number;
+  pendingReview: number;
+  resolvedToday: number;
 }
 
 /** 趋势图单点（day = "MM-DD" 标签，count = 当日新增帖数） */

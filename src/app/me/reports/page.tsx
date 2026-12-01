@@ -1,129 +1,105 @@
 "use client";
 
-/**
- * 我的举报记录（路由 /me/reports，批次6③）
- * 当前登录身份提交过的举报列表 —— reports 集合 listRule reporterId=@request.auth.id
- * （服务端只放行本人行），-created 新在前。
- * 处置状态（待处理/已处置/未成立）由超管在 PocketBase /_/ 后台流转，本页只读展示；
- * 每行可跳转举报现场（postId 存父帖 legacyId，帖子/评论举报都可直达详情页）。
- * 批次12：message 类举报 postId=""（私信是独立会话无所属帖，也无公开现场可看）
- * → 该行渲染为不可点行（隐私正确），仅展示原因与处置进度。
- * 离线/未登录/查询失败 → 空列表（getMyReports 内部兜底不抛），页面按空态渲染。
- */
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ChipRow from "@/components/ui/Chips";
 import TopBar from "@/components/ui/TopBar";
-import { EmptyState, SkeletonRows } from "@/components/ui/States";
-import { IconChevronRight, IconFlag } from "@/components/ui/Icons";
+import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import Sheet from "@/components/ui/Sheet";
+import { IconFlag, IconChevronRight } from "@/components/ui/Icons";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { getMyReports } from "@/lib/api";
+import { q, rk } from "@/lib/api/core";
+import { pb } from "@/lib/pocketbase";
 import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
 import type { ReportRecord } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
-export default function MyReportsPage() {
-  const { user, loggedOut, ready } = useAuth();
-  const [reports, setReports] = useState<ReportRecord[] | null>(null);
-  const myId = user?.id ?? null;
+const filters = [
+  { key: "all", label: "全部" },
+  { key: "pending", label: "处理中" },
+  { key: "closed", label: "已处理" },
+];
+const kindLabel = { post: "笔记", comment: "评论", message: "私信" };
 
-  /* 身份就绪后拉取；authStore 变化（登录/登出）→ myId 变化 → 自动重取
-   *（me/posts 同款约定） */
+function ReportList() {
+  const [items, setItems] = useState<ReportRecord[] | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [filter, setFilter] = useState("all");
+  const [selected, setSelected] = useState<ReportRecord | null>(null);
+  const [publicPost, setPublicPost] = useState(false);
+
   useEffect(() => {
-    if (!myId) {
-      setReports(null);
-      return;
-    }
-    let alive = true;
-    getMyReports()
-      .then((list) => {
-        if (alive) setReports(list);
-      })
-      .catch(() => {
-        if (alive) setReports([]); // 兜底不炸页（getMyReports 本身已 catch，双保险）
-      });
-    return () => {
-      alive = false;
-    };
-  }, [myId]);
+    let active = true;
+    setError(false);
+    void getMyReports({ strict: true }).then((data) => {
+      if (active) setItems(data);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [retry]);
 
+  function open(record: ReportRecord) {
+    setPublicPost(false);
+    setSelected(record);
+  }
+
+  useEffect(() => {
+    if (!selected?.postId) return;
+    let active = true;
+    void pb().collection("posts").getFirstListItem(
+      `legacyId=${q(selected.postId)} && status="published"`,
+      { fields: "id", requestKey: rk() },
+    ).then(() => { if (active) setPublicPost(true); }).catch(() => {});
+    return () => { active = false; };
+  }, [selected]);
+
+  const visible = (items ?? []).filter((item) =>
+    filter === "all" || (filter === "pending" ? item.status === "pending" : item.status !== "pending"));
   return (
     <>
-      <TopBar title="举报记录" showBack backHref="/me" />
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-        <p className="lm-meta">
-          举报进入平台核查，处理结果会更新在下表。
-        </p>
+      <ChipRow items={filters} activeKey={filter} onChange={setFilter} ariaLabel="举报状态" />
+      {error ? <ErrorBox title="举报记录暂时无法加载" onRetry={() => setRetry((value) => value + 1)} /> : null}
+      {!error && !items ? <SkeletonRows count={3} /> : null}
+      {!error && items && !visible.length ? <EmptyState icon={<IconFlag size={36} />} text="当前没有举报记录" /> : null}
+      <div className="lm-v31-report-list">
+        {visible.map((item) => (
+          <button type="button" key={item.id} className="lm-list-item" onClick={() => open(item)}>
+            <span className="lm-list-item__main">
+              <strong>{reportReasonLabel(item.reason)}</strong>
+              <span className="lm-meta">{item.created ? `${timeAgo(item.created)} · ` : ""}{kindLabel[item.targetKind]}</span>
+              {item.resultNote ? <span className="lm-meta lm-ellipsis-2">{item.resultNote}</span> : null}
+            </span>
+            <span className={`lm-badge lm-badge--${reportStatusMeta[item.status].tone}`}>{reportStatusMeta[item.status].label}</span>
+            <IconChevronRight size={16} aria-hidden />
+          </button>
+        ))}
+      </div>
+      <Sheet open={!!selected} onClose={() => setSelected(null)} title="举报详情">
+        {selected ? (
+          <div className="lm-col lm-col--loose">
+            <h2 className="lm-section-title">{reportReasonLabel(selected.reason)}</h2>
+            <p className="lm-meta">{kindLabel[selected.targetKind]} · {reportStatusMeta[selected.status].label}</p>
+            {selected.detail ? <p>{selected.detail}</p> : null}
+            {selected.resultNote ? <p>{selected.resultNote}</p> : null}
+            {publicPost ? <Link href={`/posts/${encodeURIComponent(selected.postId)}`} className="lm-btn lm-btn--secondary">查看相关笔记</Link> : null}
+          </div>
+        ) : null}
+      </Sheet>
+    </>
+  );
+}
 
-        {loggedOut ? (
-          <LoginPrompt title="登录后查看「举报记录」" />
-        ) : !ready || !reports ? (
-          <SkeletonRows count={3} />
-        ) : reports.length === 0 ? (
-          <EmptyState
-            icon={<IconFlag size={40} strokeWidth={1.5} />}
-            text="还没有提交过举报"
-          />
-        ) : (
-          <section className="lm-col" style={{ gap: 8 }}>
-            <div className="lm-panel">
-              {reports.map((r, i) => {
-                const status = reportStatusMeta[r.status] ?? reportStatusMeta.pending;
-                const kindNoun =
-                  r.targetKind === "post" ? "帖子" : r.targetKind === "comment" ? "评论" : "私信";
-                /* 行内容（Link/div 两分支共用，DOM 结构一致仅外层标签不同——me 页菜单同款约定） */
-                const inner = (
-                  <>
-                    <span className="lm-list-item__icon" aria-hidden>
-                      <IconFlag size={19} strokeWidth={1.7} />
-                    </span>
-                    <span className="lm-list-item__main">
-                      <span className="lm-row" style={{ gap: 6, flexWrap: "wrap" }}>
-                        <b style={{ fontSize: 14 }}>
-                          举报{kindNoun}：{reportReasonLabel(r.reason)}
-                        </b>
-                        {/* 处置状态徽章（不只靠颜色，均带文字标签，§04） */}
-                        <span className={`lm-badge lm-badge--${status.tone}`}>{status.label}</span>
-                      </span>
-                      <span className="lm-meta lm-ellipsis-1" style={{ display: "block", fontSize: 12 }}>
-                        {r.created ? `${timeAgo(r.created)} · ` : ""}
-                        {r.detail?.trim() ? r.detail.trim() : "未填写补充说明"}
-                      </span>
-                      {r.status !== "pending" ? (
-                        <span className="lm-meta" style={{ display: "block", fontSize: 12 }}>
-                          处理结论：{r.resultNote?.trim() || "见状态标签"}
-                          {r.resolvedAt ? ` · ${timeAgo(r.resolvedAt)}` : ""}
-                        </span>
-                      ) : null}
-                    </span>
-                  </>
-                );
-                return (
-                  <div key={r.id}>
-                    {i > 0 ? <div className="lm-panel__divider" /> : null}
-                    {r.postId ? (
-                      <Link
-                        href={`/posts/${r.postId}`}
-                        className="lm-list-item"
-                        aria-label={`查看举报现场（${kindNoun}）`}
-                      >
-                        {inner}
-                        <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                          <IconChevronRight size={15} strokeWidth={2} />
-                        </span>
-                      </Link>
-                    ) : (
-                      /* 私信举报：无所属帖不渲染跳转（无箭头=不可点暗示） */
-                      <div className="lm-list-item" style={{ cursor: "default" }} aria-label={`举报${kindNoun}记录`}>
-                        {inner}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+export default function MyReportsPage() {
+  const { user, loggedOut, ready } = useAuth();
+  return (
+    <>
+      <TopBar title="举报记录" showBack backHref="/me" centerTitle />
+      <div className="lm-page lm-task lm-col lm-col--loose lm-v31-reports">
+        {!ready ? <SkeletonRows count={3} /> : loggedOut || !user
+          ? <LoginPrompt title="登录后查看举报记录" />
+          : <ReportList key={user.id} />}
       </div>
     </>
   );

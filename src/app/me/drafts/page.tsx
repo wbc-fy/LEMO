@@ -19,19 +19,26 @@
  * 混排会让人误以为表单草稿也躺在服务器上（换台设备就找不到 = 又一次"内容丢了"）。
  * 表单草稿是无类型本地存储 blob：字段一律防御性读取（typeof 收窄），坏数据按无草稿处理。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import {
   IconArchive,
   IconCabinet,
+  IconMore,
   IconChevronRight,
   IconComment,
   IconStar,
   type IconProps,
 } from "@/components/ui/Icons";
+import Cover from "@/components/ui/Cover";
+import Tabs from "@/components/ui/Tabs";
+import LoginPrompt from "@/features/auth/LoginPrompt";
+import { useAuth } from "@/features/auth/useAuth";
+import { modPartCover } from "@/features/modparts/ModPartCard";
+import { listMyModPartsResult } from "@/lib/api/modparts";
 import { useToast } from "@/components/ui/Toast";
 import {
   clearPostDraft,
@@ -41,8 +48,8 @@ import {
   readPostDraft,
   republishDraft,
 } from "@/lib/api";
-import { postStatusMeta, storageKeys } from "@/lib/config";
-import type { Post } from "@/lib/types";
+import { featureFlags, storageKeys } from "@/lib/config";
+import type { ModPart, Post } from "@/lib/types";
 import { storageGet, storageRemove, timeAgo } from "@/lib/utils";
 
 interface DraftEntry {
@@ -75,7 +82,7 @@ function collectDrafts(): DraftEntry[] {
         label: "藏品录入草稿",
         preview: name || note,
         icon: IconCabinet,
-        href: "/cabinet",
+        href: "/cabinet#add",
         hrefLabel: "去展柜",
       });
     }
@@ -114,225 +121,174 @@ function collectDrafts(): DraftEntry[] {
 }
 
 export default function DraftsPage() {
-  // 初始化函数只在客户端挂载时执行一次（本页 "use client"，localStorage 可用）
-  const [drafts, setDrafts] = useState<DraftEntry[]>(collectDrafts);
+  const { user, loggedOut, ready, isRemote } = useAuth();
+  const uid = user?.id;
+  const [local, setLocal] = useState<DraftEntry[]>([]);
+  const [tab, setTab] = useState("notes");
+  const [accountPosts, setAccountPosts] = useState<{ uid: string; items: Post[] } | null>(null);
+  const [parts, setParts] = useState<{ uid: string; items: ModPart[] } | null>(null);
+  const [error, setError] = useState(false);
+  const [partError, setPartError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [busy, setBusy] = useState("");
+  const acting = useRef(false);
   const toast = useToast();
+  const canManageParts = featureFlags.modPartsIndex;
+  const canEditParts = canManageParts && featureFlags.modPartsUpload;
 
-  /* ---- ① 我的稿件（服务端权威）：draft = 被退回，pending = 重新发布后待审 ---- */
-  const [returned, setReturned] = useState<Post[]>([]);
-  const [waiting, setWaiting] = useState<Post[]>([]);
-  const [loadingPosts, setLoadingPosts] = useState(true);
-  const [busyId, setBusyId] = useState("");
-
-  const loadPosts = useCallback(async () => {
-    // ⚠️ 不要在这里用 sessionUserId() 做门控：它读的是 pocketbase.ts 的模块级 client，
-    // 本页首次挂载时 pb() 还没被任何代码调用过 → client 为 null → 恒返回 null，
-    // 会把**已登录**用户也判成游客、整个「我的稿件」段永远空（本地 UI 冒烟实测踩中）。
-    // 登录态由 getMyPostsByStatus 内部的 remoteBoot() 负责（它初始化 client 并恢复会话）；
-    // 游客查询返回 200-空（listRule 只放行本人），天然就是"没有稿件"，无需额外门控。
-    setLoadingPosts(true);
-    const [d, p] = await Promise.all([
-      getMyPostsByStatus("draft"),
-      getMyPostsByStatus("pending"),
-    ]);
-    setReturned(d);
-    setWaiting(p);
-    setLoadingPosts(false);
-  }, []);
+  const reread = useCallback(() => setLocal(collectDrafts()), []);
+  useEffect(() => { if (ready) reread(); }, [ready, reread, uid]);
 
   useEffect(() => {
-    void loadPosts();
-  }, [loadPosts]);
+    if (!ready || !isRemote || loggedOut || !uid) return;
+    let active = true;
+    setError(false);
+    void Promise.all([
+      getMyPostsByStatus("draft", { strict: true }),
+      getMyPostsByStatus("pending", { strict: true }),
+    ]).then(([draft, pending]) => {
+      if (active) setAccountPosts({ uid, items: [...draft, ...pending].sort((a, b) => b.time.localeCompare(a.time)) });
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [ready, isRemote, loggedOut, uid, reload]);
 
-  const msg = (err: unknown) =>
-    err instanceof Error && err.message ? err.message : String(err ?? "未知错误");
+  useEffect(() => {
+    if (tab !== "parts" || !ready || !isRemote || loggedOut || !uid) return;
+    let active = true;
+    setPartError(false);
+    void listMyModPartsResult().then((result) => {
+      if (!active) return;
+      if (result.data) setParts({ uid, items: result.data.filter((part) => (part.status ?? "draft") === "draft") });
+      else setPartError(true);
+    }).catch(() => {
+      if (active) setPartError(true);
+    });
+    return () => { active = false; };
+  }, [ready, isRemote, loggedOut, uid, tab, reload]);
 
-  /** 重新发布：draft → pending（**进待审队列，不是直接公开**——文案必须说清，
-   *  否则作者以为发了、别人却看不到，就是下一次"帖子消失了"的客诉） */
-  const onRepublish = async (post: Post) => {
-    setBusyId(post.id);
+  const act = async (post: Post, action: "resubmit" | "delete") => {
+    if (acting.current) return;
+    if (action === "delete" && !window.confirm(`删除「${post.title || "无标题"}」？删除后不可恢复。`)) return;
+    acting.current = true;
+    setBusy(post.id);
     try {
-      const res = await republishDraft(post.id);
-      toast.show(
-        res.ok ? "已提交，待管理员审核后重新发布" : (res.error ?? "提交失败"),
-        res.ok ? "success" : "error"
-      );
+      if (action === "delete") await deletePost(post.id);
+      else {
+        const result = await republishDraft(post.id);
+        if (!result.ok) throw new Error(result.error || "重新提交失败");
+      }
+      setAccountPosts((current) => !current || current.uid !== uid ? current : {
+        ...current,
+        items: action === "delete" ? current.items.filter((item) => item.id !== post.id)
+          : current.items.map((item) => item.id === post.id ? { ...item, status: "pending" } : item),
+      });
+      toast.show(action === "delete" ? "稿件已删除" : "已提交，等待管理员审核", "success");
     } catch (err) {
-      toast.show(`提交失败：${msg(err)}`, "error");
+      toast.show(err instanceof Error ? err.message : "稿件操作失败，请重试", "error");
     } finally {
-      setBusyId("");
-      // 无论成败都重拉：失败也可能是状态已被别处改掉（并发处置），列表要对齐服务器
-      await loadPosts();
+      acting.current = false;
+      setBusy("");
     }
   };
 
-  /** 删除稿件：作者自删保持**硬删**、不进回收站（用户定调，与管理员处置分开语义） */
-  const onDeletePost = async (post: Post) => {
-    if (!window.confirm(`确定删除稿件「${post.title}」吗？删除后不可恢复。`)) return;
-    setBusyId(post.id);
-    try {
-      await deletePost(post.id);
-      toast.show("稿件已删除", "success");
-    } catch (err) {
-      toast.show(`删除失败：${msg(err)}`, "error");
-    } finally {
-      setBusyId("");
-      await loadPosts();
-    }
-  };
-
-  /** 删除表单草稿 = 破坏性操作，需确认（规范 §04.2 全局交互约束） */
-  const onDelete = (entry: DraftEntry) => {
-    if (!window.confirm(`确定删除「${entry.label}」吗？删除后不可恢复。`)) return;
-    // 发帖快照按 uid 分键，走 clearPostDraft（与发布页同一把钥匙，别在这儿拼字符串）
+  const removeLocal = (entry: DraftEntry) => {
+    if (!window.confirm(`删除「${entry.label}」？删除后不可恢复。`)) return;
     if (entry.key.startsWith(storageKeys.postDraftPrefix)) clearPostDraft(postDraftOwnerId());
     else storageRemove(entry.key);
-    setDrafts(collectDrafts());
-    toast.show("草稿已删除", "success");
+    reread();
+    toast.show("本机草稿已删除", "success");
   };
 
-  const postRows = [...returned, ...waiting];
+  const posts = ready && isRemote && !loggedOut && accountPosts?.uid === uid ? accountPosts?.items : undefined;
+  const partItems = ready && isRemote && !loggedOut && parts?.uid === uid ? parts?.items : undefined;
+  const loadingAccount = !ready || (isRemote && !loggedOut && !posts && !error);
+  const tabItems = [
+    { key: "notes", label: "笔记草稿" },
+    ...(canManageParts ? [{ key: "parts", label: "改件草稿" }] : []),
+  ];
+
+  const notesPanel = (
+    <div className="lm-v31-account-list">
+      {loadingAccount ? <SkeletonRows count={2} /> : null}
+      {error ? <ErrorBox desc="账号草稿读取失败" onRetry={() => setReload((value) => value + 1)} /> : null}
+      {ready && !isRemote ? <p className="lm-meta">当前无法连接账号草稿，本机草稿仍可继续编辑。</p> : null}
+      {posts?.map((post) => {
+        const waiting = post.status === "pending";
+        const returned = !waiting && Boolean(post.modNote);
+        return (
+          <div className="lm-v31-row" key={post.id}>
+            <Link className="lm-v31-row__lead" href={`/publish?edit=${encodeURIComponent(post.id)}`}>
+              <span className="lm-v31-row-cover"><Cover cover={post.covers[0]} ratio="1-1" artSize={26} /></span>
+              <span className="lm-v31-row-details">
+                <b>{post.title || "无标题"}</b>
+                <span className="lm-meta">{waiting ? "账号稿件 · 待审核" : returned ? "退回稿" : "账号草稿"} · {timeAgo(post.time)}</span>
+                {returned ? <span className="lm-meta">{post.modNote}</span> : null}
+              </span>
+            </Link>
+            <details className="lm-v31-menu">
+              <summary className="lm-icon-btn" aria-label={`${post.title}的更多操作`}><IconMore size={21} /></summary>
+              <div className="lm-v31-menu__panel">
+                <Link className="lm-btn lm-btn--secondary" href={`/publish?edit=${encodeURIComponent(post.id)}`}>继续编辑</Link>
+                {returned ? <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void act(post, "resubmit")}>重新提交</Button> : null}
+                <Button variant="danger" disabled={Boolean(busy)} onClick={() => void act(post, "delete")}>删除</Button>
+              </div>
+            </details>
+          </div>
+        );
+      })}
+      {local.map((entry) => (
+        <div className="lm-v31-row" key={entry.key}>
+          <Link href={entry.href} className="lm-v31-row__lead">
+            <span className="lm-v31-row-icon"><entry.icon size={22} aria-hidden /></span>
+            <span className="lm-v31-row-details">
+              <b>{entry.preview || entry.label}</b>
+              <span className="lm-meta">本机草稿 · {entry.label}</span>
+            </span>
+          </Link>
+          <details className="lm-v31-menu">
+            <summary className="lm-icon-btn" aria-label={`${entry.label}的更多操作`}><IconMore size={21} /></summary>
+            <div className="lm-v31-menu__panel">
+              <Link className="lm-btn lm-btn--secondary" href={entry.href}>继续编辑</Link>
+              <Button variant="danger" onClick={() => removeLocal(entry)}>删除</Button>
+            </div>
+          </details>
+        </div>
+      ))}
+      {!loadingAccount && !error && !posts?.length && !local.length && (isRemote || loggedOut)
+        ? <EmptyState icon={<IconArchive size={40} />} text="草稿箱暂时没有稿件" /> : null}
+      <p className="lm-v31-notice">本机草稿可恢复文字，未上传的图片需重新选择。</p>
+    </div>
+  );
+
+  const partsPanel = (
+    <div className="lm-v31-account-list">
+      {loggedOut ? <LoginPrompt title="登录后查看改件草稿" /> : !ready ? <SkeletonRows count={2} />
+        : !isRemote ? <p className="lm-v31-notice">当前无法连接账号草稿。</p>
+          : partError ? <ErrorBox desc="改件草稿读取失败" onRetry={() => setReload((value) => value + 1)} />
+            : !partItems ? <SkeletonRows count={2} />
+              : partItems.length ? partItems.map((part) => (
+                <Link key={part.id} className="lm-v31-row lm-v31-row__lead" href={canEditParts ? `/publish/mod-part?draftId=${encodeURIComponent(part.id)}` : "/me/parts"}>
+                  <span className="lm-v31-row-cover"><Cover cover={modPartCover(part)} ratio="1-1" artSize={26} /></span>
+                  <span className="lm-v31-row-details">
+                    <b>{part.title || "无标题"}</b>
+                    <span className="lm-meta">账号草稿{part.created ? ` · ${timeAgo(part.created)}` : ""}</span>
+                  </span>
+                  <IconChevronRight size={16} aria-hidden />
+                </Link>
+              )) : <EmptyState icon={<IconArchive size={40} />} text="还没有改件草稿" />}
+      <Link className="lm-btn lm-btn--secondary" href="/me/parts">前往投稿管理</Link>
+    </div>
+  );
 
   return (
     <>
       <TopBar title="草稿箱" showBack backHref="/me" />
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-        {/* ① 我的稿件（服务端权威：被退回 / 待审） */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>我的稿件</h2>
-          <p className="lm-meta" style={{ margin: 0 }}>
-            未发布与被退回的帖子都在这里。补齐后发布，退回的改完点「重新发布」。
-          </p>
-          {loadingPosts ? (
-            <SkeletonRows count={2} />
-          ) : postRows.length === 0 ? (
-            <EmptyState
-              icon={<IconComment size={40} strokeWidth={1.5} />}
-              text="没有未提交、被退回或待审的稿件"
-            />
-          ) : (
-            <div className="lm-panel">
-              {postRows.map((p, i) => {
-                const isPending = p.status === "pending";
-                /* 自动草稿判据：draft 且**没有** modNote——管理员退回时原因是必填项
-                   （admin.dispositionPost 的 return 分支），所以无原因只可能是
-                   批次14 打字时自动存下的那条 */
-                const isAutoDraft = p.status === "draft" && !p.modNote;
-                const meta = postStatusMeta[isPending ? "pending" : "draft"];
-                return (
-                  <div key={p.id}>
-                    {i > 0 ? <div className="lm-panel__divider" /> : null}
-                    <div className="lm-col" style={{ gap: 8, padding: "12px 16px" }}>
-                      <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-                        <span className="lm-row" style={{ gap: 6, minWidth: 0, alignItems: "center" }}>
-                          {/* 状态不只靠颜色：徽章一律带文字（postStatusMeta.label） */}
-                          <span
-                            className={
-                              isPending
-                                ? "lm-badge lm-badge--info"
-                                : isAutoDraft
-                                  ? "lm-badge lm-badge--neutral"
-                                  : "lm-badge lm-badge--warning"
-                            }
-                            style={{ flex: "none" }}
-                          >
-                            {isAutoDraft ? "未提交" : meta.label}
-                          </span>
-                          <b className="lm-ellipsis-1" style={{ fontSize: 14, minWidth: 0 }}>{p.title}</b>
-                        </span>
-                        <span className="lm-meta" style={{ flex: "none" }}>{timeAgo(p.time)}</span>
-                      </div>
-                      {p.modNote ? (
-                        <p className="lm-meta" style={{ margin: 0 }}>处置原因：{p.modNote}</p>
-                      ) : null}
-                      <p className="lm-meta" style={{ margin: 0 }}>
-                        {isAutoDraft
-                          ? "打字时自动存下的草稿，只有你看得见。图片不在草稿里——先「编辑」补齐再发布。"
-                          : meta.hint}
-                      </p>
-                      <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
-                        <Link href={`/publish?edit=${p.id}`} className="lm-btn lm-btn--soft lm-btn--sm">
-                          编辑
-                        </Link>
-                        {isPending || isAutoDraft ? null : (
-                          <Button
-                            size="sm"
-                            loading={busyId === p.id}
-                            onClick={() => void onRepublish(p)}
-                          >
-                            重新发布
-                          </Button>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="soft"
-                          disabled={busyId === p.id}
-                          onClick={() => void onDeletePost(p)}
-                        >
-                          删除
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* ② 表单草稿（本机 blob，与①不同源：只在这台设备上） */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>表单草稿（本机）</h2>
-          <p className="lm-meta" style={{ margin: 0 }}>
-            表单未提交内容自动存在这台设备，重新打开即恢复。
-          </p>
-          {drafts.length === 0 ? (
-            <EmptyState
-              icon={<IconArchive size={40} strokeWidth={1.5} />}
-              text="没有待恢复的表单草稿"
-            />
-          ) : (
-            <div className="lm-panel">
-              {drafts.map((entry, i) => (
-                <div key={entry.key}>
-                  {i > 0 ? <div className="lm-panel__divider" /> : null}
-                  <div className="lm-list-item">
-                    <span className="lm-list-item__icon" aria-hidden>
-                      <entry.icon size={19} strokeWidth={1.7} />
-                    </span>
-                    <span className="lm-list-item__main">
-                      {entry.label}
-                      <span className="lm-meta lm-ellipsis-1" style={{ display: "block", fontSize: 12 }}>
-                        {entry.preview}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(entry)}
-                      style={{
-                        flex: "none", border: "none", background: "none", cursor: "pointer",
-                        color: "var(--lemo-danger)", fontSize: 13, padding: "8px 4px",
-                      }}
-                      aria-label={`删除${entry.label}`}
-                    >
-                      删除
-                    </button>
-                    <Link
-                      href={entry.href}
-                      className="lm-list-item__arrow"
-                      aria-label={`${entry.hrefLabel}继续编辑`}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 2, color: "var(--lemo-text-muted)", fontSize: 12, textDecoration: "none" }}
-                    >
-                      {entry.hrefLabel}
-                      <IconChevronRight size={15} strokeWidth={2} />
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+      <main className="lm-page lm-task lm-v31-account-list">
+        <Tabs className="lm-v3-profile-tabs" tabs={tabItems} activeKey={tab} onChange={setTab}
+          panels={{ notes: notesPanel, parts: partsPanel }} />
+      </main>
     </>
   );
 }

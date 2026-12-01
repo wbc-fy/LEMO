@@ -16,7 +16,7 @@ import { notFound } from "next/navigation";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
-import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
+import { IconChevronRight } from "@/components/ui/Icons";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
@@ -35,8 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: post?.title ?? "帖子详情" };
 }
 
-/** 站内搜索落点（首页读取 ?q= 后自动展开搜索框并过滤） */
-const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
+const searchHref = (q: string) => `/search?q=${encodeURIComponent(q)}`;
 
 export default async function PostPage({ params }: Props) {
   const { id } = await params;
@@ -48,13 +47,10 @@ export default async function PostPage({ params }: Props) {
     ? await getBuildModelDetail(post.linkedModelId)
     : undefined;
 
-  /* 「猜你想搜」：取第一个话题；没有话题时退回论坛板块名（广场没有检索意义） */
-  const guess = post.tags?.[0] || (post.board && post.board !== "广场" ? post.board : "");
-
   return (
     <>
       <PostHead post={post} />
-      <div className="lm-page lm-page--thread">
+      <div className="lm-page lm-page--thread lm-v31-post">
         <ThreadSection
           postId={post.id}
           postAuthorId={post.authorId}
@@ -101,15 +97,6 @@ export default async function PostPage({ params }: Props) {
                     </Link>
                   ))}
                 </div>
-              ) : null}
-
-              {guess ? (
-                <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
-                  <IconSearch size={14} strokeWidth={2} />
-                  <span>猜你想搜</span>
-                  <span className="lm-guess-search__divider" aria-hidden />
-                  <span className="lm-guess-search__q">{guess}</span>
-                </Link>
               ) : null}
 
               {/* 关联预拼装型号（LEMO 专有入口） */}

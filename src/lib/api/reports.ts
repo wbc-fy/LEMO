@@ -74,13 +74,18 @@ export async function submitReport(input: ReportInput): Promise<boolean> {
  * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
  * 离线/未登录/查询失败 → 空列表（页面显示空态，不崩——getFollowUsers 同款容错）。
  */
-export async function getMyReports(): Promise<ReportRecord[]> {
+export async function getMyReports(opts?: { strict?: boolean }): Promise<ReportRecord[]> {
   const remote = await remoteBoot();
-  if (!remote || !sessionUserId()) return mockReturn<ReportRecord[]>([]);
+  if (!remote || !sessionUserId()) {
+    if (opts?.strict) throw new Error("无法连接举报记录服务");
+    return mockReturn<ReportRecord[]>([]);
+  }
   try {
-    const rows = await listRows("reports", `reporterId=${q(currentOwnerId())}`, "-created");
+    const rows = await listRows("reports", `reporterId=${q(currentOwnerId())}`, "-created,-id",
+      "id,targetKind,targetId,postId,reason,detail,reporterId,status,resultNote,resolvedAt,created");
     return parseRows(reportSchema, rows);
-  } catch {
+  } catch (error) {
+    if (opts?.strict) throw error;
     return []; // 会话过期 401 / 网络异常：空列表兜底
   }
 }

@@ -59,7 +59,7 @@ function pbErrorText(e: unknown, fallback: string): string {
 }
 
 /** ① 索取直传票据（Bearer = 浏览器自己的 PB 会话；uid 由服务端向 PB 验真得出，不经客户端） */
-export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket>> {
+export async function requestGlbTicket(file: File, partId?: string): Promise<StepResult<GlbTicket>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
   const token = pb().authStore.token;
   if (!token) return fail("请先登录后再上传");
@@ -68,7 +68,7 @@ export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket
     res = await fetch("/api/mod-parts/upload-ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ fileName: file.name, size: file.size }),
+      body: JSON.stringify({ fileName: file.name, size: file.size, partId }),
     });
   } catch {
     return fail("签发服务连不上，稍后再试");
@@ -122,6 +122,7 @@ export interface ModPartDraftInput {
   title: string;
   intro?: string;
   category?: string;
+  shopIds?: string[];
   license: "online" | "display" | "original";
   glbKey: string;
   /** 适配机体自填文本（11-16 王睿令：设计师自行填写，替代旧机体库 picker） */
@@ -141,6 +142,7 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       title: input.title,
       intro: input.intro ?? "",
       category: input.category ?? "",
+      ...(input.shopIds ? { shopSelection: input.shopIds[0] ?? "none" } : {}),
       license: input.license,
       glbKey: input.glbKey,
       status: "draft",
@@ -199,14 +201,17 @@ export async function deleteModPart(partId: string): Promise<StepResult> {
 
 /** 「我的投稿」：本人的 draft + published（服务端 list 规则只放本人看自己的 draft） */
 export async function listMyModParts(): Promise<ModPart[]> {
-  if (!(await remoteBoot())) return [];
+  return (await listMyModPartsResult()).data ?? [];
+}
+
+export async function listMyModPartsResult(): Promise<StepResult<ModPart[]>> {
+  if (!(await remoteBoot())) return fail("后端暂不可达，请稍后重试");
   const me = pb().authStore.record;
-  if (!me?.id) return [];
+  if (!me?.id) return fail("请先登录查看投稿");
   try {
-    const res = await pb()
+    const rows = await pb()
       .collection("mod_parts")
-      .getList<Row>(1, 100, { filter: `authorId=${q(me.id)}`, sort: "-created", requestKey: rk() });
-    const rows = res.items ?? [];
+      .getFullList<Row>({ filter: `authorId=${q(me.id)}`, sort: "-created,-id", requestKey: rk() });
     // **遍历原始行、逐行 parse**（getModPartCatalog 同款）：parseRows 会静默丢不合格行，
     // 拿它的下标去索引 rows[i] 就会把效果图挂到别的改件上（文件列不进 zod 行 schema 的
     // 既有教义 + §四「文件字段回数组」同族坑）。
@@ -217,9 +222,9 @@ export async function listMyModParts(): Promise<ModPart[]> {
       if (!p) continue;
       out.push({ ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
     }
-    return out;
+    return { ok: true, data: out };
   } catch {
-    return [];
+    return fail("投稿加载失败，请稍后重试");
   }
 }
 
@@ -245,11 +250,13 @@ export async function getMyModPart(partId: string): Promise<StepResult<ModPart>>
   if (!pb().authStore.isValid) return fail("请先登录后再查看投稿详情");
   try {
     const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
+    if (raw.authorId !== pb().authStore.record?.id) return fail("仅作者可以编辑这条投稿");
     const p = parseRow(modPartRowSchema, raw);
     if (!p) return fail("这条投稿数据不完整，进不了编辑");
     const links = await listRows("mod_part_kits", `partId=${q(partId)}`);
     const kitIds = links.flatMap((link) => typeof link.kitId === "string" ? [link.kitId] : []);
-    return { ok: true, data: { ...p, kitIds, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
+    const shopIds = p.shopSelection ? (p.shopSelection === "none" ? [] : [p.shopSelection]) : undefined;
+    return { ok: true, data: { ...p, kitIds, shopIds, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
   } catch (e) {
     return fail(pbErrorText(e, "读不到这条投稿（可能已被删除）"));
   }
@@ -260,13 +267,15 @@ export interface ModPartEditInput {
   intro?: string;
   category?: string;
   license?: ModPart["license"];
+  glbKey?: string;
+  shopIds?: string[];
   fitText?: string;
   displayBody?: ModDisplayBody | "";
   /** 首图取景焦点；null=清回居中（json 列清空语义） */
   coverFocus?: [number, number] | null;
 }
 
-/** 按字段更新（不碰 glbKey/效果图/状态）。expectedRev = 进入编辑时读到的 rev。 */
+/** 按字段更新，可用受限票据补传模型。图片和作品发布状态由独立流程处理。 */
 export async function updateModPartFields(
   partId: string,
   input: ModPartEditInput,
@@ -274,9 +283,18 @@ export async function updateModPartFields(
 ): Promise<StepResult<{ rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，保存没生效");
   try {
-    const row = await pb().collection("mod_parts").update<Row>(partId, { ...input, rev: expectedRev }, { requestKey: rk() });
+    const { shopIds, ...fields } = input;
+    const row = await pb().collection("mod_parts").update<Row>(partId, {
+      ...fields, ...(shopIds ? { shopSelection: shopIds[0] ?? "none" } : {}), rev: expectedRev,
+    }, { requestKey: rk() });
     return { ok: true, data: { rev: Number(row.rev ?? 0) } };
   } catch (e) {
+    if (input.glbKey && pb().authStore.record?.id) {
+      const saved = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() }).catch(() => null);
+      if (saved?.authorId === pb().authStore.record?.id && saved?.glbKey === input.glbKey) {
+        return { ok: true, data: { rev: Number(saved.rev ?? 0) } };
+      }
+    }
     return fail(pbErrorText(e, "保存没生效，请稍后再试"));
   }
 }

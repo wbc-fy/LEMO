@@ -61,7 +61,7 @@ export function mapJobSummary(r: Record<string, unknown>): ModJobSummary {
   else if (failKind === "missing_object") nextStep = "对象缺失或已清理，请重新上传模型";
   else if (failKind === "oversize") nextStep = "超过体积上限，请压缩后重新上传";
   else if (failKind === "bad_file") nextStep = "文件无法加工，请换文件重新上传";
-  else nextStep = "联系运营重试（管理员队列面板）";
+  else nextStep = "可重试加工，反复失败请联系运营";
   return {
     jobId: String(r.id ?? ""),
     partId: String(r.partId ?? ""),
@@ -94,7 +94,7 @@ export async function fetchJobSummaries(partId?: string): Promise<ModJobSummary[
   }
 }
 
-/** 运营显式重试（管理员/超管；hook 去重闸保证重复点只一次有效加工）。失败抛错供面板 toast。 */
+/** 作者可重试本人符合条件的失败任务，运营仍可处置队列。 */
 export async function retryModJob(jobId: string): Promise<void> {
   const token = pb().authStore.token;
   if (!token) throw new Error("登录状态已失效，请重新登录");

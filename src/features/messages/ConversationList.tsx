@@ -16,11 +16,10 @@ import { timeAgo } from "@/lib/utils";
 export default function ConversationList({ items }: { items: ConversationCard[] }) {
   return (
     <ul className="lm-message-list">
-      {items.map((c, i) => {
+      {items.map((c) => {
         const name = c.peer?.name ?? `用户 ${c.peerId.slice(0, 6)}`;
         return (
           <li key={c.peerId}>
-            {i > 0 ? <div className="lm-panel__divider" /> : null}
             <Link
               href={`/messages/${c.peerId}`}
               className="lm-msg-conv"
@@ -36,7 +35,7 @@ export default function ConversationList({ items }: { items: ConversationCard[] 
               <span className="lm-msg-conv__right">
                 <span className="lm-meta">{timeAgo(c.lastTime)}</span>
                 {c.unread > 0 ? (
-                  <span className="lm-msg-unread">{c.unread > 99 ? "99+" : c.unread}</span>
+                  <span className="lm-v31-conversation-dot" aria-hidden />
                 ) : null}
               </span>
             </Link>

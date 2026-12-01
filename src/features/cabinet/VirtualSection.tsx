@@ -17,18 +17,19 @@ interface VirtualSectionProps {
   layout: CabinetLayout;
   /** 批次5⑤：own 模式传 true → 卡片显示"换封面"入口（他人展柜只读） */
   canEdit?: boolean;
+  isOwner?: boolean;
   /** 换封面成功后按 id 原地替换列表项（useCabinetData.onVirtualUpdated） */
   onCoverChanged?: (item: VirtualCollectible) => void;
 }
 
-export default function VirtualSection({ virtual, gridClass, layout, canEdit, onCoverChanged }: VirtualSectionProps) {
+export default function VirtualSection({ virtual, gridClass, layout, canEdit, isOwner, onCoverChanged }: VirtualSectionProps) {
   return virtual.length === 0 ? (
     /* 公开访客看到的是"TA 还没有"；「去预拼装」是主人侧行动入口，不给访客 */
     <EmptyState
       icon={<IconSpark size={40} strokeWidth={1.5} />}
-      text={canEdit ? "完成预拼装后自动收入这里" : "TA 还没有虚拟收藏"}
+      text={isOwner ? "完成预拼装后自动收入这里" : "TA 还没有虚拟收藏"}
       action={
-        canEdit ? (
+        isOwner ? (
           <Button variant="soft" onClick={() => { if (typeof window !== "undefined") window.location.href = "/build"; }}>去预拼装</Button>
         ) : undefined
       }

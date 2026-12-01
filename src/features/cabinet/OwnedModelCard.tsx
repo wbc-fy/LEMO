@@ -25,10 +25,11 @@ interface OwnedModelCardProps {
   model: OwnedModel;
   /** 紧凑模式（紧凑陈列布局：只显示封面与名称角标） */
   compact?: boolean;
+  showInventory?: boolean;
   onClick?: () => void;
 }
 
-export default function OwnedModelCard({ model, compact = false, onClick }: OwnedModelCardProps) {
+export default function OwnedModelCard({ model, compact = false, showInventory = false, onClick }: OwnedModelCardProps) {
   if (!model) return null;
   return (
     <div
@@ -48,7 +49,7 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
     >
       <div style={{ position: "relative" }}>
         {/* 多盒数量角标 */}
-        {model.boxes > 1 ? (
+        {showInventory && model.boxes > 1 ? (
           <span className="lm-corner-badge lm-corner-badge--right lm-badge lm-badge--neutral">
             ×{model.boxes}
           </span>
@@ -59,9 +60,10 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: compact ? 12 : 13, fontWeight: 600 }}>
           {model.modelName}
         </div>
-        {!compact ? (
+        {!compact || (showInventory && model.price != null) ? (
           <div className="lm-col" style={{ gap: 6, marginTop: 6 }}>
-            <StatusBadge status={model.status} />
+            {!compact ? <StatusBadge status={model.status} /> : null}
+            {showInventory && model.price != null ? <span className="lm-meta">入手 ¥{model.price}</span> : null}
           </div>
         ) : null}
       </div>

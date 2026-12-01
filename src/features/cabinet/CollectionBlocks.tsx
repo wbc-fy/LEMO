@@ -3,6 +3,7 @@
  * 规范 §04.2：纵向模块编排 —— 标题 / 段落 / 藏品组 / 心愿单 / 横幅 / 分隔线
  */
 import Cover from "@/components/ui/Cover";
+import Link from "next/link";
 import { IconStar, IconWarn } from "@/components/ui/Icons";
 import OwnedModelCard from "@/features/cabinet/OwnedModelCard";
 import type { CollectionBlock, OwnedModel, WishItem } from "@/lib/types";
@@ -38,9 +39,12 @@ interface CollectionBlocksProps {
   blocks: CollectionBlock[];
   /** 藏品查找表：block.modelIds 引用藏品（引用而非重复数据，底层唯一） */
   modelsById: Record<string, OwnedModel | undefined>;
+  ownerHandle?: string;
+  publicExhibitIds?: string[];
 }
 
-export default function CollectionBlocks({ blocks, modelsById }: CollectionBlocksProps) {
+export default function CollectionBlocks({ blocks, modelsById, ownerHandle, publicExhibitIds }: CollectionBlocksProps) {
+  const linked = new Set(publicExhibitIds);
   if (!blocks?.length) {
     return (
       <p className="lm-muted" style={{ textAlign: "center", padding: "32px 0" }}>
@@ -101,9 +105,11 @@ export default function CollectionBlocks({ blocks, modelsById }: CollectionBlock
             return (
               <div key={block.id} className="lm-col" style={{ gap: 8 }}>
                 <div className="lm-grid-cabinet">
-                  {valid.map((m) => (
-                    <OwnedModelCard key={m.id} model={m} compact />
-                  ))}
+                  {valid.map((m) => ownerHandle && linked.has(m.id) ? (
+                    <Link key={m.id} className="lm-v31-collection-item" href={`/u/${encodeURIComponent(ownerHandle)}/collectibles/${encodeURIComponent(m.id)}`}>
+                      <OwnedModelCard model={m} />
+                    </Link>
+                  ) : <OwnedModelCard key={m.id} model={m} compact />)}
                 </div>
                 {missingCount > 0 ? (
                   <p className="lm-meta lm-row"><IconWarn size={12} strokeWidth={2} /> {missingCount} 件引用的藏品已被隐藏或删除</p>

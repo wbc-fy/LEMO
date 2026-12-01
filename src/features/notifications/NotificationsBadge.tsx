@@ -40,6 +40,7 @@ export default function NotificationsBadge() {
       });
     };
     pull(); // 挂载基线
+    window.addEventListener("lemo:notifications-read", pull);
     const schedule = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(pull, 600);
@@ -52,6 +53,7 @@ export default function NotificationsBadge() {
       active = false;
       if (timer) clearTimeout(timer);
       if (unsub) unsub();
+      window.removeEventListener("lemo:notifications-read", pull);
     };
   }, [uid, isLoggedIn, isRemote]);
 

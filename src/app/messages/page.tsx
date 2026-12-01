@@ -19,11 +19,10 @@ export const metadata = { title: "私信" };
 export default function MessagesPage() {
   return (
     <>
-      <TopBar title="消息" showBack />
-      <div className="lm-page lm-task lm-col lm-v3-messages">
+      <TopBar title="私信" showBack />
+      <div className="lm-page lm-task lm-col lm-v3-messages lm-v31-conversations">
         <MessageNavigation current="messages" />
-        <section aria-labelledby="direct-messages-title">
-          <h1 id="direct-messages-title" className="lm-v3-messages__title">私信</h1>
+        <section aria-label="私信会话">
           {featureFlags.privateMessages ? (
             <MessagesLoader />
           ) : (

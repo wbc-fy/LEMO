@@ -55,10 +55,12 @@ export default function CompleteOverlay({
   onResetProgress,
 }: CompleteOverlayProps) {
   return (
-    <div className={styles.completeOverlay}>
-      <div className={styles.completeCard} role="dialog" aria-label="拼装完成">
-        <IconParty size={44} strokeWidth={1.6} style={{ color: "var(--lemo-primary)" }} />
-        <h2 style={{ fontSize: 19, fontWeight: 800 }}>预拼装完成！</h2>
+    <details className={styles.completeSummary}>
+      <summary>
+        <IconParty size={19} strokeWidth={1.7} aria-hidden />
+        预拼装完成
+      </summary>
+      <div className={styles.completeCard} aria-label="拼装完成">
         <p className="lm-muted" style={{ fontSize: 13 }}>
           {modelName} · {mode === "quick" ? "快速体验" : "自由模式"} · {speed}× 速度
         </p>
@@ -85,8 +87,7 @@ export default function CompleteOverlay({
             再体验一次
           </Button>
         </div>
-        <p className="lm-meta">虚拟成果独立统计，不冒充实体拥有</p>
       </div>
-    </div>
+    </details>
   );
 }

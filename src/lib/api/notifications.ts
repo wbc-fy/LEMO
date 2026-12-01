@@ -39,7 +39,7 @@ import type { Row } from "./core";
  * mock 内容垫底仅离线回落/本地演示放行（批次8：mock 行无 ownerId，仅演示
  * 展示用）；生产登出态/规则拒绝 → 空列表诚实展示，UI 层走登录引导。
  */
-export async function getNotifications(): Promise<AppNotification[]> {
+export async function getNotifications(opts?: { strict?: boolean }): Promise<AppNotification[]> {
   const remote = await remoteBoot();
   if (remote) {
     try {
@@ -50,12 +50,14 @@ export async function getNotifications(): Promise<AppNotification[]> {
       );
       const mine = parseRows(notificationSchema, rows.map(withId));
       // 批次8：mock 垫底仅本地演示放行——生产只出真实钩子行
-      return mergeById(mine, demoLocal() ? mockNotifications : []);
-    } catch {
+      return mergeById(mine, !opts?.strict && demoLocal() ? mockNotifications : []);
+    } catch (error) {
+      if (opts?.strict) throw error;
       // 403（登出态被规则拒）/网络失败：生产 → 空列表（诚实）；本地演示落 mock 回落
       if (!demoLocal()) return [];
     }
   }
+  if (opts?.strict) throw new Error("无法连接通知服务");
   return mockReturn(mockNotifications); // 离线回落 / 本地演示
 }
 
@@ -104,38 +106,14 @@ async function readServerCursor(me: string): Promise<string> {
   }
 }
 
-/** 写服务端游标：有行更新、无行懒建（UNIQUE 保证并发首写只会有一行存活，
- *  另一发 create 撞 UNIQUE → 走 catch 返 false，调用方保留本机兜底，不重试刷屏） */
-async function writeServerCursor(me: string, bound: string): Promise<boolean> {
-  try {
-    const rows = await pb()
-      .collection("user_prefs")
-      .getList(1, 1, { filter: `ownerId=${q(me)}`, requestKey: rk() });
-    const row = rows.items?.[0];
-    if (row) {
-      await pb().collection("user_prefs").update(row.id, { notifReadAt: bound }, { requestKey: rk() });
-    } else {
-      await pb().collection("user_prefs").create({ ownerId: me, notifReadAt: bound }, { requestKey: rk() });
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 进消息页时置已读游标（NotificationsLoader 列表拉到成功后 fire-and-forget 调用）。
- * 双写：本机兜底先落（这一发必然成功，徽标当场归零），服务端游标随后——
- * 服务端写失败只影响"另一台设备"，本机体验不受累。
- * 取 now 而非「本页最新行的 created」：列表请求与置位之间那几百毫秒里落库的行
- * 会被多算一条未读——宁可多亮一轮（下次进页自愈），不可漏亮（错过评论是真丢）。
- */
+/** 用户主动确认全部已读。服务端确认后再更新本机兜底。 */
 export async function markNotifsSeen(): Promise<void> {
-  const nowIso = new Date().toISOString();
-  storageSet(baselineKey(), nowIso); // 兜底先行（同步、无网络）
-  const me = sessionUserId();
-  if (!me || !(await remoteBoot())) return;
-  await writeServerCursor(me, pbDateTime(nowIso));
+  if (!sessionUserId() || !(await remoteBoot())) throw new Error("请连接后端并重新登录");
+  const key = baselineKey();
+  const result = await pb().send<{ ok: boolean }>("/api/lemo/notifications/read", { method: "POST", requestKey: rk() });
+  if (!result.ok) throw new Error("未能更新已读状态");
+  storageSet(key, new Date().toISOString());
+  window.dispatchEvent(new Event("lemo:notifications-read"));
 }
 
 /**
@@ -152,8 +130,7 @@ export async function markNotifsSeen(): Promise<void> {
 export async function getNewNotifCount(): Promise<number> {
   const me = sessionUserId();
   if (!(await remoteBoot()) || !me) return 0;
-  const server = await readServerCursor(me);
-  const bound = server || pbDateTime(storageGet<string>(baselineKey(), ""));
+  const bound = await getNotificationReadAt();
   const filter = bound
     ? `ownerId=${q(me)} && created>${q(bound)}`
     : `ownerId=${q(me)}`;
@@ -165,6 +142,13 @@ export async function getNewNotifCount(): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+export async function getNotificationReadAt(): Promise<string> {
+  const me = sessionUserId();
+  if (!me) return "";
+  const server = await readServerCursor(me);
+  return server || pbDateTime(storageGet<string>(baselineKey(), ""));
 }
 
 /* ---------- realtime 订阅（批次4） ---------- */

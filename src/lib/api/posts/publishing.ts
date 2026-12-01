@@ -15,7 +15,7 @@ import {
   serializePost,
   uploadPhotoMulti,
 } from "../core";
-import { pb } from "../../pocketbase";
+import { pb, sessionUserId } from "../../pocketbase";
 import type { PhotoEdit, Row } from "../core";
 import { clearCoverSelection, coversForStore, parsePostRows, withPhotoSelection } from "./photos";
 
@@ -239,12 +239,18 @@ export async function deletePost(id: string): Promise<{ ok: boolean }> {
  * 草稿箱是服务器权威数据，离线时不拿本机副本冒充（副本没有状态机语义，
  * 冒充会显示出一堆实际已被处置的帖子）。
  */
-export async function getMyPostsByStatus(status: "draft" | "pending"): Promise<Post[]> {
-  if (!(await remoteBoot())) return [];
+export async function getMyPostsByStatus(status: "draft" | "pending" | "removed", opts?: { strict?: boolean }): Promise<Post[]> {
+  if (!(await remoteBoot())) {
+    if (opts?.strict) throw new Error("无法连接稿件服务");
+    return [];
+  }
+  const me = sessionUserId();
+  if (!me) return [];
   try {
-    const rows = await listRows("posts", `status=${q(status)}`, "-updated");
+    const rows = await listRows("posts", `status=${q(status)} && authorId=${q(me)}`, "-updated");
     return await overlayAuthors(parsePostRows(rows));
-  } catch {
+  } catch (error) {
+    if (opts?.strict) throw error;
     return [];
   }
 }

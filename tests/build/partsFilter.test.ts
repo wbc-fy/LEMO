@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildPartsFilter } from "../../src/lib/api/modparts";
+import { canPreviewModPart } from "../../src/lib/modPartAvailability";
 
 describe("buildPartsFilter：口径与组合", () => {
   it("无条件 = 只锁 published", () => {
@@ -18,7 +19,7 @@ describe("buildPartsFilter：口径与组合", () => {
 
   it("模型文件与图文筛选和品类一起作用于分页", () => {
     expect(buildPartsFilter({ category: "机娘", media: "model" })).toBe(
-      'status="published" && category="机娘" && glbKey!=""'
+      'status="published" && category="机娘" && (glbKey!="" && (glbKey!~"/ticket-" || pieceCount>0 || processedKey!=""))'
     );
     expect(buildPartsFilter({ media: "photos" })).toBe(
       'status="published" && glbKey="" && effectPhotos:length>0'
@@ -70,5 +71,14 @@ describe("buildPartsFilter：口径与组合", () => {
       'status="published" && category="原创" && authorId="u1" && (id="p1") && ' +
         '(title~"k" || intro~"k" || fitText~"k" || titleHistory~"k" || category~"k" || (authorId="u9"))'
     );
+  });
+});
+
+describe("改件预览就绪", () => {
+  it("保留旧件预览，等新票据文件完成验证后再公开预览", () => {
+    expect(canPreviewModPart({ glbKey: "" })).toBe(false);
+    expect(canPreviewModPart({ glbKey: "mod-parts/user/old.glb" })).toBe(true);
+    expect(canPreviewModPart({ glbKey: "mod-parts/user/ticket-file.glb", pieceCount: 0 })).toBe(false);
+    expect(canPreviewModPart({ glbKey: "mod-parts/user/ticket-file.stl", pieceCount: 1 })).toBe(true);
   });
 });

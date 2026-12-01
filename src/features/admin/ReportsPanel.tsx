@@ -23,7 +23,7 @@ import ChipRow from "@/components/ui/Chips";
 import { IconFlag } from "@/components/ui/Icons";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { deleteReportTarget, listAllReports, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
+import { listAllReports, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
 import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
 import type { ReportRecord, ReportStatus } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
@@ -134,10 +134,9 @@ export default function ReportsPanel() {
     ) return;
     setBusyId(r.id);
     try {
-      const outcome = await deleteReportTarget(r);
-      await setReportStatus(r.id, "resolved");
+      const outcome = await setReportStatus(r.id, "resolved", { removeTarget: true });
       patchLocal(r.id, "resolved");
-      if (outcome === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
+      if (outcome.targetState === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
       else toast.show(isMsg ? `已隐藏${label}并标记为「已处置」` : `已删除${label}并标记为「已处置」`, "success");
     } catch (err) {
       toast.show(`操作失败：${errText(err)}`, "error", () => void deleteAndResolve(r));

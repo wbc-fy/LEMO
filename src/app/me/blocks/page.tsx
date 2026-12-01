@@ -8,12 +8,12 @@
  * 失败回滚补回）。零 mock：离线/未登录/查询失败一律空列表诚实空态。
  * flag=false 直访空态不崩（Q4 验收；me 菜单入口同步随开关消失）。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconBan } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
@@ -24,35 +24,54 @@ import type { BlockEntry } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
 export default function MyBlocksPage() {
-  const { user, loggedOut, ready } = useAuth();
+  const { user, loggedOut, ready, isLoggedIn, isRemote, refresh } = useAuth();
+  const viewer = isLoggedIn && isRemote ? user?.id : undefined;
+  return (
+    <>
+      <TopBar title="黑名单" showBack backHref="/me" />
+      <section className="lm-page lm-task lm-col lm-v31-blocks">
+        {!featureFlags.privateMessages ? (
+          <EmptyState icon={<IconBan size={40} strokeWidth={1.5} />} text="黑名单功能暂未开放" />
+        ) : !ready ? (
+          <SkeletonRows count={3} />
+        ) : loggedOut ? (
+          <LoginPrompt title="登录后查看黑名单" />
+        ) : !viewer ? (
+          <ErrorBox title="暂时无法连接黑名单服务" onRetry={() => void refresh()} />
+        ) : <BlocksList key={viewer} />}
+      </section>
+    </>
+  );
+}
+
+function BlocksList() {
   const toast = useToast();
-  const myId = user?.id ?? null;
   const [blocks, setBlocks] = useState<BlockEntry[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const busy = useRef(false);
 
-  /* 身份就绪后拉取；登录/登出 → myId 变化自动重取（me/reports 同款约定） */
   useEffect(() => {
-    if (!myId) {
-      setBlocks(null);
-      return;
-    }
     let alive = true;
-    getMyBlocks().then((list) => {
-      if (alive) setBlocks(list); // getMyBlocks 内部兜底 []，不抛
-    });
+    void getMyBlocks({ strict: true }).then(
+      (list) => { if (alive) setBlocks(list); },
+      () => { if (alive) setError(true); },
+    );
     return () => {
       alive = false;
     };
-  }, [myId]);
+  }, [attempt]);
 
   const onUnblock = async (b: BlockEntry) => {
     if (
-      !window.confirm(
+      busy.current || !window.confirm(
         `将「${b.user?.name ?? "该用户"}」移出黑名单？解除后双方可以重新互发私信。`
       )
     ) {
       return;
     }
+    busy.current = true;
     setBusyId(b.id);
     try {
       await unblockUser(b.blockedId);
@@ -61,25 +80,23 @@ export default function MyBlocksPage() {
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
     } finally {
+      busy.current = false;
       setBusyId(null);
     }
   };
 
   return (
     <>
-      <TopBar title="黑名单" showBack backHref="/me" />
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-        {!featureFlags.privateMessages ? (
-          <EmptyState icon={<IconBan size={40} strokeWidth={1.5} />} text="黑名单功能暂未开放" />
-        ) : (
-          <>
-            <p className="lm-meta">
-              黑名单用户无法与你互发私信，解除后立即恢复。
+            <p className="lm-meta lm-v31-task-hint">
+              黑名单中的用户无法与你互发私信。解除后可重新发起私信。
             </p>
 
-            {loggedOut ? (
-              <LoginPrompt title="登录后查看「黑名单」" />
-            ) : !ready || !blocks ? (
+            {error ? (
+              <ErrorBox title="黑名单加载失败" onRetry={() => {
+                setError(false);
+                setAttempt((n) => n + 1);
+              }} />
+            ) : !blocks ? (
               <SkeletonRows count={3} />
             ) : blocks.length === 0 ? (
               <EmptyState
@@ -87,47 +104,41 @@ export default function MyBlocksPage() {
                 text="还没有拉黑任何用户"
               />
             ) : (
-              <section className="lm-panel">
-                {blocks.map((b, i) => {
+              <ul className="lm-v31-blocks__list">
+                {blocks.map((b) => {
                   const name = b.user?.name ?? `用户 ${b.blockedId.slice(0, 6)}`;
                   return (
-                    <div key={b.id}>
-                      {i > 0 ? <div className="lm-panel__divider" /> : null}
-                      <div className="lm-list-item" style={{ gap: 12 }}>
+                    <li key={b.id} className="lm-list-item lm-v31-blocks__row">
                         {/* 头像与下面的名字同一个入口（AvatarLink：有 handle 才成链，
                             查无此人退回不可点占位并自带 aria-hidden） */}
                         <AvatarLink handle={b.user?.handle} name={name} cover={b.user?.avatar} size={40} artSize={18} />
-                        <span className="lm-list-item__main" style={{ minWidth: 0 }}>
+                        <span className="lm-list-item__main">
                           {b.user?.handle ? (
-                            <Link href={`/u/${b.user.handle}`} className="lm-ellipsis-1" style={{ fontSize: 14.5, fontWeight: 600 }}>
+                            <Link href={`/u/${b.user.handle}`} className="lm-ellipsis-1 lm-v31-blocks__name">
                               {name}
                             </Link>
                           ) : (
-                            <b className="lm-ellipsis-1" style={{ fontSize: 14.5 }}>{name}</b>
+                            <b className="lm-ellipsis-1 lm-v31-blocks__name">{name}</b>
                           )}
-                          <span className="lm-meta" style={{ display: "block", fontSize: 12 }}>
+                          <span className="lm-meta lm-v31-blocks__time">
                             {b.created ? `${timeAgo(b.created)}拉黑` : "已拉黑"}
                           </span>
                         </span>
                         <Button
-                          size="sm"
-                          variant="soft"
+                          type="button"
+                          variant="secondary"
+                          className="lm-v31-blocks__remove"
                           loading={busyId === b.id}
                           disabled={busyId !== null && busyId !== b.id}
                           onClick={() => void onUnblock(b)}
-                          style={{ flex: "none" }}
                         >
-                          解除拉黑
+                          解除
                         </Button>
-                      </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </section>
+              </ul>
             )}
-          </>
-        )}
-      </div>
     </>
   );
 }

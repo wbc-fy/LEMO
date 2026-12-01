@@ -37,6 +37,7 @@ import { cn, copyText, storageGet, storageSet } from "@/lib/utils";
 
 interface UseCabinetDataOptions {
   mode: "own" | "public";
+  showWorks?: boolean;
   owner: User;
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
@@ -102,8 +103,10 @@ export default function useCabinetData({
   initialModels,
   initialVirtual,
   initialSets,
+  showWorks = false,
 }: UseCabinetDataOptions): CabinetDataApi {
-  const [section, setActiveSection] = useState<string>(cabinetSections[0].key);
+  const defaultSection = mode === "public" && showWorks ? "works" : cabinetSections[0].key;
+  const [section, setActiveSection] = useState<string>(defaultSection);
   const [statusFilter, setStatusFilter] = useState<CabinetStatus | "all">("all");
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
@@ -124,8 +127,9 @@ export default function useCabinetData({
   const sectionKey = `${storageKeys.cabinetSection}${mode}.${owner.handle || owner.id}`;
   useEffect(() => {
     const saved = storageGet<string>(sectionKey, "");
-    setActiveSection(cabinetSections.find((item) => item.key === saved)?.key ?? cabinetSections[0].key);
-  }, [sectionKey]);
+    const valid = cabinetSections.some((item) => item.key === saved) || (showWorks && saved === "works");
+    setActiveSection(valid ? saved : defaultSection);
+  }, [defaultSection, sectionKey, showWorks]);
   const setSection = (next: string) => {
     setActiveSection(next);
     storageSet(sectionKey, next);

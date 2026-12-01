@@ -68,7 +68,7 @@ export default function FollowButton({ profileUserId, compact = false }: FollowB
       return;
     }
     if (loggedOut || !isLoggedIn) {
-      router.push("/login");
+      router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
     if (busy || following === null) return;

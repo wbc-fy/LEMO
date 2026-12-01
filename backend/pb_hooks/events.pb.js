@@ -188,6 +188,7 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
       experience: { persons: 0, total: 0 },
     };
     const byPart = new Map();
+    const byDay = new Map();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r) continue;
@@ -197,6 +198,15 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
       const total = r.getInt("total");
       kinds[k].persons += persons;
       kinds[k].total += total;
+      const day = r.getString("dayKey");
+      let daily = byDay.get(day);
+      if (!daily) {
+        daily = { day, jumpTotal: 0, downloadTotal: 0, experienceOpenTotal: 0 };
+        byDay.set(day, daily);
+      }
+      if (k === "jump") daily.jumpTotal += total;
+      if (k === "download") daily.downloadTotal += total;
+      if (k === "experience_open") daily.experienceOpenTotal += total;
       const pid = r.getString("partId");
       let v = byPart.get(pid);
       if (!v) {
@@ -219,7 +229,7 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
       try { title = e.app.findRecordById("mod_parts", pid).getString("title") || title; } catch (err) { /* 已删回落 */ }
       parts.push({ partId: pid, title: title, jumpPersons: v.jumpPersons, jumpTotal: v.jumpTotal, dlPersons: v.dlPersons, dlTotal: v.dlTotal, expOpenPersons: v.expOpenPersons, expDonePersons: v.expDonePersons });
     });
-    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: rows.length >= 5000, kinds: kinds, parts: parts });
+    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: rows.length >= 5000, kinds: kinds, parts: parts, days: Array.from(byDay.values()) });
   } catch (err) {
     console.log("[events] mod-stats 路由异常: " + err);
     return e.json(500, { ok: false, error: "汇总失败，请稍后重试" });

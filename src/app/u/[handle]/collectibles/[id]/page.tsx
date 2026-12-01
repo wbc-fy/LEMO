@@ -20,8 +20,14 @@ import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { StatusBadge } from "@/components/ui/Badges";
+import { IconChevronRight } from "@/components/ui/Icons";
+import PublicModelGallery from "@/features/cabinet/PublicModelGallery";
+import { modPartCover } from "@/features/modparts/ModPartCard";
+import ProfileShare from "@/features/profile/ProfileShare";
 import { getPublicOwnedModel, getUserByHandle } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { listModTagsByLegacy } from "@/lib/api/cabinet";
+import { listModPartsPage } from "@/lib/api/modparts";
+import { cabinetStatusMeta, featureFlags } from "@/lib/config";
 
 interface Props {
   params: Promise<{ handle: string; id: string }>;
@@ -51,41 +57,58 @@ export default async function CollectiblePage({ params }: Props) {
   const { handle, id } = await params;
   const { user, model } = await loadItem(handle, id);
   if (!user || !model) notFound();
+  const tags = featureFlags.modPartsIndex ? await listModTagsByLegacy(model.id) : [];
+  const partIds = [...new Set(tags.map((tag) => tag.modPartId).filter(Boolean))];
+  const parts = partIds.length
+    ? await listModPartsPage({ partIds, perPage: 100, strict: true }).then((page) => page.parts).catch(() => [])
+    : [];
+  const publicParts = new Map(parts.map((part) => [part.id, part]));
+  const visibleTags = tags.filter((tag) => publicParts.has(tag.modPartId) || tag.note.trim());
 
   return (
     <>
-      <TopBar title="展品详情" showBack backHref={`/u/${handle}/cabinet`} />
-      <div className="lm-page lm-page--collectible lm-col lm-col--loose">
-        {/* 封面：1-1 与展柜卡片同比例（图片真相源=photo 文件字段，url 已在 RSC 侧按
-            消费面公网地址派生，见红线9 双地址语义） */}
-        <Cover cover={model.cover} ratio="1-1" artSize={56} rounded />
-
+      <TopBar title="藏品详情" showBack backHref={`/u/${handle}/cabinet`}>
+        <ProfileShare label="分享藏品" />
+      </TopBar>
+      <article className="lm-page lm-page--collectible lm-v31-detail">
+        <div className="lm-v31-profile-person">
+          <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={48} artSize={22} />
+          <div className="lm-v31-profile-person__text">
+            <Link href={`/u/${user.handle}`} className="lm-v31-author-name">{user.name}</Link>
+            <p className="lm-meta">实体收藏 · {cabinetStatusMeta[model.status].label}</p>
+          </div>
+        </div>
+        <PublicModelGallery name={model.modelName} cover={model.cover} photos={model.photos} />
         <header className="lm-col">
           <h1 className="lm-title">{model.modelName}</h1>
-          <div className="lm-row">
+          <div className="lm-v31-detail__tags">
             <StatusBadge status={model.status} />
             {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
-            {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
+            <span className="lm-badge lm-badge--neutral">实体收藏</span>
           </div>
         </header>
-
-        {/* 归属条：头像成链进 TA 的主页，右侧文字链回展柜——展品页是展柜的一扇门，
-            访客看完一件要能顺势接着逛 */}
-        <div className="lm-row lm-row--between">
-          <div className="lm-row">
-            <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={36} artSize={20} />
-            <div className="lm-col">
-              <Link href={`/u/${user.handle}`} className="lm-muted">
-                {user.name}
-              </Link>
-              <span className="lm-meta">入柜 {formatDate(model.addedAt)}</span>
-            </div>
-          </div>
-          <Link href={`/u/${handle}/cabinet`} className="lm-muted">
-            看 TA 的展柜 ›
-          </Link>
-        </div>
-      </div>
+        {visibleTags.length ? (
+          <section aria-labelledby="collectible-parts-heading">
+            <h2 id="collectible-parts-heading" className="lm-section-title">使用的改件</h2>
+            {visibleTags.map((tag) => {
+              const part = publicParts.get(tag.modPartId);
+              if (!part) return <p key={tag.id} className="lm-v31-notice">{tag.note}</p>;
+              return (
+                <Link key={tag.id} href={`/mod-parts/${encodeURIComponent(part.id)}`} className="lm-v31-row lm-v31-row__lead">
+                  <span className="lm-v31-row-cover"><Cover cover={modPartCover(part)} ratio="1-1" artSize={24} /></span>
+                  <span className="lm-v31-row-details">
+                    <b>{part.title}</b>
+                    <span className="lm-meta">{part.authorName ? `${part.authorName} · ` : ""}查看作品</span>
+                    {tag.note.trim() ? <span className="lm-meta">{tag.note}</span> : null}
+                  </span>
+                  <IconChevronRight size={16} aria-hidden />
+                </Link>
+              );
+            })}
+          </section>
+        ) : null}
+        <Link href={`/u/${handle}/cabinet`} className="lm-btn lm-btn--secondary lm-v31-pill">查看 TA 的展柜</Link>
+      </article>
     </>
   );
 }

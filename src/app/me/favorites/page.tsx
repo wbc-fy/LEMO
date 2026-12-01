@@ -9,7 +9,7 @@ export default function MyFavoritesPage() {
   return (
     <>
       <TopBar title="我的收藏" showBack backHref="/me" />
-      <div className="lm-page" style={{ maxWidth: 960 }}>
+      <div className="lm-page lm-v3-profile lm-v31-account-list">
         <SavedPostList kind="favorited" />
       </div>
     </>

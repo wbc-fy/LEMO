@@ -7,16 +7,8 @@
  */
 import { useParams } from "next/navigation";
 import PlacementEditor from "@/features/modparts/PlacementEditor";
-import TopBar from "@/components/ui/TopBar";
 
 export default function PlacementPage() {
   const params = useParams<{ id: string }>();
-  return (
-    <>
-      <TopBar title="摆位编辑" showBack backHref="/me/parts" />
-      <div className="lm-page">
-        <PlacementEditor partId={params.id} />
-      </div>
-    </>
-  );
+  return <PlacementEditor partId={params.id} />;
 }

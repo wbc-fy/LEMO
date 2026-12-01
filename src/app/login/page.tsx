@@ -20,7 +20,8 @@ import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
-import { apiConfig } from "@/lib/config";
+import { safeAuthReturn } from "@/features/auth/safeAuthReturn";
+import { apiConfig, siteConfig } from "@/lib/config";
 import {
   LOGIN_DEFAULT,
   REGISTER_DEFAULT,
@@ -84,14 +85,16 @@ function Field(props: {
     inputProps,
     maxLength,
   } = props;
+  const [visible, setVisible] = useState(false);
   return (
-    <div className="lm-col" style={{ gap: 4 }}>
+    <div className="lm-col lm-v31-auth-field">
       <label className="lm-field__label" htmlFor={id}>
         {label}
       </label>
+      <div className={type === "password" ? "lm-v31-password" : undefined}>
       <input
         id={id}
-        type={type}
+        type={visible && type === "password" ? "text" : type}
         className={`lm-input ${error ? "lm-input--error" : ""}`}
         placeholder={placeholder}
         autoComplete={autoComplete}
@@ -101,9 +104,16 @@ function Field(props: {
         enterKeyHint={enterKeyHint}
         maxLength={maxLength}
         aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
         {...inputProps}
       />
-      {error ? <span className="lm-field__error">{error}</span> : null}
+      {type === "password" ? (
+        <button type="button" className="lm-v31-password__toggle" aria-controls={id} onClick={() => setVisible((v) => !v)}>
+          {visible ? "隐藏密码" : "显示密码"}
+        </button>
+      ) : null}
+      </div>
+      {error ? <span id={`${id}-error`} className="lm-field__error" role="alert">{error}</span> : null}
     </div>
   );
 }
@@ -114,15 +124,7 @@ function LinkButton({ onClick, children }: { onClick: () => void; children: Reac
     <button
       type="button"
       onClick={onClick}
-      style={{
-        background: "none",
-        border: "none",
-        padding: 0,
-        color: "var(--lemo-primary)",
-        textDecoration: "underline",
-        cursor: "pointer",
-        font: "inherit",
-      }}
+      className="lm-v31-auth-link"
     >
       {children}
     </button>
@@ -147,7 +149,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const finish = () => {
     onSuccess();
-    router.push(safeReturn());
+    router.replace(returnDestination());
   };
 
   const onSubmit = handleSubmit(async (data) => {
@@ -176,10 +178,10 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   };
 
   return (
-    <form className="lm-col" style={{ gap: 14 }} onSubmit={onSubmit} noValidate>
+    <form className="lm-col lm-v31-auth-form" onSubmit={onSubmit} noValidate>
       <Field
         id="login-email"
-        label="邮箱 / 用户名"
+        label="用户名 / 邮箱"
         placeholder="邮箱或用户名（LEMO号）"
         autoComplete="username"
         autoCapitalize="none"
@@ -198,7 +200,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
         error={errors.password?.message}
         inputProps={register("password")}
       />
-      {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
       <Button type="submit" block loading={isSubmitting}>
         登录
       </Button>
@@ -207,7 +209,7 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
           用演示账号登录
         </Button>
       ) : null}
-      <p className="lm-meta" style={{ textAlign: "center" }}>
+      <p className="lm-meta lm-v31-auth-switch">
         还没有账号？ <LinkButton onClick={onSwitch}>立即注册</LinkButton>
       </p>
     </form>
@@ -269,7 +271,7 @@ function RegisterForm({
         });
         toast.show("注册成功，欢迎加入乐模！", "success");
         onSuccess();
-        router.push(safeReturn());
+        router.replace(returnDestination());
       } catch (err) {
         setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
       }
@@ -281,7 +283,7 @@ function RegisterForm({
   });
 
   return (
-    <form className="lm-col" style={{ gap: 14 }} onSubmit={onSubmit} noValidate>
+    <form className="lm-col lm-v31-auth-form" onSubmit={onSubmit} noValidate>
       <Field
         id="reg-handle"
         label="用户名（LEMO号）"
@@ -335,12 +337,12 @@ function RegisterForm({
         error={errors.passwordConfirm?.message}
         inputProps={register("passwordConfirm")}
       />
-      {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
       <Turnstile onToken={setTsToken} resetKey={tsRound} />
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
-      <p className="lm-meta" style={{ textAlign: "center" }}>
+      <p className="lm-meta lm-v31-auth-switch">
         已有账号？ <LinkButton onClick={onSwitch}>返回登录</LinkButton>
       </p>
     </form>
@@ -348,10 +350,10 @@ function RegisterForm({
 }
 
 /* B3 收口：登录/注册成功回原站内任务（?returnTo= 只收本站相对路径，防开放重定向） */
-function safeReturn(): string {
+function returnDestination(): string {
   if (typeof window === "undefined") return "/me";
-  const p = new URLSearchParams(window.location.search).get("returnTo") || "";
-  return p.startsWith("/") && !p.startsWith("//") && !p.includes(":") ? p : "/me";
+  const params = new URLSearchParams(window.location.search);
+  return safeAuthReturn(params.get("returnTo")) ?? safeAuthReturn(params.get("next")) ?? "/me";
 }
 
 export default function LoginPage() {
@@ -366,17 +368,15 @@ export default function LoginPage() {
   return (
     <>
       <TopBar title={mode === "login" ? "登录" : "注册"} showBack backHref="/" centerTitle />
-      <div className="lm-page lm-signin">
-        <section className="lm-panel lm-col lm-signin__panel">
-          <div className="lm-col">
-            <h1 className="lm-title">
-              {mode === "login" ? "欢迎回来" : "加入乐模"}
-            </h1>
-            <p className="lm-meta">
-              {mode === "login"
-                ? "登录以同步你的展柜、笔记与收藏"
-                : "用户名 + 密码即可注册"}
-            </p>
+      <div className="lm-page lm-signin lm-v31-auth">
+        <section className="lm-col lm-signin__panel">
+          <div className="lm-v31-auth-brand">
+            <h1>{siteConfig.en} <span>{siteConfig.name}</span></h1>
+            <p className="lm-meta">记录你的模型生活</p>
+          </div>
+          <div className="lm-tabs lm-v31-auth-tabs" role="group" aria-label="账号操作">
+            <button type="button" className={`lm-tab${mode === "login" ? " lm-tab--active" : ""}`} aria-pressed={mode === "login"} onClick={() => setMode("login")}>登录</button>
+            <button type="button" className={`lm-tab${mode === "register" ? " lm-tab--active" : ""}`} aria-pressed={mode === "register"} onClick={() => setMode("register")}>注册</button>
           </div>
           {mode === "login" ? (
             <LoginForm key={`login-${nonce}`} onSwitch={() => setMode("register")} onSuccess={onSuccess} />
@@ -393,6 +393,7 @@ export default function LoginPage() {
             演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}
           </p>
         ) : null}
+          <p className="lm-meta lm-v31-task-hint">邮箱选填。未绑定邮箱的账号无法通过邮件找回。</p>
       </div>
     </>
   );

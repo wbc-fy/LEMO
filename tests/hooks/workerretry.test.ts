@@ -1,6 +1,6 @@
 /**
  * worker.pb.js job-retry 契约测试（B2 运营显式重试）
- * 断言物：准入（游客 401/非管理员 403/他集合 401）、状态闸（pending/running/succeeded/swept）、
+ * 断言物：准入（游客 401/其他作品 404/他集合拒绝）、状态闸（pending/running/succeeded/swept）、
  * 去重闸（同 part+inputKey 活跃任务）、failed 重置三字段 + attempts 保留、缺参/查无。
  */
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,7 @@ function jobRow(status: string, extra: Record<string, unknown> = {}): MockRecord
   return new MockRecord({
     id: "job_1",
     collection: "upload_jobs",
-    data: { partId: "part_1", inputKey: "mod-parts/u1/x.glb", status, stage: "optimize", attempts: 2, error: "boom", ...extra },
+    data: { ownerId: "u_owner", partId: "part_1", inputKey: "mod-parts/u_owner/x.glb", status, stage: "optimize", attempts: 2, error: "boom", ...extra },
   });
 }
 
@@ -20,17 +20,22 @@ function call(app: AppMock, body: Record<string, unknown>, auth: MockRecord | nu
   const h = loadHook("worker.pb.js");
   const route = h.routes.find((r) => r.method === "POST" && r.path === PATH);
   if (!route) throw new Error("job-retry 路由未注册");
-  return route.fn(makeRouteEvent({ app, auth, body })) as { status: number; data: Record<string, unknown> };
+  const model = auth && Object.assign(Object.create(auth), { collection: () => ({ name: auth.collection }) });
+  return route.fn(makeRouteEvent({ app, auth: model, body })) as { status: number; data: Record<string, unknown> };
 }
 
 function appWith(job: MockRecord | undefined, dup: MockRecord[] = [], meAdmin = true): AppMock {
   return makeApp({
     byId: (coll, id) => {
-      if (coll === "upload_jobs" && id === "job_1") return job;
       if (coll === "users" && id === "u_admin") return new MockRecord({ id: "u_admin", collection: "users", data: { isAdmin: meAdmin } });
+      if (coll === "users" && id === "u_owner") return new MockRecord({ id, collection: "users" });
       return undefined;
     },
-    byFilter: (coll) => (coll === "upload_jobs" ? dup : []),
+    byFilter: (coll, filter) => {
+      if (coll === "upload_jobs") return filter === "id={:id}" ? job ? [job] : [] : dup;
+      if (coll === "mod_parts") return [new MockRecord({ id: "part_1" })];
+      return [];
+    },
   });
 }
 
@@ -48,12 +53,20 @@ describe("准入", () => {
   it("游客 401", () => {
     expect(call(appWith(jobRow("failed")), { jobId: "job_1" }, null).status).toBe(401);
   });
-  it("非管理员 403", () => {
-    expect(call(appWith(jobRow("failed"), [], false), { jobId: "job_1" }, authOf({}, { id: "u_admin" })).status).toBe(403);
+  it("普通用户不能重试他人任务，也不获知任务存在", () => {
+    expect(call(appWith(jobRow("failed"), [], false), { jobId: "job_1" }, authOf({}, { id: "u_admin" })).status).toBe(404);
   });
-  it("他集合身份（worker token 查 users 无行）401", () => {
+  it("他集合身份 403", () => {
     const app = makeApp({ byId: () => undefined });
-    expect(call(app, { jobId: "job_1" }, authOf({}, { id: "worker_x" })).status).toBe(401);
+    const auth = new MockRecord({ id: "worker_x", collection: "worker_accounts" });
+    expect(call(app, { jobId: "job_1" }, auth).status).toBe(403);
+  });
+  it("作者能重试自己仍在使用的暂时失败文件，坏文件和超过次数被拒绝", () => {
+    const auth = authOf({}, { id: "u_owner" });
+    expect(call(appWith(jobRow("failed", { error: "OSS HEAD 失败 status=503 key=mod-parts/u_owner/x.glb" })), { jobId: "job_1" }, auth).status).toBe(200);
+    expect(call(appWith(jobRow("failed", { error: "OSS HEAD 失败 status=404 key=mod-parts/u_owner/x.glb" })), { jobId: "job_1" }, auth).status).toBe(400);
+    expect(call(appWith(jobRow("failed", { error: "invalid glTF" })), { jobId: "job_1" }, auth).status).toBe(400);
+    expect(call(appWith(jobRow("failed", { attempts: 5 })), { jobId: "job_1" }, auth).status).toBe(400);
   });
   it("超管放行", () => {
     expect(call(appWith(jobRow("failed")), { jobId: "job_1" }, authOf({}, { id: "su", superuser: true })).status).toBe(200);

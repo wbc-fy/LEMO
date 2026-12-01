@@ -9,7 +9,7 @@ export default function MyLikesPage() {
   return (
     <>
       <TopBar title="我的喜欢" showBack backHref="/me" />
-      <div className="lm-page" style={{ maxWidth: 960 }}>
+      <div className="lm-page lm-v3-profile lm-v31-account-list">
         <SavedPostList kind="liked" />
       </div>
     </>

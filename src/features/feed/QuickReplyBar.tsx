@@ -10,7 +10,7 @@
  * （thread.css），与旧版同构只换语言。
  * 错误展示：onSubmit 返回错误文案（服务端敏感词 400 等）就地红字，不清文本。
  */
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
   IconComment,
@@ -39,6 +39,8 @@ export default function QuickReplyBar({
   initialLikes,
   commentCount,
   onJumpComments,
+  inputRequest,
+  onHeightChange,
 }: {
   loggedOut: boolean;
   replyTarget: ReplyTarget | null;
@@ -49,6 +51,8 @@ export default function QuickReplyBar({
   initialLikes: number;
   commentCount: number;
   onJumpComments: () => void;
+  inputRequest: number;
+  onHeightChange: (height: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -57,6 +61,26 @@ export default function QuickReplyBar({
   /* 表情面板（移动端）：点选后插入光标处；桌面隐藏整个工具栏（保持原底栏） */
   const [emojiOpen, setEmojiOpen] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(false);
+  const consumedInputRequest = useRef(0);
+
+  useEffect(() => {
+    if (!replyTarget && inputRequest === consumedInputRequest.current) return;
+    consumedInputRequest.current = inputRequest;
+    setOpen(true);
+    inputRef.current?.focus();
+  }, [replyTarget, inputRequest]);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const measure = () => onHeightChange(bar.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [onHeightChange]);
 
   const insertEmoji = (emoji: string) => {
     const el = inputRef.current;
@@ -78,7 +102,8 @@ export default function QuickReplyBar({
 
   const submit = async () => {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -90,6 +115,7 @@ export default function QuickReplyBar({
         setOpen(false);
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -100,7 +126,7 @@ export default function QuickReplyBar({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       void submit();
     }
@@ -142,11 +168,11 @@ export default function QuickReplyBar({
   );
 
   return (
-    <div className="lm-qreply">
+    <div className="lm-qreply" ref={barRef}>
       {loggedOut ? (
         <div className="lm-qreply__row">
           <p className="lm-qreply__login">
-            <Link href="/login" style={{ color: "var(--lemo-primary)" }}>
+            <Link href={`/login?next=${encodeURIComponent(`/posts/${postId}`)}`}>
               登录
             </Link>{" "}
             后参与讨论
@@ -186,6 +212,7 @@ export default function QuickReplyBar({
             className={`lm-qreply__input${error ? " lm-qreply__input--error" : ""}`}
             placeholder="说点什么..."
             value={text}
+            readOnly={busy}
             rows={3}
             maxLength={500}
             aria-label="评论输入框"

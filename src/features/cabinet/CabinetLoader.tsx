@@ -13,16 +13,22 @@
  */
 import { useEffect, useState } from "react";
 import { ErrorBox, SkeletonGrid, SkeletonText } from "@/components/ui/States";
+import TopBar from "@/components/ui/TopBar";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSets, getFollowerCount, getOwnedModels, getVirtualCollectibles } from "@/lib/api";
+import { getCollectionSets, getFollowerCount, getOwnedModels, getPostsByAuthor, getVirtualCollectibles } from "@/lib/api";
+import { listModPartsPage, type ModPartPage } from "@/lib/api/modparts";
+import { featureFlags } from "@/lib/config";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 
 interface CabinetData {
+  uid: string;
   models: OwnedModel[];
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
+  works: ModPartPage | null;
+  totalLikes: number;
 }
 
 /**
@@ -32,12 +38,11 @@ interface CabinetData {
 function CabinetSkeleton() {
   return (
     <div className="lm-col lm-v3-cabinet">
-      <div className="lm-v3-identity" aria-hidden>
-        <div className="lm-skel lm-v3-identity__banner" />
-        <div className="lm-v3-identity__lift">
+      <div className="lm-v31-cabinet-head" aria-hidden>
+        <div className="lm-v31-profile-person">
           <div className="lm-skel lm-skel--circle lm-v3-identity__portrait" />
+          <SkeletonText width="40%" height={20} />
         </div>
-        <SkeletonText width="40%" height={20} />
         <SkeletonText width="30%" height={12} />
         <div className="lm-v3-stats">
           {[48, 48, 36, 36].map((w, i) => (
@@ -73,12 +78,12 @@ export default function CabinetLoader() {
      TopBar 是每页各自渲染的，useAuth 因此每次路由切换都重跑，把 getUserStats 的
      6 条 count 挂在它身上 = 每切一页白发 6 个请求，而 CabinetHeader 只展示「关注者」
      一项。null = 尚未取到 → 沿用 user.stats 里的值（骨架映射给的 0），不闪 —。 */
-  const [followers, setFollowers] = useState<number | null>(null);
+  const [followers, setFollowers] = useState<{ uid: string; count: number } | null>(null);
   useEffect(() => {
     if (!uid) return;
     let active = true;
     void getFollowerCount(uid).then((n) => {
-      if (active) setFollowers(n);
+      if (active) setFollowers({ uid, count: n });
     });
     return () => {
       active = false;
@@ -95,12 +100,14 @@ export default function CabinetLoader() {
     setError(false);
     void (async () => {
       try {
-        const [models, virtual, sets] = await Promise.all([
+        const [models, virtual, sets, notes, works] = await Promise.all([
           getOwnedModels(uid),
           getVirtualCollectibles(uid),
           getCollectionSets(uhandle),
+          getPostsByAuthor(uid),
+          featureFlags.modPartsIndex ? listModPartsPage({ authorId: uid }) : Promise.resolve(null),
         ]);
-        if (active) setData({ models, virtual, sets });
+        if (active) setData({ uid, models, virtual, sets, works, totalLikes: notes.reduce((sum, note) => sum + (note.likes ?? 0), 0) });
       } catch {
         if (active) setError(true);
       }
@@ -110,26 +117,35 @@ export default function CabinetLoader() {
     };
   }, [ready, loggedOut, uid, uhandle, reloadKey]);
 
-  if (loggedOut) return <LoginPrompt title="登录后查看我的展柜" />;
-  if (!ready || !user) return <CabinetSkeleton />;
-  if (error) {
-    return <ErrorBox desc="展柜数据加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
+  if (loggedOut || !ready || !user || error || !data || data.uid !== uid) {
+    return (
+      <>
+        <TopBar title="我的展柜" />
+        <div className="lm-page lm-v3-cabinet-page">
+          {loggedOut ? <LoginPrompt title="登录后查看我的展柜" /> : error
+            ? <ErrorBox desc="展柜数据加载失败，请重试" onRetry={() => setReloadKey((key) => key + 1)} />
+            : <CabinetSkeleton />}
+        </div>
+      </>
+    );
   }
-  if (!data) return <CabinetSkeleton />;
 
   /** 传给 CabinetHeader 的 owner：authStore 里的骨架资料 + 上面单独取到的关注者数 */
   const owner: User = {
     ...user,
-    stats: { ...user.stats, followers: followers ?? user.stats.followers },
+    stats: { ...user.stats, followers: followers?.uid === uid ? followers.count : user.stats.followers },
   };
 
   return (
     <CabinetView
       mode="own"
+      key={uid}
       owner={owner}
       initialModels={data.models}
       initialVirtual={data.virtual}
       initialSets={data.sets}
+      works={data.works}
+      totalLikes={data.totalLikes}
     />
   );
 }
