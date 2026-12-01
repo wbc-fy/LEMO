@@ -2,7 +2,9 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
-## 未发版（2026-12-02 · fix）—— 气泡 × 与「收起」作用互换（站长口令）
+## 已发版（2026-12-02 · fix）—— 气泡 × 与「收起」作用互换（2ee94a0，PR #24）
+
+> 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 1176ms`；生产 390 CDP：× `aria=收起气泡` 点击后 bubble=false / pet=true / recall=false；「收起」`aria=收起小乐` 点击后 pet=false / recall=true；对话通道未受影响。
 
 - 气泡右上角裸 × 改为**只收起气泡**，桌宠留在原地（`aria-label=收起气泡`）。
 - 气泡内「收起」按钮改为**收起桌宠**，出 15s「唤回小乐」胶囊（`aria-label=收起小乐`）。
