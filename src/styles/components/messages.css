@@ -288,3 +288,41 @@
     opacity: 1;
   }
 }
+
+/* ============================================================
+   消息中心分类（私信 / 通知，2026-12-01 用户令：顶栏合并成一枚 ✉，
+   内部再分类）。两格等分 + 选中加粗与黑色指示条（非纯颜色信号）。
+   ============================================================ */
+.lm-msghub__tabs {
+  display: flex;
+  justify-content: stretch;
+  gap: 0;
+  margin-bottom: var(--lemo-space-3);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-msghub__tabs .lm-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--lemo-touch-min);
+  padding: 0;
+  font-size: var(--lemo-fs-body);
+}
+.lm-msghub__tabs .lm-tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+  /* PingFang 无 700 面，禁合成粗体防发虚（与详情页 .lm-tab--active 同因） */
+  font-synthesis-weight: none;
+}
+.lm-msghub__tabs .lm-tab--active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--lemo-text);
+}

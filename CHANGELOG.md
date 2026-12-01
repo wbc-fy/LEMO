@@ -16,6 +16,18 @@
 - 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、图标 `naturalWidth=20` 实载、实测对比度 ≥ 5.2:1、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
 - 与 PR #8 的 `CHANGELOG.md` 同区冲突：后合入的一方同步 `main` 后**两条记录都保留**（本批在上、渠道条批次紧随）。
 
+## 待评审：首页顶栏与渠道条改版 + 消息中心（codex/home-topbar-xhs）
+
+- 用户令（照小红书顶部卡片）：
+  1. **渠道条（发现 / 论坛 / 官方）首次进入隐藏，往下滚过阈值才滑入吸顶，回到顶部自动收起**；展开着搜索/分类或已有关键词时强制显示，不藏正在用的控件。
+  2. **卡片内容落在卡面上下正中心**：卡片（渠道条）改通栏、上下留白等距（8px + 8px），行高取 44 触控下限，`align-items: center`；横向显式居中（fixed 后行会铺满视口，不写 justify 标签会贴左）。
+  3. **搜索移出渠道条、上移到顶栏原 ✉ 位置**（移动端）；点它唤出渠道条并展开输入框，行内补「取消」作为唯一关闭入口（收起即清关键词）。
+  4. **私信 + 通知合并成一枚 ✉**（原 ✉ 与 🔔 两枚），红点为两类未读之和；点开 `/messages`，页内用 Radix Tabs 分「私信 / 通知」，深链 `/messages?tab=notif` 可直达，旧 `/notifications` 路由保留可用。
+- 实现要点：渠道条移动端改 `position: fixed`（sticky 透明也占位，首屏会留一条空白）+ `translateY(-102%)/opacity 0` 收起；滚动阈值 96 入 / 32 出（滞回防抖）；`prefers-reduced-motion` 关过渡；桌面端零改动（≥960 仍是 sticky 常显、搜索在顶栏中栏）。
+- 新增 `src/features/feed/HomeSearchEntry.tsx`、`src/features/messages/MessagesHub.tsx`；`HOME_SEARCH_EVENT` 事件收口（关键词状态只有一份，在 HomeTabs）。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：首屏 `opacity 0` 不占位、滚动后 `translateY(0)`、标签中心 x=195（=390/2）、上下留白 8/9（1px 是分隔线）、顶栏按钮顺序「搜索 → ✉」、点搜索展开输入、取消后回顶收起、消息中心切「通知」、键盘 ←/→ 联动；CDP 1280：渠道条 `sticky` 常显、搜索入口隐藏、两枚图标合一，无横向溢出。
+- 附注（非本次改动）：首页个别卡片封面是早期测试上传的**应用截图拼图**（多图 mosaic），看着像「卡片里套卡片」，实际是图片内容，主线同样如此。
+
 
 ## 已发版（2026-12-01 · feat）—— 全站文案精简（c918cbd，PR #6）
 

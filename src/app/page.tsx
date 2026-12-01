@@ -5,9 +5,9 @@
  */
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
+import HomeSearchEntry from "@/features/feed/HomeSearchEntry";
 import HomeTabs from "@/features/feed/HomeTabs";
 import MessagesBadge from "@/features/messages/MessagesBadge";
-import NotificationsBadge from "@/features/notifications/NotificationsBadge";
 import {
   getActiveAnnouncement,
   getOrgs,
@@ -69,12 +69,11 @@ export default async function HomePage() {
   return (
     <>
       <TopBar>
-        {/* 私信信封红点（批次12，铃铛前=微信「私信/通知」分栏语义）：client 岛，
-            flag=false 内部返回 null 入口整体消失（Q4 可摘除验收） */}
+        {/* 移动端顶栏右侧：搜索（原 ✉ 位置）+ 消息中心（私信/通知合并）
+            2026-12-01 用户令：搜索从渠道条右上角挪到这里；✉ 与 🔔 合成一枚，
+            内部再分「私信 / 通知」。桌面端搜索在顶栏中栏、消息入口由 CSS 隐藏。 */}
+        <HomeSearchEntry />
         <MessagesBadge />
-        {/* 消息通知铃铛 + 未读徽标（批次14）：新评论/回复/提及/赞/藏/关注都计数，
-            本机基线判未读（零迁移）；未登录与非远程后端退化为素铃铛 */}
-        <NotificationsBadge />
       </TopBar>
       {/* 站点公告横幅（批次7）：/admin 发布的最新置顶公告，可关闭+本机记忆。
           外层限宽容器与内容区对齐；无公告时整块不渲染（RSC 判定，零客户端成本） */}

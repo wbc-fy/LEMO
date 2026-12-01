@@ -1,22 +1,22 @@
 "use client";
 
 /**
- * 首页顶栏私信红点岛（批次12，Q4 可摘除模块——入口调整只动本文件+app/page.tsx 一行）。
- * 信封 Link → /messages + 未读徽标（99+ 截断）。
+ * 首页顶栏消息入口（2026-12-01 用户令：私信与通知合并进一个 ✉，红点为两类未读之和）。
  *
- * 未读数权威道（规格 §3 教义）：重挂载基线重拉 getUnreadCount——进聊天页
- * Badge 随首页卸载 → ChatPane markMessagesRead → 返回首页重挂载精确归零；
- * 无跨组件共享状态。subscribeInbox 事件（新消息/read 置位/hide 全触发）只做
- * 防抖 600ms 重拉 count，吸收 markRead 批量 save 的广播风暴（R9）。
+ * 语义：原来是两枚图标 —— ✉ 私信（批次12）+ 🔔 通知（批次14）。合并后只剩一枚 ✉，
+ *   点开 /messages，页内用「私信 / 通知」两个分类切换。
  *
- * flag=false → null（入口整体消失）；未登录/非远程 → 素信封无徽标（诚实展示，
- * /messages 页内自有 LoginPrompt 引导）。
+ * 未读权威道沿用两枚旧徽章的教义（重挂载基线重拉 + realtime 事件防抖 600ms 重拉，
+ *   无跨组件共享状态）：这里同时订阅 inbox 与 notifications 两路，计数相加；
+ *   进入 /messages 后由两个 Loader 各自置本机基线，回首页重挂载即归零。
+ *
+ * 未登录 / 非远程后端 → 素信封无徽标（诚实展示，页内自有 LoginPrompt 引导）。
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { getUnreadCount, subscribeInbox } from "@/lib/api";
+import { getNewNotifCount, getUnreadCount, subscribeInbox, subscribeNotifications } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 
 export default function MessagesBadge() {
@@ -30,11 +30,13 @@ export default function MessagesBadge() {
       return;
     }
     let active = true;
-    let unsub: (() => void) | undefined;
+    let unsubInbox: (() => void) | undefined;
+    let unsubNotif: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /* 两路取数合成一个计数：任一失败按 0 计，不把整枚徽标打成错误的红点 */
     const pull = () => {
-      getUnreadCount().then((n) => {
-        if (active) setCount(n);
+      Promise.all([getUnreadCount(), getNewNotifCount()]).then(([inbox, notif]) => {
+        if (active) setCount(Math.max(0, inbox) + Math.max(0, notif));
       });
     };
     pull(); // 挂载基线
@@ -43,25 +45,30 @@ export default function MessagesBadge() {
       timer = setTimeout(pull, 600);
     };
     subscribeInbox(schedule).then((fn) => {
-      if (active) unsub = fn;
+      if (active) unsubInbox = fn;
+      else fn();
+    });
+    subscribeNotifications(schedule).then((fn) => {
+      if (active) unsubNotif = fn;
       else fn();
     });
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
-      if (unsub) unsub();
+      if (unsubInbox) unsubInbox();
+      if (unsubNotif) unsubNotif();
     };
   }, [uid, isLoggedIn, isRemote]);
 
-  /* flag 判定放 hook 之后（hooks 规则：不允许条件调用）——false 时 hook 已跑但
-   * uid 通常为空、订阅门控 noop，成本为零 */
+  /* flag 判定放 hook 之后（hooks 规则）：false 时入口整体消失 —— 私信关闭但通知还在的
+     组合不存在（通知依赖互动，私信是并列入口），沿用批次12 的门控口径 */
   if (!featureFlags.privateMessages) return null;
 
   return (
     <Link
       href="/messages"
       className="lm-icon-btn lm-msg-badge-wrap"
-      aria-label={count > 0 ? `私信，${count} 条未读` : "私信"}
+      aria-label={count > 0 ? `消息，${count} 条未读` : "消息"}
       style={{ display: "inline-flex", alignItems: "center" }}
     >
       <IconMail size={20} />
