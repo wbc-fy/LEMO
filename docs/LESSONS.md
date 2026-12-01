@@ -930,6 +930,8 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **加毒（同日副本回刷批实测）**：PB fields **不自动带 id**；SDK getURL 缺 id 或缺 collection **静默回空串不 throw** → derivePhotoList 产出 url="" 的"成功"数组，catch 兜不住、JSON 对照判"相等"跳过回刷、甚至把副本好 url 覆空。护栏：回刷前断言派生 url 非空；量具用 node 直调 SDK 三组对照（full/noId/noColl）。
 - **量具**：guest curl 同 fields 串看 keys 一眼判；别信"详情正常=派生函数没问题"。
 
+54. **Caddyfile 是 bind mount，`docker compose up -d` 不会重载它——改反代配置必须显式 restart/reload**（2026-12-02 agent 发版实证）：症状=部署日志全绿、`/opt/lemo/proxy/Caddyfile` 已含新规则，但 `lemo-caddy` 的 `StartedAt` 还是两周前，SSE 仍走旧压缩配置。根因=Caddy 只在启动或显式 reload 时读配置，bind mount 热改不生效；deploy.mjs 只重建镜像变化的 web/pocketbase。对策=改动 Caddyfile 的批次发版后**必须** `docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile && docker compose restart caddy`，再比对 `docker inspect -f '{{.State.StartedAt}}' lemo-caddy` 晚于 Caddyfile mtime；`release.mjs` 的「Caddyfile 与运行中 Caddy 时间比对」闸门正是为此，deploy.mjs 没有这一条。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
