@@ -19,6 +19,24 @@ export const siteConfig = {
   slogan: "3D 真实预拼装 × 个人数字展柜",
 } as const;
 
+/* ---------- 备案公示（页脚常驻） ----------
+   合规口径：ICP 备案号与公安联网备案号必须在站内可见，且都链官方查询页
+   （原始要求见 docs/DEPLOY.md §9「合规两件」）。号码来自备案回执，不写死进组件，
+   换主体（个人 → 企业）或换域名时只改这一处。
+   ICP → beian.miit.gov.cn；公安 → beian.mps.gov.cn 的 webSearch + code 参数，
+   code 必须与号码里的数字一致，否则官方查询页会查不到本站。 */
+export const filingConfig = {
+  icp: {
+    label: "黑ICP备2026013430号-1",
+    href: "https://beian.miit.gov.cn/",
+  },
+  police: {
+    label: "黑公网安备23018402000220号",
+    code: "23018402000220",
+    href: "https://beian.mps.gov.cn/#/query/webSearch?code=23018402000220",
+  },
+} as const;
+
 /* ---------- 底部导航：五位布局（向小红书看齐） ----------
    首页 / 预拼装 / 发布（中央红色 + 按钮）/ 展柜 / 我
    展柜是双核心功能之一，占据原消息位并常驻高亮突出；

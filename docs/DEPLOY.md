@@ -363,7 +363,11 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
   `docker compose down -v` 纪律照旧（§4）。
 - **`/_/` 后台现在只在 `https://api.<域名>/_/`**：仍是公网可达的登录页，强密码底线不变；
   想再收紧就在 Caddyfile 的 api 块加 `@admin path /_/*` + `remote_ip` 白名单。
-- **合规两件**：ICP 号签发后 30 天内做**公安备案**（beian.mps.gov.cn），并在站内页脚同时挂 ICP 备案号与公安备案号（都链到官方查询页）。个人主体 + UGC 交互类目的驳回风险已在旧预告记录，规模上来前评估企业主体。
+- **合规两件**：ICP 号签发后 30 天内做**公安备案**（beian.mps.gov.cn），并在站内页脚同时挂 ICP 备案号与公安备案号（都链到官方查询页）。
+  - **2026-12-01 已落地**：`src/components/ui/SiteFooter.tsx` 由 `MainShell` 挂在所有非全屏页末尾（全屏页=3D 工作台/发布/帖子详情/私信会话，不渲染）；`© 2026 乐模 LEMO` + ICP + 公安三行。号码与链接集中在 `src/lib/config.ts` 的 `filingConfig`，换主体或换域名只改这一处。
+  - 现用号码：`黑ICP备2026013430号-1`（链 `beian.miit.gov.cn`）、`黑公网安备23018402000220号`（链 `beian.mps.gov.cn/#/query/webSearch?code=23018402000220`）。**公安号的数字必须与 `code` 参数一致**，否则官方查询页查不到本站。
+  - 个人主体 + UGC 交互类目的驳回风险已在旧预告记录，规模上来前评估企业主体。
+
 
 ## 10. 隐私与数据说明（上线前建议）
 

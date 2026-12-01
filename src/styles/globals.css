@@ -110,6 +110,39 @@ ol {
   }
 }
 
+/* ---------- 站点页脚（备案公示） ---------- */
+/* 合规要求 ICP 备案号与公安联网备案号站内常驻可见（docs/DEPLOY.md §9）；
+   宽度与 .lm-page 对齐，分隔线取最低对比度的 --lemo-border，字号走 meta 档——
+   页脚是合规信息不是导航，不抢首屏注意力。 */
+.lm-footer {
+  max-width: var(--lemo-page-max);
+  margin: var(--lemo-space-6) auto 0;
+  padding:
+    0 max(var(--lemo-page-gutter), env(safe-area-inset-right)) 0
+    max(var(--lemo-page-gutter), env(safe-area-inset-left));
+}
+
+.lm-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px var(--lemo-space-3);
+  padding-top: var(--lemo-space-4);
+  border-top: 1px solid var(--lemo-border);
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* 号码可点进官方查询页；hover 才给下划线，静止态保持页脚的安静观感 */
+.lm-footer__link:hover,
+.lm-footer__link:focus-visible {
+  color: var(--lemo-text-secondary);
+  text-decoration: underline;
+}
+
 /* ---------- 通用工具类 ---------- */
 .lm-row {
   display: flex;
