@@ -2,6 +2,19 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 待发版（2026-12-01 · feat）—— 页脚备案公示（ICP + 公安双号）
+
+> 用户给出公安联网备案回执代码（`黑公网安备23018402000220号`）要求挂站内；这条合规尾项在 `docs/OPERATIONS.md §8.7` 与 `docs/DEPLOY.md §9` 已挂了两个月，本批收口。**本批纯前端、无迁移**。
+
+- 新增 `src/components/ui/SiteFooter.tsx`：`© 2026 乐模 LEMO` + `黑ICP备2026013430号-1`（链 `beian.miit.gov.cn`）+ `黑公网安备23018402000220号`（链 `beian.mps.gov.cn/#/query/webSearch?code=23018402000220`，与回执原文逐字一致）。
+- **公安号前带官方图标**（评审 P2 补齐）：图标取自备案平台「下载中心 → 备案编号图标」（20×20 PNG），落库 `public/beian/gongan.png` 随镜像分发，不热链官方域名（官方站改版/证书异常不该让页脚变破图）。
+- 号码与链接收进 `src/lib/config.ts` 新增的 `filingConfig`：组件里不硬编码号码，换主体（个人 → 企业）或换域名只改这一处；注释写明**公安号数字必须与 `code` 参数一致**，否则官方查询页查不到本站。
+- 挂载点=`MainShell` 末尾（`<main>` 内、底部导航留白之上），与 `BottomNav` 共用同一个 `isFullscreenRoute` 判定：3D 工作台 / `/publish` / 帖子详情 / 私信会话**不渲染**页脚（全屏页没有合规缺口，首页与各列表页已覆盖）。
+- 样式走 `globals.css` 的 `.lm-footer`：宽度与 `.lm-page` 对齐（1160px）、`meta` 12px + `--lemo-border` 分隔线；**对比度按评审 P2 修正**——说明文字 `#666`（5.2:1）、号码 `#333`（11.5:1）且常态下划线，从 2.61:1 修到过 WCAG AA 4.5:1（原「静止灰、hover 才下划线」在触屏上看不出可点，已废）。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、图标 `naturalWidth=20` 实载、实测对比度 ≥ 5.2:1、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
+- 与 PR #8 的 `CHANGELOG.md` 同区冲突：后合入的一方同步 `main` 后**两条记录都保留**（本批在上、渠道条批次紧随）。
+
+
 ## 已发版（2026-12-01 · feat）—— 全站文案精简（c918cbd，PR #6）
 
 > 部署 v3 镜像外运（本地构建 1.9min + 传输 11s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 821ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = c918cbd，web 日志 0 error。生产闸门：首页 200、`/publish` 200、`/cabinet` 200、www 301→主域、api health 200、`/_/` 200。生产 CDP 复核（390 宽）：发布页占位符已是「标题（必填）/ 正文…（#话题 自动识别）」、尾部同步说明与分类标签说明消失、图片区只剩「或选预设封面」；`/build` 底部「数据精度说明」消失；`cw == sw == 390`。**本批纯文案无迁移**。

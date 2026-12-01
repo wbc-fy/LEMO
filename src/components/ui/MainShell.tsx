@@ -2,23 +2,26 @@
 
 /**
  * 主内容容器：根据路由自动切换普通/全屏模式
- * - 普通页面：底部留出导航高度 + 安全区，避免内容被遮挡
- * - 全屏页面（3D 工作台）：不留白，底部导航同时隐藏（规范 §05.2）
+ * - 普通页面：底部留出导航高度 + 安全区，避免内容被遮挡；页脚（备案公示）挂在内容末尾
+ * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
+import SiteFooter from "./SiteFooter";
 import { useTouchPress } from "./useTouchPress";
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
   useTouchPress();
   useKeyboardInset();
+  const fullscreen = isFullscreenRoute(pathname);
   return (
-    <main className={cn("lm-main", isFullscreenRoute(pathname) && "lm-main--fullscreen")}>
+    <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
       {children}
+      {fullscreen ? null : <SiteFooter />}
     </main>
   );
 }

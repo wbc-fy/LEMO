@@ -193,7 +193,7 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 4. **8090/3000 公网映射已收口**（2026-10-28，做法与"为什么必须收"见 §五 第一条与 DEPLOY §9.3）：入口只剩 caddy 的 80/443，探针与后台一律走域名，`npm run deploy` 不受影响。
 5. **证书卷也是卷**：`caddy_data`/`caddy_config` 落命名卷，`down -v` 一样删掉（删了不丢业务数据，但要重新向 CA 签发，有速率限制）——§四 的「永不 `-v`」纪律范围扩大到四个卷。
 6. **证书签发卡住 = 先催重试，别怀疑配置**：首次上线那轮 LE 的 `http-01` challenge **应答成功**（`validations succeeded; finalizing order`），但服务器出站访问 `acme-v02.api.letsencrypt.org` 反复超时，证书迟迟落不下来 → 症状是"域名解析对、80 通、可 https 就是没证书"。`docker compose restart caddy` 催一轮即成（Caddy 本身每 60s 自动重试，最长 30 天，所以多数情况等得起）。⚠️ **ZeroSSL 那条备援已经废了**——日志里的 `HTTP 422: caddy_legacy_user_removed (code 2977)` 是 ZeroSSL 停掉给 Caddy 的 legacy EAB，不是你的配置错，别去查它；实际只有 LE 一条路。
-7. **合规两件别拖**：ICP 下来 30 天内做公安备案；页脚挂 ICP + 公安双号。UGC 交互类目的个人主体驳回风险仍在（正式运营前评估企业主体）。
+7. **合规两件别拖**：ICP 下来 30 天内做公安备案；页脚挂 ICP + 公安双号，**公安号前必须带平台下载中心提供的「备案编号图标」**（**2026-12-01 已落地**：`src/components/ui/SiteFooter.tsx` 由 `MainShell` 挂在非全屏页末尾，图标在 `public/beian/gongan.png`，号码在 `src/lib/config.ts` 的 `filingConfig`，换主体/换域名只改一处）。UGC 交互类目的个人主体驳回风险仍在（正式运营前评估企业主体）。
 
 ## 九、给协作开发者的一句话索引
 
