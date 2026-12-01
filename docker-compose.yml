@@ -198,6 +198,7 @@ services:
       LEMO_AGENT_ENABLED: ${LEMO_AGENT_ENABLED:-false}
       LEMO_AI_PROVIDER: ${LEMO_AI_PROVIDER:-zhipu}
       LEMO_AI_MODEL: ${LEMO_AI_MODEL:-glm-4.7-flash}
+      LEMO_AI_FALLBACK_MODEL: ${LEMO_AI_FALLBACK_MODEL:-glm-4-flash-250414}
       LEMO_AI_BASE_URL: ${LEMO_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}

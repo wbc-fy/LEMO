@@ -30,22 +30,31 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   const key = process.env.LEMO_AI_API_KEY ?? "";
   if (!key) throw new ProviderError("模型密钥未配置", 503);
   const base = (process.env.LEMO_AI_BASE_URL ?? "https://open.bigmodel.cn/api/paas/v4").replace(/\/$/, "");
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.LEMO_AI_MODEL ?? "glm-4.7-flash",
-      messages: request.messages.map(toWire),
-      tools: request.tools.length
-        ? request.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }))
-        : undefined,
-      stream: true,
-      stream_options: { include_usage: true },
-      max_tokens: Number(process.env.LEMO_AI_MAX_OUTPUT_TOKENS ?? 2048),
-      thinking: { type: "disabled" },
-    }),
-    signal,
-  });
+  const primary = process.env.LEMO_AI_MODEL ?? "glm-4.7-flash";
+  // 免费→免费回落（方案只禁免费→付费）：4.7 免费池拥堵(1305)/5xx 时落老免费模型
+  const fallback = process.env.LEMO_AI_FALLBACK_MODEL ?? "glm-4-flash-250414";
+  const supportsThinking = (m: string) => /^glm-4\.[567]/.test(m);
+  const call = (model: string) =>
+    fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: request.messages.map(toWire),
+        tools: request.tools.length
+          ? request.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }))
+          : undefined,
+        stream: true,
+        stream_options: { include_usage: true },
+        max_tokens: Number(process.env.LEMO_AI_MAX_OUTPUT_TOKENS ?? 2048),
+        ...(supportsThinking(model) ? { thinking: { type: "disabled" } } : {}),
+      }),
+      signal,
+    });
+  let res = await call(primary);
+  if ((res.status === 429 || res.status >= 500) && fallback && fallback !== primary) {
+    res = await call(fallback);
+  }
   if (res.status === 429) throw new ProviderError("免费模型额度繁忙，请稍后再试", 429);
   if (!res.ok || !res.body) throw new ProviderError(`模型服务异常（${res.status}）`, res.status);
 
