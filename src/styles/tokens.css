@@ -15,7 +15,6 @@
   --lemo-text-muted: #999999;    /* 弱提示（不用于关键说明） */
   --lemo-link: #2f5aa8;          /* 正文内可点文字（#话题 等，白底对比度 ≥ 4.5） */
   --lemo-border: #eeeeee;        /* 低对比分割边界 */
-  --lemo-primary: #ff2442;       /* 主按钮 / 选中项 / 高亮（小红书红） */
   --lemo-primary-soft: #fff0f2;  /* 轻量强调背景 */
   --lemo-success: #257a55;       /* 成功 / 已完成 */
   --lemo-warning: #b45309;       /* 提醒 */
@@ -30,18 +29,7 @@
   --lemo-focus-ring: #2f5aa8;
   --lemo-text-caption: #646464;
   --lemo-warning-surface: #fdf1e0;
-  --lemo-v3-accent: #c43f49;
-  --lemo-v3-indicator: #e15e67;
-  --lemo-v3-tint: #fff0f0;
-  --lemo-v3-line: #eceae7;
   --lemo-v3-work-w: 1160px;
-  --lemo-v31-bg: #f6f6f4;
-  --lemo-v31-control: #f1f1ef;
-  --lemo-v31-action: #c93845;
-  --lemo-v31-text: #242424;
-  --lemo-v31-secondary: #696965;
-  --lemo-v31-radius: 16px;
-  --lemo-v31-input-size: 16px;
 
   /* ---------- 间距体系（规范 §03.2：4/8/12/16/24/32/40） ---------- */
   --lemo-space-1: 4px;
@@ -53,6 +41,7 @@
   --lemo-space-10: 40px;
 
   /* ---------- 圆角体系（小红书式轻量圆角） ---------- */
+  --lemo-radius-panel: 16px;
   --lemo-radius-sm: 8px;
   --lemo-radius-md: 12px;   /* 输入框 */
   --lemo-radius-card: 12px; /* 普通卡片（瀑布流卡片同此值） */

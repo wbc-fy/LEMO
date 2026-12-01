@@ -176,7 +176,7 @@ export default function ModelDetailSheet({
                     overflow: "hidden",
                     padding: 0,
                     cursor: "pointer",
-                    border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                    border: i === safeIdx ? "2px solid var(--lemo-action-background)" : "2px solid transparent",
                     background: "var(--lemo-surface-soft)",
                   }}
                 >

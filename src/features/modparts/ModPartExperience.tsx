@@ -38,7 +38,7 @@ export default function ModPartExperience({ part, onClose }: { part: ModPart; on
   return (
     <div className="lm-modexp" role="dialog" aria-modal="true" aria-label={`改件体验：${part.title}`}>
       <header className="lm-row lm-row--between" style={{ gap: 8 }}>
-        <h2 style={{ fontSize: "var(--lemo-fs-title)", fontWeight: 700, margin: 0 }} className="lm-ellipsis-1">
+        <h2 style={{ fontSize: "var(--lemo-fs-h2)", fontWeight: 700, margin: 0 }} className="lm-ellipsis-1">
           {part.title}
         </h2>
         <span className="lm-row" style={{ gap: 8 }}>

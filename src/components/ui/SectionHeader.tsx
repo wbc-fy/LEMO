@@ -32,7 +32,7 @@ export default function SectionHeader({
           <Link
             href={moreHref}
             className="lm-meta"
-            style={{ color: "var(--lemo-primary)", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 2 }}
+            style={{ color: "var(--lemo-action-background)", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 2 }}
           >
             {moreLabel} <IconChevronRight size={14} strokeWidth={2} />
           </Link>

@@ -123,7 +123,7 @@
 }
 /* 选中零件：主蓝描边高亮（点击零件高亮，放大不丢失选择） */
 .partSelected {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
   box-shadow: 0 0 0 3px var(--lemo-primary-soft), 0 4px 14px rgba(46, 101, 207, 0.35);
   z-index: 2;
 }
@@ -360,7 +360,7 @@
   width: 100%;
   height: var(--lemo-touch-min);
   margin: 0;
-  accent-color: var(--lemo-v31-action);
+  accent-color: var(--lemo-action-background);
 }
 .controlsRow {
   display: flex;
@@ -398,7 +398,7 @@
   flex: 0 1 160px;
   min-height: var(--lemo-touch-min);
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-v31-action);
+  background: var(--lemo-action-background);
   color: var(--lemo-action-foreground);
   font-size: var(--lemo-fs-body);
   font-weight: 700;
@@ -433,7 +433,7 @@
 .ctlChipActive {
   background: var(--lemo-primary-soft);
   border-color: transparent;
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 
 /* ---------- 底部抽屉 ---------- */
@@ -467,9 +467,9 @@
   cursor: pointer;
 }
 .drawerTabActive {
-  color: var(--lemo-v31-text);
+  color: var(--lemo-text);
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--lemo-v31-action);
+  box-shadow: inset 0 -2px 0 var(--lemo-action-background);
 }
 .drawerBody {
   flex: 1;
@@ -536,8 +536,8 @@
   .topbar { height: var(--lemo-header-h); }
   .viewport {
     margin: var(--lemo-space-2) var(--lemo-space-3) 0;
-    border-radius: var(--lemo-v31-radius);
-    background: radial-gradient(circle at center, var(--lemo-surface), var(--lemo-v31-control));
+    border-radius: var(--lemo-radius-panel);
+    background: radial-gradient(circle at center, var(--lemo-surface), var(--lemo-control-background));
   }
   .viewport::before { display: none; }
   .viewportActions { flex-direction: column; align-items: flex-end; }

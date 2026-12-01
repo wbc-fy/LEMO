@@ -106,8 +106,9 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
-  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 首页公告横幅（移动端首屏折叠） ---------- */
@@ -120,7 +121,7 @@
   align-self: flex-start;
   border: none;
   background: none;
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
   font-size: var(--lemo-fs-aux);
   line-height: 1.5;
   padding: 0;

@@ -68,7 +68,7 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
           <span className="lm-note__name lm-ellipsis-1">{post.authorName}</span>
           <span
             className="lm-note__like"
-            style={{ color: liked ? "var(--lemo-primary)" : undefined }}
+            style={{ color: liked ? "var(--lemo-action-background)" : undefined }}
           >
             <IconHeart size={13} filled={liked} /> {formatCount(likeCount)}
           </span>

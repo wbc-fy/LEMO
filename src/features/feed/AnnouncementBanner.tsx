@@ -63,7 +63,7 @@ export default function AnnouncementBanner({ announcement }: { announcement: Ann
         padding: "10px 14px",
         borderRadius: 14,
         background: "var(--lemo-primary-soft, #EAF0FC)",
-        border: "1px solid color-mix(in srgb, var(--lemo-primary) 22%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--lemo-action-background) 22%, transparent)",
       }}
     >
       <span
@@ -71,7 +71,7 @@ export default function AnnouncementBanner({ announcement }: { announcement: Ann
         style={{
           flex: "none", width: 30, height: 30, borderRadius: 9, marginTop: 1,
           display: "inline-flex", alignItems: "center", justifyContent: "center",
-          background: "var(--lemo-primary)", color: "#fff",
+          background: "var(--lemo-action-background)", color: "#fff",
         }}
       >
         <IconMegaphone size={17} strokeWidth={2} />

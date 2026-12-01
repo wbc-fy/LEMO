@@ -1,45 +1,20 @@
 /* V3 公共界面与作品浏览。页面版式在 960px 切换。 */
-.lm-topbar__logo {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--lemo-space-1);
-  color: var(--lemo-v3-accent);
-  font-size: var(--lemo-fs-h1);
-  letter-spacing: -.045em;
-}
-.lm-topbar__logo > span {
-  color: var(--lemo-text);
-  font-size: var(--lemo-fs-body);
-  font-weight: 700;
-  letter-spacing: 0;
-}
-.lm-topbar, .lm-bottomnav { border-color: var(--lemo-v3-line); }
 .lm-topbar__back { flex: none; }
 .lm-topbar--task .lm-topbar__inner { max-width: var(--lemo-thread-w); }
-.lm-bottomnav__item--active .lm-bottomnav__icon {
-  background: none;
-  color: var(--lemo-v3-accent);
-}
-.lm-bottomnav__publish {
-  width: var(--lemo-touch-min);
-  height: var(--lemo-touch-min);
-  border-radius: var(--lemo-radius-lg);
-  background: var(--lemo-v3-accent);
-}
-.lm-topnav__item--active::after { background: var(--lemo-v3-indicator); }
+.lm-topnav__item--active::after { background: var(--lemo-action-background); }
 .lm-browse__tabs .lm-tab--active::after,
 .lm-channelbar .lm-tab--active::after {
   content: "";
-  background: var(--lemo-v3-indicator);
+  background: var(--lemo-action-background);
 }
 .lm-follow { min-width: 96px; }
 .lm-follow--compact {
   min-width: var(--lemo-touch-min);
   padding-inline: var(--lemo-space-3);
-  border: 1px solid var(--lemo-v3-line);
+  border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-surface);
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
   white-space: nowrap;
   font-size: var(--lemo-fs-aux);
 }
@@ -55,21 +30,21 @@
   border: 0;
   padding-inline: var(--lemo-space-2);
   background: none;
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
   font-weight: 700;
   cursor: pointer;
 }
 .lm-browse__back { flex: none; }
 .lm-browse__tabs {
   scrollbar-width: none;
-  border-bottom-color: var(--lemo-v3-line);
+  border-bottom-color: var(--lemo-border);
 }
 .lm-browse__tabs .lm-tab {
   justify-content: center;
   white-space: nowrap;
 }
 .lm-search-page > .lm-browse__section {
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
   padding-bottom: var(--lemo-space-6);
 }
 .lm-search-page .lm-browse__more {
@@ -87,8 +62,8 @@
   background: var(--lemo-control-background);
 }
 .lm-catalog__filters .lm-chip--active {
-  background: var(--lemo-v3-tint);
-  color: var(--lemo-v3-accent);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-action-background);
 }
 .lm-catalog__filters .lm-chip:focus-visible { outline-offset: -2px; }
 .lm-part-card__media { position: relative; }
@@ -110,8 +85,8 @@
   font-weight: 600;
 }
 .lm-part-card__format--model {
-  background: var(--lemo-v3-tint);
-  color: var(--lemo-v3-accent);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-action-background);
 }
 .lm-designer-directory {
   display: grid;
@@ -120,7 +95,7 @@
 .lm-designer-entry {
   min-width: 0;
   padding-bottom: var(--lemo-space-3);
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 .lm-designer-entry .lm-browse__person {
   border: 0;
@@ -186,7 +161,7 @@
 .lm-work__summary .lm-tag {
   white-space: normal;
 }
-.lm-work__section { border-color: var(--lemo-v3-line); }
+.lm-work__section { border-color: var(--lemo-border); }
 .lm-work__section > div:first-of-type { min-width: 0; }
 .lm-work__preview {
   width: 100%;
@@ -222,14 +197,14 @@
 }
 .lm-work-gallery__dot { display: none; }
 .lm-tools-card {
-  border: 1px solid var(--lemo-v3-line);
+  border: 1px solid var(--lemo-border);
   padding: var(--lemo-space-4);
 }
 .lm-tools-card .lm-list-item__icon {
   width: var(--lemo-touch-min);
   height: var(--lemo-touch-min);
-  color: var(--lemo-v3-accent);
-  background: var(--lemo-v3-tint);
+  color: var(--lemo-action-background);
+  background: var(--lemo-primary-soft);
 }
 .lm-signin {
   display: grid;
@@ -239,7 +214,7 @@
 .lm-signin__panel {
   gap: var(--lemo-space-6);
   padding: var(--lemo-space-6);
-  border-color: var(--lemo-v3-line);
+  border-color: var(--lemo-border);
 }
 .lm-signin__hint { text-align: center; }
 
@@ -301,11 +276,11 @@
     display: block;
     width: var(--lemo-space-2);
     height: var(--lemo-space-2);
-    background: var(--lemo-v3-line);
+    background: var(--lemo-border);
     border-radius: var(--lemo-radius-pill);
   }
   [aria-pressed="true"] > .lm-work-gallery__dot {
-    background: var(--lemo-v3-indicator);
+    background: var(--lemo-action-background);
     width: var(--lemo-space-3);
   }
 }

@@ -104,7 +104,7 @@ export default function BrowseSearch({
           onClear={() => navigate("", true)}
           maxLength={80}
         />
-        <button type="submit" className="lm-browse__submit">搜索</button>
+        <Button type="submit" variant="soft" className="lm-browse__submit">搜索</Button>
       </form>
       {history && !query && recent.length > 0 ? (
         <section className="lm-col">

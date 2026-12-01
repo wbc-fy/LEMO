@@ -94,7 +94,7 @@
 }
 .lm-admin-trend__bar {
   width: 100%;
-  background: var(--lemo-primary);
+  background: var(--lemo-action-background);
   border-radius: var(--lemo-radius-sm) var(--lemo-radius-sm) 0 0;
 }
 .lm-admin-trend__day {
@@ -146,10 +146,10 @@
 }
 .lm-admin-switch[aria-checked="true"] {
   color: var(--lemo-text);
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
 }
 .lm-admin-switch[aria-checked="true"] .lm-admin-switch__dot {
-  background: var(--lemo-primary);
+  background: var(--lemo-action-background);
 }
 .lm-admin-switch[aria-checked="true"] .lm-admin-switch__dot::after {
   left: 12px;

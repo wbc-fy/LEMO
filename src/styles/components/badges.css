@@ -21,7 +21,7 @@
 /* 官方认证：身份核验而非质量担保 */
 .lm-badge--verify {
   background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 /* 成功/完成 */
 .lm-badge--success {

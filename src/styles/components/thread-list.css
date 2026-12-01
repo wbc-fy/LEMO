@@ -88,6 +88,6 @@
 /* 桌面：整行 hover 标题变主色（feed-desktop 的 .lm-note hover 同款交互语言） */
 @media (min-width: 960px) {
   .lm-postrow:hover .lm-postrow__title {
-    color: var(--lemo-primary);
+    color: var(--lemo-action-background);
   }
 }

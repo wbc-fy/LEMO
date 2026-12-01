@@ -12,7 +12,7 @@
 }
 .lm-v3-home-channels .lm-tabs {
   gap: 0;
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 .lm-v3-home-channels .lm-tab {
   flex: 1;
@@ -25,7 +25,7 @@
 .lm-v3-home-channels .lm-tab--active::after {
   content: "";
   width: var(--lemo-space-8);
-  background: var(--lemo-v3-indicator);
+  background: var(--lemo-action-background);
 }
 .lm-v3-home-channels .lm-v3-home-categories {
   margin-top: var(--lemo-space-1);
@@ -36,8 +36,8 @@
   color: var(--lemo-text);
 }
 .lm-v3-home-categories .lm-chip--active {
-  background: var(--lemo-v3-tint);
-  border-color: var(--lemo-v3-line);
+  background: var(--lemo-primary-soft);
+  border-color: var(--lemo-border);
   color: var(--lemo-text);
   font-weight: 700;
   font-synthesis-weight: none;
@@ -68,7 +68,7 @@
   align-items: center;
 }
 .lm-v3-home-forum-link {
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
   flex: none;
 }
 
@@ -80,7 +80,7 @@
   font-variant-numeric: tabular-nums;
 }
 .lm-v3-home-note-skeleton {
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   border-radius: var(--lemo-radius-card);
 }
 
@@ -88,20 +88,13 @@
   .lm-main:has(> .lm-v3-home-topbar) {
     background: var(--lemo-surface);
   }
-  .lm-v3-home-topbar .lm-topbar__logo {
-    font-size: var(--lemo-fs-brand);
-    line-height: 1.2;
-  }
-  .lm-v3-home-topbar .lm-topbar__logo > span {
-    font-size: var(--lemo-fs-h1);
-  }
   .lm-v3-home-topbar .lm-topbar__right {
     color: var(--lemo-text);
   }
   .lm-v3-home-channels .lm-channelbar__inner,
   .lm-v3-home-content {
-    padding-inline: max(var(--lemo-space-2), env(safe-area-inset-left))
-      max(var(--lemo-space-2), env(safe-area-inset-right));
+    padding-inline: max(var(--lemo-page-gutter), env(safe-area-inset-left))
+      max(var(--lemo-page-gutter), env(safe-area-inset-right));
   }
   .lm-v3-home-content {
     padding-top: var(--lemo-space-2);
@@ -111,13 +104,13 @@
     gap: var(--lemo-space-3) var(--lemo-space-2);
   }
   .lm-v3-home-note-grid .lm-note .lm-cover--4-5 {
-    aspect-ratio: 1;
     border-radius: var(--lemo-radius-card);
   }
   .lm-v3-home-note-grid .lm-note__body {
     padding: var(--lemo-space-2);
   }
   .lm-v3-home-note-grid .lm-note__title {
+    font-weight: 600;
     line-height: 1.4;
     min-height: 2.8em;
   }

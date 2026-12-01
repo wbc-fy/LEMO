@@ -6,14 +6,14 @@
   padding-inline: var(--lemo-space-2);
   border: 0;
   background: transparent;
-  color: var(--lemo-v31-action);
+  color: var(--lemo-action-background);
   font-size: var(--lemo-fs-aux);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .lm-v31-task-action:disabled {
-  color: var(--lemo-v31-secondary);
+  color: var(--lemo-text-caption);
   cursor: not-allowed;
 }
 
@@ -24,13 +24,13 @@
   width: var(--lemo-space-8);
   aspect-ratio: 1;
   border-radius: var(--lemo-radius-sm);
-  background: var(--lemo-v31-control);
-  color: var(--lemo-v31-text);
+  background: var(--lemo-control-background);
+  color: var(--lemo-text);
 }
 
 .lm-v31-compose-actions .lm-v3-publish__submit {
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-v31-action);
+  background: var(--lemo-action-background);
 }
 
 .lm-v31-compose-error {
@@ -50,12 +50,12 @@
   overflow: hidden;
   border: 2px solid transparent;
   border-radius: inherit;
-  background: var(--lemo-v31-control);
+  background: var(--lemo-control-background);
   cursor: pointer;
 }
 
 .lm-v31-note__thumbnail[aria-pressed="true"] {
-  border-color: var(--lemo-v31-action);
+  border-color: var(--lemo-action-background);
 }
 
 .lm-v31-note__thumbnail img {
@@ -69,7 +69,7 @@
   inset: auto auto var(--lemo-space-1) var(--lemo-space-1);
   padding-inline: var(--lemo-space-1);
   border-radius: var(--lemo-radius-sm);
-  background: var(--lemo-v31-action);
+  background: var(--lemo-action-background);
   color: var(--lemo-action-foreground);
   font-size: var(--lemo-fs-meta);
 }
@@ -78,7 +78,7 @@
 .lm-v31-placement__extra > summary {
   align-content: center;
   min-height: var(--lemo-touch-min);
-  color: var(--lemo-v31-secondary);
+  color: var(--lemo-text-caption);
   font-size: var(--lemo-fs-aux);
   cursor: pointer;
 }
@@ -93,7 +93,7 @@
 .lm-v31-creator__tabs {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v31-creator__tabs > button {
@@ -117,17 +117,17 @@
   inset: auto calc(50% - var(--lemo-space-3)) 0;
   height: 2px;
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-v31-action);
+  background: var(--lemo-action-background);
   content: "";
 }
 
 .lm-v31-creator__search {
-  background: var(--lemo-v31-control);
-  color: var(--lemo-v31-secondary);
+  background: var(--lemo-control-background);
+  color: var(--lemo-text-caption);
 }
 
 .lm-v31-creator__list > li {
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v31-creator__row,
@@ -159,7 +159,7 @@
 
 .lm-v31-creator__copy > strong {
   font-size: var(--lemo-fs-body);
-  color: var(--lemo-v31-text);
+  color: var(--lemo-text);
 }
 
 .lm-v31-creator__menu {
@@ -175,7 +175,7 @@
   gap: var(--lemo-space-2);
   padding: var(--lemo-space-3);
   border-radius: var(--lemo-radius-md);
-  background: var(--lemo-v31-control);
+  background: var(--lemo-control-background);
 }
 
 .lm-v31-stats__ranges {
@@ -187,12 +187,12 @@
 
 .lm-v31-stats__ranges > button {
   min-height: var(--lemo-touch-min);
-  background: var(--lemo-v31-control);
+  background: var(--lemo-control-background);
 }
 
 .lm-v31-stats__ranges > button[aria-pressed="true"] {
-  background: var(--lemo-v3-tint);
-  color: var(--lemo-v31-action);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-action-background);
   font-weight: 700;
 }
 
@@ -206,8 +206,8 @@
   display: grid;
   gap: var(--lemo-space-1);
   padding: var(--lemo-space-3);
-  border-radius: var(--lemo-v31-radius);
-  background: var(--lemo-v31-control);
+  border-radius: var(--lemo-radius-panel);
+  background: var(--lemo-control-background);
 }
 
 .lm-v31-stats__metrics dd {
@@ -232,10 +232,10 @@
 }
 
 .lm-v31-stats__chart svg { width: 100%; }
-.lm-v31-stats__chart-grid { stroke: var(--lemo-v3-line); }
-.lm-v31-stats__chart-fill { fill: var(--lemo-v3-tint); }
-.lm-v31-stats__chart-line { stroke: var(--lemo-v31-action); stroke-width: 1.5; fill: none; }
-.lm-v31-stats__chart-point { fill: var(--lemo-v31-action); }
+.lm-v31-stats__chart-grid { stroke: var(--lemo-border); }
+.lm-v31-stats__chart-fill { fill: var(--lemo-primary-soft); }
+.lm-v31-stats__chart-line { stroke: var(--lemo-action-background); stroke-width: 1.5; fill: none; }
+.lm-v31-stats__chart-point { fill: var(--lemo-action-background); }
 
 .lm-v31-placement__stage,
 .lm-v31-placement__settings {
@@ -248,8 +248,8 @@
 .lm-place__view.lm-v31-placement__view {
   height: clamp(180px, 44dvh, 580px);
   aspect-ratio: auto;
-  background: var(--lemo-v31-control);
-  border-radius: var(--lemo-v31-radius);
+  background: var(--lemo-control-background);
+  border-radius: var(--lemo-radius-panel);
 }
 
 .lm-v31-placement__poster {
@@ -264,7 +264,7 @@
   display: grid;
   place-items: center;
   background: var(--lemo-surface);
-  color: var(--lemo-v31-text);
+  color: var(--lemo-text);
 }
 
 .lm-v31-placement__sliders {
@@ -279,7 +279,7 @@
 
 .lm-v31-placement__settings .lm-btn--secondary {
   border-radius: var(--lemo-radius-pill);
-  border-color: var(--lemo-v3-line);
+  border-color: var(--lemo-border);
 }
 
 @media (max-width: 959px) {
@@ -313,7 +313,7 @@
 
   .lm-v31-composer .lm-v3-publish__add {
     border-style: dashed;
-    background: var(--lemo-v31-control);
+    background: var(--lemo-control-background);
     font-size: var(--lemo-fs-meta);
   }
 
@@ -331,7 +331,7 @@
     justify-items: center;
     padding: var(--lemo-space-2) var(--lemo-page-gutter) max(var(--lemo-space-2), var(--lemo-bottom-safe));
     padding-inline: max(var(--lemo-page-gutter), env(safe-area-inset-left)) max(var(--lemo-page-gutter), env(safe-area-inset-right));
-    border-top: 1px solid var(--lemo-v3-line);
+    border-top: 1px solid var(--lemo-border);
     background: var(--lemo-surface);
   }
 
@@ -344,8 +344,8 @@
   .lm-page.lm-v31-creator {
     margin-block: var(--lemo-space-6);
     padding: var(--lemo-space-6);
-    border: 1px solid var(--lemo-v3-line);
-    border-radius: var(--lemo-v31-radius);
+    border: 1px solid var(--lemo-border);
+    border-radius: var(--lemo-radius-panel);
   }
 
   .lm-v31-note__images .lm-v3-publish__photos {

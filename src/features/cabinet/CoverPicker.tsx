@@ -82,7 +82,7 @@ export default function CoverPicker({
               style={{
                 borderRadius: 10,
                 overflow: "hidden",
-                border: coverIndex === i ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                border: coverIndex === i ? "2px solid var(--lemo-action-background)" : "2px solid transparent",
                 cursor: "pointer",
                 padding: 0,
                 background: "none",

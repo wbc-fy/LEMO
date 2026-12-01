@@ -22,11 +22,25 @@
   gap: var(--lemo-space-2);
 }
 .lm-topbar__logo {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--lemo-primary);
-  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--lemo-space-1);
+  color: var(--lemo-action-background);
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  letter-spacing: -.045em;
+  line-height: 1.2;
   flex: none;
+}
+.lm-topbar__logo > span {
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+@media (width < 960px) {
+  .lm-v3-home-topbar .lm-topbar__logo { font-size: var(--lemo-fs-brand); }
+  .lm-v3-home-topbar .lm-topbar__logo > span { font-size: var(--lemo-fs-h1); }
 }
 .lm-topbar__title {
   font-size: var(--lemo-fs-h2);
@@ -267,7 +281,7 @@
   height: 34px;
   border-radius: 50%;
   background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
   flex: none;
 }
 @media (min-width: 960px) {
@@ -420,15 +434,14 @@
     scale: .92;
   }
 }
-/* 选中项：与其他导航项同色（黑灰语言），仅靠加粗区分 */
+/* 选中项同时强调图标与标签字重。 */
 .lm-bottomnav__item--active {
   color: var(--lemo-text);
   font-weight: 700;
 }
 
 .lm-bottomnav__item--active .lm-bottomnav__icon {
-  border-radius: var(--lemo-radius-sm);
-  background: var(--lemo-control-background);
+  color: var(--lemo-action-background);
 }
 /* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再加粗；
    类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
@@ -437,9 +450,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 32px;
-  border-radius: var(--lemo-radius-md);
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-lg);
   background: var(--lemo-action-background);
   color: var(--lemo-action-foreground);
 }

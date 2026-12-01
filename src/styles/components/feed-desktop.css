@@ -25,7 +25,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
     .lm-note:hover .lm-note__title {
-      color: var(--lemo-primary);
+      color: var(--lemo-action-background);
     }
   }
   .lm-note .lm-cover {

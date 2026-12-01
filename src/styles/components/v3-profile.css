@@ -19,7 +19,7 @@
   display: grid;
   gap: var(--lemo-space-1);
   padding-bottom: var(--lemo-space-3);
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v3-identity__banner {
@@ -27,7 +27,7 @@
   height: clamp(112px, 32vw, 176px);
   overflow: hidden;
   border-radius: var(--lemo-radius-card);
-  background: linear-gradient(115deg, var(--lemo-v3-tint), var(--lemo-control-background));
+  background: linear-gradient(115deg, var(--lemo-primary-soft), var(--lemo-control-background));
 }
 
 .lm-v3-identity__share {
@@ -126,7 +126,7 @@
 }
 
 .lm-v3-stats--personal > a + a {
-  border-inline-start: 1px solid var(--lemo-v3-line);
+  border-inline-start: 1px solid var(--lemo-border);
 }
 
 .lm-v3-profile__cabinet-link {
@@ -137,13 +137,13 @@
   min-height: var(--lemo-touch-min);
   color: var(--lemo-text);
   font-size: var(--lemo-fs-aux);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .lm-v3-profile-tabs {
   gap: 0;
   justify-content: stretch;
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v3-profile-tabs > .lm-tab {
@@ -160,7 +160,7 @@
 
 .lm-v3-profile-tabs > .lm-tab--active::after {
   width: var(--lemo-space-6);
-  background: var(--lemo-v3-accent);
+  background: var(--lemo-action-background);
 }
 
 .lm-v3-profile__works {
@@ -204,10 +204,10 @@
 }
 
 .lm-v3-cabinet__toolbar .lm-chip-row .lm-chip--active {
-  background: var(--lemo-v3-tint);
+  background: var(--lemo-primary-soft);
   color: var(--lemo-text);
   font-weight: 700;
-  box-shadow: inset 0 -2px var(--lemo-v3-accent);
+  box-shadow: inset 0 -2px var(--lemo-action-background);
 }
 
 .lm-v3-me,
@@ -230,7 +230,7 @@
 .lm-v3-me__avatar {
   display: block;
   width: clamp(60px, 21vw, 84px);
-  background: var(--lemo-v3-tint);
+  background: var(--lemo-primary-soft);
 }
 
 .lm-v3-me__handle {
@@ -249,7 +249,7 @@
 .lm-v3-me__shortcuts {
   gap: 0;
   padding: var(--lemo-space-2);
-  border: 1px solid var(--lemo-v3-line);
+  border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-card);
   background: var(--lemo-surface);
 }
@@ -257,7 +257,7 @@
 .lm-v3-creator {
   overflow: hidden;
   border-radius: var(--lemo-radius-card);
-  background: color-mix(in srgb, var(--lemo-v3-tint) 35%, var(--lemo-surface));
+  background: color-mix(in srgb, var(--lemo-primary-soft) 35%, var(--lemo-surface));
 }
 
 .lm-v3-creator__head {
@@ -266,7 +266,7 @@
   align-items: center;
   gap: var(--lemo-space-3);
   padding: var(--lemo-space-3);
-  background: var(--lemo-v3-tint);
+  background: var(--lemo-primary-soft);
 }
 
 .lm-v3-creator__head h2,
@@ -287,7 +287,7 @@
   width: var(--lemo-touch-min);
   height: var(--lemo-touch-min);
   place-items: center;
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
 }
 
 .lm-v3-creator__metrics {
@@ -296,11 +296,11 @@
 }
 
 .lm-v3-me__menu {
-  border-top: 1px solid var(--lemo-v3-line);
+  border-top: 1px solid var(--lemo-border);
 }
 
 .lm-v3-me__menu > .lm-list-item {
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
   padding-inline: var(--lemo-space-2);
 }
 
@@ -311,7 +311,7 @@
 .lm-v3-message-nav {
   display: grid;
   gap: var(--lemo-space-2);
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v3-message-nav__groups {
@@ -326,7 +326,7 @@
   gap: var(--lemo-space-2);
   padding: var(--lemo-space-2) var(--lemo-space-1);
   text-align: center;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .lm-v3-message-nav__icon {
@@ -338,8 +338,8 @@
 }
 
 .lm-v3-message-nav__icon--reactions {
-  color: var(--lemo-v3-accent);
-  background: var(--lemo-v3-tint);
+  color: var(--lemo-action-background);
+  background: var(--lemo-primary-soft);
 }
 
 .lm-v3-message-nav__icon--follows {
@@ -373,18 +373,19 @@
 }
 
 .lm-v3-message-nav__other > a[aria-current="page"] {
-  box-shadow: inset 0 -2px var(--lemo-v3-accent);
+  box-shadow: inset 0 -2px var(--lemo-action-background);
   color: var(--lemo-text);
   font-weight: 700;
 }
 
 .lm-v3-message-nav__count {
   margin-inline-start: var(--lemo-space-1);
-  border-radius: 999px;
-  padding-inline: 6px;
-  background: var(--lemo-v3-accent);
+  border-radius: var(--lemo-radius-pill);
+  padding-inline: var(--lemo-space-2);
+  background: var(--lemo-action-background);
   color: white;
-  font-size: 11px;
+  font-size: var(--lemo-fs-meta);
+  font-variant-numeric: tabular-nums;
   line-height: 18px;
 }
 

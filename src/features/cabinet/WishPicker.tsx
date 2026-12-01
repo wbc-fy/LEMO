@@ -129,7 +129,7 @@ export default function WishPicker({ catalogModels, onConfirm, onCancel }: WishP
                 onClick={() => setWishCoverIdx(idx)}
                 style={{
                   width: 44, borderRadius: 10, overflow: "hidden", padding: 0, cursor: "pointer",
-                  border: wishCoverIdx === idx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                  border: wishCoverIdx === idx ? "2px solid var(--lemo-action-background)" : "2px solid transparent",
                   background: "none",
                 }}
               >

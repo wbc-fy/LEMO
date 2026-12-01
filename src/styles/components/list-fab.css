@@ -65,7 +65,7 @@
   height: 52px;
   border-radius: 50%;
   border: none;
-  background: var(--lemo-primary);
+  background: var(--lemo-action-background);
   color: #fff;
   font-size: 24px;
   cursor: pointer;

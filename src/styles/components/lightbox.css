@@ -46,7 +46,7 @@
   position: relative;
 }
 .lm-mpp-thumb[aria-pressed="true"] {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
 }
 .lm-mpp-thumb img {
   width: 100%;
@@ -60,7 +60,7 @@
   bottom: 4px;
   padding: 1px 6px;
   border-radius: 6px;
-  background: var(--lemo-primary);
+  background: var(--lemo-action-background);
   color: #fff;
   font-size: 10px;
   line-height: 1.5;
@@ -104,8 +104,8 @@
   user-select: none;
 }
 .lm-mpp-add:hover {
-  border-color: var(--lemo-primary);
-  color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
+  color: var(--lemo-action-background);
 }
 .lm-mpp-presets {
   display: grid;
@@ -126,7 +126,7 @@
   background: none;
 }
 .lm-mpp-preset[aria-pressed="true"] {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
 }
 
 /* ---------- 主图右上角「查看原图」（批次14；帖子详情 + 展柜详情抽屉共用） ----------

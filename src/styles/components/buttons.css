@@ -97,13 +97,30 @@
   cursor: pointer;
   color: var(--lemo-text);
 }
-/* 直接改变控件自身的色调和比例，保留其圆角、阴影和布局位置。 */
+/* 按压反馈由位移表达，文字和图标保持原对比度。 */
 :where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(.lm-note, .lm-card, .lm-bottomnav__item) {
   -webkit-tap-highlight-color: transparent;
-  transition: scale var(--lemo-press-release), filter var(--lemo-press-release);
+  transition: scale var(--lemo-press-release), background-color var(--lemo-press-release);
 }
 :where(button:enabled, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(:disabled, [aria-disabled="true"], .lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
   scale: var(--lemo-press-scale);
-  filter: saturate(.88) brightness(.91);
   transition-duration: 65ms;
+}
+
+.lm-btn--primary:focus-visible,
+.lm-bottomnav__item:focus-visible .lm-bottomnav__publish,
+.lm-topnav__publish:focus-visible {
+  outline: 2px solid var(--lemo-text);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--lemo-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lm-btn--primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--lemo-action-background) 90%, var(--lemo-text));
+  }
+  :is(.lm-btn--secondary, .lm-btn--soft, .lm-icon-btn, .lm-list-item):hover:not(:disabled, [aria-disabled="true"]),
+  :is(.lm-chip, .lm-tab):hover:not(:disabled, .lm-chip--active, .lm-tab--active, [aria-disabled="true"]) {
+    background: var(--lemo-control-background);
+  }
 }

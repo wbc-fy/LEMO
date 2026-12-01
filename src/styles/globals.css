@@ -28,6 +28,7 @@ html {
 body {
   font-family: var(--lemo-font-family);
   font-size: var(--lemo-fs-body);
+  font-synthesis-weight: none;
   line-height: 1.55;
   color: var(--lemo-text);
   background: var(--lemo-page-background);

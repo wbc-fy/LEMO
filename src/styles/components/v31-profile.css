@@ -77,7 +77,7 @@
 }
 
 .lm-v31-shop {
-  border-block: 1px solid var(--lemo-v3-line);
+  border-block: 1px solid var(--lemo-border);
 }
 
 .lm-v31-shop__head {
@@ -125,15 +125,15 @@
   background: transparent;
   color: var(--lemo-text);
   font-size: var(--lemo-fs-aux);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .lm-v31-text-action[aria-pressed="true"],
 .lm-v31-manage-toggle[aria-pressed="true"] {
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-v3-tint);
-  color: var(--lemo-v3-accent);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-action-background);
 }
 
 .lm-v31-note-grid {
@@ -158,10 +158,10 @@
 
 .lm-v3-cabinet__physical > .lm-chip-row .lm-chip--active,
 .lm-v3-profile__panels > .lm-chip-row .lm-chip--active {
-  background: var(--lemo-v3-tint);
+  background: var(--lemo-primary-soft);
   color: var(--lemo-text);
   font-weight: 700;
-  box-shadow: inset 0 -2px var(--lemo-v3-accent);
+  box-shadow: inset 0 -2px var(--lemo-action-background);
 }
 
 .lm-v31-detail__tags {
@@ -204,7 +204,7 @@
 
 .lm-v31-model-gallery__thumbs [aria-pressed="true"],
 .lm-v31-preset__grid [aria-pressed="true"] {
-  border-color: var(--lemo-v3-accent);
+  border-color: var(--lemo-action-background);
 }
 
 .lm-v31-collection-author {
@@ -260,11 +260,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: var(--lemo-touch-min);
   padding-block: var(--lemo-space-2);
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
 }
 
 .lm-v31-me .lm-v3-creator__metrics {
-  background: var(--lemo-v3-tint);
+  background: var(--lemo-primary-soft);
 }
 
 .lm-v31-creator-start {
@@ -272,8 +272,8 @@
   align-items: center;
   min-height: var(--lemo-touch-min);
   padding-inline: var(--lemo-space-3);
-  color: var(--lemo-v3-accent);
-  font-weight: 650;
+  color: var(--lemo-action-background);
+  font-weight: 600;
 }
 
 .lm-v31-row-icon {
@@ -305,7 +305,7 @@
   min-width: 0;
   min-height: 64px;
   padding-block: var(--lemo-space-2);
-  border-bottom: 1px solid var(--lemo-v3-line);
+  border-bottom: 1px solid var(--lemo-border);
 }
 
 .lm-v31-row__lead {
@@ -343,8 +343,8 @@
 }
 
 .lm-v31-follow-button[aria-pressed="true"] {
-  color: var(--lemo-v3-accent);
-  border-color: color-mix(in srgb, var(--lemo-v3-accent) 50%, transparent);
+  color: var(--lemo-action-background);
+  border-color: color-mix(in srgb, var(--lemo-action-background) 50%, transparent);
 }
 
 .lm-v31-menu {
@@ -368,7 +368,7 @@
   gap: var(--lemo-space-1);
   min-width: max-content;
   padding: var(--lemo-space-2);
-  border: 1px solid var(--lemo-v3-line);
+  border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-card);
   background: var(--lemo-surface);
   box-shadow: var(--lemo-shadow-soft);
@@ -377,7 +377,7 @@
 .lm-v31-publish-action {
   display: flex;
   justify-content: center;
-  border-top: 1px solid var(--lemo-v3-line);
+  border-top: 1px solid var(--lemo-border);
   padding-top: var(--lemo-space-2);
 }
 
@@ -419,7 +419,7 @@
 }
 
 .lm-v31-save {
-  color: var(--lemo-v3-accent);
+  color: var(--lemo-action-background);
 }
 
 .lm-v31-save:disabled {
@@ -483,7 +483,7 @@
 .lm-v31-profile-form .lm-input,
 .lm-v31-profile-form .lm-textarea {
   background: var(--lemo-page-background);
-  border-color: var(--lemo-v3-line);
+  border-color: var(--lemo-border);
 }
 
 .lm-v31-profile-option {
@@ -491,14 +491,14 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   min-height: 64px;
-  border-top: 1px solid var(--lemo-v3-line);
+  border-top: 1px solid var(--lemo-border);
 }
 
 .lm-v31-profile-option > label {
   display: grid;
   align-content: center;
   min-height: var(--lemo-touch-min);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .lm-v31-profile-option > .lm-input {

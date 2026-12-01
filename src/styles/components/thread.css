@@ -65,10 +65,10 @@
   flex: none;
   height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--lemo-primary);
+  border: 1px solid var(--lemo-action-background);
   border-radius: var(--lemo-radius-pill);
   background: transparent;
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -297,7 +297,7 @@
 }
 
 .lm-gallery__dot--active::after {
-  background: var(--lemo-primary);
+  background: var(--lemo-action-background);
 }
 
 /* 移动端：帖子详情只留圆点（XHS 观感） */
@@ -330,7 +330,7 @@
 }
 
 .lm-gallery__thumb--active {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
   opacity: 1;
 }
 
@@ -414,7 +414,7 @@
 }
 
 .lm-cmt__tool--on {
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
   font-weight: 600;
 }
 
@@ -450,9 +450,9 @@
   flex: none;
   margin-right: 3px;
   padding: 0 4px;
-  border: 1px solid color-mix(in srgb, var(--lemo-primary) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lemo-action-background) 45%, transparent);
   border-radius: 3px;
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
   font-size: 10px;
   line-height: 1.5;
 }
@@ -531,7 +531,7 @@
 }
 
 .lm-cmt__like[aria-pressed="true"] {
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 
 /* 初始互动快照未就绪：按钮置灰（点击由组件给出「加载中」提示，不写库） */
@@ -661,9 +661,9 @@
 }
 
 .lm-cmt__chip.is-mine {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-action-background);
   background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 
 /* 楼中楼：灰块 + 两层缩进，XHS「展开 N 条回复」语义 */
@@ -805,7 +805,7 @@
 }
 
 .lm-qreply__cluster button[aria-pressed="true"] {
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 
 .lm-qreply__form {
@@ -880,7 +880,7 @@
   justify-content: space-between;
   gap: var(--lemo-space-3);
   font-size: 12px;
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
 
 .lm-qreply__target button {
@@ -1152,7 +1152,7 @@
     .lm-cmt__meta > button:hover,
     .lm-cmt__replymeta > button:hover,
     .lm-cmt__actions button:hover {
-      color: var(--lemo-primary);
+      color: var(--lemo-action-background);
     }
   }
 

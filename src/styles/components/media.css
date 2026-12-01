@@ -251,7 +251,7 @@ button.lm-stat::before {
 }
 .lm-moddetail__title {
   margin: 0;
-  font-size: var(--lemo-fs-title);
+  font-size: var(--lemo-fs-h2);
   font-weight: 800;
   line-height: 1.3;
 }

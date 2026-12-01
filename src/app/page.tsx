@@ -4,7 +4,7 @@
  */
 import TopBar from "@/components/ui/TopBar";
 import Link from "next/link";
-import { IconSearch } from "@/components/ui/Icons";
+import { IconSearch, IconUser } from "@/components/ui/Icons";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeTabs from "@/features/feed/HomeTabs";
 import NotificationsBadge from "@/features/notifications/NotificationsBadge";
@@ -73,6 +73,9 @@ export default async function HomePage() {
           <IconSearch size={22} />
         </Link>
         <NotificationsBadge />
+        <Link href="/me" className="lm-icon-btn lm-topbar__mobile-action" aria-label="个人中心">
+          <IconUser size={22} aria-hidden />
+        </Link>
       </TopBar>
       <HomeTabs
         plazaInitial={plazaInitial}

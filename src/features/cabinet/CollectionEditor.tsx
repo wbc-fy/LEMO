@@ -285,7 +285,7 @@ export default function CollectionEditor({
                   onClick={() => setValue("coverIndex", i)}
                   style={{
                     width: 56, borderRadius: 10, overflow: "hidden", padding: 0, cursor: "pointer",
-                    border: coverIndex === i ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+                    border: coverIndex === i ? "2px solid var(--lemo-action-background)" : "2px solid transparent",
                     background: "none",
                   }}
                 >

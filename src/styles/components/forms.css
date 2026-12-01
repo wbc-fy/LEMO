@@ -132,7 +132,7 @@
   width: 100%;
   min-height: var(--lemo-touch-min);
   margin: 0;
-  accent-color: var(--lemo-primary);
+  accent-color: var(--lemo-action-background);
   background: transparent;
 }
 
