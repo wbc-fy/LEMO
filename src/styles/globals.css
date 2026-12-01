@@ -154,6 +154,12 @@ ol {
   display: inline-flex;
   align-items: center;
   gap: var(--lemo-space-1);
+  /* 触控下限（§09 44×44）：备案号是页脚唯一的可点项，文字本身只有 19px 高。
+     用纵向 padding 把热区撑到 44（视觉只多出页脚留白，不加装饰元素）；
+     -4px 上边距抵消一部分，页脚整体高度基本不变。 */
+  min-height: var(--lemo-touch-min);
+  padding-block: var(--lemo-space-2);
+  margin-block: -4px;
   color: var(--lemo-text);
   text-decoration: underline;
   text-underline-offset: 2px;

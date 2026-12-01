@@ -21,7 +21,7 @@
  * 的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页永远残留一张 404 卡）。
  */
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
@@ -64,8 +64,6 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
   const [essenceOnly, setEssenceOnly] = useState(false);
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
   const [restored, setRestored] = useState(false);
-  /* 各面板自己的滚动位置（指南 01：切频道保留滚动） */
-  const scrollByPanel = useRef<Record<string, number>>({});
 
   /* 搜索框「点击出现」：默认收起，吸顶条少占一行；收起即清空关键词，
      不留一个看不见却仍在生效的筛选。关键词从别处来（顶栏搜索/深链 ?q=）→
@@ -109,16 +107,13 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, childr
     });
   };
 
-  const changeTab = (key: string) => {
-    if (key === activeTab) return;
-    if (typeof window !== "undefined") scrollByPanel.current[activeTab] = window.scrollY;
+  /* 切频道**不动滚动位置**（指南 01：切频道保留搜索和滚动）：
+     四个面板共用同一份 document 滚动，切过去自然落在原地；若在这里做「顶到
+     吸顶条下方」，首屏会连跳两下而且刚点的渠道条随即滑出视口（用户点了它反而
+     看不见了）。分类变更才需要回位，那是换成另一份列表。 */
+  const changeTab = useCallback((key: string) => {
     setActiveTab(key);
-    if (typeof window !== "undefined") {
-      // 目标位置在下一帧才可量（面板刚由 hidden 切显），双 rAF 后落位
-      const target = scrollByPanel.current[key] ?? 0;
-      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, target)));
-    }
-  };
+  }, []);
   const changeCategory = (key: string) => {
     setCategory(key);
     scrollToPanel(activeTab);

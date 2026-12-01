@@ -791,10 +791,15 @@
   gap: 12px;
 }
 
+/* 吸底互动簇的三个按钮（赞/收藏/评论）：图标+数字的视觉宽只有 24–35px，
+   §09 的 44×44 触控下限靠 min-width 补足 —— gap 同步收到 8，行的总宽几乎不变，
+   压缩的只是左侧「说点什么」占位胶囊。 */
 .lm-qreply__cluster button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
+  min-width: var(--lemo-touch-min);
   min-height: var(--lemo-touch-min);
   padding: 0 2px;
   border: none;
@@ -1196,7 +1201,7 @@
   }
 
   .lm-qreply__cluster {
-    gap: var(--lemo-space-3);
+    gap: var(--lemo-space-2);
   }
 
   .lm-qreply__cluster button {
