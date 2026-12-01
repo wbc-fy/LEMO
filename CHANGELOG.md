@@ -2,6 +2,18 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-01 · feat）—— 小乐 Agent 首版：侧挂可拖拽桌宠 + 工具箱 + 流式对话（PR 待合）
+
+> 方案 V1.0 的 A/B/C 三批一次交付（L1 对话 + L2 工具为 P0 首版面）；D/E（站内检索/业务写操作）后续批。模型通道默认关（`LEMO_AGENT_ENABLED=false`），站长建好智谱账号填 Key 后才开放对话；桌宠与工具箱不依赖模型服务。
+
+- **桌宠（批A）**：`src/features/mascot/`（MascotPet/MascotBubble/mascotStore）挂 RootLayout；**侧挂默认右下、指针拖拽自由摆位、位置/开关 localStorage 记忆**（`storageKeys.mascot*`）；点击/拖拽 6px 判别；8 表情状态机纯前端（待机呼吸/60s 休眠/对话联动 thinking→answer/confused）；隐藏规则=全屏路由复用 `isFullscreenRoute` + 登录页 + 软键盘（观察 `--lemo-keyboard-inset`）+ **输入密集页 /agent、/tools**（方案「不得遮挡输入框」红线）；气泡左缘自动翻向防出屏；`featureFlags.mascot` 一键回退。资产=用户四张原图切分：边缘 flood-fill 去白底保衣内白、邻格符号碎片按触边丢弃、统一 512 画布底部锚点，`public/mascot/*.webp` 首屏仅 idle 49KB（≤100KB 预算）；原图归档仓库外（git 不收 7.3MB 二进制）。
+- **工具箱（批B）**：`/tools` 三卡（比例/稀释/颜色）+ `src/lib/tools/` 纯函数 Zod 校验，**Agent 与工具箱共用唯一实现**；18 条单测（含 18000÷144=125、往返闭合、非法参数拒绝）。
+- **对话（批C）**：`/agent` 聊天页（SSE fetch + AbortController 停止、工具结果卡片、历史会话弹层增删、欢迎页插画）；`/api/agent/chat` SSE 七事件协议 + `/api/agent/history`；`src/lib/agent/` orchestrator（工具循环上限 3、到顶收工具定义逼总结）/registry（zod→JSON Schema 白名单、服务端重校验）/zhipu 适配器（429 不自动切付费）/context（6 轮 8K 截断）/prompts（方案 §11 原文）；`server-only` 边界包入依赖。
+- **额度与隔离**：PB 迁移 `1796600000_agent_core.js` 三集合（会话/消息属主全规则隔离；账本客户端零写权）；`agent.pb.js` 终端路由事务原子 upsert + 个人日 20/全站日 100 双闸（**满额拒绝回滚不消耗实测**）；每请求独立 PB 实例带用户 token（不污染 SSR 单例）；全局并发 2/单人 1 + requestId 在途去重。
+- **Caddy 修复（前置实测立线）**：主域 `encode` 对 `/api/agent/*` 绕过（v2.4.6 压缩吞 SSE >512B，同版容器 gzip/zstd 双口径复现；LESSONS §八.53）；普通内容压缩保留。
+- **验证**：tsc 0 / 324 测试 / build 过；隔离 PB 8093 + stub 模型 8094 + dev 3105 端到端（start/tool_start/tool_result=125/text_delta/done 全事件实测）；自有 headless Edge 390×844 与 1440×900 双视口截图自视：默认锚点/拖拽持久化/左缘气泡翻向/点击进 /agent/发布页隐藏/工具三卡数值/流式与工具卡/历史/abort 全见。**未验**：真智谱链路（Key 待站长）、生产主域 SSE 端到端（发版闸门）、软键盘隐藏与 reduced-motion（仅 CSS/变量消费实现）。截图右缘浮标=Edge 浏览器层伪影（LESSONS §2.49）。
+- 依赖顺序：无跨 PR 共享文件冲突面（迁移/钩子/Caddyfile 均本 PR 独占）；合并后发版需服务器 `.env` 增 `LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 等（模板已入 `.env.production.example`），并跑生产 SSE 闸门。
+
 ## 已发版（2026-12-01 · feat）—— 页脚备案公示（8de10d7，PR #9）
 
 > 部署 v3 镜像外运（本地构建 1.7min + 传输 11s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 682ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 8de10d7，web 日志 0 error。生产闸门：`https://lemo67.com/` 200（含 `lm-footer` / 双号 / `/beian/gongan.png`）、`/beian/gongan.png` 200 `image/png` 19256B、CDP 390 与 1280 双宽度页脚可见、图标 `naturalWidth=20` 实载、双链接 `href` 正确、无横向溢出。**本批纯前端无迁移**。

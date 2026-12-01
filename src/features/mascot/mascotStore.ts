@@ -1,0 +1,84 @@
+import { create } from "zustand";
+import { storageKeys } from "@/lib/config";
+
+/** 桌宠表情状态（与 public/mascot/<state>.webp 一一对应） */
+export type MascotMood =
+  | "idle"
+  | "greet"
+  | "happy"
+  | "thinking"
+  | "answer"
+  | "confused"
+  | "sleep"
+  | "guide";
+
+export type MascotPos = { x: number; y: number };
+
+const POS_KEY = storageKeys.mascotPos;
+const ENABLED_KEY = storageKeys.mascotEnabled;
+export const MASCOT_WELCOMED_KEY = storageKeys.mascotWelcomed;
+
+function readPos(): MascotPos | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(POS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as MascotPos;
+    return typeof p?.x === "number" && typeof p?.y === "number" ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+function readEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(ENABLED_KEY) !== "0";
+}
+
+type MascotStore = {
+  mood: MascotMood;
+  /** null = 默认侧挂锚点（CSS right/bottom）；有值 = 用户拖过的 left/top 像素 */
+  pos: MascotPos | null;
+  enabled: boolean;
+  bubble: string | null;
+  setMood: (m: MascotMood) => void;
+  setPos: (p: MascotPos | null) => void;
+  setEnabled: (v: boolean) => void;
+  setBubble: (t: string | null) => void;
+};
+
+export const useMascotStore = create<MascotStore>((set) => ({
+  mood: "idle",
+  pos: readPos(),
+  enabled: readEnabled(),
+  bubble: null,
+  setMood: (mood) => set({ mood }),
+  setPos: (pos) => {
+    if (typeof window !== "undefined") {
+      if (pos) window.localStorage.setItem(POS_KEY, JSON.stringify(pos));
+      else window.localStorage.removeItem(POS_KEY);
+    }
+    set({ pos });
+  },
+  setEnabled: (enabled) => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
+    }
+    set({ enabled });
+  },
+  setBubble: (bubble) => set({ bubble }),
+}));
+
+let revertTimer = 0;
+/** 对话事件联动：摆一个表情，ms 后回待机（sleep 除外，由组件唤醒逻辑管） */
+export function mascotReact(mood: MascotMood, ms = 2600) {
+  const s = useMascotStore.getState();
+  s.setMood(mood);
+  if (typeof window !== "undefined") {
+    window.clearTimeout(revertTimer);
+    revertTimer = window.setTimeout(() => {
+      const cur = useMascotStore.getState();
+      if (cur.mood === mood) cur.setMood("idle");
+    }, ms);
+  }
+}

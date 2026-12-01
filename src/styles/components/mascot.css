@@ -1,0 +1,116 @@
+/**
+ * 小乐桌宠（agent 批A）：侧挂固定层，z45 与 FAB 同层（Sheet90/灯箱96 之下）。
+ * 默认锚点右下（移动端让开底导 + 安全区）；拖拽后改 left/top（--placed）。
+ * 动画只碰 transform/opacity；prefers-reduced-motion 全关。
+ */
+.lm-mascot {
+  position: fixed;
+  z-index: 45;
+  width: var(--lemo-mascot-w);
+  height: var(--lemo-mascot-w);
+  right: 12px;
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 16px);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (min-width: 960px) {
+  .lm-mascot {
+    width: var(--lemo-mascot-w-desktop);
+    height: var(--lemo-mascot-w-desktop);
+    right: 24px;
+    bottom: 24px;
+  }
+}
+.lm-mascot--placed {
+  right: auto;
+  bottom: auto;
+}
+/* 拖到左半屏时气泡改左对齐，避免伸出视口被裁 */
+.lm-mascot--left .lm-mascot__bubble {
+  left: 0;
+  right: auto;
+}
+.lm-mascot--drag {
+  cursor: grabbing;
+}
+.lm-mascot__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  animation: lm-mascot-breath 3.2s ease-in-out infinite;
+}
+.lm-mascot--sleep .lm-mascot__img,
+.lm-mascot--drag .lm-mascot__img {
+  animation: none;
+}
+.lm-mascot--tap .lm-mascot__img {
+  animation: lm-mascot-bounce 200ms ease-out;
+}
+@keyframes lm-mascot-breath {
+  50% {
+    transform: scaleY(1.02);
+  }
+}
+@keyframes lm-mascot-bounce {
+  40% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.lm-mascot__bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 200px;
+  padding: 8px 12px;
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+  box-shadow: var(--lemo-shadow-soft);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.5;
+  color: var(--lemo-text);
+  pointer-events: none;
+}
+.lm-mascot__close {
+  isolation: isolate;
+  position: absolute;
+  top: -16px;
+  left: -16px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-body);
+  cursor: pointer;
+}
+.lm-mascot:hover .lm-mascot__close,
+.lm-mascot:focus-within .lm-mascot__close {
+  display: flex;
+}
+.lm-mascot__close::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-mascot__img {
+    animation: none;
+  }
+}

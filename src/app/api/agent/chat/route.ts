@@ -1,0 +1,182 @@
+import PocketBase from "pocketbase";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
+import { buildContextMessages } from "@/lib/agent/context";
+import { runAgent } from "@/lib/agent/orchestrator";
+import { consumeQuota, reportTokens } from "@/lib/agent/quota";
+import { zhipuProvider } from "@/lib/agent/providers/zhipu";
+import { ProviderError } from "@/lib/agent/providers/types";
+
+const bodySchema = z.object({
+  conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
+  requestId: z.string().min(8).max(64),
+  message: z.string().min(1).max(2000),
+  context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
+});
+
+const MAX_CONCURRENT = Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 2);
+const TIMEOUT_MS = Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60000);
+let active = 0;
+const perUser = new Map<string, number>();
+const inflight = new Set<string>();
+
+/** POST /api/agent/chat —— SSE 流式对话。Caddy 主域已对 /api/agent/* 绕过 encode。 */
+export async function POST(req: Request) {
+  if (process.env.LEMO_AGENT_ENABLED !== "true") {
+    return NextResponse.json({ ok: false, error: "小乐对话尚未开放，先去工具箱玩玩" }, { status: 503 });
+  }
+  const token = bearerFrom(req);
+  if (!token) return NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 });
+  const bearer = await verifyBearer(token);
+  if (bearer.kind === "unreachable") {
+    return NextResponse.json({ ok: false, error: "后端暂不可达，稍后再试" }, { status: 503 });
+  }
+  if (bearer.kind === "invalid") {
+    return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
+  }
+  const uid = bearer.uid;
+
+  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ ok: false, error: "请求参数不对" }, { status: 400 });
+  const { conversationId, requestId, message } = parsed.data;
+
+  const flightKey = `${uid}:${requestId}`;
+  if (inflight.has(flightKey)) {
+    return NextResponse.json({ ok: false, error: "这条问题正在回答中" }, { status: 409 });
+  }
+  if (active >= MAX_CONCURRENT || (perUser.get(uid) ?? 0) >= 1) {
+    return NextResponse.json({ ok: false, error: "小乐正在忙，稍等一下再问" }, { status: 429 });
+  }
+
+  const quota = await consumeQuota(token);
+  if (quota.kind === "unreachable") {
+    return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
+  }
+  if (quota.kind === "quota") {
+    return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
+  }
+
+  /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
+  const pb = new PocketBase(pbBase());
+  pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
+
+  let cid = conversationId ?? null;
+  try {
+    if (cid) {
+      await pb.collection("agent_conversations").getOne(cid);
+    } else {
+      const row = await pb.collection("agent_conversations").create({ ownerId: uid, title: message.slice(0, 30) });
+      cid = row.id;
+    }
+  } catch {
+    return NextResponse.json({ ok: false, error: "会话不存在或不属于你" }, { status: 404 });
+  }
+
+  let history: { role: string; content: string }[] = [];
+  try {
+    const rows = await pb.collection("agent_messages").getFullList({
+      filter: pb.filter("conversationId = {:cid}", { cid }),
+      sort: "created",
+    });
+    history = rows.map((r) => ({ role: String(r.role), content: String(r.content ?? "") }));
+  } catch {
+    return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
+  }
+
+  try {
+    await pb.collection("agent_messages").create({
+      conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
+    });
+  } catch {
+    return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
+  }
+
+  active += 1;
+  perUser.set(uid, (perUser.get(uid) ?? 0) + 1);
+  inflight.add(flightKey);
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let closed = false;
+      const send = (event: string, data: unknown) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          closed = true; // 客户端已断开：停止写入，但落库与计数清理照常
+        }
+      };
+      let text = "";
+      const toolResults: { name: string; result: unknown }[] = [];
+      let input = 0;
+      let output = 0;
+      let status = "done";
+      const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
+      send("start", { conversationId: cid, remaining: quota.remaining });
+      try {
+        const messages = buildContextMessages(history, message);
+        for await (const ev of runAgent({ messages, provider: zhipuProvider, signal })) {
+          if (ev.type === "text_delta") {
+            text += ev.text;
+            send("text_delta", { text: ev.text });
+          } else if (ev.type === "tool_start") {
+            send("tool_start", { name: ev.name });
+          } else if (ev.type === "tool_result") {
+            toolResults.push({ name: ev.name, result: ev.result });
+            send("tool_result", { name: ev.name, result: ev.result });
+          } else if (ev.type === "usage") {
+            input = ev.input;
+            output = ev.output;
+          } else if (ev.type === "done") {
+            break;
+          }
+        }
+      } catch (e) {
+        if (req.signal.aborted) {
+          status = "aborted";
+        } else {
+          status = "error";
+          const msg = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
+          send("error", { message: msg });
+        }
+      } finally {
+        let messageId = "";
+        try {
+          const row = await pb.collection("agent_messages").create({
+            conversationId: cid, ownerId: uid, role: "assistant", content: text,
+            status, toolResults, inputTokens: input, outputTokens: output,
+          });
+          messageId = row.id;
+        } catch {
+          /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
+        }
+        if (status === "done") {
+          reportTokens(token, input, output);
+          send("done", { conversationId: cid, messageId });
+        }
+        active -= 1;
+        perUser.set(uid, Math.max(0, (perUser.get(uid) ?? 1) - 1));
+        inflight.delete(flightKey);
+        if (!closed) {
+          try {
+            controller.close();
+          } catch {
+            /* 已取消 */
+          }
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

@@ -423,6 +423,17 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **症状**：同一条启动命令上一轮 1440x900 生效、下一轮全部截图 500x320；Read 截图才发现视口不对。
 - **对策**：截图脚本里 `Emulation.setDeviceMetricsOverride {width,height,deviceScaleFactor:1,mobile}` 强制视口（移动语言 mobile:true），拍前 `innerWidth/innerHeight` 回读自证；别信启动 flag 一次生效。
 
+### 2.49 截图右缘粉圈/右下彩 pill = Edge 浏览器层注入的 `chatgpt-sidebar`，不是应用 DOM（2026-12-01 agent 批实证）
+
+- **症状**：headless Edge 截图右缘常驻一枚粉色翻译浮标与 Copilot pill；疑似应用浮层缺陷。
+- **判定**：全新 profile 仍注入、`document.scripts` 无外部源、自定义元素名 `chatgpt-sidebar`；inline important 样式与 MutationObserver remove 都压不住（浏览器层重注入）。**属浏览器伪影，验收报告注明即可，别改应用代码去追**。
+- **伴生坑**：调试端口会被别的浏览器占（browser-use 自带浏览器曾占 9223，探针连错对象还带着它的扩展）；连接前先 `GET /json/version` 认 Browser 字段再信截图。
+
+### 2.50 CDP 合成拖拽必须带 `buttons` 字段，否则 press/move/release 语义退化成 click（2026-12-01 agent 批实证）
+
+- **症状**：`Input.dispatchMouseEvent` 只给 `button:"left"` 不给 `buttons`，拖拽桌宠后页面跳走（release 被当点击合成），一度误判产品点击/拖拽判别缺陷。
+- **对策**：pressed/moved 带 `buttons:1`、released 带 `buttons:0`；同点 press+release 才是点击判别探针。带对字段后拖拽落点持久化、点击进 /agent 双分支均实测通过。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证
@@ -742,6 +753,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 51. **外运闸被别会话在途文件挡死时的正解 = 干净 worktree 外运；--server-build 回退是已废路径别再踩**（2026-11-16 五批发版实证）：症状：主工作区有并行会话 3 个在途文件 → 外运闸（镜像必须等于已推送 commit）拒绝 → 我回退 `--server-build`，**违反 §八.50③ 已立「这台 2C2G 不再跑 server-build」**→ 全机饥饿 36min（ping 活、ssh+旧站点全 000，Next build 启动行后日志停摆），用户控制台重启 → 脱管构建被杀、`restart: unless-stopped` 拉旧镜像、发版未完成。根因链：闸只认「工作区干净」不认「已推送 commit 干净」；deploy.mjs 的 `--server-build` flag 与帮助文案仍在，诱导回退废路径（§八.46④ 元教训重演：对策没进工具提示）。对策：① **worktree 外运法**：`git worktree add --detach <盘符目录> <已推送commit>` → 在 worktree 内跑 `node scripts/deploy.mjs --host …`（脚本按 cwd 相对路径解析根）→ 闸三条件（干净/HEAD==origin/Docker）全过、镜像严格等于推送 commit、主工作区在途文件一字不碰；本地构建 1.1min+gzip 过 ssh 10s、服务器只换容器秒级停机；用完 `git worktree remove`。② 本地 Docker 没起先起 Docker Desktop（基础镜像有缓存，DNS 污染不影响离线构建）。③ 待办：deploy.mjs 外运闸错误文案应加 worktree 法指引（本次未改脚本，避免发版后动工具）。④ 饥饿期用户提前重启（<70min）也成立：站点全 000 时恢复服务优先于等构建，重启后按 §八.39 三件套复查再续发版。
 51. **PB 的 required number 按 IsZero 判空：首写 0 会被拒 "cannot be blank"**（2026-11-11 M1-h 真库探针实证）：mod_event_days 的 persons/total 开 required 后，钩子首写 `{persons:0,total:0}` 直接校验失败（自增靠后续 SQL COALESCE+1，建行时必然是 0）。对策：**计数列不开 required**，空值兜底放 SQL 自增侧（COALESCE）；text/select 的 required 语义正常不受影响。建表前想不清"首行长什么样"就先别开 required。
 52. **REST 探针 POST 不带 Content-Type: application/json = PB 不解析 body**（2026-11-11 同批）：verify-m1 的事件三连首跑全 400「缺少 partId」，钩子与前端都无罪——PB 对无 content-type 的请求体不做 JSON 解析，`e.requestInfo().body` 恒空。对策：探针 call() 的 POST 一律显式 JSON_CT；排查"钩子读不到 body"先抓请求头再读钩子。
+53. **caddy v2.4.6 主域 `encode` 会吞 SSE：>512B 起压后整条流憋到响应结束才吐**（2026-12-01 agent 批 C 前置实测，生产同版镜像一次性容器）：症状=流式回答变「空白几十秒后整段出现」；根因=encode 起压阈值 512B + 2.4.6 压缩写入器不按 SSE 事件 flush（gzip/zstd 双口径复现）；**<512B 小样走 identity 直通=假阴性陷阱**，探针必须带超阈值大流腿。对策=主域块 `@notAgentSSE not path /api/agent/*` + `encode @notAgentSSE zstd gzip`（SSE 绕压缩、普通内容保留压缩），同版容器实测逐条 ~300ms 到达；v2.11.9 已修但升级公网入口不搭功能批车。**发版闸门：生产主域 `curl -N` 端到端复查逐条到达**（本地同版实测不替代生产腿）。伴生：JSVM 全局绑定带 `$` 前缀（`$os.getenv`/`$security.randomString`，裸名 ReferenceError）；事务内查询走 `tx.db().newQuery`（tx 本身无 newQuery）；`Query.one()` 要 NullStringMap，求和改 `findRecordsByFilter`+JS 累加更省事（agent.pb.js 三处实测踩齐）。
 
 ### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
 

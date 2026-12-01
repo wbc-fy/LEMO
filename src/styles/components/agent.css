@@ -1,0 +1,338 @@
+/**
+ * agent 批B/C：工具箱卡片 + 小乐对话页 + 历史会话弹层。
+ * 浅色极简（小红书语言）；角色粉仅用于小乐头像圈与轻量强调，不做主题色。
+ * 桌面覆盖一律 min-width: 960px（项目主开关）。
+ */
+
+/* ---------- 工具箱 ---------- */
+.lm-tool-head {
+  padding: var(--lemo-space-4) 0 var(--lemo-space-2);
+}
+.lm-tool-head__title {
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-tool-head__sub {
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--lemo-space-4);
+  padding-bottom: var(--lemo-space-6);
+}
+@media (min-width: 960px) {
+  .lm-tool-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.lm-tool-card {
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+  padding: var(--lemo-space-4);
+}
+.lm-tool-card__title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  color: var(--lemo-text);
+}
+.lm-tool-card__hint {
+  margin: var(--lemo-space-1) 0 var(--lemo-space-3);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-card__label {
+  display: block;
+  margin: var(--lemo-space-2) 0 var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  margin-top: var(--lemo-space-2);
+}
+.lm-tool-card__result {
+  margin-top: var(--lemo-space-3);
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text);
+}
+.lm-tool-card__result strong {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+}
+.lm-tool-card__result--empty {
+  color: var(--lemo-text-muted);
+}
+.lm-tool-card__formula {
+  display: block;
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-tool-card__colorrow {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-tool-card__swatch {
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-sm);
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface-soft);
+}
+
+/* ---------- 对话页 ---------- */
+.lm-agent {
+  max-width: var(--lemo-thread-w);
+  margin: 0 auto;
+  padding-bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 72px);
+}
+.lm-agent__head {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) 0;
+}
+.lm-agent__avatar {
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-pill);
+  border: 2px solid var(--lemo-mascot-pink);
+  background: var(--lemo-surface);
+  object-fit: cover;
+}
+.lm-agent__name {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-agent__role {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-agent__headactions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--lemo-space-2);
+}
+.lm-agent__headactions .lm-btn {
+  flex: none;
+  white-space: nowrap;
+  padding-left: var(--lemo-space-2);
+  padding-right: var(--lemo-space-2);
+}
+.lm-agent__welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-6) var(--lemo-space-4);
+  text-align: center;
+}
+.lm-agent__welcomeimg {
+  width: min(240px, 70%);
+  height: auto;
+}
+@media (min-width: 960px) {
+  .lm-agent__welcomeimg {
+    width: 320px;
+  }
+}
+.lm-agent__welcometext {
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text-secondary);
+  max-width: 420px;
+}
+.lm-agent__quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--lemo-space-2);
+}
+.lm-agent__log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-agent__msg {
+  display: flex;
+  gap: var(--lemo-space-2);
+  align-items: flex-start;
+}
+.lm-agent__msg--user {
+  justify-content: flex-end;
+}
+.lm-agent__msgavatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  object-fit: cover;
+}
+.lm-agent__bubble {
+  max-width: 82%;
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.6;
+  color: var(--lemo-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lm-agent__msg--user .lm-agent__bubble {
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+}
+.lm-agent__card {
+  margin-top: var(--lemo-space-2);
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+}
+.lm-agent__cardhead {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-agent__cardvalue {
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-agent__cardnote {
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-agent__error {
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-danger);
+  font-size: var(--lemo-fs-aux);
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+}
+.lm-agent__inputbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-keyboard-inset));
+  z-index: 40;
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+  padding: var(--lemo-space-2) var(--lemo-space-4);
+  padding-bottom: calc(var(--lemo-space-2) + var(--lemo-bottom-safe));
+}
+@media (min-width: 960px) {
+  .lm-agent__inputbar {
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(var(--lemo-thread-w), 100%);
+    border: 1px solid var(--lemo-border);
+    border-bottom: 0;
+    border-radius: var(--lemo-radius-card) var(--lemo-radius-card) 0 0;
+  }
+}
+.lm-agent__inputrow {
+  display: flex;
+  gap: var(--lemo-space-2);
+  align-items: flex-end;
+}
+.lm-agent__input {
+  flex: 1;
+  min-height: var(--lemo-touch-min);
+  max-height: 120px;
+  resize: none;
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  padding: var(--lemo-space-3);
+  font-size: var(--lemo-fs-input);
+  font-family: inherit;
+  color: var(--lemo-text);
+}
+@media (min-width: 960px) {
+  .lm-agent__input {
+    font-size: var(--lemo-fs-body);
+  }
+}
+.lm-agent__disclaimer {
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+  text-align: center;
+}
+
+/* ---------- 历史会话弹层 ---------- */
+.lm-agent__histmask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--lemo-press-overlay);
+}
+.lm-agent__hist {
+  position: fixed;
+  z-index: 91;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(360px, 92vw);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-sheet);
+  padding: var(--lemo-space-4);
+  overflow-y: auto;
+}
+.lm-agent__histtitle {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+  margin-bottom: var(--lemo-space-3);
+}
+.lm-agent__histrow {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-agent__histitem {
+  flex: 1;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text);
+  cursor: pointer;
+}
+.lm-agent__histitem--active {
+  font-weight: 700;
+}
+.lm-agent__histdel {
+  margin-left: auto;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  background: transparent;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+}
+.lm-agent__histempty {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-muted);
+}

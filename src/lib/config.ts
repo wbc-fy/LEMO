@@ -256,6 +256,24 @@ export const storageKeys = {
    *  与服务器草稿行（posts.status=draft）是两层兜底：本机快照防「打字中就被截断」，
    *  服务器行防「换设备/清了缓存」。见 featureFlags.postDraftAutosave */
   postDraftPrefix: "lemo.post.draft.",
+  /** 小乐桌宠拖拽位置（{x,y} 像素；无键 = 默认侧挂锚点） */
+  mascotPos: "lemo.mascot.pos",
+  /** 小乐桌宠开关（"0" = 用户收起；/agent 页头可重新打开） */
+  mascotEnabled: "lemo.mascot.enabled",
+  /** 小乐首次欢迎气泡已播标记 */
+  mascotWelcomed: "lemo.mascot.welcomed",
+} as const;
+
+/* ---------- 小乐桌宠（agent 批A） ---------- */
+export const mascotConfig = {
+  /** 待机多久进入 sleep 表情 */
+  sleepAfterMs: 60_000,
+  /** 指针移动超过该像素数判为拖拽而非点击 */
+  dragThresholdPx: 6,
+  /** 输入密集页隐藏桌宠（方案「不得遮挡输入框」红线）：对话输入栏/计算器输入框 */
+  hideRoutes: ["/agent", "/tools"],
+  welcomeText: "有什么拼装问题，可以问我哦。",
+  hintText: "点我，去问小乐",
 } as const;
 
 /* ---------- 图片上传（批次3④，批次13③④ 扩充） ----------
@@ -380,6 +398,9 @@ export const featureFlags = {
    *  与 modPartsIndex 分层：关掉索引是整个改件域消失，关掉上传是域还在、只锁新投稿。
    *  回退只翻本开关不进代码 diff（serverPagedForum 同款语义）。 */
   modPartsUpload: true,
+  /** agent 批A：小乐桌宠总开关。false = 一键回退——全站桌宠消失（含拖拽位置记忆
+   *  保留不删），/agent 与 /tools 不受影响（serverPagedForum 同款语义）。 */
+  mascot: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */
