@@ -256,6 +256,9 @@ export default function MascotPet() {
     recallTimer.current = window.setTimeout(() => setRecall(false), 15_000);
   };
 
+  /** 「收起」只关气泡，桌宠留在原地（站长 2026-12-02 口径） */
+  const collapseBubble = () => setBubble(null);
+
   const recallPet = () => {
     window.clearTimeout(recallTimer.current);
     setRecall(false);
@@ -346,8 +349,10 @@ export default function MascotPet() {
           text={bubble.text}
           kind={bubble.kind}
           chatCta={mascotConfig.chatCta}
+          closeCta={mascotConfig.closeCta}
           closeLabel={mascotConfig.closeLabel}
           onChat={openChat}
+          onCollapse={collapseBubble}
           onClose={closePet}
         />
       ) : null}

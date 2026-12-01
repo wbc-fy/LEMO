@@ -248,44 +248,38 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   }
 }
 
-/* ---------- 气泡右下角关闭（原桌宠左上角 hover 圆叉移到这里） ---------- */
+/* ---------- 气泡内置关闭：右上角裸 ×（无圆圈/边框/底色） ---------- */
+.lm-mascot__bubble--react {
+  /* 给右上角 × 让出空间，首行不钻到叉下面 */
+  padding-right: 36px;
+}
 .lm-mascot__bubbleclose {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
+  top: 2px;
+  right: 2px;
   z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface);
-  box-shadow: var(--lemo-shadow-soft);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--lemo-text-muted);
   font-size: var(--lemo-fs-body);
   line-height: 1;
   cursor: pointer;
 }
-/* 有右下角 × 时，气泡尾巴往左让位，避免被按钮盖住 */
-.lm-mascot__bubble--react::after {
-  right: 52px;
-}
-.lm-mascot--left .lm-mascot__bubble--react::after {
-  left: 24px;
-  right: auto;
-}
-/* 视觉 32px，热区补到 44px */
+/* 视觉 28px，热区补到 44px */
 .lm-mascot__bubbleclose::before {
   content: "";
   position: absolute;
-  inset: -6px;
-  border-radius: var(--lemo-radius-pill);
+  inset: -8px;
 }
 @media (hover: hover) {
   .lm-mascot__bubbleclose:hover {
-    background: var(--lemo-bg);
     color: var(--lemo-text);
   }
 }
