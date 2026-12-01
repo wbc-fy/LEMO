@@ -2,6 +2,7 @@
 
 /** /agent 对话页：会话流 + 工具卡片 + 历史弹层 + 桌宠开关。 */
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
 import { pb } from "@/lib/pocketbase";
 import { useMascotStore } from "@/features/mascot/mascotStore";
@@ -104,13 +105,24 @@ export default function AgentChat() {
             </div>
           ) : null}
 
-          {!authed ? (
-            <p className="lm-agent__disclaimer">登录后即可对话；工具箱无需登录。</p>
-          ) : null}
           <div ref={endRef} />
         </div>
       </div>
-      <AgentInput />
+      {authed ? (
+        <AgentInput />
+      ) : (
+        <div className="lm-agent__inputbar">
+          <div className="lm-agent__inputrow">
+            <Link className="lm-btn lm-agent__logincta" href="/login">
+              登录后和小乐对话
+            </Link>
+            <Link className="lm-btn lm-btn--sm" href="/tools">
+              工具箱
+            </Link>
+          </div>
+          <p className="lm-agent__disclaimer">对话需登录；计算工具无需登录。</p>
+        </div>
+      )}
 
       {histOpen ? (
         <>

@@ -253,6 +253,10 @@
   gap: var(--lemo-space-2);
   align-items: flex-end;
 }
+.lm-agent__logincta {
+  flex: 1;
+  justify-content: center;
+}
 .lm-agent__input {
   flex: 1;
   min-height: var(--lemo-touch-min);

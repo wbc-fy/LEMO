@@ -434,6 +434,12 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **症状**：`Input.dispatchMouseEvent` 只给 `button:"left"` 不给 `buttons`，拖拽桌宠后页面跳走（release 被当点击合成），一度误判产品点击/拖拽判别缺陷。
 - **对策**：pressed/moved 带 `buttons:1`、released 带 `buttons:0`；同点 press+release 才是点击判别探针。带对字段后拖拽落点持久化、点击进 /agent 双分支均实测通过。
 
+### 2.51 非安全上下文 `crypto.randomUUID` undefined：同步抛错=界面「完全没变化」（2026-12-01 站长局域网体验报障实证）
+
+- **症状**：局域网 `http://<LAN-IP>:3105` 体验时点发送零反馈（无气泡无报错）；127.0.0.1 探针全绿掩盖缺陷。
+- **根因**：`randomUUID` 是 SecureContext API；非安全上下文 undefined，send() 在构造消息 id 处同步 throw，早于任何 setState → 静默。探针走 127.0.0.1（安全）永远复现不了。
+- **对策**：复用 `src/lib/utils.ts` 既有 `uid()`（randomUUID 不可用降级时间戳+随机）；**凡体验栈给局域网地址，验收探针必须走同一非安全 origin**；伴生硬伤同批修：客户端 fetch 加 65s 总死线防 streaming 永真静默、未登录输入栏改登录 CTA、思考占位文案写明免费档排队预期。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证

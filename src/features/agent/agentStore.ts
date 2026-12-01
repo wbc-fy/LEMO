@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
+import { uid } from "@/lib/utils";
 import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
 
 export type ToolCard = { name: string; result: unknown | null };
@@ -53,11 +54,14 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       set({ error: "请先登录后再和小乐对话" });
       return;
     }
-    const userMsg: UiMessage = { id: crypto.randomUUID(), role: "user", content: text.trim(), status: "done", tools: [] };
-    const botMsg: UiMessage = { id: crypto.randomUUID(), role: "assistant", content: "", status: "streaming", tools: [] };
+    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [] };
+    const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [] };
     set({ messages: [...s.messages, userMsg, botMsg], streaming: true, error: null });
     useMascotStore.getState().setMood("thinking");
     controller = new AbortController();
+    /* 客户端总死线：fetch 黑洞挂起时也要落定，否则 streaming 永真、后续发送全静默 */
+    const clientDeadline = AbortSignal.timeout(65_000);
+    const fetchSignal = AbortSignal.any([controller.signal, clientDeadline]);
     const patchLast = (patch: Partial<UiMessage> | ((m: UiMessage) => Partial<UiMessage>)) =>
       set((st) => ({
         messages: st.messages.map((m, i) =>
@@ -70,11 +74,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({
           conversationId: get().conversationId,
-          requestId: crypto.randomUUID(),
+          requestId: uid("req"),
           message: text.trim(),
           context: { page: "agent" },
         }),
-        signal: controller.signal,
+        signal: fetchSignal,
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -127,8 +131,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       }
       patchLast((m) => (m.status === "streaming" ? { status: "done" } : {}));
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
+      if (controller.signal.aborted) {
         patchLast({ status: "aborted" });
+      } else if (e instanceof DOMException && e.name === "TimeoutError") {
+        set({ error: "响应超时，请重试" });
+        mascotReact("confused");
       } else {
         set({ error: "网络异常，请重试" });
         mascotReact("confused");
