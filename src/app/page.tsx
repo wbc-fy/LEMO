@@ -4,10 +4,11 @@
  */
 import TopBar from "@/components/ui/TopBar";
 import Link from "next/link";
-import { IconSearch, IconUser } from "@/components/ui/Icons";
+import { IconUser } from "@/components/ui/Icons";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
+import HomeSearchEntry from "@/features/feed/HomeSearchEntry";
 import HomeTabs from "@/features/feed/HomeTabs";
-import NotificationsBadge from "@/features/notifications/NotificationsBadge";
+import MessagesBadge from "@/features/messages/MessagesBadge";
 import {
   getActiveAnnouncement,
   getOrgs,
@@ -69,10 +70,12 @@ export default async function HomePage() {
   return (
     <>
       <TopBar className="lm-v3-home-topbar">
-        <Link href="/search" className="lm-icon-btn lm-topbar__mobile-action" aria-label="全站搜索">
-          <IconSearch size={22} />
-        </Link>
-        <NotificationsBadge />
+        {/* 移动端顶栏右侧：搜索 + 消息（私信/通知合并）+ 个人中心。
+            V3.1 指南：56px 顶栏放品牌、搜索、消息；底栏只有五个位（无「我的」），
+            故移动端个人入口落在顶栏（桌面端由 TopNavActions 头像承担）。
+            搜索只派事件给 HomeTabs（关键词状态只有一份），详见 HomeSearchEntry 头注。 */}
+        <HomeSearchEntry />
+        <MessagesBadge />
         <Link href="/me" className="lm-icon-btn lm-topbar__mobile-action" aria-label="个人中心">
           <IconUser size={22} aria-hidden />
         </Link>

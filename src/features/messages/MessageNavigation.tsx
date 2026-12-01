@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { IconComment, IconHeart, IconUsers } from "@/components/ui/Icons";
-import MessagesBadge from "@/features/messages/MessagesBadge";
+import MessageEntry from "@/features/messages/MessageEntry";
 import type { NotificationKind } from "@/lib/types";
 
 export const notificationGroups = [
@@ -37,7 +37,7 @@ export default function MessageNavigation({
         <Link href="/notifications" aria-current={current === "notifications" && !group ? "page" : undefined}>
           全部通知
         </Link>
-        <MessagesBadge current={current === "messages"} />
+        <MessageEntry current={current === "messages"} />
       </div>
     </nav>
   );

@@ -1,34 +1,25 @@
 /**
- * 私信会话列表（路由 /messages，批次12）—— 瘦 RSC 壳：TopBar + MessagesLoader。
- * 取数与 realtime 全在客户端（零 mock 首例：隐私语义实体不做假数据，离线/未登录
- * 一律诚实空态，Loader 内 LoginPrompt/EmptyState 分支）。
- * flag=false 在此 RSC 直判空态不崩（构建期常量判定，零客户端成本；Q4 验收=
- * 入口全隐藏 + 直访两路由空态）。
- * 本页保留 BottomNav（config fullscreenRoutePrefixes 是 "/messages/" 带斜杠——
- * 仅聊天子路由全屏给吸底输入栏让位，与 "/build/" 列表页保留同构）。
+ * 消息中心（路由 /messages，批次12 私信 + 批次14 通知合并入口）。
+ *
+ * 2026-12-01 用户令：顶栏的两枚图标（✉ 私信 / 🔔 通知）合并成一枚 ✉，
+ * 私信与通知在本页内用「私信 / 通知」两个分类切换（MessagesHub 负责分类）。
+ * 深链 `/messages?tab=notif` 可直达通知；旧 `/notifications` 路由保留可用。
+ *
+ * 瘦 RSC 壳：TopBar + 客户端 Hub；取数与 realtime 全在客户端（隐私语义实体
+ * 不做假数据，离线/未登录一律诚实空态）。本页保留 BottomNav（config
+ * fullscreenRoutePrefixes 是 "/messages/" 带斜杠——仅聊天子路由全屏）。
  */
-import { EmptyState } from "@/components/ui/States";
-import { IconMail } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
-import MessagesLoader from "@/features/messages/MessagesLoader";
-import MessageNavigation from "@/features/messages/MessageNavigation";
-import { featureFlags } from "@/lib/config";
+import MessagesHub from "@/features/messages/MessagesHub";
 
-export const metadata = { title: "私信" };
+export const metadata = { title: "消息" };
 
 export default function MessagesPage() {
   return (
     <>
-      <TopBar title="私信" showBack />
-      <div className="lm-page lm-task lm-col lm-v3-messages lm-v31-conversations">
-        <MessageNavigation current="messages" />
-        <section aria-label="私信会话">
-          {featureFlags.privateMessages ? (
-            <MessagesLoader />
-          ) : (
-            <EmptyState icon={<IconMail size={40} strokeWidth={1.5} />} text="私信功能暂未开放" />
-          )}
-        </section>
+      <TopBar title="消息" showBack backHref="/" />
+      <div className="lm-page lm-v31-conversations" style={{ maxWidth: 720 }}>
+        <MessagesHub />
       </div>
     </>
   );

@@ -1,38 +1,42 @@
 "use client";
 
 /**
- * 消息页私信入口和首页铃铛共用私信未读数，徽标在 99+ 截断。
+ * 首页顶栏消息入口（2026-12-01 用户令：私信与通知合并进一个 ✉，红点为两类未读之和）。
  *
- * 未读数权威道（规格 §3 教义）：重挂载基线重拉 getUnreadCount——进聊天页
- * Badge 随首页卸载 → ChatPane markMessagesRead → 返回首页重挂载精确归零；
- * 无跨组件共享状态。subscribeInbox 事件（新消息/read 置位/hide 全触发）只做
- * 防抖 600ms 重拉 count，吸收 markRead 批量 save 的广播风暴（R9）。
+ * 语义：原来是两枚图标 —— ✉ 私信（批次12）+ 🔔 通知（批次14）。合并后只剩一枚 ✉，
+ *   点开 /messages，页内用「私信 / 通知」两个分类切换。
  *
- * flag=false → null（入口整体消失）；未登录/非远程 → 私信入口无徽标（诚实展示，
- * /messages 页内自有 LoginPrompt 引导）。
+ * 未读权威道沿用两枚旧徽章的教义（重挂载基线重拉 + realtime 事件防抖 600ms 重拉，
+ *   无跨组件共享状态）：私信侧走 useUnreadMessages，通知侧订阅 notifications；
+ *   计数相加。进入 /messages 后由两个 Loader 各自置本机基线，回首页重挂载即归零。
+ *
+ * 未登录 / 非远程后端 → 素信封无徽标（诚实展示，页内自有 LoginPrompt 引导）。
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { getUnreadCount, subscribeInbox } from "@/lib/api";
+import useUnreadMessages from "@/features/messages/useUnreadMessages";
+import { getNewNotifCount, subscribeNotifications } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 
-export function useUnreadMessages() {
+export default function MessagesBadge() {
   const { user, isLoggedIn, isRemote } = useAuth();
   const uid = user?.id ?? null;
-  const [count, setCount] = useState(0);
+  const [notifCount, setNotifCount] = useState(0);
+  const unreadMessages = useUnreadMessages();
 
   useEffect(() => {
-    if (!featureFlags.privateMessages || !uid || !isLoggedIn || !isRemote) {
-      setCount(0);
+    if (!uid || !isLoggedIn || !isRemote) {
+      setNotifCount(0);
       return;
     }
     let active = true;
     let unsub: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pull = () => {
-      getUnreadCount().then((n) => {
-        if (active) setCount(n);
+      getNewNotifCount().then((n) => {
+        if (active) setNotifCount(Math.max(0, n));
       });
     };
     pull(); // 挂载基线
@@ -40,7 +44,7 @@ export function useUnreadMessages() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(pull, 600);
     };
-    subscribeInbox(schedule).then((fn) => {
+    subscribeNotifications(schedule).then((fn) => {
       if (active) unsub = fn;
       else fn();
     });
@@ -51,22 +55,21 @@ export function useUnreadMessages() {
     };
   }, [uid, isLoggedIn, isRemote]);
 
-  return count;
-}
-
-export default function MessagesBadge({ current }: { current: boolean }) {
-  const count = useUnreadMessages();
+  /* flag 判定放 hook 之后（hooks 规则）：false 时入口整体消失 —— 私信关闭但通知还在的
+     组合不存在（通知依赖互动，私信是并列入口），沿用批次12 的门控口径 */
   if (!featureFlags.privateMessages) return null;
 
+  const count = unreadMessages + notifCount;
   return (
     <Link
       href="/messages"
-      aria-current={current ? "page" : undefined}
-      aria-label={count > 0 ? `私信，${count} 条未读` : "私信"}
+      className="lm-icon-btn lm-msg-badge-wrap"
+      aria-label={count > 0 ? `消息，${count} 条未读` : "消息"}
+      style={{ display: "inline-flex", alignItems: "center" }}
     >
-      私信
+      <IconMail size={20} />
       {count > 0 ? (
-        <span className="lm-v3-message-nav__count" aria-hidden>
+        <span className="lm-msg-badge" aria-hidden>
           {count > 99 ? "99+" : count}
         </span>
       ) : null}

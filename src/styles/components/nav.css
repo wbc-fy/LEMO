@@ -155,6 +155,28 @@
 .lm-channelbar .lm-search {
   background: var(--lemo-bg);
 }
+
+/* 搜索行（移动端）：输入框 + 「取消」。
+   搜索开关已上移顶栏（2026-12-01），本行只在展开时出现，取消按钮是唯一关闭入口。 */
+.lm-channelbar__searchrow {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-channelbar__searchrow .lm-search {
+  flex: 1;
+  min-width: 0;
+}
+.lm-channelbar__cancel {
+  flex: none;
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  border: none;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
 @media (min-width: 960px) {
   .lm-channelbar__inner > .lm-search {
     width: 100%;
@@ -465,5 +487,53 @@
     background: var(--lemo-surface);
     backdrop-filter: none;
   }
+
+  /* ---------- 渠道条：滚动才滑入的吸顶副栏（2026-12-01 用户令，照小红书顶部副栏） ----------
+     首屏干净：不占位、不可点；页面往下滚过阈值（HomeTabs 里 SHOW_AT）滑入，
+     回到顶部自动收起。用 fixed 而非 sticky —— sticky 即使透明也占位，首屏会留一条空白。
+     展开着搜索/分类时由 JS 强制加 --shown，不把正在用的控件藏起来。 */
+  .lm-channelbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--lemo-header-h);
+    z-index: 30;
+    /* 卡片上下的留白相等 → 行内容落在卡面垂直正中心（用户令） */
+    padding-block: var(--lemo-space-2);
+    border-bottom: 1px solid var(--lemo-border);
+    transform: translateY(-102%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.22s ease, opacity 0.18s ease;
+    /* 卡片宽度：左右通栏（不再限宽留白），内容仍在页面 gutter 内对齐 */
+    background: var(--lemo-surface);
+  }
+  .lm-channelbar--shown {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* 行内容垂直居中：44 触控下限 + align-items center，标签光学中心与卡片中心对齐。
+     横向必须显式居中：fixed 让本行铺满视口宽度（旧 sticky 时是内容宽），
+     不写 justify-content 标签会贴左边、中间标签的光轴偏到猫眼位置。 */
+  .lm-channelbar__row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--lemo-touch-min);
+  }
+  .lm-channelbar__inner {
+    /* 单行时上下不再叠 8px gap 与底部 8px：留白全部交给 .lm-channelbar 的
+       padding-block，卡片上下等距 → 内容落在卡面垂直正中心 */
+    gap: 0;
+    padding: 0 var(--lemo-page-gutter);
+  }
 }
+@media (prefers-reduced-motion: reduce) {
+  .lm-channelbar {
+    transition: none;
+  }
+}
+
+/* 渠道条收起时，切 tab 的滚动复位不该再减它的高度（它已不占位） */
 
