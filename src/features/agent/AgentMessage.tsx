@@ -1,33 +1,10 @@
 "use client";
 
+/** 对话消息：用户=右侧主色气泡；小乐=头像 + 白底气泡 + 工具卡 + 复制/重新生成。 */
 import { useState } from "react";
-import { useAgentStore, type UiMessage } from "./agentStore";
+import { copyText } from "@/lib/utils";
 import AgentToolCard from "./AgentToolCard";
-
-/** 复制（非安全上下文回落 execCommand） */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* 回落 */
-  }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
-}
+import { useAgentStore, type UiMessage } from "./agentStore";
 
 export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; canRegenerate?: boolean }) {
   const regenerate = useAgentStore((s) => s.regenerate);
@@ -36,41 +13,63 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
 
   if (msg.role === "user") {
     return (
-      <div className="lm-agent__msg lm-agent__msg--user">
-        <div className="lm-agent__bubble">{msg.content}</div>
+      <div className="lm-agentmsg lm-agentmsg--user">
+        <p className="lm-agentmsg__bubble lm-agentmsg__bubble--user">{msg.content}</p>
       </div>
     );
   }
+
+  const isStreaming = msg.status === "streaming";
+  const empty = !msg.content && msg.tools.length === 0;
+  const failed = msg.status === "error";
+  const aborted = msg.status === "aborted";
+
   return (
-    <div className="lm-agent__msg">
+    <div className="lm-agentmsg">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="lm-agent__msgavatar" src="/mascot/avatar.webp" alt="" />
-      <div className="lm-agent__msgbody">
-        <div className="lm-agent__bubble">
-          {msg.content || (msg.status === "streaming" ? "小乐正在思考…免费档高峰可能排队 30–50 秒" : "")}
-          {msg.status === "aborted" ? <p className="lm-agent__cardnote">（已停止）</p> : null}
-          {msg.tools.map((t, i) => (
-            <AgentToolCard key={`${t.name}-${i}`} card={t} />
-          ))}
+      <img className="lm-agentmsg__avatar" src="/mascot/avatar.webp" alt="" />
+      <div className="lm-agentmsg__body">
+        <div className="lm-agentmsg__bubble">
+          {msg.content ? <p className="lm-agentmsg__text">{msg.content}</p> : null}
+          {isStreaming && !msg.content ? (
+            <span className="lm-agentmsg__typing" role="status" aria-label="小乐正在思考">
+              <i />
+              <i />
+              <i />
+            </span>
+          ) : null}
+          {isStreaming && msg.content ? <span className="lm-agentmsg__caret" aria-hidden /> : null}
+          {msg.tools.length > 0 ? (
+            <div className="lm-agentmsg__tools">
+              {msg.tools.map((t, i) => (
+                <AgentToolCard key={`${t.name}-${i}`} card={t} />
+              ))}
+            </div>
+          ) : null}
+          {aborted ? <p className="lm-agentmsg__note">已停止生成</p> : null}
+          {failed ? <p className="lm-agentmsg__note">{empty ? "这次没答上来，点「重新生成」再试一次。" : "回答中断了，可以重新生成。"}</p> : null}
+          {!isStreaming && !failed && !aborted && empty ? <p className="lm-agentmsg__note">这次没有回答，再试一次？</p> : null}
         </div>
-        {msg.status !== "streaming" && msg.content ? (
-          <div className="lm-agent__msgactions">
-            <button
-              type="button"
-              className="lm-agent__msgact"
-              onClick={() => {
-                void copyText(msg.content).then((ok) => {
-                  if (ok) {
-                    setCopied(true);
-                    window.setTimeout(() => setCopied(false), 1500);
-                  }
-                });
-              }}
-            >
-              {copied ? "已复制" : "复制"}
-            </button>
+        {!isStreaming && (!empty || failed) ? (
+          <div className="lm-agentmsg__actions">
+            {msg.content ? (
+              <button
+                type="button"
+                className="lm-agentmsg__action"
+                onClick={() => {
+                  void copyText(msg.content).then((ok) => {
+                    if (ok) {
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 1500);
+                    }
+                  });
+                }}
+              >
+                {copied ? "已复制" : "复制"}
+              </button>
+            ) : null}
             {canRegenerate ? (
-              <button type="button" className="lm-agent__msgact" disabled={streaming} onClick={() => void regenerate()}>
+              <button type="button" className="lm-agentmsg__action" disabled={streaming} onClick={() => void regenerate()}>
                 重新生成
               </button>
             ) : null}

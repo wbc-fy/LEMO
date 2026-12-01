@@ -1,7 +1,9 @@
 /**
- * 小乐桌宠（agent 批A）：侧挂固定层，z45 与 FAB 同层（Sheet90/灯箱96 之下）。
- * 默认锚点右下（移动端让开底导 + 安全区）；拖拽后改 left/top（--placed）。
- * 动画只碰 transform/opacity；prefers-reduced-motion 全关。
+ * 小乐桌宠（2026-12-02 改版）
+ * - 侧挂固定层，z45（与 FAB 同层，Sheet90/灯箱96/底导50 之下）
+ * - 默认右下；`.lm-fab` 存在时让到它左侧（展柜「添加藏品」不被盖住）
+ * - 待机点击：小跳 + 爱心 + 台词气泡；气泡里「聊两句 / 收起」
+ * - 动画只碰 transform/opacity；prefers-reduced-motion 全关
  */
 .lm-mascot {
   position: fixed;
@@ -10,8 +12,6 @@
   height: var(--lemo-mascot-w);
   right: 12px;
   bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 16px);
-  touch-action: none;
-  cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -24,16 +24,29 @@
     bottom: 24px;
   }
 }
+/* 有右下角 FAB 的页面（展柜「添加藏品」）：默认锚点左移，让出 52px 按钮 */
+body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
+  right: calc(var(--lemo-space-4) + 52px + var(--lemo-space-3));
+}
 .lm-mascot--placed {
   right: auto;
   bottom: auto;
 }
-/* 拖到左半屏时气泡改左对齐，避免伸出视口被裁 */
-.lm-mascot--left .lm-mascot__bubble {
-  left: 0;
-  right: auto;
+.lm-mascot__pet {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
 }
-.lm-mascot--drag {
+.lm-mascot__pet:focus-visible {
+  outline: 2px solid var(--lemo-primary);
+  outline-offset: 6px;
+  border-radius: 50%;
+}
+.lm-mascot--drag .lm-mascot__pet {
   cursor: grabbing;
 }
 .lm-mascot__img {
@@ -42,6 +55,7 @@
   object-fit: contain;
   pointer-events: none;
   transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 10%));
   animation: lm-mascot-breath 3.2s ease-in-out infinite;
 }
 .lm-mascot--sleep .lm-mascot__img,
@@ -49,7 +63,7 @@
   animation: none;
 }
 .lm-mascot--tap .lm-mascot__img {
-  animation: lm-mascot-bounce 200ms ease-out;
+  animation: lm-mascot-bounce 240ms ease-out;
 }
 @keyframes lm-mascot-breath {
   50% {
@@ -57,47 +71,200 @@
   }
 }
 @keyframes lm-mascot-bounce {
-  40% {
-    transform: scale(0.92);
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.9, 0.86);
+  }
+  70% {
+    transform: scale(1.06, 1.02);
   }
   100% {
     transform: scale(1);
   }
 }
+
+/* ---------- 气泡 ---------- */
 .lm-mascot__bubble {
   position: absolute;
-  bottom: calc(100% + 8px);
+  z-index: 2;
   right: 0;
+  bottom: calc(100% + 10px);
   width: max-content;
-  max-width: 200px;
-  padding: 8px 12px;
+  max-width: 236px;
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
   box-shadow: var(--lemo-shadow-soft);
+  color: var(--lemo-text);
   font-size: var(--lemo-fs-aux);
   line-height: 1.5;
+  text-align: left;
+  animation: lm-mascot-bubble-in 160ms ease-out;
+}
+.lm-mascot__bubble::after {
+  content: "";
+  position: absolute;
+  right: 24px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid var(--lemo-border);
+  border-bottom: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  transform: rotate(45deg);
+}
+.lm-mascot--left .lm-mascot__bubble {
+  left: 0;
+  right: auto;
+}
+.lm-mascot--left .lm-mascot__bubble::after {
+  left: 24px;
+  right: auto;
+}
+.lm-mascot--below .lm-mascot__bubble {
+  top: calc(100% + 10px);
+  bottom: auto;
+}
+.lm-mascot--below .lm-mascot__bubble::after {
+  top: -5px;
+  bottom: auto;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--lemo-border);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-mascot__bubble--hint {
+  pointer-events: none;
+  color: var(--lemo-text-secondary);
+}
+.lm-mascot__bubbletext {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.lm-mascot__bubbleactions {
+  display: flex;
+  gap: var(--lemo-space-2);
+  margin-top: var(--lemo-space-2);
+}
+.lm-mascot__bubblebtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
   color: var(--lemo-text);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* 视觉 32px，触控热区补到 44px */
+.lm-mascot__bubblebtn::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lm-mascot__bubblebtn--primary {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-primary);
+  color: #fff;
+}
+@media (hover: hover) {
+  .lm-mascot__bubblebtn:hover {
+    background: var(--lemo-bg);
+  }
+  .lm-mascot__bubblebtn--primary:hover {
+    background: var(--lemo-primary);
+    filter: brightness(1.05);
+  }
+}
+@keyframes lm-mascot-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---------- 爱心 ---------- */
+.lm-mascot__hearts {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
+.lm-mascot__heart {
+  position: absolute;
+  bottom: 42%;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  animation: lm-mascot-heart 1.2s ease-out forwards;
+}
+.lm-mascot__heart::before {
+  content: "♥";
+}
+.lm-mascot__heart--0 {
+  left: 22%;
+  color: var(--lemo-mascot-pink);
+}
+.lm-mascot__heart--1 {
+  left: 42%;
+  color: var(--lemo-primary);
+  animation-delay: 80ms;
+}
+.lm-mascot__heart--2 {
+  left: 62%;
+  color: var(--lemo-mascot-pink);
+  animation-delay: 150ms;
+}
+.lm-mascot__heart--3 {
+  left: 80%;
+  color: var(--lemo-primary);
+  animation-delay: 220ms;
+}
+@keyframes lm-mascot-heart {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1);
+  }
+}
+
+/* ---------- 收起按钮（桌面 hover / 键盘 focus 可见；触屏走气泡「收起」） ---------- */
 .lm-mascot__close {
   isolation: isolate;
   position: absolute;
-  top: -16px;
-  left: -16px;
-  width: var(--lemo-touch-min);
-  height: var(--lemo-touch-min);
+  top: -14px;
+  left: -14px;
+  z-index: 3;
   display: none;
   align-items: center;
   justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   border: 0;
   background: transparent;
   color: var(--lemo-text-muted);
   font-size: var(--lemo-fs-body);
   cursor: pointer;
-}
-.lm-mascot:hover .lm-mascot__close,
-.lm-mascot:focus-within .lm-mascot__close {
-  display: flex;
 }
 .lm-mascot__close::before {
   content: "";
@@ -109,8 +276,22 @@
   background: var(--lemo-surface);
   box-shadow: var(--lemo-shadow-soft);
 }
+.lm-mascot:hover .lm-mascot__close,
+.lm-mascot:focus-within .lm-mascot__close {
+  display: flex;
+}
+@media (hover: none) {
+  .lm-mascot__close {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .lm-mascot__img {
+  .lm-mascot__img,
+  .lm-mascot__bubble,
+  .lm-mascot__heart {
     animation: none;
+  }
+  .lm-mascot__heart {
+    display: none;
   }
 }

@@ -4,41 +4,51 @@
 import type { ToolCard } from "./agentStore";
 
 const TITLES: Record<string, string> = {
-  calculate_scale: "比例换算结果",
-  calculate_paint_ratio: "稀释计算结果",
-  convert_color: "颜色转换结果",
+  calculate_scale: "比例换算",
+  calculate_paint_ratio: "稀释计算",
+  convert_color: "颜色转换",
 };
 
 export default function AgentToolCard({ card }: { card: ToolCard }) {
   const title = TITLES[card.name] ?? card.name;
   const r = card.result as Record<string, unknown> | null;
+  const failed = Boolean(r && "error" in r);
   return (
-    <div className="lm-agent__card">
-      <div className="lm-agent__cardhead">
-        <span>{title}</span>
-        <span>{card.result === null ? "执行中…" : r && "error" in r ? "参数有误" : "已完成"}</span>
+    <div className={failed ? "lm-agenttool lm-agenttool--error" : "lm-agenttool"}>
+      <div className="lm-agenttool__head">
+        <span className="lm-agenttool__title">{title}</span>
+        <span className="lm-agenttool__state">{card.result === null ? "执行中…" : failed ? "参数有误" : "已完成"}</span>
       </div>
-      {r && "error" in r ? (
-        <p className="lm-agent__cardnote">{String(r.error)}</p>
+      {failed ? (
+        <p className="lm-agenttool__note">{String(r && "error" in r ? r.error : "参数有误")}</p>
       ) : card.name === "calculate_scale" && r ? (
         <>
-          <p className="lm-agent__cardvalue">{fmt(Number(r.modelLengthMm))} mm</p>
-          <p className="lm-agent__cardnote">换算后约 {Math.round(Number(r.modelLengthMm)) / 10} 厘米</p>
+          <p className="lm-agenttool__value">
+            {fmt(Number(r.modelLengthMm))}
+            <span className="lm-agenttool__unit">mm</span>
+          </p>
+          <p className="lm-agenttool__note">约 {Math.round(Number(r.modelLengthMm)) / 10} 厘米</p>
         </>
       ) : card.name === "calculate_paint_ratio" && r ? (
         <>
-          <p className="lm-agent__cardvalue">稀释剂 {fmt(Number(r.thinnerMl))} ml</p>
-          <p className="lm-agent__cardnote">混合后总量 {fmt(Number(r.totalMl))} ml</p>
+          <p className="lm-agenttool__value">
+            稀释剂 {fmt(Number(r.thinnerMl))}
+            <span className="lm-agenttool__unit">ml</span>
+          </p>
+          <p className="lm-agenttool__note">混合后总量 {fmt(Number(r.totalMl))} ml</p>
         </>
       ) : card.name === "convert_color" && r ? (
         <>
-          <p className="lm-agent__cardvalue">{String(r.hex)}</p>
-          <p className="lm-agent__cardnote">
+          <p className="lm-agenttool__value lm-agenttool__value--color">
+            <span className="lm-agenttool__swatch" style={{ background: String(r.hex) }} aria-hidden />
+            {String(r.hex)}
+          </p>
+          <p className="lm-agenttool__note">
             RGB {JSON.stringify(r.rgb)} · HSL {JSON.stringify(r.hsl)}
           </p>
         </>
       ) : card.result === null ? null : (
-        <p className="lm-agent__cardnote">{JSON.stringify(card.result)}</p>
+        <p className="lm-agenttool__note">{JSON.stringify(card.result)}</p>
       )}
     </div>
   );

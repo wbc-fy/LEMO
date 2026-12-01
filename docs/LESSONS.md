@@ -135,6 +135,12 @@
 - **对策**：本地要测浏览器写链路，**构建时**就 `NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:8091 npm run build`，运行时再 `LEMO_PB_SERVER_URL=…8091`，两基址对齐；只改运行时 env 重启无效（客户端基址已烤进 bundle）。生产 deploy 自带正确 NEXT_PUBLIC，不受本地这次重建影响。
 - **判据**：上传失败先抓包看建行 POST 的**主机:端口**是否等于种子 PB，再怀疑代码；票据/PUT 绿而建行红 = 基址或 token 归属问题，不是表单/校验问题。
 
+### 1.16 PowerShell 改 UTF-8 源码 = 中文读成 GBK 再写出（2026-12-02 agent 改版实证）
+
+- **症状**：用 `(Get-Content x -Raw) -replace ... | Set-Content -Encoding utf8 x` 批量改 `mascot.css` / `MascotPet.tsx`，中文注释和字符串全变成「灏忎箰…」；Next dev 报 CSS `Unclosed string`、/agent 直接 500，看起来像样式写错。
+- **根因**：Windows PowerShell 5.1 的 `Get-Content` 默认按 ANSI/GBK 读 UTF-8 无 BOM 文件，写回时再转 UTF-8，双重转码；`Set-Content -Encoding utf8` 还会补 BOM。
+- **对策**：改源码一律用编辑工具（保留 UTF-8 无 BOM）；必须脚本批改时用 `[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8)` + `[IO.File]::WriteAllText($p,$t,(New-Object Text.UTF8Encoding($false)))`，改完 `git diff` 看中文与首字节（EF BB BF）自检。
+
 ---
 
 <a id="browser"></a>

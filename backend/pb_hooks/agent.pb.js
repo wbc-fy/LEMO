@@ -20,8 +20,10 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
     const body = info && info.body ? info.body : {};
     const action = String(body.action || "");
     const uid = String(e.auth.id);
-    const day = new Date().toISOString().slice(0, 10);
-    const now = new Date().toISOString().replace("T", " ").replace("Z", "");
+    /* 日额度按北京时间切日（服务器 UTC，中国无夏令时，+8 固定） */
+    const day = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    /* PB datetime 形如 "2026-12-01 16:00:00.000Z"（空格 + Z），别丢 Z */
+    const now = new Date().toISOString().replace("T", " ");
     const perCap = parseInt($os.getenv("LEMO_AI_DAILY_LIMIT") || "20", 10) || 20;
     const globalCap = parseInt($os.getenv("LEMO_AI_GLOBAL_DAILY_LIMIT") || "100", 10) || 100;
     // 管理员无限额度；其他用户可被管理员经 agent_quotas 覆盖（dailyLimit=0 亦=无限）
@@ -33,8 +35,9 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const ov = e.app.findFirstRecordByFilter("agent_quotas", "ownerId = {:u}", { u: uid });
         if (ov) {
           const dl = ov.getInt("dailyLimit");
+          /* 0 = 显式无限（后台手建空行也是 0，属已知口径）；正数=覆盖，负数=回落默认 */
           if (dl === 0) unlimited = true;
-          else limit = dl;
+          else if (dl > 0) limit = dl;
         }
       } catch (err) { /* 无覆盖行 = 用默认 perCap */ }
     }
@@ -73,6 +76,8 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
     return e.json(400, { ok: false, error: "未知 action" });
   } catch (err) {
     if (err instanceof BadRequestError) return e.json(400, { ok: false, error: String(err.message || err) });
-    return e.json(500, { ok: false, error: "额度服务异常", detail: String(err && err.message ? err.message : err) });
+    /* 不把内部错误文本回给客户端；服务端日志留痕 */
+    console.log("[agent] usage route error: " + String(err && err.message ? err.message : err));
+    return e.json(500, { ok: false, error: "额度服务异常" });
   }
 });

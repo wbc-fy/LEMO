@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { uid } from "@/lib/utils";
-import { mascotReact, useMascotStore, type MascotMood } from "@/features/mascot/mascotStore";
+import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
 
 export type ToolCard = { name: string; result: unknown | null };
 export type UiMessage = {
@@ -11,7 +11,7 @@ export type UiMessage = {
   status: string;
   tools: ToolCard[];
 };
-export type ConversationRow = { id: string; title: string; updated: string };
+export type ConversationRow = { id: string; title: string; updated: string; lastMessageAt?: string };
 export type AgentState = {
   exp: number;
   level: number;
@@ -21,7 +21,11 @@ export type AgentState = {
   progress: number;
   mood: string;
   chatCount: number;
+  /** 服务端 LEMO_AGENT_ENABLED；false 时页面仍可看历史/工具箱，但发消息会 503 */
+  enabled?: boolean;
 };
+
+type SendOpts = { reuseLastUser?: boolean; regenerate?: boolean };
 
 type AgentStore = {
   messages: UiMessage[];
@@ -32,7 +36,7 @@ type AgentStore = {
   histOpen: boolean;
   state: AgentState | null;
   setHistOpen: (v: boolean) => void;
-  send: (text: string, opts?: { reuseLastUser?: boolean }) => Promise<void>;
+  send: (text: string, opts?: SendOpts) => Promise<void>;
   stop: () => void;
   regenerate: () => Promise<void>;
   newChat: () => void;
@@ -43,6 +47,9 @@ type AgentStore = {
   fetchState: () => Promise<void>;
   dismissError: () => void;
 };
+
+/** 客户端总死线：fetch 黑洞挂起时也要落定，否则 streaming 永真、后续发送全静默 */
+const CLIENT_TIMEOUT_MS = 65_000;
 
 let controller: AbortController | null = null;
 
@@ -77,16 +84,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       error: null,
     });
     useMascotStore.getState().setMood("thinking");
-    controller = new AbortController();
-    /* 客户端总死线：fetch 黑洞挂起时也要落定，否则 streaming 永真、后续发送全静默 */
-    const clientDeadline = AbortSignal.timeout(65_000);
-    const fetchSignal = AbortSignal.any([controller.signal, clientDeadline]);
+
+    const ctrl = new AbortController();
+    controller = ctrl;
+    let timedOut = false;
+    const deadline = window.setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, CLIENT_TIMEOUT_MS);
+
     const patchLast = (patch: Partial<UiMessage> | ((m: UiMessage) => Partial<UiMessage>)) =>
       set((st) => ({
         messages: st.messages.map((m, i) =>
           i === st.messages.length - 1 ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m,
         ),
       }));
+
     try {
       const res = await fetch("/api/agent/chat", {
         method: "POST",
@@ -95,9 +108,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           conversationId: get().conversationId,
           requestId: uid("req"),
           message: text.trim(),
+          /* 只有上一轮已落库（会话存在）才走 regenerate 服务端语义；
+             首次发送失败时没有 user 行可复用，仍按普通发送补上 */
+          regenerate: Boolean(opts?.regenerate && get().conversationId),
           context: { page: "agent" },
         }),
-        signal: fetchSignal,
+        signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -139,6 +155,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
               tools: m.tools.map((t) => (t.name === j.name && t.result === null ? { ...t, result: j.result } : t)),
             }));
           } else if (event === "error") {
+            patchLast({ status: "error" });
             set({ error: String(j.message ?? "小乐开了个小差") });
             mascotReact("confused");
           } else if (event === "done") {
@@ -150,18 +167,20 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         }
       }
       patchLast((m) => (m.status === "streaming" ? { status: "done" } : {}));
-    } catch (e) {
-      if (controller.signal.aborted) {
-        patchLast({ status: "aborted" });
-      } else if (e instanceof DOMException && e.name === "TimeoutError") {
+    } catch {
+      if (timedOut) {
+        patchLast({ status: "error" });
         set({ error: "响应超时，请重试" });
-        mascotReact("confused");
+      } else if (ctrl.signal.aborted) {
+        patchLast({ status: "aborted" });
       } else {
+        patchLast({ status: "error" });
         set({ error: "网络异常，请重试" });
-        mascotReact("confused");
       }
+      mascotReact("confused");
     } finally {
-      controller = null;
+      window.clearTimeout(deadline);
+      if (controller === ctrl) controller = null;
       set({ streaming: false });
       const mood = useMascotStore.getState().mood;
       if (mood === "thinking") useMascotStore.getState().setMood("idle");
@@ -174,17 +193,24 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const msgs = get().messages;
     let idx = -1;
     for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role === "user") { idx = i; break; }
+      if (msgs[i].role === "user") {
+        idx = i;
+        break;
+      }
     }
     if (idx < 0 || get().streaming) return;
     const lastUser = msgs[idx];
-    set({ messages: msgs.slice(0, idx + 1) });
-    await get().send(lastUser.content, { reuseLastUser: true });
+    set({ messages: msgs.slice(0, idx + 1), error: null });
+    await get().send(lastUser.content, { reuseLastUser: true, regenerate: true });
   },
 
-  newChat: () => set({ messages: [], conversationId: null, error: null, histOpen: false }),
+  newChat: () => {
+    if (get().streaming) return;
+    set({ messages: [], conversationId: null, error: null, histOpen: false });
+  },
 
   loadConversation: async (cid) => {
+    if (get().streaming) return;
     try {
       const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean; messages?: { id: string; role: string; content: string; status: string; toolResults?: ToolCard[] }[] };
@@ -209,6 +235,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   deleteConversation: async (cid) => {
+    if (get().streaming) return;
     try {
       await fetch(`/api/agent/history?id=${cid}`, { method: "DELETE", headers: authHeader() });
       if (get().conversationId === cid) get().newChat();
@@ -247,12 +274,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     try {
       const res = await fetch("/api/agent/state", { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean } & AgentState;
-      if (body.ok) {
-        set({ state: body });
-        const moods: MascotMood[] = ["idle", "greet", "happy", "thinking", "answer", "confused", "sleep", "guide"];
-        const m = moods.includes(body.mood as MascotMood) ? (body.mood as MascotMood) : "idle";
-        if (!get().streaming) useMascotStore.getState().setMood(m);
-      }
+      if (!body.ok) return;
+      set({ state: body });
+      /* 不写桌宠全局心情：/agent 的状态卡自己按 state.mood 兜底；
+         否则离开本页后桌宠会一直停在 happy，永不休眠 */
     } catch {
       /* 状态读取失败不挡对话 */
     }

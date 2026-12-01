@@ -1,34 +1,43 @@
 "use client";
 
-/** 养成状态卡：当前表情素材 + 亲密度等级 + 进度条（账号同步）。 */
+/** 养成状态卡：当前表情 + 亲密度等级 + 进度（账号同步）。侧栏版 / 移动端紧凑版共用。 */
 import { useAgentStore } from "./agentStore";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 
-export default function AgentStateCard() {
+export default function AgentStateCard({ variant = "sidebar" }: { variant?: "sidebar" | "inline" }) {
   const state = useAgentStore((s) => s.state);
   const streaming = useAgentStore((s) => s.streaming);
   const liveMood = useMascotStore((s) => s.mood);
-  const mood = streaming ? "thinking" : liveMood || state?.mood || "idle";
+  /* 对话中看 thinking；有即时反馈表情优先；否则回落到账号心情 */
+  const mood = streaming ? "thinking" : liveMood !== "idle" ? liveMood : state?.mood || "idle";
   const level = state?.level ?? 1;
   const name = state?.name ?? "初识";
   const into = state?.into ?? 0;
   const per = state?.per ?? 100;
   const progress = state?.progress ?? 0;
+  const count = state?.chatCount ?? 0;
 
   return (
-    <div className="lm-agent__statecard">
+    <div className={variant === "inline" ? "lm-agentstate lm-agentstate--inline" : "lm-agentstate"}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="lm-agent__stateimg" src={`/mascot/${mood}.webp`} alt="" />
-      <div className="lm-agent__stateinfo">
-        <p className="lm-agent__statename">
-          Lv.{level} {name}
-        </p>
-        <div className="lm-agent__statebar" role="progressbar" aria-valuenow={into} aria-valuemin={0} aria-valuemax={per}>
+      <img className="lm-agentstate__img" src={`/mascot/${mood}.webp`} alt="" />
+      <div className="lm-agentstate__body">
+        <div className="lm-agentstate__row">
+          <span className="lm-agentstate__lv">Lv.{level}</span>
+          <span className="lm-agentstate__name">{name}</span>
+          <span className="lm-agentstate__count">对话 {count} 次</span>
+        </div>
+        <div
+          className="lm-agentstate__bar"
+          role="progressbar"
+          aria-label="亲密度进度"
+          aria-valuenow={into}
+          aria-valuemin={0}
+          aria-valuemax={per}
+        >
           <span style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
-        <p className="lm-agent__statemeta">
-          亲密度 {into}/{per} · 对话 {state?.chatCount ?? 0} 次
-        </p>
+        <p className="lm-agentstate__meta">亲密度 {into}/{per}</p>
       </div>
     </div>
   );

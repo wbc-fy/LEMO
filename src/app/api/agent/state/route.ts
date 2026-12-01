@@ -30,6 +30,8 @@ export async function GET(req: Request) {
       exp,
       mood: row?.mood ?? "idle",
       chatCount: row?.chatCount ?? 0,
+      /** 与 chat 路由同源：false 时页面仍可看历史/工具箱，但输入会 503 */
+      enabled: process.env.LEMO_AGENT_ENABLED === "true",
       ...levelInfo(exp),
     });
   } catch {

@@ -40,10 +40,15 @@ export async function GET(req: Request) {
         })),
       });
     }
-    const rows = await pb.collection("agent_conversations").getFullList({ sort: "-updated" });
+    const rows = await pb.collection("agent_conversations").getFullList({ sort: "-lastMessageAt,-updated" });
     return NextResponse.json({
       ok: true,
-      conversations: rows.map((r) => ({ id: r.id, title: r.title, updated: r.updated })),
+      conversations: rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        updated: r.updated,
+        lastMessageAt: r.lastMessageAt ?? "",
+      })),
     });
   } catch {
     return NextResponse.json({ ok: false, error: "历史读取失败" }, { status: 503 });

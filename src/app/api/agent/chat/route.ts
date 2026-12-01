@@ -14,14 +14,25 @@ const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
   requestId: z.string().min(8).max(64),
   message: z.string().min(1).max(2000),
+  /** 重新生成：不重复写 user 消息；成功后替换上一条 assistant */
+  regenerate: z.boolean().optional(),
   context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
 });
 
-const MAX_CONCURRENT = Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 2);
-const TIMEOUT_MS = Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60000);
+const MAX_CONCURRENT = Math.max(1, Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 2) || 2);
+const TIMEOUT_MS = Math.max(5_000, Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60_000) || 60_000);
+
 let active = 0;
 const perUser = new Map<string, number>();
 const inflight = new Set<string>();
+
+function releaseSlot(uid: string, flightKey: string) {
+  active = Math.max(0, active - 1);
+  const n = (perUser.get(uid) ?? 1) - 1;
+  if (n <= 0) perUser.delete(uid);
+  else perUser.set(uid, n);
+  inflight.delete(flightKey);
+}
 
 /** POST /api/agent/chat —— SSE 流式对话。Caddy 主域已对 /api/agent/* 绕过 encode。 */
 export async function POST(req: Request) {
@@ -41,7 +52,9 @@ export async function POST(req: Request) {
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, error: "请求参数不对" }, { status: 400 });
-  const { conversationId, requestId, message } = parsed.data;
+  const { conversationId, requestId, message, regenerate } = parsed.data;
+  /* 重新生成只在已有会话上成立：没有会话 id 时按普通发送补 user 行 */
+  const isRegen = Boolean(regenerate && conversationId);
 
   const flightKey = `${uid}:${requestId}`;
   if (inflight.has(flightKey)) {
@@ -51,152 +64,208 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "小乐正在忙，稍等一下再问" }, { status: 429 });
   }
 
-  const quota = await consumeQuota(token);
-  if (quota.kind === "unreachable") {
-    return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
-  }
-  if (quota.kind === "quota") {
-    return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
-  }
-
-  /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
-  const pb = new PocketBase(pbBase());
-  pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
-
-  let cid = conversationId ?? null;
-  try {
-    if (cid) {
-      await pb.collection("agent_conversations").getOne(cid);
-    } else {
-      const row = await pb.collection("agent_conversations").create({ ownerId: uid, title: message.slice(0, 30) });
-      cid = row.id;
-    }
-  } catch {
-    return NextResponse.json({ ok: false, error: "会话不存在或不属于你" }, { status: 404 });
-  }
-
-  let history: { role: string; content: string }[] = [];
-  try {
-    const rows = await pb.collection("agent_messages").getFullList({
-      filter: pb.filter("conversationId = {:cid}", { cid }),
-      sort: "created",
-    });
-    history = rows.map((r) => ({ role: String(r.role), content: String(r.content ?? "") }));
-  } catch {
-    return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
-  }
-
-  try {
-    await pb.collection("agent_messages").create({
-      conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
-    });
-  } catch {
-    return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
-  }
-
+  /* 并发槽在第一个 await 之前同步预占：否则「检查 → 扣额度 → 建会话」之间
+     的多个 await 会让同用户并发请求全部通过，单人 1 / 全局 2 形同虚设。
+     任何提前 return 或流结束都走 releaseSlot，保证不泄漏。 */
   active += 1;
   perUser.set(uid, (perUser.get(uid) ?? 0) + 1);
   inflight.add(flightKey);
+  let handedOff = false;
+  const release = () => releaseSlot(uid, flightKey);
 
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let closed = false;
-      const send = (event: string, data: unknown) => {
-        if (closed) return;
-        try {
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-        } catch {
-          closed = true; // 客户端已断开：停止写入，但落库与计数清理照常
-        }
-      };
-      let text = "";
-      const toolResults: { name: string; result: unknown }[] = [];
-      let input = 0;
-      let output = 0;
-      let status = "done";
-      const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
-      send("start", { conversationId: cid, remaining: quota.remaining });
-      try {
-        const messages = buildContextMessages(history, message);
-        for await (const ev of runAgent({ messages, provider: zhipuProvider, signal })) {
-          if (ev.type === "text_delta") {
-            text += ev.text;
-            send("text_delta", { text: ev.text });
-          } else if (ev.type === "tool_start") {
-            send("tool_start", { name: ev.name });
-          } else if (ev.type === "tool_result") {
-            toolResults.push({ name: ev.name, result: ev.result });
-            send("tool_result", { name: ev.name, result: ev.result });
-          } else if (ev.type === "usage") {
-            input = ev.input;
-            output = ev.output;
-          } else if (ev.type === "done") {
-            break;
-          }
-        }
-      } catch (e) {
-        if (req.signal.aborted) {
-          status = "aborted";
-        } else {
-          status = "error";
-          const msg = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
-          send("error", { message: msg });
-        }
-      } finally {
-        let messageId = "";
-        try {
-          const row = await pb.collection("agent_messages").create({
-            conversationId: cid, ownerId: uid, role: "assistant", content: text,
-            status, toolResults, inputTokens: input, outputTokens: output,
-          });
-          messageId = row.id;
-        } catch {
-          /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
-        }
-        if (status === "done") {
-          reportTokens(token, input, output);
-          /* 养成记账：亲密度+心情+累计对话（单人并发=1，读改写安全；失败不挡对话） */
-          try {
-            const prefs = pb.collection("agent_preferences");
-            let pref: { id: string; exp?: number; chatCount?: number } | null = null;
-            try {
-              pref = await prefs.getFirstListItem(pb.filter("ownerId = {:u}", { u: uid }));
-            } catch {
-              pref = null;
-            }
-            const gain = expGain(toolResults.length);
-            const now = new Date().toISOString();
-            if (pref) {
-              await prefs.update(pref.id, { exp: (pref.exp ?? 0) + gain, mood: "happy", chatCount: (pref.chatCount ?? 0) + 1, lastInteractAt: now });
-            } else {
-              await prefs.create({ ownerId: uid, exp: gain, mood: "happy", chatCount: 1, lastInteractAt: now });
-            }
-          } catch {
-            /* 养成记账失败不挡对话 */
-          }
-          send("done", { conversationId: cid, messageId });
-        }
-        active -= 1;
-        perUser.set(uid, Math.max(0, (perUser.get(uid) ?? 1) - 1));
-        inflight.delete(flightKey);
-        if (!closed) {
-          try {
-            controller.close();
-          } catch {
-            /* 已取消 */
-          }
-        }
+  try {
+    const quota = await consumeQuota(token);
+    if (quota.kind === "unreachable") {
+      return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
+    }
+    if (quota.kind === "quota") {
+      return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
+    }
+
+    /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
+    const pb = new PocketBase(pbBase());
+    pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
+
+    let cid = conversationId ?? null;
+    try {
+      if (cid) {
+        await pb.collection("agent_conversations").getOne(cid);
+      } else {
+        const row = await pb.collection("agent_conversations").create({
+          ownerId: uid,
+          title: message.slice(0, 30),
+          lastMessageAt: new Date().toISOString(),
+        });
+        cid = row.id;
       }
-    },
-  });
+    } catch {
+      return NextResponse.json({ ok: false, error: "会话不存在或不属于你" }, { status: 404 });
+    }
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
-  });
+    /* regenerate：记住上一条 assistant，成功后替换；失败则保留旧回答 */
+    let supersededId = "";
+    if (isRegen) {
+      try {
+        const prev = await pb.collection("agent_messages").getList(1, 1, {
+          filter: pb.filter("conversationId = {:cid} && role = {:r}", { cid, r: "assistant" }),
+          sort: "-created",
+        });
+        supersededId = prev.items[0]?.id ?? "";
+      } catch {
+        supersededId = "";
+      }
+    }
+
+    let history: { role: string; content: string }[] = [];
+    try {
+      const rows = await pb.collection("agent_messages").getFullList({
+        filter: pb.filter("conversationId = {:cid}", { cid }),
+        sort: "created",
+      });
+      history = rows
+        .filter((r) => r.id !== supersededId)
+        .map((r) => ({ role: String(r.role), content: String(r.content ?? "") }));
+    } catch {
+      return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
+    }
+
+    if (!isRegen) {
+      try {
+        await pb.collection("agent_messages").create({
+          conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
+        });
+      } catch {
+        return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
+      }
+    }
+
+    /* 会话置顶：历史列表按 lastMessageAt 排序；失败不挡对话（回落 updated） */
+    try {
+      await pb.collection("agent_conversations").update(cid, { lastMessageAt: new Date().toISOString() });
+    } catch {
+      /* 老库无 lastMessageAt 字段时忽略 */
+    }
+
+    const context = buildContextMessages(history, message, { appendUser: !isRegen });
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let closed = false;
+        const send = (event: string, data: unknown) => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          } catch {
+            closed = true; // 客户端已断开：停止写入，但落库与计数清理照常
+          }
+        };
+        let text = "";
+        const toolResults: { name: string; result: unknown }[] = [];
+        let input = 0;
+        let output = 0;
+        let status = "done";
+
+        try {
+          const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
+          send("start", { conversationId: cid, remaining: quota.remaining });
+          for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
+            if (ev.type === "text_delta") {
+              text += ev.text;
+              send("text_delta", { text: ev.text });
+            } else if (ev.type === "tool_start") {
+              send("tool_start", { name: ev.name });
+            } else if (ev.type === "tool_result") {
+              toolResults.push({ name: ev.name, result: ev.result });
+              send("tool_result", { name: ev.name, result: ev.result });
+            } else if (ev.type === "usage") {
+              input = ev.input;
+              output = ev.output;
+            } else if (ev.type === "done") {
+              break;
+            }
+          }
+        } catch (e) {
+          if (req.signal.aborted) {
+            status = "aborted";
+          } else {
+            status = "error";
+            const msg = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
+            send("error", { message: msg });
+          }
+        } finally {
+          let messageId = "";
+          try {
+            const row = await pb.collection("agent_messages").create({
+              conversationId: cid, ownerId: uid, role: "assistant", content: text,
+              status, toolResults, inputTokens: input, outputTokens: output,
+            });
+            messageId = row.id;
+          } catch {
+            /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
+          }
+          if (status === "done") {
+            reportTokens(token, input, output);
+            /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */
+            if (supersededId && messageId) {
+              try {
+                await pb.collection("agent_messages").delete(supersededId);
+              } catch {
+                /* 旧回答已不在，忽略 */
+              }
+            }
+            /* 养成记账：亲密度+心情+累计对话（单人并发=1，读改写安全；失败不挡对话）。
+               重新生成不算新对话，不刷亲密度/次数，避免连点刷级。 */
+            if (!isRegen) {
+              try {
+                const prefs = pb.collection("agent_preferences");
+                let pref: { id: string; exp?: number; chatCount?: number } | null = null;
+                try {
+                  pref = await prefs.getFirstListItem(pb.filter("ownerId = {:u}", { u: uid }));
+                } catch {
+                  pref = null;
+                }
+                const gain = expGain(toolResults.length);
+                const now = new Date().toISOString();
+                if (pref) {
+                  await prefs.update(pref.id, {
+                    exp: (pref.exp ?? 0) + gain,
+                    mood: "happy",
+                    chatCount: (pref.chatCount ?? 0) + 1,
+                    lastInteractAt: now,
+                  });
+                } else {
+                  await prefs.create({ ownerId: uid, exp: gain, mood: "happy", chatCount: 1, lastInteractAt: now });
+                }
+              } catch {
+                /* 养成记账失败不挡对话 */
+              }
+            }
+            send("done", { conversationId: cid, messageId });
+          }
+          release();
+          if (!closed) {
+            try {
+              controller.close();
+            } catch {
+              /* 已取消 */
+            }
+          }
+        }
+      },
+    });
+
+    const response = new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
+    handedOff = true;
+    return response;
+  } finally {
+    if (!handedOff) release();
+  }
 }
