@@ -22,14 +22,14 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSearch, IconSliders } from "@/components/ui/Icons";
+import { IconMegaphone, IconSliders } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
 import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
-import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
+import { HOME_SEARCH_EVENT, featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +76,23 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
+  /* 渠道条「滚动才滑入」（2026-12-01 用户令，照小红书顶部副栏）：
+     首屏隐藏 → 页面往下滚过阈值滑入吸顶 → 回到顶部自动收起。
+     展开着搜索/分类时强制显示：不把用户正在用的控件藏起来。
+     桌面端恒显（CSS 在 ≥960 覆盖回 sticky）。 */
+  const [barShown, setBarShown] = useState(false);
+  useEffect(() => {
+    const SHOW_AT = 96;
+    const HIDE_AT = 32;
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      setBarShown((prev) => (prev ? y > HIDE_AT : y > SHOW_AT));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   /* 手机上的三个面板共用 document 滚动：切 tab / 改搜索或分类后若不回位，
      新列表会在旧的 scrollY 处被截断（短面板直接夹到底部，看着像空了）。
      这里在切换后把当前面板顶到吸顶条下方，桌面端同样适用且无副作用。
@@ -104,6 +121,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     const next = !searchOpen;
     if (!next) setKeyword("");
     setSearchOpen(next);
+    /* 收起后按当前位置重判渠道条：滚动监听只在滚动时更新，不在这里顺手收，
+       「取消」后面板会僵在半空（用户已回到顶部却还挂着一条副栏） */
+    if (!next) setBarShown((window.scrollY || 0) > 32);
     scrollNextFrame(activeTab);
   };
   const changeKeyword = (value: string) => {
@@ -111,6 +131,16 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     setKeyword(value);
     if (firstInput) scrollNextFrame(activeTab);
   };
+
+  /* 顶栏搜索图标 → 唤出渠道条并展开输入框（关键词状态只有一份，见 HomeSearchEntry 头注） */
+  useEffect(() => {
+    const onSearchRequest = () => {
+      setBarShown(true);
+      setSearchOpen(true);
+    };
+    window.addEventListener(HOME_SEARCH_EVENT, onSearchRequest);
+    return () => window.removeEventListener(HOME_SEARCH_EVENT, onSearchRequest);
+  }, []);
 
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
@@ -141,8 +171,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
 
   return (
     <>
-      {/* 渠道条：白色吸顶（居中标签 + 右端搜索开关），与顶栏白底连成整体 */}
-      <div className="lm-channelbar">
+      {/* 渠道条：白底吸顶（居中标签）。**移动端首屏隐藏，往下滚过阈值才滑入**，
+          回到顶部自动收起（2026-12-01 用户令，照小红书顶部副栏）。展开着搜索/分类
+          或已有关键词时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原）。 */}
+      <div className={cn("lm-channelbar", (barShown || searchOpen || catOpen || Boolean(keyword.trim())) && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
@@ -171,15 +203,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
             <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={changeTab} />
-            <button
-              type="button"
-              className="lm-icon-btn lm-channelbar__search-btn"
-              aria-label={searchOpen ? "收起搜索" : "搜索笔记"}
-              aria-expanded={searchOpen}
-              onClick={toggleSearch}
-            >
-              <IconSearch size={18} />
-            </button>
+            {/* 搜索开关已上移到顶栏（2026-12-01 用户令）：行内不再占位 */}
           </div>
           {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
               不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
@@ -197,12 +221,19 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             </div>
           ) : null}
           {searchOpen ? (
-            <SearchInput
-              value={keyword}
-              onChange={changeKeyword}
-              placeholder="搜索你感兴趣的模型笔记"
-              autoFocus
-            />
+            <div className="lm-channelbar__searchrow">
+              <SearchInput
+                value={keyword}
+                onChange={changeKeyword}
+                placeholder="搜索你感兴趣的模型笔记"
+                autoFocus
+              />
+              {/* 搜索开关已不在行内，这里补「取消」保证可关闭；
+                  收起即清空关键词 —— 不留看不见却仍生效的筛选 */}
+              <button type="button" className="lm-channelbar__cancel" onClick={toggleSearch}>
+                取消
+              </button>
+            </div>
           ) : null}
         </div>
       </div>

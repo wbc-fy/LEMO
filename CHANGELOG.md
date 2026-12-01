@@ -14,6 +14,15 @@
 - **验证**：tsc 0 / 327 测试 / build 过；隔离 PB 8093 + stub 模型 8094 + dev 3105 端到端（start/tool_start/tool_result=125/text_delta/done 全事件实测）；自有 headless Edge 390×844 与 1440×900 双视口截图自视：默认锚点/拖拽持久化/左缘气泡翻向/点击进 /agent/发布页隐藏/工具三卡数值/流式与工具卡/历史/abort 全见。**未验**：生产主域 SSE 端到端（发版闸门）、软键盘隐藏与 reduced-motion（仅 CSS/变量消费实现）；真智谱链路已补验（见下条）。截图右缘浮标=Edge 浏览器层伪影（LESSONS §2.49）。
 - **真智谱实测（站长 Key 到位后补验）**：GLM-4.7-Flash 免费档真实发起 `calculate_scale`/`convert_color` function calling、流式回答内容正确（125mm/12.5cm、RGB/HSL 全对）；**免费档服务侧不稳实测**：密集与间隔单发均出现过第二轮挂起吃满 60s、第二轮快断、首轮挂 58s 后 500、首轮即 429 四种失败模式（非本应用缺陷）。据此加**确定性兜底收尾**：第 2 轮起模型失败且已有工具结果 → 模板收尾直接给工具结果（标明连接不稳+可重试），轮内上限 15s 不让空等吃满全局 60s；首轮失败仍诚实报错+重试。兜底真模型复测命中：38.3s 拿到工具结果收尾句。编排器 3 条单测（兜底/首轮回抛/工具上限）；vitest 增 `server-only` 空替身与 `@` 别名（边界仍由 Next 编译链保证）。日额闸生产形态实测：探针号 count=20 时 400「今日提问额度已用完」且拒绝不消耗。
 - 依赖顺序：无跨 PR 共享文件冲突面（迁移/钩子/Caddyfile 均本 PR 独占）；合并后发版需服务器 `.env` 增 `LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 等（模板已入 `.env.production.example`），并跑生产 SSE 闸门。
+## 已发版（2026-12-01 · feat）—— 首页渠道条滚动滑入 + 搜索上移顶栏 + 私信通知合并（852cc05，PR #8）
+
+> 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 782ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 852cc05，web 日志 0 error。生产闸门：首页 `/messages` `/messages?tab=notif` 均 200、www 301→主域、api health 200、`/_/` 200；页面含 `lm-channelbar` / `lm-msg-badge-wrap` / `lm-footer`。生产 CDP 复核（390 宽）：首屏渠道条 `opacity 0`（不占位）→ 滚 800px 后 `translateY(0)` 且标签中心 x=195（=390/2 居中）→ `/messages` 两分类「私信 / 通知」；`cw == sw == 390`、`window.next` 已水化。**本批纯前端无迁移**。
+>
+> 发版时工作区被别的会话留了未跟踪文件（`.head-x/`、`.review-*`），按 §八.51 改用干净 detached worktree `E:/lemo-rel-wt` 外运（脚本的脏树闸门正是为此设的）。
+
+- 用户令（照小红书顶部卡片）：渠道条首屏隐藏、往下滚过 96px 滑入吸顶、回顶 32px 内收起（滞回防抖）；卡片内容落在卡面上下正中心（通栏 + 上下等距 8px + 行高 44 + 横向显式居中）；搜索从渠道条右上角上移到顶栏原 ✉ 位置（点它唤出渠道条并展开输入框，行内「取消」为唯一关闭入口）；私信 + 通知合并成一枚 ✉，红点为两类未读之和，点开 `/messages` 用「私信 / 通知」两个分类切换（深链 `?tab=notif` 直达，旧 `/notifications` 路由保留）。
+- 实现要点：移动端渠道条改 `position: fixed`（sticky 透明也占位）+ `translateY(-102%)/opacity 0`；`prefers-reduced-motion` 关过渡；桌面 ≥960 零改动。新增 `HomeSearchEntry.tsx`、`MessagesHub.tsx`，`HOME_SEARCH_EVENT` 收口关键词状态。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #8）pass 53s；本地 CDP 390/1280 双端复核后 rebase 到含备案页脚的新 main，冲突仅 `CHANGELOG.md`（两条记录都保留）。
 
 ## 已发版（2026-12-01 · feat）—— 页脚备案公示（8de10d7，PR #9）
 
@@ -111,7 +120,7 @@
 - 排版不变（仍为小红书语言：白色胶囊搜索 + 胶囊筛选行 + 2 列白卡网格）。
 - 验证：`tsc 0 / 315 测试 / build 通过`；CI（PR #3）pass；390 与 1280 宽截图确认红条消失、筛选行与网格不变、无横向溢出。
 
-## 待评审：无（PR #1–#5 均已合并发版）
+## 待评审：无（PR #1–#10 均已合并发版）
 
 
 
