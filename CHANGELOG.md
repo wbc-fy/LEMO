@@ -7,10 +7,13 @@
 > 用户给出公安联网备案回执代码（`黑公网安备23018402000220号`）要求挂站内；这条合规尾项在 `docs/OPERATIONS.md §8.7` 与 `docs/DEPLOY.md §9` 已挂了两个月，本批收口。**本批纯前端、无迁移**。
 
 - 新增 `src/components/ui/SiteFooter.tsx`：`© 2026 乐模 LEMO` + `黑ICP备2026013430号-1`（链 `beian.miit.gov.cn`）+ `黑公网安备23018402000220号`（链 `beian.mps.gov.cn/#/query/webSearch?code=23018402000220`，与回执原文逐字一致）。
+- **公安号前带官方图标**（评审 P2 补齐）：图标取自备案平台「下载中心 → 备案编号图标」（20×20 PNG），落库 `public/beian/gongan.png` 随镜像分发，不热链官方域名（官方站改版/证书异常不该让页脚变破图）。
 - 号码与链接收进 `src/lib/config.ts` 新增的 `filingConfig`：组件里不硬编码号码，换主体（个人 → 企业）或换域名只改这一处；注释写明**公安号数字必须与 `code` 参数一致**，否则官方查询页查不到本站。
 - 挂载点=`MainShell` 末尾（`<main>` 内、底部导航留白之上），与 `BottomNav` 共用同一个 `isFullscreenRoute` 判定：3D 工作台 / `/publish` / 帖子详情 / 私信会话**不渲染**页脚（全屏页没有合规缺口，首页与各列表页已覆盖）。
-- 样式走 `globals.css` 的 `.lm-footer`：宽度与 `.lm-page` 对齐（1160px），`meta` 12px 字号 + `--lemo-border` 分隔线，静止态灰、hover 才下划线——页脚是合规信息，不抢首屏注意力。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
+- 样式走 `globals.css` 的 `.lm-footer`：宽度与 `.lm-page` 对齐（1160px）、`meta` 12px + `--lemo-border` 分隔线；**对比度按评审 P2 修正**——说明文字 `#666`（5.2:1）、号码 `#333`（11.5:1）且常态下划线，从 2.61:1 修到过 WCAG AA 4.5:1（原「静止灰、hover 才下划线」在触屏上看不出可点，已废）。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、图标 `naturalWidth=20` 实载、实测对比度 ≥ 5.2:1、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
+- 与 PR #8 的 `CHANGELOG.md` 同区冲突：后合入的一方同步 `main` 后**两条记录都保留**（本批在上、渠道条批次紧随）。
+
 
 ## 已发版（2026-12-01 · feat）—— 全站文案精简（c918cbd，PR #6）
 
