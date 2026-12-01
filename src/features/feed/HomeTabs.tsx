@@ -22,16 +22,25 @@ import { useEffect, useMemo, useState } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSliders } from "@/components/ui/Icons";
+import { IconMegaphone } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
+import FollowingFeed from "@/features/feed/FollowingFeed";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
 import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
 import { HOME_SEARCH_EVENT, featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/* 一级频道：发现 / 关注 / 论坛 / 官方（指南 01）。关注流只读真实 follows 关系，
+   未登录与无关注时给空态，不掺演示数据。 */
+const channels = [
+  homeTabs[0],
+  { key: "following", label: "关注" },
+  ...homeTabs.slice(1),
+];
 
 interface HomeTabsProps {
   /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
@@ -62,13 +71,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
      服务端走元素级精确匹配 filter，离线回落与本机副本走 matchCategory 同语义。
      `""` = 全部（不筛）。 */
   const [category, setCategory] = useState<string>("");
-  const [catOpen, setCatOpen] = useState(false);
-  /* 收起后筛选**保留**（用户 2026-10-23 明确要求，不照搜索框那样收起即清空）：
-     可见性改由按钮上长出的分类名承担——文字标签是非颜色信号（红线）。
-     只有显式点「全部」chip 才清除筛选。 */
-  /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
-     而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = activeTab !== "official";
+  /* 分类筛选**常驻**显示（指南 01 的 36px 横滑分类行），不再藏进下拉开关：
+     少一次点击就能换档，且收起后「看不见却仍在生效」的筛选问题消失。
+     官方面板列的是 Organization（无 tags 概念）、关注流按关系取数 → 两处都不渲染。 */
+  const showCategories = activeTab === "plaza" || activeTab === "forum";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -109,9 +115,11 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   };
   const scrollNextFrame = (key: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
+  /* 切频道**不动滚动位置**：四面板共用 document 滚动，切过去自然落在原地。
+     旧行为是切完把面板顶到吸顶条下方（首屏等于回到顶部），刚点的渠道条随即
+     滑出视口——用户点了它反而看不见了。改分类才需要回位（换了另一份列表）。 */
   const changeTab = (key: string) => {
     setActiveTab(key);
-    scrollNextFrame(key);
   };
   const changeCategory = (key: string) => {
     setCategory(key);
@@ -174,51 +182,25 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
       {/* 渠道条：白底吸顶（居中标签）。**移动端首屏隐藏，往下滚过阈值才滑入**，
           回到顶部自动收起（2026-12-01 用户令，照小红书顶部副栏）。展开着搜索/分类
           或已有关键词时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原）。 */}
-      <div className={cn("lm-channelbar", (barShown || searchOpen || catOpen || Boolean(keyword.trim())) && "lm-channelbar--shown")}>
+      <div className={cn("lm-channelbar", (barShown || searchOpen || Boolean(keyword.trim())) && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
-            {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
-            {showCatFilter ? (
-              <button
-                type="button"
-                className="lm-channelbar__cat-btn"
-                aria-label={
-                  catOpen
-                    ? "收起分类筛选"
-                    : category
-                      ? `当前分类：${category}，点开可更改`
-                      : "分类筛选"
-                }
-                aria-expanded={catOpen}
-                /* aria-controls 只在展开时挂：收起后 #lm-channelbar-cats 不存在，
-                   指向不存在的 id 是无效 ARIA 引用（读屏会报找不到受控元素） */
-                {...(catOpen ? { "aria-controls": "lm-channelbar-cats" } : null)}
-                onClick={() => setCatOpen((v) => !v)}
-              >
-                <IconSliders size={16} />
-                {/* 收起状态下也看得出筛的是哪一档：文字标签＝非颜色状态信号（红线）。
-                    分类名限 2–4 字（见 nav.css 同处的宽度约束说明） */}
-                {!catOpen && category ? <span>{category}</span> : null}
-              </button>
-            ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
-            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={changeTab} />
+            <Tabs tabs={channels} activeKey={activeTab} onChange={changeTab} />
             {/* 搜索开关已上移到顶栏（2026-12-01 用户令）：行内不再占位 */}
           </div>
-          {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
+          {/* 分类横滑（常驻，指南 01 的 36px 分类行）：选中态用 .lm-chip--active 黑底加粗，
               不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
-          {showCatFilter && catOpen ? (
-            <div id="lm-channelbar-cats">
-              <ChipRow
-                items={[
-                  { key: "", label: "全部" },
-                  ...postCategories.map((c) => ({ key: c.key, label: c.label })),
-                ]}
-                activeKey={category}
-                onChange={changeCategory}
-                ariaLabel="帖子分类筛选"
-              />
-            </div>
+          {showCategories ? (
+            <ChipRow
+              items={[
+                { key: "", label: "全部" },
+                ...postCategories.map((c) => ({ key: c.key, label: c.label })),
+              ]}
+              activeKey={category}
+              onChange={changeCategory}
+              ariaLabel="帖子分类筛选"
+            />
           ) : null}
           {searchOpen ? (
             <div className="lm-channelbar__searchrow">
@@ -258,7 +240,19 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
           </div>
 
-          {/* ============ 面板二：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
+          {/* ============ 面板二：关注（只读真实关注关系） ============ */}
+          <div
+            id="lm-panel-following"
+            role="tabpanel"
+            aria-labelledby="lm-tab-following"
+            style={{ display: activeTab === "following" ? "block" : "none" }}
+          >
+            {activeTab === "following" ? (
+              <FollowingFeed onDiscover={() => setActiveTab("plaza")} />
+            ) : null}
+          </div>
+
+          {/* ============ 面板三：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
           <div
             id="lm-panel-forum"
             role="tabpanel"
