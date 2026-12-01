@@ -2,6 +2,16 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 已发版（2026-12-01 · feat）—— 首页渠道条滚动滑入 + 搜索上移顶栏 + 私信通知合并（852cc05，PR #8）
+
+> 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 782ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 852cc05，web 日志 0 error。生产闸门：首页 `/messages` `/messages?tab=notif` 均 200、www 301→主域、api health 200、`/_/` 200；页面含 `lm-channelbar` / `lm-msg-badge-wrap` / `lm-footer`。生产 CDP 复核（390 宽）：首屏渠道条 `opacity 0`（不占位）→ 滚 800px 后 `translateY(0)` 且标签中心 x=195（=390/2 居中）→ `/messages` 两分类「私信 / 通知」；`cw == sw == 390`、`window.next` 已水化。**本批纯前端无迁移**。
+>
+> 发版时工作区被别的会话留了未跟踪文件（`.head-x/`、`.review-*`），按 §八.51 改用干净 detached worktree `E:/lemo-rel-wt` 外运（脚本的脏树闸门正是为此设的）。
+
+- 用户令（照小红书顶部卡片）：渠道条首屏隐藏、往下滚过 96px 滑入吸顶、回顶 32px 内收起（滞回防抖）；卡片内容落在卡面上下正中心（通栏 + 上下等距 8px + 行高 44 + 横向显式居中）；搜索从渠道条右上角上移到顶栏原 ✉ 位置（点它唤出渠道条并展开输入框，行内「取消」为唯一关闭入口）；私信 + 通知合并成一枚 ✉，红点为两类未读之和，点开 `/messages` 用「私信 / 通知」两个分类切换（深链 `?tab=notif` 直达，旧 `/notifications` 路由保留）。
+- 实现要点：移动端渠道条改 `position: fixed`（sticky 透明也占位）+ `translateY(-102%)/opacity 0`；`prefers-reduced-motion` 关过渡；桌面 ≥960 零改动。新增 `HomeSearchEntry.tsx`、`MessagesHub.tsx`，`HOME_SEARCH_EVENT` 收口关键词状态。
+- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #8）pass 53s；本地 CDP 390/1280 双端复核后 rebase 到含备案页脚的新 main，冲突仅 `CHANGELOG.md`（两条记录都保留）。
+
 ## 已发版（2026-12-01 · feat）—— 页脚备案公示（8de10d7，PR #9）
 
 > 部署 v3 镜像外运（本地构建 1.7min + 传输 11s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 682ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 8de10d7，web 日志 0 error。生产闸门：`https://lemo67.com/` 200（含 `lm-footer` / 双号 / `/beian/gongan.png`）、`/beian/gongan.png` 200 `image/png` 19256B、CDP 390 与 1280 双宽度页脚可见、图标 `naturalWidth=20` 实载、双链接 `href` 正确、无横向溢出。**本批纯前端无迁移**。
@@ -15,18 +25,6 @@
 - 样式走 `globals.css` 的 `.lm-footer`：宽度与 `.lm-page` 对齐（1160px）、`meta` 12px + `--lemo-border` 分隔线；**对比度按评审 P2 修正**——说明文字 `#666`（5.2:1）、号码 `#333`（11.5:1）且常态下划线，从 2.61:1 修到过 WCAG AA 4.5:1（原「静止灰、hover 才下划线」在触屏上看不出可点，已废）。
 - 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、图标 `naturalWidth=20` 实载、实测对比度 ≥ 5.2:1、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
 - 与 PR #8 的 `CHANGELOG.md` 同区冲突：后合入的一方同步 `main` 后**两条记录都保留**（本批在上、渠道条批次紧随）。
-
-## 待评审：首页顶栏与渠道条改版 + 消息中心（codex/home-topbar-xhs）
-
-- 用户令（照小红书顶部卡片）：
-  1. **渠道条（发现 / 论坛 / 官方）首次进入隐藏，往下滚过阈值才滑入吸顶，回到顶部自动收起**；展开着搜索/分类或已有关键词时强制显示，不藏正在用的控件。
-  2. **卡片内容落在卡面上下正中心**：卡片（渠道条）改通栏、上下留白等距（8px + 8px），行高取 44 触控下限，`align-items: center`；横向显式居中（fixed 后行会铺满视口，不写 justify 标签会贴左）。
-  3. **搜索移出渠道条、上移到顶栏原 ✉ 位置**（移动端）；点它唤出渠道条并展开输入框，行内补「取消」作为唯一关闭入口（收起即清关键词）。
-  4. **私信 + 通知合并成一枚 ✉**（原 ✉ 与 🔔 两枚），红点为两类未读之和；点开 `/messages`，页内用 Radix Tabs 分「私信 / 通知」，深链 `/messages?tab=notif` 可直达，旧 `/notifications` 路由保留可用。
-- 实现要点：渠道条移动端改 `position: fixed`（sticky 透明也占位，首屏会留一条空白）+ `translateY(-102%)/opacity 0` 收起；滚动阈值 96 入 / 32 出（滞回防抖）；`prefers-reduced-motion` 关过渡；桌面端零改动（≥960 仍是 sticky 常显、搜索在顶栏中栏）。
-- 新增 `src/features/feed/HomeSearchEntry.tsx`、`src/features/messages/MessagesHub.tsx`；`HOME_SEARCH_EVENT` 事件收口（关键词状态只有一份，在 HomeTabs）。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：首屏 `opacity 0` 不占位、滚动后 `translateY(0)`、标签中心 x=195（=390/2）、上下留白 8/9（1px 是分隔线）、顶栏按钮顺序「搜索 → ✉」、点搜索展开输入、取消后回顶收起、消息中心切「通知」、键盘 ←/→ 联动；CDP 1280：渠道条 `sticky` 常显、搜索入口隐藏、两枚图标合一，无横向溢出。
-- 附注（非本次改动）：首页个别卡片封面是早期测试上传的**应用截图拼图**（多图 mosaic），看着像「卡片里套卡片」，实际是图片内容，主线同样如此。
 
 
 ## 已发版（2026-12-01 · feat）—— 全站文案精简（c918cbd，PR #6）
@@ -110,7 +108,7 @@
 - 排版不变（仍为小红书语言：白色胶囊搜索 + 胶囊筛选行 + 2 列白卡网格）。
 - 验证：`tsc 0 / 315 测试 / build 通过`；CI（PR #3）pass；390 与 1280 宽截图确认红条消失、筛选行与网格不变、无横向溢出。
 
-## 待评审：无（PR #1–#5 均已合并发版）
+## 待评审：无（PR #1–#10 均已合并发版）
 
 
 
