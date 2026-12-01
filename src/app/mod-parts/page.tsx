@@ -4,6 +4,7 @@ import BrowsePagination from "@/components/ui/BrowsePagination";
 import BrowseSearch from "@/components/ui/BrowseSearch";
 import { EmptyState } from "@/components/ui/States";
 import TopBar from "@/components/ui/TopBar";
+import NotificationsBadge from "@/features/notifications/NotificationsBadge";
 import DesignerWorks from "@/features/modparts/DesignerWorks";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { listModPartsPage } from "@/lib/api/modparts";
@@ -13,7 +14,7 @@ export const metadata = { title: "改件作品" };
 
 const views = [
   { key: "", label: "全部作品" },
-  { key: "model", label: "含模型文件" },
+  { key: "model", label: "含模型" },
   { key: "photos", label: "图文展示" },
   { key: "designers", label: "设计师" },
 ];
@@ -45,29 +46,28 @@ export default async function ModPartsPage({ searchParams }: {
 
   return (
     <>
-      <TopBar />
-      <div className="lm-page lm-browse">
-        <h1 className="lm-title">改件作品</h1>
+      <TopBar><NotificationsBadge /></TopBar>
+      <div className="lm-page lm-browse lm-catalog">
+        <h1 className="lm-title lm-catalog__heading">改件作品</h1>
         <BrowseSearch key={query} action="/mod-parts" query={query} placeholder="搜索改件、设计师、适配机体"
           filters={{ ...(view ? { view } : {}), ...(category ? { cat: category } : {}) }} />
         <nav className="lm-browse__tabs" aria-label="作品类型">
           {views.map((item) => (
             <Link key={item.key} className={`lm-tab ${view === item.key ? "lm-tab--active" : ""}`}
-              href={href(item.key)} aria-current={view === item.key ? "page" : undefined}>{item.label}</Link>
+              href={href(item.key, item.key === "designers" ? "" : category)} aria-current={view === item.key ? "page" : undefined}>{item.label}</Link>
           ))}
         </nav>
-        <nav className="lm-browse__categories" aria-label="改件分类">
+        {!designers ? <nav className="lm-browse__categories lm-catalog__filters" aria-label="改件分类">
           {buildConfig.categories.map((item) => {
             const value = item === "全部" ? "" : item;
             return <Link key={item} className={`lm-chip ${category === value ? "lm-chip--active" : ""}`}
               href={href(view, value)} aria-current={category === value ? "page" : undefined}>{item}</Link>;
           })}
-        </nav>
+        </nav> : null}
         {!results ? (
           <EmptyState text="改件暂时无法加载" action={<a className="lm-btn lm-btn--secondary" href={href(view, category, page)}>重试</a>} />
         ) : designers ? (
           <section className="lm-col lm-col--loose" aria-label="近期发布的设计师">
-            <h2 className="lm-section-title">近期发布的设计师</h2>
             <DesignerWorks parts={results.parts} />
           </section>
         ) : results.parts.length ? (

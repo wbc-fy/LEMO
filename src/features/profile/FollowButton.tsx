@@ -24,24 +24,23 @@ import { getFollowState, toggleFollow } from "@/lib/api";
 interface FollowButtonProps {
   /** 主页主人的用户 ID（客户端与会话 ID 比对判定 isSelf；toggleFollow 的目标） */
   profileUserId: string;
+  compact?: boolean;
 }
 
-export default function FollowButton({ profileUserId }: FollowButtonProps) {
+export default function FollowButton({ profileUserId, compact = false }: FollowButtonProps) {
   const toast = useToast();
   const router = useRouter();
   const { user, isLoggedIn, isRemote, loggedOut, ready } = useAuth();
   const isSelf = isLoggedIn && user?.id === profileUserId;
-  const [following, setFollowing] = useState(false);
+  const [following, setFollowing] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const uid = user?.id ?? "";
 
   /* 挂载/身份变化时拉关注状态（仅"远程 + 已登录 + 非本人"有意义；
      依赖 uid 而非 user 对象——useAuth 每次重载对象身份抖动，字符串稳定） */
   useEffect(() => {
-    if (!isRemote || !isLoggedIn || !uid || isSelf) {
-      setFollowing(false);
-      return;
-    }
+    setFollowing(null);
+    if (!isRemote || !isLoggedIn || !uid || isSelf) return;
     let active = true;
     void getFollowState(profileUserId).then((s) => {
       if (active) setFollowing(s);
@@ -55,8 +54,7 @@ export default function FollowButton({ profileUserId }: FollowButtonProps) {
     return (
       <Link
         href="/me/edit"
-        className="lm-btn lm-btn--secondary"
-        style={{ minWidth: 96, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+        className={`lm-btn lm-btn--secondary ${compact ? "lm-follow--compact" : "lm-follow"}`}
       >
         编辑资料
       </Link>
@@ -73,7 +71,7 @@ export default function FollowButton({ profileUserId }: FollowButtonProps) {
       router.push("/login");
       return;
     }
-    if (busy) return;
+    if (busy || following === null) return;
     setBusy(true);
     const prev = following;
     setFollowing(!prev); // 乐观更新：点击立即反馈，失败回滚
@@ -93,8 +91,8 @@ export default function FollowButton({ profileUserId }: FollowButtonProps) {
   return (
     <Button
       variant={following ? "secondary" : "primary"}
-      style={{ minWidth: 96 }}
-      disabled={busy}
+      className={compact ? "lm-follow--compact" : "lm-follow"}
+      disabled={!ready || busy || (isRemote && isLoggedIn && following === null)}
       onClick={() => void onClick()}
     >
       {following ? "已关注" : "关注"}

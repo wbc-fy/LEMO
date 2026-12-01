@@ -34,4 +34,8 @@
 @import "./components/messages.css";
 @import "./components/lightbox.css";
 @import "./components/browse.css";
+@import "./components/v3-visual.css";
+@import "./components/v3-home.css";
+@import "./components/v3-publish.css";
+@import "./components/v3-profile.css";
 @import "./components/feed-desktop.css";

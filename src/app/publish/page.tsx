@@ -38,6 +38,7 @@ import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
+import { IconChevronRight, IconPackage } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -597,6 +598,7 @@ function PublishForm() {
       <TopBar
         title={autoDraftEditing ? "继续草稿" : isEdit ? "编辑笔记" : "发布笔记"}
         showBack
+        centerTitle
         // 被退回的稿件详情页对未登录渲染是 404（RSC 无会话），返回键改回草稿箱
         backHref={
           isEdit && editId
@@ -605,81 +607,73 @@ function PublishForm() {
               : `/posts/${editId}`
             : "/"
         }
-      >
-        <Button
-          size="sm"
-          loading={isSubmitting}
-          disabled={editLoading}
-          onClick={() => void onPublish()}
-          style={{ minWidth: 72 }}
-        >
-          {isEdit && !autoDraftEditing ? "保存" : "发布"}
-        </Button>
-      </TopBar>
+      />
 
       {editLoading ? (
-        <div className="lm-page lm-task lm-col lm-col--loose">
-          <p className="lm-meta" style={{ textAlign: "center" }}>{loadError || "加载帖子…"}</p>
+        <div className="lm-page lm-task lm-v3-publish">
+          <p className="lm-meta lm-v3-publish__status">{loadError || "加载帖子…"}</p>
         </div>
       ) : (
-        <div className="lm-page lm-task lm-col lm-col--loose">
+        <div className="lm-page lm-task lm-v3-publish">
           {/* 笔记表单是中央红色 + 的落点，改件上传在此无入口 = 死胡同（2026-11-13 王睿「双端没看见上传按钮」） */}
-          {!isEdit && !autoDraftEditing ? (
-            <p className="lm-meta">
-              3D 改件？ <Link href="/publish/mod-part" className="lm-chip">上传改件（.glb）</Link>
-            </p>
+          {!isEdit && featureFlags.modPartsUpload && featureFlags.modPartsIndex ? (
+            <Link href="/publish/mod-part" className="lm-v3-publish__row lm-v3-publish__note-link">
+              <IconPackage size={24} aria-hidden />
+              <span className="lm-v3-publish__label">发布改件作品</span>
+              <IconChevronRight size={16} aria-hidden />
+            </Link>
           ) : null}
           {/* 被管理员退回的稿件：保存 ≠ 重新发布。不说清这点，作者改完点保存就以为
               发出去了，下一句客诉就是"我改了怎么还没出来"（重发必须走草稿箱→pending） */}
           {isEdit && original?.status === "draft" && original?.modNote ? (
-            <p className="lm-meta" style={{ margin: 0 }}>
+            <p className="lm-meta">
               已退回（原因：{original.modNote}）。保存后仍是草稿，需在草稿箱点「重新发布」。
             </p>
           ) : null}
           {/* 自动草稿：把"这条只有你看得见、图片不在里面"说在前面，
               否则用户会以为图已经跟着草稿存好了 */}
           {autoDraftEditing ? (
-            <p className="lm-meta" style={{ margin: 0 }}>
+            <p className="lm-meta">
               本机草稿，<b>仅你可见</b>；图片需重新选择。
             </p>
           ) : null}
           {draftNotice ? (
-            <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
-              <p className="lm-meta" style={{ margin: 0, minWidth: 0 }}>
-                {draftNotice.text}
-              </p>
-              <span className="lm-row" style={{ gap: 8, flex: "none" }}>
+            <div className="lm-v3-publish__notice">
+              <p className="lm-meta">{draftNotice.text}</p>
+              <span className="lm-v3-publish__notice-actions">
                 {draftNotice.pending ? (
-                  <Button size="sm" variant="soft" onClick={onUseLocalDraft}>
+                  <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>
                     用本机那份
                   </Button>
                 ) : null}
-                <Button size="sm" variant="soft" onClick={onDiscardDraft}>
+                <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>
                   丢弃草稿
                 </Button>
               </span>
             </div>
           ) : null}
           {/* 标题与正文（zod 校验，错误内联展示） */}
-          <div className="lm-col" style={{ gap: 4 }}>
+          <div className="lm-field">
+            <label className="lm-v3-publish__label" htmlFor="note-title">笔记标题 <span aria-hidden>*</span></label>
             <input
+              id="note-title"
               className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
               maxLength={40}
-              placeholder="标题（必填）"
-              aria-label="笔记标题"
+              placeholder="填写笔记标题"
+              aria-required="true"
               aria-invalid={Boolean(errors.title)}
-              style={{ fontWeight: 600 }}
               {...register("title")}
             />
             {errors.title ? <span className="lm-field__error">{errors.title.message}</span> : null}
           </div>
-          <div className="lm-col" style={{ gap: 4 }}>
+          <div className="lm-field">
+            <label className="lm-v3-publish__label" htmlFor="note-content">正文</label>
             <textarea
+              id="note-content"
               className={`lm-textarea ${errors.content ? "lm-input--error" : ""}`}
               maxLength={1000}
               rows={6}
               placeholder="正文…（#话题 自动识别）"
-              aria-label="笔记正文"
               aria-invalid={Boolean(errors.content)}
               {...register("content")}
             />
@@ -713,15 +707,15 @@ function PublishForm() {
             />
           )}
 
-          <section className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">{isEdit ? "所属板块" : "发布到"}</span>
+          <section className="lm-field">
+            <span className="lm-v3-publish__label">{isEdit ? "所属板块" : "发布到"}</span>
             <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />
           </section>
 
           {/* 分类标签（首页渠道条「分类」筛选的入口）。不选也能发——帖子照样出现在
               「全部」下，只是不参与分类筛选；文案把这个后果讲明，别让人以为必填 */}
-          <section className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">分类标签（可选）</span>
+          <section className="lm-field">
+            <span className="lm-v3-publish__label">分类标签（可选）</span>
             <ChipRow
               items={[
                 { key: "", label: "不分类" },
@@ -735,9 +729,12 @@ function PublishForm() {
 
           {/* 自动草稿落盘的真实状态（"已存进草稿箱" vs "只存了这台设备"）——
               不说这句，用户会默认自己写的每个字都已经在服务器上了 */}
-          {draftState ? (
-            <p className="lm-meta" style={{ textAlign: "center", margin: 0 }}>{draftState}</p>
-          ) : null}
+          <div className="lm-v3-publish__actions">
+            {draftState ? <p className="lm-meta" role="status">{draftState}</p> : null}
+            <Button type="button" loading={isSubmitting} block className="lm-v3-publish__submit" onClick={() => void onPublish()}>
+              {isEdit && !autoDraftEditing ? "保存笔记" : "发布笔记"}
+            </Button>
+          </div>
         </div>
       )}
     </>

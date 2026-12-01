@@ -30,6 +30,11 @@
   --lemo-focus-ring: #2f5aa8;
   --lemo-text-caption: #646464;
   --lemo-warning-surface: #fdf1e0;
+  --lemo-v3-accent: #c43f49;
+  --lemo-v3-indicator: #e15e67;
+  --lemo-v3-tint: #fff0f0;
+  --lemo-v3-line: #eceae7;
+  --lemo-v3-work-w: 1160px;
 
   /* ---------- 间距体系（规范 §03.2：4/8/12/16/24/32/40） ---------- */
   --lemo-space-1: 4px;

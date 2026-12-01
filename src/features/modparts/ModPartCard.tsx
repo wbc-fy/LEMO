@@ -17,27 +17,31 @@ export function modPartCover(part: ModPart): CoverStyle {
   for (let i = 0; i < part.id.length; i++) h = (h * 31 + part.id.charCodeAt(i)) >>> 0;
   const gradient = modPartCoverPalette[h % modPartCoverPalette.length];
   const url = part.effectPhotos[0]?.url || undefined;
-  return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
+  return { gradient, emoji: "🔧", ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
 }
 
 export default function ModPartCard({ part }: { part: ModPart }) {
   const photoCount = part.effectPhotos.length;
   return (
-    <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
-      <div style={{ position: "relative" }}>
+    <Link href={`/mod-parts/${part.id}`} className="lm-note lm-part-card" aria-label={`查看改件：${part.title}`}>
+      <div className="lm-part-card__media">
         {photoCount > 1 ? (
           <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
+        <Cover cover={modPartCover(part)} ratio="4-5" artSize={38} />
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
         <div className="lm-note__author">
+          <span className="lm-note__avatar"><Cover cover={part.authorAvatar} height={18} artSize={11} /></span>
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          <span className="lm-badge lm-badge--neutral">{part.glbKey ? "含模型" : "图文"}</span>
+        </div>
+        <div className="lm-part-card__meta">
+          <span className={`lm-part-card__format${part.glbKey ? " lm-part-card__format--model" : ""}`}>{part.glbKey ? "含模型" : "图文展示"}</span>
+          {part.category ? <span className="lm-meta lm-ellipsis-1">{part.category}</span> : null}
         </div>
       </div>
     </Link>

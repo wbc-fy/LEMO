@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import Button from "@/components/ui/Button";
+import { IconBuild, IconChevronRight } from "@/components/ui/Icons";
 
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
 import type { ModPartStageStatus } from "./ModPartStage";
@@ -31,7 +31,16 @@ export default function ModPartViewer({
   const [st, setSt] = useState<ModPartStageStatus>({ phase: "loading", link: null, msg: "" });
   const [open, setOpen] = useState(false);
   if (!open) {
-    return <Button type="button" variant="secondary" onClick={() => setOpen(true)}>打开在线 3D 预览</Button>;
+    return (
+      <button type="button" aria-label="打开在线 3D 预览" className="lm-work__preview" onClick={() => setOpen(true)}>
+        <IconBuild size={24} aria-hidden />
+        <span className="lm-col">
+          <strong>在线 3D 体验</strong>
+          <span className="lm-meta">旋转查看模型细节</span>
+        </span>
+        <IconChevronRight size={18} aria-hidden />
+      </button>
+    );
   }
   return (
     <>

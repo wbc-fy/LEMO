@@ -17,12 +17,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { IconBell } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
+import { useUnreadMessages } from "@/features/messages/MessagesBadge";
 import { getNewNotifCount, subscribeNotifications } from "@/lib/api";
 
 export default function NotificationsBadge() {
   const { user, isLoggedIn, isRemote } = useAuth();
   const uid = user?.id ?? null;
   const [count, setCount] = useState(0);
+  const unreadMessages = useUnreadMessages();
 
   useEffect(() => {
     if (!uid || !isLoggedIn || !isRemote) {
@@ -53,16 +55,17 @@ export default function NotificationsBadge() {
     };
   }, [uid, isLoggedIn, isRemote]);
 
+  const total = count + unreadMessages;
   return (
     <Link
       href="/notifications"
       className="lm-icon-btn lm-msg-badge-wrap"
-      aria-label={count > 0 ? `消息通知，${count} 条未读` : "消息通知"}
+      aria-label={total > 0 ? `消息，${total} 条未读` : "消息"}
     >
       <IconBell size={20} />
-      {count > 0 ? (
+      {total > 0 ? (
         <span className="lm-msg-badge" aria-hidden>
-          {count > 99 ? "99+" : count}
+          {total > 99 ? "99+" : total}
         </span>
       ) : null}
     </Link>

@@ -1,167 +1,124 @@
 "use client";
 
-/**
- * 广场流客户端取数器（批次13③，ForumFeedLoader 同款范本照抄结构）——为什么存在：
- * 广场旧路径 getPlazaFeed 一次拉 ≤200 行 featured 帖 + HomeTabs 全量渲染 NoteCard，
- * 是「页面卡顿」的另一半根因（一半是图片原图直出，批次13③ thumbs/压缩/懒加载治）。
- * serverPagedPlaza 开 × 远程 × 非 demoLocal → getPlazaFeedPaged 真分页
- * （「加载更多」续页）；否则 api 层整段回落旧路径（paged=false 全量，本组件无感）。
- *
- * 与 ForumFeedLoader 的差异点（广场特有）：
- * - 渲染形态是瀑布流 NoteCard（WaterfallFeed 包裹），不是单列 PostItem；
- * - 无板块/排序/精华 chip——查询维度只有 keyword + category（分类是渠道条全局筛选，
- *   HomeTabs 共享态，防抖只对 keyword 生效：分类是点选不是击键，无需收敛）；
- * - 广告位不在本组件（HomeTabs 持有 ads RSC props + AdCard 固定顶插——广告只随
- *   首屏一次，不随「加载更多」重复）；
- * - 本机发布合并语义同款细节①：localPosts 里 featured 帖前置置顶 + 按 id 去重
- *   （写穿成功后远程行与本地副本同 legacyId，dedupe 保留靠前者 = 旧 HomeTabs 语义）。
- * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
- */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, ErrorBox } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
-import NoteCard from "@/components/post/NoteCard";
-import WaterfallFeed from "@/components/post/WaterfallFeed";
+import HomeNoteGrid from "@/features/feed/HomeNoteGrid";
 import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api";
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {
-  /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词 × 不筛分类结果；page.tsx plazaFirstScreen） */
   initial: PlazaPage;
-  /** 搜索关键词（HomeTabs 三面板共享状态；本组件内防抖消费） */
   keyword: string;
-  /** 分类筛选（HomeTabs 渠道条「分类」；config.postCategories 的 key，"" = 全部不筛。
-   *  广场本就先被 featured=true 收窄，再叠分类极易空 → 空态文案点明"精选"这一层） */
-  category?: string;
-  /** 本机发布的帖子（HomeTabs 挂载后读 localStorage 传入；SSR 首帧空数组水合安全） */
+  category: string;
   localPosts: Post[];
 }
 
-/** 按 id 去重（保留靠前者；ForumFeedLoader 同款三行——mergeById 是 api 包内工具不泄入公开面） */
 function dedupeById(posts: Post[]): Post[] {
   const seen = new Set<string>();
-  return posts.filter((p) => {
-    if (!p?.id || seen.has(p.id)) return false;
-    seen.add(p.id);
+  return posts.filter((post) => {
+    if (!post?.id || seen.has(post.id)) return false;
+    seen.add(post.id);
     return true;
   });
 }
 
-/** 错误 → 用户可读文案（ForumFeedLoader toErrText 同款） */
-function toErrText(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "";
-  return msg || "网络错误，请重试";
+interface FeedState {
+  category: string;
+  keyword: string;
+  data: PlazaPage | null;
+  error: string;
+  loadingMore: boolean;
 }
 
-export default function PlazaFeedLoader({ initial, keyword, category = "", localPosts }: PlazaFeedLoaderProps) {
-  /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<PlazaPage | null>(initial);
-  const [error, setError] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
+function requestError(error: unknown) {
+  return error instanceof Error && error.message ? error.message : "网络错误，请重试";
+}
 
-  /* 关键词防抖（300ms）：击键收敛后才触发服务端过滤查询 */
-  const [debouncedKw, setDebouncedKw] = useState(keyword);
+export default function PlazaFeedLoader({ initial, keyword, category, localPosts }: PlazaFeedLoaderProps) {
+  const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
+  const [retry, setRetry] = useState(0);
+  const canReuseInitial = useRef(true);
+  const [state, setState] = useState<FeedState>({
+    category: "", keyword: "", data: initial, error: "", loadingMore: false,
+  });
+
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedKw(keyword), 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebouncedKeyword(keyword), 300);
+    return () => clearTimeout(timer);
   }, [keyword]);
 
-  const kwKey = debouncedKw.trim();
-  /* 查询键 = 关键词 | 分类（ForumFeedLoader queryKey 同款思路，广场只有这两维） */
-  const queryKey = `${kwKey}|${category}`;
-  const query = useMemo(() => ({ keyword: debouncedKw, category }), [debouncedKw, category]);
-
-  /* 查询变化 → 重拉第 1 页；首跑是默认查询（无关键词 × 不筛分类）直接消费 RSC 首屏 */
-  const seeded = useRef(false);
-  const reload = useCallback(async (q: { keyword: string; category: string }) => {
-    setError("");
-    setData(null); // 切换期骨架屏（旧条目短暂残留比空窗更误导）
-    try {
-      setData(await getPlazaFeedPaged({ ...q, page: 1 }));
-    } catch (err) {
-      setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
-    }
-  }, []);
+  const query = debouncedKeyword.trim();
   useEffect(() => {
-    if (!seeded.current) {
-      seeded.current = true;
-      if (!kwKey && !category) return; // 首屏即默认查询：消费 initial
+    let active = true;
+    if (!query && !category && initial.paged && canReuseInitial.current && !retry) {
+      setState({ category, keyword: query, data: initial, error: "", loadingMore: false });
+      return;
     }
-    void reload(query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后二元组），只按 key 触发
-  }, [queryKey]);
 
-  /* 加载更多（真分页续页；按 id 去重后追加） */
-  const loadMore = useCallback(async () => {
-    if (!data || loadingMore) return;
-    setLoadingMore(true);
-    setError("");
+    canReuseInitial.current = false;
+    setState({ category, keyword: query, data: null, error: "", loadingMore: false });
+    void getPlazaFeedPaged({ keyword: query, category, page: 1 }).then(
+      (data) => {
+        if (active) setState({ category, keyword: query, data, error: "", loadingMore: false });
+      },
+      (error: unknown) => {
+        if (active) setState({ category, keyword: query, data: null, error: requestError(error), loadingMore: false });
+      },
+    );
+    return () => { active = false; };
+  }, [initial, query, category, retry]);
+
+  const current = state.keyword === query && state.category === category ? state : null;
+  const data = current?.data;
+  async function loadMore() {
+    if (!current?.data || current.loadingMore) return;
+    const previous = current.data;
+    const loading = { ...current, loadingMore: true, error: "" };
+    setState(loading);
     try {
-      const next = await getPlazaFeedPaged({ ...query, page: data.page + 1 });
-      setData({ ...next, items: dedupeById([...data.items, ...next.items]) });
-    } catch (err) {
-      setError(toErrText(err));
-    } finally {
-      setLoadingMore(false);
+      const next = await getPlazaFeedPaged({ keyword: query, category, page: previous.page + 1 });
+      setState((latest) => latest === loading ? {
+        ...loading,
+        data: { ...next, items: dedupeById([...previous.items, ...next.items]) },
+        loadingMore: false,
+      } : latest);
+    } catch (error) {
+      setState((latest) => latest === loading ? { ...loading, loadingMore: false, error: requestError(error) } : latest);
     }
-  }, [data, loadingMore, query]);
-
-  /* 本机发布（featured）置顶合并 + 关键词/分类过滤（回落路径 api 层已滤远程行，
-     本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
-  const items = useMemo<Post[]>(() => {
-    const base = data?.items ?? [];
-    const mine = filterByKeyword(
-      localPosts.filter((p) => p.featured && matchCategory(p, category)),
-      debouncedKw
-    );
-    return dedupeById([...mine, ...base]);
-  }, [data, localPosts, debouncedKw, category]);
-
-  /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
-  if (data === null) {
-    return error ? (
-      <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(query)} />
-    ) : (
-      <SkeletonRows count={6} />
-    );
   }
-  if (items.length === 0) {
+
+  if (!current || !data) {
+    return current?.error ? (
+      <ErrorBox title="笔记加载失败" desc={current.error} onRetry={() => setRetry((attempt) => attempt + 1)} />
+    ) : <HomeNoteGrid />;
+  }
+
+  // 本机已发布的精选副本置顶，已写穿的同一笔记按 id 去重。
+  const mine = filterByKeyword(localPosts.filter((post) => post.featured && matchCategory(post, category)), query);
+  const items = dedupeById([...mine, ...data.items]);
+  const hasMore = data.paged && data.page < data.totalPages;
+  if (!items.length && !hasMore) {
     return (
       <EmptyState
         icon={<IconSearch size={40} strokeWidth={1.5} />}
-        text={
-          kwKey
-            ? "没有找到相关内容，换个关键词试试"
-            : category
-              ? /* 广场先被 featured 收窄再叠分类，空是常态而非故障——文案必须点明"精选" */
-                `「${category}」分类下还没有精选笔记，切回「全部」可看全部内容`
-              : "广场还没有精选内容"
-        }
+        text={query
+          ? "没有找到相关内容，换个关键词试试"
+          : category ? `「${category}」下还没有精选笔记，可切回推荐查看其他内容` : "还没有推荐笔记"}
       />
     );
   }
 
-  const hasMore = Boolean(data.paged) && items.length < data.totalItems;
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
-      <WaterfallFeed>
-        {items.map((post, i) => (
-          <NoteCard key={post.id} post={post} eager={i < 2} />
-        ))}
-      </WaterfallFeed>
-
-      {/* 续页脚部：失败重试 / 加载更多 / 已全部加载（回落路径 paged=false 三者皆不渲染） */}
-      {error ? (
-        <ErrorBox title="加载更多失败" desc={error} onRetry={() => void loadMore()} />
+    <div className="lm-col lm-v3-home-panel-stack">
+      <HomeNoteGrid posts={items} />
+      {current.error ? (
+        <ErrorBox title="加载更多失败" desc={current.error} onRetry={() => void loadMore()} />
       ) : hasMore ? (
-        <Button variant="soft" block loading={loadingMore} onClick={() => void loadMore()}>
-          加载更多（已显示 {items.length} / {data.totalItems} 条）
+        <Button variant="soft" block loading={current.loadingMore} onClick={() => void loadMore()}>
+          加载更多
         </Button>
-      ) : data.paged && data.totalPages > 1 ? (
-        <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-          已全部加载（共 {data.totalItems} 条）
-        </p>
       ) : null}
     </div>
   );

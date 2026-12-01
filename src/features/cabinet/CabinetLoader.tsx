@@ -31,23 +31,25 @@ interface CabinetData {
  */
 function CabinetSkeleton() {
   return (
-    <div className="lm-col" style={{ gap: 16 }}>
-      <div className="lm-card lm-card--pad" aria-hidden>
-        <div className="lm-row" style={{ gap: 12 }}>
-          <div className="lm-skel lm-skel--circle" style={{ width: 56, height: 56, flex: "none" }} />
-          <div className="lm-col" style={{ flex: 1, gap: 8 }}>
-            <SkeletonText width="40%" />
-            <SkeletonText width="65%" height={12} />
-          </div>
+    <div className="lm-col lm-v3-cabinet">
+      <div className="lm-v3-identity" aria-hidden>
+        <div className="lm-skel lm-v3-identity__banner" />
+        <div className="lm-v3-identity__lift">
+          <div className="lm-skel lm-skel--circle lm-v3-identity__portrait" />
         </div>
-        <div className="lm-row" style={{ gap: 24, marginTop: 12, height: 36 }}>
+        <SkeletonText width="40%" height={20} />
+        <SkeletonText width="30%" height={12} />
+        <div className="lm-v3-stats">
           {[48, 48, 36, 36].map((w, i) => (
-            <div key={i} className="lm-col" style={{ gap: 4, alignItems: "center" }}>
-              <SkeletonText width={w} height={12} />
+            <div key={i} className="lm-v3-stats__item">
               <SkeletonText width={w * 0.5} height={18} />
+              <SkeletonText width={w} height={12} />
             </div>
           ))}
         </div>
+      </div>
+      <div className="lm-v3-profile-tabs lm-tabs" aria-hidden>
+        {[0, 1, 2].map((item) => <span key={item} className="lm-tab"><SkeletonText width={64} /></span>)}
       </div>
       <div className="lm-chip-row" aria-hidden>
         {[52, 78, 64, 88].map((w) => (

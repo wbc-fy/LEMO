@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/ui/States";
 import TopBar from "@/components/ui/TopBar";
 import ModelCard from "@/features/build/ModelCard";
 import ModPartCard from "@/features/modparts/ModPartCard";
+import { PartCoverStrip } from "@/features/modparts/DesignerWorks";
+import FollowButton from "@/features/profile/FollowButton";
 import { getBuildModels } from "@/lib/api/build";
 import { listModPartsPage } from "@/lib/api/modparts";
 import { getPostsPaged } from "@/lib/api/posts/queries";
@@ -18,7 +20,7 @@ export const metadata = { title: "搜索", robots: { index: false, follow: true 
 
 const sections = [
   ...(featureFlags.modPartsIndex ? [{ key: "parts", label: "改件" }] : []),
-  { key: "people", label: "玩家与设计师" },
+  { key: "people", label: "用户" },
   { key: "posts", label: "笔记" },
   { key: "models", label: "模型" },
 ];
@@ -58,17 +60,23 @@ export default async function SearchPage({ searchParams }: {
   ]);
 
   const groups = [
-    { key: "parts", count: parts?.parts.length, pages: parts?.totalPages, cards: parts?.parts.map((part) => <ModPartCard key={part.id} part={part} />) },
     { key: "people", count: people?.users.length, pages: people?.totalPages, cards: people?.users.map((user) => (
-      <Link key={user.id} href={`/u/${encodeURIComponent(user.handle)}`} className="lm-browse__person">
-        <Cover cover={user.avatar} height={44} artSize={20} />
-        <span className="lm-col">
-          <strong className="lm-ellipsis-1">{user.name || user.handle}</strong>
-          <span className="lm-meta lm-ellipsis-1">@{user.handle}</span>
-        </span>
-        {user.official ? <VerifyBadge /> : null}
-      </Link>
+      <div key={user.id} className="lm-designer-entry">
+        <div className="lm-designer-entry__header">
+          <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-browse__person">
+            <Cover cover={user.avatar} height={48} artSize={20} />
+            <span className="lm-col">
+              <strong className="lm-ellipsis-1">{user.name || user.handle}</strong>
+              <span className="lm-meta lm-ellipsis-1">@{user.handle}</span>
+            </span>
+            {user.official ? <VerifyBadge /> : null}
+          </Link>
+          {!type ? <FollowButton profileUserId={user.id} compact /> : null}
+        </div>
+        <PartCoverStrip parts={parts?.parts.filter((part) => part.authorHandle === user.handle) ?? []} />
+      </div>
     )) },
+    { key: "parts", count: parts?.parts.length, pages: parts?.totalPages, cards: parts?.parts.map((part) => <ModPartCard key={part.id} part={part} />) },
     { key: "posts", count: posts?.items.length, pages: posts?.totalPages, cards: posts?.items.map((post) => <NoteCard key={post.id} post={post} />) },
     { key: "models", count: models?.items.length, pages: models?.totalPages, cards: models?.items.map((model) => <ModelCard key={model.id} model={model} />) },
   ].filter((group) => visible(group.key));
@@ -77,11 +85,11 @@ export default async function SearchPage({ searchParams }: {
 
   return (
     <>
-      <TopBar title="搜索" showBack />
-      <div className="lm-page lm-browse">
+      <TopBar title="搜索" showBack className="lm-search-page__desktop-bar" />
+      <div className="lm-page lm-browse lm-search-page">
         <h1 className="lm-sr-only">全站搜索</h1>
         <BrowseSearch key={query} action="/search" query={query} placeholder="搜索改件、笔记、模型或玩家"
-          filters={type ? { type } : undefined} history />
+          filters={type ? { type } : undefined} history inlineBack />
         <nav className="lm-browse__tabs" aria-label="搜索类型">
           {[{ key: "", label: "综合" }, ...sections].map((section) => (
             <Link key={section.key} href={href(section.key)}
@@ -92,14 +100,14 @@ export default async function SearchPage({ searchParams }: {
         {!query ? <EmptyState text="输入关键词开始搜索" /> : null}
         {allEmpty ? <EmptyState text="没有匹配结果，试试其他关键词" /> : null}
         {groups.map((group) => {
-          const label = sections.find((section) => section.key === group.key)?.label;
+          const label = group.key === "people" ? "玩家与设计师" : group.key === "parts" ? "改件作品" : sections.find((section) => section.key === group.key)?.label;
           if (group.count === 0) return null;
           return (
             <section key={group.key} className="lm-browse__section">
               <div className="lm-row--between">
                 <h2 className="lm-section-title">{label}</h2>
                 {!type && (group.pages ?? 0) > 1 ? (
-                  <Link className="lm-browse__more" href={href(group.key)}>查看更多{label}</Link>
+                  <Link className="lm-browse__more" href={href(group.key)}>查看全部 ›</Link>
                 ) : null}
               </div>
               {group.count === undefined ? (

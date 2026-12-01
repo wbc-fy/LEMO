@@ -1,30 +1,14 @@
 "use client";
 
-/**
- * 首页三面板：发现 / 论坛 / 官方（向小红书看齐）
- * 交互要求：
- * - 标签位置固定；切换不清空各自滚动位置 —— 三个面板全部保持挂载，
- *   非激活面板用 display:none 隐藏，各自的筛选/滚动状态天然保留；
- * - 论坛流不插商业广告（数据层已过滤，渲染层不再插入广告位）；
- * - 广场商业位必须标"广告"（AdCard / NoteCard 内置标识）。
- * 结构（向小红书看齐）：白色吸顶渠道条（居中标签 + 搜索胶囊）独立于内容区，
- * 内容区走 .lm-page 限宽容器；发现流为多列瀑布流笔记卡（NoteCard + WaterfallFeed），
- * 宽屏靠增加列数自然铺满，不再使用侧边栏。
- * 分类筛选（渠道条左端开关 → 全部/机娘/机甲）：**发现与论坛两面板共享同一份状态**，
- * 官方面板不渲染该控件（它列的是 Organization，没有 tags 概念）；分类维度复用
- * posts.tags json 列（config.postCategories 是标签别名白名单），不新增字段。
- * 本机发布的笔记（/publish，localStorage）挂载后合并进对应流置顶展示；合并前先与服务器
- * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
- * 永远残留一张点进去 404 的卡）。
- */
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSearch, IconSliders } from "@/components/ui/Icons";
+import { IconMegaphone } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
+import FollowingFeed from "@/features/feed/FollowingFeed";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
@@ -33,265 +17,157 @@ import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+const channels = [
+  homeTabs[0],
+  { key: "following", label: "关注" },
+  ...homeTabs.slice(1),
+];
+const categoryItems = [...postCategories].reverse().map(({ key, label }) => ({ key, label }));
+const discoverCategories = [{ key: "", label: "推荐" }, ...categoryItems];
+const forumCategories = [{ key: "", label: "全部分类" }, ...categoryItems];
+const boards = [{ key: "全部", label: "全部板块" }, ...forumBoards.map((board) => ({ key: board, label: board }))];
+
 interface HomeTabsProps {
-  /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
-   *  旧 plazaPosts 全量 props 退役，搜索过滤与「加载更多」下沉 loader，
-   *  ForumFeedLoader/forumInitial 同款结构；matchKeyword/dedupeById 随之迁入） */
   plazaInitial: PlazaPage;
-  /** 广场侧边广告位（新品推广横幅；getPlazaAds 一次拉取，不随续页重复） */
   ads: AdSlot[];
-  /** 论坛首屏（批次11：getPostsPaged 第 1 页结果，ForumFeedLoader 消费；
-   *  chip 切换与「加载更多」走客户端续查，RSC props 只供首屏） */
   forumInitial: PostsPage;
-  /** 官方组织列表 */
   orgs: Organization[];
+  children?: ReactNode;
 }
 
-export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: HomeTabsProps) {
-  const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
+export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs, children }: HomeTabsProps) {
+  const [activeTab, setActiveTab] = useState<string>(channels[0].key);
+  const [legacySearch, setLegacySearch] = useState(false);
   const [keyword, setKeyword] = useState("");
-  /* 搜索框「点击出现」：默认收起，吸顶条少占一行；收起即清空关键词，
-     不留一个看不见却仍在生效的筛选（桌面端渠道条搜索框本就 CSS 隐藏，走顶导航搜索框） */
-  const [searchOpen, setSearchOpen] = useState(false);
-  /* 关键词从别处来（顶导航提交跳 /?q=、深链带参）→ 自动展开，避免"在筛但看不见搜索框" */
-  useEffect(() => {
-    if (keyword.trim()) setSearchOpen(true);
-  }, [keyword]);
-  /* 分类筛选（渠道条「分类」开关 → 全部/机娘/机甲 三档 chip）。
-     复用 posts.tags 而不是新增字段：分类 = config.postCategories 里的标签别名组，
-     服务端走元素级精确匹配 filter，离线回落与本机副本走 matchCategory 同语义。
-     `""` = 全部（不筛）。 */
-  const [category, setCategory] = useState<string>("");
-  const [catOpen, setCatOpen] = useState(false);
-  /* 收起后筛选**保留**（用户 2026-10-23 明确要求，不照搜索框那样收起即清空）：
-     可见性改由按钮上长出的分类名承担——文字标签是非颜色信号（红线）。
-     只有显式点「全部」chip 才清除筛选。 */
-  /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
-     而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = activeTab !== "official";
-  /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
-  const [board, setBoard] = useState<string>("全部");
-  const [sort, setSort] = useState<string>("lastReply");
+  const [category, setCategory] = useState("");
+  const [board, setBoard] = useState("全部");
+  const [sort, setSort] = useState("lastReply");
   const [essenceOnly, setEssenceOnly] = useState(false);
-  /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
-  /* 手机上的三个面板共用 document 滚动：切 tab / 改搜索或分类后若不回位，
-     新列表会在旧的 scrollY 处被截断（短面板直接夹到底部，看着像空了）。
-     这里在切换后把当前面板顶到吸顶条下方，桌面端同样适用且无副作用。
-     用事件回调而不是 effect：显示/隐藏刚 commit 时面板还没布局，双 rAF 等一帧再量。 */
-  const scrollToActivePanel = (key: string) => {
-    if (typeof window === "undefined") return;
-    const panel = document.getElementById(`lm-panel-${key}`);
-    const topbar = document.querySelector<HTMLElement>(".lm-topbar");
-    const channelbar = document.querySelector<HTMLElement>(".lm-channelbar");
-    if (!panel) return;
-    const offset = (topbar?.offsetHeight ?? 56) + (channelbar?.offsetHeight ?? 0);
-    const top = panel.getBoundingClientRect().top + window.scrollY - offset - 8;
-    window.scrollTo({ top: Math.max(0, top) });
-  };
-  const scrollNextFrame = (key: string) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
-  const changeTab = (key: string) => {
-    setActiveTab(key);
-    scrollNextFrame(key);
-  };
-  const changeCategory = (key: string) => {
-    setCategory(key);
-    scrollNextFrame(activeTab);
-  };
-  const toggleSearch = () => {
-    const next = !searchOpen;
-    if (!next) setKeyword("");
-    setSearchOpen(next);
-    scrollNextFrame(activeTab);
-  };
-  const changeKeyword = (value: string) => {
-    const firstInput = !keyword.trim() && Boolean(value.trim());
-    setKeyword(value);
-    if (firstInput) scrollNextFrame(activeTab);
+  const scrollToPanel = (key: string) => {
+    if (window.scrollY === 0) return;
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(`lm-panel-${key}`);
+      const topbar = document.querySelector<HTMLElement>(".lm-v3-home-topbar");
+      const channelbar = document.querySelector<HTMLElement>(".lm-v3-home-channels");
+      if (!panel) return;
+      const offset = (topbar?.offsetHeight ?? 0) + (channelbar?.offsetHeight ?? 0);
+      window.scrollTo({ top: Math.max(0, panel.getBoundingClientRect().top + window.scrollY - offset) });
+    });
   };
 
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
-    /* 桌面顶导航搜索提交跳 /?q=：进入首页时同步为过滤关键词 */
+    // 旧的首页 ?q= 深链继续提供笔记筛选，新搜索由顶栏统一进入 /search。
     const q = new URLSearchParams(window.location.search).get("q");
-    if (q) setKeyword(q);
-    /* 本机副本对账：管理员删帖是服务器硬删，碰不到作者浏览器里的副本，而副本被
-       无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
-       返回 null = 远程不可达/查询失败（拿不到服务器真相时绝不隐藏用户内容） */
+    if (q?.trim()) {
+      setKeyword(q);
+      setLegacySearch(true);
+    }
+    // 远程确认内容被删除后才隐藏相应本机副本。
+    let active = true;
     void reconcileLocalPosts().then((stale) => {
-      if (stale) setLocalPosts(getVisibleLocalPosts());
+      if (active && stale) setLocalPosts(getVisibleLocalPosts());
     });
+    return () => { active = false; };
   }, []);
 
-  /* 发现流（批次13③）：取数/搜索过滤/本机帖合并/续页整体下沉 PlazaFeedLoader
-     （服务端真分页；关键词状态仍在本组件——三面板共享搜索框不动） */
-
-  /* 论坛流（批次11）：取数/合并/排序整体下沉 ForumFeedLoader（服务端真分页；
-     板块/排序/关键词状态仍在本组件——chip UI 与三面板挂载结构不动） */
-
-  /* 官方列表：搜索过滤；认证组织排前 */
   const orgItems = useMemo(() => {
-    const kw = keyword.trim().toLowerCase();
-    return [...(orgs ?? [])]
-      .filter((o) => !kw || o.name.toLowerCase().includes(kw) || o.intro.toLowerCase().includes(kw))
+    const query = keyword.trim().toLowerCase();
+    return orgs
+      .filter((org) => !query || org.name.toLowerCase().includes(query) || org.intro.toLowerCase().includes(query))
       .sort((a, b) => Number(b.verified) - Number(a.verified));
   }, [orgs, keyword]);
 
   return (
     <>
-      {/* 渠道条：白色吸顶（居中标签 + 右端搜索开关），与顶栏白底连成整体 */}
-      <div className="lm-channelbar">
+      <div className="lm-channelbar lm-v3-home-channels">
         <div className="lm-channelbar__inner">
-          <div className="lm-channelbar__row">
-            {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
-            {showCatFilter ? (
-              <button
-                type="button"
-                className="lm-channelbar__cat-btn"
-                aria-label={
-                  catOpen
-                    ? "收起分类筛选"
-                    : category
-                      ? `当前分类：${category}，点开可更改`
-                      : "分类筛选"
-                }
-                aria-expanded={catOpen}
-                /* aria-controls 只在展开时挂：收起后 #lm-channelbar-cats 不存在，
-                   指向不存在的 id 是无效 ARIA 引用（读屏会报找不到受控元素） */
-                {...(catOpen ? { "aria-controls": "lm-channelbar-cats" } : null)}
-                onClick={() => setCatOpen((v) => !v)}
-              >
-                <IconSliders size={16} />
-                {/* 收起状态下也看得出筛的是哪一档：文字标签＝非颜色状态信号（红线）。
-                    分类名限 2–4 字（见 nav.css 同处的宽度约束说明） */}
-                {!catOpen && category ? <span>{category}</span> : null}
-              </button>
-            ) : null}
-            {/* 标签位置固定（小红书式居中文字标签） */}
-            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={changeTab} />
-            <button
-              type="button"
-              className="lm-icon-btn lm-channelbar__search-btn"
-              aria-label={searchOpen ? "收起搜索" : "搜索笔记"}
-              aria-expanded={searchOpen}
-              onClick={toggleSearch}
-            >
-              <IconSearch size={18} />
-            </button>
-          </div>
-          {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
-              不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
-          {showCatFilter && catOpen ? (
-            <div id="lm-channelbar-cats">
-              <ChipRow
-                items={[
-                  { key: "", label: "全部" },
-                  ...postCategories.map((c) => ({ key: c.key, label: c.label })),
-                ]}
-                activeKey={category}
-                onChange={changeCategory}
-                ariaLabel="帖子分类筛选"
-              />
-            </div>
-          ) : null}
-          {searchOpen ? (
-            <SearchInput
-              value={keyword}
-              onChange={changeKeyword}
-              placeholder="搜索你感兴趣的模型笔记"
-              autoFocus
+          <Tabs
+            tabs={channels}
+            activeKey={activeTab}
+            onChange={(key) => {
+              setActiveTab(key);
+              scrollToPanel(key);
+            }}
+          />
+          {activeTab === "plaza" || activeTab === "forum" ? (
+            <ChipRow
+              className="lm-v3-home-categories"
+              items={activeTab === "plaza" ? discoverCategories : forumCategories}
+              activeKey={category}
+              onChange={(key) => {
+                setCategory(key);
+                scrollToPanel(activeTab);
+              }}
+              ariaLabel="帖子分类筛选"
             />
+          ) : null}
+          {legacySearch && activeTab !== "following" ? (
+            <SearchInput value={keyword} onChange={setKeyword} placeholder="筛选首页内容" />
           ) : null}
         </div>
       </div>
 
-      <div className="lm-page">
-        <div className="lm-col" style={{ gap: 12 }}>
-          {/* ============ 面板一：发现（小红书式瀑布流） ============ */}
-          <div
-            id="lm-panel-plaza"
-            role="tabpanel"
-            aria-labelledby="lm-tab-plaza"
-            style={{ display: activeTab === "plaza" ? "block" : "none" }}
-          >
-            {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
-                否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
-            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !keyword && !category ? (
-              <section style={{ margin: "4px 0 12px" }}>
-                <AdCard ad={ads[0]} />
-              </section>
-            ) : null}
+      <div className="lm-page lm-v3-home-content">
+        {children ? <div className="lm-v3-home-announcement">{children}</div> : null}
 
-            <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
-          </div>
+        <div id="lm-panel-plaza" role="tabpanel" aria-labelledby="lm-tab-plaza" hidden={activeTab !== "plaza"}>
+          {featureFlags.plazaAds && ads.length > 0 && !keyword && !category ? (
+            <section className="lm-v3-home-announcement">
+              <AdCard ad={ads[0]} />
+            </section>
+          ) : null}
+          <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
+        </div>
 
-          {/* ============ 面板二：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
-          <div
-            id="lm-panel-forum"
-            role="tabpanel"
-            aria-labelledby="lm-tab-forum"
-            className="lm-home-constrain"
-            style={{ display: activeTab === "forum" ? "block" : "none" }}
-          >
-            <ChipRow
-              items={[{ key: "全部", label: "全部板块" }, ...forumBoards.map((b) => ({ key: b, label: b }))]}
-              activeKey={board}
-              onChange={setBoard}
-              ariaLabel="论坛板块筛选"
-              style={{ marginBottom: 8 }}
-            />
-            <div className="lm-row--between" style={{ marginBottom: 12 }}>
-              <span className="lm-row" style={{ gap: 8, alignItems: "center", minWidth: 0 }}>
-                <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
-                {/* 精华区开关（与排序正交的独立 toggle：贴吧「只看精华」语义） */}
-                <button
-                  type="button"
-                  className={cn("lm-chip", essenceOnly && "lm-chip--active")}
-                  aria-pressed={essenceOnly}
-                  style={{ flex: "none" }}
-                  onClick={() => setEssenceOnly((v) => !v)}
-                >
-                  精华
-                </button>
-              </span>
-              <Link href="/me" className="lm-meta" style={{ color: "var(--lemo-primary)", flex: "none" }}>
-                我的帖子 ›
-              </Link>
+        <div id="lm-panel-following" role="tabpanel" aria-labelledby="lm-tab-following" hidden={activeTab !== "following"}>
+          {activeTab === "following" ? <FollowingFeed onDiscover={() => setActiveTab("plaza")} /> : null}
+        </div>
+
+        <div id="lm-panel-forum" role="tabpanel" aria-labelledby="lm-tab-forum" className="lm-home-constrain" hidden={activeTab !== "forum"}>
+          <ChipRow
+            className="lm-v3-home-forum-boards"
+            items={boards}
+            activeKey={board}
+            onChange={setBoard}
+            ariaLabel="论坛板块筛选"
+          />
+          <div className="lm-row--between lm-v3-home-forum-tools">
+            <div className="lm-row lm-v3-home-forum-options">
+              <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
+              <button
+                type="button"
+                className={cn("lm-chip", essenceOnly && "lm-chip--active")}
+                aria-pressed={essenceOnly}
+                onClick={() => setEssenceOnly((value) => !value)}
+              >
+                精华
+              </button>
             </div>
-            <ForumFeedLoader
-              initial={forumInitial}
-              board={board}
-              sort={sort}
-              essenceOnly={essenceOnly}
-              category={category}
-              keyword={keyword}
-              localPosts={localPosts}
-            />
+            <Link href="/me" className="lm-meta lm-v3-home-forum-link">我的帖子 ›</Link>
           </div>
+          <ForumFeedLoader
+            initial={forumInitial}
+            board={board}
+            sort={sort}
+            essenceOnly={essenceOnly}
+            category={category}
+            keyword={keyword}
+            localPosts={localPosts}
+          />
+        </div>
 
-          {/* ============ 面板三：官方（认证组织与新品信息） ============ */}
-          <div
-            id="lm-panel-official"
-            role="tabpanel"
-            aria-labelledby="lm-tab-official"
-            className="lm-home-constrain"
-            style={{ display: activeTab === "official" ? "block" : "none" }}
-          >
-            {orgItems.length === 0 ? (
-              <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="没有找到相关官方账号" />
-            ) : (
-              <div className="lm-col" style={{ gap: 12 }}>
-                {orgItems.map((org) => (
-                  <OfficialOrgCard key={org.id} org={org} />
-                ))}
-              </div>
-            )}
-            <p className="lm-meta" style={{ marginTop: 16, textAlign: "center" }}>
-              认证仅代表身份核验
-            </p>
-          </div>
+        <div id="lm-panel-official" role="tabpanel" aria-labelledby="lm-tab-official" className="lm-home-constrain" hidden={activeTab !== "official"}>
+          {orgItems.length === 0 ? (
+            <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="没有找到相关官方账号" />
+          ) : (
+            <div className="lm-col lm-v3-home-panel-stack">
+              {orgItems.map((org) => <OfficialOrgCard key={org.id} org={org} />)}
+            </div>
+          )}
+          <p className="lm-meta lm-v3-home-footnote">认证仅代表身份核验</p>
         </div>
       </div>
     </>

@@ -47,12 +47,13 @@ const KIND_META: Record<
   system: { icon: <IconMegaphone size={11} strokeWidth={2.2} />, glyph: "📢", bg: "#f0f0f0", color: "#6b7280" },
 };
 
-export default function NotificationsLoader() {
+export default function NotificationsLoader({ kinds }: { kinds?: NotificationKind[] } = {}) {
   const { user, isRemote } = useAuth();
   const uid = user?.id ?? "";
   const [list, setList] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const isAll = kinds === undefined;
 
   useEffect(() => {
     let active = true;
@@ -64,7 +65,7 @@ export default function NotificationsLoader() {
         /* 「已读基线」只在远程 + 有会话 + 列表拉到之后才置（批次14 红点归零）：
            mock 垫底与离线态置位等于凭空抹掉真实未读；拉取失败走 catch 不置位，
            下次进页仍会报数——宁可多亮一轮，不可漏亮 */
-        if (active && uid && isRemote) void markNotifsSeen();
+        if (active && isAll && uid && isRemote) void markNotifsSeen();
       } catch {
         if (active) setError(true);
       }
@@ -97,19 +98,20 @@ export default function NotificationsLoader() {
       active = false;
       if (unsub) unsub();
     };
-  }, [uid, isRemote, reloadKey]);
+  }, [uid, isRemote, isAll, reloadKey]);
 
   if (error) {
     return <ErrorBox desc="消息加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
   }
   if (!list) return <SkeletonRows count={4} />;
-  if (list.length === 0) {
-    return <EmptyState icon={<IconBell size={40} strokeWidth={1.5} />} text="暂时没有新消息" />;
+  const visible = kinds ? list.filter((item) => kinds.includes(item.kind)) : list;
+  if (visible.length === 0) {
+    return <EmptyState icon={<IconBell size={40} strokeWidth={1.5} />} text={kinds ? "暂时没有这类通知" : "暂时没有新消息"} />;
   }
 
   return (
     <div className="lm-panel">
-      {list.map((n, i) => {
+      {visible.map((n, i) => {
         const meta = KIND_META[n.kind] ?? KIND_META.system;
         const inner = (
           <div className="lm-list-item" style={{ alignItems: "flex-start" }}>

@@ -7,10 +7,9 @@ export const metadata = { title: "工具箱" };
 export default function ToolsPage() {
   return (
     <>
-      <TopBar />
-      <div className="lm-page lm-browse">
-        <h1 className="lm-title">模型工具</h1>
-        <Link href="/build" className="lm-list-item">
+      <TopBar title="工具箱" />
+      <div className="lm-page lm-task lm-browse">
+        <Link href="/build" className="lm-list-item lm-tools-card">
           <span className="lm-list-item__icon" aria-hidden><IconBuild size={22} /></span>
           <span className="lm-list-item__main lm-col">
             <strong>预拼装</strong>

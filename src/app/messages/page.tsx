@@ -20,16 +20,16 @@ export default function MessagesPage() {
   return (
     <>
       <TopBar title="消息" showBack />
-      <div className="lm-page lm-task lm-col lm-col--loose">
+      <div className="lm-page lm-task lm-col lm-v3-messages">
         <MessageNavigation current="messages" />
-        {featureFlags.privateMessages ? (
-          <MessagesLoader />
-        ) : (
-          <EmptyState
-            icon={<IconMail size={40} strokeWidth={1.5} />}
-            text="私信功能暂未开放"
-          />
-        )}
+        <section aria-labelledby="direct-messages-title">
+          <h1 id="direct-messages-title" className="lm-v3-messages__title">私信</h1>
+          {featureFlags.privateMessages ? (
+            <MessagesLoader />
+          ) : (
+            <EmptyState icon={<IconMail size={40} strokeWidth={1.5} />} text="私信功能暂未开放" />
+          )}
+        </section>
       </div>
     </>
   );

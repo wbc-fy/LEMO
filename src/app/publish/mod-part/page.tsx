@@ -30,6 +30,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
+import { IconChevronRight, IconClose, IconPackage, IconPlus } from "@/components/ui/Icons";
 import { DisplayModeField } from "@/features/modparts/displayBodies";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
@@ -103,6 +104,7 @@ export default function ModPartUploadPage() {
   const draftRecordId = useRef("");
   const submitting = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const urls = photos.map((photo) => URL.createObjectURL(photo));
     setPhotoUrls(urls);
@@ -288,7 +290,7 @@ export default function ModPartUploadPage() {
   if (!featureFlags.modPartsIndex || !featureFlags.modPartsUpload) {
     return (
       <div className="lm-page lm-col">
-        <TopBar title="上传改件" showBack />
+        <TopBar title="发布作品" showBack centerTitle />
         <EmptyState text="上传通道当前没有开放。改件索引照常可看，新投稿暂停。" />
       </div>
     );
@@ -296,7 +298,7 @@ export default function ModPartUploadPage() {
   if (loggedIn === null || editLoading) {
     return (
       <div className="lm-page lm-col">
-        <TopBar title="上传改件" showBack />
+        <TopBar title="发布作品" showBack centerTitle />
         <p className="lm-meta">正在读取…</p>
       </div>
     );
@@ -305,7 +307,7 @@ export default function ModPartUploadPage() {
   if (editIssue) {
     return (
       <>
-        <TopBar title="续编改件" showBack backHref="/me/parts" />
+        <TopBar title="续编改件" showBack centerTitle backHref="/me/parts" />
         <div className="lm-page lm-task">
           <EmptyState text={editIssue} action={<Link href="/me/parts" className="lm-btn lm-btn--secondary">返回作品管理</Link>} />
         </div>
@@ -315,7 +317,7 @@ export default function ModPartUploadPage() {
   if (!loggedIn) {
     return (
       <div className="lm-page lm-col">
-        <TopBar title="上传改件" showBack />
+        <TopBar title="发布作品" showBack centerTitle />
         <EmptyState
           text="登录后才能上传改件。"
           action={<Button size="sm" variant="primary" onClick={() => router.push("/login")}>去登录</Button>}
@@ -324,153 +326,241 @@ export default function ModPartUploadPage() {
     );
   }
 
-  let submitLabel = glb ? "保存草稿并摆位" : "发布图文作品";
+  let submitLabel = glb ? "保存草稿并摆位" : "发布作品";
   if (editId) submitLabel = "保存续编";
   else if (draftId) submitLabel = glb ? (photos.length ? "补传效果图" : "继续摆位") : "重试发布";
   else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试提交";
-  /* 封面=效果图首张（已存优先，与新图上传顺序一致）；无图不给取景器 */
+  /* 封面取效果图首张，已存图排在新图前，与上传顺序一致。 */
   const coverSrc = kept[0]?.url || photoUrls[0];
+  const photoCount = kept.length + photos.length;
+  const photosRequired = !editId && !hasModel;
+  const photoLocked = Boolean(busy) || photosSaved;
+  const fieldsLocked = Boolean(busy) || (Boolean(draftId) && !editId);
+  const addPhotos = (files: File[]) => {
+    if (!files.length || photoLocked) return;
+    if (files.some((file) => !uploadConfig.mimeTypes.includes(file.type) || file.size > uploadConfig.maxBytes)) {
+      toast("请选择支持的图片格式，每张最多 5MB", "error");
+      return;
+    }
+    const room = MAX_EFFECT_PHOTOS - photoCount;
+    if (room <= 0) return;
+    if (files.length > room) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${room} 张`, "info");
+    setPhotos((previous) => [...previous, ...files].slice(0, MAX_EFFECT_PHOTOS - kept.length));
+  };
+
   return (
     <>
-      <TopBar title={editId ? "续编改件" : "发布作品"} showBack backHref="/me/parts" />
-      <div className="lm-page lm-col lm-col--loose lm-task">
-
-      <section className="lm-panel">
-        <div className="lm-form-group lm-col">
-        <span className="lm-field__label">作品图片（最多 {MAX_EFFECT_PHOTOS} 张）</span>
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          aria-label="选择实装效果图"
-          disabled={Boolean(busy) || photosSaved}
-          className="lm-input"
-          onChange={(e) => {
-            const fs = Array.from(e.target.files ?? []);
-            if (!fs.length) return;
-            if (fs.some((f) => !uploadConfig.mimeTypes.includes(f.type) || f.size > uploadConfig.maxBytes)) {
-              e.target.value = "";
-              return toast("请选择支持的图片格式，每张最多 5MB", "error");
-            }
-            const room = MAX_EFFECT_PHOTOS - kept.length;
-            if (room <= 0) {
-              e.target.value = "";
-              return toast(`已有 ${kept.length} 张，先移除再添加`, "info");
-            }
-            if (fs.length > room) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${room} 张`, "info");
-            setPhotos(fs.slice(0, room));
-            if (!kept.length) setCoverFocus(undefined);
-            e.target.value = "";
-          }}
-        />
-        {kept.length > 0 && <ul className="lm-upload-photos">{kept.map((k) => (
-          <li key={k.filename}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={k.url} alt={k.filename} />
-            <button type="button" className="lm-chip" disabled={!!busy} aria-label={`移除 ${k.filename}`} onClick={() => { setKept((ks) => ks.filter((x) => x.filename !== k.filename)); setRemoved((rs) => [...rs, k.filename]); }}>移除</button>
-          </li>
-        ))}</ul>}
-        {photos.length > 0 && <ul className="lm-upload-photos">{photos.map((photo, i) => (
-          <li key={`${i}-${photo.name}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {photoUrls[i] && <img src={photoUrls[i]} alt={photo.name} />}
-            <button type="button" className="lm-chip" disabled={Boolean(busy) || photosSaved} aria-label={`移除 ${photo.name}`} onClick={() => {
-              setPhotos((files) => files.filter((_, index) => i !== index));
-              if (i === 0 && !kept.length) setCoverFocus(undefined);
-            }}>移除</button>
-          </li>
-        ))}</ul>}
-        <p className="lm-meta">
-          {kept.length + photos.length ? `已选 ${kept.length + photos.length} 张（含已存 ${kept.length} 张）` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
-        </p>
-        {coverSrc && !busy && !photosSaved ? <CoverFocusPicker src={coverSrc} focus={coverFocus} onChange={setCoverFocus} /> : null}
-        </div>
-        <div className="lm-panel__divider" />
-        <fieldset className="lm-upload-fields" disabled={Boolean(busy) || (Boolean(draftId) && !editId)}>
-          <div className="lm-form-group lm-col">
-            <label className="lm-field__label" htmlFor="mod-title">作品名称</label>
-            <input id="mod-title" className="lm-input" placeholder="必填" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
-            <label className="lm-field__label" htmlFor="mod-intro">设计介绍</label>
-            <textarea id="mod-intro" className="lm-textarea" placeholder="选填" value={intro}
-              maxLength={500} onChange={(e) => setIntro(e.target.value)} />
-            <span className="lm-field__label">分类</span>
-            <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="改件分类" />
-            <label className="lm-field__label" htmlFor="mod-fit">适配机体</label>
-            <input id="mod-fit" className="lm-input" placeholder="多个机体可用顿号分隔" value={fitText}
-              maxLength={120} onChange={(e) => setFitText(e.target.value)} />
-            {editId && kitOptions.length > 0 ? (
-              <>
-                <span className="lm-field__label">关联已收录机体</span>
-                <div className="lm-browse__categories">
-                  {kitOptions.map((kit) => (
-                    <button key={kit.id} type="button"
-                      className={cn("lm-chip", kitSel.includes(kit.id) && "lm-chip--active")}
-                      aria-pressed={kitSel.includes(kit.id)}
-                      onClick={() => setKitSel((previous) => previous.includes(kit.id)
-                        ? previous.filter((id) => id !== kit.id) : [...previous, kit.id])}
-                    >{kit.name}</button>
-                  ))}
-                </div>
-              </>
-            ) : null}
+      <TopBar title={editId ? "续编改件" : "发布作品"} showBack centerTitle backHref="/me/parts" />
+      <form
+        className="lm-page lm-task lm-v3-publish lm-v3-publish--parts"
+        onSubmit={(event) => { event.preventDefault(); void submit(); }}
+      >
+        <section className="lm-v3-publish__media" aria-labelledby="mod-photos-title">
+          <div className="lm-v3-publish__group-heading">
+            <h2 id="mod-photos-title" className="lm-v3-publish__label">
+              作品图片 {photosRequired ? <span aria-hidden>*</span> : null}
+            </h2>
+            <span className="lm-meta">{photoCount}/{MAX_EFFECT_PHOTOS}</span>
           </div>
-          <div className="lm-panel__divider" />
-          {(!editId || editHasModel) ? (
-            <details className="lm-form-group lm-model-fields">
-              <summary className="lm-field__label">{editHasModel ? "模型展示与授权" : "添加 3D 模型（选填）"}</summary>
-              <div className="lm-col">
-                {!editId ? (
-                  <>
-                    <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl" hidden ref={fileInput}
-                      onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+          <input
+            ref={photoInput}
+            type="file"
+            accept={uploadConfig.mimeTypes.join(",")}
+            multiple
+            hidden
+            disabled={photoLocked}
+            onChange={(event) => {
+              addPhotos(Array.from(event.currentTarget.files ?? []));
+              event.currentTarget.value = "";
+            }}
+          />
+          {(photoCount > 0 || !photoLocked) ? (
+            <ul className="lm-v3-publish__photos">
+              {kept.map((photo, index) => (
+                <li className="lm-v3-publish__photo" key={photo.filename}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt={`已保存的作品图片 ${index + 1}`} />
+                  <button
+                    type="button"
+                    className="lm-v3-publish__remove"
+                    disabled={photoLocked}
+                    aria-label={`移除第 ${index + 1} 张图片`}
+                    onClick={() => {
+                      setKept((previous) => previous.filter((item) => item.filename !== photo.filename));
+                      setRemoved((previous) => [...previous, photo.filename]);
+                      if (index === 0) setCoverFocus(undefined);
+                    }}
+                  >
+                    <span><IconClose size={14} aria-hidden /></span>
+                  </button>
+                </li>
+              ))}
+              {photos.map((photo, index) => (
+                <li className="lm-v3-publish__photo" key={`${index}-${photo.name}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {photoUrls[index] && <img src={photoUrls[index]} alt={photo.name} />}
+                  <button
+                    type="button"
+                    className="lm-v3-publish__remove"
+                    disabled={photoLocked}
+                    aria-label={`移除第 ${kept.length + index + 1} 张图片`}
+                    onClick={() => {
+                      setPhotos((previous) => previous.filter((_, position) => index !== position));
+                      if (index === 0 && !kept.length) setCoverFocus(undefined);
+                    }}
+                  >
+                    <span><IconClose size={14} aria-hidden /></span>
+                  </button>
+                </li>
+              ))}
+              {photoCount < MAX_EFFECT_PHOTOS && !photoLocked ? (
+                <li>
+                  <button
+                    type="button"
+                    className="lm-v3-publish__add"
+                    aria-describedby="mod-photos-help"
+                    onClick={() => photoInput.current?.click()}
+                  >
+                    <IconPlus size={24} aria-hidden />
+                    添加图片
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+          <p className="lm-meta" id="mod-photos-help">
+            {photosRequired ? "图文作品至少需要 1 张图片。" : ""}请上传自己的实装照片，单张最多 5MB。
+          </p>
+          {coverSrc && !photoLocked ? <CoverFocusPicker src={coverSrc} focus={coverFocus} onChange={setCoverFocus} /> : null}
+        </section>
+
+        <fieldset className="lm-v3-publish__fields" disabled={fieldsLocked}>
+          <div className="lm-field">
+            <label className="lm-v3-publish__label" htmlFor="mod-title">作品名称 <span aria-hidden>*</span></label>
+            <input id="mod-title" className="lm-input" placeholder="填写作品名称" value={title} required maxLength={80}
+              onChange={(event) => setTitle(event.currentTarget.value)} />
+          </div>
+          <div className="lm-field">
+            <label className="lm-v3-publish__label" htmlFor="mod-intro">设计介绍</label>
+            <textarea id="mod-intro" className="lm-textarea" placeholder="介绍设计和实装效果（选填）" value={intro}
+              maxLength={500} onChange={(event) => setIntro(event.currentTarget.value)} />
+          </div>
+          <div className="lm-v3-publish__rows">
+            <label className="lm-v3-publish__row lm-v3-publish__category" htmlFor="mod-category">
+              <span className="lm-v3-publish__label" id="mod-category-label">改件分类</span>
+              <span className="lm-v3-publish__selection">
+                {category || "请选择"}
+                <IconChevronRight size={16} aria-hidden />
+              </span>
+              <select
+                id="mod-category"
+                value={category}
+                aria-labelledby="mod-category-label"
+                onChange={(event) => setCategory(event.currentTarget.value)}
+              >
+                {category && !CATEGORY_ITEMS.some((item) => item.key === category) ? <option value={category}>{category}</option> : null}
+                {CATEGORY_ITEMS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+              </select>
+            </label>
+            {(!editId || editHasModel) ? (
+              <details className="lm-v3-publish__details">
+                <summary className="lm-v3-publish__row">
+                  <IconPackage size={26} aria-hidden />
+                  <span className="lm-v3-publish__row-copy">
+                    <span className="lm-v3-publish__label">{editHasModel ? "模型展示与授权" : "添加 3D 模型文件"}</span>
+                    {!editId ? <span className="lm-meta">{glb?.name ?? "选填 · GLB / STL"}</span> : null}
+                  </span>
+                  <IconPlus size={19} className="lm-v3-publish__expand" aria-hidden />
+                </summary>
+                <div className="lm-v3-publish__details-body">
+                  {!editId ? (
+                    <>
+                      <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl" hidden ref={fileInput}
+                        onChange={(event) => {
+                          pickGlb(event.currentTarget.files?.[0] ?? null);
+                          event.currentTarget.value = "";
+                        }} />
+                      <div className="lm-browse__categories">
+                        <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>
+                          {glb ? "更换文件" : "选择模型文件"}
+                        </Button>
+                        {glb ? <Button type="button" variant="secondary" onClick={() => { setGlb(null); uploadedKey.current = ""; }}>
+                          移除文件
+                        </Button> : null}
+                      </div>
+                      <p className="lm-meta">支持 GLB、STL 单文件，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。</p>
+                    </>
+                  ) : null}
+                  {hasModel ? (
+                    <>
+                      <p className="lm-muted">请确认你拥有模型文件的上传权。在线共享后的模型有被他人获取和加工的风险，平台可按规则处置盗用内容。</p>
+                      <div className="lm-field">
+                        <span className="lm-v3-publish__label">文件授权</span>
+                        <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(key) => setLicense(key as ModPartLicense)} ariaLabel="授权方式" />
+                        <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
+                      </div>
+                      <div className="lm-field">
+                        <span className="lm-v3-publish__label">展示方式</span>
+                        <DisplayModeField value={displayBody} onChange={setDisplayBody} />
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+            <details className="lm-v3-publish__details">
+              <summary className="lm-v3-publish__row">
+                <span className="lm-v3-publish__label">适配机体</span>
+                <span className="lm-v3-publish__selection">
+                  {fitText ? <span className="lm-ellipsis-1">{fitText}</span> : "选填"}
+                  <IconChevronRight size={16} className="lm-v3-publish__chevron" aria-hidden />
+                </span>
+              </summary>
+              <div className="lm-v3-publish__details-body">
+                <input id="mod-fit" className="lm-input" aria-label="适配机体" placeholder="多个机体可用顿号分隔"
+                  value={fitText} maxLength={120} onChange={(event) => setFitText(event.currentTarget.value)} />
+                {editId && kitOptions.length > 0 ? (
+                  <div className="lm-field">
+                    <span className="lm-v3-publish__label">关联已收录机体</span>
                     <div className="lm-browse__categories">
-                      <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>
-                        {glb ? "更换文件" : "选择模型文件"}
-                      </Button>
-                      {glb ? <Button type="button" variant="secondary" onClick={() => { setGlb(null); uploadedKey.current = ""; }}>
-                        移除文件
-                      </Button> : null}
+                      {kitOptions.map((kit) => (
+                        <button key={kit.id} type="button"
+                          className={cn("lm-chip", kitSel.includes(kit.id) && "lm-chip--active")}
+                          aria-pressed={kitSel.includes(kit.id)}
+                          onClick={() => setKitSel((previous) => previous.includes(kit.id)
+                            ? previous.filter((id) => id !== kit.id) : [...previous, kit.id])}
+                        >{kit.name}</button>
+                      ))}
                     </div>
-                    <p className="lm-meta">{glb ? glb.name : `支持 GLB、STL 单文件，最大 ${Math.round(modGlbConfig.maxBytes / MB)}MB。`}</p>
-                  </>
-                ) : null}
-                {hasModel ? (
-                  <>
-                    <p className="lm-muted">请确认你拥有模型文件的上传权。在线共享后的模型有被他人获取和加工的风险，平台可按规则处置盗用内容。</p>
-                    <span className="lm-field__label">文件授权</span>
-                    <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(key) => setLicense(key as ModPartLicense)} ariaLabel="授权方式" />
-                    <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
-                    <span className="lm-field__label">展示方式</span>
-                    <DisplayModeField value={displayBody} onChange={setDisplayBody} />
-                  </>
+                  </div>
                 ) : null}
               </div>
             </details>
-          ) : null}
-          <div className="lm-form-group">
-            <label className="lm-upload-confirm">
-              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-              <span>{hasModel ? "我拥有图片、内容和模型文件的发布权，并知悉模型共享的风险。" : "我拥有图片与内容的发布权。"}</span>
-            </label>
           </div>
+          <label className="lm-upload-confirm lm-v3-publish__confirm">
+            <input type="checkbox" checked={confirmed} required onChange={(event) => setConfirmed(event.currentTarget.checked)} />
+            <span>{hasModel ? "我拥有图片、内容和模型文件的发布权，并知悉模型共享的风险。" : "我拥有图片与内容的发布权。"}</span>
+          </label>
         </fieldset>
-      </section>
 
-      {/* 主提交放表单尾部的拇指热区：TopBar 小按钮在移动端既不显眼也不够手（2026-11-13 王睿「双端没看见上传按钮」） */}
-      {failure && <div className="lm-panel lm-form-group" role="alert">
-        <p>{failure.message}</p>
-        <details><summary>查看错误详情</summary><p className="lm-meta">{failure.detail}</p></details>
-        {draftId ? <div className="lm-browse__categories">
-          <a href={`/publish/mod-part?draftId=${encodeURIComponent(draftId)}`} className="lm-chip">重新打开已保存的草稿</a>
-          <Link href="/me/parts" className="lm-chip">作品管理</Link>
-        </div> : null}
-      </div>}
-      <Button type="button" variant="primary" block loading={!!busy} disabled={!canSubmit} onClick={submit}>
-        {busy || submitLabel}
-      </Button>
-      <span role="status" className="lm-sr-only">{busy}</span>
-      {hasModel && !editId ? <p className="lm-meta">模型会先保存为草稿，可在摆位后发布。</p> : null}
-      </div>
+        <div className="lm-v3-publish__actions">
+          {failure ? (
+            <div className="lm-panel lm-form-group" role="alert">
+              <p>{failure.message}</p>
+              <details><summary>查看错误详情</summary><p className="lm-meta">{failure.detail}</p></details>
+              {draftId ? <div className="lm-browse__categories">
+                <a href={`/publish/mod-part?draftId=${encodeURIComponent(draftId)}`} className="lm-chip">重新打开已保存的草稿</a>
+                <Link href="/me/parts" className="lm-chip">作品管理</Link>
+              </div> : null}
+            </div>
+          ) : null}
+          <Button type="submit" variant="primary" className="lm-v3-publish__submit" block loading={Boolean(busy)} disabled={!canSubmit}>
+            {busy || submitLabel}
+          </Button>
+          <span role="status" className="lm-sr-only">{busy}</span>
+          {hasModel && !editId ? <p className="lm-meta">模型会先保存为草稿，可在摆位后发布。</p> : null}
+        </div>
+      </form>
     </>
   );
 }

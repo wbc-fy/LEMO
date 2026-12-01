@@ -365,11 +365,11 @@ export default function LoginPage() {
 
   return (
     <>
-      <TopBar title="登录 / 注册" showBack backHref="/" />
-      <div className="lm-page" style={{ maxWidth: 420 }}>
-        <section className="lm-panel lm-col" style={{ gap: 18, padding: 24 }}>
-          <div className="lm-col" style={{ gap: 4 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 700 }}>
+      <TopBar title={mode === "login" ? "登录" : "注册"} showBack backHref="/" centerTitle />
+      <div className="lm-page lm-signin">
+        <section className="lm-panel lm-col lm-signin__panel">
+          <div className="lm-col">
+            <h1 className="lm-title">
               {mode === "login" ? "欢迎回来" : "加入乐模"}
             </h1>
             <p className="lm-meta">
@@ -389,7 +389,7 @@ export default function LoginPage() {
           )}
         </section>
         {local ? (
-          <p className="lm-meta" style={{ textAlign: "center" }}>
+          <p className="lm-meta lm-signin__hint">
             演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}
           </p>
         ) : null}

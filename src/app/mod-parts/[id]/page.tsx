@@ -8,6 +8,8 @@ import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import ModPartViewer from "@/features/modparts/ModPartViewer";
+import ShareWorkButton from "@/features/modparts/ShareWorkButton";
+import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { getModPartPublic, getKits, listShopsByOwner } from "@/lib/api/modparts";
@@ -39,20 +41,28 @@ export default async function ModPartDetailPage({ params }: Props) {
     .map((tag) => tag.trim()).filter(Boolean).slice(0, 6);
   const hasModel = Boolean(part.glbKey);
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
+  const author = (
+    <span className="lm-work-bar__author">
+      <AvatarLink handle={part.authorHandle} name={part.authorName} cover={part.authorAvatar} size={40} artSize={18} />
+      <span className="lm-work-bar__identity">
+        <span className="lm-row">
+          {part.authorHandle ? <Link href={`/u/${encodeURIComponent(part.authorHandle)}`} className="lm-ellipsis-1">
+            {part.authorName || part.authorHandle}
+          </Link> : <span className="lm-ellipsis-1">{part.authorName || "设计师"}</span>}
+          {part.authorOfficial ? <VerifyBadge /> : null}
+        </span>
+        {part.authorHandle ? <span className="lm-meta lm-ellipsis-1">@{part.authorHandle}</span> : null}
+      </span>
+    </span>
+  );
 
   return (
     <>
-      <TopBar title="改件详情" showBack backHref="/mod-parts" />
+      <TopBar title={author} showBack backHref="/mod-parts" className="lm-work-bar">
+        {part.authorHandle ? <FollowButton profileUserId={part.authorId} compact /> : null}
+        <ShareWorkButton title={part.title} />
+      </TopBar>
       <article className="lm-page lm-work">
-        <header className="lm-row lm-moddetail__author">
-          <AvatarLink handle={part.authorHandle} name={part.authorName} cover={part.authorAvatar} size={44} artSize={20} />
-          <span className="lm-moddetail__author-name">
-            {part.authorHandle ? <Link href={`/u/${encodeURIComponent(part.authorHandle)}`} className="lm-ellipsis-1">
-              {part.authorName || part.authorHandle}
-            </Link> : part.authorName || "设计师"}
-            {part.authorOfficial ? <VerifyBadge /> : null}
-          </span>
-        </header>
         <section className="lm-work__gallery" aria-label="作品图片">
           <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
           {!part.effectPhotos.length ? <p className="lm-meta">设计师尚未添加效果图</p> : null}
@@ -70,8 +80,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {hasModel || shops.length || instances.length ? (
           <div className="lm-work__extras lm-col lm-col--loose">
             {hasModel ? (
-              <section className="lm-work__section">
-                <h2 className="lm-section-title">3D 体验</h2>
+              <section className="lm-work__section" aria-label="在线 3D 体验">
                 <ModPartViewer key={part.id} partId={part.id} placement={part.placement} body={part.displayBody} poster={part.effectPhotos[0]?.url} />
                 {awaitingDisplayFile ? (
                   <p className="lm-muted">展示档暂不可下载。</p>
@@ -82,7 +91,7 @@ export default async function ModPartDetailPage({ params }: Props) {
               </section>
             ) : null}
             {shops.length ? (
-              <section className="lm-work__section">
+              <section id="design-shops" className="lm-work__section">
                 <h2 className="lm-section-title">设计师店铺</h2>
                 <ModPartShops partId={part.id} shops={shops} />
               </section>

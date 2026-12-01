@@ -5,17 +5,19 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Button from "./Button";
 import SearchInput from "./SearchInput";
+import BackButton from "./BackButton";
 
 const HISTORY_KEY = "lemo.search-history.v1";
 
 export default function BrowseSearch({
-  action, query, placeholder, filters, history = false,
+  action, query, placeholder, filters, history = false, inlineBack = false,
 }: {
   action: string;
   query: string;
   placeholder: string;
   filters?: Record<string, string>;
   history?: boolean;
+  inlineBack?: boolean;
 }) {
   const router = useRouter();
   const [value, setValue] = useState(query);
@@ -44,10 +46,11 @@ export default function BrowseSearch({
 
   return (
     <>
-      <form className="lm-browse__search" role="search" onSubmit={(event) => {
+      <form className={`lm-browse__search${inlineBack ? " lm-browse__search--full" : ""}`} role="search" onSubmit={(event) => {
         event.preventDefault();
         router.push(href(value.trim()));
       }}>
+        {inlineBack ? <BackButton compact /> : null}
         <SearchInput
           value={value}
           onChange={setValue}
@@ -55,7 +58,7 @@ export default function BrowseSearch({
           onClear={() => { if (query) router.push(href("")); }}
           maxLength={80}
         />
-        <Button type="submit" variant="secondary">搜索</Button>
+        <button type="submit" className="lm-browse__submit">搜索</button>
       </form>
       {history && !query && recent.length > 0 ? (
         <section className="lm-col">

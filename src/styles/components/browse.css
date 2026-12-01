@@ -2,6 +2,7 @@
 .lm-browse,
 .lm-browse__section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--lemo-space-4);
 }
 

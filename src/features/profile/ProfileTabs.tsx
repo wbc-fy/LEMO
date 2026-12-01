@@ -26,20 +26,21 @@ interface ProfileTabsProps {
 }
 
 export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsProps) {
-  const [tab, setTab] = useState<string>(() => parts?.length ? "parts" : "notes");
   const hasParts = (parts?.length ?? 0) > 0 || (shops?.length ?? 0) > 0;
+  const [tab, setTab] = useState<string>(() => hasParts ? "parts" : "notes");
 
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
+    <div className="lm-col lm-v3-profile__panels">
       {/* M3：面板迁入 Tabs（Radix Content 承担 tabpanel 语义与 id 接线；
           forceMount 常驻挂载，滚动位置互不干扰） */}
       <Tabs
+        className="lm-v3-profile-tabs"
         tabs={[
           ...(hasParts ? [{ key: "parts", label: "设计作品" }] : []),
           { key: "notes", label: `笔记 ${notes?.length ?? 0}` },
           { key: "likes", label: `喜欢 ${likes?.length ?? 0}` },
         ]}
-        activeKey={tab}
+        activeKey={tab === "parts" && !hasParts ? "notes" : tab}
         onChange={setTab}
         panels={{
           /* 面板一：TA 的笔记 */
@@ -74,7 +75,7 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
           ...(hasParts
             ? {
                 parts: (
-                  <div className="lm-col" style={{ gap: 12 }}>
+                  <div className="lm-col lm-v3-profile__panels">
                     {(shops?.length ?? 0) > 0 ? (
                       <div className="lm-panel">
                         {shops!.map((s, i) => (
@@ -97,11 +98,11 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
                     {(parts?.length ?? 0) === 0 ? (
                       <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="TA 还没有收录进索引的改件" />
                     ) : (
-                      <WaterfallFeed>
+                      <div className="lm-v3-profile__works">
                         {parts!.map((p) => (
                           <ModPartCard key={p.id} part={p} />
                         ))}
-                      </WaterfallFeed>
+                      </div>
                     )}
                   </div>
                 ),

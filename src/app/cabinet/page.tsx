@@ -21,7 +21,7 @@ export default function CabinetPage() {
           <IconUser size={22} />
         </Link>
       </TopBar>
-      <div className="lm-page">
+      <div className="lm-page lm-v3-cabinet-page">
         <CabinetLoader />
       </div>
     </>

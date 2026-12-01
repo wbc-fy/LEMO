@@ -6,18 +6,28 @@
  * 带 postId 的消息点击跳转笔记详情。
  */
 import TopBar from "@/components/ui/TopBar";
-import MessageNavigation from "@/features/messages/MessageNavigation";
+import MessageNavigation, { notificationGroups } from "@/features/messages/MessageNavigation";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
 
 export const metadata = { title: "消息" };
 
-export default function NotificationsPage() {
+export default async function NotificationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ group?: string | string[] }>;
+}) {
+  const { group } = await searchParams;
+  const activeGroup = notificationGroups.find(({ id }) => id === group);
+
   return (
     <>
       <TopBar title="消息" showBack />
-      <div className="lm-page lm-task lm-col lm-col--loose">
-        <MessageNavigation current="notifications" />
-        <NotificationsLoader />
+      <div className="lm-page lm-task lm-col lm-v3-messages">
+        <MessageNavigation current="notifications" group={activeGroup?.id} />
+        <section aria-labelledby="notification-list-title">
+          <h1 id="notification-list-title" className="lm-v3-messages__title">{activeGroup?.label ?? "全部通知"}</h1>
+          <NotificationsLoader kinds={activeGroup?.kinds} />
+        </section>
       </div>
     </>
   );

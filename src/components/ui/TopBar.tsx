@@ -26,9 +26,10 @@ interface TopBarProps {
   backHref?: string;
   children?: ReactNode;
   className?: string;
+  centerTitle?: boolean;
 }
 
-export default function TopBar({ title, showBack = false, backHref, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, children, className, centerTitle = false }: TopBarProps) {
   const router = useRouter();
   const task = isFullscreenRoute(usePathname() ?? "/");
   const onBack = () => {
@@ -39,7 +40,7 @@ export default function TopBar({ title, showBack = false, backHref, children, cl
     router.push(backHref ?? "/");
   };
   return (
-    <header className={cn("lm-topbar", task && "lm-topbar--task", className)}>
+    <header className={cn("lm-topbar", task && "lm-topbar--task", centerTitle && "lm-topbar--center-title", className)}>
       {/* 三区对称（11-16 王睿令参考 B 站）：左=返回/标识+主导航，中=搜索绝对居中，
           右=页面操作+投稿/头像；桌面 grid 1fr|居中|1fr，移动回落 flex */}
       <div className="lm-topbar__inner">
@@ -48,9 +49,8 @@ export default function TopBar({ title, showBack = false, backHref, children, cl
             <button
               type="button"
               onClick={onBack}
-              className="lm-icon-btn"
+              className="lm-icon-btn lm-topbar__back"
               aria-label="返回上一页"
-              style={{ display: "inline-flex", alignItems: "center" }}
             >
               <IconChevronLeft size={22} strokeWidth={2} />
             </button>
@@ -59,7 +59,7 @@ export default function TopBar({ title, showBack = false, backHref, children, cl
             <div className="lm-topbar__title">{title}</div>
           ) : (
             <Link href="/" className="lm-topbar__logo" aria-label={`${siteConfig.name} ${siteConfig.en} 首页`}>
-              {siteConfig.en} <span style={{ fontSize: 13, color: "var(--lemo-text-secondary)", fontWeight: 500 }}>{siteConfig.name}</span>
+              {siteConfig.en} <span>{siteConfig.name}</span>
             </Link>
           )}
           {/* 桌面端顶导航（≥960px 显示；移动端由 CSS 隐藏，走底部导航） */}

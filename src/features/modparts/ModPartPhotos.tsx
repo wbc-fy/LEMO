@@ -23,23 +23,26 @@ export default function ModPartPhotos({ photos, cover }: { photos: ModelPhoto[];
   const main = photos[safeIdx];
   const mainCover: CoverStyle = { ...cover, url: main.urlLg || main.urlFull || main.url };
   return (
-    <div className="lm-gallery">
+    <div className="lm-gallery lm-work-gallery">
       {/* 11-16 王睿令：展示全貌（contain 不裁，帖子 PostGallery 同语义）+ 当帧 eager；
           16:9 横排比例与右栏模型预览等高（.lm-moddetail__media 双栏同宽同比例） */}
-      <Cover cover={mainCover} ratio="16-9" rounded fit="contain" eager onClick={() => setOpen(true)} />
+      <button type="button" className="lm-work-gallery__hero" aria-label="查看原图" onClick={() => setOpen(true)}>
+        <Cover cover={mainCover} ratio="16-9" fit="contain" eager />
+        {photos.length > 1 ? <span className="lm-work-gallery__count">{safeIdx + 1} / {photos.length}</span> : null}
+      </button>
       {photos.length > 1 ? (
-        <div className="lm-gallery__thumbs" role="tablist" aria-label="改件效果图切换">
+        <div className="lm-gallery__thumbs lm-work-gallery__thumbs" role="group" aria-label="改件效果图切换">
           {photos.map((p, i) => (
             <button
               key={p.filename}
               type="button"
-              role="tab"
-              aria-selected={i === safeIdx}
+              aria-pressed={i === safeIdx}
               aria-label={`查看第 ${i + 1} 张效果图`}
               className={cn("lm-gallery__thumb", i === safeIdx && "lm-gallery__thumb--active")}
               onClick={() => setIdx(i)}
             >
               <Cover cover={{ gradient: cover.gradient, url: p.url }} height={54} rounded />
+              <span className="lm-work-gallery__dot" aria-hidden />
             </button>
           ))}
         </div>

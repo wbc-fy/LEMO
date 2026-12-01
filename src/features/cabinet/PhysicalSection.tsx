@@ -23,6 +23,7 @@ import type {
   CabinetStatus,
   OwnedModel,
 } from "@/lib/types";
+import { formatCount } from "@/lib/utils";
 
 /** 布局切换按钮的图标映射（SVG 线性图标，替代文本符号） */
 const LAYOUT_ICONS: Record<string, typeof IconGrid> = {
@@ -32,8 +33,7 @@ const LAYOUT_ICONS: Record<string, typeof IconGrid> = {
 
 interface PhysicalSectionProps {
   filteredModels: OwnedModel[];
-  /** 未筛选前的藏品总数（区分"空展柜"与"该状态无藏品"两种空态文案） */
-  modelsCount: number;
+  models: OwnedModel[];
   mode: "own" | "public";
   statusFilter: CabinetStatus | "all";
   onStatusFilter: (key: CabinetStatus | "all") => void;
@@ -53,7 +53,7 @@ interface PhysicalSectionProps {
 
 export default function PhysicalSection({
   filteredModels,
-  modelsCount,
+  models,
   mode,
   statusFilter,
   onStatusFilter,
@@ -83,18 +83,26 @@ export default function PhysicalSection({
   const nextLayout = cabinetLayouts[(layoutIdx + 1) % cabinetLayouts.length];
   const LayoutIcon = LAYOUT_ICONS[layoutMeta.icon] ?? IconGrid;
   const dirText = sortDir === "asc" ? "升序" : "降序";
+  const statusCounts = new Map<CabinetStatus, number>();
+  for (const model of models) {
+    statusCounts.set(model.status, (statusCounts.get(model.status) ?? 0) + 1);
+  }
+  const modelsCount = models.length;
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
-      <div className="lm-row--between lm-chip-toolbar">
+    <div className="lm-col lm-v3-cabinet__physical">
+      <div className="lm-row--between lm-chip-toolbar lm-v3-cabinet__toolbar">
         <ChipRow
-          items={cabinetStatusFilters.map((f) => ({ key: f.key, label: f.label }))}
+          items={cabinetStatusFilters.map(({ key, label }) => ({
+            key,
+            label: `${label} ${formatCount(key === "all" ? modelsCount : statusCounts.get(key) ?? 0)}`,
+          }))}
           activeKey={statusFilter}
           onChange={(k) => onStatusFilter(k as CabinetStatus | "all")}
           ariaLabel="藏品状态筛选"
         />
         {/* 工具组（一行装完）：搜索开关 + 排序单 chip 四态循环 + 布局单 chip 两态互切。
             原先排序 2 枚 + 布局 2 枚摊成两行，窄屏还会把上面的筛选行挤扁 */}
-        <div className="lm-row" style={{ gap: 6, flex: "none" }} role="group" aria-label="搜索与视图">
+        <div className="lm-row lm-v3-cabinet__tools" role="group" aria-label="搜索与视图">
           <button
             type="button"
             className="lm-icon-btn"
@@ -115,11 +123,10 @@ export default function PhysicalSection({
           </button>
           <button
             type="button"
-            className="lm-chip"
+            className="lm-chip lm-v3-cabinet__layout"
             onClick={() => onChangeLayout(nextLayout.key)}
             title={`当前布局：${layoutMeta.label}，点击切换到${nextLayout.label}`}
             aria-label={`布局：${layoutMeta.label}，点击切换到${nextLayout.label}`}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
           >
             <LayoutIcon size={15} /> {layoutMeta.label}
           </button>
@@ -155,7 +162,7 @@ export default function PhysicalSection({
         />
       ) : (
         /* ---- 藏品网格：两布局共用 gridClass，紧凑模式卡片降密度 ---- */
-        <div className={gridClass}>
+        <div className={`${gridClass} lm-v3-cabinet__models`}>
           {filteredModels.map((m) => (
             <OwnedModelCard
               key={m.id}
