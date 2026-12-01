@@ -248,6 +248,7 @@ export default function MascotPet() {
     router.push("/agent");
   };
 
+  /** 收起桌宠（气泡内「收起」按钮）：出 15s 唤回胶囊 */
   const closePet = () => {
     setBubble(null);
     setEnabled(false);
@@ -256,7 +257,7 @@ export default function MascotPet() {
     recallTimer.current = window.setTimeout(() => setRecall(false), 15_000);
   };
 
-  /** 「收起」只关气泡，桌宠留在原地（站长 2026-12-02 口径） */
+  /** 气泡右上角裸 ×：只关气泡，桌宠留在原地（2026-12-02 与「收起」互换） */
   const collapseBubble = () => setBubble(null);
 
   const recallPet = () => {
@@ -350,7 +351,8 @@ export default function MascotPet() {
           kind={bubble.kind}
           chatCta={mascotConfig.chatCta}
           closeCta={mascotConfig.closeCta}
-          closeLabel={mascotConfig.closeLabel}
+          bubbleCloseLabel={mascotConfig.bubbleCloseLabel}
+          petCloseLabel={mascotConfig.petCloseLabel}
           onChat={openChat}
           onCollapse={collapseBubble}
           onClose={closePet}
