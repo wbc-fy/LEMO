@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { uid } from "@/lib/utils";
-import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
+import { mascotReact, useMascotStore, type MascotMood } from "@/features/mascot/mascotStore";
 
 export type ToolCard = { name: string; result: unknown | null };
 export type UiMessage = {
@@ -12,6 +12,16 @@ export type UiMessage = {
   tools: ToolCard[];
 };
 export type ConversationRow = { id: string; title: string; updated: string };
+export type AgentState = {
+  exp: number;
+  level: number;
+  name: string;
+  into: number;
+  per: number;
+  progress: number;
+  mood: string;
+  chatCount: number;
+};
 
 type AgentStore = {
   messages: UiMessage[];
@@ -20,13 +30,17 @@ type AgentStore = {
   error: string | null;
   conversations: ConversationRow[];
   histOpen: boolean;
+  state: AgentState | null;
   setHistOpen: (v: boolean) => void;
-  send: (text: string) => Promise<void>;
+  send: (text: string, opts?: { reuseLastUser?: boolean }) => Promise<void>;
   stop: () => void;
+  regenerate: () => Promise<void>;
   newChat: () => void;
   loadConversation: (cid: string) => Promise<void>;
   deleteConversation: (cid: string) => Promise<void>;
+  renameConversation: (cid: string, title: string) => Promise<void>;
   refreshHistory: () => Promise<void>;
+  fetchState: () => Promise<void>;
   dismissError: () => void;
 };
 
@@ -44,10 +58,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   error: null,
   conversations: [],
   histOpen: false,
+  state: null,
   setHistOpen: (histOpen) => set({ histOpen }),
   dismissError: () => set({ error: null }),
 
-  send: async (text) => {
+  send: async (text, opts) => {
     const s = get();
     if (s.streaming || !text.trim()) return;
     if (!pb().authStore.isValid) {
@@ -56,7 +71,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
     const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [] };
     const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [] };
-    set({ messages: [...s.messages, userMsg, botMsg], streaming: true, error: null });
+    set({
+      messages: opts?.reuseLastUser ? [...s.messages, botMsg] : [...s.messages, userMsg, botMsg],
+      streaming: true,
+      error: null,
+    });
     useMascotStore.getState().setMood("thinking");
     controller = new AbortController();
     /* 客户端总死线：fetch 黑洞挂起时也要落定，否则 streaming 永真、后续发送全静默 */
@@ -126,6 +145,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             patchLast({ status: "done" });
             mascotReact("answer");
             void get().refreshHistory();
+            void get().fetchState();
           }
         }
       }
@@ -149,6 +169,18 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   stop: () => controller?.abort(),
+
+  regenerate: async () => {
+    const msgs = get().messages;
+    let idx = -1;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === "user") { idx = i; break; }
+    }
+    if (idx < 0 || get().streaming) return;
+    const lastUser = msgs[idx];
+    set({ messages: msgs.slice(0, idx + 1) });
+    await get().send(lastUser.content, { reuseLastUser: true });
+  },
 
   newChat: () => set({ messages: [], conversationId: null, error: null, histOpen: false }),
 
@@ -193,6 +225,36 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       if (body.ok) set({ conversations: body.conversations ?? [] });
     } catch {
       /* 历史列表失败不挡对话 */
+    }
+  },
+
+  renameConversation: async (cid, title) => {
+    try {
+      const res = await fetch(`/api/agent/history?id=${cid}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...authHeader() },
+        body: JSON.stringify({ title }),
+      });
+      if (res.ok) await get().refreshHistory();
+      else set({ error: "重命名失败" });
+    } catch {
+      set({ error: "重命名失败" });
+    }
+  },
+
+  fetchState: async () => {
+    if (!pb().authStore.isValid) return;
+    try {
+      const res = await fetch("/api/agent/state", { headers: authHeader() });
+      const body = (await res.json()) as { ok: boolean } & AgentState;
+      if (body.ok) {
+        set({ state: body });
+        const moods: MascotMood[] = ["idle", "greet", "happy", "thinking", "answer", "confused", "sleep", "guide"];
+        const m = moods.includes(body.mood as MascotMood) ? (body.mood as MascotMood) : "idle";
+        if (!get().streaming) useMascotStore.getState().setMood(m);
+      }
+    } catch {
+      /* 状态读取失败不挡对话 */
     }
   },
 }));

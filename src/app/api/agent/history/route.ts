@@ -50,6 +50,26 @@ export async function GET(req: Request) {
   }
 }
 
+/** PATCH /api/agent/history?id= —— 重命名本人会话（DeepSeek 式历史管理） */
+export async function PATCH(req: Request) {
+  const a = await authed(req);
+  if (a.err) return a.err;
+  const pb = a.pb;
+  const cid = new URL(req.url).searchParams.get("id");
+  if (!cid || !/^[a-zA-Z0-9]{15}$/.test(cid)) {
+    return NextResponse.json({ ok: false, error: "会话 id 不对" }, { status: 400 });
+  }
+  const body = (await req.json().catch(() => null)) as { title?: string } | null;
+  const title = (body?.title ?? "").trim().slice(0, 60);
+  if (!title) return NextResponse.json({ ok: false, error: "标题不能为空" }, { status: 400 });
+  try {
+    await pb.collection("agent_conversations").update(cid, { title });
+    return NextResponse.json({ ok: true, title });
+  } catch {
+    return NextResponse.json({ ok: false, error: "重命名失败（会话不存在或不属于你）" }, { status: 404 });
+  }
+}
+
 /** DELETE /api/agent/history?id= —— 删除本人会话：先逐条删消息再删会话（PB 无级联） */
 export async function DELETE(req: Request) {
   const a = await authed(req);

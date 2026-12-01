@@ -340,3 +340,57 @@
   font-size: var(--lemo-fs-aux);
   color: var(--lemo-text-muted);
 }
+/* ---------- agent 养成批：布局 / 状态卡 / DeepSeek 式历史 / 消息操作 ---------- */
+.lm-agent__headtitle { min-width: 0; }
+.lm-agent__layout { display: block; }
+.lm-agent__sidebar { display: none; }
+@media (min-width: 960px) {
+  .lm-agent__layout { padding-left: 260px; }
+  .lm-agent__sidebar {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    top: var(--lemo-header-h);
+    bottom: 0;
+    width: 260px;
+    background: var(--lemo-surface);
+    border-right: 1px solid var(--lemo-border);
+    padding: var(--lemo-space-3);
+    gap: var(--lemo-space-2);
+  }
+  .lm-agent { max-width: var(--lemo-thread-w); margin: 0 auto; }
+  .lm-agent__inputbar { left: 260px; right: 0; width: auto; transform: none; border-radius: 0; border-left: 0; border-right: 0; }
+  .lm-agent__inputrow, .lm-agent__disclaimer { max-width: var(--lemo-thread-w); margin-left: auto; margin-right: auto; }
+}
+.lm-agent__statecard {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+  padding: var(--lemo-space-3);
+  margin-bottom: var(--lemo-space-3);
+}
+.lm-agent__stateimg { width: 56px; height: 56px; object-fit: contain; flex: none; }
+.lm-agent__stateinfo { flex: 1; min-width: 0; }
+.lm-agent__statename { font-size: var(--lemo-fs-aux); font-weight: 600; color: var(--lemo-text); }
+.lm-agent__statebar { height: 6px; border-radius: var(--lemo-radius-pill); background: var(--lemo-surface-soft); overflow: hidden; margin: var(--lemo-space-1) 0; }
+.lm-agent__statebar span { display: block; height: 100%; background: var(--lemo-mascot-pink); border-radius: var(--lemo-radius-pill); }
+.lm-agent__statemeta { font-size: var(--lemo-fs-meta); color: var(--lemo-text-muted); }
+.lm-agent__histtop { display: flex; align-items: center; gap: var(--lemo-space-2); }
+.lm-agent__newchat { flex: 1; justify-content: center; }
+.lm-agent__histclose { width: var(--lemo-touch-min); height: var(--lemo-touch-min); border: 0; background: transparent; color: var(--lemo-text-muted); font-size: var(--lemo-fs-h2); cursor: pointer; }
+.lm-agent__histsearch { width: 100%; min-height: 36px; border: 0; border-radius: var(--lemo-radius-md); background: var(--lemo-surface-soft); padding: 0 var(--lemo-space-3); font-size: var(--lemo-fs-aux); color: var(--lemo-text); }
+.lm-agent__histlist { flex: 1; overflow-y: auto; }
+.lm-agent__histgroup { font-size: var(--lemo-fs-meta); color: var(--lemo-text-muted); margin: var(--lemo-space-3) 0 var(--lemo-space-1); }
+.lm-agent__histpanel { display: flex; flex-direction: column; height: 100%; gap: var(--lemo-space-2); }
+.lm-agent__histrename { flex: 1; min-width: 0; min-height: 32px; border: 1px solid var(--lemo-border); border-radius: var(--lemo-radius-sm); padding: 0 var(--lemo-space-2); font-size: var(--lemo-fs-aux); }
+.lm-agent__histact { flex: none; width: 32px; height: 32px; border: 0; background: transparent; color: var(--lemo-text-muted); cursor: pointer; font-size: var(--lemo-fs-aux); }
+.lm-agent__histact:hover { color: var(--lemo-text); }
+.lm-agent__msgbody { display: flex; flex-direction: column; min-width: 0; max-width: 82%; }
+.lm-agent__msgbody .lm-agent__bubble { max-width: 100%; }
+.lm-agent__msgactions { display: flex; gap: var(--lemo-space-2); margin-top: var(--lemo-space-1); }
+.lm-agent__msgact { border: 0; background: transparent; color: var(--lemo-text-muted); font-size: var(--lemo-fs-meta); cursor: pointer; padding: var(--lemo-space-1) var(--lemo-space-2); }
+.lm-agent__msgact:hover { color: var(--lemo-text); }
+.lm-agent__msgact:disabled { opacity: .5; cursor: default; }

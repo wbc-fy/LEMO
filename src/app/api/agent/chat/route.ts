@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
 import { buildContextMessages } from "@/lib/agent/context";
+import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportTokens } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
@@ -155,6 +156,25 @@ export async function POST(req: Request) {
         }
         if (status === "done") {
           reportTokens(token, input, output);
+          /* 养成记账：亲密度+心情+累计对话（单人并发=1，读改写安全；失败不挡对话） */
+          try {
+            const prefs = pb.collection("agent_preferences");
+            let pref: { id: string; exp?: number; chatCount?: number } | null = null;
+            try {
+              pref = await prefs.getFirstListItem(pb.filter("ownerId = {:u}", { u: uid }));
+            } catch {
+              pref = null;
+            }
+            const gain = expGain(toolResults.length);
+            const now = new Date().toISOString();
+            if (pref) {
+              await prefs.update(pref.id, { exp: (pref.exp ?? 0) + gain, mood: "happy", chatCount: (pref.chatCount ?? 0) + 1, lastInteractAt: now });
+            } else {
+              await prefs.create({ ownerId: uid, exp: gain, mood: "happy", chatCount: 1, lastInteractAt: now });
+            }
+          } catch {
+            /* 养成记账失败不挡对话 */
+          }
           send("done", { conversationId: cid, messageId });
         }
         active -= 1;
