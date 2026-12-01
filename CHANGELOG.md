@@ -2,6 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-02 · fix）—— 桌宠关闭叉号移入气泡右下角（站长口令）
+
+- **去掉桌宠左上角的 hover 圆叉**（`.lm-mascot__close` 及其 CSS 全删）：桌宠本体不再挂关闭按钮，点击只负责出气泡/反馈。
+- **圆形 × 移到点击小乐弹出的气泡右下角**：32px 视觉、44px 热区、白底轻阴影；气泡动作只留「聊两句」，关闭统一走这个 ×。
+- 关闭后仍走上一批的「15s 唤回小乐」胶囊；无行为/接口/迁移变化。
+- 验证：390 视口 CDP——hover 桌宠无叉；点桌宠出气泡 → 点右下角 × 收起 → 左下角「唤回小乐」出现 → 点回恢复；/agent 头部「唤回桌宠」不受影响；tsc 0 / 332 测试 / build 过。
+
 ## 已发版（2026-12-02 · feat）—— 移动端备案信息收进「帮助与反馈」（3a440cf，PR #18）
 
 > 部署 v3 镜像外运（本地构建 1.4min + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 753ms`、PB `Server started`、worker `ev:start`；`git HEAD` = 3a440cf。生产闸门：`/help` 200 且 HTML 含「备案信息」、线上 CSS 含 `.lm-filing--page` 与 `max-width:959px` 媒体查询；生产 CDP——390 首页 `footerDisplay=none`、`/help` 备案节 `flex` 可见且双号 + 图标 `naturalWidth=20`、标题「帮助中心」、无横向溢出；1280 `/help` 备案节 `none`、页脚 `block`。**本批纯前端无迁移**。
