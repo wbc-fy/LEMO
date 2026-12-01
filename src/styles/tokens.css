@@ -22,6 +22,15 @@
   --lemo-danger: #d92b2b;        /* 错误 / 破坏性操作 */
   --lemo-star: #ffb300;          /* 收藏星标（小红书收藏黄） */
 
+  /* 作品优先的浅色界面与有白字的操作面。 */
+  --lemo-page-background: #f7f7f5;
+  --lemo-control-background: #efefed;
+  --lemo-action-background: #c33b48;
+  --lemo-action-foreground: #ffffff;
+  --lemo-focus-ring: #2f5aa8;
+  --lemo-text-caption: #646464;
+  --lemo-warning-surface: #fdf1e0;
+
   /* ---------- 间距体系（规范 §03.2：4/8/12/16/24/32/40） ---------- */
   --lemo-space-1: 4px;
   --lemo-space-2: 8px;

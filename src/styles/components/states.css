@@ -4,7 +4,7 @@
 .lm-skel {
   position: relative;
   overflow: hidden;
-  background: var(--lemo-surface-soft);
+  background: var(--lemo-control-background);
   border-radius: var(--lemo-radius-sm);
 }
 .lm-skel::after {
@@ -85,7 +85,7 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: #fdf1e0;
+  background: var(--lemo-warning-surface);
   color: var(--lemo-warning);
 }
 .lm-error-box__title {

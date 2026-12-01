@@ -54,7 +54,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "改件不存在或不可见" }, { status: 404 });
   }
 
-  const row = (await res.json().catch(() => null)) as { glbKey?: string; processedKey?: string; authorId?: string } | null;
+  const row = (await res.json().catch(() => null)) as {
+    glbKey?: string; processedKey?: string; authorId?: string; license?: string;
+  } | null;
   const glbKey = row?.glbKey ?? "";
   const parts = glbKey.split("/");
   if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||
@@ -65,9 +67,12 @@ export async function GET(req: Request) {
   const prefix = glbKey.replace(/\.glb$/i, ".processed.");
   const processedKey = /\.glb$/i.test(glbKey) && candidate.startsWith(prefix) &&
     /^[\w-]+\.glb$/.test(candidate.slice(prefix.length)) ? candidate : "";
-  const key = prefer === "original" ? glbKey : processedKey || glbKey;
+  const download = sp.get("intent") === "download";
+  const key = download
+    ? row.license === "original" ? glbKey : row.license === "display" ? processedKey : ""
+    : prefer === "original" ? glbKey : processedKey || glbKey;
   if (!key) {
-    return NextResponse.json({ ok: false, error: "该改件还没有可播放的文件" }, { status: 404 });
+    return NextResponse.json({ ok: false, error: download ? "暂无授权下载的文件" : "该改件还没有可播放的文件" }, { status: 404 });
   }
 
   const link = resolveModGlbUrl(key);

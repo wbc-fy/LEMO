@@ -1,30 +1,19 @@
 "use client";
 
 /**
- * 桌面端顶部导航（≥960px 显示，向哔哩哔哩 web 看齐）
- * - TopNav：左侧主导航（首页 / 预拼装 / 展柜）+ B 站式搜索框
- *   （灰底圆角盒 + 右置搜索按钮；提交跳转 /?q=，首页 HomeTabs 读取后过滤）
- * - TopNavActions：右侧动作区（投稿红按钮 + 圆形头像 → 我的）
- * - 展柜为双核心之一：常驻品牌红高亮（--accent），与底导航 accent 呼应
- * - 移动端两套组件整体由 CSS 隐藏，走小红书式底部导航
+ * 桌面顶部主导航、全站搜索与账户入口。
  */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import Cover from "@/components/ui/Cover";
-import { IconPlus, IconSearch, IconUser } from "@/components/ui/Icons";
+import { IconSearch, IconUser } from "@/components/ui/Icons";
+import CreateMenu from "./CreateMenu";
 import { useAuth } from "@/features/auth/useAuth";
-import { navItems } from "@/lib/config";
+import { featureFlags, isNavActive, navItems } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
-/** 判断某导航项是否处于激活状态（按路由前缀匹配） */
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/** B 站式搜索框：回车 / 点击按钮提交，跳首页并按关键词过滤。
- *  11-16 起独立导出挂顶栏中栏（绝对居中），不再跟随左导航流式排布。 */
+/** 从顶栏进入全站搜索，关键词写入地址。 */
 export function HeaderSearch() {
   const router = useRouter();
   const [value, setValue] = useState("");
@@ -34,14 +23,16 @@ export function HeaderSearch() {
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        router.push(`/?q=${encodeURIComponent(value.trim())}`);
+        const query = value.trim();
+        router.push(query ? `/search?q=${encodeURIComponent(query)}` : "/search");
       }}
     >
       <input
         className="lm-topnav__search-input"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder="搜索模型、笔记、玩家"
+        maxLength={80}
+        placeholder="搜索作品、模型、笔记、玩家"
         aria-label="搜索"
       />
       <button type="submit" className="lm-topnav__search-btn" aria-label="搜索">
@@ -58,18 +49,15 @@ export function TopNav() {
   return (
     <nav className="lm-topnav" aria-label="主导航（桌面）">
       {navItems
-        .filter((item) => item.key !== "publish" && item.key !== "me")
+        .filter((item) => item.key !== "publish" && (item.key !== "parts" || featureFlags.modPartsIndex))
         .map((item) => {
-          const active = isActive(pathname, item.href);
-          /* 展柜：核心功能常驻高亮，选中时叠加 active 加粗 */
-          const accent = item.key === "cabinet";
+          const active = isNavActive(pathname, item.href);
           return (
             <Link
               key={item.key}
               href={item.href}
               className={cn(
                 "lm-topnav__item",
-                accent && "lm-topnav__item--accent",
                 active && "lm-topnav__item--active"
               )}
               aria-current={active ? "page" : undefined}
@@ -95,16 +83,13 @@ export function TopNavActions() {
   const { user, isLoggedIn, loggedOut } = useAuth();
   return (
     <div className="lm-topnav-actions">
-      <Link href="/publish" className="lm-topnav__publish">
-        <IconPlus size={15} strokeWidth={2.6} />
-        投稿
-      </Link>
+      <CreateMenu />
       {isLoggedIn && user ? (
         <Link href="/me" className="lm-topnav__avatar" aria-label="我的" style={{ overflow: "hidden" }}>
           <Cover cover={user.avatar} height={34} artSize={16} />
         </Link>
       ) : loggedOut ? (
-        <Link href="/login" className="lm-topnav__publish" aria-label="登录">
+        <Link href="/login" className="lm-topnav__publish lm-topnav__login" aria-label="登录">
           <IconUser size={15} strokeWidth={2.2} />
           登录
         </Link>

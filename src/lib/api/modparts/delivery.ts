@@ -15,11 +15,12 @@ export interface ModPlayLink {
 
 export async function fetchModPlayUrl(
   partId: string,
-  prefer: "processed" | "original"
+  prefer: "processed" | "original",
+  intent: "preview" | "download" = "preview"
 ): Promise<{ ok: true; link: ModPlayLink } | { ok: false; error: string }> {
   // 首挂载 effect 里 store 可能未水合（AsyncAuthStore 异步）→ 落盘 token 兜底
   const token = pb().authStore.token || persistedToken();
-  const qs = `?partId=${encodeURIComponent(partId)}&prefer=${prefer}`;
+  const qs = `?partId=${encodeURIComponent(partId)}&prefer=${prefer}${intent === "download" ? "&intent=download" : ""}`;
   try {
     const res = await fetch(`/api/mod-parts/play-url${qs}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},

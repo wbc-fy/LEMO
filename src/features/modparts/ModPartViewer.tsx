@@ -6,9 +6,16 @@
  * 块面体系（11-16）：舞台灰底与左栏效果图同底，底注钉块底。
  */
 import { useState } from "react";
+import dynamic from "next/dynamic";
+import Button from "@/components/ui/Button";
 
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
-import ModPartStage, { type ModPartStageStatus } from "./ModPartStage";
+import type { ModPartStageStatus } from "./ModPartStage";
+
+const ModPartStage = dynamic(() => import("./ModPartStage"), {
+  ssr: false,
+  loading: () => <p className="lm-form-group" role="status">正在打开 3D 预览…</p>,
+});
 
 export default function ModPartViewer({
   partId,
@@ -22,6 +29,10 @@ export default function ModPartViewer({
   poster?: string;
 }) {
   const [st, setSt] = useState<ModPartStageStatus>({ phase: "loading", link: null, msg: "" });
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return <Button type="button" variant="secondary" onClick={() => setOpen(true)}>打开在线 3D 预览</Button>;
+  }
   return (
     <>
       <div className="lm-moddetail__stage">

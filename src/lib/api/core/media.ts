@@ -127,11 +127,13 @@ export async function uploadPhotoMulti(
   collection: string,
   recordId: string,
   files: File[],
-  fieldKey = "photo"
+  fieldKey = "photo",
+  fields?: Record<string, string>
 ): Promise<{ photos: ModelPhoto[] } | null> {
   try {
     if (!files.length) return { photos: [] };
     const fd = new FormData();
+    for (const [key, value] of Object.entries(fields ?? {})) fd.set(key, value);
     for (const f of files) {
       const cf = await compressImageFile(f);
       fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);

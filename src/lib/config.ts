@@ -16,7 +16,7 @@ import type { BanDuration, CabinetSortKey, CabinetStatus, ModPartLicense, OrgKin
 export const siteConfig = {
   name: "乐模",
   en: "LEMO",
-  slogan: "3D 真实预拼装 × 个人数字展柜",
+  slogan: "模型作品、预拼装与展柜",
 } as const;
 
 /* ---------- 备案公示（页脚常驻） ----------
@@ -44,11 +44,17 @@ export const filingConfig = {
    收藏集功能整体暂存：代码保留，入口移除。 */
 export const navItems = [
   { key: "home", label: "首页", href: "/", icon: "home" },
-  { key: "build", label: "预拼装", href: "/build", icon: "build" },
+  { key: "parts", label: "改件", href: "/mod-parts", icon: "parts" },
   { key: "publish", label: "发布", href: "/publish", icon: "publish" },
+  { key: "tools", label: "工具箱", href: "/tools", icon: "tools" },
   { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
-  { key: "me", label: "我", href: "/me", icon: "me" },
 ] as const;
+
+export function isNavActive(path: string, href: string): boolean {
+  if (href === "/") return path === "/" || path === "/search";
+  if (href === "/tools" && (path === "/build" || path.startsWith("/build/"))) return true;
+  return path === href || path.startsWith(`${href}/`);
+}
 
 /** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航；
  *  批次9：帖子详情页全屏化——贴吧贴页语义，吸底快速回复栏取代 BottomNav；
@@ -58,7 +64,7 @@ export const navItems = [
 export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
-export const fullscreenExactRoutes = ["/publish"] as const;
+export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/me/edit"] as const;
 
 /** 判断某路径是否需要全屏（隐藏底部导航）；/build 列表页保留导航 */
 export function isFullscreenRoute(pathname: string): boolean {
@@ -220,6 +226,7 @@ export const storageKeys = {
   setEditorDraft: "lemo.cabinet.setEditorDraft",
   /** 展柜布局偏好 */
   cabinetLayout: "lemo.cabinet.layout",
+  cabinetSection: "lemo.cabinet.section.",
   /** 展柜实体收藏排序偏好（{ key: CabinetSortKey, dir: CabinetSortDir }） */
   cabinetSort: "lemo.cabinet.sort",
   /** 预拼装型号收藏（星标；首版无后端集合，本机记录） */

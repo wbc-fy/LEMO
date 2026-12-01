@@ -4,6 +4,8 @@
  * 发现 / 论坛 / 官方 —— 数据在服务端一次性取好，交互交给 HomeTabs。
  */
 import TopBar from "@/components/ui/TopBar";
+import Link from "next/link";
+import { IconSearch } from "@/components/ui/Icons";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeTabs from "@/features/feed/HomeTabs";
 import MessagesBadge from "@/features/messages/MessagesBadge";
@@ -69,6 +71,9 @@ export default async function HomePage() {
   return (
     <>
       <TopBar>
+        <Link href="/search" className="lm-icon-btn lm-topbar__mobile-action" aria-label="全站搜索">
+          <IconSearch size={22} />
+        </Link>
         {/* 私信信封红点（批次12，铃铛前=微信「私信/通知」分栏语义）：client 岛，
             flag=false 内部返回 null 入口整体消失（Q4 可摘除验收） */}
         <MessagesBadge />

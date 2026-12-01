@@ -16,6 +16,8 @@ interface SearchInputProps {
   className?: string;
   /** 挂载即聚焦（就地展开式搜索：省掉"点开后再点输入框"的第二次点击） */
   autoFocus?: boolean;
+  onClear?: () => void;
+  maxLength?: number;
 }
 
 export default function SearchInput({
@@ -25,18 +27,21 @@ export default function SearchInput({
   ariaLabel = "搜索",
   className,
   autoFocus = false,
+  onClear,
+  maxLength,
 }: SearchInputProps) {
   return (
-    <label className={cn("lm-search", className)}>
-      <span className="lm-search__icon" aria-hidden style={{ display: "inline-flex", color: "var(--lemo-text-muted)" }}>
+    <div className={cn("lm-search", className)}>
+      <span className="lm-search__icon" aria-hidden>
         <IconSearch size={18} />
       </span>
-      <span className="lm-sr-only">{ariaLabel}</span>
       <input
         className="lm-search__input"
         type="search"
         value={value ?? ""}
         placeholder={placeholder}
+        aria-label={ariaLabel}
+        maxLength={maxLength}
         autoFocus={autoFocus}
         enterKeyHint="search"
         onChange={(e) => onChange(e.target.value)}
@@ -52,11 +57,14 @@ export default function SearchInput({
           className="lm-icon-btn"
           style={{ flex: "none" }}
           aria-label="清空搜索"
-          onClick={() => onChange("")}
+          onClick={() => {
+            onChange("");
+            onClear?.();
+          }}
         >
           <IconClose size={15} strokeWidth={2} />
         </button>
       ) : null}
-    </label>
+    </div>
   );
 }

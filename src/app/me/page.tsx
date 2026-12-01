@@ -24,7 +24,6 @@ import {
   IconFlag,
   IconGlobe,
   IconHeart,
-  IconHelp,
   IconMail,
   IconShield,
   IconSliders,
@@ -47,8 +46,7 @@ import { formatCount } from "@/lib/utils";
 interface MenuItem {
   icon: (p: IconProps) => React.ReactElement;
   label: string;
-  href?: string;          // 有 href → 跳转；无 → 演示提示
-  danger?: boolean;
+  href: string;
 }
 
 /** 内容管理组：四项均已接通真实路由——我的帖子按 authorId 查服务端（/me/posts）；
@@ -56,7 +54,6 @@ interface MenuItem {
  *  公开主页 href 按当前登录用户 handle 动态生成（不再硬编码 /u/suzaku）。 */
 const contentMenus = (handle: string): MenuItem[] => [
   { icon: IconGlobe, label: "我的公开主页", href: `/u/${handle}` },
-  { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
   { icon: IconFileText, label: "我的帖子", href: "/me/posts" },
   { icon: IconArchive, label: "草稿箱", href: "/me/drafts" },
 ];
@@ -67,22 +64,23 @@ const contentMenus = (handle: string): MenuItem[] => [
  *  （/me/blocks，禁止图标）两项——v1 菜单项不带计数（红点集中首页信封，
  *  Q4 可分离拍板）；flag=false 两项整体消失，直访路由另有空态兜底。 */
 const socialMenus = (): MenuItem[] => [
-  ...(featureFlags.privateMessages
-    ? [{ icon: IconMail, label: "私信", href: "/messages" }]
-    : []),
-  { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
-  { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
   { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
-  ...(featureFlags.modPartsIndex
-    ? [
-        { icon: IconWrench, label: "我的投稿", href: "/me/parts" },
-        { icon: IconArrowUp, label: "我的数据", href: "/me/stats" },
-      ]
-    : []),
-  { icon: IconBell, label: "消息通知", href: "/notifications" },
+  { icon: IconBell, label: "互动通知", href: "/notifications" },
   ...(featureFlags.privateMessages
     ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }]
     : []),
+];
+
+const quickLinks = [
+  { icon: IconCabinet, label: "展柜", href: "/cabinet" },
+  { icon: IconStar, label: "收藏", href: "/me/favorites" },
+  { icon: IconHeart, label: "喜欢", href: "/me/likes" },
+  { icon: IconMail, label: "消息", href: featureFlags.privateMessages ? "/messages" : "/notifications" },
+];
+
+const creatorMenus = [
+  { icon: IconWrench, label: "作品管理", href: "/me/parts" },
+  { icon: IconArrowUp, label: "作品数据", href: "/me/stats" },
 ];
 
 /** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
@@ -98,13 +96,11 @@ const settingMenus = (isAdmin: boolean): MenuItem[] => [
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
   { icon: IconSliders, label: "账号与隐私设置", href: "/me/edit" },
   { icon: IconFlag, label: "我的举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈" },
 ];
 
 export default function MePage() {
   const router = useRouter();
   const { user, loggedOut, ready, refresh } = useAuth();
-  const [notifyEnabled, setNotifyEnabled] = useState(true); // 演示用通知开关
   const { liked, favorited } = useInteractions();
   const toast = useToast();
 
@@ -126,11 +122,6 @@ export default function MePage() {
     };
   }, [user?.id]);
 
-  /** 尚未开发的功能统一给出清晰反馈，而不是无响应 */
-  const onMenuClick = (item: MenuItem) => {
-    if (!item.href) toast.show(`「${item.label}」功能开发中，敬请期待`, "info");
-  };
-
   /** 退出登录：清 PB 会话（AsyncAuthStore 同步清 localStorage）→ 回首页。
    *  choice 置 out，ensureSession 不再静默重登演示；确认对话框承诺草稿保留本机（本地优先策略）。 */
   const onLogout = () => {
@@ -142,8 +133,6 @@ export default function MePage() {
     }
   };
 
-  /** 菜单组通用渲染：有 href → Link 跳转；无 → button + onMenuClick 演示提示；
-   *  两分支 DOM 结构刻意保持一致（仅标签不同），视觉与触控目标零差异 */
   const renderMenu = (items: MenuItem[], title: string) => (
     <section className="lm-col" style={{ gap: 8 }}>
       <h2 className="lm-section-title">{title}</h2>
@@ -151,27 +140,11 @@ export default function MePage() {
         {items.map((item, i) => (
           <div key={item.label}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
-            {item.href ? (
-              <Link href={item.href} className="lm-list-item">
-                <span className="lm-list-item__icon" aria-hidden>
-                  <item.icon size={19} strokeWidth={1.7} />
-                </span>
-                <span className="lm-list-item__main">{item.label}</span>
-                <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                  <IconChevronRight size={15} strokeWidth={2} />
-                </span>
-              </Link>
-            ) : (
-              <button type="button" className="lm-list-item" onClick={() => onMenuClick(item)}>
-                <span className="lm-list-item__icon" aria-hidden>
-                  <item.icon size={19} strokeWidth={1.7} />
-                </span>
-                <span className="lm-list-item__main">{item.label}</span>
-                <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                  <IconChevronRight size={15} strokeWidth={2} />
-                </span>
-              </button>
-            )}
+            <Link href={item.href} className="lm-list-item">
+              <span className="lm-list-item__icon" aria-hidden><item.icon size={19} strokeWidth={1.7} /></span>
+              <span className="lm-list-item__main">{item.label}</span>
+              <IconChevronRight size={15} strokeWidth={2} aria-hidden />
+            </Link>
           </div>
         ))}
       </div>
@@ -180,8 +153,8 @@ export default function MePage() {
 
   return (
     <>
-      <TopBar />
-      <div className="lm-page lm-col" style={{ gap: 20, maxWidth: 720 }}>
+      <TopBar title="我的" showBack backHref="/cabinet" />
+      <div className="lm-page lm-task lm-col lm-col--loose">
         {/* 四态：登出（登录引导）→ 加载（骨架）→ 失败（可重试）→ 正文 */}
         {loggedOut ? (
           <LoginPrompt title="登录后查看「我的」" />
@@ -199,8 +172,8 @@ export default function MePage() {
                   <Cover cover={user.avatar} height={64} artSize={30} />
                 </Link>
                 <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
-                  <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
-                  <span className="lm-meta">LEMO号：{user.handle}</span>
+                  <h1 className="lm-title lm-ellipsis-2">{user.name}</h1>
+                  <Link className="lm-meta lm-ellipsis-1" href={`/u/${encodeURIComponent(user.handle)}`}>@{user.handle}</Link>
                   {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「男 · 上海」） */}
                   {(user.gender && user.gender !== "保密") || user.region ? (
                     <span className="lm-meta">
@@ -236,49 +209,19 @@ export default function MePage() {
               </div>
             </section>
 
-            {renderMenu(socialMenus(), "互动")}
+            <nav className="lm-profile-shortcuts" aria-label="常用入口">
+              {quickLinks.map(({ icon: Icon, label, href }) => (
+                <Link key={href} className="lm-profile-shortcuts__link" href={href}>
+                  <Icon size={22} aria-hidden />
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </nav>
+            {featureFlags.modPartsIndex ? renderMenu(creatorMenus, "创作者中心") : null}
             {renderMenu(contentMenus(user.handle), "内容")}
+            {renderMenu(socialMenus(), "互动")}
 
-            {/* 设置区：通知开关（演示本地状态） */}
-            <section className="lm-col" style={{ gap: 8 }}>
-              <h2 className="lm-section-title">设置</h2>
-              <div className="lm-panel">
-                <div className="lm-list-item" style={{ cursor: "default" }}>
-                  <span className="lm-list-item__icon" aria-hidden>
-                    <IconBell size={19} strokeWidth={1.7} />
-                  </span>
-                  <span className="lm-list-item__main">站内基础通知</span>
-                  {/* iOS 式拨动开关（自绘，几何关系如下）：
-                   * 轨道 48×28 + borderRadius 999 成药丸形；
-                   * 圆点 22 = 28 − 3×2（上下各留 3px 轨道边），top: 3 即垂直居中；
-                   * left 关态 3 = 左边距，开态 23 = 48 − 22 − 3（右边距对称）。
-                   * 改尺寸时四个数须按上述公式联动，否则圆点出框。 */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={notifyEnabled}
-                    aria-label="站内通知开关"
-                    onClick={() => setNotifyEnabled((v) => !v)}
-                    style={{
-                      flex: "none", width: 48, height: 28, borderRadius: 999, border: "none", cursor: "pointer",
-                      background: notifyEnabled ? "var(--lemo-primary)" : "var(--lemo-border)",
-                      position: "relative", transition: "background 0.15s ease",
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      style={{
-                        position: "absolute", top: 3, left: notifyEnabled ? 23 : 3,
-                        width: 22, height: 22, borderRadius: "50%", background: "#fff",
-                        transition: "left 0.15s ease", boxShadow: "0 1px 3px rgba(0,0,0,.2)",
-                      }}
-                    />
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {renderMenu(settingMenus(Boolean(user.isAdmin)), "更多设置")}
+            {renderMenu(settingMenus(Boolean(user.isAdmin)), "设置")}
 
             {/* 危险色整宽按钮：与「确认对话框」共同构成破坏性操作双保险（§04.2） */}
             <Button variant="danger" block onClick={onLogout}>

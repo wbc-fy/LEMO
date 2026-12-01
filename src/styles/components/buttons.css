@@ -6,9 +6,9 @@
   align-items: center;
   justify-content: center;
   gap: var(--lemo-space-2);
-  min-height: 44px;
+  min-height: var(--lemo-touch-min);
   padding: 0 var(--lemo-space-4);
-  border-radius: 14px;
+  border-radius: var(--lemo-radius-md);
   border: 1px solid transparent;
   font-size: var(--lemo-fs-body);
   font-weight: 600;
@@ -22,10 +22,10 @@
   opacity: 0.5;
 }
 
-/* 主按钮：主蓝底白字（对比度满足 WCAG AA） */
+/* 主按钮白字用深红操作面。 */
 .lm-btn--primary {
-  background: var(--lemo-primary);
-  color: #fff;
+  background: var(--lemo-action-background);
+  color: var(--lemo-action-foreground);
 }
 
 /* 次按钮：白底浅边框，不可与主按钮视觉同权 */
@@ -35,11 +35,12 @@
   color: var(--lemo-text);
 }
 
-/* 轻量按钮：浅蓝底深蓝字 */
+/* 轻量按钮：浅红底深红字。 */
 .lm-btn--soft {
   background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
+  color: var(--lemo-action-background);
 }
+
 
 /* 危险按钮：破坏性操作（需配合确认交互） */
 .lm-btn--danger {
@@ -54,6 +55,12 @@
   padding: 0 var(--lemo-space-3);
   font-size: var(--lemo-fs-aux);
   border-radius: var(--lemo-radius-md);
+}
+
+@media (pointer: coarse) {
+  .lm-btn--sm {
+    min-height: var(--lemo-touch-min);
+  }
 }
 
 /* 块级按钮（占满一行，常用于抽屉/表单提交） */

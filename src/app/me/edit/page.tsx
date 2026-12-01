@@ -148,7 +148,7 @@ export default function ProfileEditPage() {
   return (
     <>
       <TopBar title="编辑资料" showBack backHref="/me" />
-      <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 640 }}>
+      <div className="lm-page lm-task lm-col lm-col--loose">
         {loggedOut ? (
           <LoginPrompt title="登录后编辑资料" />
         ) : !ready ? (

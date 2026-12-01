@@ -194,7 +194,7 @@ export default function ModelDetailSheet({
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
               {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
               {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
-              {model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
+              {canEdit && model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
             </div>
           </div>
           {model.note ? <p className="lm-muted">{model.note}</p> : null}

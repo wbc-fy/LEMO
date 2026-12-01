@@ -6,6 +6,7 @@
  * 带 postId 的消息点击跳转笔记详情。
  */
 import TopBar from "@/components/ui/TopBar";
+import MessageNavigation from "@/features/messages/MessageNavigation";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
 
 export const metadata = { title: "消息" };
@@ -14,7 +15,8 @@ export default function NotificationsPage() {
   return (
     <>
       <TopBar title="消息" showBack />
-      <div className="lm-page" style={{ maxWidth: 720 }}>
+      <div className="lm-page lm-task lm-col lm-col--loose">
+        <MessageNavigation current="notifications" />
         <NotificationsLoader />
       </div>
     </>

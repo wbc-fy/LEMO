@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
+import { VerifyBadge } from "@/components/ui/Badges";
 import Cover from "@/components/ui/Cover";
 import { modPartCoverPalette } from "@/lib/config";
 import type { CoverStyle, ModPart } from "@/lib/types";
@@ -37,7 +37,7 @@ export default function ModPartCard({ part }: { part: ModPart }) {
         <div className="lm-note__author">
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          <LicenseBadge license={part.license} />
+          <span className="lm-badge lm-badge--neutral">{part.glbKey ? "含模型" : "图文"}</span>
         </div>
       </div>
     </Link>

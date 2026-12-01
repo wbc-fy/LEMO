@@ -10,7 +10,7 @@
  * 关键：远程模式下一切用户 ID 用真实 PB id（会话/按 handle 查得），与 mock "u1"
  *   两套身份空间在 currentOwnerId() 收口——mock 种子数据仍归 u1，仅 mock 模式命中。
  */
-import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
+import { CURRENT_USER_ID, findUserByHandle, findUserById, mockUsers } from "../mock";
 import { apiConfig } from "../config";
 import { currentUserRecord, pb, sessionUserId } from "../pocketbase";
 import type { CoverStyle, User, UserGender } from "../types";
@@ -25,6 +25,30 @@ export { CURRENT_USER_ID } from "../mock";
 /** 当前归属 ID 的统一出口（定义在 core，内核可复用；此处再导出进公开面）：
  *  有 PB 会话 → 真实用户 ID；mock 模式/未登录 → 演示身份 "u1"。消费方零感知切换。 */
 export { currentOwnerId } from "./core";
+
+/** 全站搜索只投影公开主页所需的身份信息。 */
+export async function searchPublicUsers(keyword: string, page: number, perPage: number) {
+  const term = keyword.trim();
+  if (!term) return { users: [], totalPages: 0 };
+  if (!(await remoteBoot())) {
+    if (!demoLocal()) throw new Error("玩家搜索暂不可用");
+    const lower = term.toLowerCase();
+    const matches = mockUsers.filter((user) =>
+      user.handle && (user.handle.toLowerCase().includes(lower) || user.name.toLowerCase().includes(lower))
+    );
+    return {
+      users: matches.slice((page - 1) * perPage, page * perPage),
+      totalPages: Math.ceil(matches.length / perPage),
+    };
+  }
+  const matches = await pb().collection("users").getList<Row>(page, perPage, {
+    filter: `handle!="" && (name~${q(term)} || handle~${q(term)})`,
+    fields: "id,collectionId,collectionName,handle,name,avatar,avatarStyle,official",
+    sort: "handle,id",
+    requestKey: rk(),
+  });
+  return { users: matches.items.map((row) => mapUserRow(row)), totalPages: matches.totalPages };
+}
 
 /* ---------- 真实统计（批次4：服务端计数聚合，替换 mock stats 借用） ---------- */
 

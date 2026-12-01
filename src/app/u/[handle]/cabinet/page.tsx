@@ -32,7 +32,7 @@ export default async function PublicCabinetPage({ params }: Props) {
         <CabinetView
           mode="public"
           owner={user}
-          initialModels={models}
+          initialModels={models.map(({ price, baseUpdated, ...model }) => model)}
           initialVirtual={virtual}
           initialSets={sets}
         />

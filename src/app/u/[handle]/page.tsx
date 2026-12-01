@@ -32,7 +32,7 @@ export default async function UserProfilePage({ params }: Props) {
     getPostsByAuthor(user.id),
     getPublicLikes(user.id),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
-    featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
+    featureFlags.modPartsIndex ? listShopsByOwner(user.id).then((items) => items.filter((shop) => shop.status !== "disabled")) : Promise.resolve([]),
   ]);
   const parts = partsPage?.parts ?? [];
 
@@ -51,7 +51,7 @@ export default async function UserProfilePage({ params }: Props) {
             </div>
             <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
               <div className="lm-row" style={{ gap: 6 }}>
-                <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
+                <h1 className="lm-title lm-ellipsis-2">{user.name}</h1>
                 {/* 官方认证徽章读 official（批次6①与邮箱验证 verified 解耦） */}
                 {user.official ? <span className="lm-badge lm-badge--info">已认证</span> : null}
               </div>
@@ -85,7 +85,7 @@ export default async function UserProfilePage({ params }: Props) {
               粉丝 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.followers)}</b>
             </span>
             <span className="lm-meta" style={{ flex: "none" }}>
-              获赞与收藏 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
+              笔记获赞 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
             </span>
             {/* 展柜与笔记是两件事（公开展柜 = /u/<handle>/cabinet，分享链接的同一落点） */}
             <Link

@@ -9,7 +9,6 @@
  */
 import { useState } from "react";
 import Tabs from "@/components/ui/Tabs";
-import { VerifyBadge } from "@/components/ui/Badges";
 import { IconFileText, IconGrid, IconHeart } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import NoteCard from "@/components/post/NoteCard";
@@ -27,7 +26,7 @@ interface ProfileTabsProps {
 }
 
 export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsProps) {
-  const [tab, setTab] = useState<string>("notes");
+  const [tab, setTab] = useState<string>(() => parts?.length ? "parts" : "notes");
   const hasParts = (parts?.length ?? 0) > 0 || (shops?.length ?? 0) > 0;
 
   return (
@@ -36,9 +35,9 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
           forceMount 常驻挂载，滚动位置互不干扰） */}
       <Tabs
         tabs={[
+          ...(hasParts ? [{ key: "parts", label: "设计作品" }] : []),
           { key: "notes", label: `笔记 ${notes?.length ?? 0}` },
           { key: "likes", label: `喜欢 ${likes?.length ?? 0}` },
-          ...(hasParts ? [{ key: "parts", label: `改件 ${parts?.length ?? 0}` }] : []),
         ]}
         activeKey={tab}
         onChange={setTab}
@@ -104,9 +103,6 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
                         ))}
                       </WaterfallFeed>
                     )}
-                    <p className="lm-meta" style={{ textAlign: "center" }}>
-                      改件与小店由设计师维护 <VerifyBadge />
-                    </p>
                   </div>
                 ),
               }

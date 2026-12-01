@@ -11,11 +11,11 @@
  * - children：右侧操作区（搜索/通知等，由页面传入）
  */
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { IconChevronLeft } from "@/components/ui/Icons";
 import { TopNav, TopNavActions, HeaderSearch } from "@/components/ui/TopNav";
-import { siteConfig } from "@/lib/config";
+import { isFullscreenRoute, siteConfig } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -30,6 +30,7 @@ interface TopBarProps {
 
 export default function TopBar({ title, showBack = false, backHref, children, className }: TopBarProps) {
   const router = useRouter();
+  const task = isFullscreenRoute(usePathname() ?? "/");
   const onBack = () => {
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
@@ -38,7 +39,7 @@ export default function TopBar({ title, showBack = false, backHref, children, cl
     router.push(backHref ?? "/");
   };
   return (
-    <header className={cn("lm-topbar", className)}>
+    <header className={cn("lm-topbar", task && "lm-topbar--task", className)}>
       {/* 三区对称（11-16 王睿令参考 B 站）：左=返回/标识+主导航，中=搜索绝对居中，
           右=页面操作+投稿/头像；桌面 grid 1fr|居中|1fr，移动回落 flex */}
       <div className="lm-topbar__inner">
@@ -62,15 +63,13 @@ export default function TopBar({ title, showBack = false, backHref, children, cl
             </Link>
           )}
           {/* 桌面端顶导航（≥960px 显示；移动端由 CSS 隐藏，走底部导航） */}
-          <TopNav />
+          {task ? null : <TopNav />}
         </div>
-        <div className="lm-topbar__center">
-          <HeaderSearch />
-        </div>
+        {task ? null : <div className="lm-topbar__center"><HeaderSearch /></div>}
         <div className="lm-topbar__right">
           {children}
           {/* 桌面端右侧动作区：投稿 + 头像（B 站式） */}
-          <TopNavActions />
+          {task ? null : <TopNavActions />}
         </div>
       </div>
     </header>

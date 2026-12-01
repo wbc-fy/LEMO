@@ -15,11 +15,11 @@ import { timeAgo } from "@/lib/utils";
 
 export default function ConversationList({ items }: { items: ConversationCard[] }) {
   return (
-    <div className="lm-panel">
+    <ul className="lm-message-list">
       {items.map((c, i) => {
         const name = c.peer?.name ?? `用户 ${c.peerId.slice(0, 6)}`;
         return (
-          <div key={c.peerId}>
+          <li key={c.peerId}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
             <Link
               href={`/messages/${c.peerId}`}
@@ -30,19 +30,19 @@ export default function ConversationList({ items }: { items: ConversationCard[] 
                 <Cover cover={c.peer?.avatar} height={48} artSize={22} />
               </span>
               <span className="lm-msg-conv__main">
-                <b className="lm-ellipsis-1" style={{ fontSize: 14.5 }}>{name}</b>
+                <b className="lm-ellipsis-1">{name}</b>
                 <span className="lm-meta lm-ellipsis-1">{c.lastMessage}</span>
               </span>
               <span className="lm-msg-conv__right">
-                <span className="lm-meta" style={{ fontSize: 11 }}>{timeAgo(c.lastTime)}</span>
+                <span className="lm-meta">{timeAgo(c.lastTime)}</span>
                 {c.unread > 0 ? (
                   <span className="lm-msg-unread">{c.unread > 99 ? "99+" : c.unread}</span>
                 ) : null}
               </span>
             </Link>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

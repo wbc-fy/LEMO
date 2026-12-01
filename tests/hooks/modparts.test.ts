@@ -148,6 +148,24 @@ describe("update：glbKey 前缀复校（M1-c 职责二）", () => {
   const fn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_parts");
   const ME = "usr0000000001";
 
+  it("图文草稿必须有图才可上架", () => {
+    for (const effectPhotos of [[], ["cover.jpg"]]) {
+      const record = new MockRecord({
+        collection: "mod_parts",
+        data: { authorId: ME, status: "published", glbKey: "", effectPhotos },
+        original: { authorId: ME, status: "draft", glbKey: "", effectPhotos },
+      });
+      const { e, nextCount } = makeRecordEvent({ app: makeApp(), record, auth: authOf({}, { id: ME }) });
+      if (effectPhotos.length) {
+        fn()(e);
+        expect(nextCount()).toBe(1);
+      } else {
+        expect(() => fn()(e)).toThrow("至少添加一张图片");
+        expect(nextCount()).toBe(0);
+      }
+    }
+  });
+
   it("作者把自己行的键改成别人前缀 → 拒绝且不续链", () => {
     const rec = new MockRecord({
       id: "part000000001",
@@ -183,7 +201,7 @@ describe("update：authorId 不可改（改值续行静默回滚）", () => {
     new MockRecord({
       id: "part000000001",
       collection: "mod_parts",
-      data: { title: "改了标题", authorId: OTHER_ID, status: "published" },
+      data: { title: "改了标题", authorId: OTHER_ID, status: "published", effectPhotos: ["cover.jpg"] },
       original: { title: "原标题", authorId: "usr0000000001", status: "draft" },
     });
 
@@ -659,7 +677,7 @@ describe("update：B3 旧名历史（titleHistory 改名追加）", () => {
 
   it("标题没变 → 不写 titleHistory（补图/状态切换不误伤）", () => {
     const rec = row(
-      { title: "同名", authorId: ME, status: "published" },
+      { title: "同名", authorId: ME, status: "published", effectPhotos: ["cover.jpg"] },
       { title: "同名", authorId: ME, status: "draft", titleHistory: "旧名" }
     );
     const { e } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });

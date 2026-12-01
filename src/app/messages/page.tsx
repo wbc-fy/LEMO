@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/States";
 import { IconMail } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
 import MessagesLoader from "@/features/messages/MessagesLoader";
+import MessageNavigation from "@/features/messages/MessageNavigation";
 import { featureFlags } from "@/lib/config";
 
 export const metadata = { title: "私信" };
@@ -18,8 +19,9 @@ export const metadata = { title: "私信" };
 export default function MessagesPage() {
   return (
     <>
-      <TopBar title="私信" showBack />
-      <div className="lm-page" style={{ maxWidth: 720 }}>
+      <TopBar title="消息" showBack />
+      <div className="lm-page lm-task lm-col lm-col--loose">
+        <MessageNavigation current="messages" />
         {featureFlags.privateMessages ? (
           <MessagesLoader />
         ) : (

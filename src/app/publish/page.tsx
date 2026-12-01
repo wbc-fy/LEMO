@@ -618,11 +618,11 @@ function PublishForm() {
       </TopBar>
 
       {editLoading ? (
-        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+        <div className="lm-page lm-task lm-col lm-col--loose">
           <p className="lm-meta" style={{ textAlign: "center" }}>{loadError || "加载帖子…"}</p>
         </div>
       ) : (
-        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+        <div className="lm-page lm-task lm-col lm-col--loose">
           {/* 笔记表单是中央红色 + 的落点，改件上传在此无入口 = 死胡同（2026-11-13 王睿「双端没看见上传按钮」） */}
           {!isEdit && !autoDraftEditing ? (
             <p className="lm-meta">

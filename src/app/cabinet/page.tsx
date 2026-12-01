@@ -7,6 +7,8 @@
  * localStorage 里的 PB 会话）。身份/取数逻辑见 @/features/cabinet/CabinetLoader。
  */
 import TopBar from "@/components/ui/TopBar";
+import Link from "next/link";
+import { IconUser } from "@/components/ui/Icons";
 import CabinetLoader from "@/features/cabinet/CabinetLoader";
 
 export const metadata = { title: "我的数字展柜" };
@@ -14,7 +16,11 @@ export const metadata = { title: "我的数字展柜" };
 export default function CabinetPage() {
   return (
     <>
-      <TopBar />
+      <TopBar title="展柜">
+        <Link href="/me" className="lm-icon-btn lm-topbar__mobile-action" aria-label="我的">
+          <IconUser size={22} />
+        </Link>
+      </TopBar>
       <div className="lm-page">
         <CabinetLoader />
       </div>

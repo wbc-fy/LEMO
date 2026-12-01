@@ -40,10 +40,13 @@
 .lm-msg-conv {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) var(--lemo-space-4);
   text-decoration: none;
   color: inherit;
+}
+.lm-message-list .lm-msg-conv:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (hover: hover) {

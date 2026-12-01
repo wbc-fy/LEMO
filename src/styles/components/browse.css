@@ -1,0 +1,168 @@
+/* 公开浏览页共用的搜索、筛选、分区与分页。 */
+.lm-browse,
+.lm-browse__section {
+  display: grid;
+  gap: var(--lemo-space-4);
+}
+
+.lm-browse__search {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  width: 100%;
+  max-width: var(--lemo-thread-w);
+}
+.lm-browse__search .lm-search {
+  flex: 1;
+  min-width: 0;
+  height: var(--lemo-touch-min);
+}
+.lm-browse__search .lm-btn {
+  flex: none;
+}
+
+.lm-browse__tabs,
+.lm-browse__categories {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-browse__tabs {
+  border-bottom: 1px solid var(--lemo-border);
+  overflow-x: auto;
+}
+.lm-browse__tabs .lm-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  font-size: var(--lemo-fs-body);
+}
+.lm-browse__tabs .lm-tab:focus-visible {
+  outline-offset: -2px;
+}
+.lm-browse__tabs .lm-tab::before {
+  content: none;
+}
+.lm-browse__categories {
+  flex-wrap: wrap;
+}
+.lm-browse__categories .lm-chip {
+  min-height: var(--lemo-touch-min);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lm-browse__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-3);
+}
+.lm-browse__people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--lemo-space-2) var(--lemo-space-4);
+}
+.lm-browse__person {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+  border-bottom: 1px solid var(--lemo-border);
+  font-size: var(--lemo-fs-body);
+}
+.lm-browse__person .lm-col {
+  min-width: 0;
+  gap: 0;
+}
+.lm-browse__person .lm-cover {
+  flex: 0 0 var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-pill);
+}
+.lm-browse__more {
+  color: var(--lemo-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* 作品详情在窄屏按阅读顺序排列，桌面保留独立图片列。 */
+.lm-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--lemo-space-4);
+}
+.lm-work__gallery {
+  min-width: 0;
+}
+.lm-work__gallery .lm-cover--16-9 {
+  aspect-ratio: 4 / 5;
+}
+.lm-work__section {
+  display: grid;
+  justify-items: start;
+  gap: var(--lemo-space-3);
+  padding-top: var(--lemo-space-4);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-work__section > div {
+  max-width: 100%;
+}
+.lm-work__section .lm-moddetail__stage {
+  width: 100%;
+}
+.lm-work__summary,
+.lm-work__extras {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 960px) {
+  .lm-work {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--lemo-space-8);
+  }
+  .lm-work > .lm-moddetail__author {
+    grid-column: 1 / -1;
+  }
+  .lm-work__gallery {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+  }
+  .lm-work__gallery .lm-cover--16-9 {
+    aspect-ratio: 4 / 3;
+  }
+  .lm-work__summary {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .lm-work__extras {
+    grid-column: 2;
+    grid-row: 3;
+  }
+}
+
+.lm-profile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-2) 0;
+  border-block: 1px solid var(--lemo-border);
+}
+.lm-profile-shortcuts__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--lemo-touch-min);
+  gap: var(--lemo-space-1);
+  padding-block: var(--lemo-space-2);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  text-align: center;
+}

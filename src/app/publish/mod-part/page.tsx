@@ -41,6 +41,7 @@ import {
   getMyModPart,
   putGlbToOss,
   requestGlbTicket,
+  setModPartStatus,
   syncModPartKits,
   updateModPartFields,
   updateModPartPhotos,
@@ -85,6 +86,7 @@ export default function ModPartUploadPage() {
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState<{ message: string; detail: string } | null>(null);
   const [draftId, setDraftId] = useState("");
+  const [photosSaved, setPhotosSaved] = useState(false);
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   /* B1 续编模式（?draftId=）：复用原行 ID，按字段更新 + 效果图 keep/remove/add，不碰 GLB。
      draftId 参数在 effect 里读 window.location（静态预渲染页不用 useSearchParams 免 Suspense）。 */
@@ -94,8 +96,11 @@ export default function ModPartUploadPage() {
   const [removed, setRemoved] = useState<string[]>([]);
   /* 首图取景（迁移 1796300000）：封面=kept 首图或新图首张；undefined=居中未调 */
   const [coverFocus, setCoverFocus] = useState<[number, number] | undefined>(undefined);
-  const [editStatus, setEditStatus] = useState("");
+  const [editHasModel, setEditHasModel] = useState(false);
+  const [editIssue, setEditIssue] = useState("");
+  const [editLoading, setEditLoading] = useState(false);
   const uploadedKey = useRef("");
+  const draftRecordId = useRef("");
   const submitting = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -117,13 +122,18 @@ export default function ModPartUploadPage() {
     const q = new URLSearchParams(window.location.search).get("draftId") ?? "";
     if (!q) return;
     let alive = true;
+    setEditLoading(true);
     getMyModPart(q).then((r) => {
       if (!alive) return;
-      if (!r.ok || !r.data) return toast(r.error || "读不到这条投稿，无法续编", "error");
+      setEditLoading(false);
+      if (!r.ok || !r.data) {
+        setEditIssue(r.error || "读不到这条投稿，无法续编");
+        return;
+      }
       const p = r.data;
       setEditId(p.id);
       setEditRev(p.rev ?? 0);
-      setEditStatus(p.status ?? "draft");
+      setEditHasModel(Boolean(p.glbKey));
       setTitle(p.title);
       setIntro(p.intro ?? "");
       setCategory(p.category ?? "");
@@ -156,13 +166,16 @@ export default function ModPartUploadPage() {
     if (f.size > modGlbConfig.maxBytes) {
       return toast(`文件 ${Math.round(f.size / MB)}MB 超过 ${Math.round(modGlbConfig.maxBytes / MB)}MB 上限`, "error");
     }
+    if (!glb) setConfirmed(false);
     setGlb(f);
     uploadedKey.current = "";
     setFailure(null);
   };
 
+  const hasModel = editHasModel || Boolean(glb);
+  const canSubmit = Boolean(title.trim()) && confirmed && (Boolean(editId) || hasModel || photos.length > 0);
   const submit = async () => {
-    if (submitting.current || (!editId && !glb) || !title.trim() || !confirmed) return;
+    if (submitting.current || !canSubmit) return;
     submitting.current = true;
     setFailure(null);
     let id = draftId;
@@ -203,9 +216,8 @@ export default function ModPartUploadPage() {
         navigating = true;
         return;
       }
-      if (!uploadedKey.current) {
+      if (glb && !uploadedKey.current) {
         const file = glb;
-        if (!file) throw new Error("请先选择模型文件");
         setBusy("正在获取上传凭证…");
         const ticket = await requestGlbTicket(file);
         if (!ticket.ok || !ticket.data) throw new Error(ticket.error || "签发失败");
@@ -216,36 +228,51 @@ export default function ModPartUploadPage() {
       }
       if (!id) {
         setBusy("正在保存草稿…");
+        if (!glb && !draftRecordId.current) {
+          draftRecordId.current = crypto.randomUUID().replaceAll("-", "").slice(0, 15);
+        }
         const draft = await createModPartDraft({
+          draftRecordId: glb ? undefined : draftRecordId.current,
           title: title.trim(),
           intro: intro.trim() || undefined,
           category: category || undefined,
-          license,
+          license: glb ? license : "online",
           glbKey: uploadedKey.current,
           fitText: fitText.trim() || undefined,
           displayBody,
-          coverFocus,
         });
         if (!draft.ok || !draft.data?.id) throw new Error(draft.error || "保存草稿失败");
         id = draft.data.id;
         setDraftId(id);
+        const url = new URL(window.location.href);
+        url.searchParams.set("draftId", id);
+        window.history.replaceState(null, "", url);
       }
-      if (photos.length) {
+      if (photos.length && !photosSaved) {
         setBusy("正在上传效果图…");
-        const ph = await attachModPartPhotos(id, photos);
+        const ph = await attachModPartPhotos(id, photos, coverFocus ?? null);
         if (!ph.ok || ph.data?.uploaded !== photos.length) throw new Error(ph.error || "效果图未全部保存");
+        setPhotosSaved(true);
       }
-      setBusy("正在打开摆位编辑…");
-      toast(photos.length ? `已存为草稿（${photos.length} 张效果图）` : "已存为草稿");
-      router.push(`/me/parts/${id}/place?from=upload`);
+      if (glb) {
+        setBusy("正在打开摆位编辑…");
+        toast(photos.length ? `已存为草稿（${photos.length} 张效果图）` : "已存为草稿");
+        router.push(`/me/parts/${id}/place?from=upload`);
+      } else {
+        setBusy("正在发布图文作品…");
+        const published = await setModPartStatus(id, "published");
+        if (!published.ok) throw new Error(published.error || "发布失败");
+        toast("图文作品已发布");
+        router.push(`/mod-parts/${id}`);
+      }
       navigating = true;
     } catch (e) {
       setFailure({
         message: editId
           ? "续编没保存，填写的内容与效果图意图仍在本页，可重试。"
-          : id ? "草稿已保存，可以单独补传效果图。" : uploadedKey.current
+          : id ? "草稿已保存，可以重试或前往作品管理。" : uploadedKey.current
             ? "模型已上传，草稿尚未确认保存。重试会沿用已上传的文件。"
-            : "模型上传未完成。你选择的文件和填写的内容仍在本页。",
+            : "提交未完成，选择的文件和填写的内容仍在本页。",
         detail: e instanceof Error ? e.message : "提交中断",
       });
     } finally {
@@ -258,7 +285,7 @@ export default function ModPartUploadPage() {
 
   /* 两道入口闸门：开关关了不给表单、没登录不给表单（理由见文件头注）。
      两者都放在所有 hook 之后 return，hooks 顺序恒定。 */
-  if (!featureFlags.modPartsUpload) {
+  if (!featureFlags.modPartsIndex || !featureFlags.modPartsUpload) {
     return (
       <div className="lm-page lm-col">
         <TopBar title="上传改件" showBack />
@@ -266,12 +293,23 @@ export default function ModPartUploadPage() {
       </div>
     );
   }
-  if (loggedIn === null) {
+  if (loggedIn === null || editLoading) {
     return (
       <div className="lm-page lm-col">
         <TopBar title="上传改件" showBack />
         <p className="lm-meta">正在读取…</p>
       </div>
+    );
+  }
+
+  if (editIssue) {
+    return (
+      <>
+        <TopBar title="续编改件" showBack backHref="/me/parts" />
+        <div className="lm-page lm-task">
+          <EmptyState text={editIssue} action={<Link href="/me/parts" className="lm-btn lm-btn--secondary">返回作品管理</Link>} />
+        </div>
+      </>
     );
   }
   if (!loggedIn) {
@@ -286,119 +324,26 @@ export default function ModPartUploadPage() {
     );
   }
 
-  let submitLabel = "上传改件";
+  let submitLabel = glb ? "保存草稿并摆位" : "发布图文作品";
   if (editId) submitLabel = "保存续编";
-  else if (draftId) submitLabel = photos.length ? "补传效果图" : "继续摆位";
-  else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试上传";
+  else if (draftId) submitLabel = glb ? (photos.length ? "补传效果图" : "继续摆位") : "重试发布";
+  else if (failure) submitLabel = uploadedKey.current ? "重试保存草稿" : "重试提交";
   /* 封面=效果图首张（已存优先，与新图上传顺序一致）；无图不给取景器 */
   const coverSrc = kept[0]?.url || photoUrls[0];
   return (
-    <div className="lm-page lm-col">
-      <TopBar title={editId ? "续编改件" : "上传改件"} showBack />
+    <>
+      <TopBar title={editId ? "续编改件" : "发布作品"} showBack backHref="/me/parts" />
+      <div className="lm-page lm-col lm-col--loose lm-task">
 
       <section className="lm-panel">
-        <fieldset className="lm-upload-fields" disabled={Boolean(busy) || (Boolean(draftId) && !editId)}>
         <div className="lm-form-group lm-col">
-        <span className="lm-field__label">模型文件（.glb / .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB）</span>
-        {editId ? (
-          <p className="lm-meta">模型文件已上传，续编不改模型；要换模型请重新上传一份新投稿。</p>
-        ) : (
-          <>
-            <input
-              type="file"
-              accept=".glb,.stl,model/gltf-binary,model/stl"
-              hidden
-              ref={fileInput}
-              onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }}
-            />
-            <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>{glb ? "更换文件" : "选择模型文件"}</Button>
-          </>
-        )}
-        <p className="lm-meta">
-          {glb
-            ? `${glb.name} · ${glb.name.split(".").pop()?.toUpperCase()} · ${glb.size >= MB ? (glb.size / MB).toFixed(1) + " MB" : Math.ceil(glb.size / 1024) + " KB"}`
-            : ".glb 自包含单文件（贴图烘进文件里）；.stl 纯几何无材质，平台不加工、直播原始件。"}
-        </p>
-        </div>
-        <div className="lm-panel__divider" />
-        <div className="lm-form-group lm-col">
-        <span className="lm-field__label">权属与风险</span>
-        <p className="lm-meta">
-          1. 你必须是这个文件的作者，或已拿到作者的书面授权。
-          <br />
-          2. 文件一旦上传就存在被盗用的风险：任何人拿到它都可以自行加工。
-          <br />
-          3. 平台不会替你维权，但会在你要求时下架、删除并封禁盗用者。
-        </p>
-        <label className="lm-field">
-          <span>
-            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> 我已读过上面三句，确认由我自己承担上传决定
-          </span>
-        </label>
-        </div>
-        <div className="lm-panel__divider" />
-        <div className="lm-form-group lm-col">
-        <span className="lm-field__label">授权方式</span>
-        <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(k) => setLicense(k as ModPartLicense)} ariaLabel="授权方式" />
-        <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
-        <span className="lm-field__label">改件名称</span>
-        <input className="lm-input" placeholder="必填" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
-        <span className="lm-field__label">简介</span>
-        <textarea
-          className="lm-textarea"
-          placeholder="简介（选填）"
-          value={intro}
-          maxLength={500}
-          onChange={(e) => setIntro(e.target.value)}
-        />
-        <span className="lm-field__label">品类</span>
-        <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="品类" />
-        <span className="lm-field__label">展示方式</span>
-        <DisplayModeField value={displayBody} onChange={setDisplayBody} />
-        <p className="lm-meta">直接展示=单纯看件；虚拟模特=套一个方块参照（机甲/人型/载具），只作展示背景，不进下载件。</p>
-        <span className="lm-field__label">适配机体（自行填写）</span>
-        <input
-          className="lm-input"
-          placeholder="如：MG 独角兽、RG 牛高达（多个用、分隔，选填）"
-          value={fitText}
-          maxLength={120}
-          onChange={(e) => setFitText(e.target.value)}
-        />
-        <p className="lm-meta">会展示为改件页的小标签；不填则不展示适配信息。</p>
-        {editId && kitOptions.length > 0 ? (
-          <>
-            <span className="lm-field__label">关联已收录机体（可多选）</span>
-            <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
-              {kitOptions.map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  className={cn("lm-chip", kitSel.includes(k.id) && "lm-chip--active")}
-                  aria-pressed={kitSel.includes(k.id)}
-                  onClick={() =>
-                    setKitSel((prev) =>
-                      prev.includes(k.id) ? prev.filter((x) => x !== k.id) : [...prev, k.id]
-                    )
-                  }
-                >
-                  {k.name}
-                </button>
-              ))}
-            </div>
-            <p className="lm-meta">上方自填文本原样保留；这里只给已收录机体挂真关联（搜索/筛选可命中）。</p>
-          </>
-        ) : null}
-        </div>
-        </fieldset>
-        <div className="lm-panel__divider" />
-        <div className="lm-form-group lm-col">
-        <span className="lm-field__label">实装效果图（最多 {MAX_EFFECT_PHOTOS} 张）</span>
+        <span className="lm-field__label">作品图片（最多 {MAX_EFFECT_PHOTOS} 张）</span>
         <input
           type="file"
           accept="image/*"
           multiple
           aria-label="选择实装效果图"
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || photosSaved}
           className="lm-input"
           onChange={(e) => {
             const fs = Array.from(e.target.files ?? []);
@@ -414,6 +359,7 @@ export default function ModPartUploadPage() {
             }
             if (fs.length > room) toast(`最多 ${MAX_EFFECT_PHOTOS} 张，已取前 ${room} 张`, "info");
             setPhotos(fs.slice(0, room));
+            if (!kept.length) setCoverFocus(undefined);
             e.target.value = "";
           }}
         />
@@ -428,27 +374,103 @@ export default function ModPartUploadPage() {
           <li key={`${i}-${photo.name}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {photoUrls[i] && <img src={photoUrls[i]} alt={photo.name} />}
-            <button type="button" className="lm-chip" disabled={!!busy} aria-label={`移除 ${photo.name}`} onClick={() => setPhotos((files) => files.filter((_, index) => i !== index))}>移除</button>
+            <button type="button" className="lm-chip" disabled={Boolean(busy) || photosSaved} aria-label={`移除 ${photo.name}`} onClick={() => {
+              setPhotos((files) => files.filter((_, index) => i !== index));
+              if (i === 0 && !kept.length) setCoverFocus(undefined);
+            }}>移除</button>
           </li>
         ))}</ul>}
         <p className="lm-meta">
           {kept.length + photos.length ? `已选 ${kept.length + photos.length} 张（含已存 ${kept.length} 张）` : "单张 ≤5MB。请用自己的实装照片——店铺宣传图有版权风险，不收。"}
         </p>
-        {coverSrc && <CoverFocusPicker src={coverSrc} focus={coverFocus} onChange={setCoverFocus} />}
+        {coverSrc && !busy && !photosSaved ? <CoverFocusPicker src={coverSrc} focus={coverFocus} onChange={setCoverFocus} /> : null}
         </div>
+        <div className="lm-panel__divider" />
+        <fieldset className="lm-upload-fields" disabled={Boolean(busy) || (Boolean(draftId) && !editId)}>
+          <div className="lm-form-group lm-col">
+            <label className="lm-field__label" htmlFor="mod-title">作品名称</label>
+            <input id="mod-title" className="lm-input" placeholder="必填" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+            <label className="lm-field__label" htmlFor="mod-intro">设计介绍</label>
+            <textarea id="mod-intro" className="lm-textarea" placeholder="选填" value={intro}
+              maxLength={500} onChange={(e) => setIntro(e.target.value)} />
+            <span className="lm-field__label">分类</span>
+            <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="改件分类" />
+            <label className="lm-field__label" htmlFor="mod-fit">适配机体</label>
+            <input id="mod-fit" className="lm-input" placeholder="多个机体可用顿号分隔" value={fitText}
+              maxLength={120} onChange={(e) => setFitText(e.target.value)} />
+            {editId && kitOptions.length > 0 ? (
+              <>
+                <span className="lm-field__label">关联已收录机体</span>
+                <div className="lm-browse__categories">
+                  {kitOptions.map((kit) => (
+                    <button key={kit.id} type="button"
+                      className={cn("lm-chip", kitSel.includes(kit.id) && "lm-chip--active")}
+                      aria-pressed={kitSel.includes(kit.id)}
+                      onClick={() => setKitSel((previous) => previous.includes(kit.id)
+                        ? previous.filter((id) => id !== kit.id) : [...previous, kit.id])}
+                    >{kit.name}</button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </div>
+          <div className="lm-panel__divider" />
+          {(!editId || editHasModel) ? (
+            <details className="lm-form-group lm-model-fields">
+              <summary className="lm-field__label">{editHasModel ? "模型展示与授权" : "添加 3D 模型（选填）"}</summary>
+              <div className="lm-col">
+                {!editId ? (
+                  <>
+                    <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl" hidden ref={fileInput}
+                      onChange={(e) => { pickGlb(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                    <div className="lm-browse__categories">
+                      <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}>
+                        {glb ? "更换文件" : "选择模型文件"}
+                      </Button>
+                      {glb ? <Button type="button" variant="secondary" onClick={() => { setGlb(null); uploadedKey.current = ""; }}>
+                        移除文件
+                      </Button> : null}
+                    </div>
+                    <p className="lm-meta">{glb ? glb.name : `支持 GLB、STL 单文件，最大 ${Math.round(modGlbConfig.maxBytes / MB)}MB。`}</p>
+                  </>
+                ) : null}
+                {hasModel ? (
+                  <>
+                    <p className="lm-muted">请确认你拥有模型文件的上传权。在线共享后的模型有被他人获取和加工的风险，平台可按规则处置盗用内容。</p>
+                    <span className="lm-field__label">文件授权</span>
+                    <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(key) => setLicense(key as ModPartLicense)} ariaLabel="授权方式" />
+                    <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
+                    <span className="lm-field__label">展示方式</span>
+                    <DisplayModeField value={displayBody} onChange={setDisplayBody} />
+                  </>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+          <div className="lm-form-group">
+            <label className="lm-upload-confirm">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span>{hasModel ? "我拥有图片、内容和模型文件的发布权，并知悉模型共享的风险。" : "我拥有图片与内容的发布权。"}</span>
+            </label>
+          </div>
+        </fieldset>
       </section>
 
       {/* 主提交放表单尾部的拇指热区：TopBar 小按钮在移动端既不显眼也不够手（2026-11-13 王睿「双端没看见上传按钮」） */}
       {failure && <div className="lm-panel lm-form-group" role="alert">
         <p>{failure.message}</p>
         <details><summary>查看错误详情</summary><p className="lm-meta">{failure.detail}</p></details>
-        {draftId && <Link href={`/me/parts/${draftId}/place?from=upload`} className="lm-chip">先去摆位</Link>}
+        {draftId ? <div className="lm-browse__categories">
+          <a href={`/publish/mod-part?draftId=${encodeURIComponent(draftId)}`} className="lm-chip">重新打开已保存的草稿</a>
+          <Link href="/me/parts" className="lm-chip">作品管理</Link>
+        </div> : null}
       </div>}
-      <Button variant="primary" block loading={!!busy} disabled={!confirmed || (!editId && !glb) || !title.trim()} onClick={submit}>
+      <Button type="button" variant="primary" block loading={!!busy} disabled={!canSubmit} onClick={submit}>
         {busy || submitLabel}
       </Button>
       <span role="status" className="lm-sr-only">{busy}</span>
-      <p className="lm-meta">{editId ? "续编保存后回「我的投稿」；摆位与发布在那里完成。" : "上传后先存为草稿；摆位与发布在「我的投稿」完成。"}</p>
-    </div>
+      {hasModel && !editId ? <p className="lm-meta">模型会先保存为草稿，可在摆位后发布。</p> : null}
+      </div>
+    </>
   );
 }

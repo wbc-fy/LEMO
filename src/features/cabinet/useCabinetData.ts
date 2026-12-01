@@ -103,7 +103,7 @@ export default function useCabinetData({
   initialVirtual,
   initialSets,
 }: UseCabinetDataOptions): CabinetDataApi {
-  const [section, setSection] = useState<string>(cabinetSections[0].key);
+  const [section, setActiveSection] = useState<string>(cabinetSections[0].key);
   const [statusFilter, setStatusFilter] = useState<CabinetStatus | "all">("all");
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
@@ -121,6 +121,15 @@ export default function useCabinetData({
   /** 型号库（收藏集心愿单可从中挑选期望拥有的模型） */
   const [catalogModels, setCatalogModels] = useState<BuildModelSummary[]>([]);
   const toast = useToast();
+  const sectionKey = `${storageKeys.cabinetSection}${mode}.${owner.handle || owner.id}`;
+  useEffect(() => {
+    const saved = storageGet<string>(sectionKey, "");
+    setActiveSection(cabinetSections.find((item) => item.key === saved)?.key ?? cabinetSections[0].key);
+  }, [sectionKey]);
+  const setSection = (next: string) => {
+    setActiveSection(next);
+    storageSet(sectionKey, next);
+  };
 
   /* 挂载后拉取型号库（仅 own 模式需要：编辑收藏集的心愿单） */
   useEffect(() => {
@@ -155,20 +164,20 @@ export default function useCabinetData({
       storageKeys.cabinetSort,
       null
     );
-    if (saved?.key === "addedAt" || saved?.key === "price") setSortKey(saved.key);
+    setSortKey(mode === "own" && saved?.key === "price" ? "price" : "addedAt");
     if (saved?.dir === "asc" || saved?.dir === "desc") setSortDir(saved.dir);
-  }, []);
+  }, [mode]);
   const cycleSort = () => {
     /* 四态循环：时间↓ → 时间↑ → 价格↓ → 价格↑ → …（换字段要点两下，换方向一下，
        摊开两枚 chip 要占 178px，单枚 64px） */
-    const keys = cabinetSorts.map((s) => s.key);
+    const keys = mode === "own" ? cabinetSorts.map((s) => s.key) : ["addedAt" as const];
     const next: { key: CabinetSortKey; dir: CabinetSortDir } =
       sortDir === "desc"
         ? { key: sortKey, dir: "asc" }
         : { key: keys[(keys.indexOf(sortKey) + 1) % keys.length], dir: "desc" };
     setSortKey(next.key);
     setSortDir(next.dir);
-    storageSet(storageKeys.cabinetSort, next);
+    if (mode === "own") storageSet(storageKeys.cabinetSort, next);
   };
 
   /* 外部数据变化时同步（如路由返回后服务端重新取数） */
@@ -247,7 +256,11 @@ export default function useCabinetData({
   const onAdded = useCallback((item: OwnedModel) => {
     setModels((list) => [item, ...list]);
     setDetailModel(null);
-  }, []);
+    setActiveSection("physical");
+    setStatusFilter("all");
+    setQuery("");
+    storageSet(sectionKey, "physical");
+  }, [sectionKey]);
 
   /* 批次5⑤：虚拟收藏换封面——按 id 原地替换（保留列表位置，cover.url 即时生效） */
   const onVirtualUpdated = useCallback((item: VirtualCollectible) => {

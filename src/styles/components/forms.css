@@ -5,21 +5,36 @@
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
-  height: 44px;
+  height: var(--lemo-touch-min);
   padding: 0 var(--lemo-space-4);
-  background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-pill); /* 小红书式白底胶囊搜索框 */
+  background: var(--lemo-control-background);
+  border-radius: var(--lemo-radius-pill);
   border: 1px solid transparent;
   transition: border-color 0.15s ease;
 }
-/* 焦点态：主色描边 */
+
+.lm-model-fields > summary {
+  cursor: pointer;
+  padding-block: var(--lemo-space-2);
+}
+.lm-model-fields[open] > summary {
+  margin-bottom: var(--lemo-space-3);
+}
+.lm-upload-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+}
+/* 搜索框焦点由外层描边标明。 */
 .lm-search:focus-within {
-  border-color: var(--lemo-primary);
+  outline: 2px solid var(--lemo-focus-ring);
   background: var(--lemo-surface);
 }
+
 .lm-search__icon {
   flex: none;
-  color: var(--lemo-text-muted);
+  color: var(--lemo-text-caption);
   font-size: 15px;
 }
 .lm-search__input {
@@ -31,7 +46,7 @@
   font-size: var(--lemo-fs-input);
 }
 .lm-search__input::placeholder {
-  color: var(--lemo-text-muted);
+  color: var(--lemo-text-caption);
 }
 /* 隐藏浏览器为 type="search" 自带的清除 ×：本组件右侧已有自研「清空搜索」按钮，
    不隐藏会出现两个 ×（Edge/Chrome 在输入有值时都渲染原生清除）。 */
@@ -57,7 +72,7 @@
   transition: border-color 0.15s ease;
 }
 .lm-input:focus {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-focus-ring);
   background: var(--lemo-surface);
 }
 .lm-input--error {
@@ -91,7 +106,7 @@
   resize: none;
 }
 .lm-textarea:focus {
-  border-color: var(--lemo-primary);
+  border-color: var(--lemo-focus-ring);
   background: var(--lemo-surface);
 }
 

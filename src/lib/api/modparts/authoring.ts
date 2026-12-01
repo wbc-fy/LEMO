@@ -1,4 +1,4 @@
-import { applyPhotoEdit, derivePhotoList, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
+import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart } from "../../types";
 import type { Row } from "../core";
@@ -117,6 +117,8 @@ export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepRe
 }
 
 export interface ModPartDraftInput {
+  /** 无模型作品使用稳定的行 ID，重试不会命中其他图文草稿。 */
+  draftRecordId?: string;
   title: string;
   intro?: string;
   category?: string;
@@ -135,6 +137,7 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
   if (!pb().authStore.isValid || !pb().authStore.record) return fail("请先登录后再上传");
   try {
     const row = await pb().collection("mod_parts").create({
+      ...(input.draftRecordId ? { id: input.draftRecordId } : {}),
       title: input.title,
       intro: input.intro ?? "",
       category: input.category ?? "",
@@ -147,10 +150,11 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
     });
     return { ok: true, data: { id: row.id } };
   } catch (e) {
-    // 创建响应丢失时，服务端可能已经绑定了该上传键。只恢复本人同一文件的草稿。
+    // 创建响应丢失时，用行 ID 或上传键找回同一提交。
     const owner = pb().authStore.record?.id;
-    if (owner) {
-      const filter = pb().filter("authorId = {:owner} && glbKey = {:key} && status = 'draft'", { owner, key: input.glbKey });
+    if (owner && (input.draftRecordId || input.glbKey)) {
+      const match = input.draftRecordId ? `id = ${q(input.draftRecordId)}` : `glbKey = ${q(input.glbKey)}`;
+      const filter = `authorId = ${q(owner)} && ${match} && status = "draft"`;
       const saved = await pb().collection("mod_parts").getFirstListItem(filter, { fields: "id" }).catch(() => null);
       if (saved) return { ok: true, data: { id: saved.id } };
     }
@@ -159,10 +163,15 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
 }
 
 /** ⑤ 效果图（复用现成照片通道：≤6 张、≤5MB、入口统一压缩，见 core.uploadPhotoMulti） */
-export async function attachModPartPhotos(partId: string, files: File[]): Promise<StepResult<{ uploaded: number }>> {
+export async function attachModPartPhotos(
+  partId: string,
+  files: File[],
+  coverFocus?: [number, number] | null,
+): Promise<StepResult<{ uploaded: number }>> {
   if (!files.length) return { ok: true, data: { uploaded: 0 } };
   try {
-    const r = await uploadPhotoMulti("mod_parts", partId, files, "effectPhotos");
+    const fields = coverFocus === undefined ? undefined : { coverFocus: JSON.stringify(coverFocus) };
+    const r = await uploadPhotoMulti("mod_parts", partId, files, "effectPhotos", fields);
     const uploaded = r?.photos?.length ?? 0;
     // 一张都没存下来 = 失败（不能拿"请求了 6 张"当结果，photosRequested 与 uploaded 的
     // 差值是批次13 教义里"界面显示有图、实际全落红"的那条老路）
@@ -238,7 +247,9 @@ export async function getMyModPart(partId: string): Promise<StepResult<ModPart>>
     const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
     const p = parseRow(modPartRowSchema, raw);
     if (!p) return fail("这条投稿数据不完整，进不了编辑");
-    return { ok: true, data: { ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") } };
+    const links = await listRows("mod_part_kits", `partId=${q(partId)}`);
+    const kitIds = links.flatMap((link) => typeof link.kitId === "string" ? [link.kitId] : []);
+    return { ok: true, data: { ...p, kitIds, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
   } catch (e) {
     return fail(pbErrorText(e, "读不到这条投稿（可能已被删除）"));
   }

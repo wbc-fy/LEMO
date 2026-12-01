@@ -29,12 +29,15 @@ export function ModPartDownload({
 }: {
   partId: string;
   license: ModPartLicense;
-  /** 空 = 平台没产出加工档（STL 直播原始件 / 加工失败）：展示档按钮 honest 回落原始件并改标签 */
+  /** 展示版可用时才提供对应下载。 */
   processedKey?: string;
 }) {
   const [mag, setMag] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const canDownload = license === "original" || (license === "display" && Boolean(processedKey));
   useEffect(() => {
+    if (!canDownload) return;
     let dead = false;
     fetchModMagnitudes(partId).then((m) => {
       if (!dead) setMag(m.download);
@@ -42,26 +45,30 @@ export function ModPartDownload({
     return () => {
       dead = true;
     };
-  }, [partId]);
+  }, [partId, canDownload]);
 
-  if (license === "online") return null;
+  if (!canDownload) return null;
 
-  const fallbackOriginal = license === "display" && !processedKey;
   const onDownload = async () => {
     setBusy(true);
-    const r = await fetchModPlayUrl(partId, license === "original" || fallbackOriginal ? "original" : "processed");
+    setError("");
+    const r = await fetchModPlayUrl(partId, license === "original" ? "original" : "processed", "download");
     setBusy(false);
-    if (!r.ok) return;
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
     reportModEvent(partId, "download", license);
     window.location.href = r.link.url;
   };
 
   return (
-    <div className="lm-row">
-      <Button size="sm" variant="soft" loading={busy} onClick={onDownload}>
-        {fallbackOriginal ? "下载原始件（未加工）" : DOWNLOAD_LABEL[license]}
+    <div className="lm-col">
+      <Button type="button" size="sm" variant="secondary" loading={busy} onClick={onDownload}>
+        {DOWNLOAD_LABEL[license]}
       </Button>
       {mag ? <span className="lm-meta">累计 {mag} 人次</span> : null}
+      {error ? <p className="lm-muted" role="alert">{error}</p> : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
  * 根布局（全站骨架）
  * - 挂载设计 Token / 全局样式 / 组件样式
  * - ToastProvider：全局轻提示（规范 §04.2 成功/失败反馈）
- * - MainShell + BottomNav：四个一级入口，工作台路由自动全屏
+ * - MainShell + BottomNav：主导航与全屏任务页
  */
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
   description:
-    "乐模 LEMO：以 3D 真实预拼装和个人数字展柜为双核心的模型爱好者社区。买前观察板件与水口，买后管理堆积与完成作品，创作收藏集并与同好交流。",
+    "在乐模 LEMO 发现模型与改件设计，浏览图文作品和 3D 预览，记录预拼装进度，并把完成的作品收进个人展柜。",
 };
 
 export const viewport: Viewport = {
@@ -32,7 +32,7 @@ export const viewport: Viewport = {
   /* Chrome/Android：键盘弹起时缩小布局视口，`bottom: 0` 的吸底栏自动让位；
      iOS Safari 忽略此值，由 useKeyboardInset 写 --lemo-keyboard-inset 兜底。 */
   interactiveWidget: "resizes-content",
-  themeColor: "#f5f5f5",
+  themeColor: "#f7f7f5",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -36,6 +36,7 @@ export interface PartsFilterQuery {
   keyword?: string;
   category?: string;
   authorId?: string;
+  media?: "model" | "photos";
   /** 机体反查预解析的改件 id 集；空数组 = 该机体无关联（恒假子句，不回落全表） */
   partIds?: string[];
   /** 关键词命中作者名/handle 预解析的 users id 集；空数组 = 不拼作者子句 */
@@ -52,6 +53,8 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
   const clauses = ['status="published"'];
   if (query.category) clauses.push(`category=${q(query.category)}`);
   if (query.authorId) clauses.push(`authorId=${q(query.authorId)}`);
+  if (query.media === "model") clauses.push('glbKey!=""');
+  if (query.media === "photos") clauses.push('glbKey=""', "effectPhotos:length>0");
   if (query.partIds) {
     clauses.push(
       query.partIds.length ? `(${query.partIds.map((id) => `id=${q(id)}`).join(" || ")})` : 'id=""'
@@ -141,15 +144,25 @@ function kitIndex(linkRows: Row[]): Map<string, string[]> {
  * 离线回落 mock（本地演示垫底教义同旧目录）；生产查询失败给空页诚实展示。
  */
 export async function listModPartsPage(
-  opts: { page?: number; perPage?: number; keyword?: string; category?: string; authorId?: string; kitId?: string } = {}
+  opts: Pick<PartsFilterQuery, "keyword" | "category" | "authorId" | "media"> & {
+    page?: number;
+    perPage?: number;
+    kitId?: string;
+    strict?: boolean;
+  } = {}
 ): Promise<ModPartPage> {
-  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "" } = opts;
+  const { page = 1, perPage = 24, keyword = "", category, authorId, kitId, media, strict } = opts;
   const kw = keyword.trim();
   const remote = await remoteBoot();
   if (!remote) {
+    if (strict && !demoLocal()) throw new Error("改件目录暂不可用");
     const hit = mockModParts.filter((p) => {
+      if (p.status !== "published") return false;
       if (category && p.category !== category) return false;
       if (authorId && p.authorId !== authorId) return false;
+      if (kitId && !p.kitIds.includes(kitId)) return false;
+      if (media === "model" && !p.glbKey) return false;
+      if (media === "photos" && (p.glbKey || !p.effectPhotos.length)) return false;
       if (!kw) return true;
       const k = kw.toLowerCase();
       return (
@@ -183,7 +196,7 @@ export async function listModPartsPage(
     const res = await pb()
       .collection("mod_parts")
       .getList<Row>(page, perPage, {
-        filter: buildPartsFilter({ keyword: kw, category, authorId, partIds, authorIds }),
+        filter: buildPartsFilter({ keyword: kw, category, authorId, partIds, authorIds, media }),
         sort: "-created,id",
         fields: CARD_FIELDS,
         requestKey: rk(),
@@ -207,7 +220,8 @@ export async function listModPartsPage(
       if (p) parts.push(p);
     }
     return { parts, totalItems: res.totalItems, totalPages: res.totalPages, page: res.page, perPage: res.perPage };
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return empty;
   }
 }

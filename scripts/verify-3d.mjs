@@ -5,13 +5,18 @@
  *  C. 扫描点击可见零件 → 选中标注出现（partLabel3d visible）
  *  D. 再点同零件 → 取消选中（标注 hidden）
  *  E. 快速交替：零件点/空白点 ×6 → 无任何 "synchronously unmount" 竞态错误
- *  F. 水口徽标（已实装零件 + 开关开启 → gateDot3d 徽标经投影层可见）
+ *  F. 水口开关，当前 lm01 资产无水口标注。
  *  G. 步骤推进与点选并发（installed 变化触发重渲染的最恶劣场景）
  *  H. 全程 console 清洁度
  * 注：three.js Raycaster 不检查 visible，扫描可能选中"不可见"零件（信息浮层出现
  *     但标注正确地保持隐藏）——这是既有行为，扫描以"标注可见"为命中判据。
  */
-const BASE = "http://127.0.0.1:9222";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const BASE = process.env.LEMO_VERIFY_CDP || "http://127.0.0.1:9222";
+const SITE = process.env.LEMO_VERIFY_WEB || "http://localhost:3000";
+const SHOTS = process.env.LEMO_VERIFY_SHOTS || ".shots";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`  ${ok ? "✅" : "❌"} ${name}${extra ? `（${extra}）` : ""}`); };
@@ -36,7 +41,7 @@ function connect(wsUrl) {
 /* ---- 等 dev 编译就绪 ---- */
 for (let i = 0; i < 40; i++) {
   try {
-    const r = await fetch("http://localhost:3000/build/lm01", { signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${SITE}/build/lm01`, { signal: AbortSignal.timeout(15000) });
     if (r.status === 200) { console.log(`dev 就绪（第 ${i + 1} 次探测）`); break; }
     if (i === 39) { console.error("dev 始终未返回 200，退出"); process.exit(1); }
   } catch { /* 编译中 */ }
@@ -80,13 +85,13 @@ const overlayError = () => evalJs(`(() => { const p = document.querySelector('ne
 const clickNext = () => evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === '下一步' && !x.disabled); if (!b) return false; b.click(); return true; })()`);
 async function shot(name) {
   const r = await send("Page.captureScreenshot", { format: "png" });
-  const fs = await import("node:fs");
-  fs.writeFileSync(`E:/LEMO/.shots/${name}.png`, Buffer.from(r.data, "base64"));
+  mkdirSync(SHOTS, { recursive: true });
+  writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(r.data, "base64"));
   console.log(`  saved ${name}`);
 }
 
 console.log("\n[A] 工作台渲染");
-await send("Page.navigate", { url: "http://localhost:3000/build/lm01" });
+await send("Page.navigate", { url: `${SITE}/build/lm01` });
 await sleep(12000); // swiftshader 软渲染初始化较慢
 check("Canvas 存在", await evalJs(`Boolean(document.querySelector('canvas'))`));
 check("无加载错误", (await overlayError()) === null, (await overlayError()) ?? "");
@@ -141,13 +146,20 @@ if (hit) {
   check("无竞态 console 错误", badConsole.length === 0, badConsole[0] ?? "");
   check("无 overlay 错误弹窗", (await overlayError()) === null, (await overlayError()) ?? "");
 
-  console.log("\n[F] 水口徽标（零件已实装，检查开关与投影层徽标）");
-  // 精确匹配水口开关（"● 水口标记 开/关"），避免命中抽屉里含"水口"字样的步骤按钮
-  const gateBtn = await evalJs(`(() => { const b = [...document.querySelectorAll('button')].find(x => /水口标记/.test(x.textContent)); if (!b) return null; const before = b.textContent.trim(); if (before.includes('关')) b.click(); return b.textContent.trim().slice(0, 20); })()`);
-  await sleep(900);
-  const badges = await visibleBadges();
-  check("水口开关处于开启", gateBtn !== null && gateBtn.includes("开"), gateBtn ?? "未找到水口按钮");
-  check("3D 水口徽标可见", badges > 0, `可见徽标 ${badges} 个`);
+  console.log("\n[F] 水口开关");
+  const gateButton = "[...document.querySelectorAll('button')].find(x => /水口标记/.test(x.textContent))";
+  const gateState = () => evalJs(`${gateButton}?.getAttribute("aria-pressed")`);
+  const initialGateState = await gateState();
+  await evalJs(`${gateButton}?.click()`);
+  await sleep(300);
+  const changedGateState = await gateState();
+  check("水口开关响应切换", initialGateState !== undefined && changedGateState !== initialGateState);
+  if (changedGateState === "false") {
+    await evalJs(`${gateButton}?.click()`);
+    await sleep(300);
+  }
+  // lm01 资产的 gates 为空，有水口数据的型号需单独验证投影位置。
+  check("无水口资产不会出现虚假徽标", await gateState() === "true" && (await visibleBadges()) === 0);
   await shot("3d-02-gate-badge");
 
   console.log("\n[G] 推进步骤与快速点选并发（installed 变化触发重渲染的最恶劣场景）");

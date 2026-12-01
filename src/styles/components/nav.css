@@ -50,8 +50,14 @@
 .lm-topbar__right {
   display: flex;
   align-items: center;
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-space-1);
   margin-left: auto;
+}
+.lm-topbar--task .lm-topbar__inner {
+  display: flex;
+}
+.lm-topbar--task .lm-topbar__right {
+  margin-inline-start: auto;
 }
 
 /* ============================================================
@@ -234,8 +240,10 @@
   gap: 4px;
   padding: 7px 18px;
   border-radius: 8px;
-  background: var(--lemo-primary);
-  color: #fff;
+  border: 0;
+  cursor: pointer;
+  background: var(--lemo-action-background);
+  color: var(--lemo-action-foreground);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -244,6 +252,11 @@
 .lm-topnav__publish:hover {
   opacity: 0.92;
   color: #fff;
+}
+.lm-topnav__login,
+.lm-topnav__login:hover {
+  background: var(--lemo-control-background);
+  color: var(--lemo-text);
 }
 /* 头像：B 站式圆形头像位 */
 .lm-topnav__avatar {
@@ -262,7 +275,7 @@
      960–1279 中栏 400、导航收紧，保证左组（标识+三链）放得下；≥1280 放宽 560。 */
   .lm-topbar__inner {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 320px) minmax(0, 1fr);
     gap: var(--lemo-space-4);
   }
   .lm-topbar__left {
@@ -275,6 +288,9 @@
   .lm-topbar__right {
     margin-left: 0;
     justify-self: end;
+  }
+  .lm-topbar__mobile-action {
+    display: none;
   }
   .lm-topnav {
     display: flex;
@@ -409,6 +425,11 @@
   color: var(--lemo-text);
   font-weight: 700;
 }
+
+.lm-bottomnav__item--active .lm-bottomnav__icon {
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-control-background);
+}
 /* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再加粗；
    类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
 /* 中央发布按钮：红色圆角矩形 + 白色加号（小红书标志性元素） */
@@ -418,10 +439,9 @@
   justify-content: center;
   width: 46px;
   height: 32px;
-  border-radius: 10px;
-  background: var(--lemo-primary);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(255, 36, 66, 0.35);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-action-background);
+  color: var(--lemo-action-foreground);
 }
 
 /* 移动端吸顶/吸底改不透明白底：backdrop-filter 叠在无限滚动上，

@@ -123,11 +123,15 @@ export interface PostsPage {
  * - overlayAuthors 照常应用（批次10 读时作者覆盖，每页 +1 次 users 批查，R5 已接受）。
  */
 export async function getPostsPaged(
-  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; category?: string; page?: number; perPage?: number } = {}
+  opts: {
+    board?: string; sort?: string; keyword?: string; essenceOnly?: boolean;
+    category?: string; page?: number; perPage?: number; search?: boolean;
+  } = {}
 ): Promise<PostsPage> {
-  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, category = "", page = 1, perPage = 20 } = opts;
+  const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, category = "", page = 1, perPage = 20, search = false } = opts;
   const remote = await remoteBoot();
-  if (!featureFlags.serverPagedForum || !remote || demoLocal()) {
+  if (search && !remote && !demoLocal()) throw new Error("笔记搜索暂不可用");
+  if (!remote || (!search && (!featureFlags.serverPagedForum || demoLocal()))) {
     // 回落路径：整段旧语义（getPosts 内部已含 board 过滤/mock 垫底/远程失败容错）；
     // 精华与分类筛选客户端做（essence 是视图字段，mock/离线行无值 = 自然滤除；
     // 分类走 matchCategory = categoryFilter 的同语义客户端等价）
@@ -148,7 +152,7 @@ export async function getPostsPaged(
     .collection("posts")
     .getList<Row>(page, perPage, {
       filter: filters.join(" && "),
-      sort: SORT_MAP[sort] ?? SORT_MAP.lastReply,
+      sort: `${SORT_MAP[sort] ?? SORT_MAP.lastReply},id`,
       requestKey: rk(),
       ...(forumProjectionEnabled ? { fields: FORUM_POST_FIELDS } : {}),
     });

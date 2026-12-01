@@ -30,7 +30,7 @@ body {
   font-size: var(--lemo-fs-body);
   line-height: 1.55;
   color: var(--lemo-text);
-  background: var(--lemo-bg);
+  background: var(--lemo-page-background);
   /* 普通链接也保留系统点按反馈；浏览器负责在转为滚动时取消。 */
   -webkit-tap-highlight-color: var(--lemo-tap-highlight);
 }
@@ -53,6 +53,11 @@ select {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--lemo-focus-ring);
+  outline-offset: 2px;
 }
 
 ul,
@@ -98,6 +103,11 @@ ol {
     var(--lemo-space-4) max(var(--lemo-page-gutter), env(safe-area-inset-left));
 }
 
+.lm-page.lm-task {
+  max-width: var(--lemo-thread-w);
+  padding-bottom: calc(var(--lemo-space-6) + var(--lemo-bottom-safe));
+}
+
 /* 工作台等全屏页面：不需要底部留白 */
 .lm-main--fullscreen {
   padding-bottom: 0;
@@ -105,7 +115,7 @@ ol {
 
 /* 桌面端（≥960px）：底部导航隐藏、改用顶栏，底部留白相应收紧 */
 @media (min-width: 960px) {
-  .lm-main {
+  .lm-main:not(.lm-main--fullscreen) {
     padding-bottom: var(--lemo-space-6);
   }
 }
@@ -225,7 +235,7 @@ ol {
   color: var(--lemo-text-secondary);
 }
 .lm-meta {
-  color: var(--lemo-text-muted);
+  color: var(--lemo-text-caption);
   font-size: var(--lemo-fs-meta);
 }
 

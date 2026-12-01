@@ -9,7 +9,7 @@
  * - 视觉不变：沿用 lm-sheet* 全局类与进出场动画（挂到 Radix 的 Overlay/Content 上）
  */
 import * as Dialog from "@radix-ui/react-dialog";
-import { type ReactNode } from "react";
+import { type ComponentProps, type ReactNode } from "react";
 import { IconClose } from "@/components/ui/Icons";
 import { cn } from "@/lib/utils";
 
@@ -21,9 +21,10 @@ interface SheetProps {
   headerExtra?: ReactNode;
   children: ReactNode;
   className?: string;
+  onCloseAutoFocus?: ComponentProps<typeof Dialog.Content>["onCloseAutoFocus"];
 }
 
-export default function Sheet({ open, onClose, title, headerExtra, children, className }: SheetProps) {
+export default function Sheet({ open, onClose, title, headerExtra, children, className, onCloseAutoFocus }: SheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
@@ -31,6 +32,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
         <Dialog.Overlay className="lm-sheet-mask" />
         <Dialog.Content
           className={cn("lm-sheet", className)}
+          onCloseAutoFocus={onCloseAutoFocus}
           aria-label={typeof title === "string" ? undefined : "抽屉面板"}
         >
           <div className="lm-sheet__handle" aria-hidden />

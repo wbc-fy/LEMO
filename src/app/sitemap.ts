@@ -26,6 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const handles = [...new Set(parts.map((p) => p.authorHandle).filter(Boolean))] as string[];
   return [
     ...statics,
+    { url: `${base}/mod-parts`, lastModified: now },
     ...parts.map((p) => ({ url: `${base}/mod-parts/${p.id}`, lastModified: now })),
     ...handles.map((h) => ({ url: `${base}/u/${h}`, lastModified: now })),
   ];

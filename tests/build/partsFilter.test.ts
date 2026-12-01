@@ -16,6 +16,15 @@ describe("buildPartsFilter：口径与组合", () => {
     expect(buildPartsFilter({ authorId: "u1" })).toBe('status="published" && authorId="u1"');
   });
 
+  it("模型文件与图文筛选和品类一起作用于分页", () => {
+    expect(buildPartsFilter({ category: "机娘", media: "model" })).toBe(
+      'status="published" && category="机娘" && glbKey!=""'
+    );
+    expect(buildPartsFilter({ media: "photos" })).toBe(
+      'status="published" && glbKey="" && effectPhotos:length>0'
+    );
+  });
+
   it("机体反查空集 = 恒假子句（该机体无关联不能回落全表）", () => {
     expect(buildPartsFilter({ partIds: [] })).toBe('status="published" && id=""');
   });
