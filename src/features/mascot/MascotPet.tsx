@@ -346,15 +346,11 @@ export default function MascotPet() {
           text={bubble.text}
           kind={bubble.kind}
           chatCta={mascotConfig.chatCta}
-          closeCta={mascotConfig.closeCta}
+          closeLabel={mascotConfig.closeLabel}
           onChat={openChat}
           onClose={closePet}
         />
       ) : null}
-
-      <button type="button" className="lm-mascot__close" aria-label="收起小乐桌宠" onClick={closePet}>
-        ×
-      </button>
     </div>
   );
 }

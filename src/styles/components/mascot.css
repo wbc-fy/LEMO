@@ -248,41 +248,45 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   }
 }
 
-/* ---------- 收起按钮（桌面 hover / 键盘 focus 可见；触屏走气泡「收起」） ---------- */
-.lm-mascot__close {
-  isolation: isolate;
+/* ---------- 气泡右下角关闭（原桌宠左上角 hover 圆叉移到这里） ---------- */
+.lm-mascot__bubbleclose {
   position: absolute;
-  top: -14px;
-  left: -14px;
+  right: -6px;
+  bottom: -6px;
   z-index: 3;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--lemo-touch-min);
-  height: var(--lemo-touch-min);
-  border: 0;
-  background: transparent;
-  color: var(--lemo-text-muted);
-  font-size: var(--lemo-fs-body);
-  cursor: pointer;
-}
-.lm-mascot__close::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-surface);
   box-shadow: var(--lemo-shadow-soft);
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-body);
+  line-height: 1;
+  cursor: pointer;
 }
-.lm-mascot:hover .lm-mascot__close,
-.lm-mascot:focus-within .lm-mascot__close {
-  display: flex;
+/* 有右下角 × 时，气泡尾巴往左让位，避免被按钮盖住 */
+.lm-mascot__bubble--react::after {
+  right: 52px;
 }
-@media (hover: none) {
-  .lm-mascot__close {
-    display: none;
+.lm-mascot--left .lm-mascot__bubble--react::after {
+  left: 24px;
+  right: auto;
+}
+/* 视觉 32px，热区补到 44px */
+.lm-mascot__bubbleclose::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: var(--lemo-radius-pill);
+}
+@media (hover: hover) {
+  .lm-mascot__bubbleclose:hover {
+    background: var(--lemo-bg);
+    color: var(--lemo-text);
   }
 }
 /* ---------- 收起后的唤回胶囊（15s；错过走 /agent「唤回桌宠」或 /me 入口） ---------- */
