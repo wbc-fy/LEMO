@@ -29,6 +29,7 @@ import Sheet from "@/components/ui/Sheet";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { listUsersPaged, setUserBan, setUserFlag, type Paged, type UserFlag } from "@/lib/api";
+import { deleteAgentQuota, listAgentQuotas, setAgentQuota } from "@/lib/api/admin/users";
 import { banDurationLabel, banDurations } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import type { BanDuration, User } from "@/lib/types";
@@ -92,6 +93,10 @@ export default function UsersPanel() {
   const [banTarget, setBanTarget] = useState<User | null>(null);
   const [banDuration, setBanDuration] = useState<BanDuration>("week");
   const [banning, setBanning] = useState(false);
+  const [quotas, setQuotas] = useState<Record<string, number>>({});
+  const [quotaTarget, setQuotaTarget] = useState<User | null>(null);
+  const [quotaDraft, setQuotaDraft] = useState("20");
+  const [savingQuota, setSavingQuota] = useState(false);
 
   /* 批次13 问题1：挂载即拉全量（空查询=全列表）；输入 300ms 防抖重拉第 1 页 */
   useEffect(() => {
@@ -105,6 +110,51 @@ export default function UsersPanel() {
     }, 300);
     return () => { active = false; clearTimeout(timer); };
   }, [query, seq]);
+
+  /* 额度覆盖批量读（仅管理员可见；无覆盖行=默认） */
+  useEffect(() => {
+    const ids = (paged?.items ?? []).map((u) => u.id);
+    if (ids.length === 0) return;
+    let active = true;
+    listAgentQuotas(ids)
+      .then((rows) => { if (active) setQuotas(Object.fromEntries(rows.map((r) => [r.ownerId, r.dailyLimit]))); })
+      .catch(() => { /* 额度读失败不挡用户列表 */ });
+    return () => { active = false; };
+  }, [paged]);
+
+  const quotaText = (u: User): string => {
+    if (u.isAdmin) return "无限";
+    const ov = quotas[u.id];
+    if (ov === undefined) return "默认";
+    return ov === 0 ? "无限" : `${ov}/日`;
+  };
+
+  const openQuota = (u: User) => {
+    setBanTarget(null);
+    setQuotaTarget(u);
+    setQuotaDraft(quotas[u.id] !== undefined ? String(quotas[u.id]) : "20");
+  };
+
+  const saveQuota = async (limit: number | null) => {
+    if (!quotaTarget) return;
+    setSavingQuota(true);
+    try {
+      if (limit === null) await deleteAgentQuota(quotaTarget.id);
+      else await setAgentQuota(quotaTarget.id, limit);
+      setQuotas((q) => {
+        const n = { ...q };
+        if (limit === null) delete n[quotaTarget.id];
+        else n[quotaTarget.id] = limit;
+        return n;
+      });
+      toast.show(limit === null ? `已恢复 @${quotaTarget.handle} 默认额度` : `已设 @${quotaTarget.handle} 额度为 ${limit === 0 ? "无限" : `${limit}/日`}`, "success");
+      setQuotaTarget(null);
+    } catch (err) {
+      toast.show(`额度设置失败：${errText(err)}`, "error");
+    } finally {
+      setSavingQuota(false);
+    }
+  };
 
   /** 续页追加（id 去重防跨页漂移重复；PatrolPanel「加载更多」同款语义） */
   const loadMore = async () => {
@@ -232,6 +282,10 @@ export default function UsersPanel() {
                       <span className="lm-meta lm-ellipsis-1">@{u.handle}</span>
                     </span>
                     <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
+                      <span className="lm-badge">额度 {quotaText(u)}</span>
+                      <Button size="sm" variant="secondary" onClick={() => openQuota(u)}>
+                        额度
+                      </Button>
                       {u.isBanned ? (
                         <span className="lm-badge lm-badge--warning">封禁至 {banUntilText(u)}</span>
                       ) : null}
@@ -310,6 +364,50 @@ export default function UsersPanel() {
                 立即解封
               </Button>
             ) : null}
+          </div>
+        ) : null}
+      </Sheet>
+
+      {/* 额度调整抽屉（与封禁 Sheet 互斥，遵守模态不嵌套） */}
+      <Sheet
+        open={quotaTarget !== null}
+        onClose={() => setQuotaTarget(null)}
+        title={quotaTarget ? `提问额度 · @${quotaTarget.handle}` : "提问额度"}
+      >
+        {quotaTarget ? (
+          <div className="lm-col" style={{ gap: 14 }}>
+            <p className="lm-meta" style={{ margin: 0 }}>
+              管理员本人恒为无限额度。此处设置该用户每日向小乐提问的上限；0 = 无限；「恢复默认」= 删除覆盖、回落系统默认。当前：{quotaText(quotaTarget)}。
+            </p>
+            <div className="lm-col" style={{ gap: 6 }}>
+              <span className="lm-field__label">每日上限</span>
+              <input
+                className="lm-input"
+                type="number"
+                min={0}
+                value={quotaDraft}
+                onChange={(e) => setQuotaDraft(e.target.value)}
+                aria-label="每日提问上限"
+              />
+              <ChipRow
+                items={[
+                  { key: "10", label: "10/日" },
+                  { key: "20", label: "20/日" },
+                  { key: "50", label: "50/日" },
+                  { key: "100", label: "100/日" },
+                  { key: "0", label: "无限" },
+                ]}
+                activeKey={quotaDraft}
+                onChange={(k) => setQuotaDraft(k)}
+                ariaLabel="额度预设"
+              />
+            </div>
+            <Button block loading={savingQuota} onClick={() => void saveQuota(Math.max(0, parseInt(quotaDraft, 10) || 0))}>
+              保存额度
+            </Button>
+            <Button variant="secondary" block disabled={savingQuota} onClick={() => void saveQuota(null)}>
+              恢复默认
+            </Button>
           </div>
         ) : null}
       </Sheet>

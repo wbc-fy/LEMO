@@ -24,6 +24,20 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
     const now = new Date().toISOString().replace("T", " ").replace("Z", "");
     const perCap = parseInt($os.getenv("LEMO_AI_DAILY_LIMIT") || "20", 10) || 20;
     const globalCap = parseInt($os.getenv("LEMO_AI_GLOBAL_DAILY_LIMIT") || "100", 10) || 100;
+    // 管理员无限额度；其他用户可被管理员经 agent_quotas 覆盖（dailyLimit=0 亦=无限）
+    const isAdmin = e.auth.getBool("isAdmin");
+    let limit = perCap;
+    let unlimited = isAdmin;
+    if (!isAdmin) {
+      try {
+        const ov = e.app.findFirstRecordByFilter("agent_quotas", "ownerId = {:u}", { u: uid });
+        if (ov) {
+          const dl = ov.getInt("dailyLimit");
+          if (dl === 0) unlimited = true;
+          else limit = dl;
+        }
+      } catch (err) { /* 无覆盖行 = 用默认 perCap */ }
+    }
 
     if (action === "consume") {
       let remaining = 0;
@@ -35,12 +49,14 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ).bind({ id: $security.randomString(15), u: uid, d: day, now: now }).execute();
         const row = tx.findFirstRecordByFilter("agent_usage_daily", "ownerId = {:u} && date = {:d}", { u: uid, d: day });
         const count = row.getInt("requestCount");
-        if (count > perCap) throw new BadRequestError("今日提问额度已用完，明天再来找小乐");
-        const dayRows = tx.findRecordsByFilter("agent_usage_daily", "date = {:d}", "", 1000, 0, { d: day });
-        let total = 0;
-        for (let i = 0; i < dayRows.length; i++) total += dayRows[i].getInt("requestCount");
-        if (total > globalCap) throw new BadRequestError("今日全站额度已用完，明天再来");
-        remaining = perCap - count;
+        if (!unlimited && count > limit) throw new BadRequestError("今日提问额度已用完，明天再来找小乐");
+        if (!isAdmin) {
+          const dayRows = tx.findRecordsByFilter("agent_usage_daily", "date = {:d}", "", 1000, 0, { d: day });
+          let total = 0;
+          for (let i = 0; i < dayRows.length; i++) total += dayRows[i].getInt("requestCount");
+          if (total > globalCap) throw new BadRequestError("今日全站额度已用完，明天再来");
+        }
+        remaining = unlimited ? -1 : limit - count;
       });
       return e.json(200, { ok: true, remaining: remaining });
     }

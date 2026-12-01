@@ -16,6 +16,7 @@
 - **体验报障修复（站长局域网实测「发消息没反应」）**：根因=非安全上下文 `crypto.randomUUID` undefined 同步抛错早于 setState（LESSONS §2.51）；改复用 `utils.uid()` 降级。同批三硬伤：客户端 fetch 65s 总死线（防黑洞挂起致 streaming 永真、后续发送全静默）、未登录输入栏改登录 CTA 条（不再发送后才报错）、思考占位文案写明免费档排队 30–50s 预期。局域网非安全 origin 探针复测发送恢复。
 - **免费池拥堵回落（站长体验报「一直额度繁忙」）**：直连智谱实证 429 code 1305 为 glm-4.7-flash 免费池共享拥堵（同 Key 同刻 glm-4-flash-250414/4.5-flash 均 200），非账号额度非本应用缺陷。加**免费→免费**回落链（方案只禁免费→付费）：4.7 撞 1305/5xx 落 `glm-4-flash-250414`（env `LEMO_AI_FALLBACK_MODEL` 可改/置空禁用）；老模型不支持 thinking 参数故按模型族条件发送。回落端到端复测 200/工具 125/首字 1.97s。
 - **Agent 养成与 DeepSeek 式交互批（站长口令）**：/agent 加**退出**按钮；**养成状态卡**（当前表情素材+Lv/亲密度进度条+累计对话），心情+亲密度等级**账号同步**（PB 迁移 `1796700000_agent_preferences`，ownerId UNIQUE；chat done 服务端 +10/用工具+5 亲密度、更新 mood；`GET /api/agent/state`；等级曲线 `lib/agent/level.ts` 共享+5 单测）；**DeepSeek 式对话**：assistant 消息复制（非安全上下文回落 execCommand）+重新生成（reuseLastUser 重发末条 user）；**DeepSeek 式历史**：桌面≥960 左侧栏常驻/移动抽屉，按今天/昨天/7天内/30天内/更早分组+搜索+重命名（`PATCH /api/agent/history`）+删除+新对话。双视口截图自视：状态卡 exp15/progress0.15 账号同步实证、重命名/重生成/退出/侧栏分组全见。
+- **额度管理批（站长口令）**：管理员（users.isAdmin）提问额度**无限**（钩子 bypass 个人+全局闸）；管理员可经后台「用户管理→额度」对任意用户设日额度（迁移 `1796800000_agent_quotas`，ownerId UNIQUE、dailyLimit 0=无限、规则全 ADMIN；`lib/api/admin/users.ts` list/set/deleteAgentQuota；UsersPanel 额度徽章+调整 Sheet 预设/保存/恢复默认）。实证：admin 连发 remaining=-1；设 xiaole=2 后第 3 次 400；后台徽章 无限/默认/2/日 + Sheet 截图自视。
 - 依赖顺序：无跨 PR 共享文件冲突面（迁移/钩子/Caddyfile 均本 PR 独占）；合并后发版需服务器 `.env` 增 `LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 等（模板已入 `.env.production.example`），并跑生产 SSE 闸门。
 ## 已发版（2026-12-01 · feat）—— 首页渠道条滚动滑入 + 搜索上移顶栏 + 私信通知合并（852cc05，PR #8）
 
