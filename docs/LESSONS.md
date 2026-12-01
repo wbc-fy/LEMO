@@ -135,6 +135,12 @@
 - **对策**：本地要测浏览器写链路，**构建时**就 `NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:8091 npm run build`，运行时再 `LEMO_PB_SERVER_URL=…8091`，两基址对齐；只改运行时 env 重启无效（客户端基址已烤进 bundle）。生产 deploy 自带正确 NEXT_PUBLIC，不受本地这次重建影响。
 - **判据**：上传失败先抓包看建行 POST 的**主机:端口**是否等于种子 PB，再怀疑代码；票据/PUT 绿而建行红 = 基址或 token 归属问题，不是表单/校验问题。
 
+### 1.16 PowerShell 改 UTF-8 源码 = 中文读成 GBK 再写出（2026-12-02 agent 改版实证）
+
+- **症状**：用 `(Get-Content x -Raw) -replace ... | Set-Content -Encoding utf8 x` 批量改 `mascot.css` / `MascotPet.tsx`，中文注释和字符串全变成「灏忎箰…」；Next dev 报 CSS `Unclosed string`、/agent 直接 500，看起来像样式写错。
+- **根因**：Windows PowerShell 5.1 的 `Get-Content` 默认按 ANSI/GBK 读 UTF-8 无 BOM 文件，写回时再转 UTF-8，双重转码；`Set-Content -Encoding utf8` 还会补 BOM。
+- **对策**：改源码一律用编辑工具（保留 UTF-8 无 BOM）；必须脚本批改时用 `[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8)` + `[IO.File]::WriteAllText($p,$t,(New-Object Text.UTF8Encoding($false)))`，改完 `git diff` 看中文与首字节（EF BB BF）自检。
+
 ---
 
 <a id="browser"></a>
@@ -423,6 +429,23 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **症状**：同一条启动命令上一轮 1440x900 生效、下一轮全部截图 500x320；Read 截图才发现视口不对。
 - **对策**：截图脚本里 `Emulation.setDeviceMetricsOverride {width,height,deviceScaleFactor:1,mobile}` 强制视口（移动语言 mobile:true），拍前 `innerWidth/innerHeight` 回读自证；别信启动 flag 一次生效。
 
+### 2.49 截图右缘粉圈/右下彩 pill = Edge 浏览器层注入的 `chatgpt-sidebar`，不是应用 DOM（2026-12-01 agent 批实证）
+
+- **症状**：headless Edge 截图右缘常驻一枚粉色翻译浮标与 Copilot pill；疑似应用浮层缺陷。
+- **判定**：全新 profile 仍注入、`document.scripts` 无外部源、自定义元素名 `chatgpt-sidebar`；inline important 样式与 MutationObserver remove 都压不住（浏览器层重注入）。**属浏览器伪影，验收报告注明即可，别改应用代码去追**。
+- **伴生坑**：调试端口会被别的浏览器占（browser-use 自带浏览器曾占 9223，探针连错对象还带着它的扩展）；连接前先 `GET /json/version` 认 Browser 字段再信截图。
+
+### 2.50 CDP 合成拖拽必须带 `buttons` 字段，否则 press/move/release 语义退化成 click（2026-12-01 agent 批实证）
+
+- **症状**：`Input.dispatchMouseEvent` 只给 `button:"left"` 不给 `buttons`，拖拽桌宠后页面跳走（release 被当点击合成），一度误判产品点击/拖拽判别缺陷。
+- **对策**：pressed/moved 带 `buttons:1`、released 带 `buttons:0`；同点 press+release 才是点击判别探针。带对字段后拖拽落点持久化、点击进 /agent 双分支均实测通过。
+
+### 2.51 非安全上下文 `crypto.randomUUID` undefined：同步抛错=界面「完全没变化」（2026-12-01 站长局域网体验报障实证）
+
+- **症状**：局域网 `http://<LAN-IP>:3105` 体验时点发送零反馈（无气泡无报错）；127.0.0.1 探针全绿掩盖缺陷。
+- **根因**：`randomUUID` 是 SecureContext API；非安全上下文 undefined，send() 在构造消息 id 处同步 throw，早于任何 setState → 静默。探针走 127.0.0.1（安全）永远复现不了。
+- **对策**：复用 `src/lib/utils.ts` 既有 `uid()`（randomUUID 不可用降级时间戳+随机）；**凡体验栈给局域网地址，验收探针必须走同一非安全 origin**；伴生硬伤同批修：客户端 fetch 加 65s 总死线防 streaming 永真静默、未登录输入栏改登录 CTA、思考占位文案写明免费档排队预期。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证
@@ -573,6 +596,8 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 ---
 
 ## 七、流程与协作
+
+**PR 处于合并冲突态时 GitHub 抑制全部 pull_request workflow（含 synchronize/reopened/ready_for_review）**（2026-12-01 agent 批实证）：症状=push 后 `gh pr checks` 恒 "no checks reported"、按 head_sha 查 run 与 check-suite 全 0，而 opened 事件的首跑正常——极易误诊为平台事件丢失（本次连空提交、draft→ready 都试了无效）。**第一判据=`gh pr view --json mergeable`：CONFLICTING 即此因**（官方 troubleshooting 明文：有合并冲突的 PR 不跑 pull_request 活动）。对策=merge main 解冲突（共享文件两节都留）再 push，synchronize 立即复活。伴生：main 被并行会话推进后，CHANGELOG 顶部是高频冲突面。
 
 发版脚本若出现“零步骤、退出码 0”，先查断点是否越过最后一步。断点按发布目标隔离、核对 HEAD，成功结束后删除。SSH 探测退出异常时应停止部署；只有取得明确的空闲结果才可继续（2026-11-22，见 `tests/release/`）。
 
@@ -742,6 +767,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 51. **外运闸被别会话在途文件挡死时的正解 = 干净 worktree 外运；--server-build 回退是已废路径别再踩**（2026-11-16 五批发版实证）：症状：主工作区有并行会话 3 个在途文件 → 外运闸（镜像必须等于已推送 commit）拒绝 → 我回退 `--server-build`，**违反 §八.50③ 已立「这台 2C2G 不再跑 server-build」**→ 全机饥饿 36min（ping 活、ssh+旧站点全 000，Next build 启动行后日志停摆），用户控制台重启 → 脱管构建被杀、`restart: unless-stopped` 拉旧镜像、发版未完成。根因链：闸只认「工作区干净」不认「已推送 commit 干净」；deploy.mjs 的 `--server-build` flag 与帮助文案仍在，诱导回退废路径（§八.46④ 元教训重演：对策没进工具提示）。对策：① **worktree 外运法**：`git worktree add --detach <盘符目录> <已推送commit>` → 在 worktree 内跑 `node scripts/deploy.mjs --host …`（脚本按 cwd 相对路径解析根）→ 闸三条件（干净/HEAD==origin/Docker）全过、镜像严格等于推送 commit、主工作区在途文件一字不碰；本地构建 1.1min+gzip 过 ssh 10s、服务器只换容器秒级停机；用完 `git worktree remove`。② 本地 Docker 没起先起 Docker Desktop（基础镜像有缓存，DNS 污染不影响离线构建）。③ 待办：deploy.mjs 外运闸错误文案应加 worktree 法指引（本次未改脚本，避免发版后动工具）。④ 饥饿期用户提前重启（<70min）也成立：站点全 000 时恢复服务优先于等构建，重启后按 §八.39 三件套复查再续发版。
 51. **PB 的 required number 按 IsZero 判空：首写 0 会被拒 "cannot be blank"**（2026-11-11 M1-h 真库探针实证）：mod_event_days 的 persons/total 开 required 后，钩子首写 `{persons:0,total:0}` 直接校验失败（自增靠后续 SQL COALESCE+1，建行时必然是 0）。对策：**计数列不开 required**，空值兜底放 SQL 自增侧（COALESCE）；text/select 的 required 语义正常不受影响。建表前想不清"首行长什么样"就先别开 required。
 52. **REST 探针 POST 不带 Content-Type: application/json = PB 不解析 body**（2026-11-11 同批）：verify-m1 的事件三连首跑全 400「缺少 partId」，钩子与前端都无罪——PB 对无 content-type 的请求体不做 JSON 解析，`e.requestInfo().body` 恒空。对策：探针 call() 的 POST 一律显式 JSON_CT；排查"钩子读不到 body"先抓请求头再读钩子。
+53. **caddy v2.4.6 主域 `encode` 会吞 SSE：>512B 起压后整条流憋到响应结束才吐**（2026-12-01 agent 批 C 前置实测，生产同版镜像一次性容器）：症状=流式回答变「空白几十秒后整段出现」；根因=encode 起压阈值 512B + 2.4.6 压缩写入器不按 SSE 事件 flush（gzip/zstd 双口径复现）；**<512B 小样走 identity 直通=假阴性陷阱**，探针必须带超阈值大流腿。对策=主域块 `@notAgentSSE not path /api/agent/*` + `encode @notAgentSSE zstd gzip`（SSE 绕压缩、普通内容保留压缩），同版容器实测逐条 ~300ms 到达；v2.11.9 已修但升级公网入口不搭功能批车。**发版闸门：生产主域 `curl -N` 端到端复查逐条到达**（本地同版实测不替代生产腿）。伴生：JSVM 全局绑定带 `$` 前缀（`$os.getenv`/`$security.randomString`，裸名 ReferenceError）；事务内查询走 `tx.db().newQuery`（tx 本身无 newQuery）；`Query.one()` 要 NullStringMap，求和改 `findRecordsByFilter`+JS 累加更省事（agent.pb.js 三处实测踩齐）。
 
 ### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
 

@@ -33,4 +33,6 @@
 @import "./components/thread-list.css";
 @import "./components/messages.css";
 @import "./components/lightbox.css";
+@import "./components/mascot.css";
+@import "./components/agent.css";
 @import "./components/feed-desktop.css";

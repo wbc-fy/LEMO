@@ -2,6 +2,32 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-02 · feat）—— 小乐 Agent 体验改版：桌宠点按反馈 + /agent 全站语言统一（PR #12 追加）
+
+> 站长口令：全面优化、agent 页面同步全站设计语言、待机点击小乐要有可爱反馈。改动叠在原 PR 分支上，除一条 `lastMessageAt` 迁移外不新增后端面。
+
+- **桌宠点按反馈**：待机点击不再直接跳 `/agent`，改为随机表情（happy/greet/answer/guide）+ 随机台词气泡 + 4 枚爱心粒子 + 小跳一下；睡梦中点醒有专属台词；气泡内「聊两句」进对话、「收起」收桌宠（触屏无 hover，关闭入口必须可达）；键盘 Enter/Space 同样触发。气泡支持左缘翻向、靠近顶部时下翻，点击/拖拽仍按 6px 判别。
+- **遮挡与隐藏**：`.lm-fab` 存在时默认锚点让到 FAB 左侧（移动 68px / 桌面 56px），展柜「添加藏品」不再被桌宠盖住；`/publish/mod-part`、`/me/edit` 加入输入密集页隐藏清单；桌宠触屏关闭改走气泡动作。
+- **/agent 视觉重构**：头部（头像/在线状态点/桌宠开关/历史/退出）、养成状态卡（桌面侧栏常驻 + 移动紧凑条）、欢迎态（插画 + 三个常见问题 + 工具箱）、消息流（用户红底白字、助手白卡、工具结果卡、复制/重新生成、typing dots 与流式 caret）、吸底输入（自动长高 / 2000 字 / 停止按钮）、历史（今天/昨天/7 天/30 天分组 + 搜索 + 行内重命名 + 删除二次确认 + 44px 热区 + 回答中禁用切换）。桌面 280+720 双列、移动单列抽屉，断点仍只有 960。
+- **交互与数据修复**：历史按新字段 `lastMessageAt` 排序（迁移 `1796900000_agent_last_message.js`，继续对话会置顶）；「重新生成」不再重复写 user 消息、成功后替换旧 assistant、且不刷亲密度；并发槽在第一个 await 前同步预占（实测同账号并发 200/429）；额度日界改北京时间；`/api/agent/state` 增 `enabled`；额度钩子 500 不再回传内部 detail；PB 空格日期统一走 `parsePBDate`（Safari 兼容）；`/me` 增「小乐与工具」稳定入口。
+- **验证**：tsc 0 / 332 测试 / build 过；隔离 PB 8095 + stub 模型 8094 + dev 3106；headless Edge 1440×900 与 390×844 双端截图自视：桌宠点按反馈（爱心 4 枚）、拖拽持久化、气泡「聊两句 / 收起」、`/cabinet` FAB 与桌宠零重叠、`/me` 入口、流式 typing/停止、工具卡 125mm、历史抽屉 Esc、重新生成前后 user=1/assistant=1、同账号并发 200/429。**未验**：真机触屏/软键盘、生产主域 SSE（沿用原 PR 发版闸门）；截图右缘浮标仍为 Edge 浏览器层注入伪影（LESSONS §2.49）。
+
+## 未发版（2026-12-01 · feat）—— 小乐 Agent 首版：侧挂可拖拽桌宠 + 工具箱 + 流式对话（PR 待合）
+
+> 方案 V1.0 的 A/B/C 三批一次交付（L1 对话 + L2 工具为 P0 首版面）；D/E（站内检索/业务写操作）后续批。模型通道默认关（`LEMO_AGENT_ENABLED=false`），站长建好智谱账号填 Key 后才开放对话；桌宠与工具箱不依赖模型服务。
+
+- **桌宠（批A）**：`src/features/mascot/`（MascotPet/MascotBubble/mascotStore）挂 RootLayout；**侧挂默认右下、指针拖拽自由摆位、位置/开关 localStorage 记忆**（`storageKeys.mascot*`）；点击/拖拽 6px 判别；8 表情状态机纯前端（待机呼吸/60s 休眠/对话联动 thinking→answer/confused）；隐藏规则=全屏路由复用 `isFullscreenRoute` + 登录页 + 软键盘（观察 `--lemo-keyboard-inset`）+ **输入密集页 /agent、/tools**（方案「不得遮挡输入框」红线）；气泡左缘自动翻向防出屏；`featureFlags.mascot` 一键回退。资产=用户四张原图切分：边缘 flood-fill 去白底保衣内白、邻格符号碎片按触边丢弃、统一 512 画布底部锚点，`public/mascot/*.webp` 首屏仅 idle 49KB（≤100KB 预算）；原图归档仓库外（git 不收 7.3MB 二进制）。
+- **工具箱（批B）**：`/tools` 三卡（比例/稀释/颜色）+ `src/lib/tools/` 纯函数 Zod 校验，**Agent 与工具箱共用唯一实现**；18 条单测（含 18000÷144=125、往返闭合、非法参数拒绝）。
+- **对话（批C）**：`/agent` 聊天页（SSE fetch + AbortController 停止、工具结果卡片、历史会话弹层增删、欢迎页插画）；`/api/agent/chat` SSE 七事件协议 + `/api/agent/history`；`src/lib/agent/` orchestrator（工具循环上限 3、到顶收工具定义逼总结）/registry（zod→JSON Schema 白名单、服务端重校验）/zhipu 适配器（429 不自动切付费）/context（6 轮 8K 截断）/prompts（方案 §11 原文）；`server-only` 边界包入依赖。
+- **额度与隔离**：PB 迁移 `1796600000_agent_core.js` 三集合（会话/消息属主全规则隔离；账本客户端零写权）；`agent.pb.js` 终端路由事务原子 upsert + 个人日 20/全站日 100 双闸（**满额拒绝回滚不消耗实测**）；每请求独立 PB 实例带用户 token（不污染 SSR 单例）；全局并发 2/单人 1 + requestId 在途去重。
+- **Caddy 修复（前置实测立线）**：主域 `encode` 对 `/api/agent/*` 绕过（v2.4.6 压缩吞 SSE >512B，同版容器 gzip/zstd 双口径复现；LESSONS §八.53）；普通内容压缩保留。
+- **验证**：tsc 0 / 327 测试 / build 过；隔离 PB 8093 + stub 模型 8094 + dev 3105 端到端（start/tool_start/tool_result=125/text_delta/done 全事件实测）；自有 headless Edge 390×844 与 1440×900 双视口截图自视：默认锚点/拖拽持久化/左缘气泡翻向/点击进 /agent/发布页隐藏/工具三卡数值/流式与工具卡/历史/abort 全见。**未验**：生产主域 SSE 端到端（发版闸门）、软键盘隐藏与 reduced-motion（仅 CSS/变量消费实现）；真智谱链路已补验（见下条）。截图右缘浮标=Edge 浏览器层伪影（LESSONS §2.49）。
+- **真智谱实测（站长 Key 到位后补验）**：GLM-4.7-Flash 免费档真实发起 `calculate_scale`/`convert_color` function calling、流式回答内容正确（125mm/12.5cm、RGB/HSL 全对）；**免费档服务侧不稳实测**：密集与间隔单发均出现过第二轮挂起吃满 60s、第二轮快断、首轮挂 58s 后 500、首轮即 429 四种失败模式（非本应用缺陷）。据此加**确定性兜底收尾**：第 2 轮起模型失败且已有工具结果 → 模板收尾直接给工具结果（标明连接不稳+可重试），轮内上限 15s 不让空等吃满全局 60s；首轮失败仍诚实报错+重试。兜底真模型复测命中：38.3s 拿到工具结果收尾句。编排器 3 条单测（兜底/首轮回抛/工具上限）；vitest 增 `server-only` 空替身与 `@` 别名（边界仍由 Next 编译链保证）。日额闸生产形态实测：探针号 count=20 时 400「今日提问额度已用完」且拒绝不消耗。
+- **体验报障修复（站长局域网实测「发消息没反应」）**：根因=非安全上下文 `crypto.randomUUID` undefined 同步抛错早于 setState（LESSONS §2.51）；改复用 `utils.uid()` 降级。同批三硬伤：客户端 fetch 65s 总死线（防黑洞挂起致 streaming 永真、后续发送全静默）、未登录输入栏改登录 CTA 条（不再发送后才报错）、思考占位文案写明免费档排队 30–50s 预期。局域网非安全 origin 探针复测发送恢复。
+- **免费池拥堵回落（站长体验报「一直额度繁忙」）**：直连智谱实证 429 code 1305 为 glm-4.7-flash 免费池共享拥堵（同 Key 同刻 glm-4-flash-250414/4.5-flash 均 200），非账号额度非本应用缺陷。加**免费→免费**回落链（方案只禁免费→付费）：4.7 撞 1305/5xx 落 `glm-4-flash-250414`（env `LEMO_AI_FALLBACK_MODEL` 可改/置空禁用）；老模型不支持 thinking 参数故按模型族条件发送。回落端到端复测 200/工具 125/首字 1.97s。
+- **Agent 养成与 DeepSeek 式交互批（站长口令）**：/agent 加**退出**按钮；**养成状态卡**（当前表情素材+Lv/亲密度进度条+累计对话），心情+亲密度等级**账号同步**（PB 迁移 `1796700000_agent_preferences`，ownerId UNIQUE；chat done 服务端 +10/用工具+5 亲密度、更新 mood；`GET /api/agent/state`；等级曲线 `lib/agent/level.ts` 共享+5 单测）；**DeepSeek 式对话**：assistant 消息复制（非安全上下文回落 execCommand）+重新生成（reuseLastUser 重发末条 user）；**DeepSeek 式历史**：桌面≥960 左侧栏常驻/移动抽屉，按今天/昨天/7天内/30天内/更早分组+搜索+重命名（`PATCH /api/agent/history`）+删除+新对话。双视口截图自视：状态卡 exp15/progress0.15 账号同步实证、重命名/重生成/退出/侧栏分组全见。
+- **额度管理批（站长口令）**：管理员（users.isAdmin）提问额度**无限**（钩子 bypass 个人+全局闸）；管理员可经后台「用户管理→额度」对任意用户设日额度（迁移 `1796800000_agent_quotas`，ownerId UNIQUE、dailyLimit 0=无限、规则全 ADMIN；`lib/api/admin/users.ts` list/set/deleteAgentQuota；UsersPanel 额度徽章+调整 Sheet 预设/保存/恢复默认）。实证：admin 连发 remaining=-1；设 xiaole=2 后第 3 次 400；后台徽章 无限/默认/2/日 + Sheet 截图自视。
+- 依赖顺序：无跨 PR 共享文件冲突面（迁移/钩子/Caddyfile 均本 PR 独占）；合并后发版需服务器 `.env` 增 `LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 等（模板已入 `.env.production.example`），并跑生产 SSE 闸门。
 ## 已发版（2026-12-01 · feat）—— 首页渠道条滚动滑入 + 搜索上移顶栏 + 私信通知合并（852cc05，PR #8）
 
 > 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 782ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 852cc05，web 日志 0 error。生产闸门：首页 `/messages` `/messages?tab=notif` 均 200、www 301→主域、api health 200、`/_/` 200；页面含 `lm-channelbar` / `lm-msg-badge-wrap` / `lm-footer`。生产 CDP 复核（390 宽）：首屏渠道条 `opacity 0`（不占位）→ 滚 800px 后 `translateY(0)` 且标签中心 x=195（=390/2 居中）→ `/messages` 两分类「私信 / 通知」；`cw == sw == 390`、`window.next` 已水化。**本批纯前端无迁移**。

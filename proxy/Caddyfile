@@ -72,7 +72,12 @@
 			wrap json
 		}
 	}
-	encode zstd gzip
+	# agent 批C（2026-12-01 同版容器实测立线）：SSE 路径绕过 encode。
+	# v2.4.6 的压缩写入器不按 SSE 事件 flush：响应 >512B 起压后整条流憋到结束才吐
+	# （gzip/zstd 双口径复现）；<512B 走 identity 直通是假阴性陷阱。新版 caddy 已修，
+	# 但升级公网入口不搭本批车。普通 HTML/JS/CSS 压缩保留（0.44 MB/s 出口教义）。
+	@notAgentSSE not path /api/agent/*
+	encode @notAgentSSE zstd gzip
 	reverse_proxy web:3000
 }
 

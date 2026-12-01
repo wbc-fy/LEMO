@@ -119,3 +119,37 @@ export async function setUserBan(id: string, duration: BanDuration | null): Prom
   const until = !meta || meta.days === null ? FOREVER : fmtPB(new Date(Date.now() + meta.days * 86400000));
   await privilegedPatch(id, { isBanned: true, bannedUntil: until });
 }
+
+/* ---------- Agent 日额度管理（2026-12-02） ---------- */
+
+export type AgentQuota = { ownerId: string; dailyLimit: number };
+
+/** 批量读用户额度覆盖（仅管理员；agent_quotas listRule=ADMIN）。无覆盖行=用默认。 */
+export async function listAgentQuotas(ownerIds: string[]): Promise<AgentQuota[]> {
+  await requireRemote();
+  const ids = ownerIds.filter((id) => /^[a-zA-Z0-9]{15}$/.test(id));
+  if (ids.length === 0) return [];
+  const filter = ids.map((id) => `ownerId = "${id}"`).join(" || ");
+  const rows = await listRows("agent_quotas", filter, "-created");
+  return rows.map((r) => ({ ownerId: String(r.ownerId), dailyLimit: Number(r.dailyLimit ?? 0) }));
+}
+
+/** 设置某用户日额度（upsert）；dailyLimit=0 表示无限。仅管理员（规则守底）。 */
+export async function setAgentQuota(ownerId: string, dailyLimit: number): Promise<void> {
+  await requireRemote();
+  if (!/^[a-zA-Z0-9]{15}$/.test(ownerId)) throw new Error("用户 id 不对");
+  const limit = Math.max(0, Math.floor(dailyLimit));
+  const existing = await listRows("agent_quotas", `ownerId = "${ownerId}"`, "");
+  if (existing.length > 0) {
+    await pb().collection("agent_quotas").update(String(existing[0].id), { dailyLimit: limit }, { requestKey: rk() });
+  } else {
+    await pb().collection("agent_quotas").create({ ownerId, dailyLimit: limit }, { requestKey: rk() });
+  }
+}
+
+/** 恢复默认额度 = 删除覆盖行（钩子回落 env 默认）。仅管理员。 */
+export async function deleteAgentQuota(ownerId: string): Promise<void> {
+  await requireRemote();
+  const existing = await listRows("agent_quotas", `ownerId = "${ownerId}"`, "");
+  for (const r of existing) await pb().collection("agent_quotas").delete(String(r.id), { requestKey: rk() });
+}

@@ -262,6 +262,41 @@ export const storageKeys = {
    *  与服务器草稿行（posts.status=draft）是两层兜底：本机快照防「打字中就被截断」，
    *  服务器行防「换设备/清了缓存」。见 featureFlags.postDraftAutosave */
   postDraftPrefix: "lemo.post.draft.",
+  /** 小乐桌宠拖拽位置（{x,y} 像素；无键 = 默认侧挂锚点） */
+  mascotPos: "lemo.mascot.pos",
+  /** 小乐桌宠开关（"0" = 用户收起；/agent 页头可重新打开） */
+  mascotEnabled: "lemo.mascot.enabled",
+  /** 小乐首次欢迎气泡已播标记 */
+  mascotWelcomed: "lemo.mascot.welcomed",
+} as const;
+
+/* ---------- 小乐桌宠（agent 批A） ---------- */
+export const mascotConfig = {
+  /** 待机多久进入 sleep 表情 */
+  sleepAfterMs: 60_000,
+  /** 指针移动超过该像素数判为拖拽而非点击 */
+  dragThresholdPx: 6,
+  /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
+   *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
+  hideRoutes: ["/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  welcomeText: "我是小乐，点我一下试试？",
+  hintText: "点我，聊两句",
+  /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */
+  tapLines: [
+    "嘿嘿，被我发现你在看我啦。",
+    "今天想做哪台机体？我都好奇。",
+    "点我一下，灵感 +1！",
+    "要不要算算比例？我最拿手啦。",
+    "涂装前记得通风，也要戴好口罩哦。",
+    "偷偷说：工具箱里有三个小帮手。",
+    "水口慢慢剪，急了容易缺肉。",
+    "我在这里待机，也在等你。",
+  ],
+  /** 睡着被戳醒的台词（与 tapLines 分开，醒来的语气更软） */
+  wakeText: "唔…被你戳醒啦。",
+  /** 气泡动作：进对话 / 收起桌宠（触屏没有 hover，收起入口放气泡里） */
+  chatCta: "聊两句",
+  closeCta: "收起",
 } as const;
 
 /* ---------- 图片上传（批次3④，批次13③④ 扩充） ----------
@@ -386,6 +421,9 @@ export const featureFlags = {
    *  与 modPartsIndex 分层：关掉索引是整个改件域消失，关掉上传是域还在、只锁新投稿。
    *  回退只翻本开关不进代码 diff（serverPagedForum 同款语义）。 */
   modPartsUpload: true,
+  /** agent 批A：小乐桌宠总开关。false = 一键回退——全站桌宠消失（含拖拽位置记忆
+   *  保留不删），/agent 与 /tools 不受影响（serverPagedForum 同款语义）。 */
+  mascot: true,
 } as const;
 
 /* ---------- 官方身份类型文案（规范 §05.3） ---------- */

@@ -1,0 +1,994 @@
+/**
+ * 小乐 Agent（2026-12-02 改版）
+ * 设计语言跟全站：浅灰底 + 白卡 + 12px 圆角 + 红色主操作 + 系统字体。
+ * 角色粉只用于小乐形象/亲密度进度，不做主题色。
+ * 断点只用一个：960px（移动=单列+抽屉；桌面=左侧常驻历史）。
+ */
+
+/* ============================================================
+   页面骨架
+   ============================================================ */
+.lm-agentpage {
+  /* 聊天应用宽度：280 侧栏 + 24 间距 + 720 主列 + 两侧 padding，整体居中 */
+  max-width: 1056px;
+  padding-top: var(--lemo-space-2);
+}
+.lm-agentlayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-4);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .lm-agentlayout {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: var(--lemo-space-6);
+  }
+}
+.lm-agentmain {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(
+    100dvh - var(--lemo-header-h) - var(--lemo-bottomnav-h) - var(--lemo-bottom-safe) - var(--lemo-space-8)
+  );
+}
+@media (min-width: 960px) {
+  .lm-agentmain {
+    max-width: 720px;
+    margin: 0 auto;
+    min-height: calc(100dvh - var(--lemo-header-h) - var(--lemo-space-8));
+  }
+}
+
+/* ============================================================
+   头部
+   ============================================================ */
+.lm-agenthead {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-2) 0 var(--lemo-space-3);
+}
+.lm-agenthead__back,
+.lm-agenthead__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: transparent;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-agenthead__back {
+  margin-left: calc(-1 * var(--lemo-space-2));
+}
+@media (hover: hover) {
+  .lm-agenthead__back:hover,
+  .lm-agenthead__icon:hover {
+    background: var(--lemo-surface);
+    color: var(--lemo-text);
+  }
+}
+.lm-agenthead__avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--lemo-radius-pill);
+  border: 2px solid var(--lemo-mascot-pink);
+  background: var(--lemo-surface);
+  object-fit: cover;
+}
+.lm-agenthead__id {
+  min-width: 0;
+  flex: 1;
+}
+.lm-agenthead__name {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  margin: 0;
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+  color: var(--lemo-text);
+  line-height: 1.3;
+}
+.lm-agenthead__badge {
+  padding: 2px var(--lemo-space-2);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+}
+.lm-agenthead__status {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  margin: 2px 0 0;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-agenthead__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lemo-success);
+}
+.lm-agenthead__status--off .lm-agenthead__dot {
+  background: var(--lemo-text-muted);
+}
+.lm-agenthead__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  flex: none;
+}
+.lm-agenthead__exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border-radius: var(--lemo-radius-pill);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .lm-agenthead__exit:hover {
+    background: var(--lemo-surface);
+    color: var(--lemo-text);
+  }
+}
+@media (max-width: 959px) {
+  /* 移动端左上返回键就是退出，右上不再重复一个「退出」 */
+  .lm-agenthead__exit {
+    display: none;
+  }
+}
+
+/* ============================================================
+   养成状态卡
+   ============================================================ */
+.lm-agentstate {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+}
+.lm-agentstate--inline {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: var(--lemo-space-2);
+}
+.lm-agentstate__img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+.lm-agentstate--inline .lm-agentstate__img {
+  width: 44px;
+  height: 44px;
+}
+.lm-agentstate__body {
+  flex: 1;
+  min-width: 0;
+}
+.lm-agentstate__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lemo-space-2);
+}
+.lm-agentstate__lv {
+  font-size: var(--lemo-fs-aux);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-agentstate__name {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-agentstate__count {
+  margin-left: auto;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+  white-space: nowrap;
+}
+.lm-agentstate__bar {
+  height: 6px;
+  margin: var(--lemo-space-1) 0;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  overflow: hidden;
+}
+.lm-agentstate__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-mascot-pink);
+}
+.lm-agentstate__meta {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-agentstatewrap {
+  padding-bottom: var(--lemo-space-2);
+}
+
+/* ============================================================
+   欢迎态
+   ============================================================ */
+.lm-agentwelcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-6) var(--lemo-space-2);
+  text-align: center;
+}
+.lm-agentwelcome__art {
+  width: min(260px, 64%);
+  height: auto;
+}
+@media (min-width: 960px) {
+  .lm-agentwelcome__art {
+    width: 300px;
+  }
+}
+.lm-agentwelcome__title {
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-agentwelcome__copy {
+  max-width: 420px;
+  font-size: var(--lemo-fs-body);
+  line-height: 1.6;
+  color: var(--lemo-text-secondary);
+}
+.lm-agentwelcome__quick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-2);
+  width: min(460px, 100%);
+}
+@media (min-width: 960px) {
+  .lm-agentwelcome__quick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(640px, 100%);
+    align-items: stretch;
+  }
+}
+.lm-agentwelcome__q {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.lm-agentwelcome__q:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lm-agentwelcome__q:not(:disabled):hover {
+    border-color: var(--lemo-text-muted);
+  }
+}
+.lm-agentwelcome__qlabel {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+.lm-agentwelcome__qtext {
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.45;
+  color: var(--lemo-text);
+}
+.lm-agentwelcome__qarrow {
+  position: absolute;
+  top: var(--lemo-space-3);
+  right: var(--lemo-space-3);
+  color: var(--lemo-text-muted);
+}
+.lm-agentwelcome__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lm-agentwelcome__toolshint {
+  margin-left: var(--lemo-space-2);
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 400;
+}
+
+/* ============================================================
+   消息流
+   ============================================================ */
+.lm-agentlog {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+  padding: var(--lemo-space-2) 0 var(--lemo-space-4);
+}
+.lm-agentlog__end {
+  height: 1px;
+  scroll-margin-bottom: 120px;
+}
+.lm-agentmsg {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lemo-space-2);
+}
+.lm-agentmsg--user {
+  justify-content: flex-end;
+}
+.lm-agentmsg__avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--lemo-radius-pill);
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  object-fit: cover;
+}
+.lm-agentmsg__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+  max-width: 84%;
+}
+.lm-agentmsg--user .lm-agentmsg__body {
+  max-width: 84%;
+}
+.lm-agentmsg__bubble {
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  border-bottom-left-radius: var(--lemo-space-1);
+  background: var(--lemo-surface);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.lm-agentmsg__bubble--user {
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  border-bottom-right-radius: var(--lemo-space-1);
+  background: var(--lemo-primary);
+  color: #fff;
+  white-space: pre-wrap;
+}
+.lm-agentmsg__text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.lm-agentmsg__typing {
+  display: inline-flex;
+  gap: var(--lemo-space-1);
+  padding: var(--lemo-space-1) 0;
+}
+.lm-agentmsg__typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lemo-text-muted);
+  animation: lm-agent-typing 1.1s ease-in-out infinite;
+}
+.lm-agentmsg__typing i:nth-child(2) {
+  animation-delay: 120ms;
+}
+.lm-agentmsg__typing i:nth-child(3) {
+  animation-delay: 240ms;
+}
+@keyframes lm-agent-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+.lm-agentmsg__caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--lemo-primary);
+  animation: lm-agent-caret 0.9s steps(2) infinite;
+}
+@keyframes lm-agent-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.lm-agentmsg__tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  margin-top: var(--lemo-space-2);
+}
+.lm-agentmsg__note {
+  margin: var(--lemo-space-1) 0 0;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-agentmsg__actions {
+  display: flex;
+  gap: var(--lemo-space-1);
+}
+.lm-agentmsg__action {
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lm-agentmsg__action:hover {
+    color: var(--lemo-text);
+  }
+}
+.lm-agentmsg__action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ============================================================
+   工具结果卡
+   ============================================================ */
+.lm-agenttool {
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+}
+.lm-agenttool--error {
+  background: var(--lemo-primary-soft);
+}
+.lm-agenttool__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-agenttool__title {
+  font-weight: 600;
+}
+.lm-agenttool__state {
+  color: var(--lemo-text-muted);
+}
+.lm-agenttool--error .lm-agenttool__state {
+  color: var(--lemo-danger);
+}
+.lm-agenttool__value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lemo-space-1);
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  color: var(--lemo-text);
+  line-height: 1.2;
+}
+.lm-agenttool__value--color {
+  align-items: center;
+}
+.lm-agenttool__unit {
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+  color: var(--lemo-text-secondary);
+}
+.lm-agenttool__swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--lemo-radius-sm);
+  border: 1px solid var(--lemo-border);
+  flex: none;
+}
+.lm-agenttool__note {
+  margin-top: 2px;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+/* ============================================================
+   错误条 + 输入栏
+   ============================================================ */
+.lm-agenterror {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  flex-wrap: wrap;
+  margin: var(--lemo-space-2) 0;
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-danger);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-agenterror__text {
+  flex: 1;
+  min-width: 160px;
+}
+.lm-agenterror__acts {
+  display: flex;
+  gap: var(--lemo-space-2);
+  margin-left: auto;
+}
+.lm-agentcomposer {
+  position: sticky;
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-keyboard-inset));
+  z-index: 30;
+  margin-top: auto;
+  padding-top: var(--lemo-space-2);
+  background: var(--lemo-bg);
+}
+@media (min-width: 960px) {
+  .lm-agentcomposer {
+    bottom: 0;
+    padding-bottom: var(--lemo-space-2);
+  }
+}
+.lm-agentcomposer__inner {
+  width: 100%;
+}
+.lm-agentcomposer__box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-1) var(--lemo-space-1) var(--lemo-space-1) var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+}
+.lm-agentcomposer__box:focus-within {
+  border-color: var(--lemo-text-muted);
+}
+.lm-agentcomposer__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 120px;
+  padding: var(--lemo-space-2) 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--lemo-text);
+  font-family: inherit;
+  font-size: var(--lemo-fs-input);
+  line-height: 1.45;
+}
+@media (min-width: 960px) {
+  .lm-agentcomposer__input {
+    font-size: var(--lemo-fs-body);
+  }
+}
+.lm-agentcomposer__send,
+.lm-agentcomposer__stop {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--lemo-space-3);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* 视觉 40px，热区补到 44px */
+.lm-agentcomposer__send::before,
+.lm-agentcomposer__stop::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.lm-agentcomposer__send {
+  background: var(--lemo-primary);
+  color: #fff;
+}
+.lm-agentcomposer__send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lm-agentcomposer__stop {
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+}
+@media (hover: hover) {
+  .lm-agentcomposer__send:not(:disabled):hover {
+    filter: brightness(1.05);
+  }
+  .lm-agentcomposer__stop:hover {
+    background: var(--lemo-bg);
+  }
+}
+.lm-agentcomposer__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  min-height: 18px;
+  padding: var(--lemo-space-1) 0 0;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-agentlogin {
+  display: flex;
+  gap: var(--lemo-space-2);
+}
+.lm-agentlogin .lm-btn {
+  flex: 1;
+  justify-content: center;
+}
+.lm-agentclosed {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+}
+
+/* ============================================================
+   历史侧栏 / 抽屉
+   ============================================================ */
+.lm-agenthist {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+}
+.lm-agenthist--sidebar {
+  display: none;
+}
+@media (min-width: 960px) {
+  .lm-agenthist--sidebar {
+    display: flex;
+    position: sticky;
+    top: calc(var(--lemo-header-h) + var(--lemo-space-4));
+    height: calc(100dvh - var(--lemo-header-h) - var(--lemo-space-8));
+    overflow: hidden;
+  }
+}
+.lm-agenthist--drawer {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.lm-agenthist__top {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-agenthist--drawer .lm-agenthist__top {
+  padding-right: var(--lemo-touch-min);
+}
+.lm-agenthist__new {
+  flex: 1;
+  justify-content: center;
+}
+.lm-agenthist__search {
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+  font-family: inherit;
+  font-size: var(--lemo-fs-input);
+}
+@media (min-width: 960px) {
+  .lm-agenthist__search {
+    font-size: var(--lemo-fs-aux);
+  }
+}
+.lm-agenthist__note {
+  margin: calc(-1 * var(--lemo-space-1)) 0 0;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-warning);
+}
+.lm-agenthist__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--lemo-space-2));
+  padding: 0 var(--lemo-space-2);
+}
+.lm-agenthist__group + .lm-agenthist__group {
+  margin-top: var(--lemo-space-2);
+}
+.lm-agenthist__grouplabel {
+  margin: var(--lemo-space-2) 0 var(--lemo-space-1);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-agenthist__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-sm);
+}
+.lm-agenthist__row--active {
+  background: var(--lemo-surface-soft);
+}
+.lm-agenthist__item {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.lm-agenthist__row--active .lm-agenthist__item {
+  font-weight: 600;
+}
+.lm-agenthist__item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lm-agenthist__row:not(.lm-agenthist__row--active):hover {
+    background: var(--lemo-surface-soft);
+  }
+}
+.lm-agenthist__act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: transparent;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+}
+.lm-agenthist__act--danger {
+  color: var(--lemo-danger);
+}
+.lm-agenthist__act:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lm-agenthist--sidebar .lm-agenthist__act {
+    opacity: 0;
+  }
+  .lm-agenthist--sidebar .lm-agenthist__row:hover .lm-agenthist__act,
+  .lm-agenthist--sidebar .lm-agenthist__row:focus-within .lm-agenthist__act {
+    opacity: 1;
+  }
+  .lm-agenthist__act:hover {
+    background: var(--lemo-bg);
+    color: var(--lemo-text);
+  }
+}
+.lm-agenthist--drawer .lm-agenthist__act {
+  opacity: 1;
+}
+.lm-agenthist__rename {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface);
+  color: var(--lemo-text);
+  font-family: inherit;
+  font-size: var(--lemo-fs-input);
+}
+@media (min-width: 960px) {
+  .lm-agenthist__rename {
+    font-size: var(--lemo-fs-aux);
+  }
+}
+.lm-agenthist__empty {
+  padding: var(--lemo-space-3) var(--lemo-space-2);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-muted);
+  text-align: center;
+}
+.lm-agenthist__foot {
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-agenthist__close {
+  position: absolute;
+  top: var(--lemo-space-2);
+  right: var(--lemo-space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: transparent;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+
+/* ---------- 移动端历史抽屉 ---------- */
+.lm-agentdrawer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.lm-agentdrawer__mask {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: var(--lemo-press-overlay);
+  cursor: pointer;
+}
+.lm-agentdrawer__panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 90vw);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-sheet);
+  overflow: hidden;
+}
+
+/* ============================================================
+   工具箱（保留原能力，视觉对齐）
+   ============================================================ */
+.lm-tool-head {
+  padding: var(--lemo-space-4) 0 var(--lemo-space-2);
+}
+.lm-tool-head__title {
+  font-size: var(--lemo-fs-h1);
+  font-weight: 700;
+  color: var(--lemo-text);
+}
+.lm-tool-head__sub {
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-4);
+  padding-bottom: var(--lemo-space-6);
+}
+@media (min-width: 960px) {
+  .lm-tool-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.lm-tool-card {
+  padding: var(--lemo-space-4);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+}
+.lm-tool-card__title {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  color: var(--lemo-text);
+}
+.lm-tool-card__hint {
+  margin: var(--lemo-space-1) 0 var(--lemo-space-3);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-card__label {
+  display: block;
+  margin: var(--lemo-space-2) 0 var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-tool-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  margin-top: var(--lemo-space-2);
+}
+.lm-tool-card__result {
+  margin-top: var(--lemo-space-3);
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text);
+}
+.lm-tool-card__result strong {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+}
+.lm-tool-card__result--empty {
+  color: var(--lemo-text-muted);
+}
+.lm-tool-card__formula {
+  display: block;
+  margin-top: var(--lemo-space-1);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+.lm-tool-card__colorrow {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-tool-card__swatch {
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-sm);
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-agentmsg__typing i,
+  .lm-agentmsg__caret {
+    animation: none;
+  }
+}

@@ -105,6 +105,19 @@ export function formatDate(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/**
+ * PB 日期串 → 毫秒。
+ * PocketBase 返回形如 "2026-12-01 09:00:00.000Z"（空格分隔），Safari/JSC 直接
+ * `new Date` 会得到 Invalid Date；先归一化成带 T 的 ISO 再解析（users.ts 同款约定）。
+ * 解析失败返回 NaN。
+ */
+export function parsePBDate(value?: string): number {
+  if (!value) return NaN;
+  const iso = value.includes("T") ? value : value.replace(" ", "T");
+  const hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(iso);
+  return Date.parse(hasZone ? iso : `${iso}Z`);
+}
+
 /** 相对时间："3小时前" 等；解析失败时退回绝对日期 */
 export function timeAgo(iso?: string): string {
   if (!iso) return "—";

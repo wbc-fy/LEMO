@@ -28,6 +28,7 @@ import {
   IconMail,
   IconShield,
   IconSliders,
+  IconSpark,
   IconStar,
   IconUsers,
   IconWrench,
@@ -59,6 +60,12 @@ const contentMenus = (handle: string): MenuItem[] => [
   { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
   { icon: IconFileText, label: "我的帖子", href: "/me/posts" },
   { icon: IconArchive, label: "草稿箱", href: "/me/drafts" },
+];
+
+/** 小乐与工具：桌宠可被用户收起，入口不能跟着消失（2026-12-02 体验批） */
+const agentMenus = (): MenuItem[] => [
+  { icon: IconSpark, label: "小乐模型助手", href: "/agent" },
+  { icon: IconWrench, label: "模型工具箱", href: "/tools" },
 ];
 
 /** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
@@ -238,6 +245,7 @@ export default function MePage() {
 
             {renderMenu(socialMenus(), "互动")}
             {renderMenu(contentMenus(user.handle), "内容")}
+            {renderMenu(agentMenus(), "小乐与工具")}
 
             {/* 设置区：通知开关（演示本地状态） */}
             <section className="lm-col" style={{ gap: 8 }}>
