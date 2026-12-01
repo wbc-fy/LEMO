@@ -285,6 +285,70 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
     display: none;
   }
 }
+/* ---------- 收起后的唤回胶囊（15s；错过走 /agent「唤回桌宠」或 /me 入口） ---------- */
+.lm-mascot-recall {
+  position: fixed;
+  left: 12px;
+  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 16px);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  animation: lm-mascot-bubble-in 160ms ease-out;
+}
+@media (min-width: 960px) {
+  .lm-mascot-recall {
+    left: 24px;
+    bottom: 24px;
+  }
+}
+.lm-mascot-recall__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-soft);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lm-mascot-recall__btn img {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--lemo-radius-pill);
+  border: 1.5px solid var(--lemo-mascot-pink);
+  background: var(--lemo-surface);
+  object-fit: cover;
+}
+.lm-mascot-recall__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-soft);
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-body);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lm-mascot-recall__btn:hover {
+    border-color: var(--lemo-mascot-pink);
+  }
+  .lm-mascot-recall__close:hover {
+    color: var(--lemo-text);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lm-mascot__img,
   .lm-mascot__bubble,

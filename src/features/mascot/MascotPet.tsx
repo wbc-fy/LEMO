@@ -45,12 +45,15 @@ export default function MascotPet() {
   const [tap, setTap] = useState(false);
   const [burst, setBurst] = useState(0);
   const [bubble, setBubble] = useState<Bubble | null>(null);
+  /** 收起后的唤回胶囊：15s 内可在原地把桌宠叫回来（站长反馈「关了找不到」） */
+  const [recall, setRecall] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
   const sleepTimer = useRef(0);
   const bubbleTimer = useRef(0);
   const moodTimer = useRef(0);
+  const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
 
   useEffect(() => setMounted(true), []);
@@ -182,6 +185,7 @@ export default function MascotPet() {
       window.clearTimeout(sleepTimer.current);
       window.clearTimeout(bubbleTimer.current);
       window.clearTimeout(moodTimer.current);
+      window.clearTimeout(recallTimer.current);
     },
     [],
   );
@@ -247,15 +251,51 @@ export default function MascotPet() {
   const closePet = () => {
     setBubble(null);
     setEnabled(false);
+    setRecall(true);
+    window.clearTimeout(recallTimer.current);
+    recallTimer.current = window.setTimeout(() => setRecall(false), 15_000);
   };
 
-  if (!featureFlags.mascot || !mounted || !enabled) return null;
+  const recallPet = () => {
+    window.clearTimeout(recallTimer.current);
+    setRecall(false);
+    setEnabled(true);
+    setMood("greet");
+    revertMoodAfter("greet", 2_600);
+    showBubble("react", "我回来啦！", REACT_BUBBLE_MS);
+    armSleep();
+  };
+
+  if (!featureFlags.mascot || !mounted) return null;
   const hidden =
     isFullscreenRoute(pathname) ||
     pathname.startsWith("/login") ||
     mascotConfig.hideRoutes.some((p) => pathname === p || pathname.startsWith(p + "/")) ||
     keyboardOpen;
   if (hidden) return null;
+
+  /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
+     /me「小乐与工具」也保留稳定入口 */
+  if (!enabled) {
+    if (!recall) return null;
+    return (
+      <div className="lm-mascot-recall">
+        <button type="button" className="lm-mascot-recall__btn" onClick={recallPet}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/mascot/avatar.webp" alt="" />
+          <span>唤回小乐</span>
+        </button>
+        <button
+          type="button"
+          className="lm-mascot-recall__close"
+          aria-label="关闭提示"
+          onClick={() => setRecall(false)}
+        >
+          ×
+        </button>
+      </div>
+    );
+  }
 
   const placed = dragPos ?? pos;
   return (

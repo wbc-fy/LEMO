@@ -129,6 +129,39 @@
   gap: var(--lemo-space-1);
   flex: none;
 }
+/* 桌宠开关：不再只给一个无字 ✨——收起后必须一眼看到「唤回桌宠」 */
+.lm-agenthead__pet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  flex: none;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lm-agenthead__pet--off {
+  border-color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+@media (hover: hover) {
+  .lm-agenthead__pet:hover {
+    border-color: var(--lemo-text-muted);
+    color: var(--lemo-text);
+  }
+  .lm-agenthead__pet--off:hover {
+    border-color: var(--lemo-primary);
+    color: var(--lemo-primary);
+  }
+}
 .lm-agenthead__exit {
   display: inline-flex;
   align-items: center;
