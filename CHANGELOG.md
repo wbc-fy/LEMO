@@ -2,6 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-02 · fix）—— 气泡 × 与「收起」作用互换（站长口令）
+
+- 气泡右上角裸 × 改为**只收起气泡**，桌宠留在原地（`aria-label=收起气泡`）。
+- 气泡内「收起」按钮改为**收起桌宠**，出 15s「唤回小乐」胶囊（`aria-label=收起小乐`）。
+- 其余不变：× 仍无圆圈/边框/底色，按钮仍「聊两句 / 收起」，视觉与位置不动。
+- 验证：390 真实鼠标——点 × bubble=false / pet=true / recall=false；再点桌宠出气泡，点「收起」pet=false / recall=true；1440 截图；tsc 0 / 332 测试 / build 过。
+
 ## 已发版（2026-12-02 · fix）—— 关闭 × 内置气泡 + 「收起」只收气泡（b1c631c，PR #22）
 
 > 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 841ms`；生产 390 CDP：旧左上角叉不存在、× 在气泡内右上角（28px 视觉 / 44px 热区、border 0 / 透明底 / 无圆角）、气泡动作「聊两句 / 收起」；点「收起」bubble=false / pet=true / recall=false；点 × pet=false / recall=true；`scrollW=390`；对话通道未受影响。
