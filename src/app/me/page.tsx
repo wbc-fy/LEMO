@@ -95,7 +95,8 @@ const socialMenus = (): MenuItem[] => [
 /** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
  *  处置状态，reports 集合服务端只放行本人行）；「账号与隐私设置」批次10 接通
  *  /me/edit（资料编辑骨架，密码/隐私项等独立设置页仍在 backlog）；
- *  「帮助与反馈」为尚未开发的产品设置页（无 href），点击提示"开发中"。
+ *  「帮助与反馈」2026-12-02 接通 /help：移动端备案公示（ICP + 公安）随页脚一起
+ *  搬进该页「备案信息」一节，菜单项不再走"开发中"提示。
  *  批次7：isAdmin=true 时置顶插入「运营后台」入口（/admin 中文运营面板）。
  *  ⚠️ authStore 快照语义：user 是登录时的快照——登录后才被标记为管理员的账号
  *  需重新登录入口才显示；直访 /admin 不受影响（页内是服务端实时探针，
@@ -105,7 +106,7 @@ const settingMenus = (isAdmin: boolean): MenuItem[] => [
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
   { icon: IconSliders, label: "账号与隐私设置", href: "/me/edit" },
   { icon: IconFlag, label: "我的举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈" },
+  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
 ];
 
 export default function MePage() {
