@@ -24,9 +24,11 @@ import { getFollowState, toggleFollow } from "@/lib/api";
 interface FollowButtonProps {
   /** 主页主人的用户 ID（客户端与会话 ID 比对判定 isSelf；toggleFollow 的目标） */
   profileUserId: string;
+  /** 紧凑胶囊（作者行内联用，如改件作品详情页）：与主页那颗大按钮同语义，只换外观 */
+  compact?: boolean;
 }
 
-export default function FollowButton({ profileUserId }: FollowButtonProps) {
+export default function FollowButton({ profileUserId, compact = false }: FollowButtonProps) {
   const toast = useToast();
   const router = useRouter();
   const { user, isLoggedIn, isRemote, loggedOut, ready } = useAuth();
@@ -93,7 +95,8 @@ export default function FollowButton({ profileUserId }: FollowButtonProps) {
   return (
     <Button
       variant={following ? "secondary" : "primary"}
-      style={{ minWidth: 96 }}
+      className={compact ? "lm-follow lm-follow--compact" : undefined}
+      style={compact ? undefined : { minWidth: 96 }}
       disabled={busy}
       onClick={() => void onClick()}
     >

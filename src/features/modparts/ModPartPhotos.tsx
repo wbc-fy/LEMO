@@ -1,57 +1,93 @@
-"use client";
+﻿"use client";
 
-/**
- * 改件条目页效果图画廊（M0-b）——PostGallery 同款三档口径的精简版：
- * 主图=1080 展示档（urlLg 回落 urlFull/url），缩略条=640 档，灯箱只吃 urlFull
- * （「灯箱是全站唯一原图出口」纪律，红线 10）。无效果图时回落渐变封面占位
- * （lm-cover 契约：弱网不破图）。样式类复用 lm-gallery 族（不新增范式）。
- */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import type { CoverStyle, ModelPhoto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export default function ModPartPhotos({ photos, cover }: { photos: ModelPhoto[]; cover: CoverStyle }) {
-  const [idx, setIdx] = useState(0);
+export default function ModPartPhotos({ photos, cover, partId }: { photos: ModelPhoto[]; cover: CoverStyle; partId: string }) {
+  const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
+  const rail = useRef<HTMLDivElement>(null);
+  const active = useRef(0);
+  const storageKey = `lemo.work.image.${partId}`;
+  const last = Math.max(0, photos.length - 1);
 
-  if (photos.length === 0) {
-    return <Cover cover={cover} ratio="16-9" rounded />;
+  useEffect(() => {
+    const element = rail.current;
+    if (!element) return;
+    let saved = 0;
+    try { saved = Number(sessionStorage.getItem(storageKey)) || 0; } catch { /* 默认首图 */ }
+    const initial = Math.max(0, Math.min(last, Math.floor(saved)));
+    active.current = initial;
+    setIndex(initial);
+    element.scrollLeft = initial * element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      element.scrollLeft = active.current * element.clientWidth;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [last, storageKey]);
+
+  function remember(position: number) {
+    if (position === active.current) return;
+    active.current = position;
+    setIndex(position);
+    try { sessionStorage.setItem(storageKey, String(position)); } catch { /* 图集不依赖存储 */ }
   }
-  const safeIdx = Math.min(Math.max(idx, 0), photos.length - 1);
-  const main = photos[safeIdx];
-  const mainCover: CoverStyle = { ...cover, url: main.urlLg || main.urlFull || main.url };
+
+  function select(position: number, animate = true) {
+    const selected = Math.max(0, Math.min(last, position));
+    const element = rail.current;
+    if (!element) return;
+    const smooth = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    element.scrollTo({ left: selected * element.clientWidth, behavior: smooth ? "smooth" : "instant" });
+    if (!smooth) remember(selected);
+  }
+
+  if (photos.length === 0) return <Cover cover={cover} ratio="16-9" rounded />;
+  const shown = Math.min(index, last);
+
   return (
-    <div className="lm-gallery">
-      {/* 11-16 王睿令：展示全貌（contain 不裁，帖子 PostGallery 同语义）+ 当帧 eager；
-          16:9 横排比例与右栏模型预览等高（.lm-moddetail__media 双栏同宽同比例） */}
-      <Cover cover={mainCover} ratio="16-9" rounded fit="contain" eager onClick={() => setOpen(true)} />
+    <div className="lm-gallery lm-work-gallery" role="region" aria-roledescription="图集" aria-label="作品效果图">
+      <div className="lm-work-gallery__stage">
+        <div className="lm-work-gallery__rail" ref={rail} onScroll={(event) => {
+          const { clientWidth, scrollLeft } = event.currentTarget;
+          if (clientWidth) remember(Math.max(0, Math.min(last, Math.round(scrollLeft / clientWidth))));
+        }}>
+          {photos.map((photo, position) => (
+            <button key={photo.filename} type="button" className="lm-work-gallery__hero"
+              tabIndex={position === shown ? 0 : -1} aria-label={`查看第 ${position + 1} 张原图，共 ${photos.length} 张`}
+              onClick={() => { select(position, false); setOpen(true); }}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const next = Math.max(0, Math.min(last, shown + (event.key === "ArrowRight" ? 1 : -1)));
+                select(next, false);
+                rail.current?.querySelectorAll("button")[next]?.focus({ preventScroll: true });
+              }}>
+              <Cover cover={{ ...cover, url: photo.urlLg || photo.url }} ratio="16-9" fit="contain" eager={position === 0} />
+            </button>
+          ))}
+        </div>
+        {photos.length > 1 ? <span className="lm-work-gallery__count" aria-hidden>{shown + 1} / {photos.length}</span> : null}
+      </div>
       {photos.length > 1 ? (
-        <div className="lm-gallery__thumbs" role="tablist" aria-label="改件效果图切换">
-          {photos.map((p, i) => (
-            <button
-              key={p.filename}
-              type="button"
-              role="tab"
-              aria-selected={i === safeIdx}
-              aria-label={`查看第 ${i + 1} 张效果图`}
-              className={cn("lm-gallery__thumb", i === safeIdx && "lm-gallery__thumb--active")}
-              onClick={() => setIdx(i)}
-            >
-              <Cover cover={{ gradient: cover.gradient, url: p.url }} height={54} rounded />
+        <div className="lm-gallery__thumbs lm-work-gallery__thumbs" role="group" aria-label="改件效果图切换">
+          {photos.map((photo, position) => (
+            <button key={photo.filename} type="button" aria-pressed={position === shown}
+              aria-label={`查看第 ${position + 1} 张效果图`}
+              className={cn("lm-gallery__thumb", position === shown && "lm-gallery__thumb--active")}
+              onClick={() => select(position)}>
+              <Cover cover={{ gradient: cover.gradient, url: photo.url }} height={54} rounded />
+              <span className="lm-work-gallery__dot" aria-hidden />
             </button>
           ))}
         </div>
       ) : null}
-      <Lightbox
-        open={open}
-        onClose={() => setOpen(false)}
-        images={photos.map((p) => p.urlFull)}
-        index={safeIdx}
-        onIndexChange={setIdx}
-        alt="改件效果图"
-      />
+      <Lightbox open={open} onClose={() => setOpen(false)} images={photos.map((photo) => photo.urlFull)}
+        index={shown} onIndexChange={(position) => select(position, false)} alt="改件效果图" />
     </div>
   );
 }

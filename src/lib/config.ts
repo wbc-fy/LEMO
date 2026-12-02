@@ -55,7 +55,7 @@ export const navItems = [
  *  详情页保留 TopBar 返回（风险 R7，CDP 移动+桌面双验证）；
  *  批次12："/messages/" 带斜杠=仅聊天子路由全屏（吸底输入栏让位），
  *  /messages 会话列表页保留 BottomNav——与 "/build/" 列表页保留同构） */
-export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/"] as const;
+export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/", "/mod-parts/"] as const;
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐；
  *  /agent 为独立全屏任务布局：自带顶部导航 + 吸底输入栏，不叠站点顶栏/底栏） */

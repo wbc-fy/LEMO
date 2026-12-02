@@ -1,0 +1,178 @@
+/**
+ * 改件作品详情页（/mod-parts/[id]）1:1 复刻指南 05 概念图所需的样式。
+ * 由 V3.1 参考实现中与本页相关的规则抽取而来（只含 .lm-work* / .lm-v31-work-actions /
+ * .lm-v31-part-favorite / .lm-browse__categories / .lm-col--loose 这些本页专属选择器），
+ * 不包含整站换皮规则。
+ */
+
+.lm-work {
+  max-width: var(--lemo-page-max);
+  gap: var(--lemo-space-4);
+}
+.lm-work-bar .lm-topbar__inner {
+  display: flex;
+  max-width: var(--lemo-page-max);
+  gap: var(--lemo-space-1);
+}
+.lm-work-bar .lm-topnav, .lm-work-bar .lm-topbar__center, .lm-work-bar .lm-topnav-actions { display: none; }
+.lm-work-bar .lm-topbar__left { gap: var(--lemo-space-1); }
+.lm-work-bar__author, .lm-work-bar__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.lm-work-bar__identity {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0,1fr);
+  font-size: var(--lemo-fs-body);
+}
+.lm-work-bar__identity > .lm-row { min-width: 0; }
+.lm-work__summary { gap: var(--lemo-space-3); }
+.lm-work__summary .lm-chip {
+  min-height: var(--lemo-touch-min);
+  background: var(--lemo-surface-soft);
+  border: 0;
+}
+.lm-work__summary .lm-tag {
+  white-space: normal;
+}
+.lm-work__section { border-color: var(--lemo-border); }
+.lm-work__section > div:first-of-type { min-width: 0; }
+.lm-work__preview {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4);
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  text-align: start;
+  cursor: pointer;
+}
+.lm-work__preview .lm-col { flex: 1; gap: var(--lemo-space-1); }
+.lm-work-gallery__hero {
+  position: relative;
+  width: 100%;
+  display: block;
+  background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-card);
+  border: 0;
+  cursor: zoom-in;
+}
+.lm-work-gallery__hero .lm-cover { border-radius: inherit; }
+.lm-work-gallery__count {
+  position: absolute;
+  inset: auto var(--lemo-space-3) var(--lemo-space-3) auto;
+  border-radius: var(--lemo-radius-pill);
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-work-gallery__dot { display: none; }
+@media (max-width: 959px) {
+  .lm-work-bar .lm-topbar__inner { padding-inline: var(--lemo-space-2); }
+  .lm-work .lm-work-gallery { gap: 0; }
+  .lm-work-gallery .lm-work-gallery__thumbs {
+    justify-content: center;
+    gap: 0;
+  }
+  .lm-work-gallery__thumbs .lm-gallery__thumb {
+    display: grid;
+    width: var(--lemo-touch-min);
+    height: var(--lemo-touch-min);
+    place-items: center;
+    background: none;
+    border: 0;
+  }
+  .lm-work-gallery__thumbs .lm-cover { display: none; }
+  .lm-work-gallery__dot {
+    display: block;
+    width: var(--lemo-space-2);
+    height: var(--lemo-space-2);
+    background: var(--lemo-border);
+    border-radius: var(--lemo-radius-pill);
+  }
+  [aria-pressed="true"] > .lm-work-gallery__dot {
+    background: var(--lemo-primary);
+    width: var(--lemo-space-3);
+  }
+}
+@media (min-width: 960px) {
+  .lm-work { grid-template-rows: auto 1fr; }
+  .lm-work .lm-work__gallery { grid-row: 1 / span 2; }
+  .lm-work .lm-work__summary { grid-row: 1; }
+  .lm-work .lm-work__extras { grid-row: 2; }
+}
+.lm-work-gallery__stage { position: relative; min-width: 0; }
+.lm-work-gallery__rail {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: var(--lemo-radius-card);
+}
+.lm-work-gallery__rail .lm-work-gallery__hero { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.lm-work-gallery__rail .lm-work-gallery__hero:focus-visible { outline-offset: -3px; }
+.lm-work-gallery__count { pointer-events: none; }
+.lm-work-gallery__dot { transition: width 180ms ease, background-color 180ms ease; }
+.lm-work__author-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+}
+.lm-work__author-line .lm-work-bar__author { flex: 1; }
+.lm-v31-work-actions {
+  background: var(--lemo-surface);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-v31-work-actions__inner {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--lemo-space-2);
+  max-width: var(--lemo-page-max);
+  margin-inline: auto;
+  padding: var(--lemo-space-2) max(var(--lemo-space-4), env(safe-area-inset-right))
+    var(--lemo-space-2) max(var(--lemo-space-4), env(safe-area-inset-left));
+}
+.lm-v31-part-favorite[aria-pressed="true"] {
+  color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+}
+@media (max-width: 959.98px) {
+  .lm-work-bar { top: 0; }
+  .lm-work { padding-bottom: calc(68px + var(--lemo-bottom-safe)); }
+  .lm-v31-work-actions {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    padding-bottom: var(--lemo-bottom-safe);
+  }
+  .lm-v31-work-actions__inner > :last-child { flex: 1; }
+}
+@media (min-width: 960px) {
+  .lm-work { grid-template-rows: auto auto 1fr; }
+  .lm-work .lm-work__author-line { grid-area: 1 / 1 / 2 / -1; }
+  .lm-work .lm-work__gallery { grid-row: 2 / span 2; }
+  .lm-work .lm-work__summary { grid-row: 2; }
+  .lm-work .lm-work__extras { grid-row: 3; }
+}
+
+/* 关注按钮紧凑形态（作者行内联）：与主页那颗同语义，只换外观 */
+.lm-follow--compact {
+  min-width: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  white-space: nowrap;
+  font-size: var(--lemo-fs-aux);
+}

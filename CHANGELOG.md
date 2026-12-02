@@ -9,6 +9,10 @@
 - 评论区只在详情页底部出现；未登录给登录入口，发布失败保留原文并提示；无评论给诚实空态（不掺演示数据）。
 - 验证：`tsc` 0 / 335 测试 / `next build` 过；本地独立 PB（`:8091`）跑迁移后实测——改件页发评论成功（新行 `targetType=mod_part`、`postId=改件 id`），帖子详情评论仍 3 条正常加载（无回归）。
 
+- **改件详情页按指南 05 概念图 1:1 复刻**（2026-12-03）：大图横滑图集（整图吸附 + 计数 + 缩略点，点击灯箱）、作者行内联关注、标题/品类/适配机体/简介、3D 体验 + 授权 + 店铺 + 装机实例，底部**固定互动栏**（收藏 / 分享 / 店铺直达）。该路由同时纳入全屏（隐藏底栏，互动栏独占底部）。
+- **补齐收藏后端**：迁移 `1797200000_mod_part_favorites` 建 `mod_part_favorites`（唯一索引 ownerId+partId，规则只对本人开放）+ 钩子 `modfavorites.pb.js`（ownerId 按登录身份覆盖、只允许收藏 published 作品）；前端 `isModPartFavorite/setModPartFavorite` 乐观更新、失败回滚。实测收藏后刷新仍为「已收藏」。
+- 样式：新增 `v31-work.css`（只含 `.lm-work*` / `.lm-v31-work-actions` / `.lm-v31-part-favorite` / `.lm-follow--compact` 等本页专属规则，由参考实现按选择器抽取，不含整站换皮）。
+
 ## 已发版（2026-12-03 · feat/fix/style/docs）—— 首页渠道条跟手指走 + 整站底色与发现流密度 + 小乐去 emoji + 依赖安全（aeb9393，PR #29–#35）
 
 > 发版实证：web 本地构建 1.9min、镜像外运 14s；服务器 `up -d` 后三查 pocketbase ✓ / web ✓ / worker 旧镜像经 force-recreate 收口 ✓；PB `Server started` + `✓ 14 个业务集合齐备` + `✓ 设置注入`（appURL=https://lemo67.com、备份 cron、SMTP、trustedProxy、日志留存 180 天），web `Ready in 440ms`，git HEAD `aeb9393`。生产验收：API 闸门 10/10（主域 200、http→https 308、www→主域 301、api health 200、Turnstile 空 token 400、游客帖子 200、/admin 200、外部超管登录 200、首页 api 域照片直链 200）；生产 CDP 390/1280 19/19（底色 `rgb(250,250,250)`、发现流卡片 186 / 左右 6 / 列 6 / 行 10、首屏渠道条 `visibility=hidden`、顶部上滚拉出 `dock=32`、内容下滚收回、回滚再拉出、桌面 sticky 恒显且占位 `display:none`、首页与登录页 console 0 error）；登录页无演示凭据/演示按钮，localStorage 无会话键（仅桌宠欢迎标记 `lemo.mascot.welcomed`）。

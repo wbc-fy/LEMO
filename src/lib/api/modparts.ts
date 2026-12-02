@@ -56,3 +56,7 @@ export type {
   ModJobBrief,
   ModJobSummary,
 } from "./modparts/jobs";
+export {
+  isModPartFavorite,
+  setModPartFavorite,
+} from "./modparts/favorites";
