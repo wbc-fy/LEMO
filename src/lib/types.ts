@@ -182,6 +182,9 @@ export interface ModPart {
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
   status?: "draft" | "published" | "hidden";
+  /** 点赞/收藏计数（迁移 1797400000；钩子原子增减，公开可读） */
+  likeCount?: number;
+  favoriteCount?: number;
   /** 首图取景焦点 [x%,y%]（迁移 1796300000；空=居中；Cover objectPosition 消费） */
   coverFocus?: [number, number];
   created?: string;
@@ -229,6 +232,8 @@ export interface PostComment {
   /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
    *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
   rowId?: string;
+  /** 迁移 1797100000：评论目标类型（缺省/空 = 帖子；mod_part = 改件作品） */
+  targetType?: string;
   /** 2026-12-03 小红书评论区排版：IP 地域（如「江苏」）。
    *  前端先行字段：comments 集合尚无此列，远程行缺省为空就不渲染；本地演示行可带值。
    *  后端落地时由服务端按请求 IP 归属地写入（禁止客户端自填），见 TODO「评论区续作」。 */

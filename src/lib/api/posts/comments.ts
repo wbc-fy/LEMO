@@ -20,6 +20,17 @@ import { uid } from "../../utils";
 
 /* ---------- 评论 realtime（批次4） ---------- */
 
+/** 目标类型（迁移 1797100000）：帖子评论是缺省 `post`；改件作品评论是 `mod_part`。
+ *  存量行 targetType 为空串（迁移回填前写入的），帖子侧查询把空串一并算作 post。 */
+export type CommentTarget = "post" | "mod_part";
+
+function targetFilter(targetId: string, target: CommentTarget): string {
+  const id = `postId=${q(targetId)}`;
+  return target === "post"
+    ? `${id} && (targetType='' || targetType='post')`
+    : `${id} && targetType=${q(target)}`;
+}
+
 /**
  * 订阅某帖新评论（CommentSection 挂载期订阅，返回解除函数供卸载调用）。
  * comments list 规则公开 → 匿名也可订阅；仅远程模式有意义，mock 模式返回 noop。
@@ -29,7 +40,8 @@ import { uid } from "../../utils";
 export async function subscribeComments(
   postId: string,
   onNew: (c: PostComment) => void,
-  onDelete?: (rowId: string) => void
+  onDelete?: (rowId: string) => void,
+  target: CommentTarget = "post"
 ): Promise<() => void> {
   const noop = () => {};
   if (!(await remoteBoot()) || !postId) return noop;
@@ -49,11 +61,12 @@ export async function subscribeComments(
           if (e.action !== "create") return;
           const raw = e.record as unknown as Row;
           const parsed = parseRow(commentSchema, withId(raw));
-          if (parsed && parsed.postId === postId) {
+          const rowTarget = typeof raw.targetType === "string" && raw.targetType ? raw.targetType : "post";
+          if (parsed && parsed.postId === postId && rowTarget === target) {
             onNew({ ...parsed, rowId: typeof raw.id === "string" ? raw.id : "" });
           }
         },
-        { filter: `postId=${q(postId)}`, requestKey: rk() }
+        { filter: targetFilter(postId, target), requestKey: rk() }
       );
   } catch {
     return noop; // 订阅失败：页面仍显示已拉取的评论，只是无实时更新
@@ -70,11 +83,14 @@ export async function subscribeComments(
  * （旧演示内容仍可见，批次8 门控）；生产远程查询失败给空列表诚实展示。
  * 坏行由 parseRows 丢弃，不整页崩。
  */
-export async function getComments(postId: string): Promise<PostComment[]> {
+export async function getComments(postId: string, target: CommentTarget = "post"): Promise<PostComment[]> {
   const remote = await remoteBoot();
-  if (!remote) return mockReturn(findPostById(postId)?.comments ?? []);
+  if (!remote) {
+    // 离线演示只对「帖子」回落内嵌 mock 评论；改件评论没有演示数据，诚实空列表
+    return target === "post" ? mockReturn(findPostById(postId)?.comments ?? []) : mockReturn([]);
+  }
   try {
-    const rows = await listRows("comments", `postId=${q(postId)}`, "created");
+    const rows = await listRows("comments", targetFilter(postId, target), "created");
     // 批次9：rowId 影子字段（PB 行 id）从原始行取——withId 会把 id 覆盖成 legacyId，
     // 行 id 必须在覆盖前捕获（realtime delete 广播按行 id 移除）
     const out: PostComment[] = [];
@@ -87,7 +103,7 @@ export async function getComments(postId: string): Promise<PostComment[]> {
     return overlayAuthors(out);
   } catch {
     // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
-    return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
+    return demoLocal() && target === "post" ? (findPostById(postId)?.comments ?? []) : [];
   }
 }
 
@@ -105,10 +121,13 @@ export async function addComment(input: {
   parentId?: string;
   /** 批次9：楼中楼内被回复者 handle（「回复 @x：」前缀） */
   replyToHandle?: string;
+  /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
+  target?: CommentTarget;
 }): Promise<PostComment> {
   const comment = {
     id: uid("cmt"),
     postId: input.postId,
+    targetType: input.target ?? "post",
     authorName: input.authorName,
     authorAvatar: input.authorAvatar,
     text: input.text,

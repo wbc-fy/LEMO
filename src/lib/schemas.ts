@@ -219,6 +219,9 @@ export const modPartRowSchema = z.object({
   pieceCount: z.number().catch(0),
   // 并发保存修订号（迁移 1795800000；钩子自增、客户端只读回传）。坏值/缺值兜 0 = 旧行可编辑。
   rev: z.number().catch(0),
+  // 点赞/收藏计数（迁移 1797400000 的 number 列；钩子原子增减）。坏值/缺值兜 0 = 不显示数字。
+  likeCount: z.number().catch(0),
+  favoriteCount: z.number().catch(0),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
   // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。
@@ -398,6 +401,8 @@ export const commentSchema = z.object({
   parentId: textOpt,
   replyToHandle: textOpt,
   authorHandle: textOpt,
+  // 迁移 1797100000：评论目标类型（缺省/旧行 = post；改件作品评论 = mod_part）
+  targetType: textOpt,
   // 2026-12-03 评论 IP 地域：前端先行字段（comments 暂无此列，缺省为空不渲染；
   // 后端接线时服务端写入，客户端不回传）
   location: textOpt,

@@ -51,6 +51,9 @@ a.lm-avatar::before {
 .lm-cover--1-1 {
   aspect-ratio: 1 / 1;
 }
+.lm-cover--4-3 {
+  aspect-ratio: 4 / 3;
+}
 .lm-cover--16-9 {
   aspect-ratio: 16 / 9;
 }
