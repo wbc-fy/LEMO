@@ -3,9 +3,11 @@
  * React.cache 去重（metadata 与页体各取一次只打一遍库）。hidden 行的改件游客拿不到
  * （list 规则拦，迁移 1793600000）→ 自然 notFound。
  * 店铺外链 = 全站首例 <a target="_blank">：rel="noopener noreferrer" 必带。
- * 块面体系（11-16 王睿令整齐感）：全页统一 lm-panel 白面板——英雄面板 +
- * 左效果图/右预览对称媒体块 + 左适配/右授权对称信息面板；块内三段
- * 标题栏/灰底舞台/底注，样式落点 media.css 的 lm-moddetail 族。
+ *
+ * 结构（V3.1 指南 05，2026-12-03 按指南重排）：作者行 → 图集 → 标题/分类/适配标签/简介
+ * → 在线 3D 体验（有模型文件才出现）→ 授权档 → 设计师店铺 → 玩家装机实例。
+ * 授权与店铺**一律靠后**：它们回答的是「怎么拿/去哪买」，不该挡在第一屏的看图之前。
+ * 样式仍走 media.css 的 lm-moddetail 族，不新增任何视觉规则。
  */
 import Link from "next/link";
 import { cache } from "react";
@@ -59,16 +61,36 @@ export default async function ModPartDetailPage({ params }: Props) {
   return (
     <>
       <TopBar title="改件详情" showBack backHref="/build" />
-      <div className="lm-page lm-col lm-moddetail">
-        <header className="lm-panel lm-moddetail__hero">
-          {/* 设计师身份重点展示（11-16 王睿令）：头像+名称置顶，标题与标签跟随 */}
-          <div className="lm-row lm-moddetail__author">
-            <AvatarLink handle={part.authorHandle} name={part.authorName} cover={part.authorAvatar} size={40} artSize={20} />
-            <span className="lm-moddetail__author-name">
-              {part.authorName || "设计师"}
-              {part.authorOfficial ? <VerifyBadge /> : null}
+      <article className="lm-page lm-col lm-moddetail">
+        {/* ① 作者行：谁做的先交代，点名字/头像进公开主页 */}
+        <div className="lm-row lm-moddetail__author">
+          <AvatarLink handle={part.authorHandle} name={part.authorName} cover={part.authorAvatar} size={40} artSize={20} />
+          <span className="lm-moddetail__author-name">
+            {part.authorName || "设计师"}
+            {part.authorOfficial ? <VerifyBadge /> : null}
+          </span>
+        </div>
+
+        {/* ② 图集：第一屏先是作品本身 */}
+        <section className="lm-panel lm-moddetail__block" aria-label="作品图片">
+          <div className="lm-moddetail__head">
+            <h2 className="lm-section-title">效果图</h2>
+            <span className="lm-meta">
+              {part.effectPhotos.length > 0 ? `${part.effectPhotos.length} 张` : "占位封面"}
             </span>
           </div>
+          <div className="lm-moddetail__stage">
+            <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
+          </div>
+          <p className="lm-moddetail__foot">
+            {part.effectPhotos.length > 0
+              ? "点击图片可查看原图（双击缩放）"
+              : "设计师未上传效果图，当前为占位封面。"}
+          </p>
+        </section>
+
+        {/* ③ 标题 / 分类 / 适配机体 / 简介（指南 05：图文之后再交代「这是什么」） */}
+        <section className="lm-col" style={{ gap: 8 }} aria-label="作品信息">
           <h1 className="lm-moddetail__title">{part.title}</h1>
           <div className="lm-row lm-moddetail__hero-meta">
             <LicenseBadge license={part.license} />
@@ -81,109 +103,81 @@ export default async function ModPartDetailPage({ params }: Props) {
               <span key={t} className="lm-tag">{t}</span>
             ))}
           </div>
-        </header>
+          {part.intro ? (
+            <p className="lm-moddetail__intro">{part.intro}</p>
+          ) : (
+            <p className="lm-meta">设计师还没写简介。</p>
+          )}
+        </section>
 
-        {/* PC ≥960 左效果图右 3D 预览、等宽等高 16:9、图片全貌（王睿 11-16 令）；移动堆叠 */}
-        <div className="lm-moddetail__media">
-          <section className="lm-panel lm-moddetail__block">
+        {/* ④ 在线 3D 体验：只有真能预览的作品才出现入口（无文件/加工中的作品不渲染，指南 05 异常边界） */}
+        {part.glbKey ? (
+          <section className="lm-panel lm-moddetail__block" aria-label="在线 3D 体验">
             <div className="lm-moddetail__head">
-              <h2 className="lm-section-title">效果图</h2>
-              <span className="lm-meta">
-                {part.effectPhotos.length > 0 ? `${part.effectPhotos.length} 张` : "占位封面"}
-              </span>
+              <h2 className="lm-section-title">在线 3D 体验</h2>
             </div>
-            <div className="lm-moddetail__stage">
-              <ModPartPhotos photos={part.effectPhotos} cover={modPartCover(part)} />
-            </div>
-            <p className="lm-moddetail__foot">
-              {part.effectPhotos.length > 0
-                ? "点击图片可查看原图（双击缩放）"
-                : "设计师未上传效果图，当前为占位封面。"}
+            <ModPartViewer key={part.id} partId={part.id} placement={part.placement} body={part.displayBody} poster={part.effectPhotos[0]?.url} />
+          </section>
+        ) : null}
+
+        {/* ⑤ 授权档：能怎么用、能不能下载，看图之后才谈 */}
+        <section className="lm-panel lm-moddetail__panel" aria-label="授权档">
+          <div className="lm-moddetail__head">
+            <h2 className="lm-section-title">授权档</h2>
+          </div>
+          <div className="lm-moddetail__body">
+            <p>
+              <LicenseBadge license={part.license} /> {license.desc}
             </p>
-          </section>
+            <ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />
+            <p className="lm-moddetail__note">
+              只要模型能被在线看到，完整几何就已送达访客浏览器；"不开放下载"意味着没有下载按钮，不意味着对方拿不到。精度即授权，由设计师自行取舍。
+            </p>
+          </div>
+        </section>
 
-          {part.glbKey ? (
-            <section className="lm-panel lm-moddetail__block">
-              <div className="lm-moddetail__head">
-                <h2 className="lm-section-title">在线预览</h2>
-              </div>
-              <ModPartViewer key={part.id} partId={part.id} placement={part.placement} body={part.displayBody} poster={part.effectPhotos[0]?.url} />
-            </section>
-          ) : null}
-        </div>
-
-        {/* 信息区：桌面双栏对称面板（左=适配/实例，右=授权/去哪买），移动堆叠 */}
-        <div className="lm-moddetail__info">
-          <section className="lm-panel lm-moddetail__panel">
-            {/* 左卡=简介（11-16 王睿令：适配机体卡片换简介，给足位置；适配退为英雄区小标签） */}
+        {/* ⑥ 设计师店铺：站外购买渠道，明确跳转 */}
+        {authorShops.length > 0 ? (
+          <section className="lm-panel lm-moddetail__panel" id="design-shops" aria-label="设计师店铺">
             <div className="lm-moddetail__head">
-              <h2 className="lm-section-title">简介</h2>
+              <h2 className="lm-section-title">设计师店铺</h2>
             </div>
-            <div className="lm-moddetail__body lm-moddetail__body--intro">
-              {part.intro ? (
-                <p className="lm-moddetail__intro">{part.intro}</p>
-              ) : (
-                <p className="lm-meta">设计师还没写简介。</p>
-              )}
-            </div>
+            <ModPartShops partId={part.id} shops={authorShops} />
+          </section>
+        ) : null}
 
-            {instances.length > 0 ? (
-              <>
-                <div className="lm-moddetail__head">
-                  <h2 className="lm-section-title">玩家装机实例</h2>
-                </div>
-                <div>
-                  {instances.map((ins, i) => (
-                    <div key={ins.id}>
-                      {i > 0 ? <div className="lm-panel__divider" /> : null}
-                      {ins.ownerHandle ? (
-                        <Link href={`/u/${ins.ownerHandle}`} className="lm-list-item lm-row--between" aria-label={`查看玩家展柜：${ins.ownerName || ins.ownerHandle}`}>
-                          <span className="lm-ellipsis-1">{ins.name}</span>
-                          <span className="lm-meta lm-ellipsis-1">{ins.ownerName || ins.ownerHandle} 的展柜</span>
-                        </Link>
-                      ) : (
-                        <div className="lm-list-item lm-row--between">
-                          <span className="lm-ellipsis-1">{ins.name}</span>
-                          <span className="lm-meta">玩家展柜</span>
-                        </div>
-                      )}
+        {/* ⑦ 玩家装机实例：来自公开展柜的「用过这件改件」，最后收尾 */}
+        {instances.length > 0 ? (
+          <section className="lm-panel lm-moddetail__panel" aria-label="玩家装机实例">
+            <div className="lm-moddetail__head">
+              <h2 className="lm-section-title">玩家装机实例</h2>
+            </div>
+            <div>
+              {instances.map((ins, i) => (
+                <div key={ins.id}>
+                  {i > 0 ? <div className="lm-panel__divider" /> : null}
+                  {ins.ownerHandle ? (
+                    <Link href={`/u/${ins.ownerHandle}`} className="lm-list-item lm-row--between" aria-label={`查看玩家展柜：${ins.ownerName || ins.ownerHandle}`}>
+                      <span className="lm-ellipsis-1">{ins.name}</span>
+                      <span className="lm-meta lm-ellipsis-1">{ins.ownerName || ins.ownerHandle} 的展柜</span>
+                    </Link>
+                  ) : (
+                    <div className="lm-list-item lm-row--between">
+                      <span className="lm-ellipsis-1">{ins.name}</span>
+                      <span className="lm-meta">玩家展柜</span>
                     </div>
-                  ))}
+                  )}
                 </div>
-                <div className="lm-moddetail__body">
-                  <p className="lm-moddetail__note">
-                    来自玩家公开展柜的「用过这件改件」标签；标签由玩家自己挂，平台不核验实物。
-                  </p>
-                </div>
-              </>
-            ) : null}
-          </section>
-
-          <section className="lm-panel lm-moddetail__panel">
-            <div className="lm-moddetail__head">
-              <h2 className="lm-section-title">授权档</h2>
+              ))}
             </div>
             <div className="lm-moddetail__body">
-              <p>
-                <LicenseBadge license={part.license} /> {license.desc}
-              </p>
-              <ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />
               <p className="lm-moddetail__note">
-                只要模型能被在线看到，完整几何就已送达访客浏览器；"不开放下载"意味着没有下载按钮，不意味着对方拿不到。精度即授权，由设计师自行取舍。
+                来自玩家公开展柜的「用过这件改件」标签；标签由玩家自己挂，平台不核验实物。
               </p>
             </div>
-
-            {authorShops.length > 0 ? (
-              <>
-                <div className="lm-moddetail__head">
-                  <h2 className="lm-section-title">去哪买</h2>
-                </div>
-                <ModPartShops partId={part.id} shops={authorShops} />
-              </>
-            ) : null}
           </section>
-        </div>
-      </div>
+        ) : null}
+      </article>
     </>
   );
 }
