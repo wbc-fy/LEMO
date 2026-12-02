@@ -179,7 +179,7 @@ export default function PostHead({ post }: { post: Post }) {
         onClick={onShare}
       >
         {/* 移动端小红书的外发箭头；桌面沿用旧链条图标 */}
-        <IconForward className="lm-only-mobile" size={22} strokeWidth={2} />
+        <IconForward className="lm-only-mobile" size={22} strokeWidth={2.2} />
         <IconShare className="lm-only-desktop" size={18} />
       </button>
       <details className="lm-posthead__more">

@@ -115,6 +115,11 @@
   transform: translateY(-50%);
 }
 
+.lm-sharesheet .lm-sheet__header .lm-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
 .lm-sharesheet .lm-sheet__body {
   padding: 0 var(--lemo-space-4) 20px;
 }
