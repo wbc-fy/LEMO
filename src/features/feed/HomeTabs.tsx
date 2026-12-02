@@ -335,6 +335,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             id="lm-panel-plaza"
             role="tabpanel"
             aria-labelledby="lm-tab-plaza"
+            className="lm-feed-panel"
             style={{ display: activeTab === "plaza" ? "block" : "none" }}
           >
             {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，

@@ -30,7 +30,7 @@ body {
   font-size: var(--lemo-fs-body);
   line-height: 1.55;
   color: var(--lemo-text);
-  background: var(--lemo-bg);
+  background: var(--lemo-bg-page);
   /* 普通链接也保留系统点按反馈；浏览器负责在转为滚动时取消。 */
   -webkit-tap-highlight-color: var(--lemo-tap-highlight);
 }
