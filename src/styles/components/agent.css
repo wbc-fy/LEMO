@@ -113,6 +113,14 @@
   margin: 2px 0 0;
   font-size: var(--lemo-fs-meta);
   color: var(--lemo-text-muted);
+  min-width: 0;
+}
+/* 状态文字单行省略：≤375 时「登录后开始对话」等长文案不能把头部撑高 */
+.lm-agenthead__statustext {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lm-agenthead__dot {
   width: 6px;
@@ -129,7 +137,7 @@
   gap: var(--lemo-space-1);
   flex: none;
 }
-/* 桌宠开关：两态固定 4 字（关=召唤桌宠 / 开=唤回桌宠），切换时宽度不跳，避免挤压头部 */
+/* 桌宠开关：两态固定 4 字（开=收起桌宠 / 关=唤回桌宠），切换时宽度不跳，避免挤压头部 */
 .lm-agenthead__pet {
   display: inline-flex;
   align-items: center;
@@ -184,6 +192,13 @@
 @media (max-width: 959px) {
   /* 移动端左上返回键就是退出，右上不再重复一个「退出」 */
   .lm-agenthead__exit {
+    display: none;
+  }
+}
+/* ≤375：4 字标签挤掉头部空间（360 实测头部 103px、「小乐」断行）——
+   隐藏身份徽章 + 状态单行省略，360/375 都回到 64px；390 以上徽章照常显示 */
+@media (max-width: 375px) {
+  .lm-agenthead__badge {
     display: none;
   }
 }
