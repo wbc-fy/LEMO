@@ -45,7 +45,7 @@
   align-items: center;
   gap: 8px;
   height: var(--lemo-posthead-h);
-  padding: 0 4px 0 2px;
+  padding: 0 8px 0 2px;
   background: var(--lemo-surface);
 }
 
@@ -55,7 +55,7 @@
 
 .lm-posthead__name {
   min-width: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--lemo-text);
   text-decoration: none;
@@ -65,12 +65,12 @@
   flex: none;
   height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--lemo-primary);
+  border: 1px solid color-mix(in srgb, var(--lemo-primary) 42%, #fff);
   border-radius: var(--lemo-radius-pill);
   background: transparent;
   color: var(--lemo-primary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
 }
@@ -85,7 +85,50 @@
   flex: 1;
 }
 
+/* 移动端：分享箭头 → 下拉面板（复制/分享图/举报/本人管理）；桌面端不打开 */
+.lm-posthead__sharewrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.lm-posthead__sharemenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 31;
+  min-width: 152px;
+  padding: var(--lemo-space-1);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  box-shadow: var(--lemo-shadow-soft);
+}
+
+.lm-posthead__shareitem {
+  min-height: var(--lemo-touch-min);
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--lemo-radius-sm);
+  background: none;
+  color: var(--lemo-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lm-posthead__shareitem:active {
+  background: var(--lemo-bg);
+}
+
+.lm-posthead__sharemanage {
+  padding: var(--lemo-space-2);
+  border-top: 1px solid var(--lemo-border);
+}
+
+/* 移动端顶栏只留分享箭头（⋮ 收进分享面板），桌面端保留旧菜单 */
 .lm-posthead__more {
+  display: none;
   position: relative;
 }
 
@@ -161,7 +204,7 @@
 
 .lm-note-view__title {
   margin: 0;
-  padding: 6px var(--lemo-space-4) 0;
+  padding: 10px var(--lemo-space-4) 0;
   font-size: 20px;
   font-weight: 700;
   line-height: 1.4;
@@ -192,7 +235,7 @@
   display: inline;
   font-size: 15px;
   line-height: 1.7;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--lemo-link);
   text-decoration: none;
 }
@@ -204,14 +247,14 @@
   gap: 6px;
   align-self: flex-start;
   max-width: calc(100% - var(--lemo-space-4) * 2);
-  min-height: 34px;
+  min-height: 38px;
   margin: 10px var(--lemo-space-4) 0;
   padding: 0 10px;
   border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-sm);
   background: var(--lemo-surface);
   color: var(--lemo-text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
 }
 
@@ -383,8 +426,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--lemo-space-3);
-  padding: 12px 0 4px;
+  gap: var(--lemo-space-2);
+  padding: 14px 0 2px;
 }
 
 .lm-cmt__count {
@@ -418,10 +461,126 @@
   font-weight: 600;
 }
 
+/* 移动端旧「只看楼主 / N 赞」行收起（功能进排序面板）；桌面保持原 tab 语言 */
+.lm-cmt__tools--desktop {
+  display: none;
+}
+
+/* ---------- 排序 / 筛选面板（移动端标题右侧） ---------- */
+
+.lm-cmt__sortwrap {
+  position: relative;
+  flex: none;
+}
+
+.lm-cmt__sortbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+
+.lm-cmt__sortmenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  min-width: 148px;
+  padding: var(--lemo-space-1);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  box-shadow: var(--lemo-shadow-soft);
+}
+
+.lm-cmt__sortmenu button {
+  min-height: var(--lemo-touch-min);
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--lemo-radius-sm);
+  background: none;
+  color: var(--lemo-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lm-cmt__sortmenu button.is-on {
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+
+/* ---------- 顶部评论输入卡（移动端；展开吸底输入面板） ---------- */
+
+.lm-cmt__prompt {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  padding: 6px 0 14px;
+}
+
+.lm-cmt__promptbox {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  height: 38px;
+  padding: 0 4px 0 14px;
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-bg);
+}
+
+.lm-cmt__prompttext {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lemo-text-muted);
+  font-size: 14px;
+  text-align: left;
+  cursor: text;
+}
+
+.lm-cmt__prompttools {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lm-cmt__prompttool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+
+/* ---------- 评论行 ---------- */
+
 .lm-cmt__item {
   display: flex;
-  gap: 10px;
-  padding: 10px 0 4px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0 4px;
 }
 
 .lm-cmt__main {
@@ -429,7 +588,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .lm-cmt__namerow {
@@ -440,7 +599,7 @@
 }
 
 .lm-cmt__author {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--lemo-text-secondary);
   text-decoration: none;
@@ -460,7 +619,7 @@
 .lm-cmt__text {
   margin: 0;
   font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--lemo-text);
   word-break: break-word;
 }
@@ -469,7 +628,8 @@
 .lm-cmt__replymeta {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  min-height: 28px;
   font-size: 12px;
   color: var(--lemo-text-muted);
 }
@@ -488,7 +648,13 @@
   cursor: pointer;
 }
 
-/* 12px 字号实测热区不足 44：伪元素上下各扩 14px、左右各 6px（行内 gap 14 不相交） */
+.lm-cmt__meta > button.lm-cmt__replybtn,
+.lm-cmt__replymeta > button.lm-cmt__replybtn {
+  color: var(--lemo-text-secondary);
+  font-weight: 500;
+}
+
+/* 12px 字号实测热区不足 44：伪元素上下各扩 14px、左右各 6px（行内 gap 12 不相交） */
 .lm-cmt__meta > button::before,
 .lm-cmt__replymeta > button::before,
 .lm-cmt__actions button::before {
@@ -512,7 +678,7 @@
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex: none;
 }
 
@@ -521,11 +687,11 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  min-height: 32px;
+  min-height: 28px;
   padding: 0;
   border: none;
   background: none;
-  color: var(--lemo-text-muted);
+  color: var(--lemo-text-secondary);
   font-size: 12px;
   cursor: pointer;
 }
@@ -534,20 +700,19 @@
   color: var(--lemo-primary);
 }
 
-/* 初始互动快照未就绪：按钮置灰（点击由组件给出「加载中」提示，不写库） */
+/* 初始互动快照未就绪 / 演示评论无服务端行：按钮置灰（点击给「加载中/演示」提示，不写库） */
 .lm-cmt__like[aria-disabled="true"],
 .lm-cmt__emoji-btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
 
-/* 视觉 32 / 16，热区补到 44 */
+/* 视觉 28 / 18，热区补到 44 */
 .lm-cmt__like::before,
-.lm-cmt__emoji-btn::before,
-.lm-cmt__more summary::before {
+.lm-cmt__emoji-btn::before {
   content: "";
   position: absolute;
-  inset: -6px -8px;
+  inset: -8px -8px;
 }
 
 .lm-cmt__emoji-btn {
@@ -555,58 +720,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 32px;
+  width: 26px;
+  height: 28px;
   padding: 0;
   border: none;
   background: none;
-  color: var(--lemo-text-muted);
-  cursor: pointer;
-}
-
-.lm-cmt__more {
-  position: relative;
-}
-
-.lm-cmt__more summary {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 32px;
-  list-style: none;
-  color: var(--lemo-text-muted);
-  cursor: pointer;
-}
-
-.lm-cmt__more summary::-webkit-details-marker {
-  display: none;
-}
-
-.lm-cmt__moremenu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  min-width: 104px;
-  padding: 4px;
-  background: var(--lemo-surface);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-sm);
-  box-shadow: var(--lemo-shadow-soft);
-}
-
-.lm-cmt__moremenu button {
-  min-height: 40px;
-  padding: 0 10px;
-  border: none;
-  background: none;
-  text-align: left;
-  color: var(--lemo-text);
-  font-size: 13px;
+  color: var(--lemo-text-secondary);
   cursor: pointer;
 }
 
@@ -666,29 +785,69 @@
   color: var(--lemo-primary);
 }
 
-/* 楼中楼：灰块 + 两层缩进，XHS「展开 N 条回复」语义 */
+/* 楼中楼（移动端）：去掉灰块，缩进一层头像行——与小红书评论楼一致。
+   padding-left = 父层头像 32 + 间距 12，回复头像正对父层文字起点。 */
 .lm-cmt__replies {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-  padding: 8px 10px;
-  border-radius: var(--lemo-radius-sm);
-  background: var(--lemo-bg);
+  gap: 16px;
+  margin-top: 4px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .lm-cmt__reply {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lm-cmt__reply > .lm-avatar {
+  margin-top: 1px;
+}
+
+.lm-cmt__replymain {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+.lm-cmt__replyname {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lm-cmt__replyname .lm-cmt__author {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lemo-text-secondary);
+}
+
 .lm-cmt__replytext {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--lemo-text);
   word-break: break-word;
+}
+
+/* 桌面端「名字：内容」行内写法在移动端隐藏（名字已单独成行） */
+.lm-cmt__replyinline {
+  display: none;
+}
+
+.lm-cmt__replyprefix {
+  color: var(--lemo-text);
+}
+
+.lm-cmt__replymeta .lm-cmt__engage {
+  gap: 10px;
 }
 
 .lm-cmt__replytext b {
@@ -696,16 +855,66 @@
   color: var(--lemo-text-secondary);
 }
 
-/* 「展开 N 条回复」按钮（与 ⋯ 菜单的 .lm-cmt__more 分开命名） */
+/* 「展开 / 收起 N 条回复」按钮 */
 .lm-cmt__more-toggle {
   align-self: flex-start;
-  min-height: 32px;
+  min-height: 40px;
   padding: 0;
   border: none;
   background: none;
   color: var(--lemo-text-secondary);
   font-size: 13px;
   cursor: pointer;
+}
+
+/* 长按评论的操作面板（移动端）：遮罩 + 底部两行，补回小红书没有 ⋯ 的删除/举报入口 */
+.lm-cmt__modsheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+}
+
+.lm-cmt__modmask {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: rgba(0, 0, 0, 0.36);
+  cursor: default;
+}
+
+.lm-cmt__modpanel {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 8px calc(8px + var(--lemo-bottom-safe));
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-sheet) var(--lemo-radius-sheet) 0 0;
+}
+
+.lm-cmt__moditem {
+  min-height: 50px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--lemo-radius-sm);
+  background: none;
+  color: var(--lemo-text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.lm-cmt__moditem:active {
+  background: var(--lemo-bg);
+}
+
+.lm-cmt__moditem.is-danger {
+  color: var(--lemo-danger);
 }
 
 /* ---------- 赞列表 ---------- */
@@ -755,6 +964,15 @@
   border-top: 1px solid var(--lemo-border);
 }
 
+/* 展开态 = 小红书输入面板：顶部圆角 + 轻阴影，与键盘上沿贴合 */
+.lm-qreply--open {
+  gap: 6px;
+  padding-top: 10px;
+  padding-bottom: calc(12px + var(--lemo-bottom-safe));
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.06);
+}
+
 .lm-qreply__row {
   display: flex;
   align-items: center;
@@ -767,7 +985,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  height: 38px;
   padding: 0 14px;
   border: none;
   border-radius: var(--lemo-radius-pill);
@@ -788,19 +1006,19 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .lm-qreply__cluster button {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   min-height: var(--lemo-touch-min);
   padding: 0 2px;
   border: none;
   background: none;
-  color: var(--lemo-text-secondary);
-  font-size: 13px;
+  color: var(--lemo-text);
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -812,6 +1030,23 @@
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-2);
+}
+
+/* 展开态输入：去掉灰底输入框，直接铺在白色面板上（小红书同款） */
+.lm-qreply--open .lm-qreply__input {
+  min-height: 56px;
+  max-height: 140px;
+  padding: 4px 2px;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.lm-qreply--open .lm-qreply__input:focus {
+  border-color: transparent;
+  background: transparent;
 }
 
 .lm-qreply__input {
@@ -836,19 +1071,19 @@
   border-color: var(--lemo-danger);
 }
 
-/* 表情工具栏（仅移动端；桌面保持旧底栏） */
+/* 工具行（仅移动端；桌面保持旧底栏）：语音 / 图片 / @ / 表情 / 更多 + 发送 */
 .lm-qreply__tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .lm-qreply__tool {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -857,22 +1092,52 @@
   cursor: pointer;
 }
 
+.lm-qreply__send {
+  flex: none;
+  margin-left: auto;
+  min-width: 78px;
+  height: 38px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lm-qreply__send:disabled {
+  background: #ffd0d8;
+  color: #fff;
+  cursor: default;
+}
+
 .lm-qreply__emojis {
   display: flex;
-  gap: 2px;
+  gap: var(--lemo-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lm-qreply__emojis::-webkit-scrollbar {
+  display: none;
 }
 
 .lm-qreply__emojis button {
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: none;
   border-radius: 50%;
   background: none;
-  font-size: 18px;
+  font-size: 24px;
   line-height: 1;
   cursor: pointer;
 }
+
+/* 移动端展开面板不显示旧底栏（取消/字数/发送）；发送在工具行右侧 */
 
 .lm-qreply__target {
   display: flex;
@@ -899,8 +1164,9 @@
   inset: -14px -8px;
 }
 
+/* 移动端隐藏旧底栏；桌面端在 ≥960 段恢复 */
 .lm-qreply__foot {
-  display: flex;
+  display: none;
   align-items: center;
   gap: var(--lemo-space-3);
 }
@@ -920,12 +1186,6 @@
   cursor: pointer;
 }
 
-.lm-qreply__send {
-  flex: none;
-  min-width: 76px;
-  border-radius: var(--lemo-radius-pill);
-}
-
 .lm-qreply__login {
   flex: 1;
   min-width: 0;
@@ -937,9 +1197,10 @@
    普通 4:3 / 4:5 照片仍按宽度铺满；只有超长截图会被 70vh 限高（contain 不裁切），
    避免一张长图占满整屏。桌面沿用 Cover 自己的 80vh/75vh 与 contain。 */
 @media (max-width: 959px) {
+  /* 小红书详情页图片是通栏直角（顶格贴住作者栏），不套卡片圆角 */
   .lm-gallery--post .lm-photo-frame .lm-cover,
   .lm-gallery--post .lm-photo-frame .lm-cover > img {
-    border-radius: var(--lemo-radius-card);
+    border-radius: 0;
   }
 
   .lm-gallery--post .lm-photo-frame .lm-cover {
@@ -1102,15 +1363,20 @@
     padding: 0;
   }
 
-  /* 桌面用 tab 条，XHS 标题行隐藏 */
-  .lm-cmt__head {
+  /* 桌面用 tab 条，XHS 标题行与顶部评论卡隐藏 */
+  .lm-cmt__head,
+  .lm-cmt__prompt,
+  .lm-cmt__loc,
+  .lm-cmt__translate,
+  .lm-cmt__modsheet {
     display: none;
   }
 
   /* 评论互动（点赞/表情/⋯）是移动端语言：桌面保持原 删除/举报 直铺 */
   .lm-cmt__engage,
   .lm-cmt__reactions,
-  .lm-qreply__tools {
+  .lm-qreply__tools,
+  .lm-qreply__emojis {
     display: none;
   }
 
@@ -1135,6 +1401,7 @@
   }
 
   .lm-cmt__author {
+    font-size: 13px;
     font-weight: 600;
     color: var(--lemo-text);
   }
@@ -1144,8 +1411,43 @@
     line-height: 1.6;
   }
 
+  /* 桌面楼中楼回到旧「灰块 + 名字：内容」行内排版（移动端是缩进头像行） */
   .lm-cmt__replies {
+    gap: var(--lemo-space-2);
+    margin-top: 2px;
     padding: var(--lemo-space-2) var(--lemo-space-3);
+    border-radius: var(--lemo-radius-sm);
+    background: var(--lemo-bg);
+  }
+
+  .lm-cmt__reply {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .lm-cmt__reply > .lm-avatar {
+    display: none;
+  }
+
+  .lm-cmt__replymain {
+    display: block;
+  }
+
+  .lm-cmt__replyname {
+    display: none;
+  }
+
+  .lm-cmt__replytext {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .lm-cmt__replyinline {
+    display: inline;
+  }
+
+  .lm-cmt__replyprefix {
+    display: none;
   }
 
   @media (hover: hover) {
@@ -1182,6 +1484,31 @@
     border-radius: var(--lemo-radius-card) var(--lemo-radius-card) 0 0;
   }
 
+  .lm-qreply--open .lm-qreply__input,
+  .lm-qreply--open .lm-qreply__input:focus {
+    min-height: 76px;
+    max-height: none;
+    padding: 10px 12px;
+    border-color: transparent;
+    border-radius: var(--lemo-radius-md);
+    background: var(--lemo-bg);
+  }
+
+  .lm-qreply--open .lm-qreply__input:focus {
+    border-color: var(--lemo-border);
+    background: var(--lemo-surface);
+  }
+
+  .lm-qreply__foot {
+    display: flex;
+  }
+
+  .lm-qreply__send {
+    height: auto;
+    min-height: var(--lemo-touch-min);
+    padding: 0 16px;
+  }
+
   .lm-qreply__collapsed {
     height: auto;
     min-height: var(--lemo-touch-min);
@@ -1211,10 +1538,18 @@
     font-weight: 700;
   }
 
-  /* 旧顶栏：作者名 600、关注 = 灰描边 chip、底边发丝线 */
+  /* 旧顶栏：作者名 600、关注 = 灰描边 chip、底边发丝线；⋮ 恢复、分享面板关闭 */
   .lm-posthead {
     padding: 0 var(--lemo-space-2);
     border-bottom: 1px solid var(--lemo-border);
+  }
+
+  .lm-posthead__more {
+    display: block;
+  }
+
+  .lm-posthead__sharemenu {
+    display: none;
   }
 
   .lm-posthead__name {

@@ -60,6 +60,7 @@ export default async function PostPage({ params }: Props) {
           postAuthorId={post.authorId}
           initialComments={post.comments ?? []}
           initialLikes={post.likes ?? 0}
+          initialFavorites={post.favorites ?? 0}
         >
           <article className="lm-note-view">
             {/* 桌面：主楼左侧作者头像（移动端由顶栏承载，CSS 隐藏） */}

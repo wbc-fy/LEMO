@@ -1,16 +1,22 @@
 "use client";
 
 /**
- * 帖子详情作者顶栏（2026-11-30 小红书语言改版）：
- * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享 + ⋮ 菜单
+ * 帖子详情作者顶栏（2026-12-03 移动端小红书排版对齐）：
+ * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享箭头 + ⋮ 菜单
  * （本人管理 / 他人举报）。吸顶（thread.css .lm-posthead）。
+ *
+ * 两套语言（同一 DOM，CSS + 点击时媒体查询分流）：
+ *   - 移动 <960：顶栏只有「分享箭头」，点击弹出分享面板（复制链接 / 生成分享图 /
+ *     举报 / 本人帖的编辑删除）。⋮ 在移动端隐藏——举报与管理都收进分享面板，
+ *     避免顶栏多一个小红书没有的入口。
+ *   - 桌面 ≥960：保持旧行为——分享=直接复制链接，⋮ 菜单照旧。
  * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）；分享=复制链接。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconMore, IconShare } from "@/components/ui/Icons";
+import { IconChevronLeft, IconForward, IconMore, IconShare } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import PostManage from "@/features/feed/PostManage";
@@ -27,6 +33,8 @@ export default function PostHead({ post }: { post: Post }) {
   const [followed, setFollowed] = useState(false);
   const [followReady, setFollowReady] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOwn || !post.authorId) {
@@ -49,14 +57,39 @@ export default function PostHead({ post }: { post: Post }) {
     };
   }, [isOwn, post.authorId]);
 
+  /* 分享面板点外面关闭（移动端；桌面端不打开面板） */
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!shareRef.current?.contains(e.target as Node)) setShareOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShareOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [shareOpen]);
+
   const onFollow = async () => {
     const next = await toggleFollow(post.authorId);
     setFollowed(next);
     toast.show(next ? "已关注" : "已取消关注", next ? "success" : "info");
   };
-  const onShare = async () => {
+  const copyLink = async () => {
     const ok = await copyText(typeof window !== "undefined" ? window.location.href : "");
     toast.show(ok ? "链接已复制，快去分享吧" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
+  };
+  /** 分享按钮：移动端拉面板，桌面端保留旧「一点即复制」 */
+  const onShare = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 959px)").matches) {
+      setShareOpen((v) => !v);
+      return;
+    }
+    void copyLink();
   };
 
   return (
@@ -64,7 +97,7 @@ export default function PostHead({ post }: { post: Post }) {
       <button type="button" className="lm-icon-btn" aria-label="返回" onClick={() => router.back()}>
         <IconChevronLeft size={22} strokeWidth={2} />
       </button>
-      <AvatarLink handle={post.authorHandle} name={post.authorName} cover={post.authorAvatar} size={32} artSize={15} />
+      <AvatarLink handle={post.authorHandle} name={post.authorName} cover={post.authorAvatar} size={36} artSize={16} />
       {post.authorHandle ? (
         <Link href={`/u/${post.authorHandle}`} className="lm-posthead__name lm-ellipsis-1">
           {post.authorName}
@@ -91,9 +124,62 @@ export default function PostHead({ post }: { post: Post }) {
         </button>
       ) : null}
       <span className="lm-posthead__spacer" />
-      <button type="button" className="lm-icon-btn" aria-label="分享" onClick={() => void onShare()}>
-        <IconShare size={18} />
-      </button>
+      <div className="lm-posthead__sharewrap" ref={shareRef}>
+        <button
+          type="button"
+          className="lm-icon-btn"
+          aria-label="分享"
+          aria-expanded={shareOpen}
+          onClick={onShare}
+        >
+          {/* 移动端小红书的外发箭头；桌面沿用旧链条图标 */}
+          <IconForward className="lm-only-mobile" size={22} strokeWidth={2} />
+          <IconShare className="lm-only-desktop" size={18} />
+        </button>
+        {shareOpen ? (
+          <div className="lm-posthead__sharemenu lm-col" role="menu" aria-label="分享与更多">
+            <button
+              type="button"
+              role="menuitem"
+              className="lm-posthead__shareitem"
+              onClick={() => {
+                setShareOpen(false);
+                void copyLink();
+              }}
+            >
+              复制链接
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="lm-posthead__shareitem"
+              onClick={() => {
+                setShareOpen(false);
+                toast.show("分享图功能即将上线，已记入待办", "info");
+              }}
+            >
+              生成分享图
+            </button>
+            {!isOwn ? (
+              <button
+                type="button"
+                role="menuitem"
+                className="lm-posthead__shareitem"
+                onClick={() => {
+                  setShareOpen(false);
+                  setReportOpen(true);
+                }}
+              >
+                举报帖子
+              </button>
+            ) : (
+              <div className="lm-posthead__sharemanage">
+                <PostManage post={post} />
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
       <details className="lm-posthead__more">
         <summary className="lm-icon-btn" aria-label="更多">
           <IconMore size={18} />

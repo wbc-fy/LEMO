@@ -465,6 +465,18 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：`scrollToActivePanel` 的 `window.scrollTo` 与用户手指走同一个 `scroll` 事件，方向判定无从区分；位置阈值时代（`y>96`）这类小位移天然无害，换成方向判定就炸。
 - **对策**：程序化滚动前后写一个时间戳（`suppressDirUntil = now + 500`），scroll 监听在窗口内只更新 `lastY` 不判方向。同理：到顶（`y<=0`）不判方向（橡皮筋回弹会在最后几像素反复变向），顶部「继续下拉」用 `touchmove` 兜底，否则 y=0 永远没有 scroll 事件可判。
 
+### 2.55 局部 `display:inline-flex` 会把全局 `.lm-only-desktop` 的隐藏反杀（2026-12-03 帖子详情批）
+
+- **症状**：移动端顶栏同时出现「分享箭头 + 链子」两个图标，DOM/JS 都只渲染了一个按钮；`.lm-only-desktop` 明明在 <960 是 `display:none`。
+- **根因**：给按钮内 `<span>` 图省事写了 `.lm-posthead__sharewrap .lm-icon-btn span { display:inline-flex }`（0,3,0），压过全局 `.lm-only-desktop { display:none }`（0,1,0），桌面专用图标被强行显示。
+- **对策**：断点显隐类直接挂在 SVG 组件上（`className="lm-only-mobile"`），不要再给容器写宽泛的 `span/svg` display 规则；改完移动/桌面各截一张，别只看 DOM 数量。
+
+### 2.56 CDP 点「删除」类按钮会撞 `window.confirm` 把脚本锁死（2026-12-03 评论区长按菜单探针）
+
+- **症状**：验证长按菜单时点第一项「删除评论」，`Runtime.evaluate` 之后全部挂起，脚本超时、任务被挪进后台。
+- **根因**：页面 `window.confirm` 是原生模态对话框，阻塞渲染进程的 JS；CDP 不自动处理，后续 evaluate 永远等不到结果。
+- **对策**：探针只点无副作用项（本批点「取消」）；确需验删除时先 `Page.enable` 并监听 `Page.javascriptDialogOpening`，再 `Page.handleJavaScriptDialog {accept:false}` 收尾。另一个细节：演示账号是 mock u1，自己的评论首项就是「删除评论」，别假设一定出现「举报」。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证

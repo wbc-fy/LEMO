@@ -5,6 +5,25 @@
 
 ---
 
+## 0. 帖子详情评论区续作（前端入口已先行，后端能力待接）
+
+> 2026-12-03 移动端按小红书排版重做评论区：地域、翻译、语音、图片、@、排序、收藏数、分享图这些入口已经出现在正确位置；没有后端能力的按钮统一给「即将上线」提示，不假装成功。**先收口 UI，等服务端契约到位再逐个点亮**。
+
+- **现状与代价**：`comments` 无 `location` 列 → 真实评论不显示地域（本地 mock 有值可看排版）；`posts` 无 `favorites` 列 → 底栏收藏数只在本地演示帖/本机切换增量上可见；评论图片/语音/翻译/@ 只插入文本或提示；排序是前端本地排（时间/点赞+回复数）。
+- **触发条件**：评论区进入真实运营（有跨地域用户、单帖评论 >200 条、需要翻译/图片评论）时逐项做，不必一次全上。
+- **打算怎么做**：
+  - 地域：`comments.location` 由**服务端**按请求 IP 归属地写入（禁止客户端自填），前端 `PostComment.location` 已直读容错；迁移 + pb_hooks 写入 + 隐私说明同步。
+  - 收藏数：`posts.favorites` 原子计数列（红线 11：`UPDATE … SET favorites = COALESCE(favorites,0)±1`，禁读改写），收藏/取消钩子维护；前端 `Post.favorites` 已接底栏。
+  - 图片/语音评论：`comments.photo` / `audio` 文件字段 + 上传链路 + 权限；前端入口与预览位已留。
+  - @ 提及：用户搜索接口 → 选中写入 `mentions` → notifier 发通知；当前只把 `@` 插到光标处。
+  - 翻译：接第三方/模型翻译并按评论缓存；当前按钮只提示。
+  - 排序：评论 >200 条或出现热门楼中楼时改服务端排序参数（按时间/热度），前端菜单已就位。
+  - 分享图：服务端/客户端生成分享卡片（当前「生成分享图」只提示）。
+  - 自定义表情：现用 Unicode 表情 + `COMMENT_REACTIONS` 白名单；要贴纸化再补资源与白名单。
+- **登记时间**：2026-12-03。
+
+---
+
 ## 1. 灯箱（Lightbox）原图窗口化
 
 - **现状**：灯箱一开，整组照片的**原图**就开始下载。实测：三图帖 = 3 条原图请求，两图藏品 = 2 条。引擎 `yet-another-react-lightbox` 会渲染相邻 slide 以备滑动，面板可见时全部命中。落点 [`src/components/ui/Lightbox.tsx`](../../src/components/ui/Lightbox.tsx)（`images` 由调用方整组传入：帖子详情 [`PostGallery.tsx`](../../src/features/feed/PostGallery.tsx)、展柜抽屉 [`ModelDetailSheet.tsx`](../../src/features/cabinet/ModelDetailSheet.tsx)）。

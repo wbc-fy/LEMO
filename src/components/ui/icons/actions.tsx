@@ -177,3 +177,60 @@ export const IconPuzzle = (p: IconProps) => (
     <path d="M15.4 8.6h4.2v4.2" />
   </Svg>
 );
+
+/* ---------- 2026-12-03 小红书详情/评论排版补齐：评论输入工具与分享箭头 ---------- */
+
+/** 语音评论（麦克风；前端入口先行，录音能力待后端） */
+export const IconMic = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="9" y="2.6" width="6" height="10.4" rx="3" />
+    <path d="M5.4 10.8a6.6 6.6 0 0 0 13.2 0" />
+    <path d="M12 17.4v3.4" />
+  </Svg>
+);
+
+/** 图片评论 / 发图（相框 + 山形） */
+export const IconImage = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4.6" width="18" height="14.8" rx="2.4" />
+    <circle cx="8.4" cy="9.8" r="1.5" />
+    <path d="m21 15.6-4.8-4.8L5.2 21" />
+  </Svg>
+);
+
+/** @ 提及（评论输入） */
+export const IconAt = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4.1 8" />
+  </Svg>
+);
+
+/** 翻译（「文 A」双字结构，评论区「翻译」按钮） */
+export const IconTranslate = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.4 5.2h7.8" />
+    <path d="M7.3 3.4v1.8" />
+    <path d="M9.6 5.2c-.5 3.6-2.4 6-5.6 7.6" />
+    <path d="M5.2 8.4c1 2.2 2.7 3.7 5 4.6" />
+    <path d="m13.2 20 3.9-10.4L21 20" />
+    <path d="M14.7 16.6h4.8" />
+  </Svg>
+);
+
+/** 评论排序（短横线阶梯；小红书评论标题右侧的排序入口） */
+export const IconSort = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6.6h16" />
+    <path d="M4 12h10.5" />
+    <path d="M4 17.4h6" />
+  </Svg>
+);
+
+/** 分享箭头（小红书顶栏右上的外发箭头，替代链条图标） */
+export const IconForward = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.6 19.4c0-6.1 4.3-9.7 11.2-10.2" />
+    <path d="m11.6 4.8 5 4.4-5 4.4" />
+  </Svg>
+);

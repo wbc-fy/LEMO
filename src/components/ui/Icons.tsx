@@ -61,6 +61,12 @@ export {
   IconHourglass,
   IconCheckCircle,
   IconPuzzle,
+  IconMic,
+  IconImage,
+  IconAt,
+  IconTranslate,
+  IconSort,
+  IconForward,
 } from "./icons/actions";
 
 /* ---------- 互动与官方（11） ---------- */
