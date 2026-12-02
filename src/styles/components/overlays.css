@@ -50,6 +50,16 @@
   justify-content: space-between;
   padding: var(--lemo-space-3) var(--lemo-space-4);
 }
+/* 抽屉打开时 Radix 会把焦点放到关闭键，浏览器默认黑色 focus ring 很扎眼；
+   保留键盘可见性，但改成品牌浅色光晕。 */
+.lm-sheet__header .lm-icon-btn:focus {
+  outline: none;
+}
+.lm-sheet__header .lm-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lemo-primary-soft);
+  border-radius: 50%;
+}
 .lm-sheet__title {
   font-size: var(--lemo-fs-h2);
   font-weight: 700;

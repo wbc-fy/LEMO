@@ -234,3 +234,11 @@ export const IconForward = (p: IconProps) => (
     <path d="m11.6 4.8 5 4.4-5 4.4" />
   </Svg>
 );
+
+/** 纸飞机（私信好友 / 分享给好友） */
+export const IconSend = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M21.4 3.6 2.9 10.4l6.2 2.3 2.3 6.2Z" />
+    <path d="m9.1 12.7 5.7-5.7" />
+  </Svg>
+);
