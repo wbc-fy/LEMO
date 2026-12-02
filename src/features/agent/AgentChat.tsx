@@ -110,7 +110,7 @@ export default function AgentChat() {
                 </p>
                 <p className={cn("lm-agenthead__status", statusOff && "lm-agenthead__status--off")}>
                   <i className="lm-agenthead__dot" aria-hidden />
-                  {statusText}
+                  <span className="lm-agenthead__statustext">{statusText}</span>
                 </p>
               </div>
               <div className="lm-agenthead__actions">
@@ -122,7 +122,8 @@ export default function AgentChat() {
                   onClick={() => setMascotEnabled(!mascotEnabled)}
                 >
                   <IconSpark size={16} strokeWidth={1.9} />
-                  <span>{mascotEnabled ? "桌宠" : "唤回桌宠"}</span>
+                  {/* 两态都是 4 字：开=收起桌宠（点击关闭）/ 关=唤回桌宠（点击开启），宽度不跳 */}
+                  <span>{mascotEnabled ? "收起桌宠" : "唤回桌宠"}</span>
                 </button>
                 <button
                   type="button"
