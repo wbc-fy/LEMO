@@ -229,6 +229,10 @@ export interface PostComment {
   /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
    *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
   rowId?: string;
+  /** 2026-12-03 小红书评论区排版：IP 地域（如「江苏」）。
+   *  前端先行字段：comments 集合尚无此列，远程行缺省为空就不渲染；本地演示行可带值。
+   *  后端落地时由服务端按请求 IP 归属地写入（禁止客户端自填），见 TODO「评论区续作」。 */
+  location?: string;
 }
 
 /**
@@ -312,6 +316,10 @@ export interface Post {
   removedAt?: string;
   /** 管理员处置原因（退回 / 移入回收站必填）；草稿箱与通知正文都引用它 */
   modNote?: string;
+  /** 2026-12-03 小红书底栏排版：收藏数（「★ 12」里的数字）。
+   *  前端先行字段：posts 集合暂无此列，缺省 0 时不显示数字；读取端直读容错。
+   *  后端落地需原子计数列 + 收藏钩子自增/自减，见 TODO「评论区续作」。 */
+  favorites?: number;
 }
 
 /**
