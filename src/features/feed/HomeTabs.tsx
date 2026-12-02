@@ -77,21 +77,63 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
-  /* 渠道条「被页面拉出」（2026-12-02 用户令，照小红书）：
-     首屏藏在顶栏背后 → 页面往下滚过阈值时从顶栏底边滑出、并把内容整体往下推 →
-     回到顶部自动收起。展开着搜索/分类时强制显示：不把用户正在用的控件藏起来。
+  /* 渠道条「跟着手指走」（2026-12-02 二次用户令，位置阈值版作废）：
+     - 手指往下滑 = 页面回滚（scrollY 变小）→ 顶边栏从顶栏底边被拉出来，方便切频道；
+     - 手指往上滑 = 继续看内容（scrollY 变大）→ 自动收回，把屏幕让给内容；
+     - 首屏仍然收起（进首页不占位）；搜索/分类展开或已有关键词时强制显示。
+     页面已经到顶、滚不动时（y=0）不会有 scroll 事件，文字里说的「下拉」也就触发不了，
+     所以另挂一条 touchmove 兜底：在顶部按住往下拖超过 12px 同样拉出（照视频里那一下）。
      桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
   const [barShown, setBarShown] = useState(false);
+  /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
+  const suppressDirUntil = useRef(0);
   useEffect(() => {
-    const SHOW_AT = 96;
-    const HIDE_AT = 32;
+    let lastY = window.scrollY || 0;
+    let acc = 0;
+    let startX = 0;
+    let startY = 0;
+    /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
+    const DIR_EPS = 6;
+    /* 顶部下拉阈值 */
+    const PULL_EPS = 12;
     const onScroll = () => {
       const y = window.scrollY || 0;
-      setBarShown((prev) => (prev ? y > HIDE_AT : y > SHOW_AT));
+      const dy = y - lastY;
+      lastY = y;
+      if (performance.now() < suppressDirUntil.current) return;
+      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），下拉靠 touch 兜底 */
+      if (y <= 0) return;
+      acc += dy;
+      if (Math.abs(acc) < DIR_EPS) return;
+      setBarShown(acc < 0);
+      acc = 0;
     };
-    onScroll();
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      startX = t.clientX;
+      startY = t.clientY;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
+      if ((window.scrollY || 0) > 0) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const dy = t.clientY - startY;
+      const dx = Math.abs(t.clientX - startX);
+      if (dy > PULL_EPS && dy > dx) {
+        startY = t.clientY;
+        setBarShown(true);
+      }
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+    };
   }, []);
 
   /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供推位占位同步长出。
@@ -115,6 +157,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
      用事件回调而不是 effect：显示/隐藏刚 commit 时面板还没布局，双 rAF 等一帧再量。 */
   const scrollToActivePanel = (key: string) => {
     if (typeof window === "undefined") return;
+    /* 程序化滚动：接下来 500ms 的方向变化不算用户手指 —— 否则切 tab 时面板复位
+       往下滚一点就会被判成「往上滑」，刚点出来的渠道条立刻收回去 */
+    suppressDirUntil.current = performance.now() + 500;
     const panel = document.getElementById(`lm-panel-${key}`);
     const topbar = document.querySelector<HTMLElement>(".lm-topbar");
     const channelbar = document.querySelector<HTMLElement>(".lm-channelbar");
@@ -147,9 +192,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     const next = !searchOpen;
     if (!next) setKeyword("");
     setSearchOpen(next);
-    /* 收起后按当前位置重判渠道条：滚动监听只在滚动时更新，不在这里顺手收，
-       「取消」后面板会僵在半空（用户已回到顶部却还挂着一条副栏） */
-    if (!next) setBarShown((window.scrollY || 0) > 32);
+    /* 「取消」= 主动关掉这条副栏 → 顺手收回，回到干净的首屏/内容态；
+       之后想再用它，往下滑一下就出来（方向规则在 scroll 监听里） */
+    if (!next) setBarShown(false);
     scrollNextFrame(activeTab);
   };
   const changeKeyword = (value: string) => {
@@ -205,8 +250,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
         style={{ "--lm-cb-h": `${barHeight}px` } as CSSProperties}
         aria-hidden="true"
       />
-      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后，往下滚过阈值从底边滑出**，
-          回到顶部自动收起（2026-12-02 用户令，照小红书）。展开着搜索/分类或已有关键词
+      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往下滑（页面回滚）
+          从底边滑出、手指往上滑（继续看内容）自动收回**，回到顶部自动收起
+          （2026-12-02 用户令，照小红书）。展开着搜索/分类或已有关键词
           时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原 sticky）。 */}
       <div ref={barRef} className={cn("lm-channelbar", barVisible && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">

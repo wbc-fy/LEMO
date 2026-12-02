@@ -459,6 +459,12 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 - **根因**：DOM 序在前的桌面 TopNav 搜索按钮（`.lm-topnav` 内，移动端 `display:none`）也是 `aria-label="搜索"`，且它带显式 `type=submit`：合成点击走了表单提交跳首页。
 - **对策**：定位移动端入口用 `.lm-topbar__right button[aria-label="搜索"]`；点击前先 `elementFromPoint(中心)` 断言命中的是自己（体检比猜快），命中失败就是选择器选错了对象而不是组件坏了。
 
+### 2.54 滚动方向驱动的「顶栏收放」必须给程序化滚动留抑制窗（2026-12-02 首页渠道条方向判定批）
+
+- **症状**：改成「手指往上滑收条、往下滑出条」后，点「论坛」切面板条立刻消失——面板复位那一下往下滚了几像素，被判成用户往上滑。
+- **根因**：`scrollToActivePanel` 的 `window.scrollTo` 与用户手指走同一个 `scroll` 事件，方向判定无从区分；位置阈值时代（`y>96`）这类小位移天然无害，换成方向判定就炸。
+- **对策**：程序化滚动前后写一个时间戳（`suppressDirUntil = now + 500`），scroll 监听在窗口内只更新 `lastY` 不判方向。同理：到顶（`y<=0`）不判方向（橡皮筋回弹会在最后几像素反复变向），顶部「继续下拉」用 `touchmove` 兜底，否则 y=0 永远没有 scroll 事件可判。
+
 ---
 
 ### 可滚动页面的按压反馈要在抬手前验证

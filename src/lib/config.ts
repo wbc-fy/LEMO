@@ -205,7 +205,7 @@ export const INTERACTION_EVENT = "lemo:interactions";
 export const CABINET_ADD_EVENT = "lemo:cabinet-add";
 
 /* ---------- 首页搜索入口（顶栏） ---------- */
-/** 顶栏搜索图标 → 首页渠道条的搜索框：渠道条首屏隐藏（滚动才滑入），
+/** 顶栏搜索图标 → 首页渠道条的搜索框：渠道条首屏隐藏（往下滑才拉出），
  *  点图标时先把它唤出并展开输入框，避免「点了搜索却看不到输入框」。
  *  两处组件不共享状态，故用同页事件收口。 */
 export const HOME_SEARCH_EVENT = "lemo:home-search";
