@@ -98,7 +98,7 @@
     border-radius: var(--lemo-radius-pill);
   }
   [aria-pressed="true"] > .lm-work-gallery__dot {
-    background: var(--lemo-primary);
+    background: var(--work-accent);
     width: var(--lemo-space-3);
   }
 }
@@ -143,8 +143,8 @@
     var(--lemo-space-2) max(var(--lemo-space-4), env(safe-area-inset-left));
 }
 .lm-v31-part-favorite[aria-pressed="true"] {
-  color: var(--lemo-primary);
-  background: var(--lemo-primary-soft);
+  color: var(--work-accent);
+  background: rgba(224, 43, 69, .1);
 }
 @media (max-width: 959.98px) {
   .lm-work-bar { top: 0; }
@@ -172,7 +172,7 @@
   border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-surface);
-  color: var(--lemo-primary);
+  color: var(--work-accent);
   white-space: nowrap;
   font-size: var(--lemo-fs-aux);
 }
@@ -198,7 +198,7 @@
   scroll-snap-align: start;
   cursor: zoom-in;
 }
-.lm-work-gallery__hero:focus-visible { outline: 2px solid var(--lemo-primary); outline-offset: 2px; }
+.lm-work-gallery__hero:focus-visible { outline: 2px solid var(--work-accent); outline-offset: 2px; }
 .lm-work-gallery__dots {
   display: flex;
   align-items: center;
@@ -275,7 +275,7 @@
   font-size: var(--lemo-fs-meta);
   cursor: pointer;
 }
-.lm-v31-work-actions__icon[aria-pressed="true"] { color: var(--lemo-primary); }
+.lm-v31-work-actions__icon[aria-pressed="true"] { color: var(--work-accent); }
 .lm-v31-work-actions__icon:disabled { opacity: .6; }
 .lm-v31-work-actions__inner > :last-child {
   flex: 1;
@@ -406,7 +406,7 @@
   --work-muted: #696965;
   --work-soft: #f1f1ef;
   --work-line: #ececea;
-  --work-accent: #c93845;
+  --work-accent: #e02b45;
 }
 
 /* 概念图整页是纯白，靠留白与发丝线分区，不铺灰底 */
@@ -532,7 +532,7 @@
 
 /* 官方认证：红色（本页作用域；之前被中性徽章规则一起刷灰了） */
 .lm-work .lm-badge--verify {
-  background: rgba(201, 56, 69, .1);
+  background: rgba(224, 43, 69, .1);
   color: var(--work-accent);
 }
 
