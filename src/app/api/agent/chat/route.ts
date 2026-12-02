@@ -9,6 +9,7 @@ import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportTokens } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError } from "@/lib/agent/providers/types";
+import { ensureKaomoji, stripEmoji } from "@/lib/agent/style";
 
 const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
@@ -124,7 +125,12 @@ export async function POST(req: Request) {
       });
       history = rows
         .filter((r) => r.id !== supersededId)
-        .map((r) => ({ role: String(r.role), content: String(r.content ?? "") }));
+        .map((r) => {
+          const role = String(r.role);
+          const content = String(r.content ?? "");
+          /* 旧回答里的 emoji 不进上下文，避免模型照着历史学样 */
+          return { role, content: role === "assistant" ? stripEmoji(content) : content };
+        });
     } catch {
       return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
     }
@@ -171,8 +177,11 @@ export async function POST(req: Request) {
           send("start", { conversationId: cid, remaining: quota.remaining });
           for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
             if (ev.type === "text_delta") {
-              text += ev.text;
-              send("text_delta", { text: ev.text });
+              const delta = stripEmoji(ev.text);
+              if (delta) {
+                text += delta;
+                send("text_delta", { text: delta });
+              }
             } else if (ev.type === "tool_start") {
               send("tool_start", { name: ev.name });
             } else if (ev.type === "tool_result") {
@@ -194,6 +203,15 @@ export async function POST(req: Request) {
             send("error", { message: msg });
           }
         } finally {
+          /* 正常完成才补颜文字：错误/中断保持原样，不把兜底当成正式回答 */
+          if (status === "done") {
+            const styled = ensureKaomoji(text);
+            if (styled !== text) {
+              const tail = styled.slice(text.length);
+              text = styled;
+              send("text_delta", { text: tail });
+            }
+          }
           let messageId = "";
           try {
             const row = await pb.collection("agent_messages").create({
