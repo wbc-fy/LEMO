@@ -346,3 +346,51 @@
 /* 组件根（图集内部）：rail 与圆点之间 12 的呼吸 */
 .lm-work-gallery { display: grid; gap: var(--lemo-space-3); }
 
+
+/* ---------- 站长反馈三点（2026-12-03 第四轮） ---------- */
+
+/* ① 标题下的胶囊统一小号：品类链接与适配机体同尺寸（24 高 / 12 号字 / 无描边） */
+.lm-work__tags { gap: var(--lemo-space-2); }
+.lm-work__tags .lm-chip,
+.lm-work__tags .lm-tag {
+  height: 24px;
+  min-height: 0;
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 400;
+}
+
+/* ② 授权档：与页面其它区块同一种排法（标题 + 一行说明 + 一只通栏次要按钮），
+   不用粉色软胶囊（那是表单/浮层语言，放这里显眼又跳） */
+.lm-work__license-line {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  margin: 0;
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-work__license .lm-row {
+  display: grid;
+  gap: var(--lemo-space-2);
+}
+.lm-work__license .lm-btn {
+  width: 100%;
+  justify-content: center;
+  border: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+  color: var(--lemo-text);
+  box-shadow: none;
+}
+.lm-work__license .lm-btn:hover { background: var(--lemo-surface-soft); }
+
+/* ③ 评论区与帖子详情对齐：去掉卡片外壳，标题行/楼层项沿用 .lm-cmt 原样式 */
+.lm-work .lm-cmt { background: none; border: 0; padding: 0; }
+
+/* 小号视觉但热区仍 ≥44：伪元素向外撑 10px（视觉不变） */
+.lm-work__tags .lm-chip { position: relative; }
+.lm-work__tags .lm-chip::before { content: ''; position: absolute; inset: -10px 0; }
+

@@ -109,11 +109,11 @@ export default async function ModPartDetailPage({ params }: Props) {
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
           {part.category || fitTags.length ? (
-            <div className="lm-browse__categories">
+            <div className="lm-browse__categories lm-work__tags">
               {part.category ? (
                 <Link href={`/build?cat=${encodeURIComponent(part.category)}`} className="lm-chip">{part.category}</Link>
               ) : null}
-              {[...new Set(fitTags)].map((tag) => <span key={tag} className="lm-tag">{tag}</span>)}
+              {[...new Set(fitTags)].map((tag) => <span key={tag} className="lm-chip">{tag}</span>)}
             </div>
           ) : null}
           {part.intro ? <p className="lm-moddetail__intro">{part.intro}</p> : null}
@@ -147,16 +147,14 @@ export default async function ModPartDetailPage({ params }: Props) {
         {hasModel || shops.length || instances.length ? (
           <div className="lm-work__extras lm-col lm-col--loose">
             {hasModel ? (
-              <section className="lm-work__section" aria-label="授权档">
+              <section className="lm-work__section lm-work__license" aria-label="授权档">
                 <h2 className="lm-section-title">授权档</h2>
-                {awaitingDisplayFile ? (
-                  <p className="lm-muted">展示档暂不可下载。</p>
-                ) : (
-                  <div className="lm-row">
-                    <LicenseBadge license={part.license} />
-                    <span className="lm-muted">{modPartLicenseMeta[part.license].desc}</span>
-                  </div>
-                )}
+                <p className="lm-work__license-line">
+                  <LicenseBadge license={part.license} />
+                  <span>
+                    {awaitingDisplayFile ? "展示档暂不可下载。" : modPartLicenseMeta[part.license].desc}
+                  </span>
+                </p>
                 <ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />
               </section>
             ) : null}
