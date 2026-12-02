@@ -12,6 +12,8 @@
 - **改件详情页按指南 05 概念图 1:1 复刻**（2026-12-03）：大图横滑图集（整图吸附 + 计数 + 缩略点，点击灯箱）、作者行内联关注、标题/品类/适配机体/简介、3D 体验 + 授权 + 店铺 + 装机实例，底部**固定互动栏**（收藏 / 分享 / 店铺直达）。该路由同时纳入全屏（隐藏底栏，互动栏独占底部）。
 - **补齐收藏后端**：迁移 `1797200000_mod_part_favorites` 建 `mod_part_favorites`（唯一索引 ownerId+partId，规则只对本人开放）+ 钩子 `modfavorites.pb.js`（ownerId 按登录身份覆盖、只允许收藏 published 作品）；前端 `isModPartFavorite/setModPartFavorite` 乐观更新、失败回滚。实测收藏后刷新仍为「已收藏」。
 - 样式：新增 `v31-work.css`（只含 `.lm-work*` / `.lm-v31-work-actions` / `.lm-v31-part-favorite` / `.lm-follow--compact` 等本页专属规则，由参考实现按选择器抽取，不含整站换皮）。
+- **按概念图逐块对齐（第二轮）**：图集改成「一张大图 + 底部圆点」（去掉缩略条，4:3 满幅裁切）；「在线 3D 体验」与「适配机体」改成入口行（3D 用 next/dynamic 按需加载 three.js，不点开不进首屏 chunk）；固定互动栏改为概念图的「♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮」；顶栏补分享。
+- **补赞的后端**：迁移 `1797300000_mod_part_likes` 建 `mod_part_likes`（唯一索引 ownerId+partId、规则只对本人）+ 钩子 `modlikes.pb.js`（ownerId 按登录身份覆盖、只允许赞 published 作品）；API 计数用 totalItems，乐观更新失败回滚。
 
 ## 已发版（2026-12-03 · feat/fix/style/docs）—— 首页渠道条跟手指走 + 整站底色与发现流密度 + 小乐去 emoji + 依赖安全（aeb9393，PR #29–#35）
 

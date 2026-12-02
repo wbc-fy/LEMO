@@ -60,3 +60,8 @@ export {
   isModPartFavorite,
   setModPartFavorite,
 } from "./modparts/favorites";
+export {
+  getModPartLikeCount,
+  isModPartLiked,
+  setModPartLiked,
+} from "./modparts/likes";

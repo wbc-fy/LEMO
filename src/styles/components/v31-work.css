@@ -176,3 +176,108 @@
   white-space: nowrap;
   font-size: var(--lemo-fs-aux);
 }
+
+/* ---------- 概念图 05 细化（2026-12-03 按图逐块对齐） ---------- */
+
+/* 图集：一张大图 + 底部圆点，无缩略条 */
+.lm-work-gallery { display: grid; gap: var(--lemo-space-2); }
+.lm-work-gallery__rail {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: var(--lemo-radius-card);
+}
+.lm-work-gallery__rail::-webkit-scrollbar { display: none; }
+.lm-work-gallery__hero {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  scroll-snap-align: start;
+  cursor: zoom-in;
+}
+.lm-work-gallery__hero:focus-visible { outline: 2px solid var(--lemo-primary); outline-offset: 2px; }
+.lm-work-gallery__dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+}
+.lm-work-gallery__dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .18);
+  cursor: pointer;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+.lm-work-gallery__dot[aria-pressed="true"] {
+  width: 14px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-text);
+}
+
+/* 入口行（3D 体验 / 适配机体）：概念图里是一行「图标 + 标题/副标题 + ›」 */
+.lm-work__entry {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3) 0;
+  border: 0;
+  background: none;
+  color: var(--lemo-text);
+  text-align: left;
+  cursor: pointer;
+}
+.lm-work__entry + .lm-work__entry { border-top: 1px solid var(--lemo-border); }
+.lm-work__entry-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+}
+.lm-work__entry-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.lm-work__entry-title { font-size: var(--lemo-fs-body); font-weight: 600; }
+.lm-work__viewer { margin-bottom: var(--lemo-space-3); }
+
+/* 底栏：三个图标 + 主按钮（概念图 05 的固定互动栏） */
+.lm-v31-work-actions__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  padding: var(--lemo-space-1) max(var(--lemo-page-gutter), env(safe-area-inset-left))
+    calc(var(--lemo-space-1) + var(--lemo-bottom-safe)) max(var(--lemo-page-gutter), env(safe-area-inset-left));
+}
+.lm-v31-work-actions__icon {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: none;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-v31-work-actions__icon[aria-pressed="true"] { color: var(--lemo-primary); }
+.lm-v31-work-actions__icon:disabled { opacity: .6; }
+.lm-v31-work-actions__inner > :last-child {
+  flex: 1;
+  margin-left: var(--lemo-space-2);
+}

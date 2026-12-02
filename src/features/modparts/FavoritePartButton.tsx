@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 /**
  * 改件收藏按钮（改件详情页固定互动栏，2026-12-03）。
@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isModPartFavorite, setModPartFavorite } from "@/lib/api/modparts";
 
-export default function FavoritePartButton({ partId, onRemove }: { partId: string; onRemove?: () => void }) {
+export default function FavoritePartButton({ partId, onRemove, iconOnly = false }: { partId: string; onRemove?: () => void; iconOnly?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const { ready, user, isLoggedIn, isRemote } = useAuth();
@@ -58,16 +58,18 @@ export default function FavoritePartButton({ partId, onRemove }: { partId: strin
     }
   }
 
+  /* 概念图 05 底栏只放图标：iconOnly 时不带文字标签，语义全交给 aria-label */
   return (
     <button
       type="button"
-      className="lm-btn lm-btn--secondary lm-v31-part-favorite"
+      className={iconOnly ? "lm-v31-work-actions__icon lm-v31-part-favorite" : "lm-btn lm-btn--secondary lm-v31-part-favorite"}
       aria-pressed={initial === true}
+      aria-label={failed ? "重试收藏状态" : initial ? "取消收藏" : "收藏"}
       disabled={!ready || busy || (isLoggedIn && isRemote && initial === null && !failed)}
       onClick={() => void change()}
     >
-      <IconStar size={20} aria-hidden />
-      {failed ? "重试收藏状态" : initial ? "已收藏" : "收藏"}
+      <IconStar size={iconOnly ? 22 : 20} aria-hidden />
+      {iconOnly ? null : (failed ? "重试收藏状态" : initial ? "已收藏" : "收藏")}
     </button>
   );
 }

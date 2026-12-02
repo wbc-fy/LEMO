@@ -22,7 +22,7 @@ import type { CoverStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { coverArt } from "./coverArt";
 
-type Ratio = "4-5" | "1-1" | "16-9" | "3-4";
+type Ratio = "4-5" | "4-3" | "1-1" | "16-9" | "3-4";
 
 interface CoverProps {
   cover?: CoverStyle | null;
