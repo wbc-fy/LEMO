@@ -129,7 +129,7 @@
   gap: var(--lemo-space-1);
   flex: none;
 }
-/* 桌宠开关：不再只给一个无字 ✨——收起后必须一眼看到「唤回桌宠」 */
+/* 桌宠开关：两态固定 4 字（关=召唤桌宠 / 开=唤回桌宠），切换时宽度不跳，避免挤压头部 */
 .lm-agenthead__pet {
   display: inline-flex;
   align-items: center;
@@ -145,6 +145,7 @@
   font-size: var(--lemo-fs-meta);
   font-weight: 600;
   font-family: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .lm-agenthead__pet--off {

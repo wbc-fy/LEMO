@@ -118,12 +118,13 @@ export default function AgentChat() {
                 <button
                   type="button"
                   className={cn("lm-agenthead__pet", !mascotEnabled && "lm-agenthead__pet--off")}
-                  aria-label={mascotEnabled ? "收起桌宠" : "唤回桌宠"}
+                  aria-label={mascotEnabled ? "唤回桌宠" : "召唤桌宠"}
                   aria-pressed={mascotEnabled}
                   onClick={() => setMascotEnabled(!mascotEnabled)}
                 >
                   <IconSpark size={16} strokeWidth={1.9} />
-                  <span>{mascotEnabled ? "桌宠" : "唤回桌宠"}</span>
+                  {/* 两态都是 4 字：切换时宽度不跳，头部不被挤压变形（召唤=开启，唤回=关闭） */}
+                  <span>{mascotEnabled ? "唤回桌宠" : "召唤桌宠"}</span>
                 </button>
                 <button
                   type="button"

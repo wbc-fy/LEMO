@@ -2,6 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-02 · fix）—— `/agent` 桌宠开关两态同字数（站长反馈）
+
+- 头部按钮从「桌宠 / 唤回桌宠」（2 字 / 4 字）改为「唤回桌宠 / 召唤桌宠」（均 4 字）：桌宠开着点「唤回桌宠」关闭，关着点「召唤桌宠」开启。
+- 切换时按钮宽度不跳，不再挤压「小乐 / 模型助手」头部导致变形；另加 `white-space: nowrap` 兜底。
+- 只改这一个按钮：气泡、15s「唤回小乐」胶囊、`/me` 入口与桌宠行为均不动。
+- 验证：tsc / 测试 / build / 390 与 424 视口 CDP（两态按钮同宽、无横向溢出）。
+
 ## 已发版（2026-12-02 · fix）—— 气泡 × 与「收起」作用互换（2ee94a0，PR #24）
 
 > 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 1176ms`；生产 390 CDP：× `aria=收起气泡` 点击后 bubble=false / pet=true / recall=false；「收起」`aria=收起小乐` 点击后 pet=false / recall=true；对话通道未受影响。
