@@ -26,13 +26,17 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "24"
+          node-version: "22"
           cache: npm
           cache-dependency-path: |
             package-lock.json
             worker/package-lock.json
       - run: npm ci
       - run: npm ci --prefix worker
+      - name: Web 与 worker 生产依赖审计
+        run: |
+          npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
+          npm audit --prefix worker --omit=dev --audit-level=high --registry=https://registry.npmjs.org
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
