@@ -312,6 +312,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
           {showCatFilter && catOpen ? (
             <div id="lm-channelbar-cats">
               <ChipRow
+                className="lm-channelbar__cats"
                 items={[
                   { key: "", label: "全部" },
                   ...postCategories.map((c) => ({ key: c.key, label: c.label })),
