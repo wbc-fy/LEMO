@@ -229,6 +229,8 @@ export interface PostComment {
   /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
    *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
   rowId?: string;
+  /** 迁移 1797100000：评论目标类型（缺省/空 = 帖子；mod_part = 改件作品） */
+  targetType?: string;
 }
 
 /**

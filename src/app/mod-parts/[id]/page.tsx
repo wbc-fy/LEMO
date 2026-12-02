@@ -19,6 +19,7 @@ import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import ModPartViewer from "@/features/modparts/ModPartViewer";
+import PartComments from "@/features/modparts/PartComments";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { PARTS } from "@/features/build/filter";
 import { getModPartPublic, getKits, listShopsByOwner, getModPartInstances } from "@/lib/api";
@@ -146,7 +147,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           </section>
         ) : null}
 
-        {/* ⑦ 玩家装机实例：来自公开展柜的「用过这件改件」，最后收尾 */}
+        {/* ⑦ 玩家装机实例：来自公开展柜的「用过这件改件」 */}
         {instances.length > 0 ? (
           <section className="lm-panel lm-moddetail__panel" aria-label="玩家装机实例">
             <div className="lm-moddetail__head">
@@ -177,6 +178,9 @@ export default async function ModPartDetailPage({ params }: Props) {
             </div>
           </section>
         ) : null}
+
+        {/* ⑧ 评论区：作品页也要能讨论（评论与帖子评论共用 comments 集合，targetType 分流） */}
+        <PartComments partId={part.id} />
       </article>
     </>
   );

@@ -396,6 +396,8 @@ export const commentSchema = z.object({
   parentId: textOpt,
   replyToHandle: textOpt,
   authorHandle: textOpt,
+  // 迁移 1797100000：评论目标类型（缺省/旧行 = post；改件作品评论 = mod_part）
+  targetType: textOpt,
 });
 
 export const postSchema = z.object({

@@ -2,6 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发版（2026-12-03 · feat）—— 改件作品详情：结构重排 + 评论区
+
+- 结构按指南 05 重排：作者行 → 图集 → 标题/分类/适配机体/简介 → 在线 3D 体验（仅有模型文件时）→ 授权档 → 设计师店铺 → 玩家装机实例，授权与店铺一律靠后。
+- **新增评论区**：改件作品页可讨论。评论与帖子评论共用 `comments` 集合，靠新列 `targetType`（`post` / `mod_part`）分流；迁移 `1797100000_comments_target` 加列 + 索引并回填存量行（一律 `post`）。帖子侧查询把空串与 `post` 一并算作帖子评论，老数据不受影响。
+- 评论区只在详情页底部出现；未登录给登录入口，发布失败保留原文并提示；无评论给诚实空态（不掺演示数据）。
+- 验证：`tsc` 0 / 335 测试 / `next build` 过；本地独立 PB（`:8091`）跑迁移后实测——改件页发评论成功（新行 `targetType=mod_part`、`postId=改件 id`），帖子详情评论仍 3 条正常加载（无回归）。
+
 ## 已发版（2026-12-03 · feat/fix/style/docs）—— 首页渠道条跟手指走 + 整站底色与发现流密度 + 小乐去 emoji + 依赖安全（aeb9393，PR #29–#35）
 
 > 发版实证：web 本地构建 1.9min、镜像外运 14s；服务器 `up -d` 后三查 pocketbase ✓ / web ✓ / worker 旧镜像经 force-recreate 收口 ✓；PB `Server started` + `✓ 14 个业务集合齐备` + `✓ 设置注入`（appURL=https://lemo67.com、备份 cron、SMTP、trustedProxy、日志留存 180 天），web `Ready in 440ms`，git HEAD `aeb9393`。生产验收：API 闸门 10/10（主域 200、http→https 308、www→主域 301、api health 200、Turnstile 空 token 400、游客帖子 200、/admin 200、外部超管登录 200、首页 api 域照片直链 200）；生产 CDP 390/1280 19/19（底色 `rgb(250,250,250)`、发现流卡片 186 / 左右 6 / 列 6 / 行 10、首屏渠道条 `visibility=hidden`、顶部上滚拉出 `dock=32`、内容下滚收回、回滚再拉出、桌面 sticky 恒显且占位 `display:none`、首页与登录页 console 0 error）；登录页无演示凭据/演示按钮，localStorage 无会话键（仅桌宠欢迎标记 `lemo.mascot.welcomed`）。

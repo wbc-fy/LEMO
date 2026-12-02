@@ -134,10 +134,13 @@ export function serializeComment(c: {
   parentId?: string;
   replyToHandle?: string;
   authorHandle?: string;
+  /** 评论目标类型：post（帖子，缺省）/ mod_part（改件作品）；迁移 1797100000 */
+  targetType?: string;
 }): Row {
   return {
     legacyId: c.id,
     postId: c.postId,
+    targetType: c.targetType ?? "post",
     authorId: currentOwnerId(),
     authorName: c.authorName,
     authorAvatar: c.authorAvatar ?? null,
