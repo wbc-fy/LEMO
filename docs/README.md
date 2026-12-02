@@ -8,6 +8,7 @@
 | 复跑后端备选方案 | [Java + MySQL + Redis 启动说明](../experiments/backend-lab-r2/README.md) | [实验结论与归档](../experiments/backend-lab-r2/docs/report.md) |
 | 改表单、增加字段或调权限 | [表单与字段经验](LESSONS.md#data-changes) | [PocketBase 钩子与权限经验](LESSONS.md#pocketbase) |
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
+| 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |
 | 查已上线内容与在途改动 | [发版与验收记录](../CHANGELOG.md) | [在途 PR](https://github.com/wbc-fy/LEMO/pulls)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 发版、排查生产或恢复备份 | [部署手册](DEPLOY.md) | [生产运维与备份](OPERATIONS.md) |
