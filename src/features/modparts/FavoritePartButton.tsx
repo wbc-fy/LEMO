@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 /**
  * 改件收藏按钮（改件详情页固定互动栏，2026-12-03）。
@@ -10,15 +10,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconStar } from "@/components/ui/Icons";
+import { formatWan } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isModPartFavorite, setModPartFavorite } from "@/lib/api/modparts";
 
-export default function FavoritePartButton({ partId, onRemove, iconOnly = false }: { partId: string; onRemove?: () => void; iconOnly?: boolean }) {
+export default function FavoritePartButton({ partId, onRemove, iconOnly = false, initialCount = 0 }: { partId: string; onRemove?: () => void; iconOnly?: boolean; initialCount?: number }) {
   const router = useRouter();
   const toast = useToast();
   const { ready, user, isLoggedIn, isRemote } = useAuth();
   const [initial, setInitial] = useState<boolean | null>(null);
+  /** 收藏数：服务端 mod_parts.favoriteCount（钩子原子增减），点击乐观 ±1 */
+  const [count, setCount] = useState(initialCount);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -47,11 +50,13 @@ export default function FavoritePartButton({ partId, onRemove, iconOnly = false 
     setBusy(true);
     const next = !initial;
     setInitial(next);
+    setCount((prev) => Math.max(0, prev + (next ? 1 : -1)));
     try {
       await setModPartFavorite(partId, next);
       if (!next) onRemove?.();
     } catch {
       setInitial(!next);
+      setCount((prev) => Math.max(0, prev + (next ? -1 : 1)));
       toast.show("收藏状态未更新，请重试", "error");
     } finally {
       setBusy(false);
@@ -68,8 +73,13 @@ export default function FavoritePartButton({ partId, onRemove, iconOnly = false 
       disabled={!ready || busy || (isLoggedIn && isRemote && initial === null && !failed)}
       onClick={() => void change()}
     >
-      <IconStar size={iconOnly ? 22 : 20} aria-hidden />
+      <IconStar
+        size={iconOnly ? 22 : 20}
+        filled={initial === true}
+        aria-hidden
+      />
       {iconOnly ? null : (failed ? "重试收藏状态" : initial ? "已收藏" : "收藏")}
+      {iconOnly ? <span className="lm-v31-work-actions__count">{formatWan(count)}</span> : null}
     </button>
   );
 }

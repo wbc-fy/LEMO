@@ -186,8 +186,8 @@ export default async function ModPartDetailPage({ params }: Props) {
       {/* ⑦ 固定互动栏：♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮（概念图 05 底栏） */}
       <div className="lm-v31-work-actions">
         <div className="lm-v31-work-actions__inner">
-          <LikePartButton partId={part.id} />
-          <FavoritePartButton partId={part.id} iconOnly />
+          <LikePartButton partId={part.id} initialCount={part.likeCount ?? 0} />
+          <FavoritePartButton partId={part.id} iconOnly initialCount={part.favoriteCount ?? 0} />
           <a href="#lm-comments" className="lm-v31-work-actions__icon" aria-label="查看评论">
             <IconComment size={22} strokeWidth={1.8} aria-hidden />
           </a>

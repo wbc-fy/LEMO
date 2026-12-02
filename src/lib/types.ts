@@ -182,6 +182,9 @@ export interface ModPart {
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
   status?: "draft" | "published" | "hidden";
+  /** 点赞/收藏计数（迁移 1797400000；钩子原子增减，公开可读） */
+  likeCount?: number;
+  favoriteCount?: number;
   /** 首图取景焦点 [x%,y%]（迁移 1796300000；空=居中；Cover objectPosition 消费） */
   coverFocus?: [number, number];
   created?: string;

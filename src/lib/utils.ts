@@ -141,6 +141,16 @@ export function formatCount(n?: number): string {
   return `${(n / 10_000).toFixed(1)}万`;
 }
 
+/**
+ * 点赞/收藏计数（详情页底栏）：≥1 万折成 `1.1W` 这种拉丁 W 写法（站长指定样式），
+ * 不做四舍五入到整数千——1.1W / 12.3W 都保留一位小数，末尾 .0 去掉。
+ */
+export function formatWan(n?: number): string {
+  if (typeof n !== "number" || Number.isNaN(n) || n < 0) return "0";
+  if (n < 10_000) return String(n);
+  return `${(n / 10_000).toFixed(1).replace(/\.0$/, "")}W`;
+}
+
 /** 复制文本到剪贴板：兼容旧浏览器，失败返回 false（分享按钮用） */
 export async function copyText(text: string): Promise<boolean> {
   try {

@@ -23,3 +23,35 @@ onRecordCreateRequest((e) => {
   }
   e.next();
 }, "mod_part_likes");
+
+/**
+ * 计数维护（与迁移 1797400000 配套）：点赞行落库/删除后原子增减 mod_parts.likeCount。
+ * After*Success 只在行确实写入/删除后触发；计数器失败不回滚业务行（点赞本身是事实）。
+ */
+onRecordAfterCreateSuccess((e) => {
+  const partId = e.record.getString("partId");
+  if (partId) {
+    try {
+      e.app
+        .db()
+        .newQuery("UPDATE mod_parts SET likeCount = COALESCE(likeCount, 0) + 1 WHERE id = {:p}")
+        .bind({ p: partId })
+        .execute();
+    } catch (err) { /* 计数失败不影响点赞 */ }
+  }
+  e.next();
+}, "mod_part_likes");
+
+onRecordAfterDeleteSuccess((e) => {
+  const partId = e.record.getString("partId");
+  if (partId) {
+    try {
+      e.app
+        .db()
+        .newQuery("UPDATE mod_parts SET likeCount = MAX(COALESCE(likeCount, 0) - 1, 0) WHERE id = {:p}")
+        .bind({ p: partId })
+        .execute();
+    } catch (err) { /* 计数失败不影响取消点赞 */ }
+  }
+  e.next();
+}, "mod_part_likes");
