@@ -31,7 +31,7 @@ export default function Part3DEntry({
   const [open, setOpen] = useState(false);
 
   return (
-    <section className="lm-work__section" aria-label="在线 3D 体验">
+    <div className="lm-work__3d">
       <button
         type="button"
         className="lm-work__entry"
@@ -55,6 +55,6 @@ export default function Part3DEntry({
           />
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

@@ -281,3 +281,68 @@
   flex: 1;
   margin-left: var(--lemo-space-2);
 }
+
+/* ---------- 排版节奏（第三轮：按概念图 05 的留白比例，2026-12-03） ----------
+   之前 .lm-work 在移动端是 block，gap 不生效 → 区块之间实际是 0 间距，
+   整页挤在一起（实测 author 结束 116 / 图集就从 116 开始）。
+   这里改成显式节奏：区块之间 24，内部按 8/12/16 三档。 */
+.lm-work { padding-top: var(--lemo-space-3); }
+.lm-work > * + * { margin-top: var(--lemo-space-6); }
+
+.lm-work__author-line { gap: var(--lemo-space-3); }
+.lm-work__gallery { gap: var(--lemo-space-3); }
+.lm-work__summary { gap: var(--lemo-space-3); }
+.lm-work__summary .lm-title {
+  margin: 0;
+  font-size: var(--lemo-fs-h1);
+  line-height: 1.35;
+  letter-spacing: -.01em;
+}
+.lm-work__summary .lm-moddetail__intro {
+  margin: 0;
+  font-size: var(--lemo-fs-body);
+  line-height: 1.75;
+  color: var(--lemo-text);
+}
+.lm-work .lm-browse__categories {
+  margin: 0;
+  gap: var(--lemo-space-2);
+  flex-wrap: wrap;
+}
+
+/* 两行入口（3D / 适配机体）：行内 12 上下留白，行间一条发丝线 */
+.lm-work__entries { }
+.lm-work__entry { padding: var(--lemo-space-3) 0; }
+.lm-work__entry + .lm-work__entry { border-top: 1px solid var(--lemo-border); }
+.lm-work__3d .lm-work__entry { border-top: 0; }
+.lm-work__3d + .lm-work__entry { border-top: 1px solid var(--lemo-border); }
+.lm-work__viewer { margin-top: var(--lemo-space-3); }
+
+/* 信息区（授权 / 店铺 / 实例）：区块之间 24，标题与内容 12 */
+.lm-work__extras { gap: var(--lemo-space-6); }
+.lm-work__section { padding: 0; }
+.lm-work__section .lm-section-title { margin: 0 0 var(--lemo-space-3); }
+.lm-work__section .lm-row { gap: var(--lemo-space-2); }
+.lm-work__section .lm-list-item { padding-inline: 0; }
+
+
+/* 图集容器是 block 时 gap 不生效（圆点会贴着图片底边）→ 显式 grid */
+.lm-work__gallery { display: grid; gap: var(--lemo-space-3); }
+
+/* 信息区块内部节奏：标题 → 内容 → 说明，各 12 */
+.lm-work__section > * + * { margin-top: var(--lemo-space-3); }
+.lm-work__section .lm-moddetail__foot { margin-top: var(--lemo-space-2); color: var(--lemo-text-secondary); }
+
+/* 移动端覆盖掉抽取来的 `gap: 0`（原实现要靠缩略条撑开，圆点方案需要 12 的呼吸） */
+@media (max-width: 959.98px) {
+  .lm-work .lm-work-gallery { gap: var(--lemo-space-3); }
+}
+
+/* 区块间节奏按概念图分档：作者→图 12；图→标题 16；标题块→入口 16；其余 24 */
+.lm-work__author-line + .lm-work__gallery { margin-top: var(--lemo-space-3); }
+.lm-work__gallery + .lm-work__summary { margin-top: var(--lemo-space-4); }
+.lm-work__summary + .lm-work__entries { margin-top: var(--lemo-space-4); }
+
+/* 组件根（图集内部）：rail 与圆点之间 12 的呼吸 */
+.lm-work-gallery { display: grid; gap: var(--lemo-space-3); }
+

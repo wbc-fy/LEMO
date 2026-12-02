@@ -13,7 +13,7 @@
 - **补齐收藏后端**：迁移 `1797200000_mod_part_favorites` 建 `mod_part_favorites`（唯一索引 ownerId+partId，规则只对本人开放）+ 钩子 `modfavorites.pb.js`（ownerId 按登录身份覆盖、只允许收藏 published 作品）；前端 `isModPartFavorite/setModPartFavorite` 乐观更新、失败回滚。实测收藏后刷新仍为「已收藏」。
 - 样式：新增 `v31-work.css`（只含 `.lm-work*` / `.lm-v31-work-actions` / `.lm-v31-part-favorite` / `.lm-follow--compact` 等本页专属规则，由参考实现按选择器抽取，不含整站换皮）。
 - **按概念图逐块对齐（第二轮）**：图集改成「一张大图 + 底部圆点」（去掉缩略条，4:3 满幅裁切）；「在线 3D 体验」与「适配机体」改成入口行（3D 用 next/dynamic 按需加载 three.js，不点开不进首屏 chunk）；固定互动栏改为概念图的「♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮」；顶栏补分享。
-- **补赞的后端**：迁移 `1797300000_mod_part_likes` 建 `mod_part_likes`（唯一索引 ownerId+partId、规则只对本人）+ 钩子 `modlikes.pb.js`（ownerId 按登录身份覆盖、只允许赞 published 作品）；API 计数用 totalItems，乐观更新失败回滚。
+- **补赞的后端**：迁移 `1797300000_mod_part_likes` 建 `mod_part_likes`（唯一索引 ownerId+partId、规则只对本人）+ 钩子 `modlikes.pb.js`（ownerId 按登录身份覆盖、只允许赞 published 作品）；API 计数用 totalItems，乐观更新失败回滚。- **排版节奏对齐概念图（第三轮，站长反馈"太拥挤、凌乱"）**：`.lm-work` 在移动端是 block（gap 不生效），区块之间实际 0 间距 → 改显式节奏：作者→图 12、图→标题 16、标题块→入口 16、其余区块 24；图集圆点与图之间 12（组件根改 grid）；信息区块内「标题→内容→说明」各 12；入口行行间发丝线。
 
 ## 已发版（2026-12-03 · feat/fix/style/docs）—— 首页渠道条跟手指走 + 整站底色与发现流密度 + 小乐去 emoji + 依赖安全（aeb9393，PR #29–#35）
 

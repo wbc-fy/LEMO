@@ -121,7 +121,7 @@ export default async function ModPartDetailPage({ params }: Props) {
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
         {hasModel || fitLine ? (
-          <div className="lm-work__extras lm-col lm-col--loose">
+          <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
                 partId={part.id}
