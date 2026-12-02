@@ -77,12 +77,12 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
-  /* 渠道条「跟着手指走」（2026-12-02 二次用户令，位置阈值版作废）：
-     - 手指往下滑 = 页面回滚（scrollY 变小）→ 顶边栏从顶栏底边被拉出来，方便切频道；
-     - 手指往上滑 = 继续看内容（scrollY 变大）→ 自动收回，把屏幕让给内容；
-     - 首屏仍然收起（进首页不占位）；搜索/分类展开或已有关键词时强制显示。
-     页面已经到顶、滚不动时（y=0）不会有 scroll 事件，文字里说的「下拉」也就触发不了，
-     所以另挂一条 touchmove 兜底：在顶部按住往下拖超过 12px 同样拉出（照视频里那一下）。
+  /* 渠道条「跟着手指走」（2026-12-02 三次修正，方向以用户最新表述为准）：
+     - 手指往上划 = 继续看下面的内容（scrollY 变大）→ 顶边栏从顶栏底边被拉出来；
+     - 手指往下划 = 往回看（scrollY 变小）→ 自动收回，把屏幕让给内容；
+     - 首屏仍然收起；搜索/分类展开或已有关键词时强制显示。
+     页面已经到顶、滚不动时（y=0）不会有 scroll 事件，所以另挂一条 touchmove 兜底：
+     在顶部按住往下拖超过 12px 也能把它拉出来（照用户录屏里那一下）。
      桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
   const [barShown, setBarShown] = useState(false);
   /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
@@ -105,7 +105,8 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
       if (y <= 0) return;
       acc += dy;
       if (Math.abs(acc) < DIR_EPS) return;
-      setBarShown(acc < 0);
+      /* 往下滚（看内容）→ 拉出；往回滚 → 收回 */
+      setBarShown(acc > 0);
       acc = 0;
     };
     const onTouchStart = (e: TouchEvent) => {
@@ -250,10 +251,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
         style={{ "--lm-cb-h": `${barHeight}px` } as CSSProperties}
         aria-hidden="true"
       />
-      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往下滑（页面回滚）
-          从底边滑出、手指往上滑（继续看内容）自动收回**，回到顶部自动收起
-          （2026-12-02 用户令，照小红书）。展开着搜索/分类或已有关键词
-          时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原 sticky）。 */}
+      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往上划（继续看内容）
+          从底边滑出、手指往下划（往回看）自动收回**（2026-12-02 用户令，照小红书）。
+          展开着搜索/分类或已有关键词时强制显示，不把正在用的控件藏起来；
+          桌面恒显（CSS ≥960 还原 sticky）。 */}
       <div ref={barRef} className={cn("lm-channelbar", barVisible && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
