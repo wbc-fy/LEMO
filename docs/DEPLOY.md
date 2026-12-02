@@ -5,7 +5,7 @@
 > 构建期内联）、非 Docker 的裸机替代方案；
 > 批次6④ 新增：**§7 公网内测部署**（国内轻量服务器 IP:端口直连）、
 > **§8 /_/ 后台运营手册**（举报处理/敏感词/手动验证/官方认证）、
-> **§9 阶段2 域名+备案+HTTPS 预告**、**§10 隐私与数据说明**。
+> **§9 生产域名、备案与 HTTPS**、**§10 隐私与数据说明**。
 > 运营者日常注意事项速查见姊妹篇 **`docs/OPERATIONS.md`**（本文是操作手册，
 > 那篇是"注意什么、为什么"）。
 
@@ -302,9 +302,10 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
 - 手动置 verified 兜底：users → 该用户 → `verified` 勾选保存（/admin 开关等效，
   后台不可用时用）。
 
-## 9. 阶段2：域名 + ICP 备案 + HTTPS（2026-10-28 落地；代码就位，尚未上线）
+## 9. 阶段2：域名 + ICP 备案 + HTTPS（2026-10-28 已上线）
 
-> 前置事实：`lemo67.com` ICP 备案已通过、接入商=阿里云轻量本机，80/443 可直接对外。
+> 主站和 API 已通过 Caddy 提供 HTTPS，[切换与验收记录](changelog/2026-10.md)见 2026-10-28 条。
+> ICP 与公安备案的现行公示入口见[生产运维 §八](OPERATIONS.md)。
 > 反代配置在 [proxy/Caddyfile](../proxy/Caddyfile)，编排接线在 `docker-compose.yml` 的 `caddy` 服务。
 
 ### 9.1 分流方式 = 子域名（不要改回同域路径分流）
@@ -316,7 +317,7 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
 
 **为什么不用路径分流**：`/api/*` 归 PocketBase 会把 Next 的 [/api/turnstile/verify](../src/app/api/turnstile/verify/route.ts) 一起吃掉，注册人机验证静默失败（坑档 LESSONS §八「上域名反代三坑」①）。子域被主域备案覆盖，不需要单独备案。
 
-### 9.2 落地六步
+### 9.2 域名切换与验收步骤
 
 1. **DNS**：域名解析控制台加 A 记录 `@`、`www`、`api` → 服务器公网 IP（三条都给同一个 IP）。
    过闸：`nslookup lemo67.com` / `api.lemo67.com` 都返回该 IP。
@@ -351,7 +352,7 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
    - **真实 IP**：两个不同出口各刷同一帖一次，浏览量应 +2（折叠成一个 IP 则 = `TRUSTED_PROXY_HEADERS` 没生效，查 setup 日志的 `✓ 设置注入…trustedProxy=` 字段）；
    - 验证邮件实发一封，链接域名应是 `https://<域名>/verify?token=…`（`APP_URL` 生效）。
 
-### 9.3 收尾（2026-10-28 已做第一件）
+### 9.3 公网端口与备案公示
 
 - ✅ **公网直连已收口**：`docker-compose.yml` 两处 `ports:` 前缀加了 `${HOST_BIND:-127.0.0.1}`
   → 默认只绑回环，公网 `:3000`/`:8090` 一律拒绝；容器间走 docker 网络，**caddy 不受影响**，
