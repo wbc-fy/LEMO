@@ -394,3 +394,86 @@
 .lm-work__tags .lm-chip { position: relative; }
 .lm-work__tags .lm-chip::before { content: ''; position: absolute; inset: -10px 0; }
 
+
+/* ---------- 配色对齐概念图 05（第五轮，2026-12-03） ----------
+   取样自概念图（PDF 05 页）实际像素：
+     页面底 #FFFFFF、辅助块 #F4F4F2、正文 #242424、次要 #656561、主操作 #C93845
+   与指南首页「统一视觉」给的 palettes（#F6F6F4 / #F1F1EF / #242424 / #696965 / #C93845）同源。
+   只在本页作用域内换色：不动全站 token，避免把小红书红带到别处。 */
+.lm-work,
+.lm-v31-work-actions {
+  --work-ink: #242424;
+  --work-muted: #696965;
+  --work-soft: #f1f1ef;
+  --work-line: #ececea;
+  --work-accent: #c93845;
+}
+
+/* 概念图整页是纯白，靠留白与发丝线分区，不铺灰底 */
+.lm-main:has(.lm-work) { background: var(--work-surface, #ffffff); }
+.lm-work { color: var(--work-ink); }
+
+/* 文字层级 */
+.lm-work .lm-title,
+.lm-work__entry-title,
+.lm-work .lm-section-title,
+.lm-work .lm-cmt__count,
+.lm-work .lm-cmt__author { color: var(--work-ink); }
+.lm-work .lm-meta,
+.lm-work .lm-moddetail__intro,
+.lm-work__license-line,
+.lm-work .lm-cmt__meta { color: var(--work-muted); }
+
+/* 辅助块（胶囊 / 入口图标）统一 F1F1EF 实底、无描边 */
+.lm-work__tags .lm-chip,
+.lm-work__tags .lm-tag,
+.lm-work__entry-icon {
+  background: var(--work-soft);
+  color: var(--work-muted);
+  border: 0;
+}
+.lm-work__entry-icon { color: var(--work-ink); }
+
+/* 发丝线 */
+.lm-work__entry + .lm-work__entry,
+.lm-work__3d + .lm-work__entry { border-top-color: var(--work-line); }
+
+/* 授权/店铺/实例里的徽章改中性（概念图没有绿色语义块） */
+.lm-work .lm-badge {
+  background: var(--work-soft);
+  border-color: transparent;
+  color: var(--work-muted);
+}
+
+/* 图集圆点：选中墨色、其余浅灰 */
+.lm-work-gallery__dot { background: #d7d7d4; }
+.lm-work-gallery__dot[aria-pressed="true"] { background: var(--work-ink); }
+
+/* 关注按钮：概念图是红描边 + 红字 */
+.lm-work .lm-follow--compact {
+  border-color: var(--work-accent);
+  color: var(--work-accent);
+}
+
+/* 底部互动栏：白底 + 发丝上边线；图标墨色，选中主操作色；主按钮 #C93845 */
+.lm-v31-work-actions {
+  background: #ffffff;
+  border-top: 1px solid var(--work-line);
+}
+.lm-v31-work-actions__icon { color: var(--work-ink); }
+.lm-v31-work-actions__icon[aria-pressed="true"] { color: var(--work-accent); }
+.lm-v31-work-actions .lm-btn--primary {
+  background: var(--work-accent);
+  border-color: var(--work-accent);
+  color: #ffffff;
+}
+
+/* 主按钮：本页所有主操作统一 #C93845（含评论区发布按钮；概念图没有小红书粉红） */
+.lm-work .lm-btn--primary,
+.lm-work .lm-btn--primary:disabled {
+  background: var(--work-accent);
+  border-color: var(--work-accent);
+  color: #ffffff;
+}
+.lm-work .lm-btn--primary:disabled { opacity: .45; }
+
