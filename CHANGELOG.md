@@ -30,6 +30,7 @@
 
 - 更新 README 和文档索引，补齐线上入口、在途 PR 与小乐模块的代码导航。
 - 对齐域名、HTTPS、备案公示和投稿能力的上线记录，清理待办及发布日志里的过期状态。
+- 规划类文书集中到 `docs/planning/`：PLAN、TODO、EXPERIENCE-ROADMAP、METRICS、MARKET、COMMUNITY 与产品规划 Word 基线；新增目录索引，并同步修正全仓链接、指标刷新脚本路径与文档索引。
 
 ## 已发版（2026-12-02 · feat/fix）—— `/agent` 独立全屏任务布局 + 桌宠开关两态同字数（c5e9fde，PR #26/#27）
 

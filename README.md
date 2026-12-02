@@ -2,7 +2,7 @@
 
 乐模是面向改件设计师和模型玩家的作品索引与分享平台。作者可以上传改件、设置授权和展示摆位、关联店铺，并在看板查看下载和店铺访问数据。玩家可以在线预览改件、体验 3D 预拼装、记录个人藏品，也可以在社区分享装机作品。
 
-[访问乐模](https://lemo67.com/) · [更新日志](CHANGELOG.md) · [在途 PR](https://github.com/wbc-fy/LEMO/pulls) · [中期规划](docs/PLAN.md)
+[访问乐模](https://lemo67.com/) · [更新日志](CHANGELOG.md) · [在途 PR](https://github.com/wbc-fy/LEMO/pulls) · [中期规划](docs/planning/PLAN.md)
 
 ## 从这里开始
 
@@ -14,7 +14,7 @@
 | 理解预拼装与模型资产 | [3D 工艺与资产说明](docs/BUILD.md)、[工作台](src/features/build/) |
 | 追踪设计师投稿、预览和加工 | [改件界面](src/features/modparts/)、[签发与播放接口](src/app/api/mod-parts/)、[加工进程](worker/) |
 | 查小乐桌宠、对话或模型工具 | [小乐模块](docs/MODULES.md)、[线上工具箱](https://lemo67.com/tools) |
-| 查待办、产品决策或社区处置依据 | [待办](docs/TODO.md)、[产品规划](docs/PLAN.md)、[社区公约](docs/COMMUNITY.md) |
+| 查待办、产品决策或社区处置依据 | [待办](docs/planning/TODO.md)、[产品规划](docs/planning/PLAN.md)、[社区公约](docs/planning/COMMUNITY.md) |
 | 排查开发问题、运维或交接 | [经验索引](docs/LESSONS.md)、[部署手册](docs/DEPLOY.md)、[运营与备份](docs/OPERATIONS.md)、[任务交接](docs/HANDOFF.md) |
 
 ## 运行架构
