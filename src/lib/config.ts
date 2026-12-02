@@ -113,6 +113,10 @@ export const postSorts = [
 export const postCategories = [
   { key: "机娘", label: "机娘", tags: ["机娘", "机甲娘"] },
   { key: "机甲", label: "机甲", tags: ["机甲"] },
+  /* 其他 = 上面几类都没命中的帖（没打标签，或标签不在白名单里）。
+     tags 刻意留空：它没有自己的标签可写，匹配语义由 api 层反向实现
+     （categoryFilter 拼 `tags!~…` 合取、matchCategory 取反），写入端不提供该选项。 */
+  { key: "其他", label: "其他", tags: [] as const },
 ] as const;
 
 /** 分类筛选的类型出口（组件 state 用；`""` = 全部/不分类，刻意不进 postCategories

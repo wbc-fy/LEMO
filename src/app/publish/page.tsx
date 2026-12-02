@@ -103,8 +103,10 @@ function extractTags(text: string): string[] {
  *  别名（如「机甲娘」归「机娘」）是读取端的宽容，不是写入端的形态——写入统一规范值，
  *  将来改别名表不用回改历史数据。 */
 function categoryTag(category: string): string[] {
-  const hit = postCategories.find((c) => c.key === category);
-  return hit ? [hit.tags[0]] : [];
+  /* 「其他」是读取端的兜底分类（config 里 tags 为空），写入端不给它落标签 */
+  const hit = postCategories.find((c) => c.key === category && c.tags.length > 0);
+  const first: string | undefined = hit?.tags[0];
+  return first ? [first] : [];
 }
 
 /** 已有标签 → 分类 chip 初值（编辑预填）：命中任一类别名即算该类，多类命中取白名单靠前者 */
@@ -725,7 +727,8 @@ function PublishForm() {
             <ChipRow
               items={[
                 { key: "", label: "不分类" },
-                ...postCategories.map((c) => ({ key: c.key, label: c.label })),
+                /* 「其他」只用于读取端筛选（没打标签的帖），作者能选它等于选了个空标签 */
+                ...postCategories.filter((c) => c.tags.length > 0).map((c) => ({ key: c.key, label: c.label })),
               ]}
               activeKey={category}
               onChange={setCategory}

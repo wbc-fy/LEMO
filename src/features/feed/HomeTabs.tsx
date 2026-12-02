@@ -26,6 +26,7 @@ import Tabs from "@/components/ui/Tabs";
 import { IconMegaphone, IconSliders } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
+import FollowingFeed from "@/features/feed/FollowingFeed";
 import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
@@ -33,6 +34,15 @@ import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPa
 import { HOME_SEARCH_EVENT, featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/* 一级频道：发现 / 关注 / 论坛 / 官方（指南 01）。关注流只读真实 follows 关系，
+   未登录与无关注时给空态，不掺演示数据。
+   分类筛选沿用原有交互（渠道条左端「分类」开关 → 可收起的 chip 行），本步不动。 */
+const channels = [
+  homeTabs[0],
+  { key: "following", label: "关注" },
+  ...homeTabs.slice(1),
+];
 
 interface HomeTabsProps {
   /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
@@ -191,13 +201,29 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   const scrollNextFrame = (key: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
   const changeTab = (key: string) => {
+    /* 切频道只换面板、不动滚动位置（指南 01「切频道保留搜索和滚动」）：
+       四个面板共用 document 滚动，切过去自然落在原地；若在这里顶到吸顶条下方，
+       等于把深度阅读的用户拽回列表顶部，刚点出来的渠道条也随之收回去。 */
     setActiveTab(key);
-    scrollNextFrame(key);
   };
   const changeCategory = (key: string) => {
     setCategory(key);
     scrollNextFrame(activeTab);
   };
+  /* 选完分类后，用户一拖动（手指/滚轮）就把分类行收起来（2026-12-03 站长令）：
+     选中即达成目的，再把一整行分类留在渠道条里只会压住内容。
+     只认 touchmove / wheel 这两种「人手动起来」的信号——changeCategory 自己触发的
+     程序化滚动不是用户拖动，不能据此收起（否则刚点完就没了）。 */
+  useEffect(() => {
+    if (!catOpen) return;
+    const close = () => setCatOpen(false);
+    window.addEventListener("touchmove", close, { passive: true, once: true });
+    window.addEventListener("wheel", close, { passive: true, once: true });
+    return () => {
+      window.removeEventListener("touchmove", close);
+      window.removeEventListener("wheel", close);
+    };
+  }, [catOpen]);
   const toggleSearch = () => {
     const next = !searchOpen;
     if (!next) setKeyword("");
@@ -292,7 +318,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               </button>
             ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
-            <Tabs tabs={[...homeTabs]} activeKey={activeTab} onChange={changeTab} />
+            <Tabs tabs={channels} activeKey={activeTab} onChange={changeTab} />
             {/* 搜索开关已上移到顶栏（2026-12-01 用户令）：行内不再占位 */}
           </div>
           {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
@@ -300,6 +326,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
           {showCatFilter && catOpen ? (
             <div id="lm-channelbar-cats">
               <ChipRow
+                className="lm-channelbar__cats"
                 items={[
                   { key: "", label: "全部" },
                   ...postCategories.map((c) => ({ key: c.key, label: c.label })),
@@ -349,7 +376,20 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
           </div>
 
-          {/* ============ 面板二：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
+          {/* ============ 面板二：关注（只读真实关注关系） ============ */}
+          <div
+            id="lm-panel-following"
+            role="tabpanel"
+            aria-labelledby="lm-tab-following"
+            className="lm-feed-panel"
+            style={{ display: activeTab === "following" ? "block" : "none" }}
+          >
+            {activeTab === "following" ? (
+              <FollowingFeed onDiscover={() => setActiveTab("plaza")} />
+            ) : null}
+          </div>
+
+          {/* ============ 面板三：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
           <div
             id="lm-panel-forum"
             role="tabpanel"

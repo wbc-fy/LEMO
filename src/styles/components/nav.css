@@ -141,6 +141,33 @@
   background: var(--lemo-bg);
 }
 
+/* 分类行（渠道条「分类」开关展开后的 chip 行）：**纯文字**——去掉胶囊底与描边，
+   字号与上方频道标签一致（同一行视觉节奏），选中态靠字重 + 文字色而不是色块
+   （非颜色信号，红线）。chip 自身撑到 44px 全部作为热区，所以把它原来的
+   `::before` 外扩热区关掉（44 已够，再外扩会被行盒的 overflow 裁掉）。 */
+.lm-channelbar__cats {
+  gap: var(--lemo-space-4);
+}
+.lm-channelbar__cats .lm-chip {
+  height: var(--lemo-touch-min);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+}
+.lm-channelbar__cats .lm-chip::before {
+  content: none;
+}
+.lm-channelbar__cats .lm-chip--active {
+  background: none;
+  border-color: transparent;
+  color: var(--lemo-text);
+  font-weight: 700;
+  font-synthesis-weight: none;
+}
+
 /* 搜索行（移动端）：输入框 + 「取消」。
    搜索开关已上移顶栏（2026-12-01），本行只在展开时出现，取消按钮是唯一关闭入口。 */
 .lm-channelbar__searchrow {

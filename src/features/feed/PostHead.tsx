@@ -1,32 +1,56 @@
 "use client";
 
 /**
- * 帖子详情作者顶栏（2026-11-30 小红书语言改版）：
- * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享 + ⋮ 菜单
+ * 帖子详情作者顶栏（2026-12-03 移动端小红书排版对齐）：
+ * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享箭头 + ⋮ 菜单
  * （本人管理 / 他人举报）。吸顶（thread.css .lm-posthead）。
- * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）；分享=复制链接。
+ *
+ * 两套语言（同一 DOM，CSS + 点击时媒体查询分流）：
+ *   - 移动 <960：顶栏只有「分享箭头」，点击拉起「分享至」底部抽屉——
+ *     邀请好友 / 微信好友 / 朋友圈 / QQ好友 / QQ空间 + 私信好友 / 复制链接 /
+ *     生成分享图 / 举报（本人帖换成编辑、删除）。⋮ 隐藏，所有入口收进抽屉。
+ *   - 桌面 ≥960：保持旧行为——分享=直接复制链接，⋮ 菜单照旧。
+ * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）。
  */
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconMore, IconShare } from "@/components/ui/Icons";
+import Sheet from "@/components/ui/Sheet";
+import {
+  IconCamera,
+  IconChevronLeft,
+  IconComment,
+  IconEdit,
+  IconFileText,
+  IconFlag,
+  IconForward,
+  IconImage,
+  IconMore,
+  IconSend,
+  IconShare,
+  IconStar,
+  IconTrash,
+  IconUsers,
+} from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import PostManage from "@/features/feed/PostManage";
 import ReportSheet from "@/features/feed/ReportSheet";
-import { getFollowState, toggleFollow } from "@/lib/api";
+import { deletePost, getFollowState, toggleFollow } from "@/lib/api";
 import { copyText } from "@/lib/utils";
 import type { Post } from "@/lib/types";
 
 export default function PostHead({ post }: { post: Post }) {
   const router = useRouter();
   const toast = useToast();
-  const { user, ready } = useAuth();
+  const { user, ready, isRemote } = useAuth();
   const isOwn = Boolean(ready && user && post.authorId && user.id === post.authorId);
   const [followed, setFollowed] = useState(false);
   const [followReady, setFollowReady] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (isOwn || !post.authorId) {
@@ -54,9 +78,71 @@ export default function PostHead({ post }: { post: Post }) {
     setFollowed(next);
     toast.show(next ? "已关注" : "已取消关注", next ? "success" : "info");
   };
-  const onShare = async () => {
-    const ok = await copyText(typeof window !== "undefined" ? window.location.href : "");
-    toast.show(ok ? "链接已复制，快去分享吧" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
+
+  /** 复制任意地址并给统一成功/失败反馈；返回是否成功，便于先复制再跳转 */
+  const copyWithToast = async (value: string, success: string) => {
+    const ok = await copyText(value);
+    toast.show(ok ? success : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
+    return ok;
+  };
+  const pageUrl = () => (typeof window !== "undefined" ? window.location.href : "");
+
+  /** 分享按钮：移动端拉「分享至」抽屉，桌面端保留旧「一点即复制」 */
+  const onShare = () => {
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 959px)").matches) {
+      setShareOpen(true);
+      return;
+    }
+    void copyWithToast(pageUrl(), "链接已复制，快去分享吧");
+  };
+
+  const shareTo = async (app: string) => {
+    const ok = await copyWithToast(pageUrl(), `链接已复制，去${app}粘贴给好友`);
+    if (ok) setShareOpen(false);
+  };
+
+  const onInvite = async () => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const ok = await copyWithToast(origin, "邀请链接已复制，发给好友一起玩");
+    if (ok) setShareOpen(false);
+  };
+
+  const onPrivateShare = async () => {
+    const ok = await copyWithToast(pageUrl(), "链接已复制，去私信里粘贴给好友");
+    if (!ok) return;
+    setShareOpen(false);
+    router.push("/messages");
+  };
+
+  const onCopyTitle = async () => {
+    const ok = await copyWithToast(post.title, "标题已复制");
+    if (ok) setShareOpen(false);
+  };
+
+  const onReport = () => {
+    setShareOpen(false);
+    setReportOpen(true);
+  };
+
+  const onEdit = () => {
+    setShareOpen(false);
+    router.push(`/publish?edit=${post.id}`);
+  };
+
+  const onDelete = async () => {
+    if (deleting) return;
+    if (!window.confirm(`删除「${post.title}」？此操作不可撤销。`)) return;
+    setDeleting(true);
+    try {
+      await deletePost(post.id);
+      setShareOpen(false);
+      toast.show("帖子已删除", "success");
+      router.push("/");
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -64,7 +150,7 @@ export default function PostHead({ post }: { post: Post }) {
       <button type="button" className="lm-icon-btn" aria-label="返回" onClick={() => router.back()}>
         <IconChevronLeft size={22} strokeWidth={2} />
       </button>
-      <AvatarLink handle={post.authorHandle} name={post.authorName} cover={post.authorAvatar} size={32} artSize={15} />
+      <AvatarLink handle={post.authorHandle} name={post.authorName} cover={post.authorAvatar} size={36} artSize={16} />
       {post.authorHandle ? (
         <Link href={`/u/${post.authorHandle}`} className="lm-posthead__name lm-ellipsis-1">
           {post.authorName}
@@ -91,8 +177,16 @@ export default function PostHead({ post }: { post: Post }) {
         </button>
       ) : null}
       <span className="lm-posthead__spacer" />
-      <button type="button" className="lm-icon-btn" aria-label="分享" onClick={() => void onShare()}>
-        <IconShare size={18} />
+      <button
+        type="button"
+        className="lm-icon-btn"
+        aria-label="分享"
+        aria-expanded={shareOpen}
+        onClick={onShare}
+      >
+        {/* 移动端小红书的外发箭头；桌面沿用旧链条图标 */}
+        <IconForward className="lm-only-mobile" size={22} strokeWidth={2.2} />
+        <IconShare className="lm-only-desktop" size={18} />
       </button>
       <details className="lm-posthead__more">
         <summary className="lm-icon-btn" aria-label="更多">
@@ -115,6 +209,123 @@ export default function PostHead({ post }: { post: Post }) {
         postId={post.id}
         targetLabel="帖子"
       />
+
+      {/* 移动端「分享至」抽屉：常驻分享入口 + 真实可用的复制/举报/管理 */}
+      <Sheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title="分享至"
+        className="lm-sharesheet"
+      >
+        <div className="lm-sharesheet__grid">
+          <button type="button" className="lm-sharesheet__item" onClick={() => void onInvite()}>
+            <span className="lm-sharesheet__icon lm-sharesheet__icon--invite">
+              <IconUsers size={26} />
+            </span>
+            <span>邀请好友</span>
+          </button>
+          <button type="button" className="lm-sharesheet__item" onClick={() => void shareTo("微信")}>
+            <span className="lm-sharesheet__icon lm-sharesheet__icon--wechat">
+              <IconComment size={26} />
+            </span>
+            <span>微信好友</span>
+          </button>
+          <button type="button" className="lm-sharesheet__item" onClick={() => void shareTo("朋友圈")}>
+            <span className="lm-sharesheet__icon lm-sharesheet__icon--moments">
+              <IconCamera size={26} />
+            </span>
+            <span>朋友圈</span>
+          </button>
+          <button type="button" className="lm-sharesheet__item" onClick={() => void shareTo("QQ")}>
+            <span className="lm-sharesheet__icon lm-sharesheet__icon--qq">
+              <b>QQ</b>
+            </span>
+            <span>QQ好友</span>
+          </button>
+          <button type="button" className="lm-sharesheet__item" onClick={() => void shareTo("QQ空间")}>
+            <span className="lm-sharesheet__icon lm-sharesheet__icon--qzone">
+              <IconStar size={26} filled />
+            </span>
+            <span>QQ空间</span>
+          </button>
+        </div>
+
+        <div className="lm-sharesheet__divider" />
+
+        <div className="lm-sharesheet__grid lm-sharesheet__grid--tools">
+          <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
+            <span className="lm-sharesheet__tool">
+              <IconSend size={22} />
+            </span>
+            <span>私信好友</span>
+          </button>
+          <button
+            type="button"
+            className="lm-sharesheet__item"
+            onClick={() => {
+              void copyWithToast(pageUrl(), "链接已复制，快去分享吧").then((ok) => {
+                if (ok) setShareOpen(false);
+              });
+            }}
+          >
+            <span className="lm-sharesheet__tool">
+              <IconShare size={22} />
+            </span>
+            <span>复制链接</span>
+          </button>
+          <button
+            type="button"
+            className="lm-sharesheet__item"
+            onClick={() => {
+              setShareOpen(false);
+              toast.show("分享图生成即将上线，已记入待办", "info");
+            }}
+          >
+            <span className="lm-sharesheet__tool">
+              <IconImage size={22} />
+            </span>
+            <span>生成分享图</span>
+          </button>
+          {isOwn && isRemote ? (
+            <>
+              <button type="button" className="lm-sharesheet__item" onClick={onEdit}>
+                <span className="lm-sharesheet__tool">
+                  <IconEdit size={22} />
+                </span>
+                <span>编辑帖子</span>
+              </button>
+              <button
+                type="button"
+                className="lm-sharesheet__item"
+                onClick={() => void onDelete()}
+                aria-busy={deleting || undefined}
+              >
+                <span className="lm-sharesheet__tool lm-sharesheet__tool--danger">
+                  <IconTrash size={22} />
+                </span>
+                <span>{deleting ? "删除中…" : "删除帖子"}</span>
+              </button>
+            </>
+          ) : !isOwn ? (
+            <>
+              <button type="button" className="lm-sharesheet__item" onClick={() => void onCopyTitle()}>
+                <span className="lm-sharesheet__tool">
+                  <IconFileText size={22} />
+                </span>
+                <span>复制标题</span>
+              </button>
+              <button type="button" className="lm-sharesheet__item" onClick={onReport}>
+                <span className="lm-sharesheet__tool lm-sharesheet__tool--danger">
+                  <IconFlag size={22} />
+                </span>
+                <span>举报</span>
+              </button>
+            </>
+          ) : null}
+        </div>
+
+        <p className="lm-sharesheet__hint">微信 / QQ 会先复制链接，去对应 App 粘贴即可</p>
+      </Sheet>
     </header>
   );
 }

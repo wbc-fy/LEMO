@@ -379,6 +379,8 @@ export const postCommentSchema = z.object({
   // 批次3：内嵌评论也可能带作者身份（向前兼容），旧 mock 内容无此二字段
   authorId: textOpt,
   authorAvatar: json(coverSchema).optional(),
+  // 2026-12-03 评论地域：前端先行字段（集合尚无此列，缺省为空不渲染）
+  location: textOpt,
 });
 
 /**
@@ -401,6 +403,9 @@ export const commentSchema = z.object({
   authorHandle: textOpt,
   // 迁移 1797100000：评论目标类型（缺省/旧行 = post；改件作品评论 = mod_part）
   targetType: textOpt,
+  // 2026-12-03 评论 IP 地域：前端先行字段（comments 暂无此列，缺省为空不渲染；
+  // 后端接线时服务端写入，客户端不回传）
+  location: textOpt,
 });
 
 export const postSchema = z.object({
@@ -437,6 +442,9 @@ export const postSchema = z.object({
   status: z.enum(["published", "removed", "draft", "pending"]).catch("published"),
   removedAt: textOpt,
   modNote: textOpt,
+  // 2026-12-03 收藏数（前端先行字段）：posts 暂无此列，缺省 undefined；底栏据此决定
+  // 是否显示数字。后端落地时须是原子计数列（CLAUDE.md 红线 11），不吃客户端回写。
+  favorites: z.number().optional(),
 });
 
 /* ---------- 拼装会话 ---------- */

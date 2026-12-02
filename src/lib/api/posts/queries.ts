@@ -41,19 +41,34 @@ const PUBLISHED = "status='published'";
 
 /** 分类 → PB filter 片段；未选或未知 key 返回空串（调用方不入 filters 数组）。
  *  标签值恒来自 config 常量、按 key 查表取，用户输入进不了 filter 串；仍走 q()
- *  统一转义（q 会把内层双引号转成 \"，与单引号包裹写法实测等价）。 */
+ *  统一转义（q 会把内层双引号转成 \"，与单引号包裹写法实测等价）。
+ *
+ *  「其他」是兜底分类（config 里 tags 为空）：拼成**排除其他所有分类标签**的合取式。
+ *  json 列上 `tags!~'"机甲"'` 是元素级否定（本地 PB 实测：21 篇 → 19 篇），
+ *  未打标签的帖自然落进来。 */
 function categoryFilter(category?: string): string {
   const hit = postCategories.find((c) => c.key === category);
   if (!hit) return "";
-  return `(${hit.tags.map((t) => `tags~${q(`"${t}"`)}`).join(" || ")})`;
+  const tags = [...hit.tags];
+  if (tags.length === 0) {
+    const others = postCategories.filter((c) => c.key !== hit.key).flatMap((c) => [...c.tags]);
+    return `(${others.map((t) => `tags!~${q(`"${t}"`)}`).join(" && ")})`;
+  }
+  return `(${tags.map((t) => `tags~${q(`"${t}"`)}`).join(" || ")})`;
 }
 
 /** 分类匹配的客户端等价（categoryFilter 的同语义实现）：标签数组里出现任一类
- *  别名即命中，**精确相等不做子串**——「机甲」不吃「机甲娘」。未选分类恒 true。 */
+ *  别名即命中，**精确相等不做子串**——「机甲」不吃「机甲娘」。未选分类恒 true。
+ *  tags 为空的「其他」取反：任何别的分类都没命中才算它。 */
 export function matchCategory(post: Post, category?: string): boolean {
   const hit = postCategories.find((c) => c.key === category);
   if (!hit) return true;
   const tags = post.tags ?? [];
+  if (hit.tags.length === 0) {
+    return !postCategories
+      .filter((c) => c.key !== hit.key)
+      .some((c) => c.tags.some((t) => tags.includes(t)));
+  }
   return hit.tags.some((t) => tags.includes(t));
 }
 
