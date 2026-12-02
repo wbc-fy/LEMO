@@ -16,6 +16,23 @@
   }
 }
 
+/* ---------- 首页信息流密度（2026-12-02 用户令：照小红书的帖子排布） ----------
+   从用户提供的 390 宽小红书截图取样：两侧留白约 16 图像 px ÷ 3.22 ≈ 5px，列间距同量级，
+   行间距 7–10px。旧值（gutter 16 + gap 8）明显更松、卡片只有 175 宽；收到 6/6/10 后
+   卡片 186 宽，与小红书两列几乎同密度。
+   **只作用于发现流的瀑布流面板**（.lm-feed-panel）：论坛/官方是单列图文列表，压到 6px
+   右侧统计列会被裁（实测）；个人主页/收藏共用 .lm-waterfall 也不动；桌面 4/5 列不动。 */
+@media (max-width: 959px) {
+  .lm-feed-panel {
+    /* 页面本身仍是 16px gutter —— 用负 margin 把这一块拉到 6px，其余面板不受影响 */
+    margin-inline: calc(6px - var(--lemo-page-gutter));
+  }
+  .lm-feed-panel .lm-waterfall {
+    column-gap: 6px;
+    row-gap: 10px;
+  }
+}
+
 /* ---------- 笔记卡（流单元） ---------- */
 .lm-note {
   display: block;

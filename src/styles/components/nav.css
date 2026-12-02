@@ -65,6 +65,11 @@
   /* 刻意不再有 border-bottom：顶栏 .lm-topbar 自带一条下边线，渠道条再来一条就把
      「发现/论坛/官方」夹在两道横线中间；渠道条白底与页面灰底本身已有分界，线是多余的 */
 }
+/* 渠道条推位占位（移动端专用，规则见文件末尾 <960 段）：桌面端渠道条本身在文档流里，
+   不需要占位元素，一律不渲染 */
+.lm-channelbar-dock {
+  display: none;
+}
 .lm-channelbar__inner {
   max-width: var(--lemo-page-max);
   margin: 0 auto;
@@ -455,39 +460,78 @@
     backdrop-filter: none;
   }
 
-  /* ---------- 渠道条：滚动才滑入的吸顶副栏（2026-12-01 用户令，照小红书顶部副栏） ----------
-     首屏干净：不占位、不可点；页面往下滚过阈值（HomeTabs 里 SHOW_AT）滑入，
-     回到顶部自动收起。用 fixed 而非 sticky —— sticky 即使透明也占位，首屏会留一条空白。
-     展开着搜索/分类时由 JS 强制加 --shown，不把正在用的控件藏起来。 */
+  /* ---------- 渠道条：被页面「拉出来」的顶栏第二行（2026-12-02 用户令，照小红书） ----------
+     首屏干净：整条藏在顶栏背后（不占位、不可点、不进 Tab 序）；手指往下划（往回看）
+     （HomeTabs 里按方向判定）从顶栏底边滑出，同时由 .lm-channelbar-dock 把内容整体往下推
+     —— 渠道条是跟页面连在一起被拉出来的，不是浮在内容上淡入的一层（旧版
+     transform+opacity 浮层已废）。用 fixed 而非 sticky —— sticky 即使透明也占位，
+     首屏会留一条空白。展开着搜索/分类时由 JS 强制加 --shown，不把正在用的控件藏起来。 */
   .lm-channelbar {
     position: fixed;
     left: 0;
     right: 0;
     top: var(--lemo-header-h);
     z-index: 30;
-    /* 卡片上下的留白相等 → 行内容落在卡面垂直正中心（用户令） */
-    padding-block: var(--lemo-space-2);
+    /* 高度减半（2026-12-02 用户令）：上下留白 8→4、行内标签上下 padding 归零，
+       整条从 62 收到 30 左右；宽度仍通栏 */
+    padding-block: var(--lemo-space-1);
     border-bottom: 1px solid var(--lemo-border);
-    transform: translateY(-102%);
-    opacity: 0;
+    /* 上移自身高度 = 完全退到顶栏背后（顶栏不透明且 z-index 更高，把它盖住）；
+       多让 1px 是让它自己的下边线也一起藏进去，不在顶栏底边漏一道影子 */
+    transform: translateY(calc(-100% - 1px));
+    visibility: hidden;
     pointer-events: none;
-    transition: transform 0.22s ease, opacity 0.18s ease;
-    /* 卡片宽度：左右通栏（不再限宽留白），内容仍在页面 gutter 内对齐 */
+    transition:
+      transform var(--lemo-slide-dur) var(--lemo-slide-ease),
+      visibility 0s linear var(--lemo-slide-dur);
     background: var(--lemo-surface);
   }
   .lm-channelbar--shown {
     transform: translateY(0);
-    opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition:
+      transform var(--lemo-slide-dur) var(--lemo-slide-ease),
+      visibility 0s;
+  }
+  /* 推位占位：渠道条是 fixed 不占文档流，这里同步长出它的高度，内容随之下移 ——
+     「页面把渠道条拉出来」的观感就靠这一对同步位移。高度由 HomeTabs 用
+     ResizeObserver 量好写进 --lm-cb-h（搜索/分类展开会改变它），时长与缓动必须与
+     上面对齐，否则渠道条和内容各走各的。 */
+  .lm-channelbar-dock {
+    /* 桌面基类把它 display:none（推位只在移动端存在），这里必须重新挂上，
+       否则移动端占位恒 0、内容根本不会被推下去（渠道条又变回浮层）。 */
+    display: block;
+    height: 0;
+    pointer-events: none;
+    transition: height var(--lemo-slide-dur) var(--lemo-slide-ease);
+  }
+  .lm-channelbar-dock--shown {
+    height: var(--lm-cb-h, 0px);
+  }
+  /* 推位期间必须关掉浏览器滚动锚定（Chrome/Edge 默认开）：上方长高 61px 时它会把
+     滚动量自动补回 61px「保持视野不动」，内容看着纹丝不动 —— 拉出感又退回浮层。
+     作用域只在 <960 的首页（有推位占位才有这条），桌面与其余路由不受影响。
+     首页卡片封面是固定 aspect-ratio，不存在图片加载撑高，关锚定的副作用可控。 */
+  html:has(.lm-channelbar-dock) {
+    overflow-anchor: none;
   }
   /* 行内容垂直居中：44 触控下限 + align-items center，标签光学中心与卡片中心对齐。
      横向必须显式居中：fixed 让本行铺满视口宽度（旧 sticky 时是内容宽），
      不写 justify-content 标签会贴左边、中间标签的光轴偏到猫眼位置。 */
+  /* 高度减半的配套（2026-12-02 用户令）：行高由文字撑（不再锁 44 触控下限），
+     标签上下 padding 归零，分类按钮跟着收矮 —— 否则这三处任一都会把条重新顶回 44+ */
   .lm-channelbar__row {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: var(--lemo-touch-min);
+    min-height: 0;
+  }
+  .lm-channelbar .lm-tab {
+    padding-block: 0;
+  }
+  .lm-channelbar__cat-btn {
+    height: 24px;
   }
   .lm-channelbar__inner {
     /* 单行时上下不再叠 8px gap 与底部 8px：留白全部交给 .lm-channelbar 的
@@ -497,10 +541,13 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lm-channelbar {
+  .lm-channelbar,
+  .lm-channelbar-dock {
     transition: none;
   }
 }
 
-/* 渠道条收起时，切 tab 的滚动复位不该再减它的高度（它已不占位） */
+/* 渠道条收起时它不占位（推位占位 height:0）。HomeTabs 的 `scrollToActivePanel`
+   在移动端按「顶栏 + 占位当前高度」算吸顶偏移（不再用渠道条自身高度），桌面端才用
+   条高 —— 过渡中两者不等，用错会多减一份。动这套几何前先回看那段推导。 */
 
