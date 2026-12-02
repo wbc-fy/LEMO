@@ -22,6 +22,7 @@ import {
   IconChevronLeft,
   IconComment,
   IconEdit,
+  IconFileText,
   IconFlag,
   IconForward,
   IconImage,
@@ -111,6 +112,11 @@ export default function PostHead({ post }: { post: Post }) {
     if (!ok) return;
     setShareOpen(false);
     router.push("/messages");
+  };
+
+  const onCopyTitle = async () => {
+    const ok = await copyWithToast(post.title, "标题已复制");
+    if (ok) setShareOpen(false);
   };
 
   const onReport = () => {
@@ -301,12 +307,20 @@ export default function PostHead({ post }: { post: Post }) {
               </button>
             </>
           ) : !isOwn ? (
-            <button type="button" className="lm-sharesheet__item" onClick={onReport}>
-              <span className="lm-sharesheet__tool lm-sharesheet__tool--danger">
-                <IconFlag size={22} />
-              </span>
-              <span>举报</span>
-            </button>
+            <>
+              <button type="button" className="lm-sharesheet__item" onClick={() => void onCopyTitle()}>
+                <span className="lm-sharesheet__tool">
+                  <IconFileText size={22} />
+                </span>
+                <span>复制标题</span>
+              </button>
+              <button type="button" className="lm-sharesheet__item" onClick={onReport}>
+                <span className="lm-sharesheet__tool lm-sharesheet__tool--danger">
+                  <IconFlag size={22} />
+                </span>
+                <span>举报</span>
+              </button>
+            </>
           ) : null}
         </div>
 

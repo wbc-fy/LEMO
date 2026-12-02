@@ -227,11 +227,12 @@ export const IconSort = (p: IconProps) => (
   </Svg>
 );
 
-/** 分享箭头（小红书顶栏右上的外发箭头；粗弧线 + 大箭头，22px 下不显碎） */
+/** 分享（直立箭头 + 托盘；横平竖直，22px 下不糊） */
 export const IconForward = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M4.8 19.2c0-5.2 4-8.5 11-9" />
-    <path d="M13.2 4.2 20.8 9.4 13.2 14.6" />
+    <path d="M12 15.4V3.4" />
+    <path d="m8.2 7.2 3.8-3.8 3.8 3.8" />
+    <path d="M5 13v6.4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V13" />
   </Svg>
 );
 
