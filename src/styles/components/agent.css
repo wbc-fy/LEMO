@@ -2,22 +2,34 @@
  * 小乐 Agent（2026-12-02 改版）
  * 设计语言跟全站：浅灰底 + 白卡 + 12px 圆角 + 红色主操作 + 系统字体。
  * 角色粉只用于小乐形象/亲密度进度，不做主题色。
- * 断点只用一个：960px（移动=单列+抽屉；桌面=左侧常驻历史）。
+ * 布局：独立全屏任务页（100dvh），只有内容区滚动；断点只用一个 960px
+ * （移动=单列+抽屉；桌面=左侧常驻历史侧栏）。
  */
 
 /* ============================================================
-   页面骨架
+   页面骨架：独立全屏任务布局
+   整页锁 100dvh，只有 .lm-agentbody 滚动；头部与输入栏由 flex 固定在两端。
+   底部安全区 + 软键盘高度统一在 composer 的 padding-bottom 消费。
    ============================================================ */
 .lm-agentpage {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   /* 聊天应用宽度：280 侧栏 + 24 间距 + 720 主列 + 两侧 padding，整体居中 */
   max-width: 1056px;
-  padding-top: var(--lemo-space-2);
+  height: 100vh; /* 旧浏览器兜底，支持 dvh 的浏览器走下一行 */
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 0 max(var(--lemo-page-gutter), env(safe-area-inset-right, 0px)) 0
+    max(var(--lemo-page-gutter), env(safe-area-inset-left, 0px));
+  overflow: hidden;
 }
 .lm-agentlayout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--lemo-space-4);
-  align-items: start;
+  flex: 1;
+  min-height: 0;
 }
 @media (min-width: 960px) {
   .lm-agentlayout {
@@ -30,15 +42,13 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  min-height: calc(
-    100dvh - var(--lemo-header-h) - var(--lemo-bottomnav-h) - var(--lemo-bottom-safe) - var(--lemo-space-8)
-  );
+  height: 100%;
+  min-height: 0;
 }
 @media (min-width: 960px) {
   .lm-agentmain {
     max-width: 720px;
     margin: 0 auto;
-    min-height: calc(100dvh - var(--lemo-header-h) - var(--lemo-space-8));
   }
 }
 
@@ -49,7 +59,9 @@
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
-  padding: var(--lemo-space-2) 0 var(--lemo-space-3);
+  flex: none;
+  /* 刘海屏：页面从视口顶端开始，顶部安全区由头部自己吃下 */
+  padding: calc(var(--lemo-space-2) + env(safe-area-inset-top, 0px)) 0 var(--lemo-space-3);
 }
 .lm-agenthead__back,
 .lm-agenthead__icon {
@@ -257,14 +269,24 @@
   color: var(--lemo-text-muted);
 }
 .lm-agentstatewrap {
+  flex: none;
   padding-bottom: var(--lemo-space-2);
+}
+/* 全屏任务布局的唯一滚动区：头部/状态卡/错误条/输入栏都在它外面 */
+.lm-agentbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* ============================================================
    欢迎态
    ============================================================ */
 .lm-agentwelcome {
-  flex: 1;
+  /* 内容短时在滚动区里垂直居中；内容超高时随页面自然撑高，顶部不会被裁 */
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -370,7 +392,6 @@
    消息流
    ============================================================ */
 .lm-agentlog {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-4);
@@ -575,6 +596,7 @@
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
+  flex: none;
   flex-wrap: wrap;
   margin: var(--lemo-space-2) 0;
   padding: var(--lemo-space-2) var(--lemo-space-3);
@@ -593,17 +615,17 @@
   margin-left: auto;
 }
 .lm-agentcomposer {
-  position: sticky;
-  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-keyboard-inset));
+  position: relative;
   z-index: 30;
-  margin-top: auto;
+  flex: none;
   padding-top: var(--lemo-space-2);
+  /* 底部安全区 + 软键盘高度：两者取大，键盘弹起时不叠加 home indicator 的 34px */
+  padding-bottom: calc(var(--lemo-space-2) + max(var(--lemo-bottom-safe), var(--lemo-keyboard-inset)));
   background: var(--lemo-bg);
 }
 @media (min-width: 960px) {
   .lm-agentcomposer {
-    bottom: 0;
-    padding-bottom: var(--lemo-space-2);
+    padding-bottom: calc(var(--lemo-space-3) + max(var(--lemo-bottom-safe), var(--lemo-keyboard-inset)));
   }
 }
 .lm-agentcomposer__inner {
@@ -732,9 +754,8 @@
 @media (min-width: 960px) {
   .lm-agenthist--sidebar {
     display: flex;
-    position: sticky;
-    top: calc(var(--lemo-header-h) + var(--lemo-space-4));
-    height: calc(100dvh - var(--lemo-header-h) - var(--lemo-space-8));
+    height: 100%;
+    min-height: 0;
     overflow: hidden;
   }
 }
@@ -923,9 +944,10 @@
 }
 .lm-agentdrawer__panel {
   position: absolute;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   right: 0;
-  bottom: 0;
+  /* 抽屉里的搜索框聚焦时，面板随键盘抬起来，不至于遮住历史列表 */
+  bottom: max(var(--lemo-bottom-safe), var(--lemo-keyboard-inset));
   width: min(340px, 90vw);
   background: var(--lemo-surface);
   box-shadow: var(--lemo-shadow-sheet);

@@ -57,8 +57,9 @@ export const navItems = [
  *  /messages 会话列表页保留 BottomNav——与 "/build/" 列表页保留同构） */
 export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messages/"] as const;
 
-/** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐） */
-export const fullscreenExactRoutes = ["/publish"] as const;
+/** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐；
+ *  /agent 为独立全屏任务布局：自带顶部导航 + 吸底输入栏，不叠站点顶栏/底栏） */
+export const fullscreenExactRoutes = ["/publish", "/agent"] as const;
 
 /** 判断某路径是否需要全屏（隐藏底部导航）；/build 列表页保留导航 */
 export function isFullscreenRoute(pathname: string): boolean {

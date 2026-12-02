@@ -983,3 +983,21 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 
 - 点赞/收藏写队列和持久化键需使用同一次捕获的账号身份，查询后再核对当前账号。旧无归属记录不能作为新账号的迁移来源。取消操作也要保留待同步意图。
 - 任务摘要过滤必须位于 PocketBase 数据边界。Next.js 可继续转发摘要和映射文案。验收同时覆盖作者/管理员的摘要权限、作者不能直接读取原始任务、worker 仍可读取加工字段。
+
+## 十、移动端全屏任务布局（100dvh）
+
+### 10.1 全屏页 100dvh 在桌面被 `.lm-main` 的 24px 底 padding 顶出视口
+- **症状**：/agent 在 390 视口无整页滚动，≥960 却可滚 24px、输入栏不贴底；滚动区高度差正好 24
+- **根因**：`.lm-main--fullscreen{padding-bottom:0}` 与 `.lm-main{padding-bottom:24px}` 同为单类；后者写在文件末尾的 `@media (min-width:960px)` 内，同优先级后写覆盖
+- **对策**：媒体查询内补同选择器 `.lm-main--fullscreen{padding-bottom:0}`；全屏页验收同时断言 390 与 1280 的 `documentElement.scrollHeight === innerHeight`
+
+### 10.2 键盘 inset 与 home indicator 安全区不能相加
+- **症状**：iOS 键盘弹起后输入框比键盘上沿高 34px，留一条空白
+- **根因**：`--lemo-keyboard-inset` 由 `visualViewport` 高度差算出，已覆盖键盘顶到视口底的距离；再叠加 `env(safe-area-inset-bottom)` 就是重复占位
+- **对策**：`padding-bottom: calc(space + max(var(--lemo-bottom-safe), var(--lemo-keyboard-inset)))`；headless 验算直接注入同一变量，别等真键盘
+
+### 10.3 "内容区可滚动"断言别依赖欢迎页高度
+- **症状**：424 视口空态 welcome 恰好 `scrollHeight == clientHeight`，固定溢出阈值断言 FAIL，误判布局坏了
+- **根因**：空态内容高度随宽度/字体变化，不是稳定测试素材
+- **对策**：先断页面 0 滚动与固定区位置，再向滚动容器注入 2000px 长内容，验证 `scrollTop` 可动且头部/输入栏 rect 不变
+

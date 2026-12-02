@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * /agent 对话页：小乐头部 + 养成状态 + 欢迎/消息流 + 吸底输入 + 历史侧栏/抽屉。
+ * /agent 对话页：独立全屏任务布局（整页 100dvh）。
+ * 头部 + 养成状态固定，只有消息/欢迎区滚动；输入栏吸底并让出底部安全区与软键盘。
  * 视觉对齐全站：浅灰底 + 白卡 + 12px 圆角 + 红色主操作；粉色只保留在小乐形象。
  */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconChevronLeft, IconHourglass, IconSpark } from "@/components/ui/Icons";
-import TopBar from "@/components/ui/TopBar";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { pb } from "@/lib/pocketbase";
 import { cn } from "@/lib/utils";
@@ -93,8 +93,7 @@ export default function AgentChat() {
 
   return (
     <>
-      <TopBar />
-      <div className="lm-page lm-agentpage">
+      <div className="lm-agentpage">
         <div className="lm-agentlayout">
           <AgentHistory variant="sidebar" />
           <main className="lm-agentmain">
@@ -146,16 +145,19 @@ export default function AgentChat() {
               <AgentStateCard variant="inline" />
             </div>
 
-            {messages.length === 0 ? (
-              <AgentWelcome authed={authed} disabled={!enabled} />
-            ) : (
-              <div className="lm-agentlog">
-                {messages.map((m) => (
-                  <AgentMessage key={m.id} msg={m} canRegenerate={m.id === lastAssistantId} />
-                ))}
-                <div ref={endRef} className="lm-agentlog__end" />
-              </div>
-            )}
+            {/* 全屏任务布局：只有这里滚动，头部与输入栏由 flex 固定在上下两端 */}
+            <div className="lm-agentbody">
+              {messages.length === 0 ? (
+                <AgentWelcome authed={authed} disabled={!enabled} />
+              ) : (
+                <div className="lm-agentlog">
+                  {messages.map((m) => (
+                    <AgentMessage key={m.id} msg={m} canRegenerate={m.id === lastAssistantId} />
+                  ))}
+                  <div ref={endRef} className="lm-agentlog__end" />
+                </div>
+              )}
+            </div>
 
             {error ? (
               <div className="lm-agenterror" role="alert">

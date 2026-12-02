@@ -108,6 +108,10 @@ ol {
   .lm-main {
     padding-bottom: var(--lemo-space-6);
   }
+  /* 全屏页在桌面端也不留底：否则 /agent 的 100dvh 会被这 24px 顶出视口，整页可滚 */
+  .lm-main--fullscreen {
+    padding-bottom: 0;
+  }
 }
 
 /* ---------- 站点页脚（备案公示，桌面端） ---------- */
