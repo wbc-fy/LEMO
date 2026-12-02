@@ -468,19 +468,17 @@
      首屏会留一条空白。展开着搜索/分类时由 JS 强制加 --shown，不把正在用的控件藏起来。 */
   .lm-channelbar {
     position: fixed;
-    /* 不再是通栏白条：一张居中的悬浮卡片，宽度取「标签行宽度的两倍」
-       （2026-12-02 用户令：宽度减小，整体约为字宽的两倍），左右不顶边 */
-    left: 50%;
+    left: 0;
+    right: 0;
     top: var(--lemo-header-h);
     z-index: 30;
-    width: min(var(--lemo-channelbar-w), calc(100vw - var(--lemo-space-8)));
-    /* 卡片上下的留白相等 → 行内容落在卡面垂直正中心（用户令） */
-    padding-block: var(--lemo-space-2);
-    border: 1px solid var(--lemo-border);
-    border-radius: var(--lemo-radius-lg);
+    /* 高度减半（2026-12-02 用户令）：上下留白 8→4、行内标签上下 padding 归零，
+       整条从 62 收到 30 左右；宽度仍通栏 */
+    padding-block: var(--lemo-space-1);
+    border-bottom: 1px solid var(--lemo-border);
     /* 上移自身高度 = 完全退到顶栏背后（顶栏不透明且 z-index 更高，把它盖住）；
-       X 轴那半是卡片居中用的，必须和动画一起写，否则滑出时会左右跳一下 */
-    transform: translate(-50%, calc(-100% - 1px));
+       多让 1px 是让它自己的下边线也一起藏进去，不在顶栏底边漏一道影子 */
+    transform: translateY(calc(-100% - 1px));
     visibility: hidden;
     pointer-events: none;
     transition:
@@ -489,7 +487,7 @@
     background: var(--lemo-surface);
   }
   .lm-channelbar--shown {
-    transform: translate(-50%, 0);
+    transform: translateY(0);
     visibility: visible;
     pointer-events: auto;
     transition:
@@ -521,19 +519,25 @@
   /* 行内容垂直居中：44 触控下限 + align-items center，标签光学中心与卡片中心对齐。
      横向必须显式居中：fixed 让本行铺满视口宽度（旧 sticky 时是内容宽），
      不写 justify-content 标签会贴左边、中间标签的光轴偏到猫眼位置。 */
+  /* 高度减半的配套（2026-12-02 用户令）：行高由文字撑（不再锁 44 触控下限），
+     标签上下 padding 归零，分类按钮跟着收矮 —— 否则这三处任一都会把条重新顶回 44+ */
   .lm-channelbar__row {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: var(--lemo-touch-min);
+    min-height: 0;
+  }
+  .lm-channelbar .lm-tab {
+    padding-block: 0;
+  }
+  .lm-channelbar__cat-btn {
+    height: 24px;
   }
   .lm-channelbar__inner {
     /* 单行时上下不再叠 8px gap 与底部 8px：留白全部交给 .lm-channelbar 的
-       padding-block，卡片上下等距 → 内容落在卡面垂直正中心。
-       横向 padding 归零：卡片宽度由 --lemo-channelbar-w 定，行内 44px 预留位
-       已经承担左右留白，再叠 gutter 会把卡片撑宽 */
+       padding-block，卡片上下等距 → 内容落在卡面垂直正中心 */
     gap: 0;
-    padding: 0;
+    padding: 0 var(--lemo-page-gutter);
   }
 }
 @media (prefers-reduced-motion: reduce) {
