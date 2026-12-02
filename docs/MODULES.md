@@ -10,6 +10,7 @@ LEMO 按业务模块维护，主站由 Next.js、PocketBase 和独立加工 work
 | 改件 | `src/features/modparts/`、`src/app/api/mod-parts/` | [索引](../src/lib/api/modparts/catalog.ts)、[投稿与续编](../src/lib/api/modparts/authoring.ts)、[播放与信标](../src/lib/api/modparts/delivery.ts)、[统计](../src/lib/api/modparts/statistics.ts)、[加工状态](../src/lib/api/modparts/jobs.ts) |
 | 展柜、预拼装 | `src/features/cabinet/`、`src/features/build/` | [展柜](../src/lib/api/cabinet.ts)、[预拼装](../src/lib/api/build.ts) |
 | 运营 | `src/features/admin/` | [用户与敏感词](../src/lib/api/admin/users.ts)、[治理与举报](../src/lib/api/admin/governance.ts)、[巡查](../src/lib/api/admin/moderation.ts)、[内容管理](../src/lib/api/admin/content.ts)，公告、概览和运维在各自文件 |
+| 小乐与模型工具 | [对话](../src/features/agent/)、[桌宠](../src/features/mascot/)、[工具箱](../src/app/tools/) | [对话接口](../src/app/api/agent/)、[模型与工具调度](../src/lib/agent/)、[工具计算](../src/lib/tools/)、[会话与额度钩子](../backend/pb_hooks/agent.pb.js) |
 | 官方机构 | `src/features/official/` | [机构](../src/lib/api/orgs.ts) |
 | PocketBase 权限与事件 | [迁移](../backend/pb_migrations/)、[钩子](../backend/pb_hooks/) | 集合权限、审核、计数、实时事件，后端侧负责写规则 |
 | 模型加工 | [worker](../worker/) | 加工、任务轮询与存储适配 |

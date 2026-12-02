@@ -5,13 +5,9 @@
 > 与"线上站点日常运转"相关的要点收拢成一页速查。细节与操作命令以
 > **DEPLOY.md 对应章节为准**，本文只讲"注意什么、为什么、去哪查"。
 >
-> 当前形态：阿里云轻量 2C2G · 阶段1 IP:端口直连（HTTP）· docker compose 三容器
-> （pocketbase + web + backup）· 代码在服务器 `/opt/lemo`，数据在命名卷 `pb_data`。
-> （2026-10-22 P0-1 异地备份上线后由双容器升级为三容器，本文此前漏改。）
->
-> **2026-10-28 阶段2 状态**：`lemo67.com` ICP 备案已通过（接入商=阿里云），反代代码已就位
-> （`proxy/Caddyfile` + compose 的 `caddy` 服务 + setup.mjs 的 trustedProxy 注入），
-> **但尚未切换上线**——待做六步全部在 [DEPLOY.md §9](DEPLOY.md)，本文不复制。
+> 生产运行在阿里云轻量服务器。Caddy 为主站和 PocketBase API 提供 HTTPS，
+> Docker Compose 运行 web、PocketBase、改件加工 worker 和备份服务。代码在 `/opt/lemo`，
+> PocketBase 数据在命名卷 `pb_data`。域名与反代验收见[部署手册 §9](DEPLOY.md)。
 
 ## 一、资产与凭据（先看这里）
 
