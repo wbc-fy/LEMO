@@ -77,12 +77,13 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
-  /* 渠道条「跟着手指走」（2026-12-02 三次修正，方向以用户最新表述为准）：
-     - 手指往上划 = 继续看下面的内容（scrollY 变大）→ 顶边栏从顶栏底边被拉出来；
-     - 手指往下划 = 往回看（scrollY 变小）→ 自动收回，把屏幕让给内容；
+  /* 渠道条「跟着手指走」（2026-12-02 四次修正，方向以用户最终确认为准）：
+     - 手指往下划 = 页面回滚（scrollY 变小）→ 顶边栏从顶栏底边被拉出来；
+     - 手指往上划 = 继续看下面的内容（scrollY 变大）→ 自动收回，把屏幕让给内容；
      - 首屏仍然收起；搜索/分类展开或已有关键词时强制显示。
-     页面已经到顶、滚不动时（y=0）不会有 scroll 事件，所以另挂一条 touchmove 兜底：
-     在顶部按住往下拖超过 12px 也能把它拉出来（照用户录屏里那一下）。
+     页面已经到顶、滚不动时（y=0）不会有 scroll 事件，「刚进首页就想让它出来」会落空，
+     所以另挂两条兜底：顶部往上滚（滚轮/触控板 deltaY<0）或按住往下拖 12px（触摸）
+     都直接拉出（照用户录屏里那一下）。
      桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
   const [barShown, setBarShown] = useState(false);
   /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
@@ -94,20 +95,26 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     let startY = 0;
     /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
     const DIR_EPS = 6;
-    /* 顶部下拉阈值 */
+    /* 顶部下拉 / 上滚阈值 */
     const PULL_EPS = 12;
+    const WHEEL_EPS = 4;
     const onScroll = () => {
       const y = window.scrollY || 0;
       const dy = y - lastY;
       lastY = y;
       if (performance.now() < suppressDirUntil.current) return;
-      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），下拉靠 touch 兜底 */
+      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
       if (y <= 0) return;
       acc += dy;
       if (Math.abs(acc) < DIR_EPS) return;
-      /* 往下滚（看内容）→ 拉出；往回滚 → 收回 */
-      setBarShown(acc > 0);
+      /* 往回看（往下划）→ 拉出；继续看内容（往上划）→ 收回 */
+      setBarShown(acc < 0);
       acc = 0;
+    };
+    /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
+    const onWheel = (e: WheelEvent) => {
+      if ((window.scrollY || 0) > 0) return;
+      if (e.deltaY < -WHEEL_EPS) setBarShown(true);
     };
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -128,10 +135,12 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
     };
@@ -251,10 +260,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
         style={{ "--lm-cb-h": `${barHeight}px` } as CSSProperties}
         aria-hidden="true"
       />
-      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往上划（继续看内容）
-          从底边滑出、手指往下划（往回看）自动收回**（2026-12-02 用户令，照小红书）。
-          展开着搜索/分类或已有关键词时强制显示，不把正在用的控件藏起来；
-          桌面恒显（CSS ≥960 还原 sticky）。 */}
+      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往下划（往回看）
+          从底边滑出、手指往上划（继续看内容）自动收回**（2026-12-02 用户令，照小红书）。
+          首屏往上滚/下拉也能直接唤出。展开着搜索/分类或已有关键词时强制显示，
+          不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原 sticky）。 */}
       <div ref={barRef} className={cn("lm-channelbar", barVisible && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
