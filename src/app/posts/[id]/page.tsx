@@ -48,8 +48,13 @@ export default async function PostPage({ params }: Props) {
     ? await getBuildModelDetail(post.linkedModelId)
     : undefined;
 
-  /* 「猜你想搜」：取第一个话题；没有话题时退回论坛板块名（广场没有检索意义） */
-  const guess = post.tags?.[0] || (post.board && post.board !== "广场" ? post.board : "");
+  /* 「猜你想搜」：取第一个话题；没有话题退回板块名；广场无话题再退「模型」。
+     2026-12-03 修：原逻辑在「广场 + 无话题」时返回空串，整个胶囊消失——小红书
+     这行是常驻部件，空数据也该给一个可点的泛化检索词，不能整块少一块。 */
+  const guess =
+    post.tags?.[0] ||
+    (post.board && post.board !== "广场" ? post.board : "") ||
+    "模型";
 
   return (
     <>
