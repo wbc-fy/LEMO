@@ -468,26 +468,28 @@
      首屏会留一条空白。展开着搜索/分类时由 JS 强制加 --shown，不把正在用的控件藏起来。 */
   .lm-channelbar {
     position: fixed;
-    left: 0;
-    right: 0;
+    /* 不再是通栏白条：一张居中的悬浮卡片，宽度取「标签行宽度的两倍」
+       （2026-12-02 用户令：宽度减小，整体约为字宽的两倍），左右不顶边 */
+    left: 50%;
     top: var(--lemo-header-h);
     z-index: 30;
+    width: min(var(--lemo-channelbar-w), calc(100vw - var(--lemo-space-8)));
     /* 卡片上下的留白相等 → 行内容落在卡面垂直正中心（用户令） */
     padding-block: var(--lemo-space-2);
-    border-bottom: 1px solid var(--lemo-border);
+    border: 1px solid var(--lemo-border);
+    border-radius: var(--lemo-radius-lg);
     /* 上移自身高度 = 完全退到顶栏背后（顶栏不透明且 z-index 更高，把它盖住）；
-       多让 1px 是让它自己的下边线也一起藏进去，不在顶栏底边漏一道影子 */
-    transform: translateY(calc(-100% - 1px));
+       X 轴那半是卡片居中用的，必须和动画一起写，否则滑出时会左右跳一下 */
+    transform: translate(-50%, calc(-100% - 1px));
     visibility: hidden;
     pointer-events: none;
     transition:
       transform var(--lemo-slide-dur) var(--lemo-slide-ease),
       visibility 0s linear var(--lemo-slide-dur);
-    /* 卡片宽度：左右通栏（不再限宽留白），内容仍在页面 gutter 内对齐 */
     background: var(--lemo-surface);
   }
   .lm-channelbar--shown {
-    transform: translateY(0);
+    transform: translate(-50%, 0);
     visibility: visible;
     pointer-events: auto;
     transition:
@@ -527,9 +529,11 @@
   }
   .lm-channelbar__inner {
     /* 单行时上下不再叠 8px gap 与底部 8px：留白全部交给 .lm-channelbar 的
-       padding-block，卡片上下等距 → 内容落在卡面垂直正中心 */
+       padding-block，卡片上下等距 → 内容落在卡面垂直正中心。
+       横向 padding 归零：卡片宽度由 --lemo-channelbar-w 定，行内 44px 预留位
+       已经承担左右留白，再叠 gutter 会把卡片撑宽 */
     gap: 0;
-    padding: 0 var(--lemo-page-gutter);
+    padding: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
