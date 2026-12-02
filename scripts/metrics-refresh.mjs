@@ -1,5 +1,5 @@
 /** 指标台账一键刷新：ssh 服务器 shell 取聚合数（超管 token 只留在服务器 shell），
- *  重写 docs/METRICS.md 的 LIVE 块。只回显计数/payload 摘要，凭据不进对话不进 git。
+ *  重写 docs/planning/METRICS.md 的 LIVE 块。只回显计数/payload 摘要，凭据不进对话不进 git。
  *  用法：node scripts/metrics-refresh.mjs（本地跑）；跑完随当批 commit 一起交。 */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -54,7 +54,7 @@ const live = [
   `| 下载事件 | ${ev("download")} | 同上 |`,
   `| 体验打开 / 完成 | ${ev("experience_open")} / ${ev("experience")} | 同上；完成率=完成÷打开（推导） |`,
 ].join("\n");
-const docPath = path.join(root, "docs", "METRICS.md");
+const docPath = path.join(root, "docs", "planning", "METRICS.md");
 const doc = fs.readFileSync(docPath, "utf8");
 const START = "<!-- METRICS:LIVE:START -->";
 const END = "<!-- METRICS:LIVE:END -->";

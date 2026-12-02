@@ -6,7 +6,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 ## 接手与文档维护
 
 - 新任务从 [README](README.md) 找产品与代码入口。跨会话续作按[交接指南](docs/HANDOFF.md)复核现场；并行开发另按 [PARALLEL](docs/PARALLEL.md) 分配文件所有权。
-- 改 UI、样式、布局或响应式适配前加载项目技能 `lemo-responsive-ui`。
+- 改 UI、样式、布局或响应式适配前加载项目技能 `lemo-responsive-ui`；设计规范、品牌系统与小乐角色规范索引见 [docs/design/](docs/design/README.md)，可执行视觉值以 `src/styles/tokens.css` 为准。
 - 本文的批次说明保留历史上下文。账号策略以生效迁移和最近发版记录核对：2026-11-17 推广期已切换用户名加密码注册、邮箱选填；同批上线 users 特权字段隐藏及 self-flags 查询。维护认证或判权时先查当期实现。
 - 产品方向、待办和发布历史分别维护在 PLAN、TODO 和 CHANGELOG；本地验证结果与线上验收分别标明环境。
 

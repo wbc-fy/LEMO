@@ -1,13 +1,13 @@
 # LEMO 待做清单（未开工项）
 
-> 只收**还没动手**的事。开工了就挪出本文，成果与验证记 [`CHANGELOG.md`](../CHANGELOG.md)，踩到的坑记 [`LESSONS.md`](./LESSONS.md)。
+> 只收**还没动手**的事。开工了就挪出本文，成果与验证记 [`CHANGELOG.md`](../../CHANGELOG.md)，踩到的坑记 [`LESSONS.md`](../LESSONS.md)。
 > 每条写清：现状与代价 → 触发条件（什么时候必须做）→ 打算怎么做。**触发条件没到就别做**（防止为不会发生的问题上锁）。
 
 ---
 
 ## 1. 灯箱（Lightbox）原图窗口化
 
-- **现状**：灯箱一开，整组照片的**原图**就开始下载。实测：三图帖 = 3 条原图请求，两图藏品 = 2 条。引擎 `yet-another-react-lightbox` 会渲染相邻 slide 以备滑动，面板可见时全部命中。落点 [`src/components/ui/Lightbox.tsx`](../src/components/ui/Lightbox.tsx)（`images` 由调用方整组传入：帖子详情 [`PostGallery.tsx`](../src/features/feed/PostGallery.tsx)、展柜抽屉 [`ModelDetailSheet.tsx`](../src/features/cabinet/ModelDetailSheet.tsx)）。
+- **现状**：灯箱一开，整组照片的**原图**就开始下载。实测：三图帖 = 3 条原图请求，两图藏品 = 2 条。引擎 `yet-another-react-lightbox` 会渲染相邻 slide 以备滑动，面板可见时全部命中。落点 [`src/components/ui/Lightbox.tsx`](../../src/components/ui/Lightbox.tsx)（`images` 由调用方整组传入：帖子详情 [`PostGallery.tsx`](../../src/features/feed/PostGallery.tsx)、展柜抽屉 [`ModelDetailSheet.tsx`](../../src/features/cabinet/ModelDetailSheet.tsx)）。
 - **为什么先不做**：主图早已吃 1080x0、切换有预取，**日常浏览不再等原图**；灯箱是用户显式点「原图」后的动作，多下几张属于"他要才下"。真痛点要等图多且网差时才出现。
 - **代价上限**：帖子最多 9 张（`uploadConfig.maxPhotos` + 迁移 1793400000）。客户端压图后单张原图通常几十至几百 KB（`compressImageFile`：webp 0.85、长边 2560、≤200KB 直通），九张全下最坏量级 = 数 MB / 帖。⚠️ 未压过的**小 PNG 截图**是反例：`thumb=1080x0` 会被服务端放大、字节可能大于原图（LESSONS §八.46③ 同源现象）。
 - **触发条件（满足任一条再做）**：① 出现带 6–9 张图的真实帖子并被投诉打开慢/费流量；② 上 CDN/OSS+流量计费开始产生可观测成本；③ 弱网内测用户实测反馈。
@@ -57,7 +57,7 @@
 >
 > - 各批次「已知边界 / 本机遗留 / 延后 backlog」→ `CHANGELOG.md` 对应小节尾部（例：性能第二批 `fields` 白名单、灯箱留档、点头像进主页 B/C 类）
 > - 3D 资产线（阶段表与过闸条件、散点顶点、IP/授权三选一、流道视觉风格未定、板件措辞）→ `docs/BUILD.md` §2 阶段表 + §8 未定项
-> - 运维与数据：R2 第二介质冷备待开通，月度恢复演练已有步骤，执行情况以运维记录为准。发版演练与《隐私说明》页见[部署手册](DEPLOY.md) §10–§11，备份见[运维手册](OPERATIONS.md) §四。
+> - 运维与数据：R2 第二介质冷备待开通，月度恢复演练已有步骤，执行情况以运维记录为准。发版演练与《隐私说明》页见[部署手册](../DEPLOY.md) §10–§11，备份见[运维手册](../OPERATIONS.md) §四。
 > - 多 Agent 并行分工纪律 → `docs/PARALLEL.md`
 > - 坑本体（不是待做，是"别再生"）→ `docs/LESSONS.md` 八章
 

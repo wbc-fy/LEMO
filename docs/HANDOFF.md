@@ -1,6 +1,6 @@
 # 跨会话任务交接
 
-换人、换工具或暂停未完成工作时，把下面的信息放进交接消息。长期产品决策写入 [PLAN](PLAN.md)，已确认的后续事项归入 [TODO](TODO.md)，发版证据归入 [CHANGELOG](../CHANGELOG.md)。交接消息引用原文位置即可。
+换人、换工具或暂停未完成工作时，把下面的信息放进交接消息。长期产品决策写入 [PLAN](planning/PLAN.md)，已确认的后续事项归入 [TODO](planning/TODO.md)，发版证据归入 [CHANGELOG](../CHANGELOG.md)。交接消息引用原文位置即可。
 
 从[文档索引](README.md)定位业务入口。后端实验交接同时记录独立 Compose 项目、种子规模和结果归档位置。
 

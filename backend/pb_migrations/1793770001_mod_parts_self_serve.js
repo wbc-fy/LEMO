@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * M1-b 改件自助通道开闸（docs/PLAN.md §2 决策 1 / §5 M1）——把 mod_parts 从
+ * M1-b 改件自助通道开闸（docs/planning/PLAN.md §2 决策 1 / §5 M1）——把 mod_parts 从
  * 「运营手工灌数」改成「设计师自己写」。
  *
  * 三件事：

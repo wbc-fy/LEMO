@@ -2,7 +2,7 @@
 /**
  * M0-a（PLAN v2 §5）：改件索引四实体建表——kits / mod_parts / mod_part_kits / shops。
  *
- * 设计定稿见 docs/PLAN.md §2-7/12/13 与 2026-11-01 王睿批准的字段表：
+ * 设计定稿见 docs/planning/PLAN.md §2-7/12/13 与 2026-11-01 王睿批准的字段表：
  *   - kits 只存事实字段（名称/厂商/等级/比例），**零 3D 文件**——IP 干净的落点；
  *   - mod_parts 的 glbKey 是 **OSS 对象键（text），不是文件字段**——大文件不进
  *     pb_data 的硬约束（[[上传文件存储硬约束]] / OPERATIONS 异地备份整卷推 OSS）；

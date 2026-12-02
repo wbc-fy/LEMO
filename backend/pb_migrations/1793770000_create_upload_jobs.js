@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * M1-a 上传任务表（docs/PLAN.md §3-2 上传管线 / §5 M1）——worker 的队列与进度真相源。
+ * M1-a 上传任务表（docs/planning/PLAN.md §3-2 上传管线 / §5 M1）——worker 的队列与进度真相源。
  *
  * 为什么单开一张表而不是在 mod_parts 上加状态位：
  *   - 一行改件可能对应多次重传/重跑（失败重试、以后换加工参数再跑一遍），
