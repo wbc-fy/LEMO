@@ -210,6 +210,20 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     setCategory(key);
     scrollNextFrame(activeTab);
   };
+  /* 选完分类后，用户一拖动（手指/滚轮）就把分类行收起来（2026-12-03 站长令）：
+     选中即达成目的，再把一整行分类留在渠道条里只会压住内容。
+     只认 touchmove / wheel 这两种「人手动起来」的信号——changeCategory 自己触发的
+     程序化滚动不是用户拖动，不能据此收起（否则刚点完就没了）。 */
+  useEffect(() => {
+    if (!catOpen) return;
+    const close = () => setCatOpen(false);
+    window.addEventListener("touchmove", close, { passive: true, once: true });
+    window.addEventListener("wheel", close, { passive: true, once: true });
+    return () => {
+      window.removeEventListener("touchmove", close);
+      window.removeEventListener("wheel", close);
+    };
+  }, [catOpen]);
   const toggleSearch = () => {
     const next = !searchOpen;
     if (!next) setKeyword("");
