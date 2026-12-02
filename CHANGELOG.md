@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布（2026-12-02 · fix）—— 首页渠道条改为「被页面拉出」（照小红书，推位替代浮层淡入）
+
+> 用户令（附小红书录屏）：进入首页顶边栏是隐藏的；页面往下拉时，顶边栏作为跟页面连接的一部分被拉出。旧实现是 fixed 浮层 + `translateY(-102%)/opacity 0` 淡入 —— 条和内容各走各的，看起来是「盖上去」而不是「被拽出来」。
+
+- **收起态**：渠道条整条藏在顶栏背后（`translateY(calc(-100% - 1px))` + `visibility:hidden`，连下边线一起退进去，也不进 Tab 序），不再有 opacity 过渡，只做位移。
+- **滑出 + 推位**：新增 `.lm-channelbar-dock` 占位（仅 <960 渲染），高度跟渠道条实际高度（HomeTabs 用 ResizeObserver 量进 `--lm-cb-h`），与条本体共用 `--lemo-slide-dur` / `--lemo-slide-ease`（tokens.css 新增）—— 条滑出多高，内容就被整体往下推多少；回顶部再整体退回。搜索/分类展开时条高变大，占位同步长高。
+- **滚动锚定**：推位期间 `html:has(.lm-channelbar-dock){overflow-anchor:none}`（作用域限 <960 首页）。否则 Chrome/Edge 会把「上方长高 61px」自动补回滚动量，内容纹丝不动（本地实测 scrollY 200 → 261），拉出感又退回浮层。
+- **切面板复位**：`scrollToActivePanel` 在移动端改用「顶栏 + 占位当前高度」算吸顶偏移（桌面仍用条高）—— 过渡中条高 ≠ 占位高，继续用条高会多减一份（实测取消搜索后页面停偏 33px）。
+- **桌面 ≥960 零改动**：渠道条仍 sticky 恒显，占位 `display:none`。
+- **验证**：tsc 0 / 332 测试 / build；独立工作树 3210 生产构建 + 无头 Edge（390×844、1280×800）：首屏条 `visibility=hidden` 且整条在顶栏背后（barBottom 55 ≤ 56）、占位 0；滚 200px 后 `translateY=0`、条高 = 占位高 = 61、面板顶 −67（= 首屏 72 − 200 + 61，内容确实被推下去）；滑出中途 130ms 采样 `opacity=1`、`translateY=-18.5`（是位移不是淡入）；回顶部条重新隐藏、占位 0、面板回 72；顶栏搜索入口真实鼠标点击 → 条高 61→105、占位 105、面板 177；「取消」→ 条隐藏、占位 0、面板停 64（顶栏下沿 +8）；桌面 1280：条 sticky 恒显、占位 `display:none`、滚动后条贴在 64px 顶栏下沿。18/18 + 10/10 断言全过。
+
 ## 已发版（2026-12-02 · feat/fix）—— `/agent` 独立全屏任务布局 + 桌宠开关两态同字数（c5e9fde，PR #26/#27）
 
 > 发版实证：镜像外运本地构建 1.0min + 传输 10s；三查 PB/worker 旧镜像假象经 force-recreate 收口、web ✓；PB `Server started` + `✓ 14 个业务集合齐备` + 设置注入；web `Ready in 847ms`；git HEAD `c5e9fde`。生产 390 CDP：`/agent` 水合、无站点 TopBar/BottomNav/页脚、`pageH=844`、`docScrollH=844`、内容区 636/657 可滚、头部 64px、输入栏贴底 844、按钮「收起桌宠」86px、console 0 error；外部超管登录 200、`api.lemo67.com/api/health` 200。

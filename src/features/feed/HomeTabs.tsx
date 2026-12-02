@@ -18,7 +18,8 @@
  * 永远残留一张点进去 404 的卡）。
  */
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
@@ -76,10 +77,10 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 本机发布的笔记（挂载后读取，SSR 首帧为空 —— 水合安全） */
   const [localPosts, setLocalPosts] = useState<Post[]>([]);
 
-  /* 渠道条「滚动才滑入」（2026-12-01 用户令，照小红书顶部副栏）：
-     首屏隐藏 → 页面往下滚过阈值滑入吸顶 → 回到顶部自动收起。
-     展开着搜索/分类时强制显示：不把用户正在用的控件藏起来。
-     桌面端恒显（CSS 在 ≥960 覆盖回 sticky）。 */
+  /* 渠道条「被页面拉出」（2026-12-02 用户令，照小红书）：
+     首屏藏在顶栏背后 → 页面往下滚过阈值时从顶栏底边滑出、并把内容整体往下推 →
+     回到顶部自动收起。展开着搜索/分类时强制显示：不把用户正在用的控件藏起来。
+     桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
   const [barShown, setBarShown] = useState(false);
   useEffect(() => {
     const SHOW_AT = 96;
@@ -93,6 +94,21 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供推位占位同步长出。
+     渠道条是 fixed 不占文档流；没有这个占位，内容不会被「推下去」，看着就还是浮层。 */
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const sync = () => setBarHeight(el.offsetHeight);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const barVisible = barShown || searchOpen || catOpen || Boolean(keyword.trim());
+
   /* 手机上的三个面板共用 document 滚动：切 tab / 改搜索或分类后若不回位，
      新列表会在旧的 scrollY 处被截断（短面板直接夹到底部，看着像空了）。
      这里在切换后把当前面板顶到吸顶条下方，桌面端同样适用且无副作用。
@@ -102,8 +118,18 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     const panel = document.getElementById(`lm-panel-${key}`);
     const topbar = document.querySelector<HTMLElement>(".lm-topbar");
     const channelbar = document.querySelector<HTMLElement>(".lm-channelbar");
+    const dock = document.querySelector<HTMLElement>(".lm-channelbar-dock");
     if (!panel) return;
-    const offset = (topbar?.offsetHeight ?? 56) + (channelbar?.offsetHeight ?? 0);
+    /* 吸顶占掉多高，取决于渠道条这时是怎么占位的：
+       - 移动端：渠道条 fixed，内容是被「推位占位」推下去的 → 只算顶栏 + 占位当前高度；
+         且必须取占位**当前**高度而不是条高 —— 收起/展开的过渡里两者不等，用条高会
+         多减一份，取消搜索后页面会停在下移后的位置（实测偏 33px）。
+       - 桌面端：渠道条 sticky 且本身在文档流里（占位 display:none）→ 顶栏 + 条高。 */
+    const docked = dock ? getComputedStyle(dock).display !== "none" : false;
+    const stickyH = docked
+      ? (dock?.getBoundingClientRect().height ?? 0)
+      : (channelbar?.offsetHeight ?? 0);
+    const offset = (topbar?.offsetHeight ?? 56) + stickyH;
     const top = panel.getBoundingClientRect().top + window.scrollY - offset - 8;
     window.scrollTo({ top: Math.max(0, top) });
   };
@@ -171,10 +197,18 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
 
   return (
     <>
-      {/* 渠道条：白底吸顶（居中标签）。**移动端首屏隐藏，往下滚过阈值才滑入**，
-          回到顶部自动收起（2026-12-01 用户令，照小红书顶部副栏）。展开着搜索/分类
-          或已有关键词时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原）。 */}
-      <div className={cn("lm-channelbar", (barShown || searchOpen || catOpen || Boolean(keyword.trim())) && "lm-channelbar--shown")}>
+      {/* 推位占位（仅移动端）：渠道条滑出多高，这里就在文档流里长多高 —— 内容整体被
+          往下推，才是「页面把渠道条拉出来」而不是浮层淡入（2026-12-02 用户令）。
+          高度走 --lm-cb-h，由上面的 ResizeObserver 量好写入；桌面 display:none。 */}
+      <div
+        className={cn("lm-channelbar-dock", barVisible && "lm-channelbar-dock--shown")}
+        style={{ "--lm-cb-h": `${barHeight}px` } as CSSProperties}
+        aria-hidden="true"
+      />
+      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后，往下滚过阈值从底边滑出**，
+          回到顶部自动收起（2026-12-02 用户令，照小红书）。展开着搜索/分类或已有关键词
+          时强制显示，不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原 sticky）。 */}
+      <div ref={barRef} className={cn("lm-channelbar", barVisible && "lm-channelbar--shown")}>
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
