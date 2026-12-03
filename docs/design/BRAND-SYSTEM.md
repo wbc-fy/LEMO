@@ -143,7 +143,7 @@
 
 docs/design/BRAND-SYSTEM.md：品牌与角色唯一规范；docs/planning/LEMO-Agent-开发拓展计划书-V1.0.docx：Agent 技术及功能路线；src/styles/tokens.css：可执行视觉变量；public/mascot/：经验收的网页资产；设计原图独立归档，避免将未授权素材与凭据提交公开仓库。
 
-Token 映射：--lemo-primary → #C73560；--lemo-primary-soft → #FFF1F5；新增 --lemo-brand → #EB6387；--lemo-bg → #F7F7F8；--lemo-text → #302B35。具体覆盖范围由代码审查确认。
+提案色值映射为 `--lemo-primary` #C73560、`--lemo-primary-soft` #FFF1F5、`--lemo-brand` #EB6387、`--lemo-bg` #F7F7F8、`--lemo-text` #302B35。现行色值见 [tokens.css](../../src/styles/tokens.css)。
 
 ## 发布验收
 
@@ -151,4 +151,4 @@ Token 映射：--lemo-primary → #C73560；--lemo-primary-soft → #FFF1F5；�
 
 ## 决策与边界
 
-已确认：极简浅色、圆润亲和、小红书式体验、站娘品牌方向、板件发卡、去女仆与手臂板件。待确认：最终 Logo、品牌色、口号、角色英文名、形象细节与授权。本文依据本对话及既有 Agent 路线图编制，未重新检查最新代码、未修改仓库、未生成可运行的动画。
+已确认的方向包括极简浅色、圆润亲和、小红书式体验、站娘品牌方向和板件发卡。角色服装去掉女仆元素与手臂板件。最终 Logo、品牌色、口号、角色英文名、形象细节与授权待确认。桌宠、小乐对话和工具箱的已上线功能见[发布记录](../../CHANGELOG.md)。

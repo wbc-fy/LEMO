@@ -1,34 +1,57 @@
 import "server-only";
 
-/**
- * 小乐回复风格的服务端兜底（2026-12-02 二次改版）。
- *
- * 提示词负责“让模型愿意这么做”，这里负责“模型不听话时也不翻车”：
- * - stripEmoji：把彩色 emoji、变体符、ZWJ、肤色、旗帜从文本里清掉；
- * - ensureKaomoji：一轮正常回复里没有任何颜文字时，在句尾补一个。
- *
- * 颜文字判定用“一对圆括号/括号”做宽口径：正文括号本来就被提示词禁止，
- * 因此括号里的短表达式按颜文字处理，宁可少补一次也不重复补。
- */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// 默认以表情呈现、显式选择表情样式或键帽的字素才移除。保留箭头、勾选等文本符号。
+const EMOJI_GRAPHEME = /\p{Emoji_Presentation}(?!\uFE0E)|\p{Emoji}\uFE0F|[#*0-9]\uFE0F?\u20E3/u;
+const FACE_CANDIDATE = /[（(][^（）()\r\n]{0,24}(?:[）)]|(?![\s\S]))/gu;
+// 与提示词约定的颜文字一致，避免把形似表情的公式或型号移出正文。
+const DEFAULT_FACE = "＾▽＾";
+const FACE_EXPRESSIONS = new Set([DEFAULT_FACE, "*^▽^*", "・ω・"]);
+const FALLBACK_KAOMOJI = `(${DEFAULT_FACE})`;
 
-/* 覆盖常见 emoji 区段：BMP 符号区、1F000 表情区、旗帜、肤色、键帽、变体/ZWJ。 */
-const EMOJI_RE =
-  /[\u{1F000}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
-const KAOMOJI_RE = /[（(][^（）()\n]{0,24}[）)]/;
-
-export const FALLBACK_KAOMOJI = "(＾▽＾)";
-
-/** 清掉 emoji；颜文字里的普通符号保留。 */
 export function stripEmoji(text: string): string {
-  return text.replace(EMOJI_RE, "");
+  return Array.from(graphemes.segment(text), ({ segment }) => segment)
+    .filter((segment) => !EMOJI_GRAPHEME.test(segment))
+    .join("");
 }
 
-/** 文本里是否已经有一个可能是颜文字的括号表达式。 */
-export function hasKaomoji(text: string): boolean {
-  return KAOMOJI_RE.test(text);
-}
+/** 流式清理小乐回复。保留分片末尾尚未完整的字素和短括号，等待下一片判定。 */
+export function createReplyStyler() {
+  let pendingGrapheme = "";
+  let pendingFace = "";
+  let lastFace = "";
 
-/** 没有颜文字就在末尾补一个；已有则原样返回，避免一段回复出现两个。 */
-export function ensureKaomoji(text: string): string {
-  return hasKaomoji(text) ? text : `${text}${FALLBACK_KAOMOJI}`;
+  function read(text: string, flush: boolean): string {
+    const incoming = pendingGrapheme + text;
+    // 半个代理对可能属于修饰符，必须和前一个字素一起留到下一片。
+    const highSurrogate = !flush && /[\uD800-\uDBFF]$/u.test(incoming) ? incoming.slice(-1) : "";
+    const segmentable = incoming.slice(0, incoming.length - highSurrogate.length);
+    const segments = Array.from(graphemes.segment(segmentable), ({ segment }) => segment);
+    pendingGrapheme = flush ? "" : (segments.pop() ?? "") + highSurrogate;
+    const visible = pendingFace + segments.filter((segment) => !EMOJI_GRAPHEME.test(segment)).join("");
+    pendingFace = "";
+
+    return visible.replace(FACE_CANDIDATE, (candidate) => {
+      const closer = candidate.startsWith("(") ? ")" : "）";
+      if (candidate.endsWith(closer) && FACE_EXPRESSIONS.has(candidate.slice(1, -1))) {
+        lastFace = candidate;
+        return "";
+      }
+      if (!flush && !/[）)]$/u.test(candidate)) {
+        pendingFace = candidate;
+        return "";
+      }
+      return candidate;
+    });
+  }
+
+  return {
+    push(text: string): string {
+      return read(text, false);
+    },
+    finish(completed: boolean): string {
+      const tail = read("", true);
+      return completed ? tail + (lastFace || FALLBACK_KAOMOJI) : tail;
+    },
+  };
 }

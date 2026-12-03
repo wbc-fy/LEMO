@@ -8,7 +8,7 @@
  * 两套语言（同一 DOM，thread.css 按 960 切换）：
  *   - 移动 <960：`共 N 条评论` + 右侧排序/筛选面板（按时间 / 按热度 / 只看楼主 /
  *     查看赞）、顶部「有话要说，快来评论」输入卡、评论行右侧 ❤ 点赞 + ☺ 表情；
- *     楼中楼 = 灰块改为**缩进头像行**（作者地域、回复对象前缀、翻译入口）。
+ *     楼中楼 = 灰块改为**缩进头像行**（作者地域与回复对象前缀）。
  *   - 桌面 ≥960：旧「评论 N / 赞 N」吸顶 tab + 只看楼主 chip，行右侧仍是删除/举报。
  *
  * 评论互动（2026-11-30）：comment_reactions 集合（emoji="" 点赞 / 非空表情）。
@@ -40,8 +40,6 @@ import Tabs from "@/components/ui/Tabs";
 import {
   IconComment,
   IconHeart,
-  IconImage,
-  IconMic,
   IconSmile,
   IconSort,
 } from "@/components/ui/Icons";
@@ -479,7 +477,7 @@ export default function ThreadSection({
     );
   };
 
-  /* 评论区 meta 行：时间 · 地域 · 回复 · 翻译（后两者移动端入口，桌面隐藏翻译） */
+  /* 评论元信息与回复操作 */
   const metaRow = (c: PostComment) => (
     <div className="lm-cmt__meta">
       <span suppressHydrationWarning>{timeAgo(c.time)}</span>
@@ -498,13 +496,6 @@ export default function ThreadSection({
         }}
       >
         回复
-      </button>
-      <button
-        type="button"
-        className="lm-cmt__translate"
-        onClick={() => toast.show("翻译功能即将上线", "info")}
-      >
-        翻译
       </button>
       {modButtons(c)}
       {engageButtons(c)}
@@ -691,26 +682,6 @@ export default function ThreadSection({
                 >
                   有话要说，快来评论
                 </button>
-                <span className="lm-cmt__prompttools">
-                  <button
-                    type="button"
-                    className="lm-cmt__prompttool"
-                    aria-label="语音评论"
-                    title="语音评论即将上线"
-                    onClick={() => toast.show("语音评论即将上线", "info")}
-                  >
-                    <IconMic size={20} />
-                  </button>
-                  <button
-                    type="button"
-                    className="lm-cmt__prompttool"
-                    aria-label="图片评论"
-                    title="图片评论即将上线"
-                    onClick={() => toast.show("图片评论即将上线", "info")}
-                  >
-                    <IconImage size={20} />
-                  </button>
-                </span>
               </div>
             </div>
 
@@ -801,13 +772,6 @@ export default function ThreadSection({
                                       }}
                                     >
                                       回复
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="lm-cmt__translate"
-                                      onClick={() => toast.show("翻译功能即将上线", "info")}
-                                    >
-                                      翻译
                                     </button>
                                     {modButtons(k)}
                                     {engageButtons(k)}

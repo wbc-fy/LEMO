@@ -112,7 +112,6 @@ const settingMenus = (isAdmin: boolean): MenuItem[] => [
 export default function MePage() {
   const router = useRouter();
   const { user, loggedOut, ready, refresh } = useAuth();
-  const [notifyEnabled, setNotifyEnabled] = useState(true); // 演示用通知开关
   const { liked, favorited } = useInteractions();
   const toast = useToast();
 
@@ -247,45 +246,6 @@ export default function MePage() {
             {renderMenu(socialMenus(), "互动")}
             {renderMenu(contentMenus(user.handle), "内容")}
             {renderMenu(agentMenus(), "小乐与工具")}
-
-            {/* 设置区：通知开关（演示本地状态） */}
-            <section className="lm-col" style={{ gap: 8 }}>
-              <h2 className="lm-section-title">设置</h2>
-              <div className="lm-panel">
-                <div className="lm-list-item" style={{ cursor: "default" }}>
-                  <span className="lm-list-item__icon" aria-hidden>
-                    <IconBell size={19} strokeWidth={1.7} />
-                  </span>
-                  <span className="lm-list-item__main">站内基础通知</span>
-                  {/* iOS 式拨动开关（自绘，几何关系如下）：
-                   * 轨道 48×28 + borderRadius 999 成药丸形；
-                   * 圆点 22 = 28 − 3×2（上下各留 3px 轨道边），top: 3 即垂直居中；
-                   * left 关态 3 = 左边距，开态 23 = 48 − 22 − 3（右边距对称）。
-                   * 改尺寸时四个数须按上述公式联动，否则圆点出框。 */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={notifyEnabled}
-                    aria-label="站内通知开关"
-                    onClick={() => setNotifyEnabled((v) => !v)}
-                    style={{
-                      flex: "none", width: 48, height: 28, borderRadius: 999, border: "none", cursor: "pointer",
-                      background: notifyEnabled ? "var(--lemo-primary)" : "var(--lemo-border)",
-                      position: "relative", transition: "background 0.15s ease",
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      style={{
-                        position: "absolute", top: 3, left: notifyEnabled ? 23 : 3,
-                        width: 22, height: 22, borderRadius: "50%", background: "#fff",
-                        transition: "left 0.15s ease", boxShadow: "0 1px 3px rgba(0,0,0,.2)",
-                      }}
-                    />
-                  </button>
-                </div>
-              </div>
-            </section>
 
             {renderMenu(settingMenus(Boolean(user.isAdmin)), "更多设置")}
 

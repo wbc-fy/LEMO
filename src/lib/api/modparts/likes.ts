@@ -6,7 +6,7 @@ import { isUniqueConflict, q, remoteBoot, rk } from "../core";
  *
  * 数据面：`mod_part_likes`（迁移 1797300000），规则只对本人开放，所以：
  * - 「我赞过没有」= 查自己那一行；
- * - 「共多少个赞」= 集合的 totalItems（不加冗余计数列，详情页一处读、聚合成本可接受）。
+ * - 总赞数读取作品的 likeCount，互动表只提供本人状态。
  *
  * 离线/未登录一律抛错，由 UI 给登录入口或提示（不伪造本地计数）。
  */
@@ -32,16 +32,6 @@ async function findLike(userId: string, partId: string) {
       requestKey: rk(),
     });
   return res.items[0];
-}
-
-/** 当前作品的总赞数（公开计数；规则只允许本人读行，但 totalItems 对未登录也会被 403 挡住，
- *  所以调用方只在登录后可读——未登录时 UI 显示 ♡ 而不显示数字，与概念图一致）。 */
-export async function getModPartLikeCount(partId: string) {
-  await owner();
-  const res = await pb()
-    .collection("mod_part_likes")
-    .getList<LikeRecord>(1, 1, { filter: `partId=${q(partId)}`, fields: "id", requestKey: rk() });
-  return res.totalItems;
 }
 
 export async function isModPartLiked(partId: string, expectedOwnerId?: string) {

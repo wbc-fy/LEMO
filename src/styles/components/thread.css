@@ -642,26 +642,6 @@
   cursor: text;
 }
 
-.lm-cmt__prompttools {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.lm-cmt__prompttool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--lemo-text-secondary);
-  cursor: pointer;
-}
-
 /* ---------- 评论行 ---------- */
 
 .lm-cmt__item {
@@ -1412,7 +1392,6 @@
   .lm-cmt__head,
   .lm-cmt__prompt,
   .lm-cmt__loc,
-  .lm-cmt__translate,
   .lm-cmt__more-action {
     display: none;
   }
