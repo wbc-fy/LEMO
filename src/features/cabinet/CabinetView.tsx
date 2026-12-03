@@ -19,8 +19,10 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
-import { useEffect } from "react";
-import { IconGrid, IconPlus } from "@/components/ui/Icons";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Button from "@/components/ui/Button";
+import { IconShare, IconGrid, IconPlus } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
@@ -55,6 +57,10 @@ interface CabinetViewProps {
 export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
   const { openAddNew } = data;
+  /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
+     点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
+  const [manage, setManage] = useState(false);
+  const canManage = mode === "own" && manage;
 
   /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
      （指南 10「公开展柜负责陈列」）。自己的展柜仍默认实体收藏。 */
@@ -114,14 +120,43 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           }}
         />
       ) : (
-        <CabinetHeader
+        /* 自己的展柜（指南 08）：同一个封面头 + 展示/管理切换。
+           展示态 = 干净陈列（无筛选/无 FAB/无编辑）；管理态才放出全部管理工具。 */
+        <CabinetHeader10
           owner={owner}
           totalBoxes={data.totalBoxes}
           virtualCount={data.virtual.length}
           setsCount={data.sets.length}
-          publicHref={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : undefined}
-          onShare={data.onShare}
+          stats={[
+            /* 自己的展柜：统计要能对上本页的东西（实体/虚拟/收藏集），
+               不摆「作品 / 获赞」这种公开展示向的指标（那是公开主页的事） */
+            { label: "实体藏品", value: data.totalBoxes },
+            { label: "虚拟收藏", value: data.virtual.length },
+            { label: "收藏集", value: data.sets.length },
+            { label: "粉丝", value: owner.stats?.followers ?? 0 },
+          ]}
           section={data.section}
+          actions={
+            <>
+              <Link
+                href={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : "#"}
+                className="lm-btn lm-btn--secondary lm-btn--sm"
+              >
+                公开版
+              </Link>
+              <Button variant="secondary" size="sm" onClick={() => void data.onShare()}>
+                <IconShare size={15} /> 分享
+              </Button>
+              <Button
+                variant={manage ? "primary" : "secondary"}
+                size="sm"
+                aria-pressed={manage}
+                onClick={() => setManage((value) => !value)}
+              >
+                {manage ? "完成" : "管理"}
+              </Button>
+            </>
+          }
           onSection={(next) => {
             if (next === data.section) return;
             data.setSection(next);
@@ -161,6 +196,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           gridClass={data.gridClass}
           onOpenDetail={data.setDetailModel}
           onOpenAdd={data.openAddNew}
+          manage={canManage}
         />
       </div>
       <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
@@ -168,7 +204,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           virtual={data.virtual}
           gridClass={data.gridClass}
           layout={data.layout}
-          canEdit={mode === "own"}
+          canEdit={canManage}
           onCoverChanged={data.onVirtualUpdated}
         />
       </div>
@@ -176,6 +212,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         <SetsSection
           mode={mode}
           sets={data.sets}
+          manage={canManage}
           onOpenEditor={(set: CollectionSet | null) => {
             data.setEditingSet(set);
             data.setEditorOpen(true);
@@ -184,7 +221,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       </div>
 
       {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
-      {mode === "own" && data.section === "physical" ? (
+      {canManage && data.section === "physical" ? (
         <div className="lm-fab-spacer" aria-hidden />
       ) : null}
 
@@ -192,13 +229,13 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       <ModelDetailSheet
         model={data.detailModel}
         onClose={() => data.setDetailModel(null)}
-        canEdit={mode === "own"}
+        canEdit={canManage}
         onEdit={data.onEditModel}
         onDelete={(m) => void data.onDeleted(m)}
       />
 
-      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅 own 模式挂载） ---------- */}
-      {mode === "own" ? (
+      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅在「管理」态挂载） ---------- */}
+      {canManage ? (
         <>
           <AddItemSheet
             open={data.addOpen}

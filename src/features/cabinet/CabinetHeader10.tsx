@@ -11,6 +11,7 @@
  * 统计行只负责展示，不再兼任开关——那样「作品 28」既是数字又是按钮，
  * 点一下会跳分区，读起来很别扭。
  */
+import type { ReactNode } from "react";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import type { User } from "@/lib/types";
@@ -29,6 +30,8 @@ export default function CabinetHeader10({
   virtualCount,
   setsCount,
   likes,
+  stats,
+  actions,
   section,
   onSection,
 }: {
@@ -40,6 +43,10 @@ export default function CabinetHeader10({
   setsCount: number;
   /** 获赞合计（由调用方从帖子聚合传入；没有就显示 0） */
   likes?: number;
+  /** 动作区（自己的展柜：公开版 / 分享 / 展示-管理切换；公开展柜不传） */
+  actions?: ReactNode;
+  /** 覆盖统计四项（自己的展柜用之：实体/虚拟/收藏集/粉丝；公开展柜不传用默认四项） */
+  stats?: { label: string; value: number | null }[];
   section: string;
   onSection: (key: string) => void;
 }) {
@@ -51,17 +58,26 @@ export default function CabinetHeader10({
       <ProfileCoverHeader
         user={owner}
         subtitle={owner.bio}
-        stats={[
-          { label: "作品", value: worksCount ?? null },
-          { label: "粉丝", value: owner.stats?.followers ?? 0 },
-          { label: "关注", value: owner.stats?.following ?? 0 },
-          { label: "获赞", value: likes ?? 0 },
-        ]}
+        stats={
+          stats ?? [
+            { label: "作品", value: worksCount ?? null },
+            { label: "粉丝", value: owner.stats?.followers ?? 0 },
+            { label: "关注", value: owner.stats?.following ?? 0 },
+            { label: "获赞", value: likes ?? 0 },
+          ]
+        }
         nameAction={<FollowButton profileUserId={owner.id} compact />}
+        actions={actions}
       />
 
       {/* 分区 tab（概念图：文字 + 下划线，四项等分） */}
-      <div className="lm-cab-head__tabs" role="tablist" aria-label="展柜分区">
+      <div
+        className="lm-cab-head__tabs"
+        role="tablist"
+        aria-label="展柜分区"
+        /* 列数跟着分区数走：自己的展柜只有三个分区，写死 4 列会留一块空位 */
+        style={{ gridTemplateColumns: `repeat(${sections.length}, minmax(0, 1fr))` }}
+      >
         {sections.map((item) => (
           <button
             key={item.key}
