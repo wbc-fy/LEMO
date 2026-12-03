@@ -365,14 +365,14 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
 export type ManagedPost = Post & { updatedAt: string };
 
 /** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
-export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
+export async function loadMyPosts(authorId: string, { draftsOnly = false }: { draftsOnly?: boolean } = {}): Promise<ManagedPost[]> {
   if (apiConfig.backend === "mock") {
-    return (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
+    return draftsOnly ? [] : (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
   }
   if (!(await remoteBoot())) throw new Error("暂时无法连接帖子服务，请重试。");
   if (sessionUserId() !== authorId) throw new Error("登录状态已变化，请重新登录。");
   const rows = await pb().collection("posts").getFullList<Row>({
-    filter: "authorId=" + q(authorId),
+    filter: "authorId=" + q(authorId) + (draftsOnly ? ' && (status="draft" || status="pending")' : ""),
     sort: "-updated,-id",
     requestKey: rk(),
   });
@@ -380,6 +380,7 @@ export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
   return rows.flatMap((row) => {
     const post = parseRow(postSchema, withId(row));
     if (!post || post.authorId !== authorId) return [];
+    if (draftsOnly && post.status !== "draft" && post.status !== "pending") return [];
     const updatedAt = typeof row.updated === "string" && row.updated ? row.updated : post.time;
     return [{ ...withPostPhoto(row, post), updatedAt }];
   });
