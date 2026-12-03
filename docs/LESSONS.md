@@ -1044,4 +1044,4 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 - **根因**：把「前端先行、后端随到」的关系表当成纯 UI 数据——只加了 `targetType` 分流，没在服务端锁 **身份**（覆盖客户端字段）、**目标**（存在 + 可见 + 唯一）、**事务**（计数与行同写）、**归属**（`ownerId/partId` 不可改）。
 - **对策**：四件套缺一不可：① 创建 Request 钩子用 `e.auth` 覆盖身份、服务端生成缺省 `legacyId`；② 解析目标并要求**唯一命中 + `published`**（作者/管理员例外），父楼层必须同目标且为顶层；③ 计数改 **SQLite 触发器**与关系行同事务，另加 `referents` / `immutable` / `legacyId` 唯一触发器；④ 列表与详情规则改挂**单值关系**（`postRecord/partRecord`）继承目标可见性。
 - **补充**：mock harness 测不出权限（客户端字段被过滤掉照样绿）——这类改动必须有真库集成测试（`npm run test:pb`，CI 的 `PocketBase integration` job）。
-- **补充**：任何**绕 API 的导入**（直插 SQL / 脚本）必须自带 `postRecord/partRecord/legacyId`，否则 `BEFORE INSERT` 触发器直接 ABORT；历史重复 `legacyId` 回填后会变成「匿名不可见」，用 `scripts/comment-integrity.mjs` 对账。
+- **补充**：绕 API 导入时，按目标类型写入 `postRecord` 或 `partRecord`，并为评论生成非空且不重复的 `legacyId`。`BEFORE INSERT` 会拒绝无效的目标关系、父评论或重复的评论标识，导入端仍要检查标识非空。历史帖子共用一个 `legacyId` 时，回填会保留歧义评论的空关系，需先核实归属再修复。
