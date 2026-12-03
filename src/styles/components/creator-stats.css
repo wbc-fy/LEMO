@@ -54,21 +54,32 @@
 
 .lm-creator-stats__section { display: grid; gap: var(--lemo-space-2); min-width: 0; }
 .lm-creator-stats__section h2 { margin: 0; font-size: var(--lemo-fs-h2); }
-.lm-creator-stats__chart-controls select { min-width: 0; }
+.lm-creator-stats__chart-controls select { min-width: 0; width: 100%; }
+.lm-creator-stats__chart-style { display: grid; grid-column: 1 / -1; gap: var(--lemo-space-1); }
 
-.lm-creator-stats__chart {
-  display: flex;
-  align-items: flex-end;
-  gap: clamp(3px, 1.2vw, 10px);
+.lm-creator-stats__chart,
+.lm-creator-stats__line {
   height: 144px;
   padding: var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-card);
   background: var(--lemo-surface);
+}
+
+.lm-creator-stats__chart {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(3px, 1.2vw, 10px);
   overflow-x: auto;
 }
 
 .lm-creator-stats__chart > div { flex: 1 0 5px; max-width: 52px; border-radius: 4px 4px 0 0; background: var(--lemo-primary); }
+.lm-creator-stats__line { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--lemo-space-2); }
+.lm-creator-stats__line-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: end; }
+.lm-creator-stats__line svg { width: 100%; height: 100%; min-height: 0; }
+.lm-creator-stats__line-grid { fill: none; stroke: var(--lemo-border); }
+.lm-creator-stats__line-path { fill: none; stroke: var(--lemo-primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lm-creator-stats__line circle { fill: var(--lemo-surface); stroke: var(--lemo-primary); stroke-width: 2; }
 .lm-creator-stats__axis { display: flex; justify-content: space-between; gap: var(--lemo-space-2); }
 .lm-creator-stats__details { padding-inline: var(--lemo-space-3); border: 1px solid var(--lemo-border); border-radius: var(--lemo-radius-md); background: var(--lemo-surface); }
 .lm-creator-stats__details summary { min-height: var(--lemo-touch-min); padding-block: var(--lemo-space-3); cursor: pointer; }
@@ -103,4 +114,9 @@
 
 @media (min-width: 760px) {
   .lm-creator-stats__metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  .lm-creator-stats__chart-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+  .lm-creator-stats__chart-style { grid-column: auto; }
 }

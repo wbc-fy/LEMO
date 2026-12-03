@@ -8,6 +8,7 @@ import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import { modPartCover } from "@/features/modparts/ModPartCard";
+import { buildTrendLine } from "@/features/modparts/creatorTrendLine";
 import {
   fetchModStats, loadMyModParts, loadMyUploadJobs,
   type ModEventKind, type ModJobBrief, type ModStatsPartRow, type ModStatsSummary,
@@ -23,6 +24,7 @@ const ranges = [
 ] as const;
 type Range = typeof ranges[number]["key"];
 type Measure = "total" | "persons";
+type ChartStyle = "line" | "bar";
 
 const metrics: { key: ModEventKind; label: string }[] = [
   { key: "jump", label: "店铺跳转" },
@@ -55,6 +57,7 @@ export default function MyStatsPage() {
   const [range, setRange] = useState<Range>("7");
   const [kind, setKind] = useState<ModEventKind>("jump");
   const [measure, setMeasure] = useState<Measure>("total");
+  const [chartStyle, setChartStyle] = useState<ChartStyle>("line");
   const [result, setResult] = useState<RequestResult | null>(null);
   const [attempt, setAttempt] = useState(0);
   const requestKey = range + ":" + attempt;
@@ -95,7 +98,8 @@ export default function MyStatsPage() {
           <p className="lm-meta" role="status">正在读取创作数据…</p>
         ) : current?.report ? (
           <Dashboard report={current.report} range={range} trend={<Trend summary={current.report.summary}
-            range={range} kind={kind} measure={measure} setKind={setKind} setMeasure={setMeasure} />} />
+            range={range} kind={kind} measure={measure} setKind={setKind} setMeasure={setMeasure}
+            chartStyle={chartStyle} setChartStyle={setChartStyle} />} />
         ) : (
           <div role="alert">
             <EmptyState text="创作数据读取失败，请重试。"
@@ -217,13 +221,15 @@ function workHref(part: ModPart) {
   return "/me/parts?status=" + (part.status ?? "draft");
 }
 
-function Trend({ summary, range, kind, measure, setKind, setMeasure }: {
+function Trend({ summary, range, kind, measure, setKind, setMeasure, chartStyle, setChartStyle }: {
   summary: ModStatsSummary;
   range: Range;
   kind: ModEventKind;
   measure: Measure;
   setKind: (kind: ModEventKind) => void;
   setMeasure: (measure: Measure) => void;
+  chartStyle: ChartStyle;
+  setChartStyle: (style: ChartStyle) => void;
 }) {
   const buckets = new Map<string, number>();
   const periodLength = range !== "all" ? 10
@@ -261,15 +267,24 @@ function Trend({ summary, range, kind, measure, setKind, setMeasure }: {
               <option value="total">次数</option>
               <option value="persons">累计日人次</option>
             </select>
+            <label className="lm-creator-stats__chart-style">
+              <span className="lm-meta">显示样式</span>
+              <select className="lm-input" value={chartStyle} onChange={(event) => setChartStyle(event.target.value as ChartStyle)}>
+                <option value="line">折线图</option>
+                <option value="bar">柱状图</option>
+              </select>
+            </label>
           </div>
           {points.length ? (
             <>
-              <div className="lm-creator-stats__chart" aria-hidden="true">
-                {points.map(([period, value]) => (
-                  <div key={period} title={period + " · " + label + " " + count.format(value)}
-                    style={{ height: (value ? Math.max(2, value / max * 100) : 0) + "%" }} />
-                ))}
-              </div>
+              {chartStyle === "line" ? <TrendLine points={points} max={max} /> : (
+                <div className="lm-creator-stats__chart" role="img" aria-label="趋势柱状图">
+                  {points.map(([period, value]) => (
+                    <div key={period} title={period + " · " + label + " " + count.format(value)}
+                      style={{ height: (value ? Math.max(2, value / max * 100) : 0) + "%" }} />
+                  ))}
+                </div>
+              )}
               <div className="lm-meta lm-creator-stats__axis" aria-hidden="true">
                 <span>{points[0][0]}</span>
                 {points.length > 1 ? <span>{points[points.length - 1][0]}</span> : null}
@@ -286,5 +301,26 @@ function Trend({ summary, range, kind, measure, setKind, setMeasure }: {
         </>
       )}
     </section>
+  );
+}
+
+function TrendLine({ points, max }: { points: [string, number][]; max: number }) {
+  const { dots, path } = buildTrendLine(points, max);
+  return (
+    <div className="lm-creator-stats__line" role="img" aria-label="趋势折线图">
+      <div className="lm-meta lm-creator-stats__line-scale" aria-hidden="true">
+        <span>{count.format(max)}</span>
+        <span>0</span>
+      </div>
+      <svg viewBox="0 0 600 152" preserveAspectRatio="none" aria-hidden="true">
+        <path className="lm-creator-stats__line-grid" d="M 4 4 H 596 M 4 76 H 596 M 4 148 H 596" vectorEffect="non-scaling-stroke" />
+        <path className="lm-creator-stats__line-path" d={path} vectorEffect="non-scaling-stroke" />
+        {dots.map(({ x, y }, index) => (
+          <circle key={points[index][0]} cx={x} cy={y} r={2} vectorEffect="non-scaling-stroke">
+            <title>{points[index][0]} · {count.format(points[index][1])}</title>
+          </circle>
+        ))}
+      </svg>
+    </div>
   );
 }
