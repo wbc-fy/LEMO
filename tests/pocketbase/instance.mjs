@@ -134,9 +134,10 @@ function makeClient(baseUrl, token = "") {
   async function request(method, path, data) {
     const headers = {};
     if (token) headers.Authorization = token;
-    if (data !== undefined) headers["Content-Type"] = "application/json";
+    const multipart = data instanceof FormData;
+    if (data !== undefined && !multipart) headers["Content-Type"] = "application/json";
     const response = await fetch(baseUrl + path, {
-      method, headers, body: JSON.stringify(data), signal: AbortSignal.timeout(5_000),
+      method, headers, body: multipart ? data : JSON.stringify(data), signal: AbortSignal.timeout(5_000),
     });
     const body = response.status === 204 ? undefined : await response.json();
     return { status: response.status, body, label: `${method} ${path}` };

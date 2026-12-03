@@ -129,7 +129,7 @@ export default function MyPartsPage() {
                 <p className="lm-card__title">{p.title}</p>
                 <p className="lm-card__sub">
                   {STATUS_LABEL[status] ?? status} · {modPartLicenseMeta[p.license]?.label ?? p.license} ·
-                  {p.glbKey ? " 已有模型文件" : " 还没有模型文件"} · {p.effectPhotos?.length ?? 0} 张效果图 ·{" "}
+                  {p.glbKey ? " 已有模型文件" : " 图文作品"} · {p.effectPhotos?.length ?? 0} 张效果图 ·{" "}
                   {timeAgo(p.created ?? "")}
                 </p>
                 {job && (
@@ -158,7 +158,7 @@ export default function MyPartsPage() {
                   ) : null}
                   {status === "published" && (
                     <Button size="sm" variant="soft" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
-                      编辑
+                      {p.glbKey ? "编辑" : "编辑 / 补传 3D"}
                     </Button>
                   )}
                   {status === "draft" && (

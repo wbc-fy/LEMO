@@ -100,6 +100,7 @@ function mapPartRow(
     category: p.category,
     license: p.license,
     status: p.status,
+    shopIds: p.shopIds,
     glbKey: p.glbKey,
     processedKey: p.processedKey,
     pieceCount: p.pieceCount,

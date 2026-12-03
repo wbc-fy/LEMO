@@ -105,8 +105,8 @@ describe("create：glbKey 前缀守卫（M1-c 职责二）", () => {
       data: { title: "探针", authorId: ME, status: "draft", license: "online", glbKey },
     });
 
-  it("本人前缀下的键放行，且照常盖 authorId", () => {
-    const rec = withKey(`mod-parts/${ME}/abc123.glb`);
+  it("本人前缀下的票据键交由数据库验票，且照常盖 authorId", () => {
+    const rec = withKey(`mod-parts/${ME}/ticket-000000000000001.glb`);
     const { e, nextCount } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
     fn()(e);
     expect(nextCount()).toBe(1);
@@ -162,16 +162,16 @@ describe("update：glbKey 前缀复校（M1-c 职责二）", () => {
     expect(nextCount()).toBe(0);
   });
 
-  it("本人前缀内的键改动放行，authorId 仍回滚", () => {
+  it("本人前缀内的票据键改动交由数据库验票，authorId 仍回滚", () => {
     const rec = new MockRecord({
       id: "part000000001",
       collection: "mod_parts",
-      data: { authorId: OTHER_ID, glbKey: `mod-parts/${ME}/new.glb`, status: "published" },
+      data: { authorId: OTHER_ID, glbKey: `mod-parts/${ME}/ticket-000000000000001.glb`, status: "published" },
       original: { authorId: ME, glbKey: `mod-parts/${ME}/old.glb`, status: "draft" },
     });
     const { e, nextCount } = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
     fn()(e);
-    expect(rec.getString("glbKey")).toBe(`mod-parts/${ME}/new.glb`);
+    expect(rec.getString("glbKey")).toBe(`mod-parts/${ME}/ticket-000000000000001.glb`);
     expect(rec.getString("authorId")).toBe(ME);
     expect(rec.getString("status")).toBe("published");
     expect(nextCount()).toBe(1);
@@ -579,7 +579,7 @@ describe("create：每人配额闸（M1-h，20 件 / 640MB，与 config.modQuota
   const rec = () =>
     new MockRecord({
       collection: "mod_parts",
-      data: { title: "探针", authorId: ME, status: "draft", license: "online", glbKey: `mod-parts/${ME}/x.glb` },
+      data: { title: "探针", authorId: ME, status: "draft", license: "online", glbKey: `mod-parts/${ME}/ticket-000000000000001.glb` },
     });
 
   it("已有 20 行 → 400 拒（含草稿：草稿也占桶字节）", () => {
@@ -605,6 +605,16 @@ describe("create：每人配额闸（M1-h，20 件 / 640MB，与 config.modQuota
       byFilter: (coll) => (coll === "upload_jobs" ? [small] : coll === "mod_parts" ? [new MockRecord({ collection: coll })] : []),
     });
     const { e, nextCount } = makeRecordEvent({ app, record: rec(), auth: authOf({}, { id: ME }) });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("模型字节用满不影响仅保存图文草稿", () => {
+    const big = new MockRecord({ collection: "upload_jobs", data: { originalBytes: 640 * 1024 * 1024 } });
+    const app = makeApp({ byFilter: (coll) => coll === "upload_jobs" ? [big] : [] });
+    const record = rec();
+    record.set("glbKey", "");
+    const { e, nextCount } = makeRecordEvent({ app, record, auth: authOf({}, { id: ME }) });
     fn()(e);
     expect(nextCount()).toBe(1);
   });

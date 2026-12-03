@@ -1,4 +1,4 @@
-import { applyPhotoEdit, derivePhotoList, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
+import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart } from "../../types";
 import type { Row } from "../core";
@@ -38,8 +38,8 @@ const fail = <T,>(error: string): StepResult<T> => ({ ok: false, error });
  *  等于让用户读服务端日志。按 **statusCode** 分档给中文，不按 message 匹配：
  *  PB 会给 BadRequestError 的文案自动补尾点（messages.pb.js:53 实证），字符串比对天生不稳。 */
 function pbErrorText(e: unknown, fallback: string): string {
-  const err = e as { statusCode?: number };
-  switch (err?.statusCode) {
+  const err = e as { status?: number; statusCode?: number };
+  switch (err?.status ?? err?.statusCode) {
     case 401:
       return "登录状态已失效，请重新登录";
     case 403:
@@ -59,7 +59,7 @@ function pbErrorText(e: unknown, fallback: string): string {
 }
 
 /** ① 索取直传票据（Bearer = 浏览器自己的 PB 会话；uid 由服务端向 PB 验真得出，不经客户端） */
-export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket>> {
+export async function requestGlbTicket(file: File, partId?: string): Promise<StepResult<GlbTicket>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
   const token = pb().authStore.token;
   if (!token) return fail("请先登录后再上传");
@@ -68,7 +68,7 @@ export async function requestGlbTicket(file: File): Promise<StepResult<GlbTicket
     res = await fetch("/api/mod-parts/upload-ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ fileName: file.name, size: file.size }),
+      body: JSON.stringify({ fileName: file.name, size: file.size, partId }),
     });
   } catch {
     return fail("签发服务连不上，稍后再试");
@@ -117,11 +117,13 @@ export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepRe
 }
 
 export interface ModPartDraftInput {
+  /** 同一次投稿的记录 ID，用于丢失响应后的幂等恢复。 */
+  id: string;
   title: string;
   intro?: string;
   category?: string;
   license: "online" | "display" | "original";
-  glbKey: string;
+  shopIds?: string[];
   /** 适配机体自填文本（11-16 王睿令：设计师自行填写，替代旧机体库 picker） */
   fitText?: string;
   displayBody?: ModDisplayBody | "";
@@ -130,29 +132,29 @@ export interface ModPartDraftInput {
 }
 
 /** ③ 建改件行（draft）。返回行 id 供后续效果图上传与「我的投稿」编辑 */
-export async function createModPartDraft(input: ModPartDraftInput): Promise<StepResult<{ id: string }>> {
+export async function createModPartDraft(input: ModPartDraftInput): Promise<StepResult<{ id: string; rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
-  if (!pb().authStore.isValid || !pb().authStore.record) return fail("请先登录后再上传");
+  const owner = pb().authStore.record?.id;
+  if (!pb().authStore.isValid || !owner) return fail("请先登录后再发布");
   try {
     const row = await pb().collection("mod_parts").create({
+      id: input.id,
       title: input.title,
       intro: input.intro ?? "",
       category: input.category ?? "",
       license: input.license,
-      glbKey: input.glbKey,
+      shopIds: input.shopIds ?? [],
       status: "draft",
       displayBody: input.displayBody ?? "",
       fitText: input.fitText ?? "",
       ...(input.coverFocus ? { coverFocus: input.coverFocus } : {}),
     });
-    return { ok: true, data: { id: row.id } };
+    return { ok: true, data: { id: row.id, rev: Number(row.rev ?? 0) } };
   } catch (e) {
-    // 创建响应丢失时，服务端可能已经绑定了该上传键。只恢复本人同一文件的草稿。
-    const owner = pb().authStore.record?.id;
-    if (owner) {
-      const filter = pb().filter("authorId = {:owner} && glbKey = {:key} && status = 'draft'", { owner, key: input.glbKey });
-      const saved = await pb().collection("mod_parts").getFirstListItem(filter, { fields: "id" }).catch(() => null);
-      if (saved) return { ok: true, data: { id: saved.id } };
+    // 响应丢失或重试撞同一 ID 时只恢复本人的这条记录。
+    const saved = await getMyModPart(input.id).catch(() => null);
+    if (saved?.data?.authorId === owner && saved.data.status === "draft") {
+      return { ok: true, data: { id: saved.data.id, rev: saved.data.rev ?? 0 } };
     }
     return fail(pbErrorText(e, "建草稿失败（后端没给出原因），请稍后再试"));
   }
@@ -215,12 +217,15 @@ export async function listMyModParts(): Promise<ModPart[]> {
 }
 
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
-export async function setModPartStatus(partId: string, status: "draft" | "published"): Promise<StepResult> {
+export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
-    await pb().collection("mod_parts").update(partId, { status });
+    await pb().collection("mod_parts").update(partId, { status, rev: expectedRev }, { requestKey: rk() });
     return { ok: true };
   } catch (e) {
+    if (expectedRev !== undefined && (await getMyModPart(partId).catch(() => null))?.data?.status === status) {
+      return { ok: true };
+    }
     return fail(pbErrorText(e, "状态没改成，请稍后再试"));
   }
 }
@@ -233,12 +238,16 @@ export async function setModPartStatus(partId: string, status: "draft" | "publis
 /** 本人单件详情（编辑表单入口）。非本人/不存在 → 404 文案；游客 → 登录提示。 */
 export async function getMyModPart(partId: string): Promise<StepResult<ModPart>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，读不到投稿详情");
-  if (!pb().authStore.isValid) return fail("请先登录后再查看投稿详情");
+  const owner = pb().authStore.record?.id;
+  if (!pb().authStore.isValid || !owner) return fail("请先登录后再查看投稿详情");
   try {
     const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
     const p = parseRow(modPartRowSchema, raw);
     if (!p) return fail("这条投稿数据不完整，进不了编辑");
-    return { ok: true, data: { ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") } };
+    if (p.authorId !== owner) return fail("只能编辑自己的改件");
+    const links = await listRows("mod_part_kits", `partId=${q(partId)}`);
+    const kitIds = links.flatMap((link) => typeof link.kitId === "string" && link.kitId ? [link.kitId] : []);
+    return { ok: true, data: { ...p, kitIds, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
   } catch (e) {
     return fail(pbErrorText(e, "读不到这条投稿（可能已被删除）"));
   }
@@ -248,11 +257,25 @@ export interface ModPartEditInput {
   title?: string;
   intro?: string;
   category?: string;
+  shopIds?: string[];
   license?: ModPart["license"];
   fitText?: string;
   displayBody?: ModDisplayBody | "";
   /** 首图取景焦点；null=清回居中（json 列清空语义） */
   coverFocus?: [number, number] | null;
+}
+
+/** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
+export async function attachModPartModel(partId: string, key: string, rev: number): Promise<StepResult<{ rev: number }>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
+  try {
+    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev }, { requestKey: rk() });
+    return { ok: true, data: { rev: Number(row.rev ?? 0) } };
+  } catch (error) {
+    const saved = await getMyModPart(partId).catch(() => null);
+    if (saved?.data?.glbKey === key) return { ok: true, data: { rev: saved.data.rev ?? 0 } };
+    return fail(pbErrorText(error, "文件已上传，绑定作品失败，可在原作品重试"));
+  }
 }
 
 /** 按字段更新（不碰 glbKey/效果图/状态）。expectedRev = 进入编辑时读到的 rev。 */
@@ -274,11 +297,12 @@ export async function updateModPartFields(
  *  复用 core.applyPhotoEdit 的 REPLACE 语义三路径；kept 拉取失败整体放弃 = 旧图不丢。 */
 export async function updateModPartPhotos(
   partId: string,
-  edit: { keep: string[]; remove: string[]; add: File[] }
+  edit: { keep: string[]; remove: string[]; add: File[] },
+  expectedRev: number
 ): Promise<StepResult<{ photos: ModelPhoto[]; rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，效果图改动没生效");
   if (!edit.add.length && !edit.remove.length) return fail("没有要改的效果图");
-  const row = await applyPhotoEdit("mod_parts", partId, edit, "effectPhotos");
-  if (!row) return fail("效果图改动没生效（保留图拉取失败或超 6 张/单张 5MB），草稿与旧图仍在，可重试");
+  const row = await applyPhotoEdit("mod_parts", partId, edit, "effectPhotos", undefined, expectedRev);
+  if (!row) return fail("作品图片没有保存。请检查网络与图片大小，或确认作品是否已在别处更新。");
   return { ok: true, data: { photos: derivePhotoList(row, "effectPhotos"), rev: Number(row.rev ?? 0) } };
 }

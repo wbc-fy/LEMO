@@ -197,6 +197,7 @@ export const modPartRowSchema = z.object({
   intro: textOpt,
   category: textOpt,
   glbKey: textOpt,
+  shopIds: z.array(z.string()).optional().catch(undefined),
   processedKey: textOpt,
   // 两个枚举都带 .catch 兜到**最保守的那一档**，与 postSchema:365 的 `.catch("published")`
   // 同款理由：将来加枚举值忘了同步这里，不带 catch 的后果是 parseRow 返回 null →
@@ -265,6 +266,7 @@ export const buildModelCmsSchema = z.object({
 export const uploadTicketSchema = z.object({
   fileName: z.string().min(1).max(200),
   size: z.number().int().positive(),
+  partId: z.string().regex(/^[a-z0-9]{15}$/).optional(),
 });
 
 /** shops 集合行 → DesignerShop */

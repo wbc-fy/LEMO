@@ -8,6 +8,7 @@ import { startPocketBase } from "./instance.mjs";
 const comments = "comments";
 const parts = "mod_parts";
 const notifications = "notifications";
+const photoBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS5sAAAAASUVORK5CYII=", "base64");
 const relationCounts = [
   { collection: "mod_part_likes", count: "likeCount" },
   { collection: "mod_part_favorites", count: "favoriteCount" },
@@ -58,9 +59,13 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
 
   let sequence = 0;
   function newPart(values = {}) {
-    return author.create(parts, {
+    const data = {
       authorId: idOf(author), title: "集成测试改件", license: "online", status: "published", ...values,
-    });
+    };
+    const form = new FormData();
+    for (const [field, value] of Object.entries(data)) form.set(field, String(value));
+    form.set("effectPhotos", new Blob([photoBytes], { type: "image/png" }), "sample.png");
+    return author.create(parts, form);
   }
   function newPost(values = {}) {
     return author.create("posts", {
@@ -80,6 +85,63 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   const scope = (field, id) => `${field} = "${id}"`;
   const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
   const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
+
+  await t.test("纯图文改件存图后上架，只关联作者本人的店铺", async () => {
+    const mine = await superuser.create("shops", { ownerId: idOf(alice), platform: "other", url: "https://example.invalid/my-shop" });
+    const other = await superuser.create("shops", { ownerId: idOf(bob), platform: "other", url: "https://example.invalid/other-shop" });
+    const data = { title: "图文改件", license: "online", status: "draft" };
+    rejected(await alice.tryCreate(parts, { ...data, status: "published" }), 400);
+    rejected(await alice.tryCreate(parts, { ...data, status: "published", glbKey: `mod-parts/${idOf(alice)}/unreserved.glb` }), 400);
+    rejected(await alice.tryCreate(parts, { ...data, shopIds: [other.id] }), 400);
+    const draft = await alice.create(parts, { ...data, shopIds: [mine.id] });
+    rejected(await alice.tryUpdate(parts, draft.id, { glbKey: `mod-parts/${idOf(alice)}/unreserved.glb` }), 400);
+    rejected(await guest.tryGet(parts, draft.id), 404);
+    rejected(await alice.tryUpdate(parts, draft.id, { status: "published" }), 400);
+    rejected(await alice.tryUpdate(parts, draft.id, { shopIds: [other.id] }), 400);
+    const image = new FormData();
+    image.set("rev", String(draft.rev));
+    image.set("effectPhotos", new Blob([photoBytes], { type: "image/png" }), "sample.png");
+    const savedImage = await alice.update(parts, draft.id, image);
+    const stalePhotoEdit = new FormData();
+    stalePhotoEdit.set("rev", String(draft.rev));
+    stalePhotoEdit.set("effectPhotos", new Blob([photoBytes], { type: "image/png" }), "stale.png");
+    rejected(await alice.tryUpdate(parts, draft.id, stalePhotoEdit), 400);
+    assert.deepEqual((await alice.get(parts, draft.id)).effectPhotos, savedImage.effectPhotos);
+    const published = await alice.update(parts, draft.id, { status: "published" });
+    assert.equal(published.glbKey, "");
+    const visible = await guest.get(parts, draft.id);
+    assert.equal(visible.effectPhotos.length, 1);
+    assert.deepEqual(visible.shopIds, [mine.id]);
+    rejected(await alice.tryUpdate(parts, draft.id, { effectPhotos: null }), 400);
+    await superuser.update("shops", mine.id, { ownerId: idOf(bob) });
+    const afterTransfer = await alice.update(parts, draft.id, { title: "店铺转让后可继续编辑" });
+    assert.deepEqual(afterTransfer.shopIds, []);
+    assert.ok(afterTransfer.rev > published.rev + 1);
+  });
+
+  await t.test("补传票据保留原作品 ID，并在投稿已满时绑定到指定作品", async () => {
+    const data = { title: "待补文件", license: "online", status: "draft" };
+    const target = await bob.create(parts, data);
+    const other = await bob.create(parts, data);
+    for (let index = 2; index < 19; index++) await bob.create(parts, data);
+    const finalSlot = await Promise.all(Array.from({ length: 12 }, () => bob.tryCreate(parts, data)));
+    assert.equal(finalSlot.filter(({ status }) => status === 200).length, 1);
+    assert.ok(finalSlot.every(({ status }) => status === 200 || status === 400));
+    const reservation = { ownerId: idOf(bob), bytes: 1024, ext: "glb" };
+    rejected(await bob.tryCreate("upload_reservations", reservation), 400);
+    rejected(await alice.tryCreate("upload_reservations", {
+      ...reservation, ownerId: idOf(alice), targetPartId: target.id,
+    }), 400);
+    const ticket = await bob.create("upload_reservations", { ...reservation, targetPartId: target.id });
+    const key = "mod-parts/" + idOf(bob) + "/ticket-" + ticket.id + ".glb";
+    rejected(await bob.tryUpdate(parts, other.id, { glbKey: key }), 400);
+    const updated = await bob.update(parts, target.id, { glbKey: key, rev: target.rev });
+    assert.equal(updated.id, target.id);
+    assert.equal(updated.status, "draft");
+    assert.equal(updated.glbKey, key);
+    const jobs = await superuser.list("upload_jobs", scope("partId", target.id));
+    assert.deepEqual(jobs.map((row) => row.inputKey), [key]);
+  });
 
   await t.test("作者可编辑作品内容，计数和归属由服务端持有", async () => {
     const part = await newPart({

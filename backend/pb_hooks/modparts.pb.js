@@ -18,7 +18,7 @@
  *   但 glbKey 本身是个可直写的 text 列——不校验的话，登录用户可把键写成别人的前缀，
  *   借后续"给键签发限时可读 URL"那条通道读走他人的原始文件（私有桶的隔离就只剩键名
  *   不可猜，而键名会出现在日志、Referer 与浏览器历史里）。
- *   - 判定用**前缀**不用白名单：键由服务端随机 id 生成，无法预枚举；
+ *   - 新源文件必须使用本人票据键，事务触发器验票并入队；历史源文件原值可沿用。
  *   - 空值放行（草稿可以先不带文件）；
  *   - 非超管改别人的键 → **400 拒绝**而非静默清空：这是调用方写错（或心怀不轨），
  *     静默清空会让用户看到"我传的文件怎么没了"，把服务端判定伪装成 UI 故障。
@@ -53,24 +53,26 @@ onRecordCreateRequest(
     if (e.auth && !e.auth.isSuperuser()) {
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
-      if (key && (!key.startsWith(own) || !/^[\w-]+\.(glb|stl)$/i.test(key.slice(own.length)))) {
-        throw new BadRequestError("文件键不属于你的上传目录");
+      if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
+        throw new BadRequestError("请使用本人作品的上传票据");
       }
       // 配额闸二（M1-h，2026-11-11 王睿拍板；与 src/lib/config.ts modQuota 两处同步）：
       // 闸一在签发路由拦"索取票据"，这里拦"绕路由直接建行"——少任何一道，
       // 登录用户都能把桶当免费网盘（费用面无上限，CHANGELOG 11-07 未修项①收口）。
-      // 件数含草稿（草稿也占桶字节）；容量按 succeeded 任务 originalBytes 保守合计。
+      // 件数含草稿；请求层先给具体提示，迁移的 INSERT 触发器再原子检查。
       const mine = e.app.findRecordsByFilter("mod_parts", "authorId = {:u}", "", 21, 0, { u: e.auth.id });
       if (mine.length >= 20) {
         throw new BadRequestError("已达每人 20 件投稿上限，先删旧件再传新件");
       }
-      const jobs = e.app.findRecordsByFilter("upload_jobs", "ownerId = {:u} && status = 'succeeded'", "", 500, 0, { u: e.auth.id });
-      let bytes = 0;
-      for (let i = 0; i < jobs.length; i++) {
-        if (jobs[i]) bytes += jobs[i].getInt("originalBytes");
-      }
-      if (bytes >= 671088640) {
-        throw new BadRequestError("已达每人 640MB 容量上限，先删旧件再传新件");
+      if (key) {
+        const jobs = e.app.findRecordsByFilter("upload_jobs", "ownerId = {:u} && status = 'succeeded'", "", 500, 0, { u: e.auth.id });
+        let bytes = 0;
+        for (let i = 0; i < jobs.length; i++) {
+          if (jobs[i]) bytes += jobs[i].getInt("originalBytes");
+        }
+        if (bytes >= 671088640) {
+          throw new BadRequestError("已达每人 640MB 容量上限，先删旧件再传新件");
+        }
       }
       if (e.record.getString("processedKey")) e.record.set("processedKey", "");
       if (e.record.getInt("pieceCount")) e.record.set("pieceCount", 0);
@@ -88,11 +90,11 @@ onRecordUpdateRequest(
     if (e.auth && !e.auth.isSuperuser()) {
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
-      if (key && (!key.startsWith(own) || !/^[\w-]+\.(glb|stl)$/i.test(key.slice(own.length)))) {
-        throw new BadRequestError("文件键不属于你的上传目录");
-      }
       const original = e.record.original();
       const sameSource = original.getString("glbKey") === key;
+      if (key && !sameSource && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
+        throw new BadRequestError("请使用本人作品的上传票据");
+      }
       const processed = sameSource ? original.getString("processedKey") : "";
       const pieces = sameSource ? original.getInt("pieceCount") : 0;
       if (e.record.getString("processedKey") !== processed) e.record.set("processedKey", processed);
