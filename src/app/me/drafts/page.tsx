@@ -71,7 +71,7 @@ export default function DraftsPage() {
   const authorId = ready && isLoggedIn ? sessionUserId() : null;
   return (
     <>
-      <TopBar title="草稿箱" showBack backHref="/me" />
+      <TopBar title="草稿箱" showBack backHref="/me" className="lm-draft-box__topbar" />
       {ready ? <DraftBox key={authorId ?? "local"} authorId={authorId} /> : (
         <div className="lm-page lm-draft-box"><SkeletonRows count={2} /></div>
       )}
@@ -270,7 +270,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
           </ul>
         </section>
       ) : null}
-      <Sheet title="删除草稿" open={Boolean(removal)} onClose={() => {
+      <Sheet title="删除草稿" className="lm-draft-box__sheet" open={Boolean(removal)} onClose={() => {
         if (!busyRef.current) setRemoval(null);
       }} returnFocus={() => {
         if (removeTrigger.current?.isConnected) removeTrigger.current.focus({ preventScroll: true });
