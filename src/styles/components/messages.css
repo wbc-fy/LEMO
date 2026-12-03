@@ -34,14 +34,24 @@
   box-sizing: border-box;
 }
 
-/* ---------- 会话列表卡 ---------- */
+/* ---------- 私信列表 ---------- */
+
+.lm-msg-inbox { display: grid; gap: var(--lemo-space-2); }
+.lm-msg-inbox__list { margin: 0; padding: 0; list-style: none; }
+.lm-msg-inbox__list > li + li { border-top: 1px solid var(--lemo-border); }
+.lm-msg-inbox__notice { display: flex; align-items: center; justify-content: space-between; gap: var(--lemo-space-2); }
+.lm-msg-inbox__notice p { margin: 0; }
+.lm-msg-inbox__notice .lm-btn, .lm-msg-inbox__more { min-height: var(--lemo-touch-min); }
+.lm-msg-inbox__more { justify-self: center; }
+.lm-msg-conv__main strong { font-size: var(--lemo-fs-body); }
+.lm-msg-conv__right time { white-space: nowrap; }
 
 /* 整卡是 Link（lm-list-item 语义的自定义排布）：头像 48 + 主列 + 右列时间与未读 */
 .lm-msg-conv {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px var(--lemo-space-1);
   text-decoration: none;
   color: inherit;
 }

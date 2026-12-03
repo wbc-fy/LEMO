@@ -25,13 +25,13 @@
  *
  * 防循环规则②：本文件只 import core + 六叶子。
  */
+import PocketBase from "pocketbase";
 import { pb, persistedToken, sessionUserId } from "../pocketbase";
 import { apiConfig } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
 import type {
   BlockEntry,
   ConversationCard,
-  ConversationsPage,
   MessagesPage,
   PrivateMessageRow,
   User,
@@ -39,82 +39,26 @@ import type {
 import { isUniqueConflict, listRows, mapUserRow, q, remoteBoot, rk } from "./core";
 import type { Row } from "./core";
 
-/* ---------- 会话列表（v1 客户端聚合；契约按服务端聚合形状预铺=(b) 演进位） ---------- */
+/* ---------- 会话列表 ---------- */
 
-/**
- * 我的会话列表（MessagesLoader 消费）。聚合算法：
- *   getList(page,200) `-created` 流（filter=我可见的行：发送侧未隐藏 || 接收侧
- *   未隐藏）→ Map<peerId> 聚合——流是新到旧，**对端首现行即 lastMessage 终值**，
- *   后续同对端行只累加 unread；聚合完按 lastTime desc 本地重排。
- * ⚠️ unread 是「已拉流内计数」（R2 缓解）：续页窗口位移可能微量重复累加，
- *   红点精确数以 getUnreadCount 为权威道；卡片徽标是近似值。
- * 离线/未登录/查询失败 → 空 items（remote 标记区分「诚实空态」与「未接通」）。
- */
-export async function getConversations(opts?: { page?: number }): Promise<ConversationsPage> {
-  const page = Math.max(1, opts?.page ?? 1);
-  if (!(await remoteBoot())) return { items: [], page, hasMore: false, remote: false };
-  const me = sessionUserId();
-  if (!me) return { items: [], page, hasMore: false, remote: false };
-  try {
-    const filter =
-      `(senderId=${q(me)} && deletedForSender=false) || (recipientId=${q(me)} && deletedForRecipient=false)`;
-    const res = await pb()
-      .collection("private_messages")
-      .getList<Row>(page, 200, { filter, sort: "-created", requestKey: rk() });
-    const rows = parseRows(privateMessageRowSchema, res.items);
-    const cards = new Map<string, ConversationCard>();
-    for (const r of rows) {
-      const peerId = r.senderId === me ? r.recipientId : r.senderId;
-      if (!peerId) continue;
-      const unreadForMe = r.recipientId === me && !r.read ? 1 : 0;
-      const existing = cards.get(peerId);
-      if (!existing) {
-        cards.set(peerId, {
-          peerId,
-          peer: null,
-          lastMessage: r.text,
-          lastTime: r.created,
-          lastMessageId: r.id,
-          unread: unreadForMe,
-        });
-      } else {
-        existing.unread += unreadForMe; // 更早行只累加未读，不覆盖 last（流序保证）
-      }
-    }
-    const items = [...cards.values()];
-    // 对端资料 in-filter 批查（getFollowUsers/overlayAuthors 先例）；失败静默 peer=null
-    if (items.length) {
-      try {
-        const ids = items.map((c) => c.peerId);
-        const userRows = await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`);
-        const byId = new Map(userRows.map((u) => [String(u.id), mapUserRow(u)]));
-        for (const c of items) c.peer = byId.get(c.peerId) ?? null;
-      } catch { /* peer=null → UI 回落 peerId 展示 */ }
-    }
-    // Map 插入序=对端最近消息序（流 -created），排序仅保险（ISO 字符串比较）
-    items.sort((a, b) => (a.lastTime < b.lastTime ? 1 : -1));
-    return { items, page, hasMore: page < res.totalPages, remote: true };
-  } catch {
-    return { items: [], page, hasMore: false, remote: true }; // 查询失败=诚实空态（零 mock）
-  }
+export interface ConversationCursor {
+  time: string;
+  id: string;
 }
 
-/**
- * 续页合并纯函数（MessagesLoader「加载更多」用，ForumFeedLoader id 去重同款位置）：
- * prev=已聚合卡片（含更早页），next=新页聚合卡片——同 peerId 只累加 unread
- * （last 终值在更早页已定），新 peerId 追加；合并后 lastTime desc 重排。
- */
-export function mergeConversationPages(
-  prev: ConversationCard[],
-  next: ConversationCard[]
-): ConversationCard[] {
-  const byPeer = new Map(prev.map((c) => [c.peerId, { ...c }]));
-  for (const n of next) {
-    const existing = byPeer.get(n.peerId);
-    if (!existing) byPeer.set(n.peerId, { ...n });
-    else existing.unread += n.unread;
-  }
-  return [...byPeer.values()].sort((a, b) => (a.lastTime < b.lastTime ? 1 : -1));
+export async function getConversations(ownerId: string, before?: ConversationCursor) {
+  if (!(await remoteBoot()) || sessionUserId() !== ownerId) throw new Error("暂时无法读取私信");
+  const client = pb();
+  const { items, hasMore } = await client.send<{
+    items: (Omit<ConversationCard, "peer"> & { peer: Row | null })[];
+    hasMore: boolean;
+  }>("/api/lemo/messages/conversations", {
+    query: before,
+    headers: { Authorization: client.authStore.token },
+    requestKey: rk(),
+  });
+  if (sessionUserId() !== ownerId) throw new Error("登录状态已变化");
+  return { items: items.map((row) => ({ ...row, peer: row.peer ? mapUserRow(row.peer) : null })), hasMore };
 }
 
 /* ---------- 单会话消息流 ---------- */
@@ -394,35 +338,38 @@ export async function subscribeMessages(
   }
 }
 
-/** 收件箱事件（红点/会话列表共用原始语义，重拉策略由消费方自定——Badge 防抖重拉
- *  getUnreadCount 权威道、Loader 防抖重拉第一页合并，R4/R9 缓解均落消费侧） */
-export type InboxEvent = { action: "create" | "update" | "delete"; message: PrivateMessageRow };
-
-/**
- * 订阅「我是接收方」的全部私信变更（MessagesBadge/MessagesLoader 消费）。
- * filter=recipientId 单不可变字段（最宽最稳）；read 置位/hide 置位/新消息
- * 全部触发——消费方收到任何事件后防抖重拉各自的精确数据源。
- */
-export async function subscribeInbox(onEvent: (evt: InboxEvent) => void): Promise<() => void> {
-  const noop = () => {};
-  if (!(await remoteBoot())) return noop;
-  const me = sessionUserId();
-  if (!me) return noop;
+/** 订阅不可变当事人字段。连接恢复时重拉服务端快照。 */
+export async function subscribeInbox(
+  onChange: () => void,
+  { includeSent = false, ownerId = sessionUserId() }: { includeSent?: boolean; ownerId?: string | null } = {},
+): Promise<(() => void) | null> {
+  if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return null;
+  const main = pb();
+  // 隔离订阅生命周期。首次订阅失败时，清除该连接已登记的监听器。
+  const client = new PocketBase(main.baseUrl, main.authStore);
+  const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
+  const filter = includeSent
+    ? `(recipientId=${q(ownerId)} || senderId=${q(ownerId)})`
+    : `recipientId=${q(ownerId)}`;
+  const realtime = client.realtime;
+  const unsubscribe = () => {
+    // PocketBase 0.28 的公开退订在重连期间只移除监听器，不取消重连定时器。
+    // 此客户端只有这一处订阅，可以直接关闭连接并清空监听器。
+    (realtime as unknown as { disconnect(): void }).disconnect();
+    void realtime.unsubscribe().catch(() => {});
+  };
   try {
-    return await pb()
-      .collection("private_messages")
-      .subscribe(
-        "*",
-        (e) => {
-          if (e.action !== "create" && e.action !== "update" && e.action !== "delete") return;
-          const row = parseRow(privateMessageRowSchema, e.record as unknown as Row);
-          if (!row || row.recipientId !== me) return; // 窄判断双保险
-          onEvent({ action: e.action, message: row });
-        },
-        { filter: `recipientId=${q(me)}`, requestKey: rk() }
-      );
+    await client.collection("private_messages").subscribe("*", refresh, { filter, requestKey: rk() });
+    await client.realtime.subscribe("PB_CONNECT", refresh);
+    if (sessionUserId() !== ownerId) {
+      unsubscribe();
+      return null;
+    }
+    refresh(); // 覆盖首次读取与订阅就绪之间的窗口
+    return unsubscribe;
   } catch {
-    return noop;
+    unsubscribe();
+    return null;
   }
 }
 

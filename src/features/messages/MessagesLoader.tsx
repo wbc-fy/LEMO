@@ -1,133 +1,172 @@
 "use client";
 
-/**
- * 会话列表加载器（批次12）—— /messages 页客户端取数与 realtime
- * （NotificationsLoader 全套先例：uid 字符串依赖 + active 旗标 + unsub .then 竞态守卫）。
- *
- * 零 mock 教义（messages.ts 首例）：非远程/未登录 → LoginPrompt/诚实空态，
- * 绝不显示假会话——mock 对话会伪造"有人给我发过私信"的隐私错觉。
- *
- * realtime 策略（规格 §3 宽订阅窄判断）：subscribeInbox filter=recipientId 单
- * 不可变字段 → 任何事件防抖 600ms 重拉第一页**整体替换**（页码复位——聚合页
- * 200 行/页，真实会话量级几乎恒一页；续页状态被新事件冲掉是刻意行为，
- * 「加载更多」可再拉）。read 置位/hide 置位事件同样触发重拉 = 吸收
- * markMessagesRead 批量 save 的广播风暴（R9），列表未读徽标恒与服务端一致。
- */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorBox, EmptyState, SkeletonRows } from "@/components/ui/States";
 import Button from "@/components/ui/Button";
 import { IconMail } from "@/components/ui/Icons";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
-import { getConversations, mergeConversationPages, subscribeInbox } from "@/lib/api";
+import { getConversations, subscribeInbox, type ConversationCursor } from "@/lib/api/messages";
+import { pb, sessionUserId } from "@/lib/pocketbase";
 import type { ConversationCard } from "@/lib/types";
 import ConversationList from "./ConversationList";
 
+function subscribeSession(notify: () => void) {
+  return pb().authStore.onChange(notify);
+}
+
 export default function MessagesLoader() {
-  const { user, loggedOut, ready, isRemote } = useAuth();
-  const uid = user?.id ?? null;
+  const { ready, isRemote, refresh } = useAuth();
+  const ownerId = useSyncExternalStore(subscribeSession, sessionUserId, () => null);
+  if (!ready) return <SkeletonRows count={4} />;
+  if (!ownerId && !isRemote) {
+    return <ErrorBox desc="暂时无法连接私信服务，请重试。" onRetry={() => void refresh()} />;
+  }
+  if (!ownerId) return <LoginPrompt title="登录后查看私信" />;
+  return <Inbox key={ownerId} ownerId={ownerId} />;
+}
+
+function Inbox({ ownerId }: { ownerId: string }) {
   const [items, setItems] = useState<ConversationCard[] | null>(null);
-  const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"refresh" | "more" | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [reloadTick, setReloadTick] = useState(0);
+  const [sessionLost, setSessionLost] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const pages = useRef(1);
+  const cursor = useRef<ConversationCursor | undefined>(undefined);
+  const generation = useRef(0);
+  const loading = useRef(false);
+  const refreshing = useRef(true);
+  const ensureSubscription = useRef<(() => void) | undefined>(undefined);
+  const refresh = useCallback(() => {
+    generation.current += 1;
+    refreshing.current = true;
+    setRefreshTick((tick) => tick + 1);
+  }, []);
 
-  /* 首拉：身份就绪/变化/手动重试触发；登出即清空（不留上个账号的会话残影） */
   useEffect(() => {
-    if (!uid) {
-      setItems(null);
-      return;
-    }
-    let alive = true;
-    setError("");
-    setItems(null);
-    setPage(1);
-    getConversations({ page: 1 })
-      .then((res) => {
-        if (!alive) return;
-        setItems(res.items);
-        setHasMore(res.hasMore);
-      })
-      .catch(() => {
-        // getConversations 内部已 catch 返回空 items，此处仅双保险
-        if (alive) setError("会话列表加载失败");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [uid, reloadTick]);
-
-  /* realtime：收件箱任何事件（新消息/read 置位/hide）→ 防抖重拉第一页替换 */
-  useEffect(() => {
-    if (!uid || !isRemote) return;
     let active = true;
-    let unsub: (() => void) | undefined;
+    const marker = generation.current;
+    const count = pages.current;
+    async function pull() {
+      try {
+        let next = await getConversations(ownerId);
+        const byPeer = new Map(next.items.map((item) => [item.peerId, item]));
+        for (let page = 1; page < count && next.hasMore; page += 1) {
+          if (!active || generation.current !== marker) return;
+          const last = next.items.at(-1);
+          if (!last) break;
+          next = await getConversations(ownerId, { time: last.lastTime, id: last.lastMessageId });
+          for (const item of next.items) if (!byPeer.has(item.peerId)) byPeer.set(item.peerId, item);
+        }
+        if (active && generation.current === marker) {
+          const tail = next.items.at(-1);
+          cursor.current = tail ? { time: tail.lastTime, id: tail.lastMessageId } : undefined;
+          setItems([...byPeer.values()]);
+          setHasMore(next.hasMore);
+          setError(null);
+          ensureSubscription.current?.();
+        }
+      } catch (reason) {
+        if (active && generation.current === marker) {
+          if (sessionUserId() !== ownerId || (reason as { status?: number } | null)?.status === 401) {
+            setItems(null);
+            setSessionLost(true);
+          } else setError("refresh");
+        }
+      } finally {
+        if (active && generation.current === marker) refreshing.current = false;
+      }
+    }
+    void pull();
+    return () => { active = false; };
+  }, [ownerId, refreshTick]);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    let connecting = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleReload = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        getConversations({ page: 1 })
-          .then((res) => {
-            if (!active) return;
-            setItems(res.items);
-            setPage(1);
-            setHasMore(res.hasMore);
-          })
-          .catch(() => {}); // 重拉失败保留现有列表（比清空诚实）
-      }, 600);
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(refresh, 350);
     };
-    subscribeInbox(scheduleReload).then((fn) => {
-      if (active) unsub = fn;
-      else fn();
-    });
+    const resume = () => { schedule(); connect(); };
+    const onVisibility = () => { if (document.visibilityState === "visible") resume(); };
+    const connect = () => {
+      if (connecting || unsubscribe) return;
+      connecting = true;
+      void subscribeInbox(schedule, { includeSent: true, ownerId }).then((stop) => {
+        connecting = false;
+        if (active) unsubscribe = stop ?? undefined;
+        else stop?.();
+      });
+    };
+    ensureSubscription.current = connect;
+    connect();
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       active = false;
-      if (timer) clearTimeout(timer);
-      if (unsub) unsub();
+      clearTimeout(timer);
+      unsubscribe?.();
+      ensureSubscription.current = undefined;
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [uid, isRemote]);
+  }, [ownerId, refresh]);
 
-  /* 续页：mergeConversationPages 纯函数（同 peerId 只累加 unread，last 终值在
-   * 更早页已定）；流序变化由 realtime 重拉兜底 */
-  const loadMore = useCallback(async () => {
+  async function loadMore() {
+    const before = cursor.current;
+    if (!before || loading.current || refreshing.current) return;
+    loading.current = true;
     setLoadingMore(true);
+    const marker = generation.current;
     try {
-      const next = await getConversations({ page: page + 1 });
-      setItems((prev) => mergeConversationPages(prev ?? [], next.items));
-      setPage(next.page);
-      setHasMore(next.hasMore);
+      const result = await getConversations(ownerId, before);
+      if (generation.current !== marker) return;
+      const tail = result.items.at(-1);
+      cursor.current = tail ? { time: tail.lastTime, id: tail.lastMessageId } : undefined;
+      pages.current += 1;
+      setItems((previous) => {
+        const known = new Set(previous?.map((item) => item.peerId));
+        return [...(previous ?? []), ...result.items.filter((item) => !known.has(item.peerId))];
+      });
+      setHasMore(result.hasMore);
+      setError(null);
+    } catch (reason) {
+      if (generation.current === marker) {
+        if (sessionUserId() !== ownerId || (reason as { status?: number } | null)?.status === 401) {
+          setItems(null);
+          setSessionLost(true);
+        } else setError("more");
+      }
     } finally {
+      loading.current = false;
       setLoadingMore(false);
     }
-  }, [page]);
-
-  if (loggedOut) return <LoginPrompt title="登录后查看私信" />;
-  if (!ready || !items) {
-    return error ? (
-      <ErrorBox desc={error} onRetry={() => setReloadTick((t) => t + 1)} />
-    ) : (
-      <SkeletonRows count={4} />
-    );
   }
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        icon={<IconMail size={40} strokeWidth={1.5} />}
-        text={
-          isRemote
-            ? "还没有私信"
-            : "服务器暂不可达"
-        }
-      />
-    );
+
+  if (sessionLost) return <LoginPrompt title="登录状态已失效，请重新登录后查看私信" />;
+  if (!items?.length) {
+    if (error) return <ErrorBox desc="私信暂时无法加载，请重试。" onRetry={refresh} />;
+    if (!items) return <SkeletonRows count={4} />;
+    return <EmptyState icon={<IconMail size={40} strokeWidth={1.5} />} text="还没有私信" />;
   }
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
+    <div className="lm-msg-inbox">
+      {error === "refresh" ? (
+        <div className="lm-msg-inbox__notice">
+          <p className="lm-meta" role="status">暂时无法同步，当前显示最近加载的会话。</p>
+          <Button type="button" variant="soft" onClick={refresh}>重试</Button>
+        </div>
+      ) : null}
       <ConversationList items={items} />
-      {hasMore ? (
-        <Button variant="secondary" block loading={loadingMore} onClick={() => void loadMore()}>
-          加载更多会话
+      {error === "more" ? <p className="lm-meta" role="status">更多会话加载失败，请重试。</p> : null}
+      {hasMore && error !== "refresh" ? (
+        <Button type="button" variant="soft" className="lm-msg-inbox__more" loading={loadingMore} onClick={() => void loadMore()}>
+          {error === "more" ? "重试加载更多" : "加载更多会话"}
         </Button>
       ) : null}
     </div>

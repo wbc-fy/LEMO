@@ -13,30 +13,40 @@
  * 未登录 / 非远程后端 → 素信封无徽标（诚实展示，页内自有 LoginPrompt 引导）。
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import { getNewNotifCount, getUnreadCount, subscribeInbox, subscribeNotifications } from "@/lib/api";
+import { pb, sessionUserId } from "@/lib/pocketbase";
 import { featureFlags } from "@/lib/config";
 
+function subscribeSession(notify: () => void) {
+  return pb().authStore.onChange(notify);
+}
+
 export default function MessagesBadge() {
-  const { user, isLoggedIn, isRemote } = useAuth();
-  const uid = user?.id ?? null;
-  const [count, setCount] = useState(0);
+  const { isRemote } = useAuth();
+  const uid = useSyncExternalStore(subscribeSession, sessionUserId, () => null);
+  const [badge, setBadge] = useState<{ ownerId: string; count: number } | null>(null);
+  const count = badge?.ownerId === uid ? badge.count : 0;
 
   useEffect(() => {
-    if (!uid || !isLoggedIn || !isRemote) {
-      setCount(0);
+    if (!uid || !isRemote) {
+      setBadge(null);
       return;
     }
     let active = true;
     let unsubInbox: (() => void) | undefined;
     let unsubNotif: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    /* 两路取数合成一个计数：任一失败按 0 计，不把整枚徽标打成错误的红点 */
+    let request = 0;
+    /* 只提交最新一次读取，避免重连后迟到的响应覆盖当前未读。 */
     const pull = () => {
+      const version = ++request;
       Promise.all([getUnreadCount(), getNewNotifCount()]).then(([inbox, notif]) => {
-        if (active) setCount(Math.max(0, inbox) + Math.max(0, notif));
+        if (active && version === request && sessionUserId() === uid) {
+          setBadge({ ownerId: uid, count: Math.max(0, inbox) + Math.max(0, notif) });
+        }
       });
     };
     pull(); // 挂载基线
@@ -44,21 +54,34 @@ export default function MessagesBadge() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(pull, 600);
     };
-    subscribeInbox(schedule).then((fn) => {
-      if (active) unsubInbox = fn;
-      else fn();
-    });
+    let connecting = false;
+    const connectInbox = () => {
+      if (unsubInbox || connecting) return;
+      connecting = true;
+      void subscribeInbox(schedule, { ownerId: uid }).then((stop) => {
+        connecting = false;
+        if (active) unsubInbox = stop ?? undefined;
+        else stop?.();
+      });
+    };
+    const resume = () => { schedule(); connectInbox(); };
+    const onVisibility = () => { if (document.visibilityState === "visible") resume(); };
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", onVisibility);
+    connectInbox();
     subscribeNotifications(schedule).then((fn) => {
       if (active) unsubNotif = fn;
       else fn();
     });
     return () => {
       active = false;
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (timer) clearTimeout(timer);
       if (unsubInbox) unsubInbox();
       if (unsubNotif) unsubNotif();
     };
-  }, [uid, isLoggedIn, isRemote]);
+  }, [uid, isRemote]);
 
   /* flag 判定放 hook 之后（hooks 规则）：false 时入口整体消失 —— 私信关闭但通知还在的
      组合不存在（通知依赖互动，私信是并列入口），沿用批次12 的门控口径 */
