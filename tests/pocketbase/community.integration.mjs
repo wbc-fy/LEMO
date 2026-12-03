@@ -123,7 +123,10 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     const data = { title: "待补文件", license: "online", status: "draft" };
     const target = await bob.create(parts, data);
     const other = await bob.create(parts, data);
-    for (let index = 2; index < 20; index++) await bob.create(parts, data);
+    for (let index = 2; index < 19; index++) await bob.create(parts, data);
+    const finalSlot = await Promise.all(Array.from({ length: 12 }, () => bob.tryCreate(parts, data)));
+    assert.equal(finalSlot.filter(({ status }) => status === 200).length, 1);
+    assert.ok(finalSlot.every(({ status }) => status === 200 || status === 400));
     const reservation = { ownerId: idOf(bob), bytes: 1024, ext: "glb" };
     rejected(await bob.tryCreate("upload_reservations", reservation), 400);
     rejected(await alice.tryCreate("upload_reservations", {

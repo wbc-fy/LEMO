@@ -59,7 +59,7 @@ onRecordCreateRequest(
       // 配额闸二（M1-h，2026-11-11 王睿拍板；与 src/lib/config.ts modQuota 两处同步）：
       // 闸一在签发路由拦"索取票据"，这里拦"绕路由直接建行"——少任何一道，
       // 登录用户都能把桶当免费网盘（费用面无上限，CHANGELOG 11-07 未修项①收口）。
-      // 件数含草稿（草稿也占桶字节）；容量按 succeeded 任务 originalBytes 保守合计。
+      // 件数含草稿；请求层先给具体提示，迁移的 INSERT 触发器再原子检查。
       const mine = e.app.findRecordsByFilter("mod_parts", "authorId = {:u}", "", 21, 0, { u: e.auth.id });
       if (mine.length >= 20) {
         throw new BadRequestError("已达每人 20 件投稿上限，先删旧件再传新件");

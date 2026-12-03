@@ -33,6 +33,9 @@ migrate((app) => {
     app.db().newQuery(`CREATE TRIGGER lemo_mod_part_shops_${event.toLowerCase()} BEFORE ${event} ON mod_parts
       WHEN ${wrongShop} BEGIN SELECT RAISE(ABORT,'shop is not owned by the author'); END`).execute();
   }
+  app.db().newQuery(`CREATE TRIGGER lemo_mod_part_author_capacity BEFORE INSERT ON mod_parts
+    WHEN NEW.authorId!='' AND (SELECT COUNT(*) FROM mod_parts WHERE authorId=NEW.authorId)>=20
+    BEGIN SELECT RAISE(ABORT,'author submission capacity reached'); END`).execute();
   app.db().newQuery(`CREATE TRIGGER lemo_mod_part_shop_transfer AFTER UPDATE OF ownerId ON shops
     WHEN OLD.ownerId != NEW.ownerId BEGIN
       UPDATE mod_parts SET rev=rev+1, shopIds=(
@@ -41,7 +44,7 @@ migrate((app) => {
     END`).execute();
   configureModPartUploadBindings(app, true);
 }, (app) => {
-  for (const name of ["media_insert", "media_update", "shops_insert", "shops_update", "shop_transfer"]) {
+  for (const name of ["media_insert", "media_update", "shops_insert", "shops_update", "author_capacity", "shop_transfer"]) {
     app.db().newQuery("DROP TRIGGER IF EXISTS lemo_mod_part_" + name).execute();
   }
   configureModPartUploadBindings(app, false);
