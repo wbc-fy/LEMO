@@ -149,8 +149,6 @@ function DraftBox({ authorId }: { authorId: string | null }) {
   }
 
   const matchingPost = posts.rows?.find((post) => post.id === localNote?.legacyId);
-  const showLocal = localNote && (!matchingPost || matchingPost.title !== localNote.title ||
-    (matchingPost.excerpt ?? "") !== localNote.content);
 
   return (
     <div className="lm-page lm-draft-box">
@@ -163,12 +161,18 @@ function DraftBox({ authorId }: { authorId: string | null }) {
           <section className="lm-draft-box__section" aria-labelledby="local-note-drafts">
             <h2 id="local-note-drafts">本机笔记</h2>
             <p className="lm-meta">本机只恢复文字，未上传的图片需要重新选择。</p>
-            {showLocal ? (
+            {localNote ? (
               <ul className="lm-draft-box__list">
                 <DraftRow title={localNote.title || localNote.content} source={"本机草稿 · " + savedLabel(localNote.savedAt)}>
                   <Link className="lm-btn lm-btn--primary" href={matchingPost ? "/publish?edit=" + encodeURIComponent(matchingPost.id) : "/publish"}>继续编辑</Link>
                   <Button variant="soft" disabled={busy} onClick={(event) => {
                     startRemoval(event.currentTarget, localNote.title || "本机笔记", () => {
+                      const current = readPostDraft(localId);
+                      if (JSON.stringify(current) !== JSON.stringify(localNote)) {
+                        setLocalNote(current);
+                        setRemoval(null);
+                        throw new Error("本机草稿已变化，请重新确认。");
+                      }
                       clearPostDraft(localId);
                       setLocalNote(null);
                       toast.show("已删除本机草稿", "success");
@@ -208,10 +212,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                             startRemoval(event.currentTarget, post.title || "账号笔记", async () => {
                               checkAuthor();
                               await deletePost(post.id);
-                              if (localNote?.legacyId === post.id && !showLocal) {
-                                clearPostDraft(localId);
-                                setLocalNote(null);
-                              }
+                              setLocalNote(readPostDraft(localId));
                               setPostsAttempt((value) => value + 1);
                               toast.show("已删除账号草稿", "success");
                             });

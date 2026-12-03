@@ -45,7 +45,7 @@
 .lm-draft-box__confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--lemo-space-2); overflow-wrap: anywhere; }
 .lm-draft-box__confirm p { flex-basis: 100%; }
 
-/* 背景比点击热区紧凑，手机仍可点击完整的 44px 区域。 */
+/* 背景比按钮热区紧凑，触屏仍可点击完整的 44px 区域。 */
 :is(.lm-draft-box, .lm-draft-box__confirm) .lm-btn {
   position: relative;
   isolation: isolate;
@@ -73,6 +73,4 @@
 @media (min-width: 960px) {
   .lm-draft-box__row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .lm-draft-box__actions { justify-content: flex-end; }
-  :is(.lm-draft-box, .lm-draft-box__confirm) .lm-btn { min-height: 36px; }
-  :is(.lm-draft-box, .lm-draft-box__confirm) .lm-btn::before { inset-block: var(--lemo-space-1); }
 }

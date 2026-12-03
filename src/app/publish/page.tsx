@@ -443,30 +443,25 @@ function PublishForm() {
          内容被自动贴上去——saveDraftPost 里还有同一道门，两处语义一致）。
          pushedSig 用行里的现值起底，刚打开就触发一次"内容没变的写"没有意义。 */
       const form = postToForm(found);
+      const serverDraftSig = draftSig({ ...form, category: categoryOfTags(found.tags) });
       draftRef.current = {
         legacyId: found.id,
         serverDraft: found.status === "draft",
-        pushedSig: draftSig({
-          title: form.title,
-          content: form.content,
-          dest: form.dest,
-          category: categoryOfTags(found.tags),
-          coverIdx: form.coverIdx,
-        }),
+        pushedSig: serverDraftSig,
       };
       serverEligibleRef.current =
         found.status !== "published" && found.status !== "pending" && found.status !== "removed";
-      /* 本机若还留着一份比服务器新的未提交内容（编辑已发布帖时不会有服务器草稿，
+      /* 本机若还留着一份与服务器不同的未提交内容（编辑已发布帖时不会有服务器草稿，
          这一层就是唯一的兜底），不静默覆盖线上内容——给「用本机版本继续 / 丢弃」 */
       const snap = readPostDraft(postDraftOwnerId());
       if (
         snap &&
         snap.legacyId === found.id &&
-        (snap.title !== found.title || snap.content !== (found.excerpt ?? ""))
+        draftSig(snap) !== serverDraftSig
       ) {
         pendingSnapRef.current = snap;
         setDraftNotice({
-          text: `本机还有一份未提交的修改（${timeAgo(snap.savedAt)}）比服务器上的新——图片不在草稿里。`,
+          text: `本机还有一份未提交的修改（${timeAgo(snap.savedAt)}），与账号中保存的内容不同。图片不在草稿里。`,
           pending: true,
         });
       }
