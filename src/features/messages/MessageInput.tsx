@@ -1,89 +1,76 @@
 "use client";
 
-/**
- * 私信吸底输入栏（批次12）—— QuickReplyBar 同构平移：fixed bottom + safe-area +
- * 桌面 ≥960px 限宽居中（messages.css .lm-msg-bar）。Enter 发送 / Shift+Enter 换行 /
- * maxLength 500 + 字数计数——服务端 text max:500 是唯一硬防线（迁移 1792960000），
- * 前后端两处同步纪律。
- * 错误就地红字（onSubmit 返回字符串=服务端 400 中文文案：敏感词「内容包含违规词…」/
- * 拉黑「对方拒收你的私信.」——⚠️ PB 给 message 自动补尾点，展示原样即可），
- * 输入保留供修改重试；返回 null=成功，栏自行清文本。
- * blocked 态（我拉黑了对方）：输入区替换为提示行 + 行内解除按钮（ChatPane 语义）。
- */
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { IconSend } from "@/components/ui/Icons";
 
 interface MessageInputProps {
-  /** 返回 null=成功（清文本）；返回字符串=错误文案就地展示（QuickReplyBar 契约同款） */
   onSubmit: (text: string) => Promise<string | null>;
-  /** 我拉黑了对方 → 置灰不可发（被对方拉黑不预展示，发送时 400 诚实告知） */
-  blocked?: boolean;
-  onUnblock?: () => void;
+  unavailable: string;
+  blocked: boolean;
+  blockBusy: boolean;
+  onUnblock: () => void;
 }
 
-export default function MessageInput({ onSubmit, blocked = false, onUnblock }: MessageInputProps) {
+export default function MessageInput({ onSubmit, unavailable, blocked, blockBusy, onUnblock }: MessageInputProps) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const submitting = useRef(false);
+  const composing = useRef(false);
+  const disabled = Boolean(unavailable) || blocked || busy || !text.trim();
 
-  const submit = async () => {
-    const trimmed = text.trim();
-    if (!trimmed || busy) return;
+  async function submit() {
+    if (disabled || submitting.current || composing.current) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
-      const err = await onSubmit(trimmed);
-      if (err) setError(err);
+      const reason = await onSubmit(text.trim());
+      if (reason) setError(reason);
       else setText("");
+    } catch {
+      setError("发送失败，请稍后重试");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
-  };
+  }
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void submit();
-    }
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || composing.current ||
+        event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    void submit();
   };
 
   return (
     <div className="lm-msg-bar">
+      {unavailable ? <p className="lm-msg-bar__notice" role="status">{unavailable}</p> : null}
       {blocked ? (
         <div className="lm-msg-bar__blocked">
           <span>你已将对方加入黑名单，无法发送私信</span>
-          {onUnblock ? (
-            <button type="button" className="lm-btn lm-btn--secondary lm-btn--sm" onClick={onUnblock}>
-              解除拉黑
-            </button>
-          ) : null}
+          <button type="button" className="lm-btn lm-btn--secondary" disabled={blockBusy || Boolean(unavailable)}
+            onClick={onUnblock}>解除拉黑</button>
         </div>
       ) : (
         <>
-          {error ? <span className="lm-field__error">{error}</span> : null}
+          {error && !unavailable ? <p className="lm-field__error lm-msg-bar__notice" role="alert">{error}</p> : null}
           <div className="lm-msg-bar__row">
-            <textarea
-              className="lm-input"
-              rows={1}
-              maxLength={500}
-              placeholder="发消息…"
-              aria-label="私信输入框"
-              enterKeyHint="send"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
+            <textarea className="lm-input" rows={1} maxLength={500} placeholder="输入消息…"
+              aria-label="私信输入框" enterKeyHint="send" readOnly={busy || Boolean(unavailable)} value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                setError("");
+              }}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
               onKeyDown={onKeyDown}
             />
-            <span className="lm-meta" style={{ flex: "none", paddingBottom: 10 }}>
-              {text.length}/500
-            </span>
-            <button
-              type="button"
-              className="lm-btn lm-btn--primary"
-              style={{ flex: "none" }}
-              disabled={busy || !text.trim()}
-              aria-busy={busy || undefined}
-              onClick={() => void submit()}
-            >
-              {busy ? "发送中…" : "发送"}
+            {text.length >= 450 ? <span className="lm-msg-bar__count lm-meta">{text.length}/500</span> : null}
+            <button type="button" className="lm-icon-btn lm-msg-bar__send" disabled={disabled}
+              aria-label={busy ? "发送中" : error ? "重试发送" : "发送"} aria-busy={busy || undefined}
+              onClick={() => void submit()}>
+              {busy ? "发送中…" : error ? "重试" : <IconSend size={22} aria-hidden />}
             </button>
           </div>
         </>
