@@ -190,11 +190,11 @@ export async function deleteModPart(partId: string): Promise<StepResult> {
   }
 }
 
-/** 「我的投稿」：本人的 draft + published（服务端 list 规则只放本人看自己的 draft） */
-export async function listMyModParts(): Promise<ModPart[]> {
-  if (!(await remoteBoot())) return [];
+/** 读取本人投稿。保留请求失败与确实没有投稿的差别。 */
+export async function loadMyModParts(): Promise<StepResult<ModPart[]>> {
+  if (!(await remoteBoot())) return fail("未连接投稿服务，请稍后重试。");
   const me = pb().authStore.record;
-  if (!me?.id) return [];
+  if (!me?.id) return fail("登录状态已失效，请重新登录。");
   try {
     const res = await pb()
       .collection("mod_parts")
@@ -210,22 +210,25 @@ export async function listMyModParts(): Promise<ModPart[]> {
       if (!p) continue;
       out.push({ ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
     }
-    return out;
-  } catch {
-    return [];
+    return { ok: true, data: out };
+  } catch (error) {
+    return fail(pbErrorText(error, "投稿加载失败，请重试。"));
   }
 }
 
+export async function listMyModParts(): Promise<ModPart[]> {
+  return (await loadMyModParts()).data ?? [];
+}
+
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
-export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult> {
+export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
-    await pb().collection("mod_parts").update(partId, { status, rev: expectedRev }, { requestKey: rk() });
-    return { ok: true };
+    const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev }, { requestKey: rk() });
+    return { ok: true, data: { rev: Number(updated.rev ?? 0) } };
   } catch (e) {
-    if (expectedRev !== undefined && (await getMyModPart(partId).catch(() => null))?.data?.status === status) {
-      return { ok: true };
-    }
+    const saved = expectedRev !== undefined ? (await getMyModPart(partId).catch(() => null))?.data : undefined;
+    if (saved?.status === status) return { ok: true, data: { rev: saved.rev ?? 0 } };
     return fail(pbErrorText(e, "状态没改成，请稍后再试"));
   }
 }
