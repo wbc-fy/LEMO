@@ -10,11 +10,13 @@ export {
   getPlazaFeedPaged,
   getPostById,
   getPostsByAuthor,
+  loadMyPosts,
   getPostsByIds,
   getPublicLikes,
   recordPostView,
 } from "./posts/queries";
 export type {
+  ManagedPost,
   PostsPage,
   PlazaPage,
 } from "./posts/queries";

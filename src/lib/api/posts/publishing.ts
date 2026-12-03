@@ -203,13 +203,14 @@ export async function getMyPostsByStatus(status: "draft" | "pending"): Promise<P
  * 一律还原原值，所以前端即使被篡改也跳不过复审。
  * 状态不符不抛错、返回 error 文案（UI 直接 toast），因为「已在审核中」是正常并发态而非故障。
  */
-export async function republishDraft(id: string): Promise<{ ok: boolean; error?: string }> {
+export async function republishDraft(id: string): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
   if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
   const existing = await rowByLegacyId("posts", id);
   if (!existing) return { ok: false, error: "稿件不存在或已被彻底删除" };
   const st = typeof existing.status === "string" ? existing.status : "";
   if (st === "pending") return { ok: false, error: "已在审核中，无需重复提交" };
   if (st !== "draft") return { ok: false, error: "当前状态不允许重新发布" };
-  await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
-  return { ok: true };
+  const saved = await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
+  if (saved.status !== "pending") return { ok: false, error: "稿件状态已变化，请刷新后重试" };
+  return { ok: true, updatedAt: saved.updated };
 }

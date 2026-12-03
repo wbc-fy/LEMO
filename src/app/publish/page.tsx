@@ -121,6 +121,7 @@ function PublishForm() {
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
   const editId = searchParams.get("edit");
   const isEdit = Boolean(editId);
+  const postsReturn = searchParams.get("from") === "my-posts" ? "/me/posts" : null;
   const [original, setOriginal] = useState<Post | null>(null);
   const [loadError, setLoadError] = useState("");
   const {
@@ -374,7 +375,7 @@ function PublishForm() {
       const live = await isDraftOnServer(snap.legacyId);
       if (cancelled) return;
       if (live) {
-        router.replace(`/publish?edit=${snap.legacyId}`);
+        router.replace("/publish?edit=" + encodeURIComponent(snap.legacyId) + (postsReturn ? "&from=my-posts" : ""));
         return;
       }
       draftRef.current.serverDraft = false;
@@ -524,13 +525,13 @@ function PublishForm() {
         const res = await savePost(updated, edit, coverIndex);
         clearPostDraft(ownerId);
         draftDone = true;
-        const savedHref = original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id);
+        const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
         if (res.retryPhotos) {
           setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
           return;
         }
         toast.show("笔记已保存", "success");
-        router.push(savedHref);
+        finishTo(savedHref);
         return;
       }
       /* ---- 新建分支：取当前用户信息作为作者（失败时用兜底身份，不阻断发布演示） ---- */
@@ -569,16 +570,19 @@ function PublishForm() {
           : "";
       clearPostDraft(ownerId);
       draftDone = true;
-      if (shadowId) void dropServerDraft(shadowId);
+      if (shadowId) {
+        if (postsReturn) await dropServerDraft(shadowId);
+        else void dropServerDraft(shadowId);
+      }
       if (res.retryPhotos) {
         setPendingPhotos({
-          retry: res.retryPhotos, successHref: "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
+          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
         });
         return;
       }
       if (res.mode === "remote") toast.show("笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
-      router.push("/");
+      finishTo(postsReturn ?? "/");
     } catch (err) {
       // 发布被拒（敏感词/规则）或编辑保存失败：保留填写内容，toast 服务端原因（规范 §04.2 错误态约束）
       setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
@@ -592,6 +596,11 @@ function PublishForm() {
     }
   });
 
+  function finishTo(href: string) {
+    if (href === postsReturn) router.replace(href);
+    else router.push(href);
+  }
+
   async function retryPhotos() {
     if (!pendingPhotos || busyRef.current) return;
     busyRef.current = true;
@@ -603,7 +612,7 @@ function PublishForm() {
         return;
       }
       toast.show("图片已保存", "success");
-      router.push(pendingPhotos.successHref);
+      finishTo(pendingPhotos.successHref);
     } finally {
       busyRef.current = false;
       setRetryingPhotos(false);
@@ -621,7 +630,7 @@ function PublishForm() {
         title={autoDraftEditing ? "继续草稿" : isEdit ? "编辑笔记" : "发布笔记"}
         showBack
         onBeforeBack={flushLocalDraft}
-        backHref={isEdit && editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/"}
+        backHref={postsReturn ?? (editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/")}
       >
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
           <Button
