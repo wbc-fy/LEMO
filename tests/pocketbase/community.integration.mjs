@@ -125,6 +125,115 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     assert.deepEqual(cleared.buildLog, []);
   });
 
+  await t.test("私信列表只聚合当事人可见的消息，未读与顶栏口径一致", async () => {
+    const endpoint = "/api/lemo/messages/conversations";
+    const aid = idOf(alice), bid = idOf(bob), cid = idOf(author);
+    const send = (actor, recipientId, text) =>
+      actor.create("private_messages", { senderId: idOf(actor), recipientId, text });
+    const first = await send(bob, aid, "第一条未读");
+    const hidden = await send(bob, aid, "仅接收方隐藏的私信");
+    const outgoing = await send(alice, bid, "最近一条发出的消息");
+    const unrelated = await send(bob, cid, "无关会话");
+    const read = await send(author, aid, "阅读后归零的消息");
+    await superuser.update("private_messages", hidden.id, { deletedForRecipient: true });
+
+    rejected(await guest.request("GET", endpoint), 401);
+    const result = await alice.request("GET", endpoint + "?ownerId=" + cid);
+    assert.equal(result.status, 200);
+    const byPeer = new Map(result.body.items.map((row) => [row.peerId, row]));
+    assert.equal(byPeer.size, 2);
+    assert.equal(byPeer.get(bid).lastMessageId, outgoing.id);
+    assert.equal(byPeer.get(bid).unread, 1);
+    assert.equal(byPeer.get(cid).unread, 1);
+    assert.equal(result.body.items.reduce((total, row) => total + row.unread, 0),
+      (await alice.list("private_messages", `recipientId="${aid}" && read=false && deletedForRecipient=false`)).length);
+    assert.ok(!JSON.stringify(result.body).includes(unrelated.text));
+    assert.ok(!JSON.stringify(result.body).includes(hidden.text));
+    assert.equal((await alice.request("POST", "/api/lemo/messages/read", { peerId: cid })).status, 200);
+    const refreshed = await alice.request("GET", endpoint);
+    assert.equal(refreshed.body.items.find((row) => row.peerId === cid).unread, 0);
+    rejected(await alice.request("GET", endpoint + "?id=" + outgoing.id), 400);
+
+    for (const message of [first, hidden, outgoing, unrelated, read]) {
+      await superuser.remove("private_messages", message.id);
+    }
+  });
+
+  await t.test("会话分页以会话为单位，翻页不会重新累加未读", async () => {
+    const endpoint = "/api/lemo/messages/conversations";
+    const ownerId = idOf(admin);
+    const rows = [];
+    for (let i = 0; i < 32; i += 1) {
+      const senderId = "inbox_peer_" + i;
+      rows.push(await superuser.create("private_messages", { senderId, recipientId: ownerId, text: "会话样例" }));
+    }
+    rows.push(await superuser.create("private_messages", {
+      senderId: rows[0].senderId, recipientId: ownerId, text: "同一个会话的新消息",
+    }));
+    const first = await admin.request("GET", endpoint);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.items.length, 30);
+    assert.equal(first.body.hasMore, true);
+    const tail = first.body.items.at(-1);
+    const query = new URLSearchParams({ time: tail.lastTime, id: tail.lastMessageId });
+    const second = await admin.request("GET", endpoint + "?" + query);
+    assert.equal(second.status, 200);
+    assert.equal(second.body.items.length, 2);
+    assert.equal(second.body.hasMore, false);
+    const combined = [...first.body.items, ...second.body.items];
+    assert.equal(new Set(combined.map((row) => row.peerId)).size, 32);
+    assert.equal(combined.reduce((total, row) => total + row.unread, 0), 33);
+    for (const row of rows) await superuser.remove("private_messages", row.id);
+  });
+
+  await t.test("个人关注目录按会话隔离，过滤本人拉黑与注销账号，不暴露对方拉黑", async () => {
+    const endpoint = "/api/lemo/my-follows";
+    const aid = idOf(alice);
+    const bid = idOf(bob);
+    const authorId = idOf(author);
+    const outgoing = await alice.create("follows", { ownerId: aid, targetId: bid });
+    const incoming = await bob.create("follows", { ownerId: bid, targetId: aid });
+    const authorFollow = await author.create("follows", { ownerId: authorId, targetId: aid });
+    const orphan = await superuser.create("follows", { ownerId: aid, targetId: "deleteduser0000" });
+
+    const directoryIds = ({ following, followers }) => ({
+      following: following.map(({ id }) => id),
+      followers: followers.map(({ id }) => id),
+    });
+    rejected(await guest.request("GET", endpoint), 401);
+    const aliceLists = await alice.request("GET", endpoint + "?userId=" + bid);
+    assert.equal(aliceLists.status, 200);
+    assert.deepEqual(directoryIds(aliceLists.body).following, [bid]);
+    assert.deepEqual(directoryIds(aliceLists.body).followers.sort(), [authorId, bid].sort());
+    assert.deepEqual(Object.keys(aliceLists.body.following[0]).sort(),
+      ["avatar", "avatarStyle", "bio", "collectionName", "handle", "id", "name", "official"]);
+    const bobLists = await bob.request("GET", endpoint + "?userId=" + aid);
+    assert.deepEqual(directoryIds(bobLists.body), { following: [aid], followers: [aid] });
+
+    const blockedBy = await bob.create("user_blocks", { blockerId: bid, blockedId: aid });
+    const blockedOut = await alice.create("user_blocks", { blockerId: aid, blockedId: authorId });
+    assert.deepEqual(directoryIds((await alice.request("GET", endpoint)).body), { following: [bid], followers: [bid] });
+    assert.deepEqual((await bob.request("GET", endpoint)).body, { following: [], followers: [] });
+
+    await alice.remove("follows", outgoing.id);
+    const writes = await Promise.all([
+      alice.tryCreate("follows", { ownerId: aid, targetId: bid }),
+      alice.tryCreate("follows", { ownerId: aid, targetId: bid }),
+    ]);
+    assert.deepEqual(writes.map(({ status }) => status).sort(), [200, 400]);
+    duplicate(writes.find(({ status }) => status === 400));
+    const refollowed = writes.find(({ status }) => status === 200).body;
+    rejected(await alice.tryCreate("follows", { ownerId: aid, targetId: authorId }), 400);
+    rejected(await alice.tryCreate("follows", { ownerId: aid, targetId: aid }), 400);
+    await alice.remove("follows", refollowed.id);
+    assert.equal((await guest.list("follows", scope("ownerId", bid))).some((row) => row.id === incoming.id), true);
+    await bob.remove("user_blocks", blockedBy.id);
+    await alice.remove("user_blocks", blockedOut.id);
+    await bob.remove("follows", incoming.id);
+    await author.remove("follows", authorFollow.id);
+    await superuser.remove("follows", orphan.id);
+  });
+
   await t.test("创作者趋势按 UTC 日与总览对账，读取受作者身份约束", async () => {
     const active = await newPart({ title: "趋势样本" });
     const transferred = await newPart({ title: "旧作者作品" });

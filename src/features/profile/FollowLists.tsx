@@ -1,120 +1,162 @@
 "use client";
 
-/**
- * 关注与粉丝列表（批次4，路由 /me/follows）——兑现「将在后端接入后开放」的空头支票。
- * 四态照 CabinetLoader 先例：登出（登录引导）→ 加载（骨架）→ 失败（可重试）→ 正文。
- * 两 tab（关注/粉丝）复用 Tabs 组件（Radix，同 ProfileTabs 视觉语言）；
- * 数据 = getFollowUsers（follows 集合真实行，-created 新在前）；
- * 行 = 头像 + 昵称 + LEMO号 → 点击进 /u/[handle] 公开主页。
- * 依赖 user.id（而非 user 对象）触发取数，避免 useAuth 对象身份抖动导致无谓重拉。
- */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { VerifyBadge } from "@/components/ui/Badges";
+import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
-import Tabs from "@/components/ui/Tabs";
-import { IconUsers } from "@/components/ui/Icons";
+import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import Tabs from "@/components/ui/Tabs";
+import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
-import { getFollowUsers } from "@/lib/api";
+import { loadMyFollowLists, setFollowState, type MyFollowLists } from "@/lib/api/follows";
+import { pb, sessionUserId } from "@/lib/pocketbase";
 import type { User } from "@/lib/types";
 
-/** 单个用户行：头像 + 昵称/LEMO号 + 箭头；有 handle 才可跳主页（异常行降级为纯展示） */
-function FollowRow({ u }: { u: User }) {
-  const inner = (
-    <div className="lm-list-item">
-      <span style={{ display: "block", width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-        <Cover cover={u.avatar} height={44} artSize={20} />
+type Direction = keyof MyFollowLists;
+const PAGE_SIZE = 30;
+
+function subscribeSession(notify: () => void) {
+  return pb().authStore.onChange(notify);
+}
+
+export default function FollowLists({ initialTab }: { initialTab: Direction }) {
+  const { ready } = useAuth();
+  const ownerId = useSyncExternalStore(subscribeSession, sessionUserId, () => null);
+  if (!ready) return <SkeletonRows count={4} />;
+  if (!ownerId) return <LoginPrompt title="登录后查看关注与粉丝" />;
+  return <Directory key={ownerId} ownerId={ownerId} initialTab={initialTab} />;
+}
+
+function PersonRow({ person, following, mutual, busy, onChange }: {
+  person: User;
+  following: boolean;
+  mutual: boolean;
+  busy: boolean;
+  onChange: (button: HTMLButtonElement) => void;
+}) {
+  const identity = (
+    <>
+      <span className="lm-follow-list__avatar" aria-hidden="true"><Cover cover={person.avatar} height={44} artSize={20} /></span>
+      <span className="lm-follow-list__identity">
+        <span className="lm-follow-list__name">
+          <span className="lm-ellipsis-1">{person.name || "乐模用户"}</span>
+          {person.official ? <VerifyBadge /> : null}
+        </span>
+        {person.bio || person.handle ? <span className="lm-meta lm-ellipsis-1">{person.bio || "@" + person.handle}</span> : null}
       </span>
-      <span className="lm-list-item__main" style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontWeight: 600, fontSize: 14 }}>{u.name}</span>
-        <span className="lm-meta">LEMO号：{u.handle || "（未设置）"}</span>
-      </span>
-    </div>
+    </>
   );
-  return u.handle ? (
-    <Link href={`/u/${u.handle}`} style={{ display: "block" }} aria-label={`访问 ${u.name} 的主页`}>
-      {inner}
-    </Link>
-  ) : (
-    inner
+  const state = mutual ? "互相关注" : following ? "已关注" : "关注";
+  return (
+    <li className="lm-follow-list__row">
+      {person.handle ? (
+        <Link href={`/u/${encodeURIComponent(person.handle)}`} className="lm-follow-list__person"
+          aria-label={`访问 ${person.name || person.handle} 的主页`}>
+          {identity}
+        </Link>
+      ) : <div className="lm-follow-list__person">{identity}</div>}
+      <Button type="button" variant={following ? "soft" : "primary"} className="lm-follow-list__action"
+        aria-busy={busy || undefined} aria-disabled={busy || undefined} aria-pressed={following} aria-label={`${following ? "取消关注" : "关注"} ${person.name || person.handle || "乐模用户"}${mutual ? "（互相关注）" : ""}`}
+        onClick={(event) => onChange(event.currentTarget)}>
+        {busy ? <span className="lm-btn__spinner" aria-hidden="true" /> : state}
+      </Button>
+    </li>
   );
 }
 
-export default function FollowLists({ initialTab }: { initialTab: "following" | "followers" }) {
-  const { user, loggedOut, ready } = useAuth();
-  const uid = user?.id ?? "";
-  const [tab, setTab] = useState<string>(initialTab);
-  const [following, setFollowing] = useState<User[] | null>(null);
-  const [followers, setFollowers] = useState<User[] | null>(null);
+function Directory({ ownerId, initialTab }: { ownerId: string; initialTab: Direction }) {
+  const [tab, setTab] = useState<Direction>(initialTab);
+  const [queries, setQueries] = useState({ following: "", followers: "" });
+  const [limits, setLimits] = useState({ following: PAGE_SIZE, followers: PAGE_SIZE });
+  const [lists, setLists] = useState<MyFollowLists | null>(null);
   const [error, setError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const writes = useRef(new Set<string>());
+  const root = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
   useEffect(() => {
-    // 未就绪 / 登出 / 无身份 → 清空数据（渲染对应态），不以错误身份取数
-    if (!ready || loggedOut || !uid) {
-      setFollowing(null);
-      setFollowers(null);
-      return;
-    }
     let active = true;
     setError(false);
-    void (async () => {
-      try {
-        const [fing, fers] = await Promise.all([
-          getFollowUsers(uid, "following"),
-          getFollowUsers(uid, "followers"),
-        ]);
-        if (active) {
-          setFollowing(fing);
-          setFollowers(fers);
-        }
-      } catch {
-        if (active) setError(true);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [ready, loggedOut, uid, reloadKey]);
+    void loadMyFollowLists(ownerId).then((next) => {
+      if (active) setLists(next);
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [ownerId, attempt]);
 
-  if (loggedOut) return <LoginPrompt title="登录后查看关注与粉丝" />;
-  if (!ready || !user) return <SkeletonRows count={4} />;
-  if (error) {
-    return <ErrorBox desc="关注与粉丝加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
+  async function change(person: User, next: boolean, direction: Direction, currentButton: HTMLButtonElement) {
+    if (writes.current.has(person.id) || sessionUserId() !== ownerId) return;
+    writes.current.add(person.id);
+    setPending(new Set(writes.current));
+    try {
+      const following = await setFollowState(person.id, next, ownerId);
+      if (sessionUserId() !== ownerId) return;
+      if (!following && direction === "following" && document.activeElement === currentButton) {
+        root.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
+      }
+      setLists((current) => current && ({
+        ...current,
+        following: following
+          ? [person, ...current.following.filter((other) => other.id !== person.id)]
+          : current.following.filter((other) => other.id !== person.id),
+      }));
+    } catch {
+      if (sessionUserId() === ownerId) toast.show("关注状态更新失败，请重试。", "error");
+    } finally {
+      writes.current.delete(person.id);
+      setPending(new Set(writes.current));
+    }
   }
 
-  const panel = (list: User[] | null, emptyText: string) => (
-    <div>
-      {!list ? (
-        <SkeletonRows count={3} />
-      ) : list.length === 0 ? (
-        <EmptyState icon={<IconUsers size={40} strokeWidth={1.5} />} text={emptyText} />
-      ) : (
-        <div className="lm-panel">
-          {list.map((u, i) => (
-            <div key={u.id}>
-              {i > 0 ? <div className="lm-panel__divider" /> : null}
-              <FollowRow u={u} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  const followingIds = new Set(lists?.following.map(({ id }) => id));
+  const followerIds = new Set(lists?.followers.map(({ id }) => id));
+
+  function panel(direction: Direction) {
+    if (error) return <ErrorBox desc="关注与粉丝加载失败，请重试" onRetry={() => setAttempt((value) => value + 1)} />;
+    if (!lists) return <SkeletonRows count={4} />;
+    const query = queries[direction].trim().toLowerCase();
+    const results = lists[direction].filter((person) =>
+      [person.name, person.handle, person.bio].some((value) => value?.toLowerCase().includes(query)) ||
+      (query.startsWith("@") && person.handle.toLowerCase().includes(query.slice(1))),
+    );
+    return (
+      <>
+        <SearchInput value={queries[direction]} ariaLabel={direction === "following" ? "搜索关注的人" : "搜索粉丝"}
+          placeholder="搜索用户" onChange={(value) => {
+            setQueries((current) => ({ ...current, [direction]: value }));
+            setLimits((current) => ({ ...current, [direction]: PAGE_SIZE }));
+          }} />
+        {results.length ? (
+          <ul className="lm-follow-list__people">
+            {results.slice(0, limits[direction]).map((person) => (
+              <PersonRow key={person.id} person={person} following={followingIds.has(person.id)}
+                mutual={followingIds.has(person.id) && followerIds.has(person.id)} busy={pending.has(person.id)}
+                onChange={(button) => void change(person, !followingIds.has(person.id), direction, button)} />
+            ))}
+          </ul>
+        ) : <EmptyState text={query ? "没找到匹配的用户" : direction === "following" ? "你还没有关注任何人" : "你还没有粉丝"}
+          action={!query && direction === "following" ? <Link href="/" className="lm-btn lm-btn--soft">去发现</Link> : undefined} />}
+        {results.length > limits[direction] ? (
+          <Button type="button" variant="soft" className="lm-follow-list__more"
+            onClick={() => setLimits((current) => ({ ...current, [direction]: current[direction] + PAGE_SIZE }))}>加载更多</Button>
+        ) : null}
+      </>
+    );
+  }
 
   return (
-    <Tabs
-      tabs={[
-        { key: "following", label: `关注 ${following?.length ?? 0}` },
-        { key: "followers", label: `粉丝 ${followers?.length ?? 0}` },
-      ]}
-      activeKey={tab}
-      onChange={setTab}
-      panels={{
-        following: panel(following, "还没有关注任何人，去广场发现有趣的玩家吧"),
-        followers: panel(followers, "还没有粉丝，发布笔记让更多人认识你"),
-      }}
-    />
+    <div ref={root}>
+      <Tabs tabs={[
+        { key: "following", label: lists && !error ? `关注 ${lists.following.length}` : "关注" },
+        { key: "followers", label: lists && !error ? `粉丝 ${lists.followers.length}` : "粉丝" },
+      ]} activeKey={tab} onChange={(key) => setTab(key === "followers" ? "followers" : "following")}
+        className="lm-follow-list__tabs" panels={{ following: panel("following"), followers: panel("followers") }} />
+    </div>
   );
 }

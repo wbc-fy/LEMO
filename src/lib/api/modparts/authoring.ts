@@ -191,23 +191,32 @@ export async function deleteModPart(partId: string): Promise<StepResult> {
 }
 
 /** 读取本人投稿。保留请求失败与确实没有投稿的差别。 */
-export async function loadMyModParts({ all = false }: { all?: boolean } = {}): Promise<StepResult<ModPart[]>> {
+export async function loadMyModParts({ all = false, draftsOnly = false }: {
+  all?: boolean;
+  draftsOnly?: boolean;
+} = {}): Promise<StepResult<(ModPart & { updatedAt?: string })[]>> {
   if (!(await remoteBoot())) return fail("未连接投稿服务，请稍后重试。");
   const me = pb().authStore.record;
   if (!me?.id) return fail("登录状态已失效，请重新登录。");
   try {
     const records = pb().collection("mod_parts");
-    const options = { filter: `authorId=${q(me.id)}`, sort: "-created,-id", requestKey: rk() };
+    const options = {
+      filter: `authorId=${q(me.id)}` + (draftsOnly ? ' && status="draft"' : ""),
+      sort: draftsOnly ? "-updated,-id" : "-created,-id",
+      requestKey: rk(),
+    };
     const rows = all ? await records.getFullList<Row>(options) : (await records.getList<Row>(1, 100, options)).items;
+    if (pb().authStore.record?.id !== me.id) return fail("登录状态已变化，请重新登录。");
     // **遍历原始行、逐行 parse**（getModPartCatalog 同款）：parseRows 会静默丢不合格行，
     // 拿它的下标去索引 rows[i] 就会把效果图挂到别的改件上（文件列不进 zod 行 schema 的
     // 既有教义 + §四「文件字段回数组」同族坑）。
     // kitIds 这里留空是**有意的**：列表只给"标题/状态/有没有文件"，适配机体在编辑表单里再取。
-    const out: ModPart[] = [];
+    const out: (ModPart & { updatedAt?: string })[] = [];
     for (const raw of rows) {
       const p = parseRow(modPartRowSchema, raw);
-      if (!p) continue;
-      out.push({ ...p, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
+      if (!p || p.authorId !== me.id || (draftsOnly && p.status !== "draft")) continue;
+      const updatedAt = typeof raw.updated === "string" && raw.updated ? raw.updated : p.created;
+      out.push({ ...p, updatedAt, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
     }
     return { ok: true, data: out };
   } catch (error) {

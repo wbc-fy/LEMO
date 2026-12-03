@@ -44,7 +44,6 @@ export {
   publishPost,
   savePost,
   deletePost,
-  getMyPostsByStatus,
   republishDraft,
 } from "./posts/publishing";
 export {

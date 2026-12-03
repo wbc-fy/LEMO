@@ -27,6 +27,15 @@ export function toggleFavoriteModel(modelId: string): boolean {
   return !isFav;
 }
 
+/** 管理列表明确移除当前设备上的收藏，重复执行不反转状态。 */
+export function removeFavoriteModel(modelId: string): void {
+  const ids = getFavoriteModelIds();
+  if (ids.includes(modelId) && !storageSet(storageKeys.buildFavorites, ids.filter((id) => id !== modelId))) {
+    throw new Error("本机收藏写入失败");
+  }
+  window.dispatchEvent(new Event(FAVORITES_EVENT));
+}
+
 /**
  * 收藏状态 Hook：首帧空（水合安全），挂载后读取；订阅同页广播与跨标签页 storage。
  * 列表页（我的收藏筛选）与每张型号卡（星标）各自挂载一份即自动联动。

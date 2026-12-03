@@ -1,10 +1,4 @@
-/**
- * 私信与拉黑（批次12）—— lm-msg- 前缀，避开 thread（详情页楼层）与 thread-list 撞名。
- * 段内容：顶栏信封红点徽标 / 会话列表卡 / 聊天流容器 / 气泡（mine·peer·failed）/
- * 气泡操作菜单 / 吸底输入栏（lm-qreply 同构：fixed + safe-area + 桌面 ≥960px 限宽居中）。
- * 借模式不引库（chatscope A 档拍板）：结构参考聊天 UI 通行范式，样式全用 LEMO tokens。
- * ≥960px 覆盖媒体查询段内自带（thread-list.css 先例），feed-desktop.css 不涉本段。
- */
+/* 私信列表、消息徽标与会话页。 */
 
 /* ---------- 顶栏信封 + 红点徽标 ---------- */
 
@@ -34,14 +28,24 @@
   box-sizing: border-box;
 }
 
-/* ---------- 会话列表卡 ---------- */
+/* ---------- 私信列表 ---------- */
+
+.lm-msg-inbox { display: grid; gap: var(--lemo-space-2); }
+.lm-msg-inbox__list { margin: 0; padding: 0; list-style: none; }
+.lm-msg-inbox__list > li + li { border-top: 1px solid var(--lemo-border); }
+.lm-msg-inbox__notice { display: flex; align-items: center; justify-content: space-between; gap: var(--lemo-space-2); }
+.lm-msg-inbox__notice p { margin: 0; }
+.lm-msg-inbox__notice .lm-btn, .lm-msg-inbox__more { min-height: var(--lemo-touch-min); }
+.lm-msg-inbox__more { justify-self: center; }
+.lm-msg-conv__main strong { font-size: var(--lemo-fs-body); }
+.lm-msg-conv__right time { white-space: nowrap; }
 
 /* 整卡是 Link（lm-list-item 语义的自定义排布）：头像 48 + 主列 + 右列时间与未读 */
 .lm-msg-conv {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px var(--lemo-space-1);
   text-decoration: none;
   color: inherit;
 }
@@ -91,204 +95,206 @@
   box-sizing: border-box;
 }
 
-/* ---------- 聊天流 ---------- */
+/* ---------- 私信会话 ---------- */
 
-/* 聊天页容器：底部让位吸底输入栏（栏高 ≈57px + safe-area，见 .lm-msg-bar） */
-.lm-msg-pane {
+.lm-msg-header .lm-topbar__title { font-size: var(--lemo-fs-h2); }
+.lm-msg-header__name { color: inherit; text-decoration: none; }
+.lm-msg-header__desktop, .lm-msg-chat__desktop-header { display: none; }
+.lm-msg-page { max-width: 720px; }
+
+.lm-msg-chat {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: 720px;
+  height: calc(100dvh - var(--lemo-header-h) - var(--lemo-keyboard-inset, 0px));
+  margin-inline: auto;
+  background: var(--lemo-surface);
 }
 
-/* 消息行：mine 右对齐 / peer 左对齐（气泡+操作按钮成组） */
-.lm-msg-row {
+.lm-msg-chat__connection,
+.lm-msg-chat__time {
+  margin: 0;
+  padding: var(--lemo-space-2);
+  text-align: center;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+
+.lm-msg-chat__connection { background: var(--lemo-bg); }
+.lm-msg-chat__body { position: relative; flex: 1; min-height: 0; }
+
+.lm-msg-pane {
+  height: 100%;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
+  padding: var(--lemo-space-3) max(var(--lemo-space-4), env(safe-area-inset-right))
+    var(--lemo-space-4) max(var(--lemo-space-4), env(safe-area-inset-left));
   display: flex;
-  align-items: flex-end;
-  gap: 6px;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
 }
 
-.lm-msg-row--mine {
-  justify-content: flex-end;
+.lm-msg-chat__time { display: block; margin-bottom: var(--lemo-space-2); }
+.lm-msg-chat__older { align-self: center; flex: none; min-height: var(--lemo-touch-min); }
+
+.lm-msg-chat__latest {
+  position: absolute;
+  bottom: var(--lemo-space-3);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  box-shadow: var(--lemo-shadow-soft);
+  white-space: nowrap;
 }
 
-.lm-msg-row--peer {
-  justify-content: flex-start;
+.lm-msg-chat__actions { display: grid; gap: var(--lemo-space-2); }
+
+.lm-msg-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
 }
 
-/* 气泡：正文 + 时间小字；max-width 防长句撑破行 */
+.lm-msg-row--mine { justify-content: flex-end; }
+.lm-msg-row--peer { justify-content: flex-start; }
+
+.lm-msg-row__avatar {
+  border-radius: 50%;
+  background: var(--lemo-bg);
+  overflow: hidden;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-self: flex-start;
+}
+
 .lm-msg-bubble {
+  min-width: 0;
   max-width: min(75%, 520px);
-  padding: 9px 13px;
+  padding: var(--lemo-space-2) var(--lemo-space-3);
   border-radius: var(--lemo-radius-md);
-  font-size: 14.5px;
-  line-height: 1.55;
-  word-break: break-word;
-  white-space: pre-wrap; /* 保留换行（输入栏 Shift+Enter 换行语义） */
+  font-size: var(--lemo-fs-body);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .lm-msg-bubble--peer {
-  background: var(--lemo-surface);
-  border: 1px solid var(--lemo-border);
+  background: var(--lemo-bg);
   color: var(--lemo-text);
-  border-bottom-left-radius: 4px; /* 朝向头像侧收角（聊天 UI 通行细节） */
+  border-top-left-radius: var(--lemo-space-1);
 }
 
 .lm-msg-bubble--mine {
-  background: var(--lemo-primary);
-  color: #fff;
-  border-bottom-right-radius: 4px;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-text);
+  border-top-right-radius: var(--lemo-space-1);
 }
 
-.lm-msg-bubble__time {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  opacity: 0.65;
-}
-
-/* 气泡操作按钮（⋯）：桌面 hover 行内浮现，移动端常显（触控无 hover） */
 .lm-msg-more {
-  position: relative;
+  display: grid;
+  place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
-  border: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
   border-radius: 50%;
   background: transparent;
   color: var(--lemo-text-muted);
-  font-size: 15px;
-  line-height: 1;
+  font-size: var(--lemo-fs-body);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-/* 移动端 ⋯ 常显，26px 视觉 + 伪元素热区补到 44px；桌面 hover 态不受影响 */
-.lm-msg-more::before {
-  content: "";
-  position: absolute;
-  inset: -9px;
 }
 
 @media (hover: hover) {
   .lm-msg-more:hover {
     background: var(--lemo-bg);
-    color: var(--lemo-text-secondary);
+    color: var(--lemo-text);
   }
 }
-
-/* 气泡菜单：行内 absolute 浮层（行容器 relative 由组件层挂） */
-.lm-msg-menu {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  z-index: 30; /* 气泡之上、Sheet/Toast 之下 */
-  background: var(--lemo-surface);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-sm);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  min-width: 108px;
-}
-
-.lm-msg-menu--mine {
-  right: 0;
-}
-
-.lm-msg-menu--peer {
-  left: 0;
-}
-
-.lm-msg-menu button {
-  display: flex;
-  align-items: center;
-  min-height: var(--lemo-touch-min);
-  border: none;
-  background: none;
-  text-align: left;
-  padding: 8px 10px;
-  font-size: 13.5px;
-  color: var(--lemo-text);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .lm-msg-menu button:hover {
-    background: var(--lemo-bg);
-  }
-}
-
-.lm-msg-menu button.lm-msg-menu__danger {
-  color: var(--lemo-danger);
-}
-
-/* ---------- 吸底输入栏（lm-qreply 同构） ---------- */
 
 .lm-msg-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: var(--lemo-keyboard-inset, 0px);
-  z-index: 40; /* 内容之上、Sheet/Toast 遮罩之下（lm-qreply 同值） */
-  background: var(--lemo-surface);
+  flex: none;
   border-top: 1px solid var(--lemo-border);
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column; /* 错误行在上、输入行在下（QuickReplyBar 同款纵向） */
-  gap: 6px;
+  padding: var(--lemo-space-2) max(var(--lemo-space-3), env(safe-area-inset-right))
+    calc(var(--lemo-space-2) + var(--lemo-bottom-safe))
+    max(var(--lemo-space-3), env(safe-area-inset-left));
+  display: grid;
+  gap: var(--lemo-space-1);
 }
 
 .lm-msg-bar__row {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: center;
+  gap: var(--lemo-space-2);
 }
 
 .lm-msg-bar__row textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
-  min-height: 40px;
-  max-height: 120px;
+  height: auto;
+  min-height: var(--lemo-touch-min);
+  background: var(--lemo-bg);
+  border-color: transparent;
+  border-radius: var(--lemo-radius-pill);
+  /* iOS 上 16px 防止聚焦时自动放大并遮住发送键。 */
+  font-size: var(--lemo-fs-input);
+  line-height: 1.5;
+  padding-block: calc(var(--lemo-space-2) + var(--lemo-space-1) / 2);
 }
 
-/* 拉黑置灰态：输入区替换为提示行 + 解除按钮 */
+.lm-msg-bar__send {
+  flex: none;
+  width: auto;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+}
+
+.lm-msg-bar__send:disabled { opacity: 0.5; cursor: default; }
+.lm-msg-bar__notice { margin: 0; font-size: var(--lemo-fs-aux); overflow-wrap: anywhere; }
+.lm-msg-bar__count { flex: none; }
 .lm-msg-bar__blocked {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
+  gap: var(--lemo-space-2);
+  font-size: var(--lemo-fs-aux);
   color: var(--lemo-text-muted);
-  padding: 8px 2px;
 }
+.lm-msg-bar__blocked button { flex: none; }
 
-/* 桌面 ≥960px：限宽居中（与详情页阅读宽度、lm-qreply 对齐） */
 @media (min-width: 960px) {
-  .lm-msg-bar {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    width: 720px;
-    border: 1px solid var(--lemo-border);
-    border-bottom: none;
-    border-radius: 12px 12px 0 0;
+  .lm-msg-chat { border-inline: 1px solid var(--lemo-border); }
+  .lm-msg-header__mobile { display: none; }
+  .lm-msg-header__desktop { display: inline; }
+  .lm-msg-chat__desktop-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lemo-space-2);
+    padding-inline: var(--lemo-space-4);
+    border-bottom: 1px solid var(--lemo-border);
   }
-
-  /* 桌面气泡操作按钮默认隐藏，行 hover 浮现（移动端不受影响） */
-  .lm-msg-more {
-    opacity: 0;
+  .lm-msg-chat__desktop-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--lemo-fs-h2);
   }
-
-  .lm-msg-row:hover .lm-msg-more,
-  .lm-msg-more:focus-visible {
-    opacity: 1;
-  }
+  .lm-msg-bubble--peer { border: 1px solid var(--lemo-border); }
+  .lm-msg-bubble--mine { background: var(--lemo-primary); color: var(--lemo-surface); }
 }
 
+@media (min-width: 960px) and (hover: hover) {
+  .lm-msg-more { opacity: 0; }
+  .lm-msg-row:hover .lm-msg-more,
+  .lm-msg-row:focus-within .lm-msg-more { opacity: 1; }
+}
 /* ============================================================
    消息中心分类（私信 / 通知，2026-12-01 用户令：顶栏合并成一枚 ✉，
    内部再分类）。两格等分 + 选中加粗与黑色指示条（非纯颜色信号）。

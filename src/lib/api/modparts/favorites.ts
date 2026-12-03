@@ -1,5 +1,6 @@
 import { pb, sessionUserId } from "../../pocketbase";
 import { isUniqueConflict, q, remoteBoot, rk } from "../core";
+import { getPublishedModPartsByIds } from "./catalog";
 
 /**
  * 改件收藏（2026-12-03，改件详情页固定互动栏的「收藏」）。
@@ -35,6 +36,21 @@ async function findFavorite(userId: string, partId: string) {
   return res.items[0];
 }
 
+export async function loadMyModPartFavorites(expectedOwnerId: string) {
+  const userId = await owner(expectedOwnerId);
+  const rows = await pb().collection("mod_part_favorites").getFullList<FavoriteRecord>({
+    filter: `ownerId=${q(userId)}`,
+    sort: "-created,-id",
+    fields: "id,partId",
+    requestKey: rk(),
+  });
+  if (sessionUserId() !== userId) throw new Error("登录状态已变更，请重试");
+  const ids = rows.map((row) => row.partId);
+  const parts = await getPublishedModPartsByIds(ids);
+  if (sessionUserId() !== userId) throw new Error("登录状态已变更，请重试");
+  return { ids, parts };
+}
+
 export async function isModPartFavorite(partId: string, expectedOwnerId?: string) {
   return Boolean(await findFavorite(await owner(expectedOwnerId), partId));
 }
@@ -52,6 +68,7 @@ export async function setModPartFavorite(partId: string, favorite: boolean, expe
     return;
   }
   const existing = await findFavorite(ownerId, partId);
+  if (sessionUserId() !== ownerId) throw new Error("登录状态已变更，请重试");
   if (!existing) return;
   try {
     await collection.delete(existing.id, { requestKey: rk() });

@@ -365,14 +365,14 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
 export type ManagedPost = Post & { updatedAt: string };
 
 /** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
-export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
+export async function loadMyPosts(authorId: string, { draftsOnly = false }: { draftsOnly?: boolean } = {}): Promise<ManagedPost[]> {
   if (apiConfig.backend === "mock") {
-    return (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
+    return draftsOnly ? [] : (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
   }
   if (!(await remoteBoot())) throw new Error("暂时无法连接帖子服务，请重试。");
   if (sessionUserId() !== authorId) throw new Error("登录状态已变化，请重新登录。");
   const rows = await pb().collection("posts").getFullList<Row>({
-    filter: "authorId=" + q(authorId),
+    filter: "authorId=" + q(authorId) + (draftsOnly ? ' && (status="draft" || status="pending")' : ""),
     sort: "-updated,-id",
     requestKey: rk(),
   });
@@ -380,6 +380,7 @@ export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
   return rows.flatMap((row) => {
     const post = parseRow(postSchema, withId(row));
     if (!post || post.authorId !== authorId) return [];
+    if (draftsOnly && post.status !== "draft" && post.status !== "pending") return [];
     const updatedAt = typeof row.updated === "string" && row.updated ? row.updated : post.time;
     return [{ ...withPostPhoto(row, post), updatedAt }];
   });
@@ -388,16 +389,22 @@ export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
 /* ---------- 帖子查询（我的收藏 / 我的喜欢 / 个人主页） ---------- */
 
 /** 按 ID 批量取帖子（保持传入顺序；远程用户帖优先，其余回落 mock；查不到静默跳过） */
-export async function getPostsByIds(ids: string[]): Promise<Post[]> {
+export async function getPostsByIds(ids: string[], { reportFailure = false }: { reportFailure?: boolean } = {}): Promise<Post[]> {
   const safeIds = ids ?? [];
+  if (!safeIds.length) return [];
   const remote = await remoteBoot();
+  if (!remote && reportFailure && apiConfig.backend !== "mock") {
+    throw new Error("暂时无法连接笔记服务");
+  }
   const found = new Map<string, Post>();
   if (remote && safeIds.length) {
     try {
       const filter = `${PUBLISHED} && (${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
       const rows = await listRows("posts", filter);
       for (const p of await overlayAuthors(parsePostRows(rows))) found.set(p.id, p); // 批次10 作者覆盖
-    } catch { /* 回落 mock */ }
+    } catch (error) {
+      if (reportFailure) throw error;
+    }
   }
   // 批次8：per-id mock 兜底仅离线/本地演示放行；生产远程缺项静默跳过
   //（「我的收藏」引用已删示例帖时少卡不报错，与函数头注释语义一致）
