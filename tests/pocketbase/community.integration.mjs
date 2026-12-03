@@ -86,6 +86,45 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
   const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
 
+  await t.test("公开实体藏品仅返回展示字段，本人可读取和更新私密字段", async () => {
+    const collection = "owned_models";
+    const original = { price: 125, note: "本人备注", buildLog: ["本人制作日志"] };
+    const item = await alice.create(collection, {
+      legacyId: "integration-cabinet-privacy", ownerId: idOf(alice),
+      modelName: "展示藏品", status: "display", ...original,
+    });
+    for (const reader of [guest, bob, admin]) {
+      const listed = await reader.list(collection, scope("id", item.id));
+      assert.equal(listed.length, 1);
+      for (const row of [listed[0], await reader.get(collection, item.id)]) {
+        assert.equal(row.modelName, "展示藏品");
+        for (const key of Object.keys(original)) assert.equal(Object.hasOwn(row, key), false, key);
+      }
+      const response = await reader.request("GET", "/api/collections/owned_models/records?filter=price%3D125");
+      rejected(response, 400);
+    }
+    const changed = { price: 19.95, note: "已更新备注", buildLog: ["已更新日志"] };
+    for (const [key, value] of Object.entries(original)) {
+      assert.deepEqual((await alice.get(collection, item.id))[key], value);
+    }
+    const saved = await alice.update(collection, item.id, changed);
+    const [listed] = await alice.list(collection, scope("id", item.id));
+    for (const [key, value] of Object.entries(changed)) {
+      assert.deepEqual(saved[key], value);
+      assert.deepEqual(listed[key], value);
+    }
+    const photoUpdate = new FormData();
+    photoUpdate.set("expectedUpdatedAt", saved.updated);
+    photoUpdate.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample.png");
+    const afterPhoto = await alice.update(collection, item.id, photoUpdate);
+    for (const [key, value] of Object.entries(changed)) assert.deepEqual(afterPhoto[key], value);
+    assert.equal(afterPhoto.photo.length, 1);
+    const cleared = await alice.update(collection, item.id, { price: null, note: "", buildLog: [] });
+    assert.equal(cleared.price, 0);
+    assert.equal(cleared.note, "");
+    assert.deepEqual(cleared.buildLog, []);
+  });
+
   await t.test("私信列表只聚合当事人可见的消息，未读与顶栏口径一致", async () => {
     const endpoint = "/api/lemo/messages/conversations";
     const aid = idOf(alice), bid = idOf(bob), cid = idOf(author);
