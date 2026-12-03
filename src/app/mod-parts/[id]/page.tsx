@@ -180,7 +180,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         ) : null}
 
         {/* ⑥ 评论区 */}
-        <PartComments partId={part.id} />
+        <PartComments key={part.id} partId={part.id} initialCount={part.commentCount} />
       </article>
 
       {/* ⑦ 固定互动栏：♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮（概念图 05 底栏） */}

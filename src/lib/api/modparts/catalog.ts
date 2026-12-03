@@ -111,6 +111,7 @@ function mapPartRow(
     coverFocus: p.coverFocus,
     likeCount: p.likeCount,
     favoriteCount: p.favoriteCount,
+    commentCount: p.commentCount,
     // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
     // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
     effectPhotos: derivePhotoList(raw, "effectPhotos"),

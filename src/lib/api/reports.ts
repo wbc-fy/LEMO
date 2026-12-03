@@ -9,7 +9,7 @@
  * ⚠️ reports 无 legacyId：纯服务端实体（无离线/mock 对应，follows 先例的第二处
  *   豁免）→ 读取不经 withId，直接用 PB 行 id。
  * ⚠️ targetId/postId 存前端稳定 ID（legacyId，规范 §04.2）：post 举报 targetId=
- *   postId；comment 举报 targetId=评论行 legacyId、postId=父帖（跳转现场用）；
+ *   postId；comment 举报 targetId=评论行 legacyId、postId=父帖或改件（跳转现场用）；
  *   批次12 message 举报 targetId=private_messages 行 id（私信无 legacyId，第三处
  *   豁免）、postId=""（迁移 1792960002 放宽 required）。
  * 防循环规则②：本文件只 import core + 六叶子。
@@ -17,7 +17,7 @@
 import { pb, sessionUserId } from "../pocketbase";
 import { parseRows, reportSchema } from "../schemas";
 import type { ReportRecord, ReportReason, ReportTargetKind } from "../types";
-import { currentOwnerId, isUniqueConflict, listRows, mockReturn, q, remoteBoot } from "./core";
+import { currentOwnerId, isUniqueConflict, listRows, mockReturn, q, remoteBoot, rk } from "./core";
 
 /** submitReport 入参（ReportSheet 组装） */
 export interface ReportInput {
@@ -25,8 +25,7 @@ export interface ReportInput {
   /** 目标稳定 id：帖子 = postId(legacyId)；评论 = 评论行 legacyId；
    *  私信 = private_messages 行 id（私信无 legacyId，批次12 第三处豁免） */
   targetId: string;
-  /** 所属帖子 legacyId（post/comment 必填——举报发生在帖子详情页；
-   *  message 无所属帖子，缺省 ""，迁移 1792960002 已放宽 required） */
+  /** 所属帖子的 legacyId 或改件记录 id。私信举报无所属页面。 */
   postId?: string;
   reason: ReportReason;
   /** 补充说明（选填，服务端 text 列，前端限 reportDetailMax 字） */
@@ -69,6 +68,45 @@ export async function submitReport(input: ReportInput): Promise<boolean> {
   }
 }
 
+interface ReportedComment {
+  legacyId: string;
+  postId: string;
+  targetType?: string;
+}
+
+/** 评论类型从现存评论读取。评论删除后不再生成现场链接，举报记录仍保留。 */
+export async function withReportContextLinks(reports: ReportRecord[]): Promise<ReportRecord[]> {
+  const commentIds = [...new Set(reports
+    .filter((report) => report.targetKind === "comment" && report.postId)
+    .map((report) => report.targetId))];
+  const batches = [];
+  const batchSize = 80;
+  for (let offset = 0; offset < commentIds.length; offset += batchSize) {
+    const ids = commentIds.slice(offset, offset + batchSize);
+    batches.push(pb().collection("comments").getList<ReportedComment>(1, ids.length, {
+      filter: ids.map((id) => `legacyId=${q(id)}`).join(" || "),
+      fields: "legacyId,postId,targetType",
+      skipTotal: true,
+      requestKey: rk(),
+    }));
+  }
+  const results = await Promise.allSettled(batches);
+  const comments = new Map(results.flatMap((result) =>
+    result.status === "fulfilled" ? result.value.items.map((comment) => [comment.legacyId, comment] as const) : []
+  ));
+  return reports.map((report) => {
+    const id = encodeURIComponent(report.postId);
+    if (report.targetKind === "post" && id) return { ...report, contextHref: `/posts/${id}` };
+    if (report.targetKind !== "comment") return report;
+    const comment = comments.get(report.targetId);
+    if (!comment || !id || comment.postId !== report.postId) return report;
+    return {
+      ...report,
+      contextHref: comment.targetType === "mod_part" ? `/mod-parts/${id}#lm-comments` : `/posts/${id}`,
+    };
+  });
+}
+
 /**
  * 我的举报记录（/me/reports）：-created 新在前。
  * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
@@ -79,7 +117,7 @@ export async function getMyReports(): Promise<ReportRecord[]> {
   if (!remote || !sessionUserId()) return mockReturn<ReportRecord[]>([]);
   try {
     const rows = await listRows("reports", `reporterId=${q(currentOwnerId())}`, "-created");
-    return parseRows(reportSchema, rows);
+    return await withReportContextLinks(parseRows(reportSchema, rows));
   } catch {
     return []; // 会话过期 401 / 网络异常：空列表兜底
   }

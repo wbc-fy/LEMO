@@ -16,10 +16,11 @@ interface FavoriteRecord {
   partId: string;
 }
 
-async function owner() {
+async function owner(expectedOwnerId?: string) {
   if (!(await remoteBoot())) throw new Error("暂时无法连接收藏服务");
   const userId = sessionUserId();
   if (!userId) throw new Error("请先登录");
+  if (expectedOwnerId && expectedOwnerId !== userId) throw new Error("登录状态已变更，请重试");
   return userId;
 }
 
@@ -34,12 +35,12 @@ async function findFavorite(userId: string, partId: string) {
   return res.items[0];
 }
 
-export async function isModPartFavorite(partId: string) {
-  return Boolean(await findFavorite(await owner(), partId));
+export async function isModPartFavorite(partId: string, expectedOwnerId?: string) {
+  return Boolean(await findFavorite(await owner(expectedOwnerId), partId));
 }
 
-export async function setModPartFavorite(partId: string, favorite: boolean) {
-  const ownerId = await owner();
+export async function setModPartFavorite(partId: string, favorite: boolean, expectedOwnerId?: string) {
+  const ownerId = await owner(expectedOwnerId);
   const collection = pb().collection("mod_part_favorites");
   if (favorite) {
     try {

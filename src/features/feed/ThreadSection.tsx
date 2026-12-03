@@ -13,7 +13,7 @@
  *
  * 评论互动（2026-11-30）：comment_reactions 集合（emoji="" 点赞 / 非空表情）。
  *   挂载拉全帖互动聚合；点赞/表情乐观更新，失败回滚并 toast；未登录只提示不写。
- *   移动端没有 ⋯：长按评论弹底部面板（删除/举报），桌面沿用原 meta 行按钮。
+ *   移动端支持长按与「评论操作」按钮（删除/举报），桌面沿用原 meta 行按钮。
  *   ⚠️ 内嵌 mock 评论没有服务端行（rowId 空）——图标照常显示但置灰，点击只提示，
  *   不再整块隐藏：移动端排版要跟小红书一致，缺能力用诚实降级而不是少一块。
  *
@@ -31,7 +31,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -48,6 +47,7 @@ import {
 } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
+import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
 import ReportSheet from "@/features/feed/ReportSheet";
@@ -97,16 +97,22 @@ export default function ThreadSection({
   /** 主楼（图片/标题/正文）由服务端详情页作为 children 传进来 */
   children?: ReactNode;
 }) {
-  const { user, loggedOut } = useAuth();
+  const { user, isLoggedIn, loggedOut } = useAuth();
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
   const [tab, setTab] = useState<"comments" | "likes">("comments");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [reportId, setReportId] = useState<string | null>(null);
-  /** 长按评论弹出的操作面板（移动端；替代小红书没有的 ⋯ 图标，保住删除/举报） */
-  const [modTarget, setModTarget] = useState<PostComment | null>(null);
-  const longPressTimer = useRef<number | null>(null);
+  const [modId, setModId] = useState<string | null>(null);
+  const modTarget = comments.find((comment) => comment.id === modId);
+  const actionTrigger = useRef<HTMLElement | null>(null);
+  const openActions = (id: string, trigger: HTMLElement | null) => {
+    actionTrigger.current = trigger;
+    setModId(id);
+  };
+  const focusActions = () => actionTrigger.current?.focus();
+  const pressProps = useCommentLongPress(openActions);
   /** 排序/筛选面板（移动端标题右侧；桌面 header 整体隐藏） */
   const [sortBy, setSortBy] = useState<"time" | "hot">("time");
   const [sortOpen, setSortOpen] = useState(false);
@@ -376,47 +382,24 @@ export default function ThreadSection({
     }
   };
 
-  /* ---------- 长按评论 = 删除/举报（小红书没有 ⋯ 图标；触屏长按唤起） ---------- */
-
-  const clearLongPress = () => {
-    if (longPressTimer.current) {
-      window.clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  };
-
-  useEffect(
-    () => () => {
-      if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
-    },
-    []
+  const canDelete = (comment: PostComment) => Boolean(isLoggedIn && user && comment.authorId === user.id);
+  const modButtons = (c: PostComment) => (
+    <>
+      <span className="lm-cmt__actions">
+        {canDelete(c) ? (
+          <button type="button" onClick={() => void onDelete(c.id)} aria-label="删除评论">删除</button>
+        ) : (
+          <button type="button" onClick={(event) => {
+            actionTrigger.current = event.currentTarget;
+            setReportId(c.id);
+          }} aria-label="举报评论">举报</button>
+        )}
+      </span>
+      <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
+    </>
   );
 
-  const startLongPress = (c: PostComment) => (e: ReactPointerEvent<HTMLElement>) => {
-    if (e.pointerType === "mouse") return; // 鼠标用户有行内按钮
-    if (window.matchMedia("(min-width: 960px)").matches) return; // 桌面语言有直铺按钮
-    const el = e.target as Element | null;
-    if (el?.closest("button, a, summary, input, textarea")) return;
-    clearLongPress();
-    longPressTimer.current = window.setTimeout(() => {
-      longPressTimer.current = null;
-      setModTarget(c);
-    }, 520);
-  };
-
-  /* 删除/举报：桌面直接铺在 meta 行右端；移动端收进 ⋯ 菜单 */
-  const modButtons = (c: PostComment) =>
-    c.authorId && user && c.authorId === user.id ? (
-      <button type="button" onClick={() => void onDelete(c.id)} aria-label="删除评论">
-        删除
-      </button>
-    ) : (
-      <button type="button" onClick={() => setReportId(c.id)} aria-label="举报评论">
-        举报
-      </button>
-    );
-
-  /** 行内互动簇：❤ 点赞 + ☺ 表情 + ⋯（删除/举报）。
+  /** 行内互动簇：❤ 点赞 + ☺ 表情。
    *  mock 内嵌评论也渲染（排版与小红书一致），点击走 onToggleReaction 的诚实提示。 */
   const engageButtons = (c: PostComment) => {
     const e = engageOf(c.id);
@@ -523,7 +506,7 @@ export default function ThreadSection({
       >
         翻译
       </button>
-      <span className="lm-cmt__actions">{modButtons(c)}</span>
+      {modButtons(c)}
       {engageButtons(c)}
     </div>
   );
@@ -746,11 +729,7 @@ export default function ThreadSection({
                     />
                     <div
                       className="lm-cmt__main"
-                      onPointerDown={startLongPress(f)}
-                      onPointerUp={clearLongPress}
-                      onPointerMove={clearLongPress}
-                      onPointerLeave={clearLongPress}
-                      onPointerCancel={clearLongPress}
+                      {...pressProps(f.id)}
                     >
                       <div className="lm-cmt__namerow">
                         <AuthorName c={f} />
@@ -777,11 +756,7 @@ export default function ThreadSection({
                                 />
                                 <div
                                   className="lm-cmt__replymain"
-                                  onPointerDown={startLongPress(k)}
-                                  onPointerUp={clearLongPress}
-                                  onPointerMove={clearLongPress}
-                                  onPointerLeave={clearLongPress}
-                                  onPointerCancel={clearLongPress}
+                                  {...pressProps(k.id)}
                                 >
                                   {/* 移动端：名字单独一行；桌面端名字回到「名字：内容」行内 */}
                                   <div className="lm-cmt__replyname">
@@ -834,7 +809,7 @@ export default function ThreadSection({
                                     >
                                       翻译
                                     </button>
-                                    <span className="lm-cmt__actions">{modButtons(k)}</span>
+                                    {modButtons(k)}
                                     {engageButtons(k)}
                                   </div>
                                   {reactionsRow(k)}
@@ -891,53 +866,25 @@ export default function ThreadSection({
       <ReportSheet
         open={Boolean(reportId)}
         onClose={() => setReportId(null)}
+        returnFocus={focusActions}
         targetKind="comment"
         targetId={reportId ?? ""}
         postId={postId}
         targetLabel="评论"
       />
 
-      {/* 长按评论的操作面板（移动端）：删除 / 举报；桌面端不渲染入口 */}
-      {modTarget ? (
-        <div className="lm-cmt__modsheet" role="dialog" aria-modal="true" aria-label="评论操作">
-          <button
-            type="button"
-            className="lm-cmt__modmask"
-            aria-label="关闭"
-            onClick={() => setModTarget(null)}
-          />
-          <div className="lm-cmt__modpanel">
-            {modTarget.authorId && user && modTarget.authorId === user.id ? (
-              <button
-                type="button"
-                className="lm-cmt__moditem is-danger"
-                onClick={() => {
-                  const id = modTarget.id;
-                  setModTarget(null);
-                  void onDelete(id);
-                }}
-              >
-                删除评论
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="lm-cmt__moditem"
-                onClick={() => {
-                  const id = modTarget.id;
-                  setModTarget(null);
-                  setReportId(id);
-                }}
-              >
-                举报评论
-              </button>
-            )}
-            <button type="button" className="lm-cmt__moditem" onClick={() => setModTarget(null)}>
-              取消
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <CommentActionsSheet
+        open={Boolean(modTarget)}
+        canDelete={modTarget ? canDelete(modTarget) : false}
+        onClose={() => setModId(null)}
+        returnFocus={() => { if (!reportId) focusActions(); }}
+        onAction={() => {
+          if (!modTarget) return;
+          setModId(null);
+          if (canDelete(modTarget)) void onDelete(modTarget.id);
+          else setReportId(modTarget.id);
+        }}
+      />
     </div>
   );
 }

@@ -211,13 +211,11 @@ export default function ReportsPanel() {
                 <div className="lm-row lm-row--between" style={{ gap: 8, flexWrap: "wrap" }}>
                   <span className="lm-meta">{timeAgo(r.created)}</span>
                   <span className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    {/* 查看现场仅 postId 非空渲染（批次12：message 举报无所属帖，
-                        且私信无公开现场可看——上下文经服务端审计闸门走抽屉） */}
                     <Button size="sm" variant="soft" disabled={busyId !== null} onClick={() => void toggleAudit(r.id)}>
                       {auditFor === r.id ? "收起审计" : "审计痕"}
                     </Button>
-                    {r.postId ? (
-                      <Link href={`/posts/${r.postId}`} className="lm-btn lm-btn--soft lm-btn--sm">
+                    {r.contextHref ? (
+                      <Link href={r.contextHref} className="lm-btn lm-btn--soft lm-btn--sm">
                         查看现场
                       </Link>
                     ) : null}

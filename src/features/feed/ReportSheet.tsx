@@ -23,11 +23,11 @@ import type { ReportReason, ReportTargetKind } from "@/lib/types";
 interface ReportSheetProps {
   open: boolean;
   onClose: () => void;
+  returnFocus?: () => void;
   targetKind: ReportTargetKind;
   /** 目标前端稳定 ID：帖子/评论 = legacyId；私信 = PB 行 id（批次12 语义分支） */
   targetId: string;
-  /** 所属帖子 legacyId（post/comment 举报必填——举报只发生在帖子详情页；
-   *  批次12：message 举报不传——私信是独立会话无所属帖，submitReport 序列化 ""） */
+  /** 所属帖子的 legacyId 或改件记录 id。私信举报无所属页面。 */
   postId?: string;
   /** 标题/文案后缀：区分举报对象（"帖子"/"评论"/"私信"） */
   targetLabel?: string;
@@ -36,6 +36,7 @@ interface ReportSheetProps {
 export default function ReportSheet({
   open,
   onClose,
+  returnFocus,
   targetKind,
   targetId,
   postId,
@@ -81,7 +82,7 @@ export default function ReportSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={`举报${targetLabel}`}>
+    <Sheet open={open} onClose={onClose} title={`举报${targetLabel}`} returnFocus={returnFocus}>
       <div className="lm-col" style={{ gap: 12 }}>
         <span className="lm-field__label">选择举报原因（必选）</span>
         <ChipRow

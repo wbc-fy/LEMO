@@ -955,54 +955,11 @@
   cursor: pointer;
 }
 
-/* 长按评论的操作面板（移动端）：遮罩 + 底部两行，补回小红书没有 ⋯ 的删除/举报入口 */
-.lm-cmt__modsheet {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: flex-end;
-}
-
-.lm-cmt__modmask {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: none;
-  background: rgba(0, 0, 0, 0.36);
-  cursor: default;
-}
-
-.lm-cmt__modpanel {
-  position: relative;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 8px 8px calc(8px + var(--lemo-bottom-safe));
-  background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-sheet) var(--lemo-radius-sheet) 0 0;
-}
-
-.lm-cmt__moditem {
-  min-height: 50px;
-  padding: 0 16px;
-  border: none;
-  border-radius: var(--lemo-radius-sm);
-  background: none;
-  color: var(--lemo-text);
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.lm-cmt__moditem:active {
-  background: var(--lemo-bg);
-}
-
-.lm-cmt__moditem.is-danger {
-  color: var(--lemo-danger);
+.lm-cmt__more-action button {
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
 }
 
 /* ---------- 赞列表 ---------- */
@@ -1456,8 +1413,12 @@
   .lm-cmt__prompt,
   .lm-cmt__loc,
   .lm-cmt__translate,
-  .lm-cmt__modsheet {
+  .lm-cmt__more-action {
     display: none;
+  }
+
+  .lm-cmt__head.lm-cmt__head--part {
+    display: flex;
   }
 
   /* 评论互动（点赞/表情/⋯）是移动端语言：桌面保持原 删除/举报 直铺 */

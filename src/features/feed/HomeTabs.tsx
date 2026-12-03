@@ -1,17 +1,14 @@
 "use client";
 
 /**
- * 首页三面板：发现 / 论坛 / 官方（向小红书看齐）
- * 交互要求：
- * - 标签位置固定；切换不清空各自滚动位置 —— 三个面板全部保持挂载，
- *   非激活面板用 display:none 隐藏，各自的筛选/滚动状态天然保留；
+ * 首页四频道：发现 / 关注 / 论坛 / 官方。
+ * - 标签位置固定，各频道保留自己的筛选、列表和阅读位置。
  * - 论坛流不插商业广告（数据层已过滤，渲染层不再插入广告位）；
  * - 广场商业位必须标"广告"（AdCard / NoteCard 内置标识）。
  * 结构（向小红书看齐）：白色吸顶渠道条（居中标签 + 搜索胶囊）独立于内容区，
  * 内容区走 .lm-page 限宽容器；发现流为多列瀑布流笔记卡（NoteCard + WaterfallFeed），
  * 宽屏靠增加列数自然铺满，不再使用侧边栏。
- * 分类筛选（渠道条左端开关 → 全部/机娘/机甲）：**发现与论坛两面板共享同一份状态**，
- * 官方面板不渲染该控件（它列的是 Organization，没有 tags 概念）；分类维度复用
+ * 分类筛选按频道保留；官方面板列的是组织，没有标签筛选。分类维度复用
  * posts.tags json 列（config.postCategories 是标签别名白名单），不新增字段。
  * 本机发布的笔记（/publish，localStorage）挂载后合并进对应流置顶展示；合并前先与服务器
  * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
@@ -43,6 +40,8 @@ const channels = [
   { key: "following", label: "关注" },
   ...homeTabs.slice(1),
 ];
+const EMPTY_FILTER = { keyword: "", category: "", searchOpen: false };
+type ChannelFilter = typeof EMPTY_FILTER;
 
 interface HomeTabsProps {
   /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
@@ -60,19 +59,26 @@ interface HomeTabsProps {
 
 export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
-  const [keyword, setKeyword] = useState("");
-  /* 搜索框「点击出现」：默认收起，吸顶条少占一行；收起即清空关键词，
-     不留一个看不见却仍在生效的筛选（桌面端渠道条搜索框本就 CSS 隐藏，走顶导航搜索框） */
-  const [searchOpen, setSearchOpen] = useState(false);
-  /* 关键词从别处来（顶导航提交跳 /?q=、深链带参）→ 自动展开，避免"在筛但看不见搜索框" */
-  useEffect(() => {
-    if (keyword.trim()) setSearchOpen(true);
-  }, [keyword]);
+  const [channelFilters, setChannelFilters] = useState<Record<string, ChannelFilter>>({});
+  const [followingVisited, setFollowingVisited] = useState(false);
+  const scrollPositions = useRef<Record<string, number>>({});
+  const pendingScroll = useRef<number | null>(null);
+  const { keyword, category, searchOpen } = channelFilters[activeTab] ?? EMPTY_FILTER;
+  const plazaFilter = channelFilters.plaza ?? EMPTY_FILTER;
+  const followingFilter = channelFilters.following ?? EMPTY_FILTER;
+  const forumFilter = channelFilters.forum ?? EMPTY_FILTER;
+  const officialFilter = channelFilters.official ?? EMPTY_FILTER;
+
+  const updateFilter = (key: string, patch: Partial<ChannelFilter>) => {
+    setChannelFilters((previous) => ({
+      ...previous,
+      [key]: { ...EMPTY_FILTER, ...previous[key], ...patch },
+    }));
+  };
   /* 分类筛选（渠道条「分类」开关 → 全部/机娘/机甲 三档 chip）。
      复用 posts.tags 而不是新增字段：分类 = config.postCategories 里的标签别名组，
      服务端走元素级精确匹配 filter，离线回落与本机副本走 matchCategory 同语义。
      `""` = 全部（不筛）。 */
-  const [category, setCategory] = useState<string>("");
   const [catOpen, setCatOpen] = useState(false);
   /* 收起后筛选**保留**（用户 2026-10-23 明确要求，不照搜索框那样收起即清空）：
      可见性改由按钮上长出的分类名承担——文字标签是非颜色信号（红线）。
@@ -200,14 +206,26 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   };
   const scrollNextFrame = (key: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
+  useEffect(() => () => {
+    if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
+  }, []);
   const changeTab = (key: string) => {
-    /* 切频道只换面板、不动滚动位置（指南 01「切频道保留搜索和滚动」）：
-       四个面板共用 document 滚动，切过去自然落在原地；若在这里顶到吸顶条下方，
-       等于把深度阅读的用户拽回列表顶部，刚点出来的渠道条也随之收回去。 */
+    if (key === activeTab) return;
+    if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
+    else scrollPositions.current[activeTab] = window.scrollY;
+    suppressDirUntil.current = performance.now() + 500;
+    if (key === "following") setFollowingVisited(true);
+    setCatOpen(false);
     setActiveTab(key);
+    pendingScroll.current = requestAnimationFrame(() => {
+      pendingScroll.current = requestAnimationFrame(() => {
+        pendingScroll.current = null;
+        window.scrollTo({ top: scrollPositions.current[key] ?? 0, behavior: "instant" });
+      });
+    });
   };
   const changeCategory = (key: string) => {
-    setCategory(key);
+    updateFilter(activeTab, { category: key });
     scrollNextFrame(activeTab);
   };
   /* 选完分类后，用户一拖动（手指/滚轮）就把分类行收起来（2026-12-03 站长令）：
@@ -226,8 +244,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   }, [catOpen]);
   const toggleSearch = () => {
     const next = !searchOpen;
-    if (!next) setKeyword("");
-    setSearchOpen(next);
+    updateFilter(activeTab, next ? { searchOpen: true } : { searchOpen: false, keyword: "" });
     /* 「取消」= 主动关掉这条副栏 → 顺手收回，回到干净的首屏/内容态；
        之后想再用它，往下滑一下就出来（方向规则在 scroll 监听里） */
     if (!next) setBarShown(false);
@@ -235,25 +252,25 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   };
   const changeKeyword = (value: string) => {
     const firstInput = !keyword.trim() && Boolean(value.trim());
-    setKeyword(value);
+    updateFilter(activeTab, { keyword: value });
     if (firstInput) scrollNextFrame(activeTab);
   };
 
-  /* 顶栏搜索图标 → 唤出渠道条并展开输入框（关键词状态只有一份，见 HomeSearchEntry 头注） */
+  /* 顶栏搜索图标 → 唤出当前频道的搜索框。 */
   useEffect(() => {
     const onSearchRequest = () => {
       setBarShown(true);
-      setSearchOpen(true);
+      updateFilter(activeTab, { searchOpen: true });
     };
     window.addEventListener(HOME_SEARCH_EVENT, onSearchRequest);
     return () => window.removeEventListener(HOME_SEARCH_EVENT, onSearchRequest);
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
     /* 桌面顶导航搜索提交跳 /?q=：进入首页时同步为过滤关键词 */
     const q = new URLSearchParams(window.location.search).get("q");
-    if (q) setKeyword(q);
+    if (q) updateFilter(homeTabs[0].key, { keyword: q, searchOpen: true });
     /* 本机副本对账：管理员删帖是服务器硬删，碰不到作者浏览器里的副本，而副本被
        无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
        返回 null = 远程不可达/查询失败（拿不到服务器真相时绝不隐藏用户内容） */
@@ -263,18 +280,18 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   }, []);
 
   /* 发现流（批次13③）：取数/搜索过滤/本机帖合并/续页整体下沉 PlazaFeedLoader
-     （服务端真分页；关键词状态仍在本组件——三面板共享搜索框不动） */
+     （服务端真分页；关键词状态由本组件按频道保存） */
 
   /* 论坛流（批次11）：取数/合并/排序整体下沉 ForumFeedLoader（服务端真分页；
-     板块/排序/关键词状态仍在本组件——chip UI 与三面板挂载结构不动） */
+     板块/排序/关键词状态由本组件保存） */
 
   /* 官方列表：搜索过滤；认证组织排前 */
   const orgItems = useMemo(() => {
-    const kw = keyword.trim().toLowerCase();
+    const kw = officialFilter.keyword.trim().toLowerCase();
     return [...(orgs ?? [])]
       .filter((o) => !kw || o.name.toLowerCase().includes(kw) || o.intro.toLowerCase().includes(kw))
       .sort((a, b) => Number(b.verified) - Number(a.verified));
-  }, [orgs, keyword]);
+  }, [orgs, officialFilter.keyword]);
 
   return (
     <>
@@ -322,7 +339,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             {/* 搜索开关已上移到顶栏（2026-12-01 用户令）：行内不再占位 */}
           </div>
           {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
-              不只靠颜色（红线）。发现/论坛两面板共享同一份状态，切换面板不丢筛选 */}
+              不只靠颜色（红线）。切换频道时恢复各自的分类 */}
           {showCatFilter && catOpen ? (
             <div id="lm-channelbar-cats">
               <ChipRow
@@ -367,13 +384,13 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
           >
             {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
                 否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
-            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !keyword && !category ? (
+            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
               <section style={{ margin: "4px 0 12px" }}>
                 <AdCard ad={ads[0]} />
               </section>
             ) : null}
 
-            <PlazaFeedLoader initial={plazaInitial} keyword={keyword} category={category} localPosts={localPosts} />
+            <PlazaFeedLoader initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}
@@ -384,8 +401,12 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             className="lm-feed-panel"
             style={{ display: activeTab === "following" ? "block" : "none" }}
           >
-            {activeTab === "following" ? (
-              <FollowingFeed onDiscover={() => setActiveTab("plaza")} />
+            {followingVisited ? (
+              <FollowingFeed
+                keyword={followingFilter.keyword}
+                category={followingFilter.category}
+                onDiscover={() => changeTab("plaza")}
+              />
             ) : null}
           </div>
 
@@ -427,8 +448,8 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
               board={board}
               sort={sort}
               essenceOnly={essenceOnly}
-              category={category}
-              keyword={keyword}
+              category={forumFilter.category}
+              keyword={forumFilter.keyword}
               localPosts={localPosts}
             />
           </div>

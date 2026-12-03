@@ -34,6 +34,12 @@ import type { Row } from "./core";
 
 /* ---------- 消息通知 ---------- */
 
+export function getNotificationHref(notification: AppNotification): string | undefined {
+  if (!notification.postId) return undefined;
+  const id = encodeURIComponent(notification.postId);
+  return notification.targetType === "mod_part" ? `/mod-parts/${id}#lm-comments` : `/posts/${id}`;
+}
+
 /**
  * 消息列表：远程真实通知（服务端钩子产生，按 ownerId 过滤本人）。
  * mock 内容垫底仅离线回落/本地演示放行（批次8：mock 行无 ownerId，仅演示
