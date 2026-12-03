@@ -239,6 +239,24 @@ export async function getModPartPublic(partId: string): Promise<ModPart | null> 
   }
 }
 
+/** 收藏列表只读取仍公开的摘要，不向失效条目返回标题或图片。 */
+export async function getPublishedModPartsByIds(ids: string[]): Promise<ModPart[]> {
+  const parts: ModPart[] = [];
+  for (let offset = 0; offset < ids.length; offset += 25) {
+    const rows = await listRows("mod_parts", buildPartsFilter({ partIds: ids.slice(offset, offset + 25) }), "", CARD_FIELDS);
+    const authorIds = [...new Set(rows.flatMap((row) => typeof row.authorId === "string" ? [row.authorId] : []))];
+    const authors = authorIds.length
+      ? await listRows("users", authorIds.map((id) => `id=${q(id)}`).join(" || "), "", "id,name,handle,official,avatar,collectionId,collectionName")
+      : [];
+    const authorById = new Map(authors.map((row) => [String(row.id), row]));
+    for (const row of rows) {
+      const part = mapPartRow(row, new Map(), authorById);
+      if (part?.status === "published") parts.push(part);
+    }
+  }
+  return parts;
+}
+
 /** 机体库（小静态目录，admin 维护）：卡片适配回落拼名与续编机体多选消费 */
 export async function getKits(): Promise<Kit[]> {
   const remote = await remoteBoot();

@@ -7,8 +7,9 @@
  */
 import { INTERACTION_EVENT } from "../config";
 import { sessionUserId } from "../pocketbase";
-import { queueInteraction, readInteractionIds, writeInteractionIds, type InteractionKind } from "./interaction-storage";
+import { queueInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds, type InteractionKind } from "./interaction-storage";
 import type { CoverStyle } from "../types";
+import { refreshInteractionIds } from "./core/interaction-sync";
 import { listRows, mapUserRow, q, remoteBoot, rowByLegacyId, syncSessionInteraction } from "./core";
 
 /* ---------- 互动（点赞 —— 本地优先 + 写穿） ---------- */
@@ -55,12 +56,22 @@ function toggleInteraction(kind: InteractionKind, postId: string): boolean {
   if (!ownerId) return active;
 
   queueInteraction(ownerId, kind, postId, active);
+  queueSync(kind, postId, active, ownerId);
+  return active;
+}
+
+function queueSync(kind: InteractionKind, postId: string, active: boolean, ownerId: string): Promise<void> {
+  const counts = countsFor(ownerId);
   const chainKey = kind + countKey(ownerId, postId);
   const previous = writeChains.get(chainKey) ?? Promise.resolve();
   const task = previous.then(async () => {
     if (writeChains.get(chainKey) !== task) return;
     const ok = await syncSessionInteraction(kind, postId, active, ownerId);
-    if (!ok || kind !== "like" || sessionUserId() !== ownerId || writeChains.get(chainKey) !== task) return;
+    if (!ok || sessionUserId() !== ownerId || writeChains.get(chainKey) !== task) return;
+    if (kind === "fav") {
+      window.dispatchEvent(new Event(INTERACTION_EVENT));
+      return;
+    }
     const row = await rowByLegacyId("posts", postId).catch(() => null);
     if (sessionUserId() !== ownerId || writeChains.get(chainKey) !== task || viewCounts !== counts) return;
     if (row && typeof row.likes === "number") {
@@ -73,7 +84,36 @@ function toggleInteraction(kind: InteractionKind, postId: string): boolean {
   void task.finally(() => {
     if (writeChains.get(chainKey) === task) writeChains.delete(chainKey);
   });
-  return active;
+  return task;
+}
+
+/** 管理列表明确移除收藏，避免另一个标签页已取消时再次添加。 */
+export function removePostFavorite(postId: string, expectedOwner: string | null): void {
+  const ownerId = sessionUserId();
+  if (ownerId !== expectedOwner) throw new Error("登录状态已变化");
+  const ids = readInteractionIds("fav", ownerId);
+  if (!ids.includes(postId)) {
+    window.dispatchEvent(new Event(INTERACTION_EVENT));
+    return;
+  }
+  if (!writeInteractionIds("fav", ownerId, ids.filter((id) => id !== postId))) throw new Error("本机收藏写入失败");
+  if (ownerId) {
+    if (!queueInteraction(ownerId, "fav", postId, false)) {
+      writeInteractionIds("fav", ownerId, ids);
+      throw new Error("本机收藏同步队列写入失败");
+    }
+    queueSync("fav", postId, false, ownerId);
+  }
+  window.dispatchEvent(new Event(INTERACTION_EVENT));
+}
+
+export async function retryPostFavoriteSync(ownerId: string): Promise<void> {
+  if (!(await remoteBoot()) || sessionUserId() !== ownerId) return;
+  for (const [id, active] of Object.entries(readPendingInteractions(ownerId, "fav"))) {
+    if (sessionUserId() !== ownerId) return;
+    if (readPendingInteractions(ownerId, "fav")[id] === active) await queueSync("fav", id, active, ownerId);
+  }
+  await refreshInteractionIds(ownerId, ["fav"]);
 }
 
 export function toggleLikePost(postId: string): boolean {

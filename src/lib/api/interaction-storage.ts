@@ -13,8 +13,8 @@ export function readInteractionIds(kind: InteractionKind, ownerId: string | null
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
-export function writeInteractionIds(kind: InteractionKind, ownerId: string | null, ids: string[]): void {
-  storageSet(scopedKey(stateKeys[kind], ownerId), ids);
+export function writeInteractionIds(kind: InteractionKind, ownerId: string | null, ids: string[]): boolean {
+  return storageSet(scopedKey(stateKeys[kind], ownerId), ids);
 }
 
 function pendingKey(ownerId: string, kind: InteractionKind): string {
@@ -27,9 +27,9 @@ export function readPendingInteractions(ownerId: string, kind: InteractionKind):
   return Object.fromEntries(Object.entries(data).filter(([, active]) => typeof active === "boolean"));
 }
 
-export function queueInteraction(ownerId: string, kind: InteractionKind, postId: string, active: boolean): void {
+export function queueInteraction(ownerId: string, kind: InteractionKind, postId: string, active: boolean): boolean {
   const pending = readPendingInteractions(ownerId, kind);
-  storageSet(pendingKey(ownerId, kind), { ...pending, [postId]: active });
+  return storageSet(pendingKey(ownerId, kind), { ...pending, [postId]: active });
 }
 
 export function completeInteraction(ownerId: string, kind: InteractionKind, postId: string, active: boolean): void {
