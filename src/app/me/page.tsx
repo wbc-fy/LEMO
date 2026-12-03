@@ -1,10 +1,22 @@
 "use client";
 
 /**
- * 我（一级入口 5/5，路由 /me，向小红书看齐）
- * 结构：资料区（头像/昵称/LEMO号/数据行）+ 内容管理 + 互动（收藏/喜欢）+ 设置。
- * 收藏集功能暂时下线：展柜管理入口保留在「内容」菜单中。
- * 客户端会话渲染（useAuth 三态门控）；账号体系与互动/关注数据已接真实后端。
+ * 我（一级入口，路由 /me）—— 按 V3.1 指南 13「个人中心」重排结构。
+ *
+ * 结构（自上而下，与指南一致）：
+ *   资料（头像 / 昵称 / LEMO 号 / 简介 / 编辑资料）
+ *   → 真实统计（笔记 / 粉丝 / 关注 / 获赞；加载中显示「—」不用 0 冒充）
+ *   → 四个快捷入口（展柜 / 收藏 / 喜欢 / 消息）
+ *   → 创作者中心（已发布 / 草稿 / 近期浏览 + 我的笔记、草稿箱入口；按功能开关）
+ *   → 账号与隐私（编辑资料 / 黑名单 / 举报记录 / 帮助与反馈；运营后台仅管理员）
+ *   → 小乐与工具
+ *   → 退出登录
+ *
+ * 原则：
+ * - 统计一律取服务端真值；未接入的指标显示「—」并标注，不用 0 或演示数冒充；
+ * - 头像与昵称进公开主页（指南「头像或昵称进公开主页」），编辑资料另有显式按钮；
+ * - 创作者中心按 `featureFlags.modPartsIndex` 门控，无作品时给发布入口；
+ * - 未登录 / 加载 / 失败三态沿用原实现（LoginPrompt / 骨架 / 可重试）。
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,13 +28,10 @@ import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import {
   IconArchive,
   IconBan,
-  IconBell,
   IconCabinet,
   IconChevronRight,
-  IconArrowUp,
   IconFileText,
   IconFlag,
-  IconGlobe,
   IconHeart,
   IconHelp,
   IconMail,
@@ -37,90 +46,55 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
-import { getUserStats } from "@/lib/api";
+import { getUserStats, getPostsByAuthor } from "@/lib/api";
+import { listMyModParts } from "@/lib/api/modparts";
 import { featureFlags } from "@/lib/config";
-import { useInteractions } from "@/lib/interactions";
 import { logout } from "@/lib/pocketbase";
-import type { User } from "@/lib/types";
+import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
 
-/** 菜单项定义（集中管理，方便增删）；图标统一为自绘线性 SVG */
-interface MenuItem {
+const QUICK_LINKS: { icon: (p: IconProps) => React.ReactElement; label: string; href: string }[] = [
+  { icon: IconCabinet, label: "展柜", href: "/cabinet" },
+  { icon: IconStar, label: "收藏", href: "/me/favorites" },
+  { icon: IconHeart, label: "喜欢", href: "/me/likes" },
+  {
+    icon: IconMail,
+    label: "消息",
+    href: featureFlags.privateMessages ? "/messages" : "/notifications",
+  },
+];
+
+interface Row {
   icon: (p: IconProps) => React.ReactElement;
   label: string;
-  href?: string;          // 有 href → 跳转；无 → 演示提示
-  danger?: boolean;
+  href: string;
+  extra?: string;
 }
 
-/** 内容管理组：四项均已接通真实路由——我的帖子按 authorId 查服务端（/me/posts）；
- *  草稿箱列本机表单草稿（/me/drafts，本地优先设计，与后端无关）。
- *  公开主页 href 按当前登录用户 handle 动态生成（不再硬编码 /u/suzaku）。 */
-const contentMenus = (handle: string): MenuItem[] => [
-  { icon: IconGlobe, label: "我的公开主页", href: `/u/${handle}` },
-  { icon: IconCabinet, label: "我的展柜", href: "/cabinet" },
-  { icon: IconFileText, label: "我的帖子", href: "/me/posts" },
-  { icon: IconArchive, label: "草稿箱", href: "/me/drafts" },
+const accountRows = (isAdmin: boolean): Row[] => [
+  { icon: IconSliders, label: "编辑资料", href: "/me/edit" },
+  ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
+  { icon: IconFlag, label: "举报记录", href: "/me/reports" },
+  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+  ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
 ];
 
-/** 小乐与工具：桌宠可被用户收起，入口不能跟着消失（2026-12-02 体验批） */
-const agentMenus = (): MenuItem[] => [
+const toolRows: Row[] = [
   { icon: IconSpark, label: "小乐模型助手", href: "/agent" },
   { icon: IconWrench, label: "模型工具箱", href: "/tools" },
-];
-
-/** 互动组：收藏/喜欢读本机互动存储（/me/favorites、/me/likes），消息通知独立路由；
- *  关注与粉丝批次4 接通真实路由（/me/follows，follows 集合）。
- *  批次12 函数化：flag 门控插「私信」（/messages，信封图标）与「黑名单」
- *  （/me/blocks，禁止图标）两项——v1 菜单项不带计数（红点集中首页信封，
- *  Q4 可分离拍板）；flag=false 两项整体消失，直访路由另有空态兜底。 */
-const socialMenus = (): MenuItem[] => [
-  ...(featureFlags.privateMessages
-    ? [{ icon: IconMail, label: "私信", href: "/messages" }]
-    : []),
-  { icon: IconStar, label: "我的收藏", href: "/me/favorites" },
-  { icon: IconHeart, label: "我的喜欢", href: "/me/likes" },
-  { icon: IconUsers, label: "关注与粉丝", href: "/me/follows" },
-  ...(featureFlags.modPartsIndex
-    ? [
-        { icon: IconWrench, label: "我的投稿", href: "/me/parts" },
-        { icon: IconArrowUp, label: "我的数据", href: "/me/stats" },
-      ]
-    : []),
-  { icon: IconBell, label: "消息通知", href: "/notifications" },
-  ...(featureFlags.privateMessages
-    ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }]
-    : []),
-];
-
-/** 更多设置组：举报记录已接真实路由（/me/reports，批次6③：本人提交的举报与
- *  处置状态，reports 集合服务端只放行本人行）；「账号与隐私设置」批次10 接通
- *  /me/edit（资料编辑骨架，密码/隐私项等独立设置页仍在 backlog）；
- *  「帮助与反馈」2026-12-02 接通 /help：移动端备案公示（ICP + 公安）随页脚一起
- *  搬进该页「备案信息」一节，菜单项不再走"开发中"提示。
- *  批次7：isAdmin=true 时置顶插入「运营后台」入口（/admin 中文运营面板）。
- *  ⚠️ authStore 快照语义：user 是登录时的快照——登录后才被标记为管理员的账号
- *  需重新登录入口才显示；直访 /admin 不受影响（页内是服务端实时探针，
- *  准入与撤权均以 DB 实时值为准）。举报记录图标改 IconFlag（IconShield 让位
- *  给运营后台，语义也更准）。 */
-const settingMenus = (isAdmin: boolean): MenuItem[] => [
-  ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
-  { icon: IconSliders, label: "账号与隐私设置", href: "/me/edit" },
-  { icon: IconFlag, label: "我的举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
 ];
 
 export default function MePage() {
   const router = useRouter();
   const { user, loggedOut, ready, refresh } = useAuth();
-  const { liked, favorited } = useInteractions();
   const toast = useToast();
 
-  /* 本人统计（关注/粉丝/笔记）**由本页显式取**，不再搭 useAuth 的便车：TopBar 是
-     每页各自渲染的（root layout 里只有 BottomNav），useAuth 因此每次路由切换都重跑；
-     把 getUserStats 挂在它身上 = 每切一页白发 6 条 count 查询，而顶栏只用 user.avatar、
-     一个计数都不显示。null = 尚未取到 → 数字位显示「—」，不用 0 冒充加载态
-     （0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了）。 */
+  /* 统计（笔记 / 粉丝 / 关注）与获赞都取服务端真值：null = 尚未取到 → 「—」。
+     0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了。 */
   const [stats, setStats] = useState<User["stats"] | null>(null);
+  const [likes, setLikes] = useState<number | null>(null);
+  const [parts, setParts] = useState<ModPart[] | null>(null);
+
   useEffect(() => {
     const id = user?.id;
     if (!id) return;
@@ -128,20 +102,29 @@ export default function MePage() {
     void getUserStats(id).then((s) => {
       if (live) setStats(s);
     });
+    void getPostsByAuthor(id).then((notes) => {
+      if (live) setLikes(notes.reduce((sum, note) => sum + (note.likes ?? 0), 0));
+    });
     return () => {
       live = false;
     };
   }, [user?.id]);
 
-  /** 尚未开发的功能统一给出清晰反馈，而不是无响应 */
-  const onMenuClick = (item: MenuItem) => {
-    if (!item.href) toast.show(`「${item.label}」功能开发中，敬请期待`, "info");
-  };
+  useEffect(() => {
+    if (!user?.id || !featureFlags.modPartsIndex) return;
+    let live = true;
+    void listMyModParts().then((list) => {
+      if (live) setParts(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [user?.id]);
 
-  /** 退出登录：清 PB 会话（AsyncAuthStore 同步清 localStorage）→ 回首页。
-   *  choice 置 out，ensureSession 不再静默重登演示；确认对话框承诺草稿保留本机（本地优先策略）。 */
+  const publishedCount = parts ? parts.filter((part) => part.status === "published").length : null;
+  const draftCount = parts ? parts.filter((part) => (part.status ?? "draft") === "draft").length : null;
+
   const onLogout = () => {
-    // 重要/破坏性操作需确认（规范 §04.2 全局交互约束）
     if (window.confirm("确定退出登录吗？未发布的草稿会保留在本机。")) {
       logout();
       toast.show("已退出登录", "success");
@@ -149,36 +132,23 @@ export default function MePage() {
     }
   };
 
-  /** 菜单组通用渲染：有 href → Link 跳转；无 → button + onMenuClick 演示提示；
-   *  两分支 DOM 结构刻意保持一致（仅标签不同），视觉与触控目标零差异 */
-  const renderMenu = (items: MenuItem[], title: string) => (
+  const renderRows = (rows: Row[], title: string) => (
     <section className="lm-col" style={{ gap: 8 }}>
       <h2 className="lm-section-title">{title}</h2>
       <div className="lm-panel">
-        {items.map((item, i) => (
-          <div key={item.label}>
-            {i > 0 ? <div className="lm-panel__divider" /> : null}
-            {item.href ? (
-              <Link href={item.href} className="lm-list-item">
-                <span className="lm-list-item__icon" aria-hidden>
-                  <item.icon size={19} strokeWidth={1.7} />
-                </span>
-                <span className="lm-list-item__main">{item.label}</span>
-                <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                  <IconChevronRight size={15} strokeWidth={2} />
-                </span>
-              </Link>
-            ) : (
-              <button type="button" className="lm-list-item" onClick={() => onMenuClick(item)}>
-                <span className="lm-list-item__icon" aria-hidden>
-                  <item.icon size={19} strokeWidth={1.7} />
-                </span>
-                <span className="lm-list-item__main">{item.label}</span>
-                <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                  <IconChevronRight size={15} strokeWidth={2} />
-                </span>
-              </button>
-            )}
+        {rows.map((row, index) => (
+          <div key={row.label}>
+            {index > 0 ? <div className="lm-panel__divider" /> : null}
+            <Link href={row.href} className="lm-list-item">
+              <span className="lm-list-item__icon" aria-hidden>
+                <row.icon size={19} strokeWidth={1.7} />
+              </span>
+              <span className="lm-list-item__main">{row.label}</span>
+              {row.extra ? <span className="lm-meta">{row.extra}</span> : null}
+              <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+                <IconChevronRight size={15} strokeWidth={2} />
+              </span>
+            </Link>
           </div>
         ))}
       </div>
@@ -187,9 +157,8 @@ export default function MePage() {
 
   return (
     <>
-      <TopBar />
-      <div className="lm-page lm-col" style={{ gap: 20, maxWidth: 720 }}>
-        {/* 四态：登出（登录引导）→ 加载（骨架）→ 失败（可重试）→ 正文 */}
+      <TopBar title="我的" />
+      <div className="lm-page lm-col lm-me" style={{ gap: 20, maxWidth: 720 }}>
         {loggedOut ? (
           <LoginPrompt title="登录后查看「我的」" />
         ) : !ready ? (
@@ -198,25 +167,25 @@ export default function MePage() {
           <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
         ) : (
           <>
-            {/* 资料区（小红书式：头像 + 昵称 + LEMO号 + 数据行） */}
-            <section className="lm-col" style={{ gap: 10 }}>
+            {/* ① 资料：头像/昵称进公开主页，编辑资料另有显式入口 */}
+            <section className="lm-me__identity" aria-label="个人资料">
               <div className="lm-row" style={{ gap: 14 }}>
-                {/* 头像点击进编辑资料（批次10 入口修复②；公开主页另有「内容」菜单入口） */}
-                <Link href="/me/edit" style={{ width: 64, height: 64, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-label="编辑资料">
+                <Link
+                  href={`/u/${encodeURIComponent(user.handle)}`}
+                  className="lm-me__avatar"
+                  aria-label="查看公开主页"
+                >
                   <Cover cover={user.avatar} height={64} artSize={30} />
                 </Link>
                 <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
-                  <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
+                  <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-me__name">
+                    {user.name}
+                  </Link>
                   <span className="lm-meta">LEMO号：{user.handle}</span>
-                  {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「男 · 上海」） */}
-                  {(user.gender && user.gender !== "保密") || user.region ? (
-                    <span className="lm-meta">
-                      {[user.gender && user.gender !== "保密" ? user.gender : "", user.region ?? ""].filter(Boolean).join(" · ")}
-                    </span>
+                  {user.bio ? (
+                    <span className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{user.bio}</span>
                   ) : null}
-                  {user.bio ? <span className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{user.bio}</span> : null}
                 </div>
-                {/* 编辑资料按钮（批次10 入口修复②之显式位；与头像点击同路由） */}
                 <Link
                   href="/me/edit"
                   className="lm-btn lm-btn--secondary lm-btn--sm"
@@ -225,39 +194,90 @@ export default function MePage() {
                   编辑资料
                 </Link>
               </div>
-              {/* 数据行：关注 / 粉丝（以上两者 + 笔记来自本页显式取的 stats，加载中显示 —）
-                  / 喜欢·收藏（本机真实互动数，实时变化） */}
-              <div className="lm-row" style={{ gap: 20 }}>
-                <span className="lm-meta">
-                  关注 <b style={{ color: "var(--lemo-text)" }}>{stats ? formatCount(stats.following ?? 0) : "—"}</b>
-                </span>
-                <span className="lm-meta">
-                  粉丝 <b style={{ color: "var(--lemo-text)" }}>{stats ? formatCount(stats.followers) : "—"}</b>
-                </span>
-                <span className="lm-meta">
-                  喜欢·收藏 <b style={{ color: "var(--lemo-text)" }}>{formatCount(liked.length + favorited.length)}</b>
-                </span>
-                <span className="lm-meta">
-                  笔记 <b style={{ color: "var(--lemo-text)" }}>{stats ? stats.posts : "—"}</b>
-                </span>
+
+              {/* ② 真实统计：加载中「—」，不拿 0 冒充 */}
+              <div className="lm-me__stats">
+                {[
+                  { label: "笔记", value: stats ? formatCount(stats.posts) : "—" },
+                  { label: "粉丝", value: stats ? formatCount(stats.followers) : "—" },
+                  { label: "关注", value: stats ? formatCount(stats.following ?? 0) : "—" },
+                  { label: "获赞", value: likes === null ? "—" : formatCount(likes) },
+                ].map((item) => (
+                  <span key={item.label} className="lm-me__stat">
+                    <b>{item.value}</b>
+                    <span>{item.label}</span>
+                  </span>
+                ))}
               </div>
+
+              {/* ③ 四个快捷入口（指南 13：展柜 / 收藏 / 喜欢 / 消息） */}
+              <nav className="lm-me__quick" aria-label="常用入口">
+                {QUICK_LINKS.map(({ icon: Icon, label, href }) => (
+                  <Link key={href} href={href} className="lm-me__quick-item">
+                    <Icon size={24} strokeWidth={1.7} aria-hidden />
+                    <span>{label}</span>
+                  </Link>
+                ))}
+              </nav>
             </section>
 
-            {renderMenu(socialMenus(), "互动")}
-            {renderMenu(contentMenus(user.handle), "内容")}
-            {renderMenu(agentMenus(), "小乐与工具")}
+            {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}
+            {featureFlags.modPartsIndex ? (
+              <section className="lm-me__creator" aria-labelledby="me-creator-title">
+                <Link href="/me/parts" className="lm-me__creator-head">
+                  <h2 id="me-creator-title">创作者中心</h2>
+                  <span className="lm-meta">进入 ›</span>
+                </Link>
+                <div className="lm-me__creator-metrics">
+                  <Link href="/me/parts" className="lm-me__stat">
+                    <b>{publishedCount === null ? "—" : formatCount(publishedCount)}</b>
+                    <span>已发布</span>
+                  </Link>
+                  <Link href="/me/drafts" className="lm-me__stat">
+                    <b>{draftCount === null ? "—" : formatCount(draftCount)}</b>
+                    <span>草稿</span>
+                  </Link>
+                  <Link href="/me/stats" className="lm-me__stat">
+                    {/* 浏览指标尚未接入：显示 — 并标注，不拿作品数冒充 */}
+                    <b aria-label="浏览统计未接入">—</b>
+                    <span>近期浏览</span>
+                  </Link>
+                </div>
+                {parts && parts.length === 0 ? (
+                  <Link href="/publish/mod-part" className="lm-me__creator-empty">
+                    还没有作品，发布第一件改件 ›
+                  </Link>
+                ) : null}
+                <div className="lm-me__creator-rows lm-panel">
+                  <Link href="/me/posts" className="lm-list-item">
+                    <span className="lm-list-item__icon" aria-hidden><IconFileText size={19} strokeWidth={1.7} /></span>
+                    <span className="lm-list-item__main">我的笔记</span>
+                    <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+                      <IconChevronRight size={15} strokeWidth={2} />
+                    </span>
+                  </Link>
+                  <div className="lm-panel__divider" />
+                  <Link href="/me/drafts" className="lm-list-item">
+                    <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
+                    <span className="lm-list-item__main">草稿箱</span>
+                    {draftCount !== null && draftCount > 0 ? <span className="lm-meta">{draftCount}›</span> : null}
+                    <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+                      <IconChevronRight size={15} strokeWidth={2} />
+                    </span>
+                  </Link>
+                </div>
+              </section>
+            ) : null}
 
-            {renderMenu(settingMenus(Boolean(user.isAdmin)), "更多设置")}
+            {/* ⑤ 账号与隐私（低频操作靠后） */}
+            {renderRows(accountRows(Boolean(user.isAdmin)), "账号与隐私")}
 
-            {/* 危险色整宽按钮：与「确认对话框」共同构成破坏性操作双保险（§04.2） */}
+            {/* ⑥ 小乐与工具 */}
+            {renderRows(toolRows, "小乐与工具")}
+
             <Button variant="danger" block onClick={onLogout}>
               退出登录
             </Button>
-
-            {/* 页脚：标注当前登录身份（真实账号 / 演示账号），账户体系已接入 */}
-            <p className="lm-meta" style={{ textAlign: "center" }}>
-              乐模 LEMO · 已登录：{user.handle}
-            </p>
           </>
         )}
       </div>
