@@ -104,10 +104,12 @@ routerAdd("POST", "/api/lemo/mod-events", (e) => {
       }
     }
 
+    if (e.auth?.id !== authorId) return e.json(200, { ok: true, deduped: deduped });
     let persons = 0;
     let total = 0;
     try {
       const fresh = e.app.findFirstRecordByFilter("mod_event_days", "partId={:p} && kind={:k} && dayKey={:d}", { p: partId, k: kind, d: day });
+      if (fresh.getString("authorId") !== authorId) return e.json(200, { ok: true, deduped: deduped });
       persons = fresh.getInt("persons");
       total = fresh.getInt("total");
     } catch (err) { /* 回读失败给 0，前端不乐观展示（counters 教义） */ }
@@ -180,7 +182,9 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
     if (from) { clauses.push("dayKey >= {:f}"); params.f = from; }
     if (to) { clauses.push("dayKey <= {:t}"); params.t = to; }
     if (partId) { clauses.push("partId = {:p}"); params.p = partId; }
-    const rows = e.app.findRecordsByFilter("mod_event_days", clauses.join(" && "), "dayKey", 5000, 0, params);
+    const matching = e.app.findRecordsByFilter("mod_event_days", clauses.join(" && "), "dayKey,id", 5001, 0, params);
+    const truncated = matching.length > 5000;
+    const rows = matching.slice(0, 5000);
     const kinds = {
       jump: { persons: 0, total: 0 },
       download: { persons: 0, total: 0 },
@@ -188,6 +192,7 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
       experience: { persons: 0, total: 0 },
     };
     const byPart = new Map();
+    const daily = new Map();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (!r) continue;
@@ -197,6 +202,12 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
       const total = r.getInt("total");
       kinds[k].persons += persons;
       kinds[k].total += total;
+      const day = r.getString("dayKey");
+      if (!daily.has(day)) daily.set(day, { dayKey: day, kinds: {} });
+      const bucket = daily.get(day).kinds;
+      if (!bucket[k]) bucket[k] = { persons: 0, total: 0 };
+      bucket[k].persons += persons;
+      bucket[k].total += total;
       const pid = r.getString("partId");
       let v = byPart.get(pid);
       if (!v) {
@@ -215,11 +226,14 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
     } catch (err) { /* 查败 = 空串，看板不标起始日 */ }
     const parts = [];
     byPart.forEach((v, pid) => {
-      let title = "（已删作品）";
-      try { title = e.app.findRecordById("mod_parts", pid).getString("title") || title; } catch (err) { /* 已删回落 */ }
+      let title = "（历史作品）";
+      try {
+        const part = e.app.findRecordById("mod_parts", pid);
+        if (part.getString("authorId") === authorId) title = part.getString("title") || title;
+      } catch (err) { /* 已删除作品保留统计 */ }
       parts.push({ partId: pid, title: title, jumpPersons: v.jumpPersons, jumpTotal: v.jumpTotal, dlPersons: v.dlPersons, dlTotal: v.dlTotal, expOpenPersons: v.expOpenPersons, expDonePersons: v.expDonePersons });
     });
-    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: rows.length >= 5000, kinds: kinds, parts: parts });
+    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: truncated, kinds: kinds, parts: parts, daily: Array.from(daily.values()) });
   } catch (err) {
     console.log("[events] mod-stats 路由异常: " + err);
     return e.json(500, { ok: false, error: "汇总失败，请稍后重试" });

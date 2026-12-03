@@ -191,15 +191,14 @@ export async function deleteModPart(partId: string): Promise<StepResult> {
 }
 
 /** 读取本人投稿。保留请求失败与确实没有投稿的差别。 */
-export async function loadMyModParts(): Promise<StepResult<ModPart[]>> {
+export async function loadMyModParts({ all = false }: { all?: boolean } = {}): Promise<StepResult<ModPart[]>> {
   if (!(await remoteBoot())) return fail("未连接投稿服务，请稍后重试。");
   const me = pb().authStore.record;
   if (!me?.id) return fail("登录状态已失效，请重新登录。");
   try {
-    const res = await pb()
-      .collection("mod_parts")
-      .getList<Row>(1, 100, { filter: `authorId=${q(me.id)}`, sort: "-created", requestKey: rk() });
-    const rows = res.items ?? [];
+    const records = pb().collection("mod_parts");
+    const options = { filter: `authorId=${q(me.id)}`, sort: "-created,-id", requestKey: rk() };
+    const rows = all ? await records.getFullList<Row>(options) : (await records.getList<Row>(1, 100, options)).items;
     // **遍历原始行、逐行 parse**（getModPartCatalog 同款）：parseRows 会静默丢不合格行，
     // 拿它的下标去索引 rows[i] 就会把效果图挂到别的改件上（文件列不进 zod 行 schema 的
     // 既有教义 + §四「文件字段回数组」同族坑）。

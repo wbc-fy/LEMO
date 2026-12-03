@@ -186,11 +186,11 @@ describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
     day("mp2", "download", "2026-11-02", 1, 1),
     day("mp1", "experience", "2026-11-02", 2, 2),
   ];
-  const app = () =>
+  const app = (sample = rows) =>
     makeApp({
       byFilter: (coll, filter, sort, limit, offset, params) => {
         if (coll !== "mod_event_days") return [];
-        let out = rows.filter((r) => r.getString("authorId") === (params as Record<string, string>).a);
+        let out = sample.filter((r) => r.getString("authorId") === (params as Record<string, string>).a);
         const f = (params as Record<string, string>).f;
         const t = (params as Record<string, string>).t;
         const p = (params as Record<string, string>).p;
@@ -207,8 +207,8 @@ describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
             ? new MockRecord({ id, collection: "mod_parts", data: { title: "件" + id } })
             : null,
     });
-  const call = (body: Record<string, unknown>, auth: MockRecord | null) =>
-    route("POST", "/api/lemo/mod-stats").fn(makeRouteEvent({ app: app(), auth, body })) as { status: number; data: Record<string, unknown> };
+  const call = (body: Record<string, unknown>, auth: MockRecord | null, sample?: MockRecord[]) =>
+    route("POST", "/api/lemo/mod-stats").fn(makeRouteEvent({ app: app(sample), auth, body })) as { status: number; data: Record<string, unknown> };
 
   it("匿名 401", () => {
     expect(call({}, null).status).toBe(401);
@@ -226,6 +226,17 @@ describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
 
   it("普通用户代读他人 403", () => {
     expect(call({ authorId: "oth0000000001" }, authOf({}, { id: ME })).status).toBe(403);
+  });
+
+  it("只有超过上限才提示截断，同一批记录同时用于日趋势和总览", () => {
+    const actor = authOf({}, { id: ME });
+    const sample = Array<MockRecord>(5000).fill(day("mp1", "jump", "2026-11-01", 1, 2));
+    expect(call({}, actor, sample).data.truncated).toBe(false);
+    sample.push(day("mp1", "jump", "2026-11-02", 10, 30));
+    const { data } = call({}, actor, sample);
+    expect(data.truncated).toBe(true);
+    expect(data.daily).toEqual([{ dayKey: "2026-11-01", kinds: { jump: { persons: 5000, total: 10000 } } }]);
+    expect(data.kinds).toMatchObject({ jump: { persons: 5000, total: 10000 } });
   });
 
   it("isAdmin 可代读；区间闭区间过滤生效", () => {
