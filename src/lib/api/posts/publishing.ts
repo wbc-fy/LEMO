@@ -5,9 +5,6 @@ import { storageKeys } from "../../config";
 import {
   applyPhotoEdit,
   derivePhotoList,
-  listRows,
-  overlayAuthors,
-  q,
   remoteBoot,
   rk,
   rowByLegacyId,
@@ -17,7 +14,7 @@ import {
 } from "../core";
 import { pb } from "../../pocketbase";
 import type { PhotoEdit, Row } from "../core";
-import { clearCoverSelection, coversForStore, parsePostRows, withPhotoSelection } from "./photos";
+import { clearCoverSelection, coversForStore, withPhotoSelection } from "./photos";
 
 /**
  * 保存一条发布的帖子：本地置顶插入（立即可见），同时写穿服务器
@@ -179,26 +176,6 @@ export async function deletePost(id: string): Promise<{ ok: boolean }> {
   const all = getLocalPosts();
   storageSet(storageKeys.localPosts, all.filter((p) => p.id !== id));
   return { ok: true };
-}
-
-/* ---------- 帖子生命周期·作者侧（迁移 1793132800：退回草稿箱 → 重新发布待审） ----------
-   管理员侧的处置动作（退回 / 移入回收站 / 恢复 / 放行 / 彻底删除）在 api/admin.ts。
-   这里只有作者能做的两件事：读自己的稿件、把草稿提交复审。 */
-
-/**
- * 我的稿件（按状态取）：`draft` = 被管理员退回的草稿，`pending` = 已提交待审。
- * 只有本人读得到（listRule 的 authorId 分支）；远程不可达返回**空数组**——
- * 草稿箱是服务器权威数据，离线时不拿本机副本冒充（副本没有状态机语义，
- * 冒充会显示出一堆实际已被处置的帖子）。
- */
-export async function getMyPostsByStatus(status: "draft" | "pending"): Promise<Post[]> {
-  if (!(await remoteBoot())) return [];
-  try {
-    const rows = await listRows("posts", `status=${q(status)}`, "-updated");
-    return await overlayAuthors(parsePostRows(rows));
-  } catch {
-    return [];
-  }
 }
 
 /**
