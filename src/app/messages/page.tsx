@@ -6,7 +6,7 @@
  * 深链 `/messages?tab=notif` 可直达通知；旧 `/notifications` 路由保留可用。
  *
  * 瘦 RSC 壳：TopBar + 客户端 Hub；取数与 realtime 全在客户端（隐私语义实体
- * 不做假数据，离线/未登录一律诚实空态）。本页保留 BottomNav（config
+ * 使用真实数据；离线时保留本页已读到的会话）。本页保留 BottomNav（config
  * fullscreenRoutePrefixes 是 "/messages/" 带斜杠——仅聊天子路由全屏）。
  */
 import TopBar from "@/components/ui/TopBar";

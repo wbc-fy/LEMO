@@ -458,8 +458,7 @@ export interface PrivateMessageRow extends PrivateMessage {
 }
 
 /**
- * 会话列表卡（v1 客户端聚合产物；契约按服务端聚合形状设计=(b) 演进位，
- * 届时只换 getConversations 函数体，消费方零改动）。
+ * 最近可见消息与未读数由服务端按会话聚合。
  */
 export interface ConversationCard {
   peerId: string;
@@ -471,18 +470,8 @@ export interface ConversationCard {
   lastTime: string;
   /** 末条消息 PB 行 id（去重/幂等依据） */
   lastMessageId: string;
-  /** 已拉流内未读计数（⚠️ 非全量精确值——红点精确数以 getUnreadCount 为权威道；
-   *  续页合并只累加不覆盖 last，R2 缓解注释） */
+  /** 本人收到且未隐藏的全部未读消息数。 */
   unread: number;
-}
-
-/** getConversations 返回契约 */
-export interface ConversationsPage {
-  items: ConversationCard[];
-  page: number;
-  hasMore: boolean;
-  /** 远程可达且已登录（false = 空 items 是诚实空态而非查询失败） */
-  remote: boolean;
 }
 
 /** getMessages 返回契约（-created 流；UI 反转渲染 + 上滑加载更早） */
