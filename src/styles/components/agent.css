@@ -973,19 +973,6 @@
 /* ============================================================
    工具箱（保留原能力，视觉对齐）
    ============================================================ */
-.lm-tool-head {
-  padding: var(--lemo-space-4) 0 var(--lemo-space-2);
-}
-.lm-tool-head__title {
-  font-size: var(--lemo-fs-h1);
-  font-weight: 700;
-  color: var(--lemo-text);
-}
-.lm-tool-head__sub {
-  margin-top: var(--lemo-space-1);
-  font-size: var(--lemo-fs-aux);
-  color: var(--lemo-text-secondary);
-}
 .lm-tool-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
