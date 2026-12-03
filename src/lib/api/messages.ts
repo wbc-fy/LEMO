@@ -351,7 +351,13 @@ export async function subscribeInbox(
   const filter = includeSent
     ? `(recipientId=${q(ownerId)} || senderId=${q(ownerId)})`
     : `recipientId=${q(ownerId)}`;
-  const unsubscribe = () => { void client.realtime.unsubscribe().catch(() => {}); };
+  const realtime = client.realtime;
+  const unsubscribe = () => {
+    // PocketBase 0.28 的公开退订在重连期间只移除监听器，不取消重连定时器。
+    // 此客户端只有这一处订阅，可以直接关闭连接并清空监听器。
+    (realtime as unknown as { disconnect(): void }).disconnect();
+    void realtime.unsubscribe().catch(() => {});
+  };
   try {
     await client.collection("private_messages").subscribe("*", refresh, { filter, requestKey: rk() });
     await client.realtime.subscribe("PB_CONNECT", refresh);
