@@ -6,6 +6,8 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isModPartFavorite, isModPartLiked, setModPartFavorite, setModPartLiked } from "@/lib/api/modparts";
 
+import { readModPartLikeCount, subscribeModPartLikes } from "@/lib/api/modparts/likes";
+
 const reactions = {
   like: { label: "点赞", read: isModPartLiked, write: setModPartLiked },
   favorite: { label: "收藏", read: isModPartFavorite, write: setModPartFavorite },
@@ -13,7 +15,7 @@ const reactions = {
 
 type ReactionState =
   | { status: "loading" | "error" }
-  | { status: "ready"; active: boolean; baseline: boolean };
+  | { status: "ready"; active: boolean; baseline: boolean; serverCount?: number };
 
 const loading: ReactionState = { status: "loading" };
 
@@ -42,16 +44,24 @@ export function usePartReaction(
     if (!scope || !ownerId) return;
     let active = true;
     setSnapshot({ scope, state: loading });
-    void read(partId, ownerId).then(
-      (value) => {
-        if (active) setSnapshot({ scope, state: { status: "ready", active: value, baseline: value } });
+    const count = kind === "like" && retry > 0 ? readModPartLikeCount(partId).catch(() => undefined) : undefined;
+    void Promise.all([read(partId, ownerId), count]).then(
+      ([value, serverCount]) => {
+        if (active) setSnapshot({ scope, state: { status: "ready", active: value, baseline: value, serverCount } });
       },
       () => {
         if (active) setSnapshot({ scope, state: { status: "error" } });
       }
     );
     return () => { active = false; };
-  }, [ownerId, partId, read, retry, scope]);
+  }, [kind, ownerId, partId, read, retry, scope]);
+
+  useEffect(() => {
+    if (kind !== "like" || !ownerId || !scope) return;
+    return subscribeModPartLikes(ownerId, (changedId) => {
+      if (changedId === partId && !writing.current.has(scope)) setRetry((attempt) => attempt + 1);
+    });
+  }, [kind, ownerId, partId, scope]);
 
   async function toggle() {
     if (!isLoggedIn) {
@@ -93,7 +103,7 @@ export function usePartReaction(
     toggle,
     active: state.status === "ready" && state.active,
     count: state.status === "ready"
-      ? Math.max(0, initialCount + Number(state.active) - Number(state.baseline))
+      ? Math.max(0, (state.serverCount ?? initialCount) + Number(state.active) - Number(state.baseline))
       : initialCount,
     failed: state.status === "error",
     disabled: !ready || busy || (isLoggedIn && isRemote && state.status === "loading"),

@@ -60,8 +60,8 @@ export function observeInteractionSession(): Promise<void> {
 }
 
 /** 服务端账号真值与本账号待同步意图合并，取消操作也保留到确认。 */
-export async function refreshInteractionIds(ownerId: string, kinds: readonly InteractionKind[]): Promise<void> {
-  if (sessionUserId() !== ownerId) return;
+export async function refreshInteractionIds(ownerId: string, kinds: readonly InteractionKind[]): Promise<boolean> {
+  if (sessionUserId() !== ownerId) return false;
   const before = kinds.map((kind) => ({
     ids: new Set(readInteractionIds(kind, ownerId)),
     pending: readPendingInteractions(ownerId, kind),
@@ -73,7 +73,7 @@ export async function refreshInteractionIds(ownerId: string, kinds: readonly Int
       fields: "id,kind,postId",
       requestKey: rk(),
     });
-    if (sessionUserId() !== ownerId) return;
+    if (sessionUserId() !== ownerId) return false;
     for (const [index, kind] of kinds.entries()) {
       const ids = new Set(rows.flatMap((r) => r.kind === kind && typeof r.postId === "string" ? [r.postId] : []));
       for (const [id, active] of Object.entries(before[index].pending)) {
@@ -91,9 +91,11 @@ export async function refreshInteractionIds(ownerId: string, kinds: readonly Int
       writeInteractionIds(kind, ownerId, [...ids]);
     }
     if (kinds.includes("fav")) favoriteReadFailureOwner = null;
+    return true;
   } catch {
     // 拉取失败保留本账号的本地副本。
     if (sessionUserId() === ownerId && kinds.includes("fav")) favoriteReadFailureOwner = ownerId;
+    return false;
   } finally {
     if (sessionUserId() === ownerId) window.dispatchEvent(new Event(INTERACTION_EVENT));
   }

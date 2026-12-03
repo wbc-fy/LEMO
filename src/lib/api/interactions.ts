@@ -7,8 +7,9 @@
  */
 import { INTERACTION_EVENT } from "../config";
 import { sessionUserId } from "../pocketbase";
-import { queueInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds, type InteractionKind } from "./interaction-storage";
+import { completeInteraction, queueInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds, type InteractionKind } from "./interaction-storage";
 import type { CoverStyle } from "../types";
+import { storageSet } from "../utils";
 import { refreshInteractionIds } from "./core/interaction-sync";
 import { listRows, mapUserRow, q, remoteBoot, rowByLegacyId, syncSessionInteraction } from "./core";
 
@@ -21,6 +22,7 @@ let viewCounts: {
   delta: Map<string, number>;
 } | undefined;
 const writeChains = new Map<string, Promise<void>>();
+export const POST_LIKE_COUNT_CHANGE = "lemo:post-like-count";
 
 function countsFor(ownerId: string | null) {
   if (viewCounts?.ownerId !== ownerId) {
@@ -43,6 +45,21 @@ export function getLikeCount(postId: string, fallback: number): number {
   return Math.max(0, (counts.base.get(postId) ?? fallback) + (counts.delta.get(postId) ?? 0));
 }
 
+/** 同账号其他标签页收到服务端计数后撤掉旧基线；本页未完成的操作继续优先。 */
+export function applyPostLikeCountChange(raw: string | null): void {
+  if (!raw) return;
+  try {
+    const change = JSON.parse(raw);
+    const ownerId = sessionUserId();
+    if (!ownerId || change?.ownerId !== ownerId || typeof change.postId !== "string") return;
+    if (Object.hasOwn(readPendingInteractions(ownerId, "like"), change.postId)) return;
+    const counts = countsFor(ownerId);
+    if (typeof change.count === "number") counts.base.set(change.postId, change.count);
+    else counts.base.delete(change.postId);
+    counts.delta.delete(change.postId);
+  } catch { /* 浏览器存储里的旧通知可以忽略 */ }
+}
+
 function toggleInteraction(kind: InteractionKind, postId: string): boolean {
   const ownerId = sessionUserId();
   const ids = readInteractionIds(kind, ownerId);
@@ -60,7 +77,7 @@ function toggleInteraction(kind: InteractionKind, postId: string): boolean {
   return active;
 }
 
-function queueSync(kind: InteractionKind, postId: string, active: boolean, ownerId: string): Promise<void> {
+function queueSync(kind: InteractionKind, postId: string, active: boolean, ownerId: string, onConfirmed?: () => void): Promise<void> {
   const counts = countsFor(ownerId);
   const chainKey = kind + countKey(ownerId, postId);
   const previous = writeChains.get(chainKey) ?? Promise.resolve();
@@ -68,6 +85,7 @@ function queueSync(kind: InteractionKind, postId: string, active: boolean, owner
     if (writeChains.get(chainKey) !== task) return;
     const ok = await syncSessionInteraction(kind, postId, active, ownerId);
     if (!ok || sessionUserId() !== ownerId || writeChains.get(chainKey) !== task) return;
+    onConfirmed?.();
     if (kind === "fav") {
       window.dispatchEvent(new Event(INTERACTION_EVENT));
       return;
@@ -78,6 +96,9 @@ function queueSync(kind: InteractionKind, postId: string, active: boolean, owner
       counts.base.set(postId, row.likes);
       counts.delta.delete(postId);
       window.dispatchEvent(new Event(INTERACTION_EVENT));
+      storageSet(POST_LIKE_COUNT_CHANGE, { ownerId, postId, count: row.likes });
+    } else if (onConfirmed) {
+      storageSet(POST_LIKE_COUNT_CHANGE, { ownerId, postId, count: null });
     }
   });
   writeChains.set(chainKey, task);
@@ -114,6 +135,34 @@ export async function retryPostFavoriteSync(ownerId: string): Promise<void> {
     if (readPendingInteractions(ownerId, "fav")[id] === active) await queueSync("fav", id, active, ownerId);
   }
   await refreshInteractionIds(ownerId, ["fav"]);
+}
+
+/** 列表在请求期间隐藏条目。收到成功后才提交本机状态，失败时原状态仍在。 */
+export async function removePostLike(postId: string, expectedOwner: string | null): Promise<boolean> {
+  const ownerId = sessionUserId();
+  if (ownerId !== expectedOwner) return false;
+  const commit = () => {
+    const ids = readInteractionIds("like", ownerId);
+    if (!writeInteractionIds("like", ownerId, ids.filter((id) => id !== postId))) return false;
+    if (!ownerId && ids.includes(postId)) {
+      const counts = countsFor(ownerId);
+      counts.delta.set(postId, (counts.delta.get(postId) ?? 0) - 1);
+    }
+    window.dispatchEvent(new Event(INTERACTION_EVENT));
+    return true;
+  };
+  if (!ownerId) return commit();
+  let confirmed = false;
+  await queueSync("like", postId, false, ownerId, () => {
+    // 同一帖子的新操作会替代队列中的旧操作。仅在这次取消仍有效时提交。
+    completeInteraction(ownerId, "like", postId, true);
+    const counts = countsFor(ownerId);
+    counts.base.delete(postId);
+    counts.delta.delete(postId);
+    commit();
+    confirmed = true;
+  });
+  return confirmed;
 }
 
 export function toggleLikePost(postId: string): boolean {

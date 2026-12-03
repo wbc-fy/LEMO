@@ -62,6 +62,7 @@ import {
   type CommentEngagement,
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
+import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
 
 /** 作者名：有 handle 快照则链 /u/[handle]（作者可点），无则纯文本（seed 等） */
@@ -96,6 +97,8 @@ export default function ThreadSection({
   children?: ReactNode;
 }) {
   const { user, isLoggedIn, loggedOut } = useAuth();
+  const { likeCountOf } = useInteractions();
+  const liveLikes = likeCountOf(postId, initialLikes);
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
@@ -533,7 +536,7 @@ export default function ThreadSection({
           <Tabs
             tabs={[
               { key: "comments", label: `评论 ${comments.length}` },
-              { key: "likes", label: `赞 ${initialLikes}` },
+              { key: "likes", label: `赞 ${liveLikes}` },
             ]}
             activeKey={tab}
             onChange={(k) => setTab(k as "comments" | "likes")}
@@ -553,7 +556,7 @@ export default function ThreadSection({
         {tab === "likes" ? (
           <section className="lm-cmt" aria-label="赞过的人">
             <div className="lm-cmt__head">
-              <h2 className="lm-cmt__count">{formatCount(initialLikes)} 人赞过</h2>
+              <h2 className="lm-cmt__count">{formatCount(liveLikes)} 人赞过</h2>
               <div className="lm-cmt__tools">
                 <button
                   type="button"
@@ -567,7 +570,7 @@ export default function ThreadSection({
                 </button>
               </div>
             </div>
-            <LikersPanel postId={postId} />
+            <LikersPanel postId={postId} likeCount={liveLikes} />
           </section>
         ) : (
           <section id="lm-comments" className="lm-cmt" aria-label="评论">
@@ -623,7 +626,7 @@ export default function ThreadSection({
                     >
                       只看楼主
                     </button>
-                    {initialLikes > 0 ? (
+                    {liveLikes > 0 ? (
                       <button
                         type="button"
                         role="menuitem"
@@ -633,7 +636,7 @@ export default function ThreadSection({
                           document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
                         }}
                       >
-                        查看 {formatCount(initialLikes)} 个赞
+                        查看 {formatCount(liveLikes)} 个赞
                       </button>
                     ) : null}
                   </div>
@@ -650,7 +653,7 @@ export default function ThreadSection({
                 >
                   只看楼主
                 </button>
-                {initialLikes > 0 ? (
+                {liveLikes > 0 ? (
                   <button
                     type="button"
                     className="lm-cmt__tool"
@@ -659,7 +662,7 @@ export default function ThreadSection({
                       document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
                     }}
                   >
-                    {formatCount(initialLikes)} 赞
+                    {formatCount(liveLikes)} 赞
                   </button>
                 ) : null}
               </div>
