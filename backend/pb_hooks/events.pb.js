@@ -109,6 +109,7 @@ routerAdd("POST", "/api/lemo/mod-events", (e) => {
     let total = 0;
     try {
       const fresh = e.app.findFirstRecordByFilter("mod_event_days", "partId={:p} && kind={:k} && dayKey={:d}", { p: partId, k: kind, d: day });
+      if (fresh.getString("authorId") !== authorId) return e.json(200, { ok: true, deduped: deduped });
       persons = fresh.getInt("persons");
       total = fresh.getInt("total");
     } catch (err) { /* 回读失败给 0，前端不乐观展示（counters 教义） */ }

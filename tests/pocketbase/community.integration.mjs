@@ -125,6 +125,13 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     const liveStats = await author.request("POST", path, { partId: livePart.id });
     assert.deepEqual(liveStats.body.kinds.jump, { persons: 1, total: 2 });
     assert.deepEqual(liveStats.body.daily[0].kinds.jump, liveStats.body.kinds.jump);
+
+    const sameOwner = await author.request("POST", "/api/lemo/mod-events", event);
+    assert.deepEqual(sameOwner.body, { ok: true, deduped: true, persons: 1, total: 3 });
+    await superuser.update(parts, livePart.id, { authorId: idOf(alice) });
+    const newOwner = await alice.request("POST", "/api/lemo/mod-events", event);
+    assert.equal(newOwner.status, 200);
+    assert.deepEqual(newOwner.body, { ok: true, deduped: true }, "作品转让后应隐藏同日旧作者的精确计数");
   });
 
   await t.test("纯图文改件存图后上架，只关联作者本人的店铺", async () => {
