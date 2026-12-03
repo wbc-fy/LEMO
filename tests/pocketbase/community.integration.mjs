@@ -86,6 +86,54 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
   const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
 
+  await t.test("个人关注目录按会话隔离，过滤本人拉黑与注销账号，不暴露对方拉黑", async () => {
+    const endpoint = "/api/lemo/my-follows";
+    const aid = idOf(alice);
+    const bid = idOf(bob);
+    const authorId = idOf(author);
+    const outgoing = await alice.create("follows", { ownerId: aid, targetId: bid });
+    const incoming = await bob.create("follows", { ownerId: bid, targetId: aid });
+    const authorFollow = await author.create("follows", { ownerId: authorId, targetId: aid });
+    const orphan = await superuser.create("follows", { ownerId: aid, targetId: "deleteduser0000" });
+
+    const directoryIds = ({ following, followers }) => ({
+      following: following.map(({ id }) => id),
+      followers: followers.map(({ id }) => id),
+    });
+    rejected(await guest.request("GET", endpoint), 401);
+    const aliceLists = await alice.request("GET", endpoint + "?userId=" + bid);
+    assert.equal(aliceLists.status, 200);
+    assert.deepEqual(directoryIds(aliceLists.body).following, [bid]);
+    assert.deepEqual(directoryIds(aliceLists.body).followers.sort(), [authorId, bid].sort());
+    assert.deepEqual(Object.keys(aliceLists.body.following[0]).sort(),
+      ["avatar", "avatarStyle", "bio", "collectionName", "handle", "id", "name", "official"]);
+    const bobLists = await bob.request("GET", endpoint + "?userId=" + aid);
+    assert.deepEqual(directoryIds(bobLists.body), { following: [aid], followers: [aid] });
+
+    const blockedBy = await bob.create("user_blocks", { blockerId: bid, blockedId: aid });
+    const blockedOut = await alice.create("user_blocks", { blockerId: aid, blockedId: authorId });
+    assert.deepEqual(directoryIds((await alice.request("GET", endpoint)).body), { following: [bid], followers: [bid] });
+    assert.deepEqual((await bob.request("GET", endpoint)).body, { following: [], followers: [] });
+
+    await alice.remove("follows", outgoing.id);
+    const writes = await Promise.all([
+      alice.tryCreate("follows", { ownerId: aid, targetId: bid }),
+      alice.tryCreate("follows", { ownerId: aid, targetId: bid }),
+    ]);
+    assert.deepEqual(writes.map(({ status }) => status).sort(), [200, 400]);
+    duplicate(writes.find(({ status }) => status === 400));
+    const refollowed = writes.find(({ status }) => status === 200).body;
+    rejected(await alice.tryCreate("follows", { ownerId: aid, targetId: authorId }), 400);
+    rejected(await alice.tryCreate("follows", { ownerId: aid, targetId: aid }), 400);
+    await alice.remove("follows", refollowed.id);
+    assert.equal((await guest.list("follows", scope("ownerId", bid))).some((row) => row.id === incoming.id), true);
+    await bob.remove("user_blocks", blockedBy.id);
+    await alice.remove("user_blocks", blockedOut.id);
+    await bob.remove("follows", incoming.id);
+    await author.remove("follows", authorFollow.id);
+    await superuser.remove("follows", orphan.id);
+  });
+
   await t.test("创作者趋势按 UTC 日与总览对账，读取受作者身份约束", async () => {
     const active = await newPart({ title: "趋势样本" });
     const transferred = await newPart({ title: "旧作者作品" });

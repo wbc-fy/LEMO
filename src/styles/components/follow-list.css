@@ -1,0 +1,28 @@
+.lm-follow-list { max-width: 720px; }
+.lm-follow-list__topbar .lm-topbar__title { font-size: var(--lemo-fs-body); }
+.lm-follow-list__tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--lemo-space-3); }
+.lm-follow-list__tabs .lm-tab { min-height: var(--lemo-touch-min); font-size: var(--lemo-fs-aux); }
+.lm-follow-list__people { margin: var(--lemo-space-1) 0 0; padding: 0; list-style: none; }
+.lm-follow-list__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  padding-block: var(--lemo-space-2);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-follow-list__person {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--lemo-space-2);
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: inherit;
+}
+.lm-follow-list__avatar { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; }
+.lm-follow-list__identity { display: grid; gap: var(--lemo-space-1); min-width: 0; }
+.lm-follow-list__name { display: flex; gap: var(--lemo-space-1); align-items: center; font-size: var(--lemo-fs-body); font-weight: 650; }
+.lm-follow-list__name > * { min-width: 0; }
+.lm-follow-list__action { min-height: var(--lemo-touch-min); min-width: 76px; padding-inline: var(--lemo-space-2); font-size: var(--lemo-fs-aux); white-space: nowrap; }
+.lm-follow-list__more { display: flex; margin: var(--lemo-space-3) auto 0; }
+
