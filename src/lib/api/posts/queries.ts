@@ -1,4 +1,4 @@
-import { featureFlags, postCategories } from "../../config";
+import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
   listRows,
@@ -15,7 +15,7 @@ import {
 import type { AdSlot, Post } from "../../types";
 import { parsePostRows, withPostPhoto } from "./photos";
 import { findPostById, findUserById, mockAdSlots, mockPosts } from "../../mock";
-import { isServer, pb } from "../../pocketbase";
+import { isServer, pb, sessionUserId } from "../../pocketbase";
 import type { Row } from "../core";
 import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
 import { adSlotSchema, parseRow, parseRows, postSchema } from "../../schemas";
@@ -360,6 +360,29 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
     ),
     remote
   );
+}
+
+export type ManagedPost = Post & { updatedAt: string };
+
+/** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
+export async function loadMyPosts(authorId: string): Promise<ManagedPost[]> {
+  if (apiConfig.backend === "mock") {
+    return (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
+  }
+  if (!(await remoteBoot())) throw new Error("暂时无法连接帖子服务，请重试。");
+  if (sessionUserId() !== authorId) throw new Error("登录状态已变化，请重新登录。");
+  const rows = await pb().collection("posts").getFullList<Row>({
+    filter: "authorId=" + q(authorId),
+    sort: "-updated,-id",
+    requestKey: rk(),
+  });
+  if (sessionUserId() !== authorId) throw new Error("登录状态已变化，请重新登录。");
+  return rows.flatMap((row) => {
+    const post = parseRow(postSchema, withId(row));
+    if (!post || post.authorId !== authorId) return [];
+    const updatedAt = typeof row.updated === "string" && row.updated ? row.updated : post.time;
+    return [{ ...withPostPhoto(row, post), updatedAt }];
+  });
 }
 
 /* ---------- 帖子查询（我的收藏 / 我的喜欢 / 个人主页） ---------- */

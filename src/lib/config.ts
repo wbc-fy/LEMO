@@ -217,6 +217,8 @@ export const HOME_SEARCH_EVENT = "lemo:home-search";
 
 /* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
 export const storageKeys = {
+  /** 「我的笔记」同标签页的返回位置，按账号隔离。 */
+  myPostsPositionPrefix: "lemo.my-posts.position.",
   /** 用户自行添加的实体藏品 */
   addedModels: "lemo.cabinet.added",
   /** 已删除实体藏品的墓碑 id 列表（批次3）：mock 种子内容（om1-om11）无远程行，

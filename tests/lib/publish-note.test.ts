@@ -54,6 +54,18 @@ describe("笔记发布和保存的图片重试", () => {
     expect(db.update).toHaveBeenLastCalledWith("record-1", { covers: [expect.objectContaining({ photo: photo.filename })] }, { requestKey: "request" });
   });
 
+  it.each(["draft", "pending"] as const)("已移除的 %s 记录不能通过保存重新发布", async (status) => {
+    db.rowByLegacyId.mockResolvedValue(null);
+    await expect(savePost({ ...post, status })).rejects.toThrow(/不存在/);
+    expect(db.create).not.toHaveBeenCalled();
+  });
+
+  it("管理列表编辑已删除的公开笔记不会重新创建", async () => {
+    db.rowByLegacyId.mockResolvedValue(null);
+    await expect(savePost({ ...post, status: "published" }, null, null, { requireExisting: true })).rejects.toThrow(/不存在/);
+    expect(db.create).not.toHaveBeenCalled();
+  });
+
   it("离线有待传图片时保留表单，避免只暂存文字", async () => {
     db.remoteBoot.mockResolvedValue(false);
     await expect(publishPost(post, [file])).rejects.toThrow(/图片/);
