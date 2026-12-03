@@ -11,14 +11,14 @@
  * 另外核对计数派生列（mod_parts.commentCount/likeCount/favoriteCount、
  * posts.repliesCount）与关系表的实际行数是否一致——手工改过计数就会漂。
  *
- * 这里只产出「诊断 + 可安全执行的修复清单」，落库由 CLI 负责（默认 dry-run）。
+ * 只报告差异。评论标识可能被回复和互动引用，快照计数也不适合写回在线数据库。
  */
 
-/** 评论目标类型：空串与未知值都按 post 解析（与 1797500000 的读规则同口径）。 */
+/** 评论目标类型：空串按历史帖子处理（与 1797500000 的读规则同口径）。 */
 export function commentKind(comment) {
   const raw = typeof comment?.targetType === "string" ? comment.targetType : "";
   if (raw === "mod_part") return "mod_part";
-  return "post";
+  return raw === "" || raw === "post" ? "post" : undefined;
 }
 
 /** 按 legacyId 建「帖子索引」：一个 legacyId 可能对应多行（历史并列帖）。 */
@@ -41,38 +41,15 @@ function groupDuplicateLegacyIds(comments) {
     if (!groups.has(legacyId)) groups.set(legacyId, []);
     groups.get(legacyId).push(comment);
   }
-  const duplicates = [];
-  for (const [legacyId, rows] of groups) {
-    if (rows.length < 2) continue;
-    // 保留最早的一条（created 升序，created 相同按 id），其余重换 legacyId
-    const ordered = [...rows].sort((a, b) => {
-      const ta = typeof a?.created === "string" ? a.created : "";
-      const tb = typeof b?.created === "string" ? b.created : "";
-      if (ta !== tb) return ta < tb ? -1 : 1;
-      return String(a?.id ?? "") < String(b?.id ?? "") ? -1 : 1;
-    });
-    duplicates.push({ legacyId, keep: ordered[0], rekey: ordered.slice(1) });
-  }
-  return duplicates;
-}
-
-/** 生成 24 位小写字母数字（与迁移里 $security.randomString 的长度/字符集对齐）。 */
-export function randomLegacyId(random = Math.random) {
-  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
-  let out = "";
-  for (let i = 0; i < 24; i += 1) {
-    out += alphabet[Math.floor(random() * alphabet.length) % alphabet.length];
-  }
-  return out;
+  return [...groups.entries()].filter(([, rows]) => rows.length > 1);
 }
 
 /**
  * 分析一份快照。
  * @param {{posts: object[], parts: object[], comments: object[], likes: object[], favorites: object[]}} snapshot
- * @param {{random?: () => number}} [options]
- * @returns {{issues: object[], fixes: object[], summary: object}}
+ * @returns {{issues: object[], summary: object}}
  */
-export function analyzeSnapshot(snapshot, options = {}) {
+export function analyzeSnapshot(snapshot) {
   const posts = Array.isArray(snapshot?.posts) ? snapshot.posts : [];
   const parts = Array.isArray(snapshot?.parts) ? snapshot.parts : [];
   const comments = Array.isArray(snapshot?.comments) ? snapshot.comments : [];
@@ -80,7 +57,6 @@ export function analyzeSnapshot(snapshot, options = {}) {
   const favorites = Array.isArray(snapshot?.favorites) ? snapshot.favorites : [];
 
   const issues = [];
-  const fixes = [];
   const byLegacyId = postsByLegacyId(posts);
   const partById = new Map(parts.map((part) => [String(part?.id ?? ""), part]));
 
@@ -88,20 +64,28 @@ export function analyzeSnapshot(snapshot, options = {}) {
     const id = String(comment?.id ?? "");
     const legacyId = String(comment?.legacyId ?? "");
     const targetId = String(comment?.postId ?? "");
-    const rawType = typeof comment?.targetType === "string" ? comment.targetType : "";
     const kind = commentKind(comment);
-    const field = kind === "post" ? "postRecord" : "partRecord";
-    const stored = String(comment?.[field] ?? "");
-
-    if (rawType !== "" && rawType !== "post" && rawType !== "mod_part") {
+    if (!legacyId) {
+      issues.push({
+        code: "legacy-id-missing",
+        severity: "warn",
+        commentId: id,
+        message: "评论缺 legacyId（回复和互动可能无法定位此评论）",
+      });
+    }
+    if (!kind) {
       issues.push({
         code: "unknown-target-type",
         severity: "error",
         commentId: id,
         legacyId,
-        message: `评论 targetType="${rawType}" 不在 post/mod_part 内，读规则会把它当 post 处理`,
+        message: '读规则不接受此 targetType：' + comment.targetType,
       });
+      continue;
     }
+
+    const field = kind === "post" ? "postRecord" : "partRecord";
+    const stored = String(comment?.[field] ?? "");
 
     let expected = "";
     if (kind === "post") {
@@ -155,7 +139,6 @@ export function analyzeSnapshot(snapshot, options = {}) {
           legacyId,
           message: `${otherField} 不该有值（目标类型是 ${kind}）`,
         });
-        fixes.push({ type: "set-relation", commentId: id, field: otherField, value: "" });
       }
       if (!stored) {
         issues.push({
@@ -163,9 +146,8 @@ export function analyzeSnapshot(snapshot, options = {}) {
           severity: "warn",
           commentId: id,
           legacyId,
-          message: `${field} 为空，匿名读不到该评论`,
+          message: `${field} 为空，候选目标为 ${expected}`,
         });
-        fixes.push({ type: "set-relation", commentId: id, field, value: expected });
       } else if (stored !== expected) {
         issues.push({
           code: "relation-stale",
@@ -174,42 +156,29 @@ export function analyzeSnapshot(snapshot, options = {}) {
           legacyId,
           message: `${field} 指向 ${stored}，实际目标应为 ${expected}`,
         });
-        fixes.push({ type: "set-relation", commentId: id, field, value: expected });
       }
-    }
-
-    if (!legacyId) {
-      issues.push({
-        code: "legacy-id-missing",
-        severity: "warn",
-        commentId: id,
-        message: "评论缺 legacyId（前端按 legacyId 建键，楼层/回复会失联）",
-      });
-      fixes.push({ type: "rekey", commentId: id, legacyId: randomLegacyId(options.random) });
     }
   }
 
-  for (const group of groupDuplicateLegacyIds(comments)) {
+  for (const [legacyId, rows] of groupDuplicateLegacyIds(comments)) {
     issues.push({
       code: "duplicate-legacy-id",
       severity: "error",
-      legacyId: group.legacyId,
-      commentIds: [String(group.keep?.id ?? ""), ...group.rekey.map((row) => String(row?.id ?? ""))],
-      message: `有 ${group.rekey.length + 1} 条评论共用 legacyId="${group.legacyId}"，保留最早一条，其余需重换标识`,
+      legacyId,
+      commentIds: rows.map((row) => String(row?.id ?? "")),
+      message: '多条评论共用标识，须先核查引用归属再改标识',
     });
-    for (const row of group.rekey) {
-      fixes.push({ type: "rekey", commentId: String(row?.id ?? ""), legacyId: randomLegacyId(options.random) });
-    }
   }
 
   // 计数派生列对账
   const commentCountByPart = new Map();
   const replyCountByPost = new Map();
   for (const comment of comments) {
-    if (commentKind(comment) === "mod_part") {
-      const key = String(comment?.postId ?? "");
-      commentCountByPart.set(key, (commentCountByPart.get(key) ?? 0) + 1);
-    } else {
+    const kind = commentKind(comment);
+    if (kind === "mod_part") {
+      const key = String(comment?.partRecord ?? "");
+      if (key) commentCountByPart.set(key, (commentCountByPart.get(key) ?? 0) + 1);
+    } else if (kind === "post") {
       const key = String(comment?.postRecord ?? "");
       if (key) replyCountByPost.set(key, (replyCountByPost.get(key) ?? 0) + 1);
     }
@@ -245,7 +214,6 @@ export function analyzeSnapshot(snapshot, options = {}) {
         expected,
         message: `mod_parts.${field}=${current}，关系表实算 ${expected}`,
       });
-      fixes.push({ type: "set-count", collection: "mod_parts", id, field, value: expected });
     }
   }
 
@@ -264,7 +232,6 @@ export function analyzeSnapshot(snapshot, options = {}) {
       expected,
       message: `posts.repliesCount=${current}，按关系表实算 ${expected}`,
     });
-    fixes.push({ type: "set-count", collection: "posts", id, field: "repliesCount", value: expected });
   }
 
   const summary = {
@@ -273,16 +240,6 @@ export function analyzeSnapshot(snapshot, options = {}) {
     parts: parts.length,
     errors: issues.filter((issue) => issue.severity === "error").length,
     warnings: issues.filter((issue) => issue.severity === "warn").length,
-    fixes: fixes.length,
   };
-  return { issues, fixes, summary };
-}
-
-/** 从修复清单里剔掉「需要显式开关才允许执行」的类别。 */
-export function selectFixes(fixes, { allowRekey = false, allowCounts = false } = {}) {
-  return fixes.filter((fix) => {
-    if (fix.type === "rekey") return allowRekey;
-    if (fix.type === "set-count") return allowCounts;
-    return true;
-  });
+  return { issues, summary };
 }

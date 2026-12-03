@@ -120,7 +120,7 @@ export async function startPocketBase(test) {
     await delay(100);
   }
   assert.ok(ready, `PocketBase 未就绪\n${output}`);
-  return { api, superuser: await api.signIn("_superusers", identity, password) };
+  return { api, baseUrl, superuser: await api.signIn("_superusers", identity, password) };
 }
 
 function checked({ status, body, label }, expected = 200) {

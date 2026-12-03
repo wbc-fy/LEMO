@@ -4,7 +4,7 @@
 ## 未发版（2026-12-03 · feat/ops）—— 评论/互动关系对账脚本
 
 - 新增 `scripts/comment-integrity.mjs`（+ 纯逻辑 `scripts/lib/comment-integrity-core.mjs`）：体检评论关系列（`postRecord/partRecord`）、重复/缺失 `legacyId`、计数派生列漂移，默认 dry-run，`--json` 给机器读，`--snapshot` 支持离线快照。
-- 修复开关分层：`--fix` 只补安全项；`--rekey-duplicates` 重换重复/缺失的评论标识（保留最早一条）；`--recount` 按关系表对账计数列（仅手工改过计数时用）。
+- 工具只读对账，发现异常返回非零退出码。修复前先确认评论引用归属与并发计数口径。
 - 背景：迁移 `1797500000` 回填关系列只认「legacyId 唯一命中」，歧义/孤儿/重复标识的历史行会留空（匿名不可见），计数列是触发器维护的派生值、手工 PATCH 后会持续漂移。
 - 文档：`docs/OPERATIONS.md` 新增「十、互动关系对账」；`package.json` 加 `integrity:comments`。
 - 验证：`tests/scripts/comment-integrity.test.ts` 6 条单测（关系缺失/歧义/孤儿/重复标识/计数漂移/缺 legacyId）；本地独立 PB（`:8091`）实跑——体检出 19 项，`--fix --rekey-duplicates --recount` 修复后复跑 0 问题。

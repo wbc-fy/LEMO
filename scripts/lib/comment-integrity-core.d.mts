@@ -7,7 +7,6 @@ export interface CoreComment {
   targetType?: string;
   postRecord?: string;
   partRecord?: string;
-  created?: string;
 }
 
 export interface CorePost {
@@ -58,32 +57,13 @@ export interface CoreIssue {
   message: string;
 }
 
-export interface CoreFix {
-  type: "set-relation" | "rekey" | "set-count";
-  commentId?: string;
-  field?: string;
-  value?: string | number;
-  legacyId?: string;
-  collection?: "mod_parts" | "posts";
-  id?: string;
-}
-
 export interface CoreSummary {
   comments: number;
   posts: number;
   parts: number;
   errors: number;
   warnings: number;
-  fixes: number;
 }
 
-export function commentKind(comment: CoreComment): "post" | "mod_part";
-export function randomLegacyId(random?: () => number): string;
-export function analyzeSnapshot(
-  snapshot: CoreSnapshot,
-  options?: { random?: () => number }
-): { issues: CoreIssue[]; fixes: CoreFix[]; summary: CoreSummary };
-export function selectFixes(
-  fixes: CoreFix[],
-  options?: { allowRekey?: boolean; allowCounts?: boolean }
-): CoreFix[];
+export function commentKind(comment: CoreComment): "post" | "mod_part" | undefined;
+export function analyzeSnapshot(snapshot: CoreSnapshot): { issues: CoreIssue[]; summary: CoreSummary };

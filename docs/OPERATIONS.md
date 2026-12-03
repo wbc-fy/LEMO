@@ -201,30 +201,22 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 
 **何时跑**：发版后、批量导入/清理数据后、有人手工改过 `mod_parts.likeCount/favoriteCount/commentCount` 或 `posts.repliesCount` 之后；以及出现「某条评论作者能看见、匿名看不到」时。
 
-**只读体检（默认 dry-run，不写库）**：
+**只读体检**
 
 ```bash
 LEMO_PB_ADMIN_EMAIL=... LEMO_PB_ADMIN_PASSWORD=... \
   node scripts/comment-integrity.mjs --url https://api.<域名>
 ```
 
-- `--json` 输出机器可读报告（cron/CI 用，退出码 1 = 有问题）；
-- `--snapshot report.json` 离线分析一份快照（不连库，此时不能 `--fix`）。
+- `--json` 输出机器可读报告。退出码 `0` 表示无异常，`1` 表示发现异常，`2` 表示参数、快照或连接失败。
+- `--snapshot snapshot.json` 离线分析。快照须包含 `posts`、`parts`、`comments`、`likes`、`favorites` 五个数组，集合为空时传 `[]`。
+- 在线读取多个集合时，业务写入可能造成暂时差异。确认异常时优先使用一致的数据库副本或离线快照。
 
-**修复开关**（按需叠加，默认一个都不开）：
+**判读**
 
-| 开关 | 作用 | 安全性 |
-| --- | --- | --- |
-| `--fix` | 补 `postRecord/partRecord` 关系列（目标唯一命中时） | 安全，可重复执行 |
-| `--fix --rekey-duplicates` | 把重复/缺失的评论 `legacyId` 重换（保留最早一条） | 只改前端键，不动正文/归属 |
-| `--fix --recount` | 按关系表重算 `commentCount/likeCount/favoriteCount` 与 `repliesCount` | **仅在确认计数被手工改过时用**（平时由 SQLite 触发器维护） |
+- `orphan-target` 与 `ambiguous-target` 表示目标缺失或归属不确定，先核查原始内容。
+- `relation-missing`、`relation-stale` 或 `relation-wrong` 表示关系缺失或不一致，核实归属和目标可见性后再制定修复方案。
+- `count-drift` 表示计数与关系不一致。点赞和收藏已有服务端定时对账，确认持续异常后在数据库事务内重算，避免覆盖新的互动。
+- `duplicate-legacy-id` 与 `legacy-id-missing` 表示标识异常。修正前须核查回复、互动等引用的实际归属。
 
-**判读**：
-
-- `orphan-target`：目标帖子/改件已删或导入残缺，脚本**不擅自删评论**，需人工定夺；
-- `ambiguous-target`：多条 `posts` 共用同一 `legacyId`，回填故意留空（匿名不可见），需人工指定归属；
-- `relation-missing` / `relation-stale`：关系列为空或指错，`--fix` 可补；
-- `count-drift`：派生计数与关系表实算不一致，`--recount` 对账；
-- `duplicate-legacy-id` / `legacy-id-missing`：前端按 `legacyId` 建楼层键，重复/缺失会导致回复错位或失联。
-
-**流程铁律**：先在生产库**副本或快照**上跑一遍 dry-run 看清单，确认没有 `ambiguous-target` 需要人工决策，再对生产执行 `--fix`。生产执行前的备份见 §四。
+报告供人工核查。工具不写评论、关系或计数，旧写入开关会作为非法参数返回退出码 2。
