@@ -13,9 +13,9 @@ import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { deletePost, loadMyPosts, republishDraft, type ManagedPost } from "@/lib/api/posts";
-import { apiConfig, postStatusMeta } from "@/lib/config";
+import { apiConfig, postStatusMeta, storageKeys } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
-import { timeAgo } from "@/lib/utils";
+import { parsePBDate, timeAgo } from "@/lib/utils";
 
 const filters = ["all", "published", "pending"] as const;
 type Filter = typeof filters[number];
@@ -62,7 +62,7 @@ function PostList({ authorId }: { authorId: string }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const restoreTop = useRef<number | null>(null);
   const toast = useToast();
-  const positionKey = "lemo.my-posts.position." + authorId;
+  const positionKey = storageKeys.myPostsPositionPrefix + authorId;
 
   useEffect(() => {
     try {
@@ -111,7 +111,11 @@ function PostList({ authorId }: { authorId: string }) {
   }
 
   async function changePost(post: ManagedPost, action: "delete" | "resubmit") {
-    if (busyRef.current || sessionUserId() !== authorId) return;
+    if (busyRef.current) return;
+    if (sessionUserId() !== authorId) {
+      toast.show("请登录后管理笔记。", "error");
+      return;
+    }
     busyRef.current = true;
     setBusy(true);
     try {
@@ -175,13 +179,15 @@ function PostList({ authorId }: { authorId: string }) {
           {visible.map((post) => {
             const status = post.status ?? "published";
             const title = post.title || "无标题";
+            const updatedAt = parsePBDate(post.updatedAt);
+            const updateLabel = timeAgo(Number.isFinite(updatedAt) ? new Date(updatedAt).toISOString() : post.time);
             const href = status === "published" ? "/posts/" + encodeURIComponent(post.id) : editHref(post.id);
             const summary = (
               <>
                 <Cover cover={post.covers[0]} ratio="1-1" artSize={24} className="lm-my-posts__cover" />
                 <div className="lm-my-posts__meta">
                   <h2>{title}</h2>
-                  <p className="lm-meta"><span data-status={status}>{statusLabel(post)}</span> · 更新于 {timeAgo(post.updatedAt)}</p>
+                  <p className="lm-meta"><span data-status={status}>{statusLabel(post)}</span> · 更新于 {updateLabel}</p>
                   {post.modNote && (status === "draft" || status === "removed") ? <p className="lm-meta">处置原因：{post.modNote}</p> : null}
                 </div>
               </>

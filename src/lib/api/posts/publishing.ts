@@ -130,7 +130,8 @@ export async function publishPost(
 export async function savePost(
   post: Post,
   edit?: PhotoEdit | null,
-  coverIndex?: number | null
+  coverIndex?: number | null,
+  { requireExisting = false }: { requireExisting?: boolean } = {},
 ): Promise<{ retryPhotos?: RetryPostPhotos }> {
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
@@ -144,6 +145,9 @@ export async function savePost(
     await pb().collection("posts").update(existing.id, body);
     rowId = existing.id;
   } else {
+    if (requireExisting || post.status === "draft" || post.status === "pending" || post.status === "removed") {
+      throw new Error("原笔记已不存在，无法保存这次编辑。");
+    }
     const created = await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
     rowId = created.id;
   }

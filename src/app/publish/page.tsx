@@ -27,7 +27,7 @@ import {
   savePost,
   writePostDraft,
 } from "@/lib/api";
-import { featureFlags, forumBoards, postCategories, uploadConfig } from "@/lib/config";
+import { featureFlags, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
@@ -522,7 +522,7 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex);
+        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn) });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
@@ -597,8 +597,18 @@ function PublishForm() {
   });
 
   function finishTo(href: string) {
-    if (href === postsReturn) router.replace(href);
-    else router.push(href);
+    if (href !== postsReturn) {
+      router.push(href);
+      return;
+    }
+    // 列表入口已在当前标签留下位置快照，返回该历史条目可避免同一路由重复入栈。
+    let enteredFromList = false;
+    try {
+      enteredFromList = window.history.length > 1
+        && sessionStorage.getItem(storageKeys.myPostsPositionPrefix + ownerId) !== null;
+    } catch { /* 存储不可用时直接进入列表 */ }
+    if (enteredFromList) router.back();
+    else router.replace(href);
   }
 
   async function retryPhotos() {
