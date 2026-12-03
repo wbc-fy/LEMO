@@ -28,33 +28,4 @@ onRecordCreateRequest((e) => {
   e.next();
 }, "mod_part_favorites");
 
-/**
- * 计数维护（与迁移 1797400000 配套）：收藏行落库/删除后原子增减 mod_parts.favoriteCount。
- */
-onRecordAfterCreateSuccess((e) => {
-  const partId = e.record.getString("partId");
-  if (partId) {
-    try {
-      e.app
-        .db()
-        .newQuery("UPDATE mod_parts SET favoriteCount = COALESCE(favoriteCount, 0) + 1 WHERE id = {:p}")
-        .bind({ p: partId })
-        .execute();
-    } catch (err) { /* 计数失败不影响收藏 */ }
-  }
-  e.next();
-}, "mod_part_favorites");
-
-onRecordAfterDeleteSuccess((e) => {
-  const partId = e.record.getString("partId");
-  if (partId) {
-    try {
-      e.app
-        .db()
-        .newQuery("UPDATE mod_parts SET favoriteCount = MAX(COALESCE(favoriteCount, 0) - 1, 0) WHERE id = {:p}")
-        .bind({ p: partId })
-        .execute();
-    } catch (err) { /* 计数失败不影响取消收藏 */ }
-  }
-  e.next();
-}, "mod_part_favorites");
+// 计数由 1797500000 迁移的数据库触发器在同一写事务维护。

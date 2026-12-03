@@ -39,7 +39,7 @@ describe(`注册面：${f} 占 mod_parts 的 Create/Update/After 系 + mod_part_
       ["onRecordAfterUpdateSuccess", ["upload_jobs"]],
     ]);
     expect(h.routes).toHaveLength(0);
-    expect(h.crons).toHaveLength(0);
+    expect(h.crons.map(({name}) => name)).toEqual(["mod_part_counts_reconcile"]);
   });
 
   it("After 系三个 tag 不与既有占用者相撞（interactions=user_interactions、notifier=comments/follows、lifecycle=posts AfterUpdate）", () => {
@@ -67,7 +67,9 @@ describe("create：服务端盖身份", () => {
     });
     fn()(e);
     expect(rec.getString("authorId")).toBe("usr0000000001");
-    expect(rec.sets).toEqual([["authorId", "usr0000000001"]]);
+    expect(rec.getInt("likeCount")).toBe(0);
+    expect(rec.getInt("favoriteCount")).toBe(0);
+    expect(rec.getInt("commentCount")).toBe(0);
     expect(nextCount()).toBe(1);
   });
 
@@ -409,14 +411,14 @@ describe("AfterDelete×mod_parts：级联清链接、保留任务行", () => {
   it("链接行逐条 app.delete（走 PB 删除路径才有它自己的 After 钩子与广播）", () => {
     const l1 = new MockRecord({ id: "link_1", collection: "mod_part_kits", data: { partId: "part_1" } });
     const l2 = new MockRecord({ id: "link_2", collection: "mod_part_kits", data: { partId: "part_1" } });
-    const app = makeApp({ byFilter: () => [l1, l2] });
+    const app = makeApp({ byFilter: (collection) => collection === "mod_part_kits" ? [l1, l2] : [] });
     const { e, nextCount } = makeRecordEvent({ app, record: deletedPart() });
     fn()(e);
     expect(app.deleted).toEqual([l1, l2]);
     expect(nextCount()).toBe(1);
   });
 
-  it("只查 mod_part_kits——**绝不碰 upload_jobs**（转化率分母）", () => {
+  it("清作品关联记录并保留 upload_jobs（转化率分母）", () => {
     const seen: string[] = [];
     const app = makeApp({
       byFilter: (coll) => {
@@ -426,12 +428,12 @@ describe("AfterDelete×mod_parts：级联清链接、保留任务行", () => {
     });
     const { e, nextCount } = makeRecordEvent({ app, record: deletedPart() });
     fn()(e);
-    expect(seen).toEqual(["mod_part_kits"]);
+    expect(seen).toEqual(["mod_part_kits", "mod_part_likes", "mod_part_favorites"]);
     expect(app.deleted).toHaveLength(0);
     expect(nextCount()).toBe(1);
   });
 
-  it("filter 用 partId 绑定参数（不是拼字符串），limit 500 有界", () => {
+  it("关联查询以绑定参数限定作品", () => {
     // 用数组收集而不是 let 变量：闭包里赋值会让 TS 把读取点收窄成 never
     const seen: Array<{ filter: string; params: Record<string, unknown>; limit: number }> = [];
     const app = makeApp({
@@ -444,13 +446,13 @@ describe("AfterDelete×mod_parts：级联清链接、保留任务行", () => {
     fn()(e);
     expect(seen[0]?.filter).toBe("partId = {:pid}");
     expect(seen[0]?.params).toEqual({ pid: "part_1" });
-    expect(seen[0]?.limit).toBe(500);
+    expect(seen.every((query) => query.filter === "partId = {:pid}" && query.params.pid === "part_1")).toBe(true);
   });
 
   it("单行删除抛错（并发已删）→ 跳过继续，不中断整批", () => {
     const l1 = new MockRecord({ id: "link_1", collection: "mod_part_kits" });
     const l2 = new MockRecord({ id: "link_2", collection: "mod_part_kits" });
-    const app = makeApp({ byFilter: () => [l1, l2] });
+    const app = makeApp({ byFilter: (collection) => collection === "mod_part_kits" ? [l1, l2] : [] });
     app.delete = (rec: MockRecord) => {
       if (rec.id === "link_1") throw new Error("mock: 已被删");
       app.deleted.push(rec);

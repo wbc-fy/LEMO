@@ -75,6 +75,7 @@ onRecordCreateRequest(
       if (e.record.getString("processedKey")) e.record.set("processedKey", "");
       if (e.record.getInt("pieceCount")) e.record.set("pieceCount", 0);
       e.record.set("authorId", e.auth.id);
+      for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
     }
     e.next();
   },
@@ -97,6 +98,9 @@ onRecordUpdateRequest(
       if (e.record.getString("processedKey") !== processed) e.record.set("processedKey", processed);
       if (e.record.getInt("pieceCount") !== pieces) e.record.set("pieceCount", pieces);
       e.record.set("authorId", original.getString("authorId"));
+      for (const field of ["likeCount", "favoriteCount", "commentCount"]) {
+        if (e.record.get(field) !== original.get(field)) e.record.set(field, original.get(field));
+      }
       // B1 并发保存：rev 由钩子自增；客户端回传读到的 rev，不符 = 别窗口先保存 → 400。
       // 不带 rev 的旧前端 PATCH（状态切换/补图）record 保持原值，自然通过。
       const origRev = original.getInt("rev");
@@ -246,7 +250,7 @@ onRecordAfterCreateSuccess(
 );
 
 /* ============================================================
- * 职责五：删改件行 → 清掉它的适配机体链接
+ * 职责五：删改件行 → 清适配机体链接和赞藏。评论沿 1797500000 新关系级联。
  *   mod_part_kits 是"指着父行活"的纯链接行，父行没了它就是永远匹配不上任何改件的
  *   脏数据（读路径不会因此出错——getModPartCatalog 只对存在的 part 取 kitIds——
  *   但会一直堆积）。
@@ -262,16 +266,15 @@ onRecordAfterDeleteSuccess(
   (e) => {
     try {
       const pid = e.record.id;
-      const links = e.app.findRecordsByFilter("mod_part_kits", "partId = {:pid}", "", 500, 0, { pid: pid });
-      let n = 0;
-      for (let i = 0; i < links.length; i++) {
-        if (!links[i]) continue;
-        try {
-          e.app.delete(links[i]);
-          n++;
-        } catch (err) { /* 单行失败跳过（并发已删），不中断整批——messages.pb.js:100 同款 */ }
+      for (const name of ["mod_part_kits", "mod_part_likes", "mod_part_favorites"]) {
+        for (const record of e.app.findRecordsByFilter(name, "partId = {:pid}", "", 0, 0, { pid })) {
+          try {
+            e.app.delete(record);
+          } catch (err) {
+            console.log("[modparts] 改件关联清理失败 " + name + " " + pid + ": " + err);
+          }
+        }
       }
-      if (n > 0) console.log("[modparts] 改件 " + pid + " 删除，级联清掉 " + n + " 条适配机体链接");
     } catch (err) {
       console.log("[modparts] 级联清理失败（父行已删，链接行成孤儿）: " + err);
     } finally {
@@ -324,3 +327,20 @@ onRecordAfterUpdateSuccess(
   },
   "upload_jobs"
 );
+
+// 对账只修派生计数，避免改动作品或互动历史。每条 UPDATE 自带差异条件与事务快照。
+cronAdd("mod_part_counts_reconcile", "11 4 * * *", () => {
+  for (const [field, query] of [
+    ["likeCount", "SELECT COUNT(*) FROM mod_part_likes WHERE partId = mod_parts.id"],
+    ["favoriteCount", "SELECT COUNT(*) FROM mod_part_favorites WHERE partId = mod_parts.id"],
+    ["commentCount", "SELECT COUNT(*) FROM comments WHERE targetType = 'mod_part' AND postId = mod_parts.id"],
+  ]) {
+    try {
+      const result = $app.db().newQuery("UPDATE mod_parts SET " + field + " = (" + query + ") WHERE " + field + " IS NOT (" + query + ")").execute();
+      const corrected = result.rowsAffected();
+      if (corrected) console.log("[modparts] 对账修正 " + field + " " + corrected + " 条作品");
+    } catch (err) {
+      console.log("[modparts] 对账失败 " + field + ": " + err);
+    }
+  }
+});

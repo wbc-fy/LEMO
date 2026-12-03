@@ -23,11 +23,12 @@ const UPDATE = "onRecordUpdateRequest";
 const CREATE = "onRecordCreateRequest";
 
 describe("注册面（铁律②：Create/Update Request × users 全仓仅本文件）", () => {
-  it("恰好两个注册：Create×users、Update×users", () => {
+  it("users 的 Create/Update Request 与 Delete AfterSuccess 注册", () => {
     const { hook } = load();
     expect(hook.hooks.map((x) => [x.event, ...x.tags])).toEqual([
       [CREATE, "users"],
       [UPDATE, "users"],
+      ["onRecordAfterDeleteSuccess", "users"],
     ]);
   });
 });

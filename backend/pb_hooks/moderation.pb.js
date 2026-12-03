@@ -83,7 +83,8 @@
 onRecordCreateRequest((e) => {
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
-  if (e.auth && e.auth.isSuperuser()) {
+  const superuser = !!(e.auth && e.auth.isSuperuser());
+  if (superuser && e.collection?.name !== "comments") {
     e.next();
     return;
   }
@@ -105,7 +106,7 @@ onRecordCreateRequest((e) => {
   } catch (err) {
     console.log("[moderation] 封禁判定异常，放行: " + err);
   }
-  if (banMsg) {
+  if (banMsg && !superuser) {
     throw new BadRequestError(banMsg, null);
   }
   try {
@@ -186,9 +187,71 @@ onRecordCreateRequest((e) => {
     // 检查自身异常不拦发布（可用性优先）：放行 + 日志留痕
     console.log("[moderation] create 敏感词检查异常，放行: " + err);
   }
-  if (hitWord) {
+  if (hitWord && !superuser) {
     // 拒绝分支：不调 e.next()（链截断=核心持久化不执行），throw → 源请求 400
     throw new BadRequestError("内容包含违规词「" + hitWord + "」，请修改后重试", null);
+  }
+  if (e.collection && e.collection.name === "comments") {
+    if (!e.auth || (!superuser && e.auth.collection().name !== "users")) {
+      throw new BadRequestError("请登录后发表评论");
+    }
+    const rec = e.record;
+    let actor = e.auth;
+    if (superuser) {
+      const authors = e.app.findRecordsByFilter("users", "id={:id}", "", 1, 0, { id: rec.getString("authorId") });
+      if (!authors.length) throw new BadRequestError("评论作者不存在");
+      actor = authors[0];
+    }
+    const submittedKind = rec.getString("targetType");
+    const kind = submittedKind || "post";
+    const targetId = rec.getString("postId");
+    if (kind !== "post" && kind !== "mod_part") throw new BadRequestError("评论目标类型无效");
+    let target;
+    try {
+      if (kind === "post") {
+        const posts = e.app.findRecordsByFilter("posts", "legacyId={:id}", "", 2, 0, { id: targetId });
+        if (posts.length !== 1) throw new Error("帖子编号不可解析");
+        target = posts[0];
+      } else {
+        target = e.app.findRecordById("mod_parts", targetId);
+      }
+    } catch (err) {
+      throw new BadRequestError("评论目标不存在或不可见");
+    }
+    if (target.getString("status") !== "published" && target.getString("authorId") !== e.auth.id && !admin && !superuser) {
+      throw new BadRequestError("评论目标不存在或不可见");
+    }
+    if (submittedKind || !superuser) rec.set("targetType", kind);
+    rec.set("postRecord", kind === "post" ? target.id : "");
+    rec.set("partRecord", kind === "mod_part" ? target.id : "");
+    rec.set("authorId", actor.id);
+    rec.set("authorName", actor.getString("name") || actor.getString("handle") || "乐模用户");
+    rec.set("authorHandle", actor.getString("handle"));
+    rec.set("authorAvatar", actor.publicExport().avatarStyle || null);
+    if (!rec.getString("legacyId")) rec.set("legacyId", $security.randomString(24));
+    const parentId = rec.getString("parentId");
+    const targetFilter = kind === "post" ? "(targetType='' || targetType='post')" : "targetType='mod_part'";
+    if (parentId) {
+      let parent;
+      try {
+        parent = e.app.findFirstRecordByFilter("comments", "legacyId={:parent} && postId={:id} && " + targetFilter, { parent: parentId, id: targetId });
+      } catch (err) {
+        throw new BadRequestError("父评论不属于当前作品");
+      }
+      if (parent.getString("parentId") || parentId === rec.getString("legacyId")) {
+        throw new BadRequestError("请回复当前作品的顶层评论");
+      }
+      const handle = rec.getString("replyToHandle");
+      if (handle && handle !== parent.getString("authorHandle")) {
+        const participants = e.app.findRecordsByFilter(
+          "comments", "parentId={:parent} && postId={:id} && authorHandle={:handle} && " + targetFilter,
+          "", 1, 0, { parent: parentId, id: targetId, handle }
+        );
+        if (!participants.length) rec.set("replyToHandle", "");
+      }
+    } else {
+      rec.set("replyToHandle", "");
+    }
   }
   e.next(); // 放行分支：续链（核心 create handler 与 realtime 广播在后）
 }, "posts", "comments", "private_messages");
@@ -268,6 +331,30 @@ onRecordUpdateRequest((e) => {
   }
   if (hitWord) {
     throw new BadRequestError("内容包含违规词「" + hitWord + "」，请修改后重试", null);
+  }
+  if (e.collection && e.collection.name === "comments") {
+    if (!e.auth || e.auth.collection().name !== "users") throw new BadRequestError("请登录后编辑评论");
+    const rec = e.record;
+    const original = rec.original();
+    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
+      if (rec.getString(field) !== original.getString(field)) throw new BadRequestError("评论归属和作者信息不可修改");
+    }
+    if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
+    rec.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
+    const kind = original.getString("targetType") || "post";
+    let target;
+    try {
+      if (kind !== "post" && kind !== "mod_part") throw new Error("未知评论类型");
+      target = kind === "post"
+        ? e.app.findRecordById("posts", original.getString("postRecord"))
+        : e.app.findRecordById("mod_parts", original.getString("partRecord"));
+    } catch (err) {
+      throw new BadRequestError("评论目标不存在或不可见");
+    }
+    if (target.getString("status") !== "published" &&
+        target.getString("authorId") !== e.auth.id && !e.auth.getBool("isAdmin")) {
+      throw new BadRequestError("评论目标不存在或不可见");
+    }
   }
   e.next();
 }, "posts", "comments");
