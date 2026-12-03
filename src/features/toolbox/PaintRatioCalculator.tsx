@@ -24,8 +24,8 @@ export default function PaintRatioCalculator() {
       : null;
 
   return (
-    <section className="lm-tool-card">
-      <h2 className="lm-tool-card__title">涂料稀释计算</h2>
+    <section className="lm-tool-card" id="tool-paint" tabIndex={-1} aria-labelledby="tool-paint-title">
+      <h3 className="lm-tool-card__title" id="tool-paint-title">涂料稀释计算</h3>
       <p className="lm-tool-card__hint">每 1 份漆加几份稀释剂；以所用漆说明书为准。</p>
       <label className="lm-tool-card__label" htmlFor="tool-paint-ml">漆量（ml）</label>
       <input
@@ -40,6 +40,7 @@ export default function PaintRatioCalculator() {
           <button
             key={p.label}
             type="button"
+            aria-pressed={parts === String(p.parts)}
             className={parts === String(p.parts) ? "lm-chip lm-chip--active" : "lm-chip"}
             onClick={() => setParts(String(p.parts))}
           >
