@@ -165,3 +165,23 @@ onRecordUpdateRequest((e) => {
   }
   e.next();
 }, "users");
+
+// 用户硬删时撤掉本人点赞与收藏。作品、评论和审计记录沿用原有保留语义。
+onRecordAfterDeleteSuccess((e) => {
+  try {
+    for (const name of ["mod_part_likes", "mod_part_favorites", "comment_reactions"]) {
+      const rows = e.app.findRecordsByFilter(name, "ownerId={:id}", "", 0, 0, { id: e.record.id });
+      for (const row of rows) {
+        try {
+          e.app.delete(row);
+        } catch (err) {
+          console.log("[guard] 删除用户后的改件互动清理失败: " + row.id + " " + err);
+        }
+      }
+    }
+  } catch (err) {
+    console.log("[guard] 删除用户后的关联查询失败: " + err);
+  } finally {
+    e.next();
+  }
+}, "users");

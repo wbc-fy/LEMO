@@ -46,6 +46,11 @@ onRecordCreateRequest((e) => {
   if (comment.getString("postId") !== postId) {
     throw new BadRequestError("评论不属于该帖子");
   }
+  if (!e.auth || !e.app.canAccessRecord(comment, e.requestInfo(), comment.collection().viewRule)) {
+    throw new BadRequestError("评论不存在或不可见");
+  }
+  rec.set("ownerId", e.auth.isSuperuser() ? rec.getString("ownerId") : e.auth.id);
+  rec.set("commentRecord", comment.id);
   e.next();
 }, "comment_reactions");
 
@@ -58,9 +63,15 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
     if (!postId) return e.json(400, { ok: false, error: "缺少 postId" });
 
     let me = "";
+    let moderator = 0;
     try {
       const auth = e.auth;
-      if (auth && auth.collection().name === "users") me = auth.id;
+      if (auth && auth.collection().name === "users") {
+        me = auth.id;
+        moderator = auth.getBool("isAdmin") ? 1 : 0;
+      } else if (auth && auth.isSuperuser()) {
+        moderator = 1;
+      }
     } catch (err) {
       me = ""; // 游客/其他集合 token：只拿公开计数
     }
@@ -70,8 +81,15 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
        - mine：同一过滤下再按 ownerId 收窄，UNIQUE(ownerId,commentId,emoji) 保证每人每键至多一行。
        两条查询都命中 idx_comment_reactions_postId / unique 索引，10 万条量级也是常数次往返。
        JSVM 里 SQL 结果用 arrayOf(new DynamicModel({...})) 接收（dbx.Row / NullStringMap 在此版本不可用）。 */
-    const whereExtra = onlyCommentId ? " AND commentId = {:c}" : "";
-    const params = { p: postId };
+    const visible = " AND EXISTS (SELECT 1 FROM comments c" +
+      " LEFT JOIN posts p ON p.id = c.postRecord LEFT JOIN mod_parts m ON m.id = c.partRecord" +
+      " WHERE c.id = comment_reactions.commentRecord AND c.postId = comment_reactions.postId" +
+      " AND (((c.targetType = '' OR c.targetType = 'post') AND p.id IS NOT NULL" +
+      " AND (p.status = 'published' OR ({:me} != '' AND p.authorId = {:me}) OR {:moderator} = 1))" +
+      " OR (c.targetType = 'mod_part' AND m.id IS NOT NULL" +
+      " AND (m.status = 'published' OR ({:me} != '' AND m.authorId = {:me}) OR {:moderator} = 1))))";
+    const whereExtra = visible + (onlyCommentId ? " AND commentId = {:c}" : "");
+    const params = { p: postId, me, moderator };
     if (onlyCommentId) params.c = onlyCommentId;
 
     const counts = {};
@@ -103,8 +121,7 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
 
     const mine = {};
     if (me) {
-      const mineParams = { p: postId, o: me };
-      if (onlyCommentId) mineParams.c = onlyCommentId; // whereExtra 里的 {:c} 必须绑定
+      const mineParams = { ...params, o: me };
       const myRows = arrayOf(new DynamicModel({ commentId: "", emoji: "" }));
       e.app
         .db()
@@ -133,6 +150,6 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
     return e.json(200, { ok: true, counts: counts, mine: mine });
   } catch (err) {
     console.log("[commentreactions] engagement 异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    return e.json(500, { ok: false, error: "评论互动读取失败" });
   }
 });

@@ -53,6 +53,7 @@ function fixtureFx(fx: Fixture, extra: AppMockOptions = {}): { app: AppMock; hoo
       return extra.findFirst?.(coll, filter, params) ?? undefined;
     },
     byId: (coll, id) => {
+      if (coll === "posts" && id === fx.post.id) return fx.post;
       if (extra.byId) return extra.byId(coll, id); // 提供即全量接管（故障注入用）
       if (coll !== "users") return undefined;
       if (id === ACTOR) return fx.actor;
@@ -69,14 +70,14 @@ function commentEvent(app: AppMock, data: Record<string, unknown>, event = "onRe
   const rec = new MockRecord({
     id: "c999",
     collection: "comments",
-    data: { authorId: ACTOR, postId: "p1", text: "好文", ...data },
+    data: { authorId: ACTOR, postId: "p1", postRecord: "post_row", text: "好文", ...data },
   });
   const ev = makeRecordEvent({ collection: "comments", record: rec, app });
   return { ev, rec };
 }
 
 describe("注册面（铁律②：comments/follows 的 After 系全归本文件）", () => {
-  it("四个注册：Create/Delete × comments、Create/Delete × follows", () => {
+  it("注册评论和关注的创建与删除", () => {
     const { hook } = fixtureFx(baseFixture());
     expect(hook.hooks.map((x) => [x.event, ...x.tags])).toEqual([
       ["onRecordAfterCreateSuccess", "comments"],
@@ -147,13 +148,14 @@ describe("create×comments：顶帖计数 + 主通知分流", () => {
 describe("delete×comments：级联 + 撤回", () => {
   it("删楼层 → 级联删子回复、repliesCount-1 封底 0、前缀撤回主行+_m 行", () => {
     const fx = baseFixture();
-    const child = new MockRecord({ id: "c_child", data: { parentId: "c_main", text: "子回复" } });
+    const child = new MockRecord({ id: "c_child", data: { parentId: "c_main", postId: "p1", text: "子回复" } });
     const notifMain = new MockRecord({ data: { legacyId: "srv_c999" } });
     const notifMention = new MockRecord({ data: { legacyId: "srv_c999_mbob" } });
     const notifOther = new MockRecord({ data: { legacyId: "srv_c888" } }); // 别的评论，不许误删
     const { app, hook } = fixtureFx(fx, {
+      byFilter: (collection, filter, _sort, _limit, _offset, params) =>
+        collection === "comments" && filter.includes("targetType") && params.parent === "c_main" && params.id === "p1" ? [child] : [],
       tables: {
-        comments: [child, new MockRecord({ id: "c_irrelevant", data: { parentId: "c_other" } })],
         notifications: [notifMain, notifMention, notifOther],
       },
     });

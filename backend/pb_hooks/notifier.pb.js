@@ -63,11 +63,16 @@ onRecordAfterCreateSuccess((e) => {
     const actorId = rec.getString("authorId");
     const postId = rec.getString("postId");
     if (!actorId || !postId) return;
+    const kind = rec.getString("targetType") || "post";
+    if (kind !== "post" && kind !== "mod_part") return;
+    const modPart = kind === "mod_part";
 
-    // 顶帖先行：lastReplyTime=now + repliesCount+1，与通知成败解耦
+    // 按迁移写入的关系行定位目标，避免重复业务编号串到其他帖子。
+    const targetRow = rec.getString(modPart ? "partRecord" : "postRecord");
+    if (!targetRow) return;
     let post = null;
     try {
-      post = e.app.findFirstRecordByFilter("posts", "legacyId={:id}", { id: postId });
+      post = e.app.findRecordById(modPart ? "mod_parts" : "posts", targetRow);
     } catch (err) {
       post = null;
     }
@@ -78,13 +83,19 @@ onRecordAfterCreateSuccess((e) => {
       e.app
         .db()
         .newQuery(
-          "UPDATE `posts` SET `lastReplyTime` = {:now}, `repliesCount` = COALESCE(`repliesCount`, 0) + 1 WHERE `legacyId` = {:lid}",
+          modPart
+            ? "UPDATE mod_parts SET commentCount = COALESCE(commentCount, 0) + 1 WHERE id = {:lid}"
+            : "UPDATE `posts` SET `lastReplyTime` = {:now}, `repliesCount` = COALESCE(`repliesCount`, 0) + 1 WHERE `id` = {:lid}",
         )
-        .bind({ now: new Date().toISOString(), lid: postId })
+        .bind(modPart ? { lid: targetRow } : { now: new Date().toISOString(), lid: targetRow })
         .execute();
     } catch (err) {
       console.log("[notifier] 顶帖计数失败: " + err);
     }
+
+    // 非公开目标允许所有者或管理员评论，通知不向外传递该目标。
+    const status = post.getString("status");
+    if (status && status !== "published") return;
 
     // actor 守卫："seed" 哨兵/已删用户查无行 → 不产生通知（顶帖已完成，不受影响）
     let actor = null;
@@ -101,7 +112,8 @@ onRecordAfterCreateSuccess((e) => {
 
     const col = e.app.findCollectionByNameOrId("notifications");
     const now = new Date().toISOString();
-    const title = post.getString("title") || "帖子";
+    const label = modPart ? "改件" : "帖子";
+    const title = post.getString("title") || label;
     const notified = {}; // 同条评论内去重：主通知与提及同一个人只建一行
 
     // 主通知分流：楼中楼 → 被回复者（replyToHandle → users 行；查无回落父楼层作者）；
@@ -122,7 +134,8 @@ onRecordAfterCreateSuccess((e) => {
       if (!target) {
         let floor = null;
         try {
-          floor = e.app.findFirstRecordByFilter("comments", "legacyId={:p}", { p: parentId });
+          const targetFilter = modPart ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
+          floor = e.app.findFirstRecordByFilter("comments", "legacyId={:p} && postId={:target} && " + targetFilter, { p: parentId, target: postId });
         } catch (err) {
           floor = null;
         }
@@ -140,7 +153,7 @@ onRecordAfterCreateSuccess((e) => {
       }
     } else {
       recipient = post.getString("authorId");
-      text = actorName + " 评论了你的帖子《" + title + "》";
+      text = actorName + " 评论了你的" + label + "《" + title + "》";
     }
     if (recipient === actorId) recipient = ""; // 自回复/自评论不通知
     if (recipient) {
@@ -162,6 +175,7 @@ onRecordAfterCreateSuccess((e) => {
         time: now,
         ownerId: recipient,
         postId: postId,
+        targetType: kind,
       }));
     }
 
@@ -194,6 +208,7 @@ onRecordAfterCreateSuccess((e) => {
         time: now,
         ownerId: target.id,
         postId: postId,
+        targetType: kind,
       }));
       made++;
     }
@@ -213,15 +228,19 @@ onRecordAfterDeleteSuccess((e) => {
     const rec = e.record;
     if (!rec) return;
     const myLegacy = rec.getString("legacyId");
+    const postId = rec.getString("postId");
+    const kind = rec.getString("targetType") || "post";
 
     // 1) 级联：子行 delete 重入本 handler（探针实证），各自完成自己的撤回+减数
-    const all = e.app.findAllRecords("comments");
-    for (const c of all) {
-      if (!c) continue;
-      if (c.id === rec.id) continue; // 自引用环防御
-      if (myLegacy && c.getString("parentId") === myLegacy) {
+    if (myLegacy && (kind === "post" || kind === "mod_part")) {
+      const targetFilter = kind === "mod_part" ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
+      const replies = e.app.findRecordsByFilter(
+        "comments", "postId={:id} && parentId={:parent} && " + targetFilter, "", 0, 0, { id: postId, parent: myLegacy }
+      );
+      for (const reply of replies) {
+        if (!reply || reply.id === rec.id) continue;
         try {
-          e.app.delete(c);
+          e.app.delete(reply);
         } catch (err) {
           console.log("[notifier] 级联删子回复失败: " + err);
         }
@@ -229,15 +248,17 @@ onRecordAfterDeleteSuccess((e) => {
     }
 
     // 2) repliesCount−1 封底 0；lastReplyTime 不回退（顶帖不因删评论撤销，贴吧同语义）
-    const postId = rec.getString("postId");
-    if (postId) {
+    const targetRow = rec.getString(kind === "mod_part" ? "partRecord" : "postRecord");
+    if (targetRow && (kind === "post" || kind === "mod_part")) {
       try {
         e.app
           .db()
           .newQuery(
-            "UPDATE `posts` SET `repliesCount` = MAX(COALESCE(`repliesCount`, 0) - 1, 0) WHERE `legacyId` = {:lid}",
+            kind === "mod_part"
+              ? "UPDATE mod_parts SET commentCount = MAX(COALESCE(commentCount, 0) - 1, 0) WHERE id = {:lid}"
+              : "UPDATE `posts` SET `repliesCount` = MAX(COALESCE(`repliesCount`, 0) - 1, 0) WHERE `id` = {:lid}",
           )
-          .bind({ lid: postId })
+          .bind({ lid: targetRow })
           .execute();
       } catch (err) {
         console.log("[notifier] 回复计数 -1 失败: " + err);
@@ -249,7 +270,8 @@ onRecordAfterDeleteSuccess((e) => {
     const notifs = e.app.findAllRecords("notifications");
     for (const n of notifs) {
       if (!n) continue;
-      if (n.getString("legacyId").indexOf(prefix) === 0) {
+      const legacyId = n.getString("legacyId");
+      if (legacyId === prefix || legacyId.startsWith(prefix + "_m")) {
         try {
           e.app.delete(n);
         } catch (err) { /* 行已无则跳过 */ }
