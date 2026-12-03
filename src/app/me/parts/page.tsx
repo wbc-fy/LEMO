@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { IconMore } from "@/components/ui/Icons";
@@ -41,6 +42,24 @@ function fileLabel(part: ModPart, job?: ModJobSummary) {
 }
 
 export default function MyPartsPage() {
+  return (
+    <Suspense fallback={(
+      <>
+        <TopBar title="我的投稿" showBack backHref="/me" />
+        <section className="lm-page lm-own-parts" aria-label="我的投稿列表" aria-busy="true">
+          <p className="lm-meta" role="status">正在读取投稿…</p>
+        </section>
+      </>
+    )}>
+      <MySubmissions />
+    </Suspense>
+  );
+}
+
+function MySubmissions() {
+  const router = useRouter();
+  const statusParam = useSearchParams().get("status");
+  const filter = filters.find(({ key }) => key === statusParam)?.key ?? "all";
   const { show: toast } = useToast();
   const [rows, setRows] = useState<ModPart[] | null>(null);
   const [jobs, setJobs] = useState<Record<string, ModJobSummary>>({});
@@ -50,7 +69,6 @@ export default function MyPartsPage() {
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [error, setError] = useState("");
   const [jobError, setJobError] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
   const busyRef = useRef(false);
@@ -141,7 +159,9 @@ export default function MyPartsPage() {
           <>
             <div className="lm-own-parts__filters" role="group" aria-label="按作品状态筛选">
               {filters.map(({ key, label }) => (
-                <button key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>
+                <button key={key} type="button" aria-pressed={key === filter} onClick={() => {
+                  if (key !== filter) router.replace(key === "all" ? "/me/parts" : "/me/parts?status=" + key, { scroll: false });
+                }}>
                   {label} <span>{counts[key]}</span>
                 </button>
               ))}
