@@ -8,7 +8,7 @@
  * 两套语言（同一 DOM，CSS + 点击时媒体查询分流）：
  *   - 移动 <960：顶栏只有「分享箭头」，点击拉起「分享至」底部抽屉——
  *     邀请好友 / 微信好友 / 朋友圈 / QQ好友 / QQ空间 + 私信好友 / 复制链接 /
- *     生成分享图 / 举报（本人帖换成编辑、删除）。⋮ 隐藏，所有入口收进抽屉。
+ *     举报（本人帖换成编辑、删除）。⋮ 隐藏，所有入口收进抽屉。
  *   - 桌面 ≥960：保持旧行为——分享=直接复制链接，⋮ 菜单照旧。
  * 关注态挂载后读 follows（首帧不渲染按钮防水合跳变）。
  */
@@ -25,7 +25,6 @@ import {
   IconFileText,
   IconFlag,
   IconForward,
-  IconImage,
   IconMore,
   IconSend,
   IconShare,
@@ -272,19 +271,6 @@ export default function PostHead({ post }: { post: Post }) {
               <IconShare size={22} />
             </span>
             <span>复制链接</span>
-          </button>
-          <button
-            type="button"
-            className="lm-sharesheet__item"
-            onClick={() => {
-              setShareOpen(false);
-              toast.show("分享图生成即将上线，已记入待办", "info");
-            }}
-          >
-            <span className="lm-sharesheet__tool">
-              <IconImage size={22} />
-            </span>
-            <span>生成分享图</span>
           </button>
           {isOwn && isRemote ? (
             <>

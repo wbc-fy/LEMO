@@ -9,7 +9,7 @@ import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportTokens } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError } from "@/lib/agent/providers/types";
-import { ensureKaomoji, stripEmoji } from "@/lib/agent/style";
+import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
@@ -167,21 +167,25 @@ export async function POST(req: Request) {
           }
         };
         let text = "";
+        const styler = createReplyStyler();
+        const sendText = (delta: string) => {
+          if (delta) {
+            text += delta;
+            send("text_delta", { text: delta });
+          }
+        };
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
         let status = "done";
+        let errorMessage: string | undefined;
 
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
           send("start", { conversationId: cid, remaining: quota.remaining });
           for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
             if (ev.type === "text_delta") {
-              const delta = stripEmoji(ev.text);
-              if (delta) {
-                text += delta;
-                send("text_delta", { text: delta });
-              }
+              sendText(styler.push(ev.text));
             } else if (ev.type === "tool_start") {
               send("tool_start", { name: ev.name });
             } else if (ev.type === "tool_result") {
@@ -199,19 +203,12 @@ export async function POST(req: Request) {
             status = "aborted";
           } else {
             status = "error";
-            const msg = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
-            send("error", { message: msg });
+            errorMessage = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
           }
         } finally {
-          /* 正常完成才补颜文字：错误/中断保持原样，不把兜底当成正式回答 */
-          if (status === "done") {
-            const styled = ensureKaomoji(text);
-            if (styled !== text) {
-              const tail = styled.slice(text.length);
-              text = styled;
-              send("text_delta", { text: tail });
-            }
-          }
+          /* 先发完待判定的正文，再通知客户端回复中断。正常完成才加句尾颜文字。 */
+          sendText(styler.finish(status === "done"));
+          if (errorMessage !== undefined) send("error", { message: errorMessage });
           let messageId = "";
           try {
             const row = await pb.collection("agent_messages").create({

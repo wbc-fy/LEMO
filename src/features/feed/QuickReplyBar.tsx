@@ -7,9 +7,7 @@
  * 与小红书笔记底栏同构；点胶囊展开输入面板。
  *
  * 展开态（移动端）= 白色顶部圆角面板：多行输入（placeholder「有话要说，快来评论」）
- * → 工具行（语音 / 图片 / @ / 表情 / 更多 + 粉色发送）→ 快捷表情条。
- * 这些入口的前端先落地，后端能力未就绪的按钮统一给「即将上线」提示并登记在
- * docs/planning/TODO.md「评论区续作」；@ 与表情是纯前端能力，已可直接用。
+ * → 工具行（提及、表情、发送）→ 快捷表情条。
  *
  * 桌面 ≥960：保留旧版底栏与输入面（textarea + 取消/字数/发送），工具行与表情条
  * 由 CSS 隐藏，避免串到 B 站语言。
@@ -25,9 +23,6 @@ import {
   IconComment,
   IconEdit,
   IconHeart,
-  IconImage,
-  IconMic,
-  IconPlus,
   IconSmile,
   IconStar,
 } from "@/components/ui/Icons";
@@ -259,26 +254,8 @@ export default function QuickReplyBar({
           />
           {error ? <span className="lm-field__error">{error}</span> : null}
 
-          {/* 移动端工具行：语音 / 图片 / @ / 表情 / 更多 + 发送 */}
+          {/* 移动端评论工具 */}
           <div className="lm-qreply__tools">
-            <button
-              type="button"
-              className="lm-qreply__tool"
-              aria-label="语音评论"
-              title="语音评论即将上线"
-              onClick={() => toast.show("语音评论即将上线", "info")}
-            >
-              <IconMic size={22} />
-            </button>
-            <button
-              type="button"
-              className="lm-qreply__tool"
-              aria-label="图片评论"
-              title="图片评论即将上线"
-              onClick={() => toast.show("图片评论即将上线", "info")}
-            >
-              <IconImage size={22} />
-            </button>
             <button
               type="button"
               className="lm-qreply__tool"
@@ -295,15 +272,6 @@ export default function QuickReplyBar({
               onClick={() => insertText(QUICK_EMOJIS[0])}
             >
               <IconSmile size={22} />
-            </button>
-            <button
-              type="button"
-              className="lm-qreply__tool"
-              aria-label="更多"
-              title="更多评论功能即将上线"
-              onClick={() => toast.show("更多评论功能即将上线", "info")}
-            >
-              <IconPlus size={22} />
             </button>
             <button
               type="submit"

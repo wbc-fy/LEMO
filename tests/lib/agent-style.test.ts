@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ensureKaomoji, hasKaomoji, stripEmoji } from "@/lib/agent/style";
+import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
+
+function styleReply(text: string): string {
+  const styler = createReplyStyler();
+  return styler.push(text) + styler.finish(true);
+}
 
 describe("小乐回复风格兜底", () => {
   it("清掉彩色 emoji，保留正文和颜文字", () => {
@@ -9,15 +14,45 @@ describe("小乐回复风格兜底", () => {
     expect(stripEmoji("好的👍")).toBe("好的");
   });
 
-  it("识别常见颜文字，不把普通数字当颜文字", () => {
-    expect(hasKaomoji("好的 (＾▽＾)")).toBe(true);
-    expect(hasKaomoji("好的 (*^▽^*)")).toBe(true);
-    expect(hasKaomoji("好的（・ω・）")).toBe(true);
-    expect(hasKaomoji("长度 125 毫米")).toBe(false);
+  it("完整清掉键帽和组合表情，保留技术符号、型号及尺寸", () => {
+    expect(stripEmoji("0️⃣#️⃣*️⃣👩🏽‍🔧🇨🇳　RX-78-2［A1→B2］✓，φ3.0±0.1 × 2"))
+      .toBe("　RX-78-2［A1→B2］✓，φ3.0±0.1 × 2");
   });
 
-  it("没有颜文字时补一个，已有则不再重复", () => {
-    expect(ensureKaomoji("好的")).toBe("好的(＾▽＾)");
-    expect(ensureKaomoji("好的 (＾▽＾)")).toBe("好的 (＾▽＾)");
+  it("保留普通括号、计算结果和零件编号，缺少颜文字时补在句尾", () => {
+    expect(styleReply("(18 × 1000) / 144 = 125 mm（RX-78-2）"))
+      .toBe("(18 × 1000) / 144 = 125 mm（RX-78-2）(＾▽＾)");
+    expect(styleReply("公式 f(x) = √(x²)；零件 (A-12)、螺丝 M2×6"))
+      .toBe("公式 f(x) = √(x²)；零件 (A-12)、螺丝 M2×6(＾▽＾)");
+  });
+
+  it("在回复最后只保留模型给出的最后一个颜文字", () => {
+    expect(styleReply("好的 (＾▽＾)")).toBe("好的 (＾▽＾)");
+    expect(styleReply("(＾▽＾)长度为 125 毫米。(*^▽^*)比例为 1/144。（・ω・）"))
+      .toBe("长度为 125 毫米。比例为 1/144。（・ω・）");
+  });
+
+  it("保留容易误认成颜文字的公式和型号", () => {
+    expect(styleReply("令 (T-T)=0，零件 T_T 与 (T_T) 共用。(*^▽^*)"))
+      .toBe("令 (T-T)=0，零件 T_T 与 (T_T) 共用。(*^▽^*)");
+  });
+
+  it("持续发送正文并处理跨分片的组合 emoji、颜文字和公式", () => {
+    const styler = createReplyStyler();
+    const first = styler.push("RX-78-2 #");
+    expect(first).toBe("RX-78-2 ");
+    const rest = ["️", "⃣", "👩🏽‍", "🔧，(", "・ω", "・)长", "度(12", "5mm)"].map(styler.push).join("");
+    expect(first + rest + styler.finish(true)).toBe("RX-78-2 ，长度(125mm)(・ω・)");
+  });
+
+  it("拆开肤色修饰符的代理对也不会漏出手势", () => {
+    const styler = createReplyStyler();
+    expect(styler.push("按 ✓ 确认✌\uD83C") + styler.push("\uDFFD。") + styler.finish(true))
+      .toBe("按 ✓ 确认。(＾▽＾)");
+  });
+
+  it("中断时发完已收到的技术文本，不补颜文字", () => {
+    const styler = createReplyStyler();
+    expect(styler.push("长度（125") + styler.finish(false)).toBe("长度（125");
   });
 });
