@@ -4,10 +4,7 @@
  * 首页顶栏消息铃铛 + 未读徽标岛（批次14，可摘除模块——入口调整只动本文件 +
  * app/page.tsx 一行）。
  *
- * 未读语义与权威道照隔壁私信 MessagesBadge 的先例：重挂载基线重拉
- * getNewNotifCount + realtime 事件防抖 600ms 重拉；进消息页时由
- * NotificationsLoader 置本机基线，回首页重挂载即归零。无跨组件共享状态、
- * 无服务端写入（"已读"存在 localStorage，见 api/notifications.ts 基线段注释）。
+ * 挂载和实时事件后读取服务端未读数，通知中心主动标记后更新同一私有游标。
  *
  * 徽标类复用私信那两枚（.lm-msg-badge-wrap / .lm-msg-badge）：同款右上外挂数字
  * 胶囊，不新增第三种徽标范式。

@@ -86,6 +86,45 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
   const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
 
+  await t.test("通知已读游标按本人快照单调推进，列表与徽标保持毫秒精度", async () => {
+    const endpoint = "/api/lemo/notifications/read";
+    const preference = "/api/collections/user_prefs/records";
+    const accountId = idOf(alice);
+    const otherId = idOf(bob);
+    const seed = (ownerId, name) => superuser.create(notifications, {
+      legacyId: `integration_notice_${name}`, ownerId, kind: "system", text: name, time: new Date().toISOString(),
+    });
+    const first = await seed(accountId, "snapshot");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const newer = await seed(accountId, "after_snapshot");
+    const someoneElse = await seed(otherId, "private");
+    rejected(await guest.request("POST", endpoint, { through: first.created }), 401);
+    rejected(await alice.request("POST", endpoint, { through: "invalid" }), 400);
+
+    const read = await alice.request("POST", endpoint, { through: first.created, ownerId: otherId });
+    assert.equal(read.status, 200);
+    assert.equal(read.body.readAt, first.created);
+    const bound = new URLSearchParams({ filter: `created > "${read.body.readAt}"`, perPage: "1" });
+    const unread = await alice.request("GET", "/api/collections/notifications/records?" + bound);
+    assert.equal(unread.status, 200);
+    assert.equal(unread.body.totalItems, 1);
+    assert.equal(unread.body.items[0].id, newer.id);
+    const foreignPrefs = await bob.request("GET", preference);
+    assert.equal(foreignPrefs.body.totalItems, 0);
+
+    const writes = await Promise.all([first.created, someoneElse.created, newer.created].map((through) =>
+      alice.request("POST", endpoint, { through })));
+    assert.ok(writes.every(({ status }) => status === 200));
+    const prefs = await alice.request("GET", preference);
+    assert.equal(prefs.body.totalItems, 1);
+    assert.equal(prefs.body.items[0].notifReadAt, newer.created);
+    const stale = await alice.request("POST", endpoint, { through: first.created });
+    assert.equal(stale.body.readAt, newer.created);
+    const blocked = await bob.request("GET", preference + "/" + prefs.body.items[0].id);
+    rejected(blocked, 404);
+    for (const item of [first, newer, someoneElse]) await superuser.remove(notifications, item.id);
+  });
+
   await t.test("私信列表只聚合当事人可见的消息，未读与顶栏口径一致", async () => {
     const endpoint = "/api/lemo/messages/conversations";
     const aid = idOf(alice), bid = idOf(bob), cid = idOf(author);
