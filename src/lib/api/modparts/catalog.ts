@@ -29,7 +29,7 @@ const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
  *  collectionId/collectionName 必请求：PB 投影只回请求列+id，缺系统列会让
  *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created,likeCount";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {

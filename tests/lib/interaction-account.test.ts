@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storageKeys } from "../../src/lib/config";
-import { getFavoritedPostIds, removePostFavorite, toggleFavoritePost } from "../../src/lib/api/interactions";
+import { applyPostLikeCountChange, getFavoritedPostIds, getLikedPostIds, getLikeCount, removePostFavorite, removePostLike, toggleFavoritePost, toggleLikePost } from "../../src/lib/api/interactions";
 import { syncInteraction } from "../../src/lib/api/core";
 import { refreshInteractionIds } from "../../src/lib/api/core/interaction-sync";
 import { completeInteraction } from "../../src/lib/api/interaction-storage";
@@ -78,6 +78,38 @@ describe("按账号隔离互动本地状态", () => {
     finish([{ kind: "fav", postId: "post-a" }]);
     await refresh;
     expect(getFavoritedPostIds()).toEqual([]);
+  });
+
+  it("账号取消喜欢未确认时保留本机点赞与原来的计数", async () => {
+    const id = "offline-like";
+    toggleLikePost(id);
+    expect(getLikeCount(id, 12)).toBe(13);
+    expect(await removePostLike(id, "alice")).toBe(false);
+    expect(getLikedPostIds()).toContain(id);
+    expect(getLikeCount(id, 12)).toBe(13);
+  });
+
+  it("游客重复取消喜欢不会重新点赞或重复扣减本机计数", async () => {
+    const id = "guest-like";
+    session.owner = "";
+    toggleLikePost(id);
+    expect(await removePostLike(id, null)).toBe(true);
+    expect(await removePostLike(id, null)).toBe(true);
+    expect(getLikedPostIds()).not.toContain(id);
+    expect(getLikeCount(id, 12)).toBe(12);
+  });
+
+  it("同账号跨页接收新计数，其他账号的通知不覆盖当前基线", () => {
+    const update = (ownerId: string, count: number | null) =>
+      applyPostLikeCountChange(JSON.stringify({ ownerId, postId: "shared-note", count }));
+    update("alice", 18);
+    expect(getLikeCount("shared-note", 12)).toBe(18);
+    update("bob", 2);
+    expect(getLikeCount("shared-note", 12)).toBe(18);
+    update("alice", 17);
+    expect(getLikeCount("shared-note", 12)).toBe(17);
+    update("alice", null);
+    expect(getLikeCount("shared-note", 12)).toBe(12);
   });
 
   it("查询途中换号时不发起写入", async () => {

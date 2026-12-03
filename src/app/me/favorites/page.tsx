@@ -17,49 +17,18 @@ import { hasFavoriteReadFailure, refreshInteractionIds } from "@/lib/api/core/in
 import { readPendingInteractions } from "@/lib/api/interaction-storage";
 import { removePostFavorite, retryPostFavoriteSync } from "@/lib/api/interactions";
 import { loadMyModPartFavorites, setModPartFavorite } from "@/lib/api/modparts/favorites";
-import { getPostsByIds } from "@/lib/api/posts/queries";
+import { interactionItemsById, loadInteractedNotes, useInteractionCollection } from "@/features/profile/useInteractionCollection";
 import { useInteractions } from "@/lib/interactions";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 
 const categories = { all: "全部", part: "改件", note: "笔记", model: "模型" } as const;
 type Category = keyof typeof categories;
-type Collection<T> = { ids: string[]; items: T[] };
 type Entry =
   | { kind: "part"; id: string; item?: ModPart }
   | { kind: "note"; id: string; item?: Post }
   | { kind: "model"; id: string; item?: BuildModelSummary };
 const PAGE_SIZE = 24;
-
-function useCollection<T>(load: () => Promise<Collection<T>>, key: string) {
-  const [state, setState] = useState<{ data?: Collection<T>; resolvedKey?: string; resolvedAttempt?: number; error: boolean }>({ error: false });
-  const [attempt, setAttempt] = useState(0);
-  const latestLoad = useRef(load);
-  latestLoad.current = load;
-
-  useEffect(() => {
-    let active = true;
-    void latestLoad.current().then((data) => {
-      if (active) setState({ data, resolvedKey: key, resolvedAttempt: attempt, error: false });
-    }).catch(() => {
-      if (active) setState((previous) => ({ ...previous, resolvedKey: key, resolvedAttempt: attempt, error: true }));
-    });
-    return () => { active = false; };
-  }, [key, attempt]);
-
-  function remove(id: string) {
-    setState((previous) => previous.data ? {
-      ...previous, data: { ...previous.data, ids: previous.data.ids.filter((itemId) => itemId !== id) },
-    } : previous);
-  }
-
-  const pending = state.resolvedKey !== key || state.resolvedAttempt !== attempt;
-  return { data: state.data, pending, error: !pending && state.error, remove, retry: () => setAttempt((value) => value + 1) };
-}
-
-function byId<T extends { id: string }>(collection?: Collection<T>) {
-  return new Map(collection?.items.map((item) => [item.id, item]));
-}
 
 function entryTitle(entry: Entry) {
   return entry.kind === "model" ? entry.item?.name : entry.item?.title;
@@ -81,7 +50,7 @@ export default function FavoritesPage() {
   return ready ? <Favorites key={ownerId ?? "guest"} ownerId={ownerId} /> : (
     <>
       <TopBar title="我的收藏" showBack backHref="/me" />
-      <main className="lm-page lm-favorites" aria-busy="true"><SkeletonGrid /></main>
+      <main className="lm-page lm-interaction-list" aria-busy="true"><SkeletonGrid /></main>
     </>
   );
 }
@@ -101,20 +70,13 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
   const [checkingAccount, setCheckingAccount] = useState(Boolean(ownerId));
   const manageButton = useRef<HTMLButtonElement>(null);
   const positionKey = "lemo.favorites.position:" + (ownerId ?? "guest");
-  const notes = useCollection(async () => {
-    const ids = [...new Set(favorited)].reverse();
-    const items: Post[] = [];
-    for (let offset = 0; offset < ids.length; offset += 25) {
-      items.push(...await getPostsByIds(ids.slice(offset, offset + 25), { reportFailure: true }));
-    }
-    return { ids, items };
-  }, JSON.stringify(favorited));
-  const parts = useCollection(async () => {
+  const notes = useInteractionCollection(() => loadInteractedNotes(favorited), JSON.stringify(favorited));
+  const parts = useInteractionCollection(async () => {
     if (!ownerId) return { ids: [], items: [] };
     const { ids, parts } = await loadMyModPartFavorites(ownerId);
     return { ids, items: parts };
   }, ownerId ?? "");
-  const builds = useCollection(async () => {
+  const builds = useInteractionCollection(async () => {
     const ids = [...new Set(models.favorites)].reverse();
     return { ids, items: ids.length ? await getBuildModels() : [] };
   }, JSON.stringify(models.favorites));
@@ -160,9 +122,9 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
     return () => cancelAnimationFrame(frame);
   }, [loading, hasError, notesSelected, favoriteReadFailed]);
 
-  const partById = byId(parts.data);
-  const noteById = byId(notes.data);
-  const modelById = byId(builds.data);
+  const partById = interactionItemsById(parts.data);
+  const noteById = interactionItemsById(notes.data);
+  const modelById = interactionItemsById(builds.data);
   const entries: Entry[] = [
     ...(parts.data?.ids ?? []).map((id): Entry => ({ kind: "part", id, item: partById.get(id) })),
     ...(notes.data?.ids ?? []).filter((id) => favorited.includes(id))
@@ -204,13 +166,13 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
 
   return (
     <>
-      <TopBar title="我的收藏" showBack backHref="/me" className="lm-favorites__topbar">
-        <button ref={manageButton} type="button" className="lm-btn lm-btn--secondary lm-favorites__manage" aria-pressed={manage} onClick={() => setManage(!manage)}>
+      <TopBar title="我的收藏" showBack backHref="/me" className="lm-interaction-list__topbar">
+        <button ref={manageButton} type="button" className="lm-btn lm-btn--secondary lm-interaction-list__manage" aria-pressed={manage} onClick={() => setManage(!manage)}>
           {manage ? "完成" : "管理"}
         </button>
       </TopBar>
-      <main className="lm-page lm-favorites">
-        <div className="lm-favorites__filters" role="group" aria-label="收藏类型">
+      <main className="lm-page lm-interaction-list">
+        <div className="lm-interaction-list__filters" role="group" aria-label="收藏类型">
           {(Object.keys(categories) as Category[]).map((type) => (
             <button key={type} type="button" aria-pressed={category === type} onClick={() => {
               setCategory(type);
@@ -226,7 +188,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
             action={<Link className="lm-btn lm-btn--soft" href="/login?returnTo=%2Fme%2Ffavorites">去登录</Link>} />
         ) : null}
         {(favoriteReadFailed || pendingSync > 0) && category !== "part" && category !== "model" ? (
-          <div className="lm-favorites__notice" role="status">
+          <div className="lm-interaction-list__notice" role="status">
             <span>{favoriteReadFailed ? "账号笔记收藏同步失败，目前显示本机记录。" :
               `有 ${pendingSync} 项笔记收藏变更尚未同步，已保存在本机。`}</span>
             <Button variant="soft" loading={syncing} onClick={() => {
@@ -237,25 +199,25 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
           </div>
         ) : null}
         {sources.filter(({ source }) => source.error).map(({ label, source }) => (
-          <div key={label} className="lm-favorites__notice">
+          <div key={label} className="lm-interaction-list__notice">
             <p role="alert">{label}收藏加载失败，请重试。</p>
             <Button variant="soft" onClick={source.retry}>重试</Button>
           </div>
         ))}
         {visible.length ? (
-          <ul className="lm-favorites__grid" onClick={rememberPosition}>
+          <ul className="lm-interaction-list__grid" onClick={rememberPosition}>
             {visible.slice(0, limit).map((entry) => (
               <li key={entry.kind + ":" + entry.id}>
                 {entry.kind === "part" && entry.item ? <ModPartCard part={entry.item} /> :
                   entry.kind === "note" && entry.item ? <NoteCard post={entry.item} /> :
                     entry.kind === "model" && entry.item ? <ModelCard model={entry.item} /> : (
-                      <div className="lm-favorites__unavailable">
+                      <div className="lm-interaction-list__unavailable">
                         <strong>{categories[entry.kind]}已失效</strong>
                         <span className="lm-meta">内容已删除或当前不可见</span>
                       </div>
                     )}
                 {manage ? (
-                  <Button variant="soft" className="lm-favorites__remove"
+                  <Button variant="soft" className="lm-interaction-list__remove"
                     disabled={removing !== null || (entry.kind === "part" && parts.pending)}
                     aria-label={`取消收藏${entryTitle(entry) ?? categories[entry.kind] + "失效条目"}`}
                     onClick={() => void remove(entry)}>
@@ -270,7 +232,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
             action={keyword ? <Button variant="soft" onClick={() => setQuery("")}>清空搜索</Button> :
               <Link className="lm-btn lm-btn--soft" href="/">去发现</Link>} />
         ) : null}
-        {visible.length > limit ? <Button variant="soft" className="lm-favorites__more" onClick={() => setLimit(limit + PAGE_SIZE)}>加载更多</Button> : null}
+        {visible.length > limit ? <Button variant="soft" className="lm-interaction-list__more" onClick={() => setLimit(limit + PAGE_SIZE)}>加载更多</Button> : null}
       </main>
     </>
   );
