@@ -54,11 +54,13 @@ export default function FollowButton({ profileUserId, compact = false }: FollowB
   }, [isRemote, isLoggedIn, uid, isSelf, profileUserId]);
 
   if (isSelf) {
+    /* 紧凑形态（主页/展柜头像旁）也走同一套缩窄：否则「编辑资料」把小胶囊位撑成
+       150px 宽，昵称行的 LEMO 号被挤成省略号（公开展柜实测） */
     return (
       <Link
         href="/me/edit"
-        className="lm-btn lm-btn--secondary"
-        style={{ minWidth: 96, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+        className={compact ? "lm-btn lm-btn--secondary lm-btn--sm" : "lm-btn lm-btn--secondary"}
+        style={compact ? { flex: "none" } : { minWidth: 96, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
       >
         编辑资料
       </Link>

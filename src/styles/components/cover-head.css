@@ -26,15 +26,18 @@
   gap: var(--lemo-space-3);
   padding: var(--lemo-space-4);
 }
-/* 有封面时，头像区上移压住封面下缘（概念图那张） */
-.lm-cover-head__body--overlap { margin-top: -28px; }
+/* 有封面时**只把头像**上移压住封面下缘（概念图那张）。
+   早先给整个 body 负 margin，结果昵称/LEMO 号也跟着钻进封面下沿被裁掉（公开展柜实测）。 */
+.lm-cover-head__body--overlap .lm-cover-head__id > :first-child { margin-top: -32px; }
 
 .lm-cover-head__id {
   display: flex;
   align-items: center;
   gap: var(--lemo-space-3);
   min-width: 0;
+  flex-wrap: nowrap;
 }
+.lm-cover-head__id > .lm-badge { flex: none; }
 .lm-cover-head__id > :first-child {
   flex: none;
   border-radius: 50%;
@@ -45,7 +48,14 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
+}
+/* LEMO 号永远单行省略：横排里还有认证徽章与关注胶囊，容不下换行（公开展柜实测被挤成三行） */
+.lm-cover-head__names .lm-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lm-cover-head__name {
   font-size: var(--lemo-fs-h2);
