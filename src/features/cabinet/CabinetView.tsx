@@ -19,14 +19,20 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
-import { useEffect } from "react";
-import { IconPlus } from "@/components/ui/Icons";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Button from "@/components/ui/Button";
+import { IconShare, IconGrid, IconPlus } from "@/components/ui/Icons";
+import { EmptyState } from "@/components/ui/States";
+import WaterfallFeed from "@/components/post/WaterfallFeed";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
+import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
-import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
+import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
+import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
 import PhysicalSection from "./PhysicalSection";
 import SetsSection from "./SetsSection";
@@ -39,11 +45,30 @@ interface CabinetViewProps {
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
   initialSets: CollectionSet[];
+  /**
+   * 设计作品（只在公开展柜传，指南 10 的「作品 / 实体 / 虚拟 / 收藏集」四分区）。
+   * 自己的展柜不传 → 保持三格统计与原分区，零回归。
+   */
+  works?: ModPart[];
+  /** 获赞合计（公开展柜头展示用；由 RSC 从帖子聚合传入） */
+  likes?: number;
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets }: CabinetViewProps) {
+export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
-  const { openAddNew } = data;
+  const { openAddNew, setSection } = data;
+  /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
+     点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
+  const [manage, setManage] = useState(false);
+  const canManage = mode === "own" && manage;
+
+  /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
+     （指南 10「公开展柜负责陈列」）。自己的展柜仍默认实体收藏。 */
+  useEffect(() => {
+    if (mode === "public" && (works?.length ?? 0) > 0) data.setSection("works");
+    // 只在进入时定一次：用户手动切分区后不要抢回
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, works?.length]);
 
   /* 底部「+」→「添加藏品」落地入口（own 模式）：
      - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash；
@@ -54,45 +79,111 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
      - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
     if (mode !== "own") return;
-    const openFromHash = () => {
-      if (window.location.hash !== "#add") return;
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    const openRequestedAdd = () => {
+      setManage(true);
+      setSection("physical");
       openAddNew();
+    };
+    const openFromHash = () => {
+      if (window.location.hash !== "#add") return false;
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      consumeCabinetAddRequest();
+      openRequestedAdd();
+      return true;
     };
     const openFromEvent = () => {
-      consumeCabinetAddRequest(); // 本次已响应，清缓冲避免重挂载再补弹
-      openAddNew();
+      if (!openFromHash() && consumeCabinetAddRequest()) openRequestedAdd();
     };
-    openFromHash(); // 挂载即判（跨页落地）
-    if (consumeCabinetAddRequest()) openAddNew(); // 加载期点击的补偿
+    openFromEvent(); // 同时补偿跨页深链与加载期缓冲
     window.addEventListener("hashchange", openFromHash);
     window.addEventListener(CABINET_ADD_EVENT, openFromEvent);
     return () => {
       window.removeEventListener("hashchange", openFromHash);
       window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
     };
-  }, [mode, openAddNew]);
+  }, [mode, openAddNew, setSection]);
 
   return (
     <div className="lm-col" style={{ gap: 16 }}>
       {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
       {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
-      <CabinetHeader
-        owner={owner}
-        totalBoxes={data.totalBoxes}
-        virtualCount={data.virtual.length}
-        setsCount={data.sets.length}
-        onShare={data.onShare}
-        section={data.section}
-        onSection={(next) => {
-          if (next === data.section) return;
-          data.setSection(next);
-          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-        }}
-      />
+      {/* ---------- 展柜顶部 ---------- */}
+      {/* 公开展柜（指南 10）：封面头 + 关注 + 分区文字 tab；自己的展柜保持原统计头（管理语义） */}
+      {mode === "public" ? (
+        <CabinetHeader10
+          owner={owner}
+          worksCount={works ? works.length : undefined}
+          totalBoxes={data.totalBoxes}
+          virtualCount={data.virtual.length}
+          setsCount={data.sets.length}
+          likes={likes}
+          section={data.section}
+          onSection={(next) => {
+            if (next === data.section) return;
+            data.setSection(next);
+            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+          }}
+        />
+      ) : (
+        /* 自己的展柜（指南 08）：同一个封面头 + 展示/管理切换。
+           展示态 = 干净陈列（无筛选/无 FAB/无编辑）；管理态才放出全部管理工具。 */
+        <CabinetHeader10
+          owner={owner}
+          totalBoxes={data.totalBoxes}
+          virtualCount={data.virtual.length}
+          setsCount={data.sets.length}
+          stats={[
+            /* 自己的展柜：统计要能对上本页的东西（实体/虚拟/收藏集），
+               不摆「作品 / 获赞」这种公开展示向的指标（那是公开主页的事） */
+            { label: "实体藏品", value: data.totalBoxes },
+            { label: "虚拟收藏", value: data.virtual.length },
+            { label: "收藏集", value: data.sets.length },
+            { label: "粉丝", value: owner.stats?.followers ?? 0 },
+          ]}
+          section={data.section}
+          actions={
+            <>
+              <Link
+                href={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : "#"}
+                className="lm-btn lm-btn--secondary lm-btn--sm"
+              >
+                公开版
+              </Link>
+              <Button variant="secondary" size="sm" onClick={() => void data.onShare()}>
+                <IconShare size={15} /> 分享
+              </Button>
+              <Button
+                variant={manage ? "primary" : "secondary"}
+                size="sm"
+                aria-pressed={manage}
+                onClick={() => setManage((value) => !value)}
+              >
+                {manage ? "完成" : "管理"}
+              </Button>
+            </>
+          }
+          onSection={(next) => {
+            if (next === data.section) return;
+            data.setSection(next);
+            /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+          }}
+        />
+      )}
 
-      {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}
+      {works ? (
+        <div style={{ display: data.section === "works" ? "block" : "none" }}>
+          {works.length === 0 ? (
+            <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="TA 还没有公开的设计作品" />
+          ) : (
+            <WaterfallFeed>
+              {works.map((part) => <ModPartCard key={part.id} part={part} />)}
+            </WaterfallFeed>
+          )}
+        </div>
+      ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
           filteredModels={data.filteredModels}
@@ -110,6 +201,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           gridClass={data.gridClass}
           onOpenDetail={data.setDetailModel}
           onOpenAdd={data.openAddNew}
+          manage={canManage}
         />
       </div>
       <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
@@ -117,7 +209,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           virtual={data.virtual}
           gridClass={data.gridClass}
           layout={data.layout}
-          canEdit={mode === "own"}
+          canEdit={canManage}
           onCoverChanged={data.onVirtualUpdated}
         />
       </div>
@@ -125,6 +217,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         <SetsSection
           mode={mode}
           sets={data.sets}
+          manage={canManage}
           onOpenEditor={(set: CollectionSet | null) => {
             data.setEditingSet(set);
             data.setEditorOpen(true);
@@ -133,7 +226,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       </div>
 
       {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}
-      {mode === "own" && data.section === "physical" ? (
+      {canManage && data.section === "physical" ? (
         <div className="lm-fab-spacer" aria-hidden />
       ) : null}
 
@@ -141,13 +234,13 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       <ModelDetailSheet
         model={data.detailModel}
         onClose={() => data.setDetailModel(null)}
-        canEdit={mode === "own"}
+        canEdit={canManage}
         onEdit={data.onEditModel}
         onDelete={(m) => void data.onDeleted(m)}
       />
 
-      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅 own 模式挂载） ---------- */}
-      {mode === "own" ? (
+      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅在「管理」态挂载） ---------- */}
+      {canManage ? (
         <>
           <AddItemSheet
             open={data.addOpen}

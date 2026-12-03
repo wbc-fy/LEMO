@@ -17,12 +17,14 @@ interface SetsSectionProps {
   sets: CollectionSet[];
   /** null = 新建收藏集；传 set = 编辑该收藏集 */
   onOpenEditor: (set: CollectionSet | null) => void;
+  /** 展示/管理（指南 08）：false 时不给「新建收藏集」 */
+  manage?: boolean;
 }
 
-export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionProps) {
+export default function SetsSection({ mode, sets, onOpenEditor, manage = true }: SetsSectionProps) {
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      {mode === "own" ? (
+      {mode === "own" && manage ? (
         <Button
           variant="soft"
           onClick={() => {

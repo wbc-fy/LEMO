@@ -1,0 +1,193 @@
+/* 主页 / 展柜共用封面头（V3.1 指南 09 & 10，1:1 对齐概念图）。
+   只新增本组类，不动全站字号/配色体系。 */
+.lm-cover-head {
+  display: grid;
+  gap: 0;
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  overflow: hidden;
+}
+
+/* 封面：概念图约 2.3:1，满幅裁切；无图时不渲染（纯白头部） */
+.lm-cover-head__banner {
+  position: relative;
+  aspect-ratio: 2.3 / 1;
+  background: var(--lemo-surface-soft);
+}
+.lm-cover-head__banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lm-cover-head__body {
+  display: grid;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4);
+}
+/* 有封面时**只把头像**上移压住封面下缘（概念图那张）。
+   早先给整个 body 负 margin，结果昵称/LEMO 号也跟着钻进封面下沿被裁掉（公开展柜实测）。 */
+.lm-cover-head__body--overlap .lm-cover-head__id > :first-child { margin-top: -32px; }
+
+.lm-cover-head__id {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.lm-cover-head__id > .lm-badge { flex: none; }
+.lm-cover-head__id > :first-child {
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px var(--lemo-surface);
+}
+.lm-cover-head__names {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+/* LEMO 号永远单行省略：横排里还有认证徽章与关注胶囊，容不下换行（公开展柜实测被挤成三行） */
+.lm-cover-head__names .lm-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-cover-head__name {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 700;
+  color: var(--lemo-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-cover-head__bio {
+  margin: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.5;
+}
+
+/* 统计：四等分，数字上标签下 */
+.lm-cover-head__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+.lm-cover-head__stat {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-cover-head__stat b {
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-h2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 动作区：关注（主）+ 私信 / 展柜（次）三等分，与概念图一致 */
+.lm-cover-head__actions {
+  display: flex;
+  gap: var(--lemo-space-2);
+}
+.lm-cover-head__actions > * {
+  flex: 1;
+  min-height: var(--lemo-touch-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 轻量入口行（设计师店铺）：图标 + 标题/副标题 + › */
+.lm-cover-head__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3) 0;
+  border-top: 1px solid var(--lemo-border);
+  color: var(--lemo-text);
+}
+.lm-cover-head__row-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+}
+.lm-cover-head__row-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.lm-cover-head__row-title { font-size: var(--lemo-fs-body); font-weight: 600; }
+
+/* 展柜分区 tab（指南 10 概念图：文字 + 下划线，四项等分） */
+.lm-cab-head { display: grid; gap: 0; }
+.lm-cab-head__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--lemo-border);
+  background: var(--lemo-surface);
+}
+.lm-cab-head__tab {
+  min-height: var(--lemo-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+  cursor: pointer;
+  position: relative;
+}
+.lm-cab-head__tab--on {
+  color: var(--lemo-text);
+  font-weight: 700;
+  font-synthesis-weight: none;
+}
+.lm-cab-head__tab--on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--lemo-space-4);
+  height: 2px;
+  margin-left: calc(var(--lemo-space-4) / -2);
+  border-radius: 1px;
+  background: var(--lemo-primary);
+}
+
+/* 编辑资料里的封面选择器 */
+.lm-cover-picker { display: grid; gap: var(--lemo-space-2); }
+.lm-cover-picker__preview {
+  width: 100%;
+  aspect-ratio: 2.3 / 1;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+}
+.lm-cover-picker__empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2.3 / 1;
+  border-radius: var(--lemo-radius-md);
+  border: 1px dashed var(--lemo-border);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  text-align: center;
+  padding: var(--lemo-space-3);
+}
+
+/* 名字行右侧的小胶囊（概念图 10 的「关注」位） */
+.lm-cover-head__name-action { flex: none; margin-left: auto; }
+.lm-cover-head__name-action .lm-follow--compact { min-height: var(--lemo-touch-min); }

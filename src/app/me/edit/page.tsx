@@ -27,7 +27,7 @@ import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import CoverPicker from "@/features/cabinet/CoverPicker";
-import { updateMyProfile, uploadUserAvatar } from "@/lib/api";
+import { clearUserCover, updateMyProfile, uploadUserAvatar, uploadUserCover } from "@/lib/api";
 import { genderOptions, uploadConfig } from "@/lib/config";
 import { PROFILE_DEFAULT, profileFormSchema, type ProfileFormValues } from "@/lib/formSchemas";
 import type { CoverStyle } from "@/lib/types";
@@ -49,6 +49,10 @@ export default function ProfileEditPage() {
   const toast = useToast();
   const { user, loggedOut, ready, refresh } = useAuth();
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  /* 主页封面（迁移 1797600000）：与头像同款「先预览后写穿」，独立于表单（不进 zod —— 它只是文件） */
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string>("");
+  const [coverCleared, setCoverCleared] = useState(false);
   /** 挂载时已存在的远程真图（后来改用预设时需显式 clearAvatar 防派生复活） */
   const [hadRemoteAvatar, setHadRemoteAvatar] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,6 +110,25 @@ export default function ProfileEditPage() {
     reader.readAsDataURL(file);
   };
 
+  const onPickCover = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.show("封面需要图片文件", "error");
+      return;
+    }
+    if (file.size > uploadConfig.maxBytes) {
+      toast.show(`封面不能超过 ${Math.round(uploadConfig.maxBytes / 1024 / 1024)}MB`, "error");
+      return;
+    }
+    setCoverCleared(false);
+    setCoverFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setCoverPreview(String(reader.result ?? ""));
+    reader.onerror = () => toast.show("封面读取失败，请重试", "error");
+    reader.readAsDataURL(file);
+  };
+
   const onSubmit = handleSubmit(async (data) => {
     if (busy) return;
     setBusy(true);
@@ -130,13 +153,22 @@ export default function ProfileEditPage() {
           avatarFailed = true;
         }
       }
-      if (avatarFailed) {
-        toast.show("文字资料已保存，但头像上传失败——可重选头像再保存一次", "error");
+      /* 封面与头像各自独立：任一失败都只影响自己，文字资料始终已保存 */
+      let coverFailed = false;
+      try {
+        if (coverFile) await uploadUserCover(coverFile);
+        else if (coverCleared) await clearUserCover();
+      } catch {
+        coverFailed = true;
+      }
+      if (avatarFailed || coverFailed) {
+        const which = [avatarFailed ? "头像" : "", coverFailed ? "封面" : ""].filter(Boolean).join("与");
+        toast.show(`文字资料已保存，但${which}上传失败——可重新选择后再保存一次`, "error");
       } else {
         toast.show("资料已保存", "success");
       }
       await refresh(); // useAuth 重载兜底（API 层已 authRefresh，顶栏/「我」页即时反映）
-      if (!avatarFailed) router.push("/me");
+      if (!avatarFailed && !coverFailed) router.push("/me");
     } catch (err) {
       // 敏感词 400 / 网络错误原样可见（ClientResponseError.message = 服务端中文消息）
       toast.show(err instanceof Error ? err.message : "保存失败，请稍后重试", "error");
@@ -170,6 +202,50 @@ export default function ProfileEditPage() {
                 setAvatarFile(null);
               }}
             />
+
+            {/* 主页封面（迁移 1797600000）：公开主页与公开展柜顶部的背景图，自己选图 */}
+            <div className="lm-col" style={{ gap: 8 }}>
+              <span className="lm-field__label">主页封面</span>
+              <div className="lm-cover-picker">
+                {coverPreview || (user.coverUrl && !coverCleared) ? (
+                  // 预览用 dataURL 或已有远程直链，两个来源都直接喂 <img>
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={coverPreview || user.coverUrl || ""}
+                    alt="主页封面预览"
+                    className="lm-cover-picker__preview"
+                  />
+                ) : (
+                  <div className="lm-cover-picker__empty">还没有封面，选一张图作为主页背景</div>
+                )}
+                <div className="lm-row" style={{ gap: 8 }}>
+                  <label className="lm-btn lm-btn--secondary lm-btn--sm" style={{ position: "relative", overflow: "hidden" }}>
+                    {coverPreview || (user.coverUrl && !coverCleared) ? "更换封面" : "选择封面"}
+                    <input
+                      type="file"
+                      accept={uploadConfig.mimeTypes.join(",")}
+                      onChange={onPickCover}
+                      aria-label="上传主页封面"
+                      style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }}
+                    />
+                  </label>
+                  {coverFile || (user.coverUrl && !coverCleared) ? (
+                    <button
+                      type="button"
+                      className="lm-btn lm-btn--secondary lm-btn--sm"
+                      onClick={() => {
+                        setCoverFile(null);
+                        setCoverPreview("");
+                        setCoverCleared(true);
+                      }}
+                    >
+                      移除封面
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <span className="lm-meta">封面会显示在公开主页和你公开展柜的顶部；不设则保持纯白头部。</span>
+            </div>
 
             {/* 昵称 */}
             <div className="lm-col" style={{ gap: 4 }}>

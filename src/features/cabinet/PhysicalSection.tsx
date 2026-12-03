@@ -49,6 +49,8 @@ interface PhysicalSectionProps {
   gridClass: string;
   onOpenDetail: (model: OwnedModel) => void;
   onOpenAdd: () => void;
+  /** 展示/管理（指南 08）：false = 纯陈列，隐藏筛选/排序/布局/搜索（自己的展柜默认展示态） */
+  manage?: boolean;
 }
 
 export default function PhysicalSection({
@@ -67,6 +69,7 @@ export default function PhysicalSection({
   gridClass,
   onOpenDetail,
   onOpenAdd,
+  manage = true,
 }: PhysicalSectionProps) {
   /* 搜索框「点击出现」：默认收起省一行，展开即聚焦；收起顺带清空关键词，
      不留一个看不见却仍在生效的筛选 */
@@ -85,6 +88,7 @@ export default function PhysicalSection({
   const dirText = sortDir === "asc" ? "升序" : "降序";
   return (
     <div className="lm-col" style={{ gap: 12 }}>
+      {manage ? (
       <div className="lm-row--between lm-chip-toolbar">
         <ChipRow
           items={cabinetStatusFilters.map((f) => ({ key: f.key, label: f.label }))}
@@ -125,7 +129,8 @@ export default function PhysicalSection({
           </button>
         </div>
       </div>
-      {searchOpen ? (
+      ) : null}
+      {manage && searchOpen ? (
         <SearchInput
           value={query}
           onChange={onQuery}

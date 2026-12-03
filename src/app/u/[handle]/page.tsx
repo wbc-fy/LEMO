@@ -1,20 +1,28 @@
 /**
- * 玩家公开主页（路由 /u/[handle]，向小红书看齐）
- * 结构：资料头（头像/昵称/LEMO号/简介/数据行/关注按钮）+「笔记 / 喜欢」标签瀑布流。
- * 展柜不在本页（也不在本页数据行里链过去）：公开展柜是独立路由 /u/[handle]/cabinet，
- * 由展柜页的「分享」按钮产出链接；自己的展柜管理入口在 /cabinet。
+ * 玩家公开主页（路由 /u/[handle]）——按 V3.1 指南 09 概念图 1:1 复刻。
+ *
+ * 结构（自上而下，与概念图一致）：
+ *   封面 + 头像 / 昵称 / LEMO号 / 认证
+ *   → 简介
+ *   → 作品 / 粉丝 / 关注 / 获赞（真实统计）
+ *   → 关注 · 私信 · 展柜（三颗动作按钮；作者本人是「编辑资料」）
+ *   → 设计师店铺（有店铺才出现的轻量入口行）
+ *   → 设计作品 / 笔记 / 喜欢 + 全部作品 / 3D / 图文 筛选
+ *
+ * 三态（指南 09 验收）：本人 = 编辑资料；访客 = 关注 + 私信 + 拉黑收进更多；
+ *   游客 = 关注按钮引导登录。私有内容只在本人视角出现（喜欢面板按公开设置）。
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
+import { IconChevronRight, IconShop } from "@/components/ui/Icons";
 import BlockButton from "@/features/messages/BlockButton";
 import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
+import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import ProfileTabs from "@/features/profile/ProfileTabs";
 import { listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
-import { featureFlags } from "@/lib/config";
-import { formatCount } from "@/lib/utils";
+import { featureFlags, shopPlatformMeta } from "@/lib/config";
 
 interface Props {
   params: Promise<{ handle: string }>;
@@ -25,9 +33,6 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  /* TA 的笔记与公开喜欢（并行取数）；M0-b：改件索引第三路（flag 门控，
-     关闭时不请求、不传数据 → ProfileTabs 自然不出第三个 tab，零回归）。
-     B3：改件/店铺改服务端按作者筛选（旧版拉全目录客户端过滤退役） */
   const [notes, likes, partsPage, shops] = await Promise.all([
     getPostsByAuthor(user.id),
     getPublicLikes(user.id),
@@ -36,70 +41,59 @@ export default async function UserProfilePage({ params }: Props) {
   ]);
   const parts = partsPage?.parts ?? [];
 
-  /* 获赞与收藏总数：以笔记获赞合计近似（mock 无独立收藏计数） */
+  /* 获赞与收藏：以笔记获赞合计近似（无独立收藏计数）。作品数取改件索引实际条数。 */
   const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
+  const worksCount = featureFlags.modPartsIndex ? parts.length : null;
 
   return (
     <>
-      <TopBar title={user.name} showBack />
-      <div className="lm-page" style={{ maxWidth: 960 }}>
-        {/* ---- 资料头（小红书式：白底面板） ---- */}
-        <section className="lm-panel" style={{ padding: 20, marginBottom: 16 }}>
-          <div className="lm-row" style={{ gap: 16, alignItems: "flex-start" }}>
-            <div style={{ width: 72, height: 72, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-              <Cover cover={user.avatar} height={72} artSize={34} />
-            </div>
-            <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
-              <div className="lm-row" style={{ gap: 6 }}>
-                <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
-                {/* 官方认证徽章读 official（批次6①与邮箱验证 verified 解耦） */}
-                {user.official ? <span className="lm-badge lm-badge--info">已认证</span> : null}
-              </div>
-              <span className="lm-meta">LEMO号：{user.handle}</span>
-              {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「女 · 杭州」） */}
-              {(user.gender && user.gender !== "保密") || user.region ? (
-                <span className="lm-meta">
-                  {[user.gender && user.gender !== "保密" ? user.gender : "", user.region ?? ""].filter(Boolean).join(" · ")}
-                </span>
-              ) : null}
-              {user.bio ? <span className="lm-muted" style={{ fontSize: 13 }}>{user.bio}</span> : null}
-            </div>
-            {/* 操作列（批次12：私信+拉黑随关注按钮下排，三者均 client 岛；
-                DMButton/BlockButton 对 isSelf 返回 null——本人主页仍只剩「编辑资料」，
-                flag=false 时两按钮整体消失=Q4 可摘除验收） */}
-            <div className="lm-col" style={{ gap: 6, flex: "none" }}>
+      <TopBar title="个人主页" showBack />
+      <div className="lm-page lm-col lm-profile-page">
+        <ProfileCoverHeader
+          user={user}
+          subtitle={user.bio}
+          stats={[
+            { label: "作品", value: worksCount },
+            { label: "粉丝", value: user.stats.followers },
+            { label: "关注", value: user.stats.following ?? 0 },
+            { label: "获赞", value: totalLikes },
+          ]}
+          actions={
+            <>
+              {/* 本人 → 编辑资料（FollowButton 自带 isSelf 分支）；访客 → 关注 */}
               <FollowButton profileUserId={user.id} />
-              <div className="lm-row" style={{ gap: 6 }}>
-                <DMButton profileUserId={user.id} />
-                <BlockButton profileUserId={user.id} displayName={user.name} />
-              </div>
-            </div>
-          </div>
-          {/* 数据行：关注 / 粉丝 / 获赞与收藏（小红书式横向排布）+ 右端公开展柜入口。
-              三项 flex:none + 整行 wrap：宁可让入口自己掉一行，也不把"获赞与收藏 2"挤成两行 */}
-          <div className="lm-row" style={{ gap: 24, marginTop: 16, flexWrap: "wrap" }}>
-            <span className="lm-meta" style={{ flex: "none" }}>
-              关注 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.following ?? 0)}</b>
-            </span>
-            <span className="lm-meta" style={{ flex: "none" }}>
-              粉丝 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(user.stats.followers)}</b>
-            </span>
-            <span className="lm-meta" style={{ flex: "none" }}>
-              获赞与收藏 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
-            </span>
-            {/* 展柜与笔记是两件事（公开展柜 = /u/<handle>/cabinet，分享链接的同一落点） */}
-            <Link
-              href={`/u/${user.handle}/cabinet`}
-              className="lm-meta"
-              style={{ color: "var(--lemo-primary)", marginLeft: "auto", flex: "none" }}
-            >
-              TA 的展柜 ›
-            </Link>
-          </div>
-        </section>
+              <DMButton profileUserId={user.id} />
+              <Link href={`/u/${encodeURIComponent(user.handle)}/cabinet`} className="lm-btn lm-btn--secondary">
+                展柜
+              </Link>
+            </>
+          }
+        />
 
-        {/* ---- 笔记 / 喜欢（/ 改件 M0-b flag 门控）标签瀑布流 ---- */}
-        <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} />
+        {/* 拉黑属于低频/危险操作，按指南 09「拉黑、举报收入更多」放页尾，不占首屏 */}
+        <div className="lm-profile-page__more">
+          <BlockButton profileUserId={user.id} displayName={user.name} />
+        </div>
+
+        {/* 设计师店铺：有店铺才渲染（无店铺不占位，指南 09 异常与边界） */}
+        {featureFlags.modPartsIndex && shops.length > 0 ? (
+          <Link href="#profile-parts" className="lm-cover-head__row">
+            <span className="lm-cover-head__row-icon" aria-hidden><IconShop size={20} strokeWidth={1.7} /></span>
+            <span className="lm-cover-head__row-main">
+              <span className="lm-cover-head__row-title">设计师店铺</span>
+              <span className="lm-meta">
+                {shops.length === 1
+                  ? `${shops[0].label || shopPlatformMeta[shops[0].platform].label} · 实体改件与购买渠道`
+                  : `${shops.length} 个购买渠道 · 实体改件`}
+              </span>
+            </span>
+            <IconChevronRight size={16} aria-hidden />
+          </Link>
+        ) : null}
+
+        <div id="profile-parts">
+          <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} />
+        </div>
       </div>
     </>
   );
