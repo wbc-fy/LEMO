@@ -30,6 +30,7 @@ import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
+import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
 import PhysicalSection from "./PhysicalSection";
 import SetsSection from "./SetsSection";
@@ -47,9 +48,11 @@ interface CabinetViewProps {
    * 自己的展柜不传 → 保持三格统计与原分区，零回归。
    */
   works?: ModPart[];
+  /** 获赞合计（公开展柜头展示用；由 RSC 从帖子聚合传入） */
+  likes?: number;
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works }: CabinetViewProps) {
+export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
   const { openAddNew } = data;
 
@@ -93,22 +96,40 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
     <div className="lm-col" style={{ gap: 16 }}>
       {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
       {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
-      <CabinetHeader
-        owner={owner}
-        totalBoxes={data.totalBoxes}
-        virtualCount={data.virtual.length}
-        setsCount={data.sets.length}
-        worksCount={works ? works.length : undefined}
-        publicHref={mode === "own" && owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : undefined}
-        onShare={data.onShare}
-        section={data.section}
-        onSection={(next) => {
-          if (next === data.section) return;
-          data.setSection(next);
-          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-        }}
-      />
+      {/* ---------- 展柜顶部 ---------- */}
+      {/* 公开展柜（指南 10）：封面头 + 关注 + 分区文字 tab；自己的展柜保持原统计头（管理语义） */}
+      {mode === "public" ? (
+        <CabinetHeader10
+          owner={owner}
+          worksCount={works ? works.length : undefined}
+          totalBoxes={data.totalBoxes}
+          virtualCount={data.virtual.length}
+          setsCount={data.sets.length}
+          likes={likes}
+          section={data.section}
+          onSection={(next) => {
+            if (next === data.section) return;
+            data.setSection(next);
+            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+          }}
+        />
+      ) : (
+        <CabinetHeader
+          owner={owner}
+          totalBoxes={data.totalBoxes}
+          virtualCount={data.virtual.length}
+          setsCount={data.sets.length}
+          publicHref={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : undefined}
+          onShare={data.onShare}
+          section={data.section}
+          onSection={(next) => {
+            if (next === data.section) return;
+            data.setSection(next);
+            /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+          }}
+        />
+      )}
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}

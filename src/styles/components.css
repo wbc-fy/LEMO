@@ -38,4 +38,5 @@
 /* 改件作品详情页（指南 05，1:1）：只含 .lm-work* / .lm-v31-work-actions 等本页专属选择器，
    不含整站换皮；必须排在 feed-desktop 之前（那是桌面覆盖层）。 */
 @import "./components/v31-work.css";
+@import "./components/cover-head.css";
 @import "./components/feed-desktop.css";

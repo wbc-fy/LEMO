@@ -72,6 +72,8 @@ export interface User {
   handle: string;
   name: string;
   avatar: CoverStyle;
+  /** 主页封面图直链（迁移 1797600000；空 = 无封面，页面按纯白头部渲染，指南 09） */
+  coverUrl?: string;
   bio?: string;
   /** 性别（批次10 资料编辑；缺省 = 保密） */
   gender?: UserGender;

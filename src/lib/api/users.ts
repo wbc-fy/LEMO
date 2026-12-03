@@ -267,6 +267,35 @@ export async function uploadUserAvatar(file: File): Promise<string> {
   return uploaded.url;
 }
 
+
+/**
+ * 上传主页封面（迁移 1797600000 的 users.cover 文件字段）。
+ * 与头像同款两步写：数据行先存 JSON、文件单独 multipart PATCH（uploadPhoto 统一入口）。
+ * 失败返回的语义同 uploadUserAvatar：抛错让 UI 保留已选图片并提示重试。
+ */
+export async function uploadUserCover(file: File): Promise<string> {
+  if (!(await remoteBoot())) throw new Error("离线模式无法上传封面，请检查网络后重试");
+  const rec = currentUserRecord();
+  if (!rec) throw new Error("请先登录后再上传封面");
+  const uploaded = await uploadPhoto("users", String(rec.id), file, "cover");
+  try {
+    await pb().collection("users").authRefresh(); // 同步 authStore（新 cover 文件名）
+  } catch { /* 静默：下次 getCurrentUser 仍会读到新行 */ }
+  if (!uploaded) throw new Error("封面上传失败，请重试");
+  return uploaded.url;
+}
+
+/** 清除主页封面（显式 PATCH cover:null —— 读取端不派生，删了就是没有）。 */
+export async function clearUserCover(): Promise<void> {
+  if (!(await remoteBoot())) throw new Error("离线模式无法修改封面");
+  const rec = currentUserRecord();
+  if (!rec) throw new Error("请先登录后再修改封面");
+  await pb().collection("users").update(String(rec.id), { cover: null });
+  try {
+    await pb().collection("users").authRefresh();
+  } catch { /* 同上 */ }
+}
+
 /* ---------- 封禁实时踢出订阅（批次13 问题2 前端数据面） ---------- */
 
 /** PB 日期串（UTC "YYYY-MM-DD HH:MM:SS" 空格形，或 ISO 带 T/Z 形）→ 毫秒；失败 NaN */

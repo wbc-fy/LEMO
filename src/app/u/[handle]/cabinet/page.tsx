@@ -12,7 +12,7 @@
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSets, getOwnedModels, getUserByHandle, getVirtualCollectibles, listModPartsPage } from "@/lib/api";
+import { getCollectionSets, getOwnedModels, getPostsByAuthor, getUserByHandle, getVirtualCollectibles, listModPartsPage } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 
 interface Props {
@@ -24,12 +24,15 @@ export default async function PublicCabinetPage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [models, virtual, sets, partsPage] = await Promise.all([
+  const [models, virtual, sets, partsPage, notes] = await Promise.all([
     getOwnedModels(user.id),
     getVirtualCollectibles(user.id),
     getCollectionSets(user.handle),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
+    getPostsByAuthor(user.id),
   ]);
+  /* 获赞合计：概念图头部有这一项，用帖子获赞聚合（与公开主页同一口径） */
+  const likes = notes.reduce((sum, note) => sum + (note.likes ?? 0), 0);
 
   return (
     <>
@@ -42,6 +45,7 @@ export default async function PublicCabinetPage({ params }: Props) {
           initialVirtual={virtual}
           initialSets={sets}
           works={partsPage?.parts ?? []}
+          likes={likes}
         />
       </div>
     </>

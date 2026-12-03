@@ -1,6 +1,6 @@
 import type { CoverStyle, User } from "../../types";
 import type { Row } from "./records";
-import { deriveAvatarCover } from "./media";
+import { deriveAvatarCover, deriveCoverUrl } from "./media";
 import { findUserByHandle } from "../../mock";
 import { listRows, q } from "./records";
 
@@ -22,6 +22,7 @@ export const EMPTY_STATS: User["stats"] = {
 export function mapUserRow(rec: Row): User {
   const handle = typeof rec.handle === "string" ? rec.handle : "";
   const avatar = deriveAvatarCover(rec);
+  const coverUrl = deriveCoverUrl(rec);
   const gender = rec.gender;
   const mockMatch = handle ? findUserByHandle(handle) : undefined;
   return {
@@ -29,6 +30,7 @@ export function mapUserRow(rec: Row): User {
     handle,
     name: typeof rec.name === "string" && rec.name ? rec.name : handle,
     avatar,
+    coverUrl: coverUrl || undefined,
     bio: typeof rec.bio === "string" && rec.bio ? rec.bio : undefined,
     gender: gender === "男" || gender === "女" ? gender : "保密", // PB select 无默认值：空串=保密
     region: typeof rec.region === "string" && rec.region ? rec.region : undefined,

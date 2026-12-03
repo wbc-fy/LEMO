@@ -71,6 +71,21 @@ function deriveAvatarUrl(rec: Row): string {
   }
 }
 
+/**
+ * users.cover（迁移 1797600000）→ 封面原图直链；无封面返回空串（前端按纯白头部渲染）。
+ * 与头像的区别：封面**不做缩略**（展示宽度整屏，96/192 那两档没用），
+ * 也**不给渐变兜底**——没有封面就是没有，别用一张假图占满首屏。
+ */
+export function deriveCoverUrl(rec: Row): string {
+  try {
+    const filename = typeof rec.cover === "string" ? rec.cover : "";
+    if (!filename) return "";
+    return pbPublic().files.getURL(rec, filename);
+  } catch {
+    return "";
+  }
+}
+
 /** 缺省头像样式（avatarStyle 缺失/非法时兜底，避免 Cover 组件拿到坏值） */
 const FALLBACK_AVATAR: CoverStyle = { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🦅" };
 
