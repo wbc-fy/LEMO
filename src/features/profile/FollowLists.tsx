@@ -41,10 +41,10 @@ function FollowRow({ u }: { u: User }) {
   );
 }
 
-export default function FollowLists() {
+export default function FollowLists({ initialTab }: { initialTab: "following" | "followers" }) {
   const { user, loggedOut, ready } = useAuth();
   const uid = user?.id ?? "";
-  const [tab, setTab] = useState<string>("following");
+  const [tab, setTab] = useState<string>(initialTab);
   const [following, setFollowing] = useState<User[] | null>(null);
   const [followers, setFollowers] = useState<User[] | null>(null);
   const [error, setError] = useState(false);
