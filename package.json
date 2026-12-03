@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:pb": "node --test tests/pocketbase/community.integration.mjs",
     "test:watch": "vitest",
     "verify:3d": "node scripts/verify-3d.mjs",
     "pb:serve": "backend\\pocketbase.exe serve --http=127.0.0.1:8090",

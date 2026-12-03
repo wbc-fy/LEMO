@@ -1,0 +1,336 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+import { startPocketBase } from "./instance.mjs";
+
+const comments = "comments";
+const parts = "mod_parts";
+const notifications = "notifications";
+const relationCounts = [
+  { collection: "mod_part_likes", count: "likeCount" },
+  { collection: "mod_part_favorites", count: "favoriteCount" },
+];
+
+function rejected(result, ...statuses) {
+  assert.ok(statuses.includes(result.status), `${result.label}: 期望 ${statuses.join("/")}，收到 ${result.status} ${JSON.stringify(result.body)}`);
+}
+
+function duplicate(result) {
+  rejected(result, 400);
+  assert.ok(
+    Object.values(result.body.data ?? {}).some(({ code }) => code === "validation_not_unique"),
+    `${result.label}: 缺少唯一约束错误 ${JSON.stringify(result.body)}`,
+  );
+}
+
+test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
+  const { api: guest, superuser } = await startPocketBase(t);
+  const password = randomBytes(18).toString("hex");
+  async function account(handle, isAdmin = false) {
+    await superuser.create("users", { handle, name: handle, password, passwordConfirm: password, isAdmin });
+    return guest.signIn("users", handle, password);
+  }
+  const [alice, bob, author, admin] = await Promise.all([
+    account("integration_a"), account("integration_b"),
+    account("integration_author"), account("integration_admin", true),
+  ]);
+  const flags = await admin.request("GET", "/api/lemo/self-flags");
+  assert.equal(flags.status, 200);
+  assert.equal(flags.body.isAdmin, true, "后台账号需要是站内管理员");
+  const idOf = (actor) => actor.user.id;
+
+  let sequence = 0;
+  function newPart(values = {}) {
+    return author.create(parts, {
+      authorId: idOf(author), title: "集成测试改件", license: "online", status: "published", ...values,
+    });
+  }
+  function newPost(values = {}) {
+    return author.create("posts", {
+      legacyId: `integration_post_${++sequence}`, authorId: idOf(author), title: "集成测试帖子",
+      kind: "text", status: "published", ...values,
+    });
+  }
+  function commentData(actor, postId, targetType, values = {}) {
+    return {
+      legacyId: `integration_comment_${++sequence}`, postId, targetType,
+      authorId: idOf(actor), authorName: actor.user.name, text: "集成测试评论", ...values,
+    };
+  }
+  function relationData(actor, part) {
+    return { ownerId: idOf(actor), partId: part.id };
+  }
+  const scope = (field, id) => `${field} = "${id}"`;
+  const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
+  const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
+
+  await t.test("作者可编辑作品内容，计数和归属由服务端持有", async () => {
+    const part = await newPart({
+      authorId: idOf(bob), likeCount: 11, favoriteCount: 12, commentCount: 13,
+      processedKey: "test-only.glb", pieceCount: 14,
+    });
+    assert.equal(part.authorId, idOf(author));
+    rejected(await bob.tryUpdate(parts, part.id, { title: "他人编辑" }), 404);
+    rejected(await bob.tryRemove(parts, part.id), 404);
+    const updated = await author.update(parts, part.id, {
+      title: "作者可编辑", authorId: idOf(bob), likeCount: 21, favoriteCount: 22, commentCount: 23,
+      processedKey: "test-only.glb", pieceCount: 24,
+    });
+    assert.equal(updated.title, "作者可编辑");
+    const persisted = await guest.get(parts, part.id);
+    assert.equal(persisted.authorId, idOf(author));
+    assert.equal(persisted.likeCount, 0);
+    assert.equal(persisted.favoriteCount, 0);
+    assert.equal(persisted.commentCount, 0);
+    assert.equal(persisted.processedKey, "");
+    assert.equal(persisted.pieceCount, 0);
+  });
+
+  await t.test("评论校验目标、楼层和不可变字段，帖子兼容空目标类型", async () => {
+    const part = await newPart();
+    const post = await newPost();
+    const otherPart = await newPart();
+    const root = await alice.create(comments, commentData(alice, part.id, "mod_part", {
+      authorName: "其他作者名", authorHandle: bob.user.handle,
+    }));
+    assert.equal(root.authorName, alice.user.name);
+    assert.equal(root.authorHandle, alice.user.handle);
+    const reply = await bob.create(comments, commentData(bob, part.id, "mod_part", { parentId: root.legacyId }));
+    assert.equal(reply.authorId, idOf(bob));
+    assert.equal(reply.parentId, root.legacyId);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 2);
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 0);
+
+    rejected(await guest.tryCreate(comments, commentData(alice, part.id, "mod_part")), 400, 403);
+    for (const [targetId, type, values] of [
+      ["missingtarget01", "mod_part", {}],
+      [post.legacyId, "mod_part", {}],
+      [part.id, "post", {}],
+      [part.id, "unknown", {}],
+      [otherPart.id, "mod_part", { parentId: root.legacyId }],
+      [post.legacyId, "post", { parentId: root.legacyId }],
+      [part.id, "mod_part", { parentId: "missing-parent" }],
+      [part.id, "mod_part", { parentId: reply.legacyId }],
+    ]) {
+      rejected(await bob.tryCreate(comments, commentData(bob, targetId, type, values)), 400, 404);
+    }
+
+    rejected(await bob.tryCreate(comments, commentData(bob, otherPart.id, "mod_part", { legacyId: root.legacyId })), 400);
+
+    const input = commentData(bob, part.id, "mod_part", { authorId: idOf(alice) });
+    const attributed = await bob.tryCreate(comments, input);
+    if (attributed.status === 200) {
+      assert.equal((await guest.get(comments, attributed.body.id)).authorId, idOf(bob));
+      await bob.remove(comments, attributed.body.id);
+    } else {
+      rejected(attributed, 400, 403, 404);
+      assert.equal((await superuser.list(comments, scope("legacyId", input.legacyId))).length, 0);
+    }
+
+    rejected(await bob.tryUpdate(comments, root.id, { text: "他人编辑" }), 404);
+    rejected(await bob.tryRemove(comments, root.id), 404);
+    for (const patch of [
+      { authorId: idOf(bob) }, { targetType: "post" }, { postId: otherPart.id },
+      { parentId: "other-floor" }, { legacyId: "other-comment" },
+      { authorName: bob.user.name }, { authorHandle: bob.user.handle },
+    ]) {
+      rejected(await alice.tryUpdate(comments, root.id, patch), 400, 404);
+    }
+    const edit = await alice.update(comments, root.id, { text: "本人编辑" });
+    assert.equal(edit.text, "本人编辑");
+    assert.equal(edit.authorId, idOf(alice));
+    assert.equal(edit.legacyId, root.legacyId);
+    assert.equal(edit.postId, part.id);
+    assert.equal(edit.targetType, "mod_part");
+    assert.equal(edit.parentId, "");
+    assert.equal((await guest.get(parts, part.id)).commentCount, 2);
+    assert.equal((await guest.get(parts, otherPart.id)).commentCount, 0);
+
+    const newLegacy = await alice.create(comments, commentData(alice, post.legacyId, ""));
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 1);
+    await alice.remove(comments, newLegacy.id);
+    // 超管在临时库导入一条旧格式记录，验证既有空字段的读取和编辑。
+    const legacy = await superuser.create(comments, commentData(alice, post.legacyId, ""));
+    assert.equal(legacy.targetType, "");
+    const legacyEdit = await alice.update(comments, legacy.id, { text: "兼容旧版" });
+    assert.equal(legacyEdit.text, "兼容旧版");
+    assert.equal(legacyEdit.targetType, "");
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 1);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 2);
+    assert.equal((await commentsFor(guest, post.legacyId)).some(({ id }) => id === legacy.id), true);
+    await alice.remove(comments, legacy.id);
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 0);
+  });
+
+  await t.test("帖子或作品下架会收窄评论的列表、详情和写入", async () => {
+    const part = await newPart();
+    const post = await newPost();
+    for (const fixture of [
+      { collection: parts, row: part, key: part.id, type: "mod_part", unavailable: "hidden", moderator: author },
+      { collection: "posts", row: post, key: post.legacyId, type: "post", unavailable: "removed", moderator: admin },
+    ]) {
+      const { collection, row, key, type, unavailable, moderator } = fixture;
+      const initial = await alice.create(comments, commentData(alice, key, type));
+      assert.equal((await guest.get(comments, initial.id)).id, initial.id);
+      await moderator.update(collection, row.id, { status: unavailable });
+      for (const reader of [guest, alice, bob]) {
+        rejected(await reader.tryGet(collection, row.id), 404);
+        rejected(await reader.tryGet(comments, initial.id), 404);
+        assert.deepEqual(await commentsFor(reader, key), []);
+      }
+      rejected(await bob.tryCreate(comments, commentData(bob, key, type)), 400, 404);
+      for (const reader of [author, admin]) {
+        assert.equal((await reader.get(comments, initial.id)).id, initial.id);
+        assert.ok((await commentsFor(reader, key)).some(({ id }) => id === initial.id));
+        await reader.create(comments, commentData(reader, key, type));
+      }
+      assert.equal((await commentsFor(superuser, key)).length, 3);
+      await superuser.update(collection, row.id, { status: "published" });
+      assert.equal((await commentsFor(guest, key)).length, 3);
+    }
+  });
+
+  await t.test("点赞和收藏隔离本人记录，并发重复只写入一次", async () => {
+    const part = await newPart();
+    const hidden = await newPart({ status: "hidden" });
+    for (const { collection, count } of relationCounts) {
+      const own = relationData(alice, part);
+      const target = scope("partId", part.id);
+      rejected(await guest.tryCreate(collection, own), 400, 403);
+      const attributed = await bob.tryCreate(collection, own);
+      if (attributed.status === 200) {
+        assert.equal((await bob.get(collection, attributed.body.id)).ownerId, idOf(bob));
+        await bob.remove(collection, attributed.body.id);
+      } else {
+        rejected(attributed, 400, 403, 404);
+        assert.deepEqual(await superuser.list(collection, target), []);
+      }
+      rejected(await alice.tryCreate(collection, relationData(alice, hidden)), 400, 404);
+      const attempts = await Promise.all(Array.from({ length: 6 }, () => alice.tryCreate(collection, own)));
+      const inserted = attempts.filter(({ status }) => status === 200);
+      assert.equal(inserted.length, 1, JSON.stringify(attempts));
+      for (const result of attempts.filter(({ status }) => status !== 200)) duplicate(result);
+      const { body: row } = inserted[0];
+      assert.equal(row.ownerId, idOf(alice));
+      for (const reader of [guest, bob]) {
+        rejected(await reader.tryGet(collection, row.id), 404);
+        assert.deepEqual(await reader.list(collection, target), []);
+      }
+      rejected(await bob.tryRemove(collection, row.id), 404);
+      assert.equal((await alice.list(collection, target)).length, 1);
+      assert.equal((await guest.get(parts, part.id))[count], 1);
+      await alice.remove(collection, row.id);
+      rejected(await alice.tryRemove(collection, row.id), 404);
+      assert.equal((await guest.get(parts, part.id))[count], 0);
+    }
+  });
+
+  await t.test("并发增删后作品的三个计数与实际记录一致", async () => {
+    const part = await newPart();
+    const voters = [alice, bob, author, admin];
+    for (const { collection, count } of relationCounts) {
+      const created = await Promise.all(voters.map((voter) => voter.create(collection, relationData(voter, part))));
+      assert.equal((await superuser.list(collection, scope("partId", part.id))).length, 4);
+      assert.equal((await guest.get(parts, part.id))[count], 4);
+      await Promise.all(created.map(({ id }, index) => voters[index].remove(collection, id)));
+      assert.deepEqual(await superuser.list(collection, scope("partId", part.id)), []);
+      assert.equal((await guest.get(parts, part.id))[count], 0);
+    }
+    const rows = await Promise.all(
+      Array.from({ length: 12 }, () => alice.create(comments, commentData(alice, part.id, "mod_part"))),
+    );
+    assert.equal((await commentsFor(guest, part.id)).length, 12);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 12);
+    const authorNotice = await notifsFor(author, part.id);
+    assert.equal(authorNotice.length, 12);
+    for (const { targetType, kind, actorId } of authorNotice) {
+      assert.equal(targetType, "mod_part");
+      assert.equal(kind, "comment");
+      assert.equal(actorId, idOf(alice));
+    }
+    assert.deepEqual(await notifsFor(guest, part.id), []);
+    assert.deepEqual(await notifsFor(bob, part.id), []);
+    await Promise.all(rows.map(({ id }) => alice.remove(comments, id)));
+    assert.deepEqual(await commentsFor(superuser, part.id), []);
+    assert.deepEqual(await notifsFor(superuser, part.id), []);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 0);
+  });
+
+  await t.test("删除楼层、帖子或作品会清理该目标的数据", async () => {
+    const part = await newPart();
+    // 两个目标使用相同的业务编号，清理时必须按目标类型区分。
+    const post = await newPost({ legacyId: part.id });
+    const partFloor = await alice.create(comments, commentData(alice, part.id, "mod_part"));
+    const partReply = await bob.create(comments, commentData(bob, part.id, "mod_part", { parentId: partFloor.legacyId }));
+    const postFloor = await alice.create(comments, commentData(alice, post.legacyId, "post"));
+    rejected(await bob.tryCreate(comments, commentData(bob, post.legacyId, "post", { parentId: partFloor.legacyId })), 400);
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 1);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 2);
+    await alice.remove(comments, partFloor.id);
+    rejected(await superuser.tryGet(comments, partReply.id), 404);
+    assert.equal((await guest.get(parts, part.id)).commentCount, 0);
+    assert.equal((await guest.get("posts", post.id)).repliesCount, 1);
+
+    await alice.create(comments, commentData(alice, part.id, "mod_part"));
+    for (const { collection } of relationCounts) {
+      await alice.create(collection, relationData(alice, part));
+    }
+    assert.equal((await notifsFor(superuser, part.id)).length, 2);
+    await author.remove(parts, part.id);
+    assert.deepEqual((await commentsFor(superuser, part.id)).map(({ id }) => id), [postFloor.id]);
+    assert.equal((await notifsFor(superuser, part.id)).length, 1);
+    for (const { collection } of relationCounts) {
+      assert.deepEqual(await superuser.list(collection, scope("partId", part.id)), []);
+    }
+
+    await author.remove("posts", post.id);
+    assert.deepEqual(await commentsFor(superuser, post.legacyId), []);
+    assert.deepEqual(await notifsFor(superuser, post.legacyId), []);
+  });
+
+  await t.test("评论互动继承目标可见性，评论删除时移除互动", async () => {
+    const part = await newPart();
+    const comment = await alice.create(comments, commentData(alice, part.id, "mod_part"));
+    const data = { ownerId: idOf(bob), postId: part.id, commentId: comment.legacyId, emoji: "" };
+    const reaction = await bob.create("comment_reactions", data);
+    const engagementPath = "/api/lemo/comment-engagement?postId=" + part.id;
+    assert.equal((await guest.request("GET", engagementPath)).body.counts[comment.legacyId].likes, 1);
+    assert.equal((await guest.get("comment_reactions", reaction.id)).id, reaction.id);
+    await author.update(parts, part.id, { status: "hidden" });
+    rejected(await guest.tryGet("comment_reactions", reaction.id), 404);
+    rejected(await bob.tryGet("comment_reactions", reaction.id), 404);
+    assert.deepEqual((await guest.request("GET", engagementPath)).body.counts, {});
+    assert.equal((await author.request("GET", engagementPath)).body.counts[comment.legacyId].likes, 1);
+    rejected(await alice.tryCreate("comment_reactions", { ...data, ownerId: idOf(alice) }), 400, 404);
+    await superuser.remove(comments, comment.id);
+    rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
+  });
+
+  await t.test("同业务编号的另一帖子硬删后保留原帖评论与计数", async () => {
+    const original = await newPost();
+    const comment = await alice.create(comments, commentData(alice, original.legacyId, "post"));
+    const duplicate = await newPost({ legacyId: original.legacyId });
+    rejected(await alice.tryCreate(comments, commentData(alice, original.legacyId, "post")), 400);
+    await author.remove("posts", duplicate.id);
+    assert.equal((await guest.get(comments, comment.id)).id, comment.id);
+    assert.equal((await guest.get("posts", original.id)).repliesCount, 1);
+  });
+
+  await t.test("账号删除后移除作品互动，保留其他用户的互动和历史评论", async () => {
+    const leaving = await account("integration_leaving");
+    const part = await newPart();
+    for (const { collection } of relationCounts) {
+      await leaving.create(collection, relationData(leaving, part));
+      await bob.create(collection, relationData(bob, part));
+    }
+    const comment = await leaving.create(comments, commentData(leaving, part.id, "mod_part"));
+    await superuser.remove("users", idOf(leaving));
+    for (const { collection, count } of relationCounts) {
+      const rows = await superuser.list(collection, scope("partId", part.id));
+      assert.deepEqual(rows.map(({ ownerId }) => ownerId), [idOf(bob)]);
+      assert.equal((await guest.get(parts, part.id))[count], 1);
+    }
+    assert.equal((await guest.get(comments, comment.id)).authorId, idOf(leaving));
+    assert.equal((await guest.get(parts, part.id)).commentCount, 1);
+  });
+});

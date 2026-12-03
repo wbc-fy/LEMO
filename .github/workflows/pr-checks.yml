@@ -2,7 +2,7 @@ name: PR checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/v31-*']
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -43,3 +43,29 @@ jobs:
       - name: 备选后端的压测工具回归
         working-directory: experiments/backend-lab-r2
         run: node --test tests/r2/*.test.mjs
+
+  pocketbase:
+    name: PocketBase integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - name: 下载后端镜像锁定的 PocketBase
+        shell: bash
+        run: |
+          version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
+          digest=$(sed -n 's/^ARG PB_SHA256=//p' backend/Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          directory=$(mktemp -d "$RUNNER_TEMP/lemo-pocketbase-bin.XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_amd64.zip" \
+            --output "$directory/pocketbase.zip"
+          printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
+          unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
+          printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - run: npm run test:pb
