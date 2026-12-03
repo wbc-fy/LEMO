@@ -197,7 +197,7 @@ export const profileFormSchema = z.object({
     .trim()
     .min(1, "请填写昵称")
     .max(30, "昵称不超过 30 字"),
-  bio: z.string().trim().max(100, "签名不超过 100 字"),
+  bio: z.string().trim().max(100, "个人简介不超过 100 字"),
   gender: z.enum(["保密", "男", "女"]),
   region: z.string().trim().max(30, "地区不超过 30 字"),
   /** 预设头像索引（AVATAR_PRESETS 网格；真图上传时无效但不剔除——作图裂兜底渐变） */

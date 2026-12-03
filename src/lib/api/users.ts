@@ -202,50 +202,41 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
 /* ---------- 资料编辑（批次10：/me/edit 写路径） ---------- */
 
 /**
- * 保存本人资料：name/bio/gender/region 四件 + 预设渐变轨 avatarStyle。
+ * 保存本人文字资料。头像与封面各自确认写入结果。
  * - 本人 PATCH（updateRule 放行）；guard.pb.js 兜底：特权字段/handle 静默回滚
  *   （表单本就不含 handle，D4）、name/bio **改值**敏感词拒绝——400 的中文 message
  *   由 UI toast 原样展示（publishPost 敏感词同款教义，此处不 catch HTTP 拒绝）；
- * - avatarStyle 剥 url 入库（图片唯一真相源 = avatar 文件字段，serializeSet 同款约定）；
- * - clearAvatar=true（已有真图改用预设）→ 显式 PATCH {avatar:null}——否则读取端
- *   派生会让旧图"复活"盖住新预设（savePost clearPhoto 同款语义）；
- * - SDK 对"更新当前认证记录"的响应会自动同步 authStore.record，仍兜底 authRefresh
- *   一次 → authStore.onChange → useAuth 自动重载（TopNav/me 页立即反映新值）。
+ * - SDK 只在更新结果仍属于当前登录账号时同步 authStore，编辑页以 PATCH 回执刷新已保存字段。
  */
 export async function updateMyProfile(input: {
   name: string;
   bio: string;
   gender: UserGender;
   region: string;
-  /** 预设渐变轨（真图上传时也随行提交——作为图裂/删图后的兜底渐变） */
-  avatarStyle?: CoverStyle;
-  clearAvatar?: boolean;
-}): Promise<User> {
+}, expectedUserId?: string): Promise<User> {
   if (!(await remoteBoot())) throw new Error("离线模式无法保存资料，请检查网络后重试");
   const rec = currentUserRecord();
-  if (!rec) throw new Error("请先登录后再编辑资料");
+  if (!rec || (expectedUserId && rec.id !== expectedUserId)) throw new Error("登录状态已变化，请重新打开编辑资料。");
   const body: Record<string, unknown> = {
     name: input.name,
     bio: input.bio,
     gender: input.gender,
     region: input.region,
   };
-  if (input.avatarStyle) {
-    const { url: _url, ...style } = input.avatarStyle;
-    body.avatarStyle = style;
-  }
   const p = pb();
   const myId = String(rec.id);
-  await p.collection("users").update(myId, body);
-  if (input.clearAvatar) {
-    try {
-      await p.collection("users").update(myId, { avatar: null });
-    } catch { /* 清图失败静默：最坏旧图仍在，不阻断资料保存 */ }
-  }
-  try {
-    await p.collection("users").authRefresh(); // 兜底刷新 authStore 快照（含清图后的 avatar 列）
-  } catch { /* 刷新失败不阻断：SDK 已自动同步 update 响应 */ }
-  return mapRecordToUser((currentUserRecord() as Row | null) ?? (rec as Row));
+  const updated = await p.collection("users").update<Row>(myId, body);
+  return mapRecordToUser(updated);
+}
+
+/** 原子切换预设头像。旧文件与预设样式由同一次响应确认。 */
+export async function saveUserAvatarPreset(avatarStyle: CoverStyle, expectedUserId: string): Promise<User> {
+  if (!(await remoteBoot())) throw new Error("离线模式无法更换头像，请检查网络后重试");
+  const rec = currentUserRecord();
+  if (!rec || rec.id !== expectedUserId) throw new Error("登录状态已变化，请重新打开编辑资料。");
+  const { url: _url, ...style } = avatarStyle;
+  const updated = await pb().collection("users").update<Row>(rec.id, { avatarStyle: style, avatar: null });
+  return mapRecordToUser(updated);
 }
 
 /**
@@ -255,14 +246,11 @@ export async function updateMyProfile(input: {
  * 与帖子 photo 的静默语义**不同**：头像是用户刚点击的操作，失败必须可感知
  * → 抛错交 UI toast（返回 url 为原图地址，展示端 mapUserRow 统一走 192 缩略）。
  */
-export async function uploadUserAvatar(file: File): Promise<string> {
+export async function uploadUserAvatar(file: File, expectedUserId?: string): Promise<string> {
   if (!(await remoteBoot())) throw new Error("离线模式无法上传头像，请检查网络后重试");
   const rec = currentUserRecord();
-  if (!rec) throw new Error("请先登录后再上传头像");
+  if (!rec || (expectedUserId && rec.id !== expectedUserId)) throw new Error("登录状态已变化，请重新打开编辑资料。");
   const uploaded = await uploadPhoto("users", String(rec.id), file, "avatar");
-  try {
-    await pb().collection("users").authRefresh(); // 同步 authStore（新 avatar 文件名）
-  } catch { /* 静默：下次 getCurrentUser 仍会读到新行 */ }
   if (!uploaded) throw new Error("头像上传失败，请重试或改用预设头像");
   return uploaded.url;
 }
@@ -273,27 +261,21 @@ export async function uploadUserAvatar(file: File): Promise<string> {
  * 与头像同款两步写：数据行先存 JSON、文件单独 multipart PATCH（uploadPhoto 统一入口）。
  * 失败返回的语义同 uploadUserAvatar：抛错让 UI 保留已选图片并提示重试。
  */
-export async function uploadUserCover(file: File): Promise<string> {
+export async function uploadUserCover(file: File, expectedUserId?: string): Promise<string> {
   if (!(await remoteBoot())) throw new Error("离线模式无法上传封面，请检查网络后重试");
   const rec = currentUserRecord();
-  if (!rec) throw new Error("请先登录后再上传封面");
+  if (!rec || (expectedUserId && rec.id !== expectedUserId)) throw new Error("登录状态已变化，请重新打开编辑资料。");
   const uploaded = await uploadPhoto("users", String(rec.id), file, "cover");
-  try {
-    await pb().collection("users").authRefresh(); // 同步 authStore（新 cover 文件名）
-  } catch { /* 静默：下次 getCurrentUser 仍会读到新行 */ }
   if (!uploaded) throw new Error("封面上传失败，请重试");
   return uploaded.url;
 }
 
 /** 清除主页封面（显式 PATCH cover:null —— 读取端不派生，删了就是没有）。 */
-export async function clearUserCover(): Promise<void> {
+export async function clearUserCover(expectedUserId?: string): Promise<void> {
   if (!(await remoteBoot())) throw new Error("离线模式无法修改封面");
   const rec = currentUserRecord();
-  if (!rec) throw new Error("请先登录后再修改封面");
+  if (!rec || (expectedUserId && rec.id !== expectedUserId)) throw new Error("登录状态已变化，请重新打开编辑资料。");
   await pb().collection("users").update(String(rec.id), { cover: null });
-  try {
-    await pb().collection("users").authRefresh();
-  } catch { /* 同上 */ }
 }
 
 /* ---------- 封禁实时踢出订阅（批次13 问题2 前端数据面） ---------- */
