@@ -36,38 +36,59 @@ export async function getFollowState(targetId: string): Promise<boolean> {
   }
 }
 
-/**
- * 切换关注状态，返回新状态（true=已关注）。
- * 远程 only：离线/未登录抛错，由 FollowButton 捕获 toast——不做静默假成功
- * （同 addComment 的先例）。乐观更新与回滚在 UI 层，本函数只报真值。
- * 并发幂等：create 撞 UNIQUE 索引（双击/多设备同刻）→ 状态即"已关注"，返回 true。
- */
+/** 当前会话写入明确的目标状态；旧入口的切换沿用同一套服务端操作。 */
+async function writeFollowState(targetId: string, desired: boolean | undefined, expectedOwner: string): Promise<boolean> {
+  if (!(await remoteBoot())) throw new Error("暂时无法连接关注服务，请重试");
+  if (sessionUserId() !== expectedOwner) throw new Error("登录状态已变化");
+  if (!targetId || targetId === expectedOwner) throw new Error("当前无法关注该用户");
+  const client = pb();
+  const options = { headers: { Authorization: client.authStore.token } };
+  const collection = client.collection("follows");
+  const existing = await collection.getFirstListItem<Row & { id: string }>(
+    `ownerId=${q(expectedOwner)} && targetId=${q(targetId)}`, { ...options, requestKey: rk() },
+  ).catch((error: unknown) => {
+    if ((error as { status?: number })?.status === 404) return null;
+    throw error;
+  });
+  if (sessionUserId() !== expectedOwner) throw new Error("登录状态已变化");
+  const active = desired ?? !existing;
+  if (active && !existing) {
+    await collection.create({ ownerId: expectedOwner, targetId }, { ...options, requestKey: rk() }).catch((error: unknown) => {
+      if (!isUniqueConflict(error)) throw error;
+    });
+  } else if (!active && existing) {
+    await collection.delete(existing.id, { ...options, requestKey: rk() }).catch((error: unknown) => {
+      if ((error as { status?: number })?.status !== 404) throw error;
+    });
+  }
+  return active;
+}
+
+export function setFollowState(targetId: string, active: boolean, expectedOwner: string): Promise<boolean> {
+  return writeFollowState(targetId, active, expectedOwner);
+}
+
 export async function toggleFollow(targetId: string): Promise<boolean> {
-  if (!(await remoteBoot())) {
-    throw new Error("离线模式无法执行关注操作，请检查网络后重试");
-  }
-  if (!sessionUserId()) throw new Error("请先登录后再关注");
-  const me = currentOwnerId();
-  if (targetId === me) throw new Error("不能关注自己");
-  const existing = await pb()
-    .collection("follows")
-    .getFirstListItem<Row & { id: string }>(`ownerId=${q(me)} && targetId=${q(targetId)}`, {
-      requestKey: rk(),
-    })
-    .catch(() => null);
-  if (existing) {
-    await pb().collection("follows").delete(existing.id);
-    return false;
-  }
-  try {
-    await pb().collection("follows").create({ ownerId: me, targetId });
-    return true;
-  } catch (err) {
-    // UNIQUE 冲突 = 另一设备/并发已关注：幂等返回目标状态，不当失败处理。
-    // 判定走 isUniqueConflict（批次4 同款字符串写法永不命中的潜伏 bug，批次6 一并修）
-    if (isUniqueConflict(err)) return true;
-    throw err;
-  }
+  if (!(await remoteBoot())) throw new Error("暂时无法连接关注服务，请重试");
+  const owner = sessionUserId();
+  if (!owner) throw new Error("请先登录后再关注");
+  return writeFollowState(targetId, undefined, owner);
+}
+
+export interface MyFollowLists {
+  following: User[];
+  followers: User[];
+}
+
+export async function loadMyFollowLists(expectedOwner: string): Promise<MyFollowLists> {
+  if (!(await remoteBoot())) throw new Error("暂时无法连接关注服务，请重试");
+  if (sessionUserId() !== expectedOwner) throw new Error("登录状态已变化");
+
+  const { following, followers } = await pb().send<{ following: Row[]; followers: Row[] }>(
+    "/api/lemo/my-follows", { requestKey: rk() },
+  );
+  if (sessionUserId() !== expectedOwner) throw new Error("登录状态已变化");
+  return { following: following.map(mapUserRow), followers: followers.map(mapUserRow) };
 }
 
 /* ---------- 关注 / 粉丝列表 ---------- */
