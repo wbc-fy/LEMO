@@ -161,6 +161,8 @@ export interface ModPart {
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
+  /** 作品选择的购买渠道，空数组表示不展示店铺。 */
+  shopIds?: string[];
   /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
    *  消费端优先它，空才回落 kitIds 拼名） */
   fitText?: string;

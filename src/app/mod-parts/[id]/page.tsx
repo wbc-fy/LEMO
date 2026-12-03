@@ -13,7 +13,7 @@
  *
  * 数据面：React.cache 去重（metadata 与页体各取一次只打一遍库）。
  * 3D 入口用 canPreviewModPart 判「真能预览」，票据路径没加工完的作品不挂空入口。
- * 店铺：作者名下未停用的店铺（主分支暂无 mod_parts.shopIds 关联列，先全量展示）。
+ * 店铺：展示作品关联的作者店铺，停用渠道不展示。
  */
 import Link from "next/link";
 import { cache } from "react";
@@ -58,7 +58,9 @@ export default async function ModPartDetailPage({ params }: Props) {
 
   const [kits, shops, instances] = await Promise.all([
     part.fitText ? [] : getKits(),
-    listShopsByOwner(part.authorId).then((items) => items.filter((shop) => shop.status !== "disabled")),
+    listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
+      shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
+    )),
     getModPartInstances(part.id),
   ]);
 

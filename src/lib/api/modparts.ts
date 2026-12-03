@@ -16,6 +16,7 @@ export type {
 export {
   requestGlbTicket,
   putGlbToOss,
+  attachModPartModel,
   createModPartDraft,
   attachModPartPhotos,
   deleteModPart,

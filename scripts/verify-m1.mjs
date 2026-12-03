@@ -64,7 +64,7 @@ ok("upload_jobs 存在且三索引齐", jobs.id && (jobs.indexes || []).length =
 ok("upload_jobs 写=超管建/删 + worker 专写（1795700002 起 updateRule 非 null）",
   jobs.createRule === null && jobs.deleteRule === null && /@request\.auth\.collectionId = '/.test(jobs.updateRule || "") && /ownerId:changed = false/.test(jobs.updateRule || ""),
   String(jobs.updateRule));
-ok("upload_jobs 读=本人或管理员", /ownerId = \@request\.auth\.id/.test(jobs.listRule || ""), String(jobs.listRule));
+ok("upload_jobs 列表只对 worker 身份开放", /^@request\.auth\.collectionId = '[^']+'$/.test(jobs.listRule || ""), String(jobs.listRule));
 
 /* ---------- 行为面 ---------- */
 const mk = async (tag) => (await call("POST", "/api/collections/users/records", AH,
@@ -83,17 +83,19 @@ ok("登录用户可投稿（决策1：不设上传门槛）", fake.s === 200, "s
 ok("⚠ 冒名投稿被服务端盖回本人", fake.j?.authorId === A.id, "声称=" + String(B.id).slice(0, 6) + " 实得=" + String(fake.j?.authorId).slice(0, 6));
 const rowId = fake.j?.id;
 
-/* ---------- A1：建带 glbKey 的改件行 = 自动入队（钩子职责四） ----------
-   upload_jobs 的 createRule=null（仅超管）⇒ 浏览器建不了任务行，而入队又必须在服务端
-   发生，唯一干净落点是 mod_parts 的 onRecordAfterCreateSuccess（e.app.save 不走 API
-   规则链，lifecycle.pb.js:50 写 notifications 同款权限路径）。缺这一环 = worker 永远空转。
+/* ---------- A1：绑定上传票据，服务端同事务自动入队 ----------
+   upload_jobs 的 createRule=null（仅超管）。票据在探针独立库内用于验证数据库契约。
    任务行的 partId 用 filter 精确取，**不做全表断言**（生产上会有别人的真任务行）。 */
 const jobsOf = (pid) => call("GET", "/api/collections/upload_jobs/records?perPage=50&filter=" + encodeURIComponent(`partId="${pid}"`), AH);
+const ticketFor = (targetPartId) => call("POST", "/api/collections/upload_reservations/records", as(tokA),
+  { ownerId: A.id, bytes: 123, ext: "glb", targetPartId });
+const ticketKey = (ticket) => `mod-parts/${A.id}/ticket-${ticket.j?.id}.glb`;
 const noKeyJobs = await jobsOf(rowId);
 ok("没带 glbKey 的投稿不入队（不造注定失败的任务）", (noKeyJobs.j?.items || []).length === 0, "条数=" + (noKeyJobs.j?.items || []).length);
 
+const creationTicket = await ticketFor("");
 const withKey = await call("POST", "/api/collections/mod_parts/records", as(tokA),
-  { title: "探针带件改件" + TS, status: "draft", license: "online", glbKey: "mod-parts/" + A.id + "/auto.glb" });
+  { title: "探针带件改件" + TS, status: "draft", license: "online", glbKey: ticketKey(creationTicket) });
 ok("带 glbKey 的投稿建出", withKey.s === 200, "status=" + withKey.s + " " + (withKey.j?.message || ""));
 const autoJobs = await jobsOf(withKey.j?.id);
 const aj = (autoJobs.j?.items || [])[0];
@@ -114,12 +116,13 @@ ok("非作者改不动（404 是 PB 对不可见行的正确拒绝形状）", [4
 
 const foreign = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokA), { glbKey: "mod-parts/" + B.id + "/x.glb" });
 ok("⚠ glbKey 指他人前缀 → 400 拒绝", foreign.s === 400, "status=" + foreign.s + " " + (foreign.j?.message || ""));
-const own = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokA), { glbKey: "mod-parts/" + A.id + "/ok.glb", status: "published" });
-ok("本人前缀内的键可写 + 可发布", own.s === 200, "status=" + own.s + " " + (own.j?.message || ""));
+const patchTicket = await ticketFor(rowId);
+const own = await call("PATCH", "/api/collections/mod_parts/records/" + rowId, as(tokA), { glbKey: ticketKey(patchTicket), status: "published" });
+ok("本人票据可绑定原作品并发布", own.s === 200, "status=" + own.s + " " + (own.j?.message || ""));
 ok("authorId 仍回滚（归属改不动）", own.j?.authorId === A.id);
 const patchJobs = await jobsOf(rowId);
-ok("PATCH 补键不追加入队（入队只认 create；补件走「重新上传一份」= 新行新任务）",
-  (patchJobs.j?.items || []).length === 0, "条数=" + (patchJobs.j?.items || []).length);
+ok("PATCH 补传在原作品下入队一次",
+  (patchJobs.j?.items || []).length === 1, "条数=" + (patchJobs.j?.items || []).length);
 const guest2 = await call("GET", "/api/collections/mod_parts/records?perPage=100", {});
 ok("published 后游客可见", (guest2.j?.items || []).some((x) => x.id === rowId));
 
@@ -127,11 +130,12 @@ const jobTry = await call("POST", "/api/collections/upload_jobs/records", as(tok
   { partId: rowId, ownerId: A.id, status: "pending", inputKey: "mod-parts/" + A.id + "/x.glb" });
 ok("设计师不能**直接**自建任务（createRule=null；入队只由服务端钩子做）", jobTry.s === 403 || jobTry.s === 400, "status=" + jobTry.s);
 const job = await call("POST", "/api/collections/upload_jobs/records", AH,
-  { partId: rowId, ownerId: A.id, status: "pending", stage: "download", inputKey: "mod-parts/" + A.id + "/ok.glb", originalBytes: 123 });
+  { partId: rowId, ownerId: A.id, status: "pending", stage: "download", inputKey: ticketKey(patchTicket), originalBytes: 123 });
 ok("worker（超管）可建任务", job.s === 200, "status=" + job.s + " " + (job.j?.message || ""));
 const jobsA = await call("GET", "/api/collections/upload_jobs/records?perPage=100", as(tokA));
 const jobsB = await call("GET", "/api/collections/upload_jobs/records?perPage=100", as(tokB));
-ok("任务只进本人列表", (jobsA.j?.items || []).some((x) => x.id === job.j?.id) && !(jobsB.j?.items || []).some((x) => x.id === job.j?.id));
+ok("普通作者及其他用户均读不到内部任务", [jobsA, jobsB].every((response) =>
+  response.s === 200 && Array.isArray(response.j?.items) && response.j.items.length === 0));
 const jobPatch = await call("PATCH", "/api/collections/upload_jobs/records/" + job.j?.id, as(tokA), { status: "succeeded" });
 ok("本人不能把任务改成 succeeded", jobPatch.s === 403 || jobPatch.s === 400 || jobPatch.s === 404, "status=" + jobPatch.s);
 
@@ -180,7 +184,7 @@ ok("⚠ 游客挂不了改件标签（归属靠跨集合规则 ownedModelId.owne
 const kit = await call("POST", "/api/collections/kits/records", AH, { name: "探针机体" + TS, brand: "探针" });
 ok("探针机体建出（超管通道，kits 写=仅超管）", kit.s === 200, "status=" + kit.s);
 const theirPart = await call("POST", "/api/collections/mod_parts/records", AH,
-  { title: "探针他人改件" + TS, authorId: B.id, status: "published", license: "online" });
+  { title: "探针他人改件" + TS, authorId: B.id, status: "draft", license: "online" });
 ok("造出归属 B 的改件（超管可代建）", theirPart.s === 200, "status=" + theirPart.s);
 
 const linkOwn = await call("POST", "/api/collections/mod_part_kits/records", as(tokA), { partId: rowId, kitId: kit.j.id });
@@ -213,9 +217,14 @@ await call("DELETE", "/api/collections/mod_parts/records/" + withKey.j?.id, AH);
 for (const pid of [rowId, withKey.j?.id]) {
   for (const r of ((await jobsOf(pid)).j?.items || [])) await call("DELETE", "/api/collections/upload_jobs/records/" + r.id, AH);
 }
-// 事件两表按全表清（探针库语义；生产跑本脚本时**不可**用全表删——届时改成按 partId filter）
+for (const ticket of [creationTicket, patchTicket]) {
+  if (ticket.j?.id) await call("DELETE", "/api/collections/upload_reservations/records/" + ticket.j.id, AH);
+}
+// 只清本次探针作品产生的事件。
 for (const coll of ["mod_event_days", "mod_event_seen"]) {
-  const left = await call("GET", `/api/collections/${coll}/records?perPage=200`, AH);
+  if (!rowId) continue;
+  const filter = encodeURIComponent(`partId="${rowId}"`);
+  const left = await call("GET", `/api/collections/${coll}/records?perPage=200&filter=${filter}`, AH);
   for (const r of left.j?.items || []) await call("DELETE", `/api/collections/${coll}/records/${r.id}`, AH);
 }
 for (const u of [A, B]) await call("DELETE", "/api/collections/users/records/" + u.id, AH);

@@ -188,11 +188,13 @@ export async function applyPhotoEdit(
   recordId: string,
   edit: PhotoEdit,
   fieldKey = "photo",
-  baseUpdated?: string
+  baseUpdated?: string,
+  expectedRev?: number
 ): Promise<Row | null> {
   if (!edit.add.length && !edit.remove.length && !edit.reorder) return null;
   try {
     const fd = new FormData();
+    if (expectedRev !== undefined) fd.set("rev", String(expectedRev));
     if (edit.add.length) {
       if (edit.keep.length) {
         const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
