@@ -219,6 +219,17 @@ export default function MePage() {
                   </Link>
                 ))}
               </nav>
+
+              {/* 公开主页入口：头像/昵称已可点，但「能点」不等于「看得出能点」——
+                  给一条明写的文字入口，否则用户找不到自己的公开主页（站长反馈同款问题） */}
+              <div className="lm-me__public">
+                <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-me__public-link">
+                  查看公开主页 <span aria-hidden>›</span>
+                </Link>
+                <Link href={`/u/${encodeURIComponent(user.handle)}/cabinet`} className="lm-me__public-link">
+                  查看公开展柜 <span aria-hidden>›</span>
+                </Link>
+              </div>
             </section>
 
             {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}

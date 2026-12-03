@@ -107,3 +107,19 @@
    否则长昵称/长简介会把整个资料块顶出 390 视口（实测 docW 458）。 */
 .lm-me__identity > *,
 .lm-me__creator > * { min-width: 0; }
+/* 公开主页 / 公开展柜入口：两条并排的文字链接（比只让头像可点更好找） */
+.lm-me__public {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2) var(--lemo-space-4);
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-me__public-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+}
