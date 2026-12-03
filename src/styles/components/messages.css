@@ -234,12 +234,15 @@
   flex: 1;
   min-width: 0;
   resize: none;
+  height: auto;
   min-height: var(--lemo-touch-min);
   background: var(--lemo-bg);
   border-color: transparent;
   border-radius: var(--lemo-radius-pill);
   /* iOS 上 16px 防止聚焦时自动放大并遮住发送键。 */
   font-size: var(--lemo-fs-input);
+  line-height: 1.5;
+  padding-block: calc(var(--lemo-space-2) + var(--lemo-space-1) / 2);
 }
 
 .lm-msg-bar__send {
