@@ -13,10 +13,10 @@ export default async function MyFollowsPage({ searchParams }: { searchParams: Pr
   const initialTab = tab === "followers" ? "followers" : "following";
   return (
     <>
-      <TopBar title="关注与粉丝" showBack backHref="/me" />
-      <div className="lm-page" style={{ maxWidth: 720 }}>
+      <TopBar title="关注与粉丝" showBack backHref="/me" className="lm-follow-list__topbar" />
+      <main className="lm-page lm-follow-list">
         <FollowLists key={initialTab} initialTab={initialTab} />
-      </div>
+      </main>
     </>
   );
 }
