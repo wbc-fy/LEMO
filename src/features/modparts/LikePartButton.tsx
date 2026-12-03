@@ -18,7 +18,7 @@ export default function LikePartButton({ partId, initialCount = 0 }: { partId: s
       onClick={() => void toggle()}
     >
       <IconHeart size={22} strokeWidth={1.8} filled={liked} aria-hidden />
-      <span className="lm-v31-work-actions__count">{failed ? "重试" : formatWan(count)}</span>
+      <span className="lm-v31-work-actions__count lm-reaction-count">{failed ? "重试" : formatWan(count)}</span>
     </button>
   );
 }

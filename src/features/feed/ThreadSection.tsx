@@ -421,7 +421,7 @@ export default function ThreadSection({
           onClick={() => void onToggleReaction(c)}
         >
           <IconHeart size={18} filled={e.liked} />
-          <span className="lm-like-count">{e.likes > 0 ? formatCount(e.likes) : ""}</span>
+          <span className="lm-reaction-count">{e.likes > 0 ? formatCount(e.likes) : ""}</span>
         </button>
         <button
           type="button"

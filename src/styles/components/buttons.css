@@ -105,3 +105,26 @@
   color: var(--lemo-press-foreground, var(--lemo-primary));
   transition-duration: 65ms;
 }
+
+/* 互动数字共用同一尺寸，空数字也预留位置。 */
+.lm-reaction-count {
+  min-block-size: 1lh;
+  inline-size: 6ch;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.lm-favorite-toggle[aria-pressed="true"] > svg,
+.lm-favorite-toggle:not(:disabled, [aria-disabled="true"]):is(:active, [data-lm-pressed]) > svg {
+  color: var(--lemo-star);
+}
+
+.lm-favorite-toggle__label { min-inline-size: 3em; }
+
+.lm-model-favorite:not([aria-pressed="true"], :active, [data-lm-pressed]) > svg {
+  color: var(--lemo-text-secondary);
+}
