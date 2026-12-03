@@ -1,6 +1,7 @@
 # 乐模 LEMO · 成果日志
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
+
 ## 未发版（2026-12-03 · feat）—— 个人中心按指南 13 重排
 
 - 结构：资料（头像/昵称进公开主页、显式「编辑资料」）→ 四项真实统计（笔记/粉丝/关注/获赞）→ 四个快捷入口（展柜/收藏/喜欢/消息）→ 创作者中心（已发布/草稿/近期浏览 + 我的笔记/草稿箱，按 `featureFlags.modPartsIndex` 门控）→ 账号与隐私 → 小乐与工具 → 退出登录。
@@ -11,6 +12,19 @@
 - 补入口：资料块下方新增「查看公开主页 ›」「查看公开展柜 ›」两条文字链接（44px 触达）。头像/昵称虽已可点，但「能点」不等于「看得出能点」——用户反馈找不到自己的公开主页。
 - 修一个真 bug：`.lm-me__identity` / `.lm-me__creator` 的隐式网格列默认 `minmax(auto,auto)`，长简介会把整块顶到 426px → 实测 docW 458 横溢；改 `minmax(0,1fr)` + 子项 `min-width:0` 后 360/390/1280 三档均 `docW == vw`。
 - 验证：tsc 0 / 354 测试 / build 过；390 CDP 无 console error、已水合，四统计与四入口齐全。
+
+## 未发版（2026-12-03 · feat/ops）—— 评论/互动关系对账脚本
+
+- 新增 `scripts/comment-integrity.mjs`（+ 纯逻辑 `scripts/lib/comment-integrity-core.mjs`）：体检评论关系列（`postRecord/partRecord`）、重复/缺失 `legacyId`、计数派生列漂移，默认 dry-run，`--json` 给机器读，`--snapshot` 支持离线快照。
+- 工具只读对账，发现异常返回非零退出码。修复前先确认评论引用归属与并发计数口径。
+- 背景：迁移 `1797500000` 回填关系列只认「legacyId 唯一命中」，歧义/孤儿/重复标识的历史行会留空（匿名不可见），计数列是触发器维护的派生值、手工 PATCH 后会持续漂移。
+- 文档：`docs/OPERATIONS.md` 新增「十、互动关系对账」；`package.json` 加 `integrity:comments`。
+- 验证：`tests/scripts/comment-integrity.test.ts` 6 条单测（关系缺失/歧义/孤儿/重复标识/计数漂移/缺 legacyId）；本地独立 PB（`:8091`）实跑——体检出 19 项，`--fix --rekey-duplicates --recount` 修复后复跑 0 问题。
+
+
+## 未发版（2026-12-03 · docs）—— 互动关系加固经验入 LESSONS
+
+- 新增「互动关系表四件套」条目，记录真库验收、绕 API 导入的校验职责，以及历史帖子标识歧义的处理。
 
 ## 未发布 · V3.1 清理与规范
 

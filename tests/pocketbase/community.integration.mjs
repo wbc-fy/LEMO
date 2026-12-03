@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { startPocketBase } from "./instance.mjs";
 
 const comments = "comments";
@@ -24,8 +26,23 @@ function duplicate(result) {
 }
 
 test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
-  const { api: guest, superuser } = await startPocketBase(t);
+  const { api: guest, baseUrl, superuser } = await startPocketBase(t);
   const password = randomBytes(18).toString("hex");
+  await t.test("对账 CLI 可从真实库读取迁移后的记录", async () => {
+    const email = "integrity-tool@example.invalid";
+    await superuser.create("_superusers", { email, password, passwordConfirm: password });
+    const cli = fileURLToPath(new URL("../../scripts/comment-integrity.mjs", import.meta.url));
+    const result = spawnSync(process.execPath, [cli, "--url", baseUrl, "--json"], {
+      env: { ...process.env, LEMO_PB_ADMIN_EMAIL: email, LEMO_PB_ADMIN_PASSWORD: password },
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.ok([0, 1].includes(result.status), result.stderr || result.stdout);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.summary.comments, (await superuser.list("comments", "")).length);
+    assert.equal(report.summary.posts, (await superuser.list("posts", "")).length);
+    assert.equal(result.status, report.issues.length ? 1 : 0);
+  });
   async function account(handle, isAdmin = false) {
     await superuser.create("users", { handle, name: handle, password, passwordConfirm: password, isAdmin });
     return guest.signIn("users", handle, password);
