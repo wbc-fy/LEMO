@@ -32,12 +32,12 @@ const filters: { key: Filter; label: string }[] = [
 const uploadOpen = featureFlags.modPartsUpload;
 
 function fileLabel(part: ModPart, job?: ModJobSummary) {
-  if (!part.glbKey) return "图文展示";
+  if (!part.glbKey) return part.effectPhotos.length ? "图文展示" : "暂无图片或 3D 模型";
   if (job?.status === "failed") return "文件加工失败";
   if (job?.status === "pending" || job?.status === "running") return "文件加工中";
   if (job?.status === "swept") return "模型文件已清理";
   if (canPreviewModPart(part)) return "3D 可体验";
-  return "模型文件已上传，等待加工结果";
+  return "模型文件已上传，暂无加工状态";
 }
 
 export default function MyPartsPage() {
@@ -47,7 +47,9 @@ export default function MyPartsPage() {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingJobs, setLoadingJobs] = useState(true);
   const [error, setError] = useState("");
+  const [jobError, setJobError] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState("");
@@ -59,6 +61,7 @@ export default function MyPartsPage() {
     if (!loggedIn) return;
     let active = true;
     setLoading(true);
+    setLoadingJobs(true);
     setError("");
     void loadMyModParts().then((result) => {
       if (!active) return;
@@ -67,7 +70,10 @@ export default function MyPartsPage() {
       setLoading(false);
     });
     void loadJobSummaries().then((list) => {
-      if (active && list) setJobs(Object.fromEntries(list.map((job) => [job.partId, job])));
+      if (!active) return;
+      if (list) setJobs(Object.fromEntries(list.map((job) => [job.partId, job])));
+      setJobError(list === null);
+      setLoadingJobs(false);
     });
     return () => { active = false; };
   }, [loggedIn, attempt]);
@@ -86,7 +92,10 @@ export default function MyPartsPage() {
         return;
       }
       const result = await setModPartStatus(part.id, action, part.rev);
-      if (!result.ok) return toast(result.error || "状态更新失败，请重试。", "error");
+      if (!result.ok) {
+        setError((result.error || "状态更新失败。") + " 请刷新列表确认作品状态后再操作。");
+        return;
+      }
       setRows((current) => current?.map((row) => row.id === part.id
         ? { ...row, status: action, rev: result.data?.rev ?? row.rev }
         : row) ?? null);
@@ -113,13 +122,19 @@ export default function MyPartsPage() {
       </TopBar>
       <section className="lm-page lm-own-parts" aria-label="我的投稿列表" aria-busy={loggedIn ? loading : undefined}>
         {loggedIn === false ? (
-          <EmptyState text="登录后才能查看自己的投稿。" action={<Link className="lm-btn lm-btn--primary" href="/login?next=%2Fme%2Fparts">去登录</Link>} />
+          <EmptyState text="登录后才能查看自己的投稿。" action={<Link className="lm-btn lm-btn--primary" href="/login?returnTo=%2Fme%2Fparts">去登录</Link>} />
         ) : null}
         {loggedIn === null || (loggedIn && loading && rows === null) ? <p className="lm-meta" role="status">正在读取投稿…</p> : null}
         {error ? (
           <div className="lm-own-parts__notice">
             <p role="alert">{error}</p>
-            <Button type="button" variant="soft" disabled={Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>重试</Button>
+            <Button type="button" variant="soft" disabled={Boolean(busy) || loading} onClick={() => setAttempt((value) => value + 1)}>刷新列表</Button>
+          </div>
+        ) : null}
+        {jobError && all.some((part) => part.glbKey) ? (
+          <div className="lm-own-parts__notice lm-own-parts__job-notice">
+            <p role="alert">加工状态刷新失败。</p>
+            <Button type="button" variant="soft" disabled={Boolean(busy) || loadingJobs} onClick={() => setAttempt((value) => value + 1)}>重试刷新加工状态</Button>
           </div>
         ) : null}
         {rows !== null ? (
@@ -167,7 +182,9 @@ export default function MyPartsPage() {
                               <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
                             ) : null}
                             {status === "published" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
-                            {part.glbKey && !canPreviewModPart(part) ? <button type="button" disabled={loading || Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>刷新加工状态</button> : null}
+                            {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (
+                              <button type="button" disabled={loading || loadingJobs || Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>刷新加工状态</button>
+                            ) : null}
                             <button type="button" className="lm-own-parts__delete" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "delete")}>删除作品</button>
                           </div>
                         </details>
