@@ -26,13 +26,16 @@ interface TopBarProps {
   backHref?: string;
   /** 返回导航前可同步保存当前页面的本机状态。 */
   onBeforeBack?: () => void;
+  canGoBack?: () => boolean;
+  immersive?: boolean;
   children?: ReactNode;
   className?: string;
 }
 
-export default function TopBar({ title, showBack = false, backHref, onBeforeBack, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, children, className }: TopBarProps) {
   const router = useRouter();
   const onBack = () => {
+    if (canGoBack && !canGoBack()) return;
     onBeforeBack?.();
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
@@ -65,15 +68,15 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
             </Link>
           )}
           {/* 桌面端顶导航（≥960px 显示；移动端由 CSS 隐藏，走底部导航） */}
-          <TopNav />
+          {immersive ? null : <TopNav />}
         </div>
         <div className="lm-topbar__center">
-          <HeaderSearch />
+          {immersive ? null : <HeaderSearch />}
         </div>
         <div className="lm-topbar__right">
           {children}
           {/* 桌面端右侧动作区：投稿 + 头像（B 站式） */}
-          <TopNavActions />
+          {immersive ? null : <TopNavActions />}
         </div>
       </div>
     </header>

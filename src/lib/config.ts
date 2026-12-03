@@ -65,6 +65,7 @@ export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/agent"]
 export function isFullscreenRoute(pathname: string): boolean {
   if (!pathname) return false;
   if ((fullscreenExactRoutes as readonly string[]).includes(pathname)) return true;
+  if (/^\/me\/parts\/[^/]+\/place$/.test(pathname)) return true;
   return fullscreenRoutePrefixes.some(
     (prefix) => pathname.startsWith(prefix) && pathname !== "/build"
   );
