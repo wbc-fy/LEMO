@@ -1,0 +1,127 @@
+/* 个人中心（/me）结构样式。只做本页容器与入口块，不改全站 token、不动字号体系。 */
+.lm-me { gap: var(--lemo-space-6); }
+
+/* ① 资料块 */
+.lm-me__identity {
+  display: grid;
+  gap: var(--lemo-space-4);
+  padding: var(--lemo-space-4);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+}
+.lm-me__avatar { flex: none; width: 64px; border-radius: 50%; overflow: hidden; }
+.lm-me__name {
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+  color: var(--lemo-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ② 统计行：四格等宽，数字上、标签下 */
+.lm-me__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-me__stat {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-me__stat b {
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-h2);
+  font-variant-numeric: tabular-nums;
+}
+.lm-me__stats .lm-me__stat { min-height: 44px; }
+.lm-me__stat-link span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ③ 四个快捷入口 */
+.lm-me__quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-me__quick-item {
+  display: grid;
+  justify-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+  border-radius: var(--lemo-radius-md);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-me__quick-item:hover,
+.lm-me__quick-item:focus-visible { background: var(--lemo-surface-soft); }
+
+/* ④ 创作者中心 */
+.lm-me__creator {
+  display: grid;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+}
+.lm-me__creator-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-text);
+}
+.lm-me__creator-head h2 {
+  margin: 0;
+  font-size: var(--lemo-fs-h2);
+  font-weight: 600;
+}
+.lm-me__creator-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+.lm-me__creator-empty {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-me__creator-rows { border-radius: var(--lemo-radius-md); overflow: hidden; }
+
+@media (min-width: 960px) {
+  .lm-me__identity,
+  .lm-me__creator { padding: var(--lemo-space-6); }
+}
+
+/* 网格子项默认可被内容撑破（min-width:auto），这里统一夹住，
+   否则长昵称/长简介会把整个资料块顶出 390 视口（实测 docW 458）。 */
+.lm-me__identity > *,
+.lm-me__creator > * { min-width: 0; }
+/* 公开主页 / 公开展柜入口：两条并排的文字链接（比只让头像可点更好找） */
+.lm-me__public {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2) var(--lemo-space-4);
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-me__public-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+}

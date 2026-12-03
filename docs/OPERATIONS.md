@@ -196,3 +196,27 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 - 动手前读 `docs/LESSONS.md` 对应小节（环境/构建 §一，浏览器验证 §二，表单 §三，加字段 §四 checklist，PocketBase §八）；
 - 开发红线全文在 `CLAUDE.md`（构建互斥、schema 只写迁移、钩子四铁律、`finally{e.next()}` 等）；
 - 踩新坑当天记 LESSONS，成果记 CHANGELOG 顶部小节，版本号不动。
+
+## 十、互动关系对账（评论 / 点赞 / 收藏）
+
+**何时跑**：发版后、批量导入/清理数据后、有人手工改过 `mod_parts.likeCount/favoriteCount/commentCount` 或 `posts.repliesCount` 之后；以及出现「某条评论作者能看见、匿名看不到」时。
+
+**只读体检**
+
+```bash
+LEMO_PB_ADMIN_EMAIL=... LEMO_PB_ADMIN_PASSWORD=... \
+  node scripts/comment-integrity.mjs --url https://api.<域名>
+```
+
+- `--json` 输出机器可读报告。退出码 `0` 表示无异常，`1` 表示发现异常，`2` 表示参数、快照或连接失败。
+- `--snapshot snapshot.json` 离线分析。快照须包含 `posts`、`parts`、`comments`、`likes`、`favorites` 五个数组，集合为空时传 `[]`。
+- 在线读取多个集合时，业务写入可能造成暂时差异。确认异常时优先使用一致的数据库副本或离线快照。
+
+**判读**
+
+- `orphan-target` 与 `ambiguous-target` 表示目标缺失或归属不确定，先核查原始内容。
+- `relation-missing`、`relation-stale` 或 `relation-wrong` 表示关系缺失或不一致，核实归属和目标可见性后再制定修复方案。
+- `count-drift` 表示计数与关系不一致。点赞和收藏已有服务端定时对账，确认持续异常后在数据库事务内重算，避免覆盖新的互动。
+- `duplicate-legacy-id` 与 `legacy-id-missing` 表示标识异常。修正前须核查回复、互动等引用的实际归属。
+
+报告供人工核查。工具不写评论、关系或计数，旧写入开关会作为非法参数返回退出码 2。
