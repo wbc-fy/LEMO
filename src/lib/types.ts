@@ -474,13 +474,11 @@ export interface ConversationCard {
   unread: number;
 }
 
-/** getMessages 返回契约（-created 流；UI 反转渲染 + 上滑加载更早） */
+/** 会话历史，按创建时间与 ID 从新到旧。 */
 export interface MessagesPage {
   items: PrivateMessageRow[];
-  page: number;
   hasMore: boolean;
 }
-
 /** user_blocks 集合行 + 被拉黑者富化（仅本人发起的单向可见；被拉黑方 200-空=反枚举） */
 export interface BlockEntry {
   id: string;

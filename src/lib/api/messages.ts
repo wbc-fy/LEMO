@@ -63,29 +63,23 @@ export async function getConversations(ownerId: string, before?: ConversationCur
 
 /* ---------- 单会话消息流 ---------- */
 
-/**
- * 与对端的消息流（ChatPane 消费）：-created 新在前，UI 反转渲染 + 上滑加载更早。
- * 可见性结构 filter：(我发 && 我未隐藏) || (我收 && 我未隐藏)——双方独立隐藏位
- * 各自生效（Q2 拍板）；双层括号纪律（含 || 必括号，1792528005 先例）。
- */
-export async function getMessages(peerId: string, opts?: { page?: number }): Promise<MessagesPage> {
-  const page = Math.max(1, opts?.page ?? 1);
-  if (!(await remoteBoot())) return { items: [], page, hasMore: false };
-  const me = sessionUserId();
-  if (!me || !peerId) return { items: [], page, hasMore: false };
-  try {
-    const filter =
-      `((senderId=${q(me)} && recipientId=${q(peerId)} && deletedForSender=false)` +
-      ` || (recipientId=${q(me)} && senderId=${q(peerId)} && deletedForRecipient=false))`;
-    const res = await pb()
-      .collection("private_messages")
-      .getList<Row>(page, 50, { filter, sort: "-created", requestKey: rk() });
-    return { items: parseRows(privateMessageRowSchema, res.items), page, hasMore: page < res.totalPages };
-  } catch {
-    return { items: [], page, hasMore: false };
-  }
+/** 游标固定在已加载历史的最早一条。新消息到达时不会移动翻页边界。 */
+export async function getMessages(peerId: string, ownerId: string, before?: MsgCursor): Promise<MessagesPage> {
+  if (!(await remoteBoot())) throw new Error("聊天记录暂时无法连接");
+  if (sessionUserId() !== ownerId) throw new Error("登录已失效，请重新登录");
+  const visible = `((senderId=${q(ownerId)} && recipientId=${q(peerId)} && deletedForSender=false)`
+    + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)} && deletedForRecipient=false))`;
+  const filter = before
+    ? `${visible} && (created < ${q(before.created)} || (created = ${q(before.created)} && id < ${q(before.id)}))`
+    : visible;
+  const res = await pb().collection("private_messages").getList<Row>(1, 51, {
+    filter,
+    sort: "-created,-id",
+    skipTotal: true,
+    requestKey: rk(),
+  });
+  return { items: parseRows(privateMessageRowSchema, res.items.slice(0, 50)), hasMore: res.items.length > 50 };
 }
-
 /** 对端公开资料（ChatPane 头部：名字 Link /u/[handle] + 头像）；查无/失败 null（回落 id 展示）
  *
  *  对端 id 只有一副面孔：`users` 集合**没有 legacyId 字段**（2026-10-23 探针实证：按
@@ -135,7 +129,9 @@ export async function sendMessage(recipientId: string, text: string, clientToken
     body: JSON.stringify({ recipientId, text: t, clientToken: clientToken ?? newMessageToken() }),
   });
   const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: Row } | null;
-  if (!res.ok || !body?.ok) throw new Error(body?.error || "发送失败，请稍后重试");
+  if (!res.ok || !body?.ok) {
+    throw Object.assign(new Error(body?.error || "发送失败，请稍后重试"), { status: res.status });
+  }
   const parsed = parseRow(privateMessageRowSchema, body.message ?? {});
   if (!parsed) throw new Error("发送失败，请稍后重试");
   return parsed;
@@ -243,121 +239,121 @@ export async function drainBackfill(
   return c;
 }
 
-export async function subscribeMessages(
-  peerId: string,
-  onEvent: (evt: MessageEvent) => void,
-  initialCursor?: { created: string; id: string }
-): Promise<() => void> {
-  const noop = () => {};
-  if (!(await remoteBoot())) return noop;
-  const me = sessionUserId();
-  if (!me || !peerId) return noop;
-  /* B5 重连补拉：realtime 断线窗口里的事件会丢——以 (created,id) 稳定序游标
-     补拉缺口（online 事件 + 45s 周期对账），emitted 去重防与实时事件双发。
-     游标初值由消费侧传入（首屏最后一行），没传则只从实时事件起算。 */
-  let cursor = initialCursor ?? null;
-  const emitted = new Set<string>();
-  const involvesFilter =
-    `((senderId=${q(me)} && recipientId=${q(peerId)})` +
-    ` || (recipientId=${q(me)} && senderId=${q(peerId)}))`;
-  const hiddenForMe = (row: PrivateMessageRow) =>
-    row.senderId === me ? row.deletedForSender : row.deletedForRecipient;
-  const emitNew = (row: PrivateMessageRow) => {
-    if (emitted.has(row.id)) return;
-    emitted.add(row.id);
-    if (!cursor || row.created > cursor.created || (row.created === cursor.created && row.id > cursor.id)) {
-      cursor = { created: row.created, id: row.id };
-    }
-    if (!hiddenForMe(row)) onEvent({ action: "new", message: row });
+/** 每个页面拥有可关闭的连接，避免离页后 SDK 继续重连。 */
+function createMessageRealtime() {
+  const main = pb();
+  const client = new PocketBase(main.baseUrl, main.authStore);
+  const stop = () => {
+    const realtime = client.realtime;
+    // PocketBase 0.28 的公开退订在重连期间只移除监听器，不取消重连定时器。
+    (realtime as unknown as { disconnect(): void }).disconnect();
+    void realtime.unsubscribe().catch(() => {});
   };
-  let backfilling = false;
-  const backfill = async () => {
-    if (!cursor || backfilling) return;
-    backfilling = true;
-    try {
-      /* 游标驱动恒取第 1 页：页码+游标同时推进会跳过中间消息（审查 P1 实锤：
-         250 积压时第二轮取第 2 页直接读 201–250）。drain 内部局部游标连续推进，
-         与实时事件推进的共享游标分离，收尾取两者较新者。 */
-      const end = await drainBackfill(
-        (c) =>
-          pb()
-            .collection("private_messages")
-            .getList<Row>(1, 100, {
-              filter: `${involvesFilter} && (created > ${q(c.created)} || (created = ${q(c.created)} && id > ${q(c.id)}))`,
-              sort: "created,id",
-              requestKey: rk(),
-            })
-            .then((r) => r.items ?? []),
-        cursor,
-        emitNew
-      );
-      if (end && (!cursor || end.created > cursor.created || (end.created === cursor.created && end.id > cursor.id))) {
-        cursor = end;
-      }
-    } catch { /* 补拉失败：下轮周期再试，已拉消息不受影响 */ }
-    backfilling = false;
-  };
-  const onOnline = () => { void backfill(); };
-  let timer: ReturnType<typeof setInterval> | null = null;
-  try {
-    const unsub = await pb()
-      .collection("private_messages")
-      .subscribe(
-        "*",
-        (e) => {
-          if (e.action !== "create" && e.action !== "update" && e.action !== "delete") return;
-          const row = parseRow(privateMessageRowSchema, e.record as unknown as Row);
-          if (!row) return;
-          // 窄判断双保险：filter 已限本会话，此处再验当事人（R3 缓解）
-          const involves =
-            (row.senderId === me && row.recipientId === peerId) ||
-            (row.recipientId === me && row.senderId === peerId);
-          if (!involves) return;
-          if (e.action === "create") {
-            emitNew(row);
-          } else if (e.action === "update") {
-            if (hiddenForMe(row)) onEvent({ action: "hidden", id: row.id });
-            // read 位变化：忽略（markMessagesRead 批量 save 的广播风暴在此吸收）
-          } else {
-            onEvent({ action: "hidden", id: row.id }); // delete 携最后已知 record（三处实证）
-          }
-        },
-        { filter: involvesFilter, requestKey: rk() }
-      );
-    if (typeof window !== "undefined") {
-      window.addEventListener("online", onOnline);
-      timer = setInterval(() => { void backfill(); }, 45000);
-    }
-    return () => {
-      if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
-      if (timer) clearInterval(timer);
-      try { unsub(); } catch { /* 已断 */ }
-    };
-  } catch {
-    return noop; // 订阅失败：已拉消息仍展示，只是无实时更新
-  }
+  return { client, stop };
 }
 
+export async function subscribeMessages(
+  peerId: string,
+  ownerId: string,
+  onEvent: (evt: MessageEvent) => void,
+  onConnection: (connected: boolean) => void,
+  initialCursor: MsgCursor,
+): Promise<(() => void) | null> {
+  if (!(await remoteBoot()) || sessionUserId() !== ownerId) return null;
+  const { client, stop } = createMessageRealtime();
+  const filter = `((senderId=${q(ownerId)} && recipientId=${q(peerId)})`
+    + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)}))`;
+  let active = true;
+  let cursor = initialCursor;
+  let backfilling = false;
+
+  const receive = (row: PrivateMessageRow, removed = false) => {
+    if (!active || sessionUserId() !== ownerId) return;
+    const mine = row.senderId === ownerId && row.recipientId === peerId;
+    const theirs = row.senderId === peerId && row.recipientId === ownerId;
+    if (!mine && !theirs) return;
+    if (removed || (mine ? row.deletedForSender : row.deletedForRecipient)) {
+      onEvent({ action: "hidden", id: row.id });
+    } else {
+      onEvent({ action: "new", message: row });
+    }
+  };
+
+  // 实时消息可能先于缺口补拉到达，只用后端顺序读取结果推进补拉游标。
+  const backfill = async () => {
+    if (!active || backfilling || sessionUserId() !== ownerId) return;
+    backfilling = true;
+    try {
+      const end = await drainBackfill(
+        async (c) => {
+          if (!active || sessionUserId() !== ownerId) return [];
+          const res = await client.collection("private_messages").getList<Row>(1, 100, {
+            filter: `${filter} && (created > ${q(c.created)} || (created = ${q(c.created)} && id > ${q(c.id)}))`,
+            sort: "created,id",
+            skipTotal: true,
+            requestKey: rk(),
+          });
+          return res.items;
+        },
+        cursor,
+        receive,
+      );
+      if (end) cursor = end;
+    } catch {
+      // 连接或查询失败后保留游标，等下一次补拉。
+    } finally {
+      backfilling = false;
+    }
+  };
+  const connected = () => {
+    if (active && sessionUserId() === ownerId) {
+      onConnection(true);
+      void backfill();
+    }
+  };
+  client.realtime.onDisconnect = () => {
+    if (active) onConnection(false);
+  };
+  try {
+    await client.collection("private_messages").subscribe("*", (e) => {
+      const row = parseRow(privateMessageRowSchema, e.record as unknown as Row);
+      if (row && e.action === "create") receive(row);
+      if (row && (e.action === "delete" || (e.action === "update" &&
+        (row.senderId === ownerId ? row.deletedForSender : row.deletedForRecipient)))) {
+        receive(row, true);
+      }
+    }, { filter, requestKey: rk() });
+    await client.realtime.subscribe("PB_CONNECT", connected);
+    if (sessionUserId() !== ownerId) {
+      active = false;
+      stop();
+      return null;
+    }
+    connected();
+    const timer = setInterval(() => void backfill(), 45000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      stop();
+    };
+  } catch {
+    active = false;
+    stop();
+    onConnection(false);
+    return null;
+  }
+}
 /** 订阅不可变当事人字段。连接恢复时重拉服务端快照。 */
 export async function subscribeInbox(
   onChange: () => void,
   { includeSent = false, ownerId = sessionUserId() }: { includeSent?: boolean; ownerId?: string | null } = {},
 ): Promise<(() => void) | null> {
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return null;
-  const main = pb();
-  // 隔离订阅生命周期。首次订阅失败时，清除该连接已登记的监听器。
-  const client = new PocketBase(main.baseUrl, main.authStore);
+  const { client, stop: unsubscribe } = createMessageRealtime();
   const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
   const filter = includeSent
     ? `(recipientId=${q(ownerId)} || senderId=${q(ownerId)})`
     : `recipientId=${q(ownerId)}`;
-  const realtime = client.realtime;
-  const unsubscribe = () => {
-    // PocketBase 0.28 的公开退订在重连期间只移除监听器，不取消重连定时器。
-    // 此客户端只有这一处订阅，可以直接关闭连接并清空监听器。
-    (realtime as unknown as { disconnect(): void }).disconnect();
-    void realtime.unsubscribe().catch(() => {});
-  };
   try {
     await client.collection("private_messages").subscribe("*", refresh, { filter, requestKey: rk() });
     await client.realtime.subscribe("PB_CONNECT", refresh);
