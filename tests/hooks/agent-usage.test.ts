@@ -100,6 +100,29 @@ describe("小乐额度账本", () => {
     expect(updates).toHaveLength(2);
     expect(updates.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
     expect(updates.every((q) => q.params.n === 42)).toBe(true);
+    /* 无 status 时（旧调用方）三个观测列写 0，不污染错误率 */
+    expect(updates.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
+  });
+
+  it("失败与中断分别计入 errorCount / abortedCount，并累加首 token 用时", async () => {
+    const app = makeApp();
+    const base = { action: "tokens", input: 10, output: 0 };
+    await handler?.(makeRouteEvent({
+      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "error", firstTokenMs: 1200 },
+    }));
+    await handler?.(makeRouteEvent({
+      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "aborted", firstTokenMs: 0 },
+    }));
+    await handler?.(makeRouteEvent({
+      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "done", firstTokenMs: 800 },
+    }));
+    const updates = app.queries.filter((q) => q.sql.startsWith("UPDATE agent_usage_daily"));
+    expect(updates).toHaveLength(6);
+    /* 每轮两行（个人 + 全局）带同一组增量 */
+    const perTurn = [updates.slice(0, 2), updates.slice(2, 4), updates.slice(4, 6)];
+    expect(perTurn.map((pair) => pair.map((q) => q.params.err))).toEqual([[1, 1], [0, 0], [0, 0]]);
+    expect(perTurn.map((pair) => pair.map((q) => q.params.abort))).toEqual([[0, 0], [1, 1], [0, 0]]);
+    expect(perTurn.map((pair) => pair.map((q) => q.params.ftm))).toEqual([[1200, 1200], [0, 0], [800, 800]]);
   });
 
   it("未知 action 返回 400", async () => {

@@ -8,7 +8,10 @@
  *     哨兵行自增后回读 > 上限 → throw 回滚；
  *   - UNIQUE(ownerId,date) 支撑 ON CONFLICT upsert；SQLite 写锁串行化并发（红线11①：
  *     禁 getInt()+1→save；counters.pb.js 同款事务原子 SQL 教义）。
- * POST {action:"tokens", input, output} → 原子累加 tokenUsage（个人行 + 全局哨兵行）。
+ * POST {action:"tokens", input, output, status?, firstTokenMs?} → 原子累加 tokenUsage
+ *   （个人行 + 全局哨兵行），并按 status 累加 errorCount / abortedCount 与 firstTokenMsSum
+ *   （1797900000 新列；观测用，行不存在即忽略）。
+ *   失败请求也要记账——正是要看到它消耗了多少 token、多久出首字。
  *
  * 2026-12-04：全局额度原来是 findRecordsByFilter 取当天前 1000 行再求和，用户破千后
  *   静默少算 —— 改为哨兵行原子自增。哨兵 ownerId 不是 PB 记录 id，users 的
@@ -76,12 +79,22 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
 
     if (action === "tokens") {
       const n = Math.max(0, (parseInt(body.input, 10) || 0) + (parseInt(body.output, 10) || 0));
+      const status = String(body.status || "");
+      /* 用 CASE 式累加而不是拼动态 SET：语句只有一条，两行各跑一次 */
+      const isError = status === "error" ? 1 : 0;
+      const isAborted = status === "aborted" ? 1 : 0;
+      const firstTokenMs = Math.max(0, parseInt(body.firstTokenMs, 10) || 0);
       for (let i = 0; i < 2; i++) {
         const owner = i === 0 ? uid : GLOBAL_OWNER;
         e.app.db().newQuery(
-          "UPDATE agent_usage_daily SET tokenUsage = COALESCE(tokenUsage, 0) + {:n}, updated = {:now} " +
+          "UPDATE agent_usage_daily SET " +
+          "tokenUsage = COALESCE(tokenUsage, 0) + {:n}, " +
+          "errorCount = COALESCE(errorCount, 0) + {:err}, " +
+          "abortedCount = COALESCE(abortedCount, 0) + {:abort}, " +
+          "firstTokenMsSum = COALESCE(firstTokenMsSum, 0) + {:ftm}, " +
+          "updated = {:now} " +
           "WHERE ownerId = {:u} AND date = {:d}"
-        ).bind({ n: n, u: owner, d: day, now: now }).execute();
+        ).bind({ n: n, err: isError, abort: isAborted, ftm: firstTokenMs, u: owner, d: day, now: now }).execute();
       }
       return e.json(200, { ok: true });
     }

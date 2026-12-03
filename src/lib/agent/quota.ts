@@ -29,12 +29,24 @@ export async function consumeQuota(token: string): Promise<QuotaResult> {
   return { kind: "ok", remaining: body?.remaining ?? 0 };
 }
 
-/** 回合结束后记账 token（观测用，失败不影响对话） */
-export function reportTokens(token: string, input: number, output: number): void {
+export type UsageReport = {
+  input: number;
+  output: number;
+  /** done / error / aborted —— 失败请求的 token 消耗同样要记，正是要看的那部分 */
+  status: string;
+  /** 首字用时（毫秒）：从请求进来到第一个 text_delta / tool_start */
+  firstTokenMs?: number;
+};
+
+/**
+ * 回合结束后记账（观测用，失败不影响对话）：token、错误/中断计数、首 token 用时。
+ * 服务端按日聚合到 agent_usage_daily（迁移 1797900000）。
+ */
+export function reportUsage(token: string, usage: UsageReport): void {
   void fetch(`${pbBase()}/api/lemo/agent/usage`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "tokens", input, output }),
+    body: JSON.stringify({ action: "tokens", ...usage }),
     signal: AbortSignal.timeout(5000),
   }).catch(() => {});
 }

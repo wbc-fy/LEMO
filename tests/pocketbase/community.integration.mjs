@@ -139,9 +139,17 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
 
     const sent = await alice.request("POST", "/api/lemo/agent/usage", { action: "tokens", input: 30, output: 12 });
     assert.equal(sent.status, 200);
+    await alice.request("POST", "/api/lemo/agent/usage", {
+      action: "tokens", input: 50, output: 0, status: "error", firstTokenMs: 1500,
+    });
     const after = await superuser.list("agent_usage_daily", `date = "${today}"`);
-    assert.equal(after.find((row) => row.ownerId === idOf(alice)).tokenUsage, 42);
-    assert.equal(after.find((row) => row.ownerId === "_global").tokenUsage, 42, "全局行同步记 token");
+    assert.equal(after.find((row) => row.ownerId === idOf(alice)).tokenUsage, 92);
+    assert.equal(after.find((row) => row.ownerId === "_global").tokenUsage, 92, "全局行同步记 token");
+    for (const row of after) {
+      assert.equal(row.errorCount, 1, `${row.ownerId} 的错误计数`);
+      assert.equal(row.abortedCount, 0);
+      assert.equal(row.firstTokenMsSum, 1500, "首 token 用时按累加存");
+    }
 
     for (const row of after) await superuser.remove("agent_usage_daily", row.id);
   });

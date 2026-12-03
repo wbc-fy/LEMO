@@ -6,7 +6,7 @@ import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
 import { buildContextMessages, type PageContext } from "@/lib/agent/context";
 import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
-import { consumeQuota, reportTokens } from "@/lib/agent/quota";
+import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
@@ -239,14 +239,22 @@ export async function POST(req: Request) {
         let output = 0;
         let status = "done";
         let errorMessage: string | undefined;
+        /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
+        const startedAt = Date.now();
+        let firstTokenMs = 0;
+        const markFirstOutput = () => {
+          if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
+        };
 
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
           send("start", { conversationId: cid, remaining: quota.remaining });
           for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
             if (ev.type === "text_delta") {
+              markFirstOutput();
               sendText(styler.push(ev.text));
             } else if (ev.type === "tool_start") {
+              markFirstOutput();
               send("tool_start", { name: ev.name });
             } else if (ev.type === "tool_result") {
               toolResults.push({ name: ev.name, result: ev.result });
@@ -279,8 +287,10 @@ export async function POST(req: Request) {
           } catch {
             /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
           }
+          /* 记账放在 done 分支之外：失败与中断同样消耗了 token、也要进错误率与首字统计。
+             观测失败不影响对话（reportUsage 内部吞错、不 await）。 */
+          reportUsage(token, { input, output, status, firstTokenMs });
           if (status === "done") {
-            reportTokens(token, input, output);
             /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */
             if (supersededId && messageId) {
               try {
