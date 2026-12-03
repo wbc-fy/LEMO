@@ -218,7 +218,7 @@ function PublishForm() {
 
   /** 当前填写内容 → 本机快照。标题与正文都空 = 没有可恢复的东西，返回 null 不写空壳 */
   const buildSnapshot = useCallback((): PostDraftSnapshot | null => {
-    if (draftBlockedRef.current) return null;
+    if (draftBlockedRef.current || pendingSnapRef.current) return null;
     const v = valuesRef.current;
     if (!v.title.trim() && !v.content.trim()) return null;
     if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
@@ -411,6 +411,17 @@ function PublishForm() {
     setDraftState("");
   };
 
+  const onDiscardPendingSnapshot = () => {
+    if (JSON.stringify(readPostDraft(ownerId)) !== JSON.stringify(pendingSnapRef.current)) {
+      toast.show("本机草稿已变化，请重新打开编辑页。", "error");
+      return;
+    }
+    clearPostDraft(ownerId);
+    pendingSnapRef.current = null;
+    setDraftNotice(null);
+    setDraftState("");
+  };
+
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
     if (!editId) return;
@@ -474,7 +485,7 @@ function PublishForm() {
   }, [editId, reset]);
 
   const onPublish = handleSubmit(async (data) => {
-    if (busyRef.current || pendingPhotos || (isEdit && original?.id !== editId)) return;
+    if (busyRef.current || pendingPhotos || pendingSnapRef.current || (isEdit && original?.id !== editId)) return;
     setSubmitError("");
     /* 人机闸门已于 2026-10-24 摘掉（只留注册一处）：发帖前置=必须登录 + 拉黑/封禁由
        pb_hooks moderation 在服务端拦，风险面不在这里 */
@@ -640,7 +651,7 @@ function PublishForm() {
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
           <Button
             type="button" variant="soft" className="lm-publish__save-draft"
-            disabled={isSubmitting || (!title.trim() && !content.trim())}
+            disabled={isSubmitting || draftNotice?.pending || (!title.trim() && !content.trim())}
             onClick={() => {
               flushLocalDraft();
               void pushServerDraft();
@@ -670,9 +681,11 @@ function PublishForm() {
                 <p>{draftNotice.text}</p>
                 <div className="lm-publish__draft-actions">
                   {draftNotice.pending ? (
-                    <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
-                  ) : null}
-                  <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>丢弃草稿</Button>
+                    <>
+                      <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
+                      <Button type="button" size="sm" variant="soft" onClick={onDiscardPendingSnapshot}>丢弃本机修改</Button>
+                    </>
+                  ) : <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>丢弃草稿</Button>}
                 </div>
               </div>
             ) : null}
@@ -799,7 +812,7 @@ function PublishForm() {
                   重试保存图片
                 </Button>
               ) : (
-                <Button type="submit" block loading={isSubmitting}>
+                <Button type="submit" block loading={isSubmitting} disabled={draftNotice?.pending}>
                   {isEdit && !autoDraftEditing ? "保存笔记" : "发布笔记"}
                 </Button>
               )}
