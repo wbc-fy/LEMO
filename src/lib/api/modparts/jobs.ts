@@ -8,17 +8,22 @@ export interface ModJobBrief {
 }
 
 export async function listMyUploadJobs(): Promise<ModJobBrief[]> {
+  return (await loadMyUploadJobs()) ?? [];
+}
+
+export async function loadMyUploadJobs(): Promise<ModJobBrief[] | null> {
   const token = pb().authStore.token || persistedToken();
-  if (!token) return [];
+  if (!token) return null;
   try {
     const res = await fetch("/api/mod-parts/job-status?mode=history", {
       headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const body = await res.json() as { jobs?: ModJobBrief[] };
-    return Array.isArray(body.jobs) ? body.jobs : [];
+    return Array.isArray(body.jobs) ? body.jobs : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

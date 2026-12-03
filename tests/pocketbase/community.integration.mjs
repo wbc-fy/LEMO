@@ -86,6 +86,47 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   const commentsFor = (actor, targetId) => actor.list(comments, scope("postId", targetId));
   const notifsFor = (actor, targetId) => actor.list(notifications, scope("postId", targetId));
 
+  await t.test("创作者趋势按 UTC 日与总览对账，读取受作者身份约束", async () => {
+    const active = await newPart({ title: "趋势样本" });
+    const transferred = await newPart({ title: "旧作者作品" });
+    const path = "/api/lemo/mod-stats";
+    const addDay = (partId, authorId, dayKey, kind, persons, total) =>
+      superuser.create("mod_event_days", { partId, authorId, dayKey, kind, persons, total });
+    const me = idOf(author);
+    await Promise.all([
+      addDay(active.id, me, "2026-11-01", "jump", 2, 5),
+      addDay(active.id, me, "2026-11-10", "jump", 3, 7),
+      addDay(active.id, me, "2026-11-10", "experience_open", 1, 2),
+      addDay(transferred.id, me, "2026-11-10", "jump", 1, 3),
+    ]);
+    await superuser.update(parts, transferred.id, { authorId: idOf(alice), title: "转让后的私有标题", status: "draft" });
+    await addDay(transferred.id, idOf(alice), "2026-11-11", "jump", 4, 8);
+    rejected(await guest.request("POST", path, {}), 401);
+    rejected(await alice.request("POST", path, { authorId: me }), 403);
+    const period = { from: "2026-11-10", to: "2026-11-11" };
+    const response = await author.request("POST", path, period);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.earliestDay, "2026-11-01");
+    assert.deepEqual(response.body.daily, [{ dayKey: "2026-11-10", kinds: {
+      jump: { persons: 4, total: 10 }, experience_open: { persons: 1, total: 2 },
+    } }]);
+    assert.deepEqual(response.body.kinds.jump, { persons: 4, total: 10 });
+    assert.equal(response.body.parts.find((row) => row.partId === transferred.id)?.title, "（历史作品）");
+    const all = await author.request("POST", path, {});
+    assert.deepEqual(all.body.kinds.jump, { persons: 6, total: 15 });
+    assert.deepEqual(all.body.daily.map((row) => row.dayKey), ["2026-11-01", "2026-11-10"]);
+
+    const livePart = await newPart({ title: "实时去重样本" });
+    const event = { partId: livePart.id, kind: "jump", link: "https://example.invalid/shop" };
+    const first = await guest.request("POST", "/api/lemo/mod-events", event);
+    const repeated = await guest.request("POST", "/api/lemo/mod-events", event);
+    assert.deepEqual(first.body, { ok: true, deduped: false });
+    assert.deepEqual(repeated.body, { ok: true, deduped: true });
+    const liveStats = await author.request("POST", path, { partId: livePart.id });
+    assert.deepEqual(liveStats.body.kinds.jump, { persons: 1, total: 2 });
+    assert.deepEqual(liveStats.body.daily[0].kinds.jump, liveStats.body.kinds.jump);
+  });
+
   await t.test("纯图文改件存图后上架，只关联作者本人的店铺", async () => {
     const mine = await superuser.create("shops", { ownerId: idOf(alice), platform: "other", url: "https://example.invalid/my-shop" });
     const other = await superuser.create("shops", { ownerId: idOf(bob), platform: "other", url: "https://example.invalid/other-shop" });

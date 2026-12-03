@@ -251,9 +251,8 @@ export default function MePage() {
                     <span>改件草稿</span>
                   </Link>
                   <Link href="/me/stats" className="lm-me__stat">
-                    {/* 浏览指标尚未接入：显示 — 并标注，不拿作品数冒充 */}
-                    <b aria-label="浏览统计未接入">—</b>
-                    <span>近期浏览</span>
+                    <b>查看</b>
+                    <span>创作数据</span>
                   </Link>
                 </div>
                 {parts && parts.length === 0 ? (

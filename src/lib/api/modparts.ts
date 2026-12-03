@@ -48,9 +48,12 @@ export {
 export type {
   ModStatsPartRow,
   ModStatsSummary,
+  ModEventKind,
+  ModStatsDay,
 } from "./modparts/statistics";
 export {
   listMyUploadJobs,
+  loadMyUploadJobs,
   mapJobSummary,
   fetchJobSummaries,
   loadJobSummaries,

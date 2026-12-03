@@ -165,10 +165,12 @@ ok("摆位对游客可读（详情页支架形态含游客）", plGuest.s === 20
 
 /* ---------- M1-h：事件计数路由（D2 去重 / D3 量级 / 未发布隔离） ---------- */
 const ev1 = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "jump", link: "https://shop.example/probe" });
-ok("游客 jump 事件首写 200 且 persons=1", ev1.s === 200 && ev1.j?.persons === 1 && ev1.j?.deduped === false, "status=" + ev1.s);
+ok("游客 jump 事件首写成功且只返回确认", ev1.s === 200 && ev1.j?.ok === true && ev1.j?.persons === undefined && ev1.j?.deduped === false, "status=" + ev1.s);
 const ev2 = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: rowId, kind: "jump", link: "https://shop.example/probe" });
-ok("⚠ D2 去重：同 IP+UA 同链接同日 → deduped、persons 不涨、total 涨",
-  ev2.s === 200 && ev2.j?.deduped === true && ev2.j?.persons === 1 && ev2.j?.total === 2, JSON.stringify(ev2.j));
+const ownerStats = await call("POST", "/api/lemo/mod-stats", as(tokA), { partId: rowId });
+ok("⚠ D2 去重：同 IP+UA 同链接同日 → 作者汇总 1 人次、2 次",
+  ev2.s === 200 && ev2.j?.deduped === true && ev2.j?.total === undefined &&
+  ownerStats.j?.kinds?.jump?.persons === 1 && ownerStats.j?.kinds?.jump?.total === 2, JSON.stringify(ownerStats.j?.kinds?.jump));
 const evDraft = await call("POST", "/api/lemo/mod-events", JSON_CT, { partId: withKey.j?.id, kind: "download" });
 ok("draft 件游客计写被拒 404（未发布的数只许作者自己试计）", evDraft.s === 404, "status=" + evDraft.s);
 const mag = await call("GET", "/api/lemo/mod-magnitude?partId=" + rowId, {});
