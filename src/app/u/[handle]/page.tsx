@@ -89,13 +89,14 @@ export default async function UserProfilePage({ params }: Props) {
             <span className="lm-meta" style={{ flex: "none" }}>
               获赞与收藏 <b style={{ color: "var(--lemo-text)", fontSize: 15 }}>{formatCount(totalLikes)}</b>
             </span>
-            {/* 展柜与笔记是两件事（公开展柜 = /u/<handle>/cabinet，分享链接的同一落点） */}
+            {/* 展柜与笔记是两件事（公开展柜 = /u/<handle>/cabinet，分享链接的同一落点）。
+                文案不带「TA」：自己看自己的主页时「TA 的展柜」很别扭，统一叫「展柜」 */}
             <Link
               href={`/u/${user.handle}/cabinet`}
               className="lm-meta"
               style={{ color: "var(--lemo-primary)", marginLeft: "auto", flex: "none" }}
             >
-              TA 的展柜 ›
+              展柜 ›
             </Link>
           </div>
         </section>

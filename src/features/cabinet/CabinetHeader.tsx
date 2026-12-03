@@ -13,7 +13,8 @@
  */
 import Button from "@/components/ui/Button";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconShare } from "@/components/ui/Icons";
+import Link from "next/link";
+import { IconGlobe, IconShare } from "@/components/ui/Icons";
 import DMButton from "@/features/profile/DMButton";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,12 @@ interface CabinetHeaderProps {
    * 不传 = 不渲染这一格——自己的展柜仍只有实体/虚拟/收藏集三格，零回归。
    */
   worksCount?: number;
+  /**
+   * 公开展柜地址（只在**自己的展柜**传）：给一个可点的「公开版」入口。
+   * 之前自己的展柜只有「分享」（复制链接），没有能直接看公开效果的入口——
+   * 用户反馈「找不到公开主页/公开展柜的入口」就是这里断的。
+   */
+  publicHref?: string;
   onShare: () => void;
   /** 当前分区（works / physical / virtual / sets） */
   section: string;
@@ -74,6 +81,7 @@ export default function CabinetHeader({
   virtualCount,
   setsCount,
   worksCount,
+  publicHref,
   onShare,
   section,
   onSection,
@@ -99,6 +107,12 @@ export default function CabinetHeader({
             gap 走 Token（6px 不在阶格 4/8/12/16/24/32/40 上，守则明写不许新增） */}
         <div className="lm-row" style={{ gap: "var(--lemo-space-2)", flex: "none" }}>
           <DMButton profileUserId={owner.id} />
+          {/* 自己的展柜：给一个能直接看公开效果的入口（分享只复制链接，看不见效果） */}
+          {publicHref ? (
+            <Link href={publicHref} className="lm-btn lm-btn--secondary lm-btn--sm">
+              <IconGlobe size={15} /> 公开版
+            </Link>
+          ) : null}
           <Button variant="secondary" size="sm" onClick={onShare}><IconShare size={15} /> 分享</Button>
         </div>
       </div>

@@ -99,6 +99,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         virtualCount={data.virtual.length}
         setsCount={data.sets.length}
         worksCount={works ? works.length : undefined}
+        publicHref={mode === "own" && owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : undefined}
         onShare={data.onShare}
         section={data.section}
         onSection={(next) => {
