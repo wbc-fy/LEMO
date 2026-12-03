@@ -389,16 +389,22 @@ export async function loadMyPosts(authorId: string, { draftsOnly = false }: { dr
 /* ---------- 帖子查询（我的收藏 / 我的喜欢 / 个人主页） ---------- */
 
 /** 按 ID 批量取帖子（保持传入顺序；远程用户帖优先，其余回落 mock；查不到静默跳过） */
-export async function getPostsByIds(ids: string[]): Promise<Post[]> {
+export async function getPostsByIds(ids: string[], { reportFailure = false }: { reportFailure?: boolean } = {}): Promise<Post[]> {
   const safeIds = ids ?? [];
+  if (!safeIds.length) return [];
   const remote = await remoteBoot();
+  if (!remote && reportFailure && apiConfig.backend !== "mock") {
+    throw new Error("暂时无法连接笔记服务");
+  }
   const found = new Map<string, Post>();
   if (remote && safeIds.length) {
     try {
       const filter = `${PUBLISHED} && (${safeIds.map((id) => `legacyId=${q(id)}`).join(" || ")})`;
       const rows = await listRows("posts", filter);
       for (const p of await overlayAuthors(parsePostRows(rows))) found.set(p.id, p); // 批次10 作者覆盖
-    } catch { /* 回落 mock */ }
+    } catch (error) {
+      if (reportFailure) throw error;
+    }
   }
   // 批次8：per-id mock 兜底仅离线/本地演示放行；生产远程缺项静默跳过
   //（「我的收藏」引用已删示例帖时少卡不报错，与函数头注释语义一致）

@@ -1,8 +1,8 @@
 import type { InteractionKind } from "../interaction-storage";
 import { pb, sessionUserId } from "../../pocketbase";
-import { isUniqueConflict, listRows, q, rk } from "./records";
+import { isUniqueConflict, q, rk } from "./records";
 import type { Row } from "./records";
-import { completeInteraction, readPendingInteractions, writeInteractionIds } from "../interaction-storage";
+import { completeInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds } from "../interaction-storage";
 import { INTERACTION_EVENT } from "../../config";
 
 /** 互动写穿按发起时的账号鉴权，换号后留在原账号待同步。 */
@@ -37,6 +37,11 @@ export async function syncInteraction(kind: InteractionKind, postId: string, act
 let observedInteractionSession = false;
 
 export let interactionSession: { ownerId: string | null; ready: Promise<void> } | undefined;
+let favoriteReadFailureOwner: string | null = null;
+
+export function hasFavoriteReadFailure(ownerId: string): boolean {
+  return favoriteReadFailureOwner === ownerId;
+}
 
 /** 登录和换号时按当前账号加载，公开数据的服务端调用不建立订阅。 */
 export function observeInteractionSession(): Promise<void> {
@@ -55,21 +60,48 @@ export function observeInteractionSession(): Promise<void> {
 }
 
 /** 服务端账号真值与本账号待同步意图合并，取消操作也保留到确认。 */
-async function reconcileInteractions(ownerId: string): Promise<void> {
-  const kinds = ["like", "fav"] as const;
+export async function refreshInteractionIds(ownerId: string, kinds: readonly InteractionKind[]): Promise<void> {
+  if (sessionUserId() !== ownerId) return;
+  const before = kinds.map((kind) => ({
+    ids: new Set(readInteractionIds(kind, ownerId)),
+    pending: readPendingInteractions(ownerId, kind),
+  }));
   try {
-    const rows = await listRows("user_interactions", `ownerId=${q(ownerId)}`);
+    const rows = await pb().collection("user_interactions").getFullList<Row>({
+      filter: `ownerId=${q(ownerId)}`,
+      sort: "created,id",
+      fields: "id,kind,postId",
+      requestKey: rk(),
+    });
     if (sessionUserId() !== ownerId) return;
-    for (const kind of kinds) {
+    for (const [index, kind] of kinds.entries()) {
       const ids = new Set(rows.flatMap((r) => r.kind === kind && typeof r.postId === "string" ? [r.postId] : []));
+      for (const [id, active] of Object.entries(before[index].pending)) {
+        if (active) ids.add(id);
+        else ids.delete(id);
+      }
+      // 保留查询期间已经在本机生效的操作，包括刚确认后退出待同步队列的变更。
+      const current = new Set(readInteractionIds(kind, ownerId));
+      for (const id of before[index].ids) if (!current.has(id)) ids.delete(id);
+      for (const id of current) if (!before[index].ids.has(id)) ids.add(id);
       for (const [id, active] of Object.entries(readPendingInteractions(ownerId, kind))) {
         if (active) ids.add(id);
         else ids.delete(id);
       }
       writeInteractionIds(kind, ownerId, [...ids]);
     }
-    window.dispatchEvent(new Event(INTERACTION_EVENT));
-  } catch { /* 拉取失败保留本账号的本地副本 */ }
+    if (kinds.includes("fav")) favoriteReadFailureOwner = null;
+  } catch {
+    // 拉取失败保留本账号的本地副本。
+    if (sessionUserId() === ownerId && kinds.includes("fav")) favoriteReadFailureOwner = ownerId;
+  } finally {
+    if (sessionUserId() === ownerId) window.dispatchEvent(new Event(INTERACTION_EVENT));
+  }
+}
+
+async function reconcileInteractions(ownerId: string): Promise<void> {
+  const kinds = ["like", "fav"] as const;
+  await refreshInteractionIds(ownerId, kinds);
   for (const kind of kinds) {
     for (const [id, active] of Object.entries(readPendingInteractions(ownerId, kind))) {
       if (sessionUserId() !== ownerId) return;
