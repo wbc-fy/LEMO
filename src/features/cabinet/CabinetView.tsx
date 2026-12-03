@@ -20,12 +20,15 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载 + 快捷 FAB。
  */
 import { useEffect } from "react";
-import { IconPlus } from "@/components/ui/Icons";
+import { IconGrid, IconPlus } from "@/components/ui/Icons";
+import { EmptyState } from "@/components/ui/States";
+import WaterfallFeed from "@/components/post/WaterfallFeed";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
+import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
-import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
+import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import CabinetHeader from "./CabinetHeader";
 import ModelDetailSheet from "./ModelDetailSheet";
 import PhysicalSection from "./PhysicalSection";
@@ -39,11 +42,24 @@ interface CabinetViewProps {
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
   initialSets: CollectionSet[];
+  /**
+   * 设计作品（只在公开展柜传，指南 10 的「作品 / 实体 / 虚拟 / 收藏集」四分区）。
+   * 自己的展柜不传 → 保持三格统计与原分区，零回归。
+   */
+  works?: ModPart[];
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets }: CabinetViewProps) {
+export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
   const { openAddNew } = data;
+
+  /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
+     （指南 10「公开展柜负责陈列」）。自己的展柜仍默认实体收藏。 */
+  useEffect(() => {
+    if (mode === "public" && (works?.length ?? 0) > 0) data.setSection("works");
+    // 只在进入时定一次：用户手动切分区后不要抢回
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, works?.length]);
 
   /* 底部「+」→「添加藏品」落地入口（own 模式）：
      - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash；
@@ -82,17 +98,30 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         totalBoxes={data.totalBoxes}
         virtualCount={data.virtual.length}
         setsCount={data.sets.length}
+        worksCount={works ? works.length : undefined}
         onShare={data.onShare}
         section={data.section}
         onSection={(next) => {
           if (next === data.section) return;
           data.setSection(next);
-          /* 三个分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
           requestAnimationFrame(() => window.scrollTo({ top: 0 }));
         }}
       />
 
-      {/* ---------- 三个分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}
+      {works ? (
+        <div style={{ display: data.section === "works" ? "block" : "none" }}>
+          {works.length === 0 ? (
+            <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="TA 还没有公开的设计作品" />
+          ) : (
+            <WaterfallFeed>
+              {works.map((part) => <ModPartCard key={part.id} part={part} />)}
+            </WaterfallFeed>
+          )}
+        </div>
+      ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
           filteredModels={data.filteredModels}

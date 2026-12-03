@@ -8,6 +8,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
+import { VerifyBadge } from "@/components/ui/Badges";
 import BlockButton from "@/features/messages/BlockButton";
 import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
@@ -52,8 +53,9 @@ export default async function UserProfilePage({ params }: Props) {
             <div className="lm-col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
               <div className="lm-row" style={{ gap: 6 }}>
                 <span style={{ fontSize: 20, fontWeight: 700 }}>{user.name}</span>
-                {/* 官方认证徽章读 official（批次6①与邮箱验证 verified 解耦） */}
-                {user.official ? <span className="lm-badge lm-badge--info">已认证</span> : null}
+                {/* 官方认证徽章读 official（与邮箱验证 verified 解耦）；
+                    统一用 VerifyBadge，与 /me、展柜头同一枚，不再各处自拼 lm-badge--info */}
+                {user.official ? <VerifyBadge /> : null}
               </div>
               <span className="lm-meta">LEMO号：{user.handle}</span>
               {/* 性别·地区（批次10；「保密」与缺省不渲染，有值才拼「女 · 杭州」） */}

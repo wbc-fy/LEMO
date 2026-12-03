@@ -24,8 +24,13 @@ interface CabinetHeaderProps {
   totalBoxes: number;
   virtualCount: number;
   setsCount: number;
+  /**
+   * 设计作品数：只在**公开展柜**传（指南 10 的「作品 / 实体 / 虚拟 / 收藏集」四分区）。
+   * 不传 = 不渲染这一格——自己的展柜仍只有实体/虚拟/收藏集三格，零回归。
+   */
+  worksCount?: number;
   onShare: () => void;
-  /** 当前分区（physical / virtual / sets） */
+  /** 当前分区（works / physical / virtual / sets） */
   section: string;
   onSection: (key: string) => void;
 }
@@ -68,6 +73,7 @@ export default function CabinetHeader({
   totalBoxes,
   virtualCount,
   setsCount,
+  worksCount,
   onShare,
   section,
   onSection,
@@ -98,6 +104,10 @@ export default function CabinetHeader({
       </div>
       {/* 统计行 = 分区开关 + 一项纯展示（标签在上、数字在下） */}
       <div className="lm-row" style={{ marginTop: 12, justifyContent: "space-around" }}>
+        {/* 公开展柜才有「设计作品」（指南 10）：陈列优先于库存 */}
+        {worksCount !== undefined ? (
+          <Stat label="设计作品" value={worksCount} tabKey="works" active={section === "works"} onSelect={onSection} />
+        ) : null}
         <Stat label="实体藏品" value={totalBoxes} tabKey="physical" active={section === "physical"} onSelect={onSection} />
         <Stat label="虚拟收藏" value={virtualCount} tabKey="virtual" active={section === "virtual"} onSelect={onSection} />
         <Stat label="收藏集" value={setsCount} tabKey="sets" active={section === "sets"} onSelect={onSection} />
