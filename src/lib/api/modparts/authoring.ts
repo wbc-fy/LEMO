@@ -1,6 +1,6 @@
 import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
-import type { ModDisplayBody, ModelPhoto, ModPart } from "../../types";
+import type { ModDisplayBody, ModelPhoto, ModPart, ModPlacement } from "../../types";
 import type { Row } from "../core";
 import { modPartRowSchema, parseRow } from "../../schemas";
 
@@ -266,6 +266,23 @@ export interface ModPartEditInput {
   displayBody?: ModDisplayBody | "";
   /** 首图取景焦点；null=清回居中（json 列清空语义） */
   coverFocus?: [number, number] | null;
+}
+
+export async function saveModPartPlacement(
+  partId: string,
+  placement: ModPlacement,
+  displayBody: ModDisplayBody | "",
+  rev: number,
+): Promise<StepResult<{ placement: ModPlacement; displayBody: ModDisplayBody | ""; rev: number }>> {
+  if (!(await remoteBoot())) return fail("未连接后端服务，摆位尚未保存。");
+  try {
+    const raw = await pb().collection("mod_parts").update<Row>(partId, { placement, displayBody, rev }, { requestKey: rk() });
+    const part = parseRow(modPartRowSchema, raw);
+    if (!part?.placement) return fail("服务端未返回有效摆位，请重新打开作品确认。");
+    return { ok: true, data: { placement: part.placement, displayBody: part.displayBody ?? "", rev: part.rev ?? 0 } };
+  } catch (error) {
+    return fail(pbErrorText(error, "保存失败，当前调整仍保留，可以重试。"));
+  }
 }
 
 /** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */

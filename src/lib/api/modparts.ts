@@ -24,6 +24,7 @@ export {
   loadMyModParts,
   setModPartStatus,
   getMyModPart,
+  saveModPartPlacement,
   updateModPartFields,
   updateModPartPhotos,
 } from "./modparts/authoring";
