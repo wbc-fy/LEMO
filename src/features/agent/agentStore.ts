@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { uid } from "@/lib/utils";
 import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
+import { readEntryContext } from "./entry";
 
 export type ToolCard = { name: string; result: unknown | null };
 export type UiMessage = {
@@ -111,7 +112,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           /* 只有上一轮已落库（会话存在）才走 regenerate 服务端语义；
              首次发送失败时没有 user 行可复用，仍按普通发送补上 */
           regenerate: Boolean(opts?.regenerate && get().conversationId),
-          context: { page: "agent" },
+          context: readEntryContext(),
         }),
         signal: ctrl.signal,
       });

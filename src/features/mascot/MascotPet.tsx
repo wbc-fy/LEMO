@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { featureFlags, isFullscreenRoute, mascotConfig } from "@/lib/config";
+import { featureFlags, isFullscreenRoute, mascotConfig, storageKeys } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import MascotBubble from "./MascotBubble";
 import { MASCOT_WELCOMED_KEY, useMascotStore, type MascotMood } from "./mascotStore";
@@ -25,6 +25,17 @@ const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide"];
 const REACT_BUBBLE_MS = 5_200;
 const WELCOME_BUBBLE_MS = 6_000;
 const HEART_MS = 1_400;
+/** 表情图分两档预载：1.5s 后只补两张常用（约 96KB），其余等首次接触再取。
+ *  以前无条件预载 7 张约 342KB，等于每个访客每次进站都白拉一批装饰图。 */
+const EAGER_STATES = ["greet", "happy"] as const;
+const LAZY_STATES = ["thinking", "answer", "confused", "guide", "sleep"] as const;
+
+function preloadStates(names: readonly string[]) {
+  for (const n of names) {
+    const img = new Image();
+    img.src = `/mascot/${n}.webp`;
+  }
+}
 
 type Bubble = { kind: "hint" | "react"; text: string };
 
@@ -158,17 +169,20 @@ export default function MascotPet() {
     setBubble(null);
   }, [pathname]);
 
-  /* 表情图按需预载（首屏只加载 idle） */
+  /* 表情图分两档预载（首屏只加载 idle）：1.5s 后补最常用的两张；
+     其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
   useEffect(() => {
     if (!mounted) return;
-    const t = window.setTimeout(() => {
-      for (const n of ["greet", "happy", "thinking", "answer", "confused", "guide", "sleep"]) {
-        const img = new Image();
-        img.src = `/mascot/${n}.webp`;
-      }
-    }, 1500);
+    const t = window.setTimeout(() => preloadStates(EAGER_STATES), 1500);
     return () => window.clearTimeout(t);
   }, [mounted]);
+
+  const lazyPreloaded = useRef(false);
+  const preloadLazy = useCallback(() => {
+    if (lazyPreloaded.current) return;
+    lazyPreloaded.current = true;
+    preloadStates(LAZY_STATES);
+  }, []);
 
   /* 视口变化时把拖过的位置重新夹回可视区 */
   useEffect(() => {
@@ -191,6 +205,7 @@ export default function MascotPet() {
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    preloadLazy();
     const el = rootRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -234,6 +249,7 @@ export default function MascotPet() {
 
   const onPointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "mouse") return;
+    preloadLazy();
     armSleep();
     const s = useMascotStore.getState();
     if (!bubble && s.mood === "idle") showBubble("hint", mascotConfig.hintText, 0);
@@ -245,6 +261,13 @@ export default function MascotPet() {
 
   const openChat = () => {
     setBubble(null);
+    /* 交接入口页：/agent 是全屏路由，进去后读不到「从哪来」。只记路径，
+       文案和资源名都由服务端白名单重查（路线图 D1）。 */
+    try {
+      window.sessionStorage.setItem(storageKeys.agentEntry, pathname);
+    } catch {
+      /* 隐私模式禁写：退化为无上下文，不影响对话 */
+    }
     router.push("/agent");
   };
 
@@ -330,6 +353,7 @@ export default function MascotPet() {
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            preloadLazy();
             react();
           }
         }}

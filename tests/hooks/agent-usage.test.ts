@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+
+import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harness";
+
+/**
+ * 小乐额度账本（agent.pb.js）。
+ *
+ * 2026-12-04 改全局额度口径前，全局闸是「findRecordsByFilter 取当天前 1000 行求和」，
+ * 用户破千后静默少算。这里断言的契约是：
+ *   ① 每次 consume 必须同时自增个人行与 ownerId="_global" 哨兵行；
+ *   ② 两个闸分别命中时都返回 400 与可读中文；
+ *   ③ token 记账同时写个人行与哨兵行。
+ * 真 DB 上的事务回滚语义仍走 PB 集成测试，harness 只覆盖可离线断言的部分。
+ */
+const loaded = loadHook("agent.pb.js");
+const handler = loaded.routes.find(
+  (r) => r.method === "POST" && r.path === "/api/lemo/agent/usage",
+)?.fn;
+
+if (!handler) throw new Error("agent.pb.js 未注册 /api/lemo/agent/usage");
+
+type Usage = { ok: boolean; remaining?: number; error?: string };
+
+function usageRow(ownerId: string, count: number): MockRecord {
+  return new MockRecord({ data: { ownerId, date: "2026-12-04", requestCount: count } });
+}
+
+/** counts 是「自增之后」的服务端值：钩子先 UPSERT 再回读，mock 直接给出回读结果 */
+function appWithCounts(counts: { user: number; global: number }) {
+  return makeApp({
+    findFirst: (coll, _filter, params) => {
+      if (coll !== "agent_usage_daily") return null;
+      return String(params.u) === "_global"
+        ? usageRow("_global", counts.global)
+        : usageRow(String(params.u), counts.user);
+    },
+  });
+}
+
+async function consume(counts: { user: number; global: number }, auth = authOf({}, { id: "user_a1" })) {
+  const app = appWithCounts(counts);
+  const e = makeRouteEvent({ app, auth, body: { action: "consume" } });
+  return { app, res: (await handler?.(e)) as { status: number; data: Usage } };
+}
+
+describe("小乐额度账本", () => {
+  it("未登录直接 401，不写任何行", async () => {
+    const app = makeApp();
+    const res = (await handler?.(makeRouteEvent({ app, auth: null, body: { action: "consume" } }))) as {
+      status: number;
+      data: Usage;
+    };
+    expect(res.status).toBe(401);
+    expect(app.queries).toHaveLength(0);
+  });
+
+  it("正常消耗同时自增个人行与全局哨兵行，并回剩余额度", async () => {
+    const { app, res } = await consume({ user: 1, global: 7 });
+    expect(res.status).toBe(200);
+    expect(res.data.remaining).toBe(19);
+    const inserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(inserts).toHaveLength(2);
+    expect(inserts.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
+    // 不再出现「扫全表求和」的读法
+    expect(app.queries.some((q) => q.sql.includes("SELECT"))).toBe(false);
+  });
+
+  it("个人额度用尽 → 400，且不再自增全局行", async () => {
+    const { app, res } = await consume({ user: 21, global: 1 });
+    expect(res.status).toBe(400);
+    expect(res.data.error).toContain("今日提问额度已用完");
+    const inserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(inserts.map((q) => q.params.u)).toEqual(["user_a1"]);
+  });
+
+  it("全局额度用尽 → 400 全站文案", async () => {
+    const { res } = await consume({ user: 1, global: 101 });
+    expect(res.status).toBe(400);
+    expect(res.data.error).toContain("今日全站额度已用完");
+  });
+
+  it("管理员不判上限，但仍计入全局消耗", async () => {
+    const { app, res } = await consume(
+      { user: 999, global: 999 },
+      authOf({ isAdmin: true }, { id: "admin_x" }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.data.remaining).toBe(-1);
+    const inserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(inserts.map((q) => q.params.u)).toEqual(["admin_x", "_global"]);
+  });
+
+  it("token 记账同时写个人行与全局哨兵行", async () => {
+    const app = makeApp();
+    const res = (await handler?.(
+      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", input: 30, output: 12 } }),
+    )) as { status: number; data: Usage };
+    expect(res.status).toBe(200);
+    const updates = app.queries.filter((q) => q.sql.startsWith("UPDATE agent_usage_daily"));
+    expect(updates).toHaveLength(2);
+    expect(updates.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
+    expect(updates.every((q) => q.params.n === 42)).toBe(true);
+  });
+
+  it("未知 action 返回 400", async () => {
+    const app = makeApp();
+    const res = (await handler?.(
+      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "reset" } }),
+    )) as { status: number; data: Usage };
+    expect(res.status).toBe(400);
+    expect(app.queries).toHaveLength(0);
+  });
+});

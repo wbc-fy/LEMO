@@ -1,13 +1,13 @@
 import "server-only";
 
+import { DEFAULT_KAOMOJI, KAOMOJI_FACES } from "./kaomoji";
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // 默认以表情呈现、显式选择表情样式或键帽的字素才移除。保留箭头、勾选等文本符号。
 const EMOJI_GRAPHEME = /\p{Emoji_Presentation}(?!\uFE0E)|\p{Emoji}\uFE0F|[#*0-9]\uFE0F?\u20E3/u;
 const FACE_CANDIDATE = /[（(][^（）()\r\n]{0,24}(?:[）)]|(?![\s\S]))/gu;
-// 与提示词约定的颜文字一致，避免把形似表情的公式或型号移出正文。
-const DEFAULT_FACE = "＾▽＾";
-const FACE_EXPRESSIONS = new Set([DEFAULT_FACE, "*^▽^*", "・ω・"]);
-const FALLBACK_KAOMOJI = `(${DEFAULT_FACE})`;
+// 颜文字清单与提示词同源（kaomoji.ts），避免把形似表情的公式或型号移出正文。
+const FALLBACK_KAOMOJI = DEFAULT_KAOMOJI;
 
 export function stripEmoji(text: string): string {
   return Array.from(graphemes.segment(text), ({ segment }) => segment)
@@ -33,7 +33,7 @@ export function createReplyStyler() {
 
     return visible.replace(FACE_CANDIDATE, (candidate) => {
       const closer = candidate.startsWith("(") ? ")" : "）";
-      if (candidate.endsWith(closer) && FACE_EXPRESSIONS.has(candidate.slice(1, -1))) {
+      if (candidate.endsWith(closer) && KAOMOJI_FACES.has(candidate.slice(1, -1))) {
         lastFace = candidate;
         return "";
       }

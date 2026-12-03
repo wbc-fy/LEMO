@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
-import { buildContextMessages } from "@/lib/agent/context";
+import { buildContextMessages, type PageContext } from "@/lib/agent/context";
 import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportTokens } from "@/lib/agent/quota";
@@ -19,6 +19,56 @@ const bodySchema = z.object({
   regenerate: z.boolean().optional(),
   context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
 });
+
+/**
+ * 页面上下文只认白名单路由：客户端上报的值只用来查表，本身绝不进提示词。
+ * 资源名（模型/改件标题）一律按 id 由服务端重查，走用户 token 的 PB 行级权限——
+ * 未发布或无权访问的对象自然查不到，也就不会出现在上下文里。
+ */
+const PAGE_LABELS: Record<string, string> = {
+  "/": "首页",
+  "/build": "3D 预拼装",
+  "/cabinet": "我的展柜",
+  "/me": "个人中心",
+  "/me/likes": "我的喜欢",
+  "/me/favorites": "我的收藏",
+  "/me/follows": "关注与粉丝",
+  "/me/posts": "我的笔记",
+  "/notifications": "通知中心",
+  "/messages": "私信",
+  "/posts": "帖子详情",
+  "/mod-parts": "改件详情",
+  "/publish": "发布",
+  "/tools": "工具箱",
+  "/u": "用户主页",
+};
+
+const RESOURCE_COLLECTIONS: Record<string, { collection: string; field: string }> = {
+  "/build": { collection: "build_models", field: "name" },
+  "/mod-parts": { collection: "mod_parts", field: "title" },
+};
+
+const PB_ID = /^[a-zA-Z0-9]{15}$/;
+
+async function resolvePageContext(
+  pb: PocketBase,
+  raw?: { page?: string; modelId?: string },
+): Promise<PageContext | undefined> {
+  const page = raw?.page && PAGE_LABELS[raw.page] ? raw.page : "";
+  if (!page) return undefined;
+  const ctx: PageContext = { page: PAGE_LABELS[page] };
+  const target = RESOURCE_COLLECTIONS[page];
+  const id = raw?.modelId ?? "";
+  if (!target || !PB_ID.test(id)) return ctx;
+  try {
+    const row = await pb.collection(target.collection).getOne(id);
+    const name = String(row[target.field] ?? "").trim();
+    if (name) ctx.resourceName = name.slice(0, 60);
+  } catch {
+    /* 查不到或无权访问：只保留页面名，不把错误推给对话 */
+  }
+  return ctx;
+}
 
 const MAX_CONCURRENT = Math.max(1, Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 2) || 2);
 const TIMEOUT_MS = Math.max(5_000, Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60_000) || 60_000);
@@ -75,6 +125,21 @@ export async function POST(req: Request) {
   const release = () => releaseSlot(uid, flightKey);
 
   try {
+    /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
+    const pb = new PocketBase(pbBase());
+    pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
+
+    /* 先确认会话归属、再扣额度：此前先扣后校验，会话不属于本人（404）时额度白扣。
+       新会话在额度通过后才创建，避免额度拒绝时留下空会话。 */
+    let cid = conversationId ?? null;
+    if (cid) {
+      try {
+        await pb.collection("agent_conversations").getOne(cid);
+      } catch {
+        return NextResponse.json({ ok: false, error: "会话不存在或不属于你" }, { status: 404 });
+      }
+    }
+
     const quota = await consumeQuota(token);
     if (quota.kind === "unreachable") {
       return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
@@ -83,25 +148,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
     }
 
-    /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
-    const pb = new PocketBase(pbBase());
-    pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
-
-    let cid = conversationId ?? null;
-    try {
-      if (cid) {
-        await pb.collection("agent_conversations").getOne(cid);
-      } else {
+    if (!cid) {
+      try {
         const row = await pb.collection("agent_conversations").create({
           ownerId: uid,
           title: message.slice(0, 30),
           lastMessageAt: new Date().toISOString(),
         });
         cid = row.id;
+      } catch {
+        return NextResponse.json({ ok: false, error: "会话创建失败，请稍后重试" }, { status: 503 });
       }
-    } catch {
-      return NextResponse.json({ ok: false, error: "会话不存在或不属于你" }, { status: 404 });
     }
+
+    const pageContext = await resolvePageContext(pb, parsed.data.context);
 
     /* regenerate：记住上一条 assistant，成功后替换；失败则保留旧回答 */
     let supersededId = "";
@@ -152,7 +212,7 @@ export async function POST(req: Request) {
       /* 老库无 lastMessageAt 字段时忽略 */
     }
 
-    const context = buildContextMessages(history, message, { appendUser: !isRegen });
+    const context = buildContextMessages(history, message, { appendUser: !isRegen, pageContext });
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({

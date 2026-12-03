@@ -276,6 +276,9 @@ export const storageKeys = {
   mascotEnabled: "lemo.mascot.enabled",
   /** 小乐首次欢迎气泡已播标记 */
   mascotWelcomed: "lemo.mascot.welcomed",
+  /** 打开 /agent 前的入口页路径（sessionStorage）：/agent 是全屏路由，进来后读不到来源，
+   *  只能靠交接时记一下。只存路径，文案与资源名都由服务端白名单重查。 */
+  agentEntry: "lemo.agent.entry",
 } as const;
 
 /* ---------- 小乐桌宠（agent 批A） ---------- */
