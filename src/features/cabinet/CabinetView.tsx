@@ -56,7 +56,7 @@ interface CabinetViewProps {
 
 export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
-  const { openAddNew } = data;
+  const { openAddNew, setSection } = data;
   /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
      点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
   const [manage, setManage] = useState(false);
@@ -79,24 +79,29 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
      - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
     if (mode !== "own") return;
-    const openFromHash = () => {
-      if (window.location.hash !== "#add") return;
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    const openRequestedAdd = () => {
+      setManage(true);
+      setSection("physical");
       openAddNew();
+    };
+    const openFromHash = () => {
+      if (window.location.hash !== "#add") return false;
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      consumeCabinetAddRequest();
+      openRequestedAdd();
+      return true;
     };
     const openFromEvent = () => {
-      consumeCabinetAddRequest(); // 本次已响应，清缓冲避免重挂载再补弹
-      openAddNew();
+      if (!openFromHash() && consumeCabinetAddRequest()) openRequestedAdd();
     };
-    openFromHash(); // 挂载即判（跨页落地）
-    if (consumeCabinetAddRequest()) openAddNew(); // 加载期点击的补偿
+    openFromEvent(); // 同时补偿跨页深链与加载期缓冲
     window.addEventListener("hashchange", openFromHash);
     window.addEventListener(CABINET_ADD_EVENT, openFromEvent);
     return () => {
       window.removeEventListener("hashchange", openFromHash);
       window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
     };
-  }, [mode, openAddNew]);
+  }, [mode, openAddNew, setSection]);
 
   return (
     <div className="lm-col" style={{ gap: 16 }}>
