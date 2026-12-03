@@ -199,15 +199,17 @@ export default function MePage() {
               <div className="lm-me__stats">
                 {[
                   { label: "笔记", value: stats ? formatCount(stats.posts) : "—" },
-                  { label: "粉丝", value: stats ? formatCount(stats.followers) : "—" },
-                  { label: "关注", value: stats ? formatCount(stats.following ?? 0) : "—" },
+                  { label: "粉丝", value: stats ? formatCount(stats.followers) : "—", href: "/me/follows?tab=followers" },
+                  { label: "关注", value: stats ? formatCount(stats.following ?? 0) : "—", href: "/me/follows?tab=following" },
                   { label: "获赞", value: likes === null ? "—" : formatCount(likes) },
-                ].map((item) => (
-                  <span key={item.label} className="lm-me__stat">
-                    <b>{item.value}</b>
-                    <span>{item.label}</span>
-                  </span>
-                ))}
+                ].map(({ label, value, href }) => {
+                  const content = <><b>{value}</b><span>{label}</span></>;
+                  return href ? (
+                    <Link key={label} href={href} className="lm-me__stat lm-me__stat-link">{content}</Link>
+                  ) : (
+                    <span key={label} className="lm-me__stat">{content}</span>
+                  );
+                })}
               </div>
 
               {/* ③ 四个快捷入口（指南 13：展柜 / 收藏 / 喜欢 / 消息） */}

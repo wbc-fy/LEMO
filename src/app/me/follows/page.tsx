@@ -8,12 +8,14 @@ import FollowLists from "@/features/profile/FollowLists";
 
 export const metadata = { title: "关注与粉丝" };
 
-export default function MyFollowsPage() {
+export default async function MyFollowsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams;
+  const initialTab = tab === "followers" ? "followers" : "following";
   return (
     <>
       <TopBar title="关注与粉丝" showBack backHref="/me" />
       <div className="lm-page" style={{ maxWidth: 720 }}>
-        <FollowLists />
+        <FollowLists key={initialTab} initialTab={initialTab} />
       </div>
     </>
   );

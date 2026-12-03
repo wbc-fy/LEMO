@@ -41,6 +41,8 @@
   font-size: var(--lemo-fs-h2);
   font-variant-numeric: tabular-nums;
 }
+.lm-me__stats .lm-me__stat { min-height: 44px; }
+.lm-me__stat-link span { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ③ 四个快捷入口 */
 .lm-me__quick {
