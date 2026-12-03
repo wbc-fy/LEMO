@@ -35,6 +35,7 @@ interface MultiPhotoPickerProps {
    *  VirtualCard「管理图片」传 false——虚拟收藏预设渐变来自工作台产物，
    *  本 Sheet 只编图片，不放预设入口防「选了预设却没保存」的误导） */
   showPresets?: boolean;
+  compact?: boolean;
   busy?: boolean;
   onAddFiles: (files: File[]) => void;
   onRemove: (key: string) => void;
@@ -50,6 +51,7 @@ export default function MultiPhotoPicker({
   maxFiles,
   label = "① 照片",
   showPresets = true,
+  compact = false,
   busy = false,
   onAddFiles,
   onRemove,
@@ -65,7 +67,7 @@ export default function MultiPhotoPicker({
       type="file"
       accept="image/*"
       multiple
-      style={{ display: "none" }}
+      className="lm-mpp-file-input"
       disabled={busy}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
@@ -75,11 +77,28 @@ export default function MultiPhotoPicker({
     />
   );
 
+  const presetGrid = (
+    <div className="lm-mpp-presets">
+      {presets.map((c, i) => (
+        <button
+          key={i}
+          type="button"
+          className="lm-mpp-preset"
+          aria-label={`选择预设封面 ${i + 1}`}
+          aria-pressed={presetIndex === i}
+          onClick={() => onSelectPreset(i)}
+        >
+          <Cover cover={c} ratio="1-1" artSize={18} />
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <section className="lm-col" style={{ gap: 8 }}>
       <span className="lm-field__label">{label}</span>
 
-      {!hasEntries && !showPresets ? (
+      {!hasEntries && (!showPresets || compact) ? (
         /* 纯图片管理态（VirtualCard）：无图时只给「添加图片」大瓦片 */
         <>
           <div className="lm-mpp-grid">
@@ -90,9 +109,14 @@ export default function MultiPhotoPicker({
               </label>
             ) : null}
           </div>
-          <p className="lm-meta" style={{ margin: 0 }}>
-            最多 {maxFiles} 张
-          </p>
+          {compact && showPresets ? (
+            <details>
+              <summary className="lm-mpp-presets-toggle">预设封面</summary>
+              {presetGrid}
+            </details>
+          ) : (
+            <p className="lm-meta" style={{ margin: 0 }}>最多 {maxFiles} 张</p>
+          )}
         </>
       ) : hasEntries ? (
         <>
@@ -155,20 +179,7 @@ export default function MultiPhotoPicker({
               <span className="lm-meta">或选预设封面</span>
             </div>
           </div>
-          <div className="lm-mpp-presets">
-            {presets.map((c, i) => (
-              <button
-                key={i}
-                type="button"
-                className="lm-mpp-preset"
-                aria-label={`选择预设封面 ${i + 1}`}
-                aria-pressed={presetIndex === i}
-                onClick={() => onSelectPreset(i)}
-              >
-                <Cover cover={c} ratio="1-1" artSize={18} />
-              </button>
-            ))}
-          </div>
+          {presetGrid}
         </>
       )}
     </section>

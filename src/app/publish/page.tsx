@@ -1,35 +1,6 @@
 "use client";
 
-/**
- * 发布笔记（路由 /publish，小红书式全屏发布页）—— M4：react-hook-form + zod
- * - 底部导航在此路由自动隐藏（config.fullscreenExactRoutes）
- * - 顶栏：取消（返回）+ 标题 + 右侧红色「发布」按钮
- * - 标题必填：zod 契约（formSchemas.publishFormSchema）校验，错误内联在字段下方
- *   （首版用 Toast 报错，M4 升级为紧贴字段的即时反馈）
- * - 新建走 publishPost（批次6②）：远程可达时 await 创建——敏感词/规则拒绝
- *   （服务端 4xx）直达 catch toast 且表单内容保留；离线/网络级失败回落本地优先，
- *   首页「发现/论坛」流挂载时合并置顶展示
- *
- * 批次3：复用为编辑页（/publish?edit=<id>，PostManage 编辑入口跳转）——
- * - 挂载后按 id 取帖、校验归属（authorId === currentOwnerId()）、预填表单
- * - 提交走 savePost（远程 upsert，服务端 updateRule 二次把关非本人 404）
- * - useSearchParams 须包 Suspense（静态预渲染 bailout 约束），故拆 PublishForm
- *
- * 批次14（帖子多图，迁移 1793400000 posts.photo maxSelect=9）：单图 CoverPicker 换成
- * 展柜同款 MultiPhotoPicker + usePhotoEditState——一帖最多 9 张、点任意一张设为封面，
- * 删光图自动回落 8 枚预设渐变。图片一律不进 react-hook-form（File 数组与选中键归
- * 状态机），`customCoverDataUrl` 表单键随之退役。离线选了照片当场说清楚不保留。
- *
- * 批次14（自动草稿，用户口述「遇到不明原因退出，自动存到草稿箱里」）：两层兜底
- * - 本机快照：字段变化防抖 1.5s 写 localStorage（崩溃/杀进程时 pagehide 常常不触发，
- *   只有边写边存兜得住）；**图片不进快照**（File 进不了 localStorage，九张 dataURL
- *   顶穿配额等于没存），恢复时当场说清需要重选图片。
- * - 服务器草稿行：停止输入 20s 且内容有变 → upsert 一行 status=draft（只有作者读得到，
- *   进「草稿箱」）。目标行不是 draft（已发布/待审/回收站）时**整笔跳过**——半截内容
- *   绝不能被自动写进线上帖。总开关 featureFlags.postDraftAutosave。
- * 自动草稿（draft 且无 modNote）点「发布」= 另建一行 published + 删掉这条影子草稿，
- * 而不是把草稿行改成 published：moderation R6 只放行 draft→pending，服务端策略不让路。
- */
+/** 笔记发布与编辑。图片由现有多图状态机维护，草稿分别保存到本机和服务器。 */
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -60,6 +31,8 @@ import { featureFlags, forumBoards, postCategories, uploadConfig } from "@/lib/c
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
+import { shouldSubmitOnEnter } from "@/lib/keyboard";
 
 /** 封面风格预设（渐变 + emoji，与站内 Cover 占位体系一致） */
 const COVER_PRESETS: CoverStyle[] = [
@@ -142,6 +115,7 @@ function postToForm(p: Post): PublishFormValues {
 
 function PublishForm() {
   const router = useRouter();
+  useKeyboardInset();
   const toast = useToast();
   const searchParams = useSearchParams();
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
@@ -161,7 +135,18 @@ function PublishForm() {
     defaultValues: PUBLISH_DEFAULT,
     reValidateMode: "onChange", // 报错后边改边消错
   });
-  const busyRef = useRef(false); // 防重复提交（异步发布期间）
+  const busyRef = useRef(false);
+  const newPostIdRef = useRef("");
+  const [topic, setTopic] = useState("");
+  const [topicError, setTopicError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [pendingPhotos, setPendingPhotos] = useState<{
+    retry: () => Promise<boolean>;
+    successHref: string;
+    savedHref: string;
+    published: boolean;
+  } | null>(null);
+  const [retryingPhotos, setRetryingPhotos] = useState(false);
   /* 批次14 多图（旧批次5⑤ 单图 photoFile/clearPhoto 三态整体退役）：状态机与展柜
      藏品共用 usePhotoEditState——keep/remove/add 三集合 + 封面选中键的一致性规则
      （删封面自动回落首图、离线 local 项不可删不可选封面、终态索引换算）只在 hook
@@ -183,6 +168,29 @@ function PublishForm() {
   const title = watch("title");
   const content = watch("content");
 
+  function addTopic() {
+    const name = topic.trim().replace(/^[#＃]+/, "");
+    const topics = extractTags(content);
+    if (!/^[^#＃\s]{1,30}$/u.test(name)) {
+      setTopicError("输入 1–30 个字的话题名，话题内不能有空格或 #。");
+      return;
+    }
+    if (topics.includes(name)) {
+      setTopic("");
+      setTopicError("");
+      return;
+    }
+    const next = [content.trimEnd(), "#" + name].filter(Boolean).join("\n");
+    if (topics.length >= 5 || next.length > 1000) {
+      setTopicError(topics.length >= 5 ? "最多可以添加 5 个话题。" : "正文已接近 1000 字，添加前请缩短正文。");
+      return;
+    }
+    setValue("content", next, { shouldDirty: true, shouldValidate: true });
+    setTopic("");
+    setTopicError("");
+  }
+
+
   /* ---------- 批次14 自动草稿（本机快照 + 服务器草稿行双写） ----------
      draftRef：本次撰写的稳定 id + 「服务器是否确有这行」+ 上次落盘指纹；
      valuesRef：让防抖回调和 pagehide 都读到最新值（不在闭包里吃旧 state）；
@@ -201,6 +209,7 @@ function PublishForm() {
   const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
   const serverEligibleRef = useRef(true);
   const draftBlockedRef = useRef(false);
+  const draftWriteRef = useRef<Promise<void> | null>(null);
   const timersRef = useRef<{
     local: ReturnType<typeof setTimeout> | null;
     server: ReturnType<typeof setTimeout> | null;
@@ -255,36 +264,45 @@ function PublishForm() {
     if (!featureFlags.postDraftAutosave) return;
     const snap = buildSnapshot();
     if (!snap) return;
-    writePostDraft(ownerId, snap);
-    // 服务器那层已经存过时不能说"只在这台设备"——继续打字时这句话会被当成整份状态
-    setDraftState(
-      draftRef.current.serverDraft
-        ? "自动草稿：草稿箱里已有这一份，本机也存了一份（图片不在草稿里）"
-        : "自动草稿：已存这台设备的浏览器里（图片不在草稿里，恢复后需重选）"
-    );
+    const saved = writePostDraft(ownerId, snap);
+    const serverCurrent = draftRef.current.serverDraft && draftRef.current.pushedSig === draftSig(snap);
+    setDraftState(serverCurrent
+      ? "文字已保存到草稿箱，图片需重新选择。"
+      : saved ? "本机已暂存文字，图片需重新选择。" : "本机暂存失败，请保留当前页面。");
   }, [buildSnapshot, ownerId]);
 
   /** 服务器草稿层（尽力而为）：标题空的不建（草稿箱里会是一片空白，发布也必填标题）；
    *  目标行不是草稿的一律不写（API 层还会再判一次，两道门同一语义） */
   const pushServerDraft = useCallback(async () => {
-    if (!featureFlags.postDraftAutosave || draftBlockedRef.current) return;
+    if (!featureFlags.postDraftAutosave || draftBlockedRef.current || draftWriteRef.current) return;
     const v = valuesRef.current;
     if (!v.title.trim() || !serverEligibleRef.current) return;
     const sig = draftSig(v);
     if (sig === draftRef.current.pushedSig) return;
     const snap = buildSnapshot();
     if (!snap) return;
-    const res = await saveDraftPost(buildDraftPost(snap));
-    if (res.ok) {
-      draftRef.current.serverDraft = true;
-      draftRef.current.pushedSig = sig;
-      writePostDraft(ownerId, { ...snap, serverDraft: true });
+    const write = (async () => {
+      const result = await saveDraftPost(buildDraftPost(snap)).catch(() => ({ ok: false }));
+      if (draftRef.current.legacyId !== snap.legacyId) return;
+      if (result.ok) {
+        draftRef.current.serverDraft = true;
+        draftRef.current.pushedSig = sig;
+      }
+      // 发布等待本次写入结束并清理草稿。期间不覆盖发布状态。
+      if (draftBlockedRef.current) return;
+      const local = buildSnapshot();
+      const stored = local && writePostDraft(ownerId, local);
       setDraftState(
-        `自动草稿：已存进草稿箱（只有你能看到${snap.savedAt ? ` · ${timeAgo(snap.savedAt)}` : ""}）；图片不在草稿里`
+        result.ok && sig === draftSig(valuesRef.current)
+          ? "文字已保存到草稿箱，图片需重新选择。"
+          : stored ? "最新文字已暂存在本机，图片需重新选择。" : "最新修改尚未暂存，请保留当前页面。"
       );
-    } else {
-      writePostDraft(ownerId, snap);
-      setDraftState(`自动草稿：只存了这台设备的浏览器里（${res.error ?? "服务器未接受"}）`);
+    })();
+    draftWriteRef.current = write;
+    try {
+      await write;
+    } finally {
+      draftWriteRef.current = null;
     }
   }, [buildDraftPost, buildSnapshot, ownerId]);
 
@@ -395,6 +413,7 @@ function PublishForm() {
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
     if (!editId) return;
+    setLoadError("");
     let cancelled = false;
     (async () => {
       const found = await getPostById(editId).catch(() => undefined);
@@ -459,7 +478,8 @@ function PublishForm() {
   }, [editId, reset]);
 
   const onPublish = handleSubmit(async (data) => {
-    if (busyRef.current) return;
+    if (busyRef.current || pendingPhotos || (isEdit && original?.id !== editId)) return;
+    setSubmitError("");
     /* 人机闸门已于 2026-10-24 摘掉（只留注册一处）：发帖前置=必须登录 + 拉黑/封禁由
        pb_hooks moderation 在服务端拦，风险面不在这里 */
     busyRef.current = true;
@@ -476,6 +496,7 @@ function PublishForm() {
     const autoDraft = isEdit && original?.status === "draft" && !original?.modNote;
     let draftDone = false; // 提交真的落地了才永久停自动草稿；失败要让下一轮输入继续受保护
     try {
+      await draftWriteRef.current;
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
       const preset = { ...(COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]), focus };
       if (isEdit && !autoDraft) {
@@ -501,19 +522,23 @@ function PublishForm() {
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
         const res = await savePost(updated, edit, coverIndex);
-        if (res.photosApplied) toast.show("帖子已更新", "success");
-        // 正文是远程权威的、图片是第二段写入：图没删掉/没传上时不能报"已更新"
-        else toast.show("正文已保存，但图片改动未生效，可再进「编辑」重试", "error");
-        clearPostDraft(ownerId); // 内容已进服务器权威行，本机快照没有存在意义了
+        clearPostDraft(ownerId);
         draftDone = true;
-        router.push(`/posts/${updated.id}`);
+        const savedHref = original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id);
+        if (res.retryPhotos) {
+          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
+          return;
+        }
+        toast.show("笔记已保存", "success");
+        router.push(savedHref);
         return;
       }
       /* ---- 新建分支：取当前用户信息作为作者（失败时用兜底身份，不阻断发布演示） ---- */
       const me = await getCurrentUser().catch(() => null);
       const now = new Date().toISOString();
+      if (!newPostIdRef.current) newPostIdRef.current = uid("local");
       const post: Post = {
-        id: uid("local"),
+        id: newPostIdRef.current,
         board: data.dest === "发现" ? "广场" : data.dest,
         kind: "gallery",
         title: data.title, // zod 契约已 trim
@@ -530,40 +555,8 @@ function PublishForm() {
         comments: [],
         featured: data.dest === "发现",
       };
-      /* 批次6②：远程可达必成——敏感词 400（moderation 钩子）抛入下方 catch，
-         toast 服务端消息且表单内容保留；成功才落本地置顶副本并跳首页。
-         批次14：files = 状态机里 kind="new" 的待传文件；封面索引 <0/null（用户选预设）
-         传 0——建行时还没有 filename，publishPost 上传后按索引折算并回写选中键。
-         上传/封面回写都在 API 内静默降级，所以提示必须按 photosUploaded 分支——
-         只看 files.length 就等于替失败的上传说谎。 */
-      const files = photos.entries
-        .filter((e) => e.kind === "new" && e.file)
-        .map((e) => e.file as File);
+      const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
       const res = await publishPost(post, files, photos.coverIndexOf() ?? 0);
-      if (res.mode === "remote") {
-        const failed = res.photosRequested - res.photosUploaded;
-        if (failed > 0) {
-          toast.show(`已发布，但 ${failed} 张图上传失败（可进「编辑」补传）`, "error");
-        } else if (!res.coverPersisted) {
-          toast.show("已发布，但封面没保存成功（可进「编辑」重选封面）", "error");
-        } else {
-          toast.show(
-            res.photosUploaded > 1
-              ? `发布成功！${res.photosUploaded} 张图已上传，首页流置顶可见`
-              : "发布成功！已置顶显示在首页流中",
-            "success"
-          );
-        }
-      } else {
-        /* 离线带图必须说出口（用户定调「诚实提示」）：addLocalPost 的写穿在
-           remoteBoot=false 时早退，File 随本次调用一起丢弃——不写这句就是静默丢图 */
-        toast.show(
-          files.length
-            ? `服务器暂不可达：文字已暂存本机，${files.length} 张照片没有保留，联网后重新编辑可补传`
-            : "服务器暂不可达，帖子已暂存本机（仅本设备首页可见）",
-          "info"
-        );
-      }
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
@@ -577,19 +570,47 @@ function PublishForm() {
       clearPostDraft(ownerId);
       draftDone = true;
       if (shadowId) void dropServerDraft(shadowId);
+      if (res.retryPhotos) {
+        setPendingPhotos({
+          retry: res.retryPhotos, successHref: "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
+        });
+        return;
+      }
+      if (res.mode === "remote") toast.show("笔记已发布", "success");
+      else toast.show("文字已暂存本机，仅在本设备可见", "info");
       router.push("/");
     } catch (err) {
       // 发布被拒（敏感词/规则）或编辑保存失败：保留填写内容，toast 服务端原因（规范 §04.2 错误态约束）
-      toast.show(err instanceof Error ? err.message : "保存失败，请重试", "error");
+      setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
     } finally {
       busyRef.current = false;
       // 没落地就恢复自动草稿：用户接着改的东西仍然需要那层兜底
-      if (!draftDone) draftBlockedRef.current = false;
+      if (!draftDone) {
+        draftBlockedRef.current = false;
+        flushLocalDraft();
+      }
     }
   });
 
-  /* 编辑模式加载中/失败：只渲染状态行（表单未预填前不可提交） */
-  const editLoading = isEdit && !original;
+  async function retryPhotos() {
+    if (!pendingPhotos || busyRef.current) return;
+    busyRef.current = true;
+    setRetryingPhotos(true);
+    setSubmitError("");
+    try {
+      if (!(await pendingPhotos.retry())) {
+        setSubmitError("图片仍未保存，请检查网络后重试。");
+        return;
+      }
+      toast.show("图片已保存", "success");
+      router.push(pendingPhotos.successHref);
+    } finally {
+      busyRef.current = false;
+      setRetryingPhotos(false);
+    }
+  }
+
+  const editLoading = isEdit && original?.id !== editId;
   /* 自动草稿在编辑态里的语义就是"接着写、直接发"：按钮与标题必须说「发布」，
      否则用户点完「保存」以为发出去了，实际还躺在草稿箱 */
   const autoDraftEditing = isEdit && original?.status === "draft" && !original?.modNote;
@@ -599,149 +620,178 @@ function PublishForm() {
       <TopBar
         title={autoDraftEditing ? "继续草稿" : isEdit ? "编辑笔记" : "发布笔记"}
         showBack
-        // 被退回的稿件详情页对未登录渲染是 404（RSC 无会话），返回键改回草稿箱
-        backHref={
-          isEdit && editId
-            ? original?.status === "draft"
-              ? "/me/drafts"
-              : `/posts/${editId}`
-            : "/"
-        }
+        onBeforeBack={flushLocalDraft}
+        backHref={isEdit && editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/"}
       >
-        <Button
-          size="sm"
-          loading={isSubmitting}
-          disabled={editLoading}
-          onClick={() => void onPublish()}
-          style={{ minWidth: 72 }}
-        >
-          {isEdit && !autoDraftEditing ? "保存" : "发布"}
-        </Button>
+        {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
+          <Button
+            type="button" variant="soft" className="lm-publish__save-draft"
+            disabled={isSubmitting || (!title.trim() && !content.trim())}
+            onClick={() => {
+              flushLocalDraft();
+              void pushServerDraft();
+            }}
+          >
+            存草稿
+          </Button>
+        ) : null}
       </TopBar>
 
       {editLoading ? (
-        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-          <p className="lm-meta" style={{ textAlign: "center" }}>{loadError || "加载帖子…"}</p>
+        <div className="lm-page lm-publish__loading">
+          <p className="lm-meta" role={loadError ? "alert" : "status"}>{loadError || "正在加载笔记…"}</p>
         </div>
       ) : (
-        <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
-          {/* 笔记表单是中央红色 + 的落点，改件上传在此无入口 = 死胡同（2026-11-13 王睿「双端没看见上传按钮」） */}
-          {!isEdit && !autoDraftEditing ? (
-            <p className="lm-meta">
-              3D 改件？ <Link href="/publish/mod-part" className="lm-chip">上传改件（.glb）</Link>
-            </p>
-          ) : null}
-          {/* 被管理员退回的稿件：保存 ≠ 重新发布。不说清这点，作者改完点保存就以为
-              发出去了，下一句客诉就是"我改了怎么还没出来"（重发必须走草稿箱→pending） */}
-          {isEdit && original?.status === "draft" && original?.modNote ? (
-            <p className="lm-meta" style={{ margin: 0 }}>
-              已退回（原因：{original.modNote}）。保存后仍是草稿，需在草稿箱点「重新发布」。
-            </p>
-          ) : null}
-          {/* 自动草稿：把"这条只有你看得见、图片不在里面"说在前面，
-              否则用户会以为图已经跟着草稿存好了 */}
-          {autoDraftEditing ? (
-            <p className="lm-meta" style={{ margin: 0 }}>
-              本机草稿，<b>仅你可见</b>；图片需重新选择。
-            </p>
-          ) : null}
-          {draftNotice ? (
-            <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
-              <p className="lm-meta" style={{ margin: 0, minWidth: 0 }}>
-                {draftNotice.text}
-              </p>
-              <span className="lm-row" style={{ gap: 8, flex: "none" }}>
-                {draftNotice.pending ? (
-                  <Button size="sm" variant="soft" onClick={onUseLocalDraft}>
-                    用本机那份
-                  </Button>
-                ) : null}
-                <Button size="sm" variant="soft" onClick={onDiscardDraft}>
-                  丢弃草稿
-                </Button>
+        <form className="lm-publish" noValidate onSubmit={onPublish} aria-label="笔记表单">
+          <fieldset className="lm-page lm-publish__fields" disabled={Boolean(pendingPhotos) || isSubmitting}>
+            <legend className="lm-publish__sr">笔记内容</legend>
+            {isEdit && original?.status === "draft" && original.modNote ? (
+              <p className="lm-publish__notice">已退回（原因：{original.modNote}）。保存后仍是草稿，需在草稿箱重新发布。</p>
+            ) : null}
+            {autoDraftEditing ? (
+              <p className="lm-publish__notice">这份草稿仅你可见，未保存的图片需重新选择。</p>
+            ) : null}
+            {draftNotice ? (
+              <div className="lm-publish__notice">
+                <p>{draftNotice.text}</p>
+                <div className="lm-publish__draft-actions">
+                  {draftNotice.pending ? (
+                    <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
+                  ) : null}
+                  <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>丢弃草稿</Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="lm-publish__photos">
+              <MultiPhotoPicker
+                entries={photos.entries}
+                coverKey={selectedCoverKey}
+                presets={COVER_PRESETS}
+                presetIndex={coverIdx}
+                maxFiles={uploadConfig.maxPhotos}
+                label="图片（最多 9 张）"
+                compact
+                busy={isSubmitting || Boolean(pendingPhotos)}
+                onAddFiles={photos.addFiles}
+                onRemove={photos.removeEntry}
+                onPickCover={photos.pickCover}
+                onSelectPreset={(index) => setValue("coverIdx", index)}
+              />
+              {coverEntry ? (
+                <details className="lm-publish__detail">
+                  <summary>调整封面取景</summary>
+                  <CoverFocusPicker
+                    key={coverEntry.key}
+                    src={coverEntry.src}
+                    focus={focus}
+                    onChange={(next) => setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }))}
+                  />
+                </details>
+              ) : null}
+            </div>
+
+            <div className="lm-publish__field">
+              <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+              <input
+                id="publish-title"
+                className={errors.title ? "lm-input lm-input--error" : "lm-input"}
+                maxLength={40}
+                required
+                placeholder="给笔记取个标题"
+                aria-invalid={Boolean(errors.title)}
+                aria-describedby={errors.title ? "publish-title-error" : undefined}
+                {...register("title")}
+              />
+              {errors.title ? <span id="publish-title-error" className="lm-field__error">{errors.title.message}</span> : null}
+            </div>
+
+            <div className="lm-publish__field">
+              <label className="lm-field__label" htmlFor="publish-content">正文</label>
+              <textarea
+                id="publish-content"
+                className={errors.content ? "lm-textarea lm-input--error" : "lm-textarea"}
+                maxLength={1000}
+                rows={6}
+                placeholder="分享你的制作过程和心得"
+                aria-invalid={Boolean(errors.content)}
+                aria-describedby={errors.content ? "publish-content-error" : undefined}
+                {...register("content")}
+              />
+              {errors.content ? <span id="publish-content-error" className="lm-field__error">{errors.content.message}</span> : null}
+            </div>
+
+            <div className="lm-publish__field">
+              <label className="lm-field__label" htmlFor="publish-topic">话题</label>
+              {extractTags(content).length ? (
+                <ul className="lm-publish__topics" aria-label="已添加的话题">
+                  {extractTags(content).map((tag) => <li key={tag}>#{tag}</li>)}
+                </ul>
+              ) : null}
+              <div className="lm-publish__topic-entry">
+                <input
+                  id="publish-topic"
+                  className="lm-input"
+                  placeholder="输入话题名"
+                  value={topic}
+                  maxLength={32}
+                  aria-invalid={Boolean(topicError)}
+                  aria-describedby="publish-topic-help"
+                  onChange={(event) => {
+                    setTopic(event.target.value);
+                    setTopicError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (!shouldSubmitOnEnter(event)) return;
+                    event.preventDefault();
+                    addTopic();
+                  }}
+                />
+                <Button type="button" variant="secondary" disabled={!topic.trim()} onClick={addTopic}>添加话题</Button>
+              </div>
+              <span id="publish-topic-help" className={topicError ? "lm-field__error" : "lm-meta"}>
+                {topicError || "话题随正文保存，也可在正文里编辑 #话题。"}
               </span>
             </div>
-          ) : null}
-          {/* 标题与正文（zod 校验，错误内联展示） */}
-          <div className="lm-col" style={{ gap: 4 }}>
-            <input
-              className={`lm-input ${errors.title ? "lm-input--error" : ""}`}
-              maxLength={40}
-              placeholder="标题（必填）"
-              aria-label="笔记标题"
-              aria-invalid={Boolean(errors.title)}
-              style={{ fontWeight: 600 }}
-              {...register("title")}
-            />
-            {errors.title ? <span className="lm-field__error">{errors.title.message}</span> : null}
+
+            <section className="lm-publish__field" aria-label="发布分类">
+              <span className="lm-field__label">发布分类</span>
+              <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+              <ChipRow
+                items={[
+                  { key: "", label: "不分类" },
+                  ...postCategories.filter((entry) => entry.tags.length > 0).map((entry) => ({ key: entry.key, label: entry.label })),
+                ]}
+                activeKey={category}
+                onChange={setCategory}
+                ariaLabel="笔记分类"
+              />
+            </section>
+
+            {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
+          </fieldset>
+
+          <div className="lm-publish__bar">
+            <div className="lm-publish__bar-inner">
+              {pendingPhotos ? (
+                <p className="lm-meta" role="status">
+                  {pendingPhotos.published ? "文字已发布" : "文字已保存"}，图片尚未完整保存。
+                  <Link href={pendingPhotos.savedHref}>查看已保存内容</Link>
+                </p>
+              ) : <p className="lm-meta" role="status">{draftState}</p>}
+              {submitError ? <p className="lm-field__error" role="alert">{submitError}</p> : null}
+              {pendingPhotos ? (
+                <Button type="button" block loading={retryingPhotos} onClick={() => void retryPhotos()}>
+                  重试保存图片
+                </Button>
+              ) : (
+                <Button type="submit" block loading={isSubmitting}>
+                  {isEdit && !autoDraftEditing ? "保存笔记" : "发布笔记"}
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="lm-col" style={{ gap: 4 }}>
-            <textarea
-              className={`lm-textarea ${errors.content ? "lm-input--error" : ""}`}
-              maxLength={1000}
-              rows={6}
-              placeholder="正文…（#话题 自动识别）"
-              aria-label="笔记正文"
-              aria-invalid={Boolean(errors.content)}
-              {...register("content")}
-            />
-            {errors.content ? <span className="lm-field__error">{errors.content.message}</span> : null}
-          </div>
-
-          {/* 图片区（批次14 多图：≤9 张、点图设为封面、删光图回落预设渐变网格——
-              与展柜藏品同一个受控组件 + 同一个状态机，交互与上限不会两处漂移。
-              旧 CoverPicker 单图三态（选图/改用预设清远程）由 keep/remove/add 取代） */}
-          <MultiPhotoPicker
-            entries={photos.entries}
-            coverKey={photos.effectiveCoverKey()}
-            presets={COVER_PRESETS}
-            presetIndex={coverIdx}
-            maxFiles={uploadConfig.maxPhotos}
-            label="图片（最多 9 张）"
-            busy={isSubmitting}
-            onAddFiles={(files) => photos.addFiles(files)}
-            onRemove={photos.removeEntry}
-            onPickCover={photos.pickCover}
-            onSelectPreset={(i) => setValue("coverIdx", i)}
-          />
-
-          {/* 发布目标 */}
-          {coverEntry && (
-            <CoverFocusPicker
-              key={coverEntry.key}
-              src={coverEntry.src}
-              focus={focus}
-              onChange={(next) => setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }))}
-            />
-          )}
-
-          <section className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">{isEdit ? "所属板块" : "发布到"}</span>
-            <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布目标" />
-          </section>
-
-          {/* 分类标签（首页渠道条「分类」筛选的入口）。不选也能发——帖子照样出现在
-              「全部」下，只是不参与分类筛选；文案把这个后果讲明，别让人以为必填 */}
-          <section className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">分类标签（可选）</span>
-            <ChipRow
-              items={[
-                { key: "", label: "不分类" },
-                /* 「其他」只用于读取端筛选（没打标签的帖），作者能选它等于选了个空标签 */
-                ...postCategories.filter((c) => c.tags.length > 0).map((c) => ({ key: c.key, label: c.label })),
-              ]}
-              activeKey={category}
-              onChange={setCategory}
-              ariaLabel="分类标签"
-            />
-          </section>
-
-          {/* 自动草稿落盘的真实状态（"已存进草稿箱" vs "只存了这台设备"）——
-              不说这句，用户会默认自己写的每个字都已经在服务器上了 */}
-          {draftState ? (
-            <p className="lm-meta" style={{ textAlign: "center", margin: 0 }}>{draftState}</p>
-          ) : null}
-        </div>
+        </form>
       )}
     </>
   );
