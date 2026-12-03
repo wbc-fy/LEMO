@@ -196,3 +196,35 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 - 动手前读 `docs/LESSONS.md` 对应小节（环境/构建 §一，浏览器验证 §二，表单 §三，加字段 §四 checklist，PocketBase §八）；
 - 开发红线全文在 `CLAUDE.md`（构建互斥、schema 只写迁移、钩子四铁律、`finally{e.next()}` 等）；
 - 踩新坑当天记 LESSONS，成果记 CHANGELOG 顶部小节，版本号不动。
+
+## 十、互动关系对账（评论 / 点赞 / 收藏）
+
+**何时跑**：发版后、批量导入/清理数据后、有人手工改过 `mod_parts.likeCount/favoriteCount/commentCount` 或 `posts.repliesCount` 之后；以及出现「某条评论作者能看见、匿名看不到」时。
+
+**只读体检（默认 dry-run，不写库）**：
+
+```bash
+LEMO_PB_ADMIN_EMAIL=... LEMO_PB_ADMIN_PASSWORD=... \
+  node scripts/comment-integrity.mjs --url https://api.<域名>
+```
+
+- `--json` 输出机器可读报告（cron/CI 用，退出码 1 = 有问题）；
+- `--snapshot report.json` 离线分析一份快照（不连库，此时不能 `--fix`）。
+
+**修复开关**（按需叠加，默认一个都不开）：
+
+| 开关 | 作用 | 安全性 |
+| --- | --- | --- |
+| `--fix` | 补 `postRecord/partRecord` 关系列（目标唯一命中时） | 安全，可重复执行 |
+| `--fix --rekey-duplicates` | 把重复/缺失的评论 `legacyId` 重换（保留最早一条） | 只改前端键，不动正文/归属 |
+| `--fix --recount` | 按关系表重算 `commentCount/likeCount/favoriteCount` 与 `repliesCount` | **仅在确认计数被手工改过时用**（平时由 SQLite 触发器维护） |
+
+**判读**：
+
+- `orphan-target`：目标帖子/改件已删或导入残缺，脚本**不擅自删评论**，需人工定夺；
+- `ambiguous-target`：多条 `posts` 共用同一 `legacyId`，回填故意留空（匿名不可见），需人工指定归属；
+- `relation-missing` / `relation-stale`：关系列为空或指错，`--fix` 可补；
+- `count-drift`：派生计数与关系表实算不一致，`--recount` 对账；
+- `duplicate-legacy-id` / `legacy-id-missing`：前端按 `legacyId` 建楼层键，重复/缺失会导致回复错位或失联。
+
+**流程铁律**：先在生产库**副本或快照**上跑一遍 dry-run 看清单，确认没有 `ambiguous-target` 需要人工决策，再对生产执行 `--fix`。生产执行前的备份见 §四。
