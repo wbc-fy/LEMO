@@ -1047,7 +1047,7 @@
   cursor: pointer;
 }
 
-.lm-qreply__cluster button[aria-pressed="true"] {
+.lm-qreply__cluster .lm-qreply__like[aria-pressed="true"] {
   color: var(--lemo-primary);
 }
 
@@ -1559,11 +1559,6 @@
     padding: 2px 4px;
     color: var(--lemo-text-muted);
     font-size: 12px;
-  }
-
-  .lm-qreply__cluster button[aria-pressed="true"] {
-    color: var(--lemo-text);
-    font-weight: 700;
   }
 
   /* 旧顶栏：作者名 600、关注 = 灰描边 chip、底边发丝线；⋮ 恢复、分享面板关闭 */

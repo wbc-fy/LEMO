@@ -46,42 +46,26 @@
     transform: translateY(-2px);
   }
 }
-/* 裁剪圆的半径按归一化对角线计算，71% 足以覆盖宽卡和竖卡的四角。 */
+/* 卡片触控先由 useTouchPress 排除滚动手势，再提供缩放与标题反馈。 */
 :is(a[href], button, [role="button"]):is(.lm-note, .lm-card) {
-  position: relative;
-  isolation: isolate;
   -webkit-tap-highlight-color: transparent;
+  transition: transform var(--lemo-press-release), scale var(--lemo-press-release);
 }
-:is(a[href], button, [role="button"]):is(.lm-note, .lm-card)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--lemo-press-overlay);
-  opacity: 0;
-  clip-path: circle(0% at center);
-  transition: opacity var(--lemo-press-release), clip-path 0s 140ms;
+:is(.lm-note, .lm-card) :is(.lm-note__title, .lm-card__title) {
+  transition: color var(--lemo-press-release);
 }
-/* 只认 touch hook 的属性标：:active 不分指针类型，鼠标 mousedown 也会起晕、
-   click 导航截断留灰半圆（2026-11-24 王睿桌面报障）；桌面卡面不要按压晕开。 */
-:is(a[href], button, [role="button"]):is(.lm-note, .lm-card):not(:disabled, [aria-disabled="true"])[data-lm-pressed]::after {
-  opacity: 1;
-  clip-path: circle(71% at center);
-  transition: opacity 60ms ease-out, clip-path 260ms ease-out;
+:is(a[href], button, [role="button"]):is(.lm-note, .lm-card)[data-lm-pressed] {
+  scale: var(--lemo-press-scale);
 }
-/* 快 tap：满罩瞬现跳过晕开（晕开会被导航截断留灰半圆）；摘属性后走基础态 140ms 淡出，
-   淡出期间 clip 保持满罩 = 整卡淡暗。双标齐挂与按下态同特异性(0,4,1)、源序在后取胜。 */
-:is(a[href], button, [role="button"]):is(.lm-note, .lm-card)[data-lm-tap][data-lm-pressed]::after {
-  opacity: 1;
-  clip-path: circle(71% at center);
-  transition: opacity 60ms ease-out;
+:is(.lm-note, .lm-card)[data-lm-pressed] :is(.lm-note__title, .lm-card__title) {
+  color: var(--lemo-primary);
 }
-@media (prefers-reduced-motion: reduce) {
-  :is(a[href], button, [role="button"]):is(.lm-note, .lm-card)::after {
-    clip-path: circle(71% at center);
-    transition: none;
+@media (pointer: fine) {
+  :is(a[href], button, [role="button"]):is(.lm-note, .lm-card):active {
+    scale: var(--lemo-press-scale);
+  }
+  :is(.lm-note, .lm-card):active :is(.lm-note__title, .lm-card__title) {
+    color: var(--lemo-primary);
   }
 }
 .lm-note__body {

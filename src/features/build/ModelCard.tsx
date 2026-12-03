@@ -104,7 +104,7 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
       {onToggleFavorite ? (
         <button
           type="button"
-          className="lm-corner-badge lm-corner-badge--right"
+          className="lm-corner-badge lm-corner-badge--right lm-favorite-toggle lm-model-favorite"
           aria-pressed={favorite}
           aria-label={favorite ? `取消收藏 ${model.name}` : `收藏 ${model.name}`}
           style={{
@@ -126,7 +126,7 @@ export default function ModelCard({ model, session, favorite = false, onToggleFa
           <IconStar
             size={15}
             filled={favorite}
-            style={{ color: favorite ? "var(--lemo-star)" : "var(--lemo-text)", opacity: favorite ? 1 : 0.45 }}
+            aria-hidden
           />
         </button>
       ) : null}

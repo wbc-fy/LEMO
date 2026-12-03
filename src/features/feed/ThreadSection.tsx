@@ -122,6 +122,7 @@ export default function ThreadSection({
   const [composerOpen, setComposerOpen] = useState(false);
   /** 评论互动：commentId → 快照（点赞数 / 表情计数 / 我的表态） */
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
+  const [rankingSnapshot, setRankingSnapshot] = useState<{ scope: string; values: Record<string, CommentEngagement> }>();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
   const engagementScope = JSON.stringify([postId, user?.id ?? null]);
@@ -173,7 +174,10 @@ export default function ThreadSection({
     inflightRef.current = inflight;
     getCommentEngagement(postId).then((result) => {
       if (!alive) return;
-      if (result.ok) setEngagement(result.data);
+      if (result.ok) {
+        setEngagement(result.data);
+        setRankingSnapshot({ scope: engagementScope, values: result.data });
+      }
       setEngagementLoad({ scope: engagementScope, status: result.ok ? "ready" : "error" });
     });
     return () => {
@@ -417,7 +421,7 @@ export default function ThreadSection({
           onClick={() => void onToggleReaction(c)}
         >
           <IconHeart size={18} filled={e.liked} />
-          {e.likes > 0 ? <span>{formatCount(e.likes)}</span> : null}
+          <span className="lm-reaction-count">{e.likes > 0 ? formatCount(e.likes) : ""}</span>
         </button>
         <button
           type="button"
@@ -509,7 +513,7 @@ export default function ThreadSection({
   const sortedFloors = useMemo(() => {
     if (sortBy === "time") return visibleFloors;
     const heat = (f: PostComment) => {
-      const e = engagementLoad?.scope === engagementScope ? engagement[f.id] : undefined;
+      const e = rankingSnapshot?.scope === engagementScope ? rankingSnapshot.values[f.id] : undefined;
       return (e?.likes ?? 0) + childrenOf(f.id).length;
     };
     return [...visibleFloors].sort(
@@ -608,6 +612,7 @@ export default function ThreadSection({
                       aria-checked={sortBy === "hot"}
                       className={sortBy === "hot" ? "is-on" : undefined}
                       onClick={() => {
+                        if (engagementStatus === "ready") setRankingSnapshot({ scope: engagementScope, values: engagement });
                         setSortBy("hot");
                         setSortOpen(false);
                       }}
