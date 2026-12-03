@@ -764,6 +764,13 @@
   cursor: pointer;
 }
 
+/* 留出数字的位置，点赞前后保持点击目标稳定。 */
+.lm-like-count {
+  min-inline-size: 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
 .lm-cmt__like[aria-pressed="true"] {
   color: var(--lemo-primary);
 }
@@ -1561,9 +1568,13 @@
     font-size: 12px;
   }
 
-  .lm-qreply__cluster button[aria-pressed="true"] {
+  .lm-qreply__cluster button[aria-pressed="true"]:not(.lm-qreply__like) {
     color: var(--lemo-text);
     font-weight: 700;
+  }
+
+  .lm-qreply__cluster .lm-qreply__like[aria-pressed="true"] {
+    color: var(--lemo-primary);
   }
 
   /* 旧顶栏：作者名 600、关注 = 灰描边 chip、底边发丝线；⋮ 恢复、分享面板关闭 */

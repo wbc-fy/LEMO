@@ -168,6 +168,7 @@ export default function QuickReplyBar({
     <span className="lm-qreply__cluster">
       <button
         type="button"
+        className="lm-qreply__like"
         aria-pressed={liked}
         aria-label={liked ? "取消喜欢" : "喜欢"}
         onClick={() => {
@@ -175,7 +176,8 @@ export default function QuickReplyBar({
           if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
         }}
       >
-        <IconHeart size={22} filled={liked} /> {formatCount(likes)}
+        <IconHeart size={22} filled={liked} />
+        <span className="lm-like-count">{formatCount(likes)}</span>
       </button>
       <button
         type="button"

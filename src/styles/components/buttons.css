@@ -90,13 +90,18 @@
   cursor: pointer;
   color: var(--lemo-text);
 }
-/* 直接改变控件自身的色调和比例，保留其圆角、阴影和布局位置。 */
+/* 按压只作用于比例和前景色，选中态由组件维护。 */
 :where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(.lm-note, .lm-card, .lm-bottomnav__item) {
   -webkit-tap-highlight-color: transparent;
-  transition: scale var(--lemo-press-release), filter var(--lemo-press-release);
+  transition: scale var(--lemo-press-release), color var(--lemo-press-release);
 }
-:where(button:enabled, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(:disabled, [aria-disabled="true"], .lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
+
+:is(.lm-btn--primary, .lm-fab, .lm-topnav__publish) {
+  --lemo-press-foreground: var(--lemo-primary-soft);
+}
+
+:where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(:disabled, [aria-disabled="true"]):not(.lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
   scale: var(--lemo-press-scale);
-  filter: saturate(.88) brightness(.91);
+  color: var(--lemo-press-foreground, var(--lemo-primary));
   transition-duration: 65ms;
 }
