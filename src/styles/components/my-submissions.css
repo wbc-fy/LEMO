@@ -1,0 +1,139 @@
+.lm-own-parts {
+  display: grid;
+  gap: var(--lemo-space-3);
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.lm-own-parts__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+
+.lm-own-parts__filters button {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  color: var(--lemo-text-secondary);
+  background: var(--lemo-surface-soft);
+  cursor: pointer;
+}
+
+.lm-own-parts__filters button[aria-pressed="true"] {
+  color: var(--lemo-text);
+  background: var(--lemo-primary-soft);
+  font-weight: 700;
+}
+
+.lm-own-parts__filters span {
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-own-parts__list {
+  display: grid;
+  gap: var(--lemo-space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.lm-own-parts__item {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--lemo-space-2) var(--lemo-space-3);
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+}
+
+.lm-own-parts__cover {
+  border-radius: var(--lemo-radius-md);
+}
+
+.lm-own-parts__details :is(h2, p),
+.lm-own-parts__notice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lm-own-parts__details h2 {
+  font-size: var(--lemo-fs-body);
+}
+
+.lm-own-parts__details h2 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: inherit;
+}
+
+.lm-own-parts__status {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+}
+
+.lm-own-parts__status[data-status="hidden"],
+.lm-own-parts__notice p,
+.lm-own-parts__options .lm-own-parts__delete {
+  color: var(--lemo-danger);
+}
+
+.lm-own-parts__actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--lemo-space-2);
+}
+
+.lm-own-parts__more {
+  min-width: 0;
+}
+
+.lm-own-parts__more summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.lm-own-parts__more summary::-webkit-details-marker {
+  display: none;
+}
+
+.lm-own-parts__options {
+  display: grid;
+  margin-top: var(--lemo-space-1);
+  padding-inline: var(--lemo-space-2);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+}
+
+.lm-own-parts__options :is(button, a) {
+  display: flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.lm-own-parts__options button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.lm-own-parts__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}

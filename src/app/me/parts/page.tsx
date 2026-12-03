@@ -1,195 +1,222 @@
 "use client";
 
-/**
- * 我的投稿（路由 /me/parts，M1-e 第二段）—— 设计师看自己改件行、并把 draft 发出去的地方。
- *
- * 为什么这一页必须存在：上传表单提交落的是 draft（服务端 list 规则只有本人看得见），
- * 没有这页，设计师就"传得上、发不出"——PLAN §6 的「上传→发布转化率」也就没有分子。
- *
- * 三件事：
- * 1. **状态说人话**：draft=还没发布、published=已上架、hidden=平台已下架（后者是运营处置，
- *    不是我自己改的，措辞不能含糊成"失败了"）。
- * 2. **发布/撤回就地做**，走 setModPartStatus；服务端 updateRule 二次把关（非本人 404）。
- *    删除是**不可逆**的，一律 window.confirm 二次确认（全仓 7 处既有惯例，/me/drafts 同款文案）。
- * 3. **续编复用原行 ID**（B1，2026-11-23）：draft/published/hidden 都可进
- *    /publish/mod-part?draftId= 按字段续编 + 效果图 keep/remove/add；加工状态分行
- *    显示服务端摘要（阶段/失败类别/下一步），不再提示「撤回重传整份」。
- *
- * 未登录：列表为空 + 明确提示去登录（不演"你还没有投稿"，那是把鉴权失败说成空数据）。
- * featureFlags.modPartsUpload=false：列表与发布/撤回照旧（开关只管"能不能传新文件"），
- * 只有两个"去上传"入口消失——否则开关的承诺（config.ts："上传表单不再出现"）只兑了一半。
- */
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
-import TopBar from "@/components/ui/TopBar";
+import Cover from "@/components/ui/Cover";
+import { IconMore } from "@/components/ui/Icons";
+import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState } from "@/components/ui/States";
+import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
-import { deleteModPart, fetchJobSummaries, listMyModParts, setModPartStatus, type ModJobSummary } from "@/lib/api/modparts";
+import { modPartCover } from "@/features/modparts/ModPartCard";
+import { deleteModPart, loadJobSummaries, loadMyModParts, setModPartStatus, type ModJobSummary } from "@/lib/api/modparts";
+import { featureFlags } from "@/lib/config";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { persistedUserId } from "@/lib/pocketbase";
-import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: "还没发布",
-  published: "已上架",
-  hidden: "平台已下架",
-};
-
-/** 开关只管"能不能传新文件"，不管"能不能看旧的"（config.ts 的分层口径）：
- *  关掉时列表照旧可读、发布/撤回照旧可用，只有两个"去上传"的入口消失。 */
+const statusLabels = {
+  published: "已发布",
+  draft: "草稿",
+  hidden: "下架",
+} as const;
+type Status = keyof typeof statusLabels;
+type Filter = "all" | Status;
+const filters: { key: Filter; label: string }[] = [
+  { key: "all", label: "全部" },
+  { key: "published", label: statusLabels.published },
+  { key: "draft", label: statusLabels.draft },
+  { key: "hidden", label: statusLabels.hidden },
+];
 const uploadOpen = featureFlags.modPartsUpload;
 
+function fileLabel(part: ModPart, job?: ModJobSummary) {
+  if (!part.glbKey) return part.effectPhotos.length ? "图文展示" : "暂无图片或 3D 模型";
+  if (job?.status === "failed") return "文件加工失败";
+  if (job?.status === "pending" || job?.status === "running") return "文件加工中";
+  if (job?.status === "swept") return "模型文件已清理";
+  if (canPreviewModPart(part)) return "3D 可体验";
+  return "模型文件已上传，暂无加工状态";
+}
+
 export default function MyPartsPage() {
+  return (
+    <Suspense fallback={(
+      <>
+        <TopBar title="我的投稿" showBack backHref="/me" />
+        <section className="lm-page lm-own-parts" aria-label="我的投稿列表" aria-busy="true">
+          <p className="lm-meta" role="status">正在读取投稿…</p>
+        </section>
+      </>
+    )}>
+      <MySubmissions />
+    </Suspense>
+  );
+}
+
+function MySubmissions() {
   const router = useRouter();
+  const statusParam = useSearchParams().get("status");
+  const filter = filters.find(({ key }) => key === statusParam)?.key ?? "all";
   const { show: toast } = useToast();
   const [rows, setRows] = useState<ModPart[] | null>(null);
   const [jobs, setJobs] = useState<Record<string, ModJobSummary>>({});
-  /** null = 还没判过（SSR 与首帧都是它）；true/false 只在客户端 effect 里落定。
-   *  ⚠ 不能在渲染期同步读 pb().authStore：AsyncAuthStore 是水合后异步灌入的，
-   *  而本页是静态预渲染（○ /me/parts），SSR 会把"未登录"直接烘进 HTML ——
-   *  实测症状＝已登录仍显示「请先登录」。用 persistedUserId()（直读 localStorage，
-   *  首挂载就有值，pocketbase.ts:237 注释正是这条差别）。 */
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
-  /** 值形如 "act:<id>" / "del:<id>"——同一行上「发布」与「删除」是两个动作，
-   *  只用 id 当忙碌键会让点删除时发布按钮也一起转圈。 */
-  const [busyKey, setBusyKey] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadingJobs, setLoadingJobs] = useState(true);
+  const [error, setError] = useState("");
+  const [jobError, setJobError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState("");
+  const busyRef = useRef(false);
+
+  useEffect(() => setLoggedIn(Boolean(persistedUserId())), []);
 
   useEffect(() => {
-    setLoggedIn(Boolean(persistedUserId()));
-  }, []);
+    if (!loggedIn) return;
+    let active = true;
+    setLoading(true);
+    setLoadingJobs(true);
+    setError("");
+    void loadMyModParts().then((result) => {
+      if (!active) return;
+      if (result.data) setRows(result.data);
+      else setError(result.error || "投稿加载失败，请重试。");
+      setLoading(false);
+    });
+    void loadJobSummaries().then((list) => {
+      if (!active) return;
+      if (list) setJobs(Object.fromEntries(list.map((job) => [job.partId, job])));
+      setJobError(list === null);
+      setLoadingJobs(false);
+    });
+    return () => { active = false; };
+  }, [loggedIn, attempt]);
 
-  /* 只有这一处拉列表。⚠ 别在挂载 effect 里再拉一次：setLoggedIn(true) 必然触发
-     本 effect，两处都拉 = 每次进页两遍请求，且两次响应无顺序保证（后到的覆盖先到的）。 */
-  useEffect(() => {
-    if (loggedIn) {
-      listMyModParts().then(setRows);
-      fetchJobSummaries().then((list) => {
-        const map: Record<string, ModJobSummary> = {};
-        for (const s of list) map[s.partId] = s;
-        setJobs(map);
-      });
+  async function changeWork(part: ModPart, action: "draft" | "published" | "delete") {
+    if (busyRef.current || loading) return;
+    if (action === "delete" && !window.confirm("确定删除「" + part.title + "」吗？删除后不可恢复。")) return;
+    busyRef.current = true;
+    setBusy(part.id + action);
+    try {
+      if (action === "delete") {
+        const result = await deleteModPart(part.id);
+        if (!result.ok) return toast(result.error || "删除未完成，请重试。", "error");
+        setRows((current) => current?.filter((row) => row.id !== part.id) ?? null);
+        toast("已删除", "success");
+        return;
+      }
+      const result = await setModPartStatus(part.id, action, part.rev);
+      if (!result.ok) {
+        setError((result.error || "状态更新失败。") + " 请刷新列表确认作品状态后再操作。");
+        return;
+      }
+      setRows((current) => current?.map((row) => row.id === part.id
+        ? { ...row, status: action, rev: result.data?.rev ?? row.rev }
+        : row) ?? null);
+      toast(action === "published" ? "作品已发布" : "已撤回为草稿", "success");
+    } finally {
+      busyRef.current = false;
+      setBusy("");
     }
-  }, [loggedIn]);
+  }
 
-  const act = async (id: string, next: "draft" | "published", label: string) => {
-    setBusyKey("act:" + id);
-    const r = await setModPartStatus(id, next);
-    setBusyKey("");
-    if (!r.ok) return toast(r.error || `${label}没生效`);
-    setRows((prev) => (prev ?? []).map((p) => (p.id === id ? { ...p, status: next } : p)));
-    toast(next === "published" ? "已上架，现在所有人都能看到了" : "已撤回为草稿");
-  };
-
-  const remove = async (id: string, title: string) => {
-    // 不可逆操作一律二次确认，文案与 /me/drafts 删除稿件同款（全仓 7 处既有惯例）
-    if (!window.confirm(`确定删除「${title}」吗？删除后不可恢复。`)) return;
-    setBusyKey("del:" + id);
-    const r = await deleteModPart(id);
-    setBusyKey("");
-    if (!r.ok) return toast(r.error || "没删掉");
-    setRows((prev) => (prev ?? []).filter((p) => p.id !== id));
-    toast("已删除");
-  };
+  const all = rows ?? [];
+  const counts: Record<Filter, number> = { all: all.length, published: 0, draft: 0, hidden: 0 };
+  for (const part of all) counts[part.status ?? "draft"]++;
+  const keyword = query.trim().toLowerCase();
+  const visible = all.filter((part) =>
+    (filter === "all" || (part.status ?? "draft") === filter)
+    && [part.title, part.category, part.fitText].some((text) => text?.toLowerCase().includes(keyword))
+  );
 
   return (
-    <div className="lm-page lm-col">
+    <>
       <TopBar title="我的投稿" showBack backHref="/me">
-        {uploadOpen ? (
-          <Button size="sm" onClick={() => router.push("/publish/mod-part")}>
-            上传新改件
-          </Button>
-        ) : null}
+        {loggedIn && uploadOpen ? <Link className="lm-btn lm-btn--primary" href="/publish/mod-part">新建作品</Link> : null}
       </TopBar>
-
-      {loggedIn === null || (loggedIn && rows === null) ? (
-        <p className="lm-meta">正在读取…</p>
-      ) : !loggedIn ? (
-        <EmptyState
-          text="登录后才能看到自己的投稿。"
-          action={<Button size="sm" variant="primary" onClick={() => router.push("/login")}>去登录</Button>}
-        />
-      ) : !rows?.length ? (
-        <EmptyState
-          text={
-            uploadOpen
-              ? "还没有投稿。上传一个 .glb 就会出现在这里；提交后先存为草稿，你确认过再上架。"
-              : "还没有投稿，且上传通道当前没有开放。"
-          }
-          action={uploadOpen ? <Button size="sm" onClick={() => router.push("/publish/mod-part")}>上传改件</Button> : undefined}
-        />
-      ) : (
-        <div className="lm-col">
-          {(rows ?? []).map((p) => {
-            const status = p.status ?? "draft";
-            const job = jobs[p.id];
-            return (
-              <div key={p.id} className="lm-card lm-card--pad">
-                <p className="lm-card__title">{p.title}</p>
-                <p className="lm-card__sub">
-                  {STATUS_LABEL[status] ?? status} · {modPartLicenseMeta[p.license]?.label ?? p.license} ·
-                  {p.glbKey ? " 已有模型文件" : " 图文作品"} · {p.effectPhotos?.length ?? 0} 张效果图 ·{" "}
-                  {timeAgo(p.created ?? "")}
-                </p>
-                {job && (
-                  <p className="lm-card__sub">
-                    加工：{job.stageLabel || job.status} · {job.nextStep}
-                    {job.status === "failed" && job.attempts > 0 ? `（已试 ${job.attempts} 次）` : ""}
-                  </p>
-                )}
-                {status === "hidden" && (
-                  <p className="lm-card__sub">下架后需运营复核才能重新上架。</p>
-                )}
-                <div className="lm-row">
-                  {status === "hidden" && (
-                    <Button size="sm" variant="soft" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
-                      继续编辑
-                    </Button>
-                  )}
-                  {status === "draft" ? (
-                    <Button size="sm" variant="primary" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
-                      继续编辑
-                    </Button>
-                  ) : status === "published" ? (
-                    <Button size="sm" variant="primary" onClick={() => router.push(`/mod-parts/${p.id}`)}>
-                      查看作品
-                    </Button>
-                  ) : null}
-                  {status === "published" && (
-                    <Button size="sm" variant="soft" onClick={() => router.push(`/publish/mod-part?draftId=${p.id}`)}>
-                      {p.glbKey ? "编辑" : "编辑 / 补传 3D"}
-                    </Button>
-                  )}
-                  {status === "draft" && (
-                    <Button size="sm" variant="soft" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "published", "上架")}>
-                      发布上架
-                    </Button>
-                  )}
-                  {status === "published" && (
-                    <Button size="sm" variant="soft" loading={busyKey === "act:" + p.id} onClick={() => act(p.id, "draft", "撤回")}>
-                      撤回为草稿
-                    </Button>
-                  )}
-                  {status === "draft" && (
-                    <Button size="sm" variant="soft" onClick={() => router.push(`/mod-parts/${p.id}`)}>
-                      看条目页
-                    </Button>
-                  )}
-                  {p.glbKey ? (
-                    <Button size="sm" variant="soft" onClick={() => router.push(`/me/parts/${p.id}/place`)}>
-                      摆位
-                    </Button>
-                  ) : null}
-                  <Button size="sm" variant="secondary" loading={busyKey === "del:" + p.id} onClick={() => remove(p.id, p.title)}>
-                    删除
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+      <section className="lm-page lm-own-parts" aria-label="我的投稿列表" aria-busy={loggedIn ? loading : undefined}>
+        {loggedIn === false ? (
+          <EmptyState text="登录后才能查看自己的投稿。" action={<Link className="lm-btn lm-btn--primary" href="/login?returnTo=%2Fme%2Fparts">去登录</Link>} />
+        ) : null}
+        {loggedIn === null || (loggedIn && loading && rows === null) ? <p className="lm-meta" role="status">正在读取投稿…</p> : null}
+        {error ? (
+          <div className="lm-own-parts__notice">
+            <p role="alert">{error}</p>
+            <Button type="button" variant="soft" disabled={Boolean(busy) || loading} onClick={() => setAttempt((value) => value + 1)}>刷新列表</Button>
+          </div>
+        ) : null}
+        {jobError && all.some((part) => part.glbKey) ? (
+          <div className="lm-own-parts__notice lm-own-parts__job-notice">
+            <p role="alert">加工状态刷新失败。</p>
+            <Button type="button" variant="soft" disabled={Boolean(busy) || loadingJobs} onClick={() => setAttempt((value) => value + 1)}>重试刷新加工状态</Button>
+          </div>
+        ) : null}
+        {rows !== null ? (
+          <>
+            <div className="lm-own-parts__filters" role="group" aria-label="按作品状态筛选">
+              {filters.map(({ key, label }) => (
+                <button key={key} type="button" aria-pressed={key === filter} onClick={() => {
+                  if (key !== filter) router.replace(key === "all" ? "/me/parts" : "/me/parts?status=" + key, { scroll: false });
+                }}>
+                  {label} <span>{counts[key]}</span>
+                </button>
+              ))}
+            </div>
+            <SearchInput value={query} onChange={setQuery} placeholder="搜索我的作品" ariaLabel="搜索我的作品" />
+            {!visible.length ? (
+              <EmptyState text={all.length ? "没有符合条件的作品。" : "你还没有投稿。"}
+                action={!all.length && uploadOpen ? <Link className="lm-btn lm-btn--primary" href="/publish/mod-part">新建作品</Link> : undefined} />
+            ) : (
+              <ul className="lm-own-parts__list">
+                {visible.map((part) => {
+                  const id = encodeURIComponent(part.id);
+                  const status = part.status ?? "draft";
+                  const editHref = "/publish/mod-part?draftId=" + id;
+                  const detailHref = "/mod-parts/" + id;
+                  const mainHref = status === "published" ? detailHref : uploadOpen ? editHref : "";
+                  const job = part.glbKey ? jobs[part.id] : undefined;
+                  return (
+                    <li key={part.id} className="lm-own-parts__item">
+                      <Cover cover={modPartCover(part)} height={64} artSize={26} className="lm-own-parts__cover" />
+                      <div className="lm-own-parts__details">
+                        <h2>{mainHref ? <Link href={mainHref}>{part.title}</Link> : part.title}</h2>
+                        <p><span className="lm-own-parts__status" data-status={status}>{statusLabels[status]}</span></p>
+                        <p className="lm-meta">{fileLabel(part, job)}</p>
+                        {status === "hidden" ? <p className="lm-meta">平台已下架，需运营复核。</p> : null}
+                        {job?.status === "failed" ? <p className="lm-meta">{job.nextStep}</p> : null}
+                      </div>
+                      <div className="lm-own-parts__actions">
+                        {mainHref ? (
+                          <Link className="lm-btn lm-btn--soft" href={mainHref}>{status === "published" ? "查看作品" : "继续编辑"}</Link>
+                        ) : null}
+                        <details className="lm-own-parts__more">
+                          <summary className="lm-icon-btn" aria-label={"更多操作：" + part.title}><IconMore size={20} /></summary>
+                          <div className="lm-own-parts__options">
+                            {uploadOpen && status === "published" ? <Link href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</Link> : null}
+                            {part.glbKey ? <Link href={"/me/parts/" + id + "/place"}>编辑摆位</Link> : null}
+                            {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
+                              <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
+                            ) : null}
+                            {status === "published" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
+                            {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (
+                              <button type="button" disabled={loading || loadingJobs || Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>刷新加工状态</button>
+                            ) : null}
+                            <button type="button" className="lm-own-parts__delete" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "delete")}>删除作品</button>
+                          </div>
+                        </details>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </section>
+    </>
   );
 }

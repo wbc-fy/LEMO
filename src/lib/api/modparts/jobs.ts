@@ -82,15 +82,19 @@ export function mapJobSummary(r: Record<string, unknown>): ModJobSummary {
 
 /** 本人（或管理员全量）加工摘要：服务端映射，浏览器拿不到 error 原文与对象键。 */
 export async function fetchJobSummaries(partId?: string): Promise<ModJobSummary[]> {
+  return (await loadJobSummaries(partId)) ?? [];
+}
+
+export async function loadJobSummaries(partId?: string): Promise<ModJobSummary[] | null> {
   const token = pb().authStore.token || persistedToken();
-  if (!token) return [];
+  if (!token) return null;
   try {
     const qs = partId ? `?partId=${encodeURIComponent(partId)}` : "";
     const res = await fetch(`/api/mod-parts/job-status${qs}`, { headers: { Authorization: `Bearer ${token}` } });
     const body = (await res.json().catch(() => null)) as { ok?: boolean; summaries?: ModJobSummary[] } | null;
-    return body?.ok && Array.isArray(body.summaries) ? body.summaries : [];
+    return res.ok && body?.ok && Array.isArray(body.summaries) ? body.summaries : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

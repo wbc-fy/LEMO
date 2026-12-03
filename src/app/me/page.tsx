@@ -242,13 +242,13 @@ export default function MePage() {
                   <span className="lm-meta">进入 ›</span>
                 </Link>
                 <div className="lm-me__creator-metrics">
-                  <Link href="/me/parts" className="lm-me__stat">
+                  <Link href="/me/parts?status=published" className="lm-me__stat">
                     <b>{publishedCount === null ? "—" : formatCount(publishedCount)}</b>
                     <span>已发布</span>
                   </Link>
-                  <Link href="/me/drafts" className="lm-me__stat">
+                  <Link href="/me/parts?status=draft" className="lm-me__stat">
                     <b>{draftCount === null ? "—" : formatCount(draftCount)}</b>
-                    <span>草稿</span>
+                    <span>改件草稿</span>
                   </Link>
                   <Link href="/me/stats" className="lm-me__stat">
                     {/* 浏览指标尚未接入：显示 — 并标注，不拿作品数冒充 */}
@@ -273,7 +273,6 @@ export default function MePage() {
                   <Link href="/me/drafts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">草稿箱</span>
-                    {draftCount !== null && draftCount > 0 ? <span className="lm-meta">{draftCount}›</span> : null}
                     <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
                       <IconChevronRight size={15} strokeWidth={2} />
                     </span>
