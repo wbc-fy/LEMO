@@ -15,10 +15,11 @@ interface LikeRecord {
   partId: string;
 }
 
-async function owner() {
+async function owner(expectedOwnerId?: string) {
   if (!(await remoteBoot())) throw new Error("暂时无法连接点赞服务");
   const userId = sessionUserId();
   if (!userId) throw new Error("请先登录");
+  if (expectedOwnerId && expectedOwnerId !== userId) throw new Error("登录状态已变更，请重试");
   return userId;
 }
 
@@ -43,12 +44,12 @@ export async function getModPartLikeCount(partId: string) {
   return res.totalItems;
 }
 
-export async function isModPartLiked(partId: string) {
-  return Boolean(await findLike(await owner(), partId));
+export async function isModPartLiked(partId: string, expectedOwnerId?: string) {
+  return Boolean(await findLike(await owner(expectedOwnerId), partId));
 }
 
-export async function setModPartLiked(partId: string, liked: boolean) {
-  const ownerId = await owner();
+export async function setModPartLiked(partId: string, liked: boolean, expectedOwnerId?: string) {
+  const ownerId = await owner(expectedOwnerId);
   const collection = pb().collection("mod_part_likes");
   if (liked) {
     try {

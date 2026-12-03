@@ -185,6 +185,7 @@ export interface ModPart {
   /** 点赞/收藏计数（迁移 1797400000；钩子原子增减，公开可读） */
   likeCount?: number;
   favoriteCount?: number;
+  commentCount?: number;
   /** 首图取景焦点 [x%,y%]（迁移 1796300000；空=居中；Cover objectPosition 消费） */
   coverFocus?: [number, number];
   created?: string;
@@ -374,8 +375,10 @@ export interface AppNotification {
   /** 消息正文（如"赞了你的笔记"） */
   text: string;
   time: string;
-  /** 关联帖子（点击跳转详情） */
+  /** 关联帖子的 legacyId 或改件记录 id（点击跳转详情）。 */
   postId?: string;
+  /** 旧通知未写类型，沿用帖子链接。 */
+  targetType?: string;
   /** 批次4：接收者用户 ID（服务端钩子写入，list 规则据此隔离；mock 内容无此字段） */
   ownerId?: string;
   /** 批次5③：触发者用户 ID（服务端聚合键组成部分，前端只读；mock/存量行为空） */
@@ -402,7 +405,7 @@ export type ReportStatus = "pending" | "resolved" | "rejected";
  * reports 集合行（纯服务端实体，无 legacyId——follows 先例的第二处豁免）。
  * ⚠️ targetId/postId 语义分支（批次12）：
  *   - post 举报：targetId=postId=帖子 legacyId；
- *   - comment 举报：targetId=评论行 legacyId、postId=父帖 legacyId（跳转现场用）；
+ *   - comment 举报：targetId=评论行 legacyId、postId=父帖 legacyId 或改件记录 id；
  *   - message 举报：targetId=private_messages 行 id（私信无 legacyId，第三处豁免）、
  *     postId=""（迁移 1792960002 放宽 required；展示层不渲染跳转链接=隐私正确）。
  */
@@ -421,6 +424,8 @@ export interface ReportRecord {
   /** B6 举报者可见结论（内部证据在 report_audit，不在此） */
   resultNote?: string;
   handlerId?: string;
+  /** 展示层从举报类型及现存评论补齐的现场链接。 */
+  contextHref?: string;
   resolvedAt?: string;
 }
 

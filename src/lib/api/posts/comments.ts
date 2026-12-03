@@ -80,17 +80,20 @@ export async function subscribeComments(
 
 /**
  * 取某帖全部评论（独立集合，按创建时间升序）。离线/本地演示回落内嵌 mock 评论
- * （旧演示内容仍可见，批次8 门控）；生产远程查询失败给空列表诚实展示。
+ * （旧演示内容仍可见，批次8 门控）。帖子保留原来的错误回落，改件评论将错误交给界面重试。
  * 坏行由 parseRows 丢弃，不整页崩。
  */
 export async function getComments(postId: string, target: CommentTarget = "post"): Promise<PostComment[]> {
   const remote = await remoteBoot();
   if (!remote) {
-    // 离线演示只对「帖子」回落内嵌 mock 评论；改件评论没有演示数据，诚实空列表
-    return target === "post" ? mockReturn(findPostById(postId)?.comments ?? []) : mockReturn([]);
+    if (target === "mod_part") throw new Error("暂时无法连接评论服务");
+    return mockReturn(findPostById(postId)?.comments ?? []);
   }
   try {
-    const rows = await listRows("comments", targetFilter(postId, target), "created");
+    const filter = targetFilter(postId, target);
+    const rows = target === "mod_part"
+      ? await pb().collection("comments").getFullList<Row>({ filter, sort: "created,id", requestKey: rk() })
+      : await listRows("comments", filter, "created");
     // 批次9：rowId 影子字段（PB 行 id）从原始行取——withId 会把 id 覆盖成 legacyId，
     // 行 id 必须在覆盖前捕获（realtime delete 广播按行 id 移除）
     const out: PostComment[] = [];
@@ -100,10 +103,10 @@ export async function getComments(postId: string, target: CommentTarget = "post"
     }
     // 批次10：读时作者覆盖——楼层区改名/换头像实时联动（realtime 新行是刚写的
     // 快照=现值，无需覆盖；下次整页加载自然刷新）
-    return overlayAuthors(out);
-  } catch {
-    // 批次8：生产远程查询失败给空列表（诚实）；本地演示回落 mock 内嵌评论
-    return demoLocal() && target === "post" ? (findPostById(postId)?.comments ?? []) : [];
+    return await overlayAuthors(out);
+  } catch (error) {
+    if (target === "mod_part") throw error;
+    return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
   }
 }
 

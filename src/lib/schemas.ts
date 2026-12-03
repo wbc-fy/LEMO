@@ -121,6 +121,7 @@ export const notificationSchema = z.object({
   text: z.string(),
   time: z.string(),
   postId: textOpt,
+  targetType: textOpt,
   /** 批次4：接收者 ID（服务端钩子写入；list 规则据此隔离，前端只读展示） */
   ownerId: textOpt,
   /** 批次5③：触发者 ID（聚合键 ownerId+kind+actorId+postId 的组成部分；
@@ -222,6 +223,7 @@ export const modPartRowSchema = z.object({
   // 点赞/收藏计数（迁移 1797400000 的 number 列；钩子原子增减）。坏值/缺值兜 0 = 不显示数字。
   likeCount: z.number().catch(0),
   favoriteCount: z.number().catch(0),
+  commentCount: z.number().optional().catch(undefined),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
   // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。

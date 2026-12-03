@@ -21,9 +21,10 @@ interface SheetProps {
   headerExtra?: ReactNode;
   children: ReactNode;
   className?: string;
+  returnFocus?: () => void;
 }
 
-export default function Sheet({ open, onClose, title, headerExtra, children, className }: SheetProps) {
+export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus }: SheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
@@ -31,6 +32,10 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
         <Dialog.Overlay className="lm-sheet-mask" />
         <Dialog.Content
           className={cn("lm-sheet", className)}
+          onCloseAutoFocus={returnFocus ? (event) => {
+            event.preventDefault();
+            returnFocus();
+          } : undefined}
           aria-label={typeof title === "string" ? undefined : "抽屉面板"}
         >
           <div className="lm-sheet__handle" aria-hidden />

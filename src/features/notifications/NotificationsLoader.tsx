@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import { getNotifications, markNotifsSeen, subscribeNotifications } from "@/lib/api";
+import { getNotificationHref } from "@/lib/api/notifications";
 import type { AppNotification, NotificationKind } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
@@ -111,6 +112,7 @@ export default function NotificationsLoader() {
     <div className="lm-panel">
       {list.map((n, i) => {
         const meta = KIND_META[n.kind] ?? KIND_META.system;
+        const href = getNotificationHref(n);
         const inner = (
           <div className="lm-list-item" style={{ alignItems: "flex-start" }}>
             {/* 头像 + 类型角标（小红书式：头像右下角小圆标） */}
@@ -140,14 +142,14 @@ export default function NotificationsLoader() {
               </span>
               <span className="lm-meta" style={{ display: "block", marginTop: 2 }}>{timeAgo(n.time)}</span>
             </span>
-            <span className="lm-meta" style={{ flex: "none" }}>{n.postId ? "查看 ›" : ""}</span>
+            <span className="lm-meta" style={{ flex: "none" }}>{href ? "查看 ›" : ""}</span>
           </div>
         );
         return (
           <div key={n.id}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
-            {n.postId ? (
-              <Link href={`/posts/${n.postId}`} style={{ display: "block" }} aria-label={`查看消息相关笔记：${n.text}`}>
+            {href ? (
+              <Link href={href} style={{ display: "block" }} aria-label={`查看消息相关内容：${n.text}`}>
                 {inner}
               </Link>
             ) : (

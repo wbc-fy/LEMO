@@ -7,6 +7,7 @@ import { EmptyState, ErrorBox } from "@/components/ui/States";
 import { useAuth } from "@/features/auth/useAuth";
 import HomeNoteGrid from "@/features/feed/HomeNoteGrid";
 import { overlayAuthors, q, rk, type Row } from "@/lib/api/core";
+import { postFeedFilters } from "@/lib/api/posts/queries";
 import { parsePostRows } from "@/lib/api/posts/photos";
 import { pb } from "@/lib/pocketbase";
 import type { Post } from "@/lib/types";
@@ -34,12 +35,22 @@ async function listFollowingIds(userId: string) {
   return [...new Set(follows.map(({ targetId }) => targetId).filter(Boolean))];
 }
 
-async function listFollowingNotes(authorIds: string[], cursor?: Cursor): Promise<FeedPage> {
+interface FollowingFilters {
+  keyword: string;
+  category: string;
+}
+
+async function listFollowingNotes(
+  authorIds: string[],
+  { keyword, category }: FollowingFilters,
+  cursor?: Cursor
+): Promise<FeedPage> {
   const batches = [];
+  const feedFilters = postFeedFilters(keyword, category);
   for (let offset = 0; offset < authorIds.length; offset += AUTHOR_BATCH_SIZE) {
     const ids = authorIds.slice(offset, offset + AUTHOR_BATCH_SIZE);
     const authors = ids.map((id) => `authorId=${q(id)}`).join(" || ");
-    const filters = ["status='published'", "isAd!=true", `(${authors})`];
+    const filters = ["status='published'", "isAd!=true", `(${authors})`, ...feedFilters];
     if (cursor) {
       filters.push(`(time<${q(cursor.time)} || (time=${q(cursor.time)} && id<${q(cursor.id)}))`);
     }
@@ -67,7 +78,9 @@ interface FollowingData extends FeedPage {
   authorIds: string[];
 }
 
-function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: () => void }) {
+function FollowingNotes({
+  userId, keyword, category, onDiscover,
+}: FollowingFilters & { userId: string; onDiscover: () => void }) {
   const [data, setData] = useState<FollowingData | null>(null);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
@@ -80,7 +93,7 @@ function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: ()
       try {
         const authorIds = await listFollowingIds(userId);
         if (!active) return;
-        const page = await listFollowingNotes(authorIds);
+        const page = await listFollowingNotes(authorIds, { keyword, category });
         if (active) setData({ ...page, authorIds });
       } catch {
         if (active) setError(true);
@@ -88,7 +101,7 @@ function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: ()
     }
     void load();
     return () => { active = false; };
-  }, [userId, retry]);
+  }, [userId, keyword, category, retry]);
 
   async function loadMore() {
     if (!data?.next || moreRequest.current) return;
@@ -96,7 +109,7 @@ function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: ()
     setLoadingMore(true);
     setError(false);
     try {
-      const page = await listFollowingNotes(data.authorIds, data.next);
+      const page = await listFollowingNotes(data.authorIds, { keyword, category }, data.next);
       setData({ ...data, next: page.next, items: [...data.items, ...page.items] });
     } catch {
       setError(true);
@@ -117,7 +130,9 @@ function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: ()
   if (!data.items.length && !data.next) {
     return (
       <EmptyState
-        text={data.authorIds.length > 0 ? "你关注的作者还没有发布笔记" : "你还没有关注任何作者"}
+        text={!data.authorIds.length
+          ? "你还没有关注任何作者"
+          : keyword || category ? "没有符合筛选条件的关注动态" : "你关注的作者还没有发布笔记"}
         action={<Button variant="soft" onClick={onDiscover}>去发现</Button>}
       />
     );
@@ -134,8 +149,15 @@ function FollowingNotes({ userId, onDiscover }: { userId: string; onDiscover: ()
   );
 }
 
-export default function FollowingFeed({ onDiscover }: { onDiscover: () => void }) {
+export default function FollowingFeed({
+  keyword, category, onDiscover,
+}: FollowingFilters & { onDiscover: () => void }) {
   const { user, ready, isRemote, isLoggedIn, refresh } = useAuth();
+  const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 280);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
   if (!ready) return <HomeNoteGrid />;
   if (!isRemote) return <ErrorBox title="关注动态暂时无法加载" onRetry={() => void refresh()} />;
   if (!isLoggedIn) {
@@ -148,6 +170,14 @@ export default function FollowingFeed({ onDiscover }: { onDiscover: () => void }
   }
   if (!user?.id) return <ErrorBox title="暂时无法读取登录状态" onRetry={() => void refresh()} />;
 
-  return <FollowingNotes key={user.id} userId={user.id} onDiscover={onDiscover} />;
+  return (
+    <FollowingNotes
+      key={JSON.stringify([user.id, debouncedKeyword, category])}
+      userId={user.id}
+      keyword={debouncedKeyword}
+      category={category}
+      onDiscover={onDiscover}
+    />
+  );
 }
 

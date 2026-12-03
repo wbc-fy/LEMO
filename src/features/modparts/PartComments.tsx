@@ -1,46 +1,94 @@
 "use client";
 
-/**
- * 改件作品评论区（2026-12-03；排版对齐帖子详情页的评论区）。
- *
- * 语义：
- * - 复用 comments 集合，`targetType="mod_part"` 与帖子评论分流（迁移 1797100000）；
- *   postId 存改件记录 id（就是 /mod-parts/[id] 里的那一串）。
- * - 结构与帖子详情一致：`.lm-cmt` 容器 + `.lm-cmt__head`「共 N 条评论」+ 头像/名字/正文/时间的
- *   楼层项；不做楼中楼（改件评论先一层平铺）。
- * - 写评论要求登录（服务端 createRule 兜底，前端先给登录入口）；失败保留原文。
- *
- * 样式全部复用 thread.css 的 `.lm-cmt` 族与表单类，不新增 CSS。
- */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Button from "@/components/ui/Button";
+import { ErrorBox } from "@/components/ui/States";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
-import { addComment, getComments } from "@/lib/api";
+import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
+import ReportSheet from "@/features/feed/ReportSheet";
+import { addComment, deleteComment, getComments, subscribeComments } from "@/lib/api/posts/comments";
+import { shouldSubmitOnEnter } from "@/lib/keyboard";
 import type { PostComment } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
-export default function PartComments({ partId }: { partId: string }) {
+type CommentUpdate = (comments: PostComment[]) => PostComment[];
+
+function appendComment(comment: PostComment): CommentUpdate {
+  return (list) => list.some((row) => row.id === comment.id) ? list : [...list, comment];
+}
+
+export default function PartComments({ partId, initialCount }: { partId: string; initialCount?: number }) {
   const { user, isLoggedIn } = useAuth();
-  const [comments, setComments] = useState<PostComment[] | null>(null);
+  const toast = useToast();
+  const [comments, setComments] = useState<PostComment[]>([]);
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [modId, setModId] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
+  const actionTrigger = useRef<HTMLElement | null>(null);
+  const sendingRef = useRef(false);
+  const deleting = useRef(new Set<string>());
+  const pendingUpdates = useRef<CommentUpdate[] | null>(null);
+
+  const applyUpdate = useCallback((update: CommentUpdate) => {
+    pendingUpdates.current?.push(update);
+    setComments(update);
+  }, []);
 
   useEffect(() => {
     let active = true;
+    const updates: CommentUpdate[] = [];
+    pendingUpdates.current = updates;
+    setLoadStatus("loading");
     void getComments(partId, "mod_part").then((list) => {
-      if (active) setComments(list);
+      if (!active) return;
+      pendingUpdates.current = null;
+      // 请求期间到达的新增和删除应覆盖读取快照。
+      setComments(updates.reduce((current, update) => update(current), list));
+      setLoadStatus("ready");
+    }, () => {
+      if (!active) return;
+      pendingUpdates.current = null;
+      setLoadStatus("error");
     });
     return () => {
       active = false;
+      pendingUpdates.current = null;
     };
-  }, [partId]);
+  }, [partId, loadAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void subscribeComments(
+      partId,
+      (created) => {
+        if (active) applyUpdate(appendComment(created));
+      },
+      (rowId) => {
+        if (active) applyUpdate((list) => list.filter((row) => row.rowId !== rowId));
+      },
+      "mod_part"
+    ).then((stop) => {
+      if (active) unsubscribe = stop;
+      else stop();
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [partId, applyUpdate]);
 
   const submit = async () => {
     const value = text.trim();
-    if (!value || sending) return;
+    if (!isLoggedIn || !user || !value || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     setError("");
     try {
@@ -48,83 +96,151 @@ export default function PartComments({ partId }: { partId: string }) {
         postId: partId,
         target: "mod_part",
         text: value,
-        authorName: user?.name ?? "我",
-        authorAvatar: user?.avatar,
+        authorName: user.name || user.handle,
+        authorAvatar: user.avatar,
       });
-      setComments((prev) => [...(prev ?? []), created]);
+      applyUpdate(appendComment(created));
       setText("");
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "发布失败，请重试");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
 
+  const canDelete = (comment: PostComment) => Boolean(isLoggedIn && user && comment.authorId === user.id);
+  const remove = async (comment: PostComment) => {
+    if (!canDelete(comment) || deleting.current.has(comment.id) || !window.confirm("删除这条评论？")) return;
+    deleting.current.add(comment.id);
+    try {
+      if (!await deleteComment(comment.id)) throw new Error("删除失败，请重试");
+      applyUpdate((list) => list.filter((row) => row.id !== comment.id));
+      toast.show("评论已删除", "info");
+    } catch {
+      toast.show("删除失败，请重试", "error", () => void remove(comment));
+    } finally {
+      deleting.current.delete(comment.id);
+    }
+  };
+
+  const openActions = (id: string, trigger: HTMLElement | null) => {
+    actionTrigger.current = trigger;
+    setModId(id);
+  };
+  const focusActions = () => actionTrigger.current?.focus();
+  const pressProps = useCommentLongPress(openActions);
+  const modTarget = comments.find((comment) => comment.id === modId);
+  const count = loadStatus === "ready" ? comments.length : initialCount;
+
   return (
     <section id="lm-comments" className="lm-cmt" aria-label="评论">
-      {/* 楼层头：与帖子详情同款「共 N 条评论」 */}
-      <div className="lm-cmt__head">
-        <h2 className="lm-cmt__count">
-          {comments === null ? "评论" : `共 ${comments.length} 条评论`}
-        </h2>
+      <div className="lm-cmt__head lm-cmt__head--part">
+        <h2 className="lm-cmt__count">{count === undefined ? "评论" : `共 ${count} 条评论`}</h2>
       </div>
 
-      {comments === null ? (
-        <p className="lm-meta">评论加载中…</p>
-      ) : comments.length === 0 ? (
+      {loadStatus === "loading" ? <p className="lm-meta" role="status">评论加载中…</p> : null}
+      {loadStatus === "error" ? (
+        <ErrorBox title="评论加载失败" onRetry={() => setLoadAttempt((attempt) => attempt + 1)} />
+      ) : null}
+      {loadStatus === "ready" && comments.length === 0 ? (
         <p className="lm-meta">还没有评论，来说点什么。</p>
-      ) : (
+      ) : null}
+
+      {comments.length ? (
         <div className="lm-col" style={{ gap: 0 }}>
-          {comments.map((c) => (
-            <article key={c.id} className="lm-cmt__item">
+          {comments.map((comment) => (
+            <article key={comment.id} className="lm-cmt__item">
               <AvatarLink
-                handle={c.authorHandle}
-                name={c.authorName}
-                cover={c.authorAvatar}
+                handle={comment.authorHandle}
+                name={comment.authorName}
+                cover={comment.authorAvatar}
                 size={36}
                 artSize={16}
               />
-              <div className="lm-cmt__main">
+              <div className="lm-cmt__main" {...pressProps(comment.id)}>
                 <div className="lm-cmt__namerow">
-                  {c.authorHandle ? (
-                    <Link href={`/u/${encodeURIComponent(c.authorHandle)}`} className="lm-cmt__author">
-                      {c.authorName}
+                  {comment.authorHandle ? (
+                    <Link href={`/u/${encodeURIComponent(comment.authorHandle)}`} className="lm-cmt__author">
+                      {comment.authorName}
                     </Link>
                   ) : (
-                    <span className="lm-cmt__author">{c.authorName}</span>
+                    <span className="lm-cmt__author">{comment.authorName}</span>
                   )}
                 </div>
-                <p className="lm-cmt__text">{c.text}</p>
+                <p className="lm-cmt__text">{comment.text}</p>
                 <div className="lm-cmt__meta">
-                  <span suppressHydrationWarning>{timeAgo(c.time)}</span>
+                  <span suppressHydrationWarning>{timeAgo(comment.time)}</span>
+                  <span className="lm-cmt__actions">
+                    {canDelete(comment) ? (
+                      <button type="button" aria-label="删除评论" onClick={() => void remove(comment)}>删除</button>
+                    ) : (
+                      <button type="button" aria-label="举报评论" onClick={(event) => {
+                        actionTrigger.current = event.currentTarget;
+                        setReportId(comment.id);
+                      }}>举报</button>
+                    )}
+                  </span>
+                  <CommentMoreButton onOpen={(trigger) => openActions(comment.id, trigger)} />
                 </div>
               </div>
             </article>
           ))}
         </div>
-      )}
+      ) : null}
 
       {isLoggedIn ? (
-        <div className="lm-col" style={{ gap: 8, marginTop: 16 }}>
+        <form className="lm-col" style={{ gap: 8, marginTop: 16 }} onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}>
           <textarea
             className="lm-qreply__input"
             value={text}
             maxLength={500}
-            onChange={(e) => setText(e.target.value)}
+            disabled={sending}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (!shouldSubmitOnEnter(event)) return;
+              event.preventDefault();
+              void submit();
+            }}
             placeholder="说说你对这件改件的看法…"
             aria-label="写评论"
           />
           {error ? <p className="lm-meta" role="alert">{error}</p> : null}
-          <Button block loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
-            发布评论
-          </Button>
-        </div>
+          <Button type="submit" block loading={sending} disabled={!text.trim()}>发布评论</Button>
+        </form>
       ) : (
         <p className="lm-meta" style={{ marginTop: 16 }}>
           登录后可以评论。
-          <Link href="/login" className="lm-link">去登录</Link>
+          <Link href={`/login?next=${encodeURIComponent(`/mod-parts/${partId}#lm-comments`)}`} className="lm-link">
+            去登录
+          </Link>
         </p>
       )}
+
+      <CommentActionsSheet
+        open={Boolean(modTarget)}
+        canDelete={modTarget ? canDelete(modTarget) : false}
+        onClose={() => setModId(null)}
+        returnFocus={() => { if (!reportId) focusActions(); }}
+        onAction={() => {
+          if (!modTarget) return;
+          setModId(null);
+          if (canDelete(modTarget)) void remove(modTarget);
+          else setReportId(modTarget.id);
+        }}
+      />
+      <ReportSheet
+        open={Boolean(reportId)}
+        onClose={() => setReportId(null)}
+        returnFocus={focusActions}
+        targetKind="comment"
+        targetId={reportId ?? ""}
+        postId={partId}
+        targetLabel="评论"
+      />
     </section>
   );
 }

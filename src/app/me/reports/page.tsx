@@ -5,7 +5,7 @@
  * 当前登录身份提交过的举报列表 —— reports 集合 listRule reporterId=@request.auth.id
  * （服务端只放行本人行），-created 新在前。
  * 处置状态（待处理/已处置/未成立）由超管在 PocketBase /_/ 后台流转，本页只读展示；
- * 每行可跳转举报现场（postId 存父帖 legacyId，帖子/评论举报都可直达详情页）。
+ * 有公开现场时可跳转关联帖子或改件。
  * 批次12：message 类举报 postId=""（私信是独立会话无所属帖，也无公开现场可看）
  * → 该行渲染为不可点行（隐私正确），仅展示原因与处置进度。
  * 离线/未登录/查询失败 → 空列表（getMyReports 内部兜底不抛），页面按空态渲染。
@@ -101,9 +101,9 @@ export default function MyReportsPage() {
                 return (
                   <div key={r.id}>
                     {i > 0 ? <div className="lm-panel__divider" /> : null}
-                    {r.postId ? (
+                    {r.contextHref ? (
                       <Link
-                        href={`/posts/${r.postId}`}
+                        href={r.contextHref}
                         className="lm-list-item"
                         aria-label={`查看举报现场（${kindNoun}）`}
                       >
@@ -113,7 +113,7 @@ export default function MyReportsPage() {
                         </span>
                       </Link>
                     ) : (
-                      /* 私信举报：无所属帖不渲染跳转（无箭头=不可点暗示） */
+                      /* 私信和已不存在的评论保留举报记录。 */
                       <div className="lm-list-item" style={{ cursor: "default" }} aria-label={`举报${kindNoun}记录`}>
                         {inner}
                       </div>

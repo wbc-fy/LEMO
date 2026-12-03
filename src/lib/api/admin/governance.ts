@@ -3,6 +3,7 @@ import { requireRemote } from "./shared";
 import { listRows, q, rk, rowByLegacyId } from "../core";
 import { parseRows, reportSchema, shopSchema } from "../../schemas";
 import { pb } from "../../pocketbase";
+import { withReportContextLinks } from "../reports";
 import { moderatePost } from "./moderation";
 
 /* ---------- 举报处理面板 ---------- */
@@ -16,7 +17,7 @@ export async function listAllReports(status?: ReportStatus): Promise<ReportRecor
   await requireRemote();
   const filter = status ? `status=${q(status)}` : "";
   const rows = await listRows("reports", filter, "-created");
-  return parseRows(reportSchema, rows);
+  return withReportContextLinks(parseRows(reportSchema, rows));
 }
 
 /** 流转举报处置状态（pending → resolved/rejected）；update 规则 = ADMIN（P7a 实证）。

@@ -31,6 +31,7 @@ import {
   IconSmile,
   IconStar,
 } from "@/components/ui/Icons";
+import { shouldSubmitOnEnter } from "@/lib/keyboard";
 import { useToast } from "@/components/ui/Toast";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount } from "@/lib/utils";
@@ -155,7 +156,7 @@ export default function QuickReplyBar({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (shouldSubmitOnEnter(e)) {
       e.preventDefault();
       void submit();
     }

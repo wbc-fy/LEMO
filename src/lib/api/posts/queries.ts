@@ -57,6 +57,16 @@ function categoryFilter(category?: string): string {
   return `(${tags.map((t) => `tags~${q(`"${t}"`)}`).join(" || ")})`;
 }
 
+/** 首页各笔记频道通用的服务端筛选条件。 */
+export function postFeedFilters(keyword: string, category: string): string[] {
+  const filters = [];
+  const catFilter = categoryFilter(category);
+  if (catFilter) filters.push(catFilter);
+  const kw = keyword.trim();
+  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  return filters;
+}
+
 /** 分类匹配的客户端等价（categoryFilter 的同语义实现）：标签数组里出现任一类
  *  别名即命中，**精确相等不做子串**——「机甲」不吃「机甲娘」。未选分类恒 true。
  *  tags 为空的「其他」取反：任何别的分类都没命中才算它。 */
@@ -155,10 +165,7 @@ export async function getPostsPaged(
   if (board && board !== "全部") filters.push(`board=${q(board)}`);
   // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
   if (essenceOnly) filters.push("essence=true");
-  const catFilter = categoryFilter(category);
-  if (catFilter) filters.push(catFilter);
-  const kw = keyword.trim();
-  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  filters.push(...postFeedFilters(keyword, category));
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
@@ -294,10 +301,7 @@ export async function getPlazaFeedPaged(
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
   const filters = [PUBLISHED, "featured=true"];
-  const catFilter = categoryFilter(category);
-  if (catFilter) filters.push(catFilter);
-  const kw = keyword.trim();
-  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  filters.push(...postFeedFilters(keyword, category));
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
