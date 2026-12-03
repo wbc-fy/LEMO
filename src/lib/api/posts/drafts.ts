@@ -52,10 +52,10 @@ export function readPostDraft(ownerId: string): PostDraftSnapshot | null {
   };
 }
 
-/** 写本机快照（存储失败=隐私模式/配额满，静默——服务器草稿层照常尽力） */
-export function writePostDraft(ownerId: string, snap: PostDraftSnapshot): void {
-  if (!ownerId || !featureFlags.postDraftAutosave) return;
-  storageSet(postDraftKey(ownerId), snap);
+/** 写本机快照，返回结果供发布页显示真实状态。 */
+export function writePostDraft(ownerId: string, snap: PostDraftSnapshot): boolean {
+  if (!ownerId || !featureFlags.postDraftAutosave) return false;
+  return storageSet(postDraftKey(ownerId), snap);
 }
 
 /** 清本机快照（提交成功、或用户主动「丢弃草稿」时） */

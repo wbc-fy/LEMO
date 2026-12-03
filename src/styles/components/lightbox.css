@@ -107,6 +107,23 @@
   border-color: var(--lemo-primary);
   color: var(--lemo-primary);
 }
+.lm-mpp-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+label:has(> .lm-mpp-file-input:focus-visible) {
+  outline: 2px solid var(--lemo-primary);
+  outline-offset: 2px;
+}
+.lm-mpp-presets-toggle {
+  display: list-item;
+  width: fit-content;
+  padding-block: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
 .lm-mpp-presets {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

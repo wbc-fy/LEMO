@@ -24,13 +24,16 @@ interface TopBarProps {
   showBack?: boolean;
   /** 无历史（新标签直落）时的兜底返回落点；有历史时一律历史返回 */
   backHref?: string;
+  /** 返回导航前可同步保存当前页面的本机状态。 */
+  onBeforeBack?: () => void;
   children?: ReactNode;
   className?: string;
 }
 
-export default function TopBar({ title, showBack = false, backHref, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, onBeforeBack, children, className }: TopBarProps) {
   const router = useRouter();
   const onBack = () => {
+    onBeforeBack?.();
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       return;
