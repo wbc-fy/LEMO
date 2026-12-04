@@ -14,6 +14,7 @@ import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { mockKits, mockModParts, mockShops } from "../../mock";
 import { pb } from "../../pocketbase";
+import { canPreviewModPart, previewableModPartFilter } from "../../modPartAvailability";
 
 export interface ModPartCatalog {
   kits: Kit[];
@@ -36,6 +37,8 @@ export interface PartsFilterQuery {
   keyword?: string;
   category?: string;
   authorId?: string;
+  /** 指南 03 作品类型：model=有可预览模型文件（3D 体验）/ photo=纯图文（无模型文件） */
+  kind?: "all" | "model" | "photo";
   /** 机体反查预解析的改件 id 集；空数组 = 该机体无关联（恒假子句，不回落全表） */
   partIds?: string[];
   /** 关键词命中作者名/handle 预解析的 users id 集；空数组 = 不拼作者子句 */
@@ -52,6 +55,10 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
   const clauses = ['status="published"'];
   if (query.category) clauses.push(`category=${q(query.category)}`);
   if (query.authorId) clauses.push(`authorId=${q(query.authorId)}`);
+  /* 指南 03：3D 体验 = 真能预览（与详情页同一判据，防"列表说有、点进去没有"）；
+     图文展示 = 没有模型文件（有 glbKey 但还在加工的也不算图文，宁可不进这一档） */
+  if (query.kind === "model") clauses.push(previewableModPartFilter);
+  if (query.kind === "photo") clauses.push('glbKey=""');
   if (query.partIds) {
     clauses.push(
       query.partIds.length ? `(${query.partIds.map((id) => `id=${q(id)}`).join(" || ")})` : 'id=""'
@@ -145,15 +152,25 @@ function kitIndex(linkRows: Row[]): Map<string, string[]> {
  * 离线回落 mock（本地演示垫底教义同旧目录）；生产查询失败给空页诚实展示。
  */
 export async function listModPartsPage(
-  opts: { page?: number; perPage?: number; keyword?: string; category?: string; authorId?: string; kitId?: string } = {}
+  opts: {
+    page?: number;
+    perPage?: number;
+    keyword?: string;
+    category?: string;
+    authorId?: string;
+    kitId?: string;
+    kind?: "all" | "model" | "photo";
+  } = {}
 ): Promise<ModPartPage> {
-  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "" } = opts;
+  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all" } = opts;
   const kw = keyword.trim();
   const remote = await remoteBoot();
   if (!remote) {
     const hit = mockModParts.filter((p) => {
       if (category && p.category !== category) return false;
       if (authorId && p.authorId !== authorId) return false;
+      if (kind === "model" && !canPreviewModPart(p)) return false;
+      if (kind === "photo" && p.glbKey) return false;
       if (!kw) return true;
       const k = kw.toLowerCase();
       return (
@@ -187,7 +204,7 @@ export async function listModPartsPage(
     const res = await pb()
       .collection("mod_parts")
       .getList<Row>(page, perPage, {
-        filter: buildPartsFilter({ keyword: kw, category, authorId, partIds, authorIds }),
+        filter: buildPartsFilter({ keyword: kw, category, authorId, kind, partIds, authorIds }),
         sort: "-created,id",
         fields: CARD_FIELDS,
         requestKey: rk(),
