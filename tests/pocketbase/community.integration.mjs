@@ -164,6 +164,35 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     assert.deepEqual(cleared.buildLog, []);
   });
 
+  await t.test("小乐额度账本同时记个人行与全局哨兵行", async () => {
+    const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const consumed = await alice.request("POST", "/api/lemo/agent/usage", { action: "consume" });
+    assert.equal(consumed.status, 200);
+    assert.equal(consumed.body.remaining, 19, "默认每人 20 次，首次应剩 19");
+
+    const rows = await superuser.list("agent_usage_daily", `date = "${today}"`);
+    const mine = rows.find((row) => row.ownerId === idOf(alice));
+    const globalRow = rows.find((row) => row.ownerId === "_global");
+    assert.equal(mine.requestCount, 1);
+    assert.equal(globalRow.requestCount, 1, "全局额度不再扫全表求和，靠哨兵行自增");
+
+    const sent = await alice.request("POST", "/api/lemo/agent/usage", { action: "tokens", input: 30, output: 12 });
+    assert.equal(sent.status, 200);
+    await alice.request("POST", "/api/lemo/agent/usage", {
+      action: "tokens", input: 50, output: 0, status: "error", firstTokenMs: 1500,
+    });
+    const after = await superuser.list("agent_usage_daily", `date = "${today}"`);
+    assert.equal(after.find((row) => row.ownerId === idOf(alice)).tokenUsage, 92);
+    assert.equal(after.find((row) => row.ownerId === "_global").tokenUsage, 92, "全局行同步记 token");
+    for (const row of after) {
+      assert.equal(row.errorCount, 1, `${row.ownerId} 的错误计数`);
+      assert.equal(row.abortedCount, 0);
+      assert.equal(row.firstTokenMsSum, 1500, "首 token 用时按累加存");
+    }
+
+    for (const row of after) await superuser.remove("agent_usage_daily", row.id);
+  });
+
   await t.test("私信列表只聚合当事人可见的消息，未读与顶栏口径一致", async () => {
     const endpoint = "/api/lemo/messages/conversations";
     const aid = idOf(alice), bid = idOf(bob), cid = idOf(author);
