@@ -59,6 +59,8 @@ export class MockRecord {
   readonly originalData: Record<string, unknown>;
   /** set 调用流水（回滚集断言用） */
   sets: Array<[string, unknown]> = [];
+  /** unhide 调用流水（字段级隐藏的"本人恢复"契约断言用） */
+  unhidden: string[] = [];
 
   constructor(init: MockRecordInit = {}) {
     this.id = init.id ?? "rec_" + Math.random().toString(36).slice(2, 12);
@@ -83,6 +85,10 @@ export class MockRecord {
   set(k: string, v: unknown): void {
     this.sets.push([k, v]);
     this.data[k] = v;
+  }
+  /** PB Record.unhide：把 schema 层隐藏字段临时恢复序列化（cabinetprivacy 用） */
+  unhide(...names: string[]): void {
+    this.unhidden.push(...names);
   }
   original(): MockOriginal {
     return new MockOriginal(this.originalData);
@@ -255,7 +261,29 @@ export function makeRecordEvent(opts: RecordEventOptions): {
     collection: opts.collection ? { name: opts.collection } : undefined,
     auth: opts.auth ?? undefined,
     app: opts.app,
-    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: {} }),
+    requestInfo: () => ({ auth: opts.auth ?? undefined, body: opts.body ?? {}, query: opts.query ?? {}, headers: {} }),
+    next: () => {
+      next++;
+    },
+  };
+  return { e, nextCount: () => next };
+}
+
+/**
+ * onRecordEnrich 事件：真实 JSVM 的 `RecordEnrichEvent.requestInfo?` 是**属性**
+ * （types.d.ts: RecordEnrichEvent.requestInfo?: RequestInfo），不是 request 事件那种
+ * `requestInfo()` 方法——钩子写 `e.requestInfo?.auth`，harness 必须给对象。
+ */
+export function makeEnrichEvent(opts: {
+  app: AppMock;
+  record: MockRecord;
+  auth?: unknown;
+}): { e: Record<string, unknown>; nextCount: () => number } {
+  let next = 0;
+  const e: Record<string, unknown> = {
+    record: opts.record,
+    app: opts.app,
+    requestInfo: { auth: opts.auth ?? undefined, body: {}, query: {}, headers: {} },
     next: () => {
       next++;
     },
@@ -338,6 +366,7 @@ export function loadHook(file: string): LoadedHook {
     onRecordCreateRequest: reg("onRecordCreateRequest"),
     onRecordUpdateRequest: reg("onRecordUpdateRequest"),
     onRecordDeleteRequest: reg("onRecordDeleteRequest"),
+    onRecordEnrich: reg("onRecordEnrich"),
     onRecordAfterCreateSuccess: reg("onRecordAfterCreateSuccess"),
     onRecordAfterUpdateSuccess: reg("onRecordAfterUpdateSuccess"),
     onRecordAfterDeleteSuccess: reg("onRecordAfterDeleteSuccess"),
