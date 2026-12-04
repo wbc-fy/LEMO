@@ -42,8 +42,19 @@ onRecordUpdateRequest(
       } catch (err) {
         base = "";
       }
-      if (base && base !== e.record.original().getString("updated")) {
+      const original = e.record.original();
+      if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
+      }
+      // 只能由现有本人回填；省略字段时保留库中的值。
+      if (e.auth.id && e.auth.id === original.getString("ownerId") && e.auth.id === e.record.getString("ownerId")
+        && typeof e.auth.collection === "function" && e.auth.collection().name === "users") {
+        const body = new DynamicModel({ price: nullFloat(), note: nullString(), buildLog: nullArray() });
+        body.price = original.getFloat("price");
+        body.note = original.getString("note");
+        body.buildLog = JSON.parse(original.getString("buildLog") || "null");
+        e.bindBody(body);
+        for (const name of ["price", "note", "buildLog"]) e.record.set(name, body[name]);
       }
     }
     e.next();

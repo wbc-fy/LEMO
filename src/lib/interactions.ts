@@ -20,6 +20,7 @@ import {
   toggleFavoritePost,
   toggleLikePost,
 } from "@/lib/api";
+import { applyPostLikeCountChange, POST_LIKE_COUNT_CHANGE } from "@/lib/api/interactions";
 import { INTERACTION_EVENT } from "@/lib/config";
 
 export interface InteractionState {
@@ -50,10 +51,14 @@ export function useInteractions() {
     const refresh = () => setState(readInteractions());
     refresh();
     window.addEventListener(INTERACTION_EVENT, refresh);
-    window.addEventListener("storage", refresh);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === POST_LIKE_COUNT_CHANGE) applyPostLikeCountChange(event.newValue);
+      refresh();
+    };
+    window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener(INTERACTION_EVENT, refresh);
-      window.removeEventListener("storage", refresh);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 

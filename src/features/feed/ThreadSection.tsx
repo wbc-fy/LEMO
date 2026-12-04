@@ -62,6 +62,7 @@ import {
   type CommentEngagement,
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
+import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
 
 /** 作者名：有 handle 快照则链 /u/[handle]（作者可点），无则纯文本（seed 等） */
@@ -96,6 +97,8 @@ export default function ThreadSection({
   children?: ReactNode;
 }) {
   const { user, isLoggedIn, loggedOut } = useAuth();
+  const { likeCountOf } = useInteractions();
+  const liveLikes = likeCountOf(postId, initialLikes);
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
@@ -119,6 +122,7 @@ export default function ThreadSection({
   const [composerOpen, setComposerOpen] = useState(false);
   /** 评论互动：commentId → 快照（点赞数 / 表情计数 / 我的表态） */
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
+  const [rankingSnapshot, setRankingSnapshot] = useState<{ scope: string; values: Record<string, CommentEngagement> }>();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
   const engagementScope = JSON.stringify([postId, user?.id ?? null]);
@@ -170,7 +174,10 @@ export default function ThreadSection({
     inflightRef.current = inflight;
     getCommentEngagement(postId).then((result) => {
       if (!alive) return;
-      if (result.ok) setEngagement(result.data);
+      if (result.ok) {
+        setEngagement(result.data);
+        setRankingSnapshot({ scope: engagementScope, values: result.data });
+      }
       setEngagementLoad({ scope: engagementScope, status: result.ok ? "ready" : "error" });
     });
     return () => {
@@ -414,7 +421,7 @@ export default function ThreadSection({
           onClick={() => void onToggleReaction(c)}
         >
           <IconHeart size={18} filled={e.liked} />
-          {e.likes > 0 ? <span>{formatCount(e.likes)}</span> : null}
+          <span className="lm-reaction-count">{e.likes > 0 ? formatCount(e.likes) : ""}</span>
         </button>
         <button
           type="button"
@@ -506,7 +513,7 @@ export default function ThreadSection({
   const sortedFloors = useMemo(() => {
     if (sortBy === "time") return visibleFloors;
     const heat = (f: PostComment) => {
-      const e = engagementLoad?.scope === engagementScope ? engagement[f.id] : undefined;
+      const e = rankingSnapshot?.scope === engagementScope ? rankingSnapshot.values[f.id] : undefined;
       return (e?.likes ?? 0) + childrenOf(f.id).length;
     };
     return [...visibleFloors].sort(
@@ -533,7 +540,7 @@ export default function ThreadSection({
           <Tabs
             tabs={[
               { key: "comments", label: `评论 ${comments.length}` },
-              { key: "likes", label: `赞 ${initialLikes}` },
+              { key: "likes", label: `赞 ${liveLikes}` },
             ]}
             activeKey={tab}
             onChange={(k) => setTab(k as "comments" | "likes")}
@@ -553,7 +560,7 @@ export default function ThreadSection({
         {tab === "likes" ? (
           <section className="lm-cmt" aria-label="赞过的人">
             <div className="lm-cmt__head">
-              <h2 className="lm-cmt__count">{formatCount(initialLikes)} 人赞过</h2>
+              <h2 className="lm-cmt__count">{formatCount(liveLikes)} 人赞过</h2>
               <div className="lm-cmt__tools">
                 <button
                   type="button"
@@ -567,7 +574,7 @@ export default function ThreadSection({
                 </button>
               </div>
             </div>
-            <LikersPanel postId={postId} />
+            <LikersPanel postId={postId} likeCount={liveLikes} />
           </section>
         ) : (
           <section id="lm-comments" className="lm-cmt" aria-label="评论">
@@ -605,6 +612,7 @@ export default function ThreadSection({
                       aria-checked={sortBy === "hot"}
                       className={sortBy === "hot" ? "is-on" : undefined}
                       onClick={() => {
+                        if (engagementStatus === "ready") setRankingSnapshot({ scope: engagementScope, values: engagement });
                         setSortBy("hot");
                         setSortOpen(false);
                       }}
@@ -623,7 +631,7 @@ export default function ThreadSection({
                     >
                       只看楼主
                     </button>
-                    {initialLikes > 0 ? (
+                    {liveLikes > 0 ? (
                       <button
                         type="button"
                         role="menuitem"
@@ -633,7 +641,7 @@ export default function ThreadSection({
                           document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
                         }}
                       >
-                        查看 {formatCount(initialLikes)} 个赞
+                        查看 {formatCount(liveLikes)} 个赞
                       </button>
                     ) : null}
                   </div>
@@ -650,7 +658,7 @@ export default function ThreadSection({
                 >
                   只看楼主
                 </button>
-                {initialLikes > 0 ? (
+                {liveLikes > 0 ? (
                   <button
                     type="button"
                     className="lm-cmt__tool"
@@ -659,7 +667,7 @@ export default function ThreadSection({
                       document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
                     }}
                   >
-                    {formatCount(initialLikes)} 赞
+                    {formatCount(liveLikes)} 赞
                   </button>
                 ) : null}
               </div>

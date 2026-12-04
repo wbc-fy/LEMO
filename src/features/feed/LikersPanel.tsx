@@ -12,7 +12,7 @@ import { IconHeart } from "@/components/ui/Icons";
 import { getPostLikers, type PostLiker } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
 
-export default function LikersPanel({ postId }: { postId: string }) {
+export default function LikersPanel({ postId, likeCount }: { postId: string; likeCount: number }) {
   const [rows, setRows] = useState<PostLiker[] | null>(null);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export default function LikersPanel({ postId }: { postId: string }) {
     return () => {
       alive = false;
     };
-  }, [postId]);
+  }, [postId, likeCount]);
 
   if (rows === null) return <p className="lm-meta lm-likers__loading">加载中…</p>;
   if (!rows.length) {

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import Cover from "@/components/ui/Cover";
+import { IconHeart } from "@/components/ui/Icons";
+import { formatCount } from "@/lib/utils";
 import { modPartCoverPalette } from "@/lib/config";
 import type { CoverStyle, ModPart } from "@/lib/types";
 
@@ -20,7 +22,7 @@ export function modPartCover(part: ModPart): CoverStyle {
   return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
 }
 
-export default function ModPartCard({ part }: { part: ModPart }) {
+export default function ModPartCard({ part, showLiked = false }: { part: ModPart; showLiked?: boolean }) {
   const photoCount = part.effectPhotos.length;
   return (
     <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
@@ -37,7 +39,11 @@ export default function ModPartCard({ part }: { part: ModPart }) {
         <div className="lm-note__author">
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          <LicenseBadge license={part.license} />
+          {showLiked ? (
+            <span className="lm-note__like" style={{ color: "var(--lemo-primary)" }} aria-label={`已喜欢，${part.likeCount ?? 0} 个赞`}>
+              <IconHeart size={13} filled /> {formatCount(part.likeCount ?? 0)}
+            </span>
+          ) : <LicenseBadge license={part.license} />}
         </div>
       </div>
     </Link>
