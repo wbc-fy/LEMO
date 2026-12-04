@@ -203,7 +203,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                           <Link className="lm-btn lm-btn--primary" href={"/publish?edit=" + encodeURIComponent(post.id)}>继续编辑</Link>
                           {returned ? <Button variant="soft" disabled={busy} onClick={() => void run(async () => {
                             checkAuthor();
-                            const result = await republishDraft(post.id);
+                            const result = await republishDraft(post.id, { rowId: post.rowId });
                             if (!result.ok) throw new Error(result.error || "提交失败，请重试。");
                             toast.show("已提交，等待审核", "success");
                             setPostsAttempt((value) => value + 1);
@@ -211,7 +211,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                           <Button variant="soft" disabled={busy} onClick={(event) => {
                             startRemoval(event.currentTarget, post.title || "账号笔记", async () => {
                               checkAuthor();
-                              await deletePost(post.id);
+                              await deletePost(post.id, { rowId: post.rowId });
                               setLocalNote(readPostDraft(localId));
                               setPostsAttempt((value) => value + 1);
                               toast.show("已删除账号草稿", "success");

@@ -10,6 +10,9 @@ export {
   rk,
   listRows,
   rowByLegacyId,
+  rowsByLegacyId,
+  rowByLegacyIdUnique,
+  AmbiguousLegacyIdError,
   isUniqueConflict,
 } from "./core/records";
 export type {

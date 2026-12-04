@@ -8,6 +8,7 @@ import {
   remoteBoot,
   rk,
   rowByLegacyId,
+  rowByLegacyIdUnique,
   serializeNewPost,
   serializePost,
   uploadPhotoMulti,
@@ -133,7 +134,8 @@ export async function savePost(
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
   }
-  const existing = await rowByLegacyId("posts", post.id);
+  /* 写路径必须唯一命中：重复 legacyId 时宁可报错，也不能把 A 稿的正文写进 B 稿 */
+  const existing = await rowByLegacyIdUnique("posts", post.id);
   let rowId = "";
   if (existing) {
     // 批次4：likes/views 是服务端权威字段（interactions.pb.js/counters.pb.js 钩子计数），
@@ -164,15 +166,26 @@ export async function savePost(
 }
 
 /**
- * 删除帖子：远程按 legacyId 定位后删除（deleteRule 隔离，非本人 404 抛错 → UI 提示）；
- * 无远程行视为已删（幂等）。成功后清理本地副本（防离线兜底路径复活）。
+ * 删除帖子：优先按列表带上的真实行 id 删除（`rowId`），否则按 legacyId 唯一定位。
+ * 重复 legacyId 时唯一版会抛 AmbiguousLegacyIdError —— 不猜、不删错行。
+ * deleteRule 隔离，非本人 404 抛错 → UI 提示；行已不存在视为已删（幂等）。
+ * 成功后清理本地副本（防离线兜底路径复活）。
  */
-export async function deletePost(id: string): Promise<{ ok: boolean }> {
+export async function deletePost(id: string, { rowId }: { rowId?: string } = {}): Promise<{ ok: boolean }> {
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法删除帖子，请检查网络后重试");
   }
-  const existing = await rowByLegacyId("posts", id);
-  if (existing) await pb().collection("posts").delete(existing.id);
+  if (rowId) {
+    try {
+      await pb().collection("posts").delete(rowId);
+    } catch (err) {
+      /* 列表里的行已被别处删掉：幂等成功；其它错误（含越权 404）照常抛 */
+      if ((err as { status?: number })?.status !== 404) throw err;
+    }
+  } else {
+    const existing = await rowByLegacyIdUnique("posts", id);
+    if (existing) await pb().collection("posts").delete(existing.id);
+  }
   const all = getLocalPosts();
   storageSet(storageKeys.localPosts, all.filter((p) => p.id !== id));
   return { ok: true };
@@ -183,10 +196,24 @@ export async function deletePost(id: string): Promise<{ ok: boolean }> {
  * 越权面由服务端兜底：moderation.pb.js R6 只放行作者本人这一个转移，其余 status 改写
  * 一律还原原值，所以前端即使被篡改也跳不过复审。
  * 状态不符不抛错、返回 error 文案（UI 直接 toast），因为「已在审核中」是正常并发态而非故障。
+ * 行定位同 deletePost：优先列表带上的真实 rowId，否则 legacyId 唯一命中。
  */
-export async function republishDraft(id: string): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
+export async function republishDraft(
+  id: string,
+  { rowId }: { rowId?: string } = {}
+): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
   if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
-  const existing = await rowByLegacyId("posts", id);
+  let existing: (Row & { id: string }) | null = null;
+  if (rowId) {
+    try {
+      existing = await pb().collection("posts").getOne<Row & { id: string }>(rowId, { requestKey: rk() });
+    } catch (err) {
+      if ((err as { status?: number })?.status !== 404) throw err;
+      return { ok: false, error: "稿件不存在或已被彻底删除" };
+    }
+  } else {
+    existing = await rowByLegacyIdUnique("posts", id);
+  }
   if (!existing) return { ok: false, error: "稿件不存在或已被彻底删除" };
   const st = typeof existing.status === "string" ? existing.status : "";
   if (st === "pending") return { ok: false, error: "已在审核中，无需重复提交" };

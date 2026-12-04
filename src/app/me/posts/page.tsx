@@ -120,12 +120,12 @@ function PostList({ authorId }: { authorId: string }) {
     setBusy(true);
     try {
       if (action === "delete") {
-        const result = await deletePost(post.id);
+        const result = await deletePost(post.id, { rowId: post.rowId });
         if (!result.ok) throw new Error("删除失败，请重试。");
         setPosts((current) => current?.filter((row) => row.id !== post.id) ?? null);
         toast.show("已删除", "success");
       } else {
-        const result = await republishDraft(post.id);
+        const result = await republishDraft(post.id, { rowId: post.rowId });
         if (!result.ok) throw new Error(result.error || "提交审核失败，请重试。");
         setPosts((current) => current ? [
           { ...post, status: "pending", updatedAt: result.updatedAt ?? post.updatedAt },
