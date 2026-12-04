@@ -2,7 +2,8 @@
 
 /**
  * 底部导航（向小红书看齐：五位布局）
- * - 首页 / 预拼装 / 发布（中央红色圆角 + 按钮）/ 展柜 / 我
+ * - 首页 / 改件 / 发布（中央红色圆角 + 按钮）/ 展柜 / 我
+ *   （2026-12-05 用户令：改件恢复独立发现页 /mod-parts 并占原「预拼装」位）
  * - 2026-11-30：中央 + 不再直达 /publish，而是打开「发布 / 上传」抽屉，把
  *   全部创作入口收在一处：发布笔记 / 上传改件（.glb，受 featureFlags 门控）/
  *   添加藏品（跳 /cabinet#add，由 CabinetView 读到 hash 后自动开添加抽屉）。
@@ -34,6 +35,7 @@ import { cn } from "@/lib/utils";
 const NAV_ICONS: Record<string, (p: IconProps) => React.ReactElement> = {
   home: IconHome,
   build: IconBuild,
+  parts: IconWrench,
   cabinet: IconCabinet,
   me: IconUser,
 };

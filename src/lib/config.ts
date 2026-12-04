@@ -38,13 +38,15 @@ export const filingConfig = {
 } as const;
 
 /* ---------- 底部导航：五位布局（向小红书看齐） ----------
-   首页 / 预拼装 / 发布（中央红色 + 按钮）/ 展柜 / 我
+   首页 / 改件 / 发布（中央红色 + 按钮）/ 展柜 / 我
+   2026-12-05 用户令：改件恢复为独立发现页并占原「预拼装」位；
+   预拼装（品牌型号列表 /build）改由工具箱「3D 预拼装」入口与旧链接直达。
    展柜是双核心功能之一，占据原消息位并常驻高亮突出；
    消息入口收进顶栏铃铛与「我的」菜单（/notifications）。
    收藏集功能整体暂存：代码保留，入口移除。 */
 export const navItems = [
   { key: "home", label: "首页", href: "/", icon: "home" },
-  { key: "build", label: "预拼装", href: "/build", icon: "build" },
+  { key: "parts", label: "改件", href: "/mod-parts", icon: "parts" },
   { key: "publish", label: "发布", href: "/publish", icon: "publish" },
   { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
   { key: "me", label: "我", href: "/me", icon: "me" },
