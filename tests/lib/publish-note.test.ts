@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Post } from "../../src/lib/types";
 
 const db = vi.hoisted(() => ({
-  create: vi.fn(), update: vi.fn(), remoteBoot: vi.fn(), rowByLegacyId: vi.fn(),
+  create: vi.fn(), update: vi.fn(), delete: vi.fn(), getOne: vi.fn(), remoteBoot: vi.fn(),
+  rowByLegacyId: vi.fn(), rowByLegacyIdUnique: vi.fn(),
   uploadPhotoMulti: vi.fn(), applyPhotoEdit: vi.fn(), derivePhotoList: vi.fn(), storageSet: vi.fn(),
 }));
 
@@ -17,7 +18,7 @@ vi.mock("../../src/lib/utils", async (original) => ({
   ...(await original<object>()), storageSet: db.storageSet,
 }));
 
-import { publishPost, savePost } from "../../src/lib/api/posts/publishing";
+import { deletePost, publishPost, republishDraft, savePost } from "../../src/lib/api/posts/publishing";
 
 const post = {
   id: "local-note", title: "模型笔记", authorId: "user-1", covers: [{ gradient: ["#000", "#fff"] }],
@@ -44,7 +45,7 @@ describe("笔记发布和保存的图片重试", () => {
   });
 
   it("编辑时仅封面回写失败，重试不重传或重命名图片", async () => {
-    db.rowByLegacyId.mockResolvedValue({ id: "record-1" });
+    db.rowByLegacyIdUnique.mockResolvedValue({ id: "record-1" });
     db.applyPhotoEdit.mockResolvedValue({});
     db.derivePhotoList.mockReturnValue([photo]);
     db.update.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({});
@@ -55,13 +56,13 @@ describe("笔记发布和保存的图片重试", () => {
   });
 
   it.each(["draft", "pending"] as const)("已移除的 %s 记录不能通过保存重新发布", async (status) => {
-    db.rowByLegacyId.mockResolvedValue(null);
+    db.rowByLegacyIdUnique.mockResolvedValue(null);
     await expect(savePost({ ...post, status })).rejects.toThrow(/不存在/);
     expect(db.create).not.toHaveBeenCalled();
   });
 
   it("管理列表编辑已删除的公开笔记不会重新创建", async () => {
-    db.rowByLegacyId.mockResolvedValue(null);
+    db.rowByLegacyIdUnique.mockResolvedValue(null);
     await expect(savePost({ ...post, status: "published" }, null, null, { requireExisting: true })).rejects.toThrow(/不存在/);
     expect(db.create).not.toHaveBeenCalled();
   });
@@ -70,5 +71,36 @@ describe("笔记发布和保存的图片重试", () => {
     db.remoteBoot.mockResolvedValue(false);
     await expect(publishPost(post, [file])).rejects.toThrow(/图片/);
     expect(db.storageSet).not.toHaveBeenCalled();
+  });
+});
+
+describe("重复旧 ID 的管理操作", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    db.remoteBoot.mockResolvedValue(true);
+    db.storageSet.mockReturnValue(true);
+    db.update.mockResolvedValue({});
+  });
+
+  it("写路径遇到重复 legacyId 时拒绝，不猜行", async () => {
+    db.rowByLegacyIdUnique.mockRejectedValue(new Error("检测到 2 条记录共用同一旧 ID（posts / local-note），已停止操作以免误改误删。"));
+    await expect(savePost(post)).rejects.toThrow(/共用同一旧 ID/);
+    expect(db.update).not.toHaveBeenCalled();
+    expect(db.create).not.toHaveBeenCalled();
+  });
+
+  it("删除优先使用列表带上的真实行 id", async () => {
+    await deletePost("local-note", { rowId: "record-b" });
+    expect(db.delete).toHaveBeenCalledWith("record-b");
+    expect(db.rowByLegacyIdUnique).not.toHaveBeenCalled();
+  });
+
+  it("重新审核同样按真实行 id 定位", async () => {
+    db.getOne.mockResolvedValue({ id: "record-b", status: "draft" });
+    db.update.mockResolvedValue({ status: "pending", updated: "2026-12-05 00:00:00.000Z" });
+    const res = await republishDraft("local-note", { rowId: "record-b" });
+    expect(res.ok).toBe(true);
+    expect(db.getOne).toHaveBeenCalledWith("record-b", { requestKey: "request" });
+    expect(db.update).toHaveBeenCalledWith("record-b", { status: "pending" }, { requestKey: "request" });
   });
 });

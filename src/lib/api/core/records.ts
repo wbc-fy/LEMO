@@ -82,7 +82,9 @@ export async function listRows(collection: string, filter?: string, sort?: strin
   return res.items;
 }
 
-/** 按 legacyId 查一行；仅记录不存在时返回 null */
+/** 按 legacyId 查一行；仅记录不存在时返回 null。
+ *  ⚠️ legacyId 索引是非唯一索引（迁移 1792343520）：存量重复时本函数取任意首行，
+ *  **写/删路径不得直接用**——用 rowByLegacyIdUnique 或按真实行 id 定位。 */
 export async function rowByLegacyId(
   collection: string,
   legacyId: string
@@ -95,6 +97,35 @@ export async function rowByLegacyId(
     if ((err as { status?: number })?.status === 404) return null;
     throw err;
   }
+}
+
+/** 同一 legacyId 命中多行时的显式错误：宁可停手，也不在歧义上误改/误删。 */
+export class AmbiguousLegacyIdError extends Error {
+  constructor(
+    readonly collection: string,
+    readonly legacyId: string,
+    readonly count: number
+  ) {
+    super(`检测到 ${count} 条记录共用同一旧 ID（${collection} / ${legacyId}），已停止操作以免误改误删。`);
+    this.name = "AmbiguousLegacyIdError";
+  }
+}
+
+/** 按 legacyId 取全部远程行（管理操作定位真实记录；不吞错）。 */
+export async function rowsByLegacyId(collection: string, legacyId: string): Promise<(Row & { id: string })[]> {
+  return pb()
+    .collection(collection)
+    .getFullList<Row & { id: string }>({ filter: `legacyId=${q(legacyId)}`, requestKey: rk() });
+}
+
+/** 唯一行定位：0 行 → null，1 行 → 该行，多行 → AmbiguousLegacyIdError（写/删前置闸门）。 */
+export async function rowByLegacyIdUnique(
+  collection: string,
+  legacyId: string
+): Promise<(Row & { id: string }) | null> {
+  const rows = await rowsByLegacyId(collection, legacyId);
+  if (rows.length > 1) throw new AmbiguousLegacyIdError(collection, legacyId, rows.length);
+  return rows[0] ?? null;
 }
 
 /* ---------- 错误形状判定（批次6 CDP 修复） ---------- */

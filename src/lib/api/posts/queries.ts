@@ -362,7 +362,8 @@ export async function getPostsByAuthor(authorId: string): Promise<Post[]> {
   );
 }
 
-export type ManagedPost = Post & { updatedAt: string };
+/** 私有管理行：`rowId` = 服务器真实行 id（legacyId 可能重复，管理操作必须绑它）。 */
+export type ManagedPost = Post & { updatedAt: string; rowId?: string };
 
 /** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
 export async function loadMyPosts(authorId: string, { draftsOnly = false }: { draftsOnly?: boolean } = {}): Promise<ManagedPost[]> {
@@ -382,7 +383,7 @@ export async function loadMyPosts(authorId: string, { draftsOnly = false }: { dr
     if (!post || post.authorId !== authorId) return [];
     if (draftsOnly && post.status !== "draft" && post.status !== "pending") return [];
     const updatedAt = typeof row.updated === "string" && row.updated ? row.updated : post.time;
-    return [{ ...withPostPhoto(row, post), updatedAt }];
+    return [{ ...withPostPhoto(row, post), updatedAt, rowId: String(row.id) }];
   });
 }
 
