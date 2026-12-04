@@ -22,11 +22,25 @@ export function modPartCover(part: ModPart): CoverStyle {
   return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
 }
 
-export default function ModPartCard({ part, showLiked = false }: { part: ModPart; showLiked?: boolean }) {
+export default function ModPartCard({
+  part,
+  showLiked = false,
+  typeLabel,
+}: {
+  part: ModPart;
+  showLiked?: boolean;
+  /** 指南 03 列表轻量类型标识（3D 体验 / 图文展示）；不传不渲染 */
+  typeLabel?: string;
+}) {
   const photoCount = part.effectPhotos.length;
   return (
     <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
       <div style={{ position: "relative" }}>
+        {typeLabel ? (
+          <span className="lm-corner-badge">
+            <span className="lm-badge lm-badge--neutral">{typeLabel}</span>
+          </span>
+        ) : null}
         {photoCount > 1 ? (
           <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>

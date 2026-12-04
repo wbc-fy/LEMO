@@ -44,6 +44,17 @@ describe("buildPartsFilter：口径与组合", () => {
     expect(buildPartsFilter({ keyword: "   " })).toBe('status="published"');
   });
 
+  it("指南 03 作品类型：3D 体验复用详情页同一可预览判据", () => {
+    expect(buildPartsFilter({ kind: "model" })).toBe(
+      'status="published" && (glbKey!="" && (glbKey!~"/ticket-" || pieceCount>0 || processedKey!=""))'
+    );
+  });
+
+  it("指南 03 图文展示 = 无模型文件；kind=all 不追加子句", () => {
+    expect(buildPartsFilter({ kind: "photo" })).toBe('status="published" && glbKey=""');
+    expect(buildPartsFilter({ kind: "all" })).toBe('status="published"');
+  });
+
   it("双引号与反斜杠转义（filter 注入防线，core.q 同款）", () => {
     const f = buildPartsFilter({ keyword: 'a"b\\c' });
     expect(f).toContain('title~"a\\"b\\\\c"');
