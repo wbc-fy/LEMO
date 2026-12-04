@@ -65,7 +65,7 @@ export function usePartReaction(
 
   async function toggle() {
     if (!isLoggedIn) {
-      router.push(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      router.push(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
     if (!isRemote) {

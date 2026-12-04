@@ -14,7 +14,7 @@ import {
   type ModEventKind, type ModJobBrief, type ModStatsPartRow, type ModStatsSummary,
 } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
-import { persistedUserId } from "@/lib/pocketbase";
+import { persistedUserId, pb } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 
 const ranges = [
@@ -53,6 +53,7 @@ const zeroStats: ModStatsPartRow = {
 };
 
 export default function MyStatsPage() {
+  const [uid, setUid] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [range, setRange] = useState<Range>("7");
   const [kind, setKind] = useState<ModEventKind>("jump");
@@ -60,19 +61,43 @@ export default function MyStatsPage() {
   const [chartStyle, setChartStyle] = useState<ChartStyle>("line");
   const [result, setResult] = useState<RequestResult | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const requestKey = range + ":" + attempt;
+  /* 身份进请求键：换号/登出后旧账号的在途结果与旧报告都必须失效（缓存隔离） */
+  const requestKey = (uid ?? "") + ":" + range + ":" + attempt;
 
-  useEffect(() => setLoggedIn(Boolean(persistedUserId())), []);
   useEffect(() => {
-    if (!loggedIn) return;
+    let active = true;
+    const read = () => {
+      if (!active) return;
+      const next = persistedUserId();
+      setUid(next);
+      setLoggedIn(next !== null);
+      setResult(null);
+    };
+    read();
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = pb().authStore.onChange(read);
+    } catch {
+      /* pb 不可用时忽略订阅（read 已跑一次） */
+    }
+    return () => {
+      active = false;
+      if (unsub) unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!uid) return;
     let live = true;
+    const owner = uid;
     const dates = getRange(range);
     void Promise.all([fetchModStats(dates), loadMyModParts({ all: true }), loadMyUploadJobs()]).then(([summary, works, jobs]) => {
-      if (!live) return;
+      /* 在途期间已换号/登出：丢弃上一账号的结果 */
+      if (!live || persistedUserId() !== owner) return;
       setResult({ key: requestKey, report: summary && works.data ? { summary, works: works.data, jobs } : null });
     });
     return () => { live = false; };
-  }, [loggedIn, range, requestKey]);
+  }, [uid, range, requestKey]);
 
   const current = result?.key === requestKey ? result : null;
   const loading = loggedIn === null || (loggedIn && !current);

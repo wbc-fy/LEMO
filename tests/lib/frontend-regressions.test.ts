@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { getNotificationHref } from "../../src/lib/api/notifications";
 import { notificationSchema } from "../../src/lib/schemas";
 import { shouldSubmitOnEnter } from "../../src/lib/keyboard";
@@ -32,5 +34,23 @@ describe("评论通知入口", () => {
     expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "mod_part" })))
       .toBe("/mod-parts/target-id#lm-comments");
     expect(getNotificationHref(notificationSchema.parse({ ...base, postId: "" }))).toBeUndefined();
+  });
+});
+
+describe("站内登录回跳", () => {
+  /* 登录页只认 ?returnTo=（防开放重定向，只收相对路径）；
+     任何页面写成 ?next= 都会让用户登录后留在首页——用源码扫描兜住所有入口。 */
+  function walk(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return walk(full);
+      return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
+    });
+  }
+
+  it("全站不再生成 ?next= 登录链接", () => {
+    const offenders = walk(join(process.cwd(), "src"))
+      .filter((file) => readFileSync(file, "utf8").includes("/login?next="));
+    expect(offenders).toEqual([]);
   });
 });
