@@ -354,6 +354,13 @@ export function loadHook(file: string): LoadedHook {
     $security: {
       sha256: (s: string) => createHash("sha256").update(String(s)).digest("hex"),
       hs256: (s: string) => createHmac("sha256", "mock").update(String(s)).digest("hex"),
+      // agent.pb.js 的 upsert 主键：长度契约（15）要真实，值本身不参与断言
+      randomString: (n: number) => {
+        const len = Math.max(1, Number(n) || 1);
+        let s = "";
+        while (s.length < len) s += Math.random().toString(36).slice(2);
+        return s.slice(0, len);
+      },
     },
     $os: { getenv: () => "" },
     onRecordCreateRequest: reg("onRecordCreateRequest"),
