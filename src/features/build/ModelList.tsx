@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * 预拼装列表（规范 §05.2 + M0-c 改件并入）
- * - 顶部五枚并列互斥：`全部 / 改件 / 品牌 / 看过 / 我的收藏`（状态机见 filter.ts）
- *   「全部」有两层：顶层那枚 = 两库全部混排；库内面板那枚 = 本库全部（清细分档，不回混排）
- * - 改件与品牌各带一套品类分类（同一根品类轴）；选完细分档面板自收、chip 不被档名顶替
+ * 预拼装列表（指南 29 /build 改造；旧 M0-c 改件并入语义仍由 ?lib=改件 兼容）
+ * - 默认只看品牌型号：搜索 + 品类筛选（全部/各品类）+ 收藏，改件改由独立入口发现
+ * - 顶部「继续上次拼装」卡：本机有已推进的未完成存档时出现，点卡直接回工作台续拼
+ * - 旧 ?lib=改件 深链仍落到五枚并列互斥的旧列表（状态机见 filter.ts）：
+ *   顶层「全部」= 两库混排，库内面板「全部」= 本库全部；细分档只筛选、不顶替库名
  * - 「看过」= 本机有拼装存档的型号；「我的收藏」= 点亮星标的型号（改件没有这两条轴）
  * - 上传投稿入口统一收在底部导航「+」（发布/上传抽屉）里：本页不再放红色投稿条
  *   （2026-11-30 用户令「上边红色按钮影响观感」）；空态文案指向底部「+」。
@@ -12,6 +13,7 @@
  * - 会话存档只在客户端读取（避免 SSR/CSR 数据不一致导致水合错误）
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import Link from "next/link";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
@@ -29,7 +31,6 @@ import {
   PARTS,
   activeCat,
   filterReducer,
-  initialFilter,
   modelsVisible,
   panelActiveKey,
   partsVisible,
@@ -57,7 +58,11 @@ interface ModelListProps {
 
 /** B3 返回保持：筛选态+已加载页+滚动位进 sessionStorage（详情页返回可继续浏览）。
  *  模块级变量兜 SPA 内往返（sessionStorage 兜整页刷新）；只存摘要行不存全量。 */
-const LIST_STORE_KEY = "lemo.buildlist.v1";
+const LIST_STORE_KEY = "lemo.buildlist.v2";
+/** 当前地址是不是旧改件深链（?lib=改件）：只有它能恢复旧五档列表的「全部/看过」等态 */
+function isPartsLink(): boolean {
+  return featureFlags.modPartsIndex && new URLSearchParams(window.location.search).get("lib") === PARTS;
+}
 interface ListSnapshot {
   f: FilterState;
   keyword: string;
@@ -78,7 +83,13 @@ function readSnapshot(): ListSnapshot | null {
     snap.items = (Array.isArray(snap.items) ? snap.items : []).filter(
       (p) => p && typeof p.id === "string" && typeof p.title === "string" && Array.isArray(p.effectPhotos)
     );
-    snap.f = { ...snap.f, panel: false };
+    snap.f = {
+      ...snap.f,
+      /* 品牌模式只认品牌/收藏两档；只有改件深链才恢复旧列表的其它档，
+         否则「看过/全部」快照会在新列表里变成无 chip 命中的空筛 */
+      view: isPartsLink() ? snap.f.view : snap.f.view === FAVORITES ? FAVORITES : BRAND,
+      panel: false,
+    };
     return snap;
   } catch {
     return null;
@@ -92,16 +103,21 @@ const CATEGORY_ITEMS = buildConfig.categories
 
 export default function ModelList({ models, kits }: ModelListProps) {
   /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
-  const modPartsOn = featureFlags.modPartsIndex;
+  const [modPartsOn, setModPartsOn] = useState(false);
   /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注）。
      B3：浮层吃按需取的全量行（列表只有摘要，placement 不在列表 payload） */
   const [expPart, setExpPart] = useState<ModPart | null>(null);
   const { show: toast } = useToast();
   /* 深链品类必须是品类轴上的值，否则不锁档（避免落进空分类的死角）；
-     flag=false 时改件 chip 整枚不渲染，且 initialFilter 收到 partsEnabled=false
-     → view 不可能落到 PARTS（编译期常量，无需运行时再兜一道） */
+     flag=false 时 ?lib=改件 不会唤回旧列表（wantsParts 恒 false），品牌页兜底 */
   const knownCat = (v?: string) => (v && CATEGORY_ITEMS.some((c) => c.key === v) ? v : undefined);
-  const [f, dispatch] = useReducer(filterReducer, initialFilter(undefined, BRAND, modPartsOn));
+  /* 指南 29：列表默认进入品牌型号库；改件只由旧深链（?lib=改件）唤回。 */
+  const [f, dispatch] = useReducer(filterReducer, {
+    view: BRAND,
+    partsCat: "",
+    brandCat: "",
+    panel: false,
+  } as FilterState);
 
   const [keyword, setKeyword] = useState("");
   const [sessions, setSessions] = useState<BuildSessionState[]>([]);
@@ -243,10 +259,20 @@ export default function ModelList({ models, kits }: ModelListProps) {
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const cat = knownCat((sp.get("cat") ?? "").trim() || undefined);
-    if (!cat) return;
-    const lib = (sp.get("lib") ?? "").trim() === PARTS && modPartsOn ? PARTS : BRAND;
-    dispatch({ type: "pick-view", view: lib });
-    dispatch({ type: "pick-category", lib, value: cat });
+    const libParam = (sp.get("lib") ?? "").trim();
+    const wantsParts = libParam === PARTS && featureFlags.modPartsIndex;
+    setModPartsOn(wantsParts);
+    /* 只有显式深链才覆盖恢复态：普通返回（无 lib/cat）必须让快照里的
+       「收藏」等档位活下来，否则指南 29「分类返回保留」被挂载逻辑吃掉 */
+    if (!cat && !libParam) return;
+    if (wantsParts) {
+      dispatch({ type: "pick-view", view: PARTS });
+      /* 用面板「全部」收口：深链无 cat 时也落在干净的库全部，不停在展开的分类面板 */
+      dispatch({ type: "pick-category", lib: PARTS, value: cat ?? PANEL_ALL });
+      return;
+    }
+    dispatch({ type: "pick-view", view: BRAND });
+    dispatch({ type: "pick-category", lib: BRAND, value: cat ?? PANEL_ALL });
     // 仅挂载一次：深链语义是"落点"，不是"跟随地址栏"
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -259,6 +285,27 @@ export default function ModelList({ models, kits }: ModelListProps) {
     }
     return map;
   }, [sessions]);
+
+  /* 指南 29「最近一次未完成拼装」：只看已推进过的未完成存档（stepIndex>0），
+     刚点进工作台又退出会留下 0 步存档，不算"继续上次拼装" */
+  const resumeModel = useMemo(() => {
+    return models
+      .filter((model) => {
+        const session = sessionByModel[model.id];
+        return (
+          model.stepsCount > 0 &&
+          !!session &&
+          !session.completedAt &&
+          session.stepIndex > 0 &&
+          session.stepIndex < model.stepsCount
+        );
+      })
+      .sort((a, b) => {
+        const aTime = sessionByModel[a.id]?.updatedAt ?? "";
+        const bTime = sessionByModel[b.id]?.updatedAt ?? "";
+        return bTime.localeCompare(aTime);
+      })[0] ?? null;
+  }, [models, sessionByModel]);
 
   const kw = keyword.trim().toLowerCase();
 
@@ -322,66 +369,106 @@ export default function ModelList({ models, kits }: ModelListProps) {
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索型号 / 系列 / 改件…" ariaLabel="搜索预拼装内容" />
-      {/* 筛选行（11-03 王睿第七轮定稿）：全部 / 改件 / 品牌 / 看过 / 我的收藏 五枚并列互斥；
-          顶层「全部」= 两库全部混排，面板里的「全部」= 本库全部（不回混排）；
-          细分档只筛选、不顶替 chip 上的库名 */}
-      <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className={cn("lm-chip", f.view === ALL && "lm-chip--active")}
-          aria-pressed={f.view === ALL}
-          onClick={() => dispatch({ type: "pick-view", view: ALL })}
-        >
-          {ALL}
-        </button>
-        {modPartsOn ? (
-          <button
-            type="button"
-            className={cn("lm-chip", f.view === PARTS && "lm-chip--active")}
-            aria-expanded={f.view === PARTS && f.panel}
-            aria-pressed={f.view === PARTS}
-            aria-label={f.view === PARTS && f.panel ? "收起改件分类" : `改件分类：品类${f.partsCat ? `，当前：${f.partsCat}` : ""}`}
-            onClick={() => dispatch({ type: "pick-view", view: PARTS })}
-          >
-            {PARTS}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className={cn("lm-chip", f.view === BRAND && "lm-chip--active")}
-          aria-expanded={f.view === BRAND && f.panel}
-          aria-pressed={f.view === BRAND}
-          aria-label={f.view === BRAND && f.panel ? "收起品牌筛选" : `品牌分类：品类${f.brandCat ? `，当前：${f.brandCat}` : ""}`}
-          onClick={() => dispatch({ type: "pick-view", view: BRAND })}
-        >
-          {BRAND}
-        </button>
-        {[MINE, FAVORITES].map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={cn("lm-chip", f.view === key && "lm-chip--active")}
-            aria-pressed={f.view === key}
-            onClick={() => dispatch({ type: "pick-view", view: key as typeof MINE | typeof FAVORITES })}
-          >
-            {key}
-            {key === FAVORITES && favorites.length > 0 ? `（${favorites.length}）` : ""}
-          </button>
-        ))}
-      </div>
-      {panelLib && f.panel ? (
-        <ChipRow
-          items={[{ key: PANEL_ALL, label: ALL }, ...CATEGORY_ITEMS]}
-          activeKey={panelActiveKey(f)}
-          onChange={(k) => dispatch({ type: "pick-category", lib: panelLib, value: k })}
-          ariaLabel={panelLib === PARTS ? "改件分类：品类" : "品牌筛选：品类"}
-        />
-      ) : null}
-      {/* 空态文案须解释"为什么少"，避免用户误判为数据丢失；各筛选模式另有专属引导 */}
+      <SearchInput
+        value={keyword}
+        onChange={setKeyword}
+        placeholder={modPartsOn ? "搜索型号 / 系列 / 改件…" : "搜索型号 / 系列…"}
+        ariaLabel={modPartsOn ? "搜索预拼装内容" : "搜索预拼装型号"}
+      />
+      {!modPartsOn ? (
+        <>
+          {/* 指南 29：品牌型号只用「全部 / 品类 / 收藏」一根轴，改件不再混排 */}
+          <ChipRow
+            items={[{ key: PANEL_ALL, label: ALL }, ...CATEGORY_ITEMS, { key: FAVORITES, label: "收藏" }]}
+            activeKey={f.view === FAVORITES ? FAVORITES : f.brandCat || PANEL_ALL}
+            onChange={(key) => {
+              if (key === FAVORITES) {
+                /* 已选中时再点不回「全部」：新列表没有混排档，回全部请点「全部」chip */
+                if (f.view !== FAVORITES) dispatch({ type: "pick-view", view: FAVORITES });
+                return;
+              }
+              dispatch({ type: "pick-view", view: BRAND });
+              dispatch({ type: "pick-category", lib: BRAND, value: key });
+            }}
+            ariaLabel="型号分类：全部 / 品类 / 收藏"
+          />
+          {/* 指南 29：最近一次未完成拼装（无存档或只看收藏时不出现） */}
+          {resumeModel && f.view !== FAVORITES ? (
+            <Link
+              href={`/build/${resumeModel.id}`}
+              className="lm-card lm-card--pad lm-row lm-row--between lm-build-resume"
+              aria-label={`继续拼装：${resumeModel.name}`}
+            >
+              <div className="lm-col lm-build-resume__text">
+                <span className="lm-meta">继续上次拼装</span>
+                <strong className="lm-card__title lm-ellipsis-1">{resumeModel.name}</strong>
+                <span className="lm-meta">
+                  已完成 {sessionByModel[resumeModel.id]?.stepIndex ?? 0} / {resumeModel.stepsCount} 步
+                </span>
+              </div>
+              <span className="lm-btn lm-btn--soft" aria-hidden="true">继续</span>
+            </Link>
+          ) : null}
+          <h2 className="lm-build-heading">{f.view === FAVORITES ? FAVORITES : "可体验模型"}</h2>
+        </>
+      ) : (
+        <>
+          {/* 旧改件深链保留的五枚并列筛选（11-03 王睿第七轮定稿）；默认品牌页不再出现 */}
+          <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={cn("lm-chip", f.view === ALL && "lm-chip--active")}
+              aria-pressed={f.view === ALL}
+              onClick={() => dispatch({ type: "pick-view", view: ALL })}
+            >
+              {ALL}
+            </button>
+            <button
+              type="button"
+              className={cn("lm-chip", f.view === PARTS && "lm-chip--active")}
+              aria-expanded={f.view === PARTS && f.panel}
+              aria-pressed={f.view === PARTS}
+              aria-label={f.view === PARTS && f.panel ? "收起改件分类" : `改件分类：品类${f.partsCat ? `，当前：${f.partsCat}` : ""}`}
+              onClick={() => dispatch({ type: "pick-view", view: PARTS })}
+            >
+              {PARTS}
+            </button>
+            <button
+              type="button"
+              className={cn("lm-chip", f.view === BRAND && "lm-chip--active")}
+              aria-expanded={f.view === BRAND && f.panel}
+              aria-pressed={f.view === BRAND}
+              aria-label={f.view === BRAND && f.panel ? "收起品牌筛选" : `品牌分类：品类${f.brandCat ? `，当前：${f.brandCat}` : ""}`}
+              onClick={() => dispatch({ type: "pick-view", view: BRAND })}
+            >
+              {BRAND}
+            </button>
+            {[MINE, FAVORITES].map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={cn("lm-chip", f.view === key && "lm-chip--active")}
+                aria-pressed={f.view === key}
+                onClick={() => dispatch({ type: "pick-view", view: key as typeof MINE | typeof FAVORITES })}
+              >
+                {key}
+                {key === FAVORITES && favorites.length > 0 ? `（${favorites.length}）` : ""}
+              </button>
+            ))}
+          </div>
+          {panelLib && f.panel ? (
+            <ChipRow
+              items={[{ key: PANEL_ALL, label: ALL }, ...CATEGORY_ITEMS]}
+              activeKey={panelActiveKey(f)}
+              onChange={(k) => dispatch({ type: "pick-category", lib: panelLib, value: k })}
+              ariaLabel={panelLib === PARTS ? "改件分类：品类" : "品牌筛选：品类"}
+            />
+          ) : null}
+        </>
+      )}
       {nothing ? (
         <EmptyState
-          icon={f.view === PARTS ? <IconGrid size={40} strokeWidth={1.5} /> : <IconWrench size={40} strokeWidth={1.5} />}
+          icon={f.view === PARTS ? <IconWrench size={40} strokeWidth={1.5} /> : <IconGrid size={40} strokeWidth={1.5} />}
           text={emptyText}
         />
       ) : (

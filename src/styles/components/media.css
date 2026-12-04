@@ -496,3 +496,24 @@ button.lm-stat::before {
   .lm-modviewer__touch { display: inline; }
   .lm-modviewer__mouse { display: none; }
 }
+
+/* 指南 29：品牌型号列表的续拼卡与区块标题 */
+.lm-build-resume {
+  gap: var(--lemo-space-3);
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+.lm-build-resume__text {
+  gap: var(--lemo-space-1);
+  min-width: 0;
+}
+.lm-build-resume .lm-btn { flex: none; }
+.lm-build-heading { margin: 0; font-size: var(--lemo-fs-body); }
+/* 收藏星标视觉仍是 28px 圆点；热区用伪元素扩到 44px（指南 29 ≥44px 触控） */
+.lm-model-favorite::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+}
