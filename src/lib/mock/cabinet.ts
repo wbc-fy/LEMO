@@ -32,6 +32,7 @@ export const mockOwnedModels: OwnedModel[] = [
     boxes: 1,
     price: 299,
     note: "素组完成，水口二次剪法处理，肩部接缝打磨。",
+    craftNote: "肩甲接缝用薄胶+打磨膏处理，胸口散热口补了金属色。整体保持素组质感。",
     buildLog: ["2026-09-20 开盒检查板件", "2026-10-01 躯干完成", "2026-10-14 全部完成并拍照"],
   },
   {
@@ -46,6 +47,7 @@ export const mockOwnedModels: OwnedModel[] = [
     price: 189,
     progress: 45,
     note: "底盘已拼装，等待旧化教程更新后继续。",
+    craftNote: "底盘悬挂按说明书直做，车体装甲先假组确认缝隙再上胶。",
     buildLog: ["2026-10-05 底盘与悬挂完成", "2026-10-12 车体上装甲 45%"],
   },
   {

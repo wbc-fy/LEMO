@@ -3,6 +3,7 @@ export {
   buildPartsFilter,
   listModPartsPage,
   getModPartPublic,
+  getPublishedModPartsByIds,
   getKits,
   listShopsByOwner,
   syncModPartKits,

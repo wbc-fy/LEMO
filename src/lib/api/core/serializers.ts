@@ -34,6 +34,8 @@ export function serializeOwnedModel(m: OwnedModel): Row {
     price: m.price ?? null,
     progress: m.progress ?? null,
     note: m.note ?? "",
+    /* 指南 11 公开制作说明：公开列，不进 cabinetprivacy 的隐藏名单 */
+    craftNote: m.craftNote ?? "",
     buildLog: m.buildLog ?? null,
   };
 }

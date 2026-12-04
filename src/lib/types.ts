@@ -580,6 +580,9 @@ export interface OwnedModel {
   /** 制作进度 0–100（兼容字段：旧"制作中"藏品并入堆积中后仍保留进度） */
   progress?: number;
   note?: string;
+  /** 公开制作说明（指南 11）：与私密 note/buildLog 分开，公开展品页会展示；
+   *  私密两列由 cabinetprivacy 钩子按身份过滤，本列公开可读。 */
+  craftNote?: string;
   /** 制作日志入口（规范 §07.1 制作中具备进度和日志入口） */
   buildLog?: string[];
   /** 批次13④：全部图片（读取端从 photo 文件字段派生，不入库——maxSelect=9，
