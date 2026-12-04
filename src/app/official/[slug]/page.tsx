@@ -35,9 +35,9 @@ export default async function OfficialPage({ params }: Props) {
   return (
     <>
       <TopBar title="官方主页" showBack />
-      <div className="lm-page lm-col" style={{ gap: 20 }}>
+      <div className="lm-page lm-official">
         <OrgHeader org={org} postCount={posts.length} />
-        <div className="lm-row" style={{ gap: 8, alignItems: "center" }}>
+        <div className="lm-official__actions">
           <ClaimButton orgId={org.id} claimedBy={org.claimedBy} />
         </div>
         <OfficialFeed posts={posts} announcements={org.announcements ?? []} />

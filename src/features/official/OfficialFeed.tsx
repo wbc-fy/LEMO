@@ -29,7 +29,7 @@ export default function OfficialFeed({
   ];
 
   return (
-    <section className="lm-col" style={{ gap: 12 }}>
+    <section className="lm-official__feed">
       <div className="lm-chip-row" role="tablist" aria-label="官方主页内容分类">
         {tabs.map((t) => (
           <button
@@ -48,7 +48,7 @@ export default function OfficialFeed({
 
       {tab === "posts" ? (
         posts.length ? (
-          <div className="lm-col" style={{ gap: 12 }}>
+          <div className="lm-official__posts">
             {posts.map((p) => (
               <PostItem key={p.id} post={p} />
             ))}
@@ -61,12 +61,12 @@ export default function OfficialFeed({
           {announcements.map((a, i) => (
             <div key={`${a.title}-${i}`}>
               {i > 0 ? <div className="lm-panel__divider" /> : null}
-              <div className="lm-row--between" style={{ padding: "12px" }}>
-                <span className="lm-ellipsis-1" style={{ fontSize: 14 }}>
-                  <IconMegaphone size={15} style={{ verticalAlign: "-2.5px", marginRight: 6, color: "var(--lemo-text-secondary)" }} />
+              <div className="lm-official__notice-row">
+                <span className="lm-official__notice-title lm-ellipsis-1">
+                  <IconMegaphone size={15} aria-hidden />
                   {a.title}
                 </span>
-                <span className="lm-meta" style={{ flex: "none" }}>{a.date}</span>
+                <span className="lm-official__notice-date">{a.date}</span>
               </div>
             </div>
           ))}

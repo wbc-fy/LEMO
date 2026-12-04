@@ -1,0 +1,126 @@
+/**
+ * 官方主页（指南 07）专用样式。
+ * 只含本页选择器；尺寸/颜色一律引用 tokens.css 变量。
+ */
+
+.lm-official {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+}
+
+/* 机构头：封面 → 头像压封面下缘（层叠感来自负外边距，不新增图片资源） */
+.lm-official__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-official__identity {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+}
+.lm-official__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  margin-top: -30px;
+  border: 3px solid var(--lemo-surface);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.lm-official__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-official__name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.lm-official__kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-official__badge {
+  flex: none;
+  margin-left: auto;
+  align-self: flex-start;
+}
+.lm-official__intro {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--lemo-text-secondary);
+}
+
+/* 认证说明：默认收纳，点开才展开来源口径 */
+.lm-official__verify {
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-official__verify summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.lm-official__verify p {
+  margin: 6px 0 0;
+  line-height: 1.7;
+  color: var(--lemo-text-secondary);
+}
+
+.lm-official__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+
+/* 内容 tab：筛选行沿用 .lm-chip-row / .lm-chip，这里只补内容区节奏 */
+.lm-official__feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-official__posts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-official__notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3);
+}
+.lm-official__notice-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+}
+.lm-official__notice-date {
+  flex: none;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}

@@ -46,22 +46,22 @@ export default async function CollectionPage({ params }: Props) {
   return (
     <>
       <TopBar title={set.title} showBack backHref={`/u/${handle}/cabinet`} />
-      <div className="lm-page lm-col" style={{ gap: 16 }}>
+      <div className="lm-page lm-detail">
         {!set.isPublic ? (
           /* 未公开状态：只提示，不泄露内容（§09.2 状态矩阵） */
           <EmptyState icon={<IconLock size={40} strokeWidth={1.5} />} text="这个收藏集尚未公开，仅作者可见" />
         ) : (
           <>
             <Cover cover={set.cover} ratio="16-9" artSize={52} rounded />
-            <header className="lm-col" style={{ gap: 6 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800 }}>{set.title}</h1>
-              {set.subtitle ? <p className="lm-muted">{set.subtitle}</p> : null}
+            <header className="lm-detail__section">
+              <h1 className="lm-detail__title">{set.title}</h1>
+              {set.subtitle ? <p className="lm-detail__subtitle">{set.subtitle}</p> : null}
             </header>
             {/* 作者行：头像/昵称进公开主页；分享保持在用户可复制的公开链接 */}
-            <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-              <div className="lm-row" style={{ gap: 8, minWidth: 0 }}>
+            <div className="lm-detail__author">
+              <div className="lm-detail__author-id">
                 <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={36} artSize={20} />
-                <div className="lm-col" style={{ minWidth: 0 }}>
+                <div className="lm-detail__author-text">
                   <Link href={`/u/${user.handle}`} className="lm-muted">
                     {user.name}
                   </Link>
@@ -71,11 +71,11 @@ export default async function CollectionPage({ params }: Props) {
               <PageShareButton title={set.title} ariaLabel="分享这个收藏集" />
             </div>
             <CollectionBlocks blocks={set.blocks} modelsById={modelsById} />
-            <div className="lm-row lm-row--between">
-              <Link href={`/u/${user.handle}`} className="lm-muted">
-               看 TA 的主页
+            <div className="lm-detail__footer">
+              <Link href={`/u/${user.handle}`} className="lm-detail__link">
+                看 TA 的主页
               </Link>
-              <Link href={`/u/${handle}/cabinet`} className="lm-muted">
+              <Link href={`/u/${handle}/cabinet`} className="lm-detail__link">
                 查看 TA 的展柜 →
               </Link>
             </div>

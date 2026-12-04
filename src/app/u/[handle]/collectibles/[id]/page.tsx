@@ -8,6 +8,7 @@
  * cabinetprivacy 钩子按身份过滤，公开页拿到的是匿名可见响应，**不会出现**；
  * 本页只展示愿意公开的 `craftNote`（指南 11 新增的公开制作说明）。
  *
+ * 原图口径：列表只加载缩略图；点主图/图集才经 Lightbox 请求 urlFull（按需）。
  * 读取口仍是 getPublicOwnedModel（与展柜分享按钮的 isOwnedModelOnServer 同一口径），
  * 查无 notFound；不垫 mock 种子、不并本机副本——访客看到的就是服务器事实。
  */
@@ -17,10 +18,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
-import Cover from "@/components/ui/Cover";
 import PageShareButton from "@/components/ui/PageShareButton";
-import SectionHeader from "@/components/ui/SectionHeader";
 import { StatusBadge } from "@/components/ui/Badges";
+import CollectibleMedia from "@/features/cabinet/CollectibleMedia";
 import CollectibleOwnerEdit from "@/features/cabinet/CollectibleOwnerEdit";
 import {
   getPublishedModPartsByIds,
@@ -64,20 +64,17 @@ export default async function CollectiblePage({ params }: Props) {
   const tags = await listModTagsByLegacy(model.id);
   const partIds = [...new Set(tags.map((t) => t.modPartId).filter(Boolean))];
   const parts = partIds.length ? await getPublishedModPartsByIds(partIds) : [];
-  const partById = new Map(parts.map((p) => [p.id, p]));
   const noteTags = tags.map((t) => t.note).filter((note) => note.trim() !== "");
-  const photos = model.photos ?? [];
 
   return (
     <>
       <TopBar title="藏品详情" showBack backHref={`/u/${handle}/cabinet`} />
-      <div className="lm-page lm-page--collectible lm-col lm-col--loose">
-        {/* 主图：1:1 与展柜卡片同比例（分享页 = 一件展品卡，不是一屏渐变） */}
-        <Cover cover={model.cover} ratio="1-1" artSize={56} rounded />
+      <div className="lm-page lm-page--collectible lm-detail">
+        <CollectibleMedia cover={model.cover} photos={model.photos ?? []} title={model.modelName} />
 
-        <header className="lm-col" style={{ gap: 6 }}>
-          <h1 className="lm-title">{model.modelName}</h1>
-          <div className="lm-row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <header className="lm-detail__section">
+          <h1 className="lm-detail__title">{model.modelName}</h1>
+          <div className="lm-detail__badges">
             <StatusBadge status={model.status} />
             {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
             {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
@@ -85,10 +82,10 @@ export default async function CollectiblePage({ params }: Props) {
         </header>
 
         {/* 作者行：头像成链进 TA 的主页，右侧分享（图标，避免窄屏换行） */}
-        <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-          <div className="lm-row" style={{ gap: 8, minWidth: 0 }}>
+        <div className="lm-detail__author">
+          <div className="lm-detail__author-id">
             <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={36} artSize={20} />
-            <div className="lm-col" style={{ minWidth: 0 }}>
+            <div className="lm-detail__author-text">
               <Link href={`/u/${user.handle}`} className="lm-muted">
                 {user.name}
               </Link>
@@ -98,71 +95,49 @@ export default async function CollectiblePage({ params }: Props) {
           <PageShareButton title={`${model.modelName} · ${user.name} 的展品`} ariaLabel="分享这件展品" labeled={false} />
         </div>
 
-        {/* 实物图集：多图时按 2 列铺开；单图已由主图承担，不重复占屏 */}
-        {photos.length > 1 ? (
-          <section className="lm-col" style={{ gap: 8 }}>
-            <SectionHeader title="实物图集" />
-            <div className="lm-grid-2col">
-              {photos.map((photo) => (
-                <Cover
-                  key={photo.filename}
-                  cover={{ gradient: ["#e6eaf0", "#f2f5f8"], url: photo.urlLg }}
-                  ratio="1-1"
-                  artSize={32}
-                  rounded
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
         {/* 制作说明：作者愿意公开的那一段（私密备注/制作日志不在此列） */}
         {model.craftNote ? (
-          <section className="lm-col" style={{ gap: 8 }}>
-            <SectionHeader title="制作说明" />
-            <p className="lm-muted" style={{ fontSize: 14, lineHeight: 1.75, whiteSpace: "pre-wrap" }}>
-              {model.craftNote}
-            </p>
+          <section className="lm-detail__section">
+            <h2 className="lm-detail__section-title">制作说明</h2>
+            <p className="lm-detail__text">{model.craftNote}</p>
           </section>
         ) : null}
 
         {/* 使用的改件：点作品回改件详情；已下架只保留自由文本说明 */}
         {parts.length || noteTags.length ? (
-          <section className="lm-col" style={{ gap: 8 }}>
-            <SectionHeader title="使用的改件" />
+          <section className="lm-detail__section">
+            <h2 className="lm-detail__section-title">使用的改件</h2>
             {parts.length ? (
-              <div className="lm-col" style={{ gap: 8 }}>
+              <div className="lm-detail__parts">
                 {parts.map((part) => (
                   <Link
                     key={part.id}
                     href={`/mod-parts/${part.id}`}
-                    className="lm-list-item"
+                    className="lm-detail__part"
                     aria-label={`查看改件：${part.title}`}
                   >
-                    <div className="lm-col" style={{ minWidth: 0, gap: 2 }}>
+                    <span className="lm-detail__part-text">
                       <span className="lm-ellipsis-1">{part.title}</span>
                       <span className="lm-meta lm-ellipsis-1">{part.authorName || "设计师"}</span>
-                    </div>
-                    <span className="lm-meta" aria-hidden>
+                    </span>
+                    <span className="lm-detail__part-cta" aria-hidden>
                       查看作品 ›
                     </span>
                   </Link>
                 ))}
               </div>
             ) : null}
-            {noteTags.length ? (
-              <p className="lm-meta">{noteTags.join("；")}</p>
-            ) : null}
+            {noteTags.length ? <p className="lm-detail__part-note">{noteTags.join("；")}</p> : null}
           </section>
         ) : null}
 
-        <div className="lm-row lm-row--between" style={{ gap: 8, flexWrap: "wrap" }}>
-          <Link href={`/u/${user.handle}`} className="lm-muted">
+        <div className="lm-detail__footer">
+          <Link href={`/u/${user.handle}`} className="lm-detail__link">
             看 TA 的主页
           </Link>
-          <div className="lm-row" style={{ gap: 8 }}>
+          <div className="lm-detail__footer-links">
             <CollectibleOwnerEdit ownerId={user.id} />
-            <Link href={`/u/${handle}/cabinet`} className="lm-muted">
+            <Link href={`/u/${handle}/cabinet`} className="lm-detail__link">
               查看 TA 的展柜 →
             </Link>
           </div>

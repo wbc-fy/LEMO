@@ -130,7 +130,7 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     const original = { price: 125, note: "本人备注", buildLog: ["本人制作日志"] };
     const item = await alice.create(collection, {
       legacyId: "integration-cabinet-privacy", ownerId: idOf(alice),
-      modelName: "展示藏品", status: "display", ...original,
+      modelName: "展示藏品", status: "display", craftNote: "公开制作说明", ...original,
     });
     for (const reader of [guest, bob, admin]) {
       const listed = await reader.list(collection, scope("id", item.id));
@@ -162,6 +162,36 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     assert.equal(cleared.price, 0);
     assert.equal(cleared.note, "");
     assert.deepEqual(cleared.buildLog, []);
+
+    /* 指南 11：制作说明是公开列——游客/其他账号可读，但改写仍只限本人 */
+    for (const reader of [guest, bob, admin]) {
+      assert.equal((await reader.get(collection, item.id)).craftNote, "公开制作说明");
+    }
+    const craft = { craftNote: "公开制作说明-作者更新" };
+    const craftSaved = await alice.update(collection, item.id, craft);
+    assert.equal(craftSaved.craftNote, craft.craftNote);
+    assert.equal((await guest.get(collection, item.id)).craftNote, craft.craftNote);
+    rejected(await bob.tryUpdate(collection, item.id, { craftNote: "别人改写" }), 400, 404);
+  });
+
+  await t.test("公开收藏集游客可读，非作者不能改写", async () => {
+    const collection = "collection_sets";
+    const publicSet = await alice.create(collection, {
+      legacyId: "integration_set_public", ownerId: idOf(alice), ownerHandle: "integration_a",
+      title: "集成公开收藏集", subtitle: "副标题",
+      blocks: [{ id: "b1", kind: "paragraph", text: "作者编排段落" }],
+      updatedAt: new Date().toISOString(), isPublic: true,
+    });
+    for (const reader of [guest, bob]) {
+      const listed = await reader.list(collection, scope("id", publicSet.id));
+      assert.equal(listed.length, 1);
+      assert.equal(listed[0].title, "集成公开收藏集");
+      assert.equal((await reader.get(collection, publicSet.id)).blocks[0].text, "作者编排段落");
+    }
+    rejected(await bob.tryUpdate(collection, publicSet.id, { title: "别人改写" }), 400, 404);
+    const saved = await alice.update(collection, publicSet.id, { title: "作者更新后的标题" });
+    assert.equal(saved.title, "作者更新后的标题");
+    await alice.remove(collection, publicSet.id);
   });
 
   await t.test("小乐额度账本同时记个人行与全局哨兵行", async () => {
