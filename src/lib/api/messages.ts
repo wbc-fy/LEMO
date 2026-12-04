@@ -25,7 +25,7 @@
  *
  * 防循环规则②：本文件只 import core + 六叶子。
  */
-import PocketBase from "pocketbase";
+import { createIsolatedRealtime } from "../isolatedRealtime";
 import { pb, persistedToken, sessionUserId } from "../pocketbase";
 import { apiConfig } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
@@ -239,19 +239,6 @@ export async function drainBackfill(
   return c;
 }
 
-/** 每个页面拥有可关闭的连接，避免离页后 SDK 继续重连。 */
-function createMessageRealtime() {
-  const main = pb();
-  const client = new PocketBase(main.baseUrl, main.authStore);
-  const stop = () => {
-    const realtime = client.realtime;
-    // PocketBase 0.28 的公开退订在重连期间只移除监听器，不取消重连定时器。
-    (realtime as unknown as { disconnect(): void }).disconnect();
-    void realtime.unsubscribe().catch(() => {});
-  };
-  return { client, stop };
-}
-
 export async function subscribeMessages(
   peerId: string,
   ownerId: string,
@@ -260,7 +247,7 @@ export async function subscribeMessages(
   initialCursor: MsgCursor,
 ): Promise<(() => void) | null> {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) return null;
-  const { client, stop } = createMessageRealtime();
+  const { client, stop } = createIsolatedRealtime();
   const filter = `((senderId=${q(ownerId)} && recipientId=${q(peerId)})`
     + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)}))`;
   let active = true;
@@ -349,7 +336,7 @@ export async function subscribeInbox(
   { includeSent = false, ownerId = sessionUserId() }: { includeSent?: boolean; ownerId?: string | null } = {},
 ): Promise<(() => void) | null> {
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return null;
-  const { client, stop: unsubscribe } = createMessageRealtime();
+  const { client, stop: unsubscribe } = createIsolatedRealtime();
   const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
   const filter = includeSent
     ? `(recipientId=${q(ownerId)} || senderId=${q(ownerId)})`

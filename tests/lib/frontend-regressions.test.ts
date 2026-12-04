@@ -29,8 +29,8 @@ describe("评论通知入口", () => {
   const base = { id: "notif", kind: "comment", text: "新评论", time: "2026-12-03", postId: "target-id" };
 
   it("保留旧评论通知的帖子链接并将改件评论指向改件评论区", () => {
-    expect(getNotificationHref(notificationSchema.parse(base))).toBe("/posts/target-id");
-    expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "" }))).toBe("/posts/target-id");
+    expect(getNotificationHref(notificationSchema.parse(base))).toBe("/posts/target-id#lm-comments");
+    expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "" }))).toBe("/posts/target-id#lm-comments");
     expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "mod_part" })))
       .toBe("/mod-parts/target-id#lm-comments");
     expect(getNotificationHref(notificationSchema.parse({ ...base, postId: "" }))).toBeUndefined();

@@ -37,7 +37,7 @@ export default function MessagesHub() {
       className="lm-msghub__tabs"
       panels={{
         [TAB_MESSAGES]: <MessagesLoader />,
-        [TAB_NOTIF]: <NotificationsLoader />,
+        [TAB_NOTIF]: <NotificationsLoader active={tab === TAB_NOTIF} />,
       }}
     />
   );

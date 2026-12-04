@@ -59,7 +59,7 @@ export const fullscreenRoutePrefixes = ["/build/", "/admin", "/posts/", "/messag
 
 /** 需要隐藏底部导航的精确路由（发布页全屏沉浸式，向小红书看齐；
  *  /agent 为独立全屏任务布局：自带顶部导航 + 吸底输入栏，不叠站点顶栏/底栏） */
-export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/me/edit", "/agent"] as const;
+export const fullscreenExactRoutes = ["/publish", "/publish/mod-part", "/me/edit", "/agent", "/notifications"] as const;
 
 /** 判断某路径是否需要全屏（隐藏底部导航）；/build 列表页保留导航 */
 export function isFullscreenRoute(pathname: string): boolean {
@@ -260,11 +260,6 @@ export const storageKeys = {
   /** 对账判定服务器已无行的本机帖 id（首页流合并前据此过滤）。只隐藏不删除：
    *  副本仍留在 localPosts 里，万一误判也不销毁用户唯一的一份内容 */
   staleLocalPosts: "lemo.posts.local.stale",
-  /** 消息通知「已读基线」键前缀（批次14 铃铛徽标）：完整键 = 前缀 + uid，值 =
-   *  上次进消息页时刻的 ISO 串。⚠️ 批次14 起它只是**兜底**——权威游标在私有集合
-   *  user_prefs.notifReadAt（迁移 1793500000，跨设备一致）；本机值仅在服务端读不到
-   *  时用于算未读。换设备重报未读的老毛病就是"只信本机值"造成的，别再往回转。 */
-  notifSeenPrefix: "lemo.notifications.seen.",
   /** 发帖自动草稿的本机快照键前缀（批次14，值=PostDraftSnapshot）：
    *  完整键 = 前缀 + uid，一人一条（后写覆盖前写，多标签页同账号 = 最后动手的那个赢）。
    *  与服务器草稿行（posts.status=draft）是两层兜底：本机快照防「打字中就被截断」，
