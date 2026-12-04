@@ -256,7 +256,7 @@ export default function ModPartUploadPage() {
         <TopBar title="发布改件作品" showBack />
         <div className="lm-page lm-publish__loading">
           <EmptyState text={message} action={featureFlags.modPartsUpload && account === "" ? (
-            <Button onClick={() => router.push("/login?next=" + encodeURIComponent(location.pathname + location.search))}>去登录</Button>
+            <Button onClick={() => router.push("/login?returnTo=" + encodeURIComponent(location.pathname + location.search))}>去登录</Button>
           ) : undefined} />
         </div>
       </>

@@ -214,7 +214,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
       ) : (
         <p className="lm-meta" style={{ marginTop: 16 }}>
           登录后可以评论。
-          <Link href={`/login?next=${encodeURIComponent(`/mod-parts/${partId}#lm-comments`)}`} className="lm-link">
+          <Link href={`/login?returnTo=${encodeURIComponent(`/mod-parts/${partId}#lm-comments`)}`} className="lm-link">
             去登录
           </Link>
         </p>
