@@ -82,6 +82,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     status: normalizeCabinetStatus(m.status),
     coverIndex: idx >= 0 ? idx : 0,
     note: m.note ?? "",
+    craftNote: m.craftNote ?? "",
     modPartIds: [], // 标签不在 owned_models 行上，编辑预填走 listModTagsByLegacy
     modNote: "",
     showMore: true, // 编辑态展开选填区，方便一次看全所有字段
@@ -210,6 +211,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           boxes,
           price,
           note: data.note || undefined, // zod 契约已 trim
+          craftNote: data.craftNote || undefined,
         };
         // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
@@ -233,6 +235,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           boxes,
           price,
           note: data.note || undefined,
+          craftNote: data.craftNote || undefined,
         };
         const files = photos.entries
           .filter((e) => e.kind === "new" && e.file)
@@ -361,7 +364,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
                 {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
               </div>
               <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-note">备注（选填）</label>
+                <label className="lm-field__label" htmlFor="item-note">备注（选填，仅自己可见）</label>
                 <textarea
                   id="item-note"
                   className={`lm-textarea ${errors.note ? "lm-input--error" : ""}`}
@@ -371,6 +374,19 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
                   {...register("note")}
                 />
                 {errors.note ? <span className="lm-field__error">{errors.note.message}</span> : null}
+              </div>
+              {/* 指南 11：公开制作说明——公开展品页会展示，与上面私密备注分开 */}
+              <div className="lm-field">
+                <label className="lm-field__label" htmlFor="item-craft-note">制作说明（选填，公开展品页可见）</label>
+                <textarea
+                  id="item-craft-note"
+                  className={`lm-textarea ${errors.craftNote ? "lm-input--error" : ""}`}
+                  placeholder="分享给访客的制作过程与心得"
+                  maxLength={500}
+                  aria-invalid={Boolean(errors.craftNote)}
+                  {...register("craftNote")}
+                />
+                {errors.craftNote ? <span className="lm-field__error">{errors.craftNote.message}</span> : null}
               </div>
               {modPartsOn ? (
                 <div className="lm-field">

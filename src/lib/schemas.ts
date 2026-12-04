@@ -66,6 +66,8 @@ export const ownedModelSchema = z.object({
   price: numOpt,
   progress: numOpt,
   note: textOpt,
+  /** 公开制作说明（指南 11）：不隐藏、公开页展示；与私密 note/buildLog 分离 */
+  craftNote: textOpt,
   buildLog: json(z.array(z.string())).optional(),
 });
 

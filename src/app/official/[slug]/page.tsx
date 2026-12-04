@@ -1,17 +1,18 @@
 /**
- * 官方账号主页（路由 /official/[slug]）
- * 规范 §05.3：官方主页、品牌介绍、新品发布、作品展示与公开互动；
- * 身份经核验后再授予认证；无需创建交易系统。
+ * 官方账号主页（指南 07）——/official/[slug]
+ *
+ * 结构：机构头（封面/头像位/名称/身份/认证说明 + 真实计数）→ Claim 入口 →
+ * 内容 tab（全部动态 / 公告）。动态复用首页 PostItem；广告帖自动带标识。
+ *
+ * 数据诚实：机构没有头像字段就不伪造图片（用类型图形承托）；没有官网页、
+ * 关注者与活动类型数据就不渲染对应控件——宁可少，不做空壳入口。
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
-import SectionHeader from "@/components/ui/SectionHeader";
-import { IconFileText, IconMegaphone } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
 import OrgHeader from "@/features/official/OrgHeader";
+import OfficialFeed from "@/features/official/OfficialFeed";
 import ClaimButton from "@/features/official/ClaimButton";
-import PostItem from "@/features/feed/PostItem";
 import { getOrgBySlug, getPostsByAuthor } from "@/lib/api";
 
 interface Props {
@@ -35,47 +36,11 @@ export default async function OfficialPage({ params }: Props) {
     <>
       <TopBar title="官方主页" showBack />
       <div className="lm-page lm-col" style={{ gap: 20 }}>
-        <OrgHeader org={org} />
+        <OrgHeader org={org} postCount={posts.length} />
         <div className="lm-row" style={{ gap: 8, alignItems: "center" }}>
           <ClaimButton orgId={org.id} claimedBy={org.claimedBy} />
         </div>
-
-        {/* 新品发布 / 公告 */}
-        <section>
-          <SectionHeader title="新品与公告" />
-          {org.announcements?.length ? (
-            <div className="lm-panel">
-              {org.announcements.map((a, i) => (
-                <div key={i}>
-                  {i > 0 ? <div className="lm-panel__divider" /> : null}
-                  <div className="lm-row--between" style={{ padding: "12px" }}>
-                    <span className="lm-ellipsis-1" style={{ fontSize: 14 }}>
-                      <IconMegaphone size={15} style={{ verticalAlign: "-2.5px", marginRight: 6, color: "var(--lemo-text-secondary)" }} />
-                      {a.title}
-                    </span>
-                    <span className="lm-meta" style={{ flex: "none" }}>{a.date}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="暂无公告" />
-          )}
-        </section>
-
-        {/* 作品与内容展示（广告帖自动带标识） */}
-        <section>
-          <SectionHeader title="发布的内容" />
-          {posts.length ? (
-            <div className="lm-col" style={{ gap: 12 }}>
-              {posts.map((p) => (
-                <PostItem key={p.id} post={p} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState icon={<IconFileText size={40} strokeWidth={1.5} />} text="该账号还没有发布内容" />
-          )}
-        </section>
+        <OfficialFeed posts={posts} announcements={org.announcements ?? []} />
       </div>
     </>
   );
