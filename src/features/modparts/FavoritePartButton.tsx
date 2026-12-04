@@ -5,7 +5,7 @@
  *
  * 状态机：未登录 → 点它去登录（带回跳）；离线 → 提示不可用；远程登录 → 查一次
  * 服务端真实状态，点击乐观更新、失败回滚；查询失败时按钮变成「重试收藏状态」。
- * 只反映「我收藏了没有」，不做全站计数（收藏列表页另议）。
+ * 详情页数字由服务端计数与本次操作推算。
  */
 import { IconStar } from "@/components/ui/Icons";
 import { formatWan } from "@/lib/utils";
@@ -20,7 +20,7 @@ export default function FavoritePartButton({ partId, onRemove, iconOnly = false,
   return (
     <button
       type="button"
-      className={iconOnly ? "lm-v31-work-actions__icon lm-v31-part-favorite" : "lm-btn lm-btn--secondary lm-v31-part-favorite"}
+      className={iconOnly ? "lm-v31-work-actions__icon lm-favorite-toggle" : "lm-btn lm-btn--secondary lm-favorite-toggle"}
       aria-pressed={failed ? undefined : active}
       aria-label={failed ? "重试收藏状态" : active ? "取消收藏" : "收藏"}
       disabled={disabled}
@@ -32,8 +32,8 @@ export default function FavoritePartButton({ partId, onRemove, iconOnly = false,
         filled={active}
         aria-hidden
       />
-      {iconOnly ? null : (failed ? "重试收藏状态" : active ? "已收藏" : "收藏")}
-      {iconOnly ? <span className="lm-v31-work-actions__count">{failed ? "重试" : formatWan(count)}</span> : null}
+      {!iconOnly ? <span className="lm-favorite-toggle__label">{failed ? "重试收藏状态" : active ? "已收藏" : "收藏"}</span> : null}
+      {iconOnly ? <span className="lm-v31-work-actions__count lm-reaction-count">{failed ? "重试" : formatWan(count)}</span> : null}
     </button>
   );
 }

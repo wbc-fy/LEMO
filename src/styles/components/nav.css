@@ -447,16 +447,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 .lm-bottomnav__item > :first-child {
-  transition: scale var(--lemo-press-release), opacity var(--lemo-press-release);
+  transition: scale var(--lemo-press-release), color var(--lemo-press-release);
 }
 .lm-bottomnav__item:is(:active, [data-lm-pressed]) > :first-child {
-  opacity: .75;
-  transition-duration: 0s;
+  scale: var(--lemo-press-scale);
+  color: var(--lemo-primary);
+  transition-duration: 65ms;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .lm-bottomnav__item:is(:active, [data-lm-pressed]) > :first-child {
-    scale: .92;
-  }
+.lm-bottomnav__item:is(:active, [data-lm-pressed]) > .lm-bottomnav__publish {
+  color: var(--lemo-primary-soft);
 }
 /* 选中项：与其他导航项同色（黑灰语言），仅靠加粗区分 */
 .lm-bottomnav__item--active {

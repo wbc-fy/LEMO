@@ -168,6 +168,7 @@ export default function QuickReplyBar({
     <span className="lm-qreply__cluster">
       <button
         type="button"
+        className="lm-qreply__like"
         aria-pressed={liked}
         aria-label={liked ? "取消喜欢" : "喜欢"}
         onClick={() => {
@@ -175,23 +176,22 @@ export default function QuickReplyBar({
           if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
         }}
       >
-        <IconHeart size={22} filled={liked} /> {formatCount(likes)}
+        <IconHeart size={22} filled={liked} />
+        <span className="lm-reaction-count">{formatCount(likes)}</span>
       </button>
       <button
         type="button"
+        className="lm-favorite-toggle"
         aria-pressed={favorited}
         aria-label={favorited ? "取消收藏" : "收藏"}
         onClick={() => {
           const next = toggleFavorite(postId);
           setFavDelta((d) => d + (next ? 1 : -1));
-          toast.show(
-            next ? "已收藏，可在「我的收藏」中查看" : "已取消收藏",
-            next ? "success" : "info"
-          );
+          if (next) toast.show("已收藏，可在「我的收藏」中查看", "success");
         }}
       >
-        <IconStar size={22} filled={favorited} />
-        {favorites > 0 ? <span>{formatCount(favorites)}</span> : null}
+        <IconStar size={22} filled={favorited} aria-hidden />
+        <span className="lm-reaction-count">{favorites > 0 ? formatCount(favorites) : ""}</span>
       </button>
       <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
         <IconComment size={22} /> {formatCount(commentCount)}
