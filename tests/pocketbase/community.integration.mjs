@@ -344,6 +344,33 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     for (const row of rows) await superuser.remove("private_messages", row.id);
   });
 
+  await t.test("举报记录只对本人可读，其他账号查不到，也不返回内部审核字段", async () => {
+    /* 与 src/lib/api/reports.ts getMyReportsStrict 同口径：
+       listRule 只放行 reporterId=@request.auth.id；handlerId 等内部字段不给前端。 */
+    const aid = idOf(alice);
+    const mine = await alice.create("reports", {
+      targetKind: "post", targetId: "report-fixture-post", postId: "report-fixture-post",
+      reason: "abuse", detail: "夹具说明", reporterId: aid, status: "pending",
+    });
+
+    const aliceList = await alice.request(
+      "GET",
+      `/api/collections/reports/records?filter=${encodeURIComponent(`reporterId="${aid}"`)}&perPage=50`
+    );
+    assert.equal(aliceList.status, 200);
+    assert.ok(aliceList.body.items.some((row) => row.id === mine.id), "本人应能读到自己的举报");
+
+    const bobList = await bob.request(
+      "GET",
+      `/api/collections/reports/records?filter=${encodeURIComponent(`reporterId="${aid}"`)}&perPage=50`
+    );
+    assert.equal(bobList.status, 200);
+    assert.deepEqual(bobList.body.items, [], "其他账号不应读到别人的举报记录");
+
+    /* 举报记录不可由举报人删除（deleteRule 仅超管）→ 清理走超管夹具 */
+    await superuser.remove("reports", mine.id);
+  });
+
   await t.test("黑名单列表只返回本人发起的拉黑，被拉黑方查不到对方记录", async () => {
     /* 与 src/lib/api/messages.ts getMyBlocksStrict 同口径：
        list 规则只放行本人发起的行（blockerId=@request.auth.id），

@@ -1,0 +1,48 @@
+"use client";
+
+/**
+ * 举报详情面板（指南 34：点击可见记录详情；内容已删也可阅读结论）。
+ * 只展示可公开字段（对象/原因/时间/状态/我的说明/结论），不渲染 handlerId、
+ * 内部证据等审核字段；有公开现场时给「查看现场」跳转，没有则不造假入口。
+ */
+import Link from "next/link";
+import Button from "@/components/ui/Button";
+import Sheet from "@/components/ui/Sheet";
+import { reportDetailRows, reportTargetNoun } from "@/features/reports/reportsModel";
+import type { ReportRecord } from "@/lib/types";
+
+export default function ReportDetailSheet({
+  report,
+  onClose,
+}: {
+  /** null = 关闭 */
+  report: ReportRecord | null;
+  onClose: () => void;
+}) {
+  const open = report !== null;
+  const rows = report ? reportDetailRows(report) : [];
+  return (
+    <Sheet open={open} onClose={onClose} title={report ? `举报${reportTargetNoun(report.targetKind)}` : "举报详情"}>
+      <div className="lm-reports__detail">
+        <dl className="lm-reports__detail-list">
+          {rows.map((row) => (
+            <div key={row.label} className="lm-reports__detail-item">
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {report?.contextHref ? (
+          <Link href={report.contextHref} className="lm-btn lm-btn--primary lm-reports__detail-link">
+            查看举报现场
+          </Link>
+        ) : (
+          <p className="lm-meta">该内容已不可访问，举报记录与处理结论仍保留。</p>
+        )}
+        <Button block variant="soft" onClick={onClose}>
+          关闭
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

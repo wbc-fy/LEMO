@@ -112,6 +112,11 @@ export async function withReportContextLinks(reports: ReportRecord[]): Promise<R
  * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
  * 离线/未登录/查询失败 → 空列表（页面显示空态，不崩——getFollowUsers 同款容错）。
  */
+/**
+ * 我的举报记录（/me/reports）：-created 新在前。
+ * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
+ * 离线/未登录/查询失败 → 空列表（页面显示空态，不崩——getFollowUsers 同款容错）。
+ */
 export async function getMyReports(): Promise<ReportRecord[]> {
   const remote = await remoteBoot();
   if (!remote || !sessionUserId()) return mockReturn<ReportRecord[]>([]);
@@ -122,3 +127,16 @@ export async function getMyReports(): Promise<ReportRecord[]> {
     return []; // 会话过期 401 / 网络异常：空列表兜底
   }
 }
+
+/**
+ * 举报记录的可失败版本（指南 34：加载失败要能重试）。
+ * 与 getMyReports 的唯一区别是不吞异常——失败抛给页面渲染重试态；
+ * 离线/未登录仍返回空数组（那是"没数据"，不是"出错"）。
+ */
+export async function getMyReportsStrict(): Promise<ReportRecord[]> {
+  const remote = await remoteBoot();
+  if (!remote || !sessionUserId()) return [];
+  const rows = await listRows("reports", `reporterId=${q(currentOwnerId())}`, "-created");
+  return withReportContextLinks(parseRows(reportSchema, rows));
+}
+
