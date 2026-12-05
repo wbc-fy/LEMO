@@ -1,0 +1,259 @@
+/**
+ * 全局搜索（指南 02）专用样式：
+ * 顶栏搜索动作、五个等分 tab、分组标题、设计师行 + 代表作四图、历史词。
+ * 只含本页选择器；尺寸/颜色一律引用 tokens.css 变量。
+ */
+
+.lm-search-page {
+  /* 概念图分割线：1px、#E1E1E1（300dpi 渲染反算的等效纯色） */
+  --lm-search-divider: #e1e1e1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+.lm-search-page__submit {
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  background: none;
+  color: var(--lemo-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lm-search-page__form {
+  display: block;
+}
+
+/* 五个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
+.lm-search-page__tabs {
+  display: flex;
+  border-bottom: 1px solid var(--lemo-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lm-search-page__tabs::-webkit-scrollbar { display: none; }
+.lm-search-page__tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lm-search-page__tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+.lm-search-page__tab--active::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lemo-primary);
+}
+
+.lm-search-page__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-8);
+}
+.lm-search-page__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+/* 概念图的分割灰线：设计师行下缘一条发丝线（行与代表作图带之间） */
+.lm-search-page__section--designer .lm-search-page__designer {
+  padding-bottom: var(--lemo-space-3);
+  /* 概念图实测（300dpi 渲染反算）：线宽 1px、等效纯色 #E1E1E1——比 --lemo-border(#eee) 深一档，看着才不飘 */
+  border-bottom: 1px solid var(--lm-search-divider);
+}
+.lm-search-page__section--designer .lm-search-page__designer + .lm-search-page__designer {
+  border-top: 0;
+}
+.lm-search-page__section--designer .lm-search-page__strip {
+  margin-top: var(--lemo-space-2);
+}
+
+/* 改件作品：分区标题行下缘一条发丝线（概念图里标题行与网格之间的分割） */
+.lm-search-page__section--parts .lm-row--between {
+  padding-bottom: var(--lemo-space-2);
+  border-bottom: 1px solid var(--lm-search-divider);
+  margin-bottom: 0;
+}
+.lm-search-page__section-title {
+  margin: 0;
+  font-size: var(--lemo-fs-body);
+  font-weight: 700;
+}
+.lm-search-page__more {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* 改件作品分组的「筛选 ⌄」与内联品类面板（概念图） */
+.lm-search-page__partfilter {
+  position: relative;
+}
+.lm-search-page__partfilter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--lemo-text-secondary);
+  min-height: 32px;
+}
+.lm-search-page__partfilter-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  width: min(260px, 78vw);
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.lm-search-page__partfilter-chip {
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-search-page__partfilter-chip--active {
+  border-color: transparent;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+.lm-search-page__seeall {
+  align-self: flex-end;
+}
+
+/* 设计师行：头像在左 → 名称 + 详情概览 → 右侧关注（概念图 1:1） */
+.lm-search-page__designers {
+  display: flex;
+  flex-direction: column;
+}
+.lm-search-page__designer {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3) 0;
+}
+.lm-search-page__designer + .lm-search-page__designer {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-search-page__designer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-search-page__designer-name {
+  color: var(--lemo-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lm-search-page__designer-follow {
+  flex: none;
+}
+/* 关注胶囊：白底红描边（概念图），不给整行再加背景；热区用伪元素补到 44 */
+.lm-search-page__designer-follow .lm-btn {
+  position: relative;
+  min-width: 64px;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lm-search-page__designer-follow .lm-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lm-search-page__designer-follow .lm-btn--primary {
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  border: 1px solid var(--lemo-primary);
+}
+.lm-search-page__designer-follow .lm-btn--secondary {
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  border: 1px solid var(--lemo-border);
+}
+.lm-search-page__strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.lm-search-page__strip-item {
+  display: block;
+  border-radius: var(--lemo-radius-md);
+  overflow: hidden;
+}
+
+/* 搜索历史（无输入时） */
+.lm-search-page__history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+}
+.lm-search-page__history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lm-search-page__history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+.lm-search-page__history-chip {
+  min-height: 36px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.lm-search-page__clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}

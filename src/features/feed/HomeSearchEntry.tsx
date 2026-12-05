@@ -1,26 +1,25 @@
 "use client";
 
 /**
- * 首页顶栏搜索入口（2026-12-01 用户令：搜索从渠道条右上角移到顶栏原 ✉ 位置）。
+ * 首页顶栏搜索入口（移动端）。
  *
- * 为什么只派事件、不自己持输入框：关键词与搜索框状态都在 HomeTabs（三个面板共享
- * 同一份 keyword）。渠道条首屏是隐藏的（往下滑才拉出），所以点击这里要做两件事：
- * 把渠道条唤出 + 展开它的搜索输入框，都交给 HomeTabs 处理。
+ * 2026-12-05 指南 02：顶栏搜索统一进独立搜索页 `/search`——此前是唤出首页渠道条里的
+ * 就地过滤输入框，导致「搜索」在首页与模块里各有一套行为。现在只做跳转，
+ * 关键词、历史、分组结果都归搜索页管。
  *
  * 仅移动端渲染（桌面走顶栏居中搜索框，由 CSS `.lm-only-mobile` 隐藏）。
  */
+import { useRouter } from "next/navigation";
 import { IconSearch } from "@/components/ui/Icons";
-import { HOME_SEARCH_EVENT } from "@/lib/config";
 
 export default function HomeSearchEntry() {
+  const router = useRouter();
   return (
     <button
       type="button"
       className="lm-icon-btn lm-only-mobile"
       aria-label="搜索"
-      onClick={() => {
-        window.dispatchEvent(new Event(HOME_SEARCH_EVENT));
-      }}
+      onClick={() => router.push("/search")}
       style={{ display: "inline-flex", alignItems: "center" }}
     >
       <IconSearch size={20} />

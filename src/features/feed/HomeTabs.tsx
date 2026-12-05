@@ -28,7 +28,7 @@ import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
 import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
-import { HOME_SEARCH_EVENT, featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
+import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Organization, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -256,19 +256,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     if (firstInput) scrollNextFrame(activeTab);
   };
 
-  /* 顶栏搜索图标 → 唤出当前频道的搜索框。 */
-  useEffect(() => {
-    const onSearchRequest = () => {
-      setBarShown(true);
-      updateFilter(activeTab, { searchOpen: true });
-    };
-    window.addEventListener(HOME_SEARCH_EVENT, onSearchRequest);
-    return () => window.removeEventListener(HOME_SEARCH_EVENT, onSearchRequest);
-  }, [activeTab]);
-
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
-    /* 桌面顶导航搜索提交跳 /?q=：进入首页时同步为过滤关键词 */
+    /* 旧链接 /?q= 兼容：进入首页时同步为过滤关键词（新入口已统一跳 /search） */
     const q = new URLSearchParams(window.location.search).get("q");
     if (q) updateFilter(homeTabs[0].key, { keyword: q, searchOpen: true });
     /* 本机副本对账：管理员删帖是服务器硬删，碰不到作者浏览器里的副本，而副本被

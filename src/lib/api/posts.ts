@@ -5,6 +5,9 @@ export {
   getPostsPaged,
   filterByKeyword,
   sortPosts,
+  buildSearchPostFilter,
+  matchSearchPost,
+  searchPostsPaged,
   getPlazaFeed,
   getPlazaAds,
   getPlazaFeedPaged,
@@ -19,6 +22,7 @@ export type {
   ManagedPost,
   PostsPage,
   PlazaPage,
+  SearchPostsPage,
 } from "./posts/queries";
 export {
   subscribeComments,

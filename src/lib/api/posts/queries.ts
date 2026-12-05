@@ -193,6 +193,78 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
   );
 }
 
+/* ---------- 指南 02 全局搜索（/search） ---------- */
+
+/**
+ * 笔记搜索的文本口径（指南 02：匹配名称、作者、帖子文本；标签按 JSON 元素匹配）��
+ * 与首页频道关键词（title/authorName）区分：搜索页要多命中摘要与标签，
+ * 但不动 postFeedFilters，避免改变首页既有筛选语义（有单测锁着）。
+ */
+export function buildSearchPostFilter(keyword: string): string {
+  const kw = keyword.trim();
+  if (!kw) return "";
+  const like = q(kw);
+  const likes = ["title", "excerpt", "authorName"].map((field) => `${field}~${like}`);
+  likes.push(`tags~${q(`"${kw}"`)}`);
+  return `(${likes.join(" || ")})`;
+}
+
+/** 客户端等价匹配（离线/演示回落，单测覆盖）：标题 / 摘要 / 作者名 / 标签。 */
+export function matchSearchPost(post: Post, keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return false;
+  return (
+    (post.title ?? "").toLowerCase().includes(kw) ||
+    (post.excerpt ?? "").toLowerCase().includes(kw) ||
+    (post.authorName ?? "").toLowerCase().includes(kw) ||
+    (post.tags ?? []).some((tag) => tag.toLowerCase().includes(kw))
+  );
+}
+
+export interface SearchPostsPage {
+  posts: Post[];
+  totalItems: number;
+  page: number;
+  totalPages: number;
+}
+
+/**
+ * 全局搜索的笔记结果（服务端分页）：只出已发布帖子，排序按发布时间。
+ * 离线/本地演示回落 `getPosts()`（含本机副本与 mock）再客户端分页。
+ */
+export async function searchPostsPaged({
+  keyword,
+  page = 1,
+  perPage = 10,
+}: {
+  keyword: string;
+  page?: number;
+  perPage?: number;
+}): Promise<SearchPostsPage> {
+  const kw = keyword.trim();
+  if (!kw) return { posts: [], totalItems: 0, page, totalPages: 0 };
+  const remote = await remoteBoot();
+  if (!remote || demoLocal()) {
+    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw));
+    return {
+      posts: all.slice((page - 1) * perPage, page * perPage),
+      totalItems: all.length,
+      page,
+      totalPages: Math.max(1, Math.ceil(all.length / perPage)),
+    };
+  }
+  const res = await pb()
+    .collection("posts")
+    .getList<Row>(page, perPage, {
+      filter: `${PUBLISHED} && isAd!=true && ${buildSearchPostFilter(kw)}`,
+      sort: "-time",
+      requestKey: rk(),
+    });
+  const posts = await overlayAuthors(parsePostRows(res.items));
+  return { posts, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages };
+}
+
+
 /**
  * 客户端排序（回落路径 + ForumFeedLoader 合并本机帖后的重排用）。
  * lastReply/newest 按时间字符串降序（旧 HomeTabs 同款）；hot 按回复数→点赞数降序
