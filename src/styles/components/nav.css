@@ -464,7 +464,8 @@
 }
 /* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再加粗；
    类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
-/* 中央发布按钮：红色圆角矩形 + 白色加号（小红书标志性元素） */
+/* 中央发布按钮：红色圆角矩形 + 白色加号（小红书标志性元素）。
+   2026-12-05 用户令：去掉向外发散的红色光晕，只留轻微中性投影托底 */
 .lm-bottomnav__publish {
   display: flex;
   align-items: center;
@@ -474,7 +475,7 @@
   border-radius: 10px;
   background: var(--lemo-primary);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(255, 36, 66, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
 
 /* 移动端吸顶/吸底改不透明白底：backdrop-filter 叠在无限滚动上，
