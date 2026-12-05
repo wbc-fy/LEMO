@@ -142,6 +142,8 @@ export interface AppMockOptions {
   byId?: (collection: string, id: string) => MockRecord | null | undefined;
   /** save 对命中行抛错（counters 去重行 UNIQUE 冲突模拟） */
   saveShouldThrow?: (rec: MockRecord) => boolean;
+  /** db().execute() 的 rowsAffected（默认 1；幂等 INSERT ... ON CONFLICT DO NOTHING 用它判断是否首次） */
+  rowsAffected?: (sql: string, params: Record<string, unknown>) => number;
 }
 
 export interface AppMock {
@@ -169,7 +171,9 @@ export interface AppMock {
   runInTransaction(cb: (tx: AppMock) => void): void;
   db(): {
     newQuery(sql: string): {
-      bind(params: Record<string, unknown>): { execute(): void };
+      bind(params: Record<string, unknown>): {
+        execute(): { rowsAffected(): number; lastInsertId(): number };
+      };
     };
   };
 }
@@ -221,6 +225,8 @@ export function makeApp(opts: AppMockOptions = {}): AppMock {
         bind: (params: Record<string, unknown>) => ({
           execute: () => {
             queries.push({ sql, params });
+            const rows = opts.rowsAffected ? opts.rowsAffected(sql, params) : 1;
+            return { rowsAffected: () => rows, lastInsertId: () => 0 };
           },
         }),
       }),

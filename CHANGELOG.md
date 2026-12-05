@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
+
+**审查结论（改动前）**：`agent_usage_daily` 只有按日聚合，没有"这次请求是否已经扣过/记过"的锚点；`consume` 只按 `e.auth` 自增，`tokens` 两条 `UPDATE` 不在事务里且日期用"结算时刻"（跨零点会写到第二天的空行），`reportUsage` 还是 fire-and-forget —— 客户端重试、双击、SSE 重连都会重复扣额度/重复记 token，中途失败还可能个人行与全局行不一致。
+
+- **请求级幂等锚点**：新增迁移 `1798100000_agent_usage_requests`（`UNIQUE(ownerId, requestId)`，规则全 null 的服务端账本）。
+- **consume 只扣一次**：事务内 `INSERT ... ON CONFLICT DO NOTHING`，`rowsAffected=0` 即重复请求，原样返回首次 `remaining`（不再自增个人/全局）。
+- **tokens 只结算一次**：先条件更新 `state: reserved→settled`，并发/重复结算只有一个赢家；赢家在同一事务里把 token/错误/中断/首字用时 UPSERT 进个人 + 全局日账本。
+- **事务一致性**：结算的请求行状态与两行日账本在同一 `runInTransaction` 内；日账本用 UPSERT 兜底缺失行，日期取**请求行自己的 `date`**（跨零点不再写错行）。
+- **结算策略**：额度在请求开始扣（每问一次算一次）；结算按实际用量，失败/中断/超时同样落状态与已产生 token；`chat` 路由改为 `await reportUsage(...)` 并记录未成功（请求行保持 `reserved`，便于后续对账）；未知 requestId 结算直接 400。
+- **测试**：`tests/hooks/agent-usage.test.ts` 17 例（幂等 consume、重复结算、跨零点日期、未知请求、失败/中断计数、凭证边界）；`community.integration.mjs` 真 PB 用例：**8 路并发同 requestId 只扣一次**、2 路并发结算只记一次、重复 consume 返回 duplicate、删掉请求行后结算 400 且不动日账本。
+
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 
 - **`BlockButton` 四态分离 + 关系态归属**：认证初始化（禁用）/ 游客（可点→跳登录）/ 离线（可点→info）/ 已登录（关系查询中禁用）。关系态存成 `{owner,target,value}`，**渲染时**校验 owner+target 归属，换号或换目标后旧结果自动失效，不依赖 effect 时序；状态查询与写操作分闸，写操作优先。

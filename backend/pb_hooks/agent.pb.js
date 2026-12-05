@@ -28,6 +28,16 @@
  *   ⚠️ 请求头读法（真实 PB 实测 2026-12-05）：`e.requestInfo().headers` 的键被规范化成
  *   **小写下划线**（`x_lemo_internal_key`），不是原始 `X-Lemo-Internal-Key`；
  *   优先走 `e.request.header.get("X-Lemo-Internal-Key")`，再兜下划线/连字符两种拼写。
+ *
+ * V3.1.3 请求级幂等（2026-12-06 P2 AI 额度批）：所有动作都带 requestId（8–64），
+ *   `agent_usage_requests` UNIQUE(ownerId, requestId) 作幂等锚点：
+ *   - consume：INSERT ... ON CONFLICT DO NOTHING；rowsAffected=0 即重复请求，
+ *     原样返回首次扣减后的 remaining，不再自增个人/全局计数；
+ *   - tokens：先条件更新 state reserved→settled（并发/重复结算只有一个能赢），
+ *     赢家再在同一事务里把 token/错误/中断/首字用时 UPSERT 进个人 + 全局日账本；
+ *     日账本日期取请求行的 date，跨零点结算不会写到第二天的空行；
+ *   - 结算失败语义：额度在请求开始时已扣（每问一次算一次），token 结算按实际用量；
+ *     失败/中断/超时同样落状态与已产生的 token（chat 路由 finally 里结算）。
  * 改本文件必须重启 serve 才生效（铁律①）。
  */
 routerAdd("POST", "/api/lemo/agent/usage", (e) => {
@@ -86,9 +96,35 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
       } catch (err) { /* 无覆盖行 = 用默认 perCap */ }
     }
 
+    /* V3.1.3 请求级幂等：所有动作都要求客户端携带 requestId（chat 路由的 bodySchema 已保证 8–64） */
+    const requestId = String(body.requestId || "").trim();
+    if (requestId.length < 8 || requestId.length > 64) {
+      return e.json(400, { ok: false, error: "缺少请求标识" });
+    }
+
     if (action === "consume") {
       let remaining = 0;
+      let duplicate = false;
       e.app.runInTransaction((tx) => {
+        /* 幂等锚点：同 (ownerId, requestId) 只有第一次插入成功才扣额度；
+           重试/双击/断线重连原样返回首次结论（remaining），不再自增。 */
+        const inserted = tx.db().newQuery(
+          "INSERT INTO agent_usage_requests (id, requestId, ownerId, date, state, remaining, created, updated) " +
+          "VALUES ({:id}, {:r}, {:u}, {:d}, 'reserved', 0, {:now}, {:now}) " +
+          "ON CONFLICT(ownerId, requestId) DO NOTHING"
+        ).bind({ id: $security.randomString(15), r: requestId, u: uid, d: day, now: now }).execute();
+
+        if (inserted.rowsAffected() === 0) {
+          const existing = tx.findFirstRecordByFilter(
+            "agent_usage_requests",
+            "ownerId = {:u} && requestId = {:r}",
+            { u: uid, r: requestId }
+          );
+          duplicate = true;
+          remaining = existing.getInt("remaining");
+          return;
+        }
+
         /* 同一张表的哨兵行承担全局计数：原子自增后回读，不再扫全表求和。 */
         const bump = (owner) => {
           tx.db().newQuery(
@@ -107,8 +143,13 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const total = bump(GLOBAL_OWNER);
         if (!isAdmin && total > globalCap) throw new BadRequestError("今日全站额度已用完，明天再来");
         remaining = unlimited ? -1 : limit - count;
+        /* 把首次结论写回幂等行，供重复请求原样返回 */
+        tx.db().newQuery(
+          "UPDATE agent_usage_requests SET remaining = {:rem}, updated = {:now} " +
+          "WHERE ownerId = {:u} AND requestId = {:r}"
+        ).bind({ rem: remaining, now: now, u: uid, r: requestId }).execute();
       });
-      return e.json(200, { ok: true, remaining: remaining });
+      return e.json(200, { ok: true, remaining: remaining, duplicate: duplicate });
     }
 
     if (action === "tokens") {
@@ -118,19 +159,58 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
       const isError = status === "error" ? 1 : 0;
       const isAborted = status === "aborted" ? 1 : 0;
       const firstTokenMs = Math.max(0, parseInt(body.firstTokenMs, 10) || 0);
-      for (let i = 0; i < 2; i++) {
-        const owner = i === 0 ? uid : GLOBAL_OWNER;
-        e.app.db().newQuery(
-          "UPDATE agent_usage_daily SET " +
-          "tokenUsage = COALESCE(tokenUsage, 0) + {:n}, " +
-          "errorCount = COALESCE(errorCount, 0) + {:err}, " +
-          "abortedCount = COALESCE(abortedCount, 0) + {:abort}, " +
-          "firstTokenMsSum = COALESCE(firstTokenMsSum, 0) + {:ftm}, " +
-          "updated = {:now} " +
-          "WHERE ownerId = {:u} AND date = {:d}"
-        ).bind({ n: n, err: isError, abort: isAborted, ftm: firstTokenMs, u: owner, d: day, now: now }).execute();
-      }
-      return e.json(200, { ok: true });
+      let duplicate = false;
+      e.app.runInTransaction((tx) => {
+        let reqRow = null;
+        try {
+          reqRow = tx.findFirstRecordByFilter(
+            "agent_usage_requests",
+            "ownerId = {:u} && requestId = {:r}",
+            { u: uid, r: requestId }
+          );
+        } catch (err) { reqRow = null; }
+        if (!reqRow) throw new BadRequestError("未知的请求标识");
+
+        /* 日账本日期取请求行自己的 date：跨零点结算不会写到"第二天"的空行上。
+           条件更新 state='reserved' 是第二个幂等闸：并发/重复结算只有一个能赢。 */
+        const settled = tx.db().newQuery(
+          "UPDATE agent_usage_requests SET state = 'settled', inputTokens = {:in}, outputTokens = {:out}, " +
+          "settleStatus = {:st}, updated = {:now} " +
+          "WHERE id = {:id} AND state = 'reserved'"
+        ).bind({
+          in: Math.max(0, parseInt(body.input, 10) || 0),
+          out: Math.max(0, parseInt(body.output, 10) || 0),
+          st: status,
+          now: now,
+          id: String(reqRow.id),
+        }).execute();
+        if (settled.rowsAffected() === 0) {
+          duplicate = true;
+          return;
+        }
+
+        const reqDay = reqRow.getString("date") || day;
+        for (let i = 0; i < 2; i++) {
+          const owner = i === 0 ? uid : GLOBAL_OWNER;
+          /* UPSERT 而不是 UPDATE：个人行一定由 consume 建过；全局行/跨日场景下兜底创建，
+             整个动作在同一个事务里，个人与全局账本要么一起生效要么一起回滚。 */
+          tx.db().newQuery(
+            "INSERT INTO agent_usage_daily " +
+            "(id, ownerId, date, requestCount, tokenUsage, errorCount, abortedCount, firstTokenMsSum, created, updated) " +
+            "VALUES ({:id}, {:u}, {:d}, 0, {:n}, {:err}, {:abort}, {:ftm}, {:now}, {:now}) " +
+            "ON CONFLICT(ownerId, date) DO UPDATE SET " +
+            "tokenUsage = COALESCE(tokenUsage, 0) + {:n}, " +
+            "errorCount = COALESCE(errorCount, 0) + {:err}, " +
+            "abortedCount = COALESCE(abortedCount, 0) + {:abort}, " +
+            "firstTokenMsSum = COALESCE(firstTokenMsSum, 0) + {:ftm}, " +
+            "updated = {:now}"
+          ).bind({
+            id: $security.randomString(15), u: owner, d: reqDay, n: n,
+            err: isError, abort: isAborted, ftm: firstTokenMs, now: now,
+          }).execute();
+        }
+      });
+      return e.json(200, { ok: true, duplicate: duplicate });
     }
 
     return e.json(400, { ok: false, error: "未知 action" });

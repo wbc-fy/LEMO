@@ -281,7 +281,9 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
 
   await t.test("小乐额度账本同时记个人行与全局哨兵行", async () => {
     const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    const consumed = await alice.request("POST", "/api/lemo/agent/usage", { action: "consume" });
+    const consumed = await alice.request("POST", "/api/lemo/agent/usage", {
+      action: "consume", requestId: "integ-consume-0001",
+    });
     assert.equal(consumed.status, 200);
     assert.equal(consumed.body.remaining, 19, "默认每人 20 次，首次应剩 19");
 
@@ -291,10 +293,16 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     assert.equal(mine.requestCount, 1);
     assert.equal(globalRow.requestCount, 1, "全局额度不再扫全表求和，靠哨兵行自增");
 
-    const sent = await alice.request("POST", "/api/lemo/agent/usage", { action: "tokens", input: 30, output: 12 });
+    const sent = await alice.request("POST", "/api/lemo/agent/usage", {
+      action: "tokens", requestId: "integ-consume-0001", input: 30, output: 12,
+    });
     assert.equal(sent.status, 200);
     await alice.request("POST", "/api/lemo/agent/usage", {
-      action: "tokens", input: 50, output: 0, status: "error", firstTokenMs: 1500,
+      action: "consume", requestId: "integ-consume-0002",
+    });
+    await alice.request("POST", "/api/lemo/agent/usage", {
+      action: "tokens", requestId: "integ-consume-0002",
+      input: 50, output: 0, status: "error", firstTokenMs: 1500,
     });
     const after = await superuser.list("agent_usage_daily", `date = "${today}"`);
     assert.equal(after.find((row) => row.ownerId === idOf(alice)).tokenUsage, 92);
@@ -306,6 +314,62 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     }
 
     for (const row of after) await superuser.remove("agent_usage_daily", row.id);
+    for (const row of await superuser.list("agent_usage_requests", "")) {
+      await superuser.remove("agent_usage_requests", row.id);
+    }
+  });
+
+  await t.test("小乐额度：并发 consume 与重复结算只记一次（请求级幂等）", async () => {
+    const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const rid = "integ-conc-" + randomBytes(6).toString("hex");
+    const bobId = idOf(bob);
+
+    /* 并发 8 次同 requestId：只能有一次真正扣减 */
+    const consumed = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        bob.request("POST", "/api/lemo/agent/usage", { action: "consume", requestId: rid })),
+    );
+    assert.equal(consumed.filter((r) => r.status === 200).length, 8, JSON.stringify(consumed.map((r) => r.status)));
+    assert.equal(consumed.filter((r) => r.body.duplicate === true).length, 7, "只有一个赢家，其余返回 duplicate");
+
+    const dailyAfterConsume = await superuser.list("agent_usage_daily", `date = "${today}"`);
+    assert.equal(dailyAfterConsume.find((row) => row.ownerId === bobId).requestCount, 1);
+    assert.equal(dailyAfterConsume.find((row) => row.ownerId === "_global").requestCount, 1);
+    const reqRows = await superuser.list("agent_usage_requests", `requestId = "${rid}"`);
+    assert.equal(reqRows.length, 1, "UNIQUE(ownerId,requestId) 只留一行");
+
+    /* 并发 2 次同 requestId 结算：token 只加一次 */
+    const settled = await Promise.all([
+      bob.request("POST", "/api/lemo/agent/usage", { action: "tokens", requestId: rid, input: 10, output: 5 }),
+      bob.request("POST", "/api/lemo/agent/usage", { action: "tokens", requestId: rid, input: 10, output: 5 }),
+    ]);
+    assert.equal(settled.filter((r) => r.status === 200).length, 2, JSON.stringify(settled.map((r) => r.body)));
+    assert.equal(settled.filter((r) => r.body.duplicate === true).length, 1, "结算同样只有一个赢家");
+
+    const dailyAfterSettle = await superuser.list("agent_usage_daily", `date = "${today}"`);
+    assert.equal(dailyAfterSettle.find((row) => row.ownerId === bobId).tokenUsage, 15, "token 不得重复记账");
+    assert.equal(dailyAfterSettle.find((row) => row.ownerId === "_global").tokenUsage, 15);
+
+    /* 幂等行已 settled；再次 consume 原样返回首次结论 */
+    const replay = await bob.request("POST", "/api/lemo/agent/usage", { action: "consume", requestId: rid });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.duplicate, true);
+    assert.equal(replay.body.remaining, 19);
+
+    /* 故障注入：请求行被删后再结算 → 400，不写日账本 */
+    const before = dailyAfterSettle.find((row) => row.ownerId === bobId).tokenUsage;
+    await superuser.remove("agent_usage_requests", reqRows[0].id);
+    const orphan = await bob.request("POST", "/api/lemo/agent/usage", {
+      action: "tokens", requestId: rid, input: 99, output: 99,
+    });
+    rejected(orphan, 400);
+    const dailyFinal = await superuser.list("agent_usage_daily", `date = "${today}"`);
+    assert.equal(dailyFinal.find((row) => row.ownerId === bobId).tokenUsage, before, "孤立结算不得改日账本");
+
+    for (const row of dailyFinal) await superuser.remove("agent_usage_daily", row.id);
+    for (const row of await superuser.list("agent_usage_requests", "")) {
+      await superuser.remove("agent_usage_requests", row.id);
+    }
   });
 
   await t.test("私信列表只聚合当事人可见的消息，未读与顶栏口径一致", async () => {
@@ -900,7 +964,8 @@ test("AI 额度路由在真实 PB 上受内部凭证保护（V3.1.1）", { timeo
   await superuser.create("users", { handle, name: handle, password, passwordConfirm: password });
   const user = await guest.signIn("users", handle, password);
 
-  const call = async (headers, body = { action: "consume" }) => {
+  const rid = "integ-secret-0001";
+  const call = async (headers, body = { action: "consume", requestId: rid }) => {
     const response = await fetch(baseUrl + "/api/lemo/agent/usage", {
       method: "POST",
       headers: { Authorization: user.token, "Content-Type": "application/json", ...headers },
@@ -917,7 +982,7 @@ test("AI 额度路由在真实 PB 上受内部凭证保护（V3.1.1）", { timeo
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.equal(ok.body.remaining, 19);
 
-  const tokens = await call({ "X-Lemo-Internal-Key": secret }, { action: "tokens", input: 5, output: 5 });
+  const tokens = await call({ "X-Lemo-Internal-Key": secret }, { action: "tokens", requestId: rid, input: 5, output: 5 });
   assert.equal(tokens.status, 200, JSON.stringify(tokens.body));
 
   const rows = await superuser.list("agent_usage_daily", `ownerId = "${user.user.id}"`);

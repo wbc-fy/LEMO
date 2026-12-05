@@ -140,7 +140,8 @@ export async function POST(req: Request) {
       }
     }
 
-    const quota = await consumeQuota(token);
+    /* 幂等键 = 客户端 requestId：重试/双击只扣一次额度（PB 侧 UNIQUE(ownerId,requestId)） */
+    const quota = await consumeQuota(token, requestId);
     if (quota.kind === "unreachable") {
       return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
     }
@@ -288,8 +289,14 @@ export async function POST(req: Request) {
             /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
           }
           /* 记账放在 done 分支之外：失败与中断同样消耗了 token、也要进错误率与首字统计。
-             观测失败不影响对话（reportUsage 内部吞错、不 await）。 */
-          reportUsage(token, { input, output, status, firstTokenMs });
+             await 保证"结算先于流关闭"；结算自身幂等（同 requestId 只记一次），
+             失败只记日志，不影响已发给用户的回答。 */
+          try {
+            const settled = await reportUsage(token, requestId, { input, output, status, firstTokenMs });
+            if (!settled) console.log("[agent] usage 结算未成功（请求行保持 reserved）: " + requestId);
+          } catch (err) {
+            console.log("[agent] usage 结算异常: " + String(err));
+          }
           if (status === "done") {
             /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */
             if (supersededId && messageId) {
