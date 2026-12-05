@@ -34,7 +34,8 @@ export function HeaderSearch() {
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        router.push(`/?q=${encodeURIComponent(value.trim())}`);
+        const q = value.trim();
+        router.push(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
       }}
     >
       <input
