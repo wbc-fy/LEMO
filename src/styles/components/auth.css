@@ -1,0 +1,185 @@
+/**
+ * 账号域（指南 31 登录注册 / 指南 32 邮箱验证）专用样式。
+ * 版式对齐概念图：居中品牌块、等分 tab（红下划线）、单列字段、整宽主按钮、
+ * 底部说明；验证页居中状态图标 + 单主按钮。
+ */
+
+.lm-auth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+  max-width: 420px;
+  margin-inline: auto;
+  padding-top: var(--lemo-space-6);
+}
+
+/* 品牌块：概念图是居中的「LEMO 乐模」+ 一句话 */
+.lm-auth__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.lm-auth__logo {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--lemo-primary);
+}
+.lm-auth__logo span {
+  color: var(--lemo-text);
+  font-size: 24px;
+  font-weight: 700;
+}
+.lm-auth__tagline {
+  margin: 0;
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text-secondary);
+}
+
+/* 登录/注册两个 tab 等分，选中红下划线（与 02/03 同一套语言） */
+.lm-auth__tabs {
+  display: flex;
+  border-bottom: 1px solid #e1e1e1;
+}
+.lm-auth__tab {
+  position: relative;
+  flex: 1 1 0;
+  min-height: var(--lemo-touch-min);
+  border: 0;
+  background: none;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-auth__tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+.lm-auth__tab--active::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lemo-primary);
+}
+
+.lm-auth__panel {
+  display: flex;
+  flex-direction: column;
+}
+.lm-auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-auth__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+}
+/* 密码行：显隐按钮叠在输入框右侧内部（热区 ≥44px） */
+.lm-auth__control {
+  position: relative;
+}
+.lm-auth__control .lm-input {
+  width: 100%;
+}
+.lm-auth__control--secret .lm-input {
+  padding-right: 64px;
+}
+.lm-auth__reveal {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block: 0;
+  min-width: 56px;
+  border: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+
+.lm-auth__forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(-1 * var(--lemo-space-2));
+}
+.lm-auth__switch {
+  margin: 0;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-auth__link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lemo-primary);
+  font: inherit;
+  cursor: pointer;
+  min-height: 24px;
+}
+.lm-auth__note {
+  margin: 0;
+  text-align: center;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+  line-height: 1.7;
+}
+
+/* ---------- 邮箱验证页 ---------- */
+.lm-verify-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100dvh - 56px);
+  padding-block: var(--lemo-space-8);
+}
+.lm-verify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  text-align: center;
+  max-width: 420px;
+  margin-inline: auto;
+}
+.lm-verify__icon {
+  display: inline-flex;
+  margin-bottom: var(--lemo-space-2);
+}
+.lm-verify__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.lm-verify__desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--lemo-text-secondary);
+}
+.lm-verify__primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+  margin-top: var(--lemo-space-2);
+}
+.lm-verify__secondary {
+  margin-top: var(--lemo-space-1);
+  color: var(--lemo-text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}

@@ -1,101 +1,122 @@
 "use client";
 
 /**
- * 邮箱验证确认页（路由 /verify?token=…，批次6①）
- * 验证邮件中的「验证邮箱地址」链接指向本页（模板由迁移 1792528007 定制，
- * {APP_URL} 发信时解析自 settings.meta.appURL——setup.mjs 按 env APP_URL 注入）。
+ * 邮箱验证（指南 32，路由 /verify?token=…）
  *
- * 流程：读 token → pb confirmVerification → 三态渲染：
- *   checking（确认中，沙漏）/ ok（成功圆勾，引导登录；若服务端顺带签发了会话则直接进 /me）
- *   / fail（链接无效或已过期 → 引导登录页重发验证邮件）。
- * token 一次性有效（PB 语义），重复打开已用过的链接落 fail 态属预期。
- * useSearchParams 必须包在 Suspense 边界内（Next 15 客户端页静态渲染约束，publish 页先例）。
+ * 版式：简洁顶栏 → 居中状态图标 + 标题 + 说明 → 单个主 CTA + 辅助返回。
+ * 四态分开（指南要求「确认、成功、过期和网络异常应分开」）：
+ * - checking：确认中不显示成功
+ * - ok：验证成功 → 返回个人中心 / 返回首页
+ * - expired / invalid：链接一次性、可能已使用或被截断；提供重发入口
+ * - network：失败可重试，不冒充已过期
+ *
+ * 安全：页面**不渲染 token**（只把 token 交给 SDK 一次），避免出现在地址栏截图/分享里。
+ * 状态判定与文案在 authFlow.ts（纯函数，带单测）。
  */
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { IconCheckCircle, IconHourglass, IconWarn } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
+import { resolveVerifyOutcome, verifyCopy, verifyStateFor, type VerifyState } from "@/features/auth/authFlow";
 import { pb } from "@/lib/pocketbase";
 
-type VerifyState = "checking" | "ok" | "fail";
-
 function VerifyBody() {
-  const router = useRouter();
   const params = useSearchParams();
   const token = params.get("token") ?? "";
-  const [state, setState] = useState<VerifyState>("checking");
-  /* confirmVerification 成功且服务端签发了会话 → authStore 已有登录态，可直接进 /me */
-  const [autoLoggedIn, setAutoLoggedIn] = useState(false);
+  const [state, setState] = useState<VerifyState>(() => verifyStateFor(Boolean(token)));
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMsg, setResendMsg] = useState("");
+  const [resendFailed, setResendFailed] = useState(false);
 
-  useEffect(() => {
+  const confirm = useCallback(() => {
     if (!token) {
-      setState("fail");
+      setState("invalid");
       return;
     }
+    setState("checking");
     let alive = true;
     pb()
       .collection("users")
       .confirmVerification(token)
       .then(() => {
-        if (!alive) return;
-        setAutoLoggedIn(pb().authStore.isValid);
-        setState("ok");
+        if (alive) setState("ok");
       })
-      .catch(() => {
-        if (alive) setState("fail");
+      .catch((err) => {
+        if (alive) setState(resolveVerifyOutcome(err));
       });
     return () => {
       alive = false;
     };
   }, [token]);
 
-  if (state === "checking") {
-    return (
-      <div className="lm-col" style={{ gap: 12, textAlign: "center" }}>
-        <IconHourglass size={36} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
-        <p className="lm-meta">正在确认你的邮箱…</p>
-      </div>
-    );
-  }
+  useEffect(() => confirm(), [confirm]);
 
-  if (state === "ok") {
-    return (
-      <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
-        <IconCheckCircle size={40} strokeWidth={1.6} style={{ color: "var(--lemo-success)" }} />
-        <h1 style={{ fontSize: 18, fontWeight: 700 }}>邮箱验证成功</h1>
-        <p className="lm-meta" style={{ lineHeight: 1.8 }}>
-          {autoLoggedIn
-            ? "已自动登录，直接进入乐模吧。"
-            : "现在可以用注册时的邮箱和密码登录了。"}
-        </p>
-        {autoLoggedIn ? (
-          <Button block onClick={() => router.push("/me")}>
-            进入「我的」
-          </Button>
-        ) : (
-          <Link href="/login">
-            <Button block>去登录</Button>
-          </Link>
-        )}
-      </div>
+  /* 重发验证邮件：需要邮箱；后端没配 SMTP 时如实说明（不假装已发送） */
+  const resend = async () => {
+    const email = window.prompt("请输入注册时填写的邮箱，用于重新发送验证邮件");
+    if (!email?.trim()) return;
+    setResendBusy(true);
+    setResendFailed(false);
+    setResendMsg("");
+    try {
+      await pb().collection("users").requestVerification(email.trim());
+      setResendMsg("如果该邮箱已注册，新的验证邮件会在几分钟内送达。");
+    } catch {
+      setResendFailed(true);
+      setResendMsg("当前环境未开通邮件发送，请联系管理员。");
+    } finally {
+      setResendBusy(false);
+    }
+  };
+
+  const copy = verifyCopy(state);
+  const icon =
+    state === "ok" ? (
+      <IconCheckCircle size={44} strokeWidth={1.6} style={{ color: "var(--lemo-success)" }} />
+    ) : state === "checking" ? (
+      <IconHourglass size={44} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
+    ) : (
+      <IconWarn size={44} strokeWidth={1.6} style={{ color: "var(--lemo-warning)" }} />
     );
-  }
 
   return (
-    <div className="lm-col" style={{ gap: 14, textAlign: "center" }}>
-      <IconWarn size={40} strokeWidth={1.6} style={{ color: "var(--lemo-warning)" }} />
-      <h1 style={{ fontSize: 18, fontWeight: 700 }}>链接无效或已过期</h1>
-      <p className="lm-meta" style={{ lineHeight: 1.8 }}>
-        验证链接是一次性的，可能已被使用或超过有效期。
-        <br />
-        可以到登录页点击「邮箱未验证？重发验证邮件」重新获取。
-      </p>
-      <Link href="/login">
-        <Button block>去登录页</Button>
+    <section className="lm-verify">
+      <span className="lm-verify__icon" aria-hidden>
+        {icon}
+      </span>
+      <h1 className="lm-verify__title">{copy.title}</h1>
+      <p className="lm-verify__desc">{copy.desc}</p>
+
+      {copy.primary && copy.primaryHref ? (
+        <Link href={copy.primaryHref} className="lm-btn lm-btn--primary lm-verify__primary">
+          {copy.primary}
+        </Link>
+      ) : null}
+
+      {copy.canRetry ? (
+        <Button block onClick={() => confirm()}>
+          重试
+        </Button>
+      ) : null}
+
+      {copy.canResend ? (
+        <Button variant="soft" block loading={resendBusy} onClick={() => void resend()}>
+          重发验证邮件
+        </Button>
+      ) : null}
+
+      {resendMsg ? (
+        <span className={resendFailed ? "lm-field__error" : "lm-meta"} role={resendFailed ? "alert" : "status"}>
+          {resendMsg}
+        </span>
+      ) : null}
+
+      <Link href={copy.secondaryHref} className="lm-verify__secondary">
+        {copy.secondary}
       </Link>
-    </div>
+    </section>
   );
 }
 
@@ -103,19 +124,20 @@ export default function VerifyPage() {
   return (
     <>
       <TopBar title="邮箱验证" showBack backHref="/" />
-      <div className="lm-page" style={{ maxWidth: 420 }}>
-        <section className="lm-panel lm-col" style={{ gap: 18, padding: 24 }}>
-          <Suspense
-            fallback={
-              <div className="lm-col" style={{ gap: 12, textAlign: "center" }}>
-                <IconHourglass size={36} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
-                <p className="lm-meta">正在确认你的邮箱…</p>
-              </div>
-            }
-          >
-            <VerifyBody />
-          </Suspense>
-        </section>
+      <div className="lm-page lm-verify-page">
+        <Suspense
+          fallback={
+            <section className="lm-verify">
+              <span className="lm-verify__icon" aria-hidden>
+                <IconHourglass size={44} strokeWidth={1.6} style={{ color: "var(--lemo-text-muted)" }} />
+              </span>
+              <h1 className="lm-verify__title">正在确认你的邮箱</h1>
+              <p className="lm-verify__desc">请稍候，不要关闭页面。</p>
+            </section>
+          }
+        >
+          <VerifyBody />
+        </Suspense>
       </div>
     </>
   );
