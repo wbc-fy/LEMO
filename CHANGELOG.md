@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.2 P2 第一批：身份隔离收口
+
+- **`BlockButton` 写操作绑定会话**：拉黑/解除现在和 `useBlocks` 同口径——记发起时 `owner` + 操作令牌；换号或登出后，旧请求的成功 toast、失败回滚、busy 复位一律丢弃，不再作用到新账号的按钮上。
+- **`unblockUser` 区分 404 与真实异常**：以前 `getFirstListItem` 的任何异常都被当成"查无=本就未拉黑"静默成功；现在只有 404 走幂等成功，500/429/网络错误上抛，UI 能显示真因。
+- **渲染层 owner 校验**：`BlocksLoader` 按 `blockerId === myId`、`ReportsLoader` 按 `reporterId === myId` 再过滤一次；`ReportDetailSheet` 拿到不属于当前会话的记录时直接按"关闭"渲染。即使 hook 因任何原因交来别人的数据，也不会画到屏上。
+- **测试**：新增 12 例组件级回归（happy-dom + Testing Library），把双账号浏览器验收里最关键的两步固化成 CI 可重复用例——换号瞬间先清空旧列表再显示新数据、A 的在途解除失败不污染 B 的列表；`unblockUser` 补 404/500/429 三例。
+- **测试工具链**：devDependencies 增加 `@testing-library/react`、`happy-dom`、`@vitejs/plugin-react`；`vitest.config.mts` 加 react 插件并纳入 `tests/**/*.test.tsx`（tsconfig 为 Next 保留 `jsx:"preserve"`，测试侧必须显式转 JSX）。运行时依赖零新增。
+
 ## 未发布 · V3.1.1 权限守卫失败即拒（第二轮审查整改 ④）
 
 - **`guard.pb.js` 的特权字段保护不再"出错就放行"**：原来整段回滚包在一个 `try` 里，`original()` 读不到或 `set()` 抛错就 `e.next()` 放行——正好是提权探针要构造的窗口（改 `isAdmin` 的同时让回滚失败，越权值原样落库）。现在：

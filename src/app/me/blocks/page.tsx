@@ -53,6 +53,7 @@ export default function MyBlocksPage() {
               status={status}
               items={items}
               busyId={busyId}
+              ownerId={myId}
               onRetry={retry}
               onUnblock={setPending}
             />

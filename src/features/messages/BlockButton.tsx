@@ -9,12 +9,13 @@
  * isSelf / flag=false → null（本人主页无拉黑语义；入口整体随开关消失，Q4 验收）。
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { blockUser, getMyBlockOn, unblockUser } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
+import { createRequestGate } from "@/lib/requestGate";
 
 interface BlockButtonProps {
   profileUserId: string;
@@ -29,6 +30,18 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   const isSelf = Boolean(user?.id) && user?.id === profileUserId;
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  /* V3.1.2：写操作绑定发起时身份（与 useBlocks 同口径）。换号/登出后，
+     旧请求的成功提示、失败回滚、busy 复位一律丢弃，避免作用到新会话的按钮上。 */
+  const gate = useRef(createRequestGate());
+  const ownerRef = useRef<string | null>(user?.id ?? null);
+  ownerRef.current = user?.id ?? null;
+
+  /* 身份变化：作废在途写操作并复位按钮态（blocked 由下面的初始态单查重新拉） */
+  const identity = user?.id ?? null;
+  useEffect(() => {
+    gate.current.invalidate();
+    setBusy(false);
+  }, [identity]);
 
   /* 初始态单查（身份就绪后；查询失败 false=按钮显「拉黑」，误放行由发送侧兜底） */
   useEffect(() => {
@@ -55,6 +68,9 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
       return;
     }
     if (busy) return;
+    const owner = user?.id ?? null;
+    const token = gate.current.begin();
+    const stillSameSession = () => gate.current.isCurrent(token) && ownerRef.current === owner;
     const next = !blocked;
     if (
       next &&
@@ -67,14 +83,16 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     setBusy(true);
     setBlocked(next); // 乐观更新
     try {
-      if (next) await blockUser(profileUserId, user?.id);
-      else await unblockUser(profileUserId, user?.id);
+      if (next) await blockUser(profileUserId, owner ?? undefined);
+      else await unblockUser(profileUserId, owner ?? undefined);
+      if (!stillSameSession()) return;
       toast.show(next ? "已加入黑名单" : "已解除拉黑", "success");
     } catch (err) {
+      if (!stillSameSession()) return; // 换号后的旧失败：不回滚、不弹错
       setBlocked(!next); // 失败回滚
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
     } finally {
-      setBusy(false);
+      if (stillSameSession()) setBusy(false);
     }
   };
 

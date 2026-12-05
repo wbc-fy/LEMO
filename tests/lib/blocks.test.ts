@@ -13,6 +13,7 @@ import {
 import type { BlockEntry } from "../../src/lib/types";
 
 const make = (over: Partial<BlockEntry> & { id: string; blockedId: string }): BlockEntry => ({
+  blockerId: "me",
   user: null,
   created: "2026-12-01 10:00:00.000Z",
   ...over,

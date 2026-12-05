@@ -19,12 +19,15 @@ export default function BlocksLoader({
   status,
   items,
   busyId,
+  ownerId,
   onRetry,
   onUnblock,
 }: {
   status: BlocksStatus;
   items: BlockEntry[];
   busyId: string | null;
+  /** 当前会话用户 id：渲染层再过滤一次，防上一会话的行在本会话残留 */
+  ownerId: string | null;
   onRetry: () => void;
   onUnblock: (row: BlockEntry) => void;
 }) {
@@ -39,8 +42,9 @@ export default function BlocksLoader({
       />
     );
   }
-  if (!items.length) {
+  const rows = ownerId ? items.filter((row) => row.blockerId === ownerId) : [];
+  if (!rows.length) {
     return <EmptyState icon={<IconBan size={40} strokeWidth={1.5} />} text="还没有拉黑任何人" />;
   }
-  return <BlockList items={items} busyId={busyId} onUnblock={onUnblock} />;
+  return <BlockList items={rows} busyId={busyId} onUnblock={onUnblock} />;
 }
