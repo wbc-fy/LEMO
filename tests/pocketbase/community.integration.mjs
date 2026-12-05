@@ -825,3 +825,45 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     assert.equal((await guest.get(parts, part.id)).commentCount, 1);
   });
 });
+
+/* V3.1.1：额度路由的信任边界必须在真 PB 上验证——offline harness 的请求头形状曾与
+   真实 `requestInfo().headers`（下划线小写）不一致，导致"CI 全绿但线上 401"。 */
+test("AI 额度路由在真实 PB 上受内部凭证保护（V3.1.1）", { timeout: 120_000 }, async (t) => {
+  const secret = randomBytes(18).toString("hex");
+  const { api: guest, baseUrl, superuser } = await startPocketBase(t, {
+    LEMO_INTERNAL_SECRET: secret,
+    LEMO_INTERNAL_ALLOW_OPEN: "",
+  });
+  const password = randomBytes(18).toString("hex");
+  const handle = "integration_quota";
+  await superuser.create("users", { handle, name: handle, password, passwordConfirm: password });
+  const user = await guest.signIn("users", handle, password);
+
+  const call = async (headers, body = { action: "consume" }) => {
+    const response = await fetch(baseUrl + "/api/lemo/agent/usage", {
+      method: "POST",
+      headers: { Authorization: user.token, "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5_000),
+    });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+
+  assert.equal((await call({})).status, 401, "缺内部头必须拒绝");
+  assert.equal((await call({ "X-Lemo-Internal-Key": "wrong" })).status, 401, "错密钥必须拒绝");
+
+  const ok = await call({ "X-Lemo-Internal-Key": secret });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.remaining, 19);
+
+  const tokens = await call({ "X-Lemo-Internal-Key": secret }, { action: "tokens", input: 5, output: 5 });
+  assert.equal(tokens.status, 200, JSON.stringify(tokens.body));
+
+  const rows = await superuser.list("agent_usage_daily", `ownerId = "${user.user.id}"`);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].requestCount, 1);
+  assert.equal(rows[0].tokenUsage, 10);
+  for (const row of await superuser.list("agent_usage_daily", "")) {
+    await superuser.remove("agent_usage_daily", row.id);
+  }
+});

@@ -79,6 +79,10 @@ services:
       # ---- agent 批C：额度双闸（agent.pb.js 读；与 web 侧同名 env 同值两处同步） ----
       LEMO_AI_DAILY_LIMIT: ${LEMO_AI_DAILY_LIMIT:-20}
       LEMO_AI_GLOBAL_DAILY_LIMIT: ${LEMO_AI_GLOBAL_DAILY_LIMIT:-100}
+      # ---- V3.1.1：额度路由的内部调用凭证（web 与 PB 必须同值；空 = 拒绝，生产必配） ----
+      LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
+      # 本地显式开关：未配置 secret 时只有 =1 才放行旧行为（生产不要设）
+      LEMO_INTERNAL_ALLOW_OPEN: ${LEMO_INTERNAL_ALLOW_OPEN:-}
 
   backup:
     image: rclone/rclone:1.76.0
@@ -219,6 +223,8 @@ services:
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}
       LEMO_AI_MAX_TOOL_CALLS: ${LEMO_AI_MAX_TOOL_CALLS:-3}
+      # V3.1.1：调 PB 额度路由的内部凭证（与 pocketbase 服务同值；空 = 不带头，旧行为）
+      LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       LEMO_AI_MAX_OUTPUT_TOKENS: ${LEMO_AI_MAX_OUTPUT_TOKENS:-2048}
       LEMO_AI_TIMEOUT_MS: ${LEMO_AI_TIMEOUT_MS:-60000}
     depends_on:

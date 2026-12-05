@@ -993,6 +993,8 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 54. **Caddyfile 是 bind mount，`docker compose up -d` 不会重载它——改反代配置必须显式 restart/reload**（2026-12-02 agent 发版实证）：症状=部署日志全绿、`/opt/lemo/proxy/Caddyfile` 已含新规则，但 `lemo-caddy` 的 `StartedAt` 还是两周前，SSE 仍走旧压缩配置。根因=Caddy 只在启动或显式 reload 时读配置，bind mount 热改不生效；deploy.mjs 只重建镜像变化的 web/pocketbase。对策=改动 Caddyfile 的批次发版后**必须** `docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile && docker compose restart caddy`，再比对 `docker inspect -f '{{.State.StartedAt}}' lemo-caddy` 晚于 Caddyfile mtime；`release.mjs` 的「Caddyfile 与运行中 Caddy 时间比对」闸门正是为此，deploy.mjs 没有这一条。
 
+55. **`requestInfo().headers` 的键是「小写下划线」不是 HTTP 原头名——mock 写对不代表真 PB 读得到**（2026-12-05 内部凭证批实锤）：症状=`X-Lemo-Internal-Key` 明明带上，PB 侧 `hs["x-lemo-internal-key"]` 恒空 → 合法请求全 401；mock harness 按连字符造头，CI 全绿掩盖。真 PB（0.40.5 实测）`e.requestInfo().headers` 返回 `{x_lemo_internal_key: "…", user_agent: "…"}`，而 `e.request.header.get("X-Lemo-Internal-Key")` 能读原头。对策=**优先 `e.request.header.get(原头名)`**，再兜 `x_xxx` / `x-xxx` 两种拼写；harness 必须模拟两种面（get + 规范化 map），关键信任边界补一条真 PB 集成用例，别拿 mock 绿当证据。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。

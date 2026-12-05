@@ -7,13 +7,19 @@ export type QuotaResult =
   | { kind: "quota"; message: string }
   | { kind: "unreachable" };
 
+/** 内部凭证头：只有 web 服务端 env 有；PB 侧配了同名 secret 才校验（V3.1.1 信任边界）。 */
+function internalHeaders(): Record<string, string> {
+  const key = process.env.LEMO_INTERNAL_SECRET;
+  return key ? { "X-Lemo-Internal-Key": key } : {};
+}
+
 /** 消耗一次提问额度：PB 终端路由内事务原子自增 + 个人/全局双闸（agent.pb.js）。 */
 export async function consumeQuota(token: string): Promise<QuotaResult> {
   let res: Response;
   try {
     res = await fetch(`${pbBase()}/api/lemo/agent/usage`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...internalHeaders() },
       body: JSON.stringify({ action: "consume" }),
       signal: AbortSignal.timeout(5000),
     });
@@ -45,7 +51,7 @@ export type UsageReport = {
 export function reportUsage(token: string, usage: UsageReport): void {
   void fetch(`${pbBase()}/api/lemo/agent/usage`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...internalHeaders() },
     body: JSON.stringify({ action: "tokens", ...usage }),
     signal: AbortSignal.timeout(5000),
   }).catch(() => {});

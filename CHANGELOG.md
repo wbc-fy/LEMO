@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ③）
+
+- **AI 额度路由不再信任任何已登录调用方**：`POST /api/lemo/agent/usage` 原来只判 `e.auth`，而浏览器持用户 token 直连 PB（:8090 本来就对浏览器开放）同样能过身份判定——一个账号点 N 次就能把自己的日额度刷空，多个账号可把 `_global` 哨兵行打到全站日上限，小乐对正常用户变成"今日全站额度已用完"。现在 web 服务端调 PB 时带 `X-Lemo-Internal-Key`（值 = `LEMO_INTERNAL_SECRET`，只有 web/PB 两个容器 env 有），PB 侧 `sha256` 等长比较后放行。
+- **请求头读法按真实 PB 修正（二次审查，实测）**：`e.requestInfo().headers` 的键被规范化成**小写下划线**（`x_lemo_internal_key`），不是原始 `X-Lemo-Internal-Key`——按原写法配了密钥会让**合法请求全部 401**。现在优先 `e.request.header.get("X-Lemo-Internal-Key")`，再兜下划线/连字符两种拼写；mock harness 也改成同形（`request.header.get` + 下划线 map），并补一条**真 PB 集成用例**锁住它。
+- **未配置密钥改为失败即拒**：`LEMO_INTERNAL_SECRET` 为空时额度路由直接 503，只有显式 `LEMO_INTERNAL_ALLOW_OPEN=1`（本地开关，已写进 `.env.example`）才恢复旧行为——生产漏配不再静默退回"谁都能刷"。
+- 改动面：`backend/pb_hooks/agent.pb.js`、`src/lib/agent/quota.ts`（consume/tokens 两条都带头）、`docker-compose.yml`（两服务同值透传 + 本地开关）、`.env.example`/`.env.production.example`、`tests/hooks/_harness.ts`（env / headers / 请求头规范化）、`tests/hooks/agent-usage.test.ts`（+5 例）、`tests/pocketbase/{instance.mjs,community.integration.mjs}`（第二实例带密钥启动，真 PB 验 401/200/tokens）。
+- 未做（需要单独设计）：请求级幂等（同一次模型调用重复记账）与"额度由真实用量结算"。本轮先把"谁能调用"这个信任边界关上，幂等/结算涉及 chat 流式路由改造，留 PR B2。恒定时间比较也未做——sha256 已抹平长度，JSON 走的 JSVM 字符串比较无稳定时序语义，收益低于改造面。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ①）
 
 - **修掉一个真开放重定向（两处）**：`safeReturnPath` 原来只挡 `//` 与 `:`，`/\evil.com`、`/\t/evil.com` 都能通过——WHATWG 把反斜杠当斜杠、丢弃制表符，`new URL()` 出来的 origin 已是外站，而 Next 15 App Router 对跨源 href 走 `handleExternalUrl → location.assign`，等于登录成功后硬跳走。现在改为**解析后同源校验** + 显式拒反斜杠；二次审查又补一刀：点段折叠后 pathname 仍可能是 `//host`（`/a/..//example.com`、`/.//example.com`、`/%2e//example.com`），返回值必须再拒一次双斜杠，否则二次解析成协议相对地址。用例补 `%2F%5C`、`%2F%09`、`%2F%0A` 与三组点段折叠（tests/lib/auth-flow.test.ts）。
