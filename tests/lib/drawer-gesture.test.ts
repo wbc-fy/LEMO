@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DRAWER_DRAG_THRESHOLD,
+  DRAWER_PREVIEW_DOWN,
+  DRAWER_PREVIEW_UP,
   drawerDragPreview,
   drawerLevel,
   isDrawerOpen,
@@ -41,9 +43,21 @@ describe("层级派生与预览阻尼", () => {
     expect(isDrawerOpen("collapsed")).toBe(false);
   });
 
-  it("向下拖带 30% 阻尼，向上不衰减", () => {
+  it("向下拖带 30% 阻尼，向上不衰减（并被夹在预览上限内）", () => {
     expect(drawerDragPreview(100)).toBe(30);
-    expect(drawerDragPreview(-100)).toBe(-100);
+    expect(drawerDragPreview(400)).toBe(DRAWER_PREVIEW_DOWN);
+    expect(drawerDragPreview(-100)).toBe(-DRAWER_PREVIEW_UP);
     expect(drawerDragPreview(0)).toBe(0);
+  });
+
+  it("预览位移被夹在小范围：拖多远都不会让抽屉飞走", () => {
+    for (const dy of [-1200, -300, -80, -10, 10, 80, 300, 1200]) {
+      const preview = drawerDragPreview(dy);
+      expect(preview).toBeGreaterThanOrEqual(-DRAWER_PREVIEW_UP);
+      expect(preview).toBeLessThanOrEqual(DRAWER_PREVIEW_DOWN);
+    }
+    /* 小位移仍按实际值跟手（向下有 30% 阻尼） */
+    expect(drawerDragPreview(-12)).toBe(-12);
+    expect(drawerDragPreview(20)).toBe(6);
   });
 });

@@ -446,31 +446,60 @@ export default function WorkbenchDrawer({
     }
   };
 
-  /* ---- 把手拖拽：只做指针事件与预览位移，落档交给纯函数 ---- */
+  /* ---- 把手拖拽：只做指针事件与预览位移，落档交给纯函数 ----
+     2026-12-05 两个稳健性要求（实况截图踩过）：预览位移夹在 ±小范围（抽屉不会飞走）、
+     松手判定挂在 window 上（指针在把手外松开/被浏览器取消也必须落档并复位）。 */
   const [dragDy, setDragDy] = useState(0);
   const dragRef = useRef<{ startY: number; level: DrawerLevel; pointerId: number } | null>(null);
   const onGripPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    /* 只认主指针（触屏/鼠标左键）；避免多指缩放时插一脚 */
+    if (!event.isPrimary || event.button > 0) return;
     dragRef.current = { startY: event.clientY, level, pointerId: event.pointerId };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* 部分浏览器对合成事件不支持捕获，下面 window 监听兜底 */
+    }
     setDragDy(0);
   };
   const onGripPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     setDragDy(drawerDragPreview(event.clientY - drag.startY));
   };
-  const endGripDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const finishGripDrag = (clientY: number | null) => {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
-    try {
-      event.currentTarget.releasePointerCapture(drag.pointerId);
-    } catch {
-      /* 指针已释放 */
+    if (clientY !== null) {
+      setLevel(resolveDrawerDrag(drag.level, clientY - drag.startY));
     }
-    setLevel(resolveDrawerDrag(drag.level, event.clientY - drag.startY));
+    /* 无坐标（pointercancel / 窗口失焦）：不换档，只复位预览 */
     setDragDy(0);
   };
+  /* 松手/取消一律在 window 收口：把手被手指盖住时 pointerup 仍会冒泡到 window */
+  useEffect(() => {
+    const onUp = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      finishGripDrag(event.clientY);
+    };
+    const onCancel = () => finishGripDrag(null);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+    };
+    // finishGripDrag 只读 ref，不随渲染变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* 换档/切面板后复位预览，避免残留位移让抽屉错位 */
+  useEffect(() => {
+    setDragDy(0);
+  }, [level, drawerTab]);
 
   /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
    * StepsPanel 不渲染任何小标题，DOM 与原实现一致） */
@@ -510,8 +539,6 @@ export default function WorkbenchDrawer({
         aria-orientation="horizontal"
         onPointerDown={onGripPointerDown}
         onPointerMove={onGripPointerMove}
-        onPointerUp={endGripDrag}
-        onPointerCancel={endGripDrag}
       >
         <span className={styles30.drawerGripBar} aria-hidden />
       </div>

@@ -14,6 +14,13 @@ export type DrawerLevel = "collapsed" | "open" | "full";
 /** 触发换档的最小位移（px）；触摸/鼠标同一阈值 */
 export const DRAWER_DRAG_THRESHOLD = 56;
 
+/** 拖拽预览位移的上下限（px）。
+ *  抽屉只做"跟手提示"，不做真实高度跟随——上拉最多浮起 24px、下拉最多沉 32px，
+ *  松手立刻换档归位。**不做整段位移**：一旦松手事件丢失，整段位移会把抽屉
+ *  卡在半空、露出后面的控制条（2026-12-05 实况截图踩到过）。 */
+export const DRAWER_PREVIEW_UP = 24;
+export const DRAWER_PREVIEW_DOWN = 32;
+
 export function drawerLevel(open: boolean, full: boolean): DrawerLevel {
   if (!open) return "collapsed";
   return full ? "full" : "open";
@@ -38,7 +45,13 @@ export function resolveDrawerDrag(level: DrawerLevel, dy: number): DrawerLevel {
   return level;
 }
 
-/** 拖拽中的预览位移：向下阻尼 30%，向上按实际位移（少量向上即可见反馈） */
+/**
+ * 拖拽中的预览位移（纯函数，带单测）：
+ * - 先按方向阻尼（向下 30%），再夹在 [-DRAWER_PREVIEW_UP, DRAWER_PREVIEW_DOWN]
+ * - 因此无论手指拖多远，抽屉最多浮起/沉下一小段，松手必归位
+ */
 export function drawerDragPreview(dy: number): number {
-  return dy > 0 ? Math.round(dy * 0.3) : dy;
+  const damped = dy > 0 ? dy * 0.3 : dy;
+  const clamped = Math.max(-DRAWER_PREVIEW_UP, Math.min(DRAWER_PREVIEW_DOWN, damped));
+  return Math.round(clamped);
 }
