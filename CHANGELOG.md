@@ -10,6 +10,15 @@
 - 桌面端原有十二页签导航被台账取代（同一批面板，只是入口从横排页签换成待办清单 + 全部功能）。
 - 分层：`features/admin/{AdminHome.tsx,adminHomeModel.ts}` + 专用 `admin-home.css`；新 API `getAdminHomeMetrics()`（admin/home.ts，3 路 count-only 并行）；纯函数 `tests/lib/admin-home.test.ts` 10 例。
 
+## 未发布 · V3.1 指南 34 我的举报记录
+
+- `/me/reports` 按概念图重排：三个等分筛选 tab（全部 / 处理中 / 已处理，选中红下划线）+ 时间倒序清单（标题 + 状态胶囊 / 「日期 · 类型」/ 可公开结论，行间发丝线），不再是面板卡片。
+- 状态文案分三态（处理中 / 已处理 / 未成立），文案与颜色双通道区分；「已处理」筛选含「已处置」与「未成立」两类终态。
+- 结论只取**举报者可见**的 `resultNote`，无结论时按状态给统一说明；**不回落到举报人自己的补充说明**冒充平台结论，也不展示 handlerId 等内部审核字段。
+- 点整行进详情面板：对象 / 原因 / 提交时间 / 状态 / 我的补充说明 / 处理结论；内容已删也能读结论（无现场时不给假跳转）。
+- 加载失败不再伪装成空列表：新增 `getMyReportsStrict()`（不吞异常）→ `ErrorBox` +「重新加载」；空态按筛选区分（「没有处理中的举报」≠「还没提交过举报」）。
+- 分层：`features/reports/{useReports,ReportsLoader,ReportList,ReportDetailSheet,reportsModel}` + 专用 `reports.css`；纯函数 `tests/lib/reports.test.ts` 9 例；真 PB 集成补「举报记录只对本人可读」用例。
+
 ## 未发布 · V3.1 指南 33 黑名单
 
 - `/me/blocks` 按概念图重排为低频清单：顶部浅灰说明条（作用范围一句话）+ 清单行（头像、昵称、「已加入黑名单」、右侧白底红描边「解除」胶囊，行间发丝线），不再是面板卡片。

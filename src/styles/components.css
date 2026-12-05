@@ -61,6 +61,8 @@
 @import "./components/designers.css";
 /* 指南 33 黑名单（/me/blocks） */
 @import "./components/blocks.css";
+/* 指南 34 我的举报记录（/me/reports） */
+@import "./components/reports.css";
 /* 指南 31/32 账号域：登录注册与邮箱验证 */
 @import "./components/auth.css";
 /* 指南 35 运营后台台账（/admin 首屏） */
