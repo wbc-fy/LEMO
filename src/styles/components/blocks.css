@@ -1,0 +1,90 @@
+/**
+ * 黑名单页（指南 33）专用样式：
+ * 说明条（浅灰圆角）→ 清单行（头像 / 昵称 / 已加入黑名单 / 解除胶囊）→ 行间发丝线。
+ * 分割线与 02/04 同一色值口径 #E1E1E1；清单行高 ≥44 保证触控热区。
+ */
+
+.lm-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+  max-width: 720px;
+}
+
+/* 说明条：概念图是浅灰底、圆角、一句话 */
+.lm-blocks__note {
+  margin: 0;
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+}
+
+.lm-blocks__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.lm-blocks__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3) 0;
+  border-bottom: 1px solid #e1e1e1;
+}
+.lm-blocks__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-blocks__name {
+  color: var(--lemo-text);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* 解除：白底红描边胶囊（概念图），视觉 32px 高 + 伪元素补到 44 热区 */
+.lm-blocks__release {
+  position: relative;
+  flex: none;
+  min-width: 64px;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-primary);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lm-blocks__release::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lm-blocks__release:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 确认面板内容 */
+.lm-blocks__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-blocks__confirm-body {
+  margin: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.75;
+}

@@ -344,6 +344,37 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     for (const row of rows) await superuser.remove("private_messages", row.id);
   });
 
+  await t.test("黑名单列表只返回本人发起的拉黑，被拉黑方查不到对方记录", async () => {
+    /* 与 src/lib/api/messages.ts getMyBlocksStrict 同口径：
+       list 规则只放行本人发起的行（blockerId=@request.auth.id），
+       被拉黑方查同一集合得 200-空（反枚举：不能预查谁拉黑了自己）。 */
+    const aid = idOf(alice);
+    const bid = idOf(bob);
+    const mine = await alice.create("user_blocks", { blockerId: aid, blockedId: bid });
+
+    const aliceList = await alice.request(
+      "GET",
+      `/api/collections/user_blocks/records?filter=${encodeURIComponent(`blockerId="${aid}"`)}&perPage=50`
+    );
+    assert.equal(aliceList.status, 200);
+    assert.ok(aliceList.body.items.some((row) => row.id === mine.id), "本人应能看到自己发起的拉黑");
+
+    const bobList = await bob.request(
+      "GET",
+      `/api/collections/user_blocks/records?filter=${encodeURIComponent(`blockerId="${aid}"`)}&perPage=50`
+    );
+    assert.equal(bobList.status, 200);
+    assert.deepEqual(bobList.body.items, [], "被拉黑方不应看到对方的拉黑记录");
+
+    /* 解除 = 删除本行；重复删除按 PB 语义返回 404（前端幂等处理，不当作失败数据） */
+    await alice.remove("user_blocks", mine.id);
+    const afterList = await alice.request(
+      "GET",
+      `/api/collections/user_blocks/records?filter=${encodeURIComponent(`blockerId="${aid}"`)}&perPage=50`
+    );
+    assert.ok(!afterList.body.items.some((row) => row.id === mine.id), "解除后该行不应再出现");
+  });
+
   await t.test("个人关注目录按会话隔离，过滤本人拉黑与注销账号，不暴露对方拉黑", async () => {
     const endpoint = "/api/lemo/my-follows";
     const aid = idOf(alice);
