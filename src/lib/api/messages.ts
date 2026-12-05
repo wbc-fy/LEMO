@@ -430,6 +430,35 @@ export async function getMyBlocks(): Promise<BlockEntry[]> {
 }
 
 /**
+ * 黑名单列表的**可失败**版本（指南 33：接口失败要能显示重试）。
+ * 与 getMyBlocks 的区别只有一处：不吞异常——失败时抛给调用方渲染重试态；
+ * 离线/未登录仍返回空数组（那是"没数据"，不是"出错"，不误导用户点重试）。
+ */
+export async function getMyBlocksStrict(): Promise<BlockEntry[]> {
+  if (!(await remoteBoot())) return [];
+  const me = sessionUserId();
+  if (!me) return [];
+  const rows = await listRows("user_blocks", `blockerId=${q(me)}`, "-created");
+  const out: BlockEntry[] = parseRows(blockSchema, rows).map((b) => ({
+    id: b.id,
+    blockedId: b.blockedId,
+    user: null,
+    created: b.created,
+  }));
+  const ids = [...new Set(out.map((b) => b.blockedId))];
+  if (ids.length) {
+    try {
+      const userRows = await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`);
+      const byId = new Map(userRows.map((u) => [String(u.id), mapUserRow(u)]));
+      for (const b of out) b.user = byId.get(b.blockedId) ?? null;
+    } catch {
+      /* 资料富化失败不拖垮列表：user=null → UI 回落 id 展示 */
+    }
+  }
+  return out;
+}
+
+/**
  * 我是否拉黑了对方（BlockButton/ChatPane 初始态）。**只查我发起的单向**——
  * 被拉黑方在 list 规则层得 200-空（反枚举设计），「被对方拉黑」态不预查不预展示，
  * 由发送时 moderation 400 中文文案诚实告知（§5 ChatPane 语义一致）。
