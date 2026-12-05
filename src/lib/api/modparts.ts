@@ -5,6 +5,11 @@ export {
   getModPartPublic,
   getPublishedModPartsByIds,
   listModPartDesigners,
+  listDesignersPage,
+  sortDesigners,
+  pickRepresentative,
+  matchDesignerKeyword,
+  DESIGNER_SORTS,
   aggregateDesignerCounts,
   getKits,
   listShopsByOwner,
@@ -16,6 +21,9 @@ export type {
   PartsFilterQuery,
   ModPartPage,
   ModPartDesigner,
+  DesignerEntry,
+  DesignerPage,
+  DesignerSort,
 } from "./modparts/catalog";
 export {
   requestGlbTicket,

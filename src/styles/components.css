@@ -57,4 +57,6 @@
 @import "./components/modparts-discovery.css";
 /* 指南 02 全局搜索：排在桌面覆盖层之前 */
 @import "./components/search.css";
+/* 指南 04 设计师索引：排在桌面覆盖层之前 */
+@import "./components/designers.css";
 @import "./components/feed-desktop.css";

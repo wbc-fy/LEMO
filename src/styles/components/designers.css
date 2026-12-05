@@ -1,0 +1,124 @@
+/**
+ * 设计师索引（指南 04）专用样式：
+ * 搜索行、排序胶囊（选中浅粉）、条目（头像/名称/概览/关注 + 三格代表作）、条目分割线。
+ * 分割线色值沿用 02 反算结论 #E1E1E1（概念图同一套细线）。
+ */
+
+.lm-designers-page {
+  --lm-designers-divider: #e1e1e1;
+}
+
+.lm-designers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+.lm-designers__sorts {
+  display: flex;
+  gap: var(--lemo-space-2);
+}
+.lm-designers__sort {
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-designers__sort--active {
+  border-color: transparent;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+
+.lm-designers__list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 条目：上行（头像/名称/关注）→ 代表作三格 → 下缘分隔线 */
+.lm-designers__entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4) 0;
+  border-bottom: 1px solid var(--lm-designers-divider, var(--lemo-border));
+}
+.lm-designers__entry:first-child {
+  padding-top: var(--lemo-space-2);
+}
+.lm-designers__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+}
+.lm-designers__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-designers__name {
+  color: var(--lemo-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lm-designers__follow {
+  flex: none;
+}
+/* 关注胶囊：白底红描边（概念图），热区用伪元素补到 44 */
+.lm-designers__follow .lm-btn {
+  position: relative;
+  min-width: 64px;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lm-designers__follow .lm-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lm-designers__follow .lm-btn--primary {
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  border: 1px solid var(--lemo-primary);
+}
+.lm-designers__follow .lm-btn--secondary {
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  border: 1px solid var(--lemo-border);
+}
+
+/* 代表作：三格等宽（概念图三图一行，点图进详情） */
+.lm-designers__works {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+.lm-designers__work {
+  display: block;
+  border-radius: var(--lemo-radius-md);
+  overflow: hidden;
+}
+
+.lm-designers__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+.lm-designers__loading {
+  margin: 0;
+  text-align: center;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}

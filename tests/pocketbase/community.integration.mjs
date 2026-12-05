@@ -194,6 +194,39 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     await alice.remove(collection, publicSet.id);
   });
 
+  await t.test("设计师索引只统计已发布作品，草稿不计入", async () => {
+    /* 与 src/lib/api/modparts/catalog.ts listDesignersPage 同口径：
+       filter status="published" → 按 authorId 聚合；草稿作者不进列表。
+       用独立账号做夹具，避免影响后续「投稿已满」等按 alice 计数. */
+    const pubOwner = await account("integration_design_pub");
+    const draftOwner = await account("integration_design_draft");
+    const pubForm = new FormData();
+    pubForm.set("authorId", idOf(pubOwner));
+    pubForm.set("title", "设计师索引夹具-已发布");
+    pubForm.set("license", "online");
+    pubForm.set("status", "published");
+    pubForm.set("effectPhotos", new Blob([photoBytes], { type: "image/png" }), "sample.png");
+    const pub = await pubOwner.create(parts, pubForm);
+    const draft = await superuser.create(parts, {
+      authorId: idOf(draftOwner), title: "设计师索引夹具-草稿", license: "online", status: "draft",
+    });
+
+    const rows = [];
+    let page = 1;
+    for (;;) {
+      const res = await guest.request("GET", `/api/collections/mod_parts/records?perPage=200&page=${page}&filter=status%3D%22published%22&fields=id,authorId`);
+      assert.equal(res.status, 200);
+      rows.push(...res.body.items);
+      if (page >= res.body.totalPages) break;
+      page += 1;
+    }
+    const authors = new Set(rows.map((row) => row.authorId));
+    assert.ok(authors.has(idOf(pubOwner)), "已发布作品的作者应进索引");
+    assert.ok(!authors.has(idOf(draftOwner)), "只有草稿的作者不应进索引");
+    await superuser.remove(parts, pub.id);
+    await superuser.remove(parts, draft.id);
+  });
+
   await t.test("全局搜索只命中已发布笔记的标题/摘要/标签", async () => {
     /* 与 src/lib/api/posts/queries.ts buildSearchPostFilter 同口径：
        标题/摘要/作者名 LIKE + 标签 JSON 元素匹配；未发布不进结果 */
