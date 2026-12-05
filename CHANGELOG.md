@@ -29,11 +29,11 @@
 - **私密弹层随身份清空**：`/me/reports` 详情弹层、`/me/blocks` 解除确认面板都在 `myId` 变化时关闭。
 - 测试：`requestGate` 4 例、`clearedForIdentityChange` 4 例、`unblockUser` 真实调用链 5 例（调用前换号 / 查询期间换号 / 同身份正常删 / 查无幂等 / 旧调用方兼容）。
 
-**P2 技术债（2026-12-06 复审登记，暂不扩大本轮范围）**
+**P2 技术债（2026-12-06 复审登记；同日由 PR #86 全部关闭）**
 
-- `BlockButton` 组件的异步状态隔离：拉黑/解除的 `busy`、乐观 `blocked`、失败回滚目前没有绑定发起时 owner（页面级跳转掩盖了大部分窗口，但与 `useBlocks` 口径不一致）。
-- `unblockUser` 区分 404 与真实查询异常：当前 `getFirstListItem` 的 `catch` 一律按"查无=幂等"返回，数据库错误也会被当成未拉黑静默成功；应与 `messages.pb.js` 的 `findRecordsByFilter` 做法对齐（查无=空数组，异常上抛）。
-- 私密列表与弹层增加**渲染层** owner 校验：现在依赖 hook 的 `myId` 清场；考虑在渲染处再比对一次宿主 id，避免将来新增消费方漏接清场逻辑。
+- ✅ `BlockButton` 异步状态与会话隔离 —— 关系态改为 `{owner,target,value}` 并在渲染时校验归属，按钮四态分离（初始化/游客/离线/已登录），写操作绑定发起时身份与目标；换号或换目标后旧查询、旧回调一律失效（#86）。
+- ✅ `unblockUser` 区分 404 与真实查询异常 —— 仅 `status === 404` 走幂等成功，500/429/网络错误上抛交 UI 显示真因（#86）。
+- ✅ 私密列表与弹层增加渲染层 owner 校验 —— `BlocksLoader` 按 `blockerId`、`ReportsLoader` 按 `reporterId`、`ReportDetailSheet` 按 `reporterId` 再校验一次，hook 漏清场也不会画到屏上；`/me/blocks` 的待确认项另做「记录 id 仍是发起时那条」校验（#86）。
 
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
