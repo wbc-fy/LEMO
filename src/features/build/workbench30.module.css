@@ -1,0 +1,189 @@
+/* ============================================================
+   指南 30 版式（2026-12-05）：主视窗卡片 + 视图开关靠上 + 单行步骤区
+   控制条/总览/水口重新组织层级（功能不删）。
+   独立文件：workbench.module.css 末尾是 @media 块，追加会被嵌进媒体查询。
+   ============================================================ */
+
+.mainCol {
+  padding: 0 var(--lemo-space-3) var(--lemo-space-2);
+  gap: var(--lemo-space-3);
+}
+
+/* 主视窗：暖灰底 + 圆角卡片（概念图不是整屏网格） */
+.viewport {
+  border-radius: var(--lemo-radius-lg);
+  background: radial-gradient(circle at 50% 44%, #faf9f7 0%, #f2f0ec 62%, #e9e6e1 100%);
+}
+.viewLabel {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  max-width: 62vw;
+  padding: 6px 12px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  color: var(--lemo-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-start;
+  gap: var(--lemo-space-2);
+}
+.viewBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.viewBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.viewBtnActive {
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+
+/* 步骤区：标题行 + 细进度条 + 三列主操作 + 次级行 */
+.controlBar {
+  border-top: 0;
+  padding: 0 0 var(--lemo-space-2);
+  gap: var(--lemo-space-2);
+}
+.stepHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+.stepTitle {
+  font-size: 17px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stepCount {
+  flex: none;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+/* 细进度条（同时是可拖动时间轴）：轨道 4px，滑块 14px，容器 20px 保证可点 */
+.timeline {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.timeline::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+}
+.timeline::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lemo-primary);
+}
+.timeline::-moz-range-track {
+  height: 4px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+}
+.timeline::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lemo-primary);
+}
+
+.controlRow {
+  display: grid;
+  grid-template-columns: var(--lemo-touch-min) minmax(0, 1fr) var(--lemo-touch-min);
+  align-items: center;
+  gap: var(--lemo-space-3);
+}
+.ctlPrimaryWide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-primary);
+  color: #fff;
+  font-size: var(--lemo-fs-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ctlPrimaryWide:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.controlSecondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+
+/* ---------- 抽屉拖拽（指南 30 追加）：把手 + 占满档 ---------- */
+.drawerGrip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 20px;
+  padding-top: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+.drawerGrip:active {
+  cursor: grabbing;
+}
+.drawerGripBar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+}
+/* 占满档：抽屉到 88dvh，主视窗被压到只剩顶部一条（内容全屏可读） */
+.drawerFull {
+  max-height: 88dvh;
+}
+.drawerFull .drawerBody {
+  min-height: 0;
+}
+/* 拖拽中禁掉过渡，手指跟手 */
+.drawerDragging {
+  transition: none;
+}

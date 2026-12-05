@@ -35,6 +35,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ErrorBox } from "@/components/ui/States";
+import { IconTray } from "@/components/ui/Icons";
 import type { BuildModelDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import CompleteOverlay from "./CompleteOverlay";
@@ -48,6 +49,7 @@ import WorkbenchTopbar from "./WorkbenchTopbar";
 import { usePartColors } from "./partColors";
 import { useWorkbenchView } from "./workbenchStore";
 import styles from "./workbench.module.css";
+import styles30 from "./workbench30.module.css";
 
 /* 3D 视口按需加载且不做服务端渲染（Canvas 依赖浏览器 API）。
    红线：WorkbenchLoader→Workbench→Viewport3D 两级动态导入链保持原位，
@@ -135,12 +137,13 @@ export default function Workbench({ model }: WorkbenchProps) {
       <div className={styles.mainCol}>
         {/* ============ 中间主视窗 ============ */}
         <div className={styles.viewport} role="application" aria-label="3D 装配视窗">
-          {/* ---- 视窗角标：当前零件编号 + 水口开关（标注对齐零件） ---- */}
+          {/* ---- 视窗角标（指南 30：视图开关靠上）：
+              左上 = 当前视图名；右上竖排 = 总览 / 水口；
+              底部居中 = 手势提示（真机双指缩放，桌面拖动旋转） ---- */}
           <div className={styles.viewportHud}>
-            {/* 角标话术优先级：选中零件 > 总览统计（M5-A）> 当前步骤 > 已完成。
-                M5-B：byPart 下步骤话术带部位/总装上下文，序号用有效序列位置
-                （重排后原步骤编号会乱序，位置序号与时间轴/计数器保持一致） */}
-            <span className="lm-badge lm-badge--neutral">
+            {/* 角标话术优先级：总览 > 选中零件 > 当前步骤 > 已完成。
+                M5-B：byPart 下步骤话术带部位/总装上下文，序号用有效序列位置 */}
+            <span className={styles30.viewLabel}>
               {selectedPart
                 ? `零件 ${selectedPart.code} · ${selectedPart.name}`
                 : viewMode === "overview"
@@ -151,18 +154,31 @@ export default function Workbench({ model }: WorkbenchProps) {
                           inFinal
                             ? "总装"
                             : `部位「${runners.find((r) => r.id === activeRunnerId)?.name ?? "—"}」`
-                        } · ${currentStep.title}`
-                      : `步骤 ${currentStep.index}/${total} · ${currentStep.title}`
+                        }`
+                      : `步骤 ${currentStep.index}/${total}`
                     : `已完成 ${total}/${total}`}
             </span>
-            <button
-              type="button"
-              className={cn(styles.ctlChip, showGates && styles.ctlChipActive)}
-              aria-pressed={showGates}
-              onClick={toggleGates}
-            >
-              ● 水口标记 {showGates ? "开" : "关"}
-            </button>
+            <span className={styles30.viewStack}>
+              <button
+                type="button"
+                className={cn(styles30.viewBtn, viewMode === "overview" && styles30.viewBtnActive)}
+                onClick={toggleViewMode}
+                aria-pressed={viewMode === "overview"}
+                aria-label="全板件总览"
+                disabled={!webglOk}
+                title={!webglOk ? "总览需要 3D 渲染支持（当前设备已回退 2D 视图）" : "平铺预览盒内全部零件"}
+              >
+                <IconTray size={18} strokeWidth={1.9} />
+              </button>
+              <button
+                type="button"
+                className={cn(styles30.viewBtn, showGates && styles30.viewBtnActive)}
+                aria-pressed={showGates}
+                onClick={toggleGates}
+              >
+                ● 水口标记 {showGates ? "开" : "关"}
+              </button>
+            </span>
           </div>
 
           {/* ============ 视窗渲染层（M2） ============
@@ -173,6 +189,8 @@ export default function Workbench({ model }: WorkbenchProps) {
           ) : (
             <PartLayer2D parts={parts} installedIds={installedIds} ghostIds={ghostIds} />
           )}
+
+          {/* 手势提示由 Viewport3D 自带（底部居中），此处不再重复渲染 */}
 
           {/* ---- 选中零件信息浮层：编号 / 名称 / 水口列表 / 所属板件 ---- */}
           {selectedPart ? (
@@ -202,7 +220,7 @@ export default function Workbench({ model }: WorkbenchProps) {
           ) : null}
         </div>
 
-        {/* ============ 底部控制条：时间轴 + 播放控制 ============ */}
+        {/* ============ 底部步骤区：步骤标题 + 细进度 + 三列操作 ============ */}
         <ControlBar
           stepIndex={stepIndex}
           total={total}
@@ -218,9 +236,6 @@ export default function Workbench({ model }: WorkbenchProps) {
           onSkip={skipToEnd}
           onCycleSpeed={cycleSpeed}
           onSwitchMode={switchMode}
-          overview={viewMode === "overview"}
-          overviewDisabled={!webglOk}
-          onToggleOverview={toggleViewMode}
         />
       </div>
 

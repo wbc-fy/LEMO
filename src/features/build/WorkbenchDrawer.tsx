@@ -20,10 +20,12 @@
  *     变化），byPart 下按部位边界插分组小标题；
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { drawerDragPreview, drawerHeightCss, isDrawerOpen, resolveDrawerDrag, type DrawerLevel } from "./drawerGesture";
+import styles30 from "./workbench30.module.css";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
 import { usePartColors } from "./partColors";
 import { useWorkbenchView } from "./workbenchStore";
@@ -31,10 +33,10 @@ import styles from "./workbench.module.css";
 
 /** 抽屉标签定义 */
 const DRAWER_TABS = [
-  { key: "runners", label: "板件清单" },
-  { key: "steps", label: "当前步骤" },
+  { key: "runners", label: "板件" },
+  { key: "steps", label: "步骤" },
   { key: "tools", label: "工具" },
-  { key: "structure", label: "结构视图" },
+  { key: "structure", label: "结构" },
 ] as const;
 type DrawerTab = (typeof DRAWER_TABS)[number]["key"];
 
@@ -425,22 +427,79 @@ export default function WorkbenchDrawer({
    * 默认 "steps"——作业中最高频查看的是当前步骤指引 */
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("steps");
 
-  /* 折叠态（移动端空间收口，用户 2026-10-24 要求）：点标签才展开对应面板，
-   * 再点已展开的标签收起；移动端默认全收起（抽屉只剩一行标签 ≈44px，
-   * 视窗收回 42dvh），桌面端（≥1200px 右侧分栏）默认展开保持旧观感。
-   * SSR/首帧恒收起保证水合一致，挂载后按 matchMedia 修正初值 */
-  const [open, setOpen] = useState(false);
+  /* 折叠态（移动端空间收口）：点标签才展开对应面板，再点已展开的标签收起；
+   * 移动端默认全收起（抽屉只剩一行标签），桌面端（≥1200px 右侧分栏）默认展开。
+   * 2026-12-05 用户令：底部把手可拖动——上拉逐级占满全屏、下拉回到底边栏状态。
+   * 三档（collapsed / open / full）与落档判定在 drawerGesture.ts（带单测）。 */
+  const [level, setLevel] = useState<DrawerLevel>("collapsed");
   useEffect(() => {
-    if (window.matchMedia("(min-width: 1200px)").matches) setOpen(true);
+    if (window.matchMedia("(min-width: 1200px)").matches) setLevel("open");
   }, []);
+  const open = isDrawerOpen(level);
   const activateTab = (key: DrawerTab) => {
     if (key === drawerTab) {
-      setOpen((v) => !v); // 点已选中的标签 = 展开/收起切换
+      /* 点已选中的标签：展开↔收起；已占满时先退回默认展开高度（避免一次误触直接收起） */
+      setLevel((current) => (current === "full" ? "open" : current === "open" ? "collapsed" : "open"));
     } else {
       setDrawerTab(key);
-      setOpen(true); // 切换面板恒为展开（收起态下点任意标签 = 展开该面板）
+      setLevel((current) => (current === "full" ? "full" : "open"));
     }
   };
+
+  /* ---- 把手拖拽：只做指针事件与预览位移，落档交给纯函数 ----
+     2026-12-05 两个稳健性要求（实况截图踩过）：预览位移夹在 ±小范围（抽屉不会飞走）、
+     松手判定挂在 window 上（指针在把手外松开/被浏览器取消也必须落档并复位）。 */
+  const [dragDy, setDragDy] = useState(0);
+  const dragRef = useRef<{ startY: number; level: DrawerLevel; pointerId: number } | null>(null);
+  const onGripPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    /* 只认主指针（触屏/鼠标左键）；避免多指缩放时插一脚 */
+    if (!event.isPrimary || event.button > 0) return;
+    dragRef.current = { startY: event.clientY, level, pointerId: event.pointerId };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* 部分浏览器对合成事件不支持捕获，下面 window 监听兜底 */
+    }
+    setDragDy(0);
+  };
+  const onGripPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    setDragDy(drawerDragPreview(event.clientY - drag.startY));
+  };
+  const finishGripDrag = (clientY: number | null) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    if (clientY !== null) {
+      setLevel(resolveDrawerDrag(drag.level, clientY - drag.startY));
+    }
+    /* 无坐标（pointercancel / 窗口失焦）：不换档，只复位预览 */
+    setDragDy(0);
+  };
+  /* 松手/取消一律在 window 收口：把手被手指盖住时 pointerup 仍会冒泡到 window */
+  useEffect(() => {
+    const onUp = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      finishGripDrag(event.clientY);
+    };
+    const onCancel = () => finishGripDrag(null);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    return () => {
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+    };
+    // finishGripDrag 只读 ref，不随渲染变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* 换档/切面板后复位预览，避免残留位移让抽屉错位 */
+  useEffect(() => {
+    setDragDy(0);
+  }, [level, drawerTab]);
 
   /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
    * StepsPanel 不渲染任何小标题，DOM 与原实现一致） */
@@ -463,7 +522,28 @@ export default function WorkbenchDrawer({
   const toggleSelect = useWorkbenchView((s) => s.toggleSelect);
 
   return (
-    <div className={styles.drawer}>
+    <div
+      className={cn(styles.drawer, dragDy !== 0 && styles30.drawerDragging)}
+      style={{
+        /* 高度由档位固定，不跟面板内容走——切四个模块时覆盖范围不变 */
+        height: drawerHeightCss(level),
+        maxHeight: level === "collapsed" ? undefined : drawerHeightCss(level),
+        ...(dragDy !== 0
+          ? { transform: `translateY(${dragDy}px)` }
+          : { transition: "height 0.22s ease, max-height 0.22s ease, transform 0.22s ease" }),
+      }}
+    >
+      {/* 拖拽把手：上拉逐级占满、下拉回到底边栏（键盘用户仍可用标签行展开/收起） */}
+      <div
+        className={styles30.drawerGrip}
+        role="separator"
+        aria-label="拖动调整面板高度"
+        aria-orientation="horizontal"
+        onPointerDown={onGripPointerDown}
+        onPointerMove={onGripPointerMove}
+      >
+        <span className={styles30.drawerGripBar} aria-hidden />
+      </div>
       {/* ---- 面板切换 tab 栏（兼折叠开关：点选中项展开/收起） ---- */}
       <div className={styles.drawerTabs} role="tablist">
         {DRAWER_TABS.map((t) => (
