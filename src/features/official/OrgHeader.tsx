@@ -1,8 +1,8 @@
 /**
  * 官方主页头部（指南 07 / 规范 §05.3）
- * - 封面 + 机构头像（无头像字段时用机构类型图形，不伪造图片）；头像压封面下缘
- * - 名称、身份类型、认证徽章；认证=身份核验、非质量担保（可展开说明）
- * - 简介与真实计数（动态/公告）；没有的数据不显示，不写假数字
+ * 版式对齐概念图：16:9 封面 → 深色圆形头像（机构名首字）压封面下缘 →
+ * 名称/身份 + 两列真实计数（动态/公告）→ 简介 → 认证说明收纳。
+ * 机构没有头像字段/官网页/关注者数据时不伪造，计数只用真实值。
  */
 import type { FC } from "react";
 import Cover from "@/components/ui/Cover";
@@ -19,31 +19,54 @@ const ORG_KIND_ART: Record<string, FC<IconProps>> = {
   "🎪": IconTent, // 活动机构
 };
 
-export default function OrgHeader({ org, postCount }: { org: Organization; /** 动态条数（真实计数） */ postCount?: number }) {
+export default function OrgHeader({
+  org,
+  postCount,
+}: {
+  org: Organization;
+  /** 动态条数（真实计数） */
+  postCount?: number;
+}) {
   if (!org) return null;
   const kind = orgKindMeta[org.kind] ?? { label: "官方账号", icon: "" };
   const KindIcon = ORG_KIND_ART[kind.icon] ?? IconGlobe;
   const noticeCount = org.announcements?.length ?? 0;
+  /* 机构无头像字段：概念图是深色圆 + 名称首字，这里同法承托，不伪造图片 */
+  const initial = org.name.trim().charAt(0) || "乐";
+
   return (
     <header className="lm-official__head">
       <Cover cover={org.cover} ratio="16-9" artSize={56} rounded />
       <div className="lm-official__identity">
-        {/* 机构头像位：用类型图形承托（Organization 无头像字段，不伪造图片） */}
         <span className="lm-official__avatar" aria-hidden>
-          <KindIcon size={26} strokeWidth={1.8} />
+          {initial}
         </span>
         <div className="lm-official__who">
           <h1 className="lm-official__name lm-ellipsis-1">{org.name}</h1>
           <span className="lm-official__kind">
             <KindIcon size={13} strokeWidth={1.8} />
-            {kind.label}
-            {postCount !== undefined || noticeCount > 0 ? <span aria-hidden>·</span> : null}
-            {postCount !== undefined ? <span>{postCount} 条动态</span> : null}
-            {noticeCount > 0 ? <span>{noticeCount} 条公告</span> : null}
+            <span>{kind.label}</span>
+            <span aria-hidden>·</span>
+            <span>官方账号</span>
           </span>
         </div>
         <span className="lm-official__badge">{org.verified ? <VerifyBadge kind={org.kind} /> : <UnverifiedBadge />}</span>
       </div>
+
+      {/* 两列真实计数（概念图位：动态 / 关注者；关注者数据未接入，用公告数占同版式位） */}
+      <div className="lm-official__stats" role="group" aria-label="账号数据">
+        {postCount !== undefined ? (
+          <div className="lm-official__stat">
+            <span className="lm-official__stat-value">{postCount}</span>
+            <span className="lm-official__stat-label">动态</span>
+          </div>
+        ) : null}
+        <div className="lm-official__stat">
+          <span className="lm-official__stat-value">{noticeCount}</span>
+          <span className="lm-official__stat-label">公告</span>
+        </div>
+      </div>
+
       <p className="lm-official__intro">{org.intro}</p>
       {/* 认证解释：点开才展开，不占首屏；认证是身份核验，不是质量担保（规范 §05.3） */}
       <details className="lm-official__verify">

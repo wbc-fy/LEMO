@@ -25,22 +25,20 @@ export function modPartCover(part: ModPart): CoverStyle {
 export default function ModPartCard({
   part,
   showLiked = false,
+  showLikeCount = false,
   typeLabel,
 }: {
   part: ModPart;
   showLiked?: boolean;
-  /** 指南 03 列表轻量类型标识（3D 体验 / 图文展示）；不传不渲染 */
+  /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
+  showLikeCount?: boolean;
+  /** 指南 03 列表轻量类型标识（3D 体验 / 图文展示），渲染在作者行 */
   typeLabel?: string;
 }) {
   const photoCount = part.effectPhotos.length;
   return (
     <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
       <div style={{ position: "relative" }}>
-        {typeLabel ? (
-          <span className="lm-corner-badge">
-            <span className="lm-badge lm-badge--neutral">{typeLabel}</span>
-          </span>
-        ) : null}
         {photoCount > 1 ? (
           <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
@@ -53,7 +51,12 @@ export default function ModPartCard({
         <div className="lm-note__author">
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          {showLiked ? (
+          {typeLabel ? <span className="lm-note__type">{typeLabel}</span> : null}
+          {showLikeCount ? (
+            <span className="lm-note__like" aria-label={`${part.likeCount ?? 0} 个赞`}>
+              <IconHeart size={13} /> {formatCount(part.likeCount ?? 0)}
+            </span>
+          ) : showLiked ? (
             <span className="lm-note__like" style={{ color: "var(--lemo-primary)" }} aria-label={`已喜欢，${part.likeCount ?? 0} 个赞`}>
               <IconHeart size={13} filled /> {formatCount(part.likeCount ?? 0)}
             </span>

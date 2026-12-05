@@ -11,7 +11,6 @@
  * - 指南 03 的「设计师」入口属于指南 04 的独立索引页；本页先不做假入口
  */
 import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState, SkeletonGrid } from "@/components/ui/States";
 import ModPartCard from "@/features/modparts/ModPartCard";
@@ -22,7 +21,6 @@ import {
   DISCOVERY_CATEGORIES,
   DISCOVERY_KINDS,
   useModPartDiscovery,
-  type DiscoveryKind,
 } from "@/features/modparts/useModPartDiscovery";
 
 export default function ModPartDiscovery() {
@@ -61,13 +59,35 @@ export default function ModPartDiscovery() {
         placeholder="搜索改件、设计师、模型"
         ariaLabel="搜索改件作品"
       />
-      <ChipRow
-        items={DISCOVERY_KINDS}
-        activeKey={kind}
-        onChange={(k) => setKind(k as DiscoveryKind)}
-        ariaLabel="作品类型：全部作品 / 3D 体验 / 图文展示"
-      />
-      <ChipRow items={DISCOVERY_CATEGORIES} activeKey={category} onChange={setCategory} ariaLabel="改件品类" />
+      {/* 类型筛选：文字 tab + 选中红下划线（对齐指南 03 概念图，不用深色胶囊） */}
+      <div className="lm-discovery__tabs" role="tablist" aria-label="作品类型：全部作品 / 3D 体验 / 图文展示">
+        {DISCOVERY_KINDS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={kind === item.key}
+            className={kind === item.key ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
+            onClick={() => setKind(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {/* 品类：浅粉胶囊横滑，选中红字浅红底 */}
+      <div className="lm-discovery__cats" role="group" aria-label="改件品类">
+        {DISCOVERY_CATEGORIES.map((item) => (
+          <button
+            key={item.key || "@all"}
+            type="button"
+            aria-pressed={category === item.key}
+            className={category === item.key ? "lm-discovery__cat lm-discovery__cat--active" : "lm-discovery__cat"}
+            onClick={() => setCategory(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
       {error ? (
         <div className="lm-discovery__error" role="alert">
@@ -95,11 +115,6 @@ export default function ModPartDiscovery() {
 
       {items.length ? (
         <>
-          {total > 0 ? (
-            <p className="lm-discovery__count" role="status">
-              共 {total} 件改件作品
-            </p>
-          ) : null}
           <div
             className="lm-grid-2col"
             onClickCapture={(e) => {
@@ -107,7 +122,7 @@ export default function ModPartDiscovery() {
             }}
           >
             {items.map((part) => (
-              <ModPartCard key={part.id} part={part} typeLabel={typeLabel(part)} />
+              <ModPartCard key={part.id} part={part} typeLabel={typeLabel(part)} showLikeCount />
             ))}
           </div>
           {loading ? (
