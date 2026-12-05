@@ -104,8 +104,9 @@ routerAdd("POST", "/api/lemo/worker/jobs/heartbeat", (e) => {
     const now = new Date().toISOString().replace("T", " ");
     const until = new Date(Date.now() + leaseMs).toISOString().replace("T", " ");
 
-    /* 租约过期后不再续命：必须由回收路径重新发放 token，旧批次自然失效 */
-    const expiredClause = " AND (leaseUntil = '' OR leaseUntil >= {:now})";
+    /* 租约过期后不再续命：必须由回收路径重新发放 token，旧批次自然失效。
+       空租约同样视为失效；条件与 bind 的键必须一致（这里是 {:n}）。 */
+    const expiredClause = " AND leaseUntil != '' AND leaseUntil >= {:n}";
     const result = stage
       ? e.app.db().newQuery(
           "UPDATE upload_jobs SET leaseUntil = {:u}, stage = {:s}, updated = {:n} " +
@@ -164,31 +165,65 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
     if (status === "succeeded") {
       const stage = String(body.stage || "verify");
       const outputKey = String(body.outputKey || "");
-      /* STL 契约：stage=skipped + outputKey='' + pieces=1；GLB 必须有产物键 */
-      if (stage !== "skipped" && !outputKey) return e.json(400, { ok: false, error: "缺少 outputKey" });
+      const pieces = parseInt(body.pieces, 10) || 0;
+      const inputKey = job.getString("inputKey") || "";
+      const isStl = /\.stl$/i.test(inputKey);
+      /* STL：只有 .stl 源文件允许 stage=skipped 且不带产物键；GLB 不可用 skipped 绕过 */
+      if (stage === "skipped") {
+        if (!isStl) return e.json(400, { ok: false, error: "只有 STL 可以跳过加工" });
+        if (outputKey) return e.json(400, { ok: false, error: "skipped 不得带产物键" });
+      } else if (!outputKey) {
+        return e.json(400, { ok: false, error: "缺少 outputKey" });
+      }
 
-      const updated = e.app.db().newQuery(
-        "UPDATE upload_jobs SET status = 'succeeded', stage = {:st}, outputKey = {:ok}, " +
-        "originalBytes = {:ob}, optimizedBytes = {:op}, pieces = {:p}, error = '', " +
-        "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
-        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t} " +
-        "AND (leaseUntil = '' OR leaseUntil >= {:n})"
-      ).bind({
-        st: stage, ok: outputKey,
-        ob: parseInt(body.originalBytes, 10) || 0,
-        op: parseInt(body.optimizedBytes, 10) || 0,
-        p: parseInt(body.pieces, 10) || 0,
-        n: now, id: jobId, w: workerId, t: token,
-      }).execute();
-      if (updated.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
-
-      /* 关键：裸 SQL 不会触发 Record 钩子；重新 save 一次让 modparts.pb.js 的
-         onRecordAfterUpdateSuccess 同步 processedKey / pieceCount（带作者+源文件校验）。 */
+      /* 终态 + mod_parts 产物同步放在同一事务：要么都成功，要么都回滚（不再只记日志） */
+      let lost = false;
       try {
-        const fresh = e.app.findRecordById("upload_jobs", jobId);
-        e.app.save(fresh);
+        e.app.runInTransaction((tx) => {
+          const updated = tx.db().newQuery(
+            "UPDATE upload_jobs SET status = 'succeeded', stage = {:st}, outputKey = {:ok}, " +
+            "originalBytes = {:ob}, optimizedBytes = {:op}, pieces = {:p}, error = '', " +
+            "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
+            "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t} " +
+            "AND leaseUntil != '' AND leaseUntil >= {:n}"
+          ).bind({
+            st: stage, ok: outputKey,
+            ob: parseInt(body.originalBytes, 10) || 0,
+            op: parseInt(body.optimizedBytes, 10) || 0,
+            p: pieces,
+            n: now, id: jobId, w: workerId, t: token,
+          }).execute();
+          if (updated.rowsAffected() !== 1) {
+            lost = true;
+            throw new Error("LOST_LEASE");
+          }
+          /* 测试专用故障注入：验证"产物同步失败 → 任务与同步整体回滚" */
+          if ($os.getenv("LEMO_FAULT_WORKER_SETTLE") === "modparts") {
+            throw new Error("fault injected: mod_parts sync");
+          }
+          const pid = job.getString("partId");
+          if (!pid) return;
+          let part = null;
+          try { part = tx.findRecordById("mod_parts", pid); } catch (err) { part = null; }
+          if (!part) return;
+          /* 作者 + 源文件匹配保护：不匹配就不同步（任务本身照常成功） */
+          if (part.getString("authorId") !== job.getString("ownerId") ||
+              part.getString("glbKey") !== inputKey) return;
+          let changed = false;
+          if (outputKey && part.getString("processedKey") !== outputKey) {
+            part.set("processedKey", outputKey);
+            changed = true;
+          }
+          if (pieces > 0 && part.getInt("pieceCount") !== pieces) {
+            part.set("pieceCount", pieces);
+            changed = true;
+          }
+          if (changed) tx.save(part);
+        });
       } catch (err) {
-        console.log("[workerjobs] 产物回写钩子触发失败（播放端将回落原始件）: " + err);
+        if (lost) return e.json(409, { ok: false, code: "lost_lease" });
+        console.log("[workerjobs] 成功结算/产物同步失败（事务已回滚）: " + err);
+        return e.json(500, { ok: false, error: "结算失败" });
       }
       return e.json(200, { ok: true, retry: false });
     }
@@ -200,14 +235,16 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
       const retried = e.app.db().newQuery(
         "UPDATE upload_jobs SET status = 'pending', stage = 'download', error = {:e}, " +
         "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
-        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}"
+        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t} " +
+        "AND leaseUntil != '' AND leaseUntil >= {:n}"
       ).bind({ e: message + "（本轮 " + budget + "/" + maxAttempts + "，将自动重试）", n: now, id: jobId, w: workerId, t: token }).execute();
       if (retried.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
       return e.json(200, { ok: true, retry: true });
     }
     const failed = e.app.db().newQuery(
       "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
-      "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}"
+      "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t} " +
+      "AND leaseUntil != '' AND leaseUntil >= {:n}"
     ).bind({ e: message, n: now, id: jobId, w: workerId, t: token }).execute();
     if (failed.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
     return e.json(200, { ok: true, retry: false });

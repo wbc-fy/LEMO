@@ -81,7 +81,9 @@ export async function runOnce({ pb, transport, io }) {
     if (!res.bytes || res.bytes.length === 0) throw new Error("加工产物为空");
 
     // 版本进键名而不是加字段：将来换参数重跑时新旧产物天然并存
-    const outKey = `${job.inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}.glb`;
+    /* 执行批次隔离：产物键带 leaseToken，旧执行批次即使上传成功也写不到新批次的键上 */
+    const batchSuffix = leaseToken ? `-${leaseToken}` : "";
+    const outKey = `${job.inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}${batchSuffix}.glb`;
     await pb.setStage(job.id, "upload", leaseToken);
     /* 租约可能在长加工期间丢失：写入产物前再断言一次，隔离旧执行者的 OSS 副作用 */
     if (!(await pb.assertLease(job.id, leaseToken))) {

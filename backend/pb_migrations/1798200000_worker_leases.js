@@ -33,6 +33,22 @@ migrate((app) => {
   app.db().newQuery(
     "CREATE INDEX IF NOT EXISTS `idx_upload_jobs_lease` ON `upload_jobs` (`status`, `leaseUntil`)"
   ).execute();
+
+  /* 收紧 processing_workers 的 PATCH 权限：任务状态/租约/次数/产物键只能走专用路由，
+     worker 侧普通 PATCH 仅保留维护能力（stage / pieces）。 */
+  const workerCol = app.findCollectionByNameOrId("processing_workers");
+  const jobsCol = app.findCollectionByNameOrId("upload_jobs");
+  const forbidden = [
+    "status", "leaseOwner", "leaseToken", "leaseUntil", "attempts", "retryBase",
+    "outputKey", "originalBytes", "optimizedBytes", "error",
+    "ownerId", "partId", "inputKey", "partDeletedAt",
+  ];
+  let rule = "@request.auth.collectionId = '" + workerCol.id + "'";
+  for (const field of forbidden) {
+    rule += " && @request.body." + field + ":changed = false";
+  }
+  jobsCol.updateRule = rule;
+  app.save(jobsCol);
 }, (app) => {
   const collection = app.findCollectionByNameOrId("upload_jobs");
   for (const name of ["leaseOwner", "leaseUntil", "leaseToken", "retryBase"]) {
@@ -42,4 +58,11 @@ migrate((app) => {
   }
   app.save(collection);
   app.db().newQuery("DROP INDEX IF EXISTS `idx_upload_jobs_lease`").execute();
+  /* 恢复 1795700002 建立的原始 worker 更新规则 */
+  const workerCol = app.findCollectionByNameOrId("processing_workers");
+  const jobsCol = app.findCollectionByNameOrId("upload_jobs");
+  jobsCol.updateRule = "@request.auth.collectionId = '" + workerCol.id +
+    "' && @request.body.ownerId:changed = false && @request.body.partId:changed = false" +
+    " && @request.body.inputKey:changed = false && @request.body.partDeletedAt:changed = false";
+  app.save(jobsCol);
 });

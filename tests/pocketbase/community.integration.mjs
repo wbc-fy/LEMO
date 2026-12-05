@@ -4,6 +4,10 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startPocketBase } from "./instance.mjs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { mkdtemp, mkdir, copyFile } from "node:fs/promises";
 import { Pb } from "../../worker/pb.mjs";
 
 const comments = "comments";
@@ -1054,7 +1058,14 @@ test("AI 额度：结算事务中途失败整体回滚，故障解除后重试�
  * 原子领取 / leaseToken 归属 / STL+GLB 成功契约与产物同步 /
  * 过期结算拒绝 / 真实 Pb.reclaimStale 分页 / 管理员重试预算 / 快速重启
  * ============================================================ */
-test("Worker 可靠性：真实加工身份下的领取、租约与产物同步", { timeout: 240_000 }, async (t) => {
+
+/* ============================================================
+ * P2 第三批：Worker 任务可靠性（复审版）
+ * 真实 processing_workers 身份 + 原子领取 + leaseToken 归属 +
+ * STL/GLB 契约 + 真 Pb.reclaimStale 分页 + runOnce 端到端加工 +
+ * 租约丢失隔离 + 产物同步事务 + 管理员重试预算
+ * ============================================================ */
+test("Worker 可靠性：真实加工身份 + 端到端加工与租约语义", { timeout: 240_000 }, async (t) => {
   const { baseUrl, superuser } = await startPocketBase(t);
   const workerEmail = "processor_e2e@lemo.local";
   const workerPassword = randomBytes(18).toString("hex");
@@ -1076,18 +1087,14 @@ test("Worker 可靠性：真实加工身份下的领取、租约与产物同步"
       method: "POST",
       headers: { Authorization: workerToken, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(10_000),
     });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
-  const pb = new Pb({
-    baseUrl,
-    identity: workerEmail,
-    password: workerPassword,
-    workerId: "w_real",
-    leaseMs: 5000,
-    maxAttempts: 2,
-  });
+  const workerPb = (workerId = "w_real", leaseMs = 60_000, maxAttempts = 2) =>
+    new Pb({ baseUrl, identity: workerEmail, password: workerPassword, workerId, leaseMs, maxAttempts });
+  const pb = workerPb();
+
   const created = [];
   const make = async (tag, over = {}) => {
     const row = await superuser.create("upload_jobs", {
@@ -1105,138 +1112,248 @@ test("Worker 可靠性：真实加工身份下的领取、租约与产物同步"
   };
   const claim = async (workerId = "w_real", leaseMs = 60_000, jobId = "") => {
     const r = await workerCall("/api/lemo/worker/jobs/claim", { workerId, leaseMs, maxAttempts: 2, jobId });
-    if (!r.body?.job) throw new Error("claim 未返回任务: " + JSON.stringify({ status: r.status, body: r.body }));
+    if (r.status !== 200) throw new Error("claim 失败: " + JSON.stringify(r));
     return r;
   };
+  const jobRow = (id) => superuser.get("upload_jobs", id);
 
-  await t.test("STL 成功契约：stage=skipped + 空 outputKey + pieces=1 必须被接受", async () => {
-    const job = await make("stl", { inputKey: "mod-parts/owner_stl/stl.stl" });
-    const claimed = await claim(undefined, undefined, job.id);
-    assert.equal(claimed.body.job.id, job.id);
-    const settled = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: claimed.body.job.leaseToken,
-      status: "succeeded",
-      stage: "skipped",
-      outputKey: "",
-      pieces: 1,
-    });
-    assert.equal(settled.status, 200, JSON.stringify(settled.body));
-    const row = await superuser.get("upload_jobs", job.id);
-    assert.equal(row.status, "succeeded");
-    assert.equal(row.stage, "skipped");
-    assert.equal(row.outputKey, "");
-    assert.equal(row.pieces, 1);
+  await t.test("并发领取同一条 pending：只有一个赢家", async () => {
+    const job = await make("conc");
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        workerCall("/api/lemo/worker/jobs/claim", { workerId: "c_" + i, leaseMs: 60_000, maxAttempts: 3, jobId: job.id })),
+    );
+    const winners = results.filter((r) => r.status === 200 && r.body.job && r.body.job.id === job.id);
+    assert.equal(winners.length, 1, JSON.stringify(results.map((r) => r.body)));
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "running");
+    assert.equal(row.attempts, 1);
+    assert.ok(row.leaseToken, "必须写入 leaseToken");
+    assert.ok(row.leaseUntil, "必须写入 leaseUntil");
   });
 
-  await t.test("GLB 成功：产物键/分件数经 Record 钩子同步到 mod_parts（作者+源文件匹配）", async () => {
-    const inputKey = "mod-parts/owner_glb/glb.glb";
-    const part = await superuser.create("mod_parts", {
-      authorId: "owner_glb",
-      title: "集成测试改件",
-      glbKey: inputKey,
-      status: "published",
-      license: "online",
-      processedKey: "",
-      pieceCount: 0,
+  await t.test("不同执行者归属：非持有者续租/结算 409，持有者 heartbeat 成功", async () => {
+    const job = await make("owner");
+    const claimed = await claim("worker_A", 60_000, job.id);
+    const token = claimed.body.job.leaseToken;
+    const intruderHb = await workerCall("/api/lemo/worker/jobs/heartbeat", {
+      jobId: job.id, workerId: "worker_B", leaseToken: token, leaseMs: 60_000,
     });
-    const job = await make("glb", { partId: part.id, ownerId: "owner_glb", inputKey });
-    const claimed = await claim(undefined, undefined, job.id);
-    assert.equal(claimed.body.job.id, job.id);
+    assert.equal(intruderHb.status, 409, JSON.stringify(intruderHb.body));
+    const intruder = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "worker_B", leaseToken: token, status: "succeeded", outputKey: "x.glb",
+    });
+    assert.equal(intruder.status, 409);
+    assert.equal((await jobRow(job.id)).status, "running", "被拒的结算不得改状态");
+
+    const ownerHb = await workerCall("/api/lemo/worker/jobs/heartbeat", {
+      jobId: job.id, workerId: "worker_A", leaseToken: token, leaseMs: 60_000,
+    });
+    assert.equal(ownerHb.status, 200, JSON.stringify(ownerHb.body));
+    const ok = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "worker_A", leaseToken: token, status: "succeeded", outputKey: "out.glb", pieces: 2,
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  });
+
+  await t.test("STL 成功契约；GLB 不可用 skipped 绕过产物键", async () => {
+    const stl = await make("stl", { inputKey: "mod-parts/owner_stl/stl.stl" });
+    const claimed = await claim("w_real", 60_000, stl.id);
+    const ok = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: stl.id, workerId: "w_real", leaseToken: claimed.body.job.leaseToken,
+      status: "succeeded", stage: "skipped", outputKey: "", pieces: 1,
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+
+    const glb = await make("glb_skip");
+    const claimedGlb = await claim("w_real", 60_000, glb.id);
+    const bad = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: glb.id, workerId: "w_real", leaseToken: claimedGlb.body.job.leaseToken,
+      status: "succeeded", stage: "skipped", outputKey: "", pieces: 1,
+    });
+    assert.equal(bad.status, 400, "GLB 不允许 skipped");
+  });
+
+  await t.test("GLB 成功：产物键/分件数与 mod_parts 同事务同步", async () => {
+    const inputKey = "mod-parts/owner_sync/sync.glb";
+    const part = await superuser.create("mod_parts", {
+      authorId: "owner_sync", title: "集成测试改件", glbKey: inputKey,
+      status: "published", license: "online", processedKey: "", pieceCount: 0,
+    });
+    const job = await make("sync", { partId: part.id, ownerId: "owner_sync", inputKey });
+    const claimed = await claim("w_real", 60_000, job.id);
     const outputKey = inputKey.replace(/\.glb$/i, ".processed.v1.glb");
     const settled = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: claimed.body.job.leaseToken,
-      status: "succeeded",
-      outputKey,
-      pieces: 7,
-      originalBytes: 100,
-      optimizedBytes: 50,
+      jobId: job.id, workerId: "w_real", leaseToken: claimed.body.job.leaseToken,
+      status: "succeeded", outputKey, pieces: 7, originalBytes: 100, optimizedBytes: 50,
     });
     assert.equal(settled.status, 200, JSON.stringify(settled.body));
     const after = await superuser.get("mod_parts", part.id);
-    assert.equal(after.processedKey, outputKey, "processedKey 必须由钩子同步");
-    assert.equal(after.pieceCount, 7, "pieceCount 必须由钩子同步");
+    assert.equal(after.processedKey, outputKey);
+    assert.equal(after.pieceCount, 7);
     await superuser.remove("mod_parts", part.id);
   });
 
   await t.test("租约过期后结算被拒；同 workerId 重领换新 token，旧 token 失效", async () => {
     const job = await make("lease");
     const first = await claim("w_real", 5000, job.id);
-    assert.equal(first.body.job.id, job.id);
     const oldToken = first.body.job.leaseToken;
-    assert.ok(oldToken, "claim 必须返回 leaseToken");
-
     await new Promise((r) => setTimeout(r, 5200));
-    const expired = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: oldToken,
-      status: "succeeded",
-      outputKey: "late.glb",
+
+    const expiredHb = await workerCall("/api/lemo/worker/jobs/heartbeat", {
+      jobId: job.id, workerId: "w_real", leaseToken: oldToken, leaseMs: 60_000,
     });
-    assert.equal(expired.status, 409, JSON.stringify(expired.body));
+    assert.equal(expiredHb.status, 409, "过期租约不得续命");
+
+    const expired = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "w_real", leaseToken: oldToken, status: "succeeded", outputKey: "late.glb",
+    });
+    assert.equal(expired.status, 409);
 
     const reclaimed = await pb.reclaimStale();
     assert.ok(reclaimed.reclaimed >= 1, JSON.stringify(reclaimed));
     const again = await claim("w_real", 60_000, job.id);
-    assert.equal(again.body.job.id, job.id);
     assert.notEqual(again.body.job.leaseToken, oldToken, "重新领取必须换新 token");
     const staleSettle = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: oldToken,
-      status: "succeeded",
-      outputKey: "late.glb",
+      jobId: job.id, workerId: "w_real", leaseToken: oldToken, status: "succeeded", outputKey: "late.glb",
     });
-    assert.equal(staleSettle.status, 409, "旧批次 token 不得结算新租约");
+    assert.equal(staleSettle.status, 409);
     const ok = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: again.body.job.leaseToken,
-      status: "succeeded",
-      outputKey: "out.glb",
+      jobId: job.id, workerId: "w_real", leaseToken: again.body.job.leaseToken,
+      status: "succeeded", outputKey: "out.glb",
     });
     assert.equal(ok.status, 200, JSON.stringify(ok.body));
   });
 
-  await t.test("快速重启：旧租约未到期时不被回收，也不误伤", async () => {
-    const job = await make("fast");
-    const claimed = await claim("w_real", 60_000, job.id);
+  await t.test("runOnce 端到端：真实 Pb + 本地 transport 完成一次 GLB 加工", async () => {
+    const { makeLocalTransport } = await import("../../worker/transport-local.mjs");
+    const { runOnce } = await import("../../worker/index.mjs");
+    const { makeIO } = await import("../../worker/process.mjs");
+    const inDir = await mkdtemp(join(tmpdir(), "lemo-worker-in-"));
+    const outDir = await mkdtemp(join(tmpdir(), "lemo-worker-out-"));
+    const key = "mod-parts/owner_e2e/e2e.glb";
+    const target = join(inDir, key);
+    await mkdir(join(inDir, "mod-parts/owner_e2e"), { recursive: true });
+    await copyFile(fileURLToPath(new URL("../../public/models/lm01/parts.glb", import.meta.url)), target);
+
+    const part = await superuser.create("mod_parts", {
+      authorId: "owner_e2e", title: "端到端改件", glbKey: key,
+      status: "published", license: "online", processedKey: "", pieceCount: 0,
+    });
+    const job = await make("e2e", { partId: part.id, ownerId: "owner_e2e", inputKey: key });
+
+    const transport = makeLocalTransport({ inDir, outDir });
+    const io = await makeIO();
+    const realClaimAny = pb.claimNext.bind(pb);
+    pb.claimNext = async () => (await claim("w_real", 60_000, job.id)).body.job;
+    let result;
+    try {
+      result = await runOnce({ pb, transport, io });
+    } finally {
+      pb.claimNext = realClaimAny;
+    }
+    assert.ok(result && result.id === job.id && result.ok === true, JSON.stringify(result));
+
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "succeeded");
+    assert.ok(row.outputKey && row.outputKey.endsWith(".glb"), "产物键必须写入");
+    assert.ok(existsSync(join(outDir, row.outputKey)), "产物必须真的写进 transport");
+    const after = await superuser.get("mod_parts", part.id);
+    assert.equal(after.processedKey, row.outputKey);
+    assert.ok(after.pieceCount > 0);
+    await superuser.remove("mod_parts", part.id);
+  });
+
+  await t.test("租约在加工期间丢失：不写产物、不假成功", async () => {
+    const { makeLocalTransport } = await import("../../worker/transport-local.mjs");
+    const { runOnce } = await import("../../worker/index.mjs");
+    const { makeIO } = await import("../../worker/process.mjs");
+    const inDir = await mkdtemp(join(tmpdir(), "lemo-worker-in2-"));
+    const outDir = await mkdtemp(join(tmpdir(), "lemo-worker-out2-"));
+    const key = "mod-parts/owner_lost/lost.glb";
+    await mkdir(join(inDir, "mod-parts/owner_lost"), { recursive: true });
+    await copyFile(fileURLToPath(new URL("../../public/models/lm01/parts.glb", import.meta.url)), join(inDir, key));
+    const job = await make("lost", { partId: "part_lost", ownerId: "owner_lost", inputKey: key });
+
+    /* 领到后立刻把租约改成过期，模拟"处理期间租约丢失" */
+    const realClaim = pb.claimNext.bind(pb);
+    pb.claimNext = async () => {
+      const claimed = await realClaim();
+      await superuser.update("upload_jobs", claimed.id, { leaseUntil: "2000-01-01 00:00:00" });
+      return claimed;
+    };
+    const putCalls = [];
+    const base = makeLocalTransport({ inDir, outDir });
+    const transport = { ...base, put: async (k, b) => { putCalls.push(k); return base.put(k, b); } };
+    const io = await makeIO();
+    const result = await runOnce({ pb, transport, io });
+    pb.claimNext = realClaim;
+
+    assert.equal(result.ok, false, "租约丢失必须按失败返回");
+    assert.equal(putCalls.length, 0, "租约丢失后不得写 OSS");
+    assert.notEqual((await jobRow(job.id)).status, "succeeded", "不得假成功");
+  });
+
+  await t.test("常驻周期回收：租约过期后 mainLoop 会自行回收", async () => {
+    const { mainLoop } = await import("../../worker/index.mjs");
+    const job = await make("periodic");
+    const claimed = await claim("w_periodic", 5000, job.id);
     assert.equal(claimed.body.job.id, job.id);
+    await new Promise((r) => setTimeout(r, 5200));
+
+    const transport = { name: "stub", head: async () => ({ size: 1 }), get: async () => new Uint8Array(), put: async () => "", del: async () => 204 };
+    const stub = {
+      workerId: "w_periodic",
+      leaseMs: 5000,
+      maxAttempts: 2,
+      leaseToken: "",
+      async reclaimStale() { return pb.reclaimStale(); },
+      async claimNext() { return null; },
+      async expiredReservations() { return []; },
+      async listStaleJobs() { return []; },
+      async assetReferenced() { return true; },
+      async markStage() {},
+    };
+    await mainLoop({ pb: stub, transport, io: {}, idleMs: 0, maxIdlePasses: 2, reclaimEveryMs: 1 });
+    assert.equal((await jobRow(job.id)).status, "pending", "周期回收应把过期任务退回 pending");
+  });
+
+  await t.test("真实 Pb.reclaimStale：205 条过期 + 3 条有效混合，只回收过期", async () => {
+    const validUntil = new Date(Date.now() + 3600_000).toISOString().replace("T", " ");
+    const valid = [];
+    for (let i = 0; i < 3; i += 1) {
+      valid.push(await make("valid_" + i, {
+        status: "running", attempts: 1, retryBase: 0,
+        leaseOwner: "w_real", leaseToken: "valid-" + i, leaseUntil: validUntil,
+      }));
+    }
+    for (let i = 0; i < 205; i += 1) {
+      await make("stale_" + i, {
+        status: "running", attempts: 1, retryBase: 0,
+        leaseOwner: "dead", leaseToken: "dead-" + i, leaseUntil: "2000-01-01 00:00:00",
+      });
+    }
     const result = await pb.reclaimStale();
-    assert.equal(result.reclaimed, 0, JSON.stringify(result));
-    assert.equal((await superuser.get("upload_jobs", job.id)).status, "running");
+    assert.equal(result.reclaimed, 205, JSON.stringify(result));
+    assert.equal((await jobRow(valid[0].id)).status, "running", "有效租约不得被抢");
   });
 
   await t.test("管理员手动重试：历史 attempts 保留，本轮预算重置", async () => {
     const job = await make("retry");
     const first = await claim("w_real", 60_000, job.id);
-    assert.equal(first.body.job.id, job.id);
     const failed = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: first.body.job.leaseToken,
-      status: "failed",
-      maxAttempts: 2,
-      error: "第一次失败",
+      jobId: job.id, workerId: "w_real", leaseToken: first.body.job.leaseToken,
+      status: "failed", maxAttempts: 2, error: "第一次失败",
     });
-    assert.equal(failed.body.retry, true, "预算 2 次：第一次失败应回 pending");
+    assert.equal(failed.body.retry, true);
     const second = await claim("w_real", 60_000, job.id);
-    assert.equal(second.body.job.id, job.id);
-    assert.equal((await superuser.get("upload_jobs", job.id)).attempts, 2, "第二次领取后 attempts 应为 2");
+    assert.equal((await jobRow(job.id)).attempts, 2);
     const terminal = await workerCall("/api/lemo/worker/jobs/settle", {
-      jobId: job.id,
-      workerId: "w_real",
-      leaseToken: second.body.job.leaseToken,
-      status: "failed",
-      maxAttempts: 2,
-      error: "第二次失败",
+      jobId: job.id, workerId: "w_real", leaseToken: second.body.job.leaseToken,
+      status: "failed", maxAttempts: 2, error: "第二次失败",
     });
     assert.equal(terminal.body.retry, false);
-    assert.equal((await superuser.get("upload_jobs", job.id)).status, "failed");
+    assert.equal((await jobRow(job.id)).status, "failed");
 
     const retry = await fetch(baseUrl + "/api/lemo/job-retry", {
       method: "POST",
@@ -1244,46 +1361,89 @@ test("Worker 可靠性：真实加工身份下的领取、租约与产物同步"
       body: JSON.stringify({ jobId: job.id }),
     });
     assert.equal(retry.status, 200, await retry.text());
-    const row = await superuser.get("upload_jobs", job.id);
+    const row = await jobRow(job.id);
     assert.equal(row.status, "pending");
     assert.equal(row.retryBase, row.attempts, "手动重试应把预算起点推到当前 attempts");
-
     const third = await claim("w_real", 60_000, job.id);
-    assert.equal(third.body.job.id, job.id, "新一轮预算内必须能重新领取");
-    assert.equal((await superuser.get("upload_jobs", job.id)).attempts, 3, "历史 attempts 继续累加");
+    assert.equal(third.body.job.id, job.id);
+    assert.equal((await jobRow(job.id)).attempts, 3);
   });
 
-  await t.test("真实 Pb.reclaimStale：>200 条且有效/过期租约混合，只回收过期", async () => {
-    const nowMs = Date.now();
-    const validLease = new Date(nowMs + 3600_000).toISOString().replace("T", " ");
-    const valid = [];
-    for (let i = 0; i < 3; i += 1) {
-      valid.push(await make("valid_" + i, {
-        status: "running",
-        attempts: 1,
-        retryBase: 0,
-        leaseOwner: "w_real",
-        leaseToken: "valid-" + i,
-        leaseUntil: validLease,
-      }));
-    }
-    for (let i = 0; i < 205; i += 1) {
-      await make("stale_" + i, {
-        status: "running",
-        attempts: 1,
-        retryBase: 0,
-        leaseOwner: "dead",
-        leaseToken: "dead-" + i,
-        leaseUntil: "2000-01-01 00:00:00",
+  await t.test("普通 PATCH 不能绕过路由：状态/租约/次数/产物键一律被拒", async () => {
+    const job = await make("patch");
+    for (const patch of [
+      { status: "succeeded" },
+      { leaseToken: "forged" },
+      { outputKey: "evil.glb" },
+      { attempts: 9 },
+    ]) {
+      const res = await fetch(baseUrl + "/api/collections/upload_jobs/records/" + job.id, {
+        method: "PATCH",
+        headers: { Authorization: workerToken, "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
       });
+      rejected({ status: res.status, body: await res.json().catch(() => null), label: "PATCH " + JSON.stringify(patch) }, 400, 403, 404);
     }
-    const result = await pb.reclaimStale();
-    assert.equal(result.reclaimed, 205, JSON.stringify(result));
-    assert.equal((await superuser.get("upload_jobs", valid[0].id)).status, "running", "有效租约不得被抢");
+    assert.equal((await jobRow(job.id)).status, "pending");
+    const stageOk = await fetch(baseUrl + "/api/collections/upload_jobs/records/" + job.id, {
+      method: "PATCH",
+      headers: { Authorization: workerToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ stage: "optimize" }),
+    });
+    assert.equal(stageOk.status, 200, "维护字段 stage 仍可写");
   });
-
 
   for (const id of created) {
     try { await superuser.remove("upload_jobs", id); } catch { /* 已删 */ }
   }
+});
+
+test("Worker 产物同步故障：结算事务整体回滚（故障注入）", { timeout: 120_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t, { LEMO_FAULT_WORKER_SETTLE: "modparts" });
+  const workerEmail = "processor_fault@lemo.local";
+  const workerPassword = randomBytes(18).toString("hex");
+  await superuser.create("processing_workers", {
+    email: workerEmail, password: workerPassword, passwordConfirm: workerPassword,
+  });
+  const login = await fetch(baseUrl + "/api/collections/processing_workers/auth-with-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: workerEmail, password: workerPassword }),
+  });
+  const workerToken = (await login.json()).token;
+  const call = async (path, body) => {
+    const res = await fetch(baseUrl + path, {
+      method: "POST",
+      headers: { Authorization: workerToken, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  const inputKey = "mod-parts/owner_fault/fault.glb";
+  const part = await superuser.create("mod_parts", {
+    authorId: "owner_fault", title: "回滚测试", glbKey: inputKey,
+    status: "published", license: "online", processedKey: "", pieceCount: 0,
+  });
+  const job = await superuser.create("upload_jobs", {
+    partId: part.id, ownerId: "owner_fault", inputKey,
+    status: "pending", stage: "download", attempts: 0, retryBase: 0,
+  });
+  const claimed = await call("/api/lemo/worker/jobs/claim", { workerId: "w_fault", leaseMs: 60_000, maxAttempts: 2, jobId: job.id });
+  assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+  const token = claimed.body.job.leaseToken;
+
+  const settled = await call("/api/lemo/worker/jobs/settle", {
+    jobId: job.id, workerId: "w_fault", leaseToken: token,
+    status: "succeeded", outputKey: "out.glb", pieces: 3,
+  });
+  assert.equal(settled.status, 500, JSON.stringify(settled.body));
+  const row = await superuser.get("upload_jobs", job.id);
+  assert.equal(row.status, "running", "事务回滚后任务必须仍是 running");
+  assert.equal(row.outputKey, "", "回滚后不得留下产物键");
+  const after = await superuser.get("mod_parts", part.id);
+  assert.equal(after.processedKey, "", "回滚后不得留下半套产物键");
+
+  await superuser.remove("mod_parts", part.id);
+  await superuser.remove("upload_jobs", job.id);
 });
