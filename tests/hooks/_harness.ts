@@ -296,17 +296,33 @@ export interface RouteEventOptions {
   auth?: MockRecord | null;
   body?: Record<string, unknown>;
   query?: Record<string, string>;
-  /** 请求头（x-lemo-internal-key 等信任边界断言用）；键名大小写不敏感由钩子自己兜 */
+  /** 原始请求头（按 HTTP 原样写：`X-Lemo-Internal-Key`）；mock 会同时提供 PB 的两种读取面 */
   headers?: Record<string, string>;
   realIP?: string;
 }
 
+/** PB 实测（2026-12-05）：requestInfo().headers 的键是**小写下划线**（x_lemo_internal_key） */
+function normalizedHeaders(raw: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    out[key.toLowerCase().replace(/-/g, "_")] = value;
+  }
+  return out;
+}
+
 /** 路由事件：handler return e.json(...) → { status, data } */
 export function makeRouteEvent(opts: RouteEventOptions): Record<string, unknown> {
+  const raw = opts.headers ?? {};
+  const get = (name: string): string => {
+    const hit = Object.keys(raw).find((key) => key.toLowerCase() === String(name).toLowerCase());
+    return hit === undefined ? "" : raw[hit];
+  };
   return {
     auth: opts.auth ?? undefined,
     app: opts.app,
-    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: opts.headers ?? {} }),
+    /* 与真实 PB 同形：e.request.header.get 读原头；requestInfo().headers 是规范化 Map */
+    request: { header: { get } },
+    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: normalizedHeaders(raw) }),
     realIP: () => opts.realIP ?? "203.0.113.9",
     json: (status: number, data: unknown) => ({ status, data }),
   };

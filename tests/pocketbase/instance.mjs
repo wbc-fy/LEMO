@@ -23,7 +23,8 @@ async function freePort() {
   return port;
 }
 
-export async function startPocketBase(test) {
+/** 启动一个真实 PB 实例。extraEnv 覆盖进程 env（透传给子进程；用于内部凭证等信任边界用例）。 */
+export async function startPocketBase(test, extraEnv = {}) {
   const version = (await readFile(join(backend, "Dockerfile"), "utf8")).match(/^ARG PB_VERSION=(\S+)/m)?.[1];
   assert.ok(version, "Dockerfile 缺少 PB_VERSION");
   const binary = process.env.PB_BINARY
@@ -63,7 +64,7 @@ export async function startPocketBase(test) {
     }
   });
 
-  const env = { ...process.env, TURNSTILE_SECRET: "", NO_COLOR: "1" };
+  const env = { ...process.env, TURNSTILE_SECRET: "", NO_COLOR: "1", LEMO_INTERNAL_ALLOW_OPEN: "1", ...extraEnv };
   const run = (...args) => {
     const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
     if (result.error) throw result.error;
@@ -147,7 +148,7 @@ function makeClient(baseUrl, token = "") {
     async signIn(collection, identity, password) {
       const result = checked(await request("POST", `/api/collections/${collection}/auth-with-password`, { identity, password }));
       assert.ok(result.token, "PocketBase 登录未返回 token");
-      return { ...makeClient(baseUrl, result.token), user: result.record };
+      return { ...makeClient(baseUrl, result.token), user: result.record, token: result.token };
     },
     create: async (collection, data) => checked(await request("POST", records(collection), data)),
     tryCreate: (collection, data) => request("POST", records(collection), data),

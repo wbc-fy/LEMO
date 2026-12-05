@@ -12,7 +12,10 @@ import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harnes
  *   ③ token 记账同时写个人行与哨兵行。
  * 真 DB 上的事务回滚语义仍走 PB 集成测试，harness 只覆盖可离线断言的部分。
  */
-const loadAgent = (env: Record<string, string> = {}) => {
+/** 本地开关：未配置 secret 时，钩子只认显式 LEMO_INTERNAL_ALLOW_OPEN=1（生产默认拒绝） */
+const LOCAL_OPEN = { LEMO_INTERNAL_ALLOW_OPEN: "1" };
+
+const loadAgent = (env: Record<string, string> = LOCAL_OPEN) => {
   const h = loadHook("agent.pb.js", { env });
   const fn = h.routes.find(
     (r) => r.method === "POST" && r.path === "/api/lemo/agent/usage",
@@ -21,7 +24,7 @@ const loadAgent = (env: Record<string, string> = {}) => {
   return fn;
 };
 
-/** 默认（未配置内部 secret）= 旧行为，供既有用例使用 */
+/** 默认（本地开关打开、未配置内部 secret）= 旧行为，供既有用例使用 */
 const handler = loadAgent();
 
 type Usage = { ok: boolean; remaining?: number; error?: string };
@@ -157,8 +160,16 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
       data: Usage;
     };
 
-  it("未配置 secret → 维持旧行为（已登录即放行）", () => {
-    const res = run(loadAgent(), undefined);
+  it("未配置 secret 且未开本地开关 → 503（生产漏配不能静默放行）", () => {
+    const app = makeApp();
+    const res = run(loadAgent({}), undefined, app);
+    expect(res.status).toBe(503);
+    expect(String(res.data.error)).toContain("未配置内部凭证");
+    expect(app.queries).toHaveLength(0);
+  });
+
+  it("本地开关 LEMO_INTERNAL_ALLOW_OPEN=1 → 未配置 secret 时维持旧行为", () => {
+    const res = run(loadAgent(LOCAL_OPEN), undefined);
     expect(res.status).toBe(200);
   });
 
@@ -169,17 +180,22 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
     expect(noHeader.data.error).toBe("额度服务仅限内部调用");
 
     const wrong = makeApp();
-    expect(run(h, { "x-lemo-internal-key": "guess" }, wrong).status).toBe(401);
+    expect(run(h, { "X-Lemo-Internal-Key": "guess" }, wrong).status).toBe(401);
     expect(wrong.queries).toHaveLength(0);
+
+    /* 下划线拼写（PB 规范化后的形状）也不能当成密钥通过 */
+    const underscore = makeApp();
+    expect(run(h, { "x_lemo_internal_key": "guess" }, underscore).status).toBe(401);
+    expect(underscore.queries).toHaveLength(0);
   });
 
-  it("已配置：头正确 → 200 正常记账（大小写不敏感）", () => {
-    const ok = run(loadAgent(ENV), { "x-lemo-internal-key": ENV.LEMO_INTERNAL_SECRET });
+  it("已配置：原样头名与规范化名都能读到 → 200", () => {
+    const ok = run(loadAgent(ENV), { "X-Lemo-Internal-Key": ENV.LEMO_INTERNAL_SECRET });
     expect(ok.status).toBe(200);
     expect(ok.data.remaining).toBe(19);
 
-    const upper = run(loadAgent(ENV), { "X-Lemo-Internal-Key": ENV.LEMO_INTERNAL_SECRET });
-    expect(upper.status).toBe(200);
+    const lower = run(loadAgent(ENV), { "x-lemo-internal-key": ENV.LEMO_INTERNAL_SECRET });
+    expect(lower.status).toBe(200);
   });
 
   it("tokens 记账同样受内部凭证保护", () => {
