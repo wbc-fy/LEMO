@@ -262,7 +262,8 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
  * 为什么走路由而不是集合 create：去重要"同 token 重发返回原行"，create 钩子
  *   做不到替换响应行；路由先查 (senderId, clientToken) 命中即回原行（deduped=true），
  *   未命中才 app.save 建行。部分唯一索引兜底并发双插（撞索引=对手先建，重查回原行）。
- * 拉黑双向校验镜像 moderation 职责三（app.save 不经过 Request 钩子，路由自校）；
+ * 拉黑双向 / 封禁 / 敏感词三校镜像 moderation（app.save 不经过 Request 钩子，路由自校；
+ *   V3.1.1 补齐后两者：旧 token 直写洞的封禁兜底 + 私信敏感词，原先只有拉黑一项）；
  *   文案与 moderation 逐字一致（前端按服务端文案匹配，§messages 头注）。
  * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
  * ============================================================ */
@@ -278,20 +279,66 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
     if (!recipientId) return e.json(400, { ok: false, error: "缺少接收方，请刷新页面后重试" });
     if (!text) return e.json(400, { ok: false, error: "消息内容不能为空" });
     if (recipientId === me) return e.json(400, { ok: false, error: "不能给自己发私信" });
-    // 拉黑双向（moderation 职责三镜像）
+    // 封禁（moderation 职责四镜像）：authRule 只拦登录/refresh，PB JWT 无状态，
+    // 被封账号的旧 token 走 app.save 直写不经过 Record Request 钩子 → 必须在这里自校。
+    // 与 moderation 同口径：isAdmin 豁免；bannedUntil UTC 定长字符串字典序到期自动放行。
+    // ⚠️ 判定自身异常**失败即拒**（与 moderation 的可用性优先不同）：这里是发送权限边界，
+    //    "读不到身份就照发"等于闸门不存在（二次审查 2026-12-05）。
     try {
-      const blk = e.app.findFirstRecordByFilter(
+      let isAdmin = false;
+      try { isAdmin = !!auth.getBool("isAdmin"); } catch (err) { isAdmin = false; }
+      if (!isAdmin && auth.getBool("isBanned")) {
+        const until = auth.getString("bannedUntil") || "";
+        const nowPB = new Date().toISOString().slice(0, 19).replace("T", " ");
+        if (!until || until >= nowPB) return e.json(400, { ok: false, error: "账号已被封禁" });
+      }
+    } catch (err) {
+      console.log("[messages] send 封禁判定异常，拒绝: " + err);
+      return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
+    }
+    // 拉黑双向（moderation 职责三镜像）。
+    // 用 findRecordsByFilter 而不是 findFirstRecordByFilter：前者查无返回空数组（正常），
+    // 只有真异常才 throw——这样"未拉黑"与"数据库读失败"能区分开，不必靠异常文案猜。
+    try {
+      const rows = e.app.findRecordsByFilter(
         "user_blocks",
         "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
+        "",
+        1,
+        0,
         { a: me, b: recipientId }
       );
+      const blk = rows && rows.length ? rows[0] : null;
       if (blk) {
         const msg = (blk.getString("blockerId") || "") === me
           ? "你已将对方加入黑名单，移除后才能发送"
           : "对方拒收你的私信";
         return e.json(400, { ok: false, error: msg });
       }
-    } catch (err) { /* 查无/异常放行（moderation 同款） */ }
+    } catch (err) {
+      console.log("[messages] send 拉黑查询异常，拒绝: " + err);
+      return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
+    }
+    // 敏感词（moderation create 拦截镜像，同上：路由绕过 Request 钩子）：
+    // 词表全读、toLowerCase 子串包含、超管豁免、检查自身异常放行+日志。
+    try {
+      let superuser = false;
+      try { superuser = !!auth.isSuperuser(); } catch (err) { superuser = false; }
+      if (!superuser) {
+        const lower = text.toLowerCase();
+        const words = e.app.findAllRecords("sensitive_words");
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          if (!w) continue;
+          const word = (w.getString("word") || "").trim().toLowerCase();
+          if (word && lower.indexOf(word) !== -1) {
+            return e.json(400, { ok: false, error: "内容包含违规词「" + (w.getString("word") || word) + "」，请修改后重试" });
+          }
+        }
+      }
+    } catch (err) {
+      console.log("[messages] send 敏感词检查异常，放行: " + err);
+    }
     const col = e.app.findCollectionByNameOrId("private_messages");
     if (clientToken) {
       try {
