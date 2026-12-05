@@ -20,10 +20,12 @@
  *     变化），byPart 下按部位边界插分组小标题；
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { drawerDragPreview, isDrawerOpen, resolveDrawerDrag, type DrawerLevel } from "./drawerGesture";
+import styles30 from "./workbench30.module.css";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
 import { usePartColors } from "./partColors";
 import { useWorkbenchView } from "./workbenchStore";
@@ -425,21 +427,49 @@ export default function WorkbenchDrawer({
    * 默认 "steps"——作业中最高频查看的是当前步骤指引 */
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("steps");
 
-  /* 折叠态（移动端空间收口，用户 2026-10-24 要求）：点标签才展开对应面板，
-   * 再点已展开的标签收起；移动端默认全收起（抽屉只剩一行标签 ≈44px，
-   * 视窗收回 42dvh），桌面端（≥1200px 右侧分栏）默认展开保持旧观感。
-   * SSR/首帧恒收起保证水合一致，挂载后按 matchMedia 修正初值 */
-  const [open, setOpen] = useState(false);
+  /* 折叠态（移动端空间收口）：点标签才展开对应面板，再点已展开的标签收起；
+   * 移动端默认全收起（抽屉只剩一行标签），桌面端（≥1200px 右侧分栏）默认展开。
+   * 2026-12-05 用户令：底部把手可拖动——上拉逐级占满全屏、下拉回到底边栏状态。
+   * 三档（collapsed / open / full）与落档判定在 drawerGesture.ts（带单测）。 */
+  const [level, setLevel] = useState<DrawerLevel>("collapsed");
   useEffect(() => {
-    if (window.matchMedia("(min-width: 1200px)").matches) setOpen(true);
+    if (window.matchMedia("(min-width: 1200px)").matches) setLevel("open");
   }, []);
+  const open = isDrawerOpen(level);
   const activateTab = (key: DrawerTab) => {
     if (key === drawerTab) {
-      setOpen((v) => !v); // 点已选中的标签 = 展开/收起切换
+      /* 点已选中的标签：展开↔收起；已占满时先退回默认展开高度（避免一次误触直接收起） */
+      setLevel((current) => (current === "full" ? "open" : current === "open" ? "collapsed" : "open"));
     } else {
       setDrawerTab(key);
-      setOpen(true); // 切换面板恒为展开（收起态下点任意标签 = 展开该面板）
+      setLevel((current) => (current === "full" ? "full" : "open"));
     }
+  };
+
+  /* ---- 把手拖拽：只做指针事件与预览位移，落档交给纯函数 ---- */
+  const [dragDy, setDragDy] = useState(0);
+  const dragRef = useRef<{ startY: number; level: DrawerLevel; pointerId: number } | null>(null);
+  const onGripPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    dragRef.current = { startY: event.clientY, level, pointerId: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragDy(0);
+  };
+  const onGripPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    setDragDy(drawerDragPreview(event.clientY - drag.startY));
+  };
+  const endGripDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(drag.pointerId);
+    } catch {
+      /* 指针已释放 */
+    }
+    setLevel(resolveDrawerDrag(drag.level, event.clientY - drag.startY));
+    setDragDy(0);
   };
 
   /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
@@ -463,7 +493,28 @@ export default function WorkbenchDrawer({
   const toggleSelect = useWorkbenchView((s) => s.toggleSelect);
 
   return (
-    <div className={styles.drawer}>
+    <div
+      className={cn(styles.drawer, dragDy !== 0 && styles30.drawerDragging)}
+      style={{
+        ...(level === "full" ? { maxHeight: "88dvh" } : null),
+        ...(dragDy !== 0
+          ? { transform: `translateY(${dragDy}px)` }
+          : { transition: "max-height 0.22s ease, transform 0.22s ease" }),
+      }}
+    >
+      {/* 拖拽把手：上拉逐级占满、下拉回到底边栏（键盘用户仍可用标签行展开/收起） */}
+      <div
+        className={styles30.drawerGrip}
+        role="separator"
+        aria-label="拖动调整面板高度"
+        aria-orientation="horizontal"
+        onPointerDown={onGripPointerDown}
+        onPointerMove={onGripPointerMove}
+        onPointerUp={endGripDrag}
+        onPointerCancel={endGripDrag}
+      >
+        <span className={styles30.drawerGripBar} aria-hidden />
+      </div>
       {/* ---- 面板切换 tab 栏（兼折叠开关：点选中项展开/收起） ---- */}
       <div className={styles.drawerTabs} role="tablist">
         {DRAWER_TABS.map((t) => (

@@ -155,3 +155,35 @@
   flex-wrap: wrap;
   gap: var(--lemo-space-2);
 }
+
+/* ---------- 抽屉拖拽（指南 30 追加）：把手 + 占满档 ---------- */
+.drawerGrip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 20px;
+  padding-top: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+.drawerGrip:active {
+  cursor: grabbing;
+}
+.drawerGripBar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+}
+/* 占满档：抽屉到 88dvh，主视窗被压到只剩顶部一条（内容全屏可读） */
+.drawerFull {
+  max-height: 88dvh;
+}
+.drawerFull .drawerBody {
+  min-height: 0;
+}
+/* 拖拽中禁掉过渡，手指跟手 */
+.drawerDragging {
+  transition: none;
+}
