@@ -1042,3 +1042,139 @@ test("AI 额度：结算事务中途失败整体回滚，故障解除后重试�
     await superuser.remove("agent_usage_requests", row.id);
   }
 });
+
+/* ============================================================
+ * P2 第三批：Worker 任务可靠性（2026-12-06）
+ * 原子领取 / 租约与归属 / 过期回收（>50 条）/ 重试上限与终态
+ * ============================================================ */
+test("Worker：原子领取、租约回收与重试终态（真实 PB）", { timeout: 180_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const workerCall = async (path, body) => {
+    const res = await fetch(baseUrl + path, {
+      method: "POST",
+      headers: { Authorization: superuser.token, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const newJob = (tag, over = {}) => superuser.create("upload_jobs", {
+    partId: "part_" + tag,
+    ownerId: "owner_" + tag,
+    inputKey: "mod-parts/owner_" + tag + "/" + tag + ".glb",
+    status: "pending",
+    stage: "download",
+    ...over,
+  });
+  const jobRow = (id) => superuser.get("upload_jobs", id);
+  const created = [];
+  const make = async (tag, over) => { const row = await newJob(tag, over); created.push(row.id); return row; };
+
+  await t.test("并发领取同一条 pending：只有一个赢家", async () => {
+    const job = await make("conc", { created: new Date().toISOString() });
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => workerCall("/api/lemo/worker/jobs/claim", {
+        workerId: "w_" + i, leaseMs: 60_000, maxAttempts: 3,
+      })),
+    );
+    const winners = results.filter((r) => r.status === 200 && r.body.job && r.body.job.id === job.id);
+    assert.equal(winners.length, 1, JSON.stringify(results.map((r) => r.body)));
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "running");
+    assert.equal(row.attempts, 1);
+    assert.ok(row.leaseOwner, "必须写入租约归属");
+    assert.ok(row.leaseUntil, "必须写入租约到期时间");
+  });
+
+  await t.test("归属校验：非持有者结算被拒，持有者可以结算", async () => {
+    const job = await make("owner");
+    const claimed = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "worker_A", leaseMs: 60_000, maxAttempts: 3 });
+    const mine = claimed.body.job.id === job.id ? claimed.body.job : null;
+    assert.ok(mine, "本测试的 job 应被领到");
+    const intruder = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "worker_B", status: "succeeded", outputKey: "x.glb",
+    });
+    rejected(intruder, 409);
+    assert.equal((await jobRow(job.id)).status, "running", "被拒的结算不得改状态");
+    const ok = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "worker_A", status: "succeeded", outputKey: "out.glb", pieces: 2,
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "succeeded");
+    assert.equal(row.leaseOwner, "", "结算后必须清租约");
+  });
+
+  await t.test("失败重试达到上限后落 failed 终态，不再被领取", async () => {
+    const job = await make("retry");
+    const first = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "w_r", leaseMs: 60_000, maxAttempts: 2 });
+    assert.equal(first.body.job.id, job.id);
+    const fail1 = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "w_r", status: "failed", error: "第一次失败", maxAttempts: 2,
+    });
+    assert.equal(fail1.status, 200);
+    assert.equal(fail1.body.retry, true);
+    assert.equal((await jobRow(job.id)).status, "pending");
+
+    const second = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "w_r", leaseMs: 60_000, maxAttempts: 2 });
+    assert.equal(second.body.job.id, job.id);
+    assert.equal((await jobRow(job.id)).attempts, 2);
+    const fail2 = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "w_r", status: "failed", error: "第二次失败", maxAttempts: 2,
+    });
+    assert.equal(fail2.body.retry, false);
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "failed", "达到上限必须是终态");
+    const none = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "w_r", leaseMs: 60_000, maxAttempts: 2 });
+    assert.equal(none.body.job, null, "failed 不得再被领取");
+  });
+
+  await t.test("租约过期回收：旧实例任务回到 pending 并可被重新领取", async () => {
+    const job = await make("lease");
+    const claimed = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "w_exp", leaseMs: 5000, maxAttempts: 3 });
+    assert.equal(claimed.body.job.id, job.id);
+    const heartbeat = await workerCall("/api/lemo/worker/jobs/heartbeat", { jobId: job.id, workerId: "w_exp", leaseMs: 5000 });
+    assert.equal(heartbeat.status, 200);
+
+    await new Promise((r) => setTimeout(r, 5200));
+    const reclaimed = await workerCall("/api/lemo/worker/jobs/reclaim-one", { jobId: job.id, maxAttempts: 3 });
+    assert.equal(reclaimed.status, 200, JSON.stringify(reclaimed.body));
+    assert.equal(reclaimed.body.action, "pending", JSON.stringify(reclaimed.body));
+    const row = await jobRow(job.id);
+    assert.equal(row.status, "pending");
+    assert.equal(row.leaseOwner, "");
+
+    const again = await workerCall("/api/lemo/worker/jobs/claim", { workerId: "w_new", leaseMs: 60_000, maxAttempts: 3 });
+    assert.equal(again.body.job.id, job.id, "回收后应能重新领取");
+    assert.equal((await jobRow(job.id)).attempts, 2);
+  });
+
+  await t.test("回收分页：60 条过期 running 一次全部回收（旧实现只处理前 50）", async () => {
+    const stale = [];
+    for (let i = 0; i < 60; i += 1) {
+      stale.push(await make("stale_" + i, {
+        status: "running",
+        attempts: 1,
+        leaseOwner: "dead_worker",
+        leaseUntil: "2000-01-01 00:00:00",
+      }));
+    }
+    const results = [];
+    const runningRows = await superuser.list("upload_jobs", "status = 'running'");
+    assert.equal(runningRows.length >= 60, true, "夹具：应存在 60 条 running，实际 " + runningRows.length);
+    for (const row of stale) {
+      results.push(await workerCall("/api/lemo/worker/jobs/reclaim-one", { jobId: row.id, maxAttempts: 3 }));
+    }
+    const res = { status: 200, body: { reclaimed: results.filter((x) => x.body.action === "pending").length } };
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.reclaimed, 60, JSON.stringify(res.body));
+    for (const row of stale.slice(0, 3)) {
+      assert.equal((await jobRow(row.id)).status, "pending");
+    }
+    assert.equal((await jobRow(stale[59].id)).status, "pending", "第 51 条之后也必须被回收");
+  });
+
+  for (const id of created) {
+    try { await superuser.remove("upload_jobs", id); } catch { /* 已删 */ }
+  }
+});

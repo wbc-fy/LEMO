@@ -18,6 +18,7 @@
  */
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
+import { hostname } from "node:os";
 
 import { Pb } from "./pb.mjs";
 import { makeIO, processGlb, countPieces, PIPELINE_VERSION } from "./process.mjs";
@@ -36,7 +37,22 @@ export async function runOnce({ pb, transport, io }) {
   const job = await pb.claimNext();
   if (!job) return null;
   const t0 = Date.now();
-  log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name });
+  log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name, worker: pb.workerId });
+  /* 租约心跳：处理长任务时也要续租（stage 只在几个节点更新，不够）；
+     租约丢了（heartbeat 409）就记日志——后续 setStage/settle 都会被 PB 拒绝，
+     任务会由回收路径交给下一个实例，产物键是版本化确定值，重复加工不会写坏数据。 */
+  let leaseLost = false;
+  const heartbeat = setInterval(() => {
+    pb.heartbeat(job.id)
+      .then((ok) => {
+        if (!ok) {
+          leaseLost = true;
+          log({ ev: "lease-lost", job: job.id, worker: pb.workerId });
+        }
+      })
+      .catch((err) => log({ ev: "heartbeat-fail", job: job.id, err: String(err).slice(0, 200) }));
+  }, Math.max(2000, Math.floor((pb.leaseMs || 60000) / 3)));
+  if (typeof heartbeat.unref === "function") heartbeat.unref();
   try {
     // **先问体积，再取字节**：MAX_INPUT_BYTES 的理由是内存账（常驻 68MB + 10.7× 输入），
     // 而签发侧只校验客户端自报的 size——预签名 PUT 限制不了对象实际大小（见
@@ -86,9 +102,18 @@ export async function runOnce({ pb, transport, io }) {
     return { id: job.id, ok: true, stats: res.stats };
   } catch (e) {
     const msg = e?.message || String(e);
-    await pb.fail(job.id, msg);
-    log({ ev: "fail", job: job.id, ms: Date.now() - t0, err: msg.slice(0, 300) });
+    const outcome = await pb.fail(job.id, msg);
+    log({
+      ev: "fail",
+      job: job.id,
+      ms: Date.now() - t0,
+      err: msg.slice(0, 300),
+      retry: outcome?.retry === true,
+      leaseLost,
+    });
     return { id: job.id, ok: false, error: msg };
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
@@ -127,7 +152,7 @@ export async function sweepOnce({ pb, transport, retentionDays = SWEEP_RETENTION
       }
     }
     if (!deleted) continue;
-    await pb.setStage(job.id, "swept");
+    await pb.markStage(job.id, "swept");
     swept++;
   }
   if (swept) log({ ev: "sweep", swept, cutoff: cutoff.slice(0, 10) });
@@ -159,8 +184,8 @@ export async function backfillPieces({ pb, transport, io, limit = 1 }) {
 
 export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, backfill = false }) {
   const reclaimed = await pb.reclaimStale();
-  if (reclaimed) log({ ev: "reclaim", count: reclaimed });
-  log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs });
+  if (reclaimed.reclaimed || reclaimed.failed) log({ ev: "reclaim", ...reclaimed });
+  log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs, worker: pb.workerId, leaseMs: pb.leaseMs });
   let done = 0;
   let idle = 0;
   let lastSweep = 0; // 0 = 启动即扫一次（清扫幂等，重启重扫无副作用）
@@ -209,6 +234,10 @@ export function envConfig() {
       baseUrl: (process.env.LEMO_PB_SERVER_URL || "http://pocketbase:8090").replace(/\/+$/, ""),
       identity: "processor@lemo.local",
       password: process.env.WORKER_PASSWORD_FILE ? readFileSync(process.env.WORKER_PASSWORD_FILE, "utf8").trim() : "",
+      /* 租约归属：多实例时每个进程必须有唯一 id（默认 主机名-pid） */
+      workerId: process.env.LEMO_WORKER_ID || `${hostname()}-${process.pid}`,
+      leaseMs: Number(process.env.LEMO_WORKER_LEASE_MS || "") || undefined,
+      maxAttempts: Number(process.env.LEMO_WORKER_MAX_ATTEMPTS || "") || undefined,
     },
     oss: {
       ak: process.env.OSS_MODS_AK || "",

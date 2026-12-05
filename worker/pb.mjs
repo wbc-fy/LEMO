@@ -1,19 +1,38 @@
 /**
- * M1-d worker —— PocketBase 通道（登录、领取任务、回写状态）
+ * M1-d worker —— PocketBase 通道（登录、领取任务、续租、结算、回收）
  *
  * 容器使用 processing_workers 的专用身份；本地 E2E 可显式指定测试库超管。
  *
- * 领取不是原子 CAS：**前提是只跑一个 worker**。第二只 worker 上线前必须改成
- * 「条件更新 + 看影响行数」的原子领取（1793770000 迁移注释里同一条留痕）。
+ * 2026-12-06（P2 第三批）：领取/续租/结算/回收全部走 workerjobs.pb.js 的原子路由——
+ * PocketBase 的规则更新只能按 id 做，没有条件写，旧实现"先查再 PATCH"存在并发窗口。
+ * 现在的约定：
+ *   - claim   ：条件 UPDATE status='pending'，rowsAffected=1 才算抢到；
+ *   - heartbeat：只有 leaseOwner 本人且 running 才续租，失败即"租约已失效"；
+ *   - settle  ：按 leaseOwner + running 结算；失败未达 attempts 上限回 pending，达到则 failed 终态；
+ *   - reclaim ：只回收**租约过期**的 running，分页循环到取空（不再无脑抢别人的任务）。
  */
 
+const DEFAULT_LEASE_MS = 60_000;
+const DEFAULT_MAX_ATTEMPTS = 3;
+
 export class Pb {
-  constructor({ baseUrl, identity, password, collection = "processing_workers" }) {
+  constructor({
+    baseUrl,
+    identity,
+    password,
+    collection = "processing_workers",
+    workerId = "",
+    leaseMs = 0,
+    maxAttempts = 0,
+  }) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.identity = identity;
     this.password = password;
     this.collection = collection;
     this.token = null;
+    this.workerId = workerId || `worker-${process.pid}`;
+    this.leaseMs = Math.max(5000, Number(leaseMs) || DEFAULT_LEASE_MS);
+    this.maxAttempts = Math.max(1, Number(maxAttempts) || DEFAULT_MAX_ATTEMPTS);
   }
 
   async #login() {
@@ -44,53 +63,113 @@ export class Pb {
     return r;
   }
 
-  /** 启动自愈：把上次崩溃留下的 running 行退回 pending（否则一条任务会永远卡在跑动中） */
+  async #post(path, body) {
+    return this.#req(path, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  /**
+   * 启动自愈：只回收**租约已过期**的 running（旧实现把所有 running 抢回 pending，
+   * 多实例下会把别人正在跑的任务抢走）。列表按页拉取（每页 200），逐条走
+   * reclaim-one 的条件更新——不再有"只处理前 50 条"的限制。
+   */
   async reclaimStale() {
-    const list = await this.#list(`status = "running"`);
-    let n = 0;
-    for (const job of list) {
-      const attempts = Number(job.attempts || 0) + 1;
-      const r = await this.#req(`/api/collections/upload_jobs/records/${job.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "pending", stage: "download", attempts, error: "worker 重启时回收（上次未跑完）" }),
+    let reclaimed = 0;
+    let failed = 0;
+    for (let pass = 0; pass < 50; pass++) {
+      const list = await this.#list('status = "running"', "created", 200);
+      const now = new Date().toISOString().replace("T", " ");
+      const stale = list.filter((job) => {
+        const until = String(job.leaseUntil || "");
+        return !until || until < now;
       });
-      if (r.ok) n++;
+      if (!stale.length) break;
+      let acted = 0;
+      for (const job of stale) {
+        const r = await this.#post("/api/lemo/worker/jobs/reclaim-one", {
+          jobId: job.id,
+          maxAttempts: this.maxAttempts,
+        });
+        if (!r.ok) continue;
+        const body = await r.json().catch(() => null);
+        if (body?.action === "pending") { reclaimed += 1; acted += 1; }
+        else if (body?.action === "failed") { failed += 1; acted += 1; }
+      }
+      if (!acted) break;
     }
-    return n;
+    return { reclaimed, failed };
   }
 
-  /** 领取最早的一条 pending（FIFO：先投稿的设计师先被处理） */
+  /** 原子领取最早的一条 pending；没有可领的返回 null */
   async claimNext() {
-    const list = await this.#list(`status = "pending"`, "created", 1);
-    if (!list.length) return null;
-    const r = await this.#req(`/api/collections/upload_jobs/records/${list[0].id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status: "running", stage: "download", attempts: Number(list[0].attempts || 0) + 1 }),
+    const r = await this.#post("/api/lemo/worker/jobs/claim", {
+      workerId: this.workerId,
+      leaseMs: this.leaseMs,
+      maxAttempts: this.maxAttempts,
     });
-    if (!r.ok) return null; // 领取失败（并发或规则）= 这轮放弃
-    return r.json();
+    if (!r.ok) throw new Error(`领取任务失败 status=${r.status}`);
+    const body = await r.json();
+    return body && body.job ? body.job : null;
   }
 
-  /** 进度回写（stage 只给用户看，不参与领取） */
+  /** 心跳续租（可选带 stage）；返回 false = 租约已失效 */
+  async heartbeat(id, stage) {
+    const payload = { jobId: id, workerId: this.workerId, leaseMs: this.leaseMs };
+    if (stage) payload.stage = stage;
+    const r = await this.#post("/api/lemo/worker/jobs/heartbeat", payload);
+    if (r.status === 409) return false;
+    if (!r.ok) throw new Error(`续租失败 status=${r.status}`);
+    return true;
+  }
+
+  /** 加工进度（同时续租）：租约失效时上抛，调用方按失败处理 */
   async setStage(id, stage) {
-    const r = await this.#req(`/api/collections/upload_jobs/records/${id}`, { method: "PATCH", body: JSON.stringify({ stage }) });
+    const ok = await this.heartbeat(id, stage);
+    if (!ok) throw new Error("租约已失效（任务被回收或已被其他实例接管）");
+  }
+
+  /** 维护类写库（清扫 / 回填）——不是运行中任务，仍走普通 PATCH */
+  async markStage(id, stage) {
+    const r = await this.#req(`/api/collections/upload_jobs/records/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ stage }),
+    });
     if (!r.ok) throw new Error(`更新任务阶段失败 status=${r.status}`);
   }
 
   async succeed(id, patch) {
-    const r = await this.#req(`/api/collections/upload_jobs/records/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status: "succeeded", stage: "verify", ...patch }),
+    const r = await this.#post("/api/lemo/worker/jobs/settle", {
+      jobId: id,
+      workerId: this.workerId,
+      status: "succeeded",
+      maxAttempts: this.maxAttempts,
+      ...patch,
     });
+    if (r.status === 409) {
+      console.log(`[pb] 结算被拒（租约已失效）: ${id}`);
+      return false;
+    }
     if (!r.ok) throw new Error(`回写 succeeded 失败 status=${r.status}`);
+    return true;
   }
 
   async fail(id, message) {
-    const r = await this.#req(`/api/collections/upload_jobs/records/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status: "failed", error: String(message).slice(0, 500) }),
+    const r = await this.#post("/api/lemo/worker/jobs/settle", {
+      jobId: id,
+      workerId: this.workerId,
+      status: "failed",
+      maxAttempts: this.maxAttempts,
+      error: String(message).slice(0, 500),
     });
-    if (!r.ok) console.log(`[pb] 回写 failed 也失败了 status=${r.status}`);
+    if (r.status === 409) {
+      console.log(`[pb] 失败回写被拒（租约已失效）: ${id}`);
+      return { retry: false, lost: true };
+    }
+    if (!r.ok) {
+      console.log(`[pb] 回写 failed 也失败了 status=${r.status}`);
+      return { retry: false, lost: false };
+    }
+    const body = await r.json().catch(() => null);
+    return { retry: body?.retry === true, lost: false };
   }
 
   async #list(filter, sort = "created", limit = 50) {

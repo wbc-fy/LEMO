@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.4 P2 第三批：Worker 任务可靠性
+
+**审查结论（改动前）**：`worker/pb.mjs` 的领取是"先查 pending，再 PATCH 成 running"，两只 worker 会同时领到同一条；启动自愈把**所有** running 无差别退回 pending（多实例下会抢走别人正在跑的任务），且列表默认只取 50 条；没有租约/执行者归属，任何 worker 都能结算任何 running 行；失败没有重试上限语义（旧实现直接落 failed）。
+
+- **原子领取**：新增 `backend/pb_hooks/workerjobs.pb.js` 的 `POST /api/lemo/worker/jobs/claim`，用条件 `UPDATE ... WHERE id=? AND status='pending'` + `rowsAffected` 判定赢家；抢不到就继续找下一条，彻底消除"先查再改"窗口。
+- **租约与归属**：迁移 `1798200000_worker_leases` 给 `upload_jobs` 加 `leaseOwner/leaseUntil`（+ 索引）；`heartbeat` 只有租约持有者且 `running` 才续租，失效返回 409 `lost_lease`；`settle` 同样按 `leaseOwner + running` 条件写，旧实例/重复结算一律被拒（幂等）。
+- **崩溃恢复**：worker 启动只回收**租约已过期**的 running（`reclaim-one` 逐条条件更新，未过期不碰）；worker 端按页拉取 running（每页 200）循环处理，修掉"只处理前 50 条"。
+- **重试与终态**：失败时 `attempts < maxAttempts` 回 `pending` 自动重试（`LEMO_WORKER_MAX_ATTEMPTS` 默认 3），达到上限落 `failed` 终态；pending 行 attempts 已用尽时领取路径直接转 failed，不会无限循环。
+- **执行心跳**：`worker/index.mjs` 在处理期间按 `leaseMs/3` 续租（`LEMO_WORKER_LEASE_MS` 默认 60s），租约丢失记 `lease-lost`；产物键是版本化确定值，重复加工不会写坏数据。
+- **测试**：真实 PB 新增 6 个子用例（并发领取只有一个赢家、非持有者结算 409、重试达上限终态、租约过期回收后可重领、60 条过期 running 全部回收），集成套件 **36/36**。
+
 ## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
 
 **审查结论（改动前）**：`agent_usage_daily` 只有按日聚合，没有"这次请求是否已经扣过/记过"的锚点；`consume` 只按 `e.auth` 自增，`tokens` 两条 `UPDATE` 不在事务里且日期用"结算时刻"（跨零点会写到第二天的空行），`reportUsage` 还是 fire-and-forget —— 客户端重试、双击、SSE 重连都会重复扣额度/重复记 token，中途失败还可能个人行与全局行不一致。
