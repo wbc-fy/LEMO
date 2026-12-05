@@ -26,6 +26,19 @@ export function drawerLevel(open: boolean, full: boolean): DrawerLevel {
   return full ? "full" : "open";
 }
 
+/** 各档的面板铺满高度（占视口比例）：收起=内容自适应，展开固定 42dvh，占满 88dvh。
+ *  **必须是固定值而不是内容撑高**：四个面板内容多少差很多，若让内容决定高度，
+ *  拖到展开后切面板会让抽屉覆盖范围忽大忽小（2026-12-05 用户报障）。 */
+export const DRAWER_HEIGHT: Record<DrawerLevel, string> = {
+  collapsed: "auto",
+  open: "42dvh",
+  full: "88dvh",
+};
+
+export function drawerHeightCss(level: DrawerLevel): string {
+  return DRAWER_HEIGHT[level];
+}
+
 export function isDrawerOpen(level: DrawerLevel): boolean {
   return level !== "collapsed";
 }

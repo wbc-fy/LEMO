@@ -24,7 +24,7 @@ import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointe
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { drawerDragPreview, isDrawerOpen, resolveDrawerDrag, type DrawerLevel } from "./drawerGesture";
+import { drawerDragPreview, drawerHeightCss, isDrawerOpen, resolveDrawerDrag, type DrawerLevel } from "./drawerGesture";
 import styles30 from "./workbench30.module.css";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
 import { usePartColors } from "./partColors";
@@ -525,10 +525,12 @@ export default function WorkbenchDrawer({
     <div
       className={cn(styles.drawer, dragDy !== 0 && styles30.drawerDragging)}
       style={{
-        ...(level === "full" ? { maxHeight: "88dvh" } : null),
+        /* 高度由档位固定，不跟面板内容走——切四个模块时覆盖范围不变 */
+        height: drawerHeightCss(level),
+        maxHeight: level === "collapsed" ? undefined : drawerHeightCss(level),
         ...(dragDy !== 0
           ? { transform: `translateY(${dragDy}px)` }
-          : { transition: "max-height 0.22s ease, transform 0.22s ease" }),
+          : { transition: "height 0.22s ease, max-height 0.22s ease, transform 0.22s ease" }),
       }}
     >
       {/* 拖拽把手：上拉逐级占满、下拉回到底边栏（键盘用户仍可用标签行展开/收起） */}

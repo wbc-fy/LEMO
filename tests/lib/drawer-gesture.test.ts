@@ -5,9 +5,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DRAWER_DRAG_THRESHOLD,
+  DRAWER_HEIGHT,
   DRAWER_PREVIEW_DOWN,
   DRAWER_PREVIEW_UP,
   drawerDragPreview,
+  drawerHeightCss,
   drawerLevel,
   isDrawerOpen,
   resolveDrawerDrag,
@@ -59,5 +61,15 @@ describe("层级派生与预览阻尼", () => {
     /* 小位移仍按实际值跟手（向下有 30% 阻尼） */
     expect(drawerDragPreview(-12)).toBe(-12);
     expect(drawerDragPreview(20)).toBe(6);
+  });
+
+  it("高度由档位固定：同一档切换面板不会改变覆盖范围", () => {
+    expect(drawerHeightCss("collapsed")).toBe("auto");
+    expect(drawerHeightCss("open")).toBe(DRAWER_HEIGHT.open);
+    expect(drawerHeightCss("full")).toBe(DRAWER_HEIGHT.full);
+    /* 展开/占满必须是固定值（不是 auto），否则内容多少会撑高抽屉 */
+    expect(drawerHeightCss("open")).toMatch(/dvh$/);
+    expect(drawerHeightCss("full")).toMatch(/dvh$/);
+    expect(parseFloat(drawerHeightCss("full"))).toBeGreaterThan(parseFloat(drawerHeightCss("open")));
   });
 });
