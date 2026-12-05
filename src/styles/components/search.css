@@ -88,7 +88,7 @@
   cursor: pointer;
 }
 
-/* 设计师行 + 代表作四图 */
+/* 设计师行：头像在左 → 名称 + 详情概览 → 右侧关注（概念图 1:1） */
 .lm-search-page__designers {
   display: flex;
   flex-direction: column;
@@ -98,7 +98,7 @@
   align-items: center;
   gap: var(--lemo-space-3);
   min-height: var(--lemo-touch-min);
-  padding: var(--lemo-space-2) 0;
+  padding: var(--lemo-space-3) 0;
 }
 .lm-search-page__designer + .lm-search-page__designer {
   border-top: 1px solid var(--lemo-border);
@@ -112,9 +112,37 @@
 }
 .lm-search-page__designer-name {
   color: var(--lemo-text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
+}
+.lm-search-page__designer-follow {
+  flex: none;
+}
+/* 关注胶囊：白底红描边（概念图），不给整行再加背景；热区用伪元素补到 44 */
+.lm-search-page__designer-follow .lm-btn {
+  position: relative;
+  min-width: 64px;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border-radius: var(--lemo-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.lm-search-page__designer-follow .lm-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.lm-search-page__designer-follow .lm-btn--primary {
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  border: 1px solid var(--lemo-primary);
+}
+.lm-search-page__designer-follow .lm-btn--secondary {
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  border: 1px solid var(--lemo-border);
 }
 .lm-search-page__strip {
   display: grid;

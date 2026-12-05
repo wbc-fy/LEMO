@@ -279,6 +279,8 @@ export interface ModPartDesigner {
   id: string;
   handle: string;
   name: string;
+  /** 简介（搜索/索引行的「详情概览」一行，取用户 bio 第一段） */
+  bio?: string;
   avatar?: CoverStyle;
   official?: boolean;
   worksCount: number;
@@ -311,6 +313,7 @@ export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[
           id,
           handle: user?.handle ?? "",
           name: user?.name || user?.handle || "设计师",
+          bio: user?.bio,
           avatar: user?.avatar,
           official: user?.official,
           worksCount,
@@ -341,13 +344,14 @@ export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[
       "users",
       ids.map((id) => `id=${q(id)}`).join(" || "),
       "",
-      "id,name,handle,official,avatar,collectionId,collectionName"
+      "id,name,handle,official,avatar,bio,collectionId,collectionName"
     );
     return users
       .map((user) => ({
         id: String(user.id),
         handle: String(user.handle ?? ""),
         name: String(user.name ?? "") || String(user.handle ?? "") || "设计师",
+        bio: String(user.bio ?? ""),
         avatar: deriveAvatarCover(user),
         official: Boolean(user.official),
         worksCount: counts.get(String(user.id)) ?? 0,

@@ -41,6 +41,8 @@ export interface SearchDesignerState {
 const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
 function DesignerRow({ designer }: { designer: ModPartDesigner }) {
+  /* 概念图「详情概览」行：简介第一段 + 作品数（无简介才回落「设计师」） */
+  const intro = (designer.bio ?? "").split("·")[0].trim() || "设计师";
   return (
     <div className="lm-search-page__designer">
       <AvatarLink
@@ -55,10 +57,12 @@ function DesignerRow({ designer }: { designer: ModPartDesigner }) {
           {designer.name}
         </Link>
         <span className="lm-meta lm-ellipsis-1">
-          @{designer.handle} · {designer.worksCount} 件公开作品
+          {intro} · {designer.worksCount} 件作品
         </span>
       </div>
-      <FollowButton profileUserId={designer.id} compact />
+      <span className="lm-search-page__designer-follow">
+        <FollowButton profileUserId={designer.id} compact />
+      </span>
     </div>
   );
 }
