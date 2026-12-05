@@ -86,6 +86,8 @@ export default function useBlocks() {
     async (row: BlockEntry) => {
       const owner = myId;
       if (!owner) return;
+      // 渲染层/调用方可能延迟拿到别的会话的行：不属于当前身份一律拒绝执行
+      if (row.blockerId !== owner) return;
       const token = actionGate.current.begin();
       const stillSameSession = () =>
         ownerRef.current === owner && actionGate.current.isCurrent(token);

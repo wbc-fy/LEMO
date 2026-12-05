@@ -28,32 +28,43 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   const toast = useToast();
   const { user, isLoggedIn, isRemote, ready } = useAuth();
   const isSelf = Boolean(user?.id) && user?.id === profileUserId;
-  const [blocked, setBlocked] = useState(false);
+  /* null = 未知（身份/目标刚切换或查询中）：此时禁止操作，避免拿旧账号/旧目标的
+     关系态去执行写操作（A 已拉黑、B 未拉黑时最危险）。 */
+  const [blocked, setBlocked] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  /* V3.1.2：写操作绑定发起时身份（与 useBlocks 同口径）。换号/登出后，
-     旧请求的成功提示、失败回滚、busy 复位一律丢弃，避免作用到新会话的按钮上。 */
-  const gate = useRef(createRequestGate());
-  const ownerRef = useRef<string | null>(user?.id ?? null);
-  ownerRef.current = user?.id ?? null;
+  /* V3.1.2：状态查询与写操作各一把闸；写操作优先，旧查询不得回填覆盖新结果。 */
+  const statusGate = useRef(createRequestGate());
+  const actionGate = useRef(createRequestGate());
+  const owner = user?.id ?? null;
+  const ownerRef = useRef<string | null>(owner);
+  ownerRef.current = owner;
+  const targetRef = useRef(profileUserId);
+  targetRef.current = profileUserId;
 
-  /* 身份变化：作废在途写操作并复位按钮态（blocked 由下面的初始态单查重新拉） */
-  const identity = user?.id ?? null;
+  /* 身份或目标变化：作废两个在途请求，回到未知态（查询回来后才有按钮态） */
   useEffect(() => {
-    gate.current.invalidate();
+    statusGate.current.invalidate();
+    actionGate.current.invalidate();
     setBusy(false);
-  }, [identity]);
-
-  /* 初始态单查（身份就绪后；查询失败 false=按钮显「拉黑」，误放行由发送侧兜底） */
-  useEffect(() => {
-    if (!user?.id || isSelf) return;
+    setBlocked(null);
+    if (!owner || isSelf) return;
+    const token = statusGate.current.begin();
     let alive = true;
-    getMyBlockOn(profileUserId).then((b) => {
-      if (alive) setBlocked(b);
-    });
+    getMyBlockOn(profileUserId)
+      .then((value) => {
+        if (!alive || !statusGate.current.isCurrent(token)) return;
+        if (ownerRef.current !== owner || targetRef.current !== profileUserId) return;
+        setBlocked(value);
+      })
+      .catch(() => {
+        if (!alive || !statusGate.current.isCurrent(token)) return;
+        if (ownerRef.current !== owner || targetRef.current !== profileUserId) return;
+        setBlocked(false);
+      });
     return () => {
       alive = false;
     };
-  }, [user?.id, profileUserId, isSelf]);
+  }, [owner, profileUserId, isSelf]);
 
   if (!featureFlags.privateMessages || isSelf) return null;
 
@@ -67,10 +78,13 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
       router.push("/login");
       return;
     }
-    if (busy) return;
-    const owner = user?.id ?? null;
-    const token = gate.current.begin();
-    const stillSameSession = () => gate.current.isCurrent(token) && ownerRef.current === owner;
+    if (busy || blocked === null) return; // 未知态不操作
+    const token = actionGate.current.begin();
+    statusGate.current.invalidate(); // 写操作优先：在途的关系态查询不得回填
+    const stillSame = () =>
+      actionGate.current.isCurrent(token) &&
+      ownerRef.current === owner &&
+      targetRef.current === profileUserId;
     const next = !blocked;
     if (
       next &&
@@ -85,14 +99,14 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     try {
       if (next) await blockUser(profileUserId, owner ?? undefined);
       else await unblockUser(profileUserId, owner ?? undefined);
-      if (!stillSameSession()) return;
+      if (!stillSame()) return;
       toast.show(next ? "已加入黑名单" : "已解除拉黑", "success");
     } catch (err) {
-      if (!stillSameSession()) return; // 换号后的旧失败：不回滚、不弹错
+      if (!stillSame()) return; // 换号/换目标后的旧失败：不回滚、不弹错
       setBlocked(!next); // 失败回滚
       toast.show(err instanceof Error ? err.message : "操作失败，请稍后重试", "error");
     } finally {
-      if (stillSameSession()) setBusy(false);
+      if (stillSame()) setBusy(false);
     }
   };
 
@@ -100,12 +114,13 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     <Button
       size="sm"
       variant="soft"
-      loading={busy}
+      loading={busy || blocked === null}
       onClick={() => void onClick()}
-      aria-pressed={blocked}
+      aria-pressed={blocked === true}
+      aria-label={blocked === null ? "正在确认拉黑状态" : undefined}
       style={{ minWidth: 72 }}
     >
-      {blocked ? "已拉黑" : "拉黑"}
+      {blocked === null ? "…" : blocked ? "已拉黑" : "拉黑"}
     </Button>
   );
 }

@@ -4,10 +4,12 @@
 
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 
-- **`BlockButton` 写操作绑定会话**：拉黑/解除现在和 `useBlocks` 同口径——记发起时 `owner` + 操作令牌；换号或登出后，旧请求的成功 toast、失败回滚、busy 复位一律丢弃，不再作用到新账号的按钮上。
+- **`BlockButton` 绑定 ownerId + profileUserId**：`blocked` 改为三态（true/false/null=未知）。换号**或换目标**都先回到未知态并作废在途查询，按钮显示「…」且禁用，查询返回前不可操作；状态查询与写操作各一把闸，写操作优先，旧查询不得回填覆盖新结果。
+- **`/me/blocks` 待确认项的 owner 校验**：`pending` 增加渲染层过滤（`blockerId === myId` 才可确认）；`confirm()` 记录发起时 owner，旧 confirm 结束后若已换号，不再关闭新账号的弹层；`useBlocks.unblock` 也拒绝 `row.blockerId !== owner` 的行。
+- **`useReports` 统计按 owner 派生**：`counts` 与筛选列表都只从 `reporterId === myId` 的记录派生，混入他人数据时统计不跟着变大，登出即归零。
 - **`unblockUser` 区分 404 与真实异常**：以前 `getFirstListItem` 的任何异常都被当成"查无=本就未拉黑"静默成功；现在只有 404 走幂等成功，500/429/网络错误上抛，UI 能显示真因。
 - **渲染层 owner 校验**：`BlocksLoader` 按 `blockerId === myId`、`ReportsLoader` 按 `reporterId === myId` 再过滤一次；`ReportDetailSheet` 拿到不属于当前会话的记录时直接按"关闭"渲染。即使 hook 因任何原因交来别人的数据，也不会画到屏上。
-- **测试**：新增 12 例组件级回归（happy-dom + Testing Library），把双账号浏览器验收里最关键的两步固化成 CI 可重复用例——换号瞬间先清空旧列表再显示新数据、A 的在途解除失败不污染 B 的列表；`unblockUser` 补 404/500/429 三例。
+- **测试**：组件级回归 **21 例**（happy-dom + Testing Library），覆盖换号清场、在途写失败不污染、B 新操作不被 A 的旧请求清 busy、A 已拉黑/B 未拉黑时的未知态禁点、同账号换目标不被旧查询污染、A 的确认弹层残留/B 不可确认、混入他人举报时列表/详情/统计不含他人；`unblockUser` 补 404/500/429。所有 deferred 都在 `act` 内结算后再断言，避免"未刷新就通过"的假绿。
 - **测试工具链**：devDependencies 增加 `@testing-library/react`、`happy-dom`、`@vitejs/plugin-react`；`vitest.config.mts` 加 react 插件并纳入 `tests/**/*.test.tsx`（tsconfig 为 Next 保留 `jsx:"preserve"`，测试侧必须显式转 JSX）。运行时依赖零新增。
 
 ## 未发布 · V3.1.1 权限守卫失败即拒（第二轮审查整改 ④）

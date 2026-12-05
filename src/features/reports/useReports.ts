@@ -61,8 +61,14 @@ export default function useReports() {
   }, [myId, ready, loggedOut, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const counts = useMemo(() => reportCounts(items), [items]);
-  const visible = useMemo(() => filterReports(items, filter), [items, filter]);
+  /* 统计与筛选都只针对**属于当前会话**的记录派生：任何来源混入的他人数据
+     都不能进入 counts（否则换号后旧账号统计会残留在「共 N 条」里）。 */
+  const owned = useMemo(
+    () => (myId ? items.filter((item) => item.reporterId === myId) : []),
+    [items, myId]
+  );
+  const counts = useMemo(() => reportCounts(owned), [owned]);
+  const visible = useMemo(() => filterReports(owned, filter), [owned, filter]);
 
   return { status, items, visible, counts, filter, setFilter, retry, myId };
 }
