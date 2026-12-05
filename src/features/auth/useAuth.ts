@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, remoteBoot } from "@/lib/api";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { createRequestGate } from "@/lib/requestGate";
+import { clearedForIdentityChange } from "@/features/auth/authTransition";
 import type { User } from "@/lib/types";
 
 export interface AuthState {
@@ -63,10 +64,23 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
     setState({ user, isLoggedIn, isRemote, loggedOut: isRemote && !isLoggedIn, ready: true });
   }, []);
 
+  /* V3.1.1：身份变化必须"立即失效"，而不是等两个 await 跑完。
+     换人后旧 user 还挂在 state 上时，消费方仍按旧 myId 渲染私密列表/弹层。 */
+  const identityRef = useRef<string | null>(sessionUserId());
+  const sync = useCallback(() => {
+    const nextId = sessionUserId();
+    if (nextId !== identityRef.current) {
+      identityRef.current = nextId;
+      gate.current.invalidate(); // 在途的旧 load 作废
+      setState((prev) => clearedForIdentityChange(prev, nextId));
+    }
+    void load();
+  }, [load]);
+
   useEffect(() => {
     let active = true;
     const run = () => {
-      if (active) void load();
+      if (active) sync();
     };
     run();
     // 订阅会话变化（登录/登出/注册/演示自动登录）→ 自动重载状态
@@ -81,7 +95,7 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
       gate.current.invalidate();
       if (unsub) unsub();
     };
-  }, [load]);
+  }, [sync]);
 
   return { ...state, refresh: load };
 }

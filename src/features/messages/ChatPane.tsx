@@ -286,8 +286,8 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
     if (!blocked && !window.confirm(`将「${name}」加入黑名单？双方将无法互发私信。`)) return;
     setBlockBusy(true);
     try {
-      if (blocked) await unblockUser(userId);
-      else await blockUser(userId);
+      if (blocked) await unblockUser(userId, ownerId);
+      else await blockUser(userId, ownerId);
       setBlocked(!blocked);
       setShowActions(false);
       toast.show(blocked ? "已解除拉黑" : "已加入黑名单", "success");

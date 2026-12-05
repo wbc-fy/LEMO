@@ -363,10 +363,11 @@ export async function subscribeInbox(
  * submitReport 同款）。生效即时：对方后续发信被 moderation 400「对方拒收你的
  * 私信」（存量历史消息不受影响，不级联取关——backlog 拍板）。
  */
-export async function blockUser(blockedId: string): Promise<boolean> {
+export async function blockUser(blockedId: string, expectedOwnerId?: string): Promise<boolean> {
   if (!(await remoteBoot())) throw new Error("离线模式无法操作，请检查网络后重试");
   const me = sessionUserId();
   if (!me) throw new Error("请先登录");
+  if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
   if (!blockedId || blockedId === me) throw new Error("不能拉黑自己");
   try {
     await pb()
@@ -382,11 +383,20 @@ export async function blockUser(blockedId: string): Promise<boolean> {
 /**
  * 解除拉黑（按 blockedId 定位行，BlockButton/ChatPane 行内按钮//me/blocks 三处消费）。
  * 查无行 = 本就未拉黑 → 静默成功语义（幂等）；delete 真失败抛错（UI toast 真因）。
+ *
+ * V3.1.1 身份绑定：调用方传发起操作时的 owner id。`remoteBoot()` 本身是 await，
+ * 期间会话可能已经换人；不校验就会出现"A 发起的解除，落到 B 的黑名单上"（同一
+ * 浏览器跨会话误操作，不是远程越权）。查询前与删除前各校一次，覆盖 await 窗口。
  */
-export async function unblockUser(blockedId: string): Promise<void> {
+export async function unblockUser(blockedId: string, expectedOwnerId?: string): Promise<void> {
   if (!(await remoteBoot())) throw new Error("离线模式无法操作，请检查网络后重试");
   const me = sessionUserId();
-  if (!me || !blockedId) return;
+  if (!blockedId) return;
+  if (!me) {
+    if (expectedOwnerId) throw new Error("登录状态已变化，请重新操作");
+    return;
+  }
+  if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
   let rowId = "";
   try {
     const row = await pb()
@@ -398,6 +408,10 @@ export async function unblockUser(blockedId: string): Promise<void> {
     rowId = row.id;
   } catch {
     return; // 查无 = 本就未拉黑（幂等）
+  }
+  // 查行也是 await：删除前再校一次，防止"查到 A 的行、以 B 的身份删"
+  if (expectedOwnerId && sessionUserId() !== expectedOwnerId) {
+    throw new Error("登录状态已变化，请重新操作");
   }
   await pb().collection("user_blocks").delete(rowId, { requestKey: rk() });
 }

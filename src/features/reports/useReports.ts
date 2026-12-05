@@ -26,10 +26,20 @@ export default function useReports() {
   const [attempt, setAttempt] = useState(0);
   const gate = useRef(createRequestGate());
 
+  /* 身份一变就清场（与 ready 无关）：新账号资料在路上时，旧账号的举报记录不能留在屏上 */
+  const identityRef = useRef<string | null>(myId);
+  useEffect(() => {
+    if (identityRef.current === myId) return;
+    identityRef.current = myId;
+    gate.current.invalidate();
+    setItems([]);
+    setStatus(myId ? "loading" : "login");
+  }, [myId]);
+
   useEffect(() => {
     if (!ready) return;
     if (!myId) {
-      // 登出/换号：作废在途请求（登出分支原先直接 return，旧响应仍会写回）
+      // 首次解析出"未登录"：identity effect 不会触发，这里补清场
       gate.current.invalidate();
       setItems([]);
       setStatus("login");
