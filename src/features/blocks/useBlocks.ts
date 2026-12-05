@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { removeBlockRow, restoreBlockRow } from "@/features/blocks/blocksModel";
 import { getMyBlocksStrict, unblockUser } from "@/lib/api";
+import { createRequestGate } from "@/lib/requestGate";
 import type { BlockEntry } from "@/lib/types";
 
 export type BlocksStatus = "login" | "loading" | "error" | "ready";
@@ -26,26 +27,29 @@ export default function useBlocks() {
   const [status, setStatus] = useState<BlocksStatus>("loading");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  /* 竞态：身份切换/重试时只接最后一次响应 */
-  const seq = useRef(0);
+  /* 竞态：身份切换/重试时只接最后一次响应（登出分支也要 invalidate，见 requestGate） */
+  const gate = useRef(createRequestGate());
 
   useEffect(() => {
     if (!ready) return;
     if (!myId) {
+      // 登出/换号：作废在途请求，避免上一个身份的列表在登出后写回
+      gate.current.invalidate();
       setItems([]);
+      setBusyId(null);
       setStatus(loggedOut ? "login" : "login");
       return;
     }
-    const my = ++seq.current;
+    const my = gate.current.begin();
     setStatus("loading");
     getMyBlocksStrict()
       .then((list) => {
-        if (my !== seq.current) return;
+        if (!gate.current.isCurrent(my)) return;
         setItems(list);
         setStatus("ready");
       })
       .catch(() => {
-        if (my !== seq.current) return;
+        if (!gate.current.isCurrent(my)) return;
         setItems([]);
         setStatus("error");
       });

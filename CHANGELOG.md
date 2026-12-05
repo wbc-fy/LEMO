@@ -10,6 +10,13 @@
   - 敏感词检查保持独立 `try` + 放行（内容审核不是权限边界，与 moderation 同口径），失败只记日志。
 - 测试：`tests/hooks/guard.test.ts` 新增 4 例（original 抛错、回滚 set 抛错、缺 record、create 压值失败），harness 补 `ApiError` mock；断言 503 + `nextCount()===0`。
 
+## 未发布 · V3.1.1 身份隔离（第二轮审查整改 ⑤）
+
+- **登出/换号不再把上一个账号的私密列表写回**：`useBlocks` / `useReports` 原来只在"开始新请求"时递增序号，登出分支直接 `return` —— 在途响应回来时序号仍相等，会把旧账号的黑名单/举报记录写回并置 `ready`。现在登出分支显式 `invalidate()` 在途请求，并清 `busyId`。
+- **全局认证态加版本保护**：`useAuth.load()` 可被 demo 自动登录的 `authStore.onChange` 与 `refresh()` 并行触发，原来后完成的旧请求会覆盖新状态（出现 `isLoggedIn` 与 `user` 自相矛盾）。现在按令牌只提交最后一次结果，卸载时作废。
+- **私密弹层随身份清空**：`/me/reports` 详情弹层、`/me/blocks` 解除确认面板都在 `myId` 变化时关闭，换号后不会把上一个账号的摘要留在屏上。
+- 新增 `src/lib/requestGate.ts`（begin / isCurrent / invalidate 三件套）+ `tests/lib/request-gate.test.ts` 4 例，把"登出必须作废在途请求"固化成可单测的契约；三个 hook 统一改用它。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
 - **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。

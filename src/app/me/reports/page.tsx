@@ -9,7 +9,7 @@
  * 口径：只展示举报者可见结论（内部审核证据在 report_audit，不在本集合）；
  * 内容已删时记录与结论仍可读；加载失败可重试；无举报按筛选给不同空态。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
 import ReportDetailSheet from "@/features/reports/ReportDetailSheet";
 import ReportsLoader from "@/features/reports/ReportsLoader";
@@ -18,8 +18,13 @@ import useReports from "@/features/reports/useReports";
 import type { ReportRecord } from "@/lib/types";
 
 export default function MyReportsPage() {
-  const { status, visible, counts, filter, setFilter, retry } = useReports();
+  const { status, visible, counts, filter, setFilter, retry, myId } = useReports();
   const [detail, setDetail] = useState<ReportRecord | null>(null);
+
+  /* V3.1.1 身份隔离：换号/登出时详情弹层必须关掉，否则会把上一个账号的举报摘要留在屏上 */
+  useEffect(() => {
+    setDetail(null);
+  }, [myId]);
 
   return (
     <>

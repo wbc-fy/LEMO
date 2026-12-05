@@ -12,7 +12,7 @@
  * - 私信功能关闭时整页空态、/me 入口同步隐藏（featureFlags.privateMessages）；
  * - 解除二次确认后再调 unblockUser，失败回滚保留原记录。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/ui/States";
 import { IconBan } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
@@ -24,9 +24,14 @@ import { featureFlags } from "@/lib/config";
 import type { BlockEntry } from "@/lib/types";
 
 export default function MyBlocksPage() {
-  const { status, items, busyId, retry, unblock } = useBlocks();
+  const { status, items, busyId, retry, unblock, myId } = useBlocks();
   /* 待解除的行：点「解除」先进确认面板，确认后才真正调接口 */
   const [pending, setPending] = useState<BlockEntry | null>(null);
+
+  /* V3.1.1 身份隔离：换号/登出时关掉确认面板，避免把上一个账号的行带进新会话 */
+  useEffect(() => {
+    setPending(null);
+  }, [myId]);
 
   const confirm = async () => {
     if (!pending) return;

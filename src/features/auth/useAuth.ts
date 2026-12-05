@@ -14,9 +14,10 @@
  * 动作（login/register/logout）不在本 hook 内封装：UI 直接调 @/lib/pocketbase 的
  * login/register/logout，authStore.onChange 会触发本 hook 重新加载状态。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentUser, remoteBoot } from "@/lib/api";
 import { pb, sessionUserId } from "@/lib/pocketbase";
+import { createRequestGate } from "@/lib/requestGate";
 import type { User } from "@/lib/types";
 
 export interface AuthState {
@@ -42,8 +43,13 @@ const INITIAL: AuthState = {
 
 export function useAuth(): AuthState & { refresh: () => Promise<void> } {
   const [state, setState] = useState<AuthState>(INITIAL);
+  /* V3.1.1：多次 load() 可并行（首访 demo 自动登录会触发 authStore.onChange 二次跑，
+     refresh 也能叠加），没有版本保护时后完成的旧请求会覆盖新状态。
+     登出/卸载时 invalidate，避免在途请求把上一个身份的用户写回。 */
+  const gate = useRef(createRequestGate());
 
   const load = useCallback(async () => {
+    const token = gate.current.begin();
     // remoteBoot 在客户端会触发 ensureSession（首访自动演示登录 / 复用持久化会话）
     const isRemote = await remoteBoot();
     const isLoggedIn = sessionUserId() !== null;
@@ -53,6 +59,7 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
     } catch {
       user = null;
     }
+    if (!gate.current.isCurrent(token)) return;
     setState({ user, isLoggedIn, isRemote, loggedOut: isRemote && !isLoggedIn, ready: true });
   }, []);
 
@@ -71,6 +78,7 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
     }
     return () => {
       active = false;
+      gate.current.invalidate();
       if (unsub) unsub();
     };
   }, [load]);
