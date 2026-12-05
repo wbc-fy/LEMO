@@ -3,13 +3,9 @@
  *
  * 容器使用 processing_workers 的专用身份；本地 E2E 可显式指定测试库超管。
  *
- * 2026-12-06（P2 第三批）：领取/续租/结算/回收全部走 workerjobs.pb.js 的原子路由——
- * PocketBase 的规则更新只能按 id 做，没有条件写，旧实现"先查再 PATCH"存在并发窗口。
- * 现在的约定：
- *   - claim   ：条件 UPDATE status='pending'，rowsAffected=1 才算抢到；
- *   - heartbeat：只有 leaseOwner 本人且 running 才续租，失败即"租约已失效"；
- *   - settle  ：按 leaseOwner + running 结算；失败未达 attempts 上限回 pending，达到则 failed 终态；
- *   - reclaim ：只回收**租约过期**的 running，分页循环到取空（不再无脑抢别人的任务）。
+ * 2026-12-06（P2 第三批）：领取/续租/结算/回收全部走 workerjobs.pb.js 的原子路由。
+ * 每次 claim 生成独立 leaseToken；续租/结算都要求 (workerId, leaseToken, 未过期) 三要素，
+ * 旧执行批次无法污染新租约。回收只处理租约已过期的 running，并按过期条件直接筛选分页。
  */
 
 const DEFAULT_LEASE_MS = 60_000;
@@ -55,7 +51,6 @@ export class Pb {
         signal: init.signal ?? AbortSignal.timeout(15000),
       });
     let r = await call();
-    // token 过期（超管默认 112min）→ 重登一次再试；仍失败就上抛让主循环记 failed
     if (r.status === 401) {
       await this.#login();
       r = await call();
@@ -68,23 +63,19 @@ export class Pb {
   }
 
   /**
-   * 启动自愈：只回收**租约已过期**的 running（旧实现把所有 running 抢回 pending，
-   * 多实例下会把别人正在跑的任务抢走）。列表按页拉取（每页 200），逐条走
-   * reclaim-one 的条件更新——不再有"只处理前 50 条"的限制。
+   * 启动/周期自愈：只回收**租约已过期**的 running。filter 直接筛过期任务（不再"拉
+   * running 再在本地过滤"，避免 >200 条时漏掉后面的过期行），逐条 reclaim-one 条件更新。
    */
   async reclaimStale() {
     let reclaimed = 0;
     let failed = 0;
     for (let pass = 0; pass < 50; pass++) {
-      const list = await this.#list('status = "running"', "created", 200);
       const now = new Date().toISOString().replace("T", " ");
-      const stale = list.filter((job) => {
-        const until = String(job.leaseUntil || "");
-        return !until || until < now;
-      });
-      if (!stale.length) break;
+      const filter = `status = "running" && (leaseUntil = "" || leaseUntil < "${now}")`;
+      const list = await this.#list(filter, "created", 200);
+      if (!list.length) break;
       let acted = 0;
-      for (const job of stale) {
+      for (const job of list) {
         const r = await this.#post("/api/lemo/worker/jobs/reclaim-one", {
           jobId: job.id,
           maxAttempts: this.maxAttempts,
@@ -99,7 +90,7 @@ export class Pb {
     return { reclaimed, failed };
   }
 
-  /** 原子领取最早的一条 pending；没有可领的返回 null */
+  /** 原子领取最早的一条 pending；返回带 leaseToken 的任务行 */
   async claimNext() {
     const r = await this.#post("/api/lemo/worker/jobs/claim", {
       workerId: this.workerId,
@@ -111,9 +102,9 @@ export class Pb {
     return body && body.job ? body.job : null;
   }
 
-  /** 心跳续租（可选带 stage）；返回 false = 租约已失效 */
-  async heartbeat(id, stage) {
-    const payload = { jobId: id, workerId: this.workerId, leaseMs: this.leaseMs };
+  /** 心跳续租（可选带 stage）；false = 租约已失效/已过期 */
+  async heartbeat(id, leaseToken, stage) {
+    const payload = { jobId: id, workerId: this.workerId, leaseToken, leaseMs: this.leaseMs };
     if (stage) payload.stage = stage;
     const r = await this.#post("/api/lemo/worker/jobs/heartbeat", payload);
     if (r.status === 409) return false;
@@ -121,10 +112,15 @@ export class Pb {
     return true;
   }
 
+  /** 租约有效性断言（产物写入前用）：false = 已失去租约，应停止副作用 */
+  async assertLease(id, leaseToken) {
+    return this.heartbeat(id, leaseToken);
+  }
+
   /** 加工进度（同时续租）：租约失效时上抛，调用方按失败处理 */
-  async setStage(id, stage) {
-    const ok = await this.heartbeat(id, stage);
-    if (!ok) throw new Error("租约已失效（任务被回收或已被其他实例接管）");
+  async setStage(id, stage, leaseToken) {
+    const ok = await this.heartbeat(id, leaseToken, stage);
+    if (!ok) throw new Error("租约已失效（任务被回收或已换执行批次）");
   }
 
   /** 维护类写库（清扫 / 回填）——不是运行中任务，仍走普通 PATCH */
@@ -136,10 +132,11 @@ export class Pb {
     if (!r.ok) throw new Error(`更新任务阶段失败 status=${r.status}`);
   }
 
-  async succeed(id, patch) {
+  async succeed(id, patch, leaseToken) {
     const r = await this.#post("/api/lemo/worker/jobs/settle", {
       jobId: id,
       workerId: this.workerId,
+      leaseToken,
       status: "succeeded",
       maxAttempts: this.maxAttempts,
       ...patch,
@@ -152,10 +149,11 @@ export class Pb {
     return true;
   }
 
-  async fail(id, message) {
+  async fail(id, message, leaseToken) {
     const r = await this.#post("/api/lemo/worker/jobs/settle", {
       jobId: id,
       workerId: this.workerId,
+      leaseToken,
       status: "failed",
       maxAttempts: this.maxAttempts,
       error: String(message).slice(0, 500),
@@ -176,7 +174,6 @@ export class Pb {
     const url = `/api/collections/upload_jobs/records?perPage=${limit}&sort=${sort}&filter=${encodeURIComponent(filter)}`;
     const r = await this.#req(url);
     if (!r.ok) {
-      // 404/400 常见于"这批迁移还没应用到当前这个库"（compose 卷 vs pb_data 是两个库）
       throw new Error(`拉 upload_jobs 失败 status=${r.status}（集合是否已应用迁移 1793770000？）`);
     }
     return (await r.json()).items || [];
@@ -197,7 +194,6 @@ export class Pb {
   }
 
   async expiredReservations() {
-    // 上传票据 15 分钟、绑定窗口 1 小时。隔日清理给在途传输留出余量。
     const cutoff = new Date(Date.now() - 86400000).toISOString().replace("T", " ");
     const filter = encodeURIComponent(`consumed = false && created < "${cutoff}"`);
     const r = await this.#req(`/api/collections/upload_reservations/records?perPage=200&sort=created,id&filter=${filter}`);

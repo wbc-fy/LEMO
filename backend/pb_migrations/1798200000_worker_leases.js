@@ -23,13 +23,19 @@ migrate((app) => {
   if (names.indexOf("leaseUntil") === -1) {
     collection.fields.add(new TextField({ name: "leaseUntil" }));
   }
+  if (names.indexOf("leaseToken") === -1) {
+    collection.fields.add(new TextField({ name: "leaseToken" }));
+  }
+  if (names.indexOf("retryBase") === -1) {
+    collection.fields.add(new NumberField({ name: "retryBase", onlyInt: true, min: 0 }));
+  }
   app.save(collection);
   app.db().newQuery(
     "CREATE INDEX IF NOT EXISTS `idx_upload_jobs_lease` ON `upload_jobs` (`status`, `leaseUntil`)"
   ).execute();
 }, (app) => {
   const collection = app.findCollectionByNameOrId("upload_jobs");
-  for (const name of ["leaseOwner", "leaseUntil"]) {
+  for (const name of ["leaseOwner", "leaseUntil", "leaseToken", "retryBase"]) {
     if (collection.fields.fieldNames().indexOf(name) !== -1) {
       collection.fields.removeByName(name);
     }

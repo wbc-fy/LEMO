@@ -7,11 +7,12 @@
 **审查结论（改动前）**：`worker/pb.mjs` 的领取是"先查 pending，再 PATCH 成 running"，两只 worker 会同时领到同一条；启动自愈把**所有** running 无差别退回 pending（多实例下会抢走别人正在跑的任务），且列表默认只取 50 条；没有租约/执行者归属，任何 worker 都能结算任何 running 行；失败没有重试上限语义（旧实现直接落 failed）。
 
 - **原子领取**：新增 `backend/pb_hooks/workerjobs.pb.js` 的 `POST /api/lemo/worker/jobs/claim`，用条件 `UPDATE ... WHERE id=? AND status='pending'` + `rowsAffected` 判定赢家；抢不到就继续找下一条，彻底消除"先查再改"窗口。
-- **租约与归属**：迁移 `1798200000_worker_leases` 给 `upload_jobs` 加 `leaseOwner/leaseUntil`（+ 索引）；`heartbeat` 只有租约持有者且 `running` 才续租，失效返回 409 `lost_lease`；`settle` 同样按 `leaseOwner + running` 条件写，旧实例/重复结算一律被拒（幂等）。
-- **崩溃恢复**：worker 启动只回收**租约已过期**的 running（`reclaim-one` 逐条条件更新，未过期不碰）；worker 端按页拉取 running（每页 200）循环处理，修掉"只处理前 50 条"。
-- **重试与终态**：失败时 `attempts < maxAttempts` 回 `pending` 自动重试（`LEMO_WORKER_MAX_ATTEMPTS` 默认 3），达到上限落 `failed` 终态；pending 行 attempts 已用尽时领取路径直接转 failed，不会无限循环。
-- **执行心跳**：`worker/index.mjs` 在处理期间按 `leaseMs/3` 续租（`LEMO_WORKER_LEASE_MS` 默认 60s），租约丢失记 `lease-lost`；产物键是版本化确定值，重复加工不会写坏数据。
-- **测试**：真实 PB 新增 6 个子用例（并发领取只有一个赢家、非持有者结算 409、重试达上限终态、租约过期回收后可重领、60 条过期 running 全部回收），集成套件 **36/36**。
+- **租约与归属**：迁移 `1798200000_worker_leases` 给 `upload_jobs` 加 `leaseOwner/leaseUntil/leaseToken/retryBase`（+ 索引）；每次 claim 生成**独立 leaseToken**，heartbeat/settle 均要求 `(owner, token, 未过期)` 三要素——同一 workerId 重领也会换 token，旧执行批次无法污染新租约；续租/结算都显式校验租约未过期。
+- **崩溃恢复**：worker 启动只回收**租约已过期**的 running；回收按"过期条件"直接筛选并分页（每页 200、循环到取空），修掉"只处理前 50 条 / 前 200 条"的盲区；常驻循环每 5 分钟再回收一次（快速重启时旧租约可能尚未到期，靠周期回收兜底）。
+- **重试与终态**：`attempts` 是历史累计，`retryBase` 是本轮预算起点；失败时 `attempts - retryBase < maxAttempts` 回 `pending`，达到上限落 `failed`；管理员手动重试 `/api/lemo/job-retry` 会把 `retryBase` 推到当前 attempts，从而开启新一轮预算（历史 attempts 保留）。
+- **成功回写不绕过钩子**：`settle` 先做条件 SQL 抢终态，再 `e.app.save(record)` 触发 `upload_jobs` 的 `onRecordAfterUpdateSuccess`，恢复 modparts.pb.js 职责六的 `processedKey/pieceCount` 同步（作者+源文件匹配保护不变）；STL 的 `stage=skipped + outputKey='' + pieces=1` 合法路径恢复，GLB 仍强制要求产物键。
+- **执行心跳与租约丢失**：`worker/index.mjs` 按 `leaseMs/3` 续租；写入产物前再断言租约，丢失即跳过 OSS 写入；`succeed()` 返回 false（409）时按失败返回，不再假成功；失败回写同样带 token。
+- **测试**：真实 PB、**真实 processing_workers 身份**（非超管）新增 7 个子用例：STL 成功契约、GLB 产物键/分件数经钩子同步、过期结算 409、同 workerId 重领换 token 且旧 token 失效、真实 `Pb.reclaimStale` 处理 205 过期 + 3 有效混合租约、快速重启不误伤、管理员重试预算；集成套件 **37/37**。
 
 ## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
 

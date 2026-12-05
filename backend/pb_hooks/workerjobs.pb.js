@@ -1,29 +1,21 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Worker 任务可靠性路由（2026-12-06，P2 第三批）。
+ * Worker 任务可靠性路由（2026-12-06，P2 第三批；三次复审修订）。
  *
- * 为什么不是 worker 直接 PATCH upload_jobs：
- *   PocketBase 的规则更新只能按 id 做，没有"WHERE status='pending'"这种条件写，
- *   于是"先查再改"必然存在并发窗口。这里用 e.app.db() 的条件更新 + rowsAffected
- *   把领取/续租/结算/回收变成原子操作；authorization 与 worker.pb.js 同款
- *   （processing_workers 身份，或超管用于运维/测试）。
+ * 为什么不是 worker 直接 PATCH upload_jobs：PocketBase 规则更新只能按 id，没有
+ * "WHERE status='pending'" 条件写；这里用 e.app.db() 条件更新 + rowsAffected 把
+ * 领取/续租/结算/回收变成原子操作。鉴权 = processing_workers 身份（或超管运维）。
  *
- * 协议（全部 POST，JSON）：
- *   /api/lemo/worker/jobs/claim    {workerId, leaseMs, maxAttempts}
- *       → {ok, job|null}；条件 UPDATE ... WHERE status='pending'，抢到才返回；
- *         attempts 已用尽的 pending 行就地转 failed 终态。
- *   /api/lemo/worker/jobs/heartbeat {jobId, workerId, leaseMs, stage?}
- *       → {ok} / 409 lost_lease；只有 leaseOwner 本人且 status='running' 才续租。
- *   /api/lemo/worker/jobs/settle   {jobId, workerId, status, stage?, error?, ...产物字段}
- *       → {ok, retry?:true} / 409 lost_lease；失败时 attempts<maxAttempts 回 pending 重试，
- *         否则落 failed 终态（重试次数上限在这里收口）。
- *   /api/lemo/worker/jobs/reclaim  {maxAttempts}
- *       → {reclaimed, failed}；只回收**租约已过期**的 running（不再无差别抢别人的任务），
- *         分页循环到取空（修掉旧实现只处理前 50 条）。
- *
- * 幂等：领取靠 status 条件；结算靠 leaseOwner + status 条件——同一任务重复结算/旧租约
- *   回写只会 rowsAffected=0（409 lost_lease），不会把 succeeded 改回 running。
- * 改本文件必须重启 serve 才生效（铁律①）；handler 内联，不引用顶层函数。
+ * 租约模型：
+ *   - claim 生成**独立 leaseToken**（不只靠 workerId）：同 id 重新领取会换新 token，
+ *     旧执行批次的续租/结算一律被拒（防止旧批次污染新租约）；
+ *   - heartbeat / settle 的原子条件都包含 leaseToken 且**租约未过期**；
+ *   - reclaim-one 只处理"租约已过期"的 running，未过期不碰。
+ * 重试预算：attempts 是历史累计；retryBase 是"本轮预算起点"（管理员手动重试会把它
+ *   推到当前 attempts）。预算 = attempts - retryBase，达到 maxAttempts 落 failed 终态。
+ * 成功回写：先条件 SQL 抢下终态，再 e.app.save(record) 触发 upload_jobs 的
+ *   onRecordAfterUpdateSuccess（modparts.pb.js 职责六据此同步 processedKey/pieceCount）。
+ *   STL 的合法成功契约 = stage='skipped' + outputKey='' + pieces=1；GLB 必须给 outputKey。
  */
 
 routerAdd("POST", "/api/lemo/worker/jobs/claim", (e) => {
@@ -39,6 +31,7 @@ routerAdd("POST", "/api/lemo/worker/jobs/claim", (e) => {
     const body = e.requestInfo().body || {};
     const workerId = String(body.workerId || "").trim();
     if (!workerId) return e.json(400, { ok: false, error: "缺少 workerId" });
+    const wantId = String(body.jobId || "").trim(); // 可选：运维/测试指定领取某条
     const leaseMs = Math.max(5000, parseInt(body.leaseMs, 10) || 60000);
     const maxAttempts = Math.max(1, parseInt(body.maxAttempts, 10) || 3);
     const nowMs = Date.now();
@@ -48,36 +41,41 @@ routerAdd("POST", "/api/lemo/worker/jobs/claim", (e) => {
     for (let round = 0; round < 5; round++) {
       let rows = [];
       try {
-        rows = e.app.findRecordsByFilter("upload_jobs", "status = 'pending'", "created", 1, 0);
+        if (wantId) {
+          const one = e.app.findRecordById("upload_jobs", wantId);
+          rows = one && one.getString("status") === "pending" ? [one] : [];
+        } else {
+          rows = e.app.findRecordsByFilter("upload_jobs", "status = 'pending'", "created", 1, 0);
+        }
       } catch (err) { rows = []; }
       if (!rows.length) return e.json(200, { ok: true, job: null });
 
       const cand = rows[0];
       const attempts = cand.getInt("attempts");
-      if (attempts >= maxAttempts) {
-        /* 重试次数已用尽：不等 worker 领走，直接落 failed 终态 */
+      const budget = attempts - cand.getInt("retryBase");
+      if (budget >= maxAttempts) {
         e.app.db().newQuery(
-          "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseUntil = '', updated = {:n} " +
+          "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
           "WHERE id = {:id} AND status = 'pending'"
         ).bind({
-          e: "重试次数用尽（" + attempts + "/" + maxAttempts + "）",
+          e: "本轮重试次数用尽（" + attempts + "/" + (cand.getInt("retryBase") + maxAttempts) + "）",
           n: now,
           id: String(cand.id),
         }).execute();
         continue;
       }
 
+      const token = $security.randomString(24);
       const claimed = e.app.db().newQuery(
         "UPDATE upload_jobs SET status = 'running', stage = 'download', " +
-        "attempts = COALESCE(attempts, 0) + 1, leaseOwner = {:w}, leaseUntil = {:u}, error = '', updated = {:n} " +
+        "attempts = COALESCE(attempts, 0) + 1, leaseOwner = {:w}, leaseToken = {:t}, leaseUntil = {:u}, error = '', updated = {:n} " +
         "WHERE id = {:id} AND status = 'pending'"
-      ).bind({ w: workerId, u: until, n: now, id: String(cand.id) }).execute();
+      ).bind({ w: workerId, t: token, u: until, n: now, id: String(cand.id) }).execute();
 
       if (claimed.rowsAffected() === 1) {
         const rec = e.app.findRecordById("upload_jobs", String(cand.id));
         return e.json(200, { ok: true, job: rec.publicExport() });
       }
-      /* 被别的 worker 抢先 → 继续找下一条 */
     }
     return e.json(200, { ok: true, job: null, raced: true });
   } catch (err) {
@@ -99,24 +97,27 @@ routerAdd("POST", "/api/lemo/worker/jobs/heartbeat", (e) => {
     const body = e.requestInfo().body || {};
     const jobId = String(body.jobId || "").trim();
     const workerId = String(body.workerId || "").trim();
-    if (!jobId || !workerId) return e.json(400, { ok: false, error: "缺少 jobId/workerId" });
+    const token = String(body.leaseToken || "").trim();
+    if (!jobId || !workerId || !token) return e.json(400, { ok: false, error: "缺少 jobId/workerId/leaseToken" });
     const leaseMs = Math.max(5000, parseInt(body.leaseMs, 10) || 60000);
     const stage = String(body.stage || "");
     const now = new Date().toISOString().replace("T", " ");
     const until = new Date(Date.now() + leaseMs).toISOString().replace("T", " ");
 
+    /* 租约过期后不再续命：必须由回收路径重新发放 token，旧批次自然失效 */
+    const expiredClause = " AND (leaseUntil = '' OR leaseUntil >= {:now})";
     const result = stage
       ? e.app.db().newQuery(
           "UPDATE upload_jobs SET leaseUntil = {:u}, stage = {:s}, updated = {:n} " +
-          "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w}"
-        ).bind({ u: until, s: stage, n: now, id: jobId, w: workerId }).execute()
+          "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}" + expiredClause
+        ).bind({ u: until, s: stage, n: now, id: jobId, w: workerId, t: token }).execute()
       : e.app.db().newQuery(
           "UPDATE upload_jobs SET leaseUntil = {:u}, updated = {:n} " +
-          "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w}"
-        ).bind({ u: until, n: now, id: jobId, w: workerId }).execute();
+          "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}" + expiredClause
+        ).bind({ u: until, n: now, id: jobId, w: workerId, t: token }).execute();
 
     if (result.rowsAffected() === 0) {
-      return e.json(409, { ok: false, code: "lost_lease", error: "租约已失效（任务被回收或已被其他实例接管）" });
+      return e.json(409, { ok: false, code: "lost_lease", error: "租约已失效（过期/被回收/已换执行批次）" });
     }
     return e.json(200, { ok: true });
   } catch (err) {
@@ -138,58 +139,76 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
     const body = e.requestInfo().body || {};
     const jobId = String(body.jobId || "").trim();
     const workerId = String(body.workerId || "").trim();
+    const token = String(body.leaseToken || "").trim();
     const status = String(body.status || "");
-    if (!jobId || !workerId) return e.json(400, { ok: false, error: "缺少 jobId/workerId" });
+    if (!jobId || !workerId || !token) return e.json(400, { ok: false, error: "缺少 jobId/workerId/leaseToken" });
     if (status !== "succeeded" && status !== "failed") {
       return e.json(400, { ok: false, error: "status 只支持 succeeded/failed" });
     }
     const maxAttempts = Math.max(1, parseInt(body.maxAttempts, 10) || 3);
     const now = new Date().toISOString().replace("T", " ");
 
-    /* 归属校验：只有当前租约持有者、且任务仍在 running，才允许改变终态 */
     let job = null;
     try { job = e.app.findRecordById("upload_jobs", jobId); } catch (err) { job = null; }
     if (!job) return e.json(404, { ok: false, error: "任务不存在" });
-    if (job.getString("status") !== "running" || job.getString("leaseOwner") !== workerId) {
+    if (job.getString("status") !== "running" ||
+        job.getString("leaseOwner") !== workerId ||
+        job.getString("leaseToken") !== token) {
       return e.json(409, { ok: false, code: "lost_lease", error: "租约已失效，结算被拒绝" });
+    }
+    const leaseUntil = job.getString("leaseUntil") || "";
+    if (leaseUntil && leaseUntil < now) {
+      return e.json(409, { ok: false, code: "lost_lease", error: "租约已过期，结算被拒绝" });
     }
 
     if (status === "succeeded") {
-      const outputKey = String(body.outputKey || "");
-      if (!outputKey) return e.json(400, { ok: false, error: "缺少 outputKey" });
       const stage = String(body.stage || "verify");
+      const outputKey = String(body.outputKey || "");
+      /* STL 契约：stage=skipped + outputKey='' + pieces=1；GLB 必须有产物键 */
+      if (stage !== "skipped" && !outputKey) return e.json(400, { ok: false, error: "缺少 outputKey" });
+
       const updated = e.app.db().newQuery(
         "UPDATE upload_jobs SET status = 'succeeded', stage = {:st}, outputKey = {:ok}, " +
         "originalBytes = {:ob}, optimizedBytes = {:op}, pieces = {:p}, error = '', " +
-        "leaseOwner = '', leaseUntil = '', updated = {:n} " +
-        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w}"
+        "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
+        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t} " +
+        "AND (leaseUntil = '' OR leaseUntil >= {:n})"
       ).bind({
         st: stage, ok: outputKey,
         ob: parseInt(body.originalBytes, 10) || 0,
         op: parseInt(body.optimizedBytes, 10) || 0,
         p: parseInt(body.pieces, 10) || 0,
-        n: now, id: jobId, w: workerId,
+        n: now, id: jobId, w: workerId, t: token,
       }).execute();
       if (updated.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
+
+      /* 关键：裸 SQL 不会触发 Record 钩子；重新 save 一次让 modparts.pb.js 的
+         onRecordAfterUpdateSuccess 同步 processedKey / pieceCount（带作者+源文件校验）。 */
+      try {
+        const fresh = e.app.findRecordById("upload_jobs", jobId);
+        e.app.save(fresh);
+      } catch (err) {
+        console.log("[workerjobs] 产物回写钩子触发失败（播放端将回落原始件）: " + err);
+      }
       return e.json(200, { ok: true, retry: false });
     }
 
-    /* 失败：未达上限 → 回 pending 等下一轮（attempts 已在领取时 +1）；达到上限 → failed 终态 */
     const attempts = job.getInt("attempts");
+    const budget = attempts - job.getInt("retryBase");
     const message = String(body.error || "加工失败").slice(0, 500);
-    if (attempts < maxAttempts) {
+    if (budget < maxAttempts) {
       const retried = e.app.db().newQuery(
         "UPDATE upload_jobs SET status = 'pending', stage = 'download', error = {:e}, " +
-        "leaseOwner = '', leaseUntil = '', updated = {:n} " +
-        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w}"
-      ).bind({ e: message + "（将自动重试 " + attempts + "/" + maxAttempts + "）", n: now, id: jobId, w: workerId }).execute();
+        "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
+        "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}"
+      ).bind({ e: message + "（本轮 " + budget + "/" + maxAttempts + "，将自动重试）", n: now, id: jobId, w: workerId, t: token }).execute();
       if (retried.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
       return e.json(200, { ok: true, retry: true });
     }
     const failed = e.app.db().newQuery(
-      "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseUntil = '', updated = {:n} " +
-      "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w}"
-    ).bind({ e: message, n: now, id: jobId, w: workerId }).execute();
+      "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
+      "WHERE id = {:id} AND status = 'running' AND leaseOwner = {:w} AND leaseToken = {:t}"
+    ).bind({ e: message, n: now, id: jobId, w: workerId, t: token }).execute();
     if (failed.rowsAffected() === 0) return e.json(409, { ok: false, code: "lost_lease" });
     return e.json(200, { ok: true, retry: false });
   } catch (err) {
@@ -223,19 +242,20 @@ routerAdd("POST", "/api/lemo/worker/jobs/reclaim-one", (e) => {
     if (leaseUntil && leaseUntil >= now) return e.json(200, { ok: true, action: null }); // 未过期
 
     const attempts = job.getInt("attempts");
-    if (attempts >= maxAttempts) {
+    const budget = attempts - job.getInt("retryBase");
+    if (budget >= maxAttempts) {
       const r = e.app.db().newQuery(
-        "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseUntil = '', updated = {:n} " +
+        "UPDATE upload_jobs SET status = 'failed', error = {:e}, leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
         "WHERE id = {:id} AND status = 'running' AND (leaseUntil = '' OR leaseUntil < {:now})"
       ).bind({
-        e: "租约过期且重试次数用尽（" + attempts + "/" + maxAttempts + "）",
+        e: "租约过期且本轮重试次数用尽（" + attempts + "/" + (job.getInt("retryBase") + maxAttempts) + "）",
         n: now, id: jobId, now,
       }).execute();
       return e.json(200, { ok: true, action: r.rowsAffected() === 1 ? "failed" : null });
     }
     const r = e.app.db().newQuery(
       "UPDATE upload_jobs SET status = 'pending', stage = 'download', error = {:e}, " +
-      "leaseOwner = '', leaseUntil = '', updated = {:n} " +
+      "leaseOwner = '', leaseToken = '', leaseUntil = '', updated = {:n} " +
       "WHERE id = {:id} AND status = 'running' AND (leaseUntil = '' OR leaseUntil < {:now})"
     ).bind({
       e: "租约过期回收（上次执行者未完成）",

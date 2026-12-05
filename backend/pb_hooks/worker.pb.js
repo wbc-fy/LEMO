@@ -52,6 +52,11 @@ routerAdd("POST", "/api/lemo/job-retry", (e) => {
     job.set("status", "pending");
     job.set("stage", "download");
     job.set("error", "");
+    /* 手动重试 = 开启新一轮预算：历史 attempts 保留，retryBase 推到当前值 */
+    job.set("retryBase", job.getInt("attempts"));
+    job.set("leaseOwner", "");
+    job.set("leaseToken", "");
+    job.set("leaseUntil", "");
     e.app.save(job);
     return e.json(200, { ok: true, id, status: "pending" });
   } catch (err) {

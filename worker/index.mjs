@@ -37,13 +37,14 @@ export async function runOnce({ pb, transport, io }) {
   const job = await pb.claimNext();
   if (!job) return null;
   const t0 = Date.now();
+  const leaseToken = String(job.leaseToken || "");
   log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name, worker: pb.workerId });
   /* 租约心跳：处理长任务时也要续租（stage 只在几个节点更新，不够）；
      租约丢了（heartbeat 409）就记日志——后续 setStage/settle 都会被 PB 拒绝，
      任务会由回收路径交给下一个实例，产物键是版本化确定值，重复加工不会写坏数据。 */
   let leaseLost = false;
   const heartbeat = setInterval(() => {
-    pb.heartbeat(job.id)
+    pb.heartbeat(job.id, leaseToken)
       .then((ok) => {
         if (!ok) {
           leaseLost = true;
@@ -65,30 +66,36 @@ export async function runOnce({ pb, transport, io }) {
       throw new Error(`对象 ${Math.round(head.size / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB（下载前拦下，未占内存）`);
     }
     if (job.inputKey.toLowerCase().endsWith(".stl")) {
-      await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 });
+      const stlSettled = await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 }, leaseToken);
+      if (!stlSettled) return { id: job.id, ok: false, error: "租约已失效，STL 结算被拒" };
       return { id: job.id, ok: true };
     }
-    await pb.setStage(job.id, "download");
+    await pb.setStage(job.id, "download", leaseToken);
     const bytes = await transport.get(job.inputKey);
     // 兜底：transport 的 head 可能不可信（本地 transport 与真实字节同源，但多一道不吃亏）
     if (bytes.length > MAX_INPUT_BYTES) {
       throw new Error(`输入 ${Math.round(bytes.length / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB`);
     }
-    await pb.setStage(job.id, "optimize");
+    await pb.setStage(job.id, "optimize", leaseToken);
     const res = await processGlb(io, bytes);
     if (!res.bytes || res.bytes.length === 0) throw new Error("加工产物为空");
 
     // 版本进键名而不是加字段：将来换参数重跑时新旧产物天然并存
     const outKey = `${job.inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}.glb`;
-    await pb.setStage(job.id, "upload");
+    await pb.setStage(job.id, "upload", leaseToken);
+    /* 租约可能在长加工期间丢失：写入产物前再断言一次，隔离旧执行者的 OSS 副作用 */
+    if (!(await pb.assertLease(job.id, leaseToken))) {
+      throw new Error("租约已失效（跳过产物写入）");
+    }
     await transport.put(outKey, res.bytes);
 
-    await pb.succeed(job.id, {
+    const settled = await pb.succeed(job.id, {
       outputKey: outKey,
       originalBytes: res.stats.inBytes,
       optimizedBytes: res.stats.outBytes,
       pieces: res.stats.pieces,
-    });
+    }, leaseToken);
+    if (!settled) return { id: job.id, ok: false, error: "租约已失效，结算被拒" };
     log({
       ev: "done",
       job: job.id,
@@ -102,7 +109,7 @@ export async function runOnce({ pb, transport, io }) {
     return { id: job.id, ok: true, stats: res.stats };
   } catch (e) {
     const msg = e?.message || String(e);
-    const outcome = await pb.fail(job.id, msg);
+    const outcome = await pb.fail(job.id, msg, leaseToken);
     log({
       ev: "fail",
       job: job.id,
@@ -131,6 +138,8 @@ export async function runOnce({ pb, transport, io }) {
  *  成本高，明写不做（CHANGELOG 同批未竟）。 */
 export const SWEEP_RETENTION_DAYS = 30;
 export const SWEEP_EVERY_MS = 24 * 3600 * 1000;
+/** 常驻周期回收：快速重启时旧租约可能还没到期，启动回收会跳过，靠这个兜底 */
+export const RECLAIM_EVERY_MS = 5 * 60 * 1000;
 
 export async function sweepOnce({ pb, transport, retentionDays = SWEEP_RETENTION_DAYS, limit = 200 }) {
   const cutoff = new Date(Date.now() - retentionDays * 86400000).toISOString().replace("T", " ");
@@ -182,14 +191,24 @@ export async function backfillPieces({ pb, transport, io, limit = 1 }) {
   return n;
 }
 
-export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, backfill = false }) {
+export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, reclaimEveryMs = RECLAIM_EVERY_MS, backfill = false }) {
   const reclaimed = await pb.reclaimStale();
   if (reclaimed.reclaimed || reclaimed.failed) log({ ev: "reclaim", ...reclaimed });
   log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs, worker: pb.workerId, leaseMs: pb.leaseMs });
   let done = 0;
   let idle = 0;
   let lastSweep = 0; // 0 = 启动即扫一次（清扫幂等，重启重扫无副作用）
+  let lastReclaim = Date.now(); // 启动时已经 reclaim 过一次
   while (done < maxJobs && idle < maxIdlePasses) {
+    if (Date.now() - lastReclaim > reclaimEveryMs) {
+      lastReclaim = Date.now();
+      try {
+        const again = await pb.reclaimStale();
+        if (again.reclaimed || again.failed) log({ ev: "reclaim", ...again, periodic: true });
+      } catch (err) {
+        log({ ev: "reclaim-fail", err: String(err).slice(0, 300) });
+      }
+    }
     if (Date.now() - lastSweep > sweepEveryMs) {
       lastSweep = Date.now();
       try {

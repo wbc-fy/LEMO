@@ -49,9 +49,12 @@ function stubPb(claimQueue: Array<unknown>) {
     },
     async succeed(id: string, patch: unknown) {
       calls.push({ fn: "succeed", id, patch });
+      return true;
     },
+    async assertLease() { return true; },
     async fail(id: string, message: string) {
       calls.push({ fn: "fail", id, patch: message });
+      return { retry: false, lost: false };
     },
   };
 }
