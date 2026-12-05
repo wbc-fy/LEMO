@@ -67,8 +67,8 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     setBusy(true);
     setBlocked(next); // 乐观更新
     try {
-      if (next) await blockUser(profileUserId);
-      else await unblockUser(profileUserId);
+      if (next) await blockUser(profileUserId, user?.id);
+      else await unblockUser(profileUserId, user?.id);
       toast.show(next ? "已加入黑名单" : "已解除拉黑", "success");
     } catch (err) {
       setBlocked(!next); // 失败回滚

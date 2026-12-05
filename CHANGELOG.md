@@ -10,6 +10,15 @@
   - 敏感词检查保持独立 `try` + 放行（内容审核不是权限边界，与 moderation 同口径），失败只记日志。
 - 测试：`tests/hooks/guard.test.ts` 新增 4 例（original 抛错、回滚 set 抛错、缺 record、create 压值失败），harness 补 `ApiError` mock；断言 503 + `nextCount()===0`。
 
+## 未发布 · V3.1.1 身份隔离（第二轮审查整改 ⑤）
+
+- **登出/换号不再把上一个账号的私密列表写回**：`useBlocks` / `useReports` 原来只在"开始新请求"时递增序号，登出分支直接 `return` —— 在途响应回来时序号仍相等，会把旧账号的黑名单/举报记录写回并置 `ready`。现在两处都显式 `invalidate()` 在途请求。
+- **身份一变立即清场（不等网络）**：`useAuth` 在 `authStore.onChange` 触发的**当下**就把 `user` 清空——登出直接落"已就绪·未登录"、换号落"加载中"，两个列表 hook 依据 `myId` 变化立刻清空列表与 busy 态，详情/确认弹层同步关闭。之前要等 `remoteBoot()+getCurrentUser()` 两个 await 回来才更新，慢网下旧账号数据会一直挂在屏上。同账号普通刷新不清场。
+- **写操作按会话隔离**：`useBlocks.unblock()` 绑定发起时的 owner + 独立操作令牌——换号后旧请求的成功 toast、失败回滚、busy 复位一律丢弃，A 的记录不会被回滚插进 B 的列表；列表刷新也不会把进行中的解除判成过期。
+- **解除/拉黑接口校验身份**：`unblockUser(blockedId, expectedOwnerId?)` / `blockUser(blockedId, expectedOwnerId?)` 在 `await remoteBoot()` 之后、以及删除/创建之前各校一次；调用方（useBlocks、BlockButton、ChatPane）传入发起时的账号。同一浏览器的跨会话误操作从此会以「登录状态已变化，请重新操作」中止。
+- **私密弹层随身份清空**：`/me/reports` 详情弹层、`/me/blocks` 解除确认面板都在 `myId` 变化时关闭。
+- 测试：`requestGate` 4 例、`clearedForIdentityChange` 4 例、`unblockUser` 真实调用链 5 例（调用前换号 / 查询期间换号 / 同身份正常删 / 查无幂等 / 旧调用方兼容）。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
 - **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。
