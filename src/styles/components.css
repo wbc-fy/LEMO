@@ -55,4 +55,6 @@
 @import "./components/official.css";
 @import "./components/collectible.css";
 @import "./components/modparts-discovery.css";
+/* 指南 02 全局搜索：排在桌面覆盖层之前 */
+@import "./components/search.css";
 @import "./components/feed-desktop.css";

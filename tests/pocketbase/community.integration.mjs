@@ -194,6 +194,33 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     await alice.remove(collection, publicSet.id);
   });
 
+  await t.test("全局搜索只命中已发布笔记的标题/摘要/标签", async () => {
+    /* 与 src/lib/api/posts/queries.ts buildSearchPostFilter 同口径：
+       标题/摘要/作者名 LIKE + 标签 JSON 元素匹配；未发布不进结果 */
+    const keyword = "搜索夹具";
+    const quoted = '"' + keyword + '"';
+    const filter = `status="published" && (title~${JSON.stringify(keyword)} || excerpt~${JSON.stringify(keyword)} || authorName~${JSON.stringify(keyword)} || tags~${JSON.stringify(quoted)})`;
+    const titleHit = await newPost({ title: "标题命中 " + keyword });
+    const excerptHit = await newPost({ title: "普通标题", excerpt: "摘要里有" + keyword });
+    const tagHit = await newPost({ title: "标签帖", tags: [keyword] });
+    const draft = await superuser.create("posts", {
+      legacyId: `integration_search_draft_${++sequence}`, authorId: idOf(author), authorName: author.user.name,
+      authorAvatar: { gradient: ["#2e65cf", "#7aa5f0"] }, title: keyword + "草稿", kind: "text",
+      status: "draft", time: new Date().toISOString(), lastReplyTime: new Date().toISOString(),
+      excerpt: keyword, covers: [], tags: [], comments: [],
+    });
+    const query = new URLSearchParams({ filter, perPage: "50" });
+    const res = await guest.request("GET", "/api/collections/posts/records?" + query);
+    assert.equal(res.status, 200);
+    const ids = res.body.items.map((row) => row.id);
+    for (const row of [titleHit, excerptHit, tagHit]) {
+      assert.ok(ids.includes(row.id), "已发布命中项应在搜索结果里");
+    }
+    assert.ok(!ids.includes(draft.id), "草稿不应进搜索结果");
+    for (const row of [titleHit, excerptHit, tagHit]) await superuser.remove("posts", row.id);
+    await superuser.remove("posts", draft.id);
+  });
+
   await t.test("小乐额度账本同时记个人行与全局哨兵行", async () => {
     const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     const consumed = await alice.request("POST", "/api/lemo/agent/usage", { action: "consume" });
