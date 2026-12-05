@@ -65,4 +65,6 @@
 @import "./components/reports.css";
 /* 指南 31/32 账号域：登录注册与邮箱验证 */
 @import "./components/auth.css";
+/* 指南 35 运营后台台账（/admin 首屏） */
+@import "./components/admin-home.css";
 @import "./components/feed-desktop.css";

@@ -1,0 +1,160 @@
+/**
+ * 运营后台台账（指南 35）专用样式：
+ * 三指标一行（大数字+小标签）→ 待办事项清单（图标块 / 标题 / 描述 / 角标 / 右箭头）
+ * → 全部功能（紧凑行）→ 免责句。分割线沿用 1px #E1E1E1。
+ */
+
+.lm-adminhome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+/* 指标：三列等分，数字大、标签小（概念图） */
+.lm-adminhome__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  padding-block: var(--lemo-space-2);
+}
+.lm-adminhome__metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lm-adminhome__num {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--lemo-text);
+}
+.lm-adminhome__metric-label {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+.lm-adminhome__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.lm-adminhome__error {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+}
+
+.lm-adminhome__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.lm-adminhome__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--lemo-space-3) 0;
+  border: 0;
+  border-bottom: 1px solid #e1e1e1;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.lm-adminhome__row--compact {
+  min-height: var(--lemo-touch-min);
+}
+/* 图标块：浅灰圆角方块（概念图） */
+.lm-adminhome__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+}
+.lm-adminhome__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-adminhome__label {
+  color: var(--lemo-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+.lm-adminhome__row--compact .lm-adminhome__label {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lm-adminhome__desc {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-adminhome__badge {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 700;
+  text-align: center;
+}
+
+.lm-adminhome__note {
+  margin: 0;
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+}
+
+/* ---------- 面板内：返回台账行 ---------- */
+.lm-adminpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-adminpanel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-adminpanel__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lm-adminpanel__title {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}

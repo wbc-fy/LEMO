@@ -20,12 +20,14 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { IconShield } from "@/components/ui/Icons";
+import { IconChevronLeft, IconShield } from "@/components/ui/Icons";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import Tabs from "@/components/ui/Tabs";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { checkAdmin } from "@/lib/api";
+import AdminHome from "./AdminHome";
+import { panelTitle } from "./adminHomeModel";
 import { sessionUserId } from "@/lib/pocketbase";
 import AnnouncementsPanel from "./AnnouncementsPanel";
 import ContentPanel from "./ContentPanel";
@@ -66,8 +68,9 @@ export default function AdminLoader() {
   const uid = ready && !loggedOut ? sessionUserId() : null;
   const [probe, setProbe] = useState<Probe>("loading");
   const [seq, setSeq] = useState(0); // ErrorBox 重试触发器
-  const [activeKey, setActiveKey] = useState("overview");
-  const [visited, setVisited] = useState<Set<string>>(() => new Set(["overview"]));
+  /* null = 台账首屏（指南 35 待办优先）；选中任务后进入该面板 */
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [visited, setVisited] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (!ready || loggedOut) return;
@@ -79,9 +82,10 @@ export default function AdminLoader() {
     return () => { active = false; };
   }, [ready, loggedOut, uid, seq]);
 
-  const onTabChange = useCallback((key: string) => {
-    setActiveKey(key);
-    setVisited((v) => (v.has(key) ? v : new Set(v).add(key)));
+  /* 台账 → 面板的统一入口（必须在门控 return 之前，否则 hook 顺序会变 → React #310） */
+  const openPanel = useCallback((tab: string) => {
+    setActiveKey(tab);
+    setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab)));
   }, []);
 
   /* ---- 门控四态（hooks 之后统一 return，顺序即优先级） ---- */
@@ -125,7 +129,11 @@ export default function AdminLoader() {
     );
   }
 
-  /* ---- 管理员态：十一页签（visited 挂载门，见头注释） ---- */
+  /* ---- 管理员态：台账首屏（指南 35）→ 点待办进入对应面板 → 「返回台账」 ---- */
+  if (!activeKey) {
+    return <AdminHome onOpen={openPanel} />;
+  }
+
   const panels: Record<string, ReactNode> = {
     overview: visited.has("overview") ? <OverviewPanel /> : null,
     reports: visited.has("reports") ? <ReportsPanel /> : null,
@@ -142,12 +150,16 @@ export default function AdminLoader() {
   };
 
   return (
-    <Tabs
-      tabs={ADMIN_TABS}
-      activeKey={activeKey}
-      onChange={onTabChange}
-      className="lm-admin-tabs"
-      panels={panels}
-    />
+    <div className="lm-adminpanel">
+      {/* 返回台账：面板内一直是单任务视图，返回入口固定在最上方 */}
+      <div className="lm-adminpanel__head">
+        <button type="button" className="lm-adminpanel__back" onClick={() => setActiveKey(null)}>
+          <IconChevronLeft size={16} strokeWidth={2} aria-hidden />
+          返回台账
+        </button>
+        <span className="lm-adminpanel__title">{panelTitle(activeKey)}</span>
+      </div>
+      {panels[activeKey] ?? null}
+    </div>
   );
 }
