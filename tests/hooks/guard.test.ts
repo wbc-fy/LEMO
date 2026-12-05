@@ -22,6 +22,20 @@ function load(words: string[] = []) {
 const UPDATE = "onRecordUpdateRequest";
 const CREATE = "onRecordCreateRequest";
 
+/** V3.1.1：权限边界的失败即拒 = ApiError(503) + 不续链 */
+function expectRejected503(fn: () => void) {
+  let caught: unknown = null;
+  try {
+    fn();
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeTruthy();
+  const err = caught as { status?: number; message?: string };
+  expect(err.status).toBe(503);
+  expect(String(err.message)).toContain("暂时无法校验账号权限");
+}
+
 describe("注册面（铁律②：Create/Update Request × users 全仓仅本文件）", () => {
   it("users 的 Create/Update Request 与 Delete AfterSuccess 注册", () => {
     const { hook } = load();
@@ -117,6 +131,36 @@ describe("update：特权字段「改值续行」静默回滚", () => {
     handlerOf(hook, UPDATE)(ev.e);
     expect(ev.nextCount()).toBe(1);
   });
+
+  /* V3.1.1：权限边界的回滚失败必须拒绝，不能"回滚不了就放行"（提权落库窗口）。 */
+  it("取不到 original → 503 拒绝且不 next", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { ...orig, isAdmin: true }, original: orig });
+    (rec as unknown as { original: () => never }).original = () => {
+      throw new Error("db read failed");
+    };
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({}, { id: "u1" }), app });
+    expectRejected503(() => handlerOf(hook, UPDATE)(ev.e));
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("特权回滚 set 抛错 → 503 拒绝且不 next（isAdmin 不会落库）", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { ...orig, isAdmin: true }, original: orig });
+    (rec as unknown as { set: () => never }).set = () => {
+      throw new Error("write failed");
+    };
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({}, { id: "u1" }), app });
+    expectRejected503(() => handlerOf(hook, UPDATE)(ev.e));
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("update 事件缺 record → 503 拒绝", () => {
+    const { hook, app } = load();
+    const ev = makeRecordEvent({ collection: "users", record: null, auth: authOf({}, { id: "u1" }), app });
+    expectRejected503(() => handlerOf(hook, UPDATE)(ev.e));
+    expect(ev.nextCount()).toBe(0);
+  });
 });
 
 describe("create：注册压特权字段", () => {
@@ -139,6 +183,17 @@ describe("create：注册压特权字段", () => {
     const rec = new MockRecord({ data: { name: "违规名字", handle: "okguy" } });
     const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
     expect(() => handlerOf(hook, CREATE)(ev.e)).toThrow(/违规词/);
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("压特权字段失败 → 503 拒绝且不 next（不能带着 isAdmin 落库）", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { isAdmin: true, verified: true, handle: "evil" } });
+    (rec as unknown as { set: () => never }).set = () => {
+      throw new Error("write failed");
+    };
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    expectRejected503(() => handlerOf(hook, CREATE)(ev.e));
     expect(ev.nextCount()).toBe(0);
   });
 });

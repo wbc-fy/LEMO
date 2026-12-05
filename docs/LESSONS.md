@@ -995,8 +995,9 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 55. **`requestInfo().headers` 的键是「小写下划线」不是 HTTP 原头名——mock 写对不代表真 PB 读得到**（2026-12-05 内部凭证批实锤）：症状=`X-Lemo-Internal-Key` 明明带上，PB 侧 `hs["x-lemo-internal-key"]` 恒空 → 合法请求全 401；mock harness 按连字符造头，CI 全绿掩盖。真 PB（0.40.5 实测）`e.requestInfo().headers` 返回 `{x_lemo_internal_key: "…", user_agent: "…"}`，而 `e.request.header.get("X-Lemo-Internal-Key")` 能读原头。对策=**优先 `e.request.header.get(原头名)`**，再兜 `x_xxx` / `x-xxx` 两种拼写；harness 必须模拟两种面（get + 规范化 map），关键信任边界补一条真 PB 集成用例，别拿 mock 绿当证据。
 
-## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
+56. **权限守卫的异常分支必须失败即拒——"出错就放行"等于把守卫本身变成绕过入口**（2026-12-06 第二轮审查 P1）：症状=`guard.pb.js` 把「回滚特权字段」和「敏感词检查」包在同一个 try 里，`record.original()` 读不到或 `set()` 抛错就 `e.next()` —— 请求照常落库，越权的 `isAdmin/verified` 原样写进去，日志只有一行"保护异常（放行）"。根因=把"可用性优先"教义错用在了权限边界上；内容审核（词表）放行可接受，权限回滚放行绝对不行。对策=权限相关操作单独 try，异常一律 `throw ApiError(503, "暂时无法校验账号权限…")` 且不续链；内容审核单独 try 保持放行。判据一句话：**这个分支失败后继续写库，会不会让攻击者拿到他没资格拿的东西？会，就必须拒。**
 
+## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 
 ### 9.1 rclone copyto 报 403 "The bucket you access does not belong to you" = 预检查被拒，不是 PutObject 权限问题
