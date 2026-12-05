@@ -31,10 +31,10 @@ import styles from "./workbench.module.css";
 
 /** 抽屉标签定义 */
 const DRAWER_TABS = [
-  { key: "runners", label: "板件清单" },
-  { key: "steps", label: "当前步骤" },
+  { key: "runners", label: "板件" },
+  { key: "steps", label: "步骤" },
   { key: "tools", label: "工具" },
-  { key: "structure", label: "结构视图" },
+  { key: "structure", label: "结构" },
 ] as const;
 type DrawerTab = (typeof DRAWER_TABS)[number]["key"];
 
