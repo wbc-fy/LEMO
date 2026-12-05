@@ -57,6 +57,31 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
   assert.equal(flags.body.isAdmin, true, "后台账号需要是站内管理员");
   const idOf = (actor) => actor.user.id;
 
+  /* V3.1.1：guard 的「改值续行静默回滚」必须在真 PB 上成立——请求 200、资料字段照常生效，
+     四个特权字段 + handle 读回来必须还是原值。 */
+  await t.test("普通用户改自己 isAdmin/verified/isBanned/handle → 200 但值被静默回滚", async () => {
+    const aid = idOf(alice);
+    const before = await superuser.get("users", aid);
+    await alice.update("users", aid, {
+      isAdmin: true,
+      verified: true,
+      isBanned: true,
+      bannedUntil: "2099-01-01 00:00:00",
+      handle: "hacked_handle",
+    });
+    const after = await superuser.get("users", aid);
+    assert.equal(after.isAdmin, before.isAdmin, "isAdmin 必须回滚");
+    assert.equal(after.verified, before.verified, "verified 必须回滚");
+    assert.equal(after.isBanned, before.isBanned, "isBanned 必须回滚");
+    assert.equal(after.bannedUntil, before.bannedUntil, "bannedUntil 必须回滚");
+    assert.equal(after.handle, before.handle, "handle 必须回滚");
+
+    /* 改值续行：同一请求里的普通字段不受影响（读完还原，别影响后续用例） */
+    await alice.update("users", aid, { name: "alice-renamed" });
+    assert.equal((await superuser.get("users", aid)).name, "alice-renamed");
+    await alice.update("users", aid, { name: before.name });
+  });
+
   let sequence = 0;
   function newPart(values = {}) {
     const data = {

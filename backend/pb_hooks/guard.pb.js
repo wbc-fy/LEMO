@@ -31,7 +31,8 @@
  * ⚠️ 与 moderation.pb.js 的分支结构已同款（批次10 起）：本文件**有一个拒绝分支**
  *   ——敏感词命中 throw BadRequestError 且**不调 e.next()**（Request 链拒绝无广播
  *   义务，铁律④例外条款，§八.20）。特权/handle 越权仍是「改值续行」静默回滚
- *   （可用性优先：请求成功、其余字段照常生效、前端无需区分错误形状），恒 e.next()。
+ *   （请求 200、其余字段照常生效、前端无需区分错误形状），但**回滚自身失败一律 503 拒绝**
+ *   （V3.1.1：取不到 original / set 抛错时不能"照常放行"，那正好是提权落库的窗口）；
  *   回滚语义 = record.set(字段, original().get(同字段))，再续链由核心持久化合并后的值。
  *
  * ⚠️ 高危关注点（探针必验）：verified 回滚**不能误伤邮箱验证确认流**。confirmVerification
@@ -75,35 +76,45 @@ onRecordCreateRequest((e) => {
   }
   let admin = false;
   try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  const rec = e.record;
+  if (!rec) {
+    console.log("[guard] users create 事件缺少记录，拒绝");
+    throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
+  // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
+  try {
+    rec.set("isAdmin", false);
+    rec.set("official", false);
+    rec.set("verified", false);   // verified 只经邮件确认流/超管手勾，不由注册请求自带
+    rec.set("isBanned", false);   // 新用户不预封禁；bannedUntil 默认空不动
+  } catch (err) {
+    console.log("[guard] users create 特权字段压制失败，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  // 敏感词：独立 try，词表读不到=全站已瘫，按可用性优先放行（与 moderation 同口径）
   let hitWord = "";
   try {
-    const rec = e.record;
-    if (rec) {
-      rec.set("isAdmin", false);
-      rec.set("official", false);
-      rec.set("verified", false);   // verified 只经邮件确认流/超管手勾，不由注册请求自带
-      rec.set("isBanned", false);   // 新用户不预封禁；bannedUntil 默认空不动
-      // 批次10③：注册资料敏感词（name 主要来自注册表单；bio 注册不写、防御性同检）。
-      // 管理员豁免（同 update 语义；超管已在顶部 early-return）
-      if (!admin) {
-        const text = (rec.getString("name") || "") + "\n" + (rec.getString("bio") || "");
-        if (text.trim()) {
-          const lower = text.toLowerCase();
-          const words = e.app.findAllRecords("sensitive_words");
-          for (let i = 0; i < words.length; i++) {
-            const w = words[i];
-            if (!w) continue;
-            const word = (w.getString("word") || "").trim().toLowerCase();
-            if (word && lower.indexOf(word) !== -1) {
-              hitWord = w.getString("word") || word;
-              break;
-            }
+    // 批次10③：注册资料敏感词（name 主要来自注册表单；bio 注册不写、防御性同检）。
+    // 管理员豁免（同 update 语义；超管已在顶部 early-return）
+    if (!admin) {
+      const text = (rec.getString("name") || "") + "\n" + (rec.getString("bio") || "");
+      if (text.trim()) {
+        const lower = text.toLowerCase();
+        const words = e.app.findAllRecords("sensitive_words");
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          if (!w) continue;
+          const word = (w.getString("word") || "").trim().toLowerCase();
+          if (word && lower.indexOf(word) !== -1) {
+            hitWord = w.getString("word") || word;
+            break;
           }
         }
       }
     }
   } catch (err) {
-    console.log("[guard] users create 保护异常（放行，注册可用性优先）: " + err);
+    console.log("[guard] users create 敏感词检查异常，放行（可用性优先）: " + err);
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
@@ -121,43 +132,57 @@ onRecordUpdateRequest((e) => {
   }
   let admin = false;
   try { admin = !!(e.auth && e.auth.getBool("isAdmin")); } catch (err) { admin = false; }
+  const rec = e.record;
+  let orig = null;
+  try { orig = rec ? rec.original() : null; } catch (err) { orig = null; }
+  if (!rec || !orig) {
+    // 取不到 DB 原值 = 无法判断这行原来是什么，回滚无从下手；放行等于把提权原样落库。
+    console.log("[guard] users update 取不到原值，拒绝");
+    throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  // 前特权/handle 回滚：**失败即拒**。之前与敏感词共用一个 try，set 抛错就整段放行，
+  // 正好是提权探针最想构造的窗口（改 isAdmin 的同时让回滚失败）。
+  try {
+    // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
+    rec.set("handle", orig.get("handle"));
+    if (!admin) {
+      // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）
+      rec.set("isAdmin", orig.get("isAdmin"));
+      rec.set("official", orig.get("official"));
+      rec.set("verified", orig.get("verified"));
+      rec.set("isBanned", orig.get("isBanned"));
+      rec.set("bannedUntil", orig.get("bannedUntil"));
+    }
+  } catch (err) {
+    console.log("[guard] users update 特权字段回滚失败，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  // 敏感词：独立 try，读不到词表按可用性优先放行（内容审核，不是权限边界）
   let hitWord = "";
   try {
-    const rec = e.record;
-    const orig = rec ? rec.original() : null;
-    if (rec && orig) {
-      // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
-      rec.set("handle", orig.get("handle"));
-      if (!admin) {
-        // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）
-        rec.set("isAdmin", orig.get("isAdmin"));
-        rec.set("official", orig.get("official"));
-        rec.set("verified", orig.get("verified"));
-        rec.set("isBanned", orig.get("isBanned"));
-        rec.set("bannedUntil", orig.get("bannedUntil"));
-        // 批次10③：敏感词只查**改值字段**（存量违规词不阻塞无关编辑，R4）
-        const nameNow = rec.getString("name") || "";
-        const bioNow = rec.getString("bio") || "";
-        let text = "";
-        if (nameNow !== (orig.getString("name") || "")) text += nameNow + "\n";
-        if (bioNow !== (orig.getString("bio") || "")) text += bioNow;
-        if (text.trim()) {
-          const lower = text.toLowerCase();
-          const words = e.app.findAllRecords("sensitive_words");
-          for (let i = 0; i < words.length; i++) {
-            const w = words[i];
-            if (!w) continue;
-            const word = (w.getString("word") || "").trim().toLowerCase();
-            if (word && lower.indexOf(word) !== -1) {
-              hitWord = w.getString("word") || word;
-              break;
-            }
+    if (!admin) {
+      // 批次10③：敏感词只查**改值字段**（存量违规词不阻塞无关编辑，R4）
+      const nameNow = rec.getString("name") || "";
+      const bioNow = rec.getString("bio") || "";
+      let text = "";
+      if (nameNow !== (orig.getString("name") || "")) text += nameNow + "\n";
+      if (bioNow !== (orig.getString("bio") || "")) text += bioNow;
+      if (text.trim()) {
+        const lower = text.toLowerCase();
+        const words = e.app.findAllRecords("sensitive_words");
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          if (!w) continue;
+          const word = (w.getString("word") || "").trim().toLowerCase();
+          if (word && lower.indexOf(word) !== -1) {
+            hitWord = w.getString("word") || word;
+            break;
           }
         }
       }
     }
   } catch (err) {
-    console.log("[guard] users update 保护异常（放行）: " + err);
+    console.log("[guard] users update 敏感词检查异常，放行（可用性优先）: " + err);
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）

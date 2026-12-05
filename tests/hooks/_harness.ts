@@ -368,6 +368,13 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
       return new MockRecord({ collection: collection?.name ?? "", data: { ...(data ?? {}) } });
     },
     BadRequestError: class MockBadRequestError extends Error {},
+    ApiError: class MockApiError extends Error {
+      status: number;
+      constructor(status: number, message: string) {
+        super(message);
+        this.status = status;
+      }
+    },
     // events.pb.js 用 $security.sha256 算去重键、$os.getenv 读盐：mock 给真 sha256
     // （去重契约要真哈希才测得出"同输入同键"）与空盐（走固定盐分支）
     $security: {

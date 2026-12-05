@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.1 权限守卫失败即拒（第二轮审查整改 ④）
+
+- **`guard.pb.js` 的特权字段保护不再"出错就放行"**：原来整段回滚包在一个 `try` 里，`original()` 读不到或 `set()` 抛错就 `e.next()` 放行——正好是提权探针要构造的窗口（改 `isAdmin` 的同时让回滚失败，越权值原样落库）。现在：
+  - update：取不到 DB 原值、或 handle/特权字段回滚失败 → `ApiError(503)` 拒绝且不续链；
+  - create：`isAdmin/official/verified/isBanned` 压默认值失败、或事件缺 record → 同样 503 拒绝；
+  - 敏感词检查保持独立 `try` + 放行（内容审核不是权限边界，与 moderation 同口径），失败只记日志。
+- 测试：`tests/hooks/guard.test.ts` 新增 4 例（original 抛错、回滚 set 抛错、缺 record、create 压值失败），harness 补 `ApiError` mock；断言 503 + `nextCount()===0`。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
 - **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。
