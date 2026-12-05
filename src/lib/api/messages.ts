@@ -358,6 +358,12 @@ export async function subscribeInbox(
 
 /* ---------- 拉黑域（v1 只作用于私信链路=同域内聚；扩评论区时再拆） ---------- */
 
+/** PB SDK 的 ClientResponseError 带 status；非 HTTP 异常（网络/解析）返回 null。 */
+function pbErrorStatus(err: unknown): number | null {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : null;
+}
+
 /**
  * 拉黑用户。返回 true=成功；false=此前已拉黑（UNIQUE 冲突幂等，toggleFollow/
  * submitReport 同款）。生效即时：对方后续发信被 moderation 400「对方拒收你的
@@ -406,8 +412,11 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
         { requestKey: rk() }
       );
     rowId = row.id;
-  } catch {
-    return; // 查无 = 本就未拉黑（幂等）
+  } catch (err) {
+    // V3.1.2：只有 404（查无行）才是"本就未拉黑"的幂等成功；
+    // 数据库/网络/限流错误必须上抛——否则失败会被伪装成"已解除"。
+    if (pbErrorStatus(err) === 404) return;
+    throw err;
   }
   // 查行也是 await：删除前再校一次，防止"查到 A 的行、以 B 的身份删"
   if (expectedOwnerId && sessionUserId() !== expectedOwnerId) {
@@ -425,6 +434,7 @@ export async function getMyBlocks(): Promise<BlockEntry[]> {
     const rows = await listRows("user_blocks", `blockerId=${q(me)}`, "-created");
     const out: BlockEntry[] = parseRows(blockSchema, rows).map((b) => ({
       id: b.id,
+      blockerId: b.blockerId,
       blockedId: b.blockedId,
       user: null,
       created: b.created,
@@ -455,6 +465,7 @@ export async function getMyBlocksStrict(): Promise<BlockEntry[]> {
   const rows = await listRows("user_blocks", `blockerId=${q(me)}`, "-created");
   const out: BlockEntry[] = parseRows(blockSchema, rows).map((b) => ({
     id: b.id,
+    blockerId: b.blockerId,
     blockedId: b.blockedId,
     user: null,
     created: b.created,

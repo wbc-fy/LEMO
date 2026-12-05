@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = {
   user: "u_a" as string | null,
   found: true,
+  /** 0 = 正常；404 = 查无行（幂等成功）；其它 = 真实查询异常（必须上抛） */
+  findStatus: 0,
   deleted: [] as string[],
   onFind: null as null | (() => void),
 };
@@ -17,7 +19,12 @@ vi.mock("../../src/lib/pocketbase", () => ({
     collection: () => ({
       getFirstListItem: async () => {
         state.onFind?.();
-        if (!state.found) throw new Error("404");
+        if (!state.found) {
+          throw Object.assign(new Error("查无行"), { status: 404 });
+        }
+        if (state.findStatus) {
+          throw Object.assign(new Error("查询失败"), { status: state.findStatus });
+        }
         return { id: "blk_1" };
       },
       delete: async (id: string) => {
@@ -43,6 +50,7 @@ const { unblockUser } = await import("../../src/lib/api/messages");
 beforeEach(() => {
   state.user = "u_a";
   state.found = true;
+  state.findStatus = 0;
   state.deleted = [];
   state.onFind = null;
 });
@@ -70,6 +78,18 @@ describe("unblockUser 身份绑定", () => {
   it("查无行（本就未拉黑）保持幂等成功", async () => {
     state.found = false;
     await expect(unblockUser("u_blocked", "u_a")).resolves.toBeUndefined();
+    expect(state.deleted).toEqual([]);
+  });
+
+  it("查询接口 500 → 上抛，不再伪装成「本就未拉黑」", async () => {
+    state.findStatus = 500;
+    await expect(unblockUser("u_blocked", "u_a")).rejects.toThrow("查询失败");
+    expect(state.deleted).toEqual([]);
+  });
+
+  it("查询 429（限流）同样上抛，交给 UI 显示真因", async () => {
+    state.findStatus = 429;
+    await expect(unblockUser("u_blocked", "u_a")).rejects.toThrow("查询失败");
     expect(state.deleted).toEqual([]);
   });
 

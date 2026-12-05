@@ -482,6 +482,8 @@ export interface MessagesPage {
 /** user_blocks 集合行 + 被拉黑者富化（仅本人发起的单向可见；被拉黑方 200-空=反枚举） */
 export interface BlockEntry {
   id: string;
+  /** 发起拉黑的人（= 当前会话用户；渲染层用它做 owner 校验，防跨会话残留） */
+  blockerId: string;
   blockedId: string;
   /** 被拉黑者资料（in-filter 批查；查无/失败 null，UI 回落 id 展示） */
   user: User | null;

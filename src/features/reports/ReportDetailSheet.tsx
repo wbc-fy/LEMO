@@ -13,16 +13,20 @@ import type { ReportRecord } from "@/lib/types";
 
 export default function ReportDetailSheet({
   report,
+  ownerId,
   onClose,
 }: {
   /** null = 关闭 */
   report: ReportRecord | null;
+  /** 当前会话用户 id：渲染层校验，非本人举报一律不渲染（防换号瞬间残留上一账号的摘要） */
+  ownerId: string | null;
   onClose: () => void;
 }) {
-  const open = report !== null;
-  const rows = report ? reportDetailRows(report) : [];
+  const visible = report && ownerId && report.reporterId === ownerId ? report : null;
+  const open = visible !== null;
+  const rows = visible ? reportDetailRows(visible) : [];
   return (
-    <Sheet open={open} onClose={onClose} title={report ? `举报${reportTargetNoun(report.targetKind)}` : "举报详情"}>
+    <Sheet open={open} onClose={onClose} title={visible ? `举报${reportTargetNoun(visible.targetKind)}` : "举报详情"}>
       <div className="lm-reports__detail">
         <dl className="lm-reports__detail-list">
           {rows.map((row) => (
@@ -32,8 +36,8 @@ export default function ReportDetailSheet({
             </div>
           ))}
         </dl>
-        {report?.contextHref ? (
-          <Link href={report.contextHref} className="lm-btn lm-btn--primary lm-reports__detail-link">
+        {visible?.contextHref ? (
+          <Link href={visible.contextHref} className="lm-btn lm-btn--primary lm-reports__detail-link">
             查看举报现场
           </Link>
         ) : (

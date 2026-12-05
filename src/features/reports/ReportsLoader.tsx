@@ -16,12 +16,15 @@ export default function ReportsLoader({
   status,
   items,
   filter,
+  ownerId,
   onRetry,
   onOpen,
 }: {
   status: ReportsStatus;
   items: ReportRecord[];
   filter: ReportFilter;
+  /** 当前会话用户 id：渲染层再过滤一次，防上一会话的举报记录在本会话残留 */
+  ownerId: string | null;
   onRetry: () => void;
   onOpen: (report: ReportRecord) => void;
 }) {
@@ -36,8 +39,9 @@ export default function ReportsLoader({
       />
     );
   }
-  if (!items.length) {
+  const rows = ownerId ? items.filter((row) => row.reporterId === ownerId) : [];
+  if (!rows.length) {
     return <EmptyState icon={<IconFlag size={40} strokeWidth={1.5} />} text={reportEmptyText(filter)} />;
   }
-  return <ReportList items={items} onOpen={onOpen} />;
+  return <ReportList items={rows} onOpen={onOpen} />;
 }

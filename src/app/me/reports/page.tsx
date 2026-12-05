@@ -49,6 +49,7 @@ export default function MyReportsPage() {
           status={status}
           items={visible}
           filter={filter}
+          ownerId={myId}
           onRetry={retry}
           onOpen={setDetail}
         />
@@ -61,7 +62,7 @@ export default function MyReportsPage() {
         ) : null}
       </div>
 
-      <ReportDetailSheet report={detail} onClose={() => setDetail(null)} />
+      <ReportDetailSheet report={detail} ownerId={myId} onClose={() => setDetail(null)} />
     </>
   );
 }
