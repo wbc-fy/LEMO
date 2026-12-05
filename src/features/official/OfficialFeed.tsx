@@ -1,19 +1,17 @@
 "use client";
 
 /**
- * 官方主页内容区（指南 07）：动态 / 公告两个 tab。
- * - 动态复用首页同款 PostItem（不另造一套卡片）
- * - 公告使用机构 announcements（标题+日期），无内容时给该 tab 空态
- * - 指南里的「活动」tab 依赖活动类型数据，当前 Organization 没有该字段：
- *   不放假入口，等数据契约确定后再补（宁可少一个 tab，不做空壳按钮）
+ * 官方主页内容区（指南 07）：全部动态 / 公告 / 活动 三个文字 tab（红下划线）。
+ * - 列表行拆在 OfficialRows（动态行 / 公告行）
+ * - 活动：当前 Organization 没有活动类型字段，给诚实空态，不放假列表入口
  */
 import { useState } from "react";
 import { EmptyState } from "@/components/ui/States";
 import { IconFileText, IconMegaphone } from "@/components/ui/Icons";
-import PostItem from "@/features/feed/PostItem";
+import { OfficialNoticeRow, OfficialPostRow } from "@/features/official/OfficialRows";
 import type { Post } from "@/lib/types";
 
-type Tab = "posts" | "notices";
+type Tab = "posts" | "notices" | "events";
 
 export default function OfficialFeed({
   posts,
@@ -26,54 +24,53 @@ export default function OfficialFeed({
   const tabs: { key: Tab; label: string; count: number }[] = [
     { key: "posts", label: "全部动态", count: posts.length },
     { key: "notices", label: "公告", count: announcements.length },
+    { key: "events", label: "活动", count: 0 },
   ];
 
   return (
-    <section className="lm-col" style={{ gap: 12 }}>
-      <div className="lm-chip-row" role="tablist" aria-label="官方主页内容分类">
+    <section className="lm-official__feed">
+      <div className="lm-official__tabs" role="tablist" aria-label="官方主页内容分类">
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            className={tab === t.key ? "lm-chip lm-chip--active" : "lm-chip"}
+            className={tab === t.key ? "lm-official__tab lm-official__tab--active" : "lm-official__tab"}
             onClick={() => setTab(t.key)}
           >
             {t.label}
-            {t.count > 0 ? `（${t.count}）` : ""}
           </button>
         ))}
       </div>
 
       {tab === "posts" ? (
         posts.length ? (
-          <div className="lm-col" style={{ gap: 12 }}>
+          <div className="lm-official__rows">
             {posts.map((p) => (
-              <PostItem key={p.id} post={p} />
+              <OfficialPostRow key={p.id} post={p} />
             ))}
           </div>
         ) : (
           <EmptyState icon={<IconFileText size={40} strokeWidth={1.5} />} text="该账号还没有发布动态" />
         )
-      ) : announcements.length ? (
-        <div className="lm-panel">
-          {announcements.map((a, i) => (
-            <div key={`${a.title}-${i}`}>
-              {i > 0 ? <div className="lm-panel__divider" /> : null}
-              <div className="lm-row--between" style={{ padding: "12px" }}>
-                <span className="lm-ellipsis-1" style={{ fontSize: 14 }}>
-                  <IconMegaphone size={15} style={{ verticalAlign: "-2.5px", marginRight: 6, color: "var(--lemo-text-secondary)" }} />
-                  {a.title}
-                </span>
-                <span className="lm-meta" style={{ flex: "none" }}>{a.date}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="暂无公告" />
-      )}
+      ) : null}
+
+      {tab === "notices" ? (
+        announcements.length ? (
+          <div className="lm-official__rows">
+            {announcements.map((a, i) => (
+              <OfficialNoticeRow key={`${a.title}-${i}`} title={a.title} date={a.date} />
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="暂无公告" />
+        )
+      ) : null}
+
+      {tab === "events" ? (
+        <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="暂无活动" />
+      ) : null}
     </section>
   );
 }

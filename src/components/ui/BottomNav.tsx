@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils";
 const NAV_ICONS: Record<string, (p: IconProps) => React.ReactElement> = {
   home: IconHome,
   build: IconBuild,
-  parts: IconWrench,
+  /* 2026-12-05 用户令：改件沿用原「预拼装」的三维方块图标（不再用扳手） */
+  parts: IconBuild,
   cabinet: IconCabinet,
   me: IconUser,
 };

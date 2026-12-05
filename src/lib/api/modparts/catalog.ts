@@ -1,4 +1,4 @@
-import type { DesignerShop, Kit, ModPart } from "../../types";
+import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
   demoLocal,
   deriveAvatarCover,
@@ -12,7 +12,7 @@ import {
 } from "../core";
 import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
-import { mockKits, mockModParts, mockShops } from "../../mock";
+import { mockKits, mockModParts, mockShops, mockUsers } from "../../mock";
 import { pb } from "../../pocketbase";
 import { canPreviewModPart, previewableModPartFilter } from "../../modPartAvailability";
 
@@ -272,6 +272,92 @@ export async function getPublishedModPartsByIds(ids: string[]): Promise<ModPart[
     }
   }
   return parts;
+}
+
+/** 改件作者（指南 03「设计师」tab）：公开作品数聚合 + 用户身份富化 */
+export interface ModPartDesigner {
+  id: string;
+  handle: string;
+  name: string;
+  avatar?: CoverStyle;
+  official?: boolean;
+  worksCount: number;
+}
+
+/** 纯函数：按 authorId 数公开作品（单测见 tests/lib/modparts-discovery.test.ts） */
+export function aggregateDesignerCounts(rows: { authorId?: unknown }[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    const id = typeof row.authorId === "string" ? row.authorId : "";
+    if (!id) continue;
+    map.set(id, (map.get(id) ?? 0) + 1);
+  }
+  return map;
+}
+
+/**
+ * 设计师索引（指南 03 第四个 tab）：按公开作品数降序，无公开作品的不进列表。
+ * 远端分页取 published 行的 authorId（演示规模上限 1000 行），再批量富化 users；
+ * 离线回落 mock 目录。真正的独立设计师索引页仍属指南 04，本函数只服务 03 的 tab。
+ */
+export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[]> {
+  const remote = await remoteBoot();
+  if (!remote) {
+    const counts = aggregateDesignerCounts(mockModParts);
+    return [...counts.entries()]
+      .map(([id, worksCount]) => {
+        const user = mockUsers.find((u) => u.id === id);
+        return {
+          id,
+          handle: user?.handle ?? "",
+          name: user?.name || user?.handle || "设计师",
+          avatar: user?.avatar,
+          official: user?.official,
+          worksCount,
+        };
+      })
+      .filter((d) => d.worksCount > 0)
+      .sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name))
+      .slice(0, limit);
+  }
+  try {
+    const rows: Row[] = [];
+    let page = 1;
+    let totalPages = 1;
+    while (rows.length < 1000 && page <= totalPages) {
+      const res = await pb().collection("mod_parts").getList<Row>(page, 200, {
+        filter: 'status="published"',
+        fields: "id,authorId",
+        requestKey: rk(),
+      });
+      rows.push(...(res.items ?? []));
+      totalPages = res.totalPages ?? 1;
+      page++;
+    }
+    const counts = aggregateDesignerCounts(rows);
+    const ids = [...counts.keys()];
+    if (!ids.length) return [];
+    const users = await listRows(
+      "users",
+      ids.map((id) => `id=${q(id)}`).join(" || "),
+      "",
+      "id,name,handle,official,avatar,collectionId,collectionName"
+    );
+    return users
+      .map((user) => ({
+        id: String(user.id),
+        handle: String(user.handle ?? ""),
+        name: String(user.name ?? "") || String(user.handle ?? "") || "设计师",
+        avatar: deriveAvatarCover(user),
+        official: Boolean(user.official),
+        worksCount: counts.get(String(user.id)) ?? 0,
+      }))
+      .filter((d) => d.worksCount > 0)
+      .sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name))
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
 }
 
 /** 机体库（小静态目录，admin 维护）：卡片适配回落拼名与续编机体多选消费 */

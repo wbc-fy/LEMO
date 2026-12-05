@@ -1,0 +1,175 @@
+/**
+ * 藏品分享详情（指南 11）与公开收藏集（指南 12）共用样式。
+ * 版式对齐概念图：作者行（右侧进柜箭头）→ 媒体轮播 + 圆点 → 标题/标签/说明 →
+ * 使用的改件行 → 整宽「查看 TA 的展柜」。
+ * 只含本页选择器；尺寸/颜色一律引用 tokens.css 变量。
+ */
+
+.lm-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+}
+
+/* 作者行：头像/昵称成链，右侧箭头进 TA 的展柜（概念图 > 语义） */
+.lm-detail__author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+.lm-detail__author-id {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.lm-detail__author-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lm-detail__author-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  color: var(--lemo-text-muted);
+  font-size: 22px;
+  text-decoration: none;
+}
+
+.lm-detail__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.lm-detail__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+
+/* 内容区块：统一「小标题 + 内容」节奏 */
+.lm-detail__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+}
+.lm-detail__section-title {
+  margin: 0;
+  font-size: var(--lemo-fs-body);
+  font-weight: 700;
+}
+.lm-detail__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  color: var(--lemo-text-secondary);
+}
+
+/* 媒体轮播：横向滑动 + 吸附；圆点指示在下方 */
+.lm-detail__carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  border-radius: var(--lemo-radius-card);
+  scrollbar-width: none;
+}
+.lm-detail__carousel::-webkit-scrollbar {
+  display: none;
+}
+.lm-detail__slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.lm-detail__dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.lm-detail__dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-border);
+  cursor: pointer;
+}
+.lm-detail__dot--active {
+  width: 16px;
+  background: var(--lemo-primary);
+}
+
+/* 使用的改件：缩略图行，整行可点（热区 ≥ 44px） */
+.lm-detail__parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+}
+.lm-detail__part {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+  color: inherit;
+  text-decoration: none;
+}
+.lm-detail__part + .lm-detail__part {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-detail__part-cover {
+  flex: none;
+  width: 56px;
+  border-radius: var(--lemo-radius-sm);
+  overflow: hidden;
+}
+.lm-detail__part-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-detail__part-cta {
+  flex: none;
+  font-size: 22px;
+  color: var(--lemo-text-muted);
+}
+.lm-detail__part-note {
+  margin: 0;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+/* 页尾：整宽次要按钮 + 入柜时间（概念图底部 full-width「查看 TA 的展柜」） */
+.lm-detail__cabinet-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--lemo-touch-min);
+}
+.lm-detail__meta-foot {
+  margin: 0;
+  text-align: center;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-muted);
+}
+
+.lm-detail__link {
+  color: var(--lemo-text-secondary);
+  font-size: 14px;
+}

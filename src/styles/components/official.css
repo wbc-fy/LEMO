@@ -1,0 +1,210 @@
+/**
+ * 官方主页（指南 07）专用样式。
+ * 版式对齐概念图：深色首字头像压封面下缘、两列真实计数、内容文字 tab + 红下划线、
+ * 动态列表「方形缩略图 + 标题 + 日期·类型」两行。
+ * 只含本页选择器；尺寸/颜色一律引用 tokens.css 变量。
+ */
+
+.lm-official {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+}
+
+/* 机构头：封面 → 头像压封面下缘（层叠感来自负外边距，不新增图片资源） */
+.lm-official__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-official__identity {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+}
+.lm-official__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  margin-top: -30px;
+  border: 3px solid var(--lemo-surface);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+  font-size: 24px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.lm-official__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-official__name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.lm-official__kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-official__badge {
+  flex: none;
+  margin-left: auto;
+  align-self: flex-start;
+}
+
+/* 真实计数：概念图两列（动态 / 关注者），本页用动态 / 公告 */
+.lm-official__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-2) 0;
+}
+.lm-official__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lm-official__stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.lm-official__stat-label {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+.lm-official__intro {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--lemo-text-secondary);
+}
+
+/* 认证说明：默认收纳，点开才展开来源口径 */
+.lm-official__verify {
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-official__verify summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.lm-official__verify p {
+  margin: 6px 0 0;
+  line-height: 1.7;
+  color: var(--lemo-text-secondary);
+}
+
+.lm-official__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+
+/* 内容 tab：文字 + 选中红下划线（对齐概念图，不用深色胶囊） */
+.lm-official__feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+.lm-official__tabs {
+  display: flex;
+  gap: var(--lemo-space-4);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-official__tab {
+  position: relative;
+  flex: none;
+  min-height: var(--lemo-touch-min);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-official__tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+.lm-official__tab--active::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lemo-primary);
+}
+
+/* 动态/公告行：方形缩略图 + 两行文字，整行进详情 */
+.lm-official__rows {
+  display: flex;
+  flex-direction: column;
+}
+.lm-official__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+  color: inherit;
+  text-decoration: none;
+}
+.lm-official__row + .lm-official__row {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-official__thumb {
+  flex: none;
+  width: 56px;
+  border-radius: var(--lemo-radius-sm);
+  overflow: hidden;
+}
+.lm-official__notice-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+}
+.lm-official__row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-official__row-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lm-official__row-meta {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}

@@ -1,15 +1,16 @@
 /**
  * 官方账号主页（指南 07）——/official/[slug]
  *
- * 结构：机构头（封面/头像位/名称/身份/认证说明 + 真实计数）→ Claim 入口 →
- * 内容 tab（全部动态 / 公告）。动态复用首页 PostItem；广告帖自动带标识。
+ * 版式对齐概念图：顶栏（返回 + 标题 + 分享）→ 封面 → 机构头（深色首字头像 /
+ * 名称身份 / 两列真实计数 / 简介 / 认证说明）→ 内容 tab（全部动态 / 公告 / 活动）。
  *
- * 数据诚实：机构没有头像字段就不伪造图片（用类型图形承托）；没有官网页、
- * 关注者与活动类型数据就不渲染对应控件——宁可少，不做空壳入口。
+ * 数据诚实：机构没有头像字段就用名称首字承托；没有官网、关注者与活动类型数据
+ * 就不渲染对应内容（活动 tab 给诚实空态），不放假入口。
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
+import PageShareButton from "@/components/ui/PageShareButton";
 import OrgHeader from "@/features/official/OrgHeader";
 import OfficialFeed from "@/features/official/OfficialFeed";
 import ClaimButton from "@/features/official/ClaimButton";
@@ -34,13 +35,16 @@ export default async function OfficialPage({ params }: Props) {
 
   return (
     <>
-      <TopBar title="官方主页" showBack />
-      <div className="lm-page lm-col" style={{ gap: 20 }}>
+      <TopBar title="官方主页" showBack>
+        <PageShareButton title={org.name} ariaLabel="分享官方主页" labeled={false} />
+      </TopBar>
+      <div className="lm-page lm-official">
         <OrgHeader org={org} postCount={posts.length} />
-        <div className="lm-row" style={{ gap: 8, alignItems: "center" }}>
+        <OfficialFeed posts={posts} announcements={org.announcements ?? []} />
+        {/* 认领是低频运营动作，按概念图收在内容之后，不打断机构头到内容区的主视线 */}
+        <div className="lm-official__actions">
           <ClaimButton orgId={org.id} claimedBy={org.claimedBy} />
         </div>
-        <OfficialFeed posts={posts} announcements={org.announcements ?? []} />
       </div>
     </>
   );

@@ -4,6 +4,8 @@ export {
   listModPartsPage,
   getModPartPublic,
   getPublishedModPartsByIds,
+  listModPartDesigners,
+  aggregateDesignerCounts,
   getKits,
   listShopsByOwner,
   syncModPartKits,
@@ -13,6 +15,7 @@ export type {
   ModPartCatalog,
   PartsFilterQuery,
   ModPartPage,
+  ModPartDesigner,
 } from "./modparts/catalog";
 export {
   requestGlbTicket,

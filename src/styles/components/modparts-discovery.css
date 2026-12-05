@@ -1,0 +1,140 @@
+/**
+ * 改件发现（指南 03）专用样式：结果计数行、失败提示、加载态，
+ * 以及概念图里的「文字 tab + 红下划线」「浅粉品类胶囊」「卡片类型标签」。
+ */
+
+.lm-discovery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+/* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
+.lm-discovery__tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--lemo-border);
+  scrollbar-width: none;
+}
+.lm-discovery__tabs::-webkit-scrollbar { display: none; }
+.lm-discovery__tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lm-discovery__tab--active {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
+.lm-discovery__tab--active::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lemo-primary);
+}
+
+/* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
+.lm-discovery__cats {
+  display: flex;
+  gap: var(--lemo-space-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.lm-discovery__cats::-webkit-scrollbar { display: none; }
+.lm-discovery__cat {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+  cursor: pointer;
+}
+.lm-discovery__cat--active {
+  border-color: transparent;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+
+/* 卡片作者行的轻量类型标签（3D 体验 / 图文展示） */
+.lm-note__type {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.lm-discovery__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+.lm-discovery__loading {
+  margin: 0;
+  text-align: center;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+
+/* 设计师 tab：头像 + 昵称/乐模号与作品数 + 进主页箭头 */
+.lm-discovery__designers {
+  display: flex;
+  flex-direction: column;
+}
+.lm-discovery__designer {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+}
+.lm-discovery__designer + .lm-discovery__designer {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-discovery__designer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-discovery__designer-name {
+  color: var(--lemo-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lm-discovery__designer-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  color: var(--lemo-text-muted);
+  font-size: 22px;
+  text-decoration: none;
+}
