@@ -159,11 +159,15 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
       const isError = status === "error" ? 1 : 0;
       const isAborted = status === "aborted" ? 1 : 0;
       const firstTokenMs = Math.max(0, parseInt(body.firstTokenMs, 10) || 0);
-      /* 未知用量 ≠ 真实 0 消耗：provider 没给 usage 事件时在 settleStatus 里留标记 */
-      const usageKnown = body.usageKnown !== false;
+      /* 用量完整性三态（complete/partial/unknown）：unknown 不是 0 消耗，partial 只拿到部分；
+         兼容旧字段 usageKnown=false（映射为 unknown）。 */
+      const rawState = String(body.usageState || "");
+      const usageState = (rawState === "complete" || rawState === "partial" || rawState === "unknown")
+        ? rawState
+        : (body.usageKnown === false ? "unknown" : "complete");
       const reason = String(body.reason || "").trim().slice(0, 40);
       const settleStatus = status +
-        (usageKnown ? "" : "|usage=unknown") +
+        (usageState === "complete" ? "" : "|usage=" + usageState) +
         (reason ? "|" + reason : "");
       /* 测试专用故障注入（生产不设该 env 即为死代码）：
          LEMO_FAULT_AGENT_SETTLE=global 时，第一次结算在个人行写完后抛错，

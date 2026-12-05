@@ -201,14 +201,26 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(upserts.every((q) => q.params.d === "2026-12-03")).toBe(true);
   });
 
-  it("未知用量与提前退出原因写进 settleStatus（超时/异常不伪装成零消耗）", async () => {
-    const unknown = await settle({ input: 0, output: 0, status: "error", usageKnown: false });
+  it("用量完整性三态与提前退出原因写进 settleStatus（unknown/partial 不伪装成零消耗）", async () => {
+    const unknown = await settle({ input: 0, output: 0, status: "error", usageState: "unknown" });
     const claimUnknown = unknown.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
     expect(String(claimUnknown?.params.st)).toBe("error|usage=unknown");
 
-    const early = await settle({ input: 0, output: 0, status: "error", usageKnown: true, reason: "history_read_failed" });
+    const partial = await settle({ input: 12, output: 3, status: "error", usageState: "partial" });
+    const claimPartial = partial.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimPartial?.params.st)).toBe("error|usage=partial");
+
+    const early = await settle({
+      input: 0, output: 0, status: "error", usageState: "complete", reason: "history_read_failed",
+    });
     const claimEarly = early.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
     expect(String(claimEarly?.params.st)).toBe("error|history_read_failed");
+  });
+
+  it("旧字段 usageKnown=false 兼容映射为 unknown", async () => {
+    const legacy = await settle({ input: 0, output: 0, status: "error", usageKnown: false });
+    const claim = legacy.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claim?.params.st)).toBe("error|usage=unknown");
   });
 
   it("失败与中断分别计入 errorCount / abortedCount，并累加首 token 用时", async () => {

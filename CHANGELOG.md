@@ -16,7 +16,8 @@
 - **P2 复审：未知用量 ≠ 零消耗**：chat 路由记录是否收到过 provider 的 `usage` 事件，`usageKnown=false` 时结算标记 `|usage=unknown`；异常/中断退出不会伪装成"真实 0 token"。
 - **P2 复审：事务中途故障注入**：`agent.pb.js` 增加仅测试环境生效的 `LEMO_FAULT_AGENT_SETTLE=global` 注入点（`$app.store` 一次性触发），真 PB 用例验证"个人行已写、全局行失败 → 请求行/个人/全局全部回滚；故障解除后重试成功且只记一次"。
 - **P3**：结算超时日志改为"可能已提交也可能未提交，留待对账"；`reserved` 超时对账与待结算数据持久化登记为后续技术债（本批不做）。
-- **二次复审：编排器如实追踪 provider 用量**：`runAgent` 记录是否真的收到过 provider `usage`（`known`）与是否产生过任何 provider 事件；完整/部分/未知/真实零消耗四种语义分开，任何异常路径都先 `yield usage` 再抛出，异常前已累计的 token 不再丢。用例用**真实 runAgent + mock provider** 覆盖五条路径（见下）。
+- **三次复审：用量完整性改三态**：`known:boolean` 升级为 `complete / partial / unknown`，按**每一轮 provider 调用**统计——全部轮次都拿到 usage 才是 complete；拿到过但有轮次缺失（异常或正常结束却没给 usage）是 partial；一次都没拿到是 unknown。三态贯穿 `orchestrator → chat → quota → PB settleStatus`（unknown/partial 分别落 `|usage=unknown`、`|usage=partial`）。`provider 没产生任何事件就抛错` 按 unknown 处理（不能认定模型未执行）；只有显式"调用模型前失败"（provider 未就绪）才记 complete 0/0。任何异常路径仍先 yield usage，保留异常前已累计 token。
+- **三次复审：`remaining` 校验收紧**：必须 `Number.isSafeInteger` 且 `>= -1`（-1 是管理员无限额度的哨兵），否则按 `unreachable` 处理。
 - **二次复审：`consumeQuota` 严格校验 200**：缺 `ok`/`remaining`（非有限数字）/`duplicate`（非布尔）或 JSON 解析失败，一律按 `unreachable` 处理——不扣额度就不跑模型。
 - **二次复审：提前退出结算可观测**：`settleEarly` 检查 `reportUsage` 返回值，失败时记录 `requestId` 与失败阶段，不再断言事务一定未提交。
 - **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-orchestrator.test.ts` 8 例（新增 5 条真实编排器用量语义）；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`tests/lib/agent-quota.test.ts` 8 例（新增结构异常/JSON 解析失败）；`community.integration.mjs` 真 PB **30/30**。

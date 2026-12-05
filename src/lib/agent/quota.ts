@@ -1,6 +1,7 @@
 import "server-only";
 
 import { pbBase } from "./auth";
+import type { UsageState } from "./providers/types";
 
 export type QuotaResult =
   | { kind: "ok"; remaining: number; duplicate?: boolean }
@@ -39,16 +40,18 @@ export async function consumeQuota(token: string, requestId: string): Promise<Qu
     const body = (await res.json().catch(() => null)) as
       | { ok?: unknown; remaining?: unknown; duplicate?: unknown }
       | null;
+    const remaining = body?.remaining;
     if (
       !body ||
       body.ok !== true ||
-      typeof body.remaining !== "number" ||
-      !Number.isFinite(body.remaining) ||
+      typeof remaining !== "number" ||
+      !Number.isSafeInteger(remaining) ||
+      remaining < -1 ||
       typeof body.duplicate !== "boolean"
     ) {
       return { kind: "unreachable" };
     }
-    return { kind: "ok", remaining: body.remaining, duplicate: body.duplicate };
+    return { kind: "ok", remaining, duplicate: body.duplicate };
   }
   return { kind: "unreachable" };
 }
@@ -60,8 +63,8 @@ export type UsageReport = {
   status: string;
   /** 首字用时（毫秒）：从请求进来到第一个 text_delta / tool_start */
   firstTokenMs?: number;
-  /** 是否真的收到过 provider 的 usage 事件；false = 未知用量（不是 0 消耗） */
-  usageKnown?: boolean;
+  /** 用量完整性三态：complete / partial / unknown（unknown 不是 0 消耗） */
+  usageState?: UsageState;
   /** 提前退出原因（建会话/读历史/落消息失败），写进请求行的 settleStatus */
   reason?: string;
 };

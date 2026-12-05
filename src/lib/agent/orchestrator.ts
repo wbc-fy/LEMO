@@ -1,7 +1,7 @@
 import "server-only";
 
 import { findTool, TOOL_REGISTRY } from "./registry";
-import type { AgentEvent, AgentProvider, ChatMessage } from "./providers/types";
+import type { AgentEvent, AgentProvider, ChatMessage, UsageState } from "./providers/types";
 
 const MAX_TOOL_CALLS = Number(process.env.LEMO_AI_MAX_TOOL_CALLS ?? 3);
 /** 第二轮起的轮内上限：免费档排队时不让模型空等吃满全局 60s，到点走确定性兜底 */
@@ -32,12 +32,13 @@ function summarizeResults(results: { name: string; result: unknown }[]): string 
  * 单 Agent 编排：模型只负责理解与调度，计算/查询由注册表纯函数执行。
  * 工具循环上限 MAX_TOOL_CALLS；到顶后不再向模型提供工具定义，逼其总结收尾。
  *
- * 用量语义（V3.1.3 复审）：编排器如实反映 provider 是否给过 usage——
- * - 完整：所有轮都收到 usage → known=true，input/output 为累计值；
- * - 部分：有的轮收到、后续轮失败 → known=true，保留**异常前已累计**的 token；
- * - 未知：provider 正常结束但从未给 usage → known=false（不是 0 消耗）；
- * - 真实零消耗：provider 在产生任何事件之前就失败（模型未开始执行）→ known=true 且 0/0。
- * 任何异常路径都会先 yield 一次 usage 再抛出/收尾，避免丢已取得的 token。
+ * 用量完整性（V3.1.3 三次复审，三态）：
+ * - complete：每一轮 provider 调用都拿到了 usage（且至少跑过一轮）；
+ * - partial：拿到过 usage，但至少一轮没拿到（该轮异常，或正常结束却没给 usage）；
+ * - unknown：一次 usage 都没拿到——**包括"provider 没产生任何事件就抛错"**，
+ *   不能据此认定模型没执行、也不能当成 0 消耗。
+ * 只有"调用模型前就明确失败"（如 provider 缺失/未就绪）才认定为 complete 0/0。
+ * 任何异常路径都先 yield usage 再抛出，异常前已累计的 token 不丢。
  */
 export async function* runAgent(opts: {
   messages: ChatMessage[];
@@ -48,10 +49,24 @@ export async function* runAgent(opts: {
   let calls = 0;
   let input = 0;
   let output = 0;
-  /* 是否收到过 provider 的 usage；是否收到过 provider 的任何事件（判断"模型是否真的开始执行"） */
   let usageSeen = false;
-  let providerStarted = false;
+  /* 每轮 provider 调用的"完整性"：正常结束且拿到 usage 的轮数 / 实际调用轮数 / 是否出过错 */
+  let completeRounds = 0;
+  let calledRounds = 0;
+  let failed = false;
   const results: { name: string; result: unknown }[] = [];
+
+  const usageStateOf = (): UsageState => {
+    if (!usageSeen) return "unknown";
+    if (failed || completeRounds < calledRounds) return "partial";
+    return "complete";
+  };
+
+  /* 明确在调用模型前失败：provider 不可用 → 真实零消耗（complete 0/0） */
+  if (!opts.provider || typeof opts.provider.complete !== "function") {
+    yield { type: "usage", input: 0, output: 0, state: "complete" };
+    throw new Error("模型通道未就绪");
+  }
 
   for (let round = 0; round <= MAX_TOOL_CALLS + 1; round++) {
     const tools = calls < MAX_TOOL_CALLS ? TOOL_REGISTRY.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
@@ -59,24 +74,31 @@ export async function* runAgent(opts: {
     const pending: { id: string; name: string; args: string }[] = [];
     const roundSignal = calls === 0 ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
     let streamFailed = false;
+    let roundUsage = false;
+    let roundCompleted = false;
+    calledRounds += 1;
     try {
       for await (const ev of opts.provider.complete({ messages: msgs, tools }, roundSignal)) {
-        providerStarted = true;
         if (ev.kind === "text") {
           text += ev.text;
           yield { type: "text_delta", text: ev.text };
         } else if (ev.kind === "tool") {
           pending.push(ev);
         } else if (ev.kind === "usage") {
+          roundUsage = true;
           usageSeen = true;
           input += ev.input;
           output += ev.output;
         }
       }
+      roundCompleted = true;
+      if (roundUsage) completeRounds += 1;
     } catch (e) {
-      // 首轮失败 = 诚实报错；但先把已取得的用量交出去（可能是 0，也可能是异常前收到的部分）
+      failed = true;
+      if (roundUsage) completeRounds += 1; // 本轮拿到过 usage：算"部分完整"
+      // 首轮失败 = 诚实报错；但先把已取得的用量交出去
       if (calls === 0) {
-        yield { type: "usage", input, output, known: usageSeen || !providerStarted };
+        yield { type: "usage", input, output, state: usageStateOf() };
         throw e;
       }
       // 已有工具结果时降级为确定性收尾，不让用户空等
@@ -85,12 +107,12 @@ export async function* runAgent(opts: {
     if (streamFailed) {
       const summary = summarizeResults(results);
       if (summary) yield { type: "text_delta", text: summary };
-      yield { type: "usage", input, output, known: usageSeen || !providerStarted };
+      yield { type: "usage", input, output, state: usageStateOf() };
       yield { type: "done" };
       return;
     }
     if (pending.length === 0) {
-      yield { type: "usage", input, output, known: usageSeen };
+      yield { type: "usage", input, output, state: usageStateOf() };
       yield { type: "done" };
       return;
     }
@@ -122,6 +144,6 @@ export async function* runAgent(opts: {
       msgs.push({ role: "tool", toolCallId: p.id, content: JSON.stringify(result) });
     }
   }
-  yield { type: "usage", input, output, known: usageSeen };
+  yield { type: "usage", input, output, state: usageStateOf() };
   yield { type: "done" };
 }

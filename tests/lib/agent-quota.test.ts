@@ -62,6 +62,9 @@ describe("额度接口接线", () => {
       { remaining: 7, duplicate: false },
       { ok: true, ok2: true, duplicate: false },
       { ok: true, remaining: "7", duplicate: false },
+      { ok: true, remaining: -2, duplicate: false },
+      { ok: true, remaining: 1.5, duplicate: false },
+      { ok: true, remaining: Number.MAX_SAFE_INTEGER + 1, duplicate: false },
     ]) {
       stubFetch({ status: 200, json });
       await expect(consumeQuota("tok_a", "req-abcdefgh")).resolves.toEqual({ kind: "unreachable" });
@@ -83,7 +86,7 @@ describe("额度接口接线", () => {
   it("reportUsage 带上 requestId、status 与首 token 用时，并返回结算结果", async () => {
     const calls = stubFetch({ status: 200 });
     await expect(
-      reportUsage("tok_a", "req-abcdefgh", { input: 120, output: 0, status: "error", firstTokenMs: 1500 }),
+      reportUsage("tok_a", "req-abcdefgh", { input: 120, output: 0, status: "error", firstTokenMs: 1500, usageState: "partial" }),
     ).resolves.toBe(true);
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toEqual({
@@ -93,6 +96,7 @@ describe("额度接口接线", () => {
       output: 0,
       status: "error",
       firstTokenMs: 1500,
+      usageState: "partial",
     });
     expect(calls[0].headers.Authorization).toBe("Bearer tok_a");
   });

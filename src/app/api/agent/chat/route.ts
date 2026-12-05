@@ -8,7 +8,7 @@ import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
-import { ProviderError } from "@/lib/agent/providers/types";
+import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 const bodySchema = z.object({
@@ -167,7 +167,7 @@ export async function POST(req: Request) {
           output: 0,
           status: "error",
           firstTokenMs: 0,
-          usageKnown: true,
+          usageState: "complete",
           reason,
         });
         if (!ok) {
@@ -276,7 +276,7 @@ export async function POST(req: Request) {
         let output = 0;
         /* 是否真的收到过 provider 的 usage 事件：区分"未知用量"与"真实零消耗"。
            异常/中断退出时若没收到过 usage，就不能把它当成 0 消耗记账口径。 */
-        let usageKnown = false;
+        let usageState: UsageState = "unknown";
         let status = "done";
         let errorMessage: string | undefined;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
@@ -303,7 +303,7 @@ export async function POST(req: Request) {
               input = ev.input;
               output = ev.output;
               /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
-              usageKnown = ev.known === true;
+              usageState = ev.state;
             } else if (ev.type === "done") {
               break;
             }
@@ -332,11 +332,11 @@ export async function POST(req: Request) {
           /* 记账放在 done 分支之外：失败与中断同样消耗了 token、也要进错误率与首字统计。
              await 保证"结算先于流关闭"；结算自身幂等（同 requestId 只记一次），
              失败只记日志，不影响已发给用户的回答。
-             usageKnown=false 时（没收到 provider 的 usage 事件）由 PB 侧标记为未知用量，
+             usageState 三态（complete/partial/unknown）原样交给 PB 落 settleStatus，
              不与"真实 0 消耗"混为一谈。 */
           try {
             const settled = await reportUsage(token, requestId, {
-              input, output, status, firstTokenMs, usageKnown,
+              input, output, status, firstTokenMs, usageState,
             });
             if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
           } catch (err) {

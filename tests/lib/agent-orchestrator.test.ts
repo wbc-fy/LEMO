@@ -36,7 +36,7 @@ async function collectUntilError(gen: AsyncGenerator<AgentEvent>): Promise<{ eve
 }
 
 const usageOf = (events: AgentEvent[]) =>
-  events.find((e) => e.type === "usage") as { type: "usage"; input: number; output: number; known: boolean } | undefined;
+  events.find((e) => e.type === "usage") as { type: "usage"; input: number; output: number; state: "complete" | "partial" | "unknown" } | undefined;
 
 /** 每轮先发 events 再抛错（模拟"拿到 usage 后连接断了"） */
 function providerThenThrow(events: ProviderEvent[], error: Error): AgentProvider {
@@ -103,7 +103,7 @@ describe("runAgent 用量语义（真实编排器 + mock provider）", () => {
     const events = await collect(
       runAgent({ messages: [{ role: "user", content: "hi" }], provider, signal: AbortSignal.timeout(5000) }),
     );
-    expect(usageOf(events)).toMatchObject({ input: 0, output: 0, known: false });
+    expect(usageOf(events)).toMatchObject({ input: 0, output: 0, state: "unknown" });
     expect(events[events.length - 1].type).toBe("done");
   });
 
@@ -116,7 +116,7 @@ describe("runAgent 用量语义（真实编排器 + mock provider）", () => {
       runAgent({ messages: [{ role: "user", content: "hi" }], provider, signal: AbortSignal.timeout(5000) }),
     );
     expect(error).toBeInstanceOf(Error);
-    expect(usageOf(events)).toMatchObject({ input: 7, output: 3, known: true });
+    expect(usageOf(events)).toMatchObject({ input: 7, output: 3, state: "partial" });
   });
 
   it("多轮工具调用：前轮有 usage、后轮失败 → 保留累计 token 并走兜底收尾", async () => {
@@ -138,7 +138,7 @@ describe("runAgent 用量语义（真实编排器 + mock provider）", () => {
     const events = await collect(
       runAgent({ messages: [{ role: "user", content: "18米 1/144 多高" }], provider, signal: AbortSignal.timeout(5000) }),
     );
-    expect(usageOf(events)).toMatchObject({ input: 10, output: 5, known: true });
+    expect(usageOf(events)).toMatchObject({ input: 10, output: 5, state: "partial" });
     expect(events[events.length - 1].type).toBe("done");
     expect(events.some((e) => e.type === "tool_result")).toBe(true);
   });
@@ -160,16 +160,49 @@ describe("runAgent 用量语义（真实编排器 + mock provider）", () => {
     const events = await collect(
       runAgent({ messages: [{ role: "user", content: "18米 1/144 多高" }], provider, signal: AbortSignal.timeout(5000) }),
     );
-    expect(usageOf(events)).toMatchObject({ input: 13, output: 7, known: true });
+    expect(usageOf(events)).toMatchObject({ input: 13, output: 7, state: "complete" });
     expect(events[events.length - 1].type).toBe("done");
   });
 
-  it("模型执行前就失败（未产生任何 provider 事件）→ 真实零消耗 known=true", async () => {
+  it("provider 没产生任何事件就抛错 → unknown（不能认定模型未执行）", async () => {
     const provider = providerThenThrow([], new Error("connect refused"));
     const { events, error } = await collectUntilError(
       runAgent({ messages: [{ role: "user", content: "hi" }], provider, signal: AbortSignal.timeout(5000) }),
     );
     expect(error).toBeInstanceOf(Error);
-    expect(usageOf(events)).toMatchObject({ input: 0, output: 0, known: true });
+    expect(usageOf(events)).toMatchObject({ input: 0, output: 0, state: "unknown" });
+  });
+
+  it("前轮有 usage、后轮正常结束但没给 usage → partial", async () => {
+    let n = 0;
+    const provider: AgentProvider = {
+      async *complete() {
+        if (n === 0) {
+          n += 1;
+          yield { kind: "usage", input: 6, output: 4 };
+          yield* toolRound;
+          return;
+        }
+        yield { kind: "text", text: "收尾" };
+        yield { kind: "finish" };
+      },
+    };
+    const events = await collect(
+      runAgent({ messages: [{ role: "user", content: "18米 1/144 多高" }], provider, signal: AbortSignal.timeout(5000) }),
+    );
+    expect(usageOf(events)).toMatchObject({ input: 6, output: 4, state: "partial" });
+    expect(events[events.length - 1].type).toBe("done");
+  });
+
+  it("明确在调用模型前失败（provider 未就绪）→ complete 0/0", async () => {
+    const { events, error } = await collectUntilError(
+      runAgent({
+        messages: [{ role: "user", content: "hi" }],
+        provider: {} as AgentProvider,
+        signal: AbortSignal.timeout(5000),
+      }),
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(usageOf(events)).toMatchObject({ input: 0, output: 0, state: "complete" });
   });
 });

@@ -110,7 +110,7 @@ describe("chat 路由幂等", () => {
     expect(mocks.report).toHaveBeenCalledWith(
       "tok",
       "req-abcdefgh",
-      expect.objectContaining({ status: "error", reason: "conversation_create_failed", usageKnown: true }),
+      expect.objectContaining({ status: "error", reason: "conversation_create_failed", usageState: "complete" }),
     );
   });
 
@@ -146,7 +146,7 @@ describe("chat 路由幂等", () => {
     mocks.collections.agent_preferences.getFirstListItem.mockRejectedValueOnce(new Error("no pref"));
     mocks.run.mockImplementation(async function* () {
       yield { type: "text_delta", text: "你好呀" };
-      yield { type: "usage", input: 10, output: 5, known: true };
+      yield { type: "usage", input: 10, output: 5, state: "complete" };
       yield { type: "done" };
     });
 
@@ -157,7 +157,7 @@ describe("chat 路由幂等", () => {
     expect(mocks.report).toHaveBeenCalledWith(
       "tok",
       "req-abcdefgh",
-      expect.objectContaining({ input: 10, output: 5, status: "done", usageKnown: true }),
+      expect.objectContaining({ input: 10, output: 5, status: "done", usageState: "complete" }),
     );
     expect(mocks.collections.agent_preferences.create).toHaveBeenCalledTimes(1);
   });
@@ -175,7 +175,7 @@ describe("chat 路由幂等", () => {
     expect(mocks.report).toHaveBeenCalledWith(
       "tok",
       "req-abcdefgh",
-      expect.objectContaining({ status: "error", usageKnown: false }),
+      expect.objectContaining({ status: "error", usageState: "unknown" }),
     );
   });
 });
