@@ -18,6 +18,7 @@ import FollowButton from "@/features/profile/FollowButton";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import type { ModPartDesigner } from "@/lib/api";
 import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
+import PartCategoryFilter from "@/features/search/PartCategoryFilter";
 import type { SearchTab } from "@/features/search/searchUtils";
 
 export interface SearchPartState {
@@ -102,6 +103,8 @@ export default function SearchResults({
   notes,
   designers,
   designerWorks,
+  partCategory,
+  onPartCategory,
   onSeeMore,
   onLoadMoreParts,
   onLoadMoreNotes,
@@ -115,6 +118,9 @@ export default function SearchResults({
   notes: SearchNoteState;
   designers: SearchDesignerState;
   designerWorks: Record<string, ModPart[]>;
+  /** 改件作品分组的品类筛选（概念图「筛选 ⌄」） */
+  partCategory: string;
+  onPartCategory: (next: string) => void;
   onSeeMore: (next: SearchTab) => void;
   onLoadMoreParts: () => void;
   onLoadMoreNotes: () => void;
@@ -153,7 +159,7 @@ export default function SearchResults({
     return (
       <div className="lm-search-page__groups">
         {designers.items.length ? (
-          <section className="lm-search-page__section">
+          <section className="lm-search-page__section lm-search-page__section--designer">
             <SectionHeader title="设计师" extra={<button type="button" className="lm-search-page__more" onClick={() => onSeeMore("designers")}>查看更多 ›</button>} />
             <DesignerRow designer={designers.items[0]} />
             <DesignerStrip works={designerWorks[designers.items[0].id] ?? []} />
@@ -161,8 +167,8 @@ export default function SearchResults({
         ) : null}
 
         {parts.items.length ? (
-          <section className="lm-search-page__section">
-            <SectionHeader title="改件作品" extra={<button type="button" className="lm-search-page__more" onClick={() => onSeeMore("parts")}>查看更多 ›</button>} />
+          <section className="lm-search-page__section lm-search-page__section--parts">
+            <SectionHeader title="改件作品" extra={<PartCategoryFilter category={partCategory} onChange={onPartCategory} />} />
             <PartsGrid parts={parts.items.slice(0, 6)} />
           </section>
         ) : null}

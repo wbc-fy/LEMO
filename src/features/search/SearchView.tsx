@@ -44,6 +44,8 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   const [notes, setNotes] = useState<SearchNoteState>({ items: [], total: 0, loading: false, error: false });
   const [designers, setDesigners] = useState<SearchDesignerState>({ items: [], loading: false, error: false });
   const [designerWorks, setDesignerWorks] = useState<Record<string, ModPart[]>>({});
+  /* 改件作品的小筛选（概念图「筛选 ⌄」）：只作用于改件结果，不打断其它分组 */
+  const [partCategory, setPartCategory] = useState("");
 
   const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
 
@@ -118,7 +120,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     setNotes((prev) => ({ ...prev, loading: true, error: false }));
     setDesigners({ items: [], loading: true, error: false });
 
-    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: query })
+    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: query, category: partCategory })
       .then((res) => {
         if (partsSeq !== seq.current.parts) return;
         setParts({ items: res.parts, total: res.totalItems, loading: false, error: false });
@@ -163,7 +165,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (designersSeq !== seq.current.designers) return;
         setDesigners({ items: [], loading: false, error: true });
       });
-  }, [query, attempt]);
+  }, [query, attempt, partCategory]);
 
   const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
 
@@ -189,7 +191,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   function loadMoreParts() {
     const my = ++seq.current.parts;
     setParts((prev) => ({ ...prev, loading: true }));
-    void listModPartsPage({ page: Math.ceil(parts.items.length / PARTS_PER_PAGE) + 1, perPage: PARTS_PER_PAGE, keyword: query })
+    void listModPartsPage({ page: Math.ceil(parts.items.length / PARTS_PER_PAGE) + 1, perPage: PARTS_PER_PAGE, keyword: query, category: partCategory })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts((prev) => {
@@ -288,6 +290,8 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
               notes={notes}
               designers={designers}
               designerWorks={designerWorks}
+              partCategory={partCategory}
+              onPartCategory={setPartCategory}
               onSeeMore={setTab}
               onLoadMoreParts={loadMoreParts}
               onLoadMoreNotes={loadMoreNotes}

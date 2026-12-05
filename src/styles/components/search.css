@@ -66,12 +66,31 @@
 .lm-search-page__groups {
   display: flex;
   flex-direction: column;
-  gap: var(--lemo-space-6);
+  gap: var(--lemo-space-8);
 }
 .lm-search-page__section {
   display: flex;
   flex-direction: column;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-space-3);
+}
+
+/* 概念图的分割灰线：设计师行下缘一条发丝线（行与代表作图带之间） */
+.lm-search-page__section--designer .lm-search-page__designer {
+  padding-bottom: var(--lemo-space-3);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-search-page__section--designer .lm-search-page__designer + .lm-search-page__designer {
+  border-top: 0;
+}
+.lm-search-page__section--designer .lm-search-page__strip {
+  margin-top: var(--lemo-space-2);
+}
+
+/* 改件作品：分区标题行下缘一条发丝线（概念图里标题行与网格之间的分割） */
+.lm-search-page__section--parts .lm-row--between {
+  padding-bottom: var(--lemo-space-2);
+  border-bottom: 1px solid var(--lemo-border);
+  margin-bottom: 0;
 }
 .lm-search-page__section-title {
   margin: 0;
@@ -86,6 +105,52 @@
   font-size: var(--lemo-fs-meta);
   font-weight: 500;
   cursor: pointer;
+}
+
+/* 改件作品分组的「筛选 ⌄」与内联品类面板（概念图） */
+.lm-search-page__partfilter {
+  position: relative;
+}
+.lm-search-page__partfilter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--lemo-text-secondary);
+  min-height: 32px;
+}
+.lm-search-page__partfilter-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  width: min(260px, 78vw);
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.lm-search-page__partfilter-chip {
+  min-height: 32px;
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-search-page__partfilter-chip--active {
+  border-color: transparent;
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+.lm-search-page__seeall {
+  align-self: flex-end;
 }
 
 /* 设计师行：头像在左 → 名称 + 详情概览 → 右侧关注（概念图 1:1） */
@@ -151,7 +216,7 @@
 }
 .lm-search-page__strip-item {
   display: block;
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-md);
   overflow: hidden;
 }
 
