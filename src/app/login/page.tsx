@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * 登录 / 注册（路由 /login，批次2 真实账号体系；11-17 推广期形态）
- * - 客户端组件：直接调 @/lib/pocketbase 的 login/register，会话经 AsyncAuthStore 落 localStorage；
- * - 两视图切换：登录（邮箱或用户名+密码）/ 注册（用户名+密码必填，邮箱/昵称选填），
- *   注册成功直接自动登录跳 /me（验证门槛推广期暂停，迁移 1795600000 可回滚）；
- * - 服务端错误映射中文内联提示：400=凭证错、403=封禁（authRule 推广期仅封禁子句）；
- * - 人机验证（Turnstile）只挂在**注册**视图：登录与发帖已于 2026-10-24 摘掉闸门，
- *   本文件里 `请先完成人机验证` 只可能来自注册表单；
- * - 演示入口生产门控（批次6①）：demo 一键登录按钮与页脚明文凭据仅本地后端显示
- *   （isLocalBackend()），公网部署自动隐藏——防止人人静默变朱雀流；
- * - 登录成功跳 /me；TopNavActions 经 authStore.onChange 自动切登录态（无需手动刷新）。
+ * 登录 / 注册（指南 31，路由 /login）
+ *
+ * 版式对齐概念图：顶栏「登录」→ 品牌块（LEMO 乐模 + 一句话）→ 登录/注册等分 tab
+ * （选中红下划线）→ 单列字段（用户名/邮箱、密码 + 密码显隐 + 忘记密码）→
+ * 整宽主按钮 → 「还没有账号？立即注册」→ 底部说明（注册邮箱选填、有助找回）。
+ *
+ * 契约（不变）：
+ * - 注册保留 Turnstile（一次性 token，发过 /verify 必须重挂控件）；
+ * - 登录成功回 ?returnTo= 指向的站内路径（authFlow.safeReturnPath 挡开放重定向）；
+ * - 演示一键登录与页脚明文凭据仅本地后端显示（isLocalBackend）；
+ * - 错误贴字段：服务端 400/403 显示在表单内（authFlow.authErrorMessage）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
+import { authErrorMessage, safeReturnPath } from "@/features/auth/authFlow";
 import { apiConfig } from "@/lib/config";
 import {
   LOGIN_DEFAULT,
@@ -29,37 +31,15 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from "@/lib/formSchemas";
-import {
-  isLocalBackend,
-  login as pbLogin,
-  register as pbRegister,
-} from "@/lib/pocketbase";
+import { isLocalBackend, login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
 
-/** 服务端认证错误 → 用户可读中文（PB ClientResponseError 鸭子类型，不硬依赖 SDK 类型）。
- *  403 = users.authRule 拒绝；推广期规则仅封禁子句
- *  `(isBanned != true || bannedUntil < @now)`（迁移 1795600000，验证门槛暂停）。 */
-function authErrorMessage(err: unknown, fallback: string): string {
-  const e = err as {
-    status?: number;
-    message?: string;
-    response?: { data?: Record<string, { message?: string }> };
-  };
-  const data = e?.response?.data;
-  if (data?.handle) return "该用户名已被占用，换一个试试";
-  if (data?.email) return "该邮箱已被注册，可直接登录";
-  if (e?.message?.includes("人机验证")) return e.message;
-  if (e?.status === 403)
-    return "登录被拒绝：账号已被封禁。若认为有误，请联系管理员";
-  if (e?.status === 400) return fallback;
-  return e?.message || "操作失败，请稍后重试";
-}
+type Mode = "login" | "register";
 
-/** 字段输入行（label + input + 内联错误），登录/注册两表单复用；
- *  inputProps 直接接收 register(name) 的返回值，避免跨泛型传递 register 函数本身 */
+/** 字段行：label + 输入 + 内联错误；password 类型带显隐切换（指南 31「密码显隐」） */
 function Field(props: {
   id: string;
   label: string;
-  type?: string;
+  type?: "text" | "email" | "password";
   placeholder?: string;
   autoComplete?: string;
   autoCapitalize?: "none" | "sentences" | "words" | "characters";
@@ -69,71 +49,62 @@ function Field(props: {
   error?: string;
   inputProps: UseFormRegisterReturn;
   maxLength?: number;
+  hint?: string;
 }) {
-  const {
-    id,
-    label,
-    type = "text",
-    placeholder,
-    autoComplete,
-    autoCapitalize,
-    autoCorrect,
-    spellCheck,
-    enterKeyHint,
-    error,
-    inputProps,
-    maxLength,
-  } = props;
+  const { id, label, type = "text", placeholder, error, inputProps, hint, ...rest } = props;
+  const [revealed, setRevealed] = useState(false);
+  const isPassword = type === "password";
+  const inputType = isPassword && revealed ? "text" : type;
   return (
-    <div className="lm-col" style={{ gap: 4 }}>
+    <div className="lm-auth__field">
       <label className="lm-field__label" htmlFor={id}>
         {label}
       </label>
-      <input
-        id={id}
-        type={type}
-        className={`lm-input ${error ? "lm-input--error" : ""}`}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        autoCapitalize={autoCapitalize}
-        autoCorrect={autoCorrect}
-        spellCheck={spellCheck}
-        enterKeyHint={enterKeyHint}
-        maxLength={maxLength}
-        aria-invalid={Boolean(error)}
-        {...inputProps}
-      />
+      <div className={isPassword ? "lm-auth__control lm-auth__control--secret" : "lm-auth__control"}>
+        <input
+          id={id}
+          type={inputType}
+          className={`lm-input ${error ? "lm-input--error" : ""}`}
+          placeholder={placeholder}
+          autoComplete={rest.autoComplete}
+          autoCapitalize={rest.autoCapitalize}
+          autoCorrect={rest.autoCorrect}
+          spellCheck={rest.spellCheck}
+          enterKeyHint={rest.enterKeyHint}
+          maxLength={rest.maxLength}
+          aria-invalid={Boolean(error)}
+          {...inputProps}
+        />
+        {isPassword ? (
+          <button
+            type="button"
+            className="lm-auth__reveal"
+            aria-label={revealed ? "隐藏密码" : "显示密码"}
+            aria-pressed={revealed}
+            onClick={() => setRevealed((v) => !v)}
+          >
+            {revealed ? "隐藏" : "显示"}
+          </button>
+        ) : null}
+      </div>
+      {hint ? <span className="lm-meta">{hint}</span> : null}
       {error ? <span className="lm-field__error">{error}</span> : null}
     </div>
   );
 }
 
-/** 内联链接式按钮（无独立 CSS 类，直接内联样式，视觉同文本链接） */
-function LinkButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        background: "none",
-        border: "none",
-        padding: 0,
-        color: "var(--lemo-primary)",
-        textDecoration: "underline",
-        cursor: "pointer",
-        font: "inherit",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: () => void }) {
+function LoginForm({
+  onSwitch,
+  onSuccess,
+  onForgot,
+}: {
+  onSwitch: () => void;
+  onSuccess: () => void;
+  onForgot: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
-  /* 批次6①：演示入口只在本地后端开放（生产隐藏，防人人静默变朱雀流） */
   const local = isLocalBackend();
   const {
     register,
@@ -147,13 +118,12 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
 
   const finish = () => {
     onSuccess();
-    router.push(safeReturn());
+    router.push(safeReturnPath(window.location.search));
   };
 
   const onSubmit = handleSubmit(async (data) => {
     setServerError("");
-    /* 人机闸门只留注册一处（2026-10-24 定调）：登录被脚本撞库的风险由 PB 侧
-       authRule 封禁子句 + 后台封禁承担，不再在这里挂 Turnstile */
+    /* 人机闸门只留注册一处：登录的撞库风险由 PB authRule 封禁子句 + 后台封禁承担 */
     try {
       await pbLogin(data.identity, data.password);
       toast.show("登录成功，欢迎回来！", "success");
@@ -163,7 +133,6 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
     }
   });
 
-  /** 演示账号一键登录（首访本会自动登录；此处供显式登出后快速回到演示态） */
   const demoLogin = async () => {
     setServerError("");
     try {
@@ -176,11 +145,11 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
   };
 
   return (
-    <form className="lm-col" style={{ gap: 14 }} onSubmit={onSubmit} noValidate>
+    <form className="lm-auth__form" onSubmit={onSubmit} noValidate>
       <Field
         id="login-email"
-        label="邮箱 / 用户名"
-        placeholder="邮箱或用户名（LEMO号）"
+        label="用户名 / 邮箱"
+        placeholder="用户名或邮箱"
         autoComplete="username"
         autoCapitalize="none"
         autoCorrect="off"
@@ -198,7 +167,12 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
         error={errors.password?.message}
         inputProps={register("password")}
       />
-      {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      <div className="lm-auth__forgot">
+        <button type="button" className="lm-auth__link" onClick={onForgot}>
+          忘记密码？
+        </button>
+      </div>
+      {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
       <Button type="submit" block loading={isSubmitting}>
         登录
       </Button>
@@ -207,38 +181,23 @@ function LoginForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: (
           用演示账号登录
         </Button>
       ) : null}
-      <p className="lm-meta" style={{ textAlign: "center" }}>
-        还没有账号？ <LinkButton onClick={onSwitch}>立即注册</LinkButton>
+      <p className="lm-auth__switch">
+        还没有账号？
+        <button type="button" className="lm-auth__link" onClick={onSwitch}>
+          立即注册
+        </button>
       </p>
     </form>
   );
 }
 
-/**
- * 注册表单（11-17 推广期形态）：用户名+密码必填、邮箱/昵称选填；
- * 成功后自动登录（register 内 authWithPassword）→ onSuccess + 跳 /me。
- * 邮箱选填提示：填写邮箱可进行账号找回（密码重置走 email）。
- */
-function RegisterForm({
-  onSwitch,
-  onSuccess,
-}: {
-  onSwitch: () => void;
-  onSuccess: () => void;
-}) {
+function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
   const [tsToken, setTsToken] = useState("");
-  /* 每次发出 /verify 就 +1 重挂控件（见 Turnstile 的 resetKey）：CF 的 token 是一次性的，
-     校验过就作废。不重挂的话，「句柄已被占用」这类注册失败后用户改完再点，会拿同一个
-     死 token 再打一次 siteverify → 服务端 403 → 前端弹"请先完成人机验证"，而控件上明明
-     还写着已通过——看起来就像"验证过了却注册不了"。 */
+  /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
   const [tsRound, setTsRound] = useState(0);
-  /* 防重入用 ref 不用 isSubmitting：Button 的 disabled 要等下一次 render 才落到 DOM，
-     同一 tick 内的二连点（快速双击/脚本合成事件）照样能进两次 onSubmit。发布页
-     busyRef 同因（publish/page.tsx:116）。这里不加的后果被一次性 token 放大：
-     第二次带死 token 打 /verify → 403「请先完成人机验证」，可账号其实已经建好了。 */
   const busyRef = useRef(false);
   const {
     register,
@@ -255,7 +214,6 @@ function RegisterForm({
     busyRef.current = true;
     try {
       setServerError("");
-      // 一次性 token 由 PocketBase 在创建用户时消耗。
       const token = tsToken;
       setTsToken("");
       setTsRound((n) => n + 1);
@@ -269,19 +227,17 @@ function RegisterForm({
         });
         toast.show("注册成功，欢迎加入乐模！", "success");
         onSuccess();
-        router.push(safeReturn());
+        router.push(safeReturnPath(window.location.search));
       } catch (err) {
         setServerError(authErrorMessage(err, "注册失败，请检查填写内容"));
       }
     } finally {
-      /* 成功路径也会走到这里：此时 mode 已切到 sent，RegisterForm 即将卸载，
-         复位 ref 只为"注册失败留在本页重试"那条路径服务 */
       busyRef.current = false;
     }
   });
 
   return (
-    <form className="lm-col" style={{ gap: 14 }} onSubmit={onSubmit} noValidate>
+    <form className="lm-auth__form" onSubmit={onSubmit} noValidate>
       <Field
         id="reg-handle"
         label="用户名（LEMO号）"
@@ -335,61 +291,152 @@ function RegisterForm({
         error={errors.passwordConfirm?.message}
         inputProps={register("passwordConfirm")}
       />
-      {serverError ? <span className="lm-field__error">{serverError}</span> : null}
+      {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
       <Turnstile onToken={setTsToken} resetKey={tsRound} />
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
-      <p className="lm-meta" style={{ textAlign: "center" }}>
-        已有账号？ <LinkButton onClick={onSwitch}>返回登录</LinkButton>
+      <p className="lm-auth__switch">
+        已有账号？
+        <button type="button" className="lm-auth__link" onClick={onSwitch}>
+          返回登录
+        </button>
       </p>
     </form>
   );
 }
 
-/* B3 收口：登录/注册成功回原站内任务（?returnTo= 只收本站相对路径，防开放重定向） */
-function safeReturn(): string {
-  if (typeof window === "undefined") return "/me";
-  const p = new URLSearchParams(window.location.search).get("returnTo") || "";
-  return p.startsWith("/") && !p.startsWith("//") && !p.includes(":") ? p : "/me";
+/** 忘记密码面板：PB requestPasswordReset 只在后端配置了 SMTP 时可用，
+ *  发不出去就如实告知（不假装已发送）。 */
+function ForgotPanel({ onClose }: { onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  const submit = async () => {
+    const value = email.trim();
+    if (!value) {
+      setFailed(true);
+      setMessage("请填写注册时使用的邮箱");
+      return;
+    }
+    setBusy(true);
+    setFailed(false);
+    setMessage("");
+    try {
+      const { pb } = await import("@/lib/pocketbase");
+      await pb().collection("users").requestPasswordReset(value);
+      setMessage("如果该邮箱已注册，重置邮件会在几分钟内送达。");
+    } catch {
+      setFailed(true);
+      setMessage("当前环境未开通邮件找回，请联系管理员重置密码。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="lm-auth__form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="lm-auth__field">
+        <label className="lm-field__label" htmlFor="forgot-email">
+          注册邮箱
+        </label>
+        <input
+          id="forgot-email"
+          type="email"
+          className="lm-input"
+          placeholder="you@example.com"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+      {message ? (
+        <span className={failed ? "lm-field__error" : "lm-meta"} role={failed ? "alert" : "status"}>
+          {message}
+        </span>
+      ) : null}
+      <Button type="submit" block loading={busy}>
+        发送重置邮件
+      </Button>
+      <p className="lm-auth__switch">
+        <button type="button" className="lm-auth__link" onClick={onClose}>
+          返回登录
+        </button>
+      </p>
+      <p className="lm-auth__note">没填邮箱的账号无法自助找回，请联系管理员。</p>
+    </form>
+  );
 }
 
 export default function LoginPage() {
-  /* 两视图（11-17 推广期）：login / register；注册成功自动登录跳 /me，验证引导视图已废 */
-  const [mode, setMode] = useState<"login" | "register">("login");
-  // 登录成功后强制重挂表单（清空字段），并触发上层 useAuth 重读会话
+  /* 三视图：login / register / forgot（忘记密码是轻量面板，不占独立路由） */
+  const [mode, setMode] = useState<Mode | "forgot">("login");
   const [nonce, setNonce] = useState(0);
   const onSuccess = () => setNonce((n) => n + 1);
-  /* 批次6①：页脚演示凭据仅本地后端明文展示（生产隐藏） */
   const local = isLocalBackend();
+  const title = mode === "register" ? "注册" : "登录";
 
   return (
     <>
-      <TopBar title="登录 / 注册" showBack backHref="/" />
-      <div className="lm-page" style={{ maxWidth: 420 }}>
-        <section className="lm-panel lm-col" style={{ gap: 18, padding: 24 }}>
-          <div className="lm-col" style={{ gap: 4 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 700 }}>
-              {mode === "login" ? "欢迎回来" : "加入乐模"}
-            </h1>
-            <p className="lm-meta">
-              {mode === "login"
-                ? "登录以同步你的展柜、笔记与收藏"
-                : "用户名 + 密码即可注册"}
-            </p>
-          </div>
-          {mode === "login" ? (
-            <LoginForm key={`login-${nonce}`} onSwitch={() => setMode("register")} onSuccess={onSuccess} />
-          ) : (
-            <RegisterForm
-              key={`reg-${nonce}`}
-              onSwitch={() => setMode("login")}
-              onSuccess={onSuccess}
-            />
-          )}
-        </section>
+      <TopBar title={title} showBack backHref="/" />
+      <div className="lm-page lm-auth">
+        <header className="lm-auth__brand">
+          <h1 className="lm-auth__logo">
+            LEMO <span>乐模</span>
+          </h1>
+          <p className="lm-auth__tagline">记录你的模型生活</p>
+        </header>
+
+        {mode === "forgot" ? (
+          <section className="lm-auth__panel">
+            <ForgotPanel key={`forgot-${nonce}`} onClose={() => setMode("login")} />
+          </section>
+        ) : (
+          <>
+            <div className="lm-auth__tabs" role="tablist" aria-label="登录或注册">
+              {(["login", "register"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === key}
+                  className={mode === key ? "lm-auth__tab lm-auth__tab--active" : "lm-auth__tab"}
+                  onClick={() => setMode(key)}
+                >
+                  {key === "login" ? "登录" : "注册"}
+                </button>
+              ))}
+            </div>
+
+            <section className="lm-auth__panel">
+              {mode === "login" ? (
+                <LoginForm
+                  key={`login-${nonce}`}
+                  onSwitch={() => setMode("register")}
+                  onSuccess={onSuccess}
+                  onForgot={() => setMode("forgot")}
+                />
+              ) : (
+                <RegisterForm key={`reg-${nonce}`} onSwitch={() => setMode("login")} onSuccess={onSuccess} />
+              )}
+            </section>
+          </>
+        )}
+
+        <p className="lm-auth__note">
+          {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : "注册时邮箱选填；填写邮箱有助于账号找回。"}
+        </p>
         {local ? (
-          <p className="lm-meta" style={{ textAlign: "center" }}>
+          <p className="lm-auth__note">
             演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}
           </p>
         ) : null}

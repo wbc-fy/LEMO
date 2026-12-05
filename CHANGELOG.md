@@ -10,6 +10,15 @@
 - 分层：`features/blocks/{useBlocks,BlocksLoader,BlockList,UnblockConfirmSheet,blocksModel}` + 专用 `blocks.css`；纯函数 `tests/lib/blocks.test.ts` 7 例；真 PB 集成补「黑名单列表只返回本人发起的拉黑，被拉黑方查不到对方记录」用例。
 - 不变：仅本人可访问、被拉黑方 200-空反枚举、私信开关关闭时整页空态与 /me 入口同步隐藏。
 
+## 未发布 · V3.1 指南 31/32 登录注册与邮箱验证
+
+- `/login` 按概念图重排：居中品牌块（LEMO 乐模 + 「记录你的模型生活」）、登录/注册两个等分 tab（选中红下划线）、单列字段、整宽主按钮、底部「注册时邮箱选填」说明；顶栏随 tab 切换「登录 / 注册」。
+- 登录表单补密码显隐（热区 ≥44px）与「忘记密码？」轻量面板：走 PB `requestPasswordReset`，后端未开通邮件时如实提示联系管理员，不假装已发送。
+- 注册表单保留 Turnstile 与一次性 token 重挂逻辑，字段与校验规则不变；邮箱仍为选填。
+- `/verify` 按概念图重排为居中状态布局，落态从三态拆成四态（确认中 / 成功 / 链接失效 / 网络失败）：确认中不显示成功；一次性链接重复打开与参数被截断区分解释；网络失败可重试而非谎报过期；失效态提供「重发验证邮件」。页面不渲染 token。
+- 上述判定与文案抽成 `src/features/auth/authFlow.ts` 纯函数（回跳安全、错误映射、落态与文案），新增 `tests/lib/auth-flow.test.ts` 9 例；新增专用样式 `src/styles/components/auth.css`。
+- `/login`、`/verify` 加入 `fullscreenExactRoutes`（概念图无底部导航）。
+
 ## 未发布 · V3.1 指南 30 3D 拼装工作台
 
 - 工作台重新组织层级：主视窗改为暖灰圆角卡片，查看器只留「当前视图」角标、右上竖排视图开关（全板件总览 / 水口标记）与底部手势提示，模型不再被控制条与总览按钮挤压。
