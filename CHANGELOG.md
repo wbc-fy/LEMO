@@ -19,6 +19,12 @@
 - **私密弹层随身份清空**：`/me/reports` 详情弹层、`/me/blocks` 解除确认面板都在 `myId` 变化时关闭。
 - 测试：`requestGate` 4 例、`clearedForIdentityChange` 4 例、`unblockUser` 真实调用链 5 例（调用前换号 / 查询期间换号 / 同身份正常删 / 查无幂等 / 旧调用方兼容）。
 
+**P2 技术债（2026-12-06 复审登记，暂不扩大本轮范围）**
+
+- `BlockButton` 组件的异步状态隔离：拉黑/解除的 `busy`、乐观 `blocked`、失败回滚目前没有绑定发起时 owner（页面级跳转掩盖了大部分窗口，但与 `useBlocks` 口径不一致）。
+- `unblockUser` 区分 404 与真实查询异常：当前 `getFirstListItem` 的 `catch` 一律按"查无=幂等"返回，数据库错误也会被当成未拉黑静默成功；应与 `messages.pb.js` 的 `findRecordsByFilter` 做法对齐（查无=空数组，异常上抛）。
+- 私密列表与弹层增加**渲染层** owner 校验：现在依赖 hook 的 `myId` 清场；考虑在渲染处再比对一次宿主 id，避免将来新增消费方漏接清场逻辑。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
 - **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。
