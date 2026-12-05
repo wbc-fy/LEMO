@@ -4,8 +4,10 @@
 
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
 
-- **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免），判定自身异常仍放行+日志（可用性优先）。
-- 测试：`tests/hooks/messages.test.ts` 新增 5 例（未到期封禁拒绝、到期/管理员放行、敏感词拒绝且不建行、超管豁免、词表异常放行+日志），沿用真实钩子文件 + JSVM mock harness。
+- **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。
+- **权限边界失败即拒（二次审查）**：封禁判定异常、拉黑查询异常一律 503「暂时无法校验发送权限」，不再"读不到就照发"。拉黑查询改用 `findRecordsByFilter`：查无返回空数组（真·未拉黑），只有数据库异常才 throw——把"未拉黑"与"查不动"分开，不靠异常文案猜。
+- 测试：`tests/hooks/messages.test.ts` 新增 8 例（未到期封禁拒绝、到期/管理员放行、敏感词拒绝且不建行、超管豁免、词表异常放行+日志、封禁异常拒绝、拉黑异常拒绝、空数组正常发送）；`tests/pocketbase/community.integration.mjs` 新增**真 PB** 用例：旧 token 被封禁后发送被拒、词表命中被拒、解封后恢复。
+- 词表读取失败仍放行（与 moderation 同口径：词表读不到=全站已瘫，不能因审核断路），但这一条已明确写进注释，不再混同于权限边界。
 - 遗留（下一批）：管理员 `hide` 路由仍可不带举报关联直接双端软删，与 `message-context` 的审计闸门口径不一致，待产品确认是"运营处置"还是"必须举报驱动"后再收口。
 
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ③）

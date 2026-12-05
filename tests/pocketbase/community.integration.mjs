@@ -317,6 +317,42 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     }
   });
 
+  await t.test("私信发送路由：封禁旧 token 与敏感词都被拦（V3.1.1）", async () => {
+    /* 这条路由用 e.app.save 直写，不经过 onRecordCreateRequest —— 只有真 PB 才能证明
+       路由内的自校确实生效（离线 harness 只能证明"调用了检查"）。 */
+    const created = [];
+    const send = (actor, text) =>
+      actor.request("POST", "/api/lemo/messages/send", { recipientId: idOf(bob), text });
+
+    const normal = await send(alice, "正常私信-集成");
+    assert.equal(normal.status, 200, JSON.stringify(normal.body));
+    created.push(normal.body.message.id);
+
+    const word = await superuser.create("sensitive_words", { word: "整合违规词", category: "other" });
+    try {
+      const hit = await send(alice, "这里含整合违规词");
+      rejected(hit, 400);
+      assert.ok(String(hit.body.error).includes("违规词"), JSON.stringify(hit.body));
+    } finally {
+      await superuser.remove("sensitive_words", word.id);
+    }
+
+    /* 封禁只更新 DB，alice 手里的 token 仍有效（PB JWT 无状态）——这正是要兜的洞 */
+    await superuser.update("users", idOf(alice), { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
+    try {
+      const banned = await send(alice, "封禁后仍尝试发送");
+      rejected(banned, 400);
+      assert.ok(String(banned.body.error).includes("账号已被封禁"), JSON.stringify(banned.body));
+    } finally {
+      await superuser.update("users", idOf(alice), { isBanned: false });
+    }
+
+    const after = await send(alice, "解封后-集成");
+    assert.equal(after.status, 200, JSON.stringify(after.body));
+    created.push(after.body.message.id);
+    for (const id of created) await superuser.remove("private_messages", id);
+  });
+
   await t.test("会话分页以会话为单位，翻页不会重新累加未读", async () => {
     const endpoint = "/api/lemo/messages/conversations";
     const ownerId = idOf(admin);

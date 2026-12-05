@@ -281,8 +281,9 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
     if (recipientId === me) return e.json(400, { ok: false, error: "不能给自己发私信" });
     // 封禁（moderation 职责四镜像）：authRule 只拦登录/refresh，PB JWT 无状态，
     // 被封账号的旧 token 走 app.save 直写不经过 Record Request 钩子 → 必须在这里自校。
-    // 与 moderation 同口径：isAdmin 豁免；bannedUntil UTC 定长字符串字典序到期自动放行；
-    // 判定自身异常放行+日志（可用性优先）。
+    // 与 moderation 同口径：isAdmin 豁免；bannedUntil UTC 定长字符串字典序到期自动放行。
+    // ⚠️ 判定自身异常**失败即拒**（与 moderation 的可用性优先不同）：这里是发送权限边界，
+    //    "读不到身份就照发"等于闸门不存在（二次审查 2026-12-05）。
     try {
       let isAdmin = false;
       try { isAdmin = !!auth.getBool("isAdmin"); } catch (err) { isAdmin = false; }
@@ -292,22 +293,32 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
         if (!until || until >= nowPB) return e.json(400, { ok: false, error: "账号已被封禁" });
       }
     } catch (err) {
-      console.log("[messages] send 封禁判定异常，放行: " + err);
+      console.log("[messages] send 封禁判定异常，拒绝: " + err);
+      return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
     }
-    // 拉黑双向（moderation 职责三镜像）
+    // 拉黑双向（moderation 职责三镜像）。
+    // 用 findRecordsByFilter 而不是 findFirstRecordByFilter：前者查无返回空数组（正常），
+    // 只有真异常才 throw——这样"未拉黑"与"数据库读失败"能区分开，不必靠异常文案猜。
     try {
-      const blk = e.app.findFirstRecordByFilter(
+      const rows = e.app.findRecordsByFilter(
         "user_blocks",
         "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
+        "",
+        1,
+        0,
         { a: me, b: recipientId }
       );
+      const blk = rows && rows.length ? rows[0] : null;
       if (blk) {
         const msg = (blk.getString("blockerId") || "") === me
           ? "你已将对方加入黑名单，移除后才能发送"
           : "对方拒收你的私信";
         return e.json(400, { ok: false, error: msg });
       }
-    } catch (err) { /* 查无/异常放行（moderation 同款） */ }
+    } catch (err) {
+      console.log("[messages] send 拉黑查询异常，拒绝: " + err);
+      return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
+    }
     // 敏感词（moderation create 拦截镜像，同上：路由绕过 Request 钩子）：
     // 词表全读、toLowerCase 子串包含、超管豁免、检查自身异常放行+日志。
     try {

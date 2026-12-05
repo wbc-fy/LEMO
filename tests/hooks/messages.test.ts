@@ -165,8 +165,9 @@ describe("POST /api/lemo/messages/send：B5 请求标识去重 + 拉黑镜像", 
   };
   const call = (body: Record<string, unknown>, opts: { auth?: MockRecord | null; blocks?: MockRecord | null; dup?: MockRecord | null } = {}) => {
     const app = makeApp({
-      findFirst: (coll) =>
-        coll === "user_blocks" ? opts.blocks ?? null : coll === "private_messages" ? opts.dup ?? null : null,
+      findFirst: (coll) => (coll === "private_messages" ? opts.dup ?? null : null),
+      /* 拉黑查询走 findRecordsByFilter（查无=空数组，只有真异常才 throw） */
+      byFilter: (coll) => (coll === "user_blocks" && opts.blocks ? [opts.blocks] : []),
     });
     return route()(makeRouteEvent({ app, auth: opts.auth === undefined ? authOf({}, { id: ME }) : opts.auth, body })) as { status: number; data: Record<string, unknown> };
   };
@@ -266,7 +267,7 @@ describe("POST /api/lemo/messages/send：封禁与敏感词镜像", () => {
     expect(r.status).toBe(200);
   });
 
-  it("词表读取异常 → 放行 + 日志（可用性优先，不阻断发信）", () => {
+  it("词表读取异常 → 放行 + 日志（与 moderation 同口径：词表读不到=全站已瘫，不因审核断路）", () => {
     const app = makeApp({ findFirst: () => null, failFindAll: ["sensitive_words"] });
     const h = loadHook("messages.pb.js");
     const r = h.routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
@@ -274,5 +275,44 @@ describe("POST /api/lemo/messages/send：封禁与敏感词镜像", () => {
     ) as { status: number };
     expect(r.status).toBe(200);
     expect(h.logs.some((line) => line.includes("敏感词检查异常"))).toBe(true);
+  });
+
+  /* 二次审查（2026-12-05）：权限边界不允许"读不到就照发"。
+     封禁判定异常、拉黑查询异常都必须失败即拒，且不写库。 */
+  it("封禁判定异常 → 503 拒绝，不建行", () => {
+    const brokenAuth = {
+      id: ME,
+      getBool: () => { throw new Error("auth record 读取失败"); },
+      getString: () => "",
+      isSuperuser: () => false,
+    } as unknown as MockRecord;
+    const app = makeApp({ findFirst: () => null });
+    const r = loadHook("messages.pb.js").routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
+      makeRouteEvent({ app, auth: brokenAuth, body: { recipientId: PEER, text: "hi" } }),
+    ) as { status: number; data: { error: string } };
+    expect(r.status).toBe(503);
+    expect(r.data.error).toContain("暂时无法校验发送权限");
+    expect(app.saved.length).toBe(0);
+  });
+
+  it("拉黑查询异常 → 503 拒绝（不是「未拉黑」），不建行", () => {
+    const app = makeApp({
+      findFirst: () => null,
+      byFilter: () => { throw new Error("sql: database is locked"); },
+    });
+    const r = loadHook("messages.pb.js").routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
+      makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: "hi" } }),
+    ) as { status: number; data: { error: string } };
+    expect(r.status).toBe(503);
+    expect(app.saved.length).toBe(0);
+  });
+
+  it("未拉黑（查询返回空数组）→ 正常发送", () => {
+    const app = makeApp({ findFirst: () => null, byFilter: () => [] });
+    const r = loadHook("messages.pb.js").routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
+      makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: "hi" } }),
+    ) as { status: number };
+    expect(r.status).toBe(200);
+    expect(app.saved.length).toBe(1);
   });
 });
