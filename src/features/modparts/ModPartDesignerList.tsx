@@ -29,6 +29,12 @@ export default function ModPartDesignerList({
 
   return (
     <div className="lm-discovery__designers">
+      <div className="lm-discovery__designers-head">
+        <span className="lm-meta">按公开作品数排序</span>
+        <Link href="/designers" className="lm-discovery__designers-all">
+          全部设计师 ›
+        </Link>
+      </div>
       {visible.map((designer) => (
         <div key={designer.id} className="lm-discovery__designer">
           <AvatarLink

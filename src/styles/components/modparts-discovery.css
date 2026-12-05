@@ -138,3 +138,16 @@
   font-size: 22px;
   text-decoration: none;
 }
+
+/* 设计师 tab 头部：说明 + 进独立索引页（指南 04） */
+.lm-discovery__designers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--lemo-space-2);
+}
+.lm-discovery__designers-all {
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  text-decoration: none;
+}

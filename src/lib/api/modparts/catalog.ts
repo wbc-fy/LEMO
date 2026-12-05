@@ -364,6 +364,197 @@ export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[
   }
 }
 
+/** 指南 04 设计师索引的排序口径（概念图：推荐 / 最新 / 作品数） */
+export type DesignerSort = "recommend" | "latest" | "works";
+export const DESIGNER_SORTS: { key: DesignerSort; label: string }[] = [
+  { key: "recommend", label: "推荐" },
+  { key: "latest", label: "最新" },
+  { key: "works", label: "作品数" },
+];
+
+/** 索引条目 = 聚合信息 + 最多 3 件代表作（公开作品，概念图三图一行） */
+export interface DesignerEntry extends ModPartDesigner {
+  /** 最近一件公开作品的创建时间（「最新」排序用） */
+  lastWorkAt?: string;
+  works: ModPart[];
+}
+
+export interface DesignerPage {
+  designers: DesignerEntry[];
+  totalItems: number;
+  totalPages: number;
+  page: number;
+  perPage: number;
+}
+
+/** 纯函数：三种排序（单测见 tests/lib/designers.test.ts）。
+ *  推荐 = 官方认证优先 + 作品数降序；最新 = 最近作品时间降序；作品数 = 作品数降序。 */
+export function sortDesigners<T extends { official?: boolean; worksCount: number; lastWorkAt?: string; name: string }>(
+  list: T[],
+  sort: DesignerSort
+): T[] {
+  const copy = [...list];
+  if (sort === "latest") {
+    return copy.sort((a, b) => (b.lastWorkAt ?? "").localeCompare(a.lastWorkAt ?? "") || b.worksCount - a.worksCount || a.name.localeCompare(b.name));
+  }
+  if (sort === "works") {
+    return copy.sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name));
+  }
+  return copy.sort(
+    (a, b) => Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.worksCount - a.worksCount || a.name.localeCompare(b.name)
+  );
+}
+
+/** 纯函数：代表作按 id 去重后取前 limit 件（不改原数组） */
+export function pickRepresentative<T extends { id: string }>(works: T[], limit = 3): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const work of works) {
+    if (!work?.id || seen.has(work.id)) continue;
+    seen.add(work.id);
+    out.push(work);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** 纯函数：设计师关键词匹配（昵称 / 乐模号） */
+export function matchDesignerKeyword(designer: { name: string; handle: string }, keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return true;
+  return designer.name.toLowerCase().includes(kw) || designer.handle.toLowerCase().includes(kw);
+}
+
+/** 远端 published 行 → 按作者分组（作品按创建时间倒序，便于取代表作与最近时间） */
+function groupWorksByAuthor(rows: Row[]): Map<string, { count: number; lastAt: string; rows: Row[] }> {
+  const byAuthor = new Map<string, { count: number; lastAt: string; rows: Row[] }>();
+  const sorted = [...rows].sort((a, b) => String(b.created ?? "").localeCompare(String(a.created ?? "")));
+  for (const row of sorted) {
+    const authorId = typeof row.authorId === "string" ? row.authorId : "";
+    if (!authorId) continue;
+    const entry = byAuthor.get(authorId) ?? { count: 0, lastAt: "", rows: [] };
+    entry.count += 1;
+    if (!entry.lastAt) entry.lastAt = String(row.created ?? "");
+    if (entry.rows.length < 3) entry.rows.push(row);
+    byAuthor.set(authorId, entry);
+  }
+  return byAuthor;
+}
+
+/**
+ * 指南 04 设计师索引：只统计**已发布**作品（草稿/下架不算，与详情页权限同口径），
+ * 无公开作品的账号不进列表；每条最多带 3 件代表作。
+ * 演示规模上限 1000 行 published；关键词先查 users 再收敛作者集。
+ */
+export async function listDesignersPage(
+  { page = 1, perPage = 20, keyword = "", sort = "recommend" }: { page?: number; perPage?: number; keyword?: string; sort?: DesignerSort } = {}
+): Promise<DesignerPage> {
+  const empty: DesignerPage = { designers: [], totalItems: 0, totalPages: 0, page, perPage };
+  const kw = keyword.trim();
+  const remote = await remoteBoot();
+
+  if (!remote) {
+    const byAuthor = new Map<string, { count: number; lastAt: string; works: ModPart[] }>();
+    for (const part of mockModParts) {
+      const entry = byAuthor.get(part.authorId) ?? { count: 0, lastAt: "", works: [] };
+      entry.count += 1;
+      if (entry.works.length < 3) entry.works.push(part);
+      byAuthor.set(part.authorId, entry);
+    }
+    const all: DesignerEntry[] = [...byAuthor.entries()]
+      .map(([id, entry]) => {
+        const user = mockUsers.find((u) => u.id === id);
+        return {
+          id,
+          handle: user?.handle ?? "",
+          name: user?.name || user?.handle || "设计师",
+          bio: user?.bio,
+          avatar: user?.avatar,
+          official: user?.official,
+          worksCount: entry.count,
+          lastWorkAt: entry.lastAt,
+          works: pickRepresentative(entry.works),
+        };
+      })
+      .filter((d) => d.worksCount > 0 && matchDesignerKeyword(d, kw));
+    const sorted = sortDesigners(all, sort);
+    return {
+      designers: sorted.slice((page - 1) * perPage, page * perPage),
+      totalItems: sorted.length,
+      totalPages: Math.max(1, Math.ceil(sorted.length / perPage)),
+      page,
+      perPage,
+    };
+  }
+
+  try {
+    /* 关键词：先解析命中的账号集，再只统计这些作者的作品（避免拉全量 users） */
+    let keywordIds: string[] | null = null;
+    if (kw) {
+      const hitUsers = await listRows("users", `name~${q(kw)} || handle~${q(kw)}`, "", "id");
+      keywordIds = hitUsers.map((u) => String(u.id));
+      if (!keywordIds.length) return empty;
+    }
+
+    const rows: Row[] = [];
+    let cursor = 1;
+    let totalPages = 1;
+    while (rows.length < 1000 && cursor <= totalPages) {
+      const res = await pb().collection("mod_parts").getList<Row>(cursor, 200, {
+        filter: 'status="published"',
+        sort: "-created",
+        fields: CARD_FIELDS,
+        requestKey: rk(),
+      });
+      rows.push(...(res.items ?? []));
+      totalPages = res.totalPages ?? 1;
+      cursor++;
+    }
+
+    const byAuthor = groupWorksByAuthor(rows);
+    const ids = [...byAuthor.keys()].filter((id) => !keywordIds || keywordIds.includes(id));
+    if (!ids.length) return empty;
+
+    const users = await listRows(
+      "users",
+      ids.map((id) => `id=${q(id)}`).join(" || "),
+      "",
+      "id,name,handle,official,avatar,bio,collectionId,collectionName"
+    );
+    const authorById = new Map(users.map((user) => [String(user.id), user]));
+    const all: DesignerEntry[] = [];
+    for (const userId of ids) {
+      const entry = byAuthor.get(userId)!;
+      const user = authorById.get(userId);
+      const works = entry.rows
+        .map((row) => mapPartRow(row, new Map(), authorById))
+        .filter((part): part is ModPart => Boolean(part?.id));
+      all.push({
+        id: userId,
+        handle: String(user?.handle ?? ""),
+        name: String(user?.name ?? "") || String(user?.handle ?? "") || "设计师",
+        bio: String(user?.bio ?? ""),
+        avatar: user ? deriveAvatarCover(user) : undefined,
+        official: Boolean(user?.official),
+        worksCount: entry.count,
+        lastWorkAt: entry.lastAt,
+        works: pickRepresentative(works),
+      });
+    }
+    const filtered = all.filter((d) => d.worksCount > 0 && matchDesignerKeyword(d, kw));
+    const sorted = sortDesigners(filtered, sort);
+    return {
+      designers: sorted.slice((page - 1) * perPage, page * perPage),
+      totalItems: sorted.length,
+      totalPages: Math.max(1, Math.ceil(sorted.length / perPage)),
+      page,
+      perPage,
+    };
+  } catch {
+    return empty;
+  }
+}
+
 /** 机体库（小静态目录，admin 维护）：卡片适配回落拼名与续编机体多选消费 */
 export async function getKits(): Promise<Kit[]> {
   const remote = await remoteBoot();
