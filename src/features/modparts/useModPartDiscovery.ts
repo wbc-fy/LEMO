@@ -10,18 +10,19 @@
  *   回到列表首帧不重拉（快照就是离开时的服务端结果）
  */
 import { useEffect, useRef, useState } from "react";
-import { listModPartsPage } from "@/lib/api";
+import { listModPartDesigners, listModPartsPage, type ModPartDesigner } from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
 
 const STORE_KEY = "lemo.modparts.discovery.v1";
 const PER_PAGE = 24;
 
-export type DiscoveryKind = "all" | "model" | "photo";
+export type DiscoveryKind = "all" | "model" | "photo" | "designers";
 export const DISCOVERY_KINDS: { key: DiscoveryKind; label: string }[] = [
   { key: "all", label: "全部作品" },
   { key: "model", label: "3D 体验" },
   { key: "photo", label: "图文展示" },
+  { key: "designers", label: "设计师" },
 ];
 export const DISCOVERY_CATEGORIES = [
   { key: "", label: "全部" },
@@ -71,6 +72,7 @@ export function useModPartDiscovery() {
   const [keyword, setKeyword] = useState("");
   const [kwDeb, setKwDeb] = useState("");
   const [items, setItems] = useState<ModPart[]>([]);
+  const [designers, setDesigners] = useState<ModPartDesigner[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -80,6 +82,7 @@ export function useModPartDiscovery() {
 
   const seq = useRef(0);
   const loadingRef = useRef(false);
+  const designersKey = useRef("");
   const restoredKey = useRef<string | null>(null);
   const scrollRef = useRef(0);
   const navPending = useRef(false);
@@ -95,6 +98,32 @@ export function useModPartDiscovery() {
 
   useEffect(() => {
     if (!featureFlags.modPartsIndex) return;
+    /* 设计师 tab：与作品筛选正交，只在切入该 tab / 重试时拉一次索引 */
+    if (kind === "designers") {
+      const key = `designers|${attempt}`;
+      if (designersKey.current === key) return;
+      designersKey.current = key;
+      const my = ++seq.current;
+      loadingRef.current = true;
+      setLoading(true);
+      setError("");
+      listModPartDesigners()
+        .then((list) => {
+          if (my !== seq.current) return;
+          setDesigners(list);
+        })
+        .catch(() => {
+          if (my !== seq.current) return;
+          setError("设计师加载失败，请重试。");
+        })
+        .finally(() => {
+          if (my === seq.current) {
+            loadingRef.current = false;
+            setLoading(false);
+          }
+        });
+      return;
+    }
     /* 返回恢复的首帧不重拉（快照就是离开时的服务端结果），同时作废挂载首帧的默认查询 */
     if (restoredKey.current === queryKey) {
       restoredKey.current = null;
@@ -126,6 +155,7 @@ export function useModPartDiscovery() {
   }, [kind, category, kwDeb, queryKey]);
 
   function loadMore() {
+    if (kind === "designers") return;
     const my = ++seq.current;
     loadingRef.current = true;
     setLoading(true);
@@ -225,10 +255,11 @@ export function useModPartDiscovery() {
     keyword,
     setKeyword,
     items,
+    designers,
     total,
     loading,
     error,
-    hasMore: items.length < total,
+    hasMore: kind !== "designers" && items.length < total,
     loadMore,
     retry,
     clearFilters,

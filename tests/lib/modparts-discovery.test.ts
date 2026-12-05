@@ -3,6 +3,7 @@
  * 值域外的类型/品类整份丢弃，坏行逐条过滤，数值缺省不崩。
  */
 import { describe, expect, it } from "vitest";
+import { aggregateDesignerCounts } from "../../src/lib/api/modparts/catalog";
 import {
   DISCOVERY_CATEGORIES,
   parseDiscoverySnapshot,
@@ -50,5 +51,28 @@ describe("parseDiscoverySnapshot", () => {
   it("品类清空（空串）是合法快照，不会被当成非法值", () => {
     expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, category: "" }))?.category).toBe("");
     expect(DISCOVERY_CATEGORIES[0].key).toBe("");
+  });
+
+  it("设计师 tab 也是合法返回态（kind=designers）", () => {
+    expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, kind: "designers", items: [] }))?.kind).toBe("designers");
+  });
+});
+
+describe("aggregateDesignerCounts", () => {
+  it("按作者聚合公开作品数，缺 authorId 的行忽略", () => {
+    const counts = aggregateDesignerCounts([
+      { authorId: "u1" },
+      { authorId: "u1" },
+      { authorId: "u2" },
+      { authorId: "" },
+      {},
+    ]);
+    expect(counts.get("u1")).toBe(2);
+    expect(counts.get("u2")).toBe(1);
+    expect(counts.size).toBe(2);
+  });
+
+  it("空输入返回空表（设计师 tab 诚实空态）", () => {
+    expect(aggregateDesignerCounts([]).size).toBe(0);
   });
 });

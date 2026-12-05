@@ -9,10 +9,9 @@
   gap: var(--lemo-space-3);
 }
 
-/* 类型筛选：文字 tab + 选中红下划线（概念图不是深色胶囊） */
+/* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
 .lm-discovery__tabs {
   display: flex;
-  gap: var(--lemo-space-4);
   overflow-x: auto;
   border-bottom: 1px solid var(--lemo-border);
   scrollbar-width: none;
@@ -20,14 +19,19 @@
 .lm-discovery__tabs::-webkit-scrollbar { display: none; }
 .lm-discovery__tab {
   position: relative;
-  flex: none;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: var(--lemo-touch-min);
   padding: 0 2px;
   border: 0;
   background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--lemo-fs-body);
   font-weight: 600;
   color: var(--lemo-text-secondary);
+  white-space: nowrap;
   cursor: pointer;
 }
 .lm-discovery__tab--active {
@@ -93,4 +97,44 @@
   text-align: center;
   font-size: var(--lemo-fs-meta);
   color: var(--lemo-text-secondary);
+}
+
+/* 设计师 tab：头像 + 昵称/乐模号与作品数 + 进主页箭头 */
+.lm-discovery__designers {
+  display: flex;
+  flex-direction: column;
+}
+.lm-discovery__designer {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) 0;
+}
+.lm-discovery__designer + .lm-discovery__designer {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-discovery__designer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.lm-discovery__designer-name {
+  color: var(--lemo-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lm-discovery__designer-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  color: var(--lemo-text-muted);
+  font-size: 22px;
+  text-decoration: none;
 }

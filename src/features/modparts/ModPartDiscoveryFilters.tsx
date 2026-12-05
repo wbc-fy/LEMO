@@ -46,20 +46,22 @@ export default function ModPartDiscoveryFilters({
           </button>
         ))}
       </div>
-      {/* 品类：浅粉胶囊横滑，选中红字浅红底 */}
-      <div className="lm-discovery__cats" role="group" aria-label="改件品类">
-        {DISCOVERY_CATEGORIES.map((item) => (
-          <button
-            key={item.key || "@all"}
-            type="button"
-            aria-pressed={category === item.key}
-            className={category === item.key ? "lm-discovery__cat lm-discovery__cat--active" : "lm-discovery__cat"}
-            onClick={() => onCategory(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {/* 品类：浅粉胶囊横滑，选中红字浅红底；设计师 tab 不叠品类轴 */}
+      {kind !== "designers" ? (
+        <div className="lm-discovery__cats" role="group" aria-label="改件品类">
+          {DISCOVERY_CATEGORIES.map((item) => (
+            <button
+              key={item.key || "@all"}
+              type="button"
+              aria-pressed={category === item.key}
+              className={category === item.key ? "lm-discovery__cat lm-discovery__cat--active" : "lm-discovery__cat"}
+              onClick={() => onCategory(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }

@@ -13,10 +13,13 @@
  * - 3D 体验用 `canPreviewModPart` 同一判据（列表说有、点进去没有 = 不合格）；
  *   图文展示 = 没有模型文件（加工中的件不进图文，避免误标可下载）
  * - 列表不请求 GLB：卡片只吃效果图（模型文件只在详情页/体验浮层按需加载）
- * - 指南 03 的「设计师」入口属于指南 04 的独立索引页；本页先不做假入口
+ * - 4 个文字 tab 等分宽度：全部作品 / 3D 体验 / 图文展示 / 设计师
+ * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
+ *   完整的设计师索引页仍属指南 04
  */
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonGrid } from "@/components/ui/States";
+import { EmptyState, SkeletonGrid, SkeletonRows } from "@/components/ui/States";
+import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
 import ModPartDiscoveryFilters from "@/features/modparts/ModPartDiscoveryFilters";
 import ModPartDiscoveryList from "@/features/modparts/ModPartDiscoveryList";
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
@@ -31,6 +34,7 @@ export default function ModPartDiscovery() {
     keyword,
     setKeyword,
     items,
+    designers,
     total,
     loading,
     error,
@@ -45,9 +49,10 @@ export default function ModPartDiscovery() {
     return <EmptyState text="改件索引暂未开放。" />;
   }
 
+  const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || category !== "" || keyword.trim() !== "";
   const emptyText = hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const firstLoad = loading && !items.length && !error;
+  const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
     <div className="lm-discovery">
@@ -69,31 +74,40 @@ export default function ModPartDiscovery() {
         </div>
       ) : null}
 
-      {firstLoad ? <SkeletonGrid count={4} ratio="4-5" /> : null}
-
-      {!loading && !items.length && !error ? (
-        <EmptyState
-          text={emptyText}
-          action={
-            hasFilters ? (
-              <Button variant="soft" onClick={clearFilters}>
-                清除筛选
-              </Button>
-            ) : undefined
-          }
-        />
+      {firstLoad ? (
+        isDesigners ? <SkeletonRows count={4} /> : <SkeletonGrid count={4} ratio="4-5" />
       ) : null}
 
-      {items.length ? (
-        <ModPartDiscoveryList
-          items={items}
-          total={total}
-          loading={loading}
-          hasMore={hasMore}
-          onLoadMore={loadMore}
-          onNavigate={freezeScroll}
-        />
-      ) : null}
+      {/* 设计师 tab：索引行 + 前端按昵称/乐模号过滤；其余 tab 走作品网格 */}
+      {isDesigners ? (
+        !loading && !error ? <ModPartDesignerList designers={designers} keyword={keyword} /> : null
+      ) : (
+        <>
+          {!loading && !items.length && !error ? (
+            <EmptyState
+              text={emptyText}
+              action={
+                hasFilters ? (
+                  <Button variant="soft" onClick={clearFilters}>
+                    清除筛选
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
+
+          {items.length ? (
+            <ModPartDiscoveryList
+              items={items}
+              total={total}
+              loading={loading}
+              hasMore={hasMore}
+              onLoadMore={loadMore}
+              onNavigate={freezeScroll}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
