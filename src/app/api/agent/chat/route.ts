@@ -148,6 +148,32 @@ export async function POST(req: Request) {
     if (quota.kind === "quota") {
       return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
     }
+    /* P1（复审）：重复 requestId 不扣额度，也**绝不能再跑一遍模型**。
+       最小契约 = 明确告诉客户端这是重复请求（不做 SSE 回放）：
+       不建会话/消息、不调 runAgent、不涨亲密度。 */
+    if (quota.duplicate) {
+      return NextResponse.json(
+        { ok: false, code: "duplicate_request", error: "这条问题已经提交过了，请勿重复提交" },
+        { status: 409 }
+      );
+    }
+
+    /* 额度已扣、但还没进流就失败的路径（建会话/读历史/落 user 消息）必须显式结算，
+       否则请求行会永远停在 reserved。这类失败发生在模型调用之前 → 真实零 token。 */
+    const settleEarly = async (reason: string) => {
+      try {
+        await reportUsage(token, requestId, {
+          input: 0,
+          output: 0,
+          status: "error",
+          firstTokenMs: 0,
+          usageKnown: true,
+          reason,
+        });
+      } catch {
+        /* 结算失败也不影响错误响应；请求行留给对账 */
+      }
+    };
 
     if (!cid) {
       try {
@@ -158,6 +184,7 @@ export async function POST(req: Request) {
         });
         cid = row.id;
       } catch {
+        await settleEarly("conversation_create_failed");
         return NextResponse.json({ ok: false, error: "会话创建失败，请稍后重试" }, { status: 503 });
       }
     }
@@ -193,6 +220,7 @@ export async function POST(req: Request) {
           return { role, content: role === "assistant" ? stripEmoji(content) : content };
         });
     } catch {
+      await settleEarly("history_read_failed");
       return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
     }
 
@@ -202,6 +230,7 @@ export async function POST(req: Request) {
           conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
         });
       } catch {
+        await settleEarly("user_message_persist_failed");
         return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
       }
     }
@@ -238,6 +267,9 @@ export async function POST(req: Request) {
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
+        /* 是否真的收到过 provider 的 usage 事件：区分"未知用量"与"真实零消耗"。
+           异常/中断退出时若没收到过 usage，就不能把它当成 0 消耗记账口径。 */
+        let usageKnown = false;
         let status = "done";
         let errorMessage: string | undefined;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
@@ -263,6 +295,7 @@ export async function POST(req: Request) {
             } else if (ev.type === "usage") {
               input = ev.input;
               output = ev.output;
+              usageKnown = true;
             } else if (ev.type === "done") {
               break;
             }
@@ -290,12 +323,16 @@ export async function POST(req: Request) {
           }
           /* 记账放在 done 分支之外：失败与中断同样消耗了 token、也要进错误率与首字统计。
              await 保证"结算先于流关闭"；结算自身幂等（同 requestId 只记一次），
-             失败只记日志，不影响已发给用户的回答。 */
+             失败只记日志，不影响已发给用户的回答。
+             usageKnown=false 时（没收到 provider 的 usage 事件）由 PB 侧标记为未知用量，
+             不与"真实 0 消耗"混为一谈。 */
           try {
-            const settled = await reportUsage(token, requestId, { input, output, status, firstTokenMs });
-            if (!settled) console.log("[agent] usage 结算未成功（请求行保持 reserved）: " + requestId);
+            const settled = await reportUsage(token, requestId, {
+              input, output, status, firstTokenMs, usageKnown,
+            });
+            if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
           } catch (err) {
-            console.log("[agent] usage 结算异常: " + String(err));
+            console.log("[agent] usage 结算异常（留待对账）: " + String(err));
           }
           if (status === "done") {
             /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */

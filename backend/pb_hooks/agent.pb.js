@@ -159,6 +159,17 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
       const isError = status === "error" ? 1 : 0;
       const isAborted = status === "aborted" ? 1 : 0;
       const firstTokenMs = Math.max(0, parseInt(body.firstTokenMs, 10) || 0);
+      /* 未知用量 ≠ 真实 0 消耗：provider 没给 usage 事件时在 settleStatus 里留标记 */
+      const usageKnown = body.usageKnown !== false;
+      const reason = String(body.reason || "").trim().slice(0, 40);
+      const settleStatus = status +
+        (usageKnown ? "" : "|usage=unknown") +
+        (reason ? "|" + reason : "");
+      /* 测试专用故障注入（生产不设该 env 即为死代码）：
+         LEMO_FAULT_AGENT_SETTLE=global 时，第一次结算在个人行写完后抛错，
+         用于验证"中途失败 → 请求行/个人/全局全部回滚；故障解除后重试成功"。
+         用 app.store 记录已触发，保证只失败一次，无需重启进程。 */
+      const faultMode = $os.getenv("LEMO_FAULT_AGENT_SETTLE") || "";
       let duplicate = false;
       e.app.runInTransaction((tx) => {
         let reqRow = null;
@@ -180,7 +191,7 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ).bind({
           in: Math.max(0, parseInt(body.input, 10) || 0),
           out: Math.max(0, parseInt(body.output, 10) || 0),
-          st: status,
+          st: settleStatus,
           now: now,
           id: String(reqRow.id),
         }).execute();
@@ -192,6 +203,15 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const reqDay = reqRow.getString("date") || day;
         for (let i = 0; i < 2; i++) {
           const owner = i === 0 ? uid : GLOBAL_OWNER;
+          /* 故障注入（仅测试环境）：模拟"个人行已写、全局行更新时失败" */
+          if (faultMode === "global" && i === 1) {
+            let fired = false;
+            try { fired = !!e.app.store().get("lemoFaultAgentSettle"); } catch (err) { fired = false; }
+            if (!fired) {
+              try { e.app.store().set("lemoFaultAgentSettle", true); } catch (err) { /* 无 store 也不影响 */ }
+              throw new Error("fault injected: agent settle global ledger");
+            }
+          }
           /* UPSERT 而不是 UPDATE：个人行一定由 consume 建过；全局行/跨日场景下兜底创建，
              整个动作在同一个事务里，个人与全局账本要么一起生效要么一起回滚。 */
           tx.db().newQuery(

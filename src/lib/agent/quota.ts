@@ -47,6 +47,10 @@ export type UsageReport = {
   status: string;
   /** 首字用时（毫秒）：从请求进来到第一个 text_delta / tool_start */
   firstTokenMs?: number;
+  /** 是否真的收到过 provider 的 usage 事件；false = 未知用量（不是 0 消耗） */
+  usageKnown?: boolean;
+  /** 提前退出原因（建会话/读历史/落消息失败），写进请求行的 settleStatus */
+  reason?: string;
 };
 
 /**
@@ -54,7 +58,8 @@ export type UsageReport = {
  * （PB 侧先 reserved→settled 条件更新，赢家才写个人 + 全局日账本）。
  *
  * 返回是否结算成功：调用方 await 后即使失败也不影响已发给用户的回答；
- * 失败时请求行保持 reserved，可由后续对账任务发现（本批不做自动重试）。
+ * 失败时请求行可能仍为 reserved（也可能事务已提交但响应超时），由后续对账任务发现
+ * （本批不做自动重试）。
  */
 export async function reportUsage(token: string, requestId: string, usage: UsageReport): Promise<boolean> {
   try {

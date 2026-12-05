@@ -993,3 +993,52 @@ test("AI 额度路由在真实 PB 上受内部凭证保护（V3.1.1）", { timeo
     await superuser.remove("agent_usage_daily", row.id);
   }
 });
+
+test("AI 额度：结算事务中途失败整体回滚，故障解除后重试成功", { timeout: 120_000 }, async (t) => {
+  const { api: guest, superuser } = await startPocketBase(t, { LEMO_FAULT_AGENT_SETTLE: "global" });
+  const password = randomBytes(18).toString("hex");
+  const handle = "integration_fault";
+  await superuser.create("users", { handle, name: handle, password, passwordConfirm: password });
+  const user = await guest.signIn("users", handle, password);
+  const ownerId = user.user.id;
+  const rid = "integ-fault-" + randomBytes(4).toString("hex");
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const consumed = await user.request("POST", "/api/lemo/agent/usage", { action: "consume", requestId: rid });
+  assert.equal(consumed.status, 200, JSON.stringify(consumed.body));
+
+  /* 注入点：个人日账本已写、全局日账本更新时抛错 */
+  const failed = await user.request("POST", "/api/lemo/agent/usage", {
+    action: "tokens", requestId: rid, input: 10, output: 5, status: "done",
+  });
+  assert.equal(failed.status, 500, JSON.stringify(failed.body));
+
+  const requestRow = (await superuser.list("agent_usage_requests", `requestId = "${rid}"`))[0];
+  assert.equal(requestRow.state, "reserved", "事务失败后请求行必须回到 reserved");
+  assert.equal(requestRow.settleStatus, "", "settleStatus 不应留下半套值");
+
+  const afterFail = await superuser.list("agent_usage_daily", `date = "${today}"`);
+  assert.equal(afterFail.find((row) => row.ownerId === ownerId).tokenUsage, 0, "个人账本必须回滚");
+  assert.equal(afterFail.find((row) => row.ownerId === "_global").tokenUsage, 0, "全局账本必须回滚");
+  assert.equal(afterFail.find((row) => row.ownerId === ownerId).requestCount, 1, "consume 的计数不能被结算回滚");
+
+  /* 故障只触发一次：重试应成功且只记一次 */
+  const retried = await user.request("POST", "/api/lemo/agent/usage", {
+    action: "tokens", requestId: rid, input: 10, output: 5, status: "done",
+  });
+  assert.equal(retried.status, 200, JSON.stringify(retried.body));
+
+  const after = await superuser.list("agent_usage_daily", `date = "${today}"`);
+  assert.equal(after.find((row) => row.ownerId === ownerId).tokenUsage, 15);
+  assert.equal(after.find((row) => row.ownerId === "_global").tokenUsage, 15);
+  const settledRow = (await superuser.list("agent_usage_requests", `requestId = "${rid}"`))[0];
+  assert.equal(settledRow.state, "settled");
+  assert.equal(settledRow.settleStatus, "done");
+
+  for (const row of await superuser.list("agent_usage_daily", "")) {
+    await superuser.remove("agent_usage_daily", row.id);
+  }
+  for (const row of await superuser.list("agent_usage_requests", "")) {
+    await superuser.remove("agent_usage_requests", row.id);
+  }
+});

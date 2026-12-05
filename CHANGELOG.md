@@ -10,8 +10,13 @@
 - **consume 只扣一次**：事务内 `INSERT ... ON CONFLICT DO NOTHING`，`rowsAffected=0` 即重复请求，原样返回首次 `remaining`（不再自增个人/全局）。
 - **tokens 只结算一次**：先条件更新 `state: reserved→settled`，并发/重复结算只有一个赢家；赢家在同一事务里把 token/错误/中断/首字用时 UPSERT 进个人 + 全局日账本。
 - **事务一致性**：结算的请求行状态与两行日账本在同一 `runInTransaction` 内；日账本用 UPSERT 兜底缺失行，日期取**请求行自己的 `date`**（跨零点不再写错行）。
-- **结算策略**：额度在请求开始扣（每问一次算一次）；结算按实际用量，失败/中断/超时同样落状态与已产生 token；`chat` 路由改为 `await reportUsage(...)` 并记录未成功（请求行保持 `reserved`，便于后续对账）；未知 requestId 结算直接 400。
-- **测试**：`tests/hooks/agent-usage.test.ts` 17 例（幂等 consume、重复结算、跨零点日期、未知请求、失败/中断计数、凭证边界）；`community.integration.mjs` 真 PB 用例：**8 路并发同 requestId 只扣一次**、2 路并发结算只记一次、重复 consume 返回 duplicate、删掉请求行后结算 400 且不动日账本。
+- **结算策略**：额度在请求开始扣（每问一次算一次）；结算按实际用量，失败/中断/超时同样落状态与已产生 token；`chat` 路由改为 `await reportUsage(...)` 并记录未成功（请求行可能仍为 `reserved`，留待对账）；未知 requestId 结算直接 400。
+- **P1 复审：重复请求不再跑模型**：`consume` 的 `duplicate` 在 chat 路由被消费——同 requestId 直接 409 `duplicate_request`，不建会话/消息、不调 provider、不涨亲密度；新增 chat 路由级测试（6 例）验证"不跑模型 / 不写消息 / 不加亲密度"。
+- **P2 复审：提前退出必须结算**：建会话失败、历史读取失败、user 消息落库失败等"额度已扣、还没进流"的路径统一走 `settleEarly`，把 `error|reason` 写进请求行，不再永久停在 `reserved`。
+- **P2 复审：未知用量 ≠ 零消耗**：chat 路由记录是否收到过 provider 的 `usage` 事件，`usageKnown=false` 时结算标记 `|usage=unknown`；异常/中断退出不会伪装成"真实 0 token"。
+- **P2 复审：事务中途故障注入**：`agent.pb.js` 增加仅测试环境生效的 `LEMO_FAULT_AGENT_SETTLE=global` 注入点（`$app.store` 一次性触发），真 PB 用例验证"个人行已写、全局行失败 → 请求行/个人/全局全部回滚；故障解除后重试成功且只记一次"。
+- **P3**：结算超时日志改为"可能已提交也可能未提交，留待对账"；`reserved` 超时对账与待结算数据持久化登记为后续技术债（本批不做）。
+- **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`community.integration.mjs` 真 PB **30/30**：8 路并发同 requestId 只扣一次、2 路并发结算只记一次、重复 consume 返回 duplicate、删行后结算 400、**中途失败整体回滚 + 重试成功**。
 
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 
