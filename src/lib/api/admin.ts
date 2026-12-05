@@ -13,6 +13,12 @@ export {
   getPostTrend,
 } from "./admin/overview";
 export {
+  getAdminHomeMetrics,
+} from "./admin/home";
+export type {
+  AdminHomeMetrics,
+} from "./admin/home";
+export {
   listAllReports,
   setReportStatus,
   listReportAudit,

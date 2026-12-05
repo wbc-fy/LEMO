@@ -1,0 +1,133 @@
+"use client";
+
+/**
+ * 运营后台台账（指南 35 首屏）：三指标 + 待办事项 + 全部功能 + 免责句。
+ *
+ * 取数：getAdminHomeMetrics（3 路 count-only 并行）——只在挂载时取一次，无轮询；
+ * 从面板「返回台账」会重挂本组件 → 自然刷新（概念图没有独立刷新按钮）。
+ * 指标拿不到时数字显示「—」（未知不冒充 0）；整块取数失败时给可重试的说明，
+ * 但**待办入口照常可点**——管理动作本身以服务端判定为准（指南原文）。
+ */
+import { useCallback, useEffect, useState } from "react";
+import {
+  IconFlag,
+  IconGallery,
+  IconMegaphone,
+  IconShield,
+  IconUser,
+  IconWarn,
+} from "@/components/ui/Icons";
+import { getAdminHomeMetrics } from "@/lib/api";
+import {
+  ADMIN_HOME_NOTE,
+  MORE_ENTRIES,
+  METRIC_CARDS,
+  TODO_ENTRIES,
+  formatMetric,
+  todoSubtitle,
+  type AdminMetrics,
+  type TodoEntry,
+} from "./adminHomeModel";
+import { errText } from "./shared";
+
+const ICONS: Record<TodoEntry["icon"], typeof IconFlag> = {
+  report: IconFlag,
+  patrol: IconGallery,
+  user: IconUser,
+  announcement: IconMegaphone,
+  word: IconShield,
+};
+
+export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void }) {
+  const [metrics, setMetrics] = useState<AdminMetrics>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const real = await getAdminHomeMetrics();
+      setMetrics({ pending: real.pending, verify: real.verify, doneToday: real.doneToday });
+    } catch (err) {
+      setError(errText(err));
+      setMetrics({});
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="lm-adminhome">
+      {/* 三指标：原先的统计卡压成一行，移动端首屏可见 */}
+      <div className="lm-adminhome__metrics" role="group" aria-label="运营指标">
+        {METRIC_CARDS.map((card) => {
+          const value = metrics[card.key];
+          return (
+            <div key={card.key} className="lm-adminhome__metric">
+              <b className="lm-adminhome__num" aria-label={`${card.label} ${formatMetric(value)}`}>
+                {loading && value === undefined ? "…" : formatMetric(value)}
+              </b>
+              <span className="lm-adminhome__metric-label">{card.label}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <h2 className="lm-adminhome__title">待办事项</h2>
+
+      {/* 取数失败：说明现状 + 可重试；入口仍可点（动作以服务端为准） */}
+      {error ? (
+        <p className="lm-adminhome__error" role="alert">
+          <IconWarn size={15} strokeWidth={1.8} aria-hidden /> 指标暂不可用（{error}）。下面的入口仍可使用，处置动作以服务端判定为准。
+        </p>
+      ) : null}
+
+      <ul className="lm-adminhome__list">
+        {TODO_ENTRIES.map((entry) => {
+          const Icon = ICONS[entry.icon];
+          const badge = entry.badgeFrom ? metrics[entry.badgeFrom] : undefined;
+          return (
+            <li key={entry.tab}>
+              <button type="button" className="lm-adminhome__row" onClick={() => onOpen(entry.tab)}>
+                <span className="lm-adminhome__icon" aria-hidden>
+                  <Icon size={20} strokeWidth={1.7} />
+                </span>
+                <span className="lm-adminhome__text">
+                  <span className="lm-adminhome__label">{entry.label}</span>
+                  <span className="lm-adminhome__desc">{todoSubtitle(entry, metrics)}</span>
+                </span>
+                {typeof badge === "number" && badge > 0 ? (
+                  <span className="lm-adminhome__badge" aria-label={`${badge} 条待处理`}>
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* 能力不减：其余既有面板收进「全部功能」 */}
+      <h2 className="lm-adminhome__title">全部功能</h2>
+      <ul className="lm-adminhome__list lm-adminhome__list--compact">
+        {MORE_ENTRIES.map((entry) => (
+          <li key={entry.tab}>
+            <button type="button" className="lm-adminhome__row lm-adminhome__row--compact" onClick={() => onOpen(entry.tab)}>
+              <span className="lm-adminhome__text">
+                <span className="lm-adminhome__label">{entry.label}</span>
+                <span className="lm-adminhome__desc">{entry.desc}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <p className="lm-adminhome__note">{ADMIN_HOME_NOTE}</p>
+    </div>
+  );
+}
