@@ -90,8 +90,12 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
   `R2_BUCKET / R2_BACKUP_AK / R2_BACKUP_SK / R2_BACKUP_ENDPOINT` 四行 →
   `docker compose up -d backup`。**`R2_BUCKET` 留空即整段跳过**，不填不影响现有 OSS 链路。
   R2 出口流量免费、10GB 内不收费，就是"另一栋楼里的副本"。
-- **验证备份在跑**：`docker compose logs backup` 看最近一次 `Done` 日志（开了 R2 会多一段
-  `Syncing cold backups to R2...`）；阿里云 OSS 控制台 → `lemo-backup-hb2` → `db/` 前缀下应有当日 zip。
+- **验证备份在跑**：`docker compose logs backup` 看最近一次 `BACKUP_OK` 日志（开了 R2 会多一段
+  `Syncing cold backups to R2...`）。**V3.1.1 起同步失败不再打印 `Done`**：任一条 `rclone copy`
+  非零退出即打印 `BACKUP_FAILED` 并 `exit 1`，由 `restart: unless-stopped` 重试（日志里能直接看到
+  失败原因）。最近一次成功时间落在卷 `backup_state` 的 `/state/last-success`：
+  `docker compose exec backup cat /state/last-success`。阿里云 OSS 控制台 → `lemo-backup-hb2` →
+  `db/` 前缀下应有当日 zip。
 - **恢复演练（月度必做）**：
   1. 本地 `docker run -d --name pb-restore -v ./test_pb_data:/pb/pb_data pocketbase/pocketbase serve`
   2. `rclone copy oss:lemo-backup-hb2/db/<最新>.zip ./test_pb_data/backups/`（R2 已开通时把

@@ -51,6 +51,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
   }
   if (!res.ok) {
+    // 429/5xx = 后端故障，不能折成 404 让用户读作"作品被删"（文件头四档契约）
+    if (res.status === 429 || res.status >= 500) {
+      return NextResponse.json({ ok: false, error: "后端暂不可达，稍后再试" }, { status: 503 });
+    }
     return NextResponse.json({ ok: false, error: "改件不存在或不可见" }, { status: 404 });
   }
 

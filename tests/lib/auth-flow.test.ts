@@ -29,6 +29,37 @@ describe("safeReturnPath（防开放重定向）", () => {
     }
     expect(safeReturnPath("", "/")).toBe("/");
   });
+
+  /* V3.1.1：反斜杠/制表符能绕过字符串前缀检查——WHATWG 把 "\" 当 "/"，
+     `/\evil.com` 解析出 origin=evil.com；Next App Router 跨源即 location.assign。 */
+  it("反斜杠 / 制表符等规范化绕过一律回落", () => {
+    for (const bad of [
+      "?returnTo=%2F%5Cevil.com", // "/\evil.com"
+      "?returnTo=%2F%5C%5Cevil.com", // "/\\evil.com"
+      "?returnTo=%2F%09%2Fevil.com", // "/\t/evil.com"
+      "?returnTo=%2F%0A%2Fevil.com", // "/\n/evil.com"
+    ]) {
+      expect(safeReturnPath(bad)).toBe("/me");
+    }
+    expect(safeReturnPath("?returnTo=%2F%5Cevil.com", "/")).toBe("/");
+  });
+
+  it("点段折叠后 pathname 变成 //host 也回落（二次解析=协议相对地址）", () => {
+    for (const bad of [
+      "?returnTo=%2Fa%2F..%2F%2Fexample.com", // /a/..//example.com
+      "?returnTo=%2F.%2F%2Fexample.com", // /.//example.com
+      "?returnTo=%2F%2E%2F%2Fexample.com", // /.//example.com（点用 %2E 编码）
+      "?returnTo=%2Fa%2F..%2F%2Fexample.com%2Fx", // /a/..//example.com/x
+    ]) {
+      expect(safeReturnPath(bad)).toBe("/me");
+    }
+  });
+
+  it("站内深链与查询串原样保留（不过度收紧）", () => {
+    expect(safeReturnPath("?returnTo=%2Fpublish%3Ft%3D12%3A00")).toBe("/publish?t=12:00");
+    expect(safeReturnPath("?returnTo=%2Fme%2Fblocks")).toBe("/me/blocks");
+    expect(safeReturnPath("?returnTo=%2F")).toBe("/");
+  });
 });
 
 describe("authErrorMessage", () => {

@@ -519,6 +519,12 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **根因**：按下态 `:is(...):is(...):not(:disabled,[aria-disabled]):is(:active,[data-lm-pressed])` = (0,4,1)——**:not() 取其参数最高特异性计入**，心算漏了它；tap 单属性标 (0,3,1) 输。
 - **对策**：叠加态（flash 与 pressed 双标齐挂）用双属性选择器凑同特异性、靠源序在后取胜；改 CSS 叠加规则后探针读 computed 中间值验证，别只看标记在不在。
 
+### 回跳路径只做字符串前缀检查 = 假防护（2026-12-05 第二轮审查实证）
+
+- **症状**：`safeReturnPath` 挡了 `//`、`:`、非 `/` 开头，看起来齐全；实际 `/\evil.com` 与 `/\t/evil.com` 都能过。
+- **根因**：WHATWG URL 里反斜杠等价于斜杠、制表符/换行直接丢弃，`new URL("/\\evil.com", 站点)` 的 **origin 已经是 evil.com**；而 Next 15 App Router 对跨源 href 走 `handleExternalUrl` → `location.assign`，于是登录成功后硬跳外站（真开放重定向，不是理论风险）。
+- **对策**：判据从"字符串长什么样"换成"解析后同源不"——`new URL(path, "http://lemo.invalid")` 后比 `url.origin`，再显式拒 `\`；用例补 `%2F%5C`、`%2F%09`、`%2F%0A` 三种编码形。凡"回跳/next/redirect 参数"一律按这条办，别用 `startsWith` 当安全边界。
+
 <a id="data-changes"></a>
 
 ## 三、TypeScript / zod / 表单契约

@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ①）
+
+- **修掉一个真开放重定向（两处）**：`safeReturnPath` 原来只挡 `//` 与 `:`，`/\evil.com`、`/\t/evil.com` 都能通过——WHATWG 把反斜杠当斜杠、丢弃制表符，`new URL()` 出来的 origin 已是外站，而 Next 15 App Router 对跨源 href 走 `handleExternalUrl → location.assign`，等于登录成功后硬跳走。现在改为**解析后同源校验** + 显式拒反斜杠；二次审查又补一刀：点段折叠后 pathname 仍可能是 `//host`（`/a/..//example.com`、`/.//example.com`、`/%2e//example.com`），返回值必须再拒一次双斜杠，否则二次解析成协议相对地址。用例补 `%2F%5C`、`%2F%09`、`%2F%0A` 与三组点段折叠（tests/lib/auth-flow.test.ts）。
+- **异地备份不再假报成功**：`backup` 容器原来不判 `rclone copy` 退出码，失败也打印 `Done`，而运维文档教人"看 Done 日志"当证据。现在任一步失败即 `BACKUP_FAILED` + `exit 1`（由 `restart: unless-stopped` 重试）；成功时间先写临时文件再 `mv`，**落盘成功后才打印 `BACKUP_OK`**。首次启动仍等 1800s 让 PB 跑稳，但 `.started` 落卷——崩溃重启不再重复干等。最近成功时间在卷 `backup_state` 的 `/state/last-success`；镜像从 `rclone/rclone:latest` 固定到 `1.76.0`。
+- **设计师列表不再永久卡「加载中」**：换关键词/排序时补 `setLoadingMore(false)`——旧请求的 `finally` 因 seq 变化被跳过，原来没人复位该状态，按钮被隐藏后列表再也翻不动。
+- **播放接口错误分档**：`play-url` 把 PB 的 429/5xx 折成 404「改件不存在或不可见」，用户读作"作品被删"；改为 503「后端暂不可达」，与文件头自述的四档契约一致。
+- 文档：OPERATIONS §四「验证备份在跑」、DEPLOY 异地备份段同步新口径；LESSONS §二 追加「回跳路径只做字符串前缀检查 = 假防护」。
+
 ## 未发布 · V3.1 指南 35 运营后台
 
 - `/admin` 首屏按概念图改为**待办优先的台账**：三指标（待处理 / 待核实 / 今日完成）+ 五个待办事项（举报审核带待处理角标、内容巡查、用户管理、公告管理、敏感词管理）+ 免责句「管理操作以服务器权限与最新记录为准。」。
