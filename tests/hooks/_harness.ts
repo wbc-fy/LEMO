@@ -296,6 +296,8 @@ export interface RouteEventOptions {
   auth?: MockRecord | null;
   body?: Record<string, unknown>;
   query?: Record<string, string>;
+  /** 请求头（x-lemo-internal-key 等信任边界断言用）；键名大小写不敏感由钩子自己兜 */
+  headers?: Record<string, string>;
   realIP?: string;
 }
 
@@ -304,7 +306,7 @@ export function makeRouteEvent(opts: RouteEventOptions): Record<string, unknown>
   return {
     auth: opts.auth ?? undefined,
     app: opts.app,
-    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: {} }),
+    requestInfo: () => ({ body: opts.body ?? {}, query: opts.query ?? {}, headers: opts.headers ?? {} }),
     realIP: () => opts.realIP ?? "203.0.113.9",
     json: (status: number, data: unknown) => ({ status, data }),
   };
@@ -324,7 +326,8 @@ export interface LoadedHook {
   setApp(app: AppMock): void;
 }
 
-export function loadHook(file: string): LoadedHook {
+/** 加载钩子文件。env 注入 $os.getenv（信任边界类断言用；默认全空 = 未配置）。 */
+export function loadHook(file: string, opts: { env?: Record<string, string> } = {}): LoadedHook {
   const source = readFileSync(join(process.cwd(), "backend", "pb_hooks", file), "utf8");
   const hooks: LoadedHook["hooks"] = [];
   const routes: LoadedHook["routes"] = [];
@@ -362,7 +365,7 @@ export function loadHook(file: string): LoadedHook {
         return s.slice(0, len);
       },
     },
-    $os: { getenv: () => "" },
+    $os: { getenv: (k: string) => opts.env?.[k] ?? "" },
     onRecordCreateRequest: reg("onRecordCreateRequest"),
     onRecordUpdateRequest: reg("onRecordUpdateRequest"),
     onRecordDeleteRequest: reg("onRecordDeleteRequest"),

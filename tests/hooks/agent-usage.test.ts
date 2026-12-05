@@ -12,12 +12,17 @@ import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harnes
  *   ③ token 记账同时写个人行与哨兵行。
  * 真 DB 上的事务回滚语义仍走 PB 集成测试，harness 只覆盖可离线断言的部分。
  */
-const loaded = loadHook("agent.pb.js");
-const handler = loaded.routes.find(
-  (r) => r.method === "POST" && r.path === "/api/lemo/agent/usage",
-)?.fn;
+const loadAgent = (env: Record<string, string> = {}) => {
+  const h = loadHook("agent.pb.js", { env });
+  const fn = h.routes.find(
+    (r) => r.method === "POST" && r.path === "/api/lemo/agent/usage",
+  )?.fn;
+  if (!fn) throw new Error("agent.pb.js 未注册 /api/lemo/agent/usage");
+  return fn;
+};
 
-if (!handler) throw new Error("agent.pb.js 未注册 /api/lemo/agent/usage");
+/** 默认（未配置内部 secret）= 旧行为，供既有用例使用 */
+const handler = loadAgent();
 
 type Usage = { ok: boolean; remaining?: number; error?: string };
 
@@ -131,6 +136,59 @@ describe("小乐额度账本", () => {
       makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "reset" } }),
     )) as { status: number; data: Usage };
     expect(res.status).toBe(400);
+    expect(app.queries).toHaveLength(0);
+  });
+});
+
+/**
+ * V3.1.1 信任边界：浏览器持用户 token 直连 PB 也会带 e.auth，光看身份区分不出
+ * "真模型请求"与"手工刷额度"。配了 LEMO_INTERNAL_SECRET 后必须带内部头。
+ */
+describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
+  const ENV = { LEMO_INTERNAL_SECRET: "s3cret-key-0123456789" };
+  const run = (
+    h: ReturnType<typeof loadAgent>,
+    headers: Record<string, string> | undefined,
+    app = appWithCounts({ user: 1, global: 1 }),
+    auth = authOf({}, { id: "user_a1" }),
+  ) =>
+    h(makeRouteEvent({ app, auth, body: { action: "consume" }, headers })) as {
+      status: number;
+      data: Usage;
+    };
+
+  it("未配置 secret → 维持旧行为（已登录即放行）", () => {
+    const res = run(loadAgent(), undefined);
+    expect(res.status).toBe(200);
+  });
+
+  it("已配置：缺头 / 错头 → 401，且不写任何行", () => {
+    const h = loadAgent(ENV);
+    const noHeader = run(h, undefined, makeApp());
+    expect(noHeader.status).toBe(401);
+    expect(noHeader.data.error).toBe("额度服务仅限内部调用");
+
+    const wrong = makeApp();
+    expect(run(h, { "x-lemo-internal-key": "guess" }, wrong).status).toBe(401);
+    expect(wrong.queries).toHaveLength(0);
+  });
+
+  it("已配置：头正确 → 200 正常记账（大小写不敏感）", () => {
+    const ok = run(loadAgent(ENV), { "x-lemo-internal-key": ENV.LEMO_INTERNAL_SECRET });
+    expect(ok.status).toBe(200);
+    expect(ok.data.remaining).toBe(19);
+
+    const upper = run(loadAgent(ENV), { "X-Lemo-Internal-Key": ENV.LEMO_INTERNAL_SECRET });
+    expect(upper.status).toBe(200);
+  });
+
+  it("tokens 记账同样受内部凭证保护", () => {
+    const h = loadAgent(ENV);
+    const app = makeApp();
+    const res = h(makeRouteEvent({
+      app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", input: 1, output: 1 },
+    })) as { status: number };
+    expect(res.status).toBe(401);
     expect(app.queries).toHaveLength(0);
   });
 });

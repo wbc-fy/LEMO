@@ -19,12 +19,31 @@
  *
  * 终端路由（return e.json）无需 e.next()——四铁律④只约束 record 钩子链。
  * 身份 = e.auth（Next 持用户 Bearer 调本路由）；无登录 401。超管不豁免额度闸。
+ *
+ * V3.1.1 信任边界：浏览器持用户 token 直连 PB 也会带 e.auth，光看身份分不清
+ *   "真模型请求"与"手工刷额度"。配了 LEMO_INTERNAL_SECRET 时额外要求
+ *   X-Lemo-Internal-Key 与之一致（只有 web 服务端 env 里有）；未配置维持旧行为。
  * 改本文件必须重启 serve 才生效（铁律①）。
  */
 routerAdd("POST", "/api/lemo/agent/usage", (e) => {
   try {
     if (!e.auth || !e.auth.id) return e.json(401, { ok: false, error: "请先登录" });
     const info = e.requestInfo();
+    /* 内部凭证：sha256 后等长比较（不泄露长度/前缀）；env 读不到时**失败即拒**——
+       这是安全闸门，宁可 chat 降级也不能退回"任何登录用户都能刷额度"。 */
+    try {
+      const internal = $os.getenv("LEMO_INTERNAL_SECRET") || "";
+      if (internal) {
+        const hs = (info && info.headers) || {};
+        const got = String(hs["x-lemo-internal-key"] || hs["X-Lemo-Internal-Key"] || "");
+        if ($security.sha256(got) !== $security.sha256(internal)) {
+          return e.json(401, { ok: false, error: "额度服务仅限内部调用" });
+        }
+      }
+    } catch (err) {
+      console.log("[agent] 内部凭证校验异常，拒绝: " + err);
+      return e.json(401, { ok: false, error: "额度服务仅限内部调用" });
+    }
     const body = info && info.body ? info.body : {};
     const action = String(body.action || "");
     const uid = String(e.auth.id);
