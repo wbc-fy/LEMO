@@ -29,6 +29,11 @@ export function safeReturnPath(search: string, fallback = "/me"): string {
   // 反斜杠 / 制表符 / 换行被规范化成 "//host" 时 origin 会变，这里兜住
   if (url.origin !== SAFE_ORIGIN) return fallback;
   if (!url.pathname.startsWith("/")) return fallback;
+  // ⚠️ 二次审查补洞：origin 相同 ≠ 返回值安全。路径里的点段会在解析时被折叠，
+  //   `/a/..//example.com`、`/.//example.com`、`/%2e//example.com` 归一化后
+  //   pathname 都是 `//example.com`——原样返回后**再解析一次**就是协议相对地址。
+  //   故返回值本身必须是单斜杠开头的站内路径。
+  if (url.pathname.startsWith("//")) return fallback;
   return url.pathname + url.search + url.hash;
 }
 

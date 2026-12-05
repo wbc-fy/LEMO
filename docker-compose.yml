@@ -112,9 +112,11 @@ services:
       RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${R2_BACKUP_SK:-}
       RCLONE_CONFIG_R2_ENDPOINT: ${R2_BACKUP_ENDPOINT:-}
       RCLONE_CONFIG_R2_REGION: auto
+    # V3.1.1 备份可信化：BACKUP_OK 只在 rclone 全部成功**且**成功时间真的落盘后才打印。
+    # 首次启动先让 PocketBase 跑稳 30 分钟；容器崩溃重启时 .started 已在卷里，不再重复干等。
     command: -c '
       set -u;
-      sleep 1800;
+      if [ ! -f /state/.started ]; then sleep 1800; touch /state/.started; fi;
       while true; do
         ok=1;
         echo "[$$(date -u +%FT%TZ)] Syncing backups to OSS...";
@@ -126,8 +128,12 @@ services:
           rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO || ok=0;
         fi;
         if [ "$$ok" = "1" ]; then
-          echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
-          date -u +%FT%TZ > /state/last-success;
+          if date -u +%FT%TZ > /state/.last-success.tmp 2>/dev/null && mv /state/.last-success.tmp /state/last-success; then
+            echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+          else
+            echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED 无法写入 /state/last-success（卷不可写）" >&2;
+            exit 1;
+          fi;
         else
           echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error; 退出由 restart 策略重试，看 docker compose logs backup" >&2;
           exit 1;

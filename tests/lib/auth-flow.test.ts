@@ -44,6 +44,17 @@ describe("safeReturnPath（防开放重定向）", () => {
     expect(safeReturnPath("?returnTo=%2F%5Cevil.com", "/")).toBe("/");
   });
 
+  it("点段折叠后 pathname 变成 //host 也回落（二次解析=协议相对地址）", () => {
+    for (const bad of [
+      "?returnTo=%2Fa%2F..%2F%2Fexample.com", // /a/..//example.com
+      "?returnTo=%2F.%2F%2Fexample.com", // /.//example.com
+      "?returnTo=%2F%2E%2F%2Fexample.com", // /.//example.com（点用 %2E 编码）
+      "?returnTo=%2Fa%2F..%2F%2Fexample.com%2Fx", // /a/..//example.com/x
+    ]) {
+      expect(safeReturnPath(bad)).toBe("/me");
+    }
+  });
+
   it("站内深链与查询串原样保留（不过度收紧）", () => {
     expect(safeReturnPath("?returnTo=%2Fpublish%3Ft%3D12%3A00")).toBe("/publish?t=12:00");
     expect(safeReturnPath("?returnTo=%2Fme%2Fblocks")).toBe("/me/blocks");
