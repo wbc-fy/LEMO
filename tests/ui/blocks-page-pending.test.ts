@@ -48,7 +48,13 @@ const rowA: BlockEntry = {
   id: "a1",
   blockerId: "u_a",
   blockedId: "x",
-  user: null,
+  user: { id: "x", name: "A目标", handle: "hx" } as unknown as BlockEntry["user"],
+};
+const rowA2: BlockEntry = {
+  id: "a2",
+  blockerId: "u_a",
+  blockedId: "z",
+  user: { id: "z", name: "A目标2", handle: "hz" } as unknown as BlockEntry["user"],
 };
 const rowB: BlockEntry = { id: "b1", blockerId: "u_b", blockedId: "y", user: null };
 
@@ -126,5 +132,28 @@ describe("/me/blocks 待确认项身份校验", () => {
     fireEvent.click(screen.getByText("解除拉黑"));
     await waitFor(() => expect(screen.queryByText(/解除对/)).toBeNull());
     expect(mocks.store.unblock).toHaveBeenCalledWith(rowA);
+  });
+
+  it("同账号：旧 confirm 结束不得关闭后来打开的新弹层", async () => {
+    mocks.store.items = [rowA, rowA2];
+    const oldPending = deferred<void>();
+    mocks.store.unblock.mockReturnValueOnce(oldPending.promise);
+    render(h(MyBlocksPage));
+
+    // 对第一行发起 confirm（在途），然后取消
+    fireEvent.click(screen.getAllByText("解除")[0]);
+    await waitFor(() => expect(screen.getByText(/解除对/)).not.toBeNull());
+    fireEvent.click(screen.getByText("解除拉黑"));
+    await settle(() => {});
+    fireEvent.click(screen.getByText("取消"));
+    await waitFor(() => expect(screen.queryByText(/解除对/)).toBeNull());
+
+    // 打开第二行的弹层
+    fireEvent.click(screen.getAllByText("解除")[1]);
+    await waitFor(() => expect(screen.getByText(/解除对「A目标2」/)).not.toBeNull());
+
+    // 第一行的旧 confirm 此刻结束：不得关闭第二行的弹层
+    await settle(() => oldPending.resolve());
+    expect(screen.getByText(/解除对「A目标2」/)).not.toBeNull();
   });
 });

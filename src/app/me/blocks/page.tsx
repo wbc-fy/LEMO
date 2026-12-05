@@ -30,6 +30,9 @@ export default function MyBlocksPage() {
   /* 当前身份快照：异步 confirm 回来时用它判断"还是不是同一个人" */
   const ownerRef = useRef<string | null>(myId);
   ownerRef.current = myId;
+  /* 当前待确认项快照：同账号下旧 confirm 也不得关闭后来的新弹层 */
+  const pendingRef = useRef<BlockEntry | null>(pending);
+  pendingRef.current = pending;
 
   /* V3.1.1 身份隔离：换号/登出时关掉确认面板，避免把上一个账号的行带进新会话 */
   useEffect(() => {
@@ -44,8 +47,8 @@ export default function MyBlocksPage() {
     if (!row) return;
     const owner = myId;
     await unblock(row);
-    // 旧 confirm 结束时如果已经换号，不得关闭新账号自己打开的确认弹层
-    if (ownerRef.current === owner) setPending(null);
+    // 换号后不得关闭新账号的弹层；同账号下旧 confirm 也不得关闭后来的新弹层
+    if (ownerRef.current === owner && pendingRef.current?.id === row.id) setPending(null);
   };
 
   return (

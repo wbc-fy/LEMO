@@ -157,4 +157,47 @@ describe("BlockButton 会话与目标绑定", () => {
     await settle(() => pending.resolve());
     await waitFor(() => expect(mocks.toastShow).not.toHaveBeenCalledWith("已解除拉黑", "success"));
   });
+
+  it("游客：按钮可点 → 跳登录（不被关系态 loading 禁用）", async () => {
+    mocks.auth.user = null;
+    mocks.auth.isLoggedIn = false;
+    mocks.auth.isRemote = true;
+    mocks.auth.ready = true;
+    render(element());
+
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(mocks.push).toHaveBeenCalledWith("/login");
+    expect(mocks.toastShow).not.toHaveBeenCalled();
+  });
+
+  it("离线：按钮可点 → 给 info 提示，不跳转", async () => {
+    mocks.auth.user = null;
+    mocks.auth.isLoggedIn = false;
+    mocks.auth.isRemote = false;
+    mocks.auth.ready = true;
+    render(element());
+
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(mocks.toastShow).toHaveBeenCalledWith("后端不可达，离线演示模式暂不能操作黑名单", "info");
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("认证初始化：按钮禁用且点击无副作用", async () => {
+    mocks.auth.user = null;
+    mocks.auth.isLoggedIn = false;
+    mocks.auth.isRemote = false;
+    mocks.auth.ready = false;
+    render(element());
+
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.toastShow).not.toHaveBeenCalled();
+    expect(mocks.blockUser).not.toHaveBeenCalled();
+  });
 });
