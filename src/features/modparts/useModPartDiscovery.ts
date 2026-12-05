@@ -28,7 +28,7 @@ export const DISCOVERY_CATEGORIES = [
   ...buildConfig.categories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c })),
 ];
 
-interface Snapshot {
+export interface DiscoverySnapshot {
   kind: DiscoveryKind;
   category: string;
   keyword: string;
@@ -38,16 +38,19 @@ interface Snapshot {
   scroll: number;
 }
 
-/** 快照是不可信输入（手改/旧版残留）：类型与品类不在值域内就当没有 */
-function readSnapshot(): Snapshot | null {
-  if (typeof window === "undefined") return null;
+/**
+ * 快照解析（纯函数，单测见 tests/lib/modparts-discovery.test.ts）。
+ * 快照是不可信输入（手改/旧版残留）：类型与品类不在值域内就当没有；
+ * 坏行逐条过滤，不因一条脏数据丢整份返回态。
+ */
+export function parseDiscoverySnapshot(raw: string | null): DiscoverySnapshot | null {
+  if (!raw) return null;
   try {
-    const raw = window.sessionStorage.getItem(STORE_KEY);
-    if (!raw) return null;
-    const snap = JSON.parse(raw) as Snapshot;
+    const snap = JSON.parse(raw) as DiscoverySnapshot;
     if (!snap || !DISCOVERY_KINDS.some((k) => k.key === snap.kind)) return null;
     if (typeof snap.keyword !== "string" || typeof snap.category !== "string") return null;
     if (!DISCOVERY_CATEGORIES.some((c) => c.key === snap.category)) return null;
+    if (typeof snap.total !== "number" || typeof snap.page !== "number" || typeof snap.scroll !== "number") return null;
     snap.items = (Array.isArray(snap.items) ? snap.items : []).filter(
       (p) => p && typeof p.id === "string" && typeof p.title === "string" && Array.isArray(p.effectPhotos)
     );
@@ -55,6 +58,11 @@ function readSnapshot(): Snapshot | null {
   } catch {
     return null;
   }
+}
+
+function readSnapshot(): DiscoverySnapshot | null {
+  if (typeof window === "undefined") return null;
+  return parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY));
 }
 
 export function useModPartDiscovery() {
@@ -194,7 +202,7 @@ export function useModPartDiscovery() {
             total: cur.total,
             page: cur.page,
             scroll: scrollRef.current,
-          } satisfies Snapshot)
+          } satisfies DiscoverySnapshot)
         );
       } catch {
         /* 隐私模式写不进：放弃保持，不挡浏览 */
