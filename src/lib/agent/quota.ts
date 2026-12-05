@@ -34,8 +34,21 @@ export async function consumeQuota(token: string, requestId: string): Promise<Qu
     return { kind: "quota", message: body?.error ?? "今日额度已用完" };
   }
   if (res.ok) {
-    const body = (await res.json().catch(() => null)) as { remaining?: number; duplicate?: boolean } | null;
-    return { kind: "ok", remaining: body?.remaining ?? 0, duplicate: body?.duplicate === true };
+    /* 200 也必须严格校验结构：缺字段/解析失败一律按 unreachable 处理，
+       宁可本次对话失败，也不能"以为扣成功"就继续跑模型（复审 P2）。 */
+    const body = (await res.json().catch(() => null)) as
+      | { ok?: unknown; remaining?: unknown; duplicate?: unknown }
+      | null;
+    if (
+      !body ||
+      body.ok !== true ||
+      typeof body.remaining !== "number" ||
+      !Number.isFinite(body.remaining) ||
+      typeof body.duplicate !== "boolean"
+    ) {
+      return { kind: "unreachable" };
+    }
+    return { kind: "ok", remaining: body.remaining, duplicate: body.duplicate };
   }
   return { kind: "unreachable" };
 }

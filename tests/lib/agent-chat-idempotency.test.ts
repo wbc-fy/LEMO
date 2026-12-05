@@ -146,7 +146,7 @@ describe("chat 路由幂等", () => {
     mocks.collections.agent_preferences.getFirstListItem.mockRejectedValueOnce(new Error("no pref"));
     mocks.run.mockImplementation(async function* () {
       yield { type: "text_delta", text: "你好呀" };
-      yield { type: "usage", input: 10, output: 5 };
+      yield { type: "usage", input: 10, output: 5, known: true };
       yield { type: "done" };
     });
 

@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe("额度接口接线", () => {
   it("consume 带上用户 Bearer 与 requestId，并回传剩余次数", async () => {
-    const calls = stubFetch({ status: 200, json: { ok: true, remaining: 7 } });
+    const calls = stubFetch({ status: 200, json: { ok: true, remaining: 7, duplicate: false } });
     await expect(consumeQuota("tok_a", "req-abcdefgh")).resolves.toEqual({ kind: "ok", remaining: 7, duplicate: false });
     expect(calls[0].body).toEqual({ action: "consume", requestId: "req-abcdefgh" });
     expect(calls[0].headers.Authorization).toBe("Bearer tok_a");
@@ -54,6 +54,30 @@ describe("额度接口接线", () => {
       kind: "quota",
       message: "今日全站额度已用完，明天再来",
     });
+  });
+
+  it("200 但结构不完整（缺 duplicate / 缺 ok / 缺 remaining）→ 一律 unreachable", async () => {
+    for (const json of [
+      { ok: true, remaining: 7 },
+      { remaining: 7, duplicate: false },
+      { ok: true, ok2: true, duplicate: false },
+      { ok: true, remaining: "7", duplicate: false },
+    ]) {
+      stubFetch({ status: 200, json });
+      await expect(consumeQuota("tok_a", "req-abcdefgh")).resolves.toEqual({ kind: "unreachable" });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("200 但 JSON 解析失败 → unreachable（不得继续跑模型）", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      status: 200,
+      ok: true,
+      json: async () => {
+        throw new Error("invalid json");
+      },
+    }));
+    await expect(consumeQuota("tok_a", "req-abcdefgh")).resolves.toEqual({ kind: "unreachable" });
   });
 
   it("reportUsage 带上 requestId、status 与首 token 用时，并返回结算结果", async () => {

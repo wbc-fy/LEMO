@@ -31,6 +31,13 @@ function summarizeResults(results: { name: string; result: unknown }[]): string 
 /**
  * 单 Agent 编排：模型只负责理解与调度，计算/查询由注册表纯函数执行。
  * 工具循环上限 MAX_TOOL_CALLS；到顶后不再向模型提供工具定义，逼其总结收尾。
+ *
+ * 用量语义（V3.1.3 复审）：编排器如实反映 provider 是否给过 usage——
+ * - 完整：所有轮都收到 usage → known=true，input/output 为累计值；
+ * - 部分：有的轮收到、后续轮失败 → known=true，保留**异常前已累计**的 token；
+ * - 未知：provider 正常结束但从未给 usage → known=false（不是 0 消耗）；
+ * - 真实零消耗：provider 在产生任何事件之前就失败（模型未开始执行）→ known=true 且 0/0。
+ * 任何异常路径都会先 yield 一次 usage 再抛出/收尾，避免丢已取得的 token。
  */
 export async function* runAgent(opts: {
   messages: ChatMessage[];
@@ -41,6 +48,9 @@ export async function* runAgent(opts: {
   let calls = 0;
   let input = 0;
   let output = 0;
+  /* 是否收到过 provider 的 usage；是否收到过 provider 的任何事件（判断"模型是否真的开始执行"） */
+  let usageSeen = false;
+  let providerStarted = false;
   const results: { name: string; result: unknown }[] = [];
 
   for (let round = 0; round <= MAX_TOOL_CALLS + 1; round++) {
@@ -51,30 +61,36 @@ export async function* runAgent(opts: {
     let streamFailed = false;
     try {
       for await (const ev of opts.provider.complete({ messages: msgs, tools }, roundSignal)) {
+        providerStarted = true;
         if (ev.kind === "text") {
           text += ev.text;
           yield { type: "text_delta", text: ev.text };
         } else if (ev.kind === "tool") {
           pending.push(ev);
         } else if (ev.kind === "usage") {
+          usageSeen = true;
           input += ev.input;
           output += ev.output;
         }
       }
     } catch (e) {
-      // 首轮失败 = 诚实报错；已有工具结果时降级为确定性收尾，不让用户空等
-      if (calls === 0) throw e;
+      // 首轮失败 = 诚实报错；但先把已取得的用量交出去（可能是 0，也可能是异常前收到的部分）
+      if (calls === 0) {
+        yield { type: "usage", input, output, known: usageSeen || !providerStarted };
+        throw e;
+      }
+      // 已有工具结果时降级为确定性收尾，不让用户空等
       streamFailed = true;
     }
     if (streamFailed) {
       const summary = summarizeResults(results);
       if (summary) yield { type: "text_delta", text: summary };
-      yield { type: "usage", input, output };
+      yield { type: "usage", input, output, known: usageSeen || !providerStarted };
       yield { type: "done" };
       return;
     }
     if (pending.length === 0) {
-      yield { type: "usage", input, output };
+      yield { type: "usage", input, output, known: usageSeen };
       yield { type: "done" };
       return;
     }
@@ -106,6 +122,6 @@ export async function* runAgent(opts: {
       msgs.push({ role: "tool", toolCallId: p.id, content: JSON.stringify(result) });
     }
   }
-  yield { type: "usage", input, output };
+  yield { type: "usage", input, output, known: usageSeen };
   yield { type: "done" };
 }

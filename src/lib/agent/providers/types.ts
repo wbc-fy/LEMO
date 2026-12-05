@@ -29,7 +29,8 @@ export type AgentEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_start"; name: string }
   | { type: "tool_result"; name: string; result: unknown }
-  | { type: "usage"; input: number; output: number }
+  /** known=false：provider 没给过 usage（部分/未知用量），不能当成真实 0 消耗 */
+  | { type: "usage"; input: number; output: number; known: boolean }
   | { type: "done" }
   | { type: "error"; message: string };
 

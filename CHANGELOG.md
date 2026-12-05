@@ -16,7 +16,10 @@
 - **P2 复审：未知用量 ≠ 零消耗**：chat 路由记录是否收到过 provider 的 `usage` 事件，`usageKnown=false` 时结算标记 `|usage=unknown`；异常/中断退出不会伪装成"真实 0 token"。
 - **P2 复审：事务中途故障注入**：`agent.pb.js` 增加仅测试环境生效的 `LEMO_FAULT_AGENT_SETTLE=global` 注入点（`$app.store` 一次性触发），真 PB 用例验证"个人行已写、全局行失败 → 请求行/个人/全局全部回滚；故障解除后重试成功且只记一次"。
 - **P3**：结算超时日志改为"可能已提交也可能未提交，留待对账"；`reserved` 超时对账与待结算数据持久化登记为后续技术债（本批不做）。
-- **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`community.integration.mjs` 真 PB **30/30**：8 路并发同 requestId 只扣一次、2 路并发结算只记一次、重复 consume 返回 duplicate、删行后结算 400、**中途失败整体回滚 + 重试成功**。
+- **二次复审：编排器如实追踪 provider 用量**：`runAgent` 记录是否真的收到过 provider `usage`（`known`）与是否产生过任何 provider 事件；完整/部分/未知/真实零消耗四种语义分开，任何异常路径都先 `yield usage` 再抛出，异常前已累计的 token 不再丢。用例用**真实 runAgent + mock provider** 覆盖五条路径（见下）。
+- **二次复审：`consumeQuota` 严格校验 200**：缺 `ok`/`remaining`（非有限数字）/`duplicate`（非布尔）或 JSON 解析失败，一律按 `unreachable` 处理——不扣额度就不跑模型。
+- **二次复审：提前退出结算可观测**：`settleEarly` 检查 `reportUsage` 返回值，失败时记录 `requestId` 与失败阶段，不再断言事务一定未提交。
+- **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-orchestrator.test.ts` 8 例（新增 5 条真实编排器用量语义）；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`tests/lib/agent-quota.test.ts` 8 例（新增结构异常/JSON 解析失败）；`community.integration.mjs` 真 PB **30/30**。
 
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 

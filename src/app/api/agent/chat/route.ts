@@ -162,7 +162,7 @@ export async function POST(req: Request) {
        否则请求行会永远停在 reserved。这类失败发生在模型调用之前 → 真实零 token。 */
     const settleEarly = async (reason: string) => {
       try {
-        await reportUsage(token, requestId, {
+        const ok = await reportUsage(token, requestId, {
           input: 0,
           output: 0,
           status: "error",
@@ -170,8 +170,15 @@ export async function POST(req: Request) {
           usageKnown: true,
           reason,
         });
-      } catch {
-        /* 结算失败也不影响错误响应；请求行留给对账 */
+        if (!ok) {
+          console.log(
+            `[agent] 提前退出结算未成功（stage=${reason} request=${requestId}；事务可能已提交也可能未提交，留待对账）`
+          );
+        }
+      } catch (err) {
+        console.log(
+          `[agent] 提前退出结算异常（stage=${reason} request=${requestId}；留待对账）: ${String(err)}`
+        );
       }
     };
 
@@ -295,7 +302,8 @@ export async function POST(req: Request) {
             } else if (ev.type === "usage") {
               input = ev.input;
               output = ev.output;
-              usageKnown = true;
+              /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
+              usageKnown = ev.known === true;
             } else if (ev.type === "done") {
               break;
             }
