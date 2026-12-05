@@ -38,6 +38,9 @@ export default function DesignerIndex() {
     const my = ++seq.current;
     setLoading(true);
     setError(false);
+    /* V3.1.1：换条件必须同时收掉"加载更多"态。旧请求的 finally 因 seq 已变而跳过，
+       若不在这里复位，loadingMore 会永久为 true → 按钮被隐藏、列表再也翻不动。 */
+    setLoadingMore(false);
     listDesignersPage({ page: 1, perPage: PER_PAGE, keyword, sort })
       .then((res) => {
         if (my !== seq.current) return;

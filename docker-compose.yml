@@ -81,7 +81,7 @@ services:
       LEMO_AI_GLOBAL_DAILY_LIMIT: ${LEMO_AI_GLOBAL_DAILY_LIMIT:-100}
 
   backup:
-    image: rclone/rclone:latest
+    image: rclone/rclone:1.76.0
     container_name: lemo-backup
     restart: unless-stopped
     # 备份容器是**历史上真吃过干这台机器的那个**（copyto 预检查那次，见 §九.1/RAM 事故闭环），
@@ -91,6 +91,8 @@ services:
     entrypoint: /bin/sh
     volumes:
       - pb_data:/pb/pb_data:ro
+      # 最后一次成功同步的 UTC 时间（失败不写；容器重建后仍可查）
+      - backup_state:/state
     environment:
       BACKUP_SYNC_INTERVAL: ${BACKUP_SYNC_INTERVAL:-86400}
       OSS_BUCKET: ${OSS_BUCKET:-lemo-backup-hb2}
@@ -111,17 +113,25 @@ services:
       RCLONE_CONFIG_R2_ENDPOINT: ${R2_BACKUP_ENDPOINT:-}
       RCLONE_CONFIG_R2_REGION: auto
     command: -c '
+      set -u;
       sleep 1800;
       while true; do
-        echo "[$$(date)] Syncing backups to OSS...";
-        rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO;
-        rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO;
+        ok=1;
+        echo "[$$(date -u +%FT%TZ)] Syncing backups to OSS...";
+        rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO || ok=0;
+        rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO || ok=0;
         if [ -n "$${R2_BUCKET:-}" ]; then
-          echo "[$$(date)] Syncing cold backups to R2...";
-          rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO;
-          rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO;
+          echo "[$$(date -u +%FT%TZ)] Syncing cold backups to R2...";
+          rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO || ok=0;
+          rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO || ok=0;
         fi;
-        echo "[$$(date)] Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+        if [ "$$ok" = "1" ]; then
+          echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+          date -u +%FT%TZ > /state/last-success;
+        else
+          echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error; 退出由 restart 策略重试，看 docker compose logs backup" >&2;
+          exit 1;
+        fi;
         sleep $${BACKUP_SYNC_INTERVAL};
       done
       '
@@ -247,3 +257,4 @@ volumes:
   caddy_data:
   caddy_config:
   caddy_logs:
+  backup_state:

@@ -5,14 +5,31 @@
  */
 
 /** 登录/注册成功后的回跳：只收本站相对路径（防开放重定向）。
- *  空 / 绝对地址 / 带协议 / 协议相对 → 回落 /me。 */
+ *  空 / 绝对地址 / 带协议 / 协议相对 / 反斜杠 → 回落 /me。
+ *
+ *  ⚠️ 只做字符串前缀判断是不够的（V3.1.1 实证）：WHATWG URL 里反斜杠等价于
+ *  斜杠、制表符会被丢弃，`/\evil.com`、`/\t/evil.com` 都能通过 startsWith("/")
+ *  且不含 ":"，但 `new URL(path, origin)` 的 origin 会变成 evil.com；而
+ *  Next 15 App Router 对跨源 href 走 handleExternalUrl → location.assign，
+ *  等于登录成功后把用户硬跳去外站。故这里**以同源解析收口**，前缀检查只当快速否决。 */
+const SAFE_ORIGIN = "http://lemo.invalid";
+
 export function safeReturnPath(search: string, fallback = "/me"): string {
   const raw = new URLSearchParams(search).get("returnTo") ?? "";
   const path = raw.trim();
   if (!path.startsWith("/")) return fallback;
   if (path.startsWith("//")) return fallback;
-  if (path.includes(":")) return fallback;
-  return path;
+  if (path.includes("\\")) return fallback;
+  let url: URL;
+  try {
+    url = new URL(path, SAFE_ORIGIN);
+  } catch {
+    return fallback;
+  }
+  // 反斜杠 / 制表符 / 换行被规范化成 "//host" 时 origin 会变，这里兜住
+  if (url.origin !== SAFE_ORIGIN) return fallback;
+  if (!url.pathname.startsWith("/")) return fallback;
+  return url.pathname + url.search + url.hash;
 }
 
 /** 服务端认证错误 → 用户可读中文。

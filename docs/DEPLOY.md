@@ -116,9 +116,11 @@ Next.js 在 `next build` 时把 `NEXT_PUBLIC_*` 的值**静态替换进 JS bundl
 - **自动备份（批次6① 已默认开启）**：setup.mjs 步骤5 注入 `backups.cron="17 3 * * *"`
   （每天 03:17）+ `cronMaxKeep=7`（滚动保留 7 份），PB 原生能力零钩子代码；
   `/_/` 后台 → Settings → Backups 可立即手动触发/下载；
-- **异地备份（P0-1 已内置，2026-10-22 上线）**：`backup` 服务（`rclone/rclone:latest`，
-  只读挂 `pb_data` 卷）每 `BACKUP_SYNC_INTERVAL` 秒把 `backups/*.zip` 与 `storage/`
-  增量推到对象存储；`OSS_*` 四个变量配好即推阿里云 OSS，`R2_BUCKET` 非空则再双写一份
+- **异地备份（P0-1 已内置，2026-10-22 上线；V3.1.1 加固）**：`backup` 服务
+  （`rclone/rclone:1.76.0` 固定版本，只读挂 `pb_data` 卷）每 `BACKUP_SYNC_INTERVAL` 秒把
+  `backups/*.zip` 与 `storage/` 增量推到对象存储；**任一步失败即 `BACKUP_FAILED` + exit 1，
+  不再假报成功**（`restart: unless-stopped` 负责重试，最近成功时间见 `/state/last-success`）。
+  `OSS_*` 四个变量配好即推阿里云 OSS，`R2_BUCKET` 非空则再双写一份
   Cloudflare R2（第二介质，防同账号一起丢）。**不用再手写宿主机 cron tar**——
   验证与月度恢复演练步骤见 [OPERATIONS.md §四](OPERATIONS.md)（唯一真相源，别在此复制）；
 - 手动整卷备份：`docker compose exec pocketbase tar czf - /pb/pb_data > backup.tgz`
