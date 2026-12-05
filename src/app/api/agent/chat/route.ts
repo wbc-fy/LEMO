@@ -8,7 +8,7 @@ import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
-import { ProviderError } from "@/lib/agent/providers/types";
+import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 const bodySchema = z.object({
@@ -140,13 +140,47 @@ export async function POST(req: Request) {
       }
     }
 
-    const quota = await consumeQuota(token);
+    /* 幂等键 = 客户端 requestId：重试/双击只扣一次额度（PB 侧 UNIQUE(ownerId,requestId)） */
+    const quota = await consumeQuota(token, requestId);
     if (quota.kind === "unreachable") {
       return NextResponse.json({ ok: false, error: "额度服务暂不可用，请稍后重试" }, { status: 503 });
     }
     if (quota.kind === "quota") {
       return NextResponse.json({ ok: false, error: quota.message }, { status: 400 });
     }
+    /* P1（复审）：重复 requestId 不扣额度，也**绝不能再跑一遍模型**。
+       最小契约 = 明确告诉客户端这是重复请求（不做 SSE 回放）：
+       不建会话/消息、不调 runAgent、不涨亲密度。 */
+    if (quota.duplicate) {
+      return NextResponse.json(
+        { ok: false, code: "duplicate_request", error: "这条问题已经提交过了，请勿重复提交" },
+        { status: 409 }
+      );
+    }
+
+    /* 额度已扣、但还没进流就失败的路径（建会话/读历史/落 user 消息）必须显式结算，
+       否则请求行会永远停在 reserved。这类失败发生在模型调用之前 → 真实零 token。 */
+    const settleEarly = async (reason: string) => {
+      try {
+        const ok = await reportUsage(token, requestId, {
+          input: 0,
+          output: 0,
+          status: "error",
+          firstTokenMs: 0,
+          usageState: "complete",
+          reason,
+        });
+        if (!ok) {
+          console.log(
+            `[agent] 提前退出结算未成功（stage=${reason} request=${requestId}；事务可能已提交也可能未提交，留待对账）`
+          );
+        }
+      } catch (err) {
+        console.log(
+          `[agent] 提前退出结算异常（stage=${reason} request=${requestId}；留待对账）: ${String(err)}`
+        );
+      }
+    };
 
     if (!cid) {
       try {
@@ -157,6 +191,7 @@ export async function POST(req: Request) {
         });
         cid = row.id;
       } catch {
+        await settleEarly("conversation_create_failed");
         return NextResponse.json({ ok: false, error: "会话创建失败，请稍后重试" }, { status: 503 });
       }
     }
@@ -192,6 +227,7 @@ export async function POST(req: Request) {
           return { role, content: role === "assistant" ? stripEmoji(content) : content };
         });
     } catch {
+      await settleEarly("history_read_failed");
       return NextResponse.json({ ok: false, error: "历史读取失败，请稍后重试" }, { status: 503 });
     }
 
@@ -201,6 +237,7 @@ export async function POST(req: Request) {
           conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
         });
       } catch {
+        await settleEarly("user_message_persist_failed");
         return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
       }
     }
@@ -237,6 +274,9 @@ export async function POST(req: Request) {
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
+        /* 是否真的收到过 provider 的 usage 事件：区分"未知用量"与"真实零消耗"。
+           异常/中断退出时若没收到过 usage，就不能把它当成 0 消耗记账口径。 */
+        let usageState: UsageState = "unknown";
         let status = "done";
         let errorMessage: string | undefined;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
@@ -262,6 +302,8 @@ export async function POST(req: Request) {
             } else if (ev.type === "usage") {
               input = ev.input;
               output = ev.output;
+              /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
+              usageState = ev.state;
             } else if (ev.type === "done") {
               break;
             }
@@ -288,8 +330,18 @@ export async function POST(req: Request) {
             /* 落库失败不吞流：前端仍拿到回答，历史缺一条可接受 */
           }
           /* 记账放在 done 分支之外：失败与中断同样消耗了 token、也要进错误率与首字统计。
-             观测失败不影响对话（reportUsage 内部吞错、不 await）。 */
-          reportUsage(token, { input, output, status, firstTokenMs });
+             await 保证"结算先于流关闭"；结算自身幂等（同 requestId 只记一次），
+             失败只记日志，不影响已发给用户的回答。
+             usageState 三态（complete/partial/unknown）原样交给 PB 落 settleStatus，
+             不与"真实 0 消耗"混为一谈。 */
+          try {
+            const settled = await reportUsage(token, requestId, {
+              input, output, status, firstTokenMs, usageState,
+            });
+            if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
+          } catch (err) {
+            console.log("[agent] usage 结算异常（留待对账）: " + String(err));
+          }
           if (status === "done") {
             /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */
             if (supersededId && messageId) {

@@ -3,17 +3,17 @@ import { describe, expect, it } from "vitest";
 import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harness";
 
 /**
- * 小乐额度账本（agent.pb.js）。
- *
- * 2026-12-04 改全局额度口径前，全局闸是「findRecordsByFilter 取当天前 1000 行求和」，
- * 用户破千后静默少算。这里断言的契约是：
- *   ① 每次 consume 必须同时自增个人行与 ownerId="_global" 哨兵行；
- *   ② 两个闸分别命中时都返回 400 与可读中文；
- *   ③ token 记账同时写个人行与哨兵行。
- * 真 DB 上的事务回滚语义仍走 PB 集成测试，harness 只覆盖可离线断言的部分。
+ * 小乐额度账本（agent.pb.js）——V3.1.3 请求级幂等契约：
+ *   ① consume 同 (ownerId,requestId) 只扣一次，重复请求原样返回首次 remaining；
+ *   ② tokens 同 requestId 只结算一次，并发/重复结算只有一个赢家；
+ *   ③ 个人 + 全局日账本在同一事务里 UPSERT，日期取请求行的 date（跨零点不写错行）；
+ *   ④ 未知 requestId 结算 → 400；缺 requestId → 400；
+ *   ⑤ 失败/中断/超时同样落状态与已产生 token。
+ * 真 DB 上的 UNIQUE / 事务回滚 / 并发语义走 PB 集成测试，harness 只做离线约束。
  */
 /** 本地开关：未配置 secret 时，钩子只认显式 LEMO_INTERNAL_ALLOW_OPEN=1（生产默认拒绝） */
 const LOCAL_OPEN = { LEMO_INTERNAL_ALLOW_OPEN: "1" };
+const RID = "req-12345678";
 
 const loadAgent = (env: Record<string, string> = LOCAL_OPEN) => {
   const h = loadHook("agent.pb.js", { env });
@@ -24,53 +24,113 @@ const loadAgent = (env: Record<string, string> = LOCAL_OPEN) => {
   return fn;
 };
 
-/** 默认（本地开关打开、未配置内部 secret）= 旧行为，供既有用例使用 */
+/** 默认（本地开关打开、未配置内部 secret） */
 const handler = loadAgent();
 
-type Usage = { ok: boolean; remaining?: number; error?: string };
+type Usage = { ok: boolean; remaining?: number; error?: string; duplicate?: boolean };
 
-function usageRow(ownerId: string, count: number): MockRecord {
-  return new MockRecord({ data: { ownerId, date: "2026-12-04", requestCount: count } });
+function usageRow(ownerId: string, count: number, date = "2026-12-04"): MockRecord {
+  return new MockRecord({ data: { ownerId, date, requestCount: count } });
 }
 
-/** counts 是「自增之后」的服务端值：钩子先 UPSERT 再回读，mock 直接给出回读结果 */
-function appWithCounts(counts: { user: number; global: number }) {
-  return makeApp({
-    findFirst: (coll, _filter, params) => {
-      if (coll !== "agent_usage_daily") return null;
-      return String(params.u) === "_global"
-        ? usageRow("_global", counts.global)
-        : usageRow(String(params.u), counts.user);
+function requestRow(options: { state?: string; date?: string; remaining?: number; requestId?: string } = {}): MockRecord {
+  return new MockRecord({
+    id: "row_req_1",
+    data: {
+      requestId: options.requestId ?? RID,
+      ownerId: "user_a1",
+      date: options.date ?? "2026-12-04",
+      state: options.state ?? "reserved",
+      remaining: options.remaining ?? 19,
     },
   });
 }
 
-async function consume(counts: { user: number; global: number }, auth = authOf({}, { id: "user_a1" })) {
-  const app = appWithCounts(counts);
-  const e = makeRouteEvent({ app, auth, body: { action: "consume" } });
-  return { app, res: (await handler?.(e)) as { status: number; data: Usage } };
+/** counts 是「自增之后」的服务端值：钩子先 UPSERT 再回读，mock 直接给出回读结果 */
+function appWith(opts: {
+  counts?: { user: number; global: number };
+  request?: MockRecord;
+  rowsAffected?: (sql: string, params: Record<string, unknown>) => number;
+} = {}) {
+  const counts = opts.counts ?? { user: 1, global: 1 };
+  return makeApp({
+    findFirst: (coll, _filter, params) => {
+      if (coll === "agent_usage_daily") {
+        return String(params.u) === "_global"
+          ? usageRow("_global", counts.global)
+          : usageRow(String(params.u), counts.user);
+      }
+      if (coll === "agent_usage_requests") return opts.request ?? requestRow();
+      return null;
+    },
+    rowsAffected: opts.rowsAffected,
+  });
 }
 
-describe("小乐额度账本", () => {
-  it("未登录直接 401，不写任何行", async () => {
-    const app = makeApp();
-    const res = (await handler?.(makeRouteEvent({ app, auth: null, body: { action: "consume" } }))) as {
-      status: number;
-      data: Usage;
-    };
-    expect(res.status).toBe(401);
-    expect(app.queries).toHaveLength(0);
+async function consume(
+  counts: { user: number; global: number },
+  extra: { auth?: MockRecord; requestId?: string; rowsAffected?: (sql: string, params: Record<string, unknown>) => number } = {},
+) {
+  const app = appWith({ counts, rowsAffected: extra.rowsAffected });
+  const res = (await handler?.(
+    makeRouteEvent({
+      app,
+      auth: extra.auth ?? authOf({}, { id: "user_a1" }),
+      body: { action: "consume", requestId: extra.requestId ?? RID },
+    }),
+  )) as { status: number; data: Usage };
+  return { app, res };
+}
+
+async function settle(body: Record<string, unknown>, opts: Parameters<typeof appWith>[0] = {}) {
+  const app = appWith(opts);
+  const res = (await handler?.(
+    makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", requestId: RID, ...body } }),
+  )) as { status: number; data: Usage };
+  return { app, res };
+}
+
+describe("小乐额度账本 · consume 幂等", () => {
+  it("未登录 401；缺 requestId / 太短 400，且不写行", async () => {
+    const anonymous = makeApp();
+    expect(((await handler?.(makeRouteEvent({ app: anonymous, auth: null, body: { action: "consume", requestId: RID } }))) as { status: number }).status).toBe(401);
+
+    for (const bad of ["", "short"]) {
+      const app = makeApp();
+      const res = (await handler?.(
+        makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "consume", requestId: bad } }),
+      )) as { status: number; data: Usage };
+      expect(res.status).toBe(400);
+      expect(String(res.data.error)).toContain("请求标识");
+      expect(app.queries).toHaveLength(0);
+    }
   });
 
-  it("正常消耗同时自增个人行与全局哨兵行，并回剩余额度", async () => {
+  it("首次 consume：写幂等行 + 自增个人/全局，并回剩余额度", async () => {
     const { app, res } = await consume({ user: 1, global: 7 });
     expect(res.status).toBe(200);
     expect(res.data.remaining).toBe(19);
+    expect(res.data.duplicate).toBe(false);
+
+    const reserve = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_requests"));
+    expect(reserve).toHaveLength(1);
+    expect(reserve[0].params.r).toBe(RID);
+
     const inserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
-    expect(inserts).toHaveLength(2);
     expect(inserts.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
-    // 不再出现「扫全表求和」的读法
-    expect(app.queries.some((q) => q.sql.includes("SELECT"))).toBe(false);
+  });
+
+  it("同一 requestId 重复 consume：不再自增，原样返回首次 remaining", async () => {
+    const { app, res } = await consume(
+      { user: 9, global: 9 },
+      {
+        rowsAffected: (sql) => (sql.startsWith("INSERT INTO agent_usage_requests") ? 0 : 1),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.data.duplicate).toBe(true);
+    expect(res.data.remaining).toBe(19);
+    expect(app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"))).toHaveLength(0);
   });
 
   it("个人额度用尽 → 400，且不再自增全局行", async () => {
@@ -90,44 +150,106 @@ describe("小乐额度账本", () => {
   it("管理员不判上限，但仍计入全局消耗", async () => {
     const { app, res } = await consume(
       { user: 999, global: 999 },
-      authOf({ isAdmin: true }, { id: "admin_x" }),
+      { auth: authOf({ isAdmin: true }, { id: "admin_x" }) },
     );
     expect(res.status).toBe(200);
     expect(res.data.remaining).toBe(-1);
     const inserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
     expect(inserts.map((q) => q.params.u)).toEqual(["admin_x", "_global"]);
   });
+});
 
-  it("token 记账同时写个人行与全局哨兵行", async () => {
-    const app = makeApp();
-    const res = (await handler?.(
-      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", input: 30, output: 12 } }),
-    )) as { status: number; data: Usage };
+describe("小乐额度账本 · tokens 幂等结算", () => {
+  it("首次结算：条件更新 reserved→settled，个人 + 全局各 UPSERT 一次", async () => {
+    const { app, res } = await settle({ input: 30, output: 12 });
     expect(res.status).toBe(200);
-    const updates = app.queries.filter((q) => q.sql.startsWith("UPDATE agent_usage_daily"));
-    expect(updates).toHaveLength(2);
-    expect(updates.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
-    expect(updates.every((q) => q.params.n === 42)).toBe(true);
-    /* 无 status 时（旧调用方）三个观测列写 0，不污染错误率 */
-    expect(updates.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
+    expect(res.data.duplicate).toBe(false);
+
+    const claim = app.queries.filter((q) => q.sql.includes("SET state = 'settled'"));
+    expect(claim).toHaveLength(1);
+    const upserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(upserts.map((q) => q.params.u)).toEqual(["user_a1", "_global"]);
+    expect(upserts.every((q) => q.params.n === 42)).toBe(true);
+    /* 无 status（旧调用方）三个观测列写 0 */
+    expect(upserts.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
+  });
+
+  it("重复结算（条件更新 0 行）→ 不再写日账本", async () => {
+    const { app, res } = await settle({ input: 30, output: 12 }, {
+      request: requestRow({ state: "settled" }),
+      rowsAffected: (sql) => (sql.includes("SET state = 'settled'") ? 0 : 1),
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.duplicate).toBe(true);
+    expect(app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"))).toHaveLength(0);
+  });
+
+  it("未知 requestId 结算 → 400 且不写任何行", async () => {
+    const app = makeApp({ findFirst: () => null });
+    const res = (await handler?.(
+      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", requestId: RID, input: 1 } }),
+    )) as { status: number; data: Usage };
+    expect(res.status).toBe(400);
+    expect(String(res.data.error)).toContain("未知的请求标识");
+    expect(app.queries).toHaveLength(0);
+  });
+
+  it("日账本日期取请求行的 date（跨零点结算不写第二天）", async () => {
+    const { app } = await settle({ input: 5, output: 5 }, { request: requestRow({ date: "2026-12-03" }) });
+    const upserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(upserts).toHaveLength(2);
+    expect(upserts.every((q) => q.params.d === "2026-12-03")).toBe(true);
+  });
+
+  it("用量完整性三态与提前退出原因写进 settleStatus（unknown/partial 不伪装成零消耗）", async () => {
+    const unknown = await settle({ input: 0, output: 0, status: "error", usageState: "unknown" });
+    const claimUnknown = unknown.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimUnknown?.params.st)).toBe("error|usage=unknown");
+
+    const partial = await settle({ input: 12, output: 3, status: "error", usageState: "partial" });
+    const claimPartial = partial.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimPartial?.params.st)).toBe("error|usage=partial");
+
+    const early = await settle({
+      input: 0, output: 0, status: "error", usageState: "complete", reason: "history_read_failed",
+    });
+    const claimEarly = early.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimEarly?.params.st)).toBe("error|history_read_failed");
+  });
+
+  it("旧字段 usageKnown=false 兼容映射为 unknown", async () => {
+    const legacy = await settle({ input: 0, output: 0, status: "error", usageKnown: false });
+    const claim = legacy.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claim?.params.st)).toBe("error|usage=unknown");
   });
 
   it("失败与中断分别计入 errorCount / abortedCount，并累加首 token 用时", async () => {
-    const app = makeApp();
-    const base = { action: "tokens", input: 10, output: 0 };
-    await handler?.(makeRouteEvent({
-      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "error", firstTokenMs: 1200 },
-    }));
-    await handler?.(makeRouteEvent({
-      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "aborted", firstTokenMs: 0 },
-    }));
-    await handler?.(makeRouteEvent({
-      app, auth: authOf({}, { id: "user_a1" }), body: { ...base, status: "done", firstTokenMs: 800 },
-    }));
-    const updates = app.queries.filter((q) => q.sql.startsWith("UPDATE agent_usage_daily"));
-    expect(updates).toHaveLength(6);
-    /* 每轮两行（个人 + 全局）带同一组增量 */
-    const perTurn = [updates.slice(0, 2), updates.slice(2, 4), updates.slice(4, 6)];
+    const rows = [
+      requestRow({ requestId: "req-error-01" }),
+      requestRow({ requestId: "req-abort-01" }),
+      requestRow({ requestId: "req-done-001" }),
+    ];
+    let index = 0;
+    const app = makeApp({
+      findFirst: (coll, _filter, params) => {
+        if (coll === "agent_usage_requests") {
+          void params;
+          return rows[index] ?? rows[rows.length - 1];
+        }
+        return usageRow("user_a1", 1);
+      },
+    });
+    const run = (body: Record<string, unknown>) =>
+      handler?.(makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", ...body } }));
+    await run({ requestId: "req-error-01", input: 10, output: 0, status: "error", firstTokenMs: 1200 });
+    index = 1;
+    await run({ requestId: "req-abort-01", input: 10, output: 0, status: "aborted", firstTokenMs: 0 });
+    index = 2;
+    await run({ requestId: "req-done-001", input: 10, output: 0, status: "done", firstTokenMs: 800 });
+
+    const upserts = app.queries.filter((q) => q.sql.startsWith("INSERT INTO agent_usage_daily"));
+    expect(upserts).toHaveLength(6);
+    const perTurn = [upserts.slice(0, 2), upserts.slice(2, 4), upserts.slice(4, 6)];
     expect(perTurn.map((pair) => pair.map((q) => q.params.err))).toEqual([[1, 1], [0, 0], [0, 0]]);
     expect(perTurn.map((pair) => pair.map((q) => q.params.abort))).toEqual([[0, 0], [1, 1], [0, 0]]);
     expect(perTurn.map((pair) => pair.map((q) => q.params.ftm))).toEqual([[1200, 1200], [0, 0], [800, 800]]);
@@ -136,7 +258,7 @@ describe("小乐额度账本", () => {
   it("未知 action 返回 400", async () => {
     const app = makeApp();
     const res = (await handler?.(
-      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "reset" } }),
+      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "reset", requestId: RID } }),
     )) as { status: number; data: Usage };
     expect(res.status).toBe(400);
     expect(app.queries).toHaveLength(0);
@@ -152,10 +274,10 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
   const run = (
     h: ReturnType<typeof loadAgent>,
     headers: Record<string, string> | undefined,
-    app = appWithCounts({ user: 1, global: 1 }),
+    app = appWith({ counts: { user: 1, global: 1 } }),
     auth = authOf({}, { id: "user_a1" }),
   ) =>
-    h(makeRouteEvent({ app, auth, body: { action: "consume" }, headers })) as {
+    h(makeRouteEvent({ app, auth, body: { action: "consume", requestId: RID }, headers })) as {
       status: number;
       data: Usage;
     };
@@ -168,7 +290,7 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
     expect(app.queries).toHaveLength(0);
   });
 
-  it("本地开关 LEMO_INTERNAL_ALLOW_OPEN=1 → 未配置 secret 时维持旧行为", () => {
+  it("本地开关 LEMO_INTERNAL_ALLOW_OPEN=1 → 未配置 secret 时放行", () => {
     const res = run(loadAgent(LOCAL_OPEN), undefined);
     expect(res.status).toBe(200);
   });
@@ -183,7 +305,6 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
     expect(run(h, { "X-Lemo-Internal-Key": "guess" }, wrong).status).toBe(401);
     expect(wrong.queries).toHaveLength(0);
 
-    /* 下划线拼写（PB 规范化后的形状）也不能当成密钥通过 */
     const underscore = makeApp();
     expect(run(h, { "x_lemo_internal_key": "guess" }, underscore).status).toBe(401);
     expect(underscore.queries).toHaveLength(0);
@@ -202,7 +323,7 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
     const h = loadAgent(ENV);
     const app = makeApp();
     const res = h(makeRouteEvent({
-      app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", input: 1, output: 1 },
+      app, auth: authOf({}, { id: "user_a1" }), body: { action: "tokens", requestId: RID, input: 1, output: 1 },
     })) as { status: number };
     expect(res.status).toBe(401);
     expect(app.queries).toHaveLength(0);

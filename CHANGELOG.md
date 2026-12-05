@@ -2,6 +2,26 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
+
+**审查结论（改动前）**：`agent_usage_daily` 只有按日聚合，没有"这次请求是否已经扣过/记过"的锚点；`consume` 只按 `e.auth` 自增，`tokens` 两条 `UPDATE` 不在事务里且日期用"结算时刻"（跨零点会写到第二天的空行），`reportUsage` 还是 fire-and-forget —— 客户端重试、双击、SSE 重连都会重复扣额度/重复记 token，中途失败还可能个人行与全局行不一致。
+
+- **请求级幂等锚点**：新增迁移 `1798100000_agent_usage_requests`（`UNIQUE(ownerId, requestId)`，规则全 null 的服务端账本）。
+- **consume 只扣一次**：事务内 `INSERT ... ON CONFLICT DO NOTHING`，`rowsAffected=0` 即重复请求，原样返回首次 `remaining`（不再自增个人/全局）。
+- **tokens 只结算一次**：先条件更新 `state: reserved→settled`，并发/重复结算只有一个赢家；赢家在同一事务里把 token/错误/中断/首字用时 UPSERT 进个人 + 全局日账本。
+- **事务一致性**：结算的请求行状态与两行日账本在同一 `runInTransaction` 内；日账本用 UPSERT 兜底缺失行，日期取**请求行自己的 `date`**（跨零点不再写错行）。
+- **结算策略**：额度在请求开始扣（每问一次算一次）；结算按实际用量，失败/中断/超时同样落状态与已产生 token；`chat` 路由改为 `await reportUsage(...)` 并记录未成功（请求行可能仍为 `reserved`，留待对账）；未知 requestId 结算直接 400。
+- **P1 复审：重复请求不再跑模型**：`consume` 的 `duplicate` 在 chat 路由被消费——同 requestId 直接 409 `duplicate_request`，不建会话/消息、不调 provider、不涨亲密度；新增 chat 路由级测试（6 例）验证"不跑模型 / 不写消息 / 不加亲密度"。
+- **P2 复审：提前退出必须结算**：建会话失败、历史读取失败、user 消息落库失败等"额度已扣、还没进流"的路径统一走 `settleEarly`，把 `error|reason` 写进请求行，不再永久停在 `reserved`。
+- **P2 复审：未知用量 ≠ 零消耗**：chat 路由记录是否收到过 provider 的 `usage` 事件，`usageKnown=false` 时结算标记 `|usage=unknown`；异常/中断退出不会伪装成"真实 0 token"。
+- **P2 复审：事务中途故障注入**：`agent.pb.js` 增加仅测试环境生效的 `LEMO_FAULT_AGENT_SETTLE=global` 注入点（`$app.store` 一次性触发），真 PB 用例验证"个人行已写、全局行失败 → 请求行/个人/全局全部回滚；故障解除后重试成功且只记一次"。
+- **P3**：结算超时日志改为"可能已提交也可能未提交，留待对账"；`reserved` 超时对账与待结算数据持久化登记为后续技术债（本批不做）。
+- **三次复审：用量完整性改三态**：`known:boolean` 升级为 `complete / partial / unknown`，按**每一轮 provider 调用**统计——全部轮次都拿到 usage 才是 complete；拿到过但有轮次缺失（异常或正常结束却没给 usage）是 partial；一次都没拿到是 unknown。三态贯穿 `orchestrator → chat → quota → PB settleStatus`（unknown/partial 分别落 `|usage=unknown`、`|usage=partial`）。`provider 没产生任何事件就抛错` 按 unknown 处理（不能认定模型未执行）；只有显式"调用模型前失败"（provider 未就绪）才记 complete 0/0。任何异常路径仍先 yield usage，保留异常前已累计 token。
+- **三次复审：`remaining` 校验收紧**：必须 `Number.isSafeInteger` 且 `>= -1`（-1 是管理员无限额度的哨兵），否则按 `unreachable` 处理。
+- **二次复审：`consumeQuota` 严格校验 200**：缺 `ok`/`remaining`（非有限数字）/`duplicate`（非布尔）或 JSON 解析失败，一律按 `unreachable` 处理——不扣额度就不跑模型。
+- **二次复审：提前退出结算可观测**：`settleEarly` 检查 `reportUsage` 返回值，失败时记录 `requestId` 与失败阶段，不再断言事务一定未提交。
+- **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-orchestrator.test.ts` 8 例（新增 5 条真实编排器用量语义）；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`tests/lib/agent-quota.test.ts` 8 例（新增结构异常/JSON 解析失败）；`community.integration.mjs` 真 PB **30/30**。
+
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 
 - **`BlockButton` 四态分离 + 关系态归属**：认证初始化（禁用）/ 游客（可点→跳登录）/ 离线（可点→info）/ 已登录（关系查询中禁用）。关系态存成 `{owner,target,value}`，**渲染时**校验 owner+target 归属，换号或换目标后旧结果自动失效，不依赖 effect 时序；状态查询与写操作分闸，写操作优先。

@@ -24,12 +24,17 @@ export interface AgentProvider {
   complete(request: AgentRequest, signal: AbortSignal): AsyncGenerator<ProviderEvent>;
 }
 
+/** 一轮/整段对话的用量完整性（V3.1.3 三次复审）：complete=每一轮都拿到 usage；
+ *  partial=拿到过但至少一轮没拿到（失败或正常结束却没 usage）；unknown=一次都没拿到。 */
+export type UsageState = "complete" | "partial" | "unknown";
+
 /** 编排器对前端 SSE 的事件面（与 /api/agent/chat 协议一一对应） */
 export type AgentEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_start"; name: string }
   | { type: "tool_result"; name: string; result: unknown }
-  | { type: "usage"; input: number; output: number }
+  /** state 表示用量完整性：unknown 不能当成真实 0 消耗 */
+  | { type: "usage"; input: number; output: number; state: UsageState }
   | { type: "done" }
   | { type: "error"; message: string };
 
