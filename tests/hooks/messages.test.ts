@@ -4,7 +4,7 @@
  * 反枚举、admin 上下文的三重闸门（登录→管理员→**审计闸门**）。
  */
 import { describe, expect, it } from "vitest";
-import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord, type AppMock } from "./_harness";
+import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord, wordsTable, type AppMock } from "./_harness";
 
 function call(app: AppMock, path: string, opts: { body?: Record<string, unknown>; query?: Record<string, string>; auth?: MockRecord | null } = {}) {
   const h = loadHook("messages.pb.js");
@@ -207,5 +207,72 @@ describe("POST /api/lemo/messages/send：B5 请求标识去重 + 拉黑镜像", 
     expect(app.saved[0].getString("senderId")).toBe(ME);
     expect(app.saved[0].getString("text")).toBe("hi");
     expect(app.saved[0].getString("clientToken")).toBe("tok-2");
+  });
+});
+
+/* V3.1.1：路由用 e.app.save 直写，绕过 moderation 的 Record Request 钩子；
+   封禁兜底与私信敏感词必须在路由内自校（与 moderation 同口径、同文案）。 */
+describe("POST /api/lemo/messages/send：封禁与敏感词镜像", () => {
+  const ME = "usr0000000001";
+  const PEER = "usr0000000002";
+  const send = (body: Record<string, unknown>, opts: { auth: MockRecord; tables?: Record<string, MockRecord[]> }) => {
+    const app = makeApp({ findFirst: () => null, tables: opts.tables });
+    const r = loadHook("messages.pb.js").routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
+      makeRouteEvent({ app, auth: opts.auth, body }),
+    ) as { status: number; data: Record<string, unknown> };
+    return { r, app };
+  };
+
+  it("被封禁账号（旧 token 直写）→ 400 账号已被封禁，不建行", () => {
+    const { r, app } = send(
+      { recipientId: PEER, text: "hi" },
+      { auth: authOf({ isBanned: true, bannedUntil: "2099-12-31 23:59:59" }, { id: ME }) },
+    );
+    expect(r.status).toBe(400);
+    expect(r.data.error).toBe("账号已被封禁");
+    expect(app.saved.length).toBe(0);
+  });
+
+  it("bannedUntil 已到期 / isAdmin → 放行（与 authRule、moderation 同口径）", () => {
+    const expired = send(
+      { recipientId: PEER, text: "hi" },
+      { auth: authOf({ isBanned: true, bannedUntil: "2000-01-01 00:00:00" }, { id: ME }) },
+    );
+    expect(expired.r.status).toBe(200);
+    expect(expired.app.saved.length).toBe(1);
+
+    const admin = send(
+      { recipientId: PEER, text: "hi" },
+      { auth: authOf({ isBanned: true, isAdmin: true }, { id: ME }) },
+    );
+    expect(admin.r.status).toBe(200);
+  });
+
+  it("敏感词命中 → 400 违规词文案，不建行（大小写不敏感）", () => {
+    const { r, app } = send(
+      { recipientId: PEER, text: "这里有 BADWORD 出现" },
+      { auth: authOf({}, { id: ME }), tables: wordsTable(["badword"]) },
+    );
+    expect(r.status).toBe(400);
+    expect(String(r.data.error)).toContain("违规词");
+    expect(app.saved.length).toBe(0);
+  });
+
+  it("超管豁免敏感词（与 moderation 的超管豁免一致）", () => {
+    const { r } = send(
+      { recipientId: PEER, text: "这里有 badword" },
+      { auth: authOf({}, { id: ME, superuser: true }), tables: wordsTable(["badword"]) },
+    );
+    expect(r.status).toBe(200);
+  });
+
+  it("词表读取异常 → 放行 + 日志（可用性优先，不阻断发信）", () => {
+    const app = makeApp({ findFirst: () => null, failFindAll: ["sensitive_words"] });
+    const h = loadHook("messages.pb.js");
+    const r = h.routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
+      makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: "hi" } }),
+    ) as { status: number };
+    expect(r.status).toBe(200);
+    expect(h.logs.some((line) => line.includes("敏感词检查异常"))).toBe(true);
   });
 });

@@ -2,6 +2,12 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
+
+- **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免），判定自身异常仍放行+日志（可用性优先）。
+- 测试：`tests/hooks/messages.test.ts` 新增 5 例（未到期封禁拒绝、到期/管理员放行、敏感词拒绝且不建行、超管豁免、词表异常放行+日志），沿用真实钩子文件 + JSVM mock harness。
+- 遗留（下一批）：管理员 `hide` 路由仍可不带举报关联直接双端软删，与 `message-context` 的审计闸门口径不一致，待产品确认是"运营处置"还是"必须举报驱动"后再收口。
+
 ## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ③）
 
 - **AI 额度路由不再信任任何已登录调用方**：`POST /api/lemo/agent/usage` 原来只判 `e.auth`，而浏览器持用户 token 直连 PB（:8090 本来就对浏览器开放）同样能过身份判定——一个账号点 N 次就能把自己的日额度刷空，多个账号可把 `_global` 哨兵行打到全站日上限，小乐对正常用户变成"今日全站额度已用完"。现在 web 服务端调 PB 时带 `X-Lemo-Internal-Key`（值 = `LEMO_INTERNAL_SECRET`，只有 web/PB 两个容器 env 有），PB 侧 `sha256` 等长比较后放行。
