@@ -11,7 +11,7 @@
 
 | # | 项目 | 方式 | 证据 |
 |---|---|---|---|
-| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 78 文件 / 639 例；23 条 POSIX shell 用例在本地 Windows 跳过、CI 全跑） |
+| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 79 文件 / 643 例；23 条 POSIX shell 用例在本地 Windows 跳过、CI 全跑） |
 | 1.2 | 类型检查 | [自动] | `npm run typecheck` |
 | 1.3 | 生产构建 | [自动] | `npm run build`（独立工作树，勿在主工作树跑） |
 | 1.4 | 真实 PocketBase 集成 | [自动] | `PB_BINARY=… node --test tests/pocketbase/community.integration.mjs`（当前 72 项） |
@@ -19,8 +19,8 @@
 | 1.6 | 分支保护 / 必需检查 | [人工] | `gh api repos/:owner/:repo/branches/main/protection`；必需检查 = `Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`（strict + enforce admins；2026-12-07 核实并加入 E2E） |
 | 1.7 | Actions 固定版本与最小权限 | [人工] | 工作流内 `uses: …@<sha>` + 顶层 `permissions: contents: read` |
 | 1.8 | main 合并后仍有验证 | [自动] | `push: branches: [main]` 触发同一套检查 |
-| 1.9 | Git HEAD 文件完整性 | [自动] | `npm run verify:head`（`git fsck` + 冲突/删除/缺失/未提交改动四检；CI 在构建前跑） |
-| 1.10 | 浏览器端到端（认证 / 会话恢复 / A/B 切号 / 旧请求隔离 / 搜索 / 设计师分页 / 失败重试 / 发布—详情—喜欢） | [自动] | `npm run test:e2e`：真实 `next build`+`next start`、临时 PocketBase（全量迁移）、真实 Chromium；0 retry、串行、无固定 sleep。失败留 trace/截图 + 前后端日志（CI 附件 `e2e-artifacts`，保留 7 天） |
+| 1.9 | Git HEAD 文件完整性 | [自动] | `npm run verify:head`（`git fsck` + 冲突/删除/缺失/未提交改动四检；CI 在构建前跑）。**只覆盖已跟踪文件**：从未 `git add` 的新文件不在其范围，发版前仍需 `git status --short` 人工确认新增文件为零 |
+| 1.10 | 浏览器端到端（认证 / 会话恢复 / A/B 切号 / A/B 旧请求竞态 / 旧查询隔离 / 搜索 / 设计师分页含第二页失败重试 / 运行时隔离 / 发布—详情—喜欢） | [自动] | `npm run test:e2e`：真实 `next build`+`next start`、临时 PocketBase（全量迁移）、真实 Chromium；**隔离构建目录 `.e2e-next`（无复用模式，普通 `.next` 构建前后 ID 必须不变）**；宿主 env 先清洗（只回环、每轮随机内部密钥、AI/OSS/CDN/SMTP/Turnstile 全关）；运行时断言浏览器请求只访问回环；0 retry、串行、无固定 sleep。失败留 trace/截图 + 前后端日志（CI 附件 `e2e-artifacts`，保留 7 天） |
 
 ### 2. 数据库迁移
 
@@ -57,7 +57,7 @@
 | # | 项目 | 方式 | 说明 |
 |---|---|---|---|
 | 5.1 | 容器跑的是新镜像 | [自动] | deploy 三查（容器 image id == 最新 tag id），不一致自动 force-recreate 复核 |
-| 5.2 | PB 健康 | [自动] | deploy 内 `curl /api/health` 必须含 `"status":"ok"` |
+| 5.2 | PB 健康 | [自动] | deploy 内 `curl /api/health` 必须返回 HTTP 200 且 JSON 含 `"code":200` 与 `"message":"API is healthy."`（PB 0.4x 契约；旧文案 `"status":"ok"` 已过时） |
 | 5.3 | Web 首页 200 | [自动] | deploy 内 `curl -w %{http_code}` 必须 200 |
 | 5.4 | 登录 / 发帖 / 搜索 / 设计师分页 | [自动] | `npm run test:e2e`（真实 Next + 临时 PB + Chromium）；生产环境仍按 `docs/OPERATIONS.md` 冒烟清单点一次反代/OSS/真密钥相关项（这些不在本地 E2E 范围） |
 | 5.5 | 反代 + HTTPS + 域名 | [人工] | `COMPOSE_PROFILES=proxy` 时 Caddy 改配置必须 `caddy validate` + `restart` |

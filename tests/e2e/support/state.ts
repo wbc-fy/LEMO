@@ -32,7 +32,7 @@ export interface E2EState {
   newUser: { handle: string; name: string; password: string };
   posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
   parts: { search: E2EPart; raceOld: E2EPart; raceNew: E2EPart };
-  designers: { total: number; pageSize: number };
+  designers: { total: number; pageSize: number; keyword: string; keywordTotal: number };
 }
 
 const file = process.env.E2E_STATE_FILE;

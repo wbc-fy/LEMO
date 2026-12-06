@@ -533,6 +533,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **症状②**：`next start` 已起、PB 也通，但页面仍走 mock/空数据。**根因②**：`NEXT_PUBLIC_*` 是构建期内联，`next start` 时再设无效；E2E 必须在**起临时 PB 之后**用它地址执行 `next build`。
 - **Windows 两条**：本机 Python `python3` 指向 WindowsApps 存根（`python` 才真），Git Bash 启动还会把 `/mingw64/bin:/usr/bin` 插到 PATH 最前——`deploy-shell` 的 fake curl 会被真 curl 抢走；那套用例只能在 Linux CI 或显式 shell 下当真。ExecutionPolicy 禁 `npx.ps1` 时一律 `node node_modules/<pkg>/cli.js`。
 - **E2E 反假绿**：竞态用例必须让旧响应**真的带旧数据**并由测试闸门放行（`route.fetch()` 留证），再以 MutationObserver 断言"没有闪回"；想证明用例不空转，临时拿掉组件的 seq/归属守卫应能把它打红。
+- **复审补充（2026-12-07 首轮审查）**：① 自定义 `distDir`（`.e2e-next`）会让 `next build` 把 `.e2e-next/types/**/*.ts` 写进被跟踪的 `tsconfig.json`——必须**预置该 include**，否则每跑一次 E2E 工作树就脏一次；② `.lm-bottomnav` 在 ≥960 被 CSS 隐藏，站内「不用整页 goto 切号」的竞态用例要用**移动视口**；③ 搜索分页断言的总数要取"关键词命中数"（如 25），不是设计师全量（28）；④ 取消 `E2E_NO_BUILD` 类复用口比"校验 BUILD_ID"更稳，配合"构建前后普通 .next 的 BUILD_ID 不变"断言，隔离可验证。
 
 <a id="data-changes"></a>
 

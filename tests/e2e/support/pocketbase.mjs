@@ -19,6 +19,13 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { artifactsDir, host, pbPort, pbUrl, repoRoot, webUrl } from "./config.mjs";
 
+/** PocketBase 可执行文件：PB_BINARY 优先，否则 backend/ 下按平台取。 */
+export function resolvePocketBaseBinary() {
+  return process.env.PB_BINARY
+    ? resolve(process.env.PB_BINARY)
+    : join(repoRoot, "backend", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
+}
+
 /** 端口必须空闲；被占时只报错提示，不杀任何进程（工作守则红线 7）。 */
 export async function assertPortFree(port, label) {
   const socket = createServer();
@@ -29,14 +36,12 @@ export async function assertPortFree(port, label) {
   await new Promise((closed, reject) => socket.close((error) => (error ? reject(error) : closed())));
 }
 
-export async function startPocketBase() {
+export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   const backend = join(repoRoot, "backend");
   const version = (await readFile(join(backend, "Dockerfile"), "utf8")).match(/^ARG PB_VERSION=(\S+)/m)?.[1];
   assert.ok(version, "backend/Dockerfile 缺少 PB_VERSION");
 
-  const binary = process.env.PB_BINARY
-    ? resolve(process.env.PB_BINARY)
-    : join(backend, process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
+  const binary = resolvePocketBaseBinary();
   assert.ok(existsSync(binary), `缺少 PocketBase 可执行文件：${binary}（CI 用 PB_BINARY 指向下载的二进制）`);
 
   const detected = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 30_000 });
@@ -48,8 +53,9 @@ export async function startPocketBase() {
   const root = await mkdtemp(join(tmpdir(), "lemo-e2e-pb-"));
   const logPath = join(artifactsDir, "pocketbase.log");
   const logs = createWriteStream(logPath, { flags: "a" });
+  /* env 来自编排器的 sanitizeE2EEnv（只回环、无生产凭据）；这里再兜底一次。 */
   const env = {
-    ...process.env,
+    ...baseEnv,
     TURNSTILE_SECRET: "",
     NO_COLOR: "1",
     LEMO_INTERNAL_ALLOW_OPEN: "1",

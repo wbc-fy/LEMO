@@ -1,9 +1,12 @@
 /**
- * 全局搜索（真实 UI + 真实 PB）：/search?q=星尘 命中改件与笔记；
- * tab 切换只保留对应分组（不串组），属于 P2 搜索可靠性的端到端腿。
+ * 全局搜索（真实 UI + 真实 PB）：
+ *   1) /search?q=星尘 命中改件与笔记，tab 切换只保留对应分组；
+ *   2) 设计师分组服务端分页：第二页失败保留首屏、同页重试、追加后无重复（复审 P2.2）。
  */
 import { expect, test } from "@playwright/test";
 import { state } from "../support/helpers";
+
+const DESIGNERS_QUERY = "**/api/lemo/designers/query";
 
 test.describe("全局搜索", () => {
   test("关键词命中改件与笔记，tab 过滤不串组", async ({ page }) => {
@@ -25,5 +28,51 @@ test.describe("全局搜索", () => {
     await page.getByRole("tab", { name: "改件" }).click();
     await expect(partLink).toBeVisible();
     await expect(page.getByRole("link", { name: `查看笔记：${state.posts.search.title}` })).toHaveCount(0);
+  });
+
+  test("设计师分页：第二页失败保留首屏，同页重试后追加无重复", async ({ page }) => {
+    await page.goto(`/search?q=${encodeURIComponent(state.designers.keyword)}&tab=designers`);
+
+    const rows = page.locator(".lm-search-page__designer");
+    const total = state.designers.keywordTotal;
+    await expect(rows).toHaveCount(state.designers.pageSize);
+
+    let page2Requests = 0;
+    await page.route(DESIGNERS_QUERY, async (route) => {
+      const body = route.request().postDataJSON() as { page?: number } | null;
+      if (body?.page === 2) {
+        page2Requests += 1;
+        // 第一次第二页失败；重试时放行真实响应（同一页）
+        if (page2Requests === 1) {
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: false, error: "E2E 注入第二页失败" }),
+          });
+          return;
+        }
+      }
+      await route.continue();
+    });
+
+    const more = page.getByRole("button", { name: `加载更多（${state.designers.pageSize}/${total}）` });
+    await expect(more).toBeVisible();
+    await more.click();
+
+    // 失败：首屏 20 条保留，只留一个"更多设计师"重试入口
+    await expect(rows).toHaveCount(state.designers.pageSize);
+    const groupError = page.locator(".lm-search-page__group-error");
+    await expect(groupError).toContainText("更多设计师加载失败");
+    expect(page2Requests).toBe(1);
+
+    // 同页重试（不再注入失败）→ 追加到全量，且没有重复
+    await groupError.getByRole("button", { name: "重试" }).click();
+    await expect(rows).toHaveCount(total);
+    expect(page2Requests).toBe(2);
+    const names = (await rows.locator(".lm-search-page__designer-name").allTextContents()).map((name) => name.trim());
+    expect(names).toHaveLength(total);
+    expect(new Set(names).size).toBe(total);
+    await expect(page.getByRole("button", { name: /加载更多/ })).toHaveCount(0);
+    await expect(groupError).toHaveCount(0);
   });
 });

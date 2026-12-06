@@ -132,7 +132,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     newUser: { handle: "e2e_signup", name: "注册测试", password },
     posts: { alice: alicePost, bob: bobPost, search: searchPost },
     parts: { search: searchPart, raceOld: raceOldPart, raceNew: raceNewPart },
-    designers: { total: designersTotal, pageSize: 20 },
+    designers: { total: designersTotal, pageSize: 20, keyword: "分页", keywordTotal: PAGE_DESIGNERS },
   };
 
   const listed = await api.list("mod_parts", "?perPage=1&filter=status%3D%22published%22");

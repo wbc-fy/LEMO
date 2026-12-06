@@ -13,6 +13,9 @@ const nextConfig = {
   assetPrefix: (process.env.NEXT_PUBLIC_ASSET_PREFIX ?? "").replace(/\/+$/, "") || undefined,
   // three 生态包含 ESM/CJS 混合产物，交由 Next 统一转译（M2：R3F 3D 视口）
   transpilePackages: ["three", "@react-three/fiber", "@react-three/drei", "three-stdlib"],
+  // 浏览器 E2E（tests/e2e/run.mjs）用独立构建目录：生产/普通验证的 .next 不被 E2E
+  // 的内联地址污染，E2E 也不会复用普通构建。未设该 env 时行为完全不变（.next）。
+  distDir: process.env.LEMO_E2E_DIST_DIR || ".next",
   // 批次5⑦：产出 .next/standalone 自包含运行包（仅含用到的 node_modules 子集），
   // Docker 运行层直接 COPY 即跑（node server.js），镜像体积大幅下降；
   // 本地 next dev / next start 行为不变

@@ -8,11 +8,21 @@
  *   4) 工作树相对 HEAD 没有已跟踪改动（避免"发版内容其实没提交"）。
  *
  * 只读，不写仓库；untracked/ignored 文件不算失败（如 .env、node_modules、E2E 产物）。
+ * **边界（必须知道）**：本闸门只覆盖 "git 已跟踪" 的文件。一个从未 `git add`
+ * 过的新文件不会出现在 `ls-files` 里，所以本脚本发现不了"写好了但忘了入库"。
+ * 发版前仍需 `git status --short` 人工确认新增文件为零。
  * 用法：npm run verify:head
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
+/** 轻量依赖体检：运维入口缺依赖时给可执行的提示，而不是深层堆栈。 */
+const probe = spawnSync("git", ["--version"], { encoding: "utf8" });
+if (probe.error || probe.status !== 0) {
+  console.error("✗ 缺少 git：HEAD 完整性闸门必须在本仓库内运行（npm run verify:head）");
+  process.exit(1);
+}
 
 function git(args, { allowFail = false } = {}) {
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -52,6 +62,7 @@ check("工作树无相对 HEAD 的已跟踪改动", diff.status === 0,
   diff.status === 0 ? "" : "存在未提交改动（请先提交/还原再发版）");
 
 const failed = checks.filter((item) => !item.ok);
+console.log("\n说明：仅校验 git 已跟踪文件；从未 git add 的新文件不在本闸门范围（发版前看 git status --short）。");
 console.log(`\nHEAD ${head.slice(0, 7)} · ${subject}`);
 console.log(failed.length ? `\nHEAD 完整性闸门未通过（${failed.length}/${checks.length}）` : `\nHEAD 完整性闸门通过（${checks.length}/${checks.length}）`);
 process.exitCode = failed.length ? 1 : 0;
