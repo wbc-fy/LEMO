@@ -17,7 +17,11 @@
   - **翻页按 API 页码**：用返回的 `page` / `totalPages` 推进，不再用去重后的 `items.length` 推算；失败不推进页码（重试仍读同一页），重复条目也不会卡住翻页。
   - **结果归属渲染校验**：`SearchResults` 渲染前比对 `query` 与 `category`，不属于当前条件的结果按"加载中"处理，旧结果不会闪回。
   - **改件筛选隔离**：筛选只触发改件分组重取，笔记/设计师/代表作结果保持不动（P3）。
-- **测试**：`tests/ui/search-async.test.ts` 7 例（含翻页失败/重试、重复条目页码推进、筛选隔离与筛选竞态）、`tests/ui/search-results.test.ts` 6 例（单分组失败、模型标签可用、翻页失败重试、筛选器常驻、归属校验）、`tests/lib/search-strict-api.test.ts` 4 例（严格接口 vs 默认契约）。
+- **复审补齐（第三轮）**：
+  - **严格接口覆盖 remoteBoot=false**：新增 `isIntentionalMock()`（`backend=mock` 或 `demoLocal()`）。三个搜索接口在 strict + 远程启动失败且非主动 mock 时统一抛 `搜索服务暂不可达`；主动 mock / 本地演示仍回落 mock；非 strict 调用保持旧契约（空结果、不抛错）。改件、设计师、笔记同一套语义。
+  - **综合标签筛选器常驻**：改件分组不再因加载/空/错误整段消失——分组头与筛选器始终渲染，内部独立展示 loading / error / empty。
+  - **翻页入口统一校验**：`loadMore*` 增加 `loading` / `loadingMore` / `page` 上限 / `query` / `category` 归属检查，成功与失败分支都按当前条件校验；翻页失败只保留**一个**重试入口（失败时隐藏"加载更多"按钮）。
+- **测试**：`tests/ui/search-async.test.ts` 9 例（新增真实的筛选 B→C→B 迟到竞态、翻页期间换词、旧翻页异常不污染新查询）、`tests/ui/search-results.test.ts` 8 例（新增综合标签分组头/筛选器常驻三态）、`tests/lib/search-strict-api.test.ts` 7 例（含 remoteBoot=false 的主动 mock 与真实故障分流、三接口统一契约）。
 
 ## 未发布 · V3.1.4 P2 第三批：Worker 任务可靠性
 

@@ -177,35 +177,16 @@ export default function SearchResults({
 
   const anyLoading = p.loading || n.loading || d.loading;
   const anyError = p.error || n.error || d.error;
-  const nothing =
-    !anyLoading &&
-    !anyError &&
-    !p.items.length &&
-    !n.items.length &&
-    !d.items.length &&
-    !models.length;
-
   const partsError = p.error;
   const notesError = n.error;
   const designersError = d.error;
 
-  /* 综合 tab 的空态才整页；单标签各自渲染，保证筛选器始终可见 */
-  if (nothing && tab === "all") {
-    return (
-      <EmptyState
-        text={`没有找到「${query}」相关结果`}
-        action={
-          <Button variant="soft" onClick={onClear}>
-            清除筛选
-          </Button>
-        }
-      />
-    );
-  }
+  const partsPageFailed = partsError && p.items.length > 0;
+  const notesPageFailed = notesError && n.items.length > 0;
 
   const loadMoreParts = (
     <>
-      {!p.loading && !p.loadingMore && p.page < p.totalPages ? (
+      {!p.loading && !p.loadingMore && !partsPageFailed && p.page < p.totalPages ? (
         <Button variant="soft" block onClick={onLoadMoreParts}>
           加载更多（{p.items.length}/{p.total}）
         </Button>
@@ -219,7 +200,7 @@ export default function SearchResults({
 
   const loadMoreNotes = (
     <>
-      {!n.loading && !n.loadingMore && n.page < n.totalPages ? (
+      {!n.loading && !n.loadingMore && !notesPageFailed && n.page < n.totalPages ? (
         <Button variant="soft" block onClick={onLoadMoreNotes}>
           加载更多（{n.items.length}/{n.total}）
         </Button>
@@ -250,14 +231,16 @@ export default function SearchResults({
         {d.loading && !d.items.length ? <SkeletonRows count={2} /> : null}
         {designersError && !d.items.length ? <GroupError what="设计师" onRetry={onRetryDesigners} /> : null}
 
-        {p.items.length ? (
-          <section className="lm-search-page__section lm-search-page__section--parts">
-            <SectionHeader title="改件作品" extra={<PartCategoryFilter category={partCategory} onChange={onPartCategory} />} />
-            <PartsGrid parts={p.items.slice(0, 6)} />
-          </section>
-        ) : null}
-        {p.loading && !p.items.length ? <SkeletonGrid count={2} ratio="4-5" /> : null}
-        {partsError && !p.items.length ? <GroupError what="改件" onRetry={onRetryParts} /> : null}
+        {/* 改件分组：筛选器与分组头常驻，内部独立展示 loading / error / empty */}
+        <section className="lm-search-page__section lm-search-page__section--parts">
+          <SectionHeader title="改件作品" extra={<PartCategoryFilter category={partCategory} onChange={onPartCategory} />} />
+          {p.items.length ? <PartsGrid parts={p.items.slice(0, 6)} /> : null}
+          {p.loading && !p.items.length ? <SkeletonGrid count={2} ratio="4-5" /> : null}
+          {partsError && !p.items.length ? <GroupError what="改件" onRetry={onRetryParts} /> : null}
+          {!p.loading && !partsError && !p.items.length ? (
+            <p className="lm-meta">没有找到「{query}」相关的改件</p>
+          ) : null}
+        </section>
 
         {n.items.length ? (
           <section className="lm-search-page__section">

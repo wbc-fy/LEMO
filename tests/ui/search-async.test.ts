@@ -101,6 +101,7 @@ vi.mock("@/features/search/SearchResults", () => ({
       createElement("button", { type: "button", onClick: props.onLoadMoreParts }, "more-parts"),
       createElement("button", { type: "button", onClick: props.onLoadMoreNotes }, "more-notes"),
       createElement("button", { type: "button", onClick: () => props.onPartCategory("b") }, "cat-b"),
+      createElement("button", { type: "button", onClick: () => props.onPartCategory("c") }, "cat-c"),
       createElement("button", { type: "button", onClick: props.onClear }, "clear"),
       createElement("button", { type: "button", onClick: props.onRetryParts }, "retry-parts"),
       createElement("button", { type: "button", onClick: props.onRetryNotes }, "retry-notes"),
@@ -359,7 +360,7 @@ describe("SearchView 异步生命周期", () => {
     expect(ids("notes")).toBe("n1");
   });
 
-  it("快速切换筛选：先发的旧筛选响应不得覆盖新筛选结果", async () => {
+  it("快速切换筛选：B 迟到、C 先返回 → 始终展示 C 的结果", async () => {
     partsRoutes.set(routeKey("键盘"), partRes(["p1"], 1, 1, 1));
     const slowB = deferred<PartRes>();
     partsRoutes.set(routeKey("键盘", "b"), slowB.promise);
@@ -370,21 +371,84 @@ describe("SearchView 异步生命周期", () => {
     await flush();
     expect(ids("parts")).toBe("p1");
 
+    /* B 在途 → 切到 C（C 立刻返回）→ B 迟到 */
     await act(async () => {
       fireEvent.click(screen.getByText("cat-b"));
       await Promise.resolve();
     });
     await act(async () => {
-      fireEvent.click(screen.getByText("cat-b")); // 再次切换（真实组件会传不同值，这里模拟连点同一入口）
+      fireEvent.click(screen.getByText("cat-c"));
       await Promise.resolve();
     });
     await flush();
-    /* 两次都切到 b：以最后一次为准，旧响应仍不得覆盖 */
+    expect(ids("parts")).toBe("p_c");
+
     await act(async () => {
       slowB.resolve(partRes(["p_b"]));
       await Promise.resolve();
     });
     await flush();
-    expect(ids("parts")).toBe("p_b");
+    expect(ids("parts")).toBe("p_c");
   });
+
+  it("翻页期间换词：旧翻页响应与旧翻页异常都不得污染新查询", async () => {
+    partsRoutes.set(routeKey("键盘"), partRes(["p1"], 3, 1, 2));
+    renderView();
+    await typeQuery("键盘");
+    await flush();
+    expect(ids("parts")).toBe("p1");
+
+    /* 翻页在途（第 2 页挂起） */
+    const slowPage = deferred<PartRes>();
+    mocks.listModPartsPage.mockImplementationOnce(() => slowPage.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-parts"));
+      await Promise.resolve();
+    });
+    expect(states().parts).toMatchObject({ loadingMore: true });
+
+    /* 还没返回就换词，新词立刻出结果 */
+    partsRoutes.set(routeKey("键盘 轴"), partRes(["p_new"], 1, 1, 1));
+    await typeQuery("键盘 轴");
+    await flush();
+    expect(ids("parts")).toBe("p_new");
+
+    /* 旧翻页成功：丢弃 */
+    await act(async () => {
+      slowPage.resolve(partRes(["p_old_page2"], 3, 2, 2));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(ids("parts")).toBe("p_new");
+    expect(states().parts).toMatchObject({ page: 1, totalPages: 1, loadingMore: false, error: false });
+
+  });
+
+  it("旧翻页异常不得污染新查询", async () => {
+    partsRoutes.set(routeKey("旧词"), partRes(["old1"], 3, 1, 2));
+    renderView();
+    await typeQuery("旧词");
+    await flush();
+    expect(ids("parts")).toBe("old1");
+
+    const failingPage = deferred<PartRes>();
+    mocks.listModPartsPage.mockImplementationOnce(() => failingPage.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-parts"));
+      await Promise.resolve();
+    });
+
+    partsRoutes.set(routeKey("新词"), partRes(["fresh"], 1, 1, 1));
+    await typeQuery("新词");
+    await flush();
+    expect(ids("parts")).toBe("fresh");
+
+    await act(async () => {
+      failingPage.reject(new Error("old page fail"));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(ids("parts")).toBe("fresh");
+    expect(states().parts).toMatchObject({ error: false, loadingMore: false, page: 1 });
+  });;
 });

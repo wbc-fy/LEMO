@@ -18,7 +18,8 @@ vi.mock("@/components/ui/States", () => ({
 }));
 
 vi.mock("@/components/ui/SectionHeader", () => ({
-  default: ({ title }: { title: string }) => createElement("h2", { "data-testid": "section" }, title),
+  default: ({ title, extra }: { title: string; extra?: React.ReactNode }) =>
+    createElement("h2", { "data-testid": "section" }, title, extra ?? null),
 }));
 
 vi.mock("@/components/post/NoteCard", () => ({
@@ -186,5 +187,26 @@ describe("SearchResults 分组独立", () => {
     );
     expect(screen.queryByTestId("part")).toBeNull();
     expect(screen.getByTestId("skeleton-grid")).not.toBeNull();
+  });
+
+  it("综合标签：改件分组加载/空/失败时都保留分组头与筛选器", () => {
+    const cases = [
+      { label: "加载中", parts: { loading: true } },
+      { label: "空结果", parts: { items: [] } },
+      { label: "失败", parts: { error: true } },
+    ];
+    for (const item of cases) {
+      const { unmount } = render(view({ parts: item.parts }));
+      expect(screen.getByTestId("category-filter")).not.toBeNull();
+      expect(screen.getAllByTestId("section").some((el) => (el.textContent ?? "").includes("改件作品"))).toBe(true);
+      unmount();
+    }
+  });
+
+  it("综合标签：改件失败时其它分组仍然展示", () => {
+    render(view({ parts: { error: true }, notes: { items: [note("n1")] }, models: [model("m1")] }));
+    expect(screen.getByTestId("category-filter")).not.toBeNull();
+    expect(screen.getByTestId("note").textContent).toBe("n1");
+    expect(screen.getByTestId("model").textContent).toBe("m1");
   });
 });

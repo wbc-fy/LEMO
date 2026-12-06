@@ -171,7 +171,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       return;
     }
     setNotes(emptyNotes(q, true));
-    void searchPostsPaged({ keyword: q, page: 1, perPage: NOTES_PER_PAGE })
+    void searchPostsPaged({ keyword: q, page: 1, perPage: NOTES_PER_PAGE, strict: true })
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes({
@@ -258,7 +258,9 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   }
 
   function loadMoreParts() {
-    if (!query || parts.loadingMore) return;
+    /* 统一有效性校验：首次加载中、翻页中、条件已变都不允许再发翻页请求 */
+    if (!query || parts.loading || parts.loadingMore) return;
+    if (parts.query !== query || parts.category !== partCategory) return;
     const q = query;
     const category = partCategory;
     const nextPage = parts.page + 1;
@@ -286,18 +288,21 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       .catch(() => {
         if (my !== seq.current.parts) return;
         /* 失败不推进页码：保留已加载结果，重试仍读同一页 */
-        setParts((prev) => ({ ...prev, loadingMore: false, error: true }));
+        setParts((prev) =>
+          prev.query === q && prev.category === category ? { ...prev, loadingMore: false, error: true } : prev
+        );
       });
   }
 
   function loadMoreNotes() {
-    if (!query || notes.loadingMore) return;
+    if (!query || notes.loading || notes.loadingMore) return;
+    if (notes.query !== query) return;
     const q = query;
     const nextPage = notes.page + 1;
     if (nextPage > notes.totalPages) return;
     const my = ++seq.current.notes;
     setNotes((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void searchPostsPaged({ keyword: q, page: nextPage, perPage: NOTES_PER_PAGE })
+    void searchPostsPaged({ keyword: q, page: nextPage, perPage: NOTES_PER_PAGE, strict: true })
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes((prev) => {
@@ -317,7 +322,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       })
       .catch(() => {
         if (my !== seq.current.notes) return;
-        setNotes((prev) => ({ ...prev, loadingMore: false, error: true }));
+        setNotes((prev) => (prev.query === q ? { ...prev, loadingMore: false, error: true } : prev));
       });
   }
 

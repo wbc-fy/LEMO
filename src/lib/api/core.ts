@@ -37,6 +37,7 @@ export {
 export {
   currentOwnerId,
   demoLocal,
+  isIntentionalMock,
 } from "./core/identity";
 export {
   serializeOwnedModel,

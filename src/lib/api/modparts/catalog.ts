@@ -3,6 +3,7 @@ import {
   demoLocal,
   deriveAvatarCover,
   derivePhotoList,
+  isIntentionalMock,
   listRows,
   mockReturn,
   q,
@@ -168,6 +169,8 @@ export async function listModPartsPage(
   const kw = keyword.trim();
   const remote = await remoteBoot();
   if (!remote) {
+    /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
+    if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
       if (category && p.category !== category) return false;
       if (authorId && p.authorId !== authorId) return false;
@@ -317,6 +320,7 @@ export async function listModPartDesigners(
 ): Promise<ModPartDesigner[]> {
   const remote = await remoteBoot();
   if (!remote) {
+    if (opts.strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const counts = aggregateDesignerCounts(mockModParts);
     return [...counts.entries()]
       .map(([id, worksCount]) => {
