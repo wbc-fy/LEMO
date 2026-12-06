@@ -2,7 +2,7 @@
  * 认证与会话（真实 UI + 真实 PB）：
  * 注册闭环（含自动登录）→ localStorage 持久化 → 刷新恢复 → 退出清场 → 再登录。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
 test.describe("认证与会话", () => {

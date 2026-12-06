@@ -26,6 +26,18 @@ export function resolvePocketBaseBinary() {
     : join(repoRoot, "backend", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
 }
 
+/** 让内核分配一个当前空闲端口（关掉监听后返回）。 */
+export async function getFreePort() {
+  const socket = createServer();
+  await new Promise((ready, reject) => {
+    socket.once("error", reject);
+    socket.listen(0, host, ready);
+  });
+  const { port } = socket.address();
+  await new Promise((closed, reject) => socket.close((error) => (error ? reject(error) : closed())));
+  return port;
+}
+
 /** 端口必须空闲；被占时只报错提示，不杀任何进程（工作守则红线 7）。 */
 export async function assertPortFree(port, label) {
   const socket = createServer();
@@ -48,7 +60,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   assert.equal(detected.status, 0, detected.stderr);
   assert.equal(detected.stdout.trim().split(" ").at(-1), version, "PocketBase 版本与 backend/Dockerfile 不一致");
 
-  await assertPortFree(pbPort, "PocketBase");
+  await assertPortFree(pbPort(), "PocketBase");
 
   const root = await mkdtemp(join(tmpdir(), "lemo-e2e-pb-"));
   const logPath = join(artifactsDir, "pocketbase.log");
@@ -81,7 +93,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   const bootstrap = run("superuser", "upsert", identity, password, ...paths);
   assert.equal(bootstrap.status, 0, `临时超管初始化失败：\n${bootstrap.stdout}${bootstrap.stderr}`);
 
-  const child = spawn(binary, ["serve", `--http=${host}:${pbPort}`, ...paths], {
+  const child = spawn(binary, ["serve", `--http=${host}:${pbPort()}`, ...paths], {
     cwd: root,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -106,8 +118,8 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   const deadline = Date.now() + 30_000;
   let ready = false;
   while (!stopped && Date.now() < deadline) {
-    if (output.includes(`Server started at ${pbUrl}`)) {
-      const health = await fetch(`${pbUrl}/api/health`).catch(() => null);
+    if (output.includes(`Server started at ${pbUrl()}`)) {
+      const health = await fetch(`${pbUrl()}/api/health`).catch(() => null);
       if (health?.ok) { ready = true; break; }
     }
     await delay(100);
@@ -116,7 +128,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     child.kill();
     await Promise.race([exited, delay(5_000)]);
     await rm(root, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
-    throw new Error(`PocketBase 未就绪（${pbUrl}）\n${output}`);
+    throw new Error(`PocketBase 未就绪（${pbUrl()}）\n${output}`);
   }
 
   async function stop() {
@@ -140,5 +152,5 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 
-  return { baseUrl: pbUrl, root, superuser: { identity, password }, stop, logPath };
+  return { baseUrl: pbUrl(), root, superuser: { identity, password }, stop, logPath };
 }

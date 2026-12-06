@@ -3,10 +3,11 @@
  *   1) /search?q=星尘 命中改件与笔记，tab 切换只保留对应分组；
  *   2) 设计师分组服务端分页：第二页失败保留首屏、同页重试、追加后无重复（复审 P2.2）。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
+import { pbRouteMatcher } from "../support/pb-route";
 
-const DESIGNERS_QUERY = "**/api/lemo/designers/query";
+const DESIGNERS_QUERY = pbRouteMatcher("/api/lemo/designers/query");
 
 test.describe("全局搜索", () => {
   test("关键词命中改件与笔记，tab 过滤不串组", async ({ page }) => {
@@ -52,7 +53,7 @@ test.describe("全局搜索", () => {
           return;
         }
       }
-      await route.continue();
+      await route.fallback();
     });
 
     const more = page.getByRole("button", { name: `加载更多（${state.designers.pageSize}/${total}）` });

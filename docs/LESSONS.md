@@ -534,6 +534,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **Windows 两条**：本机 Python `python3` 指向 WindowsApps 存根（`python` 才真），Git Bash 启动还会把 `/mingw64/bin:/usr/bin` 插到 PATH 最前——`deploy-shell` 的 fake curl 会被真 curl 抢走；那套用例只能在 Linux CI 或显式 shell 下当真。ExecutionPolicy 禁 `npx.ps1` 时一律 `node node_modules/<pkg>/cli.js`。
 - **E2E 反假绿**：竞态用例必须让旧响应**真的带旧数据**并由测试闸门放行（`route.fetch()` 留证），再以 MutationObserver 断言"没有闪回"；想证明用例不空转，临时拿掉组件的 seq/归属守卫应能把它打红。
 - **复审补充（2026-12-07 首轮审查）**：① 自定义 `distDir`（`.e2e-next`）会让 `next build` 把 `.e2e-next/types/**/*.ts` 写进被跟踪的 `tsconfig.json`——必须**预置该 include**，否则每跑一次 E2E 工作树就脏一次；② `.lm-bottomnav` 在 ≥960 被 CSS 隐藏，站内「不用整页 goto 切号」的竞态用例要用**移动视口**；③ 搜索分页断言的总数要取"关键词命中数"（如 25），不是设计师全量（28）；④ 取消 `E2E_NO_BUILD` 类复用口比"校验 BUILD_ID"更稳，配合"构建前后普通 .next 的 BUILD_ID 不变"断言，隔离可验证。
+- **合并后复审补充（2026-12-07 隔离补丁）**：⑤ Next 即使清洗了 env，`next build/start` 仍会自动读工作树里的 `.env*`——在子进程 env 里设 `__NEXT_PROCESSED_ENV=true` 可让 `@next/env` 跳过文件读取（配一个临时目录放假 `.env*` 的回归用例证明）；⑥ PB 端口固定等于给并行任务埋冲突，用 `getFreePort()` + `setPbPort()` 动态注入，注意 config 导出要改成 getter/函数，否则会拿到 import 时的旧值；⑦ 网络守卫别写在单个 spec 里——用 Playwright `test.extend` 的 auto fixture 统一安装 `context.route` + `context.routeWebSocket`，限定本轮确切 origin，teardown 自动断言；⑧ PowerShell 改多行文件别用 `Set-Content -NoNewline`（数组会被拼成一行，本轮一次真实踩坑），用 edit 工具或保留换行写。
 
 <a id="data-changes"></a>
 

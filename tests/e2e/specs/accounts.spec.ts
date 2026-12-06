@@ -5,10 +5,9 @@
  *      全程用站内客户端导航（不整页 reload）切到 B，等 B 的新身份与新列表建立后，
  *      再释放 A 的旧响应；旧响应必须被丢弃、不得回填 B 的列表。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { loginAs, logout, settleFrames, state } from "../support/helpers";
-
-const MY_POSTS_URL = "**/api/collections/posts/records*";
+import { fetchFromPb, pbRouteMatcher } from "../support/pb-route";
 
 async function openMe(page: import("@playwright/test").Page) {
   await page.getByRole("link", { name: "我", exact: true }).click();
@@ -55,16 +54,17 @@ test.describe("A/B 账号切换", () => {
     let bobListRequests = 0;
 
     // 在进入「我的笔记」前挂闸门，只扣 A 的那条列表请求
-    await page.route(MY_POSTS_URL, async (route) => {
+    // 只匹配本轮 PB 的确切 origin；普通放行 fallback 给共享网络守卫
+    await page.route(pbRouteMatcher("/api/collections/posts/records"), async (route) => {
       const request = route.request();
       const url = request.url();
       if (request.method() !== "GET") {
-        await route.continue();
+        await route.fallback();
         return;
       }
       if (!held && url.includes(state.accounts.alice.id)) {
         held = true;
-        const response = await route.fetch();
+        const response = await fetchFromPb(route);
         const text = await response.text();
         // 证明扣住的是"真的含 A 数据"的响应；否则本用例即使绿也是空转
         expect(text).toContain(state.posts.alice.title);
@@ -75,7 +75,7 @@ test.describe("A/B 账号切换", () => {
         return;
       }
       if (url.includes(state.accounts.bob.id)) bobListRequests += 1;
-      await route.continue();
+      await route.fallback();
     });
 
     // A 的列表请求被扣住：页面只有骨架，不能出现 A 的内容（还没到）

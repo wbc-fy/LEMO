@@ -7,10 +7,11 @@
  * 竞态控制是"网络闸门 + 帧结算"，不是固定 sleep：route.fetch() 先取到真实响应，
  * 由测试在确认新结果已渲染后放行旧响应，再等两帧检查没有闪回。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { settleFrames, state } from "../support/helpers";
+import { fetchFromPb, pbRouteMatcher } from "../support/pb-route";
 
-const QUERY_URL = "**/api/lemo/designers/query";
+const DESIGNERS_QUERY = pbRouteMatcher("/api/lemo/designers/query");
 
 test.describe("设计师索引", () => {
   test("分页：首屏一页 → 加载更多到全量", async ({ page }) => {
@@ -38,11 +39,11 @@ test.describe("设计师索引", () => {
     const oldDelivered = new Promise<void>((resolve) => { markDelivered = resolve; });
     let held = false;
 
-    await page.route(QUERY_URL, async (route) => {
+    await page.route(DESIGNERS_QUERY, async (route) => {
       const payload = route.request().postDataJSON() as { keyword?: string } | null;
       if (!held && payload?.keyword === "旧世代") {
         held = true;
-        const response = await route.fetch();
+        const response = await fetchFromPb(route);
         const text = await response.text();
         // 证明闸门扣住的是一份"真的带旧设计师"的响应——否则本用例即使通过也是空转
         expect(text).toContain(state.accounts.raceOld.name);
@@ -52,7 +53,7 @@ test.describe("设计师索引", () => {
         markDelivered();
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
     const search = page.getByPlaceholder("搜索设计师、工作室");
@@ -88,7 +89,7 @@ test.describe("设计师索引", () => {
 
   test("首屏失败 → 重试恢复列表", async ({ page }) => {
     let failed = false;
-    await page.route(QUERY_URL, async (route) => {
+    await page.route(DESIGNERS_QUERY, async (route) => {
       if (!failed) {
         failed = true;
         await route.fulfill({
@@ -98,7 +99,7 @@ test.describe("设计师索引", () => {
         });
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
     await page.goto("/designers");
