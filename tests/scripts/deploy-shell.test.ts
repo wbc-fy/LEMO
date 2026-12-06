@@ -40,7 +40,13 @@ function runScript({
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(dir, ".env"), Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
-  fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || 'if [ "$1" = "compose" ]; then printf "pocketbase\\nweb\\nbackup\\n"; fi\n'));
+  const defaultDocker = 'if [ "$1" = "compose" ]; then\n' +
+    '  case "$*" in\n' +
+    '    *"--services"*) printf "pocketbase\\nweb\\nbackup\\n" ;;\n' +
+    '    *) printf "services:\\n  pocketbase:\\n    ports:\\n      - host_ip: %s\\n" "$(sed -n \'s/^HOST_BIND=//p\' .env)" ;;\n' +
+    '  esac\n' +
+    'fi\n';
+  fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || defaultDocker));
   fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\n" + (fakeCurl || "exit 7\n"));
   fs.chmodSync(path.join(bin, "docker"), 0o755);
   fs.chmodSync(path.join(bin, "curl"), 0o755);

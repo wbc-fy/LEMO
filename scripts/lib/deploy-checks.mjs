@@ -73,12 +73,14 @@ export function buildServerPreflight() {
     /* --- Compose 查询：失败必须算失败，不能当成"没有服务" --- */
     'SERVICES=$(docker compose config --services 2>/dev/null)',
     'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
+    'CFG=$(docker compose config 2>/dev/null)',
+    'if [ -n "$CFG" ]; then if echo "$CFG" | grep -q "host_ip: $HOST_BIND"; then pf 1 "compose 生效绑定与 HOST_BIND 一致" "$HOST_BIND"; else pf 0 "compose 生效绑定与 HOST_BIND 一致" "未找到 host_ip: $HOST_BIND"; fi; else pf 0 "compose 生效配置可读取" "docker compose config 无输出"; fi',
     /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
     'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',
     'case "$PB_URL" in https://*) pf 1 "数据面使用 https" ;; *) pf 0 "数据面使用 https（生产禁止明文 http）" "$PB_URL" ;; esac',
     'case "$PB_URL" in *localhost*|*127.0.0.1*) pf 0 "数据面不是 localhost" "$PB_URL" ;; *) pf 1 "数据面不是 localhost" ;; esac',
-    'case "$PB_URL" in *":$PB_PORT"*) if [ "$HOST_BIND" = "127.0.0.1" ] || echo "$PROFILES" | grep -q proxy; then pf 1 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND"; else pf 0 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND 且无 proxy"; fi ;; *) pf 1 "PB 端口未直接公网暴露" ;; esac',
+    'case "$HOST_BIND" in 127.0.0.1|localhost) pf 1 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND" ;; *) pf 0 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND（实际绑定，proxy 不改变端口映射）" ;; esac',
     /* --- 模式与口令 --- */
     'BACKEND=$(VAL NEXT_PUBLIC_LEMO_BACKEND); [ -n "$BACKEND" ] || BACKEND=auto',
     'case "$BACKEND" in auto|pocketbase) pf 1 "后端模式合法" "$BACKEND" ;; *) pf 0 "后端模式合法（mock 不得上生产）" "$BACKEND" ;; esac',
