@@ -75,8 +75,13 @@ describe("set-user-flag 写入（D1：绕 hidden 剥离）", () => {
     const app = appWith(target, true);
     const res = call(app, { id: "u_target", patch: { isBanned: true, bannedUntil: "2099-12-31 23:59:59" } }, authOf({}, { id: "u_admin" }));
     expect(res.status).toBe(200);
-    expect(app.saved[0].getBool("isBanned")).toBe(true);
-    expect(app.saved[0].getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
+    const userRow = app.saved.find((r) => r.collection === "users");
+    expect(userRow?.getBool("isBanned")).toBe(true);
+    expect(userRow?.getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
+    /* R-05：封禁同时轮换 tokenKey；另写一条独立处罚记录。 */
+    expect(userRow?.getString("tokenKey").length).toBeGreaterThanOrEqual(32);
+    // app mock 的 findCollectionByNameOrId 返回 name，sanction 行 collection 可能为空；断言存在非 users 保存
+    expect(app.saved.some((r) => r.collection !== "users")).toBe(true);
   });
   it("超管亦可走（脚本通道）", () => {
     const app = appWith(targetRow(), false);

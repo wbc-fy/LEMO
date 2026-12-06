@@ -51,6 +51,15 @@ onRecordCreateRequest(
     // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
     // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
     if (e.auth && !e.auth.isSuperuser()) {
+      let banned = false;
+      try {
+        if (e.auth.getBool("isBanned")) {
+          const until = e.auth.getString("bannedUntil") || "";
+          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+          banned = !until || until >= now;
+        }
+      } catch (err) { banned = false; }
+      if (banned) throw new BadRequestError("账号已被封禁", null);
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
       if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
@@ -88,6 +97,15 @@ onRecordCreateRequest(
 onRecordUpdateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
+      let banned = false;
+      try {
+        if (e.auth.getBool("isBanned")) {
+          const until = e.auth.getString("bannedUntil") || "";
+          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+          banned = !until || until >= now;
+        }
+      } catch (err) { banned = false; }
+      if (banned) throw new BadRequestError("账号已被封禁", null);
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
       const original = e.record.original();

@@ -43,6 +43,16 @@
 routerAdd("POST", "/api/lemo/agent/usage", (e) => {
   try {
     if (!e.auth || !e.auth.id) return e.json(401, { ok: false, error: "请先登录" });
+    /* R-05：封禁期不消耗 AI 额度、不进入模型调用（token 轮换之外的请求级兜底）。 */
+    let banned = false;
+    try {
+      if (e.auth.getBool("isBanned")) {
+        const until = e.auth.getString("bannedUntil") || "";
+        const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+        banned = !until || until >= now;
+      }
+    } catch (err) { banned = false; }
+    if (banned) return e.json(403, { ok: false, error: "账号已被封禁" });
     const info = e.requestInfo();
     /* 内部凭证：sha256 后等长比较（不泄露长度/前缀）；env 读不到时**失败即拒**——
        这是安全闸门，宁可 chat 降级也不能退回"任何登录用户都能刷额度"。 */

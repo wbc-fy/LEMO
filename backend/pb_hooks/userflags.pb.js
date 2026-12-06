@@ -94,6 +94,7 @@ routerAdd("POST", "/api/lemo/set-user-flag", (e) => {
     } catch (err) {
       return e.json(404, { ok: false, error: "用户不存在" });
     }
+    const wasBanned = rec.getBool("isBanned");
     for (const k of keys) {
       if (k === "bannedUntil") {
         // JSVM rec.set 日期列不吃 API 路径的空格无毫秒形（生产实证写空）→ 归一 PB 规范形
@@ -103,6 +104,55 @@ routerAdd("POST", "/api/lemo/set-user-flag", (e) => {
         rec.set(k, d.toISOString().replace("T", " "));
       } else {
         rec.set(k, patch[k]);
+      }
+    }
+    /* R-05：封禁 = 立即吊销旧 JWT + 独立处罚记录；解封 = 仅关闭 active，不清历史。 */
+    if (Object.prototype.hasOwnProperty.call(patch, "isBanned")) {
+      const nowBanned = Boolean(patch.isBanned);
+      if (nowBanned && !wasBanned) {
+        try {
+          rec.set("tokenKey", $security.randomString(50));
+          const until = String(patch.bannedUntil || rec.getString("bannedUntil") || "");
+          let existing = null;
+          try {
+            existing = e.app.findFirstRecordByFilter(
+              "user_sanctions", "userId = {:u} && active = true", { u: id }
+            );
+          } catch (err) { existing = null; }
+          if (existing) {
+            existing.set("active", true);
+            existing.set("handle", rec.getString("handle") || "");
+            existing.set("until", until);
+            existing.set("reason", String(body.reason || existing.getString("reason") || "管理员封禁").slice(0, 500));
+            existing.set("createdBy", auth.id);
+            e.app.save(existing);
+          } else {
+            const col = e.app.findCollectionByNameOrId("user_sanctions");
+            e.app.save(new Record(col, {
+              userId: id,
+              handle: rec.getString("handle") || "",
+              reason: String(body.reason || "管理员封禁").slice(0, 500),
+              until: until,
+              active: true,
+              createdBy: auth.id,
+            }));
+          }
+        } catch (err) {
+          console.log("[userflags] 封禁处理失败（含 tokenKey/处罚记录）: " + err);
+          return e.json(503, { ok: false, error: "封禁未完成：账号状态校验失败" });
+        }
+      } else if (!nowBanned && wasBanned) {
+        try {
+          const rows = e.app.findRecordsByFilter(
+            "user_sanctions", "userId = {:u} && active = true", "", 100, 0, { u: id }
+          );
+          for (const row of rows) {
+            row.set("active", false);
+            e.app.save(row);
+          }
+        } catch (err) {
+          console.log("[userflags] 解封处罚记录更新失败（不阻断解封）: " + err);
+        }
       }
     }
     e.app.save(rec);

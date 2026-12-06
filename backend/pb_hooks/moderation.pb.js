@@ -112,12 +112,19 @@ onRecordCreateRequest((e) => {
   try {
     const prec = e.record;
     const pcol = e.collection ? String(e.collection.name) : "";
-    if (prec && pcol === "posts" && !admin) {
+    if (prec && pcol === "posts" && !admin && e.auth) {
       prec.set("pinned", false);
       prec.set("essence", false);
       prec.set("likes", 0);
       prec.set("views", 0);
       prec.set("repliesCount", 0);
+      /* R-02：作者身份由服务端钉死；客户端自带的 authorId/authorName/authorAvatar/
+         authorHandle 一律覆盖。overlayAuthors 只在 authorId 命中真实用户时覆盖快照，
+         所以这里必须同时写快照，才能堵住“不存在的 authorId + 官方昵称”的冒名。 */
+      prec.set("authorId", e.auth.id);
+      prec.set("authorName", e.auth.getString("name") || e.auth.getString("handle") || "乐模用户");
+      prec.set("authorHandle", e.auth.getString("handle"));
+      prec.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
     }
   } catch (err) {
     console.log("[moderation] posts create 特权压制异常（放行，可用性优先）: " + err);
@@ -280,6 +287,14 @@ onRecordUpdateRequest((e) => {
         rec0.set("likes", orig0.get("likes"));
         rec0.set("views", orig0.get("views"));
         rec0.set("repliesCount", orig0.get("repliesCount"));
+        /* R-02：作者/快照不可经更新体过户或改写；非管理员一律还原为库中原值，
+           昵称/头像从当前 auth 行刷新（本人改名后编辑帖子仍然正确）。 */
+        rec0.set("authorId", orig0.get("authorId"));
+        if (e.auth) {
+          rec0.set("authorName", e.auth.getString("name") || e.auth.getString("handle") || "乐模用户");
+          rec0.set("authorHandle", e.auth.getString("handle"));
+          rec0.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
+        }
         // 生命周期三列（迁移 1793132800）：removedAt / modNote 是管理员专属处置痕迹，
         // 作者一律还原原值。status 只放行**一个**转移 = 作者把自己的草稿重新发布
         // （draft → pending）；其余全部还原，否则 removed→published（自恢复）、

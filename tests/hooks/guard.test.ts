@@ -42,6 +42,7 @@ describe("注册面（铁律②：Create/Update Request × users 全仓仅本文
     expect(hook.hooks.map((x) => [x.event, ...x.tags])).toEqual([
       [CREATE, "users"],
       [UPDATE, "users"],
+      ["onRecordDeleteRequest", "users"],
       ["onRecordAfterDeleteSuccess", "users"],
     ]);
   });
@@ -195,5 +196,46 @@ describe("create：注册压特权字段", () => {
     const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
     expectRejected503(() => handlerOf(hook, CREATE)(ev.e));
     expect(ev.nextCount()).toBe(0);
+  });
+
+  it("R-06/R-25：严格模式下 TURNSTILE_SECRET 缺失 → 503 fail-closed", () => {
+    const hook = loadHook("guard.pb.js", { env: { LEMO_SECURITY_STRICT: "1" } });
+    const rec = new MockRecord({ data: { handle: "newbie" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app: makeApp() });
+    let caught: unknown = null;
+    try { handlerOf(hook, CREATE)(ev.e); } catch (err) { caught = err; }
+    expect((caught as { status?: number })?.status).toBe(503);
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("R-05：被封禁 handle 重新注册 → 400 且不 next", () => {
+    const app = makeApp({
+      byFilter: (coll) => {
+        if (coll === "user_sanctions") return [new MockRecord({ data: { handle: "banned", active: true } })];
+        return [];
+      },
+    });
+    const rec = new MockRecord({ data: { handle: "banned", name: "新人" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    expect(() => handlerOf(loadHook("guard.pb.js"), CREATE)(ev.e)).toThrow(/已被封禁/);
+    expect(ev.nextCount()).toBe(0);
+  });
+});
+
+describe("R-05：封禁账号不能自删", () => {
+  it("普通用户删除自己且 isBanned=true → 400 不 next", () => {
+    const app = makeApp();
+    const rec = new MockRecord({ collection: "users", data: { isBanned: true } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({ isBanned: true }, { id: "u1" }), app });
+    expect(() => handlerOf(loadHook("guard.pb.js"), "onRecordDeleteRequest")(ev.e)).toThrow(/不能自行注销/);
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("非封禁用户自删 → 放行", () => {
+    const app = makeApp();
+    const rec = new MockRecord({ collection: "users", data: { isBanned: false } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({}, { id: "u1" }), app });
+    handlerOf(loadHook("guard.pb.js"), "onRecordDeleteRequest")(ev.e);
+    expect(ev.nextCount()).toBe(1);
   });
 });

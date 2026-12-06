@@ -21,9 +21,20 @@ onRecordUpdateRequest(
       } catch (err) {
         base = ""; // 读不到 = 不带基线，放行
       }
-      if (base && base !== e.record.original().getString("updated")) {
+      const original = e.record.original();
+      if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
       }
+      /* R-04：ownerId 不可改；ownerHandle 由 ownerId 对应用户实时派生，客户端传值一律覆盖。
+         这样既挡住“把自己的收藏集过户到他人主页”，也挡住 ownerHandle 伪造。 */
+      const ownerId = original.getString("ownerId");
+      e.record.set("ownerId", ownerId);
+      let ownerHandle = "";
+      try {
+        const owner = e.app.findRecordById("users", ownerId);
+        ownerHandle = owner.getString("handle") || "";
+      } catch (err) { ownerHandle = ""; }
+      e.record.set("ownerHandle", ownerHandle);
     }
     e.next();
   },
@@ -46,6 +57,8 @@ onRecordUpdateRequest(
       if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
       }
+      /* R-04：藏品归属不可由更新体改走（创建侧由 cabinetprivacy 钉死）。 */
+      e.record.set("ownerId", original.getString("ownerId"));
       // 只能由现有本人回填；省略字段时保留库中的值。
       if (e.auth.id && e.auth.id === original.getString("ownerId") && e.auth.id === e.record.getString("ownerId")
         && typeof e.auth.collection === "function" && e.auth.collection().name === "users") {
@@ -74,11 +87,26 @@ onRecordUpdateRequest(
       } catch (err) {
         base = "";
       }
-      if (base && base !== e.record.original().getString("updated")) {
+      const original = e.record.original();
+      if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
       }
+      /* R-04：虚拟藏品归属不可改。 */
+      e.record.set("ownerId", original.getString("ownerId"));
     }
     e.next();
   },
   "virtual_collectibles"
+);
+
+/* R-04：构建进度是私有行；ownerId 必须钉死，防止把进度过户/注入他人。 */
+onRecordUpdateRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      const original = e.record.original();
+      e.record.set("ownerId", original.getString("ownerId"));
+    }
+    e.next();
+  },
+  "build_sessions"
 );

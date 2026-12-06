@@ -10,6 +10,15 @@
 onRecordUpdateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
+      let banned = false;
+      try {
+        if (e.auth.getBool("isBanned")) {
+          const until = e.auth.getString("bannedUntil") || "";
+          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+          banned = !until || until >= now;
+        }
+      } catch (err) { banned = false; }
+      if (banned) throw new BadRequestError("账号已被封禁", null);
       let isAdmin = false;
       try {
         isAdmin = e.app.findRecordById("users", e.auth.id).getBool("isAdmin");
@@ -34,6 +43,15 @@ onRecordUpdateRequest(
 onRecordCreateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
+      let banned = false;
+      try {
+        if (e.auth.getBool("isBanned")) {
+          const until = e.auth.getString("bannedUntil") || "";
+          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+          banned = !until || until >= now;
+        }
+      } catch (err) { banned = false; }
+      if (banned) throw new BadRequestError("账号已被封禁", null);
       let isAdmin = false;
       try {
         isAdmin = e.app.findRecordById("users", e.auth.id).getBool("isAdmin");

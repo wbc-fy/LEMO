@@ -52,9 +52,34 @@ describe("注册面", () => {
   it("Create/Delete AfterSuccess × user_interactions 各一", () => {
     const { hook } = fixture();
     expect(hook.hooks.map((x) => [x.event, ...x.tags])).toEqual([
+      ["onRecordCreateRequest", "user_interactions"],
       ["onRecordAfterCreateSuccess", "user_interactions"],
       ["onRecordAfterDeleteSuccess", "user_interactions"],
     ]);
+  });
+});
+
+describe("R-03：create request 归属钉死", () => {
+  it("客户端自带他人 ownerId → 覆盖为当前用户", () => {
+    const app = makeApp();
+    const rec = new MockRecord({ collection: "user_interactions", data: { ownerId: "victim", kind: "like", postId: "p1" } });
+    const ev = makeRecordEvent({ collection: "user_interactions", record: rec, auth: authOf({}, { id: ACTOR }), app });
+    handlerOf(loadHook("interactions.pb.js"), "onRecordCreateRequest")(ev.e);
+    expect(rec.data.ownerId).toBe(ACTOR);
+    expect(ev.nextCount()).toBe(1);
+  });
+
+  it("封禁期用户 → 400 且不续链", () => {
+    const app = makeApp();
+    const rec = new MockRecord({ collection: "user_interactions", data: { kind: "like", postId: "p1" } });
+    const ev = makeRecordEvent({
+      collection: "user_interactions",
+      record: rec,
+      auth: authOf({ isBanned: true, bannedUntil: "2099-01-01 00:00:00" }, { id: ACTOR }),
+      app,
+    });
+    expect(() => handlerOf(loadHook("interactions.pb.js"), "onRecordCreateRequest")(ev.e)).toThrow(/封禁/);
+    expect(ev.nextCount()).toBe(0);
   });
 });
 
