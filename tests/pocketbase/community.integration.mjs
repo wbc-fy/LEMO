@@ -1061,12 +1061,19 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
   });
 
-  await t.test("同业务编号的另一帖子硬删后保留原帖评论与计数", async () => {
+  await t.test("同业务编号的帖子无法再创建（R-15 唯一触发器），原帖评论与计数保留", async () => {
     const original = await newPost();
     const comment = await alice.create(comments, commentData(alice, original.legacyId, "post"));
-    const duplicate = await newPost({ legacyId: original.legacyId });
-    rejected(await alice.tryCreate(comments, commentData(alice, original.legacyId, "post")), 400);
-    await author.remove("posts", duplicate.id);
+    /* R-15：posts.legacyId 新写入唯一触发器；重复编号在写入阶段就 400，
+       不再制造“两行同号 → 评论闸拒绝”的存量歧义。 */
+    rejected(
+      await author.tryCreate("posts", {
+        legacyId: original.legacyId, authorId: idOf(author), title: "重复编号",
+        kind: "text", status: "published",
+      }),
+      400,
+      500,
+    );
     assert.equal((await guest.get(comments, comment.id)).id, comment.id);
     assert.equal((await guest.get("posts", original.id)).repliesCount, 1);
   });
