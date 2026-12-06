@@ -297,6 +297,16 @@ for svc in $SVCS; do
     fi
   fi
 done
+echo "── HTTP 健康检查（回环，不经反代）──"
+PB_PORT=\${PB_PORT:-8090}
+WEB_PORT=\${WEB_PORT:-3000}
+H_PB=$(curl -fsS -m 10 "http://127.0.0.1:$PB_PORT/api/health" 2>/dev/null || echo "__FAIL__")
+case "$H_PB" in
+  *'"status":"ok"'*) echo "✓ PB /api/health: $H_PB" ;;
+  *) echo "✗ PB /api/health 不通或非 ok: $H_PB"; GATE_FAIL=1 ;;
+esac
+CODE_WEB=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "http://127.0.0.1:$WEB_PORT/" 2>/dev/null || echo 000)
+if [ "$CODE_WEB" = "200" ]; then echo "✓ Web 首页 HTTP 200"; else echo "✗ Web 首页 HTTP $CODE_WEB"; GATE_FAIL=1; fi
 echo "── git HEAD ──"
 git log --oneline -1
 if [ "$GATE_FAIL" = "1" ]; then echo "DEPLOY_EXIT=93（三查未收口）"; exit 93; fi
@@ -304,6 +314,15 @@ echo "DEPLOY_EXIT=0"
 `;
 
 /* ---------- 点火 or 续接 ---------- */
+/* 部署前配置体检：错配会让容器正常启动但线上 401/500/假数据，必须在打包前拦住 */
+if (!process.argv.includes("--skip-preflight")) {
+  const pf = spawnSync(process.execPath, [path.join(root, "scripts", "preflight.mjs"), "--prod"], { stdio: "inherit", shell: false });
+  if (pf.status !== 0) {
+    console.error("\n✗ 部署前配置体检未通过，已中止（确认无误可加 --skip-preflight）");
+    process.exit(91);
+  }
+}
+
 const b64 = Buffer.from(remoteScript, "utf8").toString("base64");
 // pgrep 用 [l] 括号技巧防匹配到自身命令行
 const probe = sshOnce(`pgrep -f "[l]emo_deploy_run.sh" >/dev/null && echo __RUNNING__ || echo __IDLE__; echo __SSH_OK__`, 30000, 3);

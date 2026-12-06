@@ -4,12 +4,15 @@ on:
   pull_request:
     branches: [main, 'codex/v31-*']
     types: [opened, synchronize, reopened, ready_for_review]
+  # 合并后 main 也要有一份完整验证：PR 的绿不代表 merge 结果绿（冲突解错 / base 漂移）
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
+  group: pr-checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -76,3 +79,57 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: npm run test:pb
+
+  # ---- 迁移演练：全新库初始化 + 存量库升级（不碰真实数据）----
+  migrations:
+    name: Migration drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - name: 下载后端镜像锁定的 PocketBase
+        shell: bash
+        run: |
+          version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
+          digest=$(sed -n 's/^ARG PB_SHA256=//p' backend/Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          directory=$(mktemp -d "$RUNNER_TEMP/lemo-pocketbase-bin.XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_amd64.zip" \
+            --output "$directory/pocketbase.zip"
+          printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
+          unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
+          printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - run: node scripts/migration-drill.mjs
+
+  # ---- 备份恢复演练：真实备份产物 → 独立临时环境恢复 → 数据/集合/文件校验 ----
+  restore:
+    name: Backup restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - name: 下载后端镜像锁定的 PocketBase
+        shell: bash
+        run: |
+          version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
+          digest=$(sed -n 's/^ARG PB_SHA256=//p' backend/Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          directory=$(mktemp -d "$RUNNER_TEMP/lemo-pocketbase-bin.XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_amd64.zip" \
+            --output "$directory/pocketbase.zip"
+          printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
+          unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
+          printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - run: node scripts/restore-drill.mjs

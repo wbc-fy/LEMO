@@ -1,5 +1,7 @@
 # LEMO 部署手册（本地生产化 批次5⑦ + 公网内测 批次6④）
 
+> 部署前体检 `npm run preflight`、迁移演练 `npm run drill:migrations`、备份恢复演练 `npm run drill:restore`；完整验收与回滚清单见 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)。
+
 > 目标形态：**一台机器（或 VPS）上 `docker compose up --build` 一条命令拉起全站**。
 > 本文档覆盖：编排结构、环境变量、数据持久化、常见陷阱（尤其 `NEXT_PUBLIC_*`
 > 构建期内联）、非 Docker 的裸机替代方案；
