@@ -215,9 +215,11 @@ async function adminAccessScenario() {
     const pb = run([
       "run", "-d", "--rm", "--name", pbName, "--network", net, "--network-alias", "pocketbase",
       "-e", `SUPERUSER_EMAIL=${SUPER_EMAIL}`, "-e", `SUPERUSER_PASSWORD=${SUPER_PASS}`,
+      "-p", "127.0.0.1:18111:8090",
       "-v", `${dataDir}:/pb/pb_data`, PB_IMAGE,
     ]);
     if (pb.status !== 0) { fail("管理端：启动上游 PB", (pb.stderr || "").slice(0, 200)); return; }
+    check("管理端：上游 PB 健康", await waitHttp("http://127.0.0.1:18111/api/health"), "");
 
     const caddyfile = path.resolve("proxy", "Caddyfile");
     const startCaddy = (allow) => {
