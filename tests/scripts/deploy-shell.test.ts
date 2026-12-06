@@ -40,16 +40,18 @@ function runScript({
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(dir, ".env"), Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
-  const defaultDocker =
-    'if [ "$1" = "compose" ]; then\n' +
-    '  if [ -n "${FAKE_COMPOSE_FAIL:-}" ]; then echo "compose error" >&2; exit 3; fi\n' +
-    '  case "$*" in\n' +
-    '    *"--services"*) printf "pocketbase\\nweb\\nbackup\\n" ;;\n' +
-    '    *) HB=$(sed -n \'s/^HOST_BIND=//p\' .env); PB=$(sed -n \'s/^PB_PORT=//p\' .env); [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090;\n' +
-    '       printf "services:\\n  pocketbase:\\n    ports:\\n      - mode: host\\n        host_ip: %s\\n        published: \\"%s\\"\\n  web:\\n    ports:\\n      - host_ip: 127.0.0.1\\n" "$HB" "$PB" ;;\n' +
-    '  esac\n' +
-    'fi\n';
-  fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || defaultDocker));
+  const defaultDocker = [
+    'if [ "$1" = "compose" ]; then',
+    '  if [ -n "${FAKE_COMPOSE_FAIL:-}" ]; then echo "compose error" >&2; exit 3; fi',
+    '  case "$*" in',
+    '    *"--services"*) printf "pocketbase\\nweb\\nbackup\\n" ;;',
+    '    *) HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env);',
+    '       [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090;',
+    '       printf "services:\\n  pocketbase:\\n    ports:\\n      - host_ip: %s\\n        published: \\"%s\\"\\n  web:\\n    ports:\\n      - host_ip: 127.0.0.1\\n" "$HB" "$PB" ;;',
+    '  esac',
+    'fi',
+  ].join("\n") + "\n";
+fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || defaultDocker));
   fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\n" + (fakeCurl || "exit 7\n"));
   fs.chmodSync(path.join(bin, "docker"), 0o755);
   fs.chmodSync(path.join(bin, "curl"), 0o755);
