@@ -25,6 +25,7 @@ import { NextResponse } from "next/server";
 import { bearerFrom, verifyBearer } from "@/lib/agent/auth";
 import { apiConfig } from "@/lib/config";
 import { resolveModFile, type ModAccessRole } from "@/lib/modparts/license";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 import { resolveModGlbUrl } from "@/lib/modDelivery";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
@@ -48,6 +49,10 @@ async function isAdminToken(token: string): Promise<boolean> {
 }
 
 export async function GET(req: Request) {
+  /* R-06/R-09：签名接口按 IP 限流；登录用户另用 uid，避免共享出口误伤。 */
+  const token = bearerFrom(req);
+  let limited = rateLimitResponse(req, "mod-play-url", 120, 60_000);
+  if (limited) return limited;
   const sp = new URL(req.url).searchParams;
   const partId = (sp.get("partId") ?? "").trim();
   const prefer = sp.get("prefer") === "original" ? "original" : "processed";
@@ -55,7 +60,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "缺少 partId" }, { status: 400 });
   }
 
-  const token = bearerFrom(req);
   let uid = "";
   if (token) {
     const bearer = await verifyBearer(token);

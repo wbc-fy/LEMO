@@ -11,7 +11,7 @@
  * 生产只读；凭据只从环境变量读，不打印。
  */
 import { parseArgs } from "node:util";
-import { analyzeLegacyIds, formatLegacyReport } from "./lib/legacyid-core.mjs";
+import { analyzeLegacyIds, checkPaginationComplete, formatLegacyReport } from "./lib/legacyid-core.mjs";
 
 const COLLECTIONS = [
   "posts",
@@ -46,6 +46,7 @@ async function main() {
   const collections = {};
   for (const name of COLLECTIONS) {
     collections[name] = [];
+    let expectedTotal = null;
     for (let page = 1; ; page += 1) {
       const q = new URLSearchParams({ page: String(page), perPage: "500", sort: "id", fields: "id,legacyId" });
       const res = await fetch(`${url}/api/collections/${name}/records?${q}`, {
@@ -55,9 +56,23 @@ async function main() {
       if (!res.ok) throw new Error(`${name} 读取失败 status=${res.status}`);
       const body = await res.json();
       const items = Array.isArray(body?.items) ? body.items : [];
+      const totalItems = Number(body?.totalItems);
+      const totalPages = Number(body?.totalPages);
+      if (!Number.isSafeInteger(totalItems) || !Number.isSafeInteger(totalPages) || totalPages < 0) {
+        throw new Error(`${name} 分页元数据无效（items/totalItems/totalPages）`);
+      }
+      if (expectedTotal === null) expectedTotal = totalItems;
+      else {
+        const problem = checkPaginationComplete({ collection: name, rows: [], totalItems, firstTotalItems: expectedTotal });
+        if (problem) throw new Error(problem);
+      }
       collections[name].push(...items);
-      if (page >= (Number(body?.totalPages) || 1)) break;
+      if (page >= totalPages) break;
     }
+    const problem = checkPaginationComplete({
+      collection: name, rows: collections[name], totalItems: expectedTotal ?? -1, firstTotalItems: expectedTotal,
+    });
+    if (problem) throw new Error(problem);
   }
 
   const report = analyzeLegacyIds({ collections });

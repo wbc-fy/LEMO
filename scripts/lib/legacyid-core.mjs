@@ -31,6 +31,24 @@ export function analyzeLegacyIds(snapshot) {
   };
 }
 
+/**
+ * 分页完整性校验：脚本每集合读完必须满足 rows.length === totalItems，
+ * 且翻页期间 totalItems 不得变化（否则诊断可能漏行/重复行）。
+ * 返回 null 表示通过，否则返回错误文案。
+ */
+export function checkPaginationComplete({ collection, rows, totalItems, firstTotalItems }) {
+  if (firstTotalItems != null && totalItems !== firstTotalItems) {
+    return `${collection} 分页期间总数变化（${firstTotalItems}→${totalItems}）`;
+  }
+  if (!Number.isSafeInteger(totalItems) || totalItems < 0) {
+    return `${collection} totalItems 无效`;
+  }
+  if (rows.length !== totalItems) {
+    return `${collection} 分页不完整：读取 ${rows.length} 行，服务器报告 ${totalItems} 行`;
+  }
+  return null;
+}
+
 export function formatLegacyReport(report) {
   const lines = [];
   lines.push("legacyId 只读诊断（不修改任何数据）");

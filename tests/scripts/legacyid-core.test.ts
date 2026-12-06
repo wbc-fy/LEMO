@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeLegacyIds, formatLegacyReport } from "../../scripts/lib/legacyid-core.mjs";
+import { analyzeLegacyIds, checkPaginationComplete, formatLegacyReport } from "../../scripts/lib/legacyid-core.mjs";
 
 describe("R-15 legacyId 只读诊断核心", () => {
   it("识别跨集合重复组/重复行，空 legacyId 不计", () => {
@@ -23,6 +23,12 @@ describe("R-15 legacyId 只读诊断核心", () => {
       ["posts", "same", 2],
     ]);
     expect(formatLegacyReport(report)).toContain("legacyId=\"same\"");
+  });
+
+  it("分页完整性：行数少于 totalItems / 翻页期间总数变化 → 报错", () => {
+    expect(checkPaginationComplete({ collection: "posts", rows: [], totalItems: 10, firstTotalItems: 10 })).toMatch(/分页不完整/);
+    expect(checkPaginationComplete({ collection: "posts", rows: new Array(10).fill({}), totalItems: 11, firstTotalItems: 10 })).toMatch(/总数变化/);
+    expect(checkPaginationComplete({ collection: "posts", rows: new Array(10).fill({}), totalItems: 10, firstTotalItems: 10 })).toBeNull();
   });
 
   it("无重复 → groups 空", () => {

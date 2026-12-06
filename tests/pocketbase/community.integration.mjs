@@ -1061,6 +1061,22 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
   });
 
+  await t.test("R-15：legacyId 新写入非空、唯一、不可改（真实触发器）", async () => {
+    const id = "integration_legacy_" + randomBytes(4).toString("hex");
+    const post = await author.create("posts", {
+      legacyId: id, authorId: idOf(author), title: "legacy 守卫", kind: "text", status: "published",
+    });
+    rejected(await author.tryCreate("posts", {
+      legacyId: "", authorId: idOf(author), title: "空标识", kind: "text", status: "published",
+    }), 400);
+    rejected(await author.tryCreate("posts", {
+      legacyId: id, authorId: idOf(author), title: "重复标识", kind: "text", status: "published",
+    }), 400);
+    rejected(await author.tryUpdate("posts", post.id, { legacyId: id + "_new" }), 400);
+    const reread = await superuser.get("posts", post.id);
+    assert.equal(reread.legacyId, id, "legacyId 不得被更新改写");
+  });
+
   await t.test("同业务编号的帖子无法再创建（R-15 唯一触发器），原帖评论与计数保留", async () => {
     const original = await newPost();
     const comment = await alice.create(comments, commentData(alice, original.legacyId, "post"));
