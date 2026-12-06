@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildHealthCheck, buildServerPreflight, wrapRemote, SSH_OK, DEPLOY_EXIT } from "../../scripts/lib/deploy-checks.mjs";
-import { buildPostDeployPortCheck } from "../../scripts/lib/compose-structure.mjs";
 
 /**
  * 真实执行生成的 shell（#92 紧急修复）：
@@ -328,6 +327,25 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     expect(r.stdout).toContain("host_ip-missing");
   });
 
+  it("正常回环映射 + 不同 target 的额外映射且缺 host_ip → FAIL（缺 host_ip 不得放行）", () => {
+    const r = runShell({
+      env: { ...goodEnv },
+      composeJson: goodComposeJson({
+        pocketbase: {
+          ports: [
+            { host_ip: "127.0.0.1", target: 8090, published: "8090" },
+            { target: 9000, published: "9000" },
+          ],
+          environment: {},
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toMatch(/FAIL\s+compose 真实 ports/);
+    expect(r.stdout).toContain("extra-map target=9000");
+  });
+
   it("同一端口存在额外公网映射（0.0.0.0）→ FAIL", () => {
     const r = runShell({
       env: { ...goodEnv },
@@ -364,13 +382,13 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
   });
 });
 
-describe.skipIf(!hasSh)("部署后端口复核（独立片段，无 pf 依赖）", () => {
+describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健康检查 + 端口复核）", () => {
   const healthyCurl = 'case "$*" in *api/health*) printf \'{"code":200,"message":"API is healthy."}\' ;; *-w*) printf \'200\' ;; esac\n';
   const runner = (opts: { noContainer?: boolean; env?: Record<string, string>; dockerOverride?: string }) =>
     runShell({
       env: opts.env ?? { PB_PORT: "8090", WEB_PORT: "3000", HOST_BIND: "127.0.0.1" },
       composeJson: goodComposeJson(),
-      script: "GATE_FAIL=0\n" + buildHealthCheck() + "\n" + buildPostDeployPortCheck() + '\necho "GATE_FAIL=$GATE_FAIL"',
+      script: "GATE_FAIL=0\n" + buildHealthCheck() + '\necho "GATE_FAIL=$GATE_FAIL"',
       fakeCurl: healthyCurl,
       noContainer: opts.noContainer,
       fakeDocker: opts.dockerOverride,

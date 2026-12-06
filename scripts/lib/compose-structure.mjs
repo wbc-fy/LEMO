@@ -10,7 +10,9 @@
  * 严格性（复审要求）：
  *   - `host_ip` **缺失即拒绝**，不再"为空就放行"；
  *   - 同一内部端口的**所有**映射都要检查（不是只看第一个）；
- *   - 出现额外映射（例如同一端口又绑到 0.0.0.0）一律拒绝——不允许额外公网绑定；
+ *   - **任何非预期映射一律拒绝**（不同 target 的额外映射也不例外），
+ *     判断依据是映射本身而非 `host_ip` 是否存在——缺 `host_ip` 不能成为放行理由；
+ *     不允许额外公网绑定，也不允许端口白名单之外的映射；
  *   - JSON 解析失败/缺 python3 → 失败关闭；任何分支都不打印密钥值。
  */
 
@@ -55,9 +57,11 @@ export function buildComposeStructureCheck({ pbInternal = COMPOSE_PORT_GUIDE.pbI
     '    for p in all_ports:',
     '        if p in matched:',
     '            continue',
+    '        extra = f"{name}:extra-map target={p.get(\'target\')} published={p.get(\'published\')}"',
     '        host = p.get("host_ip", None)',
     '        if host is not None and str(host) != "":',
-    '            errs.append(f"{name}:extra-map target={p.get(\'target\')} host_ip={host}")',
+    '            extra += f" host_ip={host}"',
+    '        errs.append(extra)',
     'check("pocketbase", pb_internal, pb_port)',
     'check("web", web_internal, web_port)',
     'print("OK" if not errs else "ERR " + ";".join(errs[:6]))',
