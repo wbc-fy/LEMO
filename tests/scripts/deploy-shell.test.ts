@@ -249,13 +249,13 @@ describe.skipIf(!hasSh)("部署边界：AI 默认基址 / compose 结构化端�
   it("pocketbase 的 published 与 PB_PORT 不一致 → FAIL（只认端口映射，不认整份 YAML）", () => {
     const r = runScript({ env: { ...goodEnv, PB_PORT: "18090" }, script: buildServerPreflight() });
     /* fake docker 会按 .env 输出 published=18090（一致）；这里改用固定 8090 的 fake 校验不一致分支 */
-    expect(r.stdout).toMatch(/PB 端口映射与 HOST_BIND 一致/);
+    expect(r.stdout).toMatch(/compose 真实 ports/);
     const bad = runScript({
       env: { ...goodEnv, PB_PORT: "18090" },
       script: buildServerPreflight(),
       fakeDocker: 'if [ "$1" = "compose" ]; then case "$*" in *"--services"*) printf "pocketbase\\nweb\\n" ;; *) printf "services:\\n  pocketbase:\\n    ports:\\n      - host_ip: 127.0.0.1\\n        published: \\"8090\\"\\n" ;; esac; fi\n',
     });
-    expect(bad.stdout).toMatch(/FAIL\s+PB 端口映射与 HOST_BIND 一致/);
+    expect(bad.stdout).toMatch(/FAIL\s+compose 真实 ports/);
   });
 
   it("冲突参数被拒绝（--preflight-only 组合 / --skip-preflight + --init）", () => {
