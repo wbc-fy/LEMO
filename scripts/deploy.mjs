@@ -38,7 +38,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildServerPreflight, buildHealthCheck, DEPLOY_EXIT, parseServerPreflight } from "./lib/deploy-checks.mjs";
+import { buildServerPreflight, buildHealthCheck, DEPLOY_EXIT, parseServerPreflight, wrapRemote } from "./lib/deploy-checks.mjs";
 import { existsSync } from "node:fs";
 
 /* ---------- bash 解析（镜像外运管道宿主） ----------
@@ -71,6 +71,8 @@ const DIR = getArg("dir") || "/opt/lemo";
 const INIT = args.includes("--init");
 const SERVER_BUILD = args.includes("--server-build");
 const TIMEOUT_MIN = Number(getArg("timeout-min") || 90);
+/** 只跑服务器端配置体检后退出（运维预检 / 控制流测试）；不构建、不外运、不部署 */
+const PREFLIGHT_ONLY = args.includes("--preflight-only");
 const RUN_ID = String(Date.now());
 const RLOG = "/tmp/lemo_deploy.log";
 const RSH = "/tmp/lemo_deploy_run.sh";
@@ -129,19 +131,28 @@ const elapsedMin = (t0) => ((Date.now() - t0) / 60000).toFixed(1);
    init 模式（还没有 .env/仓库）跳过；--skip-preflight 可显式跳过。 */
 if (!INIT && !args.includes("--skip-preflight")) {
   const check = buildServerPreflight();
-  const cmd = `cd ${DIR} 2>/dev/null || { echo "✗ 远端目录不存在: ${DIR}"; echo "DEPLOY_PREFLIGHT=fail"; exit ${DEPLOY_EXIT.config}; }; ${check}`;
+  /* 远程命令统一带 __SSH_OK__：没有它 = SSH/通道失败（exit 2），不是配置失败（91） */
+  const cmd = wrapRemote(
+    `cd ${DIR} 2>/dev/null || { echo "✗ 远端目录不存在: ${DIR}"; echo "DEPLOY_PREFLIGHT=fail"; exit ${DEPLOY_EXIT.config}; }; ` + check
+  );
   const out = sshOnce(cmd, 120000, 1);
-  if (out === null) {
-    console.error(`✗ 服务器端配置体检无法执行（ssh 失败）——拒绝在未体检的情况下继续部署`);
-    process.exit(DEPLOY_EXIT.config);
+  if (out === null || !parseServerPreflight(out).sshOk) {
+    console.error(`✗ 服务器端配置体检通道失败（ssh 或远端命令未完成）——无法确认生产配置，拒绝继续`);
+    process.exit(DEPLOY_EXIT.ssh);
   }
   const verdict = parseServerPreflight(out);
-  console.log(verdict.text.trim());
+  console.log(verdict.text.replace(/__SSH_OK__/g, "").trim());
   if (!verdict.ok) {
-    console.error(`\n✗ 服务器端配置体检未通过（${verdict.failed} 项）——已在构建/外运前中止（exit ${DEPLOY_EXIT.config}）`);
+    console.error(
+      `\n✗ 服务器端配置体检未通过（${verdict.failed}/${verdict.total} 项）——已在构建/外运前中止（exit ${DEPLOY_EXIT.config}）`
+    );
     process.exit(DEPLOY_EXIT.config);
   }
   console.log("✓ 服务器端配置体检通过（构建前）");
+  if (PREFLIGHT_ONLY) {
+    console.log("PREFLIGHT_ONLY=ok —— 只体检模式：不构建、不外运、不部署");
+    process.exit(DEPLOY_EXIT.ok);
+  }
 }
 
 if (INIT) {

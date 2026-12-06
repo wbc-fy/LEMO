@@ -65,7 +65,7 @@ export function readComposeShape(file = path.join(root, "docker-compose.yml")) {
  * @param {Record<string, string>} env
  * @param {{ prod?: boolean, services?: string[], defaults?: Record<string, string> }} [opts]
  */
-export function evaluateEnv(env, { prod = false, services = [], defaults = COMPOSE_DEFAULTS } = {}) {
+export function evaluateEnv(env, { prod = false, services = [], defaults = COMPOSE_DEFAULTS, composeOk = true } = {}) {
   const checks = [];
   const add = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail });
   const val = (k) => String(env[k] ?? "").trim();
@@ -131,7 +131,7 @@ function main() {
   const env = { ...fileEnv, ...process.env };
   const shape = readComposeShape();
   const services = shape.services;
-  const { checks, failed } = evaluateEnv(env, { prod, services, defaults: shape.defaults });
+  const { checks, failed } = evaluateEnv(env, { prod, services, defaults: shape.defaults, composeOk: shape.ok });
 
   console.log(`\n部署前配置体检（${envPath}${fs.existsSync(envPath) ? "" : " · 文件不存在，仅用 process.env"}）`);
   console.log(`compose 服务：${services.join(", ") || "(none)"} · 默认端口 PB=${shape.defaults.PB_PORT} WEB=${shape.defaults.WEB_PORT}\n`);
