@@ -27,7 +27,10 @@
     "preflight": "node scripts/preflight.mjs",
     "drill:migrations": "node scripts/migration-drill.mjs",
     "drill:restore": "node scripts/restore-drill.mjs",
-    "drill:all": "npm run drill:migrations && npm run drill:restore"
+    "drill:all": "npm run drill:migrations && npm run drill:restore",
+    "ops:ai-reconcile": "node scripts/ai-reserved-sweep.mjs",
+    "bench:ops": "node scripts/bench-ops.mjs",
+    "ops:orphans-patrol": "node scripts/orphans-patrol.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",

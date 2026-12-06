@@ -65,8 +65,8 @@
 | # | 项目 | 方式 | 说明 |
 |---|---|---|---|
 | 6.1 | worker 领取/租约/结算 | [自动] | 集成测试真实 `processing_workers` 身份 |
-| 6.2 | 孤儿产物清理 | [自动] | `worker/orphans.mjs` planner 有单测；**默认 dry-run**，生产 apply 未启用（安全证明未完成） |
-| 6.3 | AI 额度长期 reserved 对账 | [自动/人工] | `/api/lemo/agent/usage/reconcile` 路由 + `scripts/ai-reserved-sweep.mjs`（**人工巡检脚本，未接 cron**） |
+| 6.2 | 孤儿产物巡检 | [自动] | `npm run ops:orphans-patrol`（rclone 清单 + PB 只读快照，**只读**）；**不提供删除** |
+| 6.3 | AI 额度长期 reserved 对账 | [自动/人工] | `/api/lemo/agent/usage/reconcile` + `npm run ops:ai-reconcile`（支持 `--alert-cmd`，**未内置 cron**） |
 | 6.4 | 额度真实扣费金额 | [未覆盖] | 依赖供应商账单，仓库只保证"不重复结算/不伪造未知用量" |
 
 ---
