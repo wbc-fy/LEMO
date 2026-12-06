@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * 设计师索引的异步竞态（V3.1.6 P2 第五批）：
- *   - 换词/换排序：旧响应不得覆盖新条件下拉到的结果，且列表立即清场不闪回；
- *   - 翻页用响应的 page/totalPages 推进；失败不推进页码、保留已有结果并可重试；
- *   - 首屏 loading 与翻页 loadingMore 分离；
- *   - 空结果与错误态互斥，错误时保留重试入口。
+ * 设计师索引的异步竞态（V3.1.6 P2 第五批；复审版）：
+ *   - 渲染层归属校验：不属于当前 keyword/sort 的列表按"还没到"处理（不闪回）；
+ *   - 换词 / 换排序：旧响应（成功与失败）都不得影响新查询；
+ *   - 翻页用响应 page/totalPages 推进；失败不推进页码、保留已有结果；
+ *   - 翻页失败只有一个重试入口，且重试读同一页；
+ *   - 翻页期间换词：旧翻页 success / catch / finally 都不影响新查询；
+ *   - 首屏错误与空结果互斥。
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
@@ -130,7 +132,7 @@ describe("DesignerIndex 异步竞态", () => {
     expect(entries()).toEqual(["d_b"]);
   });
 
-  it("换排序：旧排序的响应不得写回", async () => {
+  it("换排序：旧排序的响应（含失败）都不得写回", async () => {
     routes.set(routeKey("", "recommend"), res(["d_rec"]));
     const slowWorks = deferred<DesignerRes>();
     routes.set(routeKey("", "works"), slowWorks.promise);
@@ -152,14 +154,15 @@ describe("DesignerIndex 异步竞态", () => {
     expect(entries()).toEqual(["d_latest"]);
 
     await act(async () => {
-      slowWorks.resolve(res(["d_works"]));
+      slowWorks.reject(new Error("old sort failed"));
       await Promise.resolve();
     });
     await flush();
     expect(entries()).toEqual(["d_latest"]);
+    expect(screen.queryByText("设计师加载失败，请重试。")).toBeNull();
   });
 
-  it("翻页按响应 page 推进；失败不推进页码且保留已有结果", async () => {
+  it("翻页按响应 page 推进；失败不推进页码、只留一个重试入口且读同一页", async () => {
     routes.set(routeKey("", "recommend"), res(["d1"], 3, 1, 2));
     render(createElement(DesignerIndex) as ReactElement);
     await flush();
@@ -178,9 +181,10 @@ describe("DesignerIndex 异步竞态", () => {
     });
     await flush();
     expect(entries()).toEqual(["d1"]);
-    expect(screen.getByText("加载失败，请重试。")).not.toBeNull();
+    /* 只保留一个重试入口：加载更多按钮不再出现 */
+    expect(screen.queryByText(/加载更多/)).toBeNull();
+    expect(screen.getAllByText("重试").length).toBe(1);
 
-    /* 重试仍读第 2 页（页码未推进） */
     const retryMore = deferred<DesignerRes>();
     mocks.listDesignersPage.mockImplementationOnce(() => retryMore.promise);
     await act(async () => {
@@ -196,7 +200,62 @@ describe("DesignerIndex 异步竞态", () => {
     expect(entries()).toEqual(["d1", "d2"]);
   });
 
-  it("空结果与错误态互斥", async () => {
+  it("翻页期间换词：旧翻页成功/失败/finally 都不影响新查询", async () => {
+    routes.set(routeKey("旧", "recommend"), res(["d_old"], 3, 1, 2));
+    render(createElement(DesignerIndex) as ReactElement);
+    await typeKeyword("旧");
+    await flush();
+    expect(entries()).toEqual(["d_old"]);
+
+    /* 翻页在途 */
+    const slowPage = deferred<DesignerRes>();
+    mocks.listDesignersPage.mockImplementationOnce(() => slowPage.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText(/加载更多/));
+      await Promise.resolve();
+    });
+    expect(screen.getByText("正在加载更多…")).not.toBeNull();
+
+    /* 换词：新词立刻出结果 */
+    routes.set(routeKey("新", "recommend"), res(["d_new"], 1, 1, 1));
+    await typeKeyword("新");
+    await flush();
+    expect(entries()).toEqual(["d_new"]);
+    expect(screen.queryByText("正在加载更多…")).toBeNull();
+
+    /* 旧翻页成功 → 丢弃 */
+    await act(async () => {
+      slowPage.resolve(res(["d_old_page2"], 3, 2, 2));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(entries()).toEqual(["d_new"]);
+    expect(screen.queryByText(/加载更多/)).toBeNull();
+
+    /* 再来一轮：旧翻页失败 → 也不得把新查询打成错误 */
+    const secondOld = deferred<DesignerRes>();
+    routes.set(routeKey("新二", "recommend"), res(["d_new2"], 2, 1, 2));
+    await typeKeyword("新二");
+    await flush();
+    mocks.listDesignersPage.mockImplementationOnce(() => secondOld.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText(/加载更多/));
+      await Promise.resolve();
+    });
+    routes.set(routeKey("新三", "recommend"), res(["d_new3"], 1, 1, 1));
+    await typeKeyword("新三");
+    await flush();
+    await act(async () => {
+      secondOld.reject(new Error("old page failed"));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(entries()).toEqual(["d_new3"]);
+    expect(screen.queryByText("设计师加载失败，请重试。")).toBeNull();
+    expect(screen.queryByText("加载失败，请重试。")).toBeNull();
+  });
+
+  it("空结果与首屏错误态互斥", async () => {
     routes.set(routeKey("空", "recommend"), res([]));
     render(createElement(DesignerIndex) as ReactElement);
     await typeKeyword("空");

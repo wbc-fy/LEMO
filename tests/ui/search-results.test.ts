@@ -78,6 +78,10 @@ const notes = (over: Record<string, unknown> = {}) => ({
 });
 const designers = (over: Record<string, unknown> = {}) => ({
   items: [],
+  total: 0,
+  page: 0,
+  totalPages: 0,
+  loadingMore: false,
   loading: false,
   error: false,
   query: "键盘",
@@ -119,6 +123,7 @@ function view(over: Overrides = {}): ReactElement {
     onRetryParts: over.onRetryParts ?? vi.fn(),
     onRetryNotes: over.onRetryNotes ?? vi.fn(),
     onRetryDesigners: over.onRetryDesigners ?? vi.fn(),
+    onLoadMoreDesigners: vi.fn(),
     onClear: vi.fn(),
   });
 }

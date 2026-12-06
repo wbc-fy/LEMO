@@ -1679,3 +1679,158 @@ test("设计师索引：服务端聚合分页与可见性（真实 PB）", { tim
     assert.ok(recommend.body.designers.length > 0);
   });
 });
+
+/* ============================================================
+ * P2 第五批复审：代表作独立取样、排序决胜、可见性边界与作者资料异常
+ * ============================================================ */
+test("设计师索引复审：代表作独立、排序决胜与可见性边界（真实 PB）", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const pw = randomBytes(12).toString("hex");
+  const makeUser = (handle, name, extra = {}) =>
+    superuser.create("users", { handle, name, password: pw, passwordConfirm: pw, verified: true, ...extra });
+  const makePart = (authorId, tag, status = "published") =>
+    superuser.create("mod_parts", {
+      authorId,
+      title: `复审作品 ${tag}`,
+      glbKey: `mod-parts/${authorId}/recheck-${tag}.glb`,
+      status,
+      license: "online",
+    });
+
+  /* 分布极不均：5 / 2 / 1 件；另有作者只有草稿 */
+  const authorHeavy = await makeUser("rc_heavy", "重作品作者");
+  const authorMid = await makeUser("rc_mid", "中量作者");
+  const authorLight = await makeUser("rc_light", "轻量作者");
+  const authorDraftOnly = await makeUser("rc_draft", "只有草稿");
+
+  const heavyWorks = [];
+  for (let i = 0; i < 5; i += 1) heavyWorks.push(await makePart(authorHeavy.id, `heavy-${i}`));
+  await makePart(authorMid.id, "mid-0");
+  await makePart(authorMid.id, "mid-1");
+  await makePart(authorLight.id, "light-0");
+  await makePart(authorDraftOnly.id, "draft-0", "hidden");
+
+  await t.test("代表作按作者独立取前 3（分布极不均也不塌陷）", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.designers[0].worksCount, 5);
+    assert.equal(res.body.designers[0].works.length, 3, "5 件作品应取 3 件代表作");
+
+    const mid = await call({ keyword: "中量作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(mid.body.designers[0].works.length, 2);
+
+    const light = await call({ keyword: "轻量作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(light.body.designers[0].works.length, 1);
+
+    const draftOnly = await call({ keyword: "只有草稿", page: 1, perPage: 20, sort: "works" });
+    assert.equal(draftOnly.body.totalItems, 0, "只有草稿的作者不得进索引");
+  });
+
+  await t.test("代表作稳定排序：与 created 降序、id 升序一致", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    const works = res.body.designers[0].works;
+    const sorted = [...works].sort((a, b) =>
+      String(b.created).localeCompare(String(a.created)) || String(a.id).localeCompare(String(b.id))
+    );
+    assert.deepEqual(works.map((w) => w.id), sorted.map((w) => w.id));
+  });
+
+  /* 同名同作品数：5 位各 2 件，跨页不得重复或漏 */
+  const twins = [];
+  for (let i = 0; i < 5; i += 1) {
+    const user = await makeUser(`rc_twin_${i}`, "重名设计师");
+    await makePart(user.id, `twin-${i}-a`);
+    await makePart(user.id, `twin-${i}-b`);
+    twins.push(user);
+  }
+
+  await t.test("同名同作品数作者跨页不重不漏（id 决胜）", async () => {
+    const first = await call({ keyword: "重名设计师", page: 1, perPage: 2, sort: "works" });
+    assert.equal(first.body.totalItems, 5, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 3);
+    const seen = [];
+    for (let p = 1; p <= 3; p += 1) {
+      const res = await call({ keyword: "重名设计师", page: p, perPage: 2, sort: "works" });
+      seen.push(...res.body.designers.map((d) => d.id));
+    }
+    assert.equal(seen.length, 5);
+    assert.equal(new Set(seen).size, 5, "跨页不得重复");
+    for (const user of twins) assert.ok(seen.includes(user.id), "不得漏人");
+  });
+
+  /* 25 位设计师共享同一关键词 */
+  const sameWord = [];
+  for (let i = 0; i < 25; i += 1) {
+    const user = await makeUser(`rc_same_${String(i).padStart(2, "0")}`, `同词设计师${String(i).padStart(2, "0")}`);
+    await makePart(user.id, `same-${i}`);
+    sameWord.push(user);
+  }
+
+  await t.test("超过 20 位设计师匹配同一关键词可浏览全部", async () => {
+    const first = await call({ keyword: "同词设计师", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(first.body.totalItems, 25, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 2);
+    assert.equal(first.body.designers.length, 20);
+    const second = await call({ keyword: "同词设计师", page: 2, perPage: 20, sort: "recommend" });
+    const ids = [...first.body.designers, ...second.body.designers].map((d) => d.id);
+    assert.equal(new Set(ids).size, 25, "两页必须覆盖全部 25 位");
+    for (const user of sameWord) assert.ok(ids.includes(user.id));
+  });
+
+  await t.test("官方认证优先排序", async () => {
+    await superuser.update("users", authorLight.id, { official: true });
+    const res = await call({ keyword: "", page: 1, perPage: 5, sort: "recommend" });
+    assert.equal(res.body.designers[0].id, authorLight.id, "官方认证必须排第一: " + JSON.stringify(res.body.designers.map((d) => d.id)));
+    assert.equal(res.body.designers[0].official, true);
+    await superuser.update("users", authorLight.id, { official: false });
+  });
+
+  await t.test("下架后计数下降，重新发布后恢复", async () => {
+    const before = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.designers[0].worksCount, 5);
+
+    await superuser.update("mod_parts", heavyWorks[0].id, { status: "hidden" });
+    const hidden = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(hidden.body.designers[0].worksCount, 4, "下架后计数 -1");
+    assert.equal(hidden.body.designers[0].works.length, 3);
+
+    await superuser.update("mod_parts", heavyWorks[0].id, { status: "published" });
+    const back = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(back.body.designers[0].worksCount, 5, "重新发布后计数恢复");
+  });
+
+  await t.test("作者资料异常：已删除作者的作品不进索引", async () => {
+    const doomed = await makeUser("rc_doomed", "将被删除的作者");
+    await makePart(doomed.id, "doomed-0");
+    const before = await call({ keyword: "将被删除的作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.totalItems, 1);
+
+    await superuser.remove("users", doomed.id);
+    const after = await call({ keyword: "将被删除的作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(after.status, 200);
+    assert.equal(after.body.totalItems, 0, "作者被删除后不得再出现在索引里");
+    assert.equal(after.body.designers.length, 0);
+  });
+
+  await t.test("聚合接口只回白名单字段、不留异常细节", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.status, 200);
+    const designer = res.body.designers[0];
+    assert.ok(!("detail" in res.body), "响应不得包含 detail");
+    assert.deepEqual(Object.keys(designer.user).sort(), [
+      "avatar", "avatarStyle", "bio", "collectionId", "collectionName", "handle", "id", "name", "official",
+    ]);
+    assert.ok(!("password" in designer.user) && !("email" in designer.user));
+    const work = designer.works[0];
+    assert.ok(!("processedKey" in work) || typeof work.processedKey === "string");
+    assert.ok(!("ownerId" in work) && !("internalNote" in work));
+  });
+});

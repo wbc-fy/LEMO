@@ -4,11 +4,14 @@
  * 指南 04「设计师索引」容器：搜索（防抖 300ms）+ 排序胶囊（推荐 / 最新 / 作品数）
  * + 列表与分页。只统计公开作品（数据口径在 listDesignersPage，与详情页同权限）。
  *
- * V3.1.6：服务端聚合分页 + 异步竞态收口——
- * - 每次查询带自己的代次与「查询条件快照」，响应回来先比对再落地；
- * - 换词 / 换排序时立即清空列表并复位"加载更多"，旧响应一律丢弃；
- * - 翻页用响应里的 page 推进，失败不推进页码、保留已有结果并给重试；
- * - 首屏加载与翻页加载分开（loading / loadingMore），空态与错误态互斥。
+ * V3.1.6（复审）：服务端聚合分页 + 异步竞态收口——
+ * - 每次查询带代次与「条件快照」，响应回来先比对再落地；
+ * - **渲染层再校验归属**：列表属于哪组 keyword/sort 由 `ownedBy` 记录，条件不符就当作
+ *   "还没到"（骨架屏），旧结果不会闪回；
+ * - 翻页入口校验 loading / loadingMore / 页码上限 / 所属条件；
+ * - 旧翻页响应的 success / catch / finally 都不会影响新查询（代次 + 条件双判）；
+ * - 首屏错误与翻页错误分开：翻页失败只保留**一个**重试入口（同一个 loadMore，读同一页），
+ *   失败不推进页码。
  */
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -30,12 +33,20 @@ export default function DesignerIndex() {
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState(false);
+  /** "first" = 首屏/换条件失败；"more" = 翻页失败（保留已有结果，重试同一页） */
+  const [errorKind, setErrorKind] = useState<"" | "first" | "more">("");
   const [attempt, setAttempt] = useState(0);
   const seq = useRef(0);
-  /* 当前生效的查询条件：翻页/失败分支都要比对它，避免旧条件写回 */
+  /** 当前列表属于哪组条件；渲染与翻页都以它为准 */
+  const ownedBy = useRef<{ keyword: string; sort: DesignerSort }>({ keyword: "", sort: "recommend" });
   const active = useRef({ keyword: "", sort: "recommend" as DesignerSort });
   active.current = { keyword, sort };
+
+  const owned = ownedBy.current.keyword === keyword && ownedBy.current.sort === sort;
+  const visible = owned ? items : [];
+  const ownedPage = owned ? page : 0;
+  const ownedTotalPages = owned ? totalPages : 0;
+  const ownedTotal = owned ? total : 0;
 
   /* 输入防抖 300ms → 查询词 */
   useEffect(() => {
@@ -49,9 +60,9 @@ export default function DesignerIndex() {
     const kw = keyword;
     const order = sort;
     setLoading(true);
-    setLoadingMore(false); // 换条件必须收掉"加载更多"态（旧 finally 会被 seq 跳过）
-    setError(false);
-    setItems([]); // 立即清场：旧条件下的结果不得在新条件下方残留
+    setLoadingMore(false);
+    setErrorKind("");
+    setItems([]); // 立即清场：旧条件下的结果不在新条件下残留
     setTotal(0);
     setPage(0);
     setTotalPages(0);
@@ -59,6 +70,7 @@ export default function DesignerIndex() {
       .then((res) => {
         if (my !== seq.current) return;
         if (active.current.keyword !== kw || active.current.sort !== order) return;
+        ownedBy.current = { keyword: kw, sort: order };
         setItems(res.designers);
         setTotal(res.totalItems);
         setPage(res.page);
@@ -66,7 +78,8 @@ export default function DesignerIndex() {
       })
       .catch(() => {
         if (my !== seq.current) return;
-        setError(true);
+        if (active.current.keyword !== kw || active.current.sort !== order) return;
+        setErrorKind("first");
       })
       .finally(() => {
         if (my === seq.current) setLoading(false);
@@ -75,12 +88,14 @@ export default function DesignerIndex() {
 
   function loadMore() {
     if (loading || loadingMore) return;
-    const kw = active.current.keyword;
-    const order = active.current.sort;
+    const kw = ownedBy.current.keyword;
+    const order = ownedBy.current.sort;
+    /* 归属校验：列表不属于当前条件时不允许翻页 */
+    if (kw !== active.current.keyword || order !== active.current.sort) return;
     if (page >= totalPages) return;
     const my = ++seq.current;
     setLoadingMore(true);
-    setError(false);
+    setErrorKind("");
     listDesignersPage({ page: page + 1, perPage: PER_PAGE, keyword: kw, sort: order, strict: true })
       .then((res) => {
         if (my !== seq.current) return;
@@ -94,17 +109,17 @@ export default function DesignerIndex() {
         setTotalPages(res.totalPages);
       })
       .catch(() => {
-        if (my !== seq.current) return;
         /* 失败不推进页码：保留已有结果，重试仍读同一页 */
+        if (my !== seq.current) return;
         if (active.current.keyword !== kw || active.current.sort !== order) return;
-        setError(true);
+        setErrorKind("more");
       })
       .finally(() => {
         if (my === seq.current) setLoadingMore(false);
       });
   }
 
-  const canLoadMore = !loading && !loadingMore && !error && page > 0 && page < totalPages;
+  const canLoadMore = !loading && !loadingMore && errorKind !== "more" && ownedPage > 0 && ownedPage < ownedTotalPages;
 
   return (
     <div className="lm-designers">
@@ -123,42 +138,42 @@ export default function DesignerIndex() {
         ))}
       </div>
 
-      {error ? (
+      {/* 翻页失败只留这一个重试入口（读同一页）；首屏失败走 attempt 重拉第一页 */}
+      {errorKind === "more" && visible.length ? (
         <div className="lm-designers__error" role="alert">
-          <span className="lm-meta">{items.length ? "加载失败，请重试。" : "设计师加载失败，请重试。"}</span>
-          <Button
-            variant="soft"
-            onClick={() => {
-              if (items.length && canLoadMore === false && page > 0 && page < totalPages) {
-                /* 翻页失败：重试同一页；否则重跑第一页 */
-                loadMore();
-                return;
-              }
-              setAttempt((n) => n + 1);
-            }}
-          >
+          <span className="lm-meta">加载失败，请重试。</span>
+          <Button variant="soft" onClick={loadMore}>
             重试
           </Button>
         </div>
       ) : null}
 
-      {loading && !items.length ? <SkeletonRows count={4} /> : null}
+      {errorKind === "first" ? (
+        <div className="lm-designers__error" role="alert">
+          <span className="lm-meta">设计师加载失败，请重试。</span>
+          <Button variant="soft" onClick={() => setAttempt((n) => n + 1)}>
+            重试
+          </Button>
+        </div>
+      ) : null}
 
-      {!loading && !error && !items.length ? (
+      {loading && !visible.length ? <SkeletonRows count={4} /> : null}
+
+      {!loading && errorKind !== "first" && !visible.length ? (
         <EmptyState text={keyword ? "没有匹配的设计师" : "还没有发布作品的设计师"} />
       ) : null}
 
-      {items.length ? (
+      {visible.length ? (
         <>
           <div className="lm-designers__list">
-            {items.map((designer) => (
+            {visible.map((designer) => (
               <DesignerEntryCard key={designer.id} designer={designer} />
             ))}
           </div>
           {loadingMore ? <p className="lm-meta">正在加载更多…</p> : null}
-          {!loadingMore && page < totalPages ? (
+          {canLoadMore ? (
             <Button variant="soft" block onClick={loadMore}>
-              加载更多（{items.length}/{total}）
+              加载更多（{visible.length}/{ownedTotal}）
             </Button>
           ) : null}
         </>

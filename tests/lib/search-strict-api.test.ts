@@ -6,10 +6,21 @@ import { describe, expect, it, vi } from "vitest";
  * - **remoteBoot=false 时**：主动 mock / 本地演示仍回落 mock；真实网络故障必须抛出；
  * - 默认（strict=false）保持既有"吞错返回空"的契约。
  */
-const state = vi.hoisted(() => ({ fail: true, remote: true, intentional: false }));
+const state = vi.hoisted(() => ({
+  fail: true,
+  remote: true,
+  intentional: false,
+  /* designers 聚合路由的独立开关：null=成功，Error=失败，对象=返回该结果 */
+  sendResult: null as null | Error | Record<string, unknown>,
+}));
 
 vi.mock("../../src/lib/pocketbase", () => ({
   pb: () => ({
+    send: async () => {
+      if (state.sendResult instanceof Error) throw state.sendResult;
+      if (state.sendResult) return state.sendResult;
+      return { designers: [], totalItems: 0, totalPages: 1, page: 1, perPage: 20 };
+    },
     collection: () => ({
       getList: async () => {
         if (state.fail) throw Object.assign(new Error("network down"), { status: 0 });
@@ -47,7 +58,7 @@ vi.mock("../../src/lib/mock", () => ({
   findUserById: () => null,
 }));
 
-const { listModPartsPage, listModPartDesigners } = await import("../../src/lib/api/modparts/catalog");
+const { listModPartsPage, listModPartDesigners, listDesignersPage } = await import("../../src/lib/api/modparts/catalog");
 const { searchPostsPaged } = await import("../../src/lib/api/posts/queries");
 
 const reset = (over: Partial<typeof state> = {}) => {
@@ -77,8 +88,12 @@ describe("搜索严格接口", () => {
   });
 
   it("listModPartDesigners：strict 抛错，默认返回空数组", async () => {
+    /* 设计师现在走聚合路由（pb.send），异常由聚合请求体现 */
     reset({ fail: true, remote: true });
+    state.sendResult = new Error("聚合接口 500");
     await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow();
+    reset({ fail: true, remote: true });
+    state.sendResult = new Error("聚合接口 500");
     await expect(listModPartDesigners()).resolves.toEqual([]);
   });
 
@@ -101,5 +116,55 @@ describe("搜索严格接口", () => {
     await expect(listModPartsPage({ keyword: "键盘" })).resolves.toMatchObject({ parts: [] });
     await expect(listModPartDesigners()).resolves.toEqual([]);
     await expect(searchPostsPaged({ keyword: "键盘" })).resolves.toMatchObject({ posts: [] });
+  });
+});
+
+describe("设计师聚合接口的严格契约（模拟 pb.send）", () => {
+  it("成功：按服务端返回映射设计师与代表作", async () => {
+    reset({ remote: true });
+    state.sendResult = {
+      designers: [
+        {
+          id: "u1",
+          worksCount: 5,
+          lastWorkAt: "2026-12-01 00:00:00.000Z",
+          name: "甲",
+          official: true,
+          user: { id: "u1", handle: "jia", name: "甲", bio: "", avatar: "", avatarStyle: null, official: true },
+          works: [],
+        },
+      ],
+      totalItems: 1,
+      totalPages: 1,
+      page: 1,
+      perPage: 20,
+    };
+    const page = await listDesignersPage({ page: 1, perPage: 20, keyword: "甲", sort: "works", strict: true });
+    expect(page.totalItems).toBe(1);
+    expect(page.designers[0]).toMatchObject({ id: "u1", handle: "jia", worksCount: 5, official: true });
+  });
+
+  it("失败：strict 抛出，默认返回空页（不伪造 200）", async () => {
+    reset({ remote: true });
+    state.sendResult = new Error("聚合接口 500");
+    await expect(listDesignersPage({ strict: true })).rejects.toThrow();
+    reset({ remote: true });
+    state.sendResult = new Error("聚合接口 500");
+    await expect(listDesignersPage()).resolves.toMatchObject({ designers: [], totalItems: 0 });
+  });
+
+  it("空结果：strict 正常返回空页而不是抛错", async () => {
+    reset({ remote: true });
+    state.sendResult = { designers: [], totalItems: 0, totalPages: 1, page: 1, perPage: 20 };
+    await expect(listDesignersPage({ keyword: "没有", strict: true })).resolves.toMatchObject({
+      designers: [],
+      totalItems: 0,
+    });
+  });
+
+  it("listModPartDesigners 也走同一聚合接口（strict 失败抛出）", async () => {
+    reset({ remote: true });
+    state.sendResult = new Error("聚合接口 500");
+    await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow();
   });
 });

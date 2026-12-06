@@ -62,13 +62,21 @@ vi.mock("@/features/search/SearchResults", () => ({
       totalPages: number;
     };
     notes: { items: { id: string }[]; loading: boolean; loadingMore: boolean; error: boolean; total: number };
-    designers: { items: { id: string }[]; loading: boolean; error: boolean };
+    designers: {
+      items: { id: string }[];
+      loading: boolean;
+      loadingMore: boolean;
+      error: boolean;
+      page: number;
+      totalPages: number;
+    };
     onLoadMoreParts: () => void;
     onLoadMoreNotes: () => void;
     onPartCategory: (next: string) => void;
     onClear: () => void;
     onRetryParts: () => void;
     onRetryNotes: () => void;
+    onLoadMoreDesigners: () => void;
     onRetryDesigners: () => void;
   }) =>
     createElement(
@@ -77,6 +85,7 @@ vi.mock("@/features/search/SearchResults", () => ({
       createElement("span", { "data-testid": "query" }, props.query),
       createElement("span", { "data-testid": "parts-ids" }, props.parts.items.map((p) => p.id).join(",")),
       createElement("span", { "data-testid": "notes-ids" }, props.notes.items.map((p) => p.id).join(",")),
+      createElement("span", { "data-testid": "designer-ids" }, props.designers.items.map((d) => d.id).join(",")),
       createElement(
         "span",
         { "data-testid": "states" },
@@ -95,7 +104,14 @@ vi.mock("@/features/search/SearchResults", () => ({
             error: props.notes.error,
             total: props.notes.total,
           },
-          designers: { loading: props.designers.loading, error: props.designers.error, count: props.designers.items.length },
+          designers: {
+            loading: props.designers.loading,
+            loadingMore: props.designers.loadingMore ?? false,
+            error: props.designers.error,
+            count: props.designers.items.length,
+            page: props.designers.page ?? 0,
+            totalPages: props.designers.totalPages ?? 0,
+          },
         }),
       ),
       createElement("button", { type: "button", onClick: props.onLoadMoreParts }, "more-parts"),
@@ -106,6 +122,7 @@ vi.mock("@/features/search/SearchResults", () => ({
       createElement("button", { type: "button", onClick: props.onRetryParts }, "retry-parts"),
       createElement("button", { type: "button", onClick: props.onRetryNotes }, "retry-notes"),
       createElement("button", { type: "button", onClick: props.onRetryDesigners }, "retry-designers"),
+      createElement("button", { type: "button", onClick: props.onLoadMoreDesigners }, "more-designers"),
     ),
 }));
 
@@ -142,6 +159,13 @@ const partsRoutes = new Map<string, PartRes | Promise<PartRes> | Error>();
 const notesRoutes = new Map<string, NoteRes | Promise<NoteRes> | Error>();
 const designerRoutes = new Map<string, Designer[]>();
 const designerWorkRoutes = new Map<string, string[]>();
+let slowDesignerPage: ReturnType<typeof deferred<{
+  designers: { id: string; handle: string; name: string; worksCount: number; works: { id: string; effectPhotos: never[] }[] }[];
+  totalItems: number;
+  totalPages: number;
+  page: number;
+  perPage: number;
+}>>;
 const worksRoutes = new Map<string, PartRes | Error>();
 const routeKey = (keyword: string, category = "") => `${keyword}|${category}`;
 
@@ -472,4 +496,115 @@ describe("SearchView 异步生命周期", () => {
     expect(ids("parts")).toBe("fresh");
     expect(states().parts).toMatchObject({ error: false, loadingMore: false, page: 1 });
   });;
+});
+
+describe("SearchView 设计师分组分页", () => {
+  it("设计师翻页：追加下一页；失败保留已加载并同页重试", async () => {
+    designerRoutes.set("__all__", [
+      { id: "d1", name: "甲", handle: "a", worksCount: 1 },
+      { id: "d2", name: "乙", handle: "b", worksCount: 1 },
+    ]);
+    let page2 = deferred<{ designers: { id: string; handle: string; name: string; worksCount: number; works: { id: string; effectPhotos: never[] }[] }[]; totalItems: number; totalPages: number; page: number; perPage: number }>();
+    mocks.listDesignersPage.mockImplementation((opts: { page?: number; keyword?: string }) => {
+      if ((opts.page ?? 1) === 1) {
+        return Promise.resolve({
+          designers: [{ id: "d1", handle: "a", name: "甲", worksCount: 1, works: [] }],
+          totalItems: 2,
+          totalPages: 2,
+          page: 1,
+          perPage: 20,
+        });
+      }
+      return page2.promise;
+    });
+
+    renderView();
+    await typeQuery("甲");
+    await flush();
+    expect(screen.getByTestId("designer-ids").textContent).toBe("d1");
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-designers"));
+      await Promise.resolve();
+    });
+    expect(states().designers.loadingMore).toBe(true);
+
+    await act(async () => {
+      page2.reject(new Error("page2 failed"));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(screen.getByTestId("designer-ids").textContent).toBe("d1");
+    expect(states().designers).toMatchObject({ loadingMore: false, error: true, page: 1, totalPages: 2 });
+
+    /* 重试同一页 */
+    const retry = deferred<{ designers: { id: string; handle: string; name: string; worksCount: number; works: { id: string; effectPhotos: never[] }[] }[]; totalItems: number; totalPages: number; page: number; perPage: number }>();
+    mocks.listDesignersPage.mockImplementationOnce(() => retry.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-designers"));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      retry.resolve({
+        designers: [{ id: "d2", handle: "b", name: "乙", worksCount: 1, works: [] }],
+        totalItems: 2,
+        totalPages: 2,
+        page: 2,
+        perPage: 20,
+      });
+      await Promise.resolve();
+    });
+    await flush();
+    expect(mocks.listDesignersPage.mock.calls.at(-1)?.[0]).toMatchObject({ page: 2 });
+    expect(screen.getByTestId("designer-ids").textContent).toBe("d1,d2");
+  });
+
+  it("设计师翻页期间换词：旧翻页响应被丢弃", async () => {
+    slowDesignerPage = deferred();
+    mocks.listDesignersPage.mockImplementation((opts: { page?: number; keyword?: string }) => {
+      if ((opts.keyword ?? "") === "旧词" && (opts.page ?? 1) === 1) {
+        return Promise.resolve({
+          designers: [{ id: "old1", handle: "o", name: "旧词", worksCount: 2, works: [] }],
+          totalItems: 2,
+          totalPages: 2,
+          page: 1,
+          perPage: 20,
+        });
+      }
+      if ((opts.keyword ?? "") === "旧词") return slowDesignerPage.promise;
+      return Promise.resolve({
+        designers: [{ id: "new1", handle: "n", name: "新词", worksCount: 1, works: [] }],
+        totalItems: 1,
+        totalPages: 1,
+        page: 1,
+        perPage: 20,
+      });
+    });
+
+    renderView();
+    await typeQuery("旧词");
+    await flush();
+    expect(screen.getByTestId("designer-ids").textContent).toBe("old1");
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-designers"));
+      await Promise.resolve();
+    });
+    await typeQuery("新词");
+    await flush();
+    expect(screen.getByTestId("designer-ids").textContent).toBe("new1");
+
+    await act(async () => {
+      slowDesignerPage.resolve({
+        designers: [{ id: "old2", handle: "o2", name: "旧页", worksCount: 2, works: [] }],
+        totalItems: 2,
+        totalPages: 2,
+        page: 2,
+        perPage: 20,
+      });
+      await Promise.resolve();
+    });
+    await flush();
+    expect(screen.getByTestId("designer-ids").textContent).toBe("new1");
+  });
 });
