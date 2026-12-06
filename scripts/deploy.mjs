@@ -73,6 +73,15 @@ const SERVER_BUILD = args.includes("--server-build");
 const TIMEOUT_MIN = Number(getArg("timeout-min") || 90);
 /** 只跑服务器端配置体检后退出（运维预检 / 控制流测试）；不构建、不外运、不部署 */
 const PREFLIGHT_ONLY = args.includes("--preflight-only");
+/* 冲突参数：只体检模式必须独立、绝不允许被 skip/init 组合成"继续部署" */
+if (PREFLIGHT_ONLY && (args.includes("--skip-preflight") || args.includes("--init") || args.includes("--server-build"))) {
+  console.error("✗ --preflight-only 只能单独使用（不能与 --skip-preflight/--init/--server-build 组合）");
+  process.exit(DEPLOY_EXIT.ssh);
+}
+if (args.includes("--skip-preflight") && args.includes("--init")) {
+  console.error("✗ --skip-preflight 不能与 --init 组合");
+  process.exit(DEPLOY_EXIT.ssh);
+}
 const RUN_ID = String(Date.now());
 const RLOG = "/tmp/lemo_deploy.log";
 const RSH = "/tmp/lemo_deploy_run.sh";

@@ -40,7 +40,20 @@ function runScript({
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(dir, ".env"), Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
   fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
-  fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || 'if [ "$1" = "compose" ]; then printf "pocketbase\\nweb\\nbackup\\n"; fi\n'));
+  const defaultDocker = [
+    'if [ "$1" = "compose" ]; then',
+    '  if [ -n "${FAKE_COMPOSE_FAIL:-}" ]; then echo "compose error" >&2; exit 3; fi',
+    '  case "$*" in',
+    '    *"--services"*) printf "pocketbase\nweb\nbackup\n" ;;',
+    '    *"port pocketbase"*)',
+    '      HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env);',
+    '      [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090;',
+    '      printf "%s:%s\n" "$HB" "$PB" ;;',
+    '    *) printf "services:\n  pocketbase:\n  web:\n" ;;',
+    '  esac',
+    'fi',
+  ].join("\n") + "\n";
+fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + (fakeDocker || defaultDocker));
   fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\n" + (fakeCurl || "exit 7\n"));
   fs.chmodSync(path.join(bin, "docker"), 0o755);
   fs.chmodSync(path.join(bin, "curl"), 0o755);
@@ -187,5 +200,56 @@ describe.skipIf(!hasSh)("deploy 控制流（fake ssh，真实执行）", () => {
     const r = runDeploy("ok");
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("PREFLIGHT_ONLY=ok");
+  });
+});
+
+describe.skipIf(!hasSh)("部署边界：AI 默认基址 / compose 结构化端口 / 参数组合", () => {
+  it("AI 启用且基址留空 → 视为官方 https 默认，通过", () => {
+    const r = runScript({ env: { ...goodEnv, LEMO_AGENT_ENABLED: "true", LEMO_AI_API_KEY: "k" }, script: buildServerPreflight() });
+    expect(r.stdout).toMatch(/PASS\s+AI 基址为 https（留空=官方默认）/);
+    expect(r.stdout).toContain("DEPLOY_PREFLIGHT=ok");
+    expect(r.status).toBe(0);
+  });
+
+  it("AI 基址写成 http → FAIL", () => {
+    const r = runScript({
+      env: { ...goodEnv, LEMO_AGENT_ENABLED: "true", LEMO_AI_API_KEY: "k", LEMO_AI_BASE_URL: "http://api.example" },
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toMatch(/FAIL\s+AI 基址为 https/);
+  });
+
+  it("compose 退出码非 0 → 体检失败（不能当没有服务）", () => {
+    const r = runScript({ env: goodEnv, script: buildServerPreflight(), fakeDocker: 'echo "boom" >&2; exit 3\n' });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toMatch(/FAIL\s+compose 配置可解析/);
+  });
+
+  it("pocketbase 的 published 与 PB_PORT 不一致 → FAIL（只认端口映射，不认整份 YAML）", () => {
+    const r = runScript({ env: { ...goodEnv, PB_PORT: "18090" }, script: buildServerPreflight() });
+    /* fake docker 会按 .env 输出 published=18090（一致）；这里改用固定 8090 的 fake 校验不一致分支 */
+    expect(r.stdout).toMatch(/PB 端口映射与 HOST_BIND 一致/);
+    const bad = runScript({
+      env: { ...goodEnv, PB_PORT: "18090" },
+      script: buildServerPreflight(),
+      fakeDocker: 'if [ "$1" = "compose" ]; then case "$*" in *"--services"*) printf "pocketbase\\nweb\\n" ;; *) printf "services:\\n  pocketbase:\\n    ports:\\n      - host_ip: 127.0.0.1\\n        published: \\"8090\\"\\n" ;; esac; fi\n',
+    });
+    expect(bad.stdout).toMatch(/FAIL\s+PB 端口映射与 HOST_BIND 一致/);
+  });
+
+  it("冲突参数被拒绝（--preflight-only 组合 / --skip-preflight + --init）", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-deploy-flags-"));
+    const runFlags = (flags: string[]) =>
+      spawnSync(process.execPath, [path.join(root, "scripts", "deploy.mjs"), "--host", "fake@example", ...flags], {
+        cwd: root, encoding: "utf8", timeout: 30000,
+      });
+    const a = runFlags(["--preflight-only", "--skip-preflight"]);
+    expect(a.status).toBe(DEPLOY_EXIT.ssh);
+    const b = runFlags(["--preflight-only", "--init"]);
+    expect(b.status).toBe(DEPLOY_EXIT.ssh);
+    const c = runFlags(["--skip-preflight", "--init"]);
+    expect(c.status).toBe(DEPLOY_EXIT.ssh);
+    void dir;
   });
 });
