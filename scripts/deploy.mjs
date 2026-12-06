@@ -36,6 +36,9 @@
  *     冲突即说明有残留容器，脚本提示 docker compose down）。
  */
 import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildServerPreflight, buildHealthCheck, DEPLOY_EXIT, parseServerPreflight } from "./lib/deploy-checks.mjs";
 import { existsSync } from "node:fs";
 
 /* ---------- bash 解析（镜像外运管道宿主） ----------
@@ -55,6 +58,9 @@ const BASH =
     : "bash";
 
 /* ---------- 参数解析 ---------- */
+/** 仓库根：preflight 本地模式要用；同时避免"未定义 root"的 ReferenceError（#92 P1） */
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
 const args = process.argv.slice(2);
 const getArg = (name) => {
   const i = args.indexOf(`--${name}`);
@@ -118,6 +124,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const elapsedMin = (t0) => ((Date.now() - t0) / 60000).toFixed(1);
 
 /* ---------- 首次初始化：clone + .env 模板 ---------- */
+/* ---------- 服务器端体检（在**本地构建与镜像外运之前**）----------
+   检查的是目标机真实生效的 .env；只回 PASS/FAIL，密钥值不出服务器。
+   init 模式（还没有 .env/仓库）跳过；--skip-preflight 可显式跳过。 */
+if (!INIT && !args.includes("--skip-preflight")) {
+  const check = buildServerPreflight();
+  const cmd = `cd ${DIR} 2>/dev/null || { echo "✗ 远端目录不存在: ${DIR}"; echo "DEPLOY_PREFLIGHT=fail"; exit ${DEPLOY_EXIT.config}; }; ${check}`;
+  const out = sshOnce(cmd, 120000, 1);
+  if (out === null) {
+    console.error(`✗ 服务器端配置体检无法执行（ssh 失败）——拒绝在未体检的情况下继续部署`);
+    process.exit(DEPLOY_EXIT.config);
+  }
+  const verdict = parseServerPreflight(out);
+  console.log(verdict.text.trim());
+  if (!verdict.ok) {
+    console.error(`\n✗ 服务器端配置体检未通过（${verdict.failed} 项）——已在构建/外运前中止（exit ${DEPLOY_EXIT.config}）`);
+    process.exit(DEPLOY_EXIT.config);
+  }
+  console.log("✓ 服务器端配置体检通过（构建前）");
+}
+
 if (INIT) {
   const code = ssh(
     `set -e; ` +
@@ -297,16 +323,7 @@ for svc in $SVCS; do
     fi
   fi
 done
-echo "── HTTP 健康检查（回环，不经反代）──"
-PB_PORT=\${PB_PORT:-8090}
-WEB_PORT=\${WEB_PORT:-3000}
-H_PB=$(curl -fsS -m 10 "http://127.0.0.1:$PB_PORT/api/health" 2>/dev/null || echo "__FAIL__")
-case "$H_PB" in
-  *'"status":"ok"'*) echo "✓ PB /api/health: $H_PB" ;;
-  *) echo "✗ PB /api/health 不通或非 ok: $H_PB"; GATE_FAIL=1 ;;
-esac
-CODE_WEB=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "http://127.0.0.1:$WEB_PORT/" 2>/dev/null || echo 000)
-if [ "$CODE_WEB" = "200" ]; then echo "✓ Web 首页 HTTP 200"; else echo "✗ Web 首页 HTTP $CODE_WEB"; GATE_FAIL=1; fi
+${buildHealthCheck()}
 echo "── git HEAD ──"
 git log --oneline -1
 if [ "$GATE_FAIL" = "1" ]; then echo "DEPLOY_EXIT=93（三查未收口）"; exit 93; fi
@@ -314,15 +331,6 @@ echo "DEPLOY_EXIT=0"
 `;
 
 /* ---------- 点火 or 续接 ---------- */
-/* 部署前配置体检：错配会让容器正常启动但线上 401/500/假数据，必须在打包前拦住 */
-if (!process.argv.includes("--skip-preflight")) {
-  const pf = spawnSync(process.execPath, [path.join(root, "scripts", "preflight.mjs"), "--prod"], { stdio: "inherit", shell: false });
-  if (pf.status !== 0) {
-    console.error("\n✗ 部署前配置体检未通过，已中止（确认无误可加 --skip-preflight）");
-    process.exit(91);
-  }
-}
-
 const b64 = Buffer.from(remoteScript, "utf8").toString("base64");
 // pgrep 用 [l] 括号技巧防匹配到自身命令行
 const probe = sshOnce(`pgrep -f "[l]emo_deploy_run.sh" >/dev/null && echo __RUNNING__ || echo __IDLE__; echo __SSH_OK__`, 30000, 3);

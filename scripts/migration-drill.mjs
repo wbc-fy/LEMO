@@ -192,6 +192,22 @@ else {
   log("✗ 升级后旧数据保留");
 }
 
+/* #91 基线（1798300000 只有 raw SQL）→ 1798400000 向前修复后：
+   schema 里必须登记该索引，且迁移可重复执行（幂等） */
+const upParts = upgraded.cols?.items?.find((c) => c.name === "mod_parts");
+const upIndexSql = (upParts?.indexes || []).join(" ");
+if (upIndexSql.includes("idx_mod_parts_published_author")) log("✓ 升级后 schema 已登记聚合索引");
+else {
+  failures.push("升级后 schema 未登记 idx_mod_parts_published_author");
+  log("✗ 升级后 schema 已登记聚合索引");
+}
+const idempotent = spawnSyncPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`]);
+if (idempotent.status === 0) log("✓ 升级后重复执行迁移幂等");
+else {
+  failures.push("升级后重复执行迁移失败");
+  log("✗ 升级后重复执行迁移幂等");
+}
+
 const upJobs = upgraded.cols?.items?.find((c) => c.name === "upload_jobs");
 const upFields = (upJobs?.fields || []).map((f) => f.name);
 const missingAfter = ["leaseToken", "leaseUntil", "retryBase", "leaseOwner"].filter((f) => !upFields.includes(f));

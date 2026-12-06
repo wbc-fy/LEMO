@@ -43,7 +43,7 @@
 
 | # | 项目 | 方式 | 说明 |
 |---|---|---|---|
-| 4.1 | 部署前配置体检 | [自动] | `node scripts/preflight.mjs --prod`（部署脚本默认先跑，失败 exit 91 中止） |
+| 4.1 | 部署前配置体检 | [自动] | **服务器端**就地检查目标机 `.env`（密钥不出服务器），在本地构建与镜像外运**之前**执行；失败 exit 91 中止。本地/CI 自检：`node scripts/preflight.mjs --prod` |
 | 4.2 | 无故障注入残留 | [自动] | preflight 检查 `LEMO_FAULT_*` 全部为空 |
 | 4.3 | 开发放行开关未开 | [自动] | preflight 检查 `LEMO_INTERNAL_ALLOW_OPEN` 为空、`LEMO_INTERNAL_SECRET ≥ 24` |
 | 4.4 | 数据面不是 localhost | [自动] | preflight `--prod` 检查 `NEXT_PUBLIC_POCKETBASE_URL` |
@@ -65,15 +65,16 @@
 | # | 项目 | 方式 | 说明 |
 |---|---|---|---|
 | 6.1 | worker 领取/租约/结算 | [自动] | 集成测试真实 `processing_workers` 身份 |
-| 6.2 | 孤儿产物清理 | [自动] | `worker` 内 `sweepOrphans`（dry-run 默认，见 CHANGELOG） |
-| 6.3 | AI 额度长期 reserved 对账 | [自动] | `/api/lemo/agent/usage/reconcile` 路由 + worker 周期任务（见 CHANGELOG） |
+| 6.2 | 孤儿产物清理 | [自动] | `worker/orphans.mjs` planner 有单测；**默认 dry-run**，生产 apply 未启用（安全证明未完成） |
+| 6.3 | AI 额度长期 reserved 对账 | [自动/人工] | `/api/lemo/agent/usage/reconcile` 路由 + `scripts/ai-reserved-sweep.mjs`（**人工巡检脚本，未接 cron**） |
 | 6.4 | 额度真实扣费金额 | [未覆盖] | 依赖供应商账单，仓库只保证"不重复结算/不伪造未知用量" |
 
 ---
 
 ## 二、部署失败与回滚
 
-1. **部署脚本在任一闸门失败即非零退出**：`91` = 配置体检未过；`92` = 构建/外运失败；`93` = 三查未收口（容器仍跑旧镜像）；其余 = ssh/远端命令失败。
+1. **部署脚本在任一闸门失败即非零退出**（与 `scripts/lib/deploy-checks.mjs#DEPLOY_EXIT` 一致）：
+   `90` = 远端目录不存在；`91` = 服务器端配置体检未过（构建/外运前）；`92` = 版本核对/外运载荷失败；`93` = pocketbase 构建失败或三查未收口；`94` = web 构建失败；`96` = 服务器缺少外运镜像；其余 = ssh/远端命令失败。
 2. **失败先看**：`docker compose ps`、`docker compose logs --tail 80 pocketbase`、`web`，再对照退出码。
 3. **回滚步骤**（服务器上，`/opt/lemo`）：
    ```sh

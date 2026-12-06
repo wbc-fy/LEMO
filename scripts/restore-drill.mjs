@@ -128,7 +128,22 @@ const seedRun = await withServer(srcDir, 18121, async (base, token) => {
   });
   const photo = await makePhoto();
   const part = await createPartWithFile(base, token, users.id, photo);
-  return { userId: users.id, partId: part.record.id, photoBytes: photo.bytes, photoHash: sha(photo.bytes), fileName: part.fileName };
+  /* 备份前快照：恢复后要逐项相等（不是"至少有一条"） */
+  const snapshot = {
+    userId: users.id,
+    partId: part.record.id,
+    photoHash: sha(photo.bytes),
+    fileName: part.fileName,
+    usersCount: (await (await fetch(base + "/api/collections/users/records?perPage=1", { headers: { Authorization: token } })).json()).totalItems,
+    partsCount: (await (await fetch(base + "/api/collections/mod_parts/records?perPage=1", { headers: { Authorization: token } })).json()).totalItems,
+    userIds: (await (await fetch(base + "/api/collections/users/records?perPage=200&fields=id", { headers: { Authorization: token } })).json()).items.map((r) => r.id).sort(),
+    partIds: (await (await fetch(base + "/api/collections/mod_parts/records?perPage=200&fields=id", { headers: { Authorization: token } })).json()).items.map((r) => r.id).sort(),
+    title: part.record.title,
+    status: part.record.status,
+    license: part.record.license,
+    glbKey: part.record.glbKey,
+  };
+  return { ...snapshot, photoBytes: photo.bytes };
 });
 log(`✓ 播种完成（user=${seedRun.userId} part=${seedRun.partId} file=${seedRun.fileName}）`);
 
@@ -178,10 +193,17 @@ if (!failures.length) {
         ? await fetch(`${base}/api/files/mod_parts/${seedRun.partId}/${fileName}`)
         : null;
       const fileBytes = fileRes && fileRes.ok ? new Uint8Array(await fileRes.arrayBuffer()) : null;
+      const userIds = (await (await fetch(base + "/api/collections/users/records?perPage=200&fields=id", { headers: { Authorization: token } })).json()).items.map((r) => r.id).sort();
+      const partIds = (await (await fetch(base + "/api/collections/mod_parts/records?perPage=200&fields=id", { headers: { Authorization: token } })).json()).items.map((r) => r.id).sort();
       return {
         users: users.totalItems,
         parts: parts.totalItems,
+        userIds,
+        partIds,
         title: part?.title,
+        status: part?.status,
+        license: part?.license,
+        glbKey: part?.glbKey,
         fileBytes,
         collections: (await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json()).items?.map((c) => c.name) ?? [],
       };
@@ -198,9 +220,11 @@ if (restored) {
     }
   };
   expect("账号体系完整（超管可登录）", true);
-  expect("users 计数一致", restored.users >= 1, "restored.users=" + restored.users);
-  expect("mod_parts 计数一致", restored.parts >= 1, "restored.parts=" + restored.parts);
-  expect("播种记录字段一致", restored.title === "备份恢复演练改件", "title=" + restored.title);
+  expect("users 计数与备份前完全一致", restored.users === seedRun.usersCount, `before=${seedRun.usersCount} after=${restored.users}`);
+  expect("mod_parts 计数与备份前完全一致", restored.parts === seedRun.partsCount, `before=${seedRun.partsCount} after=${restored.parts}`);
+  expect("users ID 集合完全一致", JSON.stringify(restored.userIds) === JSON.stringify(seedRun.userIds), "diff");
+  expect("mod_parts ID 集合完全一致", JSON.stringify(restored.partIds) === JSON.stringify(seedRun.partIds), "diff");
+  expect("播种记录关键字段一致", restored.title === seedRun.title && restored.status === seedRun.status && restored.license === seedRun.license && restored.glbKey === seedRun.glbKey, JSON.stringify({ title: restored.title, status: restored.status, license: restored.license }));
   expect(
     "关键集合存在",
     ["users", "mod_parts", "upload_jobs", "processing_workers", "agent_usage_requests"].every((c) => restored.collections.includes(c)),
