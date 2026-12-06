@@ -40,6 +40,8 @@ jobs:
         run: |
           npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
           npm audit --prefix worker --omit=dev --audit-level=high --registry=https://registry.npmjs.org
+      - name: Git HEAD 文件完整性
+        run: npm run verify:head
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -106,6 +108,50 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: node scripts/migration-drill.mjs
+
+  # ---- 浏览器 E2E：真实 Next.js + 临时 PocketBase + 真实 Chromium ----
+  # 失败必留证据：Playwright trace/截图 + 前后端日志 + HTML 报告上传为附件。
+  e2e:
+    name: Browser E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: 下载后端镜像锁定的 PocketBase
+        shell: bash
+        run: |
+          version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
+          digest=$(sed -n 's/^ARG PB_SHA256=//p' backend/Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          directory=$(mktemp -d "$RUNNER_TEMP/lemo-pocketbase-bin.XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_amd64.zip" \
+            --output "$directory/pocketbase.zip"
+          printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
+          unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
+          printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - name: 安装 Chromium（Playwright）
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-artifacts
+          path: |
+            test-results/
+            playwright-report/
+            e2e-artifacts/
+          retention-days: 7
+          if-no-files-found: warn
 
   # ---- 备份恢复演练：真实备份产物 → 独立临时环境恢复 → 数据/集合/文件校验 ----
   restore:

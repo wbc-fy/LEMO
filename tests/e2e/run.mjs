@@ -1,0 +1,191 @@
+/**
+ * 浏览器 E2E 编排器（P2 最后一项；复审后隔离加固）。
+ *
+ * 顺序（每一步失败都带日志/退出码，不静默）：
+ *   0) 依赖体检：Node / Next / Playwright CLI / Chromium / PocketBase 二进制 / 端口
+ *   1) 从宿主环境**清洗**出 E2E 专用 env（只连回环、每轮随机内部密钥、关闭付费与外部通道）
+ *   2) 起临时 PocketBase（全量迁移 + 超管 bootstrap）并灌确定性夹具
+ *   3) 用本次 PB 地址做生产构建，写入**隔离目录 .e2e-next**；构建前后比对普通 .next 的 BUILD_ID
+ *   4) next start 读同一隔离目录，等 /login 200
+ *   5) 跑 Playwright（真实 Chromium，1 worker / 0 retry / 无固定 sleep）
+ *   6) 收尾：停 Next/PB、删临时库；服务器日志留在 e2e-artifacts/
+ *
+ * 没有 E2E_NO_BUILD 之类的复用模式：每次都必须用当轮 PB 地址重新构建，
+ * 从根上排除"复用内联了旧/真实数据库地址的构建"。
+ *
+ * 用法：
+ *   npm run test:e2e                 # 全量（构建 + 全部规格）
+ *   npm run test:e2e -- --grep 搜索   # 只跑匹配规格（仍会完整构建）
+ */
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { createWriteStream, existsSync, readFileSync } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  artifactsDir, e2eDir, host, pbPort, pbUrl, repoRoot, resultsDir, webPort, webUrl,
+} from "./support/config.mjs";
+import { assertE2EIsolation, sanitizeE2EEnv } from "./support/env.mjs";
+import { assertPortFree, resolvePocketBaseBinary, startPocketBase } from "./support/pocketbase.mjs";
+import { seed } from "./support/seed.mjs";
+
+const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
+const extraArgs = process.argv.slice(2);
+const nextBin = join(repoRoot, "node_modules", "next", "dist", "bin", "next");
+const playwrightCli = join(repoRoot, "node_modules", "@playwright", "test", "cli.js");
+const statePath = join(artifactsDir, "state.json");
+const distDirName = ".e2e-next";
+const distDir = join(repoRoot, distDirName);
+const normalBuildId = join(repoRoot, ".next", "BUILD_ID");
+
+/** 每轮随机内部密钥：不继承宿主（避免把真实 LEMO_INTERNAL_SECRET 带进 E2E）。 */
+const internalSecret = randomBytes(24).toString("hex");
+const env = sanitizeE2EEnv(process.env, { pbUrl, webUrl, internalSecret, distDir: distDirName });
+
+function tail(text, lines = 40) {
+  return String(text).trim().split(/\r?\n/).slice(-lines).join("\n");
+}
+
+function readBuildId(file) {
+  try {
+    return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+async function preflightDependencies() {
+  const major = Number(process.version.replace(/^v/, "").split(".")[0]);
+  assert.ok(major >= 22, `需要 Node >= 22（当前 ${process.version}）`);
+  assert.ok(existsSync(nextBin), `缺少 next：${nextBin}`);
+  assert.ok(existsSync(playwrightCli), `缺少 Playwright：${playwrightCli}（先 npm ci）`);
+
+  const { chromium } = await import("playwright");
+  const executable = chromium.executablePath();
+  assert.ok(
+    executable && existsSync(executable),
+    `Chromium 未安装（${executable}）：先运行 node node_modules/playwright/cli.js install chromium`,
+  );
+
+  const pbBinary = resolvePocketBaseBinary();
+  assert.ok(
+    existsSync(pbBinary),
+    `缺少 PocketBase 可执行文件：${pbBinary}（本地放入 backend/ 或用 PB_BINARY 指定）`,
+  );
+  return { pbBinary, chromium: executable };
+}
+
+async function runLogged(label, command, args, { logName }) {
+  const log = createWriteStream(join(artifactsDir, logName), { flags: "a" });
+  const result = spawnSync(command, args, { cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
+  log.write(`$ ${label}\n${result.stdout || ""}${result.stderr || ""}\n`);
+  await new Promise((done) => log.end(done));
+  if (result.error) throw result.error;
+  return { status: result.status, output: `${result.stdout || ""}${result.stderr || ""}` };
+}
+
+async function waitForWeb(deadlineMs = 90_000) {
+  const deadline = Date.now() + deadlineMs;
+  let last = "";
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${webUrl}/login`, { cache: "no-store" });
+      if (res.status === 200) return;
+      last = `HTTP ${res.status}`;
+    } catch (error) {
+      last = String(error);
+    }
+    await delay(150);
+  }
+  throw new Error(`Next 未就绪（${webUrl}/login）：${last}`);
+}
+
+async function main() {
+  const deps = await preflightDependencies();
+  assertE2EIsolation(env);
+  await rm(artifactsDir, { recursive: true, force: true });
+  await rm(resultsDir, { recursive: true, force: true });
+  await mkdir(artifactsDir, { recursive: true });
+
+  await assertPortFree(pbPort, "PocketBase");
+  await assertPortFree(webPort, "Next");
+  console.log(`[e2e] run=${runId} web=${webUrl} pb=${pbUrl} dist=${distDirName}`);
+  console.log(`[e2e] chromium=${deps.chromium}`);
+  console.log(`[e2e] pocketbase=${deps.pbBinary}`);
+
+  let pocketbase;
+  let next;
+  let nextExited;
+  try {
+    pocketbase = await startPocketBase({ env });
+    const seeded = await seed(pocketbase.baseUrl, {
+      superuser: pocketbase.superuser,
+      runId,
+      statePath,
+    });
+    console.log(`[e2e] 夹具就绪：${JSON.stringify(seeded.created)}`);
+
+    // 每次都重建隔离目录：不允许复用上一轮（可能内联旧地址）的产物
+    await rm(distDir, { recursive: true, force: true });
+    const normalBefore = readBuildId(normalBuildId);
+    console.log("[e2e] next build（隔离目录）…");
+    const built = await runLogged("next build", process.execPath, [nextBin, "build"], { logName: "build.log" });
+    assert.equal(built.status, 0, `next build 失败（见 e2e-artifacts/build.log）\n${tail(built.output)}`);
+    assert.ok(existsSync(join(distDir, "BUILD_ID")), "隔离构建缺少 BUILD_ID");
+    assert.equal(
+      readBuildId(normalBuildId),
+      normalBefore,
+      "E2E 构建污染了普通 .next（BUILD_ID 变化）——构建目录隔离失效",
+    );
+
+    console.log("[e2e] next start（隔离目录）…");
+    const nextLog = createWriteStream(join(artifactsDir, "next.log"), { flags: "a" });
+    next = spawn(process.execPath, [nextBin, "start", "-p", String(webPort), "-H", host], {
+      cwd: repoRoot,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    next.stdout.on("data", (chunk) => nextLog.write(chunk));
+    next.stderr.on("data", (chunk) => nextLog.write(chunk));
+    nextExited = new Promise((done) => next.once("close", done));
+    await waitForWeb();
+    assertE2EIsolation(env);
+    console.log("[e2e] Next 就绪，开始 Playwright");
+
+    const e2eEnv = {
+      ...env,
+      E2E_STATE_FILE: statePath,
+      E2E_BASE_URL: webUrl,
+      E2E_REPO_ROOT: repoRoot,
+      E2E_RUN_ID: runId,
+    };
+    const code = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [
+        playwrightCli, "test",
+        "--config", join(e2eDir, "playwright.config.ts"),
+        ...extraArgs,
+      ], { cwd: repoRoot, env: e2eEnv, stdio: "inherit" });
+      child.once("close", (exitCode) => resolve(exitCode ?? 1));
+    });
+    process.exitCode = code;
+    if (code !== 0) {
+      console.error(`[e2e] Playwright 失败（exit ${code}）；证据在 ${resultsDir}，服务器日志在 ${artifactsDir}`);
+    } else {
+      console.log("[e2e] 全部通过");
+    }
+  } finally {
+    if (next) {
+      next.kill();
+      await Promise.race([nextExited, delay(5_000)]).catch(() => {});
+      if (next.exitCode === null) next.kill("SIGKILL");
+    }
+    if (pocketbase) await pocketbase.stop();
+  }
+}
+
+main().catch(async (error) => {
+  console.error(`[e2e] 编排失败：${error?.stack || error}`);
+  process.exitCode = 1;
+});

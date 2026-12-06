@@ -2,6 +2,25 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.7 P2 收口：浏览器 E2E + 发布前完整性闸门
+
+### 浏览器 E2E（P2 最后一项）
+- **真实三层**：`npm run test:e2e` 先起**临时 PocketBase**（全量迁移 + 超管 bootstrap + 确定性夹具），再用该 PB 地址做 `next build` 并 `next start`，最后跑真实 Chromium（Playwright）。端口固定 `18090/13100`，每次全新临时库，不碰本机 `:3000/:8090`。
+- **构建隔离**：`next.config.mjs` 支持 `LEMO_E2E_DIST_DIR`，E2E 构建/启动固定 `.e2e-next/`；每次先删目录重建，**没有复用模式**（原 `E2E_NO_BUILD` 已移除），并断言普通 `.next/BUILD_ID` 运行前后不变。`tsconfig.include` 预置 `.e2e-next/types`，避免 Next 构建改写跟踪文件。
+- **环境隔离**：`support/env.mjs` 丢掉宿主继承的 `LEMO_/NEXT_PUBLIC_/OSS_/SMTP_/TURNSTILE_`，只写回回环地址 + 每轮随机内部密钥，显式关闭 AI/OSS/CDN 鉴权/SMTP/Turnstile；`assertE2EIsolation` 在构建前、起服务前各跑一次。vitest `isolation.test.ts` 用假生产地址验证清洗与拒绝（不发网络），Playwright `isolation.spec.ts` 在真实浏览器断言所有请求只到回环、且至少一次真实 PB 请求。
+- **十条链路**：认证注册→自动登录；会话刷新恢复；A/B 切号；**A/B 跨账号旧请求竞态**（A 的列表请求被闸门扣住，全程客户端导航切到 B，B 新身份与新列表建立后释放 A 的旧响应，不得回填）；设计师旧查询迟到不覆盖新条件；全局搜索星尘命中改件+笔记且 tab 不串组；设计师分页（20→全量）；**全局搜索设计师第二页失败→保留首屏→同页重试→追加无重复**；发布笔记→我的笔记→详情→喜欢→我的喜欢；运行时隔离。
+- **确定性**：1 worker / 0 retry / 无固定 sleep；竞态用 `route.fetch()` 取真实旧响应后由测试闸门放行，再用 MutationObserver + 帧结算断言"没有旧结果闪回"；失败用例用真实 500 响应触发重试。失败自动留 trace + 截图 + 前后端日志。
+- **CI**：新增 `Browser E2E` job（PocketBase 按 Dockerfile 锁版下载、`playwright install --with-deps chromium`）；失败上传 `test-results/`、`playwright-report/`、`e2e-artifacts/`（保留 7 天）。
+
+### 发布前完整性
+- `npm run verify:head`：`git fsck` + 未解决冲突 + 已跟踪文件缺失/删除 + 工作树相对 HEAD 改动四检；已接入 CI 的 verify job（构建前）。脚本与验收清单均明示**边界：只覆盖已跟踪文件，从未 git add 的新文件发现不了**。
+- 关键运维入口加轻量依赖体检：E2E 启动前检查 Node/Next/Playwright CLI/Chromium/PB 二进制；`verify:head` 先检查 git 可用。
+- 分支保护核实并收紧：`main` 保持 strict + enforce admins，必需检查由两项扩为三项（`Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`）；下线 E2E job 时必须同步移除该必需检查，否则 PR 会停在 Expected。
+
+### 验证
+- 本地：`tsc --noEmit` 0 错；E2E **10/10**（真实栈，21.1s）；失败证据（截图/trace/error-context）在首轮发布链路失败时实测生成；`.next` 的 BUILD_ID 在 E2E 前后不变。
+- CI：五项检查全绿，`Browser E2E` 已成为必需检查。
+
 ## 未发布 · V3.1.7 P2 最后一批：CI 与运维可靠性（运行时部分）
 
 ### 孤儿产物：本阶段**只交付 dry-run 巡检**

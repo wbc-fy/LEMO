@@ -1,0 +1,49 @@
+/**
+ * 认证与会话（真实 UI + 真实 PB）：
+ * 注册闭环（含自动登录）→ localStorage 持久化 → 刷新恢复 → 退出清场 → 再登录。
+ */
+import { expect, test } from "@playwright/test";
+import { state } from "../support/helpers";
+
+test.describe("认证与会话", () => {
+  test("注册 → 自动登录 → 刷新保持会话 → 退出 → 重新登录", async ({ page }) => {
+    const user = state.newUser;
+
+    await page.goto("/login");
+    await page.getByRole("tab", { name: "注册" }).click();
+    const form = page.locator("form.lm-auth__form");
+    await form.getByLabel("用户名（LEMO号）").fill(user.handle);
+    await form.getByLabel("昵称（选填）").fill(user.name);
+    await form.getByLabel("密码", { exact: true }).fill(user.password);
+    await form.getByLabel("确认密码").fill(user.password);
+    await form.getByRole("button", { name: "注册", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
+    await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth")))
+      .not.toBeNull();
+
+    // 刷新 = 只靠 localStorage 会话恢复，不重新登录
+    await page.reload();
+    await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
+    await expect(page).toHaveURL(/\/me$/);
+
+    // 退出：清会话 + 置 out 标记（/me 变登录提示，而不是自动回落演示身份）
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "退出登录" }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth"))).toBeNull();
+    await page.goto("/me");
+    await expect(page.getByText("登录后查看「我的」")).toBeVisible();
+
+    // 用同一账号重新登录（不再走注册）
+    await page.goto("/login");
+    const relogin = page.locator("form.lm-auth__form");
+    await relogin.getByLabel("用户名 / 邮箱").fill(user.handle);
+    await relogin.getByLabel("密码", { exact: true }).fill(user.password);
+    await relogin.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
+    await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
+  });
+});
