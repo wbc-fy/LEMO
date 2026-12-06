@@ -22,6 +22,8 @@ export interface NetworkGuard {
   hosts: Set<string>;
   /** 允许访问的完整请求 URL 列表（调试用） */
   requests: string[];
+  /** 取走并清空 offenders：仅用于"故意越界、断言已被阻断"的守卫自测 */
+  consumeOffenders(): string[];
 }
 
 function parsed(raw: string): URL | null {
@@ -35,7 +37,16 @@ function parsed(raw: string): URL | null {
 export const test = base.extend<{ network: NetworkGuard }>({
   network: [
     async ({ context }, use) => {
-      const guard: NetworkGuard = { offenders: [], hosts: new Set(), requests: [] };
+      const guard: NetworkGuard = {
+        offenders: [],
+        hosts: new Set(),
+        requests: [],
+        consumeOffenders() {
+          const taken = guard.offenders;
+          guard.offenders = [];
+          return taken;
+        },
+      };
 
       await context.route("**/*", async (route) => {
         const raw = route.request().url();

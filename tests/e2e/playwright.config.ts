@@ -24,6 +24,8 @@ export default defineConfig({
   outputDir: path.join(repoRoot, "test-results"),
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:13100",
+    // Service Worker 会绕过 page/context.route，统一禁用（E2E 不需要 SW）
+    serviceWorkers: "block",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
