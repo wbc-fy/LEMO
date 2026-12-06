@@ -37,7 +37,10 @@ export const SSH_OK = "__SSH_OK__";
 /** 统一包装远程命令：输出里必须带 __SSH_OK__ 才算"命令通道正常" */
 export function wrapRemote(cmd) {
   const body = String(cmd || "").replace(/\s+$/, "");
-  return body + '; echo "' + SSH_OK + '"';
+  /* 关键：body 里可能有 exit（体检失败 exit 91）。直接追加 echo 会永远不执行，
+     所以放进子 shell 执行、捕获状态，再打标记；通道本身恒 exit 0，
+     由调用方按 DEPLOY_PREFLIGHT=ok|fail（以及 rc）判断业务结论。 */
+  return "(\n" + body + "\n); __lemo_rc=$?; echo \"" + SSH_OK + " rc=$__lemo_rc\"; exit 0";
 }
 
 /** 远程输出是否证明命令真的跑完了（否则是 SSH 失败，不是配置失败） */
@@ -118,14 +121,16 @@ export function buildHealthCheck() {
     '  if echo "$body" | grep -q \'"code":200\'; then if echo "$body" | grep -qi healthy; then pb_ok=1; break; fi; fi',
     "  i=$((i+1)); sleep 3",
     "done",
-    'if [ "$pb_ok" = "1" ]; then echo "✓ PB /api/health: $body"; else echo "✗ PB /api/health 未达契约（12 次重试后仍失败）"; GATE_FAIL=1; fi',
+    'PB_URL="http://127.0.0.1:$PB_PORT/api/health"',
+    'if [ "$pb_ok" = "1" ]; then echo "✓ PB $PB_URL: $body"; else echo "✗ PB $PB_URL 未达契约（12 次重试后仍失败）"; GATE_FAIL=1; fi',
     "web_ok=0; i=0; code=000",
     "while [ $i -lt 12 ]; do",
     '  code=$(curl -s -o /dev/null -w \'%{http_code}\' -m 10 "http://127.0.0.1:$WEB_PORT/" 2>/dev/null || echo 000)',
     '  [ "$code" = "200" ] && { web_ok=1; break; }',
     "  i=$((i+1)); sleep 3",
     "done",
-    'if [ "$web_ok" = "1" ]; then echo "✓ Web 首页 HTTP 200"; else echo "✗ Web 首页 HTTP $code（12 次重试后仍失败）"; GATE_FAIL=1; fi',
+    'WEB_URL="http://127.0.0.1:$WEB_PORT/"',
+    'if [ "$web_ok" = "1" ]; then echo "✓ Web $WEB_URL HTTP 200"; else echo "✗ Web $WEB_URL HTTP $code（12 次重试后仍失败）"; GATE_FAIL=1; fi',
   ].join("\n");
 }
 
@@ -133,8 +138,10 @@ export function buildHealthCheck() {
 export function parseServerPreflight(output) {
   const text = String(output || "");
   const ok = /DEPLOY_PREFLIGHT=ok/.test(text) && /PREFLIGHT_FAIL=0\b/.test(text);
+  const rc = Number((/rc=(\d+)/.exec(text) || [])[1] || 0);
   return {
     sshOk: hasSshOk(text),
+    rc,
     ok,
     failed: Number((/PREFLIGHT_FAIL=(\d+)/.exec(text) || [])[1] || 0),
     total: Number((/PREFLIGHT_TOTAL=(\d+)/.exec(text) || [])[1] || 0),
