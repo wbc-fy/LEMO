@@ -423,8 +423,9 @@ async function main() {
       if (STRICT) process.exit(1);
     } else {
       const found = await req(`/api/collections/users/records/${encodeURIComponent(ADMIN_USER_ID)}`, { token });
-      const queryFailed = !found.ok || !found.data || typeof found.data !== "object";
-      adminRow = queryFailed ? null : found.data;
+      const notFound = found.status === 404;
+      const queryFailed = !notFound && (!found.ok || !found.data || typeof found.data !== "object");
+      adminRow = notFound || queryFailed ? null : found.data;
       adminLabel = `id=${ADMIN_USER_ID}`;
       if (queryFailed) {
         console.error(`✗ 查询 ADMIN_USER_ID=${ADMIN_USER_ID} 失败（不能当作“用户不存在”继续）:`, JSON.stringify(found.data));
