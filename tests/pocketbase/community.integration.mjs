@@ -507,6 +507,66 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     await superuser.update("users", uid, { isBanned: false });
   });
 
+  await t.test("临时封禁到期：解封不再轮换 tokenKey，新登录会话保持有效", async () => {
+    const user = await account("integration_ban_expiry");
+    const uid = idOf(user);
+    /* 已经是过去时间 = 到期封禁；authRule 立即允许登录，但行仍 isBanned=1。 */
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2020-01-01 00:00:00" });
+    const relogin = await guest.signIn("users", "integration_ban_expiry", password);
+    assert.ok(relogin.token, "到期后必须能重新登录");
+
+    const sweep = await admin.request("POST", "/api/lemo/sanctions/sweep");
+    assert.equal(sweep.status, 200, JSON.stringify(sweep.body));
+    assert.ok(sweep.body.unbanned >= 1, JSON.stringify(sweep.body));
+    const row = await superuser.get("users", uid);
+    assert.equal(row.isBanned, false, "补扫后 isBanned 必须清掉");
+
+    /* 关键回归：补扫不得再轮换 tokenKey，否则刚登录的会话会被踢。 */
+    const refresh = await fetch(baseUrl + "/api/collections/users/auth-refresh", {
+      method: "POST", headers: { Authorization: relogin.token }, signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(refresh.status, 200, "到期补扫后新登录 token 必须仍有效");
+    const sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions[0].active, false, "到期处罚必须关闭");
+  });
+
+  await t.test("未到期封禁不被补扫放行；改为到期后可解封", async () => {
+    const user = await account("integration_ban_future");
+    const uid = idOf(user);
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2099-01-01 00:00:00" });
+    const first = await admin.request("POST", "/api/lemo/sanctions/sweep");
+    assert.equal(first.status, 200);
+    assert.equal((await superuser.get("users", uid)).isBanned, true, "未到期不得解封");
+    const blockedLogin = await fetch(baseUrl + "/api/collections/users/auth-with-password", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: "integration_ban_future", password }),
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(blockedLogin.status, 403, "未到期封禁必须拒绝登录");
+
+    await superuser.update("users", uid, { bannedUntil: "2020-01-01 00:00:00" });
+    const second = await admin.request("POST", "/api/lemo/sanctions/sweep");
+    assert.equal(second.status, 200);
+    const relogin = await guest.signIn("users", "integration_ban_future", password);
+    assert.ok(relogin.token, "改为到期后必须能登录");
+  });
+
+  await t.test("删除临时封禁账号后，处罚仍按到期时间关闭", async () => {
+    const user = await account("integration_ban_deleted_expiry");
+    const uid = idOf(user);
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2020-01-01 00:00:00" });
+    await superuser.remove("users", uid);
+    let sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1);
+    assert.equal(sanctions[0].active, true, "删号后处罚先保留");
+
+    const sweep = await admin.request("POST", "/api/lemo/sanctions/sweep");
+    assert.equal(sweep.status, 200, JSON.stringify(sweep.body));
+    assert.ok(sweep.body.closed >= 1, JSON.stringify(sweep.body));
+    sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions[0].active, false, "用户已删除也必须关闭到期处罚");
+  });
+
   await t.test("封禁记录与账号注销分离：删号不抹处罚，同 handle 不能复活", async () => {
     const user = await account("integration_ban_deleted");
     const uid = idOf(user);

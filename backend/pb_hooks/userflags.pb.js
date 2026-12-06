@@ -120,17 +120,52 @@ routerAdd("POST", "/api/lemo/set-user-flag", (e) => {
 
 /* R-05：临时封禁到期语义——每 5 分钟把过期 isBanned 清掉；users 上的 unban
    触发器会在同一事务里把 user_sanctions.active 关闭。永久封禁（2099 哨兵）不受影响。 */
+/* 第二轮复审：到期解封**不再轮换 tokenKey**——否则用户解封后新登录的会话会被
+   下一轮 cron 再次踢掉。封禁时轮换一次即可；到期只清 isBanned/bannedUntil。
+   处罚表单独清理，覆盖原用户已删除（users 已无行）的临时处罚。
+   ⚠ JSVM 铁律：handler 隔离作用域，SQL 字面量必须写在 handler 体内，不能提顶层常量。 */
 cronAdd("lemo_ban_sanctions_expire", "*/5 * * * *", () => {
   try {
     const now = new Date().toISOString().replace("T", " ");
     const res = $app.db().newQuery(
-      "UPDATE users SET isBanned = 0, bannedUntil = '', tokenKey = lower(hex(randomblob(25))) " +
+      "UPDATE users SET isBanned = 0, bannedUntil = '' " +
       "WHERE isBanned = 1 AND bannedUntil != '' AND bannedUntil < {:n}"
     ).bind({ n: now }).execute();
-    if (res.rowsAffected() > 0) {
-      console.log("[userflags] 临时封禁到期自动解封 " + res.rowsAffected() + " 个账号");
+    const closed = $app.db().newQuery(
+      "UPDATE user_sanctions SET active = 0, updated = strftime('%Y-%m-%d %H:%M:%fZ','now') " +
+      "WHERE active = 1 AND until != '' AND until < {:n}"
+    ).bind({ n: now }).execute();
+    if (res.rowsAffected() > 0 || closed.rowsAffected() > 0) {
+      console.log(
+        "[userflags] 临时封禁到期：解封 " + res.rowsAffected() + " 个账号，关闭 " + closed.rowsAffected() + " 条处罚"
+      );
     }
   } catch (err) {
     console.log("[userflags] 临时封禁到期清理失败（下次重试）: " + err);
+  }
+});
+
+/* 运维/测试可触发的同一套到期清理（管理员权限；cron 与路由行为一致）。
+   用于真实 PB 集成测试和故障后手动补扫；不改变业务状态机。 */
+routerAdd("POST", "/api/lemo/sanctions/sweep", (e) => {
+  try {
+    const auth = e.auth;
+    if (!auth) return e.json(401, { ok: false, error: "请先登录" });
+    let isAdmin = false;
+    try { isAdmin = auth.isSuperuser() || auth.getBool("isAdmin"); } catch (err) { isAdmin = false; }
+    if (!isAdmin) return e.json(403, { ok: false, error: "需要管理员权限" });
+    const now = new Date().toISOString().replace("T", " ");
+    const unbanned = $app.db().newQuery(
+      "UPDATE users SET isBanned = 0, bannedUntil = '' " +
+      "WHERE isBanned = 1 AND bannedUntil != '' AND bannedUntil < {:n}"
+    ).bind({ n: now }).execute().rowsAffected();
+    const closed = $app.db().newQuery(
+      "UPDATE user_sanctions SET active = 0, updated = strftime('%Y-%m-%d %H:%M:%fZ','now') " +
+      "WHERE active = 1 AND until != '' AND until < {:n}"
+    ).bind({ n: now }).execute().rowsAffected();
+    return e.json(200, { ok: true, unbanned, closed });
+  } catch (err) {
+    console.log("[userflags] 处罚到期补扫失败: " + err);
+    return e.json(503, { ok: false, error: "到期补扫失败，请稍后重试" });
   }
 });

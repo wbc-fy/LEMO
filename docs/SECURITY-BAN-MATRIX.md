@@ -29,7 +29,7 @@
 
 ## 语义
 
-- **临时封禁**：`isBanned=true` + `bannedUntil` 未来时间；到期 cron（每 5 分钟）清 `isBanned/bannedUntil`，unban 触发器关闭 active 处罚。
+- **临时封禁**：`isBanned=true` + `bannedUntil` 未来时间；到期 cron（每 5 分钟）**只清 `isBanned/bannedUntil`，不再轮换 tokenKey**（否则解封后新登录会话会被下一轮 cron 踢掉），unban 触发器关闭 active 处罚。处罚表由同一 cron 独立按 `until` 关闭，覆盖用户已被删除的行。管理员可用 `POST /api/lemo/sanctions/sweep` 触发同一补扫（运维/测试）。
 - **永久封禁**：`bannedUntil` 为 2099 哨兵；不会自动过期，只有管理员解封。
 - **解封**：`isBanned=false`；unban 触发器把 `user_sanctions.active` 置 false，保留历史。
 - **重复封禁**：同值重复 PATCH 不新增处罚；延长封禁更新同一条 active 的 `until`。
@@ -41,3 +41,4 @@
 - 封禁账号换新 handle 重注册仍可能（handle 是唯一可拦截键）；需要邮箱验证/IP/设备限制。
 - 管理员/超管代建内容不受普通用户规则限制；这是运营职能，不属于封禁绕过。
 - 封禁到期清理是周期任务（≤5 分钟窗口）；authRule 以 `bannedUntil < @now` 为准，窗口内登录已放开。
+- **后续治理项（本轮不扩范围）**：处罚操作人 `createdBy` 目前只记管理员 id，原因文字可被后续同值封禁覆盖；操作人/原因/延长的不可变审计流水留到治理批，不在本轮改状态机。
