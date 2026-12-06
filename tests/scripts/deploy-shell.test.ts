@@ -125,11 +125,11 @@ describe.skipIf(!hasSh)("HTTP 健康检查片段（真实 shell + fake curl）",
 esac
 `,
     });
-    expect(r.stdout).toContain("PB /api/health");
-    expect(r.stdout).toContain("Web 首页 HTTP 200");
+    expect(r.stdout).toContain("✓ PB http://127.0.0.1:18090/api/health");
+    expect(r.stdout).toContain("✓ Web http://127.0.0.1:13000/ HTTP 200");
     expect(r.stdout).toContain("GATE_FAIL=0");
-    expect(r.stdout).toContain(":18090/api/health");
-    expect(r.stdout).toContain(":13000/");
+    expect(r.stdout).toContain("127.0.0.1:18090/api/health");
+    expect(r.stdout).toContain("127.0.0.1:13000/");
   });
 
   it("PB 返回非契约内容 → GATE_FAIL=1（不误报健康）", () => {
@@ -143,8 +143,8 @@ esac
 `,
     });
     expect(r.stdout).toContain("GATE_FAIL=1");
-    expect(r.stdout).toContain(":8090/api/health");
-    expect(r.stdout).toContain(":3000/");
+    expect(r.stdout).toContain("127.0.0.1:8090/api/health");
+    expect(r.stdout).toContain("127.0.0.1:3000/");
   });
 });
 
