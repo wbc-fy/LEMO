@@ -33,7 +33,8 @@
     "drill:all": "npm run drill:migrations && npm run drill:restore",
     "ops:ai-reconcile": "node scripts/ai-reserved-sweep.mjs",
     "bench:ops": "node scripts/bench-ops.mjs",
-    "ops:orphans-patrol": "node scripts/orphans-patrol.mjs"
+    "ops:orphans-patrol": "node scripts/orphans-patrol.mjs",
+    "ops:legacyid-diagnose": "node scripts/legacyid-diagnose.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",
