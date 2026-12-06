@@ -12,7 +12,7 @@
 
 ### 发布前完整性
 - `npm run verify:head`：`git fsck` + 未解决冲突 + 已跟踪文件缺失/删除 + 工作树相对 HEAD 改动四检；已接入 CI 的 verify job（构建前）。
-- 分支保护核实：`main` 仍要求 `Typecheck, tests and build`、`PocketBase integration` 两项、strict + enforce admins；`Browser E2E` 已入 CI 但尚未写入必需检查（仓库设置动作，已记入上线验收清单 §1.6/§四）。
+- 分支保护核实并收紧：`main` 保持 strict + enforce admins，必需检查由两项扩为三项（`Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`）；下线 E2E job 时必须同步移除该必需检查，否则 PR 会停在 Expected。
 
 ### 验证
 - 本地：`tsc --noEmit` 0 错；E2E **7/7**（真实栈，13.8s；首次含构建 50s 级）；失败证据（截图/trace/error-context）在首轮发布链路失败时实测生成。
