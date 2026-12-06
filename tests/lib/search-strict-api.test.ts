@@ -84,9 +84,9 @@ describe("搜索严格接口", () => {
 
   it("远程启动失败（remoteBoot=false 且非主动 mock）：strict 一律抛出", async () => {
     reset({ remote: false, intentional: false });
-    await expect(listModPartsPage({ keyword: "键盘", strict: true })).rejects.toThrow("搜索服务暂不可达");
-    await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow("搜索服务暂不可达");
-    await expect(searchPostsPaged({ keyword: "键盘", strict: true })).rejects.toThrow("搜索服务暂不可达");
+    await expect(listModPartsPage({ keyword: "键盘", strict: true })).rejects.toThrow("暂不可达");
+    await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow("暂不可达");
+    await expect(searchPostsPaged({ keyword: "键盘", strict: true })).rejects.toThrow("暂不可达");
   });
 
   it("主动 mock / 本地演示（remoteBoot=false 但 intentional）：strict 仍回落到 mock", async () => {

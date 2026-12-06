@@ -997,6 +997,8 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 56. **权限守卫的异常分支必须失败即拒——"出错就放行"等于把守卫本身变成绕过入口**（2026-12-06 第二轮审查 P1）：症状=`guard.pb.js` 把「回滚特权字段」和「敏感词检查」包在同一个 try 里，`record.original()` 读不到或 `set()` 抛错就 `e.next()` —— 请求照常落库，越权的 `isAdmin/verified` 原样写进去，日志只有一行"保护异常（放行）"。根因=把"可用性优先"教义错用在了权限边界上；内容审核（词表）放行可接受，权限回滚放行绝对不行。对策=权限相关操作单独 try，异常一律 `throw ApiError(503, "暂时无法校验账号权限…")` 且不续链；内容审核单独 try 保持放行。判据一句话：**这个分支失败后继续写库，会不会让攻击者拿到他没资格拿的东西？会，就必须拒。**
 
+57. **JSVM 里原始 SQL 取多行必须给 all()/one() 传"模型指针"，传空会抛 Invalid variable type**（2026-12-06 设计师聚合实测）：症状=聚合路由稳定 500，detail 只有 `GoError: Invalid variable type: must be a pointer`，日志无 SQL 错误。根因=PocketBase JSVM 的 `db().newQuery(sql).all()` 不带参不是"返回数组"，而是把 undefined 塞进 Scan 目标；类型声明里写的就是 `all(slice)` / `one(a)`。对策=**先 `new DynamicModel({字段: 默认值})` 描述列，再 `arrayOf(model)` 交给 `all(rows)`、单个聚合值交给 `one(model)`**；列名用 SQL 别名（`COUNT(*) AS worksCount` → `row.worksCount`）。另：`bind()` 传空对象也会踩同一处，无占位符时直接不 bind。**探针**=先在临时 hooks 目录写一个只跑 `SELECT 1` 的 GET 路由验证写法，再落业务钩子，别在集成套件里反复烧 15 分钟。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 

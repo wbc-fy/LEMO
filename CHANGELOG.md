@@ -2,6 +2,18 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.6 P2 第五批：设计师索引服务端分页
+
+**审查结论（改动前）**：`listDesignersPage` / `listModPartDesigners` 都是"分页扫最多 **1000 条**已发布作品 → Node 侧按 authorId 分组 → 全量排序 → 切片"。作品过千后旧作者直接从索引里消失、作品数被截断；设计师列表硬上限 **60** 位，全局搜索的设计师分组只在这 60 位里做关键词匹配；`DesignerIndex` 换词/换排序时旧响应仍会覆盖新结果、翻页靠 `items.length` 推算页码、失败会把整页打成错误。
+
+- **服务端聚合**：新增 `backend/pb_hooks/designers.pb.js` 的 `POST /api/lemo/designers/query`，一条 `SELECT authorId, COUNT(*), MAX(created) … GROUP BY authorId` 完成计数/最近作品时间，关键词直接 `join users` 在 SQL 里匹配昵称与乐模号，排序（推荐 / 最新 / 作品数）与 `LIMIT/OFFSET` 全在 SQL 完成，`COUNT(*)` 子查询给出真实 `totalItems` / `totalPages`——彻底去掉"扫 1000 条"和"前 60 位"两处截断。
+- **口径**：只统计 `status='published'` 且 `authorId` 非空的公开作品；草稿/下架/删除/改作者后自然从聚合里消失，无需补偿清理。代表作每页只发**一次** OR 查询（≤ perPage 个子句）再按作者分组截前 3 件，作者资料同样一次批量取，避免 N+1 与超长 OR。
+- **索引与查询计划**：迁移 `1798300000_designer_index` 建 `(status, authorId, created)`；`EXPLAIN QUERY PLAN` 实测走 `COVERING INDEX idx_mod_parts_published_author`，`users` 走主键 LEFT-JOIN，分组不再需要临时 B 树（仅"推荐/最新"排序保留一处 ORDER BY 临时树）。
+- **前端接入**：`listDesignersPage` / `listModPartDesigners` 改调聚合路由（后者成为前者的 `sort=works` 视图，上限放宽到 100）；全局搜索的设计师分组改用 `listDesignersPage({ keyword })`，不再"拉 60 位再客户端过滤"，代表作随响应带回。
+- **DesignerIndex 竞态**：查询条件快照 + 代次双校验（换词/换排序立即清场、旧响应丢弃）；翻页用响应 `page/totalPages` 推进，失败不推进页码、保留已有结果并给重试；`loading` 与 `loadingMore` 分离，空态与错误态互斥。
+- **测试**：真实 PB 集成新增设计师套件（65 位设计师 / 1024 件作品）：总数与四页覆盖、关键词全量匹配、代表作只取公开且 ≤3、草稿/下架/删除/改作者后计数与可见性同步、三种排序语义；新增 `tests/ui/designer-index.test.ts` 4 例异步竞态（换词、换排序、翻页失败重试、空态与错误态）。
+
+
 ## 未发布 · V3.1.5 P2 第四批：全局搜索可靠性
 
 **审查结论（改动前）**：`SearchView` 的 `seq` 只在"发起新请求"时递增，**清空搜索词的分支直接 return**（旧响应回来仍会写回结果）；结果检查只比序号、不比当前查询词与筛选，跨查询可能串味；设计师代表作的内层 `Promise.all` 没有 return 给外层链、也没有独立 catch（失败即未处理拒绝，且会把设计师分组打成错误）；`loading` 同时承担"首屏加载"和"翻页中"，空结果与异常、加载中的判定挤在同一组布尔里。

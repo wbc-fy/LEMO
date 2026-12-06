@@ -33,7 +33,7 @@ import {
   SEARCH_STATE_KEY,
   type SearchTab,
 } from "@/features/search/searchUtils";
-import { listModPartDesigners, listModPartsPage, searchPostsPaged, type ModPartDesigner } from "@/lib/api";
+import { listDesignersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
 import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 
 const PARTS_PER_PAGE = 24;
@@ -203,32 +203,16 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     }
     setDesigners(emptyDesigners(q, true));
     setDesignerWorks({ query: q, byId: {} });
-    void listModPartDesigners(undefined, { strict: true })
-      .then(async (all) => {
-        if (my !== seq.current.designers) return null;
-        const hit: ModPartDesigner[] = filterSearchDesigners(all, q);
+    /* V3.1.6：设计师分组改走服务端聚合（关键词/排序/分页在 SQL 完成），
+       不再"拉 60 位再客户端过滤"，代表作随每页一次查询带回，无 N+1。 */
+    void listDesignersPage({ page: 1, perPage: 20, keyword: q, sort: "recommend", strict: true })
+      .then((res) => {
+        if (my !== seq.current.designers) return;
+        const hit = res.designers;
         setDesigners({ items: hit, loading: false, error: false, query: q });
-        return hit;
-      })
-      .then(async (hit) => {
-        if (!hit || !hit.length) return;
-        const worksSeq = ++seq.current.works;
-        const top = hit.slice(0, 3);
-        try {
-          const pairs = await Promise.all(
-            top.map((designer) =>
-              listModPartsPage({ page: 1, perPage: 4, authorId: designer.id, strict: true }).then(
-                (res) => [designer.id, res.parts] as const
-              )
-            )
-          );
-          if (worksSeq !== seq.current.works) return;
-          if (my !== seq.current.designers) return;
-          setDesignerWorks({ query: q, byId: Object.fromEntries(pairs) });
-        } catch {
-          if (worksSeq !== seq.current.works) return;
-          setDesignerWorks({ query: q, byId: {} });
-        }
+        const byId: Record<string, ModPart[]> = {};
+        for (const entry of hit.slice(0, 3)) byId[entry.id] = entry.works.slice(0, 4);
+        setDesignerWorks({ query: q, byId });
       })
       .catch(() => {
         if (my !== seq.current.designers) return;

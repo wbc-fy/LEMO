@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listModPartsPage: vi.fn(),
   searchPostsPaged: vi.fn(),
-  listModPartDesigners: vi.fn(),
+  listDesignersPage: vi.fn(),
   remember: vi.fn(),
   clearHistory: vi.fn(),
 }));
@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   listModPartsPage: mocks.listModPartsPage,
   searchPostsPaged: mocks.searchPostsPaged,
-  listModPartDesigners: mocks.listModPartDesigners,
+  listDesignersPage: mocks.listDesignersPage,
 }));
 
 vi.mock("@/features/search/useSearchHistory", () => ({
@@ -140,7 +140,8 @@ function deferred<T>() {
 
 const partsRoutes = new Map<string, PartRes | Promise<PartRes> | Error>();
 const notesRoutes = new Map<string, NoteRes | Promise<NoteRes> | Error>();
-const designerRoutes = new Map<string, Designer[] | Promise<Designer[]>>();
+const designerRoutes = new Map<string, Designer[]>();
+const designerWorkRoutes = new Map<string, string[]>();
 const worksRoutes = new Map<string, PartRes | Error>();
 const routeKey = (keyword: string, category = "") => `${keyword}|${category}`;
 
@@ -169,6 +170,7 @@ beforeEach(() => {
   partsRoutes.clear();
   notesRoutes.clear();
   designerRoutes.clear();
+  designerWorkRoutes.clear();
   worksRoutes.clear();
 
   mocks.listModPartsPage.mockReset().mockImplementation((opts: { keyword?: string; category?: string; authorId?: string }) => {
@@ -186,7 +188,26 @@ beforeEach(() => {
     if (route instanceof Error) return Promise.reject(route);
     return Promise.resolve(route);
   });
-  mocks.listModPartDesigners.mockReset().mockImplementation(() => Promise.resolve(designerRoutes.get("__all__") ?? []));
+  mocks.listDesignersPage.mockReset().mockImplementation((opts: { keyword?: string; perPage?: number }) => {
+    const all = designerRoutes.get("__all__") ?? [];
+    const kw = (opts.keyword ?? "").trim().toLowerCase();
+    const hit: Designer[] = kw
+      ? all.filter((d) => d.name.toLowerCase().includes(kw) || d.handle.toLowerCase().includes(kw))
+      : all;
+    return Promise.resolve({
+      designers: hit.map((d) => ({
+        id: d.id,
+        handle: d.handle,
+        name: d.name,
+        worksCount: d.worksCount,
+        works: (designerWorkRoutes.get(d.id) ?? []).map((id: string) => ({ id, effectPhotos: [] })),
+      })),
+      totalItems: hit.length,
+      totalPages: 1,
+      page: 1,
+      perPage: opts.perPage ?? 20,
+    });
+  });
   mocks.remember.mockReset();
 });
 
@@ -249,7 +270,7 @@ describe("SearchView 异步生命周期", () => {
     expect(ids("parts")).toBe("p_new");
   });
 
-  it("设计师代表作 Promise.all 失败：不产生未处理拒绝，设计师结果照常展示", async () => {
+  it("设计师代表作缺失：不产生未处理拒绝，设计师结果照常展示", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     try {
@@ -343,7 +364,7 @@ describe("SearchView 异步生命周期", () => {
     await typeQuery("键盘");
     await flush();
     const notesCalls = mocks.searchPostsPaged.mock.calls.length;
-    const designerCalls = mocks.listModPartDesigners.mock.calls.length;
+    const designerCalls = mocks.listDesignersPage.mock.calls.length;
     const partsCalls = mocks.listModPartsPage.mock.calls.length;
 
     await act(async () => {
@@ -356,7 +377,7 @@ describe("SearchView 异步生命周期", () => {
     expect(mocks.listModPartsPage.mock.calls.at(-1)?.[0]).toMatchObject({ category: "b", page: 1 });
     expect(ids("parts")).toBe("p_b");
     expect(mocks.searchPostsPaged.mock.calls.length).toBe(notesCalls);
-    expect(mocks.listModPartDesigners.mock.calls.length).toBe(designerCalls);
+    expect(mocks.listDesignersPage.mock.calls.length).toBe(designerCalls);
     expect(ids("notes")).toBe("n1");
   });
 

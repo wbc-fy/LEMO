@@ -1537,3 +1537,145 @@ test("Worker 产物同步故障：结算事务整体回滚（故障注入）", {
   await superuser.remove("mod_parts", part.id);
   await superuser.remove("upload_jobs", job.id);
 });
+
+/* ============================================================
+ * P2 第五批：设计师索引服务端聚合（2026-12-06）
+ * >1000 作品 / >60 设计师 / 跨页排序 / 关键词 / 可见性边界 / 代表作
+ * ============================================================ */
+test("设计师索引：服务端聚合分页与可见性（真实 PB）", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  const pw = randomBytes(12).toString("hex");
+  /* 65 位设计师：前 64 位各 16 件公开作品（共 1024 > 1000），第 65 位只有 1 件但名字唯一 */
+  const designers = [];
+  for (let i = 0; i < 64; i += 1) {
+    designers.push(await superuser.create("users", {
+      handle: `agg_d${String(i).padStart(2, "0")}`,
+      name: `聚合设计师${String(i).padStart(2, "0")}`,
+      password: pw,
+      passwordConfirm: pw,
+      verified: true,
+    }));
+  }
+  const uniqueDesigner = await superuser.create("users", {
+    handle: "agg_unique",
+    name: "关键词甲",
+    password: pw,
+    passwordConfirm: pw,
+    verified: true,
+  });
+
+  const createdParts = [];
+  for (let i = 0; i < 64; i += 1) {
+    for (let k = 0; k < 16; k += 1) {
+      createdParts.push(await superuser.create("mod_parts", {
+        authorId: designers[i].id,
+        title: `聚合作品 ${i}-${k}`,
+        glbKey: `mod-parts/${designers[i].id}/agg-${i}-${k}.glb`,
+        status: "published",
+        license: "online",
+      }));
+    }
+  }
+  createdParts.push(await superuser.create("mod_parts", {
+    authorId: uniqueDesigner.id,
+    title: "唯一作品",
+    glbKey: `mod-parts/${uniqueDesigner.id}/agg-unique.glb`,
+    status: "published",
+    license: "online",
+  }));
+
+  await t.test("总数与分页：>1000 作品、>60 设计师不再截断", async () => {
+    const first = await call({ page: 1, perPage: 20, sort: "works" });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.totalItems, 65, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 4);
+    assert.equal(first.body.designers.length, 20);
+
+    const pages = [];
+    for (let p = 1; p <= 4; p += 1) {
+      const res = await call({ page: p, perPage: 20, sort: "works" });
+      pages.push(...res.body.designers.map((d) => d.id));
+    }
+    assert.equal(new Set(pages).size, 65, "四页合计必须覆盖全部 65 位设计师");
+    assert.equal(pages.length, 65);
+    /* 排序：作品数降序，第一位应是 16 件的那批之一 */
+    assert.equal(first.body.designers[0].worksCount, 16);
+  });
+
+  await t.test("关键词在全量设计师中匹配（不受前 60 位限制）", async () => {
+    const byName = await call({ keyword: "关键词甲", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(byName.status, 200);
+    assert.equal(byName.body.totalItems, 1, JSON.stringify(byName.body));
+    assert.equal(byName.body.designers[0].id, uniqueDesigner.id);
+
+    const byHandle = await call({ keyword: "agg_unique", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(byHandle.body.totalItems, 1);
+
+    const none = await call({ keyword: "不存在的设计师", page: 1, perPage: 20, sort: "works" });
+    assert.equal(none.body.totalItems, 0);
+  });
+
+  await t.test("代表作：每位最多 3 件，只取公开作品", async () => {
+    const res = await call({ page: 1, perPage: 5, sort: "works" });
+    for (const designer of res.body.designers) {
+      assert.ok(designer.works.length <= 3, JSON.stringify(designer));
+      assert.ok(designer.works.every((w) => w.status === "published"));
+    }
+  });
+
+  await t.test("可见性：草稿/下架/删除后计数与总数同步", async () => {
+    const target = designers[0];
+    const before = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.totalItems, 1);
+    assert.equal(before.body.designers[0].worksCount, 16);
+
+    /* 新增草稿与下架作品：不计入 */
+    await superuser.create("mod_parts", { authorId: target.id, title: "草稿", glbKey: "", status: "hidden", license: "online" });
+    await superuser.create("mod_parts", { authorId: target.id, title: "下架", glbKey: "", status: "hidden", license: "online" });
+    const still = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(still.body.designers[0].worksCount, 16, "草稿/下架不得计入");
+
+    /* 删除一件公开作品：计数 -1 */
+    const victim = createdParts.find((p) => p.authorId === target.id);
+    await superuser.remove("mod_parts", victim.id);
+    const afterDelete = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(afterDelete.body.designers[0].worksCount, 15);
+
+    /* 换作者：旧作者 -1、新作者 +1 */
+    const mover = createdParts.find((p) => p.authorId === target.id && p.id !== victim.id);
+    await superuser.update("mod_parts", mover.id, { authorId: uniqueDesigner.id });
+    const afterMove = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(afterMove.body.designers[0].worksCount, 14);
+    const newOwner = await call({ keyword: "关键词甲", page: 1, perPage: 20, sort: "works" });
+    assert.equal(newOwner.body.designers[0].worksCount, 2);
+
+    /* 最后一件也删掉：设计师从索引消失 */
+    const rest = createdParts.filter((p) => p.authorId === target.id && p.id !== victim.id && p.id !== mover.id);
+    for (const p of rest) await superuser.remove("mod_parts", p.id);
+    const gone = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(gone.body.totalItems, 0, "没有公开作品的设计师不得出现在索引里");
+  });
+
+  await t.test("排序语义：works / latest / recommend 各取所需", async () => {
+    const works = await call({ page: 1, perPage: 5, sort: "works" });
+    const counts = works.body.designers.map((d) => d.worksCount);
+    assert.deepEqual([...counts].sort((a, b) => b - a), counts, "works 必须按作品数降序");
+
+    const latest = await call({ page: 1, perPage: 5, sort: "latest" });
+    const times = latest.body.designers.map((d) => d.lastWorkAt);
+    assert.deepEqual([...times].sort().reverse(), times, "latest 必须按最近作品时间降序");
+
+    const recommend = await call({ page: 1, perPage: 5, sort: "recommend" });
+    assert.equal(recommend.status, 200);
+    assert.ok(recommend.body.designers.length > 0);
+  });
+});
