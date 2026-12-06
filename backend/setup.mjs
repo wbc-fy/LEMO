@@ -423,19 +423,31 @@ async function main() {
       if (STRICT) process.exit(1);
     } else {
       const found = await req(`/api/collections/users/records/${encodeURIComponent(ADMIN_USER_ID)}`, { token });
-      adminRow = found.ok ? found.data : null;
+      const queryFailed = !found.ok || !found.data || typeof found.data !== "object";
+      adminRow = queryFailed ? null : found.data;
       adminLabel = `id=${ADMIN_USER_ID}`;
-      if (!adminRow) console.log(`⚠️ ADMIN_USER_ID=${ADMIN_USER_ID} 未找到——请核对用户 id 后重跑（本步幂等）。`);
+      if (queryFailed) {
+        console.error(`✗ 查询 ADMIN_USER_ID=${ADMIN_USER_ID} 失败（不能当作“用户不存在”继续）:`, JSON.stringify(found.data));
+        if (STRICT) process.exit(1);
+      } else if (!adminRow) {
+        console.log(`⚠️ ADMIN_USER_ID=${ADMIN_USER_ID} 未找到——请核对用户 id 后重跑（本步幂等）。`);
+        if (STRICT) process.exit(1);
+      }
     }
   } else if (ADMIN_USER_EMAIL) {
     const found = await req(
       `/api/collections/users/records?filter=${encodeURIComponent(`email="${ADMIN_USER_EMAIL}"`)}&perPage=1`,
       { token },
     );
+    if (!found.ok || !Array.isArray(found.data?.items)) {
+      console.error(`✗ 查询 ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 失败:`, JSON.stringify(found.data));
+      if (STRICT) process.exit(1);
+    }
     const row = found.ok ? (found.data?.items ?? [])[0] : null;
     adminLabel = `email=${ADMIN_USER_EMAIL}`;
     if (!row) {
       console.log(`⚠️ ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 未找到——请先注册并完成验证，再重跑 npm run pb:setup。`);
+      if (STRICT) process.exit(1);
     } else if (row.verified !== true) {
       /* R-08：邮箱未验证不允许自动提权（防抢注管理员邮箱）。 */
       console.error(`✗ ${ADMIN_USER_EMAIL} 尚未 verified——拒绝自动提权；请先完成邮箱验证或改用 ADMIN_USER_ID。`);

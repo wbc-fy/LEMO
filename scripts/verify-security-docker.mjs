@@ -19,7 +19,9 @@ import os from "node:os";
 import path from "node:path";
 
 const keep = process.argv.includes("--keep");
-const PB_IMAGE = process.env.LEMO_PB_TEST_IMAGE || "lemo-pocketbase:latest";
+const SKIP_BUILD = process.argv.includes("--skip-build") || process.env.LEMO_VERIFY_SKIP_BUILD === "1";
+const PB_IMAGE = process.env.LEMO_PB_TEST_IMAGE || "lemo-verify-pb:head";
+const WEB_IMAGE = process.env.LEMO_WEB_TEST_IMAGE || "lemo-verify-web:head";
 const CADDY_IMAGE = process.env.LEMO_CADDY_IMAGE || "caddy:2.4.6";
 const SUPER_EMAIL = "verify@lemo.invalid";
 const SUPER_PASS = "verify-pass-123456789";
@@ -51,19 +53,44 @@ async function jsonFetch(url, init) {
   return { status: res.status, body: await res.json().catch(() => null) };
 }
 
-async function rateLimitScenario() {
-  const name = "lemo-verify-rate-" + Date.now();
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), "lemo-verify-rate-"));
-  const started = run([
-    "run", "-d", "--rm", "--name", name,
-    "-e", `SUPERUSER_EMAIL=${SUPER_EMAIL}`, "-e", `SUPERUSER_PASSWORD=${SUPER_PASS}`,
-    "-p", "18109:8090", "-v", `${dataDir}:/pb/pb_data`, PB_IMAGE,
-  ]);
-  if (started.status !== 0) {
-    fail("限流：启动临时 PB 容器", (started.stderr || "").slice(0, 300));
+/** 镜像必须来自当前 HEAD；本地旧镜像不作为安全证据。 */
+function buildImages() {
+  if (SKIP_BUILD) {
+    check("镜像：使用预先构建的 HEAD 镜像（--skip-build）", true, PB_IMAGE + " / " + WEB_IMAGE);
     return;
   }
+  const pb = run(["build", "-t", PB_IMAGE, "backend"], { timeout: 900000 });
+  check("镜像：从当前 HEAD 构建 PocketBase", pb.status === 0, (pb.stderr || "").slice(-300));
+  if (pb.status !== 0) return;
+  const web = run([
+    "build", "-t", WEB_IMAGE,
+    "--build-arg", "NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:18109",
+    "--build-arg", "NEXT_PUBLIC_LEMO_BACKEND=pocketbase",
+    "--build-arg", "NEXT_PUBLIC_LEMO_DEMO_PASSWORD=",
+    ".",
+  ], { timeout: 1800000 });
+  check("镜像：从当前 HEAD 构建 web", web.status === 0, (web.stderr || "").slice(-300));
+}
+
+async function rateLimitScenario() {
+  const name = "lemo-verify-rate-" + Date.now();
+  const webName = "lemo-verify-web-" + Date.now();
+  const net = "lemo-verify-rate-net-" + Date.now();
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), "lemo-verify-rate-"));
+  let netCreated = false;
   try {
+    netCreated = run(["network", "create", net]).status === 0;
+    if (!netCreated) { fail("限流：创建临时 Docker 网络", ""); return; }
+    /* 端口只绑回环，避免测试实例暴露到局域网。 */
+    const started = run([
+      "run", "-d", "--rm", "--name", name, "--network", net, "--network-alias", "pocketbase",
+      "-e", `SUPERUSER_EMAIL=${SUPER_EMAIL}`, "-e", `SUPERUSER_PASSWORD=${SUPER_PASS}`,
+      "-p", "127.0.0.1:18109:8090", "-v", `${dataDir}:/pb/pb_data`, PB_IMAGE,
+    ]);
+    if (started.status !== 0) {
+      fail("限流：启动临时 PB 容器", (started.stderr || "").slice(0, 300));
+      return;
+    }
     const base = "http://127.0.0.1:18109";
     check("限流：PB 容器健康", await waitHttp(base + "/api/health"), "");
     const auth = await jsonFetch(base + "/api/collections/_superusers/auth-with-password", {
@@ -89,9 +116,9 @@ async function rateLimitScenario() {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identity: `${handle}@lemo.invalid`, password: "VerifyPass!234" }),
       });
-      users.push({ handle, token: login.body?.token });
+      users.push({ handle, uid: created.body?.id, token: login.body?.token });
     }
-    check("限流：20 个并发用户登录成功", users.every((u) => Boolean(u.token)), "");
+    check("限流：20 个并发用户登录成功", users.every((u) => Boolean(u.token) && Boolean(u.uid)), "");
 
     /* 生产同款：*:auth 只限游客；*:create / /api/ 给正常负载余量。 */
     const patched = await jsonFetch(base + "/api/settings", {
@@ -117,7 +144,11 @@ async function rateLimitScenario() {
       })
     ));
     const refresh429 = refreshes.filter((r) => r.status === 429).length;
-    check("限流：已认证 auth-refresh 并发不被 429", refresh429 === 0, `429=${refresh429}`);
+    const refreshOk = refreshes.filter((r, i) =>
+      r.status === 200 && r.body?.record?.id === users[i].uid && typeof r.body?.token === "string"
+    ).length;
+    check("限流：auth-refresh 全部 200 且身份正确", refresh429 === 0 && refreshOk === users.length,
+      `200/identity=${refreshOk}/${users.length} 429=${refresh429}`);
 
     /* 同一共享 IP 的游客登录爆破必须出现 429。 */
     const guestTries = await Promise.all(Array.from({ length: 30 }, () =>
@@ -136,9 +167,36 @@ async function rateLimitScenario() {
       })
     ));
     const read429 = reads.filter((r) => r.status === 429).length;
-    check("限流：已认证读接口并发不被 429", read429 === 0, `429=${read429}`);
+    const readOk = reads.filter((r) => r.status === 200 && Array.isArray(r.body?.items)).length;
+    check("限流：已认证读接口全部 200", read429 === 0 && readOk === reads.length,
+      `200=${readOk}/${reads.length} 429=${read429}`);
+
+    /* 真实 Next→PB 链路：web 镜像必须来自当前 HEAD；由 Next 路由代用户 token
+       调 PB auth-refresh，验证共享 IP 限流配置下链路仍 200 且身份正确。 */
+    const web = run([
+      "run", "-d", "--rm", "--name", webName, "--network", net,
+      "-e", "LEMO_PB_SERVER_URL=http://pocketbase:8090",
+      "-e", "LEMO_SECURITY_STRICT=1",
+      "-e", "TURNSTILE_SECRET=verify-turnstile-secret",
+      "-p", "127.0.0.1:13001:3000", WEB_IMAGE,
+    ]);
+    if (web.status !== 0) {
+      fail("Next→PB：启动当前 HEAD web 容器", (web.stderr || "").slice(0, 300));
+    } else {
+      check("Next→PB：web 健康", await waitHttp("http://127.0.0.1:13001/login"), "");
+      const chain = await Promise.all(users.slice(0, 10).map((u) =>
+        jsonFetch("http://127.0.0.1:13001/api/agent/state", {
+          headers: { Authorization: "Bearer " + u.token },
+        })
+      ));
+      const chainOk = chain.filter((r) => r.status === 200 && r.body?.ok === true).length;
+      check("Next→PB：认证链路全部 200 且身份可用", chainOk === 10,
+        `200=${chainOk}/${chain.length} statuses=${chain.map((r) => r.status).join(",")}`);
+    }
   } finally {
+    run(["rm", "-f", webName]);
     run(["rm", "-f", name]);
+    if (netCreated) run(["network", "rm", net]);
     if (!keep) rmSync(dataDir, { recursive: true, force: true });
   }
 }
@@ -168,7 +226,7 @@ async function adminAccessScenario() {
         "run", "-d", "--rm", "--name", caddyName, "--network", net,
         "-e", "LEMO_DOMAIN=localhost", "-e", "LEMO_API_DOMAIN=api.localhost",
         "-e", `LEMO_ADMIN_ALLOW_IPS=${allow}`,
-        "-p", "18443:443",
+        "-p", "127.0.0.1:18443:443",
         "-v", `${caddyfile}:/etc/caddy/Caddyfile:ro`,
         CADDY_IMAGE,
       ]);
@@ -213,6 +271,14 @@ async function main() {
   if (!dockerOk()) {
     console.error("DOCKER_UNAVAILABLE：需要可用的 Docker daemon");
     process.exit(2);
+  }
+  buildImages();
+  if (results.some((r) => !r.pass)) {
+    console.log("\n── 安全 Docker 验收 ──");
+    for (const r of results) console.log(`${r.pass ? "✓" : "✗"} ${r.name}${r.detail ? " — " + r.detail : ""}`);
+    console.error("镜像构建失败，后续场景不执行");
+    process.exitCode = 1;
+    return;
   }
   await rateLimitScenario();
   await adminAccessScenario();

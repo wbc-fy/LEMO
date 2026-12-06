@@ -82,6 +82,21 @@ jobs:
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: npm run test:pb
 
+  # ---- 安全 Docker 验收：镜像来自当前 HEAD，限流/管理端访问控制/Next→PB 链路 ----
+  security-docker:
+    name: Security Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - name: 构建 HEAD 镜像并验收限流/管理端/Next→PB
+        run: node scripts/verify-security-docker.mjs
+
   # ---- 迁移演练：全新库初始化 + 存量库升级（不碰真实数据）----
   migrations:
     name: Migration drill
