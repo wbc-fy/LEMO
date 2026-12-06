@@ -27,7 +27,7 @@ function stubs(jobs: unknown[], partExists: boolean) {
       return jobs;
     },
     assetReferenced: async () => partExists,
-    setStage: async (id: string, stage: string) => {
+    markStage: async (id: string, stage: string) => {
       stages.push([id, stage]);
     },
   };

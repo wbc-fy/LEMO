@@ -25,10 +25,13 @@ function stubPb(claimQueue: Array<unknown>) {
   const calls: Array<{ fn: string; id?: string; patch?: unknown }> = [];
   return {
     calls,
+    workerId: "test-worker",
+    leaseMs: 60000,
     async reclaimStale() {
       calls.push({ fn: "reclaimStale" });
-      return 0;
+      return { reclaimed: 0, failed: 0 };
     },
+    async heartbeat() { return true; },
     async expiredReservations() { return []; },
     async listStaleJobs() {
       calls.push({ fn: "listStaleJobs" });
@@ -46,9 +49,12 @@ function stubPb(claimQueue: Array<unknown>) {
     },
     async succeed(id: string, patch: unknown) {
       calls.push({ fn: "succeed", id, patch });
+      return true;
     },
+    async assertLease() { return true; },
     async fail(id: string, message: string) {
       calls.push({ fn: "fail", id, patch: message });
+      return { retry: false, lost: false };
     },
   };
 }
