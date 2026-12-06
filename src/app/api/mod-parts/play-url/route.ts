@@ -24,7 +24,7 @@ import { NextResponse } from "next/server";
 
 import { bearerFrom, verifyBearer } from "@/lib/agent/auth";
 import { apiConfig } from "@/lib/config";
-import { canUseOriginal, type ModAccessRole } from "@/lib/modparts/license";
+import { resolveModFile, type ModAccessRole } from "@/lib/modparts/license";
 import { resolveModGlbUrl } from "@/lib/modDelivery";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
@@ -110,23 +110,23 @@ export async function GET(req: Request) {
   let role: ModAccessRole = "guest";
   if (uid && row.authorId === uid) role = "author";
   else if (token && (await isAdminToken(token))) role = "admin";
-  const originalAllowed = canUseOriginal(row.license, role);
-
-  if (prefer === "original" && !originalAllowed) {
-    return NextResponse.json(
-      { ok: false, error: "该作品授权不允许下载原始件" },
-      { status: 403 },
-    );
-  }
-  const key = prefer === "original"
-    ? (originalAllowed ? glbKey : "")
-    : (processedKey || (originalAllowed ? glbKey : ""));
-  if (!key) {
+  const choice = resolveModFile({
+    license: row.license, role, glbKey, processedKey, prefer,
+  });
+  if (!choice.ok) {
+    if (choice.error === "forbidden") {
+      return NextResponse.json(
+        { ok: false, error: "该作品授权不允许下载原始件" },
+        { status: 403 },
+      );
+    }
     return NextResponse.json(
       { ok: false, error: "该作品暂无可播放的加工件" },
       { status: 404 },
     );
   }
+  const key = choice.key;
+  const kind = choice.kind;
 
   const link = resolveModGlbUrl(key);
   if (!link) {
@@ -136,6 +136,5 @@ export async function GET(req: Request) {
     );
   }
 
-  const kind: "processed" | "original" = processedKey && key === processedKey ? "processed" : "original";
   return NextResponse.json({ ok: true, kind, ...link });
 }

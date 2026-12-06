@@ -26,3 +26,28 @@ export function canUseOriginal(license: unknown, role: ModAccessRole): boolean {
 export function hasPublicProcessed(processedKey: string): boolean {
   return Boolean(processedKey);
 }
+
+export type ModFileChoice =
+  | { ok: true; key: string; kind: "processed" | "original" }
+  | { ok: false; error: "forbidden" | "not_found" };
+
+/**
+ * 播放/下载键选择（play-url 的纯逻辑，便于单测）。
+ * 公开侧 online/display 没有 processed 时绝不回落 glbKey；作者/管理员不受此限。
+ */
+export function resolveModFile(input: {
+  license: unknown;
+  role: ModAccessRole;
+  glbKey: string;
+  processedKey: string;
+  prefer: "processed" | "original";
+}): ModFileChoice {
+  const originalAllowed = canUseOriginal(input.license, input.role);
+  if (input.prefer === "original") {
+    if (!originalAllowed) return { ok: false, error: "forbidden" };
+    return { ok: true, key: input.glbKey, kind: "original" };
+  }
+  const key = input.processedKey || (originalAllowed ? input.glbKey : "");
+  if (!key) return { ok: false, error: "not_found" };
+  return { ok: true, key, kind: input.processedKey && key === input.processedKey ? "processed" : "original" };
+}
