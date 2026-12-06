@@ -452,6 +452,50 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     expect(r.stdout).toContain("web:network_mode=host");
     expect(r.stdout).toContain("web:target-3000-missing");
   });
+
+  /* ---- 2026-12-07 复审 P0：必需服务存在性 + 端口协议 ---- */
+  it("缺 PocketBase 服务 → FAIL（missing-service，不能静默跳过）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: {
+        services: {
+          web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "3000", protocol: "tcp" }], environment: {} },
+        },
+      },
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("pocketbase:missing-service");
+  });
+
+  it("缺 Web 服务 → FAIL（missing-service，防止只验 PB）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: {
+        services: {
+          pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090", protocol: "tcp" }], environment: {} },
+        },
+      },
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("web:missing-service");
+  });
+
+  it("PocketBase 端口协议 udp → FAIL（只接受 tcp）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({
+        pocketbase: {
+          ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090", protocol: "udp" }],
+          environment: {},
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("pocketbase:protocol=udp");
+  });
 });
 
 describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健康检查 + 端口复核）", () => {
