@@ -137,6 +137,12 @@ async function disableDemoAccount(token) {
     method: "PATCH", token, body: { ...base, password, passwordConfirm: password },
   });
   if (!upd.ok) {
+    /* 严格生产不接受“只封禁、不改密”：一旦后来解封，固定口令会复活。
+       密码更新失败 = 直接停止引导（entrypoint 在严格模式下 fail-closed）。 */
+    if (STRICT) {
+      console.error("✗ 生产 demo 账号禁用/改密失败（拒绝继续）:", JSON.stringify(upd.data));
+      process.exit(1);
+    }
     upd = await req(`/api/collections/users/records/${row.id}`, { method: "PATCH", token, body: base });
     if (!upd.ok) {
       console.error("✗ 生产 demo 账号禁用失败（拒绝继续）:", JSON.stringify(upd.data));
