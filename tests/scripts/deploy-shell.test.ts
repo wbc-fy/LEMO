@@ -343,7 +343,9 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
       script: buildServerPreflight(),
     });
     expect(r.status).toBe(DEPLOY_EXIT.config);
-    expect(r.stdout).toContain("extra-map");
+    /* 同 target 的第二个公网映射会被逐条检查出来（host_ip=0.0.0.0），
+       不同 target 的额外映射则报 extra-map；两种都算拒绝 */
+    expect(r.stdout).toMatch(/host_ip=0\.0\.0\.0|extra-map/);
   });
 
   it("自定义宿主端口一致 → PASS", () => {
