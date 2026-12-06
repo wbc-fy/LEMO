@@ -24,13 +24,17 @@ import type { SearchTab } from "@/features/search/searchUtils";
 export interface SearchPartState {
   items: ModPart[];
   total: number;
+  /** 首屏/换词加载（骨架屏） */
   loading: boolean;
+  /** 翻页加载（"加载更多"按钮内） */
+  loadingMore: boolean;
   error: boolean;
 }
 export interface SearchNoteState {
   items: Post[];
   total: number;
   loading: boolean;
+  loadingMore: boolean;
   error: boolean;
 }
 export interface SearchDesignerState {
@@ -207,11 +211,15 @@ export default function SearchResults({
       <div className="lm-search-page__groups">
         {parts.loading && !parts.items.length ? <SkeletonGrid count={4} ratio="4-5" /> : null}
         {parts.items.length ? <PartsGrid parts={parts.items} /> : null}
-        {!parts.loading && parts.items.length < parts.total ? (
+        {!parts.loading && !parts.error && !parts.items.length ? (
+          <EmptyState text={`没有找到「${query}」相关的改件`} />
+        ) : null}
+        {!parts.loading && !parts.loadingMore && parts.items.length < parts.total ? (
           <Button variant="soft" block onClick={onLoadMoreParts}>
             加载更多（{parts.items.length}/{parts.total}）
           </Button>
         ) : null}
+        {parts.loadingMore ? <p className="lm-meta">正在加载更多…</p> : null}
       </div>
     );
   }
@@ -223,6 +231,9 @@ export default function SearchResults({
         {designers.items.map((designer) => (
           <DesignerRow key={designer.id} designer={designer} />
         ))}
+        {!designers.loading && !designers.error && !designers.items.length ? (
+          <EmptyState text={`没有找到「${query}」相关的设计师`} />
+        ) : null}
       </div>
     );
   }
@@ -238,11 +249,15 @@ export default function SearchResults({
             ))}
           </div>
         ) : null}
-        {!notes.loading && notes.items.length < notes.total ? (
+        {!notes.loading && !notes.error && !notes.items.length ? (
+          <EmptyState text={`没有找到「${query}」相关的笔记`} />
+        ) : null}
+        {!notes.loading && !notes.loadingMore && notes.items.length < notes.total ? (
           <Button variant="soft" block onClick={onLoadMoreNotes}>
             加载更多（{notes.items.length}/{notes.total}）
           </Button>
         ) : null}
+        {notes.loadingMore ? <p className="lm-meta">正在加载更多…</p> : null}
       </div>
     );
   }
