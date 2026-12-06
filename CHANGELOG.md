@@ -2,6 +2,14 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.7 P2 复审补丁：搜索输入边界 + 端口白名单扩面
+
+外部审查（2026-12-07，覆盖 PR #89–#98）列了 6 条问题；逐条核对后只有两条属**代码级真缺口**，本轮落地这两条，其余按结论记录：
+
+- **设计师搜索输入边界**（`backend/pb_hooks/designers.pb.js`）：关键词 >64 字符**截断**（搜索框粘贴属误操作，不把整页打成错误态）；页码收敛 `1..1000`（挡构造的超大 OFFSET）；`LIKE` 的 `%`/`_`/`\` 一律转义并加 `ESCAPE '\'`，用户输入按字面量匹配（此前搜 `100%` 会命中整个库）。新增 `tests/hooks/designers.test.ts` 6 例（截断、三种通配符转义、空词不绑定、页码/每页收敛）。
+- **部署端口白名单扩面**（`scripts/lib/compose-structure.mjs`）：从"只看 pocketbase/web"改为**按服务白名单**——pb/web 必须绑 `$HOST_BIND` 且发布到 `$PB_PORT`/`$WEB_PORT`；caddy（proxy profile）只允许 80/443 且 published==target；worker/backup **零端口**；白名单外服务名一律 `unknown-service`；任何 `network_mode` 直接拒绝。部署后复核从"只查 PB"扩到 **PB + Web**（`docker compose port <svc> <内部端口>`）。新增 7 例真实 shell+JSON 用例。
+- **未落地（记录在案）**：E2E 只有浏览器侧网络守卫、没有服务端出网隔离（纵深防御，需 CI 网络命名空间，另开 PR）；OSS 孤儿巡检"只读不删"是既定取舍；迁移演练只从固定基线起跑、设计师 `LIMIT/OFFSET` 跨请求漂移均属已知限制。
+
 ## 未发布 · V3.1.7 P2 收口：浏览器 E2E + 发布前完整性闸门
 
 ### 浏览器 E2E（P2 最后一项）
