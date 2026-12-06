@@ -11,10 +11,10 @@
 
 | # | 项目 | 方式 | 证据 |
 |---|---|---|---|
-| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 73 文件 / 600+ 例） |
+| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 78 文件 / 639 例；23 条 POSIX shell 用例在本地 Windows 跳过、CI 全跑） |
 | 1.2 | 类型检查 | [自动] | `npm run typecheck` |
 | 1.3 | 生产构建 | [自动] | `npm run build`（独立工作树，勿在主工作树跑） |
-| 1.4 | 真实 PocketBase 集成 | [自动] | `PB_BINARY=… node --test tests/pocketbase/community.integration.mjs`（当前 64 项） |
+| 1.4 | 真实 PocketBase 集成 | [自动] | `PB_BINARY=… node --test tests/pocketbase/community.integration.mjs`（当前 72 项） |
 | 1.5 | 依赖高危漏洞 | [自动] | CI 内 `npm audit --omit=dev --audit-level=high` |
 | 1.6 | 分支保护 / 必需检查 | [人工] | `gh api repos/:owner/:repo/branches/main/protection`；必需检查 = `Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`（strict + enforce admins；2026-12-07 核实并加入 E2E） |
 | 1.7 | Actions 固定版本与最小权限 | [人工] | 工作流内 `uses: …@<sha>` + 顶层 `permissions: contents: read` |
