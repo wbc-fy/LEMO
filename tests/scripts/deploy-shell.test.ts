@@ -39,13 +39,33 @@ function runScript({
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(dir, ".env"), Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+  /* 结构化 JSON：真实 `docker compose config --format json` 的形状（host_ip/target/published + 已解析 env） */
+  const pbPort = env.PB_PORT || "8090";
+  const webPort = env.WEB_PORT || "3000";
+  const hostBind = env.HOST_BIND || "127.0.0.1";
+  const composeJson = {
+    services: {
+      pocketbase: {
+        ports: [{ host_ip: hostBind, target: 8090, published: pbPort }],
+        environment: { WORKER_PASSWORD_FILE: "/run/lemo-worker/password" },
+      },
+      web: {
+        ports: [{ host_ip: hostBind, target: 3000, published: webPort }],
+        environment: { LEMO_PB_SERVER_URL: "http://pocketbase:8090" },
+      },
+    },
+  };
+  fs.writeFileSync(path.join(dir, "compose.json"), JSON.stringify(composeJson));
   fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
+  /* 真实 Docker CLI 语义：compose config 支持 --format json；compose port 第二参是容器内部端口 */
   const defaultDocker = [
     'if [ "$1" = "compose" ]; then',
     '  if [ -n "${FAKE_COMPOSE_FAIL:-}" ]; then echo "compose error" >&2; exit 3; fi',
     '  case "$*" in',
     '    *"--services"*) printf "pocketbase\nweb\nbackup\n" ;;',
-    '    *"port pocketbase"*)',
+    '    *"config --format json"*) cat ./compose.json ;;',
+    '    *"port pocketbase 8090"*)',
+    '      if [ -n "${FAKE_NO_CONTAINER:-}" ]; then echo "no container" >&2; exit 1; fi',
     '      HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env);',
     '      [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090;',
     '      printf "%s:%s\n" "$HB" "$PB" ;;',

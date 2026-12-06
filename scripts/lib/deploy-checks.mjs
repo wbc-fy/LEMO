@@ -12,6 +12,8 @@
  * 所以所有检查都在 tests/scripts/deploy-shell.test.ts 里用 fake docker/curl 跑。
  */
 
+import { buildComposeStructureCheck, buildPostDeployPortCheck } from "./compose-structure.mjs";
+
 /** 部署退出码（与 docs/RELEASE-CHECKLIST.md 必须一致） */
 export const DEPLOY_EXIT = {
   ok: 0,
@@ -73,13 +75,7 @@ export function buildServerPreflight() {
     /* --- Compose 查询：失败必须算失败，不能当成"没有服务" --- */
     'SERVICES=$(docker compose config --services 2>/dev/null)',
     'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
-    /* 结构化验证真实端口映射：问 compose「pocketbase 的 PB_PORT 映射到哪」，
-       而不是在整份 YAML 里 grep 任意 host_ip；同时检查命令退出码。 */
-    'MAP=$(docker compose port pocketbase "$PB_PORT" 2>/dev/null); MAP_RC=$?',
-    'if [ "$MAP_RC" -eq 0 ] && [ -n "$MAP" ]; then',
-    '  MAP_HOST=${MAP%:*}; MAP_PORT=${MAP##*:}',
-    '  if [ "$MAP_HOST" = "$HOST_BIND" ] && [ "$MAP_PORT" = "$PB_PORT" ]; then pf 1 "PB 端口映射与 HOST_BIND 一致" "$MAP"; else pf 0 "PB 端口映射与 HOST_BIND 一致" "实际 $MAP（期望 $HOST_BIND:$PB_PORT）"; fi',
-    'else pf 0 "PB 端口映射可查询" "docker compose port 退出码 $MAP_RC"; fi',
+    buildComposeStructureCheck(),
     /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
     'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',
@@ -138,6 +134,7 @@ export function buildHealthCheck() {
     "done",
     'WEB_URL="http://127.0.0.1:$WEB_PORT/"',
     'if [ "$web_ok" = "1" ]; then echo "✓ Web $WEB_URL HTTP 200"; else echo "✗ Web $WEB_URL HTTP $code（12 次重试后仍失败）"; GATE_FAIL=1; fi',
+    buildPostDeployPortCheck(),
   ].join("\n");
 }
 
