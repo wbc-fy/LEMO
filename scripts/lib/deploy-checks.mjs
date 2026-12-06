@@ -14,6 +14,57 @@
 
 import { buildComposeStructureCheck, buildPostDeployPortCheck } from "./compose-structure.mjs";
 
+/**
+ * R-06/R-07/R-08/R-19：校验 **docker compose 解析后** 的安全环境，而不是只看 .env 原文。
+ * 这样 compose 默认值/插值/缺失变量导致的“原文有、容器没收到”会在部署前暴露。
+ * 只输出键名/失败标记，不输出任何值。
+ */
+export function buildComposeSecurityEnvCheck() {
+  return [
+    'CFG_SEC=$(mktemp); docker compose config --format json > "$CFG_SEC" 2>/dev/null; SEC_RC=$?',
+    'if [ "$SEC_RC" -ne 0 ] || [ ! -s "$CFG_SEC" ]; then',
+    '  pf 0 "compose 解析后安全配置" "docker compose config 失败"',
+    'else',
+    '  SEC_OUT=$(python3 - "$CFG_SEC" <<\'PY\'',
+    'import json,sys',
+    'try:',
+    '    cfg=json.load(open(sys.argv[1],encoding="utf-8"))',
+    'except Exception as e:',
+    '    print("PARSE_FAIL",e); sys.exit(0)',
+    'services=cfg.get("services") or {}',
+    'def val(svc,key):',
+    '    env=(services.get(svc) or {}).get("environment") or {}',
+    '    v=env.get(key,"")',
+    '    return "" if v is None else str(v)',
+    'errs=[]',
+    'if val("pocketbase","LEMO_SECURITY_STRICT") != "1": errs.append("pocketbase:security-strict")',
+    'if val("pocketbase","LEMO_ALLOW_DEMO") == "1": errs.append("pocketbase:allow-demo")',
+    'if val("pocketbase","LEMO_RATE_LIMITS_ENABLED") != "1": errs.append("pocketbase:rate-limits")',
+    'if val("pocketbase","ADMIN_USER_ID") == "" or len(val("pocketbase","ADMIN_USER_ID")) != 15: errs.append("pocketbase:admin-id")',
+    'ts=val("pocketbase","TURNSTILE_SECRET")',
+    'if ts == "" or ts.startswith("<"): errs.append("pocketbase:turnstile")',
+    'if val("web","LEMO_SECURITY_STRICT") != "1": errs.append("web:security-strict")',
+    'if val("web","TURNSTILE_SECRET") == "": errs.append("web:turnstile")',
+    'if "caddy" in services:',
+    '    aips=val("caddy","LEMO_ADMIN_ALLOW_IPS")',
+    '    if aips == "" or "<" in aips or "0.0.0.0/0" in aips or "::/0" in aips: errs.append("caddy:admin-ips")',
+    'if "backup" in services:',
+    '    bak=val("backup","LEMO_BACKUP_ACL_VERIFIED")',
+    '    bak_ak=val("backup","OSS_BACKUP_AK"); bak_sk=val("backup","OSS_BACKUP_SK"); bak_b=val("backup","OSS_BUCKET")',
+    '    if bak != "1" or not bak_ak or bak_ak.startswith("<") or not bak_sk or bak_sk.startswith("<") or not bak_b or bak_b.startswith("<"): errs.append("backup:verified")',
+    'print("OK" if not errs else "ERR " + ";".join(errs[:10]))',
+    'PY',
+    '  )',
+    '  case "$SEC_OUT" in',
+    '    OK) pf 1 "compose 解析后安全配置与 .env 一致" ;;',
+    '    PARSE_FAIL*) pf 0 "compose 解析后安全配置" "$SEC_OUT" ;;',
+    '    *) pf 0 "compose 解析后安全配置与 .env 一致" "$SEC_OUT" ;;',
+    '  esac',
+    'fi',
+    'rm -f "$CFG_SEC"',
+  ].join("\n");
+}
+
 /** 部署退出码（与 docs/RELEASE-CHECKLIST.md 必须一致） */
 export const DEPLOY_EXIT = {
   ok: 0,
@@ -76,6 +127,7 @@ export function buildServerPreflight() {
     'SERVICES=$(docker compose config --services 2>/dev/null)',
     'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
     buildComposeStructureCheck(),
+    buildComposeSecurityEnvCheck(),
     /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
     'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',

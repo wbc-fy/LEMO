@@ -26,6 +26,7 @@
     "worker:bench": "node worker/bench.mjs",
     "verify:m1": "node scripts/verify-m1.mjs",
     "preflight": "node scripts/preflight.mjs",
+    "verify:security-docker": "node scripts/verify-security-docker.mjs",
     "verify:head": "node scripts/git-head-integrity.mjs",
     "drill:migrations": "node scripts/migration-drill.mjs",
     "drill:restore": "node scripts/restore-drill.mjs",

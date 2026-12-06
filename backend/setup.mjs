@@ -117,15 +117,19 @@ async function disableDemoAccount(token) {
     `/api/collections/users/records?filter=email%3D%22${encodeURIComponent(DEMO_EMAIL)}%22&perPage=1`,
     { token },
   );
-  const row = found.ok ? (found.data?.items ?? [])[0] : null;
+  if (!found.ok || !Array.isArray(found.data?.items)) {
+    /* 查询失败不是“账号不存在”：不能把故障当作已清理。 */
+    console.error("✗ 查询生产 demo 账号失败（拒绝把失败当不存在）:", JSON.stringify(found.data));
+    process.exit(1);
+  }
+  const row = found.data.items[0] ?? null;
   if (!row) {
     console.log("· 生产未创建 demo 账号（LEMO_ALLOW_DEMO=0）");
     return;
   }
-  if (row.isBanned === true) {
-    console.log("· 生产 demo 账号已是封禁状态，无需重复处理");
-    return;
-  }
+  /* 即使已封禁也强制轮换密码：否则管理员解封后固定口令会复活（第二轮复审）。
+     不接受“只封禁不改密”的降级路径。 */
+  const wasBanned = row.isBanned === true;
   const base = {
     isBanned: true,
     bannedUntil: "2099-01-01 00:00:00.000Z",
@@ -133,25 +137,18 @@ async function disableDemoAccount(token) {
     official: false,
   };
   const password = randomBytes(32).toString("hex");
-  let upd = await req(`/api/collections/users/records/${row.id}`, {
+  const upd = await req(`/api/collections/users/records/${row.id}`, {
     method: "PATCH", token, body: { ...base, password, passwordConfirm: password },
   });
   if (!upd.ok) {
-    /* 严格生产不接受“只封禁、不改密”：一旦后来解封，固定口令会复活。
-       密码更新失败 = 直接停止引导（entrypoint 在严格模式下 fail-closed）。 */
-    if (STRICT) {
-      console.error("✗ 生产 demo 账号禁用/改密失败（拒绝继续）:", JSON.stringify(upd.data));
-      process.exit(1);
-    }
-    upd = await req(`/api/collections/users/records/${row.id}`, { method: "PATCH", token, body: base });
-    if (!upd.ok) {
-      console.error("✗ 生产 demo 账号禁用失败（拒绝继续）:", JSON.stringify(upd.data));
-      process.exit(1);
-    }
-    console.log("· 生产 demo 已封禁；密码字段未改（authRule 已拒绝旧口令登录）");
-  } else {
-    console.log("· 生产 demo 已封禁并改为随机密码（历史内容归属保留）");
+    console.error("✗ 生产 demo 账号禁用/改密失败（拒绝继续）:", JSON.stringify(upd.data));
+    process.exit(1);
   }
+  console.log(
+    wasBanned
+      ? "· 生产 demo 已封禁；本次仍强制轮换固定口令（历史内容归属保留）"
+      : "· 生产 demo 已封禁并改为随机密码（历史内容归属保留）",
+  );
 }
 
 async function main() {
@@ -338,7 +335,9 @@ async function main() {
     settingsPatch.rateLimits = {
       enabled: true,
       rules: [
-        { label: "*:auth", audience: "", duration: 60, maxRequests: num("LEMO_RATE_AUTH_PER_MIN", 10) },
+        /* 只限游客登录；auth-refresh 是已认证请求，不能被内部共享 IP 的
+           Next→PB 刷新（play-url/upload/AI）误伤。第二轮复审实测 @guest 生效。 */
+        { label: "*:auth", audience: "@guest", duration: 60, maxRequests: num("LEMO_RATE_AUTH_PER_MIN", 10) },
         { label: "*:create", audience: "", duration: 60, maxRequests: num("LEMO_RATE_CREATE_PER_MIN", 600) },
         { label: "/api/", audience: "", duration: 60, maxRequests: num("LEMO_RATE_API_PER_MIN", 3000) },
       ],

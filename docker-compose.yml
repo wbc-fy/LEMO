@@ -114,6 +114,8 @@ services:
       RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY: ${OSS_BACKUP_SK}
       RCLONE_CONFIG_OSS_ENDPOINT: ${OSS_BACKUP_ENDPOINT:-oss-cn-beijing-internal.aliyuncs.com}
       RCLONE_CONFIG_OSS_REGION: cn-beijing
+      # R-19：仅作部署体检的显式核查回执（容器本身不消费）。
+      LEMO_BACKUP_ACL_VERIFIED: ${LEMO_BACKUP_ACL_VERIFIED:-}
       # ---- R2 冷备第二介质（R2_BUCKET 留空 = 命令里整段跳过） ----
       R2_BUCKET: ${R2_BUCKET:-}
       RCLONE_CONFIG_R2_TYPE: s3

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { NextResponse } from "next/server";
 
@@ -17,9 +18,22 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 const CF_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
+/** PB guard 的内部调用：PB 容器与所有注册共享一个源 IP，不能按 IP 限流。 */
+function isTrustedInternal(req: Request): boolean {
+  const expected = process.env.LEMO_INTERNAL_SECRET ?? "";
+  const got = req.headers.get("x-lemo-internal-key") ?? "";
+  if (!expected || !got) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(got, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
-  const limited = rateLimitResponse(req, "turnstile", 20, 60_000);
-  if (limited) return limited;
+  /* 浏览器直连仍按 IP 限流；PB→Next 的内部共享 IP 用内部凭证豁免。 */
+  if (!isTrustedInternal(req)) {
+    const limited = rateLimitResponse(req, "turnstile", 20, 60_000);
+    if (limited) return limited;
+  }
   /* body 不可解析按"无 token"处理：本路由是 HTTP 边界，坏 JSON 不该抛成 500 */
   let token = "";
   try {

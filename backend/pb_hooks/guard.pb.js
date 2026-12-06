@@ -74,7 +74,13 @@ onRecordCreateRequest((e) => {
     let result;
     try { result = $http.send({
       url: $os.getenv("LEMO_VERIFY_URL") || "http://127.0.0.1:3000/api/turnstile/verify",
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        /* 内部共享 IP 标识：Next turnstile 路由据此跳过按 IP 的限流，
+           否则 PB 容器 IP 会被注册量打满。空 secret 时不发送。 */
+        "X-Lemo-Internal-Key": $os.getenv("LEMO_INTERNAL_SECRET") || "",
+      },
       body: JSON.stringify({ token }), timeout: 12,
     }); } catch { throw new ApiError(503, "人机验证暂不可用"); }
     if (result.statusCode >= 500) throw new ApiError(503, "人机验证暂不可用");
