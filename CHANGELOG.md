@@ -2,6 +2,37 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.7 P2 最后一批：CI 与运维可靠性（运行时部分）
+
+### 孤儿产物：本阶段**只交付 dry-run 巡检**
+- **不存在删除分支**：没有 `--apply`、没有 `--delete`、没有 env 解锁开关（原 `LEMO_SWEEP_ORPHANS_PROVEN` 路径已删除）。
+- `worker/orphans.mjs`：纯函数 planner。引用保护双组齐全（`upload_jobs.outputKey` + `mod_parts.processedKey`）；
+  **快照契约**要求 `complete:true` + 三组集合 + `totalItems.{jobs,parts}`，缺任一项直接抛错（不完整快照不得被当成空引用集）；
+  引用数大于记录总数也拒绝巡检。`lastModified` 缺失/非法 → `unknown-age` 保留；保留期非法 → RangeError。
+- `worker/index.mjs#sweepOrphansOnce`：统一 references 契约，**固定 dry-run**，每天打一行统计；
+  OSS transport 不实现列举（会抛出可读错误），提示走人工 rclone 巡检。
+- `scripts/orphans-patrol.mjs`（替代原 sweep 脚本）：rclone `lsjson` 清单 + PB 只读全量快照 →
+  输出可删/保留原因；`--json` 供巡检系统消费；**拒绝任何删除参数**。
+- 为什么不做自动清理：安全证明（正式引用/在途上传/对象身份三重保证 + 生产演练）尚未完成，
+  本阶段只交付可重复的只读巡检，不宣称"OSS 自动清理已生效"。
+
+### AI 长期 reserved 对账（保留已通过实现）
+- 数据库层过滤 `state=reserved && settleStatus="" && created<cutoff`，分批（≤200/批，maxBatches 上限）；
+  每条条件原子 UPDATE + `rowsAffected`；正常结算抢先计 0；迟到结算仍落地并覆盖 abandoned；不写 token、不动日账本。
+- `scripts/ai-reserved-sweep.mjs` 支持 `--alert-cmd "<命令>"`：仅通过环境变量传计数（`LEMO_ABANDONED` / `LEMO_OLDEST_MINUTES`），
+  命令失败不影响巡检结论。**仍是人工/定时调用的运维脚本，未内置 cron。**
+
+### 性能基准
+`scripts/bench-ops.mjs`（真实 PB + HTTP；Node v24.16.0 / win32 x64；40 位设计师 / 400 件作品）：
+- 设计师聚合 p50 11ms / p95 14ms；关键词 p95 8ms；
+- 20 并发搜索墙钟 171ms（p95 168ms，失败 0）；20 并发写入 127ms（20/20 落库）；
+- **混合负载**（15 搜索 + 15 写入同时跑）：墙钟 154ms，搜索 p95 152ms，写入 p95 152ms，失败 0，落库 15/15。
+
+### 测试
+`tests/worker/orphans.test.ts` 10 例（快照完整性、候选分类、真实调用链、transport 不支持列举、只读语义）；
+`tests/scripts/orphan-listing.test.ts` 6 例；真实 PB 集成新增对账批处理 205 条、并发不重复计数、
+迟到结算、**日账本增量不变** → 集成 **70/70**。
+
 ## 未发布 · V3.1.6 P2 第五批：设计师索引服务端分页
 
 **审查结论（改动前）**：`listDesignersPage` / `listModPartDesigners` 都是"分页扫最多 **1000 条**已发布作品 → Node 侧按 authorId 分组 → 全量排序 → 切片"。作品过千后旧作者直接从索引里消失、作品数被截断；设计师列表硬上限 **60** 位，全局搜索的设计师分组只在这 60 位里做关键词匹配；`DesignerIndex` 换词/换排序时旧响应仍会覆盖新结果、翻页靠 `items.length` 推算页码、失败会把整页打成错误。

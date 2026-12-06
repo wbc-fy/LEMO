@@ -1978,3 +1978,245 @@ test("设计师索引：代表作查询故障时降级而非 500（真实 PB + �
   assert.ok(!("detail" in res.body));
 });
 
+test("AI 额度：长期 reserved 对账只标记不造 token（真实 PB）", { timeout: 120_000 }, async (t) => {
+  const secret = "reconcile-secret-1234567890";
+  const { baseUrl, superuser } = await startPocketBase(t, { LEMO_INTERNAL_SECRET: secret });
+  const call = async (body, key = secret) => {
+    const res = await fetch(baseUrl + "/api/lemo/agent/usage/reconcile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Lemo-Internal-Key": key },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  const row = await superuser.create("agent_usage_requests", {
+    requestId: "req_abandon_1", ownerId: "user_a", date: "2026-12-06", state: "reserved",
+    inputTokens: 0, outputTokens: 0, remaining: 19,
+  });
+
+  const denied = await call({}, "wrong-key");
+  assert.equal(denied.status, 401, "内部凭据错误必须拒绝");
+
+  const res = await call({ minAgeMinutes: 0 });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.abandoned, 1);
+  assert.ok(!("detail" in res.body));
+
+  const after = await superuser.get("agent_usage_requests", row.id);
+  assert.equal(after.settleStatus, "abandoned", "只标记 settleStatus");
+  assert.equal(after.state, "reserved", "不得伪造 settled");
+  assert.equal(after.inputTokens, 0);
+  assert.equal(after.outputTokens, 0);
+
+  const again = await call({ minAgeMinutes: 0 });
+  assert.equal(again.body.abandoned, 0, "已标记的行不得重复计数");
+});
+
+test("AI 额度对账复审：批处理 / 并发 / 迟到结算（真实 PB）", { timeout: 240_000 }, async (t) => {
+  const secret = "reconcile-secret-abcdefghijk";
+  const { baseUrl, superuser } = await startPocketBase(t, { LEMO_INTERNAL_SECRET: secret });
+  const headers = { "Content-Type": "application/json", "X-Lemo-Internal-Key": secret };
+  const reconcile = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/agent/usage/reconcile", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const seed = async (requestId, ownerId = "u_bulk") =>
+    superuser.create("agent_usage_requests", {
+      requestId,
+      ownerId,
+      date: "2026-12-06",
+      state: "reserved",
+      inputTokens: 0,
+      outputTokens: 0,
+      remaining: 10,
+    });
+
+  await t.test("超过 200 条旧记录也能逐批处理干净", async () => {
+    for (let i = 0; i < 205; i += 1) await seed("bulk_" + i);
+    const res = await reconcile({ minAgeMinutes: 0, limit: 50, maxBatches: 10 });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.abandoned, 205, JSON.stringify(res.body));
+    const again = await reconcile({ minAgeMinutes: 0, limit: 200, maxBatches: 10 });
+    assert.equal(again.body.abandoned, 0, "已标记的行不得重复计数");
+  });
+
+  await t.test("并发对账不重复计数", async () => {
+    for (let i = 0; i < 40; i += 1) await seed("conc_" + i);
+    const results = await Promise.all([reconcile({ minAgeMinutes: 0 }), reconcile({ minAgeMinutes: 0 })]);
+    const total = results.reduce((n, r) => n + (r.body?.abandoned || 0), 0);
+    assert.equal(total, 40, JSON.stringify(results.map((r) => r.body)));
+  });
+
+  await t.test("对账不写日账本：先建立真实非零账本，对账前后 tokenUsage 不变", async () => {
+    const pw = "ledger-settle-pass-123";
+    const user = await superuser.create("users", {
+      handle: "ledger_user", name: "账本用户", password: pw, passwordConfirm: pw, verified: true,
+    });
+    const login = await fetch(baseUrl + "/api/collections/users/auth-with-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: "ledger_user", password: pw }),
+    });
+    const userToken = (await login.json()).token;
+    /* 真实结算一笔：先 consume 再 tokens，日账本应有非零 tokenUsage */
+    const callUsage = async (body) => {
+      const res = await fetch(baseUrl + "/api/lemo/agent/usage", {
+        method: "POST",
+        headers: { ...headers, Authorization: userToken },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    assert.equal((await callUsage({ action: "consume", requestId: "ledger_real_1" })).status, 200);
+    assert.equal(
+      (await callUsage({ action: "tokens", requestId: "ledger_real_1", status: "ok", input: 13, output: 7, usageState: "complete" })).status,
+      200
+    );
+
+    const ledger = async () => {
+      const res = await fetch(baseUrl + "/api/collections/agent_usage_daily/records?perPage=200&sort=id", {
+        headers: { Authorization: superuser.token },
+      });
+      return (await res.json()).items.map((r) => ({ id: r.id, requestCount: r.requestCount, tokenUsage: r.tokenUsage }));
+    };
+    const before = await ledger();
+    assert.ok(
+      before.some((row) => row.tokenUsage > 0),
+      "前置条件：必须先有非零 tokenUsage 的真实账本：" + JSON.stringify(before)
+    );
+
+    /* 制造一批待对账的 reserved 行，然后对账 */
+    for (let i = 0; i < 5; i += 1) await seed("ledger_" + i);
+    const res = await reconcile({ minAgeMinutes: 0 });
+    assert.ok(res.body.abandoned >= 5, JSON.stringify(res.body));
+
+    const after = await ledger();
+    assert.deepEqual(after, before, "对账只标记 settleStatus，不得改动日账本 requestCount/tokenUsage");
+  });
+
+  await t.test("迟到结算只增加一次 tokenUsage（不重复计费）", async () => {
+    const pw = "late-once-pass-123";
+    const user = await superuser.create("users", {
+      handle: "late_once", name: "迟到一次", password: pw, passwordConfirm: pw, verified: true,
+    });
+    const login = await fetch(baseUrl + "/api/collections/users/auth-with-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: "late_once", password: pw }),
+    });
+    const userToken = (await login.json()).token;
+    const callUsage = async (body) => {
+      const res = await fetch(baseUrl + "/api/lemo/agent/usage", {
+        method: "POST",
+        headers: { ...headers, Authorization: userToken },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    const row = await seed("late_once_1", user.id);
+    assert.equal((await callUsage({ action: "consume", requestId: "late_once_1" })).status, 200);
+    await reconcile({ minAgeMinutes: 0 });
+    const marked = await superuser.get("agent_usage_requests", row.id);
+    assert.equal(marked.settleStatus, "abandoned");
+
+    /* 只统计"本人"那一行：全局行（_global）会同时 +N，把它算进来会翻倍 */
+    const tokenTotal = async () => {
+      const filter = encodeURIComponent(`ownerId="${user.id}"`);
+      const res = await fetch(baseUrl + "/api/collections/agent_usage_daily/records?perPage=200&fields=id,tokenUsage&filter=" + filter, {
+        headers: { Authorization: superuser.token },
+      });
+      return (await res.json()).items.reduce((n, r) => n + Number(r.tokenUsage || 0), 0);
+    };
+    const beforeTokens = await tokenTotal();
+    assert.equal(
+      (await callUsage({ action: "tokens", requestId: "late_once_1", status: "ok", input: 9, output: 6, usageState: "complete" })).status,
+      200
+    );
+    const afterFirst = await tokenTotal();
+    assert.equal(afterFirst - beforeTokens, 15, "迟到结算只增加恰好一次 token 用量");
+    /* 重复结算：应被 state='settled' 幂等闸挡住，不再增加 */
+    await callUsage({ action: "tokens", requestId: "late_once_1", status: "ok", input: 9, output: 6, usageState: "complete" });
+    assert.equal(await tokenTotal(), afterFirst, "重复结算不得二次计费");
+  });
+
+  await t.test("迟到结算：标记 abandoned 后真实用量仍能正常结算", async () => {
+    const pw = "late-settle-pass-123";
+    const user = await superuser.create("users", {
+      handle: "late_settle", name: "迟到结算", password: pw, passwordConfirm: pw, verified: true,
+    });
+    const login = await fetch(baseUrl + "/api/collections/users/auth-with-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: "late_settle", password: pw }),
+    });
+    const token = (await login.json()).token;
+    const row = await seed("late_req_1", user.id);
+
+    const doomed = await reconcile({ minAgeMinutes: 0 });
+    assert.ok(doomed.body.abandoned >= 1, JSON.stringify(doomed.body));
+    const marked = await superuser.get("agent_usage_requests", row.id);
+    assert.equal(marked.settleStatus, "abandoned");
+    assert.equal(marked.state, "reserved");
+
+    const settle = await fetch(baseUrl + "/api/lemo/agent/usage", {
+      method: "POST",
+      headers: { ...headers, Authorization: token },
+      body: JSON.stringify({
+        action: "tokens",
+        requestId: "late_req_1",
+        status: "ok",
+        input: 11,
+        output: 7,
+        usageState: "complete",
+      }),
+    });
+    assert.equal(settle.status, 200, await settle.text());
+    const after = await superuser.get("agent_usage_requests", row.id);
+    assert.equal(after.state, "settled", "迟到结算必须真正落地");
+    assert.equal(after.settleStatus, "ok", "settleStatus 被真实结算覆盖");
+    assert.equal(after.inputTokens, 11);
+    assert.equal(after.outputTokens, 7);
+  });
+});
+
+test("孤儿快照：真实 Pb 方法 + 真实 HTTP 读取链路（只读）", { timeout: 120_000 }, async (t) => {
+  const { baseUrl, superuser, superuserCredentials } = await startPocketBase(t);
+  const { Pb } = await import("../../worker/pb.mjs");
+  const { identity: superEmail, password: superPass } = superuserCredentials;
+  await superuser.create("processing_workers", {
+    email: "snap_worker@lemo.local", password: "snap-worker-pass", passwordConfirm: "snap-worker-pass",
+  });
+
+  const makeJob = (row) => superuser.create("upload_jobs", {
+    partId: "part_x", ownerId: "owner_x", inputKey: "mod-parts/owner_x/x.glb",
+    status: "pending", stage: "download", attempts: 0, retryBase: 0, ...row,
+  });
+  const part = await superuser.create("mod_parts", {
+    authorId: "owner_x", title: "快照作品", glbKey: "mod-parts/owner_x/x.glb",
+    status: "published", license: "online", processedKey: "mod-parts/owner_x/x.processed.v1.glb",
+  });
+
+  /* 正式引用：任务产物 + 在途租约 + 作品展示键 */
+  await makeJob({
+    status: "running", leaseOwner: "w", leaseToken: "tok_live",
+    leaseUntil: new Date(Date.now() + 3600_000).toISOString().replace("T", " "),
+    outputKey: "mod-parts/owner_x/x.processed.v1-keep.glb",
+  });
+  await makeJob({ status: "succeeded", outputKey: "mod-parts/owner_x/x.processed.v1-final.glb" });
+
+  /* 用 Pb 客户端走真实登录 + 真实 HTTP 分页读取（演练超管身份） */
+  const pb = new Pb({ baseUrl, identity: superEmail, password: superPass, collection: "_superusers" });
+  const snap = await pb.orphanSnapshot();
+  assert.equal(snap.complete, true);
+  assert.ok(Array.isArray(snap.outputKeys) && snap.outputKeys.length >= 2, JSON.stringify(snap.outputKeys));
+  assert.ok(snap.outputKeys.includes("mod-parts/owner_x/x.processed.v1-keep.glb"));
+  assert.ok(snap.processedKeys.includes("mod-parts/owner_x/x.processed.v1.glb"), JSON.stringify(snap.processedKeys));
+  assert.ok(snap.inflightTokens.includes("tok_live"), JSON.stringify(snap.inflightTokens));
+  assert.deepEqual(Object.keys(snap.totalItems).sort(), ["jobs", "parts"]);
+  assert.ok(snap.totalItems.jobs >= 2);
+});

@@ -18,6 +18,7 @@
  */
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
+import { planOrphanSweep, summarizeKept, ORPHAN_RETENTION_DAYS } from "./orphans.mjs";
 import { hostname } from "node:os";
 
 import { Pb } from "./pb.mjs";
@@ -194,7 +195,7 @@ export async function backfillPieces({ pb, transport, io, limit = 1 }) {
   return n;
 }
 
-export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, reclaimEveryMs = RECLAIM_EVERY_MS, backfill = false }) {
+export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, reclaimEveryMs = RECLAIM_EVERY_MS, orphansEveryMs = ORPHANS_EVERY_MS, backfill = false }) {
   const reclaimed = await pb.reclaimStale();
   if (reclaimed.reclaimed || reclaimed.failed) log({ ev: "reclaim", ...reclaimed });
   log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs, worker: pb.workerId, leaseMs: pb.leaseMs });
@@ -202,6 +203,7 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
   let idle = 0;
   let lastSweep = 0; // 0 = 启动即扫一次（清扫幂等，重启重扫无副作用）
   let lastReclaim = Date.now(); // 启动时已经 reclaim 过一次
+  let lastOrphans = 0; // 0 = 启动先跑一次（dry-run 默认，安全）
   while (done < maxJobs && idle < maxIdlePasses) {
     if (Date.now() - lastReclaim > reclaimEveryMs) {
       lastReclaim = Date.now();
@@ -227,6 +229,14 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
         log({ ev: "sweep-fail", err: String(err).slice(0, 300) }); // 清扫失败不中断加工主责
       }
     }
+    if (Date.now() - lastOrphans >= orphansEveryMs) {
+      lastOrphans = Date.now();
+      try {
+        await sweepOrphansOnce({ pb, transport, log });
+      } catch (err) {
+        log({ ev: "sweep-orphans-fail", err: String(err).slice(0, 200) });
+      }
+    }
     const r = await runOnce({ pb, transport, io });
     if (r) {
       done++;
@@ -248,6 +258,33 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
     await new Promise((res) => setTimeout(res, idleMs));
   }
   return done;
+}
+
+/** 常驻周期（默认每天一次）：孤儿产物**只读巡检**（本阶段不提供任何删除入口） */
+export const ORPHANS_EVERY_MS = 24 * 3600 * 1000;
+
+export async function sweepOrphansOnce({ pb, transport, log, retentionDays = ORPHAN_RETENTION_DAYS, prefix = "mod-parts/" }) {
+  /* 只读巡检：没有删除分支（本阶段明确不交付生产删除）。
+     OSS transport 不支持列举 → 跳过并提示走人工 rclone 巡检脚本。 */
+  if (typeof transport.list !== "function") {
+    log({ ev: "sweep-orphans-skip", reason: "transport-no-list", hint: "用 npm run ops:orphans-patrol（rclone 清单）" });
+    return { scanned: 0, plan: null, dryRun: true, skipped: "transport-no-list" };
+  }
+  const references = await pb.orphanSnapshot();
+  const objects = await transport.list(prefix);
+  const entries = (objects || []).map((o) => ({
+    key: String(o.key || o.Key || ""),
+    lastModified: o.lastModified || o.LastModified || o.mtime,
+  }));
+  const plan = planOrphanSweep({ entries, references, retentionMs: retentionDays * 86400000 });
+  log({
+    ev: "sweep-orphans-plan",
+    scanned: plan.scanned,
+    deletable: plan.deletable.length,
+    kept: summarizeKept(plan.kept),
+    snapshot: { jobs: references.totalItems.jobs, parts: references.totalItems.parts },
+  });
+  return { scanned: plan.scanned, plan, dryRun: true };
 }
 
 export function envConfig() {

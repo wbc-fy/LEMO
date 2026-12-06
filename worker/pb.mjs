@@ -206,6 +206,95 @@ export class Pb {
     if (!r.ok && r.status !== 404) throw new Error(`释放上传登记失败 status=${r.status}`);
   }
 
+  /**
+   * 孤儿巡检用的**完整只读快照**：分页读全两组正式引用 + 在途租约。
+   *
+   * 契约：{ complete: true, outputKeys, processedKeys, inflightTokens, totalItems: { jobs, parts } }
+   * 读取纪律：
+   *   - 每页校验响应形状（items 数组、totalItems/totalPages 数字），字段类型不对直接抛错；
+   *   - 读完必须 items.length === totalItems，否则判"分页不完整"并抛错（不把残缺当空集）；
+   *   - 403 视为"无读取权限"，不降级成空引用。
+   */
+  async orphanSnapshot() {
+    const fetchAll = async (collection, fields, pick, extra) => {
+      const rows = [];
+      let total = 0;
+      let page = 1;
+      for (;;) {
+        const r = await this.#req(
+          `/api/collections/${collection}/records?perPage=200&page=${page}&fields=${encodeURIComponent(fields)}`
+        );
+        if (r.status === 403) throw new Error(`孤儿快照无读取权限：${collection}`);
+        if (!r.ok) throw new Error(`孤儿快照读取 ${collection} 失败 status=${r.status}`);
+        let body = null;
+        try { body = await r.json(); } catch (err) { throw new Error(`孤儿快照 ${collection} 响应不是 JSON`); }
+        if (!body || !Array.isArray(body.items)) throw new Error(`孤儿快照 ${collection} 响应缺 items 数组`);
+        const t = Number(body.totalItems);
+        if (!Number.isFinite(t)) throw new Error(`孤儿快照 ${collection} 缺 totalItems`);
+        total = t;
+        const pages = Number(body.totalPages);
+        for (const row of body.items) {
+          if (!row || typeof row !== "object") throw new Error(`孤儿快照 ${collection} 行格式异常`);
+          if (typeof row.id !== "string" || !row.id) throw new Error(`孤儿快照 ${collection} 行缺 id`);
+          rows.push(pick(row));
+        }
+        if (page >= (Number.isFinite(pages) ? pages : 1)) break;
+        page += 1;
+      }
+      if (rows.length !== total) {
+        throw new Error(`孤儿快照分页不完整：${collection} ${rows.length}/${total}`);
+      }
+      return extra(rows, total);
+    };
+
+    const jobs = await fetchAll(
+      "upload_jobs",
+      "id,status,leaseToken,leaseUntil,outputKey",
+      (row) => {
+        const out = row.outputKey;
+        if (out !== undefined && out !== null && typeof out !== "string") throw new Error("outputKey 类型非法");
+        const token = row.leaseToken;
+        if (token !== undefined && token !== null && typeof token !== "string") throw new Error("leaseToken 类型非法");
+        const until = row.leaseUntil;
+        if (until !== undefined && until !== null && typeof until !== "string") throw new Error("leaseUntil 类型非法");
+        if (row.status !== undefined && row.status !== null && typeof row.status !== "string") throw new Error("status 类型非法");
+        return { status: row.status || "", token: token || "", until: until || "", output: out || "" };
+      },
+      (rows, total) => {
+        const now = Date.now();
+        const outputKeys = rows.map((r) => r.output).filter(Boolean);
+        const inflightTokens = rows
+          .filter((r) => {
+            if (r.status !== "running" && r.status !== "pending") return false;
+            const ms = r.until ? Date.parse(String(r.until).replace(" ", "T")) : NaN;
+            return !Number.isFinite(ms) || ms > now;
+          })
+          .map((r) => r.token)
+          .filter(Boolean);
+        return { outputKeys, inflightTokens, total };
+      }
+    );
+
+    const parts = await fetchAll(
+      "mod_parts",
+      "id,processedKey",
+      (row) => {
+        const key = row.processedKey;
+        if (key !== undefined && key !== null && typeof key !== "string") throw new Error("processedKey 类型非法");
+        return { key: key || "" };
+      },
+      (rows, total) => ({ processedKeys: rows.map((r) => r.key).filter(Boolean), total })
+    );
+
+    return {
+      complete: true,
+      outputKeys: jobs.outputKeys,
+      processedKeys: parts.processedKeys,
+      inflightTokens: jobs.inflightTokens,
+      totalItems: { jobs: jobs.total, parts: parts.total },
+    };
+  }
+
   /** 存量分件数回填候选：succeeded 且有产物键但 pieces=0（本批前的老任务） */
   async listSucceededNoPieces(limit = 1) {
     return this.#list(`status = "succeeded" && outputKey != "" && pieces = 0`, "created", limit);

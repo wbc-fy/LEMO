@@ -245,3 +245,108 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
     return e.json(500, { ok: false, error: "额度服务异常" });
   }
 });
+
+/**
+ * AI 额度：长期 reserved 请求的对账（P2 最后一批 · AI 用量运维）。
+ *
+ * 背景：`agent_usage_requests` 的一次提问 = 一行。`reserved` 是"已扣额度、尚未写 token"
+ * 的中间态。正常流程会被 settle 推进到 `settled`；如果进程在扣额度后、结算前崩掉，
+ * 这一行会永远停在 reserved（额度已扣、token 未知）。
+ *
+ * 这里做的**只有识别 + 标记**，绝不编造 token：
+ *   - 找出 `state='reserved'` 且 created 早于 `minAgeMinutes`（默认 30 分钟）的行；
+ *   - 把 `settleStatus` 标成 `abandoned`（不改 state、不写 inputTokens/outputTokens、
+ *     不动 agent_usage_daily 的计费），因此不会重复结算，也不会伪造未知用量；
+ *   - 返回计数与最老样例，供运维告警（连续 >0 说明结算链路有洞）。
+ *
+ * 幂等：已标 abandoned 的行不会被再次选中。
+ * 鉴权：与 /usage 一致，只允许内部调用（X-Lemo-Internal-Key）。
+ */
+routerAdd("POST", "/api/lemo/agent/usage/reconcile", (e) => {
+  try {
+    const info = e.requestInfo();
+    /* 内部凭据（与 /usage 同口径：缺配置即拒绝，不放行匿名） */
+    try {
+      const internal = $os.getenv("LEMO_INTERNAL_SECRET") || "";
+      if (!internal) {
+        if ($os.getenv("LEMO_INTERNAL_ALLOW_OPEN") !== "1") {
+          return e.json(503, { ok: false, error: "额度服务未配置内部凭据" });
+        }
+      } else {
+        let got = "";
+        try { got = String(e.request.header.get("X-Lemo-Internal-Key") || ""); } catch (err) { got = ""; }
+        if (!got) {
+          const hs = (info && info.headers) || {};
+          got = String(hs["x_lemo_internal_key"] || hs["x-lemo-internal-key"] || hs["X-Lemo-Internal-Key"] || "");
+        }
+        if ($security.sha256(got) !== $security.sha256(internal)) {
+          return e.json(401, { ok: false, error: "额度对账仅限内部调用" });
+        }
+      }
+    } catch (err) {
+      return e.json(503, { ok: false, error: "额度服务未配置内部凭据" });
+    }
+
+    const body = (info && info.body) || {};
+    /* 下限 0 只为可测（演练时用 0 立即对账）；线上默认 30 分钟。
+       注意 0 是合法值：不能用 `parseInt(x) || 30`（0 会被 || 吞掉） */
+    /* 下限 0 只为可测；线上默认 30 分钟（0 不能被 || 吞掉） */
+    const rawAge = body.minAgeMinutes;
+    const parsedAge = rawAge === undefined || rawAge === null || rawAge === "" ? NaN : parseInt(rawAge, 10);
+    const minAgeMinutes = Math.max(0, Number.isFinite(parsedAge) ? parsedAge : 30);
+    const batchSize = Math.min(200, Math.max(1, parseInt(body.limit, 10) || 200));
+    const maxBatches = Math.min(50, Math.max(1, parseInt(body.maxBatches, 10) || 20));
+    /* +1s 余量：避免"创建与对账同一毫秒"被 created<cutoff 边界漏掉（语义差 1 秒可忽略） */
+    const cutoff = new Date(Date.now() - minAgeMinutes * 60000 + 1000).toISOString().replace("T", " ");
+
+    let scanned = 0;
+    let abandoned = 0;
+    let oldestMinutes = 0;
+    const samples = [];
+    /* 数据库层就排除已 abandoned 与未超时的行：旧记录不会堵住后续批次 */
+    const filter = 'state = "reserved" && settleStatus = "" && created < {:cutoff}';
+
+    for (let batch = 0; batch < maxBatches; batch++) {
+      const rows = e.app.findRecordsByFilter("agent_usage_requests", filter, "created", batchSize, 0, { cutoff: cutoff });
+      if (!rows.length) break;
+      scanned += rows.length;
+      let changedInBatch = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const rec = rows[i];
+        const id = String(rec.id || "");
+        const created = String(rec.getString("created") || "");
+        const ts = created ? Date.parse(created.replace(" ", "T")) : NaN;
+        if (id && Number.isFinite(ts)) {
+          const ageMinutes = Math.round((Date.now() - ts) / 60000);
+          if (ageMinutes > oldestMinutes) oldestMinutes = ageMinutes;
+          if (samples.length < 5) samples.push({ requestId: String(rec.getString("requestId") || ""), ageMinutes });
+        }
+        /* 条件原子更新：正常结算抢先（state 已 settled）时 rowsAffected=0，不重复计数 */
+        const upd = e.app.db().newQuery(
+          "UPDATE agent_usage_requests SET settleStatus = 'abandoned' " +
+          "WHERE id = {:id} AND state = 'reserved' AND (settleStatus = '' OR settleStatus IS NULL)"
+        ).bind({ id: id }).execute();
+        if (upd.rowsAffected() === 1) {
+          abandoned += 1;
+          changedInBatch += 1;
+        }
+      }
+      if (!changedInBatch) break;
+    }
+
+    if (abandoned > 0) {
+      console.log("[agent] 长期 reserved 对账：标记 " + abandoned + " 行 abandoned（最老 " + oldestMinutes + " 分钟）");
+    }
+    return e.json(200, {
+      ok: true,
+      scanned,
+      abandoned,
+      oldestMinutes,
+      minAgeMinutes,
+      samples,
+    });
+  } catch (err) {
+    console.log("[agent] reconcile error: " + String(err && err.message ? err.message : err));
+    return e.json(500, { ok: false, error: "额度对账异常" });
+  }
+});

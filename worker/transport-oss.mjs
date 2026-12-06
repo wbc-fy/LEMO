@@ -55,6 +55,9 @@ export function makeOssTransport(env, { timeoutMs = 120000 } = {}) {
       if (!r.ok) throw new Error(`OSS GET 失败 status=${r.status} key=${key}`);
       return new Uint8Array(await r.arrayBuffer());
     },
+    /* 不提供 list()：列举走 rclone 只读清单（npm run ops:orphans-patrol）。
+       sweepOrphansOnce 用 typeof transport.list === "function" 做能力探测，
+       这里塞一个必然抛错的方法会让"无列举能力"分支永远进不去。 */
     async put(key, bytes, contentType = "model/gltf-binary") {
       const r = await fetch(url(key, "PUT", contentType), {
         method: "PUT",
