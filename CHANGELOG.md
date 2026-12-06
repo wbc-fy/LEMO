@@ -13,6 +13,10 @@
 - **前端接入**：`listDesignersPage` / `listModPartDesigners` 改调聚合路由（后者成为前者的 `sort=works` 视图，上限放宽到 100）；全局搜索的设计师分组改用 `listDesignersPage({ keyword })` 并补齐**真实分页**（首屏 20 条 + 加载更多，沿用第四批的请求隔离 / loading / error / 同页重试）。
 - **DesignerIndex 竞态**：查询条件快照 + 代次双校验；**渲染层再校验归属**（`ownedBy` 记录列表属于哪组 keyword/sort，不符按骨架屏处理，旧结果不闪回）；翻页入口校验 loading / loadingMore / 页码上限 / 所属条件；首屏错误与翻页错误分开，翻页失败只保留一个重试入口且读同一页。
 - **接口收敛**：聚合接口只回白名单字段（用户：id/handle/name/bio/avatar/avatarStyle/official/collection*；作品：卡片所需字段），异常只回通用文案、细节仅进服务端日志。
+- **一致性（P1）**：分页 / 总数 / 作者 / 代表作在**同一个 `runInTransaction` 快照**里读；代表作二次读取**重新限定 `status='published'`**，组装时再校验 `authorId` 归属，查询间隙被下架或改挂的作品进不了代表作。
+- **故障边界**：新增 `LEMO_FAULT_DESIGNERS=author|reps` 故障注入——作者资料故障 → 500 且无 `detail`；代表作故障 → 200 降级为空代表作，计数与总数不受影响。
+- **设计师分页渲染（P2）**：搜索页 `designers` 标签真正渲染分页按钮 / 「正在加载更多…」/ 翻页失败单一重试入口；综合标签补「共 N 位设计师」。
+- **DesignerIndex 归属（P3）**：`owned=false` 一律按加载中处理（不显示上一轮错误或空态）；首屏失败也认领条件，确保错误可见。
 - **测试**：真实 PB 两套设计师套件——规模套件（65 位 / 1024 件作品）与复审套件（分布极不均 5/2/1 件、同名同作品数跨页不重不漏、25 位共享同一关键词可翻完、官方优先、下架/重新发布、作者删除、白名单字段）；`tests/ui/designer-index.test.ts` 5 例、`search-async.test.ts` 11 例（含设计师分组翻页与翻页期间换词）、strict API 11 例（模拟 `pb.send` 成功/失败/空结果）。
 
 

@@ -251,6 +251,7 @@ export default function SearchResults({
             />
             <DesignerRow designer={d.items[0]} />
             <DesignerStrip works={designerWorks[d.items[0].id] ?? []} />
+            {d.total > 1 ? <p className="lm-meta">共 {d.total} 位设计师</p> : null}
           </section>
         ) : null}
 
@@ -336,6 +337,7 @@ export default function SearchResults({
         {!d.loading && !designersError && !d.items.length ? (
           <EmptyState text={`没有找到「${query}」相关的设计师`} />
         ) : null}
+        {loadMoreDesigners}
       </div>
     );
   }

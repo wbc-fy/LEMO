@@ -43,6 +43,9 @@ export default function DesignerIndex() {
   active.current = { keyword, sort };
 
   const owned = ownedBy.current.keyword === keyword && ownedBy.current.sort === sort;
+  /* 归属不明（刚换条件、结果还没到）一律按"加载中"处理：
+     不显示上一轮的列表、错误或空态，避免闪现旧状态 */
+  const pending = !owned || (loading && !owned);
   const visible = owned ? items : [];
   const ownedPage = owned ? page : 0;
   const ownedTotalPages = owned ? totalPages : 0;
@@ -79,6 +82,8 @@ export default function DesignerIndex() {
       .catch(() => {
         if (my !== seq.current) return;
         if (active.current.keyword !== kw || active.current.sort !== order) return;
+        /* 失败也要认领这组条件：否则渲染层会一直按"加载中"处理，错误永远不显示 */
+        ownedBy.current = { keyword: kw, sort: order };
         setErrorKind("first");
       })
       .finally(() => {
@@ -139,7 +144,7 @@ export default function DesignerIndex() {
       </div>
 
       {/* 翻页失败只留这一个重试入口（读同一页）；首屏失败走 attempt 重拉第一页 */}
-      {errorKind === "more" && visible.length ? (
+      {owned && errorKind === "more" && visible.length ? (
         <div className="lm-designers__error" role="alert">
           <span className="lm-meta">加载失败，请重试。</span>
           <Button variant="soft" onClick={loadMore}>
@@ -148,7 +153,7 @@ export default function DesignerIndex() {
         </div>
       ) : null}
 
-      {errorKind === "first" ? (
+      {owned && errorKind === "first" ? (
         <div className="lm-designers__error" role="alert">
           <span className="lm-meta">设计师加载失败，请重试。</span>
           <Button variant="soft" onClick={() => setAttempt((n) => n + 1)}>
@@ -157,9 +162,9 @@ export default function DesignerIndex() {
         </div>
       ) : null}
 
-      {loading && !visible.length ? <SkeletonRows count={4} /> : null}
+      {(pending || (loading && !visible.length)) && !visible.length ? <SkeletonRows count={4} /> : null}
 
-      {!loading && errorKind !== "first" && !visible.length ? (
+      {owned && !loading && errorKind !== "first" && !visible.length ? (
         <EmptyState text={keyword ? "没有匹配的设计师" : "还没有发布作品的设计师"} />
       ) : null}
 
