@@ -37,8 +37,18 @@ if (!allMigrations.length) {
   process.exit(1);
 }
 
-const checkpoint = Math.max(1, allMigrations.length - 3);
-const oldMigrations = allMigrations.slice(0, checkpoint);
+/* 显式 #91 基线：只保留编号 <= 1798300000 的迁移（#91 合入的那条），
+   精确覆盖"已经跑过 #91 原始迁移的库"的升级路径 */
+const BASELINE_MIGRATION = "1798300000";
+const oldMigrations = allMigrations.filter((f) => f.slice(0, 10) <= BASELINE_MIGRATION);
+if (!oldMigrations.some((f) => f.startsWith(BASELINE_MIGRATION))) {
+  console.error("MIGRATION DRILL FAIL：#91 基线迁移 1798300000 不在迁移集合里");
+  process.exit(1);
+}
+if (oldMigrations.some((f) => f.startsWith("17984"))) {
+  console.error("MIGRATION DRILL FAIL：基线集合不得包含向前修复迁移 1798400000");
+  process.exit(1);
+}
 const failures = [];
 const log = (msg) => console.log(msg);
 
@@ -149,7 +159,7 @@ else {
 }
 
 /* ---------------- ② 存量库升级 ---------------- */
-log(`\n② 存量库升级（先 ${oldMigrations.length} 条 → 再全量 ${allMigrations.length} 条）`);
+log(`\n② 存量库升级（#91 基线 ${oldMigrations.length} 条，含 1798300000 → 再全量 ${allMigrations.length} 条）`);
 const upgradeDir = path.join(tmpRoot, "upgrade");
 const oldDir = path.join(tmpRoot, "migrations-old");
 fs.mkdirSync(upgradeDir, { recursive: true });

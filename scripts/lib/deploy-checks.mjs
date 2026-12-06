@@ -1,16 +1,21 @@
 /**
- * 部署检查的纯逻辑（可单测，P2 最后一批 · 复审）。
+ * 部署检查的纯逻辑 + 远程协议（P2 最后一批 · 紧急修复）。
  *
- * 为什么单独一个文件：
- *   - **服务器体检**必须检查目标机真实 `.env`，但生产密钥不能复制到开发机。
- *     做法 = 远程 POSIX sh 就地检查、只回 PASS/FAIL 与条数，不回值；
- *   - 这些检查是**字符串协议**（退出码 + 关键字），最容易写错又无法本地跑，
- *     所以把生成/解析逻辑抽成纯函数，用单测锁死。
+ * 远程协议（统一）：
+ *   - 每条远程命令由 `wrapRemote()` 统一追加 `; echo __SSH_OK__`，
+ *     没有这个标记 = SSH/命令通道失败（≠ 配置失败）；
+ *   - 体检脚本自己的产出是 `DEPLOY_PREFLIGHT=ok|fail` + `PREFLIGHT_FAIL=n`，
+ *     退出码只用 0 / 91；
+ *   - 调用方据此区分两类失败：**SSH 失败**（连不上/命令没跑完）与**配置失败**（91）。
+ *
+ * 这些是"字符串协议 + POSIX sh"，必须能被真实 shell 执行验证，
+ * 所以所有检查都在 tests/scripts/deploy-shell.test.ts 里用 fake docker/curl 跑。
  */
 
 /** 部署退出码（与 docs/RELEASE-CHECKLIST.md 必须一致） */
 export const DEPLOY_EXIT = {
   ok: 0,
+  ssh: 2,
   cd: 90,
   config: 91,
   version: 92,
@@ -24,60 +29,90 @@ export const COMPOSE_DEFAULTS = {
   PB_PORT: "8090",
   WEB_PORT: "3000",
   HOST_BIND: "127.0.0.1",
+  OSS_BUCKET: "lemo-backup-hb2",
 };
 
+export const SSH_OK = "__SSH_OK__";
+
+/** 统一包装远程命令：输出里必须带 __SSH_OK__ 才算"命令通道正常" */
+export function wrapRemote(cmd) {
+  const body = String(cmd || "").replace(/\s+$/, "");
+  return body + '; echo "' + SSH_OK + '"';
+}
+
+/** 远程输出是否证明命令真的跑完了（否则是 SSH 失败，不是配置失败） */
+export function hasSshOk(output) {
+  return String(output || "").includes(SSH_OK);
+}
+
+/** 计数：避免 `grep -c ... || echo 0` 在零匹配时输出 "0\n0" */
+function countExpr(pattern, file = ".env") {
+  /* grep -c 零匹配时打印 0 且退出码 1；用 `| head -1` 只留一个数字 */
+  return `$(grep -c "${pattern}" ${file} 2>/dev/null | head -1)`;
+}
+
 /**
- * 生成服务器端体检脚本（POSIX sh）。只读 `.env` 与 `docker compose config`，
- * **不打印任何密钥值**，只输出 PASS/FAIL。退出码：0 通过 / 91 失败。
+ * 服务器端体检脚本（POSIX sh）。只读 `.env` / `docker-compose.yml` / `docker compose config`，
+ * 不回显任何密钥值；退出码 0 通过 / 91 失败。
  */
 export function buildServerPreflight() {
   return [
-    "PREFLIGHT_FAIL=0",
-    'pf() { if [ "$1" = "1" ]; then echo "  PASS  $2${3:+ — $3}"; else echo "  FAIL  $2${3:+ — $3}"; PREFLIGHT_FAIL=$((PREFLIGHT_FAIL+1)); fi; }',
-    'HAS() { grep -q "^$1=" .env 2>/dev/null; }',
-    'VAL() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }',
-    'LEN() { VAL "$1" | tr -d "\\r" | wc -c | tr -d " "; }',
-    /* 远程脚本里没有 preflight 的 VAL 助手，这里自带一个只读 .env 的读取器 */
-    'hv() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }',
-    'PB_PORT=$(hv PB_PORT); [ -n "$PB_PORT" ] || PB_PORT="' + COMPOSE_DEFAULTS.PB_PORT + '"',
-    'WEB_PORT=$(hv WEB_PORT); [ -n "$WEB_PORT" ] || WEB_PORT="' + COMPOSE_DEFAULTS.WEB_PORT + '"',
+    "PREFLIGHT_FAIL=0; PREFLIGHT_TOTAL=0",
+    'pf() { PREFLIGHT_TOTAL=$((PREFLIGHT_TOTAL+1)); if [ "$1" = "1" ]; then echo "  PASS  $2${3:+ — $3}"; else echo "  FAIL  $2${3:+ — $3}"; PREFLIGHT_FAIL=$((PREFLIGHT_FAIL+1)); fi; }',
+    'VAL() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1 | tr -d "\\r" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//"; }',
+    'LEN() { VAL "$1" | wc -c | tr -d " "; }',
+    'PB_PORT=$(VAL PB_PORT); [ -n "$PB_PORT" ] || PB_PORT="' + COMPOSE_DEFAULTS.PB_PORT + '"',
+    'WEB_PORT=$(VAL WEB_PORT); [ -n "$WEB_PORT" ] || WEB_PORT="' + COMPOSE_DEFAULTS.WEB_PORT + '"',
     'HOST_BIND=$(VAL HOST_BIND); [ -n "$HOST_BIND" ] || HOST_BIND="' + COMPOSE_DEFAULTS.HOST_BIND + '"',
+    'OSS_BUCKET_VAL=$(VAL OSS_BUCKET); [ -n "$OSS_BUCKET_VAL" ] || OSS_BUCKET_VAL="' + COMPOSE_DEFAULTS.OSS_BUCKET + '"',
     "PROFILES=$(VAL COMPOSE_PROFILES)",
-    "SERVICES=$(docker compose config --services 2>/dev/null || true)",
     'echo "── 服务器端配置体检（只读 .env，不回显密钥）──"',
+    /* --- Compose 查询：失败必须算失败，不能当成"没有服务" --- */
+    'SERVICES=$(docker compose config --services 2>/dev/null)',
+    'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
+    /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
-    'echo "$PB_URL" | grep -Eq \'^https?://\' && pf 1 "数据面地址是 http(s)" || pf 0 "数据面地址是 http(s)" "$PB_URL"',
-    'echo "$PB_URL" | grep -Eq \'(^|[/:])(localhost|127\\.0\\.0\\.1)([:/]|$)\' && pf 0 "数据面不是 localhost（公网直连）" "$PB_URL" || pf 1 "数据面不是 localhost（公网直连）"',
-    "BACKEND=$(VAL NEXT_PUBLIC_LEMO_BACKEND); [ -n \"$BACKEND\" ] || BACKEND=auto",
+    'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',
+    'case "$PB_URL" in https://*) pf 1 "数据面使用 https" ;; *) pf 0 "数据面使用 https（生产禁止明文 http）" "$PB_URL" ;; esac',
+    'case "$PB_URL" in *localhost*|*127.0.0.1*) pf 0 "数据面不是 localhost" "$PB_URL" ;; *) pf 1 "数据面不是 localhost" ;; esac',
+    'case "$PB_URL" in *":$PB_PORT"*) if [ "$HOST_BIND" = "127.0.0.1" ] || echo "$PROFILES" | grep -q proxy; then pf 1 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND"; else pf 0 "PB 端口未直接公网暴露" "HOST_BIND=$HOST_BIND 且无 proxy"; fi ;; *) pf 1 "PB 端口未直接公网暴露" ;; esac',
+    /* --- 模式与口令 --- */
+    'BACKEND=$(VAL NEXT_PUBLIC_LEMO_BACKEND); [ -n "$BACKEND" ] || BACKEND=auto',
     'case "$BACKEND" in auto|pocketbase) pf 1 "后端模式合法" "$BACKEND" ;; *) pf 0 "后端模式合法（mock 不得上生产）" "$BACKEND" ;; esac',
     '[ "$(LEN SUPERUSER_PASSWORD)" -ge 16 ] && pf 1 "超管口令长度 ≥ 16" || pf 0 "超管口令长度 ≥ 16"',
     '[ "$(LEN LEMO_INTERNAL_SECRET)" -ge 24 ] && pf 1 "内部密钥长度 ≥ 24" || pf 0 "内部密钥长度 ≥ 24"',
     '[ "$(VAL LEMO_INTERNAL_ALLOW_OPEN)" = "1" ] && pf 0 "开发放行开关未开启" || pf 1 "开发放行开关未开启"',
-    'FAULTS=$(grep -c "^LEMO_FAULT_[A-Z_]*=." .env 2>/dev/null || echo 0)',
+    'FAULTS=' + countExpr("^LEMO_FAULT_[A-Z_]*=.") + '; [ -n "$FAULTS" ] || FAULTS=0',
     '[ "$FAULTS" = "0" ] && pf 1 "无故障注入变量残留" || pf 0 "无故障注入变量残留" "$FAULTS 个"',
-    'OSS_N=$(grep -c "^OSS_MODS_\\(AK\\|SK\\|BUCKET\\|ENDPOINT\\)=." .env 2>/dev/null || echo 0)',
+    /* --- OSS / 备份（OSS_BUCKET 允许用 compose 默认值） --- */
+    'OSS_N=' + countExpr("^OSS_MODS_\\(AK\\|SK\\|BUCKET\\|ENDPOINT\\)=.") + '; [ -n "$OSS_N" ] || OSS_N=0',
     'if [ "$OSS_N" = "0" ] || [ "$OSS_N" = "4" ]; then pf 1 "改件 OSS 配置要么全配要么全空" "$OSS_N/4"; else pf 0 "改件 OSS 配置要么全配要么全空" "$OSS_N/4"; fi',
-    'BK_N=$(grep -c "^OSS_BACKUP_\\(AK\\|SK\\)=.\\|^OSS_BUCKET=." .env 2>/dev/null || echo 0)',
-    '[ "$BK_N" = "3" ] && pf 1 "备份异地凭据完整" "$BK_N/3" || pf 0 "备份异地凭据完整" "$BK_N/3"',
+    'BK_N=' + countExpr("^OSS_BACKUP_\\(AK\\|SK\\)=.") + '; [ -n "$BK_N" ] || BK_N=0',
+    'if [ "$BK_N" = "2" ] && [ -n "$OSS_BUCKET_VAL" ]; then pf 1 "备份异地凭据完整" "bucket=$OSS_BUCKET_VAL"; else pf 0 "备份异地凭据完整" "ak/sk=$BK_N/2 bucket=$OSS_BUCKET_VAL"; fi',
+    /* --- 端口 / 绑定 --- */
     '[ "$PB_PORT" = "$WEB_PORT" ] && pf 0 "PB 与 Web 端口不冲突" "$PB_PORT" || pf 1 "PB 与 Web 端口不冲突" "PB=$PB_PORT WEB=$WEB_PORT"',
     'if [ "$HOST_BIND" = "0.0.0.0" ]; then echo "$PROFILES" | grep -q proxy && pf 1 "公网绑定走反代" "0.0.0.0 + proxy" || pf 0 "公网绑定走反代" "0.0.0.0 且未启用 proxy"; else pf 1 "公网绑定走反代" "HOST_BIND=$HOST_BIND"; fi',
-    'if echo "$SERVICES" | grep -qx worker; then if [ "$OSS_N" = "4" ]; then pf 1 "worker 启用时 OSS 凭据齐全"; else pf 0 "worker 启用时 OSS 凭据齐全" "$OSS_N/4"; fi; fi',
+    /* --- worker --- */
+    'if [ -n "$SERVICES" ] && echo "$SERVICES" | grep -qx worker; then if [ "$OSS_N" = "4" ]; then pf 1 "worker 启用时 OSS 凭据齐全"; else pf 0 "worker 启用时 OSS 凭据齐全" "$OSS_N/4"; fi; fi',
+    /* --- AI：启用才要求密钥与 https 基址 --- */
+    'AI_ON=$(VAL LEMO_AGENT_ENABLED)',
+    'if [ "$AI_ON" = "true" ]; then AI_KEY=$(VAL LEMO_AI_API_KEY); [ -n "$AI_KEY" ] && pf 1 "AI 通道已配置密钥" || pf 0 "AI 通道已配置密钥"; AI_URL=$(VAL LEMO_AI_BASE_URL); case "$AI_URL" in https://*) pf 1 "AI 基址为 https" ;; *) pf 0 "AI 基址为 https（或留空走默认）" "$AI_URL" ;; esac; fi',
     'echo "PREFLIGHT_FAIL=$PREFLIGHT_FAIL"',
+    'echo "PREFLIGHT_TOTAL=$PREFLIGHT_TOTAL"',
     'if [ "$PREFLIGHT_FAIL" = "0" ]; then echo "DEPLOY_PREFLIGHT=ok"; exit 0; fi',
     `echo "DEPLOY_PREFLIGHT=fail"; exit ${DEPLOY_EXIT.config}`,
   ].join("\n");
 }
 
-/**
- * 生成 HTTP 健康检查片段（PB 契约：{"code":200,"message":"API is healthy.",...}）。
- * 真实 Compose 端口 + 有限次重试；任一不达标置 GATE_FAIL=1。
- */
+/** 生成 HTTP 健康检查片段（PB 契约：{"code":200,"message":"API is healthy.",...}） */
 export function buildHealthCheck() {
   return [
     'echo "── HTTP 健康检查（回环，有限重试）──"',
+    /* 独立远程 shell：这里必须自带读取器，不能依赖别段定义的函数 */
+    'hv() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1 | tr -d "\\r"; }',
     'PB_PORT=$(hv PB_PORT); [ -n "$PB_PORT" ] || PB_PORT="' + COMPOSE_DEFAULTS.PB_PORT + '"',
     'WEB_PORT=$(hv WEB_PORT); [ -n "$WEB_PORT" ] || WEB_PORT="' + COMPOSE_DEFAULTS.WEB_PORT + '"',
-    "pb_ok=0; i=0",
+    "pb_ok=0; i=0; body=''",
     "while [ $i -lt 12 ]; do",
     '  body=$(curl -fsS -m 5 "http://127.0.0.1:$PB_PORT/api/health" 2>/dev/null || true)',
     '  if echo "$body" | grep -q \'"code":200\'; then if echo "$body" | grep -qi healthy; then pb_ok=1; break; fi; fi',
@@ -94,12 +129,15 @@ export function buildHealthCheck() {
   ].join("\n");
 }
 
-/** 从远程体检输出判断是否通过（两种证据都要求） */
+/** 解析体检输出：区分"命令通道失败"与"配置失败" */
 export function parseServerPreflight(output) {
   const text = String(output || "");
+  const ok = /DEPLOY_PREFLIGHT=ok/.test(text) && /PREFLIGHT_FAIL=0\b/.test(text);
   return {
-    ok: text.includes("DEPLOY_PREFLIGHT=ok") && /PREFLIGHT_FAIL=0/.test(text),
-    failed: (text.match(/^\s*FAIL\s+/gm) || []).length,
+    sshOk: hasSshOk(text),
+    ok,
+    failed: Number((/PREFLIGHT_FAIL=(\d+)/.exec(text) || [])[1] || 0),
+    total: Number((/PREFLIGHT_TOTAL=(\d+)/.exec(text) || [])[1] || 0),
     text,
   };
 }
