@@ -41,6 +41,18 @@ describe("注册面", () => {
   });
 });
 
+describe("R-05：临时封禁到期 cron", () => {
+  it("注册到期清理，过期 isBanned 由 SQL 清掉（unban 触发器负责关闭处罚）", () => {
+    const h = loadHook("userflags.pb.js");
+    const cron = h.crons.find((c) => c.name === "lemo_ban_sanctions_expire");
+    expect(cron).toBeTruthy();
+    const app = makeApp();
+    h.setApp(app);
+    cron!.fn();
+    expect(app.queries.some((q) => /UPDATE users SET isBanned = 0, bannedUntil = ''/.test(q.sql))).toBe(true);
+  });
+});
+
 describe("set-user-flag 准入", () => {
   it("游客 → 401", () => {
     expect(call(appWith(targetRow(), true), { id: "u_target", patch: { isAdmin: true } }, null).status).toBe(401);
@@ -78,10 +90,9 @@ describe("set-user-flag 写入（D1：绕 hidden 剥离）", () => {
     const userRow = app.saved.find((r) => r.collection === "users");
     expect(userRow?.getBool("isBanned")).toBe(true);
     expect(userRow?.getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
-    /* R-05：封禁同时轮换 tokenKey；另写一条独立处罚记录。 */
-    expect(userRow?.getString("tokenKey").length).toBeGreaterThanOrEqual(32);
-    // app mock 的 findCollectionByNameOrId 返回 name，sanction 行 collection 可能为空；断言存在非 users 保存
-    expect(app.saved.some((r) => r.collection !== "users")).toBe(true);
+    /* R-05 第二轮：tokenKey 轮换与处罚表写入已移到 users 的 SQLite 触发器，
+       路由只保存 users；触发器行为由真实 PB integration 覆盖。 */
+    expect(app.saved).toHaveLength(1);
   });
   it("超管亦可走（脚本通道）", () => {
     const app = appWith(targetRow(), false);

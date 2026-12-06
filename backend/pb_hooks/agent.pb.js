@@ -51,7 +51,10 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const now = new Date().toISOString().slice(0, 19).replace("T", " ");
         banned = !until || until >= now;
       }
-    } catch (err) { banned = false; }
+    } catch (err) {
+      console.log("[agent] 封禁判定异常，拒绝: " + err);
+      return e.json(503, { ok: false, error: "暂时无法校验账号状态" });
+    }
     if (banned) return e.json(403, { ok: false, error: "账号已被封禁" });
     const info = e.requestInfo();
     /* 内部凭证：sha256 后等长比较（不泄露长度/前缀）；env 读不到时**失败即拒**——

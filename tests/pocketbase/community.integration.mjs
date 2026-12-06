@@ -431,20 +431,94 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
       await superuser.remove("sensitive_words", word.id);
     }
 
-    /* 封禁只更新 DB，alice 手里的 token 仍有效（PB JWT 无状态）——这正是要兜的洞 */
-    await superuser.update("users", idOf(alice), { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
+    /* 用独立账号验证封禁，避免污染 alice 后续共用 token（R-05 第二轮）。 */
+    const banActor = await account("integration_msg_ban");
+    await superuser.update("users", idOf(banActor), { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
     try {
-      const banned = await send(alice, "封禁后仍尝试发送");
-      rejected(banned, 400);
-      assert.ok(String(banned.body.error).includes("账号已被封禁"), JSON.stringify(banned.body));
+      const banned = await send(banActor, "封禁后仍尝试发送");
+      rejected(banned, 401);
     } finally {
-      await superuser.update("users", idOf(alice), { isBanned: false });
+      await superuser.update("users", idOf(banActor), { isBanned: false });
     }
 
-    const after = await send(alice, "解封后-集成");
+    const banActorAfterUnban = await guest.signIn("users", "integration_msg_ban", password);
+    const after = await send(banActorAfterUnban, "解封后-集成");
     assert.equal(after.status, 200, JSON.stringify(after.body));
     created.push(after.body.message.id);
     for (const id of created) await superuser.remove("private_messages", id);
+  });
+
+  await t.test("封禁触发器：超管直接 PATCH 原子轮换 tokenKey/处罚/延长/解封", async () => {
+    const user = await account("integration_ban_atomic");
+    const uid = idOf(user);
+    const firstToken = user.token;
+
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2030-01-01 00:00:00" });
+    const refresh = await fetch(baseUrl + "/api/collections/users/auth-refresh", {
+      method: "POST",
+      headers: { Authorization: firstToken },
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(refresh.status, 401, "封禁必须在同一事务轮换 tokenKey，旧 JWT 立即失效");
+
+    /* 数据库 INSERT 触发器覆盖超管/内部写入：给封禁用户建内容必须被 SQLite 拒绝。 */
+    const blockedPost = await superuser.tryCreate("posts", {
+      legacyId: "integration_ban_block_" + randomBytes(3).toString("hex"),
+      authorId: uid, title: "封禁期内容", kind: "text", status: "published",
+    });
+    rejected(blockedPost, 400, 500);
+
+    let sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1, "首次封禁只写一条 active 处罚");
+    assert.equal(sanctions[0].active, true);
+    assert.equal(sanctions[0].until, "2030-01-01 00:00:00.000Z");
+
+    /* 重复封禁（同值）不产生第二条；延长封禁更新同一条 until。 */
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2030-01-01 00:00:00" });
+    sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1, "重复封禁不得重复派生处罚");
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2031-01-01 00:00:00" });
+    sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1, "延长封禁更新同一条处罚");
+    assert.equal(sanctions[0].until, "2031-01-01 00:00:00.000Z");
+
+    await superuser.update("users", uid, { isBanned: false });
+    sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions[0].active, false, "解封关闭处罚不改历史");
+
+    const relogin = await guest.signIn("users", "integration_ban_atomic", password);
+    assert.ok(relogin.token, "解封后必须能重新登录");
+  });
+
+  await t.test("管理员 set-user-flag 路由封禁同样触发原子副作用", async () => {
+    const user = await account("integration_ban_route");
+    const uid = idOf(user);
+    const res = await admin.request("POST", "/api/lemo/set-user-flag", {
+      id: uid, patch: { isBanned: true, bannedUntil: "2032-01-01 00:00:00" },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1);
+    assert.equal(sanctions[0].active, true);
+    const refresh = await fetch(baseUrl + "/api/collections/users/auth-refresh", {
+      method: "POST", headers: { Authorization: user.token }, signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(refresh.status, 401, "管理员路由封禁也必须轮换 tokenKey");
+    await superuser.update("users", uid, { isBanned: false });
+  });
+
+  await t.test("封禁记录与账号注销分离：删号不抹处罚，同 handle 不能复活", async () => {
+    const user = await account("integration_ban_deleted");
+    const uid = idOf(user);
+    await superuser.update("users", uid, { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
+    await superuser.remove("users", uid);
+    const sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
+    assert.equal(sanctions.length, 1, "账号删除后处罚记录必须保留");
+    assert.equal(sanctions[0].active, true);
+    const revive = await guest.tryCreate("users", {
+      handle: "integration_ban_deleted", name: "复活", password, passwordConfirm: password,
+    });
+    rejected(revive, 400);
   });
 
   await t.test("会话分页以会话为单位，翻页不会重新累加未读", async () => {

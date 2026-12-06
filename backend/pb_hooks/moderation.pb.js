@@ -104,7 +104,9 @@ onRecordCreateRequest((e) => {
       if (!until || until >= nowPB) banMsg = "账号已被封禁";
     }
   } catch (err) {
-    console.log("[moderation] 封禁判定异常，放行: " + err);
+    /* R-05 复审：封禁是权限边界，判定异常不得放行。 */
+    console.log("[moderation] 封禁判定异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
   if (banMsg && !superuser) {
     throw new BadRequestError(banMsg, null);
@@ -127,7 +129,9 @@ onRecordCreateRequest((e) => {
       prec.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
     }
   } catch (err) {
-    console.log("[moderation] posts create 特权压制异常（放行，可用性优先）: " + err);
+    /* R-02 复审：作者/运营字段压制失败不得带着客户端值落库。 */
+    console.log("[moderation] posts create 特权压制异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验帖子权限，请稍后重试");
   }
   // 批次12③ 职责三：私信拉黑双向校验（先于敏感词）。findFirstRecordByFilter 一次
   // 命中双向（blockerId/blockedId 两个析取支都走 idx_ub_blocker_blocked 复合索引），
@@ -314,7 +318,9 @@ onRecordUpdateRequest((e) => {
       }
     }
   } catch (err) {
-    console.log("[moderation] posts update 特权回滚异常（放行，可用性优先）: " + err);
+    /* R-02 复审：特权字段回滚失败不得放行。 */
+    console.log("[moderation] posts update 特权回滚异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验帖子权限，请稍后重试");
   }
   let hitWord = "";
   try {

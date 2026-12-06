@@ -112,11 +112,9 @@ onRecordCreateRequest((e) => {
     }
   } catch (err) {
     if (err instanceof BadRequestError) throw err;
-    if (strict) {
-      console.log("[guard] 处罚记录读取失败，严格模式拒绝注册: " + err);
-      throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
-    }
-    console.log("[guard] 处罚记录读取失败，非严格模式放行: " + err);
+    /* R-05 复审：封禁/处罚状态是权限边界，读取异常不得放行。 */
+    console.log("[guard] 处罚记录读取失败，拒绝注册: " + err);
+    throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
   // 敏感词：独立 try，词表读不到=全站已瘫，按可用性优先放行（与 moderation 同口径）
   let hitWord = "";
@@ -165,60 +163,6 @@ onRecordUpdateRequest((e) => {
     // 取不到 DB 原值 = 无法判断这行原来是什么，回滚无从下手；放行等于把提权原样落库。
     console.log("[guard] users update 取不到原值，拒绝");
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
-  }
-  /* R-05：管理员经 REST 封禁时也必须轮换 tokenKey + 写处罚记录（set-user-flag 路由
-     同样是主通道；这里覆盖 /_/ 后台与任何直连 PATCH）。非管理员无法改 isBanned，不进入。 */
-  if (admin) {
-    const wasBanned = orig.getBool("isBanned");
-    const nowBanned = rec.getBool("isBanned");
-    if (!wasBanned && nowBanned) {
-      try {
-        rec.set("tokenKey", $security.randomString(50));
-      } catch (err) {
-        console.log("[guard] 封禁 tokenKey 轮换失败，拒绝: " + err);
-        throw new ApiError(503, "暂时无法完成封禁，请稍后重试");
-      }
-      try {
-        const until = rec.getString("bannedUntil") || "";
-        let existing = null;
-        try {
-          existing = e.app.findFirstRecordByFilter(
-            "user_sanctions", "userId = {:u} && active = true", { u: rec.id }
-          );
-        } catch (err) { existing = null; }
-        if (existing) {
-          existing.set("active", true);
-          existing.set("handle", rec.getString("handle") || "");
-          existing.set("until", until);
-          e.app.save(existing);
-        } else {
-          const col = e.app.findCollectionByNameOrId("user_sanctions");
-          e.app.save(new Record(col, {
-            userId: rec.id,
-            handle: rec.getString("handle") || "",
-            reason: "管理员封禁",
-            until: until,
-            active: true,
-            createdBy: e.auth.id,
-          }));
-        }
-      } catch (err) {
-        console.log("[guard] 封禁处罚记录写入失败: " + err);
-        throw new ApiError(503, "暂时无法完成封禁，请稍后重试");
-      }
-    } else if (wasBanned && !nowBanned) {
-      try {
-        const rows = e.app.findRecordsByFilter(
-          "user_sanctions", "userId = {:u} && active = true", "", 100, 0, { u: rec.id }
-        );
-        for (const row of rows) {
-          row.set("active", false);
-          e.app.save(row);
-        }
-      } catch (err) {
-        console.log("[guard] 解封处罚记录更新失败（不阻断解封）: " + err);
-      }
-    }
   }
   // 前特权/handle 回滚：**失败即拒**。之前与敏感词共用一个 try，set 抛错就整段放行，
   // 正好是提权探针最想构造的窗口（改 isAdmin 的同时让回滚失败）。

@@ -208,6 +208,16 @@ describe("create：注册压特权字段", () => {
     expect(ev.nextCount()).toBe(0);
   });
 
+  it("R-05 复审：处罚记录查询异常 → 503 且不 next（封禁检查不得放行）", () => {
+    const app = makeApp({ byFilter: () => { throw new Error("db down"); } });
+    const rec = new MockRecord({ data: { handle: "newbie", name: "新人" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    let caught: unknown = null;
+    try { handlerOf(loadHook("guard.pb.js"), CREATE)(ev.e); } catch (err) { caught = err; }
+    expect((caught as { status?: number })?.status).toBe(503);
+    expect(ev.nextCount()).toBe(0);
+  });
+
   it("R-05：被封禁 handle 重新注册 → 400 且不 next", () => {
     const app = makeApp({
       byFilter: (coll) => {

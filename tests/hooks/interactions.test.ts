@@ -69,6 +69,18 @@ describe("R-03：create request 归属钉死", () => {
     expect(ev.nextCount()).toBe(1);
   });
 
+  it("封禁判定异常 → 503 且不续链（不得放行）", () => {
+    const app = makeApp();
+    const rec = new MockRecord({ collection: "user_interactions", data: { kind: "like", postId: "p1" } });
+    const auth = authOf({}, { id: ACTOR });
+    (auth as unknown as { getBool: () => never }).getBool = () => { throw new Error("db down"); };
+    const ev = makeRecordEvent({ collection: "user_interactions", record: rec, auth, app });
+    let caught: unknown = null;
+    try { handlerOf(loadHook("interactions.pb.js"), "onRecordCreateRequest")(ev.e); } catch (err) { caught = err; }
+    expect((caught as { status?: number })?.status).toBe(503);
+    expect(ev.nextCount()).toBe(0);
+  });
+
   it("封禁期用户 → 400 且不续链", () => {
     const app = makeApp();
     const rec = new MockRecord({ collection: "user_interactions", data: { kind: "like", postId: "p1" } });
