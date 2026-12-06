@@ -13,9 +13,14 @@
  *   - reclaim-one 只处理"租约已过期"的 running，未过期不碰。
  * 重试预算：attempts 是历史累计；retryBase 是"本轮预算起点"（管理员手动重试会把它
  *   推到当前 attempts）。预算 = attempts - retryBase，达到 maxAttempts 落 failed 终态。
- * 成功回写：先条件 SQL 抢下终态，再 e.app.save(record) 触发 upload_jobs 的
- *   onRecordAfterUpdateSuccess（modparts.pb.js 职责六据此同步 processedKey/pieceCount）。
- *   STL 的合法成功契约 = stage='skipped' + outputKey='' + pieces=1；GLB 必须给 outputKey。
+ * 成功回写：在**同一个 runInTransaction** 里完成两件事——条件 SQL 抢终态，以及直接写
+ *   mod_parts.processedKey/pieceCount（作者 + 源文件匹配保护）。不依赖 Record 钩子
+ *   （裸 SQL 不触发），同步失败即整体回滚，不会出现"任务成功但产物键没写"的半套状态。
+ *   STL 的合法成功契约 = stage='skipped' + outputKey='' + pieces=1（必须满足三者）；
+ *   GLB 必须给 outputKey，且不允许用 skipped 绕过。
+ *
+ * 查询纪律：事务内的"作品是否存在"用 findRecordsByFilter（查无=空数组），
+ *   与 findRecordById（查无也 throw）区分——作品不存在可正常结算，数据库异常必须回滚。
  */
 
 routerAdd("POST", "/api/lemo/worker/jobs/claim", (e) => {
@@ -168,10 +173,12 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
       const pieces = parseInt(body.pieces, 10) || 0;
       const inputKey = job.getString("inputKey") || "";
       const isStl = /\.stl$/i.test(inputKey);
-      /* STL：只有 .stl 源文件允许 stage=skipped 且不带产物键；GLB 不可用 skipped 绕过 */
+      /* STL：只有 .stl 源文件允许 stage=skipped，且必须是"无产物键 + pieces=1"的约定形态；
+         GLB 不可用 skipped 绕过产物键要求。 */
       if (stage === "skipped") {
         if (!isStl) return e.json(400, { ok: false, error: "只有 STL 可以跳过加工" });
         if (outputKey) return e.json(400, { ok: false, error: "skipped 不得带产物键" });
+        if (pieces !== 1) return e.json(400, { ok: false, error: "skipped 的 STL 分件数必须为 1" });
       } else if (!outputKey) {
         return e.json(400, { ok: false, error: "缺少 outputKey" });
       }
@@ -201,11 +208,18 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
           if ($os.getenv("LEMO_FAULT_WORKER_SETTLE") === "modparts") {
             throw new Error("fault injected: mod_parts sync");
           }
+          /* 查询用 findRecordsByFilter（查无 = 空数组），与 findRecordById（查无也 throw）
+             区分开：作品确实不存在 → 正常结算；数据库查询异常 → 冒泡出事务整体回滚。 */
           const pid = job.getString("partId");
           if (!pid) return;
-          let part = null;
-          try { part = tx.findRecordById("mod_parts", pid); } catch (err) { part = null; }
-          if (!part) return;
+          let rows = [];
+          try {
+            rows = tx.findRecordsByFilter("mod_parts", "id = {:id}", "", 1, 0, { id: pid });
+          } catch (err) {
+            throw new Error("mod_parts 查询异常: " + err);
+          }
+          const part = rows && rows.length ? rows[0] : null;
+          if (!part) return; // 作品确实不存在：任务照常成功，不做同步
           /* 作者 + 源文件匹配保护：不匹配就不同步（任务本身照常成功） */
           if (part.getString("authorId") !== job.getString("ownerId") ||
               part.getString("glbKey") !== inputKey) return;

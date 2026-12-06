@@ -80,8 +80,9 @@ export async function runOnce({ pb, transport, io }) {
     const res = await processGlb(io, bytes);
     if (!res.bytes || res.bytes.length === 0) throw new Error("加工产物为空");
 
-    // 版本进键名而不是加字段：将来换参数重跑时新旧产物天然并存
-    /* 执行批次隔离：产物键带 leaseToken，旧执行批次即使上传成功也写不到新批次的键上 */
+    // 版本进键名而不是加字段：将来换参数重跑时新旧产物天然并存；
+    // 再叠加 leaseToken 做执行批次隔离——旧批次即使上传成功也覆盖不到新批次正式产物，
+    // 其遗留对象由后续运维清理（见 CHANGELOG 技术债：孤儿产物清理）。
     const batchSuffix = leaseToken ? `-${leaseToken}` : "";
     const outKey = `${job.inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}${batchSuffix}.glb`;
     await pb.setStage(job.id, "upload", leaseToken);

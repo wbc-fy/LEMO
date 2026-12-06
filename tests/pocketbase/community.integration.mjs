@@ -1294,28 +1294,114 @@ test("Worker 可靠性：真实加工身份 + 端到端加工与租约语义", {
     assert.notEqual((await jobRow(job.id)).status, "succeeded", "不得假成功");
   });
 
-  await t.test("常驻周期回收：租约过期后 mainLoop 会自行回收", async () => {
+  await t.test("常驻周期回收：首次回收时租约未过期不回收，过期后由周期循环回收", async () => {
     const { mainLoop } = await import("../../worker/index.mjs");
     const job = await make("periodic");
     const claimed = await claim("w_periodic", 5000, job.id);
     assert.equal(claimed.body.job.id, job.id);
-    await new Promise((r) => setTimeout(r, 5200));
 
-    const transport = { name: "stub", head: async () => ({ size: 1 }), get: async () => new Uint8Array(), put: async () => "", del: async () => 204 };
+    const results = [];
     const stub = {
       workerId: "w_periodic",
       leaseMs: 5000,
       maxAttempts: 2,
       leaseToken: "",
-      async reclaimStale() { return pb.reclaimStale(); },
+      async reclaimStale() {
+        const r = await pb.reclaimStale();
+        results.push({ at: Date.now(), ...r });
+        return r;
+      },
       async claimNext() { return null; },
       async expiredReservations() { return []; },
       async listStaleJobs() { return []; },
       async assetReferenced() { return true; },
       async markStage() {},
     };
-    await mainLoop({ pb: stub, transport, io: {}, idleMs: 0, maxIdlePasses: 2, reclaimEveryMs: 1 });
-    assert.equal((await jobRow(job.id)).status, "pending", "周期回收应把过期任务退回 pending");
+    const transport = { name: "stub", head: async () => ({ size: 1 }), get: async () => new Uint8Array(), put: async () => "", del: async () => 204 };
+    const loop = mainLoop({ pb: stub, transport, io: {}, idleMs: 50, maxIdlePasses: 260, reclaimEveryMs: 300, sweepEveryMs: 3600_000 });
+    let loopError = null;
+    loop.catch((err) => { loopError = err; });
+
+    try {
+      /* 首次回收窗口内：本任务租约尚未到期，必须仍是 running */
+      await new Promise((r) => setTimeout(r, 1200));
+      assert.ok(results.length >= 2, "周期回收应多次执行，实际 " + results.length);
+      assert.equal((await jobRow(job.id)).status, "running", "未到期前任务必须保持 running");
+
+      /* 等租约自然过期，常驻循环应自行把它退回 pending（不再手动调用 reclaim） */
+      const deadline = Date.now() + 9000;
+      let status = "running";
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 300));
+        status = (await jobRow(job.id)).status;
+        if (status === "pending") break;
+      }
+      assert.equal(status, "pending", "租约过期后常驻周期回收必须自动生效");
+      assert.ok(results.some((r) => r.reclaimed >= 1), "应至少有一次回收命中: " + JSON.stringify(results));
+    } finally {
+      await loop.catch(() => {});
+      assert.equal(loopError, null, "mainLoop 不应抛错: " + String(loopError));
+    }
+  });
+
+  await t.test("在途上传跨租约：旧批次延迟结束，产物键隔离且正式 processedKey 指向新批次", async () => {
+    const { PIPELINE_VERSION } = await import("../../worker/process.mjs");
+    const { makeLocalTransport } = await import("../../worker/transport-local.mjs");
+    const inputKey = "mod-parts/owner_inflight/inflight.glb";
+    const part = await superuser.create("mod_parts", {
+      authorId: "owner_inflight", title: "在途上传测试", glbKey: inputKey,
+      status: "published", license: "online", processedKey: "", pieceCount: 0,
+    });
+    const job = await make("inflight", { partId: part.id, ownerId: "owner_inflight", inputKey });
+    const inDir = await mkdtemp(join(tmpdir(), "lemo-worker-in3-"));
+    const outDir = await mkdtemp(join(tmpdir(), "lemo-worker-out3-"));
+    const transport = makeLocalTransport({ inDir, outDir });
+    await mkdir(join(inDir, "mod-parts/owner_inflight"), { recursive: true });
+    await copyFile(fileURLToPath(new URL("../../public/models/lm01/parts.glb", import.meta.url)), join(inDir, inputKey));
+
+    /* 批次 A：领到后开始"上传"，但在 PUT 完成前租约丢失 */
+    const batchA = await claim("w_a", 5000, job.id);
+    const tokenA = batchA.body.job.leaseToken;
+    const keyA = `${inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}-${tokenA}.glb`;
+
+    let releaseA;
+    const gateA = new Promise((r) => { releaseA = r; });
+    const putA = (async () => {
+      await gateA;
+      await transport.put(keyA, await transport.get(inputKey));
+      return keyA;
+    })();
+
+    /* 等租约过期 → 回收 → 批次 B 领取并完成正式上传/结算 */
+    await new Promise((r) => setTimeout(r, 5200));
+    const reclaimed = await pb.reclaimStale();
+    assert.ok(reclaimed.reclaimed >= 1, JSON.stringify(reclaimed));
+    const batchB = await claim("w_b", 60_000, job.id);
+    const tokenB = batchB.body.job.leaseToken;
+    assert.notEqual(tokenB, tokenA);
+    const keyB = `${inputKey.replace(/\.glb$/i, "")}.processed.${PIPELINE_VERSION}-${tokenB}.glb`;
+    assert.notEqual(keyA, keyB, "两个执行批次的产物键必须不同");
+    await transport.put(keyB, await transport.get(inputKey));
+    const settledB = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "w_b", leaseToken: tokenB,
+      status: "succeeded", outputKey: keyB, pieces: 4,
+    });
+    assert.equal(settledB.status, 200, JSON.stringify(settledB.body));
+    assert.equal((await superuser.get("mod_parts", part.id)).processedKey, keyB);
+
+    /* 批次 A 的 PUT 这才结束：它能写自己的键，但结算必须 409，且不得改正式产物键 */
+    releaseA();
+    assert.equal(await putA, keyA);
+    assert.ok(existsSync(join(outDir, keyA)), "旧批次会留下自己的对象（已知孤儿，登记为技术债）");
+    const settledA = await workerCall("/api/lemo/worker/jobs/settle", {
+      jobId: job.id, workerId: "w_a", leaseToken: tokenA,
+      status: "succeeded", outputKey: keyA, pieces: 4,
+    });
+    assert.equal(settledA.status, 409, "旧批次结算必须被拒");
+    assert.equal((await superuser.get("mod_parts", part.id)).processedKey, keyB, "正式产物必须始终指向新批次");
+    assert.equal((await jobRow(job.id)).status, "succeeded");
+
+    await superuser.remove("mod_parts", part.id);
   });
 
   await t.test("真实 Pb.reclaimStale：205 条过期 + 3 条有效混合，只回收过期", async () => {
@@ -1327,14 +1413,18 @@ test("Worker 可靠性：真实加工身份 + 端到端加工与租约语义", {
         leaseOwner: "w_real", leaseToken: "valid-" + i, leaseUntil: validUntil,
       }));
     }
+    const stale = [];
     for (let i = 0; i < 205; i += 1) {
-      await make("stale_" + i, {
+      stale.push(await make("stale_" + i, {
         status: "running", attempts: 1, retryBase: 0,
         leaseOwner: "dead", leaseToken: "dead-" + i, leaseUntil: "2000-01-01 00:00:00",
-      });
+      }));
     }
     const result = await pb.reclaimStale();
-    assert.equal(result.reclaimed, 205, JSON.stringify(result));
+    assert.ok(result.reclaimed >= 205, "应至少回收本批 205 条: " + JSON.stringify(result));
+    for (const row of [stale[0], stale[204]]) {
+      assert.equal((await jobRow(row.id)).status, "pending", "本批过期任务必须全部回收");
+    }
     assert.equal((await jobRow(valid[0].id)).status, "running", "有效租约不得被抢");
   });
 

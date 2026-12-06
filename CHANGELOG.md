@@ -10,10 +10,11 @@
 - **租约与归属**：迁移 `1798200000_worker_leases` 给 `upload_jobs` 加 `leaseOwner/leaseUntil/leaseToken/retryBase`（+ 索引）；每次 claim 生成**独立 leaseToken**，heartbeat/settle 均要求 `(owner, token, 未过期)` 三要素——同一 workerId 重领也会换 token，旧执行批次无法污染新租约；续租/结算都显式校验租约未过期。
 - **崩溃恢复**：worker 启动只回收**租约已过期**的 running；回收按"过期条件"直接筛选并分页（每页 200、循环到取空），修掉"只处理前 50 条 / 前 200 条"的盲区；常驻循环每 5 分钟再回收一次（快速重启时旧租约可能尚未到期，靠周期回收兜底）。
 - **重试与终态**：`attempts` 是历史累计，`retryBase` 是本轮预算起点；失败时 `attempts - retryBase < maxAttempts` 回 `pending`，达到上限落 `failed`；管理员手动重试 `/api/lemo/job-retry` 会把 `retryBase` 推到当前 attempts，从而开启新一轮预算（历史 attempts 保留）。
-- **成功回写与产物同步同事务**：`settle` 在 **`runInTransaction`** 里先条件 SQL 抢终态，再由同一事务写 `mod_parts.processedKey/pieceCount`（作者 + 源文件匹配保护不变）——同步失败整体回滚，不再只记日志；STL 的 `stage=skipped + outputKey='' + pieces=1` 合法路径恢复，且**按 inputKey 真实后缀校验**，GLB 不能借 skipped 绕过产物键。
+- **成功回写与产物同步同事务**：`settle` 在 **`runInTransaction`** 里先条件 SQL 抢终态，再由同一事务写 `mod_parts.processedKey/pieceCount`（作者 + 源文件匹配保护不变）——同步失败整体回滚，不再只记日志。事务内查作品用 `findRecordsByFilter`（查无=空数组）而非 `findRecordById`（查无也 throw），**作品确实不存在可正常结算，数据库查询异常必须整体回滚**。STL 的合法成功契约 = `stage=skipped` + `outputKey=''` + `pieces===1`（三者齐备），且**按 inputKey 真实后缀校验**，GLB 不能借 skipped 绕过产物键。
 - **执行心跳与租约丢失**：`worker/index.mjs` 按 `leaseMs/3` 续租；产物键带 `leaseToken` 做**执行批次隔离**（旧批次即使上传成功也写不到新批次键上），写入前再断言租约，丢失即跳过 OSS 写入；`succeed()` 返回 false（409）时按失败返回，不再假成功。
 - **权限收紧**：`processing_workers` 对 `upload_jobs` 的普通 PATCH 禁止改 status/租约/次数/产物键/所有者/源键（统一 `:changed = false`），只保留 `stage`/`pieces` 等维护字段；任务状态变更只能走专用路由。
-- **测试**：真实 PB、**真实 processing_workers 身份**（非超管）**43/43**，覆盖：并发领取唯一赢家、非持有者续租/结算 409、heartbeat 成功与过期 409、STL 成功 + GLB skipped 拒绝、GLB 产物同事务同步、产物同步故障整体回滚（故障注入）、**真实 `Pb` + 本地 transport 的 `runOnce` 端到端加工**、租约丢失期间不写 OSS 且不假成功、常驻周期回收、真实 `Pb.reclaimStale` 205 过期 + 3 有效混合、管理员重试预算、普通 PATCH 绕过被拒。
+- **测试**：真实 PB、**真实 processing_workers 身份**（非超管）**44/44**，覆盖：并发领取唯一赢家、非持有者续租/结算 409、heartbeat 成功与过期 409、STL 成功 + GLB skipped 拒绝 + skipped 分件数必须为 1、GLB 产物同事务同步、产物同步故障整体回滚（故障注入）、**真实 `Pb` + 本地 transport 的 `runOnce` 端到端加工**、租约丢失期间不写 OSS 且不假成功、**常驻周期回收（先确认未过期不回收、再让租约过期由 mainLoop 自行回收）**、**在途上传跨租约（旧批次 PUT 延迟结束 → 产物键隔离、旧结算 409、正式 processedKey 始终指向新批次）**、真实 `Pb.reclaimStale` 205 过期 + 3 有效混合、管理员重试预算、普通 PATCH 绕过被拒。
+- **遗留技术债（不扩大本轮范围）**：旧执行批次在被回收后仍可能留下自己的孤儿产物对象（键名带 leaseToken 已保证不覆盖正式产物）；需要按"upload_jobs.outputKey 集合与桶内 `.processed.*` 对象做差集"的运维清理任务，另批处理。
 
 ## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
 
