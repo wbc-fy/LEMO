@@ -12,14 +12,12 @@
  *   设计师（昵称/乐模号）、模型（名称/系列/品类，静态目录客户端过滤）
  * - 无输入只显示本机历史（热门词无真实数据 → 不渲染假词）
  *
- * V3.1.5 搜索可靠性（P2 第四批）：
- * - **每次查询都有独立序号**：换词 / 改筛选 / 点重试都会让旧响应作废；
- * - **清空搜索词也作废所有在途请求**（旧实现直接 return，旧响应回来照样写回结果）；
- * - 请求结果回来时再比对「当前词 + 当前筛选」，防止跨查询串味；
- * - 首屏加载与「加载更多」拆成两个状态（loading / loadingMore），
- *   空结果只在「不是加载中、没有错误」时成立；
- * - 设计师代表作用 try/catch 独立兜底，Promise.all 的失败不再变成未处理拒绝；
- * - 失败保留重试入口（error 态与 loading、empty 互斥）。
+ * V3.1.5 搜索可靠性：
+ * - **每个分组独立的请求代次**：换词/重试只作废自己那一路，改件筛选不打断其它分组；
+ * - 清空搜索词时作废全部在途请求（旧响应不得把结果写回空搜索页）；
+ * - 结果、页码、错误态都带**当前查询条件**，渲染层再校验一次归属；
+ * - 分页用 API 返回的 page/totalPages 推进，失败不推进页码（避免重复读同一页）；
+ * - 严格接口（strict）区分"真的没有"与"请求失败"，失败保留已加载结果 + 重试入口。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
@@ -41,41 +39,45 @@ import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 const PARTS_PER_PAGE = 24;
 const NOTES_PER_PAGE = 10;
 
-const emptyParts = (loading = false): SearchPartState => ({
-  items: [],
-  total: 0,
-  loading,
-  loadingMore: false,
-  error: false,
-});
-const emptyNotes = (loading = false): SearchNoteState => ({
-  items: [],
-  total: 0,
-  loading,
-  loadingMore: false,
-  error: false,
-});
-const emptyDesigners = (loading = false): SearchDesignerState => ({ items: [], loading, error: false });
+function emptyParts(query: string, category: string, loading = false): SearchPartState {
+  return {
+    items: [],
+    total: 0,
+    page: 0,
+    totalPages: 0,
+    loading,
+    loadingMore: false,
+    error: false,
+    query,
+    category,
+  };
+}
+function emptyNotes(query: string, loading = false): SearchNoteState {
+  return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
+}
+function emptyDesigners(query: string, loading = false): SearchDesignerState {
+  return { items: [], loading, error: false, query };
+}
 
 export default function SearchView({ models }: { models: BuildModelSummary[] }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<SearchTab>("all");
-  const [attempt, setAttempt] = useState(0);
+  /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
+  const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
   const { history, remember, clear } = useSearchHistory();
 
-  const [parts, setParts] = useState<SearchPartState>(() => emptyParts());
-  const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes());
-  const [designers, setDesigners] = useState<SearchDesignerState>(() => emptyDesigners());
-  const [designerWorks, setDesignerWorks] = useState<Record<string, ModPart[]>>({});
+  const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
+  const [designers, setDesigners] = useState<SearchDesignerState>(() => emptyDesigners(""));
+  const [designerWorks, setDesignerWorks] = useState<{ query: string; byId: Record<string, ModPart[]> }>({
+    query: "",
+    byId: {},
+  });
   /* 改件作品的小筛选（概念图「筛选 ⌄」）：只作用于改件结果，不打断其它分组 */
   const [partCategory, setPartCategory] = useState("");
 
-  /* 每类请求各自的序号 + 一份"当前有效请求条件"快照 */
   const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
-  const active = useRef({ query: "", category: "", attempt: 0 });
-  active.current = { query, category: partCategory, attempt };
-  const isCurrent = (kind: keyof typeof seq.current) => seq.current[kind];
 
   /* 挂载：URL 优先（?q=&tab=），无 URL 时恢复上次会话的滚动位 */
   useEffect(() => {
@@ -102,10 +104,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   useEffect(() => {
     const save = () => {
       try {
-        window.sessionStorage.setItem(
-          SEARCH_STATE_KEY,
-          JSON.stringify({ query, tab, scroll: window.scrollY })
-        );
+        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, scroll: window.scrollY }));
       } catch {
         /* 隐私模式忽略 */
       }
@@ -132,94 +131,110 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     window.history.replaceState(null, "", next);
   }, [query, tab]);
 
-  /* 查询词/筛选/重试：三类结果各自请求，序号只接最后一次 */
+  /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
     const q = query;
     const category = partCategory;
-    const ticket = attempt;
-
+    const my = ++seq.current.parts;
     if (!q) {
-      /* 清空搜索词：**必须作废在途请求**，否则旧响应回来会把结果重新写进空搜索页 */
-      seq.current.parts += 1;
-      seq.current.notes += 1;
-      seq.current.designers += 1;
-      seq.current.works += 1;
-      setParts(emptyParts());
-      setNotes(emptyNotes());
-      setDesigners(emptyDesigners());
-      setDesignerWorks({});
+      setParts(emptyParts("", ""));
       return;
     }
-
-    const partsSeq = ++seq.current.parts;
-    const notesSeq = ++seq.current.notes;
-    const designersSeq = ++seq.current.designers;
-    seq.current.works += 1; // 新的设计师查询：旧的代表作也一并作废
-    const stillCurrent = (kind: "parts" | "notes" | "designers", my: number) =>
-      my === isCurrent(kind) &&
-      active.current.query === q &&
-      active.current.category === category &&
-      active.current.attempt === ticket;
-
-    setParts(emptyParts(true));
-    setNotes(emptyNotes(true));
-    setDesigners(emptyDesigners(true));
-    setDesignerWorks({});
-
-    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: q, category })
+    setParts(emptyParts(q, category, true));
+    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
       .then((res) => {
-        if (!stillCurrent("parts", partsSeq)) return;
-        setParts({ items: res.parts, total: res.totalItems, loading: false, loadingMore: false, error: false });
+        if (my !== seq.current.parts) return;
+        setParts({
+          items: res.parts,
+          total: res.totalItems,
+          page: res.page,
+          totalPages: Math.max(1, res.totalPages),
+          loading: false,
+          loadingMore: false,
+          error: false,
+          query: q,
+          category,
+        });
       })
       .catch(() => {
-        if (!stillCurrent("parts", partsSeq)) return;
-        setParts((prev) => ({ ...prev, loading: false, loadingMore: false, error: true }));
+        if (my !== seq.current.parts) return;
+        setParts({ ...emptyParts(q, category), error: true });
       });
+  }, [query, partCategory, attempt.parts]);
 
+  /* ---- 笔记 ---- */
+  useEffect(() => {
+    const q = query;
+    const my = ++seq.current.notes;
+    if (!q) {
+      setNotes(emptyNotes(""));
+      return;
+    }
+    setNotes(emptyNotes(q, true));
     void searchPostsPaged({ keyword: q, page: 1, perPage: NOTES_PER_PAGE })
       .then((res) => {
-        if (!stillCurrent("notes", notesSeq)) return;
-        setNotes({ items: res.posts, total: res.totalItems, loading: false, loadingMore: false, error: false });
+        if (my !== seq.current.notes) return;
+        setNotes({
+          items: res.posts,
+          total: res.totalItems,
+          page: res.page,
+          totalPages: Math.max(1, res.totalPages),
+          loading: false,
+          loadingMore: false,
+          error: false,
+          query: q,
+        });
       })
       .catch(() => {
-        if (!stillCurrent("notes", notesSeq)) return;
-        setNotes((prev) => ({ ...prev, loading: false, loadingMore: false, error: true }));
+        if (my !== seq.current.notes) return;
+        setNotes({ ...emptyNotes(q), error: true });
       });
+  }, [query, attempt.notes]);
 
-    void listModPartDesigners()
-      .then((all) => {
-        if (!stillCurrent("designers", designersSeq)) return null;
-        const hit = filterSearchDesigners(all, q);
-        setDesigners({ items: hit, loading: false, error: false });
+  /* ---- 设计师 + 代表作（代表作失败只影响缩略图） ---- */
+  useEffect(() => {
+    const q = query;
+    const my = ++seq.current.designers;
+    seq.current.works += 1;
+    if (!q) {
+      setDesigners(emptyDesigners(""));
+      setDesignerWorks({ query: "", byId: {} });
+      return;
+    }
+    setDesigners(emptyDesigners(q, true));
+    setDesignerWorks({ query: q, byId: {} });
+    void listModPartDesigners(undefined, { strict: true })
+      .then(async (all) => {
+        if (my !== seq.current.designers) return null;
+        const hit: ModPartDesigner[] = filterSearchDesigners(all, q);
+        setDesigners({ items: hit, loading: false, error: false, query: q });
         return hit;
       })
       .then(async (hit) => {
         if (!hit || !hit.length) return;
-        /* 代表作：独立序号 + 独立 try/catch —— 它的失败是"少一组缩略图"，
-           不该把设计师结果整体打成错误，也不能变成未处理的 Promise 拒绝。 */
         const worksSeq = ++seq.current.works;
         const top = hit.slice(0, 3);
         try {
           const pairs = await Promise.all(
             top.map((designer) =>
-              listModPartsPage({ page: 1, perPage: 4, authorId: designer.id }).then(
+              listModPartsPage({ page: 1, perPage: 4, authorId: designer.id, strict: true }).then(
                 (res) => [designer.id, res.parts] as const
               )
             )
           );
           if (worksSeq !== seq.current.works) return;
-          if (!stillCurrent("designers", designersSeq)) return;
-          setDesignerWorks(Object.fromEntries(pairs));
+          if (my !== seq.current.designers) return;
+          setDesignerWorks({ query: q, byId: Object.fromEntries(pairs) });
         } catch {
           if (worksSeq !== seq.current.works) return;
-          setDesignerWorks({});
+          setDesignerWorks({ query: q, byId: {} });
         }
       })
       .catch(() => {
-        if (!stillCurrent("designers", designersSeq)) return;
-        setDesigners({ items: [], loading: false, error: true });
+        if (my !== seq.current.designers) return;
+        setDesigners({ ...emptyDesigners(q), error: true });
       });
-  }, [query, attempt, partCategory]);
+  }, [query, attempt.designers]);
 
   const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
 
@@ -243,21 +258,25 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   }
 
   function loadMoreParts() {
-    if (!query) return;
+    if (!query || parts.loadingMore) return;
     const q = query;
     const category = partCategory;
+    const nextPage = parts.page + 1;
+    if (nextPage > parts.totalPages) return;
     const my = ++seq.current.parts;
     setParts((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void listModPartsPage({ page: Math.ceil(parts.items.length / PARTS_PER_PAGE) + 1, perPage: PARTS_PER_PAGE, keyword: q, category })
+    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
       .then((res) => {
-        /* 翻页响应同样要比对条件：期间换词/换筛选的话，这一页已经不属于当前结果 */
         if (my !== seq.current.parts) return;
-        if (active.current.query !== q || active.current.category !== category) return;
         setParts((prev) => {
+          if (prev.query !== q || prev.category !== category) return prev;
           const seen = new Set(prev.items.map((p) => p.id));
           return {
+            ...prev,
             items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
+            page: res.page,
+            totalPages: Math.max(1, res.totalPages),
             loading: false,
             loadingMore: false,
             error: false,
@@ -266,24 +285,30 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       })
       .catch(() => {
         if (my !== seq.current.parts) return;
+        /* 失败不推进页码：保留已加载结果，重试仍读同一页 */
         setParts((prev) => ({ ...prev, loadingMore: false, error: true }));
       });
   }
 
   function loadMoreNotes() {
-    if (!query) return;
+    if (!query || notes.loadingMore) return;
     const q = query;
+    const nextPage = notes.page + 1;
+    if (nextPage > notes.totalPages) return;
     const my = ++seq.current.notes;
     setNotes((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void searchPostsPaged({ keyword: q, page: Math.ceil(notes.items.length / NOTES_PER_PAGE) + 1, perPage: NOTES_PER_PAGE })
+    void searchPostsPaged({ keyword: q, page: nextPage, perPage: NOTES_PER_PAGE })
       .then((res) => {
         if (my !== seq.current.notes) return;
-        if (active.current.query !== q) return;
         setNotes((prev) => {
+          if (prev.query !== q) return prev;
           const seen = new Set(prev.items.map((p) => p.id));
           return {
+            ...prev,
             items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
+            page: res.page,
+            totalPages: Math.max(1, res.totalPages),
             loading: false,
             loadingMore: false,
             error: false,
@@ -353,13 +378,15 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
               parts={parts}
               notes={notes}
               designers={designers}
-              designerWorks={designerWorks}
+              designerWorks={designerWorks.query === query ? designerWorks.byId : {}}
               partCategory={partCategory}
               onPartCategory={setPartCategory}
               onSeeMore={setTab}
               onLoadMoreParts={loadMoreParts}
               onLoadMoreNotes={loadMoreNotes}
-              onRetry={() => setAttempt((n) => n + 1)}
+              onRetryParts={() => setAttempt((prev) => ({ ...prev, parts: prev.parts + 1 }))}
+              onRetryNotes={() => setAttempt((prev) => ({ ...prev, notes: prev.notes + 1 }))}
+              onRetryDesigners={() => setAttempt((prev) => ({ ...prev, designers: prev.designers + 1 }))}
               onClear={clearAll}
             />
           </div>

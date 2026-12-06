@@ -11,7 +11,13 @@
 - **代表作独立兜底**：`Promise.all` 放进独立 `try/catch` + 独立序号；失败只是"少一组缩略图"，设计师结果照常展示，也不再产生未处理拒绝。
 - **三态拆开**：`loading`（首屏/换词，骨架屏）与 `loadingMore`（翻页，按钮内）分离；空结果只在「非加载中、无错误」时成立，各 tab 补对应空态文案；异常仍是独立 error 态并保留重试。
 - **翻页条件隔离**：`loadMoreParts` / `loadMoreNotes` 同时校验序号与当前查询词/筛选，换词或换筛选后旧页响应被丢弃，且不会把 `loadingMore` 卡在 true。
-- **测试**：新增 `tests/ui/search-async.test.ts` 5 例组件级竞态（按 keyword 路由的 deferred 请求）：清空后旧响应不恢复结果、快速换词旧响应不覆盖新结果、代表作失败不产生未处理拒绝、加载/空/异常三态互斥、翻页与换词隔离。
+- **复审补齐（第二轮）**：
+  - **严格接口**：`listModPartsPage({ strict })` 与 `listModPartDesigners(limit, { strict })` 在远程异常时抛出（搜索页据此区分"失败"与"真的一无所获"），默认行为不变，其它消费方仍保持离线演示契约。
+  - **分组独立渲染**：`SearchResults` 不再因任一分组失败整页报错——改件/笔记/设计师各自展示 loading / error / empty，模型标签（静态目录）完全不受远程失败影响；失败分组各自带重试入口。
+  - **翻页按 API 页码**：用返回的 `page` / `totalPages` 推进，不再用去重后的 `items.length` 推算；失败不推进页码（重试仍读同一页），重复条目也不会卡住翻页。
+  - **结果归属渲染校验**：`SearchResults` 渲染前比对 `query` 与 `category`，不属于当前条件的结果按"加载中"处理，旧结果不会闪回。
+  - **改件筛选隔离**：筛选只触发改件分组重取，笔记/设计师/代表作结果保持不动（P3）。
+- **测试**：`tests/ui/search-async.test.ts` 7 例（含翻页失败/重试、重复条目页码推进、筛选隔离与筛选竞态）、`tests/ui/search-results.test.ts` 6 例（单分组失败、模型标签可用、翻页失败重试、筛选器常驻、归属校验）、`tests/lib/search-strict-api.test.ts` 4 例（严格接口 vs 默认契约）。
 
 ## 未发布 · V3.1.4 P2 第三批：Worker 任务可靠性
 

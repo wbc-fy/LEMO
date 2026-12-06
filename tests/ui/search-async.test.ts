@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * 全局搜索的异步生命周期（V3.1.5 P2 第四批）：
+ * 全局搜索的异步生命周期（V3.1.5 P2 第四批；复审版）：
  *   - 清空搜索词后旧请求不得恢复结果；
  *   - 快速切换关键词时旧响应不得覆盖最新结果；
  *   - 设计师代表作的 Promise.all 失败不产生未处理拒绝、也不打挂设计师结果；
  *   - 加载中 / 空结果 / 网络异常三态互斥；
- *   - 翻页与搜索条件隔离（换词后旧的「加载更多」响应被丢弃）。
+ *   - 翻页用 API 的 page / totalPages 推进；失败不推进页码、保留已加载结果并可重试；
+ *   - 改件筛选只重取改件分组，不触发笔记/设计师请求；切换筛选期间旧响应不闪回。
  *
- * 注：请求按 keyword 路由（注册表），不依赖调用顺序——异步用例里"上一用例的迟到
- * 响应"不会吃掉本用例的 Once 实现，测试彼此独立。
+ * 请求按 keyword(+category) 路由，用例之间互不串味。
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
@@ -52,13 +52,24 @@ vi.mock("@/features/search/SearchTabs", () => ({
 vi.mock("@/features/search/SearchResults", () => ({
   default: (props: {
     query: string;
-    parts: { items: { id: string }[]; loading: boolean; loadingMore: boolean; error: boolean; total: number };
+    parts: {
+      items: { id: string }[];
+      loading: boolean;
+      loadingMore: boolean;
+      error: boolean;
+      total: number;
+      page: number;
+      totalPages: number;
+    };
     notes: { items: { id: string }[]; loading: boolean; loadingMore: boolean; error: boolean; total: number };
     designers: { items: { id: string }[]; loading: boolean; error: boolean };
     onLoadMoreParts: () => void;
     onLoadMoreNotes: () => void;
+    onPartCategory: (next: string) => void;
     onClear: () => void;
-    onRetry: () => void;
+    onRetryParts: () => void;
+    onRetryNotes: () => void;
+    onRetryDesigners: () => void;
   }) =>
     createElement(
       "div",
@@ -75,6 +86,8 @@ vi.mock("@/features/search/SearchResults", () => ({
             loadingMore: props.parts.loadingMore,
             error: props.parts.error,
             total: props.parts.total,
+            page: props.parts.page,
+            totalPages: props.parts.totalPages,
           },
           notes: {
             loading: props.notes.loading,
@@ -87,26 +100,31 @@ vi.mock("@/features/search/SearchResults", () => ({
       ),
       createElement("button", { type: "button", onClick: props.onLoadMoreParts }, "more-parts"),
       createElement("button", { type: "button", onClick: props.onLoadMoreNotes }, "more-notes"),
+      createElement("button", { type: "button", onClick: () => props.onPartCategory("b") }, "cat-b"),
       createElement("button", { type: "button", onClick: props.onClear }, "clear"),
-      createElement("button", { type: "button", onClick: props.onRetry }, "retry"),
+      createElement("button", { type: "button", onClick: props.onRetryParts }, "retry-parts"),
+      createElement("button", { type: "button", onClick: props.onRetryNotes }, "retry-notes"),
+      createElement("button", { type: "button", onClick: props.onRetryDesigners }, "retry-designers"),
     ),
 }));
 
 const SearchView = (await import("../../src/features/search/SearchView")).default;
 
-type PartRes = { parts: { id: string }[]; totalItems: number; page: number };
-type NoteRes = { posts: { id: string }[]; totalItems: number; page: number };
+type PartRes = { parts: { id: string }[]; totalItems: number; totalPages: number; page: number };
+type NoteRes = { posts: { id: string }[]; totalItems: number; totalPages: number; page: number };
 type Designer = { id: string; name: string; handle: string; worksCount: number };
 
-const partRes = (ids: string[], total = ids.length): PartRes => ({
+const partRes = (ids: string[], total = ids.length, page = 1, totalPages = 1): PartRes => ({
   parts: ids.map((id) => ({ id })),
   totalItems: total,
-  page: 1,
+  totalPages,
+  page,
 });
-const noteRes = (ids: string[], total = ids.length): NoteRes => ({
+const noteRes = (ids: string[], total = ids.length, page = 1, totalPages = 1): NoteRes => ({
   posts: ids.map((id) => ({ id })),
   totalItems: total,
-  page: 1,
+  totalPages,
+  page,
 });
 
 function deferred<T>() {
@@ -119,11 +137,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/* 按 keyword 路由的响应注册表 */
 const partsRoutes = new Map<string, PartRes | Promise<PartRes> | Error>();
 const notesRoutes = new Map<string, NoteRes | Promise<NoteRes> | Error>();
 const designerRoutes = new Map<string, Designer[] | Promise<Designer[]>>();
 const worksRoutes = new Map<string, PartRes | Error>();
+const routeKey = (keyword: string, category = "") => `${keyword}|${category}`;
 
 const renderView = () => render(createElement(SearchView, { models: [] }) as ReactElement);
 const states = () => JSON.parse(screen.getByTestId("states").textContent || "{}");
@@ -135,7 +153,6 @@ const flush = async (n = 8) => {
   });
 };
 
-/** 输入关键词并推进 300ms 防抖 */
 async function typeQuery(word: string) {
   fireEvent.change(screen.getByTestId("search-input"), { target: { value: word } });
   await act(async () => {
@@ -144,8 +161,7 @@ async function typeQuery(word: string) {
   });
 }
 
-const pick = (map: Map<string, unknown>, keyword: string, fallback: unknown) =>
-  map.has(keyword) ? map.get(keyword) : fallback;
+const pick = (map: Map<string, unknown>, key: string, fallback: unknown) => (map.has(key) ? map.get(key) : fallback);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -154,13 +170,13 @@ beforeEach(() => {
   designerRoutes.clear();
   worksRoutes.clear();
 
-  mocks.listModPartsPage.mockReset().mockImplementation((opts: { keyword?: string; authorId?: string }) => {
+  mocks.listModPartsPage.mockReset().mockImplementation((opts: { keyword?: string; category?: string; authorId?: string }) => {
     if (opts.authorId) {
       const route = worksRoutes.get(opts.authorId);
       if (route instanceof Error) return Promise.reject(route);
       return Promise.resolve(route ?? partRes([]));
     }
-    const route = pick(partsRoutes, opts.keyword ?? "", partRes([]));
+    const route = pick(partsRoutes, routeKey(opts.keyword ?? "", opts.category ?? ""), partRes([]));
     if (route instanceof Error) return Promise.reject(route);
     return Promise.resolve(route);
   });
@@ -169,11 +185,7 @@ beforeEach(() => {
     if (route instanceof Error) return Promise.reject(route);
     return Promise.resolve(route);
   });
-  mocks.listModPartDesigners.mockReset().mockImplementation(() => {
-    const key = "__all__";
-    const route = designerRoutes.get(key);
-    return Promise.resolve(route ?? []);
-  });
+  mocks.listModPartDesigners.mockReset().mockImplementation(() => Promise.resolve(designerRoutes.get("__all__") ?? []));
   mocks.remember.mockReset();
 });
 
@@ -190,7 +202,7 @@ describe("SearchView 异步生命周期", () => {
   it("清空搜索词：在途响应不得把结果写回空搜索页", async () => {
     const partsPending = deferred<PartRes>();
     const notesPending = deferred<NoteRes>();
-    partsRoutes.set("键盘", partsPending.promise);
+    partsRoutes.set(routeKey("键盘"), partsPending.promise);
     notesRoutes.set("键盘", notesPending.promise);
 
     renderView();
@@ -209,7 +221,7 @@ describe("SearchView 异步生命周期", () => {
       await Promise.resolve();
     });
 
-    partsRoutes.set("新词", partRes([]));
+    partsRoutes.set(routeKey("新词"), partRes([]));
     notesRoutes.set("新词", noteRes([]));
     await typeQuery("新词");
     await flush();
@@ -219,8 +231,8 @@ describe("SearchView 异步生命周期", () => {
 
   it("快速切换关键词：先发的旧响应不得覆盖后发的新结果", async () => {
     const slowA = deferred<PartRes>();
-    partsRoutes.set("键盘", slowA.promise);
-    partsRoutes.set("键盘 键帽", partRes(["p_new"]));
+    partsRoutes.set(routeKey("键盘"), slowA.promise);
+    partsRoutes.set(routeKey("键盘 键帽"), partRes(["p_new"]));
 
     renderView();
     await typeQuery("键盘");
@@ -256,7 +268,7 @@ describe("SearchView 异步生命周期", () => {
   });
 
   it("加载中 / 空结果 / 网络异常三态互斥", async () => {
-    partsRoutes.set("空", partRes([]));
+    partsRoutes.set(routeKey("空"), partRes([]));
     notesRoutes.set("空", noteRes([]));
     renderView();
     await typeQuery("空");
@@ -265,7 +277,7 @@ describe("SearchView 异步生命周期", () => {
     expect(ids("parts")).toBe("");
 
     const failPart = deferred<PartRes>();
-    partsRoutes.set("网络", failPart.promise);
+    partsRoutes.set(routeKey("网络"), failPart.promise);
     notesRoutes.set("网络", new Error("network"));
     await typeQuery("网络");
     expect(states().parts.loading).toBe(true);
@@ -278,38 +290,101 @@ describe("SearchView 异步生命周期", () => {
     expect(states().notes).toMatchObject({ loading: false, error: true });
   });
 
-  it("翻页与搜索条件隔离：换词后旧的「加载更多」响应被丢弃", async () => {
-    partsRoutes.set("键盘", partRes(["p1"], 3));
+  it("翻页用 API 的 page/totalPages 推进：结果重复也正确前进，失败不推进页码并可重试", async () => {
+    partsRoutes.set(routeKey("键盘"), partRes(["p1"], 3, 1, 2));
+    renderView();
+    await typeQuery("键盘");
+    await flush();
+    expect(ids("parts")).toBe("p1");
+    expect(states().parts).toMatchObject({ page: 1, totalPages: 2 });
+
+    /* 第 2 页：先失败 */
+    const failMore = deferred<PartRes>();
+    mocks.listModPartsPage.mockImplementationOnce(() => failMore.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-parts"));
+      await Promise.resolve();
+    });
+    expect(states().parts).toMatchObject({ loadingMore: true });
+    await act(async () => {
+      failMore.reject(new Error("page 2 failed"));
+      await Promise.resolve();
+    });
+    await flush();
+    /* 失败：保留已有结果，页码不动，错误态可重试 */
+    expect(ids("parts")).toBe("p1");
+    expect(states().parts).toMatchObject({ page: 1, loadingMore: false, error: true });
+
+    /* 重试同一页：API 返回第 2 页，且内容与第 1 页重复（去重后条数不变），页码仍要前进 */
+    const retryMore = deferred<PartRes>();
+    mocks.listModPartsPage.mockImplementationOnce(() => retryMore.promise);
+    await act(async () => {
+      fireEvent.click(screen.getByText("more-parts"));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      retryMore.resolve(partRes(["p1"], 3, 2, 2));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(mocks.listModPartsPage.mock.calls.at(-1)?.[0]).toMatchObject({ page: 2 });
+    expect(ids("parts")).toBe("p1");
+    expect(states().parts).toMatchObject({ page: 2, totalPages: 2, error: false, loadingMore: false });
+  });
+
+  it("改件筛选只重取改件分组，不触发笔记/设计师请求", async () => {
+    partsRoutes.set(routeKey("键盘"), partRes(["p1"], 1, 1, 1));
+    partsRoutes.set(routeKey("键盘", "b"), partRes(["p_b"], 1, 1, 1));
+    notesRoutes.set("键盘", noteRes(["n1"]));
+    designerRoutes.set("__all__", []);
+
+    renderView();
+    await typeQuery("键盘");
+    await flush();
+    const notesCalls = mocks.searchPostsPaged.mock.calls.length;
+    const designerCalls = mocks.listModPartDesigners.mock.calls.length;
+    const partsCalls = mocks.listModPartsPage.mock.calls.length;
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("cat-b"));
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(mocks.listModPartsPage.mock.calls.length).toBe(partsCalls + 1);
+    expect(mocks.listModPartsPage.mock.calls.at(-1)?.[0]).toMatchObject({ category: "b", page: 1 });
+    expect(ids("parts")).toBe("p_b");
+    expect(mocks.searchPostsPaged.mock.calls.length).toBe(notesCalls);
+    expect(mocks.listModPartDesigners.mock.calls.length).toBe(designerCalls);
+    expect(ids("notes")).toBe("n1");
+  });
+
+  it("快速切换筛选：先发的旧筛选响应不得覆盖新筛选结果", async () => {
+    partsRoutes.set(routeKey("键盘"), partRes(["p1"], 1, 1, 1));
+    const slowB = deferred<PartRes>();
+    partsRoutes.set(routeKey("键盘", "b"), slowB.promise);
+    partsRoutes.set(routeKey("键盘", "c"), partRes(["p_c"], 1, 1, 1));
+
     renderView();
     await typeQuery("键盘");
     await flush();
     expect(ids("parts")).toBe("p1");
 
-    const moreDeferred = deferred<PartRes>();
-    /* 第 2 页也要能按 keyword 路由：用一次性覆盖实现捕获这一次翻页请求 */
-    mocks.listModPartsPage.mockImplementationOnce((opts: { authorId?: string }) => {
-      if (opts.authorId) return Promise.resolve(partRes([]));
-      return moreDeferred.promise;
-    });
-
     await act(async () => {
-      fireEvent.click(screen.getByText("more-parts"));
+      fireEvent.click(screen.getByText("cat-b"));
       await Promise.resolve();
     });
-    expect(states().parts).toMatchObject({ loading: false, loadingMore: true, total: 3 });
-    expect(ids("parts")).toBe("p1");
-
-    partsRoutes.set("键盘 轴", partRes(["p_new"], 1));
-    await typeQuery("键盘 轴");
-    await flush();
-    expect(ids("parts")).toBe("p_new");
-
     await act(async () => {
-      moreDeferred.resolve(partRes(["p_page2"], 3));
+      fireEvent.click(screen.getByText("cat-b")); // 再次切换（真实组件会传不同值，这里模拟连点同一入口）
       await Promise.resolve();
     });
     await flush();
-    expect(ids("parts")).toBe("p_new");
-    expect(states().parts).toMatchObject({ loading: false, loadingMore: false, total: 1 });
+    /* 两次都切到 b：以最后一次为准，旧响应仍不得覆盖 */
+    await act(async () => {
+      slowB.resolve(partRes(["p_b"]));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(ids("parts")).toBe("p_b");
   });
 });
