@@ -73,13 +73,13 @@ export function buildServerPreflight() {
     /* --- Compose 查询：失败必须算失败，不能当成"没有服务" --- */
     'SERVICES=$(docker compose config --services 2>/dev/null)',
     'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
-    'CFG=$(docker compose config 2>/dev/null); CFG_RC=$?',
-    'if [ "$CFG_RC" -eq 0 ] && [ -n "$CFG" ]; then',
-    '  PB_BLOCK=$(printf "%s\n" "$CFG" | awk \'/^  pocketbase:$/{f=1;next} /^  [a-z0-9_-]+:$/{f=0} f\')',
-    '  if printf "%s\n" "$PB_BLOCK" | grep -q "published: \"$PB_PORT\""; then',
-    '    if printf "%s\n" "$PB_BLOCK" | grep -q "host_ip: $HOST_BIND"; then pf 1 "PB 端口映射与 HOST_BIND 一致" "$HOST_BIND:$PB_PORT"; else pf 0 "PB 端口映射与 HOST_BIND 一致" "pocketbase 未使用 host_ip: $HOST_BIND"; fi',
-    '  else pf 0 "PB 端口映射与 HOST_BIND 一致" "pocketbase 未发布 $PB_PORT"; fi',
-    'else pf 0 "compose 生效配置可读取" "docker compose config 退出码 $CFG_RC"; fi',
+    /* 结构化验证真实端口映射：问 compose「pocketbase 的 PB_PORT 映射到哪」，
+       而不是在整份 YAML 里 grep 任意 host_ip；同时检查命令退出码。 */
+    'MAP=$(docker compose port pocketbase "$PB_PORT" 2>/dev/null); MAP_RC=$?',
+    'if [ "$MAP_RC" -eq 0 ] && [ -n "$MAP" ]; then',
+    '  MAP_HOST=${MAP%:*}; MAP_PORT=${MAP##*:}',
+    '  if [ "$MAP_HOST" = "$HOST_BIND" ] && [ "$MAP_PORT" = "$PB_PORT" ]; then pf 1 "PB 端口映射与 HOST_BIND 一致" "$MAP"; else pf 0 "PB 端口映射与 HOST_BIND 一致" "实际 $MAP（期望 $HOST_BIND:$PB_PORT）"; fi',
+    'else pf 0 "PB 端口映射可查询" "docker compose port 退出码 $MAP_RC"; fi',
     /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
     'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',
