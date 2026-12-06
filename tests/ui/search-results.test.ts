@@ -78,6 +78,10 @@ const notes = (over: Record<string, unknown> = {}) => ({
 });
 const designers = (over: Record<string, unknown> = {}) => ({
   items: [],
+  total: 0,
+  page: 0,
+  totalPages: 0,
+  loadingMore: false,
   loading: false,
   error: false,
   query: "键盘",
@@ -100,6 +104,7 @@ type Overrides = {
   onRetryParts?: () => void;
   onRetryNotes?: () => void;
   onRetryDesigners?: () => void;
+  onLoadMoreDesigners?: () => void;
 };
 
 function view(over: Overrides = {}): ReactElement {
@@ -119,6 +124,7 @@ function view(over: Overrides = {}): ReactElement {
     onRetryParts: over.onRetryParts ?? vi.fn(),
     onRetryNotes: over.onRetryNotes ?? vi.fn(),
     onRetryDesigners: over.onRetryDesigners ?? vi.fn(),
+    onLoadMoreDesigners: over.onLoadMoreDesigners ?? vi.fn(),
     onClear: vi.fn(),
   });
 }
@@ -208,5 +214,74 @@ describe("SearchResults 分组独立", () => {
     expect(screen.getByTestId("category-filter")).not.toBeNull();
     expect(screen.getByTestId("note").textContent).toBe("n1");
     expect(screen.getByTestId("model").textContent).toBe("m1");
+  });
+});
+
+describe("SearchResults 设计师分页（真实渲染与点击）", () => {
+  const many = (n: number, start = 1) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `d${start + i}`,
+      handle: `h${start + i}`,
+      name: `设计师${start + i}`,
+      worksCount: 3,
+    }));
+  /* DesignerRow 是组件内部的真实渲染：按名称计数即可 */
+  const rendered = () => screen.queryAllByText(/^设计师\d+$/).length;
+
+  it("超过 20 位匹配：渲染 20 条 + 加载更多（已加载/总数）", () => {
+    render(view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2 } }));
+    expect(rendered()).toBe(20);
+    expect(screen.getByText("加载更多（20/25）")).not.toBeNull();
+  });
+
+  it("点击加载更多会调用翻页回调；翻页中显示「正在加载更多…」且按钮消失", () => {
+    const onLoadMore = vi.fn();
+    const { rerender } = render(
+      view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2 }, onLoadMoreDesigners: onLoadMore }),
+    );
+    fireEvent.click(screen.getByText("加载更多（20/25）"));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    rerender(
+      view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2, loadingMore: true } }),
+    );
+    expect(screen.getByText("正在加载更多…")).not.toBeNull();
+    expect(screen.queryByText(/^加载更多（/)).toBeNull();
+  });
+
+  it("追加第二页后按钮消失，总数用 total", () => {
+    render(view({ tab: "designers", designers: { items: many(25), total: 25, page: 2, totalPages: 2 } }));
+    expect(rendered()).toBe(25);
+    expect(screen.queryByText(/^加载更多（/)).toBeNull();
+  });
+
+  it("翻页失败：保留已加载列表、只留一个重试入口（读同一页）", () => {
+    const onLoadMore = vi.fn();
+    render(
+      view({
+        tab: "designers",
+        designers: { items: many(20), total: 25, page: 1, totalPages: 2, error: true },
+        onLoadMoreDesigners: onLoadMore,
+      }),
+    );
+    expect(rendered()).toBe(20);
+    expect(screen.queryByText(/^加载更多（/)).toBeNull();
+    expect(screen.getAllByText("重试").length).toBe(1);
+    fireEvent.click(screen.getByText("重试"));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("综合标签显示设计师总数", () => {
+    render(
+      view({
+        designers: {
+          items: [{ id: "d1", handle: "h1", name: "甲", worksCount: 2 }],
+          total: 7,
+          page: 1,
+          totalPages: 1,
+        },
+      }),
+    );
+    expect(screen.getByText("共 7 位设计师")).not.toBeNull();
   });
 });

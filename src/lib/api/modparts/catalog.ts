@@ -314,13 +314,18 @@ export function aggregateDesignerCounts(rows: { authorId?: unknown }[]): Map<str
  * opts.strict = 远程异常时抛出（搜索页要区分失败与空结果）；默认吞错返回 []，
  * 保持设计师索引等既有消费方的离线演示契约。
  */
+/**
+ * 设计师候选列表（默认最多 60 位，上限 100）。
+ * V3.1.6：远程模式改用服务端聚合（GROUP BY + 排序），不再"扫最多 1000 条 → 客户端聚合"；
+ * opts.strict = 远程失败时抛出；默认吞错返回 []（保持既有消费方契约）。
+ */
 export async function listModPartDesigners(
   limit = 60,
   opts: { strict?: boolean } = {}
 ): Promise<ModPartDesigner[]> {
   const remote = await remoteBoot();
   if (!remote) {
-    if (opts.strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
+    if (opts.strict && !isIntentionalMock()) throw new Error("设计师索引暂不可达");
     const counts = aggregateDesignerCounts(mockModParts);
     return [...counts.entries()]
       .map(([id, worksCount]) => {
@@ -340,41 +345,21 @@ export async function listModPartDesigners(
       .slice(0, limit);
   }
   try {
-    const rows: Row[] = [];
-    let page = 1;
-    let totalPages = 1;
-    while (rows.length < 1000 && page <= totalPages) {
-      const res = await pb().collection("mod_parts").getList<Row>(page, 200, {
-        filter: 'status="published"',
-        fields: "id,authorId",
-        requestKey: rk(),
-      });
-      rows.push(...(res.items ?? []));
-      totalPages = res.totalPages ?? 1;
-      page++;
-    }
-    const counts = aggregateDesignerCounts(rows);
-    const ids = [...counts.keys()];
-    if (!ids.length) return [];
-    const users = await listRows(
-      "users",
-      ids.map((id) => `id=${q(id)}`).join(" || "),
-      "",
-      "id,name,handle,official,avatar,bio,collectionId,collectionName"
-    );
-    return users
-      .map((user) => ({
-        id: String(user.id),
-        handle: String(user.handle ?? ""),
-        name: String(user.name ?? "") || String(user.handle ?? "") || "设计师",
-        bio: String(user.bio ?? ""),
-        avatar: deriveAvatarCover(user),
-        official: Boolean(user.official),
-        worksCount: counts.get(String(user.id)) ?? 0,
-      }))
-      .filter((d) => d.worksCount > 0)
-      .sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name))
-      .slice(0, limit);
+    const res = await queryDesignersServer({
+      page: 1,
+      perPage: Math.min(100, Math.max(1, limit)),
+      keyword: "",
+      sort: "works",
+    });
+    return (res.designers ?? []).map(toDesignerEntry).map((entry) => ({
+      id: entry.id,
+      handle: entry.handle,
+      name: entry.name,
+      bio: entry.bio,
+      avatar: entry.avatar,
+      official: entry.official,
+      worksCount: entry.worksCount,
+    }));
   } catch (err) {
     if (opts.strict) throw err;
     return [];
@@ -463,14 +448,84 @@ function groupWorksByAuthor(rows: Row[]): Map<string, { count: number; lastAt: s
  * 无公开作品的账号不进列表；每条最多带 3 件代表作。
  * 演示规模上限 1000 行 published；关键词先查 users 再收敛作者集。
  */
+/** 服务端聚合返回的一行（designers.pb.js） */
+interface DesignerQueryRow {
+  id: string;
+  worksCount: number;
+  lastWorkAt: string;
+  name: string;
+  official: boolean;
+  user: Row | null;
+  works: Row[];
+}
+
+interface DesignerQueryResult {
+  designers: DesignerQueryRow[];
+  totalItems: number;
+  totalPages: number;
+  page: number;
+  perPage: number;
+}
+
+/** 调服务端聚合路由（设计师索引与全局搜索共用；一次请求拿到计数/排序/分页 + 代表作） */
+async function queryDesignersServer(opts: {
+  page: number;
+  perPage: number;
+  keyword: string;
+  sort: DesignerSort;
+}): Promise<DesignerQueryResult> {
+  const res = await pb().send<DesignerQueryResult>("/api/lemo/designers/query", {
+    method: "POST",
+    body: { page: opts.page, perPage: opts.perPage, keyword: opts.keyword, sort: opts.sort },
+    requestKey: rk(),
+  });
+  return res;
+}
+
+/** 服务端行 → DesignerEntry（作者资料直接来自 users 行，作品走 mapPartRow 统一映射） */
+function toDesignerEntry(row: DesignerQueryRow): DesignerEntry {
+  const user = row.user ?? undefined;
+  const authorById = new Map<string, Row>(user ? [[String(user.id), user]] : []);
+  const works = (row.works ?? [])
+    .map((raw) => mapPartRow(raw, new Map(), authorById))
+    .filter((part): part is ModPart => Boolean(part?.id));
+  const handle = String(user?.handle ?? "");
+  return {
+    id: String(row.id),
+    handle,
+    name: String(user?.name ?? "") || handle || "设计师",
+    bio: String(user?.bio ?? ""),
+    avatar: user ? deriveAvatarCover(user) : undefined,
+    official: Boolean(row.official),
+    worksCount: Number(row.worksCount || 0),
+    lastWorkAt: String(row.lastWorkAt || ""),
+    works: pickRepresentative(works),
+  };
+}
+
+/**
+ * 指南 04 设计师索引：只统计**已发布**作品（草稿/下架不算，与详情页同权限），
+ * 无公开作品的账号不进列表；每条最多带 3 件代表作。
+ *
+ * V3.1.6：远程模式走服务端聚合路由（GROUP BY + 关键词 join + 排序分页），
+ * 不再"扫最多 1000 条 → 客户端分组 → 全量排序"；离线/本地演示仍走 mock 分支。
+ * opts.strict = 远程失败时抛出（索引页/搜索页要区分失败与空结果）。
+ */
 export async function listDesignersPage(
-  { page = 1, perPage = 20, keyword = "", sort = "recommend" }: { page?: number; perPage?: number; keyword?: string; sort?: DesignerSort } = {}
+  {
+    page = 1,
+    perPage = 20,
+    keyword = "",
+    sort = "recommend",
+    strict = false,
+  }: { page?: number; perPage?: number; keyword?: string; sort?: DesignerSort; strict?: boolean } = {}
 ): Promise<DesignerPage> {
   const empty: DesignerPage = { designers: [], totalItems: 0, totalPages: 0, page, perPage };
   const kw = keyword.trim();
   const remote = await remoteBoot();
 
   if (!remote) {
+    if (strict && !isIntentionalMock()) throw new Error("设计师索引暂不可达");
     const byAuthor = new Map<string, { count: number; lastAt: string; works: ModPart[] }>();
     for (const part of mockModParts) {
       const entry = byAuthor.get(part.authorId) ?? { count: 0, lastAt: "", works: [] };
@@ -505,69 +560,17 @@ export async function listDesignersPage(
   }
 
   try {
-    /* 关键词：先解析命中的账号集，再只统计这些作者的作品（避免拉全量 users） */
-    let keywordIds: string[] | null = null;
-    if (kw) {
-      const hitUsers = await listRows("users", `name~${q(kw)} || handle~${q(kw)}`, "", "id");
-      keywordIds = hitUsers.map((u) => String(u.id));
-      if (!keywordIds.length) return empty;
-    }
-
-    const rows: Row[] = [];
-    let cursor = 1;
-    let totalPages = 1;
-    while (rows.length < 1000 && cursor <= totalPages) {
-      const res = await pb().collection("mod_parts").getList<Row>(cursor, 200, {
-        filter: 'status="published"',
-        sort: "-created",
-        fields: CARD_FIELDS,
-        requestKey: rk(),
-      });
-      rows.push(...(res.items ?? []));
-      totalPages = res.totalPages ?? 1;
-      cursor++;
-    }
-
-    const byAuthor = groupWorksByAuthor(rows);
-    const ids = [...byAuthor.keys()].filter((id) => !keywordIds || keywordIds.includes(id));
-    if (!ids.length) return empty;
-
-    const users = await listRows(
-      "users",
-      ids.map((id) => `id=${q(id)}`).join(" || "),
-      "",
-      "id,name,handle,official,avatar,bio,collectionId,collectionName"
-    );
-    const authorById = new Map(users.map((user) => [String(user.id), user]));
-    const all: DesignerEntry[] = [];
-    for (const userId of ids) {
-      const entry = byAuthor.get(userId)!;
-      const user = authorById.get(userId);
-      const works = entry.rows
-        .map((row) => mapPartRow(row, new Map(), authorById))
-        .filter((part): part is ModPart => Boolean(part?.id));
-      all.push({
-        id: userId,
-        handle: String(user?.handle ?? ""),
-        name: String(user?.name ?? "") || String(user?.handle ?? "") || "设计师",
-        bio: String(user?.bio ?? ""),
-        avatar: user ? deriveAvatarCover(user) : undefined,
-        official: Boolean(user?.official),
-        worksCount: entry.count,
-        lastWorkAt: entry.lastAt,
-        works: pickRepresentative(works),
-      });
-    }
-    const filtered = all.filter((d) => d.worksCount > 0 && matchDesignerKeyword(d, kw));
-    const sorted = sortDesigners(filtered, sort);
+    const res = await queryDesignersServer({ page, perPage, keyword: kw, sort });
+    const designers = (res.designers ?? []).map(toDesignerEntry).filter((d) => d.worksCount > 0);
     return {
-      designers: sorted.slice((page - 1) * perPage, page * perPage),
-      totalItems: sorted.length,
-      totalPages: Math.max(1, Math.ceil(sorted.length / perPage)),
-      page,
-      perPage,
+      designers,
+      totalItems: Number(res.totalItems || 0),
+      totalPages: Math.max(1, Number(res.totalPages || 1)),
+      page: Number(res.page || page),
+      perPage: Number(res.perPage || perPage),
     };
-  } catch {
+  } catch (err) {
+    if (strict) throw err;
     return empty;
   }
 }

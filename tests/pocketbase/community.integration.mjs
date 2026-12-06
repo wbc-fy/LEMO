@@ -1537,3 +1537,444 @@ test("Worker 产物同步故障：结算事务整体回滚（故障注入）", {
   await superuser.remove("mod_parts", part.id);
   await superuser.remove("upload_jobs", job.id);
 });
+
+/* ============================================================
+ * P2 第五批：设计师索引服务端聚合（2026-12-06）
+ * >1000 作品 / >60 设计师 / 跨页排序 / 关键词 / 可见性边界 / 代表作
+ * ============================================================ */
+test("设计师索引：服务端聚合分页与可见性（真实 PB）", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+
+  const pw = randomBytes(12).toString("hex");
+  /* 65 位设计师：前 64 位各 16 件公开作品（共 1024 > 1000），第 65 位只有 1 件但名字唯一 */
+  const designers = [];
+  for (let i = 0; i < 64; i += 1) {
+    designers.push(await superuser.create("users", {
+      handle: `agg_d${String(i).padStart(2, "0")}`,
+      name: `聚合设计师${String(i).padStart(2, "0")}`,
+      password: pw,
+      passwordConfirm: pw,
+      verified: true,
+    }));
+  }
+  const uniqueDesigner = await superuser.create("users", {
+    handle: "agg_unique",
+    name: "关键词甲",
+    password: pw,
+    passwordConfirm: pw,
+    verified: true,
+  });
+
+  const createdParts = [];
+  for (let i = 0; i < 64; i += 1) {
+    for (let k = 0; k < 16; k += 1) {
+      createdParts.push(await superuser.create("mod_parts", {
+        authorId: designers[i].id,
+        title: `聚合作品 ${i}-${k}`,
+        glbKey: `mod-parts/${designers[i].id}/agg-${i}-${k}.glb`,
+        status: "published",
+        license: "online",
+      }));
+    }
+  }
+  createdParts.push(await superuser.create("mod_parts", {
+    authorId: uniqueDesigner.id,
+    title: "唯一作品",
+    glbKey: `mod-parts/${uniqueDesigner.id}/agg-unique.glb`,
+    status: "published",
+    license: "online",
+  }));
+
+  await t.test("总数与分页：>1000 作品、>60 设计师不再截断", async () => {
+    const first = await call({ page: 1, perPage: 20, sort: "works" });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(first.body.totalItems, 65, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 4);
+    assert.equal(first.body.designers.length, 20);
+
+    const pages = [];
+    for (let p = 1; p <= 4; p += 1) {
+      const res = await call({ page: p, perPage: 20, sort: "works" });
+      pages.push(...res.body.designers.map((d) => d.id));
+    }
+    assert.equal(new Set(pages).size, 65, "四页合计必须覆盖全部 65 位设计师");
+    assert.equal(pages.length, 65);
+    /* 排序：作品数降序，第一位应是 16 件的那批之一 */
+    assert.equal(first.body.designers[0].worksCount, 16);
+  });
+
+  await t.test("关键词在全量设计师中匹配（不受前 60 位限制）", async () => {
+    const byName = await call({ keyword: "关键词甲", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(byName.status, 200);
+    assert.equal(byName.body.totalItems, 1, JSON.stringify(byName.body));
+    assert.equal(byName.body.designers[0].id, uniqueDesigner.id);
+
+    const byHandle = await call({ keyword: "agg_unique", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(byHandle.body.totalItems, 1);
+
+    const none = await call({ keyword: "不存在的设计师", page: 1, perPage: 20, sort: "works" });
+    assert.equal(none.body.totalItems, 0);
+  });
+
+  await t.test("代表作：每位最多 3 件，只取公开作品", async () => {
+    const res = await call({ page: 1, perPage: 5, sort: "works" });
+    for (const designer of res.body.designers) {
+      assert.ok(designer.works.length <= 3, JSON.stringify(designer));
+      assert.ok(designer.works.every((w) => w.status === "published"));
+    }
+  });
+
+  await t.test("可见性：草稿/下架/删除后计数与总数同步", async () => {
+    const target = designers[0];
+    const before = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.totalItems, 1);
+    assert.equal(before.body.designers[0].worksCount, 16);
+
+    /* 新增草稿与下架作品：不计入 */
+    await superuser.create("mod_parts", { authorId: target.id, title: "草稿", glbKey: "", status: "hidden", license: "online" });
+    await superuser.create("mod_parts", { authorId: target.id, title: "下架", glbKey: "", status: "hidden", license: "online" });
+    const still = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(still.body.designers[0].worksCount, 16, "草稿/下架不得计入");
+
+    /* 删除一件公开作品：计数 -1 */
+    const victim = createdParts.find((p) => p.authorId === target.id);
+    await superuser.remove("mod_parts", victim.id);
+    const afterDelete = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(afterDelete.body.designers[0].worksCount, 15);
+
+    /* 换作者：旧作者 -1、新作者 +1 */
+    const mover = createdParts.find((p) => p.authorId === target.id && p.id !== victim.id);
+    await superuser.update("mod_parts", mover.id, { authorId: uniqueDesigner.id });
+    const afterMove = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(afterMove.body.designers[0].worksCount, 14);
+    const newOwner = await call({ keyword: "关键词甲", page: 1, perPage: 20, sort: "works" });
+    assert.equal(newOwner.body.designers[0].worksCount, 2);
+
+    /* 最后一件也删掉：设计师从索引消失 */
+    const rest = createdParts.filter((p) => p.authorId === target.id && p.id !== victim.id && p.id !== mover.id);
+    for (const p of rest) await superuser.remove("mod_parts", p.id);
+    const gone = await call({ keyword: target.handle, page: 1, perPage: 20, sort: "works" });
+    assert.equal(gone.body.totalItems, 0, "没有公开作品的设计师不得出现在索引里");
+  });
+
+  await t.test("排序语义：works / latest / recommend 各取所需", async () => {
+    const works = await call({ page: 1, perPage: 5, sort: "works" });
+    const counts = works.body.designers.map((d) => d.worksCount);
+    assert.deepEqual([...counts].sort((a, b) => b - a), counts, "works 必须按作品数降序");
+
+    const latest = await call({ page: 1, perPage: 5, sort: "latest" });
+    const times = latest.body.designers.map((d) => d.lastWorkAt);
+    assert.deepEqual([...times].sort().reverse(), times, "latest 必须按最近作品时间降序");
+
+    const recommend = await call({ page: 1, perPage: 5, sort: "recommend" });
+    assert.equal(recommend.status, 200);
+    assert.ok(recommend.body.designers.length > 0);
+  });
+});
+
+/* ============================================================
+ * P2 第五批复审：代表作独立取样、排序决胜、可见性边界与作者资料异常
+ * ============================================================ */
+test("设计师索引复审：代表作独立、排序决胜与可见性边界（真实 PB）", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const pw = randomBytes(12).toString("hex");
+  const makeUser = (handle, name, extra = {}) =>
+    superuser.create("users", { handle, name, password: pw, passwordConfirm: pw, verified: true, ...extra });
+  const makePart = (authorId, tag, status = "published") =>
+    superuser.create("mod_parts", {
+      authorId,
+      title: `复审作品 ${tag}`,
+      glbKey: `mod-parts/${authorId}/recheck-${tag}.glb`,
+      status,
+      license: "online",
+    });
+
+  /* 分布极不均：5 / 2 / 1 件；另有作者只有草稿 */
+  const authorHeavy = await makeUser("rc_heavy", "重作品作者");
+  const authorMid = await makeUser("rc_mid", "中量作者");
+  const authorLight = await makeUser("rc_light", "轻量作者");
+  const authorDraftOnly = await makeUser("rc_draft", "只有草稿");
+
+  const heavyWorks = [];
+  for (let i = 0; i < 5; i += 1) heavyWorks.push(await makePart(authorHeavy.id, `heavy-${i}`));
+  await makePart(authorMid.id, "mid-0");
+  await makePart(authorMid.id, "mid-1");
+  await makePart(authorLight.id, "light-0");
+  await makePart(authorDraftOnly.id, "draft-0", "hidden");
+
+  await t.test("代表作按作者独立取前 3（分布极不均也不塌陷）", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.designers[0].worksCount, 5);
+    assert.equal(res.body.designers[0].works.length, 3, "5 件作品应取 3 件代表作");
+
+    const mid = await call({ keyword: "中量作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(mid.body.designers[0].works.length, 2);
+
+    const light = await call({ keyword: "轻量作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(light.body.designers[0].works.length, 1);
+
+    const draftOnly = await call({ keyword: "只有草稿", page: 1, perPage: 20, sort: "works" });
+    assert.equal(draftOnly.body.totalItems, 0, "只有草稿的作者不得进索引");
+  });
+
+  await t.test("代表作稳定排序：与 created 降序、id 升序一致", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    const works = res.body.designers[0].works;
+    const sorted = [...works].sort((a, b) =>
+      String(b.created).localeCompare(String(a.created)) || String(a.id).localeCompare(String(b.id))
+    );
+    assert.deepEqual(works.map((w) => w.id), sorted.map((w) => w.id));
+  });
+
+  /* 同名同作品数：5 位各 2 件，跨页不得重复或漏 */
+  const twins = [];
+  for (let i = 0; i < 5; i += 1) {
+    const user = await makeUser(`rc_twin_${i}`, "重名设计师");
+    await makePart(user.id, `twin-${i}-a`);
+    await makePart(user.id, `twin-${i}-b`);
+    twins.push(user);
+  }
+
+  await t.test("同名同作品数作者跨页不重不漏（id 决胜）", async () => {
+    const first = await call({ keyword: "重名设计师", page: 1, perPage: 2, sort: "works" });
+    assert.equal(first.body.totalItems, 5, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 3);
+    const seen = [];
+    for (let p = 1; p <= 3; p += 1) {
+      const res = await call({ keyword: "重名设计师", page: p, perPage: 2, sort: "works" });
+      seen.push(...res.body.designers.map((d) => d.id));
+    }
+    assert.equal(seen.length, 5);
+    assert.equal(new Set(seen).size, 5, "跨页不得重复");
+    for (const user of twins) assert.ok(seen.includes(user.id), "不得漏人");
+  });
+
+  /* 25 位设计师共享同一关键词 */
+  const sameWord = [];
+  for (let i = 0; i < 25; i += 1) {
+    const user = await makeUser(`rc_same_${String(i).padStart(2, "0")}`, `同词设计师${String(i).padStart(2, "0")}`);
+    await makePart(user.id, `same-${i}`);
+    sameWord.push(user);
+  }
+
+  await t.test("超过 20 位设计师匹配同一关键词可浏览全部", async () => {
+    const first = await call({ keyword: "同词设计师", page: 1, perPage: 20, sort: "recommend" });
+    assert.equal(first.body.totalItems, 25, JSON.stringify(first.body));
+    assert.equal(first.body.totalPages, 2);
+    assert.equal(first.body.designers.length, 20);
+    const second = await call({ keyword: "同词设计师", page: 2, perPage: 20, sort: "recommend" });
+    const ids = [...first.body.designers, ...second.body.designers].map((d) => d.id);
+    assert.equal(new Set(ids).size, 25, "两页必须覆盖全部 25 位");
+    for (const user of sameWord) assert.ok(ids.includes(user.id));
+  });
+
+  await t.test("官方认证优先排序", async () => {
+    await superuser.update("users", authorLight.id, { official: true });
+    const res = await call({ keyword: "", page: 1, perPage: 5, sort: "recommend" });
+    assert.equal(res.body.designers[0].id, authorLight.id, "官方认证必须排第一: " + JSON.stringify(res.body.designers.map((d) => d.id)));
+    assert.equal(res.body.designers[0].official, true);
+    await superuser.update("users", authorLight.id, { official: false });
+  });
+
+  await t.test("下架后计数下降，重新发布后恢复", async () => {
+    const before = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.designers[0].worksCount, 5);
+
+    await superuser.update("mod_parts", heavyWorks[0].id, { status: "hidden" });
+    const hidden = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(hidden.body.designers[0].worksCount, 4, "下架后计数 -1");
+    assert.equal(hidden.body.designers[0].works.length, 3);
+
+    await superuser.update("mod_parts", heavyWorks[0].id, { status: "published" });
+    const back = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(back.body.designers[0].worksCount, 5, "重新发布后计数恢复");
+  });
+
+  await t.test("作者资料异常：已删除作者的作品不进索引", async () => {
+    const doomed = await makeUser("rc_doomed", "将被删除的作者");
+    await makePart(doomed.id, "doomed-0");
+    const before = await call({ keyword: "将被删除的作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(before.body.totalItems, 1);
+
+    await superuser.remove("users", doomed.id);
+    const after = await call({ keyword: "将被删除的作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(after.status, 200);
+    assert.equal(after.body.totalItems, 0, "作者被删除后不得再出现在索引里");
+    assert.equal(after.body.designers.length, 0);
+  });
+
+  await t.test("聚合接口只回白名单字段、不留异常细节", async () => {
+    const res = await call({ keyword: "重作品作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.status, 200);
+    const designer = res.body.designers[0];
+    assert.ok(!("detail" in res.body), "响应不得包含 detail");
+    assert.deepEqual(Object.keys(designer.user).sort(), [
+      "avatar", "avatarStyle", "bio", "collectionId", "collectionName", "handle", "id", "name", "official",
+    ]);
+    assert.ok(!("password" in designer.user) && !("email" in designer.user));
+    const work = designer.works[0];
+    assert.ok(!("processedKey" in work) || typeof work.processedKey === "string");
+    assert.ok(!("ownerId" in work) && !("internalNote" in work));
+  });
+});
+
+/* ============================================================
+ * P2 第五批二次复审：同页多作者代表作逐位校验 + 故障边界
+ * ============================================================ */
+test("设计师索引：同页多位作者的代表作逐位校验（真实 PB）", { timeout: 180_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t);
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const pw = randomBytes(12).toString("hex");
+  const makeUser = (handle, name) =>
+    superuser.create("users", { handle, name, password: pw, passwordConfirm: pw, verified: true });
+  const makePart = (authorId, tag, status = "published") =>
+    superuser.create("mod_parts", {
+      authorId,
+      title: `同页作者作品 ${tag}`,
+      glbKey: `mod-parts/${authorId}/samepage-${tag}.glb`,
+      status,
+      license: "online",
+    });
+
+  /* 同一页里分布不均：6 件 / 3 件 / 1 件 / 0 件公开（只有草稿） */
+  const a = await makeUser("sp_a", "同页作者甲");
+  const b = await makeUser("sp_b", "同页作者乙");
+  const c = await makeUser("sp_c", "同页作者丙");
+  const d = await makeUser("sp_d", "同页作者丁");
+  const works = { [a.id]: [], [b.id]: [], [c.id]: [] };
+  for (let i = 0; i < 6; i += 1) works[a.id].push(await makePart(a.id, `a-${i}`));
+  for (let i = 0; i < 3; i += 1) works[b.id].push(await makePart(b.id, `b-${i}`));
+  works[c.id].push(await makePart(c.id, "c-0"));
+  await makePart(d.id, "d-hidden", "hidden");
+
+  await t.test("四位作者同页：逐位 min(3, worksCount)、仅公开、归属正确、排序稳定", async () => {
+    const res = await call({ keyword: "同页作者", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    /* 丁只有草稿 → 不进索引 */
+    assert.equal(res.body.totalItems, 3, JSON.stringify(res.body.designers.map((x) => x.name)));
+
+    const byId = {};
+    for (const designer of res.body.designers) byId[designer.id] = designer;
+
+    const expectReps = [
+      [a.id, 6, 3],
+      [b.id, 3, 3],
+      [c.id, 1, 1],
+    ];
+    for (const [id, worksCount, reps] of expectReps) {
+      const designer = byId[id];
+      assert.ok(designer, "缺少作者 " + id);
+      assert.equal(designer.worksCount, worksCount);
+      assert.equal(designer.works.length, reps, `作者 ${id} 应有 ${reps} 件代表作`);
+      for (const work of designer.works) {
+        assert.equal(work.status, "published", "代表作必须公开");
+        assert.equal(work.authorId, id, "代表作必须属于该作者");
+      }
+      /* 稳定排序：created 降序、id 升序 */
+      const sorted = [...designer.works].sort((x, y) =>
+        String(y.created).localeCompare(String(x.created)) || String(x.id).localeCompare(String(y.id))
+      );
+      assert.deepEqual(designer.works.map((w) => w.id), sorted.map((w) => w.id));
+    }
+    /* 作品数降序：甲(6) → 乙(3) → 丙(1) */
+    assert.deepEqual(res.body.designers.map((x) => x.id), [a.id, b.id, c.id]);
+  });
+
+  await t.test("代表作二次读取重新校验公开状态：下架后立即消失", async () => {
+    await superuser.update("mod_parts", works[a.id][0].id, { status: "hidden" });
+    const res = await call({ keyword: "同页作者甲", page: 1, perPage: 20, sort: "works" });
+    assert.equal(res.body.designers[0].worksCount, 5);
+    assert.equal(res.body.designers[0].works.length, 3);
+    assert.ok(
+      !res.body.designers[0].works.some((w) => w.id === works[a.id][0].id),
+      "已下架作品不得出现在代表作里"
+    );
+    await superuser.update("mod_parts", works[a.id][0].id, { status: "published" });
+  });
+});
+
+test("设计师索引：作者资料故障 500，代表作故障降级（真实 PB + 故障注入）", { timeout: 180_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t, { LEMO_FAULT_DESIGNERS: "author" });
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const pw = randomBytes(12).toString("hex");
+  const user = await superuser.create("users", {
+    handle: "fault_author", name: "故障作者", password: pw, passwordConfirm: pw, verified: true,
+  });
+  await superuser.create("mod_parts", {
+    authorId: user.id,
+    title: "故障作品",
+    glbKey: `mod-parts/${user.id}/fault-0.glb`,
+    status: "published",
+    license: "online",
+  });
+
+  const res = await call({ keyword: "", page: 1, perPage: 20, sort: "works" });
+  assert.equal(res.status, 500, "作者资料查询失败必须整体失败: " + JSON.stringify(res.body));
+  assert.equal(res.body.ok, false);
+  assert.ok(!("detail" in res.body), "异常响应不得包含 detail");
+  assert.ok(!JSON.stringify(res.body).includes("fault injected"));
+});
+
+test("设计师索引：代表作查询故障时降级而非 500（真实 PB + 故障注入）", { timeout: 180_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t, { LEMO_FAULT_DESIGNERS: "reps" });
+  const call = async (body) => {
+    const res = await fetch(baseUrl + "/api/lemo/designers/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const pw = randomBytes(12).toString("hex");
+  const user = await superuser.create("users", {
+    handle: "fault_reps", name: "降级作者", password: pw, passwordConfirm: pw, verified: true,
+  });
+  for (let i = 0; i < 3; i += 1) {
+    await superuser.create("mod_parts", {
+      authorId: user.id,
+      title: `降级作品 ${i}`,
+      glbKey: `mod-parts/${user.id}/degrade-${i}.glb`,
+      status: "published",
+      license: "online",
+    });
+  }
+
+  const res = await call({ keyword: "", page: 1, perPage: 20, sort: "works" });
+  assert.equal(res.status, 200, "代表作故障必须降级为 200: " + JSON.stringify(res.body));
+  assert.equal(res.body.totalItems, 1);
+  assert.equal(res.body.designers[0].worksCount, 3, "计数不受代表作故障影响");
+  assert.deepEqual(res.body.designers[0].works, [], "代表作降级为空数组");
+  assert.ok(!("detail" in res.body));
+});
+

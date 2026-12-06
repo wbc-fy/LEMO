@@ -54,6 +54,10 @@ export interface SearchNoteState {
   query: string;
 }
 export interface SearchDesignerState {
+  total: number;
+  page: number;
+  totalPages: number;
+  loadingMore: boolean;
   items: ModPartDesigner[];
   loading: boolean;
   error: boolean;
@@ -80,9 +84,14 @@ function DesignerRow({ designer }: { designer: ModPartDesigner }) {
     <div className="lm-search-page__designer">
       <AvatarLink handle={designer.handle} name={designer.name} cover={designer.avatar} size={44} artSize={24} />
       <div className="lm-search-page__designer-text">
-        <Link href={`/u/${encodeURIComponent(designer.handle)}`} className="lm-search-page__designer-name lm-ellipsis-1">
-          {designer.name}
-        </Link>
+        {/* 空 handle（历史账号/异常资料）不渲染主页链接，只显示名称 */}
+        {designer.handle ? (
+          <Link href={`/u/${encodeURIComponent(designer.handle)}`} className="lm-search-page__designer-name lm-ellipsis-1">
+            {designer.name}
+          </Link>
+        ) : (
+          <span className="lm-search-page__designer-name lm-ellipsis-1">{designer.name}</span>
+        )}
         <span className="lm-meta lm-ellipsis-1">
           {intro} · {designer.worksCount} 件作品
         </span>
@@ -140,6 +149,7 @@ export default function SearchResults({
   onLoadMoreNotes,
   onRetryParts,
   onRetryNotes,
+  onLoadMoreDesigners,
   onRetryDesigners,
   onClear,
 }: {
@@ -158,6 +168,7 @@ export default function SearchResults({
   onLoadMoreNotes: () => void;
   onRetryParts: () => void;
   onRetryNotes: () => void;
+  onLoadMoreDesigners: () => void;
   onRetryDesigners: () => void;
   onClear: () => void;
 }) {
@@ -173,7 +184,9 @@ export default function SearchResults({
   const n: SearchNoteState = notesOwned ? notes : {
     items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false, query,
   };
-  const d: SearchDesignerState = designersOwned ? designers : { items: [], loading: true, error: false, query };
+  const d: SearchDesignerState = designersOwned
+    ? designers
+    : { items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false, query };
 
   const anyLoading = p.loading || n.loading || d.loading;
   const anyError = p.error || n.error || d.error;
@@ -183,6 +196,19 @@ export default function SearchResults({
 
   const partsPageFailed = partsError && p.items.length > 0;
   const notesPageFailed = notesError && n.items.length > 0;
+
+  const designersPageFailed = designersError && d.items.length > 0;
+  const loadMoreDesigners = (
+    <>
+      {!d.loading && !d.loadingMore && !designersPageFailed && d.page < d.totalPages ? (
+        <Button variant="soft" block onClick={onLoadMoreDesigners}>
+          加载更多（{d.items.length}/{d.total}）
+        </Button>
+      ) : null}
+      {d.loadingMore ? <p className="lm-meta">正在加载更多…</p> : null}
+      {designersPageFailed ? <GroupError what="更多设计师" onRetry={onLoadMoreDesigners} /> : null}
+    </>
+  );
 
   const loadMoreParts = (
     <>
@@ -225,6 +251,7 @@ export default function SearchResults({
             />
             <DesignerRow designer={d.items[0]} />
             <DesignerStrip works={designerWorks[d.items[0].id] ?? []} />
+            {d.total > 1 ? <p className="lm-meta">共 {d.total} 位设计师</p> : null}
           </section>
         ) : null}
 
@@ -310,6 +337,7 @@ export default function SearchResults({
         {!d.loading && !designersError && !d.items.length ? (
           <EmptyState text={`没有找到「${query}」相关的设计师`} />
         ) : null}
+        {loadMoreDesigners}
       </div>
     );
   }

@@ -33,11 +33,12 @@ import {
   SEARCH_STATE_KEY,
   type SearchTab,
 } from "@/features/search/searchUtils";
-import { listModPartDesigners, listModPartsPage, searchPostsPaged, type ModPartDesigner } from "@/lib/api";
+import { listDesignersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
 import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 
 const PARTS_PER_PAGE = 24;
 const NOTES_PER_PAGE = 10;
+const DESIGNERS_PER_PAGE = 20;
 
 function emptyParts(query: string, category: string, loading = false): SearchPartState {
   return {
@@ -56,7 +57,7 @@ function emptyNotes(query: string, loading = false): SearchNoteState {
   return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
 function emptyDesigners(query: string, loading = false): SearchDesignerState {
-  return { items: [], loading, error: false, query };
+  return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
 
 export default function SearchView({ models }: { models: BuildModelSummary[] }) {
@@ -203,32 +204,24 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     }
     setDesigners(emptyDesigners(q, true));
     setDesignerWorks({ query: q, byId: {} });
-    void listModPartDesigners(undefined, { strict: true })
-      .then(async (all) => {
-        if (my !== seq.current.designers) return null;
-        const hit: ModPartDesigner[] = filterSearchDesigners(all, q);
-        setDesigners({ items: hit, loading: false, error: false, query: q });
-        return hit;
-      })
-      .then(async (hit) => {
-        if (!hit || !hit.length) return;
-        const worksSeq = ++seq.current.works;
-        const top = hit.slice(0, 3);
-        try {
-          const pairs = await Promise.all(
-            top.map((designer) =>
-              listModPartsPage({ page: 1, perPage: 4, authorId: designer.id, strict: true }).then(
-                (res) => [designer.id, res.parts] as const
-              )
-            )
-          );
-          if (worksSeq !== seq.current.works) return;
-          if (my !== seq.current.designers) return;
-          setDesignerWorks({ query: q, byId: Object.fromEntries(pairs) });
-        } catch {
-          if (worksSeq !== seq.current.works) return;
-          setDesignerWorks({ query: q, byId: {} });
-        }
+    /* V3.1.6：设计师分组走服务端聚合（关键词/排序/分页在 SQL 完成），
+       第一页只取 20 条，其余按需翻页；代表作随响应带回，无 N+1。 */
+    void listDesignersPage({ page: 1, perPage: DESIGNERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+      .then((res) => {
+        if (my !== seq.current.designers) return;
+        const byId: Record<string, ModPart[]> = {};
+        for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
+        setDesigners({
+          items: res.designers,
+          total: res.totalItems,
+          page: res.page,
+          totalPages: Math.max(1, res.totalPages),
+          loading: false,
+          loadingMore: false,
+          error: false,
+          query: q,
+        });
+        setDesignerWorks({ query: q, byId });
       })
       .catch(() => {
         if (my !== seq.current.designers) return;
@@ -291,6 +284,45 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         setParts((prev) =>
           prev.query === q && prev.category === category ? { ...prev, loadingMore: false, error: true } : prev
         );
+      });
+  }
+
+  function loadMoreDesigners() {
+    if (!query || designers.loading || designers.loadingMore) return;
+    if (designers.query !== query) return;
+    const nextPage = designers.page + 1;
+    if (nextPage > designers.totalPages) return;
+    const q = query;
+    const my = ++seq.current.designers;
+    setDesigners((prev) => ({ ...prev, loadingMore: true, error: false }));
+    void listDesignersPage({ page: nextPage, perPage: DESIGNERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+      .then((res) => {
+        if (my !== seq.current.designers) return;
+        setDesigners((prev) => {
+          if (prev.query !== q) return prev;
+          const seen = new Set(prev.items.map((d) => d.id));
+          return {
+            ...prev,
+            items: [...prev.items, ...res.designers.filter((d) => !seen.has(d.id))],
+            total: res.totalItems,
+            page: res.page,
+            totalPages: Math.max(1, res.totalPages),
+            loading: false,
+            loadingMore: false,
+            error: false,
+          };
+        });
+        setDesignerWorks((prev) => {
+          if (prev.query !== q) return prev;
+          const byId = { ...prev.byId };
+          for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
+          return { query: q, byId };
+        });
+      })
+      .catch(() => {
+        if (my !== seq.current.designers) return;
+        /* 失败不推进页码：保留已加载结果，重试仍读同一页 */
+        setDesigners((prev) => (prev.query === q ? { ...prev, loadingMore: false, error: true } : prev));
       });
   }
 
@@ -391,6 +423,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
               onLoadMoreNotes={loadMoreNotes}
               onRetryParts={() => setAttempt((prev) => ({ ...prev, parts: prev.parts + 1 }))}
               onRetryNotes={() => setAttempt((prev) => ({ ...prev, notes: prev.notes + 1 }))}
+              onLoadMoreDesigners={loadMoreDesigners}
               onRetryDesigners={() => setAttempt((prev) => ({ ...prev, designers: prev.designers + 1 }))}
               onClear={clearAll}
             />

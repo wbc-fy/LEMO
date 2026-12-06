@@ -26,9 +26,13 @@ export default function DesignerEntryCard({ designer }: { designer: DesignerEntr
           artSize={24}
         />
         <div className="lm-designers__text">
-          <Link href={`/u/${encodeURIComponent(designer.handle)}`} className="lm-designers__name lm-ellipsis-1">
-            {designer.name}
-          </Link>
+          {designer.handle ? (
+            <Link href={`/u/${encodeURIComponent(designer.handle)}`} className="lm-designers__name lm-ellipsis-1">
+              {designer.name}
+            </Link>
+          ) : (
+            <span className="lm-designers__name lm-ellipsis-1">{designer.name}</span>
+          )}
           <span className="lm-meta lm-ellipsis-1">
             {intro} · {designer.worksCount} 件作品
           </span>

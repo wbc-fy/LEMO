@@ -1,0 +1,211 @@
+/// <reference path="../pb_data/types.d.ts" />
+/**
+ * 设计师索引的服务端聚合（V3.1.6 P2 第五批；二次复审修订）。
+ *
+ * 背景：原来的 `listDesignersPage` / `listModPartDesigners` 是"最多扫 1000 条已发布作品 →
+ * Node 侧分组 → 全量排序 → 切片"，作品破千或设计师破 60 后必然失真。
+ *
+ * 现在的读取顺序（**全部在一个事务里，读同一份快照**）：
+ *   1) 分页查询：GROUP BY authorId + 关键词 join users + 排序 + LIMIT/OFFSET；
+ *   2) 总数查询：同一 WHERE 的 COUNT(*) 子查询；
+ *   3) 作者资料：一次 OR 查询——**失败必须整体失败**（500），不允许"作者资料挂了也照常 200"；
+ *   4) 代表作：一次窗口函数
+ *      ROW_NUMBER() OVER (PARTITION BY authorId ORDER BY created DESC, id ASC)
+ *      每位作者独立取前 3 件；这一次查询失败**允许降级**为空代表作（缩略图而已）。
+ *   5) 代表作的二次读取**重新校验 published 与作者归属**（即使没有事务快照兜底，
+ *      查询间隙被下架/改挂的作品也进不来）。
+ *
+ * 排序一律带唯一 `id` 决胜，保证同名同作品数作者跨页不重不漏。
+ *
+ * 口径（与详情页同权限）：只统计 `status='published'`、authorId 非空、且作者仍在 users
+ * （INNER JOIN）的作品；已删除作者的作品不进索引，计数与分页一致。
+ * 空昵称回落 handle，再回落「设计师」；handle 为空时前端不渲染主页链接。
+ *
+ * JSVM 注意：原始 SQL 的行扫描必须传"模型数组/模型"给 all()/one()，传空会抛
+ * `Invalid variable type: must be a pointer`；无占位符时不要 bind 空对象。
+ * 对外只暴露白名单字段，异常只回通用文案（细节仅进服务端日志）。
+ */
+routerAdd("POST", "/api/lemo/designers/query", (e) => {
+  try {
+    const body = e.requestInfo().body || {};
+    const keyword = String(body.keyword || "").trim();
+    const sort = String(body.sort || "recommend");
+    const page = Math.max(1, parseInt(body.page, 10) || 1);
+    const perPage = Math.min(100, Math.max(1, parseInt(body.perPage, 10) || 20));
+    const offset = (page - 1) * perPage;
+
+    const kwFilter = keyword ? " AND (u.name LIKE {:kw} OR u.handle LIKE {:kw})" : "";
+    const base = " FROM mod_parts p JOIN users u ON u.id = p.authorId " +
+      "WHERE p.status = 'published' AND p.authorId != ''" + kwFilter + " GROUP BY p.authorId";
+
+    const order =
+      sort === "latest"
+        ? " ORDER BY lastWorkAt DESC, worksCount DESC, name ASC, id ASC"
+        : sort === "works"
+          ? " ORDER BY worksCount DESC, name ASC, id ASC"
+          : " ORDER BY official DESC, worksCount DESC, name ASC, id ASC";
+
+    /* 故障注入（仅测试用）：author=作者资料故障（应 500）；reps=代表作故障（应降级） */
+    const fault = String($os.getenv("LEMO_FAULT_DESIGNERS") || "");
+
+    let pageRows = [];
+    let totalItems = 0;
+    let userById = {};
+    let repsByAuthor = {};
+
+    /* 读快照：分页、总数、作者、代表作在同一次事务里完成 */
+    e.app.runInTransaction((tx) => {
+      const listQuery = tx.db().newQuery(
+        "SELECT p.authorId AS id, COUNT(*) AS worksCount, MAX(p.created) AS lastWorkAt," +
+        " COALESCE(NULLIF(u.name, ''), NULLIF(u.handle, ''), '设计师') AS name," +
+        " COALESCE(u.official, 0) AS official" +
+        base + order + " LIMIT " + perPage + " OFFSET " + offset
+      );
+      const rows = arrayOf(new DynamicModel({
+        id: "",
+        worksCount: 0,
+        lastWorkAt: "",
+        name: "",
+        official: false,
+      }));
+      if (keyword) listQuery.bind({ kw: "%" + keyword + "%" }).all(rows);
+      else listQuery.all(rows);
+      pageRows = rows;
+
+      const countQuery = tx.db().newQuery("SELECT COUNT(*) AS c FROM (SELECT p.authorId" + base + ")");
+      const totalModel = new DynamicModel({ c: 0 });
+      if (keyword) countQuery.bind({ kw: "%" + keyword + "%" }).one(totalModel);
+      else countQuery.one(totalModel);
+      totalItems = Number(totalModel.c || 0);
+
+      const ids = [];
+      for (let i = 0; i < rows.length; i++) {
+        const id = String(rows[i].id || "");
+        if (id) ids.push(id);
+      }
+      if (!ids.length) return;
+
+      /* --- 作者资料：不可静默失败 --- */
+      if (fault === "author") throw new Error("author query failed");
+      const userFilter = ids.map((id) => 'id = "' + id + '"').join(" || ");
+      const userRows = tx.findRecordsByFilter("users", userFilter, "", Math.max(perPage, 20), 0);
+      for (let i = 0; i < userRows.length; i++) {
+        const u = userRows[i];
+        const ex = u.publicExport();
+        userById[String(u.id)] = {
+          id: String(u.id),
+          collectionId: String(ex.collectionId || ""),
+          collectionName: String(ex.collectionName || ""),
+          handle: String(ex.handle || ""),
+          name: String(ex.name || ""),
+          bio: String(ex.bio || ""),
+          avatar: String(ex.avatar || ""),
+          avatarStyle: ex.avatarStyle || null,
+          official: Boolean(ex.official),
+        };
+      }
+
+      /* --- 代表作：窗口函数，每位作者独立前 3；失败允许降级 --- */
+      try {
+        if (fault === "reps") throw new Error("reps query failed");
+        const inList = ids.map((id) => '"' + id + '"').join(",");
+        const repRows = arrayOf(new DynamicModel({ id: "", authorId: "" }));
+        tx.db().newQuery(
+          "SELECT id, authorId FROM (" +
+          " SELECT id, authorId, ROW_NUMBER() OVER (PARTITION BY authorId ORDER BY created DESC, id ASC) AS rn" +
+          " FROM mod_parts WHERE status = 'published' AND authorId IN (" + inList + ")" +
+          ") WHERE rn <= 3 ORDER BY authorId ASC, rn ASC"
+        ).all(repRows);
+
+        const repIds = [];
+        const orderByAuthor = {};
+        const expectedAuthor = {};
+        for (let i = 0; i < repRows.length; i++) {
+          const rid = String(repRows[i].id || "");
+          const author = String(repRows[i].authorId || "");
+          if (!rid || !author) continue;
+          repIds.push(rid);
+          expectedAuthor[rid] = author;
+          const arr = orderByAuthor[author] || (orderByAuthor[author] = []);
+          arr.push(rid);
+        }
+        if (!repIds.length) return;
+
+        /* 二次读取**重新限定 published**：窗口查询与这次读取之间可能已被下架 */
+        const partFilter = 'status = "published" && (' +
+          repIds.map((id) => 'id = "' + id + '"').join(" || ") + ")";
+        const partRows = tx.findRecordsByFilter("mod_parts", partFilter, "", repIds.length, 0);
+        const byId = {};
+        for (let i = 0; i < partRows.length; i++) {
+          const r = partRows[i];
+          const ex = r.publicExport();
+          const actualAuthor = String(ex.authorId || "");
+          /* 组装时校验作者归属：查询间隙改挂的作品不能混进旧作者的代表作 */
+          if (expectedAuthor[String(r.id)] !== actualAuthor) continue;
+          if (String(ex.status || "") !== "published") continue;
+          byId[String(r.id)] = {
+            id: String(r.id),
+            authorId: actualAuthor,
+            collectionId: String(ex.collectionId || ""),
+            collectionName: String(ex.collectionName || ""),
+            title: String(ex.title || ""),
+            intro: String(ex.intro || ""),
+            category: String(ex.category || ""),
+            license: String(ex.license || ""),
+            status: String(ex.status || ""),
+            glbKey: String(ex.glbKey || ""),
+            processedKey: String(ex.processedKey || ""),
+            pieceCount: Number(ex.pieceCount || 0),
+            fitText: String(ex.fitText || ""),
+            coverFocus: ex.coverFocus || null,
+            effectPhotos: ex.effectPhotos || [],
+            created: String(ex.created || ""),
+            likeCount: Number(ex.likeCount || 0),
+          };
+        }
+        for (const author in orderByAuthor) {
+          const list = [];
+          for (let i = 0; i < orderByAuthor[author].length; i++) {
+            const rec = byId[orderByAuthor[author][i]];
+            if (!rec || rec.authorId !== author) continue;
+            list.push(rec);
+          }
+          repsByAuthor[author] = list;
+        }
+      } catch (err) {
+        console.log("[designers] 代表作查询降级（不影响主结果）: " + err);
+        repsByAuthor = {};
+      }
+    });
+
+    /* 作者行缺失（极端情况）→ 该条不进本页，避免展示"无名作者" */
+    const designers = [];
+    for (let i = 0; i < pageRows.length; i++) {
+      const r = pageRows[i];
+      const id = String(r.id || "");
+      if (!id || !userById[id]) continue;
+      designers.push({
+        id,
+        worksCount: Number(r.worksCount || 0),
+        lastWorkAt: String(r.lastWorkAt || ""),
+        name: String(r.name || ""),
+        official: Boolean(r.official),
+        user: userById[id],
+        works: repsByAuthor[id] || [],
+      });
+    }
+
+    return e.json(200, {
+      ok: true,
+      designers,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / perPage)),
+      page,
+      perPage,
+    });
+  } catch (err) {
+    /* 对外只回通用文案：详情仅进服务端日志 */
+    console.log("[designers] query 异常: " + err);
+    return e.json(500, { ok: false, error: "设计师索引查询失败" });
+  }
+});
