@@ -141,6 +141,21 @@ describe("R-09 play-url 授权矩阵", () => {
     expect(res.status).toBe(401);
   });
 
+  it("CDN 鉴权腿：cdr_auth 模式返回 auth_key 签名（不访问 CDN）", async () => {
+    process.env.LEMO_MOD_DELIVERY = "cdn_auth";
+    process.env.CDN_MODS_BASE = "https://mods.example.test";
+    process.env.CDN_MODS_AUTH_KEY = "cdn-master-key";
+    vi.stubGlobal("fetch", mockFetch(BASE_ROW));
+    const res = await callRoute({ "x-forwarded-for": "198.51.100.11" }, "original");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.via).toBe("cdn_auth");
+    expect(body.url).toContain("https://mods.example.test/");
+    expect(body.url).toMatch(/auth_key=\d+-0-0-[a-f0-9]{32}/);
+    delete process.env.CDN_MODS_BASE;
+    delete process.env.CDN_MODS_AUTH_KEY;
+  });
+
   it("同 IP 高频 → 429（签名接口限流）", async () => {
     vi.stubGlobal("fetch", mockFetch(BASE_ROW));
     const ip = "198.51.100.200";
