@@ -1,6 +1,7 @@
 import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
+  isIntentionalMock,
   listRows,
   mergeById,
   mockReturn,
@@ -236,15 +237,19 @@ export async function searchPostsPaged({
   keyword,
   page = 1,
   perPage = 10,
+  strict = false,
 }: {
   keyword: string;
   page?: number;
   perPage?: number;
+  /** strict = 远程不可达时抛出而不是回落 mock/空结果（搜索页用；默认保持既有契约） */
+  strict?: boolean;
 }): Promise<SearchPostsPage> {
   const kw = keyword.trim();
   if (!kw) return { posts: [], totalItems: 0, page, totalPages: 0 };
   const remote = await remoteBoot();
   if (!remote || demoLocal()) {
+    if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const all = (await getPosts()).filter((post) => matchSearchPost(post, kw));
     return {
       posts: all.slice((page - 1) * perPage, page * perPage),

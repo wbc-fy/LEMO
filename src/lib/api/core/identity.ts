@@ -1,4 +1,5 @@
 import { isDemoSession, isLocalBackend, isServer, sessionHandle, sessionUserId } from "../../pocketbase";
+import { apiConfig } from "../../config";
 import { CURRENT_USER_ID } from "../../mock";
 
 /* ---------- 身份：当前归属 ID（Phase 2 会话收口） ---------- */
@@ -33,4 +34,16 @@ export function currentOwnerHandle(fallback: string): string {
  */
 export function demoLocal(): boolean {
   return isLocalBackend() && (isServer() || isDemoSession());
+}
+
+
+/**
+ * 是否"主动 mock / 本地演示"环境（V3.1.5 搜索严格接口用）：
+ * - backend=mock：显式选择 mock，属于主动 mock；
+ * - demoLocal()：本机后端 + 演示会话/RSC，属于本地演示。
+ * 用于区分"离线演示契约"与"真实远程模式下的启动失败"——后者在严格接口里必须抛出，
+ * 不能被静默当成 mock 或空结果。
+ */
+export function isIntentionalMock(): boolean {
+  return apiConfig.backend === "mock" || demoLocal();
 }

@@ -3,6 +3,7 @@ import {
   demoLocal,
   deriveAvatarCover,
   derivePhotoList,
+  isIntentionalMock,
   listRows,
   mockReturn,
   q,
@@ -160,12 +161,16 @@ export async function listModPartsPage(
     authorId?: string;
     kitId?: string;
     kind?: "all" | "model" | "photo";
+    /** strict = 远程请求异常时抛出而不是返回空页（搜索页用；其它消费方保持离线演示契约） */
+    strict?: boolean;
   } = {}
 ): Promise<ModPartPage> {
-  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all" } = opts;
+  const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all", strict = false } = opts;
   const kw = keyword.trim();
   const remote = await remoteBoot();
   if (!remote) {
+    /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
+    if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
       if (category && p.category !== category) return false;
       if (authorId && p.authorId !== authorId) return false;
@@ -228,7 +233,9 @@ export async function listModPartsPage(
       if (p) parts.push(p);
     }
     return { parts, totalItems: res.totalItems, totalPages: res.totalPages, page: res.page, perPage: res.perPage };
-  } catch {
+  } catch (err) {
+    /* strict：搜索页必须区分"真的没有"与"请求失败"；默认仍返回空页（离线演示/既有消费方契约） */
+    if (strict) throw err;
     return empty;
   }
 }
@@ -302,9 +309,18 @@ export function aggregateDesignerCounts(rows: { authorId?: unknown }[]): Map<str
  * 远端分页取 published 行的 authorId（演示规模上限 1000 行），再批量富化 users；
  * 离线回落 mock 目录。真正的独立设计师索引页仍属指南 04，本函数只服务 03 的 tab。
  */
-export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[]> {
+/**
+ * 设计师候选列表（默认最多 60 位）。
+ * opts.strict = 远程异常时抛出（搜索页要区分失败与空结果）；默认吞错返回 []，
+ * 保持设计师索引等既有消费方的离线演示契约。
+ */
+export async function listModPartDesigners(
+  limit = 60,
+  opts: { strict?: boolean } = {}
+): Promise<ModPartDesigner[]> {
   const remote = await remoteBoot();
   if (!remote) {
+    if (opts.strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const counts = aggregateDesignerCounts(mockModParts);
     return [...counts.entries()]
       .map(([id, worksCount]) => {
@@ -359,7 +375,8 @@ export async function listModPartDesigners(limit = 60): Promise<ModPartDesigner[
       .filter((d) => d.worksCount > 0)
       .sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name))
       .slice(0, limit);
-  } catch {
+  } catch (err) {
+    if (opts.strict) throw err;
     return [];
   }
 }

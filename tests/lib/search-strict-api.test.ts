@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+
+/**
+ * 搜索严格接口（V3.1.5 P2 第四批；二次复审版）：
+ * - 远程请求异常时 strict=true 必须抛出（区分"失败"与"空结果"）；
+ * - **remoteBoot=false 时**：主动 mock / 本地演示仍回落 mock；真实网络故障必须抛出；
+ * - 默认（strict=false）保持既有"吞错返回空"的契约。
+ */
+const state = vi.hoisted(() => ({ fail: true, remote: true, intentional: false }));
+
+vi.mock("../../src/lib/pocketbase", () => ({
+  pb: () => ({
+    collection: () => ({
+      getList: async () => {
+        if (state.fail) throw Object.assign(new Error("network down"), { status: 0 });
+        return { items: [], totalItems: 0, totalPages: 0, page: 1, perPage: 24 };
+      },
+      getOne: async () => {
+        throw new Error("not used");
+      },
+    }),
+  }),
+}));
+
+vi.mock("../../src/lib/api/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/api/core")>();
+  return {
+    ...actual,
+    remoteBoot: async () => state.remote,
+    demoLocal: () => state.intentional,
+    isIntentionalMock: () => state.intentional,
+    listRows: async () => {
+      if (state.fail) throw new Error("network down");
+      return [];
+    },
+  };
+});
+
+vi.mock("../../src/lib/mock", () => ({
+  mockKits: [],
+  mockModParts: [],
+  mockShops: [],
+  mockUsers: [],
+  mockAdSlots: [],
+  mockPosts: [],
+  findPostById: () => null,
+  findUserById: () => null,
+}));
+
+const { listModPartsPage, listModPartDesigners } = await import("../../src/lib/api/modparts/catalog");
+const { searchPostsPaged } = await import("../../src/lib/api/posts/queries");
+
+const reset = (over: Partial<typeof state> = {}) => {
+  state.fail = true;
+  state.remote = true;
+  state.intentional = false;
+  Object.assign(state, over);
+};
+
+describe("搜索严格接口", () => {
+  it("listModPartsPage：strict 时把远程异常抛给调用方", async () => {
+    reset({ fail: true, remote: true });
+    await expect(listModPartsPage({ keyword: "键盘", strict: true })).rejects.toThrow();
+  });
+
+  it("listModPartsPage：默认仍然吞错返回空页（离线演示契约不变）", async () => {
+    reset({ fail: true, remote: true });
+    await expect(listModPartsPage({ keyword: "键盘" })).resolves.toMatchObject({ parts: [], totalItems: 0 });
+  });
+
+  it("listModPartsPage：strict + 真实空结果 → 正常返回空页而不是抛错", async () => {
+    reset({ fail: false, remote: true });
+    await expect(listModPartsPage({ keyword: "没有结果", strict: true })).resolves.toMatchObject({
+      parts: [],
+      totalItems: 0,
+    });
+  });
+
+  it("listModPartDesigners：strict 抛错，默认返回空数组", async () => {
+    reset({ fail: true, remote: true });
+    await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow();
+    await expect(listModPartDesigners()).resolves.toEqual([]);
+  });
+
+  it("远程启动失败（remoteBoot=false 且非主动 mock）：strict 一律抛出", async () => {
+    reset({ remote: false, intentional: false });
+    await expect(listModPartsPage({ keyword: "键盘", strict: true })).rejects.toThrow("搜索服务暂不可达");
+    await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow("搜索服务暂不可达");
+    await expect(searchPostsPaged({ keyword: "键盘", strict: true })).rejects.toThrow("搜索服务暂不可达");
+  });
+
+  it("主动 mock / 本地演示（remoteBoot=false 但 intentional）：strict 仍回落到 mock", async () => {
+    reset({ remote: false, intentional: true });
+    await expect(listModPartsPage({ keyword: "键盘", strict: true })).resolves.toMatchObject({ parts: [] });
+    await expect(listModPartDesigners(60, { strict: true })).resolves.toEqual([]);
+    await expect(searchPostsPaged({ keyword: "键盘", strict: true })).resolves.toMatchObject({ posts: [] });
+  });
+
+  it("非 strict 的远程启动失败保持旧契约（空结果，不抛错）", async () => {
+    reset({ remote: false, intentional: false });
+    await expect(listModPartsPage({ keyword: "键盘" })).resolves.toMatchObject({ parts: [] });
+    await expect(listModPartDesigners()).resolves.toEqual([]);
+    await expect(searchPostsPaged({ keyword: "键盘" })).resolves.toMatchObject({ posts: [] });
+  });
+});

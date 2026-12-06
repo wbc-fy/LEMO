@@ -11,7 +11,13 @@
  * - 搜索范围：改件（名称/简介/适配机体）、笔记（标题/摘要/作者/标签）、
  *   设计师（昵称/乐模号）、模型（名称/系列/品类，静态目录客户端过滤）
  * - 无输入只显示本机历史（热门词无真实数据 → 不渲染假词）
- * - 切标签独立分页；每次查询/翻页都用 seq 只接最后一次响应
+ *
+ * V3.1.5 搜索可靠性：
+ * - **每个分组独立的请求代次**：换词/重试只作废自己那一路，改件筛选不打断其它分组；
+ * - 清空搜索词时作废全部在途请求（旧响应不得把结果写回空搜索页）；
+ * - 结果、页码、错误态都带**当前查询条件**，渲染层再校验一次归属；
+ * - 分页用 API 返回的 page/totalPages 推进，失败不推进页码（避免重复读同一页）；
+ * - 严格接口（strict）区分"真的没有"与"请求失败"，失败保留已加载结果 + 重试入口。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
@@ -33,17 +39,41 @@ import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 const PARTS_PER_PAGE = 24;
 const NOTES_PER_PAGE = 10;
 
+function emptyParts(query: string, category: string, loading = false): SearchPartState {
+  return {
+    items: [],
+    total: 0,
+    page: 0,
+    totalPages: 0,
+    loading,
+    loadingMore: false,
+    error: false,
+    query,
+    category,
+  };
+}
+function emptyNotes(query: string, loading = false): SearchNoteState {
+  return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
+}
+function emptyDesigners(query: string, loading = false): SearchDesignerState {
+  return { items: [], loading, error: false, query };
+}
+
 export default function SearchView({ models }: { models: BuildModelSummary[] }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<SearchTab>("all");
-  const [attempt, setAttempt] = useState(0);
+  /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
+  const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
   const { history, remember, clear } = useSearchHistory();
 
-  const [parts, setParts] = useState<SearchPartState>({ items: [], total: 0, loading: false, error: false });
-  const [notes, setNotes] = useState<SearchNoteState>({ items: [], total: 0, loading: false, error: false });
-  const [designers, setDesigners] = useState<SearchDesignerState>({ items: [], loading: false, error: false });
-  const [designerWorks, setDesignerWorks] = useState<Record<string, ModPart[]>>({});
+  const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
+  const [designers, setDesigners] = useState<SearchDesignerState>(() => emptyDesigners(""));
+  const [designerWorks, setDesignerWorks] = useState<{ query: string; byId: Record<string, ModPart[]> }>({
+    query: "",
+    byId: {},
+  });
   /* 改件作品的小筛选（概念图「筛选 ⌄」）：只作用于改件结果，不打断其它分组 */
   const [partCategory, setPartCategory] = useState("");
 
@@ -74,10 +104,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   useEffect(() => {
     const save = () => {
       try {
-        window.sessionStorage.setItem(
-          SEARCH_STATE_KEY,
-          JSON.stringify({ query, tab, scroll: window.scrollY })
-        );
+        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, scroll: window.scrollY }));
       } catch {
         /* 隐私模式忽略 */
       }
@@ -104,68 +131,110 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     window.history.replaceState(null, "", next);
   }, [query, tab]);
 
-  /* 查询词/重试：三类结果各自请求，seq 只接最后一次 */
+  /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
-    if (!query) {
-      setParts({ items: [], total: 0, loading: false, error: false });
-      setNotes({ items: [], total: 0, loading: false, error: false });
-      setDesigners({ items: [], loading: false, error: false });
-      setDesignerWorks({});
+    const q = query;
+    const category = partCategory;
+    const my = ++seq.current.parts;
+    if (!q) {
+      setParts(emptyParts("", ""));
       return;
     }
-    const partsSeq = ++seq.current.parts;
-    const notesSeq = ++seq.current.notes;
-    const designersSeq = ++seq.current.designers;
-    setParts((prev) => ({ ...prev, loading: true, error: false }));
-    setNotes((prev) => ({ ...prev, loading: true, error: false }));
-    setDesigners({ items: [], loading: true, error: false });
-
-    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: query, category: partCategory })
+    setParts(emptyParts(q, category, true));
+    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
       .then((res) => {
-        if (partsSeq !== seq.current.parts) return;
-        setParts({ items: res.parts, total: res.totalItems, loading: false, error: false });
-      })
-      .catch(() => {
-        if (partsSeq !== seq.current.parts) return;
-        setParts((prev) => ({ ...prev, loading: false, error: true }));
-      });
-
-    void searchPostsPaged({ keyword: query, page: 1, perPage: NOTES_PER_PAGE })
-      .then((res) => {
-        if (notesSeq !== seq.current.notes) return;
-        setNotes({ items: res.posts, total: res.totalItems, loading: false, error: false });
-      })
-      .catch(() => {
-        if (notesSeq !== seq.current.notes) return;
-        setNotes((prev) => ({ ...prev, loading: false, error: true }));
-      });
-
-    void listModPartDesigners()
-      .then((all) => {
-        if (designersSeq !== seq.current.designers) return;
-        const hit = filterSearchDesigners(all, query);
-        setDesigners({ items: hit, loading: false, error: false });
-        return hit;
-      })
-      .then((hit) => {
-        if (!hit || !hit.length) return;
-        /* 综合 tab 的设计师代表作 4 图：取前三位作者的最新作品 */
-        const worksSeq = ++seq.current.works;
-        const top = hit.slice(0, 3);
-        void Promise.all(
-          top.map((designer) =>
-            listModPartsPage({ page: 1, perPage: 4, authorId: designer.id }).then((res) => [designer.id, res.parts] as const)
-          )
-        ).then((pairs) => {
-          if (worksSeq !== seq.current.works) return;
-          setDesignerWorks(Object.fromEntries(pairs));
+        if (my !== seq.current.parts) return;
+        setParts({
+          items: res.parts,
+          total: res.totalItems,
+          page: res.page,
+          totalPages: Math.max(1, res.totalPages),
+          loading: false,
+          loadingMore: false,
+          error: false,
+          query: q,
+          category,
         });
       })
       .catch(() => {
-        if (designersSeq !== seq.current.designers) return;
-        setDesigners({ items: [], loading: false, error: true });
+        if (my !== seq.current.parts) return;
+        setParts({ ...emptyParts(q, category), error: true });
       });
-  }, [query, attempt, partCategory]);
+  }, [query, partCategory, attempt.parts]);
+
+  /* ---- 笔记 ---- */
+  useEffect(() => {
+    const q = query;
+    const my = ++seq.current.notes;
+    if (!q) {
+      setNotes(emptyNotes(""));
+      return;
+    }
+    setNotes(emptyNotes(q, true));
+    void searchPostsPaged({ keyword: q, page: 1, perPage: NOTES_PER_PAGE, strict: true })
+      .then((res) => {
+        if (my !== seq.current.notes) return;
+        setNotes({
+          items: res.posts,
+          total: res.totalItems,
+          page: res.page,
+          totalPages: Math.max(1, res.totalPages),
+          loading: false,
+          loadingMore: false,
+          error: false,
+          query: q,
+        });
+      })
+      .catch(() => {
+        if (my !== seq.current.notes) return;
+        setNotes({ ...emptyNotes(q), error: true });
+      });
+  }, [query, attempt.notes]);
+
+  /* ---- 设计师 + 代表作（代表作失败只影响缩略图） ---- */
+  useEffect(() => {
+    const q = query;
+    const my = ++seq.current.designers;
+    seq.current.works += 1;
+    if (!q) {
+      setDesigners(emptyDesigners(""));
+      setDesignerWorks({ query: "", byId: {} });
+      return;
+    }
+    setDesigners(emptyDesigners(q, true));
+    setDesignerWorks({ query: q, byId: {} });
+    void listModPartDesigners(undefined, { strict: true })
+      .then(async (all) => {
+        if (my !== seq.current.designers) return null;
+        const hit: ModPartDesigner[] = filterSearchDesigners(all, q);
+        setDesigners({ items: hit, loading: false, error: false, query: q });
+        return hit;
+      })
+      .then(async (hit) => {
+        if (!hit || !hit.length) return;
+        const worksSeq = ++seq.current.works;
+        const top = hit.slice(0, 3);
+        try {
+          const pairs = await Promise.all(
+            top.map((designer) =>
+              listModPartsPage({ page: 1, perPage: 4, authorId: designer.id, strict: true }).then(
+                (res) => [designer.id, res.parts] as const
+              )
+            )
+          );
+          if (worksSeq !== seq.current.works) return;
+          if (my !== seq.current.designers) return;
+          setDesignerWorks({ query: q, byId: Object.fromEntries(pairs) });
+        } catch {
+          if (worksSeq !== seq.current.works) return;
+          setDesignerWorks({ query: q, byId: {} });
+        }
+      })
+      .catch(() => {
+        if (my !== seq.current.designers) return;
+        setDesigners({ ...emptyDesigners(q), error: true });
+      });
+  }, [query, attempt.designers]);
 
   const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
 
@@ -189,46 +258,71 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   }
 
   function loadMoreParts() {
+    /* 统一有效性校验：首次加载中、翻页中、条件已变都不允许再发翻页请求 */
+    if (!query || parts.loading || parts.loadingMore) return;
+    if (parts.query !== query || parts.category !== partCategory) return;
+    const q = query;
+    const category = partCategory;
+    const nextPage = parts.page + 1;
+    if (nextPage > parts.totalPages) return;
     const my = ++seq.current.parts;
-    setParts((prev) => ({ ...prev, loading: true }));
-    void listModPartsPage({ page: Math.ceil(parts.items.length / PARTS_PER_PAGE) + 1, perPage: PARTS_PER_PAGE, keyword: query, category: partCategory })
+    setParts((prev) => ({ ...prev, loadingMore: true, error: false }));
+    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts((prev) => {
+          if (prev.query !== q || prev.category !== category) return prev;
           const seen = new Set(prev.items.map((p) => p.id));
           return {
+            ...prev,
             items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
+            page: res.page,
+            totalPages: Math.max(1, res.totalPages),
             loading: false,
+            loadingMore: false,
             error: false,
           };
         });
       })
       .catch(() => {
         if (my !== seq.current.parts) return;
-        setParts((prev) => ({ ...prev, loading: false, error: true }));
+        /* 失败不推进页码：保留已加载结果，重试仍读同一页 */
+        setParts((prev) =>
+          prev.query === q && prev.category === category ? { ...prev, loadingMore: false, error: true } : prev
+        );
       });
   }
 
   function loadMoreNotes() {
+    if (!query || notes.loading || notes.loadingMore) return;
+    if (notes.query !== query) return;
+    const q = query;
+    const nextPage = notes.page + 1;
+    if (nextPage > notes.totalPages) return;
     const my = ++seq.current.notes;
-    setNotes((prev) => ({ ...prev, loading: true }));
-    void searchPostsPaged({ keyword: query, page: Math.ceil(notes.items.length / NOTES_PER_PAGE) + 1, perPage: NOTES_PER_PAGE })
+    setNotes((prev) => ({ ...prev, loadingMore: true, error: false }));
+    void searchPostsPaged({ keyword: q, page: nextPage, perPage: NOTES_PER_PAGE, strict: true })
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes((prev) => {
+          if (prev.query !== q) return prev;
           const seen = new Set(prev.items.map((p) => p.id));
           return {
+            ...prev,
             items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
+            page: res.page,
+            totalPages: Math.max(1, res.totalPages),
             loading: false,
+            loadingMore: false,
             error: false,
           };
         });
       })
       .catch(() => {
         if (my !== seq.current.notes) return;
-        setNotes((prev) => ({ ...prev, loading: false, error: true }));
+        setNotes((prev) => (prev.query === q ? { ...prev, loadingMore: false, error: true } : prev));
       });
   }
 
@@ -289,13 +383,15 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
               parts={parts}
               notes={notes}
               designers={designers}
-              designerWorks={designerWorks}
+              designerWorks={designerWorks.query === query ? designerWorks.byId : {}}
               partCategory={partCategory}
               onPartCategory={setPartCategory}
               onSeeMore={setTab}
               onLoadMoreParts={loadMoreParts}
               onLoadMoreNotes={loadMoreNotes}
-              onRetry={() => setAttempt((n) => n + 1)}
+              onRetryParts={() => setAttempt((prev) => ({ ...prev, parts: prev.parts + 1 }))}
+              onRetryNotes={() => setAttempt((prev) => ({ ...prev, notes: prev.notes + 1 }))}
+              onRetryDesigners={() => setAttempt((prev) => ({ ...prev, designers: prev.designers + 1 }))}
               onClear={clearAll}
             />
           </div>

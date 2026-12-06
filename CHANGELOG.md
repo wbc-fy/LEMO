@@ -2,6 +2,27 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.5 P2 第四批：全局搜索可靠性
+
+**审查结论（改动前）**：`SearchView` 的 `seq` 只在"发起新请求"时递增，**清空搜索词的分支直接 return**（旧响应回来仍会写回结果）；结果检查只比序号、不比当前查询词与筛选，跨查询可能串味；设计师代表作的内层 `Promise.all` 没有 return 给外层链、也没有独立 catch（失败即未处理拒绝，且会把设计师分组打成错误）；`loading` 同时承担"首屏加载"和"翻页中"，空结果与异常、加载中的判定挤在同一组布尔里。
+
+- **清空也作废在途请求**：`query` 为空时递增全部序号，旧响应一律丢弃；重新搜索不会带出上一次的结果。
+- **响应回来再校验条件**：除序号外，还比对当前 `query`、`category` 与重试轮次，换词/换筛选后迟到的响应不会写回。
+- **代表作独立兜底**：`Promise.all` 放进独立 `try/catch` + 独立序号；失败只是"少一组缩略图"，设计师结果照常展示，也不再产生未处理拒绝。
+- **三态拆开**：`loading`（首屏/换词，骨架屏）与 `loadingMore`（翻页，按钮内）分离；空结果只在「非加载中、无错误」时成立，各 tab 补对应空态文案；异常仍是独立 error 态并保留重试。
+- **翻页条件隔离**：`loadMoreParts` / `loadMoreNotes` 同时校验序号与当前查询词/筛选，换词或换筛选后旧页响应被丢弃，且不会把 `loadingMore` 卡在 true。
+- **复审补齐（第二轮）**：
+  - **严格接口**：`listModPartsPage({ strict })` 与 `listModPartDesigners(limit, { strict })` 在远程异常时抛出（搜索页据此区分"失败"与"真的一无所获"），默认行为不变，其它消费方仍保持离线演示契约。
+  - **分组独立渲染**：`SearchResults` 不再因任一分组失败整页报错——改件/笔记/设计师各自展示 loading / error / empty，模型标签（静态目录）完全不受远程失败影响；失败分组各自带重试入口。
+  - **翻页按 API 页码**：用返回的 `page` / `totalPages` 推进，不再用去重后的 `items.length` 推算；失败不推进页码（重试仍读同一页），重复条目也不会卡住翻页。
+  - **结果归属渲染校验**：`SearchResults` 渲染前比对 `query` 与 `category`，不属于当前条件的结果按"加载中"处理，旧结果不会闪回。
+  - **改件筛选隔离**：筛选只触发改件分组重取，笔记/设计师/代表作结果保持不动（P3）。
+- **复审补齐（第三轮）**：
+  - **严格接口覆盖 remoteBoot=false**：新增 `isIntentionalMock()`（`backend=mock` 或 `demoLocal()`）。三个搜索接口在 strict + 远程启动失败且非主动 mock 时统一抛 `搜索服务暂不可达`；主动 mock / 本地演示仍回落 mock；非 strict 调用保持旧契约（空结果、不抛错）。改件、设计师、笔记同一套语义。
+  - **综合标签筛选器常驻**：改件分组不再因加载/空/错误整段消失——分组头与筛选器始终渲染，内部独立展示 loading / error / empty。
+  - **翻页入口统一校验**：`loadMore*` 增加 `loading` / `loadingMore` / `page` 上限 / `query` / `category` 归属检查，成功与失败分支都按当前条件校验；翻页失败只保留**一个**重试入口（失败时隐藏"加载更多"按钮）。
+- **测试**：`tests/ui/search-async.test.ts` 9 例（新增真实的筛选 B→C→B 迟到竞态、翻页期间换词、旧翻页异常不污染新查询）、`tests/ui/search-results.test.ts` 8 例（新增综合标签分组头/筛选器常驻三态）、`tests/lib/search-strict-api.test.ts` 7 例（含 remoteBoot=false 的主动 mock 与真实故障分流、三接口统一契约）。
+
 ## 未发布 · V3.1.4 P2 第三批：Worker 任务可靠性
 
 **审查结论（改动前）**：`worker/pb.mjs` 的领取是"先查 pending，再 PATCH 成 running"，两只 worker 会同时领到同一条；启动自愈把**所有** running 无差别退回 pending（多实例下会抢走别人正在跑的任务），且列表默认只取 50 条；没有租约/执行者归属，任何 worker 都能结算任何 running 行；失败没有重试上限语义（旧实现直接落 failed）。
