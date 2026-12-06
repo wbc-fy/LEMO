@@ -69,6 +69,11 @@ function runScript({
     '      HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env);',
     '      [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090;',
     '      printf "%s:%s\n" "$HB" "$PB" ;;',
+    '    *"port web 3000"*)',
+    '      if [ -n "${FAKE_NO_CONTAINER:-}" ]; then echo "no container" >&2; exit 1; fi',
+    '      HB=$(sed -n "s/^HOST_BIND=//p" .env); WEB=$(sed -n "s/^WEB_PORT=//p" .env);',
+    '      [ -n "$HB" ] || HB=127.0.0.1; [ -n "$WEB" ] || WEB=3000;',
+    '      printf "%s:%s\n" "$HB" "$WEB" ;;',
     '    *) printf "services:\n  pocketbase:\n  web:\n" ;;',
     '  esac',
     'fi',
@@ -276,6 +281,7 @@ function runShell({ env = {}, script, composeJson, fakeDocker, fakeCurl = "exit 
     '    *"--services"*) printf "pocketbase\\nweb\\n" ;;',
     '    *"config --format json"*) cat ./compose.json ;;',
     '    *"port pocketbase 8090"*) ' + (noContainer ? 'echo "no container" >&2; exit 1' : 'HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env); [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090; printf "%s:%s\\n" "$HB" "$PB"') + ' ;;',
+    '    *"port web 3000"*) ' + (noContainer ? 'echo "no container" >&2; exit 1' : 'HB=$(sed -n "s/^HOST_BIND=//p" .env); WEB=$(sed -n "s/^WEB_PORT=//p" .env); [ -n "$HB" ] || HB=127.0.0.1; [ -n "$WEB" ] || WEB=3000; printf "%s:%s\\n" "$HB" "$WEB"') + ' ;;',
     '    *) printf "" ;;',
     '  esac',
     'fi',
@@ -380,6 +386,72 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     expect(r.stdout).toMatch(/PASS\s+compose 真实 ports/);
     expect(r.status).toBe(0);
   });
+
+  /* ---- 2026-12-07 复审 P1：白名单不再只盯 pb/web ---- */
+  it("proxy 反代只开 80/443 → PASS", () => {
+    const r = runShell({
+      env: { ...goodEnv, COMPOSE_PROFILES: "proxy" },
+      composeJson: goodComposeJson({
+        caddy: { ports: [{ target: 80, published: "80" }, { target: 443, published: "443" }] },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.stdout).toMatch(/PASS\s+compose 真实 ports/);
+    expect(r.status).toBe(0);
+  });
+
+  it("反代多开 8080 → FAIL（extra-map）", () => {
+    const r = runShell({
+      env: { ...goodEnv, COMPOSE_PROFILES: "proxy" },
+      composeJson: goodComposeJson({
+        caddy: { ports: [{ target: 80, published: "80" }, { target: 443, published: "443" }, { target: 8080, published: "8080" }] },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("caddy:extra-map target=8080");
+  });
+
+  it("反代漏掉 443 → FAIL（target-443-missing）", () => {
+    const r = runShell({
+      env: { ...goodEnv, COMPOSE_PROFILES: "proxy" },
+      composeJson: goodComposeJson({ caddy: { ports: [{ target: 80, published: "80" }] } }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("caddy:target-443-missing");
+  });
+
+  it("worker 发布了宿主端口 → FAIL（零端口服务）", () => {
+    const r = runShell({
+      env: { ...goodEnv, COMPOSE_PROFILES: "worker" },
+      composeJson: goodComposeJson({ worker: { ports: [{ target: 9300, published: "9300" }] } }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("worker:extra-map target=9300");
+  });
+
+  it("未知服务（redis）→ FAIL（白名单外一律拒绝）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({ redis: { ports: [{ target: 6379, published: "6379" }] } }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("redis:unknown-service");
+  });
+
+  it("network_mode: host → FAIL（换网络模式绕过端口审查）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({ web: { network_mode: "host", ports: [], environment: {} } }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("web:network_mode=host");
+    expect(r.stdout).toContain("web:target-3000-missing");
+  });
 });
 
 describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健康检查 + 端口复核）", () => {
@@ -413,5 +485,15 @@ describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健�
     const r = runner({ noContainer: true });
     expect(r.stdout).toContain("GATE_FAIL=1");
     expect(r.stdout).toMatch(/✗ 部署后可查询 PocketBase 映射/);
+  });
+
+  it("web 端口漂移（映射到 127.0.0.1:3999）→ GATE_FAIL=1（复审 P1：不再只查 PB）", () => {
+    const r = runner({
+      dockerOverride:
+        'if [ "$1" = "compose" ]; then case "$*" in *"--services"*) printf "pocketbase\\nweb\\n" ;; *"config --format json"*) cat ./compose.json ;; *"port pocketbase 8090"*) printf "127.0.0.1:8090\\n" ;; *"port web 3000"*) printf "127.0.0.1:3999\\n" ;; esac; fi\n',
+    });
+    expect(r.stdout).toMatch(/✓ 部署后 PocketBase 映射/);
+    expect(r.stdout).toMatch(/✗ 部署后 Web 映射/);
+    expect(r.stdout).toContain("GATE_FAIL=1");
   });
 });

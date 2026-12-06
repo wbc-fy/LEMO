@@ -106,6 +106,7 @@
 - **症状**：`npm run deploy` 镜像构建/导出全绿，`docker save | gzip | ssh` 传输段炸 `<3>WSL ERROR: execvpe(/bin/bash) failed: No such file or directory`
 - **根因**：deploy.mjs `spawn("bash", ["-c", …])` 在 Windows 走 PATH，首位是 `C:\Windows\System32\bash.exe`（WSL 启动器）；本机 WSL 只有 docker-desktop 发行版、无真 Linux 根，bash 启动即 execvpe 失败。**Git Bash 装在 E:\Git 且不在 PATH**（`where bash` 看不见它，别信 dir 双命令连跑的输出归属）
 - **对策**：deploy.mjs 内置 Git Bash 落地路径候选表（C:\Program Files\Git / E:\Git / D:\Git / scoop）`existsSync` 显式解析；失败时报错打印所用 bash 路径。**判据：凡 Windows 下 spawn("bash") 的脚本都要显式解析宿主**；连带纪律：改部署脚本本身会弄脏工作区，触发外运前置"工作区干净"硬校验——工具修复先 commit 再 deploy，别 stash 绕
+- **追加（2026-12-07）**：想在本地手工跑 `tests/scripts/deploy-shell.test.ts`（正常按设计整体跳过）时，把 `E:\Git\bin` 前置到 PATH 也不够——MSYS 启动会把 `/mingw64/bin` 插到最前，假 `curl`、假 `ssh` 被真命令抢占，结果是 4 例假红：健康检查两例（真 curl 连不上 → `HTTP 000000`）、deploy 控制流两例（真 ssh → exit 2）。**判据：这 4 例本地红不是回归，POSIX shell 用例的权威验证在 CI**；真要本地复现先 `command -v curl` 确认解析到的是假命令
 
 ### 1.12 本机代理死 + GitHub 直连重置时的推送通道：借部署服务器 ssh -D 隧道（2026-10-25 发版实证）
 - **症状**：push 报 `Failed to connect to github.com port 443 via 127.0.0.1`（git 代理 127.0.0.1:7897 指向的代理应用没开）；置空代理直连又 `Connection was reset`（墙内直推不稳，2026-10-22 那次能直连是运气好）

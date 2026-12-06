@@ -17,6 +17,13 @@
  *
  * 排序一律带唯一 `id` 决胜，保证同名同作品数作者跨页不重不漏。
  *
+ * 输入边界（2026-12-07 复审 P2）：
+ *   - 关键词超长**截断**到 64 字符而不是报错：搜索框粘贴长文本是常见误操作，
+ *     静默收敛比让设计师页整页进错误态更友好，且 >64 的搜索没有实际语义；
+ *   - 页码收敛到 1..1000（前端只会给 1..n；上限只挡构造的超大 OFFSET）；
+ *   - LIKE 的 `%`/`_`/`\` 一律转义 + `ESCAPE '\'`：用户输入按**字面量**匹配，
+ *     不再把 `%` 当通配符（否则 "100%" 会命中整个库）。
+ *
  * 口径（与详情页同权限）：只统计 `status='published'`、authorId 非空、且作者仍在 users
  * （INNER JOIN）的作品；已删除作者的作品不进索引，计数与分页一致。
  * 空昵称回落 handle，再回落「设计师」；handle 为空时前端不渲染主页链接。
@@ -26,15 +33,25 @@
  * 对外只暴露白名单字段，异常只回通用文案（细节仅进服务端日志）。
  */
 routerAdd("POST", "/api/lemo/designers/query", (e) => {
+  /* 输入边界（本次复审 P2）：常量与转义函数内联在 handler 里，沿用 pb_hooks 自包含约定 */
+  const MAX_KEYWORD = 64;
+  const MAX_PAGE = 1000;
+  const escapeLike = (value) => String(value).replace(/[\\%_]/g, (ch) => "\\" + ch);
   try {
     const body = e.requestInfo().body || {};
-    const keyword = String(body.keyword || "").trim();
+    const rawKeyword = String(body.keyword || "").trim();
+    /* 超长关键词截断而不是 400：搜索框粘贴长文本属常见误操作，整页报错比收敛更难用 */
+    const keyword = rawKeyword.length > MAX_KEYWORD ? rawKeyword.slice(0, MAX_KEYWORD) : rawKeyword;
+    const kwParam = keyword ? "%" + escapeLike(keyword) + "%" : "";
     const sort = String(body.sort || "recommend");
-    const page = Math.max(1, parseInt(body.page, 10) || 1);
+    const page = Math.min(MAX_PAGE, Math.max(1, parseInt(body.page, 10) || 1));
     const perPage = Math.min(100, Math.max(1, parseInt(body.perPage, 10) || 20));
     const offset = (page - 1) * perPage;
 
-    const kwFilter = keyword ? " AND (u.name LIKE {:kw} OR u.handle LIKE {:kw})" : "";
+    /* ESCAPE '\\' 让 % / _ / \ 按字面量匹配（否则 "100%" 会命中整个库） */
+    const kwFilter = keyword
+      ? " AND (u.name LIKE {:kw} ESCAPE '\\' OR u.handle LIKE {:kw} ESCAPE '\\')"
+      : "";
     const base = " FROM mod_parts p JOIN users u ON u.id = p.authorId " +
       "WHERE p.status = 'published' AND p.authorId != ''" + kwFilter + " GROUP BY p.authorId";
 
@@ -68,13 +85,13 @@ routerAdd("POST", "/api/lemo/designers/query", (e) => {
         name: "",
         official: false,
       }));
-      if (keyword) listQuery.bind({ kw: "%" + keyword + "%" }).all(rows);
+      if (keyword) listQuery.bind({ kw: kwParam }).all(rows);
       else listQuery.all(rows);
       pageRows = rows;
 
       const countQuery = tx.db().newQuery("SELECT COUNT(*) AS c FROM (SELECT p.authorId" + base + ")");
       const totalModel = new DynamicModel({ c: 0 });
-      if (keyword) countQuery.bind({ kw: "%" + keyword + "%" }).one(totalModel);
+      if (keyword) countQuery.bind({ kw: kwParam }).one(totalModel);
       else countQuery.one(totalModel);
       totalItems = Number(totalModel.c || 0);
 

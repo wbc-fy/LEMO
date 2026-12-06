@@ -381,6 +381,15 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
         this.status = status;
       }
     },
+    /* designers.pb.js 的原始 SQL 行扫描：arrayOf(new DynamicModel({...})) → 可推入的数组。
+       JSVM 里这两个是内置全局；传空给 all() 会抛 "must be a pointer"，故 mock 只保证形状。 */
+    arrayOf: (value: unknown): unknown[] => (Array.isArray(value) ? value : []),
+    DynamicModel: class MockDynamicModel {
+      [key: string]: unknown;
+      constructor(init?: Record<string, unknown>) {
+        Object.assign(this, init ?? {});
+      }
+    },
     // events.pb.js 用 $security.sha256 算去重键、$os.getenv 读盐：mock 给真 sha256
     // （去重契约要真哈希才测得出"同输入同键"）与空盐（走固定盐分支）
     $security: {
