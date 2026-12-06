@@ -86,6 +86,12 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
   零流量费）+ `storage/` 图片同步。生命周期规则：`db/` 30 天滚动删除、`storage/`
   图片本体永久保留（历史版本 30 天清理）。RAM 子账号 `lemo1` 绑最小权限策略
   `lemo-backup-rw`（仅读写该 bucket）。环境变量见 `.env.production.example` 异地备份段。
+- **R-19 备份权限 P0 核查（2026-12-07 安全整改）**：每次生产部署前确认
+  ① bucket 为 **private**、无公共读/公共写；② 开启 SSE-KMS 或 SSE-OSS；
+  ③ RAM 用户只绑该 bucket、无 `oss:*`；④ 轮换 AK/SK 后更新 `.env`。
+  核查完成后才在 `.env` 写 `LEMO_BACKUP_ACL_VERIFIED=1`；`npm run preflight -- --prod`
+  与 `deploy.mjs` 服务器端体检都会在缺失时 FAIL（不允许“未核查”当“已私有”）。
+  同时确认 `/_/` 的 `LEMO_ADMIN_ALLOW_IPS` 只列运维出口 IP（默认回环需 SSH 隧道）。
 - **第二介质冷备（Cloudflare R2，待开通）**：OSS bucket 与服务器同在阿里云同一账号，
   账号出事/欠费冻结会一起丢，3-2-1 要求另一厂商一份。开启方式 = CF Dashboard → R2 建
   bucket → 签 API Token（权限 Template=Include，只勾该 bucket 读写）→ `.env` 填

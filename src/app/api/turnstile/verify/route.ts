@@ -1,6 +1,8 @@
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { NextResponse } from "next/server";
 
+import { rateLimitResponse } from "@/lib/server/rateLimit";
+
 /* 生产实锤（2026-10-24，LESSONS「happy-eyeballs 判死线」条）：web 容器没有 IPv6 出口，而北京 → Cloudflare 的
    IPv4 TCP 握手实测 260–310ms，Node 的 happy-eyeballs 默认只给单个地址 250ms 就判死并
    换下一个 → siteverify 每次 fetch 全部尝试失败（容器内 12/12 ETIMEDOUT，同机把该值放宽
@@ -16,6 +18,8 @@ setDefaultAutoSelectFamilyAttemptTimeout(2000);
 const CF_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 export async function POST(req: Request) {
+  const limited = rateLimitResponse(req, "turnstile", 20, 60_000);
+  if (limited) return limited;
   /* body 不可解析按"无 token"处理：本路由是 HTTP 边界，坏 JSON 不该抛成 500 */
   let token = "";
   try {
@@ -25,11 +29,15 @@ export async function POST(req: Request) {
     token = "";
   }
   const secret = process.env.TURNSTILE_SECRET;
+  const strict = process.env.LEMO_SECURITY_STRICT === "1";
 
-  /* 未配置 = 降级放行（本地开发、以及 .env.production.example 的 <…> 占位符原样
-     留在 .env 的情况）。占位符必须当"未配置"而不是"配置错了"：拿假 secret 去 CF
-     校验永远失败，等于把注册入口一起锁死。 */
+  /* 未配置 = 本地降级放行；但严格模式必须 fail-closed（R-06/R-25）。
+     占位符必须当"未配置"而不是"配置错了"：拿假 secret 去 CF 校验永远失败。 */
   if (!secret || secret.startsWith("<")) {
+    if (strict) {
+      console.error("[turnstile] 严格模式缺少 TURNSTILE_SECRET，拒绝注册校验");
+      return NextResponse.json({ ok: false, error: "人机验证未配置" }, { status: 503 });
+    }
     if (secret) console.warn("[turnstile] TURNSTILE_SECRET 仍是占位符，本次启动未启用人机校验");
     return NextResponse.json({ ok: true });
   }

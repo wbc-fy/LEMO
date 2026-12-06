@@ -51,6 +51,13 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
+      # ---- R-01/R-06/R-08：生产安全基线（严格模式 fail-closed） ----
+      LEMO_SECURITY_STRICT: ${LEMO_SECURITY_STRICT:-0}
+      # 本地默认保留 demo；生产 .env 必须 0（严格模式下 1 会直接拒绝启动）。
+      LEMO_ALLOW_DEMO: ${LEMO_ALLOW_DEMO:-1}
+      LEMO_DEMO_PASSWORD: ${LEMO_DEMO_PASSWORD:-}
+      LEMO_RATE_LIMITS_ENABLED: ${LEMO_RATE_LIMITS_ENABLED:-0}
+      ADMIN_USER_ID: ${ADMIN_USER_ID:-}
       # ---- 批次6①：setup.mjs 步骤5 设置注入（空值 = 跳过对应段） ----
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
@@ -166,6 +173,8 @@ services:
       # ⚠️ 两个值必须同时非空，否则 Caddyfile 展开出空站点地址 → 容器启动即报错退出
       LEMO_DOMAIN: ${LEMO_DOMAIN:-}
       LEMO_API_DOMAIN: ${LEMO_API_DOMAIN:-}
+      # R-07：只允许这些来源访问 /_/；空值回落到本机回环（SSH 隧道可进）。
+      LEMO_ADMIN_ALLOW_IPS: "${LEMO_ADMIN_ALLOW_IPS:-127.0.0.1 ::1}"
     volumes:
       - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
@@ -188,6 +197,7 @@ services:
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
         NEXT_PUBLIC_ASSETS_BASE: ${NEXT_PUBLIC_ASSETS_BASE:-}
+        NEXT_PUBLIC_LEMO_DEMO_PASSWORD: ${NEXT_PUBLIC_LEMO_DEMO_PASSWORD:-}
     restart: unless-stopped
     # 上限而非配额：四个服务（含下一批的 worker）相加 > 物理 2G 是**有意的**——
     # 目标是"谁越界谁被杀并重启"，不是"承诺都能拿到这么多"。
@@ -199,6 +209,8 @@ services:
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      # R-06/R-25：Next 侧 Turnstile/限流路由同样按严格模式 fail-closed
+      LEMO_SECURITY_STRICT: ${LEMO_SECURITY_STRICT:-0}
       # M1-c 改件文件直传（私有桶）。运行时键，不过 Dockerfile/deploy.mjs 那条构建期链
       # （那条四键同步只管 NEXT_PUBLIC_* 内联值，见 a5a6c50/b992243）。
       # 缺值 = 签发路由返回 503「未配置」，不影响其他任何功能。

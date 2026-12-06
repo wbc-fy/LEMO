@@ -105,7 +105,7 @@ function LoginForm({
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
-  const local = isLocalBackend();
+  const local = isLocalBackend() && Boolean(apiConfig.demoPassword);
   const {
     register,
     handleSubmit,
@@ -382,7 +382,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode | "forgot">("login");
   const [nonce, setNonce] = useState(0);
   const onSuccess = () => setNonce((n) => n + 1);
-  const local = isLocalBackend();
+  const local = isLocalBackend() && Boolean(apiConfig.demoPassword);
   const title = mode === "register" ? "注册" : "登录";
 
   return (

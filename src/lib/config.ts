@@ -548,7 +548,11 @@ export const apiConfig = {
   backend: (process.env.NEXT_PUBLIC_LEMO_BACKEND ?? "auto") as "auto" | "pocketbase" | "mock",
   /** PocketBase 服务地址（本机或 VPS 单二进制部署） */
   pbUrl: process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "http://127.0.0.1:8090",
-  /** 本地开发演示账号（backend/setup.mjs 创建；正式版换真实登录） */
+  /** 本地开发演示账号（backend/setup.mjs 创建；正式版换真实登录）。
+   *  R-01：口令改为构建期注入；生产构建不设 NEXT_PUBLIC_LEMO_DEMO_PASSWORD → 空串，
+   *  前端不再携带固定 demo 口令，ensureSession/演示按钮也会因空值停用。 */
   demoEmail: "demo@lemo.local",
-  demoPassword: "demo12345678",
+  demoPassword:
+    process.env.NEXT_PUBLIC_LEMO_DEMO_PASSWORD ??
+    (process.env.NODE_ENV !== "production" ? "demo12345678" : ""),
 } as const;

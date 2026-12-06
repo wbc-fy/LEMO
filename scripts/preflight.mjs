@@ -91,6 +91,18 @@ export function evaluateEnv(env, { prod = false, services = [], defaults = COMPO
 
   const secret = val("LEMO_INTERNAL_SECRET");
   if (prod) add("LEMO_INTERNAL_SECRET 长度 ≥ 24", secret.length >= 24, "实际 " + secret.length);
+  const strict = val("LEMO_SECURITY_STRICT") === "1";
+  if (prod) {
+    add("生产 LEMO_SECURITY_STRICT=1", strict, "fail-closed 基线");
+    add("生产 LEMO_ALLOW_DEMO 未开启", val("LEMO_ALLOW_DEMO") !== "1", val("LEMO_ALLOW_DEMO") || "(unset)");
+    add("生产不内联 demo 口令", !val("NEXT_PUBLIC_LEMO_DEMO_PASSWORD"), "");
+    add("生产 TURNSTILE_SECRET 已配置且非占位", Boolean(val("TURNSTILE_SECRET")) && !val("TURNSTILE_SECRET").startsWith("<"), "");
+    add("生产 LEMO_RATE_LIMITS_ENABLED=1", val("LEMO_RATE_LIMITS_ENABLED") === "1", "");
+    const adminId = val("ADMIN_USER_ID");
+    add("生产 ADMIN_USER_ID 为 15 位 PB id", /^[a-zA-Z0-9]{15}$/.test(adminId), adminId || "(空)");
+    const adminIps = val("LEMO_ADMIN_ALLOW_IPS");
+    add("生产 /_/ 来源白名单非空且非全网", Boolean(adminIps) && !adminIps.includes("<") && !/(^|\s)(0\.0\.0\.0\/0|::\/0)(\s|$)/.test(adminIps), adminIps || "(空)");
+  }
   add("LEMO_INTERNAL_ALLOW_OPEN 未开启", val("LEMO_INTERNAL_ALLOW_OPEN") !== "1", "");
   const faults = Object.keys(env).filter((k) => /^LEMO_FAULT_/.test(k) && String(env[k]).trim());
   add("无故障注入变量残留", faults.length === 0, faults.join(",") || "none");
@@ -104,6 +116,12 @@ export function evaluateEnv(env, { prod = false, services = [], defaults = COMPO
   const backupSet = backupKeys.filter(has);
   if (prod || services.includes("backup")) {
     add("备份异地凭据完整（compass backup 服务）", backupSet.length === backupKeys.length, backupSet.join(",") || "none");
+  }
+  if (prod) {
+    /* R-19：桶 ACL/SSE 无法在无凭据的 CI 里验证，要求运维在 OSS 控制台核查后显式回执。
+       这是 P0 的人工核查闸门；未填时 preflight 失败，禁止把“未核查”当“已私有”。 */
+    add("备份桶 ACL/SSE 已人工核查（LEMO_BACKUP_ACL_VERIFIED=1）", val("LEMO_BACKUP_ACL_VERIFIED") === "1", "");
+    add("备份 AK/SK 非占位符", Boolean(val("OSS_BACKUP_AK")) && !val("OSS_BACKUP_AK").startsWith("<") && Boolean(val("OSS_BACKUP_SK")) && !val("OSS_BACKUP_SK").startsWith("<"), "");
   }
 
   if (val("LEMO_AGENT_ENABLED") === "true") {

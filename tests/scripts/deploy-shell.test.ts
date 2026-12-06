@@ -100,6 +100,13 @@ const goodEnv = {
   HOST_BIND: "127.0.0.1",
   OSS_BACKUP_AK: "bak",
   OSS_BACKUP_SK: "bsk",
+  LEMO_SECURITY_STRICT: "1",
+  LEMO_ALLOW_DEMO: "0",
+  TURNSTILE_SECRET: "real-turnstile-secret",
+  LEMO_RATE_LIMITS_ENABLED: "1",
+  ADMIN_USER_ID: "admin0000000001",
+  LEMO_ADMIN_ALLOW_IPS: "127.0.0.1",
+  LEMO_BACKUP_ACL_VERIFIED: "1",
 };
 
 describe.skipIf(!hasSh)("服务器端体检脚本（真实 shell 执行）", () => {

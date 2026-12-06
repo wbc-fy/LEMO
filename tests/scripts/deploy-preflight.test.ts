@@ -25,6 +25,14 @@ const baseEnv = {
   OSS_BACKUP_AK: "bak",
   OSS_BACKUP_SK: "bsk",
   OSS_BUCKET: "backup-bucket",
+  LEMO_SECURITY_STRICT: "1",
+  LEMO_ALLOW_DEMO: "0",
+  TURNSTILE_SECRET: "turnstile-real-secret",
+  LEMO_RATE_LIMITS_ENABLED: "1",
+  ADMIN_USER_ID: "admin0000000001",
+  LEMO_ADMIN_ALLOW_IPS: "203.0.113.10",
+  LEMO_BACKUP_ACL_VERIFIED: "1",
+  NEXT_PUBLIC_LEMO_DEMO_PASSWORD: "",
 };
 
 const failNames = (env: Record<string, string>, opts?: { prod?: boolean; services?: string[] }) => evaluateEnv(env, opts).checks.filter((c) => !c.ok).map((c) => c.name);
@@ -33,6 +41,31 @@ describe("preflight.evaluateEnv", () => {
   it("完整生产配置全部通过", () => {
     const r = evaluateEnv(baseEnv, { prod: true, services: ["pocketbase", "web", "backup"] as string[] });
     expect(r.failed).toBe(0);
+  });
+
+  it("生产安全基线缺口 → 逐项失败（R-01/R-06/R-07/R-08/R-19）", () => {
+    const failed = failNames(
+      {
+        ...baseEnv,
+        LEMO_SECURITY_STRICT: "0",
+        LEMO_ALLOW_DEMO: "1",
+        TURNSTILE_SECRET: "",
+        LEMO_RATE_LIMITS_ENABLED: "0",
+        ADMIN_USER_ID: "",
+        LEMO_ADMIN_ALLOW_IPS: "0.0.0.0/0",
+        LEMO_BACKUP_ACL_VERIFIED: "",
+      },
+      { prod: true, services: ["pocketbase", "web", "backup"] as string[] },
+    );
+    expect(failed).toEqual(expect.arrayContaining([
+      "生产 LEMO_SECURITY_STRICT=1",
+      "生产 LEMO_ALLOW_DEMO 未开启",
+      "生产 TURNSTILE_SECRET 已配置且非占位",
+      "生产 LEMO_RATE_LIMITS_ENABLED=1",
+      "生产 ADMIN_USER_ID 为 15 位 PB id",
+      "生产 /_/ 来源白名单非空且非全网",
+      "备份桶 ACL/SSE 已人工核查（LEMO_BACKUP_ACL_VERIFIED=1）",
+    ]));
   });
 
   it("生产数据面指向 localhost → 失败", () => {
