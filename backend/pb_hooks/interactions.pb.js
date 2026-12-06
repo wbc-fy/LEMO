@@ -34,6 +34,32 @@
  *     建行，无破坏（迁移 1792528001 头注释同款说明）。
  */
 
+/* R-03：互动行的 ownerId 是行为归属，必须由服务端钉死。
+   规则层已收紧为 ownerId=@request.auth.id；这里再做请求级覆盖，防未来规则漂移，
+   并拒绝封禁期用户写互动（数据库触发器另有一道 INSERT 兜底）。 */
+onRecordCreateRequest((e) => {
+  if (!e.auth) {
+    e.next(); // 规则会拒绝匿名
+    return;
+  }
+  const rec = e.record;
+  if (!rec) throw new BadRequestError("缺少互动记录", null);
+  rec.set("ownerId", e.auth.id);
+  let banned = false;
+  try {
+    if (e.auth.getBool("isBanned")) {
+      const until = e.auth.getString("bannedUntil") || "";
+      const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+      banned = !until || until >= now;
+    }
+  } catch (err) {
+    console.log("[security] 封禁判定异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
+  }
+  if (banned) throw new BadRequestError("账号已被封禁", null);
+  e.next();
+}, "user_interactions");
+
 onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record;

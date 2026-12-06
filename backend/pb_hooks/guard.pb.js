@@ -61,7 +61,13 @@ onRecordCreateRequest((e) => {
     e.next();
     return;
   }
+  const strict = $os.getenv("LEMO_SECURITY_STRICT") === "1";
   const secret = $os.getenv("TURNSTILE_SECRET") || "";
+  /* R-06/R-25：生产严格模式下，验证码未配置 = 注册闸门不存在，必须 fail-closed。
+     本地/测试仍允许 secret 为空（LEMO_SECURITY_STRICT!=1）。 */
+  if (strict && (!secret || secret.startsWith("<"))) {
+    throw new ApiError(503, "人机验证未配置，暂时无法注册");
+  }
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
     if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
@@ -91,6 +97,24 @@ onRecordCreateRequest((e) => {
   } catch (err) {
     console.log("[guard] users create 特权字段压制失败，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  /* R-05：处罚记录与账号分离——被处罚过的 handle 不能靠重新注册复活。
+     处罚表读不到时：严格模式拒绝；非严格模式放行并留日志（与历史可用性口径兼容）。 */
+  try {
+    const handle = rec.getString("handle").trim();
+    if (handle) {
+      const hits = e.app.findRecordsByFilter(
+        "user_sanctions",
+        "active = true && handle = {:h}",
+        "", 1, 0, { h: handle }
+      );
+      if (hits.length) throw new BadRequestError("该用户名已被封禁，请更换用户名");
+    }
+  } catch (err) {
+    if (err instanceof BadRequestError) throw err;
+    /* R-05 复审：封禁/处罚状态是权限边界，读取异常不得放行。 */
+    console.log("[guard] 处罚记录读取失败，拒绝注册: " + err);
+    throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
   // 敏感词：独立 try，词表读不到=全站已瘫，按可用性优先放行（与 moderation 同口径）
   let hitWord = "";
@@ -187,6 +211,21 @@ onRecordUpdateRequest((e) => {
   if (hitWord) {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
+  }
+  e.next();
+}, "users");
+
+/* R-05：封禁记录与账号注销分离——封禁期内禁止自删跑路；管理员/超管仍可处置。
+   非封禁用户的自删流程不变。处罚记录本身不随账号删除消失（user_sanctions 独立保留）。 */
+onRecordDeleteRequest((e) => {
+  if (!e.auth || e.auth.isSuperuser()) {
+    e.next();
+    return;
+  }
+  let admin = false;
+  try { admin = !!e.auth.getBool("isAdmin"); } catch (err) { admin = false; }
+  if (!admin && e.record && e.record.getBool("isBanned")) {
+    throw new BadRequestError("封禁账号不能自行注销，请联系管理员", null);
   }
   e.next();
 }, "users");

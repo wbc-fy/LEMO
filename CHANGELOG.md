@@ -139,6 +139,14 @@
 - **二次复审：提前退出结算可观测**：`settleEarly` 检查 `reportUsage` 返回值，失败时记录 `requestId` 与失败阶段，不再断言事务一定未提交。
 - **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-orchestrator.test.ts` 8 例（新增 5 条真实编排器用量语义）；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`tests/lib/agent-quota.test.ts` 8 例（新增结构异常/JSON 解析失败）；`community.integration.mjs` 真 PB **30/30**。
 
+## 未发布 · 安全整改 PR1：身份归属与封禁边界（R-02/R-03/R-04/R-05）
+
+- **六个历史集合归属收口**：posts / owned_models / virtual_collectibles / collection_sets / build_sessions / user_interactions 的 createRule 从“任意登录用户”收紧为 `authorId/ownerId = @request.auth.id`；新增 Request 钩子覆盖 authorId/ownerId，collection_sets.ownerHandle 由当前用户实时派生，更新侧回滚归属，防止冒名发帖、伪造点赞、往他人展柜/收藏集/构建进度注入内容。
+- **封禁与账号生命周期分离**：新增 `user_sanctions` 管理集合；封禁时轮换 `users.tokenKey` 使旧 JWT 立即失效，并写入处罚记录；解封只关闭 active 不清历史；封禁期禁止自删；注册侧按 active handle 拒绝复活。
+- **数据库层封禁兜底**：迁移为 20 张用户内容表加 `BEFORE INSERT` 触发器，owner/author/sender/reporter 处于封禁期时在 SQLite 层拒绝；既有封禁用户回填处罚记录并轮换 tokenKey。
+- **R-06/R-25 注册闸门 fail-closed**：`LEMO_SECURITY_STRICT=1` 且 `TURNSTILE_SECRET` 为空/占位符时拒绝注册（503），不再静默降级。
+- **测试**：hooks 单测新增/更新 88 例；迁移演练（全新库 + #91 存量升级）通过；隔离 PB 动态验证冒名/伪造归属/封禁重注册均被拒。完整修复报告待 PR2/PR3 合并后统一输出。
+
 ## 未发布 · V3.1.2 P2 第一批：身份隔离收口
 
 - **`BlockButton` 四态分离 + 关系态归属**：认证初始化（禁用）/ 游客（可点→跳登录）/ 离线（可点→info）/ 已登录（关系查询中禁用）。关系态存成 `{owner,target,value}`，**渲染时**校验 owner+target 归属，换号或换目标后旧结果自动失效，不依赖 effect 时序；状态查询与写操作分闸，写操作优先。

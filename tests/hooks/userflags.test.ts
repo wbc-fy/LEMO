@@ -37,7 +37,41 @@ describe("注册面", () => {
       ["GET", "/api/lemo/self-flags"],
       ["GET", "/api/lemo/user-flags"],
       ["POST", PATH],
+      ["POST", "/api/lemo/sanctions/sweep"],
     ]);
+  });
+});
+
+describe("R-05：临时封禁到期 cron", () => {
+  it("只清 isBanned/bannedUntil，不轮换 tokenKey（避免解封后新会话被踢）", () => {
+    const h = loadHook("userflags.pb.js");
+    const cron = h.crons.find((c) => c.name === "lemo_ban_sanctions_expire");
+    expect(cron).toBeTruthy();
+    const app = makeApp();
+    h.setApp(app);
+    cron!.fn();
+    const userSql = app.queries.find((q) => /UPDATE users SET isBanned = 0/.test(q.sql));
+    expect(userSql).toBeTruthy();
+    expect(userSql!.sql).not.toContain("tokenKey");
+    expect(userSql!.sql).toContain("bannedUntil");
+    /* 处罚表独立清理，不依赖 users 是否还存在（覆盖已删号） */
+    expect(app.queries.some((q) => /UPDATE user_sanctions SET active = 0/.test(q.sql))).toBe(true);
+  });
+
+  it("管理员补扫路由：游客 401 / 非管理员 403 / 管理员 200 且两段 SQL 都执行", () => {
+    const h = loadHook("userflags.pb.js");
+    const route = h.routes.find((r) => r.method === "POST" && r.path === "/api/lemo/sanctions/sweep");
+    expect(route).toBeTruthy();
+    const app = makeApp();
+    h.setApp(app);
+    const guest = route!.fn({ app, auth: undefined, requestInfo: () => ({ headers: {} }), json: (s: number, d: unknown) => ({ status: s, data: d }) });
+    expect((guest as { status: number }).status).toBe(401);
+    const plain = route!.fn({ app, auth: authOf({}, { id: "u1" }), requestInfo: () => ({ headers: {} }), json: (s: number, d: unknown) => ({ status: s, data: d }) });
+    expect((plain as { status: number }).status).toBe(403);
+    const ok = route!.fn({ app, auth: authOf({ isAdmin: true }, { id: "adm" }), requestInfo: () => ({ headers: {} }), json: (s: number, d: unknown) => ({ status: s, data: d }) });
+    expect((ok as { status: number }).status).toBe(200);
+    expect(app.queries.some((q) => /UPDATE users SET isBanned = 0/.test(q.sql))).toBe(true);
+    expect(app.queries.some((q) => /UPDATE user_sanctions SET active = 0/.test(q.sql))).toBe(true);
   });
 });
 
@@ -75,8 +109,12 @@ describe("set-user-flag 写入（D1：绕 hidden 剥离）", () => {
     const app = appWith(target, true);
     const res = call(app, { id: "u_target", patch: { isBanned: true, bannedUntil: "2099-12-31 23:59:59" } }, authOf({}, { id: "u_admin" }));
     expect(res.status).toBe(200);
-    expect(app.saved[0].getBool("isBanned")).toBe(true);
-    expect(app.saved[0].getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
+    const userRow = app.saved.find((r) => r.collection === "users");
+    expect(userRow?.getBool("isBanned")).toBe(true);
+    expect(userRow?.getString("bannedUntil")).toBe("2099-12-31 23:59:59.000Z");
+    /* R-05 第二轮：tokenKey 轮换与处罚表写入已移到 users 的 SQLite 触发器，
+       路由只保存 users；触发器行为由真实 PB integration 覆盖。 */
+    expect(app.saved).toHaveLength(1);
   });
   it("超管亦可走（脚本通道）", () => {
     const app = appWith(targetRow(), false);

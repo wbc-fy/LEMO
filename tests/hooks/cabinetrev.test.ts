@@ -17,6 +17,7 @@ describe("注册面：三集合各占一个 update handler", () => {
       ["onRecordUpdateRequest", ["collection_sets"]],
       ["onRecordUpdateRequest", ["owned_models"]],
       ["onRecordUpdateRequest", ["virtual_collectibles"]],
+      ["onRecordUpdateRequest", ["build_sessions"]],
     ]);
   });
 });
@@ -58,3 +59,34 @@ for (const coll of ["collection_sets", "owned_models", "virtual_collectibles"]) 
     });
   });
 }
+
+describe("R-04：更新侧归属/ownerHandle 回滚", () => {
+  it("collection_sets 把 ownerId/ownerHandle 改走 → 回滚为原 owner 派生值", () => {
+    const app = makeApp({
+      byId: (coll, id) => (coll === "users" && id === ME ? new MockRecord({ id: ME, data: { handle: "alice" } }) : undefined),
+    });
+    const rec = new MockRecord({
+      id: "row000000001",
+      collection: "collection_sets",
+      data: { ownerId: "victim", ownerHandle: "victim", updated: BASE },
+      original: { ownerId: ME, ownerHandle: "alice", updated: BASE },
+    });
+    const ev = makeRecordEvent({ app, record: rec, auth: authOf({}, { id: ME }) });
+    handlerOf(loadHook(f), "onRecordUpdateRequest", "collection_sets")(ev.e);
+    expect(rec.data.ownerId).toBe(ME);
+    expect(rec.data.ownerHandle).toBe("alice");
+    expect(ev.nextCount()).toBe(1);
+  });
+
+  it("owned_models 把 ownerId 改走 → 回滚", () => {
+    const rec = new MockRecord({
+      id: "row000000002",
+      collection: "owned_models",
+      data: { ownerId: "victim", updated: BASE },
+      original: { ownerId: ME, updated: BASE },
+    });
+    const ev = makeRecordEvent({ app: makeApp(), record: rec, auth: authOf({}, { id: ME }) });
+    handlerOf(loadHook(f), "onRecordUpdateRequest", "owned_models")(ev.e);
+    expect(rec.data.ownerId).toBe(ME);
+  });
+});

@@ -122,6 +122,24 @@ describe("create：posts 特权/计数五字段压制（批次11）", () => {
     expect(rec.data.pinned).toBe(true);
     expect(rec.data.likes).toBe(5);
   });
+
+  it("R-02：普通用户自带 authorId/authorName/authorHandle/avatar → 全部改回本人", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({
+      data: { ...dirty, authorId: "victim", authorName: "乐模官方", authorHandle: "official", authorAvatar: { emoji: "x" } },
+    });
+    const ev = makeRecordEvent({
+      collection: "posts",
+      record: rec,
+      auth: authOf({ name: "Alice", handle: "alice", avatarStyle: { emoji: "a" } }, { id: "u1" }),
+      app,
+    });
+    handlerOf(hook, CREATE)(ev.e);
+    expect(rec.data.authorId).toBe("u1");
+    expect(rec.data.authorName).toBe("Alice");
+    expect(rec.data.authorHandle).toBe("alice");
+    expect(rec.data.authorAvatar).toEqual({ emoji: "a" });
+  });
 });
 
 describe("create：私信拉黑双向校验（批次12，先于敏感词）", () => {
@@ -200,6 +218,18 @@ describe("update：posts 特权五字段 + 生命周期三列回滚（批次11 +
     expect(rec.data.removedAt).toBe("");
     expect(rec.data.modNote).toBe("");
     expect(rec.data.status).toBe("removed");
+  });
+
+  it("R-02：作者 PATCH authorId/作者快照 → authorId 回滚，快照改为当前 auth", () => {
+    const { rec, next } = attempt(
+      { authorId: "victim", authorName: "乐模官方", authorHandle: "official", authorAvatar: { emoji: "x" } },
+      authOf({ name: "Alice", handle: "alice", avatarStyle: { emoji: "a" } }, { id: "u_author" })
+    );
+    expect(rec.data.authorId).toBe("u_author");
+    expect(rec.data.authorName).toBe("Alice");
+    expect(rec.data.authorHandle).toBe("alice");
+    expect(rec.data.authorAvatar).toEqual({ emoji: "a" });
+    expect(next()).toBe(1);
   });
 
   it("status 唯一放行转移：作者 draft → pending 重发", () => {
