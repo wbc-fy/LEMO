@@ -16,9 +16,11 @@
 | 1.3 | 生产构建 | [自动] | `npm run build`（独立工作树，勿在主工作树跑） |
 | 1.4 | 真实 PocketBase 集成 | [自动] | `PB_BINARY=… node --test tests/pocketbase/community.integration.mjs`（当前 64 项） |
 | 1.5 | 依赖高危漏洞 | [自动] | CI 内 `npm audit --omit=dev --audit-level=high` |
-| 1.6 | 分支保护 / 必需检查 | [人工] | `gh api repos/:owner/:repo/branches/main/protection`；必需检查 = `Typecheck, tests and build`、`PocketBase integration` |
+| 1.6 | 分支保护 / 必需检查 | [人工] | `gh api repos/:owner/:repo/branches/main/protection`；必需检查 = `Typecheck, tests and build`、`PocketBase integration`（`Browser E2E` 接入后需由仓库管理员同步加入必需检查，见 §四） |
 | 1.7 | Actions 固定版本与最小权限 | [人工] | 工作流内 `uses: …@<sha>` + 顶层 `permissions: contents: read` |
 | 1.8 | main 合并后仍有验证 | [自动] | `push: branches: [main]` 触发同一套检查 |
+| 1.9 | Git HEAD 文件完整性 | [自动] | `npm run verify:head`（`git fsck` + 冲突/删除/缺失/未提交改动四检；CI 在构建前跑） |
+| 1.10 | 浏览器端到端（认证 / 会话恢复 / A/B 切号 / 旧请求隔离 / 搜索 / 设计师分页 / 失败重试 / 发布—详情—喜欢） | [自动] | `npm run test:e2e`：真实 `next build`+`next start`、临时 PocketBase（全量迁移）、真实 Chromium；0 retry、串行、无固定 sleep。失败留 trace/截图 + 前后端日志（CI 附件 `e2e-artifacts`，保留 7 天） |
 
 ### 2. 数据库迁移
 
@@ -57,7 +59,7 @@
 | 5.1 | 容器跑的是新镜像 | [自动] | deploy 三查（容器 image id == 最新 tag id），不一致自动 force-recreate 复核 |
 | 5.2 | PB 健康 | [自动] | deploy 内 `curl /api/health` 必须含 `"status":"ok"` |
 | 5.3 | Web 首页 200 | [自动] | deploy 内 `curl -w %{http_code}` 必须 200 |
-| 5.4 | 登录 / 发帖 / 搜索 / 设计师分页 | [人工] | 建议按 `docs/OPERATIONS.md` 冒烟清单逐项点一次；自动化 E2E 仍在建设中（见 §四） |
+| 5.4 | 登录 / 发帖 / 搜索 / 设计师分页 | [自动] | `npm run test:e2e`（真实 Next + 临时 PB + Chromium）；生产环境仍按 `docs/OPERATIONS.md` 冒烟清单点一次反代/OSS/真密钥相关项（这些不在本地 E2E 范围） |
 | 5.5 | 反代 + HTTPS + 域名 | [人工] | `COMPOSE_PROFILES=proxy` 时 Caddy 改配置必须 `caddy validate` + `restart` |
 
 ### 6. 后台任务
@@ -112,7 +114,8 @@
 
 ## 四、明确未覆盖
 
-- 浏览器端到端自动化（认证、账号切换、搜索、设计师分页）：**当前无 CI 级 E2E**，只有人工冒烟；CDP 脚本（`scripts/shot-routes.mjs` 等）是取证工具，不是回归门禁。
+- 浏览器 E2E 的边界：覆盖本地真实 Next + 临时 PocketBase + Chromium 的认证/会话恢复/A/B 切号/旧请求隔离/全局搜索/设计师分页/失败重试/发布—详情—喜欢；**不覆盖**生产反代、真实 OSS 对象、Turnstile 真密钥、邮件送达与第三方计费。`scripts/shot-routes.mjs` 等 CDP 脚本仍是取证工具，不是门禁。
+- `Browser E2E` 已接入 CI，但 **main 分支保护的必需检查目前仍是两项**（`Typecheck, tests and build`、`PocketBase integration`）；把 `Browser E2E` 升为必需检查是仓库设置动作，需管理员在分支保护里勾选后才能成为合并硬门槛。
 - 生产真实 OSS 对象删除/恢复：受"未经授权不得操作生产"约束，仓库不做。
 - 第三方支付/邮件送达率/AI 供应商计费一致性：需外部系统对账。
 - 多实例并发下的 PB 写竞争基准：见 §五（脚本化基准，CI 只跑小规模）。

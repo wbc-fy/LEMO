@@ -2,6 +2,22 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.1.7 P2 收口：浏览器 E2E + 发布前完整性闸门
+
+### 浏览器 E2E（P2 最后一项）
+- **真实三层**：`npm run test:e2e` 先起**临时 PocketBase**（全量迁移 + 超管 bootstrap + 确定性夹具），再用该 PB 地址做 `next build` 并 `next start`，最后跑真实 Chromium（Playwright）。端口固定 `18090/13100`，每次全新临时库，不碰本机 `:3000/:8090`。
+- **七条链路**：认证注册→自动登录；会话刷新恢复；A/B 切号只看到自己；设计师旧查询迟到不覆盖新条件；全局搜索（星尘命中改件+笔记、tab 不串组）；设计师分页（20→全量）与失败重试；发布笔记→我的笔记→详情→喜欢→我的喜欢（等真实 POST 写穿）。
+- **确定性**：1 worker / 0 retry / 无固定 sleep；竞态用 `route.fetch()` 取真实旧响应后由测试闸门放行，再用 MutationObserver + 帧结算断言"没有旧结果闪回"；失败用例用真实 500 响应触发重试。失败自动留 trace + 截图 + 前后端日志。
+- **CI**：新增 `Browser E2E` job（PocketBase 按 Dockerfile 锁版下载、`playwright install --with-deps chromium`）；失败上传 `test-results/`、`playwright-report/`、`e2e-artifacts/`（保留 7 天）。
+
+### 发布前完整性
+- `npm run verify:head`：`git fsck` + 未解决冲突 + 已跟踪文件缺失/删除 + 工作树相对 HEAD 改动四检；已接入 CI 的 verify job（构建前）。
+- 分支保护核实：`main` 仍要求 `Typecheck, tests and build`、`PocketBase integration` 两项、strict + enforce admins；`Browser E2E` 已入 CI 但尚未写入必需检查（仓库设置动作，已记入上线验收清单 §1.6/§四）。
+
+### 验证
+- 本地：`tsc --noEmit` 0 错；E2E **7/7**（真实栈，13.8s；首次含构建 50s 级）；失败证据（截图/trace/error-context）在首轮发布链路失败时实测生成。
+- CI：四项既有检查保持绿；`Browser E2E` 随本 PR 首跑。
+
 ## 未发布 · V3.1.7 P2 最后一批：CI 与运维可靠性（运行时部分）
 
 ### 孤儿产物：本阶段**只交付 dry-run 巡检**

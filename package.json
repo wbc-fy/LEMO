@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "node tests/e2e/run.mjs",
     "test:pb": "node --test tests/pocketbase/community.integration.mjs",
     "integrity:comments": "node scripts/comment-integrity.mjs",
     "test:watch": "vitest",
@@ -25,6 +26,7 @@
     "worker:bench": "node worker/bench.mjs",
     "verify:m1": "node scripts/verify-m1.mjs",
     "preflight": "node scripts/preflight.mjs",
+    "verify:head": "node scripts/git-head-integrity.mjs",
     "drill:migrations": "node scripts/migration-drill.mjs",
     "drill:restore": "node scripts/restore-drill.mjs",
     "drill:all": "npm run drill:migrations && npm run drill:restore",
@@ -52,6 +54,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",

@@ -50,3 +50,8 @@ backend/.seed-local-superuser.json
 # 旧实验副本与本机证据归档
 /experiments/backend-lab/
 /_lab-archive/
+
+# 浏览器 E2E 产物（Playwright trace/截图/报告 + 临时服务器日志；失败证据由 CI 附件保留）
+/test-results/
+/playwright-report/
+/e2e-artifacts/

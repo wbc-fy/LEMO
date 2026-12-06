@@ -1,0 +1,41 @@
+/**
+ * 编排器写出的夹具状态（临时 PB 每次运行都是新库，ID/密码随机）。
+ * 规格只从这里取账号与标题，避免"以为固定 ID 其实是上次库"的假通过。
+ */
+import fs from "node:fs";
+
+export interface E2EAccount {
+  id: string;
+  handle: string;
+  name: string;
+  password: string;
+}
+
+export interface E2EPost {
+  id: string;
+  title: string;
+}
+
+export interface E2EPart {
+  id: string;
+  title: string;
+}
+
+export interface E2EState {
+  runId: string;
+  accounts: {
+    alice: E2EAccount;
+    bob: E2EAccount;
+    raceOld: E2EAccount;
+    raceNew: E2EAccount;
+  };
+  newUser: { handle: string; name: string; password: string };
+  posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
+  parts: { search: E2EPart; raceOld: E2EPart; raceNew: E2EPart };
+  designers: { total: number; pageSize: number };
+}
+
+const file = process.env.E2E_STATE_FILE;
+if (!file) throw new Error("E2E_STATE_FILE 未设置：请通过 npm run test:e2e 启动（会先起临时 PB 并写夹具）");
+
+export const state: E2EState = JSON.parse(fs.readFileSync(file, "utf8")) as E2EState;

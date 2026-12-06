@@ -1,0 +1,142 @@
+/**
+ * E2E 夹具：临时 PB 是全新库，这里只灌"真实业务链路需要的确定性数据"。
+ *
+ * 口径：
+ *   - 所有写入走超管 API（与 tests/pocketbase 集成测试同一条路），
+ *     不绕过 schema/钩子做 raw SQL；
+ *   - 搜索夹具用独有关键词「星尘」，设计师分页夹具 25 人 + 竞态 2 人 + 搜索作者 1 人，
+ *     总数由本函数算出写进 state，规格里不重复硬编码；
+ *   - 账号密码每次运行随机生成，只存在临时 artifacts/state 与页面 localStorage。
+ */
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+
+const PAGE_DESIGNERS = 25;
+
+/** 1x1 PNG（与 tests/pocketbase/community.integration.mjs 同一夹具字节）。 */
+const PNG_1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS5sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+async function loginSuperuser(baseUrl, identity, password) {
+  const res = await fetch(`${baseUrl}/api/collections/_superusers/auth-with-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  assert.equal(res.status, 200, `超管登录失败：${res.status} ${JSON.stringify(body)}`);
+  return body.token;
+}
+
+function client(baseUrl, token) {
+  async function request(method, path, body) {
+    const multipart = body instanceof FormData;
+    const res = await fetch(baseUrl + path, {
+      method,
+      headers: { Authorization: token, ...(body && !multipart ? { "Content-Type": "application/json" } : {}) },
+      body: multipart ? body : body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : null;
+    assert.ok(res.ok, `${method} ${path} → ${res.status} ${text.slice(0, 500)}`);
+    return parsed;
+  }
+  return {
+    create: (collection, data) => request("POST", `/api/collections/${collection}/records`, data),
+    list: (collection, query = "") => request("GET", `/api/collections/${collection}/records${query}`),
+  };
+}
+
+export async function seed(baseUrl, { superuser, runId, statePath }) {
+  const token = await loginSuperuser(baseUrl, superuser.identity, superuser.password);
+  const api = client(baseUrl, token);
+  const password = `E2e-${randomBytes(9).toString("hex")}`;
+  const created = { users: 0, posts: 0, parts: 0 };
+
+  async function user(handle, name) {
+    const row = await api.create("users", {
+      handle, name, password, passwordConfirm: password, verified: true,
+    });
+    created.users += 1;
+    return { id: String(row.id), handle, name, password };
+  }
+  async function post(author, { title, excerpt, tags = [] }) {
+    const row = await api.create("posts", {
+      legacyId: `e2e_${runId}_post_${created.posts + 1}`,
+      board: "广场",
+      kind: "text",
+      title,
+      authorId: author.id,
+      authorName: author.name,
+      authorHandle: author.handle,
+      time: new Date().toISOString(),
+      excerpt,
+      tags,
+      covers: [],
+      likes: 0,
+      views: 0,
+      status: "published",
+    });
+    created.posts += 1;
+    return { id: String(row.id), title };
+  }
+  async function part(author, { title, intro = "", category = "高达/机甲" }) {
+    /* 已发布图文作品必须有图（迁移 1797700000 的 BEFORE INSERT 触发器），
+       否则 PB 回 400 空 data。用 1x1 PNG 走真实 multipart 文件字段。 */
+    const form = new FormData();
+    form.set("legacyId", `e2e_${runId}_part_${created.parts + 1}`);
+    form.set("authorId", author.id);
+    form.set("title", title);
+    form.set("intro", intro);
+    form.set("category", category);
+    form.set("license", "online");
+    form.set("status", "published");
+    form.set("effectPhotos", new Blob([PNG_1X1], { type: "image/png" }), "e2e.png");
+    const row = await api.create("mod_parts", form);
+    created.parts += 1;
+    return { id: String(row.id), title };
+  }
+
+  const alice = await user("e2e_alice", "爱丽丝");
+  const bob = await user("e2e_bob", "鲍勃");
+  const raceOld = await user("e2e_race_old", "旧世代工作室");
+  const raceNew = await user("e2e_race_new", "新星工作室");
+
+  const alicePost = await post(alice, { title: "E2E 爱丽丝专属笔记", excerpt: "爱丽丝的正文" });
+  const bobPost = await post(bob, { title: "E2E 鲍勃专属笔记", excerpt: "鲍勃的正文" });
+  const searchPost = await post(alice, {
+    title: "E2E 星尘笔记：改件试装",
+    excerpt: "星尘 关键词正文",
+    tags: ["星尘"],
+  });
+  const searchPart = await part(alice, {
+    title: "E2E 星尘改件",
+    intro: "星尘 适配说明",
+  });
+  const raceOldPart = await part(raceOld, { title: "旧世代改件" });
+  const raceNewPart = await part(raceNew, { title: "新星改件" });
+
+  for (let i = 1; i <= PAGE_DESIGNERS; i += 1) {
+    const suffix = String(i).padStart(2, "0");
+    const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`);
+    await part(designer, { title: `分页作品 ${suffix}` });
+  }
+
+  const designersTotal = PAGE_DESIGNERS + 3; // 分页 25 + 爱丽丝（搜索夹具作者）+ 竞态 2
+  const state = {
+    runId,
+    accounts: { alice, bob, raceOld, raceNew },
+    newUser: { handle: "e2e_signup", name: "注册测试", password },
+    posts: { alice: alicePost, bob: bobPost, search: searchPost },
+    parts: { search: searchPart, raceOld: raceOldPart, raceNew: raceNewPart },
+    designers: { total: designersTotal, pageSize: 20 },
+  };
+
+  const listed = await api.list("mod_parts", "?perPage=1&filter=status%3D%22published%22");
+  assert.ok(listed.totalItems >= designersTotal, `设计师范畴计数异常：${listed.totalItems}`);
+  await writeFile(statePath, JSON.stringify(state, null, 2), "utf8");
+  return { state, created };
+}
