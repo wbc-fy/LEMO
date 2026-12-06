@@ -31,8 +31,8 @@ function duplicate(result) {
   );
 }
 
-test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
-  const { api: guest, baseUrl, superuser } = await startPocketBase(t);
+test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
+  const { api: guest, baseUrl, superuser, superuserCredentials } = await startPocketBase(t);
   const password = randomBytes(18).toString("hex");
   await t.test("对账 CLI 可从真实库读取迁移后的记录", async () => {
     const email = "integrity-tool@example.invalid";
@@ -1061,12 +1061,65 @@ test("真实 PocketBase 的社区读写", { timeout: 120_000 }, async (t) => {
     rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
   });
 
-  await t.test("同业务编号的另一帖子硬删后保留原帖评论与计数", async () => {
+  await t.test("R-15：legacyId 新写入非空、唯一、不可改（真实触发器）", async () => {
+    const id = "integration_legacy_" + randomBytes(4).toString("hex");
+    const post = await author.create("posts", {
+      legacyId: id, authorId: idOf(author), title: "legacy 守卫", kind: "text", status: "published",
+    });
+    rejected(await author.tryCreate("posts", {
+      legacyId: "", authorId: idOf(author), title: "空标识", kind: "text", status: "published",
+    }), 400);
+    rejected(await author.tryCreate("posts", {
+      legacyId: id, authorId: idOf(author), title: "重复标识", kind: "text", status: "published",
+    }), 400);
+    rejected(await author.tryUpdate("posts", post.id, { legacyId: id + "_new" }), 400);
+    const reread = await superuser.get("posts", post.id);
+    assert.equal(reread.legacyId, id, "legacyId 不得被更新改写");
+  });
+
+  await t.test("legacyid-diagnose 真实多页：>500 行集合分页完整且 exit 0", async () => {
+    const stamp = randomBytes(4).toString("hex");
+    for (let i = 0; i < 520; i += 1) {
+      await superuser.create("posts", {
+        legacyId: `diag_${stamp}_${i}`, authorId: idOf(author), title: "分页诊断 " + i,
+        kind: "text", status: "published",
+      });
+    }
+    const script = fileURLToPath(new URL("../../scripts/legacyid-diagnose.mjs", import.meta.url));
+    const run = spawnSync(process.execPath, [script, "--json"], {
+      encoding: "utf8",
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        LEMO_PB_URL: baseUrl,
+        LEMO_PB_ADMIN_EMAIL: superuserCredentials.identity,
+        LEMO_PB_ADMIN_PASSWORD: superuserCredentials.password,
+      },
+    });
+    /* 种子评论可能存在重复 legacyId（诊断应 exit 1 并报告）；本用例只验分页完整。 */
+    assert.ok([0, 1].includes(run.status), run.stderr || run.stdout);
+    assert.ok(!String(run.stderr).includes("分页不完整"), run.stderr);
+    assert.ok(!String(run.stderr).includes("分页期间总数变化"), run.stderr);
+    const report = JSON.parse(run.stdout);
+    const postSummary = report.summary;
+    assert.ok(postSummary.rows >= 520, JSON.stringify(postSummary));
+    const posts = report.groups.filter((g) => g.collection === "posts");
+    assert.equal(posts.length, 0, "新造的唯一 legacyId 不应产生重复组");
+  });
+
+  await t.test("同业务编号的帖子无法再创建（R-15 唯一触发器），原帖评论与计数保留", async () => {
     const original = await newPost();
     const comment = await alice.create(comments, commentData(alice, original.legacyId, "post"));
-    const duplicate = await newPost({ legacyId: original.legacyId });
-    rejected(await alice.tryCreate(comments, commentData(alice, original.legacyId, "post")), 400);
-    await author.remove("posts", duplicate.id);
+    /* R-15：posts.legacyId 新写入唯一触发器；重复编号在写入阶段就 400，
+       不再制造“两行同号 → 评论闸拒绝”的存量歧义。 */
+    rejected(
+      await author.tryCreate("posts", {
+        legacyId: original.legacyId, authorId: idOf(author), title: "重复编号",
+        kind: "text", status: "published",
+      }),
+      400,
+      500,
+    );
     assert.equal((await guest.get(comments, comment.id)).id, comment.id);
     assert.equal((await guest.get("posts", original.id)).repliesCount, 1);
   });

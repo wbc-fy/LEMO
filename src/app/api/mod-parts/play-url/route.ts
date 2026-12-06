@@ -12,8 +12,9 @@
  *   draft，超管全见。**规则改了这里不用改**，双真相源漂移为零。
  *
  * 播哪个键：processedKey（钩子在 upload_jobs succeeded 时回写，迁移 1794300800）
- *   优先，空则回落原始件 glbKey；prefer=original 是播放端"加工件加载失败"的
- *   兜底重试口（DRACO 解码器起不来等场景），不是给用户挑画质用的。
+ *   优先；只有 license=original 或作者/管理员才允许回落/直取 glbKey。
+ *   R-09 起 prefer=original 不再是无条件兜底：online/display 的公开侧请求原始件
+ *   一律 403，没有 processed 就 404，避免 UI 隐藏按钮但 API 直取。
  *
  * 降级面（四档可区分，绝不伪装成用户过错，与 upload-ticket 同纪律）：
  *   400 = 缺 partId；401 = 登录失效（PB 原样回的）；404 = 不可见或没有可播文件；
@@ -21,7 +22,10 @@
  */
 import { NextResponse } from "next/server";
 
+import { bearerFrom, verifyBearer } from "@/lib/agent/auth";
 import { apiConfig } from "@/lib/config";
+import { resolveModFile, type ModAccessRole } from "@/lib/modparts/license";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 import { resolveModGlbUrl } from "@/lib/modDelivery";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
@@ -29,7 +33,26 @@ function pbBase(): string {
   return process.env.LEMO_PB_SERVER_URL ?? apiConfig.pbUrl;
 }
 
+/** 管理员身份只认服务端实时判定（hidden 字段不能从 users 行直读；失败按非管理员处理）。 */
+async function isAdminToken(token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${pbBase()}/api/lemo/self-flags`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return false;
+    const body = (await res.json().catch(() => null)) as { isAdmin?: unknown } | null;
+    return body?.isAdmin === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: Request) {
+  /* R-06/R-09：签名接口按 IP 限流；登录用户另用 uid，避免共享出口误伤。 */
+  const token = bearerFrom(req);
+  let limited = rateLimitResponse(req, "mod-play-url", 120, 60_000);
+  if (limited) return limited;
   const sp = new URL(req.url).searchParams;
   const partId = (sp.get("partId") ?? "").trim();
   const prefer = sp.get("prefer") === "original" ? "original" : "processed";
@@ -37,11 +60,24 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "缺少 partId" }, { status: 400 });
   }
 
-  const auth = req.headers.get("authorization");
+  let uid = "";
+  if (token) {
+    const bearer = await verifyBearer(token);
+    if (bearer.kind === "unreachable") {
+      return NextResponse.json({ ok: false, error: "后端暂不可达，稍后再试" }, { status: 503 });
+    }
+    if (bearer.kind === "invalid") {
+      return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
+    }
+    uid = bearer.uid;
+    /* 认证后再按 uid 限流：共享出口（校园网/公司 NAT）不会互相挤占，单账号也不能无限换 IP。 */
+    const userLimited = rateLimitResponse(req, "mod-play-url-user", 60, 60_000, uid);
+    if (userLimited) return userLimited;
+  }
   let res: Response;
   try {
     res = await fetch(`${pbBase()}/api/collections/mod_parts/records/${encodeURIComponent(partId)}`, {
-      headers: auth ? { authorization: auth } : {},
+      headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: AbortSignal.timeout(5000),
     });
   } catch {
@@ -58,7 +94,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "改件不存在或不可见" }, { status: 404 });
   }
 
-  const row = (await res.json().catch(() => null)) as { glbKey?: string; processedKey?: string; authorId?: string } | null;
+  const row = (await res.json().catch(() => null)) as {
+    glbKey?: string;
+    processedKey?: string;
+    authorId?: string;
+    license?: string;
+  } | null;
   const glbKey = row?.glbKey ?? "";
   const parts = glbKey.split("/");
   if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||
@@ -69,10 +110,30 @@ export async function GET(req: Request) {
   const prefix = glbKey.replace(/\.glb$/i, ".processed.");
   const processedKey = /\.glb$/i.test(glbKey) && candidate.startsWith(prefix) &&
     /^[\w-]+\.glb$/.test(candidate.slice(prefix.length)) ? candidate : "";
-  const key = prefer === "original" ? glbKey : processedKey || glbKey;
-  if (!key) {
-    return NextResponse.json({ ok: false, error: "该改件还没有可播放的文件" }, { status: 404 });
+
+  /* R-09：原始件授权必须在服务端按 license + 角色判定，不能信任客户端的 prefer。
+     online/display 的公开侧只能拿 processed；没有 processed 就诚实 404，绝不回落原始件。
+     作者/管理员可取原始件（自检/运营），original 档对所有人开放。 */
+  let role: ModAccessRole = "guest";
+  if (uid && row.authorId === uid) role = "author";
+  else if (token && (await isAdminToken(token))) role = "admin";
+  const choice = resolveModFile({
+    license: row.license, role, glbKey, processedKey, prefer,
+  });
+  if (!choice.ok) {
+    if (choice.error === "forbidden") {
+      return NextResponse.json(
+        { ok: false, error: "该作品授权不允许下载原始件" },
+        { status: 403 },
+      );
+    }
+    return NextResponse.json(
+      { ok: false, error: "该作品暂无可播放的加工件" },
+      { status: 404 },
+    );
   }
+  const key = choice.key;
+  const kind = choice.kind;
 
   const link = resolveModGlbUrl(key);
   if (!link) {
@@ -82,6 +143,5 @@ export async function GET(req: Request) {
     );
   }
 
-  const kind: "processed" | "original" = processedKey && key === processedKey ? "processed" : "original";
   return NextResponse.json({ ok: true, kind, ...link });
 }

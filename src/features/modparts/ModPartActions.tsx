@@ -46,10 +46,20 @@ export function ModPartDownload({
 
   if (license === "online") return null;
 
-  const fallbackOriginal = license === "display" && !processedKey;
+  /* R-09：display 没有加工档时不能再“回落原始件”给公开访客；按钮如实禁用。
+     作者/管理员仍可通过 play-url 按角色取原始件（服务端判定）。 */
+  if (license === "display" && !processedKey) {
+    return (
+      <div className="lm-row">
+        <Button size="sm" variant="soft" disabled>展示档暂不可下载</Button>
+        {mag ? <span className="lm-meta">累计 {mag} 人次</span> : null}
+      </div>
+    );
+  }
+
   const onDownload = async () => {
     setBusy(true);
-    const r = await fetchModPlayUrl(partId, license === "original" || fallbackOriginal ? "original" : "processed");
+    const r = await fetchModPlayUrl(partId, license === "original" ? "original" : "processed");
     setBusy(false);
     if (!r.ok) return;
     reportModEvent(partId, "download", license);
@@ -59,7 +69,7 @@ export function ModPartDownload({
   return (
     <div className="lm-row">
       <Button size="sm" variant="soft" loading={busy} onClick={onDownload}>
-        {fallbackOriginal ? "下载原始件（未加工）" : DOWNLOAD_LABEL[license]}
+        {DOWNLOAD_LABEL[license]}
       </Button>
       {mag ? <span className="lm-meta">累计 {mag} 人次</span> : null}
     </div>
