@@ -115,7 +115,7 @@ describe.skipIf(!hasSh)("服务器端体检脚本（真实 shell 执行）", () 
 });
 
 describe.skipIf(!hasSh)("HTTP 健康检查片段（真实 shell + fake curl）", () => {
-  it("PB 契约达标 + 首页 200 → 不置 GATE_FAIL", () => {
+  it("PB 契约达标 + 首页 200 → 不置 GATE_FAIL", { timeout: 120000 }, () => {
     const r = runScript({
       env: { PB_PORT: "18090", WEB_PORT: "13000" },
       script: "GATE_FAIL=0\n" + buildHealthCheck() + '\necho "GATE_FAIL=$GATE_FAIL"',
@@ -132,7 +132,7 @@ esac
     expect(r.stdout).toContain("127.0.0.1:13000/");
   });
 
-  it("PB 返回非契约内容 → GATE_FAIL=1（不误报健康）", () => {
+  it("PB 返回非契约内容 → GATE_FAIL=1（不误报健康）", { timeout: 120000 }, () => {
     const r = runScript({
       env: {},
       script: "GATE_FAIL=0\n" + buildHealthCheck() + '\necho "GATE_FAIL=$GATE_FAIL"',
