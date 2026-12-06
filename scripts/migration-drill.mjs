@@ -1,0 +1,229 @@
+/**
+ * ============================================================
+ * 数据库迁移演练（P2 最后一批 · 迁移）
+ * ============================================================
+ * 两段式验证，全部在**临时目录**里跑，不碰任何真实数据：
+ *
+ *   ① 全新库初始化：空目录 + 全量迁移 → 断言关键集合/字段/索引存在；
+ *   ② 存量库升级：先只应用到「倒数第 3 条之前」的迁移集合，写入一行可识别数据，
+ *      再用全量迁移继续升级同一份数据 → 断言旧行还在、新字段已就位。
+ *
+ * 失败时打印 PocketBase 输出尾部与未通过断言，便于定位是哪一条迁移。
+ *
+ * 用法：
+ *   PB_BINARY=./backend/pocketbase.exe node scripts/migration-drill.mjs
+ *   node scripts/migration-drill.mjs --keep    # 保留临时目录便于排查
+ */
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const pbBin = process.env.PB_BINARY || path.join(root, "backend", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
+const keep = process.argv.includes("--keep");
+const migrationsDir = path.join(root, "backend", "pb_migrations");
+const SUPER_EMAIL = "drill@lemo.invalid";
+const SUPER_PASS = "drill-pass-123456";
+
+if (!fs.existsSync(pbBin)) {
+  console.error(`MIGRATION DRILL FAIL：找不到 PocketBase 可执行文件 ${pbBin}（用 PB_BINARY 指定）`);
+  process.exit(1);
+}
+const allMigrations = fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".js")).sort();
+if (!allMigrations.length) {
+  console.error("MIGRATION DRILL FAIL：迁移目录为空");
+  process.exit(1);
+}
+
+const checkpoint = Math.max(1, allMigrations.length - 3);
+const oldMigrations = allMigrations.slice(0, checkpoint);
+const failures = [];
+const log = (msg) => console.log(msg);
+
+function runPb(args, label) {
+  const r = spawnSyncPb(args);
+  if (r.status !== 0) {
+    failures.push(label);
+    log(`✗ ${label}`);
+    const tail = ((r.stderr || "") + (r.stdout || "")).trim().split("\n").slice(-10).join("\n");
+    if (tail) log("  " + tail.replace(/\n/g, "\n  "));
+    return false;
+  }
+  log(`✓ ${label}`);
+  return true;
+}
+
+function spawnSyncPb(args) {
+  /* 用 spawnSync 语义但通过 spawn 收集输出，避免 Windows 下的 shell 转义 */
+  const { spawnSync } = require("node:child_process");
+  return spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000 });
+}
+const require = (await import("node:module")).createRequire(import.meta.url);
+
+async function waitHealth(base, tries = 80) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const r = await fetch(base + "/api/health", { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return true;
+    } catch {
+      /* 仍在启动 */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error("临时 PocketBase 未就绪: " + base);
+}
+
+async function authToken(base) {
+  const res = await fetch(base + "/api/collections/_superusers/auth-with-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: SUPER_EMAIL, password: SUPER_PASS }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!body?.token) throw new Error("演练超管登录失败: " + JSON.stringify(body));
+  return body.token;
+}
+
+/** 起临时实例 → 执行 fn(base, token) → 关实例 */
+async function withServer(dataDir, port, migrationDir, fn) {
+  const proc = spawn(
+    pbBin,
+    ["serve", `--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationDir}`],
+    { stdio: "ignore" }
+  );
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    await waitHealth(base);
+    const token = await authToken(base);
+    return await fn(base, token);
+  } finally {
+    proc.kill();
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-migr-"));
+
+/* ---------------- ① 全新库 ---------------- */
+const freshDir = path.join(tmpRoot, "fresh");
+fs.mkdirSync(freshDir, { recursive: true });
+log(`\n① 全新库初始化（${allMigrations.length} 条迁移）`);
+runPb(["migrate", "up", `--dir=${freshDir}`, `--migrationsDir=${migrationsDir}`], "全新库：全量迁移");
+runPb(["superuser", "upsert", SUPER_EMAIL, SUPER_PASS, `--dir=${freshDir}`, `--migrationsDir=${migrationsDir}`], "全新库：创建演练超管");
+
+const expected = [
+  { collection: "upload_jobs", fields: ["leaseOwner", "leaseUntil", "leaseToken", "retryBase"] },
+  { collection: "mod_parts", fields: ["processedKey", "pieceCount", "rev", "fitText"] },
+  { collection: "agent_usage_requests", fields: ["requestId", "state"] },
+  { collection: "processing_workers", fields: ["email"] },
+];
+
+const freshCollections = await withServer(freshDir, 18111, migrationsDir, async (base, token) => {
+  const res = await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } });
+  return res.json();
+});
+
+for (const item of expected) {
+  const col = freshCollections?.items?.find((c) => c.name === item.collection);
+  if (!col) {
+    failures.push("全新库缺少集合 " + item.collection);
+    log(`✗ 集合 ${item.collection} 存在`);
+    continue;
+  }
+  const names = (col.fields || []).map((f) => f.name);
+  const missing = item.fields.filter((f) => !names.includes(f));
+  if (missing.length) {
+    failures.push(`全新库 ${item.collection} 缺字段 ${missing.join(",")}`);
+    log(`✗ 集合 ${item.collection} 字段完整（缺 ${missing.join(",")}）`);
+  } else {
+    log(`✓ 集合 ${item.collection} 字段完整（${item.fields.join(",")}）`);
+  }
+}
+const freshIndexes = (freshCollections?.items?.find((c) => c.name === "mod_parts")?.indexes || []).join(" ");
+if (freshIndexes.includes("idx_mod_parts_published_author")) log("✓ 设计师聚合索引存在");
+else {
+  failures.push("全新库缺少 idx_mod_parts_published_author");
+  log("✗ 设计师聚合索引存在");
+}
+
+/* ---------------- ② 存量库升级 ---------------- */
+log(`\n② 存量库升级（先 ${oldMigrations.length} 条 → 再全量 ${allMigrations.length} 条）`);
+const upgradeDir = path.join(tmpRoot, "upgrade");
+const oldDir = path.join(tmpRoot, "migrations-old");
+fs.mkdirSync(upgradeDir, { recursive: true });
+fs.mkdirSync(oldDir, { recursive: true });
+for (const f of oldMigrations) fs.copyFileSync(path.join(migrationsDir, f), path.join(oldDir, f));
+
+runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${oldDir}`], "存量库：应用旧迁移集合");
+runPb(["superuser", "upsert", SUPER_EMAIL, SUPER_PASS, `--dir=${upgradeDir}`, `--migrationsDir=${oldDir}`], "存量库：创建演练超管");
+
+const marker = "migration-drill-" + Date.now();
+const seededId = await withServer(upgradeDir, 18112, oldDir, async (base, token) => {
+  const res = await fetch(base + "/api/collections/mod_parts/records", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: token },
+    body: JSON.stringify({
+      authorId: "drill_author",
+      title: marker,
+      glbKey: "",
+      status: "hidden",
+      license: "online",
+    }),
+  });
+  const body = await res.json();
+  if (res.status !== 200) throw new Error("旧库播种失败: " + JSON.stringify(body));
+  return body.id;
+});
+log(`✓ 存量库播种 1 行（${seededId}）`);
+
+runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "存量库：升级到全量迁移");
+
+const upgraded = await withServer(upgradeDir, 18113, migrationsDir, async (base, token) => {
+  const rec = await (await fetch(base + `/api/collections/mod_parts/records/${seededId}`, { headers: { Authorization: token } })).json();
+  const cols = await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json();
+  return { rec, cols };
+});
+
+if (upgraded.rec?.id === seededId && upgraded.rec?.title === marker) log("✓ 升级后旧数据保留");
+else {
+  failures.push("升级后旧数据丢失");
+  log("✗ 升级后旧数据保留");
+}
+
+/* #91 基线（1798300000 只有 raw SQL）→ 1798400000 向前修复后：
+   schema 里必须登记该索引，且迁移可重复执行（幂等） */
+const upParts = upgraded.cols?.items?.find((c) => c.name === "mod_parts");
+const upIndexSql = (upParts?.indexes || []).join(" ");
+if (upIndexSql.includes("idx_mod_parts_published_author")) log("✓ 升级后 schema 已登记聚合索引");
+else {
+  failures.push("升级后 schema 未登记 idx_mod_parts_published_author");
+  log("✗ 升级后 schema 已登记聚合索引");
+}
+const idempotent = spawnSyncPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`]);
+if (idempotent.status === 0) log("✓ 升级后重复执行迁移幂等");
+else {
+  failures.push("升级后重复执行迁移失败");
+  log("✗ 升级后重复执行迁移幂等");
+}
+
+const upJobs = upgraded.cols?.items?.find((c) => c.name === "upload_jobs");
+const upFields = (upJobs?.fields || []).map((f) => f.name);
+const missingAfter = ["leaseToken", "leaseUntil", "retryBase", "leaseOwner"].filter((f) => !upFields.includes(f));
+if (missingAfter.length) {
+  failures.push("升级后 upload_jobs 缺字段 " + missingAfter.join(","));
+  log(`✗ 升级后新字段就位（缺 ${missingAfter.join(",")}）`);
+} else {
+  log("✓ 升级后新字段就位（leaseToken/leaseUntil/retryBase/leaseOwner）");
+}
+
+if (!keep) fs.rmSync(tmpRoot, { recursive: true, force: true });
+else log(`\n保留临时目录：${tmpRoot}`);
+
+if (failures.length) {
+  console.error(`\nMIGRATION DRILL FAIL（${failures.length} 项）`);
+  for (const f of failures) console.error(" - " + f);
+  process.exit(1);
+}
+console.log("\nMIGRATION DRILL PASS（全新库 + 存量升级）");

@@ -23,7 +23,11 @@
     "release": "node scripts/release.mjs",
     "worker:e2e": "node worker/e2e-local.mjs",
     "worker:bench": "node worker/bench.mjs",
-    "verify:m1": "node scripts/verify-m1.mjs"
+    "verify:m1": "node scripts/verify-m1.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "drill:migrations": "node scripts/migration-drill.mjs",
+    "drill:restore": "node scripts/restore-drill.mjs",
+    "drill:all": "npm run drill:migrations && npm run drill:restore"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.2",
