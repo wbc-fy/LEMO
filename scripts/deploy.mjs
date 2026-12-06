@@ -241,6 +241,8 @@ if (!INIT && !SERVER_BUILD) {
       "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSETS_BASE=${pub.NEXT_PUBLIC_ASSETS_BASE || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSET_PREFIX=${pub.NEXT_PUBLIC_ASSET_PREFIX || ""}`,
+      /* R-01：生产镜像绝不内联 demo 口令（服务器 .env 即使残留该键也强制清空）。 */
+      "--build-arg", "NEXT_PUBLIC_LEMO_DEMO_PASSWORD=",
       "-t", "lemo-web:latest",
       ".",
     ],

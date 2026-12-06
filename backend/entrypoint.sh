@@ -49,7 +49,14 @@ echo "[entrypoint] ✓ PocketBase 就绪（等待 ${i}s）"
 if PB_URL=http://127.0.0.1:8090 node /pb/setup.mjs; then
   echo "[entrypoint] ✓ setup.mjs 数据引导完成"
 else
-  echo "[entrypoint] ⚠ setup.mjs 失败（不致命）；排查后可重跑："
+  echo "[entrypoint] ⚠ setup.mjs 失败"
+  if [ "${LEMO_SECURITY_STRICT-}" = "1" ]; then
+    # 严格模式：配置/安全引导失败不能带着已知缺口继续 serve（fail-closed）。
+    echo "[entrypoint] ✗ 严格模式下 setup 失败，停止容器（修复配置后重启）"
+    kill -TERM "$SERVE_PID" 2>/dev/null || true
+    exit 1
+  fi
+  echo "[entrypoint] 非严格模式继续；排查后可重跑："
   echo "    docker compose exec pocketbase node /pb/setup.mjs"
 fi
 

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { apiConfig, featureFlags, modGlbConfig, modModelContentType, modModelExt } from "@/lib/config";
 import { buildModKey, ossCreds, signUploadForm } from "@/lib/oss";
 import { uploadTicketSchema } from "@/lib/schemas";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 /** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
 function pbBase(): string {
@@ -38,6 +39,8 @@ async function verifyBearer(token: string): Promise<BearerResult> {
 }
 
 export async function POST(req: Request) {
+  const limited = rateLimitResponse(req, "mod-upload-ticket", 20, 60_000);
+  if (limited) return limited;
   if (!featureFlags.modPartsUpload) {
     return NextResponse.json({ ok: false, error: "上传通道未开放" }, { status: 503 });
   }

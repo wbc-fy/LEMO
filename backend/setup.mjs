@@ -16,9 +16,9 @@
  *
  * 做什么（全部幂等，可重复执行）：
  *   - 校验全部业务集合已由迁移建出（缺则报错，提示检查迁移）
- *   - upsert 演示账号 demo@lemo.local / demo12345678（对应 mock 身份 u1 朱雀流）：
- *       不存在则创建，已存在则 PATCH 资料字段（handle/name/bio/avatarStyle/verified）收敛到完整状态
- *       —— 批次2 新增 handle/avatarStyle/bio 后，存量 demo 靠此补齐（不再"存在即跳过"）
+ *   - 演示账号（**仅 LEMO_ALLOW_DEMO=1 的测试环境**）：创建/收敛 demo 账号；
+ *       生产（LEMO_SECURITY_STRICT=1 或 LEMO_ALLOW_DEMO=0）不创建，并主动禁用既有 demo
+ *       （封禁 + 改随机密码，保留历史内容归属，不删除行）。
  *   - 种子内容归属收敛（批次5）：全新环境 serve 首启时迁移先于演示账号执行，
  *       种子迁移 1792528003 查不到 demo → u1 相关归属暂存（posts.authorId="u1"、
  *       种子通知 ownerId=""）；本步在 demo 账号就绪后把它们 PATCH 到 demo 真实 id
@@ -42,12 +42,36 @@ const PB_URL = process.env.PB_URL ?? "http://127.0.0.1:8090";
 // 硬编码时代改密后 setup 登录必失败，演示账号引导整段瘫痪）
 const ADMIN_EMAIL = process.env.SUPERUSER_EMAIL ?? "admin@lemo.local";
 const ADMIN_PASSWORD = process.env.SUPERUSER_PASSWORD ?? "";
+/** R-08：运营管理员默认绑定明确 users.id；email 仅作兼容回退且必须 verified。 */
+const ADMIN_USER_ID = (process.env.ADMIN_USER_ID ?? "").trim();
+const ADMIN_USER_EMAIL = (process.env.ADMIN_USER_EMAIL ?? "").trim();
 if (!ADMIN_PASSWORD) {
   console.error("[setup] SUPERUSER_PASSWORD 缺失：拒绝用弱默认建超管。生产由 compose 注入 /opt/lemo/.env；本地运行 setup 前先 export SUPERUSER_PASSWORD=<自生成强口令>。");
   process.exit(1);
 }
+const STRICT = process.env.LEMO_SECURITY_STRICT === "1";
+/** 未显式设置时：严格生产默认不建 demo；本地/测试默认保留（保持既有开发体验）。 */
+const ALLOW_DEMO = process.env.LEMO_ALLOW_DEMO != null
+  ? process.env.LEMO_ALLOW_DEMO === "1"
+  : !STRICT;
 const DEMO_EMAIL = "demo@lemo.local";
-const DEMO_PASSWORD = "demo12345678";
+/** 只有允许 demo 的环境才需要口令；生产不会走到这里。 */
+const DEMO_PASSWORD = process.env.LEMO_DEMO_PASSWORD || (ALLOW_DEMO ? "demo12345678" : "");
+const RATE_LIMITS_ENABLED = process.env.LEMO_RATE_LIMITS_ENABLED != null
+  ? process.env.LEMO_RATE_LIMITS_ENABLED === "1"
+  : STRICT;
+if (ALLOW_DEMO && STRICT) {
+  console.error("[setup] 配置冲突：LEMO_SECURITY_STRICT=1 时不允许 LEMO_ALLOW_DEMO=1（生产禁止固定凭据 demo）。");
+  process.exit(1);
+}
+if (STRICT && (!process.env.TURNSTILE_SECRET || process.env.TURNSTILE_SECRET.startsWith("<"))) {
+  console.error("[setup] 严格模式要求 TURNSTILE_SECRET 已配置（fail-closed，拒绝启动引导）。");
+  process.exit(1);
+}
+if (STRICT && process.env.LEMO_INTERNAL_ALLOW_OPEN === "1") {
+  console.error("[setup] 严格模式禁止 LEMO_INTERNAL_ALLOW_OPEN=1。");
+  process.exit(1);
+}
 
 // 迁移应建出的业务集合（仅用于存在性校验，schema 定义不在此；comments 为批次3①新增）
 const REQUIRED_COLLECTIONS = [
@@ -82,6 +106,50 @@ async function req(path, { method = "GET", token, body } = {}) {
 }
 
 /* ---------- 主流程 ---------- */
+
+/**
+ * R-01：生产不创建固定凭据 demo；若历史库已有，主动禁用而不是删除行。
+ * 保留 users 行 = 种子帖/评论/通知的归属仍然可读；封禁 + 随机密码 + 去掉认证徽章
+ * 让固定口令立即失效。失败则让 setup 退出（entrypoint 在严格模式下 fail-closed）。
+ */
+async function disableDemoAccount(token) {
+  const found = await req(
+    `/api/collections/users/records?filter=email%3D%22${encodeURIComponent(DEMO_EMAIL)}%22&perPage=1`,
+    { token },
+  );
+  if (!found.ok || !Array.isArray(found.data?.items)) {
+    /* 查询失败不是“账号不存在”：不能把故障当作已清理。 */
+    console.error("✗ 查询生产 demo 账号失败（拒绝把失败当不存在）:", JSON.stringify(found.data));
+    process.exit(1);
+  }
+  const row = found.data.items[0] ?? null;
+  if (!row) {
+    console.log("· 生产未创建 demo 账号（LEMO_ALLOW_DEMO=0）");
+    return;
+  }
+  /* 即使已封禁也强制轮换密码：否则管理员解封后固定口令会复活（第二轮复审）。
+     不接受“只封禁不改密”的降级路径。 */
+  const wasBanned = row.isBanned === true;
+  const base = {
+    isBanned: true,
+    bannedUntil: "2099-01-01 00:00:00.000Z",
+    verified: false,
+    official: false,
+  };
+  const password = randomBytes(32).toString("hex");
+  const upd = await req(`/api/collections/users/records/${row.id}`, {
+    method: "PATCH", token, body: { ...base, password, passwordConfirm: password },
+  });
+  if (!upd.ok) {
+    console.error("✗ 生产 demo 账号禁用/改密失败（拒绝继续）:", JSON.stringify(upd.data));
+    process.exit(1);
+  }
+  console.log(
+    wasBanned
+      ? "· 生产 demo 已封禁；本次仍强制轮换固定口令（历史内容归属保留）"
+      : "· 生产 demo 已封禁并改为随机密码（历史内容归属保留）",
+  );
+}
 
 async function main() {
   // 0) 健康检查（确认 serve 在跑）
@@ -141,7 +209,9 @@ async function main() {
   }
   console.log(`✓ ${REQUIRED_COLLECTIONS.length} 个业务集合齐备（由 pb_migrations 建出）`);
 
-  // 3) 演示账号（幂等 upsert）：资料字段对应 mock u1「朱雀流」（src/lib/mock/users.ts）
+  // 3) 演示账号（仅测试环境；生产走 else 主动禁用既有 demo）
+  if (ALLOW_DEMO) {
+  //    幂等 upsert：资料字段对应 mock u1「朱雀流」（src/lib/mock/users.ts）
   //    avatarStyle 存前端 CoverStyle（{gradient,emoji}）；handle 走偏唯一索引（非空唯一）
   const DEMO_PROFILE = {
     name: "朱雀流",
@@ -159,7 +229,11 @@ async function main() {
     const upd = await req(`/api/collections/users/records/${existing.id}`, {
       method: "PATCH",
       token,
-      body: DEMO_PROFILE,
+      body: {
+        ...DEMO_PROFILE,
+        /* 测试环境允许用 LEMO_DEMO_PASSWORD 轮换演示口令；生产不会进入本分支。 */
+        ...(DEMO_PASSWORD ? { password: DEMO_PASSWORD, passwordConfirm: DEMO_PASSWORD } : {}),
+      },
     });
     if (!upd.ok) {
       console.error("✗ 更新演示账号资料失败：", JSON.stringify(upd.data));
@@ -183,7 +257,7 @@ async function main() {
       process.exit(1);
     }
     demoId = demo.data?.id ?? "";
-    console.log(`✓ 演示账号已创建：${DEMO_EMAIL} / ${DEMO_PASSWORD}（handle=${DEMO_PROFILE.handle}）`);
+    console.log(`✓ 演示账号已创建：${DEMO_EMAIL}（handle=${DEMO_PROFILE.handle}；口令不落日志）`);
   }
 
   // 3.5) 种子内容归属收敛（批次5①，幂等：收敛后 filter 零命中即静默跳过）
@@ -233,6 +307,9 @@ async function main() {
     process.exit(1);
   }
   console.log(`✓ 演示账号登录验证通过（userId=${demoAuth.data.record.id})`);
+  } else {
+    await disableDemoAccount(token);
+  }
 
   // 5) 设置注入（批次6①，env 驱动，幂等）
   //    ⚠️ PATCH /api/settings 是 **merge 语义**（2026-10 本机实证：只发变更小节，
@@ -247,6 +324,29 @@ async function main() {
     // PB 原生自动备份（pb_data/backups/，零钩子代码；宿主机异机备份另见 DEPLOY.md）
     backups: { cron: BACKUP_CRON, cronMaxKeep: BACKUP_MAX_KEEP },
   };
+  /* R-06：限流默认随严格模式开启；直接写 PB settings.rateLimits（浏览器直连 PB 也生效）。
+     规则是 per-IP + audience 的粗粒度闸门，业务级配额仍由 hooks/Next 路由分别负责。 */
+  if (RATE_LIMITS_ENABLED) {
+    const num = (key, fallback) => {
+      const raw = process.env[key];
+      const n = raw === undefined || raw === "" ? NaN : Number(raw);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+    };
+    settingsPatch.rateLimits = {
+      enabled: true,
+      rules: [
+        /* 只限游客登录；auth-refresh 是已认证请求，不能被内部共享 IP 的
+           Next→PB 刷新（play-url/upload/AI）误伤。第二轮复审实测 @guest 生效。 */
+        { label: "*:auth", audience: "@guest", duration: 60, maxRequests: num("LEMO_RATE_AUTH_PER_MIN", 10) },
+        { label: "*:create", audience: "", duration: 60, maxRequests: num("LEMO_RATE_CREATE_PER_MIN", 600) },
+        { label: "/api/", audience: "", duration: 60, maxRequests: num("LEMO_RATE_API_PER_MIN", 3000) },
+      ],
+      excludedIPs: [],
+    };
+  } else if (STRICT) {
+    console.error("✗ 严格模式要求 LEMO_RATE_LIMITS_ENABLED=1（或未显式禁用）；拒绝启动引导。");
+    process.exit(1);
+  }
   const SMTP_HOST = process.env.SMTP_HOST ?? "";
   if (SMTP_HOST) {
     if (!process.env.SMTP_PASSWORD) {
@@ -308,31 +408,72 @@ async function main() {
   console.log(
     `✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）` +
       `${settingsPatch.smtp ? " · SMTP 已配置" : ""}${settingsPatch.trustedProxy ? ` · trustedProxy=${settingsPatch.trustedProxy.headers.join("|")}(取最右端)` : ""}` +
-      `${settingsPatch.logs ? ` · 日志留存 ${settingsPatch.logs.maxDays}天(logIP=${settingsPatch.logs.logIP})` : ""}`,
+      `${settingsPatch.logs ? ` · 日志留存 ${settingsPatch.logs.maxDays}天(logIP=${settingsPatch.logs.logIP})` : ""}` +
+      `${settingsPatch.rateLimits ? " · PB 限流已开启" : ""}`,
   );
 
   // 6) 运营管理员标记（批次7，env 驱动，幂等；/admin 中文运营后台的准入身份）
   //    管理员 = 站内普通账号打 isAdmin 标记（超管凭据不进浏览器）。用超管 token
   //    PATCH，经 guard.pb.js 超管豁免分支放行。只标记 email，绝不涉及操作员密码。
-  const ADMIN_USER_EMAIL = (process.env.ADMIN_USER_EMAIL ?? "").trim();
-  if (!ADMIN_USER_EMAIL) {
-    console.log("· 未设置 ADMIN_USER_EMAIL → 跳过运营管理员标记（/admin 将无人可进；配置见 docs/DEPLOY.md §8.5）");
-  } else {
+  let adminRow = null;
+  let adminLabel = "";
+  if (ADMIN_USER_ID) {
+    if (!/^[a-zA-Z0-9]{15}$/.test(ADMIN_USER_ID)) {
+      console.error("✗ ADMIN_USER_ID 不是合法的 15 位 PocketBase id；拒绝按邮箱回退自动提权。");
+      if (STRICT) process.exit(1);
+    } else {
+      const found = await req(`/api/collections/users/records/${encodeURIComponent(ADMIN_USER_ID)}`, { token });
+      const notFound = found.status === 404;
+      const queryFailed = !notFound && (!found.ok || !found.data || typeof found.data !== "object");
+      adminRow = notFound || queryFailed ? null : found.data;
+      adminLabel = `id=${ADMIN_USER_ID}`;
+      if (queryFailed) {
+        console.error(`✗ 查询 ADMIN_USER_ID=${ADMIN_USER_ID} 失败（不能当作“用户不存在”继续）:`, JSON.stringify(found.data));
+        if (STRICT) process.exit(1);
+      } else if (!adminRow) {
+        console.log(`⚠️ ADMIN_USER_ID=${ADMIN_USER_ID} 未找到——请核对用户 id 后重跑（本步幂等）。`);
+        if (STRICT) process.exit(1);
+      }
+    }
+  } else if (ADMIN_USER_EMAIL) {
     const found = await req(
       `/api/collections/users/records?filter=${encodeURIComponent(`email="${ADMIN_USER_EMAIL}"`)}&perPage=1`,
       { token },
     );
+    if (!found.ok || !Array.isArray(found.data?.items)) {
+      console.error(`✗ 查询 ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 失败:`, JSON.stringify(found.data));
+      if (STRICT) process.exit(1);
+    }
     const row = found.ok ? (found.data?.items ?? [])[0] : null;
+    adminLabel = `email=${ADMIN_USER_EMAIL}`;
     if (!row) {
-      console.log(`⚠️ ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 未找到——请先在前端注册该邮箱并完成验证，再重跑 npm run pb:setup（本步幂等；也可由现有管理员在 /admin 用户管理面板指认）`);
-    } else if (row.isAdmin === true) {
-      console.log(`· 运营管理员 ${ADMIN_USER_EMAIL} 已标记（isAdmin=true，跳过）`);
+      console.log(`⚠️ ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL} 未找到——请先注册并完成验证，再重跑 npm run pb:setup。`);
+      if (STRICT) process.exit(1);
+    } else if (row.verified !== true) {
+      /* R-08：邮箱未验证不允许自动提权（防抢注管理员邮箱）。 */
+      console.error(`✗ ${ADMIN_USER_EMAIL} 尚未 verified——拒绝自动提权；请先完成邮箱验证或改用 ADMIN_USER_ID。`);
+      if (STRICT) process.exit(1);
     } else {
-      const upd = await req(`/api/collections/users/records/${row.id}`, {
-        method: "PATCH", token, body: { isAdmin: true },
-      });
-      if (upd.ok) console.log(`✓ 运营管理员已标记：${ADMIN_USER_EMAIL}（isAdmin=true）`);
-      else console.error("· 运营管理员标记失败（不致命，可重跑）：", JSON.stringify(upd.data));
+      adminRow = row;
+    }
+  }
+  if (!adminRow) {
+    if (!ADMIN_USER_ID && !ADMIN_USER_EMAIL) {
+      console.log("· 未设置 ADMIN_USER_ID/ADMIN_USER_EMAIL → 跳过运营管理员标记（/admin 将无人可进；配置见 docs/DEPLOY.md §8.5）");
+    }
+  } else if (adminRow.isBanned === true) {
+    console.error(`✗ 运营管理员 ${adminLabel} 当前处于封禁状态，拒绝提权。`);
+    if (STRICT) process.exit(1);
+  } else if (adminRow.isAdmin === true) {
+    console.log(`· 运营管理员 ${adminLabel} 已标记（isAdmin=true，跳过）`);
+  } else {
+    const upd = await req(`/api/collections/users/records/${adminRow.id}`, {
+      method: "PATCH", token, body: { isAdmin: true },
+    });
+    if (upd.ok) console.log(`✓ 运营管理员已标记：${adminLabel}（isAdmin=true）`);
+    else {
+      console.error("· 运营管理员标记失败：", JSON.stringify(upd.data));
+      if (STRICT) process.exit(1);
     }
   }
 

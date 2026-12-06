@@ -158,6 +158,7 @@ export async function ensureSession(): Promise<string | null> {
   const choice = lsGet(AUTH_CHOICE_KEY);
   if (choice === "out" || choice === "user") return null;
   if (!isLocalBackend()) return null; // 生产后端不做 demo 自动登录（批次6①门控）
+  if (!apiConfig.demoPassword) return null; // R-01：生产构建不内联 demo 口令 → 不自动登录
   try {
     const auth = await p
       .collection("users")

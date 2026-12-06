@@ -72,6 +72,16 @@
 			wrap json
 		}
 	}
+	# R-17 基线安全头：主应用域此前没有任何 CSP/XFO/HSTS；先上不破坏 Next 内联脚本的
+	# frame-ancestors + nosniff + HSTS + Referrer-Policy，完整脚本 CSP 需 nonce 另批做。
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
 	# agent 批C（2026-12-01 同版容器实测立线）：SSE 路径绕过 encode。
 	# v2.4.6 的压缩写入器不按 SSE 事件 flush：响应 >512B 起压后整条流憋到结束才吐
 	# （gzip/zstd 双口径复现）；<512B 走 identity 直通是假阴性陷阱。新版 caddy 已修，
@@ -107,5 +117,26 @@ www.{$LEMO_DOMAIN} {
 			wrap json
 		}
 	}
-	reverse_proxy pocketbase:8090
+	# R-17：API 子域也不允许被框架/嗅探；与 PB 自身的 nosniff/XFO 叠加。
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	# R-07：/_/ 超管后台只允许 LEMO_ADMIN_ALLOW_IPS 来源（空格分隔）。
+	# compose 默认回落到 127.0.0.1 ::1；生产运维通过 SSH 隧道或显式加自己的公网 IP。
+	# 注意：此规则只保护 /_/ 页面与 PB 管理 API；普通 /api/* 仍对浏览器开放。
+	# 同时锁 /_/ 页面与超管认证 API（登录页背后就是 /api/collections/_superusers/auth-with-password；
+	# 只锁 /_/ 等于允许绕过页面直打认证接口）。
+	@admin path /_/* /api/collections/_superusers/*
+	handle @admin {
+		@notAllowed not remote_ip {$LEMO_ADMIN_ALLOW_IPS}
+		respond @notAllowed 404
+		reverse_proxy pocketbase:8090
+	}
+	handle {
+		reverse_proxy pocketbase:8090
+	}
 }

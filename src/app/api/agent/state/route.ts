@@ -3,9 +3,12 @@ import { NextResponse } from "next/server";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
 import { levelInfo } from "@/lib/agent/level";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 /** GET /api/agent/state —— 本人养成状态（亲密度/等级/心情/累计对话）。无行=初始值。 */
 export async function GET(req: Request) {
+  const limited = rateLimitResponse(req, "agent-state", 120, 60_000);
+  if (limited) return limited;
   const token = bearerFrom(req);
   if (!token) return NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 });
   const bearer = await verifyBearer(token);

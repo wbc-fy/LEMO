@@ -10,6 +10,7 @@ import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
@@ -100,6 +101,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
   }
   const uid = bearer.uid;
+  /* R-06：登录后按 uid 限流，防同一账号高频打模型/吃全局额度。 */
+  const limited = rateLimitResponse(req, "agent-chat", 12, 60_000, uid);
+  if (limited) return limited;
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false, error: "请求参数不对" }, { status: 400 });

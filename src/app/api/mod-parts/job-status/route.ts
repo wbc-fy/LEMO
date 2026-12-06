@@ -3,8 +3,11 @@ import { NextResponse } from "next/server";
 
 import { apiConfig } from "@/lib/config";
 import { mapJobSummary } from "@/lib/api/modparts";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 export async function GET(req: Request) {
+  const limited = rateLimitResponse(req, "mod-job-status", 120, 60_000);
+  if (limited) return limited;
   const auth = req.headers.get("authorization");
   if (!auth) return NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 });
   const params = new URL(req.url).searchParams;

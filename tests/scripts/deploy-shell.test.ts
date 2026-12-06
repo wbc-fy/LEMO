@@ -28,12 +28,14 @@ function runScript({
   fakeDocker = "",
   fakeCurl = "",
   compose = "services:\n  pocketbase:\n  web:\n  backup:\n",
+  composeJson: composeJsonOverride,
 }: {
   env?: Record<string, string>;
   script: string;
   fakeDocker?: string;
   fakeCurl?: string;
   compose?: string;
+  composeJson?: Record<string, unknown>;
 }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-deploy-shell-"));
   const bin = path.join(dir, "bin");
@@ -47,15 +49,26 @@ function runScript({
     services: {
       pocketbase: {
         ports: [{ host_ip: hostBind, target: 8090, published: pbPort }],
-        environment: { WORKER_PASSWORD_FILE: "/run/lemo-worker/password" },
+        environment: {
+          WORKER_PASSWORD_FILE: "/run/lemo-worker/password",
+          LEMO_SECURITY_STRICT: env.LEMO_SECURITY_STRICT ?? "1",
+          LEMO_ALLOW_DEMO: env.LEMO_ALLOW_DEMO ?? "0",
+          LEMO_RATE_LIMITS_ENABLED: env.LEMO_RATE_LIMITS_ENABLED ?? "1",
+          ADMIN_USER_ID: env.ADMIN_USER_ID ?? "admin0000000001",
+          TURNSTILE_SECRET: env.TURNSTILE_SECRET ?? "real-turnstile-secret",
+        },
       },
       web: {
         ports: [{ host_ip: hostBind, target: 3000, published: webPort }],
-        environment: { LEMO_PB_SERVER_URL: "http://pocketbase:8090" },
+        environment: {
+          LEMO_PB_SERVER_URL: "http://pocketbase:8090",
+          LEMO_SECURITY_STRICT: env.LEMO_SECURITY_STRICT ?? "1",
+          TURNSTILE_SECRET: env.TURNSTILE_SECRET ?? "real-turnstile-secret",
+        },
       },
     },
   };
-  fs.writeFileSync(path.join(dir, "compose.json"), JSON.stringify(composeJson));
+  fs.writeFileSync(path.join(dir, "compose.json"), JSON.stringify(composeJsonOverride ?? composeJson));
   fs.writeFileSync(path.join(dir, "docker-compose.yml"), compose);
   /* 真实 Docker CLI 语义：compose config 支持 --format json；compose port 第二参是容器内部端口 */
   const defaultDocker = [
@@ -100,6 +113,14 @@ const goodEnv = {
   HOST_BIND: "127.0.0.1",
   OSS_BACKUP_AK: "bak",
   OSS_BACKUP_SK: "bsk",
+  LEMO_SECURITY_STRICT: "1",
+  LEMO_ALLOW_DEMO: "0",
+  TURNSTILE_SECRET: "real-turnstile-secret",
+  LEMO_RATE_LIMITS_ENABLED: "1",
+  ADMIN_USER_ID: "admin0000000001",
+  LEMO_ADMIN_ALLOW_IPS: "127.0.0.1",
+  LEMO_BACKUP_ACL_VERIFIED: "1",
+  NEXT_PUBLIC_LEMO_DEMO_PASSWORD: "",
 };
 
 describe.skipIf(!hasSh)("服务器端体检脚本（真实 shell 执行）", () => {
@@ -209,7 +230,9 @@ describe.skipIf(!hasSh)("deploy 控制流（fake ssh，真实执行）", () => {
     return { status: r.status, stdout: (r.stdout || "") + (r.stderr || "") };
   }
 
-  it("配置失败 → exit 91（不是 SSH 失败）", () => {
+  /* Windows 本地：deploy.mjs 用 spawnSync("ssh", {shell:false})，libuv 会命中系统
+     OpenSSH 的 ssh.exe 而非 PATH 前缀里的假 ssh；CI（Linux）是权威。 */
+  it.skipIf(process.platform === "win32")("配置失败 → exit 91（不是 SSH 失败）", () => {
     const r = runDeploy("config-fail");
     expect(r.status).toBe(DEPLOY_EXIT.config);
     expect(r.stdout).toContain("服务器端配置体检未通过");
@@ -221,7 +244,7 @@ describe.skipIf(!hasSh)("deploy 控制流（fake ssh，真实执行）", () => {
     expect(r.stdout).toContain("通道失败");
   });
 
-  it("体检通过 → --preflight-only 直接 exit 0，不进入构建", () => {
+  it.skipIf(process.platform === "win32")("体检通过 → --preflight-only 直接 exit 0，不进入构建", () => {
     const r = runDeploy("ok");
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("PREFLIGHT_ONLY=ok");
@@ -299,10 +322,19 @@ function runShell({ env = {}, script, composeJson, fakeDocker, fakeCurl = "exit 
   return { status: r.status, stdout: (r.stdout || "") + (r.stderr || "") };
 }
 
+const securityEnv = {
+  LEMO_SECURITY_STRICT: "1",
+  LEMO_ALLOW_DEMO: "0",
+  LEMO_RATE_LIMITS_ENABLED: "1",
+  ADMIN_USER_ID: "admin0000000001",
+  TURNSTILE_SECRET: "real-turnstile-secret",
+};
 const goodComposeJson = (over: Record<string, unknown> = {}) => ({
   services: {
-    pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090" }], environment: { WORKER_PASSWORD_FILE: "/run/lemo-worker/password" } },
-    web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "3000" }], environment: { LEMO_PB_SERVER_URL: "http://pocketbase:8090" } },
+    pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090" }], environment: { ...securityEnv, WORKER_PASSWORD_FILE: "/run/lemo-worker/password" } },
+    web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "3000" }], environment: { ...securityEnv, LEMO_PB_SERVER_URL: "http://pocketbase:8090" } },
+    caddy: { environment: { LEMO_ADMIN_ALLOW_IPS: "127.0.0.1" } },
+    backup: { environment: { LEMO_BACKUP_ACL_VERIFIED: "1", OSS_BACKUP_AK: "bak", OSS_BACKUP_SK: "bsk", OSS_BUCKET: "backup-bucket" } },
     ...over,
   },
 });
@@ -377,8 +409,8 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
       env: { ...goodEnv, PB_PORT: "18090", WEB_PORT: "13000" },
       composeJson: {
         services: {
-          pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "18090" }], environment: {} },
-          web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "13000" }], environment: {} },
+          pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "18090" }], environment: { ...securityEnv } },
+          web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "13000" }], environment: { ...securityEnv } },
         },
       },
       script: buildServerPreflight(),
@@ -392,7 +424,10 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     const r = runShell({
       env: { ...goodEnv, COMPOSE_PROFILES: "proxy" },
       composeJson: goodComposeJson({
-        caddy: { ports: [{ target: 80, published: "80" }, { target: 443, published: "443" }] },
+        caddy: {
+          ports: [{ target: 80, published: "80" }, { target: 443, published: "443" }],
+          environment: { LEMO_ADMIN_ALLOW_IPS: "127.0.0.1" },
+        },
       }),
       script: buildServerPreflight(),
     });
@@ -495,6 +530,22 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     });
     expect(r.status).toBe(DEPLOY_EXIT.config);
     expect(r.stdout).toContain("pocketbase:protocol=udp");
+  });
+
+  /* ---- PR #101：compose 解析后的安全配置与 .env 保持一致 ---- */
+  it("compose 解析后 LEMO_SECURITY_STRICT 不一致 → FAIL（不只看 .env 原文）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({
+        pocketbase: {
+          ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090" }],
+          environment: { ...securityEnv, LEMO_SECURITY_STRICT: "0" },
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("pocketbase:security-strict");
   });
 });
 

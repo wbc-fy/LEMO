@@ -2,6 +2,7 @@ import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
+import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 async function authed(req: Request) {
   const token = bearerFrom(req);
@@ -20,6 +21,8 @@ async function authed(req: Request) {
 
 /** GET /api/agent/history[?id=会话id] —— 会话列表 / 单会话消息（仅本人，PB 规则守底） */
 export async function GET(req: Request) {
+  const limited = rateLimitResponse(req, "agent-history", 120, 60_000);
+  if (limited) return limited;
   const a = await authed(req);
   if (a.err) return a.err;
   const pb = a.pb;
@@ -57,6 +60,8 @@ export async function GET(req: Request) {
 
 /** PATCH /api/agent/history?id= —— 重命名本人会话（DeepSeek 式历史管理） */
 export async function PATCH(req: Request) {
+  const limited = rateLimitResponse(req, "agent-history", 120, 60_000);
+  if (limited) return limited;
   const a = await authed(req);
   if (a.err) return a.err;
   const pb = a.pb;
@@ -77,6 +82,8 @@ export async function PATCH(req: Request) {
 
 /** DELETE /api/agent/history?id= —— 删除本人会话：先逐条删消息再删会话（PB 无级联） */
 export async function DELETE(req: Request) {
+  const limited = rateLimitResponse(req, "agent-history", 120, 60_000);
+  if (limited) return limited;
   const a = await authed(req);
   if (a.err) return a.err;
   const pb = a.pb;
