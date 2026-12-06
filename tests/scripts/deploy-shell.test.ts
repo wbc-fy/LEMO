@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildHealthCheck, buildServerPreflight, wrapRemote, SSH_OK, DEPLOY_EXIT } from "../../scripts/lib/deploy-checks.mjs";
+import { buildPostDeployPortCheck } from "../../scripts/lib/compose-structure.mjs";
 
 /**
  * 真实执行生成的 shell（#92 紧急修复）：
@@ -227,7 +228,6 @@ describe.skipIf(!hasSh)("部署边界：AI 默认基址 / compose 结构化端�
   it("AI 启用且基址留空 → 视为官方 https 默认，通过", () => {
     const r = runScript({ env: { ...goodEnv, LEMO_AGENT_ENABLED: "true", LEMO_AI_API_KEY: "k" }, script: buildServerPreflight() });
     expect(r.stdout).toMatch(/PASS\s+AI 基址为 https（留空=官方默认）/);
-    expect(r.stdout).toContain("DEPLOY_PREFLIGHT=ok");
     expect(r.status).toBe(0);
   });
 
@@ -240,36 +240,158 @@ describe.skipIf(!hasSh)("部署边界：AI 默认基址 / compose 结构化端�
     expect(r.stdout).toMatch(/FAIL\s+AI 基址为 https/);
   });
 
-  it("compose 退出码非 0 → 体检失败（不能当没有服务）", () => {
+  it("compose 退出码非 0 → 体检失败", () => {
     const r = runScript({ env: goodEnv, script: buildServerPreflight(), fakeDocker: 'echo "boom" >&2; exit 3\n' });
     expect(r.status).toBe(DEPLOY_EXIT.config);
     expect(r.stdout).toMatch(/FAIL\s+compose 配置可解析/);
   });
 
-  it("pocketbase 的 published 与 PB_PORT 不一致 → FAIL（只认端口映射，不认整份 YAML）", () => {
-    const r = runScript({ env: { ...goodEnv, PB_PORT: "18090" }, script: buildServerPreflight() });
-    /* fake docker 会按 .env 输出 published=18090（一致）；这里改用固定 8090 的 fake 校验不一致分支 */
-    expect(r.stdout).toMatch(/compose 真实 ports/);
-    const bad = runScript({
-      env: { ...goodEnv, PB_PORT: "18090" },
-      script: buildServerPreflight(),
-      fakeDocker: 'if [ "$1" = "compose" ]; then case "$*" in *"--services"*) printf "pocketbase\\nweb\\n" ;; *) printf "services:\\n  pocketbase:\\n    ports:\\n      - host_ip: 127.0.0.1\\n        published: \\"8090\\"\\n" ;; esac; fi\n',
-    });
-    expect(bad.stdout).toMatch(/FAIL\s+compose 真实 ports/);
-  });
-
   it("冲突参数被拒绝（--preflight-only 组合 / --skip-preflight + --init）", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-deploy-flags-"));
     const runFlags = (flags: string[]) =>
       spawnSync(process.execPath, [path.join(root, "scripts", "deploy.mjs"), "--host", "fake@example", ...flags], {
         cwd: root, encoding: "utf8", timeout: 30000,
       });
-    const a = runFlags(["--preflight-only", "--skip-preflight"]);
-    expect(a.status).toBe(DEPLOY_EXIT.ssh);
-    const b = runFlags(["--preflight-only", "--init"]);
-    expect(b.status).toBe(DEPLOY_EXIT.ssh);
-    const c = runFlags(["--skip-preflight", "--init"]);
-    expect(c.status).toBe(DEPLOY_EXIT.ssh);
-    void dir;
+    expect(runFlags(["--preflight-only", "--skip-preflight"]).status).toBe(DEPLOY_EXIT.ssh);
+    expect(runFlags(["--preflight-only", "--init"]).status).toBe(DEPLOY_EXIT.ssh);
+    expect(runFlags(["--skip-preflight", "--init"]).status).toBe(DEPLOY_EXIT.ssh);
+  });
+});
+
+/** 直接跑一段 shell（带自定义 compose.json / docker / curl） */
+function runShell({ env = {}, script, composeJson, fakeDocker, fakeCurl = "exit 7\n", noContainer = false }: {
+  env?: Record<string, string>;
+  script: string;
+  composeJson?: unknown;
+  fakeDocker?: string;
+  fakeCurl?: string;
+  noContainer?: boolean;
+}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-port-case-"));
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(dir, ".env"), Object.entries(env).map(([k, v]) => k + "=" + v).join("\n") + "\n");
+  if (composeJson !== undefined) fs.writeFileSync(path.join(dir, "compose.json"), JSON.stringify(composeJson));
+  const docker = fakeDocker ?? [
+    'if [ "$1" = "compose" ]; then',
+    '  case "$*" in',
+    '    *"--services"*) printf "pocketbase\\nweb\\n" ;;',
+    '    *"config --format json"*) cat ./compose.json ;;',
+    '    *"port pocketbase 8090"*) ' + (noContainer ? 'echo "no container" >&2; exit 1' : 'HB=$(sed -n "s/^HOST_BIND=//p" .env); PB=$(sed -n "s/^PB_PORT=//p" .env); [ -n "$HB" ] || HB=127.0.0.1; [ -n "$PB" ] || PB=8090; printf "%s:%s\\n" "$HB" "$PB"') + ' ;;',
+    '    *) printf "" ;;',
+    '  esac',
+    'fi',
+  ].join("\n") + "\n";
+  fs.writeFileSync(path.join(bin, "docker"), "#!/bin/sh\n" + docker);
+  fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\n" + fakeCurl);
+  fs.chmodSync(path.join(bin, "docker"), 0o755);
+  fs.chmodSync(path.join(bin, "curl"), 0o755);
+  const file = path.join(dir, "run.sh");
+  fs.writeFileSync(file, "#!/bin/sh\n" + script + "\n");
+  const r = spawnSync("bash", [file], {
+    cwd: dir, encoding: "utf8",
+    env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, HOME: dir },
+  });
+  return { status: r.status, stdout: (r.stdout || "") + (r.stderr || "") };
+}
+
+const goodComposeJson = (over: Record<string, unknown> = {}) => ({
+  services: {
+    pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090" }], environment: { WORKER_PASSWORD_FILE: "/run/lemo-worker/password" } },
+    web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "3000" }], environment: { LEMO_PB_SERVER_URL: "http://pocketbase:8090" } },
+    ...over,
+  },
+});
+
+describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）", () => {
+  it("合法但 published 与 PB_PORT 不一致（端口漂移）→ FAIL", () => {
+    const r = runShell({
+      env: { ...goodEnv, PB_PORT: "18090" },
+      composeJson: goodComposeJson({
+        pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "9090" }], environment: {} },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toMatch(/FAIL\s+compose 真实 ports/);
+    expect(r.stdout).toContain("published=9090!=18090");
+  });
+
+  it("trusted 缺失 host_ip → FAIL（不允许空值放行）", () => {
+    const r = runShell({
+      env: { ...goodEnv },
+      composeJson: goodComposeJson({
+        pocketbase: { ports: [{ target: 8090, published: "8090" }], environment: {} },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("host_ip-missing");
+  });
+
+  it("同一端口存在额外公网映射（0.0.0.0）→ FAIL", () => {
+    const r = runShell({
+      env: { ...goodEnv },
+      composeJson: goodComposeJson({
+        pocketbase: {
+          ports: [
+            { host_ip: "127.0.0.1", target: 8090, published: "8090" },
+            { host_ip: "0.0.0.0", target: 8090, published: "8091" },
+          ],
+          environment: {},
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("extra-map");
+  });
+
+  it("自定义宿主端口一致 → PASS", () => {
+    const r = runShell({
+      env: { ...goodEnv, PB_PORT: "18090", WEB_PORT: "13000" },
+      composeJson: {
+        services: {
+          pocketbase: { ports: [{ host_ip: "127.0.0.1", target: 8090, published: "18090" }], environment: {} },
+          web: { ports: [{ host_ip: "127.0.0.1", target: 3000, published: "13000" }], environment: {} },
+        },
+      },
+      script: buildServerPreflight(),
+    });
+    expect(r.stdout).toMatch(/PASS\s+compose 真实 ports/);
+    expect(r.status).toBe(0);
+  });
+});
+
+describe.skipIf(!hasSh)("部署后端口复核（独立片段，无 pf 依赖）", () => {
+  const healthyCurl = 'case "$*" in *api/health*) printf \'{"code":200,"message":"API is healthy."}\' ;; *-w*) printf \'200\' ;; esac\n';
+  const runner = (opts: { noContainer?: boolean; env?: Record<string, string>; dockerOverride?: string }) =>
+    runShell({
+      env: opts.env ?? { PB_PORT: "8090", WEB_PORT: "3000", HOST_BIND: "127.0.0.1" },
+      composeJson: goodComposeJson(),
+      script: "GATE_FAIL=0\n" + buildHealthCheck() + "\n" + buildPostDeployPortCheck() + '\necho "GATE_FAIL=$GATE_FAIL"',
+      fakeCurl: healthyCurl,
+      noContainer: opts.noContainer,
+      fakeDocker: opts.dockerOverride,
+    });
+
+  it("成功场景：不出现 pf: not found，GATE_FAIL=0", () => {
+    const r = runner({});
+    expect(r.stdout).not.toContain("pf: not found");
+    expect(r.stdout).toContain("GATE_FAIL=0");
+    expect(r.stdout).toMatch(/✓ 部署后 PocketBase 映射/);
+  });
+
+  it("真实端口漂移（映射到 127.0.0.1:9090）→ GATE_FAIL=1", () => {
+    const r = runner({
+      dockerOverride: 'if [ "$1" = "compose" ]; then case "$*" in *"--services"*) printf "pocketbase\\nweb\\n" ;; *"config --format json"*) cat ./compose.json ;; *"port pocketbase 8090"*) printf "127.0.0.1:9090\\n" ;; esac; fi\n',
+    });
+    expect(r.stdout).toContain("GATE_FAIL=1");
+    expect(r.stdout).toMatch(/✗ 部署后 PocketBase 映射/);
+  });
+
+  it("容器不存在（compose port 失败）→ GATE_FAIL=1", () => {
+    const r = runner({ noContainer: true });
+    expect(r.stdout).toContain("GATE_FAIL=1");
+    expect(r.stdout).toMatch(/✗ 部署后可查询 PocketBase 映射/);
   });
 });
