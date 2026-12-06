@@ -73,8 +73,13 @@ export function buildServerPreflight() {
     /* --- Compose 查询：失败必须算失败，不能当成"没有服务" --- */
     'SERVICES=$(docker compose config --services 2>/dev/null)',
     'if [ -n "$SERVICES" ]; then pf 1 "compose 配置可解析" "$(echo "$SERVICES" | tr "\\n" "," )"; else pf 0 "compose 配置可解析" "docker compose config 失败或未启用"; fi',
-    'CFG=$(docker compose config 2>/dev/null)',
-    'if [ -n "$CFG" ]; then if echo "$CFG" | grep -q "host_ip: $HOST_BIND"; then pf 1 "compose 生效绑定与 HOST_BIND 一致" "$HOST_BIND"; else pf 0 "compose 生效绑定与 HOST_BIND 一致" "未找到 host_ip: $HOST_BIND"; fi; else pf 0 "compose 生效配置可读取" "docker compose config 无输出"; fi',
+    'CFG=$(docker compose config 2>/dev/null); CFG_RC=$?',
+    'if [ "$CFG_RC" -eq 0 ] && [ -n "$CFG" ]; then',
+    '  PB_BLOCK=$(printf "%s\n" "$CFG" | awk \'/^  pocketbase:$/{f=1;next} /^  [a-z0-9_-]+:$/{f=0} f\')',
+    '  if printf "%s\n" "$PB_BLOCK" | grep -q "published: \"$PB_PORT\""; then',
+    '    if printf "%s\n" "$PB_BLOCK" | grep -q "host_ip: $HOST_BIND"; then pf 1 "PB 端口映射与 HOST_BIND 一致" "$HOST_BIND:$PB_PORT"; else pf 0 "PB 端口映射与 HOST_BIND 一致" "pocketbase 未使用 host_ip: $HOST_BIND"; fi',
+    '  else pf 0 "PB 端口映射与 HOST_BIND 一致" "pocketbase 未发布 $PB_PORT"; fi',
+    'else pf 0 "compose 生效配置可读取" "docker compose config 退出码 $CFG_RC"; fi',
     /* --- 数据面：http(s) + 生产禁止明文 + 禁止 PB 直接公网暴露 --- */
     "PB_URL=$(VAL NEXT_PUBLIC_POCKETBASE_URL)",
     'case "$PB_URL" in http://*|https://*) pf 1 "数据面地址是 http(s)" ;; *) pf 0 "数据面地址是 http(s)" "$PB_URL" ;; esac',
@@ -101,7 +106,7 @@ export function buildServerPreflight() {
     'if [ -n "$SERVICES" ] && echo "$SERVICES" | grep -qx worker; then if [ "$OSS_N" = "4" ]; then pf 1 "worker 启用时 OSS 凭据齐全"; else pf 0 "worker 启用时 OSS 凭据齐全" "$OSS_N/4"; fi; fi',
     /* --- AI：启用才要求密钥与 https 基址 --- */
     'AI_ON=$(VAL LEMO_AGENT_ENABLED)',
-    'if [ "$AI_ON" = "true" ]; then AI_KEY=$(VAL LEMO_AI_API_KEY); [ -n "$AI_KEY" ] && pf 1 "AI 通道已配置密钥" || pf 0 "AI 通道已配置密钥"; AI_URL=$(VAL LEMO_AI_BASE_URL); case "$AI_URL" in https://*) pf 1 "AI 基址为 https" ;; *) pf 0 "AI 基址为 https（或留空走默认）" "$AI_URL" ;; esac; fi',
+    'if [ "$AI_ON" = "true" ]; then AI_KEY=$(VAL LEMO_AI_API_KEY); [ -n "$AI_KEY" ] && pf 1 "AI 通道已配置密钥" || pf 0 "AI 通道已配置密钥"; AI_URL=$(VAL LEMO_AI_BASE_URL); if [ -z "$AI_URL" ]; then pf 1 "AI 基址为 https（留空=官方默认）"; else case "$AI_URL" in https://*) pf 1 "AI 基址为 https" ;; *) pf 0 "AI 基址为 https" "$AI_URL" ;; esac; fi; fi',
     'echo "PREFLIGHT_FAIL=$PREFLIGHT_FAIL"',
     'echo "PREFLIGHT_TOTAL=$PREFLIGHT_TOTAL"',
     'if [ "$PREFLIGHT_FAIL" = "0" ]; then echo "DEPLOY_PREFLIGHT=ok"; exit 0; fi',
