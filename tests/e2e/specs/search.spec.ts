@@ -3,7 +3,7 @@
  *   1) /search?q=星尘 命中改件与笔记，tab 切换只保留对应分组；
  *   2) 设计师分组服务端分页：第二页失败保留首屏、同页重试、追加后无重复（复审 P2.2）。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
 const DESIGNERS_QUERY = "**/api/lemo/designers/query";

@@ -7,7 +7,7 @@
  * 竞态控制是"网络闸门 + 帧结算"，不是固定 sleep：route.fetch() 先取到真实响应，
  * 由测试在确认新结果已渲染后放行旧响应，再等两帧检查没有闪回。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { settleFrames, state } from "../support/helpers";
 
 const QUERY_URL = "**/api/lemo/designers/query";

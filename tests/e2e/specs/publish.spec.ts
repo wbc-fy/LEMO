@@ -3,7 +3,7 @@
  * 登录 → /publish 发一篇笔记 → PB 真行落库（抓 POST 响应取 legacyId）→
  * /me/posts 可见 → 详情页标题/正文 → 喜欢写穿 → /me/likes 能找到。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
 test.describe("核心作品业务链路", () => {

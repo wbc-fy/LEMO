@@ -17,9 +17,15 @@
 - 关键运维入口加轻量依赖体检：E2E 启动前检查 Node/Next/Playwright CLI/Chromium/PB 二进制；`verify:head` 先检查 git 可用。
 - 分支保护核实并收紧：`main` 保持 strict + enforce admins，必需检查由两项扩为三项（`Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`）；下线 E2E job 时必须同步移除该必需检查，否则 PR 会停在 Expected。
 
+### 合并后复审收尾（隔离补丁）
+- **本地 `.env` 隔离**：E2E env 注入 `__NEXT_PROCESSED_ENV=true`，Next 的 `loadEnvConfig` 直接跳过 `.env/.env.local/.env.production/.env.vault` 读取；回归用例在临时目录写假生产 `.env*` 并断言不被加载。本地实测在仓内放假的 `.env.local/.env.production` 后完整 E2E 仍绿、无外部请求。
+- **配置键校正**：实测键为 `NEXT_PUBLIC_TURNSTILE_SITEKEY`（非 `SITE_KEY`），已纳入清空键；新增"示例 `.env` 外部服务键完整性"测试（AI/OSS/CDN/SMTP/Turnstile 的每个键在 E2E env 中必须为空或安全值），并确认错误日志只报键名、不回显任何凭据/外部地址值。
+- **共享网络守卫**：提取 `support/fixtures.ts` 自动 fixture，所有规格统一只允许**本轮** Next 与临时 PB 的确切 origin（HTTP + WebSocket），越界请求 abort 并让用例失败；`isolation.spec.ts` 只消费守卫数据。
+- **动态 PB 端口**：每轮 `getFreePort()` 选空闲端口并经 `setPbPort()` 注入 `E2E_PB_PORT`/`E2E_PB_URL`，不再固定 18090。
+
 ### 验证
-- 本地：`tsc --noEmit` 0 错；E2E **10/10**（真实栈，21.1s）；失败证据（截图/trace/error-context）在首轮发布链路失败时实测生成；`.next` 的 BUILD_ID 在 E2E 前后不变。
-- CI：五项检查全绿，`Browser E2E` 已成为必需检查。
+- 本地：`tsc --noEmit` 0 错；E2E **10/10**（真实栈）；隔离单测 **7/7**（假生产 env / 假 `.env` 文件 / 外部键完整性 / 凭据不回显）；`.next` 的 BUILD_ID 在 E2E 前后不变。
+- CI：五项检查全绿，`Browser E2E` 为必需检查。
 
 ## 未发布 · V3.1.7 P2 最后一批：CI 与运维可靠性（运行时部分）
 

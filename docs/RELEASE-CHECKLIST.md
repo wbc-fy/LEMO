@@ -11,7 +11,7 @@
 
 | # | 项目 | 方式 | 证据 |
 |---|---|---|---|
-| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 79 文件 / 643 例；23 条 POSIX shell 用例在本地 Windows 跳过、CI 全跑） |
+| 1.1 | 单元/组件测试 | [自动] | `npm test`（当前 79 文件 / 646 例；23 条 POSIX shell 用例在本地 Windows 跳过、CI 全跑） |
 | 1.2 | 类型检查 | [自动] | `npm run typecheck` |
 | 1.3 | 生产构建 | [自动] | `npm run build`（独立工作树，勿在主工作树跑） |
 | 1.4 | 真实 PocketBase 集成 | [自动] | `PB_BINARY=… node --test tests/pocketbase/community.integration.mjs`（当前 72 项） |
@@ -20,7 +20,7 @@
 | 1.7 | Actions 固定版本与最小权限 | [人工] | 工作流内 `uses: …@<sha>` + 顶层 `permissions: contents: read` |
 | 1.8 | main 合并后仍有验证 | [自动] | `push: branches: [main]` 触发同一套检查 |
 | 1.9 | Git HEAD 文件完整性 | [自动] | `npm run verify:head`（`git fsck` + 冲突/删除/缺失/未提交改动四检；CI 在构建前跑）。**只覆盖已跟踪文件**：从未 `git add` 的新文件不在其范围，发版前仍需 `git status --short` 人工确认新增文件为零 |
-| 1.10 | 浏览器端到端（认证 / 会话恢复 / A/B 切号 / A/B 旧请求竞态 / 旧查询隔离 / 搜索 / 设计师分页含第二页失败重试 / 运行时隔离 / 发布—详情—喜欢） | [自动] | `npm run test:e2e`：真实 `next build`+`next start`、临时 PocketBase（全量迁移）、真实 Chromium；**隔离构建目录 `.e2e-next`（无复用模式，普通 `.next` 构建前后 ID 必须不变）**；宿主 env 先清洗（只回环、每轮随机内部密钥、AI/OSS/CDN/SMTP/Turnstile 全关）；运行时断言浏览器请求只访问回环；0 retry、串行、无固定 sleep。失败留 trace/截图 + 前后端日志（CI 附件 `e2e-artifacts`，保留 7 天） |
+| 1.10 | 浏览器端到端（认证 / 会话恢复 / A/B 切号 / A/B 旧请求竞态 / 旧查询隔离 / 搜索 / 设计师分页含第二页失败重试 / 运行时隔离 / 发布—详情—喜欢） | [自动] | `npm run test:e2e`：真实 `next build`+`next start`、临时 PocketBase（全量迁移）、真实 Chromium；**隔离构建目录 `.e2e-next`（无复用模式，普通 `.next` 构建前后 ID 必须不变）**；**PB 端口每轮动态**；宿主 env 先清洗（只回环、每轮随机内部密钥、AI/OSS/CDN/SMTP/Turnstile 全关）且 `__NEXT_PROCESSED_ENV=true` 阻止 Next 读取本地 `.env*`；**所有规格共用自动网络守卫，只允许本轮 Next/PB 的确切 origin**；0 retry、串行、无固定 sleep。失败留 trace/截图 + 前后端日志（CI 附件 `e2e-artifacts`，保留 7 天） |
 
 ### 2. 数据库迁移
 

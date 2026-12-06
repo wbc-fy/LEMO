@@ -25,10 +25,10 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  artifactsDir, e2eDir, host, pbPort, pbUrl, repoRoot, resultsDir, webPort, webUrl,
+  artifactsDir, e2eDir, host, pbUrl, repoRoot, resultsDir, setPbPort, webPort, webUrl,
 } from "./support/config.mjs";
 import { assertE2EIsolation, sanitizeE2EEnv } from "./support/env.mjs";
-import { assertPortFree, resolvePocketBaseBinary, startPocketBase } from "./support/pocketbase.mjs";
+import { assertPortFree, getFreePort, resolvePocketBaseBinary, startPocketBase } from "./support/pocketbase.mjs";
 import { seed } from "./support/seed.mjs";
 
 const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
@@ -42,7 +42,8 @@ const normalBuildId = join(repoRoot, ".next", "BUILD_ID");
 
 /** 每轮随机内部密钥：不继承宿主（避免把真实 LEMO_INTERNAL_SECRET 带进 E2E）。 */
 const internalSecret = randomBytes(24).toString("hex");
-const env = sanitizeE2EEnv(process.env, { pbUrl, webUrl, internalSecret, distDir: distDirName });
+/** 动态 PB 端口在 main() 里选中后写入；sanitize 必须等端口确定。 */
+let env;
 
 function tail(text, lines = 40) {
   return String(text).trim().split(/\r?\n/).slice(-lines).join("\n");
@@ -104,14 +105,19 @@ async function waitForWeb(deadlineMs = 90_000) {
 
 async function main() {
   const deps = await preflightDependencies();
+  // 每轮挑一个空闲 PB 端口（避免固定 18090 与宿主服务/并行任务冲突）
+  setPbPort(await getFreePort());
+  env = sanitizeE2EEnv(process.env, {
+    pbUrl: pbUrl(), webUrl, internalSecret, distDir: distDirName,
+  });
   assertE2EIsolation(env);
+
   await rm(artifactsDir, { recursive: true, force: true });
   await rm(resultsDir, { recursive: true, force: true });
   await mkdir(artifactsDir, { recursive: true });
 
-  await assertPortFree(pbPort, "PocketBase");
   await assertPortFree(webPort, "Next");
-  console.log(`[e2e] run=${runId} web=${webUrl} pb=${pbUrl} dist=${distDirName}`);
+  console.log(`[e2e] run=${runId} web=${webUrl} pb=${pbUrl()} dist=${distDirName}`);
   console.log(`[e2e] chromium=${deps.chromium}`);
   console.log(`[e2e] pocketbase=${deps.pbBinary}`);
 
@@ -158,6 +164,7 @@ async function main() {
       ...env,
       E2E_STATE_FILE: statePath,
       E2E_BASE_URL: webUrl,
+      E2E_PB_URL: pbUrl(),
       E2E_REPO_ROOT: repoRoot,
       E2E_RUN_ID: runId,
     };

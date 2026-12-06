@@ -5,7 +5,7 @@
  *      全程用站内客户端导航（不整页 reload）切到 B，等 B 的新身份与新列表建立后，
  *      再释放 A 的旧响应；旧响应必须被丢弃、不得回填 B 的列表。
  */
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../support/fixtures";
 import { loginAs, logout, settleFrames, state } from "../support/helpers";
 
 const MY_POSTS_URL = "**/api/collections/posts/records*";
