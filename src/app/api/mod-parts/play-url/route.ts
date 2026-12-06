@@ -70,6 +70,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: false, error: "登录状态已失效，请重新登录" }, { status: 401 });
     }
     uid = bearer.uid;
+    /* 认证后再按 uid 限流：共享出口（校园网/公司 NAT）不会互相挤占，单账号也不能无限换 IP。 */
+    const userLimited = rateLimitResponse(req, "mod-play-url-user", 60, 60_000, uid);
+    if (userLimited) return userLimited;
   }
   let res: Response;
   try {

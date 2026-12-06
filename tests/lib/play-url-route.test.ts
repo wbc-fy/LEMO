@@ -156,6 +156,25 @@ describe("R-09 play-url 授权矩阵", () => {
     delete process.env.CDN_MODS_AUTH_KEY;
   });
 
+  it("认证后按 uid 限流：同账号换 IP 仍 429，不同账号不受影响", async () => {
+    const uid = "limituser0000001";
+    vi.stubGlobal("fetch", mockFetch(BASE_ROW, { uid }));
+    let last = 0;
+    for (let i = 0; i < 65; i += 1) {
+      last = (await callRoute({
+        authorization: "Bearer token-" + uid,
+        "x-forwarded-for": `198.51.101.${i % 200}`,
+      })).status;
+    }
+    expect(last).toBe(429);
+
+    vi.stubGlobal("fetch", mockFetch(BASE_ROW, { uid: "otheruser0000001" }));
+    const other = await callRoute({
+      authorization: "Bearer token-other", "x-forwarded-for": "198.51.102.1",
+    });
+    expect(other.status).toBe(200);
+  });
+
   it("同 IP 高频 → 429（签名接口限流）", async () => {
     vi.stubGlobal("fetch", mockFetch(BASE_ROW));
     const ip = "198.51.100.200";

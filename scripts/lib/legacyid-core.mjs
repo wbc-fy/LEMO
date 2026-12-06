@@ -32,19 +32,46 @@ export function analyzeLegacyIds(snapshot) {
 }
 
 /**
- * 分页完整性校验：脚本每集合读完必须满足 rows.length === totalItems，
- * 且翻页期间 totalItems 不得变化（否则诊断可能漏行/重复行）。
+ * 分页期间元数据校验（每页调用，rows 尚未并入）：
+ *   - items 必须是数组；
+ *   - totalItems / totalPages / page 必须是非负安全整数；
+ *   - 翻页期间 totalItems 不得变化；
+ *   - page 不得越过 totalPages。
  * 返回 null 表示通过，否则返回错误文案。
  */
-export function checkPaginationComplete({ collection, rows, totalItems, firstTotalItems }) {
+export function checkPageMeta({ collection, items, totalItems, totalPages, page, firstTotalItems }) {
+  if (!Array.isArray(items)) return `${collection} items 不是数组`;
+  if (!Number.isSafeInteger(totalItems) || totalItems < 0) return `${collection} totalItems 无效`;
+  if (!Number.isSafeInteger(totalPages) || totalPages < 0) return `${collection} totalPages 无效`;
+  if (!Number.isSafeInteger(page) || page < 1) return `${collection} page 无效`;
+  if (page > totalPages && totalPages > 0) return `${collection} page ${page} 越过 totalPages ${totalPages}`;
   if (firstTotalItems != null && totalItems !== firstTotalItems) {
     return `${collection} 分页期间总数变化（${firstTotalItems}→${totalItems}）`;
   }
-  if (!Number.isSafeInteger(totalItems) || totalItems < 0) {
-    return `${collection} totalItems 无效`;
+  if (items.length > 0 && page === totalPages && items.length > 500) {
+    return `${collection} 末页行数异常（>500）`;
   }
+  return null;
+}
+
+/**
+ * 最终完整性校验（读完所有页后调用）：
+ *   - 累计行数必须等于 totalItems；
+ *   - 记录 id 必须存在且跨页唯一（防止服务端分页重复/漏行）。
+ * 与“翻页期间总数变化”分开，避免第二页把 rows=[] 传进最终检查导致必然失败。
+ */
+export function checkFinalRows({ collection, rows, totalItems }) {
+  if (!Array.isArray(rows)) return `${collection} rows 不是数组`;
+  if (!Number.isSafeInteger(totalItems) || totalItems < 0) return `${collection} totalItems 无效`;
   if (rows.length !== totalItems) {
     return `${collection} 分页不完整：读取 ${rows.length} 行，服务器报告 ${totalItems} 行`;
+  }
+  const seen = new Set();
+  for (const row of rows) {
+    const id = row && typeof row.id === "string" ? row.id : "";
+    if (!id) return `${collection} 存在缺少记录 id 的行`;
+    if (seen.has(id)) return `${collection} 记录 id 重复：${id}`;
+    seen.add(id);
   }
   return null;
 }

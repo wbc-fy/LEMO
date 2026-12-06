@@ -11,7 +11,7 @@
  * 生产只读；凭据只从环境变量读，不打印。
  */
 import { parseArgs } from "node:util";
-import { analyzeLegacyIds, checkPaginationComplete, formatLegacyReport } from "./lib/legacyid-core.mjs";
+import { analyzeLegacyIds, checkFinalRows, checkPageMeta, formatLegacyReport } from "./lib/legacyid-core.mjs";
 
 const COLLECTIONS = [
   "posts",
@@ -58,21 +58,18 @@ async function main() {
       const items = Array.isArray(body?.items) ? body.items : [];
       const totalItems = Number(body?.totalItems);
       const totalPages = Number(body?.totalPages);
-      if (!Number.isSafeInteger(totalItems) || !Number.isSafeInteger(totalPages) || totalPages < 0) {
-        throw new Error(`${name} 分页元数据无效（items/totalItems/totalPages）`);
-      }
+      const metaProblem = checkPageMeta({
+        collection: name, items, totalItems, totalPages, page, firstTotalItems: expectedTotal,
+      });
+      if (metaProblem) throw new Error(metaProblem);
       if (expectedTotal === null) expectedTotal = totalItems;
-      else {
-        const problem = checkPaginationComplete({ collection: name, rows: [], totalItems, firstTotalItems: expectedTotal });
-        if (problem) throw new Error(problem);
-      }
       collections[name].push(...items);
       if (page >= totalPages) break;
     }
-    const problem = checkPaginationComplete({
-      collection: name, rows: collections[name], totalItems: expectedTotal ?? -1, firstTotalItems: expectedTotal,
+    const finalProblem = checkFinalRows({
+      collection: name, rows: collections[name], totalItems: expectedTotal ?? 0,
     });
-    if (problem) throw new Error(problem);
+    if (finalProblem) throw new Error(finalProblem);
   }
 
   const report = analyzeLegacyIds({ collections });
