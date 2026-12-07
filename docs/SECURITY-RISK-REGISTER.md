@@ -19,7 +19,7 @@
 > 1. 编号只在本表定义。历史 PR/文档里编号引用错误的，在 §3 登记对应关系，**不修改历史提交**。
 > 2. 只靠 CI 全绿不得写成「已关闭」：CI 证明本仓代码行为，不证明生产配置、凭据状态、第三方控制台。
 > 3. 关闭依据必须可点开：PR 号 + 测试路径 + 文档路径，至少两项。
-> 4. 移动端/Android 侧新增风险用 `MOBILE-R-xx` 独立编号（§4），不占用 R-01…R-25。
+> 4. 移动端/Android 侧新增风险用 `MOBILE-R-xx` 独立编号（§5），不占用 R-01…R-25。
 > 5. 状态变更留痕（§6），不得只在对话里口头宣布关闭。
 
 ## 1. 风险台账（R-01 … R-25，编号与含义以第一轮红队报告为准）
@@ -36,12 +36,12 @@
 | R-08 | `ADMIN_USER_EMAIL` 按邮箱盲标 `isAdmin`，邮箱未验证 | 高（条件性） | 条件性 | **部分关闭** | `backend/setup.mjs` 改为**按 `users.id` 绑定**（`ADMIN_USER_ID`，严格模式缺失/查询失败即 `exit 1`）；`ADMIN_USER_EMAIL` 仅作兼容回退且要求 `verified === true`；测试 `tests/scripts/deploy-preflight.test.ts`（compose 环境校验 `ADMIN_USER_ID`）、本地手测（缺失 id → exit 1）；文档 [SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md) §1 | 生产 `ADMIN_USER_ID` 未配置/未验收；管理员指认仍无一次性 token 流程（转人工） |
 | R-09 | `play-url?prefer=original` 无视 license 下载原始件 | 高/中 | 已证实（代码） | **已关闭** | PR #102：`src/app/api/mod-parts/play-url/route.ts` 三档（online/display/original）按 license 与角色判定，original 仅授权方；`src/lib/modDelivery.ts` 签名；`src/features/modparts/ModPartActions.tsx` 前端联动；测试 `tests/lib/play-url-route.test.ts`（三档 × 角色矩阵）、`tests/ui/modpart-download-license.test.tsx`、`tests/pocketbase/community.integration.mjs`（原始件授权） | 无 |
 | R-10 | 公开页 `getFullList` 无界 + 无用户配额 | 高（可用性） | 已证实（代码） | **已关闭**（配额部分见 R-11） | PR #106 分页化 + PR #115 语义修正：`src/lib/api/cabinet.ts` 三个 `*Page()` 走服务端 `getList`（filter/sort 白名单）、`src/lib/api/posts/comments.ts` 的 `getCommentsPage`、`src/features/cabinet/useCabinetData.ts`（防抖/条件指纹/请求代次/总数语义）、收藏集详情按引用 id 取；静态守卫 `tests/lib/pagination-static-guard.test.ts`（禁止无 filter 的 `getFullList`）；测试 `tests/lib/pagination-public.test.ts`、`tests/lib/pagination-semantics.test.ts`、`tests/ui/cabinet-search.test.tsx` | 公开路径允许按 `price` 排序 → 相对价格顺序可被访客观察；`totalBoxes` 在真分页时退化为行数 |
-| R-11 | 图片/帖子/展柜无总量配额（仅 GLB 有） | 高（可用性/成本） | 已证实（代码） | **已关闭** | PR #108 建配额 + PR #116 账本化 + **PR #119 修对账误报与 recalc 覆盖竞态**（`version` 乐观并发、`orphanRecordDirs/unconfirmedDirs/scanLimit`、`POST /api/lemo/media/recalc`、迁移 `1798800003_media_usage_version.js`）：`backend/pb_hooks/_mediaquota.js`（磁盘真实字节统计、原子预留/结算/释放、对账）、迁移 `1798800001_media_usage.js`、`mediaquotadelete.pb.js`、cron `media_usage_recalc`、只读对账路由 `POST /api/lemo/media/reconcile`；接入 `posts/owned_models/virtual_collectibles/mod_parts/users` 全部 create/update 路径；测试 `tests/hooks/mediaquota.test.ts`（12 例）、`tests/pocketbase/media-quota.integration.mjs`（19 例：真实缺失/孤儿/跨页/并发超额/chunked/update 绕过/对账扫描上限不误报/真孤儿/记录不存在目录/recalc 并发一致性） | 账本残余：`e.app.delete()` 直删绕过删除钩子（cron 纠偏）、崩溃窗口少记一次落盘量、S3 部署 `$os.stat` 不可用按 fail closed；对账：缺记录判定依赖 sqlite `no rows in result set` 文案（升级后转 `unconfirmedDirs`，漏报而非误报）、未扫到记录的目录内杂文件需更大 `limit` 才计入、被 CAS 跳过的 owner 本轮不纠偏（≤10 分钟收敛） |
+| R-11 | 图片/帖子/展柜无总量配额（仅 GLB 有） | 高（可用性/成本） | 已证实（代码） | **部分关闭** | PR #108 建配额 + PR #116 账本化 + **PR #119 修对账误报与 recalc 覆盖竞态**（`version` 乐观并发、`orphanRecordDirs/unconfirmedDirs/scanLimit`、`POST /api/lemo/media/recalc`、迁移 `1798800003_media_usage_version.js`）：`backend/pb_hooks/_mediaquota.js`（磁盘真实字节统计、原子预留/结算/释放、对账）、迁移 `1798800001_media_usage.js`、`mediaquotadelete.pb.js`、cron `media_usage_recalc`、只读对账路由 `POST /api/lemo/media/reconcile`；接入 `posts/owned_models/virtual_collectibles/mod_parts/users` 全部 create/update 路径；测试 `tests/hooks/mediaquota.test.ts`（12 例）、`tests/pocketbase/media-quota.integration.mjs`（19 例：真实缺失/孤儿/跨页/并发超额/chunked/update 绕过/对账扫描上限不误报/真孤儿/记录不存在目录/recalc 并发一致性） | **未关闭子项**：① 只限制「媒体字节 + 文件数」，**无图片内容的行数总量配额**（纯文本帖子/藏品行可无限增长，不占媒体额度）；② 落盘与账本结算不是同一事务，持续并发下同一账号可能连续多轮被 CAS 跳过纠偏——「最长 10 分钟收敛」只是**理想上界，不是绝对保证**。其余残余：`e.app.delete()` 直删绕过删除钩子、崩溃窗口少记一次落盘量、S3 部署 `$os.stat` 不可用按 fail closed、对账缺记录判定依赖 sqlite `no rows in result set` 文案（升级后转 `unconfirmedDirs`，漏报而非误报）、未扫到记录的目录内杂文件需更大 `limit` 才计入 |
 | R-12 | 通知/举报/评论/私信垃圾与队列淹没：无频率、无每目标上限 | 中高 | 已证实（代码） | **已关闭** | PR #107 建限流 + PR #113 改独立原子计数：迁移 `1798800000_rate_counters.js`、`backend/pb_hooks/_ratecounters.js`（单条 `INSERT … ON CONFLICT … WHERE count < limit`）、`moderation.pb.js`（评论/私信）/`follows.pb.js`/`limits.pb.js`（举报）、清理 cron `ratecounters.pb.js`；阈值 `LEMO_LIMIT_*` 可调并经 compose 透传；测试 `tests/hooks/limits.test.ts`（16 例）、`tests/pocketbase/limits.integration.mjs`（40 并发恰好等于上限 / 多账号 / 删光业务行后仍 429 / 窗口恢复 / 21 人同报一目标均成功）、`tests/scripts/deploy-compose-env.test.ts` | 「计数写入 → 后续校验失败」是否随事务回滚未单独写真库用例；举报「查重→计数」非原子；目标级举报不再是硬闸（兜底=账号级 10/日 + 唯一索引） |
 | R-13 | 停用店铺仍在用户主页展示；店铺 URL 可在审核后更换 | 中 | 已证实（代码） | **部分关闭** | 读取端过滤：`src/lib/api/modparts/catalog.ts` 过滤 `status="disabled"`（PR #112）；URL 变更回待复核：`backend/pb_hooks/shopsguard.pb.js` + 迁移 `1798800002_shops_url_review.js` + 管理端 `src/features/admin/ShopsPanel.tsx` 核准通道（PR #117）；测试 `tests/ui/profile-shops.test.tsx`、`tests/hooks/shopsguard.test.ts`（30 例）、`tests/pocketbase/community.integration.mjs` | 存量店铺外链人工复核未做（迁移只标 `needsReview`）；复核 SOP（谁核、时效）未定 |
 | R-14 | `time`/`isAd` 客户端可写：自助置顶、伪造广告标（`featured` 属产品语义，报告明确不计入） | 中 | 已证实（代码） | **已关闭** | PR #117：`backend/pb_hooks/moderation.pb.js` posts create 非管理员强制 `time`/`lastReplyTime`=服务端时刻、`isAd=false`、`adLabel=""`；update 对四字段改值续行静默回滚；管理员/超管保留；测试 `tests/hooks/moderation.test.ts`（+4 例，修复前 2 红）、`tests/pocketbase/community.integration.mjs`（真实 PB：2099 被覆盖、PATCH 回滚、管理员保留、未带 time 落服务端时刻） | 存量被伪造的排序值无法批量区分（合法历史帖同样带 `time`）→ 需运营按异常时间抽查 |
 | R-15 | `posts.legacyId` 非唯一：评论 DoS（目标帖评论 400）与详情遮蔽 | 中（已知取舍） | 已证实（被测试锁定） | **部分关闭** | PR #102：迁移 `1798600000_posts_legacy_unique.js`（五张业务表 legacyId 非空 + 不可改，posts 额外唯一触发器）；`scripts/lib/legacyid-core.mjs` 只读诊断（分页完整性、items 类型、id 唯一）；测试 `tests/scripts/legacyid-core.test.ts`、`tests/pocketbase/community.integration.mjs`（新写入重复被触发器拒绝、分页诊断）、CLI 多页集成用例 | **存量重复未清理**（只读诊断可出报告，canonical 行与关联重映射需所有者决策，不盲删）；历史「重复→评论 400」测试预期随唯一触发器改为新写入即拒 |
-| R-16 | Worker GLB 解析无超时，单件可长时间占用串行 Worker；容器隔离不足 | 中（条件性） | 条件性 | **已关闭**（解析/超时部分） | PR #109：`worker/limits.mjs` 硬超时 + GLB 头复杂度闸门、失败隔离、队列自愈；PR #114：**单任务 fork 独立子进程**（`worker/task-runner.mjs` + `task-child.mjs`，到点 `SIGKILL`，只在 `close` 后 settle）、复杂度边界扩到顶点/primitive/节点/accessor/纹理解码/单图边长/STL；租约与 `*.processed.v1*.glb` 版本化键保留；测试 `tests/worker/task-hardening.test.ts`（13）、`tests/worker/task-subprocess.test.ts`（3，真实 fork，断言 `claimB > exitA`）、`tests/worker/complexity-bounds.test.ts`（23） | 容器加固（`read_only`/`cap_drop`/`pids_limit`/`no-new-privileges`/seccomp）**未做**（`docker-compose.yml` 仅 mem/cpu 限制）；每用户队列配额未做（依赖 R-11/R-12 间接收敛）→ 该子项未关闭 |
+| R-16 | Worker GLB 解析无超时，单件可长时间占用串行 Worker；容器隔离不足 | 中（条件性） | 条件性 | **部分关闭** | PR #109：`worker/limits.mjs` 硬超时 + GLB 头复杂度闸门、失败隔离、队列自愈；PR #114：**单任务 fork 独立子进程**（`worker/task-runner.mjs` + `task-child.mjs`，到点 `SIGKILL`，只在 `close` 后 settle）、复杂度边界扩到顶点/primitive/节点/accessor/纹理解码/单图边长/STL；租约与 `*.processed.v1*.glb` 版本化键保留；测试 `tests/worker/task-hardening.test.ts`（13）、`tests/worker/task-subprocess.test.ts`（3，真实 fork，断言 `claimB > exitA`）、`tests/worker/complexity-bounds.test.ts`（23） | **未关闭子项（容器纵深防御）**：`read_only`/`cap_drop`/`pids_limit`/`no-new-privileges`/seccomp **均未做**（`docker-compose.yml` 仅 mem/cpu 限制）；worker 容器内仍持有 PB/OSS 凭据与网络。另：每用户队列配额未做（依赖 R-11/R-12 间接收敛）。解析超时/子进程隔离本身已完成并有真实 fork 测试 |
 | R-17 | 主应用无 CSP/frame-ancestors/HSTS/nosniff，`/admin` 可被 iframe | 中 | 已证实（配置缺失） | **部分关闭** | `proxy/Caddyfile` 主站块增加基线安全头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`、`Strict-Transport-Security`（注释明确「完整脚本 CSP 需 nonce 另批做」） | **没有自动化断言**（`verify-security-docker` 未查响应头）→ 需人工 `curl -I` 验收；完整脚本 CSP（nonce）未做；`/admin` 关键操作**二次确认未做**（当前多数开关单击生效） |
 | R-18 | 生产 Caddy 解析到 2.4.6（2021） | 中 | 已证实（版本） | **未关闭** | 现状：`docker-compose.yml` 仍 `image: caddy:2`（未 pin 新版）；本仓已固化「升级需先验证 SSE 不压缩 / 日志 filter 语法 / `/_/` 反代」的注意事项（`proxy/Caddyfile` 注释） | 版本核查与升级**转入人工验收清单**（§2） |
 | R-19 | 备份/密钥：OSS 备份 ACL/SSE 未在代码中保证；cast 生产口令落盘 | 中（条件性） | 条件性 | **部分关闭** | 回执闸门：`scripts/lib/deploy-checks.mjs` 的 `LEMO_BACKUP_ACL_VERIFIED` + `scripts/preflight.mjs`（未回执则 FAIL）；测试 `tests/scripts/deploy-preflight.test.ts`；文档 [OPERATIONS.md](OPERATIONS.md)、[SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md) §4 | 备份桶 ACL/SSE **未核查**、AK/SK 未轮换、恢复演练未执行、cast 账号凭据未处置 → 转人工验收（§2） |
@@ -54,25 +54,45 @@
 
 **图例**：级别/置信度逐字沿用报告；状态见文首口径。
 
-## 2. 转入独立人工验收清单（代码/CI 不能替代）
+## 2. 生产上线验收清单（0/10，代码/CI 不能替代）
 
-以下事项**不由本表关闭**，由所有者/运维按回执验收，清单同步维护在
-[SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md)：
+以下事项**不由本表关闭**，由所有者/运维按回执逐项验收；详细步骤与回执字段同步维护在
+[SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md)。**当前进度 0/10。**
 
-| # | 人工事项 | 关联编号 | 回执要求 |
+| # | 级别 | 验收项 | 关联编号 | 通过判据（回执） |
+|---|---|---|---|---|
+| 1 | P0 | 轮换历史超管口令及泄露凭据（含备份 AK/SK） | R-01 / R-19 | 新口令外部超管登录 200、旧口令 400、`.env` 已同步；轮换记录（不回显口令） |
+| 2 | P0 | 确认生产 demo 账号已禁用 | R-01 | `email=demo@lemo.local` 行不存在，或存在但 `isBanned=true` 且口令非固定值；PB 容器重启后复查仍不重建/不复活 |
+| 3 | P0 | 核查 OSS 备份桶 ACL/SSE 与 RAM 权限 | R-19 | 控制台确认 private + SSE-KMS/SSE-OSS + RAM 仅该桶；`.env` 置 `LEMO_BACKUP_ACL_VERIFIED=1` 后 `npm run preflight -- --prod` PASS |
+| 4 | P0 | 核查严格模式、管理员绑定、限流及 Turnstile | R-06 / R-08 / R-12 / R-25 | `.env` 中 `LEMO_SECURITY_STRICT=1`、`ADMIN_USER_ID` 指向真实 users.id、`TURNSTILE_SECRET` 非空且非占位符；无 token 注册被拒；单次受控 429 验证 |
+| 5 | P0 | 完成真实备份恢复演练 | R-19 | 从 OSS 备份恢复到隔离实例：登录/帖子/图片抽查通过；演练时间与结果记录 |
+| 6 | P1 | 核查并升级 Caddy | R-18 | 升级到 2.x 新版本并 pin；验证 SSE 不压缩、日志 filter 语法、`/_/` 反代；或书面接受并加边缘缓解 |
+| 7 | P1 | 超管 MFA 或受控管理入口验收 | R-07 | MFA 未实现前不得写「已启用」；以 IP 白名单 + SSH 隧道替代并取证非白名单 `/_/` 404 |
+| 8 | P1 | 存量数据只读诊断 | R-13 / R-15 / R-21 / R-24 | 存量 legacyId 重复、非法/空 handle、待复核店铺外链的只读报告 + 所有者处置决策（不盲删） |
+| 9 | P1 | Android 真机完整回归 | MOBILE-R-05 / MOBILE-R-07 | 按 [mobile/TEST_REPORT.md](mobile/TEST_REPORT.md) §7 清单 A1–A5 逐项执行并留录屏/logcat |
+| 10 | P1 | 正式签名 APK 构建 | MOBILE-R-07 | 手动触发 `Production release APK`（keystore secrets 就位），产出已签名 APK 并校验签名 |
+
+**补充核验（随 #1–#10 一并取证，不单独计分）**：生产响应头实际下发（`curl -I /admin`，R-17）、cast 账号凭据处置（R-19）。
+
+## 3. 状态统计（按本表 §1 实际标记，可逐行复算）
+
+| 状态 | 条数 | 占比 | 编号 |
 |---|---|---|---|
-| 1 | **生产凭据轮换**：历史超管默认口令、demo 账号口令、备份 AK/SK | R-01 / R-19 | 轮换后外部超管登录 200、旧口令 400、`.env` 同步；demo 行不存在或已禁用 |
-| 2 | **OSS 备份桶 ACL/SSE**：private + SSE-KMS/SSE-OSS + RAM 最小权限 | R-19 | 控制台策略文本/截图（不入仓库）；`.env` 写 `LEMO_BACKUP_ACL_VERIFIED=1` 后 `preflight --prod` PASS |
-| 3 | **MFA**：超管 2FA/Passkey | R-07 | 未实现前不得写「已启用」；以 IP 白名单 + SSH 隧道替代并在清单标注 |
-| 4 | **历史数据诊断**：存量 legacyId 重复、存量非法/空 handle、存量待复核店铺外链 | R-15 / R-24 / R-21 | 只读诊断报告 + 所有者决策（不盲删、不批量改写） |
-| 5 | **Caddy 版本核查与升级** | R-18 | 升级到 2.x 新版本并 pin；验证 SSE 不压缩、日志 filter、`/_/` 反代；或明确接受并加边缘缓解 |
-| 6 | **Android 真机与正式签名构建** | MOBILE-R（§4） | 真机负向回归清单 + 正式签名 APK 构建回执（需 keystore secrets） |
-| 7 | 生产响应头人工核验（`curl -I /admin`） | R-17 | 取证 CSP `frame-ancestors`/XFO/HSTS/nosniff 实际下发 |
-| 8 | 生产 PB `rateLimits` 与实际生效阈值核验 | R-06 / R-12 | 超管确认 + 单次受控 429 验证（不做批量压测） |
-| 9 | 生产 `ADMIN_USER_ID` 绑定与 `TURNSTILE_SECRET` 配置核验 | R-08 / R-25 | 配置回执 + 缺失时严格模式启动失败的验证记录 |
-| 10 | cast 账号凭据处置 | R-19 | 改随机口令或停用 + 记录账号列表（不回显口令） |
+| 已关闭 | **12** | 48% | R-02、R-03、R-04、R-05、R-09、R-10、R-12、R-14、R-20、R-21、R-23、R-24 |
+| 部分关闭 | **12** | 48% | R-01、R-06、R-07、R-08、R-11、R-13、R-15、R-16、R-17、R-19、R-22、R-25 |
+| 未关闭 | **1** | 4% | R-18 |
+| 合计 | **25** | 100% | — |
 
-## 3. 历史编号引用纠正（不改历史提交，仅登记对应关系）
+**口径说明**
+
+- 本表只按 §1 每行的「状态」列计数；`R-16` 也只有一个状态（部分关闭），不按子项拆分计数。
+- **历史口径更正**：上一轮执行报告的叙述写「已关闭 15 / 部分关闭 8 / 未关闭 1」，与台账实际标记不符；
+  按当时台账（R-11/R-16 记为已关闭）应为 **14 / 10 / 1（56% / 40% / 4%）**。
+  本轮按所有者复审意见把 **R-11、R-16 改判为部分关闭**（R-11 缺「无图片内容的行数总量配额」且结算非原子；
+  R-16 容器纵深防御子项未做），故为 **12 / 12 / 1**。此更正属核销口径修正，不涉及代码变更。
+- 统计数字**不代表独立生产安全认证**；生产状态以 §2 的 0/10 验收回执为准。
+
+## 4. 历史编号引用纠正（不改历史提交，仅登记对应关系）
 
 旧登记表与历史 PR 描述里存在编号错配。**代码事实不变，只是标签纠正**：
 
@@ -88,7 +108,7 @@
 | `backend/pb_hooks/moderation.pb.js` 注释「R-20/R-21（2026-12-07 二轮复核追加四字段：time/lastReplyTime/isAd/adLabel）」 | R-20/R-21 | **R-14** | 该四字段可写属报告 R-14（排序/广告字段操纵）；R-20 是 `avatarStyle.url`、R-21 是 `shops.url` |
 | [SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md) 标题「R-01/R-06/R-07/R-08/R-19」 | R-06 | 保持 | 该文档语境下 R-06 指限流/注册闸门整体（与报告一致），无需改 |
 
-## 4. 移动端风险（MOBILE-R，独立编号，不占用 R-01…R-25）
+## 5. 移动端风险（MOBILE-R，独立编号，不占用 R-01…R-25）
 
 | ID | 风险 | 状态 | 依据 | 剩余 |
 |---|---|---|---|---|
@@ -100,7 +120,7 @@
 | MOBILE-R-06 | OSS 预签名 GET 与 HEAD 预检方法不兼容（签名按 GET 计算） | **已关闭（等价验证）** | `LemoDownloadProbe`：HEAD 403/405/501 → `Range: bytes=0-0` GET；测试 `LemoDownloadProbeTest`（用 `ServerSocket` 手写服务端复现，CI `testDebugUnitTest`）；PR #111 | 未打真实 OSS 桶，建议随真机验收抽查一次 |
 | MOBILE-R-07 | 真机负向回归与正式签名构建未执行 | **未关闭** | [mobile/TEST_REPORT.md](mobile/TEST_REPORT.md) §7 清单（A1–A5 全部待真机；签名构建需 secrets） | 转 §2 #6 人工验收 |
 
-## 5. 怎么复核这张表（每项可重跑）
+## 6. 怎么复核这张表（每项可重跑）
 
 | 想验的东西 | 命令/入口 | 通过判据 |
 |---|---|---|
@@ -112,10 +132,10 @@
 | 移动端策略 | Android CI `Native tests + debug APK` | `testDebugUnitTest` + `assembleDebug` 成功 |
 | 人工项 | [SECURITY-MANUAL-ACCEPTANCE.md](SECURITY-MANUAL-ACCEPTANCE.md) | 逐项勾选并留回执；未勾选不得把对应编号写成已关闭 |
 
-## 6. 变更记录
+## 7. 变更记录
 
 | 日期 | 变更 | 说明 |
 |---|---|---|
 | 2026-12-07 | 建立本表（PR #117，合并 `f3e257d`） | 首次固化编号与关闭依据 |
 | 2026-12-07 | 第五轮收尾同步（PR #118，合并 `a6cd43d`） | 并入 #111/#113/#114/#115/#116/#117 结果；**但编号对照沿用推断，R-06/R-14/R-20/R-21/R-25 与报告不一致** |
-| 2026-12-07 | **按第一轮红队报告原文重写（本提交）** | 逐条登记 R-01…R-25，恢复原始含义/级别/置信度；纠正 R-06↔R-25、R-14、R-20↔R-21 的历史错配（§3）；新增 MOBILE-R 编号（§4）与人工验收清单（§2）；补充本轮媒体对账/账本一致性整改（R-11 行） |
+| 2026-12-07 | **按第一轮红队报告原文重写（PR #120，合并 `f88678d`）** | 逐条登记 R-01…R-25，恢复原始含义/级别/置信度；纠正 R-06↔R-25、R-14、R-20↔R-21 的历史错配（§4）；新增 MOBILE-R 编号（§5）与人工验收清单（§2）；补充本轮媒体对账/账本一致性整改（R-11 行） |
