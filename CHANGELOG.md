@@ -36,6 +36,37 @@
   `tests/hooks/_harness.ts` 补 `$apis` stub（此前 follows 钩子整文件加载失败，旧用例假绿）。
 - 回滚：回退本次 commit 即恢复旧计数；`rate_counters` 表留在库中无副作用（可 `migrate down` 删除）。
   阈值均可用 env 调回旧默认（默认值与旧实现一致）。
+## 未发布 · R-16 跟进：worker 单件加工子进程隔离与复杂度边界增强（2026-12-07 晚）
+
+上一轮把 `withTimeout` 覆盖到单件全流程，但 `Promise.race` 的 timer 是宏任务：同步死循环 /
+draco 解码卡死期间事件循环不转，任务仍能靠心跳永久占租约（已如实登记为剩余风险）。本批把
+「单件加工」搬进独立 fork 子进程，并补齐四类解码前复杂度边界。
+
+- 新增 `worker/task-runner.mjs`（父进程调度）：输入字节写临时文件 → `fork("worker/task-child.mjs")`
+  → `setTimeout` 到点 `kill("SIGKILL")`（Windows = TerminateProcess）→ **只在 `exit`/`close`
+  确认子进程退出后**才 reject；临时目录 finally 整目录删除（超时被杀同样删）。
+- 新增 `worker/task-child.mjs`（子进程入口）：读临时输入 → 复杂度闸门二次校验 →
+  gltf-transform 五步加工 → 产物写临时文件 → IPC 回报统计；非零退出/崩溃由父进程判该任务失败，
+  走既有 `pb.fail`，不影响后续任务；`process.on("disconnect")` 防父进程消失后空转。
+- `worker/index.mjs`：`runOnce` 增加 `executor`（生产 boot 显式 `child`；注入 io 的离线测试
+  保留同进程兼容），单件总预算按阶段分配；超时/崩溃统一在子进程退出后回写失败；父进程不再
+  提前 `makeIO()`（回填用 io 惰性创建），给子进程工作集留内存。
+- **保留不动**：租约机制（`leaseToken`/`leaseUntil`/心跳/回收）与版本化产物键
+  （`*.processed.v1.glb`，含 leaseToken 批次后缀）语义完全不变。
+- 新增边界（全部走 env，非法值拒绝启动）：顶点数 `LEMO_WORKER_MAX_VERTICES`（默认 600 万）、
+  图元数 `LEMO_WORKER_MAX_PRIMITIVES`（5 万）、场景节点数 `LEMO_WORKER_MAX_NODES`（10 万）、
+  accessor 元素总量 `LEMO_WORKER_MAX_ACCESSOR_ELEMENTS`（6000 万）、内嵌纹理解码后总字节
+  `LEMO_WORKER_MAX_TEXTURE_BYTES`（512MB，按 RGBA 展开估算）与单图边长
+  `LEMO_WORKER_MAX_TEXTURE_SIDE`（8192）；纹理尺寸只读 PNG IHDR / JPEG SOF / WebP 头，
+  不解像素，认不出格式按 ×64 保守估算；外链纹理在单文件 GLB 中 fail closed。
+- STL 按「84 + 50×面数」估算三角面数（`LEMO_WORKER_MAX_STL_TRIANGLES`，默认 70 万 ≈ 默认
+  32MB 字节上限下的最大面数，默认配置下不改变既有行为）；STL skipped 结案语义不变。
+- 回归测试：新增 `tests/worker/task-subprocess.test.ts`（3 例，真实 fork：同步死循环超时强杀
+  + `pb.fail` + 「A 的 exit 之后才 claim B」顺序断言、非零退出隔离、真实 GLB 加工跑通）与
+  `tests/worker/complexity-bounds.test.ts`（23 例）；修复前 2 个文件 20 红 3 绿 + 子进程用例
+  因模块缺失 0 test，修复后 26 绿；既有 `task-hardening.test.ts` 13 例与 `pipeline-gate.test.ts`
+  等全部继续通过。
+- compose / `.env.production.example` 同步七项新 env，默认值即生产建议，可单项回退。
 
 ## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
 
