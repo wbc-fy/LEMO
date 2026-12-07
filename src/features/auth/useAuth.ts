@@ -57,7 +57,10 @@ type AuthSnapshot = Pick<AuthState, "user" | "isLoggedIn" | "isRemote">;
 
 const SNAPSHOT_TTL_MS = 5_000;
 let snapshotCache: { key: string; at: number; value: AuthSnapshot } | null = null;
-let snapshotInflight: { key: string; promise: Promise<AuthSnapshot> } | null = null;
+let snapshotInflight: { key: string; promise: Promise<AuthSnapshot | null> } | null = null;
+/* 请求代次：A→B 切号后，旧请求即使迟到也不得覆盖新身份缓存（同键 refresh 乱序同理）。 */
+let snapshotSeq = 0;
+let snapshotAppliedSeq = 0;
 
 /** 会话键：未登录/登出统一 "anon"，登录后带 id+token（换号/续期必然换键） */
 function authSnapshotKey(): string {
@@ -89,14 +92,23 @@ async function waitForSessionHydration(): Promise<void> {
   });
 }
 
-async function readAuthSnapshot(force = false): Promise<AuthSnapshot> {
+async function readAuthSnapshot(force = false, attempt = 0): Promise<AuthSnapshot> {
   await waitForSessionHydration();
+  /* 请求身份必须在发起时固定；后续只认这个 key，绝不在完成时用“当前会话”重算。 */
   const key = authSnapshotKey();
   if (!force && snapshotCache && snapshotCache.key === key && Date.now() - snapshotCache.at < SNAPSHOT_TTL_MS) {
     return snapshotCache.value;
   }
-  if (!force && snapshotInflight?.key === key) return snapshotInflight.promise;
-  const promise = (async () => {
+  if (!force && snapshotInflight?.key === key) {
+    const shared = await snapshotInflight.promise;
+    if (shared) return shared;
+    /* 共享请求发现身份已变：重新按当前身份读一次，避免把旧身份交给调用方。 */
+    if (attempt < 1) return readAuthSnapshot(force, attempt + 1);
+    return { user: null, isLoggedIn: false, isRemote: true };
+  }
+
+  const seq = ++snapshotSeq;
+  const promise = (async (): Promise<AuthSnapshot | null> => {
     // remoteBoot 在客户端会触发 ensureSession（首访自动演示登录 / 复用持久化会话）
     const isRemote = await remoteBoot();
     const isLoggedIn = sessionUserId() !== null;
@@ -106,14 +118,25 @@ async function readAuthSnapshot(force = false): Promise<AuthSnapshot> {
     } catch {
       user = null;
     }
-    // 键要在 remoteBoot 之后重算：首访演示自动登录会在这里才拿到会话
+    /* 身份在请求期间发生变化（A→B / 登出 / token 续期）：
+       本次结果作废，不写缓存，调用方重读当前身份。 */
+    if (authSnapshotKey() !== key) return null;
     const value: AuthSnapshot = { user, isLoggedIn, isRemote };
-    snapshotCache = { key: authSnapshotKey(), at: Date.now(), value };
+    /* 同键并发（两个 refresh）乱序返回时，只让代次更大的写缓存。 */
+    if (seq > snapshotAppliedSeq) {
+      snapshotAppliedSeq = seq;
+      snapshotCache = { key, at: Date.now(), value };
+    }
     return value;
   })();
   snapshotInflight = { key, promise };
   try {
-    return await promise;
+    const result = await promise;
+    if (!result) {
+      if (attempt < 1) return readAuthSnapshot(force, attempt + 1);
+      return { user: null, isLoggedIn: false, isRemote: true };
+    }
+    return result;
   } finally {
     if (snapshotInflight?.promise === promise) snapshotInflight = null;
   }
