@@ -51,12 +51,58 @@ final class LemoDownloader {
         if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
         if (!isLemoHost(uri.getHost())) return false;
         if (uri.getUserInfo() != null) return false;
+        /* 只接受 HTTPS 默认端口（getPort()==-1 表示未显式指定）或 443；
+           https://mods.lemo67.com:8443/... 这类非标准端口一律拒绝。 */
+        int port = uri.getPort();
+        if (port != -1 && port != 443) return false;
         String path = uri.getPath();
         if (path == null) return false;
         String lower = path.toLowerCase(Locale.ROOT);
         if (!lower.startsWith("/mod-parts/")) return false;
         if (lower.contains("..") || lower.contains("\\") || lower.contains("//")) return false;
         return hasAllowedExtension(lower);
+    }
+
+    /**
+     * 重定向安全边界：DownloadManager 会自行跟随 302/307，若不预检，一次跳转就能把
+     * 白名单下载变成任意 URL 抓取（内网探测 / 非白名单域名 / 明文 http）。
+     * 这里手动逐跳解析（最多 4 跳），每一跳都必须通过 isModelUrl；任何一跳不合格
+     * 就放弃下载。返回最终可下载地址（null = 不合格或网络失败）。
+     *
+     * 说明：真正的下载仍交给系统 DownloadManager（它的重定向不再受我们控制），
+     * 因此预检只能降低而不是消除风险；真机验收需覆盖「跳转到非白名单域名」用例。
+     */
+    static Uri resolveRedirects(Uri uri) {
+        Uri current = uri;
+        for (int hop = 0; hop < 4; hop += 1) {
+            if (!isModelUrl(current)) return null;
+            java.net.HttpURLConnection connection = null;
+            try {
+                connection = (java.net.HttpURLConnection) new java.net.URL(current.toString()).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(8000);
+                connection.setRequestMethod("HEAD");
+                String cookie = CookieManager.getInstance().getCookie(current.toString());
+                if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+                int code = connection.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || location.isEmpty()) return null;
+                    /* android.net.Uri 没有 resolve()，用 java.net.URI 做相对/绝对地址解析。 */
+                    Uri next = Uri.parse(java.net.URI.create(current.toString()).resolve(location).toString());
+                    if (!isModelUrl(next)) return null;
+                    current = next;
+                    continue;
+                }
+                return (code >= 200 && code < 300) ? current : null;
+            } catch (Exception error) {
+                return null;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+        return null;
     }
 
     /** 旧的 attachment/octet-stream 兜底已移除：下载许可只由模型 URL 白名单决定。 */
@@ -84,7 +130,20 @@ final class LemoDownloader {
             );
             return;
         }
-        enqueue(activity, webView, uri, contentDisposition, mimeType);
+        /* 网络预检放到后台线程：不能在主线程做 HEAD（StrictMode/ANR）。 */
+        final WebView target = webView;
+        final String disposition = contentDisposition;
+        final String mime = mimeType;
+        new Thread(() -> {
+            Uri resolved = resolveRedirects(uri);
+            activity.runOnUiThread(() -> {
+                if (resolved == null) {
+                    Toast.makeText(activity, "下载地址不可用或跳转到非白名单站点，已取消", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                enqueue(activity, target, resolved, disposition, mime);
+            });
+        }, "lemo-download-precheck").start();
     }
 
     static void enqueue(MainActivity activity, WebView webView, Uri uri, String contentDisposition, String mimeType) {
