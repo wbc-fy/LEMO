@@ -1,4 +1,4 @@
-/// <reference path="../pb_data/types.d.ts" />
+﻿/// <reference path="../pb_data/types.d.ts" />
 /**
  * ============================================================
  * 乐模 LEMO —— 内容安全钩子（批次6②：敏感词过滤，发布侧拦截）
@@ -156,6 +156,15 @@ onRecordCreateRequest((e) => {
     if (err && err.status === 429) throw err;
     console.log("[moderation] 业务限流检查异常，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
+  }
+  /* R-11：帖子配图计入用户媒体总容量（posts.photo 单图）。失败关闭。 */
+  try {
+    const quota = require(__hooks + "/_mediaquota.js");
+    if (e.auth && !superuser) quota.assertQuota(e, e.auth.id);
+  } catch (err) {
+    if (err && err.status === 429) throw err;
+    console.log("[mediaquota] posts create 检查异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
   }
   try {
     const prec = e.record;

@@ -403,7 +403,14 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
         return s.slice(0, len);
       },
     },
-    $os: { getenv: (k: string) => opts.env?.[k] ?? "" },
+    $os: {
+      getenv: (k: string) => opts.env?.[k] ?? "",
+      /* R-11：媒体配额按磁盘文件统计。单测不模拟文件系统 → 大小恒 0、目录恒空，
+         配额判定在真实 PB 集成里验证（tests/pocketbase/media-quota.integration.mjs）。 */
+      stat: (_path: string) => ({ size: () => 0, name: () => "", isDir: () => false }),
+      readDir: (_path: string) => [],
+      readFile: (_path: string) => [],
+    },
     onRecordCreateRequest: reg("onRecordCreateRequest"),
     onRecordUpdateRequest: reg("onRecordUpdateRequest"),
     onRecordDeleteRequest: reg("onRecordDeleteRequest"),
@@ -420,6 +427,24 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
     $app: undefined,
   };
   vm.createContext(sandbox as vm.Context);
+
+  /* R-11：允许钩子在 handler 内 `require(__hooks + "/_xxx.js")` 复用共享模块，
+     与真实 PB JSVM 行为一致（模块在同一 vm 上下文求值，能看见 $app/$os/ApiError）。 */
+  const hooksDir = join(process.cwd(), "backend", "pb_hooks");
+  const moduleCache = new Map<string, { exports: Record<string, unknown> }>();
+  sandbox.__hooks = hooksDir;
+  sandbox.require = (request: string) => {
+    const file = /^([A-Za-z]:|[\\/])/.test(request) ? request : join(hooksDir, request);
+    const cached = moduleCache.get(file);
+    if (cached) return cached.exports;
+    const mod: { exports: Record<string, unknown> } = { exports: {} };
+    moduleCache.set(file, mod);
+    sandbox.module = mod;
+    sandbox.exports = mod.exports;
+    vm.runInContext(readFileSync(file, "utf8"), sandbox as vm.Context, { filename: file });
+    return mod.exports;
+  };
+
   vm.runInContext(source, sandbox as vm.Context, { filename: file });
   return {
     hooks,

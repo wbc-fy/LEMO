@@ -68,6 +68,15 @@ onRecordCreateRequest((e) => {
   if (strict && (!secret || secret.startsWith("<"))) {
     throw new ApiError(503, "人机验证未配置，暂时无法注册");
   }
+  /* R-11：头像/封面计入用户媒体总容量。注册期通常无文件，仅在带图时生效。 */
+  try {
+    const quota = require(__hooks + "/_mediaquota.js");
+    quota.assertQuota(e, e.record.id || "");
+  } catch (err) {
+    if (err && err.status === 429) throw err;
+    console.log("[mediaquota] users create 检查异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
+  }
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
     if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
@@ -186,6 +195,15 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     console.log("[guard] users update 特权字段回滚失败，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
+  }
+  /* R-11：换头像/封面也计入用户媒体总容量。失败关闭。 */
+  try {
+    const quota = require(__hooks + "/_mediaquota.js");
+    quota.assertQuota(e, rec.id || "");
+  } catch (err) {
+    if (err && err.status === 429) throw err;
+    console.log("[mediaquota] users update 检查异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
   }
   // 敏感词：独立 try，读不到词表按可用性优先放行（内容审核，不是权限边界）
   let hitWord = "";
