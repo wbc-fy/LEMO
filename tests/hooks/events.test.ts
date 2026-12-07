@@ -138,14 +138,19 @@ describe("POST /api/lemo/mod-events：D2 去重两分支", () => {
     expect(keys[0]).not.toBe(keys[1]);
   });
 
-  it("事务整体抛错 → 500 且错误回传（不静默 200）", () => {
+  it("事务整体抛错 → 500 且错误只进日志（R-23 固定中文文案）", () => {
     const { fn } = route("POST", "/api/lemo/mod-events");
     const app = makeApp({ byId: (c, id) => (id === "mp1" ? partRow() : null) });
     app.runInTransaction = () => {
       throw new Error("mock: tx 崩");
     };
-    const r = fn(evFor({ partId: "mp1", kind: "download" }, { app })) as { status: number };
+    const r = fn(evFor({ partId: "mp1", kind: "download" }, { app })) as {
+      status: number;
+      data: Record<string, unknown>;
+    };
     expect(r.status).toBe(500);
+    expect(r.data.error).toBe("操作失败，请稍后重试");
+    expect(String(r.data.error)).not.toContain("mock:");
   });
 });
 
@@ -166,6 +171,18 @@ describe("GET /api/lemo/mod-magnitude：D3 量级桶", () => {
     const { fn } = route("GET", "/api/lemo/mod-magnitude");
     const r = fn(evFor({}, { app: makeApp() })) as { status: number };
     expect(r.status).toBe(400);
+  });
+
+  it("R-23：内部异常返回固定中文文案（不回传 String(err)）", () => {
+    const { fn } = route("GET", "/api/lemo/mod-magnitude");
+    const ev = evFor({}, { app: makeApp(), query: { partId: "mp1" } });
+    (ev as { requestInfo: () => never }).requestInfo = () => {
+      throw new Error("mock: requestInfo 崩溃");
+    };
+    const r = fn(ev) as { status: number; data: Record<string, unknown> };
+    expect(r.status).toBe(500);
+    expect(r.data.error).toBe("操作失败，请稍后重试");
+    expect(String(r.data.error)).not.toContain("mock:");
   });
 
   it("<10 藏、10/100/1000 三档量级（真值不出这个路由）", () => {

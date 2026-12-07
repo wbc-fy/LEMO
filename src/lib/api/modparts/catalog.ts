@@ -589,12 +589,15 @@ export async function getKits(): Promise<Kit[]> {
   return mockReturn(mockKits);
 }
 
-/** 作者店铺（详情「去哪买」/主页 tab 按需取，替代全 shops 读后客户端过滤） */
+/** 作者店铺（详情「去哪买」/主页 tab 按需取，替代全 shops 读后客户端过滤）。
+ *  R-13：status="disabled" 是审核停用位——主页店铺行/「设计作品」tab 入口都不应再
+ *  计数或渲染停用店（读取端过滤，保留行以便运营恢复）。 */
 export async function listShopsByOwner(ownerId: string): Promise<DesignerShop[]> {
   const remote = await remoteBoot();
   if (remote) {
     try {
-      return parseRows(shopSchema, await listRows("shops", `ownerId=${q(ownerId)}`, "created"));
+      const shops = parseRows(shopSchema, await listRows("shops", `ownerId=${q(ownerId)}`, "created"));
+      return shops.filter((shop) => shop.status !== "disabled");
     } catch {
       if (!demoLocal()) return [];
     }

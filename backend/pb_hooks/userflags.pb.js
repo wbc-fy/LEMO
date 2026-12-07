@@ -27,7 +27,8 @@ routerAdd("GET", "/api/lemo/self-flags", (e) => {
     });
   } catch (err) {
     console.log("[userflags] self-flags 异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 
@@ -54,7 +55,8 @@ routerAdd("GET", "/api/lemo/user-flags", (e) => {
     return e.json(200, { ok: true, flags: out });
   } catch (err) {
     console.log("[userflags] user-flags 异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 /* ---------- D1（2026-11-22）：管理员写五特权键通道 ----------

@@ -61,6 +61,7 @@ routerAdd("POST", "/api/lemo/job-retry", (e) => {
     return e.json(200, { ok: true, id, status: "pending" });
   } catch (err) {
     console.log("[worker] job-retry 异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });

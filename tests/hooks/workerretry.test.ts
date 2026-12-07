@@ -100,3 +100,24 @@ describe("failed 重置", () => {
     expect(app.saved[0].getInt("attempts")).toBe(2);
   });
 });
+
+describe("R-23：内部异常不回传 String(err)", () => {
+  it("去重查询抛错 → 500 固定中文文案", () => {
+    const app = makeApp({
+      byId: (coll, id) => {
+        if (coll === "upload_jobs" && id === "job_1") return jobRow("failed");
+        if (coll === "users" && id === "u_admin") {
+          return new MockRecord({ id: "u_admin", collection: "users", data: { isAdmin: true } });
+        }
+        return undefined;
+      },
+      byFilter: () => {
+        throw new Error("mock: 查询崩溃");
+      },
+    });
+    const res = call(app, { jobId: "job_1" }, authOf({ isAdmin: true }, { id: "u_admin" }));
+    expect(res.status).toBe(500);
+    expect(res.data.error).toBe("操作失败，请稍后重试");
+    expect(String(res.data.error)).not.toContain("mock:");
+  });
+});

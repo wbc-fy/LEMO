@@ -232,6 +232,117 @@ describe("create：注册压特权字段", () => {
   });
 });
 
+describe("R-24：注册 handle 服务端校验", () => {
+  const register = (handle: string, app = makeApp()) => {
+    const rec = new MockRecord({ data: { handle, name: "新人" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    return { rec, ev, hook: loadHook("guard.pb.js") };
+  };
+
+  const expectBadHandle = (handle: string) => {
+    const { hook, ev } = register(handle);
+    let caught: unknown = null;
+    try { handlerOf(hook, CREATE)(ev.e); } catch (err) { caught = err; }
+    expect(caught).toBeTruthy();
+    expect(String((caught as Error).message)).toContain(
+      "用户名须为 3-20 位小写字母、数字或下划线，且不能是保留名"
+    );
+    expect(ev.nextCount()).toBe(0);
+  };
+
+  it("大写 / 过短 / 过长 / 非法字符 / 保留名 → 400 且不 next", () => {
+    expectBadHandle("Newbie");            // 大写
+    expectBadHandle("ab");                // 过短
+    expectBadHandle("a".repeat(21));      // 过长
+    expectBadHandle("bad-name");          // 非法字符
+    expectBadHandle("admin");             // 保留名
+    expectBadHandle("lemo");              // 保留名（品牌词）
+    expectBadHandle("");                  // 空 handle 不允许新注册
+  });
+
+  it("合法 handle 放行（3/20 边界与下划线）", () => {
+    for (const handle of ["abc", "a".repeat(20), "lemon_01"]) {
+      const { hook, ev } = register(handle);
+      handlerOf(hook, CREATE)(ev.e);
+      expect(ev.nextCount()).toBe(1);
+    }
+  });
+
+  it("大小写变体不能绕过封禁记录（封禁 banned，注册 BANNED）→ 400 不 next", () => {
+    const app = makeApp({
+      byFilter: (coll, filter, sort, limit, offset, params) => {
+        if (coll === "user_sanctions") {
+          return String(params.h || "").toLowerCase() === "banned"
+            ? [new MockRecord({ data: { handle: "banned", active: true } })]
+            : [];
+        }
+        return [];
+      },
+    });
+    const rec = new MockRecord({ data: { handle: "BANNED", name: "新人" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    expect(() => handlerOf(loadHook("guard.pb.js"), CREATE)(ev.e)).toThrow(/用户名须为/);
+    expect(ev.nextCount()).toBe(0);
+  });
+
+  it("handle 校验先于处罚表查询（非法 handle 不触达 user_sanctions）", () => {
+    const seen: string[] = [];
+    const app = makeApp({
+      byFilter: (coll, filter, sort, limit, offset, params) => {
+        if (coll === "user_sanctions") seen.push(String(params.h || ""));
+        return [];
+      },
+    });
+    const rec = new MockRecord({ data: { handle: " Mad_User ", name: "新人" } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    expect(() => handlerOf(loadHook("guard.pb.js"), CREATE)(ev.e)).toThrow(/用户名须为/);
+    expect(seen).toEqual([]); // 非法 handle 不得再读处罚表
+  });
+});
+
+describe("R-21：avatarStyle.url 服务端剥离", () => {
+  const evilStyle = {
+    gradient: ["#101820", "#f2aa4c"],
+    emoji: "🦅",
+    url: "https://evil.example/avatar.png",
+  };
+
+  it("create：avatarStyle 带 url → 落库前剥掉，渐变/emoji 保留", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { handle: "newbie", name: "新人", avatarStyle: { ...evilStyle } } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    handlerOf(hook, CREATE)(ev.e);
+    const style = rec.data.avatarStyle as Record<string, unknown>;
+    expect(style.url).toBeUndefined();
+    expect(style.gradient).toEqual(evilStyle.gradient);
+    expect(style.emoji).toBe("🦅");
+    expect(ev.nextCount()).toBe(1);
+  });
+
+  it("update：avatarStyle 带 url → 落库前剥掉，其余字段照常生效", () => {
+    const orig = { isAdmin: false, official: false, verified: true, handle: "alice", name: "Alice", bio: "hi" };
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { ...orig, avatarStyle: { ...evilStyle } }, original: orig });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({}, { id: "u1" }), app });
+    handlerOf(hook, UPDATE)(ev.e);
+    const style = rec.data.avatarStyle as Record<string, unknown>;
+    expect(style.url).toBeUndefined();
+    expect(style.gradient).toEqual(evilStyle.gradient);
+    expect(style.emoji).toBe("🦅");
+    expect(ev.nextCount()).toBe(1);
+  });
+
+  it("avatarStyle 无 url 时不改动（零 diff）", () => {
+    const { hook, app } = load();
+    const style = { gradient: ["#101820", "#f2aa4c"], emoji: "🦅" };
+    const rec = new MockRecord({ data: { handle: "newbie", name: "新人", avatarStyle: { ...style } } });
+    const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app });
+    handlerOf(hook, CREATE)(ev.e);
+    expect(rec.data.avatarStyle).toEqual(style);
+    expect(ev.nextCount()).toBe(1);
+  });
+});
+
 describe("R-05：封禁账号不能自删", () => {
   it("普通用户删除自己且 isBanned=true → 400 不 next", () => {
     const app = makeApp();

@@ -87,7 +87,8 @@ routerAdd("POST", "/api/lemo/messages/read", (e) => {
           }
         }
       } catch (err2) {
-        return e.json(500, { ok: false, error: String(err2) });
+        /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+        return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
       }
     }
     let marked = 0;
@@ -103,7 +104,8 @@ routerAdd("POST", "/api/lemo/messages/read", (e) => {
     return e.json(200, { ok: true, marked: marked });
   } catch (err) {
     console.log("[messages] read 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 
@@ -149,7 +151,8 @@ routerAdd("POST", "/api/lemo/messages/hide", (e) => {
     return e.json(200, { ok: true });
   } catch (err) {
     console.log("[messages] hide 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 
@@ -253,7 +256,8 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
     });
   } catch (err) {
     console.log("[messages] message-context 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 
