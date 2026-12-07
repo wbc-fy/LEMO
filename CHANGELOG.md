@@ -2,6 +2,60 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 工作台底部抽屉性能专项：拖动零重渲染 + 拖动期停 3D 渲染
+
+**实测环境**：生产构建（`next build` + `next start`）+ 真 Chromium（ANGLE D3D11，RTX 4060）+ 原始 CDP Trace；
+390×844 视口 @DPR2、真 GLB 资产（lm01，234 零件）、抽屉展开在「步骤」面板、装配进度 117/234；
+CPU 4× 节流模拟中端设备（未节流时网页 rAF 节奏 143Hz，节流后能压到 60Hz 档位附近）。
+
+**真根因（两条叠加，缺一都不足以解释症状）**：
+
+1. **每帧 React 提交**：抽屉拖动位移存在 `useState(dragDy)` 里，每次 pointermove 都 setState。
+   一次 2.6s 拖动 = 46–76 次 React 提交，234 行步骤列表逐行 reconcile + 同步 style recalc。
+2. **3D 常驻渲染循环占满主线程**：`<Canvas>` 默认 `frameloop="always"`，`ContactShadows` 又用
+   `frames={Infinity}` 每帧重画——实测每帧 **6 个渲染 pass**、约 **238 次 draw**，主线程
+   `FireAnimationFrame` 占 1.3s / 2.6s 窗口。抽屉此时只是覆盖层，3D 画面一个像素都不变。
+
+旁证：把 3D 循环停掉后拖动直接回到 143 FPS（P95 7.2ms）；只去掉 ContactShadows（6→1 pass）
+仍有 64 FPS（P95 34.7ms）——两个因素必须一起处理。同时实测排除了三个假设：
+拖动期间 **0 次 `renderer.setSize`**（视口尺寸不变）、**0 次 ResizeObserver 回调**、
+页面上**没有任何 backdrop-filter**（工作台全屏路由不渲染底部导航；抽屉只有 box-shadow）。
+
+**修复**：
+
+- `WorkbenchDrawer`：位移只进 ref，rAF 内直写 `translate3d`；拖动态只写 zustand（不经 React），
+  松手才 `setLevel` 一次；过渡曲线从内联样式移到 CSS —— `transition` 写在 inline 会盖掉
+  `.drawerDragging` 的 `transition:none`，位移被 0.22s 过渡追着跑（不跟手，实测
+  `transitionProperty` 仍是 height/max-height/transform）。修复用
+  `.drawerDragging.drawerDragging` 提特异性。
+- `Viewport3D`：新增 `DrawerDragRenderGate`，`useWorkbenchView.subscribe` 直接订阅（零 React 渲染），
+  拖动期把 R3F `frameloop` 切 `"never"`，松手切回 `"always"` 并补一次 `invalidate()`
+  （`setFrameloop` 自己不会重启循环，漏了这一步画布会永久冻结）。
+- 步骤/板件/结构面板 `memo`：与抽屉换档/切标签的 UI 态隔离渲染边界。
+- 手势语义与吸附逻辑零改动（`drawerGesture.ts` 未改，5 例单测照旧通过）。
+
+**实测对比（n=3 中位数，同机同口径）**：
+
+| 指标 | 修改前 | 修改后 |
+| --- | --- | --- |
+| FPS（4× 节流） | 49.8 | **134.6** |
+| P95 帧间隔 | 34.9 ms | **7.4 ms** |
+| >20ms 帧（2.6s 内） | 59 | **5** |
+| 拖动期 React 提交 | 61 | **0** |
+| 渲染 pass / 帧 | 6.05 | **0.27**（拖动期停渲染） |
+| 主线程单帧占用 P95 | 34.7 ms | **6.4 ms** |
+| 脚本耗时 / 2.6s | 1.83 s | **0.37 s** |
+| 拖动期 canvas resize | 0 | 0 |
+| `renderer` 绘制次数（2.6s） | 33,550 | **4,400** |
+
+触摸（`Input.dispatchTouchEvent`，160 事件）与桌面鼠标同口径：129.6–133.5 FPS、P95 7.5–13.6ms、
+提交 0 次。落档松手只 1 次 React 提交；零件选择、播放推进、三档吸附经 CDP 回归通过。
+
+**剩余风险**：① 松手瞬间（落档 + 恢复渲染 + 视口高度变化）在 4× 节流下仍可能出一帧 ~55ms
+（1× 约 14ms），属一次性代价；② R3F `setFrameloop` 会重置 `clock.elapsedTime`，幽灵件呼吸脉冲
+相位会归零（不改装配状态）；③ `ContactShadows` 每帧 5 个 pass 未动——非拖动期（自动播放）
+的常驻成本仍在，建议后续单独按「零件状态变化才重画阴影」处理。
+
 ## 未发布 · V3.1.7 P2 复审补丁：搜索输入边界 + 端口白名单扩面
 
 外部审查（2026-12-07，覆盖 PR #89–#98）列了 6 条问题；逐条核对后只有两条属**代码级真缺口**，本轮落地这两条，其余按结论记录：
