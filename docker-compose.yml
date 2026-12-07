@@ -90,6 +90,23 @@ services:
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       # 本地显式开关：未配置 secret 时只有 =1 才放行旧行为（生产不要设）
       LEMO_INTERNAL_ALLOW_OPEN: ${LEMO_INTERNAL_ALLOW_OPEN:-}
+      # ---- R-12 复审：业务限流阈值（空 = 代码内默认值） ----
+      # .env 只做插值、不自动透传进容器（同上方 TRUSTED_PROXY_HEADERS 注释）：
+      # 新增给 pb_hooks 的变量必须在这里列一行，否则服务器 .env 里填了也不生效。
+      LEMO_LIMIT_COMMENT_PER_MIN: ${LEMO_LIMIT_COMMENT_PER_MIN:-}
+      LEMO_LIMIT_COMMENT_TARGET_PER_HOUR: ${LEMO_LIMIT_COMMENT_TARGET_PER_HOUR:-}
+      LEMO_LIMIT_DM_PER_MIN: ${LEMO_LIMIT_DM_PER_MIN:-}
+      LEMO_LIMIT_DM_PEER_PER_HOUR: ${LEMO_LIMIT_DM_PEER_PER_HOUR:-}
+      LEMO_LIMIT_FOLLOW_PER_HOUR: ${LEMO_LIMIT_FOLLOW_PER_HOUR:-}
+      LEMO_LIMIT_FOLLOW_TARGET_PER_HOUR: ${LEMO_LIMIT_FOLLOW_TARGET_PER_HOUR:-}
+      LEMO_LIMIT_REPORT_PER_DAY: ${LEMO_LIMIT_REPORT_PER_DAY:-}
+      LEMO_LIMIT_REPORT_TARGET_PER_DAY: ${LEMO_LIMIT_REPORT_TARGET_PER_DAY:-}
+      # 仅测试/演示：把限流窗口等比缩小 N 倍（最小 1 秒）。生产禁止设置——
+      # 设了等于把限流窗口缩到无意义，deploy-checks 的 compose 安全环境检查会拦截。
+      LEMO_LIMIT_WINDOW_SCALE: ${LEMO_LIMIT_WINDOW_SCALE:-}
+      # ---- R-11：用户媒体总容量 / 文件数上限（_mediaquota.js 读；空 = 256MB / 500 个） ----
+      LEMO_MEDIA_MAX_BYTES: ${LEMO_MEDIA_MAX_BYTES:-}
+      LEMO_MEDIA_MAX_FILES: ${LEMO_MEDIA_MAX_FILES:-}
 
   backup:
     image: rclone/rclone:1.76.0

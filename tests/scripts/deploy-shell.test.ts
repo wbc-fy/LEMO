@@ -547,6 +547,21 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     expect(r.status).toBe(DEPLOY_EXIT.config);
     expect(r.stdout).toContain("pocketbase:security-strict");
   });
+
+  it("R-12 复审：生产设置了 LEMO_LIMIT_WINDOW_SCALE → FAIL（测试专用窗口缩放不得上生产）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({
+        pocketbase: {
+          ports: [{ host_ip: "127.0.0.1", target: 8090, published: "8090" }],
+          environment: { ...securityEnv, LEMO_LIMIT_WINDOW_SCALE: "30" },
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("pocketbase:limit-window-scale");
+  });
 });
 
 describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健康检查 + 端口复核）", () => {

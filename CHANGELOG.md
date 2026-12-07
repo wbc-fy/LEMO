@@ -1,4 +1,4 @@
-# 乐模 LEMO · 成果日志
+﻿# 乐模 LEMO · 成果日志
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
@@ -12,6 +12,30 @@
 - 静态守卫 `tests/lib/pagination-static-guard.test.ts`：门禁文件禁止无 `filter` 的 `getFullList`（`getOwnedModelsByIds` 白名单放行），并断言三个 Page 函数与 `getCommentsPage` 内部走 `getList`。
 
 回归：`tests/lib/pagination-semantics.test.ts`（24 例）、`tests/ui/cabinet-search.test.tsx`（7 例）、静态守卫（5 例）。
+## 未发布 · R-12 复审：业务限流独立原子计数表（2026-12-07）
+
+批次 7 的 R-12 用业务记录条数判限流（`findRecordsByFilter("comments", "authorId=… && created>=…")`）：
+用户/管理员删掉评论、私信、关注、举报后计数归零 →「删了再发」可无限绕过；「先查后写」也没有并发占位语义。
+
+- 新增迁移 `1798800000_rate_counters.js`：独立计数表 `rate_counters(bucket, windowStart, count)`
+  + `UNIQUE(bucket, windowStart)`，规则全 null（仅服务端写），迁移内回读字段/索引断言（失败关闭）。
+- 评论/私信/关注/举报限流改**单条原子 SQL** 占位：
+  `INSERT … ON CONFLICT(bucket,windowStart) DO UPDATE SET count=count+1 WHERE count < {:limit}`，
+  `rowsAffected=0` → 429、SQL 异常 → 503（失败关闭）。计数与业务行解耦：删除业务记录不再重置额度。
+  并发实测 40 并发同一账号发评论，成功数**恰好** 10（200=10 / 429=30 / 零 5xx）。
+- 固定窗口由服务端向下取整（定长 UTC，不接受客户端输入）；`LEMO_LIMIT_WINDOW_SCALE` 仅测试用
+  （等比缩小窗口，生产禁止设置——deploy-checks 的 compose 安全环境检查会拒绝）。
+- 举报目标级「同一目标 24h 第 21 条 → 429」会误伤第 21 个**新**举报人：目标桶改为
+  **按举报人去重 + 只记账不拦截**（同人同目标重复仍交唯一索引 400/幂等），硬闸保留账号级 10/日。
+  实测 21 个不同举报人同报一目标：21/21 成功（旧实现第 21 个 429）。
+- `rate_counters` 过期清理：`ratecounters.pb.js` 每日 03:43 删除 3 天前窗口（cron，失败只记日志）。
+- compose 透传 `LEMO_LIMIT_*` / `LEMO_MEDIA_MAX_*` 到 pocketbase 容器；`.env.production.example`
+  补齐同名键与默认值注释；新增 `tests/scripts/deploy-compose-env.test.ts` 钉死透传。
+- 测试：`tests/hooks/limits.test.ts` 16 例（原子 SQL 形状/rowsAffected 分支/窗口取整/举报去重）；
+  `tests/pocketbase/limits.integration.mjs` 11 例（并发/多账号/删除后/窗口恢复/举报 21 人）；
+  `tests/hooks/_harness.ts` 补 `$apis` stub（此前 follows 钩子整文件加载失败，旧用例假绿）。
+- 回滚：回退本次 commit 即恢复旧计数；`rate_counters` 表留在库中无副作用（可 `migrate down` 删除）。
+  阈值均可用 env 调回旧默认（默认值与旧实现一致）。
 
 ## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
 

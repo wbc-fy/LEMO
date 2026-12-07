@@ -40,6 +40,9 @@ export function buildComposeSecurityEnvCheck() {
     'if val("pocketbase","LEMO_SECURITY_STRICT") != "1": errs.append("pocketbase:security-strict")',
     'if val("pocketbase","LEMO_ALLOW_DEMO") == "1": errs.append("pocketbase:allow-demo")',
     'if val("pocketbase","LEMO_RATE_LIMITS_ENABLED") != "1": errs.append("pocketbase:rate-limits")',
+    /* R-12 复审：LEMO_LIMIT_WINDOW_SCALE 是测试专用窗口缩放（生产设了等于把限流窗口缩没）。
+       只允许空（默认=1）或 1；其余值一律配置失败。 */
+    'if val("pocketbase","LEMO_LIMIT_WINDOW_SCALE").strip() not in ("", "1"): errs.append("pocketbase:limit-window-scale")',
     'if val("pocketbase","ADMIN_USER_ID") == "" or len(val("pocketbase","ADMIN_USER_ID")) != 15: errs.append("pocketbase:admin-id")',
     'ts=val("pocketbase","TURNSTILE_SECRET")',
     'if ts == "" or ts.startswith("<"): errs.append("pocketbase:turnstile")',
