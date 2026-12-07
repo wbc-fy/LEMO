@@ -1,0 +1,16 @@
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+apply from: 'capacitor.settings.gradle'
+
+// Capacitor 的 capacitor-android/build.gradle 自带 buildscript 仓库（google/mavenCentral/
+// plugins.gradle.org）。国内网络直连 Maven Central 会 403，这里在项目求值前统一把镜像
+// 插到最前面，避免只改根 build.gradle 时子工程仍走官方源。
+gradle.beforeProject { project ->
+    project.buildscript.repositories {
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+    }
+}

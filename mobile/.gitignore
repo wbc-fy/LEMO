@@ -1,0 +1,30 @@
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 本机 Android 配置与构建产物
+android/local.properties
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/captures/
+android/app/release/
+*.iml
+
+# 签名文件绝不入库
+*.jks
+*.keystore
+*.p12
+
+# 本机环境覆盖；示例文件保留
+.env
+.env.*
+!.env.example
+
+# cap sync 生成物
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml

@@ -1,0 +1,131 @@
+apply plugin: 'com.android.application'
+
+/**
+ * 开发/正式配置分离：
+ * - debug 包 applicationId 追加 .debug，可与正式包并存安装；
+ * - release 包仅在提供签名环境变量时签名，否则产出 unsigned APK 供本地检查；
+ * - 不启用代码混淆，V0.1 先保证 WebView/反射桥稳定，后续单独加固。
+ */
+def releaseStoreFile = System.getenv("LEMO_ANDROID_KEYSTORE")
+def releaseStorePassword = System.getenv("LEMO_ANDROID_KEYSTORE_PASSWORD")
+def releaseKeyAlias = System.getenv("LEMO_ANDROID_KEY_ALIAS")
+def releaseKeyPassword = System.getenv("LEMO_ANDROID_KEY_PASSWORD")
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+
+android {
+    namespace "com.lemo67.app"
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId "com.lemo67.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+            // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile new File(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-dev"
+            debuggable true
+        }
+        release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+repositories {
+    flatDir {
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+/**
+ * 防止误把开发配置打进正式包：release 构建前校验 cap sync 生成的配置。
+ * 必须在 mobile/ 先执行 LEMO_APP_PROFILE=production npx cap sync android。
+ */
+tasks.register("verifyReleaseConfig") {
+    doLast {
+        def configFile = file("src/main/assets/capacitor.config.json")
+        if (!configFile.exists()) {
+            throw new GradleException("缺少 capacitor.config.json，请先执行生产 sync。")
+        }
+        def config = new groovy.json.JsonSlurper().parseText(configFile.getText("UTF-8"))
+        if (config.server?.url != "https://lemo67.com/") {
+            throw new GradleException("release 只允许加载 https://lemo67.com/，当前为 ${config.server?.url}")
+        }
+        if (config.server?.cleartext != false) {
+            throw new GradleException("release 禁止 cleartext。")
+        }
+        if (config.android?.webContentsDebuggingEnabled != false) {
+            throw new GradleException("release 禁止开启 WebView 调试。")
+        }
+        def devHosts = ["localhost", "127.0.0.1", "10.0.2.2"]
+        def leaked = (config.server?.allowNavigation ?: []).findAll { devHosts.contains(it) }
+        if (!leaked.isEmpty()) {
+            throw new GradleException("release 白名单包含开发地址：${leaked}")
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == "preReleaseBuild" || task.name == "assembleRelease") {
+        task.dependsOn("verifyReleaseConfig")
+    }
+}
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch (Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
