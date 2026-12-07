@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
-    "test:pb": "node --test tests/pocketbase/community.integration.mjs tests/pocketbase/limits.integration.mjs",
+    "test:pb": "node --test tests/pocketbase/community.integration.mjs tests/pocketbase/limits.integration.mjs tests/pocketbase/media-quota.integration.mjs",
     "integrity:comments": "node scripts/comment-integrity.mjs",
     "test:watch": "vitest",
     "verify:3d": "node scripts/verify-3d.mjs",

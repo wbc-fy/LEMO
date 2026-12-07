@@ -63,6 +63,15 @@ onRecordCreateRequest(
         throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
       }
       if (banned) throw new BadRequestError("账号已被封禁", null);
+      /* R-11：媒体配额（effectPhotos 计入用户总容量）。失败关闭。 */
+      try {
+        const quota = require(__hooks + "/_mediaquota.js");
+        quota.assertQuota(e, e.auth.id);
+      } catch (err) {
+        if (err && err.status === 429) throw err;
+        console.log("[mediaquota] mod_parts create 检查异常，拒绝: " + err);
+        throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
+      }
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
       if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
