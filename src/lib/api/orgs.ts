@@ -6,7 +6,7 @@
  * 生产远程只出真实行，查询失败给空结果诚实展示）——与 notifications.ts 同款结构。
  * 读规则公开（匿名可 list）；写仅超管（CMS 内容由种子/管理端维护），前端零写入。
  */
-import { findOrgBySlug, mockOrgs } from "../mock";
+import { findOrgBySlug, mockOrgs } from "../mock/orgs";
 import { pb, sessionUserId } from "../pocketbase";
 import { orgSchema, parseRow, parseRows } from "../schemas";
 import type { Organization } from "../types";

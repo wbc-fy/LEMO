@@ -15,7 +15,8 @@ import {
 } from "../core";
 import type { AdSlot, Post } from "../../types";
 import { parsePostRows, withPostPhoto } from "./photos";
-import { findPostById, findUserById, mockAdSlots, mockPosts } from "../../mock";
+import { mockAdSlots, findPostById, mockPosts } from "../../mock/posts";
+import { findUserById } from "../../mock/users";
 import { isServer, pb, sessionUserId } from "../../pocketbase";
 import type { Row } from "../core";
 import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";

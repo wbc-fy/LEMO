@@ -15,7 +15,7 @@ import {
 import { pb, sessionHandle } from "../../pocketbase";
 import type { Row } from "../core";
 import { commentSchema, parseRow } from "../../schemas";
-import { findPostById } from "../../mock";
+import { findPostById } from "../../mock/posts";
 import { uid } from "../../utils";
 
 /* ---------- 评论 realtime（批次4） ---------- */

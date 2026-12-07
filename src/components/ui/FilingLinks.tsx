@@ -33,6 +33,9 @@ export default function FilingLinks({ className }: { className?: string }) {
           alt="公安备案图标"
           width={20}
           height={20}
+          /* 移动端页脚由 CSS 隐藏：不 lazy 的话这张 19KB 图标仍会参与首屏下载竞争 */
+          loading="lazy"
+          decoding="async"
         />
         {filingConfig.police.label}
       </a>

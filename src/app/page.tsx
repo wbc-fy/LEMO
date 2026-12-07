@@ -1,24 +1,18 @@
 /**
  * 首页（一级入口 1/5）
  * 结构（向小红书看齐）：顶部 56px 头部（标识/通知）+ 居中标签
- * 发现 / 论坛 / 官方 —— 数据在服务端一次性取好，交互交给 HomeTabs。
+ * 发现 / 论坛 / 官方 —— 首屏服务端只取「发现」与站点公告；论坛/官方在用户
+ * 第一次点开该频道时才由客户端取数并挂载（2026-12-07 首屏性能批）。
  */
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
 import HomeSearchEntry from "@/features/feed/HomeSearchEntry";
 import HomeTabs from "@/features/feed/HomeTabs";
 import MessagesBadge from "@/features/messages/MessagesBadge";
-import {
-  getActiveAnnouncement,
-  getOrgs,
-  getPlazaAds,
-  getPlazaFeed,
-  getPlazaFeedPaged,
-  getPosts,
-  getPostsPaged,
-  type PlazaPage,
-  type PostsPage,
-} from "@/lib/api";
+import { getActiveAnnouncement } from "@/lib/api/admin/announcements";
+import { getPlazaAds, getPlazaFeed, getPlazaFeedPaged, type PlazaPage } from "@/lib/api/posts/queries";
+import { featureFlags } from "@/lib/config";
+import type { AdSlot } from "@/lib/types";
 
 export const metadata = { title: "首页" };
 
@@ -27,23 +21,9 @@ export const metadata = { title: "首页" };
 export const revalidate = 60;
 
 /**
- * 论坛首屏（批次11：服务端真分页的第 1 页，ForumFeedLoader 消费）。
- * 真分页查询失败 → 降级 getPosts 全量旧路径（内部已含离线/mock 容错，首页永不崩；
- * paged=false 时 loader 不渲染「加载更多」，chip 切换仍会重试真分页）。
- */
-async function forumFirstScreen(): Promise<PostsPage> {
-  try {
-    return await getPostsPaged({ page: 1 });
-  } catch {
-    const items = await getPosts();
-    return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote: false };
-  }
-}
-
-/**
  * 广场首屏（批次13③：getPlazaFeedPaged 第 1 页 × 无关键词，PlazaFeedLoader 消费）。
- * forumFirstScreen 同款降级：真分页查询失败 → getPlazaFeed 全量旧路径（内部已含
- * 离线/mock 容错），首页永不崩；广告位独立 getPlazaAds（一次拉取不随续页重复）。
+ * 真分页查询失败 → getPlazaFeed 全量旧路径（内部已含离线/mock 容错），首页永不崩；
+ * paged=false 时 loader 不渲染「加载更多」，chip 切换仍会重试真分页。
  */
 async function plazaFirstScreen(): Promise<PlazaPage> {
   try {
@@ -55,15 +35,18 @@ async function plazaFirstScreen(): Promise<PlazaPage> {
 }
 
 export default async function HomePage() {
-  /* 并行取数，缩短首屏时间（规范 §09.1：优先优化首屏可见内容加载）。
-   * getActiveAnnouncement（批次7 站点公告）容错设计：离线/无置顶公告/查询失败
-   * 一律返回 null，绝不拖垮首页 Promise.all。 */
-  const [plazaInitial, ads, forumInitial, orgs, announcement] = await Promise.all([
+  /* 首屏只并行取「必须可见」的三样：广场第 1 页、站点公告、以及仅在
+     广告开关打开时才需要的广告位（flag 关闭时连查询都不发——旧实现无条件
+     getPlazaAds 后 HomeTabs 又因 flag=false 永不渲染，纯白等）。
+     论坛与官方列表已下沉到频道首次挂载（ForumFeedLoader / OfficialOrgsPanel），
+     不再阻塞首屏 RSC，也不再进首屏 HTML/RSC payload。
+     这些是 ISR 缓存页：数据成本主要落在每 60s 的一次重验证上；少三条查询
+     减轻重验证工作量，但**不把它当成用户可见 TTFB 的收益**——实测重验证
+     在 Next 15 下先回 STALE 再后台刷新，用户侧 TTFB 本来就不是毫秒级瓶颈。 */
+  const [plazaInitial, announcement, ads] = await Promise.all([
     plazaFirstScreen(),
-    getPlazaAds(),
-    forumFirstScreen(),
-    getOrgs(),
     getActiveAnnouncement(),
+    featureFlags.plazaAds ? getPlazaAds() : Promise.resolve([] as AdSlot[]),
   ]);
 
   return (
@@ -82,13 +65,9 @@ export default async function HomePage() {
           <AnnouncementBanner announcement={announcement} />
         </div>
       ) : null}
-      {/* 渠道条全宽吸顶 + 内容区限宽，均由 HomeTabs 内部管理 */}
-      <HomeTabs
-        plazaInitial={plazaInitial}
-        ads={ads}
-        forumInitial={forumInitial}
-        orgs={orgs}
-      />
+      {/* 渠道条全宽吸顶 + 内容区限宽，均由 HomeTabs 内部管理；
+          论坛/官方面板由 HomeTabs 首次点开时动态挂载（代码与数据都不进首屏） */}
+      <HomeTabs plazaInitial={plazaInitial} ads={ads} />
     </>
   );
 }

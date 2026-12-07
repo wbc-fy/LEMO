@@ -15,8 +15,9 @@
  * login/register/logout，authStore.onChange 会触发本 hook 重新加载状态。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentUser, remoteBoot } from "@/lib/api";
-import { pb, sessionUserId } from "@/lib/pocketbase";
+import { remoteBoot } from "@/lib/api/core";
+import { getCurrentUser } from "@/lib/api/users";
+import { pb, persistedUserId, sessionUserId } from "@/lib/pocketbase";
 import { createRequestGate } from "@/lib/requestGate";
 import { clearedForIdentityChange } from "@/features/auth/authTransition";
 import type { User } from "@/lib/types";
@@ -42,15 +43,72 @@ const INITIAL: AuthState = {
   ready: false,
 };
 
-export function useAuth(): AuthState & { refresh: () => Promise<void> } {
-  const [state, setState] = useState<AuthState>(INITIAL);
-  /* V3.1.1：多次 load() 可并行（首访 demo 自动登录会触发 authStore.onChange 二次跑，
-     refresh 也能叠加），没有版本保护时后完成的旧请求会覆盖新状态。
-     登出/卸载时 invalidate，避免在途请求把上一个身份的用户写回。 */
-  const gate = useRef(createRequestGate());
+/**
+ * 共享身份快照（2026-12-07 首屏性能批）。
+ *
+ * 问题：首页同时挂 TopNavActions + MessagesBadge 两个 useAuth，每个都跑
+ * remoteBoot → getCurrentUser → /api/lemo/self-flags；实测登录态首屏为此多发
+ * 一次 self-flags 请求（同一毫秒级窗口内完全重复）。路由切换时 TopBar 重挂也会叠加。
+ * 对策：同一会话键（用户 id + token）在途请求共享、完成后缓存 5s。
+ * 5s 是有意的短 TTL：既覆盖「同页多消费方 + 首屏双挂载」的重复窗口，
+ * 又不至于让换头像/改资料在站内跳转后长期不生效（refresh() 恒绕过缓存）。
+ */
+type AuthSnapshot = Pick<AuthState, "user" | "isLoggedIn" | "isRemote">;
 
-  const load = useCallback(async () => {
-    const token = gate.current.begin();
+const SNAPSHOT_TTL_MS = 5_000;
+let snapshotCache: { key: string; at: number; value: AuthSnapshot } | null = null;
+let snapshotInflight: { key: string; promise: Promise<AuthSnapshot | null> } | null = null;
+/* 请求代次：A→B 切号后，旧请求即使迟到也不得覆盖新身份缓存（同键 refresh 乱序同理）。 */
+let snapshotSeq = 0;
+let snapshotAppliedSeq = 0;
+
+/** 会话键：未登录/登出统一 "anon"，登录后带 id+token（换号/续期必然换键） */
+function authSnapshotKey(): string {
+  const store = pb().authStore;
+  if (!store.isValid) return "anon";
+  return `${store.record?.id ?? ""}|${store.token}`;
+}
+
+/**
+ * 等本地持久化会话水合（AsyncAuthStore 的 initial 是异步入队的）。
+ * 不等就会用 "anon" 建第一条快照键，水合事件随后又用 "u1|token" 建第二条，
+ * 同一页两个 useAuth 各撞一次 → self-flags 仍然重复（2026-12-07 实测 2 次）。
+ * 只有「确实存过会话、但 authStore 还没装上」时才等，最多 100ms。
+ */
+async function waitForSessionHydration(): Promise<void> {
+  const store = pb().authStore;
+  if (store.token || !persistedUserId()) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      off();
+      clearTimeout(timer);
+      resolve();
+    };
+    const off = store.onChange(finish);
+    const timer = setTimeout(finish, 100);
+  });
+}
+
+async function readAuthSnapshot(force = false, attempt = 0): Promise<AuthSnapshot> {
+  await waitForSessionHydration();
+  /* 请求身份必须在发起时固定；后续只认这个 key，绝不在完成时用“当前会话”重算。 */
+  const key = authSnapshotKey();
+  if (!force && snapshotCache && snapshotCache.key === key && Date.now() - snapshotCache.at < SNAPSHOT_TTL_MS) {
+    return snapshotCache.value;
+  }
+  if (!force && snapshotInflight?.key === key) {
+    const shared = await snapshotInflight.promise;
+    if (shared) return shared;
+    /* 共享请求发现身份已变：重新按当前身份读一次，避免把旧身份交给调用方。 */
+    if (attempt < 1) return readAuthSnapshot(force, attempt + 1);
+    return { user: null, isLoggedIn: false, isRemote: true };
+  }
+
+  const seq = ++snapshotSeq;
+  const promise = (async (): Promise<AuthSnapshot | null> => {
     // remoteBoot 在客户端会触发 ensureSession（首访自动演示登录 / 复用持久化会话）
     const isRemote = await remoteBoot();
     const isLoggedIn = sessionUserId() !== null;
@@ -60,6 +118,40 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
     } catch {
       user = null;
     }
+    /* 身份在请求期间发生变化（A→B / 登出 / token 续期）：
+       本次结果作废，不写缓存，调用方重读当前身份。 */
+    if (authSnapshotKey() !== key) return null;
+    const value: AuthSnapshot = { user, isLoggedIn, isRemote };
+    /* 同键并发（两个 refresh）乱序返回时，只让代次更大的写缓存。 */
+    if (seq > snapshotAppliedSeq) {
+      snapshotAppliedSeq = seq;
+      snapshotCache = { key, at: Date.now(), value };
+    }
+    return value;
+  })();
+  snapshotInflight = { key, promise };
+  try {
+    const result = await promise;
+    if (!result) {
+      if (attempt < 1) return readAuthSnapshot(force, attempt + 1);
+      return { user: null, isLoggedIn: false, isRemote: true };
+    }
+    return result;
+  } finally {
+    if (snapshotInflight?.promise === promise) snapshotInflight = null;
+  }
+}
+
+export function useAuth(): AuthState & { refresh: () => Promise<void> } {
+  const [state, setState] = useState<AuthState>(INITIAL);
+  /* V3.1.1：多次 load() 可并行（首访 demo 自动登录会触发 authStore.onChange 二次跑，
+     refresh 也能叠加），没有版本保护时后完成的旧请求会覆盖新状态。
+     登出/卸载时 invalidate，避免在途请求把上一个身份的用户写回。 */
+  const gate = useRef(createRequestGate());
+
+  const load = useCallback(async (force = false) => {
+    const token = gate.current.begin();
+    const { user, isLoggedIn, isRemote } = await readAuthSnapshot(force);
     if (!gate.current.isCurrent(token)) return;
     setState({ user, isLoggedIn, isRemote, loggedOut: isRemote && !isLoggedIn, ready: true });
   }, []);
@@ -97,5 +189,6 @@ export function useAuth(): AuthState & { refresh: () => Promise<void> } {
     };
   }, [sync]);
 
-  return { ...state, refresh: load };
+  /* refresh 显式绕过共享快照（资料页保存后要立即看到新头像/新名字） */
+  return { ...state, refresh: () => load(true) };
 }

@@ -3,6 +3,8 @@
 /**
  * 首页四频道：发现 / 关注 / 论坛 / 官方。
  * - 标签位置固定，各频道保留自己的筛选、列表和阅读位置。
+ * - **非首屏频道按需挂载**（2026-12-07 首屏性能批）：关注/论坛/官方在第一次点开
+ *   该标签后才动态 import 并挂载；之后一直保留（display:none），状态与滚动位置不丢。
  * - 论坛流不插商业广告（数据层已过滤，渲染层不再插入广告位）；
  * - 广场商业位必须标"广告"（AdCard / NoteCard 内置标识）。
  * 结构（向小红书看齐）：白色吸顶渠道条（居中标签 + 搜索胶囊）独立于内容区，
@@ -15,22 +17,36 @@
  * 永远残留一张点进去 404 的卡）。
  */
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
-import { IconMegaphone, IconSliders } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
+import { IconSliders } from "@/components/ui/Icons";
+import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
-import FollowingFeed from "@/features/feed/FollowingFeed";
-import ForumFeedLoader from "@/features/feed/ForumFeedLoader";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
-import OfficialOrgCard from "@/features/feed/OfficialOrgCard";
-import { getVisibleLocalPosts, reconcileLocalPosts, type PlazaPage, type PostsPage } from "@/lib/api";
+import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
+import type { PlazaPage } from "@/lib/api/posts/queries";
 import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
-import type { AdSlot, Organization, Post } from "@/lib/types";
+import type { AdSlot, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+/* 非首屏频道按需加载（2026-12-07 首屏性能批）：
+   论坛/官方/关注在用户第一次点开之前完全不挂载，组件代码也不进首屏 chunk。
+   锁定「首次访问才挂载 + 之后一直保留」——切走不卸载，筛选、列表与滚动位置都不丢
+   （滚动位置由 scrollPositions 保存，面板本身隐藏而非销毁）。
+   ssr:false 无渲染差异：三者在 SSR 阶段本来就因「未访问」而不渲染。 */
+const FollowingFeed = dynamic(() => import("@/features/feed/FollowingFeed"), { ssr: false });
+const ForumFeedLoader = dynamic(() => import("@/features/feed/ForumFeedLoader"), {
+  ssr: false,
+  loading: () => <SkeletonRows count={5} />,
+});
+const OfficialOrgsPanel = dynamic(() => import("@/features/feed/OfficialOrgsPanel"), {
+  ssr: false,
+  loading: () => <SkeletonRows count={3} />,
+});
 
 /* 一级频道：发现 / 关注 / 论坛 / 官方（指南 01）。关注流只读真实 follows 关系，
    未登录与无关注时给空态，不掺演示数据。
@@ -48,19 +64,19 @@ interface HomeTabsProps {
    *  旧 plazaPosts 全量 props 退役，搜索过滤与「加载更多」下沉 loader，
    *  ForumFeedLoader/forumInitial 同款结构；matchKeyword/dedupeById 随之迁入） */
   plazaInitial: PlazaPage;
-  /** 广场侧边广告位（新品推广横幅；getPlazaAds 一次拉取，不随续页重复） */
+  /** 广场侧边广告位（新品推广横幅；getPlazaAds 一次拉取，不随续页重复）。
+   *  2026-12-07：flag 关闭时 page.tsx 传空数组、不再发起查询。 */
   ads: AdSlot[];
-  /** 论坛首屏（批次11：getPostsPaged 第 1 页结果，ForumFeedLoader 消费；
-   *  chip 切换与「加载更多」走客户端续查，RSC props 只供首屏） */
-  forumInitial: PostsPage;
-  /** 官方组织列表 */
-  orgs: Organization[];
 }
 
-export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: HomeTabsProps) {
+export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [channelFilters, setChannelFilters] = useState<Record<string, ChannelFilter>>({});
   const [followingVisited, setFollowingVisited] = useState(false);
+  /* 论坛 / 官方同款「首次访问才挂载」（2026-12-07）：此前两个面板始终挂载，
+     论坛 20 条帖子行与官方面板在首屏白渲染 + 拉数据。 */
+  const [forumVisited, setForumVisited] = useState(false);
+  const [officialVisited, setOfficialVisited] = useState(false);
   const scrollPositions = useRef<Record<string, number>>({});
   const pendingScroll = useRef<number | null>(null);
   const { keyword, category, searchOpen } = channelFilters[activeTab] ?? EMPTY_FILTER;
@@ -169,9 +185,9 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   useEffect(() => {
     const el = barRef.current;
     if (!el) return;
-    const sync = () => setBarHeight(el.offsetHeight);
-    sync();
-    const ro = new ResizeObserver(sync);
+    /* ResizeObserver 在 observe 时会先回调一次当前尺寸，无需再手动 offsetHeight：
+       水合窗口里同步量高会强制一次布局（2026-12-07 首屏性能批）。 */
+    const ro = new ResizeObserver(() => setBarHeight(el.offsetHeight));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -215,6 +231,8 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
     else scrollPositions.current[activeTab] = window.scrollY;
     suppressDirUntil.current = performance.now() + 500;
     if (key === "following") setFollowingVisited(true);
+    if (key === "forum") setForumVisited(true);
+    if (key === "official") setOfficialVisited(true);
     setCatOpen(false);
     setActiveTab(key);
     pendingScroll.current = requestAnimationFrame(() => {
@@ -275,13 +293,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
   /* 论坛流（批次11）：取数/合并/排序整体下沉 ForumFeedLoader（服务端真分页；
      板块/排序/关键词状态由本组件保存） */
 
-  /* 官方列表：搜索过滤；认证组织排前 */
-  const orgItems = useMemo(() => {
-    const kw = officialFilter.keyword.trim().toLowerCase();
-    return [...(orgs ?? [])]
-      .filter((o) => !kw || o.name.toLowerCase().includes(kw) || o.intro.toLowerCase().includes(kw))
-      .sort((a, b) => Number(b.verified) - Number(a.verified));
-  }, [orgs, officialFilter.keyword]);
+  /* 官方列表：取数与搜索过滤下沉 OfficialOrgsPanel（首次点开官方才挂载并取数） */
 
   return (
     <>
@@ -433,18 +445,18 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
                 我的帖子 ›
               </Link>
             </div>
-            <ForumFeedLoader
-              initial={forumInitial}
-              board={board}
-              sort={sort}
-              essenceOnly={essenceOnly}
-              category={forumFilter.category}
-              keyword={forumFilter.keyword}
-              localPosts={localPosts}
-            />
+            {forumVisited ? (
+              <ForumFeedLoader
+                board={board}
+                sort={sort}
+                essenceOnly={essenceOnly}
+                category={forumFilter.category}
+                keyword={forumFilter.keyword}
+                localPosts={localPosts}
+              />
+            ) : null}
           </div>
-
-          {/* ============ 面板三：官方（认证组织与新品信息） ============ */}
+          {/* ============ 面板四：官方（认证组织与新品信息） ============ */}
           <div
             id="lm-panel-official"
             role="tabpanel"
@@ -452,18 +464,7 @@ export default function HomeTabs({ plazaInitial, ads, forumInitial, orgs }: Home
             className="lm-home-constrain"
             style={{ display: activeTab === "official" ? "block" : "none" }}
           >
-            {orgItems.length === 0 ? (
-              <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="没有找到相关官方账号" />
-            ) : (
-              <div className="lm-col" style={{ gap: 12 }}>
-                {orgItems.map((org) => (
-                  <OfficialOrgCard key={org.id} org={org} />
-                ))}
-              </div>
-            )}
-            <p className="lm-meta" style={{ marginTop: 16, textAlign: "center" }}>
-              认证仅代表身份核验
-            </p>
+            {officialVisited ? <OfficialOrgsPanel keyword={officialFilter.keyword} /> : null}
           </div>
         </div>
       </div>

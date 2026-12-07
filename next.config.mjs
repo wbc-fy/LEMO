@@ -6,6 +6,11 @@
 const nextConfig = {
   // 严格模式：开发期自动检测副作用与不安全生命周期，提升鲁棒性
   reactStrictMode: true,
+  // 生产响应压缩（Next 默认即 true）：首屏 HTML 实测 145KB → 18.6KB（gzip）。
+  // 显式写出来是为了让「压缩是否生效」成为可审计的配置事实，而不是隐含默认值。
+  compress: true,
+  // 不暴露 X-Powered-By（安全顺手项，无性能副作用）
+  poweredByHeader: false,
   // B 案（11-16 王睿拍）：_next/static 上 CDN。独立新键 NEXT_PUBLIC_ASSET_PREFIX
   // （不复用 NEXT_PUBLIC_ASSETS_BASE——那是模型 GLB 的 CDN 基址且服务器已有值，
   // 复用会让 static 前缀在 CDN 规则就绪前被误启用）。服务器 .env 未设 = 空 = 同源现状；

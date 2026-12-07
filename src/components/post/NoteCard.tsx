@@ -43,6 +43,10 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
     <Link
       href={`/posts/${post.id}`}
       className="lm-note"
+      /* 2026-12-07 首屏性能批：关掉自动 prefetch。详情路由是动态页（有 loading.tsx），
+         每张可见卡都会预取一次 RSC + 该路由的 chunks；实测首屏 6 张卡因此多 6 条
+         `_rsc` 请求与约 60KB JS，和封面图抢同一批连接。点击时再取只多一次正常导航。 */
+      prefetch={false}
       aria-label={`查看笔记：${post.title}${photoCount > 1 ? `（${photoCount} 张图）` : ""}`}
     >
       <div style={{ position: "relative" }}>

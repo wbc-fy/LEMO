@@ -1,7 +1,7 @@
 import type { CoverStyle, User } from "../../types";
 import type { Row } from "./records";
 import { deriveAvatarCover, deriveCoverUrl } from "./media";
-import { findUserByHandle } from "../../mock";
+import { findUserByHandle } from "../../mock/users";
 import { listRows, q } from "./records";
 
 /* ---------- 共享映射：PB users 行 → 前端 User（批次4 沉底） ---------- */

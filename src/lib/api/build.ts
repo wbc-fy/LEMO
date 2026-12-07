@@ -6,7 +6,8 @@
  * （序列化器在 core，无循环）。
  */
 import { buildConfig, storageKeys } from "../config";
-import { findBuildModel, mockAchievements, mockBuildModels } from "../mock";
+import { findBuildModel, mockBuildModels } from "../mock/builds";
+import { mockAchievements } from "../mock/cabinet";
 import { pb } from "../pocketbase";
 import { buildModelCmsSchema, parseRow } from "../schemas";
 import type {

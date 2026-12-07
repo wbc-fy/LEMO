@@ -12,10 +12,10 @@
  * - 60px + 底部安全区自适应；3D 工作台与发布页自动隐藏（全屏沉浸式）
  * - 选中项：小红书红 + 加粗（不只靠颜色）；图标为统一线性 SVG
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import Sheet from "@/components/ui/Sheet";
 import {
   IconBuild,
   IconCabinet,
@@ -40,6 +40,10 @@ const NAV_ICONS: Record<string, (p: IconProps) => React.ReactElement> = {
   cabinet: IconCabinet,
   me: IconUser,
 };
+
+/* 创作抽屉按需加载（2026-12-07 首屏性能批）：Sheet 基于 Radix Dialog，只在点「+」
+   后才需要。此前它随全局 BottomNav 静态进每个页面的首屏 bundle；改成点开时才 import。 */
+const Sheet = dynamic(() => import("@/components/ui/Sheet"), { ssr: false });
 
 /** 中央「+」抽屉里的创作入口（全部上传/发布动作的唯一入口） */
 interface UploadOption {
@@ -88,6 +92,38 @@ export default function BottomNav() {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
+  /* 首屏先关预取、load 后（或空闲/兜底 3s）再打开（2026-12-07 首屏性能批）：
+     底部四个一级入口都是静态路由，Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
+     及对应路由 chunk（实测约 100KB JS），与封面图抢带宽。延后到 load/idle 后
+     再预取，点击时导航依旧是热的，只是首帧不再为它付账。 */
+  const [prefetchReady, setPrefetchReady] = useState(false);
+  useEffect(() => {
+    let idleId: number | undefined;
+    let scheduled: number | undefined;
+    let fired = false;
+    const enable = () => {
+      if (fired) return;
+      fired = true;
+      setPrefetchReady(true);
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+      .requestIdleCallback;
+    const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+    const schedule = () => {
+      if (typeof ric === "function") idleId = ric(enable, { timeout: 3_000 });
+      else scheduled = window.setTimeout(enable, 1_500);
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    /* 慢网兜底：3s 内还没 load 也要让一级入口可预取，别无限期空着 */
+    const fallback = window.setTimeout(enable, 3_000);
+    return () => {
+      window.removeEventListener("load", schedule);
+      if (idleId !== undefined) cic?.(idleId);
+      if (scheduled) window.clearTimeout(scheduled);
+      window.clearTimeout(fallback);
+    };
+  }, []);
 
   // 全屏路由（3D 工作台 / 发布页）隐藏底部导航
   if (isFullscreenRoute(pathname)) return null;
@@ -125,6 +161,7 @@ export default function BottomNav() {
               <Link
                 key={item.key}
                 href={item.href}
+                prefetch={prefetchReady ? undefined : false}
                 className={cn(
                   "lm-bottomnav__item",
                   accent && "lm-bottomnav__item--accent",
@@ -142,44 +179,47 @@ export default function BottomNav() {
         </div>
       </nav>
 
-      {/* 创作入口抽屉：把「发笔记 / 传改件 / 入库藏品」三处上传收进一个 + */}
-      <Sheet open={uploadOpen} onClose={() => setUploadOpen(false)} title="发布 / 上传">
-        <div className="lm-col" style={{ gap: 8 }}>
-          {UPLOAD_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                className="lm-list-item"
-                onClick={() => {
-                  setUploadOpen(false);
-                  /* 已在目标页（如展柜页内再点「添加藏品」）：同路径 push 只改 hash，
-                     App Router 不保证派发 hashchange → 直发同页事件由页面自己开抽屉
-                     （评审 P1：旧写法在展柜页点「添加藏品」抽屉不弹）。 */
-                  const [path] = opt.href.split("#");
-                  if (path === pathname) {
-                    if (opt.href.includes("#add")) requestCabinetAdd();
-                    return;
-                  }
-                  router.push(opt.href);
-                }}
-              >
-                <span className="lm-list-item__icon" aria-hidden>
-                  <Icon size={19} strokeWidth={1.8} />
-                </span>
-                <span className="lm-list-item__main lm-col" style={{ gap: 1 }}>
-                  <b>{opt.title}</b>
-                  <span className="lm-meta">{opt.desc}</span>
-                </span>
-                <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                  <IconChevronRight size={15} strokeWidth={2} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
+      {/* 创作入口抽屉：把「发笔记 / 传改件 / 入库藏品」三处上传收进一个 +；
+          首次点开才挂载/加载（首屏零成本，关闭即卸载） */}
+      {uploadOpen ? (
+        <Sheet open onClose={() => setUploadOpen(false)} title="发布 / 上传">
+          <div className="lm-col" style={{ gap: 8 }}>
+            {UPLOAD_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  className="lm-list-item"
+                  onClick={() => {
+                    setUploadOpen(false);
+                    /* 已在目标页（如展柜页内再点「添加藏品」）：同路径 push 只改 hash，
+                       App Router 不保证派发 hashchange → 直发同页事件由页面自己开抽屉
+                       （评审 P1：旧写法在展柜页点「添加藏品」抽屉不弹）。 */
+                    const [path] = opt.href.split("#");
+                    if (path === pathname) {
+                      if (opt.href.includes("#add")) requestCabinetAdd();
+                      return;
+                    }
+                    router.push(opt.href);
+                  }}
+                >
+                  <span className="lm-list-item__icon" aria-hidden>
+                    <Icon size={19} strokeWidth={1.8} />
+                  </span>
+                  <span className="lm-list-item__main lm-col" style={{ gap: 1 }}>
+                    <b>{opt.title}</b>
+                    <span className="lm-meta">{opt.desc}</span>
+                  </span>
+                  <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+                    <IconChevronRight size={15} strokeWidth={2} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Sheet>
+      ) : null}
     </>
   );
 }

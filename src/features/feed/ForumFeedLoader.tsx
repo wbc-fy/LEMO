@@ -25,13 +25,14 @@ import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconComment } from "@/components/ui/Icons";
 import PostItem from "@/features/feed/PostItem";
-import { filterByKeyword, getPostsPaged, matchCategory, sortPosts, type PostsPage } from "@/lib/api";
+import { filterByKeyword, getPostsPaged, matchCategory, sortPosts, type PostsPage } from "@/lib/api/posts/queries";
 import { postSorts } from "@/lib/config";
 import type { Post } from "@/lib/types";
 
 interface ForumFeedLoaderProps {
-  /** RSC 首屏（getPostsPaged 第 1 页结果；仅对应 全部板块 × 默认排序 × 无关键词） */
-  initial: PostsPage;
+  /** 首屏数据（可选；2026-12-07 起首页不再在 RSC 里取论坛数据——本组件首次挂载时
+   *  自行拉第 1 页。保留 initial 供其他调用方/RSC 复用，缺省时挂载即加载骨架屏）。 */
+  initial?: PostsPage;
   /** 板块筛选（"全部" 或 config.forumBoards 之一；HomeTabs chip 状态） */
   board: string;
   /** 排序方式（config.postSorts key；HomeTabs chip 状态） */
@@ -70,8 +71,8 @@ function toErrText(err: unknown): string {
 }
 
 export default function ForumFeedLoader({ initial, board, sort, essenceOnly = false, category = "", keyword, localPosts }: ForumFeedLoaderProps) {
-  /* data=null：切换查询中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<PostsPage | null>(initial);
+  /* data=null：切换查询中/首次加载中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
+  const [data, setData] = useState<PostsPage | null>(initial ?? null);
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -88,7 +89,8 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     [board, sort, essenceOnly, category, debouncedKw]
   );
 
-  /* 查询变化 → 重拉第 1 页；首跑命中 INITIAL_KEY 直接消费 RSC 首屏（零重复请求） */
+  /* 首跑：有 RSC 首屏且命中默认查询 → 零请求；否则（无 initial 的按需挂载，
+     或首个查询不是默认查询）挂载即拉第 1 页。 */
   const seeded = useRef(false);
   const reload = useCallback(
     async (q: { board: string; sort: string; essenceOnly: boolean; category: string; keyword: string }) => {
@@ -105,7 +107,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
   useEffect(() => {
     if (!seeded.current) {
       seeded.current = true;
-      if (queryKey === INITIAL_KEY) return; // 首屏即默认查询：消费 initial
+      if (initial && queryKey === INITIAL_KEY) return; // 首屏即默认查询：消费 initial
     }
     void reload(query);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后三元组），只按 key 触发

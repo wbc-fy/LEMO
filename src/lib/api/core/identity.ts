@@ -1,6 +1,6 @@
 import { isDemoSession, isLocalBackend, isServer, sessionHandle, sessionUserId } from "../../pocketbase";
 import { apiConfig } from "../../config";
-import { CURRENT_USER_ID } from "../../mock";
+import { CURRENT_USER_ID } from "../../mock/users";
 
 /* ---------- 身份：当前归属 ID（Phase 2 会话收口） ---------- */
 

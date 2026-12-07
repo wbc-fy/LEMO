@@ -10,7 +10,7 @@
  * 关键：远程模式下一切用户 ID 用真实 PB id（会话/按 handle 查得），与 mock "u1"
  *   两套身份空间在 currentOwnerId() 收口——mock 种子数据仍归 u1，仅 mock 模式命中。
  */
-import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock";
+import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock/users";
 import { apiConfig } from "../config";
 import { currentUserRecord, pb, sessionUserId } from "../pocketbase";
 import type { CoverStyle, User, UserGender } from "../types";
@@ -20,7 +20,7 @@ import type { Row } from "./core";
 /* ---------- 身份出口（Phase 2：会话 ID 优先，mock 模式回落演示身份） ---------- */
 
 /** 演示身份（mock 种子数据归属，mock 模式下的当前用户）；保留供 mock 回落与种子匹配 */
-export { CURRENT_USER_ID } from "../mock";
+export { CURRENT_USER_ID } from "../mock/users";
 
 /** 当前归属 ID 的统一出口（定义在 core，内核可复用；此处再导出进公开面）：
  *  有 PB 会话 → 真实用户 ID；mock 模式/未登录 → 演示身份 "u1"。消费方零感知切换。 */
