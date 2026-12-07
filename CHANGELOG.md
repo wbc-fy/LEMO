@@ -67,6 +67,30 @@ draco 解码卡死期间事件循环不转，任务仍能靠心跳永久占租�
   因模块缺失 0 test，修复后 26 绿；既有 `task-hardening.test.ts` 13 例与 `pipeline-gate.test.ts`
   等全部继续通过。
 - compose / `.env.production.example` 同步七项新 env，默认值即生产建议，可单项回退。
+## 未发布 · 安全整改 R-11 复审：媒体配额账本 + 对账修复（2026-12-07）
+
+R-11 首版把配额做成"每次上传全量扫盘 + 先读后放行"，复审确认六个真缺陷，全部修复：
+
+- **对账 missingFiles 恒 0**：旧实现拿「引用文件名」和同一份引用列表比较，必然相等；
+  改为对每个引用名做真实存在性检查（父目录列举 + `$os.stat`），缺失才计 `missingFiles`，
+  样例给 `MISSING collection/id/name`。孤儿判定同步改为绝对路径（旧版 `readDir` 用相对
+  `baseFilesPath()` 恒失败 → `orphanFiles` 也恒 0），并排除 `.attrs` 派生文件与缩略图目录，
+  另扫「记录已删但 storage 目录残留」。
+- **用量统计固定 2000 行静默截断**：`usage()`/扫描改为按 `LEMO_MEDIA_PAGE_SIZE`（默认 200，
+  测试可调 5）逐页 limit/offset 取到不足一页为止。
+- **磁盘异常被当 0 字节吞掉**：文件确实不存在 → 0；`$os.stat` 存在却读失败 / 目录列举异常
+  → 上抛，调用方转 503（fail closed）。
+- **覆盖所有媒体 create/update**：posts、mod_parts 的 update 补配额（旧实现只查 create，
+  先建无图帖/改件再 PATCH 加图可绕过）；未知 Content-Length（chunked）改用已解析上传对象
+  size；两者都拿不到但确实带了新文件 → 503。
+- **原子预留 / 结算 / 释放 / 恢复**：新增迁移 `1798800000_media_usage.js` 建 `media_usage`
+  账本（ownerId 唯一索引 + bytes/files/reservedBytes/reservedFiles），配额判定收敛为一条
+  `INSERT … SELECT … ON CONFLICT DO UPDATE … WHERE` 的原子 SQL + rowsAffected（禁止先读后写）；
+  记录落库后按真实文件结算、请求失败释放预留、`media_usage_recalc` cron 每 10 分钟按磁盘
+  重算并清理超 10 分钟的崩溃预留；删除记录经 DeleteRequest 钩子按真实大小冲减额度。
+- 测试：`tests/hooks/mediaquota.test.ts`（7 例，旧实现 6 红）+ 真 PB
+  `tests/pocketbase/media-quota.integration.mjs` 扩到 16 例（缺失/孤儿/跨页/并发/换图绕过/
+  chunked），旧实现在缺失、孤儿、并发（8 并发放行 6）与两条 update 路径（3 次全 200）上红。
 
 ## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
 

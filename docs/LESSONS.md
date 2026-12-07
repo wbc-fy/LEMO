@@ -1046,6 +1046,10 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 57. **JSVM 里原始 SQL 取多行必须给 all()/one() 传"模型指针"，传空会抛 Invalid variable type**（2026-12-06 设计师聚合实测）：症状=聚合路由稳定 500，detail 只有 `GoError: Invalid variable type: must be a pointer`，日志无 SQL 错误。根因=PocketBase JSVM 的 `db().newQuery(sql).all()` 不带参不是"返回数组"，而是把 undefined 塞进 Scan 目标；类型声明里写的就是 `all(slice)` / `one(a)`。对策=**先 `new DynamicModel({字段: 默认值})` 描述列，再 `arrayOf(model)` 交给 `all(rows)`、单个聚合值交给 `one(model)`**；列名用 SQL 别名（`COUNT(*) AS worksCount` → `row.worksCount`）。另：`bind()` 传空对象也会踩同一处，无占位符时直接不 bind。**探针**=先在临时 hooks 目录写一个只跑 `SELECT 1` 的 GET 路由验证写法，再落业务钩子，别在集成套件里反复烧 15 分钟。
 
+58. **JSVM 文件字段在「放行前 / 落库后」是两种形态，`getString` 恒空；Content-Length 不在 `e.request`**（2026-12-07 R-11 复审实测）：症状=配额结算按 0 字节记、按请求体扫描为空、`e.request.contentLength` 抛 `Cannot read property 'contentLength' of undefined`。根因=① `record.get(文件列)` 放行前是 **`filesystem.File` 对象数组**（`{reader,name,size}`），`e.next()` 落库后才是**文件名字符串数组**；`record.getString("photo")` 两种形态都返回空串；② `RecordRequestEvent` 上没有 `e.request`（只有 `e.requestInfo()`），Content-Length 读 `requestInfo().headers["content_length"]`（PB 0.40.5 键为小写下划线，见 §八.55）；③ multipart 的 `requestInfo().body[文件列]` 也是 File 对象数组且 **chunked（无 Content-Length）同样带 size**。对策=请求阶段用 body 的 File.size 做预留、落库后按记录里的**真实文件名逐个 stat** 结算；任何"拿不到大小却确实带了新文件"的形态一律 503 fail closed。
+
+59. **媒体配额的三个「恒静默失效」形状：自比较、相对路径 readDir、先读后写并发**（2026-12-07 R-11 复审实证）：① 对账把「引用文件名」和「同一份引用列表」比较 → `missingFiles` 恒 0，删盘永远报不出来；② `$os.readDir(record.baseFilesPath())` 用**相对路径** → 恒抛错被 catch 成空数组 → `orphanFiles` 恒 0（真实绝对路径 = `$app.dataDir()+"/storage/"+baseFilesPath`，且 `.attrs` 与 `thumbs_*` 目录是派生文件要排除，否则全是假孤儿）；③ 每次上传全量扫盘统计再放行 → 并发双放行，**8 并发上限 2 实测放行 6 个**。对策="文件是否存在"改用**父目录列举**判定（不依赖 Windows/Go 本地化的错误文本，也不碰 `$os.stat` 的错误串）；配额判定收敛成**一条 `INSERT … SELECT … ON CONFLICT DO UPDATE … WHERE` 原子语句 + rowsAffected**（`reservedBytes/reservedFiles` 账本列），禁止 JS 层先读后写；`$os.stat` 只在文件确实存在却读失败时上抛 → 503。
+
 ### 加工 worker 的"硬超时"只能救事件循环还能转的挂起，同步死循环要靠解码前闸门（2026-12-07 R-16）
 - **症状**：任务卡在 OSS GET 半开/draco wasm 死等时，runOnce 永不返回；心跳每 20s 续租 → 这条 running 永远回收不到，队列被一件卡死。
 - **根因**：`Promise.race` 的 timer 是宏任务，**纯同步死循环期间事件循环不转、timer 不触发**；容器 OOM 杀进程是最后护栏，不是闸门。

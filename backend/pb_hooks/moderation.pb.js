@@ -86,7 +86,8 @@ onRecordCreateRequest((e) => {
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
   const superuser = !!(e.auth && e.auth.isSuperuser());
   if (superuser && e.collection?.name !== "comments") {
-    e.next();
+    /* R-11：超管/运营代发帖子不拦配额，但带图时照常结算入账（comments 无媒体字段）。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "create");
     return;
   }
   // 批次11②：posts 特权/计数字段压制——非管理员创建一律压默认值（guard 注册压制同款；
@@ -172,15 +173,6 @@ onRecordCreateRequest((e) => {
     if (err && err.status === 429) throw err;
     console.log("[moderation] 业务限流检查异常，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
-  }
-  /* R-11：帖子配图计入用户媒体总容量（posts.photo 单图）。失败关闭。 */
-  try {
-    const quota = require(__hooks + "/_mediaquota.js");
-    if (e.auth && !superuser) quota.assertQuota(e, e.auth.id);
-  } catch (err) {
-    if (err && err.status === 429) throw err;
-    console.log("[mediaquota] posts create 检查异常，拒绝: " + err);
-    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
   }
   try {
     const prec = e.record;
@@ -335,14 +327,17 @@ onRecordCreateRequest((e) => {
       rec.set("replyToHandle", "");
     }
   }
-  e.next(); // 放行分支：续链（核心 create handler 与 realtime 广播在后）
+  /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
+     comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "posts", "comments", "private_messages");
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
 onRecordUpdateRequest((e) => {
   // 超管豁免（同 create：置于 try 外，下游错误不被吞、不二次 next）
   if (e.auth && e.auth.isSuperuser()) {
-    e.next();
+    /* R-11：超管/运营改帖不拦配额，但换图时照常结算入账。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "update");
     return;
   }
   // 批次11②：posts 特权/计数字段越权静默回滚（updateRule 放宽后作者可 PATCH 整行）。
@@ -448,5 +443,6 @@ onRecordUpdateRequest((e) => {
       throw new BadRequestError("评论目标不存在或不可见");
     }
   }
-  e.next();
+  /* R-11：改帖换图同样计入配额（旧实现只在 create 检查，先建无图帖再 PATCH 加图可绕过）。 */
+  require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "posts", "comments");

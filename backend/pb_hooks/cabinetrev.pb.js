@@ -62,15 +62,6 @@ onRecordUpdateRequest(
       // 只能由现有本人回填；省略字段时保留库中的值。
       if (e.auth.id && e.auth.id === original.getString("ownerId") && e.auth.id === e.record.getString("ownerId")
         && typeof e.auth.collection === "function" && e.auth.collection().name === "users") {
-        /* R-11：换图计入用户媒体总容量。失败关闭。 */
-        try {
-          const quota = require(__hooks + "/_mediaquota.js");
-          quota.assertQuota(e, e.auth.id);
-        } catch (err) {
-          if (err && err.status === 429) throw err;
-          console.log("[mediaquota] owned_models update 检查异常，拒绝: " + err);
-          throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
-        }
         const body = new DynamicModel({ price: nullFloat(), note: nullString(), buildLog: nullArray() });
         body.price = original.getFloat("price");
         body.note = original.getString("note");
@@ -79,7 +70,8 @@ onRecordUpdateRequest(
         for (const name of ["price", "note", "buildLog"]) e.record.set(name, body[name]);
       }
     }
-    e.next();
+    /* R-11：换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "owned_models"
 );
@@ -102,17 +94,9 @@ onRecordUpdateRequest(
       }
       /* R-04：虚拟藏品归属不可改。 */
       e.record.set("ownerId", original.getString("ownerId"));
-      /* R-11：虚拟藏品换图计入用户媒体总容量。失败关闭。 */
-      try {
-        const quota = require(__hooks + "/_mediaquota.js");
-        quota.assertQuota(e, original.getString("ownerId"));
-      } catch (err) {
-        if (err && err.status === 429) throw err;
-        console.log("[mediaquota] virtual_collectibles update 检查异常，拒绝: " + err);
-        throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
-      }
     }
-    e.next();
+    /* R-11：虚拟藏品换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "virtual_collectibles"
 );
