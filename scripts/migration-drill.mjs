@@ -130,10 +130,11 @@ const expected = [
   { collection: "processing_workers", fields: ["email"] },
   /* R-12 复审：业务限流独立原子计数表（限流判定只认这张表，不再数业务记录） */
   { collection: "rate_counters", fields: ["bucket", "windowStart", "count"] },
-  /* R-11 复审：媒体配额账本（迁移 1798800000 建表 + ownerId 唯一索引） */
+  /* R-11 复审：媒体配额账本（迁移 1798800000 建表 + ownerId 唯一索引）
+     P12 复审：加 version 列（recalc 乐观并发控制的 CAS 基线，迁移 1798800003） */
   {
     collection: "media_usage",
-    fields: ["ownerId", "bytes", "files", "reservedBytes", "reservedFiles", "created", "updated"],
+    fields: ["ownerId", "bytes", "files", "reservedBytes", "reservedFiles", "version", "created", "updated"],
     indexes: ["idx_media_usage_owner"],
   },
 ];

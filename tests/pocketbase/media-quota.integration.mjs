@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { startPocketBase } from "./instance.mjs";
 
 const password = "Passw0rd!integration";
@@ -438,6 +439,145 @@ test("真实 PocketBase：chunked 无 Content-Length 仍按真实文件大小限
     second.status,
     429,
     `未知 Content-Length 时也必须按真实文件大小拒绝超额，实际 ${second.status} ${second.body}`
+  );
+});
+
+/* ============================================================
+ * P12 复审缺陷①：对账扫描上限不得把「正常但未扫到」的记录目录误报为孤儿
+ *   reconcile(limit) 的 known 只该用于快速跳过，判决孤儿前必须
+ *   `findRecordById` 真正确认数据库里没有该记录。
+ * ============================================================ */
+
+async function ledgerOf(baseUrl, superuser, ownerId) {
+  const rows = await superuser.list("media_usage", `ownerId="${ownerId}"`);
+  assert.ok(rows.length <= 1, `media_usage 每个 owner 只应有一行，实际 ${rows.length}`);
+  if (!rows.length) return { exists: false, bytes: 0, files: 0, version: 0 };
+  const row = rows[0];
+  return {
+    exists: true,
+    bytes: Number(row.bytes || 0),
+    files: Number(row.files || 0),
+    version: Number(row.version || 0),
+  };
+}
+
+async function recalcRequest(baseUrl, superuser) {
+  const res = await fetch(`${baseUrl}/api/lemo/media/recalc`, {
+    method: "POST",
+    headers: { Authorization: superuser.token, "Content-Type": "application/json" },
+    body: "{}",
+    signal: AbortSignal.timeout(60_000),
+  });
+  const report = await res.json().catch(() => null);
+  return { status: res.status, report };
+}
+
+test("真实 PocketBase：对账扫描上限外的正常记录目录不得误报为孤儿", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t, {
+    LEMO_MEDIA_MAX_BYTES: "10485760",
+    LEMO_MEDIA_MAX_FILES: "100",
+    LEMO_MEDIA_PAGE_SIZE: "100",
+  });
+  const actor = await newMacroUser(baseUrl, superuser, "mqscanlimit");
+  for (let i = 0; i < 3; i += 1) {
+    const created = await newOwnedModel(baseUrl, actor, `limit${i}`, 200);
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+  }
+  /* limit=2 → 第 3 条记录没被扫到。修复前它的目录会被整目录计成 orphanFiles。 */
+  const { status, report } = await reconcileReport(baseUrl, superuser, 2);
+  assert.equal(status, 200, JSON.stringify(report));
+  assert.equal(
+    report.orphanFiles,
+    0,
+    `扫描上限外仍然存在的正常记录目录不得计入孤儿，实际 ${JSON.stringify(report)}`
+  );
+  assert.equal(report.orphanRecordDirs, 0, `未删除的记录目录不得计入 orphanRecordDirs，实际 ${JSON.stringify(report)}`);
+  assert.equal(report.unconfirmedDirs, 0, `正常路径不应有无法确认的目录，实际 ${JSON.stringify(report)}`);
+  assert.equal(report.scanLimit, 2, `对账结果必须回显实际扫描上限，实际 ${JSON.stringify(report.scanLimit)}`);
+  /* scanned 是各集合累加值（每个集合各自 limit），只断言至少扫到了本用例的记录 */
+  assert.ok(report.scanned >= 2, `应至少扫到 2 条记录，实际 ${report.scanned}`);
+});
+
+test("真实 PocketBase：真孤儿文件与真缺记录目录仍然被发现", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser, dataDir } = await startPocketBase(t, {
+    LEMO_MEDIA_MAX_BYTES: "10485760",
+    LEMO_MEDIA_MAX_FILES: "100",
+    LEMO_MEDIA_PAGE_SIZE: "100",
+  });
+  const actor = await newMacroUser(baseUrl, superuser, "mqorphan");
+  const created = await newOwnedModel(baseUrl, actor, "realorphan", 300);
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+
+  /* ① 已存在记录的目录里放一个字段未引用的文件 → 真孤儿文件 */
+  const recordDir = join(dataDir, "storage", created.body.collectionId, created.body.id);
+  writeFileSync(join(recordDir, "orphan-extra.bin"), Buffer.alloc(32, 9));
+
+  /* ② 记录 id 在数据库里根本不存在 → 整目录是真孤儿（确认后计入 orphanRecordDirs） */
+  const ghostId = "zzzzzzzzzzzzzz1";
+  const ghostDir = join(dataDir, "storage", created.body.collectionId, ghostId);
+  mkdirSync(ghostDir, { recursive: true });
+  writeFileSync(join(ghostDir, "ghost.png"), Buffer.alloc(64, 3));
+
+  const { status, report } = await reconcileReport(baseUrl, superuser, 500);
+  assert.equal(status, 200, JSON.stringify(report));
+  assert.ok(report.orphanFiles >= 1, `已存在记录目录里的未引用文件必须计入孤儿，实际 ${JSON.stringify(report)}`);
+  assert.ok(
+    report.samples.some((s) => String(s).includes("orphan-extra.bin")),
+    `样例里应出现孤儿文件名，实际 ${JSON.stringify(report.samples)}`
+  );
+  assert.ok(
+    report.orphanRecordDirs >= 1,
+    `记录不存在的目录必须计入 orphanRecordDirs，实际 ${JSON.stringify(report)}`
+  );
+  assert.ok(
+    report.samples.some((s) => String(s).includes(ghostId)),
+    `样例里应出现被确认不存在的记录 id，实际 ${JSON.stringify(report.samples)}`
+  );
+  assert.equal(report.unconfirmedDirs, 0, `正常路径不应有无法确认的目录，实际 ${JSON.stringify(report)}`);
+});
+
+/* ============================================================
+ * P12 复审缺陷②：recalc 快照 vs 并发上传/结算的账本覆盖竞态
+ *   LEMO_MEDIA_RECALC_SCAN_DELAY_MS 是仅用于测试/排障的注入点：
+ *   扫描完成后、写回前 sleep，把竞态窗口放大到可确定复现。
+ * ============================================================ */
+
+test("真实 PocketBase：recalc 快照不覆盖扫描期间的并发结算（版本 CAS）", { timeout: 240_000 }, async (t) => {
+  const { baseUrl, superuser } = await startPocketBase(t, {
+    LEMO_MEDIA_MAX_BYTES: "10485760",
+    LEMO_MEDIA_MAX_FILES: "50",
+    LEMO_MEDIA_PAGE_SIZE: "100",
+    LEMO_MEDIA_RECALC_SCAN_DELAY_MS: "800",
+  });
+  const actor = await newMacroUser(baseUrl, superuser, "mqrecalc");
+  const first = await newOwnedModel(baseUrl, actor, "recalc1", 300);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const before = await ledgerOf(baseUrl, superuser, actor.id);
+  assert.equal(before.files, 1, `首次上传结算后账本 files 应为 1，实际 ${JSON.stringify(before)}`);
+  assert.ok(before.version >= 1, `结算写入必须 bump version，实际 ${JSON.stringify(before)}`);
+
+  /* 发起 recalc（扫描后 sleep 800ms），在延迟窗口内并发上传第 2 个文件 */
+  const recalcPromise = recalcRequest(baseUrl, superuser);
+  await delay(250);
+  const second = await newOwnedModel(baseUrl, actor, "recalc2", 300);
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+
+  const { status, report } = await recalcPromise;
+  assert.equal(status, 200, `recalc 路由应可用，实际 ${status} ${JSON.stringify(report)}`);
+  const after = await ledgerOf(baseUrl, superuser, actor.id);
+  assert.equal(
+    after.files,
+    2,
+    `recalc 不得用扫描快照覆盖扫描期间的并发结算（账本倒退），实际 ${JSON.stringify(after)}`
+  );
+  assert.ok(after.bytes >= 600, `账本字节数必须同时包含两个文件，实际 ${JSON.stringify(after)}`);
+  assert.ok(
+    after.version > before.version,
+    `并发结算必须留下版本痕迹，before=${JSON.stringify(before)} after=${JSON.stringify(after)}`
+  );
+  assert.ok(
+    Number(report.skippedOwners) >= 1,
+    `扫描期间被并发改过的 owner 必须被 CAS 跳过并计数，实际 ${JSON.stringify(report)}`
   );
 });
 
