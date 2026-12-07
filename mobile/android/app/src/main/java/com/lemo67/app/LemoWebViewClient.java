@@ -75,7 +75,17 @@ public class LemoWebViewClient extends BridgeWebViewClient {
 
     @Override
     public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
-        // WebGL 渲染进程崩溃时，Activity 重建比留下一个空白 WebView 更可控。
+        /* 渲染进程已死亡：先把死 WebView 从视图树摘掉并 destroy，避免持有已失效的
+           渲染进程/GL 资源；随后由 Activity 弹窗重建。 */
+        try {
+            android.view.ViewParent parent = view.getParent();
+            if (parent instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) parent).removeView(view);
+            }
+            view.destroy();
+        } catch (Exception ignored) {
+            // 清理失败不能阻止用户看到重建入口。
+        }
         activity.onRendererGone();
         return true;
     }

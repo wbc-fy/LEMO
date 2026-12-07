@@ -22,28 +22,32 @@ public class LemoWebChromeClient extends BridgeWebChromeClient {
 
     @Override
     public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+        /* 只允许用户手势触发的外部窗口；脚本自动弹窗一律丢弃（不创建临时 WebView）。 */
+        if (!isUserGesture || resultMsg == null) return true;
+
         WebView.HitTestResult result = view.getHitTestResult();
         String url = result == null ? null : result.getExtra();
-        if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+        if (isSafeExternalUrl(url)) {
             openExternally(view, url);
             return true;
         }
 
         // 部分页面在 target=_blank 时拿不到 HitTestResult；用临时 WebView 接住首次导航。
+        if (!(resultMsg.obj instanceof WebView.WebViewTransport)) return true;
         WebView temp = new WebView(view.getContext());
+        final Runnable destroyTemp = temp::destroy;
+        temp.postDelayed(destroyTemp, 5_000L);
         temp.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView ignored, android.webkit.WebResourceRequest request) {
-                openExternally(view, request.getUrl().toString());
-                temp.destroy();
+                handleTempNavigation(temp, destroyTemp, view, request.getUrl());
                 return true;
             }
 
             @Override
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView ignored, String url) {
-                openExternally(view, url);
-                temp.destroy();
+                handleTempNavigation(temp, destroyTemp, view, Uri.parse(url));
                 return true;
             }
         });
@@ -53,7 +57,26 @@ public class LemoWebChromeClient extends BridgeWebChromeClient {
         return true;
     }
 
+    private void handleTempNavigation(WebView temp, Runnable destroyTemp, WebView source, Uri uri) {
+        temp.removeCallbacks(destroyTemp);
+        String url = uri == null ? null : uri.toString();
+        if (isSafeExternalUrl(url)) openExternally(source, url);
+        temp.destroy();
+    }
+
+    /** 外部窗口只允许 https、无 userInfo、默认/443 端口；http/data/file/content 一律拒绝。 */
+    private boolean isSafeExternalUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        Uri uri = Uri.parse(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+        if (uri.getHost() == null || uri.getHost().isEmpty()) return false;
+        if (uri.getUserInfo() != null) return false;
+        int port = uri.getPort();
+        return port == -1 || port == 443;
+    }
+
     private void openExternally(WebView source, String url) {
+        if (!isSafeExternalUrl(url)) return;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             source.getContext().startActivity(intent);

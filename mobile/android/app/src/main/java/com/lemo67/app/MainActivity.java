@@ -42,7 +42,9 @@ public class MainActivity extends BridgeActivity {
     private static final long EXIT_CONFIRM_WINDOW_MS = 2000L;
 
     private View splashOverlay;
+    private Runnable hideSplashRunnable;
     private boolean splashHidden;
+    private boolean rendererDialogShown;
     private long lastBackAt;
     private Uri pendingDownloadUri;
     private String pendingDownloadDisposition;
@@ -131,7 +133,8 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        splashOverlay.postDelayed(this::hideSplash, 12000L);
+        hideSplashRunnable = this::hideSplash;
+        splashOverlay.postDelayed(hideSplashRunnable, 12000L);
     }
 
     private void hideSplash() {
@@ -139,6 +142,10 @@ public class MainActivity extends BridgeActivity {
         splashHidden = true;
         View overlay = splashOverlay;
         splashOverlay = null;
+        if (hideSplashRunnable != null) {
+            overlay.removeCallbacks(hideSplashRunnable);
+            hideSplashRunnable = null;
+        }
         ViewGroup parent = (ViewGroup) overlay.getParent();
         overlay.animate()
                 .alpha(0f)
@@ -155,7 +162,8 @@ public class MainActivity extends BridgeActivity {
 
     public void onRendererGone() {
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
+            if (isFinishing() || isDestroyed() || rendererDialogShown) return;
+            rendererDialogShown = true;
             new AlertDialog.Builder(this)
                     .setTitle("页面渲染中断")
                     .setMessage("3D 工作台占用的显存较多，页面渲染进程刚刚被系统回收。重新加载后可以继续。")

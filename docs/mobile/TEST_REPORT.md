@@ -6,6 +6,7 @@
 - 网站改动：模型上传 `accept` 增加 `application/octet-stream`；工作台 WebGL 探测收紧为仅
   `webgl2`。其余前端/后端/部署未改。
 - 测试日期：2026-12-07
+- **定位：Android V0.1 内测版**，仅用于受控技术验证；不是正式发布版本，不对外分发。
 
 ## 1. 结论摘要
 
@@ -54,9 +55,12 @@
 ### 2.4 下载
 
 - 现有唯一入口：`ModPartActions.tsx:50-57`，取限时 URL 后 `window.location.href`。
-- 壳层 `LemoWebViewClient.shouldOverrideUrlLoading` 拦截 `.glb/.stl` 并交给系统
-  `DownloadManager`；同时保留 `setDownloadListener` 处理 attachment/octet-stream。
-- 域名限制：`lemo67.com` 及其子域、`lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`。
+- 壳层 `LemoWebViewClient.shouldOverrideUrlLoading` 拦截模型 URL 并交给系统
+  `DownloadManager`；`setDownloadListener` 只对同一模型白名单生效。
+- 下载白名单（第四轮复审收紧）：域名仅 `mods.lemo67.com` 与
+  `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；路径必须以 `/mod-parts/` 开头且禁止
+  `..`/反斜杠/双斜杠；类型仅 `.glb`/`.stl`；MIME 由壳层按扩展名定值，
+  不再把 `attachment`/`octet-stream` 当下载许可。
 
 ### 2.5 3D 与外部源
 
@@ -64,7 +68,8 @@
   DRACO 自托管 `/draco/`。
 - three 0.186 仅 WebGL2；原 `useBuildSession` 用 `webgl2 || webgl` 判定（偏宽），
   已收紧为仅 `webgl2`，只有 WebGL1 的设备回退现有 2D 色块层。
-- `LemoWebViewClient.onRenderProcessGone` 在渲染进程被回收时弹重载/退出对话框。
+- `LemoWebViewClient.onRenderProcessGone` 在渲染进程被回收时先把死 WebView 从视图树
+  摘除并 `destroy`，再弹重载/退出对话框；启动屏延迟回调在 `hideSplash` 内移除。
 - 外部源：`api.lemo67.com`、`assets.lemo67.com`、`mods.lemo67.com`、`static.lemo67.com`、
   `challenges.cloudflare.com`、OSS 桶域；均保持 HTTPS。
 
@@ -144,7 +149,8 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 - 打开公开改件详情 `/mod-parts/ze9i23ybledw36m`，点「下载原始档」。
 - 壳层拦截后，系统 DownloadManager 落盘：
   `/sdcard/Download/LEMO/ticket-vqxzl871rzfke4v.glb`（292,760 bytes）。
-- 说明：文件名由后端限时下载 URL 决定，`LEMO/` 子目录由壳层固定。
+- 说明：文件名只取限时 URL 最后一段，扩展名强制为 `.glb/.stl`；`LEMO/` 子目录由壳层固定。
+  本次复测需在收紧后的域名/路径白名单下重跑。
 
 ### 4.6 3D
 
@@ -196,8 +202,22 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 5. **下载落系统 Downloads**：V0.1 不做 App 内下载列表/断点续传；由系统通知栏展示。
 6. 未做推送、深链、应用内更新、崩溃上报；均列入后续版本。
 
-## 7. 结论
+## 7. 真机验收清单（V0.1 内测，待执行）
+
+> 以下必须在**真实 Android 手机**上逐项执行并留截图/日志；模拟器结果不能替代。
+> 未完成前不得把 V0.1 当作正式发布版本，也不得对外分发 APK。
+
+| # | 场景 | 通过标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| A1 | 3D 预拼装工作台 | `/build/lm01` 模型画面可见、可旋转/爆炸、步骤可推进；渲染进程被系统回收后弹窗可重载 | 录屏 + `chrome://inspect` 无异常 | ☐ 待真机 |
+| A2 | 注册 | Turnstile 可完成、注册后自动登录；空邮箱/重复 handle 提示正确 | 截图 + 网络请求 | ☐ 待真机 |
+| A3 | 上传 | 图片与 `.glb/.stl` 从系统选择器进入表单；授权档/权属确认可提交到**测试环境** | 测试账号 + 测试桶截图 | ☐ 待真机/测试环境 |
+| A4 | 授权下载 | `online/display/original` 三档按 license 拦截；仅 `mods.lemo67.com`/OSS `mod-parts/` 路径可下载；非白名单 URL 不触发 DownloadManager | 下载记录 + 负向 URL 尝试 | ☐ 待真机 |
+| A5 | 前后台恢复 | 切后台 5 分钟/锁屏后返回：登录态、页面位置、输入内容保留；WebGL 上下文可恢复或给重载入口 | 录屏 + logcat | ☐ 待真机 |
+
+## 8. 结论
 
 V0.1 已证明：**同一套线上移动端页面可以原样运行在受控 Android WebView 壳中**，登录持久化、
 原生图片/模型选择、模型下载、离线兜底、键盘/返回/安全区均可用；网站构建与部署未被改动。
-3D 画面与真实上传/注册需真机与测试环境补验，不能以模拟器结果替代。
+3D 画面、真实注册/上传、三档授权下载与前后台恢复需按 §7 真机清单补验，不能以模拟器结果替代。
+本版本定位为 **Android V0.1 内测版**，不是正式发布版本。

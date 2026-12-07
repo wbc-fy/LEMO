@@ -21,7 +21,7 @@
   DownloadManager、离线页、系统栏/键盘 inset 与返回键处理；独立 Android CI 构建 debug APK。
 - 第四轮复审：外部窗口仅允许用户手势 + HTTPS；DownloadManager 仅允许
   `mods.lemo67.com`/OSS 桶的 `/mod-parts/` 下 `.glb/.stl`，MIME 由壳层定值；
-  渲染进程回收时先摘除并销毁死 WebView；启动屏回调随 Activity 销毁取消。
+  渲染进程回收时先摘除并销毁死 WebView。
 - 定位为 **Android V0.1 内测版**，非正式发布版本；真机验收清单见
   [测试报告](docs/mobile/TEST_REPORT.md)（工作台/注册/上传/授权下载/前后台恢复待执行）。
 
