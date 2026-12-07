@@ -266,6 +266,14 @@ services:
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
+      # ---- R-16：单件硬上限（默认值即生产建议；调大前先同步 mem_limit/cpus） ----
+      # 单件硬超时：卡住不返回的任务到点判失败并让出租约（默认 10 分钟）
+      LEMO_WORKER_TASK_TIMEOUT_MS: ${LEMO_WORKER_TASK_TIMEOUT_MS:-600000}
+      # 与 src/lib/config.ts 的 modGlbConfig.maxBytes 同值（两处同步）
+      LEMO_WORKER_MAX_GLB_BYTES: ${LEMO_WORKER_MAX_GLB_BYTES:-33554432}
+      # 解码前按 GLB 头统计；draco 压缩件可能小体积装下几千万面
+      LEMO_WORKER_MAX_TRIANGLES: ${LEMO_WORKER_MAX_TRIANGLES:-3000000}
+      LEMO_WORKER_MAX_MESHES: ${LEMO_WORKER_MAX_MESHES:-20000}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}

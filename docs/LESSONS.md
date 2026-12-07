@@ -1032,6 +1032,11 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 
 57. **JSVM 里原始 SQL 取多行必须给 all()/one() 传"模型指针"，传空会抛 Invalid variable type**（2026-12-06 设计师聚合实测）：症状=聚合路由稳定 500，detail 只有 `GoError: Invalid variable type: must be a pointer`，日志无 SQL 错误。根因=PocketBase JSVM 的 `db().newQuery(sql).all()` 不带参不是"返回数组"，而是把 undefined 塞进 Scan 目标；类型声明里写的就是 `all(slice)` / `one(a)`。对策=**先 `new DynamicModel({字段: 默认值})` 描述列，再 `arrayOf(model)` 交给 `all(rows)`、单个聚合值交给 `one(model)`**；列名用 SQL 别名（`COUNT(*) AS worksCount` → `row.worksCount`）。另：`bind()` 传空对象也会踩同一处，无占位符时直接不 bind。**探针**=先在临时 hooks 目录写一个只跑 `SELECT 1` 的 GET 路由验证写法，再落业务钩子，别在集成套件里反复烧 15 分钟。
 
+### 加工 worker 的"硬超时"只能救事件循环还能转的挂起，同步死循环要靠解码前闸门（2026-12-07 R-16）
+- **症状**：任务卡在 OSS GET 半开/draco wasm 死等时，runOnce 永不返回；心跳每 20s 续租 → 这条 running 永远回收不到，队列被一件卡死。
+- **根因**：`Promise.race` 的 timer 是宏任务，**纯同步死循环期间事件循环不转、timer 不触发**；容器 OOM 杀进程是最后护栏，不是闸门。
+- **对策**：① 单件 `withTimeout` 覆盖 head→get→加工→put→settle，到点停心跳 + `pb.fail` + 超时标记复查（原链晚到不得再写产物/结算）；② 超时救不了的同步型风险靠**解码前只读 GLB 头**的三角面/网格数/字节数上限拦住（draco 5MB 可装几千万面）；③ `withTimeout` 必须给输掉的 Promise 挂空 catch，否则它稍后 reject = unhandledRejection 带走整个 worker。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 

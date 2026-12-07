@@ -24,25 +24,47 @@ import { hostname } from "node:os";
 import { Pb } from "./pb.mjs";
 import { makeIO, processGlb, countPieces, PIPELINE_VERSION } from "./process.mjs";
 import { makeOssTransport } from "./transport-oss.mjs";
+import { resolveWorkerLimits, inspectGlb, assertWithinLimits, withTimeout } from "./limits.mjs";
 
 const IDLE_MS = 30_000;
-/** 与 src/lib/config.ts 的 modGlbConfig.maxBytes 同值（两处同步）。
- *  ⚠ 这里才是**真闸门**：签发侧校验的是客户端自报的 size，预签名 PUT 限制不了对象
- *  实际大小，所以桶里可能躺着超限件——只能在取字节之前用 head 拦（见 runOnce）。 */
-const MAX_INPUT_BYTES = 32 * 1024 * 1024;
+/** 单件硬上限（体积/三角面/网格数/硬超时）全部在 ./limits.mjs（R-16，2026-12-07）。
+ *  - 体积上限默认仍是 32MB（与 src/lib/config.ts 的 modGlbConfig.maxBytes 同值，两处同步），
+ *    只是改为可用 LEMO_WORKER_MAX_GLB_BYTES 配置；
+ *  - ⚠ 这里才是**真闸门**：签发侧校验的是客户端自报的 size，预签名 PUT 限制不了对象
+ *    实际大小，所以桶里可能躺着超限件——只能在取字节之前用 head 拦（见 runOnce）；
+ *  - 三角面/网格数在**解码前**只读 GLB 头统计：draco 能把几千万面压进 5MB，单看字节数拦不住。 */
 
 const log = (obj) => console.log(JSON.stringify({ at: new Date().toISOString(), ...obj }));
 
-/** 跑一件；没有可领的就返回 null */
-export async function runOnce({ pb, transport, io }) {
+/**
+ * 跑一件；没有可领的就返回 null。
+ *
+ * R-16 加固（2026-12-07）：
+ *   - 整段（head → get → 复杂度闸门 → processGlb → put → settle）包在**单件硬超时**里。
+ *     卡住不返回的任务到点判失败并回写 error，**不再靠心跳无限续租占着 running**；
+ *     超时后原执行链可能还在跑，写产物/结算前都要复查 `state.timedOut`。
+ *   - 复杂度闸门（字节/三角面/网格数）在解码前只读 GLB 头统计，超限直接失败。
+ *   - catch 里的失败回写自身再抛错也不能让 runOnce reject：那会越过 mainLoop 的隔离
+ *     把整批带走，任务留给租约过期后的回收路径。
+ *
+ * @param {{ pb: any, transport: any, io: any,
+ *   limits?: { taskTimeoutMs: number, maxGlbBytes: number, maxTriangles: number, maxMeshes: number } | null,
+ *   taskTimeoutMs?: number | null }} args
+ */
+export async function runOnce(args) {
+  const { pb, transport, io, limits = null, taskTimeoutMs = null } = args;
+  const cfg = limits || resolveWorkerLimits();
+  const timeoutMs = Number(taskTimeoutMs) > 0 ? Number(taskTimeoutMs) : cfg.taskTimeoutMs;
   const job = await pb.claimNext();
   if (!job) return null;
   const t0 = Date.now();
   const leaseToken = String(job.leaseToken || "");
+  const state = { timedOut: false };
   log({ ev: "claim", job: job.id, part: job.partId, transport: transport.name, worker: pb.workerId });
   /* 租约心跳：处理长任务时也要续租（stage 只在几个节点更新，不够）；
      租约丢了（heartbeat 409）就记日志——后续 setStage/settle 都会被 PB 拒绝，
-     任务会由回收路径交给下一个实例，产物键是版本化确定值，重复加工不会写坏数据。 */
+     任务会由回收路径交给下一个实例，产物键是版本化确定值，重复加工不会写坏数据。
+     ⚠ 心跳只是"活着"的信号，不是"有界"的保证：硬超时到点后本函数会立刻停表并回写失败。 */
   let leaseLost = false;
   const heartbeat = setInterval(() => {
     pb.heartbeat(job.id, leaseToken)
@@ -55,16 +77,20 @@ export async function runOnce({ pb, transport, io }) {
       .catch((err) => log({ ev: "heartbeat-fail", job: job.id, err: String(err).slice(0, 200) }));
   }, Math.max(2000, Math.floor((pb.leaseMs || 60000) / 3)));
   if (typeof heartbeat.unref === "function") heartbeat.unref();
-  try {
-    // **先问体积，再取字节**：MAX_INPUT_BYTES 的理由是内存账（常驻 68MB + 10.7× 输入），
+
+  const attempt = async () => {
+    // **先问体积，再取字节**：maxGlbBytes 的理由是内存账（常驻 68MB + 10.7× 输入），
     // 而签发侧只校验客户端自报的 size——预签名 PUT 限制不了对象实际大小（见
     // transport-oss.mjs head 的注释），所以桶里完全可能躺着一个远超上限的对象。
     // 等字节进了内存再判就不是闸门而是事故：超限件先把工作集顶上去，
     // 靠 mem_limit 把它 OOM 杀掉只是"崩得体面"，不是"拦得住"。
     const head = await transport.head(job.inputKey);
     if (!Number.isSafeInteger(head.size) || head.size <= 0) throw new Error("无法确认文件大小");
-    if (head.size > MAX_INPUT_BYTES) {
-      throw new Error(`对象 ${Math.round(head.size / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB（下载前拦下，未占内存）`);
+    if (head.size > cfg.maxGlbBytes) {
+      throw new Error(
+        `对象 ${Math.round(head.size / 1024 / 1024)}MB（${head.size} 字节）超上限 ` +
+        `${Math.round(cfg.maxGlbBytes / 1024 / 1024)}MB（${cfg.maxGlbBytes} 字节）（下载前拦下，未占内存）`
+      );
     }
     if (job.inputKey.toLowerCase().endsWith(".stl")) {
       const stlSettled = await pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 }, leaseToken);
@@ -74,9 +100,15 @@ export async function runOnce({ pb, transport, io }) {
     await pb.setStage(job.id, "download", leaseToken);
     const bytes = await transport.get(job.inputKey);
     // 兜底：transport 的 head 可能不可信（本地 transport 与真实字节同源，但多一道不吃亏）
-    if (bytes.length > MAX_INPUT_BYTES) {
-      throw new Error(`输入 ${Math.round(bytes.length / 1024 / 1024)}MB 超上限 ${MAX_INPUT_BYTES / 1024 / 1024}MB`);
+    if (bytes.length > cfg.maxGlbBytes) {
+      throw new Error(
+        `输入 ${Math.round(bytes.length / 1024 / 1024)}MB（${bytes.length} 字节）超上限 ` +
+        `${Math.round(cfg.maxGlbBytes / 1024 / 1024)}MB（${cfg.maxGlbBytes} 字节）`
+      );
     }
+    /* 复杂度闸门（R-16）：只读 GLB 头部 JSON 统计三角面/网格数，**不解码 BIN**。
+       任何读不懂的输入在这里 fail closed，绝不交给 draco/gltf-transform 赌它不 OOM。 */
+    const complexity = assertWithinLimits(inspectGlb(bytes), cfg);
     await pb.setStage(job.id, "optimize", leaseToken);
     const res = await processGlb(io, bytes);
     if (!res.bytes || res.bytes.length === 0) throw new Error("加工产物为空");
@@ -91,8 +123,11 @@ export async function runOnce({ pb, transport, io }) {
     if (!(await pb.assertLease(job.id, leaseToken))) {
       throw new Error("租约已失效（跳过产物写入）");
     }
+    // 硬超时可能刚好在解码/上传之间落地：此时结算权已交给失败/回收路径，禁止再写副作用
+    if (state.timedOut) throw new Error("任务已被判定超时（跳过产物写入）");
     await transport.put(outKey, res.bytes);
 
+    if (state.timedOut) throw new Error("任务已被判定超时（跳过成功结算）");
     const settled = await pb.succeed(job.id, {
       outputKey: outKey,
       originalBytes: res.stats.inBytes,
@@ -108,21 +143,34 @@ export async function runOnce({ pb, transport, io }) {
       outMB: +(res.stats.outBytes / 1048576).toFixed(2),
       pct: +((100 * res.stats.outBytes) / res.stats.inBytes).toFixed(1),
       meshes: res.stats.meshes,
+      triangles: complexity.triangles,
       rssMB: Math.round(process.memoryUsage().rss / 1048576),
     });
-    return { id: job.id, ok: true, stats: res.stats };
+    return { id: job.id, ok: true, stats: res.stats, complexity };
+  };
+
+  try {
+    return await withTimeout(attempt(), timeoutMs, `单任务 ${job.id} `, () => { state.timedOut = true; });
   } catch (e) {
     const msg = e?.message || String(e);
-    const outcome = await pb.fail(job.id, msg, leaseToken);
+    /* 失败回写自己也可能失败（PB 瞬时不可用/租约已被回收换人）：只记日志，
+       不把异常抛回 mainLoop——任务行状态留给租约过期后的回收路径，避免"一个坏任务带走整批"。 */
+    let outcome = null;
+    try {
+      outcome = await pb.fail(job.id, msg, leaseToken);
+    } catch (failErr) {
+      log({ ev: "fail-write-fail", job: job.id, err: String(failErr).slice(0, 200) });
+    }
     log({
-      ev: "fail",
+      ev: state.timedOut ? "timeout" : "fail",
       job: job.id,
       ms: Date.now() - t0,
+      timeoutMs,
       err: msg.slice(0, 300),
       retry: outcome?.retry === true,
       leaseLost,
     });
-    return { id: job.id, ok: false, error: msg };
+    return { id: job.id, ok: false, error: msg, timeout: state.timedOut };
   } finally {
     clearInterval(heartbeat);
   }
@@ -195,14 +243,55 @@ export async function backfillPieces({ pb, transport, io, limit = 1 }) {
   return n;
 }
 
-export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = Infinity, maxIdlePasses = Infinity, sweepEveryMs = SWEEP_EVERY_MS, reclaimEveryMs = RECLAIM_EVERY_MS, orphansEveryMs = ORPHANS_EVERY_MS, backfill = false }) {
-  const reclaimed = await pb.reclaimStale();
+/**
+ * @param {{ pb: any, transport: any, io: any, idleMs?: number, maxJobs?: number,
+ *   maxIdlePasses?: number, sweepEveryMs?: number, reclaimEveryMs?: number,
+ *   orphansEveryMs?: number, backfill?: boolean, limits?: any }} args
+ */
+export async function mainLoop(args) {
+  const {
+    pb, transport, io,
+    idleMs = IDLE_MS,
+    maxJobs = Infinity,
+    maxIdlePasses = Infinity,
+    sweepEveryMs = SWEEP_EVERY_MS,
+    reclaimEveryMs = RECLAIM_EVERY_MS,
+    orphansEveryMs = ORPHANS_EVERY_MS,
+    backfill = false,
+    limits = null,
+  } = args;
+  /* 上限配置在循环外解析一次：环境变量写错 → 启动即失败（fail closed），
+     不会带着一半默认值跑生产；也不会在循环里每件重复解析。 */
+  const cfg = limits || resolveWorkerLimits();
+  /* R-16④：启动回收不能裸调用。进程刚崩溃重启时 PB 可能瞬时不可用（容器网络/迁移中），
+     裸 await 会把 worker 直接带退出——过期租约没人回收，整个队列停摆。
+     失败只记日志，并把 lastReclaim 置 0，让循环内第一次调度立刻重试。 */
+  let reclaimed = { reclaimed: 0, failed: 0 };
+  let startReclaimFailed = false;
+  try {
+    reclaimed = await pb.reclaimStale();
+  } catch (err) {
+    startReclaimFailed = true;
+    log({ ev: "reclaim-start-fail", err: String(err).slice(0, 300), hint: "循环内会立即重试；租约任务不会丢" });
+  }
   if (reclaimed.reclaimed || reclaimed.failed) log({ ev: "reclaim", ...reclaimed });
-  log({ ev: "start", transport: transport.name, pipeline: PIPELINE_VERSION, idleMs, worker: pb.workerId, leaseMs: pb.leaseMs });
+  if (startReclaimFailed) log({ ev: "reclaim", reclaimed: 0, failed: 0, degraded: true });
+  log({
+    ev: "start",
+    transport: transport.name,
+    pipeline: PIPELINE_VERSION,
+    idleMs,
+    worker: pb.workerId,
+    leaseMs: pb.leaseMs,
+    taskTimeoutMs: cfg.taskTimeoutMs,
+    maxGlbBytes: cfg.maxGlbBytes,
+    maxTriangles: cfg.maxTriangles,
+    maxMeshes: cfg.maxMeshes,
+  });
   let done = 0;
   let idle = 0;
   let lastSweep = 0; // 0 = 启动即扫一次（清扫幂等，重启重扫无副作用）
-  let lastReclaim = Date.now(); // 启动时已经 reclaim 过一次
+  let lastReclaim = startReclaimFailed ? 0 : Date.now(); // 启动失败 = 立刻补一次（见上）
   let lastOrphans = 0; // 0 = 启动先跑一次（dry-run 默认，安全）
   while (done < maxJobs && idle < maxIdlePasses) {
     if (Date.now() - lastReclaim > reclaimEveryMs) {
@@ -237,7 +326,15 @@ export async function mainLoop({ pb, transport, io, idleMs = IDLE_MS, maxJobs = 
         log({ ev: "sweep-orphans-fail", err: String(err).slice(0, 200) });
       }
     }
-    const r = await runOnce({ pb, transport, io });
+    /* R-16③ 失败隔离：runOnce 内部已兜住单件异常，这里再兜一层"连 runOnce 都 reject"
+       的意外（领取/配置/未知分支）。一个坏任务/一次瞬时故障只能记日志，不能带走整批；
+       本轮按空轮计，睡 idleMs 后继续重试。 */
+    let r = null;
+    try {
+      r = await runOnce({ pb, transport, io, limits: cfg });
+    } catch (err) {
+      log({ ev: "job-isolate", err: String(err).slice(0, 300), worker: pb.workerId });
+    }
     if (r) {
       done++;
       idle = 0; // 干成一件就把"连续空轮"计数清零：否则有界自检（maxIdlePasses=N）

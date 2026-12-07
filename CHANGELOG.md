@@ -2,6 +2,25 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
+
+P2 第三批让领取/续租/结算/回收原子化，但单件加工没有上限：卡死件靠心跳永久占租约、
+draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启动回收裸调用使崩溃重启停摆。
+
+- 新增 `worker/limits.mjs`：单件硬超时（`LEMO_WORKER_TASK_TIMEOUT_MS`，默认 10 分钟）+
+  解码前只读 GLB 头统计复杂度（字节 `LEMO_WORKER_MAX_GLB_BYTES`、三角面
+  `LEMO_WORKER_MAX_TRIANGLES`、网格数 `LEMO_WORKER_MAX_MESHES`）；读不懂的 GLB 一律
+  fail closed，超限件在解码前失败并写明确 error（不再赌 mem_limit OOM）。
+- 硬超时覆盖 head→get→加工→上传→结算整段；到点停心跳、回写失败、`state.timedOut`
+  复查阻止超时后继续写产物/结算。
+- 失败隔离：`pb.fail` 自身失败只记日志，`mainLoop` 再兜一层 runOnce reject；
+  单件故障不再能带走整批。
+- 队列恢复：启动回收失败不再让 worker 退出，置 `lastReclaim=0` 由首次调度立即重试；
+  重试只经 claim 的 attempts+1，回收本身不重复计费。
+- 回归测试 `tests/worker/task-hardening.test.ts`（13 例；修复前 10 红 3 绿，绿的 3 条
+  是"合规件仍能加工/正常上限生效/env 解析"正向对照）；
+  compose / `.env.production.example` 同步四项 env，默认值不变，可直接回退。
+
 ## 未发布 · 首页首屏性能专项（移动端优先）
 
 生产基线 + 真实 Chromium（iPhone 13 仿真 / CPU 4× / Fast 3G）测量后按证据优化，完整报告见
