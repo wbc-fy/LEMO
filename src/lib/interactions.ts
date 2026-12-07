@@ -11,15 +11,21 @@
  * 方案：所有读写经过本模块 —— 写入后广播自定义事件 lemo:interactions，
  * useInteractions() 订阅该事件（含跨标签页 storage 事件）刷新本地状态。
  * 后端接入后只需把 toggle 实现换成接口调用 + 广播，组件层零改动。
+ *
+ * 2026-12-07 首屏性能批：从「每个消费组件各挂一对监听器 + 各自读 localStorage」
+ * 改成模块级单快照 + useSyncExternalStore。首页首屏有 15 张 NoteCard 同时挂载，
+ * 旧实现 = 30 个 window 监听器 + 30 次 localStorage 读取；现在无论多少卡片，
+ * 全局只有一对监听器、事件到达时只读一次存储。对外 API 与渲染语义不变
+ * （服务端/水合首帧仍为空态，订阅后取本地真值）。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   getFavoritedPostIds,
   getLikeCount,
   getLikedPostIds,
   toggleFavoritePost,
   toggleLikePost,
-} from "@/lib/api";
+} from "@/lib/api/interactions";
 import { applyPostLikeCountChange, POST_LIKE_COUNT_CHANGE } from "@/lib/api/interactions";
 import { INTERACTION_EVENT } from "@/lib/config";
 
@@ -30,6 +36,8 @@ export interface InteractionState {
   favorited: string[];
 }
 
+const EMPTY: InteractionState = { liked: [], favorited: [] };
+
 /** 读取全量互动状态（SSR 安全：服务端返回空状态） */
 export function readInteractions(): InteractionState {
   return {
@@ -38,39 +46,85 @@ export function readInteractions(): InteractionState {
   };
 }
 
+/* 模块级快照：只有一个真相源，所有 useInteractions 消费同一份 */
+let snapshot: InteractionState = EMPTY;
+let initialized = false;
+const listeners = new Set<() => void>();
+
+/** 首次订阅时读一次本地存储；之后由事件触发刷新 */
+function ensureSnapshot() {
+  if (initialized) return;
+  initialized = true;
+  snapshot = readInteractions();
+}
+
+function refreshSnapshot() {
+  snapshot = readInteractions();
+  initialized = true;
+  for (const listener of listeners) listener();
+}
+
+/** storage 事件：别的标签页改了计数/互动时同步（只在有订阅者时挂一次） */
+function onStorage(event: StorageEvent) {
+  if (event.key === POST_LIKE_COUNT_CHANGE) applyPostLikeCountChange(event.newValue);
+  refreshSnapshot();
+}
+
+let windowBound = false;
+function bindWindowListeners() {
+  if (windowBound || typeof window === "undefined") return;
+  windowBound = true;
+  window.addEventListener(INTERACTION_EVENT, refreshSnapshot);
+  window.addEventListener("storage", onStorage);
+}
+function unbindWindowListenersIfIdle() {
+  if (!windowBound || listeners.size > 0 || typeof window === "undefined") return;
+  windowBound = false;
+  window.removeEventListener(INTERACTION_EVENT, refreshSnapshot);
+  window.removeEventListener("storage", onStorage);
+}
+
+function subscribe(listener: () => void) {
+  const first = listeners.size === 0;
+  listeners.add(listener);
+  if (first) {
+    /* 从「无订阅者」恢复时重读一次：期间别的标签页可能改过存储，
+       而监听器是随订阅者挂/摘的（此时没有任何事件能通知到我们）。 */
+    snapshot = readInteractions();
+    initialized = true;
+  } else {
+    ensureSnapshot();
+  }
+  bindWindowListeners();
+  return () => {
+    listeners.delete(listener);
+    unbindWindowListenersIfIdle();
+  };
+}
+
+/** 每次切换只广播一次：模块快照立即刷新，其它消费方由事件驱动重读 */
+function broadcast() {
+  window.dispatchEvent(new Event(INTERACTION_EVENT));
+}
+
 /**
  * 互动状态 Hook：
- * - 首帧固定空状态（保证 SSR/CSR 水合一致），挂载后读取本地记录；
+ * - 服务端/水合首帧固定空状态（保证 SSR/CSR 水合一致），订阅后读本地记录；
  * - 订阅同页广播与跨标签页 storage 事件，任何一处切换全站联动；
  * - toggleLike / toggleFavorite 返回切换后的最新状态，便于就地更新计数。
  */
 export function useInteractions() {
-  const [state, setState] = useState<InteractionState>({ liked: [], favorited: [] });
-
-  useEffect(() => {
-    const refresh = () => setState(readInteractions());
-    refresh();
-    window.addEventListener(INTERACTION_EVENT, refresh);
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === POST_LIKE_COUNT_CHANGE) applyPostLikeCountChange(event.newValue);
-      refresh();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(INTERACTION_EVENT, refresh);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
+  const state = useSyncExternalStore(subscribe, () => snapshot, () => EMPTY);
 
   const toggleLike = useCallback((postId: string): boolean => {
     const nowLiked = toggleLikePost(postId);
-    window.dispatchEvent(new Event(INTERACTION_EVENT));
+    broadcast();
     return nowLiked;
   }, []);
 
   const toggleFavorite = useCallback((postId: string): boolean => {
     const nowFav = toggleFavoritePost(postId);
-    window.dispatchEvent(new Event(INTERACTION_EVENT));
+    broadcast();
     return nowFav;
   }, []);
 

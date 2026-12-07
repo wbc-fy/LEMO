@@ -9,14 +9,14 @@
  * 归本域（调用方经 barrel 零感知）。
  */
 import { storageKeys } from "../config";
+import { CURRENT_USER_ID } from "../mock/users";
 import {
-  CURRENT_USER_ID,
   findSetById,
   mockCollectionSets,
   mockOwnedModels,
   mockPublicModels,
   mockVirtualCollectibles,
-} from "../mock";
+} from "../mock/cabinet";
 import { isDemoSession, pb } from "../pocketbase";
 import {
   collectionSetSchema,

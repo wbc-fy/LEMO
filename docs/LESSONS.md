@@ -142,6 +142,20 @@
 - **根因**：Windows PowerShell 5.1 的 `Get-Content` 默认按 ANSI/GBK 读 UTF-8 无 BOM 文件，写回时再转 UTF-8，双重转码；`Set-Content -Encoding utf8` 还会补 BOM。
 - **对策**：改源码一律用编辑工具（保留 UTF-8 无 BOM）；必须脚本批改时用 `[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8)` + `[IO.File]::WriteAllText($p,$t,(New-Object Text.UTF8Encoding($false)))`，改完 `git diff` 看中文与首字节（EF BB BF）自检。
 
+### 1.17 首屏先量图片：PocketBase 对 webp/gif 的 thumb 会输出更大的 PNG（2026-12-07 首屏性能批实证）
+
+- **症状**：移动端首访（Fast 3G + 4× CPU）LCP 9.1s，图片传输 1.49MB；瀑布流 6 张卡各 232KB，而卡片在 390px 屏上只显示约 180px 宽。
+- **根因**：PocketBase 0.40 给 **webp/gif** 原件生成 `?thumb=640x0` 时重新编码成 PNG——实测 780×1688 / 51KB 的 webp → 640×1385 / **232KB**（4.5×），`1080x0` 更到 487KB；同一文件不带 thumb 只有 51KB。上传链路 `compressImageFile` 统一把照片压成 webp 后，全站列表图反而被「缩略」放大。
+- **对策**：`derivePhotoUrl` / `derivePhotoList` / `deriveAvatarUrl` 里 `.webp|.gif` 源文件一律回原图直链（JPEG/PNG 仍走配置档位）；`tests/lib/media-thumb.test.ts` 锁住分派。首屏图片 1.49MB → 0.36MB。
+- **判据**：不要假设「缩略图档位一定更小」。给列表图加档位前先 `HEAD` 比 `原图 Content-Length` vs `thumb Content-Length`；`Content-Type` 变成 image/png 而文件名是 .webp 就是踩到了这条。
+
+### 1.18 静态 ISR 页的 Promise.all 不向首屏收费，但向「每 60s 的第一个访客」收费（2026-12-07 首屏性能批实证）
+
+- **口径**：首页 `revalidate = 60` 是 `○ Static`（构建表 + `x-nextjs-cache: HIT` 双证）——平时 TTFB 个位数毫秒，RSC 取数只在构建期和每次过期重验证时跑。**所以「首屏慢」的主因通常不是 RSC 取数，而是 bundle/图片/水合**；把 `Promise.all` 里的非首屏数据挪走，收益在「冷缓存/刚过期」与 HTML/RSC payload 上，不在热路径 TTFB。
+- **实证**：`STALE` 后的首个请求基线上要 3.5s（5 条 Promise.all：广场/论坛/广告/官方/公告，其中广告开关还是关的、查询白跑）；去掉论坛/官方/广告后只剩 3 条，`STALE` 首探百毫秒级。HTML gzip 也从 18.6KB 降到 12.3KB。
+- **对策**：静态页的 Promise.all 只放**首屏可见**数据；非首屏频道改成客户端首次访问时取数（`next/dynamic` + visited 门控）。想看流式 Suspense 的话先确认路由是 ƒ 动态——静态预渲染场景 Suspense 不会把数据拆成后续流。
+- **顺带**：`featureFlags` 关掉的功能不要再在 RSC 里无条件取数（本次 `plazaAds=false` 却仍 `getPlazaAds()`）。
+
 ---
 
 <a id="browser"></a>

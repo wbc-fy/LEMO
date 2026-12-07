@@ -24,6 +24,9 @@ export default function PostItem({ post }: { post: Post }) {
     <Link
       href={`/posts/${post.id}`}
       className="lm-card lm-card--pad lm-postrow"
+      /* 首屏性能：论坛列表一页 20 行，自动 prefetch 会连发 20 条详情 RSC/chunk 请求
+         （见 NoteCard 同处说明）；点开时再取，优先保住列表首屏。 */
+      prefetch={false}
       aria-label={`查看帖子：${post.title}`}
     >
       <div className="lm-postrow__main">

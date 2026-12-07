@@ -23,7 +23,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { subscribeSelfBan } from "@/lib/api";
+import { subscribeSelfBan } from "@/lib/api/users";
 import { logout, pb, sessionUserId } from "@/lib/pocketbase";
 
 export default function BanKickListener() {

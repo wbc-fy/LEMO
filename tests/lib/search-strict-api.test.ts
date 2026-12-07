@@ -47,15 +47,24 @@ vi.mock("../../src/lib/api/core", async (importOriginal) => {
   };
 });
 
-vi.mock("../../src/lib/mock", () => ({
+/* 2026-12-07 首屏性能批：`@/lib/mock` 总入口改成了按子模块引用（首页 bundle 只
+   需要 users/posts 的种子，不能把整套 mock 拉进去）。本测试的桩同步改到子模块，
+   覆盖同一组符号与语义。 */
+vi.mock("../../src/lib/mock/modparts", () => ({
   mockKits: [],
   mockModParts: [],
   mockShops: [],
+}));
+vi.mock("../../src/lib/mock/users", () => ({
   mockUsers: [],
-  mockAdSlots: [],
-  mockPosts: [],
-  findPostById: () => null,
   findUserById: () => null,
+  findUserByHandle: () => null,
+  CURRENT_USER_ID: "u1",
+}));
+vi.mock("../../src/lib/mock/posts", () => ({
+  mockPosts: [],
+  mockAdSlots: [],
+  findPostById: () => null,
 }));
 
 const { listModPartsPage, listModPartDesigners, listDesignersPage } = await import("../../src/lib/api/modparts/catalog");

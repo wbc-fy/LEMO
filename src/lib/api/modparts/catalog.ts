@@ -13,7 +13,8 @@ import {
 } from "../core";
 import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
-import { mockKits, mockModParts, mockShops, mockUsers } from "../../mock";
+import { mockKits, mockModParts, mockShops } from "../../mock/modparts";
+import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
 import { canPreviewModPart, previewableModPartFilter } from "../../modPartAvailability";
 

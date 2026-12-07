@@ -23,7 +23,7 @@ import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
-import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api";
+import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api/posts/queries";
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {

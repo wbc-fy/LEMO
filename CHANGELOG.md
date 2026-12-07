@@ -1,972 +1,993 @@
-# 乐模 LEMO · 成果日志
+# 涔愭ā LEMO 路 鎴愭灉鏃ュ織
 
-历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
+鍘嗗彶璁板綍鍙寜鏈堜唤鏌ョ湅銆俒2026 骞?11 鏈?1鈥?9 鏃(docs/changelog/2026-11.md) 路 [2026 骞?10 鏈圿(docs/changelog/2026-10.md)
 
-## 未发布 · 工作台底部抽屉性能专项：拖动零重渲染 + 拖动期停 3D 渲染
+## 鏈彂甯?路 宸ヤ綔鍙板簳閮ㄦ娊灞夋€ц兘涓撻」锛氭嫋鍔ㄩ浂閲嶆覆鏌?+ 鎷栧姩鏈熷仠 3D 娓叉煋
 
-**实测环境**：生产构建（`next build` + `next start`）+ 真 Chromium（ANGLE D3D11，RTX 4060）+ 原始 CDP Trace；
-390×844 视口 @DPR2、真 GLB 资产（lm01，234 零件）、抽屉展开在「步骤」面板、装配进度 117/234；
-CPU 4× 节流模拟中端设备（未节流时网页 rAF 节奏 143Hz，节流后能压到 60Hz 档位附近）。
+**瀹炴祴鐜**锛氱敓浜ф瀯寤猴紙`next build` + `next start`锛? 鐪?Chromium锛圓NGLE D3D11锛孯TX 4060锛? 鍘熷 CDP Trace锛?
+390脳844 瑙嗗彛 @DPR2銆佺湡 GLB 璧勪骇锛坙m01锛?34 闆朵欢锛夈€佹娊灞夊睍寮€鍦ㄣ€屾楠ゃ€嶉潰鏉裤€佽閰嶈繘搴?117/234锛?
+CPU 4脳 鑺傛祦妯℃嫙涓璁惧锛堟湭鑺傛祦鏃剁綉椤?rAF 鑺傚 143Hz锛岃妭娴佸悗鑳藉帇鍒?60Hz 妗ｄ綅闄勮繎锛夈€?
 
-**真根因（两条叠加，缺一都不足以解释症状）**：
+**鐪熸牴鍥狅紙涓ゆ潯鍙犲姞锛岀己涓€閮戒笉瓒充互瑙ｉ噴鐥囩姸锛?*锛?
 
-1. **每帧 React 提交**：抽屉拖动位移存在 `useState(dragDy)` 里，每次 pointermove 都 setState。
-   一次 2.6s 拖动 = 46–76 次 React 提交，234 行步骤列表逐行 reconcile + 同步 style recalc。
-2. **3D 常驻渲染循环占满主线程**：`<Canvas>` 默认 `frameloop="always"`，`ContactShadows` 又用
-   `frames={Infinity}` 每帧重画——实测每帧 **6 个渲染 pass**、约 **238 次 draw**，主线程
-   `FireAnimationFrame` 占 1.3s / 2.6s 窗口。抽屉此时只是覆盖层，3D 画面一个像素都不变。
+1. **姣忓抚 React 鎻愪氦**锛氭娊灞夋嫋鍔ㄤ綅绉诲瓨鍦?`useState(dragDy)` 閲岋紝姣忔 pointermove 閮?setState銆?
+   涓€娆?2.6s 鎷栧姩 = 46鈥?6 娆?React 鎻愪氦锛?34 琛屾楠ゅ垪琛ㄩ€愯 reconcile + 鍚屾 style recalc銆?
+2. **3D 甯搁┗娓叉煋寰幆鍗犳弧涓荤嚎绋?*锛歚<Canvas>` 榛樿 `frameloop="always"`锛宍ContactShadows` 鍙堢敤
+   `frames={Infinity}` 姣忓抚閲嶇敾鈥斺€斿疄娴嬫瘡甯?**6 涓覆鏌?pass**銆佺害 **238 娆?draw**锛屼富绾跨▼
+   `FireAnimationFrame` 鍗?1.3s / 2.6s 绐楀彛銆傛娊灞夋鏃跺彧鏄鐩栧眰锛?D 鐢婚潰涓€涓儚绱犻兘涓嶅彉銆?
 
-旁证：把 3D 循环停掉后拖动直接回到 143 FPS（P95 7.2ms）；只去掉 ContactShadows（6→1 pass）
-仍有 64 FPS（P95 34.7ms）——两个因素必须一起处理。同时实测排除了三个假设：
-拖动期间 **0 次 `renderer.setSize`**（视口尺寸不变）、**0 次 ResizeObserver 回调**、
-页面上**没有任何 backdrop-filter**（工作台全屏路由不渲染底部导航；抽屉只有 box-shadow）。
+鏃佽瘉锛氭妸 3D 寰幆鍋滄帀鍚庢嫋鍔ㄧ洿鎺ュ洖鍒?143 FPS锛圥95 7.2ms锛夛紱鍙幓鎺?ContactShadows锛?鈫? pass锛?
+浠嶆湁 64 FPS锛圥95 34.7ms锛夆€斺€斾袱涓洜绱犲繀椤讳竴璧峰鐞嗐€傚悓鏃跺疄娴嬫帓闄や簡涓変釜鍋囪锛?
+鎷栧姩鏈熼棿 **0 娆?`renderer.setSize`**锛堣鍙ｅ昂瀵镐笉鍙橈級銆?*0 娆?ResizeObserver 鍥炶皟**銆?
+椤甸潰涓?*娌℃湁浠讳綍 backdrop-filter**锛堝伐浣滃彴鍏ㄥ睆璺敱涓嶆覆鏌撳簳閮ㄥ鑸紱鎶藉眽鍙湁 box-shadow锛夈€?
 
-**修复**：
+**淇**锛?
 
-- `WorkbenchDrawer`：位移只进 ref，rAF 内直写 `translate3d`；拖动态只写 zustand（不经 React），
-  松手才 `setLevel` 一次；过渡曲线从内联样式移到 CSS —— `transition` 写在 inline 会盖掉
-  `.drawerDragging` 的 `transition:none`，位移被 0.22s 过渡追着跑（不跟手，实测
-  `transitionProperty` 仍是 height/max-height/transform）。修复用
-  `.drawerDragging.drawerDragging` 提特异性。
-- `Viewport3D`：新增 `DrawerDragRenderGate`，`useWorkbenchView.subscribe` 直接订阅（零 React 渲染），
-  拖动期把 R3F `frameloop` 切 `"never"`，松手切回 `"always"` 并补一次 `invalidate()`
-  （`setFrameloop` 自己不会重启循环，漏了这一步画布会永久冻结）。
-- 步骤/板件/结构面板 `memo`：与抽屉换档/切标签的 UI 态隔离渲染边界。
-- 手势语义与吸附逻辑零改动（`drawerGesture.ts` 未改，5 例单测照旧通过）。
+- `WorkbenchDrawer`锛氫綅绉诲彧杩?ref锛宺AF 鍐呯洿鍐?`translate3d`锛涙嫋鍔ㄦ€佸彧鍐?zustand锛堜笉缁?React锛夛紝
+  鏉炬墜鎵?`setLevel` 涓€娆★紱杩囨浮鏇茬嚎浠庡唴鑱旀牱寮忕Щ鍒?CSS 鈥斺€?`transition` 鍐欏湪 inline 浼氱洊鎺?
+  `.drawerDragging` 鐨?`transition:none`锛屼綅绉昏 0.22s 杩囨浮杩界潃璺戯紙涓嶈窡鎵嬶紝瀹炴祴
+  `transitionProperty` 浠嶆槸 height/max-height/transform锛夈€備慨澶嶇敤
+  `.drawerDragging.drawerDragging` 鎻愮壒寮傛€с€?
+- `Viewport3D`锛氭柊澧?`DrawerDragRenderGate`锛宍useWorkbenchView.subscribe` 鐩存帴璁㈤槄锛堥浂 React 娓叉煋锛夛紝
+  鎷栧姩鏈熸妸 R3F `frameloop` 鍒?`"never"`锛屾澗鎵嬪垏鍥?`"always"` 骞惰ˉ涓€娆?`invalidate()`
+  锛坄setFrameloop` 鑷繁涓嶄細閲嶅惎寰幆锛屾紡浜嗚繖涓€姝ョ敾甯冧細姘镐箙鍐荤粨锛夈€?
+- 姝ラ/鏉夸欢/缁撴瀯闈㈡澘 `memo`锛氫笌鎶藉眽鎹㈡。/鍒囨爣绛剧殑 UI 鎬侀殧绂绘覆鏌撹竟鐣屻€?
+- 鎵嬪娍璇箟涓庡惛闄勯€昏緫闆舵敼鍔紙`drawerGesture.ts` 鏈敼锛? 渚嬪崟娴嬬収鏃ч€氳繃锛夈€?
 
-**实测对比（n=3 中位数，同机同口径）**：
+**瀹炴祴瀵规瘮锛坣=3 涓綅鏁帮紝鍚屾満鍚屽彛寰勶級**锛?
 
-| 指标 | 修改前 | 修改后 |
+| 鎸囨爣 | 淇敼鍓?| 淇敼鍚?|
 | --- | --- | --- |
-| FPS（4× 节流） | 49.8 | **134.6** |
-| P95 帧间隔 | 34.9 ms | **7.4 ms** |
-| >20ms 帧（2.6s 内） | 59 | **5** |
-| 拖动期 React 提交 | 61 | **0** |
-| 渲染 pass / 帧 | 6.05 | **0.27**（拖动期停渲染） |
-| 主线程单帧占用 P95 | 34.7 ms | **6.4 ms** |
-| 脚本耗时 / 2.6s | 1.83 s | **0.37 s** |
-| 拖动期 canvas resize | 0 | 0 |
-| `renderer` 绘制次数（2.6s） | 33,550 | **4,400** |
-
-触摸（`Input.dispatchTouchEvent`，160 事件）与桌面鼠标同口径：129.6–133.5 FPS、P95 7.5–13.6ms、
-提交 0 次。落档松手只 1 次 React 提交；零件选择、播放推进、三档吸附经 CDP 回归通过。
-
-**剩余风险**：① 松手瞬间（落档 + 恢复渲染 + 视口高度变化）在 4× 节流下仍可能出一帧 ~55ms
-（1× 约 14ms），属一次性代价；② R3F `setFrameloop` 会重置 `clock.elapsedTime`，幽灵件呼吸脉冲
-相位会归零（不改装配状态）；③ `ContactShadows` 每帧 5 个 pass 未动——非拖动期（自动播放）
-的常驻成本仍在，建议后续单独按「零件状态变化才重画阴影」处理。
-
-## 未发布 · V3.1.7 P2 复审补丁：搜索输入边界 + 端口白名单扩面
-
-外部审查（2026-12-07，覆盖 PR #89–#98）列了 6 条问题；逐条核对后只有两条属**代码级真缺口**，本轮落地这两条，其余按结论记录：
-
-- **设计师搜索输入边界**（`backend/pb_hooks/designers.pb.js`）：关键词 >64 字符**截断**（搜索框粘贴属误操作，不把整页打成错误态）；页码收敛 `1..1000`（挡构造的超大 OFFSET）；`LIKE` 的 `%`/`_`/`\` 一律转义并加 `ESCAPE '\'`，用户输入按字面量匹配（此前搜 `100%` 会命中整个库）。新增 `tests/hooks/designers.test.ts` 6 例（截断、三种通配符转义、空词不绑定、页码/每页收敛）。
-- **部署端口白名单扩面**（`scripts/lib/compose-structure.mjs`）：从"只看 pocketbase/web"改为**按服务白名单**——pb/web 必须绑 `$HOST_BIND` 且发布到 `$PB_PORT`/`$WEB_PORT`；caddy（proxy profile）只允许 80/443 且 published==target；worker/backup **零端口**；白名单外服务名一律 `unknown-service`；任何 `network_mode` 直接拒绝。部署后复核从"只查 PB"扩到 **PB + Web**（`docker compose port <svc> <内部端口>`）。新增 7 例真实 shell+JSON 用例。
-- **未落地（记录在案）**：E2E 只有浏览器侧网络守卫、没有服务端出网隔离（纵深防御，需 CI 网络命名空间，另开 PR）；OSS 孤儿巡检"只读不删"是既定取舍；迁移演练只从固定基线起跑、设计师 `LIMIT/OFFSET` 跨请求漂移均属已知限制。
-
-## 未发布 · V3.1.7 P2 收口：浏览器 E2E + 发布前完整性闸门
-
-### 浏览器 E2E（P2 最后一项）
-- **真实三层**：`npm run test:e2e` 先起**临时 PocketBase**（全量迁移 + 超管 bootstrap + 确定性夹具），再用该 PB 地址做 `next build` 并 `next start`，最后跑真实 Chromium（Playwright）。端口固定 `18090/13100`，每次全新临时库，不碰本机 `:3000/:8090`。
-- **构建隔离**：`next.config.mjs` 支持 `LEMO_E2E_DIST_DIR`，E2E 构建/启动固定 `.e2e-next/`；每次先删目录重建，**没有复用模式**（原 `E2E_NO_BUILD` 已移除），并断言普通 `.next/BUILD_ID` 运行前后不变。`tsconfig.include` 预置 `.e2e-next/types`，避免 Next 构建改写跟踪文件。
-- **环境隔离**：`support/env.mjs` 丢掉宿主继承的 `LEMO_/NEXT_PUBLIC_/OSS_/SMTP_/TURNSTILE_`，只写回回环地址 + 每轮随机内部密钥，显式关闭 AI/OSS/CDN 鉴权/SMTP/Turnstile；`assertE2EIsolation` 在构建前、起服务前各跑一次。vitest `isolation.test.ts` 用假生产地址验证清洗与拒绝（不发网络），Playwright `isolation.spec.ts` 在真实浏览器断言所有请求只到回环、且至少一次真实 PB 请求。
-- **十条链路**：认证注册→自动登录；会话刷新恢复；A/B 切号；**A/B 跨账号旧请求竞态**（A 的列表请求被闸门扣住，全程客户端导航切到 B，B 新身份与新列表建立后释放 A 的旧响应，不得回填）；设计师旧查询迟到不覆盖新条件；全局搜索星尘命中改件+笔记且 tab 不串组；设计师分页（20→全量）；**全局搜索设计师第二页失败→保留首屏→同页重试→追加无重复**；发布笔记→我的笔记→详情→喜欢→我的喜欢；运行时隔离。
-- **确定性**：1 worker / 0 retry / 无固定 sleep；竞态用 `route.fetch()` 取真实旧响应后由测试闸门放行，再用 MutationObserver + 帧结算断言"没有旧结果闪回"；失败用例用真实 500 响应触发重试。失败自动留 trace + 截图 + 前后端日志。
-- **CI**：新增 `Browser E2E` job（PocketBase 按 Dockerfile 锁版下载、`playwright install --with-deps chromium`）；失败上传 `test-results/`、`playwright-report/`、`e2e-artifacts/`（保留 7 天）。
-
-### 发布前完整性
-- `npm run verify:head`：`git fsck` + 未解决冲突 + 已跟踪文件缺失/删除 + 工作树相对 HEAD 改动四检；已接入 CI 的 verify job（构建前）。脚本与验收清单均明示**边界：只覆盖已跟踪文件，从未 git add 的新文件发现不了**。
-- 关键运维入口加轻量依赖体检：E2E 启动前检查 Node/Next/Playwright CLI/Chromium/PB 二进制；`verify:head` 先检查 git 可用。
-- 分支保护核实并收紧：`main` 保持 strict + enforce admins，必需检查由两项扩为三项（`Typecheck, tests and build`、`PocketBase integration`、`Browser E2E`）；下线 E2E job 时必须同步移除该必需检查，否则 PR 会停在 Expected。
-
-### 合并后复审收尾（隔离补丁）
-- **本地 `.env` 隔离**：E2E env 注入 `__NEXT_PROCESSED_ENV=true`，Next 的 `loadEnvConfig` 直接跳过 `.env/.env.local/.env.production/.env.vault` 读取；回归用例在临时目录写假生产 `.env*` 并断言不被加载。本地实测在仓内放假的 `.env.local/.env.production` 后完整 E2E 仍绿、无外部请求。
-- **配置键校正**：实测键为 `NEXT_PUBLIC_TURNSTILE_SITEKEY`（非 `SITE_KEY`），已纳入清空键；新增"示例 `.env` 外部服务键完整性"测试（AI/OSS/CDN/SMTP/Turnstile 的每个键在 E2E env 中必须为空或安全值），并确认错误日志只报键名、不回显任何凭据/外部地址值。
-- **共享网络守卫**：提取 `support/fixtures.ts` 自动 fixture，所有规格统一只允许**本轮** Next 与临时 PB 的确切 origin（HTTP + WebSocket），越界请求 abort 并让用例失败；`isolation.spec.ts` 只消费守卫数据。
-- **动态 PB 端口**：每轮 `getFreePort()` 选空闲端口并经 `setPbPort()` 注入 `E2E_PB_PORT`/`E2E_PB_URL`，不再固定 18090。
-
-### 验证
-- 本地：`tsc --noEmit` 0 错；E2E **10/10**（真实栈）；隔离单测 **7/7**（假生产 env / 假 `.env` 文件 / 外部键完整性 / 凭据不回显）；`.next` 的 BUILD_ID 在 E2E 前后不变。
-- CI：五项检查全绿，`Browser E2E` 为必需检查。
-
-## 未发布 · V3.1.7 P2 最后一批：CI 与运维可靠性（运行时部分）
-
-### 孤儿产物：本阶段**只交付 dry-run 巡检**
-- **不存在删除分支**：没有 `--apply`、没有 `--delete`、没有 env 解锁开关（原 `LEMO_SWEEP_ORPHANS_PROVEN` 路径已删除）。
-- `worker/orphans.mjs`：纯函数 planner。引用保护双组齐全（`upload_jobs.outputKey` + `mod_parts.processedKey`）；
-  **快照契约**要求 `complete:true` + 三组集合 + `totalItems.{jobs,parts}`，缺任一项直接抛错（不完整快照不得被当成空引用集）；
-  引用数大于记录总数也拒绝巡检。`lastModified` 缺失/非法 → `unknown-age` 保留；保留期非法 → RangeError。
-- `worker/index.mjs#sweepOrphansOnce`：统一 references 契约，**固定 dry-run**，每天打一行统计；
-  OSS transport 不实现列举（会抛出可读错误），提示走人工 rclone 巡检。
-- `scripts/orphans-patrol.mjs`（替代原 sweep 脚本）：rclone `lsjson` 清单 + PB 只读全量快照 →
-  输出可删/保留原因；`--json` 供巡检系统消费；**拒绝任何删除参数**。
-- 为什么不做自动清理：安全证明（正式引用/在途上传/对象身份三重保证 + 生产演练）尚未完成，
-  本阶段只交付可重复的只读巡检，不宣称"OSS 自动清理已生效"。
-
-### AI 长期 reserved 对账（保留已通过实现）
-- 数据库层过滤 `state=reserved && settleStatus="" && created<cutoff`，分批（≤200/批，maxBatches 上限）；
-  每条条件原子 UPDATE + `rowsAffected`；正常结算抢先计 0；迟到结算仍落地并覆盖 abandoned；不写 token、不动日账本。
-- `scripts/ai-reserved-sweep.mjs` 支持 `--alert-cmd "<命令>"`：仅通过环境变量传计数（`LEMO_ABANDONED` / `LEMO_OLDEST_MINUTES`），
-  命令失败不影响巡检结论。**仍是人工/定时调用的运维脚本，未内置 cron。**
-
-### 性能基准
-`scripts/bench-ops.mjs`（真实 PB + HTTP；Node v24.16.0 / win32 x64；40 位设计师 / 400 件作品）：
-- 设计师聚合 p50 11ms / p95 14ms；关键词 p95 8ms；
-- 20 并发搜索墙钟 171ms（p95 168ms，失败 0）；20 并发写入 127ms（20/20 落库）；
-- **混合负载**（15 搜索 + 15 写入同时跑）：墙钟 154ms，搜索 p95 152ms，写入 p95 152ms，失败 0，落库 15/15。
-
-### 测试
-`tests/worker/orphans.test.ts` 10 例（快照完整性、候选分类、真实调用链、transport 不支持列举、只读语义）；
-`tests/scripts/orphan-listing.test.ts` 6 例；真实 PB 集成新增对账批处理 205 条、并发不重复计数、
-迟到结算、**日账本增量不变** → 集成 **70/70**。
-
-## 未发布 · V3.1.6 P2 第五批：设计师索引服务端分页
-
-**审查结论（改动前）**：`listDesignersPage` / `listModPartDesigners` 都是"分页扫最多 **1000 条**已发布作品 → Node 侧按 authorId 分组 → 全量排序 → 切片"。作品过千后旧作者直接从索引里消失、作品数被截断；设计师列表硬上限 **60** 位，全局搜索的设计师分组只在这 60 位里做关键词匹配；`DesignerIndex` 换词/换排序时旧响应仍会覆盖新结果、翻页靠 `items.length` 推算页码、失败会把整页打成错误。
-
-- **服务端聚合**：新增 `backend/pb_hooks/designers.pb.js` 的 `POST /api/lemo/designers/query`，一条 `SELECT authorId, COUNT(*), MAX(created) … GROUP BY authorId` 完成计数/最近作品时间，关键词直接 `join users` 在 SQL 里匹配昵称与乐模号，排序（推荐 / 最新 / 作品数）与 `LIMIT/OFFSET` 全在 SQL 完成，`COUNT(*)` 子查询给出真实 `totalItems` / `totalPages`——彻底去掉"扫 1000 条"和"前 60 位"两处截断。
-- **口径**：只统计 `status='published'` 且 `authorId` 非空、且**作者仍在 users**（INNER JOIN）的作品；草稿/下架/删除/改作者/作者注销后自然从聚合里消失，无需补偿清理。空昵称回落 handle 再回落「设计师」；handle 为空时前端不渲染主页链接。
-- **代表作**：一次窗口函数查询 `ROW_NUMBER() OVER (PARTITION BY authorId ORDER BY created DESC, id ASC)` 后取 `rn <= 3`，**每位作者独立取前三**——不再"全局 LIMIT 再按作者分组"（分布极不均时某些作者只剩 0–1 件）；代表作查询失败允许降级为空缩略图，**作者资料查询失败则整体 500**，不再吞错回 200。
-- **索引与查询计划**：迁移 `1798300000_designer_index` 建 `(status, authorId, created)`；`EXPLAIN QUERY PLAN` 实测走 `COVERING INDEX idx_mod_parts_published_author`，`users` 走主键 LEFT-JOIN，分组不再需要临时 B 树（仅排序保留一处 ORDER BY 临时树）。三种排序均补唯一 `id` 决胜，代表作同样按 `created DESC, id ASC` 稳定排序。
-- **前端接入**：`listDesignersPage` / `listModPartDesigners` 改调聚合路由（后者成为前者的 `sort=works` 视图，上限放宽到 100）；全局搜索的设计师分组改用 `listDesignersPage({ keyword })` 并补齐**真实分页**（首屏 20 条 + 加载更多，沿用第四批的请求隔离 / loading / error / 同页重试）。
-- **DesignerIndex 竞态**：查询条件快照 + 代次双校验；**渲染层再校验归属**（`ownedBy` 记录列表属于哪组 keyword/sort，不符按骨架屏处理，旧结果不闪回）；翻页入口校验 loading / loadingMore / 页码上限 / 所属条件；首屏错误与翻页错误分开，翻页失败只保留一个重试入口且读同一页。
-- **接口收敛**：聚合接口只回白名单字段（用户：id/handle/name/bio/avatar/avatarStyle/official/collection*；作品：卡片所需字段），异常只回通用文案、细节仅进服务端日志。
-- **一致性（P1）**：分页 / 总数 / 作者 / 代表作在**同一个 `runInTransaction` 快照**里读；代表作二次读取**重新限定 `status='published'`**，组装时再校验 `authorId` 归属，查询间隙被下架或改挂的作品进不了代表作。
-- **故障边界**：新增 `LEMO_FAULT_DESIGNERS=author|reps` 故障注入——作者资料故障 → 500 且无 `detail`；代表作故障 → 200 降级为空代表作，计数与总数不受影响。
-- **设计师分页渲染（P2）**：搜索页 `designers` 标签真正渲染分页按钮 / 「正在加载更多…」/ 翻页失败单一重试入口；综合标签补「共 N 位设计师」。
-- **DesignerIndex 归属（P3）**：`owned=false` 一律按加载中处理（不显示上一轮错误或空态）；首屏失败也认领条件，确保错误可见。
-- **测试**：真实 PB 两套设计师套件——规模套件（65 位 / 1024 件作品）与复审套件（分布极不均 5/2/1 件、同名同作品数跨页不重不漏、25 位共享同一关键词可翻完、官方优先、下架/重新发布、作者删除、白名单字段）；`tests/ui/designer-index.test.ts` 5 例、`search-async.test.ts` 11 例（含设计师分组翻页与翻页期间换词）、strict API 11 例（模拟 `pb.send` 成功/失败/空结果）。
-
-
-## 未发布 · V3.1.5 P2 第四批：全局搜索可靠性
-
-**审查结论（改动前）**：`SearchView` 的 `seq` 只在"发起新请求"时递增，**清空搜索词的分支直接 return**（旧响应回来仍会写回结果）；结果检查只比序号、不比当前查询词与筛选，跨查询可能串味；设计师代表作的内层 `Promise.all` 没有 return 给外层链、也没有独立 catch（失败即未处理拒绝，且会把设计师分组打成错误）；`loading` 同时承担"首屏加载"和"翻页中"，空结果与异常、加载中的判定挤在同一组布尔里。
-
-- **清空也作废在途请求**：`query` 为空时递增全部序号，旧响应一律丢弃；重新搜索不会带出上一次的结果。
-- **响应回来再校验条件**：除序号外，还比对当前 `query`、`category` 与重试轮次，换词/换筛选后迟到的响应不会写回。
-- **代表作独立兜底**：`Promise.all` 放进独立 `try/catch` + 独立序号；失败只是"少一组缩略图"，设计师结果照常展示，也不再产生未处理拒绝。
-- **三态拆开**：`loading`（首屏/换词，骨架屏）与 `loadingMore`（翻页，按钮内）分离；空结果只在「非加载中、无错误」时成立，各 tab 补对应空态文案；异常仍是独立 error 态并保留重试。
-- **翻页条件隔离**：`loadMoreParts` / `loadMoreNotes` 同时校验序号与当前查询词/筛选，换词或换筛选后旧页响应被丢弃，且不会把 `loadingMore` 卡在 true。
-- **复审补齐（第二轮）**：
-  - **严格接口**：`listModPartsPage({ strict })` 与 `listModPartDesigners(limit, { strict })` 在远程异常时抛出（搜索页据此区分"失败"与"真的一无所获"），默认行为不变，其它消费方仍保持离线演示契约。
-  - **分组独立渲染**：`SearchResults` 不再因任一分组失败整页报错——改件/笔记/设计师各自展示 loading / error / empty，模型标签（静态目录）完全不受远程失败影响；失败分组各自带重试入口。
-  - **翻页按 API 页码**：用返回的 `page` / `totalPages` 推进，不再用去重后的 `items.length` 推算；失败不推进页码（重试仍读同一页），重复条目也不会卡住翻页。
-  - **结果归属渲染校验**：`SearchResults` 渲染前比对 `query` 与 `category`，不属于当前条件的结果按"加载中"处理，旧结果不会闪回。
-  - **改件筛选隔离**：筛选只触发改件分组重取，笔记/设计师/代表作结果保持不动（P3）。
-- **复审补齐（第三轮）**：
-  - **严格接口覆盖 remoteBoot=false**：新增 `isIntentionalMock()`（`backend=mock` 或 `demoLocal()`）。三个搜索接口在 strict + 远程启动失败且非主动 mock 时统一抛 `搜索服务暂不可达`；主动 mock / 本地演示仍回落 mock；非 strict 调用保持旧契约（空结果、不抛错）。改件、设计师、笔记同一套语义。
-  - **综合标签筛选器常驻**：改件分组不再因加载/空/错误整段消失——分组头与筛选器始终渲染，内部独立展示 loading / error / empty。
-  - **翻页入口统一校验**：`loadMore*` 增加 `loading` / `loadingMore` / `page` 上限 / `query` / `category` 归属检查，成功与失败分支都按当前条件校验；翻页失败只保留**一个**重试入口（失败时隐藏"加载更多"按钮）。
-- **测试**：`tests/ui/search-async.test.ts` 9 例（新增真实的筛选 B→C→B 迟到竞态、翻页期间换词、旧翻页异常不污染新查询）、`tests/ui/search-results.test.ts` 8 例（新增综合标签分组头/筛选器常驻三态）、`tests/lib/search-strict-api.test.ts` 7 例（含 remoteBoot=false 的主动 mock 与真实故障分流、三接口统一契约）。
-
-## 未发布 · V3.1.4 P2 第三批：Worker 任务可靠性
-
-**审查结论（改动前）**：`worker/pb.mjs` 的领取是"先查 pending，再 PATCH 成 running"，两只 worker 会同时领到同一条；启动自愈把**所有** running 无差别退回 pending（多实例下会抢走别人正在跑的任务），且列表默认只取 50 条；没有租约/执行者归属，任何 worker 都能结算任何 running 行；失败没有重试上限语义（旧实现直接落 failed）。
-
-- **原子领取**：新增 `backend/pb_hooks/workerjobs.pb.js` 的 `POST /api/lemo/worker/jobs/claim`，用条件 `UPDATE ... WHERE id=? AND status='pending'` + `rowsAffected` 判定赢家；抢不到就继续找下一条，彻底消除"先查再改"窗口。
-- **租约与归属**：迁移 `1798200000_worker_leases` 给 `upload_jobs` 加 `leaseOwner/leaseUntil/leaseToken/retryBase`（+ 索引）；每次 claim 生成**独立 leaseToken**，heartbeat/settle 均要求 `(owner, token, 未过期)` 三要素——同一 workerId 重领也会换 token，旧执行批次无法污染新租约；续租/结算都显式校验租约未过期。
-- **崩溃恢复**：worker 启动只回收**租约已过期**的 running；回收按"过期条件"直接筛选并分页（每页 200、循环到取空），修掉"只处理前 50 条 / 前 200 条"的盲区；常驻循环每 5 分钟再回收一次（快速重启时旧租约可能尚未到期，靠周期回收兜底）。
-- **重试与终态**：`attempts` 是历史累计，`retryBase` 是本轮预算起点；失败时 `attempts - retryBase < maxAttempts` 回 `pending`，达到上限落 `failed`；管理员手动重试 `/api/lemo/job-retry` 会把 `retryBase` 推到当前 attempts，从而开启新一轮预算（历史 attempts 保留）。
-- **成功回写与产物同步同事务**：`settle` 在 **`runInTransaction`** 里先条件 SQL 抢终态，再由同一事务写 `mod_parts.processedKey/pieceCount`（作者 + 源文件匹配保护不变）——同步失败整体回滚，不再只记日志。事务内查作品用 `findRecordsByFilter`（查无=空数组）而非 `findRecordById`（查无也 throw），**作品确实不存在可正常结算，数据库查询异常必须整体回滚**。STL 的合法成功契约 = `stage=skipped` + `outputKey=''` + `pieces===1`（三者齐备），且**按 inputKey 真实后缀校验**，GLB 不能借 skipped 绕过产物键。
-- **执行心跳与租约丢失**：`worker/index.mjs` 按 `leaseMs/3` 续租；产物键带 `leaseToken` 做**执行批次隔离**（旧批次即使上传成功也写不到新批次键上），写入前再断言租约，丢失即跳过 OSS 写入；`succeed()` 返回 false（409）时按失败返回，不再假成功。
-- **权限收紧**：`processing_workers` 对 `upload_jobs` 的普通 PATCH 禁止改 status/租约/次数/产物键/所有者/源键（统一 `:changed = false`），只保留 `stage`/`pieces` 等维护字段；任务状态变更只能走专用路由。
-- **测试**：真实 PB、**真实 processing_workers 身份**（非超管）**44/44**，覆盖：并发领取唯一赢家、非持有者续租/结算 409、heartbeat 成功与过期 409、STL 成功 + GLB skipped 拒绝 + skipped 分件数必须为 1、GLB 产物同事务同步、产物同步故障整体回滚（故障注入）、**真实 `Pb` + 本地 transport 的 `runOnce` 端到端加工**、租约丢失期间不写 OSS 且不假成功、**常驻周期回收（先确认未过期不回收、再让租约过期由 mainLoop 自行回收）**、**在途上传跨租约（旧批次 PUT 延迟结束 → 产物键隔离、旧结算 409、正式 processedKey 始终指向新批次）**、真实 `Pb.reclaimStale` 205 过期 + 3 有效混合、管理员重试预算、普通 PATCH 绕过被拒。
-- **遗留技术债（不扩大本轮范围）**：旧执行批次在被回收后仍可能留下自己的孤儿产物对象（键名带 leaseToken 已保证不覆盖正式产物）；需要按"upload_jobs.outputKey 集合与桶内 `.processed.*` 对象做差集"的运维清理任务，另批处理。
-
-## 未发布 · V3.1.3 P2 第二批：AI 额度请求级幂等与结算一致性
-
-**审查结论（改动前）**：`agent_usage_daily` 只有按日聚合，没有"这次请求是否已经扣过/记过"的锚点；`consume` 只按 `e.auth` 自增，`tokens` 两条 `UPDATE` 不在事务里且日期用"结算时刻"（跨零点会写到第二天的空行），`reportUsage` 还是 fire-and-forget —— 客户端重试、双击、SSE 重连都会重复扣额度/重复记 token，中途失败还可能个人行与全局行不一致。
-
-- **请求级幂等锚点**：新增迁移 `1798100000_agent_usage_requests`（`UNIQUE(ownerId, requestId)`，规则全 null 的服务端账本）。
-- **consume 只扣一次**：事务内 `INSERT ... ON CONFLICT DO NOTHING`，`rowsAffected=0` 即重复请求，原样返回首次 `remaining`（不再自增个人/全局）。
-- **tokens 只结算一次**：先条件更新 `state: reserved→settled`，并发/重复结算只有一个赢家；赢家在同一事务里把 token/错误/中断/首字用时 UPSERT 进个人 + 全局日账本。
-- **事务一致性**：结算的请求行状态与两行日账本在同一 `runInTransaction` 内；日账本用 UPSERT 兜底缺失行，日期取**请求行自己的 `date`**（跨零点不再写错行）。
-- **结算策略**：额度在请求开始扣（每问一次算一次）；结算按实际用量，失败/中断/超时同样落状态与已产生 token；`chat` 路由改为 `await reportUsage(...)` 并记录未成功（请求行可能仍为 `reserved`，留待对账）；未知 requestId 结算直接 400。
-- **P1 复审：重复请求不再跑模型**：`consume` 的 `duplicate` 在 chat 路由被消费——同 requestId 直接 409 `duplicate_request`，不建会话/消息、不调 provider、不涨亲密度；新增 chat 路由级测试（6 例）验证"不跑模型 / 不写消息 / 不加亲密度"。
-- **P2 复审：提前退出必须结算**：建会话失败、历史读取失败、user 消息落库失败等"额度已扣、还没进流"的路径统一走 `settleEarly`，把 `error|reason` 写进请求行，不再永久停在 `reserved`。
-- **P2 复审：未知用量 ≠ 零消耗**：chat 路由记录是否收到过 provider 的 `usage` 事件，`usageKnown=false` 时结算标记 `|usage=unknown`；异常/中断退出不会伪装成"真实 0 token"。
-- **P2 复审：事务中途故障注入**：`agent.pb.js` 增加仅测试环境生效的 `LEMO_FAULT_AGENT_SETTLE=global` 注入点（`$app.store` 一次性触发），真 PB 用例验证"个人行已写、全局行失败 → 请求行/个人/全局全部回滚；故障解除后重试成功且只记一次"。
-- **P3**：结算超时日志改为"可能已提交也可能未提交，留待对账"；`reserved` 超时对账与待结算数据持久化登记为后续技术债（本批不做）。
-- **三次复审：用量完整性改三态**：`known:boolean` 升级为 `complete / partial / unknown`，按**每一轮 provider 调用**统计——全部轮次都拿到 usage 才是 complete；拿到过但有轮次缺失（异常或正常结束却没给 usage）是 partial；一次都没拿到是 unknown。三态贯穿 `orchestrator → chat → quota → PB settleStatus`（unknown/partial 分别落 `|usage=unknown`、`|usage=partial`）。`provider 没产生任何事件就抛错` 按 unknown 处理（不能认定模型未执行）；只有显式"调用模型前失败"（provider 未就绪）才记 complete 0/0。任何异常路径仍先 yield usage，保留异常前已累计 token。
-- **三次复审：`remaining` 校验收紧**：必须 `Number.isSafeInteger` 且 `>= -1`（-1 是管理员无限额度的哨兵），否则按 `unreachable` 处理。
-- **二次复审：`consumeQuota` 严格校验 200**：缺 `ok`/`remaining`（非有限数字）/`duplicate`（非布尔）或 JSON 解析失败，一律按 `unreachable` 处理——不扣额度就不跑模型。
-- **二次复审：提前退出结算可观测**：`settleEarly` 检查 `reportUsage` 返回值，失败时记录 `requestId` 与失败阶段，不再断言事务一定未提交。
-- **测试**：`tests/hooks/agent-usage.test.ts` 18 例；`tests/lib/agent-orchestrator.test.ts` 8 例（新增 5 条真实编排器用量语义）；`tests/lib/agent-chat-idempotency.test.ts` 6 例；`tests/lib/agent-quota.test.ts` 8 例（新增结构异常/JSON 解析失败）；`community.integration.mjs` 真 PB **30/30**。
-
-## 未发布 · 安全整改 PR1：身份归属与封禁边界（R-02/R-03/R-04/R-05）
-
-- **六个历史集合归属收口**：posts / owned_models / virtual_collectibles / collection_sets / build_sessions / user_interactions 的 createRule 从“任意登录用户”收紧为 `authorId/ownerId = @request.auth.id`；新增 Request 钩子覆盖 authorId/ownerId，collection_sets.ownerHandle 由当前用户实时派生，更新侧回滚归属，防止冒名发帖、伪造点赞、往他人展柜/收藏集/构建进度注入内容。
-- **封禁与账号生命周期分离**：新增 `user_sanctions` 管理集合；封禁时轮换 `users.tokenKey` 使旧 JWT 立即失效，并写入处罚记录；解封只关闭 active 不清历史；封禁期禁止自删；注册侧按 active handle 拒绝复活。
-- **数据库层封禁兜底**：迁移为 20 张用户内容表加 `BEFORE INSERT` 触发器，owner/author/sender/reporter 处于封禁期时在 SQLite 层拒绝；既有封禁用户回填处罚记录并轮换 tokenKey。
-- **R-06/R-25 注册闸门 fail-closed**：`LEMO_SECURITY_STRICT=1` 且 `TURNSTILE_SECRET` 为空/占位符时拒绝注册（503），不再静默降级。
-- **测试**：hooks 单测新增/更新 88 例；迁移演练（全新库 + #91 存量升级）通过；隔离 PB 动态验证冒名/伪造归属/封禁重注册均被拒。完整修复报告待 PR2/PR3 合并后统一输出。
-
-## 未发布 · V3.1.2 P2 第一批：身份隔离收口
-
-- **`BlockButton` 四态分离 + 关系态归属**：认证初始化（禁用）/ 游客（可点→跳登录）/ 离线（可点→info）/ 已登录（关系查询中禁用）。关系态存成 `{owner,target,value}`，**渲染时**校验 owner+target 归属，换号或换目标后旧结果自动失效，不依赖 effect 时序；状态查询与写操作分闸，写操作优先。
-- **`/me/blocks` 待确认项双重校验**：`pending` 渲染层按 `blockerId === myId` 过滤；`confirm()` 除 owner 外还比对「当前 pending 是否仍是发起时那条记录」，同账号下旧 confirm 也不会关闭后来打开的新弹层；`useBlocks.unblock` 拒绝 `row.blockerId !== owner` 的行。
-- **`useReports` 统计按 owner 派生**：`counts` 与筛选列表都只从 `reporterId === myId` 的记录派生，混入他人数据时统计不跟着变大，登出即归零。
-- **`unblockUser` 区分 404 与真实异常**：以前 `getFirstListItem` 的任何异常都被当成"查无=本就未拉黑"静默成功；现在只有 404 走幂等成功，500/429/网络错误上抛，UI 能显示真因。
-- **渲染层 owner 校验**：`BlocksLoader` 按 `blockerId === myId`、`ReportsLoader` 按 `reporterId === myId` 再过滤一次；`ReportDetailSheet` 拿到不属于当前会话的记录时直接按"关闭"渲染。即使 hook 因任何原因交来别人的数据，也不会画到屏上。
-- **测试**：组件级回归 **25 例**（happy-dom + Testing Library），覆盖游客跳登录、离线 info、认证初始化禁用、换号清场、A 已拉黑/B 未拉黑时未知态禁点、同账号换目标不被旧查询污染、B 新操作不被 A 的旧请求清 busy、A 的弹层残留/B 不可确认、同账号旧 confirm 不关新弹层、混入他人举报时列表/详情/统计不含他人；`unblockUser` 补 404/500/429。所有 deferred 都在 `act` 内结算后再断言，避免"未刷新就通过"的假绿。
-- **测试工具链**：devDependencies 增加 `@testing-library/react`、`happy-dom`、`@vitejs/plugin-react`；`vitest.config.mts` 加 react 插件并纳入 `tests/**/*.test.tsx`（tsconfig 为 Next 保留 `jsx:"preserve"`，测试侧必须显式转 JSX）。运行时依赖零新增。
-
-## 未发布 · V3.1.1 权限守卫失败即拒（第二轮审查整改 ④）
-
-- **`guard.pb.js` 的特权字段保护不再"出错就放行"**：原来整段回滚包在一个 `try` 里，`original()` 读不到或 `set()` 抛错就 `e.next()` 放行——正好是提权探针要构造的窗口（改 `isAdmin` 的同时让回滚失败，越权值原样落库）。现在：
-  - update：取不到 DB 原值、或 handle/特权字段回滚失败 → `ApiError(503)` 拒绝且不续链；
-  - create：`isAdmin/official/verified/isBanned` 压默认值失败、或事件缺 record → 同样 503 拒绝；
-  - 敏感词检查保持独立 `try` + 放行（内容审核不是权限边界，与 moderation 同口径），失败只记日志。
-- 测试：`tests/hooks/guard.test.ts` 新增 4 例（original 抛错、回滚 set 抛错、缺 record、create 压值失败），harness 补 `ApiError` mock；断言 503 + `nextCount()===0`。
-
-## 未发布 · V3.1.1 身份隔离（第二轮审查整改 ⑤）
-
-- **登出/换号不再把上一个账号的私密列表写回**：`useBlocks` / `useReports` 原来只在"开始新请求"时递增序号，登出分支直接 `return` —— 在途响应回来时序号仍相等，会把旧账号的黑名单/举报记录写回并置 `ready`。现在两处都显式 `invalidate()` 在途请求。
-- **身份一变立即清场（不等网络）**：`useAuth` 在 `authStore.onChange` 触发的**当下**就把 `user` 清空——登出直接落"已就绪·未登录"、换号落"加载中"，两个列表 hook 依据 `myId` 变化立刻清空列表与 busy 态，详情/确认弹层同步关闭。之前要等 `remoteBoot()+getCurrentUser()` 两个 await 回来才更新，慢网下旧账号数据会一直挂在屏上。同账号普通刷新不清场。
-- **写操作按会话隔离**：`useBlocks.unblock()` 绑定发起时的 owner + 独立操作令牌——换号后旧请求的成功 toast、失败回滚、busy 复位一律丢弃，A 的记录不会被回滚插进 B 的列表；列表刷新也不会把进行中的解除判成过期。
-- **解除/拉黑接口校验身份**：`unblockUser(blockedId, expectedOwnerId?)` / `blockUser(blockedId, expectedOwnerId?)` 在 `await remoteBoot()` 之后、以及删除/创建之前各校一次；调用方（useBlocks、BlockButton、ChatPane）传入发起时的账号。同一浏览器的跨会话误操作从此会以「登录状态已变化，请重新操作」中止。
-- **私密弹层随身份清空**：`/me/reports` 详情弹层、`/me/blocks` 解除确认面板都在 `myId` 变化时关闭。
-- 测试：`requestGate` 4 例、`clearedForIdentityChange` 4 例、`unblockUser` 真实调用链 5 例（调用前换号 / 查询期间换号 / 同身份正常删 / 查无幂等 / 旧调用方兼容）。
-
-**P2 技术债（2026-12-06 复审登记；同日由 PR #86 全部关闭）**
-
-- ✅ `BlockButton` 异步状态与会话隔离 —— 关系态改为 `{owner,target,value}` 并在渲染时校验归属，按钮四态分离（初始化/游客/离线/已登录），写操作绑定发起时身份与目标；换号或换目标后旧查询、旧回调一律失效（#86）。
-- ✅ `unblockUser` 区分 404 与真实查询异常 —— 仅 `status === 404` 走幂等成功，500/429/网络错误上抛交 UI 显示真因（#86）。
-- ✅ 私密列表与弹层增加渲染层 owner 校验 —— `BlocksLoader` 按 `blockerId`、`ReportsLoader` 按 `reporterId`、`ReportDetailSheet` 按 `reporterId` 再校验一次，hook 漏清场也不会画到屏上；`/me/blocks` 的待确认项另做「记录 id 仍是发起时那条」校验（#86）。
-
-## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ②）
-
-- **私信发送路由补齐封禁与敏感词**：`POST /api/lemo/messages/send` 用 `e.app.save()` 直写，不经过 `onRecordCreateRequest`，此前只镜像了拉黑校验——封禁兜底（旧 token 直写洞）与私信敏感词都没生效，等于"新通道比旧通道少两道闸"。现在按 moderation 同口径补上：`isBanned`+`bannedUntil` 未到期拒绝（isAdmin 豁免、到期自动放行）、`sensitive_words` 命中拒绝（超管豁免）。
-- **权限边界失败即拒（二次审查）**：封禁判定异常、拉黑查询异常一律 503「暂时无法校验发送权限」，不再"读不到就照发"。拉黑查询改用 `findRecordsByFilter`：查无返回空数组（真·未拉黑），只有数据库异常才 throw——把"未拉黑"与"查不动"分开，不靠异常文案猜。
-- 测试：`tests/hooks/messages.test.ts` 新增 8 例（未到期封禁拒绝、到期/管理员放行、敏感词拒绝且不建行、超管豁免、词表异常放行+日志、封禁异常拒绝、拉黑异常拒绝、空数组正常发送）；`tests/pocketbase/community.integration.mjs` 新增**真 PB** 用例：旧 token 被封禁后发送被拒、词表命中被拒、解封后恢复。
-- 词表读取失败仍放行（与 moderation 同口径：词表读不到=全站已瘫，不能因审核断路），但这一条已明确写进注释，不再混同于权限边界。
-- 遗留（下一批）：管理员 `hide` 路由仍可不带举报关联直接双端软删，与 `message-context` 的审计闸门口径不一致，待产品确认是"运营处置"还是"必须举报驱动"后再收口。
-
-## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ③）
-
-- **AI 额度路由不再信任任何已登录调用方**：`POST /api/lemo/agent/usage` 原来只判 `e.auth`，而浏览器持用户 token 直连 PB（:8090 本来就对浏览器开放）同样能过身份判定——一个账号点 N 次就能把自己的日额度刷空，多个账号可把 `_global` 哨兵行打到全站日上限，小乐对正常用户变成"今日全站额度已用完"。现在 web 服务端调 PB 时带 `X-Lemo-Internal-Key`（值 = `LEMO_INTERNAL_SECRET`，只有 web/PB 两个容器 env 有），PB 侧 `sha256` 等长比较后放行。
-- **请求头读法按真实 PB 修正（二次审查，实测）**：`e.requestInfo().headers` 的键被规范化成**小写下划线**（`x_lemo_internal_key`），不是原始 `X-Lemo-Internal-Key`——按原写法配了密钥会让**合法请求全部 401**。现在优先 `e.request.header.get("X-Lemo-Internal-Key")`，再兜下划线/连字符两种拼写；mock harness 也改成同形（`request.header.get` + 下划线 map），并补一条**真 PB 集成用例**锁住它。
-- **未配置密钥改为失败即拒**：`LEMO_INTERNAL_SECRET` 为空时额度路由直接 503，只有显式 `LEMO_INTERNAL_ALLOW_OPEN=1`（本地开关，已写进 `.env.example`）才恢复旧行为——生产漏配不再静默退回"谁都能刷"。
-- 改动面：`backend/pb_hooks/agent.pb.js`、`src/lib/agent/quota.ts`（consume/tokens 两条都带头）、`docker-compose.yml`（两服务同值透传 + 本地开关）、`.env.example`/`.env.production.example`、`tests/hooks/_harness.ts`（env / headers / 请求头规范化）、`tests/hooks/agent-usage.test.ts`（+5 例）、`tests/pocketbase/{instance.mjs,community.integration.mjs}`（第二实例带密钥启动，真 PB 验 401/200/tokens）。
-- 未做（需要单独设计）：请求级幂等（同一次模型调用重复记账）与"额度由真实用量结算"。本轮先把"谁能调用"这个信任边界关上，幂等/结算涉及 chat 流式路由改造，留 PR B2。恒定时间比较也未做——sha256 已抹平长度，JSON 走的 JSVM 字符串比较无稳定时序语义，收益低于改造面。
-
-## 未发布 · V3.1.1 安全止血包（第二轮审查整改 ①）
-
-- **修掉一个真开放重定向（两处）**：`safeReturnPath` 原来只挡 `//` 与 `:`，`/\evil.com`、`/\t/evil.com` 都能通过——WHATWG 把反斜杠当斜杠、丢弃制表符，`new URL()` 出来的 origin 已是外站，而 Next 15 App Router 对跨源 href 走 `handleExternalUrl → location.assign`，等于登录成功后硬跳走。现在改为**解析后同源校验** + 显式拒反斜杠；二次审查又补一刀：点段折叠后 pathname 仍可能是 `//host`（`/a/..//example.com`、`/.//example.com`、`/%2e//example.com`），返回值必须再拒一次双斜杠，否则二次解析成协议相对地址。用例补 `%2F%5C`、`%2F%09`、`%2F%0A` 与三组点段折叠（tests/lib/auth-flow.test.ts）。
-- **异地备份不再假报成功**：`backup` 容器原来不判 `rclone copy` 退出码，失败也打印 `Done`，而运维文档教人"看 Done 日志"当证据。现在任一步失败即 `BACKUP_FAILED` + `exit 1`（由 `restart: unless-stopped` 重试）；成功时间先写临时文件再 `mv`，**落盘成功后才打印 `BACKUP_OK`**。首次启动仍等 1800s 让 PB 跑稳，但 `.started` 落卷——崩溃重启不再重复干等。最近成功时间在卷 `backup_state` 的 `/state/last-success`；镜像从 `rclone/rclone:latest` 固定到 `1.76.0`。
-- **设计师列表不再永久卡「加载中」**：换关键词/排序时补 `setLoadingMore(false)`——旧请求的 `finally` 因 seq 变化被跳过，原来没人复位该状态，按钮被隐藏后列表再也翻不动。
-- **播放接口错误分档**：`play-url` 把 PB 的 429/5xx 折成 404「改件不存在或不可见」，用户读作"作品被删"；改为 503「后端暂不可达」，与文件头自述的四档契约一致。
-- 文档：OPERATIONS §四「验证备份在跑」、DEPLOY 异地备份段同步新口径；LESSONS §二 追加「回跳路径只做字符串前缀检查 = 假防护」。
-
-## 未发布 · V3.1 指南 35 运营后台
-
-- `/admin` 首屏按概念图改为**待办优先的台账**：三指标（待处理 / 待核实 / 今日完成）+ 五个待办事项（举报审核带待处理角标、内容巡查、用户管理、公告管理、敏感词管理）+ 免责句「管理操作以服务器权限与最新记录为准。」。
-- 指标全部来自真实 count-only 查询（待处理举报 / 待审组织认领 / 今日已处置举报，UTC 日界与趋势图一致）；**取不到显示「—」而不是 0**，不拿未知冒充没有。
-- 剩下的七个既有面板不隐藏，收进「全部功能」区；点任一入口进入单任务面板，顶部「返回台账」退回（返回即重挂、指标自动刷新）。
-- 桌面端原有十二页签导航被台账取代（同一批面板，只是入口从横排页签换成待办清单 + 全部功能）。
-- 分层：`features/admin/{AdminHome.tsx,adminHomeModel.ts}` + 专用 `admin-home.css`；新 API `getAdminHomeMetrics()`（admin/home.ts，3 路 count-only 并行）；纯函数 `tests/lib/admin-home.test.ts` 10 例。
-
-## 未发布 · V3.1 指南 34 我的举报记录
-
-- `/me/reports` 按概念图重排：三个等分筛选 tab（全部 / 处理中 / 已处理，选中红下划线）+ 时间倒序清单（标题 + 状态胶囊 / 「日期 · 类型」/ 可公开结论，行间发丝线），不再是面板卡片。
-- 状态文案分三态（处理中 / 已处理 / 未成立），文案与颜色双通道区分；「已处理」筛选含「已处置」与「未成立」两类终态。
-- 结论只取**举报者可见**的 `resultNote`，无结论时按状态给统一说明；**不回落到举报人自己的补充说明**冒充平台结论，也不展示 handlerId 等内部审核字段。
-- 点整行进详情面板：对象 / 原因 / 提交时间 / 状态 / 我的补充说明 / 处理结论；内容已删也能读结论（无现场时不给假跳转）。
-- 加载失败不再伪装成空列表：新增 `getMyReportsStrict()`（不吞异常）→ `ErrorBox` +「重新加载」；空态按筛选区分（「没有处理中的举报」≠「还没提交过举报」）。
-- 分层：`features/reports/{useReports,ReportsLoader,ReportList,ReportDetailSheet,reportsModel}` + 专用 `reports.css`；纯函数 `tests/lib/reports.test.ts` 9 例；真 PB 集成补「举报记录只对本人可读」用例。
-
-## 未发布 · V3.1 指南 33 黑名单
-
-- `/me/blocks` 按概念图重排为低频清单：顶部浅灰说明条（作用范围一句话）+ 清单行（头像、昵称、「已加入黑名单」、右侧白底红描边「解除」胶囊，行间发丝线），不再是面板卡片。
-- 「解除」改为先弹确认面板（说明「对方可重新发私信、拉黑期间历史对话不恢复」），确认后才调接口；失败回滚把原行插回原位置，不静默丢记录。
-- 接口失败不再伪装成空列表：新增 `getMyBlocksStrict()`（不吞异常），失败落 `ErrorBox` +「重新加载」；离线/未登录仍按「没数据」处理，不误导点重试。
-- 分层：`features/blocks/{useBlocks,BlocksLoader,BlockList,UnblockConfirmSheet,blocksModel}` + 专用 `blocks.css`；纯函数 `tests/lib/blocks.test.ts` 7 例；真 PB 集成补「黑名单列表只返回本人发起的拉黑，被拉黑方查不到对方记录」用例。
-- 不变：仅本人可访问、被拉黑方 200-空反枚举、私信开关关闭时整页空态与 /me 入口同步隐藏。
-
-## 未发布 · V3.1 指南 31/32 登录注册与邮箱验证
-
-- `/login` 按概念图重排：居中品牌块（LEMO 乐模 + 「记录你的模型生活」）、登录/注册两个等分 tab（选中红下划线）、单列字段、整宽主按钮、底部「注册时邮箱选填」说明；顶栏随 tab 切换「登录 / 注册」。
-- 登录表单补密码显隐（热区 ≥44px）与「忘记密码？」轻量面板：走 PB `requestPasswordReset`，后端未开通邮件时如实提示联系管理员，不假装已发送。
-- 注册表单保留 Turnstile 与一次性 token 重挂逻辑，字段与校验规则不变；邮箱仍为选填。
-- `/verify` 按概念图重排为居中状态布局，落态从三态拆成四态（确认中 / 成功 / 链接失效 / 网络失败）：确认中不显示成功；一次性链接重复打开与参数被截断区分解释；网络失败可重试而非谎报过期；失效态提供「重发验证邮件」。页面不渲染 token。
-- 上述判定与文案抽成 `src/features/auth/authFlow.ts` 纯函数（回跳安全、错误映射、落态与文案），新增 `tests/lib/auth-flow.test.ts` 9 例；新增专用样式 `src/styles/components/auth.css`。
-- `/login`、`/verify` 加入 `fullscreenExactRoutes`（概念图无底部导航）。
-
-## 未发布 · V3.1 指南 30 3D 拼装工作台
-
-- 工作台重新组织层级：主视窗改为暖灰圆角卡片，查看器只留「当前视图」角标、右上竖排视图开关（全板件总览 / 水口标记）与底部手势提示，模型不再被控制条与总览按钮挤压。
-- 视窗下方改为单行步骤区：步骤标题 + 「第 N / M 步」、细进度条（仍可拖动跳转并恢复快照）、上一/主按钮（安装零件或播放暂停）/下一三列，快速·自由·跳过·速度收进次级行。
-- 抽屉标签按概念图简化为「板件 / 步骤 / 工具 / 结构」；配色、爆炸、水口开关仍在工具面板内，不改能力。
-- 底部抽屉支持手势换档（2026-12-05 用户令）：拖动上方把手向上依次为「展开 → 占满全屏」，向下依次为「占满 → 展开 → 收起回底边栏」；位移未过阈值不动，向下拖带阻尼防误触，标签点击操作保持不变。
-- 抽屉高度改为**按档位固定**（展开 42dvh / 占满 88dvh）：切板件/步骤/工具/结构四个面板时覆盖范围保持不变，面板内容改为抽屉内部滚动。
-- 新增源码锚点测试 `tests/lib/workbench-anchors.test.ts`，锁住 verify-3d 依赖的 aria-label 文案。
-
-## 未发布 · V3.1 指南 04 设计师索引
+| FPS锛?脳 鑺傛祦锛?| 49.8 | **134.6** |
+| P95 甯ч棿闅?| 34.9 ms | **7.4 ms** |
+| >20ms 甯э紙2.6s 鍐咃級 | 59 | **5** |
+| 鎷栧姩鏈?React 鎻愪氦 | 61 | **0** |
+| 娓叉煋 pass / 甯?| 6.05 | **0.27**锛堟嫋鍔ㄦ湡鍋滄覆鏌擄級 |
+| 涓荤嚎绋嬪崟甯у崰鐢?P95 | 34.7 ms | **6.4 ms** |
+| 鑴氭湰鑰楁椂 / 2.6s | 1.83 s | **0.37 s** |
+| 鎷栧姩鏈?canvas resize | 0 | 0 |
+| `renderer` 缁樺埗娆℃暟锛?.6s锛?| 33,550 | **4,400** |
+
+瑙︽懜锛坄Input.dispatchTouchEvent`锛?60 浜嬩欢锛変笌妗岄潰榧犳爣鍚屽彛寰勶細129.6鈥?33.5 FPS銆丳95 7.5鈥?3.6ms銆?
+鎻愪氦 0 娆°€傝惤妗ｆ澗鎵嬪彧 1 娆?React 鎻愪氦锛涢浂浠堕€夋嫨銆佹挱鏀炬帹杩涖€佷笁妗ｅ惛闄勭粡 CDP 鍥炲綊閫氳繃銆?
+
+**鍓╀綑椋庨櫓**锛氣憼 鏉炬墜鐬棿锛堣惤妗?+ 鎭㈠娓叉煋 + 瑙嗗彛楂樺害鍙樺寲锛夊湪 4脳 鑺傛祦涓嬩粛鍙兘鍑轰竴甯?~55ms
+锛?脳 绾?14ms锛夛紝灞炰竴娆℃€т唬浠凤紱鈶?R3F `setFrameloop` 浼氶噸缃?`clock.elapsedTime`锛屽菇鐏典欢鍛煎惛鑴夊啿
+鐩镐綅浼氬綊闆讹紙涓嶆敼瑁呴厤鐘舵€侊級锛涒憿 `ContactShadows` 姣忓抚 5 涓?pass 鏈姩鈥斺€旈潪鎷栧姩鏈燂紙鑷姩鎾斁锛?
+鐨勫父椹绘垚鏈粛鍦紝寤鸿鍚庣画鍗曠嫭鎸夈€岄浂浠剁姸鎬佸彉鍖栨墠閲嶇敾闃村奖銆嶅鐞嗐€?
+## 鏈彂甯?路 棣栭〉棣栧睆鎬ц兘涓撻」锛堢Щ鍔ㄧ浼樺厛锛?
+
+鐢熶骇鍩虹嚎 + 鐪熷疄 Chromium锛坕Phone 13 浠跨湡 / CPU 4脳 / Fast 3G锛夋祴閲忓悗鎸夎瘉鎹紭鍖栵紝瀹屾暣鎶ュ憡涓庡璺戞楠よ
+[docs/perf/home-first-paint.md](docs/perf/home-first-paint.md)銆?
+
+- **寮辩綉棣栬 LCP 9.15s 鈫?2.49s锛堚垝72.8%锛?*锛岄璁垮浘鐗囦紶杈?1.54MB 鈫?0.36MB锛堚垝76.4%锛夈€?
+  鏍瑰洜鏄?PocketBase 0.40 鎶?webp/gif 鐨?`?thumb=640x0` 閲嶇紪鐮佹垚鏇村ぇ鐨?PNG锛?1KB 鈫?232KB锛夛細
+  `derivePhotoUrl/derivePhotoList/deriveAvatarUrl` 瀵?webp/gif 鍥為€€鍘熷浘锛孞PEG/PNG 淇濇寔妗ｄ綅銆?
+- **闈為灞忛閬撲笉鍐嶈繘棣栧睆**锛歚page.tsx` 鐨?Promise.all 鍙暀骞垮満 + 鍏憡锛堝箍鍛婃寜 flag 鍙栵級锛?
+  璁哄潧/瀹樻柟/鍏虫敞鏀逛负棣栨鐐瑰紑鎵?`next/dynamic` 鎸傝浇骞惰嚜鍙栨暟锛屼箣鍚庡父椹讳繚鐣欑姸鎬佷笌婊氬姩浣嶇疆銆?
+  棣栧睆 HTML 145KB 鈫?75KB锛坓zip 18.6 鈫?12.3KB锛夛紝DOM 964 鈫?493锛孯SC 璇锋眰 10 鈫?4銆?
+- **棣栧睆 bundle 234KB 鈫?189KB锛堚垝19.2%锛?*锛氶椤佃矾寰勪笉鍐嶈蛋 `@/lib/api` / `@/lib/mock` 鎬诲叆鍙?
+  锛堟寜鍩?鎸?mock 瀛愭ā鍧楃洿杩烇級锛沗Tabs` 杞诲舰鎬佷笉鍐嶉潤鎬佸甫 Radix Tabs銆佸垱浣滄娊灞夋敼鎸夐渶鍔犺浇銆?
+  three/R3F/drei/鐏缁忕壒寰佷覆涓?HTML 鑴氭湰鍙屾煡纭浠庢湭杩涢椤甸灞忋€?
+- **棰勫彇涓庤祫婧愮珵浜?*锛氬笘鍗″叧闂嚜鍔?prefetch锛堥灞忓皯 6 鏉?`_rsc` 涓庣害 74KB 璺敱 JS锛夛紱
+  搴曢儴涓€绾у鑸殑 prefetch 寤跺悗鍒?load/idle锛?s 鍏滃簳锛夛紝棣栧抚涓嶅啀涓哄畠浠樿处銆?
+- **妗屽疇涓庣敤鎴风姸鎬?*锛氭瀹犳敼涓洪甯у悗 idle 鎸傝浇銆侀杞?98KB鈫? 寮犱笖寤跺悗銆侀璁跨洿鎺ヤ互 greet 璧锋锛?
+  `useAuth` 鍏变韩韬唤蹇収锛堝湪閫斿悎骞?+ 5s TTL锛宺efresh 缁曡繃锛夛紝鐧诲綍鎬?`self-flags` 2鈫?锛?
+  `NoteCard` 浜掑姩鐘舵€佹敼鍏变韩蹇収锛?5 寮犲崱涓嶅啀鍚勬寕鐩戝惉鍣?鍚勮瀛樺偍銆?
+- **鍥炲綊**锛氭柊澧為灞忎緷璧栧浘銆佸浘鐗囨。浣嶃€乽seAuth 鍘婚噸銆侀閬撴噿鎸傝浇鍥涚粍娴嬭瘯锛涢噺鍏疯惤鍦?`scripts/perf/`
+  锛坄home-first-paint` A/B 浜ゆ浛銆乣home-bundle`銆乣compare`锛夛紝鍙ｅ緞涓庤竟鐣屽啓杩涙姤鍛娿€?
+
+## 鏈彂甯?路 V3.1.7 P2 澶嶅琛ヤ竵锛氭悳绱㈣緭鍏ヨ竟鐣?+ 绔彛鐧藉悕鍗曟墿闈?
+
+澶栭儴瀹℃煡锛?026-12-07锛岃鐩?PR #89鈥?98锛夊垪浜?6 鏉￠棶棰橈紱閫愭潯鏍稿鍚庡彧鏈変袱鏉″睘**浠ｇ爜绾х湡缂哄彛**锛屾湰杞惤鍦拌繖涓ゆ潯锛屽叾浣欐寜缁撹璁板綍锛?
+
+- **璁捐甯堟悳绱㈣緭鍏ヨ竟鐣?*锛坄backend/pb_hooks/designers.pb.js`锛夛細鍏抽敭璇?>64 瀛楃**鎴柇**锛堟悳绱㈡绮樿创灞炶鎿嶄綔锛屼笉鎶婃暣椤垫墦鎴愰敊璇€侊級锛涢〉鐮佹敹鏁?`1..1000`锛堟尅鏋勯€犵殑瓒呭ぇ OFFSET锛夛紱`LIKE` 鐨?`%`/`_`/`\` 涓€寰嬭浆涔夊苟鍔?`ESCAPE '\'`锛岀敤鎴疯緭鍏ユ寜瀛楅潰閲忓尮閰嶏紙姝ゅ墠鎼?`100%` 浼氬懡涓暣涓簱锛夈€傛柊澧?`tests/hooks/designers.test.ts` 6 渚嬶紙鎴柇銆佷笁绉嶉€氶厤绗﹁浆涔夈€佺┖璇嶄笉缁戝畾銆侀〉鐮?姣忛〉鏀舵暃锛夈€?
+- **閮ㄧ讲绔彛鐧藉悕鍗曟墿闈?*锛坄scripts/lib/compose-structure.mjs`锛夛細浠?鍙湅 pocketbase/web"鏀逛负**鎸夋湇鍔＄櫧鍚嶅崟**鈥斺€攑b/web 蹇呴』缁?`$HOST_BIND` 涓斿彂甯冨埌 `$PB_PORT`/`$WEB_PORT`锛沜addy锛坧roxy profile锛夊彧鍏佽 80/443 涓?published==target锛泈orker/backup **闆剁鍙?*锛涚櫧鍚嶅崟澶栨湇鍔″悕涓€寰?`unknown-service`锛涗换浣?`network_mode` 鐩存帴鎷掔粷銆傞儴缃插悗澶嶆牳浠?鍙煡 PB"鎵╁埌 **PB + Web**锛坄docker compose port <svc> <鍐呴儴绔彛>`锛夈€傛柊澧?7 渚嬬湡瀹?shell+JSON 鐢ㄤ緥銆?
+- **鏈惤鍦帮紙璁板綍鍦ㄦ锛?*锛欵2E 鍙湁娴忚鍣ㄤ晶缃戠粶瀹堝崼銆佹病鏈夋湇鍔＄鍑虹綉闅旂锛堢旱娣遍槻寰★紝闇€ CI 缃戠粶鍛藉悕绌洪棿锛屽彟寮€ PR锛夛紱OSS 瀛ゅ効宸℃"鍙涓嶅垹"鏄棦瀹氬彇鑸嶏紱杩佺Щ婕旂粌鍙粠鍥哄畾鍩虹嚎璧疯窇銆佽璁″笀 `LIMIT/OFFSET` 璺ㄨ姹傛紓绉诲潎灞炲凡鐭ラ檺鍒躲€?
+
+## 鏈彂甯?路 V3.1.7 P2 鏀跺彛锛氭祻瑙堝櫒 E2E + 鍙戝竷鍓嶅畬鏁存€ч椄闂?
+
+### 娴忚鍣?E2E锛圥2 鏈€鍚庝竴椤癸級
+- **鐪熷疄涓夊眰**锛歚npm run test:e2e` 鍏堣捣**涓存椂 PocketBase**锛堝叏閲忚縼绉?+ 瓒呯 bootstrap + 纭畾鎬уす鍏凤級锛屽啀鐢ㄨ PB 鍦板潃鍋?`next build` 骞?`next start`锛屾渶鍚庤窇鐪熷疄 Chromium锛圥laywright锛夈€傜鍙ｅ浐瀹?`18090/13100`锛屾瘡娆″叏鏂颁复鏃跺簱锛屼笉纰版湰鏈?`:3000/:8090`銆?
+- **鏋勫缓闅旂**锛歚next.config.mjs` 鏀寔 `LEMO_E2E_DIST_DIR`锛孍2E 鏋勫缓/鍚姩鍥哄畾 `.e2e-next/`锛涙瘡娆″厛鍒犵洰褰曢噸寤猴紝**娌℃湁澶嶇敤妯″紡**锛堝師 `E2E_NO_BUILD` 宸茬Щ闄わ級锛屽苟鏂█鏅€?`.next/BUILD_ID` 杩愯鍓嶅悗涓嶅彉銆俙tsconfig.include` 棰勭疆 `.e2e-next/types`锛岄伩鍏?Next 鏋勫缓鏀瑰啓璺熻釜鏂囦欢銆?
+- **鐜闅旂**锛歚support/env.mjs` 涓㈡帀瀹夸富缁ф壙鐨?`LEMO_/NEXT_PUBLIC_/OSS_/SMTP_/TURNSTILE_`锛屽彧鍐欏洖鍥炵幆鍦板潃 + 姣忚疆闅忔満鍐呴儴瀵嗛挜锛屾樉寮忓叧闂?AI/OSS/CDN 閴存潈/SMTP/Turnstile锛沗assertE2EIsolation` 鍦ㄦ瀯寤哄墠銆佽捣鏈嶅姟鍓嶅悇璺戜竴娆°€倂itest `isolation.test.ts` 鐢ㄥ亣鐢熶骇鍦板潃楠岃瘉娓呮礂涓庢嫆缁濓紙涓嶅彂缃戠粶锛夛紝Playwright `isolation.spec.ts` 鍦ㄧ湡瀹炴祻瑙堝櫒鏂█鎵€鏈夎姹傚彧鍒板洖鐜€佷笖鑷冲皯涓€娆＄湡瀹?PB 璇锋眰銆?
+- **鍗佹潯閾捐矾**锛氳璇佹敞鍐屸啋鑷姩鐧诲綍锛涗細璇濆埛鏂版仮澶嶏紱A/B 鍒囧彿锛?*A/B 璺ㄨ处鍙锋棫璇锋眰绔炴€?*锛圓 鐨勫垪琛ㄨ姹傝闂搁棬鎵ｄ綇锛屽叏绋嬪鎴风瀵艰埅鍒囧埌 B锛孊 鏂拌韩浠戒笌鏂板垪琛ㄥ缓绔嬪悗閲婃斁 A 鐨勬棫鍝嶅簲锛屼笉寰楀洖濉級锛涜璁″笀鏃ф煡璇㈣繜鍒颁笉瑕嗙洊鏂版潯浠讹紱鍏ㄥ眬鎼滅储鏄熷皹鍛戒腑鏀逛欢+绗旇涓?tab 涓嶄覆缁勶紱璁捐甯堝垎椤碉紙20鈫掑叏閲忥級锛?*鍏ㄥ眬鎼滅储璁捐甯堢浜岄〉澶辫触鈫掍繚鐣欓灞忊啋鍚岄〉閲嶈瘯鈫掕拷鍔犳棤閲嶅**锛涘彂甯冪瑪璁扳啋鎴戠殑绗旇鈫掕鎯呪啋鍠滄鈫掓垜鐨勫枩娆紱杩愯鏃堕殧绂汇€?
+- **纭畾鎬?*锛? worker / 0 retry / 鏃犲浐瀹?sleep锛涚珵鎬佺敤 `route.fetch()` 鍙栫湡瀹炴棫鍝嶅簲鍚庣敱娴嬭瘯闂搁棬鏀捐锛屽啀鐢?MutationObserver + 甯х粨绠楁柇瑷€"娌℃湁鏃х粨鏋滈棯鍥?锛涘け璐ョ敤渚嬬敤鐪熷疄 500 鍝嶅簲瑙﹀彂閲嶈瘯銆傚け璐ヨ嚜鍔ㄧ暀 trace + 鎴浘 + 鍓嶅悗绔棩蹇椼€?
+- **CI**锛氭柊澧?`Browser E2E` job锛圥ocketBase 鎸?Dockerfile 閿佺増涓嬭浇銆乣playwright install --with-deps chromium`锛夛紱澶辫触涓婁紶 `test-results/`銆乣playwright-report/`銆乣e2e-artifacts/`锛堜繚鐣?7 澶╋級銆?
+
+### 鍙戝竷鍓嶅畬鏁存€?
+- `npm run verify:head`锛歚git fsck` + 鏈В鍐冲啿绐?+ 宸茶窡韪枃浠剁己澶?鍒犻櫎 + 宸ヤ綔鏍戠浉瀵?HEAD 鏀瑰姩鍥涙锛涘凡鎺ュ叆 CI 鐨?verify job锛堟瀯寤哄墠锛夈€傝剼鏈笌楠屾敹娓呭崟鍧囨槑绀?*杈圭晫锛氬彧瑕嗙洊宸茶窡韪枃浠讹紝浠庢湭 git add 鐨勬柊鏂囦欢鍙戠幇涓嶄簡**銆?
+- 鍏抽敭杩愮淮鍏ュ彛鍔犺交閲忎緷璧栦綋妫€锛欵2E 鍚姩鍓嶆鏌?Node/Next/Playwright CLI/Chromium/PB 浜岃繘鍒讹紱`verify:head` 鍏堟鏌?git 鍙敤銆?
+- 鍒嗘敮淇濇姢鏍稿疄骞舵敹绱э細`main` 淇濇寔 strict + enforce admins锛屽繀闇€妫€鏌ョ敱涓ら」鎵╀负涓夐」锛坄Typecheck, tests and build`銆乣PocketBase integration`銆乣Browser E2E`锛夛紱涓嬬嚎 E2E job 鏃跺繀椤诲悓姝ョЩ闄よ蹇呴渶妫€鏌ワ紝鍚﹀垯 PR 浼氬仠鍦?Expected銆?
+
+### 鍚堝苟鍚庡瀹℃敹灏撅紙闅旂琛ヤ竵锛?
+- **鏈湴 `.env` 闅旂**锛欵2E env 娉ㄥ叆 `__NEXT_PROCESSED_ENV=true`锛孨ext 鐨?`loadEnvConfig` 鐩存帴璺宠繃 `.env/.env.local/.env.production/.env.vault` 璇诲彇锛涘洖褰掔敤渚嬪湪涓存椂鐩綍鍐欏亣鐢熶骇 `.env*` 骞舵柇瑷€涓嶈鍔犺浇銆傛湰鍦板疄娴嬪湪浠撳唴鏀惧亣鐨?`.env.local/.env.production` 鍚庡畬鏁?E2E 浠嶇豢銆佹棤澶栭儴璇锋眰銆?
+- **閰嶇疆閿牎姝?*锛氬疄娴嬮敭涓?`NEXT_PUBLIC_TURNSTILE_SITEKEY`锛堥潪 `SITE_KEY`锛夛紝宸茬撼鍏ユ竻绌洪敭锛涙柊澧?绀轰緥 `.env` 澶栭儴鏈嶅姟閿畬鏁存€?娴嬭瘯锛圓I/OSS/CDN/SMTP/Turnstile 鐨勬瘡涓敭鍦?E2E env 涓繀椤讳负绌烘垨瀹夊叏鍊硷級锛屽苟纭閿欒鏃ュ織鍙姤閿悕銆佷笉鍥炴樉浠讳綍鍑嵁/澶栭儴鍦板潃鍊笺€?
+- **鍏变韩缃戠粶瀹堝崼**锛氭彁鍙?`support/fixtures.ts` 鑷姩 fixture锛屾墍鏈夎鏍肩粺涓€鍙厑璁?*鏈疆** Next 涓庝复鏃?PB 鐨勭‘鍒?origin锛圚TTP + WebSocket锛夛紝瓒婄晫璇锋眰 abort 骞惰鐢ㄤ緥澶辫触锛沗isolation.spec.ts` 鍙秷璐瑰畧鍗暟鎹€?
+- **鍔ㄦ€?PB 绔彛**锛氭瘡杞?`getFreePort()` 閫夌┖闂茬鍙ｅ苟缁?`setPbPort()` 娉ㄥ叆 `E2E_PB_PORT`/`E2E_PB_URL`锛屼笉鍐嶅浐瀹?18090銆?
+
+### 楠岃瘉
+- 鏈湴锛歚tsc --noEmit` 0 閿欙紱E2E **10/10**锛堢湡瀹炴爤锛夛紱闅旂鍗曟祴 **7/7**锛堝亣鐢熶骇 env / 鍋?`.env` 鏂囦欢 / 澶栭儴閿畬鏁存€?/ 鍑嵁涓嶅洖鏄撅級锛沗.next` 鐨?BUILD_ID 鍦?E2E 鍓嶅悗涓嶅彉銆?
+- CI锛氫簲椤规鏌ュ叏缁匡紝`Browser E2E` 涓哄繀闇€妫€鏌ャ€?
+
+## 鏈彂甯?路 V3.1.7 P2 鏈€鍚庝竴鎵癸細CI 涓庤繍缁村彲闈犳€э紙杩愯鏃堕儴鍒嗭級
+
+### 瀛ゅ効浜х墿锛氭湰闃舵**鍙氦浠?dry-run 宸℃**
+- **涓嶅瓨鍦ㄥ垹闄ゅ垎鏀?*锛氭病鏈?`--apply`銆佹病鏈?`--delete`銆佹病鏈?env 瑙ｉ攣寮€鍏筹紙鍘?`LEMO_SWEEP_ORPHANS_PROVEN` 璺緞宸插垹闄わ級銆?
+- `worker/orphans.mjs`锛氱函鍑芥暟 planner銆傚紩鐢ㄤ繚鎶ゅ弻缁勯綈鍏紙`upload_jobs.outputKey` + `mod_parts.processedKey`锛夛紱
+  **蹇収濂戠害**瑕佹眰 `complete:true` + 涓夌粍闆嗗悎 + `totalItems.{jobs,parts}`锛岀己浠讳竴椤圭洿鎺ユ姏閿欙紙涓嶅畬鏁村揩鐓т笉寰楄褰撴垚绌哄紩鐢ㄩ泦锛夛紱
+  寮曠敤鏁板ぇ浜庤褰曟€绘暟涔熸嫆缁濆贰妫€銆俙lastModified` 缂哄け/闈炴硶 鈫?`unknown-age` 淇濈暀锛涗繚鐣欐湡闈炴硶 鈫?RangeError銆?
+- `worker/index.mjs#sweepOrphansOnce`锛氱粺涓€ references 濂戠害锛?*鍥哄畾 dry-run**锛屾瘡澶╂墦涓€琛岀粺璁★紱
+  OSS transport 涓嶅疄鐜板垪涓撅紙浼氭姏鍑哄彲璇婚敊璇級锛屾彁绀鸿蛋浜哄伐 rclone 宸℃銆?
+- `scripts/orphans-patrol.mjs`锛堟浛浠ｅ師 sweep 鑴氭湰锛夛細rclone `lsjson` 娓呭崟 + PB 鍙鍏ㄩ噺蹇収 鈫?
+  杈撳嚭鍙垹/淇濈暀鍘熷洜锛沗--json` 渚涘贰妫€绯荤粺娑堣垂锛?*鎷掔粷浠讳綍鍒犻櫎鍙傛暟**銆?
+- 涓轰粈涔堜笉鍋氳嚜鍔ㄦ竻鐞嗭細瀹夊叏璇佹槑锛堟寮忓紩鐢?鍦ㄩ€斾笂浼?瀵硅薄韬唤涓夐噸淇濊瘉 + 鐢熶骇婕旂粌锛夊皻鏈畬鎴愶紝
+  鏈樁娈靛彧浜や粯鍙噸澶嶇殑鍙宸℃锛屼笉瀹ｇО"OSS 鑷姩娓呯悊宸茬敓鏁?銆?
+
+### AI 闀挎湡 reserved 瀵硅处锛堜繚鐣欏凡閫氳繃瀹炵幇锛?
+- 鏁版嵁搴撳眰杩囨护 `state=reserved && settleStatus="" && created<cutoff`锛屽垎鎵癸紙鈮?00/鎵癸紝maxBatches 涓婇檺锛夛紱
+  姣忔潯鏉′欢鍘熷瓙 UPDATE + `rowsAffected`锛涙甯哥粨绠楁姠鍏堣 0锛涜繜鍒扮粨绠椾粛钀藉湴骞惰鐩?abandoned锛涗笉鍐?token銆佷笉鍔ㄦ棩璐︽湰銆?
+- `scripts/ai-reserved-sweep.mjs` 鏀寔 `--alert-cmd "<鍛戒护>"`锛氫粎閫氳繃鐜鍙橀噺浼犺鏁帮紙`LEMO_ABANDONED` / `LEMO_OLDEST_MINUTES`锛夛紝
+  鍛戒护澶辫触涓嶅奖鍝嶅贰妫€缁撹銆?*浠嶆槸浜哄伐/瀹氭椂璋冪敤鐨勮繍缁磋剼鏈紝鏈唴缃?cron銆?*
+
+### 鎬ц兘鍩哄噯
+`scripts/bench-ops.mjs`锛堢湡瀹?PB + HTTP锛汵ode v24.16.0 / win32 x64锛?0 浣嶈璁″笀 / 400 浠朵綔鍝侊級锛?
+- 璁捐甯堣仛鍚?p50 11ms / p95 14ms锛涘叧閿瘝 p95 8ms锛?
+- 20 骞跺彂鎼滅储澧欓挓 171ms锛坧95 168ms锛屽け璐?0锛夛紱20 骞跺彂鍐欏叆 127ms锛?0/20 钀藉簱锛夛紱
+- **娣峰悎璐熻浇**锛?5 鎼滅储 + 15 鍐欏叆鍚屾椂璺戯級锛氬閽?154ms锛屾悳绱?p95 152ms锛屽啓鍏?p95 152ms锛屽け璐?0锛岃惤搴?15/15銆?
+
+### 娴嬭瘯
+`tests/worker/orphans.test.ts` 10 渚嬶紙蹇収瀹屾暣鎬с€佸€欓€夊垎绫汇€佺湡瀹炶皟鐢ㄩ摼銆乼ransport 涓嶆敮鎸佸垪涓俱€佸彧璇昏涔夛級锛?
+`tests/scripts/orphan-listing.test.ts` 6 渚嬶紱鐪熷疄 PB 闆嗘垚鏂板瀵硅处鎵瑰鐞?205 鏉°€佸苟鍙戜笉閲嶅璁℃暟銆?
+杩熷埌缁撶畻銆?*鏃ヨ处鏈閲忎笉鍙?* 鈫?闆嗘垚 **70/70**銆?
+
+## 鏈彂甯?路 V3.1.6 P2 绗簲鎵癸細璁捐甯堢储寮曟湇鍔＄鍒嗛〉
+
+**瀹℃煡缁撹锛堟敼鍔ㄥ墠锛?*锛歚listDesignersPage` / `listModPartDesigners` 閮芥槸"鍒嗛〉鎵渶澶?**1000 鏉?*宸插彂甯冧綔鍝?鈫?Node 渚ф寜 authorId 鍒嗙粍 鈫?鍏ㄩ噺鎺掑簭 鈫?鍒囩墖"銆備綔鍝佽繃鍗冨悗鏃т綔鑰呯洿鎺ヤ粠绱㈠紩閲屾秷澶便€佷綔鍝佹暟琚埅鏂紱璁捐甯堝垪琛ㄧ‖涓婇檺 **60** 浣嶏紝鍏ㄥ眬鎼滅储鐨勮璁″笀鍒嗙粍鍙湪杩?60 浣嶉噷鍋氬叧閿瘝鍖归厤锛沗DesignerIndex` 鎹㈣瘝/鎹㈡帓搴忔椂鏃у搷搴斾粛浼氳鐩栨柊缁撴灉銆佺炕椤甸潬 `items.length` 鎺ㄧ畻椤电爜銆佸け璐ヤ細鎶婃暣椤垫墦鎴愰敊璇€?
+
+- **鏈嶅姟绔仛鍚?*锛氭柊澧?`backend/pb_hooks/designers.pb.js` 鐨?`POST /api/lemo/designers/query`锛屼竴鏉?`SELECT authorId, COUNT(*), MAX(created) 鈥?GROUP BY authorId` 瀹屾垚璁℃暟/鏈€杩戜綔鍝佹椂闂达紝鍏抽敭璇嶇洿鎺?`join users` 鍦?SQL 閲屽尮閰嶆樀绉颁笌涔愭ā鍙凤紝鎺掑簭锛堟帹鑽?/ 鏈€鏂?/ 浣滃搧鏁帮級涓?`LIMIT/OFFSET` 鍏ㄥ湪 SQL 瀹屾垚锛宍COUNT(*)` 瀛愭煡璇㈢粰鍑虹湡瀹?`totalItems` / `totalPages`鈥斺€斿交搴曞幓鎺?鎵?1000 鏉?鍜?鍓?60 浣?涓ゅ鎴柇銆?
+- **鍙ｅ緞**锛氬彧缁熻 `status='published'` 涓?`authorId` 闈炵┖銆佷笖**浣滆€呬粛鍦?users**锛圛NNER JOIN锛夌殑浣滃搧锛涜崏绋?涓嬫灦/鍒犻櫎/鏀逛綔鑰?浣滆€呮敞閿€鍚庤嚜鐒朵粠鑱氬悎閲屾秷澶憋紝鏃犻渶琛ュ伩娓呯悊銆傜┖鏄电О鍥炶惤 handle 鍐嶅洖钀姐€岃璁″笀銆嶏紱handle 涓虹┖鏃跺墠绔笉娓叉煋涓婚〉閾炬帴銆?
+- **浠ｈ〃浣?*锛氫竴娆＄獥鍙ｅ嚱鏁版煡璇?`ROW_NUMBER() OVER (PARTITION BY authorId ORDER BY created DESC, id ASC)` 鍚庡彇 `rn <= 3`锛?*姣忎綅浣滆€呯嫭绔嬪彇鍓嶄笁**鈥斺€斾笉鍐?鍏ㄥ眬 LIMIT 鍐嶆寜浣滆€呭垎缁?锛堝垎甯冩瀬涓嶅潎鏃舵煇浜涗綔鑰呭彧鍓?0鈥? 浠讹級锛涗唬琛ㄤ綔鏌ヨ澶辫触鍏佽闄嶇骇涓虹┖缂╃暐鍥撅紝**浣滆€呰祫鏂欐煡璇㈠け璐ュ垯鏁翠綋 500**锛屼笉鍐嶅悶閿欏洖 200銆?
+- **绱㈠紩涓庢煡璇㈣鍒?*锛氳縼绉?`1798300000_designer_index` 寤?`(status, authorId, created)`锛沗EXPLAIN QUERY PLAN` 瀹炴祴璧?`COVERING INDEX idx_mod_parts_published_author`锛宍users` 璧颁富閿?LEFT-JOIN锛屽垎缁勪笉鍐嶉渶瑕佷复鏃?B 鏍戯紙浠呮帓搴忎繚鐣欎竴澶?ORDER BY 涓存椂鏍戯級銆備笁绉嶆帓搴忓潎琛ュ敮涓€ `id` 鍐宠儨锛屼唬琛ㄤ綔鍚屾牱鎸?`created DESC, id ASC` 绋冲畾鎺掑簭銆?
+- **鍓嶇鎺ュ叆**锛歚listDesignersPage` / `listModPartDesigners` 鏀硅皟鑱氬悎璺敱锛堝悗鑰呮垚涓哄墠鑰呯殑 `sort=works` 瑙嗗浘锛屼笂闄愭斁瀹藉埌 100锛夛紱鍏ㄥ眬鎼滅储鐨勮璁″笀鍒嗙粍鏀圭敤 `listDesignersPage({ keyword })` 骞惰ˉ榻?*鐪熷疄鍒嗛〉**锛堥灞?20 鏉?+ 鍔犺浇鏇村锛屾部鐢ㄧ鍥涙壒鐨勮姹傞殧绂?/ loading / error / 鍚岄〉閲嶈瘯锛夈€?
+- **DesignerIndex 绔炴€?*锛氭煡璇㈡潯浠跺揩鐓?+ 浠ｆ鍙屾牎楠岋紱**娓叉煋灞傚啀鏍￠獙褰掑睘**锛坄ownedBy` 璁板綍鍒楄〃灞炰簬鍝粍 keyword/sort锛屼笉绗︽寜楠ㄦ灦灞忓鐞嗭紝鏃х粨鏋滀笉闂洖锛夛紱缈婚〉鍏ュ彛鏍￠獙 loading / loadingMore / 椤电爜涓婇檺 / 鎵€灞炴潯浠讹紱棣栧睆閿欒涓庣炕椤甸敊璇垎寮€锛岀炕椤靛け璐ュ彧淇濈暀涓€涓噸璇曞叆鍙ｄ笖璇诲悓涓€椤点€?
+- **鎺ュ彛鏀舵暃**锛氳仛鍚堟帴鍙ｅ彧鍥炵櫧鍚嶅崟瀛楁锛堢敤鎴凤細id/handle/name/bio/avatar/avatarStyle/official/collection*锛涗綔鍝侊細鍗＄墖鎵€闇€瀛楁锛夛紝寮傚父鍙洖閫氱敤鏂囨銆佺粏鑺備粎杩涙湇鍔＄鏃ュ織銆?
+- **涓€鑷存€э紙P1锛?*锛氬垎椤?/ 鎬绘暟 / 浣滆€?/ 浠ｈ〃浣滃湪**鍚屼竴涓?`runInTransaction` 蹇収**閲岃锛涗唬琛ㄤ綔浜屾璇诲彇**閲嶆柊闄愬畾 `status='published'`**锛岀粍瑁呮椂鍐嶆牎楠?`authorId` 褰掑睘锛屾煡璇㈤棿闅欒涓嬫灦鎴栨敼鎸傜殑浣滃搧杩涗笉浜嗕唬琛ㄤ綔銆?
+- **鏁呴殰杈圭晫**锛氭柊澧?`LEMO_FAULT_DESIGNERS=author|reps` 鏁呴殰娉ㄥ叆鈥斺€斾綔鑰呰祫鏂欐晠闅?鈫?500 涓旀棤 `detail`锛涗唬琛ㄤ綔鏁呴殰 鈫?200 闄嶇骇涓虹┖浠ｈ〃浣滐紝璁℃暟涓庢€绘暟涓嶅彈褰卞搷銆?
+- **璁捐甯堝垎椤垫覆鏌擄紙P2锛?*锛氭悳绱㈤〉 `designers` 鏍囩鐪熸娓叉煋鍒嗛〉鎸夐挳 / 銆屾鍦ㄥ姞杞芥洿澶氣€︺€? 缈婚〉澶辫触鍗曚竴閲嶈瘯鍏ュ彛锛涚患鍚堟爣绛捐ˉ銆屽叡 N 浣嶈璁″笀銆嶃€?
+- **DesignerIndex 褰掑睘锛圥3锛?*锛歚owned=false` 涓€寰嬫寜鍔犺浇涓鐞嗭紙涓嶆樉绀轰笂涓€杞敊璇垨绌烘€侊級锛涢灞忓け璐ヤ篃璁ら鏉′欢锛岀‘淇濋敊璇彲瑙併€?
+- **娴嬭瘯**锛氱湡瀹?PB 涓ゅ璁捐甯堝浠垛€斺€旇妯″浠讹紙65 浣?/ 1024 浠朵綔鍝侊級涓庡瀹″浠讹紙鍒嗗竷鏋佷笉鍧?5/2/1 浠躲€佸悓鍚嶅悓浣滃搧鏁拌法椤典笉閲嶄笉婕忋€?5 浣嶅叡浜悓涓€鍏抽敭璇嶅彲缈诲畬銆佸畼鏂逛紭鍏堛€佷笅鏋?閲嶆柊鍙戝竷銆佷綔鑰呭垹闄ゃ€佺櫧鍚嶅崟瀛楁锛夛紱`tests/ui/designer-index.test.ts` 5 渚嬨€乣search-async.test.ts` 11 渚嬶紙鍚璁″笀鍒嗙粍缈婚〉涓庣炕椤垫湡闂存崲璇嶏級銆乻trict API 11 渚嬶紙妯℃嫙 `pb.send` 鎴愬姛/澶辫触/绌虹粨鏋滐級銆?
+
+
+## 鏈彂甯?路 V3.1.5 P2 绗洓鎵癸細鍏ㄥ眬鎼滅储鍙潬鎬?
+
+**瀹℃煡缁撹锛堟敼鍔ㄥ墠锛?*锛歚SearchView` 鐨?`seq` 鍙湪"鍙戣捣鏂拌姹?鏃堕€掑锛?*娓呯┖鎼滅储璇嶇殑鍒嗘敮鐩存帴 return**锛堟棫鍝嶅簲鍥炴潵浠嶄細鍐欏洖缁撴灉锛夛紱缁撴灉妫€鏌ュ彧姣斿簭鍙枫€佷笉姣斿綋鍓嶆煡璇㈣瘝涓庣瓫閫夛紝璺ㄦ煡璇㈠彲鑳戒覆鍛筹紱璁捐甯堜唬琛ㄤ綔鐨勫唴灞?`Promise.all` 娌℃湁 return 缁欏灞傞摼銆佷篃娌℃湁鐙珛 catch锛堝け璐ュ嵆鏈鐞嗘嫆缁濓紝涓斾細鎶婅璁″笀鍒嗙粍鎵撴垚閿欒锛夛紱`loading` 鍚屾椂鎵挎媴"棣栧睆鍔犺浇"鍜?缈婚〉涓?锛岀┖缁撴灉涓庡紓甯搞€佸姞杞戒腑鐨勫垽瀹氭尋鍦ㄥ悓涓€缁勫竷灏旈噷銆?
+
+- **娓呯┖涔熶綔搴熷湪閫旇姹?*锛歚query` 涓虹┖鏃堕€掑鍏ㄩ儴搴忓彿锛屾棫鍝嶅簲涓€寰嬩涪寮冿紱閲嶆柊鎼滅储涓嶄細甯﹀嚭涓婁竴娆＄殑缁撴灉銆?
+- **鍝嶅簲鍥炴潵鍐嶆牎楠屾潯浠?*锛氶櫎搴忓彿澶栵紝杩樻瘮瀵瑰綋鍓?`query`銆乣category` 涓庨噸璇曡疆娆★紝鎹㈣瘝/鎹㈢瓫閫夊悗杩熷埌鐨勫搷搴斾笉浼氬啓鍥炪€?
+- **浠ｈ〃浣滅嫭绔嬪厹搴?*锛歚Promise.all` 鏀捐繘鐙珛 `try/catch` + 鐙珛搴忓彿锛涘け璐ュ彧鏄?灏戜竴缁勭缉鐣ュ浘"锛岃璁″笀缁撴灉鐓у父灞曠ず锛屼篃涓嶅啀浜х敓鏈鐞嗘嫆缁濄€?
+- **涓夋€佹媶寮€**锛歚loading`锛堥灞?鎹㈣瘝锛岄鏋跺睆锛変笌 `loadingMore`锛堢炕椤碉紝鎸夐挳鍐咃級鍒嗙锛涚┖缁撴灉鍙湪銆岄潪鍔犺浇涓€佹棤閿欒銆嶆椂鎴愮珛锛屽悇 tab 琛ュ搴旂┖鎬佹枃妗堬紱寮傚父浠嶆槸鐙珛 error 鎬佸苟淇濈暀閲嶈瘯銆?
+- **缈婚〉鏉′欢闅旂**锛歚loadMoreParts` / `loadMoreNotes` 鍚屾椂鏍￠獙搴忓彿涓庡綋鍓嶆煡璇㈣瘝/绛涢€夛紝鎹㈣瘝鎴栨崲绛涢€夊悗鏃ч〉鍝嶅簲琚涪寮冿紝涓斾笉浼氭妸 `loadingMore` 鍗″湪 true銆?
+- **澶嶅琛ラ綈锛堢浜岃疆锛?*锛?
+  - **涓ユ牸鎺ュ彛**锛歚listModPartsPage({ strict })` 涓?`listModPartDesigners(limit, { strict })` 鍦ㄨ繙绋嬪紓甯告椂鎶涘嚭锛堟悳绱㈤〉鎹鍖哄垎"澶辫触"涓?鐪熺殑涓€鏃犳墍鑾?锛夛紝榛樿琛屼负涓嶅彉锛屽叾瀹冩秷璐规柟浠嶄繚鎸佺绾挎紨绀哄绾︺€?
+  - **鍒嗙粍鐙珛娓叉煋**锛歚SearchResults` 涓嶅啀鍥犱换涓€鍒嗙粍澶辫触鏁撮〉鎶ラ敊鈥斺€旀敼浠?绗旇/璁捐甯堝悇鑷睍绀?loading / error / empty锛屾ā鍨嬫爣绛撅紙闈欐€佺洰褰曪級瀹屽叏涓嶅彈杩滅▼澶辫触褰卞搷锛涘け璐ュ垎缁勫悇鑷甫閲嶈瘯鍏ュ彛銆?
+  - **缈婚〉鎸?API 椤电爜**锛氱敤杩斿洖鐨?`page` / `totalPages` 鎺ㄨ繘锛屼笉鍐嶇敤鍘婚噸鍚庣殑 `items.length` 鎺ㄧ畻锛涘け璐ヤ笉鎺ㄨ繘椤电爜锛堥噸璇曚粛璇诲悓涓€椤碉級锛岄噸澶嶆潯鐩篃涓嶄細鍗′綇缈婚〉銆?
+  - **缁撴灉褰掑睘娓叉煋鏍￠獙**锛歚SearchResults` 娓叉煋鍓嶆瘮瀵?`query` 涓?`category`锛屼笉灞炰簬褰撳墠鏉′欢鐨勭粨鏋滄寜"鍔犺浇涓?澶勭悊锛屾棫缁撴灉涓嶄細闂洖銆?
+  - **鏀逛欢绛涢€夐殧绂?*锛氱瓫閫夊彧瑙﹀彂鏀逛欢鍒嗙粍閲嶅彇锛岀瑪璁?璁捐甯?浠ｈ〃浣滅粨鏋滀繚鎸佷笉鍔紙P3锛夈€?
+- **澶嶅琛ラ綈锛堢涓夎疆锛?*锛?
+  - **涓ユ牸鎺ュ彛瑕嗙洊 remoteBoot=false**锛氭柊澧?`isIntentionalMock()`锛坄backend=mock` 鎴?`demoLocal()`锛夈€備笁涓悳绱㈡帴鍙ｅ湪 strict + 杩滅▼鍚姩澶辫触涓旈潪涓诲姩 mock 鏃剁粺涓€鎶?`鎼滅储鏈嶅姟鏆備笉鍙揪`锛涗富鍔?mock / 鏈湴婕旂ず浠嶅洖钀?mock锛涢潪 strict 璋冪敤淇濇寔鏃у绾︼紙绌虹粨鏋溿€佷笉鎶涢敊锛夈€傛敼浠躲€佽璁″笀銆佺瑪璁板悓涓€濂楄涔夈€?
+  - **缁煎悎鏍囩绛涢€夊櫒甯搁┗**锛氭敼浠跺垎缁勪笉鍐嶅洜鍔犺浇/绌?閿欒鏁存娑堝け鈥斺€斿垎缁勫ご涓庣瓫閫夊櫒濮嬬粓娓叉煋锛屽唴閮ㄧ嫭绔嬪睍绀?loading / error / empty銆?
+  - **缈婚〉鍏ュ彛缁熶竴鏍￠獙**锛歚loadMore*` 澧炲姞 `loading` / `loadingMore` / `page` 涓婇檺 / `query` / `category` 褰掑睘妫€鏌ワ紝鎴愬姛涓庡け璐ュ垎鏀兘鎸夊綋鍓嶆潯浠舵牎楠岋紱缈婚〉澶辫触鍙繚鐣?*涓€涓?*閲嶈瘯鍏ュ彛锛堝け璐ユ椂闅愯棌"鍔犺浇鏇村"鎸夐挳锛夈€?
+- **娴嬭瘯**锛歚tests/ui/search-async.test.ts` 9 渚嬶紙鏂板鐪熷疄鐨勭瓫閫?B鈫扖鈫払 杩熷埌绔炴€併€佺炕椤垫湡闂存崲璇嶃€佹棫缈婚〉寮傚父涓嶆薄鏌撴柊鏌ヨ锛夈€乣tests/ui/search-results.test.ts` 8 渚嬶紙鏂板缁煎悎鏍囩鍒嗙粍澶?绛涢€夊櫒甯搁┗涓夋€侊級銆乣tests/lib/search-strict-api.test.ts` 7 渚嬶紙鍚?remoteBoot=false 鐨勪富鍔?mock 涓庣湡瀹炴晠闅滃垎娴併€佷笁鎺ュ彛缁熶竴濂戠害锛夈€?
+
+## 鏈彂甯?路 V3.1.4 P2 绗笁鎵癸細Worker 浠诲姟鍙潬鎬?
+
+**瀹℃煡缁撹锛堟敼鍔ㄥ墠锛?*锛歚worker/pb.mjs` 鐨勯鍙栨槸"鍏堟煡 pending锛屽啀 PATCH 鎴?running"锛屼袱鍙?worker 浼氬悓鏃堕鍒板悓涓€鏉★紱鍚姩鑷剤鎶?*鎵€鏈?* running 鏃犲樊鍒€€鍥?pending锛堝瀹炰緥涓嬩細鎶㈣蛋鍒汉姝ｅ湪璺戠殑浠诲姟锛夛紝涓斿垪琛ㄩ粯璁ゅ彧鍙?50 鏉★紱娌℃湁绉熺害/鎵ц鑰呭綊灞烇紝浠讳綍 worker 閮借兘缁撶畻浠讳綍 running 琛岋紱澶辫触娌℃湁閲嶈瘯涓婇檺璇箟锛堟棫瀹炵幇鐩存帴钀?failed锛夈€?
+
+- **鍘熷瓙棰嗗彇**锛氭柊澧?`backend/pb_hooks/workerjobs.pb.js` 鐨?`POST /api/lemo/worker/jobs/claim`锛岀敤鏉′欢 `UPDATE ... WHERE id=? AND status='pending'` + `rowsAffected` 鍒ゅ畾璧㈠锛涙姠涓嶅埌灏辩户缁壘涓嬩竴鏉★紝褰诲簳娑堥櫎"鍏堟煡鍐嶆敼"绐楀彛銆?
+- **绉熺害涓庡綊灞?*锛氳縼绉?`1798200000_worker_leases` 缁?`upload_jobs` 鍔?`leaseOwner/leaseUntil/leaseToken/retryBase`锛? 绱㈠紩锛夛紱姣忔 claim 鐢熸垚**鐙珛 leaseToken**锛宧eartbeat/settle 鍧囪姹?`(owner, token, 鏈繃鏈?` 涓夎绱犫€斺€斿悓涓€ workerId 閲嶉涔熶細鎹?token锛屾棫鎵ц鎵规鏃犳硶姹℃煋鏂扮绾︼紱缁/缁撶畻閮芥樉寮忔牎楠岀绾︽湭杩囨湡銆?
+- **宕╂簝鎭㈠**锛歸orker 鍚姩鍙洖鏀?*绉熺害宸茶繃鏈?*鐨?running锛涘洖鏀舵寜"杩囨湡鏉′欢"鐩存帴绛涢€夊苟鍒嗛〉锛堟瘡椤?200銆佸惊鐜埌鍙栫┖锛夛紝淇帀"鍙鐞嗗墠 50 鏉?/ 鍓?200 鏉?鐨勭洸鍖猴紱甯搁┗寰幆姣?5 鍒嗛挓鍐嶅洖鏀朵竴娆★紙蹇€熼噸鍚椂鏃х绾﹀彲鑳藉皻鏈埌鏈燂紝闈犲懆鏈熷洖鏀跺厹搴曪級銆?
+- **閲嶈瘯涓庣粓鎬?*锛歚attempts` 鏄巻鍙茬疮璁★紝`retryBase` 鏄湰杞绠楄捣鐐癸紱澶辫触鏃?`attempts - retryBase < maxAttempts` 鍥?`pending`锛岃揪鍒颁笂闄愯惤 `failed`锛涚鐞嗗憳鎵嬪姩閲嶈瘯 `/api/lemo/job-retry` 浼氭妸 `retryBase` 鎺ㄥ埌褰撳墠 attempts锛屼粠鑰屽紑鍚柊涓€杞绠楋紙鍘嗗彶 attempts 淇濈暀锛夈€?
+- **鎴愬姛鍥炲啓涓庝骇鐗╁悓姝ュ悓浜嬪姟**锛歚settle` 鍦?**`runInTransaction`** 閲屽厛鏉′欢 SQL 鎶㈢粓鎬侊紝鍐嶇敱鍚屼竴浜嬪姟鍐?`mod_parts.processedKey/pieceCount`锛堜綔鑰?+ 婧愭枃浠跺尮閰嶄繚鎶や笉鍙橈級鈥斺€斿悓姝ュけ璐ユ暣浣撳洖婊氾紝涓嶅啀鍙鏃ュ織銆備簨鍔″唴鏌ヤ綔鍝佺敤 `findRecordsByFilter`锛堟煡鏃?绌烘暟缁勶級鑰岄潪 `findRecordById`锛堟煡鏃犱篃 throw锛夛紝**浣滃搧纭疄涓嶅瓨鍦ㄥ彲姝ｅ父缁撶畻锛屾暟鎹簱鏌ヨ寮傚父蹇呴』鏁翠綋鍥炴粴**銆係TL 鐨勫悎娉曟垚鍔熷绾?= `stage=skipped` + `outputKey=''` + `pieces===1`锛堜笁鑰呴綈澶囷級锛屼笖**鎸?inputKey 鐪熷疄鍚庣紑鏍￠獙**锛孏LB 涓嶈兘鍊?skipped 缁曡繃浜х墿閿€?
+- **鎵ц蹇冭烦涓庣绾︿涪澶?*锛歚worker/index.mjs` 鎸?`leaseMs/3` 缁锛涗骇鐗╅敭甯?`leaseToken` 鍋?*鎵ц鎵规闅旂**锛堟棫鎵规鍗充娇涓婁紶鎴愬姛涔熷啓涓嶅埌鏂版壒娆￠敭涓婏級锛屽啓鍏ュ墠鍐嶆柇瑷€绉熺害锛屼涪澶卞嵆璺宠繃 OSS 鍐欏叆锛沗succeed()` 杩斿洖 false锛?09锛夋椂鎸夊け璐ヨ繑鍥烇紝涓嶅啀鍋囨垚鍔熴€?
+- **鏉冮檺鏀剁揣**锛歚processing_workers` 瀵?`upload_jobs` 鐨勬櫘閫?PATCH 绂佹鏀?status/绉熺害/娆℃暟/浜х墿閿?鎵€鏈夎€?婧愰敭锛堢粺涓€ `:changed = false`锛夛紝鍙繚鐣?`stage`/`pieces` 绛夌淮鎶ゅ瓧娈碉紱浠诲姟鐘舵€佸彉鏇村彧鑳借蛋涓撶敤璺敱銆?
+- **娴嬭瘯**锛氱湡瀹?PB銆?*鐪熷疄 processing_workers 韬唤**锛堥潪瓒呯锛?*44/44**锛岃鐩栵細骞跺彂棰嗗彇鍞竴璧㈠銆侀潪鎸佹湁鑰呯画绉?缁撶畻 409銆乭eartbeat 鎴愬姛涓庤繃鏈?409銆丼TL 鎴愬姛 + GLB skipped 鎷掔粷 + skipped 鍒嗕欢鏁板繀椤讳负 1銆丟LB 浜х墿鍚屼簨鍔″悓姝ャ€佷骇鐗╁悓姝ユ晠闅滄暣浣撳洖婊氾紙鏁呴殰娉ㄥ叆锛夈€?*鐪熷疄 `Pb` + 鏈湴 transport 鐨?`runOnce` 绔埌绔姞宸?*銆佺绾︿涪澶辨湡闂翠笉鍐?OSS 涓斾笉鍋囨垚鍔熴€?*甯搁┗鍛ㄦ湡鍥炴敹锛堝厛纭鏈繃鏈熶笉鍥炴敹銆佸啀璁╃绾﹁繃鏈熺敱 mainLoop 鑷鍥炴敹锛?*銆?*鍦ㄩ€斾笂浼犺法绉熺害锛堟棫鎵规 PUT 寤惰繜缁撴潫 鈫?浜х墿閿殧绂汇€佹棫缁撶畻 409銆佹寮?processedKey 濮嬬粓鎸囧悜鏂版壒娆★級**銆佺湡瀹?`Pb.reclaimStale` 205 杩囨湡 + 3 鏈夋晥娣峰悎銆佺鐞嗗憳閲嶈瘯棰勭畻銆佹櫘閫?PATCH 缁曡繃琚嫆銆?
+- **閬楃暀鎶€鏈€猴紙涓嶆墿澶ф湰杞寖鍥达級**锛氭棫鎵ц鎵规鍦ㄨ鍥炴敹鍚庝粛鍙兘鐣欎笅鑷繁鐨勫鍎夸骇鐗╁璞★紙閿悕甯?leaseToken 宸蹭繚璇佷笉瑕嗙洊姝ｅ紡浜х墿锛夛紱闇€瑕佹寜"upload_jobs.outputKey 闆嗗悎涓庢《鍐?`.processed.*` 瀵硅薄鍋氬樊闆?鐨勮繍缁存竻鐞嗕换鍔★紝鍙︽壒澶勭悊銆?
+
+## 鏈彂甯?路 V3.1.3 P2 绗簩鎵癸細AI 棰濆害璇锋眰绾у箓绛変笌缁撶畻涓€鑷存€?
+
+**瀹℃煡缁撹锛堟敼鍔ㄥ墠锛?*锛歚agent_usage_daily` 鍙湁鎸夋棩鑱氬悎锛屾病鏈?杩欐璇锋眰鏄惁宸茬粡鎵ｈ繃/璁拌繃"鐨勯敋鐐癸紱`consume` 鍙寜 `e.auth` 鑷锛宍tokens` 涓ゆ潯 `UPDATE` 涓嶅湪浜嬪姟閲屼笖鏃ユ湡鐢?缁撶畻鏃跺埢"锛堣法闆剁偣浼氬啓鍒扮浜屽ぉ鐨勭┖琛岋級锛宍reportUsage` 杩樻槸 fire-and-forget 鈥斺€?瀹㈡埛绔噸璇曘€佸弻鍑汇€丼SE 閲嶈繛閮戒細閲嶅鎵ｉ搴?閲嶅璁?token锛屼腑閫斿け璐ヨ繕鍙兘涓汉琛屼笌鍏ㄥ眬琛屼笉涓€鑷淬€?
+
+- **璇锋眰绾у箓绛夐敋鐐?*锛氭柊澧炶縼绉?`1798100000_agent_usage_requests`锛坄UNIQUE(ownerId, requestId)`锛岃鍒欏叏 null 鐨勬湇鍔＄璐︽湰锛夈€?
+- **consume 鍙墸涓€娆?*锛氫簨鍔″唴 `INSERT ... ON CONFLICT DO NOTHING`锛宍rowsAffected=0` 鍗抽噸澶嶈姹傦紝鍘熸牱杩斿洖棣栨 `remaining`锛堜笉鍐嶈嚜澧炰釜浜?鍏ㄥ眬锛夈€?
+- **tokens 鍙粨绠椾竴娆?*锛氬厛鏉′欢鏇存柊 `state: reserved鈫抯ettled`锛屽苟鍙?閲嶅缁撶畻鍙湁涓€涓耽瀹讹紱璧㈠鍦ㄥ悓涓€浜嬪姟閲屾妸 token/閿欒/涓柇/棣栧瓧鐢ㄦ椂 UPSERT 杩涗釜浜?+ 鍏ㄥ眬鏃ヨ处鏈€?
+- **浜嬪姟涓€鑷存€?*锛氱粨绠楃殑璇锋眰琛岀姸鎬佷笌涓よ鏃ヨ处鏈湪鍚屼竴 `runInTransaction` 鍐咃紱鏃ヨ处鏈敤 UPSERT 鍏滃簳缂哄け琛岋紝鏃ユ湡鍙?*璇锋眰琛岃嚜宸辩殑 `date`**锛堣法闆剁偣涓嶅啀鍐欓敊琛岋級銆?
+- **缁撶畻绛栫暐**锛氶搴﹀湪璇锋眰寮€濮嬫墸锛堟瘡闂竴娆＄畻涓€娆★級锛涚粨绠楁寜瀹為檯鐢ㄩ噺锛屽け璐?涓柇/瓒呮椂鍚屾牱钀界姸鎬佷笌宸蹭骇鐢?token锛沗chat` 璺敱鏀逛负 `await reportUsage(...)` 骞惰褰曟湭鎴愬姛锛堣姹傝鍙兘浠嶄负 `reserved`锛岀暀寰呭璐︼級锛涙湭鐭?requestId 缁撶畻鐩存帴 400銆?
+- **P1 澶嶅锛氶噸澶嶈姹備笉鍐嶈窇妯″瀷**锛歚consume` 鐨?`duplicate` 鍦?chat 璺敱琚秷璐光€斺€斿悓 requestId 鐩存帴 409 `duplicate_request`锛屼笉寤轰細璇?娑堟伅銆佷笉璋?provider銆佷笉娑ㄤ翰瀵嗗害锛涙柊澧?chat 璺敱绾ф祴璇曪紙6 渚嬶級楠岃瘉"涓嶈窇妯″瀷 / 涓嶅啓娑堟伅 / 涓嶅姞浜插瘑搴?銆?
+- **P2 澶嶅锛氭彁鍓嶉€€鍑哄繀椤荤粨绠?*锛氬缓浼氳瘽澶辫触銆佸巻鍙茶鍙栧け璐ャ€乽ser 娑堟伅钀藉簱澶辫触绛?棰濆害宸叉墸銆佽繕娌¤繘娴?鐨勮矾寰勭粺涓€璧?`settleEarly`锛屾妸 `error|reason` 鍐欒繘璇锋眰琛岋紝涓嶅啀姘镐箙鍋滃湪 `reserved`銆?
+- **P2 澶嶅锛氭湭鐭ョ敤閲?鈮?闆舵秷鑰?*锛歝hat 璺敱璁板綍鏄惁鏀跺埌杩?provider 鐨?`usage` 浜嬩欢锛宍usageKnown=false` 鏃剁粨绠楁爣璁?`|usage=unknown`锛涘紓甯?涓柇閫€鍑轰笉浼氫吉瑁呮垚"鐪熷疄 0 token"銆?
+- **P2 澶嶅锛氫簨鍔′腑閫旀晠闅滄敞鍏?*锛歚agent.pb.js` 澧炲姞浠呮祴璇曠幆澧冪敓鏁堢殑 `LEMO_FAULT_AGENT_SETTLE=global` 娉ㄥ叆鐐癸紙`$app.store` 涓€娆℃€цЕ鍙戯級锛岀湡 PB 鐢ㄤ緥楠岃瘉"涓汉琛屽凡鍐欍€佸叏灞€琛屽け璐?鈫?璇锋眰琛?涓汉/鍏ㄥ眬鍏ㄩ儴鍥炴粴锛涙晠闅滆В闄ゅ悗閲嶈瘯鎴愬姛涓斿彧璁颁竴娆?銆?
+- **P3**锛氱粨绠楄秴鏃舵棩蹇楁敼涓?鍙兘宸叉彁浜や篃鍙兘鏈彁浜わ紝鐣欏緟瀵硅处"锛沗reserved` 瓒呮椂瀵硅处涓庡緟缁撶畻鏁版嵁鎸佷箙鍖栫櫥璁颁负鍚庣画鎶€鏈€猴紙鏈壒涓嶅仛锛夈€?
+- **涓夋澶嶅锛氱敤閲忓畬鏁存€ф敼涓夋€?*锛歚known:boolean` 鍗囩骇涓?`complete / partial / unknown`锛屾寜**姣忎竴杞?provider 璋冪敤**缁熻鈥斺€斿叏閮ㄨ疆娆￠兘鎷垮埌 usage 鎵嶆槸 complete锛涙嬁鍒拌繃浣嗘湁杞缂哄け锛堝紓甯告垨姝ｅ父缁撴潫鍗存病缁?usage锛夋槸 partial锛涗竴娆￠兘娌℃嬁鍒版槸 unknown銆備笁鎬佽疮绌?`orchestrator 鈫?chat 鈫?quota 鈫?PB settleStatus`锛坲nknown/partial 鍒嗗埆钀?`|usage=unknown`銆乣|usage=partial`锛夈€俙provider 娌′骇鐢熶换浣曚簨浠跺氨鎶涢敊` 鎸?unknown 澶勭悊锛堜笉鑳借瀹氭ā鍨嬫湭鎵ц锛夛紱鍙湁鏄惧紡"璋冪敤妯″瀷鍓嶅け璐?锛坧rovider 鏈氨缁級鎵嶈 complete 0/0銆備换浣曞紓甯歌矾寰勪粛鍏?yield usage锛屼繚鐣欏紓甯稿墠宸茬疮璁?token銆?
+- **涓夋澶嶅锛歚remaining` 鏍￠獙鏀剁揣**锛氬繀椤?`Number.isSafeInteger` 涓?`>= -1`锛?1 鏄鐞嗗憳鏃犻檺棰濆害鐨勫摠鍏碉級锛屽惁鍒欐寜 `unreachable` 澶勭悊銆?
+- **浜屾澶嶅锛歚consumeQuota` 涓ユ牸鏍￠獙 200**锛氱己 `ok`/`remaining`锛堥潪鏈夐檺鏁板瓧锛?`duplicate`锛堥潪甯冨皵锛夋垨 JSON 瑙ｆ瀽澶辫触锛屼竴寰嬫寜 `unreachable` 澶勭悊鈥斺€斾笉鎵ｉ搴﹀氨涓嶈窇妯″瀷銆?
+- **浜屾澶嶅锛氭彁鍓嶉€€鍑虹粨绠楀彲瑙傛祴**锛歚settleEarly` 妫€鏌?`reportUsage` 杩斿洖鍊硷紝澶辫触鏃惰褰?`requestId` 涓庡け璐ラ樁娈碉紝涓嶅啀鏂█浜嬪姟涓€瀹氭湭鎻愪氦銆?
+- **娴嬭瘯**锛歚tests/hooks/agent-usage.test.ts` 18 渚嬶紱`tests/lib/agent-orchestrator.test.ts` 8 渚嬶紙鏂板 5 鏉＄湡瀹炵紪鎺掑櫒鐢ㄩ噺璇箟锛夛紱`tests/lib/agent-chat-idempotency.test.ts` 6 渚嬶紱`tests/lib/agent-quota.test.ts` 8 渚嬶紙鏂板缁撴瀯寮傚父/JSON 瑙ｆ瀽澶辫触锛夛紱`community.integration.mjs` 鐪?PB **30/30**銆?
+
+## 鏈彂甯?路 瀹夊叏鏁存敼 PR1锛氳韩浠藉綊灞炰笌灏佺杈圭晫锛圧-02/R-03/R-04/R-05锛?
+
+- **鍏釜鍘嗗彶闆嗗悎褰掑睘鏀跺彛**锛歱osts / owned_models / virtual_collectibles / collection_sets / build_sessions / user_interactions 鐨?createRule 浠庘€滀换鎰忕櫥褰曠敤鎴封€濇敹绱т负 `authorId/ownerId = @request.auth.id`锛涙柊澧?Request 閽╁瓙瑕嗙洊 authorId/ownerId锛宑ollection_sets.ownerHandle 鐢卞綋鍓嶇敤鎴峰疄鏃舵淳鐢燂紝鏇存柊渚у洖婊氬綊灞烇紝闃叉鍐掑悕鍙戝笘銆佷吉閫犵偣璧炪€佸線浠栦汉灞曟煖/鏀惰棌闆?鏋勫缓杩涘害娉ㄥ叆鍐呭銆?
+- **灏佺涓庤处鍙风敓鍛藉懆鏈熷垎绂?*锛氭柊澧?`user_sanctions` 绠＄悊闆嗗悎锛涘皝绂佹椂杞崲 `users.tokenKey` 浣挎棫 JWT 绔嬪嵆澶辨晥锛屽苟鍐欏叆澶勭綒璁板綍锛涜В灏佸彧鍏抽棴 active 涓嶆竻鍘嗗彶锛涘皝绂佹湡绂佹鑷垹锛涙敞鍐屼晶鎸?active handle 鎷掔粷澶嶆椿銆?
+- **鏁版嵁搴撳眰灏佺鍏滃簳**锛氳縼绉讳负 20 寮犵敤鎴峰唴瀹硅〃鍔?`BEFORE INSERT` 瑙﹀彂鍣紝owner/author/sender/reporter 澶勪簬灏佺鏈熸椂鍦?SQLite 灞傛嫆缁濓紱鏃㈡湁灏佺鐢ㄦ埛鍥炲～澶勭綒璁板綍骞惰疆鎹?tokenKey銆?
+- **R-06/R-25 娉ㄥ唽闂搁棬 fail-closed**锛歚LEMO_SECURITY_STRICT=1` 涓?`TURNSTILE_SECRET` 涓虹┖/鍗犱綅绗︽椂鎷掔粷娉ㄥ唽锛?03锛夛紝涓嶅啀闈欓粯闄嶇骇銆?
+- **娴嬭瘯**锛歨ooks 鍗曟祴鏂板/鏇存柊 88 渚嬶紱杩佺Щ婕旂粌锛堝叏鏂板簱 + #91 瀛橀噺鍗囩骇锛夐€氳繃锛涢殧绂?PB 鍔ㄦ€侀獙璇佸啋鍚?浼€犲綊灞?灏佺閲嶆敞鍐屽潎琚嫆銆傚畬鏁翠慨澶嶆姤鍛婂緟 PR2/PR3 鍚堝苟鍚庣粺涓€杈撳嚭銆?
+
+## 鏈彂甯?路 V3.1.2 P2 绗竴鎵癸細韬唤闅旂鏀跺彛
+
+- **`BlockButton` 鍥涙€佸垎绂?+ 鍏崇郴鎬佸綊灞?*锛氳璇佸垵濮嬪寲锛堢鐢級/ 娓稿锛堝彲鐐光啋璺崇櫥褰曪級/ 绂荤嚎锛堝彲鐐光啋info锛? 宸茬櫥褰曪紙鍏崇郴鏌ヨ涓鐢級銆傚叧绯绘€佸瓨鎴?`{owner,target,value}`锛?*娓叉煋鏃?*鏍￠獙 owner+target 褰掑睘锛屾崲鍙锋垨鎹㈢洰鏍囧悗鏃х粨鏋滆嚜鍔ㄥけ鏁堬紝涓嶄緷璧?effect 鏃跺簭锛涚姸鎬佹煡璇笌鍐欐搷浣滃垎闂革紝鍐欐搷浣滀紭鍏堛€?
+- **`/me/blocks` 寰呯‘璁ら」鍙岄噸鏍￠獙**锛歚pending` 娓叉煋灞傛寜 `blockerId === myId` 杩囨护锛沗confirm()` 闄?owner 澶栬繕姣斿銆屽綋鍓?pending 鏄惁浠嶆槸鍙戣捣鏃堕偅鏉¤褰曘€嶏紝鍚岃处鍙蜂笅鏃?confirm 涔熶笉浼氬叧闂悗鏉ユ墦寮€鐨勬柊寮瑰眰锛沗useBlocks.unblock` 鎷掔粷 `row.blockerId !== owner` 鐨勮銆?
+- **`useReports` 缁熻鎸?owner 娲剧敓**锛歚counts` 涓庣瓫閫夊垪琛ㄩ兘鍙粠 `reporterId === myId` 鐨勮褰曟淳鐢燂紝娣峰叆浠栦汉鏁版嵁鏃剁粺璁′笉璺熺潃鍙樺ぇ锛岀櫥鍑哄嵆褰掗浂銆?
+- **`unblockUser` 鍖哄垎 404 涓庣湡瀹炲紓甯?*锛氫互鍓?`getFirstListItem` 鐨勪换浣曞紓甯搁兘琚綋鎴?鏌ユ棤=鏈氨鏈媺榛?闈欓粯鎴愬姛锛涚幇鍦ㄥ彧鏈?404 璧板箓绛夋垚鍔燂紝500/429/缃戠粶閿欒涓婃姏锛孶I 鑳芥樉绀虹湡鍥犮€?
+- **娓叉煋灞?owner 鏍￠獙**锛歚BlocksLoader` 鎸?`blockerId === myId`銆乣ReportsLoader` 鎸?`reporterId === myId` 鍐嶈繃婊や竴娆★紱`ReportDetailSheet` 鎷垮埌涓嶅睘浜庡綋鍓嶄細璇濈殑璁板綍鏃剁洿鎺ユ寜"鍏抽棴"娓叉煋銆傚嵆浣?hook 鍥犱换浣曞師鍥犱氦鏉ュ埆浜虹殑鏁版嵁锛屼篃涓嶄細鐢诲埌灞忎笂銆?
+- **娴嬭瘯**锛氱粍浠剁骇鍥炲綊 **25 渚?*锛坔appy-dom + Testing Library锛夛紝瑕嗙洊娓稿璺崇櫥褰曘€佺绾?info銆佽璇佸垵濮嬪寲绂佺敤銆佹崲鍙锋竻鍦恒€丄 宸叉媺榛?B 鏈媺榛戞椂鏈煡鎬佺鐐广€佸悓璐﹀彿鎹㈢洰鏍囦笉琚棫鏌ヨ姹℃煋銆丅 鏂版搷浣滀笉琚?A 鐨勬棫璇锋眰娓?busy銆丄 鐨勫脊灞傛畫鐣?B 涓嶅彲纭銆佸悓璐﹀彿鏃?confirm 涓嶅叧鏂板脊灞傘€佹贩鍏ヤ粬浜轰妇鎶ユ椂鍒楄〃/璇︽儏/缁熻涓嶅惈浠栦汉锛沗unblockUser` 琛?404/500/429銆傛墍鏈?deferred 閮藉湪 `act` 鍐呯粨绠楀悗鍐嶆柇瑷€锛岄伩鍏?鏈埛鏂板氨閫氳繃"鐨勫亣缁裤€?
+- **娴嬭瘯宸ュ叿閾?*锛歞evDependencies 澧炲姞 `@testing-library/react`銆乣happy-dom`銆乣@vitejs/plugin-react`锛沗vitest.config.mts` 鍔?react 鎻掍欢骞剁撼鍏?`tests/**/*.test.tsx`锛坱sconfig 涓?Next 淇濈暀 `jsx:"preserve"`锛屾祴璇曚晶蹇呴』鏄惧紡杞?JSX锛夈€傝繍琛屾椂渚濊禆闆舵柊澧炪€?
+
+## 鏈彂甯?路 V3.1.1 鏉冮檺瀹堝崼澶辫触鍗虫嫆锛堢浜岃疆瀹℃煡鏁存敼 鈶ｏ級
+
+- **`guard.pb.js` 鐨勭壒鏉冨瓧娈典繚鎶や笉鍐?鍑洪敊灏辨斁琛?**锛氬師鏉ユ暣娈靛洖婊氬寘鍦ㄤ竴涓?`try` 閲岋紝`original()` 璇讳笉鍒版垨 `set()` 鎶涢敊灏?`e.next()` 鏀捐鈥斺€旀濂芥槸鎻愭潈鎺㈤拡瑕佹瀯閫犵殑绐楀彛锛堟敼 `isAdmin` 鐨勫悓鏃惰鍥炴粴澶辫触锛岃秺鏉冨€煎師鏍疯惤搴擄級銆傜幇鍦細
+  - update锛氬彇涓嶅埌 DB 鍘熷€笺€佹垨 handle/鐗规潈瀛楁鍥炴粴澶辫触 鈫?`ApiError(503)` 鎷掔粷涓斾笉缁摼锛?
+  - create锛歚isAdmin/official/verified/isBanned` 鍘嬮粯璁ゅ€煎け璐ャ€佹垨浜嬩欢缂?record 鈫?鍚屾牱 503 鎷掔粷锛?
+  - 鏁忔劅璇嶆鏌ヤ繚鎸佺嫭绔?`try` + 鏀捐锛堝唴瀹瑰鏍镐笉鏄潈闄愯竟鐣岋紝涓?moderation 鍚屽彛寰勶級锛屽け璐ュ彧璁版棩蹇椼€?
+- 娴嬭瘯锛歚tests/hooks/guard.test.ts` 鏂板 4 渚嬶紙original 鎶涢敊銆佸洖婊?set 鎶涢敊銆佺己 record銆乧reate 鍘嬪€煎け璐ワ級锛宧arness 琛?`ApiError` mock锛涙柇瑷€ 503 + `nextCount()===0`銆?
+
+## 鏈彂甯?路 V3.1.1 韬唤闅旂锛堢浜岃疆瀹℃煡鏁存敼 鈶わ級
+
+- **鐧诲嚭/鎹㈠彿涓嶅啀鎶婁笂涓€涓处鍙风殑绉佸瘑鍒楄〃鍐欏洖**锛歚useBlocks` / `useReports` 鍘熸潵鍙湪"寮€濮嬫柊璇锋眰"鏃堕€掑搴忓彿锛岀櫥鍑哄垎鏀洿鎺?`return` 鈥斺€?鍦ㄩ€斿搷搴斿洖鏉ユ椂搴忓彿浠嶇浉绛夛紝浼氭妸鏃ц处鍙风殑榛戝悕鍗?涓炬姤璁板綍鍐欏洖骞剁疆 `ready`銆傜幇鍦ㄤ袱澶勯兘鏄惧紡 `invalidate()` 鍦ㄩ€旇姹傘€?
+- **韬唤涓€鍙樼珛鍗虫竻鍦猴紙涓嶇瓑缃戠粶锛?*锛歚useAuth` 鍦?`authStore.onChange` 瑙﹀彂鐨?*褰撲笅**灏辨妸 `user` 娓呯┖鈥斺€旂櫥鍑虹洿鎺ヨ惤"宸插氨缁锋湭鐧诲綍"銆佹崲鍙疯惤"鍔犺浇涓?锛屼袱涓垪琛?hook 渚濇嵁 `myId` 鍙樺寲绔嬪埢娓呯┖鍒楄〃涓?busy 鎬侊紝璇︽儏/纭寮瑰眰鍚屾鍏抽棴銆備箣鍓嶈绛?`remoteBoot()+getCurrentUser()` 涓や釜 await 鍥炴潵鎵嶆洿鏂帮紝鎱㈢綉涓嬫棫璐﹀彿鏁版嵁浼氫竴鐩存寕鍦ㄥ睆涓娿€傚悓璐﹀彿鏅€氬埛鏂颁笉娓呭満銆?
+- **鍐欐搷浣滄寜浼氳瘽闅旂**锛歚useBlocks.unblock()` 缁戝畾鍙戣捣鏃剁殑 owner + 鐙珛鎿嶄綔浠ょ墝鈥斺€旀崲鍙峰悗鏃ц姹傜殑鎴愬姛 toast銆佸け璐ュ洖婊氥€乥usy 澶嶄綅涓€寰嬩涪寮冿紝A 鐨勮褰曚笉浼氳鍥炴粴鎻掕繘 B 鐨勫垪琛紱鍒楄〃鍒锋柊涔熶笉浼氭妸杩涜涓殑瑙ｉ櫎鍒ゆ垚杩囨湡銆?
+- **瑙ｉ櫎/鎷夐粦鎺ュ彛鏍￠獙韬唤**锛歚unblockUser(blockedId, expectedOwnerId?)` / `blockUser(blockedId, expectedOwnerId?)` 鍦?`await remoteBoot()` 涔嬪悗銆佷互鍙婂垹闄?鍒涘缓涔嬪墠鍚勬牎涓€娆★紱璋冪敤鏂癸紙useBlocks銆丅lockButton銆丆hatPane锛変紶鍏ュ彂璧锋椂鐨勮处鍙枫€傚悓涓€娴忚鍣ㄧ殑璺ㄤ細璇濊鎿嶄綔浠庢浼氫互銆岀櫥褰曠姸鎬佸凡鍙樺寲锛岃閲嶆柊鎿嶄綔銆嶄腑姝€?
+- **绉佸瘑寮瑰眰闅忚韩浠芥竻绌?*锛歚/me/reports` 璇︽儏寮瑰眰銆乣/me/blocks` 瑙ｉ櫎纭闈㈡澘閮藉湪 `myId` 鍙樺寲鏃跺叧闂€?
+- 娴嬭瘯锛歚requestGate` 4 渚嬨€乣clearedForIdentityChange` 4 渚嬨€乣unblockUser` 鐪熷疄璋冪敤閾?5 渚嬶紙璋冪敤鍓嶆崲鍙?/ 鏌ヨ鏈熼棿鎹㈠彿 / 鍚岃韩浠芥甯稿垹 / 鏌ユ棤骞傜瓑 / 鏃ц皟鐢ㄦ柟鍏煎锛夈€?
+
+**P2 鎶€鏈€猴紙2026-12-06 澶嶅鐧昏锛涘悓鏃ョ敱 PR #86 鍏ㄩ儴鍏抽棴锛?*
+
+- 鉁?`BlockButton` 寮傛鐘舵€佷笌浼氳瘽闅旂 鈥斺€?鍏崇郴鎬佹敼涓?`{owner,target,value}` 骞跺湪娓叉煋鏃舵牎楠屽綊灞烇紝鎸夐挳鍥涙€佸垎绂伙紙鍒濆鍖?娓稿/绂荤嚎/宸茬櫥褰曪級锛屽啓鎿嶄綔缁戝畾鍙戣捣鏃惰韩浠戒笌鐩爣锛涙崲鍙锋垨鎹㈢洰鏍囧悗鏃ф煡璇€佹棫鍥炶皟涓€寰嬪け鏁堬紙#86锛夈€?
+- 鉁?`unblockUser` 鍖哄垎 404 涓庣湡瀹炴煡璇㈠紓甯?鈥斺€?浠?`status === 404` 璧板箓绛夋垚鍔燂紝500/429/缃戠粶閿欒涓婃姏浜?UI 鏄剧ず鐪熷洜锛?86锛夈€?
+- 鉁?绉佸瘑鍒楄〃涓庡脊灞傚鍔犳覆鏌撳眰 owner 鏍￠獙 鈥斺€?`BlocksLoader` 鎸?`blockerId`銆乣ReportsLoader` 鎸?`reporterId`銆乣ReportDetailSheet` 鎸?`reporterId` 鍐嶆牎楠屼竴娆★紝hook 婕忔竻鍦轰篃涓嶄細鐢诲埌灞忎笂锛沗/me/blocks` 鐨勫緟纭椤瑰彟鍋氥€岃褰?id 浠嶆槸鍙戣捣鏃堕偅鏉°€嶆牎楠岋紙#86锛夈€?
+
+## 鏈彂甯?路 V3.1.1 瀹夊叏姝㈣鍖咃紙绗簩杞鏌ユ暣鏀?鈶★級
+
+- **绉佷俊鍙戦€佽矾鐢辫ˉ榻愬皝绂佷笌鏁忔劅璇?*锛歚POST /api/lemo/messages/send` 鐢?`e.app.save()` 鐩村啓锛屼笉缁忚繃 `onRecordCreateRequest`锛屾鍓嶅彧闀滃儚浜嗘媺榛戞牎楠屸€斺€斿皝绂佸厹搴曪紙鏃?token 鐩村啓娲烇級涓庣淇℃晱鎰熻瘝閮芥病鐢熸晥锛岀瓑浜?鏂伴€氶亾姣旀棫閫氶亾灏戜袱閬撻椄"銆傜幇鍦ㄦ寜 moderation 鍚屽彛寰勮ˉ涓婏細`isBanned`+`bannedUntil` 鏈埌鏈熸嫆缁濓紙isAdmin 璞佸厤銆佸埌鏈熻嚜鍔ㄦ斁琛岋級銆乣sensitive_words` 鍛戒腑鎷掔粷锛堣秴绠¤眮鍏嶏級銆?
+- **鏉冮檺杈圭晫澶辫触鍗虫嫆锛堜簩娆″鏌ワ級**锛氬皝绂佸垽瀹氬紓甯搞€佹媺榛戞煡璇㈠紓甯镐竴寰?503銆屾殏鏃舵棤娉曟牎楠屽彂閫佹潈闄愩€嶏紝涓嶅啀"璇讳笉鍒板氨鐓у彂"銆傛媺榛戞煡璇㈡敼鐢?`findRecordsByFilter`锛氭煡鏃犺繑鍥炵┖鏁扮粍锛堢湡路鏈媺榛戯級锛屽彧鏈夋暟鎹簱寮傚父鎵?throw鈥斺€旀妸"鏈媺榛?涓?鏌ヤ笉鍔?鍒嗗紑锛屼笉闈犲紓甯告枃妗堢寽銆?
+- 娴嬭瘯锛歚tests/hooks/messages.test.ts` 鏂板 8 渚嬶紙鏈埌鏈熷皝绂佹嫆缁濄€佸埌鏈?绠＄悊鍛樻斁琛屻€佹晱鎰熻瘝鎷掔粷涓斾笉寤鸿銆佽秴绠¤眮鍏嶃€佽瘝琛ㄥ紓甯告斁琛?鏃ュ織銆佸皝绂佸紓甯告嫆缁濄€佹媺榛戝紓甯告嫆缁濄€佺┖鏁扮粍姝ｅ父鍙戦€侊級锛沗tests/pocketbase/community.integration.mjs` 鏂板**鐪?PB** 鐢ㄤ緥锛氭棫 token 琚皝绂佸悗鍙戦€佽鎷掋€佽瘝琛ㄥ懡涓鎷掋€佽В灏佸悗鎭㈠銆?
+- 璇嶈〃璇诲彇澶辫触浠嶆斁琛岋紙涓?moderation 鍚屽彛寰勶細璇嶈〃璇讳笉鍒?鍏ㄧ珯宸茬槴锛屼笉鑳藉洜瀹℃牳鏂矾锛夛紝浣嗚繖涓€鏉″凡鏄庣‘鍐欒繘娉ㄩ噴锛屼笉鍐嶆贩鍚屼簬鏉冮檺杈圭晫銆?
+- 閬楃暀锛堜笅涓€鎵癸級锛氱鐞嗗憳 `hide` 璺敱浠嶅彲涓嶅甫涓炬姤鍏宠仈鐩存帴鍙岀杞垹锛屼笌 `message-context` 鐨勫璁￠椄闂ㄥ彛寰勪笉涓€鑷达紝寰呬骇鍝佺‘璁ゆ槸"杩愯惀澶勭疆"杩樻槸"蹇呴』涓炬姤椹卞姩"鍚庡啀鏀跺彛銆?
+
+## 鏈彂甯?路 V3.1.1 瀹夊叏姝㈣鍖咃紙绗簩杞鏌ユ暣鏀?鈶級
+
+- **AI 棰濆害璺敱涓嶅啀淇′换浠讳綍宸茬櫥褰曡皟鐢ㄦ柟**锛歚POST /api/lemo/agent/usage` 鍘熸潵鍙垽 `e.auth`锛岃€屾祻瑙堝櫒鎸佺敤鎴?token 鐩磋繛 PB锛?8090 鏈潵灏卞娴忚鍣ㄥ紑鏀撅級鍚屾牱鑳借繃韬唤鍒ゅ畾鈥斺€斾竴涓处鍙风偣 N 娆″氨鑳芥妸鑷繁鐨勬棩棰濆害鍒风┖锛屽涓处鍙峰彲鎶?`_global` 鍝ㄥ叺琛屾墦鍒板叏绔欐棩涓婇檺锛屽皬涔愬姝ｅ父鐢ㄦ埛鍙樻垚"浠婃棩鍏ㄧ珯棰濆害宸茬敤瀹?銆傜幇鍦?web 鏈嶅姟绔皟 PB 鏃跺甫 `X-Lemo-Internal-Key`锛堝€?= `LEMO_INTERNAL_SECRET`锛屽彧鏈?web/PB 涓や釜瀹瑰櫒 env 鏈夛級锛孭B 渚?`sha256` 绛夐暱姣旇緝鍚庢斁琛屻€?
+- **璇锋眰澶磋娉曟寜鐪熷疄 PB 淇锛堜簩娆″鏌ワ紝瀹炴祴锛?*锛歚e.requestInfo().headers` 鐨勯敭琚鑼冨寲鎴?*灏忓啓涓嬪垝绾?*锛坄x_lemo_internal_key`锛夛紝涓嶆槸鍘熷 `X-Lemo-Internal-Key`鈥斺€旀寜鍘熷啓娉曢厤浜嗗瘑閽ヤ細璁?*鍚堟硶璇锋眰鍏ㄩ儴 401**銆傜幇鍦ㄤ紭鍏?`e.request.header.get("X-Lemo-Internal-Key")`锛屽啀鍏滀笅鍒掔嚎/杩炲瓧绗︿袱绉嶆嫾鍐欙紱mock harness 涔熸敼鎴愬悓褰紙`request.header.get` + 涓嬪垝绾?map锛夛紝骞惰ˉ涓€鏉?*鐪?PB 闆嗘垚鐢ㄤ緥**閿佷綇瀹冦€?
+- **鏈厤缃瘑閽ユ敼涓哄け璐ュ嵆鎷?*锛歚LEMO_INTERNAL_SECRET` 涓虹┖鏃堕搴﹁矾鐢辩洿鎺?503锛屽彧鏈夋樉寮?`LEMO_INTERNAL_ALLOW_OPEN=1`锛堟湰鍦板紑鍏筹紝宸插啓杩?`.env.example`锛夋墠鎭㈠鏃ц涓衡€斺€旂敓浜ф紡閰嶄笉鍐嶉潤榛橀€€鍥?璋侀兘鑳藉埛"銆?
+- 鏀瑰姩闈細`backend/pb_hooks/agent.pb.js`銆乣src/lib/agent/quota.ts`锛坈onsume/tokens 涓ゆ潯閮藉甫澶达級銆乣docker-compose.yml`锛堜袱鏈嶅姟鍚屽€奸€忎紶 + 鏈湴寮€鍏筹級銆乣.env.example`/`.env.production.example`銆乣tests/hooks/_harness.ts`锛坋nv / headers / 璇锋眰澶磋鑼冨寲锛夈€乣tests/hooks/agent-usage.test.ts`锛?5 渚嬶級銆乣tests/pocketbase/{instance.mjs,community.integration.mjs}`锛堢浜屽疄渚嬪甫瀵嗛挜鍚姩锛岀湡 PB 楠?401/200/tokens锛夈€?
+- 鏈仛锛堥渶瑕佸崟鐙璁★級锛氳姹傜骇骞傜瓑锛堝悓涓€娆℃ā鍨嬭皟鐢ㄩ噸澶嶈璐︼級涓?棰濆害鐢辩湡瀹炵敤閲忕粨绠?銆傛湰杞厛鎶?璋佽兘璋冪敤"杩欎釜淇′换杈圭晫鍏充笂锛屽箓绛?缁撶畻娑夊強 chat 娴佸紡璺敱鏀归€狅紝鐣?PR B2銆傛亽瀹氭椂闂存瘮杈冧篃鏈仛鈥斺€攕ha256 宸叉姽骞抽暱搴︼紝JSON 璧扮殑 JSVM 瀛楃涓叉瘮杈冩棤绋冲畾鏃跺簭璇箟锛屾敹鐩婁綆浜庢敼閫犻潰銆?
+
+## 鏈彂甯?路 V3.1.1 瀹夊叏姝㈣鍖咃紙绗簩杞鏌ユ暣鏀?鈶狅級
+
+- **淇帀涓€涓湡寮€鏀鹃噸瀹氬悜锛堜袱澶勶級**锛歚safeReturnPath` 鍘熸潵鍙尅 `//` 涓?`:`锛宍/\evil.com`銆乣/\t/evil.com` 閮借兘閫氳繃鈥斺€擶HATWG 鎶婂弽鏂滄潬褰撴枩鏉犮€佷涪寮冨埗琛ㄧ锛宍new URL()` 鍑烘潵鐨?origin 宸叉槸澶栫珯锛岃€?Next 15 App Router 瀵硅法婧?href 璧?`handleExternalUrl 鈫?location.assign`锛岀瓑浜庣櫥褰曟垚鍔熷悗纭烦璧般€傜幇鍦ㄦ敼涓?*瑙ｆ瀽鍚庡悓婧愭牎楠?* + 鏄惧紡鎷掑弽鏂滄潬锛涗簩娆″鏌ュ張琛ヤ竴鍒€锛氱偣娈垫姌鍙犲悗 pathname 浠嶅彲鑳芥槸 `//host`锛坄/a/..//example.com`銆乣/.//example.com`銆乣/%2e//example.com`锛夛紝杩斿洖鍊煎繀椤诲啀鎷掍竴娆″弻鏂滄潬锛屽惁鍒欎簩娆¤В鏋愭垚鍗忚鐩稿鍦板潃銆傜敤渚嬭ˉ `%2F%5C`銆乣%2F%09`銆乣%2F%0A` 涓庝笁缁勭偣娈垫姌鍙狅紙tests/lib/auth-flow.test.ts锛夈€?
+- **寮傚湴澶囦唤涓嶅啀鍋囨姤鎴愬姛**锛歚backup` 瀹瑰櫒鍘熸潵涓嶅垽 `rclone copy` 閫€鍑虹爜锛屽け璐ヤ篃鎵撳嵃 `Done`锛岃€岃繍缁存枃妗ｆ暀浜?鐪?Done 鏃ュ織"褰撹瘉鎹€傜幇鍦ㄤ换涓€姝ュけ璐ュ嵆 `BACKUP_FAILED` + `exit 1`锛堢敱 `restart: unless-stopped` 閲嶈瘯锛夛紱鎴愬姛鏃堕棿鍏堝啓涓存椂鏂囦欢鍐?`mv`锛?*钀界洏鎴愬姛鍚庢墠鎵撳嵃 `BACKUP_OK`**銆傞娆″惎鍔ㄤ粛绛?1800s 璁?PB 璺戠ǔ锛屼絾 `.started` 钀藉嵎鈥斺€斿穿婧冮噸鍚笉鍐嶉噸澶嶅共绛夈€傛渶杩戞垚鍔熸椂闂村湪鍗?`backup_state` 鐨?`/state/last-success`锛涢暅鍍忎粠 `rclone/rclone:latest` 鍥哄畾鍒?`1.76.0`銆?
+- **璁捐甯堝垪琛ㄤ笉鍐嶆案涔呭崱銆屽姞杞戒腑銆?*锛氭崲鍏抽敭璇?鎺掑簭鏃惰ˉ `setLoadingMore(false)`鈥斺€旀棫璇锋眰鐨?`finally` 鍥?seq 鍙樺寲琚烦杩囷紝鍘熸潵娌′汉澶嶄綅璇ョ姸鎬侊紝鎸夐挳琚殣钘忓悗鍒楄〃鍐嶄篃缈讳笉鍔ㄣ€?
+- **鎾斁鎺ュ彛閿欒鍒嗘。**锛歚play-url` 鎶?PB 鐨?429/5xx 鎶樻垚 404銆屾敼浠朵笉瀛樺湪鎴栦笉鍙銆嶏紝鐢ㄦ埛璇讳綔"浣滃搧琚垹"锛涙敼涓?503銆屽悗绔殏涓嶅彲杈俱€嶏紝涓庢枃浠跺ご鑷堪鐨勫洓妗ｅ绾︿竴鑷淬€?
+- 鏂囨。锛歄PERATIONS 搂鍥涖€岄獙璇佸浠藉湪璺戙€嶃€丏EPLOY 寮傚湴澶囦唤娈靛悓姝ユ柊鍙ｅ緞锛汱ESSONS 搂浜?杩藉姞銆屽洖璺宠矾寰勫彧鍋氬瓧绗︿覆鍓嶇紑妫€鏌?= 鍋囬槻鎶ゃ€嶃€?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 35 杩愯惀鍚庡彴
+
+- `/admin` 棣栧睆鎸夋蹇靛浘鏀逛负**寰呭姙浼樺厛鐨勫彴璐?*锛氫笁鎸囨爣锛堝緟澶勭悊 / 寰呮牳瀹?/ 浠婃棩瀹屾垚锛? 浜斾釜寰呭姙浜嬮」锛堜妇鎶ュ鏍稿甫寰呭鐞嗚鏍囥€佸唴瀹瑰贰鏌ャ€佺敤鎴风鐞嗐€佸叕鍛婄鐞嗐€佹晱鎰熻瘝绠＄悊锛? 鍏嶈矗鍙ャ€岀鐞嗘搷浣滀互鏈嶅姟鍣ㄦ潈闄愪笌鏈€鏂拌褰曚负鍑嗐€傘€嶃€?
+- 鎸囨爣鍏ㄩ儴鏉ヨ嚜鐪熷疄 count-only 鏌ヨ锛堝緟澶勭悊涓炬姤 / 寰呭缁勭粐璁ら / 浠婃棩宸插缃妇鎶ワ紝UTC 鏃ョ晫涓庤秼鍔垮浘涓€鑷达級锛?*鍙栦笉鍒版樉绀恒€屸€斻€嶈€屼笉鏄?0**锛屼笉鎷挎湭鐭ュ啋鍏呮病鏈夈€?
+- 鍓╀笅鐨勪竷涓棦鏈夐潰鏉夸笉闅愯棌锛屾敹杩涖€屽叏閮ㄥ姛鑳姐€嶅尯锛涚偣浠讳竴鍏ュ彛杩涘叆鍗曚换鍔￠潰鏉匡紝椤堕儴銆岃繑鍥炲彴璐︺€嶉€€鍥烇紙杩斿洖鍗抽噸鎸傘€佹寚鏍囪嚜鍔ㄥ埛鏂帮級銆?
+- 妗岄潰绔師鏈夊崄浜岄〉绛惧鑸鍙拌处鍙栦唬锛堝悓涓€鎵归潰鏉匡紝鍙槸鍏ュ彛浠庢í鎺掗〉绛炬崲鎴愬緟鍔炴竻鍗?+ 鍏ㄩ儴鍔熻兘锛夈€?
+- 鍒嗗眰锛歚features/admin/{AdminHome.tsx,adminHomeModel.ts}` + 涓撶敤 `admin-home.css`锛涙柊 API `getAdminHomeMetrics()`锛坅dmin/home.ts锛? 璺?count-only 骞惰锛夛紱绾嚱鏁?`tests/lib/admin-home.test.ts` 10 渚嬨€?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 34 鎴戠殑涓炬姤璁板綍
+
+- `/me/reports` 鎸夋蹇靛浘閲嶆帓锛氫笁涓瓑鍒嗙瓫閫?tab锛堝叏閮?/ 澶勭悊涓?/ 宸插鐞嗭紝閫変腑绾笅鍒掔嚎锛? 鏃堕棿鍊掑簭娓呭崟锛堟爣棰?+ 鐘舵€佽兌鍥?/ 銆屾棩鏈?路 绫诲瀷銆? 鍙叕寮€缁撹锛岃闂村彂涓濈嚎锛夛紝涓嶅啀鏄潰鏉垮崱鐗囥€?
+- 鐘舵€佹枃妗堝垎涓夋€侊紙澶勭悊涓?/ 宸插鐞?/ 鏈垚绔嬶級锛屾枃妗堜笌棰滆壊鍙岄€氶亾鍖哄垎锛涖€屽凡澶勭悊銆嶇瓫閫夊惈銆屽凡澶勭疆銆嶄笌銆屾湭鎴愮珛銆嶄袱绫荤粓鎬併€?
+- 缁撹鍙彇**涓炬姤鑰呭彲瑙?*鐨?`resultNote`锛屾棤缁撹鏃舵寜鐘舵€佺粰缁熶竴璇存槑锛?*涓嶅洖钀藉埌涓炬姤浜鸿嚜宸辩殑琛ュ厖璇存槑**鍐掑厖骞冲彴缁撹锛屼篃涓嶅睍绀?handlerId 绛夊唴閮ㄥ鏍稿瓧娈点€?
+- 鐐规暣琛岃繘璇︽儏闈㈡澘锛氬璞?/ 鍘熷洜 / 鎻愪氦鏃堕棿 / 鐘舵€?/ 鎴戠殑琛ュ厖璇存槑 / 澶勭悊缁撹锛涘唴瀹瑰凡鍒犱篃鑳借缁撹锛堟棤鐜板満鏃朵笉缁欏亣璺宠浆锛夈€?
+- 鍔犺浇澶辫触涓嶅啀浼鎴愮┖鍒楄〃锛氭柊澧?`getMyReportsStrict()`锛堜笉鍚炲紓甯革級鈫?`ErrorBox` +銆岄噸鏂板姞杞姐€嶏紱绌烘€佹寜绛涢€夊尯鍒嗭紙銆屾病鏈夊鐞嗕腑鐨勪妇鎶ャ€嶁墵銆岃繕娌℃彁浜よ繃涓炬姤銆嶏級銆?
+- 鍒嗗眰锛歚features/reports/{useReports,ReportsLoader,ReportList,ReportDetailSheet,reportsModel}` + 涓撶敤 `reports.css`锛涚函鍑芥暟 `tests/lib/reports.test.ts` 9 渚嬶紱鐪?PB 闆嗘垚琛ャ€屼妇鎶ヨ褰曞彧瀵规湰浜哄彲璇汇€嶇敤渚嬨€?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 33 榛戝悕鍗?
+
+- `/me/blocks` 鎸夋蹇靛浘閲嶆帓涓轰綆棰戞竻鍗曪細椤堕儴娴呯伆璇存槑鏉★紙浣滅敤鑼冨洿涓€鍙ヨ瘽锛? 娓呭崟琛岋紙澶村儚銆佹樀绉般€併€屽凡鍔犲叆榛戝悕鍗曘€嶃€佸彸渚х櫧搴曠孩鎻忚竟銆岃В闄ゃ€嶈兌鍥婏紝琛岄棿鍙戜笣绾匡級锛屼笉鍐嶆槸闈㈡澘鍗＄墖銆?
+- 銆岃В闄ゃ€嶆敼涓哄厛寮圭‘璁ら潰鏉匡紙璇存槑銆屽鏂瑰彲閲嶆柊鍙戠淇°€佹媺榛戞湡闂村巻鍙插璇濅笉鎭㈠銆嶏級锛岀‘璁ゅ悗鎵嶈皟鎺ュ彛锛涘け璐ュ洖婊氭妸鍘熻鎻掑洖鍘熶綅缃紝涓嶉潤榛樹涪璁板綍銆?
+- 鎺ュ彛澶辫触涓嶅啀浼鎴愮┖鍒楄〃锛氭柊澧?`getMyBlocksStrict()`锛堜笉鍚炲紓甯革級锛屽け璐ヨ惤 `ErrorBox` +銆岄噸鏂板姞杞姐€嶏紱绂荤嚎/鏈櫥褰曚粛鎸夈€屾病鏁版嵁銆嶅鐞嗭紝涓嶈瀵肩偣閲嶈瘯銆?
+- 鍒嗗眰锛歚features/blocks/{useBlocks,BlocksLoader,BlockList,UnblockConfirmSheet,blocksModel}` + 涓撶敤 `blocks.css`锛涚函鍑芥暟 `tests/lib/blocks.test.ts` 7 渚嬶紱鐪?PB 闆嗘垚琛ャ€岄粦鍚嶅崟鍒楄〃鍙繑鍥炴湰浜哄彂璧风殑鎷夐粦锛岃鎷夐粦鏂规煡涓嶅埌瀵规柟璁板綍銆嶇敤渚嬨€?
+- 涓嶅彉锛氫粎鏈汉鍙闂€佽鎷夐粦鏂?200-绌哄弽鏋氫妇銆佺淇″紑鍏冲叧闂椂鏁撮〉绌烘€佷笌 /me 鍏ュ彛鍚屾闅愯棌銆?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 31/32 鐧诲綍娉ㄥ唽涓庨偖绠遍獙璇?
+
+- `/login` 鎸夋蹇靛浘閲嶆帓锛氬眳涓搧鐗屽潡锛圠EMO 涔愭ā + 銆岃褰曚綘鐨勬ā鍨嬬敓娲汇€嶏級銆佺櫥褰?娉ㄥ唽涓や釜绛夊垎 tab锛堥€変腑绾笅鍒掔嚎锛夈€佸崟鍒楀瓧娈点€佹暣瀹戒富鎸夐挳銆佸簳閮ㄣ€屾敞鍐屾椂閭閫夊～銆嶈鏄庯紱椤舵爮闅?tab 鍒囨崲銆岀櫥褰?/ 娉ㄥ唽銆嶃€?
+- 鐧诲綍琛ㄥ崟琛ュ瘑鐮佹樉闅愶紙鐑尯 鈮?4px锛変笌銆屽繕璁板瘑鐮侊紵銆嶈交閲忛潰鏉匡細璧?PB `requestPasswordReset`锛屽悗绔湭寮€閫氶偖浠舵椂濡傚疄鎻愮ず鑱旂郴绠＄悊鍛橈紝涓嶅亣瑁呭凡鍙戦€併€?
+- 娉ㄥ唽琛ㄥ崟淇濈暀 Turnstile 涓庝竴娆℃€?token 閲嶆寕閫昏緫锛屽瓧娈典笌鏍￠獙瑙勫垯涓嶅彉锛涢偖绠变粛涓洪€夊～銆?
+- `/verify` 鎸夋蹇靛浘閲嶆帓涓哄眳涓姸鎬佸竷灞€锛岃惤鎬佷粠涓夋€佹媶鎴愬洓鎬侊紙纭涓?/ 鎴愬姛 / 閾炬帴澶辨晥 / 缃戠粶澶辫触锛夛細纭涓笉鏄剧ず鎴愬姛锛涗竴娆℃€ч摼鎺ラ噸澶嶆墦寮€涓庡弬鏁拌鎴柇鍖哄垎瑙ｉ噴锛涚綉缁滃け璐ュ彲閲嶈瘯鑰岄潪璋庢姤杩囨湡锛涘け鏁堟€佹彁渚涖€岄噸鍙戦獙璇侀偖浠躲€嶃€傞〉闈笉娓叉煋 token銆?
+- 涓婅堪鍒ゅ畾涓庢枃妗堟娊鎴?`src/features/auth/authFlow.ts` 绾嚱鏁帮紙鍥炶烦瀹夊叏銆侀敊璇槧灏勩€佽惤鎬佷笌鏂囨锛夛紝鏂板 `tests/lib/auth-flow.test.ts` 9 渚嬶紱鏂板涓撶敤鏍峰紡 `src/styles/components/auth.css`銆?
+- `/login`銆乣/verify` 鍔犲叆 `fullscreenExactRoutes`锛堟蹇靛浘鏃犲簳閮ㄥ鑸級銆?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 30 3D 鎷艰宸ヤ綔鍙?
+
+- 宸ヤ綔鍙伴噸鏂扮粍缁囧眰绾э細涓昏绐楁敼涓烘殩鐏板渾瑙掑崱鐗囷紝鏌ョ湅鍣ㄥ彧鐣欍€屽綋鍓嶈鍥俱€嶈鏍囥€佸彸涓婄珫鎺掕鍥惧紑鍏筹紙鍏ㄦ澘浠舵€昏 / 姘村彛鏍囪锛変笌搴曢儴鎵嬪娍鎻愮ず锛屾ā鍨嬩笉鍐嶈鎺у埗鏉′笌鎬昏鎸夐挳鎸ゅ帇銆?
+- 瑙嗙獥涓嬫柟鏀逛负鍗曡姝ラ鍖猴細姝ラ鏍囬 + 銆岀 N / M 姝ャ€嶃€佺粏杩涘害鏉★紙浠嶅彲鎷栧姩璺宠浆骞舵仮澶嶅揩鐓э級銆佷笂涓€/涓绘寜閽紙瀹夎闆朵欢鎴栨挱鏀炬殏鍋滐級/涓嬩竴涓夊垪锛屽揩閫熉疯嚜鐢甭疯烦杩嚶烽€熷害鏀惰繘娆＄骇琛屻€?
+- 鎶藉眽鏍囩鎸夋蹇靛浘绠€鍖栦负銆屾澘浠?/ 姝ラ / 宸ュ叿 / 缁撴瀯銆嶏紱閰嶈壊銆佺垎鐐搞€佹按鍙ｅ紑鍏充粛鍦ㄥ伐鍏烽潰鏉垮唴锛屼笉鏀硅兘鍔涖€?
+- 搴曢儴鎶藉眽鏀寔鎵嬪娍鎹㈡。锛?026-12-05 鐢ㄦ埛浠わ級锛氭嫋鍔ㄤ笂鏂规妸鎵嬪悜涓婁緷娆′负銆屽睍寮€ 鈫?鍗犳弧鍏ㄥ睆銆嶏紝鍚戜笅渚濇涓恒€屽崰婊?鈫?灞曞紑 鈫?鏀惰捣鍥炲簳杈规爮銆嶏紱浣嶇Щ鏈繃闃堝€间笉鍔紝鍚戜笅鎷栧甫闃诲凹闃茶瑙︼紝鏍囩鐐瑰嚮鎿嶄綔淇濇寔涓嶅彉銆?
+- 鎶藉眽楂樺害鏀逛负**鎸夋。浣嶅浐瀹?*锛堝睍寮€ 42dvh / 鍗犳弧 88dvh锛夛細鍒囨澘浠?姝ラ/宸ュ叿/缁撴瀯鍥涗釜闈㈡澘鏃惰鐩栬寖鍥翠繚鎸佷笉鍙橈紝闈㈡澘鍐呭鏀逛负鎶藉眽鍐呴儴婊氬姩銆?
+- 鏂板婧愮爜閿氱偣娴嬭瘯 `tests/lib/workbench-anchors.test.ts`锛岄攣浣?verify-3d 渚濊禆鐨?aria-label 鏂囨銆?
+
+## 鏈彂甯?路 V3.1 鎸囧崡 04 璁捐甯堢储寮?
+
+- 鏂板 `/designers` 璁捐甯堢储寮曪細鎼滅储锛堣璁″笀/宸ヤ綔瀹わ級銆佷笁绉嶆帓搴忥紙鎺ㄨ崘/瀹樻柟璁よ瘉浼樺厛锛涙渶鏂帮紱浣滃搧鏁帮級銆佸垎椤靛姞杞姐€?
+- 姣忎綅璁捐甯堜竴琛岋細澶村儚鍦ㄥ乏銆佸悕绉颁笌銆岀畝浠?路 N 浠朵綔鍝併€嶆瑙堛€佸彸渚у叧娉紙鏈汉鏄剧ず缂栬緫璧勬枡锛夛紱涓嬫柟涓夋牸浠ｈ〃浣滐紝鐐瑰浘杩涗綔鍝佽鎯咃紝鐐瑰ご鍍?鍚嶇О杩涘叕寮€涓婚〉銆?
+- 鏁版嵁鍙粺璁″凡鍙戝竷浣滃搧锛堣崏绋夸笌涓嬫灦涓嶈锛屼笌璇︽儏椤垫潈闄愬悓鍙ｅ緞锛夛紝鏃犲叕寮€浣滃搧鐨勮处鍙蜂笉杩涘垪琛紱鏉＄洰涓嬬紭涓?02 鍚屼竴濂?1px 鍒嗗壊绾匡紙#E1E1E1锛夈€?
+- 鏀逛欢鍙戠幇鐨勩€岃璁″笀銆峵ab 澧炲姞銆屽叏閮ㄨ璁″笀 鈥恒€嶅叆鍙ｏ紱椋庢牸銆佺┖鎬併€佸姞杞介鏋朵笌澶辫触閲嶈瘯娌跨敤鏃㈡湁椤甸潰銆?
 
-- 新增 `/designers` 设计师索引：搜索（设计师/工作室）、三种排序（推荐/官方认证优先；最新；作品数）、分页加载。
-- 每位设计师一行：头像在左、名称与「简介 · N 件作品」概览、右侧关注（本人显示编辑资料）；下方三格代表作，点图进作品详情，点头像/名称进公开主页。
-- 数据只统计已发布作品（草稿与下架不计，与详情页权限同口径），无公开作品的账号不进列表；条目下缘与 02 同一套 1px 分割线（#E1E1E1）。
-- 改件发现的「设计师」tab 增加「全部设计师 ›」入口；风格、空态、加载骨架与失败重试沿用既有页面。
+## 鏈彂甯?路 V3.1 鎸囧崡 02 鍏ㄥ眬鎼滅储
 
-## 未发布 · V3.1 指南 02 全局搜索
+- 鏂板 `/search` 鐙珛鎼滅储椤碉紙鍏ㄥ睆锛岄殣钘忓簳閮ㄥ鑸級锛氶《鏍忚繑鍥?+ 鎻愪氦銆佷簲涓瓑鍒?tab锛堢患鍚?/ 鏀逛欢 / 璁捐甯?/ 绗旇 / 妯″瀷锛夈€佽緭鍏ラ槻鎶?300ms銆佹彁浜ゅ悗鍚屾 URL銆?
+- 缁煎悎鍒嗙粍锛氳璁″笀锛堝惈鍏紑浣滃搧鏁颁笌浠ｈ〃浣滃洓鍥撅級鈫?鏀逛欢浣滃搧 鈫?绗旇 鈫?妯″瀷锛屽悇缁勫甫銆屾煡鐪嬫洿澶氥€嶅垏鍒板搴?tab锛涘崟 tab 鐙珛鍒嗛〉銆佺珵鎬佸彧鎺ユ渶鍚庝竴娆″搷搴斻€?
+- 绗旇鎼滅储瑕嗙洊鏍囬銆佹憳瑕併€佷綔鑰呭悕涓庢爣绛撅紱鏀逛欢瑕嗙洊鍚嶇О/绠€浠?閫傞厤鏈轰綋锛涜璁″笀瑕嗙洊鏄电О/涔愭ā鍙凤紱妯″瀷瑕嗙洊鍚嶇О/绯诲垪/鍝佺被銆?
+- 鏃犺緭鍏ュ彧鏄剧ず鏈満鎼滅储鍘嗗彶锛堝彲娓呯┖锛夛紝鐑棬璇嶆棤鐪熷疄鏁版嵁涓嶆覆鏌擄紱鏃犵粨鏋滀繚鐣欏叧閿瘝骞跺彲娓呴櫎锛涘け璐ュ彲閲嶈瘯锛涜繑鍥炰繚鐣欐煡璇€佸垎绫讳笌婊氬姩浣嶃€?
 
-- 新增 `/search` 独立搜索页（全屏，隐藏底部导航）：顶栏返回 + 提交、五个等分 tab（综合 / 改件 / 设计师 / 笔记 / 模型）、输入防抖 300ms、提交后同步 URL。
-- 综合分组：设计师（含公开作品数与代表作四图）→ 改件作品 → 笔记 → 模型，各组带「查看更多」切到对应 tab；单 tab 独立分页、竞态只接最后一次响应。
-- 笔记搜索覆盖标题、摘要、作者名与标签；改件覆盖名称/简介/适配机体；设计师覆盖昵称/乐模号；模型覆盖名称/系列/品类。
-- 无输入只显示本机搜索历史（可清空），热门词无真实数据不渲染；无结果保留关键词并可清除；失败可重试；返回保留查询、分类与滚动位。
+## 鏈彂甯?路 V3.1 鎸囧崡 07/11/12 瀹樻柟涓婚〉涓庤棌鍝?鏀惰棌闆嗚鎯?
 
-## 未发布 · V3.1 指南 07/11/12 官方主页与藏品/收藏集详情
+- 瀹樻柟涓婚〉鎸夋寚鍗楅噸鎺掞細灏侀潰涓庢満鏋勫ご鍍忎綅銆佽韩浠戒笌璁よ瘉寰界珷銆佺湡瀹炲姩鎬?鍏憡璁℃暟锛岃璇佹潵婧愯鏄庡彲灞曞紑鏌ョ湅銆?
+- 鍐呭鍖烘敼涓恒€屽叏閮ㄥ姩鎬?/ 鍏憡銆峵ab锛屽姩鎬佸鐢ㄩ椤靛笘瀛愯锛涖€屾椿鍔ㄣ€峵ab 渚濊禆娲诲姩绫诲瀷鏁版嵁锛屾湰鎵逛笉鏀惧亣鍏ュ彛銆?
+- 钘忓搧鍒嗕韩璇︽儏琛ラ綈浣滆€呰銆佸疄鐗╁浘闆嗐€併€屼娇鐢ㄧ殑鏀逛欢銆嶄笌椤靛熬鍥炲睍鏌滐紱鏈汉鍙缂栬緫鍏ュ彛銆?
+- 鏂板鍏紑銆屽埗浣滆鏄庛€嶅瓧娈碉紙杩佺Щ `1798000000`锛夛紝涓庣瀵嗗娉ㄣ€佸埗浣滄棩蹇楀垎寮€锛涘睍鏌滄坊鍔?缂栬緫琛ㄥ崟鍙～鍐欙紝鍏紑灞曞搧椤靛睍绀恒€?
+- 鍏紑鏀惰棌闆嗚ˉ榻愪綔鑰呰涓庡垎浜叆鍙ｏ紱澶辨晥寮曠敤鐨勫眬閮ㄦ彁绀烘部鐢ㄧ幇鏈夋覆鏌撳櫒銆?
+- 鐗堝紡鎸夋蹇靛浘 1:1 瀵归綈锛氬畼鏂逛富椤垫繁鑹查瀛楀ご鍍忓帇灏侀潰銆佷袱鍒楃湡瀹炶鏁般€佷笁涓枃瀛?tab锛堟椿鍔ㄧ粰璇氬疄绌烘€侊級銆佸姩鎬佽鏀广€岀缉鐣ュ浘 + 鏍囬 + 鏃ユ湡路绫诲瀷銆嶃€侀《鏍忓垎浜紱钘忓搧璇︽儏浣滆€呰缃《锛堝彸渚ц繘鏌滅澶达級銆佸浘闆嗘敼妯悜杞挱 + 鍦嗙偣銆佹爣棰樹笅鎺ュ叕寮€鍒朵綔璇存槑銆佹敼浠惰鍔犵缉鐣ュ浘銆佸簳閮ㄦ暣瀹藉洖鏌滄寜閽€佹湰浜虹紪杈戞敹杩涢《鏍忥紱鍏紑鏀惰棌闆嗘爣棰樹笅浣滆€呰鏄剧ず銆孨 浠惰棌鍝?路 鍏紑鏀惰棌闆嗐€嶄笌杩涙煖绠ご銆?
+- 涓夐〉鎶藉嚭涓撶敤 CSS锛坄official.css` / `collectible.css`锛夊苟鎺ュ叆 `components.css`锛岄〉闈㈠唴鑱旀牱寮忔竻闆讹紱涓夐〉鍚勫姞 `loading.tsx` 棣栧睆楠ㄦ灦銆?
+- 钘忓搧涓诲浘涓庡浘闆嗘帴鍏?Lightbox锛氬垪琛ㄥ彧鍔犺浇缂╃暐鍥撅紝鐐瑰紑鎵嶈姹傚師鍥撅紝钀藉疄鎸囧崡 11銆屽浘鐗囨寜闇€鍔犺浇鍘熷浘銆嶃€?
+- PocketBase 闆嗘垚娴嬭瘯琛ュ叕寮€鍒朵綔璇存槑鐨勮鍐欓殧绂汇€佸叕寮€鏀惰棌闆嗘父瀹㈠彲璇讳笌闈炰綔鑰呬笉鍙敼鍐欎袱缁勭敤渚嬨€?
 
-- 官方主页按指南重排：封面与机构头像位、身份与认证徽章、真实动态/公告计数，认证来源说明可展开查看。
-- 内容区改为「全部动态 / 公告」tab，动态复用首页帖子行；「活动」tab 依赖活动类型数据，本批不放假入口。
-- 藏品分享详情补齐作者行、实物图集、「使用的改件」与页尾回展柜；本人可见编辑入口。
-- 新增公开「制作说明」字段（迁移 `1798000000`），与私密备注、制作日志分开；展柜添加/编辑表单可填写，公开展品页展示。
-- 公开收藏集补齐作者行与分享入口；失效引用的局部提示沿用现有渲染器。
-- 版式按概念图 1:1 对齐：官方主页深色首字头像压封面、两列真实计数、三个文字 tab（活动给诚实空态）、动态行改「缩略图 + 标题 + 日期·类型」、顶栏分享；藏品详情作者行置顶（右侧进柜箭头）、图集改横向轮播 + 圆点、标题下接公开制作说明、改件行加缩略图、底部整宽回柜按钮、本人编辑收进顶栏；公开收藏集标题下作者行显示「N 件藏品 · 公开收藏集」与进柜箭头。
-- 三页抽出专用 CSS（`official.css` / `collectible.css`）并接入 `components.css`，页面内联样式清零；三页各加 `loading.tsx` 首屏骨架。
-- 藏品主图与图集接入 Lightbox：列表只加载缩略图，点开才请求原图，落实指南 11「图片按需加载原图」。
-- PocketBase 集成测试补公开制作说明的读写隔离、公开收藏集游客可读与非作者不可改写两组用例。
+## 鏈彂甯?路 V3.1 鎸囧崡 03 鏀逛欢鍙戠幇
 
-## 未发布 · V3.1 指南 03 改件发现
+- `/mod-parts` 浠?308 璺宠浆鎭㈠涓虹嫭绔嬪彂鐜伴〉锛氭悳绱€佸叏閮ㄤ綔鍝?/ 3D 浣撻獙 / 鍥炬枃灞曠ず涓夋。浜掓枼绛涢€夈€佸搧绫诲彔鍔犱笌鍒嗛〉鍔犺浇銆?
+- 3D 浣撻獙鍙垪鐪熻兘棰勮鐨勪綔鍝侊紙涓庤鎯呴〉鍚屼竴鍒ゆ嵁锛夛紝鍥炬枃灞曠ず涓烘棤妯″瀷鏂囦欢鐨勪綔鍝侊紱鍒楄〃涓嶈姹傛ā鍨嬫枃浠躲€傚姞杞藉け璐ヤ繚鐣欐棫鍐呭骞跺彲閲嶈瘯锛岃繑鍥炲垪琛ㄤ繚鐣欑瓫閫変笌婊氬姩浣嶇疆銆?
+- 搴曢儴鏍忕浜屼綅鐢便€岄鎷艰銆嶆敼涓恒€屾敼浠躲€嶏紱棰勬嫾瑁呭瀷鍙峰垪琛ㄤ粛鍙粠宸ュ叿绠便€?D 棰勬嫾瑁呫€嶅叆鍙ｄ笌鏃ч摼鎺ョ洿杈俱€?
+- 鐗堝紡鎸夋蹇靛浘 1:1 瀵归綈锛氬洓涓枃瀛?tab锛堝叏閮ㄤ綔鍝?/ 3D 浣撻獙 / 鍥炬枃灞曠ず / 璁捐甯堬級绛夊垎椤甸潰瀹藉害銆侀€変腑绾笅鍒掔嚎锛涘搧绫绘敼娴呯矇鑳跺泭锛涘崱鐗囩被鍨嬫爣绛句笌鐐硅禐鏁扮Щ鍏ヤ綔鑰呰锛涘簳鏍忔敼浠堕」娌跨敤鍘熴€岄鎷艰銆嶄笁缁存柟鍧楀浘鏍囷紝涓ぎ涓婁紶鎸夐挳鍘绘帀鍚戝鍙戞暎鐨勭孩鑹插厜鏅曘€?
+- 璁捐甯?tab 钀藉埌鐪熷疄鏁版嵁锛氭寜鍏紑浣滃搧鏁拌仛鍚堝苟闄嶅簭锛堟棤鍏紑浣滃搧涓嶈繘鍒楄〃锛夛紝澶村儚/鏄电О杩涘叕寮€涓婚〉锛涘畬鏁磋璁″笀绱㈠紩椤典粛灞炴寚鍗?04銆?
+- 鍒嗗眰瀵归綈鏃㈡湁椤甸潰锛氶〉闈㈠鍣ㄥ彧鍋氶棬鎺?鍒嗘敮锛岀瓫閫夊尯涓庝綔鍝佺綉鏍兼媶瀛愮粍浠讹紝鏁版嵁涓庤繑鍥炰繚鎸佹娊 `useModPartDiscovery`锛堝揩鐓цВ鏋愪负绾嚱鏁板苟甯﹀崟娴嬶級锛涢灞忔敼楠ㄦ灦灞忥紝涓撶敤鏍峰紡杩?`modparts-discovery.css`銆?
 
-- `/mod-parts` 从 308 跳转恢复为独立发现页：搜索、全部作品 / 3D 体验 / 图文展示三档互斥筛选、品类叠加与分页加载。
-- 3D 体验只列真能预览的作品（与详情页同一判据），图文展示为无模型文件的作品；列表不请求模型文件。加载失败保留旧内容并可重试，返回列表保留筛选与滚动位置。
-- 底部栏第二位由「预拼装」改为「改件」；预拼装型号列表仍可从工具箱「3D 预拼装」入口与旧链接直达。
-- 版式按概念图 1:1 对齐：四个文字 tab（全部作品 / 3D 体验 / 图文展示 / 设计师）等分页面宽度、选中红下划线；品类改浅粉胶囊；卡片类型标签与点赞数移入作者行；底栏改件项沿用原「预拼装」三维方块图标，中央上传按钮去掉向外发散的红色光晕。
-- 设计师 tab 落到真实数据：按公开作品数聚合并降序（无公开作品不进列表），头像/昵称进公开主页；完整设计师索引页仍属指南 04。
-- 分层对齐既有页面：页面容器只做门控/分支，筛选区与作品网格拆子组件，数据与返回保持抽 `useModPartDiscovery`（快照解析为纯函数并带单测）；首屏改骨架屏，专用样式进 `modparts-discovery.css`。
 
+## 鏈彂甯?路 V3.1 鎸囧崡 29 棰勬嫾瑁呭瀷鍙峰垪琛?
 
-## 未发布 · V3.1 指南 29 预拼装型号列表
+- `/build` 榛樿灞曠ず鍝佺墝鍨嬪彿锛屾彁渚涙悳绱€佸搧绫荤瓫閫変笌鏀惰棌锛涙湁鏈畬鎴愬瓨妗ｆ椂鍏堟樉绀恒€岀户缁笂娆℃嫾瑁呫€嶅崱锛岀偣鍗＄洿鎺ュ洖鍒颁笂娆¤繘搴︺€?
+- 鏀逛欢涓嶅啀涓庡瀷鍙锋贩鎺掞紱鏃?`?lib=鏀逛欢` 娣遍摼浠嶈惤鍒板師鍒楄〃銆傝繑鍥炲垪琛ㄤ繚鐣欏綋鍓嶅搧绫讳笌婊氬姩浣嶇疆銆?
+- 鍨嬪彿鍗＄墖鐨勯獙璇佺姸鎬併€佹鏁颁笌杩涘害浣跨敤鐪熷疄鏁版嵁锛涙敹钘忔槦鏍囦笌鍗＄墖璺宠浆鍒嗙锛屾槦鏍囩儹鍖轰笉灏戜簬 44 鍍忕礌銆?
 
-- `/build` 默认展示品牌型号，提供搜索、品类筛选与收藏；有未完成存档时先显示「继续上次拼装」卡，点卡直接回到上次进度。
-- 改件不再与型号混排；旧 `?lib=改件` 深链仍落到原列表。返回列表保留当前品类与滚动位置。
-- 型号卡片的验证状态、步数与进度使用真实数据；收藏星标与卡片跳转分离，星标热区不少于 44 像素。
+## 鏈彂甯?路 灏忎箰锛氳兘鍔涜竟鐣岃瘹瀹炲寲涓庨搴﹁璐︿慨姝?
 
-## 未发布 · 小乐：能力边界诚实化与额度记账修正
+- 鎻愮ず璇嶄笉鍐嶆壙璇哄皻鏈疄鐜扮殑绔欏唴妫€绱笌璁″垝鍐欏叆锛屾敼涓哄瀹炶鏄庛€岃涓嶅埌绔欏唴妯″瀷銆佹敼浠躲€佸笘瀛愩€佸睍鏌滃拰杩涘害銆嶏紝閬垮厤妯″瀷鍦ㄦ棤宸ュ叿鍙敤鏃剁紪閫犲瀷鍙蜂笌閫傞厤鍏崇郴銆?
+- 椤甸潰涓婁笅鏂囪惤鍦帮細妗屽疇璺宠浆鍓嶈涓嬪叆鍙ｉ〉锛屽鎴风鍙笂鎶ョ櫧鍚嶅崟璺敱涓庡璞?id锛岃祫婧愬悕鐢辨湇鍔＄鎸?id 閲嶆煡骞舵寜琛岀骇鏉冮檺杩囨护锛堟湭鍙戝竷瀵硅薄鑷劧鏌ヤ笉鍒帮級锛屽鎴风瀛楃涓蹭笉杩?system銆?
+- 棰濆害鏀逛负鍏堟牎楠屼細璇濆綊灞炲啀鎵ｏ細浼氳瘽涓嶅睘浜庢湰浜猴紙404锛夋椂涓嶅啀鐧芥墸涓€娆￠搴︼紱鏂颁細璇濆湪棰濆害閫氳繃鍚庢墠鍒涘缓锛岄伩鍏嶇暀涓嬬┖浼氳瘽銆?
+- 鍏ㄥ眬鏃ラ搴︽敼鐢?`ownerId="_global"` 鍝ㄥ叺琛屽師瀛愯嚜澧烇紝鍙栦唬鍘熷厛銆屽彇褰撳ぉ鍓?1000 琛屾眰鍜屻€嶇殑闈欓粯澶辩湡锛泃oken 璁拌处鍚屾鍐欎釜浜鸿涓庡摠鍏佃銆傜鐞嗗憳浠嶈鍏ュ叏灞€娑堣€楋紝鍙槸涓嶅垽涓婇檺銆?
+- 鏂板瑙傛祴鍒楋紙杩佺Щ 1797900000锛夛細`agent_usage_daily` 鍔?`errorCount`銆乣abortedCount`銆乣firstTokenMsSum` 涓?`date` 绱㈠紩锛屾寜鏃ヨ仛鍚堟垚鍔熺巼涓庡钩鍧囬 token 寤惰繜锛涘け璐ュ拰鐢ㄦ埛涓柇鐨勮姹備篃璁拌处锛屼笉鍐嶅彧缁熻鎴愬姛鍥炲悎銆?
+- 棰滄枃瀛楁竻鍗曟敹鍙ｅ埌 `src/lib/agent/kaomoji.ts` 鍗曚竴鐪熺浉婧愶紝鎻愮ず璇嶄笌鏈嶅姟绔竻娲楀叡鐢紝閬垮厤鏀逛竴澶勫繕鍙︿竴澶勩€?
+- 妗屽疇琛ㄦ儏鍥惧垎涓ゆ。棰勮浇锛氶灞忓彧 `idle`锛?.5 绉掑悗琛?`greet/happy`锛屽叾浣欑瓑棣栨鎺ヨЕ鍐嶅彇锛堝師涓烘棤鏉′欢棰勮浇 7 寮犵害 342KB锛夈€?
+- 鏂板銆婂皬涔?Agent 璺嚎鍥俱€嬪彲鎵ц鐗?`docs/planning/AGENT-ROADMAP.md`锛圓鈥揈 闃舵閫愭潯鐘舵€併€佸疄鐜扮害鏉熴€佺幇琛岄绠楋級锛屽師 docx 杞负鍘嗗彶褰掓。銆?
 
-- 提示词不再承诺尚未实现的站内检索与计划写入，改为如实说明「读不到站内模型、改件、帖子、展柜和进度」，避免模型在无工具可用时编造型号与适配关系。
-- 页面上下文落地：桌宠跳转前记下入口页，客户端只上报白名单路由与对象 id，资源名由服务端按 id 重查并按行级权限过滤（未发布对象自然查不到），客户端字符串不进 system。
-- 额度改为先校验会话归属再扣：会话不属于本人（404）时不再白扣一次额度；新会话在额度通过后才创建，避免留下空会话。
-- 全局日额度改用 `ownerId="_global"` 哨兵行原子自增，取代原先「取当天前 1000 行求和」的静默失真；token 记账同步写个人行与哨兵行。管理员仍计入全局消耗，只是不判上限。
-- 新增观测列（迁移 1797900000）：`agent_usage_daily` 加 `errorCount`、`abortedCount`、`firstTokenMsSum` 与 `date` 索引，按日聚合成功率与平均首 token 延迟；失败和用户中断的请求也记账，不再只统计成功回合。
-- 颜文字清单收口到 `src/lib/agent/kaomoji.ts` 单一真相源，提示词与服务端清洗共用，避免改一处忘另一处。
-- 桌宠表情图分两档预载：首屏只 `idle`，1.5 秒后补 `greet/happy`，其余等首次接触再取（原为无条件预载 7 张约 342KB）。
-- 新增《小乐 Agent 路线图》可执行版 `docs/planning/AGENT-ROADMAP.md`（A–E 阶段逐条状态、实现约束、现行预算），原 docx 转为历史归档。
+## 鏈彂甯?路 V3.1 鎸囧崡 27 閫氱煡涓績
 
-## 未发布 · V3.1 指南 27 通知中心
+- 閫氱煡鎸夋棩鏈熷垎缁勶紝鏀寔鎸夎禐涓庢敹钘忋€佹柊澧炲叧娉ㄣ€佽瘎璁哄洖澶嶆煡鐪嬨€備繚鐣欏け鏁堢洰鏍囩殑閫氱煡璁板綍骞惰鏄庣姸鎬併€?
+- 閫氱煡鐢辩敤鎴蜂富鍔ㄦ爣璁板叏閮ㄥ凡璇伙紝鍒楄〃鍜屽窘鏍囪鍙栧悓涓€鏈嶅姟绔父鏍囥€傛柊閫氱煡鍒拌揪鏃舵彁绀烘煡鐪嬶紝涓嶇Щ鍔ㄥ綋鍓嶉槄璇讳綅缃€?
 
-- 通知按日期分组，支持按赞与收藏、新增关注、评论回复查看。保留失效目标的通知记录并说明状态。
-- 通知由用户主动标记全部已读，列表和徽标读取同一服务端游标。新通知到达时提示查看，不移动当前阅读位置。
+## 鏈彂甯?路 鍙戠増鍓嶇己闄蜂慨澶?
 
-## 未发布 · 发版前缺陷修复
+- 鏀逛欢鍙戝竷椤电殑銆屽幓鐧诲綍銆嶆敼鐢?`returnTo`锛岀櫥褰曟垚鍔熷悗鍥炲埌鎶曠椤点€?
+- 绗旇绠＄悊涓庤崏绋跨鎸夊垪琛ㄨ id 缁戝畾璁板綍锛涘悓涓€鏃?ID 瀛樺湪澶氭潯璁板綍鏃舵嫆缁濇敼鍐?鍒犻櫎骞舵槑纭彁绀猴紝鍏堝墠鐨勫疄鐜板彲鑳芥搷浣滈敊琛屻€?
+- 鍒涗綔鏁版嵁鐪嬫澘鎸夊綋鍓嶈处鍙烽殧绂荤紦瀛樹笌鍦ㄩ€旂粨鏋滐紝鎹㈠彿鎴栫櫥鍑哄悗涓嶅啀鏄剧ず涓婁竴璐﹀彿鐨勭粺璁°€?
+- 鍏紑灞曟煖绉佹湁瀛楁閽╁瓙琛ョ绾垮绾︽祴璇曪紙娓稿/鍏朵粬璐﹀彿涓嶅彲璇伙紝鏈汉涓庤秴绠″彲璇伙級銆?
 
-- 改件发布页的「去登录」改用 `returnTo`，登录成功后回到投稿页。
-- 笔记管理与草稿箱按列表行 id 绑定记录；同一旧 ID 存在多条记录时拒绝改写/删除并明确提示，先前的实现可能操作错行。
-- 创作数据看板按当前账号隔离缓存与在途结果，换号或登出后不再显示上一账号的统计。
-- 公开展柜私有字段钩子补离线契约测试（游客/其他账号不可读，本人与超管可读）。
+## 鏈彂甯?路 V3.1 鎸囧崡 28 妯″瀷宸ュ叿绠?
 
-## 未发布 · V3.1 指南 28 模型工具箱
+- 宸ュ叿绠遍灞忔彁渚涢鎷艰鍨嬪彿搴撱€佸伐浣滃彴宸ュ叿鍜屽疄鐢ㄨ绠楀叆鍙ｃ€傛瘮渚嬨€佺█閲婁笌棰滆壊宸ュ叿浠嶅彲鍦ㄦ湰椤典娇鐢紝鍒朵綔娓呭崟浠呭睍绀鸿鍒掔姸鎬併€?
+- 棰勬嫾瑁呬娇鐢ㄥ凡鏈夋ā鍨嬬殑闈欐€侀瑙堝浘銆傚皬涔愬姪鎵嬪叆鍙ｆ寜杩愯閰嶇疆鏄剧ず銆?
 
-- 工具箱首屏提供预拼装型号库、工作台工具和实用计算入口。比例、稀释与颜色工具仍可在本页使用，制作清单仅展示规划状态。
-- 预拼装使用已有模型的静态预览图。小乐助手入口按运行配置显示。
+## 鏈彂甯?路 鐐硅禐鏀惰棌绋冲畾鎬т笌鎸夊帇鍙嶉
 
-## 未发布 · 点赞收藏稳定性与按压反馈
+- 鐐硅禐鍜屽彇娑堢偣璧炴椂淇濈暀璁℃暟浣嶇疆锛岀Щ闄ゆ敼浠剁埍蹇冪殑璺冲姩鍜岀矑瀛愭晥鏋溿€傝瘎璁虹儹搴︽帓搴忓湪鐢ㄦ埛涓诲姩閲嶆帓鏃舵墠鎸夋柊鐐硅禐鏁版洿鏂般€?
+- 绗旇銆佹敼浠跺拰棰勬嫾瑁呭瀷鍙蜂娇鐢ㄥ悓娆鹃粍鑹叉敹钘忔槦鏍囷紝鍒囨崲鏃跺浘鏍囧拰璁℃暟淇濇寔浣嶇疆銆?
+- 鎸夐挳鎸変笅鏃惰交寰敹缂╁苟鏀瑰彉鏂囧瓧鎴栧浘鏍囬鑹诧紝淇濈暀鑳屾櫙涓庨槾褰便€傝鍒欏凡绾冲叆 UI 瑙勮寖銆?
 
-- 点赞和取消点赞时保留计数位置，移除改件爱心的跳动和粒子效果。评论热度排序在用户主动重排时才按新点赞数更新。
-- 笔记、改件和预拼装型号使用同款黄色收藏星标，切换时图标和计数保持位置。
-- 按钮按下时轻微收缩并改变文字或图标颜色，保留背景与阴影。规则已纳入 UI 规范。
+## 鏈彂甯?路 V3.1 鎸囧崡 23 鎴戠殑鍠滄
 
-## 未发布 · V3.1 指南 23 我的喜欢
+- 銆屾垜鐨勫枩娆€嶆寜绗旇涓庢敼浠跺垎绫伙紝娌跨敤鍙屽垪浣滃搧鍗★紝鏍囨槑澶辨晥涓庡姞杞藉け璐ャ€?
+- 绠＄悊妯″紡鏀寔鎵归噺鍙栨秷鍠滄锛岀珛鍗崇Щ鍑烘潯鐩紝澶辫触鍚庢仮澶嶆樉绀哄苟淇濈暀鍘熸湁鍠滄鐘舵€併€?
 
-- 「我的喜欢」按笔记与改件分类，沿用双列作品卡，标明失效与加载失败。
-- 管理模式支持批量取消喜欢，立即移出条目，失败后恢复显示并保留原有喜欢状态。
+## 鏈彂甯?路 鍏紑灞曟煖闅愮鍔犲浐
 
-## 未发布 · 公开展柜隐私加固
+- 瀹炰綋钘忓搧鐨勫叆鎵嬩环銆佸娉ㄥ拰鍒朵綔鏃ュ織榛樿鍦?PocketBase 闅愯棌锛屽叕寮€灞曠ず鍜岀収鐗囩户缁彲璁块棶銆傛湰浜哄彲姝ｅ父璇诲彇銆佺紪杈戝強鍗曠嫭鏇存柊鐓х墖銆?
 
-- 实体藏品的入手价、备注和制作日志默认在 PocketBase 隐藏，公开展示和照片继续可访问。本人可正常读取、编辑及单独更新照片。
+## 鏈彂甯?路 V3.1 鎸囧崡 26 绉佷俊浼氳瘽
 
-## 未发布 · V3.1 指南 26 私信会话
+- 椤舵爮灞曠ず瀵规柟鍚嶇О涓庝細璇濇搷浣溿€傛皵娉℃寜鏃堕棿鍒嗙粍锛岃緭鍏ュ尯闅忚蒋閿洏閬胯锛屼腑鏂囪緭鍏ユ硶纭鍊欓€夎瘝鏃朵笉浼氬彂閫併€?
+- 缈婚槄鏃ф秷鎭椂淇濈暀浣嶇疆锛屾柊娑堟伅鎻愪緵璺宠浆鎻愮ず銆傚彂閫佸け璐ヤ繚鐣欏師鏂囷紝鍚屾枃閲嶈瘯娌跨敤鍘熻姹傛爣璇嗭紝瀹炴椂鍥炲寘涓庤ˉ鎷夋寜娑堟伅 ID 鍘婚噸銆?
 
-- 顶栏展示对方名称与会话操作。气泡按时间分组，输入区随软键盘避让，中文输入法确认候选词时不会发送。
-- 翻阅旧消息时保留位置，新消息提供跳转提示。发送失败保留原文，同文重试沿用原请求标识，实时回包与补拉按消息 ID 去重。
+## 鏈彂甯?路 V3.1 鎸囧崡 22 鎴戠殑鏀惰棌
 
-## 未发布 · V3.1 指南 22 我的收藏
+- 鎴戠殑鏀惰棌缁熶竴灞曠ず绗旇銆佹敼浠跺拰淇濆瓨鍦ㄦ湰鏈虹殑妯″瀷鏀惰棌锛屾敮鎸佹寜绫诲瀷鎴栧叧閿瘝鏌ユ壘锛岃繑鍥炲垪琛ㄦ椂鎭㈠绛涢€変笌浣嶇疆銆?
+- 绠＄悊妯″紡鍙彇娑堟敹钘忋€傚尯鍒嗗け鏁堟潯鐩拰璇诲彇澶辫触锛岀瑪璁版湭鍚屾鐨勬搷浣滀繚鐣欐湰鏈哄苟鍙噸璇曘€?
 
-- 我的收藏统一展示笔记、改件和保存在本机的模型收藏，支持按类型或关键词查找，返回列表时恢复筛选与位置。
-- 管理模式可取消收藏。区分失效条目和读取失败，笔记未同步的操作保留本机并可重试。
+## 鏈彂甯?路 V3.1 鎸囧崡 24 鍏虫敞涓庣矇涓?
 
-## 未发布 · V3.1 指南 24 关注与粉丝
+- 鍏虫敞鍜岀矇涓濆垪琛ㄦ敮鎸佺敤鎴峰悕銆佷箰妯″彿涓庣畝浠嬫悳绱紝鏄剧ず浜掑叧鐘舵€併€傚叧娉ㄦ搷浣滃彧閿佸畾瀵瑰簲琛岋紝鎴愬姛鍚庡悓姝ュ垪琛ㄤ汉鏁般€?
+- 涓汉鍏崇郴鍒楄〃鎸夊綋鍓嶇櫥褰曡韩浠借鍙栵紝闅愯棌鏈汉宸叉媺榛戝拰宸叉敞閿€璐﹀彿锛岃鍙栧け璐ュ彲浠ラ噸璇曘€?
 
-- 关注和粉丝列表支持用户名、乐模号与简介搜索，显示互关状态。关注操作只锁定对应行，成功后同步列表人数。
-- 个人关系列表按当前登录身份读取，隐藏本人已拉黑和已注销账号，读取失败可以重试。
+## 鏈彂甯?路 V3.1 鎸囧崡 25 绉佷俊鍒楄〃
 
-## 未发布 · V3.1 指南 25 私信列表
+- 绉佷俊浼氳瘽鐢ㄥ垎鍓茬嚎鍖洪殧锛屼繚鐣欏ご鍍忋€佹憳瑕併€佹椂闂翠笌鏈鎻愮ず銆傞€氱煡浠嶅湪鍚屼竴鍏ュ彛涓垏鎹€?
+- 鏈嶅姟绔寜浼氳瘽鑱氬悎鍏ㄩ儴鏈骞跺垎椤点€傛柇绾挎仮澶嶅悗閲嶆柊鍚屾锛岃鍙栧け璐ヤ繚鐣欏綋鍓嶉〉闈㈤噷鏈€杩戝姞杞界殑浼氳瘽銆?
+## 鏈彂甯?路 V3.1 鎸囧崡 20 鎴戠殑甯栧瓙
 
-- 私信会话用分割线区隔，保留头像、摘要、时间与未读提示。通知仍在同一入口中切换。
-- 服务端按会话聚合全部未读并分页。断线恢复后重新同步，读取失败保留当前页面里最近加载的会话。
-## 未发布 · V3.1 指南 20 我的帖子
+- 銆屾垜鐨勭瑪璁般€嶆寜鐪熷疄鍙戝竷鐘舵€佸拰鏇存柊鏃堕棿灞曠ず鏈汉鍐呭锛屾彁渚涙悳绱€佸彂甯冪姸鎬佺瓫閫夊強鍙戝竷鍏ュ彛銆?
+- 缂栬緫銆侀噸鎻愬拰鍒犻櫎闆嗕腑鍒版洿澶氭搷浣溿€傝鍙栧け璐ュ彲閲嶈瘯锛屽垹闄や簩娆＄‘璁わ紝杩斿洖鍒楄〃鎭㈠绛涢€変笌浣嶇疆銆?
+- 缂栬緫鏃惰嫢鍘熺宸插垹闄わ紝鎷︽埅淇濆瓨骞朵繚鐣欒〃鍗曞唴瀹广€?
 
-- 「我的笔记」按真实发布状态和更新时间展示本人内容，提供搜索、发布状态筛选及发布入口。
-- 编辑、重提和删除集中到更多操作。读取失败可重试，删除二次确认，返回列表恢复筛选与位置。
-- 编辑时若原稿已删除，拦截保存并保留表单内容。
+## 鏈彂甯?路 V3.1 鎸囧崡 21 鑽夌绠?
 
-## 未发布 · V3.1 指南 21 草稿箱
+- 鑽夌绠辨彁渚涚瑪璁板拰鏀逛欢鍒嗙被锛屽尯鍒嗘湰鏈哄揩鐓с€佹湭鎻愪氦绋裤€侀€€鍥炵鍜屽緟瀹＄锛屼繚鐣欐湰鏈鸿棌鍝佷笌鏀惰棌闆嗚〃鍗曞叆鍙ｃ€?
+- 璐﹀彿鑽夌鎸夊綋鍓嶈韩浠芥煡璇紝璇诲彇澶辫触鍙噸璇曘€傛敼浠跺彲鎸夊師 ID 缁х画缂栬緫锛屾湭涓婁紶鐨勭瑪璁板浘鐗囨彁绀洪噸鏂伴€夋嫨銆?
+- 鍒犻櫎璐﹀彿绗旇鏃朵繚鐣欐湰鏈哄揩鐓э紝鍙戝竷椤靛彲鎭㈠浠呬慨鏀逛簡鍙戝竷浣嶇疆銆佸垎绫绘垨灏侀潰鏍峰紡鐨勫揩鐓с€?
+- 鑽夌绠辨爣棰樸€佹鏂囧拰鎿嶄綔鎸夐挳鍚勭缉灏忎竴妗ｏ紝瑙﹀睆鎿嶄綔鐑尯淇濈暀 44 鍍忕礌銆?
 
-- 草稿箱提供笔记和改件分类，区分本机快照、未提交稿、退回稿和待审稿，保留本机藏品与收藏集表单入口。
-- 账号草稿按当前身份查询，读取失败可重试。改件可按原 ID 继续编辑，未上传的笔记图片提示重新选择。
-- 删除账号笔记时保留本机快照，发布页可恢复仅修改了发布位置、分类或封面样式的快照。
-- 草稿箱标题、正文和操作按钮各缩小一档，触屏操作热区保留 44 像素。
+## 鏈彂甯?路 V3.1 鎸囧崡 18 鍒涗綔鑰呮暟鎹湅鏉?
 
-## 未发布 · V3.1 指南 18 创作者数据看板
+- 鎸夎繎 7 澶┿€佽繎 30 澶╁拰鍏ㄩ儴鏌ョ湅鐪熷疄璺冲簵銆佷笅杞界偣鍑诲強 3D 浣撻獙銆傝秼鍔夸笌姹囨€讳娇鐢ㄥ悓涓€鎵?UTC 鏃ヨ〃璁板綍锛岀疮璁℃棩浜烘涓庢鏁板垎鍒睍绀恒€?
+- 浜嬩欢瓒嬪娍榛樿鐢ㄦ姌绾垮浘锛屽彲鍒囨崲鏌辩姸鍥俱€傛姌绾挎寜瀹為檯鏃堕棿闂撮殧鏄剧ず锛岀己澶辨椂娈电暀绌恒€?
+- 浣滃搧杞鍚庯紝浜嬩欢涓婃姤鍝嶅簲闅愯棌浠嶅綊鍓嶄綔鑰呯殑褰撴棩绮剧‘璁℃暟銆?
+- 浣滃搧琛ㄧ幇鍖哄彲杩涘叆鍘熶綔鍝侊紝鍥炬枃鏉＄洰鍙睍绀洪€傜敤鎸囨爣銆傚姞杞藉け璐ユ彁渚涢噸璇曪紝灏氭湭閲囬泦鐨勬祻瑙堟暟鎹笉杩涘叆鐪嬫澘銆?
 
-- 按近 7 天、近 30 天和全部查看真实跳店、下载点击及 3D 体验。趋势与汇总使用同一批 UTC 日表记录，累计日人次与次数分别展示。
-- 事件趋势默认用折线图，可切换柱状图。折线按实际时间间隔显示，缺失时段留空。
-- 作品转让后，事件上报响应隐藏仍归前作者的当日精确计数。
-- 作品表现区可进入原作品，图文条目只展示适用指标。加载失败提供重试，尚未采集的浏览数据不进入看板。
+## 鏈彂甯?路 V3.1 鎸囧崡 14 缂栬緫璧勬枡
 
-## 未发布 · V3.1 指南 14 编辑资料
+- 澶村儚棰勮灞呬腑锛屾敮鎸佽鍒囬潤鎬佸ご鍍忥紝涓汉璧勬枡鎸夊熀鏈祫鏂欍€佸湴鍖轰笌闅愮銆佷富椤靛皝闈㈠垎缁勶紝淇濆瓨鏀惧湪椤舵爮銆?
+- 鏂囧瓧銆佸ご鍍忋€佸皝闈㈠垎鍒‘璁や繚瀛樼姸鎬侊紝閲嶈瘯鍙彁浜ゅ皻鏈繚瀛樼殑鏀瑰姩锛岄€€鍑烘椂妫€娴嬫湭淇濆瓨鍐呭銆?
 
-- 头像预览居中，支持裁切静态头像，个人资料按基本资料、地区与隐私、主页封面分组，保存放在顶栏。
-- 文字、头像、封面分别确认保存状态，重试只提交尚未保存的改动，退出时检测未保存内容。
+## 鏈彂甯?路 V3.1 鎸囧崡 19 妯″瀷鎽嗕綅缂栬緫
 
-## 未发布 · V3.1 指南 19 模型摆位编辑
+- 鏀惧ぇ妯″瀷瑙嗙獥锛屽垎鍒皟鑺備綅缃€佹棆杞笌缂╂斁銆傝瑙掑浣嶅彧褰卞搷鐩告満锛屾憜浣嶅彲鎭㈠榛樿鍊兼垨鎾ら攢鏈繚瀛樼殑璋冩暣銆?
+- 淇濆瓨浠ユ湇鍔＄鍥炰紶涓哄噯銆傜己灏戞ā鍨嬫椂鎻愮ず杩斿洖鎶曠锛屽姞杞藉け璐ユ椂淇濈暀鏁堟灉鍥惧苟鎻愪緵閲嶈瘯锛岀紪杈戝墠鍏堟牎楠屼綔鑰呭綊灞炪€?
 
-- 放大模型视窗，分别调节位置、旋转与缩放。视角复位只影响相机，摆位可恢复默认值或撤销未保存的调整。
-- 保存以服务端回传为准。缺少模型时提示返回投稿，加载失败时保留效果图并提供重试，编辑前先校验作者归属。
+## 鏈彂甯?路 V3.1 鎸囧崡 17 鎴戠殑鎶曠
 
-## 未发布 · V3.1 指南 17 我的投稿
+- 銆屾垜鐨勬姇绋裤€嶅姞鍏ョ姸鎬佺瓫閫夊拰浣滃搧鎼滅储锛岀嫭绔嬪睍绀哄彂甯冪姸鎬佷笌 3D 鏂囦欢鑳藉姏锛岃ˉ浼犮€佹憜浣嶃€佹挙鍥炲拰鍒犻櫎褰掑叆姣忔潯浣滃搧鐨勬洿澶氭搷浣溿€?
+- 鎶曠璇诲彇澶辫触淇濈暀涓婁竴娆℃垚鍔熺粨鏋滃苟鎻愪緵閲嶈瘯銆備笂鏋朵笌鎾ゅ洖鎼哄甫浣滃搧鐗堟湰锛岄伩鍏嶈鐩栧叾浠栫獥鍙ｇ殑淇敼銆?
+- 鍒涗綔鑰呬腑蹇冪殑鏀逛欢缁熻杩涘叆銆屾垜鐨勬姇绋裤€嶅搴旂瓫閫夛紝鑽夌绠卞叆鍙ｇ嫭绔嬫樉绀恒€?
 
-- 「我的投稿」加入状态筛选和作品搜索，独立展示发布状态与 3D 文件能力，补传、摆位、撤回和删除归入每条作品的更多操作。
-- 投稿读取失败保留上一次成功结果并提供重试。上架与撤回携带作品版本，避免覆盖其他窗口的修改。
-- 创作者中心的改件统计进入「我的投稿」对应筛选，草稿箱入口独立显示。
+## 鏈彂甯?路 V3.1 鎸囧崡 16 鍙戝竷鏀逛欢
 
-## 未发布 · V3.1 指南 16 发布改件
+- 鏀逛欢琛ㄥ崟鎸変綔鍝佸浘鐗囥€佸悕绉般€佺畝浠嬨€佸垎绫诲拰閫傞厤銆佸彲閫?3D 鏂囦欢銆佸彲閫夊簵閾烘帓鍒椼€傜函鍥炬枃瀛樺ソ鍥剧墖鍚庡嵆鍙笂鏋躲€?
+- 鍙湪鍘熶綔鍝佽ˉ浼犳ā鍨嬫枃浠躲€傝ˉ浼犵エ鎹彧缁戝畾鎸囧畾鐨勬湰浜轰綔鍝侊紝缁х画鎵ц瀛樺偍瀹归噺鏍￠獙锛岀粦瀹氬拰鍏ラ槦鍦ㄥ悓涓€浜嬪姟鎻愪氦銆?
+- 鏁版嵁搴撳湪鏂板浣滃搧鏃剁粺涓€妫€鏌ユ瘡浣嶄綔鑰呯殑 20 浠舵姇绋夸笂闄愶紝骞跺彂淇濆瓨鑽夌涔熷彈绾︽潫銆?
+- 鍏宠仈搴楅摵椤诲綊浣滃搧浣滆€呫€傚凡鏈変綔鍝佷繚鐣欑幇鏈夎喘涔板叆鍙ｏ紝璇︽儏鍙睍绀哄凡鍏宠仈涓斿惎鐢ㄧ殑搴楅摵銆?
 
-- 改件表单按作品图片、名称、简介、分类和适配、可选 3D 文件、可选店铺排列。纯图文存好图片后即可上架。
-- 可在原作品补传模型文件。补传票据只绑定指定的本人作品，继续执行存储容量校验，绑定和入队在同一事务提交。
-- 数据库在新增作品时统一检查每位作者的 20 件投稿上限，并发保存草稿也受约束。
-- 关联店铺须归作品作者。已有作品保留现有购买入口，详情只展示已关联且启用的店铺。
+## 鏈彂甯?路 V3.1 鎸囧崡 15 鍙戝竷绗旇
 
-## 未发布 · V3.1 指南 15 发布笔记
+- 鍙戝竷缂栬緫椤垫寜鍥剧墖銆佹爣棰樸€佹鏂囥€佽瘽棰樸€佸垎绫绘帓鍒椼€傜Щ鍔ㄧ淇濆瓨涓庡彂甯冩搷浣滈殢杈撳叆閿洏璁╀綅锛岃崏绋跨姸鎬佸尯鍒嗘湰鏈轰笌鏈嶅姟鍣ㄣ€?
+- 鍥剧墖澶辫触鏃朵繚鐣欒〃鍗曪紝姝ｆ枃宸插啓鍏ュ垯閲嶈瘯鍘熺瑪璁扮殑鍥剧墖鎴栧皝闈㈡楠ゃ€傚彂甯冪瓑寰呭湪閫旇嚜鍔ㄨ崏绋垮啓瀹屽啀娓呯悊锛屼互鍏嶈崏绋垮娲汇€?
 
-- 发布编辑页按图片、标题、正文、话题、分类排列。移动端保存与发布操作随输入键盘让位，草稿状态区分本机与服务器。
-- 图片失败时保留表单，正文已写入则重试原笔记的图片或封面步骤。发布等待在途自动草稿写完再清理，以免草稿复活。
+## 鏈彂鐗堬紙2026-12-03 路 feat锛夆€斺€?鎴戠殑灞曟煖锛氬睍绀?/ 绠＄悊涓ゆ€侊紙鎸囧崡 08锛?
 
-## 未发版（2026-12-03 · feat）—— 我的展柜：展示 / 管理两态（指南 08）
+- **鑷繁鐨勫睍鏌?`/cabinet` 榛樿銆屽睍绀恒€嶆€?*锛氬儚鍏紑灞曟煖閭ｆ牱骞插噣闄堝垪鈥斺€旈殣钘忕姸鎬佺瓫閫夈€佹悳绱€佹帓搴忋€佸竷灞€鍒囨崲銆丗AB銆佹坊鍔?缂栬緫鎶藉眽銆佹柊寤烘敹钘忛泦涓庤鎯呮娊灞夌殑缂栬緫鎸夐挳锛涚偣澶撮儴銆岀鐞嗐€嶆墠鍏ㄩ儴鏀惧嚭锛屽啀鐐广€屽畬鎴愩€嶆敹鍥炪€?
+- 鍏ㄥ眬銆屾坊鍔犺棌鍝併€嶄粠璺ㄩ〉娣遍摼涓庡悓椤靛叆鍙ｆ墦寮€鏃讹紝鑷姩鍒囪繘瀹炰綋钘忓搧绠＄悊骞舵墦寮€鎶藉眽銆?
+- 澶撮儴鎹㈡垚涓庡叕寮€涓婚〉/鍏紑灞曟煖鍚屼竴鏋氬皝闈㈠ご锛堟寚鍗?08 涓?10 鍏辩敤锛夛紝鍔ㄤ綔鍖?= 鍏紑鐗?/ 鍒嗕韩 / 绠＄悊锛涘垎鍖轰粠銆岀粺璁℃暟瀛楀吋寮€鍏炽€嶆敼鎴?*鏂囧瓧 tab + 涓嬪垝绾?*锛屽垪鏁拌窡鐫€鍒嗗尯鏁拌蛋锛堜笁涓垎鍖轰笉鍐嶇暀绗洓涓┖浣嶏級銆?
+- 鑷繁鐨勫睍鏌滅粺璁℃敼鎴愯兘瀵逛笂鏈〉鍐呭鐨勫洓椤癸細**瀹炰綋钘忓搧 / 铏氭嫙鏀惰棌 / 鏀惰棌闆?/ 绮変笣**锛堝師鏉ユ憜銆屼綔鍝?/ 鍏虫敞 / 鑾疯禐銆嶉偅濂楀叕寮€灞曠ず鎸囨爣锛屽拰鑷繁灞曟煖鐨勫唴瀹瑰涓嶄笂锛夈€?
+- 鍏紑灞曟煖涓嶅彈褰卞搷锛氭亽灞曠ず鎬併€佹棤绠＄悊宸ュ叿銆?
+- 楠岃瘉锛歚tsc` 0 / 354 娴嬭瘯 / `build` 杩囷紱390 CDP 鈥斺€?灞曠ず鎬?`chips=0 / fab=false`銆佺鐞嗘€?`chips=7 / fab=true`锛屾寜閽湪銆岀鐞?鈫?瀹屾垚銆嶉棿鍒囨崲涓?`aria-pressed` 鍚屾锛涗笁鍒?tab 绛夊垎锛沗docW == vw`锛涙棤 console error銆?
+## 鏈彂鐗堬紙2026-12-03 路 feat锛夆€斺€?涓婚〉/灞曟煖 1:1 澶嶅埢姒傚康鍥?+ 鍙嚜閫夊皝闈?
 
-- **自己的展柜 `/cabinet` 默认「展示」态**：像公开展柜那样干净陈列——隐藏状态筛选、搜索、排序、布局切换、FAB、添加/编辑抽屉、新建收藏集与详情抽屉的编辑按钮；点头部「管理」才全部放出，再点「完成」收回。
-- 全局「添加藏品」从跨页深链与同页入口打开时，自动切进实体藏品管理并打开抽屉。
-- 头部换成与公开主页/公开展柜同一枚封面头（指南 08 与 10 共用），动作区 = 公开版 / 分享 / 管理；分区从「统计数字兼开关」改成**文字 tab + 下划线**，列数跟着分区数走（三个分区不再留第四个空位）。
-- 自己的展柜统计改成能对上本页内容的四项：**实体藏品 / 虚拟收藏 / 收藏集 / 粉丝**（原来摆「作品 / 关注 / 获赞」那套公开展示指标，和自己展柜的内容对不上）。
-- 公开展柜不受影响：恒展示态、无管理工具。
-- 验证：`tsc` 0 / 354 测试 / `build` 过；390 CDP —— 展示态 `chips=0 / fab=false`、管理态 `chips=7 / fab=true`，按钮在「管理 ↔ 完成」间切换且 `aria-pressed` 同步；三列 tab 等分；`docW == vw`；无 console error。
-## 未发版（2026-12-03 · feat）—— 主页/展柜 1:1 复刻概念图 + 可自选封面
+- **鏂板 `users.cover`锛堣縼绉?1797600000锛?*锛氫富椤靛皝闈㈡枃浠跺瓧娈碉紙5MB銆乵ime 鐧藉悕鍗曞墧 SVG銆佷笉鍋氱缉鐣ュ浘锛夛紱`deriveCoverUrl` 娲剧敓鍘熷浘鐩撮摼锛宍mapUserRow` 甯﹀嚭 `coverUrl`锛汚PI `uploadUserCover / clearUserCover`锛涚紪杈戣祫鏂欓〉鏂板銆屼富椤靛皝闈€嶉€夋嫨鍣紙棰勮銆佹洿鎹€佺Щ闄わ紝澶辫触鍙奖鍝嶅皝闈㈡湰韬苟鏄庣‘鎻愮ず锛夈€?
+- **鍏紑涓婚〉 `/u/[handle]`锛堟寚鍗?09锛?:1**锛氬皝闈?鈫?澶村儚鍘嬪皝闈笅缂?+ 鏄电О/LEMO鍙?璁よ瘉 鈫?绠€浠?鈫?浣滃搧/绮変笣/鍏虫敞/鑾疯禐 鈫?鍏虫敞路绉佷俊路灞曟煖涓夐鎸夐挳 鈫?璁捐甯堝簵閾鸿交閲忓叆鍙ｈ 鈫?璁捐浣滃搧/绗旇/鍠滄 + 涓夋。绛涢€夈€傛媺榛戞寜鎸囧崡鏀惰繘椤甸潰鏈熬锛屼笉鍗犻灞忋€?
+- **鍏紑灞曟煖 `/u/[handle]/cabinet`锛堟寚鍗?10锛?:1**锛氬悓涓€寮犲皝闈㈠ご 鈫?澶村儚 + 鏄电О + 鍏虫敞鑳跺泭 鈫?绠€浠?鈫?鍥涢」缁熻锛堣幏璧炴敼鎴愬笘瀛愯仛鍚堢湡鍊硷紝涓嶅啀鍐?0锛夆啋 **鍒嗗尯鏂囧瓧 tab锛堣璁′綔鍝?瀹炰綋鏀惰棌/铏氭嫙鏀惰棌/鏀惰棌闆嗭級+ 涓嬪垝绾?*锛屾浛浠ｅ師鏉ャ€岀粺璁℃暟瀛楀綋寮€鍏炽€嶇殑鍐欐硶銆?
+- 涓や釜椤甸潰鍏辩敤 `ProfileCoverHeader`锛氬悓涓€寮犲ご涓ゆ瀹炵幇蹇呯劧婕傜Щ锛屾娊鎴愬崟涓€缁勪欢銆?
+- 鏃犲皝闈㈡椂绾櫧澶撮儴锛堟寚鍗?09 寮傚父杈圭晫锛夛紝涓嶇敾鐏板潡涓嶅崰浣嶃€?
+- 楠岃瘉锛歚tsc` 0 / 354 娴嬭瘯 / `build` 杩囷紱390 CDP 鈥斺€?涓ら〉灏侀潰 `358脳156` 瀹炶浇锛坣aturalWidth>0锛夈€佺粺璁?`2 浣滃搧 / 0 绮変笣 / 0 鍏虫敞 / 256 鑾疯禐`銆佸叕寮€灞曟煖鍒嗗尯 tab 鍥涢」銆乣docW == vw`銆佹棤 console error锛涚紪杈戣祫鏂欓〉灏侀潰閫夋嫨鍣ㄥ湪浣嶃€?
+## 鏈彂鐗堬紙2026-12-03 路 feat锛夆€斺€?涓婚〉涓庡睍鏌滄寜鎸囧崡 09/10 閲嶆帓
 
-- **新增 `users.cover`（迁移 1797600000）**：主页封面文件字段（5MB、mime 白名单剔 SVG、不做缩略图）；`deriveCoverUrl` 派生原图直链，`mapUserRow` 带出 `coverUrl`；API `uploadUserCover / clearUserCover`；编辑资料页新增「主页封面」选择器（预览、更换、移除，失败只影响封面本身并明确提示）。
-- **公开主页 `/u/[handle]`（指南 09）1:1**：封面 → 头像压封面下缘 + 昵称/LEMO号/认证 → 简介 → 作品/粉丝/关注/获赞 → 关注·私信·展柜三颗按钮 → 设计师店铺轻量入口行 → 设计作品/笔记/喜欢 + 三档筛选。拉黑按指南收进页面末尾，不占首屏。
-- **公开展柜 `/u/[handle]/cabinet`（指南 10）1:1**：同一张封面头 → 头像 + 昵称 + 关注胶囊 → 简介 → 四项统计（获赞改成帖子聚合真值，不再写 0）→ **分区文字 tab（设计作品/实体收藏/虚拟收藏/收藏集）+ 下划线**，替代原来「统计数字当开关」的写法。
-- 两个页面共用 `ProfileCoverHeader`：同一张头两次实现必然漂移，抽成单一组件。
-- 无封面时纯白头部（指南 09 异常边界），不画灰块不占位。
-- 验证：`tsc` 0 / 354 测试 / `build` 过；390 CDP —— 两页封面 `358×156` 实载（naturalWidth>0）、统计 `2 作品 / 0 粉丝 / 0 关注 / 256 获赞`、公开展柜分区 tab 四项、`docW == vw`、无 console error；编辑资料页封面选择器在位。
-## 未发版（2026-12-03 · feat）—— 主页与展柜按指南 09/10 重排
+- **鍏紑涓婚〉 `/u/[handle]`**锛氭爣绛炬敼涓恒€岃璁′綔鍝?/ 绗旇 / 鍠滄銆嶏紝**璁捐浣滃搧鎺掔涓€涓斾负榛樿椤?*锛堟棤浣滃搧/鏃犲簵閾烘椂涓嶆覆鏌撹 tab锛岃嚜鍔ㄨ惤銆岀瑪璁般€嶏紝鎸囧崡 09 寮傚父杈圭晫锛夛紱璁捐浣滃搧涓嬫寕銆屽叏閮ㄤ綔鍝?/ 3D 浣撻獙 / 鍥炬枃灞曠ず銆嶇瓫閫夛紝鍒ゅ畾澶嶇敤 `canPreviewModPart`锛堜笌璇︽儏椤点€佺洰褰曞悓涓€鍙ｅ緞锛屼笉浼氬嚭鐜?鍒楄〃璇存湁 3D銆佺偣杩涘幓娌℃湁"锛夈€傝璇佸窘绔犵粺涓€涓?`VerifyBadge`锛屼笉鍐嶅悇澶勮嚜鎷?`lm-badge--info`銆?
+- **鍏紑灞曟煖 `/u/[handle]/cabinet`**锛氬垎鍖轰粠涓夋牸鎵╁埌**鍥涙牸銆岃璁′綔鍝?/ 瀹炰綋钘忓搧 / 铏氭嫙鏀惰棌 / 鏀惰棌闆嗐€?*锛屼綔鍝佹帓绗竴涓斾负榛樿鍒嗗尯锛堟寚鍗?10銆屽叕寮€灞曟煖璐熻矗闄堝垪銆嶏級锛涗綔鍝佸彧闄堝垪宸蹭笂鏋跺叕寮€浠讹紙`listModPartsPage` 鍙ｅ緞鎭?`status="published"`锛夛紱鏈〉鎭?`mode="public"`锛?*浠讳綍缂栬緫宸ュ叿閮戒笉鍑虹幇**銆?
+- 鑷繁鐨勫睍鏌?`/cabinet` 涓嶅彈褰卞搷锛氫粛涓夋牸缁熻銆侀粯璁ゅ疄浣撴敹钘忋€丗AB 涓庣鐞嗗伐鍏风収鏃э紙`worksCount` 涓嶄紶鍗充笉娓叉煋锛夈€?
+- **琛ュ叆鍙ｏ紙鐢ㄦ埛鍙嶉銆屾壘涓嶅埌鍏紑涓婚〉/鍏紑灞曟煖銆嶏級**锛氳嚜宸辩殑灞曟煖澶村姞銆屽叕寮€鐗堛€嶆寜閽洿杈?/u/<handle>/cabinet锛堟鍓嶅彧鏈夈€屽垎浜€嶅鍒堕摼鎺ワ紝鐪嬩笉瑙佹晥鏋滐級锛涘叕寮€涓婚〉鏁版嵁琛岀殑銆孴A 鐨勫睍鏌?鈥恒€嶆敼涓轰腑鎬х殑銆屽睍鏌?鈥恒€嶏紙鑷繁鐪嬭嚜宸变富椤垫椂涓嶅啀鑷О TA锛夈€?
+- 楠岃瘉锛歚tsc` 0 / 354 娴嬭瘯 / `build` 杩囷紱390 CDP 鈥斺€?涓婚〉 tabs銆岃璁′綔鍝?2 / 绗旇 9 / 鍠滄 1銆嶄笖浣滃搧榛樿閫変腑銆佺瓫閫変笁妗ｅ湪浣嶏紱鍏紑灞曟煖浜旀牸缁熻锛堣璁′綔鍝?2 路 瀹炰綋 1 路 铏氭嫙 2 路 鏀惰棌闆?2 路 鍏虫敞鑰?0锛変笖浣滃搧闈㈡澘榛樿 `display:block`銆佹棤 FAB锛?60/390/1280 涓夋。 `docW == vw`锛屾棤 console error銆?
 
-- **公开主页 `/u/[handle]`**：标签改为「设计作品 / 笔记 / 喜欢」，**设计作品排第一且为默认页**（无作品/无店铺时不渲染该 tab，自动落「笔记」，指南 09 异常边界）；设计作品下挂「全部作品 / 3D 体验 / 图文展示」筛选，判定复用 `canPreviewModPart`（与详情页、目录同一口径，不会出现"列表说有 3D、点进去没有"）。认证徽章统一为 `VerifyBadge`，不再各处自拼 `lm-badge--info`。
-- **公开展柜 `/u/[handle]/cabinet`**：分区从三格扩到**四格「设计作品 / 实体藏品 / 虚拟收藏 / 收藏集」**，作品排第一且为默认分区（指南 10「公开展柜负责陈列」）；作品只陈列已上架公开件（`listModPartsPage` 口径恒 `status="published"`）；本页恒 `mode="public"`，**任何编辑工具都不出现**。
-- 自己的展柜 `/cabinet` 不受影响：仍三格统计、默认实体收藏、FAB 与管理工具照旧（`worksCount` 不传即不渲染）。
-- **补入口（用户反馈「找不到公开主页/公开展柜」）**：自己的展柜头加「公开版」按钮直达 /u/<handle>/cabinet（此前只有「分享」复制链接，看不见效果）；公开主页数据行的「TA 的展柜 ›」改为中性的「展柜 ›」（自己看自己主页时不再自称 TA）。
-- 验证：`tsc` 0 / 354 测试 / `build` 过；390 CDP —— 主页 tabs「设计作品 2 / 笔记 9 / 喜欢 1」且作品默认选中、筛选三档在位；公开展柜五格统计（设计作品 2 · 实体 1 · 虚拟 2 · 收藏集 2 · 关注者 0）且作品面板默认 `display:block`、无 FAB；360/390/1280 三档 `docW == vw`，无 console error。
+## 鏈彂鐗堬紙2026-12-03 路 feat锛夆€斺€?涓汉涓績鎸夋寚鍗?13 閲嶆帓
 
-## 未发版（2026-12-03 · feat）—— 个人中心按指南 13 重排
+- 缁撴瀯锛氳祫鏂欙紙澶村儚/鏄电О杩涘叕寮€涓婚〉銆佹樉寮忋€岀紪杈戣祫鏂欍€嶏級鈫?鍥涢」鐪熷疄缁熻锛堢瑪璁?绮変笣/鍏虫敞/鑾疯禐锛夆啋 鍥涗釜蹇嵎鍏ュ彛锛堝睍鏌?鏀惰棌/鍠滄/娑堟伅锛夆啋 鍒涗綔鑰呬腑蹇冿紙宸插彂甯?鑽夌/杩戞湡娴忚 + 鎴戠殑绗旇/鑽夌绠憋紝鎸?`featureFlags.modPartsIndex` 闂ㄦ帶锛夆啋 璐﹀彿涓庨殣绉?鈫?灏忎箰涓庡伐鍏?鈫?閫€鍑虹櫥褰曘€?
+- 缁熻涓€寰嬫湇鍔＄鐪熷€硷細鍔犺浇涓樉绀恒€屸€斻€嶈€岄潪 0锛涖€岃繎鏈熸祻瑙堛€嶆寚鏍囨湭鎺ュ叆锛屾樉绀恒€屸€斻€嶅苟鍔?aria-label 璇存槑锛屼笉鎷夸綔鍝佹暟鍐掑厖銆?
+- 涓汉涓績鐨勩€屽叧娉ㄣ€嶅拰銆岀矇涓濄€嶅彲鍒嗗埆鎵撳紑瀵瑰簲鍒楄〃銆?
+- 鍒涗綔鑰呬腑蹇冩棤浣滃搧鏃剁粰銆屽彂甯冪涓€浠舵敼浠躲€嶅叆鍙ｏ紱鑽夌鏁颁负 0 鏃朵笉鏄剧ず鏁板瓧锛堥伩鍏嶅櫔闊筹級銆?
+- 鏂板 `src/styles/components/me.css`锛堜粎鏈〉瀹瑰櫒涓庡叆鍙ｅ潡锛屽鐢ㄧ幇鏈?token锛屼笉鏀瑰叏绔欏瓧鍙?閰嶈壊锛夈€?
+- 琛ュ叆鍙ｏ細璧勬枡鍧椾笅鏂规柊澧炪€屾煡鐪嬪叕寮€涓婚〉 鈥恒€嶃€屾煡鐪嬪叕寮€灞曟煖 鈥恒€嶄袱鏉℃枃瀛楅摼鎺ワ紙44px 瑙﹁揪锛夈€傚ご鍍?鏄电О铏藉凡鍙偣锛屼絾銆岃兘鐐广€嶄笉绛変簬銆岀湅寰楀嚭鑳界偣銆嶁€斺€旂敤鎴峰弽棣堟壘涓嶅埌鑷繁鐨勫叕寮€涓婚〉銆?
+- 淇竴涓湡 bug锛歚.lm-me__identity` / `.lm-me__creator` 鐨勯殣寮忕綉鏍煎垪榛樿 `minmax(auto,auto)`锛岄暱绠€浠嬩細鎶婃暣鍧楅《鍒?426px 鈫?瀹炴祴 docW 458 妯孩锛涙敼 `minmax(0,1fr)` + 瀛愰」 `min-width:0` 鍚?360/390/1280 涓夋。鍧?`docW == vw`銆?
+- 楠岃瘉锛歵sc 0 / 354 娴嬭瘯 / build 杩囷紱390 CDP 鏃?console error銆佸凡姘村悎锛屽洓缁熻涓庡洓鍏ュ彛榻愬叏銆?
 
-- 结构：资料（头像/昵称进公开主页、显式「编辑资料」）→ 四项真实统计（笔记/粉丝/关注/获赞）→ 四个快捷入口（展柜/收藏/喜欢/消息）→ 创作者中心（已发布/草稿/近期浏览 + 我的笔记/草稿箱，按 `featureFlags.modPartsIndex` 门控）→ 账号与隐私 → 小乐与工具 → 退出登录。
-- 统计一律服务端真值：加载中显示「—」而非 0；「近期浏览」指标未接入，显示「—」并加 aria-label 说明，不拿作品数冒充。
-- 个人中心的「关注」和「粉丝」可分别打开对应列表。
-- 创作者中心无作品时给「发布第一件改件」入口；草稿数为 0 时不显示数字（避免噪音）。
-- 新增 `src/styles/components/me.css`（仅本页容器与入口块，复用现有 token，不改全站字号/配色）。
-- 补入口：资料块下方新增「查看公开主页 ›」「查看公开展柜 ›」两条文字链接（44px 触达）。头像/昵称虽已可点，但「能点」不等于「看得出能点」——用户反馈找不到自己的公开主页。
-- 修一个真 bug：`.lm-me__identity` / `.lm-me__creator` 的隐式网格列默认 `minmax(auto,auto)`，长简介会把整块顶到 426px → 实测 docW 458 横溢；改 `minmax(0,1fr)` + 子项 `min-width:0` 后 360/390/1280 三档均 `docW == vw`。
-- 验证：tsc 0 / 354 测试 / build 过；390 CDP 无 console error、已水合，四统计与四入口齐全。
+## 鏈彂鐗堬紙2026-12-03 路 feat/ops锛夆€斺€?璇勮/浜掑姩鍏崇郴瀵硅处鑴氭湰
 
-## 未发版（2026-12-03 · feat/ops）—— 评论/互动关系对账脚本
+- 鏂板 `scripts/comment-integrity.mjs`锛? 绾€昏緫 `scripts/lib/comment-integrity-core.mjs`锛夛細浣撴璇勮鍏崇郴鍒楋紙`postRecord/partRecord`锛夈€侀噸澶?缂哄け `legacyId`銆佽鏁版淳鐢熷垪婕傜Щ锛岄粯璁?dry-run锛宍--json` 缁欐満鍣ㄨ锛宍--snapshot` 鏀寔绂荤嚎蹇収銆?
+- 宸ュ叿鍙瀵硅处锛屽彂鐜板紓甯歌繑鍥為潪闆堕€€鍑虹爜銆備慨澶嶅墠鍏堢‘璁よ瘎璁哄紩鐢ㄥ綊灞炰笌骞跺彂璁℃暟鍙ｅ緞銆?
+- 鑳屾櫙锛氳縼绉?`1797500000` 鍥炲～鍏崇郴鍒楀彧璁ゃ€宭egacyId 鍞竴鍛戒腑銆嶏紝姝т箟/瀛ゅ効/閲嶅鏍囪瘑鐨勫巻鍙茶浼氱暀绌猴紙鍖垮悕涓嶅彲瑙侊級锛岃鏁板垪鏄Е鍙戝櫒缁存姢鐨勬淳鐢熷€笺€佹墜宸?PATCH 鍚庝細鎸佺画婕傜Щ銆?
+- 鏂囨。锛歚docs/OPERATIONS.md` 鏂板銆屽崄銆佷簰鍔ㄥ叧绯诲璐︺€嶏紱`package.json` 鍔?`integrity:comments`銆?
+- 楠岃瘉锛歚tests/scripts/comment-integrity.test.ts` 6 鏉″崟娴嬶紙鍏崇郴缂哄け/姝т箟/瀛ゅ効/閲嶅鏍囪瘑/璁℃暟婕傜Щ/缂?legacyId锛夛紱鏈湴鐙珛 PB锛坄:8091`锛夊疄璺戔€斺€斾綋妫€鍑?19 椤癸紝`--fix --rekey-duplicates --recount` 淇鍚庡璺?0 闂銆?
 
-- 新增 `scripts/comment-integrity.mjs`（+ 纯逻辑 `scripts/lib/comment-integrity-core.mjs`）：体检评论关系列（`postRecord/partRecord`）、重复/缺失 `legacyId`、计数派生列漂移，默认 dry-run，`--json` 给机器读，`--snapshot` 支持离线快照。
-- 工具只读对账，发现异常返回非零退出码。修复前先确认评论引用归属与并发计数口径。
-- 背景：迁移 `1797500000` 回填关系列只认「legacyId 唯一命中」，歧义/孤儿/重复标识的历史行会留空（匿名不可见），计数列是触发器维护的派生值、手工 PATCH 后会持续漂移。
-- 文档：`docs/OPERATIONS.md` 新增「十、互动关系对账」；`package.json` 加 `integrity:comments`。
-- 验证：`tests/scripts/comment-integrity.test.ts` 6 条单测（关系缺失/歧义/孤儿/重复标识/计数漂移/缺 legacyId）；本地独立 PB（`:8091`）实跑——体检出 19 项，`--fix --rekey-duplicates --recount` 修复后复跑 0 问题。
 
+## 鏈彂鐗堬紙2026-12-03 路 docs锛夆€斺€?浜掑姩鍏崇郴鍔犲浐缁忛獙鍏?LESSONS
 
-## 未发版（2026-12-03 · docs）—— 互动关系加固经验入 LESSONS
+- 鏂板銆屼簰鍔ㄥ叧绯昏〃鍥涗欢濂椼€嶆潯鐩紝璁板綍鐪熷簱楠屾敹銆佺粫 API 瀵煎叆鐨勬牎楠岃亴璐ｏ紝浠ュ強鍘嗗彶甯栧瓙鏍囪瘑姝т箟鐨勫鐞嗐€?
 
-- 新增「互动关系表四件套」条目，记录真库验收、绕 API 导入的校验职责，以及历史帖子标识歧义的处理。
+## 鏈彂甯?路 V3.1 娓呯悊涓庤鑼?
+
+- 灏忎箰娴佸紡鍥炲鎸夊瓧绱犳竻鐞?Emoji锛屼繚鐣欏瀷鍙枫€佹妧鏈瓧绗﹀拰鍏紡锛屾寜鎻愮ず璇嶇害瀹氭敹鍙ｉ鏂囧瓧銆?
+- 闅愯棌鏈帴閫氱殑璇勮銆佽缃拰鍒嗕韩鍏ュ彛锛岀Щ闄ゅ簾寮冪殑鏀逛欢鐐硅禐璁℃暟璁块棶鍑芥暟骞跺埛鏂拌璁¤鑼冪储寮曘€?
 
-## 未发布 · V3.1 清理与规范
+## 鏈彂甯?路 V3.1 鍓嶇鍥炲綊淇
 
-- 小乐流式回复按字素清理 Emoji，保留型号、技术字符和公式，按提示词约定收口颜文字。
-- 隐藏未接通的评论、设置和分享入口，移除废弃的改件点赞计数访问函数并刷新设计规范索引。
+- 鍏虫敞娴佹敮鎸佹悳绱笌鍒嗙被锛屽悇棰戦亾鍚勮嚜淇濈暀闃呰鐘舵€併€傜粺涓€鏀逛欢璧炶棌鐘舵€佸苟琛ラ綈鏀逛欢璇勮鍒犻櫎銆佷妇鎶ャ€侀€氱煡涓庨噸璇曘€?
+- 涓枃杈撳叆娉曠‘璁や笉瑙﹀彂璇勮鍙戦€侊紝绉诲姩绔瘎璁烘搷浣滃彲闀挎寜鎴栫敤閿洏鎵撳紑銆?
 
-## 未发布 · V3.1 前端回归修复
+## 鏈彂甯?路 鐪熷疄 PocketBase 闆嗘垚妫€鏌?
 
-- 关注流支持搜索与分类，各频道各自保留阅读状态。统一改件赞藏状态并补齐改件评论删除、举报、通知与重试。
-- 中文输入法确认不触发评论发送，移动端评论操作可长按或用键盘打开。
+- 鍦?PR 涓惎鍔ㄤ笌鐢熶骇闀滃儚鍚岀増鏈殑涓存椂鏁版嵁搴撱€傞獙璇佸叏閲忚縼绉汇€佽处鍙锋潈闄愩€佹敼浠朵簰鍔ㄣ€侀€氱煡鍜屽垹闄ゆ竻鐞嗭紝淇濈暀鐜版湁妫€鏌ャ€?
 
-## 未发布 · 真实 PocketBase 集成检查
+## 鏈彂甯?路 V3.1 鍚庣瀹夊叏涓庝竴鑷存€?
 
-- 在 PR 中启动与生产镜像同版本的临时数据库。验证全量迁移、账号权限、改件互动、通知和删除清理，保留现有检查。
+- 鏀逛欢鐐硅禐涓庢敹钘忚鏁伴殢鍏崇郴浜嬪姟鏇存柊锛屼繚鎶?REST 鍐欏叆鐨勮鏁板垪锛屽苟鍥炲～鍘嗗彶璁℃暟鍙婂畾鏃跺璐︺€?
+- 璇勮闄愬畾韬唤銆佺洰鏍囧拰妤煎眰锛岃鍙栫户鎵垮笘瀛愭垨鏀逛欢鐨勫彲瑙佹€с€傚吋瀹圭┖鐩爣绫诲瀷鐨勬棫甯栧瓙璇勮銆?
+- 鍒嗘祦鏀逛欢涓庡笘瀛愰€氱煡鍙婅鏁般€傜‖鍒犱綔鍝佹椂娓呯悊璇勮鍜屼簰鍔紝鐢ㄦ埛纭垹娓呯悊鏈汉鏀逛欢浜掑姩骞朵繚鐣欏巻鍙插唴瀹广€?
 
-## 未发布 · V3.1 后端安全与一致性
+## 宸插彂鐗堬紙2026-12-03 路 feat/style锛夆€斺€?棣栭〉鍥涢閬撶粨鏋?+ 鏀逛欢璇︽儏 1:1 + 甯栧瓙璇︽儏灏忕孩涔﹀寲锛?d318bf锛孭R #37 / #39 / #40锛?
 
-- 改件点赞与收藏计数随关系事务更新，保护 REST 写入的计数列，并回填历史计数及定时对账。
-- 评论限定身份、目标和楼层，读取继承帖子或改件的可见性。兼容空目标类型的旧帖子评论。
-- 分流改件与帖子通知及计数。硬删作品时清理评论和互动，用户硬删清理本人改件互动并保留历史内容。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?+ save/load锛夛紱涓夋煡 pocketbase 鉁?/ web 鉁?/ worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊紝搂鍏?39/42锛夛紱PB `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸 / `鉁?璁剧疆娉ㄥ叆`锛泈eb `Ready in 463ms`锛沗git HEAD` = 4d318bf锛寃eb 鏃ュ織 0 error銆?
+> 鐢熶骇闂搁棬锛歚/mod-parts/<id>` 200 涓旀柊缁撴瀯娓叉煋锛?D/閫傞厤鍏ュ彛琛屻€佸簳鏍忕偣璧?鏀惰棌璁℃暟銆佽瘎璁哄尯銆屽叡 N 鏉¤瘎璁恒€嶃€乣scrollWidth == innerWidth`銆佹棤 console error銆佸凡姘村悎锛夛紱棣栭〉鍥涢閬撱€屽彂鐜?鍏虫敞/璁哄潧/瀹樻柟銆嶅湪浣嶏紝瀹炴祴浠?y=700 鐐广€岃鍧涖€嶄粛鍋?700锛堜笉璺抽《锛夛紱`/posts/p1` 涓?`/cabinet` 鏃犳í鍚戞孩鍑恒€傝縼绉诲凡鐢熸晥锛歚mod_parts.likeCount/favoriteCount` 鍙銆乣mod_part_favorites` / `mod_part_likes` 闆嗗悎瀛樺湪銆?
+> 涓婄嚎椤哄簭锛氬厛 PB 杩佺Щ锛坄1797100000`鈫抈1797400000`锛? 閽╁瓙锛屽啀鍒?Web锛涙湰鎵?4 杩佺Щ鐢?entrypoint 鑷姩鎵ц銆?
 
-## 已发版（2026-12-03 · feat/style）—— 首页四频道结构 + 改件详情 1:1 + 帖子详情小红书化（4d318bf，PR #37 / #39 / #40）
+- **棣栭〉缁撴瀯锛?37锛?*锛氭笭閬撴潯鎵╁埌鍥涢閬擄紙鍙戠幇/鍏虫敞/璁哄潧/瀹樻柟锛夛紝鍏虫敞娴佸彧璇荤湡瀹?follows锛涘垏棰戦亾涓嶅啀鎶婇〉闈㈤《鍥為《閮紱鍒嗙被鏀瑰父椹绘í婊戣骞舵柊澧炪€屽叾浠栥€嶅厹搴曞垎绫伙紙`tags` 涓虹┖銆乤pi 灞傚弽鍚戝尮閰嶏級銆?
+- **鏀逛欢璇︽儏锛?39锛?*锛氭寜鎸囧崡 05 姒傚康鍥?1:1 澶嶅埢锛堝ぇ鍥?+ 鍦嗙偣銆?D/閫傞厤鍏ュ彛琛屻€佹巿鏉?搴楅摵/瀹炰緥銆佽瘎璁哄尯銆佸浐瀹氫簰鍔ㄦ爮锛夛紱琛ユ敹钘?鐐硅禐/璇勮鍒嗘祦/璁℃暟鍥涢」鍚庣锛堣縼绉?+ 閽╁瓙锛岃鏁拌蛋鍘熷瓙 SQL锛夈€?
+- **甯栧瓙璇︽儏锛?40锛?*锛氱Щ鍔ㄧ灏忕孩涔﹀寲鎺掔増涓庤瘎璁哄尯锛坄PostComment.location` / `Post.favorites` 鍓嶇鍏堣瀛楁锛夈€?
+- 璇︾粏鏉＄洰瑙佷笅鏂逛袱鏉°€屽凡鍙戠増銆嶅皬鑺傦紙鍘熴€屽緟鍙戠増/鏈彂鐗堛€嶅湪鏈壒宸茶惤鍦帮級銆?
 
-> 部署 v3 镜像外运（本地构建 + save/load）；三查 pocketbase ✓ / web ✓ / worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；PB `Server started` + `✓ 14 个业务集合齐备` / `✓ 设置注入`；web `Ready in 463ms`；`git HEAD` = 4d318bf，web 日志 0 error。
-> 生产闸门：`/mod-parts/<id>` 200 且新结构渲染（3D/适配入口行、底栏点赞/收藏计数、评论区「共 N 条评论」、`scrollWidth == innerWidth`、无 console error、已水合）；首页四频道「发现/关注/论坛/官方」在位，实测从 y=700 点「论坛」仍停 700（不跳顶）；`/posts/p1` 与 `/cabinet` 无横向溢出。迁移已生效：`mod_parts.likeCount/favoriteCount` 可读、`mod_part_favorites` / `mod_part_likes` 集合存在。
-> 上线顺序：先 PB 迁移（`1797100000`→`1797400000`）+ 钩子，再切 Web；本批 4 迁移由 entrypoint 自动执行。
+## 宸插彂鐗堬紙2026-12-03 路 feat/style锛夆€斺€?甯栧瓙璇︽儏绉诲姩绔?1:1 灏忕孩涔︽帓鐗堬紙璇勮鍖哄墠绔厛琛岋級锛?d318bf锛孭R #40锛?
 
-- **首页结构（#37）**：渠道条扩到四频道（发现/关注/论坛/官方），关注流只读真实 follows；切频道不再把页面顶回顶部；分类改常驻横滑行并新增「其他」兜底分类（`tags` 为空、api 层反向匹配）。
-- **改件详情（#39）**：按指南 05 概念图 1:1 复刻（大图 + 圆点、3D/适配入口行、授权/店铺/实例、评论区、固定互动栏）；补收藏/点赞/评论分流/计数四项后端（迁移 + 钩子，计数走原子 SQL）。
-- **帖子详情（#40）**：移动端小红书化排版与评论区（`PostComment.location` / `Post.favorites` 前端先行字段）。
-- 详细条目见下方两条「已发版」小节（原「待发版/未发版」在本批已落地）。
+> 鎵嬫満绔寜鐢ㄦ埛鎻愪緵鐨勪笁寮犲皬绾功鎴浘閲嶅仛甯栧瓙璇︽儏涓庤瘎璁哄尯锛涙闈?鈮?60 浠嶄繚鎸佸師 B 绔?璐村惂璇█锛圕SS 杩樺師锛孌OM 鍏辩敤锛夈€傚悗绔湭灏辩华鐨勮兘鍔涘彧鍋氬墠绔叆鍙ｅ苟缁欍€屽嵆灏嗕笂绾裤€嶆彁绀猴紝鍏ㄩ儴鐧昏鍦?`docs/planning/TODO.md` 搂0銆?
 
-## 已发版（2026-12-03 · feat/style）—— 帖子详情移动端 1:1 小红书排版（评论区前端先行）（4d318bf，PR #40）
+- **椤舵爮**锛氫綔鑰呭ご鍍?36銆佸悕瀛?16銆佺孩鎻忚竟銆屽叧娉ㄣ€嶈兌鍥婏紱鍙充晶鍙暀灏忕孩涔﹀鍙戠澶淬€傚垎浜澶存媺璧枫€屽垎浜嚦銆嶅簳閮ㄦ娊灞夆€斺€旈個璇峰ソ鍙?/ 寰俊濂藉弸 / 鏈嬪弸鍦?/ QQ濂藉弸 / QQ绌洪棿 + 绉佷俊濂藉弸 / 澶嶅埗閾炬帴 / 鐢熸垚鍒嗕韩鍥?/ 涓炬姤锛堟湰浜哄笘鎹㈡垚缂栬緫銆佸垹闄わ級锛岀Щ鍔ㄧ闅愯棌鍙充笂 鈰紱妗岄潰绔粛鏄竴鐐瑰鍒?+ 鈰?鑿滃崟銆?
+- **鍒嗕韩鎶藉眽**锛氫豢鎴浘鐨勪袱琛屽渾褰㈠叆鍙ｏ紝鏍囬灞呬腑銆佸彸涓婂叧闂€佸簳閮ㄥ畨鍏ㄥ尯锛涘井淇?QQ 鏃?SDK锛岀偣鍑诲厛澶嶅埗閾炬帴骞舵彁绀哄幓瀵瑰簲 App 绮樿创锛涗妇鎶ョ洿鎺ユ帴鐜版湁 `ReportSheet`锛屾湰浜哄笘鍒犻櫎澶嶇敤 `deletePost` 纭娴併€傞《鏍忓垎浜敭鏀逛负鐩寸珛绠ご + 鎵樼洏鐨勬í骞崇珫鐩村浘鏍囷紙22px 涓嬩笉绯婏級锛涙娊灞夋敼涓轰弗鏍?5 鍒楃綉鏍硷紝涓よ鍥炬爣涓績鍚屽垪瀵归綈锛堝钩鍙拌 5 椤广€佸伐鍏疯 5 椤癸級锛屽叧闂敭鍘绘帀娴忚鍣?focus ring 涓庡厜鏅曘€?
+- **涓绘ゼ**锛氬浘鐗囬《鏍奸€氭爮锛堢Щ鍔ㄧ鍘诲渾瑙掞級銆佸渾鐐瑰眳涓紱鏍囬 20/700銆佹鏂?15銆佽瘽棰樿摑瀛楄繛鎺掋€佺寽浣犳兂鎼?38 楂橈紱鏃堕棿/娴忚琛屼繚鐣欍€?*鐚滀綘鎯虫悳鎭掑父椹?*锛氭棤璇濋閫€鏉垮潡鍚嶏紝骞垮満鏃犺瘽棰樺啀閫€銆屾ā鍨嬨€嶏紝涓嶅啀鍥犵┖涓叉暣鍧楁秷澶便€?
+- **璇勮鍖?*锛歚鍏?N 鏉¤瘎璁篳 + 鍙充晶鎺掑簭/绛涢€夐潰鏉匡紙鎸夋椂闂?/ 鎸夌儹搴?/ 鍙湅妤间富 / 鏌ョ湅璧烇級锛涢《閮ㄣ€屾湁璇濊璇达紝蹇潵璇勮銆嶈緭鍏ュ崱锛堝ご鍍?+ 璇煶/鍥剧墖鍏ュ彛锛夛紱璇勮琛屽ご鍍?32銆佸悕瀛?14銆佹鏂?15銆乵eta 12锛堟椂闂?/ 鍦板煙 / 鍥炲 / 缈昏瘧锛? 鍙充晶 鉂?璁℃暟涓?鈽猴紱妤间腑妤兼敼涓?*缂╄繘澶村儚琛?*锛堝洖澶嶅ご鍍忓榻愮埗灞傛枃瀛楄捣鐐癸紝`鍥炲 X锛歚 鍓嶇紑锛夛紝涓嶅啀鐢ㄧ伆鍧楋紱绉诲埌鍥哄畾鍒楃殑鍦嗙偣/璧炲垪琛ㄩ€昏緫涓嶅彉銆?
+- **浜掑姩**锛氱偣璧?琛ㄦ儏浠嶈蛋 `comment_reactions`锛堜箰瑙傛洿鏂?+ 鍥炴粴锛夛紝鐪熷疄璇勮鍏ㄥ姛鑳斤紱mock 鍐呭祵璇勮涔熶繚鐣欏浘鏍囦絾缃伆鎻愮ず銆屾紨绀鸿瘎璁烘殏涓嶅彲鐢ㄣ€嶏紙涓嶅啀鏁村潡娑堝け锛夈€傜Щ鍔ㄧ璇勮鐨勫垹闄?涓炬姤浠?鈰?鏀逛负**闀挎寜璇勮**寮瑰嚭搴曢儴鎿嶄綔闈㈡澘锛堝皬绾功娌℃湁 鈰級銆?
+- **鍚稿簳鏍?*锛氱伆鑳跺泭銆屸湈 璇寸偣浠€涔?..銆? 鉂?鈽?馃挰 涓夎鏁帮紙鏀惰棌鏁拌蛋鏂板鍙€夊瓧娈?`post.favorites`锛岀己鐪佷笉鏄剧ず鏁板瓧锛夛紱灞曞紑涓哄皬绾功杈撳叆闈㈡澘锛氭棤杈规杈撳叆銆佽闊?鍥剧墖/@/琛ㄦ儏/鏇村 + 绮夎壊鍙戦€併€佸揩鎹疯〃鎯呮潯锛涚偣闈㈡澘澶栨垨 Esc 鏀惰捣锛岃蒋閿洏鍙橀噺娌跨敤 `--lemo-keyboard-inset`銆?
+- **鍓嶇鍏堣瀛楁**锛歚PostComment.location`銆乣Post.favorites` 鍙鍙栥€佷笉鍥炲啓锛沗commentSchema` / `postCommentSchema` / `postSchema` 宸茬洿璇诲閿欙紝鍚庣鍔犲垪鍗崇偣浜€?
+- **楠岃瘉**锛氱嫭绔嬪伐浣滄爲 `npx tsc --noEmit` 0锛沗npm test` 335/335锛沗next build` 鎴愬姛锛坄/posts/[id]` 9.78 kB / 256 kB锛夛紱鐢熶骇鏋勫缓 `next start` + 鏃犲ご Edge CDP 40/40 閫氳繃锛?90脳844 鎵嬫満璇█ / 1280脳900 妗岄潰璇█锛屽惈鐪熷疄璇勮涓庢ゼ涓ゼ鏁版嵁锛夈€傛柇瑷€瑕嗙洊锛氭按鍚堛€侀《鏍忓彧鏄惧鍙戠澶?鈰?闅愯棌銆佸叧娉ㄨ兌鍥娿€佸ご鍍?36銆佹爣棰?20銆佺湡鍥剧洿瑙掋€佽瘽棰樿摑瀛楄鍐呫€佽瘎璁哄ご鍍?32/姝ｆ枃 15銆佸彸渚?鉂?鈽?鏃?鈰€乵eta 鍗曡 28銆佸簳鏍忎笁璁℃暟涓?76px 閬尅琛ュ伩銆佹帓搴忛潰鏉垮洓椤广€佸垎浜潰鏉夸笁椤逛笌鐐瑰鍏抽棴銆佽緭鍏ラ潰鏉匡紙鍗犱綅/5 宸ュ叿/鍙戦€佺鐢ㄢ啋鍙敤/7 琛ㄦ儏/鏃犵伆搴?鐐瑰鏀惰捣锛夈€佸洖澶嶇洰鏍囥€侀暱鎸夋搷浣滈潰鏉裤€佹ゼ涓ゼ 24px 澶村儚瀵归綈鐖跺眰鍚嶅瓧涓庢棤鐏板簳锛涙闈㈢閾炬潯+鈰€乼ab 鏉°€侀殣钘忕Щ鍔ㄨ瘎璁哄ご/杈撳叆鍗′笌鐐硅禐琛ㄦ儏銆佹ゼ涓ゼ鐏板潡琛屽唴銆佹棫搴曟爮鏂囨涓庤緭鍏ラ潰鍧囦繚鎸併€傚叏绋?console error 涓?鈮?00 缃戠粶璇锋眰 0銆?
 
-> 手机端按用户提供的三张小红书截图重做帖子详情与评论区；桌面 ≥960 仍保持原 B 站/贴吧语言（CSS 还原，DOM 共用）。后端未就绪的能力只做前端入口并给「即将上线」提示，全部登记在 `docs/planning/TODO.md` §0。
+## 宸插彂鐗堬紙2026-12-03 路 feat锛夆€斺€?鏀逛欢浣滃搧璇︽儏锛氭寚鍗?05 姒傚康鍥?1:1 + 鏀惰棌/鐐硅禐/璇勮鍚庣锛?d318bf锛孭R #39锛?
 
-- **顶栏**：作者头像 36、名字 16、红描边「关注」胶囊；右侧只留小红书外发箭头。分享箭头拉起「分享至」底部抽屉——邀请好友 / 微信好友 / 朋友圈 / QQ好友 / QQ空间 + 私信好友 / 复制链接 / 生成分享图 / 举报（本人帖换成编辑、删除），移动端隐藏右上 ⋮；桌面端仍是一点复制 + ⋮ 菜单。
-- **分享抽屉**：仿截图的两行圆形入口，标题居中、右上关闭、底部安全区；微信/QQ 无 SDK，点击先复制链接并提示去对应 App 粘贴；举报直接接现有 `ReportSheet`，本人帖删除复用 `deletePost` 确认流。顶栏分享键改为直立箭头 + 托盘的横平竖直图标（22px 下不糊）；抽屉改为严格 5 列网格，两行图标中心同列对齐（平台行 5 项、工具行 5 项），关闭键去掉浏览器 focus ring 与光晕。
-- **主楼**：图片顶格通栏（移动端去圆角）、圆点居中；标题 20/700、正文 15、话题蓝字连排、猜你想搜 38 高；时间/浏览行保留。**猜你想搜恒常驻**：无话题退板块名，广场无话题再退「模型」，不再因空串整块消失。
-- **评论区**：`共 N 条评论` + 右侧排序/筛选面板（按时间 / 按热度 / 只看楼主 / 查看赞）；顶部「有话要说，快来评论」输入卡（头像 + 语音/图片入口）；评论行头像 32、名字 14、正文 15、meta 12（时间 / 地域 / 回复 / 翻译）+ 右侧 ❤ 计数与 ☺；楼中楼改为**缩进头像行**（回复头像对齐父层文字起点，`回复 X：` 前缀），不再用灰块；移到固定列的圆点/赞列表逻辑不变。
-- **互动**：点赞/表情仍走 `comment_reactions`（乐观更新 + 回滚），真实评论全功能；mock 内嵌评论也保留图标但置灰提示「演示评论暂不可用」（不再整块消失）。移动端评论的删除/举报从 ⋮ 改为**长按评论**弹出底部操作面板（小红书没有 ⋮）。
-- **吸底栏**：灰胶囊「✎ 说点什么...」+ ❤/★/💬 三计数（收藏数走新增可选字段 `post.favorites`，缺省不显示数字）；展开为小红书输入面板：无边框输入、语音/图片/@/表情/更多 + 粉色发送、快捷表情条；点面板外或 Esc 收起，软键盘变量沿用 `--lemo-keyboard-inset`。
-- **前端先行字段**：`PostComment.location`、`Post.favorites` 只读取、不回写；`commentSchema` / `postCommentSchema` / `postSchema` 已直读容错，后端加列即点亮。
-- **验证**：独立工作树 `npx tsc --noEmit` 0；`npm test` 335/335；`next build` 成功（`/posts/[id]` 9.78 kB / 256 kB）；生产构建 `next start` + 无头 Edge CDP 40/40 通过（390×844 手机语言 / 1280×900 桌面语言，含真实评论与楼中楼数据）。断言覆盖：水合、顶栏只显外发箭头/⋮ 隐藏、关注胶囊、头像 36、标题 20、真图直角、话题蓝字行内、评论头像 32/正文 15、右侧 ❤+☺ 无 ⋯、meta 单行 28、底栏三计数与 76px 遮挡补偿、排序面板四项、分享面板三项与点外关闭、输入面板（占位/5 工具/发送禁用→可用/7 表情/无灰底/点外收起）、回复目标、长按操作面板、楼中楼 24px 头像对齐父层名字与无灰底；桌面端链条+⋮、tab 条、隐藏移动评论头/输入卡与点赞表情、楼中楼灰块行内、旧底栏文案与输入面均保持。全程 console error 与 ≥400 网络请求 0。
+- 缁撴瀯鎸夋寚鍗?05 閲嶆帓锛氫綔鑰呰 鈫?鍥鹃泦 鈫?鏍囬/鍒嗙被/閫傞厤鏈轰綋/绠€浠?鈫?鍦ㄧ嚎 3D 浣撻獙锛堜粎鏈夋ā鍨嬫枃浠舵椂锛夆啋 鎺堟潈妗?鈫?璁捐甯堝簵閾?鈫?鐜╁瑁呮満瀹炰緥锛屾巿鏉冧笌搴楅摵涓€寰嬮潬鍚庛€?
+- **鏂板璇勮鍖?*锛氭敼浠朵綔鍝侀〉鍙璁恒€傝瘎璁轰笌甯栧瓙璇勮鍏辩敤 `comments` 闆嗗悎锛岄潬鏂板垪 `targetType`锛坄post` / `mod_part`锛夊垎娴侊紱杩佺Щ `1797100000_comments_target` 鍔犲垪 + 绱㈠紩骞跺洖濉瓨閲忚锛堜竴寰?`post`锛夈€傚笘瀛愪晶鏌ヨ鎶婄┖涓蹭笌 `post` 涓€骞剁畻浣滃笘瀛愯瘎璁猴紝鑰佹暟鎹笉鍙楀奖鍝嶃€?
+- 璇勮鍖哄彧鍦ㄨ鎯呴〉搴曢儴鍑虹幇锛涙湭鐧诲綍缁欑櫥褰曞叆鍙ｏ紝鍙戝竷澶辫触淇濈暀鍘熸枃骞舵彁绀猴紱鏃犺瘎璁虹粰璇氬疄绌烘€侊紙涓嶆幒婕旂ず鏁版嵁锛夈€?
+- 楠岃瘉锛歚tsc` 0 / 335 娴嬭瘯 / `next build` 杩囷紱鏈湴鐙珛 PB锛坄:8091`锛夎窇杩佺Щ鍚庡疄娴嬧€斺€旀敼浠堕〉鍙戣瘎璁烘垚鍔燂紙鏂拌 `targetType=mod_part`銆乣postId=鏀逛欢 id`锛夛紝甯栧瓙璇︽儏璇勮浠?3 鏉℃甯稿姞杞斤紙鏃犲洖褰掞級銆?
 
-## 已发版（2026-12-03 · feat）—— 改件作品详情：指南 05 概念图 1:1 + 收藏/点赞/评论后端（4d318bf，PR #39）
+- **鏀逛欢璇︽儏椤垫寜鎸囧崡 05 姒傚康鍥?1:1 澶嶅埢**锛?026-12-03锛夛細澶у浘妯粦鍥鹃泦锛堟暣鍥惧惛闄?+ 璁℃暟 + 缂╃暐鐐癸紝鐐瑰嚮鐏锛夈€佷綔鑰呰鍐呰仈鍏虫敞銆佹爣棰?鍝佺被/閫傞厤鏈轰綋/绠€浠嬨€?D 浣撻獙 + 鎺堟潈 + 搴楅摵 + 瑁呮満瀹炰緥锛屽簳閮?*鍥哄畾浜掑姩鏍?*锛堟敹钘?/ 鍒嗕韩 / 搴楅摵鐩磋揪锛夈€傝璺敱鍚屾椂绾冲叆鍏ㄥ睆锛堥殣钘忓簳鏍忥紝浜掑姩鏍忕嫭鍗犲簳閮級銆?
+- **琛ラ綈鏀惰棌鍚庣**锛氳縼绉?`1797200000_mod_part_favorites` 寤?`mod_part_favorites`锛堝敮涓€绱㈠紩 ownerId+partId锛岃鍒欏彧瀵规湰浜哄紑鏀撅級+ 閽╁瓙 `modfavorites.pb.js`锛坥wnerId 鎸夌櫥褰曡韩浠借鐩栥€佸彧鍏佽鏀惰棌 published 浣滃搧锛夛紱鍓嶇 `isModPartFavorite/setModPartFavorite` 涔愯鏇存柊銆佸け璐ュ洖婊氥€傚疄娴嬫敹钘忓悗鍒锋柊浠嶄负銆屽凡鏀惰棌銆嶃€?
+- 鏍峰紡锛氭柊澧?`v31-work.css`锛堝彧鍚?`.lm-work*` / `.lm-v31-work-actions` / `.lm-v31-part-favorite` / `.lm-follow--compact` 绛夋湰椤典笓灞炶鍒欙紝鐢卞弬鑰冨疄鐜版寜閫夋嫨鍣ㄦ娊鍙栵紝涓嶅惈鏁寸珯鎹㈢毊锛夈€?
+- **鎸夋蹇靛浘閫愬潡瀵归綈锛堢浜岃疆锛?*锛氬浘闆嗘敼鎴愩€屼竴寮犲ぇ鍥?+ 搴曢儴鍦嗙偣銆嶏紙鍘绘帀缂╃暐鏉★紝4:3 婊″箙瑁佸垏锛夛紱銆屽湪绾?3D 浣撻獙銆嶄笌銆岄€傞厤鏈轰綋銆嶆敼鎴愬叆鍙ｈ锛?D 鐢?next/dynamic 鎸夐渶鍔犺浇 three.js锛屼笉鐐瑰紑涓嶈繘棣栧睆 chunk锛夛紱鍥哄畾浜掑姩鏍忔敼涓烘蹇靛浘鐨勩€屸櫋 璧?/ 鈽?鏀惰棌 / 馃挰 璇勮 + 璁捐甯堝簵閾轰富鎸夐挳銆嶏紱椤舵爮琛ュ垎浜€?
+- **琛ヨ禐鐨勫悗绔?*锛氳縼绉?`1797300000_mod_part_likes` 寤?`mod_part_likes`锛堝敮涓€绱㈠紩 ownerId+partId銆佽鍒欏彧瀵规湰浜猴級+ 閽╁瓙 `modlikes.pb.js`锛坥wnerId 鎸夌櫥褰曡韩浠借鐩栥€佸彧鍏佽璧?published 浣滃搧锛夛紱API 璁℃暟鐢?totalItems锛屼箰瑙傛洿鏂板け璐ュ洖婊氥€?
+- **鎺掔増鑺傚瀵归綈姒傚康鍥撅紙绗笁杞紝绔欓暱鍙嶉"澶嫢鎸ゃ€佸噷涔?锛?*锛歚.lm-work` 鍦ㄧЩ鍔ㄧ鏄?block锛坓ap 涓嶇敓鏁堬級锛屽尯鍧椾箣闂村疄闄?0 闂磋窛 鈫?鏀规樉寮忚妭濂忥細浣滆€呪啋鍥?12銆佸浘鈫掓爣棰?16銆佹爣棰樺潡鈫掑叆鍙?16銆佸叾浣欏尯鍧?24锛涘浘闆嗗渾鐐逛笌鍥句箣闂?12锛堢粍浠舵牴鏀?grid锛夛紱淇℃伅鍖哄潡鍐呫€屾爣棰樷啋鍐呭鈫掕鏄庛€嶅悇 12锛涘叆鍙ｈ琛岄棿鍙戜笣绾裤€?
+- **绔欓暱涓夌偣淇锛堢鍥涜疆锛?*锛氭爣棰樹笅鑳跺泭缁熶竴灏忓彿锛?4 楂?/ 12 鍙峰瓧 / 鏃犳弿杈癸紝鍝佺被涓庨€傞厤鍚屽昂瀵革紝鐑尯鐢ㄤ吉鍏冪礌鎾戝洖 44锛夛紱鎺堟潈妗ｅ幓鎺夌矇鑹茶蒋鑳跺泭銆佹敼銆屾爣棰?+ 涓€琛岃鏄?+ 閫氭爮娆¤鎸夐挳銆嶏紝涓庨〉闈㈠叾瀹冨尯鍧楀悓涓€鎺掓硶锛涜瘎璁哄尯鍘绘帀鍗＄墖澶栧３銆佹爣棰樻敼銆屽叡 N 鏉¤瘎璁恒€? 澶村儚妤煎眰椤癸紝涓庡笘瀛愯鎯呰瘎璁哄尯涓€鑷淬€?
+- **閰嶈壊瀵归綈姒傚康鍥撅紙绗簲杞級**锛氬彇鏍疯嚜姒傚康鍥惧儚绱犫€斺€旈〉闈㈠簳 #FFFFFF銆佽緟鍔╁潡 #F1F1EF銆佹鏂?#242424銆佹瑕?#696965銆佷富鎿嶄綔 #C93845锛堜笌鎸囧崡棣栭〉缁熶竴瑙嗚鍚屾簮锛夈€傚彧鍦ㄦ湰椤典綔鐢ㄥ煙鍐呮崲鍙橀噺锛?lm-work / .lm-v31-work-actions锛夛紝涓嶅姩鍏ㄧ珯 token锛涙巿鏉冨窘绔犳敼涓€х伆銆佸渾鐐归€変腑澧ㄨ壊銆佸簳鏍忕櫧搴?+ 鍙戜笣绾裤€佽瘎璁哄彂甯冩寜閽悓涓绘搷浣滆壊銆?
+- **搴曟爮璁℃暟涓庡姩鏁堬紙绗叚杞級**锛氬畼鏂硅璇佹敼绾紙鏈〉浣滅敤鍩燂級锛涚偣璧?鏀惰棌鐨勮鏁扮Щ鍒板浘鏍囧彸渚э紝鈮? 涓囨姌鎴?1.1W锛堟柊澧?formatWan锛夛紱鐐硅禐鍋氥€岀孩鑹插疄蹇冪埍蹇?+ 寮硅烦 + 8 绮掓簠灏勩€嶇函 CSS 鍔ㄧ敾锛坧refers-reduced-motion 鍏抽棴锛夛紝鏀惰棌閫変腑鍥炬爣濉厖榛勮壊銆佹棤鍔ㄧ敾銆傝鏁版惉杩?mod_parts.likeCount / favoriteCount锛堣縼绉?1797400000 + 閽╁瓙鍘熷瓙澧炲噺锛岄伒瀹堛€屾湇鍔＄璁℃暟涓€寰嬪師瀛?SQL銆嶉搧寰嬶級銆?
+- **绾㈣壊鎻愪寒锛堢涓冭疆锛岀珯闀垮弽棣堛€屾殫娌夈€嶏級**锛氭湰椤典富鎿嶄綔鑹?`#C93845` 鈫?**椴滅孩 `#E02B45`**锛堢櫧瀛楀姣斿害 4.56:1锛屼粛杩?4.5 绾㈢嚎锛夛紱璁よ瘉寰界珷 / 鐐硅禐鐖卞績 / 搴曟爮涓绘寜閽?/ 璇勮鍙戝竷鎸夐挳缁熶竴涓鸿繖涓€鏀紝寰界珷娣＄孩搴曞悓姝ユ垚 `rgba(224,43,69,.10)`銆?
 
-- 结构按指南 05 重排：作者行 → 图集 → 标题/分类/适配机体/简介 → 在线 3D 体验（仅有模型文件时）→ 授权档 → 设计师店铺 → 玩家装机实例，授权与店铺一律靠后。
-- **新增评论区**：改件作品页可讨论。评论与帖子评论共用 `comments` 集合，靠新列 `targetType`（`post` / `mod_part`）分流；迁移 `1797100000_comments_target` 加列 + 索引并回填存量行（一律 `post`）。帖子侧查询把空串与 `post` 一并算作帖子评论，老数据不受影响。
-- 评论区只在详情页底部出现；未登录给登录入口，发布失败保留原文并提示；无评论给诚实空态（不掺演示数据）。
-- 验证：`tsc` 0 / 335 测试 / `next build` 过；本地独立 PB（`:8091`）跑迁移后实测——改件页发评论成功（新行 `targetType=mod_part`、`postId=改件 id`），帖子详情评论仍 3 条正常加载（无回归）。
+## 宸插彂鐗堬紙2026-12-03 路 feat/fix/style/docs锛夆€斺€?棣栭〉娓犻亾鏉¤窡鎵嬫寚璧?+ 鏁寸珯搴曡壊涓庡彂鐜版祦瀵嗗害 + 灏忎箰鍘?emoji + 渚濊禆瀹夊叏锛坅eb9393锛孭R #29鈥?35锛?
 
-- **改件详情页按指南 05 概念图 1:1 复刻**（2026-12-03）：大图横滑图集（整图吸附 + 计数 + 缩略点，点击灯箱）、作者行内联关注、标题/品类/适配机体/简介、3D 体验 + 授权 + 店铺 + 装机实例，底部**固定互动栏**（收藏 / 分享 / 店铺直达）。该路由同时纳入全屏（隐藏底栏，互动栏独占底部）。
-- **补齐收藏后端**：迁移 `1797200000_mod_part_favorites` 建 `mod_part_favorites`（唯一索引 ownerId+partId，规则只对本人开放）+ 钩子 `modfavorites.pb.js`（ownerId 按登录身份覆盖、只允许收藏 published 作品）；前端 `isModPartFavorite/setModPartFavorite` 乐观更新、失败回滚。实测收藏后刷新仍为「已收藏」。
-- 样式：新增 `v31-work.css`（只含 `.lm-work*` / `.lm-v31-work-actions` / `.lm-v31-part-favorite` / `.lm-follow--compact` 等本页专属规则，由参考实现按选择器抽取，不含整站换皮）。
-- **按概念图逐块对齐（第二轮）**：图集改成「一张大图 + 底部圆点」（去掉缩略条，4:3 满幅裁切）；「在线 3D 体验」与「适配机体」改成入口行（3D 用 next/dynamic 按需加载 three.js，不点开不进首屏 chunk）；固定互动栏改为概念图的「♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮」；顶栏补分享。
-- **补赞的后端**：迁移 `1797300000_mod_part_likes` 建 `mod_part_likes`（唯一索引 ownerId+partId、规则只对本人）+ 钩子 `modlikes.pb.js`（ownerId 按登录身份覆盖、只允许赞 published 作品）；API 计数用 totalItems，乐观更新失败回滚。
-- **排版节奏对齐概念图（第三轮，站长反馈"太拥挤、凌乱"）**：`.lm-work` 在移动端是 block（gap 不生效），区块之间实际 0 间距 → 改显式节奏：作者→图 12、图→标题 16、标题块→入口 16、其余区块 24；图集圆点与图之间 12（组件根改 grid）；信息区块内「标题→内容→说明」各 12；入口行行间发丝线。
-- **站长三点修正（第四轮）**：标题下胶囊统一小号（24 高 / 12 号字 / 无描边，品类与适配同尺寸，热区用伪元素撑回 44）；授权档去掉粉色软胶囊、改「标题 + 一行说明 + 通栏次要按钮」，与页面其它区块同一排法；评论区去掉卡片外壳、标题改「共 N 条评论」+ 头像楼层项，与帖子详情评论区一致。
-- **配色对齐概念图（第五轮）**：取样自概念图像素——页面底 #FFFFFF、辅助块 #F1F1EF、正文 #242424、次要 #696965、主操作 #C93845（与指南首页统一视觉同源）。只在本页作用域内换变量（.lm-work / .lm-v31-work-actions），不动全站 token；授权徽章改中性灰、圆点选中墨色、底栏白底 + 发丝线、评论发布按钮同主操作色。
-- **底栏计数与动效（第六轮）**：官方认证改红（本页作用域）；点赞/收藏的计数移到图标右侧，≥1 万折成 1.1W（新增 formatWan）；点赞做「红色实心爱心 + 弹跳 + 8 粒溅射」纯 CSS 动画（prefers-reduced-motion 关闭），收藏选中图标填充黄色、无动画。计数搬进 mod_parts.likeCount / favoriteCount（迁移 1797400000 + 钩子原子增减，遵守「服务端计数一律原子 SQL」铁律）。
-- **红色提亮（第七轮，站长反馈「暗沉」）**：本页主操作色 `#C93845` → **鲜红 `#E02B45`**（白字对比度 4.56:1，仍过 4.5 红线）；认证徽章 / 点赞爱心 / 底栏主按钮 / 评论发布按钮统一为这一支，徽章淡红底同步成 `rgba(224,43,69,.10)`。
+> 鍙戠増瀹炶瘉锛歸eb 鏈湴鏋勫缓 1.9min銆侀暅鍍忓杩?14s锛涙湇鍔″櫒 `up -d` 鍚庝笁鏌?pocketbase 鉁?/ web 鉁?/ worker 鏃ч暅鍍忕粡 force-recreate 鏀跺彛 鉁擄紱PB `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸 + `鉁?璁剧疆娉ㄥ叆`锛坅ppURL=https://lemo67.com銆佸浠?cron銆丼MTP銆乼rustedProxy銆佹棩蹇楃暀瀛?180 澶╋級锛寃eb `Ready in 440ms`锛実it HEAD `aeb9393`銆傜敓浜ч獙鏀讹細API 闂搁棬 10/10锛堜富鍩?200銆乭ttp鈫抙ttps 308銆亀ww鈫掍富鍩?301銆乤pi health 200銆乀urnstile 绌?token 400銆佹父瀹㈠笘瀛?200銆?admin 200銆佸閮ㄨ秴绠＄櫥褰?200銆侀椤?api 鍩熺収鐗囩洿閾?200锛夛紱鐢熶骇 CDP 390/1280 19/19锛堝簳鑹?`rgb(250,250,250)`銆佸彂鐜版祦鍗＄墖 186 / 宸﹀彸 6 / 鍒?6 / 琛?10銆侀灞忔笭閬撴潯 `visibility=hidden`銆侀《閮ㄤ笂婊氭媺鍑?`dock=32`銆佸唴瀹逛笅婊氭敹鍥炪€佸洖婊氬啀鎷夊嚭銆佹闈?sticky 鎭掓樉涓斿崰浣?`display:none`銆侀椤典笌鐧诲綍椤?console 0 error锛夛紱鐧诲綍椤垫棤婕旂ず鍑嵁/婕旂ず鎸夐挳锛宭ocalStorage 鏃犱細璇濋敭锛堜粎妗屽疇娆㈣繋鏍囪 `lemo.mascot.welcomed`锛夈€?
 
-## 已发版（2026-12-03 · feat/fix/style/docs）—— 首页渠道条跟手指走 + 整站底色与发现流密度 + 小乐去 emoji + 依赖安全（aeb9393，PR #29–#35）
+- **棣栭〉娓犻亾鏉★紙fix锛孭R #29锛?*锛?
+  - **鏀惰捣鎬?*锛氭笭閬撴潯鏁存潯钘忓湪椤舵爮鑳屽悗锛坄translateY(calc(-100% - 1px))` + `visibility:hidden`锛岃繛涓嬭竟绾夸竴璧烽€€杩涘幓锛屼篃涓嶈繘 Tab 搴忥級锛屼笉鍐嶆湁 opacity 杩囨浮锛屽彧鍋氫綅绉汇€?
+  - **楂樺害鍑忓崐**锛氱Щ鍔ㄧ鏉￠珮 **62 鈫?32px** 鈥斺€?涓婁笅鐣欑櫧 8鈫?銆佽鍐呮爣绛句笂涓?`padding` 褰掗浂銆佸垎绫绘寜閽珮搴︽敹鍒?24锛涘搴︿繚鎸侀€氭爮锛堜笂涓€鐗堢殑灞呬腑绐勫崱鎸夌敤鎴疯姹傛挙鍥烇紝`--lemo-channelbar-w` 涓€骞跺垹鎺夛級銆傛悳绱?鍒嗙被灞曞紑鏃跺彧鎸夊唴瀹归暱楂橈紙鎼滅储鎬佸疄娴?76px锛夈€備唬浠凤細鏍囩鐨勭偣鍑婚珮搴︿篃璺熺潃鍙樼煯锛堜綆浜?44px 瑙︽帶涓嬮檺锛夛紝宸插湪楠屾敹閲屾敞鏄庛€?
+  - **婊戝嚭 + 鎺ㄤ綅**锛氭柊澧?`.lm-channelbar-dock` 鍗犱綅锛堜粎 <960 娓叉煋锛夛紝楂樺害璺熸笭閬撴潯瀹為檯楂樺害锛圚omeTabs 鐢?ResizeObserver 閲忚繘 `--lm-cb-h`锛夛紝涓庢潯鏈綋鍏辩敤 `--lemo-slide-dur` / `--lemo-slide-ease`锛坱okens.css 鏂板锛夆€斺€?鏉℃粦鍑哄楂橈紝鍐呭灏辫鏁翠綋寰€涓嬫帹澶氬皯锛涙敹鍥炴椂鏁翠綋閫€鍥炪€傛悳绱?鍒嗙被灞曞紑鏃舵潯楂樺彉澶э紝鍗犱綅鍚屾闀块珮銆?
+  - **瑙﹀彂鏀规垚鏂瑰悜鍒ゅ畾**锛歚scroll` 浜嬩欢绱浣嶇Щ杩?6px 鎵嶅彉鍚?鈥斺€?`scrollY` 鍙樺皬锛堟墜鎸囧線涓嬪垝 / 寰€鍥炵湅锛夆啋 鎷夊嚭锛涘彉澶э紙鎵嬫寚寰€涓婂垝 / 缁х画鐪嬩笅闈㈢殑鍐呭锛夆啋 鏀跺洖銆?*涓€杩涢椤碉紙y=0锛変篃鑳界洿鎺ュ敜鍑?*锛氶〉闈㈠凡鍒伴《銆佹粴涓嶅姩鏃朵笉浼氬啀鏈?scroll 浜嬩欢锛屾墍浠ュ彟鎸備袱鏉″厹搴?鈥斺€?寰€涓婃粴锛堟粴杞?瑙︽帶鏉?`deltaY<-4`锛夋垨鎸変綇寰€涓嬫嫋 12px锛堣Е鎽革級閮界洿鎺ユ媺鍑恒€傜▼搴忓寲婊氬姩锛堝垏 tab / 鎼滅储澶嶄綅鐨?`scrollToActivePanel`锛夌粰 500ms 鎶戝埗绐楋紝鍚﹀垯鍒氱偣鍑烘潵鐨勬潯浼氳褰撴垚銆屽線涓婂垝銆嶇珛鍒绘敹鎺夈€?
+  - **婊氬姩閿氬畾**锛氭帹浣嶆湡闂?`html:has(.lm-channelbar-dock){overflow-anchor:none}`锛堜綔鐢ㄥ煙闄?<960 棣栭〉锛夈€傚惁鍒?Chrome/Edge 浼氭妸銆屼笂鏂归暱楂樸€嶈嚜鍔ㄨˉ鍥炴粴鍔ㄩ噺锛屽唴瀹圭汗涓濅笉鍔紙鏈湴瀹炴祴 scrollY 200 鈫?261锛夛紝鎷夊嚭鎰熷張閫€鍥炴诞灞傘€?
+  - **鍒囬潰鏉垮浣?*锛歚scrollToActivePanel` 鍦ㄧЩ鍔ㄧ鏀圭敤銆岄《鏍?+ 鍗犱綅褰撳墠楂樺害銆嶇畻鍚搁《鍋忕Щ锛堟闈粛鐢ㄦ潯楂橈級鈥斺€?杩囨浮涓潯楂?鈮?鍗犱綅楂橈紝缁х画鐢ㄦ潯楂樹細澶氬噺涓€浠斤紙瀹炴祴鍙栨秷鎼滅储鍚庨〉闈㈠仠鍋?33px锛夈€傘€屽彇娑堛€嶆悳绱㈤『鎵嬫敹鍥炴笭閬撴潯銆?
+  - **妗岄潰 鈮?60 闆舵敼鍔?*锛氭笭閬撴潯浠?sticky 鎭掓樉锛屽崰浣?`display:none`銆?
+  - **楠岃瘉**锛歵sc 0 / 332 娴嬭瘯 / build锛涚嫭绔嬪伐浣滄爲 3000 鐢熶骇鏋勫缓 + 鏃犲ご Edge锛?90脳844銆?280脳800锛?1/11 鏂█锛夛細棣栧睆 `visibility=hidden`銆佹暣鏉″湪椤舵爮鑳屽悗锛坱op 鈭?3 / 楂?32.3锛夈€佸崰浣?0銆佸搴?390 閫氭爮锛涘垰杩涢椤碉紙y=0锛夊線涓婃粴 鈫?鐩存帴鎷夊嚭锛堝崰浣?32 = 鏉￠珮銆侀潰鏉块《 104 = 72 + 32锛夛紱寰€涓婂垝鍒?200 鈫?鏀跺洖锛堝崰浣?0锛夛紱寰€涓嬪垝鍥?120 鈫?鎷夊嚭锛坄translateY=0`銆侀潰鏉块《 鈭?6 = 72 鈭?120 + 32锛屽唴瀹硅鎺ㄤ笅鍘伙級锛涙媺鍑烘€佺偣銆岃鍧涖€嶁啋 闈㈡澘澶嶄綅鍚庢潯浠嶅湪锛坄y=8` 鏃跺彲瑙侊級锛涙闈?1280锛歴ticky 鎭掓樉銆佸 1265銆佸崰浣?`display:none`銆傚彟鍔犻獙锛氭悳绱㈠睍寮€鏃舵潯楂?76 涓斿崰浣嶅悓姝ャ€佸垎绫诲睍寮€ 120銆?
+- **鏁寸珯搴曡壊涓庨椤靛彂鐜版祦瀵嗗害锛坰tyle锛?*锛?
+  - **椤甸潰搴曡壊**锛歚#f5f5f5 鈫?#fafafa`锛堟柊澧?`--lemo-bg-page`锛宐ody 鐢ㄥ畠锛夈€傚彇鍊兼潵鑷敤鎴锋彁渚涚殑 390 瀹藉皬绾功鎴浘锛氫俊鎭祦涓や晶鐣欑櫧瀹炴祴 `rgb(250,250,248)`锛屽悓涓€寮犲浘閲岀函鐧藉尯鍩熶粛鏄?`255`锛堟帓闄よ壊鍋?鍘嬬缉鍋忕Щ锛夈€傝緭鍏ユ銆佹偓娴潰銆乭over 浠嶇敤 `--lemo-bg`锛屽惁鍒欑櫧鑹查《鏍忎笂鐨勬悳绱㈣兌鍥婁細娑堝け銆?
+  - **棣栭〉鍙戠幇娴佸瘑搴?*锛堢敤鎴蜂护锛氱収灏忕孩涔︾殑甯栧瓙鎺掑竷锛夛細宸﹀彸鐣欑櫧 16 鈫?**6px**銆佸垪闂磋窛 8 鈫?**6px**銆佽闂磋窛 8 鈫?**10px**锛屽崱鐗囧 175 鈫?**186px**锛堝皬绾功瀹炴祴鍚屼负 186锛夈€傚仛娉曟槸 `.lm-feed-panel` 璐?margin 鎷夊嚭锛?*鍙綔鐢ㄤ簬鍙戠幇娴侀潰鏉?*锛氳鍧?瀹樻柟鏄崟鍒楀浘鏂囧垪琛紝鍘嬪埌 6px 鍚庡彸渚с€屽洖澶?娴忚銆嶇粺璁″垪浼氳瑁侊紙鏈湴瀹炴祴锛夛紱涓汉涓婚〉銆佹敹钘忕瓑鍏辩敤 `.lm-waterfall` 鐨勯〉闈篃涓嶅姩锛屾闈?4/5 鍒椾笉鍔ㄣ€?
+  - **楠岃瘉**锛?90 瀹炴祴 `bodyBg rgb(250,250,250)`銆佸彂鐜版祦宸﹀彸 6 / 鍒?6 / 琛?10銆佸崱鐗?186銆乣scrollW=390` 鏃犳í鍚戞孩鍑猴紱璁哄潧鍥炲埌 16px 鍚庡崱鐗囧畬鏁翠笉瑁佸垏锛涙闈?1280 浠嶆槸 4 鍒?16/24 闂磋窛銆佸簳鑹插悓姝ヤ负鏂扮伆銆?
+- **灏忎箰鍘?emoji锛坒ix锛孭R #31/#33锛?*锛氬皬涔愬洖澶嶅己鍒跺幓 emoji锛屽苟鎸夎疆娆¤ˉ棰滄枃瀛楋紙e2756b8锛夛紱鎻愮ず璇嶅悓姝ユ敼涓哄彲鐖辩湡浜洪銆佸厑璁稿厠鍒朵娇鐢ㄩ鏂囧瓧锛?d270c7/71dbed7锛夈€?
+- **渚濊禆瀹夊叏涓?CI锛圥R #32锛?*锛?
+  - 灏嗕紶閫掍緷璧?cross-spawn 鏇存柊鍒?7.1.2锛屼慨澶?Windows 鎵瑰鐞嗚皟鐢ㄧ浉鍏崇殑瀹夊叏鍏憡 GHSA-ghv9-86vm-4v8m銆?
+  - PR CI 浣跨敤涓庣敓浜ч暅鍍忎竴鑷寸殑 Node.js 22锛屽苟浣跨敤 npm 瀹樻柟婧愬璁?Web 鍜?worker 鐢熶骇渚濊禆锛岄珮鍗卞強涓ラ噸鍏憡浼氫娇妫€鏌ュけ璐ャ€?
+- **鏂囨。涓庤祫浜у瓨鏀撅紙PR #30/#34/#35锛?*锛?
+  - 鏇存柊 README 鍜屾枃妗ｇ储寮曪紝琛ラ綈绾夸笂鍏ュ彛銆佸湪閫?PR 涓庡皬涔愭ā鍧楃殑浠ｇ爜瀵艰埅銆?
+  - 瀵归綈鍩熷悕銆丠TTPS銆佸妗堝叕绀哄拰鎶曠鑳藉姏鐨勪笂绾胯褰曪紝娓呯悊寰呭姙鍙婂彂甯冩棩蹇楅噷鐨勮繃鏈熺姸鎬併€?
+  - 瑙勫垝绫绘枃涔﹂泦涓埌 `docs/planning/`锛歅LAN銆乀ODO銆丒XPERIENCE-ROADMAP銆丮ETRICS銆丮ARKET銆丆OMMUNITY 涓庝骇鍝佽鍒?Word 鍩虹嚎锛涙柊澧炵洰褰曠储寮曪紝骞跺悓姝ヤ慨姝ｅ叏浠撻摼鎺ャ€佹寚鏍囧埛鏂拌剼鏈矾寰勪笌鏂囨。绱㈠紩銆?
+  - 褰掓。銆奓EMO Agent 寮€鍙戞嫇灞曡鍒掍功 V1.0銆嬪埌 `docs/planning/`锛岀洰褰曠储寮曡ˉ璇ユ枃涔︾殑鐢ㄩ€斾笌鎵ц鍙ｅ緞銆?
+  - 鏂板缓 `docs/design/`锛氬綊妗ｃ€奓EMO Brand System V1.0銆嬶紙Markdown 涓?Word 鍘熶欢锛変笌銆奓EMO UI/UX 鍓嶇璁捐瑙勮寖 V1.0銆嬶紝鐩綍绱㈠紩鍐欐竻銆岀幇琛?Token 浠?tokens.css 涓哄噯銆佸搧鐗?V1.0 浠嶆槸鎻愭銆嶃€?
+  - 鏄庣‘瑙勫垝涓庤璁″師浠躲€丆I 浜х墿銆佸彂甯冨埗鍝佸拰绾夸笂闈欐€佽祫婧愮殑瀛樻斁浣嶇疆锛屽湪鏂囨。绱㈠紩鎻愪緵鍏ュ彛銆?
 
-> 发版实证：web 本地构建 1.9min、镜像外运 14s；服务器 `up -d` 后三查 pocketbase ✓ / web ✓ / worker 旧镜像经 force-recreate 收口 ✓；PB `Server started` + `✓ 14 个业务集合齐备` + `✓ 设置注入`（appURL=https://lemo67.com、备份 cron、SMTP、trustedProxy、日志留存 180 天），web `Ready in 440ms`，git HEAD `aeb9393`。生产验收：API 闸门 10/10（主域 200、http→https 308、www→主域 301、api health 200、Turnstile 空 token 400、游客帖子 200、/admin 200、外部超管登录 200、首页 api 域照片直链 200）；生产 CDP 390/1280 19/19（底色 `rgb(250,250,250)`、发现流卡片 186 / 左右 6 / 列 6 / 行 10、首屏渠道条 `visibility=hidden`、顶部上滚拉出 `dock=32`、内容下滚收回、回滚再拉出、桌面 sticky 恒显且占位 `display:none`、首页与登录页 console 0 error）；登录页无演示凭据/演示按钮，localStorage 无会话键（仅桌宠欢迎标记 `lemo.mascot.welcomed`）。
+## 宸插彂鐗堬紙2026-12-02 路 feat/fix锛夆€斺€?`/agent` 鐙珛鍏ㄥ睆浠诲姟甯冨眬 + 妗屽疇寮€鍏充袱鎬佸悓瀛楁暟锛坈5e9fde锛孭R #26/#27锛?
 
-- **首页渠道条（fix，PR #29）**：
-  - **收起态**：渠道条整条藏在顶栏背后（`translateY(calc(-100% - 1px))` + `visibility:hidden`，连下边线一起退进去，也不进 Tab 序），不再有 opacity 过渡，只做位移。
-  - **高度减半**：移动端条高 **62 → 32px** —— 上下留白 8→4、行内标签上下 `padding` 归零、分类按钮高度收到 24；宽度保持通栏（上一版的居中窄卡按用户要求撤回，`--lemo-channelbar-w` 一并删掉）。搜索/分类展开时只按内容长高（搜索态实测 76px）。代价：标签的点击高度也跟着变矮（低于 44px 触控下限），已在验收里注明。
-  - **滑出 + 推位**：新增 `.lm-channelbar-dock` 占位（仅 <960 渲染），高度跟渠道条实际高度（HomeTabs 用 ResizeObserver 量进 `--lm-cb-h`），与条本体共用 `--lemo-slide-dur` / `--lemo-slide-ease`（tokens.css 新增）—— 条滑出多高，内容就被整体往下推多少；收回时整体退回。搜索/分类展开时条高变大，占位同步长高。
-  - **触发改成方向判定**：`scroll` 事件累计位移过 6px 才变向 —— `scrollY` 变小（手指往下划 / 往回看）→ 拉出；变大（手指往上划 / 继续看下面的内容）→ 收回。**一进首页（y=0）也能直接唤出**：页面已到顶、滚不动时不会再有 scroll 事件，所以另挂两条兜底 —— 往上滚（滚轮/触控板 `deltaY<-4`）或按住往下拖 12px（触摸）都直接拉出。程序化滚动（切 tab / 搜索复位的 `scrollToActivePanel`）给 500ms 抑制窗，否则刚点出来的条会被当成「往上划」立刻收掉。
-  - **滚动锚定**：推位期间 `html:has(.lm-channelbar-dock){overflow-anchor:none}`（作用域限 <960 首页）。否则 Chrome/Edge 会把「上方长高」自动补回滚动量，内容纹丝不动（本地实测 scrollY 200 → 261），拉出感又退回浮层。
-  - **切面板复位**：`scrollToActivePanel` 在移动端改用「顶栏 + 占位当前高度」算吸顶偏移（桌面仍用条高）—— 过渡中条高 ≠ 占位高，继续用条高会多减一份（实测取消搜索后页面停偏 33px）。「取消」搜索顺手收回渠道条。
-  - **桌面 ≥960 零改动**：渠道条仍 sticky 恒显，占位 `display:none`。
-  - **验证**：tsc 0 / 332 测试 / build；独立工作树 3000 生产构建 + 无头 Edge（390×844、1280×800，11/11 断言）：首屏 `visibility=hidden`、整条在顶栏背后（top −33 / 高 32.3）、占位 0、宽度 390 通栏；刚进首页（y=0）往上滚 → 直接拉出（占位 32 = 条高、面板顶 104 = 72 + 32）；往上划到 200 → 收回（占位 0）；往下划回 120 → 拉出（`translateY=0`、面板顶 −16 = 72 − 120 + 32，内容被推下去）；拉出态点「论坛」→ 面板复位后条仍在（`y=8` 时可见）；桌面 1280：sticky 恒显、宽 1265、占位 `display:none`。另加验：搜索展开时条高 76 且占位同步、分类展开 120。
-- **整站底色与首页发现流密度（style）**：
-  - **页面底色**：`#f5f5f5 → #fafafa`（新增 `--lemo-bg-page`，body 用它）。取值来自用户提供的 390 宽小红书截图：信息流两侧留白实测 `rgb(250,250,248)`，同一张图里纯白区域仍是 `255`（排除色偏/压缩偏移）。输入框、悬浮面、hover 仍用 `--lemo-bg`，否则白色顶栏上的搜索胶囊会消失。
-  - **首页发现流密度**（用户令：照小红书的帖子排布）：左右留白 16 → **6px**、列间距 8 → **6px**、行间距 8 → **10px**，卡片宽 175 → **186px**（小红书实测同为 186）。做法是 `.lm-feed-panel` 负 margin 拉出，**只作用于发现流面板**：论坛/官方是单列图文列表，压到 6px 后右侧「回复/浏览」统计列会被裁（本地实测）；个人主页、收藏等共用 `.lm-waterfall` 的页面也不动，桌面 4/5 列不动。
-  - **验证**：390 实测 `bodyBg rgb(250,250,250)`、发现流左右 6 / 列 6 / 行 10、卡片 186、`scrollW=390` 无横向溢出；论坛回到 16px 后卡片完整不裁切；桌面 1280 仍是 4 列 16/24 间距、底色同步为新灰。
-- **小乐去 emoji（fix，PR #31/#33）**：小乐回复强制去 emoji，并按轮次补颜文字（e2756b8）；提示词同步改为可爱真人风、允许克制使用颜文字（3d270c7/71dbed7）。
-- **依赖安全与 CI（PR #32）**：
-  - 将传递依赖 cross-spawn 更新到 7.1.2，修复 Windows 批处理调用相关的安全公告 GHSA-ghv9-86vm-4v8m。
-  - PR CI 使用与生产镜像一致的 Node.js 22，并使用 npm 官方源审计 Web 和 worker 生产依赖，高危及严重公告会使检查失败。
-- **文档与资产存放（PR #30/#34/#35）**：
-  - 更新 README 和文档索引，补齐线上入口、在途 PR 与小乐模块的代码导航。
-  - 对齐域名、HTTPS、备案公示和投稿能力的上线记录，清理待办及发布日志里的过期状态。
-  - 规划类文书集中到 `docs/planning/`：PLAN、TODO、EXPERIENCE-ROADMAP、METRICS、MARKET、COMMUNITY 与产品规划 Word 基线；新增目录索引，并同步修正全仓链接、指标刷新脚本路径与文档索引。
-  - 归档《LEMO Agent 开发拓展计划书 V1.0》到 `docs/planning/`，目录索引补该文书的用途与执行口径。
-  - 新建 `docs/design/`：归档《LEMO Brand System V1.0》（Markdown 与 Word 原件）与《LEMO UI/UX 前端设计规范 V1.0》，目录索引写清「现行 Token 以 tokens.css 为准、品牌 V1.0 仍是提案」。
-  - 明确规划与设计原件、CI 产物、发布制品和线上静态资源的存放位置，在文档索引提供入口。
+> 鍙戠増瀹炶瘉锛氶暅鍍忓杩愭湰鍦版瀯寤?1.0min + 浼犺緭 10s锛涗笁鏌?PB/worker 鏃ч暅鍍忓亣璞＄粡 force-recreate 鏀跺彛銆亀eb 鉁擄紱PB `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸 + 璁剧疆娉ㄥ叆锛泈eb `Ready in 847ms`锛沢it HEAD `c5e9fde`銆傜敓浜?390 CDP锛歚/agent` 姘村悎銆佹棤绔欑偣 TopBar/BottomNav/椤佃剼銆乣pageH=844`銆乣docScrollH=844`銆佸唴瀹瑰尯 636/657 鍙粴銆佸ご閮?64px銆佽緭鍏ユ爮璐村簳 844銆佹寜閽€屾敹璧锋瀹犮€?6px銆乧onsole 0 error锛涘閮ㄨ秴绠＄櫥褰?200銆乣api.lemo67.com/api/health` 200銆?
 
-## 已发版（2026-12-02 · feat/fix）—— `/agent` 独立全屏任务布局 + 桌宠开关两态同字数（c5e9fde，PR #26/#27）
+- **鐙珛鍏ㄥ睆**锛歚/agent` 涓嶅啀鍙犵珯鐐?TopBar / 搴曢儴瀵艰埅 / 椤佃剼锛屾暣椤甸攣 `100dvh`锛涘ご閮紙杩斿洖 / 灏忎箰 / 妗屽疇 / 鍘嗗彶锛変笌杈撳叆鏍忕敱 flex 鍥哄畾鍦ㄤ笂涓嬩袱绔紝鍙湁 `.lm-agentbody` 婊氬姩銆?
+- **瀹夊叏鍖轰笌杞敭鐩?*锛歝omposer 鐨?`padding-bottom` 鍙?`max(--lemo-bottom-safe, --lemo-keyboard-inset)`锛岄敭鐩樺脊璧锋椂杈撳叆妗嗚创閿洏涓婃部銆佷笉涓?home indicator 鐨?34px 鍙犲姞锛涚Щ鍔ㄧ鍘嗗彶鎶藉眽鍚屾璁╀綅锛涢《閮ㄥ畨鍏ㄥ尯鐢卞ご閮?`env(safe-area-inset-top)` 澶勭悊銆?
+- **妗岄潰**锛氫繚鐣?280px 鍘嗗彶渚ф爮骞舵媺婊¤鍙ｉ珮锛涢『甯︿慨 `.lm-main--fullscreen` 鍦?鈮?60px 琚?`.lm-main` 鐨?24px 搴?padding 瑕嗙洊鐨勯棶棰橈紙浼氭妸 100dvh 椤跺嚭瑙嗗彛銆佹暣椤靛彲婊氾級銆?
+- **妗屽疇鎸夐挳**锛氬紑=銆屾敹璧锋瀹犮€嶏紙鐐瑰嚮鍏抽棴锛夈€佸叧=銆屽敜鍥炴瀹犮€嶏紙鐐瑰嚮寮€鍚級锛屼袱鎬佸潎 4 瀛椼€佹亽 86px锛宍aria-label` 鍚屾锛涗笉鍐嶅嚭鐜般€屽敜鍥?鍏抽棴銆嶇殑鍙嶄箟銆?
+- **绐勫睆琛ヤ竵锛堚墹375px锛?*锛氶殣钘忚韩浠藉窘绔?+ 鐘舵€佹枃瀛楀崟琛岀渷鐣ワ紝360/375/390 澶撮儴鍧囧洖鍒?64px锛堜慨澶嶅墠 360=103銆?75=85锛夛紱390 浠ヤ笂寰界珷鐓у父鏄剧ず銆?
+- **楠岃瘉**锛歵sc 0 / 332 娴嬭瘯 / build锛涙湰鍦?360/375/390/424 涓?390/424/1280 CDP 鍏ㄨ繃锛涚敓浜?390 濡備笂锛涙皵娉°€?5s銆屽敜鍥炲皬涔愩€嶈兌鍥娿€乣/me` 鍏ュ彛涓庢瀹犺涓哄潎鏈姩銆?
 
-> 发版实证：镜像外运本地构建 1.0min + 传输 10s；三查 PB/worker 旧镜像假象经 force-recreate 收口、web ✓；PB `Server started` + `✓ 14 个业务集合齐备` + 设置注入；web `Ready in 847ms`；git HEAD `c5e9fde`。生产 390 CDP：`/agent` 水合、无站点 TopBar/BottomNav/页脚、`pageH=844`、`docScrollH=844`、内容区 636/657 可滚、头部 64px、输入栏贴底 844、按钮「收起桌宠」86px、console 0 error；外部超管登录 200、`api.lemo67.com/api/health` 200。
+## 宸插彂鐗堬紙2026-12-02 路 fix锛夆€斺€?姘旀场 脳 涓庛€屾敹璧枫€嶄綔鐢ㄤ簰鎹紙2ee94a0锛孭R #24锛?
 
-- **独立全屏**：`/agent` 不再叠站点 TopBar / 底部导航 / 页脚，整页锁 `100dvh`；头部（返回 / 小乐 / 桌宠 / 历史）与输入栏由 flex 固定在上下两端，只有 `.lm-agentbody` 滚动。
-- **安全区与软键盘**：composer 的 `padding-bottom` 取 `max(--lemo-bottom-safe, --lemo-keyboard-inset)`，键盘弹起时输入框贴键盘上沿、不与 home indicator 的 34px 叠加；移动端历史抽屉同步让位；顶部安全区由头部 `env(safe-area-inset-top)` 处理。
-- **桌面**：保留 280px 历史侧栏并拉满视口高；顺带修 `.lm-main--fullscreen` 在 ≥960px 被 `.lm-main` 的 24px 底 padding 覆盖的问题（会把 100dvh 顶出视口、整页可滚）。
-- **桌宠按钮**：开=「收起桌宠」（点击关闭）、关=「唤回桌宠」（点击开启），两态均 4 字、恒 86px，`aria-label` 同步；不再出现「唤回=关闭」的反义。
-- **窄屏补丁（≤375px）**：隐藏身份徽章 + 状态文字单行省略，360/375/390 头部均回到 64px（修复前 360=103、375=85）；390 以上徽章照常显示。
-- **验证**：tsc 0 / 332 测试 / build；本地 360/375/390/424 与 390/424/1280 CDP 全过；生产 390 如上；气泡、15s「唤回小乐」胶囊、`/me` 入口与桌宠行为均未动。
+> 鍙戠増瀹炶瘉锛歸eb/pocketbase/worker 涓夋煡鍏?鉁擄紙PB/worker 鏃ч暅鍍忓亣璞＄粡 force-recreate 鏀跺彛锛夛紱web `Ready in 1176ms`锛涚敓浜?390 CDP锛毭?`aria=鏀惰捣姘旀场` 鐐瑰嚮鍚?bubble=false / pet=true / recall=false锛涖€屾敹璧枫€峘aria=鏀惰捣灏忎箰` 鐐瑰嚮鍚?pet=false / recall=true锛涘璇濋€氶亾鏈彈褰卞搷銆?
 
-## 已发版（2026-12-02 · fix）—— 气泡 × 与「收起」作用互换（2ee94a0，PR #24）
+- 姘旀场鍙充笂瑙掕８ 脳 鏀逛负**鍙敹璧锋皵娉?*锛屾瀹犵暀鍦ㄥ師鍦帮紙`aria-label=鏀惰捣姘旀场`锛夈€?
+- 姘旀场鍐呫€屾敹璧枫€嶆寜閽敼涓?*鏀惰捣妗屽疇**锛屽嚭 15s銆屽敜鍥炲皬涔愩€嶈兌鍥婏紙`aria-label=鏀惰捣灏忎箰`锛夈€?
+- 鍏朵綑涓嶅彉锛毭?浠嶆棤鍦嗗湀/杈规/搴曡壊锛屾寜閽粛銆岃亰涓ゅ彞 / 鏀惰捣銆嶏紝瑙嗚涓庝綅缃笉鍔ㄣ€?
+- 楠岃瘉锛?90 鐪熷疄榧犳爣鈥斺€旂偣 脳 bubble=false / pet=true / recall=false锛涘啀鐐规瀹犲嚭姘旀场锛岀偣銆屾敹璧枫€峱et=false / recall=true锛?440 鎴浘锛泃sc 0 / 332 娴嬭瘯 / build 杩囥€?
 
-> 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 1176ms`；生产 390 CDP：× `aria=收起气泡` 点击后 bubble=false / pet=true / recall=false；「收起」`aria=收起小乐` 点击后 pet=false / recall=true；对话通道未受影响。
+## 宸插彂鐗堬紙2026-12-02 路 fix锛夆€斺€?鍏抽棴 脳 鍐呯疆姘旀场 + 銆屾敹璧枫€嶅彧鏀舵皵娉★紙b1c631c锛孭R #22锛?
 
-- 气泡右上角裸 × 改为**只收起气泡**，桌宠留在原地（`aria-label=收起气泡`）。
-- 气泡内「收起」按钮改为**收起桌宠**，出 15s「唤回小乐」胶囊（`aria-label=收起小乐`）。
-- 其余不变：× 仍无圆圈/边框/底色，按钮仍「聊两句 / 收起」，视觉与位置不动。
-- 验证：390 真实鼠标——点 × bubble=false / pet=true / recall=false；再点桌宠出气泡，点「收起」pet=false / recall=true；1440 截图；tsc 0 / 332 测试 / build 过。
+> 鍙戠増瀹炶瘉锛歸eb/pocketbase/worker 涓夋煡鍏?鉁擄紙PB/worker 鏃ч暅鍍忓亣璞＄粡 force-recreate 鏀跺彛锛夛紱web `Ready in 841ms`锛涚敓浜?390 CDP锛氭棫宸︿笂瑙掑弶涓嶅瓨鍦ㄣ€伱?鍦ㄦ皵娉″唴鍙充笂瑙掞紙28px 瑙嗚 / 44px 鐑尯銆乥order 0 / 閫忔槑搴?/ 鏃犲渾瑙掞級銆佹皵娉″姩浣溿€岃亰涓ゅ彞 / 鏀惰捣銆嶏紱鐐广€屾敹璧枫€峛ubble=false / pet=true / recall=false锛涚偣 脳 pet=false / recall=true锛沗scrollW=390`锛涘璇濋€氶亾鏈彈褰卞搷銆?
 
-## 已发版（2026-12-02 · fix）—— 关闭 × 内置气泡 + 「收起」只收气泡（b1c631c，PR #22）
+- 姘旀场鍙充笂瑙掓敼涓?*瑁?脳**锛堟棤鍦嗗湀/杈规/搴曡壊锛岃瑙?28px銆?4px 鐑尯锛夛紝骞剁粰棣栬鐣欏彸鍐呰竟璺濓紱鐐瑰嚮浠嶆槸鏀惰捣妗屽疇锛堝嚭 15s銆屽敜鍥炲皬涔愩€嶈兌鍥婏級銆?
+- 姘旀场鎭㈠銆岃亰涓ゅ彞 / 鏀惰捣銆嶅弻鎸夐挳锛?*銆屾敹璧枫€嶅彧鍏抽棴姘旀场锛屾瀹犵暀鍦ㄥ師鍦?*锛涖€岃亰涓ゅ彞銆嶈繘瀵硅瘽銆?
+- 妗屽疇鏈綋宸︿笂瑙掑渾鍙変粛涓嶆仮澶嶏紱`/agent` 澶撮儴銆屽敜鍥炴瀹犮€嶄笌 `/me` 鍏ュ彛涓嶅彉銆?
+- 楠岃瘉锛?90/1440 鎴浘鈥斺€斆?鍦ㄦ皵娉″唴鍙充笂瑙掋€佹棤鍦嗗湀锛涚偣銆屾敹璧枫€嶆皵娉℃秷澶辫€屾瀹犺繕鍦紱鍐嶇偣妗屽疇姘旀场澶嶇幇锛涚偣 脳 鎵嶆敹璧锋瀹犲苟鍑哄敜鍥炶兌鍥婏紱tsc 0 / 332 娴嬭瘯 / build 杩囥€?
 
-> 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 841ms`；生产 390 CDP：旧左上角叉不存在、× 在气泡内右上角（28px 视觉 / 44px 热区、border 0 / 透明底 / 无圆角）、气泡动作「聊两句 / 收起」；点「收起」bubble=false / pet=true / recall=false；点 × pet=false / recall=true；`scrollW=390`；对话通道未受影响。
+## 宸插彂鐗堬紙2026-12-02 路 fix锛夆€斺€?妗屽疇鍏抽棴鍙夊彿绉诲叆姘旀场鍙充笅瑙掞紙1fac601锛孭R #20锛?
 
-- 气泡右上角改为**裸 ×**（无圆圈/边框/底色，视觉 28px、44px 热区），并给首行留右内边距；点击仍是收起桌宠（出 15s「唤回小乐」胶囊）。
-- 气泡恢复「聊两句 / 收起」双按钮：**「收起」只关闭气泡，桌宠留在原地**；「聊两句」进对话。
-- 桌宠本体左上角圆叉仍不恢复；`/agent` 头部「唤回桌宠」与 `/me` 入口不变。
-- 验证：390/1440 截图——× 在气泡内右上角、无圆圈；点「收起」气泡消失而桌宠还在；再点桌宠气泡复现；点 × 才收起桌宠并出唤回胶囊；tsc 0 / 332 测试 / build 过。
+> 鍙戠増瀹炶瘉锛歸eb/pocketbase/worker 涓夋煡鍏?鉁擄紙PB/worker 鏃ч暅鍍忓亣璞＄粡 force-recreate 鏀跺彛锛夛紱web `Ready in 799ms`锛涚敓浜?390 CDP锛氭棫宸︿笂瑙掑弶涓嶅瓨鍦ㄣ€佺偣鍑绘皵娉″彸涓嬭 脳锛?2px 瑙嗚 / 44px 鐑尯锛夋敹璧?鈫?宸︿笅瑙掋€屽敜鍥炲皬涔愩€嶈兌鍥婂嚭鐜帮紱`scrollW=390`锛涘璇濋€氶亾鏈彈褰卞搷銆?
 
-## 已发版（2026-12-02 · fix）—— 桌宠关闭叉号移入气泡右下角（1fac601，PR #20）
+- **鍘绘帀妗屽疇宸︿笂瑙掔殑 hover 鍦嗗弶**锛坄.lm-mascot__close` 鍙婂叾 CSS 鍏ㄥ垹锛夛細妗屽疇鏈綋涓嶅啀鎸傚叧闂寜閽紝鐐瑰嚮鍙礋璐ｅ嚭姘旀场/鍙嶉銆?
+- **鍦嗗舰 脳 绉诲埌鐐瑰嚮灏忎箰寮瑰嚭鐨勬皵娉″彸涓嬭**锛?2px 瑙嗚銆?4px 鐑尯銆佺櫧搴曡交闃村奖锛涙皵娉″姩浣滃彧鐣欍€岃亰涓ゅ彞銆嶏紝鍏抽棴缁熶竴璧拌繖涓?脳銆?
+- 鍏抽棴鍚庝粛璧颁笂涓€鎵圭殑銆?5s 鍞ゅ洖灏忎箰銆嶈兌鍥婏紱鏃犺涓?鎺ュ彛/杩佺Щ鍙樺寲銆?
+- 楠岃瘉锛?90 瑙嗗彛 CDP鈥斺€攈over 妗屽疇鏃犲弶锛涚偣妗屽疇鍑烘皵娉?鈫?鐐瑰彸涓嬭 脳 鏀惰捣 鈫?宸︿笅瑙掋€屽敜鍥炲皬涔愩€嶅嚭鐜?鈫?鐐瑰洖鎭㈠锛?agent 澶撮儴銆屽敜鍥炴瀹犮€嶄笉鍙楀奖鍝嶏紱tsc 0 / 332 娴嬭瘯 / build 杩囥€?
 
-> 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 799ms`；生产 390 CDP：旧左上角叉不存在、点击气泡右下角 ×（32px 视觉 / 44px 热区）收起 → 左下角「唤回小乐」胶囊出现；`scrollW=390`；对话通道未受影响。
+## 宸插彂鐗堬紙2026-12-02 路 feat锛夆€斺€?绉诲姩绔妗堜俊鎭敹杩涖€屽府鍔╀笌鍙嶉銆嶏紙3a440cf锛孭R #18锛?
 
-- **去掉桌宠左上角的 hover 圆叉**（`.lm-mascot__close` 及其 CSS 全删）：桌宠本体不再挂关闭按钮，点击只负责出气泡/反馈。
-- **圆形 × 移到点击小乐弹出的气泡右下角**：32px 视觉、44px 热区、白底轻阴影；气泡动作只留「聊两句」，关闭统一走这个 ×。
-- 关闭后仍走上一批的「15s 唤回小乐」胶囊；无行为/接口/迁移变化。
-- 验证：390 视口 CDP——hover 桌宠无叉；点桌宠出气泡 → 点右下角 × 收起 → 左下角「唤回小乐」出现 → 点回恢复；/agent 头部「唤回桌宠」不受影响；tsc 0 / 332 测试 / build 过。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?1.4min + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊紝搂鍏?39/42锛夛紱web `Ready in 753ms`銆丳B `Server started`銆亀orker `ev:start`锛沗git HEAD` = 3a440cf銆傜敓浜ч椄闂細`/help` 200 涓?HTML 鍚€屽妗堜俊鎭€嶃€佺嚎涓?CSS 鍚?`.lm-filing--page` 涓?`max-width:959px` 濯掍綋鏌ヨ锛涚敓浜?CDP鈥斺€?90 棣栭〉 `footerDisplay=none`銆乣/help` 澶囨鑺?`flex` 鍙涓斿弻鍙?+ 鍥炬爣 `naturalWidth=20`銆佹爣棰樸€屽府鍔╀腑蹇冦€嶃€佹棤妯悜婧㈠嚭锛?280 `/help` 澶囨鑺?`none`銆侀〉鑴?`block`銆?*鏈壒绾墠绔棤杩佺Щ**銆?
 
-## 已发版（2026-12-02 · feat）—— 移动端备案信息收进「帮助与反馈」（3a440cf，PR #18）
+> 鐢ㄦ埛浠わ細銆屾妸鍏畨淇℃伅鍦ㄧЩ鍔ㄧ闆嗘垚杩涘府鍔╀笌鍙嶉閲岋紝鐜板湪澶奖鍝嶈鎰熴€嶃€?026-12-01 鎵规寕鍦ㄤ俊鎭祦鏈熬鐨勫妗堣锛屽湪灏忕孩涔﹀紡鍙屽垪娴侀噷纭疄绐佸厐鈥斺€旀湰鎵规妸瀹冧粠绉诲姩绔〉鑴氭惉杩?`/help`銆?
 
-> 部署 v3 镜像外运（本地构建 1.4min + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 753ms`、PB `Server started`、worker `ev:start`；`git HEAD` = 3a440cf。生产闸门：`/help` 200 且 HTML 含「备案信息」、线上 CSS 含 `.lm-filing--page` 与 `max-width:959px` 媒体查询；生产 CDP——390 首页 `footerDisplay=none`、`/help` 备案节 `flex` 可见且双号 + 图标 `naturalWidth=20`、标题「帮助中心」、无横向溢出；1280 `/help` 备案节 `none`、页脚 `block`。**本批纯前端无迁移**。
+- **绉诲姩绔紙< 960px锛変笉鍐嶆覆鏌撻〉鑴?*锛歚.lm-footer` 鍔?`@media (max-width: 959px) { display: none }`锛涙闈㈢ 鈮?960px 淇濇寔鍘熸牱锛坄.lm-page` 鍚屽銆佸眳涓竴琛岋級銆?
+- **鏂板 `/help`銆屽府鍔╀笌鍙嶉銆嶉〉**锛堟鍓?`/me` 閲岃鑿滃崟椤规病鏈?href锛岀偣寮€鍙脊銆屽姛鑳藉紑鍙戜腑銆嶏級锛氬父瑙侀棶棰?4 鏉★紙鍙戝竷 / 棰勬嫾瑁?/ 灞曟煖 / 璧勬枡璁剧疆锛屾瘡鏉￠兘瀵瑰簲绔欏唴鐪熷疄鍏ュ彛锛夈€佸弽棣?2 鏉★紙涓炬姤璁板綍銆佸皬涔愶級銆佸妗堜俊鎭?1 鑺傘€傜函闈欐€佹湇鍔＄娓叉煋锛屾棤鐧诲綍瑕佹眰銆佹棤璇锋眰锛岀绾跨収甯告樉绀恒€?
+- **澶囨鍏ず鎶藉叕鍏辩粍浠?* `src/components/ui/FilingLinks.tsx`锛氶〉鑴氫笌 `/help` 鍏辩敤鍚屼竴浠?`filingConfig` 涓庡悓涓€寮犲畼鏂瑰浘鏍囷紝鍙风爜涓嶅啀涓ゅ缁存姢锛涙牱寮忕被浠?`.lm-footer__link/__icon` 鏀瑰悕涓?`.lm-filing__link/__icon`锛堝師鍛藉悕鍙湇鍔￠〉鑴氾紝璺ㄩ〉澶嶇敤浼氬悕涓嶅壇瀹烇級銆?
+- **妗岄潰绔?`/help` 涓嶉噸澶嶅妗堣妭**锛氳鑺傛寕 `.lm-only-mobile`锛屾闈㈠彧鍦ㄩ〉鑴氬嚭鐜颁竴娆★紝閬垮厤鍚屼竴灞忕湅鍒颁袱閬嶃€?
+- **椤舵爮鏍囬鐢ㄣ€屽府鍔╀腑蹇冦€?*锛氭闈㈠乏渚ф爮瀹藉害鍙 4 涓眽瀛楋紝5 瀛楃殑銆屽府鍔╀笌鍙嶉銆嶄細琚渷鐣ュ彿鎴垚銆屽府鍔╀笌鈥︺€嶏紙瀹炴祴瀹瑰櫒 78px / 鏂囨湰 85px锛夛紱鑿滃崟鍚嶄笌娴忚鍣ㄦ爣棰樹粛鏄€屽府鍔╀笌鍙嶉銆嶃€?
+- `/me` 鑿滃崟銆屽府鍔╀笌鍙嶉銆嶆帴涓?`href="/help"`锛岄€€鍑恒€屽紑鍙戜腑銆嶅悕鍗曘€?
+- **鍚堣鍙ｅ緞**锛氱Щ鍔ㄧ涓ゆ鍙揪锛堟垜 鈫?甯姪涓庡弽棣?鈫?澶囨淇℃伅锛夛紝妗岄潰绔〉鑴氬父椹伙紱璇勫 P2 鐨勪袱鏉″簳绾匡紙鍏畨鍙峰墠甯﹀畼鏂瑰浘鏍囥€佸彿鐮?鈮?4.5:1 瀵规瘮搴?+ 甯告€佷笅鍒掔嚎锛夊湪 `/help` 椤靛悓鏍锋弧瓒炽€?
+- 楠岃瘉锛歚tsc 0 / 332 娴嬭瘯 / next build 閫氳繃`锛汣DP 390 瀹解€斺€擿/` 鏃?`.lm-footer`銆乣/help` 澶囨鑺?`display:flex` 鍙涓斿浘鏍?`naturalWidth=20`銆佸弻閾炬帴 `href` 姝ｇ‘銆乣scrollW == clientW`锛?280 瀹解€斺€擿/help` 澶囨鑺?`display:none`銆侀〉鑴?`display:block` 甯搁┗锛沗/me` 鑿滃崟椤?`href="/help"`銆?*鏈壒绾墠绔棤杩佺Щ**銆?
 
-> 用户令：「把公安信息在移动端集成进帮助与反馈里，现在太影响观感」。2026-12-01 批挂在信息流末尾的备案行，在小红书式双列流里确实突兀——本批把它从移动端页脚搬进 `/help`。
+## 宸插彂鐗堬紙2026-12-02 路 fix锛夆€斺€?妗屽疇鏀惰捣鍚庡彲鍘熷湴鍞ゅ洖锛坒2b3f4b锛孭R #16锛?
 
-- **移动端（< 960px）不再渲染页脚**：`.lm-footer` 加 `@media (max-width: 959px) { display: none }`；桌面端 ≥ 960px 保持原样（`.lm-page` 同宽、居中一行）。
-- **新增 `/help`「帮助与反馈」页**（此前 `/me` 里该菜单项没有 href，点开只弹「功能开发中」）：常见问题 4 条（发布 / 预拼装 / 展柜 / 资料设置，每条都对应站内真实入口）、反馈 2 条（举报记录、小乐）、备案信息 1 节。纯静态服务端渲染，无登录要求、无请求，离线照常显示。
-- **备案公示抽公共组件** `src/components/ui/FilingLinks.tsx`：页脚与 `/help` 共用同一份 `filingConfig` 与同一张官方图标，号码不再两处维护；样式类从 `.lm-footer__link/__icon` 改名为 `.lm-filing__link/__icon`（原命名只服务页脚，跨页复用会名不副实）。
-- **桌面端 `/help` 不重复备案节**：该节挂 `.lm-only-mobile`，桌面只在页脚出现一次，避免同一屏看到两遍。
-- **顶栏标题用「帮助中心」**：桌面左侧栏宽度只够 4 个汉字，5 字的「帮助与反馈」会被省略号截成「帮助与…」（实测容器 78px / 文本 85px）；菜单名与浏览器标题仍是「帮助与反馈」。
-- `/me` 菜单「帮助与反馈」接上 `href="/help"`，退出「开发中」名单。
-- **合规口径**：移动端两步可达（我 → 帮助与反馈 → 备案信息），桌面端页脚常驻；评审 P2 的两条底线（公安号前带官方图标、号码 ≥ 4.5:1 对比度 + 常态下划线）在 `/help` 页同样满足。
-- 验证：`tsc 0 / 332 测试 / next build 通过`；CDP 390 宽——`/` 无 `.lm-footer`、`/help` 备案节 `display:flex` 可见且图标 `naturalWidth=20`、双链接 `href` 正确、`scrollW == clientW`；1280 宽——`/help` 备案节 `display:none`、页脚 `display:block` 常驻；`/me` 菜单项 `href="/help"`。**本批纯前端无迁移**。
+> 鍙戠増瀹炶瘉锛歸eb/pocketbase/worker 涓夋煡鍏?鉁擄紙PB/worker 鏃ч暅鍍忓亣璞＄粡 force-recreate 鏀跺彛锛夛紱web `Ready in 801ms`锛涚敓浜?390 CDP锛氭皵娉°€屾敹璧枫€嶁啋 宸︿笅瑙掋€屽敜鍥炲皬涔愩€嶈兌鍥?鈫?鐐瑰嚮鍘熷湴鎭㈠骞惰銆屾垜鍥炴潵鍟︼紒銆嶏紱/agent 澶撮儴銆屾瀹?鍞ゅ洖妗屽疇銆嶆枃瀛楀紑鍏?off/on 涓庡洖棣栭〉鏄鹃殣鍏ㄨ繃锛涘璇濋€氶亾涓?SSE 閰嶇疆鏈彈褰卞搷銆?
 
-## 已发版（2026-12-02 · fix）—— 桌宠收起后可原地唤回（f2b3f4b，PR #16）
+- 姘旀场銆屾敹璧枫€?鍙夊彿鏀惰捣鍚庯紝宸︿笅瑙掑嚭鐜?15s銆屽敜鍥炲皬涔愩€嶈兌鍥婏紝鐐逛竴涓嬪師鍦板洖鏉ュ苟璇淬€屾垜鍥炴潵鍟︼紒銆嶏紱閿欒繃鑳跺泭鍙蛋 `/agent` 澶撮儴鏂囧瓧寮€鍏炽€屽敜鍥炴瀹犮€嶆垨 `/me 鈫?灏忎箰涓庡伐鍏穈銆?
+- `/agent` 澶撮儴鍘熸棤瀛?鉁?鏀逛负甯︽枃瀛楄兌鍥婏紙妗屽疇 / 鍞ゅ洖妗屽疇锛夛紝閬垮厤鍐嶆鍑虹幇銆屾壘涓嶅埌鍏ュ彛銆嶃€?
+- 楠岃瘉锛?90 瑙嗗彛 CDP 瀹炴祴 鏀惰捣 鈫?鑳跺泭 鈫?鍞ゅ洖銆佸ご閮ㄥ紑鍏?off/on銆佸洖棣栭〉妗屽疇鏄鹃殣锛泃sc 0 / 332 娴嬭瘯 / build 杩囥€?
 
-> 发版实证：web/pocketbase/worker 三查全 ✓（PB/worker 旧镜像假象经 force-recreate 收口）；web `Ready in 801ms`；生产 390 CDP：气泡「收起」→ 左下角「唤回小乐」胶囊 → 点击原地恢复并说「我回来啦！」；/agent 头部「桌宠/唤回桌宠」文字开关 off/on 与回首页显隐全过；对话通道与 SSE 配置未受影响。
+## 宸插彂鐗堬紙2026-12-02 路 feat锛夆€斺€?灏忎箰 Agent 棣栫増 + 浣撻獙鏀圭増锛氭瀹犵偣鎸夊弽棣?+ /agent 鍏ㄧ珯璇█缁熶竴锛?6c274b锛孭R #12锛?
 
-- 气泡「收起」/叉号收起后，左下角出现 15s「唤回小乐」胶囊，点一下原地回来并说「我回来啦！」；错过胶囊可走 `/agent` 头部文字开关「唤回桌宠」或 `/me → 小乐与工具`。
-- `/agent` 头部原无字 ✨ 改为带文字胶囊（桌宠 / 唤回桌宠），避免再次出现「找不到入口」。
-- 验证：390 视口 CDP 实测 收起 → 胶囊 → 唤回、头部开关 off/on、回首页桌宠显隐；tsc 0 / 332 测试 / build 过。
+> 绔欓暱鍙ｄ护锛氬叏闈紭鍖栥€乤gent 椤甸潰鍚屾鍏ㄧ珯璁捐璇█銆佸緟鏈虹偣鍑诲皬涔愯鏈夊彲鐖卞弽棣堬紱闅忓悗銆屾湰娆℃敼鍔ㄥ悎骞跺彂鐗堛€嶃€傚悎骞舵彁浜?`46c274b`锛岄儴缃?web/pocketbase/worker 涓夋煡鍏?鉁擄紱PB `Server started` + 5 涓?agent 闆嗗悎锛坓uest 鎺㈡祴 200锛? setup `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸锛泈eb `Ready in 429ms`锛汣addy 閲嶅惎鍚?`Valid configuration`锛涚敓浜?SSE 瀹炴祴锛歴tart 359ms 鈫?tool_result `125` 鈫?done 2.18s锛岄€愭潯鍒拌揪锛沗lemo67.com` `/agent` `/tools` `/mascot/*` 鍧?200锛岄椤垫瀹犵偣鎸夊弽棣堜笌澶囨椤佃剼姝ｅ父銆傚璇濋€氶亾宸插紑鍚紙20/浜?鏃ャ€?00/鍏ㄧ珯/鏃ワ級锛屾紨绀烘祴璇曟暟鎹凡娓呯悊銆?
 
-## 已发版（2026-12-02 · feat）—— 小乐 Agent 首版 + 体验改版：桌宠点按反馈 + /agent 全站语言统一（46c274b，PR #12）
+> 鏀瑰姩鍙犲湪鍘?PR 鍒嗘敮涓婏紝闄や竴鏉?`lastMessageAt` 杩佺Щ澶栦笉鏂板鍚庣闈€?
 
-> 站长口令：全面优化、agent 页面同步全站设计语言、待机点击小乐要有可爱反馈；随后「本次改动合并发版」。合并提交 `46c274b`，部署 web/pocketbase/worker 三查全 ✓；PB `Server started` + 5 个 agent 集合（guest 探测 200）+ setup `✓ 14 个业务集合齐备`；web `Ready in 429ms`；Caddy 重启后 `Valid configuration`；生产 SSE 实测：start 359ms → tool_result `125` → done 2.18s，逐条到达；`lemo67.com` `/agent` `/tools` `/mascot/*` 均 200，首页桌宠点按反馈与备案页脚正常。对话通道已开启（20/人/日、100/全站/日），演示测试数据已清理。
+- **妗屽疇鐐规寜鍙嶉**锛氬緟鏈虹偣鍑讳笉鍐嶇洿鎺ヨ烦 `/agent`锛屾敼涓洪殢鏈鸿〃鎯咃紙happy/greet/answer/guide锛? 闅忔満鍙拌瘝姘旀场 + 4 鏋氱埍蹇冪矑瀛?+ 灏忚烦涓€涓嬶紱鐫℃ⅵ涓偣閱掓湁涓撳睘鍙拌瘝锛涙皵娉″唴銆岃亰涓ゅ彞銆嶈繘瀵硅瘽銆併€屾敹璧枫€嶆敹妗屽疇锛堣Е灞忔棤 hover锛屽叧闂叆鍙ｅ繀椤诲彲杈撅級锛涢敭鐩?Enter/Space 鍚屾牱瑙﹀彂銆傛皵娉℃敮鎸佸乏缂樼炕鍚戙€侀潬杩戦《閮ㄦ椂涓嬬炕锛岀偣鍑?鎷栨嫿浠嶆寜 6px 鍒ゅ埆銆?
+- **閬尅涓庨殣钘?*锛歚.lm-fab` 瀛樺湪鏃堕粯璁ら敋鐐硅鍒?FAB 宸︿晶锛堢Щ鍔?68px / 妗岄潰 56px锛夛紝灞曟煖銆屾坊鍔犺棌鍝併€嶄笉鍐嶈妗屽疇鐩栦綇锛沗/publish/mod-part`銆乣/me/edit` 鍔犲叆杈撳叆瀵嗛泦椤甸殣钘忔竻鍗曪紱妗屽疇瑙﹀睆鍏抽棴鏀硅蛋姘旀场鍔ㄤ綔銆?
+- **/agent 瑙嗚閲嶆瀯**锛氬ご閮紙澶村儚/鍦ㄧ嚎鐘舵€佺偣/妗屽疇寮€鍏?鍘嗗彶/閫€鍑猴級銆佸吇鎴愮姸鎬佸崱锛堟闈晶鏍忓父椹?+ 绉诲姩绱у噾鏉★級銆佹杩庢€侊紙鎻掔敾 + 涓変釜甯歌闂 + 宸ュ叿绠憋級銆佹秷鎭祦锛堢敤鎴风孩搴曠櫧瀛椼€佸姪鎵嬬櫧鍗°€佸伐鍏风粨鏋滃崱銆佸鍒?閲嶆柊鐢熸垚銆乼yping dots 涓庢祦寮?caret锛夈€佸惛搴曡緭鍏ワ紙鑷姩闀块珮 / 2000 瀛?/ 鍋滄鎸夐挳锛夈€佸巻鍙诧紙浠婂ぉ/鏄ㄥぉ/7 澶?30 澶╁垎缁?+ 鎼滅储 + 琛屽唴閲嶅懡鍚?+ 鍒犻櫎浜屾纭 + 44px 鐑尯 + 鍥炵瓟涓鐢ㄥ垏鎹級銆傛闈?280+720 鍙屽垪銆佺Щ鍔ㄥ崟鍒楁娊灞夛紝鏂偣浠嶅彧鏈?960銆?
+- **浜や簰涓庢暟鎹慨澶?*锛氬巻鍙叉寜鏂板瓧娈?`lastMessageAt` 鎺掑簭锛堣縼绉?`1796900000_agent_last_message.js`锛岀户缁璇濅細缃《锛夛紱銆岄噸鏂扮敓鎴愩€嶄笉鍐嶉噸澶嶅啓 user 娑堟伅銆佹垚鍔熷悗鏇挎崲鏃?assistant銆佷笖涓嶅埛浜插瘑搴︼紱骞跺彂妲藉湪绗竴涓?await 鍓嶅悓姝ラ鍗狅紙瀹炴祴鍚岃处鍙峰苟鍙?200/429锛夛紱棰濆害鏃ョ晫鏀瑰寳浜椂闂达紱`/api/agent/state` 澧?`enabled`锛涢搴﹂挬瀛?500 涓嶅啀鍥炰紶鍐呴儴 detail锛汸B 绌烘牸鏃ユ湡缁熶竴璧?`parsePBDate`锛圫afari 鍏煎锛夛紱`/me` 澧炪€屽皬涔愪笌宸ュ叿銆嶇ǔ瀹氬叆鍙ｃ€?
+- **楠岃瘉**锛歵sc 0 / 332 娴嬭瘯 / build 杩囷紱闅旂 PB 8095 + stub 妯″瀷 8094 + dev 3106锛沨eadless Edge 1440脳900 涓?390脳844 鍙岀鎴浘鑷锛氭瀹犵偣鎸夊弽棣堬紙鐖卞績 4 鏋氾級銆佹嫋鎷芥寔涔呭寲銆佹皵娉°€岃亰涓ゅ彞 / 鏀惰捣銆嶃€乣/cabinet` FAB 涓庢瀹犻浂閲嶅彔銆乣/me` 鍏ュ彛銆佹祦寮?typing/鍋滄銆佸伐鍏峰崱 125mm銆佸巻鍙叉娊灞?Esc銆侀噸鏂扮敓鎴愬墠鍚?user=1/assistant=1銆佸悓璐﹀彿骞跺彂 200/429銆?*鏈獙**锛氱湡鏈鸿Е灞?杞敭鐩樸€佺敓浜т富鍩?SSE锛堟部鐢ㄥ師 PR 鍙戠増闂搁棬锛夛紱鎴浘鍙崇紭娴爣浠嶄负 Edge 娴忚鍣ㄥ眰娉ㄥ叆浼奖锛圠ESSONS 搂2.49锛夈€?
 
-> 改动叠在原 PR 分支上，除一条 `lastMessageAt` 迁移外不新增后端面。
+## 鍚屾壒宸插彂鐗堬紙2026-12-02 路 feat锛夆€斺€?灏忎箰 Agent 棣栫増鏄庣粏锛堝惈浜?46c274b锛孭R #12锛?
 
-- **桌宠点按反馈**：待机点击不再直接跳 `/agent`，改为随机表情（happy/greet/answer/guide）+ 随机台词气泡 + 4 枚爱心粒子 + 小跳一下；睡梦中点醒有专属台词；气泡内「聊两句」进对话、「收起」收桌宠（触屏无 hover，关闭入口必须可达）；键盘 Enter/Space 同样触发。气泡支持左缘翻向、靠近顶部时下翻，点击/拖拽仍按 6px 判别。
-- **遮挡与隐藏**：`.lm-fab` 存在时默认锚点让到 FAB 左侧（移动 68px / 桌面 56px），展柜「添加藏品」不再被桌宠盖住；`/publish/mod-part`、`/me/edit` 加入输入密集页隐藏清单；桌宠触屏关闭改走气泡动作。
-- **/agent 视觉重构**：头部（头像/在线状态点/桌宠开关/历史/退出）、养成状态卡（桌面侧栏常驻 + 移动紧凑条）、欢迎态（插画 + 三个常见问题 + 工具箱）、消息流（用户红底白字、助手白卡、工具结果卡、复制/重新生成、typing dots 与流式 caret）、吸底输入（自动长高 / 2000 字 / 停止按钮）、历史（今天/昨天/7 天/30 天分组 + 搜索 + 行内重命名 + 删除二次确认 + 44px 热区 + 回答中禁用切换）。桌面 280+720 双列、移动单列抽屉，断点仍只有 960。
-- **交互与数据修复**：历史按新字段 `lastMessageAt` 排序（迁移 `1796900000_agent_last_message.js`，继续对话会置顶）；「重新生成」不再重复写 user 消息、成功后替换旧 assistant、且不刷亲密度；并发槽在第一个 await 前同步预占（实测同账号并发 200/429）；额度日界改北京时间；`/api/agent/state` 增 `enabled`；额度钩子 500 不再回传内部 detail；PB 空格日期统一走 `parsePBDate`（Safari 兼容）；`/me` 增「小乐与工具」稳定入口。
-- **验证**：tsc 0 / 332 测试 / build 过；隔离 PB 8095 + stub 模型 8094 + dev 3106；headless Edge 1440×900 与 390×844 双端截图自视：桌宠点按反馈（爱心 4 枚）、拖拽持久化、气泡「聊两句 / 收起」、`/cabinet` FAB 与桌宠零重叠、`/me` 入口、流式 typing/停止、工具卡 125mm、历史抽屉 Esc、重新生成前后 user=1/assistant=1、同账号并发 200/429。**未验**：真机触屏/软键盘、生产主域 SSE（沿用原 PR 发版闸门）；截图右缘浮标仍为 Edge 浏览器层注入伪影（LESSONS §2.49）。
+> 浠ヤ笅涓洪鐗堬紙A/B/C 涓夋壒锛夊疄鐜版槑缁嗭紝涓庝笂鑺備綋楠屾敼鐗堝悓鎵逛笂绾匡紱涓婄嚎鍚庡璇濋€氶亾宸插紑鍚€?
 
-## 同批已发版（2026-12-02 · feat）—— 小乐 Agent 首版明细（含于 46c274b，PR #12）
+> 鏂规 V1.0 鐨?A/B/C 涓夋壒涓€娆′氦浠橈紙L1 瀵硅瘽 + L2 宸ュ叿涓?P0 棣栫増闈級锛汥/E锛堢珯鍐呮绱?涓氬姟鍐欐搷浣滐級鍚庣画鎵广€傛ā鍨嬮€氶亾榛樿鍏筹紙`LEMO_AGENT_ENABLED=false`锛夛紝绔欓暱寤哄ソ鏅鸿氨璐﹀彿濉?Key 鍚庢墠寮€鏀惧璇濓紱妗屽疇涓庡伐鍏风涓嶄緷璧栨ā鍨嬫湇鍔°€?
 
-> 以下为首版（A/B/C 三批）实现明细，与上节体验改版同批上线；上线后对话通道已开启。
+- **妗屽疇锛堟壒A锛?*锛歚src/features/mascot/`锛圡ascotPet/MascotBubble/mascotStore锛夋寕 RootLayout锛?*渚ф寕榛樿鍙充笅銆佹寚閽堟嫋鎷借嚜鐢辨憜浣嶃€佷綅缃?寮€鍏?localStorage 璁板繂**锛坄storageKeys.mascot*`锛夛紱鐐瑰嚮/鎷栨嫿 6px 鍒ゅ埆锛? 琛ㄦ儏鐘舵€佹満绾墠绔紙寰呮満鍛煎惛/60s 浼戠湢/瀵硅瘽鑱斿姩 thinking鈫抋nswer/confused锛夛紱闅愯棌瑙勫垯=鍏ㄥ睆璺敱澶嶇敤 `isFullscreenRoute` + 鐧诲綍椤?+ 杞敭鐩橈紙瑙傚療 `--lemo-keyboard-inset`锛? **杈撳叆瀵嗛泦椤?/agent銆?tools**锛堟柟妗堛€屼笉寰楅伄鎸¤緭鍏ユ銆嶇孩绾匡級锛涙皵娉″乏缂樿嚜鍔ㄧ炕鍚戦槻鍑哄睆锛沗featureFlags.mascot` 涓€閿洖閫€銆傝祫浜?鐢ㄦ埛鍥涘紶鍘熷浘鍒囧垎锛氳竟缂?flood-fill 鍘荤櫧搴曚繚琛ｅ唴鐧姐€侀偦鏍肩鍙风鐗囨寜瑙﹁竟涓㈠純銆佺粺涓€ 512 鐢诲竷搴曢儴閿氱偣锛宍public/mascot/*.webp` 棣栧睆浠?idle 49KB锛堚墹100KB 棰勭畻锛夛紱鍘熷浘褰掓。浠撳簱澶栵紙git 涓嶆敹 7.3MB 浜岃繘鍒讹級銆?
+- **宸ュ叿绠憋紙鎵笲锛?*锛歚/tools` 涓夊崱锛堟瘮渚?绋€閲?棰滆壊锛? `src/lib/tools/` 绾嚱鏁?Zod 鏍￠獙锛?*Agent 涓庡伐鍏风鍏辩敤鍞竴瀹炵幇**锛?8 鏉″崟娴嬶紙鍚?18000梅144=125銆佸線杩旈棴鍚堛€侀潪娉曞弬鏁版嫆缁濓級銆?
+- **瀵硅瘽锛堟壒C锛?*锛歚/agent` 鑱婂ぉ椤碉紙SSE fetch + AbortController 鍋滄銆佸伐鍏风粨鏋滃崱鐗囥€佸巻鍙蹭細璇濆脊灞傚鍒犮€佹杩庨〉鎻掔敾锛夛紱`/api/agent/chat` SSE 涓冧簨浠跺崗璁?+ `/api/agent/history`锛沗src/lib/agent/` orchestrator锛堝伐鍏峰惊鐜笂闄?3銆佸埌椤舵敹宸ュ叿瀹氫箟閫兼€荤粨锛?registry锛坺od鈫扟SON Schema 鐧藉悕鍗曘€佹湇鍔＄閲嶆牎楠岋級/zhipu 閫傞厤鍣紙429 涓嶈嚜鍔ㄥ垏浠樿垂锛?context锛? 杞?8K 鎴柇锛?prompts锛堟柟妗?搂11 鍘熸枃锛夛紱`server-only` 杈圭晫鍖呭叆渚濊禆銆?
+- **棰濆害涓庨殧绂?*锛歅B 杩佺Щ `1796600000_agent_core.js` 涓夐泦鍚堬紙浼氳瘽/娑堟伅灞炰富鍏ㄨ鍒欓殧绂伙紱璐︽湰瀹㈡埛绔浂鍐欐潈锛夛紱`agent.pb.js` 缁堢璺敱浜嬪姟鍘熷瓙 upsert + 涓汉鏃?20/鍏ㄧ珯鏃?100 鍙岄椄锛?*婊￠鎷掔粷鍥炴粴涓嶆秷鑰楀疄娴?*锛夛紱姣忚姹傜嫭绔?PB 瀹炰緥甯︾敤鎴?token锛堜笉姹℃煋 SSR 鍗曚緥锛夛紱鍏ㄥ眬骞跺彂 2/鍗曚汉 1 + requestId 鍦ㄩ€斿幓閲嶃€?
+- **Caddy 淇锛堝墠缃疄娴嬬珛绾匡級**锛氫富鍩?`encode` 瀵?`/api/agent/*` 缁曡繃锛坴2.4.6 鍘嬬缉鍚?SSE >512B锛屽悓鐗堝鍣?gzip/zstd 鍙屽彛寰勫鐜帮紱LESSONS 搂鍏?53锛夛紱鏅€氬唴瀹瑰帇缂╀繚鐣欍€?
+- **楠岃瘉**锛歵sc 0 / 327 娴嬭瘯 / build 杩囷紱闅旂 PB 8093 + stub 妯″瀷 8094 + dev 3105 绔埌绔紙start/tool_start/tool_result=125/text_delta/done 鍏ㄤ簨浠跺疄娴嬶級锛涜嚜鏈?headless Edge 390脳844 涓?1440脳900 鍙岃鍙ｆ埅鍥捐嚜瑙嗭細榛樿閿氱偣/鎷栨嫿鎸佷箙鍖?宸︾紭姘旀场缈诲悜/鐐瑰嚮杩?/agent/鍙戝竷椤甸殣钘?宸ュ叿涓夊崱鏁板€?娴佸紡涓庡伐鍏峰崱/鍘嗗彶/abort 鍏ㄨ銆?*鏈獙**锛氱敓浜т富鍩?SSE 绔埌绔紙鍙戠増闂搁棬锛夈€佽蒋閿洏闅愯棌涓?reduced-motion锛堜粎 CSS/鍙橀噺娑堣垂瀹炵幇锛夛紱鐪熸櫤璋遍摼璺凡琛ラ獙锛堣涓嬫潯锛夈€傛埅鍥惧彸缂樻诞鏍?Edge 娴忚鍣ㄥ眰浼奖锛圠ESSONS 搂2.49锛夈€?
+- **鐪熸櫤璋卞疄娴嬶紙绔欓暱 Key 鍒颁綅鍚庤ˉ楠岋級**锛欸LM-4.7-Flash 鍏嶈垂妗ｇ湡瀹炲彂璧?`calculate_scale`/`convert_color` function calling銆佹祦寮忓洖绛斿唴瀹规纭紙125mm/12.5cm銆丷GB/HSL 鍏ㄥ锛夛紱**鍏嶈垂妗ｆ湇鍔′晶涓嶇ǔ瀹炴祴**锛氬瘑闆嗕笌闂撮殧鍗曞彂鍧囧嚭鐜拌繃绗簩杞寕璧峰悆婊?60s銆佺浜岃疆蹇柇銆侀杞寕 58s 鍚?500銆侀杞嵆 429 鍥涚澶辫触妯″紡锛堥潪鏈簲鐢ㄧ己闄凤級銆傛嵁姝ゅ姞**纭畾鎬у厹搴曟敹灏?*锛氱 2 杞捣妯″瀷澶辫触涓斿凡鏈夊伐鍏风粨鏋?鈫?妯℃澘鏀跺熬鐩存帴缁欏伐鍏风粨鏋滐紙鏍囨槑杩炴帴涓嶇ǔ+鍙噸璇曪級锛岃疆鍐呬笂闄?15s 涓嶈绌虹瓑鍚冩弧鍏ㄥ眬 60s锛涢杞け璐ヤ粛璇氬疄鎶ラ敊+閲嶈瘯銆傚厹搴曠湡妯″瀷澶嶆祴鍛戒腑锛?8.3s 鎷垮埌宸ュ叿缁撴灉鏀跺熬鍙ャ€傜紪鎺掑櫒 3 鏉″崟娴嬶紙鍏滃簳/棣栬疆鍥炴姏/宸ュ叿涓婇檺锛夛紱vitest 澧?`server-only` 绌烘浛韬笌 `@` 鍒悕锛堣竟鐣屼粛鐢?Next 缂栬瘧閾句繚璇侊級銆傛棩棰濋椄鐢熶骇褰㈡€佸疄娴嬶細鎺㈤拡鍙?count=20 鏃?400銆屼粖鏃ユ彁闂搴﹀凡鐢ㄥ畬銆嶄笖鎷掔粷涓嶆秷鑰椼€?
+- **浣撻獙鎶ラ殰淇锛堢珯闀垮眬鍩熺綉瀹炴祴銆屽彂娑堟伅娌″弽搴斻€嶏級**锛氭牴鍥?闈炲畨鍏ㄤ笂涓嬫枃 `crypto.randomUUID` undefined 鍚屾鎶涢敊鏃╀簬 setState锛圠ESSONS 搂2.51锛夛紱鏀瑰鐢?`utils.uid()` 闄嶇骇銆傚悓鎵逛笁纭激锛氬鎴风 fetch 65s 鎬绘绾匡紙闃查粦娲炴寕璧疯嚧 streaming 姘哥湡銆佸悗缁彂閫佸叏闈欓粯锛夈€佹湭鐧诲綍杈撳叆鏍忔敼鐧诲綍 CTA 鏉★紙涓嶅啀鍙戦€佸悗鎵嶆姤閿欙級銆佹€濊€冨崰浣嶆枃妗堝啓鏄庡厤璐规。鎺掗槦 30鈥?0s 棰勬湡銆傚眬鍩熺綉闈炲畨鍏?origin 鎺㈤拡澶嶆祴鍙戦€佹仮澶嶃€?
+- **鍏嶈垂姹犳嫢鍫靛洖钀斤紙绔欓暱浣撻獙鎶ャ€屼竴鐩撮搴︾箒蹇欍€嶏級**锛氱洿杩炴櫤璋卞疄璇?429 code 1305 涓?glm-4.7-flash 鍏嶈垂姹犲叡浜嫢鍫碉紙鍚?Key 鍚屽埢 glm-4-flash-250414/4.5-flash 鍧?200锛夛紝闈炶处鍙烽搴﹂潪鏈簲鐢ㄧ己闄枫€傚姞**鍏嶈垂鈫掑厤璐?*鍥炶惤閾撅紙鏂规鍙鍏嶈垂鈫掍粯璐癸級锛?.7 鎾?1305/5xx 钀?`glm-4-flash-250414`锛坋nv `LEMO_AI_FALLBACK_MODEL` 鍙敼/缃┖绂佺敤锛夛紱鑰佹ā鍨嬩笉鏀寔 thinking 鍙傛暟鏁呮寜妯″瀷鏃忔潯浠跺彂閫併€傚洖钀界鍒扮澶嶆祴 200/宸ュ叿 125/棣栧瓧 1.97s銆?
+- **Agent 鍏绘垚涓?DeepSeek 寮忎氦浜掓壒锛堢珯闀垮彛浠わ級**锛?agent 鍔?*閫€鍑?*鎸夐挳锛?*鍏绘垚鐘舵€佸崱**锛堝綋鍓嶈〃鎯呯礌鏉?Lv/浜插瘑搴﹁繘搴︽潯+绱瀵硅瘽锛夛紝蹇冩儏+浜插瘑搴︾瓑绾?*璐﹀彿鍚屾**锛圥B 杩佺Щ `1796700000_agent_preferences`锛宱wnerId UNIQUE锛沜hat done 鏈嶅姟绔?+10/鐢ㄥ伐鍏?5 浜插瘑搴︺€佹洿鏂?mood锛沗GET /api/agent/state`锛涚瓑绾ф洸绾?`lib/agent/level.ts` 鍏变韩+5 鍗曟祴锛夛紱**DeepSeek 寮忓璇?*锛歛ssistant 娑堟伅澶嶅埗锛堥潪瀹夊叏涓婁笅鏂囧洖钀?execCommand锛?閲嶆柊鐢熸垚锛坮euseLastUser 閲嶅彂鏈潯 user锛夛紱**DeepSeek 寮忓巻鍙?*锛氭闈⑩墺960 宸︿晶鏍忓父椹?绉诲姩鎶藉眽锛屾寜浠婂ぉ/鏄ㄥぉ/7澶╁唴/30澶╁唴/鏇存棭鍒嗙粍+鎼滅储+閲嶅懡鍚嶏紙`PATCH /api/agent/history`锛?鍒犻櫎+鏂板璇濄€傚弻瑙嗗彛鎴浘鑷锛氱姸鎬佸崱 exp15/progress0.15 璐﹀彿鍚屾瀹炶瘉銆侀噸鍛藉悕/閲嶇敓鎴?閫€鍑?渚ф爮鍒嗙粍鍏ㄨ銆?
+- **棰濆害绠＄悊鎵癸紙绔欓暱鍙ｄ护锛?*锛氱鐞嗗憳锛坲sers.isAdmin锛夋彁闂搴?*鏃犻檺**锛堥挬瀛?bypass 涓汉+鍏ㄥ眬闂革級锛涚鐞嗗憳鍙粡鍚庡彴銆岀敤鎴风鐞嗏啋棰濆害銆嶅浠绘剰鐢ㄦ埛璁炬棩棰濆害锛堣縼绉?`1796800000_agent_quotas`锛宱wnerId UNIQUE銆乨ailyLimit 0=鏃犻檺銆佽鍒欏叏 ADMIN锛沗lib/api/admin/users.ts` list/set/deleteAgentQuota锛沀sersPanel 棰濆害寰界珷+璋冩暣 Sheet 棰勮/淇濆瓨/鎭㈠榛樿锛夈€傚疄璇侊細admin 杩炲彂 remaining=-1锛涜 xiaole=2 鍚庣 3 娆?400锛涘悗鍙板窘绔?鏃犻檺/榛樿/2/鏃?+ Sheet 鎴浘鑷銆?
+- 渚濊禆椤哄簭锛氭棤璺?PR 鍏变韩鏂囦欢鍐茬獊闈紙杩佺Щ/閽╁瓙/Caddyfile 鍧囨湰 PR 鐙崰锛夛紱鍚堝苟鍚庡彂鐗堥渶鏈嶅姟鍣?`.env` 澧?`LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 绛夛紙妯℃澘宸插叆 `.env.production.example`锛夛紝骞惰窇鐢熶骇 SSE 闂搁棬銆?
+## 宸插彂鐗堬紙2026-12-01 路 feat锛夆€斺€?棣栭〉娓犻亾鏉℃粴鍔ㄦ粦鍏?+ 鎼滅储涓婄Щ椤舵爮 + 绉佷俊閫氱煡鍚堝苟锛?52cc05锛孭R #8锛?
 
-> 方案 V1.0 的 A/B/C 三批一次交付（L1 对话 + L2 工具为 P0 首版面）；D/E（站内检索/业务写操作）后续批。模型通道默认关（`LEMO_AGENT_ENABLED=false`），站长建好智谱账号填 Key 后才开放对话；桌宠与工具箱不依赖模型服务。
-
-- **桌宠（批A）**：`src/features/mascot/`（MascotPet/MascotBubble/mascotStore）挂 RootLayout；**侧挂默认右下、指针拖拽自由摆位、位置/开关 localStorage 记忆**（`storageKeys.mascot*`）；点击/拖拽 6px 判别；8 表情状态机纯前端（待机呼吸/60s 休眠/对话联动 thinking→answer/confused）；隐藏规则=全屏路由复用 `isFullscreenRoute` + 登录页 + 软键盘（观察 `--lemo-keyboard-inset`）+ **输入密集页 /agent、/tools**（方案「不得遮挡输入框」红线）；气泡左缘自动翻向防出屏；`featureFlags.mascot` 一键回退。资产=用户四张原图切分：边缘 flood-fill 去白底保衣内白、邻格符号碎片按触边丢弃、统一 512 画布底部锚点，`public/mascot/*.webp` 首屏仅 idle 49KB（≤100KB 预算）；原图归档仓库外（git 不收 7.3MB 二进制）。
-- **工具箱（批B）**：`/tools` 三卡（比例/稀释/颜色）+ `src/lib/tools/` 纯函数 Zod 校验，**Agent 与工具箱共用唯一实现**；18 条单测（含 18000÷144=125、往返闭合、非法参数拒绝）。
-- **对话（批C）**：`/agent` 聊天页（SSE fetch + AbortController 停止、工具结果卡片、历史会话弹层增删、欢迎页插画）；`/api/agent/chat` SSE 七事件协议 + `/api/agent/history`；`src/lib/agent/` orchestrator（工具循环上限 3、到顶收工具定义逼总结）/registry（zod→JSON Schema 白名单、服务端重校验）/zhipu 适配器（429 不自动切付费）/context（6 轮 8K 截断）/prompts（方案 §11 原文）；`server-only` 边界包入依赖。
-- **额度与隔离**：PB 迁移 `1796600000_agent_core.js` 三集合（会话/消息属主全规则隔离；账本客户端零写权）；`agent.pb.js` 终端路由事务原子 upsert + 个人日 20/全站日 100 双闸（**满额拒绝回滚不消耗实测**）；每请求独立 PB 实例带用户 token（不污染 SSR 单例）；全局并发 2/单人 1 + requestId 在途去重。
-- **Caddy 修复（前置实测立线）**：主域 `encode` 对 `/api/agent/*` 绕过（v2.4.6 压缩吞 SSE >512B，同版容器 gzip/zstd 双口径复现；LESSONS §八.53）；普通内容压缩保留。
-- **验证**：tsc 0 / 327 测试 / build 过；隔离 PB 8093 + stub 模型 8094 + dev 3105 端到端（start/tool_start/tool_result=125/text_delta/done 全事件实测）；自有 headless Edge 390×844 与 1440×900 双视口截图自视：默认锚点/拖拽持久化/左缘气泡翻向/点击进 /agent/发布页隐藏/工具三卡数值/流式与工具卡/历史/abort 全见。**未验**：生产主域 SSE 端到端（发版闸门）、软键盘隐藏与 reduced-motion（仅 CSS/变量消费实现）；真智谱链路已补验（见下条）。截图右缘浮标=Edge 浏览器层伪影（LESSONS §2.49）。
-- **真智谱实测（站长 Key 到位后补验）**：GLM-4.7-Flash 免费档真实发起 `calculate_scale`/`convert_color` function calling、流式回答内容正确（125mm/12.5cm、RGB/HSL 全对）；**免费档服务侧不稳实测**：密集与间隔单发均出现过第二轮挂起吃满 60s、第二轮快断、首轮挂 58s 后 500、首轮即 429 四种失败模式（非本应用缺陷）。据此加**确定性兜底收尾**：第 2 轮起模型失败且已有工具结果 → 模板收尾直接给工具结果（标明连接不稳+可重试），轮内上限 15s 不让空等吃满全局 60s；首轮失败仍诚实报错+重试。兜底真模型复测命中：38.3s 拿到工具结果收尾句。编排器 3 条单测（兜底/首轮回抛/工具上限）；vitest 增 `server-only` 空替身与 `@` 别名（边界仍由 Next 编译链保证）。日额闸生产形态实测：探针号 count=20 时 400「今日提问额度已用完」且拒绝不消耗。
-- **体验报障修复（站长局域网实测「发消息没反应」）**：根因=非安全上下文 `crypto.randomUUID` undefined 同步抛错早于 setState（LESSONS §2.51）；改复用 `utils.uid()` 降级。同批三硬伤：客户端 fetch 65s 总死线（防黑洞挂起致 streaming 永真、后续发送全静默）、未登录输入栏改登录 CTA 条（不再发送后才报错）、思考占位文案写明免费档排队 30–50s 预期。局域网非安全 origin 探针复测发送恢复。
-- **免费池拥堵回落（站长体验报「一直额度繁忙」）**：直连智谱实证 429 code 1305 为 glm-4.7-flash 免费池共享拥堵（同 Key 同刻 glm-4-flash-250414/4.5-flash 均 200），非账号额度非本应用缺陷。加**免费→免费**回落链（方案只禁免费→付费）：4.7 撞 1305/5xx 落 `glm-4-flash-250414`（env `LEMO_AI_FALLBACK_MODEL` 可改/置空禁用）；老模型不支持 thinking 参数故按模型族条件发送。回落端到端复测 200/工具 125/首字 1.97s。
-- **Agent 养成与 DeepSeek 式交互批（站长口令）**：/agent 加**退出**按钮；**养成状态卡**（当前表情素材+Lv/亲密度进度条+累计对话），心情+亲密度等级**账号同步**（PB 迁移 `1796700000_agent_preferences`，ownerId UNIQUE；chat done 服务端 +10/用工具+5 亲密度、更新 mood；`GET /api/agent/state`；等级曲线 `lib/agent/level.ts` 共享+5 单测）；**DeepSeek 式对话**：assistant 消息复制（非安全上下文回落 execCommand）+重新生成（reuseLastUser 重发末条 user）；**DeepSeek 式历史**：桌面≥960 左侧栏常驻/移动抽屉，按今天/昨天/7天内/30天内/更早分组+搜索+重命名（`PATCH /api/agent/history`）+删除+新对话。双视口截图自视：状态卡 exp15/progress0.15 账号同步实证、重命名/重生成/退出/侧栏分组全见。
-- **额度管理批（站长口令）**：管理员（users.isAdmin）提问额度**无限**（钩子 bypass 个人+全局闸）；管理员可经后台「用户管理→额度」对任意用户设日额度（迁移 `1796800000_agent_quotas`，ownerId UNIQUE、dailyLimit 0=无限、规则全 ADMIN；`lib/api/admin/users.ts` list/set/deleteAgentQuota；UsersPanel 额度徽章+调整 Sheet 预设/保存/恢复默认）。实证：admin 连发 remaining=-1；设 xiaole=2 后第 3 次 400；后台徽章 无限/默认/2/日 + Sheet 截图自视。
-- 依赖顺序：无跨 PR 共享文件冲突面（迁移/钩子/Caddyfile 均本 PR 独占）；合并后发版需服务器 `.env` 增 `LEMO_AGENT_ENABLED`/`LEMO_AI_API_KEY` 等（模板已入 `.env.production.example`），并跑生产 SSE 闸门。
-## 已发版（2026-12-01 · feat）—— 首页渠道条滚动滑入 + 搜索上移顶栏 + 私信通知合并（852cc05，PR #8）
-
-> 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 782ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 852cc05，web 日志 0 error。生产闸门：首页 `/messages` `/messages?tab=notif` 均 200、www 301→主域、api health 200、`/_/` 200；页面含 `lm-channelbar` / `lm-msg-badge-wrap` / `lm-footer`。生产 CDP 复核（390 宽）：首屏渠道条 `opacity 0`（不占位）→ 滚 800px 后 `translateY(0)` 且标签中心 x=195（=390/2 居中）→ `/messages` 两分类「私信 / 通知」；`cw == sw == 390`、`window.next` 已水化。**本批纯前端无迁移**。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?0.9min + 浼犺緭 10s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊紝搂鍏?39/42锛夛紱web `Ready in 782ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = 852cc05锛寃eb 鏃ュ織 0 error銆傜敓浜ч椄闂細棣栭〉 `/messages` `/messages?tab=notif` 鍧?200銆亀ww 301鈫掍富鍩熴€乤pi health 200銆乣/_/` 200锛涢〉闈㈠惈 `lm-channelbar` / `lm-msg-badge-wrap` / `lm-footer`銆傜敓浜?CDP 澶嶆牳锛?90 瀹斤級锛氶灞忔笭閬撴潯 `opacity 0`锛堜笉鍗犱綅锛夆啋 婊?800px 鍚?`translateY(0)` 涓旀爣绛句腑蹇?x=195锛?390/2 灞呬腑锛夆啋 `/messages` 涓ゅ垎绫汇€岀淇?/ 閫氱煡銆嶏紱`cw == sw == 390`銆乣window.next` 宸叉按鍖栥€?*鏈壒绾墠绔棤杩佺Щ**銆?
 >
-> 发版时工作区被别的会话留了未跟踪文件（`.head-x/`、`.review-*`），按 §八.51 改用干净 detached worktree `E:/lemo-rel-wt` 外运（脚本的脏树闸门正是为此设的）。
+> 鍙戠増鏃跺伐浣滃尯琚埆鐨勪細璇濈暀浜嗘湭璺熻釜鏂囦欢锛坄.head-x/`銆乣.review-*`锛夛紝鎸?搂鍏?51 鏀圭敤骞插噣 detached worktree `E:/lemo-rel-wt` 澶栬繍锛堣剼鏈殑鑴忔爲闂搁棬姝ｆ槸涓烘璁剧殑锛夈€?
 
-- 用户令（照小红书顶部卡片）：渠道条首屏隐藏、往下滚过 96px 滑入吸顶、回顶 32px 内收起（滞回防抖）；卡片内容落在卡面上下正中心（通栏 + 上下等距 8px + 行高 44 + 横向显式居中）；搜索从渠道条右上角上移到顶栏原 ✉ 位置（点它唤出渠道条并展开输入框，行内「取消」为唯一关闭入口）；私信 + 通知合并成一枚 ✉，红点为两类未读之和，点开 `/messages` 用「私信 / 通知」两个分类切换（深链 `?tab=notif` 直达，旧 `/notifications` 路由保留）。
-- 实现要点：移动端渠道条改 `position: fixed`（sticky 透明也占位）+ `translateY(-102%)/opacity 0`；`prefers-reduced-motion` 关过渡；桌面 ≥960 零改动。新增 `HomeSearchEntry.tsx`、`MessagesHub.tsx`，`HOME_SEARCH_EVENT` 收口关键词状态。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #8）pass 53s；本地 CDP 390/1280 双端复核后 rebase 到含备案页脚的新 main，冲突仅 `CHANGELOG.md`（两条记录都保留）。
+- 鐢ㄦ埛浠わ紙鐓у皬绾功椤堕儴鍗＄墖锛夛細娓犻亾鏉￠灞忛殣钘忋€佸線涓嬫粴杩?96px 婊戝叆鍚搁《銆佸洖椤?32px 鍐呮敹璧凤紙婊炲洖闃叉姈锛夛紱鍗＄墖鍐呭钀藉湪鍗￠潰涓婁笅姝ｄ腑蹇冿紙閫氭爮 + 涓婁笅绛夎窛 8px + 琛岄珮 44 + 妯悜鏄惧紡灞呬腑锛夛紱鎼滅储浠庢笭閬撴潯鍙充笂瑙掍笂绉诲埌椤舵爮鍘?鉁?浣嶇疆锛堢偣瀹冨敜鍑烘笭閬撴潯骞跺睍寮€杈撳叆妗嗭紝琛屽唴銆屽彇娑堛€嶄负鍞竴鍏抽棴鍏ュ彛锛夛紱绉佷俊 + 閫氱煡鍚堝苟鎴愪竴鏋?鉁夛紝绾㈢偣涓轰袱绫绘湭璇讳箣鍜岋紝鐐瑰紑 `/messages` 鐢ㄣ€岀淇?/ 閫氱煡銆嶄袱涓垎绫诲垏鎹紙娣遍摼 `?tab=notif` 鐩磋揪锛屾棫 `/notifications` 璺敱淇濈暀锛夈€?
+- 瀹炵幇瑕佺偣锛氱Щ鍔ㄧ娓犻亾鏉℃敼 `position: fixed`锛坰ticky 閫忔槑涔熷崰浣嶏級+ `translateY(-102%)/opacity 0`锛沗prefers-reduced-motion` 鍏宠繃娓★紱妗岄潰 鈮?60 闆舵敼鍔ㄣ€傛柊澧?`HomeSearchEntry.tsx`銆乣MessagesHub.tsx`锛宍HOME_SEARCH_EVENT` 鏀跺彛鍏抽敭璇嶇姸鎬併€?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛汣I锛圥R #8锛塸ass 53s锛涙湰鍦?CDP 390/1280 鍙岀澶嶆牳鍚?rebase 鍒板惈澶囨椤佃剼鐨勬柊 main锛屽啿绐佷粎 `CHANGELOG.md`锛堜袱鏉¤褰曢兘淇濈暀锛夈€?
 
-## 已发版（2026-12-01 · feat）—— 页脚备案公示（8de10d7，PR #9）
+## 宸插彂鐗堬紙2026-12-01 路 feat锛夆€斺€?椤佃剼澶囨鍏ず锛?de10d7锛孭R #9锛?
 
-> 部署 v3 镜像外运（本地构建 1.7min + 传输 11s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态，§八.39/42）；web `Ready in 682ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 8de10d7，web 日志 0 error。生产闸门：`https://lemo67.com/` 200（含 `lm-footer` / 双号 / `/beian/gongan.png`）、`/beian/gongan.png` 200 `image/png` 19256B、CDP 390 与 1280 双宽度页脚可见、图标 `naturalWidth=20` 实载、双链接 `href` 正确、无横向溢出。**本批纯前端无迁移**。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?1.7min + 浼犺緭 11s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊紝搂鍏?39/42锛夛紱web `Ready in 682ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = 8de10d7锛寃eb 鏃ュ織 0 error銆傜敓浜ч椄闂細`https://lemo67.com/` 200锛堝惈 `lm-footer` / 鍙屽彿 / `/beian/gongan.png`锛夈€乣/beian/gongan.png` 200 `image/png` 19256B銆丆DP 390 涓?1280 鍙屽搴﹂〉鑴氬彲瑙併€佸浘鏍?`naturalWidth=20` 瀹炶浇銆佸弻閾炬帴 `href` 姝ｇ‘銆佹棤妯悜婧㈠嚭銆?*鏈壒绾墠绔棤杩佺Щ**銆?
 
-> 用户给出公安联网备案回执代码（`黑公网安备23018402000220号`）要求挂站内；这条合规尾项在 `docs/OPERATIONS.md §8.7` 与 `docs/DEPLOY.md §9` 已挂了两个月，本次收口。
+> 鐢ㄦ埛缁欏嚭鍏畨鑱旂綉澶囨鍥炴墽浠ｇ爜锛坄榛戝叕缃戝畨澶?3018402000220鍙穈锛夎姹傛寕绔欏唴锛涜繖鏉″悎瑙勫熬椤瑰湪 `docs/OPERATIONS.md 搂8.7` 涓?`docs/DEPLOY.md 搂9` 宸叉寕浜嗕袱涓湀锛屾湰娆℃敹鍙ｃ€?
 
-- 新增 `src/components/ui/SiteFooter.tsx`：`© 2026 乐模 LEMO` + `黑ICP备2026013430号-1`（链 `beian.miit.gov.cn`）+ `黑公网安备23018402000220号`（链 `beian.mps.gov.cn/#/query/webSearch?code=23018402000220`，与回执原文逐字一致）。
-- **公安号前带官方图标**（评审 P2 补齐）：图标取自备案平台「下载中心 → 备案编号图标」（20×20 PNG），落库 `public/beian/gongan.png` 随镜像分发，不热链官方域名（官方站改版/证书异常不该让页脚变破图）。
-- 号码与链接收进 `src/lib/config.ts` 新增的 `filingConfig`：组件里不硬编码号码，换主体（个人 → 企业）或换域名只改这一处；注释写明**公安号数字必须与 `code` 参数一致**，否则官方查询页查不到本站。
-- 挂载点=`MainShell` 末尾（`<main>` 内、底部导航留白之上），与 `BottomNav` 共用同一个 `isFullscreenRoute` 判定：3D 工作台 / `/publish` / 帖子详情 / 私信会话**不渲染**页脚（全屏页没有合规缺口，首页与各列表页已覆盖）。
-- 样式走 `globals.css` 的 `.lm-footer`：宽度与 `.lm-page` 对齐（1160px）、`meta` 12px + `--lemo-border` 分隔线；**对比度按评审 P2 修正**——说明文字 `#666`（5.2:1）、号码 `#333`（11.5:1）且常态下划线，从 2.61:1 修到过 WCAG AA 4.5:1（原「静止灰、hover 才下划线」在触屏上看不出可点，已废）。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；本地 `next start` + headless CDP 双宽度复核（390 / 1280）——非全屏页（`/` `/cabinet` `/me` `/login`）页脚可见、双链接 `href`/`target=_blank`/`rel=noreferrer` 正确、图标 `naturalWidth=20` 实载、实测对比度 ≥ 5.2:1、`scrollW == clientW` 无横向溢出；全屏页（`/posts/p1` `/publish` `/messages/u1`）确认无页脚、无回归。
-- 与 PR #8 的 `CHANGELOG.md` 同区冲突：后合入的一方同步 `main` 后**两条记录都保留**（本批在上、渠道条批次紧随）。
+- 鏂板 `src/components/ui/SiteFooter.tsx`锛歚漏 2026 涔愭ā LEMO` + `榛慖CP澶?026013430鍙?1`锛堥摼 `beian.miit.gov.cn`锛? `榛戝叕缃戝畨澶?3018402000220鍙穈锛堥摼 `beian.mps.gov.cn/#/query/webSearch?code=23018402000220`锛屼笌鍥炴墽鍘熸枃閫愬瓧涓€鑷达級銆?
+- **鍏畨鍙峰墠甯﹀畼鏂瑰浘鏍?*锛堣瘎瀹?P2 琛ラ綈锛夛細鍥炬爣鍙栬嚜澶囨骞冲彴銆屼笅杞戒腑蹇?鈫?澶囨缂栧彿鍥炬爣銆嶏紙20脳20 PNG锛夛紝钀藉簱 `public/beian/gongan.png` 闅忛暅鍍忓垎鍙戯紝涓嶇儹閾惧畼鏂瑰煙鍚嶏紙瀹樻柟绔欐敼鐗?璇佷功寮傚父涓嶈璁╅〉鑴氬彉鐮村浘锛夈€?
+- 鍙风爜涓庨摼鎺ユ敹杩?`src/lib/config.ts` 鏂板鐨?`filingConfig`锛氱粍浠堕噷涓嶇‖缂栫爜鍙风爜锛屾崲涓讳綋锛堜釜浜?鈫?浼佷笟锛夋垨鎹㈠煙鍚嶅彧鏀硅繖涓€澶勶紱娉ㄩ噴鍐欐槑**鍏畨鍙锋暟瀛楀繀椤讳笌 `code` 鍙傛暟涓€鑷?*锛屽惁鍒欏畼鏂规煡璇㈤〉鏌ヤ笉鍒版湰绔欍€?
+- 鎸傝浇鐐?`MainShell` 鏈熬锛坄<main>` 鍐呫€佸簳閮ㄥ鑸暀鐧戒箣涓婏級锛屼笌 `BottomNav` 鍏辩敤鍚屼竴涓?`isFullscreenRoute` 鍒ゅ畾锛?D 宸ヤ綔鍙?/ `/publish` / 甯栧瓙璇︽儏 / 绉佷俊浼氳瘽**涓嶆覆鏌?*椤佃剼锛堝叏灞忛〉娌℃湁鍚堣缂哄彛锛岄椤典笌鍚勫垪琛ㄩ〉宸茶鐩栵級銆?
+- 鏍峰紡璧?`globals.css` 鐨?`.lm-footer`锛氬搴︿笌 `.lm-page` 瀵归綈锛?160px锛夈€乣meta` 12px + `--lemo-border` 鍒嗛殧绾匡紱**瀵规瘮搴︽寜璇勫 P2 淇**鈥斺€旇鏄庢枃瀛?`#666`锛?.2:1锛夈€佸彿鐮?`#333`锛?1.5:1锛変笖甯告€佷笅鍒掔嚎锛屼粠 2.61:1 淇埌杩?WCAG AA 4.5:1锛堝師銆岄潤姝㈢伆銆乭over 鎵嶄笅鍒掔嚎銆嶅湪瑙﹀睆涓婄湅涓嶅嚭鍙偣锛屽凡搴燂級銆?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛涙湰鍦?`next start` + headless CDP 鍙屽搴﹀鏍革紙390 / 1280锛夆€斺€旈潪鍏ㄥ睆椤碉紙`/` `/cabinet` `/me` `/login`锛夐〉鑴氬彲瑙併€佸弻閾炬帴 `href`/`target=_blank`/`rel=noreferrer` 姝ｇ‘銆佸浘鏍?`naturalWidth=20` 瀹炶浇銆佸疄娴嬪姣斿害 鈮?5.2:1銆乣scrollW == clientW` 鏃犳í鍚戞孩鍑猴紱鍏ㄥ睆椤碉紙`/posts/p1` `/publish` `/messages/u1`锛夌‘璁ゆ棤椤佃剼銆佹棤鍥炲綊銆?
+- 涓?PR #8 鐨?`CHANGELOG.md` 鍚屽尯鍐茬獊锛氬悗鍚堝叆鐨勪竴鏂瑰悓姝?`main` 鍚?*涓ゆ潯璁板綍閮戒繚鐣?*锛堟湰鎵瑰湪涓娿€佹笭閬撴潯鎵规绱ч殢锛夈€?
 
 
-## 已发版（2026-12-01 · feat）—— 全站文案精简（c918cbd，PR #6）
+## 宸插彂鐗堬紙2026-12-01 路 feat锛夆€斺€?鍏ㄧ珯鏂囨绮剧畝锛坈918cbd锛孭R #6锛?
 
-> 部署 v3 镜像外运（本地构建 1.9min + 传输 11s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 821ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = c918cbd，web 日志 0 error。生产闸门：首页 200、`/publish` 200、`/cabinet` 200、www 301→主域、api health 200、`/_/` 200。生产 CDP 复核（390 宽）：发布页占位符已是「标题（必填）/ 正文…（#话题 自动识别）」、尾部同步说明与分类标签说明消失、图片区只剩「或选预设封面」；`/build` 底部「数据精度说明」消失；`cw == sw == 390`。**本批纯文案无迁移**。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?1.9min + 浼犺緭 11s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready in 821ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = c918cbd锛寃eb 鏃ュ織 0 error銆傜敓浜ч椄闂細棣栭〉 200銆乣/publish` 200銆乣/cabinet` 200銆亀ww 301鈫掍富鍩熴€乤pi health 200銆乣/_/` 200銆傜敓浜?CDP 澶嶆牳锛?90 瀹斤級锛氬彂甯冮〉鍗犱綅绗﹀凡鏄€屾爣棰橈紙蹇呭～锛? 姝ｆ枃鈥︼紙#璇濋 鑷姩璇嗗埆锛夈€嶃€佸熬閮ㄥ悓姝ヨ鏄庝笌鍒嗙被鏍囩璇存槑娑堝け銆佸浘鐗囧尯鍙墿銆屾垨閫夐璁惧皝闈€嶏紱`/build` 搴曢儴銆屾暟鎹簿搴﹁鏄庛€嶆秷澶憋紱`cw == sw == 390`銆?*鏈壒绾枃妗堟棤杩佺Щ**銆?
 
-- 用户令：「把全站多余的 ai 感解释清除，介绍字段要简洁」。原则：**说明系统怎么实现的、讲道理的句子一律删**；只保留「用户此刻需要知道什么」的一句话。
-- 删掉成段的机制解释：预拼装列表底部「数据精度说明…」、发布笔记底「发布后立即同步…后端不可达时…」与分类标签说明、底部「+」抽屉尾注（图片张数/.glb 说明）、举报抽屉「进入内容安全核查…」、添加藏品/收藏集「草稿自动保留…正式版将同步至账户云端」、3D 工作台「说明：视窗为真实 3D 场景…接入正式 glTF 资产时…」、摆位编辑器整段操作说明、展柜空态讲道理文案。
-- 介绍/占位字段改短：笔记标题「填写标题，让更多人看到你（必填）」→「标题（必填）」、正文「分享你的模型故事…」→「正文…（#话题 自动识别）」、改件简介「一两句说清楚它解决了什么」→「简介（选填）」、个人简介「介绍一下自己」→「简介（选填）」。
-- 状态与报错文案收紧：草稿箱两段说明、黑名单说明、举报记录说明、错误页/ErrorBox 默认 desc、改件审核中/下架说明、展柜与私信空态。
-- 徽章免责声明合并成一行：「认证仅代表身份核验」。
-- 合并顺序：本 PR rebase 到含展柜撤版（PR #7）的 main，冲突仅 `CHANGELOG.md`（两节都在顶部，按「文案精简在上、撤版记录在下」合并）；`PhysicalSection.tsx` 自动合并，展柜空态保留精简后的「拍照即可入库」。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #6）pass 55s；CDP 390 复核发布页/草稿箱/展柜/预拼装/个人中心无长解释段、无横向溢出；展柜仍为撤版后版式。
+- 鐢ㄦ埛浠わ細銆屾妸鍏ㄧ珯澶氫綑鐨?ai 鎰熻В閲婃竻闄わ紝浠嬬粛瀛楁瑕佺畝娲併€嶃€傚師鍒欙細**璇存槑绯荤粺鎬庝箞瀹炵幇鐨勩€佽閬撶悊鐨勫彞瀛愪竴寰嬪垹**锛涘彧淇濈暀銆岀敤鎴锋鍒婚渶瑕佺煡閬撲粈涔堛€嶇殑涓€鍙ヨ瘽銆?
+- 鍒犳帀鎴愭鐨勬満鍒惰В閲婏細棰勬嫾瑁呭垪琛ㄥ簳閮ㄣ€屾暟鎹簿搴﹁鏄庘€︺€嶃€佸彂甯冪瑪璁板簳銆屽彂甯冨悗绔嬪嵆鍚屾鈥﹀悗绔笉鍙揪鏃垛€︺€嶄笌鍒嗙被鏍囩璇存槑銆佸簳閮ㄣ€?銆嶆娊灞夊熬娉紙鍥剧墖寮犳暟/.glb 璇存槑锛夈€佷妇鎶ユ娊灞夈€岃繘鍏ュ唴瀹瑰畨鍏ㄦ牳鏌モ€︺€嶃€佹坊鍔犺棌鍝?鏀惰棌闆嗐€岃崏绋胯嚜鍔ㄤ繚鐣欌€︽寮忕増灏嗗悓姝ヨ嚦璐︽埛浜戠銆嶃€?D 宸ヤ綔鍙般€岃鏄庯細瑙嗙獥涓虹湡瀹?3D 鍦烘櫙鈥︽帴鍏ユ寮?glTF 璧勪骇鏃垛€︺€嶃€佹憜浣嶇紪杈戝櫒鏁存鎿嶄綔璇存槑銆佸睍鏌滅┖鎬佽閬撶悊鏂囨銆?
+- 浠嬬粛/鍗犱綅瀛楁鏀圭煭锛氱瑪璁版爣棰樸€屽～鍐欐爣棰橈紝璁╂洿澶氫汉鐪嬪埌浣狅紙蹇呭～锛夈€嶁啋銆屾爣棰橈紙蹇呭～锛夈€嶃€佹鏂囥€屽垎浜綘鐨勬ā鍨嬫晠浜嬧€︺€嶁啋銆屾鏂団€︼紙#璇濋 鑷姩璇嗗埆锛夈€嶃€佹敼浠剁畝浠嬨€屼竴涓ゅ彞璇存竻妤氬畠瑙ｅ喅浜嗕粈涔堛€嶁啋銆岀畝浠嬶紙閫夊～锛夈€嶃€佷釜浜虹畝浠嬨€屼粙缁嶄竴涓嬭嚜宸便€嶁啋銆岀畝浠嬶紙閫夊～锛夈€嶃€?
+- 鐘舵€佷笌鎶ラ敊鏂囨鏀剁揣锛氳崏绋跨涓ゆ璇存槑銆侀粦鍚嶅崟璇存槑銆佷妇鎶ヨ褰曡鏄庛€侀敊璇〉/ErrorBox 榛樿 desc銆佹敼浠跺鏍镐腑/涓嬫灦璇存槑銆佸睍鏌滀笌绉佷俊绌烘€併€?
+- 寰界珷鍏嶈矗澹版槑鍚堝苟鎴愪竴琛岋細銆岃璇佷粎浠ｈ〃韬唤鏍搁獙銆嶃€?
+- 鍚堝苟椤哄簭锛氭湰 PR rebase 鍒板惈灞曟煖鎾ょ増锛圥R #7锛夌殑 main锛屽啿绐佷粎 `CHANGELOG.md`锛堜袱鑺傞兘鍦ㄩ《閮紝鎸夈€屾枃妗堢簿绠€鍦ㄤ笂銆佹挙鐗堣褰曞湪涓嬨€嶅悎骞讹級锛沗PhysicalSection.tsx` 鑷姩鍚堝苟锛屽睍鏌滅┖鎬佷繚鐣欑簿绠€鍚庣殑銆屾媿鐓у嵆鍙叆搴撱€嶃€?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛汣I锛圥R #6锛塸ass 55s锛汣DP 390 澶嶆牳鍙戝竷椤?鑽夌绠?灞曟煖/棰勬嫾瑁?涓汉涓績鏃犻暱瑙ｉ噴娈点€佹棤妯悜婧㈠嚭锛涘睍鏌滀粛涓烘挙鐗堝悗鐗堝紡銆?
 
-## 已发版（2026-12-01 · revert）—— 撤回展柜小红书版式（6bc2c64，PR #7）
+## 宸插彂鐗堬紙2026-12-01 路 revert锛夆€斺€?鎾ゅ洖灞曟煖灏忕孩涔︾増寮忥紙6bc2c64锛孭R #7锛?
 
-> 部署 v3 镜像外运（本地构建 1.8min + 传输 12s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 823ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = 6bc2c64，web 日志 0 error。生产闸门：首页 200、`/cabinet` 200、www 301→主域、api health 200、`/_/` 200。生产 CDP 复核（390 宽）：无 `.lm-cab-tabs`、无 `.lm-cab-stats--mob`、统计 3 个可点按钮、资料头 `border-radius: 12px`、`cw == sw == 390`、`window.next` 已水化 —— 展柜回到改版前。**本批纯前端无迁移**。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?1.8min + 浼犺緭 12s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready in 823ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = 6bc2c64锛寃eb 鏃ュ織 0 error銆傜敓浜ч椄闂細棣栭〉 200銆乣/cabinet` 200銆亀ww 301鈫掍富鍩熴€乤pi health 200銆乣/_/` 200銆傜敓浜?CDP 澶嶆牳锛?90 瀹斤級锛氭棤 `.lm-cab-tabs`銆佹棤 `.lm-cab-stats--mob`銆佺粺璁?3 涓彲鐐规寜閽€佽祫鏂欏ご `border-radius: 12px`銆乣cw == sw == 390`銆乣window.next` 宸叉按鍖?鈥斺€?灞曟煖鍥炲埌鏀圭増鍓嶃€?*鏈壒绾墠绔棤杩佺Щ**銆?
 
-- 用户令：「把展柜改回去，这版本不行」——PR #5 的展柜改版整体撤回，回到改版前的卡片式资料头 + 统计行分区开关 + 页内 FAB。
-- 撤回范围：`CabinetHeader`（资料区通栏/LEMO号行/两套统计行）、`CabinetView`（Radix Tabs 分区）、`OwnedModelCard`（`lm-cab-card` 类）、`PhysicalSection`（`lm-cab-toolbar`）、`src/styles/components/cabinet.css` 及其 `@import`。**文件全部用 `git checkout eb5a83a^` 逐字还原**，不是凭记忆重写。
-- **保留**两处与版式无关的行为修复（评审过的真实缺陷，回退版式不需要连坐）：
-  - 同页「+ → 添加藏品」打不开抽屉（同路径 push 不派发 hashchange）→ `CABINET_ADD_EVENT`；
-  - 加载期点击丢失 → `lib/cabinetAddIntent.ts` 的 window 缓冲 + 挂载补偿。
-- 桌面端本来就没改过，撤回后两端都与改版前一致。
-- 排障实录：用户本地先手动删了 `components.css` 里的 `cabinet.css` import（DOM 仍是新版），导致两套统计行与 tab 同时露出；根因是「删样式层不删 DOM」——隐藏规则本来就全在那一层里。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：无 `.lm-cab-tabs`、FAB 可见、资料头 12px 圆角卡片、网格 gap 12px、统计 3 个可点按钮；同页添加藏品仍能弹抽屉；CDP 1280 同前；无横向溢出。
+- 鐢ㄦ埛浠わ細銆屾妸灞曟煖鏀瑰洖鍘伙紝杩欑増鏈笉琛屻€嶁€斺€擯R #5 鐨勫睍鏌滄敼鐗堟暣浣撴挙鍥烇紝鍥炲埌鏀圭増鍓嶇殑鍗＄墖寮忚祫鏂欏ご + 缁熻琛屽垎鍖哄紑鍏?+ 椤靛唴 FAB銆?
+- 鎾ゅ洖鑼冨洿锛歚CabinetHeader`锛堣祫鏂欏尯閫氭爮/LEMO鍙疯/涓ゅ缁熻琛岋級銆乣CabinetView`锛圧adix Tabs 鍒嗗尯锛夈€乣OwnedModelCard`锛坄lm-cab-card` 绫伙級銆乣PhysicalSection`锛坄lm-cab-toolbar`锛夈€乣src/styles/components/cabinet.css` 鍙婂叾 `@import`銆?*鏂囦欢鍏ㄩ儴鐢?`git checkout eb5a83a^` 閫愬瓧杩樺師**锛屼笉鏄嚟璁板繂閲嶅啓銆?
+- **淇濈暀**涓ゅ涓庣増寮忔棤鍏崇殑琛屼负淇锛堣瘎瀹¤繃鐨勭湡瀹炵己闄凤紝鍥為€€鐗堝紡涓嶉渶瑕佽繛鍧愶級锛?
+  - 鍚岄〉銆? 鈫?娣诲姞钘忓搧銆嶆墦涓嶅紑鎶藉眽锛堝悓璺緞 push 涓嶆淳鍙?hashchange锛夆啋 `CABINET_ADD_EVENT`锛?
+  - 鍔犺浇鏈熺偣鍑讳涪澶?鈫?`lib/cabinetAddIntent.ts` 鐨?window 缂撳啿 + 鎸傝浇琛ュ伩銆?
+- 妗岄潰绔湰鏉ュ氨娌℃敼杩囷紝鎾ゅ洖鍚庝袱绔兘涓庢敼鐗堝墠涓€鑷淬€?
+- 鎺掗殰瀹炲綍锛氱敤鎴锋湰鍦板厛鎵嬪姩鍒犱簡 `components.css` 閲岀殑 `cabinet.css` import锛圖OM 浠嶆槸鏂扮増锛夛紝瀵艰嚧涓ゅ缁熻琛屼笌 tab 鍚屾椂闇插嚭锛涙牴鍥犳槸銆屽垹鏍峰紡灞備笉鍒?DOM銆嶁€斺€旈殣钘忚鍒欐湰鏉ュ氨鍏ㄥ湪閭ｄ竴灞傞噷銆?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛汣DP 390锛氭棤 `.lm-cab-tabs`銆丗AB 鍙銆佽祫鏂欏ご 12px 鍦嗚鍗＄墖銆佺綉鏍?gap 12px銆佺粺璁?3 涓彲鐐规寜閽紱鍚岄〉娣诲姞钘忓搧浠嶈兘寮规娊灞夛紱CDP 1280 鍚屽墠锛涙棤妯悜婧㈠嚭銆?
 
 
-## 已发版（2026-12-01 · feat）—— 展柜移动端小红书化（eb5a83a，PR #5）
+## 宸插彂鐗堬紙2026-12-01 路 feat锛夆€斺€?灞曟煖绉诲姩绔皬绾功鍖栵紙eb5a83a锛孭R #5锛?
 
-> 部署 v3 镜像外运（本地构建 1.6min + 传输 12s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = eb5a83a，web 日志 0 error。生产闸门：首页 200、`/cabinet` 200、`/u/suzaku/cabinet` 200、www 301→主域、api health 200、`/_/` 200、超管外部登录 200。**本批纯前端无迁移**。生产浏览器复核（headless CDP）：**移动 390** — `lm-cab-view` 渲染、分区 tab `flex`、移动统计 `flex` 且 0 个 button、桌面统计 `none`、`cw==sw==390`、三格 tab 文案正确、`window.next` 已水化；**桌面 1280** — `tabs=none`、统计 `space-around` 且 3 个可点按钮，版式与改前一致。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?1.6min + 浼犺緭 12s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = eb5a83a锛寃eb 鏃ュ織 0 error銆傜敓浜ч椄闂細棣栭〉 200銆乣/cabinet` 200銆乣/u/suzaku/cabinet` 200銆亀ww 301鈫掍富鍩熴€乤pi health 200銆乣/_/` 200銆佽秴绠″閮ㄧ櫥褰?200銆?*鏈壒绾墠绔棤杩佺Щ**銆傜敓浜ф祻瑙堝櫒澶嶆牳锛坔eadless CDP锛夛細**绉诲姩 390** 鈥?`lm-cab-view` 娓叉煋銆佸垎鍖?tab `flex`銆佺Щ鍔ㄧ粺璁?`flex` 涓?0 涓?button銆佹闈㈢粺璁?`none`銆乣cw==sw==390`銆佷笁鏍?tab 鏂囨姝ｇ‘銆乣window.next` 宸叉按鍖栵紱**妗岄潰 1280** 鈥?`tabs=none`銆佺粺璁?`space-around` 涓?3 涓彲鐐规寜閽紝鐗堝紡涓庢敼鍓嶄竴鑷淬€?
 
-- **展柜移动端按小红书风格改版（仅 <960；桌面 ≥960 保持原版式）**：资料区改白底通栏并补 `LEMO号`/两行简介；统计行移动端退化为纯展示数字流；分区切换改用**Radix Tabs**（三格等分 + 黑色指示条，键盘 ←/→ 与 aria 面板关联）；卡片网格间隙 12→8、状态 pill 收成小胶囊；筛选工具组靠右收尾；移动端隐藏页内 FAB（添加入口统一到底导「+」）。
-- **同页「+ → 添加藏品」链路修通**：同路径 push 不派发 `hashchange` → 改由 `BottomNav` 直发 `CABINET_ADD_EVENT`；**加载期点击不丢** → 新增 `src/lib/cabinetAddIntent.ts`，请求写 window 单例缓冲（模块级变量在 layout/page 两个 chunk 里是两份，见 LESSONS §1.2），正文挂载时消费补开抽屉，事件命中时同步清缓冲、60s 过期。
-- **样式作用域收口**：展柜版面规则挂 `.lm-cab-view` / `.lm-cab-body`，不再裸覆盖共享类 `.lm-grid-cabinet`（收藏集详情页移动端网格保持 12px）。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CI（PR #5）全绿；本地 CDP 390（含 Network 节流 2.2–2.5s 加载期点击）与 1280 双端复核。
+- **灞曟煖绉诲姩绔寜灏忕孩涔﹂鏍兼敼鐗堬紙浠?<960锛涙闈?鈮?60 淇濇寔鍘熺増寮忥級**锛氳祫鏂欏尯鏀圭櫧搴曢€氭爮骞惰ˉ `LEMO鍙穈/涓よ绠€浠嬶紱缁熻琛岀Щ鍔ㄧ閫€鍖栦负绾睍绀烘暟瀛楁祦锛涘垎鍖哄垏鎹㈡敼鐢?*Radix Tabs**锛堜笁鏍肩瓑鍒?+ 榛戣壊鎸囩ず鏉★紝閿洏 鈫?鈫?涓?aria 闈㈡澘鍏宠仈锛夛紱鍗＄墖缃戞牸闂撮殭 12鈫?銆佺姸鎬?pill 鏀舵垚灏忚兌鍥婏紱绛涢€夊伐鍏风粍闈犲彸鏀跺熬锛涚Щ鍔ㄧ闅愯棌椤靛唴 FAB锛堟坊鍔犲叆鍙ｇ粺涓€鍒板簳瀵笺€?銆嶏級銆?
+- **鍚岄〉銆? 鈫?娣诲姞钘忓搧銆嶉摼璺慨閫?*锛氬悓璺緞 push 涓嶆淳鍙?`hashchange` 鈫?鏀圭敱 `BottomNav` 鐩村彂 `CABINET_ADD_EVENT`锛?*鍔犺浇鏈熺偣鍑讳笉涓?* 鈫?鏂板 `src/lib/cabinetAddIntent.ts`锛岃姹傚啓 window 鍗曚緥缂撳啿锛堟ā鍧楃骇鍙橀噺鍦?layout/page 涓や釜 chunk 閲屾槸涓や唤锛岃 LESSONS 搂1.2锛夛紝姝ｆ枃鎸傝浇鏃舵秷璐硅ˉ寮€鎶藉眽锛屼簨浠跺懡涓椂鍚屾娓呯紦鍐层€?0s 杩囨湡銆?
+- **鏍峰紡浣滅敤鍩熸敹鍙?*锛氬睍鏌滅増闈㈣鍒欐寕 `.lm-cab-view` / `.lm-cab-body`锛屼笉鍐嶈８瑕嗙洊鍏变韩绫?`.lm-grid-cabinet`锛堟敹钘忛泦璇︽儏椤电Щ鍔ㄧ缃戞牸淇濇寔 12px锛夈€?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛汣I锛圥R #5锛夊叏缁匡紱鏈湴 CDP 390锛堝惈 Network 鑺傛祦 2.2鈥?.5s 鍔犺浇鏈熺偣鍑伙級涓?1280 鍙岀澶嶆牳銆?
 
 
 
-- 用户令：「把展柜排版按小红书风格改造一遍」，按红线 12 走 PR 流程（**仅移动端**，桌面保持原样）。
-- 资料区：去卡片框改白底通栏（负边距抵消页面侧距），补 `LEMO号：<handle>` 与两行简介；昵称 17/700。
-- 统计行：移动端换成**纯展示**那一份（无 button、零键盘焦点），数字在上、标签在下、左对齐；桌面那份仍兼作分区开关（两条 DOM 由 `--desk/--mob` 分隔）。
-- 分区切换：复用**项目 Radix Tabs**（`<Tabs panels>`），移动端三格等分 + 白底通栏，选中加粗 + 24×3 黑色指示条；键盘 ←/→ 漫游、`aria-selected`/`aria-controls`/`aria-labelledby` 与面板关联全部由 Radix 接线；桌面由 CSS 隐藏 tab 行。
-- 卡片：网格间隙 12→8、正文内边距收紧、标题 13/600、状态 pill 改 shrink-wrap（原 `.lm-card__body > .lm-col` 默认 stretch 把 pill 拉成整行灰条）。
-- 工具行：chips 独占一行后，搜索/排序/布局靠右收尾。
-- **移动端隐藏展柜 FAB**；添加入口统一到底部导航「+」抽屉，并修好**同页**再点「添加藏品」打不开抽屉的缺陷（同路径 push 不保证派发 hashchange → 改为 BottomNav 直发 `CABINET_ADD_EVENT`，与 `/cabinet#add` 落地共用 `openAddNew`）。
-- **样式作用域收口**：所有版面规则挂 `.lm-cab-view` / `.lm-cab-body`，不再裸覆盖共享类 `.lm-grid-cabinet`（收藏集详情页 `/u/<handle>/collections/<id>` 的网格间距不再被带偏）。
-- **加载期点击不丢**：同页「+ → 添加藏品」在展柜正文挂载前点击会被吞（监听器还没注册）——新增 `src/lib/cabinetAddIntent.ts`：请求先记到 **window 单例**（模块级变量在 layout/page 两个 chunk 里是两份，见 LESSONS §1.2），`CabinetView` 挂载时消费缓冲补开抽屉；事件路径命中时同步清缓冲，避免重挂载又补弹一次；缓冲 60s 过期，防登录/切页后延迟弹出。
-- 新增样式段 `src/styles/components/cabinet.css`（插在 feed-desktop 之前），全部移动规则写在 `max-width: 959px`。
-- 验证：`tsc 0 / 315 测试 / next build 通过`；CDP 390：同页「+→添加藏品」开抽屉、移动统计 0 个 button、Radix tab 右方向键焦点与选中态联动、`cw==sw`；CDP 1280：tabs=none、统计 row flex/space-around/3 个按钮、FAB 可见；收藏集详情页移动端网格 gap 仍 12px（仅展柜内为 8px）。
+- 鐢ㄦ埛浠わ細銆屾妸灞曟煖鎺掔増鎸夊皬绾功椋庢牸鏀归€犱竴閬嶃€嶏紝鎸夌孩绾?12 璧?PR 娴佺▼锛?*浠呯Щ鍔ㄧ**锛屾闈繚鎸佸師鏍凤級銆?
+- 璧勬枡鍖猴細鍘诲崱鐗囨鏀圭櫧搴曢€氭爮锛堣礋杈硅窛鎶垫秷椤甸潰渚ц窛锛夛紝琛?`LEMO鍙凤細<handle>` 涓庝袱琛岀畝浠嬶紱鏄电О 17/700銆?
+- 缁熻琛岋細绉诲姩绔崲鎴?*绾睍绀?*閭ｄ竴浠斤紙鏃?button銆侀浂閿洏鐒︾偣锛夛紝鏁板瓧鍦ㄤ笂銆佹爣绛惧湪涓嬨€佸乏瀵归綈锛涙闈㈤偅浠戒粛鍏间綔鍒嗗尯寮€鍏筹紙涓ゆ潯 DOM 鐢?`--desk/--mob` 鍒嗛殧锛夈€?
+- 鍒嗗尯鍒囨崲锛氬鐢?*椤圭洰 Radix Tabs**锛坄<Tabs panels>`锛夛紝绉诲姩绔笁鏍肩瓑鍒?+ 鐧藉簳閫氭爮锛岄€変腑鍔犵矖 + 24脳3 榛戣壊鎸囩ず鏉★紱閿洏 鈫?鈫?婕父銆乣aria-selected`/`aria-controls`/`aria-labelledby` 涓庨潰鏉垮叧鑱斿叏閮ㄧ敱 Radix 鎺ョ嚎锛涙闈㈢敱 CSS 闅愯棌 tab 琛屻€?
+- 鍗＄墖锛氱綉鏍奸棿闅?12鈫?銆佹鏂囧唴杈硅窛鏀剁揣銆佹爣棰?13/600銆佺姸鎬?pill 鏀?shrink-wrap锛堝師 `.lm-card__body > .lm-col` 榛樿 stretch 鎶?pill 鎷夋垚鏁磋鐏版潯锛夈€?
+- 宸ュ叿琛岋細chips 鐙崰涓€琛屽悗锛屾悳绱?鎺掑簭/甯冨眬闈犲彸鏀跺熬銆?
+- **绉诲姩绔殣钘忓睍鏌?FAB**锛涙坊鍔犲叆鍙ｇ粺涓€鍒板簳閮ㄥ鑸€?銆嶆娊灞夛紝骞朵慨濂?*鍚岄〉**鍐嶇偣銆屾坊鍔犺棌鍝併€嶆墦涓嶅紑鎶藉眽鐨勭己闄凤紙鍚岃矾寰?push 涓嶄繚璇佹淳鍙?hashchange 鈫?鏀逛负 BottomNav 鐩村彂 `CABINET_ADD_EVENT`锛屼笌 `/cabinet#add` 钀藉湴鍏辩敤 `openAddNew`锛夈€?
+- **鏍峰紡浣滅敤鍩熸敹鍙?*锛氭墍鏈夌増闈㈣鍒欐寕 `.lm-cab-view` / `.lm-cab-body`锛屼笉鍐嶈８瑕嗙洊鍏变韩绫?`.lm-grid-cabinet`锛堟敹钘忛泦璇︽儏椤?`/u/<handle>/collections/<id>` 鐨勭綉鏍奸棿璺濅笉鍐嶈甯﹀亸锛夈€?
+- **鍔犺浇鏈熺偣鍑讳笉涓?*锛氬悓椤点€? 鈫?娣诲姞钘忓搧銆嶅湪灞曟煖姝ｆ枃鎸傝浇鍓嶇偣鍑讳細琚悶锛堢洃鍚櫒杩樻病娉ㄥ唽锛夆€斺€旀柊澧?`src/lib/cabinetAddIntent.ts`锛氳姹傚厛璁板埌 **window 鍗曚緥**锛堟ā鍧楃骇鍙橀噺鍦?layout/page 涓や釜 chunk 閲屾槸涓や唤锛岃 LESSONS 搂1.2锛夛紝`CabinetView` 鎸傝浇鏃舵秷璐圭紦鍐茶ˉ寮€鎶藉眽锛涗簨浠惰矾寰勫懡涓椂鍚屾娓呯紦鍐诧紝閬垮厤閲嶆寕杞藉張琛ュ脊涓€娆★紱缂撳啿 60s 杩囨湡锛岄槻鐧诲綍/鍒囬〉鍚庡欢杩熷脊鍑恒€?
+- 鏂板鏍峰紡娈?`src/styles/components/cabinet.css`锛堟彃鍦?feed-desktop 涔嬪墠锛夛紝鍏ㄩ儴绉诲姩瑙勫垯鍐欏湪 `max-width: 959px`銆?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / next build 閫氳繃`锛汣DP 390锛氬悓椤点€?鈫掓坊鍔犺棌鍝併€嶅紑鎶藉眽銆佺Щ鍔ㄧ粺璁?0 涓?button銆丷adix tab 鍙虫柟鍚戦敭鐒︾偣涓庨€変腑鎬佽仈鍔ㄣ€乣cw==sw`锛汣DP 1280锛歵abs=none銆佺粺璁?row flex/space-around/3 涓寜閽€丗AB 鍙锛涙敹钘忛泦璇︽儏椤电Щ鍔ㄧ缃戞牸 gap 浠?12px锛堜粎灞曟煖鍐呬负 8px锛夈€?
 
-## 已发版（2026-12-01 · docs）—— 所有改动强制走「分支 + PR」流程（031aa6e，PR #4；随 eb5a83a 上线）
+## 宸插彂鐗堬紙2026-12-01 路 docs锛夆€斺€?鎵€鏈夋敼鍔ㄥ己鍒惰蛋銆屽垎鏀?+ PR銆嶆祦绋嬶紙031aa6e锛孭R #4锛涢殢 eb5a83a 涓婄嚎锛?
 
-> 纯文档，无运行时代码/迁移；随本批 `eb5a83a` 镜像一起进生产（仓库内规则即时生效）。
+> 绾枃妗ｏ紝鏃犺繍琛屾椂浠ｇ爜/杩佺Щ锛涢殢鏈壒 `eb5a83a` 闀滃儚涓€璧疯繘鐢熶骇锛堜粨搴撳唴瑙勫垯鍗虫椂鐢熸晥锛夈€?
 
-- 用户令：以后所有操作一律走 Fork/PR 流程，并写进项目文档。
-- `docs/CONTRIBUTING.md` 新增「强约束」段：独立工作树 → 功能分支 → 本地闸门 → push 分支 → PR → CI 绿 → 合并 → （明示后）发版；**禁止直推 `main`**、禁止在主工作树 build/删 `.next`（会污染用户 `next dev`，LESSONS §1.1）、合并与发版需用户当轮明示；所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现；合并后清理工作树。
-- `CLAUDE.md` 红线 12 由「停在 git status 等授权」改写为强制 PR 流程，并在验证闸门段写明「全程在功能分支的独立工作树里跑」；收尾清单同步改为「push 分支开 PR（CI 绿）→ 汇报 PR 链接」，不直推 main。
-- `AGENTS.md` 入口加一条硬性提醒；`docs/README.md` 导航行改为「提交任何改动（强制走 PR）」；`docs/PARALLEL.md` 收口段改为「收口即开 PR，合并/发版等明示」。
-- 验证：本改动为纯文档，无代码/迁移变更；CI（typecheck/test/build）作为闸门。
+- 鐢ㄦ埛浠わ細浠ュ悗鎵€鏈夋搷浣滀竴寰嬭蛋 Fork/PR 娴佺▼锛屽苟鍐欒繘椤圭洰鏂囨。銆?
+- `docs/CONTRIBUTING.md` 鏂板銆屽己绾︽潫銆嶆锛氱嫭绔嬪伐浣滄爲 鈫?鍔熻兘鍒嗘敮 鈫?鏈湴闂搁棬 鈫?push 鍒嗘敮 鈫?PR 鈫?CI 缁?鈫?鍚堝苟 鈫?锛堟槑绀哄悗锛夊彂鐗堬紱**绂佹鐩存帹 `main`**銆佺姝㈠湪涓诲伐浣滄爲 build/鍒?`.next`锛堜細姹℃煋鐢ㄦ埛 `next dev`锛孡ESSONS 搂1.1锛夈€佸悎骞朵笌鍙戠増闇€鐢ㄦ埛褰撹疆鏄庣ず锛涙墍鏈夎€呬笉鑳?fork 鑷繁浠撳簱锛屼互鍚屼粨搴撳垎鏀?+ PR 绛変环瀹炵幇锛涘悎骞跺悗娓呯悊宸ヤ綔鏍戙€?
+- `CLAUDE.md` 绾㈢嚎 12 鐢便€屽仠鍦?git status 绛夋巿鏉冦€嶆敼鍐欎负寮哄埗 PR 娴佺▼锛屽苟鍦ㄩ獙璇侀椄闂ㄦ鍐欐槑銆屽叏绋嬪湪鍔熻兘鍒嗘敮鐨勭嫭绔嬪伐浣滄爲閲岃窇銆嶏紱鏀跺熬娓呭崟鍚屾鏀逛负銆宲ush 鍒嗘敮寮€ PR锛圕I 缁匡級鈫?姹囨姤 PR 閾炬帴銆嶏紝涓嶇洿鎺?main銆?
+- `AGENTS.md` 鍏ュ彛鍔犱竴鏉＄‖鎬ф彁閱掞紱`docs/README.md` 瀵艰埅琛屾敼涓恒€屾彁浜や换浣曟敼鍔紙寮哄埗璧?PR锛夈€嶏紱`docs/PARALLEL.md` 鏀跺彛娈垫敼涓恒€屾敹鍙ｅ嵆寮€ PR锛屽悎骞?鍙戠増绛夋槑绀恒€嶃€?
+- 楠岃瘉锛氭湰鏀瑰姩涓虹函鏂囨。锛屾棤浠ｇ爜/杩佺Щ鍙樻洿锛汣I锛坱ypecheck/test/build锛変綔涓洪椄闂ㄣ€?
 
-## 已发版（2026-11-30 · feat）—— 移动端可用性 + 详情页移动端小红书化 + 评论点赞/表情（dbc4157，PR #1/#2）
+## 宸插彂鐗堬紙2026-11-30 路 feat锛夆€斺€?绉诲姩绔彲鐢ㄦ€?+ 璇︽儏椤电Щ鍔ㄧ灏忕孩涔﹀寲 + 璇勮鐐硅禐/琛ㄦ儏锛坉bc4157锛孭R #1/#2锛?
 
-> 部署 v3 镜像外运（本地构建 0.8min + 传输 9s + 远端 1.6min）；三查 pocketbase ✓、web ✓、worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 445ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = dbc4157。生产闸门：api health 200、首页 200、www 301→主域、`/_/` 200、超管外部登录 200、匿名写 `comment_reactions` 400（createRule 生效）。**本批含 schema 变更**：迁移 `1796500000_comment_reactions` 已应用（`/api/collections/comment_reactions/records` 200 = 集合存在）＋新钩子 `commentreactions.pb.js` 已加载（`/api/lemo/comment-engagement` 200）。SMTP 闭环沿用 `90e68ba` 记录，本批未重复发信。生产浏览器复核（headless CDP 390 宽）：首页无横向溢出、`window.next` 已水化、底导「+」打开「发布/上传」抽屉三行齐全；详情页白底通栏 + 移动评论头（`共 N 条评论`）+ 吸底评论栏，聚合口按预期各请求一次。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?0.8min + 浼犺緭 9s + 杩滅 1.6min锛夛紱涓夋煡 pocketbase 鉁撱€亀eb 鉁撱€亀orker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready in 445ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = dbc4157銆傜敓浜ч椄闂細api health 200銆侀椤?200銆亀ww 301鈫掍富鍩熴€乣/_/` 200銆佽秴绠″閮ㄧ櫥褰?200銆佸尶鍚嶅啓 `comment_reactions` 400锛坈reateRule 鐢熸晥锛夈€?*鏈壒鍚?schema 鍙樻洿**锛氳縼绉?`1796500000_comment_reactions` 宸插簲鐢紙`/api/collections/comment_reactions/records` 200 = 闆嗗悎瀛樺湪锛夛紜鏂伴挬瀛?`commentreactions.pb.js` 宸插姞杞斤紙`/api/lemo/comment-engagement` 200锛夈€係MTP 闂幆娌跨敤 `90e68ba` 璁板綍锛屾湰鎵规湭閲嶅鍙戜俊銆傜敓浜ф祻瑙堝櫒澶嶆牳锛坔eadless CDP 390 瀹斤級锛氶椤垫棤妯悜婧㈠嚭銆乣window.next` 宸叉按鍖栥€佸簳瀵笺€?銆嶆墦寮€銆屽彂甯?涓婁紶銆嶆娊灞変笁琛岄綈鍏紱璇︽儏椤电櫧搴曢€氭爮 + 绉诲姩璇勮澶达紙`鍏?N 鏉¤瘎璁篳锛? 鍚稿簳璇勮鏍忥紝鑱氬悎鍙ｆ寜棰勬湡鍚勮姹備竴娆°€?
 
-- **数据访问层按业务拆分**（PR #1）：`posts`/`modparts`/`admin`/`core` 各拆子模块，原路径保留 re-export；新增模块地图、Fork/PR 流程、PR 模板与 CI（typecheck/test/build）。
-- **移动端可用性**：软键盘 `--lemo-keyboard-inset`（含缩放/焦点两条防误判）、首页公告 3 行折叠、切 tab/搜索/分区后滚动复位、触控热区补 44px、首屏图 eager + 三处路由骨架 + PB preconnect、iOS 关自动大写、FAB 末尾留白、左右安全区。
-- **帖子详情页仅移动端小红书化**：白底通栏、图片限高 contain + 圆角 + 圆点（桌面恢复缩略条）、大标题/正文/连排蓝字话题、「猜你想搜」、`共 N 条评论` + 只看楼主/N 赞、作者角标与楼中楼灰块、`✎ 说点什么…` + ❤/★/💬；**桌面 ≥960 保持原 B站/贴吧语言**（白面板 + 左头像 + 双 tab + 圆角输入胶囊）。
-- **评论点赞/表情互动**：新集合 `comment_reactions`（`emoji=""` 点赞、非空表情，UNIQUE(ownerId,commentId,emoji)），服务端钩子校验评论存在/归属帖子/表情白名单；聚合口按 `GROUP BY` 一次算完（`arrayOf(new DynamicModel(...))`），写入后拉单条权威计数收口；失败按键回滚、慢网快照只合并未触碰字段、同键限并发。
-- **底部「+」= 发布/上传入口抽屉**：发布笔记 / 上传改件（featureFlag 门控）/ 添加藏品（`/cabinet#add` 自动开抽屉）。
-- **搜索框双 × 修复**：隐藏 `type="search"` 原生清除按钮。
-- 验证：`tsc --noEmit` 0；`npm test` 315/315（新增 comment-reactions 单测）；`next build` 通过；CI（PR #1/#2）全绿；生产闸门见上。
+- **鏁版嵁璁块棶灞傛寜涓氬姟鎷嗗垎**锛圥R #1锛夛細`posts`/`modparts`/`admin`/`core` 鍚勬媶瀛愭ā鍧楋紝鍘熻矾寰勪繚鐣?re-export锛涙柊澧炴ā鍧楀湴鍥俱€丗ork/PR 娴佺▼銆丳R 妯℃澘涓?CI锛坱ypecheck/test/build锛夈€?
+- **绉诲姩绔彲鐢ㄦ€?*锛氳蒋閿洏 `--lemo-keyboard-inset`锛堝惈缂╂斁/鐒︾偣涓ゆ潯闃茶鍒わ級銆侀椤靛叕鍛?3 琛屾姌鍙犮€佸垏 tab/鎼滅储/鍒嗗尯鍚庢粴鍔ㄥ浣嶃€佽Е鎺х儹鍖鸿ˉ 44px銆侀灞忓浘 eager + 涓夊璺敱楠ㄦ灦 + PB preconnect銆乮OS 鍏宠嚜鍔ㄥぇ鍐欍€丗AB 鏈熬鐣欑櫧銆佸乏鍙冲畨鍏ㄥ尯銆?
+- **甯栧瓙璇︽儏椤典粎绉诲姩绔皬绾功鍖?*锛氱櫧搴曢€氭爮銆佸浘鐗囬檺楂?contain + 鍦嗚 + 鍦嗙偣锛堟闈㈡仮澶嶇缉鐣ユ潯锛夈€佸ぇ鏍囬/姝ｆ枃/杩炴帓钃濆瓧璇濋銆併€岀寽浣犳兂鎼溿€嶃€乣鍏?N 鏉¤瘎璁篳 + 鍙湅妤间富/N 璧炪€佷綔鑰呰鏍囦笌妤间腑妤肩伆鍧椼€乣鉁?璇寸偣浠€涔堚€ + 鉂?鈽?馃挰锛?*妗岄潰 鈮?60 淇濇寔鍘?B绔?璐村惂璇█**锛堢櫧闈㈡澘 + 宸﹀ご鍍?+ 鍙?tab + 鍦嗚杈撳叆鑳跺泭锛夈€?
+- **璇勮鐐硅禐/琛ㄦ儏浜掑姩**锛氭柊闆嗗悎 `comment_reactions`锛坄emoji=""` 鐐硅禐銆侀潪绌鸿〃鎯咃紝UNIQUE(ownerId,commentId,emoji)锛夛紝鏈嶅姟绔挬瀛愭牎楠岃瘎璁哄瓨鍦?褰掑睘甯栧瓙/琛ㄦ儏鐧藉悕鍗曪紱鑱氬悎鍙ｆ寜 `GROUP BY` 涓€娆＄畻瀹岋紙`arrayOf(new DynamicModel(...))`锛夛紝鍐欏叆鍚庢媺鍗曟潯鏉冨▉璁℃暟鏀跺彛锛涘け璐ユ寜閿洖婊氥€佹參缃戝揩鐓у彧鍚堝苟鏈Е纰板瓧娈点€佸悓閿檺骞跺彂銆?
+- **搴曢儴銆?銆? 鍙戝竷/涓婁紶鍏ュ彛鎶藉眽**锛氬彂甯冪瑪璁?/ 涓婁紶鏀逛欢锛坒eatureFlag 闂ㄦ帶锛? 娣诲姞钘忓搧锛坄/cabinet#add` 鑷姩寮€鎶藉眽锛夈€?
+- **鎼滅储妗嗗弻 脳 淇**锛氶殣钘?`type="search"` 鍘熺敓娓呴櫎鎸夐挳銆?
+- 楠岃瘉锛歚tsc --noEmit` 0锛沗npm test` 315/315锛堟柊澧?comment-reactions 鍗曟祴锛夛紱`next build` 閫氳繃锛汣I锛圥R #1/#2锛夊叏缁匡紱鐢熶骇闂搁棬瑙佷笂銆?
 
-## 已发版（2026-11-30 · feat）—— 预拼装去掉顶部投稿红条（b8a5653，PR #3）
+## 宸插彂鐗堬紙2026-11-30 路 feat锛夆€斺€?棰勬嫾瑁呭幓鎺夐《閮ㄦ姇绋跨孩鏉★紙b8a5653锛孭R #3锛?
 
-> 部署 v3 镜像外运（本地构建 0.9min + 传输 9s + 远端 1.6min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 842ms`、PB `Server started` + `✓ 14 个业务集合齐备`/`✓ 设置注入`、worker `ev:start`；`git HEAD` = b8a5653。生产闸门：首页 200、`/build` 200、www 301→主域、api health 200、`/_/` 200。生产浏览器复核（headless CDP 390 宽）：**红色投稿条已消失**、5 枚筛选 chip + 白卡网格完好、`window.next` 已水化、`cw == sw == 390` 无横向溢出。**本批纯前端、无迁移**，PB 未做 schema 变更（仅因 image id 变化被 force-recreate 一次）。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?0.9min + 浼犺緭 9s + 杩滅 1.6min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready in 842ms`銆丳B `Server started` + `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`銆亀orker `ev:start`锛沗git HEAD` = b8a5653銆傜敓浜ч椄闂細棣栭〉 200銆乣/build` 200銆亀ww 301鈫掍富鍩熴€乤pi health 200銆乣/_/` 200銆傜敓浜ф祻瑙堝櫒澶嶆牳锛坔eadless CDP 390 瀹斤級锛?*绾㈣壊鎶曠鏉″凡娑堝け**銆? 鏋氱瓫閫?chip + 鐧藉崱缃戞牸瀹屽ソ銆乣window.next` 宸叉按鍖栥€乣cw == sw == 390` 鏃犳í鍚戞孩鍑恒€?*鏈壒绾墠绔€佹棤杩佺Щ**锛孭B 鏈仛 schema 鍙樻洿锛堜粎鍥?image id 鍙樺寲琚?force-recreate 涓€娆★級銆?
 
-- 用户令「上边红色按钮（上传我的改件）影响观感」：删除 `/build` 顶部的红色投稿条（原在「全部」「改件」两档常驻）。
-- 投稿入口统一保留在底部导航「+」（发布/上传抽屉 → 上传改件），不再有第二处重复入口。
-- 空态文案随之改口径：「或从上方『上传我的改件』投稿」→「可用底部『+』上传投稿」；清理随之无用的 `IconPlus` / `useRouter` import。
-- 排版不变（仍为小红书语言：白色胶囊搜索 + 胶囊筛选行 + 2 列白卡网格）。
-- 验证：`tsc 0 / 315 测试 / build 通过`；CI（PR #3）pass；390 与 1280 宽截图确认红条消失、筛选行与网格不变、无横向溢出。
+- 鐢ㄦ埛浠ゃ€屼笂杈圭孩鑹叉寜閽紙涓婁紶鎴戠殑鏀逛欢锛夊奖鍝嶈鎰熴€嶏細鍒犻櫎 `/build` 椤堕儴鐨勭孩鑹叉姇绋挎潯锛堝師鍦ㄣ€屽叏閮ㄣ€嶃€屾敼浠躲€嶄袱妗ｅ父椹伙級銆?
+- 鎶曠鍏ュ彛缁熶竴淇濈暀鍦ㄥ簳閮ㄥ鑸€?銆嶏紙鍙戝竷/涓婁紶鎶藉眽 鈫?涓婁紶鏀逛欢锛夛紝涓嶅啀鏈夌浜屽閲嶅鍏ュ彛銆?
+- 绌烘€佹枃妗堥殢涔嬫敼鍙ｅ緞锛氥€屾垨浠庝笂鏂广€庝笂浼犳垜鐨勬敼浠躲€忔姇绋裤€嶁啋銆屽彲鐢ㄥ簳閮ㄣ€?銆忎笂浼犳姇绋裤€嶏紱娓呯悊闅忎箣鏃犵敤鐨?`IconPlus` / `useRouter` import銆?
+- 鎺掔増涓嶅彉锛堜粛涓哄皬绾功璇█锛氱櫧鑹茶兌鍥婃悳绱?+ 鑳跺泭绛涢€夎 + 2 鍒楃櫧鍗＄綉鏍硷級銆?
+- 楠岃瘉锛歚tsc 0 / 315 娴嬭瘯 / build 閫氳繃`锛汣I锛圥R #3锛塸ass锛?90 涓?1280 瀹芥埅鍥剧‘璁ょ孩鏉℃秷澶便€佺瓫閫夎涓庣綉鏍间笉鍙樸€佹棤妯悜婧㈠嚭銆?
 
-## 已发版（2026-11-30 · chore）—— 仓库整理：文档索引、更新日志归档与后端实验目录（f24858b）
+## 宸插彂鐗堬紙2026-11-30 路 chore锛夆€斺€?浠撳簱鏁寸悊锛氭枃妗ｇ储寮曘€佹洿鏂版棩蹇楀綊妗ｄ笌鍚庣瀹為獙鐩綍锛坒24858b锛?
 
-> 部署 v3 镜像外运（本地构建 0.9min + 传输 10s + 远端 1.5min）；三查 web ✓、pocketbase/worker 首查旧镜像 ✗→force-recreate 复核 ✓（常态）；web `Ready in 811ms`，PB `✓ 14 个业务集合齐备`/`✓ 设置注入`，worker `ev:start`。生产闸门：api health 200、首页 200、www 301、`/_/` 200、超管外部登录 200。**本批无运行时代码与 schema 变更**，SMTP 闭环沿用 `90e68ba` 发版记录，未重复发信。
+> 閮ㄧ讲 v3 闀滃儚澶栬繍锛堟湰鍦版瀯寤?0.9min + 浼犺緭 10s + 杩滅 1.5min锛夛紱涓夋煡 web 鉁撱€乸ocketbase/worker 棣栨煡鏃ч暅鍍?鉁椻啋force-recreate 澶嶆牳 鉁擄紙甯告€侊級锛泈eb `Ready in 811ms`锛孭B `鉁?14 涓笟鍔￠泦鍚堥綈澶嘸/`鉁?璁剧疆娉ㄥ叆`锛寃orker `ev:start`銆傜敓浜ч椄闂細api health 200銆侀椤?200銆亀ww 301銆乣/_/` 200銆佽秴绠″閮ㄧ櫥褰?200銆?*鏈壒鏃犺繍琛屾椂浠ｇ爜涓?schema 鍙樻洿**锛孲MTP 闂幆娌跨敤 `90e68ba` 鍙戠増璁板綍锛屾湭閲嶅鍙戜俊銆?
 
-- 将 Java + MySQL + 可选 Redis 备选框架放入 `experiments/backend-lab-r2`，补充启动、对照复跑和证据归档说明；Docker 上下文忽略该目录，实验产物由嵌套 `.gitignore` 排除。
-- 新增 `docs/README.md` 与 `scripts/README.md` 导航，README/HANDOFF/LESSONS 接入锚点与入口；10 月和 11 月早期更新记录归档到 `docs/changelog/`，96 个既有小节全部保留，只调整了相对链接。
-- 验证：`npx tsc --noEmit` 通过；`npm test` 312/312；`next build` 通过（31 个静态页生成）。
+- 灏?Java + MySQL + 鍙€?Redis 澶囬€夋鏋舵斁鍏?`experiments/backend-lab-r2`锛岃ˉ鍏呭惎鍔ㄣ€佸鐓у璺戝拰璇佹嵁褰掓。璇存槑锛汥ocker 涓婁笅鏂囧拷鐣ヨ鐩綍锛屽疄楠屼骇鐗╃敱宓屽 `.gitignore` 鎺掗櫎銆?
+- 鏂板 `docs/README.md` 涓?`scripts/README.md` 瀵艰埅锛孯EADME/HANDOFF/LESSONS 鎺ュ叆閿氱偣涓庡叆鍙ｏ紱10 鏈堝拰 11 鏈堟棭鏈熸洿鏂拌褰曞綊妗ｅ埌 `docs/changelog/`锛?6 涓棦鏈夊皬鑺傚叏閮ㄤ繚鐣欙紝鍙皟鏁翠簡鐩稿閾炬帴銆?
+- 楠岃瘉锛歚npx tsc --noEmit` 閫氳繃锛沗npm test` 312/312锛沗next build` 閫氳繃锛?1 涓潤鎬侀〉鐢熸垚锛夈€?
 
-## 已发版（2026-11-30 · feat）—— 互动账号隔离与加工任务字段权限（90e68ba）
+## 宸插彂鐗堬紙2026-11-30 路 feat锛夆€斺€?浜掑姩璐﹀彿闅旂涓庡姞宸ヤ换鍔″瓧娈垫潈闄愶紙90e68ba锛?
 
-> 部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈）、HEAD 对齐 `90e68ba`、迁移 1796400002 已应用（`upload_jobs.listRule` = 加工集合）、setup ✓ 14 集合。生产闸门：① api health 200 ② 超管外部登录 200 ③ SMTP 闭环 200/204/200/204 ④ 匿名 `job-status` 401 / 演示账号 200、web 日志 0 error；首页 200、www 301、`/_/` 200。论坛字段投影默认关闭，本批未开。
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙worker 鉁椻啋force-recreate 鑷剤锛夈€丠EAD 瀵归綈 `90e68ba`銆佽縼绉?1796400002 宸插簲鐢紙`upload_jobs.listRule` = 鍔犲伐闆嗗悎锛夈€乻etup 鉁?14 闆嗗悎銆傜敓浜ч椄闂細鈶?api health 200 鈶?瓒呯澶栭儴鐧诲綍 200 鈶?SMTP 闂幆 200/204/200/204 鈶?鍖垮悕 `job-status` 401 / 婕旂ず璐﹀彿 200銆亀eb 鏃ュ織 0 error锛涢椤?200銆亀ww 301銆乣/_/` 200銆傝鍧涘瓧娈垫姇褰遍粯璁ゅ叧闂紝鏈壒鏈紑銆?
 
-- 点赞、收藏和待同步操作按账号分区。异步写入持有发起账号的身份，换号后不会把操作写入另一个账号；账号切换后从服务端重拉。旧版无归属的本地互动记录留在原键，升级后以服务端账号数据重建。
-- PocketBase 仅向加工身份和超管开放原始任务。作者和站内管理员经摘要接口读取授权范围内的数据，个人统计只查本人。加工状态接口和迁移放在同一发版批次，回滚时同步恢复规则和调用方。
-- 论坛列表字段投影（默认关闭，`NEXT_PUBLIC_LEMO_FORUM_PROJECTION=1` 开启）：`getPostsPaged` 与作者批查只取卡片字段。本地页面验收：SSR HTML 95,330→87,753B（-7.9%），论坛续页浏览器接收 26,703→16,992B（-36.4%），封面/头像/详情链接逐项一致；续页显示稳态无可重复改善。
+- 鐐硅禐銆佹敹钘忓拰寰呭悓姝ユ搷浣滄寜璐﹀彿鍒嗗尯銆傚紓姝ュ啓鍏ユ寔鏈夊彂璧疯处鍙风殑韬唤锛屾崲鍙峰悗涓嶄細鎶婃搷浣滃啓鍏ュ彟涓€涓处鍙凤紱璐﹀彿鍒囨崲鍚庝粠鏈嶅姟绔噸鎷夈€傛棫鐗堟棤褰掑睘鐨勬湰鍦颁簰鍔ㄨ褰曠暀鍦ㄥ師閿紝鍗囩骇鍚庝互鏈嶅姟绔处鍙锋暟鎹噸寤恒€?
+- PocketBase 浠呭悜鍔犲伐韬唤鍜岃秴绠″紑鏀惧師濮嬩换鍔°€備綔鑰呭拰绔欏唴绠＄悊鍛樼粡鎽樿鎺ュ彛璇诲彇鎺堟潈鑼冨洿鍐呯殑鏁版嵁锛屼釜浜虹粺璁″彧鏌ユ湰浜恒€傚姞宸ョ姸鎬佹帴鍙ｅ拰杩佺Щ鏀惧湪鍚屼竴鍙戠増鎵规锛屽洖婊氭椂鍚屾鎭㈠瑙勫垯鍜岃皟鐢ㄦ柟銆?
+- 璁哄潧鍒楄〃瀛楁鎶曞奖锛堥粯璁ゅ叧闂紝`NEXT_PUBLIC_LEMO_FORUM_PROJECTION=1` 寮€鍚級锛歚getPostsPaged` 涓庝綔鑰呮壒鏌ュ彧鍙栧崱鐗囧瓧娈点€傛湰鍦伴〉闈㈤獙鏀讹細SSR HTML 95,330鈫?7,753B锛?7.9%锛夛紝璁哄潧缁〉娴忚鍣ㄦ帴鏀?26,703鈫?6,992B锛?36.4%锛夛紝灏侀潰/澶村儚/璇︽儏閾炬帴閫愰」涓€鑷达紱缁〉鏄剧ず绋虫€佹棤鍙噸澶嶆敼鍠勩€?
 
-## 已发版（2026-11-25 · feat）—— 管理员「内容」页签：预拼装展示层 CMS + 改件/机体编辑（515b949/aaedda9）
+## 宸插彂鐗堬紙2026-11-25 路 feat锛夆€斺€?绠＄悊鍛樸€屽唴瀹广€嶉〉绛撅細棰勬嫾瑁呭睍绀哄眰 CMS + 鏀逛欢/鏈轰綋缂栬緫锛?15b949/aaedda9锛?
 
-> 部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐 aaedda9、迁移 1796400000/01 应用（build_models 公开读 3 行实锤）、setup ✓ 14 集合。生产闸门：① api health 200 ② 超管外部登录 200 ③ SMTP 闭环 200/204/200/204（**推广期口径**：1795600000 摘 verified 子句→未验证登录 200 预期，DEPLOY 闸门③文案同批修） ④ 匿名抽查 5/5；本批生产腿：防越权对照 400/404/404 + admin 200 六项、管理面产品路径 14/14（封面直链 api.lemo67.com、ISR 60s 传播、复原零残留）、verify-m1 ALL GREEN；生产四帧亲验（桌面卡面/移动卡面/管理编辑器/首页）。探针号/kit/会话全清（204×4）。
-> 本地隔离探针（E 盘副本独立 build + 临时 PB 8093 + next 3105，不碰主树 .next 与 :3000 别会话 dev）：tsc 0 / 单测 307/307 / build 0；CDP desktop 17/18 + mobile 3/3（单 FAIL 为探针与 ISR reload 抢帧，现帧独立复断 4/4）；双端六截图亲验。
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈 aaedda9銆佽縼绉?1796400000/01 搴旂敤锛坆uild_models 鍏紑璇?3 琛屽疄閿わ級銆乻etup 鉁?14 闆嗗悎銆傜敓浜ч椄闂細鈶?api health 200 鈶?瓒呯澶栭儴鐧诲綍 200 鈶?SMTP 闂幆 200/204/200/204锛?*鎺ㄥ箍鏈熷彛寰?*锛?795600000 鎽?verified 瀛愬彞鈫掓湭楠岃瘉鐧诲綍 200 棰勬湡锛孌EPLOY 闂搁棬鈶㈡枃妗堝悓鎵逛慨锛?鈶?鍖垮悕鎶芥煡 5/5锛涙湰鎵圭敓浜ц吙锛氶槻瓒婃潈瀵圭収 400/404/404 + admin 200 鍏」銆佺鐞嗛潰浜у搧璺緞 14/14锛堝皝闈㈢洿閾?api.lemo67.com銆両SR 60s 浼犳挱銆佸鍘熼浂娈嬬暀锛夈€乿erify-m1 ALL GREEN锛涚敓浜у洓甯т翰楠岋紙妗岄潰鍗￠潰/绉诲姩鍗￠潰/绠＄悊缂栬緫鍣?棣栭〉锛夈€傛帰閽堝彿/kit/浼氳瘽鍏ㄦ竻锛?04脳4锛夈€?
+> 鏈湴闅旂鎺㈤拡锛圗 鐩樺壇鏈嫭绔?build + 涓存椂 PB 8093 + next 3105锛屼笉纰颁富鏍?.next 涓?:3000 鍒細璇?dev锛夛細tsc 0 / 鍗曟祴 307/307 / build 0锛汣DP desktop 17/18 + mobile 3/3锛堝崟 FAIL 涓烘帰閽堜笌 ISR reload 鎶㈠抚锛岀幇甯х嫭绔嬪鏂?4/4锛夛紱鍙岀鍏埅鍥句翰楠屻€?
 
-- **/admin 第十二页签「内容」**：预拼装型号 / 改件 / 机体索引三区块；挂载即拉全量、区块切换保编辑态（display 切换同 visited 教义）；错误 toast 真因（管理端不静默）。
-- **预拼装展示层 CMS**（王睿定：展示层而非全量迁库）：新表 build_models（迁移 1796400001 + 种子 lm01/02/03）只存封面/文字/角标/排版行开关；234 分件几何仍走 Blender 管线代码。build.ts 远程行覆盖展示字段、离线/读失败回落 mock；封面 url 由 photo 文件字段派生 640x0 不入库（posts 教义）。
-- **型号编辑器**：封面真图上传/移除（复用 uploadPhoto/applyPhotoEdit）+ CoverFocusPicker 取景；名称/系列/品类/难度/精度/零件/步骤/预计时长/来源说明可改；layout 双行开关由 ModelCard 消费（undefined=显示、显式 false 才隐藏，卡片骨架不变）。
-- **改件管理编辑**（mod_parts isAdmin 兜底分支既有，零迁移）：标题/简介/适配文/门类/授权档/取景；效果图增删 + **点图设封面=移到首位**（PhotoEdit 新增 reorder 纯重排路径，core.applyPhotoEdit kept fetch-blob 重传；不传 reorder 既有调用方零回归）。
-- **机体索引开闸**（迁移 179640000 kits 写规则 isAdmin）：新增/编辑名称/厂商/等级/比例/简介；同名 UNIQUE 撞车转可读错误。
-- **自捉缺陷修**：改件重排保存后 hook 基线未重置 → 后续纯文字保存误判纯重排重传 kept；图片提交成功后 photo.init 重置基线（LESSONS 2.46）；复验实锤：重排落库改名一次、随后纯文字保存文件名零变化。
-- **已知边界**：/build ISR 60s（既有 A 案）管理员改动卡面最迟 60s 可见；内容面板无并发修订提示（同既有 admin 面板口径）；kits 删除未开（链接表孤儿行裁决留待）。
-- **新坑入 LESSONS**：2.44 ISR 探针等过期+reload、2.45 跨常驻面板点按钮 checkVisibility、2.46 状态机提交后重置基线、2.47 闸门期望值对当期迁移（推广期 authRule）+bash UID readonly、2.48 headless Edge window-size 偶发失效→Emulation 强制视口。
+- **/admin 绗崄浜岄〉绛俱€屽唴瀹广€?*锛氶鎷艰鍨嬪彿 / 鏀逛欢 / 鏈轰綋绱㈠紩涓夊尯鍧楋紱鎸傝浇鍗虫媺鍏ㄩ噺銆佸尯鍧楀垏鎹繚缂栬緫鎬侊紙display 鍒囨崲鍚?visited 鏁欎箟锛夛紱閿欒 toast 鐪熷洜锛堢鐞嗙涓嶉潤榛橈級銆?
+- **棰勬嫾瑁呭睍绀哄眰 CMS**锛堢帇鐫垮畾锛氬睍绀哄眰鑰岄潪鍏ㄩ噺杩佸簱锛夛細鏂拌〃 build_models锛堣縼绉?1796400001 + 绉嶅瓙 lm01/02/03锛夊彧瀛樺皝闈?鏂囧瓧/瑙掓爣/鎺掔増琛屽紑鍏筹紱234 鍒嗕欢鍑犱綍浠嶈蛋 Blender 绠＄嚎浠ｇ爜銆俠uild.ts 杩滅▼琛岃鐩栧睍绀哄瓧娈点€佺绾?璇诲け璐ュ洖钀?mock锛涘皝闈?url 鐢?photo 鏂囦欢瀛楁娲剧敓 640x0 涓嶅叆搴擄紙posts 鏁欎箟锛夈€?
+- **鍨嬪彿缂栬緫鍣?*锛氬皝闈㈢湡鍥句笂浼?绉婚櫎锛堝鐢?uploadPhoto/applyPhotoEdit锛? CoverFocusPicker 鍙栨櫙锛涘悕绉?绯诲垪/鍝佺被/闅惧害/绮惧害/闆朵欢/姝ラ/棰勮鏃堕暱/鏉ユ簮璇存槑鍙敼锛沴ayout 鍙岃寮€鍏崇敱 ModelCard 娑堣垂锛坲ndefined=鏄剧ず銆佹樉寮?false 鎵嶉殣钘忥紝鍗＄墖楠ㄦ灦涓嶅彉锛夈€?
+- **鏀逛欢绠＄悊缂栬緫**锛坢od_parts isAdmin 鍏滃簳鍒嗘敮鏃㈡湁锛岄浂杩佺Щ锛夛細鏍囬/绠€浠?閫傞厤鏂?闂ㄧ被/鎺堟潈妗?鍙栨櫙锛涙晥鏋滃浘澧炲垹 + **鐐瑰浘璁惧皝闈?绉诲埌棣栦綅**锛圥hotoEdit 鏂板 reorder 绾噸鎺掕矾寰勶紝core.applyPhotoEdit kept fetch-blob 閲嶄紶锛涗笉浼?reorder 鏃㈡湁璋冪敤鏂归浂鍥炲綊锛夈€?
+- **鏈轰綋绱㈠紩寮€闂?*锛堣縼绉?179640000 kits 鍐欒鍒?isAdmin锛夛細鏂板/缂栬緫鍚嶇О/鍘傚晢/绛夌骇/姣斾緥/绠€浠嬶紱鍚屽悕 UNIQUE 鎾炶溅杞彲璇婚敊璇€?
+- **鑷崏缂洪櫡淇?*锛氭敼浠堕噸鎺掍繚瀛樺悗 hook 鍩虹嚎鏈噸缃?鈫?鍚庣画绾枃瀛椾繚瀛樿鍒ょ函閲嶆帓閲嶄紶 kept锛涘浘鐗囨彁浜ゆ垚鍔熷悗 photo.init 閲嶇疆鍩虹嚎锛圠ESSONS 2.46锛夛紱澶嶉獙瀹為敜锛氶噸鎺掕惤搴撴敼鍚嶄竴娆°€侀殢鍚庣函鏂囧瓧淇濆瓨鏂囦欢鍚嶉浂鍙樺寲銆?
+- **宸茬煡杈圭晫**锛?build ISR 60s锛堟棦鏈?A 妗堬級绠＄悊鍛樻敼鍔ㄥ崱闈㈡渶杩?60s 鍙锛涘唴瀹归潰鏉挎棤骞跺彂淇鎻愮ず锛堝悓鏃㈡湁 admin 闈㈡澘鍙ｅ緞锛夛紱kits 鍒犻櫎鏈紑锛堥摼鎺ヨ〃瀛ゅ効琛岃鍐崇暀寰咃級銆?
+- **鏂板潙鍏?LESSONS**锛?.44 ISR 鎺㈤拡绛夎繃鏈?reload銆?.45 璺ㄥ父椹婚潰鏉跨偣鎸夐挳 checkVisibility銆?.46 鐘舵€佹満鎻愪氦鍚庨噸缃熀绾裤€?.47 闂搁棬鏈熸湜鍊煎褰撴湡杩佺Щ锛堟帹骞挎湡 authRule锛?bash UID readonly銆?.48 headless Edge window-size 鍋跺彂澶辨晥鈫扙mulation 寮哄埗瑙嗗彛銆?
 
-## 已发版（2026-11-24 · fix）—— 桌面卡面 :active 晕开退役（5c765d5，王睿桌面灰圆报障）
+## 宸插彂鐗堬紙2026-11-24 路 fix锛夆€斺€?妗岄潰鍗￠潰 :active 鏅曞紑閫€褰癸紙5c765d5锛岀帇鐫挎闈㈢伆鍦嗘姤闅滐級
 
-> 部署 v3 外运三查全 ✓（pb/worker 自愈常态）、HEAD 对齐、启动段无 ERR。生产桌面鼠标探针 3/3（按住 150ms :active 在但灰罩 opacity 0、抬手无残留、按钮仍 0.98+变深）。
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙pb/worker 鑷剤甯告€侊級銆丠EAD 瀵归綈銆佸惎鍔ㄦ鏃?ERR銆傜敓浜ф闈㈤紶鏍囨帰閽?3/3锛堟寜浣?150ms :active 鍦ㄤ絾鐏扮僵 opacity 0銆佹姮鎵嬫棤娈嬬暀銆佹寜閽粛 0.98+鍙樻繁锛夈€?
 
-- 根因：卡面晕开规则挂 `:active` 不分指针类型——鼠标 mousedown 起晕、click 导航截断留灰半圆（touch hook 只管触摸，管不到 :active）。
-- 修：卡面规则只认 touch hook 属性标（[data-lm-pressed]/[data-lm-tap]），摘 :active；桌面卡面无按压晕开（B站 web 语言）；按钮 :active 收缩变深保留（正常 web 反馈）。
-- 验证：tsc 0 / 单测 307/307 / build 0；桌面鼠标探针 3/3（按住 150ms :active 在但 opacity 0、抬手无残留、按钮仍 0.98+变深）；触摸回归 10/10 不回归。
+- 鏍瑰洜锛氬崱闈㈡檿寮€瑙勫垯鎸?`:active` 涓嶅垎鎸囬拡绫诲瀷鈥斺€旈紶鏍?mousedown 璧锋檿銆乧lick 瀵艰埅鎴柇鐣欑伆鍗婂渾锛坱ouch hook 鍙瑙︽懜锛岀涓嶅埌 :active锛夈€?
+- 淇細鍗￠潰瑙勫垯鍙 touch hook 灞炴€ф爣锛圼data-lm-pressed]/[data-lm-tap]锛夛紝鎽?:active锛涙闈㈠崱闈㈡棤鎸夊帇鏅曞紑锛圔绔?web 璇█锛夛紱鎸夐挳 :active 鏀剁缉鍙樻繁淇濈暀锛堟甯?web 鍙嶉锛夈€?
+- 楠岃瘉锛歵sc 0 / 鍗曟祴 307/307 / build 0锛涙闈㈤紶鏍囨帰閽?3/3锛堟寜浣?150ms :active 鍦ㄤ絾 opacity 0銆佹姮鎵嬫棤娈嬬暀銆佹寜閽粛 0.98+鍙樻繁锛夛紱瑙︽懜鍥炲綊 10/10 涓嶅洖褰掋€?
 
-## 已发版（2026-11-24 · feat）—— 帖子详情页 B站排版（ad62ea5 + fafed83，王睿参考图批）
+## 宸插彂鐗堬紙2026-11-24 路 feat锛夆€斺€?甯栧瓙璇︽儏椤?B绔欐帓鐗堬紙ad62ea5 + fafed83锛岀帇鐫垮弬鑰冨浘鎵癸級
 
-> 部署 v3 外运三查全 ✓、HEAD 对齐 fafed83、启动段无 ERR。生产探针 10/10（顶栏+游客见关注/双tab计数与服务端一致/楼号退役/meta行/灰盒/底栏簇/点赞相对初态翻转/赞列表行数=赞数/桌面双吸顶56px/console 清洁）；移动+桌面截图亲验。
-> **补修 fafed83**：平移 PostActions 时漏游客语义（旧互动条游客可见赞/收藏、B站参考图游客底栏有计数）→ 计数簇常驻、登录引导同行共存；生产探针 P6 抓出（游客态簇 null）。
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁撱€丠EAD 瀵归綈 fafed83銆佸惎鍔ㄦ鏃?ERR銆傜敓浜ф帰閽?10/10锛堥《鏍?娓稿瑙佸叧娉?鍙宼ab璁℃暟涓庢湇鍔＄涓€鑷?妤煎彿閫€褰?meta琛?鐏扮洅/搴曟爮绨?鐐硅禐鐩稿鍒濇€佺炕杞?璧炲垪琛ㄨ鏁?璧炴暟/妗岄潰鍙屽惛椤?6px/console 娓呮磥锛夛紱绉诲姩+妗岄潰鎴浘浜查獙銆?
+> **琛ヤ慨 fafed83**锛氬钩绉?PostActions 鏃舵紡娓稿璇箟锛堟棫浜掑姩鏉℃父瀹㈠彲瑙佽禐/鏀惰棌銆丅绔欏弬鑰冨浘娓稿搴曟爮鏈夎鏁帮級鈫?璁℃暟绨囧父椹汇€佺櫥褰曞紩瀵煎悓琛屽叡瀛橈紱鐢熶骇鎺㈤拡 P6 鎶撳嚭锛堟父瀹㈡€佺皣 null锛夈€?
 
-- **作者中心吸顶顶栏**（PostHead）：返回+头像/名字+关注（follows 既有通道；本人帖不渲染）+分享+⋮菜单（本人管理/他人举报，PostManage/ReportSheet 平移）；旧「帖子详情」TopBar 退役。
-- **评论/赞双 tab**（吸顶于顶栏下）：评论 N（含楼中楼，旧 bar 同口径）/ 赞 N；只看楼主 chip 留 tab 行右端；**楼号退役**、楼主徽章保留（B站 UP 标语义）。
-- **赞 tab = 赞者列表**（LikersPanel）：user_interactions 读规则本就公开（1792343522 只收紧写删，生产 guest 200 实锤）→ 零迁移；getPostLikers = like 行 + users in-filter 富化（overlayAuthors 先例）；空态诚实。
-- **评论卡 B站语言**：头像左+内容右（两端同构，桌面贴吧竖栏退役）；meta 行时间+回复左/删除举报右；楼中楼灰盒预览 2 条+「共 N 条回复」展开。
-- **吸底栏计数簇**：输入胶囊+评论数跳转+收藏+喜欢（PostActions 点赞/收藏平移，组件退役删除）；分享/举报移顶栏。
-- **验证**：tsc 0 / 单测 307/307 / build 0；CDP 15/15（顶栏/双tab/楼号退役/meta行/预览展开/底栏点赞相对初态翻转/赞列表/只看楼主/他人帖关注/桌面双吸顶）；移动评论區+桌面新加载帧截图亲验（切视口空白=重绘伪影，hit-test/新加载帧判真）。
+- **浣滆€呬腑蹇冨惛椤堕《鏍?*锛圥ostHead锛夛細杩斿洖+澶村儚/鍚嶅瓧+鍏虫敞锛坒ollows 鏃㈡湁閫氶亾锛涙湰浜哄笘涓嶆覆鏌擄級+鍒嗕韩+鈰彍鍗曪紙鏈汉绠＄悊/浠栦汉涓炬姤锛孭ostManage/ReportSheet 骞崇Щ锛夛紱鏃с€屽笘瀛愯鎯呫€峊opBar 閫€褰广€?
+- **璇勮/璧炲弻 tab**锛堝惛椤朵簬椤舵爮涓嬶級锛氳瘎璁?N锛堝惈妤间腑妤硷紝鏃?bar 鍚屽彛寰勶級/ 璧?N锛涘彧鐪嬫ゼ涓?chip 鐣?tab 琛屽彸绔紱**妤煎彿閫€褰?*銆佹ゼ涓诲窘绔犱繚鐣欙紙B绔?UP 鏍囪涔夛級銆?
+- **璧?tab = 璧炶€呭垪琛?*锛圠ikersPanel锛夛細user_interactions 璇昏鍒欐湰灏卞叕寮€锛?792343522 鍙敹绱у啓鍒狅紝鐢熶骇 guest 200 瀹為敜锛夆啋 闆惰縼绉伙紱getPostLikers = like 琛?+ users in-filter 瀵屽寲锛坥verlayAuthors 鍏堜緥锛夛紱绌烘€佽瘹瀹炪€?
+- **璇勮鍗?B绔欒瑷€**锛氬ご鍍忓乏+鍐呭鍙筹紙涓ょ鍚屾瀯锛屾闈㈣创鍚х珫鏍忛€€褰癸級锛沵eta 琛屾椂闂?鍥炲宸?鍒犻櫎涓炬姤鍙筹紱妤间腑妤肩伆鐩掗瑙?2 鏉?銆屽叡 N 鏉″洖澶嶃€嶅睍寮€銆?
+- **鍚稿簳鏍忚鏁扮皣**锛氳緭鍏ヨ兌鍥?璇勮鏁拌烦杞?鏀惰棌+鍠滄锛圥ostActions 鐐硅禐/鏀惰棌骞崇Щ锛岀粍浠堕€€褰瑰垹闄わ級锛涘垎浜?涓炬姤绉婚《鏍忋€?
+- **楠岃瘉**锛歵sc 0 / 鍗曟祴 307/307 / build 0锛汣DP 15/15锛堥《鏍?鍙宼ab/妤煎彿閫€褰?meta琛?棰勮灞曞紑/搴曟爮鐐硅禐鐩稿鍒濇€佺炕杞?璧炲垪琛?鍙湅妤间富/浠栦汉甯栧叧娉?妗岄潰鍙屽惛椤讹級锛涚Щ鍔ㄨ瘎璁哄崁+妗岄潰鏂板姞杞藉抚鎴浘浜查獙锛堝垏瑙嗗彛绌虹櫧=閲嶇粯浼奖锛宧it-test/鏂板姞杞藉抚鍒ょ湡锛夈€?
 
-## 已发版（2026-11-24 · fix）—— 卡面按压时机：拖动不亮、快 tap 不留半圆（2325d34）
-
-> 部署 v3 外运三查全 ✓（pocketbase/worker ✗→force-recreate 自愈常态）、HEAD 对齐 2325d34、启动段无 ERR。生产探针 10/10（拖动不亮×2、长按晕开×3、快 tap 满罩×2、按钮立即、导航返回无残留、console 清洁）；生产满罩帧截图亲验（整卡淡暗无灰圆）。
-
-- 卡面（.lm-note/.lm-card）down 只挂候选+90ms 定时器：移动 >8px 全程不亮（修拖动闪灰）；按住超 90ms 才亮、晕开保留。
-- 快 tap（up 时没亮过）→ 满罩瞬现（data-lm-tap 跳过晕开）120ms 后摘属性 140ms 淡出；导航截断时是整卡淡暗不是灰半圆。按钮等非卡面保持 down 立即反馈。
-- tap 规则双标齐挂与按下态同特异性、源序在后取胜（首版单标 (0,3,1) 输给按下态 (0,4,1)，晕开仍赢=半圆复现，探针抓出后修）。
-- 验证：tsc 0 / 单测 307/307 / build 0；CDP 10/10（拖动不亮×2、长按晕开×3、快 tap 满罩×2、按钮立即、导航返回无残留、console 清洁）；满罩帧截图亲验。
-
-## 已发版（2026-11-24 · fix）—— 本机副本封面回刷（d3cc757，王睿手机报障）
-
-> 部署 v3 外运三查全 ✓（pocketbase/worker ✗→force-recreate 自愈常态）、HEAD 对齐 d3cc757、启动段无 ERR。生产验收 5/5：生产 origin 种坏 url 副本（模拟报障手机，纯客户端）→ 对账自愈回刷 api.lemo67.com 直链 → 首页卡真图 nw640 → 桌面同卡真图 → console 清洁；截图亲验；探针副本已清。
-
-- **症状**：作者本机首页卡落粉色相机占位、详情有图；仅"发过该帖的设备"复现（新 profile 探针不复现）。
-- **根因**：首页流合并本地副本优先（dedupe 保留靠前），副本 covers 的派生 url 陈旧/空时卡落占位；对账只回刷计数不回刷封面。
-- **修**：reconcileLocalPosts 投影补 `id,collectionId,collectionName,photo,covers`，活行经 withPostPhoto 现派生三档直链回刷副本（顺带联动服务端改封面/多图）；**派生 url 为空绝不回刷**（宁保旧值不覆空）。
-- **过程中自捉一缺陷**：首版回刷投影漏 id → PB fields 不自动带 id → getURL 静默回空串 → 回刷把副本好 url 覆写成空；SDK 对照实测（缺 id/缺 collection 均回 "" 不 throw）后补 id + 空值护栏。
-- **验证**：tsc 0 / 单测 307/307 / build 0；CDP 端到端 6/6：发布→副本 url 非空→首页卡真图→**人为改坏副本 url 重挂载自愈**→桌面同卡真图→console 清洁；双端截图亲验。
-- **探针残留记实**：六轮探针各发一条同名帖入本地演示库（非去重缺陷）；栈重置即清。
-
-## 已发版（2026-11-24 · fix）—— 改件封面/展示名/首图取景（cce5666）
-
-> 闸门：tsc 0 / 单测 307/307 / build 0；本地 CDP 9/9 × 双窗口。部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐 cce5666、启动段无 ERR；迁移 1796300000 生产列探针 200（coverFocus 在）；生产探针 5/5 + 双端截图亲验（移动不滚动帧/桌面：两改件卡封面真图 nw640、作者名=text 非「设计师」）；worker 顺带加工菲尼克斯件 ev:done。
-> headless 口径记实：columns 瀑布流**程序化滚动后**截图封面空白=重绘伪影（hit-test 中心=IMG、不滚动帧正常），非产品缺陷；桌面 grid 不受影响。
-
-- **改件列表封面不显示修**：PB fields 投影只回请求列+id，丢 collectionId/collectionName 致 getURL 派生不出直链、封面全落渐变；CARD_FIELDS 补系统列（详情全行故此前正常）。
-- **作者展示名空串回落 handle**：11-17 起昵称选填，留空账户 name="" 被显示成「设计师」/空名；modparts 富化、posts overlayAuthors、发帖/评论写入口统一 `name || handle`；注册表单形态不动。影响面含新用户名下的帖子/评论（读时覆盖联动历史行）。
-- **改件上传首图取景**：mod_parts 加 coverFocus json 列（迁移 1796300000，[x%,y%] 同 posts cover.focus）；抽 CoverFocusPicker 共享组件（双比例预览+水平/垂直滑杆），改件投稿/续编页接入、帖子页换用同组件；列表卡 Cover 消费 objectPosition。
-- **验证**：tsc 0 / 单测 307/307（+6 取景容错）/ build 0；本地 CDP 9/9 × 双窗口（空昵称显示 suzaku / 恢复显示朱雀流）；帖详情空快照→handle 端到端实锤；取景读回 [0,100]、键盘动滑杆预览联动、选图才给取景器；双端截图亲验（封面裁剪底部=focus 消费视觉实锤）。
-- **探针口径纠偏记实（均非产品缺陷）**：curl 中文 argv GBK 损坏（§八.24 复踩，改 UTF-8 文件体）；/build 改件卡水合后客户端拉取（curl HTML 断言必空）；详情 URL 走 legacyId；getURL 路径段=collectionId；headless 截图"伪影"实为测试图内容（hit-test 三件套判真，LESSONS §二新条）。
-
-## 已发版（2026-11-23 · feat）—— 按压反馈重设计（d93897b）
-
-> 闸门：tsc 0 / 单测 301/301 / build exit 0；本地 headless Edge CDP 13/13 + 截图亲验。部署 v3 外运三查全 ✓（pocketbase/worker ✗→force-recreate 自愈常态）、HEAD 对齐 d93897b、启动段无 ERR；生产探针 14/14（视口 5 图零破图、按压计算值+截图亲验、reduced-motion、滑动取消、console 清洁）；guest list 200 / PB health 200。
-- 笔记、改件和预拼装型号使用同款黄色收藏星标，切换时图标和计数保持位置。
-- 按钮按下时轻微收缩、色调变深；论坛帖子行、发现流笔记和模型卡片从中心扩散半透明灰色，松手淡出。系统开启减少动态效果时保留明暗反馈。
-- **探针口径两纠（均非缺陷）**：① reduced-motion 下过渡读数 `1e-05s` 而非 `0s` = globals.css 全局 `.01ms !important` 钳位，行为即瞬时无动画；② 生产「破图」FAIL = 3Mbps 出口大图 800ms 未下完 + 折叠下 lazy（直链 curl 200/557KB 实证），改滚入视口后相交 img 25s 轮询断言。
-
-## 已发版（2026-11-23 · fix）—— 审查六修 + drill 判据校正（25f5de9 / c8c6077 / 59ea8cc）
-
-> 静态审查六发现（点名三 P1 + drill P1 + 两 P2）逐条核实为真并修。部署三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、启动段无 ERR；回归电池 65/65；生产取证 8/8 四截图亲眼看；drill 服务器实跑 integrity=ok、清单 27 条 0 缺、storageFrom=oss-backup、REAL_EXIT=0、零残留。脏树属并行会话在途文件 → 干净 worktree 外运（§八.51）。
-- **P1 私信补拉跳段**：旧逻辑页码+游标同时推进（250 积压第二轮取第 2 页直读 201–250）。改纯函数 `drainBackfill`：恒取第 1 页、filter 游标之后、局部游标按行连续推进，与实时事件推进的共享游标分离、收尾取较新者。回归 4 例：250 积压三批取齐顺序连续、补拉期间注入新消息不漏不重、无游标不补拉、单批即停。
-- **P1 跨设备旧表单覆盖**：旧逻辑提交时重读 existing.updated 当基线=把别设备新修改当自己基线。改**打开编辑器时捕获基线**（baseUpdated 读取端派生不入库；三类型+五读取映射+三保存 threading）。隔离验收：设备 B 保存后 A 旧表单 400、重开新基线 200、旧内容未落库；收藏集同款。**残留边界**：钩子校验与 save 间毫秒级并发窗非原子（真原子需 SQL 级条件更新），登记不声称。
-- **P1 店主恢复运营停用**：PB 规则层做不到字段级限制 → shopsguard 钩子：非超管非管理员 status/ownerId 不可改（400 中文文案）、店铺资料可自维、创建强制 active。验收：店主恢复停用 400／改资料 200／转移归属 400／管理员恢复 200／创建带 disabled 被盖回。
-- **P1 drill 证明不了异地备份**：storage 改从 **OSS 备份桶 rclone 恢复**（backup 容器持配置；失败即演练失败、不回落生产卷）；对账升级为**恢复库 DB 五表全量文件引用清单**逐条查恢复 storage 存在性（多图数组/单值两态）+ sqlite integrity_check + 直链抽查；失败非零退出（实跑 REAL_EXIT=1 实测；管道 `$?` 取 tail 退出码的量具伪影已纠）。
-- **drill 判据校正（c8c6077，生产实跑实锤）**：计数对照「备份 vs 当前生产」在备份后有合法增删时必不等（并行会话清测试号致 mod_parts 4→1）→ 降为**信息性 delta + NOTE**；过闸判据=可恢复性（integrity+清单+直链+快照写）。
-- **P2 同状态覆盖举报结论**：prev=resolved 再提 resolved 且 resultNote 变化 → 落 `action=amend` 审计痕（修改人+前后结论）；跨状态仍 400。验收：amend 痕前后结论真、同结论不落痕。
-- **P2 认领自报审批态**：非超管创建强制 pending+清空 handleNote；批准前核对组织当前归属（已被他人认领 → 400 不续链，throw 不再被 catch 吞）。
-- **OpsPanel 渲染 drill 新字段**（integrity/清单/storageFrom）+ 计数差预期解释（59ea8cc）；METRICS 台账同步刷新（全局转化口径 100% 1/1，系生产测试号清理后实数）。
-- **验收**：301 单测 / tsc 0 / 隔离验收腿 17/17 / build exit 0；回归 65/65；生产取证 8/8。
-- **环境记实**：本链前本地 Docker Desktop daemon 停（v3 外运前置），启动并等就绪（本地可逆服务启动）；本地 8090 演示 PB 已停，build 静态生成走 mock 回落 exit 0，生产不受影响。
-
-## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 3/4：B4 统计汇总 + B5 一致性 + B6 治理审计 + B7 观测恢复（7062670，脚本修 84340e1…5cb27ef）
-
-> 部署 v3 外运三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、启动段判读无 ERR；迁移功能探针（clientToken filter 200、report_audit/ops_snapshots 表在、私密集游客不可读）；observe.sh 与 recovery-drill.sh 服务器实跑（凭据只 source 在服务器 shell，回显与落库只有计数）。
-- **B4**：`/api/lemo/mod-stats` 服务端按作者/作品/日期区间汇总（UTC 自然日、累计日人次、earliestDay 统计起始日、本人恒只读自己/管理员代读）；看板区间 chips（7/30/全历史）+ 口径标注 + 「同期投稿转化」与全历史「上传→发布」口径分开 + 读取失败重试态。
-- **B5**：`messages/send` 客户端 clientToken + 服务端去重（双击/超时重发只一条）+ 拉黑双向镜像；重连按 (created,id) 游标稳定序补拉（online+45s 对账）；ChatPane 失败重试复用同 token；互动 pending 账每次 boot 写穿 + boot 对账以账号真值为准（跨设备取消后各入口一致）；**collection_sets 规则修两真缺陷（旧 updateRule=任意登录用户可改他人集、私密集公开可读）**；cabinetrev 版本基线钩子（陈旧基线 400「别的设备保存过」）。
-- **B6**：report_audit 内部证据分离表（仅管理员）+ filed/resolved 双痕（处置人/时间/前后状态）+ 双管理员同处一条冲突闸 400 + 举报者只见 resultNote 结论；shops 失效停用（作品详情仍可访问）；org_claims 人工认领（同组织同人 pending 去重→批准 claimedBy 落位）；后台店铺外链/组织认领页签。
-- **B7**：ops_snapshots + observe.sh 四类观测（队列最老等待/各步结果/三容器资源/源站按域流量/备份最新/CDN 证书与回源）+ recovery-drill.sh 隔离恢复（DB 备份 + storage 只读拷贝 → 一次性容器 → 计数对照 + 文件引用可达）+ 后台运维观测页签。
-- **页面收口**：login returnTo 回原站内任务（只收本站相对路径防开放重定向）、编辑资料部分成功语义（文字已保存/头像失败分开告知）、我的帖子管理行+更多菜单（动作失败保留原显示）、404 返回来源+首页双出口。
-- **验收**：286 单测 / tsc / build；隔离 API 对账 25/25；UI 腿 12/12 四截图亲眼看；跨设备对账腿 4/4；发版后回归电池 65/65；生产取证 10/10 四截图亲眼看（运维观测真痕+演练刚刚+看板诚实零+双端列表）。
-- **验证期修五真缺陷**：ReportsPanel 筛选竞态（晚到空响应盖掉行列表，seq 闸）、pending 账挂一次性迁移 loop（MIGRATION_KEY 置位后离线登记永远留本地）、PB 0.40 after-create 钩子 e.auth 恒 null、required 文本拒空串（filed 痕 handlerId）、filed 痕在 create request 阶段 id 未分配（移 AfterCreateSuccess）。
-- **脚本生产实跑修（同批验证 loop）**：.env 带空格值 sh source 不容忍→sed 只取超管两变量；caddy 访问日志在容器卷→docker exec 取；宿主无 unzip→PB 镜像解包；PB 原生备份只含 DB→storage 只读拷贝补文件引用；photo 多图数组单值 sed 失配 + `photo!=""` 命中空数组行→`photo:length>0` 取首元素；trap 早注册（解包/拷贝阶段失败也清目录）。
-- **演练实数**：backup pb_backup_acme_20261122162934.zip、4–5s、计数对照 mod_parts 4/4 / posts 312/312 / users 38/38 / jobs 4/4、fileRefOk=true。**观测实数（容量证据）**：api 域源站 20000 reqs/466MB vs www 17155/80MB（API 与文件流量占主导）；三容器内存 151/48/47MiB（上限 384/512MiB 余量足）；CDN 证书 assets 2027-01 / static 2027-02 / api 2027-01 到期。
-- **探针债**：隔离库随目录删；impersonate token 服务器临时文件用后即删；drill 临时目录 trap 清理零残留。
-
-## 已发版（2026-11-23 · feat）—— ROADMAP 批 2：B3 索引搜索公开读 + 找作品看作品页群（41f20b9）
-
-> v3 外运三查全 ✓（worker 自愈常态）；迁移功能探针 titleHistory filter 200（缺列会 400）；回归 65/65 + 生产腿 8/8 + 三截图亲眼看。
-- **B3**：listModPartsPage 服务端分页摘要（filter / `-created,id` 稳定排序 / fields 列投影 / 按页富化作者与机体，退役全目录+全 users 表读）；titleHistory 旧名搜索（钩子改名追加留最近 8 条）；getModPartPublic 详情单行取全量；sitemap 翻页破 200 上限；4 条按需索引（status+created / authorId+status / 链接表双向）。
-- **页群**：ModelList 客户端分页+加载更多跨页去重+返回保持（筛选态+已加载页+滚动位 sessionStorage）；体验浮层开前按需取全量；详情/作者页单行与服务端按作者筛选；续编机体多选落链接表（fitText 自填文本原样保留）；搭车队列 succeeded 行 stageLabel 收敛「加工完成」。
-- **同批流量对照**（worktree 9769584 vs 41f20b9，同源未压缩冷缓存 8s 同口径）：1,454,394 → 346,867 字节（**-76.1%**）；生产压缩冷缓存 303,082（批 0 基线 1,119,183 系批 1 前且压缩状态口径存疑=只作参考）。归因只写已验结构（目录出 RSC、客户端 fields 取数、play-url 按需）；入口 chunk 磁盘字节改后略大，1.1MB 差在 prefetch 等二次加载、chunk 级构成未解剖=不声称。
-- **验证期修四真缺陷（返回保持链）**：StrictMode 模拟卸载以初始空态覆盖好快照（loadingRef 同步守卫）、Next 路由归零事件污染滚动记录（点链接那一刻冻结）、rAF 早于 commit 被短页夹住（commit 后补滚）、快照不可信输入未 sanitize。
-- **验收**：254 单测 / tsc / build；隔离 PB 20/20；浏览器腿 16/16；生产 8/8；探针零残留。
-
-## 已发版（2026-11-23 · feat/fix）—— ROADMAP 批 1：B1 续编 UI 腿 + B2 加工摘要与运营重试 + 摆位三动作（369ea8f / 23d278f / 9769584）
-
-> 批 1「后端先兼容旧前端再放开新入口」收口段。三次部署（批本体 / latch 修 / 水合修），三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb/web/worker 启动日志判读无 ERR。
-- **B1 UI 腿**：投稿页 `?draftId=` 续编模式（预填 + rev 回传 + 效果图 keep/remove/add + 不碰 GLB + 补图后 rev 同步防同 tab 假冲突）；/me/parts 续编入口、作品与加工双状态分行、hidden 原因与可用操作（含续编）。
-- **B2**：job-status 服务端映射路由（error 原文与对象键不出服务端）+ job-retry 去重闸路由（failed 专用、同 part+inputKey 活跃即拒）+ /admin 第八页签「加工队列」（重试按钮仅 failed 行）；契约测试 11 条。
-- **摆位页**：保存摆位 / 恢复摆位（回最后一次成功保存）/ 复位视角（只回相机）三动作区分 + 未保存离开守卫（站内 confirm + beforeunload）+ 保存防重复。
-- **两个真缺陷（生产闸门抓出、对照实锤定位）**：① phase latch——首跑 getOne 404 锁死 forbidden、二跑成功不复位；② **AsyncAuthStore 水合异步**——首挂载 effect 里 authStore.token 尚空 → getOne/play-url 走游客 404（SDK getOne 404 / 同 URL 手动 Bearer 200 / performance responseStatus 抓包三重证）；修 = `persistedToken()` 直读落盘（persistedUserId 同款教义）+ 摆位读写显式 Bearer fetch + play-url/job-status 兜底。
-- **验收闸门 65/65（截图亲眼看）**：四变更面（续编模式 / 双状态行 / 摆位编辑器 / 加工队列）+ 匿名双端；真实注册闭环、提权五连、B1 rev 三态/下架块/续编 UI/效果图三态、摆位真上传腿（最小合法 GLB + ticket + PostObject）三动作 + 守卫取消腿、/admin 重试入队；m1 生产腿 ALL GREEN；预闸 tsc 0 / 235 测试 / build 0。
-- **批 0 桌面基线（发版前窗口采）**：六页 TTFB 32–161ms、请求字节、console 0、八截图；真机腿标待测归王睿。
-- **探针债**：测试号/草稿/任务行/OSS 对象自建自删全 204（含按 probe.glb 特征清孤儿任务）；impersonate token 只进脚本变量、服务器临时文件用后即删。
-- **残留润色（搭批 2）**：加工队列 succeeded 行 stageLabel 显「校验中」，应按 status 收敛「加工完成」；摆位真机取景腿归真机验收。
-
-## 已发版（2026-11-23 · feat/fix）—— B1 续编契约 + D1 管理员写通道（6a30ba8 / bb234cd）
-
-> ROADMAP 批 1「后端先兼容旧前端」段。部署两次：6a30ba8 与 bb234cd 各一次 v3 外运，三查全 ✓（worker ✗→force-recreate 自愈常态）、HEAD 对齐、pb `Server started`+✓14 集合+✓设置注入、web Ready、worker ev:start；rev 迁移以功能探针实锤（游客读 mod_parts 带 rev 列；PB 0.40 启动日志不逐条打迁移）。
-- **B1 续编契约**：迁移 1795800000 加 rev；hook 条件更新（stale rev 400 中文文案、钩子自增、不带 rev 的旧前端 PATCH 自然通过）+ hidden 禁作者再上架（余字段仍可编辑）；api 三件套 getMyModPart / updateModPartFields / updateModPartPhotos（复用 applyPhotoEdit 的 keep/remove/add 三路径）。隔离临时 PB 探针 12/12 + 生产腿 rev 三态/下架块全绿。
-- **D1 管理员写通道**：hidden 字段在 API 层剥离非超管写入（判别实锤：超管写生效、admin 写 official 生效而同请求 isAdmin 被丢、规则层仍真）→ `POST /api/lemo/set-user-flag`（e.auth 实时判 admin + app.save 直写、白名单五键、他集合身份 401）；admin.ts 指认/封禁改走通道；契约测试 9 条。生产腿指认回读/撤权 403/封禁解封全绿。
-- **bb234cd 更正记实**：该笔 commit message 声称「JSVM 日期列写空」系误诊——当时 46/47 的唯一 FAIL 是闸门回读 sed 不认带引号字符串的假阳性。对照实验（隔离 PB 跑 6a30ba8 旧钩子 vs 新钩子同探针）证旧钩子空格形日期落库正确（PB save 自动归一 .000Z），旧版唯一缺口=非法日期不拒。bb234cd 实际收益=非法日期 400 + 显式归一（防御性加固）。已推历史不改，于此更正；回读改 grep -o + cut 并以已知值自证后才重跑。
-- **验收闸门 48/48（截图亲眼看）**：真实注册闭环 A/B（Turnstile headless 拒 render、headed 解题）、提权①②④⑤、B1 生产腿、D1 封禁/解封、匿名首页/登录/详情双端+投稿页 console 0、无演示按钮/明文凭据；m1 生产腿容器网络内 ALL GREEN；预闸 tsc 0 / 224 测试 / build 0。
-- **探针债**：测试号/草稿/**任务行**自建自删全 204（任务行比草稿活得久是分母真相源设计，探针必须自清；上一轮遗留 failed 孤儿任务 q09xw4ylf2zuz5e 已手工清 204）。
-
-## 已发版（2026-11-22 · 五批连发）—— 触摸反馈/投稿流程/模型预览 + 直传 MIME + 安全加固 + 分步发版工具 + 导航文档（07d57db…a21472e）
-
-> 部署时序：并行会话 ~15:30 已部署一次（按 commit 分段镜像 tag `lemo-web:a21472e`/`lemo-pb-release:3a0a68b` 与容器 Up 时长实证）；本会话 22:25 deploy v3 外运 recreate 复核（docs 批不进镜像、上下文与 a21472e 同），三查 pb✓ web✓ worker✗→force-recreate✓（§八.42 自愈常态），远端 HEAD=92bbd85，pb `Server started`+✓14 集合+✓设置注入、web `Ready in 488ms`、worker 新容器 ev:start 队列空闲。
-- **投稿、封面构图与改件预览（a21472e）**：模型投稿展示文件格式、大小、效果图缩略图和实际上传阶段；失败保留表单，可从已完成的步骤继续，草稿已保存时可单独补图或直接进入摆位。发帖和编辑支持同时预览手机与桌面封面裁切、调整构图焦点；沿用现有封面 JSON，旧作品默认居中。改件详情与体验浮层加载时展示实装图，按设备提示操作，旋转、平移或缩放后可回到作者的初始摆位视角。
-- **点击与触摸反馈（a21472e）**：常用按钮和筛选标签按下时加深并显示内阴影，发现流与预拼装的卡片封面随按压变暗，底部导航图标按下时轻微收缩。松手恢复，开启「减少动态效果」后导航仅以明暗反馈。普通链接恢复系统触摸高亮。
-- **修复改件直传 403（065dd5f）**：浏览器按票据设置上传文件分段的 MIME，同时保留本地文件名与原始字节。增加 GLB 无类型、STL 被识别为通用二进制的回归测试。
-- **安全与可靠性（3a0a68b）**：为模型上传增加原子预留、OSS PostObject 大小限制、过期未绑定对象回收。签名与回写校验对象归属，历史产物键按成功任务核对。注册验证移入 PocketBase 创建请求链，worker 切换独立加工身份。清理自作品删除或换源起保留 30 天，查询失败和删除失败均保留重试。STL 和 GLB 共用实际体积检查。个人展柜全量分页，远端非 404 查询错误向上抛出。部署核对镜像与远端提交；PocketBase 安装包锁定摘要；Next.js 与 PostCSS 升级。真实临时库验收命令为 `node scripts/verify-storage-guards.mjs`；生产构建后加 `--web` 可联验 Next.js 签票与播放，使用隔离配置，不访问 OSS。
-- **发布工具（b6e8844）**：修正断点串用、完成后空跑、远端状态未知仍部署、推送前分支校验、写探针请求正文及报告证据。增加隔离子进程回归测试，覆盖 Git、SSH、HTTP 和中断续跑。
-- **文档（07d57db）**：更新 README 的产品定位、运行架构和本地开发入口；AGENTS 保持规则索引，工作守则补充认证历史口径，LESSONS 增加任务导航。[交接指南](docs/HANDOFF.md)记录工作区基线、验证证据和下一步的填写方式。
-- **验收闸门（本会话发版后实测 37/38，六截图亲眼看）**：health 200、超管外部登录 200（凭据留服务器 shell 只回显码）、Turnstile 空 token 400/假 token 403、游客 mod_parts 与 sensitive_words 200 空集、upload_reservations 游客 200 空集（owner 分支）、processing_workers 403；**真实注册闭环 A/B**（Turnstile 对 headless 静默拒 render、respLen 恒 0，headed 才解题——闸门脚本已记 GATE_HEADED 开关）+ 提权①自挂 official 回滚/②注册注入三特权全 false/④删他人帖 404/⑤授撤链与撤权后旧 token 降级（②⑤回读走超管读 hidden 字段）；匿名首页/登录/改件详情双端 + 投稿页 console 0 error、无演示按钮/明文凭据、游客 localStorage 空；测试号自建自删 204 零残留。
-- **挂账 D1（既有缺陷，11-17 hidden 迁移引入，非本批代码）**：PB hidden 字段在 API 层剥离非超管写入 → `/admin` 指认其他管理员与封禁静默无效（200 不落库）。判别实锤：超管写 isAdmin 生效、admin 写 official 生效而同请求 isAdmin 被丢弃。王睿拍板修法=钩子 `POST /api/lemo/set-user-flag` 管理员写通道（e.auth 实时判 admin + app.save 直写绕剥离，白名单五键）；已写 + 契约测试 9 条、全量 224/224，**搭 B1 批发版**，上线后闸门补指认/封禁回读腿。
-- **探针债**：本会话测试号全清（204）；users 表 06:51Z 的 `text` 号疑并行会话探针遗留，非本会话造、未碰。
-
-## 已发版（2026-11-20 · fix）—— 帖内外点赞数一致性：乐观双重计数消除 + 本机副本计数回刷（98377ee）
-
-> 王睿报障「点赞数在贴内外看起来不一致」（详情 ❤2 / 首页同帖 ❤1）；生产只读探针实锤互动表真值 1、服务端 posts.likes=1 始终正确，错在前端展示层两缺陷叠加；「把这两处都修掉」授权。
-- **缺陷① 乐观 +1 双重计数**：服务端 likes 已含本机赞（interactions.pb.js 原子 ±1），NoteCard/PostActions 却按 localStorage liked 无条件再 +1 → 刷新后恒多 1。修：展示改「权威基线 + 未确认乐观增量」（api/interactions.ts 会话内存 likeBase/likeDelta）——toggle 记增量，写穿成功（syncInteraction 改返回布尔）后回拉该帖 likes 落地、清零增量、广播 lemo:interactions；连点用序号 + 按帖串行链防 create/delete 网络乱序。事件名沉底 config.ts 防 api↔lib 循环 import。
-- **缺陷② 本机副本快照覆盖服务端计数**：发布副本 likes=0 快照被首页合并去重保留靠前者，服务端真值丢弃。修：reconcileLocalPosts 顺带取 likes/views/repliesCount 回写副本（只改计数不动内容）；**写回时重读当前存储按 id 合并**，防对账网络窗口吞掉期间新发帖/编辑（自查抓出的竞态）。
-- **验证（本地 8091 空库补 demo 夹具 + 3100 baked + CDP 截图亲眼看）**：tsc 0、195/195、build 0；详情赞 0→1 刷新仍 1（修前 2）、取消归零刷新仍 0、快速连点后 UI=服务端=互动行三处全 0；本机副本 likes 0→对账回刷 1、卡片=详情=喜欢列表三处同值 1 红；SPA 导航帖内外即时一致；两张截图亲眼看（首页双卡 ❤1 红 / 详情 B ❤1 红）。
-- **残留口径（设计内/既有，未扩scope）**：首页 ISR 60s 整页刷新撞窗短暂旧值（A 案已拍板取舍，SPA 内基线 map 已桥接）；跨设备赞回灌无同 tab 广播 → 心形颜色滞后一拍（计数不受影响，既有 gap，一行可修待点头）。
-- **生产闸门（11-20 发版后实测，截图亲眼看）**：脏树（别会话三在途文件）走干净 worktree 外运，三查全 ✓（pb/worker ✗→force-recreate 自愈常态）、HEAD=98377ee、health/首页/详情三 200、超管外部登录 200（凭据留服务器 shell 只回显码）；已审骨架填本批断言 CDP 闸门 **15/15**（匿名面 console 0/无自动登录/无明文凭据；详情首读=1 刷新仍=1，修前线上=2；副本 0→回刷 1；卡片=详情；取消赞归零）；**探针自建自删零残留**（互动 204/账号 204/帖 likes 归 0）；两生产截图亲眼看（首页顶卡 ❤1=详情 ❤1 红、原报障帖卡片 ❤1 真值）。SMTP 闭环本批未重跑（注册/认证面零改动，11-17 闭环仍有效）。in-app 面板视口 0×0 时截图走已审骨架 copy-fill 正路（%TEMP% 副本填断言+Page.captureScreenshot）。
-- **探针债**：本地 8091 探针帖 probe-like-a/b 当日已清（204×2 零残留）、生产探针当日自清理；8091 补建的 demo@lemo.local 标准夹具留栈（local-up.ps1 配套）；库内 12 条早前清栈遗留孤儿帖（users 空、非本会话造）未碰，待清栈口令一起确认。
-
-## 已发版（2026-11-20 · feat）—— 社区种子内容：24 标识演示账号 + 300 种子帖 + 真实帖优先排序 + #418 修复（092e9ee/559a60f）
-
-> 王睿令「帮我造几十个用户与几百个帖子丰富社区」；形态裁定=标识 cast + 真实导入（不做仿真实社区的假活性）；改件开源许可证裁定=仅 CC0/CC-BY/CC-BY-SA；**11-19 点头生产导入、S2 搁置**。
-- **scripts/seed-community.mjs（新增，本批提交）**：BASE 走 argv（默认本地 8091）；24 个 cast（handle `castseed01..24`、昵称「演示·X」、bio 明示「平台演示账号…非真实用户」）；300 帖六池（制作交流/涂装/模型讨论/求助问答/堆积收藏/发现展柜），标题=套件×工艺交错防模板连排；**likes/views/回复全 0，不造假活性**；发现帖 featured=true 进 plaza；legacyId `seedcast-NNN` 幂等去重可重跑；**时间策略（11-19 王睿令：真实帖先显示、种子做基底）=探本环境最老真实帖 T0，种子=T0-1h..3d 伪散列，重跑对存量帖 PATCH 收敛（本地/生产各 300 已收敛）**；**凭据键按环境隔离**（`handle@host`，本地/生产同 handle 不同口令互不覆盖，旧扁平键自动迁移）。
-- **排序语义改（代码侧，本批发版生效）**：广场真分页/广场回落/论坛回落/论坛「最新发布」四处 sort 由 `-created` 改 `-time`（posts.ts）。根因实测：`created` 是 autodate 系统字段，**create/PATCH 外部值均被静默忽略**（探针双证），数据侧无法背锅排序；真实帖优先只能靠 time 承载。真实帖 time≈created，存量内容顺序实质不变；hot 序走回复数种子 0 天然真实优先；主页/相关帖两处 -created 非社区 feed 排序不动。
-- **凭据卫生**：cast 每号随机口令存 `backend/.seed-cast-creds.json`（gitignore；48 键=24 本地+24 生产，只验键名+长度 24 不读值）；本地超管存 `backend/.seed-local-superuser.json`（gitignore）；**生产导入不需要超管口令**（cast 走公开注册+密码登录，posts createRule 仅要求登录、featured 无管理员守卫、pb_hooks 无服务端 Turnstile）。
-- **本地验证（8091 + 3100 baked + CDP 截图亲眼看）**：发现 1280 四列 grid / 390 双列瀑布流首屏即新种子帖（40 条全见）、论坛 1280 列表时间 18 分钟前→2 小时交错、演示·标识与 0 赞 0 回复 0 浏览全在；详情页/cast 主页早前已验（excerpt 全文渲染、楼主徽标）。
-- **生产导入（11-19 王睿点头后执行）**：cast 24 + posts 300 全建；匿名探针 300 帖/40 featured/24 账号、样帖 likes/views/comments=0；**四张生产截图亲眼看**（发现 1280 首屏全种子帖+既有防骗公告、论坛 1280 既有置顶帖+种子帖 2/11/20/39 分钟交错、详情 seedcast-000 全文+楼主徽标+诚实空回复态、发现 390 公告下种子卡）。回退路径在册：cast 自删帖（deleteRule=any auth）+自删号（deleteRule=self），不需超管。
-- **新发现既有缺陷已修（代码侧，本批发版生效）**：相对时间 hydration mismatch（React #418）——ISR HTML 与 hydration 各算一次 timeAgo 跨分钟边界文本差 +1，差分探针当场抓获；种子分钟粒度戳抬高命中率。**四处 suppressHydrationWarning**（PostItem:42 / ThreadSection:228,251 / CollectionSetCard:26，第四处代码审计同机制）；**陷阱法对照验过：修前 6 加载 1 次 → 修后同陷阱 12 加载 0 次**；详见 TODO §7。
-- **S2 开源改件 sourcing 搁置（11-19 王睿裁定）**：三轮路线失败（Printables/Thingiverse/Cults 抓取被挡、GitHub 噪声）零可验干净许可证文件；改件索引方向不受影响（用户自助上传通道已在）。
-- **验证**：重跑幂等（重置 300→重建 300→收敛 300×2 环境）、tsc 0、195/195、本地截图亲眼看（发现首屏两行真实帖含真实赞数+广告位、第三行起种子基底；论坛真实帖在先）、生产论坛截图亲眼看（置顶+真实用户帖在先、种子沉底）；栈收尾 Edge 按 PID 杀+临时脚本删；created 探针孤儿行超管自删 204 零残留。
-- **生产闸门（11-20 发版后实测，截图亲眼看）**：worktree 外运三查全 ✓（pb/web force-recreate 自愈常态）、HEAD=559a60f、api/health 与首页双 200；**8 次加载 #418=0**；发现 1280 首屏两行真实帖（真实赞数）、第三行起种子基底；论坛 1280 置顶+真实帖在先；发现 390 首行真实帖+底导正常。
+## 宸插彂鐗堬紙2026-11-24 路 fix锛夆€斺€?鍗￠潰鎸夊帇鏃舵満锛氭嫋鍔ㄤ笉浜€佸揩 tap 涓嶇暀鍗婂渾锛?325d34锛?
+
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙pocketbase/worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈 2325d34銆佸惎鍔ㄦ鏃?ERR銆傜敓浜ф帰閽?10/10锛堟嫋鍔ㄤ笉浜?銆侀暱鎸夋檿寮€脳3銆佸揩 tap 婊＄僵脳2銆佹寜閽珛鍗炽€佸鑸繑鍥炴棤娈嬬暀銆乧onsole 娓呮磥锛夛紱鐢熶骇婊＄僵甯ф埅鍥句翰楠岋紙鏁村崱娣℃殫鏃犵伆鍦嗭級銆?
+
+- 鍗￠潰锛?lm-note/.lm-card锛塪own 鍙寕鍊欓€?90ms 瀹氭椂鍣細绉诲姩 >8px 鍏ㄧ▼涓嶄寒锛堜慨鎷栧姩闂伆锛夛紱鎸変綇瓒?90ms 鎵嶄寒銆佹檿寮€淇濈暀銆?
+- 蹇?tap锛坲p 鏃舵病浜繃锛夆啋 婊＄僵鐬幇锛坉ata-lm-tap 璺宠繃鏅曞紑锛?20ms 鍚庢憳灞炴€?140ms 娣″嚭锛涘鑸埅鏂椂鏄暣鍗℃贰鏆椾笉鏄伆鍗婂渾銆傛寜閽瓑闈炲崱闈繚鎸?down 绔嬪嵆鍙嶉銆?
+- tap 瑙勫垯鍙屾爣榻愭寕涓庢寜涓嬫€佸悓鐗瑰紓鎬с€佹簮搴忓湪鍚庡彇鑳滐紙棣栫増鍗曟爣 (0,3,1) 杈撶粰鎸変笅鎬?(0,4,1)锛屾檿寮€浠嶈耽=鍗婂渾澶嶇幇锛屾帰閽堟姄鍑哄悗淇級銆?
+- 楠岃瘉锛歵sc 0 / 鍗曟祴 307/307 / build 0锛汣DP 10/10锛堟嫋鍔ㄤ笉浜?銆侀暱鎸夋檿寮€脳3銆佸揩 tap 婊＄僵脳2銆佹寜閽珛鍗炽€佸鑸繑鍥炴棤娈嬬暀銆乧onsole 娓呮磥锛夛紱婊＄僵甯ф埅鍥句翰楠屻€?
+
+## 宸插彂鐗堬紙2026-11-24 路 fix锛夆€斺€?鏈満鍓湰灏侀潰鍥炲埛锛坉3cc757锛岀帇鐫挎墜鏈烘姤闅滐級
+
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙pocketbase/worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈 d3cc757銆佸惎鍔ㄦ鏃?ERR銆傜敓浜ч獙鏀?5/5锛氱敓浜?origin 绉嶅潖 url 鍓湰锛堟ā鎷熸姤闅滄墜鏈猴紝绾鎴风锛夆啋 瀵硅处鑷剤鍥炲埛 api.lemo67.com 鐩撮摼 鈫?棣栭〉鍗＄湡鍥?nw640 鈫?妗岄潰鍚屽崱鐪熷浘 鈫?console 娓呮磥锛涙埅鍥句翰楠岋紱鎺㈤拡鍓湰宸叉竻銆?
+
+- **鐥囩姸**锛氫綔鑰呮湰鏈洪椤靛崱钀界矇鑹茬浉鏈哄崰浣嶃€佽鎯呮湁鍥撅紱浠?鍙戣繃璇ュ笘鐨勮澶?澶嶇幇锛堟柊 profile 鎺㈤拡涓嶅鐜帮級銆?
+- **鏍瑰洜**锛氶椤垫祦鍚堝苟鏈湴鍓湰浼樺厛锛坉edupe 淇濈暀闈犲墠锛夛紝鍓湰 covers 鐨勬淳鐢?url 闄堟棫/绌烘椂鍗¤惤鍗犱綅锛涘璐﹀彧鍥炲埛璁℃暟涓嶅洖鍒峰皝闈€?
+- **淇?*锛歳econcileLocalPosts 鎶曞奖琛?`id,collectionId,collectionName,photo,covers`锛屾椿琛岀粡 withPostPhoto 鐜版淳鐢熶笁妗ｇ洿閾惧洖鍒峰壇鏈紙椤哄甫鑱斿姩鏈嶅姟绔敼灏侀潰/澶氬浘锛夛紱**娲剧敓 url 涓虹┖缁濅笉鍥炲埛**锛堝畞淇濇棫鍊间笉瑕嗙┖锛夈€?
+- **杩囩▼涓嚜鎹変竴缂洪櫡**锛氶鐗堝洖鍒锋姇褰辨紡 id 鈫?PB fields 涓嶈嚜鍔ㄥ甫 id 鈫?getURL 闈欓粯鍥炵┖涓?鈫?鍥炲埛鎶婂壇鏈ソ url 瑕嗗啓鎴愮┖锛汼DK 瀵圭収瀹炴祴锛堢己 id/缂?collection 鍧囧洖 "" 涓?throw锛夊悗琛?id + 绌哄€兼姢鏍忋€?
+- **楠岃瘉**锛歵sc 0 / 鍗曟祴 307/307 / build 0锛汣DP 绔埌绔?6/6锛氬彂甯冣啋鍓湰 url 闈炵┖鈫掗椤靛崱鐪熷浘鈫?*浜轰负鏀瑰潖鍓湰 url 閲嶆寕杞借嚜鎰?*鈫掓闈㈠悓鍗＄湡鍥锯啋console 娓呮磥锛涘弻绔埅鍥句翰楠屻€?
+- **鎺㈤拡娈嬬暀璁板疄**锛氬叚杞帰閽堝悇鍙戜竴鏉″悓鍚嶅笘鍏ユ湰鍦版紨绀哄簱锛堥潪鍘婚噸缂洪櫡锛夛紱鏍堥噸缃嵆娓呫€?
+
+## 宸插彂鐗堬紙2026-11-24 路 fix锛夆€斺€?鏀逛欢灏侀潰/灞曠ず鍚?棣栧浘鍙栨櫙锛坈ce5666锛?
+
+> 闂搁棬锛歵sc 0 / 鍗曟祴 307/307 / build 0锛涙湰鍦?CDP 9/9 脳 鍙岀獥鍙ｃ€傞儴缃?v3 澶栬繍涓夋煡鍏?鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈 cce5666銆佸惎鍔ㄦ鏃?ERR锛涜縼绉?1796300000 鐢熶骇鍒楁帰閽?200锛坈overFocus 鍦級锛涚敓浜ф帰閽?5/5 + 鍙岀鎴浘浜查獙锛堢Щ鍔ㄤ笉婊氬姩甯?妗岄潰锛氫袱鏀逛欢鍗″皝闈㈢湡鍥?nw640銆佷綔鑰呭悕=text 闈炪€岃璁″笀銆嶏級锛泈orker 椤哄甫鍔犲伐鑿插凹鍏嬫柉浠?ev:done銆?
+> headless 鍙ｅ緞璁板疄锛歝olumns 鐎戝竷娴?*绋嬪簭鍖栨粴鍔ㄥ悗**鎴浘灏侀潰绌虹櫧=閲嶇粯浼奖锛坔it-test 涓績=IMG銆佷笉婊氬姩甯ф甯革級锛岄潪浜у搧缂洪櫡锛涙闈?grid 涓嶅彈褰卞搷銆?
+
+- **鏀逛欢鍒楄〃灏侀潰涓嶆樉绀轰慨**锛歅B fields 鎶曞奖鍙洖璇锋眰鍒?id锛屼涪 collectionId/collectionName 鑷?getURL 娲剧敓涓嶅嚭鐩撮摼銆佸皝闈㈠叏钀芥笎鍙橈紱CARD_FIELDS 琛ョ郴缁熷垪锛堣鎯呭叏琛屾晠姝ゅ墠姝ｅ父锛夈€?
+- **浣滆€呭睍绀哄悕绌轰覆鍥炶惤 handle**锛?1-17 璧锋樀绉伴€夊～锛岀暀绌鸿处鎴?name="" 琚樉绀烘垚銆岃璁″笀銆?绌哄悕锛沵odparts 瀵屽寲銆乸osts overlayAuthors銆佸彂甯?璇勮鍐欏叆鍙ｇ粺涓€ `name || handle`锛涙敞鍐岃〃鍗曞舰鎬佷笉鍔ㄣ€傚奖鍝嶉潰鍚柊鐢ㄦ埛鍚嶄笅鐨勫笘瀛?璇勮锛堣鏃惰鐩栬仈鍔ㄥ巻鍙茶锛夈€?
+- **鏀逛欢涓婁紶棣栧浘鍙栨櫙**锛歮od_parts 鍔?coverFocus json 鍒楋紙杩佺Щ 1796300000锛孾x%,y%] 鍚?posts cover.focus锛夛紱鎶?CoverFocusPicker 鍏变韩缁勪欢锛堝弻姣斾緥棰勮+姘村钩/鍨傜洿婊戞潌锛夛紝鏀逛欢鎶曠/缁紪椤垫帴鍏ャ€佸笘瀛愰〉鎹㈢敤鍚岀粍浠讹紱鍒楄〃鍗?Cover 娑堣垂 objectPosition銆?
+- **楠岃瘉**锛歵sc 0 / 鍗曟祴 307/307锛?6 鍙栨櫙瀹归敊锛? build 0锛涙湰鍦?CDP 9/9 脳 鍙岀獥鍙ｏ紙绌烘樀绉版樉绀?suzaku / 鎭㈠鏄剧ず鏈遍泙娴侊級锛涘笘璇︽儏绌哄揩鐓р啋handle 绔埌绔疄閿わ紱鍙栨櫙璇诲洖 [0,100]銆侀敭鐩樺姩婊戞潌棰勮鑱斿姩銆侀€夊浘鎵嶇粰鍙栨櫙鍣紱鍙岀鎴浘浜查獙锛堝皝闈㈣鍓簳閮?focus 娑堣垂瑙嗚瀹為敜锛夈€?
+- **鎺㈤拡鍙ｅ緞绾犲亸璁板疄锛堝潎闈炰骇鍝佺己闄凤級**锛歝url 涓枃 argv GBK 鎹熷潖锛埪у叓.24 澶嶈俯锛屾敼 UTF-8 鏂囦欢浣擄級锛?build 鏀逛欢鍗℃按鍚堝悗瀹㈡埛绔媺鍙栵紙curl HTML 鏂█蹇呯┖锛夛紱璇︽儏 URL 璧?legacyId锛沢etURL 璺緞娈?collectionId锛沨eadless 鎴浘"浼奖"瀹炰负娴嬭瘯鍥惧唴瀹癸紙hit-test 涓変欢濂楀垽鐪燂紝LESSONS 搂浜屾柊鏉★級銆?
+
+## 宸插彂鐗堬紙2026-11-23 路 feat锛夆€斺€?鎸夊帇鍙嶉閲嶈璁★紙d93897b锛?
+
+> 闂搁棬锛歵sc 0 / 鍗曟祴 301/301 / build exit 0锛涙湰鍦?headless Edge CDP 13/13 + 鎴浘浜查獙銆傞儴缃?v3 澶栬繍涓夋煡鍏?鉁擄紙pocketbase/worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈 d93897b銆佸惎鍔ㄦ鏃?ERR锛涚敓浜ф帰閽?14/14锛堣鍙?5 鍥鹃浂鐮村浘銆佹寜鍘嬭绠楀€?鎴浘浜查獙銆乺educed-motion銆佹粦鍔ㄥ彇娑堛€乧onsole 娓呮磥锛夛紱guest list 200 / PB health 200銆?
+- 绗旇銆佹敼浠跺拰棰勬嫾瑁呭瀷鍙蜂娇鐢ㄥ悓娆鹃粍鑹叉敹钘忔槦鏍囷紝鍒囨崲鏃跺浘鏍囧拰璁℃暟淇濇寔浣嶇疆銆?
+- 鎸夐挳鎸変笅鏃惰交寰敹缂┿€佽壊璋冨彉娣憋紱璁哄潧甯栧瓙琛屻€佸彂鐜版祦绗旇鍜屾ā鍨嬪崱鐗囦粠涓績鎵╂暎鍗婇€忔槑鐏拌壊锛屾澗鎵嬫贰鍑恒€傜郴缁熷紑鍚噺灏戝姩鎬佹晥鏋滄椂淇濈暀鏄庢殫鍙嶉銆?
+- **鎺㈤拡鍙ｅ緞涓ょ籂锛堝潎闈炵己闄凤級**锛氣憼 reduced-motion 涓嬭繃娓¤鏁?`1e-05s` 鑰岄潪 `0s` = globals.css 鍏ㄥ眬 `.01ms !important` 閽充綅锛岃涓哄嵆鐬椂鏃犲姩鐢伙紱鈶?鐢熶骇銆岀牬鍥俱€岶AIL = 3Mbps 鍑哄彛澶у浘 800ms 鏈笅瀹?+ 鎶樺彔涓?lazy锛堢洿閾?curl 200/557KB 瀹炶瘉锛夛紝鏀规粴鍏ヨ鍙ｅ悗鐩镐氦 img 25s 杞鏂█銆?
+
+## 宸插彂鐗堬紙2026-11-23 路 fix锛夆€斺€?瀹℃煡鍏慨 + drill 鍒ゆ嵁鏍℃锛?5f5de9 / c8c6077 / 59ea8cc锛?
+
+> 闈欐€佸鏌ュ叚鍙戠幇锛堢偣鍚嶄笁 P1 + drill P1 + 涓?P2锛夐€愭潯鏍稿疄涓虹湡骞朵慨銆傞儴缃蹭笁鏌ュ叏 鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈銆佸惎鍔ㄦ鏃?ERR锛涘洖褰掔數姹?65/65锛涚敓浜у彇璇?8/8 鍥涙埅鍥句翰鐪肩湅锛沝rill 鏈嶅姟鍣ㄥ疄璺?integrity=ok銆佹竻鍗?27 鏉?0 缂恒€乻torageFrom=oss-backup銆丷EAL_EXIT=0銆侀浂娈嬬暀銆傝剰鏍戝睘骞惰浼氳瘽鍦ㄩ€旀枃浠?鈫?骞插噣 worktree 澶栬繍锛埪у叓.51锛夈€?
+- **P1 绉佷俊琛ユ媺璺虫**锛氭棫閫昏緫椤电爜+娓告爣鍚屾椂鎺ㄨ繘锛?50 绉帇绗簩杞彇绗?2 椤电洿璇?201鈥?50锛夈€傛敼绾嚱鏁?`drainBackfill`锛氭亽鍙栫 1 椤点€乫ilter 娓告爣涔嬪悗銆佸眬閮ㄦ父鏍囨寜琛岃繛缁帹杩涳紝涓庡疄鏃朵簨浠舵帹杩涚殑鍏变韩娓告爣鍒嗙銆佹敹灏惧彇杈冩柊鑰呫€傚洖褰?4 渚嬶細250 绉帇涓夋壒鍙栭綈椤哄簭杩炵画銆佽ˉ鎷夋湡闂存敞鍏ユ柊娑堟伅涓嶆紡涓嶉噸銆佹棤娓告爣涓嶈ˉ鎷夈€佸崟鎵瑰嵆鍋溿€?
+- **P1 璺ㄨ澶囨棫琛ㄥ崟瑕嗙洊**锛氭棫閫昏緫鎻愪氦鏃堕噸璇?existing.updated 褰撳熀绾?鎶婂埆璁惧鏂颁慨鏀瑰綋鑷繁鍩虹嚎銆傛敼**鎵撳紑缂栬緫鍣ㄦ椂鎹曡幏鍩虹嚎**锛坆aseUpdated 璇诲彇绔淳鐢熶笉鍏ュ簱锛涗笁绫诲瀷+浜旇鍙栨槧灏?涓変繚瀛?threading锛夈€傞殧绂婚獙鏀讹細璁惧 B 淇濆瓨鍚?A 鏃ц〃鍗?400銆侀噸寮€鏂板熀绾?200銆佹棫鍐呭鏈惤搴擄紱鏀惰棌闆嗗悓娆俱€?*娈嬬暀杈圭晫**锛氶挬瀛愭牎楠屼笌 save 闂存绉掔骇骞跺彂绐楅潪鍘熷瓙锛堢湡鍘熷瓙闇€ SQL 绾ф潯浠舵洿鏂帮級锛岀櫥璁颁笉澹扮О銆?
+- **P1 搴椾富鎭㈠杩愯惀鍋滅敤**锛歅B 瑙勫垯灞傚仛涓嶅埌瀛楁绾ч檺鍒?鈫?shopsguard 閽╁瓙锛氶潪瓒呯闈炵鐞嗗憳 status/ownerId 涓嶅彲鏀癸紙400 涓枃鏂囨锛夈€佸簵閾鸿祫鏂欏彲鑷淮銆佸垱寤哄己鍒?active銆傞獙鏀讹細搴椾富鎭㈠鍋滅敤 400锛忔敼璧勬枡 200锛忚浆绉诲綊灞?400锛忕鐞嗗憳鎭㈠ 200锛忓垱寤哄甫 disabled 琚洊鍥炪€?
+- **P1 drill 璇佹槑涓嶄簡寮傚湴澶囦唤**锛歴torage 鏀逛粠 **OSS 澶囦唤妗?rclone 鎭㈠**锛坆ackup 瀹瑰櫒鎸侀厤缃紱澶辫触鍗虫紨缁冨け璐ャ€佷笉鍥炶惤鐢熶骇鍗凤級锛涘璐﹀崌绾т负**鎭㈠搴?DB 浜旇〃鍏ㄩ噺鏂囦欢寮曠敤娓呭崟**閫愭潯鏌ユ仮澶?storage 瀛樺湪鎬э紙澶氬浘鏁扮粍/鍗曞€间袱鎬侊級+ sqlite integrity_check + 鐩撮摼鎶芥煡锛涘け璐ラ潪闆堕€€鍑猴紙瀹炶窇 REAL_EXIT=1 瀹炴祴锛涚閬?`$?` 鍙?tail 閫€鍑虹爜鐨勯噺鍏蜂吉褰卞凡绾狅級銆?
+- **drill 鍒ゆ嵁鏍℃锛坈8c6077锛岀敓浜у疄璺戝疄閿わ級**锛氳鏁板鐓с€屽浠?vs 褰撳墠鐢熶骇銆嶅湪澶囦唤鍚庢湁鍚堟硶澧炲垹鏃跺繀涓嶇瓑锛堝苟琛屼細璇濇竻娴嬭瘯鍙疯嚧 mod_parts 4鈫?锛夆啋 闄嶄负**淇℃伅鎬?delta + NOTE**锛涜繃闂稿垽鎹?鍙仮澶嶆€э紙integrity+娓呭崟+鐩撮摼+蹇収鍐欙級銆?
+- **P2 鍚岀姸鎬佽鐩栦妇鎶ョ粨璁?*锛歱rev=resolved 鍐嶆彁 resolved 涓?resultNote 鍙樺寲 鈫?钀?`action=amend` 瀹¤鐥曪紙淇敼浜?鍓嶅悗缁撹锛夛紱璺ㄧ姸鎬佷粛 400銆傞獙鏀讹細amend 鐥曞墠鍚庣粨璁虹湡銆佸悓缁撹涓嶈惤鐥曘€?
+- **P2 璁ら鑷姤瀹℃壒鎬?*锛氶潪瓒呯鍒涘缓寮哄埗 pending+娓呯┖ handleNote锛涙壒鍑嗗墠鏍稿缁勭粐褰撳墠褰掑睘锛堝凡琚粬浜鸿棰?鈫?400 涓嶇画閾撅紝throw 涓嶅啀琚?catch 鍚烇級銆?
+- **OpsPanel 娓叉煋 drill 鏂板瓧娈?*锛坕ntegrity/娓呭崟/storageFrom锛? 璁℃暟宸鏈熻В閲婏紙59ea8cc锛夛紱METRICS 鍙拌处鍚屾鍒锋柊锛堝叏灞€杞寲鍙ｅ緞 100% 1/1锛岀郴鐢熶骇娴嬭瘯鍙锋竻鐞嗗悗瀹炴暟锛夈€?
+- **楠屾敹**锛?01 鍗曟祴 / tsc 0 / 闅旂楠屾敹鑵?17/17 / build exit 0锛涘洖褰?65/65锛涚敓浜у彇璇?8/8銆?
+- **鐜璁板疄**锛氭湰閾惧墠鏈湴 Docker Desktop daemon 鍋滐紙v3 澶栬繍鍓嶇疆锛夛紝鍚姩骞剁瓑灏辩华锛堟湰鍦板彲閫嗘湇鍔″惎鍔級锛涙湰鍦?8090 婕旂ず PB 宸插仠锛宐uild 闈欐€佺敓鎴愯蛋 mock 鍥炶惤 exit 0锛岀敓浜т笉鍙楀奖鍝嶃€?
+
+## 宸插彂鐗堬紙2026-11-23 路 feat/fix锛夆€斺€?ROADMAP 鎵?3/4锛欱4 缁熻姹囨€?+ B5 涓€鑷存€?+ B6 娌荤悊瀹¤ + B7 瑙傛祴鎭㈠锛?062670锛岃剼鏈慨 84340e1鈥?cb27ef锛?
+
+> 閮ㄧ讲 v3 澶栬繍涓夋煡鍏?鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈銆佸惎鍔ㄦ鍒よ鏃?ERR锛涜縼绉诲姛鑳芥帰閽堬紙clientToken filter 200銆乺eport_audit/ops_snapshots 琛ㄥ湪銆佺瀵嗛泦娓稿涓嶅彲璇伙級锛沷bserve.sh 涓?recovery-drill.sh 鏈嶅姟鍣ㄥ疄璺戯紙鍑嵁鍙?source 鍦ㄦ湇鍔″櫒 shell锛屽洖鏄句笌钀藉簱鍙湁璁℃暟锛夈€?
+- **B4**锛歚/api/lemo/mod-stats` 鏈嶅姟绔寜浣滆€?浣滃搧/鏃ユ湡鍖洪棿姹囨€伙紙UTC 鑷劧鏃ャ€佺疮璁℃棩浜烘銆乪arliestDay 缁熻璧峰鏃ャ€佹湰浜烘亽鍙鑷繁/绠＄悊鍛樹唬璇伙級锛涚湅鏉垮尯闂?chips锛?/30/鍏ㄥ巻鍙诧級+ 鍙ｅ緞鏍囨敞 + 銆屽悓鏈熸姇绋胯浆鍖栥€嶄笌鍏ㄥ巻鍙层€屼笂浼犫啋鍙戝竷銆嶅彛寰勫垎寮€ + 璇诲彇澶辫触閲嶈瘯鎬併€?
+- **B5**锛歚messages/send` 瀹㈡埛绔?clientToken + 鏈嶅姟绔幓閲嶏紙鍙屽嚮/瓒呮椂閲嶅彂鍙竴鏉★級+ 鎷夐粦鍙屽悜闀滃儚锛涢噸杩炴寜 (created,id) 娓告爣绋冲畾搴忚ˉ鎷夛紙online+45s 瀵硅处锛夛紱ChatPane 澶辫触閲嶈瘯澶嶇敤鍚?token锛涗簰鍔?pending 璐︽瘡娆?boot 鍐欑┛ + boot 瀵硅处浠ヨ处鍙风湡鍊间负鍑嗭紙璺ㄨ澶囧彇娑堝悗鍚勫叆鍙ｄ竴鑷达級锛?*collection_sets 瑙勫垯淇袱鐪熺己闄凤紙鏃?updateRule=浠绘剰鐧诲綍鐢ㄦ埛鍙敼浠栦汉闆嗐€佺瀵嗛泦鍏紑鍙锛?*锛沜abinetrev 鐗堟湰鍩虹嚎閽╁瓙锛堥檲鏃у熀绾?400銆屽埆鐨勮澶囦繚瀛樿繃銆嶏級銆?
+- **B6**锛歳eport_audit 鍐呴儴璇佹嵁鍒嗙琛紙浠呯鐞嗗憳锛? filed/resolved 鍙岀棔锛堝缃汉/鏃堕棿/鍓嶅悗鐘舵€侊級+ 鍙岀鐞嗗憳鍚屽涓€鏉″啿绐侀椄 400 + 涓炬姤鑰呭彧瑙?resultNote 缁撹锛泂hops 澶辨晥鍋滅敤锛堜綔鍝佽鎯呬粛鍙闂級锛沷rg_claims 浜哄伐璁ら锛堝悓缁勭粐鍚屼汉 pending 鍘婚噸鈫掓壒鍑?claimedBy 钀戒綅锛夛紱鍚庡彴搴楅摵澶栭摼/缁勭粐璁ら椤电銆?
+- **B7**锛歰ps_snapshots + observe.sh 鍥涚被瑙傛祴锛堥槦鍒楁渶鑰佺瓑寰?鍚勬缁撴灉/涓夊鍣ㄨ祫婧?婧愮珯鎸夊煙娴侀噺/澶囦唤鏈€鏂?CDN 璇佷功涓庡洖婧愶級+ recovery-drill.sh 闅旂鎭㈠锛圖B 澶囦唤 + storage 鍙鎷疯礉 鈫?涓€娆℃€у鍣?鈫?璁℃暟瀵圭収 + 鏂囦欢寮曠敤鍙揪锛? 鍚庡彴杩愮淮瑙傛祴椤电銆?
+- **椤甸潰鏀跺彛**锛歭ogin returnTo 鍥炲師绔欏唴浠诲姟锛堝彧鏀舵湰绔欑浉瀵硅矾寰勯槻寮€鏀鹃噸瀹氬悜锛夈€佺紪杈戣祫鏂欓儴鍒嗘垚鍔熻涔夛紙鏂囧瓧宸蹭繚瀛?澶村儚澶辫触鍒嗗紑鍛婄煡锛夈€佹垜鐨勫笘瀛愮鐞嗚+鏇村鑿滃崟锛堝姩浣滃け璐ヤ繚鐣欏師鏄剧ず锛夈€?04 杩斿洖鏉ユ簮+棣栭〉鍙屽嚭鍙ｃ€?
+- **楠屾敹**锛?86 鍗曟祴 / tsc / build锛涢殧绂?API 瀵硅处 25/25锛沀I 鑵?12/12 鍥涙埅鍥句翰鐪肩湅锛涜法璁惧瀵硅处鑵?4/4锛涘彂鐗堝悗鍥炲綊鐢垫睜 65/65锛涚敓浜у彇璇?10/10 鍥涙埅鍥句翰鐪肩湅锛堣繍缁磋娴嬬湡鐥?婕旂粌鍒氬垰+鐪嬫澘璇氬疄闆?鍙岀鍒楄〃锛夈€?
+- **楠岃瘉鏈熶慨浜旂湡缂洪櫡**锛歊eportsPanel 绛涢€夌珵鎬侊紙鏅氬埌绌哄搷搴旂洊鎺夎鍒楄〃锛宻eq 闂革級銆乸ending 璐︽寕涓€娆℃€ц縼绉?loop锛圡IGRATION_KEY 缃綅鍚庣绾跨櫥璁版案杩滅暀鏈湴锛夈€丳B 0.40 after-create 閽╁瓙 e.auth 鎭?null銆乺equired 鏂囨湰鎷掔┖涓诧紙filed 鐥?handlerId锛夈€乫iled 鐥曞湪 create request 闃舵 id 鏈垎閰嶏紙绉?AfterCreateSuccess锛夈€?
+- **鑴氭湰鐢熶骇瀹炶窇淇紙鍚屾壒楠岃瘉 loop锛?*锛?env 甯︾┖鏍煎€?sh source 涓嶅蹇嶁啋sed 鍙彇瓒呯涓ゅ彉閲忥紱caddy 璁块棶鏃ュ織鍦ㄥ鍣ㄥ嵎鈫抎ocker exec 鍙栵紱瀹夸富鏃?unzip鈫扨B 闀滃儚瑙ｅ寘锛汸B 鍘熺敓澶囦唤鍙惈 DB鈫抯torage 鍙鎷疯礉琛ユ枃浠跺紩鐢紱photo 澶氬浘鏁扮粍鍗曞€?sed 澶遍厤 + `photo!=""` 鍛戒腑绌烘暟缁勮鈫抈photo:length>0` 鍙栭鍏冪礌锛泃rap 鏃╂敞鍐岋紙瑙ｅ寘/鎷疯礉闃舵澶辫触涔熸竻鐩綍锛夈€?
+- **婕旂粌瀹炴暟**锛歜ackup pb_backup_acme_20261122162934.zip銆?鈥?s銆佽鏁板鐓?mod_parts 4/4 / posts 312/312 / users 38/38 / jobs 4/4銆乫ileRefOk=true銆?*瑙傛祴瀹炴暟锛堝閲忚瘉鎹級**锛歛pi 鍩熸簮绔?20000 reqs/466MB vs www 17155/80MB锛圓PI 涓庢枃浠舵祦閲忓崰涓诲锛夛紱涓夊鍣ㄥ唴瀛?151/48/47MiB锛堜笂闄?384/512MiB 浣欓噺瓒筹級锛汣DN 璇佷功 assets 2027-01 / static 2027-02 / api 2027-01 鍒版湡銆?
+- **鎺㈤拡鍊?*锛氶殧绂诲簱闅忕洰褰曞垹锛沬mpersonate token 鏈嶅姟鍣ㄤ复鏃舵枃浠剁敤鍚庡嵆鍒狅紱drill 涓存椂鐩綍 trap 娓呯悊闆舵畫鐣欍€?
+
+## 宸插彂鐗堬紙2026-11-23 路 feat锛夆€斺€?ROADMAP 鎵?2锛欱3 绱㈠紩鎼滅储鍏紑璇?+ 鎵句綔鍝佺湅浣滃搧椤电兢锛?1f20b9锛?
+
+> v3 澶栬繍涓夋煡鍏?鉁擄紙worker 鑷剤甯告€侊級锛涜縼绉诲姛鑳芥帰閽?titleHistory filter 200锛堢己鍒椾細 400锛夛紱鍥炲綊 65/65 + 鐢熶骇鑵?8/8 + 涓夋埅鍥句翰鐪肩湅銆?
+- **B3**锛歭istModPartsPage 鏈嶅姟绔垎椤垫憳瑕侊紙filter / `-created,id` 绋冲畾鎺掑簭 / fields 鍒楁姇褰?/ 鎸夐〉瀵屽寲浣滆€呬笌鏈轰綋锛岄€€褰瑰叏鐩綍+鍏?users 琛ㄨ锛夛紱titleHistory 鏃у悕鎼滅储锛堥挬瀛愭敼鍚嶈拷鍔犵暀鏈€杩?8 鏉★級锛沢etModPartPublic 璇︽儏鍗曡鍙栧叏閲忥紱sitemap 缈婚〉鐮?200 涓婇檺锛? 鏉℃寜闇€绱㈠紩锛坰tatus+created / authorId+status / 閾炬帴琛ㄥ弻鍚戯級銆?
+- **椤电兢**锛歁odelList 瀹㈡埛绔垎椤?鍔犺浇鏇村璺ㄩ〉鍘婚噸+杩斿洖淇濇寔锛堢瓫閫夋€?宸插姞杞介〉+婊氬姩浣?sessionStorage锛夛紱浣撻獙娴眰寮€鍓嶆寜闇€鍙栧叏閲忥紱璇︽儏/浣滆€呴〉鍗曡涓庢湇鍔＄鎸変綔鑰呯瓫閫夛紱缁紪鏈轰綋澶氶€夎惤閾炬帴琛紙fitText 鑷～鏂囨湰鍘熸牱淇濈暀锛夛紱鎼溅闃熷垪 succeeded 琛?stageLabel 鏀舵暃銆屽姞宸ュ畬鎴愩€嶃€?
+- **鍚屾壒娴侀噺瀵圭収**锛坵orktree 9769584 vs 41f20b9锛屽悓婧愭湭鍘嬬缉鍐风紦瀛?8s 鍚屽彛寰勶級锛?,454,394 鈫?346,867 瀛楄妭锛?*-76.1%**锛夛紱鐢熶骇鍘嬬缉鍐风紦瀛?303,082锛堟壒 0 鍩虹嚎 1,119,183 绯绘壒 1 鍓嶄笖鍘嬬缉鐘舵€佸彛寰勫瓨鐤?鍙綔鍙傝€冿級銆傚綊鍥犲彧鍐欏凡楠岀粨鏋勶紙鐩綍鍑?RSC銆佸鎴风 fields 鍙栨暟銆乸lay-url 鎸夐渶锛夛紱鍏ュ彛 chunk 纾佺洏瀛楄妭鏀瑰悗鐣ュぇ锛?.1MB 宸湪 prefetch 绛変簩娆″姞杞姐€乧hunk 绾ф瀯鎴愭湭瑙ｅ墫=涓嶅０绉般€?
+- **楠岃瘉鏈熶慨鍥涚湡缂洪櫡锛堣繑鍥炰繚鎸侀摼锛?*锛歋trictMode 妯℃嫙鍗歌浇浠ュ垵濮嬬┖鎬佽鐩栧ソ蹇収锛坙oadingRef 鍚屾瀹堝崼锛夈€丯ext 璺敱褰掗浂浜嬩欢姹℃煋婊氬姩璁板綍锛堢偣閾炬帴閭ｄ竴鍒诲喕缁擄級銆乺AF 鏃╀簬 commit 琚煭椤靛す浣忥紙commit 鍚庤ˉ婊氾級銆佸揩鐓т笉鍙俊杈撳叆鏈?sanitize銆?
+- **楠屾敹**锛?54 鍗曟祴 / tsc / build锛涢殧绂?PB 20/20锛涙祻瑙堝櫒鑵?16/16锛涚敓浜?8/8锛涙帰閽堥浂娈嬬暀銆?
+
+## 宸插彂鐗堬紙2026-11-23 路 feat/fix锛夆€斺€?ROADMAP 鎵?1锛欱1 缁紪 UI 鑵?+ B2 鍔犲伐鎽樿涓庤繍钀ラ噸璇?+ 鎽嗕綅涓夊姩浣滐紙369ea8f / 23d278f / 9769584锛?
+
+> 鎵?1銆屽悗绔厛鍏煎鏃у墠绔啀鏀惧紑鏂板叆鍙ｃ€嶆敹鍙ｆ銆備笁娆￠儴缃诧紙鎵规湰浣?/ latch 淇?/ 姘村悎淇級锛屼笁鏌ュ叏 鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈銆乸b/web/worker 鍚姩鏃ュ織鍒よ鏃?ERR銆?
+- **B1 UI 鑵?*锛氭姇绋块〉 `?draftId=` 缁紪妯″紡锛堥濉?+ rev 鍥炰紶 + 鏁堟灉鍥?keep/remove/add + 涓嶇 GLB + 琛ュ浘鍚?rev 鍚屾闃插悓 tab 鍋囧啿绐侊級锛?me/parts 缁紪鍏ュ彛銆佷綔鍝佷笌鍔犲伐鍙岀姸鎬佸垎琛屻€乭idden 鍘熷洜涓庡彲鐢ㄦ搷浣滐紙鍚画缂栵級銆?
+- **B2**锛歫ob-status 鏈嶅姟绔槧灏勮矾鐢憋紙error 鍘熸枃涓庡璞￠敭涓嶅嚭鏈嶅姟绔級+ job-retry 鍘婚噸闂歌矾鐢憋紙failed 涓撶敤銆佸悓 part+inputKey 娲昏穬鍗虫嫆锛? /admin 绗叓椤电銆屽姞宸ラ槦鍒椼€嶏紙閲嶈瘯鎸夐挳浠?failed 琛岋級锛涘绾︽祴璇?11 鏉°€?
+- **鎽嗕綅椤?*锛氫繚瀛樻憜浣?/ 鎭㈠鎽嗕綅锛堝洖鏈€鍚庝竴娆℃垚鍔熶繚瀛橈級/ 澶嶄綅瑙嗚锛堝彧鍥炵浉鏈猴級涓夊姩浣滃尯鍒?+ 鏈繚瀛樼寮€瀹堝崼锛堢珯鍐?confirm + beforeunload锛? 淇濆瓨闃查噸澶嶃€?
+- **涓や釜鐪熺己闄凤紙鐢熶骇闂搁棬鎶撳嚭銆佸鐓у疄閿ゅ畾浣嶏級**锛氣憼 phase latch鈥斺€旈璺?getOne 404 閿佹 forbidden銆佷簩璺戞垚鍔熶笉澶嶄綅锛涒憽 **AsyncAuthStore 姘村悎寮傛**鈥斺€旈鎸傝浇 effect 閲?authStore.token 灏氱┖ 鈫?getOne/play-url 璧版父瀹?404锛圫DK getOne 404 / 鍚?URL 鎵嬪姩 Bearer 200 / performance responseStatus 鎶撳寘涓夐噸璇侊級锛涗慨 = `persistedToken()` 鐩磋钀界洏锛坧ersistedUserId 鍚屾鏁欎箟锛? 鎽嗕綅璇诲啓鏄惧紡 Bearer fetch + play-url/job-status 鍏滃簳銆?
+- **楠屾敹闂搁棬 65/65锛堟埅鍥句翰鐪肩湅锛?*锛氬洓鍙樻洿闈紙缁紪妯″紡 / 鍙岀姸鎬佽 / 鎽嗕綅缂栬緫鍣?/ 鍔犲伐闃熷垪锛? 鍖垮悕鍙岀锛涚湡瀹炴敞鍐岄棴鐜€佹彁鏉冧簲杩炪€丅1 rev 涓夋€?涓嬫灦鍧?缁紪 UI/鏁堟灉鍥句笁鎬併€佹憜浣嶇湡涓婁紶鑵匡紙鏈€灏忓悎娉?GLB + ticket + PostObject锛変笁鍔ㄤ綔 + 瀹堝崼鍙栨秷鑵裤€?admin 閲嶈瘯鍏ラ槦锛沵1 鐢熶骇鑵?ALL GREEN锛涢闂?tsc 0 / 235 娴嬭瘯 / build 0銆?
+- **鎵?0 妗岄潰鍩虹嚎锛堝彂鐗堝墠绐楀彛閲囷級**锛氬叚椤?TTFB 32鈥?61ms銆佽姹傚瓧鑺傘€乧onsole 0銆佸叓鎴浘锛涚湡鏈鸿吙鏍囧緟娴嬪綊鐜嬬澘銆?
+- **鎺㈤拡鍊?*锛氭祴璇曞彿/鑽夌/浠诲姟琛?OSS 瀵硅薄鑷缓鑷垹鍏?204锛堝惈鎸?probe.glb 鐗瑰緛娓呭鍎夸换鍔★級锛沬mpersonate token 鍙繘鑴氭湰鍙橀噺銆佹湇鍔″櫒涓存椂鏂囦欢鐢ㄥ悗鍗冲垹銆?
+- **娈嬬暀娑﹁壊锛堟惌鎵?2锛?*锛氬姞宸ラ槦鍒?succeeded 琛?stageLabel 鏄俱€屾牎楠屼腑銆嶏紝搴旀寜 status 鏀舵暃銆屽姞宸ュ畬鎴愩€嶏紱鎽嗕綅鐪熸満鍙栨櫙鑵垮綊鐪熸満楠屾敹銆?
+
+## 宸插彂鐗堬紙2026-11-23 路 feat/fix锛夆€斺€?B1 缁紪濂戠害 + D1 绠＄悊鍛樺啓閫氶亾锛?a30ba8 / bb234cd锛?
+
+> ROADMAP 鎵?1銆屽悗绔厛鍏煎鏃у墠绔€嶆銆傞儴缃蹭袱娆★細6a30ba8 涓?bb234cd 鍚勪竴娆?v3 澶栬繍锛屼笁鏌ュ叏 鉁擄紙worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD 瀵归綈銆乸b `Server started`+鉁?4 闆嗗悎+鉁撹缃敞鍏ャ€亀eb Ready銆亀orker ev:start锛況ev 杩佺Щ浠ュ姛鑳芥帰閽堝疄閿わ紙娓稿璇?mod_parts 甯?rev 鍒楋紱PB 0.40 鍚姩鏃ュ織涓嶉€愭潯鎵撹縼绉伙級銆?
+- **B1 缁紪濂戠害**锛氳縼绉?1795800000 鍔?rev锛沨ook 鏉′欢鏇存柊锛坰tale rev 400 涓枃鏂囨銆侀挬瀛愯嚜澧炪€佷笉甯?rev 鐨勬棫鍓嶇 PATCH 鑷劧閫氳繃锛? hidden 绂佷綔鑰呭啀涓婃灦锛堜綑瀛楁浠嶅彲缂栬緫锛夛紱api 涓変欢濂?getMyModPart / updateModPartFields / updateModPartPhotos锛堝鐢?applyPhotoEdit 鐨?keep/remove/add 涓夎矾寰勶級銆傞殧绂讳复鏃?PB 鎺㈤拡 12/12 + 鐢熶骇鑵?rev 涓夋€?涓嬫灦鍧楀叏缁裤€?
+- **D1 绠＄悊鍛樺啓閫氶亾**锛歨idden 瀛楁鍦?API 灞傚墺绂婚潪瓒呯鍐欏叆锛堝垽鍒疄閿わ細瓒呯鍐欑敓鏁堛€乤dmin 鍐?official 鐢熸晥鑰屽悓璇锋眰 isAdmin 琚涪銆佽鍒欏眰浠嶇湡锛夆啋 `POST /api/lemo/set-user-flag`锛坋.auth 瀹炴椂鍒?admin + app.save 鐩村啓銆佺櫧鍚嶅崟浜旈敭銆佷粬闆嗗悎韬唤 401锛夛紱admin.ts 鎸囪/灏佺鏀硅蛋閫氶亾锛涘绾︽祴璇?9 鏉°€傜敓浜ц吙鎸囪鍥炶/鎾ゆ潈 403/灏佺瑙ｅ皝鍏ㄧ豢銆?
+- **bb234cd 鏇存璁板疄**锛氳绗?commit message 澹扮О銆孞SVM 鏃ユ湡鍒楀啓绌恒€嶇郴璇瘖鈥斺€斿綋鏃?46/47 鐨勫敮涓€ FAIL 鏄椄闂ㄥ洖璇?sed 涓嶈甯﹀紩鍙峰瓧绗︿覆鐨勫亣闃虫€с€傚鐓у疄楠岋紙闅旂 PB 璺?6a30ba8 鏃ч挬瀛?vs 鏂伴挬瀛愬悓鎺㈤拡锛夎瘉鏃ч挬瀛愮┖鏍煎舰鏃ユ湡钀藉簱姝ｇ‘锛圥B save 鑷姩褰掍竴 .000Z锛夛紝鏃х増鍞竴缂哄彛=闈炴硶鏃ユ湡涓嶆嫆銆俠b234cd 瀹為檯鏀剁泭=闈炴硶鏃ユ湡 400 + 鏄惧紡褰掍竴锛堥槻寰℃€у姞鍥猴級銆傚凡鎺ㄥ巻鍙蹭笉鏀癸紝浜庢鏇存锛涘洖璇绘敼 grep -o + cut 骞朵互宸茬煡鍊艰嚜璇佸悗鎵嶉噸璺戙€?
+- **楠屾敹闂搁棬 48/48锛堟埅鍥句翰鐪肩湅锛?*锛氱湡瀹炴敞鍐岄棴鐜?A/B锛圱urnstile headless 鎷?render銆乭eaded 瑙ｉ锛夈€佹彁鏉冣憼鈶♀懀鈶ゃ€丅1 鐢熶骇鑵裤€丏1 灏佺/瑙ｅ皝銆佸尶鍚嶉椤?鐧诲綍/璇︽儏鍙岀+鎶曠椤?console 0銆佹棤婕旂ず鎸夐挳/鏄庢枃鍑嵁锛沵1 鐢熶骇鑵垮鍣ㄧ綉缁滃唴 ALL GREEN锛涢闂?tsc 0 / 224 娴嬭瘯 / build 0銆?
+- **鎺㈤拡鍊?*锛氭祴璇曞彿/鑽夌/**浠诲姟琛?*鑷缓鑷垹鍏?204锛堜换鍔¤姣旇崏绋挎椿寰椾箙鏄垎姣嶇湡鐩告簮璁捐锛屾帰閽堝繀椤昏嚜娓咃紱涓婁竴杞仐鐣?failed 瀛ゅ効浠诲姟 q09xw4ylf2zuz5e 宸叉墜宸ユ竻 204锛夈€?
+
+## 宸插彂鐗堬紙2026-11-22 路 浜旀壒杩炲彂锛夆€斺€?瑙︽懜鍙嶉/鎶曠娴佺▼/妯″瀷棰勮 + 鐩翠紶 MIME + 瀹夊叏鍔犲浐 + 鍒嗘鍙戠増宸ュ叿 + 瀵艰埅鏂囨。锛?7d57db鈥21472e锛?
+
+> 閮ㄧ讲鏃跺簭锛氬苟琛屼細璇?~15:30 宸查儴缃蹭竴娆★紙鎸?commit 鍒嗘闀滃儚 tag `lemo-web:a21472e`/`lemo-pb-release:3a0a68b` 涓庡鍣?Up 鏃堕暱瀹炶瘉锛夛紱鏈細璇?22:25 deploy v3 澶栬繍 recreate 澶嶆牳锛坉ocs 鎵逛笉杩涢暅鍍忋€佷笂涓嬫枃涓?a21472e 鍚岋級锛屼笁鏌?pb鉁?web鉁?worker鉁椻啋force-recreate鉁擄紙搂鍏?42 鑷剤甯告€侊級锛岃繙绔?HEAD=92bbd85锛宲b `Server started`+鉁?4 闆嗗悎+鉁撹缃敞鍏ャ€亀eb `Ready in 488ms`銆亀orker 鏂板鍣?ev:start 闃熷垪绌洪棽銆?
+- **鎶曠銆佸皝闈㈡瀯鍥句笌鏀逛欢棰勮锛坅21472e锛?*锛氭ā鍨嬫姇绋垮睍绀烘枃浠舵牸寮忋€佸ぇ灏忋€佹晥鏋滃浘缂╃暐鍥惧拰瀹為檯涓婁紶闃舵锛涘け璐ヤ繚鐣欒〃鍗曪紝鍙粠宸插畬鎴愮殑姝ラ缁х画锛岃崏绋垮凡淇濆瓨鏃跺彲鍗曠嫭琛ュ浘鎴栫洿鎺ヨ繘鍏ユ憜浣嶃€傚彂甯栧拰缂栬緫鏀寔鍚屾椂棰勮鎵嬫満涓庢闈㈠皝闈㈣鍒囥€佽皟鏁存瀯鍥剧劍鐐癸紱娌跨敤鐜版湁灏侀潰 JSON锛屾棫浣滃搧榛樿灞呬腑銆傛敼浠惰鎯呬笌浣撻獙娴眰鍔犺浇鏃跺睍绀哄疄瑁呭浘锛屾寜璁惧鎻愮ず鎿嶄綔锛屾棆杞€佸钩绉绘垨缂╂斁鍚庡彲鍥炲埌浣滆€呯殑鍒濆鎽嗕綅瑙嗚銆?
+- **鐐瑰嚮涓庤Е鎽稿弽棣堬紙a21472e锛?*锛氬父鐢ㄦ寜閽拰绛涢€夋爣绛炬寜涓嬫椂鍔犳繁骞舵樉绀哄唴闃村奖锛屽彂鐜版祦涓庨鎷艰鐨勫崱鐗囧皝闈㈤殢鎸夊帇鍙樻殫锛屽簳閮ㄥ鑸浘鏍囨寜涓嬫椂杞诲井鏀剁缉銆傛澗鎵嬫仮澶嶏紝寮€鍚€屽噺灏戝姩鎬佹晥鏋溿€嶅悗瀵艰埅浠呬互鏄庢殫鍙嶉銆傛櫘閫氶摼鎺ユ仮澶嶇郴缁熻Е鎽搁珮浜€?
+- **淇鏀逛欢鐩翠紶 403锛?65dd5f锛?*锛氭祻瑙堝櫒鎸夌エ鎹缃笂浼犳枃浠跺垎娈电殑 MIME锛屽悓鏃朵繚鐣欐湰鍦版枃浠跺悕涓庡師濮嬪瓧鑺傘€傚鍔?GLB 鏃犵被鍨嬨€丼TL 琚瘑鍒负閫氱敤浜岃繘鍒剁殑鍥炲綊娴嬭瘯銆?
+- **瀹夊叏涓庡彲闈犳€э紙3a0a68b锛?*锛氫负妯″瀷涓婁紶澧炲姞鍘熷瓙棰勭暀銆丱SS PostObject 澶у皬闄愬埗銆佽繃鏈熸湭缁戝畾瀵硅薄鍥炴敹銆傜鍚嶄笌鍥炲啓鏍￠獙瀵硅薄褰掑睘锛屽巻鍙蹭骇鐗╅敭鎸夋垚鍔熶换鍔℃牳瀵广€傛敞鍐岄獙璇佺Щ鍏?PocketBase 鍒涘缓璇锋眰閾撅紝worker 鍒囨崲鐙珛鍔犲伐韬唤銆傛竻鐞嗚嚜浣滃搧鍒犻櫎鎴栨崲婧愯捣淇濈暀 30 澶╋紝鏌ヨ澶辫触鍜屽垹闄ゅけ璐ュ潎淇濈暀閲嶈瘯銆係TL 鍜?GLB 鍏辩敤瀹為檯浣撶Н妫€鏌ャ€備釜浜哄睍鏌滃叏閲忓垎椤碉紝杩滅闈?404 鏌ヨ閿欒鍚戜笂鎶涘嚭銆傞儴缃叉牳瀵归暅鍍忎笌杩滅鎻愪氦锛汸ocketBase 瀹夎鍖呴攣瀹氭憳瑕侊紱Next.js 涓?PostCSS 鍗囩骇銆傜湡瀹炰复鏃跺簱楠屾敹鍛戒护涓?`node scripts/verify-storage-guards.mjs`锛涚敓浜ф瀯寤哄悗鍔?`--web` 鍙仈楠?Next.js 绛剧エ涓庢挱鏀撅紝浣跨敤闅旂閰嶇疆锛屼笉璁块棶 OSS銆?
+- **鍙戝竷宸ュ叿锛坆6e8844锛?*锛氫慨姝ｆ柇鐐逛覆鐢ㄣ€佸畬鎴愬悗绌鸿窇銆佽繙绔姸鎬佹湭鐭ヤ粛閮ㄧ讲銆佹帹閫佸墠鍒嗘敮鏍￠獙銆佸啓鎺㈤拡璇锋眰姝ｆ枃鍙婃姤鍛婅瘉鎹€傚鍔犻殧绂诲瓙杩涚▼鍥炲綊娴嬭瘯锛岃鐩?Git銆丼SH銆丠TTP 鍜屼腑鏂画璺戙€?
+- **鏂囨。锛?7d57db锛?*锛氭洿鏂?README 鐨勪骇鍝佸畾浣嶃€佽繍琛屾灦鏋勫拰鏈湴寮€鍙戝叆鍙ｏ紱AGENTS 淇濇寔瑙勫垯绱㈠紩锛屽伐浣滃畧鍒欒ˉ鍏呰璇佸巻鍙插彛寰勶紝LESSONS 澧炲姞浠诲姟瀵艰埅銆俒浜ゆ帴鎸囧崡](docs/HANDOFF.md)璁板綍宸ヤ綔鍖哄熀绾裤€侀獙璇佽瘉鎹拰涓嬩竴姝ョ殑濉啓鏂瑰紡銆?
+- **楠屾敹闂搁棬锛堟湰浼氳瘽鍙戠増鍚庡疄娴?37/38锛屽叚鎴浘浜茬溂鐪嬶級**锛歨ealth 200銆佽秴绠″閮ㄧ櫥褰?200锛堝嚟鎹暀鏈嶅姟鍣?shell 鍙洖鏄剧爜锛夈€乀urnstile 绌?token 400/鍋?token 403銆佹父瀹?mod_parts 涓?sensitive_words 200 绌洪泦銆乽pload_reservations 娓稿 200 绌洪泦锛坥wner 鍒嗘敮锛夈€乸rocessing_workers 403锛?*鐪熷疄娉ㄥ唽闂幆 A/B**锛圱urnstile 瀵?headless 闈欓粯鎷?render銆乺espLen 鎭?0锛宧eaded 鎵嶈В棰樷€斺€旈椄闂ㄨ剼鏈凡璁?GATE_HEADED 寮€鍏筹級+ 鎻愭潈鈶犺嚜鎸?official 鍥炴粴/鈶℃敞鍐屾敞鍏ヤ笁鐗规潈鍏?false/鈶ｅ垹浠栦汉甯?404/鈶ゆ巿鎾ら摼涓庢挙鏉冨悗鏃?token 闄嶇骇锛堚憽鈶ゅ洖璇昏蛋瓒呯璇?hidden 瀛楁锛夛紱鍖垮悕棣栭〉/鐧诲綍/鏀逛欢璇︽儏鍙岀 + 鎶曠椤?console 0 error銆佹棤婕旂ず鎸夐挳/鏄庢枃鍑嵁銆佹父瀹?localStorage 绌猴紱娴嬭瘯鍙疯嚜寤鸿嚜鍒?204 闆舵畫鐣欍€?
+- **鎸傝处 D1锛堟棦鏈夌己闄凤紝11-17 hidden 杩佺Щ寮曞叆锛岄潪鏈壒浠ｇ爜锛?*锛歅B hidden 瀛楁鍦?API 灞傚墺绂婚潪瓒呯鍐欏叆 鈫?`/admin` 鎸囪鍏朵粬绠＄悊鍛樹笌灏佺闈欓粯鏃犳晥锛?00 涓嶈惤搴擄級銆傚垽鍒疄閿わ細瓒呯鍐?isAdmin 鐢熸晥銆乤dmin 鍐?official 鐢熸晥鑰屽悓璇锋眰 isAdmin 琚涪寮冦€傜帇鐫挎媿鏉夸慨娉?閽╁瓙 `POST /api/lemo/set-user-flag` 绠＄悊鍛樺啓閫氶亾锛坋.auth 瀹炴椂鍒?admin + app.save 鐩村啓缁曞墺绂伙紝鐧藉悕鍗曚簲閿級锛涘凡鍐?+ 濂戠害娴嬭瘯 9 鏉°€佸叏閲?224/224锛?*鎼?B1 鎵瑰彂鐗?*锛屼笂绾垮悗闂搁棬琛ユ寚璁?灏佺鍥炶鑵裤€?
+- **鎺㈤拡鍊?*锛氭湰浼氳瘽娴嬭瘯鍙峰叏娓咃紙204锛夛紱users 琛?06:51Z 鐨?`text` 鍙风枒骞惰浼氳瘽鎺㈤拡閬楃暀锛岄潪鏈細璇濋€犮€佹湭纰般€?
+
+## 宸插彂鐗堬紙2026-11-20 路 fix锛夆€斺€?甯栧唴澶栫偣璧炴暟涓€鑷存€э細涔愯鍙岄噸璁℃暟娑堥櫎 + 鏈満鍓湰璁℃暟鍥炲埛锛?8377ee锛?
+
+> 鐜嬬澘鎶ラ殰銆岀偣璧炴暟鍦ㄨ创鍐呭鐪嬭捣鏉ヤ笉涓€鑷淬€嶏紙璇︽儏 鉂? / 棣栭〉鍚屽笘 鉂?锛夛紱鐢熶骇鍙鎺㈤拡瀹為敜浜掑姩琛ㄧ湡鍊?1銆佹湇鍔＄ posts.likes=1 濮嬬粓姝ｇ‘锛岄敊鍦ㄥ墠绔睍绀哄眰涓ょ己闄峰彔鍔狅紱銆屾妸杩欎袱澶勯兘淇帀銆嶆巿鏉冦€?
+- **缂洪櫡鈶?涔愯 +1 鍙岄噸璁℃暟**锛氭湇鍔＄ likes 宸插惈鏈満璧烇紙interactions.pb.js 鍘熷瓙 卤1锛夛紝NoteCard/PostActions 鍗存寜 localStorage liked 鏃犳潯浠跺啀 +1 鈫?鍒锋柊鍚庢亽澶?1銆備慨锛氬睍绀烘敼銆屾潈濞佸熀绾?+ 鏈‘璁や箰瑙傚閲忋€嶏紙api/interactions.ts 浼氳瘽鍐呭瓨 likeBase/likeDelta锛夆€斺€攖oggle 璁板閲忥紝鍐欑┛鎴愬姛锛坰yncInteraction 鏀硅繑鍥炲竷灏旓級鍚庡洖鎷夎甯?likes 钀藉湴銆佹竻闆跺閲忋€佸箍鎾?lemo:interactions锛涜繛鐐圭敤搴忓彿 + 鎸夊笘涓茶閾鹃槻 create/delete 缃戠粶涔卞簭銆備簨浠跺悕娌夊簳 config.ts 闃?api鈫攍ib 寰幆 import銆?
+- **缂洪櫡鈶?鏈満鍓湰蹇収瑕嗙洊鏈嶅姟绔鏁?*锛氬彂甯冨壇鏈?likes=0 蹇収琚椤靛悎骞跺幓閲嶄繚鐣欓潬鍓嶈€咃紝鏈嶅姟绔湡鍊间涪寮冦€備慨锛歳econcileLocalPosts 椤哄甫鍙?likes/views/repliesCount 鍥炲啓鍓湰锛堝彧鏀硅鏁颁笉鍔ㄥ唴瀹癸級锛?*鍐欏洖鏃堕噸璇诲綋鍓嶅瓨鍌ㄦ寜 id 鍚堝苟**锛岄槻瀵硅处缃戠粶绐楀彛鍚炴帀鏈熼棿鏂板彂甯?缂栬緫锛堣嚜鏌ユ姄鍑虹殑绔炴€侊級銆?
+- **楠岃瘉锛堟湰鍦?8091 绌哄簱琛?demo 澶瑰叿 + 3100 baked + CDP 鎴浘浜茬溂鐪嬶級**锛歵sc 0銆?95/195銆乥uild 0锛涜鎯呰禐 0鈫? 鍒锋柊浠?1锛堜慨鍓?2锛夈€佸彇娑堝綊闆跺埛鏂颁粛 0銆佸揩閫熻繛鐐瑰悗 UI=鏈嶅姟绔?浜掑姩琛屼笁澶勫叏 0锛涙湰鏈哄壇鏈?likes 0鈫掑璐﹀洖鍒?1銆佸崱鐗?璇︽儏=鍠滄鍒楄〃涓夊鍚屽€?1 绾紱SPA 瀵艰埅甯栧唴澶栧嵆鏃朵竴鑷达紱涓ゅ紶鎴浘浜茬溂鐪嬶紙棣栭〉鍙屽崱 鉂? 绾?/ 璇︽儏 B 鉂? 绾級銆?
+- **娈嬬暀鍙ｅ緞锛堣璁″唴/鏃㈡湁锛屾湭鎵﹕cope锛?*锛氶椤?ISR 60s 鏁撮〉鍒锋柊鎾炵獥鐭殏鏃у€硷紙A 妗堝凡鎷嶆澘鍙栬垗锛孲PA 鍐呭熀绾?map 宸叉ˉ鎺ワ級锛涜法璁惧璧炲洖鐏屾棤鍚?tab 骞挎挱 鈫?蹇冨舰棰滆壊婊炲悗涓€鎷嶏紙璁℃暟涓嶅彈褰卞搷锛屾棦鏈?gap锛屼竴琛屽彲淇緟鐐瑰ご锛夈€?
+- **鐢熶骇闂搁棬锛?1-20 鍙戠増鍚庡疄娴嬶紝鎴浘浜茬溂鐪嬶級**锛氳剰鏍戯紙鍒細璇濅笁鍦ㄩ€旀枃浠讹級璧板共鍑€ worktree 澶栬繍锛屼笁鏌ュ叏 鉁擄紙pb/worker 鉁椻啋force-recreate 鑷剤甯告€侊級銆丠EAD=98377ee銆乭ealth/棣栭〉/璇︽儏涓?200銆佽秴绠″閮ㄧ櫥褰?200锛堝嚟鎹暀鏈嶅姟鍣?shell 鍙洖鏄剧爜锛夛紱宸插楠ㄦ灦濉湰鎵规柇瑷€ CDP 闂搁棬 **15/15**锛堝尶鍚嶉潰 console 0/鏃犺嚜鍔ㄧ櫥褰?鏃犳槑鏂囧嚟鎹紱璇︽儏棣栬=1 鍒锋柊浠?1锛屼慨鍓嶇嚎涓?2锛涘壇鏈?0鈫掑洖鍒?1锛涘崱鐗?璇︽儏锛涘彇娑堣禐褰掗浂锛夛紱**鎺㈤拡鑷缓鑷垹闆舵畫鐣?*锛堜簰鍔?204/璐﹀彿 204/甯?likes 褰?0锛夛紱涓ょ敓浜ф埅鍥句翰鐪肩湅锛堥椤甸《鍗?鉂?=璇︽儏 鉂? 绾€佸師鎶ラ殰甯栧崱鐗?鉂? 鐪熷€硷級銆係MTP 闂幆鏈壒鏈噸璺戯紙娉ㄥ唽/璁よ瘉闈㈤浂鏀瑰姩锛?1-17 闂幆浠嶆湁鏁堬級銆俰n-app 闈㈡澘瑙嗗彛 0脳0 鏃舵埅鍥捐蛋宸插楠ㄦ灦 copy-fill 姝ｈ矾锛?TEMP% 鍓湰濉柇瑷€+Page.captureScreenshot锛夈€?
+- **鎺㈤拡鍊?*锛氭湰鍦?8091 鎺㈤拡甯?probe-like-a/b 褰撴棩宸叉竻锛?04脳2 闆舵畫鐣欙級銆佺敓浜ф帰閽堝綋鏃ヨ嚜娓呯悊锛?091 琛ュ缓鐨?demo@lemo.local 鏍囧噯澶瑰叿鐣欐爤锛坙ocal-up.ps1 閰嶅锛夛紱搴撳唴 12 鏉℃棭鍓嶆竻鏍堥仐鐣欏鍎垮笘锛坲sers 绌恒€侀潪鏈細璇濋€狅級鏈锛屽緟娓呮爤鍙ｄ护涓€璧风‘璁ゃ€?
+
+## 宸插彂鐗堬紙2026-11-20 路 feat锛夆€斺€?绀惧尯绉嶅瓙鍐呭锛?4 鏍囪瘑婕旂ず璐﹀彿 + 300 绉嶅瓙甯?+ 鐪熷疄甯栦紭鍏堟帓搴?+ #418 淇锛?92e9ee/559a60f锛?
+
+> 鐜嬬澘浠ゃ€屽府鎴戦€犲嚑鍗佷釜鐢ㄦ埛涓庡嚑鐧句釜甯栧瓙涓板瘜绀惧尯銆嶏紱褰㈡€佽瀹?鏍囪瘑 cast + 鐪熷疄瀵煎叆锛堜笉鍋氫豢鐪熷疄绀惧尯鐨勫亣娲绘€э級锛涙敼浠跺紑婧愯鍙瘉瑁佸畾=浠?CC0/CC-BY/CC-BY-SA锛?*11-19 鐐瑰ご鐢熶骇瀵煎叆銆丼2 鎼佺疆**銆?
+- **scripts/seed-community.mjs锛堟柊澧烇紝鏈壒鎻愪氦锛?*锛欱ASE 璧?argv锛堥粯璁ゆ湰鍦?8091锛夛紱24 涓?cast锛坔andle `castseed01..24`銆佹樀绉般€屾紨绀郝稾銆嶃€乥io 鏄庣ず銆屽钩鍙版紨绀鸿处鍙封€﹂潪鐪熷疄鐢ㄦ埛銆嶏級锛?00 甯栧叚姹狅紙鍒朵綔浜ゆ祦/娑傝/妯″瀷璁ㄨ/姹傚姪闂瓟/鍫嗙Н鏀惰棌/鍙戠幇灞曟煖锛夛紝鏍囬=濂椾欢脳宸ヨ壓浜ら敊闃叉ā鏉胯繛鎺掞紱**likes/views/鍥炲鍏?0锛屼笉閫犲亣娲绘€?*锛涘彂鐜板笘 featured=true 杩?plaza锛沴egacyId `seedcast-NNN` 骞傜瓑鍘婚噸鍙噸璺戯紱**鏃堕棿绛栫暐锛?1-19 鐜嬬澘浠わ細鐪熷疄甯栧厛鏄剧ず銆佺瀛愬仛鍩哄簳锛?鎺㈡湰鐜鏈€鑰佺湡瀹炲笘 T0锛岀瀛?T0-1h..3d 浼暎鍒楋紝閲嶈窇瀵瑰瓨閲忓笘 PATCH 鏀舵暃锛堟湰鍦?鐢熶骇鍚?300 宸叉敹鏁涳級**锛?*鍑嵁閿寜鐜闅旂**锛坄handle@host`锛屾湰鍦?鐢熶骇鍚?handle 涓嶅悓鍙ｄ护浜掍笉瑕嗙洊锛屾棫鎵佸钩閿嚜鍔ㄨ縼绉伙級銆?
+- **鎺掑簭璇箟鏀癸紙浠ｇ爜渚э紝鏈壒鍙戠増鐢熸晥锛?*锛氬箍鍦虹湡鍒嗛〉/骞垮満鍥炶惤/璁哄潧鍥炶惤/璁哄潧銆屾渶鏂板彂甯冦€嶅洓澶?sort 鐢?`-created` 鏀?`-time`锛坧osts.ts锛夈€傛牴鍥犲疄娴嬶細`created` 鏄?autodate 绯荤粺瀛楁锛?*create/PATCH 澶栭儴鍊煎潎琚潤榛樺拷鐣?*锛堟帰閽堝弻璇侊級锛屾暟鎹晶鏃犳硶鑳岄攨鎺掑簭锛涚湡瀹炲笘浼樺厛鍙兘闈?time 鎵胯浇銆傜湡瀹炲笘 time鈮坈reated锛屽瓨閲忓唴瀹归『搴忓疄璐ㄤ笉鍙橈紱hot 搴忚蛋鍥炲鏁扮瀛?0 澶╃劧鐪熷疄浼樺厛锛涗富椤?鐩稿叧甯栦袱澶?-created 闈炵ぞ鍖?feed 鎺掑簭涓嶅姩銆?
+- **鍑嵁鍗敓**锛歝ast 姣忓彿闅忔満鍙ｄ护瀛?`backend/.seed-cast-creds.json`锛坓itignore锛?8 閿?24 鏈湴+24 鐢熶骇锛屽彧楠岄敭鍚?闀垮害 24 涓嶈鍊硷級锛涙湰鍦拌秴绠″瓨 `backend/.seed-local-superuser.json`锛坓itignore锛夛紱**鐢熶骇瀵煎叆涓嶉渶瑕佽秴绠″彛浠?*锛坈ast 璧板叕寮€娉ㄥ唽+瀵嗙爜鐧诲綍锛宲osts createRule 浠呰姹傜櫥褰曘€乫eatured 鏃犵鐞嗗憳瀹堝崼銆乸b_hooks 鏃犳湇鍔＄ Turnstile锛夈€?
+- **鏈湴楠岃瘉锛?091 + 3100 baked + CDP 鎴浘浜茬溂鐪嬶級**锛氬彂鐜?1280 鍥涘垪 grid / 390 鍙屽垪鐎戝竷娴侀灞忓嵆鏂扮瀛愬笘锛?0 鏉″叏瑙侊級銆佽鍧?1280 鍒楄〃鏃堕棿 18 鍒嗛挓鍓嶁啋2 灏忔椂浜ら敊銆佹紨绀郝锋爣璇嗕笌 0 璧?0 鍥炲 0 娴忚鍏ㄥ湪锛涜鎯呴〉/cast 涓婚〉鏃╁墠宸查獙锛坋xcerpt 鍏ㄦ枃娓叉煋銆佹ゼ涓诲窘鏍囷級銆?
+- **鐢熶骇瀵煎叆锛?1-19 鐜嬬澘鐐瑰ご鍚庢墽琛岋級**锛歝ast 24 + posts 300 鍏ㄥ缓锛涘尶鍚嶆帰閽?300 甯?40 featured/24 璐﹀彿銆佹牱甯?likes/views/comments=0锛?*鍥涘紶鐢熶骇鎴浘浜茬溂鐪?*锛堝彂鐜?1280 棣栧睆鍏ㄧ瀛愬笘+鏃㈡湁闃查獥鍏憡銆佽鍧?1280 鏃㈡湁缃《甯?绉嶅瓙甯?2/11/20/39 鍒嗛挓浜ら敊銆佽鎯?seedcast-000 鍏ㄦ枃+妤间富寰芥爣+璇氬疄绌哄洖澶嶆€併€佸彂鐜?390 鍏憡涓嬬瀛愬崱锛夈€傚洖閫€璺緞鍦ㄥ唽锛歝ast 鑷垹甯栵紙deleteRule=any auth锛?鑷垹鍙凤紙deleteRule=self锛夛紝涓嶉渶瓒呯銆?
+- **鏂板彂鐜版棦鏈夌己闄峰凡淇紙浠ｇ爜渚э紝鏈壒鍙戠増鐢熸晥锛?*锛氱浉瀵规椂闂?hydration mismatch锛圧eact #418锛夆€斺€擨SR HTML 涓?hydration 鍚勭畻涓€娆?timeAgo 璺ㄥ垎閽熻竟鐣屾枃鏈樊 +1锛屽樊鍒嗘帰閽堝綋鍦烘姄鑾凤紱绉嶅瓙鍒嗛挓绮掑害鎴虫姮楂樺懡涓巼銆?*鍥涘 suppressHydrationWarning**锛圥ostItem:42 / ThreadSection:228,251 / CollectionSetCard:26锛岀鍥涘浠ｇ爜瀹¤鍚屾満鍒讹級锛?*闄烽槺娉曞鐓ч獙杩囷細淇墠 6 鍔犺浇 1 娆?鈫?淇悗鍚岄櫡闃?12 鍔犺浇 0 娆?*锛涜瑙?TODO 搂7銆?
+- **S2 寮€婧愭敼浠?sourcing 鎼佺疆锛?1-19 鐜嬬澘瑁佸畾锛?*锛氫笁杞矾绾垮け璐ワ紙Printables/Thingiverse/Cults 鎶撳彇琚尅銆丟itHub 鍣０锛夐浂鍙獙骞插噣璁稿彲璇佹枃浠讹紱鏀逛欢绱㈠紩鏂瑰悜涓嶅彈褰卞搷锛堢敤鎴疯嚜鍔╀笂浼犻€氶亾宸插湪锛夈€?
+- **楠岃瘉**锛氶噸璺戝箓绛夛紙閲嶇疆 300鈫掗噸寤?300鈫掓敹鏁?300脳2 鐜锛夈€乼sc 0銆?95/195銆佹湰鍦版埅鍥句翰鐪肩湅锛堝彂鐜伴灞忎袱琛岀湡瀹炲笘鍚湡瀹炶禐鏁?骞垮憡浣嶃€佺涓夎璧风瀛愬熀搴曪紱璁哄潧鐪熷疄甯栧湪鍏堬級銆佺敓浜ц鍧涙埅鍥句翰鐪肩湅锛堢疆椤?鐪熷疄鐢ㄦ埛甯栧湪鍏堛€佺瀛愭矇搴曪級锛涙爤鏀跺熬 Edge 鎸?PID 鏉€+涓存椂鑴氭湰鍒狅紱created 鎺㈤拡瀛ゅ効琛岃秴绠¤嚜鍒?204 闆舵畫鐣欍€?
+- **鐢熶骇闂搁棬锛?1-20 鍙戠増鍚庡疄娴嬶紝鎴浘浜茬溂鐪嬶級**锛歸orktree 澶栬繍涓夋煡鍏?鉁擄紙pb/web force-recreate 鑷剤甯告€侊級銆丠EAD=559a60f銆乤pi/health 涓庨椤靛弻 200锛?*8 娆″姞杞?#418=0**锛涘彂鐜?1280 棣栧睆涓よ鐪熷疄甯栵紙鐪熷疄璧炴暟锛夈€佺涓夎璧风瀛愬熀搴曪紱璁哄潧 1280 缃《+鐪熷疄甯栧湪鍏堬紱鍙戠幇 390 棣栬鐪熷疄甯?搴曞姝ｅ父銆?

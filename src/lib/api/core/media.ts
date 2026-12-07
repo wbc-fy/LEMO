@@ -22,13 +22,30 @@ function photoNames(row: Row, fieldKey = "photo"): string[] {
  * P-I1b 实证；deriveAvatarUrl 192x192 同款 getURL 第三参）；多图行取首元素
  * （posts 单图零变化；展柜多图的逐图派生走 derivePhotoList）。
  */
+/**
+ * 缩略图档位是否值得请求（2026-12-07 首屏性能批实测）：
+ * PocketBase 0.40 对 **webp/gif** 原件生成缩略图时重新编码成 PNG——780×1688 / 51KB 的
+ * webp 取 `?thumb=640x0` 反而得到 640×1385 / 232KB 的 PNG（4.5×），1080x0 更到 487KB；
+ * 而同一文件不带 thumb 只有 51KB。webp 本身已是压缩格式、gif 缩略会丢帧，
+ * 这两类源文件一律直接回原图（体积更小、画质不降、动图不丢帧）。
+ * JPEG/PNG 仍走配置档位（大写文件名的历史行按小写判断）。
+ */
+function prefersOriginal(filename: string): boolean {
+  return /\.(webp|gif)$/i.test(filename);
+}
+
+/** 文件直链统一出口：thumb 只对会真正变小的格式生效（消费面基址恒走 pbPublic） */
+function fileUrl(row: Row, filename: string, thumb?: string): string {
+  return pbPublic().files.getURL(row, filename, thumb && !prefersOriginal(filename) ? { thumb } : undefined);
+}
+
 export function derivePhotoUrl(row: Row, thumb?: string): string {
   try {
     const filename = photoNames(row)[0] ?? "";
     if (!filename) return "";
     // 批次14：直链走 pbPublic（浏览器可达基址）——RSC 派生给 <img> 消费，
     // 用 pb()（LEMO_PB_SERVER_URL 容器内网）会让生产图片全挂（数据面/消费面分离）
-    return pbPublic().files.getURL(row, filename, thumb ? { thumb } : undefined);
+    return fileUrl(row, filename, thumb);
   } catch {
     return "";
   }
@@ -38,14 +55,15 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  * 批次13④：photo 多文件字段 → ModelPhoto[] 三档派生（展柜域专用，读取端派生
  * 不入库——avatar.url 同款教义）。url=640x0 列表小图 / urlLg=1080x0 详情大图 /
  * urlFull=原图直链（灯箱「查看原图」）。单图行天然兼容（返回单元素数组）。
+ * webp/gif 的 640/1080 档由 fileUrl 回退为原图（见 prefersOriginal）。
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
     return photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
-      url: pbPublic().files.getURL(row, filename, { thumb: "640x0" }),
-      urlLg: pbPublic().files.getURL(row, filename, { thumb: "1080x0" }),
+      url: fileUrl(row, filename, "640x0"),
+      urlLg: fileUrl(row, filename, "1080x0"),
       urlFull: pbPublic().files.getURL(row, filename),
     }));
   } catch {
@@ -65,7 +83,8 @@ function deriveAvatarUrl(rec: Row): string {
     const filename = typeof rec.avatar === "string" ? rec.avatar : "";
     if (!filename) return "";
     // 批次14：头像直链同款消费面教义（RSC 页作者头像此前同样受容器内网基址影响）
-    return pbPublic().files.getURL(rec, filename, { thumb: "192x192" });
+    // 2026-12-07：webp 头像的 192x192 档同样会被 PB 转成更大的 PNG → fileUrl 回退原图
+    return fileUrl(rec, filename, "192x192");
   } catch {
     return "";
   }

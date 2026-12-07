@@ -11,6 +11,7 @@
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |
 | 查已上线内容与在途改动 | [发版与验收记录](../CHANGELOG.md) | [在途 PR](https://github.com/wbc-fy/LEMO/pulls)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
+| 复跑首屏性能基线或做前后对照 | [首屏性能报告与量具](perf/home-first-paint.md) | [经验：图片缩略与 ISR 成本](LESSONS.md#environment)、[bundle 量具](../scripts/perf/README.md) |
 | 发版、排查生产或恢复备份 | [部署手册](DEPLOY.md) | [生产运维与备份](OPERATIONS.md) |
 | 查产品方向、待办、指标或对外文书 | [规划文书目录](planning/README.md) | [中期规划](planning/PLAN.md)、[待办](planning/TODO.md)、[指标台账](planning/METRICS.md)、[社区公约](planning/COMMUNITY.md) |
 

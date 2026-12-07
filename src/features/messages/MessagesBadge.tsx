@@ -16,7 +16,8 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { getNewNotifCount, getUnreadCount, subscribeInbox, subscribeNotifications } from "@/lib/api";
+import { getUnreadCount, subscribeInbox } from "@/lib/api/messages";
+import { getNewNotifCount, subscribeNotifications } from "@/lib/api/notifications";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { featureFlags } from "@/lib/config";
 
