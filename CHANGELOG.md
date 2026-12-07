@@ -32,6 +32,8 @@
   Android CI 增加 `lintDebug`。
 
 ### 文档
+- 新增 [V3.0 第一批变更审计报告](docs/audit/2026-12-08-v3-batch1.md)：基线/提交 SHA、
+  逐项改动锚点、CI run/job、产物哈希、演练结果、未验证项与回滚方式。
 - 新增 [V3.0 下一阶段产品优先级](docs/planning/V3-NEXT.md)：设计师投稿/认领、无文件改件与实装关联、
   看板与留存指标、小乐 Agent 站内只读检索；明确暂缓站内交易/后端迁移/前端重写/大型 AI。
 - 新增 [Android Alpha 内测与生产验收](docs/mobile/ALPHA_ACCEPTANCE.md)：签名 APK、真机
