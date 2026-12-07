@@ -1145,3 +1145,35 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 
 - 公开行的前端不展示私密字段，接口仍会输出。把私密字段标为隐藏可同时收窄序列化和筛选，服务端丰富响应时按本人身份恢复读权限。
 - PocketBase 默认写入会丢弃隐藏字段。本人写入需从原请求重新绑定这几列，局部更新以库中旧值为默认值，避免单独换图清空私密内容。
+
+## 十、App 壳（Capacitor）
+
+### Capacitor 7 要 JDK 21，不是 17（2026-12-07）
+
+- **症状**：`compileDebugJavaWithJavac` 报 `invalid source release: 21` 或 AGP 不识别 JDK 17。
+- **根因**：Capacitor 7 的 `capacitor-android/build.gradle` 写死 `sourceCompatibility JavaVersion.VERSION_21`。
+- **对策**：CI/本地统一 JDK 21（Temurin），Android SDK 35；不要把 Java 21 工程降级到 17。
+
+### Gradle wrapper 10s 超时 + Maven Central 403（2026-12-07）
+
+- **症状**：wrapper 下载 `gradle-8.11.1-all.zip` 超时；依赖解析报 `repo.maven.apache.org ... 403`。
+- **根因**：`networkTimeout=10000` 对国内网络太短；Capacitor 子工程自带 `mavenCentral()`，只改根 `build.gradle` 不够。
+- **对策**：wrapper 改 `-bin.zip` + `networkTimeout=60000`；`settings.gradle` 用 `gradle.beforeProject` 给所有工程 buildscript 前置阿里云镜像；CI 保留官方源兜底。
+
+### 远程页面的文件下载必须由壳层接管（2026-12-07）
+
+- **症状**：点模型下载后 WebView 空白/离开 App，文件不落盘。
+- **根因**：站点用 `window.location.href = 限时 URL`，Android WebView 没有浏览器下载管理器。
+- **对策**：`shouldOverrideUrlLoading` 拦截 LEMO 域名/OSS 桶的 `.glb/.stl`，交给 `DownloadManager`；同时设 `DownloadListener` 兜底 attachment/octet-stream。不要改站点取链逻辑。
+
+### 文件选择器必须保留用户手势（2026-12-07）
+
+- **症状**：`input.click()` 能弹出选择器但选完文件数为 0；控制台报 `File chooser dialog can only be shown with a user activation`。
+- **根因**：CDP 程序化点击不算用户激活；且 `BridgeWebChromeClient` 的 ActivityResult 回调需要真实点击链。
+- **对策**：真机/模拟器用 `adb shell input tap` 点 label；Photo Picker 还要再点 `Add (n)`。自动化验收不要只信 `input.click()`。
+
+### 模拟器 IPv6 坏了会伪装成 App 白屏（2026-12-07）
+
+- **症状**：首页无 CSS/JS，`static.lemo67.com` 全部 `ERR_CONNECTION_CLOSED`，但 API 正常；Chrome 同样。
+- **根因**：Android 15/16 模拟器 IPv6 路由不可用，WebView/Chrome 对 CDN AAAA 未正确回退 IPv4。
+- **对策**：`adb root; sysctl -w net.ipv6.conf.all.disable_ipv6=1` 后复测；真机不要据此判定 App 兼容性，也不要把该 workaround 写进发布代码。

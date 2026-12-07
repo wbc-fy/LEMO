@@ -38,11 +38,11 @@ import {
 } from "./assemblyPlan";
 import { useWorkbenchView } from "./workbenchStore";
 
-/** 检测 WebGL 可用性：不支持的设备回退 2D 色块层而非崩溃（§09.2） */
+/** 检测 WebGL 可用性：three r186 只支持 WebGL2，只有 WebGL1 的设备必须回退 2D 色块层。 */
 function supportsWebGL(): boolean {
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    return !!c.getContext("webgl2");
   } catch {
     return false;
   }

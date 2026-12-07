@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fafafa" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'"
+    />
+    <title>网络未连接 · 乐模 LEMO</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fafafa;
+        --surface: #fff;
+        --text: #333;
+        --muted: #666;
+        --primary: #ff2442;
+        --border: #eee;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px));
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      }
+      .card {
+        width: min(100%, 360px);
+        padding: 32px 24px 24px;
+        border-radius: 20px;
+        background: var(--surface);
+        text-align: center;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+      }
+      .mark {
+        width: 72px; height: 72px; margin: 0 auto 20px;
+        border-radius: 20px; background: var(--primary); color: #fff;
+        display: grid; place-items: center;
+        font-size: 20px; font-weight: 800; letter-spacing: 1px;
+      }
+      h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
+      p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      .hint {
+        margin: 20px 0 0; padding: 12px 14px; border-radius: 12px;
+        background: #fff5f6; color: #9d1d31; font-size: 13px; text-align: left;
+        line-height: 1.55;
+      }
+      button {
+        width: 100%; min-height: 46px; margin-top: 20px; border: 0; border-radius: 999px;
+        background: var(--primary); color: #fff; font-size: 16px; font-weight: 600;
+        font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+      }
+      button:active { opacity: 0.88; }
+      .foot { margin-top: 16px; color: #999; font-size: 12px; }
+      @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="mark" aria-hidden="true">LEMO</div>
+      <h1>网络好像断开了</h1>
+      <p>乐模需要联网才能加载作品、登录和进入 3D 工作台。请检查网络后重试。</p>
+      <p class="hint" id="hint">已保存的登录状态会在恢复网络后继续使用，不会因为这次断网被清除。</p>
+      <button type="button" id="retry">重新连接</button>
+      <p class="foot">乐模 LEMO · 3D 真实预拼装 × 个人数字展柜</p>
+    </main>
+    <script>
+      var hint = document.getElementById("hint");
+      var retry = document.getElementById("retry");
+      function refreshHint() {
+        if (navigator.onLine) {
+          hint.textContent = "网络已连接，但乐模暂时无法访问。请稍后点击下方按钮重试。";
+        } else {
+          hint.textContent = "当前没有可用网络。请打开 Wi-Fi 或移动数据后重试。";
+        }
+      }
+      function retryLoad() {
+        retry.disabled = true;
+        retry.textContent = "正在连接…";
+        window.location.replace("https://lemo67.com/");
+      }
+      retry.addEventListener("click", retryLoad);
+      window.addEventListener("online", refreshHint);
+      window.addEventListener("offline", refreshHint);
+      refreshHint();
+    </script>
+  </body>
+</html>

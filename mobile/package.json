@@ -1,0 +1,28 @@
+{
+  "name": "lemo-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LEMO 乐模 Android/iOS 壳工程（Capacitor 远程 URL 容器）",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "sync": "cap sync android && node scripts/patch-sync.mjs",
+    "sync:prod": "cross-env LEMO_APP_PROFILE=production cap sync android && node scripts/patch-sync.mjs",
+    "android:debug": "npm run sync && cd android && gradlew.bat assembleDebug",
+    "android:release": "npm run sync:prod && cd android && gradlew.bat assembleRelease",
+    "android:lint": "cd android && gradlew.bat lintDebug",
+    "assets": "python scripts/generate-assets.py"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "@types/node": "^24.19.4",
+    "cross-env": "7.0.3",
+    "typescript": "^5.9.3"
+  }
+}

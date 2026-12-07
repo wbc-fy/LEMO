@@ -1,0 +1,91 @@
+# LEMO Mobile（V0.1）
+
+独立的 Capacitor Android/iOS 壳工程。App 不复制、不重写前端，只加载线上移动端：
+
+```
+WebView → https://lemo67.com  （现有 Next.js 站点）
+```
+
+## 目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `capacitor.config.ts` | 远程 URL、域名白名单、开发/正式配置分离 |
+| `www/` | 仅本地兜底页：`offline.html` 与极小 `index.html` |
+| `android/` | Capacitor Android 原生工程与壳层 Java 代码 |
+| `assets/` | 1024 图标、启动图源文件 |
+| `scripts/generate-assets.py` | 重新生成图标/启动图（Pillow，可选） |
+
+## 环境
+
+- Node.js ≥ 20（CI 使用 22）
+- JDK 21
+- Android SDK Platform 35 / Build-Tools 35.0.0
+- Android Studio（可选）
+
+## 快速开始
+
+```bash
+cd mobile
+npm ci
+npx cap sync android
+cd android
+./gradlew assembleDebug
+```
+
+产物：`mobile/android/app/build/outputs/apk/debug/app-debug.apk`。
+
+Windows：
+
+```powershell
+cd mobile
+npm ci
+npx cap sync android
+cd android
+.\gradlew.bat assembleDebug
+```
+
+## 两套配置
+
+| 配置 | 触发 | 加载地址 | 调试 | applicationId |
+| --- | --- | --- | --- | --- |
+| development | 默认 | `https://lemo67.com`，可用 `LEMO_APP_URL` 指向本机 | WebView 调试开 | `com.lemo67.app.debug` |
+| production | `LEMO_APP_PROFILE=production` | 固定 `https://lemo67.com` | 关闭 | `com.lemo67.app` |
+
+正式构建：
+
+```bash
+LEMO_APP_PROFILE=production npx cap sync android
+cd android && ./gradlew assembleRelease
+```
+
+`assembleRelease` 会校验 `capacitor.config.json`：地址必须是 `https://lemo67.com/`、禁止
+cleartext、禁止 WebView 调试、白名单不得包含本机地址；不满足直接失败。
+
+签名通过环境变量注入（不要提交 keystore）：
+
+```
+LEMO_ANDROID_KEYSTORE
+LEMO_ANDROID_KEYSTORE_PASSWORD
+LEMO_ANDROID_KEY_ALIAS
+LEMO_ANDROID_KEY_PASSWORD
+```
+
+## 域名与桥接边界
+
+- `server.allowNavigation` 只放行 `lemo67.com` / `www.lemo67.com`（开发配置额外放行
+  `10.0.2.2` / `localhost` / `127.0.0.1`）。
+- 设计师小店、备案查询等站外链接交给系统浏览器，灌入 App WebView 的页面拿不到 Capacitor 桥。
+- 未安装文件系统、相机、通讯录、剪贴板等插件；`CapacitorHttp` / `CapacitorCookies` 关闭。
+- WebView 禁止 `file://` / `content://` 页面、禁止混合内容、Release 关闭调试。
+- 模型下载只接受 LEMO 域名与已配置 OSS 桶的 `.glb` / `.stl`。
+
+## 原生适配
+
+- 状态栏/导航栏透明 + 浅色图标，WebView 通过原生 inset padding 避开状态栏、刘海和手势条。
+- `windowSoftInputMode=adjustResize` + IME inset 让键盘顶起页面。
+- 返回键优先 WebView 历史；根页面双击退出。
+- 启动屏与 WebView 首屏遮罩使用统一品牌色。
+- 主文档网络失败加载本地 `offline.html`。
+
+详细说明、测试记录与 iOS 计划见 [docs/mobile/](../docs/mobile/)。

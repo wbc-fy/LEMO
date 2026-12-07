@@ -365,7 +365,10 @@ export default function ModPartUploadPage() {
               <>
                 <label className="lm-btn lm-btn--secondary lm-mod-publish__file">
                   {glb ? "更换 3D 文件" : "添加 3D 文件"}
-                  <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl" className="lm-mpp-file-input" onChange={(event) => {
+                  {/* Android WebView 的 SAF 文件选择器按 MIME 过滤：不少文件管理器把 .glb/.stl
+                      识别为 application/octet-stream。补上该 MIME 后仍由 pickModel 按扩展名校验，
+                      不改变浏览器端行为，也不放宽文件类型。 */}
+                  <input type="file" accept=".glb,.stl,model/gltf-binary,model/stl,application/octet-stream" className="lm-mpp-file-input" onChange={(event) => {
                     pickModel(event.target.files?.[0]);
                     event.target.value = "";
                   }} />
