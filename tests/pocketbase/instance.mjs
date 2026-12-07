@@ -64,7 +64,23 @@ export async function startPocketBase(test, extraEnv = {}) {
     }
   });
 
-  const env = { ...process.env, TURNSTILE_SECRET: "", NO_COLOR: "1", LEMO_INTERNAL_ALLOW_OPEN: "1", ...extraEnv };
+  /* 测试实例默认放开业务限流阈值：本文件里的用例测的是行为正确性，不是频控；
+     限流本身由 tests/pocketbase/limits.integration.mjs 用生产默认值单独验证。 */
+  const env = {
+    ...process.env,
+    TURNSTILE_SECRET: "",
+    NO_COLOR: "1",
+    LEMO_INTERNAL_ALLOW_OPEN: "1",
+    LEMO_LIMIT_COMMENT_PER_MIN: "10000",
+    LEMO_LIMIT_COMMENT_TARGET_PER_HOUR: "10000",
+    LEMO_LIMIT_DM_PER_MIN: "10000",
+    LEMO_LIMIT_DM_PEER_PER_HOUR: "10000",
+    LEMO_LIMIT_FOLLOW_PER_HOUR: "10000",
+    LEMO_LIMIT_FOLLOW_TARGET_PER_HOUR: "10000",
+    LEMO_LIMIT_REPORT_PER_DAY: "10000",
+    LEMO_LIMIT_REPORT_TARGET_PER_DAY: "10000",
+    ...extraEnv,
+  };
   const run = (...args) => {
     const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
     if (result.error) throw result.error;

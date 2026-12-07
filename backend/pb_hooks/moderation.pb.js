@@ -111,6 +111,52 @@ onRecordCreateRequest((e) => {
   if (banMsg && !superuser) {
     throw new BadRequestError(banMsg, null);
   }
+  /* R-12：账号级 + 目标级业务限流（封禁之后、内容校验之前）。
+     窗口用 created 索引；超限返回 429，客户端可按“稍后再试”处理。
+     阈值可用环境变量覆盖（LEMO_LIMIT_*），便于按运营需要调整与测试隔离。
+     查询异常按 fail-closed 拒绝，避免限流层故障变成无限流。 */
+  try {
+    const rrec = e.record;
+    const rcol = e.collection ? String(e.collection.name) : "";
+    if (e.auth && !superuser && rrec) {
+      const lim = (key, fallback) => {
+        const raw = Number($os.getenv(key) || "");
+        return Number.isSafeInteger(raw) && raw > 0 ? raw : fallback;
+      };
+      const pbTime = (ms) => new Date(ms).toISOString().replace("T", " ");
+      if (rcol === "comments") {
+        const perMin = lim("LEMO_LIMIT_COMMENT_PER_MIN", 10);
+        const targetPerHour = lim("LEMO_LIMIT_COMMENT_TARGET_PER_HOUR", 60);
+        const mine = e.app.findRecordsByFilter(
+          "comments", "authorId={:u} && created>={:t}", "", perMin + 1, 0,
+          { u: e.auth.id, t: pbTime(Date.now() - 60 * 1000) }
+        );
+        if (mine.length >= perMin) throw new ApiError(429, "评论太频繁，请稍后再试");
+        const target = e.app.findRecordsByFilter(
+          "comments", "postId={:p} && created>={:t}", "", targetPerHour + 1, 0,
+          { p: rrec.getString("postId"), t: pbTime(Date.now() - 60 * 60 * 1000) }
+        );
+        if (target.length >= targetPerHour) throw new ApiError(429, "这个作品的评论太频繁，请稍后再试");
+      } else if (rcol === "private_messages") {
+        const perMin = lim("LEMO_LIMIT_DM_PER_MIN", 20);
+        const peerPerHour = lim("LEMO_LIMIT_DM_PEER_PER_HOUR", 60);
+        const mine = e.app.findRecordsByFilter(
+          "private_messages", "senderId={:u} && created>={:t}", "", perMin + 1, 0,
+          { u: e.auth.id, t: pbTime(Date.now() - 60 * 1000) }
+        );
+        if (mine.length >= perMin) throw new ApiError(429, "私信发送太频繁，请稍后再试");
+        const toPeer = e.app.findRecordsByFilter(
+          "private_messages", "senderId={:u} && recipientId={:r} && created>={:t}", "", peerPerHour + 1, 0,
+          { u: e.auth.id, r: rrec.getString("recipientId"), t: pbTime(Date.now() - 60 * 60 * 1000) }
+        );
+        if (toPeer.length >= peerPerHour) throw new ApiError(429, "给这位用户的私信太频繁，请稍后再试");
+      }
+    }
+  } catch (err) {
+    if (err && err.status === 429) throw err;
+    console.log("[moderation] 业务限流检查异常，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
+  }
   try {
     const prec = e.record;
     const pcol = e.collection ? String(e.collection.name) : "";
