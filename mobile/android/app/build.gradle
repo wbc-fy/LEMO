@@ -65,6 +65,15 @@ android {
         buildConfig true
     }
 
+    lint {
+        // 每个 PR 跑 lintDebug；NewApi 是 minSdk 23 兼容性的硬门。
+        abortOnError true
+        checkReleaseBuilds true
+        warningsAsErrors false
+        // 第三方 Capacitor 源码的 DefaultLocale 等告警不属于本仓可控范围；只门禁 app 自身。
+        checkDependencies false
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -117,8 +126,11 @@ tasks.register("verifyReleaseConfig") {
         }
         def config = new groovy.json.JsonSlurper().parseText(configFile.getText("UTF-8"))
         def releaseUrl = new URL(config.server?.url ?: "")
-        if (releaseUrl.protocol != "https" || releaseUrl.host != "lemo67.com"
-                || releaseUrl.path != "/" || releaseUrl.query != null || releaseUrl.ref != null) {
+        /* 精确字符串 + URL 双校验：不接受尾斜杠/多级路径/query/hash/userinfo 变体。 */
+        if (!"https://lemo67.com/".equals(config.server?.url)
+                || releaseUrl.protocol != "https" || releaseUrl.host != "lemo67.com"
+                || releaseUrl.path != "/" || releaseUrl.query != null || releaseUrl.ref != null
+                || releaseUrl.userInfo != null) {
             throw new GradleException("release 只允许 https://lemo67.com/，当前为 ${config.server?.url}")
         }
         if (config.appId != "com.lemo67.app") {
@@ -146,7 +158,8 @@ tasks.register("verifyReleaseConfig") {
         if (config.plugins?.CapacitorCookies?.enabled != false) {
             throw new GradleException("release 必须关闭 CapacitorCookies。")
         }
-        def expectedNavigation = ["lemo67.com", "www.lemo67.com"]
+        /* 桥只注入 apex；www 由 LemoWebViewClient 规范化，不进入导航白名单。 */
+        def expectedNavigation = ["lemo67.com"]
         def navigation = (config.server?.allowNavigation ?: []) as List
         if (navigation != expectedNavigation) {
             throw new GradleException("release 导航白名单必须严格为 ${expectedNavigation}，当前为 ${navigation}")

@@ -25,7 +25,7 @@ import java.util.Map;
  * 受控 WebViewClient。
  *
  * 导航策略集中在这里，避免依赖 Capacitor 的 allowNavigation 默认行为：
- * - 主框架只允许 https://lemo67.com / https://www.lemo67.com；
+ * - 主框架只允许 https://lemo67.com（apex）；www 先规范到 apex，
  *   开发构建额外允许模拟器/本机 http 地址。
  * - 站外 http(s) 链接交给系统浏览器；javascript/file/content/data 不进入 WebView。
  * - 子资源允许 HTTPS（CDN/OSS/Turnstile），拒绝明文 HTTP（开发本机除外）和 file/content。
@@ -47,7 +47,8 @@ public class LemoWebViewClient extends BridgeWebViewClient {
 
     @Override
     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-        return handleNavigation(view, request.getUrl(), request.isForMainFrame(), request.isRedirect());
+        boolean redirect = Build.VERSION.SDK_INT >= 24 && request.isRedirect();
+        return handleNavigation(view, request.getUrl(), request.isForMainFrame(), redirect);
     }
 
     @Override
@@ -83,6 +84,13 @@ public class LemoWebViewClient extends BridgeWebViewClient {
             return !LemoSecurityPolicy.isAllowedSubresourceScheme(raw, BuildConfig.DEBUG);
         }
 
+        if (LemoSecurityPolicy.isWwwMainFrame(raw)) {
+            String canonical = LemoSecurityPolicy.canonicalMainFrame(raw);
+            if (!canonical.equals(raw)) {
+                view.loadUrl(canonical);
+                return true;
+            }
+        }
         if (LemoSecurityPolicy.isLocalAssetUrl(raw)) return false;
         if (LemoSecurityPolicy.isAllowedMainFrame(raw)) return false;
         if (BuildConfig.DEBUG && LemoSecurityPolicy.isAllowedDevelopmentFrame(raw)) return false;
@@ -138,6 +146,28 @@ public class LemoWebViewClient extends BridgeWebViewClient {
                 headers,
                 new ByteArrayInputStream("blocked by LEMO policy".getBytes())
         );
+    }
+
+    @Override
+    public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+        super.onPageStarted(view, url, favicon);
+        if (url == null) return;
+        // 服务端 30x 可能绕过 shouldOverrideUrlLoading：主框架只允许唯一桥 origin。
+        String canonical = LemoSecurityPolicy.canonicalMainFrame(url);
+        if (!canonical.equals(url)) {
+            view.loadUrl(canonical);
+            return;
+        }
+        if (LemoSecurityPolicy.isAllowedMainFrame(url)
+                || LemoSecurityPolicy.isLocalAssetUrl(url)
+                || LemoSecurityPolicy.isAboutBlank(url)
+                || (BuildConfig.DEBUG && LemoSecurityPolicy.isAllowedDevelopmentFrame(url))) {
+            return;
+        }
+        view.stopLoading();
+        if (LemoSecurityPolicy.isSafeExternalUrl(url) || LemoSecurityPolicy.isSafeMailOrTel(url)) {
+            openExternally(url);
+        }
     }
 
     @Override

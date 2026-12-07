@@ -275,6 +275,16 @@ services:
     profiles: ["worker"]
     container_name: lemo-worker
     restart: unless-stopped
+    # R-16：纵深防御。worker 只处理一个 GLB，不需要 root/写文件系统/额外 capability。
+    read_only: true
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     # 512m = 实测估：常驻 68MB + 32MB 输入 × ~10.7 工作集 ≈ 410MB，留 ~100MB 余量
     # （数字来源见 src/lib/config.ts 的 modGlbConfig.maxBytes 注释）
     # R-16 跟进：加工在 fork 子进程里跑（父进程不 makeIO 后更瘦），父+子共享本 cgroup 上限，

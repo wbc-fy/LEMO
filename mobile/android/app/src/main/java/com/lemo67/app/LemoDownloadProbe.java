@@ -157,6 +157,9 @@ final class LemoDownloadProbe {
 
     /** API 23 没有 getContentLengthLong；从响应头解析，失败再退回 int 版本。 */
     private static long contentLength(HttpURLConnection connection) {
+        /* HEAD 也可能收到 206/Range 响应；Content-Range 的 total 才是完整文件大小。 */
+        long rangeTotal = parseContentRangeLength(connection.getHeaderField("Content-Range"));
+        if (rangeTotal > 0) return rangeTotal;
         String raw = connection.getHeaderField("Content-Length");
         if (raw != null) {
             try {

@@ -100,6 +100,17 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 - 主文档网络失败加载本地 `offline.html`；403/404 不覆盖站点错误页。
 - 渲染进程崩溃/被系统回收时销毁失效 WebView，10 分钟内最多自动恢复 2 次。
 
+## 版本检测与反馈
+
+App 启动首屏完成后后台读取 `https://lemo67.com/app-version.json`（5s 超时、64KB 上限、仅 HTTPS）。
+`latestVersionCode` 大于当前 `BuildConfig.VERSION_CODE` 时弹原生对话框：
+
+- 去下载：只打开 `https://lemo67.com/...` 的 `updateUrl`；
+- 问题反馈：打开 `feedbackUrl`（默认 `/help`）；
+- 稍后：关闭，不阻塞使用。
+
+网络失败/JSON 非法/外域 URL 均静默忽略；不上报设备标识或用户行为。
+
 ## 测试
 
 ```bash

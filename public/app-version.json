@@ -1,0 +1,8 @@
+{
+  "latestVersionCode": 100,
+  "latestVersionName": "0.2.0-alpha.100",
+  "minSupportedVersionCode": 1,
+  "updateUrl": "https://lemo67.com/help",
+  "feedbackUrl": "https://lemo67.com/help",
+  "notes": "Alpha 渠道：版本号由 CI 的 LEMO_APP_VERSION_CODE 注入；提高 latestVersionCode 后旧包会提示更新。"
+}

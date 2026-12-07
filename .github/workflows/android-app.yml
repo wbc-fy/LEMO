@@ -73,6 +73,11 @@ jobs:
           cd android
           ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Android lint (minSdk/NewApi gate)
+        run: |
+          cd android
+          ./gradlew lintDebug --no-daemon --stacktrace
+
       - name: assembleDebug
         run: |
           chmod +x android/gradlew

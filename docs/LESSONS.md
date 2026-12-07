@@ -1246,3 +1246,21 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 - **症状**：Android 9 及以下首次下载弹存储权限，用户授权后直接开始下载，域名/重定向/签名预检被整体绕过。
 - **根因**：`onRequestPermissionsResult` 里调用的是 `enqueue(pendingUri)`，而不是重新走 `start()`。
 - **对策**：授权后只回到 `start()`（`decideStart(..., granted)` 必须返回 `PREFLIGHT`）；用纯函数单测锁住「已授权 ≠ 免预检」，禁止在授权回调直接入队。
+
+### minSdk 23 与 Java 9+ API：lint 才是把关人（2026-12-08）
+
+- **症状**：JVM 单测全绿，`Set.of(...)` 在 Android 6/7 真机启动即 `NoSuchMethodError`。
+- **根因**：`Set.of/List.of/Map.putIfAbsent/RenderProcessGoneDetail.didCrash` 等是 Java 9+/API 24+/26+
+  API；minSdk 23 不会在编译期报错。
+- **对策**：壳层集合常量用 `Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...)))`；
+  必须用新 API 时加 `Build.VERSION.SDK_INT` 守卫；把 `./gradlew lintDebug` 接进 CI，
+  并用 `tests/scripts/android-api-compat.test.ts` 静态扫描 `Set.of/List.of/java.time`。
+- **注意**：`lint { checkDependencies = true }` 会把 Capacitor 第三方源码的 `DefaultLocale`
+  算成 error 直接卡构建；本仓只门禁 `app`，用 `checkDependencies = false`。
+
+### pb_hooks 共享模块在测试里要读 `e.app`，不要只读全局 `$app`（2026-12-08）
+
+- **症状**：新增行数配额后，`tests/hooks/modparts.test.ts` 6 例全部 503“无法校验业务行数配额”。
+- **根因**：`_mediaquota.js` 的 `countRows()` 用了全局 `$app`；离线 harness 只有 `setApp()`
+  挂在 `$app`，而各测试用 `makeRecordEvent({ app })` 传事件级 app，两者不是同一实例。
+- **对策**：共享模块里优先 `e.app || $app`（生产两者等价），统计/查询一律走事件 app。
