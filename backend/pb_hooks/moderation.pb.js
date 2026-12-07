@@ -1,10 +1,11 @@
-﻿/// <reference path="../pb_data/types.d.ts" />
+/// <reference path="../pb_data/types.d.ts" />
 /**
  * ============================================================
  * 乐模 LEMO —— 内容安全钩子（批次6②：敏感词过滤，发布侧拦截）
  *   批次11② 扩职：+ posts 特权/计数字段守卫（置顶·加精·计数越权回滚）
  *   批次12③ 扩职：+ 私信拦截（拉黑双向校验先于敏感词，仅 CreateRequest）
  *   批次13② 扩职：+ 封禁写拦截（isBanned 用户 create 一律拒绝，判定位分支链最前）
+ *   R-12 复审：业务限流改独立原子计数表 rate_counters（不再数业务记录；删记录不能重置）
  * ============================================================
  * 职责一（批次6②）：帖子（posts）与评论（comments）的 create/update **请求级**拦截——
  *   命中 sensitive_words 词表即拒绝发布（用户拍板"直接拒绝"而非"先审后发"），
@@ -111,45 +112,60 @@ onRecordCreateRequest((e) => {
   if (banMsg && !superuser) {
     throw new BadRequestError(banMsg, null);
   }
-  /* R-12：账号级 + 目标级业务限流（封禁之后、内容校验之前）。
-     窗口用 created 索引；超限返回 429，客户端可按“稍后再试”处理。
-     阈值可用环境变量覆盖（LEMO_LIMIT_*），便于按运营需要调整与测试隔离。
-     查询异常按 fail-closed 拒绝，避免限流层故障变成无限流。 */
+  /* R-12 复审：账号级 + 目标级业务限流（封禁之后、内容校验之前）。
+     计数落在独立原子表 rate_counters（迁移 1798800000）：每条判定 = 单条
+     `INSERT … ON CONFLICT(bucket,windowStart) DO UPDATE SET count=count+1
+      WHERE count < {:limit}`，rowsAffected=0 即超额 → 429。**不再按 comments /
+     private_messages 业务记录计数**——用户或管理员删除记录后计数会归零，
+     「删了再发」可无限绕过（本批复审的缺陷本体）。
+     窗口由服务端按固定长度向下取整，不接受客户端输入；阈值 LEMO_LIMIT_* 可覆盖。
+     SQL/查询异常按 fail-closed 503 拒绝（限流层故障不退化为无限流）。
+     超管豁免；isAdmin 与既有语义保持一致——不豁免业务限流。 */
   try {
     const rrec = e.record;
     const rcol = e.collection ? String(e.collection.name) : "";
     if (e.auth && !superuser && rrec) {
-      const lim = (key, fallback) => {
-        const raw = Number($os.getenv(key) || "");
-        return Number.isSafeInteger(raw) && raw > 0 ? raw : fallback;
-      };
-      const pbTime = (ms) => new Date(ms).toISOString().replace("T", " ");
+      const rates = require(__hooks + "/_ratecounters.js");
       if (rcol === "comments") {
-        const perMin = lim("LEMO_LIMIT_COMMENT_PER_MIN", 10);
-        const targetPerHour = lim("LEMO_LIMIT_COMMENT_TARGET_PER_HOUR", 60);
-        const mine = e.app.findRecordsByFilter(
-          "comments", "authorId={:u} && created>={:t}", "", perMin + 1, 0,
-          { u: e.auth.id, t: pbTime(Date.now() - 60 * 1000) }
-        );
-        if (mine.length >= perMin) throw new ApiError(429, "评论太频繁，请稍后再试");
-        const target = e.app.findRecordsByFilter(
-          "comments", "postId={:p} && created>={:t}", "", targetPerHour + 1, 0,
-          { p: rrec.getString("postId"), t: pbTime(Date.now() - 60 * 60 * 1000) }
-        );
-        if (target.length >= targetPerHour) throw new ApiError(429, "这个作品的评论太频繁，请稍后再试");
+        const entries = [{
+          bucket: "comment:user:" + e.auth.id,
+          windowSeconds: 60,
+          limitEnv: "LEMO_LIMIT_COMMENT_PER_MIN",
+          fallback: 10,
+          message: "评论太频繁，请稍后再试",
+        }];
+        /* 目标桶只在 postId 可解析时占位：空目标随后会以 400 拒绝，
+           不该把无效请求计进公共的 "comment:target:" 桶 */
+        const postId = rrec.getString("postId") || "";
+        if (postId) {
+          entries.push({
+            bucket: "comment:target:" + postId,
+            windowSeconds: 60 * 60,
+            limitEnv: "LEMO_LIMIT_COMMENT_TARGET_PER_HOUR",
+            fallback: 60,
+            message: "这个作品的评论太频繁，请稍后再试",
+          });
+        }
+        rates.enforce(e, entries);
       } else if (rcol === "private_messages") {
-        const perMin = lim("LEMO_LIMIT_DM_PER_MIN", 20);
-        const peerPerHour = lim("LEMO_LIMIT_DM_PEER_PER_HOUR", 60);
-        const mine = e.app.findRecordsByFilter(
-          "private_messages", "senderId={:u} && created>={:t}", "", perMin + 1, 0,
-          { u: e.auth.id, t: pbTime(Date.now() - 60 * 1000) }
-        );
-        if (mine.length >= perMin) throw new ApiError(429, "私信发送太频繁，请稍后再试");
-        const toPeer = e.app.findRecordsByFilter(
-          "private_messages", "senderId={:u} && recipientId={:r} && created>={:t}", "", peerPerHour + 1, 0,
-          { u: e.auth.id, r: rrec.getString("recipientId"), t: pbTime(Date.now() - 60 * 60 * 1000) }
-        );
-        if (toPeer.length >= peerPerHour) throw new ApiError(429, "给这位用户的私信太频繁，请稍后再试");
+        const entries = [{
+          bucket: "dm:user:" + e.auth.id,
+          windowSeconds: 60,
+          limitEnv: "LEMO_LIMIT_DM_PER_MIN",
+          fallback: 20,
+          message: "私信发送太频繁，请稍后再试",
+        }];
+        const recipientId = rrec.getString("recipientId") || "";
+        if (recipientId) {
+          entries.push({
+            bucket: "dm:peer:" + e.auth.id + ":" + recipientId,
+            windowSeconds: 60 * 60,
+            limitEnv: "LEMO_LIMIT_DM_PEER_PER_HOUR",
+            fallback: 60,
+            message: "给这位用户的私信太频繁，请稍后再试",
+          });
+        }
+        rates.enforce(e, entries);
       }
     }
   } catch (err) {

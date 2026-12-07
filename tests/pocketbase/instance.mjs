@@ -79,6 +79,8 @@ export async function startPocketBase(test, extraEnv = {}) {
     LEMO_LIMIT_FOLLOW_TARGET_PER_HOUR: "10000",
     LEMO_LIMIT_REPORT_PER_DAY: "10000",
     LEMO_LIMIT_REPORT_TARGET_PER_DAY: "10000",
+    /* 固定窗口不缩放（继承外部 shell 的同名 env 会让其它用例的时间语义漂移） */
+    LEMO_LIMIT_WINDOW_SCALE: "",
     ...extraEnv,
   };
   const run = (...args) => {

@@ -869,6 +869,14 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 52. **REST 探针 POST 不带 Content-Type: application/json = PB 不解析 body**（2026-11-11 同批）：verify-m1 的事件三连首跑全 400「缺少 partId」，钩子与前端都无罪——PB 对无 content-type 的请求体不做 JSON 解析，`e.requestInfo().body` 恒空。对策：探针 call() 的 POST 一律显式 JSON_CT；排查"钩子读不到 body"先抓请求头再读钩子。
 53. **caddy v2.4.6 主域 `encode` 会吞 SSE：>512B 起压后整条流憋到响应结束才吐**（2026-12-01 agent 批 C 前置实测，生产同版镜像一次性容器）：症状=流式回答变「空白几十秒后整段出现」；根因=encode 起压阈值 512B + 2.4.6 压缩写入器不按 SSE 事件 flush（gzip/zstd 双口径复现）；**<512B 小样走 identity 直通=假阴性陷阱**，探针必须带超阈值大流腿。对策=主域块 `@notAgentSSE not path /api/agent/*` + `encode @notAgentSSE zstd gzip`（SSE 绕压缩、普通内容保留压缩），同版容器实测逐条 ~300ms 到达；v2.11.9 已修但升级公网入口不搭功能批车。**发版闸门：生产主域 `curl -N` 端到端复查逐条到达**（本地同版实测不替代生产腿）。伴生：JSVM 全局绑定带 `$` 前缀（`$os.getenv`/`$security.randomString`，裸名 ReferenceError）；事务内查询走 `tx.db().newQuery`（tx 本身无 newQuery）；`Query.one()` 要 NullStringMap，求和改 `findRecordsByFilter`+JS 累加更省事（agent.pb.js 三处实测踩齐）。
 
+54. **业务限流必须数「独立原子计数表」，不能数可删除的业务记录**（R-12 复审 2026-12-07 实证）：
+   - 症状（缺陷本体）：评论/私信/关注/举报额度用 `findRecordsByFilter("comments","authorId=… && created>=…").length` 判定——用户删自己的评论、管理员清举报行后计数瞬间归零 →「删了再发」无限绕过；且「先查后写」在并发下没有占位语义。
+   - 对策：迁移建 `rate_counters(bucket,windowStart,count)` + `UNIQUE(bucket,windowStart)`（规则全 null，仅服务端写），判定 = 单条 `INSERT … ON CONFLICT(bucket,windowStart) DO UPDATE SET count=count+1 WHERE count < {:limit}`；`rowsAffected()===0` 超额 429、SQL 异常 503（失败关闭）。SQLite 写语句串行化 ⇒ 实测 **40 并发同一账号发评论成功恰好 10**（200=10 / 429=30 / 零 5xx）。
+   - 固定窗口 `windowStart=floor(now/window)*window`（服务端算、定长 UTC、不接受客户端输入）；窗口长度只允许显式 `LEMO_LIMIT_WINDOW_SCALE` 测试缩放（deploy-checks 拒绝生产设置）；行由每日 cron 清 3 天前窗口。
+   - 举报目标级「同一目标 24h 第 21 条」会误伤第 21 个**新**举报人 → 目标桶改为**按举报人去重 + 只记账不拦截**（同人同目标重复仍交唯一索引 400/幂等），硬闸只留账号级 10/日；实测 21 个不同举报人 21/21 成功并放行第 21 个。
+   - ⚠️ 在限流 `try` 里调 `e.next()` 会把下游「唯一索引 400」被本层 catch 误包装成 503——`e.next()` 必须留在 try 之外（本轮实测踩到）。
+   - ⚠️ 离线 harness 缺 `$apis` 时 `follows.pb.js` **整文件加载即 ReferenceError**，`expect(...).toThrow()` 的旧关注限流用例因此**假绿**（三个用例实际从未走到断言）→ 补 `$apis.requireAuth` stub 后才真断言；「整文件加载型」假绿先查 harness 全局。
+
 ### 帖子生命周期状态机（2026-10-23 批次：回收站 30 天 / 退回草稿箱 / 重发待审）
 
  - **给已有集合加"状态列 + 收窄读规则"必须按这个顺序，反了就是全站内容瞬间不可见**：SelectField 缺省读回**空串**，若先把 `listRule/viewRule` 从 `""`（全公开）改成 `status='published' || …`，存量行 status 为空 → 一律不匹配 → **所有内容对所有人消失**。正确顺序：① 加列+索引并 `app.save`（此时规则仍公开，可见性不变）→ ② raw SQL `UPDATE … SET status='published' WHERE status IS NULL OR status=''` 回填 → ③ **自检**：`findRecordsByFilter(coll, "status = ''", "", 1, 0)` 仍有行就 `throw` 中止迁移（宁可迁移失败让容器起不来，不可静默上线一个空站）→ ④ 才重新 `findCollectionByNameOrId` 取集合改规则并 save（**别复用已 save 过的实例**）。这样任何一步中断，最坏状态都是"列已加、规则仍公开"= 良性。

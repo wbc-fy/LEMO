@@ -403,6 +403,13 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
         return s.slice(0, len);
       },
     },
+    /* routerAdd 的中间件参数（follows.pb.js 形如 `$apis.requireAuth("users")`）。
+       真实 PB 返回中间件函数；本 harness 的 routerAdd 只捕获 handler 本体，
+       这里给一个幂等 stub —— 缺了它 follows.pb.js 整文件加载即 ReferenceError，
+       会让 `expect(...).toThrow()` 的用例**假绿**（2026-12-07 R-12 复审实证）。 */
+    $apis: {
+      requireAuth: () => () => undefined,
+    },
     $os: {
       getenv: (k: string) => opts.env?.[k] ?? "",
       /* R-11：媒体配额按磁盘文件统计。单测不模拟文件系统 → 大小恒 0、目录恒空，

@@ -128,6 +128,8 @@ const expected = [
   { collection: "mod_parts", fields: ["processedKey", "pieceCount", "rev", "fitText"] },
   { collection: "agent_usage_requests", fields: ["requestId", "state"] },
   { collection: "processing_workers", fields: ["email"] },
+  /* R-12 复审：业务限流独立原子计数表（限流判定只认这张表，不再数业务记录） */
+  { collection: "rate_counters", fields: ["bucket", "windowStart", "count"] },
 ];
 
 const freshCollections = await withServer(freshDir, 18111, migrationsDir, async (base, token) => {
@@ -156,6 +158,14 @@ if (freshIndexes.includes("idx_mod_parts_published_author")) log("✓ 设计师�
 else {
   failures.push("全新库缺少 idx_mod_parts_published_author");
   log("✗ 设计师聚合索引存在");
+}
+/* R-12 复审：rate_counters 的 UNIQUE(bucket,windowStart) 是 ON CONFLICT 原子占位的锚点，
+   索引没落库 = 限流写会直接报错（不是降级，是全站 503） */
+const rateIndexes = (freshCollections?.items?.find((c) => c.name === "rate_counters")?.indexes || []).join(" ");
+if (rateIndexes.includes("idx_rate_counters_bucket_window")) log("✓ 限流计数表唯一索引存在");
+else {
+  failures.push("全新库缺少 idx_rate_counters_bucket_window");
+  log("✗ 限流计数表唯一索引存在");
 }
 
 /* ---------------- ② 存量库升级 ---------------- */
