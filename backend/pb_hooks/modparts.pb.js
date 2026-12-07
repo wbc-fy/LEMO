@@ -63,15 +63,6 @@ onRecordCreateRequest(
         throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
       }
       if (banned) throw new BadRequestError("账号已被封禁", null);
-      /* R-11：媒体配额（effectPhotos 计入用户总容量）。失败关闭。 */
-      try {
-        const quota = require(__hooks + "/_mediaquota.js");
-        quota.assertQuota(e, e.auth.id);
-      } catch (err) {
-        if (err && err.status === 429) throw err;
-        console.log("[mediaquota] mod_parts create 检查异常，拒绝: " + err);
-        throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
-      }
       const own = "mod-parts/" + e.auth.id + "/";
       const key = e.record.getString("glbKey");
       if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
@@ -100,7 +91,8 @@ onRecordCreateRequest(
       e.record.set("authorId", e.auth.id);
       for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
     }
-    e.next();
+    /* R-11：效果图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "create");
   },
   "mod_parts"
 );
@@ -158,7 +150,8 @@ onRecordUpdateRequest(
       if (lines[lines.length - 1] !== prevTitle) lines.push(prevTitle);
       e.record.set("titleHistory", lines.slice(-8).join("\n"));
     }
-    e.next();
+    /* R-11：补/换效果图同样计入配额（旧实现只在 create 检查，PATCH 加图可绕过）。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "mod_parts"
 );

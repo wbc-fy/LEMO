@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ============================================================
  * 数据库迁移演练（P2 最后一批 · 迁移）
  * ============================================================
@@ -130,6 +130,12 @@ const expected = [
   { collection: "processing_workers", fields: ["email"] },
   /* R-12 复审：业务限流独立原子计数表（限流判定只认这张表，不再数业务记录） */
   { collection: "rate_counters", fields: ["bucket", "windowStart", "count"] },
+  /* R-11 复审：媒体配额账本（迁移 1798800000 建表 + ownerId 唯一索引） */
+  {
+    collection: "media_usage",
+    fields: ["ownerId", "bytes", "files", "reservedBytes", "reservedFiles", "created", "updated"],
+    indexes: ["idx_media_usage_owner"],
+  },
 ];
 
 const freshCollections = await withServer(freshDir, 18111, migrationsDir, async (base, token) => {
@@ -151,6 +157,15 @@ for (const item of expected) {
     log(`✗ 集合 ${item.collection} 字段完整（缺 ${missing.join(",")}）`);
   } else {
     log(`✓ 集合 ${item.collection} 字段完整（${item.fields.join(",")}）`);
+  }
+  /* 可选：索引字面量断言（R-11 的 ownerId 唯一索引是原子 UPSERT 的冲突目标） */
+  for (const index of item.indexes || []) {
+    const indexSql = (col.indexes || []).join(" ");
+    if (indexSql.includes(index)) log(`✓ 集合 ${item.collection} 索引 ${index} 存在`);
+    else {
+      failures.push(`全新库 ${item.collection} 缺索引 ${index}`);
+      log(`✗ 集合 ${item.collection} 索引 ${index} 存在`);
+    }
   }
 }
 const freshIndexes = (freshCollections?.items?.find((c) => c.name === "mod_parts")?.indexes || []).join(" ");

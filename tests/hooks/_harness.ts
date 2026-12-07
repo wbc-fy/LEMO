@@ -144,6 +144,10 @@ export interface AppMockOptions {
   saveShouldThrow?: (rec: MockRecord) => boolean;
   /** db().execute() 的 rowsAffected（默认 1；幂等 INSERT ... ON CONFLICT DO NOTHING 用它判断是否首次） */
   rowsAffected?: (sql: string, params: Record<string, unknown>) => number;
+  /** dataDir()（R-11：媒体配额按 $app.dataDir()/storage 拼绝对路径；默认如 Windows 形状） */
+  dataDir?: string;
+  /** newFilesystem().exists(fileKey)（R-11 真实存在性判定；默认恒 false） */
+  fsExists?: (fileKey: string) => boolean;
 }
 
 export interface AppMock {
@@ -165,7 +169,9 @@ export interface AppMock {
     params?: Record<string, unknown>,
   ): MockRecord[];
   findRecordById(coll: string, id: string): MockRecord;
-  findCollectionByNameOrId(name: string): { name: string };
+  findCollectionByNameOrId(name: string): { name: string; id: string };
+  dataDir(): string;
+  newFilesystem(): { exists(fileKey: string): boolean; close(): void };
   save(rec: MockRecord): void;
   delete(rec: MockRecord): void;
   runInTransaction(cb: (tx: AppMock) => void): void;
@@ -212,7 +218,12 @@ export function makeApp(opts: AppMockOptions = {}): AppMock {
       if (!r) throw new Error("mock: 查无行 by id (" + coll + "/" + id + ")");
       return r;
     },
-    findCollectionByNameOrId: (name: string) => ({ name }),
+    findCollectionByNameOrId: (name: string) => ({ name, id: "col_" + name }),
+    dataDir: () => opts.dataDir ?? "C:/mock/pb_data",
+    newFilesystem: () => ({
+      exists: (fileKey: string) => opts.fsExists?.(fileKey) ?? false,
+      close: () => undefined,
+    }),
     save: (rec: MockRecord): void => {
       if (opts.saveShouldThrow?.(rec)) throw new Error("mock: save 冲突");
       saved.push(rec);
@@ -253,6 +264,8 @@ export interface RecordEventOptions {
   /** B5：update 钩子读 requestInfo().body/query（版本基线 expectedUpdatedAt） */
   body?: Record<string, unknown>;
   query?: Record<string, string>;
+  /** R-11：requestInfo().headers（PB 实测键为小写下划线，如 content_length） */
+  headers?: Record<string, string>;
 }
 
 /** record 钩子事件；返回 nextCount 读取器（铁律④断言物） */
@@ -267,10 +280,17 @@ export function makeRecordEvent(opts: RecordEventOptions): {
     collection: opts.collection ? { name: opts.collection } : undefined,
     auth: opts.auth ?? undefined,
     app: opts.app,
-    requestInfo: () => ({ auth: opts.auth ?? undefined, body: opts.body ?? {}, query: opts.query ?? {}, headers: {} }),
+    requestInfo: () => ({
+      auth: opts.auth ?? undefined,
+      body: opts.body ?? {},
+      query: opts.query ?? {},
+      headers: normalizedHeaders(opts.headers),
+    }),
     next: () => {
       next++;
     },
+    /* cabinetprivacy 的 create 钩子对私有字段走 e.bindBody(...) 取请求体，mock 置空实现 */
+    bindBody: (_model: unknown) => undefined,
   };
   return { e, nextCount: () => next };
 }
@@ -349,7 +369,17 @@ export interface LoadedHook {
 }
 
 /** 加载钩子文件。env 注入 $os.getenv（信任边界类断言用；默认全空 = 未配置）。 */
-export function loadHook(file: string, opts: { env?: Record<string, string> } = {}): LoadedHook {
+export function loadHook(
+  file: string,
+  opts: {
+    env?: Record<string, string>;
+    /** R-11：文件系统故障注入（stat 抛错 / readDir 返回伪造目录项） */
+    os?: {
+      stat?: (path: string) => unknown;
+      readDir?: (path: string) => Array<{ name(): string; isDir(): boolean }>;
+    };
+  } = {},
+): LoadedHook {
   const source = readFileSync(join(process.cwd(), "backend", "pb_hooks", file), "utf8");
   const hooks: LoadedHook["hooks"] = [];
   const routes: LoadedHook["routes"] = [];
@@ -390,6 +420,11 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
         Object.assign(this, init ?? {});
       }
     },
+    /* cabinetprivacy 的 e.bindBody(new DynamicModel({ price: nullFloat() ... }))：
+       JSVM 里 nullFloat/nullString/nullArray 是内置占位符，离线给 null 即可。 */
+    nullFloat: () => null,
+    nullString: () => null,
+    nullArray: () => null,
     // events.pb.js 用 $security.sha256 算去重键、$os.getenv 读盐：mock 给真 sha256
     // （去重契约要真哈希才测得出"同输入同键"）与空盐（走固定盐分支）
     $security: {
@@ -412,10 +447,11 @@ export function loadHook(file: string, opts: { env?: Record<string, string> } = 
     },
     $os: {
       getenv: (k: string) => opts.env?.[k] ?? "",
-      /* R-11：媒体配额按磁盘文件统计。单测不模拟文件系统 → 大小恒 0、目录恒空，
-         配额判定在真实 PB 集成里验证（tests/pocketbase/media-quota.integration.mjs）。 */
-      stat: (_path: string) => ({ size: () => 0, name: () => "", isDir: () => false }),
-      readDir: (_path: string) => [],
+      /* R-11：媒体配额按磁盘文件统计。默认不模拟文件系统（大小恒 0、目录恒空）；
+         故障注入用 opts.os.stat / opts.os.readDir 覆盖（如 stat 抛非 not-found 错误）。 */
+      stat: (path: string) =>
+        opts.os?.stat?.(path) ?? { size: () => 0, name: () => "", isDir: () => false },
+      readDir: (path: string) => opts.os?.readDir?.(path) ?? [],
       readFile: (_path: string) => [],
     },
     onRecordCreateRequest: reg("onRecordCreateRequest"),

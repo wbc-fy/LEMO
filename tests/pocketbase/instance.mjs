@@ -142,6 +142,8 @@ export async function startPocketBase(test, extraEnv = {}) {
   return {
     api,
     baseUrl,
+    /* R-11 对账/孤儿用例需要直接读写临时实例的 storage 目录（只碰临时目录） */
+    dataDir: join(root, "pb_data"),
     superuser: await api.signIn("_superusers", identity, password),
     /* 供"真实 Pb 客户端"用例登录（不涉及生产凭据） */
     superuserCredentials: { identity, password },

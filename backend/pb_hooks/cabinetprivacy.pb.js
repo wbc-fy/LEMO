@@ -15,15 +15,6 @@ onRecordEnrich((e) => {
 
 // PocketBase 的默认表单忽略隐藏字段。仅接回本人创建请求中的值；归属由服务端钉死。
 onRecordCreateRequest((e) => {
-  /* R-11：媒体配额（字节 + 文件数），失败关闭。 */
-  try {
-    const quota = require(__hooks + "/_mediaquota.js");
-    if (e.auth && !e.auth.isSuperuser()) quota.assertQuota(e, e.record.getString("ownerId"));
-  } catch (err) {
-    if (err && err.status === 429) throw err;
-    console.log("[mediaquota] owned_models create 检查异常，拒绝: " + err);
-    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
-  }
   const auth = e.auth;
   if (auth && !auth.isSuperuser() && auth.collection().name === "users") {
     /* R-04：owned_models.createRule 已收紧；这里再覆盖一次 ownerId，防规则漂移/
@@ -45,5 +36,6 @@ onRecordCreateRequest((e) => {
     e.bindBody(body);
     for (const name of ["price", "note", "buildLog"]) e.record.set(name, body[name]);
   }
-  e.next();
+  /* R-11：媒体配额（原子预留 → 放行 → 按真实文件大小结算），失败关闭 429/503。 */
+  require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "owned_models");

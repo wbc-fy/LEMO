@@ -64,7 +64,8 @@ onRecordCreateRequest((e) => {
   // 超管豁免（置于 try 外：下游错误须原样上抛，不被 catch 吞后二次 next）：
   // setup.mjs 以超管 token 建 demo（verified:true/official:true 必须保留）
   if (e.auth && e.auth.isSuperuser()) {
-    e.next();
+    /* R-11：超管建号不拦配额，但带头像/封面时照常结算入账。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "create");
     return;
   }
   const strict = $os.getenv("LEMO_SECURITY_STRICT") === "1";
@@ -73,15 +74,6 @@ onRecordCreateRequest((e) => {
      本地/测试仍允许 secret 为空（LEMO_SECURITY_STRICT!=1）。 */
   if (strict && (!secret || secret.startsWith("<"))) {
     throw new ApiError(503, "人机验证未配置，暂时无法注册");
-  }
-  /* R-11：头像/封面计入用户媒体总容量。注册期通常无文件，仅在带图时生效。 */
-  try {
-    const quota = require(__hooks + "/_mediaquota.js");
-    quota.assertQuota(e, e.record.id || "");
-  } catch (err) {
-    if (err && err.status === 429) throw err;
-    console.log("[mediaquota] users create 检查异常，拒绝: " + err);
-    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
   }
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
@@ -217,14 +209,17 @@ onRecordCreateRequest((e) => {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
-  e.next();
+  /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
+     文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */
+  require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "users");
 
 /* ---------- 更新守卫：特权字段/handle 越权静默回滚 + 改值敏感词 ---------- */
 onRecordUpdateRequest((e) => {
   // 超管豁免（同 create：置于 try 外）
   if (e.auth && e.auth.isSuperuser()) {
-    e.next();
+    /* R-11：超管改头像/封面不拦配额，但照常结算入账。 */
+    require(__hooks + "/_mediaquota.js").commit(e, "update");
     return;
   }
   let admin = false;
@@ -253,15 +248,6 @@ onRecordUpdateRequest((e) => {
   } catch (err) {
     console.log("[guard] users update 特权字段回滚失败，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
-  }
-  /* R-11：换头像/封面也计入用户媒体总容量。失败关闭。 */
-  try {
-    const quota = require(__hooks + "/_mediaquota.js");
-    quota.assertQuota(e, rec.id || "");
-  } catch (err) {
-    if (err && err.status === 429) throw err;
-    console.log("[mediaquota] users update 检查异常，拒绝: " + err);
-    throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
   }
   /* R-21：同 create——avatarStyle.url 不得经直连 REST / 原样透传进入 <img src>，
      落库前剥掉（gradient/emoji/photo 保留；无 url 时零改动）。
@@ -326,7 +312,8 @@ onRecordUpdateRequest((e) => {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
-  e.next();
+  /* R-11：换头像/封面计入用户媒体总容量（原子预留 → 放行 → 按真实文件大小结算）。 */
+  require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "users");
 
 /* R-05：封禁记录与账号注销分离——封禁期内禁止自删跑路；管理员/超管仍可处置。
