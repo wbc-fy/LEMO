@@ -57,9 +57,9 @@
  * 总览为纯视口态（zustand viewMode），本组件不订阅——零件平铺动画在
  * PartMesh 的 useFrame 内读快照完成，相机适配在 ViewportModeRig，零重渲染。
  */
-import { Suspense, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import type { Part } from "@/lib/types";
 import LabelLayer from "./LabelLayer";
@@ -84,6 +84,38 @@ interface Viewport3DProps {
 
 /** 色块型号的共享空索引（模块级常量，避免每次渲染新建对象） */
 const NO_ASSETS: PartAssetMap = {};
+
+/**
+ * 抽屉拖动期停渲染（2026-12-07 性能专项根因修复）：
+ * 拖动期间 3D 画面本身不变，但 R3F 是常驻渲染循环——234 个零件网格的
+ * useFrame + ContactShadows 每帧 5 个额外 pass 会把主线程占满，肚子抽屉
+ * 跟手就掉帧。这里直接订阅 workbenchStore（**不经过 React 渲染**）：
+ *   拖动开始 → frameloop 切 "never"（R3F 下一帧发现 repeat=0 即停掉 rAF）；
+ *   松手     → 切回 "always" 并主动 invalidate 一帧把画面接上
+ *              （setFrameloop 自己不会重启循环，必须补一次 invalidate）。
+ * 副作用说明：R3F 的 setFrameloop 会把 clock.elapsedTime 归零，幽灵件的
+ * 呼吸脉冲相位会重置——只影响脉冲起始相位，不改任何装配/选中状态。
+ */
+function DrawerDragRenderGate() {
+  const setFrameloop = useThree((s) => s.setFrameloop);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const apply = (dragging: boolean) => {
+      setFrameloop(dragging ? "never" : "always");
+      if (!dragging) invalidate();
+    };
+    apply(useWorkbenchView.getState().drawerDragging);
+    const unsubscribe = useWorkbenchView.subscribe((state, prev) => {
+      if (state.drawerDragging !== prev.drawerDragging) apply(state.drawerDragging);
+    });
+    return () => {
+      unsubscribe();
+      setFrameloop("always");
+      invalidate();
+    };
+  }, [setFrameloop, invalidate]);
+  return null;
+}
 
 /**
  * 入口只做一件事：按型号决定走真资产还是色块。
@@ -175,6 +207,9 @@ function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { as
 
         {/* M5-A：视口模式适配（控制参数切换 + 总览固定观察距离 + 阴影显隐） */}
         <ViewportModeRig reducedMotion={reducedMotion} shadowGroup={shadowGroup} />
+
+        {/* 抽屉拖动期间停渲染（零 React 重渲染的 store 订阅） */}
+        <DrawerDragRenderGate />
       </Canvas>
 
       {/* 3D 标注层：普通 DOM，位置由 useFrame 投影直写（替代 drei Html） */}
