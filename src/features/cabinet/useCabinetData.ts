@@ -19,7 +19,13 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { deleteOwnedModel, getBuildModels } from "@/lib/api";
+import {
+  deleteOwnedModel,
+  getBuildModels,
+  getCollectionSetsPage,
+  getOwnedModelsPage,
+  getVirtualCollectiblesPage,
+} from "@/lib/api";
 import { cabinetSections, cabinetSorts, cabinetStatusMeta, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
@@ -41,7 +47,10 @@ interface UseCabinetDataOptions {
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
   initialSets: CollectionSet[];
+  initialPaging?: Partial<Record<"models" | "virtual" | "sets", { page: number; totalItems: number; totalPages: number; perPage: number }>>;
 }
+
+type PagingState = { page: number; totalItems: number; totalPages: number; perPage: number };
 
 export interface CabinetDataApi {
   /* ---- 分区/筛选/搜索/排序/布局 ---- */
@@ -94,6 +103,10 @@ export interface CabinetDataApi {
   closeAdd: () => void;
   onSetSaved: (set: CollectionSet) => void;
   onShare: () => Promise<void>;
+  /** R-10：公开展柜分页状态与加载更多 */
+  paging: Partial<Record<"models" | "virtual" | "sets", PagingState>>;
+  loadingMore: "models" | "virtual" | "sets" | null;
+  loadMore: (kind: "models" | "virtual" | "sets") => Promise<void>;
 }
 
 export default function useCabinetData({
@@ -102,6 +115,7 @@ export default function useCabinetData({
   initialModels,
   initialVirtual,
   initialSets,
+  initialPaging,
 }: UseCabinetDataOptions): CabinetDataApi {
   const [section, setSection] = useState<string>(cabinetSections[0].key);
   const [statusFilter, setStatusFilter] = useState<CabinetStatus | "all">("all");
@@ -112,6 +126,8 @@ export default function useCabinetData({
   const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
   const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
+  const [paging, setPaging] = useState<Partial<Record<"models" | "virtual" | "sets", PagingState>>>(initialPaging ?? {});
+  const [loadingMore, setLoadingMore] = useState<"models" | "virtual" | "sets" | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<CollectionSet | null>(null);
@@ -314,6 +330,41 @@ export default function useCabinetData({
     layout === "compact" && "lm-grid-cabinet--compact"
   );
 
+  const loadMore = useCallback(async (kind: "models" | "virtual" | "sets") => {
+    const current = paging[kind];
+    if (!current || current.page >= current.totalPages || loadingMore) return;
+    setLoadingMore(kind);
+    try {
+      const next = current.page + 1;
+      if (kind === "models") {
+        const res = await getOwnedModelsPage(owner.id, next, current.perPage || 24);
+        setModels((list) => {
+          const seen = new Set(list.map((m) => m.id));
+          return [...list, ...res.items.filter((m) => !seen.has(m.id))];
+        });
+        setPaging((p) => ({ ...p, models: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+      } else if (kind === "virtual") {
+        const res = await getVirtualCollectiblesPage(owner.id, next, current.perPage || 12);
+        setVirtual((list) => {
+          const seen = new Set(list.map((v) => v.id));
+          return [...list, ...res.items.filter((v) => !seen.has(v.id))];
+        });
+        setPaging((p) => ({ ...p, virtual: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+      } else {
+        const res = await getCollectionSetsPage(owner.handle, next, current.perPage || 12);
+        setSets((list) => {
+          const seen = new Set(list.map((s) => s.id));
+          return [...list, ...res.items.filter((s) => !seen.has(s.id))];
+        });
+        setPaging((p) => ({ ...p, sets: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+      }
+    } catch {
+      toast.show("加载更多失败，请重试", "error", () => void loadMore(kind));
+    } finally {
+      setLoadingMore(null);
+    }
+  }, [owner.id, owner.handle, paging, loadingMore, toast]);
+
   return {
     section,
     setSection,
@@ -351,5 +402,8 @@ export default function useCabinetData({
     closeAdd,
     onSetSaved,
     onShare,
+    paging,
+    loadingMore,
+    loadMore,
   };
 }
