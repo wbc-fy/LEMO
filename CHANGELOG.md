@@ -2,6 +2,18 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · PR #122 合并验收（2026-12-08）
+
+- **合并**：PR #122（`codex/v3-alpha-hardening` @ `df59961`）以 merge commit 合入 `main`，
+  合并提交 `dba650f`；`main` 上 `PR checks` 与 `Android app` 两套 workflow 均 success。
+- **风险改判**：MOBILE-R-11 → 已关闭；MOBILE-R-08/09/10/12 → 部分关闭（真机/真实 OSS 未验）；
+  R-11、R-16 维持部分关闭，残余风险不变。
+- **版本清单**：`public/app-version.json` 保持 `latestVersionCode=1`（正式签名包未发布）。
+- **文档**：新增 [合并验收报告](docs/audit/2026-12-08-merge-acceptance.md) 与
+  [生产安全验收 Runbook](docs/audit/2026-12-08-production-acceptance-runbook.md)（操作/命令/判据/回滚）。
+- **清理**：删除已合并的临时工作树与本地/远端分支；审计产物留在仓库外。
+- 未部署生产、未改生产数据、未新增功能。V3.0 第一批代码开发结束，等待部署授权。
+
 ## 未发布 · V3.0 第一批：Android Alpha 加固与生产验收准备（2026-12-08）
 
 ### Android 壳（`mobile/`）
