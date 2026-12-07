@@ -1049,7 +1049,12 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 ### 加工 worker 的"硬超时"只能救事件循环还能转的挂起，同步死循环要靠解码前闸门（2026-12-07 R-16）
 - **症状**：任务卡在 OSS GET 半开/draco wasm 死等时，runOnce 永不返回；心跳每 20s 续租 → 这条 running 永远回收不到，队列被一件卡死。
 - **根因**：`Promise.race` 的 timer 是宏任务，**纯同步死循环期间事件循环不转、timer 不触发**；容器 OOM 杀进程是最后护栏，不是闸门。
-- **对策**：① 单件 `withTimeout` 覆盖 head→get→加工→put→settle，到点停心跳 + `pb.fail` + 超时标记复查（原链晚到不得再写产物/结算）；② 超时救不了的同步型风险靠**解码前只读 GLB 头**的三角面/网格数/字节数上限拦住（draco 5MB 可装几千万面）；③ `withTimeout` 必须给输掉的 Promise 挂空 catch，否则它稍后 reject = unhandledRejection 带走整个 worker。
+- **对策**：① 单件 `withTimeout` 覆盖 head→get→加工→put→settle，到点停心跳 + `pb.fail` + 超时标记复查（原链晚到不得再写产物/结算）；② 超时救不了的同步型风险靠**解码前只读 GLB 头**的三角面/网格数/字节数上限拦住（draco 5MB 可装几千万面）——**2026-12-07 晚跟进已升级为独立子进程 + SIGKILL，见下一条**；③ `withTimeout` 必须给输掉的 Promise 挂空 catch，否则它稍后 reject = unhandledRejection 带走整个 worker。
+
+### 子进程隔离硬超时：SIGKILL 之后必须等 exit 才能领下一件；大 Buffer 走临时文件不走 IPC（2026-12-07 R-16 跟进实测）
+- **症状**：`Promise.race` / `worker_threads` 都救不了 `while(true){}` 件——前者 timer 是宏任务（事件循环不转），后者同进程内存与句柄不隔离；父进程若在 kill 后立刻 settle/claim，会出现「上一件 CPU 还在烧、下一件已开跑」。
+- **根因**：只有独立进程能被 OS 强制终止；「杀了」与「确认已退出」是两件事，`child.kill()` 返回 true 只代表信号已送达。
+- **对策**：① `fork` 独立入口（`worker/task-child.mjs`），输入字节写临时目录、产物写临时文件，大 Buffer 不走 IPC；② 父进程 `setTimeout` 到点 `kill("SIGKILL")`（Windows 等价 TerminateProcess），**只在 `exit`/`close` 后 settle**（close 兼等 IPC 排空，再加 2s 兜底）；③ 临时目录在 finally 整目录 `rmSync(maxRetries)`，Windows 句柄随进程退出释放，超时被杀同样删；④ 子进程 `process.on("disconnect")` 自退防孤儿，但纯同步死循环收不到，仍以父进程 SIGKILL 为准；⑤ 单测用**真实 fork 替身**（不是假 EventEmitter）把 `child-exit` / `pb.fail` / 下一次 `claim` 写进同一个有序数组，断言 `exit < fail < claim`。
 
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。

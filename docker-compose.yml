@@ -277,6 +277,8 @@ services:
     restart: unless-stopped
     # 512m = 实测估：常驻 68MB + 32MB 输入 × ~10.7 工作集 ≈ 410MB，留 ~100MB 余量
     # （数字来源见 src/lib/config.ts 的 modGlbConfig.maxBytes 注释）
+    # R-16 跟进：加工在 fork 子进程里跑（父进程不 makeIO 后更瘦），父+子共享本 cgroup 上限，
+    # 超限仍由 mem_limit 兜底；调大 LEMO_WORKER_MAX_GLB_BYTES 前先按同口径复核这里。
     mem_limit: 512m
     # 只给一核：2C2G 上别让 weld/draco 把 Next 与 PocketBase 饿死（§八.33 双构建打到内核重启）
     cpus: "1.0"
@@ -291,6 +293,18 @@ services:
       # 解码前按 GLB 头统计；draco 压缩件可能小体积装下几千万面
       LEMO_WORKER_MAX_TRIANGLES: ${LEMO_WORKER_MAX_TRIANGLES:-3000000}
       LEMO_WORKER_MAX_MESHES: ${LEMO_WORKER_MAX_MESHES:-20000}
+      # ---- R-16 跟进：单件加工在 fork 子进程里跑（父进程瘦身、超时 SIGKILL） ----
+      # 顶点数（POSITION accessor 去重求和，实测大件 15.6 万）/ 图元数（实测 262）
+      LEMO_WORKER_MAX_VERTICES: ${LEMO_WORKER_MAX_VERTICES:-6000000}
+      LEMO_WORKER_MAX_PRIMITIVES: ${LEMO_WORKER_MAX_PRIMITIVES:-50000}
+      # 场景节点数（实测 234）/ accessor 元素总量（实测 62.6 万，防 morph/skin 小块灌爆）
+      LEMO_WORKER_MAX_NODES: ${LEMO_WORKER_MAX_NODES:-100000}
+      LEMO_WORKER_MAX_ACCESSOR_ELEMENTS: ${LEMO_WORKER_MAX_ACCESSOR_ELEMENTS:-60000000}
+      # 内嵌纹理解码后总字节（RGBA 展开估算，512MB≈两张 8K）/ 单图边长
+      LEMO_WORKER_MAX_TEXTURE_BYTES: ${LEMO_WORKER_MAX_TEXTURE_BYTES:-536870912}
+      LEMO_WORKER_MAX_TEXTURE_SIDE: ${LEMO_WORKER_MAX_TEXTURE_SIDE:-8192}
+      # STL 按「84 + 50×面数」估算；默认 70 万 ≈ 默认字节上限下最大面数
+      LEMO_WORKER_MAX_STL_TRIANGLES: ${LEMO_WORKER_MAX_STL_TRIANGLES:-700000}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
