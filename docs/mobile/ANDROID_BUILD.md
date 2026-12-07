@@ -8,7 +8,8 @@ V0.1 只把现有 `https://lemo67.com` 移动端页面放进 Capacitor 容器，
 - **不改现有业务逻辑**：登录、上传、下载、3D 仍由线上 Next.js + PocketBase + OSS 处理。
 - **不影响网站部署**：`mobile/` 独立 `package.json`、独立 Gradle 工程、独立 CI workflow；
   根目录 `package.json`、`next.config.mjs`、Docker/Caddy 均未改动。
-- **唯一前端兼容改动**：模型上传 `accept` 增加 `application/octet-stream`，原因见 §7。
+- **前端兼容改动**：模型上传 `accept` 增加 `application/octet-stream`、工作台 WebGL 探测收紧为
+  `webgl2`、`PartMesh` 的 reduced-motion 可见性修复；原因见 §7。没有重新设计 UI。
 
 ## 2. 技术选型
 
@@ -36,10 +37,12 @@ V0.1 只把现有 `https://lemo67.com` 移动端页面放进 Capacitor 容器，
 
 | 文件 | 职责 |
 | --- | --- |
-| `MainActivity.java` | 系统栏/inset、启动遮罩、返回键、键盘、WebView 设置、下载权限回调 |
-| `LemoWebViewClient.java` | 下载拦截、离线页、阻止 file/content 导航、渲染进程崩溃兜底 |
-| `LemoWebChromeClient.java` | 保留 Capacitor 文件选择器；`target=_blank` 外链交给系统浏览器 |
-| `LemoDownloader.java` | 把 `.glb/.stl` 下载落到系统 DownloadManager |
+| `MainActivity.java` | 系统栏/inset、启动遮罩、返回键、键盘、WebView 设置、下载权限、渲染进程恢复 |
+| `LemoWebViewClient.java` | 导航/协议策略、下载拦截、离线页、HTTP 错误语义、渲染进程回调 |
+| `LemoWebChromeClient.java` | 保留 Capacitor 文件选择器；仅用户手势的 `target=_blank` 外链 |
+| `LemoSecurityPolicy.java` | 纯 Java origin/协议/主框架策略（JVM 单测） |
+| `LemoDownloadPolicy.java` | 纯 Java 下载域名/扩展名/签名过期/文件名策略（JVM 单测） |
+| `LemoDownloader.java` | 受限预检 + 重定向校验 + 系统 DownloadManager 落盘 |
 
 ## 4. 状态栏、安全区、返回键、键盘
 
@@ -68,17 +71,22 @@ server: {
 }
 ```
 
-- 白名单只用于**页面导航**。`api.lemo67.com`、`assets.lemo67.com` 等是子资源请求，
-  不进入 WebView 页面上下文。
-- 外站链接（设计师小店、备案查询）由 `LemoWebChromeClient` / Capacitor
-  `launchIntent` 交给系统浏览器；外部页面不会获得 `window.Capacitor` 桥。
+- 主框架只允许 `https://lemo67.com` / `https://www.lemo67.com`；debug 额外允许
+  `10.0.2.2` / `localhost`；其他主框架外链打开系统浏览器，不进入带桥的 WebView。
+- 子资源允许 HTTPS（`api/assets/mods/static.lemo67.com`、OSS、Turnstile 等）；release
+  禁止明文 HTTP 与 `file/content`；不按主机名硬编码白名单，避免误杀未来合法 CDN。
+- 外站链接（设计师小店、备案查询）由 `LemoWebChromeClient` 交给系统浏览器；外部页面
+  不会获得 `window.Capacitor` 桥。
 - 没有安装 `@capacitor/filesystem`、`camera`、`contacts`、`share`、`browser` 等插件。
 - `CapacitorHttp`、`CapacitorCookies` 显式关闭；`allowMixedContent=false`。
-- WebView 禁止 `file://` / `content://` 导航；Release 禁止调试、禁止明文流量。
-- 模型下载只接受：
-  - `lemo67.com` 及其子域；
+- WebView 禁止 `file://` / `content://` 导航与文件 URL 跨域；Release 禁止调试、禁止明文。
+- 旧 WebView：`android.minWebViewVersion=80`；minSdk 23，规避 Android 4.2 前
+  `addJavascriptInterface` 风险。
+- 下载只接受：
+  - `lemo67.com`、`www.lemo67.com`、`mods.lemo67.com`；
   - `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；
-  - 且路径以 `.glb` / `.stl` 结尾，或响应头为 `attachment` / `application/octet-stream`。
+  - 路径必须以 `.glb` / `.stl` 结尾；拒绝 userinfo、过期签名、路径穿越、非 HTTPS；
+  - 重定向最多 5 跳，每跳复验；子框架不能触发下载。
 
 ## 6. 开发/正式配置
 
@@ -88,11 +96,27 @@ server: {
 | 加载地址 | 默认线上，可 `LEMO_APP_URL` 指向本机 | 强制 `https://lemo67.com/` |
 | cleartext | 仅本机 URL 时允许；debug Manifest 放行 | 禁止 |
 | WebView 调试 | 开 | 关 |
+| minWebViewVersion | 80 | 80 |
 | applicationId | `com.lemo67.app.debug` | `com.lemo67.app` |
-| 版本名 | `0.1.0-dev` | `0.1.0` |
+| 版本名 | `0.1.0-dev` | `LEMO_APP_VERSION_NAME` 或 `0.1.0` |
 
-`assembleRelease` 通过 `verifyReleaseConfig` 检查 `capacitor.config.json`：地址、cleartext、
-调试开关、开发白名单任一不合规即失败，防止开发配置误发。
+`assembleRelease` 通过 `verifyReleaseConfig` 检查 `capacitor.config.json`：URL/appId/
+androidScheme/cleartext/mixedContent/调试/minWebView/插件/导航白名单/errorPath/版本名任一
+不合规即失败，防止开发配置误发。
+
+签名/版本：
+
+```bash
+LEMO_ANDROID_KEYSTORE=/path/to/release.jks \
+LEMO_ANDROID_KEYSTORE_PASSWORD=... \
+LEMO_ANDROID_KEY_ALIAS=... \
+LEMO_ANDROID_KEY_PASSWORD=... \
+LEMO_APP_VERSION_CODE=42 LEMO_APP_VERSION_NAME=0.1.42 \
+./gradlew assembleRelease
+```
+
+CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64` 解码到 `$RUNNER_TEMP`，构建后 `apksigner` 校验，
+`if: always()` 删除；版本号来自 `LEMO_APP_VERSION_CODE/NAME`。
 
 ## 7. 前端兼容性改动（全部）
 
@@ -100,8 +124,9 @@ server: {
 | --- | --- | --- | --- |
 | `src/app/publish/mod-part/page.tsx` | 模型文件 `accept` 增加 `application/octet-stream` | Android SAF 按 MIME 过滤；部分文件管理器把 `.glb/.stl` 报成 octet-stream，原先选不中 | 仅放宽选择器过滤；`pickModel` 仍按 `.glb/.stl` 扩展名、大小、非空校验，浏览器端行为不变 |
 | `src/features/build/useBuildSession.ts` | WebGL 探测从 `webgl2 \|\| webgl` 收紧为仅 `webgl2` | three r186 只支持 WebGL2；原逻辑在只有 WebGL1 的设备会误判可用，进入 3D 后抛错；收紧后回退现有 2D 色块层 | 仅影响"只有 WebGL1"的旧设备：从崩溃变为 2D 回退；支持 WebGL2 的浏览器/WebView 无变化 |
+| `src/features/build/PartMesh.tsx` | reduced motion 分支改为 `appear/fly = appearTarget`（可见=1，隐藏=0） | 旧分支把应显示零件也置 0；Android 开“移除动画”时 `prefers-reduced-motion=reduce`，预拼装工作台整场空白 | 仅修正无障碍动效分支；正常动画路径不变；已用 Playwright reducedMotion 与真实 WebView 验证 |
 
-**没有改**：登录/会话、上传接口、下载取链、3D 渲染代码、布局、CSS、图片、导航结构。
+**没有改**：登录/会话、上传接口、下载取链、3D 相机/GLB/DRACO 代码、布局、CSS、图片、导航结构。
 
 ## 8. 构建
 
@@ -129,9 +154,12 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 
 - 只监听 `mobile/**` 与本 workflow，不触发网站 CI；
 - Ubuntu + JDK 21 + SDK 35 + Gradle 缓存；
-- `npm ci` → `npx cap sync android` → `./gradlew assembleDebug`；
+- `npm ci` → wrapper SHA-256 校验 → `npm run sync` → `testDebugUnitTest` →
+  `assembleDebug`；
+- instrumentation job：API 35 模拟器跑 `connectedDebugAndroidTest`；
 - 上传 `lemo-android-debug` artifact（14 天）；
-- `workflow_dispatch` 勾选 `build_release` 时构建 production release（无签名则 unsigned）。
+- `workflow_dispatch` 勾选 `build_release` 时构建 production release；有
+  `LEMO_ANDROID_KEYSTORE_BASE64` 则签名并用 `apksigner` 验证，最后删除临时 keystore。
 
 ### 常见问题
 
@@ -140,12 +168,15 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 | `Could not find installation of TypeScript` | `capacitor.config.ts` 需要 `typescript`，已列入 devDependencies；执行 `npm ci` |
 | Gradle wrapper 下载超时 | 公司/代理网络下给 `GRADLE_OPTS` 增加 `-Dhttps.proxyHost/-Dhttps.proxyPort`，或预置 wrapper 缓存 |
 | `release` 报地址/调试配置不合规 | 先 `LEMO_APP_PROFILE=production npx cap sync android` 再 `assembleRelease` |
-| 真机 3D 黑屏/崩溃 | 确认设备支持 WebGL2；V0.1 `LemoWebViewClient` 在渲染进程被回收时提供重载对话框 |
+| `duplicate class kotlin...` | 已全局 force Kotlin 1.9.25；不要退回 1.8/1.6 混用 |
+| 真机 3D 黑屏/崩溃 | 先检查 `prefers-reduced-motion`；再确认 WebGL2；恢复逻辑会销毁 WebView 后重建 |
 
 ## 9. 已知限制
 
 - 站点顶栏本身没有顶部 safe-area padding；原生层用 WebView padding 规避，属于壳层适配，
   不需要改线上 CSS。
-- 3D 工作台依赖 WebGL2 与硬件加速；低端机/模拟器 SwiftShader 可能较慢。
+- 3D 工作台依赖 WebGL2 与硬件加速；低端机/SwiftShader 可能较慢。
 - 下载落在系统 `Downloads/LEMO/`，由系统通知栏展示进度；V0.1 不做 App 内下载列表。
+- 下载预检仍由 DownloadManager 执行最终请求，存在二次重定向 TOCTOU 的理论窗口；
+  预检已逐跳拒绝非法重定向，但不等价于完全自管下载器。
 - 未做推送、深链、应用内更新、崩溃上报，均列入后续版本。

@@ -61,7 +61,9 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
     backgroundColor: "#fafafa",
-    webContentsDebuggingEnabled: !isProduction
+    webContentsDebuggingEnabled: !isProduction,
+    // 旧版 WebView 的 JS 接口/渲染能力不可控；低于 80 直接走本地 errorPath。
+    minWebViewVersion: 80
   },
   plugins: {
     // 远程站点不需要原生 HTTP/Cookie 桥；关闭可缩小桥接攻击面。

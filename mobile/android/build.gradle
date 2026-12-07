@@ -28,6 +28,15 @@ allprojects {
         google()
         mavenCentral()
     }
+    // AndroidX test / Cordova 插件测试变体可能带入旧 Kotlin jdk7/jdk8；
+    // 统一到 Capacitor 7 的 Kotlin 1.9.25，避免 instrumentation duplicate class。
+    configurations.configureEach {
+        resolutionStrategy {
+            force "org.jetbrains.kotlin:kotlin-stdlib:1.9.25"
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.25"
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.25"
+        }
+    }
 }
 
 task clean(type: Delete) {

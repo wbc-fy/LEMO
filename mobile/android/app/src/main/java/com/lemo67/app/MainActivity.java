@@ -1,7 +1,7 @@
 package com.lemo67.app;
 
-import android.Manifest;
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -10,41 +10,46 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
-import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 
 /**
  * LEMO Android 容器入口。
  *
  * 只做壳层能力，不复制前端：
- * - 系统栏/刘海/键盘 inset 交给原生 padding，避免线上固定头尾被状态栏压住；
+ * - 系统栏/刘海/键盘 inset 交给原生 padding；
  * - 返回键优先 WebView 历史；
  * - 启动页盖住远程首屏白屏；
- * - 模型下载走系统 DownloadManager；
- * - WebView 调试只在 debug 构建开启。
+ * - 模型下载先经过 LemoDownloadPolicy 预检，再交给系统 DownloadManager；
+ * - 渲染进程崩溃/被系统回收时销毁失效 WebView，带恢复次数上限地重建 Activity。
  */
 public class MainActivity extends BridgeActivity {
 
-    private static final String APP_URL = "https://lemo67.com/";
     private static final long EXIT_CONFIRM_WINDOW_MS = 2000L;
+    private static final long RECOVERY_WINDOW_MS = 10 * 60_000L;
+    private static final String RECOVERY_PREFS = "lemo_shell_recovery";
+    private static final String KEY_LAST_RECOVERY = "last_recovery_at";
+    private static final String KEY_RECOVERY_COUNT = "recovery_count";
 
     private View splashOverlay;
     private Runnable hideSplashRunnable;
     private boolean splashHidden;
-    private boolean rendererDialogShown;
+    private boolean recoveryDialogShowing;
     private long lastBackAt;
     private Uri pendingDownloadUri;
     private String pendingDownloadDisposition;
@@ -100,15 +105,24 @@ public class MainActivity extends BridgeActivity {
 
         webView.setBackgroundColor(Color.parseColor("#FAFAFA"));
         WebSettings settings = webView.getSettings();
+        // target=_blank 仍需多窗口回调，但只能由 LemoWebChromeClient 的用户手势路径打开。
         settings.setSupportMultipleWindows(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSaveFormData(false);
+        settings.setSavePassword(false);
+        settings.setGeolocationEnabled(false);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.setSafeBrowsingEnabled(true);
+        }
 
         // 站点使用 PocketBase localStorage 会话；Turnstile 在 iframe 中需要第三方 cookie。
+        // 不把外部页面装进 WebView，桥仍只注入 app origin。
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
@@ -117,10 +131,11 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new LemoWebViewClient(this, bridge));
         webView.setWebChromeClient(new LemoWebChromeClient(bridge));
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            Uri uri = Uri.parse(url);
-            if (LemoDownloader.isDownloadResponse(uri, contentDisposition, mimeType)) {
-                LemoDownloader.start(this, webView, uri, contentDisposition, mimeType);
+            long now = System.currentTimeMillis() / 1000L;
+            if (!LemoDownloadPolicy.isAllowedDownloadUrl(url, now)) {
+                return;
             }
+            LemoDownloader.start(this, webView, Uri.parse(url), contentDisposition, mimeType);
         });
     }
 
@@ -133,8 +148,7 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        hideSplashRunnable = this::hideSplash;
-        splashOverlay.postDelayed(hideSplashRunnable, 12000L);
+        splashOverlay.postDelayed(hideSplashRunnable = this::hideSplash, 12000L);
     }
 
     private void hideSplash() {
@@ -160,18 +174,84 @@ public class MainActivity extends BridgeActivity {
         hideSplash();
     }
 
-    public void onRendererGone() {
+    void showSecurityToast(String message) {
+        if (isFinishing() || isDestroyed()) return;
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
+    }
+
+    /** 渲染进程崩溃/被系统回收：先销毁失效 WebView，再按次数上限重建 Activity。 */
+    public void onRendererGone(RenderProcessGoneDetail detail) {
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed() || rendererDialogShown) return;
-            rendererDialogShown = true;
-            new AlertDialog.Builder(this)
-                    .setTitle("页面渲染中断")
-                    .setMessage("3D 工作台占用的显存较多，页面渲染进程刚刚被系统回收。重新加载后可以继续。")
-                    .setPositiveButton("重新加载", (dialog, which) -> recreate())
-                    .setNegativeButton("退出", (dialog, which) -> finish())
-                    .setCancelable(false)
-                    .show();
+            if (isFinishing() || isDestroyed() || recoveryDialogShowing) return;
+            boolean crashed = detail != null && detail.didCrash();
+            SharedPreferences prefs = getSharedPreferences(RECOVERY_PREFS, MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            long last = prefs.getLong(KEY_LAST_RECOVERY, 0L);
+            int count = now - last <= RECOVERY_WINDOW_MS
+                    ? prefs.getInt(KEY_RECOVERY_COUNT, 0) + 1
+                    : 1;
+            prefs.edit()
+                    .putLong(KEY_LAST_RECOVERY, now)
+                    .putInt(KEY_RECOVERY_COUNT, count)
+                    .apply();
+
+            destroyBrokenWebView();
+
+            if (!crashed && count <= 2) {
+                // 系统内存回收不是页面 bug：静默重建，保留 localStorage 会话。
+                recreate();
+                return;
+            }
+            showRecoveryDialog(count);
         });
+    }
+
+    private void destroyBrokenWebView() {
+        Bridge currentBridge = bridge;
+        if (currentBridge == null) return;
+        WebView webView = currentBridge.getWebView();
+        if (webView != null) {
+            try {
+                webView.stopLoading();
+                ViewParent parent = webView.getParent();
+                if (parent instanceof ViewGroup) {
+                    ((ViewGroup) parent).removeView(webView);
+                }
+                webView.removeAllViews();
+                webView.destroy();
+            } catch (Exception ignored) {
+                // WebView 已进入不可用状态时，后续 recreate 仍会创建新实例。
+            }
+        }
+        // 先通知插件销毁，再断开引用，避免 BridgeActivity.onDetachedFromWindow 二次 destroy。
+        try {
+            currentBridge.onDestroy();
+        } catch (Exception ignored) {
+            // 插件清理失败不应阻塞 Activity 重建。
+        }
+        bridge = null;
+    }
+
+    private void showRecoveryDialog(int count) {
+        if (isFinishing() || isDestroyed() || recoveryDialogShowing) return;
+        recoveryDialogShowing = true;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle("页面渲染中断")
+                .setMessage(count > 2
+                        ? "页面渲染多次中断，可能是当前设备显存或 WebView 版本不兼容。建议退出后更新 Android System WebView 再试。"
+                        : "页面渲染进程刚刚崩溃。重新加载后可以继续；本地登录状态会保留。")
+                .setCancelable(false)
+                .setNegativeButton("退出", (dialog, which) -> {
+                    recoveryDialogShowing = false;
+                    finish();
+                });
+        if (count <= 2) {
+            builder.setPositiveButton("重新加载", (dialog, which) -> {
+                recoveryDialogShowing = false;
+                recreate();
+            });
+        }
+        builder.show();
     }
 
     private void registerBackHandler() {
@@ -219,7 +299,7 @@ public class MainActivity extends BridgeActivity {
         if (requestCode != LemoDownloader.REQUEST_WRITE_STORAGE) return;
         boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (granted && pendingDownloadUri != null) {
-            LemoDownloader.enqueue(
+            LemoDownloader.resumeAfterPermission(
                     this,
                     bridge == null ? null : bridge.getWebView(),
                     pendingDownloadUri,

@@ -1208,3 +1208,20 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 - **症状**：首页无 CSS/JS，`static.lemo67.com` 全部 `ERR_CONNECTION_CLOSED`，但 API 正常；Chrome 同样。
 - **根因**：Android 15/16 模拟器 IPv6 路由不可用，WebView/Chrome 对 CDN AAAA 未正确回退 IPv4。
 - **对策**：`adb root; sysctl -w net.ipv6.conf.all.disable_ipv6=1` 后复测；真机不要据此判定 App 兼容性，也不要把该 workaround 写进发布代码。
+
+### reduced-motion 不能把“应显示”的 3D 零件归零（2026-12-07）
+
+- **症状**：预拼装 `/build/lm01` 整场空白；改件 3D 舞台正常；WebGL2 上下文、GLB、draw call 都正常。
+- **根因**：`PartMesh` 的 `reducedMotion` 分支把 `appear.current` 无条件设为 0，Android 开“移除动画”后 `prefers-reduced-motion=reduce`，所有 `group.visible=false`。
+- **对策**：reduced motion 只跳过过渡：`appear/fly = appearTarget`（可见 1、隐藏 0）。验收必须同时跑 `reducedMotion: reduce`。
+
+### WebView 的 getSettings 不能在后台线程调用（2026-12-07）
+
+- **症状**：下载预检线程抛 `WebViewMethodCalledOnWrongThreadViolation`，文件不落盘。
+- **根因**：`LemoDownloader.probe` 在 Executor 线程调用 `webView.getSettings().getUserAgentString()`。
+- **对策**：在 UI 线程先取 UA 字符串，预检线程只做 `HttpURLConnection`；下载完成回 UI 线程 enqueue。
+
+### 预拼装工作台与 WebView 安全策略的联合验收（2026-12-07）
+
+- **症状**：只验“WebGL2 创建成功”会把 reduced-motion 空白、离线页覆盖 404、下载线程异常都放过去。
+- **对策**：断言至少包含可见像素/截图、403/404 保留站点错误页、下载落盘、重复点击只产生一个文件、自动弹窗不打开外部浏览器。

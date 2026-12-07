@@ -163,6 +163,40 @@ draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启
 - 第四轮复审：共享快照请求固定"身份+代次"，A→B 切号/登出/旧请求迟到/并发 refresh
   均不得覆盖新身份缓存；新增 6 例竞态回归，保留首屏性能成果。
 
+## 未发布 · App V0.1 第二轮：R01–R10 审查修复
+
+### 3D 工作台（R01）
+- 根因不是 Canvas/相机/GLB/WebGL2，而是 `PartMesh` 的 `prefers-reduced-motion` 分支无条件把 `appear.current` 置 0；Android 开“移除动画”时所有零件 `visible=false`，工作台空白。
+- 修复：reduced motion 只跳过过渡，`appear/fly = appearTarget`（可见 1、隐藏 0）。本地 Next dev + Playwright `reducedMotion:reduce` 与真实 Android WebView 均确认 B01 模型可见。
+- PR #103 的 `DrawerDragRenderGate` 保留；其 `frameloop=never` 仅在拖动中生效，不是本次根因。
+
+### WebView 安全（R02）
+- 新增 `LemoSecurityPolicy`：主框架只允许 LEMO HTTPS origin；外链交系统浏览器；`javascript/file/content/data` 不进 WebView；子资源只禁危险协议/明文，保留 HTTPS CDN/OSS/Turnstile。
+- `allowNavigation` 严格两个 host；`CapacitorHttp/CapacitorCookies` 关闭；`minWebViewVersion=80`；release 禁调试/明文/混合内容。
+
+### 下载器（R03）
+- 新增 `LemoDownloadPolicy` 与 URL 预检：精确下载域名（不再任意 `*.lemo67.com`）、仅 `.glb/.stl`、`Expires` 过期拒绝、逐跳重定向校验（≤5）、文件名清洗、子框架禁止、PENDING/RECENT/DownloadManager 三重去重、64MB 上限。
+- 修正后台线程调用 `WebView.getSettings()` 的 `WebViewMethodCalledOnWrongThreadViolation`：UA 在 UI 线程读取后传入预检线程。
+- 生产演示账号实测下载落盘，双击只产生一个文件。
+
+### 恢复与错误语义（R04/R05/R06）
+- 渲染进程恢复区分 crash/system kill：先销毁失效 WebView/Bridge 再 recreate；10 分钟内最多自动恢复 2 次，之后只允许退出；防重复弹窗。
+- `onReceivedHttpError` 不再调用父类/不加载 errorPath，403/404/500 保留站点错误页；只有主框架网络错误才显示离线页。
+- 外部窗口必须 `isUserGesture`；关闭自动弹窗；外链仅 HTTPS；临时 WebView 定时销毁。
+
+### 工程与 CI（R07/R08/R09/R10）
+- `verifyReleaseConfig` 严格校验 URL/appId/androidScheme/cleartext/mixedContent/调试/minWebView/插件/白名单/errorPath/版本名。
+- CI 支持 `LEMO_ANDROID_KEYSTORE_BASE64` 解码、`apksigner` 验证、keystore 清理；版本号由 `LEMO_APP_VERSION_CODE/NAME` 注入。
+- Gradle distribution 与 wrapper jar SHA-256 校验；Actions 固定 commit SHA；`npm ci` 锁文件。
+- 新增 `LemoSecurityPolicyTest` 7 例、`LemoDownloadPolicyTest` 4 例、`MainActivitySmokeTest` instrumentation；CI 增加 unit + emulator job。
+
+### 验证
+- 网站 `tsc` 0 错；vitest 744 passed / 34 skipped；`next build` 成功。
+- Android unit 11/11；debug + unsigned release 构建成功；临时 keystore signed release 通过 `apksigner`。
+- 真实图片/模型上传、Turnstile 注册仍因无隔离测试账号/OSS 测试桶未验证，未向生产写入；详见测试报告。
+
+
+
 ## 未发布 · LEMO App V0.1：Android 技术验证版
 
 - 新增 Capacitor Android 壳（`mobile/`）：远程加载 `https://lemo67.com/`，保留原生文件选择、
@@ -172,7 +206,6 @@ draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启
   渲染进程回收时先摘除并销毁死 WebView。
 - 定位为 **Android V0.1 内测版**，非正式发布版本；真机验收清单见
   [测试报告](docs/mobile/TEST_REPORT.md)（工作台/注册/上传/授权下载/前后台恢复待执行）。
-
 
 ## 未发布 · 工作台底部抽屉性能专项：拖动零重渲染 + 拖动期停 3D 渲染
 
