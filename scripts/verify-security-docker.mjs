@@ -73,6 +73,8 @@ function buildImages() {
 }
 
 async function rateLimitScenario() {
+  /* R-24：handle 服务端限制 3-20 位小写字母/数字/下划线且唯一 → 时间戳后 10 位 + 序号。 */
+  const tail = String(Date.now()).slice(-10);
   const name = "lemo-verify-rate-" + Date.now();
   const webName = "lemo-verify-web-" + Date.now();
   const net = "lemo-verify-rate-net-" + Date.now();
@@ -102,7 +104,8 @@ async function rateLimitScenario() {
 
     const users = [];
     for (let i = 0; i < 20; i += 1) {
-      const handle = `verify_rate_${Date.now()}_${i}`;
+      /* R-24：handle 服务端限制 3-20 位小写字母/数字/下划线，且唯一 → 用短哈希。 */
+      const handle = `vr${tail}${i}`;
       const created = await jsonFetch(base + "/api/collections/users/records", {
         method: "POST", headers,
         body: JSON.stringify({

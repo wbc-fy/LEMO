@@ -61,6 +61,10 @@
   `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；路径必须以 `/mod-parts/` 开头且禁止
   `..`/反斜杠/双斜杠；类型仅 `.glb`/`.stl`；MIME 由壳层按扩展名定值，
   不再把 `attachment`/`octet-stream` 当下载许可。
+- 第五轮复审：协议固定 HTTPS 且只接受默认端口/443；下载前在后台线程逐跳预检重定向
+  （最多 4 跳，每一跳都必须命中同一白名单），任一跳不合格即取消下载并提示
+  「下载地址不可用或跳转到非白名单站点」。系统 DownloadManager 最终仍会自行跟随
+  重定向，故该预检只能降低而非消除风险，真机清单 A4 覆盖跳转用例。
 
 ### 2.5 3D 与外部源
 
@@ -212,7 +216,7 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 | A1 | 3D 预拼装工作台 | `/build/lm01` 模型画面可见、可旋转/爆炸、步骤可推进；渲染进程被系统回收后弹窗可重载 | 录屏 + `chrome://inspect` 无异常 | ☐ 待真机 |
 | A2 | 注册 | Turnstile 可完成、注册后自动登录；空邮箱/重复 handle 提示正确 | 截图 + 网络请求 | ☐ 待真机 |
 | A3 | 上传 | 图片与 `.glb/.stl` 从系统选择器进入表单；授权档/权属确认可提交到**测试环境** | 测试账号 + 测试桶截图 | ☐ 待真机/测试环境 |
-| A4 | 授权下载 | `online/display/original` 三档按 license 拦截；仅 `mods.lemo67.com`/OSS `mod-parts/` 路径可下载；非白名单 URL 不触发 DownloadManager | 下载记录 + 负向 URL 尝试 | ☐ 待真机 |
+| A4 | 授权下载 | `online/display/original` 三档按 license 拦截；仅 `mods.lemo67.com`/OSS `mod-parts/` 路径且 HTTPS 默认端口可下载；非白名单 URL、http://、非 443 端口均不触发 DownloadManager；**跳转到非白名单域名时下载被取消** | 下载记录 + 负向 URL 尝试（含 `http://`、`:8443`、302 跳转到外部域名） | ☐ 待真机 |
 | A5 | 前后台恢复 | 切后台 5 分钟/锁屏后返回：登录态、页面位置、输入内容保留；WebGL 上下文可恢复或给重载入口 | 录屏 + logcat | ☐ 待真机 |
 
 ## 8. 结论
