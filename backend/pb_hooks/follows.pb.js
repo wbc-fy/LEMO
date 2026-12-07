@@ -56,8 +56,32 @@ onRecordCreateRequest((e) => {
       throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
     }
     if (banned) throw new BadRequestError("账号已被封禁", null);
-    const me = e.auth.id;
+    /* R-12：关注限流（账号默认 30/小时、目标默认 200/小时，可用 LEMO_LIMIT_* 覆盖）。 */
+    const lim = (key, fallback) => {
+      const raw = Number($os.getenv(key) || "");
+      return Number.isSafeInteger(raw) && raw > 0 ? raw : fallback;
+    };
+    const perHour = lim("LEMO_LIMIT_FOLLOW_PER_HOUR", 30);
+    const targetPerHour = lim("LEMO_LIMIT_FOLLOW_TARGET_PER_HOUR", 200);
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString().replace("T", " ");
     const target = e.record.getString("targetId");
+    try {
+      const recent = e.app.findRecordsByFilter(
+        "follows", "ownerId={:u} && created>={:t}", "", perHour + 1, 0,
+        { u: e.auth.id, t: hourAgo }
+      );
+      if (recent.length >= perHour) throw new ApiError(429, "关注太频繁，请稍后再试");
+      const targetRecent = e.app.findRecordsByFilter(
+        "follows", "targetId={:t} && created>={:s}", "", targetPerHour + 1, 0,
+        { t: target, s: hourAgo }
+      );
+      if (targetRecent.length >= targetPerHour) throw new ApiError(429, "这个账号的关注太频繁，请稍后再试");
+    } catch (err) {
+      if (err && err.status === 429) throw err;
+      console.log("[follows] 关注限流查询异常，拒绝: " + err);
+      throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
+    }
+    const me = e.auth.id;
     const rows = e.app.findRecordsByFilter(
       "users", "id = {:target}", "", 1, 0, { target }
     );
