@@ -144,6 +144,124 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
   return result(merged, remote);
 }
 
+/** R-10：公开展柜分页（服务端 getList；离线/本地演示保留原全量合并语义）。 */
+export type CabinetPage<T> = {
+  items: T[];
+  page: number;
+  perPage: number;
+  totalItems: number;
+  totalPages: number;
+  paged: boolean;
+};
+
+function cabinetPage<T>(items: T[], page: number, perPage: number, totalItems: number): CabinetPage<T> {
+  return {
+    items,
+    page,
+    perPage,
+    totalItems,
+    totalPages: Math.max(1, Math.ceil(totalItems / perPage)),
+    paged: true,
+  };
+}
+
+export async function getOwnedModelsPage(ownerId: string, page = 1, perPage = 24): Promise<CabinetPage<OwnedModel>> {
+  const remote = await remoteBoot();
+  if (!remote || demoLocal()) {
+    const all = await getOwnedModels(ownerId);
+    return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
+  }
+  try {
+    const res = await pb().collection("owned_models").getList<Row>(page, perPage, {
+      filter: `ownerId=${q(ownerId)}`,
+      sort: "-created,id",
+      requestKey: rk(),
+    });
+    const items = res.items
+      .map((r): OwnedModel | null => {
+        const parsed = parseRow(ownedModelSchema, withId(r));
+        if (!parsed) return null;
+        return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
+      })
+      .filter((m): m is OwnedModel => m !== null);
+    return cabinetPage(items, res.page, res.perPage, res.totalItems);
+  } catch {
+    return cabinetPage([], page, perPage, 0);
+  }
+}
+
+export async function getVirtualCollectiblesPage(ownerId: string, page = 1, perPage = 12): Promise<CabinetPage<VirtualCollectible>> {
+  const remote = await remoteBoot();
+  if (!remote || demoLocal()) {
+    const all = await getVirtualCollectibles(ownerId);
+    return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
+  }
+  try {
+    const res = await pb().collection("virtual_collectibles").getList<Row>(page, perPage, {
+      filter: `ownerId=${q(ownerId)}`,
+      sort: "-created,id",
+      requestKey: rk(),
+    });
+    const items = res.items
+      .map((r): VirtualCollectible | null => {
+        const parsed = parseRow(virtualCollectibleSchema, withId(r));
+        if (!parsed) return null;
+        return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
+      })
+      .filter((v): v is VirtualCollectible => v !== null);
+    return cabinetPage(items, res.page, res.perPage, res.totalItems);
+  } catch {
+    return cabinetPage([], page, perPage, 0);
+  }
+}
+
+export async function getCollectionSetsPage(ownerHandle: string, page = 1, perPage = 12): Promise<CabinetPage<CollectionSet>> {
+  const remote = await remoteBoot();
+  if (!remote || demoLocal()) {
+    const all = await getCollectionSets(ownerHandle);
+    return { items: all.filter((s) => s.isPublic), page: 1, perPage: all.length || perPage, totalItems: all.filter((s) => s.isPublic).length, totalPages: 1, paged: false };
+  }
+  try {
+    const res = await pb().collection("collection_sets").getList<Row>(page, perPage, {
+      filter: `ownerHandle=${q(ownerHandle)} && isPublic=true`,
+      sort: "-created,id",
+      requestKey: rk(),
+    });
+    const items = res.items
+      .map((r): CollectionSet | null => {
+        const parsed = parseRow(collectionSetSchema, withId(r));
+        return parsed ? { ...parsed, baseUpdated: String(r.updated ?? "") } : null;
+      })
+      .filter((s): s is CollectionSet => s !== null);
+    return cabinetPage(items, res.page, res.perPage, res.totalItems);
+  } catch {
+    return cabinetPage([], page, perPage, 0);
+  }
+}
+
+/** R-10：收藏集详情只按引用 id 取藏品，不再拉用户全量展柜。 */
+export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promise<OwnedModel[]> {
+  if (!ids.length) return [];
+  if (!(await remoteBoot())) return getOwnedModels(ownerId);
+  const unique = [...new Set(ids.filter((id) => /^[a-zA-Z0-9]{15}$/.test(id)))];
+  if (!unique.length) return [];
+  const out: OwnedModel[] = [];
+  for (let i = 0; i < unique.length; i += 50) {
+    const chunk = unique.slice(i, i + 50);
+    const filter = `ownerId=${q(ownerId)} && (${chunk.map((id) => `id=${q(id)}`).join(" || ")})`;
+    try {
+      const rows = await pb().collection("owned_models").getFullList<Row>({ filter, requestKey: rk() });
+      for (const row of rows) {
+        const parsed = parseRow(ownedModelSchema, withId(row));
+        if (parsed) out.push({ ...withPhotos(row, parsed), baseUpdated: String(row.updated ?? "") });
+      }
+    } catch {
+      /* 单块失败不阻塞其余；页面按缺失处理 */
+    }
+  }
+  return out;
+}
+
 /**
  * 服务器单件实体藏品（分享页 /u/[handle]/collectibles/[id] 与分享前置探测的唯一读取口）。
  *

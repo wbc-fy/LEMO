@@ -52,10 +52,25 @@ interface CabinetViewProps {
   works?: ModPart[];
   /** 获赞合计（公开展柜头展示用；由 RSC 从帖子聚合传入） */
   likes?: number;
+  /** R-10：公开展柜首屏分页元数据（own 模式不传 → 原行为） */
+  initialPaging?: Partial<Record<"models" | "virtual" | "sets", { page: number; totalItems: number; totalPages: number; perPage: number }>>;
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes }: CabinetViewProps) {
-  const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets });
+/** 公开展柜分页的“加载更多”：沿用现有 soft 按钮样式，不新增视觉范式。 */
+function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: ReturnType<typeof useCabinetData> }) {
+  const paging = data.paging[kind];
+  if (!paging || paging.page >= paging.totalPages) return null;
+  return (
+    <div className="lm-row" style={{ justifyContent: "center", marginTop: 12 }}>
+      <Button variant="soft" loading={data.loadingMore === kind} onClick={() => void data.loadMore(kind)}>
+        加载更多（{paging.page}/{paging.totalPages}）
+      </Button>
+    </div>
+  );
+}
+
+export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes, initialPaging }: CabinetViewProps) {
+  const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew, setSection } = data;
   /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
      点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
@@ -203,6 +218,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           onOpenAdd={data.openAddNew}
           manage={canManage}
         />
+        <LoadMore kind="models" data={data} />
       </div>
       <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
         <VirtualSection
@@ -212,6 +228,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           canEdit={canManage}
           onCoverChanged={data.onVirtualUpdated}
         />
+        <LoadMore kind="virtual" data={data} />
       </div>
       <div style={{ display: data.section === "sets" ? "block" : "none" }}>
         <SetsSection
@@ -223,6 +240,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
             data.setEditorOpen(true);
           }}
         />
+        <LoadMore kind="sets" data={data} />
       </div>
 
       {/* FAB 只出现在 own × 实体收藏：末尾留出 52px，最后一行不会压在“+”下面 */}

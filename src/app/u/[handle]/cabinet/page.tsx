@@ -12,7 +12,7 @@
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSets, getOwnedModels, getPostsByAuthor, getUserByHandle, getVirtualCollectibles, listModPartsPage } from "@/lib/api";
+import { getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage, listModPartsPage } from "@/lib/api";
 import { featureFlags } from "@/lib/config";
 
 interface Props {
@@ -24,10 +24,10 @@ export default async function PublicCabinetPage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [models, virtual, sets, partsPage, notes] = await Promise.all([
-    getOwnedModels(user.id),
-    getVirtualCollectibles(user.id),
-    getCollectionSets(user.handle),
+  const [modelsPage, virtualPage, setsPage, partsPage, notes] = await Promise.all([
+    getOwnedModelsPage(user.id, 1, 24),
+    getVirtualCollectiblesPage(user.id, 1, 12),
+    getCollectionSetsPage(user.handle, 1, 12),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     getPostsByAuthor(user.id),
   ]);
@@ -41,9 +41,14 @@ export default async function PublicCabinetPage({ params }: Props) {
         <CabinetView
           mode="public"
           owner={user}
-          initialModels={models}
-          initialVirtual={virtual}
-          initialSets={sets}
+          initialModels={modelsPage.items}
+          initialVirtual={virtualPage.items}
+          initialSets={setsPage.items}
+          initialPaging={{
+            models: { page: modelsPage.page, totalItems: modelsPage.totalItems, totalPages: modelsPage.totalPages, perPage: modelsPage.perPage },
+            virtual: { page: virtualPage.page, totalItems: virtualPage.totalItems, totalPages: virtualPage.totalPages, perPage: virtualPage.perPage },
+            sets: { page: setsPage.page, totalItems: setsPage.totalItems, totalPages: setsPage.totalPages, perPage: setsPage.perPage },
+          }}
           works={partsPage?.parts ?? []}
           likes={likes}
         />

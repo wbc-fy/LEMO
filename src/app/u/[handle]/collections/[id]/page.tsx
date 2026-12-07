@@ -17,7 +17,7 @@ import PageShareButton from "@/components/ui/PageShareButton";
 import { IconLock } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import CollectionBlocks from "@/features/cabinet/CollectionBlocks";
-import { getCollectionSet, getOwnedModels, getUserByHandle } from "@/lib/api";
+import { getCollectionSet, getOwnedModelsByIds, getUserByHandle } from "@/lib/api";
 import type { OwnedModel } from "@/lib/types";
 
 interface Props {
@@ -38,7 +38,9 @@ export default async function CollectionPage({ params }: Props) {
   if (!set) notFound();
 
   /* 藏品查找表：收藏集只引用藏品（底层唯一，不复制数据） */
-  const models = await getOwnedModels(user.id);
+  /* R-10：只按收藏集实际引用的 id 取藏品，不再拉整个展柜。 */
+  const referencedIds = (set.blocks ?? []).flatMap((block) => block.modelIds ?? []);
+  const models = await getOwnedModelsByIds(user.id, referencedIds);
   const modelsById: Record<string, OwnedModel | undefined> = {};
   for (const m of models) modelsById[m.id] = m;
 

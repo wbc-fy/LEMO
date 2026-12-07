@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import ReportSheet from "@/features/feed/ReportSheet";
-import { addComment, deleteComment, getComments, subscribeComments } from "@/lib/api/posts/comments";
+import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 import type { PostComment } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
@@ -26,6 +26,9 @@ export default function PartComments({ partId, initialCount }: { partId: string;
   const [comments, setComments] = useState<PostComment[]>([]);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState<number | undefined>(initialCount);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -46,11 +49,13 @@ export default function PartComments({ partId, initialCount }: { partId: string;
     const updates: CommentUpdate[] = [];
     pendingUpdates.current = updates;
     setLoadStatus("loading");
-    void getComments(partId, "mod_part").then((list) => {
+    setPage(1);
+    void getCommentsPage(partId, "mod_part", 1, 30).then((res) => {
       if (!active) return;
       pendingUpdates.current = null;
       // 请求期间到达的新增和删除应覆盖读取快照。
-      setComments(updates.reduce((current, update) => update(current), list));
+      setComments(updates.reduce((current, update) => update(current), res.items));
+      setTotal(res.totalItems);
       setLoadStatus("ready");
     }, () => {
       if (!active) return;
@@ -69,10 +74,14 @@ export default function PartComments({ partId, initialCount }: { partId: string;
     void subscribeComments(
       partId,
       (created) => {
-        if (active) applyUpdate(appendComment(created));
+        if (!active) return;
+        setTotal((n) => (n ?? 0) + 1);
+        applyUpdate(appendComment(created));
       },
       (rowId) => {
-        if (active) applyUpdate((list) => list.filter((row) => row.rowId !== rowId));
+        if (!active) return;
+        setTotal((n) => (n == null ? n : Math.max(0, n - 1)));
+        applyUpdate((list) => list.filter((row) => row.rowId !== rowId));
       },
       "mod_part"
     ).then((stop) => {
@@ -100,6 +109,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
         authorAvatar: user.avatar,
       });
       applyUpdate(appendComment(created));
+      setTotal((n) => (n ?? 0) + 1);
       setText("");
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "发布失败，请重试");
@@ -116,6 +126,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
     try {
       if (!await deleteComment(comment.id)) throw new Error("删除失败，请重试");
       applyUpdate((list) => list.filter((row) => row.id !== comment.id));
+      setTotal((n) => (n == null ? n : Math.max(0, n - 1)));
       toast.show("评论已删除", "info");
     } catch {
       toast.show("删除失败，请重试", "error", () => void remove(comment));
@@ -131,7 +142,26 @@ export default function PartComments({ partId, initialCount }: { partId: string;
   const focusActions = () => actionTrigger.current?.focus();
   const pressProps = useCommentLongPress(openActions);
   const modTarget = comments.find((comment) => comment.id === modId);
-  const count = loadStatus === "ready" ? comments.length : initialCount;
+  const count = loadStatus === "ready" ? total : initialCount;
+  const hasMore = loadStatus === "ready" && total != null && comments.length < total;
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await getCommentsPage(partId, "mod_part", page + 1, 30);
+      setComments((list) => {
+        const seen = new Set(list.map((row) => row.id));
+        return [...list, ...res.items.filter((row) => !seen.has(row.id))];
+      });
+      setPage(res.page);
+      setTotal(res.totalItems);
+    } catch {
+      toast.show("评论加载失败，请重试", "error", () => void loadMore());
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <section id="lm-comments" className="lm-cmt" aria-label="评论">
@@ -186,6 +216,13 @@ export default function PartComments({ partId, initialCount }: { partId: string;
               </div>
             </article>
           ))}
+        </div>
+      ) : null}
+      {hasMore ? (
+        <div className="lm-row" style={{ justifyContent: "center", marginTop: 8 }}>
+          <Button size="sm" variant="soft" loading={loadingMore} onClick={() => void loadMore()}>
+            加载更多评论（{comments.length}/{total}）
+          </Button>
         </div>
       ) : null}
 

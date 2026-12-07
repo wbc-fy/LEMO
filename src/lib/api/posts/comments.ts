@@ -83,6 +83,45 @@ export async function subscribeComments(
  * （旧演示内容仍可见，批次8 门控）。帖子保留原来的错误回落，改件评论将错误交给界面重试。
  * 坏行由 parseRows 丢弃，不整页崩。
  */
+export type CommentsPage = {
+  items: PostComment[];
+  page: number;
+  perPage: number;
+  totalItems: number;
+  totalPages: number;
+};
+
+/** R-10：改件评论服务端分页；帖子评论仍走 200 封顶的列表（不是无界全量）。 */
+export async function getCommentsPage(
+  postId: string,
+  target: CommentTarget = "mod_part",
+  page = 1,
+  perPage = 30,
+): Promise<CommentsPage> {
+  const remote = await remoteBoot();
+  if (!remote) throw new Error("暂时无法连接评论服务");
+  const safePage = Math.max(1, Math.floor(page));
+  const safePerPage = Math.min(50, Math.max(1, Math.floor(perPage)));
+  const filter = targetFilter(postId, target);
+  const res = await pb().collection("comments").getList<Row>(safePage, safePerPage, {
+    filter,
+    sort: "created,id",
+    requestKey: rk(),
+  });
+  const out: PostComment[] = [];
+  for (const r of res.items) {
+    const parsed = parseRow(commentSchema, withId(r));
+    if (parsed) out.push({ ...parsed, rowId: typeof r.id === "string" ? r.id : "" });
+  }
+  return {
+    items: await overlayAuthors(out),
+    page: res.page,
+    perPage: res.perPage,
+    totalItems: res.totalItems,
+    totalPages: res.totalPages,
+  };
+}
+
 export async function getComments(postId: string, target: CommentTarget = "post"): Promise<PostComment[]> {
   const remote = await remoteBoot();
   if (!remote) {
