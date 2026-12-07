@@ -178,6 +178,62 @@ public class LemoDownloadProbeTest {
         assertNull("超过 5 跳必须拒绝", sixHops);
     }
 
+    @Test
+    public void head206WithoutContentRangeIsRejected() throws Exception {
+        server.handle("/mod-parts/head206.glb", (method, headers, res) -> {
+            requests.add(method + " /mod-parts/head206.glb");
+            res.header("Content-Type", "model/gltf-binary");
+            res.contentLength(1);
+            res.status(206);
+        });
+        server.start();
+
+        LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
+                "LemoTest/1.0", baseUrl + "/mod-parts/head206.glb", localOnlyPolicy());
+
+        assertNull("206 没有 Content-Range 总长必须拒绝", probe);
+    }
+
+    @Test
+    public void rangeGet206WithoutValidTotalIsRejected() throws Exception {
+        // HEAD 不支持 → 退化 Range GET；206 但 Content-Range 缺失/星号 → 无法证明 64MB 上限
+        server.handle("/mod-parts/no-total.glb", (method, headers, res) -> {
+            requests.add(method + " /mod-parts/no-total.glb");
+            res.header("Content-Type", "model/gltf-binary");
+            res.contentLength(1);
+            if ("GET".equals(method)) {
+                res.header("Content-Range", "bytes 0-0/*");
+                res.status(206);
+            } else {
+                res.status(403);
+            }
+        });
+        server.start();
+
+        LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
+                "LemoTest/1.0", baseUrl + "/mod-parts/no-total.glb", localOnlyPolicy());
+
+        assertNull("Range 206 缺有效总长必须拒绝，不得退回 Content-Length", probe);
+    }
+
+    @Test
+    public void rangeGet200FullBodyUsesContentLength() throws Exception {
+        // 服务端忽略 Range 直接回 200：Content-Length 是完整大小，允许入队。
+        server.handle("/mod-parts/full-ok.glb", (method, headers, res) -> {
+            requests.add(method + " /mod-parts/full-ok.glb");
+            res.header("Content-Type", "model/gltf-binary");
+            res.contentLength(292760);
+            res.status(200);
+        });
+        server.start();
+
+        LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
+                "LemoTest/1.0", baseUrl + "/mod-parts/full-ok.glb", localOnlyPolicy());
+
+        assertNotNull("200 + Content-Length 是完整大小，应允许", probe);
+        assertEquals(292760L, probe.contentLength);
+    }
+
     private LemoDownloadProbe.RedirectPolicy localOnlyPolicy() {
         return (url, now) -> url.startsWith(baseUrl + "/");
     }
@@ -230,6 +286,7 @@ public class LemoDownloadProbeTest {
 
     private static final class Response {
         int status = 200;
+        int contentLength = -1;
         final Map<String, String> headers = new LinkedHashMap<>();
         byte[] body = new byte[0];
 
@@ -243,6 +300,11 @@ public class LemoDownloadProbeTest {
 
         void body(byte[] value) {
             this.body = value == null ? new byte[0] : value;
+        }
+
+        /** 显式声明 Content-Length（用 200 模拟"服务端忽略 Range"时不用真发 292KB）。 */
+        void contentLength(int value) {
+            this.contentLength = value;
         }
     }
 
@@ -352,7 +414,8 @@ public class LemoDownloadProbeTest {
                 head.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
             }
             boolean headRequest = res.body.length == 0;
-            head.append("Content-Length: ").append(res.body.length).append("\r\n");
+            int declaredLength = res.contentLength >= 0 ? res.contentLength : res.body.length;
+            head.append("Content-Length: ").append(declaredLength).append("\r\n");
             head.append("Connection: close\r\n\r\n");
             out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
             if (!headRequest) out.write(res.body);

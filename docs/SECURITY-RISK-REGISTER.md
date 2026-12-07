@@ -114,16 +114,23 @@
 |---|---|---|---|---|
 | MOBILE-R-01 | Android WebView 下载桥可被任意页面当下载器（域名/路径/类型无白名单） | **已关闭** | `mobile/android/app/src/main/java/com/lemo67/app/LemoDownloadPolicy.java`（仅 `mods.lemo67.com` + OSS 改件桶、`/mod-parts/` 前缀、`.glb/.stl`）；PR #110 | — |
 | MOBILE-R-02 | 外部窗口/`target=_blank` 可被脚本自动弹出、非 https 协议 | **已关闭** | `LemoWebChromeClient.java`（要求用户手势 + https + 无 userInfo + 默认/443 端口）；PR #110 | — |
-| MOBILE-R-03 | 下载 URL 端口不受限；重定向可逃逸白名单 | **已关闭**（预检层） | `LemoDownloadPolicy`（端口约束）+ `LemoDownloadProbe`（逐跳校验，最多 5 跳）；PR #110/#111 | 见 MOBILE-R-06 |
+| MOBILE-R-03 | 下载 URL 端口不受限；重定向可逃逸白名单 | **已关闭** | `LemoDownloadPolicy`（端口约束）+ `LemoDownloadProbe`（逐跳校验，最多 5 跳）；PR #110/#111 | 预检层已关闭；`DownloadManager` 自身跟随重定向见 MOBILE-R-05 |
 | MOBILE-R-04 | 旧系统（≤ API 28）授权回调直接入队，**跳过预检** | **已关闭** | `LemoDownloadPolicy.decideStart()` 三态 + `LemoDownloader.resumeAfterPermission()` 只回 `start()`；PR #111 + `LemoDownloadPolicyTest` | — |
-| MOBILE-R-05 | 入队后系统 DownloadManager 仍自行跟随重定向（TOCTOU），壳层不可观测 | **未关闭**（已收窄） | `DownloadManager.Request` 使用预检通过的终态 URL；[mobile/TEST_REPORT.md](mobile/TEST_REPORT.md) §4.1 | 彻底消除需自管下载器（V0.1 不做）；真机需覆盖「跳外部域名」负向用例 |
-| MOBILE-R-06 | OSS 预签名 GET 与 HEAD 预检方法不兼容（签名按 GET 计算） | **已关闭（等价验证）** | `LemoDownloadProbe`：HEAD 403/405/501 → `Range: bytes=0-0` GET；测试 `LemoDownloadProbeTest`（用 `ServerSocket` 手写服务端复现，CI `testDebugUnitTest`）；PR #111 | 未打真实 OSS 桶，建议随真机验收抽查一次 |
+| MOBILE-R-05 | 入队后系统 DownloadManager 仍自行跟随重定向（TOCTOU），壳层不可观测 | **未关闭** | 已收窄：`DownloadManager.Request` 使用预检通过的最终 URL；[mobile/TEST_REPORT.md](mobile/TEST_REPORT.md) §4.1 | 彻底消除需自管下载器（V0.1 不做）；真机需覆盖「跳外部域名」负向用例 |
+| MOBILE-R-06 | OSS 预签名 GET 与 HEAD 预检方法不兼容（签名按 GET 计算） | **已关闭** | `LemoDownloadProbe`：HEAD 403/405/501 → `Range: bytes=0-0` GET；测试 `LemoDownloadProbeTest`（`ServerSocket` 复现，CI `testDebugUnitTest`）；PR #111 | 等价验证，未打真实 OSS 桶；随真机抽验一次 |
 | MOBILE-R-07 | 真机负向回归与正式签名构建未执行 | **未关闭** | [mobile/TEST_REPORT.md](mobile/TEST_REPORT.md) §7 清单（A1–A5 全部待真机；签名构建需 secrets） | 转 §2 #6 人工验收 |
-| MOBILE-R-08 | minSdk 23 上使用 Java 9 `Set.of` 导致旧系统 `NoSuchMethodError` | **已关闭** | `LemoSecurityPolicy`/`LemoDownloadPolicy` 改 `Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...)))`；`tests/scripts/android-api-compat.test.ts` 静态门禁 Java 9+ 集合 API | 真机 Android 6/7 覆盖仍需 Alpha A1 |
-| MOBILE-R-09 | 主框架 `www` 与 apex 双 origin 都可拿桥，桥边界不唯一 | **已关闭（代码）** | 主框架仅 `https://lemo67.com`；`www` 在 `shouldOverrideUrlLoading`/`onPageStarted` 规范到 apex；`allowNavigation` 只留 apex；`LemoSecurityPolicyTest` 覆盖 | 真实 30x 跳转需真机抽验 |
-| MOBILE-R-10 | 下载预检队列无界；未知 Content-Length 可绕过 64MB 上限；Range 206 总长解析不全 | **已关闭（代码）** | `LemoDownloader` 改 1 线程 + 4 容量 `ArrayBlockingQueue`，拒绝时提示；`contentLength<=0` 拒绝；`LemoDownloadProbe` 优先用 `Content-Range` total；`LemoDownloadPolicyTest`/`LemoDownloadProbeTest` | 真实 OSS 大文件/重定向抽验待 Alpha A4 |
-| MOBILE-R-11 | Release URL 只校验 host/path，未精确字符串，`https://lemo67.com//` 等变体可混入 | **已关闭** | `capacitor.config.ts` production 校验 pathname/search/hash/userinfo；`verifyReleaseConfig` 精确等于 `https://lemo67.com/`；导航白名单仅 apex | 无 |
-| MOBILE-R-12 | 缺少 Android lint、低版本 API 回归、reduced-motion 回归 | **已关闭（CI 门禁）** | `lintDebug` 接入 Android CI；`android-api-compat.test.ts`；`partVisibility.test.ts` 覆盖 reducedMotion 可见目标；`PartMesh` 使用纯函数 | 真机 reduced-motion 仍需 A1 |
+| MOBILE-R-08 | minSdk 23 上使用 Java 9 `Set.of` 导致旧系统 `NoSuchMethodError` | **未关闭** | 修复与测试在 **PR #122**（`Collections.unmodifiableSet` + `tests/scripts/android-api-compat.test.ts` + `lintDebug` 0 error），尚未合并进 `main` | 合并后凭 PR + 测试改判；真机 Android 6/7 由 Alpha A1 覆盖 |
+| MOBILE-R-09 | 主框架 `www` 与 apex 双 origin 都可拿桥，桥边界不唯一 | **未关闭** | 修复与测试在 **PR #122**（主框架仅 apex；`www` 规范到 apex；`allowNavigation` 只留 apex；`LemoSecurityPolicyTest`），尚未合并 | 合并后改判；真实 30x 跳转由真机抽验 |
+| MOBILE-R-10 | 下载预检队列无界；未知 Content-Length 可绕过 64MB 上限；Range 206 总长解析不全 | **未关闭** | 修复与测试在 **PR #122**：1 线程 + 4 容量有界队列；`contentLength<=0` 拒绝；206 缺有效 `Content-Range` 总长直接拒绝；`LemoDownloadPolicyTest`/`LemoDownloadProbeTest`（10 例），尚未合并 | 合并后改判；真实 OSS 大文件/重定向由 Alpha A6 抽验 |
+| MOBILE-R-11 | Release URL 只校验 host/path，未精确字符串，`https://lemo67.com//` 等变体可混入 | **未关闭** | 修复在 **PR #122**：`capacitor.config.ts` 校验 pathname/search/hash/userinfo；`verifyReleaseConfig` 精确等于 `https://lemo67.com/`，尚未合并 | 合并后改判；无额外真机项 |
+| MOBILE-R-12 | 缺少 Android lint、低版本 API 回归、reduced-motion 回归 | **未关闭** | 门禁在 **PR #122**：`lintDebug` 接入 Android CI；`android-api-compat.test.ts`；`partVisibility.test.ts`，尚未合并 | 合并后改判；真机 reduced-motion 由 Alpha A7 覆盖 |
+
+**MOBILE-R 核销口径（与 §3 同一套四词）**
+
+- 只允许 `已关闭 / 部分关闭 / 未关闭 / 非缺口`；括号限定语一律并入「依据 / 剩余」列。
+- `已关闭` 必须同时满足：**已合并进 `main`** + 有可点开的测试或人工验收回执；仅 PR 分支通过 CI 不算。
+- 因此 PR #122 上的 MOBILE-R-08–12 在合并前统一记 **未关闭**，合并并复跑 CI 后再改判。
+- MOBILE-R 是独立副账，不参与 §1 的 25 项计数（§2 统计只算 R-01–R-25）。
 
 ## 6. 怎么复核这张表（每项可重跑）
 
@@ -143,4 +150,5 @@
 |---|---|---|
 | 2026-12-07 | 建立本表（PR #117，合并 `f3e257d`） | 首次固化编号与关闭依据 |
 | 2026-12-07 | 第五轮收尾同步（PR #118，合并 `a6cd43d`） | 并入 #111/#113/#114/#115/#116/#117 结果；**但编号对照沿用推断，R-06/R-14/R-20/R-21/R-25 与报告不一致** |
+| 2026-12-08 | **MOBILE-R 状态与 §3 核销口径对齐（PR #122）** | 去掉「已关闭（预检层）/（等价验证）/（代码）/（CI 门禁）」等变体；PR #122 未合并，MOBILE-R-08–12 由「已关闭」改记「未关闭」，合并后凭 PR + 测试改判；补 MOBILE-R 独立副账说明 |
 | 2026-12-07 | **按第一轮红队报告原文重写（PR #120，合并 `f88678d`）** | 逐条登记 R-01…R-25，恢复原始含义/级别/置信度；纠正 R-06↔R-25、R-14、R-20↔R-21 的历史错配（§4）；新增 MOBILE-R 编号（§5）与人工验收清单（§2）；补充本轮媒体对账/账本一致性整改（R-11 行） |

@@ -66,7 +66,11 @@ function caps() {
 }
 
 /** 业务行数配额的集合与归属列（与 MEDIA 的 owner 对齐，避免第二套口径）。 */
-const ROW_QUOTAS = MEDIA.map((rule) => ({ collection: rule.collection, owner: rule.owner }));
+const ROW_QUOTAS = MEDIA
+  /* users 是身份表不是内容行：每个账号恒有 1 行，计入会让配额基线整体偏移 1。
+     媒体字节/文件数仍按 users 的头像/封面计入账本。 */
+  .filter((rule) => rule.collection !== "users")
+  .map((rule) => ({ collection: rule.collection, owner: rule.owner }));
 
 /** 当前 owner 在四张业务表里的总行数；分页读取，禁止一次性全量截断。 */
 function countRows(app, ownerId) {
@@ -800,7 +804,7 @@ function commit(e, mode) {
   /* R-11: no-media business row quota. Count all four owner-scoped collections
      for create; pure-text posts and empty cabinet rows also consume rows.
      Attachment bytes/files remain bounded by the media_usage ledger. */
-  if (mode === "create" && !isSuperuser(e)) {
+  if (mode === "create" && !isSuperuser(e) && rule.collection !== "users") {
     const rowOwner = ownerBefore(e, rule);
     if (rowOwner) {
       let rowCount;

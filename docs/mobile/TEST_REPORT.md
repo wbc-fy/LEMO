@@ -11,10 +11,10 @@
 | --- | --- | --- |
 | minSdk 23 兼容 | **已修复** | `Set.of` → `Collections.unmodifiableSet(HashSet)`；lint `NewApi` 清掉 5 处；`android-api-compat.test.ts` 静态门禁 |
 | 主框架/桥边界 | **已收口** | 主框架仅 `https://lemo67.com`；`www` 规范到 apex；`allowNavigation=[lemo67.com]`；`LemoSecurityPolicyTest` 8 例 |
-| 下载大小/Range/队列 | **已修复** | 1 线程 + 4 容量有界队列；未知长度拒绝；`Content-Range` 优先；`LemoDownloadPolicyTest` 8 例、`LemoDownloadProbeTest` 7 例 |
+| 下载大小/Range/队列 | **已修复** | 1 线程 + 4 容量有界队列；未知长度拒绝；206 缺有效 `Content-Range` 总长直接拒绝；`LemoDownloadPolicyTest` 8 例、`LemoDownloadProbeTest` 10 例 |
 | Release URL 精确校验 | **已修复** | `capacitor.config.ts` 校验 path/query/hash/userinfo；`verifyReleaseConfig` 精确等于 `https://lemo67.com/` |
 | lint/低版本/reduced-motion | **已接入** | `lintDebug` 0 error；`partVisibility.test.ts` 4 例；`PartMesh` 使用纯函数 |
-| 无媒体行数配额 | **已实现（并发仍有界）** | `LEMO_MEDIA_MAX_ROWS=2000`；4 张业务表按 owner 分页计数；`mediaquota.test.ts` 新增 2 例 |
+| 无媒体行数配额 | **已实现（并发仍有界）** | `LEMO_MEDIA_MAX_ROWS=2000`；3 张业务表按 owner 分页计数（**排除 users 身份表**）；`mediaquota.test.ts` 新增 6 例 |
 | Worker 容器隔离 | **已加固** | `read_only`/`cap_drop ALL`/`no-new-privileges`/`pids_limit`/`tmpfs`；`production-security-config.test.ts` |
 | 生产安全头/配置验收 | **已自动化** | Caddy HSTS/nosniff/XFO/frame-ancestors/Referrer/Permissions 断言；preflight 27 项 |
 | 网站闸门 | **通过** | `tsc` 0 错；`vitest` **913 passed / 35 skipped**；`next build` 成功 |
@@ -50,12 +50,13 @@ List.copyOf/java.time` 等；`mobile/android/variables.gradle` 仍 minSdk 23/tar
 ### 2.3 下载大小、Range、有界队列
 
 - 预检线程池：1 线程 + `ArrayBlockingQueue(4)`；满时 `RejectedExecutionException` → “下载任务较多，请稍后再试”。
-- `Content-Length <= 0` 直接拒绝；`Content-Range: bytes 0-0/292760` 的 total 优先作为总大小。
+- `Content-Length <= 0` 直接拒绝；206 响应必须带可解析的 `Content-Range` 总长，缺失或 `*` 一律拒绝
+  （不能退回分段 `Content-Length`）；200 响应用 `Content-Length` 作完整大小。
 - 64MB 上限在预检与 `canEnqueue` 两处执行；`Content-Type: text/html` 拒绝。
 - 重定向逐跳最多 5 跳，每跳复验域名/路径/签名；`DownloadManager` 只接最终 URL。
 - `RECENT` 去重窗口 10s，超过 64 条时清理过期项。
 
-判据：`LemoDownloadPolicyTest` 8 例、`LemoDownloadProbeTest` 7 例（本地 `ServerSocket` 模拟 206/HEAD 403→Range、重定向）。
+判据：`LemoDownloadPolicyTest` 8 例、`LemoDownloadProbeTest` 10 例（本地 `ServerSocket` 模拟 HEAD 403→Range 206、206 缺总长拒绝、200 全量、重定向）。
 
 ### 2.4 Release URL 精确校验
 
@@ -77,11 +78,12 @@ WebView 调试、minWebViewVersion、CapacitorHttp/CapacitorCookies、导航白�
 `_mediaquota.js` 新增：
 
 - `LEMO_MEDIA_MAX_ROWS`（默认 2000）；
-- create 时按 owner 分页统计 `posts/owned_models/virtual_collectibles/mod_parts`，纯文字帖子与
-  空展柜行同样计入；超限 429；
+- create 时按 owner 分页统计 `posts/owned_models/virtual_collectibles/mod_parts`（**不含 `users`**：
+  每个账号恒有 1 行身份记录，计入会让配额基线整体偏移 1），纯文字帖子与空展柜行同样计入；超限 429；
 - update 不重复计数；superuser 不受限；统计异常 503 fail closed。
 
-测试：`mediaquota.test.ts` 新增“行数达上限 429 / 未达上限放行”2 例；`modparts.test.ts` 53 例回归通过。
+测试：`mediaquota.test.ts` 新增 6 例（达上限 429、未达上限放行、users 排除且不被查询、
+恰好 2000 拒绝、1999 放行、单集合 600 行跨页累加）；`modparts.test.ts` 53 例回归通过。
 **剩余**：create 前读计数，极端并发可能略超；落盘/结算非同一事务，仍为“部分关闭”。
 
 ### 2.7 Worker 容器

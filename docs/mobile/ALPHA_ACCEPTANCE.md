@@ -65,8 +65,8 @@ cd android
   - 稍后 → 关闭，不阻塞使用。
 - 网络失败、JSON 非法、URL 非 LEMO 域：静默忽略，不弹错误。
 - 每次 Activity 只检查一次；不采集设备标识、不上报用户行为。
-- 发版时把 `latestVersionCode`/`latestVersionName` 调到新版本；不强制升级时不要改
-  `minSupportedVersionCode`。
+- **正式签名包未发布前，`latestVersionCode` 保持 `1`**，避免已装旧包被提示升级到不存在的版本；
+  发布签名包时再同步为实际 `versionCode`；不强制升级时不要改 `minSupportedVersionCode`。
 
 问题反馈入口：
 

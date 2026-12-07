@@ -446,3 +446,64 @@ describe("R-11 无媒体内容的行数总量配额", () => {
     expect(nextCount()).toBe(1);
   });
 });
+
+describe("R-11 行数配额边界与 users 排除", () => {
+  function rowsApp(counts: Record<string, number>, usersRows = 0) {
+    const queried: string[] = [];
+    const app = makeApp({
+      byFilter: (coll, _filter, _sort, limit, offset) => {
+        queried.push(coll);
+        const total = coll === "users" ? usersRows : (counts[coll] ?? 0);
+        const size = Math.max(0, Math.min(total, offset + limit) - offset);
+        return Array.from({ length: size }, (_, i) => new MockRecord({
+          id: `${coll}${offset + i}`,
+          collection: coll,
+          data: { ownerId: OWNER, authorId: OWNER },
+        }));
+      },
+    });
+    return { app, queried };
+  }
+
+  function runCreate(app: ReturnType<typeof makeApp>, maxRows: string) {
+    const { e, nextCount } = createEvent({ app, record: ownedModel([]), body: {} });
+    const { error } = runHook("cabinetprivacy.pb.js", e, {
+      env: { LEMO_MEDIA_MAX_ROWS: maxRows, LEMO_MEDIA_MAX_FILES: "100", LEMO_MEDIA_MAX_BYTES: "1048576" },
+    });
+    return { error, nextCount };
+  }
+
+  it("users 身份行不计入配额，也不会被统计查询", () => {
+    const { app, queried } = rowsApp(
+      { posts: 500, owned_models: 500, virtual_collectibles: 500, mod_parts: 499 },
+      1,
+    );
+    const { error, nextCount } = runCreate(app, "2000");
+    expect(error).toBeNull();
+    expect(nextCount()).toBe(1);
+    expect(queried).not.toContain("users");
+  });
+
+  it("恰好 2000 行 → 429（边界值本身即拒绝）", () => {
+    const { app } = rowsApp({ posts: 500, owned_models: 500, virtual_collectibles: 500, mod_parts: 500 });
+    const { error, nextCount } = runCreate(app, "2000");
+    expect(error).toBeTruthy();
+    expect((error as { status?: number }).status).toBe(429);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("1999 行 → 放行（上限 -1 仍可创建）", () => {
+    const { app } = rowsApp({ posts: 500, owned_models: 500, virtual_collectibles: 500, mod_parts: 499 });
+    const { error, nextCount } = runCreate(app, "2000");
+    expect(error).toBeNull();
+    expect(nextCount()).toBe(1);
+  });
+
+  it("跨页统计：单集合 600 行按 200 分页累加，仍按真实行数判定", () => {
+    const { app } = rowsApp({ posts: 600, owned_models: 0, virtual_collectibles: 0, mod_parts: 0 });
+    const denied = runCreate(app, "500");
+    expect((denied.error as { status?: number })?.status).toBe(429);
+    const allowed = runCreate(app, "700");
+    expect(allowed.error).toBeNull();
+  });
+});

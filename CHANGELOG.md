@@ -41,6 +41,17 @@
 - 更新 [人工验收清单](docs/SECURITY-MANUAL-ACCEPTANCE.md) §7、
   [风险登记表](docs/SECURITY-RISK-REGISTER.md) R-11/R-16/MOBILE-R-08–12。
 
+### 发布前收尾（PR #122 后续提交）
+- **审计口径**：审计报告补统计基线（`origin/main` → HEAD；原生单测 main 22 → 30，+8），
+  并统一提交/文件计数口径。
+- **行数配额**：`ROW_QUOTAS` 排除 `users` 身份表（每人恒 1 行会整体偏移配额），
+  新增 4 例边界测试（users 排除、恰好 2000 拒绝、1999 放行、跨页累加）。
+- **下载 206**：`LemoDownloadProbe` 对 206 要求有效 `Content-Range` 总长，缺失/`*` 直接拒绝；
+  新增 3 例回归（HEAD 206 无总长、Range 206 无总长、200 全量）。
+- **版本清单**：正式签名包发布前 `public/app-version.json` 保持 `latestVersionCode=1`。
+- **风险口径**：MOBILE-R 状态统一为 §3 四词；PR 未合并前 MOBILE-R-08–12 记「未关闭」，
+  合并后凭 PR + 测试改判。
+
 ### 验证
 - 网站 `tsc` 0 错；`vitest` **913 passed / 35 skipped**；`next build` 成功。
 - Android `testDebugUnitTest` **27/27**、`lintDebug` **0 error**、`assembleDebug` 成功；
