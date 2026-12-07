@@ -88,8 +88,8 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 - 未安装文件系统、相机、通讯录、剪贴板等插件；`CapacitorHttp` / `CapacitorCookies` 关闭。
 - WebView 禁止 `file://` / `content://` 页面、禁止混合内容、Release 关闭调试；
   最低 WebView 版本 80。
-- 模型下载只接受 LEMO 三个下载域名 + OSS 桶的 `.glb` / `.stl`，并检查签名过期、重定向、
-  文件名和重复点击。
+- 模型下载只接受 LEMO 两个下载域名（`mods.lemo67.com` 与 OSS 桶）的 `.glb` / `.stl`，并检查
+  签名过期、逐跳重定向、文件名和重复点击；授权后仍必须重新预检。
 
 ## 原生适配
 
@@ -104,8 +104,8 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 
 ```bash
 cd android
-./gradlew testDebugUnitTest          # LemoSecurityPolicy / LemoDownloadPolicy 11 例
-./gradlew connectedDebugAndroidTest  # MainActivity 冒烟（需模拟器/真机）
+./gradlew testDebugUnitTest          # 策略 + 预检（本地 HttpServer）JVM 单测
+./gradlew connectedDebugAndroidTest  # 策略冒烟（需模拟器/真机）
 ```
 
 详细说明、测试记录与 iOS 计划见 [docs/mobile/](../docs/mobile/)。

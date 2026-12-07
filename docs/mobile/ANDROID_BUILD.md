@@ -41,8 +41,9 @@ V0.1 只把现有 `https://lemo67.com` 移动端页面放进 Capacitor 容器，
 | `LemoWebViewClient.java` | 导航/协议策略、下载拦截、离线页、HTTP 错误语义、渲染进程回调 |
 | `LemoWebChromeClient.java` | 保留 Capacitor 文件选择器；仅用户手势的 `target=_blank` 外链 |
 | `LemoSecurityPolicy.java` | 纯 Java origin/协议/主框架策略（JVM 单测） |
-| `LemoDownloadPolicy.java` | 纯 Java 下载域名/扩展名/签名过期/文件名策略（JVM 单测） |
-| `LemoDownloader.java` | 受限预检 + 重定向校验 + 系统 DownloadManager 落盘 |
+| `LemoDownloadPolicy.java` | 纯 Java 下载域名/扩展名/签名过期/文件名/授权决策/入队复核（JVM 单测） |
+| `LemoDownloadProbe.java` | 纯 Java 网络预检：HEAD、Range GET 回退、逐跳重定向（JVM 单测，无 Android 依赖） |
+| `LemoDownloader.java` | 唯一入队点：权限决策 + 预检 + 系统 DownloadManager 落盘 |
 
 ## 4. 状态栏、安全区、返回键、键盘
 
@@ -83,10 +84,9 @@ server: {
 - 旧 WebView：`android.minWebViewVersion=80`；minSdk 23，规避 Android 4.2 前
   `addJavascriptInterface` 风险。
 - 下载只接受：
-  - `lemo67.com`、`www.lemo67.com`、`mods.lemo67.com`；
-  - `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；
-  - 路径必须以 `.glb` / `.stl` 结尾；拒绝 userinfo、过期签名、路径穿越、非 HTTPS；
-  - 重定向最多 5 跳，每跳复验；子框架不能触发下载。
+  - `mods.lemo67.com` 与 `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；
+  - 路径必须位于 `/mod-parts/` 且以 `.glb` / `.stl` 结尾；拒绝 userinfo、过期签名、路径穿越、非 HTTPS、非 443 端口；
+  - 重定向最多 5 跳，每跳复验；子框架不能触发下载；授权后仍重新预检。
 
 ## 6. 开发/正式配置
 
@@ -177,6 +177,7 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
   不需要改线上 CSS。
 - 3D 工作台依赖 WebGL2 与硬件加速；低端机/SwiftShader 可能较慢。
 - 下载落在系统 `Downloads/LEMO/`，由系统通知栏展示进度；V0.1 不做 App 内下载列表。
-- 下载预检仍由 DownloadManager 执行最终请求，存在二次重定向 TOCTOU 的理论窗口；
-  预检已逐跳拒绝非法重定向，但不等价于完全自管下载器。
+- 下载预检逐跳校验后把**终态 URL**交给 DownloadManager；DownloadManager 执行最终请求时
+  仍可能自行跟随进一步重定向（壳层不可观测），存在二次重定向 TOCTOU 的理论窗口；
+  逐跳预检降低但不消除风险，不等价于完全自管下载器。
 - 未做推送、深链、应用内更新、崩溃上报，均列入后续版本。

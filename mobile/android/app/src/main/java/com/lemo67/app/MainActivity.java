@@ -131,10 +131,8 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new LemoWebViewClient(this, bridge));
         webView.setWebChromeClient(new LemoWebChromeClient(bridge));
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            long now = System.currentTimeMillis() / 1000L;
-            if (!LemoDownloadPolicy.isAllowedDownloadUrl(url, now)) {
-                return;
-            }
+            // 不再在这里重复判策略：唯一决策点在 LemoDownloadPolicy，
+            // 唯一入队入口是 LemoDownloader.start（与导航拦截共用）。
             LemoDownloader.start(this, webView, Uri.parse(url), contentDisposition, mimeType);
         });
     }

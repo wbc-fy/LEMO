@@ -178,6 +178,10 @@ draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启
 - 新增 `LemoDownloadPolicy` 与 URL 预检：精确下载域名（不再任意 `*.lemo67.com`）、仅 `.glb/.stl`、`Expires` 过期拒绝、逐跳重定向校验（≤5）、文件名清洗、子框架禁止、PENDING/RECENT/DownloadManager 三重去重、64MB 上限。
 - 修正后台线程调用 `WebView.getSettings()` 的 `WebViewMethodCalledOnWrongThreadViolation`：UA 在 UI 线程读取后传入预检线程。
 - 生产演示账号实测下载落盘，双击只产生一个文件。
+- **统一下载边界（#110 分叉收口）**：全网只剩 `LemoDownloadPolicy`（唯一可下载判定）与 `LemoDownloader.start(...)`（唯一入队入口）；`LemoWebViewClient` 与 `setDownloadListener` 都走同一入口，删除 `MainActivity` 的重复预判和旧版授权后直接 `enqueue` 的路径。
+- 预检网络层抽成无 Android 依赖的 `LemoDownloadProbe`：HEAD 遇 403/405/501 回退 `Range: bytes=0-0` GET（OSS 预签名 GET 的 HEAD 必然 `SignatureDoesNotMatch`），逐跳校验、最多 5 跳；`LemoDownloader` 只传 UA/Cookie 字符串。
+- 新增纯函数 `decideStart`（REJECT / REQUEST_PERMISSION / PREFLIGHT）与 `canEnqueue`（终态 URL 复核）；旧版授权后必须回到 `start()` → `PREFLIGHT`。DownloadManager 只接收预检终态 URL，原 URL 仅作去重键。
+- 新增 `LemoDownloadProbeTest`（本地 JDK `HttpServer` 复现 OSS 403→Range GET，7 例）与 `LemoDownloadPolicyTest` 权限/入队回归（+4 例）。
 
 ### 恢复与错误语义（R04/R05/R06）
 - 渲染进程恢复区分 crash/system kill：先销毁失效 WebView/Bridge 再 recreate；10 分钟内最多自动恢复 2 次，之后只允许退出；防重复弹窗。
@@ -188,11 +192,12 @@ draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启
 - `verifyReleaseConfig` 严格校验 URL/appId/androidScheme/cleartext/mixedContent/调试/minWebView/插件/白名单/errorPath/版本名。
 - CI 支持 `LEMO_ANDROID_KEYSTORE_BASE64` 解码、`apksigner` 验证、keystore 清理；版本号由 `LEMO_APP_VERSION_CODE/NAME` 注入。
 - Gradle distribution 与 wrapper jar SHA-256 校验；Actions 固定 commit SHA；`npm ci` 锁文件。
-- 新增 `LemoSecurityPolicyTest` 7 例、`LemoDownloadPolicyTest` 4 例、`MainActivitySmokeTest` instrumentation；CI 增加 unit + emulator job。
+- 新增 `LemoSecurityPolicyTest` 7 例、`LemoDownloadPolicyTest` 8 例、`LemoDownloadProbeTest` 7 例、`LemoPolicyInstrumentationTest` instrumentation；CI 增加 unit + emulator job。
+- 本轮 Windows 机器无 Gradle 可用的 JDK 21 / Android SDK：未跑 Gradle、未构建 APK、未连真机；新用例用工具链自带 JDK 8 + junit-4.13.2 手工跑通（策略 8/8、预检 7/7），CI 仍为准；正式签名构建与 A1–A5 真机项均未执行。
 
 ### 验证
 - 网站 `tsc` 0 错；vitest 744 passed / 34 skipped；`next build` 成功。
-- Android unit 11/11；debug + unsigned release 构建成功；临时 keystore signed release 通过 `apksigner`。
+- （历史轮次）Android unit 11/11；debug + unsigned release 构建成功；临时 keystore signed release 通过 `apksigner`。本轮未复跑构建，见上条说明。
 - 真实图片/模型上传、Turnstile 注册仍因无隔离测试账号/OSS 测试桶未验证，未向生产写入；详见测试报告。
 
 

@@ -1195,7 +1195,7 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 
 - **症状**：点模型下载后 WebView 空白/离开 App，文件不落盘。
 - **根因**：站点用 `window.location.href = 限时 URL`，Android WebView 没有浏览器下载管理器。
-- **对策**：`shouldOverrideUrlLoading` 拦截 LEMO 域名/OSS 桶的 `.glb/.stl`，交给 `DownloadManager`；同时设 `DownloadListener` 兜底 attachment/octet-stream。不要改站点取链逻辑。
+- **对策**：`shouldOverrideUrlLoading` 拦截 LEMO 域名/OSS 桶的 `.glb/.stl`，统一走 `LemoDownloader.start`；`DownloadListener` 也走同一入口，不按 attachment/octet-stream 放行。不要改站点取链逻辑。
 
 ### 文件选择器必须保留用户手势（2026-12-07）
 
@@ -1225,3 +1225,15 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 
 - **症状**：只验“WebGL2 创建成功”会把 reduced-motion 空白、离线页覆盖 404、下载线程异常都放过去。
 - **对策**：断言至少包含可见像素/截图、403/404 保留站点错误页、下载落盘、重复点击只产生一个文件、自动弹窗不打开外部浏览器。
+
+### OSS 预签名 URL 的 HEAD 会 403，预检必须回退 Range GET（2026-12-07）
+
+- **症状**：浏览器/GET 能下的 OSS 私有桶模型，壳层 HEAD 预检却失败；响应 403，错误码 `SignatureDoesNotMatch`。
+- **根因**：OSS V1 预签名把 HTTP 方法算进签名，URL 按 GET 签发，HEAD 用同一签名必然不匹配；私有桶的 403 又常被误读成权限/桶归属问题。
+- **对策**：预检 HEAD 遇 403/405/501 时退化为 `Range: bytes=0-0` GET，只读 `Content-Range`/`Content-Type`；单测用 JDK `com.sun.net.httpserver.HttpServer` 复刻 403→206，不依赖模拟器。
+
+### 旧版 Android 授权回调不能直接 enqueue（2026-12-07）
+
+- **症状**：Android 9 及以下首次下载弹存储权限，用户授权后直接开始下载，域名/重定向/签名预检被整体绕过。
+- **根因**：`onRequestPermissionsResult` 里调用的是 `enqueue(pendingUri)`，而不是重新走 `start()`。
+- **对策**：授权后只回到 `start()`（`decideStart(..., granted)` 必须返回 `PREFLIGHT`）；用纯函数单测锁住「已授权 ≠ 免预检」，禁止在授权回调直接入队。

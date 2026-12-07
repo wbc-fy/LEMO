@@ -1,5 +1,6 @@
 package com.lemo67.app;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -45,5 +46,12 @@ public class LemoPolicyInstrumentationTest {
                 "https://mods.lemo67.com/mod-parts/a.zip", now));
         assertFalse(LemoDownloadPolicy.isAllowedDownloadUrl(
                 "https://mods.lemo67.com/mod-parts/a.glb?Expires=1799999999", now));
+        // 旧版授权回归：已授权必须回到 PREFLIGHT，而不是直接入队。
+        assertEquals(LemoDownloadPolicy.Decision.REQUEST_PERMISSION,
+                LemoDownloadPolicy.decideStart(
+                        "https://mods.lemo67.com/mod-parts/a.glb?Expires=1800001000", now, true, false));
+        assertEquals(LemoDownloadPolicy.Decision.PREFLIGHT,
+                LemoDownloadPolicy.decideStart(
+                        "https://mods.lemo67.com/mod-parts/a.glb?Expires=1800001000", now, true, true));
     }
 }

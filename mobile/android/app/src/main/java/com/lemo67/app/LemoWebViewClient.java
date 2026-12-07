@@ -30,7 +30,8 @@ import java.util.Map;
  * - 站外 http(s) 链接交给系统浏览器；javascript/file/content/data 不进入 WebView。
  * - 子资源允许 HTTPS（CDN/OSS/Turnstile），拒绝明文 HTTP（开发本机除外）和 file/content。
  * - HTTP 403/404 不再被离线页覆盖；只有主框架网络错误才加载 offline.html。
- * - 下载先过 LemoDownloadPolicy 预检，子框架不能触发下载。
+ * - 下载先过 LemoDownloadPolicy，且只有主框架能进入唯一入队点
+ *   {@link LemoDownloader#start}；子框架不能触发下载。
  */
 public class LemoWebViewClient extends BridgeWebViewClient {
 
@@ -67,6 +68,8 @@ public class LemoWebViewClient extends BridgeWebViewClient {
 
         long now = System.currentTimeMillis() / 1000L;
         if (LemoDownloadPolicy.isAllowedDownloadUrl(raw, now)) {
+            // 这里只做「导航还是下载」的路由；可下载性与入队统一由
+            // LemoDownloadPolicy / LemoDownloader.start 决定。
             if (isMainFrame) {
                 LemoDownloader.start(activity, view, uri, null, null);
             } else {
