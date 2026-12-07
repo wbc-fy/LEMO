@@ -605,6 +605,12 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **根因**：目录/详情走 `modPartRowSchema`（zod object 默认 **strip 未声明键**），新列没进 schema → parse 后 displayBody 消失；编辑器直读 PB 行不过 schema，所以只有它正常。**optional 类型把"列被剥"伪装成"没填"**，比整行消失（parseRow null）还难查。
 - **对策**：§四 checklist 加列那步之外，**凡有行 schema 的集合，加列同批改 schema + mapper 两处**；验收时挑"过 schema 的消费面"截图，别只验直读行那面（本批若只拍编辑器就会漏）。
 
+### 3.8 hook 测试里现场造 `[]` 当 initial props = 点击即挂死（2026-12-07 展柜分页批实证）
+
+- **症状**：`tests/ui/cabinet-search.test.tsx` 第一版 render 后一切正常，**一 `fireEvent.click` 进程就 100% CPU 卡死**（vitest 无输出、只能杀进程）；同文件不点击的用例全绿。
+- **根因**：`useCabinetData` 有「外部数据变化时同步」的 effect（deps = `initialModels/initialVirtual/initialSets` 引用），而测试组件在 render 里现场 `initialVirtual: []` → 每次 state 更新都拿到新数组 → `setVirtual(新数组)` → 重渲染 → 再新数组，**无限 setState 循环**（首帧不触发，因为初始 state 与首参同一引用）。
+- **对策**：测试夹具的初始数组/对象一律提到**模块级常量**（生产侧 RSC/Loader 传的本来就是稳定引用，不受影响）；`fireEvent.click` 挂死且 CPU 拉满时先怀疑「props 现场造引用 + 同步 effect」而不是 act/fake timers。
+
 ---
 
 ## 四、数据链路 checklist（新增/修改字段必走全程）
