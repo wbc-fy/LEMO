@@ -795,6 +795,48 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.ok(afterTransfer.rev > published.rev + 1);
   });
 
+  await t.test("R-14：店铺外链协议校验与改链待复核（真实 PB）", async () => {
+    const base = { ownerId: idOf(alice), platform: "other", url: "https://example.invalid/shop-ok", label: "协议店" };
+    const created = await alice.create("shops", base);
+    assert.equal(created.needsReview, true, "新建店铺外链默认待复核");
+    assert.equal(created.status, "active");
+
+    /* 非法协议/形态一律 400（create 与 update 同口径），且不落库 */
+    const bad = [
+      "javascript:alert(document.cookie)",
+      "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+      "https:///evil",
+      "https://user:pass@example.invalid/x",
+      "https://example.invalid\\@evil.invalid",
+      "http://example.invalid/x",
+      "example.invalid/x",
+      "",
+    ];
+    for (const url of bad) {
+      rejected(await alice.tryCreate("shops", { ...base, url }), 400);
+      rejected(await alice.tryUpdate("shops", created.id, { url }), 400);
+    }
+    assert.equal((await superuser.get("shops", created.id)).url, base.url, "非法链不得落库");
+
+    /* 合法改链 → 回到待复核（消费端不再渲染可点击外链） */
+    const changed = await alice.update("shops", created.id, { url: "https://example.invalid/shop-new" });
+    assert.equal(changed.url, "https://example.invalid/shop-new");
+    assert.equal(changed.needsReview, true);
+
+    /* 不改 url 的普通编辑不误伤；店主自清复核位无效（复核位只由服务端写） */
+    const labelOnly = await alice.update("shops", created.id, { label: "改名", needsReview: false });
+    assert.equal(labelOnly.label, "改名");
+    assert.equal(labelOnly.needsReview, true, "店主不得自行清除待复核");
+
+    /* 管理员核准 → 可点击展示；管理员改链=已复核 */
+    const approved = await admin.update("shops", created.id, { needsReview: false });
+    assert.equal(approved.needsReview, false);
+    const adminChanged = await admin.update("shops", created.id, { url: "https://example.invalid/shop-admin" });
+    assert.equal(adminChanged.needsReview, false);
+    const relabel = await alice.update("shops", created.id, { label: "再改名" });
+    assert.equal(relabel.needsReview, false, "已复核店铺的普通编辑不改复核位");
+  });
+
   await t.test("补传票据保留原作品 ID，并在投稿已满时绑定到指定作品", async () => {
     const data = { title: "待补文件", license: "online", status: "draft" };
     const target = await bob.create(parts, data);
@@ -839,6 +881,67 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal(persisted.commentCount, 0);
     assert.equal(persisted.processedKey, "");
     assert.equal(persisted.pieceCount, 0);
+  });
+
+  await t.test("R-20/R-21：帖子排序时间与广告标识由服务端裁定（真实 PB）", async () => {
+    /* 排序键 time/lastReplyTime 是列表 SORT_MAP 的列，isAd/adLabel 影响论坛流过滤与
+       「广告/赞助」徽标——普通作者自带 2099 年 = 置顶刷量，自带 isAd = 伪装官方广告。 */
+    const forged = "2099-01-01T00:00:00.000Z";
+    const created = await author.create("posts", {
+      legacyId: `integration_post_forge_${++sequence}`,
+      authorId: idOf(author),
+      title: "伪造排序",
+      kind: "text",
+      status: "published",
+      time: forged,
+      lastReplyTime: forged,
+      isAd: true,
+      adLabel: "广告",
+    });
+    assert.notEqual(created.time, forged, "create 必须覆盖客户端自带的排序时间");
+    assert.notEqual(created.lastReplyTime, forged);
+    const createdTime = Date.parse(created.time);
+    assert.ok(Number.isFinite(createdTime), "time 必须是可解析时间");
+    assert.ok(Math.abs(createdTime - Date.now()) < 120_000, "time 应落成服务端当前时刻");
+    assert.equal(created.isAd, false, "普通作者不得自封广告帖");
+    assert.equal(created.adLabel, "");
+
+    /* 作者 PATCH：改值续行静默回滚——请求 200、标题照常生效、排序键与广告位回原值 */
+    const patched = await author.update("posts", created.id, {
+      title: "伪造排序-改标题",
+      time: forged,
+      lastReplyTime: forged,
+      isAd: true,
+      adLabel: "赞助",
+    });
+    assert.equal(patched.title, "伪造排序-改标题");
+    assert.equal(patched.time, created.time);
+    assert.equal(patched.lastReplyTime, created.lastReplyTime);
+    assert.equal(patched.isAd, false);
+    assert.equal(patched.adLabel, "");
+
+    /* 未自带 time 的普通创建同样落服务端时刻（不因缺列变空串） */
+    const plain = await newPost();
+    assert.ok(Number.isFinite(Date.parse(plain.time)), "未带 time 的创建也应落服务端时刻");
+    assert.equal(plain.isAd, false);
+    assert.equal(plain.adLabel, "");
+    await superuser.remove("posts", plain.id);
+
+    /* 管理员保留广告标识（运营造官方广告位） */
+    const official = await admin.create("posts", {
+      legacyId: `integration_post_ad_${++sequence}`,
+      authorId: idOf(admin),
+      title: "官方广告位",
+      kind: "text",
+      status: "published",
+      time: forged,
+      isAd: true,
+      adLabel: "广告",
+    });
+    assert.equal(official.isAd, true);
+    assert.equal(official.adLabel, "广告");
+    assert.equal(official.time, forged, "管理员直造保留给定时间（种子/档期需要）");
+    await superuser.remove("posts", official.id);
   });
 
   await t.test("评论校验目标、楼层和不可变字段，帖子兼容空目标类型", async () => {

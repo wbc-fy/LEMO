@@ -94,22 +94,37 @@ export default function ProfileTabs({ notes, likes, parts, shops, official }: Pr
                         ))}
                       </WaterfallFeed>
                     )}
-                    {/* 店铺是设计作品的一部分（买东西的地方），放作品后、说明前 */}
+                    {/* 店铺是设计作品的一部分（买东西的地方），放作品后、说明前。
+                        R-14：needsReview 行（改过 url 未复核）不渲染可点击外链，
+                        只显示「待复核」标记——与后端 shopsguard 的复核位同口径。 */}
                     {(shops?.length ?? 0) > 0 ? (
                       <div className="lm-panel">
                         {shops!.map((shop, index) => (
                           <div key={shop.id}>
                             {index > 0 ? <div className="lm-panel__divider" /> : null}
-                            <a
-                              href={shop.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="lm-list-item lm-row--between"
-                              aria-label={`前往小店：${shop.label || shopPlatformMeta[shop.platform].label}（站外链接，新窗口打开）`}
-                            >
-                              <span className="lm-ellipsis-1">{shop.label || shopPlatformMeta[shop.platform].label}</span>
-                              <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[shop.platform].label}</span>
-                            </a>
+                            {shop.needsReview ? (
+                              <div
+                                className="lm-list-item lm-row--between"
+                                aria-label={`小店：${shop.label || shopPlatformMeta[shop.platform].label}（链接待复核，暂不可跳转）`}
+                              >
+                                <span className="lm-ellipsis-1">{shop.label || shopPlatformMeta[shop.platform].label}</span>
+                                <span className="lm-row" style={{ gap: 4 }}>
+                                  <span className="lm-badge lm-badge--neutral">待复核</span>
+                                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[shop.platform].label}</span>
+                                </span>
+                              </div>
+                            ) : (
+                              <a
+                                href={shop.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="lm-list-item lm-row--between"
+                                aria-label={`前往小店：${shop.label || shopPlatformMeta[shop.platform].label}（站外链接，新窗口打开）`}
+                              >
+                                <span className="lm-ellipsis-1">{shop.label || shopPlatformMeta[shop.platform].label}</span>
+                                <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[shop.platform].label}</span>
+                              </a>
+                            )}
                           </div>
                         ))}
                       </div>

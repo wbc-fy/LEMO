@@ -123,6 +123,47 @@ describe("create：posts 特权/计数五字段压制（批次11）", () => {
     expect(rec.data.likes).toBe(5);
   });
 
+  /* R-20/R-21（本轮复核）：time/lastReplyTime 是列表排序键（"-pinned,-time" /
+     "-pinned,-lastReplyTime"），isAd/adLabel 决定论坛流是否出现与「广告」徽章；
+     三者都在 updateRule 放宽后随整行 PATCH 进入请求体 → 必须服务端裁定。 */
+  it("R-20/R-21：普通用户 create 自带 time/lastReplyTime/isAd/adLabel → 服务端裁定", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({
+      data: {
+        ...dirty,
+        time: "2099-01-01T00:00:00.000Z",
+        lastReplyTime: "2099-01-01T00:00:00.000Z",
+        isAd: true,
+        adLabel: "广告",
+      },
+    });
+    const ev = makeRecordEvent({ collection: "posts", record: rec, auth: authOf({}, { id: "u1" }), app });
+    const before = Date.now();
+    handlerOf(hook, CREATE)(ev.e);
+    const after = Date.now();
+    /* 排序时间改由服务端取当前时刻（客户端自带 2099 = 置顶刷量） */
+    for (const key of ["time", "lastReplyTime"]) {
+      const t = Date.parse(String(rec.data[key]));
+      expect(Number.isNaN(t)).toBe(false);
+      expect(t).toBeGreaterThanOrEqual(before - 2000);
+      expect(t).toBeLessThanOrEqual(after + 2000);
+    }
+    /* 广告标记非管理员不可自封（伪装官方广告 / 隐藏自己的帖子都不行） */
+    expect(rec.data.isAd).toBe(false);
+    expect(rec.data.adLabel).toBe("");
+    expect(ev.nextCount()).toBe(1);
+  });
+
+  it("管理员 create 保留 isAd/adLabel（官方广告位由运营直造）", () => {
+    const { hook, app } = load();
+    const rec = new MockRecord({ data: { ...dirty, isAd: true, adLabel: "赞助" } });
+    const ev = makeRecordEvent({ collection: "posts", record: rec, auth: authOf({ isAdmin: true }, { id: "ua" }), app });
+    handlerOf(hook, CREATE)(ev.e);
+    expect(rec.data.isAd).toBe(true);
+    expect(rec.data.adLabel).toBe("赞助");
+    expect(ev.nextCount()).toBe(1);
+  });
+
   it("R-02：普通用户自带 authorId/authorName/authorHandle/avatar → 全部改回本人", () => {
     const { hook, app } = load();
     const rec = new MockRecord({
@@ -190,6 +231,10 @@ describe("update：posts 特权五字段 + 生命周期三列回滚（批次11 +
     title: "原标题",
     excerpt: "",
     tags: [] as string[],
+    time: "2026-10-15T10:00:00+08:00",
+    lastReplyTime: "2026-10-16T08:05:00+08:00",
+    isAd: false,
+    adLabel: "",
   };
 
   function attempt(data: Record<string, unknown>, auth = authOf({}, { id: "u_attacker" })) {
@@ -218,6 +263,30 @@ describe("update：posts 特权五字段 + 生命周期三列回滚（批次11 +
     expect(rec.data.removedAt).toBe("");
     expect(rec.data.modNote).toBe("");
     expect(rec.data.status).toBe("removed");
+  });
+
+  it("R-20/R-21：作者直 PATCH time/lastReplyTime/isAd/adLabel → 静默回滚且放行", () => {
+    const { rec, next } = attempt({
+      time: "2099-01-01T00:00:00.000Z",
+      lastReplyTime: "2099-01-01T00:00:00.000Z",
+      isAd: true,
+      adLabel: "广告",
+    });
+    expect(rec.data.time).toBe("2026-10-15T10:00:00+08:00");
+    expect(rec.data.lastReplyTime).toBe("2026-10-16T08:05:00+08:00");
+    expect(rec.data.isAd).toBe(false);
+    expect(rec.data.adLabel).toBe("");
+    expect(next()).toBe(1);
+  });
+
+  it("R-21：管理员改 isAd/adLabel 放行（运营广告标识职能）", () => {
+    const { rec, next } = attempt(
+      { isAd: true, adLabel: "赞助" },
+      authOf({ isAdmin: true }, { id: "ua" })
+    );
+    expect(rec.data.isAd).toBe(true);
+    expect(rec.data.adLabel).toBe("赞助");
+    expect(next()).toBe(1);
   });
 
   it("R-02：作者 PATCH authorId/作者快照 → authorId 回滚，快照改为当前 auth", () => {

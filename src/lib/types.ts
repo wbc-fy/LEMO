@@ -212,6 +212,8 @@ export interface DesignerShop {
   label?: string;
   /** B6 失效标记：disabled 停用后消费端不渲染，作品详情仍可访问 */
   status?: "active" | "disabled";
+  /** R-14 复核位（迁移 1798800000）：url 被改过且运营未复核 → 消费端不渲染可点击外链 */
+  needsReview?: boolean;
 }
 
 /* ---------- 论坛与广场 ---------- */

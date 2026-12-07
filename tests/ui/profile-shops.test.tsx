@@ -80,3 +80,35 @@ describe("R-13：官方认证徽章门控", () => {
     expect(screen.getByText("官方认证")).toBeTruthy();
   });
 });
+
+describe("R-14：待复核店铺不渲染可点击外链", () => {
+  const pending = {
+    id: "s2",
+    ownerId: "u1",
+    platform: "taobao" as const,
+    url: "https://example.com/pending",
+    label: "待复核的店",
+    status: "active" as const,
+    needsReview: true,
+  };
+  const approved = {
+    id: "s3",
+    ownerId: "u1",
+    platform: "xianyu" as const,
+    url: "https://example.com/ok",
+    label: "已复核的店",
+    status: "active" as const,
+    needsReview: false,
+  };
+
+  it("ProfileTabs：needsReview 行只显示「待复核」且无 href", () => {
+    render(h(ProfileTabs, { notes: [], likes: [], parts: [], shops: [pending, approved], official: false }));
+    expect(screen.getByText("待复核的店")).toBeTruthy();
+    expect(screen.getByText("待复核")).toBeTruthy();
+    const pendingLink = screen.queryByRole("link", { name: /待复核的店/ });
+    expect(pendingLink).toBeNull();
+    /* 已复核行仍是可点击外链（不误伤正常店铺） */
+    const okLink = screen.getByRole("link", { name: /已复核的店/ });
+    expect(okLink.getAttribute("href")).toBe("https://example.com/ok");
+  });
+});

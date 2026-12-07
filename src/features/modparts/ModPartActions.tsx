@@ -91,23 +91,37 @@ export function ModPartShops({ partId, shops }: { partId: string; shops: Designe
   return (
     <>
       <div>
+        {/* R-14：needsReview 行（改过 url 未复核）只展示标记，不渲染可点击外链 */}
         {shops.filter((s) => s.status !== "disabled").map((s, i) => (
           <div key={s.id}>
             {i > 0 ? <div className="lm-panel__divider" /> : null}
-            <a
-              href={s.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="lm-list-item lm-row--between"
-              aria-label={`前往小店：${s.label || shopPlatformMeta[s.platform].label}（站外链接，新窗口打开）`}
-              onClick={() => reportModEvent(partId, "jump", s.url)}
-            >
-              <span className="lm-ellipsis-1">{s.label || shopPlatformMeta[s.platform].label}</span>
-              <span className="lm-row" style={{ gap: 4 }}>
-                <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[s.platform].label}</span>
-                <IconChevronRight size={16} strokeWidth={2} />
-              </span>
-            </a>
+            {s.needsReview ? (
+              <div
+                className="lm-list-item lm-row--between"
+                aria-label={`小店：${s.label || shopPlatformMeta[s.platform].label}（链接待复核，暂不可跳转）`}
+              >
+                <span className="lm-ellipsis-1">{s.label || shopPlatformMeta[s.platform].label}</span>
+                <span className="lm-row" style={{ gap: 4 }}>
+                  <span className="lm-badge lm-badge--neutral">待复核</span>
+                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[s.platform].label}</span>
+                </span>
+              </div>
+            ) : (
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lm-list-item lm-row--between"
+                aria-label={`前往小店：${s.label || shopPlatformMeta[s.platform].label}（站外链接，新窗口打开）`}
+                onClick={() => reportModEvent(partId, "jump", s.url)}
+              >
+                <span className="lm-ellipsis-1">{s.label || shopPlatformMeta[s.platform].label}</span>
+                <span className="lm-row" style={{ gap: 4 }}>
+                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[s.platform].label}</span>
+                  <IconChevronRight size={16} strokeWidth={2} />
+                </span>
+              </a>
+            )}
           </div>
         ))}
       </div>

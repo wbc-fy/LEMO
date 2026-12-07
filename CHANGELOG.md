@@ -91,6 +91,33 @@ R-11 首版把配额做成"每次上传全量扫盘 + 先读后放行"，复审�
 - 测试：`tests/hooks/mediaquota.test.ts`（7 例，旧实现 6 红）+ 真 PB
   `tests/pocketbase/media-quota.integration.mjs` 扩到 16 例（缺失/孤儿/跨页/并发/换图绕过/
   chunked），旧实现在缺失、孤儿、并发（8 并发放行 6）与两条 update 路径（3 次全 200）上红。
+## 未发布 · 安全风险登记表 + 两处独立复核（R-14 店铺外链 / R-20 帖子排序）（2026-12-07）
+
+- **新增 [docs/SECURITY-RISK-REGISTER.md](docs/SECURITY-RISK-REGISTER.md)**：固化 15 个编号
+  （R-01/R-05/R-06/R-10/R-11/R-12/R-13/R-14/R-16/R-19/R-20/R-21/R-23/R-24/R-25）的原始含义、
+  状态、关闭依据（PR 号 + 测试文件 + 文档路径）与剩余事项；列出 16 条未关闭事项与 7 条
+  「新-1…新-7」本轮发现；`docs/README.md` 索引加一行入口。**仅靠 CI 全绿的项目不写「已关闭」**。
+- **R-20 帖子排序字段（独立复核：真实缺口，已修）**：`posts.time`/`lastReplyTime` 是列表
+  排序键（`SORT_MAP` 的 `-pinned,-time`/`-pinned,-lastReplyTime`），`isAd`/`adLabel` 决定论坛流
+  `isAd!=true` 过滤与「广告/赞助」徽标；四者都随整行 PATCH 由客户端自带（`serializePost` 本就写入）。
+  `moderation.pb.js` 补：create 非管理员一律盖服务端当前时刻 + `isAd=false`/`adLabel=""`；
+  update 改值续行静默回滚（与既有五字段同款，管理员/超管保留职能）。测试
+  `tests/hooks/moderation.test.ts` 新增 4 例（修复前 2 红）、`tests/pocketbase/community.integration.mjs`
+  新增真实 PB 用例（2099 时间被覆盖、PATCH 回滚、管理员保留广告标识、缺 time 的创建落服务端时刻）。
+- **R-14 链接协议（独立复核：真实缺口，已修）**：`shops.url` 由店主自维、最终直接进 `<a href>`，
+  此前无任何协议校验（`javascript:`/`data:` 点开即执行，`http:`/userinfo 可钓鱼）。`shopsguard.pb.js`
+  补 create/update 白名单（https + host 非空 + 无 userinfo + 无空白/反斜杠 + 端口纯数字；**只在 url
+  改动时校验**，存量脏链不阻塞运营停用），非法 400 中文提示不续链；改链回「待复核」。新迁移
+  `1798800000_shops_url_review.js`：`needsReview` 布尔列 + 存量非 https 脏链回填 + 迁移内回读断言
+  （down 保留列）。消费端 `ProfileTabs`/`ModPartShops` 对 `needsReview` 行只显示「待复核」不渲染
+  可点击外链；管理端「店铺外链」面板加「待复核」标记与「核准外链」按钮（`approveShopReview`）。
+- **JSVM 两坑（已写 LESSONS §八 58/59）**：① 真 PB 没有 WHATWG `URL` 全局（`new URL` 抛
+  `ReferenceError`），Node 单测沙箱有 → 服务端校验须手工解析；② 迁移回读断言里 `field.type` 是
+  方法，`field.type()` 才是 `"bool"`，照属性写会把好迁移判成失败。
+- **闸门**：typecheck 通过；`npm test` 806 passed/34 skipped（96 文件）；`npm run test:pb` 覆盖 94 例
+  （community 82 + limits/media-quota 12，拆分单文件跑；三文件并发在本机有既有 flake，已用基线提交
+  `fa13d86` 独立工作树 A/B 复现）；`npm run build` 通过；`node scripts/migration-drill.mjs`
+  全新库 + 存量升级 PASS。
 
 ## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
 
