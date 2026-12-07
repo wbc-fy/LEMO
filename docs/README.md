@@ -14,6 +14,8 @@
 | 查已上线内容与在途改动 | [发版与验收记录](../CHANGELOG.md) | [在途 PR](https://github.com/wbc-fy/LEMO/pulls)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 复跑首屏性能基线或做前后对照 | [首屏性能报告与量具](perf/home-first-paint.md) | [经验：图片缩略与 ISR 成本](LESSONS.md#environment)、[bundle 量具](../scripts/perf/README.md) |
 | 审计 V3.0 第一批变更（R1–R8 + Alpha） | [审计报告](audit/2026-12-08-v3-batch1.md) | 逐项证据、CI run/job、产物哈希、未验证项与剩余风险 |
+| PR #122 合并验收 | [合并验收报告](audit/2026-12-08-merge-acceptance.md) | HEAD/CI/mergeState、合并提交、main CI、风险改判、清理记录 |
+| 生产上线前验收 | [生产安全验收 Runbook](audit/2026-12-08-production-acceptance-runbook.md) | 人工操作、命令、判据、回滚、Worker 运行验证、签名与真机清单 |
 | 构建或排查 Android App 壳 | [App 文档](mobile/README.md) | [Android 构建说明](mobile/ANDROID_BUILD.md)、[测试报告](mobile/TEST_REPORT.md)、[Alpha 验收](mobile/ALPHA_ACCEPTANCE.md)、[iOS 计划](mobile/IOS_PLAN.md) |
 | 发版、排查生产或恢复备份 | [部署手册](DEPLOY.md) | [生产运维与备份](OPERATIONS.md) |
 | 查产品方向、待办、指标或对外文书 | [规划文书目录](planning/README.md) | [中期规划](planning/PLAN.md)、[待办](planning/TODO.md)、[指标台账](planning/METRICS.md)、[社区公约](planning/COMMUNITY.md) |
