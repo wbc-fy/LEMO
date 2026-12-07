@@ -30,6 +30,10 @@ interface WorkbenchViewState {
   /** 视图模式（M5-A）：assembly=装配位视图 / overview=全板件总览平铺。
    *  纯视口态不进存档——看盒内零件不是拼装进度 */
   viewMode: "assembly" | "overview";
+  /** 底部抽屉把手正在被拖动（2026-12-07 性能专项）：
+   *  3D 视口只在 DragLayer 里按这个标志切 R3F frameloop（拖动期间停渲染），
+   *  不经过 React 渲染——拖动再快也不会引起场景树重渲染。 */
+  drawerDragging: boolean;
 
   /** 点击零件：已选中则取消（与 2D 版行为一致） */
   toggleSelect: (id: string) => void;
@@ -41,6 +45,8 @@ interface WorkbenchViewState {
   /** 切换总览/装配视图；进入总览强制关闭爆炸（平铺位不受爆炸系数影响，
    *  且避免返回装配时零件突然外扩的语义混乱） */
   toggleViewMode: () => void;
+  /** 抽屉拖动开始/结束（唯一写入方是 WorkbenchDrawer 的把手手势） */
+  setDrawerDragging: (v: boolean) => void;
   /** 重置进度时清空视口交互态 */
   reset: () => void;
 }
@@ -51,6 +57,7 @@ export const useWorkbenchView = create<WorkbenchViewState>((set) => ({
   showGates: true,
   explode: false,
   viewMode: "assembly",
+  drawerDragging: false,
 
   toggleSelect: (id) =>
     set((s) => ({ selectedPartId: s.selectedPartId === id ? null : id })),
@@ -65,6 +72,7 @@ export const useWorkbenchView = create<WorkbenchViewState>((set) => ({
         ? { viewMode: "assembly" }
         : { viewMode: "overview", explode: false },
     ),
+  setDrawerDragging: (v) => set({ drawerDragging: v }),
   reset: () =>
     set({
       selectedPartId: null,

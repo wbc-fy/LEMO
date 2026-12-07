@@ -19,8 +19,16 @@
  *   - 步骤面板吃"有效步骤序列"（linear 下与全局序列引用相等，DOM 零
  *     变化），byPart 下按部位边界插分组小标题；
  *   - 全部新元素用全新 aria 锚点，不触碰 verify-3d 既有断言。
+ *
+ * 2026-12-07 性能专项（拖动掉帧根因修复，实测数据见 CHANGELOG / PR）：
+ *   - 旧实现：每次 pointermove 都 setState(dragDy) → 一次拖动 60–120 次
+ *     React 提交，234 行步骤列表每帧 reconcile，且与 3D 常驻渲染循环抢主线程；
+ *   - 现实现：位移只进 ref，rAF 内直写 transform；松手才提交一次 setLevel；
+ *     拖动态只写 workbenchStore（不经 React），3D 视口据此停渲染；
+ *   - 列表子树用 memo 与抽屉自身 UI 态（换档/切标签）隔离渲染边界。
+ *   - 手势语义不变：阻尼夹紧预览、窗口收口松手、取消/失焦不换档。
  */
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -379,6 +387,17 @@ function StructurePanel({
   );
 }
 
+/* ---------- 渲染边界隔离（2026-12-07 性能专项） ----------
+   步骤 / 板件 / 结构三个列表一次最多渲染 234 行，且数据引用在装配推进以外
+   是稳定的（steps/partsById/runners 均由 useBuildSession memo）。
+   用 memo 把它们与「抽屉自身 UI 态」（换档 / 切标签）隔开：换档或切标签时
+   抽屉重渲染，但列表子树直接复用上次结果，不再逐行 reconcile。
+   注意：memo 只隔离抽屉自己的重渲染；选中零件/装配进度变化时 props 变，
+   列表照常更新（功能不变）。 */
+const MemoRunnersPanel = memo(RunnersPanel);
+const MemoStepsPanel = memo(StepsPanel);
+const MemoStructurePanel = memo(StructurePanel);
+
 /* ---------- 抽屉主体 ---------- */
 interface WorkbenchDrawerProps {
   modelName: string;
@@ -446,11 +465,37 @@ export default function WorkbenchDrawer({
     }
   };
 
-  /* ---- 把手拖拽：只做指针事件与预览位移，落档交给纯函数 ----
-     2026-12-05 两个稳健性要求（实况截图踩过）：预览位移夹在 ±小范围（抽屉不会飞走）、
-     松手判定挂在 window 上（指针在把手外松开/被浏览器取消也必须落档并复位）。 */
-  const [dragDy, setDragDy] = useState(0);
+  /* ---- 把手拖拽（2026-12-07 性能专项重写）----
+     原实现每次 pointermove 都 setState：一次拖动 = 60–120 次 React 提交，
+     抽屉里 234 行板件/步骤列表跟着重建，主线程同时被 WebGL 渲染循环占满 → 掉帧。
+     现在：
+       - 位移只进 ref，rAF 内直写 element.style.transform（合成器位移，零布局）；
+       - 拖动期间不碰 React 状态、不改抽屉高度；
+       - 松手才解析落档并提交一次 setLevel（整个拖动过程唯一一次 React 提交）；
+       - 拖动态写进 workbenchStore.drawerDragging，3D 视口据此停渲染
+         （拖动时视口内容本来就不变，停渲染不改变任何可见画面）。
+     手势语义与 2026-12-05 一致：只认主指针、预览位移夹紧、松手在 window 收口、
+     取消/失焦不换档只复位。 */
+  const drawerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startY: number; level: DrawerLevel; pointerId: number } | null>(null);
+  /** 当前拖动位移（px，已阻尼夹紧）：只在 rAF 里被消费 */
+  const dragDyRef = useRef(0);
+  const dragRafRef = useRef(0);
+
+  const applyDragTransform = () => {
+    const el = drawerRef.current;
+    if (!el) return;
+    /* translate3d 走独立合成层：只合成、不重排抽屉内部，
+       也不触发 Canvas 的 ResizeObserver（高度不变） */
+    el.style.transform = dragDyRef.current === 0 ? "" : `translate3d(0, ${dragDyRef.current}px, 0)`;
+  };
+  const scheduleDragTransform = () => {
+    if (dragRafRef.current) return;
+    dragRafRef.current = requestAnimationFrame(() => {
+      dragRafRef.current = 0;
+      applyDragTransform();
+    });
+  };
   const onGripPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     /* 只认主指针（触屏/鼠标左键）；避免多指缩放时插一脚 */
     if (!event.isPrimary || event.button > 0) return;
@@ -460,22 +505,33 @@ export default function WorkbenchDrawer({
     } catch {
       /* 部分浏览器对合成事件不支持捕获，下面 window 监听兜底 */
     }
-    setDragDy(0);
+    dragDyRef.current = 0;
+    applyDragTransform();
+    drawerRef.current?.classList.add(styles30.drawerDragging);
+    useWorkbenchView.getState().setDrawerDragging(true);
   };
   const onGripPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
-    setDragDy(drawerDragPreview(event.clientY - drag.startY));
+    dragDyRef.current = drawerDragPreview(event.clientY - drag.startY);
+    scheduleDragTransform();
   };
   const finishGripDrag = (clientY: number | null) => {
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+    }
+    dragDyRef.current = 0;
+    applyDragTransform();
+    drawerRef.current?.classList.remove(styles30.drawerDragging);
+    useWorkbenchView.getState().setDrawerDragging(false);
     if (clientY !== null) {
       setLevel(resolveDrawerDrag(drag.level, clientY - drag.startY));
     }
     /* 无坐标（pointercancel / 窗口失焦）：不换档，只复位预览 */
-    setDragDy(0);
   };
   /* 松手/取消一律在 window 收口：把手被手指盖住时 pointerup 仍会冒泡到 window */
   useEffect(() => {
@@ -496,10 +552,25 @@ export default function WorkbenchDrawer({
     // finishGripDrag 只读 ref，不随渲染变化
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /* 换档/切面板后复位预览，避免残留位移让抽屉错位 */
+  /* 换档/切面板后复位预览，避免残留位移让抽屉错位（拖动中的复位走 finishGripDrag） */
   useEffect(() => {
-    setDragDy(0);
+    dragDyRef.current = 0;
+    applyDragTransform();
+    drawerRef.current?.classList.remove(styles30.drawerDragging);
+    useWorkbenchView.getState().setDrawerDragging(false);
+    // applyDragTransform 只读 ref/DOM，不随渲染变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, drawerTab]);
+
+  /* 卸载兜底：拖动中被路由切走时，别把拖动态留在 store / 别留悬空 rAF */
+  useEffect(
+    () => () => {
+      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+      useWorkbenchView.getState().setDrawerDragging(false);
+    },
+    []
+  );
 
   /* M5-B：步骤面板分组标签（仅 byPart 传入；linear 下 undefined →
    * StepsPanel 不渲染任何小标题，DOM 与原实现一致） */
@@ -523,14 +594,16 @@ export default function WorkbenchDrawer({
 
   return (
     <div
-      className={cn(styles.drawer, dragDy !== 0 && styles30.drawerDragging)}
+      ref={drawerRef}
+      className={styles.drawer}
       style={{
-        /* 高度由档位固定，不跟面板内容走——切四个模块时覆盖范围不变 */
+        /* 高度由档位固定，不跟面板内容走——切四个模块时覆盖范围不变。
+           拖动位移由 rAF 直写 transform（见上方拖拽注释），不参与 React 渲染；
+           过渡曲线写在 CSS（workbench.module.css .drawer）而不是内联样式，
+           否则内联 transition 会盖掉拖动态 .drawerDragging 的 transition:none，
+           拖动位移就会被 0.22s 过渡追着跑（不跟手）。 */
         height: drawerHeightCss(level),
         maxHeight: level === "collapsed" ? undefined : drawerHeightCss(level),
-        ...(dragDy !== 0
-          ? { transform: `translateY(${dragDy}px)` }
-          : { transition: "height 0.22s ease, max-height 0.22s ease, transform 0.22s ease" }),
       }}
     >
       {/* 拖拽把手：上拉逐级占满、下拉回到底边栏（键盘用户仍可用标签行展开/收起） */}
@@ -581,7 +654,7 @@ export default function WorkbenchDrawer({
       {open ? (
         <div className={styles.drawerBody}>
         {drawerTab === "runners" ? (
-          <RunnersPanel
+          <MemoRunnersPanel
             runners={runners}
             partsById={partsById}
             installedIds={installedIds}
@@ -598,7 +671,7 @@ export default function WorkbenchDrawer({
           />
         ) : null}
         {drawerTab === "steps" ? (
-          <StepsPanel steps={steps} stepIndex={stepIndex} completed={completed} onGoStep={onGoStep} groupOf={groupOf} />
+          <MemoStepsPanel steps={steps} stepIndex={stepIndex} completed={completed} onGoStep={onGoStep} groupOf={groupOf} />
         ) : null}
         {drawerTab === "tools" ? (
           <ToolsPanel
@@ -611,7 +684,7 @@ export default function WorkbenchDrawer({
           />
         ) : null}
         {drawerTab === "structure" ? (
-          <StructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
+          <MemoStructurePanel modelName={modelName} steps={steps} partsById={partsById} stepIndex={stepIndex} />
         ) : null}
         </div>
       ) : null}

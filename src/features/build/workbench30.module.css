@@ -183,7 +183,10 @@
 .drawerFull .drawerBody {
   min-height: 0;
 }
-/* 拖拽中禁掉过渡，手指跟手 */
-.drawerDragging {
+/* 拖拽中禁掉过渡，手指跟手；will-change 提前把抽屉提为合成层——
+   拖动位移由 rAF 直写 transform，抽屉内部（234 行列表）不重排不重绘。
+   重复类名把特异性抬到 0,2,0，稳压 .drawer 的基础过渡（不受 CSS 打包顺序影响）。 */
+.drawerDragging.drawerDragging {
   transition: none;
+  will-change: transform;
 }

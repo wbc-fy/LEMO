@@ -422,6 +422,9 @@
   border-radius: 16px 16px 0 0;
   box-shadow: var(--lemo-shadow-sheet);
   z-index: 6;
+  /* 换档过渡写在这里而不是内联：拖动态 .drawerDragging 要能用 transition:none
+     盖掉它（内联样式优先级高于类，内联写死会让拖动位移被过渡拖慢） */
+  transition: height 0.22s ease, max-height 0.22s ease, transform 0.22s ease;
 }
 .drawerTabs {
   flex: none;

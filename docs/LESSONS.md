@@ -537,6 +537,13 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **复审补充（2026-12-07 首轮审查）**：① 自定义 `distDir`（`.e2e-next`）会让 `next build` 把 `.e2e-next/types/**/*.ts` 写进被跟踪的 `tsconfig.json`——必须**预置该 include**，否则每跑一次 E2E 工作树就脏一次；② `.lm-bottomnav` 在 ≥960 被 CSS 隐藏，站内「不用整页 goto 切号」的竞态用例要用**移动视口**；③ 搜索分页断言的总数要取"关键词命中数"（如 25），不是设计师全量（28）；④ 取消 `E2E_NO_BUILD` 类复用口比"校验 BUILD_ID"更稳，配合"构建前后普通 .next 的 BUILD_ID 不变"断言，隔离可验证。
 - **合并后复审补充（2026-12-07 隔离补丁）**：⑤ Next 即使清洗了 env，`next build/start` 仍会自动读工作树里的 `.env*`——在子进程 env 里设 `__NEXT_PROCESSED_ENV=true` 可让 `@next/env` 跳过文件读取（配一个临时目录放假 `.env*` 的回归用例证明）；⑥ PB 端口固定等于给并行任务埋冲突，用 `getFreePort()` + `setPbPort()` 动态注入，注意 config 导出要改成 getter/函数，否则会拿到 import 时的旧值；⑦ 网络守卫别写在单个 spec 里——用 Playwright `test.extend` 的 auto fixture 统一安装 `context.route` + `context.routeWebSocket`，限定本轮确切 origin，teardown 自动断言；⑧ PowerShell 改多行文件别用 `Set-Content -NoNewline`（数组会被拼成一行，本轮一次真实踩坑），用 edit 工具或保留换行写。
 
+### 2.58 拖动类交互掉帧：先数「每帧 React 提交数」和「每帧渲染 pass 数」，别先调动画时长（2026-12-07 工作台抽屉专项）
+
+- **症状**：底部抽屉拖动明显卡顿，改缓动曲线/加防抖都无效；桌面强机上单看 FPS 还像没问题，一上 4× CPU 节流就露馅（49.8 FPS、P95 帧间隔 34.9ms）。
+- **根因（两条叠加）**：① 位移存 `useState`，每次 pointermove 一次 setState → 2.6s 拖动 46–76 次 React 提交，234 行列表逐行 reconcile；② `<Canvas>` 默认 `frameloop="always"` 且 `ContactShadows frames={Infinity}` → 每帧 **6 个渲染 pass / 238 次 draw**，主线程 `FireAnimationFrame` 占 1.3s/2.6s。只停渲染能回 143 FPS，只去阴影只有 64 FPS——必须一起治。
+- **对策**：位移进 ref + rAF 直写 `translate3d`，松手才提交一次状态；拖动态写 zustand 并**直接订阅**（不经 React）把 R3F `frameloop` 切 `"never"`，松手切回 `"always"` 后**必须补 `invalidate()`**（`setFrameloop` 不会自己重启 rAF 循环，漏了就永久冻画面）；列表子树 `memo` 与抽屉 UI 态隔离。
+- **同一类坑的测量纪律**：① 先量「拖动期间 canvas 是否真的 resize / RO 是否在回调」（本轮实测 0，别照着猜想改）；② 先查页面有没有 `backdrop-filter`（工作台全屏路由不渲染底栏，0 处）；③ 判断 60Hz 能力看**单帧主线程占用**（P95 6.4ms）比看 FPS 更耐环境噪声；④ 验证"拖动中只有 transform"要断言 `transitionProperty === none`——把过渡写进内联样式会盖掉 `.drawerDragging` 的 `transition:none`，位移被 0.22s 过渡追着跑（本轮真踩）；⑤ 4× CPU 节流是本仓可复现的"中端设备"档位。
+
 <a id="data-changes"></a>
 
 ## 三、TypeScript / zod / 表单契约
