@@ -20,6 +20,18 @@ draco 压缩件用 5MB 装几千万面、失败回写再抛会带走整批、启
 - 回归测试 `tests/worker/task-hardening.test.ts`（13 例；修复前 10 红 3 绿，绿的 3 条
   是"合规件仍能加工/正常上限生效/env 解析"正向对照）；
   compose / `.env.production.example` 同步四项 env，默认值不变，可直接回退。
+## 未发布 · 安全整改 R-13/R-21/R-23/R-24
+
+- **R-24 handle 服务端校验**：users create 钩子补 `/^[a-z0-9_]{3,20}$/` + 保留名黑名单
+  （admin/lemo/support 等），非法 400 且不续链；R-05 处罚表查询先小写归一化再补查原值。
+  新迁移 `1798700000_users_handle_format.js` 在 schema 层加 min/max/pattern（不设 required，
+  存量空 handle 仍可保存），迁移内回读字段断言约束已落库。
+- **R-21 第三方头像 URL**：`deriveAvatarCover` 读取端剥离 `avatarStyle.url`；guard create/update
+  落库前同步剥离（gradient/emoji 保留）；`Cover` 图片加 `referrerPolicy="no-referrer"` 纵深防御。
+- **R-13 店铺审核/官方徽章**：`listShopsByOwner` 过滤 `status="disabled"`；ProfileTabs 的
+  「官方认证」徽章只在 `official=true` 时渲染（`/u/[handle]` 传入 `user.official`）。
+- **R-23 内部错误信息**：counters/events/messages/userflags/worker 的 JSON 500 响应改用固定
+  「操作失败，请稍后重试」，详细 `String(err)` 只进服务端日志，状态码不变。
 
 ## 未发布 · 首页首屏性能专项（移动端优先）
 

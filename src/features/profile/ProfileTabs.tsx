@@ -40,9 +40,11 @@ interface ProfileTabsProps {
   /** flag 关闭或该用户无收录时传空数组 → 不出设计作品 tab */
   parts?: ModPart[];
   shops?: DesignerShop[];
+  /** 主页主人是否官方认证（R-13：徽章只读 users.official，不再无条件渲染） */
+  official?: boolean;
 }
 
-export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsProps) {
+export default function ProfileTabs({ notes, likes, parts, shops, official }: ProfileTabsProps) {
   const hasParts = (parts?.length ?? 0) > 0 || (shops?.length ?? 0) > 0;
   /* 默认页：有设计作品就落作品，否则落笔记（指南 09「无作品默认笔记」） */
   const [tab, setTab] = useState<string>(hasParts ? "parts" : "notes");
@@ -113,7 +115,7 @@ export default function ProfileTabs({ notes, likes, parts, shops }: ProfileTabsP
                       </div>
                     ) : null}
                     <p className="lm-meta" style={{ textAlign: "center" }}>
-                      改件与小店由设计师维护 <VerifyBadge />
+                      改件与小店由设计师维护 {official ? <VerifyBadge /> : null}
                     </p>
                   </div>
                 ),

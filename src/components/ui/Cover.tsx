@@ -109,6 +109,8 @@ export default function Cover({
           loading={eager ? "eager" : "lazy"}
           {...(eager ? { fetchPriority: "high" as const } : {})}
           decoding="async"
+          /* R-21 纵深防御：头像/封面图可能来自第三方直链，不向对方泄露站内 Referer。 */
+          referrerPolicy="no-referrer"
           onError={() => setImgOk(false)}
           style={
             mh

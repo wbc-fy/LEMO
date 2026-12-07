@@ -116,7 +116,8 @@ routerAdd("POST", "/api/lemo/mod-events", (e) => {
     return e.json(200, { ok: true, deduped: deduped, persons: persons, total: total });
   } catch (err) {
     console.log("[events] mod-events 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 
@@ -140,7 +141,8 @@ routerAdd("GET", "/api/lemo/mod-magnitude", (e) => {
     return e.json(200, { ok: true, magnitudes: out });
   } catch (err) {
     console.log("[events] mod-magnitude 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 

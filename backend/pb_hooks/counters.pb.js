@@ -19,7 +19,7 @@
  *     提交后回读 findRecordById 取真值再返回（自增前的 post 快照不可直接回给前端）；
  *   - 前端 PostViewTracker fire-and-forget 上报（sessionStorage 每帖一次去重是第一道，
  *     服务端 UNIQUE 是权威道），展示值不乐观 +1（刷新见真值）；
- *   - 整体 try/catch，错误详情回传（无敏感数据，演示期便于定位）；
+ *   - 整体 try/catch，错误详情只进服务端日志（R-23）；响应体固定中文文案；
  *   - 未知 legacyId → 404（批次5 种子迁移后 mock 帖 p1 等也有服务端行，正常都命中）。
  *
  * JSVM API 依据 backend/pb_data/types.d.ts（红线5）：routerAdd L67、e.realIP() L9611
@@ -87,7 +87,8 @@ routerAdd("POST", "/api/lemo/posts/view", (e) => {
     return e.json(200, { ok: true, views: viewsNow });
   } catch (err) {
     console.log("[counters] view 路由异常: " + err);
-    return e.json(500, { ok: false, error: String(err) });
+    /* R-23：内部错误只进服务端日志，响应体给固定中文文案（不回传 String(err)）。 */
+    return e.json(500, { ok: false, error: "操作失败，请稍后重试" });
   }
 });
 

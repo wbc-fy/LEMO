@@ -109,10 +109,18 @@ export function deriveCoverUrl(rec: Row): string {
 const FALLBACK_AVATAR: CoverStyle = { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🦅" };
 
 /** users 行 → 头像 CoverStyle（真图 url 盖预设渐变，mapUserRow 同款双轨教义）。
- *  导出供改件目录作者富化复用——头像派生单源，不散写。 */
+ *  导出供改件目录作者富化复用——头像派生单源，不散写。
+ *  R-21：avatarStyle 是客户端可写 JSON 列，历史/恶意数据可能带 url；读取端必须剥掉，
+ *  否则它会直接成为 <img src>（改值续行钩子只兜写路径，双保险）。 */
 export function deriveAvatarCover(rec: Row): CoverStyle {
-  const style = rec.avatarStyle as CoverStyle | undefined;
-  const base =
+  const raw = rec.avatarStyle as CoverStyle | undefined;
+  /* 剥掉客户端可写列里的 url：只保留预设渐变/图形/封面选中键 */
+  let style: CoverStyle | undefined;
+  if (raw) {
+    const { url: _ignored, ...rest } = raw;
+    style = rest;
+  }
+  const base: CoverStyle =
     style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
   const url = deriveAvatarUrl(rec);
   return url ? { ...base, url } : base;

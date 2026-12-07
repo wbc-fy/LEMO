@@ -92,7 +92,7 @@ export default async function UserProfilePage({ params }: Props) {
         ) : null}
 
         <div id="profile-parts">
-          <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} />
+          <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} official={user.official} />
         </div>
       </div>
     </>

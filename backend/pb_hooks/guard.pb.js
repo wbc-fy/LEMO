@@ -1,4 +1,4 @@
-/// <reference path="../pb_data/types.d.ts" />
+﻿/// <reference path="../pb_data/types.d.ts" />
 /**
  * ============================================================
  * 乐模 LEMO —— users 特权字段守卫（批次7：/admin 运营后台配套）
@@ -18,6 +18,12 @@
  *   authorHandle 快照/@提及 `_m<handle>` 全依赖 handle 不变；只约束 UI 挡不住
  *   API 直改，故 update 分支对**除超管外所有人**（含管理员）回滚 handle。
  *   超管是身份重建的唯一逃生口（/_/ 后台，运维留痕场景）。注册首写走 create 不受影响。
+ * 职责四（R-24，2026-12-07）：注册 handle 服务端校验——格式 /^[a-z0-9_]{3,20}$/ +
+ *   保留名黑名单（admin/lemo/support 等），非法一律 400 且不 next（拒绝分支例外同 §八.20）；
+ *   R-05 处罚表查询先归一化小写再补查原值，大小写变体不能绕过封禁。
+ * 职责五（R-21，2026-12-07）：avatarStyle.url 落库前剥离——该 JSON 列客户端可写，
+ *   直连 PB / follows·inbox 原样透传都能把它送进 <img src>；gradient/emoji/photo 保留。
+ *   读取端 media.ts deriveAvatarCover 同步剥离（双保险）。
  *
  * 特权字段判定矩阵（谁是请求者 → 可改什么）：
  *   - 超管（e.auth.isSuperuser()）：全部放行（setup.mjs 建 demo、/_/ 运营、步骤6 标记）
@@ -102,6 +108,55 @@ onRecordCreateRequest((e) => {
     console.log("[guard] users create 事件缺少记录，拒绝");
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
   }
+  /* R-24：handle 服务端校验（前端 zod 只是体验层，API 直写必须同口径拒绝）。
+     - 格式：3-20 位小写字母/数字/下划线（与注册表单正则逐字一致）；
+     - 保留名：品牌/运营/系统词不允许被普通账号占用（防冒充官方）；
+     - 空 handle 同样拒绝：新注册必须带 handle（存量空行由迁移保持可保存）。 */
+  const RESERVED_HANDLES = [
+    "admin", "administrator", "lemo", "support", "official", "root",
+    "system", "help", "service", "moderator", "lemo67", "api", "www",
+    "null", "undefined",
+  ];
+  const handleRaw = rec.getString("handle");
+  const handleTrimmed = handleRaw.trim();
+  if (!/^[a-z0-9_]{3,20}$/.test(handleTrimmed) || RESERVED_HANDLES.indexOf(handleTrimmed) !== -1) {
+    throw new BadRequestError("用户名须为 3-20 位小写字母、数字或下划线，且不能是保留名");
+  }
+  /* R-21：avatarStyle 是客户端可写 JSON 列；url 键可能被直接写进 <img src>
+     （直连 PB / follows·inbox 原样透传都绕过前端序列化）。落库前剥掉 url，
+     gradient/emoji/photo 原样保留。
+     ⚠️ JSVM 形状（真实 PB 探针实证）：record.get(json 列) / publicExport() 都返回
+     types.JsonRaw（Array<number> 字节 + .string() 方法），必须先 .string() + JSON.parse；
+     直接当对象用会静默跳过（Object.keys 只有下标）。 */
+  try {
+    const raw = rec.get("avatarStyle");
+    let style = null;
+    if (raw && typeof raw === "object" && Array.isArray(raw)) {
+      let text = "";
+      if (typeof raw.string === "function") {
+        text = raw.string();
+      } else {
+        for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
+      }
+      style = text ? JSON.parse(text) : null;
+    } else if (raw && typeof raw === "object") {
+      style = raw;
+    } else if (typeof raw === "string" && raw) {
+      style = JSON.parse(raw);
+    }
+    if (style && typeof style === "object" && !Array.isArray(style) &&
+        Object.keys(style).indexOf("url") !== -1) {
+      const clean = {};
+      const keys = Object.keys(style);
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i] !== "url") clean[keys[i]] = style[keys[i]];
+      }
+      rec.set("avatarStyle", clean);
+    }
+  } catch (err) {
+    console.log("[guard] users create avatarStyle 清洗失败，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号资料，请稍后重试");
+  }
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
@@ -114,14 +169,17 @@ onRecordCreateRequest((e) => {
     throw new ApiError(503, "暂时无法校验账号权限，请稍后重试");
   }
   /* R-05：处罚记录与账号分离——被处罚过的 handle 不能靠重新注册复活。
+     R-24：大小写变体不得绕过——先按小写归一化查处罚表，再补查原始值。
      处罚表读不到时：严格模式拒绝；非严格模式放行并留日志（与历史可用性口径兼容）。 */
   try {
     const handle = rec.getString("handle").trim();
-    if (handle) {
+    const lower = handle.toLowerCase();
+    const variants = lower === handle ? [handle] : [lower, handle];
+    for (let i = 0; i < variants.length; i++) {
       const hits = e.app.findRecordsByFilter(
         "user_sanctions",
         "active = true && handle = {:h}",
-        "", 1, 0, { h: handle }
+        "", 1, 0, { h: variants[i] }
       );
       if (hits.length) throw new BadRequestError("该用户名已被封禁，请更换用户名");
     }
@@ -204,6 +262,38 @@ onRecordUpdateRequest((e) => {
     if (err && err.status === 429) throw err;
     console.log("[mediaquota] users update 检查异常，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验媒体配额，请稍后重试");
+  }
+  /* R-21：同 create——avatarStyle.url 不得经直连 REST / 原样透传进入 <img src>，
+     落库前剥掉（gradient/emoji/photo 保留；无 url 时零改动）。
+     同上：JSON 列读出来是 types.JsonRaw 字节，必须 .string() + JSON.parse 后再判。 */
+  try {
+    const raw = rec.get("avatarStyle");
+    let style = null;
+    if (raw && typeof raw === "object" && Array.isArray(raw)) {
+      let text = "";
+      if (typeof raw.string === "function") {
+        text = raw.string();
+      } else {
+        for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
+      }
+      style = text ? JSON.parse(text) : null;
+    } else if (raw && typeof raw === "object") {
+      style = raw;
+    } else if (typeof raw === "string" && raw) {
+      style = JSON.parse(raw);
+    }
+    if (style && typeof style === "object" && !Array.isArray(style) &&
+        Object.keys(style).indexOf("url") !== -1) {
+      const clean = {};
+      const keys = Object.keys(style);
+      for (let i = 0; i < keys.length; i++) {
+        if (keys[i] !== "url") clean[keys[i]] = style[keys[i]];
+      }
+      rec.set("avatarStyle", clean);
+    }
+  } catch (err) {
+    console.log("[guard] users update avatarStyle 清洗失败，拒绝: " + err);
+    throw new ApiError(503, "暂时无法校验账号资料，请稍后重试");
   }
   // 敏感词：独立 try，读不到词表按可用性优先放行（内容审核，不是权限边界）
   let hitWord = "";

@@ -30,7 +30,7 @@ test("真实 PocketBase 的业务限流", { timeout: 240_000 }, async (t) => {
 
   async function user(prefix) {
     seq += 1;
-    const handle = `${prefix}${seq}_${stamp}`;
+    const handle = (`${prefix}${seq}_${stamp}`).slice(0, 20);
     await superuser.create("users", {
       handle, name: handle, email: `${handle}@example.invalid`,
       password, passwordConfirm: password, verified: true,

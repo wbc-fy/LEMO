@@ -75,6 +75,18 @@ describe("view 路由", () => {
     expect(res.data).toEqual({ ok: true, deduped: true, views: 5 });
     expect(app.queries).toHaveLength(0); // 关键：没有"去重行已提交而计数未加"的中间态
   });
+
+  it("R-23：内部异常只进日志，响应体是固定中文文案", () => {
+    const post = postRow(5);
+    const app = makeApp({ findFirst: (coll) => (coll === "posts" ? post : undefined) });
+    app.runInTransaction = () => {
+      throw new Error("mock: 内部事务崩溃");
+    };
+    const res = viewRoute(app, { legacyId: "p1" });
+    expect(res.status).toBe(500);
+    expect(res.data.error).toBe("操作失败，请稍后重试");
+    expect(String(res.data.error)).not.toContain("mock:");
+  });
 });
 
 describe("cron：post_views 每日清理（只留当日+昨日）", () => {

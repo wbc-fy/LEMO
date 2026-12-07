@@ -316,3 +316,45 @@ describe("POST /api/lemo/messages/send：封禁与敏感词镜像", () => {
     expect(app.saved.length).toBe(1);
   });
 });
+
+describe("R-23：内部异常不回传 String(err)", () => {
+  const fixed = "操作失败，请稍后重试";
+  const assertFixed = (res: { status: number; data: Record<string, unknown> }) => {
+    expect(res.status).toBe(500);
+    expect(res.data.error).toBe(fixed);
+    expect(String(res.data.error)).not.toContain("mock:");
+  };
+
+  it("read：查询与降级全表都失败 → 500 固定文案", () => {
+    const app = makeApp({
+      byFilter: () => { throw new Error("mock: byFilter 崩"); },
+      failFindAll: ["private_messages"],
+    });
+    assertFixed(call(app, "/api/lemo/messages/read", { body: { peerId: PEER }, auth: authOf({}, { id: ME }) }));
+  });
+
+  it("hide：save 抛错 → 500 固定文案", () => {
+    const m = new MockRecord({ id: "m9", data: { senderId: PEER, recipientId: ME, read: false } });
+    const app = makeApp({
+      byId: (coll, id) => (coll === "private_messages" && id === "m9" ? m : undefined),
+      saveShouldThrow: () => true,
+    });
+    assertFixed(call(app, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({}, { id: ME }) }));
+  });
+
+  it("message-context：目标行读取抛错 → 500 固定文案", () => {
+    const t = new MockRecord({ id: "m5", data: { senderId: PEER, recipientId: ME, text: "内容", read: false } });
+    (t as unknown as { getString: () => never }).getString = () => {
+      throw new Error("mock: 字段读取崩溃");
+    };
+    const report = new MockRecord({ id: "rep1", data: { reason: "spam", status: "open" } });
+    const app = makeApp({
+      findFirst: (coll) => (coll === "reports" ? report : undefined),
+      byId: (coll, id) => (coll === "private_messages" && id === "m5" ? t : undefined),
+    });
+    assertFixed(call(app, "/api/lemo/admin/message-context", {
+      query: { messageId: "m5" },
+      auth: authOf({ isAdmin: true }, { id: "u_adm" }),
+    }));
+  });
+});

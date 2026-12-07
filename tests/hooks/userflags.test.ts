@@ -123,3 +123,28 @@ describe("set-user-flag 写入（D1：绕 hidden 剥离）", () => {
     expect(app.saved[0].getBool("verified")).toBe(true);
   });
 });
+
+describe("R-23：内部异常不回传 String(err)", () => {
+  function callGet(path: string, app: AppMock, auth: MockRecord | null) {
+    const h = loadHook("userflags.pb.js");
+    const route = h.routes.find((r) => r.method === "GET" && r.path === path);
+    if (!route) throw new Error("路由未注册: " + path);
+    return route.fn(makeRouteEvent({ app, auth })) as { status: number; data: Record<string, unknown> };
+  }
+
+  const assertFixed = (res: { status: number; data: Record<string, unknown> }) => {
+    expect(res.status).toBe(500);
+    expect(res.data.error).toBe("操作失败，请稍后重试");
+    expect(String(res.data.error)).not.toContain("mock:");
+  };
+
+  it("self-flags：用户行读取异常 → 500 固定文案", () => {
+    const app = makeApp({ byId: () => undefined });
+    assertFixed(callGet("/api/lemo/self-flags", app, authOf({}, { id: "u1" })));
+  });
+
+  it("user-flags：管理员行读取异常 → 500 固定文案", () => {
+    const app = makeApp({ byId: () => undefined });
+    assertFixed(callGet("/api/lemo/user-flags", app, authOf({ isAdmin: true }, { id: "u_adm" })));
+  });
+});

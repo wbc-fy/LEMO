@@ -228,8 +228,8 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     /* 与 src/lib/api/modparts/catalog.ts listDesignersPage 同口径：
        filter status="published" → 按 authorId 聚合；草稿作者不进列表。
        用独立账号做夹具，避免影响后续「投稿已满」等按 alice 计数. */
-    const pubOwner = await account("integration_design_pub");
-    const draftOwner = await account("integration_design_draft");
+    const pubOwner = await account("int_design_pub");
+    const draftOwner = await account("int_design_draft");
     const pubForm = new FormData();
     pubForm.set("authorId", idOf(pubOwner));
     pubForm.set("title", "设计师索引夹具-已发布");
@@ -449,7 +449,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
   });
 
   await t.test("封禁触发器：超管直接 PATCH 原子轮换 tokenKey/处罚/延长/解封", async () => {
-    const user = await account("integration_ban_atomic");
+    const user = await account("int_ban_atomic");
     const uid = idOf(user);
     const firstToken = user.token;
 
@@ -486,12 +486,12 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     sanctions = await superuser.list("user_sanctions", `userId="${uid}"`);
     assert.equal(sanctions[0].active, false, "解封关闭处罚不改历史");
 
-    const relogin = await guest.signIn("users", "integration_ban_atomic", password);
+    const relogin = await guest.signIn("users", "int_ban_atomic", password);
     assert.ok(relogin.token, "解封后必须能重新登录");
   });
 
   await t.test("管理员 set-user-flag 路由封禁同样触发原子副作用", async () => {
-    const user = await account("integration_ban_route");
+    const user = await account("int_ban_route");
     const uid = idOf(user);
     const res = await admin.request("POST", "/api/lemo/set-user-flag", {
       id: uid, patch: { isBanned: true, bannedUntil: "2032-01-01 00:00:00" },
@@ -508,11 +508,11 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
   });
 
   await t.test("临时封禁到期：解封不再轮换 tokenKey，新登录会话保持有效", async () => {
-    const user = await account("integration_ban_expiry");
+    const user = await account("int_ban_expiry");
     const uid = idOf(user);
     /* 已经是过去时间 = 到期封禁；authRule 立即允许登录，但行仍 isBanned=1。 */
     await superuser.update("users", uid, { isBanned: true, bannedUntil: "2020-01-01 00:00:00" });
-    const relogin = await guest.signIn("users", "integration_ban_expiry", password);
+    const relogin = await guest.signIn("users", "int_ban_expiry", password);
     assert.ok(relogin.token, "到期后必须能重新登录");
 
     const sweep = await admin.request("POST", "/api/lemo/sanctions/sweep");
@@ -531,7 +531,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
   });
 
   await t.test("未到期封禁不被补扫放行；改为到期后可解封", async () => {
-    const user = await account("integration_ban_future");
+    const user = await account("int_ban_future");
     const uid = idOf(user);
     await superuser.update("users", uid, { isBanned: true, bannedUntil: "2099-01-01 00:00:00" });
     const first = await admin.request("POST", "/api/lemo/sanctions/sweep");
@@ -539,7 +539,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal((await superuser.get("users", uid)).isBanned, true, "未到期不得解封");
     const blockedLogin = await fetch(baseUrl + "/api/collections/users/auth-with-password", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identity: "integration_ban_future", password }),
+      body: JSON.stringify({ identity: "int_ban_future", password }),
       signal: AbortSignal.timeout(5000),
     });
     assert.equal(blockedLogin.status, 403, "未到期封禁必须拒绝登录");
@@ -547,12 +547,12 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await superuser.update("users", uid, { bannedUntil: "2020-01-01 00:00:00" });
     const second = await admin.request("POST", "/api/lemo/sanctions/sweep");
     assert.equal(second.status, 200);
-    const relogin = await guest.signIn("users", "integration_ban_future", password);
+    const relogin = await guest.signIn("users", "int_ban_future", password);
     assert.ok(relogin.token, "改为到期后必须能登录");
   });
 
   await t.test("删除临时封禁账号后，处罚仍按到期时间关闭", async () => {
-    const user = await account("integration_ban_deleted_expiry");
+    const user = await account("int_ban_del_exp");
     const uid = idOf(user);
     await superuser.update("users", uid, { isBanned: true, bannedUntil: "2020-01-01 00:00:00" });
     await superuser.remove("users", uid);
@@ -568,7 +568,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
   });
 
   await t.test("封禁记录与账号注销分离：删号不抹处罚，同 handle 不能复活", async () => {
-    const user = await account("integration_ban_deleted");
+    const user = await account("int_ban_deleted");
     const uid = idOf(user);
     await superuser.update("users", uid, { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
     await superuser.remove("users", uid);
@@ -576,7 +576,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal(sanctions.length, 1, "账号删除后处罚记录必须保留");
     assert.equal(sanctions[0].active, true);
     const revive = await guest.tryCreate("users", {
-      handle: "integration_ban_deleted", name: "复活", password, passwordConfirm: password,
+      handle: "int_ban_deleted", name: "复活", password, passwordConfirm: password,
     });
     rejected(revive, 400);
   });
