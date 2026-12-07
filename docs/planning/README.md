@@ -11,6 +11,7 @@
 | [MARKET.md](MARKET.md) | 市场调研（外部事实层） | 只陈述外部资料，不翻转 PLAN 的待验证假设 |
 | [COMMUNITY.md](COMMUNITY.md) | 社区公约、防骗提示与平台监管规则 | 每条机制都要对应已实现行为；未收口写进文末 |
 | [LEMO-产品规划-V1.0.docx](LEMO-产品规划-V1.0.docx) | 2026-10-16 产品功能规划基线（Word 原件） | 历史基线；新决策以 PLAN.md 为准 |
+| [V3-NEXT.md](V3-NEXT.md) | V3.0 下一阶段产品优先级：设计师投稿/认领、无文件改件、实装关联、看板指标、Agent 只读检索 | 只定优先级与判据；开工拆 PR 后回写状态 |
 | [AGENT-ROADMAP.md](AGENT-ROADMAP.md) | 小乐 Agent 的可执行路线图：A–E 阶段、逐条勾选状态、实现约束与现行预算 | 执行以此为准；状态与代码冲突时以现行代码为准并回写本文 |
 | [LEMO-Agent-开发拓展计划书-V1.0.docx](LEMO-Agent-开发拓展计划书-V1.0.docx) | 2026-12-02 计划书 Word 原件（历史留档，不再逐条维护） | 只作归档；变更只改 AGENT-ROADMAP.md |
 

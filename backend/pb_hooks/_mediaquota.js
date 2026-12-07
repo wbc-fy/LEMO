@@ -58,7 +58,42 @@ function caps() {
   return {
     bytes: numberEnv("LEMO_MEDIA_MAX_BYTES", 268435456), // 256MB
     files: numberEnv("LEMO_MEDIA_MAX_FILES", 500),
+    /* R-11：无图片内容的业务行数总量配额。按 ownerId/authorId 统计 posts、
+       owned_models、virtual_collectibles、mod_parts 的行数；附件列由 media_usage
+       账本另外限制。环境变量可单独覆盖，0/非法值回落默认 2000。 */
+    rows: numberEnv("LEMO_MEDIA_MAX_ROWS", 2000),
   };
+}
+
+/** 业务行数配额的集合与归属列（与 MEDIA 的 owner 对齐，避免第二套口径）。 */
+const ROW_QUOTAS = MEDIA
+  /* users 是身份表不是内容行：每个账号恒有 1 行，计入会让配额基线整体偏移 1。
+     媒体字节/文件数仍按 users 的头像/封面计入账本。 */
+  .filter((rule) => rule.collection !== "users")
+  .map((rule) => ({ collection: rule.collection, owner: rule.owner }));
+
+/** 当前 owner 在四张业务表里的总行数；分页读取，禁止一次性全量截断。 */
+function countRows(app, ownerId) {
+  if (!ownerId || !app) return 0;
+  let total = 0;
+  for (const rule of ROW_QUOTAS) {
+    let offset = 0;
+    for (;;) {
+      const rows = app.findRecordsByFilter(
+        rule.collection,
+        rule.owner + " = {:owner}",
+        "",
+        pageSize(),
+        offset,
+        { owner: ownerId }
+      );
+      total += rows.length;
+      if (rows.length < pageSize()) break;
+      offset += pageSize();
+      if (offset > MAX_PAGE_OFFSET) break;
+    }
+  }
+  return total;
 }
 
 /** 每页取回行数。测试可调到 5 验证跨页累加（生产默认 200）。 */
@@ -766,6 +801,25 @@ function commit(e, mode) {
   }
 
   const cap = caps();
+  /* R-11: no-media business row quota. Count all four owner-scoped collections
+     for create; pure-text posts and empty cabinet rows also consume rows.
+     Attachment bytes/files remain bounded by the media_usage ledger. */
+  if (mode === "create" && !isSuperuser(e) && rule.collection !== "users") {
+    const rowOwner = ownerBefore(e, rule);
+    if (rowOwner) {
+      let rowCount;
+      try {
+        rowCount = countRows(e.app || $app, rowOwner);
+      } catch (err) {
+        console.log("[mediaquota] row quota count failed, reject: " + err);
+        throw quotaError(503, "暂时无法校验业务行数配额，请稍后重试");
+      }
+      if (rowCount >= cap.rows) {
+        throw quotaError(429, "内容条目已达上限（" + cap.rows + " 条），请先删除旧内容");
+      }
+    }
+  }
+
   const hasWork = mode === "create"
     ? (plan.newFiles > 0 || plan.unknownFiles > 0 || !!plan.suspiciousFiles)
     : Object.keys(plan.affected).length > 0 || !!plan.suspiciousFiles;

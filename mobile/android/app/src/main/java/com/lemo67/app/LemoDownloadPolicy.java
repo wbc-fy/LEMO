@@ -4,6 +4,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
@@ -26,9 +29,13 @@ final class LemoDownloadPolicy {
      * - 路径必须以 /mod-parts/ 开头，禁止 .. / 反斜杠 / 双斜杠；
      * - 仅 .glb/.stl。
      */
-    private static final Set<String> DOWNLOAD_HOSTS = Set.of(
-            "mods.lemo67.com",
-            "lemo-mods-hb2.oss-cn-beijing.aliyuncs.com"
+    /* minSdk 23：Set.of 是 Java 9 API，Android 10 以下会 NoSuchMethodError；
+       用 Collections.unmodifiableSet + HashSet 保持同样的不可变语义。 */
+    private static final Set<String> DOWNLOAD_HOSTS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "mods.lemo67.com",
+                    "lemo-mods-hb2.oss-cn-beijing.aliyuncs.com"
+            ))
     );
 
     /**
@@ -90,7 +97,9 @@ final class LemoDownloadPolicy {
                               long contentLength, String mimeType, long nowEpochSeconds) {
         if (!isAllowedDownloadUrl(originalUrl, nowEpochSeconds)) return false;
         if (!isAllowedDownloadUrl(finalUrl, nowEpochSeconds)) return false;
-        if (contentLength == 0 || contentLength > MAX_DOWNLOAD_BYTES) return false;
+        /* 未知大小（-1 / 0）不能放行：否则 DownloadManager 可下载任意大小文件，
+           预检阶段的 64MB 上限形同虚设。 */
+        if (contentLength <= 0 || contentLength > MAX_DOWNLOAD_BYTES) return false;
         String type = mimeType == null ? "" : mimeType.trim().toLowerCase(Locale.ROOT);
         return !type.startsWith("text/html");
     }

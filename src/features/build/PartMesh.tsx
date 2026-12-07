@@ -33,6 +33,7 @@ import { EXPLODE_FACTOR, useWorkbenchView } from "./workbenchStore";
 import { usePartColors } from "./partColors";
 import { syncAnchor, type LabelBridge } from "./labelBridge";
 import { partWorldSize } from "./partGeometry";
+import { partVisibilityTarget } from "./partVisibility";
 import { applyPartColor, type PartAsset } from "./realAssets";
 
 /* ---------- 坐标映射常量（可按视觉效果调参） ---------- */
@@ -143,9 +144,9 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
            离场瞬隐（2026-10-24 用户定版）：回退卸装（含越过的幽灵件、退出总览）
            不做任何离场动画，目标为隐即直接消失——此前试过"原地消散"淡出，
            用户明确只要直接消失；出场（0→1）仍保留淡入 + 飞入。 */
-    const shown = installed || ghost || overview;
-    const appearTarget = shown ? 1 : 0;
-    const layoutTarget = overview ? 1 : 0;
+    const visibility = partVisibilityTarget({ installed, ghost, overview, reducedMotion });
+    const appearTarget = visibility.appear;
+    const layoutTarget = visibility.layout;
     if (reducedMotion) {
       /* 减弱动效只跳过过渡，不能把“应显示”的零件也设成 0。
          2026-12-07 真机/WebView 复盘：Android“移除动画”会把
@@ -153,15 +154,15 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
          导致预拼装工作台整场空白（零件 group.visible=false，但仍占位）。
          正确语义：目标可见 → 直接 1；目标隐藏 → 直接 0。 */
       appear.current = appearTarget;
-      fly.current = appearTarget;
+      fly.current = visibility.fly;
       layoutCur.current = layoutTarget;
     } else if (appearTarget === 0) {
       appear.current = 0;
       fly.current = 0;
       layoutCur.current = layoutTarget;
     } else {
-      appear.current = THREE.MathUtils.damp(appear.current, 1, 7, dt);
-      fly.current = THREE.MathUtils.damp(fly.current, 1, 6, dt);
+      appear.current = THREE.MathUtils.damp(appear.current, visibility.fly, 7, dt);
+      fly.current = THREE.MathUtils.damp(fly.current, visibility.fly, 6, dt);
       layoutCur.current = THREE.MathUtils.damp(layoutCur.current, layoutTarget, 5, dt);
       if (appear.current > 0.997) appear.current = 1;
       if (fly.current > 0.997) fly.current = 1;

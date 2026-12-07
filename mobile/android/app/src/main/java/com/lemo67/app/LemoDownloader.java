@@ -17,9 +17,12 @@ import androidx.core.content.ContextCompat;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 模型下载：壳层唯一的入队点。
@@ -37,8 +40,23 @@ final class LemoDownloader {
 
     static final int REQUEST_WRITE_STORAGE = 7101;
     private static final long DEDUPE_WINDOW_MS = 10_000L;
+    private static final int PREFLIGHT_QUEUE_CAPACITY = 4;
+    private static final int RECENT_LIMIT = 64;
     private static final String DOWNLOAD_SUBDIR = "LEMO";
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    /**
+     * 有界预检队列：单线程顺序校验，最多排 4 个；超过直接拒绝并提示，
+     * 防止连点/恶意页面把无界 LinkedBlockingQueue 和 DNS/HTTP 连接堆爆。
+     */
+    private static final ExecutorService EXECUTOR = new ThreadPoolExecutor(
+            1, 1, 30L, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<Runnable>(PREFLIGHT_QUEUE_CAPACITY),
+            runnable -> {
+                Thread thread = new Thread(runnable, "lemo-download-preflight");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+    );
     /** 最近发起过的 URL，挡住双击/连点造成的重复下载；不持久化。 */
     private static final Map<String, Long> RECENT = new ConcurrentHashMap<>();
     /** 已进入预检、尚未 enqueue 的 URL。 */
@@ -74,9 +92,13 @@ final class LemoDownloader {
             );
             return;
         }
-        if (PENDING.putIfAbsent(raw, System.currentTimeMillis()) != null) {
-            toast(activity, "正在校验下载地址，请稍候");
-            return;
+        /* Map.putIfAbsent 是 API 24；minSdk 23 用同步 contains+put 等价实现。 */
+        synchronized (PENDING) {
+            if (PENDING.containsKey(raw)) {
+                toast(activity, "正在校验下载地址，请稍候");
+                return;
+            }
+            PENDING.put(raw, System.currentTimeMillis());
         }
         preflight(activity, webView, uri);
     }
@@ -101,13 +123,19 @@ final class LemoDownloader {
         // WebView.getSettings / CookieManager 只在 UI 线程取；后台预检只带字符串。
         final String userAgent = webView == null ? null : webView.getSettings().getUserAgentString();
         final String cookie = CookieManager.getInstance().getCookie(original);
-        EXECUTOR.execute(() -> {
-            try {
+        try {
+            EXECUTOR.execute(() -> {
+                try {
                 LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
                         userAgent, cookie, original, LemoDownloadPolicy::isAllowedRedirect);
                 if (probe == null) {
                     PENDING.remove(original);
                     toast(activity, "模型下载地址校验失败，请回到作品页重试");
+                    return;
+                }
+                if (probe.contentLength <= 0) {
+                    PENDING.remove(original);
+                    toast(activity, "无法确认模型文件大小，已取消下载");
                     return;
                 }
                 if (probe.contentLength > LemoDownloadPolicy.MAX_DOWNLOAD_BYTES) {
@@ -138,11 +166,15 @@ final class LemoDownloader {
                         PENDING.remove(original);
                     }
                 });
-            } catch (Exception error) {
-                PENDING.remove(original);
-                toast(activity, "模型下载地址不可达，请稍后重试");
-            }
-        });
+                } catch (Exception error) {
+                    PENDING.remove(original);
+                    toast(activity, "模型下载地址不可达，请稍后重试");
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            PENDING.remove(original);
+            toast(activity, "下载任务较多，请稍后再试");
+        }
     }
 
     private static void enqueue(MainActivity activity, WebView webView, String original,
@@ -193,6 +225,12 @@ final class LemoDownloader {
 
             manager.enqueue(request);
             RECENT.put(original, System.currentTimeMillis());
+            if (RECENT.size() > RECENT_LIMIT) {
+                long cutoff = System.currentTimeMillis() - DEDUPE_WINDOW_MS;
+                for (Map.Entry<String, Long> entry : RECENT.entrySet()) {
+                    if (entry.getValue() < cutoff) RECENT.remove(entry.getKey());
+                }
+            }
             toast(activity, "开始下载：" + fileName);
         } catch (Exception error) {
             toast(activity, "下载没有开始，请稍后重试");
@@ -218,7 +256,7 @@ final class LemoDownloader {
         Long last = RECENT.get(url);
         if (last == null) return false;
         if (now - last > DEDUPE_WINDOW_MS) {
-            RECENT.remove(url, last);
+            RECENT.remove(url);
             return false;
         }
         return true;

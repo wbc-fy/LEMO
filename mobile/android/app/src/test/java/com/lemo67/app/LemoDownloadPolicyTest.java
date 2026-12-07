@@ -104,7 +104,7 @@ public class LemoDownloadPolicyTest {
         String finalUrl = "https://lemo-mods-hb2.oss-cn-beijing.aliyuncs.com/mod-parts/b.glb?Expires=1800001000";
         assertTrue(LemoDownloadPolicy.canEnqueue(original, finalUrl, 1024L, "model/gltf-binary", NOW));
         // 头部未给长度（-1）仍可入队；0 字节与超限拒绝。
-        assertTrue(LemoDownloadPolicy.canEnqueue(original, finalUrl, -1L, null, NOW));
+        assertFalse(LemoDownloadPolicy.canEnqueue(original, finalUrl, -1L, null, NOW));
         assertFalse(LemoDownloadPolicy.canEnqueue(original, finalUrl, 0L, "model/gltf-binary", NOW));
         assertFalse(LemoDownloadPolicy.canEnqueue(
                 original, finalUrl, LemoDownloadPolicy.MAX_DOWNLOAD_BYTES + 1L, "model/gltf-binary", NOW));

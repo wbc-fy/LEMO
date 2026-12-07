@@ -2,6 +2,64 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V3.0 第一批：Android Alpha 加固与生产验收准备（2026-12-08）
+
+### Android 壳（`mobile/`）
+- **minSdk 23 兼容**：`LemoSecurityPolicy`/`LemoDownloadPolicy` 的 `Set.of` 改
+  `Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...)))`；lint `NewApi` 清掉
+  `Map.putIfAbsent`/双参 `remove`/`WebResourceRequest.isRedirect`/`RenderProcessGoneDetail.didCrash`；
+  `styles.xml` 的 API 27/29 属性加 `tools:targetApi`。
+- **主框架/桥收口**：主框架只允许 `https://lemo67.com`；`www` 在
+  `shouldOverrideUrlLoading`/`onPageStarted` 规范到 apex，`allowNavigation` 只剩 apex；
+  Release URL 精确等于 `https://lemo67.com/`，禁止 path/query/hash/userinfo。
+- **下载器**：预检改 1 线程 + 4 容量有界队列（拒绝时提示）；未知 `Content-Length`（≤0）拒绝；
+  `Content-Range` 优先取总长；重定向逐跳复验；重复下载/子框架下载限制保留。
+- **版本检测**：新增 `LemoVersionCheck`，启动后只读 `https://lemo67.com/app-version.json`
+  （5s/64KB/HTTPS），有新版本弹“去下载/问题反馈/稍后”；网络失败静默；不采集用户数据。
+- **WebView 冒烟**：`LemoPolicyInstrumentationTest` 在设备上跑策略；Activity 冒烟在硬件加速
+  模拟器通过。
+
+### 网站/后端
+- **R-11 行数配额**：`_mediaquota.js` 新增 `LEMO_MEDIA_MAX_ROWS`（默认 2000），create 时按 owner
+  分页统计 `posts/owned_models/virtual_collectibles/mod_parts` 行数，纯文字/空展柜也计入；
+  超限 429；新增 2 例 hook 测试。结算非原子等剩余项仍保持“部分关闭”。
+- **Worker 容器**：`read_only: true`、`cap_drop: ALL`、`no-new-privileges:true`、
+  `pids_limit: 128`、`/tmp` tmpfs（64m,noexec,nosuid）、`init: true`；Dockerfile 固定
+  `NODE_ENV=production`/`TMPDIR=/tmp` 且非 root。
+- **自动化验收**：新增 `tests/scripts/production-security-config.test.ts`（Caddy 安全头 +
+  Worker 隔离）、`tests/scripts/android-api-compat.test.ts`（Java 9+ API 静态门）、
+  `tests/build/partVisibility.test.ts`（reduced-motion 回归）、`tests/lib/app-version.test.ts`；
+  Android CI 增加 `lintDebug`。
+
+### 文档
+- 新增 [V3.0 第一批变更审计报告](docs/audit/2026-12-08-v3-batch1.md)：基线/提交 SHA、
+  逐项改动锚点、CI run/job、产物哈希、演练结果、未验证项与回滚方式。
+- 新增 [V3.0 下一阶段产品优先级](docs/planning/V3-NEXT.md)：设计师投稿/认领、无文件改件与实装关联、
+  看板与留存指标、小乐 Agent 站内只读检索；明确暂缓站内交易/后端迁移/前端重写/大型 AI。
+- 新增 [Android Alpha 内测与生产验收](docs/mobile/ALPHA_ACCEPTANCE.md)：签名 APK、真机
+  A1–A12 清单、版本检测/反馈、生产验收顺序与判据。
+- 更新 [人工验收清单](docs/SECURITY-MANUAL-ACCEPTANCE.md) §7、
+  [风险登记表](docs/SECURITY-RISK-REGISTER.md) R-11/R-16/MOBILE-R-08–12。
+
+### 发布前收尾（PR #122 后续提交）
+- **审计口径**：审计报告补统计基线（`origin/main` → HEAD；原生单测 main 22 → 30，+8），
+  并统一提交/文件计数口径。
+- **行数配额**：`ROW_QUOTAS` 排除 `users` 身份表（每人恒 1 行会整体偏移配额），
+  新增 4 例边界测试（users 排除、恰好 2000 拒绝、1999 放行、跨页累加）。
+- **下载 206**：`LemoDownloadProbe` 对 206 要求有效 `Content-Range` 总长，缺失/`*` 直接拒绝；
+  新增 3 例回归（HEAD 206 无总长、Range 206 无总长、200 全量）。
+- **版本清单**：正式签名包发布前 `public/app-version.json` 保持 `latestVersionCode=1`。
+- **风险口径**：MOBILE-R 状态统一为 §3 四词；PR 未合并前 MOBILE-R-08–12 记「未关闭」，
+  合并后凭 PR + 测试改判。
+
+### 验证
+- 网站 `tsc` 0 错；`vitest` **913 passed / 35 skipped**；`next build` 成功。
+- Android `testDebugUnitTest` **27/27**、`lintDebug` **0 error**、`assembleDebug` 成功；
+  Alpha 签名 release（versionCode 100）用**临时测试 keystore** 构建并通过 `apksigner`，不是生产密钥。
+- `npm run drill:all`：**MIGRATION DRILL PASS + RESTORE DRILL PASS**（临时目录/临时 PB，不碰生产）。
+- `preflight --env .env.production.example --prod`：27 项中 7 项 FAIL，均为占位/待填配置（超管口令、Turnstile、管理员 ID、备份 ACL 等）；说明预检能拦住“示例配置直接上线”。
+- 真实生产凭据、OSS 控制台、账号处置仍由所有者执行；步骤见 `docs/SECURITY-MANUAL-ACCEPTANCE.md` §7。
+
 ## 未发布 · P12 复审：媒体配额对账误报与 recalc 覆盖竞态（2026-12-07）
 
 R-11 媒体配额层两个已确认缺陷的修复（测试先行，修复前先跑红）：

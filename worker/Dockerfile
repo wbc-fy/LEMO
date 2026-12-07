@@ -16,6 +16,11 @@ RUN npm ci --omit=dev ${NPM_REGISTRY:+--registry=${NPM_REGISTRY}}
 
 COPY *.mjs ./
 
+# 只读根文件系统下的唯一可写点（compose tmpfs 也挂这里）。
+ENV NODE_ENV=production \
+    TMPDIR=/tmp
+RUN mkdir -p /tmp && chown node:node /tmp
+
 # node 用户只读挂载加工身份的凭据卷。
 USER node
 

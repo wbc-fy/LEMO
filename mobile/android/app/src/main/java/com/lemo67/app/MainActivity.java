@@ -1,6 +1,7 @@
 package com.lemo67.app;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -50,6 +51,8 @@ public class MainActivity extends BridgeActivity {
     private Runnable hideSplashRunnable;
     private boolean splashHidden;
     private boolean recoveryDialogShowing;
+    private boolean versionCheckStarted;
+    private boolean lastBackAtSet;
     private long lastBackAt;
     private Uri pendingDownloadUri;
     private String pendingDownloadDisposition;
@@ -170,6 +173,49 @@ public class MainActivity extends BridgeActivity {
 
     public void onWebPageFinished() {
         hideSplash();
+        checkVersionOnce();
+    }
+
+    /**
+     * Alpha 版本检测：只读站点静态 app-version.json，后台线程执行；
+     * 网络失败静默忽略，不阻塞首屏、不弹错误。
+     */
+    private void checkVersionOnce() {
+        if (versionCheckStarted || isFinishing() || isDestroyed()) return;
+        versionCheckStarted = true;
+        Thread worker = new Thread(() -> {
+            LemoVersionCheck.Manifest manifest = LemoVersionCheck.fetch();
+            if (!LemoVersionCheck.isUpdateAvailable(BuildConfig.VERSION_CODE, manifest)) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                String updateUrl = LemoVersionCheck.safeUrl(manifest.updateUrl);
+                String feedbackUrl = LemoVersionCheck.safeUrl(manifest.feedbackUrl);
+                AlertDialog.Builder builder = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("发现新版本")
+                        .setMessage("当前版本 " + BuildConfig.VERSION_NAME
+                                + "，Alpha 渠道最新版本 " + manifest.latestVersionCode
+                                + "。建议更新后再继续验收。")
+                        .setPositiveButton("去下载", (dialog, which) -> {
+                            if (!updateUrl.isEmpty()) openExternalUrl(updateUrl);
+                        })
+                        .setNegativeButton("稍后", null);
+                if (!feedbackUrl.isEmpty()) {
+                    builder.setNeutralButton("问题反馈", (dialog, which) -> openExternalUrl(feedbackUrl));
+                }
+                builder.show();
+            });
+        }, "lemo-version-check");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void openExternalUrl(String url) {
+        if (!LemoSecurityPolicy.isSafeExternalUrl(url)) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) {
+            showSecurityToast("没有可打开该链接的应用");
+        }
     }
 
     void showSecurityToast(String message) {
@@ -181,7 +227,7 @@ public class MainActivity extends BridgeActivity {
     public void onRendererGone(RenderProcessGoneDetail detail) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed() || recoveryDialogShowing) return;
-            boolean crashed = detail != null && detail.didCrash();
+            boolean crashed = Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash();
             SharedPreferences prefs = getSharedPreferences(RECOVERY_PREFS, MODE_PRIVATE);
             long now = System.currentTimeMillis();
             long last = prefs.getLong(KEY_LAST_RECOVERY, 0L);
@@ -271,10 +317,11 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 long now = System.currentTimeMillis();
-                if (now - lastBackAt <= EXIT_CONFIRM_WINDOW_MS) {
+                if (lastBackAtSet && now - lastBackAt <= EXIT_CONFIRM_WINDOW_MS) {
                     finish();
                 } else {
                     lastBackAt = now;
+                    lastBackAtSet = true;
                     Toast.makeText(MainActivity.this, "再按一次返回键退出乐模", Toast.LENGTH_SHORT).show();
                 }
             }

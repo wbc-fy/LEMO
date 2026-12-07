@@ -1,5 +1,6 @@
 package com.lemo67.app;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -11,7 +12,20 @@ public class LemoSecurityPolicyTest {
     public void mainFrameOnlyAllowsLemoHttpsOrigins() {
         assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://lemo67.com/"));
         assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://lemo67.com/build/lm01?x=1#top"));
-        assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://www.lemo67.com/login"));
+        assertFalse(LemoSecurityPolicy.isAllowedMainFrame("https://www.lemo67.com/login"));
+        assertFalse(LemoSecurityPolicy.isBridgeOrigin("https://www.lemo67.com/login"));
+    }
+
+    @Test
+    public void wwwIsCanonicalizedToApexBeforeBridgeInjection() {
+        assertTrue(LemoSecurityPolicy.isWwwMainFrame("https://www.lemo67.com/login"));
+        assertEquals("https://lemo67.com/login",
+                LemoSecurityPolicy.canonicalMainFrame("https://www.lemo67.com/login"));
+        assertEquals("https://lemo67.com/build/lm01?x=1#top",
+                LemoSecurityPolicy.canonicalMainFrame("https://www.lemo67.com/build/lm01?x=1#top"));
+        assertEquals("https://www.lemo67.com:8443/login",
+                LemoSecurityPolicy.canonicalMainFrame("https://www.lemo67.com:8443/login"));
+        assertEquals("https://lemo67.com/", LemoSecurityPolicy.canonicalMainFrame("https://lemo67.com/"));
     }
 
     @Test

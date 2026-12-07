@@ -2,6 +2,9 @@ package com.lemo67.app;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
@@ -9,18 +12,24 @@ import java.util.Set;
  * 壳层导航安全策略（纯 Java，可在 JVM 单测中验证）。
  *
  * 边界：
- * - 主框架：只允许 LEMO 自有 HTTPS origin；开发构建额外允许模拟器本机地址。
+ * - 主框架：只允许 https://lemo67.com（apex）；www 先规范化到 apex，
+ *   保证 Capacitor 原生桥只注入唯一桥 origin；开发构建额外允许模拟器本机地址。
  * - 子资源：只禁止危险协议/明文；HTTPS 的 CDN、OSS、Turnstile 保持可达，
  *   避免把未来新增的合法子资源域名误杀。
- * - 外部窗口：只接受 http/https，且由用户手势触发（由 WebChromeClient 判断）。
+ * - 外部窗口：只接受 HTTPS，且由用户手势触发（由 WebChromeClient 判断）。
  * - 桥：Capacitor 只向 app origin 注入；这里不把外部 origin 放进 WebView。
  */
 final class LemoSecurityPolicy {
 
     static final String APP_HOST = "lemo67.com";
     static final String WWW_HOST = "www.lemo67.com";
-    private static final Set<String> APP_HOSTS = Set.of(APP_HOST, WWW_HOST);
-    private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "10.0.2.2");
+    /* minSdk 23：Set.of 是 Java 9 API，旧系统会 NoSuchMethodError。 */
+    private static final Set<String> APP_HOSTS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(APP_HOST))
+    );
+    private static final Set<String> LOCAL_HOSTS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("localhost", "127.0.0.1", "10.0.2.2"))
+    );
 
     private LemoSecurityPolicy() {}
 
@@ -32,7 +41,7 @@ final class LemoSecurityPolicy {
         return host != null && LOCAL_HOSTS.contains(host.toLowerCase(Locale.ROOT));
     }
 
-    /** 主框架是否允许留在 WebView。release 只允许 https://lemo67.com 与 www。 */
+    /** 主框架是否允许留在 WebView。只允许 https://lemo67.com，不接受 www/其他子域。 */
     static boolean isAllowedMainFrame(String rawUrl) {
         URI uri = parse(rawUrl);
         if (uri == null || uri.getHost() == null || uri.getUserInfo() != null) return false;
@@ -40,6 +49,38 @@ final class LemoSecurityPolicy {
         if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
         int port = uri.getPort();
         return port == -1 || port == 443;
+    }
+
+    /** 原生桥只注入这个唯一 origin；www 页面必须先规范化，不允许直接拿到桥。 */
+    static boolean isBridgeOrigin(String rawUrl) {
+        return isAllowedMainFrame(rawUrl);
+    }
+
+    /** 旧域名 www 的导航在主框架内规范到 apex，路径/查询/锚点保持不变。 */
+    static String canonicalMainFrame(String rawUrl) {
+        URI uri = parse(rawUrl);
+        if (uri == null || uri.getHost() == null || uri.getUserInfo() != null) return rawUrl;
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return rawUrl;
+        int port = uri.getPort();
+        if (port != -1 && port != 443) return rawUrl;
+        if (!WWW_HOST.equalsIgnoreCase(uri.getHost())) return rawUrl;
+        try {
+            return new URI("https", null, APP_HOST, -1, uri.getPath(), uri.getQuery(), uri.getFragment()).toString();
+        } catch (URISyntaxException ignored) {
+            return rawUrl;
+        }
+    }
+
+    static boolean isWwwMainFrame(String rawUrl) {
+        URI uri = parse(rawUrl);
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme())
+                && WWW_HOST.equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 || uri.getPort() == 443)
+                && uri.getUserInfo() == null;
+    }
+
+    static boolean isAboutBlank(String rawUrl) {
+        return rawUrl != null && ("about:blank".equalsIgnoreCase(rawUrl.trim()));
     }
 
     /** 开发/调试时允许 http://10.0.2.2:3000 之类的本机地址。 */

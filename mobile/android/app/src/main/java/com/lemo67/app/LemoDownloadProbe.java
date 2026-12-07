@@ -82,7 +82,20 @@ final class LemoDownloadProbe {
                     redirects += 1;
                     continue;
                 }
-                if (code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
+                if (code == HttpURLConnection.HTTP_PARTIAL) {
+                    /* 206 必须带有效 Content-Range 总长；只有 Content-Length 时它只是
+                       Range 片段长度（如 1 字节），拿它当文件大小会让 64MB 上限失效。 */
+                    long total = parseContentRangeLength(connection.getHeaderField("Content-Range"));
+                    if (total <= 0) return null;
+                    return new Probe(
+                            current,
+                            total,
+                            connection.getContentType(),
+                            connection.getHeaderField("Content-Disposition"),
+                            redirects
+                    );
+                }
+                if (code == HttpURLConnection.HTTP_OK) {
                     return new Probe(
                             current,
                             contentLength(connection),
@@ -128,9 +141,21 @@ final class LemoDownloadProbe {
             connection.setRequestProperty("Range", RANGE);
             connection.connect();
             int code = connection.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) return null;
-            long length = parseContentRangeLength(connection.getHeaderField("Content-Range"));
-            if (length <= 0) length = contentLength(connection);
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
+                long total = parseContentRangeLength(connection.getHeaderField("Content-Range"));
+                /* Range 请求被满足（206）却没有总长 → 拒绝；不许退回 Content-Length。 */
+                if (total <= 0) return null;
+                return new Probe(
+                        current,
+                        total,
+                        connection.getContentType(),
+                        connection.getHeaderField("Content-Disposition"),
+                        redirects
+                );
+            }
+            if (code != HttpURLConnection.HTTP_OK) return null;
+            /* 服务端忽略 Range 直接回 200：Content-Length 就是完整大小。 */
+            long length = contentLength(connection);
             return new Probe(
                     current,
                     length,
@@ -157,6 +182,9 @@ final class LemoDownloadProbe {
 
     /** API 23 没有 getContentLengthLong；从响应头解析，失败再退回 int 版本。 */
     private static long contentLength(HttpURLConnection connection) {
+        /* HEAD 也可能收到 206/Range 响应；Content-Range 的 total 才是完整文件大小。 */
+        long rangeTotal = parseContentRangeLength(connection.getHeaderField("Content-Range"));
+        if (rangeTotal > 0) return rangeTotal;
         String raw = connection.getHeaderField("Content-Length");
         if (raw != null) {
             try {

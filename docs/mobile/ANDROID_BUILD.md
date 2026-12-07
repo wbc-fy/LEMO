@@ -82,7 +82,9 @@ server: {
 - `CapacitorHttp`、`CapacitorCookies` 显式关闭；`allowMixedContent=false`。
 - WebView 禁止 `file://` / `content://` 导航与文件 URL 跨域；Release 禁止调试、禁止明文。
 - 旧 WebView：`android.minWebViewVersion=80`；minSdk 23，规避 Android 4.2 前
-  `addJavascriptInterface` 风险。
+  `addJavascriptInterface` 风险。壳层 Java 禁止 Java 9+ 集合工厂（`Set.of` 等），
+  由 `tests/scripts/android-api-compat.test.ts` 静态门禁。
+- 主框架只允许 `https://lemo67.com`；`www` 规范到 apex，桥只注入唯一 origin。
 - 下载只接受：
   - `mods.lemo67.com` 与 `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；
   - 路径必须位于 `/mod-parts/` 且以 `.glb` / `.stl` 结尾；拒绝 userinfo、过期签名、路径穿越、非 HTTPS、非 443 端口；
@@ -180,4 +182,6 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 - 下载预检逐跳校验后把**终态 URL**交给 DownloadManager；DownloadManager 执行最终请求时
   仍可能自行跟随进一步重定向（壳层不可观测），存在二次重定向 TOCTOU 的理论窗口；
   逐跳预检降低但不消除风险，不等价于完全自管下载器。
-- 未做推送、深链、应用内更新、崩溃上报，均列入后续版本。
+- 应用内更新只做“发现新版本 → 打开下载页”，不做静默安装/差量更新；
+- 未做推送、深链、崩溃上报，均列入后续版本。
+- 版本检测输入是站点静态 `public/app-version.json`；发版时必须同步 `latestVersionCode`。

@@ -15,7 +15,8 @@ const isProduction = profile === "production";
 const configuredUrl = process.env.LEMO_APP_URL?.trim() || "https://lemo67.com";
 
 const APP_ORIGIN = "https://lemo67.com";
-const PRODUCTION_HOSTS = ["lemo67.com", "www.lemo67.com"];
+/* APK 原生桥只允许唯一 apex origin；www 由壳层规范化，不进入桥。 */
+const PRODUCTION_HOSTS = ["lemo67.com"];
 const DEVELOPMENT_EXTRA_HOSTS = ["10.0.2.2", "localhost", "127.0.0.1"];
 
 let appUrl: URL;
@@ -41,6 +42,12 @@ if (isProduction && appUrl.protocol !== "https:") {
 }
 if (isProduction && appUrl.origin !== APP_ORIGIN) {
   throw new Error(`正式包固定加载 ${APP_ORIGIN}，当前为 ${appUrl.origin}。`);
+}
+if (isProduction && (appUrl.pathname !== "/" || appUrl.search !== "" || appUrl.hash !== "")) {
+  throw new Error("正式包只允许根路径，不允许 path/query/hash。");
+}
+if (isProduction && (appUrl.username !== "" || appUrl.password !== "")) {
+  throw new Error("正式包地址不允许携带 userinfo。");
 }
 
 const navigationAllowlist = Array.from(allowedHosts);
