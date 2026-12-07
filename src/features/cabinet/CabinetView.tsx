@@ -52,14 +52,16 @@ interface CabinetViewProps {
   works?: ModPart[];
   /** 获赞合计（公开展柜头展示用；由 RSC 从帖子聚合传入） */
   likes?: number;
-  /** R-10：公开展柜首屏分页元数据（own 模式不传 → 原行为） */
-  initialPaging?: Partial<Record<"models" | "virtual" | "sets", { page: number; totalItems: number; totalPages: number; perPage: number }>>;
+  /** R-10：公开展柜首屏分页元数据（own 模式不传 → 原行为）。
+   *  R-10 后续：`paged` 区分「服务端真分页」与「离线全量回落」——只有真分页才把
+   *  搜索/筛选/排序下推服务端；计数一律用返回的 totalItems（不是已加载条数）。 */
+  initialPaging?: Partial<Record<"models" | "virtual" | "sets", { page: number; totalItems: number; totalPages: number; perPage: number; paged: boolean }>>;
 }
 
 /** 公开展柜分页的“加载更多”：沿用现有 soft 按钮样式，不新增视觉范式。 */
 function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: ReturnType<typeof useCabinetData> }) {
   const paging = data.paging[kind];
-  if (!paging || paging.page >= paging.totalPages) return null;
+  if (!paging?.paged || paging.page >= paging.totalPages) return null;
   return (
     <div className="lm-row" style={{ justifyContent: "center", marginTop: 12 }}>
       <Button variant="soft" loading={data.loadingMore === kind} onClick={() => void data.loadMore(kind)}>
@@ -129,8 +131,8 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           owner={owner}
           worksCount={works ? works.length : undefined}
           totalBoxes={data.totalBoxes}
-          virtualCount={data.virtual.length}
-          setsCount={data.sets.length}
+          virtualCount={data.virtualTotal}
+          setsCount={data.setsTotal}
           likes={likes}
           section={data.section}
           onSection={(next) => {
@@ -145,14 +147,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         <CabinetHeader10
           owner={owner}
           totalBoxes={data.totalBoxes}
-          virtualCount={data.virtual.length}
-          setsCount={data.sets.length}
+          virtualCount={data.virtualTotal}
+          setsCount={data.setsTotal}
           stats={[
             /* 自己的展柜：统计要能对上本页的东西（实体/虚拟/收藏集），
                不摆「作品 / 获赞」这种公开展示向的指标（那是公开主页的事） */
             { label: "实体藏品", value: data.totalBoxes },
-            { label: "虚拟收藏", value: data.virtual.length },
-            { label: "收藏集", value: data.sets.length },
+            { label: "虚拟收藏", value: data.virtualTotal },
+            { label: "收藏集", value: data.setsTotal },
             { label: "粉丝", value: owner.stats?.followers ?? 0 },
           ]}
           section={data.section}
@@ -202,7 +204,9 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
           filteredModels={data.filteredModels}
-          modelsCount={data.models.length}
+          /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」
+             与「展柜本来就空」判错，且数字随翻页增长 */
+          modelsCount={data.modelsTotal}
           mode={mode}
           statusFilter={data.statusFilter}
           onStatusFilter={data.setStatusFilter}

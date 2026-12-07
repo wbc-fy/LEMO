@@ -45,9 +45,11 @@ export default async function PublicCabinetPage({ params }: Props) {
           initialVirtual={virtualPage.items}
           initialSets={setsPage.items}
           initialPaging={{
-            models: { page: modelsPage.page, totalItems: modelsPage.totalItems, totalPages: modelsPage.totalPages, perPage: modelsPage.perPage },
-            virtual: { page: virtualPage.page, totalItems: virtualPage.totalItems, totalPages: virtualPage.totalPages, perPage: virtualPage.perPage },
-            sets: { page: setsPage.page, totalItems: setsPage.totalItems, totalPages: setsPage.totalPages, perPage: setsPage.perPage },
+            /* R-10 后续：paged 一并下传——hook 据此决定搜索/筛选/排序走服务端
+               （真分页）还是客户端全量过滤（离线/本地演示回落） */
+            models: { page: modelsPage.page, totalItems: modelsPage.totalItems, totalPages: modelsPage.totalPages, perPage: modelsPage.perPage, paged: modelsPage.paged },
+            virtual: { page: virtualPage.page, totalItems: virtualPage.totalItems, totalPages: virtualPage.totalPages, perPage: virtualPage.perPage, paged: virtualPage.paged },
+            sets: { page: setsPage.page, totalItems: setsPage.totalItems, totalPages: setsPage.totalPages, perPage: setsPage.perPage, paged: setsPage.paged },
           }}
           works={partsPage?.parts ?? []}
           likes={likes}

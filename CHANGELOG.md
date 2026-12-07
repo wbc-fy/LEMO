@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 公开展柜分页语义修正（R-10 后续，2026-12-07）
+
+#106 只做到「一次取一页」：搜索/筛选/排序仍由客户端对**已加载页**做，于是搜「第 3 页的藏品」永远搜不到、排序只在页内生效，头卡与空态计数还会随翻页增长。
+
+- `getOwnedModelsPage / getVirtualCollectiblesPage / getCollectionSetsPage` 增加可选 `{ status, q, sortKey, sortDir }`，翻译成 PB `filter`（状态等值 + `modelName/brand/craftNote` 的 `~` LIKE，用户输入经 `q()` 转义）与 `sort`（白名单：`addedAt → created/-created`、`price → price/-price`、`name → modelName/-modelName`，未知 key 回落 `-created,id`，`id` 作稳定次键防跨页漂移）。
+- `useCabinetData`：搜索 250ms 防抖（新增 `src/lib/useDebouncedValue.ts`）；条件变化即把分页重置为 1、清空列表、带同一组条件重跑首屏（迟到旧响应按请求代次丢弃）；「加载更多」沿用同一组条件。`paged=false`（own 模式/离线演示）保持原全量本地筛选。
+- 计数改用服务端 `totalItems`（实体/虚拟/收藏集三处）：`PhysicalSection` 的 `modelsCount` 与头卡统计不再等于「已加载条数」，筛选后为空与展柜本来就空的空态文案判定恢复正确。
+- 静态守卫 `tests/lib/pagination-static-guard.test.ts`：门禁文件禁止无 `filter` 的 `getFullList`（`getOwnedModelsByIds` 白名单放行），并断言三个 Page 函数与 `getCommentsPage` 内部走 `getList`。
+
+回归：`tests/lib/pagination-semantics.test.ts`（24 例）、`tests/ui/cabinet-search.test.tsx`（7 例）、静态守卫（5 例）。
+
 ## 未发布 · R-16 Worker 单件硬上限与队列自愈（2026-12-07）
 
 P2 第三批让领取/续租/结算/回收原子化，但单件加工没有上限：卡死件靠心跳永久占租约、

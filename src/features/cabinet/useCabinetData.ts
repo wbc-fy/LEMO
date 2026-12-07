@@ -16,8 +16,18 @@
  *   收藏/收藏集需在客户端合并进列表。接入真后端后此 effect 可整体
  *   移除，删除面收在本 hook 一处。
  * 2026-10 模块化重构自 CabinetView.tsx 迁出，语句逐字迁移。
+ *
+ * R-10 后续（公开展柜分页语义）——本文件三条硬纪律：
+ *   1. **搜索/筛选/排序下推服务端**：真分页（paged=true）时条件变化不本地过滤，
+ *      而是把 page 重置为 1、清空列表、带同一组条件重新请求首屏；否则用户搜索
+ *      「第 3 页的藏品」永远搜不到（filteredModels 只覆盖已加载页）。
+ *   2. **「加载更多」沿用同一组条件**：续页请求必须带当前搜索/筛选/排序，
+ *      否则第 2 页会把无关条目续到已过滤列表里。
+ *   3. **计数用服务端 totalItems**：items.length 只是"已加载条数"，既会让
+ *      「筛选后为空」与「展柜本来就空」判定错位，也会随翻页增长。
+ *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
   deleteOwnedModel,
@@ -39,7 +49,14 @@ import type {
   User,
   VirtualCollectible,
 } from "@/lib/types";
+import useDebouncedValue from "@/lib/useDebouncedValue";
 import { cn, copyText, storageGet, storageSet } from "@/lib/utils";
+
+/** 展柜三类数据的分页状态。paged=false = 全量本地结果（own 模式/离线演示），
+ *  不参与「加载更多」与服务端条件重跑（R-10 后续）。 */
+type PagingState = { page: number; totalItems: number; totalPages: number; perPage: number; paged: boolean };
+
+type CabinetKind = "models" | "virtual" | "sets";
 
 interface UseCabinetDataOptions {
   mode: "own" | "public";
@@ -47,10 +64,13 @@ interface UseCabinetDataOptions {
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
   initialSets: CollectionSet[];
-  initialPaging?: Partial<Record<"models" | "virtual" | "sets", { page: number; totalItems: number; totalPages: number; perPage: number }>>;
+  /**
+   * R-10：公开展柜首屏分页元数据（own 模式不传 → 原行为）。
+   * R-10 后续：`paged` 区分「真分页」与「离线全量回落」——只有真分页才把
+   * 搜索/筛选/排序下推服务端并续页；离线/本地演示仍走全量本地筛选。
+   */
+  initialPaging?: Partial<Record<CabinetKind, PagingState>>;
 }
-
-type PagingState = { page: number; totalItems: number; totalPages: number; perPage: number };
 
 export interface CabinetDataApi {
   /* ---- 分区/筛选/搜索/排序/布局 ---- */
@@ -73,8 +93,17 @@ export interface CabinetDataApi {
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
   filteredModels: OwnedModel[];
+  /** 实体藏品计数：真分页 = 服务端 totalItems（不是已加载条数） */
+  modelsTotal: number;
+  /** 虚拟收藏计数：真分页 = 服务端 totalItems */
+  virtualTotal: number;
+  /** 收藏集计数：真分页 = 服务端 totalItems */
+  setsTotal: number;
+  /** 实体藏品总数（own 模式按盒数累计；真分页拿不到盒数总和 → 用行数 totalItems） */
   totalBoxes: number;
   catalogModels: BuildModelSummary[];
+  /** 条件变化后的首屏重跑中（列表已清空，等待第 1 页返回） */
+  refreshing: boolean;
   /* ---- 抽屉开关态（添加/编辑/详情） ---- */
   addOpen: boolean;
   setAddOpen: (open: boolean) => void;
@@ -104,9 +133,9 @@ export interface CabinetDataApi {
   onSetSaved: (set: CollectionSet) => void;
   onShare: () => Promise<void>;
   /** R-10：公开展柜分页状态与加载更多 */
-  paging: Partial<Record<"models" | "virtual" | "sets", PagingState>>;
-  loadingMore: "models" | "virtual" | "sets" | null;
-  loadMore: (kind: "models" | "virtual" | "sets") => Promise<void>;
+  paging: Partial<Record<CabinetKind, PagingState>>;
+  loadingMore: CabinetKind | null;
+  loadMore: (kind: CabinetKind) => Promise<void>;
 }
 
 export default function useCabinetData({
@@ -126,8 +155,9 @@ export default function useCabinetData({
   const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
   const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
-  const [paging, setPaging] = useState<Partial<Record<"models" | "virtual" | "sets", PagingState>>>(initialPaging ?? {});
-  const [loadingMore, setLoadingMore] = useState<"models" | "virtual" | "sets" | null>(null);
+  const [paging, setPaging] = useState<Partial<Record<CabinetKind, PagingState>>>(initialPaging ?? {});
+  const [loadingMore, setLoadingMore] = useState<CabinetKind | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<CollectionSet | null>(null);
@@ -137,6 +167,11 @@ export default function useCabinetData({
   /** 型号库（收藏集心愿单可从中挑选期望拥有的模型） */
   const [catalogModels, setCatalogModels] = useState<BuildModelSummary[]>([]);
   const toast = useToast();
+
+  /** 首屏是否来自服务端真分页（own 模式不传 initialPaging → false，保持全量本地语义） */
+  const pagedMode = Boolean(initialPaging?.models?.paged);
+  /** 实体区每页条数：续页/重跑沿用首屏口径（RSC 传下来的 perPage） */
+  const modelsPerPage = initialPaging?.models?.perPage || 24;
 
   /* 挂载后拉取型号库（仅 own 模式需要：编辑收藏集的心愿单） */
   useEffect(() => {
@@ -221,8 +256,62 @@ export default function useCabinetData({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* 实体藏品：状态筛选 → 关键词搜索 → 排序（三级管线，只读派生不改数据） */
+  /* ---------- R-10 后续：公开展柜的搜索/筛选/排序下推服务端 ---------- */
+
+  /* 搜索词防抖 250ms：击键收敛后才把条件下发给服务端（沿用项目内联防抖同构写法） */
+  const debouncedQuery = useDebouncedValue(query, 250);
+
+  /** 当前查询条件指纹：与「已应用条件」比对，只有真正变化才回服务端重跑首页 */
+  const conditionsKey = pagedMode
+    ? `${statusFilter}|${debouncedQuery.trim()}|${sortKey}|${sortDir}`
+    : "";
+  const appliedKey = useRef(conditionsKey);
+  /** 请求代次：迟到的旧条件响应不得覆盖新条件的结果（同 SearchView 异步生命周期纪律） */
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    if (!pagedMode) return; // 全量本地路径：客户端管线直接过滤，无需回服务端
+    if (appliedKey.current === conditionsKey) return; // 条件未变（含首屏）：吃 RSC 数据，不白打一轮
+    appliedKey.current = conditionsKey;
+    const seq = ++requestSeq.current;
+    setRefreshing(true);
+    /* 条件一变，旧的已加载页就不属于当前查询：清空列表 + 分页重置到第 1 页。
+       不清会留下「新条件 + 旧页条目」混排，且分页页码会从旧位置续错。 */
+    setModels([]);
+    setPaging((p) => ({
+      ...p,
+      models: { page: 1, totalItems: 0, totalPages: 1, perPage: p.models?.perPage || modelsPerPage, paged: true },
+    }));
+    void getOwnedModelsPage(owner.id, 1, modelsPerPage, {
+      status: statusFilter,
+      q: debouncedQuery,
+      sortKey,
+      sortDir,
+    })
+      .then((res) => {
+        if (seq !== requestSeq.current) return; // 旧条件的迟到响应：丢弃
+        setModels(res.items);
+        setPaging((p) => ({
+          ...p,
+          models: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged },
+        }));
+      })
+      .catch(() => {
+        if (seq !== requestSeq.current) return;
+        toast.show("展柜加载失败，请重试", "error");
+      })
+      .finally(() => {
+        if (seq === requestSeq.current) setRefreshing(false);
+      });
+    // 条件任一项变化都重跑（conditionsKey 已编码四项）；owner 切换同样重跑
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagedMode, conditionsKey, owner.id]);
+
+  /* 实体藏品派生：真分页时服务端已按同一组条件过滤/排序 → 直接用 models 渲染；
+     全量本地（own 模式 / 离线演示回落）走原三级管线：状态筛选 → 关键词 → 排序 */
   const filteredModels = useMemo(() => {
+    if (pagedMode) return models;
+
     let list = statusFilter === "all" ? models : models.filter((m) => m.status === statusFilter);
 
     /* 搜索：名称 / 厂商 / 备注描述 / 制作日志 / 状态中文标签，任一命中即保留 */
@@ -255,10 +344,20 @@ export default function useCabinetData({
       list = [...list].sort((a, b) => (ts(a.addedAt) - ts(b.addedAt)) * dir);
     }
     return list;
-  }, [models, statusFilter, query, sortKey, sortDir]);
+  }, [pagedMode, models, statusFilter, query, sortKey, sortDir]);
 
-  /* 藏品总数（同型号多盒按盒数累计，仅实体区展示） */
-  const totalBoxes = useMemo(() => models.reduce((sum, m) => sum + (m.boxes || 1), 0), [models]);
+  /* 计数语义（R-10 后续）：真分页用服务端 totalItems——items.length 只是"已加载条数"，
+     既会把「筛选后为空」误判成「展柜本来就空」，也会随翻页一路增长。 */
+  const modelsTotal = paging.models?.totalItems ?? models.length;
+  const virtualTotal = paging.virtual?.totalItems ?? virtual.length;
+  const setsTotal = paging.sets?.totalItems ?? sets.length;
+
+  /* 藏品总数（同型号多盒按盒数累计，仅实体区展示）：
+     own 模式按盒数累计；真分页拿不到盒数总和（服务端只给行数）→ 用 totalItems 诚实呈现 */
+  const totalBoxes = useMemo(
+    () => (pagedMode ? modelsTotal : models.reduce((sum, m) => sum + (m.boxes || 1), 0)),
+    [pagedMode, modelsTotal, models]
+  );
 
   const onAdded = useCallback((item: OwnedModel) => {
     setModels((list) => [item, ...list]);
@@ -330,40 +429,47 @@ export default function useCabinetData({
     layout === "compact" && "lm-grid-cabinet--compact"
   );
 
-  const loadMore = useCallback(async (kind: "models" | "virtual" | "sets") => {
+  const loadMore = useCallback(async (kind: CabinetKind) => {
     const current = paging[kind];
-    if (!current || current.page >= current.totalPages || loadingMore) return;
+    /* paged=false（全量本地/离线演示）没有续页；首屏重跑中也不许续页（条件正在换） */
+    if (!current?.paged || current.page >= current.totalPages || loadingMore || refreshing) return;
     setLoadingMore(kind);
     try {
       const next = current.page + 1;
       if (kind === "models") {
-        const res = await getOwnedModelsPage(owner.id, next, current.perPage || 24);
+        /* 续页必须沿用当前搜索/筛选/排序，否则第 2 页会续进无关条目 */
+        const res = await getOwnedModelsPage(owner.id, next, current.perPage || modelsPerPage, {
+          status: statusFilter,
+          q: debouncedQuery,
+          sortKey,
+          sortDir,
+        });
         setModels((list) => {
           const seen = new Set(list.map((m) => m.id));
           return [...list, ...res.items.filter((m) => !seen.has(m.id))];
         });
-        setPaging((p) => ({ ...p, models: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+        setPaging((p) => ({ ...p, models: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged } }));
       } else if (kind === "virtual") {
         const res = await getVirtualCollectiblesPage(owner.id, next, current.perPage || 12);
         setVirtual((list) => {
           const seen = new Set(list.map((v) => v.id));
           return [...list, ...res.items.filter((v) => !seen.has(v.id))];
         });
-        setPaging((p) => ({ ...p, virtual: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+        setPaging((p) => ({ ...p, virtual: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged } }));
       } else {
         const res = await getCollectionSetsPage(owner.handle, next, current.perPage || 12);
         setSets((list) => {
           const seen = new Set(list.map((s) => s.id));
           return [...list, ...res.items.filter((s) => !seen.has(s.id))];
         });
-        setPaging((p) => ({ ...p, sets: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage } }));
+        setPaging((p) => ({ ...p, sets: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged } }));
       }
     } catch {
       toast.show("加载更多失败，请重试", "error", () => void loadMore(kind));
     } finally {
       setLoadingMore(null);
     }
-  }, [owner.id, owner.handle, paging, loadingMore, toast]);
+  }, [owner.id, owner.handle, paging, loadingMore, refreshing, toast, statusFilter, debouncedQuery, sortKey, sortDir, modelsPerPage]);
 
   return {
     section,
@@ -382,8 +488,12 @@ export default function useCabinetData({
     virtual,
     sets,
     filteredModels,
+    modelsTotal,
+    virtualTotal,
+    setsTotal,
     totalBoxes,
     catalogModels,
+    refreshing,
     addOpen,
     setAddOpen,
     editorOpen,
