@@ -7,6 +7,7 @@
 | 启动主站或跑基础验证 | [根 README](../README.md#本地开发) | [脚本索引](../scripts/README.md)、[环境与构建经验](LESSONS.md#environment) |
 | 复跑后端备选方案 | [Java + MySQL + Redis 启动说明](../experiments/backend-lab-r2/README.md) | [实验结论与归档](../experiments/backend-lab-r2/docs/report.md) |
 | 改表单、增加字段或调权限 | [表单与字段经验](LESSONS.md#data-changes) | [PocketBase 钩子与权限经验](LESSONS.md#pocketbase) |
+| 查安全整改风险编号、关闭状态与剩余事项 | [安全风险登记表](SECURITY-RISK-REGISTER.md) | [人工验收清单](SECURITY-MANUAL-ACCEPTANCE.md)、[封禁覆盖矩阵](SECURITY-BAN-MATRIX.md) |
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |

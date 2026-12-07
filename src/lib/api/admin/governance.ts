@@ -74,6 +74,16 @@ export async function setShopStatus(id: string, status: "active" | "disabled"): 
   await pb().collection("shops").update(id, { status }, { requestKey: rk() });
 }
 
+/**
+ * R-14：核准店铺外链（运营把店主改过的 url 复核通过）。
+ * needsReview 只由服务端钩子写：**url 未变的更新不会改复核位**，所以这里显式置 false
+ * 是唯一放行通道（店主自己 PATCH false 会被 shopsguard 还原）。
+ */
+export async function approveShopReview(id: string): Promise<void> {
+  await requireRemote();
+  await pb().collection("shops").update(id, { needsReview: false }, { requestKey: rk() });
+}
+
 /** B6 组织认领核验（M3 人工认领）：申请列表 + 批准/驳回（联动 orgs 由钩子做） */
 export interface OrgClaimRow {
   id: string;

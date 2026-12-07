@@ -19,9 +19,13 @@
  *     注册压特权字段同款语义；serializePost 白名单本就不含五字段，此处堵 API 直造）；
  *   - update：非超管非管理员五字段**改值续行静默回滚**（可用性优先：请求成功、
  *     正文编辑照常生效，恒 e.next()——顺带堵上存量的作者直 PATCH 计数洞）；
+ *   - **R-20/R-21（2026-12-07 二轮复核追加四字段）**：time/lastReplyTime 是列表排序键
+ *     （SORT_MAP "-pinned,-time"/"-pinned,-lastReplyTime"，自带 2099=置顶刷量）；
+ *     isAd/adLabel 决定论坛流 isAd!=true 过滤与「广告/赞助」徽标（伪装官方广告/自隐身）。
+ *     create 非管理员一律盖服务端当前时刻 + false/""；update 回滚成 original() 原值。
  *   - 管理员（e.auth.getBool("isAdmin") 实时读 DB，撤权即时生效）与超管放行
- *     （置顶/加精是其职能）；钩子内部 app.save（notifier 顶帖计数/counters 浏览数）
- *     不走 API 请求链，天然不经本钩子，计数维护零互踩。
+ *     （置顶/加精是其职能；官方广告帖也由运营直造）；钩子内部 app.save（notifier 顶帖
+ *     计数/counters 浏览数）不走 API 请求链，天然不经本钩子，计数维护零互踩。
  * 职责三（批次12③）：私信（private_messages）create 拦截——拉黑校验**先于**敏感词：
  *   - user_blocks 双向单查（复合索引一次命中 (A拉黑B)||(B拉黑A)），比全表读词轻；
  *     被拉黑者不应再收到内容级反馈（词名泄露拦截逻辑给骚扰者）；
@@ -183,6 +187,16 @@ onRecordCreateRequest((e) => {
       prec.set("likes", 0);
       prec.set("views", 0);
       prec.set("repliesCount", 0);
+      /* R-20/R-21（2026-12-07 复核）：排序键与广告标识也是客户端可自带字段。
+         time/lastReplyTime 是列表排序键（SORT_MAP："-pinned,-time" /
+         "-pinned,-lastReplyTime"），自带 2099 年 = 置顶刷量；isAd/adLabel 决定
+         论坛流 isAd!=true 过滤与「广告/赞助」徽标 = 可伪装官方广告或自隐身。
+         非管理员一律由服务端写当前时刻与安全默认值（管理员直造官方广告需保留）。 */
+      const nowIso = new Date().toISOString();
+      prec.set("time", nowIso);
+      prec.set("lastReplyTime", nowIso);
+      prec.set("isAd", false);
+      prec.set("adLabel", "");
       /* R-02：作者身份由服务端钉死；客户端自带的 authorId/authorName/authorAvatar/
          authorHandle 一律覆盖。overlayAuthors 只在 authorId 命中真实用户时覆盖快照，
          所以这里必须同时写快照，才能堵住“不存在的 authorId + 官方昵称”的冒名。 */
@@ -357,6 +371,14 @@ onRecordUpdateRequest((e) => {
         rec0.set("likes", orig0.get("likes"));
         rec0.set("views", orig0.get("views"));
         rec0.set("repliesCount", orig0.get("repliesCount"));
+        /* R-20/R-21（2026-12-07 复核）：排序键 time/lastReplyTime 与广告标识
+           isAd/adLabel 同属客户端可 PATCH 的字段——改链（改值续行静默回滚）以库中原
+           值为准，不抛错、正文编辑照常生效。lastReplyTime 由 notifier 用 e.app.save
+           维护（不经 API 请求链），本回滚不与其互踩。 */
+        rec0.set("time", orig0.get("time"));
+        rec0.set("lastReplyTime", orig0.get("lastReplyTime"));
+        rec0.set("isAd", orig0.get("isAd"));
+        rec0.set("adLabel", orig0.get("adLabel"));
         /* R-02：作者/快照不可经更新体过户或改写；非管理员一律还原为库中原值，
            昵称/头像从当前 auth 行刷新（本人改名后编辑帖子仍然正确）。 */
         rec0.set("authorId", orig0.get("authorId"));

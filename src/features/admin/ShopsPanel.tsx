@@ -1,12 +1,14 @@
 "use client";
 
 /** B6 店铺外链治理：失效标记停用/恢复（停用后消费端不渲染，作品详情仍可访问）。
- *  设计师自维规则已开（ownerId=本人），本面板是运营治理面（isAdmin）。 */
+ *  设计师自维规则已开（ownerId=本人），本面板是运营治理面（isAdmin）。
+ *  R-14：店主改过 url 的店铺会落 needsReview=true（消费端暂不渲染可点击外链），
+ *  本面板是唯一核准通道（核准=清复核位）。 */
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { listAllShops, setShopStatus } from "@/lib/api";
+import { approveShopReview, listAllShops, setShopStatus } from "@/lib/api";
 import type { DesignerShop } from "@/lib/types";
 
 export default function ShopsPanel() {
@@ -40,10 +42,24 @@ export default function ShopsPanel() {
     }
   };
 
+  const approve = async (s: DesignerShop) => {
+    setBusyId(s.id);
+    try {
+      await approveShopReview(s.id);
+      setShops((list) => list?.map((x) => (x.id === s.id ? { ...x, needsReview: false } : x)) ?? null);
+      toast.show("已核准：该外链恢复可点击展示", "success");
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : "操作失败", "error", () => void approve(s));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <p className="lm-meta" style={{ margin: 0 }}>
         店铺外链失效标记：停用后改件详情「去哪买」不再渲染该链接，作品页本身不受影响。
+        店主改过的链接会进入「待复核」，核准后恢复可点击展示。
       </p>
       {!shops && !error ? (
         <SkeletonRows count={3} />
@@ -60,9 +76,15 @@ export default function ShopsPanel() {
                 <span className="lm-meta lm-ellipsis-1">{s.url}</span>
               </span>
               <span className="lm-row" style={{ gap: 8, alignItems: "center" }}>
+                {s.needsReview ? <span className="lm-badge lm-badge--neutral">待复核</span> : null}
                 <span className={`lm-badge lm-badge--${s.status === "disabled" ? "neutral" : "success"}`}>
                   {s.status === "disabled" ? "已停用" : "展示中"}
                 </span>
+                {s.needsReview ? (
+                  <Button size="sm" variant="primary" loading={busyId === s.id} disabled={busyId !== null && busyId !== s.id} onClick={() => void approve(s)}>
+                    核准外链
+                  </Button>
+                ) : null}
                 <Button size="sm" variant={s.status === "disabled" ? "secondary" : "danger"} loading={busyId === s.id} disabled={busyId !== null && busyId !== s.id} onClick={() => void toggle(s)}>
                   {s.status === "disabled" ? "恢复" : "停用"}
                 </Button>

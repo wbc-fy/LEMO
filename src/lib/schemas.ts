@@ -280,6 +280,9 @@ export const shopSchema = z.object({
   label: textOpt,
   // B6 失效标记：缺值/脏值兜 active（旧行无列时不停用真店铺）
   status: z.enum(["active", "disabled"]).catch("active"),
+  // R-14 复核位（迁移 1798800000）：缺值/脏值兜 false 会**放行未复核外链**，
+  // 故默认值取「待复核」——与失败关闭教义一致（真已复核行 PB 显式返回 false）。
+  needsReview: z.boolean().catch(true),
 });
 
 /* ---------- 关注关系（批次4，纯服务端实体） ---------- */

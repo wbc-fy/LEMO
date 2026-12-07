@@ -1,4 +1,4 @@
-# LEMO 项目经验教训（坑记录）
+﻿# LEMO 项目经验教训（坑记录）
 
 > 目的：让每次迭代越来越快——同一个坑只踩一次。
 >
@@ -1049,6 +1049,9 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 58. **JSVM 文件字段在「放行前 / 落库后」是两种形态，`getString` 恒空；Content-Length 不在 `e.request`**（2026-12-07 R-11 复审实测）：症状=配额结算按 0 字节记、按请求体扫描为空、`e.request.contentLength` 抛 `Cannot read property 'contentLength' of undefined`。根因=① `record.get(文件列)` 放行前是 **`filesystem.File` 对象数组**（`{reader,name,size}`），`e.next()` 落库后才是**文件名字符串数组**；`record.getString("photo")` 两种形态都返回空串；② `RecordRequestEvent` 上没有 `e.request`（只有 `e.requestInfo()`），Content-Length 读 `requestInfo().headers["content_length"]`（PB 0.40.5 键为小写下划线，见 §八.55）；③ multipart 的 `requestInfo().body[文件列]` 也是 File 对象数组且 **chunked（无 Content-Length）同样带 size**。对策=请求阶段用 body 的 File.size 做预留、落库后按记录里的**真实文件名逐个 stat** 结算；任何"拿不到大小却确实带了新文件"的形态一律 503 fail closed。
 
 59. **媒体配额的三个「恒静默失效」形状：自比较、相对路径 readDir、先读后写并发**（2026-12-07 R-11 复审实证）：① 对账把「引用文件名」和「同一份引用列表」比较 → `missingFiles` 恒 0，删盘永远报不出来；② `$os.readDir(record.baseFilesPath())` 用**相对路径** → 恒抛错被 catch 成空数组 → `orphanFiles` 恒 0（真实绝对路径 = `$app.dataDir()+"/storage/"+baseFilesPath`，且 `.attrs` 与 `thumbs_*` 目录是派生文件要排除，否则全是假孤儿）；③ 每次上传全量扫盘统计再放行 → 并发双放行，**8 并发上限 2 实测放行 6 个**。对策="文件是否存在"改用**父目录列举**判定（不依赖 Windows/Go 本地化的错误文本，也不碰 `$os.stat` 的错误串）；配额判定收敛成**一条 `INSERT … SELECT … ON CONFLICT DO UPDATE … WHERE` 原子语句 + rowsAffected**（`reservedBytes/reservedFiles` 账本列），禁止 JS 层先读后写；`$os.stat` 只在文件确实存在却读失败时上抛 → 503。
+58. **JSVM 没有 WHATWG `URL` 全局：`new URL()` 在真 PB 抛 ReferenceError，而 Node 单测沙箱有——这层差异会让"单测绿"变成"线上 500"的假置信**（2026-12-07 R-14 店铺外链批实测）：症状=钩子里 `new URL(url)` 在临时实例直接 `ReferenceError: URL is not defined`（探针返回 `typeUrl:"undefined"`），而同文件的 `tests/hooks/` 用例因跑在 Node vm 里一切正常。根因=PocketBase JSVM（goja）只实现 ECMAScript，`URL/URLSearchParams` 这类 WHATWG/浏览器全局**没有注入**。对策=服务端校验手工解析 authority（https 前缀 + 非空 host + 无 userinfo + 端口纯数字 + 排除空白/反斜杠），别照浏览器口径写；**判据：Node 有而 PB 没有的全局 = 假阳性温床，凡用它写的钩子必须补一条真 PB 集成用例**（本项目 `npm run test:pb` 会真起 0.40.5）。同族：`$security`/`$os` 之外的 JS 内置（`crypto`、`atob`、`TextEncoder`）先探针再写。
+
+59. **迁移里回读字段断言：`field.type` 是方法不是属性**（2026-12-07 R-14 迁移实测）：症状=迁移在真 PB 报「shops.needsReview 未落库: type=function reflect.methodValueCall()」，而字段其实已落库。根因=JSVM 把 Go 的 `Field.Type()` 暴露成方法，`String(field.type)` 拿到函数源码；`JSON.stringify(field)` 也不含 `type` 键（只有 name/id/…/required）。对策=回读断言写 `String(field.type())`，并用临时实例探针先确认形状（本次探针返 `{"typeOf":"function","typeCall":"bool"}`）。别因为断言写法把好迁移判成失败，更别因此把断言删掉——**失败关闭的断言本身要用对形状**。
 
 ### 加工 worker 的"硬超时"只能救事件循环还能转的挂起，同步死循环要靠解码前闸门（2026-12-07 R-16）
 - **症状**：任务卡在 OSS GET 半开/draco wasm 死等时，runOnce 永不返回；心跳每 20s 续租 → 这条 running 永远回收不到，队列被一件卡死。

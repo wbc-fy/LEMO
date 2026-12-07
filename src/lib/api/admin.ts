@@ -24,6 +24,7 @@ export {
   listReportAudit,
   listAllShops,
   setShopStatus,
+  approveShopReview,
   listOrgClaims,
   setOrgClaimStatus,
   deleteReportTarget,
