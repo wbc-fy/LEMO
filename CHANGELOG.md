@@ -2,6 +2,37 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P12 复审：媒体配额对账误报与 recalc 覆盖竞态（2026-12-07）
+
+R-11 媒体配额层两个已确认缺陷的修复（测试先行，修复前先跑红）：
+
+- **对账扫描上限误报孤儿**（`backend/pb_hooks/_mediaquota.js` 的 `reconcile()`）：`known` 只用于
+  快速跳过已扫记录，**不再用于孤儿判决**。扫描上限（limit，默认 1000，路由可传入）之外的目录
+  必须逐个 `$app.findRecordById(collection, dirName)` 真实确认数据库里没有该记录才计入孤儿；
+  查库抛错但无法区分「不存在 / 数据库异常」时 **fail-safe 不报孤儿**，计入 `unconfirmedDirs`
+  （样例 `UNCONFIRMED collection/id`）。结果新增 `scanLimit` / `unconfirmedDirs` /
+  `orphanRecordDirs`，原有 `scanned/orphanFiles/missingFiles/samples/caps/totalBytes/totalFiles/
+  ownersScanned` 语义不变；已扫到记录目录内的未引用文件仍按原逻辑计 `orphanFiles`。
+- **recalc 快照覆盖并发结算**：新迁移 `1798800003_media_usage_version.js` 给 `media_usage`
+  加 `version` 数字列（存量回填 0；保存后回读断言字段存在且 `type()` 为 number、无 NULL 残留，
+  down 段可回滚）。`reserve`/`release`/`settle` 每次成功写入都在同一条 SQL 内
+  `version = COALESCE(version,0)+1`；`recalc()` 扫描**前**记 `ownerId → version` 快照，写回用
+  `UPDATE … WHERE ownerId = {:o} AND COALESCE(version,0) = {:v}` 做 CAS，`rowsAffected=0` =
+  扫描期间被并发改过 → **跳过**并计 `skippedOwners`（下一轮 cron 再算），绝不用旧快照覆盖。
+  扫描到但账本无行 → `INSERT OR IGNORE`；账本有行但扫描没看到 → 同样 CAS 写 0、写成功且用户
+  确不存在才删行；陈旧预留清理与写回同一条 UPDATE，清理动作同样 bump version。
+- 新增管理路由 `POST /api/lemo/media/recalc`（授权与 reconcile 一致：超管 / `users.isAdmin` /
+  `X-Lemo-Internal-Key`），返回 owners/staleCleared/skippedOwners。仅测试/排障用环境变量
+  `LEMO_MEDIA_RECALC_SCAN_DELAY_MS`（默认 0；扫描完成、写回前 `sleep()` 指定毫秒）把竞态窗口
+  放大到可确定复现，**生产保持 0**。
+- 测试：`tests/hooks/mediaquota.test.ts` 12 例（新增 5，修复前 6 红）；真 PB
+  `tests/pocketbase/media-quota.integration.mjs` 19 例（新增 3：扫描上限不误报 / 真孤儿仍被发现 /
+  recalc 并发结算不被覆盖），修复前分别红在 `orphanFiles 1 !== 0`、`orphanRecordDirs undefined`、
+  `settle 未 bump version`，以及去掉 CAS 后账本被覆盖回 `files 1 !== 2`。迁移演练补
+  `media_usage.version` 字段断言。
+- 回滚：回退本 commit + `pocketbase migrate down 1` 移除 `version` 列即回到旧行为（旧代码不依赖
+  该列，列留着也无副作用）；新增路由可直接下线。
+
 ## 未发布 · 公开展柜分页语义修正（R-10 后续，2026-12-07）
 
 #106 只做到「一次取一页」：搜索/筛选/排序仍由客户端对**已加载页**做，于是搜「第 3 页的藏品」永远搜不到、排序只在页内生效，头卡与空态计数还会随翻页增长。

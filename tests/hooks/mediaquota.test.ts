@@ -217,6 +217,30 @@ describe("预留 / 结算 / 释放", () => {
     const settle = app.queries.find((q) => q.params && q.params.db === 300);
     expect(settle).toBeTruthy();
     expect(Number(settle!.params.rb)).toBe(300);
+    /* P12：每次账本写入都必须在同一条 SQL 内 bump version（不允许读-改-写两次） */
+    const reserveUpsert = app.queries.find(
+      (q) => q.sql.indexOf("ON CONFLICT") !== -1 && q.sql.indexOf("reservedBytes") !== -1
+    );
+    expect(String(reserveUpsert!.sql)).toContain("`version` = COALESCE(`media_usage`.`version`, 0) + 1");
+    expect(String(settle!.sql)).toContain("`version` = COALESCE(`media_usage`.`version`, 0) + 1");
+  });
+
+  it("释放预留（e.next 抛错）同样在一条 SQL 内 bump version", () => {
+    const app = makeApp({ findFirst: () => mediaRow(300, 1), rowsAffected: () => 1 });
+    const { e } = createEvent({ app, body: { photo: [{ size: 300 }] } });
+    (e as Record<string, unknown>).next = () => {
+      throw new Error("下游校验拒绝");
+    };
+    const hook = loadHook("cabinetprivacy.pb.js", {
+      env: { LEMO_MEDIA_MAX_FILES: "100", LEMO_MEDIA_MAX_BYTES: "1048576" },
+      os: { stat: () => ({ size: () => 300, isDir: () => false }) },
+    });
+    hook.setApp(app);
+    const handler = handlerOf(hook, "onRecordCreateRequest", "owned_models");
+    expect(() => handler(e)).toThrow();
+    const release = app.queries.find((q) => q.sql.indexOf("reservedBytes` = MAX(0") !== -1);
+    expect(release).toBeTruthy();
+    expect(String(release!.sql)).toContain("`version` = COALESCE(`version`, 0) + 1");
   });
 
   it("删除记录：按磁盘真实大小冲减账本（额度可回收）", () => {
@@ -238,6 +262,139 @@ describe("预留 / 结算 / 释放", () => {
     const settle = app.queries.find((q) => q.params && q.params.db === -500);
     expect(settle).toBeTruthy();
     expect(Number(settle!.params.df)).toBe(-1);
+  });
+});
+
+/* ============================================================
+ * P12 复审缺陷①：对账扫描上限导致正常记录目录被误报为孤儿
+ *   known 只用于快速跳过；判决孤儿前必须 findRecordById 真正确认记录不存在；
+ *   抛错但无法区分「不存在 / 数据库异常」时 fail-safe（不报，计 unconfirmedDirs）。
+ * ============================================================ */
+
+function routeOf(hook: ReturnType<typeof loadHook>, path: string) {
+  const route = hook.routes.find((r) => r.path === path);
+  expect(route).toBeTruthy();
+  return route!;
+}
+
+describe("对账孤儿判定：先确认数据库里是否真有该记录（fail-safe）", () => {
+  const GHOST = "ghostrecord0001";
+  const appDataDir = "C:/mock/pb_data";
+
+  function reconcileWith(byId: (collection: string, id: string) => MockRecord) {
+    const app = makeApp({ byId });
+    const hook = loadHook("mediaquota.pb.js", {
+      env: { LEMO_MEDIA_PAGE_SIZE: "100" },
+      os: {
+        readDir: (path: string) => {
+          /* 只有 owned_models 集合目录下有一个「没被扫描到」的记录目录 */
+          if (path === appDataDir + "/storage/col_owned_models") {
+            return [{ name: () => GHOST, isDir: () => true }];
+          }
+          if (path === appDataDir + "/storage/col_owned_models/" + GHOST) {
+            return [{ name: () => "ghost.png", isDir: () => false }];
+          }
+          return [];
+        },
+      },
+    });
+    hook.setApp(app);
+    const e = makeRouteEvent({ app, auth: authOf({}, { superuser: true }), body: { limit: 100 } });
+    return routeOf(hook, "/api/lemo/media/reconcile").fn(e) as {
+      status: number;
+      data: Record<string, unknown>;
+    };
+  }
+
+  it("findRecordById 抛数据库异常（无法判定不存在）→ 不标记孤儿，计 unconfirmedDirs", () => {
+    const result = reconcileWith(() => {
+      throw new Error("mock: database disk image is malformed");
+    });
+    expect(result.status).toBe(200);
+    expect(result.data.orphanRecordDirs).toBe(0);
+    expect(result.data.orphanFiles).toBe(0);
+    expect(result.data.unconfirmedDirs).toBe(1);
+    const samples = result.data.samples as string[];
+    expect(samples.some((s) => s.indexOf("UNCONFIRMED") === 0 && s.indexOf(GHOST) !== -1)).toBe(true);
+  });
+
+  it("findRecordById 报「查无该行」→ 计入 orphanRecordDirs 且样例带记录 id", () => {
+    const result = reconcileWith(() => {
+      /* 真 PB 0.40.5 实测：findRecordById 查无 = `GoError: sql: no rows in result set` */
+      throw new Error("sql: no rows in result set");
+    });
+    expect(result.status).toBe(200);
+    expect(result.data.orphanRecordDirs).toBe(1);
+    expect(result.data.unconfirmedDirs).toBe(0);
+    expect(result.data.orphanFiles).toBe(1);
+    const samples = result.data.samples as string[];
+    expect(samples.some((s) => s.indexOf(GHOST) !== -1)).toBe(true);
+  });
+});
+
+/* ============================================================
+ * P12 复审缺陷②：recalc 的版本 CAS
+ *   扫描前记 owner→version 快照，写回带 version 条件；rowsAffected=0 = 跳过。
+ * ============================================================ */
+
+describe("账本重算：版本 CAS 不覆盖扫描期间的并发变更", () => {
+  function ledger(version: number) {
+    return new MockRecord({
+      id: "usage0000000001",
+      collection: "media_usage",
+      data: { ownerId: OWNER, bytes: 100, files: 1, reservedBytes: 0, reservedFiles: 0, version },
+    });
+  }
+
+  function runRecalc(row: MockRecord, rowsAffected: (sql: string, params: Record<string, unknown>) => number) {
+    const applied: Array<{ sql: string; params: Record<string, unknown>; applied: boolean }> = [];
+    const app = makeApp({
+      tables: { media_usage: [row] },
+      byFilter: (coll: string) => (coll === "owned_models" ? [ownedModel()] : []),
+      rowsAffected: (sql: string, params: Record<string, unknown>) => {
+        const rows = rowsAffected(sql, params);
+        applied.push({ sql, params, applied: rows > 0 });
+        return rows;
+      },
+    });
+    const hook = loadHook("mediaquota.pb.js", {
+      env: { LEMO_MEDIA_PAGE_SIZE: "100" },
+      os: { stat: () => ({ size: () => 300, isDir: () => false }) },
+    });
+    hook.setApp(app);
+    const e = makeRouteEvent({ app, auth: authOf({}, { superuser: true }), body: {} });
+    const result = routeOf(hook, "/api/lemo/media/recalc").fn(e) as {
+      status: number;
+      data: Record<string, unknown>;
+    };
+    return { result, applied };
+  }
+
+  it("写回时 version 已变（rowsAffected=0）→ 跳过写入并计 skippedOwners", () => {
+    const { result, applied } = runRecalc(ledger(5), (sql) =>
+      sql.indexOf("COALESCE(`version`, 0) = {:v}") !== -1 ? 0 : 1
+    );
+    expect(result.status).toBe(200);
+    expect(Number(result.data.skippedOwners)).toBe(1);
+    const cas = applied.find((q) => q.sql.indexOf("COALESCE(`version`, 0) = {:v}") !== -1);
+    expect(cas).toBeTruthy();
+    /* 快照 version=5 必须进 WHERE 条件，且写入同一条 SQL 内自增 */
+    expect(Number(cas!.params.v)).toBe(5);
+    expect(cas!.sql).toContain("`version` = COALESCE(`version`, 0) + 1");
+    /* 快照值 300 字节不得被写进去（CAS 失败即整条 UPDATE 不生效） */
+    const snapshotWrite = applied.find((q) => q.params && Number(q.params.b) === 300);
+    expect(snapshotWrite).toBeTruthy();
+    expect(snapshotWrite!.applied).toBe(false);
+  });
+
+  it("version 未变（rowsAffected=1）→ 写回快照且不跳过", () => {
+    const { result, applied } = runRecalc(ledger(5), () => 1);
+    expect(result.status).toBe(200);
+    expect(Number(result.data.skippedOwners)).toBe(0);
+    const snapshotWrite = applied.find((q) => q.params && Number(q.params.b) === 300);
+    expect(snapshotWrite).toBeTruthy();
+    expect(snapshotWrite!.applied).toBe(true);
+    expect(snapshotWrite!.sql).toContain("`version` = COALESCE(`version`, 0) + 1");
   });
 });
 

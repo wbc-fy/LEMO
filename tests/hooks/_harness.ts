@@ -144,6 +144,8 @@ export interface AppMockOptions {
   saveShouldThrow?: (rec: MockRecord) => boolean;
   /** db().execute() 的 rowsAffected（默认 1；幂等 INSERT ... ON CONFLICT DO NOTHING 用它判断是否首次） */
   rowsAffected?: (sql: string, params: Record<string, unknown>) => number;
+  /** db().all(target) 注入行（默认空数组；R-11 recalc 的残留预留盘点用） */
+  queryAll?: (sql: string, params: Record<string, unknown>) => unknown[];
   /** dataDir()（R-11：媒体配额按 $app.dataDir()/storage 拼绝对路径；默认如 Windows 形状） */
   dataDir?: string;
   /** newFilesystem().exists(fileKey)（R-11 真实存在性判定；默认恒 false） */
@@ -179,6 +181,11 @@ export interface AppMock {
     newQuery(sql: string): {
       bind(params: Record<string, unknown>): {
         execute(): { rowsAffected(): number; lastInsertId(): number };
+        /**
+         * JSVM 的 `q.all(arrayOf(new DynamicModel({...})))` 形状（R-11 recalc 的残留预留盘点）。
+         * harness 的 arrayOf(DynamicModel) 返回空数组 → 默认不填充；需要行的用例用 queryAll 注入。
+         */
+        all(target: unknown[]): void;
       };
     };
   };
@@ -238,6 +245,13 @@ export function makeApp(opts: AppMockOptions = {}): AppMock {
             queries.push({ sql, params });
             const rows = opts.rowsAffected ? opts.rowsAffected(sql, params) : 1;
             return { rowsAffected: () => rows, lastInsertId: () => 0 };
+          },
+          all: (target: unknown[]) => {
+            queries.push({ sql, params });
+            const rows = opts.queryAll?.(sql, params) ?? [];
+            if (Array.isArray(target)) {
+              for (const row of rows) target.push(row);
+            }
           },
         }),
       }),
@@ -425,6 +439,9 @@ export function loadHook(
     nullFloat: () => null,
     nullString: () => null,
     nullArray: () => null,
+    /* PB 0.40.5 JSVM 内置全局 `sleep(ms)`（types.d.ts declare function sleep）；
+       R-11 recalc 的测试注入点 LEMO_MEDIA_RECALC_SCAN_DELAY_MS 会用它，离线不真睡。 */
+    sleep: (_ms: number) => undefined,
     // events.pb.js 用 $security.sha256 算去重键、$os.getenv 读盐：mock 给真 sha256
     // （去重契约要真哈希才测得出"同输入同键"）与空盐（走固定盐分支）
     $security: {

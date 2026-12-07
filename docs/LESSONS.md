@@ -1063,6 +1063,15 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **根因**：只有独立进程能被 OS 强制终止；「杀了」与「确认已退出」是两件事，`child.kill()` 返回 true 只代表信号已送达。
 - **对策**：① `fork` 独立入口（`worker/task-child.mjs`），输入字节写临时目录、产物写临时文件，大 Buffer 不走 IPC；② 父进程 `setTimeout` 到点 `kill("SIGKILL")`（Windows 等价 TerminateProcess），**只在 `exit`/`close` 后 settle**（close 兼等 IPC 排空，再加 2s 兜底）；③ 临时目录在 finally 整目录 `rmSync(maxRetries)`，Windows 句柄随进程退出释放，超时被杀同样删；④ 子进程 `process.on("disconnect")` 自退防孤儿，但纯同步死循环收不到，仍以父进程 SIGKILL 为准；⑤ 单测用**真实 fork 替身**（不是假 EventEmitter）把 `child-exit` / `pb.fail` / 下一次 `claim` 写进同一个有序数组，断言 `exit < fail < claim`。
 
+### 分页扫描的 `known` 不能当「不存在」证据；快照式重算必须版本 CAS（2026-12-07 P12 复审实证）
+
+- **症状①**：`reconcile(limit)` 只把扫到的记录放进 `known`，再用「storage 目录名不在 known」判孤儿——集合记录数超过 scan limit（默认 1000，路由可传）时，**未被扫到的正常记录目录被整目录误报为孤儿**（实测 3 条记录传 limit=2 → `orphanFiles=1`）。
+- **症状②**：`recalc()` 先全量扫盘再无条件 `UPDATE media_usage SET bytes/files=快照`；扫描期间 settle 的新增被覆盖回旧值（实测并发第 2 个文件后账本从 `files=2` 倒退成 `1`）。
+- **根因**：①「没看到」≠「不存在」——分页截断与记录删除在磁盘上同形；② 扫描是长窗口，期间账本被并发写，无条件写回 = 丢更新。
+- **对策①**：`known` 只做快速跳过，判决孤儿前逐目录 `findRecordById`；真 PB 0.40.5 查无 = `GoError: sql: no rows in result set`（无 status，`String(err)` 匹配），ApiError 404 同样算不存在；**其它异常无法区分「不存在/DB 故障」→ fail-safe 不报，计 `unconfirmedDirs`**（`UNCONFIRMED coll/id` 样例）。
+- **对策②**：账本加 `version` 列；`reserve/release/settle` 每次写都在同一 SQL 内 `version=COALESCE(version,0)+1`；`recalc` 扫描前拍 `owner→version` 快照，写回带 `AND COALESCE(version,0)={:v}`，`rowsAffected=0` 即跳过（`skippedOwners`，下一轮 cron 再算）；无行 owner 用 `INSERT OR IGNORE`，有行未扫到同样 CAS 写 0、用户确不存在才删行。
+- **诊断量具**：JSVM 有内置全局 `sleep(ms)`（types.d.ts `declare function sleep`），实测只挂当前 handler goroutine、**不阻塞其它请求**（sleep 600ms 期间 `/api/health` 140ms 返回）→ 可用 env 延迟注入把竞态窗口放大到 100% 可复现；迁移回读断言里 `field.type` 是方法（§八.59），`field.onlyInt` 是属性。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 
