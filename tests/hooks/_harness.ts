@@ -454,10 +454,6 @@ export function loadHook(
       readDir: (path: string) => opts.os?.readDir?.(path) ?? [],
       readFile: (_path: string) => [],
     },
-    /* mediaquota.pb.js 路由末尾的 $apis.requireAuth(...) 中间件：离线不改路由语义，只占位。 */
-    $apis: {
-      requireAuth: (..._args: string[]) => undefined,
-    },
     onRecordCreateRequest: reg("onRecordCreateRequest"),
     onRecordUpdateRequest: reg("onRecordUpdateRequest"),
     onRecordDeleteRequest: reg("onRecordDeleteRequest"),
