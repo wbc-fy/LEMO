@@ -12,6 +12,10 @@ def releaseKeyAlias = System.getenv("LEMO_ANDROID_KEY_ALIAS")
 def releaseKeyPassword = System.getenv("LEMO_ANDROID_KEY_PASSWORD")
 def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
+/** 版本号由 CI/本机环境注入；默认值只服务本地 debug。 */
+def appVersionCode = (System.getenv("LEMO_APP_VERSION_CODE") ?: "1") as int
+def appVersionName = System.getenv("LEMO_APP_VERSION_NAME") ?: "0.1.0"
+
 android {
     namespace "com.lemo67.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -20,8 +24,8 @@ android {
         applicationId "com.lemo67.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -73,6 +77,17 @@ repositories {
     }
 }
 
+// AndroidX test 传递依赖同时带入 kotlin-stdlib 1.8 与旧 jdk7/jdk8 1.6.21，
+// instrumentation APK 会 duplicate class，UTP 又需要 1.9 的 EnumEntriesKt；
+// 统一钉到 Capacitor 7 使用的 Kotlin 1.9.25。
+configurations.configureEach {
+    resolutionStrategy {
+        force "org.jetbrains.kotlin:kotlin-stdlib:1.9.25"
+        force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.25"
+        force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.25"
+    }
+}
+
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -80,6 +95,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test:core:1.6.1"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test:rules:1.6.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
@@ -98,19 +116,46 @@ tasks.register("verifyReleaseConfig") {
             throw new GradleException("缺少 capacitor.config.json，请先执行生产 sync。")
         }
         def config = new groovy.json.JsonSlurper().parseText(configFile.getText("UTF-8"))
-        if (config.server?.url != "https://lemo67.com/") {
-            throw new GradleException("release 只允许加载 https://lemo67.com/，当前为 ${config.server?.url}")
+        def releaseUrl = new URL(config.server?.url ?: "")
+        if (releaseUrl.protocol != "https" || releaseUrl.host != "lemo67.com"
+                || releaseUrl.path != "/" || releaseUrl.query != null || releaseUrl.ref != null) {
+            throw new GradleException("release 只允许 https://lemo67.com/，当前为 ${config.server?.url}")
+        }
+        if (config.appId != "com.lemo67.app") {
+            throw new GradleException("release applicationId 必须是 com.lemo67.app，当前为 ${config.appId}")
+        }
+        if (config.server?.androidScheme != "https") {
+            throw new GradleException("release androidScheme 必须是 https。")
         }
         if (config.server?.cleartext != false) {
             throw new GradleException("release 禁止 cleartext。")
         }
+        if (config.android?.allowMixedContent != false) {
+            throw new GradleException("release 禁止混合内容。")
+        }
         if (config.android?.webContentsDebuggingEnabled != false) {
             throw new GradleException("release 禁止开启 WebView 调试。")
         }
-        def devHosts = ["localhost", "127.0.0.1", "10.0.2.2"]
-        def leaked = (config.server?.allowNavigation ?: []).findAll { devHosts.contains(it) }
-        if (!leaked.isEmpty()) {
-            throw new GradleException("release 白名单包含开发地址：${leaked}")
+        def minWebView = config.android?.minWebViewVersion
+        if (!(minWebView instanceof Number) || minWebView.intValue() < 80) {
+            throw new GradleException("release 必须设置 android.minWebViewVersion >= 80。")
+        }
+        if (config.plugins?.CapacitorHttp?.enabled != false) {
+            throw new GradleException("release 必须关闭 CapacitorHttp。")
+        }
+        if (config.plugins?.CapacitorCookies?.enabled != false) {
+            throw new GradleException("release 必须关闭 CapacitorCookies。")
+        }
+        def expectedNavigation = ["lemo67.com", "www.lemo67.com"]
+        def navigation = (config.server?.allowNavigation ?: []) as List
+        if (navigation != expectedNavigation) {
+            throw new GradleException("release 导航白名单必须严格为 ${expectedNavigation}，当前为 ${navigation}")
+        }
+        if (config.server?.errorPath != "offline.html") {
+            throw new GradleException("release errorPath 必须是 offline.html。")
+        }
+        if ((appVersionName ?: "").endsWith("-dev")) {
+            throw new GradleException("release 不允许 -dev 版本名。")
         }
     }
 }

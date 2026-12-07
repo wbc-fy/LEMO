@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -14,114 +15,57 @@ import android.widget.Toast;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * 模型下载桥：把站点里的「window.location.href = 限时下载地址」落到系统 DownloadManager。
+ * 模型下载：壳层唯一的入队点。
  *
- * 站点原有下载逻辑不能改（线上还要给浏览器用），Android WebView 又没有下载管理器，
- * 所以由壳层在导航前拦截模型链接。
+ * 所有下载（主框架导航拦截 + setDownloadListener）都必须先调用 {@link #start}：
+ * 由 {@link LemoDownloadPolicy#decideStart} 决定「拒绝 / 请求存储权限 / 预检」，
+ * 预检（{@link LemoDownloadProbe}，纯 JVM 可测）成功后再把**校验过的最终 URL**
+ * 交给系统 DownloadManager。
  *
- * 白名单（V0.1 内测，最小授权）：
- *   - 域名：仅 OSS 改件桶与 CDN 改件域（不接受 lemo67.com 任意子域/任意路径）；
- *   - 路径：必须以 /mod-parts/ 开头，禁止 .. / 反斜杠 / 双斜杠；
- *   - 类型：仅 .glb/.stl，MIME 由服务端壳层按扩展名定值，不信任响应头；
- *   - 不再把 attachment/octet-stream 当下载许可。
+ * 站点原有逻辑是 `window.location.href = 限时 URL`，浏览器由服务端 Content-
+ * Disposition 下载；WebView 没有下载管理器，所以壳层接管。壳层只负责把已经
+ * 由服务端授权的 URL 落到系统 Downloads/LEMO，不改变服务端授权/签名逻辑。
  */
 final class LemoDownloader {
 
-    private static final String OSS_HOST = "lemo-mods-hb2.oss-cn-beijing.aliyuncs.com";
-    private static final String CDN_HOST = "mods.lemo67.com";
-    private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(OSS_HOST, CDN_HOST));
-    private static final Set<String> ALLOWED_EXTENSIONS = new HashSet<>(Arrays.asList(".glb", ".stl"));
-    private static final String DOWNLOAD_SUBDIR = "LEMO";
     static final int REQUEST_WRITE_STORAGE = 7101;
+    private static final long DEDUPE_WINDOW_MS = 10_000L;
+    private static final String DOWNLOAD_SUBDIR = "LEMO";
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    /** 最近发起过的 URL，挡住双击/连点造成的重复下载；不持久化。 */
+    private static final Map<String, Long> RECENT = new ConcurrentHashMap<>();
+    /** 已进入预检、尚未 enqueue 的 URL。 */
+    private static final Map<String, Long> PENDING = new ConcurrentHashMap<>();
 
     private LemoDownloader() {}
 
-    static boolean isLemoHost(String host) {
-        if (host == null) return false;
-        return ALLOWED_HOSTS.contains(host.toLowerCase(Locale.ROOT));
-    }
-
-    static boolean isModelUrl(Uri uri) {
-        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
-        if (!isLemoHost(uri.getHost())) return false;
-        if (uri.getUserInfo() != null) return false;
-        /* 只接受 HTTPS 默认端口（getPort()==-1 表示未显式指定）或 443；
-           https://mods.lemo67.com:8443/... 这类非标准端口一律拒绝。 */
-        int port = uri.getPort();
-        if (port != -1 && port != 443) return false;
-        String path = uri.getPath();
-        if (path == null) return false;
-        String lower = path.toLowerCase(Locale.ROOT);
-        if (!lower.startsWith("/mod-parts/")) return false;
-        if (lower.contains("..") || lower.contains("\\") || lower.contains("//")) return false;
-        return hasAllowedExtension(lower);
-    }
-
-    /**
-     * 重定向安全边界：DownloadManager 会自行跟随 302/307，若不预检，一次跳转就能把
-     * 白名单下载变成任意 URL 抓取（内网探测 / 非白名单域名 / 明文 http）。
-     * 这里手动逐跳解析（最多 4 跳），每一跳都必须通过 isModelUrl；任何一跳不合格
-     * 就放弃下载。返回最终可下载地址（null = 不合格或网络失败）。
-     *
-     * 说明：真正的下载仍交给系统 DownloadManager（它的重定向不再受我们控制），
-     * 因此预检只能降低而不是消除风险；真机验收需覆盖「跳转到非白名单域名」用例。
-     */
-    static Uri resolveRedirects(Uri uri) {
-        Uri current = uri;
-        for (int hop = 0; hop < 4; hop += 1) {
-            if (!isModelUrl(current)) return null;
-            java.net.HttpURLConnection connection = null;
-            try {
-                connection = (java.net.HttpURLConnection) new java.net.URL(current.toString()).openConnection();
-                connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(8000);
-                connection.setReadTimeout(8000);
-                connection.setRequestMethod("HEAD");
-                String cookie = CookieManager.getInstance().getCookie(current.toString());
-                if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
-                int code = connection.getResponseCode();
-                if (code >= 300 && code < 400) {
-                    String location = connection.getHeaderField("Location");
-                    if (location == null || location.isEmpty()) return null;
-                    /* android.net.Uri 没有 resolve()，用 java.net.URI 做相对/绝对地址解析。 */
-                    Uri next = Uri.parse(java.net.URI.create(current.toString()).resolve(location).toString());
-                    if (!isModelUrl(next)) return null;
-                    current = next;
-                    continue;
-                }
-                return (code >= 200 && code < 300) ? current : null;
-            } catch (Exception error) {
-                return null;
-            } finally {
-                if (connection != null) connection.disconnect();
-            }
+    static void start(MainActivity activity, WebView webView, Uri uri,
+                      String contentDisposition, String mimeType) {
+        if (activity == null || uri == null) return;
+        String raw = uri.toString();
+        long now = System.currentTimeMillis() / 1000L;
+        boolean permissionRequired = requiresLegacyStoragePermission(activity);
+        boolean permissionGranted = !permissionRequired;
+        LemoDownloadPolicy.Decision decision =
+                LemoDownloadPolicy.decideStart(raw, now, permissionRequired, permissionGranted);
+        if (decision == LemoDownloadPolicy.Decision.REJECT) {
+            toast(activity, "下载链接无效、已过期或不是模型文件");
+            return;
         }
-        return null;
-    }
-
-    /** 旧的 attachment/octet-stream 兜底已移除：下载许可只由模型 URL 白名单决定。 */
-    static boolean isDownloadResponse(Uri uri, String contentDisposition, String mimeType) {
-        return isModelUrl(uri);
-    }
-
-    private static boolean hasAllowedExtension(String lowerPath) {
-        for (String extension : ALLOWED_EXTENSIONS) {
-            if (lowerPath.endsWith(extension)) return true;
+        if (isDuplicate(raw)) {
+            toast(activity, "正在下载，请稍候");
+            return;
         }
-        return false;
-    }
-
-    static void start(MainActivity activity, WebView webView, Uri uri, String contentDisposition, String mimeType) {
-        if (activity == null || !isModelUrl(uri)) return;
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
-                && ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != PackageManager.PERMISSION_GRANTED) {
+        if (decision == LemoDownloadPolicy.Decision.REQUEST_PERMISSION) {
+            // 只记录待续参数并申请权限；授权回调必须重新走 start() → PREFLIGHT。
+            // 这里禁止调用 enqueue：旧版直接入队会绕过 HEAD/Range 预检。
             activity.queueDownload(uri, contentDisposition, mimeType);
             ActivityCompat.requestPermissions(
                     activity,
@@ -130,74 +74,158 @@ final class LemoDownloader {
             );
             return;
         }
-        /* 网络预检放到后台线程：不能在主线程做 HEAD（StrictMode/ANR）。 */
-        final WebView target = webView;
-        final String disposition = contentDisposition;
-        final String mime = mimeType;
-        new Thread(() -> {
-            Uri resolved = resolveRedirects(uri);
-            activity.runOnUiThread(() -> {
-                if (resolved == null) {
-                    Toast.makeText(activity, "下载地址不可用或跳转到非白名单站点，已取消", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                enqueue(activity, target, resolved, disposition, mime);
-            });
-        }, "lemo-download-precheck").start();
+        if (PENDING.putIfAbsent(raw, System.currentTimeMillis()) != null) {
+            toast(activity, "正在校验下载地址，请稍候");
+            return;
+        }
+        preflight(activity, webView, uri);
     }
 
-    static void enqueue(MainActivity activity, WebView webView, Uri uri, String contentDisposition, String mimeType) {
-        if (activity == null || !isModelUrl(uri)) return;
+    /**
+     * 旧版 Android 授权回调：不直接 enqueue，而是回到 {@link #start}。
+     * 授权后 decideStart 返回 PREFLIGHT，保证不会再出现「授权即跳过预检」。
+     */
+    static void resumeAfterPermission(MainActivity activity, WebView webView, Uri uri,
+                                      String contentDisposition, String mimeType) {
+        start(activity, webView, uri, contentDisposition, mimeType);
+    }
+
+    private static boolean requiresLegacyStoragePermission(MainActivity activity) {
+        return Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
+                && ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static void preflight(MainActivity activity, WebView webView, Uri uri) {
+        final String original = uri.toString();
+        // WebView.getSettings / CookieManager 只在 UI 线程取；后台预检只带字符串。
+        final String userAgent = webView == null ? null : webView.getSettings().getUserAgentString();
+        final String cookie = CookieManager.getInstance().getCookie(original);
+        EXECUTOR.execute(() -> {
+            try {
+                LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
+                        userAgent, cookie, original, LemoDownloadPolicy::isAllowedRedirect);
+                if (probe == null) {
+                    PENDING.remove(original);
+                    toast(activity, "模型下载地址校验失败，请回到作品页重试");
+                    return;
+                }
+                if (probe.contentLength > LemoDownloadPolicy.MAX_DOWNLOAD_BYTES) {
+                    PENDING.remove(original);
+                    toast(activity, "模型文件超过 64MB，已取消下载");
+                    return;
+                }
+                if (probe.mimeType != null
+                        && probe.mimeType.toLowerCase(Locale.ROOT).startsWith("text/html")) {
+                    PENDING.remove(original);
+                    toast(activity, "服务端返回的不是模型文件");
+                    return;
+                }
+                // 文件名只从「校验后的最终 URL」推导，绝不用原始跳转地址。
+                String fileName = LemoDownloadPolicy.sanitizeFileName(
+                        LemoDownloadPolicy.fileNameFromUrl(probe.finalUrl),
+                        probe.finalUrl
+                );
+                if (fileName.isEmpty()) {
+                    PENDING.remove(original);
+                    toast(activity, "无法识别模型文件名，已取消下载");
+                    return;
+                }
+                activity.runOnUiThread(() -> {
+                    try {
+                        enqueue(activity, webView, original, probe, fileName);
+                    } finally {
+                        PENDING.remove(original);
+                    }
+                });
+            } catch (Exception error) {
+                PENDING.remove(original);
+                toast(activity, "模型下载地址不可达，请稍后重试");
+            }
+        });
+    }
+
+    private static void enqueue(MainActivity activity, WebView webView, String original,
+                                LemoDownloadProbe.Probe probe, String fileName) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        long now = System.currentTimeMillis() / 1000L;
+        // 最后一道纯校验：没有成功预检结果 / 最终 URL 不合规 / 超限 / HTML 一律不入队。
+        if (!LemoDownloadPolicy.canEnqueue(
+                original, probe.finalUrl, probe.contentLength, probe.mimeType, now)) {
+            toast(activity, "下载校验未通过，已取消");
+            return;
+        }
+        if (isDuplicate(original)) {
+            toast(activity, "正在下载，请稍候");
+            return;
+        }
         try {
-            String lowerPath = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
-            boolean stl = lowerPath.endsWith(".stl");
-            String fileName = buildFileName(uri, stl);
+            DownloadManager manager = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
+            if (manager == null) {
+                toast(activity, "系统下载服务不可用");
+                return;
+            }
+            if (hasActiveDownload(manager, probe.finalUrl)) {
+                toast(activity, "这个模型正在下载，请稍候");
+                return;
+            }
+
+            // MIME 由服务端壳层按扩展名定值，不信任响应头（主分支安全审查要求）。
+            boolean stl = fileName.toLowerCase(Locale.ROOT).endsWith(".stl");
             String mime = stl ? "model/stl" : "model/gltf-binary";
 
-            DownloadManager.Request request = new DownloadManager.Request(uri);
+            // 原始 URL 只用于去重键；DownloadManager 只接收校验过的最终 URL。
+            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(probe.finalUrl));
             request.setTitle(fileName);
             request.setDescription("乐模 LEMO 模型下载");
             request.setMimeType(mime);
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setAllowedOverMetered(true);
             request.setAllowedOverRoaming(false);
-            request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    DOWNLOAD_SUBDIR + "/" + fileName
-            );
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, DOWNLOAD_SUBDIR + "/" + fileName);
 
-            String cookie = CookieManager.getInstance().getCookie(uri.toString());
-            if (cookie != null && !cookie.isEmpty()) {
-                request.addRequestHeader("Cookie", cookie);
-            }
+            String cookie = CookieManager.getInstance().getCookie(probe.finalUrl);
+            if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             if (webView != null) {
                 String userAgent = webView.getSettings().getUserAgentString();
-                if (userAgent != null && !userAgent.isEmpty()) {
-                    request.addRequestHeader("User-Agent", userAgent);
-                }
+                if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
             }
 
-            DownloadManager manager = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
-            if (manager == null) {
-                Toast.makeText(activity, "系统下载服务不可用", Toast.LENGTH_SHORT).show();
-                return;
-            }
             manager.enqueue(request);
-            Toast.makeText(activity, "开始下载：" + fileName, Toast.LENGTH_SHORT).show();
+            RECENT.put(original, System.currentTimeMillis());
+            toast(activity, "开始下载：" + fileName);
         } catch (Exception error) {
-            Toast.makeText(activity, "下载没有开始，请稍后重试", Toast.LENGTH_SHORT).show();
+            toast(activity, "下载没有开始，请稍后重试");
         }
     }
 
-    /** 文件名只取 URL 最后一段并强制白名单扩展名；content-disposition 不参与命名。 */
-    private static String buildFileName(Uri uri, boolean stl) {
-        String segment = uri.getLastPathSegment();
-        String base = segment == null ? "" : segment;
-        int dot = base.lastIndexOf('.');
-        if (dot > 0) base = base.substring(0, dot);
-        base = base.replaceAll("[\\\\/:*?\"<>|\\s]", "_");
-        if (base.isEmpty()) base = "lemo-model";
-        if (base.length() > 80) base = base.substring(0, 80);
-        return base + (stl ? ".stl" : ".glb");
+    private static boolean hasActiveDownload(DownloadManager manager, String finalUrl) {
+        DownloadManager.Query query = new DownloadManager.Query()
+                .setFilterByStatus(DownloadManager.STATUS_RUNNING | DownloadManager.STATUS_PENDING);
+        try (Cursor cursor = manager.query(query)) {
+            int column = cursor.getColumnIndex(DownloadManager.COLUMN_URI);
+            while (cursor.moveToNext()) {
+                if (column >= 0 && finalUrl.equals(cursor.getString(column))) return true;
+            }
+        } catch (Exception ignored) {
+            // 查询失败不阻塞下载；最终仍由服务端授权与文件名策略兜底。
+        }
+        return false;
+    }
+
+    private static boolean isDuplicate(String url) {
+        long now = System.currentTimeMillis();
+        Long last = RECENT.get(url);
+        if (last == null) return false;
+        if (now - last > DEDUPE_WINDOW_MS) {
+            RECENT.remove(url, last);
+            return false;
+        }
+        return true;
+    }
+
+    private static void toast(MainActivity activity, String message) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_SHORT).show());
     }
 }

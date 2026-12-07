@@ -60,25 +60,36 @@ cd android && ./gradlew assembleRelease
 ```
 
 `assembleRelease` 会校验 `capacitor.config.json`：地址必须是 `https://lemo67.com/`、禁止
-cleartext、禁止 WebView 调试、白名单不得包含本机地址；不满足直接失败。
+cleartext、禁止 WebView 调试、白名单严格为两个 LEMO host、关闭 WebView 调试/混合内容/
+CapacitorHttp/CapacitorCookies，并校验 minWebViewVersion 与版本名；不满足直接失败。
 
-签名通过环境变量注入（不要提交 keystore）：
+## 签名与版本
 
+本地 release：
+
+```bash
+LEMO_ANDROID_KEYSTORE=/path/to/release.jks \
+LEMO_ANDROID_KEYSTORE_PASSWORD=... \
+LEMO_ANDROID_KEY_ALIAS=... \
+LEMO_ANDROID_KEY_PASSWORD=... \
+LEMO_APP_VERSION_CODE=42 LEMO_APP_VERSION_NAME=0.1.42 \
+./gradlew assembleRelease
 ```
-LEMO_ANDROID_KEYSTORE
-LEMO_ANDROID_KEYSTORE_PASSWORD
-LEMO_ANDROID_KEY_ALIAS
-LEMO_ANDROID_KEY_PASSWORD
-```
+
+CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临时目录，构建后
+`apksigner verify`，`if: always()` 删除。不要提交 keystore。
 
 ## 域名与桥接边界
 
 - `server.allowNavigation` 只放行 `lemo67.com` / `www.lemo67.com`（开发配置额外放行
   `10.0.2.2` / `localhost` / `127.0.0.1`）。
-- 设计师小店、备案查询等站外链接交给系统浏览器，灌入 App WebView 的页面拿不到 Capacitor 桥。
+- 主框架外链交给系统浏览器（仅 HTTPS），`javascript/file/content/data` 不进入 WebView；自动弹窗关闭。
+- 设计师小店、备案查询等站外页面拿不到 Capacitor 桥。
 - 未安装文件系统、相机、通讯录、剪贴板等插件；`CapacitorHttp` / `CapacitorCookies` 关闭。
-- WebView 禁止 `file://` / `content://` 页面、禁止混合内容、Release 关闭调试。
-- 模型下载只接受 LEMO 域名与已配置 OSS 桶的 `.glb` / `.stl`。
+- WebView 禁止 `file://` / `content://` 页面、禁止混合内容、Release 关闭调试；
+  最低 WebView 版本 80。
+- 模型下载只接受 LEMO 两个下载域名（`mods.lemo67.com` 与 OSS 桶）的 `.glb` / `.stl`，并检查
+  签名过期、逐跳重定向、文件名和重复点击；授权后仍必须重新预检。
 
 ## 原生适配
 
@@ -86,6 +97,15 @@ LEMO_ANDROID_KEY_PASSWORD
 - `windowSoftInputMode=adjustResize` + IME inset 让键盘顶起页面。
 - 返回键优先 WebView 历史；根页面双击退出。
 - 启动屏与 WebView 首屏遮罩使用统一品牌色。
-- 主文档网络失败加载本地 `offline.html`。
+- 主文档网络失败加载本地 `offline.html`；403/404 不覆盖站点错误页。
+- 渲染进程崩溃/被系统回收时销毁失效 WebView，10 分钟内最多自动恢复 2 次。
+
+## 测试
+
+```bash
+cd android
+./gradlew testDebugUnitTest          # 策略 + 预检（本地 HttpServer）JVM 单测
+./gradlew connectedDebugAndroidTest  # 策略冒烟（需模拟器/真机）
+```
 
 详细说明、测试记录与 iOS 计划见 [docs/mobile/](../docs/mobile/)。

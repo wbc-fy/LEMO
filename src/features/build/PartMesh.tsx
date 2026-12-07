@@ -146,7 +146,16 @@ export default function PartMesh({ part, installed, ghost, reducedMotion, bridge
     const shown = installed || ghost || overview;
     const appearTarget = shown ? 1 : 0;
     const layoutTarget = overview ? 1 : 0;
-    if (reducedMotion || appearTarget === 0) {
+    if (reducedMotion) {
+      /* 减弱动效只跳过过渡，不能把“应显示”的零件也设成 0。
+         2026-12-07 真机/WebView 复盘：Android“移除动画”会把
+         prefers-reduced-motion 置为 reduce，旧分支把 appear 直接归零，
+         导致预拼装工作台整场空白（零件 group.visible=false，但仍占位）。
+         正确语义：目标可见 → 直接 1；目标隐藏 → 直接 0。 */
+      appear.current = appearTarget;
+      fly.current = appearTarget;
+      layoutCur.current = layoutTarget;
+    } else if (appearTarget === 0) {
       appear.current = 0;
       fly.current = 0;
       layoutCur.current = layoutTarget;

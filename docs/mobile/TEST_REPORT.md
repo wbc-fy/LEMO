@@ -1,227 +1,241 @@
-# LEMO App V0.1 · Android 技术验证测试报告
+# LEMO App V0.1 · Android 技术验证测试报告（第二轮）
 
-- 版本：`0.1.0`（debug `0.1.0-dev`）
+- 分支：`fix/mobile-r01-r10`（PR #111；在 `codex/mobile-app-v01` 的验证结论上继续）
+- 基线：origin/main（含 PR #103 `perf/workbench-drawer-drag`、PR #104 `perf/home-first-paint`、PR #105 第四轮复审、PR #106 公开路径分页化、PR #110 下载桥重定向预检；PR #111 统一 #110 与本分支的下载实现）
 - 平台：Android，Capacitor 7.6.11，compileSdk/targetSdk 35，minSdk 23
-- 代码：`mobile/`（独立工作树，分支 `codex/mobile-app-v01`）
-- 网站改动：模型上传 `accept` 增加 `application/octet-stream`；工作台 WebGL 探测收紧为仅
-  `webgl2`。其余前端/后端/部署未改。
 - 测试日期：2026-12-07
-- **定位：Android V0.1 内测版**，仅用于受控技术验证；不是正式发布版本，不对外分发。
+- 结论口径：**已验证 / 未验证 / 需真机验证** 分开写，不把 WebGL2 创建成功等同于 3D 渲染通过。
+- 本轮执行环境：Windows，**无 Gradle 可用的 JDK 21 / Android SDK**，未运行 Gradle、未构建 APK、未连真机；仅用 Android 工具链自带 JDK 8 + 缓存 JUnit 4.13.2 对纯 JVM 用例做了非 Gradle 手工校验（见 §7.2），Gradle/APK/真机仍未执行。
 
 ## 1. 结论摘要
 
-| 项 | 结果 | 证据/说明 |
+| 项 | 结果 | 说明 |
 | --- | --- | --- |
-| Android APK 构建 | **通过** | debug `BUILD SUCCESSFUL`；release unsigned `BUILD SUCCESSFUL` |
-| APK 安装 | **通过** | Android 15/API35、Android 16/API36 模拟器 `adb install` 均 Success |
-| 视觉一致性 | **通过（除 3D 画面）** | 线上页面原样加载；首页/我的/登录/发布页截图与站点移动端一致 |
-| 登录持久化 | **通过** | 演示账号真实登录；force-stop 后重启仍为 `suzaku`，localStorage 仍在 |
-| 图片选择/预览 | **通过** | 原生 Photo Picker 选择截图，页面生成 1080×2400 预览 |
-| 模型选择 | **通过** | DocumentsUI 选择 4.56MB `sample.glb`，页面显示文件名与授权选项 |
-| 模型下载 | **通过** | 点击「下载原始档」，系统 DownloadManager 落盘 `Downloads/LEMO/*.glb` |
-| 3D 工作台 | **部分通过** | 改件详情页的 3D 舞台正常渲染模型；预拼装 `/build/lm01` 的 WebGL2 上下文与 4.5MB GLB 加载成功，但模拟器截图中模型画面未合成，需真机复核 |
-| 离线页 | **通过** | 断网后加载本地 `offline.html`；恢复网络点「重新连接」回到站点 |
-| 键盘/返回/安全区 | **通过** | 键盘顶起输入框；返回键先退 WebView 历史；顶栏/底栏避开状态栏与手势条 |
-| 网站构建/部署 | **不受影响** | 根项目 `tsc`、`npm test`、`npm run build` 在新工作树全部通过 |
+| R01 3D 工作台 | **已验证（本地 WebView）** | 根因是 `prefers-reduced-motion` 分支把可见零件归零，不是 Canvas/相机/GLB；修复后在关闭系统动画的 Android WebView 中模型可见 |
+| R02 WebView 边界 | **已验证（单测 + 手测）** | 主框架仅 LEMO HTTPS；外链交系统浏览器；自动弹窗被关闭；CDN/OSS/Turnstile 子资源保留 |
+| R03 下载器安全 | **已验证（单测 + 生产链，历史轮次）；本轮改动未执行** | 域名/扩展名/签名过期/重定向/文件名/重复下载；生产模型下载落盘且双击只产生一个文件。本轮统一策略点/入队点并抽出纯 JVM 预检，新增单测由 CI 执行 |
+| R04 渲染进程恢复 | **代码完成，需真机** | 区分 crash/system kill、销毁 WebView、恢复次数上限、避免重复弹窗；未强制制造真实 renderer crash |
+| R05 HTTP 错误 | **已验证** | 404 保留站点错误页，不再被 `offline.html` 覆盖 |
+| R06 外部窗口 | **已验证（自动弹窗）/需真机（手势外链）** | `window.open` 不打开外部浏览器；主框架外链交系统浏览器 |
+| R07 发布配置 | **已验证（历史轮次）；本轮未复验** | production sync + `assembleRelease` 通过严格校验 |
+| R08 签名与版本 | **已验证（临时 keystore，历史轮次）；正式签名构建本轮未执行** | base64/路径签名配置、`apksigner`、版本号注入、清理流程；生产 secrets 未配置 |
+| R09 完整性 | **已验证（配置层）** | Gradle distribution SHA-256、wrapper jar SHA-256、Actions 固定 SHA、`npm ci` 锁文件 |
+| R10 原生测试 | **历史轮次 单元 11/11、Instrumentation 1/1 通过；本轮 JUnit 未跑 Gradle（JDK8 手工：7/7 + 8/8）** | 本轮新增 `LemoDownloadProbeTest` 与策略用例，本机用 JDK8 + junit-4.13.2 手工跑通；CI `testDebugUnitTest` 仍未执行 |
+| 网站闸门 | **通过（历史轮次）** | `tsc` 0 错；744 passed / 34 skipped；`npm run build` 成功 |
+| 真实上传/注册 | **未验证** | 无隔离测试账号/OSS 测试桶；未向生产写入图片/模型；Turnstile 注册未执行 |
+| iOS | **未构建** | Windows 环境，计划见 `IOS_PLAN.md` |
 
-## 2. 审查结论
+## 2. R01：3D 工作台不可见
 
-### 2.1 移动端布局
+### 2.1 现场与排除项
 
-- viewport：`src/app/layout.tsx:28-37`，`viewportFit=cover`、`interactiveWidget=resizes-content`、
-  `themeColor=#f5f5f5`。
-- 底部安全区：`src/styles/tokens.css:73`，被 `.lm-main`、底栏、Sheet、FAB、吸底回复栏消费。
-- **顶部安全区缺失**：`.lm-topbar` 没有 `env(safe-area-inset-top)`，只有 `/agent` 单独处理。
-  壳层在原生侧给 WebView 加顶部 inset，避免状态栏压住顶栏；未改线上 CSS。
-- 移动端主断点 960，底栏 60px；全屏路由隐藏底栏（`lib/config.ts:60-74`）。
-- 无 PWA manifest / service worker；离线由本地 `offline.html` 兜底。
+在 Android 16 / WebView 133、host GPU 模拟器中打开 `/build/lm01`：
 
-### 2.2 登录与会话
+- 工作台 UI、步骤 1/234、播放/抽屉均正常；
+- Canvas 存在，`getContext("webgl2")` 返回有效上下文；
+- `parts.glb` 4,561,988 bytes 已请求；
+- **但** B01 的 `PartMesh` 父 group `visible=false`，场景只画出 `ContactShadows` 的 6 顶点平面；
+- 同一 WebView 打开改件详情页「在线 3D 体验」时模型正常渲染，说明 WebGL/GPU 合成不是全局故障。
 
-- `src/lib/pocketbase.ts:32,88-102`：`AsyncAuthStore` 序列化到 `localStorage["lemo.pb.auth"]`，
-  `lemo.auth.choice` 区分 demo/user/out；不依赖 cookie。
-- 壳层开启第三方 cookie 仅用于注册页 Turnstile iframe；PocketBase 仍走 Bearer token。
-- 退出、封禁踢出、登录失败文案沿用线上逻辑，壳层不介入。
+### 2.2 根因
 
-### 2.3 上传
+`src/features/build/PartMesh.tsx` 的旧逻辑：
 
-- 图片：现有 `<input type=file>` + `compressImageFile` 链路未改；壳层保留 Capacitor
-  `BridgeWebChromeClient.onShowFileChooser`，`LemoWebChromeClient` 只补 `target=_blank`。
-- 模型：`publish/mod-part/page.tsx:368`；Android SAF 按 MIME 过滤，部分文件管理器把
-  `.glb/.stl` 报成 `application/octet-stream`，已在该 input 的 accept 增加该 MIME；
-  `pickModel` 仍按 `.glb/.stl` 扩展名、大小、非空校验。
-- 本次未在生产环境点「发布」/「保存」，避免写入真实内容；选择器与预览已验证。
-
-### 2.4 下载
-
-- 现有唯一入口：`ModPartActions.tsx:50-57`，取限时 URL 后 `window.location.href`。
-- 壳层 `LemoWebViewClient.shouldOverrideUrlLoading` 拦截模型 URL 并交给系统
-  `DownloadManager`；`setDownloadListener` 只对同一模型白名单生效。
-- 下载白名单（第四轮复审收紧）：域名仅 `mods.lemo67.com` 与
-  `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；路径必须以 `/mod-parts/` 开头且禁止
-  `..`/反斜杠/双斜杠；类型仅 `.glb`/`.stl`；MIME 由壳层按扩展名定值，
-  不再把 `attachment`/`octet-stream` 当下载许可。
-- 第五轮复审：协议固定 HTTPS 且只接受默认端口/443；下载前在后台线程逐跳预检重定向
-  （最多 4 跳，每一跳都必须命中同一白名单），任一跳不合格即取消下载并提示
-  「下载地址不可用或跳转到非白名单站点」。系统 DownloadManager 最终仍会自行跟随
-  重定向，故该预检只能降低而非消除风险，真机清单 A4 覆盖跳转用例。
-
-### 2.5 3D 与外部源
-
-- 工作台：`build/[modelId]` → `Viewport3D` Canvas；GLB 来自 `assets.lemo67.com`；
-  DRACO 自托管 `/draco/`。
-- three 0.186 仅 WebGL2；原 `useBuildSession` 用 `webgl2 || webgl` 判定（偏宽），
-  已收紧为仅 `webgl2`，只有 WebGL1 的设备回退现有 2D 色块层。
-- `LemoWebViewClient.onRenderProcessGone` 在渲染进程被回收时先把死 WebView 从视图树
-  摘除并 `destroy`，再弹重载/退出对话框；启动屏延迟回调在 `hideSplash` 内移除。
-- 外部源：`api.lemo67.com`、`assets.lemo67.com`、`mods.lemo67.com`、`static.lemo67.com`、
-  `challenges.cloudflare.com`、OSS 桶域；均保持 HTTPS。
-
-## 3. 构建与安装
-
-环境：Windows，Node v24.16.0，Temurin JDK 21.0.13.1，Android SDK 35/build-tools 35.0.0，
-Gradle 8.11.1，Capacitor 7.6.11。
-
-```bash
-cd mobile
-npm ci
-npx cap sync android
-cd android
-./gradlew assembleDebug
+```ts
+if (reducedMotion || appearTarget === 0) {
+  appear.current = 0;
+  fly.current = 0;
+}
 ```
 
-- debug：`BUILD SUCCESSFUL`；APK 见 §3.1。
-- release：`LEMO_APP_PROFILE=production npx cap sync android` → `assembleRelease`，
-  `verifyReleaseConfig` 通过；未配置签名，产物为 `app-release-unsigned.apk`。
+Android 模拟器把动画缩放设为 0 时，`prefers-reduced-motion` 变为 `reduce`。只要系统开“移除动画”，**所有应显示的零件都被设为不可见**，工作台整场空白。这不是 PR #103 的 `DrawerDragRenderGate`，也不是 GLB/DRACO 解码失败。
 
-### 3.1 APK 元数据
+### 2.3 修复
 
-| 项 | debug | release |
-| --- | --- | --- |
-| 文件 | `app-debug.apk` | `app-release-unsigned.apk` |
-| applicationId | `com.lemo67.app.debug` | `com.lemo67.app` |
-| versionName | `0.1.0-dev` | `0.1.0` |
-| minSdk / targetSdk | 23 / 35 | 23 / 35 |
-| 体积 | 3,912,507 bytes | 2,957,153 bytes |
-| SHA-256 | `C99D58D9B0833DA2CABAA0838479387F8420E9ADAA57C836CE96CF1A3A0CD492` | `AB736AE9DEB7BE1B14F7E2A513F7A6B3E90CD55F7FE459C96772A3BD97928917` |
-| 签名 | Android Debug（v1/v2） | 无签名（需 secrets） |
+reduced motion 只跳过过渡，不改变可见性目标：
 
-`aapt dump badging`：launchable-activity `com.lemo67.app.MainActivity`，label `乐模 LEMO`。
-`apksigner verify`：debug 为 `Verifies`，v1/v2 true。
-
-安装：
-
-```bash
-adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
-# Success
+```ts
+if (reducedMotion) {
+  appear.current = appearTarget; // 1=可见，0=隐藏
+  fly.current = appearTarget;
+  layoutCur.current = layoutTarget;
+} else if (appearTarget === 0) { ... }
 ```
 
-## 4. 功能验证
+### 2.4 验证证据
 
-### 4.1 视觉与安全区
+- 本地 Next dev + Playwright `reducedMotion: "reduce"`：B01 模型可见（截图 `reduced-motion-fixed.png`）。
+- Android WebView（指向本地 dev，关闭动画）：`/build/lm01` 模型可见（截图 `wb-fixed.png`）。
+- 未在本次验证中修改相机、GLB、DRACO 或 Canvas 尺寸。
 
-- 首页、`/me`、`/login`、`/publish`、`/build/lm01` 均与线上移动端一致：顶栏、底部五项导航、
-  红主色、卡片/圆角/阴影未变。
-- 内容区位于状态栏下方；底部导航位于手势条上方；没有新增导航或改版。
-- 唯一新增视觉是壳层启动屏与本地离线页（需求 §7）。
+## 3. R02：WebView 安全边界
 
-### 4.2 登录持久化
+> 主分支持续收紧（#105 第四轮、#110 下载桥）：外部窗口仅用户手势 + HTTPS；下载仅
+> `mods.lemo67.com` / OSS 桶的 `/mod-parts/` 下 `.glb/.stl`，MIME 由壳层定值；
+> 渲染进程回收先摘除并销毁死 WebView。本轮在此基础上增加 origin/协议策略、
+> HTTP 错误语义、恢复次数上限与原生测试，未回退上述收紧。
 
-用站点公开演示账号 `demo@lemo.local` 登录（未改密码、未发布内容）：
+新增 `LemoSecurityPolicy`（纯 Java，可 JVM 单测）与 `LemoWebViewClient`：
 
-- 登录后进入 `/me`，localStorage：
-  `lemo.pb.auth` 存在，`lemo.auth.choice="user"`，record.handle=`suzaku`。
-- `adb shell am force-stop com.lemo67.app.debug` 后重新启动，导航 `/me`：
-  `auth=true`、`choice=user`、`user=suzaku`，无需重登。
-
-### 4.3 图片选择
-
-- `/publish` 点「+ 添加图片」→ 系统 Photo Picker → 选择截图 → Add。
-- 页面出现封面缩略图与「调整封面取景」；`img.src` 为 `data:image/png;base64,...`，
-  自然尺寸 1080×2400。
-- 未点「发布笔记」。
-
-### 4.4 模型选择
-
-- 将 4.56MB `sample.glb` 放入 `Downloads`；`/publish/mod-part` 点「添加 3D 文件」。
-- 系统 DocumentsUI 中 `sample.glb` 可选择（`lemo-test.png` 被 accept 过滤为不可选）。
-- 选择后页面显示「更换 3D 文件」、文件名 `sample.glb`、移除按钮、权属确认与授权档。
-- 未上传到 OSS / 未发布。
-
-### 4.5 模型下载
-
-- 打开公开改件详情 `/mod-parts/ze9i23ybledw36m`，点「下载原始档」。
-- 壳层拦截后，系统 DownloadManager 落盘：
-  `/sdcard/Download/LEMO/ticket-vqxzl871rzfke4v.glb`（292,760 bytes）。
-- 说明：文件名只取限时 URL 最后一段，扩展名强制为 `.glb/.stl`；`LEMO/` 子目录由壳层固定。
-  本次复测需在收紧后的域名/路径白名单下重跑。
-
-### 4.6 3D
-
-- `/build/lm01`：页面标题、步骤 1/234、播放/快速/自由/跳过、板件/步骤/工具/结构均正常。
-- `canvas` 存在，`getContext("webgl2")` 为 true；GLB `parts.glb` 4,561,988 bytes 已请求。
-- **改件 3D 舞台通过**：打开 `/mod-parts/ze9i23ybledw36m` 的「在线 3D 体验」，
-  黄色菲尼克斯头部模型正常渲染、可见（截图见本地验证证据）。
-- **预拼装工作台限制**：在 Android 15/16 模拟器（WebView 124/133，host GPU）中，
-  工作台截图与 `Page.captureScreenshot` 均看不到模型；改件舞台同一 WebView 能渲染，
-  说明 WebGL 本身可用，问题集中在预拼装工作台的场景/合成组合。此项需要真机复核，
-  不能据此宣称"工作台模型画面已验收"。
-- 代码侧已做：WebGL2 严格探测、渲染进程回收重载对话框、失败时回退现有 2D 色块层。
-
-### 4.7 离线页
-
-- 关闭 Wi-Fi/移动数据后刷新：WebView 加载 `https://localhost/offline.html`。
-- 页面显示「网络好像断开了」、当前无网络提示、登录状态不会清除的说明、「重新连接」按钮。
-- 恢复网络点「重新连接」后回到 `https://lemo67.com/`，首页正常。
-
-### 4.8 键盘与返回键
-
-- `/login` 聚焦用户名输入框，IME 弹出；输入框、登录按钮保持在键盘上方，无被遮挡。
-- 返回键先收起键盘，再按返回回到上一页（`/publish`），不直接退出 App。
-- 根页面双击返回退出；离线页返回直接退出。
-
-## 5. 网站回归
-
-在独立工作树 `E:\LEMO-mobile` 执行：
-
-| 命令 | 结果 |
+| 边界 | 规则 |
 | --- | --- |
-| `npx tsc --noEmit` | 0 错 |
-| `npx vitest run --pool=forks --maxWorkers=2` | **86 个文件通过、1 跳过；710 passed / 34 skipped** |
-| `npm run build` | 成功（Next.js 生产构建） |
+| 主框架 origin | 仅 `https://lemo67.com` / `https://www.lemo67.com`；debug 额外允许 `10.0.2.2` / `localhost` |
+| 协议 | 主框架只 HTTPS；外部窗口只 HTTPS（无 userInfo、默认/443 端口）；主框架 mailto/tel 交系统；javascript/file/content/data 不进入 WebView |
+| 子资源 | HTTPS 放行（CDN/OSS/Turnstile 不被误杀）；release 明文 HTTP 拒绝，debug 仅本机 |
+| 外链 | 主框架外站打开系统浏览器，不把外部页面放进带 Capacitor 桥的 WebView |
+| 桥 | `allowNavigation` 严格为两个 LEMO host；`CapacitorHttp`/`CapacitorCookies` 关闭；无文件/相机/通讯录插件 |
+| 旧 WebView | `android.minWebViewVersion=80`；低于此走本地 errorPath；minSdk 23 规避 Android 4.2 以前 `addJavascriptInterface` 风险 |
+| 调试 | `WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)`；release 配置校验强制 false |
 
-首次跑 `npm test` 时 4 个 worker 测试因未安装 `worker/node_modules` 失败、2 个脚本测试
-5s 超时；执行 `npm ci --prefix worker` 并降低并发后全绿。与本次改动无关。
+子资源不按主机名白名单硬堵，是为了保留未来新增的合法 HTTPS CDN/OSS/Turnstile 域名；真正的桥边界由“外部页面不进 WebView”保证。
 
-## 6. 已知问题
+## 4. R03：下载器安全
 
-1. **模拟器 `static.lemo67.com` IPv6 故障**：Android 15/16 模拟器 IPv6 路由不可用，
-   WebView/Chrome 访问静态 CDN 报 `ERR_CONNECTION_CLOSED`，页面无 CSS/JS。禁用模拟器
-   IPv6 后恢复正常；这是测试环境网络问题，不是 App 代码。真机需保留 IPv6 能力测试。
-2. **3D 模型画面在模拟器不可见**：见 §4.6，需真机 + 真实 GPU 复核。
-3. **Release 暂无签名**：CI 未配置 secrets 时产出 unsigned APK，不能直接安装；
-   debug APK 可安装。正式发布需配置 keystore secrets。
-4. **未做真实发布/上传**：为避免污染生产数据，图片/模型只验证选择与预览，未提交；
-   注册 Turnstile、真实 OSS 上传需在专用测试账号/测试环境补验。
-5. **下载落系统 Downloads**：V0.1 不做 App 内下载列表/断点续传；由系统通知栏展示。
-6. 未做推送、深链、应用内更新、崩溃上报；均列入后续版本。
+统一后只有两个落点（#110 与 #111 的分叉已消除）：
 
-## 7. 真机验收清单（V0.1 内测，待执行）
+- **唯一策略点**：`LemoDownloadPolicy`（纯 Java）决定一个 URL 是否可下载、是否有存储权限门槛、是否允许入队；
+- **唯一入队点**：`LemoDownloader.start(...)` → 成功预检后才在 `LemoDownloader.enqueue(...)` 构造 `DownloadManager.Request`；
+- `LemoWebViewClient`（主框架导航）与 `MainActivity.setDownloadListener` 都调用同一个 `LemoDownloader.start(...)`，没有第二套白名单/重定向实现。旧版的 `isLemoHost` / `isModelUrl` / `resolveRedirects` / `isDownloadResponse` 与 `MainActivity` 授权后直接 `enqueue` 的路径已删除。
 
-> 以下必须在**真实 Android 手机**上逐项执行并留截图/日志；模拟器结果不能替代。
-> 未完成前不得把 V0.1 当作正式发布版本，也不得对外分发 APK。
+`LemoDownloadPolicy` + `LemoDownloadProbe` 预检：
 
-| # | 场景 | 通过标准 | 证据 | 状态 |
-| --- | --- | --- | --- | --- |
-| A1 | 3D 预拼装工作台 | `/build/lm01` 模型画面可见、可旋转/爆炸、步骤可推进；渲染进程被系统回收后弹窗可重载 | 录屏 + `chrome://inspect` 无异常 | ☐ 待真机 |
-| A2 | 注册 | Turnstile 可完成、注册后自动登录；空邮箱/重复 handle 提示正确 | 截图 + 网络请求 | ☐ 待真机 |
-| A3 | 上传 | 图片与 `.glb/.stl` 从系统选择器进入表单；授权档/权属确认可提交到**测试环境** | 测试账号 + 测试桶截图 | ☐ 待真机/测试环境 |
-| A4 | 授权下载 | `online/display/original` 三档按 license 拦截；仅 `mods.lemo67.com`/OSS `mod-parts/` 路径且 HTTPS 默认端口可下载；非白名单 URL、http://、非 443 端口均不触发 DownloadManager；**跳转到非白名单域名时下载被取消** | 下载记录 + 负向 URL 尝试（含 `http://`、`:8443`、302 跳转到外部域名） | ☐ 待真机 |
-| A5 | 前后台恢复 | 切后台 5 分钟/锁屏后返回：登录态、页面位置、输入内容保留；WebGL 上下文可恢复或给重载入口 | 录屏 + logcat | ☐ 待真机 |
+1. **域名**：只允许 `mods.lemo67.com` 与 `lemo-mods-hb2.oss-cn-beijing.aliyuncs.com`；路径必须以 `/mod-parts/` 开头；
+2. **协议**：仅 HTTPS（端口 443/默认）；拒绝 userinfo、路径穿越；
+3. **文件类型**：仅 `.glb/.stl`；文件名只取 basename，过滤 `/ \ : * ? " < > |` 与控制字符，最长 120；
+4. **签名过期**：解析 `Expires`（epoch 秒），已过期/5 秒内过期直接拒绝；入队前再查一次；
+5. **重定向**：HEAD 逐跳校验，最多 5 跳；不支持 HEAD 时 Range GET 只读响应头；每跳都过同一策略；
+6. **子框架**：`shouldOverrideUrlLoading` 只有主框架可触发下载，子框架提示“请从作品详情页下载”；
+7. **重复下载**：PENDING + RECENT + DownloadManager active query 三重去重；双击只产生一个文件；
+8. **大小**：预检 Content-Length/Content-Range，超过 64MB 拒绝；服务端 32MB 限制不变（`MAX_DOWNLOAD_BYTES` 单一常量）；
+9. **授权顺序**：`decideStart()` 纯函数返回 `REJECT / REQUEST_PERMISSION / PREFLIGHT`；旧版 Android 授权回调只重新走 `start()`，已授权一律 `PREFLIGHT`，不再直接入队；
+10. **入队复核**：`canEnqueue()` 要求成功预检的最终 URL 仍合规、长度未超限且非 `text/html`，阻止“没有预检结果也入队”。
 
-## 8. 结论
+### 4.1 预检重定向与残余风险（本轮更新）
 
-V0.1 已证明：**同一套线上移动端页面可以原样运行在受控 Android WebView 壳中**，登录持久化、
-原生图片/模型选择、模型下载、离线兜底、键盘/返回/安全区均可用；网站构建与部署未被改动。
-3D 画面、真实注册/上传、三档授权下载与前后台恢复需按 §7 真机清单补验，不能以模拟器结果替代。
-本版本定位为 **Android V0.1 内测版**，不是正式发布版本。
+- 预检从原始 URL 开始，对**每一跳**调用 `LemoDownloadPolicy.isAllowedDownloadUrl`：非白名单 host、`http://`、非 443 端口、过期签名、非 `/mod-parts/`、非 `.glb/.stl` 都会在发起下一跳前拒绝；超过 5 跳直接失败。
+- DownloadManager 拿到的是**预检通过的终态 URL**（`probe.finalUrl`）；原始 URL 只作为 RECENT/PENDING 去重键，文件名也只从终态 URL 推导。
+- **残余风险**：入队后 DownloadManager 仍可能自行跟随服务端返回的进一步重定向，这一步壳层不可观测。因此逐跳预检**降低但不消除** TOCTOU 风险；完全消除需要自管下载器（V0.1 不引入）。
+- 本轮新增的 `LemoDownloadProbeTest` 用 JDK `HttpServer` 复现 OSS 预签名 GET：HEAD 403（`SignatureDoesNotMatch`）→ `Range: bytes=0-0` GET 206；并覆盖重定向到非白名单 host、明文 http、非 443 端口与 6 跳链路的拒绝。**Gradle 门禁未执行**；本机已用 JDK 8 + JUnit 4.13.2 直接跑通该测试类（§7.2），CI 的 `./gradlew testDebugUnitTest` 仍为准。
+
+历史轮次实测（**本轮未复测**）：生产演示账号打开 `/mod-parts/ze9i23ybledw36m` 点「下载原始档」，落盘
+`/sdcard/Download/LEMO/ticket-vqxzl871rzfke4v.glb`（292,760 bytes）；连续点击两次仍只有一个文件。
+
+## 5. R04：渲染进程恢复
+
+`MainActivity.onRendererGone(RenderProcessGoneDetail)`：
+
+- `didCrash()` 与系统回收分开处理；
+- 先 `stopLoading` → 从父容器移除 → `removeAllViews` → `destroy` → `Bridge.onDestroy` → `bridge=null`，避免继续操作失效 WebView；
+- system kill 前两次静默 `recreate()`；crash 弹窗「重新加载 / 退出」；
+- 10 分钟窗口内最多 2 次自动重载，之后只提供退出，防止无限重启；
+- `recoveryDialogShowing` 防止重复弹窗；重建依赖 localStorage，登录态保留。
+
+**未验证**：没有强制制造真实 renderer crash（Android 没有稳定公开命令）；该项需真机用显存压力/3D 场景验证。
+
+## 6. R05 / R06
+
+- **R05**：`onReceivedHttpError` 不再调用 `super`（父类会加载 `errorPath`），403/404/500 保留站点响应；`onReceivedError` 只在主框架网络错误时加载离线页。实测 404 页面仍显示站点「页面不存在」。
+- **R06**：`onCreateWindow` 必须 `isUserGesture`；关闭 `setJavaScriptCanOpenWindowsAutomatically`；外部窗口仅 HTTPS（无 userInfo、默认/443 端口）；fallback 临时 WebView 5 秒后清理；自动 `window.open` 实测不打开外部浏览器。
+
+## 7. R07–R10
+
+### R07 verifyReleaseConfig
+
+`assembleRelease` 前校验：URL 必须 `https://lemo67.com/`、appId `com.lemo67.app`、`androidScheme=https`、cleartext=false、mixedContent=false、WebView 调试=false、`minWebViewVersion>=80`、`CapacitorHttp/CapacitorCookies=false`、导航白名单严格等于 `[lemo67.com, www.lemo67.com]`、`errorPath=offline.html`、版本名不以 `-dev` 结尾。
+
+### R08 签名/版本
+
+- CI 支持 `LEMO_ANDROID_KEYSTORE_BASE64` 解码到 `$RUNNER_TEMP`，`umask 077`，构建后 `apksigner verify --print-certs`，`if: always()` 删除 keystore；
+- 版本号由 `LEMO_APP_VERSION_CODE` / `LEMO_APP_VERSION_NAME` 注入；
+- 本地用临时 keystore 实测：`versionCode=42`、`versionName=0.1.42`，`apksigner` 显示 `CN=LEMO Test`；生产 secrets 未配置，因此未产出正式签名包。
+
+### R09 完整性
+
+- Gradle wrapper 固定 `gradle-8.11.1-bin.zip` + `distributionSha256Sum=f397b287...`；
+- CI 校验 `gradle-wrapper.jar` SHA-256 `2DB75C...`；
+- GitHub Actions 固定 commit SHA（checkout/setup-node/setup-java/setup-android/setup-gradle/emulator/upload）；
+- `npm ci` 使用 `mobile/package-lock.json`；未用 `npm audit`（当前镜像不支持 audit API，不能假装有结果）。
+
+### R10 原生测试
+
+- JVM 单测（历史轮次）：`LemoSecurityPolicyTest` 7 例、`LemoDownloadPolicyTest` 4 例，共 **11/11 通过**；
+- 本轮新增（**Gradle 门禁未执行**；已用 JDK 8 + junit-4.13.2 手工跑通，见 §7.2；CI 仍为准）：
+  - `LemoDownloadPolicyTest` +4 例：`decideStart` 授权前后路由、非法/过期 URL 恒定拒绝、`canEnqueue` 终态 URL 复核、文件名取自终态 URL；
+  - `LemoDownloadProbeTest` +7 例：OSS 预签名 HEAD 403 → `Range: bytes=0-0` GET 206、HEAD 405/501 回退、允许的重定向链、非白名单 host、明文 http、非 443 端口、5 跳允许/6 跳拒绝；
+- Instrumentation：`LemoPolicyInstrumentationTest`（原 `MainActivitySmokeTest`，已改为纯策略冒烟）历史上 1/1 通过；本轮新增 `decideStart` 断言**未执行**；
+- CI：`Native tests + debug APK` job 跑 `testDebugUnitTest` + `assembleDebug`；`Instrumentation smoke` job 用 API35 模拟器跑 `connectedDebugAndroidTest`（手动触发）。
+
+### 7.1 验收清单（本轮未执行项，禁止标记为通过）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 正式签名构建验证 | **未执行（需 keystore secrets）** | 本机无 Gradle 可用的 JDK 21 / Android SDK，未跑 Gradle；需配置 `LEMO_ANDROID_KEYSTORE_BASE64` 等 secrets，手动 `workflow_dispatch` 勾选 `build_release`，并保留 `apksigner verify --print-certs` 证据 |
+| A1 真机安装 debug APK | **待真机** | 安装、启动、登录、下载落盘 |
+| A2 真机存储授权（Android ≤ 9）后仍走预检 | **待真机** | 首次点下载 → 系统权限弹窗 → 授权 → 确认仍出现预检（不是直接开始下载） |
+| A3 真机 OSS 预签名下载 | **待真机** | 校验 HEAD 403 后 Range GET 回退能拿到 206 并成功落盘 |
+| A4 真机重定向拦截 | **待真机** | 服务端构造非白名单 host / 明文 http / 非 443 端口跳转，确认下载被拒绝 |
+| A5 真机正式签名包覆盖安装/升级 | **待真机** | 签名包升级安装、版本号与签名证书核对 |
+
+### 7.2 本机补充校验（JDK 8 手工运行，非 Gradle 门禁）
+
+本机没有 Gradle 可用的 JDK 21 / Android SDK，但 Android 工具链自带 JDK 8，Gradle 缓存里有 JUnit 4.13.2。据此做了两步补充校验：
+
+1. **实际 JUnit 用例**（JDK 8 + junit-4.13.2.jar，非 Gradle）：
+   - `LemoDownloadProbeTest` **原文件直接编译运行：OK (7 tests)**；
+   - `LemoDownloadPolicyTest` 仅把既有用例里的 Java 11 语法 `"x".repeat(300)` 临时改成 JDK 8 等价 helper（其余逻辑不动）：**OK (8 tests)**；
+2. **Probe 源码等价断言**：`LemoDownloadProbe.java` 原文 + `LemoDownloadPolicy` 的 `Set.of(...)` 临时替换为等价 `HashSet`（仅为 JDK 8 语法），20/20 PASS；
+3. **桩编译**：用最小 Android API 桩 + JDK 8 编译真实 `LemoDownloader.java` 通过；`LemoPolicyInstrumentationTest` 用桩 Runner 在 JVM 上 **OK (2 tests)**。这只是签名/语法检查，**不是 Android SDK 编译，也不生成 APK**。
+
+覆盖到的关键断言：
+
+- OSS 预签名 URL：HEAD 403（`x-oss-err-code: SignatureDoesNotMatch`）→ 自动 `Range: bytes=0-0` GET 206；`finalUrl` 正确、`contentLength=292760`（取自 `Content-Range`）、`mimeType=model/gltf-binary`，请求顺序确认为 `HEAD → GET`；
+- 重定向：允许的 2 跳链成功；非白名单 host、明文 http、非 443 端口均被拒绝；5 跳允许、6 跳拒绝；
+- 纯函数：`decideStart` 未授权 `REQUEST_PERMISSION` / 已授权 `PREFLIGHT` / 过期 `REJECT`；`canEnqueue` 正例与 0 字节、超限反例；`fileNameFromUrl` 取终态 URL。
+
+该结果只证明纯 JVM 逻辑与 HTTP 行为，**不能替代** `./gradlew testDebugUnitTest`（JDK 21 / AGP 真实编译）、APK 构建和真机验证；后者仍未执行。
+
+## 8. 构建与安装
+
+| 项 | 结果 |
+| --- | --- |
+| debug APK | 3,892,526 bytes；SHA-256 `C42547AC942CA5B406C5E589AC6D227321EB71A32971C28B96ED5A05C4CD3F78`；安装 Android 16/API36 成功 |
+| unsigned release | 2,962,249 bytes；SHA-256 `B315BC78196079FF15107E4117304076EB6DC0684720B39524D9469A7A9DD653`；`assembleRelease` 成功 |
+| signed release（临时测试 keystore） | 3,007,150 bytes，versionCode=42/versionName=0.1.42；`apksigner` 验证 `CN=LEMO Test`；**不是生产签名包** |
+| 网站 | `tsc --noEmit` 0 错；`vitest` 744 passed / 34 skipped；`next build` 成功 |
+| Android CI | 见 PR #105 Checks；Android workflow 独立构建，不触发网站 CI |
+
+## 9. 联合验证 PR #103 / #104 / #105 / #106
+
+- 已 rebase 到含 PR #103/#104 的 origin/main；
+- PR #103 的 `DrawerDragRenderGate` 仍在工作台代码中；其 `frameloop=never` 只在 `drawerDragging=true` 生效，不是本次空白根因；
+- PR #104 的首屏/懒加载改动不影响壳层；网站全量测试与构建通过；
+- PR #106 的公开路径分页化只改服务端/列表，壳层仍加载同一 URL；本轮在含 #106 的
+  origin/main 上重跑 `tsc`、734 项测试和 `next build`，全部通过；
+- R01 修复只改 `PartMesh` 的 reduced-motion 可见性，未改 PR #103 的拖动性能逻辑，也未重新设计 UI。
+
+## 10. 真实 Android 设备测试清单（待真机；本轮未执行）
+
+- [ ] Android 10/12/14/15/16 各一台，覆盖 3 键/手势导航、刘海/挖孔
+- [ ] 系统设置开启「移除动画」，进入 `/build/lm01` 确认模型可见
+- [ ] 登录 → 杀进程 → 重启，确认会话；退出登录后不自动回登录态
+- [ ] 相册选图/拍照上传，确认压缩后上传成功；文件管理器选 `.glb/.stl` 上传成功
+- [ ] 模型下载：系统 Downloads/LEMO 可见、可打开；弱网/签名过期提示
+- [ ] 模型下载：Android 9 及以下首次授权存储权限后，仍先预检再入队（A2）
+- [ ] 模型下载：OSS 预签名 URL 的 HEAD 403 → Range GET 回退成功（A3）
+- [ ] 模型下载：非白名单/明文/非 443 端口重定向被拒绝（A4）
+- [ ] 3D：旋转、缩放、播放、总览、结构切换；后台切回不白屏
+- [ ] 断网/恢复网络；403/404/500 不被离线页覆盖
+- [ ] 外链在系统浏览器打开；返回 App 状态不丢；自动弹窗不打开
+- [ ] 键盘弹起时输入框/发送按钮可见；返回键行为正确
+- [ ] Android System WebView 版本低于 80 时 errorPath 生效；更新后可恢复
+- [ ] 正式签名包覆盖安装/升级（A5，需 keystore secrets，本轮未执行）
+
+## 11. 剩余风险
+
+1. **真实上传/注册未验证**：没有隔离测试账号、OSS 测试桶和可收信邮箱；未向生产写入。需要测试环境凭据后补验图片上传、GLB 上传和 Turnstile 注册。
+2. **R04 未强制崩溃**：恢复逻辑代码完成，但未制造真实 renderer crash；需真机验证恢复次数与重复弹窗。
+3. **下载重定向为预检（降低但不消除）**：预检逐跳校验并把**终态 URL**交给 DownloadManager；入队后 DownloadManager 仍可能自行跟随服务端返回的进一步重定向（壳层不可观测），该 TOCTOU 窗口未消除，也未替换为完全自管下载器。
+4. **本轮未执行的本机验证**：无 Gradle 可用的 JDK 21 / Android SDK，未跑 Gradle、未构建 APK、未连真机；新增单测与授权回归由 CI 与后续真机清单（A2–A4）兜底。
+5. **子资源主机白名单**：为保留 CDN/OSS/Turnstile 未硬编码 HTTPS 主机；桥安全由主框架 origin + 外部浏览器策略保证。
+6. **iOS**：Windows 未构建，按 `IOS_PLAN.md` 在 macOS 验证。
+7. **CI instrumentation**：依赖 GitHub 托管模拟器，首次运行可能较慢；失败需看 UTP 报告。
