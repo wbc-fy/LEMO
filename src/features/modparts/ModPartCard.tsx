@@ -46,11 +46,14 @@ export default function ModPartCard({
 }) {
   const photoCount = part.effectPhotos.length;
   const discovery = variant === "discovery";
+  /* 无障碍名带上作品类型：类型在 discovery 下是封面上的角标文字，
+     而 aria-label 会覆盖链接内的可读文本——不写进去读屏器就听不到「3D 体验 / 图文展示」 */
+  const a11yLabel = typeLabel ? `查看改件：${part.title}（${typeLabel}）` : `查看改件：${part.title}`;
   return (
     <Link
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
-      aria-label={`查看改件：${part.title}`}
+      aria-label={a11yLabel}
     >
       <div style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验 / 图文展示）属于封面属性，移到封面上给作者行腾出宽度 */}

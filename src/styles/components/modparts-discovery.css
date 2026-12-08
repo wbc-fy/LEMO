@@ -5,10 +5,12 @@
  * Batch 01（2026-12-08）改版口径（对齐闲鱼搜索结果的浏览密度，不复制交易属性）：
  * - 全部规则以 `.lm-discovery` / `.lm-page--discovery` / `.lm-discovery__grid` 作用域收口，
  *   卡片本身是跨页复用的 `.lm-note`（搜索/喜欢/收藏/展柜同样在用）——这里只覆盖发现页，
- *   其他页面 DOM 与样式零变化（组件侧走 ModPartCard 的 variant="discovery"）。
+ *   组件侧走 ModPartCard 的 variant="discovery"；default 分支 DOM 未变（单测覆盖），
+ *   新增样式也都在 `.lm-discovery` 作用域与 `<960` 媒体查询里。
  * - 移动端：两侧 12px、列间 8px、封面圆角 8px、卡底透明（封面即视觉主体）；
  *   桌面端沿用 ≥960 的 B 站式语言（透明卡 + 16:9），仅把列间距放到 24×16。
- * - 顶部：搜索框收成 40px 浅灰胶囊、模块间距 12→8、tab 视觉高 40（热区仍 44）。
+ * - 顶部：搜索框 44px（触控下限）浅灰胶囊、模块间距 12→8；
+ *   tab 保持 44px 实体热区（复审整改撤掉了"40px + 伪元素外扩"的写法）。
  * - 瀑布流：列表接口不返回封面宽高，无法做无损不等高排布 → 保持固定 4:5
  *   （结论见 PR 报告，后续若接口补宽高再评估）。
  */
@@ -36,9 +38,11 @@
     );
     gap: var(--lemo-space-2);
   }
-  /* 搜索框：紧凑浅灰胶囊（白底在 #fafafa 页面上几乎看不出边界） */
+  /* 搜索框：紧凑浅灰胶囊（白底在 #fafafa 页面上几乎看不出边界）。
+     **高度守住 --lemo-touch-min（44）**：收紧的是内边距与底色，不是热区——
+     40px 会让搜索框与「清空」按钮（.lm-icon-btn 44×44）高度打架，也低于移动端触控下限 */
   .lm-discovery .lm-discovery__search {
-    height: 40px;
+    height: var(--lemo-touch-min);
     padding-inline: var(--lemo-space-3);
     background: var(--lemo-surface-soft);
   }
@@ -69,17 +73,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* 移动端视觉高收到 40：伪元素把热区补回 44（触控下限不破，LESSONS 热区扩展先例） */
-@media (max-width: 959px) {
-  .lm-discovery__tab {
-    min-height: 40px;
-  }
-  .lm-discovery__tab::before {
-    content: "";
-    position: absolute;
-    inset: -2px 0;
-  }
-}
+/* tab 本体就是 44px 热区（--lemo-touch-min），不加伪元素外扩：
+   本行是可横向滚动的 overflow 容器，伪元素越界部分在滚动容器里会被裁切，
+   "40px 视觉 + 2px 伪元素"既不可靠也没有收益（复审整改 2026-12-08）。 */
 .lm-discovery__tab--active {
   color: var(--lemo-text);
   font-weight: 700;
@@ -161,7 +157,7 @@
   font-weight: 500;
 }
 
-/* 桌面端：搜索框只给一字段宽度（1160 版心里拉满会变成一条横贯全页的输入条） */
+/* 桌面端：搜索框只给一字段宽度（版心在 ≥960 被 nav.css 放到 1400，拉满会变成横贯全页的输入条） */
 @media (min-width: 960px) {
   .lm-discovery .lm-discovery__search {
     max-width: 560px;
@@ -201,14 +197,73 @@
   }
 }
 
-/* 骨架屏与正式卡片同壳：卡底透明、标题区留白一致，数据到达不位移 */
-.lm-discovery__grid .lm-card {
-  background: transparent;
-  border-radius: 0;
+/* ---------- 发现页骨架屏（响应式，与正式卡同版式） ----------
+   通用 SkeletonCard 固定 4:5，而发现页桌面卡（≥960）是 16:9；骨架若不同比，
+   数据到达时封面高度变化会把下方内容推开（CLS）。所以发现页自带一套骨架：
+   移动 4:5 / 桌面 16:9，圆角、网格间距、标题盒与作者行占位都对齐正式卡。
+   组件见 ModPartDiscoverySkeleton.tsx；其他页面的 SkeletonCard 行为不变。 */
+.lm-discovery__skel {
+  min-width: 0;
 }
-@media (max-width: 959px) {
-  .lm-discovery__grid .lm-card__body {
-    padding: var(--lemo-space-2) 0 0;
+.lm-discovery__skel-cover {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--lemo-radius-sm);
+}
+.lm-discovery__skel-body {
+  padding: var(--lemo-space-2) 0 0;
+}
+/* 标题：与正式卡标题盒同高（两行 × 1.4em），数据到达不跳 */
+.lm-discovery__skel-titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+  min-height: 2.8em;
+}
+.lm-discovery__skel-title {
+  height: 12px;
+}
+.lm-discovery__skel-title--short {
+  width: 62%;
+}
+.lm-discovery__skel-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  margin-top: var(--lemo-space-1);
+}
+.lm-discovery__skel-avatar {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.lm-discovery__skel-name {
+  width: 56px;
+  height: 10px;
+}
+.lm-discovery__skel-like {
+  width: 28px;
+  height: 10px;
+  margin-left: auto;
+}
+@media (min-width: 960px) {
+  .lm-discovery__skel-cover {
+    aspect-ratio: 16 / 9;
+  }
+  /* 与 feed-desktop 的 .lm-note__body 同内边距 */
+  .lm-discovery__skel-body {
+    padding: var(--lemo-space-2) 2px 0;
+  }
+  /* 桌面标题盒不强制两行（同 feed-desktop），压到一行高即可 */
+  .lm-discovery__skel-titles {
+    min-height: 1.5em;
+  }
+  /* 桌面正式卡隐藏作者头像（feed-desktop），骨架保持一致 */
+  .lm-discovery__skel-avatar {
+    display: none;
+  }
+  .lm-discovery__skel-meta {
+    margin-top: var(--lemo-space-2);
   }
 }
 

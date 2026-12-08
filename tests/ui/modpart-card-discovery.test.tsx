@@ -8,6 +8,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import ModPartCard from "../../src/features/modparts/ModPartCard";
+import ModPartDiscoverySkeleton from "../../src/features/modparts/ModPartDiscoverySkeleton";
 import type { ModPart } from "../../src/lib/types";
 
 const h = createElement;
@@ -40,6 +41,8 @@ describe("ModPartCard 变体边界", () => {
     expect(container.querySelector(".lm-note__kind")).toBeNull();
     expect(container.querySelector(".lm-note__avatar")).toBeNull();
     expect(screen.getByLabelText("268 个赞")).toBeTruthy();
+    // 无障碍名带类型（aria-label 会覆盖链接内可读文本，不写读屏器就听不到）
+    expect(link!.getAttribute("aria-label")).toBe("查看改件：MG 1/100 巴巴托斯 第六形态 头部改件（3D 体验）");
   });
 
   it("discovery：类型上封面角标、头像进作者行、标题两行截断", () => {
@@ -69,5 +72,29 @@ describe("ModPartCard 变体边界", () => {
     );
     expect(container.querySelector(".lm-note__name")?.textContent).toBe("设计师");
     expect(container.querySelector(".lm-note__like")?.textContent).toContain("0");
+  });
+
+  it("无 typeLabel 时无障碍名不带空括号（搜索页等调用点可能不传）", () => {
+    const { container } = render(h(ModPartCard, { part, showLikeCount: true, variant: "discovery" }));
+    expect(container.querySelector("a.lm-note")!.getAttribute("aria-label")).toBe(
+      "查看改件：MG 1/100 巴巴托斯 第六形态 头部改件"
+    );
+  });
+});
+
+describe("ModPartDiscoverySkeleton 契约", () => {
+  it("不替换为通用 SkeletonCard：自带 4 张响应式骨架，网格壳与正式列表一致", () => {
+    const { container } = render(h(ModPartDiscoverySkeleton, { count: 4 }));
+    const grid = container.querySelector(".lm-discovery__grid");
+    expect(grid).toBeTruthy();
+    expect(grid!.getAttribute("aria-busy")).toBe("true");
+    expect(grid!.getAttribute("aria-label")).toBe("内容加载中");
+    expect(container.querySelectorAll(".lm-discovery__skel")).toHaveLength(4);
+    // 每张 = 封面 + 标题两行 + 作者行（头像 / 昵称 / 点赞）
+    expect(container.querySelectorAll(".lm-discovery__skel-cover")).toHaveLength(4);
+    expect(container.querySelectorAll(".lm-discovery__skel-avatar")).toHaveLength(4);
+    expect(container.querySelectorAll(".lm-discovery__skel-like")).toHaveLength(4);
+    // 通用卡骨架不应出现（否则桌面 4:5 vs 16:9 又会错位）
+    expect(container.querySelector(".lm-card")).toBeNull();
   });
 });
