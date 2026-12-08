@@ -1,5 +1,6 @@
 # P1-A 复审整改报告（R1–R14，2026-12-09）
 
+> 提交：`133aa2d`；CI run `48117464221` 七项全绿（含 `Knowledge service (P1-A)`）。
 > 范围：PR #132 第一轮代码审查整改。仍只做 P1-A：未引入 Embedding/NumPy/Qdrant，
 > 未接 Agent，未使用生产密钥，未改生产、未部署、未合并、未进入 P1-B。
 > 本报告逐条对应审查意见；测试明细见 [P1-A 测试报告](2026-12-09-knowledge-p1a-test-report.md)。
