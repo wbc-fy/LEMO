@@ -31,7 +31,7 @@ P1 全程：只用本地/测试环境，不发布端口，不写 PocketBase，�
 - 向量 top-10 + 关键词 top-10 → RRF → top-5；
 - 模型对比：同一 core 集上 `Recall@5` 与 p95 延迟，按 ADR D2 的规则选型；
 - Docker 镜像 + Compose profile `knowledge`（默认关闭、无宿主端口、内存/CPU 限额、健康检查）；
-- 完整评测：core（调参）+ heldout（只跑一次）+ negative（无关/低相关/冲突）+ 资源实测。
+- 完整评测：core（调参）+ regression（公开回归）+ unseen（最终验收，只跑一次）+ negative（无关/低相关/冲突）+ 资源实测。
 
 **两阶段都不做**：接 Next.js、改 chat route、加 `LEMO_KNOWLEDGE_*`、写 PocketBase、建新集合、
 爬虫、管理后台、reranker、缓存、产品库/改件适配（P3/P4）、任何公网端口。
@@ -104,9 +104,11 @@ services/knowledge/
   - `insufficient`：有命中但证据不足（缺产品资料时允许出现这种结果，不硬编造）；
   - `conflict`：查询含 ≥2 个机体/比例信号且没有切片同时覆盖；
   - `none`：没有命中。
+- `product_ids`：P1-A 不支持，非空直接 400（明确拒绝，不静默忽略）。
 - `source_url`：**只允许真实存在的站内路由**（当前白名单 `/help`、`/tools`、`/agent`），
   否则必须是 `null`；禁止拼 `/help/<slug>` 这类尚未上线的假链接（复审第 6 条）。
 - `score` 是检索分数（查询词元覆盖率），**不是事实置信度**；阈值 0.6 由 ADR D7 统一。
+  `sufficient` 只是检索启发式状态，不是事实可信度，P2 不得作为唯一放行依据。
 - `hits[].section` 必填：段落级 Recall 靠它定位。
 - `top_k` 上限 10；超限 400，不静默扩大。
 
@@ -143,6 +145,9 @@ index_version = "idx" + index_format + "." + model_revision + "." + preprocess_f
 3. 切片长度、重叠、归一化、分词任一变化 → `preprocess_fingerprint` 变化；
 4. 同输入必须得到同版本（测试里跑两次导入 + 重启，版本不变）；
 5. 禁止日期/自增号/切片数；`healthz`、`retrieve`、日志三处回报同一个版本。
+6. 检索使用一致读快照（版本与 hits 同一读事务）；文档/切片/FTS/版本同一写事务；
+   启动校验 format/model/preprocess，不匹配拒绝启动。
+7. 检索内部预算 800ms、excerpt ≤240 字 / 总预算 ≤1200 字；超时 503，不把半截结果当完整证据。
 
 ## 6. 语料与授权（复审第 4 条）
 
@@ -166,7 +171,7 @@ index_version = "idx" + index_format + "." + model_revision + "." + preprocess_f
 | 数据集 | 用途 | 何时跑 | 口径 |
 | --- | --- | --- | --- |
 | `eval/questions.jsonl` | core 调参 | P1-A / P1-B 迭代期 | 段落级 Recall@5（doc+section+anchor 三重匹配），25 题 |
-| `eval/heldout.jsonl` | 留出验收 | **只在 P1-B 末跑一次** | 同口径，12 题，结果单独报告 |
+| `eval/regression.jsonl` | 公开回归（split=regression） | P1-A 已跑，可反复回归 | 同口径，12 题；**不承担最终验收** |
 | `eval/unseen.jsonl`（P1-B 新增） | 独立未见题集 | 语料冻结后撰写，**只跑一次** | ≥12 题，单独报告；不得用于调参 |
 | `eval/negative.jsonl` | 无关/低相关/冲突 | P1-B | 空结果率、证据不足正确率、冲突澄清率，20 条 |
 | `eval/safety.jsonl` | 数据层/代码层断言 | P1-A | 只报"结构断言通过"，不报"安全通过" |
@@ -181,7 +186,7 @@ index_version = "idx" + index_format + "." + model_revision + "." + preprocess_f
 | --- | --- | --- |
 | 同一资料重复导入不增加条目 | 导入两次，行数相等且 `content_hash` 未变 | 差 = 0 |
 | 删改与重启可复现 | 删文档→检索 0；改文档→旧切片失效；重启→`index_version` 不变 | 三项全过 |
-| 已覆盖题 Recall@5 ≥ 85% | core 25 题（P1-B 末跑 heldout 12 题与 unseen ≥12 题，分别报告） | ≥ 85%（ADR D7） |
+| 已覆盖题 Recall@5 ≥ 85% | core 25 题 + regression 12 题回归；最终以 unseen ≥12 题单独报告 | ≥ 85%（ADR D7） |
 | 检索 p95 ≤ 1s | 冷/热各 100 次，分别记 p50/p95 | p95 ≤ 1000ms（ADR D7） |
 | 无关查询不硬答 | `negative.jsonl` 的 unrelated 8 条 | 空结果率 100% |
 | 证据不足不编造 | low_relevance 6 条 | 正确率 100% |
@@ -214,7 +219,7 @@ P1-A 的单独验收：导入幂等、清洗断言（`safe-006a`/`safe-013`）�
 ## 11. 交付清单（P1 完成时）
 
 1. P1-A：服务 + 导入 + 关键词检索 + 测试 + 结构断言报告。
-2. P1-B：向量/混合 + 模型对比 + Docker profile + core/heldout/negative 评测报告 + 资源实测。
+2. P1-B：向量/混合 + 模型对比 + Docker profile + core/regression/unseen/negative 评测报告 + 资源实测。
 3. `docs/audit/<日期>-knowledge-engine-p1.md`：分子分母、冷/热延迟、失败项与处理。
 4. PR 描述按模板写模块、兼容性、验证命令与结果、依赖顺序、回滚。
 5. **不合并、不部署**，等所有者明示。

@@ -11,6 +11,9 @@ CONTROL = {c: None for c in range(0x00, 0x20) if chr(c) not in "\n\t"}
 MODEL_SEPARATORS = re.compile(r"[\s/\-_.·•、，,。:：;；|()（）\[\]【】]+")
 LATIN_OR_NUMBER = re.compile(r"[a-z0-9]+")
 CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+# 型号等价：RG-19 / RG_19 / RG/19 / RG·19 与 RG19 视为同一 token。
+# 只认"字母 + 分隔符 + 数字"，不把空格连起来（"MG 3 次" 不生成 mg3）。
+MODEL_COMPOUND = re.compile(r"([a-z]{1,6})[-_/·]([0-9]{1,4})")
 # 单字停用词：只收高频虚词，避免"的/和/吗"把覆盖率撑满。
 CJK_STOP_SINGLE = frozenset("的了和与是在有能可会要我就你都也还吗呢吧啊呀么什怎哪这那个些为把被从对")
 
@@ -41,9 +44,13 @@ def compact(text: str) -> str:
 
 
 def tokenize(text: str) -> list[str]:
-    """拉丁词/数字整词；中文取 2-gram（单字有效则保留单字）。"""
+    """拉丁词/数字整词 + 型号复合词等价 + 中文 2-gram（单字有效则保留单字）。"""
     norm = normalize(text)
     tokens: list[str] = []
+
+    # 先补型号等价 token：RG-19 同时产生 rg19，避免"库里写横杠、用户不带横杠"漏检。
+    for match in MODEL_COMPOUND.finditer(norm):
+        tokens.append(f"{match.group(1)}{match.group(2)}")
 
     for match in LATIN_OR_NUMBER.finditer(norm):
         tokens.append(match.group(0))

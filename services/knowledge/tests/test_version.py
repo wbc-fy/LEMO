@@ -19,7 +19,7 @@ def _indexed(tmp_path: Path) -> tuple[Path, Path]:
     auth = write_authorizations(root, tmp_path / "auth.json")
     db = tmp_path / "index.db"
     store = Store(db)
-    report = import_authorized(store, root=root, authorizations=load_authorizations(auth), prefix="")
+    report = import_authorized(store, root=root, authorizations=load_authorizations(auth)[0], prefix="")
     assert report.totals["failed"] == 0
     store.close()
     return db, root
@@ -71,7 +71,7 @@ def test_content_change_triggers_version(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     auth = write_authorizations(root, tmp_path / "auth.json")
-    report = import_authorized(store, root=root, authorizations=load_authorizations(auth), prefix="")
+    report = import_authorized(store, root=root, authorizations=load_authorizations(auth)[0], prefix="")
     assert report.totals["failed"] == 0
     assert store.index_version() != before
     store.close()
@@ -96,7 +96,7 @@ def test_backup_restore_and_full_rebuild(tmp_path: Path) -> None:
     rebuilt_db = tmp_path / "rebuilt.db"
     rebuilt = Store(rebuilt_db)
     auth = write_authorizations(root, tmp_path / "auth.json")
-    report = import_authorized(rebuilt, root=root, authorizations=load_authorizations(auth), prefix="")
+    report = import_authorized(rebuilt, root=root, authorizations=load_authorizations(auth)[0], prefix="")
     assert report.totals["failed"] == 0
     assert rebuilt.index_version() == version
     assert rebuilt.stats() == stats

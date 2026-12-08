@@ -1,4 +1,11 @@
-"""导入管线：授权校验 → 路径安全 → 清洗 → 切片 → 幂等 upsert / 撤销删除。"""
+"""导入管线：严格授权校验 → 路径安全 → 单次读取 → 清洗切片 → 幂等 upsert / 失效下线。
+
+复审 R1/R2/R3 要点：
+- 授权清单是**权威来源**：不在清单、记录被移除、approved=false、文件缺失、许可非法、
+  哈希不匹配，都会把旧索引下线（删除文档/切片/FTS 行），而不是继续服务旧内容。
+- 授权字段严格校验（类型/枚举/格式），不做 bool("false") 之类的隐式转换。
+- 文件字节只读一次，同一份 bytes 既算授权哈希又做清洗解析。
+"""
 
 from __future__ import annotations
 
@@ -8,17 +15,21 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import text as text_utils
 from .chunker import chunk_document, sha16
 from .clean import UnsafeDocumentError, clean_markdown
 from .config import (
     ALLOWED_LICENSES,
-    ALLOWED_REVIEW_STATUS,
+    ALLOWED_SCOPES,
     ALLOWED_SOURCE_URLS,
-    ALLOWED_VISIBILITY,
-    MAX_DOC_BYTES,
+    DATE_RE,
+    SHA256_RE,
+    VERSION_RE,
 )
-from .paths import UnsafePathError, normalize_source_id, resolve_within
+from .paths import (
+    UnsafePathError,
+    normalize_source_id,
+    read_corpus_bytes,
+)
 from .store import DocRecord, Store, StoredChunk
 
 
@@ -64,6 +75,7 @@ class ImportReport:
     index_version: str
     items: list[ImportItem]
     warnings: list[str]
+    errors: list[str] = field(default_factory=list)
 
     @property
     def totals(self) -> dict[str, int]:
@@ -79,6 +91,7 @@ class ImportReport:
             "index_version": self.index_version,
             "totals": self.totals,
             "warnings": self.warnings,
+            "errors": self.errors,
             "items": [
                 {
                     "source_id": item.source_id,
@@ -93,56 +106,118 @@ class ImportReport:
         }
 
 
-def file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AuthorizationError(message)
 
 
-def load_authorizations(path: Path) -> dict[str, Authorization]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    records = payload.get("records")
+def parse_authorization(raw: object, index: int) -> Authorization:
+    """严格解析一条授权记录：类型不对就是错误，绝不做隐式转换。"""
+    where = f"records[{index}]"
+    _require(isinstance(raw, dict), f"{where} 不是对象")
+    record: dict[str, object] = raw  # type: ignore[assignment]
+
+    source_raw = record.get("source_id")
+    _require(isinstance(source_raw, str) and source_raw.strip() != "", f"{where}.source_id 必须是非空字符串")
+    source_id = normalize_source_id(str(source_raw))
+
+    approved = record.get("approved")
+    _require(type(approved) is bool, f"{where}.approved 必须是布尔值（不接受字符串/数字）")
+
+    approver = record.get("approver")
+    _require(isinstance(approver, str) and approver.strip() != "", f"{where}.approver 必须是非空字符串")
+
+    approved_at = record.get("approved_at")
+    _require(
+        isinstance(approved_at, str) and bool(DATE_RE.match(approved_at)),
+        f"{where}.approved_at 必须是 YYYY-MM-DD",
+    )
+
+    license_name = record.get("license")
+    _require(
+        isinstance(license_name, str) and license_name in ALLOWED_LICENSES,
+        f"{where}.license 不在白名单：{license_name!r}",
+    )
+
+    scope = record.get("scope")
+    _require(
+        isinstance(scope, str) and scope in ALLOWED_SCOPES,
+        f"{where}.scope 不在白名单：{scope!r}",
+    )
+
+    version = record.get("version")
+    _require(
+        isinstance(version, str) and bool(VERSION_RE.match(version)),
+        f"{where}.version 必须匹配 {VERSION_RE.pattern}",
+    )
+
+    content_sha256 = record.get("content_sha256")
+    _require(
+        isinstance(content_sha256, str) and bool(SHA256_RE.match(content_sha256)),
+        f"{where}.content_sha256 必须是 64 位小写十六进制",
+    )
+
+    source_url = record.get("source_url")
+    if source_url is not None:
+        _require(
+            isinstance(source_url, str) and source_url in ALLOWED_SOURCE_URLS,
+            f"{where}.source_url 不在站内白名单：{source_url!r}",
+        )
+
+    source_updated_at = record.get("source_updated_at")
+    if source_updated_at is not None:
+        _require(
+            isinstance(source_updated_at, str) and bool(DATE_RE.match(source_updated_at)),
+            f"{where}.source_updated_at 必须是 YYYY-MM-DD",
+        )
+
+    title = record.get("title")
+    if title is not None:
+        _require(isinstance(title, str) and title.strip() != "", f"{where}.title 必须是非空字符串")
+
+    return Authorization(
+        source_id=source_id,
+        approved=bool(approved),
+        approver=approver.strip(),
+        approved_at=approved_at,
+        license=license_name,
+        scope=scope,
+        version=version,
+        content_sha256=content_sha256,
+        source_url=source_url,
+        source_updated_at=source_updated_at,
+        title=title,
+    )
+
+
+def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]]:
+    """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。"""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise AuthorizationError(f"授权清单不是合法 JSON：{exc}") from exc
+    records = payload.get("records") if isinstance(payload, dict) else None
     if not isinstance(records, list):
         raise AuthorizationError("授权清单缺少 records 数组")
+
     result: dict[str, Authorization] = {}
+    errors: list[str] = []
     for index, raw in enumerate(records):
-        if not isinstance(raw, dict):
-            raise AuthorizationError(f"records[{index}] 不是对象")
-        source_id = normalize_source_id(str(raw.get("source_id", "")))
-        if source_id in result:
-            raise AuthorizationError(f"授权清单 source_id 重复：{source_id}")
-        result[source_id] = Authorization(
-            source_id=source_id,
-            approved=bool(raw.get("approved", False)),
-            approver=str(raw.get("approver", "")),
-            approved_at=str(raw.get("approved_at", "")),
-            license=str(raw.get("license", "")),
-            scope=str(raw.get("scope", "")),
-            version=str(raw.get("version", "")),
-            content_sha256=str(raw.get("content_sha256", "")).lower(),
-            source_url=(str(raw["source_url"]) if raw.get("source_url") else None),
-            source_updated_at=(str(raw["source_updated_at"]) if raw.get("source_updated_at") else None),
-            title=(str(raw["title"]) if raw.get("title") else None),
-        )
-    return result
+        try:
+            auth = parse_authorization(raw, index)
+        except (AuthorizationError, UnsafePathError) as exc:
+            errors.append(str(exc))
+            continue
+        if auth.source_id in result:
+            errors.append(f"授权清单 source_id 重复：{auth.source_id}")
+            continue
+        result[auth.source_id] = auth
+    return result, errors
 
 
-def validate_authorization(
-    auth: Authorization, file_path: Path, *, require_approval: bool = True
-) -> str | None:
-    """返回失败原因；通过返回 None。"""
-    if require_approval and not auth.approved:
-        return "授权未通过"
-    if auth.license not in ALLOWED_LICENSES:
-        return f"许可不在白名单：{auth.license or '(空)'}"
-    if not auth.approver or not auth.approved_at:
-        return "授权记录缺少审批人或日期"
-    if not auth.scope:
-        return "授权记录缺少使用范围"
-    if not auth.version:
-        return "授权记录缺少版本号"
-    if auth.source_url is not None and auth.source_url not in ALLOWED_SOURCE_URLS:
-        return f"source_url 不在站内白名单：{auth.source_url}"
-    actual = file_sha256(file_path)
-    if auth.content_sha256 != actual:
+def validate_authorization(auth: Authorization, file_sha256: str) -> str | None:
+    """字段已在解析时校验；这里只核对文件字节哈希。"""
+    if auth.content_sha256 != file_sha256:
         return "内容哈希与授权记录不一致（文件被改动或未重新审核）"
     return None
 
@@ -155,12 +230,6 @@ def _to_root_relative(source_id: str, prefix: str) -> str:
     return source_id
 
 
-def _read_doc(file_path: Path) -> str:
-    if file_path.stat().st_size > MAX_DOC_BYTES:
-        raise UnsafeDocumentError(f"文档超过 {MAX_DOC_BYTES} 字节上限")
-    return file_path.read_text(encoding="utf-8", errors="strict")
-
-
 def _title_of(cleaned: str, auth: Authorization) -> str:
     if auth.title:
         return auth.title
@@ -170,6 +239,11 @@ def _title_of(cleaned: str, auth: Authorization) -> str:
     return Path(auth.source_id).stem
 
 
+def _offline(store: Store, source_id: str) -> bool:
+    """下线旧索引；没有就返回 False。"""
+    return store.delete_document(source_id)
+
+
 def import_authorized(
     store: Store,
     *,
@@ -177,50 +251,58 @@ def import_authorized(
     authorizations: dict[str, Authorization],
     prefix: str = "",
     dry_run: bool = False,
+    schema_errors: list[str] | None = None,
 ) -> ImportReport:
     items: list[ImportItem] = []
     warnings: list[str] = []
-    authorized_files: set[str] = set()
+    errors = list(schema_errors or [])
+    approved_valid: set[str] = set()
 
     for source_id in sorted(authorizations):
         auth = authorizations[source_id]
         if not auth.approved:
-            if not dry_run and store.get_document(source_id) is not None:
-                store.delete_document(source_id)
+            if _offline(store, source_id):
                 items.append(ImportItem(source_id, "revoked", "授权已撤销，旧索引已删除"))
             else:
                 items.append(ImportItem(source_id, "skipped", "授权为撤销状态"))
             continue
 
-        authorized_files.add(source_id)
         try:
             rel = _to_root_relative(source_id, prefix)
-            file_path = resolve_within(root, rel)
+            corpus_file = read_corpus_bytes(root, rel)
         except (UnsafePathError, OSError) as exc:
-            items.append(ImportItem(source_id, "failed", f"路径校验失败：{exc}"))
+            _offline(store, source_id)
+            items.append(ImportItem(source_id, "failed", f"路径/读取失败，已下线旧索引：{exc}"))
+            continue
+
+        file_sha = hashlib.sha256(corpus_file.data).hexdigest()
+        failure = validate_authorization(auth, file_sha)
+        if failure:
+            _offline(store, source_id)
+            items.append(ImportItem(source_id, "failed", f"{failure}；已下线旧索引"))
             continue
 
         try:
-            failure = validate_authorization(auth, file_path)
-            if failure:
-                items.append(ImportItem(source_id, "failed", failure))
-                continue
-            raw = _read_doc(file_path)
-            cleaned = clean_markdown(raw)
-        except (AuthorizationError, UnsafeDocumentError, OSError, UnicodeDecodeError) as exc:
-            items.append(ImportItem(source_id, "failed", f"读取/清洗失败：{exc}"))
+            raw_text = corpus_file.data.decode("utf-8")
+            cleaned = clean_markdown(raw_text)
+        except (UnsafeDocumentError, UnicodeDecodeError) as exc:
+            _offline(store, source_id)
+            items.append(ImportItem(source_id, "failed", f"读取/清洗失败，已下线旧索引：{exc}"))
             continue
 
         if not cleaned.text:
-            items.append(ImportItem(source_id, "failed", "清洗后为空"))
+            _offline(store, source_id)
+            items.append(ImportItem(source_id, "failed", "清洗后为空，已下线旧索引"))
             continue
 
         doc_id = sha16(f"doc:{source_id}")
         chunks = chunk_document(doc_id, cleaned.text)
         if not chunks:
-            items.append(ImportItem(source_id, "failed", "切片后为空"))
+            _offline(store, source_id)
+            items.append(ImportItem(source_id, "failed", "切片后为空，已下线旧索引"))
             continue
 
+        approved_valid.add(source_id)
         doc = DocRecord(
             doc_id=doc_id,
             source_id=source_id,
@@ -256,6 +338,7 @@ def import_authorized(
             and str(existing["content_hash"]) == doc.content_hash
             and str(existing["doc_version"]) == doc.doc_version
             and str(existing["authorization_ref"]) == doc.authorization_ref
+            and str(existing["authorization_status"]) == "approved"
             and store.chunk_hashes(doc_id) == [chunk.content_hash for chunk in stored]
         )
         if unchanged:
@@ -295,40 +378,33 @@ def import_authorized(
             )
         )
 
+    # 对账：库里已索引、但不在"当前有效授权集合"里的文档，全部下线。
+    if not dry_run:
+        for stale in sorted(store.list_indexed_source_ids() - approved_valid):
+            if stale in authorizations:
+                continue  # 本轮已按失败/撤销处理
+            if _offline(store, stale):
+                items.append(ImportItem(stale, "revoked", "授权清单已移除该记录，旧索引已下线"))
+
     # 目录里有文件但没授权：只警告，绝不导入。
     try:
         from .paths import list_markdown_files
 
         for rel in list_markdown_files(root):
             source_id = f"{prefix}{rel}" if prefix else rel
-            if source_id not in authorized_files and source_id not in authorizations:
+            if source_id not in authorizations:
                 warnings.append(f"未授权，已跳过：{source_id}")
     except (UnsafePathError, OSError) as exc:
         warnings.append(f"列出语料文件失败：{exc}")
 
-    return ImportReport(index_version=store.index_version(), items=items, warnings=warnings)
+    return ImportReport(
+        index_version=store.index_version(),
+        items=items,
+        warnings=warnings,
+        errors=errors,
+    )
 
 
 def remove_by_source_id(store: Store, source_id: str) -> bool:
     normalized = normalize_source_id(source_id)
     return store.delete_document(normalized)
-
-
-def sha256_full(path: Path) -> str:
-    return file_sha256(path)
-
-
-def normalize_record_source_id(source_id: str) -> str:
-    return normalize_source_id(source_id)
-
-
-def allowed_visibility(values: tuple[str, ...] | None = None) -> frozenset[str]:
-    return ALLOWED_VISIBILITY if values is None else frozenset(values)
-
-
-def allowed_review() -> frozenset[str]:
-    return ALLOWED_REVIEW_STATUS
-
-
-def compact_query(text: str) -> str:
-    return text_utils.compact(text)

@@ -1,9 +1,11 @@
 # LEMO 知识服务（P1-A：关键词检索 MVP）
 
-> 状态：P1-A，**仅本地离线**。不接 Next.js、不写 PocketBase、不调生成式模型、不开放公网端口。
-> 契约与阈值见 [P1 计划](../../docs/audit/2026-12-08-knowledge-engine-p1-plan.md) 与
-> [ADR-001](../../docs/audit/2026-12-08-knowledge-engine-adr-001.md)；阶段闸门见
-> [stage-gates](../../docs/audit/2026-12-08-knowledge-engine-stage-gates.md)。
+> 状态：P1-A（含 PR #132 复审整改 R1–R14）。**仅本地离线**：不接 Next.js、不写 PocketBase、
+> 不调生成式模型、不开放公网端口；未引入 Embedding/NumPy/Qdrant/reranker/Redis。
+> 契约与阈值见 [P1 计划](../../docs/audit/2026-12-08-knowledge-engine-p1-plan.md)、
+> [ADR-001 D5–D7](../../docs/audit/2026-12-08-knowledge-engine-adr-001.md)；
+> 门禁见 [stage-gates](../../docs/audit/2026-12-08-knowledge-engine-stage-gates.md)；
+> 复审整改证据见 [remediation](../../docs/audit/2026-12-09-knowledge-p1a-remediation.md)。
 
 ## 1. 能力与边界
 
@@ -11,8 +13,8 @@
 | --- | --- |
 | FastAPI + SQLite + FTS5 关键词检索 | Embedding / NumPy 向量 / Qdrant / reranker / Redis |
 | 契约：`POST /v1/retrieve`、`GET /healthz` | 修改现有 Agent 对话链路 / Next.js / PB / 迁移 |
-| 导入：授权校验、清洗、切片、幂等、删除、撤销 | 生成式模型调用 / 生产密钥 / 公网端口 |
-| `index_version` 四项输入与重启一致性 | 自动抓取、管理后台、P2 引用 |
+| 授权对账、清洗、切片、幂等、删除、撤销、FTS 重建 | 生成式模型调用 / 生产密钥 / 公网端口 |
+| `index_version` 四项输入、事务、一致读快照 | 自动抓取、管理后台、P2 引用 |
 
 ## 2. 快速开始（本地）
 
@@ -21,41 +23,48 @@ cd services/knowledge
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
 
-# 空库也能起服务与健康检查（工厂模式，避免 import 时就建库）
+# 工厂模式启动，import 阶段不会建库（R13）
 uvicorn --factory knowledge.api:create_app --host 127.0.0.1 --port 8091
 curl -s http://127.0.0.1:8091/healthz
 ```
 
-> 服务只监听 `127.0.0.1`；仓库里没有任何 compose 或端口映射把它暴露出去。
+> 只监听 `127.0.0.1`；仓库里没有任何 compose 或端口映射把它暴露出去。
 
-## 3. 语料与授权
+## 3. 语料、授权与模式
 
-- 语料根：`docs/help/**`（公开用户帮助资料）。内部审计、部署配置、路线图、代码、评测题、用户数据一律不得入库。
-- 授权清单：`corpus/authorizations.json`，字段
+- **正式模式（默认）**：语料根固定 `docs/help`、前缀固定 `docs/help/`；传 `--root/--prefix` 直接 exit 2。
+- **夹具/草案诊断**：必须 `--mode fixture --root <独立目录>`，且 `--db` 不能是正式默认库。
+- 授权清单 `corpus/authorizations.json` 字段：
   `source_id / approved / approver / approved_at / license / scope / version / content_sha256`。
-- `content_sha256` 是**文件字节**的 SHA-256；文件改动后旧授权自动失效（导入会失败并报"内容哈希不一致"）。
+  - `approved` 必须是布尔值（`"false"` 字符串会被拒绝）；
+  - `scope` 只允许 `public-user-help`；`license` 只允许 `project / licensed / public-domain`；
+  - `approved_at/source_updated_at` 为 `YYYY-MM-DD`，`version` 匹配 `[A-Za-z0-9._-]{1,64}`，
+    `content_sha256` 为 64 位小写十六进制。
+- `content_sha256` 是**文件字节**的 SHA-256；文件改动后旧授权失效（导入失败并下线旧索引）。
+- **权威对账**：不在清单、记录移除、`approved=false`、源文件缺失、许可/字段非法、哈希不匹配，
+  都会把旧索引下线（删除 docs/chunks/FTS），不会继续服务旧内容。
+- 路径安全：拒绝绝对路径、`..`、`~`、百分号编码、符号链接与 Windows junction（含父目录）。
+- 引用 URL 白名单：`/help`、`/tools`、`/agent`；未收录返回 `null`，不拼 `/help/<slug>`。
 - 逐篇审核清单：[2026-12-09-knowledge-p1a-corpus-review.md](../../docs/audit/2026-12-09-knowledge-p1a-corpus-review.md)。
-- 路径安全：拒绝绝对路径、`..`、`~`、百分号编码、符号链接（含父目录）与根外真实路径。
-- 引用 URL 白名单：`/help`、`/tools`、`/agent`；未收录的一律返回 `null`，不拼假链接。
 
-## 4. 导入
+## 4. 导入 / 删除 / 重建
 
 ```bash
-# 先 dry-run，看会导入什么、失败在哪
-python cli.py import --root ../../docs/help --auth corpus/authorizations.json --db data/knowledge.db --dry-run
+# 正式模式：--db 在子命令之前；dry-run 走内存库，不创建任何文件
+python cli.py --db data/knowledge.db import --auth corpus/authorizations.json --dry-run
+python cli.py --db data/knowledge.db import --auth corpus/authorizations.json
 
-# 正式写入（幂等：内容与授权都没变时 action=skipped）
-python cli.py import --root ../../docs/help --auth corpus/authorizations.json --db data/knowledge.db
+# 夹具模式（独立库 + 显式 root）
+python cli.py --db /tmp/fixture.db --mode fixture --root ../fixtures/corpus import --auth /tmp/auth.json
 
-# 删除 / 撤销
-python cli.py remove --source-id docs/help/build.md
-# 或把授权记录 approved 改成 false 再 import（等价于撤销并删除旧索引）
-
-# 统计与版本
-python cli.py stats
+python cli.py --db data/knowledge.db remove --source-id docs/help/build.md
+python cli.py --db data/knowledge.db rebuild-fts
+python cli.py --db data/knowledge.db stats
 ```
 
-失败报告：`--report report.json` 落盘；`failed` 项带原因，`warnings` 列出"未授权已跳过"的文件。
+- 退出码：有 `failed` 或授权 schema 错误 → 1；模式/参数错误 → 2；全部成功 → 0。
+- 失败报告：`--report report.json`；`warnings` 列出"未授权已跳过"的文件。
+- `rebuild-fts` 从 chunks 全量重建 FTS；启动时行数不一致会自动重建。
 
 ## 5. 检索契约
 
@@ -68,7 +77,7 @@ POST /v1/retrieve
 {
   "status": "ok",
   "evidence_status": "sufficient",
-  "index_version": "idx1.none.9802995c.c8e20995c6122a9f",
+  "index_version": "idx1.none.38461df4.67e65f61a56610aa",
   "hits": [
     {
       "chunk_id": "…",
@@ -83,48 +92,48 @@ POST /v1/retrieve
       "matched_terms": 5
     }
   ],
-  "message": null,
+  "message": "检索到相关帮助条目（检索状态，不代表事实已核验）",
   "request_id": "req_..."
 }
 ```
 
-`evidence_status` 四态：
-
-| 值 | 含义 | 典型场景 |
-| --- | --- | --- |
-| `sufficient` | 最佳切片覆盖 ≥ `KNOWLEDGE_SUFFICIENT_COVERAGE`（默认 0.6）的查询词元 | 帮助文档里有答案 |
-| `insufficient` | 有命中但覆盖不足 | 只命中型号名、缺产品资料 |
-| `conflict` | 查询含 ≥2 个机体/比例信号且无切片同时覆盖 | 跨比例/跨版本适配问题 |
-| `none` | 没有命中 | 无关问题 |
-
-**这是检索状态，不是回答行为**：P2 是否拒答、是否带引用、如何措辞，单独验收（见 P1 计划 §7）。
+- `product_ids` 非空 → **400**（P1-A 不支持结构化产品过滤，明确拒绝而不是静默忽略）。
+- `top_k` 1–10，默认 5；查询 1–500 字。
+- `evidence_status`：`sufficient / insufficient / conflict / none`。
+  **`sufficient` 是检索启发式状态（覆盖率 ≥0.6），不是事实可信度**，P2 不得作为唯一放行依据。
+- `excerpt` 是命中词附近的有界窗口（≤240 字），总预算 ≤1200 字；不是整片。
+- 检索内部预算 800ms，超时 503；P2 客户端另设 1500ms。
+- 检索使用一致读快照：`index_version` 与 hits 同一事务读取。
 
 ## 6. 索引版本
 
 ```
-index_version = idx<format>.<model>.<preproc>.<corpus16>
+index_version = idx<format>.<model>.<preproc8>.<corpus16>
 ```
 
-- `format`：索引 schema 版本（当前 `1`）
-- `model`：P1-A 固定 `none`；P1-B 换成模型短哈希
-- `preproc`：归一化/分词/切片参数的指纹（8 位）
-- `corpus16`：**实际索引集合**清单哈希（16 位），每行含 chunk/doc 内容哈希与审核、可见性、许可、授权状态
-
-四项任一变化 → 版本变化；同输入重启 → 版本一致。禁止用日期/自增号/切片数。
+- `format`：索引 schema 版本（当前 `1`）；`model`：P1-A 固定 `none`；
+- `preproc8`：归一化/分词/切片参数指纹；
+- `corpus16`：实际索引集合清单哈希（16 位），每行含 chunk/doc 哈希、审核、可见性、许可、
+  `authorization_status`、`authorization_ref`、`doc_version`、`active`。
+- 启动校验 format/model/preprocess；不匹配抛 `IndexFormatMismatch`，禁止复用旧库。
+- 事务：docs/chunks/FTS/index_version 同一 `BEGIN IMMEDIATE`。
 
 ## 7. 测试与评测
 
 ```bash
-python -m pytest -q                     # 约 48 例：契约、导入、路径、清洗、检索、版本、安全边界
-python cli.py eval --questions ../../tests/knowledge/eval/questions.jsonl --top-k 5
+python -m pytest                        # 90 例：契约/导入/路径/清洗/检索/版本/安全/整改/评测器
+python cli.py --db data/knowledge.db eval --questions ../../tests/knowledge/eval/questions.jsonl --top-k 5
 ```
 
-- 评测集与口径见 [tests/knowledge/README.md](../../tests/knowledge/README.md)。
-- 当前正式语料未批准，**关键词 Recall@5 基线为 N/A**；用草案语料跑出的
-  84%（core）/91.7%（heldout）只作 P1-B 对照参考，不作为验收依据。
+- 评测器区分 `candidate_recall@k`（返回切片含锚点）与 `evidence_recall@k`（excerpt 含锚点，主指标），
+  summary 含分子/分母。
+- 正式语料未批准 → **关键词 Recall@5 基线 N/A**；草案诊断 core 20/25=80%、regression 11/12=91.7%，
+  只作 P1-B 对照（见测试报告）。
 
 ## 8. 已知限制（P1-B 要解决）
 
-1. 纯关键词检索对同义改写敏感（"聊天记录" vs "对话历史"、"太久" vs "超时"），草案诊断里正是这类题掉分。
-2. `conflict` 只认型号/比例信号，语义级冲突（同系列不同机体）要到 P1-B 用向量+阈值再校准。
-3. 证据段落级匹配依赖 `section + anchor`；锚点由文档反推（不是先写答案再凑文档），P1-B 冻结后不得再改。
+1. 纯关键词对同义改写敏感（太久/超时、聊天记录/历史会话、搜/搜索），草案诊断的 miss 全部来自这里。
+2. `conflict` 只认型号/比例信号；语义级冲突要到 P1-B 用向量+阈值再校准。
+3. 证据窗口 240 字：长切片里靠后的锚点可能不在 excerpt 内（这是"模型实际可见证据"的真实约束），
+   P1-B 需要在预算内调整窗口或分片。
+4. 单写者 + RLock 适合当前规模；万级切片需按 ADR D7 评估 Qdrant。

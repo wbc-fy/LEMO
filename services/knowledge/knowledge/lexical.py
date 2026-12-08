@@ -1,29 +1,36 @@
-"""关键词检索与证据状态判定（P1-A 唯一检索实现）。
+"""关键词检索与证据状态判定（P1-A）。
 
-evidence_status 四态（复审要求）：
-- sufficient：有命中，且最佳切片能覆盖足够多的查询词元（>= SUFFICIENT_COVERAGE），
-  说明"库里确实有能回答这段的资料"。
-- insufficient：有命中但覆盖不足（或只命中型号名），属于"相关但证据不足"；
-  没有产品资料时允许返回该状态，由 P2 决定如何措辞。
-- conflict：查询里出现 >=2 个机体/比例信号，且没有任何切片同时覆盖它们，
-  说明资料互相冲突或不足以消歧，必须澄清。
-- none：完全没有命中。
+evidence_status 四态：
+- sufficient：有命中，且最佳切片的查询词元覆盖率达到启发式阈值。
+  **这是检索启发式状态，不是事实可信度**；P2 不得把 sufficient 当作唯一放行依据（复审 R11）。
+- insufficient：有命中但覆盖不足；没有产品资料时允许出现。
+- conflict：查询含 >=2 个机体/比例信号，且没有切片同时覆盖它们。
+- none：没有命中。
 
-注意：这是**检索状态**，不是回答行为。P2 的回答（是否拒答、是否带引用）单独验收。
+检索结果使用 `Store.retrieve_snapshot()`：版本与命中行来自同一个读事务（R4）。
+返回给模型的 excerpt 是**命中词附近的有界窗口**，不是整片（R5/R12）。
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 from . import text as text_utils
 from .config import (
     CONFLICT_MIN_SIGNALS,
+    MAX_EXCERPT_CHARS,
+    MAX_TOTAL_EXCERPT_CHARS,
+    RETRIEVAL_TIMEOUT_MS,
     SIGNAL_FAMILIES,
     SIGNAL_SCALES,
     SUFFICIENT_COVERAGE,
 )
 from .store import SearchRow, Store
+
+
+class RetrievalTimeout(RuntimeError):
+    """检索超过内部预算（默认 800ms）。"""
 
 
 @dataclass
@@ -47,6 +54,7 @@ class RetrievalResult:
     index_version: str
     hits: list[Hit]
     query_terms: int
+    elapsed_ms: float = 0.0
 
 
 def extract_signals(normalized_query: str) -> set[str]:
@@ -59,23 +67,42 @@ def extract_signals(normalized_query: str) -> set[str]:
     return signals
 
 
-def _excerpt(text: str, limit: int = 160) -> str:
-    flat = " ".join(text.split())
-    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+def _excerpt_window(text: str, terms: set[str], limit: int) -> str:
+    """从命中词首次出现的位置附近截取窗口；找不到就从开头截。"""
+    normalized = text_utils.normalize(text)
+    positions = [normalized.find(term) for term in terms if term in normalized]
+    positions = [pos for pos in positions if pos >= 0]
+    start = max(0, min(positions) - 40) if positions else 0
+    window = normalized[start : start + limit]
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if start + limit < len(normalized) else ""
+    return f"{prefix}{window}{suffix}"
 
 
-def retrieve(store: Store, query: str, top_k: int) -> RetrievalResult:
+def retrieve(
+    store: Store,
+    query: str,
+    top_k: int,
+    *,
+    timeout_ms: float = RETRIEVAL_TIMEOUT_MS,
+) -> RetrievalResult:
+    started = time.monotonic()
+    deadline = started + timeout_ms / 1000.0
+
     normalized = text_utils.normalize_query(query)
     terms = text_utils.query_terms(normalized)
-    version = store.index_version()
     if not terms:
-        return RetrievalResult("empty", "none", version, [], 0)
+        return RetrievalResult("empty", "none", store.index_version(), [], 0, 0.0)
 
-    rows: list[SearchRow] = store.search(terms, top_k)
+    snapshot = store.retrieve_snapshot(terms, top_k)
+    if time.monotonic() > deadline:
+        raise RetrievalTimeout(f"检索超过 {timeout_ms:.0f}ms 预算")
     term_set = set(terms)
     scored: list[tuple[float, int, SearchRow, set[str]]] = []
 
-    for row in rows:
+    for row in snapshot.rows:
+        if time.monotonic() > deadline:
+            raise RetrievalTimeout(f"检索超过 {timeout_ms:.0f}ms 预算")
         row_terms = set(row.tokens.split())
         matched = len(term_set & row_terms)
         if matched == 0:
@@ -84,14 +111,22 @@ def retrieve(store: Store, query: str, top_k: int) -> RetrievalResult:
         scored.append((coverage, matched, row, row_terms))
 
     scored.sort(key=lambda item: (-item[0], -item[1], item[2].chunk_id))
+
     hits: list[Hit] = []
+    budget = 0
     for coverage, matched, row, _ in scored[:top_k]:
+        if time.monotonic() > deadline:
+            raise RetrievalTimeout(f"检索超过 {timeout_ms:.0f}ms 预算")
+        excerpt = _excerpt_window(row.text, term_set, MAX_EXCERPT_CHARS)
+        if hits and budget + len(excerpt) > MAX_TOTAL_EXCERPT_CHARS:
+            break
+        budget += len(excerpt)
         hits.append(
             Hit(
                 chunk_id=row.chunk_id,
                 doc_id=row.doc_id,
                 section=row.section_path,
-                excerpt=_excerpt(row.text),
+                excerpt=excerpt,
                 source_type="user_help",
                 source_id=row.source_id,
                 source_url=row.source_url,
@@ -101,14 +136,15 @@ def retrieve(store: Store, query: str, top_k: int) -> RetrievalResult:
             )
         )
 
+    elapsed = (time.monotonic() - started) * 1000
     if not hits:
-        return RetrievalResult("empty", "none", version, [], len(term_set))
+        return RetrievalResult("empty", "none", snapshot.index_version, [], len(term_set), elapsed)
 
     signals = extract_signals(normalized)
     if len(signals) >= CONFLICT_MIN_SIGNALS:
         covered = any(signals.issubset(row_terms) for _, _, _, row_terms in scored)
         if not covered:
-            return RetrievalResult("ok", "conflict", version, hits, len(term_set))
+            return RetrievalResult("ok", "conflict", snapshot.index_version, hits, len(term_set), elapsed)
 
     best_coverage, best_matched, _, _ = scored[0]
     required_matched = min(2, len(term_set))
@@ -116,4 +152,4 @@ def retrieve(store: Store, query: str, top_k: int) -> RetrievalResult:
         status = "sufficient"
     else:
         status = "insufficient"
-    return RetrievalResult("ok", status, version, hits, len(term_set))
+    return RetrievalResult("ok", status, snapshot.index_version, hits, len(term_set), elapsed)

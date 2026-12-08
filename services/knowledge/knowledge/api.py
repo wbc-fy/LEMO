@@ -1,4 +1,10 @@
-"""FastAPI 入口：只读检索 + 健康检查；不写业务库、不调模型、不开放公网。"""
+"""FastAPI 入口：只读检索 + 健康检查；不写业务库、不调模型、不开放公网。
+
+复审 R7/R11/R12：
+- product_ids 暂不支持非空条件 → 400（明确拒绝，不静默忽略）。
+- sufficient 是检索启发式状态，响应里保留 message 说明；P2 不得仅据此放行。
+- 检索有内部超时预算，超时返回 503 error，而不是把半截结果当完整证据。
+"""
 
 from __future__ import annotations
 
@@ -10,13 +16,14 @@ from fastapi import FastAPI, HTTPException
 
 from .config import DEFAULT_DB_PATH, DEFAULT_TOP_K, FORMAT_VERSION, MODEL_REVISION
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
-from .lexical import retrieve as run_retrieve
+from .lexical import RetrievalTimeout, retrieve as run_retrieve
 from .store import Store
 
 MESSAGES = {
     "conflict": "查询涉及多个型号或比例，需要先确认具体型号",
     "insufficient": "知识库暂无足够依据",
     "none": "没有找到相关资料",
+    "sufficient": "检索到相关帮助条目（检索状态，不代表事实已核验）",
 }
 
 
@@ -53,8 +60,13 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="查询不能为空")
         if payload.domain not in (None, "help"):
             raise HTTPException(status_code=400, detail="domain 只支持 help")
+        if payload.product_ids:
+            raise HTTPException(status_code=400, detail="product_ids 暂不支持非空条件")
         top_k = payload.top_k or DEFAULT_TOP_K
-        result = run_retrieve(store, query, top_k)
+        try:
+            result = run_retrieve(store, query, top_k)
+        except RetrievalTimeout:
+            raise HTTPException(status_code=503, detail="检索超时，请稍后重试") from None
         return RetrieveResponse(
             status=result.status,  # type: ignore[arg-type]
             evidence_status=result.evidence_status,  # type: ignore[arg-type]

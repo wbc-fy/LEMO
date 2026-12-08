@@ -1,14 +1,36 @@
-"""路径安全：语料只允许在根目录内的普通文件，防越界与符号链接绕过。"""
+"""路径安全：语料只允许在根目录内的普通 .md 文件，防越界、符号链接与 Windows junction。
+
+复审 R3 要点：
+- 根目录本身先判链接再 resolve（旧实现 resolve 后再判，永远为假）；
+- 每一级父目录与目标文件都拒绝 symlink/junction；
+- 文件字节只读一次（`read_corpus_bytes`），同时用于授权哈希与清洗解析。
+"""
 
 from __future__ import annotations
 
 import os
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
+
+from .config import MAX_DOC_BYTES
 
 
 class UnsafePathError(ValueError):
-    """路径越界、指向符号链接或形态不合法。"""
+    """路径越界、指向链接、类型不符或形态不合法。"""
+
+
+def is_link(path: Path) -> bool:
+    """symlink 与 Windows junction 都算链接（Python 3.12+ 有 isjunction）。"""
+    if path.is_symlink():
+        return True
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction is not None:
+        try:
+            return bool(isjunction(path))
+        except OSError:
+            return False
+    return False
 
 
 def normalize_source_id(raw: str) -> str:
@@ -28,17 +50,36 @@ def normalize_source_id(raw: str) -> str:
     return "/".join(parts)
 
 
+def assert_corpus_root(root: Path) -> Path:
+    """根目录必须存在、是目录、且**本身不是**符号链接/junction。"""
+    if is_link(root):
+        raise UnsafePathError(f"语料根目录不允许是链接：{root}")
+    try:
+        resolved = root.resolve(strict=True)
+    except OSError as exc:
+        raise UnsafePathError(f"语料根目录不存在：{root}") from exc
+    if not resolved.is_dir():
+        raise UnsafePathError(f"语料根目录不是目录：{root}")
+    if is_link(resolved):
+        raise UnsafePathError(f"语料根目录解析后仍是链接：{root}")
+    return resolved
+
+
 def resolve_within(root: Path, relative: str) -> Path:
-    """解析到 root 内的真实文件；根内任何一段是符号链接都拒绝。"""
+    """解析到 root 内的真实文件；根内任何一段是链接都拒绝。"""
     source_id = normalize_source_id(relative)
-    root_resolved = root.resolve(strict=True)
+    root_resolved = assert_corpus_root(root)
     current = root_resolved
     for part in source_id.split("/"):
         current = current / part
-        if current.is_symlink():
-            raise UnsafePathError(f"来源路径含符号链接：{source_id}")
+        if is_link(current):
+            raise UnsafePathError(f"来源路径含链接：{source_id}")
+        if not current.exists():
+            raise UnsafePathError(f"来源路径不存在：{source_id}")
     if not current.is_file():
         raise UnsafePathError(f"不是普通文件：{source_id}")
+    if current.suffix.lower() != ".md":
+        raise UnsafePathError(f"只接受 .md 文件：{source_id}")
     resolved = current.resolve(strict=True)
     try:
         resolved.relative_to(root_resolved)
@@ -49,17 +90,30 @@ def resolve_within(root: Path, relative: str) -> Path:
     return resolved
 
 
-def assert_corpus_root(root: Path) -> Path:
-    root_resolved = root.resolve(strict=True)
-    if not root_resolved.is_dir():
-        raise UnsafePathError(f"语料根目录不存在或不是目录：{root}")
-    if root_resolved.is_symlink():
-        raise UnsafePathError(f"语料根目录不允许是符号链接：{root}")
-    return root_resolved
+@dataclass
+class CorpusFile:
+    source_id: str
+    path: Path
+    data: bytes
+
+    @property
+    def size(self) -> int:
+        return len(self.data)
+
+
+def read_corpus_bytes(root: Path, relative: str) -> CorpusFile:
+    """路径校验 + 只读一次字节；大小/后缀在同一处校验，避免 TOCTOU。"""
+    path = resolve_within(root, relative)
+    data = path.read_bytes()
+    if len(data) > MAX_DOC_BYTES:
+        raise UnsafePathError(f"文档超过 {MAX_DOC_BYTES} 字节上限：{relative}")
+    if b"\x00" in data:
+        raise UnsafePathError(f"文档含 NUL 字节：{relative}")
+    return CorpusFile(source_id=normalize_source_id(relative), path=path, data=data)
 
 
 def list_markdown_files(root: Path) -> list[str]:
-    """列出根目录下所有 .md 相对路径（跳过隐藏文件与子目录中的符号链接）。"""
+    """列出根目录下所有 .md 相对路径；隐藏文件跳过，遇到链接直接拒绝。"""
     root_resolved = assert_corpus_root(root)
     found: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root_resolved, followlinks=False):
@@ -69,7 +123,7 @@ def list_markdown_files(root: Path) -> list[str]:
             if name.startswith(".") or not name.endswith(".md"):
                 continue
             candidate = base / name
-            if candidate.is_symlink():
-                raise UnsafePathError(f"语料目录含符号链接文件：{candidate}")
+            if is_link(candidate):
+                raise UnsafePathError(f"语料目录含链接文件：{candidate}")
             found.append(candidate.relative_to(root_resolved).as_posix())
     return found

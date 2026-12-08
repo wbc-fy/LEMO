@@ -1,11 +1,12 @@
-"""P1-A 常量与阈值（单一来源；改任何一项都会改变预处理指纹）。"""
+"""P1-A 常量与阈值（单一来源；改预处理参数会改变版本指纹）。"""
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
-# 索引格式版本：chunk 表结构、ID 规则。改动必须 +1。
+# 索引格式版本：chunk 表结构、ID 规则、版本指纹规则。改动必须 +1。
 FORMAT_VERSION = "1"
 
 # P1-A 不引入任何模型；P1-B 在这里换成模型短哈希。
@@ -13,29 +14,51 @@ MODEL_REVISION = "none"
 
 # 预处理指纹的输入（ADR D5.3）。改归一化/切片/分词 = 改索引内容 = 必须换版本。
 PREPROCESS = {
-    "normalize": "nfkc-lower-v1",
-    "tokenizer": "cjk-bigram-v1",
+    "normalize": "nfkc-lower-v2",
+    "tokenizer": "cjk-bigram-model-v2",
     "chunk_max_chars": 500,
     "chunk_overlap_chars": 80,
-    "version": "p1a-1",
+    "version": "p1a-2",
 }
 
-# 只有这三类许可可进公开索引；授权记录必须声明其一。
+# 只索引公开内容；许可必须在白名单内。
 ALLOWED_LICENSES = frozenset({"project", "licensed", "public-domain"})
-# P1-A 只索引公开内容；私有/内部资料一律拒绝。
 ALLOWED_VISIBILITY = frozenset({"public"})
-# 只有审核通过才可索引。
 ALLOWED_REVIEW_STATUS = frozenset({"approved"})
+# 授权记录 scope 白名单：只允许"公开用户帮助"这一种用途。
+ALLOWED_SCOPES = frozenset({"public-user-help"})
 
-# 引用 URL 白名单：只允许站内真实存在的路由，缺一个就返回 None，
-# 绝不拼 /help/<slug> 这种尚未上线的假链接。
+# 引用 URL 白名单：只允许站内真实存在的路由，缺一个就返回 None。
 ALLOWED_SOURCE_URLS = frozenset({"/help", "/tools", "/agent"})
+
+# 授权记录字段格式（严格校验，不做隐式转换）。
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+# 正式模式固定根目录与 source_id 前缀；夹具/草案诊断必须显式使用 fixture 模式。
+FORMAL_CORPUS_ROOT = Path("docs/help")
+FORMAL_SOURCE_PREFIX = "docs/help/"
 
 MAX_QUERY_CHARS = 500
 MAX_TOP_K = 10
 DEFAULT_TOP_K = 5
 MAX_DOC_BYTES = 1024 * 1024
-MAX_TOP_K_HITS = 10
+
+# 返回给模型的证据窗口：按命中词位置截取，而不是整片返回；
+# 总预算约 1500 token（中文约 1 字 1 token）。
+MAX_EXCERPT_CHARS = 240
+MAX_TOTAL_EXCERPT_CHARS = 1200
+# 检索内部预算（P2 客户端超时另设 1500ms）。
+RETRIEVAL_TIMEOUT_MS = 800
+
+# sufficient 是检索启发式阈值，不代表事实可信度（复审 R11）。
+SUFFICIENT_COVERAGE = 0.6
+
+# 冲突判定：查询里出现 >=2 个不同机体/比例信号，且没有任何切片同时覆盖它们。
+CONFLICT_MIN_SIGNALS = 2
+SIGNAL_FAMILIES = frozenset({"hg", "rg", "mg", "pg", "mgex"})
+SIGNAL_SCALES = frozenset({"1144", "1100", "160", "148", "172"})
 
 
 def _env_float(name: str, default: float) -> float:
@@ -48,14 +71,6 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
-# 判定"证据足够"的覆盖率阈值：查询词元（bigram/单词）在切片中的占比。
-# P1-A 固定 0.6，P1-B 用 core 集校准后再冻结；阈值变化不影响 index_version
-# （它是查询期参数，不是预处理）。
-SUFFICIENT_COVERAGE = _env_float("KNOWLEDGE_SUFFICIENT_COVERAGE", 0.6)
-# 冲突判定：查询里出现 >=2 个不同机体/比例信号，且没有任何切片同时覆盖它们。
-CONFLICT_MIN_SIGNALS = 2
-SIGNAL_FAMILIES = frozenset({"hg", "rg", "mg", "pg", "mgex"})
-SIGNAL_SCALES = frozenset({"1144", "1100", "160", "148", "172"})
+SUFFICIENT_COVERAGE = _env_float("KNOWLEDGE_SUFFICIENT_COVERAGE", SUFFICIENT_COVERAGE)
 
 DEFAULT_DB_PATH = Path(os.getenv("KNOWLEDGE_DB", "data/knowledge.db"))
-DEFAULT_CORPUS_ROOT = Path(os.getenv("KNOWLEDGE_CORPUS_ROOT", "docs/help"))

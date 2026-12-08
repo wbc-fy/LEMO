@@ -11,7 +11,7 @@
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 推进小乐本地 RAG 知识引擎 | [V1.0 计划](planning/LEMO-Knowledge-Engine-V1.0.md) | [P0 基线审计](audit/2026-12-08-knowledge-engine-baseline.md)、[组件选型 ADR](audit/2026-12-08-knowledge-engine-adr-001.md)、[P1 实施建议](audit/2026-12-08-knowledge-engine-p1-plan.md)、[阶段闸门](audit/2026-12-08-knowledge-engine-stage-gates.md)、[冻结评测集](../tests/knowledge/README.md) |
-| 查 P1-A 实施与测试 | [P1-A 实施报告](audit/2026-12-09-knowledge-p1a.md) | [测试报告](audit/2026-12-09-knowledge-p1a-test-report.md)、[语料审核清单](audit/2026-12-09-knowledge-p1a-corpus-review.md)、[服务说明](../services/knowledge/README.md) |
+| 查 P1-A 实施与测试 | [P1-A 实施报告](audit/2026-12-09-knowledge-p1a.md) | [测试报告](audit/2026-12-09-knowledge-p1a-test-report.md)、[复审整改 R1–R14](audit/2026-12-09-knowledge-p1a-remediation.md)、[语料审核清单](audit/2026-12-09-knowledge-p1a-corpus-review.md)、[服务说明](../services/knowledge/README.md) |
 | 查小乐模型供应商条款风险 | [供应商条款登记](audit/2026-12-08-agent-provider-license-register.md) | 智谱免费档 OPEN；P2 阻塞项 1，含原文、影响与三个处置选项 |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |
 | 查已上线内容与在途改动 | [发版与验收记录](../CHANGELOG.md) | [在途 PR](https://github.com/wbc-fy/LEMO/pulls)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |

@@ -117,10 +117,10 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
 
    清单哈希规范（P1-A 已实现于 `services/knowledge/knowledge/version.py`）：
 
-   - 只取**实际可检索**的切片：`docs.active=1` 且 `review_status='approved'` 且 `visibility='public'`
+   - 只取**实际可检索**的切片：`docs.active=1` 且 `authorization_status='approved'` 且 `review_status='approved'` 且 `visibility='public'`
      且 `license` 在白名单内；
    - 按 `chunk_id` 升序，每行
-     `chunk_id \t doc_id \t chunk_content_hash \t doc_content_hash \t review_status \t visibility \t license \t authorization_status \t active`；
+     `chunk_id \t doc_id \t chunk_content_hash \t doc_content_hash \t review_status \t visibility \t license \t authorization_status \t authorization_ref \t doc_version \t active`；
    - 行间 `\n`，取 SHA-256 的**前 16 位十六进制**（少于 16 位即不合规）；
    - 审核/可见性/授权状态都在行里：撤销授权、转私有、审核退回都会换版本，即使正文没变。
 
@@ -153,7 +153,7 @@ ADR 与 P1 计划必须引用同一组数字；下列数值为唯一来源，改
 
 | 项 | 值 | 适用阶段 | 说明 |
 | --- | --- | --- | --- |
-| 段落级 `Recall@5` | **≥ 85%** | P1-B 验收 | core 25 题；heldout 12 题单独报告，不合并 |
+| 段落级 `Recall@5` | **≥ 85%** | P1-B 验收 | core 25 题；regression 12 题是公开回归集（P1-A 已跑），最终验收另用 unseen ≥12 题 |
 | 检索 p95 | **≤ 1000 ms** | P1-B 验收 | 冷/热各 100 次，指定机器 |
 | 检索客户端超时 | 1500 ms | P2 | 超时降级，不阻塞回答 |
 | 证据预算 | ≤ 5 片 / ≤ 1500 token | P2 | 超出按 RRF 截断 |

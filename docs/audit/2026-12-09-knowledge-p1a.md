@@ -1,7 +1,7 @@
 # P1-A 实施报告：本地知识库与关键词检索 MVP（2026-12-09）
 
 > 许可依据：所有者 2026-12-09 明示「P0 复审通过，启动 P1-A」；范围仅 P1-A。
-> 结论：**P1-A 已实现并通过本地与 CI 验证**；正式语料尚未批准，**关键词 Recall@5 基线标记 N/A**，
+> 结论：**P1-A 已实现并通过本地与 CI 验证**；PR #132 第一轮复审 R1–R14 的整改见 [复审整改报告](2026-12-09-knowledge-p1a-remediation.md)。正式语料尚未批准，**关键词 Recall@5 基线标记 N/A**，
 > 草案诊断数据单独列出、不作为验收依据。未启动 P1-B / P2，未合并、未部署。
 >
 > 门禁：G1-A（stage-gates §4）。阈值统一以 [ADR-001 D7](2026-12-08-knowledge-engine-adr-001.md) 为准。
@@ -16,7 +16,7 @@
 | A04 | Markdown 清洗、章节切片、内容哈希、稳定 ID | `knowledge/clean.py`、`knowledge/chunker.py` | ✅ |
 | A05 | 导入 CLI、dry-run、幂等 upsert、更新、删除、失败报告 | `cli.py`、`knowledge/importer.py` | ✅ |
 | A06 | FTS5 中文关键词、型号归一化、参数校验、公开性过滤 | `knowledge/lexical.py`、`knowledge/text.py`、`store.py` | ✅ |
-| A07 | 版本指纹、重启一致、备份恢复/全量重建 | `knowledge/version.py`、`cli.py` | ✅（重建=重跑导入） |
+| A07 | 版本指纹、重启一致、备份恢复/全量重建、FTS 恢复 | `knowledge/version.py`、`store.py`、`cli.py` | ✅（含 R4/R14） |
 | A08 | Python 测试、锁定依赖、CI、安全边界 | `tests/`、`requirements*.txt`、`.github/workflows/pr-checks.yml` | ✅ |
 | A09 | 20 篇用户帮助文档草案 + 逐篇审核清单 | `docs/help/*.md`（20）、[审核清单](2026-12-09-knowledge-p1a-corpus-review.md) | ✅ 待所有者审核 |
 | A10 | 夹具全链路 + 关键词 Recall 基线 | `tests/`、`cli.py eval`、[测试报告](2026-12-09-knowledge-p1a-test-report.md) | ✅ 夹具；正式基线 N/A |

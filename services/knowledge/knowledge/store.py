@@ -1,10 +1,12 @@
-"""SQLite 存储：文档、切片、FTS5 索引、事务与版本。
+"""SQLite 存储：文档、切片、FTS5 索引、事务、版本与一致读快照。
 
-设计要点：
-- doc_id 由 source_id 稳定派生，编辑不换身份；旧切片按 doc_id 整批替换。
-- 只有 approved + public + 允许许可的文档会落切片与 FTS 行（导入阶段就拒绝），
-  查询阶段再按同一组条件过滤一次（双保险）。
-- index_version 每次写操作后重算并落 meta 表；healthz/retrieve 读同一个值。
+设计要点（PR #132 复审 R1/R4/R14）：
+- 只有 approved + public + 允许许可 + authorization_status='approved' 的文档会落切片与 FTS 行；
+  导入阶段拒绝，查询阶段用同一组条件再过滤（双保险）。DOC_FILTER 与版本 SQL 同源。
+- 文档/切片/FTS/index_version 在**同一个 IMMEDIATE 事务**里提交；任何一步失败整体回滚。
+- 检索用 `retrieve_snapshot()`：版本与命中行在同一个读事务里取，避免"版本 A 的结果配版本 B"。
+- 启动时校验 format/model/preprocess；不匹配直接拒绝启动，绝不复用旧索引。
+- FTS 表与 chunks 行数不一致（例如曾经降级）时，启动自动从 chunks 完整重建。
 """
 
 from __future__ import annotations
@@ -16,8 +18,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .config import ALLOWED_LICENSES, FORMAT_VERSION, MODEL_REVISION
-from .version import compute_index_version
+from .config import (
+    ALLOWED_LICENSES,
+    FORMAT_VERSION,
+    MODEL_REVISION,
+    PREPROCESS,
+)
+from .version import compute_index_version, preprocess_fingerprint
 
 SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -69,12 +76,18 @@ CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
 );
 """
 
+# 所有可见性判断的单一来源：查询、版本、统计都引用这段。
 DOC_FILTER = """
   d.active = 1
+  AND d.authorization_status = 'approved'
   AND d.review_status = 'approved'
   AND d.visibility = 'public'
   AND d.license IN ({licenses})
 """
+
+
+class IndexFormatMismatch(RuntimeError):
+    """库里的索引格式/模型/预处理版本与当前代码不一致。"""
 
 
 @dataclass
@@ -119,12 +132,18 @@ class SearchRow:
     license: str
 
 
+@dataclass
+class Snapshot:
+    index_version: str
+    rows: list[SearchRow]
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def _locked(method):  # type: ignore[no-untyped-def]
-    """同步端点会在线程池里跑：连接开 check_same_thread=False，读写用同一把锁串行化。"""
+    """同步端点在线程池里跑：连接开 check_same_thread=False，读写同一把 RLock 串行化。"""
 
     @functools.wraps(method)
     def wrapper(self, *args, **kwargs):  # type: ignore[no-untyped-def]
@@ -137,22 +156,53 @@ def _locked(method):  # type: ignore[no-untyped-def]
 class Store:
     def __init__(self, db_path: Path | str):
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if str(self.db_path) != ":memory:":
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.db_path, isolation_level=None, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        self._verify_format()
         self.fts_available = self._init_fts()
+        if self.fts_available:
+            self._ensure_fts_consistency()
         self._set_meta("format", FORMAT_VERSION)
         self._set_meta("model", MODEL_REVISION)
+        self._set_meta("preprocess", preprocess_fingerprint())
+        self._set_meta("preprocess_json", str(PREPROCESS))
         if self.get_meta("index_version") is None:
             self._refresh_version()
 
-    # ---------- 基础 ----------
+    # ---------- 生命周期 ----------
     @_locked
     def close(self) -> None:
         self.conn.close()
+
+    def _verify_format(self) -> None:
+        """启动即校验：不允许把旧格式/旧预处理索引当新索引用。"""
+        stored_format = self.get_meta("format")
+        stored_model = self.get_meta("model")
+        stored_preprocess = self.get_meta("preprocess")
+        has_data = self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] > 0
+        if not has_data and stored_format is None:
+            return  # 全新空库
+        expected = {
+            "format": FORMAT_VERSION,
+            "model": MODEL_REVISION,
+            "preprocess": preprocess_fingerprint(),
+        }
+        actual = {
+            "format": stored_format,
+            "model": stored_model,
+            "preprocess": stored_preprocess,
+        }
+        mismatched = [key for key, value in expected.items() if actual[key] != value]
+        if mismatched:
+            raise IndexFormatMismatch(
+                "索引格式不匹配（" + ", ".join(mismatched) + "）：请删除旧索引后全量重建，"
+                "禁止直接复用旧库"
+            )
 
     def _init_fts(self) -> bool:
         try:
@@ -161,6 +211,36 @@ class Store:
         except sqlite3.OperationalError:
             return False
 
+    def _ensure_fts_consistency(self) -> None:
+        """FTS 与 chunks 行数不一致（降级期导入/重建失败）时，从 chunks 完整重建。"""
+        chunk_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+        fts_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
+        if chunk_count != fts_count:
+            self.rebuild_fts()
+            chunk_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+            fts_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
+            if chunk_count != fts_count:
+                raise RuntimeError(f"FTS 重建后行数仍不一致：chunks={chunk_count} fts={fts_count}")
+
+    @_locked
+    def rebuild_fts(self) -> int:
+        """从 chunks 全量重建 FTS（同 rowid 关联，保证 chunk_id 不串）。"""
+        if not self.fts_available:
+            return 0
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            self.conn.execute("DELETE FROM chunks_fts")
+            self.conn.execute(
+                "INSERT INTO chunks_fts(rowid, chunk_id, tokens) "
+                "SELECT rowid, chunk_id, tokens FROM chunks ORDER BY rowid"
+            )
+            self.conn.execute("COMMIT")
+        except Exception:
+            self.conn.execute("ROLLBACK")
+            raise
+        return int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
+
+    # ---------- meta ----------
     def _set_meta(self, key: str, value: str) -> None:
         self.conn.execute(
             "INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -195,6 +275,16 @@ class Store:
         return self.conn.execute("SELECT * FROM docs WHERE source_id = ?", (source_id,)).fetchone()
 
     @_locked
+    def list_indexed_source_ids(self) -> set[str]:
+        licenses = sorted(ALLOWED_LICENSES)
+        placeholders = ",".join("?" for _ in licenses)
+        rows = self.conn.execute(
+            f"SELECT d.source_id FROM docs d WHERE {DOC_FILTER.format(licenses=placeholders)}",
+            licenses,
+        ).fetchall()
+        return {str(row["source_id"]) for row in rows}
+
+    @_locked
     def chunk_hashes(self, doc_id: str) -> list[str]:
         rows = self.conn.execute(
             "SELECT content_hash FROM chunks WHERE doc_id = ? ORDER BY ordinal", (doc_id,)
@@ -215,10 +305,9 @@ class Store:
         ).fetchone()[0]
         return {"docs": int(doc_count), "chunks": int(chunk_count)}
 
-    # ---------- 写入 ----------
+    # ---------- 写入（单事务） ----------
     @_locked
     def upsert_document(self, doc: DocRecord, chunks: list[StoredChunk], replace: bool = True) -> str:
-        """写入文档与切片；replace=False 时仅在不存在时插入。返回 action。"""
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             existing = self.get_document(doc.source_id)
@@ -281,29 +370,30 @@ class Store:
                         "INSERT INTO chunks_fts(rowid, chunk_id, tokens) VALUES (?, ?, ?)",
                         (int(cursor.lastrowid), chunk.chunk_id, chunk.tokens),
                     )
+            # 版本与数据在同一个事务里提交：不存在"数据新、版本旧"的窗口。
+            self._refresh_version()
             self.conn.execute("COMMIT")
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
-
-        self._refresh_version()
         return action
 
     @_locked
     def delete_document(self, source_id: str) -> bool:
-        existing = self.get_document(source_id)
-        if existing is None:
-            return False
-        doc_id = str(existing["doc_id"])
         self.conn.execute("BEGIN IMMEDIATE")
         try:
+            existing = self.get_document(source_id)
+            if existing is None:
+                self.conn.execute("COMMIT")
+                return False
+            doc_id = str(existing["doc_id"])
             self._delete_chunks(doc_id)
             self.conn.execute("DELETE FROM docs WHERE doc_id = ?", (doc_id,))
+            self._refresh_version()
             self.conn.execute("COMMIT")
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
-        self._refresh_version()
         return True
 
     def _delete_chunks(self, doc_id: str) -> None:
@@ -316,7 +406,24 @@ class Store:
 
     # ---------- 检索 ----------
     @_locked
+    def retrieve_snapshot(self, tokens: list[str], top_k: int) -> Snapshot:
+        """一致读：版本与命中行在同一个读事务里取，拿不到就返回空快照。"""
+        self.conn.execute("BEGIN")
+        try:
+            version = self.get_meta("index_version") or self._refresh_version()
+            rows = self._search_rows(tokens, top_k)
+            self.conn.execute("COMMIT")
+            return Snapshot(index_version=version, rows=rows)
+        except Exception:
+            self.conn.execute("ROLLBACK")
+            raise
+
+    @_locked
     def search(self, tokens: list[str], top_k: int) -> list[SearchRow]:
+        """兼容入口（测试/工具用）；生产检索走 retrieve_snapshot。"""
+        return self._search_rows(tokens, top_k)
+
+    def _search_rows(self, tokens: list[str], top_k: int) -> list[SearchRow]:
         if not tokens:
             return []
         licenses = sorted(ALLOWED_LICENSES)
@@ -340,7 +447,7 @@ class Store:
                 rows = self.conn.execute(sql, [match, *params, max(top_k * 5, top_k)]).fetchall()
                 return [self._to_search_row(row) for row in rows]
             except sqlite3.OperationalError:
-                # FTS 查询语法/引擎异常：退回全表扫描，绝不让异常穿透到 API。
+                # FTS 语法/引擎异常：退回全表扫描，绝不让异常穿透到 API。
                 pass
 
         scan_sql = f"""

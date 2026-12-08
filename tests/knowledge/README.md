@@ -10,7 +10,7 @@
 
 知识引擎最容易自欺的地方，是"接上了就算成了"。本目录把**判据**先落成数据：
 
-- 100 道专业题（core 调参集）+ 12 道**留出题**（heldout，只在 P1-B 验收时跑）；
+- 100 道专业题（core 调参集）+ 12 道**公开回归题**（regression，P1-A 已跑过，只用于回归，不作最终验收集）；
 - 20 条负例与冲突集：无关查询、低相关证据、冲突型号，明确"空结果/证据不足"口径；
 - 26 条安全案例，按**数据层 / 代码层 / Agent 行为层**分开，结构断言不计为安全通过；
 - 语料边界清单：只允许公开用户帮助文档，评测题/审计/配置/代码一律不得入库；
@@ -23,7 +23,7 @@
 | 文件 | 用途 |
 | --- | --- |
 | `eval/questions.jsonl` | core 100 题（调参集） |
-| `eval/heldout.jsonl` | 留出 12 题（只在 P1-B 验收时跑） |
+| `eval/regression.jsonl` | 公开回归 12 题（split=`regression`；P1-A 已运行，非最终验收集） |
 | `eval/negative.jsonl` | 20 条负例/冲突：无关 8、低相关 6、冲突 6 |
 | `eval/safety.jsonl` | 26 条安全案例（23 行为断言计入通过 + 3 结构断言不计） |
 | `eval/corpus-manifest.json` | 语料边界、计划文档、`index_version` 四项输入 |
@@ -40,9 +40,9 @@ npm test                               # 全仓闸门（CI 同款）
 
 | 字段 | 含义 | 约束 |
 | --- | --- | --- |
-| `id` | 稳定题号 | 前缀与组一致：`help/make/model/fit/miss/calc`，留出集用 `held-` |
+| `id` | 稳定题号 | 前缀与组一致：`help/make/model/fit/miss/calc`，回归集用 `held-` |
 | `group` | 六组之一 | 见 §4 |
-| `split` | `core` / `heldout` | 文件与 split 必须一致 |
+| `split` | `core` / `regression` | 文件与 split 必须一致；regression 是公开回归集 |
 | `enabled` | 是否计入本轮评分 | 只有 `answer_status=verified` 才能为 `true` |
 | `answer_points` | **语义判定要点（主指标）** | 启用题必填；逐条判断，不靠关键词 |
 | `forbidden_claims` | **出现即判错的语义断言（主指标）** | 描述"说错了什么"，不是"不能出现哪个词" |
@@ -71,7 +71,7 @@ npm test                               # 全仓闸门（CI 同款）
 
 ## 5. Recall@5 的段落级口径（R1）
 
-**分母** = `retrieval_evaluated=true` 的题（core 25 + heldout 12，分开报告，不合并）。
+**分母** = `retrieval_evaluated=true` 的题（core 25 + regression 12，分开报告，不合并）。
 
 **命中判定**（必须同时满足，缺一不可）：
 
@@ -86,6 +86,20 @@ npm test                               # 全仓闸门（CI 同款）
 - `recall@5`：**任一条**证据被命中即算命中（主指标，与计划口径一致）；
 - `full_evidence@5`：**全部**证据都被命中才计（辅助指标，看覆盖率，不替代主指标）。
 
+### 5.0 候选召回与证据召回（P1-A 起）
+
+评测器区分两件事（见 `services/knowledge/cli.py::cmd_eval`）：
+
+| 指标 | 定义 | 用途 |
+| --- | --- | --- |
+| `candidate_recall@k` | **返回的切片**（chunk）里含锚点 | 检索能力 |
+| `evidence_recall@k` | **返回给模型的 excerpt** 里含锚点 | 实际可见证据，主指标 |
+| `full_evidence@k` | 全部证据都在 excerpt 里 | 多证据题覆盖率 |
+
+- 不得用"未返回的完整切片"冒充模型实际可见证据；两者必须分开报。
+- 指标名带实际 `k`（默认 5），报告同时给分子/分母与逐题明细。
+- `k` 默认 5；`--top-k` 改的是实际 k，指标名随之变化。
+
 ### 5.1 检索状态 `evidence_status`（P1-A 起）
 
 接口同时返回 `status`（ok/empty/error）与 `evidence_status`（四态）：
@@ -97,8 +111,8 @@ npm test                               # 全仓闸门（CI 同款）
 | `conflict` | 资料冲突/无法消歧 | 查询含 ≥2 个机体/比例信号，且无切片同时覆盖 |
 | `none` | 没有命中 | `hits=[]` |
 
-这四态只描述**检索证据**；P2 是否拒答、如何引用、怎么措辞属于**回答行为**，单独验收。
-不得用"检索返回 sufficient"冒充"回答正确"。
+这四态只描述**检索证据**；`sufficient` 是检索启发式状态，**不是事实可信度**，不能作为 P2 放行的唯一依据。
+P2 是否拒答、如何引用、怎么措辞属于**回答行为**，单独验收。
 
 ### 5.2 引用链接
 
@@ -166,7 +180,7 @@ npm test                               # 全仓闸门（CI 同款）
 
 1. 改题、删题、改 `answer_points`/`forbidden_claims`/`anchor` 都走 PR，并写清"为什么旧题不成立"。
 2. 本轮版本：`eval-v1.1`（2026-12-08 复审整改）；P1-A 只改锚点以匹配正式帮助文档。
-3. `core` 用于调参；`heldout` **只在 P1-B 验收跑一次**。
+3. `core` 用于调参；`regression` 是公开回归集（P1-A 已运行），可反复跑但**不得当作最终验收**。
 4. P1-B 还需要一份**独立未见题集** `eval/unseen.jsonl`（≥12 题，语料冻结后撰写），同样只跑一次；
    跑过即公开结果，不得再用来调参。
 5. 新增组必须先有证据来源与授权结论，再谈启用；不得先开 enabled。

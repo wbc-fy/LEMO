@@ -1,13 +1,18 @@
-"""知识服务命令行：导入、撤销、统计、关键词评测。
+"""知识服务命令行：导入、对账下线、统计、重建 FTS、评测。
+
+正式模式（默认）固定语料根为仓库 `docs/help`、前缀 `docs/help/`，不接受自定义路径；
+夹具/草案诊断必须显式 `--mode fixture`，并使用独立数据库，避免污染正式索引。
 
 用法（在 services/knowledge 下）：
-    python cli.py import --root ../../docs/help --auth corpus/authorizations.json --db data/knowledge.db
-    python cli.py import ... --dry-run --report /tmp/import-report.json
-    python cli.py remove --source-id docs/help/build.md
-    python cli.py stats
-    python cli.py eval --questions ../../tests/knowledge/eval/questions.jsonl --db data/knowledge.db
+    python cli.py --db data/knowledge.db import --auth corpus/authorizations.json --dry-run
+    python cli.py --db data/knowledge.db import --auth corpus/authorizations.json
+    python cli.py --db data/knowledge.db stats
+    python cli.py --db data/knowledge.db rebuild-fts
+    python cli.py --db data/knowledge.db remove --source-id docs/help/build.md
+    python cli.py --db /tmp/fixture.db --mode fixture --root ../fixtures/corpus --auth /tmp/auth.json import
+    python cli.py --db data/knowledge.db eval --questions ../../tests/knowledge/eval/questions.jsonl --top-k 5
 服务：
-    uvicorn knowledge.api:app --host 127.0.0.1 --port 8091
+    uvicorn --factory knowledge.api:create_app --host 127.0.0.1 --port 8091
 """
 
 from __future__ import annotations
@@ -18,14 +23,23 @@ import sys
 from pathlib import Path
 
 from knowledge import text as text_utils
-from knowledge.config import DEFAULT_DB_PATH, MAX_TOP_K_HITS
+from knowledge.config import DEFAULT_DB_PATH, DEFAULT_TOP_K, FORMAL_SOURCE_PREFIX
 from knowledge.importer import (
+    AuthorizationError,
     import_authorized,
     load_authorizations,
     remove_by_source_id,
 )
 from knowledge.lexical import retrieve
 from knowledge.store import Store
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FORMAL_ROOT = REPO_ROOT / "docs" / "help"
+FORMAL_AUTH = Path(__file__).resolve().parent / "corpus" / "authorizations.json"
+
+
+class CliError(RuntimeError):
+    pass
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -37,7 +51,7 @@ def _read_jsonl(path: Path) -> list[dict]:
         try:
             items.append(json.loads(stripped))
         except json.JSONDecodeError as exc:
-            raise SystemExit(f"{path}:{line_no} 不是合法 JSON：{exc}") from exc
+            raise CliError(f"{path}:{line_no} 不是合法 JSON：{exc}") from exc
     return items
 
 
@@ -47,113 +61,192 @@ def _chunk_text(store: Store, chunk_id: str) -> str:
 
 
 def _section_matches(hit_section: str, expected: str) -> bool:
-    parts = [part.strip() for part in hit_section.split(">")]
-    return expected.strip() in parts or hit_section.strip() == expected.strip()
+    """严格段落匹配：section_path 归一后必须与证据 section 完全一致。"""
+    return text_utils.normalize(hit_section) == text_utils.normalize(expected)
+
+
+def _open_store(args: argparse.Namespace, *, dry_run: bool = False) -> Store:
+    db = Path(args.db)
+    if dry_run:
+        # dry-run 不碰磁盘：用内存库做"若导入会怎样"的推演，不创建/迁移任何文件。
+        return Store(":memory:")
+    return Store(db)
+
+
+def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
+    if args.mode == "formal":
+        if args.root or args.prefix:
+            raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
+        return FORMAL_ROOT, FORMAL_SOURCE_PREFIX, Path(args.auth or FORMAL_AUTH)
+    if not args.root:
+        raise CliError("fixture 模式必须显式 --root")
+    root = Path(args.root).resolve()
+    default_db = Path.cwd() / DEFAULT_DB_PATH
+    if Path(args.db).resolve() == default_db.resolve():
+        raise CliError("fixture 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+    prefix = args.prefix or ""
+    return root, prefix, Path(args.auth)
 
 
 def cmd_import(args: argparse.Namespace) -> int:
-    store = Store(args.db)
-    authorizations = load_authorizations(Path(args.auth))
-    report = import_authorized(
-        store,
-        root=Path(args.root),
-        authorizations=authorizations,
-        prefix=args.prefix,
-        dry_run=args.dry_run,
-    )
-    payload = report.to_dict(dry_run=args.dry_run)
+    root, prefix, auth_path = _resolve_import_paths(args)
+    if not auth_path.is_file():
+        raise CliError(f"授权清单不存在：{auth_path}")
+    try:
+        authorizations, schema_errors = load_authorizations(auth_path)
+    except AuthorizationError as exc:
+        raise CliError(str(exc)) from exc
+    store = _open_store(args, dry_run=args.dry_run)
+    try:
+        report = import_authorized(
+            store,
+            root=root,
+            authorizations=authorizations,
+            prefix=prefix,
+            dry_run=args.dry_run,
+            schema_errors=schema_errors,
+        )
+        payload = report.to_dict(dry_run=args.dry_run)
+        payload["mode"] = args.mode
+        payload["root"] = str(root)
+        payload["prefix"] = prefix
+    finally:
+        store.close()
     if args.report:
         Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False, indent=2))
-    store.close()
-    return 0
+    return 1 if payload["totals"]["failed"] > 0 or payload["errors"] else 0
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
     store = Store(args.db)
-    removed = remove_by_source_id(store, args.source_id)
-    print(json.dumps({"removed": removed, "source_id": args.source_id}, ensure_ascii=False))
-    store.close()
-    return 0
+    try:
+        removed = remove_by_source_id(store, args.source_id)
+        version = store.index_version()
+    finally:
+        store.close()
+    print(json.dumps({"removed": removed, "source_id": args.source_id, "index_version": version}, ensure_ascii=False))
+    return 0 if removed else 1
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
     store = Store(args.db)
-    payload = {"index_version": store.index_version(), **store.stats(), "fts": store.fts_available}
+    try:
+        payload = {
+            "index_version": store.index_version(),
+            **store.stats(),
+            "fts": store.fts_available,
+            "format": store.get_meta("format"),
+            "model": store.get_meta("model"),
+            "preprocess": store.get_meta("preprocess"),
+        }
+    finally:
+        store.close()
     print(json.dumps(payload, ensure_ascii=False, indent=2))
-    store.close()
+    return 0
+
+
+def cmd_rebuild_fts(args: argparse.Namespace) -> int:
+    store = Store(args.db)
+    try:
+        count = store.rebuild_fts()
+        payload = {"rebuilt": count, "fts": store.fts_available, "index_version": store.index_version()}
+    finally:
+        store.close()
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
     store = Store(args.db)
-    items = [
-        item
-        for item in _read_jsonl(Path(args.questions))
-        if item.get("enabled") and item.get("retrieval_evaluated")
-    ]
-    if args.split:
-        items = [item for item in items if item.get("split") == args.split]
-    details = []
-    hits_count = 0
-    full_count = 0
+    try:
+        items = [
+            item
+            for item in _read_jsonl(Path(args.questions))
+            if item.get("enabled") and item.get("retrieval_evaluated")
+        ]
+        if args.split:
+            items = [item for item in items if item.get("split") == args.split]
+        details = []
+        candidate_hits = 0
+        evidence_hits = 0
+        full_evidence = 0
 
-    for item in items:
-        result = retrieve(store, str(item["question"]), args.top_k)
-        evidence = item.get("retrieval_evidence") or []
-        matched_ids: list[str] = []
-        for ev in evidence:
-            for hit in result.hits:
-                if not _section_matches(hit.section, str(ev["section"])):
-                    continue
-                if text_utils.normalize(str(ev["anchor"])) in text_utils.normalize(
-                    _chunk_text(store, hit.chunk_id)
-                ):
-                    matched_ids.append(str(ev["evidence_id"]))
-                    break
-        any_hit = len(matched_ids) > 0
-        full_hit = any_hit and len(matched_ids) == len(evidence)
-        hits_count += 1 if any_hit else 0
-        full_count += 1 if full_hit else 0
-        details.append(
-            {
-                "id": item["id"],
-                "question": item["question"],
-                "recall_hit": any_hit,
-                "full_evidence": full_hit,
-                "matched_evidence": matched_ids,
-                "evidence_status": result.evidence_status,
-                "top_score": result.hits[0].score if result.hits else 0.0,
-                "top_section": result.hits[0].section if result.hits else None,
-            }
-        )
+        for item in items:
+            result = retrieve(store, str(item["question"]), args.top_k)
+            evidence = item.get("retrieval_evidence") or []
+            matched_candidate: list[str] = []
+            matched_evidence: list[str] = []
 
-    total = len(items)
-    summary = {
-        "questions": total,
-        "recall_at_5": round(hits_count / total, 4) if total else None,
-        "full_evidence_at_5": round(full_count / total, 4) if total else None,
-        "index_version": store.index_version(),
-        "split": args.split or "all",
-        "top_k": args.top_k,
-    }
-    payload = {"summary": summary, "details": details}
+            for ev in evidence:
+                for hit in result.hits:
+                    if hit.source_id != ev["doc"]:
+                        continue
+                    if not _section_matches(hit.section, str(ev["section"])):
+                        continue
+                    anchor = text_utils.normalize(str(ev["anchor"]))
+                    # 候选召回：返回的切片（chunk）里含锚点。
+                    candidate_ok = anchor in text_utils.normalize(_chunk_text(store, hit.chunk_id))
+                    # 证据召回：模型实际可见的 excerpt 里含锚点（不得用完整切片冒充）。
+                    evidence_ok = anchor in text_utils.normalize(hit.excerpt)
+                    if candidate_ok and ev["evidence_id"] not in matched_candidate:
+                        matched_candidate.append(str(ev["evidence_id"]))
+                    if evidence_ok and ev["evidence_id"] not in matched_evidence:
+                        matched_evidence.append(str(ev["evidence_id"]))
+
+            candidate_any = len(matched_candidate) > 0
+            evidence_any = len(matched_evidence) > 0
+            full_hit = evidence_any and len(matched_evidence) == len(evidence)
+            candidate_hits += 1 if candidate_any else 0
+            evidence_hits += 1 if evidence_any else 0
+            full_evidence += 1 if full_hit else 0
+            details.append(
+                {
+                    "id": item["id"],
+                    "question": item["question"],
+                    "candidate_hit": candidate_any,
+                    "evidence_hit": evidence_any,
+                    "full_evidence": full_hit,
+                    "matched_candidate": matched_candidate,
+                    "matched_evidence": matched_evidence,
+                    "evidence_status": result.evidence_status,
+                    "top_score": result.hits[0].score if result.hits else 0.0,
+                    "top_section": result.hits[0].section if result.hits else None,
+                }
+            )
+
+        total = len(items)
+        k = args.top_k
+        summary = {
+            "questions": total,
+            f"candidate_recall@{k}": round(candidate_hits / total, 4) if total else None,
+            f"evidence_recall@{k}": round(evidence_hits / total, 4) if total else None,
+            f"full_evidence@{k}": round(full_evidence / total, 4) if total else None,
+            "numerator": {"candidate": candidate_hits, "evidence": evidence_hits, "full": full_evidence},
+            "denominator": total,
+            "index_version": store.index_version(),
+            "split": args.split or "all",
+            "top_k": k,
+        }
+        payload = {"summary": summary, "details": details}
+    finally:
+        store.close()
     if args.report:
         Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False, indent=2))
-    store.close()
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lemo-knowledge", description="LEMO 知识引擎 P1-A 工具")
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite 路径")
+    parser.add_argument("--mode", choices=["formal", "fixture"], default="formal")
+    parser.add_argument("--root", help="fixture 模式语料根目录")
+    parser.add_argument("--prefix", default="", help="fixture 模式 source_id 前缀（默认空）")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_import = sub.add_parser("import", help="按授权清单导入/更新/撤销")
-    p_import.add_argument("--root", default="../../docs/help")
-    p_import.add_argument("--auth", default="corpus/authorizations.json")
-    p_import.add_argument("--prefix", default="docs/help/")
+    p_import = sub.add_parser("import", help="按权威授权清单导入/更新/对账下线")
+    p_import.add_argument("--auth", default=None, help="授权清单（formal 默认 corpus/authorizations.json）")
     p_import.add_argument("--dry-run", action="store_true")
     p_import.add_argument("--report")
     p_import.set_defaults(func=cmd_import)
@@ -162,13 +255,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_remove.add_argument("--source-id", required=True)
     p_remove.set_defaults(func=cmd_remove)
 
-    p_stats = sub.add_parser("stats", help="打印索引版本与计数")
+    p_stats = sub.add_parser("stats", help="打印索引版本、计数与格式信息")
     p_stats.set_defaults(func=cmd_stats)
 
-    p_eval = sub.add_parser("eval", help="纯关键词段落级 Recall@5")
+    p_rebuild = sub.add_parser("rebuild-fts", help="从 chunks 全量重建 FTS")
+    p_rebuild.set_defaults(func=cmd_rebuild_fts)
+
+    p_eval = sub.add_parser("eval", help="段落级候选/证据 Recall@k")
     p_eval.add_argument("--questions", required=True)
-    p_eval.add_argument("--split", choices=["core", "heldout"], default=None)
-    p_eval.add_argument("--top-k", type=int, default=MAX_TOP_K_HITS)
+    p_eval.add_argument("--split", choices=["core", "regression"], default=None)
+    p_eval.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     p_eval.add_argument("--report")
     p_eval.set_defaults(func=cmd_eval)
 
@@ -178,7 +274,19 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        if args.mode == "formal" and (args.root or args.prefix):
+            raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
+        if args.mode == "fixture":
+            if not args.root:
+                raise CliError("fixture 模式必须显式 --root")
+            default_db = (Path.cwd() / DEFAULT_DB_PATH).resolve()
+            if Path(args.db).resolve() == default_db:
+                raise CliError("fixture 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+        return int(args.func(args))
+    except CliError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

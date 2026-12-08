@@ -25,7 +25,7 @@ def _import(tmp_path: Path, db: Path) -> None:
     root = copy_corpus(tmp_path / "corpus")
     auth = write_authorizations(root, tmp_path / "auth.json")
     store = Store(db)
-    report = import_authorized(store, root=root, authorizations=load_authorizations(auth), prefix="")
+    report = import_authorized(store, root=root, authorizations=load_authorizations(auth)[0], prefix="")
     assert report.totals["failed"] == 0
     store.close()
 

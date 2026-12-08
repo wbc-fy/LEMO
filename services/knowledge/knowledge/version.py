@@ -1,14 +1,15 @@
-"""索引版本指纹（ADR D5.3 / P1 计划 §5）。
+"""索引版本指纹（ADR D5.3 / P1 计划 §5；PR #132 复审 R4）。
 
 规则：
     index_version = "idx" + FORMAT + "." + MODEL + "." + preproc8 + "." + corpus16
 
-- preproc8  = sha256(JSON(PREPROCESS, sort_keys))[:8]
-- corpus16  = sha256(索引集合清单)[:16]，清单每行是
-              chunk_id \t doc_id \t chunk_hash \t doc_hash \t review_status \t visibility
-              \t license \t authorization_status \t active
-  也就是说：审核/可见性/授权状态与实际切片集合都进指纹；任意一项变化都会换版本。
-- 至少 16 位十六进制（复审要求），不用日期/自增号/切片数。
+- preproc8 = sha256(JSON(PREPROCESS, sort_keys))[:8]
+- corpus16 = sha256(索引集合清单)[:16]，清单每行是
+  chunk_id \t doc_id \t chunk_hash \t doc_hash \t review_status \t visibility
+  \t license \t authorization_status \t authorization_ref \t doc_version \t active
+  只有 authorization_status='approved' 的行才进入清单（与 DOC_FILTER 同源）；
+  审核/可见性/授权状态、授权引用与文档版本全部进指纹。
+- 至少 16 位十六进制；不用日期/自增号/切片数。
 """
 
 from __future__ import annotations
@@ -28,10 +29,13 @@ SELECT c.chunk_id,
        d.visibility,
        d.license,
        d.authorization_status,
+       d.authorization_ref,
+       d.doc_version,
        d.active
 FROM chunks c
 JOIN docs d ON d.doc_id = c.doc_id
 WHERE d.active = 1
+  AND d.authorization_status = 'approved'
   AND d.review_status = 'approved'
   AND d.visibility = 'public'
   AND d.license IN ({placeholders})
@@ -50,7 +54,19 @@ def corpus_fingerprint(conn: sqlite3.Connection) -> str:
     rows = conn.execute(_VERSION_SQL.format(placeholders=placeholders), licenses).fetchall()
     lines = []
     for row in rows:
-        chunk_id, doc_id, chunk_hash, doc_hash, review, visibility, license_, auth, active = row
+        (
+            chunk_id,
+            doc_id,
+            chunk_hash,
+            doc_hash,
+            review,
+            visibility,
+            license_,
+            auth,
+            auth_ref,
+            doc_version,
+            active,
+        ) = row
         lines.append(
             "\t".join(
                 [
@@ -62,6 +78,8 @@ def corpus_fingerprint(conn: sqlite3.Connection) -> str:
                     str(visibility),
                     str(license_),
                     str(auth),
+                    str(auth_ref),
+                    str(doc_version),
                     str(active),
                 ]
             )

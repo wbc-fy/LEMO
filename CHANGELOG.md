@@ -2,6 +2,30 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-A 复审整改（2026-12-09）
+
+- **范围**：PR #132 第一轮审查 R1–R14 整改；仍只做 P1-A，不引入 Embedding/NumPy/Qdrant、
+  不接 Agent、不用生产密钥、不改生产、不部署、不合并。
+- **R1 授权失效**：授权清单改为权威对账——撤销、记录移除、文件缺失、许可/字段非法、哈希不匹配
+  都会下线旧索引；`DOC_FILTER` 与版本 SQL 都要求 `authorization_status='approved'`。
+- **R2 严格授权**：禁止 `bool("false")` 隐式转换；逐字段校验 scope 白名单、SHA-256、审核人、
+  日期、版本、source_url；单条错误进 errors 并让 CLI 非零退出。
+- **R3 路径/模式**：正式模式固定 `docs/help` 根与前缀，夹具必须 `--mode fixture` + 独立库；
+  根/父目录/目标文件拒绝 symlink 与 Windows junction；文件字节只读一次。
+- **R4 事务/版本**：docs/chunks/FTS/`index_version` 同一事务；检索用一致读快照；启动校验
+  format/model/preprocess（不匹配拒绝启动）；版本纳入授权引用与文档版本；补故障注入/并发/重启测试。
+- **R5 评测器**：严格 doc+section+anchor；区分 `candidate_recall@k`（返回切片）与
+  `evidence_recall@k`（excerpt，主指标）；默认 top_k=5，指标名随 k；重跑草案诊断并给分子/分母。
+- **R6 回归集**：原 12 题 heldout 改为公开回归集（split=`regression`），P1-B 最终验收改用
+  冻结后的 `unseen.jsonl`。
+- **R7–R14**：product_ids 非空 400；型号复合 token（`RG-19`=`rg19`）与相近型号反例；
+  CLI 失败退出码；README 参数顺序与 `--factory` 启动；sufficient 标注为检索启发式；
+  检索 800ms 预算与 excerpt 240 字/总 1200 字预算；dry-run 用内存库不建文件；FTS 缺失自动重建。
+- **语料**：20 篇草案仍待所有者授权；复核并修正 7 篇重点文档中不实表述（自动压缩、解除拉黑、
+  3D 画布、举报截图），重新生成 20 个 SHA-256 与审核清单。
+- **验证**：Python 90 例（本机 86 passed / 4 skipped 链接用例）；草案诊断 core 20/25=80%、
+  regression 11/12=91.7%；正式基线 N/A；TS/构建与 CI 见 PR。
+
 ## 未发布 · 小乐知识引擎 P1-A（2026-12-09）
 
 - **范围**：只做 P1-A（关键词检索 MVP）。未接 Agent、未改 `src/`/`backend/`/迁移/生产配置，

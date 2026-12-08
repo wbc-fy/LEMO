@@ -28,7 +28,7 @@ def _run(store: Store, root: Path, auth: Path, *, dry_run: bool = False):
     return import_authorized(
         store,
         root=root,
-        authorizations=load_authorizations(auth),
+        authorizations=load_authorizations(auth)[0],
         prefix="",
         dry_run=dry_run,
     )
@@ -63,15 +63,15 @@ def test_update_requires_fresh_authorization(tmp_path: Path) -> None:
     target.write_text(target.read_text(encoding="utf-8") + "\n\n新增一段：换设备也能继续拼。\n", encoding="utf-8")
     stale = _run(store, root, auth)
     assert stale.totals["failed"] == 1
-    assert "内容哈希与授权记录不一致" in stale.items[-1].reason or any(
-        "内容哈希与授权记录不一致" in item.reason for item in stale.items
-    )
-    assert store.index_version() == before
+    assert any("内容哈希与授权记录不一致" in item.reason for item in stale.items)
+    # 失效策略：哈希对不上就下线旧索引，而不是继续服务旧内容。
+    assert store.get_document("build.md") is None
+    assert store.index_version() != before
 
     write_authorizations(root, auth)
-    updated = _run(store, root, auth)
-    assert updated.totals["updated"] == 1
-    assert store.index_version() != before
+    rebuilt = _run(store, root, auth)
+    # 旧索引已下线，重新导入按"新增"计，而不是更新。
+    assert rebuilt.totals["imported"] == 1
     store.close()
 
 
