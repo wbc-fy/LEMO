@@ -1,5 +1,5 @@
 {
-  "manifest_version": "corpus-v1",
+  "manifest_version": "corpus-v2",
   "policy": "首批语料只收经过公开性与授权审核的 LEMO 自有用户帮助资料；内部审计、服务器配置、内部路线图与真实用户数据一律不入库。",
   "corpus_root": "docs/help/",
   "allowed": ["docs/help/**"],
@@ -26,22 +26,29 @@
     "proxy/**"
   ],
   "never_import_reason": "评测题目/答案、安全审计与风险登记、服务器与部署配置、内部路线图和代码实现都不是面向用户的帮助资料；真实用户数据（帖子/评论/私信/展柜）永不入公共索引。",
+  "path_policy": {
+    "normalization": "NFC + 反斜杠转 /；拒绝绝对路径、空段、..、~ 与百分号编码",
+    "symlinks": "根目录与每一级父目录、目标文件都拒绝符号链接；realpath 必须仍在根内",
+    "file_types": ["*.md"],
+    "max_bytes": 1048576
+  },
   "approval": {
-    "status": "pending-p1a",
+    "status": "pending-owner",
     "reviewer": "所有者",
     "criteria": ["公开性", "授权范围", "不含真实用户数据", "不含服务器/密钥信息", "可核验事实来源"],
-    "note": "P1-A 撰写帮助文档后逐篇勾选；未勾选的文档不得导入。"
+    "record_fields": ["source_id", "approved", "approver", "approved_at", "license", "scope", "version", "content_sha256"],
+    "note": "P1-A 已产出 20 篇草案与逐篇审核清单（docs/audit/2026-12-09-knowledge-p1a-corpus-review.md）；未经勾选不得导入正式语料。"
   },
   "planned_docs": [
-    { "doc": "docs/help/publish-note.md", "sections": ["图片数量", "单张大小"] },
+    { "doc": "docs/help/publish-note.md", "sections": ["图片数量", "单张大小", "草稿"] },
     { "doc": "docs/help/build.md", "sections": ["预拼装是什么", "进度保存"] },
-    { "doc": "docs/help/cabinet.md", "sections": ["展柜状态"] },
-    { "doc": "docs/help/profile.md", "sections": ["修改资料"] },
-    { "doc": "docs/help/reports.md", "sections": ["举报入口", "举报记录"] },
-    { "doc": "docs/help/feedback.md", "sections": ["功能建议"] },
-    { "doc": "docs/help/filing.md", "sections": ["备案信息"] },
+    { "doc": "docs/help/cabinet.md", "sections": ["展柜状态", "展柜与收藏"] },
+    { "doc": "docs/help/profile.md", "sections": ["修改资料", "账号与隐私"] },
+    { "doc": "docs/help/reports.md", "sections": ["举报入口", "举报记录", "举报与拉黑"] },
+    { "doc": "docs/help/feedback.md", "sections": ["功能建议", "问题反馈"] },
+    { "doc": "docs/help/filing.md", "sections": ["备案信息", "桌面端"] },
     { "doc": "docs/help/tools.md", "sections": ["能算什么", "颜色换算"] },
-    { "doc": "docs/help/agent-entry.md", "sections": ["入口与加载"] },
+    { "doc": "docs/help/agent-entry.md", "sections": ["入口与加载", "小乐能做什么"] },
     { "doc": "docs/help/agent-limits.md", "sections": ["每日额度", "并发", "超时", "工具次数"] },
     { "doc": "docs/help/agent-history.md", "sections": ["历史与删除", "删除"] },
     { "doc": "docs/help/publish-mod-part.md", "sections": ["投稿入口", "文件上限", "无文件改件"] },
@@ -49,17 +56,17 @@
     { "doc": "docs/help/my-posts.md", "sections": ["我的笔记"] },
     { "doc": "docs/help/favorites.md", "sections": ["收藏与喜欢"] },
     { "doc": "docs/help/follows.md", "sections": ["关注与粉丝"] },
-    { "doc": "docs/help/messages.md", "sections": ["拉黑", "反枚举"] },
+    { "doc": "docs/help/messages.md", "sections": ["拉黑", "反枚举", "黑名单"] },
     { "doc": "docs/help/notifications.md", "sections": ["通知入口"] },
     { "doc": "docs/help/search.md", "sections": ["搜索入口"] },
     { "doc": "docs/help/mod-part-preview.md", "sections": ["在线预览"] }
   ],
   "index_version_inputs": [
     { "name": "index_format", "source": "索引 schema 版本（chunk 表结构、ID 规则）" },
-    { "name": "embedding_model_revision", "source": "模型短哈希 + 修订号（如 b3m3 / bszh1.5）" },
-    { "name": "preprocess_fingerprint", "source": "归一化规则、切片长度/重叠、别名表版本的哈希" },
-    { "name": "corpus_manifest_sha256", "source": "所有 active 文档的 (doc_id, content_hash, version) 清单哈希" }
+    { "name": "embedding_model_revision", "source": "模型短哈希 + 修订号；P1-A 固定为 none" },
+    { "name": "preprocess_fingerprint", "source": "归一化规则、切片长度/重叠、分词器版本的哈希" },
+    { "name": "corpus_manifest_sha256", "source": "实际索引集合清单哈希：chunk/doc 内容哈希 + 审核/可见性/许可/授权状态，取前 16 位十六进制" }
   ],
-  "index_version_rule": "index_version = idx<format>.<model>.<preproc>.<corpus>；四项任一变化都必须生成新版本，禁止用日期或自增号代替。",
-  "notes": "本清单是 P1-A 的语料边界契约；与 tests/knowledge/eval/*.jsonl 的 retrieval_evidence.doc 必须一一对应。"
+  "index_version_rule": "index_version = idx<format>.<model>.<preproc>.<corpus16>；corpus16 至少 16 位十六进制，且必须包含审核、可见性、授权状态与实际索引集合。四项任一变化都必须生成新版本，禁止用日期或自增号代替。",
+  "notes": "本清单是 P1-A/P1-B 的语料边界契约；与 tests/knowledge/eval/*.jsonl 的 retrieval_evidence.doc 一一对应。"
 }

@@ -40,9 +40,8 @@
    跨两个存储做双写一致性是 P1 最不该引入的复杂度。
 4. 反正是「可重建索引」，换库的成本 = 重建脚本，而不是数据迁移。
 
-**D1.1 何时换 Qdrant（任一满足）**：切片数 > 10,000；或过滤条件（domain/product_ids/visibility）
-需要索引级下推而暴力扫描 p95 > 300ms；或需要多副本/并发写入。换库时 `POST /v1/retrieve`、
-`GET /healthz` 契约不变，只换存储实现。
+**D1.1 何时换 Qdrant（任一满足，与 D7 一致）**：切片数 > 10,000；或过滤检索 p95 > 300ms；
+或多写者/多副本需求。换库时 `POST /v1/retrieve`、`GET /healthz` 契约不变，只换存储实现。
 
 > 这是对计划「默认候选 Qdrant」的**有意偏离**，请审查时明确批准或驳回。
 > 若驳回，P1 按 Qdrant 实施，代价是多一个容器（估算常驻 100–200 MiB）与一次 compose 变更。
@@ -100,31 +99,47 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
 
 沿用计划 §05，补三条实现决定：
 
-1. `doc_id` = `sha256(source_id + version)[:16]`，`chunk_id` = `sha256(doc_id + heading + text)[:16]`；
+1. `doc_id` = `sha256("doc:" + source_id)[:16]`（编辑不换身份），`chunk_id` = `sha256(doc_id + section_path + text)[:16]`；
    原文修订靠 `content_hash` 判定，**禁止用自增序号当稳定 ID**。
 2. 索引只收 `active && review_status=approved && visibility=public` 三态齐备的切片；
    三态之外一律不出现在 `hits[]`（在 SQL 层过滤，不靠应用层事后筛）。
-3. `index_version` 必须由**四项输入**共同决定（复审 R3）：
+3. `index_version` 必须由**四项输入**共同决定（复审 R3 + P1-A 启动修订）：
 
    | 输入 | 含义 | 变更触发 |
    | --- | --- | --- |
    | `index_format` | 索引格式版本（chunk 表结构、ID 规则） | 任何 schema/ID 规则改动 |
-   | `embedding_model_revision` | 模型短哈希 + 修订号（如 `b3m3` / `bszh1.5`） | 换模型或换权重版本 |
-   | `preprocess_fingerprint` | 归一化规则、切片长度/重叠、别名表版本的哈希 | 改切片/清洗/别名 |
-   | `corpus_manifest_sha256` | 所有 active 文档的 `(doc_id, content_hash, version)` 清单哈希 | 增/删/改任何文档 |
+   | `embedding_model_revision` | 模型短哈希 + 修订号；P1-A 固定 `none` | 换模型或换权重版本 |
+   | `preprocess_fingerprint` | 归一化规则、切片长度/重叠、分词器版本的哈希 | 改切片/清洗/分词 |
+   | `corpus_manifest_sha256` | **实际索引集合**清单哈希（见下） | 增/删/改任何文档，或审核/可见性/许可/授权状态变化 |
 
-   `index_version = idx<format>.<model>.<preproc>.<corpus>`（例：`idx1.bszh15.a3f9.c81d`）。
-   **禁止**用日期、自增号或切片数当版本号：内容改了但时间没变、切片数撞巧相同，都会导致
-   "索引没更新却以为更新了"。四项全同 → 版本必须相同（可复现）；任一不同 → 必须重建。
+   `index_version = idx<format>.<model>.<preproc8>.<corpus16>`（例：`idx2.none.38461df4.67e65f61a56610aa`）。
+   **禁止**用日期、自增号或切片数当版本号。
 
-   清单哈希的规范：把 active 文档按 `doc_id` 升序排列，每行 `doc_id\tcontent_hash\tversion`，
-   以 `\n` 连接后取 SHA-256 前 16 位十六进制。P1-A 的实现与测试必须按此规范，换实现也要同值。
+   清单哈希规范（P1-A 已实现于 `services/knowledge/knowledge/version.py`）：
 
-### D6：语料边界（复审新增）
+   - 只取**实际可检索**的切片：`docs.active=1` 且 `authorization_status='approved'` 且 `review_status='approved'` 且 `visibility='public'`
+     且 `license` 在白名单内；
+   - 按 `chunk_id` 升序，每行
+     `chunk_id \t doc_id \t chunk_content_hash \t doc_content_hash \t metadata_hash \t active`；
+   - 行间 `\n`，取 SHA-256 的**前 16 位十六进制**（少于 16 位即不合规）；
+   - `metadata_hash` 是文档元数据统一指纹（S3）：标题、许可、审核、可见性、授权状态与引用、
+     `active`、来源 URL、来源更新时间、文档版本；撤销授权、转私有、改 URL 都会换版本，即使正文没变。
+   - `mode`（formal/fixture/diagnostic）与 `namespace` 持久化在 meta 里；打开时不一致直接拒绝（S2），
+     正式服务种拒绝 fixture/diagnostic 索引。
+
+### D6：语料边界（复审新增，P1-A 启动修订）
 
 **首批语料只允许 `docs/help/**`——经过公开性与授权审核的 LEMO 自有用户帮助资料。**
 
-明确排除（写入 `tests/knowledge/eval/corpus-manifest.json` 的 `never_import`，导入器必须按它拒绝）：
+配套四条硬机制（均由 P1-A 实现并有测试）：
+
+1. **逐篇授权记录**：`source_id / approved / approver / approved_at / license / scope / version / content_sha256`；
+   缺记录或 `approved=false` 一律不导入；`content_sha256` 是文件字节哈希，文件改动即失效。
+2. **内容哈希**：授权记录与文件不一致 → 导入失败（不是"更新一下就好"），必须重新审核。
+3. **路径规范化**：NFC + 反斜杠归一；拒绝绝对路径、空段、`..`、`~`、百分号编码。
+4. **符号链接防绕过**：根目录、每一级父目录与目标文件都拒绝符号链接；`realpath` 必须仍在根内。
+
+明确排除（写入 `tests/knowledge/eval/corpus-manifest.json` 的 `never_import`，导入器按它拒绝）：
 
 - 内部安全审计与风险登记（`docs/audit/**`）、内部路线图（`docs/planning/**`）；
 - 服务器/部署/运维文档（`docs/DEPLOY.md`、`docs/OPERATIONS.md` 等）与任何含地址、口令、拓扑的内容；
@@ -134,6 +149,20 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
 
 理由：知识引擎要回答的是"用户怎么用 LEMO"，不是"LEMO 内部怎么实现"。内部资料一旦入库，
 既过不了公开性审核，也会把攻击面（路径、配置名、内部规则）带进回答。
+
+### D7：阈值与阶段（单一来源，复审第 7 条）
+
+ADR 与 P1 计划必须引用同一组数字；下列数值为唯一来源，改动需同时改两处并说明理由。
+
+| 项 | 值 | 适用阶段 | 说明 |
+| --- | --- | --- | --- |
+| 段落级 `Recall@5` | **≥ 85%** | P1-B 验收 | core 25 题；regression 12 题是公开回归集（P1-A 已跑），最终验收另用 unseen ≥12 题 |
+| 检索 p95 | **≤ 1000 ms** | P1-B 验收 | 冷/热各 100 次，指定机器 |
+| 检索客户端超时 | 1500 ms | P2 | 超时降级，不阻塞回答 |
+| 证据预算 | ≤ 5 片 / ≤ 1500 token | P2 | 超出按 RRF 截断 |
+| `evidence_status` 充分阈值 | 覆盖率 **0.6**（可配置） | P1-A 起 | P1-B 用 core 集校准后冻结 |
+| Qdrant 重新评估 | 切片 **> 10,000**；或带过滤检索 p95 **> 300 ms**；或需要多写者/副本 | P1-B 之后 | 任一满足才评估，不提前引入 |
+| 阶段 | P1-A（无模型）→ P1-B（Embedding）→ P2（暂不批准） | — | 见 [阶段闸门](2026-12-08-knowledge-engine-stage-gates.md) |
 
 ## 3. 备选方案与否决理由
 

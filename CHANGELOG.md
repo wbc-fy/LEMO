@@ -2,7 +2,67 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
-## 未发布 · 小乐知识引擎 P0（2026-12-08）
+## 未发布 · 小乐知识引擎 P1-A 第二轮复审收尾（2026-12-09）
+
+- **范围**：PR #132 第二轮复审 S1–S3 收尾；仍只做 P1-A，不引入模型/向量、不接 Agent、
+  不改生产、不部署、不合并。
+- **S1 授权异常**：重复 `source_id` 全部作废并下线旧索引（不再先到先得）；清单缺失/JSON 损坏/
+  结构错误 fail-closed（exit 2，不打开数据库）；补重复批准/撤销、损坏清单与实际检索回归。
+- **S2 模式隔离**：SQLite meta 持久化 `mode`（formal/fixture/diagnostic）与 `namespace`；
+  跨模式打开报 `IndexModeMismatch`；正式服务拒绝 fixture/diagnostic 索引；不再靠 cwd/默认路径判断；
+  根目录与祖先目录链接（含 Windows junction）在 resolve 前校验。
+- **S3 元数据一致性**：`metadata_hash` 统一覆盖标题、许可、审核、可见性、授权状态与引用、active、
+  来源 URL、来源更新时间、文档版本；幂等判断、实际更新与 `index_version` 三处同源；
+  补"仅改元数据、切片不变"与二次导入幂等测试。
+- **P1-B 必验项登记**：真正的查询级超时、tokenizer 证据预算、FTS 内容级错配检测、独立连接并发读写、
+  sufficient 阈值校准、版本计算成本（`docs/audit/2026-12-09-knowledge-p1b-todo.md`）。
+- **dry-run 语义**：输出 `preview: "empty-db"`，明确为空库导入预演，不预测已有库差异。
+- **验证**：Python 100 例（本机 100 passed / 5 skipped 链接用例；CI Linux 全跑）；
+  草案诊断 core 20/25=80%、regression 11/12=91.7%，正式基线 N/A；TS/构建与 CI 见 PR。
+
+## 未发布 · 小乐知识引擎 P1-A 复审整改（2026-12-09）
+
+- **范围**：PR #132 第一轮审查 R1–R14 整改；仍只做 P1-A，不引入 Embedding/NumPy/Qdrant、
+  不接 Agent、不用生产密钥、不改生产、不部署、不合并。
+- **R1 授权失效**：授权清单改为权威对账——撤销、记录移除、文件缺失、许可/字段非法、哈希不匹配
+  都会下线旧索引；`DOC_FILTER` 与版本 SQL 都要求 `authorization_status='approved'`。
+- **R2 严格授权**：禁止 `bool("false")` 隐式转换；逐字段校验 scope 白名单、SHA-256、审核人、
+  日期、版本、source_url；单条错误进 errors 并让 CLI 非零退出。
+- **R3 路径/模式**：正式模式固定 `docs/help` 根与前缀，夹具必须 `--mode fixture` + 独立库；
+  根/父目录/目标文件拒绝 symlink 与 Windows junction；文件字节只读一次。
+- **R4 事务/版本**：docs/chunks/FTS/`index_version` 同一事务；检索用一致读快照；启动校验
+  format/model/preprocess（不匹配拒绝启动）；版本纳入授权引用与文档版本；补故障注入/并发/重启测试。
+- **R5 评测器**：严格 doc+section+anchor；区分 `candidate_recall@k`（返回切片）与
+  `evidence_recall@k`（excerpt，主指标）；默认 top_k=5，指标名随 k；重跑草案诊断并给分子/分母。
+- **R6 回归集**：原 12 题 heldout 改为公开回归集（split=`regression`），P1-B 最终验收改用
+  冻结后的 `unseen.jsonl`。
+- **R7–R14**：product_ids 非空 400；型号复合 token（`RG-19`=`rg19`）与相近型号反例；
+  CLI 失败退出码；README 参数顺序与 `--factory` 启动；sufficient 标注为检索启发式；
+  检索 800ms 预算与 excerpt 240 字/总 1200 字预算；dry-run 用内存库不建文件；FTS 缺失自动重建。
+- **语料**：20 篇草案仍待所有者授权；复核并修正 7 篇重点文档中不实表述（自动压缩、解除拉黑、
+  3D 画布、举报截图），重新生成 20 个 SHA-256 与审核清单。
+- **验证**：Python 90 例（本机 86 passed / 4 skipped 链接用例）；草案诊断 core 20/25=80%、
+  regression 11/12=91.7%；正式基线 N/A；TS/构建与 CI 见 PR。
+
+## 未发布 · 小乐知识引擎 P1-A（2026-12-09）
+
+- **范围**：只做 P1-A（关键词检索 MVP）。未接 Agent、未改 `src/`/`backend/`/迁移/生产配置，
+  未引入 Embedding/NumPy/Qdrant/reranker/Redis，未调用生成式模型、未用生产密钥、未部署。
+- **服务**：新增 `services/knowledge/`：FastAPI（`/v1/retrieve`、`/healthz`）+ SQLite + FTS5；
+  中文 2-gram + 型号归一化；`evidence_status` 四态（sufficient/insufficient/conflict/none）；
+  `index_version = idx1.none.<preproc8>.<corpus16>`（16 位十六进制，含审核/可见性/许可/授权状态）。
+- **导入**：逐篇授权记录（文件字节 SHA-256）、路径规范化与符号链接防绕过、清洗（脚本/注释/隐藏元素/零宽）、
+  章节切片、幂等 upsert、更新/删除/撤销、dry-run 与失败报告。
+- **语料**：`docs/help/` 新增 20 篇用户帮助文档草案（依据真实产品行为撰写，非评测答案反向生成），
+  逐篇审核清单与哈希见 `docs/audit/2026-12-09-knowledge-p1a-corpus-review.md`；正式授权清单仍为空。
+- **契约修订**：ADR D5.3/D6/D7、P1 计划 §4–§8、stage-gates 拆 G2-dev/G2-deploy、
+  `corpus-manifest.json` 增加 path_policy 与授权字段；heldout 保留，P1-B 增加 `unseen.jsonl`。
+- **CI**：`pr-checks.yml` 新增 `Knowledge service (P1-A)` job（Python 3.12 + 锁定依赖 + pytest）。
+- **验证**：Python `46 passed, 2 skipped`（Windows 符号链接用例跳过，CI 全跑）；
+  core 草案诊断 Recall@5 = 84%（21/25）、heldout = 91.7%（11/12）；**正式语料基线 = N/A**。
+  TS 闸门 `tsc --noEmit` / `npm test` / `next build` 见 PR。
+
+## 未发布 · 小乐知识引擎 P0 复审整改（2026-12-08）
 
 - **范围**：只做 [P0 基线审计](docs/audit/2026-12-08-knowledge-engine-baseline.md) 与评测设计。
   **未实现知识服务、未迁库、未改生产配置、未合并、未部署**；不碰 `src/`、`backend/`、Compose。

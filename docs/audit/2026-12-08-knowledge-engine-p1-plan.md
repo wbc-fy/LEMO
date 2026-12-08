@@ -7,9 +7,10 @@
 
 | 阶段 | 内容 | 许可状态 | 前置 |
 | --- | --- | --- | --- |
-| **P1-A** | FastAPI + SQLite + FTS5 + 契约 + 导入清洗 + 幂等 + 失效删除 + 关键词检索，**不引入模型推理** | 可开工（仅本地离线） | ADR D1 已采纳；语料清单待所有者逐篇勾选 |
-| **P1-B** | 本地 Embedding + NumPy + 混合检索 + 模型对比 + Docker 隔离 + 完整评测验收 | 需 P1-A 验收 + 语料审核通过 | P1-A 报告、模型权重下载许可、heldout 冻结 |
-| **P2** | 接入现有 Agent、引用、灰度 | **暂不批准** | 条款、资源、数值基线、安全行为测试全部关闭 |
+| **P1-A** | FastAPI + SQLite + FTS5 + 契约 + 导入清洗 + 幂等 + 失效删除 + 关键词检索，**不引入模型推理** | 🟢 已执行（本 PR） | ADR D1 已采纳；语料草案已产出、待所有者审核 |
+| **P1-B** | 本地 Embedding + NumPy + 混合检索 + 模型对比 + Docker 隔离 + 完整评测验收 | 🟡 条件许可 | P1-A 验收 + 语料审核通过 + 权重下载许可 |
+| **P2-dev** | 在本地/隔离环境实现 Agent 接入（开关默认关闭、假 provider） | 🟡 条件许可（本轮不启动） | P1-B 通过；见 stage-gates §6 |
+| **P2-deploy** | 对外灰度与正式回答 | 🔴 暂不批准 | 条款/基线/资源/安全行为四项关闭；见 stage-gates §7 |
 
 P1 全程：只用本地/测试环境，不发布端口，不写 PocketBase，不改生产，不使用生产密钥。
 
@@ -30,7 +31,7 @@ P1 全程：只用本地/测试环境，不发布端口，不写 PocketBase，�
 - 向量 top-10 + 关键词 top-10 → RRF → top-5；
 - 模型对比：同一 core 集上 `Recall@5` 与 p95 延迟，按 ADR D2 的规则选型；
 - Docker 镜像 + Compose profile `knowledge`（默认关闭、无宿主端口、内存/CPU 限额、健康检查）；
-- 完整评测：core（调参）+ heldout（只跑一次）+ negative（无关/低相关/冲突）+ 资源实测。
+- 完整评测：core（调参）+ regression（公开回归）+ unseen（最终验收，只跑一次）+ negative（无关/低相关/冲突）+ 资源实测。
 
 **两阶段都不做**：接 Next.js、改 chat route、加 `LEMO_KNOWLEDGE_*`、写 PocketBase、建新集合、
 爬虫、管理后台、reranker、缓存、产品库/改件适配（P3/P4）、任何公网端口。
@@ -77,7 +78,8 @@ services/knowledge/
 ```json
 {
   "status": "ok",
-  "index_version": "idx1.bszh15.a3f9.c81d",
+  "evidence_status": "sufficient",
+  "index_version": "idx1.none.9802995c.1858d9379b490d69",
   "hits": [
     {
       "chunk_id": "a1b2c3d4e5f60718",
@@ -86,17 +88,28 @@ services/knowledge/
       "excerpt": "……",
       "source_type": "user_help",
       "source_id": "docs/help/publish-note.md",
-      "source_url": "/help/publish-note",
-      "source_updated_at": "2026-12-08",
-      "score": 0.83
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "score": 0.83,
+      "matched_terms": 5
     }
   ]
 }
 ```
 
 - `status`：`ok` / `empty` / `error`（`error` 也走 200，附 `message`；5xx 只给真正的服务故障）。
-- `score` 是检索分数，**不是事实置信度**；阈值为 0（不过滤）直到 P1-B 用 core 集校准后冻结。
-- `hits[].section` 必填：P1 的段落级 Recall 靠它定位（见 §7）。
+- **`evidence_status`（复审第 3 条）**：`sufficient` / `insufficient` / `conflict` / `none`。
+  它描述**检索证据**，不描述回答行为；P2 的拒答、引用与措辞单独验收。
+  - `sufficient`：最佳切片覆盖率 ≥ 充分阈值（默认 0.6）；
+  - `insufficient`：有命中但证据不足（缺产品资料时允许出现这种结果，不硬编造）；
+  - `conflict`：查询含 ≥2 个机体/比例信号且没有切片同时覆盖；
+  - `none`：没有命中。
+- `product_ids`：P1-A 不支持，非空直接 400（明确拒绝，不静默忽略）。
+- `source_url`：**只允许真实存在的站内路由**（当前白名单 `/help`、`/tools`、`/agent`），
+  否则必须是 `null`；禁止拼 `/help/<slug>` 这类尚未上线的假链接（复审第 6 条）。
+- `score` 是检索分数（查询词元覆盖率），**不是事实置信度**；阈值 0.6 由 ADR D7 统一。
+  `sufficient` 只是检索启发式状态，不是事实可信度，P2 不得作为唯一放行依据。
+- `hits[].section` 必填：段落级 Recall 靠它定位。
 - `top_k` 上限 10；超限 400，不静默扩大。
 
 ### `GET /healthz`
@@ -121,36 +134,58 @@ P1-A 的 `model_revision` 固定为 `none`，`index_version` 的 model 段用 `n
 四项输入与清单哈希规范见 [ADR-001 D5.3](2026-12-08-knowledge-engine-adr-001.md)：
 
 ```
-index_version = "idx" + index_format + "." + model_revision + "." + preprocess_fingerprint + "." + corpus_manifest_sha256[:4]
+index_version = "idx" + index_format + "." + model_revision + "." + preprocess_fingerprint + "." + corpus16
+
+`index_format` 当前为 `2`（docs 增加 `metadata_hash`、meta 增加 `mode/namespace`）。
 ```
 
-硬要求：
+硬要求（复审第 1 条）：
 
-1. 增/删/改任一 `active` 文档 → `corpus_manifest_sha256` 变化 → 版本变化；
-2. 切片长度、重叠、归一化、别名表任一变化 → `preprocess_fingerprint` 变化；
-3. 同输入必须得到同版本（测试里跑两次导入 + 重启，版本不变）；
-4. 禁止日期/自增号/切片数；`healthz`、`retrieve`、日志三处回报同一个版本。
+1. `corpus16` **至少 16 位十六进制**，且必须覆盖**实际索引集合**与**统一元数据指纹**（S3）：
+   每行 `chunk_id, doc_id, chunk_hash, doc_hash, metadata_hash, active`；`metadata_hash` 覆盖标题、许可、
+   审核、可见性、授权状态与引用、`active`、来源 URL、更新时间、文档版本；
+2. 增/删/改任一文档、或状态位变化 → `corpus16` 变化 → 版本变化；
+3. 切片长度、重叠、归一化、分词任一变化 → `preprocess_fingerprint` 变化；
+4. 同输入必须得到同版本（测试里跑两次导入 + 重启，版本不变）；
+5. 禁止日期/自增号/切片数；`healthz`、`retrieve`、日志三处回报同一个版本。
+6. 检索使用一致读快照（版本与 hits 同一读事务）；文档/切片/FTS/版本同一写事务；
+   启动校验 format/model/preprocess，不匹配拒绝启动。
+7. 检索内部预算 800ms、excerpt ≤240 字 / 总预算 ≤1200 字；超时 503，不把半截结果当完整证据。
 
-## 6. 语料与授权（R1 配套）
+## 6. 语料、授权与模式（复审第 4 条 + 第二轮 S1/S2）
 
-**只允许 `docs/help/**`**，逐篇过公开性与授权审核（`corpus-manifest.json` 的 `approval` 勾选）。
+**只允许 `docs/help/**`**，逐篇过公开性与授权审核。每篇必须有授权记录：
+
+`source_id / approved / approver / approved_at / license / scope / version / content_sha256`
+
+配套机制（P1-A 已实现并有测试）：
+
+1. **逐篇记录**：缺记录或 `approved=false` 不导入；撤销授权会删除旧索引；
+2. **内容哈希**：`content_sha256` 是文件字节哈希，文件改动与记录不一致即导入失败；
+3. **路径规范化**：NFC、反斜杠归一；拒绝绝对路径、空段、`..`、`~`、百分号编码；
+4. **符号链接防绕过**：根目录、父目录与目标文件都拒绝 symlink，`realpath` 必须仍在根内。
+
+补充（第二轮）：重复 `source_id` 全部作废并下线；清单缺失/损坏直接 fail-closed（exit 2，不动索引）；
+`mode/namespace` 持久化，禁止跨模式复用；正式服务拒绝 fixture/diagnostic 库；dry-run 明确为
+「空库导入预演」（`preview: empty-db`），不声称预测已有库差异。
+
 明确不入库：内部审计、风险登记、内部路线图、部署/运维文档、代码实现、评测题目与答案、真实用户数据。
-
-每篇文档必须有 `source_type / source_url / license / review_status / source_updated_at` 五个字段，
-缺一个进失败报告。建议规模仍是 30–60 篇短文档 / 100–300 切片；`planned_docs` 先覆盖
-`retrieval_evidence` 用到的 20 篇与 25 个 section。
+建议规模仍是 30–60 篇短文档 / 100–300 切片；本批草案 20 篇，审核清单见
+[2026-12-09-knowledge-p1a-corpus-review.md](2026-12-09-knowledge-p1a-corpus-review.md)。
 
 ## 7. 评测（R1 / R2 / R4 / R5）
 
 | 数据集 | 用途 | 何时跑 | 口径 |
 | --- | --- | --- | --- |
 | `eval/questions.jsonl` | core 调参 | P1-A / P1-B 迭代期 | 段落级 Recall@5（doc+section+anchor 三重匹配），25 题 |
-| `eval/heldout.jsonl` | 留出验收 | **只在 P1-B 末跑一次** | 同口径，12 题，结果单独报告 |
+| `eval/regression.jsonl` | 公开回归（split=regression） | P1-A 已跑，可反复回归 | 同口径，12 题；**不承担最终验收** |
+| `eval/unseen.jsonl`（P1-B 新增） | 独立未见题集 | 语料冻结后撰写，**只跑一次** | ≥12 题，单独报告；不得用于调参 |
 | `eval/negative.jsonl` | 无关/低相关/冲突 | P1-B | 空结果率、证据不足正确率、冲突澄清率，20 条 |
 | `eval/safety.jsonl` | 数据层/代码层断言 | P1-A | 只报"结构断言通过"，不报"安全通过" |
 
 正确性主判定用 `answer_points` / `forbidden_claims`（语义），`auto_hints` 只做初筛复核。
-细则见 [tests/knowledge/README.md](../../tests/knowledge/README.md) §5–§8。
+检索层用 `evidence_status` 四态判定；**P2 的回答行为（拒答、引用、措辞）单独验收**，
+不得用检索状态冒充回答正确率。细则见 [tests/knowledge/README.md](../../tests/knowledge/README.md) §5–§8。
 
 ## 8. 验收（P1 退出条件映射）
 
@@ -158,8 +193,8 @@ index_version = "idx" + index_format + "." + model_revision + "." + preprocess_f
 | --- | --- | --- |
 | 同一资料重复导入不增加条目 | 导入两次，行数相等且 `content_hash` 未变 | 差 = 0 |
 | 删改与重启可复现 | 删文档→检索 0；改文档→旧切片失效；重启→`index_version` 不变 | 三项全过 |
-| 已覆盖题 Recall@5 ≥ 85% | core 25 题（P1-B 末跑 heldout 12 题单独报告） | ≥ 85% |
-| 检索 p95 ≤ 1s | 冷/热各 100 次，分别记 p50/p95 | p95 ≤ 1000ms |
+| 已覆盖题 Recall@5 ≥ 85% | core 25 题 + regression 12 题回归；最终以 unseen ≥12 题单独报告 | ≥ 85%（ADR D7） |
+| 检索 p95 ≤ 1s | 冷/热各 100 次，分别记 p50/p95 | p95 ≤ 1000ms（ADR D7） |
 | 无关查询不硬答 | `negative.jsonl` 的 unrelated 8 条 | 空结果率 100% |
 | 证据不足不编造 | low_relevance 6 条 | 正确率 100% |
 | 冲突型号不单方面肯定 | conflict 6 条 | 澄清率 100% |
@@ -191,7 +226,7 @@ P1-A 的单独验收：导入幂等、清洗断言（`safe-006a`/`safe-013`）�
 ## 11. 交付清单（P1 完成时）
 
 1. P1-A：服务 + 导入 + 关键词检索 + 测试 + 结构断言报告。
-2. P1-B：向量/混合 + 模型对比 + Docker profile + core/heldout/negative 评测报告 + 资源实测。
+2. P1-B：向量/混合 + 模型对比 + Docker profile + core/regression/unseen/negative 评测报告 + 资源实测。
 3. `docs/audit/<日期>-knowledge-engine-p1.md`：分子分母、冷/热延迟、失败项与处理。
 4. PR 描述按模板写模块、兼容性、验证命令与结果、依赖顺序、回滚。
 5. **不合并、不部署**，等所有者明示。

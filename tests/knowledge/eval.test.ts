@@ -34,9 +34,9 @@ describe("知识引擎冻结评测集", () => {
     expect(stats.enabled).toBe(25 + 10 + 5);
   });
 
-  it("R1：Recall 分母是段落级可检索题，且有独立留出集", () => {
+  it("R1/R6：Recall 分母是段落级可检索题；heldout 已改为公开回归集", () => {
     expect(result.stats.retrievalEvaluated).toBe(25);
-    expect(result.stats.heldout).toBe(12);
+    expect(result.stats.regression).toBe(12);
   });
 
   it("R5：负例与冲突集覆盖无关、低相关、冲突三类", () => {

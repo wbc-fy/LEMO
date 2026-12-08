@@ -57,3 +57,9 @@ backend/.seed-local-superuser.json
 /e2e-artifacts/
 # E2E 专用隔离构建目录（不能与普通 .next 混用）
 /.e2e-next/
+
+# 知识服务本地索引/虚拟环境/缓存（P1-A，不入库）
+/services/knowledge/data/
+/services/knowledge/.venv/
+/services/knowledge/**/__pycache__/
+/services/knowledge/.pytest_cache/

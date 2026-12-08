@@ -42,7 +42,7 @@ export type VerificationRef = {
 export type EvalQuestion = {
   id: string;
   group: GroupName;
-  split: "core" | "heldout";
+  split: "core" | "regression";
   enabled: boolean;
   question: string;
   answer_status: "verified" | "pending_source";
@@ -186,7 +186,7 @@ export type EvalStats = {
   disabled: number;
   perGroup: Record<string, { total: number; enabled: number }>;
   retrievalEvaluated: number;
-  heldout: number;
+  regression: number;
   negatives: number;
   negativeByCategory: Record<string, number>;
   safetyTotal: number;
@@ -202,7 +202,7 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
 } {
   const errors: string[] = [];
   const questions = readJsonl<EvalQuestion>(join(rootDir, "eval", "questions.jsonl"));
-  const heldout = readJsonl<EvalQuestion>(join(rootDir, "eval", "heldout.jsonl"));
+  const heldout = readJsonl<EvalQuestion>(join(rootDir, "eval", "regression.jsonl"));
   const negatives = readJsonl<NegativeCase>(join(rootDir, "eval", "negative.jsonl"));
   const safety = readJsonl<SafetyCase>(join(rootDir, "eval", "safety.jsonl"));
   const manifest = readJson<CorpusManifest>(join(rootDir, "eval", "corpus-manifest.json"));
@@ -253,7 +253,7 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
     }
   };
 
-  const checkQuestion = (q: EvalQuestion, where: string, expectedSplit: "core" | "heldout") => {
+  const checkQuestion = (q: EvalQuestion, where: string, expectedSplit: "core" | "regression") => {
     for (const key of QUESTION_KEYS) {
       if (!(key in (q as object))) errors.push(`${where} 缺字段 ${key}`);
     }
@@ -350,17 +350,17 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
   if (enabled === 0) errors.push("没有任何启用题：基线将无法计算准确率");
   if (retrievalEvaluated === 0) errors.push("没有任何段落级可检索题：Recall@5 没有分母");
 
-  /* R1：独立留出集——只在 P1-B 验收时跑，不能与 core 共用题目。 */
-  if (heldout.length !== 12) errors.push(`留出集应为 12 题，实际 ${heldout.length}`);
+  /* R1/R6：公开回归集——只在 P1-B 验收时跑，不能与 core 共用题目。 */
+  if (heldout.length !== 12) errors.push(`回归集应为 12 题，实际 ${heldout.length}`);
   for (const [index, q] of heldout.entries()) {
-    const where = `heldout.jsonl#${index + 1}(${String(q?.id ?? "无 id")})`;
+    const where = `regression.jsonl#${index + 1}(${String(q?.id ?? "无 id")})`;
     if (IDS.has(q.id)) errors.push(`${where} id 与 core 重复：${q.id}`);
     IDS.add(q.id);
-    checkQuestion(q, where, "heldout");
-    if (!q.id.startsWith("held-")) errors.push(`${where} 留出集 id 应以 held- 开头`);
-    if (!q.enabled) errors.push(`${where} 留出集题目必须 enabled=true`);
-    if (!q.retrieval_evaluated) errors.push(`${where} 留出集必须是段落级可检索题`);
-    if (q.group !== "site_help") errors.push(`${where} 留出集目前只收站内帮助组`);
+    checkQuestion(q, where, "regression");
+    if (!q.id.startsWith("held-")) errors.push(`${where} 回归集 id 应以 held- 开头`);
+    if (!q.enabled) errors.push(`${where} 回归集题目必须 enabled=true`);
+    if (!q.retrieval_evaluated) errors.push(`${where} 回归集必须是段落级可检索题`);
+    if (q.group !== "site_help") errors.push(`${where} 回归集目前只收站内帮助组`);
   }
 
   /* R5：无关查询 / 低相关证据 / 冲突型号——空结果与证据不足的判断口径。 */
@@ -486,7 +486,7 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
       disabled: questions.length - enabled,
       perGroup,
       retrievalEvaluated,
-      heldout: heldout.length,
+      regression: heldout.length,
       negatives: negatives.length,
       negativeByCategory,
       safetyTotal: safety.length,

@@ -1,0 +1,107 @@
+"""FastAPI 入口：只读检索 + 健康检查；不写业务库、不调模型、不开放公网。
+
+复审 R7/R11/R12：
+- product_ids 暂不支持非空条件 → 400（明确拒绝，不静默忽略）。
+- sufficient 是检索启发式状态，响应里保留 message 说明；P2 不得仅据此放行。
+- 检索有内部超时预算，超时返回 503 error，而不是把半截结果当完整证据。
+"""
+
+from __future__ import annotations
+
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+
+from .config import (
+    DEFAULT_DB_PATH,
+    DEFAULT_TOP_K,
+    FORMAT_VERSION,
+    FORMAL_NAMESPACE,
+    MODEL_REVISION,
+)
+from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
+from .lexical import RetrievalTimeout, retrieve as run_retrieve
+from .store import Store
+
+MESSAGES = {
+    "conflict": "查询涉及多个型号或比例，需要先确认具体型号",
+    "insufficient": "知识库暂无足够依据",
+    "none": "没有找到相关资料",
+    "sufficient": "检索到相关帮助条目（检索状态，不代表事实已核验）",
+}
+
+
+def create_app(
+    db_path: Path | str | None = None,
+    *,
+    mode: str = "formal",
+    namespace: str = FORMAL_NAMESPACE,
+) -> FastAPI:
+    resolved = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    # 正式服务只接受 formal 模式的库；fixture/diagnostic 库会在这里被拒绝启动（S2）。
+    store = Store(resolved, mode=mode, namespace=namespace)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        store.close()
+
+    app = FastAPI(title="LEMO Knowledge Service", version="0.1.0", lifespan=lifespan)
+    app.state.store = store
+    app.state.started_at = time.time()
+
+    @app.get("/healthz", response_model=HealthResponse)
+    def healthz() -> HealthResponse:
+        stats = store.stats()
+        return HealthResponse(
+            status="ok",
+            index_version=store.index_version(),
+            docs=stats["docs"],
+            chunks=stats["chunks"],
+            model_revision=MODEL_REVISION,
+            format=FORMAT_VERSION,
+            mode=store.mode,
+            namespace=store.namespace,
+            uptime_s=int(time.time() - app.state.started_at),
+        )
+
+    @app.post("/v1/retrieve", response_model=RetrieveResponse)
+    def retrieve(payload: RetrieveRequest) -> RetrieveResponse:
+        query = payload.query.strip()
+        if not query:
+            raise HTTPException(status_code=400, detail="查询不能为空")
+        if payload.domain not in (None, "help"):
+            raise HTTPException(status_code=400, detail="domain 只支持 help")
+        if payload.product_ids:
+            raise HTTPException(status_code=400, detail="product_ids 暂不支持非空条件")
+        top_k = payload.top_k or DEFAULT_TOP_K
+        try:
+            result = run_retrieve(store, query, top_k)
+        except RetrievalTimeout:
+            raise HTTPException(status_code=503, detail="检索超时，请稍后重试") from None
+        return RetrieveResponse(
+            status=result.status,  # type: ignore[arg-type]
+            evidence_status=result.evidence_status,  # type: ignore[arg-type]
+            index_version=result.index_version,
+            hits=[
+                HitOut(
+                    chunk_id=hit.chunk_id,
+                    doc_id=hit.doc_id,
+                    section=hit.section,
+                    excerpt=hit.excerpt,
+                    source_type=hit.source_type,
+                    source_id=hit.source_id,
+                    source_url=hit.source_url,
+                    source_updated_at=hit.source_updated_at,
+                    score=hit.score,
+                    matched_terms=hit.matched_terms,
+                )
+                for hit in result.hits
+            ],
+            message=MESSAGES.get(result.evidence_status),
+            request_id=payload.request_id,
+        )
+
+    return app

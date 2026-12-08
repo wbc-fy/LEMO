@@ -1,0 +1,146 @@
+# LEMO 知识服务（P1-A：关键词检索 MVP）
+
+> 状态：P1-A（含 PR #132 复审整改 R1–R14）。**仅本地离线**：不接 Next.js、不写 PocketBase、
+> 不调生成式模型、不开放公网端口；未引入 Embedding/NumPy/Qdrant/reranker/Redis。
+> 契约与阈值见 [P1 计划](../../docs/audit/2026-12-08-knowledge-engine-p1-plan.md)、
+> [ADR-001 D5–D7](../../docs/audit/2026-12-08-knowledge-engine-adr-001.md)；
+> 门禁见 [stage-gates](../../docs/audit/2026-12-08-knowledge-engine-stage-gates.md)；
+> 复审整改证据见 [remediation](../../docs/audit/2026-12-09-knowledge-p1a-remediation.md)。
+
+## 1. 能力与边界
+
+| 做 | 不做 |
+| --- | --- |
+| FastAPI + SQLite + FTS5 关键词检索 | Embedding / NumPy 向量 / Qdrant / reranker / Redis |
+| 契约：`POST /v1/retrieve`、`GET /healthz` | 修改现有 Agent 对话链路 / Next.js / PB / 迁移 |
+| 授权对账、清洗、切片、幂等、删除、撤销、FTS 重建 | 生成式模型调用 / 生产密钥 / 公网端口 |
+| `index_version` 四项输入、事务、一致读快照 | 自动抓取、管理后台、P2 引用 |
+
+## 2. 快速开始（本地）
+
+```bash
+cd services/knowledge
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
+
+# 工厂模式启动，import 阶段不会建库（R13）
+uvicorn --factory knowledge.api:create_app --host 127.0.0.1 --port 8091
+curl -s http://127.0.0.1:8091/healthz
+```
+
+> 只监听 `127.0.0.1`；仓库里没有任何 compose 或端口映射把它暴露出去。
+
+## 3. 语料、授权与模式
+
+- **正式模式（默认）**：语料根固定 `docs/help`、前缀固定 `docs/help/`；传 `--root/--prefix` 直接 exit 2。
+- **夹具/草案诊断**：必须 `--mode fixture|diagnostic --root <独立目录>`，且 `--db` 不能是正式默认库。
+- **模式持久化**：`mode`（formal/fixture/diagnostic）与 `namespace` 写在 SQLite meta 里；
+  同一库换模式打开直接报 `IndexModeMismatch`；正式服务拒绝 fixture/diagnostic 索引（不靠 cwd/默认路径猜）。
+- 授权清单 `corpus/authorizations.json` 字段：
+  `source_id / approved / approver / approved_at / license / scope / version / content_sha256`。
+  - `approved` 必须是布尔值（`"false"` 字符串会被拒绝）；
+  - `scope` 只允许 `public-user-help`；`license` 只允许 `project / licensed / public-domain`；
+  - `approved_at/source_updated_at` 为 `YYYY-MM-DD`，`version` 匹配 `[A-Za-z0-9._-]{1,64}`，
+    `content_sha256` 为 64 位小写十六进制。
+- `content_sha256` 是**文件字节**的 SHA-256；文件改动后旧授权失效（导入失败并下线旧索引）。
+- **元数据指纹**：标题、许可、审核、可见性、授权状态与引用、`active`、来源 URL、更新时间、
+  文档版本统一算 `metadata_hash`；幂等判断、实际更新、`index_version` 都只认它。
+- **权威对账**：不在清单、记录移除、`approved=false`、源文件缺失、许可/字段非法、哈希不匹配，
+  都会把旧索引下线（删除 docs/chunks/FTS），不会继续服务旧内容。
+- **重复记录**：同一 `source_id` 出现多条（无论批准/撤销）时**全部作废**并下线旧索引，绝不先到先得。
+- **清单损坏**：整份缺失/JSON 损坏/结构不对 → fail-closed（exit 2），不打开数据库、不动索引。
+- 路径安全：拒绝绝对路径、`..`、`~`、百分号编码、符号链接与 Windows junction（含父目录）。
+- 引用 URL 白名单：`/help`、`/tools`、`/agent`；未收录返回 `null`，不拼 `/help/<slug>`。
+- 逐篇审核清单：[2026-12-09-knowledge-p1a-corpus-review.md](../../docs/audit/2026-12-09-knowledge-p1a-corpus-review.md)。
+
+## 4. 导入 / 删除 / 重建
+
+```bash
+# 正式模式：--db 在子命令之前；dry-run 走内存库，不创建任何文件
+python cli.py --db data/knowledge.db import --auth corpus/authorizations.json --dry-run
+# dry-run = 空库导入预演（输出 preview: "empty-db"），不预测已有库差异
+python cli.py --db data/knowledge.db import --auth corpus/authorizations.json
+
+# 夹具模式（独立库 + 显式 root）
+python cli.py --db /tmp/fixture.db --mode fixture --root ../fixtures/corpus import --auth /tmp/auth.json
+
+python cli.py --db data/knowledge.db remove --source-id docs/help/build.md
+python cli.py --db data/knowledge.db rebuild-fts
+python cli.py --db data/knowledge.db stats
+```
+
+- 退出码：有 `failed` 或授权 schema 错误 → 1；模式/参数错误 → 2；全部成功 → 0。
+- 失败报告：`--report report.json`；`warnings` 列出"未授权已跳过"的文件。
+- `rebuild-fts` 从 chunks 全量重建 FTS；启动时行数不一致会自动重建。
+
+## 5. 检索契约
+
+```http
+POST /v1/retrieve
+{"query": "发布笔记最多几张图", "domain": "help", "top_k": 5, "request_id": "req_..."}
+```
+
+```json
+{
+  "status": "ok",
+  "evidence_status": "sufficient",
+  "index_version": "idx1.none.38461df4.67e65f61a56610aa",
+  "hits": [
+    {
+      "chunk_id": "…",
+      "doc_id": "…",
+      "section": "图片数量",
+      "excerpt": "从底部导航中间的「+」进入发布笔记。单帖最多 9 张图片…",
+      "source_type": "user_help",
+      "source_id": "docs/help/publish-note.md",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "score": 0.625,
+      "matched_terms": 5
+    }
+  ],
+  "message": "检索到相关帮助条目（检索状态，不代表事实已核验）",
+  "request_id": "req_..."
+}
+```
+
+- `product_ids` 非空 → **400**（P1-A 不支持结构化产品过滤，明确拒绝而不是静默忽略）。
+- `top_k` 1–10，默认 5；查询 1–500 字。
+- `evidence_status`：`sufficient / insufficient / conflict / none`。
+  **`sufficient` 是检索启发式状态（覆盖率 ≥0.6），不是事实可信度**，P2 不得作为唯一放行依据。
+- `excerpt` 是命中词附近的有界窗口（≤240 字），总预算 ≤1200 字；不是整片。
+- 检索内部预算 800ms，超时 503；P2 客户端另设 1500ms。
+- 检索使用一致读快照：`index_version` 与 hits 同一事务读取。
+
+## 6. 索引版本
+
+```
+index_version = idx<format>.<model>.<preproc8>.<corpus16>
+```
+
+- `format`：索引 schema 版本（当前 `1`）；`model`：P1-A 固定 `none`；
+- `preproc8`：归一化/分词/切片参数指纹；
+- `corpus16`：实际索引集合清单哈希（16 位），每行含 chunk/doc 哈希、审核、可见性、许可、
+  `authorization_status`、`authorization_ref`、`doc_version`、`active`。
+- 启动校验 format/model/preprocess；不匹配抛 `IndexFormatMismatch`，禁止复用旧库。
+- 事务：docs/chunks/FTS/index_version 同一 `BEGIN IMMEDIATE`。
+
+## 7. 测试与评测
+
+```bash
+python -m pytest                        # 100 例：契约/导入/路径/清洗/检索/版本/安全/整改/评测器/S1-S3
+python cli.py --db data/knowledge.db eval --questions ../../tests/knowledge/eval/questions.jsonl --top-k 5
+```
+
+- 评测器区分 `candidate_recall@k`（返回切片含锚点）与 `evidence_recall@k`（excerpt 含锚点，主指标），
+  summary 含分子/分母。
+- 正式语料未批准 → **关键词 Recall@5 基线 N/A**；草案诊断 core 20/25=80%、regression 11/12=91.7%，
+  只作 P1-B 对照（见测试报告）。
+
+## 8. 已知限制（P1-B 要解决）
+
+1. 纯关键词对同义改写敏感（太久/超时、聊天记录/历史会话、搜/搜索），草案诊断的 miss 全部来自这里。
+2. `conflict` 只认型号/比例信号；语义级冲突要到 P1-B 用向量+阈值再校准。
+3. 证据窗口 240 字：长切片里靠后的锚点可能不在 excerpt 内（这是"模型实际可见证据"的真实约束），
+   P1-B 需要在预算内调整窗口或分片。
+4. 单写者 + RLock 适合当前规模；万级切片需按 ADR D7 评估 Qdrant。
