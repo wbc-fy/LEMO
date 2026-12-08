@@ -131,16 +131,21 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   }
 
   /* 排序用例需要「跨页且计数不同」的数据：
-     - likeCount 用与 29 互质的步长铺开 ⇒ 28 件各不相同（热门序 ≠ 最新序）
-     - favoriteCount 0..3 循环 ⇒ 综合（收藏优先）与热门（点赞优先）顺序不同
+     - likeCount 按 30-i 铺开（30..3），并把 i=22..25 四件压成同一个 8
+       ⇒ 这四件在前 24 条里占 2 件、第 2 页占 2 件，**同值组跨页**
+     - favoriteCount 在这四件里取 2/2/0/0，其余按 i%3
+       ⇒ 同点赞时用收藏降序决胜；再往下是 created 降序、id 升序（id 决胜见单测）
      写入口径：**超管直写计数列**（mod_parts 的计数由触发器维护，超管更新守卫会跳过；
      日结对账 cron 在 04:11 UTC 才跑，且 e2e 每轮都是新库，本进程内不会被覆写）。
      这里刻意不建 mod_part_likes 行：400+ 次互动写入会让夹具慢一个量级，
      而排序读取的只是计数列本身。 */
+  const TIE_INDEXES = [22, 23, 24, 25];
+  const TIE_LIKES = 8;
   for (let i = 0; i < seededParts.length; i += 1) {
+    const isTie = TIE_INDEXES.indexOf(i) !== -1;
     await api.update("mod_parts", seededParts[i].id, {
-      likeCount: (i * 11) % 29,
-      favoriteCount: (i * 5) % 4,
+      likeCount: isTie ? TIE_LIKES : 30 - i,
+      favoriteCount: isTie ? (i < 24 ? 2 : 0) : i % 3,
     });
   }
 
