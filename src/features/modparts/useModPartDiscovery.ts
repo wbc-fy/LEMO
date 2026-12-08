@@ -179,7 +179,11 @@ export function useModPartDiscovery() {
 
   const seq = useRef(0);
   const loadingRef = useRef(false);
-  const designersKey = useRef("");
+  /* 设计师索引：key 只在**成功**后认领（designersDoneKey）；在途只占 pending，
+     且 pending 绑定发起时的 seq —— 被作品查询作废后（seq 变了）再次进入必须能重新拉取 */
+  const designersDoneKey = useRef("");
+  const designersPendingKey = useRef("");
+  const designersPendingSeq = useRef(-1);
   /** 返回恢复的首帧：跳过挂载默认请求（快照就是离开时的服务端结果） */
   const hydrated = useRef(false);
   const restoredKey = useRef<string | null>(null);
@@ -328,20 +332,27 @@ export function useModPartDiscovery() {
     }
 
     if (!featureFlags.modPartsIndex) return;
-    /* 设计师 tab：与作品筛选正交，只在切入该 tab / 重试时拉一次索引 */
+    /* 设计师 tab：与作品筛选正交，只在切入该 tab / 重试时拉一次索引。
+       复用条件 = **成功完成且当前有效**；发起时只占用 pending（绑定发起代次 seq），
+       被作品查询作废后（seq 前进）再次进入会重新拉取，失败也不会永久封死。 */
     if (kind === "designers") {
       const key = `designers|${attempt}`;
-      if (designersKey.current === key) return;
-      designersKey.current = key;
+      const pendingSameKey = designersPendingKey.current === key && designersPendingSeq.current === seq.current;
+      if (designersDoneKey.current === key || pendingSameKey) return;
+      designersPendingKey.current = key;
       const my = ++seq.current;
+      designersPendingSeq.current = my;
       loadingRef.current = true;
       setLoading(true);
       setError("");
       setErrorKind("");
-      listModPartDesigners()
+      /* strict：真实网络失败要冒泡成"错误 + 重试"，不能伪装成"没有设计师" */
+      listModPartDesigners(undefined, { strict: true })
         .then((list) => {
           if (my !== seq.current) return;
           setDesigners(list);
+          /* 只有成功才认领，后续进入同一 tab / 同一重试轮次直接复用 */
+          designersDoneKey.current = key;
         })
         .catch(() => {
           if (my !== seq.current) return;
@@ -349,6 +360,11 @@ export function useModPartDiscovery() {
           setErrorKind("first");
         })
         .finally(() => {
+          /* 只释放自己占的那次 pending：若已被更新的设计师请求接管，不能清掉别人的 */
+          if (designersPendingSeq.current === my) {
+            designersPendingKey.current = "";
+            designersPendingSeq.current = -1;
+          }
           if (my === seq.current) {
             loadingRef.current = false;
             setLoading(false);
@@ -513,8 +529,10 @@ export function useModPartDiscovery() {
     designers,
     total,
     loading: displayLoading,
-    /** 当前展示的是上一组条件的列表（结果未到）：容器据此打"旧内容"标识，且已禁用翻页 */
-    stale: kind !== "designers" && !owned && items.length > 0,
+    /** 正在按新条件加载：展示的是上一组条件的列表（有明确标识，且已禁用翻页） */
+    stale: kind !== "designers" && !owned && !errorKind && items.length > 0,
+    /** 新条件加载失败但旧列表还在：提示"当前是上一次成功结果"，与"加载中"分开 */
+    staleError: kind !== "designers" && !owned && errorKind === "first" && items.length > 0,
     error,
     hasMore:
       kind !== "designers" &&

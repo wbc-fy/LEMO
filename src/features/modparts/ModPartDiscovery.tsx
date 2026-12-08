@@ -42,6 +42,7 @@ export default function ModPartDiscovery() {
     total,
     loading,
     stale,
+    staleError,
     error,
     hasMore,
     loadMore,
@@ -79,6 +80,14 @@ export default function ModPartDiscovery() {
             重试
           </Button>
         </div>
+      ) : null}
+
+      {/* 新条件加载失败但旧列表还在：明确说明"看到的是上一次成功结果"，
+          不能继续显示"正在按新条件加载"（那会让人以为还在等） */}
+      {staleError ? (
+        <p className="lm-discovery__stale--error" role="status">
+          当前展示的是上一次成功的结果
+        </p>
       ) : null}
 
       {firstLoad ? (

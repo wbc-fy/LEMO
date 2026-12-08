@@ -333,6 +333,122 @@ test.describe("改件发现页 · 失败与分页边界", () => {
   });
 });
 
+test.describe("改件发现页 · 设计师索引与失败提示", () => {
+  const DESIGNERS = "/api/lemo/designers/query";
+
+  test("设计师请求被作品查询作废后，再次进入必须重新拉取（不得提前 return 出空态）", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let calls = 0;
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    await page.route(
+      (url) => url.pathname.endsWith(DESIGNERS),
+      async (route) => {
+        calls += 1;
+        if (calls === 1) await firstGate;
+        await route.fallback();
+      }
+    );
+
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect.poll(() => calls).toBe(1);
+
+    /* 切回作品：作品查询会推进 seq，把这次设计师请求作废 */
+    await page.getByRole("tab", { name: "全部作品" }).click();
+    await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
+
+    /* 再进设计师：旧 pending 已随代次失效，必须重新发一次请求 */
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect.poll(() => calls, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+
+    // 放行迟到的第一次请求：它必须被丢弃，不能顶掉第二次的结果
+    releaseFirst();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    // 不是"还没有公开作品的设计师"空态
+    await expect(page.locator(".lm-empty__text")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+  });
+
+  test("设计师索引真实失败：错误 + 重试，而不是空态", async ({ page }) => {
+    let fail = 1;
+    await page.route(
+      (url) => url.pathname.endsWith(DESIGNERS),
+      async (route) => {
+        if (fail > 0) {
+          fail -= 1;
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ code: 500, message: "E2E 注入设计师索引失败" }),
+          });
+          return;
+        }
+        await route.fallback();
+      }
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    await page.getByRole("tab", { name: "设计师" }).click();
+
+    await expect(page.locator(".lm-discovery__error")).toContainText("设计师加载失败", { timeout: 20_000 });
+    await expect(page.locator(".lm-empty__text")).toHaveCount(0);
+
+    await page.locator(".lm-discovery__error").getByRole("button", { name: "重试" }).click();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+  });
+});
+
+test.describe("改件发现页 · 新条件失败时的旧内容提示", () => {
+  test("失败后不再显示'正在按新条件加载'，改为'上一次成功结果'并可重试恢复", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    const firstIds = await cardIds(page);
+    expect(firstIds).toHaveLength(PER_PAGE);
+
+    let fail = 1;
+    await page.route(
+      (url) => url.pathname.endsWith(LIST),
+      async (route) => {
+        const sort = new URL(route.request().url()).searchParams.get("sort");
+        if (sort === EXPR.hot && fail > 0) {
+          fail -= 1;
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ code: 500, message: "E2E 注入排序失败" }),
+          });
+          return;
+        }
+        await route.fallback();
+      }
+    );
+
+    await page.locator(".lm-discovery__sort").getByRole("button", { name: "热门", exact: true }).click();
+    await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
+
+    // 明确区分：这是"上一次成功结果"，不是"正在加载"
+    await expect(page.locator(".lm-discovery__stale--error")).toContainText("当前展示的是上一次成功的结果");
+    await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
+    // 旧列表保留，仍是上一组条件的结果
+    await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
+    expect(await cardIds(page)).toEqual(firstIds);
+
+    // 重试 → 新条件生效，失败提示退场
+    await page.locator(".lm-discovery__error").getByRole("button", { name: "重试" }).click();
+    await expect(page.locator(".lm-discovery__stale--error")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+    const hotIds = (await pbRows(request, { sort: EXPR.hot })).slice(0, PER_PAGE).map((row) => String(row.id));
+    await expect.poll(() => cardIds(page), { timeout: 20_000 }).toEqual(hotIds);
+  });
+});
+
 test.describe("改件发现页 · 快速混合切换", () => {
   test("排序/关键词/品类/类型连续快切：迟到的旧请求不得污染新结果", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
