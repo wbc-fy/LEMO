@@ -332,6 +332,53 @@ test.describe("改件发现页 · 失败与分页边界", () => {
   });
 });
 
+test.describe("改件发现页 · 快速混合切换", () => {
+  test("排序/关键词/品类/类型连续快切：迟到的旧请求不得污染新结果", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    await selectSort(page, "热门", EXPR.hot);
+
+    /* 把「关键词=分页 + 热门」这条请求挂住：它是随后所有快切之前的旧条件 */
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    await page.route(
+      (url) => url.pathname.endsWith(LIST),
+      async (route) => {
+        const url = new URL(route.request().url());
+        const filter = decodeURIComponent(url.searchParams.get("filter") ?? "");
+        if (!held && filter.includes(state.designers.keyword) && url.searchParams.get("sort") === EXPR.hot) {
+          held = true;
+          await gate;
+        }
+        await route.fallback();
+      }
+    );
+
+    await page.locator(".lm-search__input").fill(state.designers.keyword);
+    await expect.poll(() => held).toBe(true);
+
+    /* 挂起期间连切：品类→机娘、类型→图文展示、再回全部作品。
+       旧请求（无品类 + 关键词）若落地，会显示 25 张卡；新条件的交集是 0 张。 */
+    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
+    await page.getByRole("tab", { name: "图文展示" }).click();
+    await page.getByRole("tab", { name: "全部作品" }).click();
+    await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件", { timeout: 20_000 });
+
+    // 放行迟到的旧请求：必须被所有权/代次校验丢弃
+    release();
+    await page.waitForTimeout(600);
+    await expect(page.locator(".lm-note")).toHaveCount(0);
+    await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
+    await expect(
+      page.locator(".lm-discovery__sort").getByRole("button", { name: "热门", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 test.describe("改件发现页 · 同值排序的稳定性", () => {
   test("跨页同值组：按收藏、创建时间、ID 完成决胜", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
