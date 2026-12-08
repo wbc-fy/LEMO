@@ -1,8 +1,8 @@
 {
-  "latestVersionCode": 1,
-  "latestVersionName": "0.1.0",
+  "latestVersionCode": 32,
+  "latestVersionName": "0.1.32",
   "minSupportedVersionCode": 1,
   "updateUrl": "https://lemo67.com/help",
   "feedbackUrl": "https://lemo67.com/help",
-  "notes": "Alpha 渠道占位：正式签名包发布前保持 latestVersionCode=1，避免已装旧包被提示升级到不存在的版本；发版时再同步为实际 versionCode。"
+  "notes": "Alpha 渠道：0.1.32（versionCode 32）为 2026-12-08 正式签名包，证书 SHA-256 c200463b…f4e22；低于 32 的已装包会提示更新。"
 }

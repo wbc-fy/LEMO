@@ -2,6 +2,16 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 首个正式签名 APK（2026-12-08）
+
+- **产物**：`Android app` → `build_release=true`（run 48008707619）产出 `app-release.apk`
+  （3,011,615 字节，SHA-256 `4A1EE58E…2A9448`），`versionCode 32` / `versionName 0.1.32`。
+- **签名**：`CN=LEMO, O=LEMO, C=CN`，证书 SHA-256 `c200463b…f4e22`，`apksigner` 通过；
+  已安装到 API 36 模拟器启动成功并加载生产站点。
+- **清单**：`public/app-version.json` 由 `1/0.1.0` 更新为 `32/0.1.32`（正式包已存在才抬版本，
+  符合"未发布前保持 1"的规则）。
+- 部署该清单后，低于 32 的已装包会收到"发现新版本"提示。
+
 ## 未发布 · 修复生产预检 backup 凭据误判（2026-12-08）
 
 - **症状**：生产 `npm run deploy` 在预检阶段报 `backup:verified`，即使 `.env` 的
