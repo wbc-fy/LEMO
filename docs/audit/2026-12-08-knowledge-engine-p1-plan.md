@@ -77,7 +77,7 @@ services/knowledge/
 | P1-1 | 服务骨架 + 契约 | `/healthz`、`/v1/retrieve` 空实现（`status="empty"`） | `pytest tests/test_contracts.py`；curl 两种请求 |
 | P1-2 | SQLite schema + 幂等导入 | `docs/chunks` 表、唯一索引、hash 比对 | 同一资料导入 2 次，行数不变 |
 | P1-3 | 清洗与切片 | 去脚本/隐藏文本/零宽；标题前缀；长度与重叠 | 用 3 篇含注入样本的文档做夹具断言 |
-| P1-4 | 关键词召回 | 归一化 + FTS5/2-gram | 中文、型号标点、全半角各 3 例 |
+| P1-4 | 关键词召回 | 归一化 + FTS5/2-gram | 中文、型号标点、全半角各 3 例；FTS5 未编译时自动降级为 2-gram 倒排 |
 | P1-5 | 向量召回 | 模型加载 + 批量编码 + numpy 余弦 | 25 题 Recall@5 初测；p95 编码/检索 |
 | P1-6 | RRF 融合 + 过滤 | top-5、三态过滤（active/approved/public） | 构造 hidden 切片断言不返回 |
 | P1-7 | 失效删除与失败报告 | 删除/改写重导入 | 删文档后检索为 0；坏文件进失败报告 |
