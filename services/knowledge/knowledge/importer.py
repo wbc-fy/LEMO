@@ -31,6 +31,7 @@ from .paths import (
     read_corpus_bytes,
 )
 from .store import DocRecord, Store, StoredChunk
+from .version import metadata_fingerprint
 
 
 class AuthorizationError(ValueError):
@@ -191,7 +192,10 @@ def parse_authorization(raw: object, index: int) -> Authorization:
 
 
 def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]]:
-    """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。"""
+    """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。
+
+    S1：重复 source_id 不接受"先到先得"——所有重复记录一并作废，涉及的文档由对账逻辑下线。
+    """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -200,16 +204,24 @@ def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]
     if not isinstance(records, list):
         raise AuthorizationError("授权清单缺少 records 数组")
 
-    result: dict[str, Authorization] = {}
+    parsed: list[Authorization] = []
     errors: list[str] = []
     for index, raw in enumerate(records):
         try:
-            auth = parse_authorization(raw, index)
+            parsed.append(parse_authorization(raw, index))
         except (AuthorizationError, UnsafePathError) as exc:
             errors.append(str(exc))
-            continue
-        if auth.source_id in result:
-            errors.append(f"授权清单 source_id 重复：{auth.source_id}")
+
+    counts: dict[str, int] = {}
+    for auth in parsed:
+        counts[auth.source_id] = counts.get(auth.source_id, 0) + 1
+
+    result: dict[str, Authorization] = {}
+    for auth in parsed:
+        if counts[auth.source_id] > 1:
+            errors.append(
+                f"授权清单 source_id 重复：{auth.source_id}（{counts[auth.source_id]} 条，全部判定无效并下线旧索引）"
+            )
             continue
         result[auth.source_id] = auth
     return result, errors
@@ -303,10 +315,23 @@ def import_authorized(
             continue
 
         approved_valid.add(source_id)
+        title = _title_of(cleaned.text, auth)
+        metadata_hash = metadata_fingerprint(
+            title=title,
+            license=auth.license,
+            review_status="approved",
+            visibility="public",
+            authorization_status=auth.status,
+            authorization_ref=auth.ref,
+            source_url=auth.source_url,
+            source_updated_at=auth.source_updated_at or auth.approved_at,
+            doc_version=auth.version,
+            active=1,
+        )
         doc = DocRecord(
             doc_id=doc_id,
             source_id=source_id,
-            title=_title_of(cleaned.text, auth),
+            title=title,
             source_type="user_help",
             source_url=auth.source_url,
             license=auth.license,
@@ -315,6 +340,7 @@ def import_authorized(
             authorization_status=auth.status,
             authorization_ref=auth.ref,
             content_hash=sha16(cleaned.text),
+            metadata_hash=metadata_hash,
             doc_version=auth.version,
             source_updated_at=auth.source_updated_at or auth.approved_at,
         )
@@ -336,8 +362,7 @@ def import_authorized(
         unchanged = (
             existing is not None
             and str(existing["content_hash"]) == doc.content_hash
-            and str(existing["doc_version"]) == doc.doc_version
-            and str(existing["authorization_ref"]) == doc.authorization_ref
+            and str(existing["metadata_hash"]) == doc.metadata_hash
             and str(existing["authorization_status"]) == "approved"
             and store.chunk_hashes(doc_id) == [chunk.content_hash for chunk in stored]
         )

@@ -2,6 +2,24 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-A 第二轮复审收尾（2026-12-09）
+
+- **范围**：PR #132 第二轮复审 S1–S3 收尾；仍只做 P1-A，不引入模型/向量、不接 Agent、
+  不改生产、不部署、不合并。
+- **S1 授权异常**：重复 `source_id` 全部作废并下线旧索引（不再先到先得）；清单缺失/JSON 损坏/
+  结构错误 fail-closed（exit 2，不打开数据库）；补重复批准/撤销、损坏清单与实际检索回归。
+- **S2 模式隔离**：SQLite meta 持久化 `mode`（formal/fixture/diagnostic）与 `namespace`；
+  跨模式打开报 `IndexModeMismatch`；正式服务拒绝 fixture/diagnostic 索引；不再靠 cwd/默认路径判断；
+  根目录与祖先目录链接（含 Windows junction）在 resolve 前校验。
+- **S3 元数据一致性**：`metadata_hash` 统一覆盖标题、许可、审核、可见性、授权状态与引用、active、
+  来源 URL、来源更新时间、文档版本；幂等判断、实际更新与 `index_version` 三处同源；
+  补"仅改元数据、切片不变"与二次导入幂等测试。
+- **P1-B 必验项登记**：真正的查询级超时、tokenizer 证据预算、FTS 内容级错配检测、独立连接并发读写、
+  sufficient 阈值校准、版本计算成本（`docs/audit/2026-12-09-knowledge-p1b-todo.md`）。
+- **dry-run 语义**：输出 `preview: "empty-db"`，明确为空库导入预演，不预测已有库差异。
+- **验证**：Python 100 例（本机 100 passed / 5 skipped 链接用例；CI Linux 全跑）；
+  草案诊断 core 20/25=80%、regression 11/12=91.7%，正式基线 N/A；TS/构建与 CI 见 PR。
+
 ## 未发布 · 小乐知识引擎 P1-A 复审整改（2026-12-09）
 
 - **范围**：PR #132 第一轮审查 R1–R14 整改；仍只做 P1-A，不引入 Embedding/NumPy/Qdrant、

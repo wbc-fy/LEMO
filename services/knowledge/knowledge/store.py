@@ -21,7 +21,9 @@ from pathlib import Path
 from .config import (
     ALLOWED_LICENSES,
     FORMAT_VERSION,
+    FORMAL_NAMESPACE,
     MODEL_REVISION,
+    MODES,
     PREPROCESS,
 )
 from .version import compute_index_version, preprocess_fingerprint
@@ -48,6 +50,7 @@ CREATE TABLE IF NOT EXISTS docs (
   authorization_ref TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
   content_hash TEXT NOT NULL,
+  metadata_hash TEXT NOT NULL,
   doc_version TEXT NOT NULL,
   source_updated_at TEXT,
   indexed_at TEXT NOT NULL
@@ -90,6 +93,10 @@ class IndexFormatMismatch(RuntimeError):
     """库里的索引格式/模型/预处理版本与当前代码不一致。"""
 
 
+class IndexModeMismatch(RuntimeError):
+    """库的 mode/namespace 与本次打开时声明的不一致（禁止跨模式复用）。"""
+
+
 @dataclass
 class DocRecord:
     doc_id: str
@@ -103,6 +110,7 @@ class DocRecord:
     authorization_status: str
     authorization_ref: str
     content_hash: str
+    metadata_hash: str
     doc_version: str
     source_updated_at: str | None
 
@@ -154,7 +162,19 @@ def _locked(method):  # type: ignore[no-untyped-def]
 
 
 class Store:
-    def __init__(self, db_path: Path | str):
+    def __init__(
+        self,
+        db_path: Path | str,
+        *,
+        mode: str = "formal",
+        namespace: str = FORMAL_NAMESPACE,
+    ):
+        if mode not in MODES:
+            raise ValueError(f"未知模式：{mode}")
+        if not namespace or not isinstance(namespace, str):
+            raise ValueError("namespace 必须是非空字符串")
+        self.mode = mode
+        self.namespace = namespace
         self.db_path = Path(db_path)
         if str(self.db_path) != ":memory:":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,6 +184,7 @@ class Store:
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
         self._verify_format()
+        self._verify_mode()
         self.fts_available = self._init_fts()
         if self.fts_available:
             self._ensure_fts_consistency()
@@ -171,6 +192,8 @@ class Store:
         self._set_meta("model", MODEL_REVISION)
         self._set_meta("preprocess", preprocess_fingerprint())
         self._set_meta("preprocess_json", str(PREPROCESS))
+        self._set_meta("mode", mode)
+        self._set_meta("namespace", namespace)
         if self.get_meta("index_version") is None:
             self._refresh_version()
 
@@ -202,6 +225,22 @@ class Store:
             raise IndexFormatMismatch(
                 "索引格式不匹配（" + ", ".join(mismatched) + "）：请删除旧索引后全量重建，"
                 "禁止直接复用旧库"
+            )
+
+    @_locked
+    def _verify_mode(self) -> None:
+        """mode/namespace 持久化在 meta 里：不一致就拒绝，不靠 cwd 或默认路径猜。"""
+        stored_mode = self.get_meta("mode")
+        stored_namespace = self.get_meta("namespace")
+        has_data = self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] > 0
+        if stored_mode is None:
+            if has_data:
+                raise IndexModeMismatch("旧索引缺少 mode/namespace 元数据，请全量重建")
+            return
+        if stored_mode != self.mode or stored_namespace != self.namespace:
+            raise IndexModeMismatch(
+                f"索引模式/命名空间不一致：库={stored_mode}/{stored_namespace}，"
+                f"请求={self.mode}/{self.namespace}"
             )
 
     def _init_fts(self) -> bool:
@@ -325,8 +364,8 @@ class Store:
                 INSERT INTO docs (
                   doc_id, source_id, title, source_type, source_url, license, visibility,
                   review_status, authorization_status, authorization_ref, active,
-                  content_hash, doc_version, source_updated_at, indexed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                  content_hash, metadata_hash, doc_version, source_updated_at, indexed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
                 """,
                 (
                     doc.doc_id,
@@ -340,6 +379,7 @@ class Store:
                     doc.authorization_status,
                     doc.authorization_ref,
                     doc.content_hash,
+                    doc.metadata_hash,
                     doc.doc_version,
                     doc.source_updated_at,
                     utc_now(),

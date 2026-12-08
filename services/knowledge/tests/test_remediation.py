@@ -233,9 +233,28 @@ def test_concurrent_reads_are_consistent(tmp_path: Path) -> None:
 
 
 def test_version_includes_authorization_ref(tmp_path: Path) -> None:
+    from knowledge.version import metadata_fingerprint
+
     store, _, _ = _indexed(tmp_path, files=["build.md"])
     before = store.index_version()
-    store.conn.execute("UPDATE docs SET authorization_ref = 'auth:other@2026-12-10:2'")
+    row = store.get_document("build.md")
+    ref = "auth:other@2026-12-10:2"
+    new_hash = metadata_fingerprint(
+        title=str(row["title"]),
+        license=str(row["license"]),
+        review_status=str(row["review_status"]),
+        visibility=str(row["visibility"]),
+        authorization_status=str(row["authorization_status"]),
+        authorization_ref=ref,
+        source_url=None if row["source_url"] is None else str(row["source_url"]),
+        source_updated_at=None if row["source_updated_at"] is None else str(row["source_updated_at"]),
+        doc_version=str(row["doc_version"]),
+        active=int(row["active"]),
+    )
+    store.conn.execute(
+        "UPDATE docs SET authorization_ref = ?, metadata_hash = ? WHERE source_id = 'build.md'",
+        (ref, new_hash),
+    )
     assert store.recompute_version() != before
     store.close()
 
@@ -323,11 +342,13 @@ def test_cli_exit_codes_and_output(tmp_path: Path) -> None:
     assert ok.returncode == 0, ok.stderr
     assert '"imported"' in ok.stdout
 
-    stats = _run_cli(["--db", str(db), "stats"])
+    stats = _run_cli(
+        ["--db", str(db), "--mode", "fixture", "--root", str(root), "stats"]
+    )
     assert stats.returncode == 0, stats.stderr
     payload = json.loads(stats.stdout)
     assert payload["docs"] == len(list(root.glob("*.md")))
-    assert payload["index_version"].startswith("idx1.none.")
+    assert payload["index_version"].startswith("idx2.none.")
 
     # 文件被改但授权哈希未更新 → failed → 非零退出码。
     (root / "build.md").write_text("# 改了\n", encoding="utf-8")

@@ -99,7 +99,7 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
 
 沿用计划 §05，补三条实现决定：
 
-1. `doc_id` = `sha256(source_id + version)[:16]`，`chunk_id` = `sha256(doc_id + heading + text)[:16]`；
+1. `doc_id` = `sha256("doc:" + source_id)[:16]`（编辑不换身份），`chunk_id` = `sha256(doc_id + section_path + text)[:16]`；
    原文修订靠 `content_hash` 判定，**禁止用自增序号当稳定 ID**。
 2. 索引只收 `active && review_status=approved && visibility=public` 三态齐备的切片；
    三态之外一律不出现在 `hits[]`（在 SQL 层过滤，不靠应用层事后筛）。
@@ -112,7 +112,7 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
    | `preprocess_fingerprint` | 归一化规则、切片长度/重叠、分词器版本的哈希 | 改切片/清洗/分词 |
    | `corpus_manifest_sha256` | **实际索引集合**清单哈希（见下） | 增/删/改任何文档，或审核/可见性/许可/授权状态变化 |
 
-   `index_version = idx<format>.<model>.<preproc8>.<corpus16>`（例：`idx1.none.9802995c.1858d9379b490d69`）。
+   `index_version = idx<format>.<model>.<preproc8>.<corpus16>`（例：`idx2.none.38461df4.67e65f61a56610aa`）。
    **禁止**用日期、自增号或切片数当版本号。
 
    清单哈希规范（P1-A 已实现于 `services/knowledge/knowledge/version.py`）：
@@ -120,9 +120,12 @@ P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这�
    - 只取**实际可检索**的切片：`docs.active=1` 且 `authorization_status='approved'` 且 `review_status='approved'` 且 `visibility='public'`
      且 `license` 在白名单内；
    - 按 `chunk_id` 升序，每行
-     `chunk_id \t doc_id \t chunk_content_hash \t doc_content_hash \t review_status \t visibility \t license \t authorization_status \t authorization_ref \t doc_version \t active`；
+     `chunk_id \t doc_id \t chunk_content_hash \t doc_content_hash \t metadata_hash \t active`；
    - 行间 `\n`，取 SHA-256 的**前 16 位十六进制**（少于 16 位即不合规）；
-   - 审核/可见性/授权状态都在行里：撤销授权、转私有、审核退回都会换版本，即使正文没变。
+   - `metadata_hash` 是文档元数据统一指纹（S3）：标题、许可、审核、可见性、授权状态与引用、
+     `active`、来源 URL、来源更新时间、文档版本；撤销授权、转私有、改 URL 都会换版本，即使正文没变。
+   - `mode`（formal/fixture/diagnostic）与 `namespace` 持久化在 meta 里；打开时不一致直接拒绝（S2），
+     正式服务种拒绝 fixture/diagnostic 索引。
 
 ### D6：语料边界（复审新增，P1-A 启动修订）
 

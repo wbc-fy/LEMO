@@ -15,7 +15,7 @@ from knowledge.store import Store
 
 from conftest import copy_corpus, sha256_of, write_authorizations
 
-VERSION_RE = re.compile(r"^idx1\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
+VERSION_RE = re.compile(r"^idx2\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path, Path]:

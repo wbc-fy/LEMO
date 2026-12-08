@@ -14,7 +14,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 
-from .config import DEFAULT_DB_PATH, DEFAULT_TOP_K, FORMAT_VERSION, MODEL_REVISION
+from .config import (
+    DEFAULT_DB_PATH,
+    DEFAULT_TOP_K,
+    FORMAT_VERSION,
+    FORMAL_NAMESPACE,
+    MODEL_REVISION,
+)
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
 from .lexical import RetrievalTimeout, retrieve as run_retrieve
 from .store import Store
@@ -27,9 +33,15 @@ MESSAGES = {
 }
 
 
-def create_app(db_path: Path | str | None = None) -> FastAPI:
+def create_app(
+    db_path: Path | str | None = None,
+    *,
+    mode: str = "formal",
+    namespace: str = FORMAL_NAMESPACE,
+) -> FastAPI:
     resolved = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
-    store = Store(resolved)
+    # 正式服务只接受 formal 模式的库；fixture/diagnostic 库会在这里被拒绝启动（S2）。
+    store = Store(resolved, mode=mode, namespace=namespace)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -50,6 +62,8 @@ def create_app(db_path: Path | str | None = None) -> FastAPI:
             chunks=stats["chunks"],
             model_revision=MODEL_REVISION,
             format=FORMAT_VERSION,
+            mode=store.mode,
+            namespace=store.namespace,
             uptime_s=int(time.time() - app.state.started_at),
         )
 

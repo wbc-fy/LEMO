@@ -7,7 +7,13 @@ import re
 from pathlib import Path
 
 # 索引格式版本：chunk 表结构、ID 规则、版本指纹规则。改动必须 +1。
-FORMAT_VERSION = "1"
+# 2026-12-09 第二轮复审：docs 增加 metadata_hash、meta 增加 mode/namespace → 2。
+FORMAT_VERSION = "2"
+
+# 数据库模式：正式 / 夹具 / 草案诊断。模式与语料命名空间持久化在 meta 里，
+# 打开时不一致直接拒绝，避免同一库被不同模式复用。
+MODES = frozenset({"formal", "fixture", "diagnostic"})
+FORMAL_NAMESPACE = "docs/help"
 
 # P1-A 不引入任何模型；P1-B 在这里换成模型短哈希。
 MODEL_REVISION = "none"

@@ -33,7 +33,9 @@ curl -s http://127.0.0.1:8091/healthz
 ## 3. 语料、授权与模式
 
 - **正式模式（默认）**：语料根固定 `docs/help`、前缀固定 `docs/help/`；传 `--root/--prefix` 直接 exit 2。
-- **夹具/草案诊断**：必须 `--mode fixture --root <独立目录>`，且 `--db` 不能是正式默认库。
+- **夹具/草案诊断**：必须 `--mode fixture|diagnostic --root <独立目录>`，且 `--db` 不能是正式默认库。
+- **模式持久化**：`mode`（formal/fixture/diagnostic）与 `namespace` 写在 SQLite meta 里；
+  同一库换模式打开直接报 `IndexModeMismatch`；正式服务拒绝 fixture/diagnostic 索引（不靠 cwd/默认路径猜）。
 - 授权清单 `corpus/authorizations.json` 字段：
   `source_id / approved / approver / approved_at / license / scope / version / content_sha256`。
   - `approved` 必须是布尔值（`"false"` 字符串会被拒绝）；
@@ -41,8 +43,12 @@ curl -s http://127.0.0.1:8091/healthz
   - `approved_at/source_updated_at` 为 `YYYY-MM-DD`，`version` 匹配 `[A-Za-z0-9._-]{1,64}`，
     `content_sha256` 为 64 位小写十六进制。
 - `content_sha256` 是**文件字节**的 SHA-256；文件改动后旧授权失效（导入失败并下线旧索引）。
+- **元数据指纹**：标题、许可、审核、可见性、授权状态与引用、`active`、来源 URL、更新时间、
+  文档版本统一算 `metadata_hash`；幂等判断、实际更新、`index_version` 都只认它。
 - **权威对账**：不在清单、记录移除、`approved=false`、源文件缺失、许可/字段非法、哈希不匹配，
   都会把旧索引下线（删除 docs/chunks/FTS），不会继续服务旧内容。
+- **重复记录**：同一 `source_id` 出现多条（无论批准/撤销）时**全部作废**并下线旧索引，绝不先到先得。
+- **清单损坏**：整份缺失/JSON 损坏/结构不对 → fail-closed（exit 2），不打开数据库、不动索引。
 - 路径安全：拒绝绝对路径、`..`、`~`、百分号编码、符号链接与 Windows junction（含父目录）。
 - 引用 URL 白名单：`/help`、`/tools`、`/agent`；未收录返回 `null`，不拼 `/help/<slug>`。
 - 逐篇审核清单：[2026-12-09-knowledge-p1a-corpus-review.md](../../docs/audit/2026-12-09-knowledge-p1a-corpus-review.md)。
@@ -52,6 +58,7 @@ curl -s http://127.0.0.1:8091/healthz
 ```bash
 # 正式模式：--db 在子命令之前；dry-run 走内存库，不创建任何文件
 python cli.py --db data/knowledge.db import --auth corpus/authorizations.json --dry-run
+# dry-run = 空库导入预演（输出 preview: "empty-db"），不预测已有库差异
 python cli.py --db data/knowledge.db import --auth corpus/authorizations.json
 
 # 夹具模式（独立库 + 显式 root）
@@ -121,7 +128,7 @@ index_version = idx<format>.<model>.<preproc8>.<corpus16>
 ## 7. 测试与评测
 
 ```bash
-python -m pytest                        # 90 例：契约/导入/路径/清洗/检索/版本/安全/整改/评测器
+python -m pytest                        # 100 例：契约/导入/路径/清洗/检索/版本/安全/整改/评测器/S1-S3
 python cli.py --db data/knowledge.db eval --questions ../../tests/knowledge/eval/questions.jsonl --top-k 5
 ```
 

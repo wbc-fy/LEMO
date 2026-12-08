@@ -13,7 +13,7 @@ from knowledge.store import Store
 
 from conftest import copy_corpus, write_authorizations
 
-VERSION_RE = re.compile(r"^idx1\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
+VERSION_RE = re.compile(r"^idx2\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
 
 
 def _client(tmp_path: Path) -> tuple[TestClient, Store]:
@@ -38,7 +38,7 @@ def test_healthz_empty(tmp_path: Path) -> None:
     assert body["docs"] == 0 and body["chunks"] == 0
     assert VERSION_RE.match(body["index_version"]), body["index_version"]
     assert body["model_revision"] == "none"
-    assert body["format"] == "1"
+    assert body["format"] == "2"
     store.close()
 
 

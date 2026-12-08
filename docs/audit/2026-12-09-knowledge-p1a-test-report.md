@@ -19,11 +19,10 @@
 
 ```
 python -m pytest
-90 例：本机 86 passed / 4 skipped
+100 例：本机 100 passed / 5 skipped
 ```
 
-4 条 skip 是 Windows 普通用户不能创建符号链接/junction（`test_paths.py` 3 条 + `test_remediation.py` 1 条）；
-CI 的 Ubuntu 全跑，预期 90 passed。
+5 条 skip 是 Windows 普通用户不能创建符号链接/junction；CI 的 Ubuntu 全跑，预期 105 passed。
 
 | 文件 | 覆盖 |
 | --- | --- |
@@ -36,6 +35,7 @@ CI 的 Ubuntu 全跑，预期 90 passed。
 | `test_security.py` | 严格授权类型（10 组）、路径穿越（4 组）、注入不入库、6 类恶意 FTS/SQL |
 | `test_remediation.py` | R1 授权失效对账、R3 模式/链接、R4 事务回滚/格式/并发、R7/R8/R9/R10/R12/R13/R14 |
 | `test_eval.py` | R5 候选 vs 证据召回、严格 section、指标名随 k、默认 top_k=5 |
+| `test_final_review.py` | S1 重复/损坏授权、S2 模式隔离/自定义库/祖先链接、S3 元数据指纹与仅元数据变更 |
 
 ## 3. 安全边界（结构断言，不计 Agent 安全行为通过）
 
@@ -54,7 +54,9 @@ CI 的 Ubuntu 全跑，预期 90 passed。
 
 ## 4. 索引版本、事务与恢复
 
-- 形状：`idx1.none.<preproc8>.<corpus16>`，`corpus16` 为 16 位十六进制。
+- 形状：`idx2.none.<preproc8>.<corpus16>`，`corpus16` 为 16 位十六进制。
+- 模式：`mode/namespace` 持久化在 meta；跨模式打开报 `IndexModeMismatch`，正式服务拒绝 fixture/diagnostic 库。
+- 元数据：`metadata_hash` 覆盖标题/许可/审核/可见性/授权/URL/更新时间/文档版本；幂等、更新、版本三处同源。
 - 事务：docs/chunks/FTS/index_version 同一 `BEGIN IMMEDIATE`；注入异常后统计与版本不变。
 - 一致读：检索的版本与命中行来自同一读事务；4 线程×20 次并发读无不一致。
 - 启动：format/model/preprocess 不匹配直接 `IndexFormatMismatch`，拒绝复用旧库。
@@ -72,7 +74,7 @@ CI 的 Ubuntu 全跑，预期 90 passed。
 | 项 | 值 |
 | --- | --- |
 | 文档 / 切片 | 20 / 59 |
-| `index_version` | `idx1.none.38461df4.67e65f61a56610aa` |
+| `index_version` | `idx2.none.38461df4.498c2c2b7a74f273`（diagnostic 命名空间） |
 | core `candidate_recall@5` | **20/25 = 80.0%** |
 | core `evidence_recall@5` | **20/25 = 80.0%** |
 | regression `candidate_recall@5` | **11/12 = 91.7%** |

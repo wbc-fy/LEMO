@@ -47,4 +47,6 @@ class HealthResponse(BaseModel):
     chunks: int
     model_revision: str
     format: str
+    mode: str
+    namespace: str
     uptime_s: int

@@ -50,10 +50,19 @@ def normalize_source_id(raw: str) -> str:
     return "/".join(parts)
 
 
+def _assert_no_link_ancestors(path: Path) -> None:
+    """祖先目录也不允许是链接/junction（防止 root 本身不是链接、但父级被重定向）。"""
+    absolute = path.absolute()
+    for parent in absolute.parents:
+        if is_link(parent):
+            raise UnsafePathError(f"语料路径的祖先目录是链接：{parent}")
+
+
 def assert_corpus_root(root: Path) -> Path:
-    """根目录必须存在、是目录、且**本身不是**符号链接/junction。"""
+    """根目录必须存在、是目录，且**本身与祖先**都不是符号链接/junction。"""
     if is_link(root):
         raise UnsafePathError(f"语料根目录不允许是链接：{root}")
+    _assert_no_link_ancestors(root)
     try:
         resolved = root.resolve(strict=True)
     except OSError as exc:

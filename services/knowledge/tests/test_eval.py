@@ -23,7 +23,7 @@ def _build_case(tmp_path: Path) -> tuple[Path, Path, Path]:
     )
     auth = write_authorizations(root, tmp_path / "auth.json", source_url="/help")
     db = tmp_path / "index.db"
-    store = Store(db)
+    store = Store(db, mode="fixture", namespace=cli.namespace_for("fixture", root))
     authorizations, errors = load_authorizations(auth)
     assert errors == []
     report = import_authorized(store, root=root, authorizations=authorizations, prefix="")

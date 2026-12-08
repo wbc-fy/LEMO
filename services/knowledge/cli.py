@@ -18,12 +18,18 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 from knowledge import text as text_utils
-from knowledge.config import DEFAULT_DB_PATH, DEFAULT_TOP_K, FORMAL_SOURCE_PREFIX
+from knowledge.config import (
+    DEFAULT_DB_PATH,
+    DEFAULT_TOP_K,
+    FORMAL_NAMESPACE,
+    FORMAL_SOURCE_PREFIX,
+)
 from knowledge.importer import (
     AuthorizationError,
     import_authorized,
@@ -65,12 +71,30 @@ def _section_matches(hit_section: str, expected: str) -> bool:
     return text_utils.normalize(hit_section) == text_utils.normalize(expected)
 
 
+def namespace_for(mode: str, root: Path) -> str:
+    """formal 用固定命名空间；fixture/diagnostic 用根目录真实路径的短哈希。"""
+    if mode == "formal":
+        return FORMAL_NAMESPACE
+    digest = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
+    return f"{mode}:{digest}"
+
+
+def _corpus_root_for(args: argparse.Namespace) -> Path:
+    if args.mode == "formal":
+        return FORMAL_ROOT
+    if not args.root:
+        raise CliError(f"{args.mode} 模式必须显式 --root")
+    return Path(args.root)
+
+
 def _open_store(args: argparse.Namespace, *, dry_run: bool = False) -> Store:
-    db = Path(args.db)
+    """按声明模式打开库；mode/namespace 会与库内 meta 校验，不一致直接拒绝。"""
+    root = _corpus_root_for(args)
+    namespace = namespace_for(args.mode, root)
     if dry_run:
-        # dry-run 不碰磁盘：用内存库做"若导入会怎样"的推演，不创建/迁移任何文件。
-        return Store(":memory:")
-    return Store(db)
+        # dry-run 不碰磁盘：内存空库预演，不创建/迁移任何文件，也不预测已有库差异。
+        return Store(":memory:", mode=args.mode, namespace=namespace)
+    return Store(Path(args.db), mode=args.mode, namespace=namespace)
 
 
 def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
@@ -108,8 +132,12 @@ def cmd_import(args: argparse.Namespace) -> int:
         )
         payload = report.to_dict(dry_run=args.dry_run)
         payload["mode"] = args.mode
+        payload["namespace"] = namespace_for(args.mode, root)
         payload["root"] = str(root)
         payload["prefix"] = prefix
+        if args.dry_run:
+            # 明确语义：空库导入预演，不代表"已有数据库的全部差异"。
+            payload["preview"] = "empty-db"
     finally:
         store.close()
     if args.report:
@@ -119,7 +147,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
-    store = Store(args.db)
+    store = _open_store(args)
     try:
         removed = remove_by_source_id(store, args.source_id)
         version = store.index_version()
@@ -130,7 +158,7 @@ def cmd_remove(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
-    store = Store(args.db)
+    store = _open_store(args)
     try:
         payload = {
             "index_version": store.index_version(),
@@ -139,6 +167,8 @@ def cmd_stats(args: argparse.Namespace) -> int:
             "format": store.get_meta("format"),
             "model": store.get_meta("model"),
             "preprocess": store.get_meta("preprocess"),
+            "mode": store.get_meta("mode"),
+            "namespace": store.get_meta("namespace"),
         }
     finally:
         store.close()
@@ -147,7 +177,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 
 def cmd_rebuild_fts(args: argparse.Namespace) -> int:
-    store = Store(args.db)
+    store = _open_store(args)
     try:
         count = store.rebuild_fts()
         payload = {"rebuilt": count, "fts": store.fts_available, "index_version": store.index_version()}
@@ -158,7 +188,7 @@ def cmd_rebuild_fts(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    store = Store(args.db)
+    store = _open_store(args)
     try:
         items = [
             item
@@ -240,7 +270,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lemo-knowledge", description="LEMO 知识引擎 P1-A 工具")
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite 路径")
-    parser.add_argument("--mode", choices=["formal", "fixture"], default="formal")
+    parser.add_argument("--mode", choices=["formal", "fixture", "diagnostic"], default="formal")
     parser.add_argument("--root", help="fixture 模式语料根目录")
     parser.add_argument("--prefix", default="", help="fixture 模式 source_id 前缀（默认空）")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -277,12 +307,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == "formal" and (args.root or args.prefix):
             raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
-        if args.mode == "fixture":
+        if args.mode in ("fixture", "diagnostic"):
             if not args.root:
-                raise CliError("fixture 模式必须显式 --root")
+                raise CliError(f"{args.mode} 模式必须显式 --root")
             default_db = (Path.cwd() / DEFAULT_DB_PATH).resolve()
             if Path(args.db).resolve() == default_db:
-                raise CliError("fixture 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+                raise CliError(f"{args.mode} 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
         return int(args.func(args))
     except CliError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)

@@ -135,12 +135,15 @@ P1-A 的 `model_revision` 固定为 `none`，`index_version` 的 model 段用 `n
 
 ```
 index_version = "idx" + index_format + "." + model_revision + "." + preprocess_fingerprint + "." + corpus16
+
+`index_format` 当前为 `2`（docs 增加 `metadata_hash`、meta 增加 `mode/namespace`）。
 ```
 
 硬要求（复审第 1 条）：
 
-1. `corpus16` **至少 16 位十六进制**，且必须覆盖**实际索引集合**与**审核/可见性/授权状态**：
-   每行 `chunk_id, doc_id, chunk_hash, doc_hash, review_status, visibility, license, authorization_status, active`；
+1. `corpus16` **至少 16 位十六进制**，且必须覆盖**实际索引集合**与**统一元数据指纹**（S3）：
+   每行 `chunk_id, doc_id, chunk_hash, doc_hash, metadata_hash, active`；`metadata_hash` 覆盖标题、许可、
+   审核、可见性、授权状态与引用、`active`、来源 URL、更新时间、文档版本；
 2. 增/删/改任一文档、或状态位变化 → `corpus16` 变化 → 版本变化；
 3. 切片长度、重叠、归一化、分词任一变化 → `preprocess_fingerprint` 变化；
 4. 同输入必须得到同版本（测试里跑两次导入 + 重启，版本不变）；
@@ -149,18 +152,22 @@ index_version = "idx" + index_format + "." + model_revision + "." + preprocess_f
    启动校验 format/model/preprocess，不匹配拒绝启动。
 7. 检索内部预算 800ms、excerpt ≤240 字 / 总预算 ≤1200 字；超时 503，不把半截结果当完整证据。
 
-## 6. 语料与授权（复审第 4 条）
+## 6. 语料、授权与模式（复审第 4 条 + 第二轮 S1/S2）
 
 **只允许 `docs/help/**`**，逐篇过公开性与授权审核。每篇必须有授权记录：
 
 `source_id / approved / approver / approved_at / license / scope / version / content_sha256`
 
-配套四条机制（P1-A 已实现并有测试）：
+配套机制（P1-A 已实现并有测试）：
 
 1. **逐篇记录**：缺记录或 `approved=false` 不导入；撤销授权会删除旧索引；
 2. **内容哈希**：`content_sha256` 是文件字节哈希，文件改动与记录不一致即导入失败；
 3. **路径规范化**：NFC、反斜杠归一；拒绝绝对路径、空段、`..`、`~`、百分号编码；
 4. **符号链接防绕过**：根目录、父目录与目标文件都拒绝 symlink，`realpath` 必须仍在根内。
+
+补充（第二轮）：重复 `source_id` 全部作废并下线；清单缺失/损坏直接 fail-closed（exit 2，不动索引）；
+`mode/namespace` 持久化，禁止跨模式复用；正式服务拒绝 fixture/diagnostic 库；dry-run 明确为
+「空库导入预演」（`preview: empty-db`），不声称预测已有库差异。
 
 明确不入库：内部审计、风险登记、内部路线图、部署/运维文档、代码实现、评测题目与答案、真实用户数据。
 建议规模仍是 30–60 篇短文档 / 100–300 切片；本批草案 20 篇，审核清单见

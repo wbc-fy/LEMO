@@ -11,7 +11,7 @@
 | --- | --- |
 | 必修 R1–R6 | 全部修复，均有回归测试 |
 | 配套 R7–R14 | 全部修复（R12 超时与证据预算已实现，非仅登记） |
-| Python 测试 | 90 例：本机 86 passed / 4 skipped（Windows 链接用例），CI Linux 全跑 |
+| Python 测试 | 100 例：本机 100 passed / 5 skipped（Windows 链接用例），CI Linux 全跑 |
 | 正式语料 | 仍为空；20 篇草案待所有者审核，基线 N/A |
 | 新增依赖/组件 | 无 |
 | 未解决 | 关键词同义改写（P1-B 向量解决）、正式基线（待授权）、P1-B unseen 集 |
@@ -165,3 +165,20 @@ P1-B 最终验收使用 `unseen.jsonl`（≥12 题，语料与实现冻结后撰
 3. **事务串行**：单写者 + RLock 适合当前规模；切片数增长到万级需评估 Qdrant（ADR D7 条件）。
 4. **FTS 重建成本**：启动时行数不一致会全量重建，当前规模毫秒级；万级需改为增量校验。
 5. **正式语料未审**：所有 80%/91.7% 数字仅草案诊断，正式基线 N/A。
+
+
+## 10. 第二轮复审 S1–S3（2026-12-09 收尾）
+
+| 项 | 要求 | 实现 | 证据 |
+| --- | --- | --- | --- |
+| **S1** | 重复 source_id 不得先到先得；清单缺失/损坏失败策略；回归测试 | `load_authorizations` 两遍扫描：重复 source_id 全部作废并报错，对账逻辑下线旧索引；JSON/结构损坏直接抛 → CLI exit 2 且不打开数据库 | `test_final_review.py`：重复（批准/撤销/双批准）、4 类损坏清单 fail-closed、CLI 非零与检索回归 |
+| **S2** | meta 持久化 formal/fixture/diagnostic 与命名空间；禁止跨模式复用；自定义库/cwd/根及祖先链接测试；禁止提前 resolve | `Store(mode, namespace)` 校验 meta；`create_app` 只接受 formal；`namespace_for` 用根真实路径短哈希；`assert_corpus_root` 先查自身与祖先链接再 resolve | `test_final_review.py`：跨模式拒绝、正式服务拒绝 fixture 库、自定义库+异地 cwd、祖先链接 |
+| **S3** | 统一元数据指纹；幂等/更新/版本一致；仅元数据变更测试 | `metadata_fingerprint` 覆盖 10 个字段并落 `docs.metadata_hash`；幂等判断、写入、版本清单都用它 | `test_final_review.py`：10 字段敏感性、仅元数据变更更新版本且切片不变、二次导入幂等 |
+
+**P1-B 必验项**已登记：[2026-12-09-knowledge-p1b-todo.md](2026-12-09-knowledge-p1b-todo.md)（超时控制、tokenizer 预算、
+FTS 内容级错配、独立连接并发、sufficient 校准、版本计算成本）。
+
+**dry-run 语义**：CLI 输出 `preview: "empty-db"`——空库导入预演，不读取已有库、不预测差异。
+
+**草案诊断**（format 2）：core 20/25=80%、regression 11/12=91.7%；
+`index_version=idx2.none.38461df4.498c2c2b7a74f273`（diagnostic 命名空间），正式基线仍 N/A。
