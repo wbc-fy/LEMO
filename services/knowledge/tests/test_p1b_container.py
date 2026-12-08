@@ -116,6 +116,8 @@ def test_container_full_lifecycle(tmp_path: Path, image_built: str) -> None:
     corpus, auth = _prepare(tmp_path)
     db_dir = tmp_path / "data"
     db_dir.mkdir()
+    # 容器以 uid 10001 运行；Linux 上 bind mount 归 root，必须放开写权限（Windows/9p 不强制）。
+    os.chmod(db_dir, 0o777)
     name = "lemo-kb-e2e"
     port = _free_port()
     _run(["docker", "rm", "-f", name])
@@ -148,7 +150,12 @@ def test_container_full_lifecycle(tmp_path: Path, image_built: str) -> None:
 
     try:
         start()
-        health = _wait_health(port)
+        try:
+            health = _wait_health(port)
+        except AssertionError:
+            raise AssertionError(
+                f"容器未就绪：{_run(['docker', 'logs', '--tail', '60', name]).stdout[-1500:]}"
+            )
         # 空库允许 ok；导入前不应有命中。
         assert health["status"] in {"ok", "degraded"}
 
