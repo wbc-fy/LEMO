@@ -47,6 +47,8 @@ function client(baseUrl, token) {
   return {
     create: (collection, data) => request("POST", `/api/collections/${collection}/records`, data),
     list: (collection, query = "") => request("GET", `/api/collections/${collection}/records${query}`),
+    /** 超管更新（Batch 02A 排序夹具用：直写计数列，见文件内说明） */
+    update: (collection, id, data) => request("PATCH", `/api/collections/${collection}/records/${id}`, data),
   };
 }
 
@@ -119,10 +121,27 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const raceOldPart = await part(raceOld, { title: "旧世代改件" });
   const raceNewPart = await part(raceNew, { title: "新星改件" });
 
+  /** 排序夹具（Batch 02A）：按创建顺序逐件登记，稍后统一打上确定性的点赞/收藏数 */
+  const seededParts = [searchPart, raceOldPart, raceNewPart];
+
   for (let i = 1; i <= PAGE_DESIGNERS; i += 1) {
     const suffix = String(i).padStart(2, "0");
     const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`);
-    await part(designer, { title: `分页作品 ${suffix}` });
+    seededParts.push(await part(designer, { title: `分页作品 ${suffix}` }));
+  }
+
+  /* 排序用例需要「跨页且计数不同」的数据：
+     - likeCount 用与 29 互质的步长铺开 ⇒ 28 件各不相同（热门序 ≠ 最新序）
+     - favoriteCount 0..3 循环 ⇒ 综合（收藏优先）与热门（点赞优先）顺序不同
+     写入口径：**超管直写计数列**（mod_parts 的计数由触发器维护，超管更新守卫会跳过；
+     日结对账 cron 在 04:11 UTC 才跑，且 e2e 每轮都是新库，本进程内不会被覆写）。
+     这里刻意不建 mod_part_likes 行：400+ 次互动写入会让夹具慢一个量级，
+     而排序读取的只是计数列本身。 */
+  for (let i = 0; i < seededParts.length; i += 1) {
+    await api.update("mod_parts", seededParts[i].id, {
+      likeCount: (i * 11) % 29,
+      favoriteCount: (i * 5) % 4,
+    });
   }
 
   const designersTotal = PAGE_DESIGNERS + 3; // 分页 25 + 爱丽丝（搜索夹具作者）+ 竞态 2
@@ -133,6 +152,8 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     posts: { alice: alicePost, bob: bobPost, search: searchPost },
     parts: { search: searchPart, raceOld: raceOldPart, raceNew: raceNewPart },
     designers: { total: designersTotal, pageSize: 20, keyword: "分页", keywordTotal: PAGE_DESIGNERS },
+    /** 排序用例的公开作品总数（分页跨页断言用） */
+    partsTotal: seededParts.length,
   };
 
   const listed = await api.list("mod_parts", "?perPage=1&filter=status%3D%22published%22");

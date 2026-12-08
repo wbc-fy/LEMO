@@ -1,11 +1,14 @@
 /**
  * 指南 03 快照解析契约：返回保持的快照是不可信输入，
  * 值域外的类型/品类整份丢弃，坏行逐条过滤，数值缺省不崩。
+ * Batch 02A：快照新增 sort；v1 旧快照（无 sort）必须仍可恢复，
+ * 排序的缺键/坏值只归一到默认，不连坐丢掉滚动位与已加载页。
  */
 import { describe, expect, it } from "vitest";
 import { aggregateDesignerCounts } from "../../src/lib/api/modparts/catalog";
 import {
   DISCOVERY_CATEGORIES,
+  DISCOVERY_DEFAULT_SORT,
   parseDiscoverySnapshot,
   type DiscoverySnapshot,
 } from "../../src/features/modparts/useModPartDiscovery";
@@ -14,6 +17,7 @@ const valid: DiscoverySnapshot = {
   kind: "model",
   category: "机娘",
   keyword: "头雕",
+  sort: "hot",
   items: [
     { id: "mp1", title: "头雕", effectPhotos: [], authorId: "u1", license: "online", kitIds: [] },
   ],
@@ -23,9 +27,10 @@ const valid: DiscoverySnapshot = {
 };
 
 describe("parseDiscoverySnapshot", () => {
-  it("合法快照原样返回（含已加载页与滚动位）", () => {
+  it("合法快照原样返回（含已加载页、排序与滚动位）", () => {
     const parsed = parseDiscoverySnapshot(JSON.stringify(valid));
     expect(parsed?.kind).toBe("model");
+    expect(parsed?.sort).toBe("hot");
     expect(parsed?.items).toHaveLength(1);
     expect(parsed?.page).toBe(2);
     expect(parsed?.scroll).toBe(480);
@@ -55,6 +60,33 @@ describe("parseDiscoverySnapshot", () => {
 
   it("设计师 tab 也是合法返回态（kind=designers）", () => {
     expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, kind: "designers", items: [] }))?.kind).toBe("designers");
+  });
+
+  describe("Batch 02A：排序字段与 v1 旧快照兼容", () => {
+    it("v1 旧快照（没有 sort 键）仍然可以恢复，排序归一到发现页默认", () => {
+      const { sort: _omit, ...v1 } = valid;
+      const parsed = parseDiscoverySnapshot(JSON.stringify(v1));
+      expect(parsed).not.toBeNull();
+      expect(parsed?.sort).toBe(DISCOVERY_DEFAULT_SORT);
+      // 关键：不因缺字段丢掉已加载页与滚动位
+      expect(parsed?.page).toBe(2);
+      expect(parsed?.scroll).toBe(480);
+      expect(parsed?.items).toHaveLength(1);
+    });
+
+    it("sort 是脏值/注入串：只归一排序，其余返回态保留", () => {
+      for (const bad of ["popular", "", 42, null, "-created,id;DROP TABLE mod_parts"]) {
+        const parsed = parseDiscoverySnapshot(JSON.stringify({ ...valid, sort: bad }));
+        expect(parsed?.sort, String(bad)).toBe(DISCOVERY_DEFAULT_SORT);
+        expect(parsed?.scroll).toBe(480);
+      }
+    });
+
+    it("三个合法排序值都能原样读回", () => {
+      for (const sort of ["comprehensive", "latest", "hot"] as const) {
+        expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, sort }))?.sort).toBe(sort);
+      }
+    });
   });
 });
 

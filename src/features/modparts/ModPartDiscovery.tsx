@@ -35,6 +35,8 @@ export default function ModPartDiscovery() {
     setCategory,
     keyword,
     setKeyword,
+    sort,
+    setSort,
     items,
     designers,
     total,
@@ -63,6 +65,8 @@ export default function ModPartDiscovery() {
         onKeyword={setKeyword}
         kind={kind}
         onKind={setKind}
+        sort={sort}
+        onSort={setSort}
         category={category}
         onCategory={setCategory}
       />

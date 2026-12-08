@@ -89,6 +89,30 @@
   background: var(--lemo-primary);
 }
 
+/* ---------- 排序栏（Batch 02A）：类型导航与品类筛选之间 ----------
+   紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
+   不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
+.lm-discovery__sort {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-4);
+  min-height: var(--lemo-touch-min);
+}
+.lm-discovery__sort-item {
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 400;
+  cursor: pointer;
+}
+.lm-discovery__sort-item--active {
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+
 /* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
 .lm-discovery__cats {
   display: flex;

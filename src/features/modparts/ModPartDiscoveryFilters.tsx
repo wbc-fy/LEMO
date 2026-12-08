@@ -1,18 +1,22 @@
 "use client";
 
 /**
- * 指南 03 筛选区：搜索 + 类型文字 tab（红下划线）+ 品类浅粉胶囊。
+ * 指南 03 筛选区：搜索 + 类型文字 tab（红下划线）+ 排序栏（Batch 02A）+ 品类浅粉胶囊。
  * 纯展示 + 回调，数据状态由容器（ModPartDiscovery）持有。
  */
 import SearchInput from "@/components/ui/SearchInput";
 import type { DiscoveryKind } from "@/features/modparts/useModPartDiscovery";
 import { DISCOVERY_CATEGORIES, DISCOVERY_KINDS } from "@/features/modparts/useModPartDiscovery";
+import ModPartDiscoverySort from "@/features/modparts/ModPartDiscoverySort";
+import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
   keyword,
   onKeyword,
   kind,
   onKind,
+  sort,
+  onSort,
   category,
   onCategory,
 }: {
@@ -20,6 +24,8 @@ export default function ModPartDiscoveryFilters({
   onKeyword: (value: string) => void;
   kind: DiscoveryKind;
   onKind: (value: DiscoveryKind) => void;
+  sort: ModPartSort;
+  onSort: (value: ModPartSort) => void;
   category: string;
   onCategory: (value: string) => void;
 }) {
@@ -47,6 +53,8 @@ export default function ModPartDiscoveryFilters({
           </button>
         ))}
       </div>
+      {/* 排序：一级类型与品类之间（Batch 02A）；设计师 tab 不展示作品排序 */}
+      {kind !== "designers" ? <ModPartDiscoverySort sort={sort} onSort={onSort} /> : null}
       {/* 品类：浅粉胶囊横滑，选中红字浅红底；设计师 tab 不叠品类轴 */}
       {kind !== "designers" ? (
         <div className="lm-discovery__cats" role="group" aria-label="改件品类">
