@@ -1,0 +1,107 @@
+"""R2：冻结的检索配置与指纹（单一来源）。
+
+任何一项变更都必须同步更新 `RETRIEVAL_CONFIG_VERSION`，并由 `config_fingerprint()` 反映；
+验收报告必须引用同一指纹，避免"报告参数 ≠ 运行时参数"。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from . import config
+
+# 冻结版本：改动下面任一项即 bump（v1: 2026-12-09 最终验收批次）
+RETRIEVAL_CONFIG_VERSION = "v1"
+
+# V1 默认候选模型（冻结）：BAAI/bge-small-zh-v1.5，MIT，固定 commit。
+DEFAULT_MODEL = {
+    "name": "bge-small-zh-v1.5",
+    "repo": "BAAI/bge-small-zh-v1.5",
+    "commit": "7999e1d3359715c523056ef9478215996d62a620",
+    "license": "MIT",
+    "dim": 512,
+    "pooling": "cls",
+    "output": "last_hidden_state",
+    "query_instruction": "为这个句子生成表示以用于检索相关文章：",
+    "document_prefix": "",
+    "max_length": 512,
+    "normalize": True,
+    "export_version": "torch2.6.0-opset17-fp32",
+    "revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "files_sha256": {
+        "model.onnx": "54aabef568089a9ec6aa3256ae9a284c24b449df906d5fb3e3a6bdfd07ba2101",
+        "tokenizer.json": "8844e2158f1473ec45388fd3187068c04dad2c3735c6eee28056a55f9aab24b2",
+    },
+    "model_bytes": 95430954,
+}
+
+# 冻结的检索参数：与 config.py 当前值必须一致（下面有断言）。
+FROZEN_PARAMS = {
+    "engine_default": "keyword",  # 服务默认；P2 上线前改为 hybrid 需另行评审
+    "rrf_k": 60,
+    "rrf_vector_weight": 2.0,
+    "recall_pool": 10,
+    "top_k_default": 5,
+    "top_k_max": 10,
+    "keyword_sufficient": 0.4,
+    "hybrid_keyword_override": 0.6,
+    "hybrid_keyword_min": 0.35,
+    "vector_sufficient_bge_small": 0.5628,
+    "min_vector_score": 0.25,
+    "excerpt_tokens": 250,
+    "evidence_tokens_total": 1500,
+    "retrieval_timeout_ms": 800,
+    "embed_workers": 1,
+    "embed_queue": 2,
+}
+
+
+def current_params() -> dict[str, object]:
+    # 执行器容量定义在 retrieval（模块级常量），其余在 config。
+    from . import retrieval
+
+    return {
+        "engine_default": config.DEFAULT_ENGINE,
+        "rrf_k": config.RRF_K,
+        "rrf_vector_weight": config.RRF_VECTOR_WEIGHT,
+        "recall_pool": config.RECALL_POOL,
+        "top_k_default": config.DEFAULT_TOP_K,
+        "top_k_max": config.MAX_TOP_K,
+        "keyword_sufficient": config.KEYWORD_SUFFICIENT,
+        "hybrid_keyword_override": config.HYBRID_KEYWORD_OVERRIDE,
+        "hybrid_keyword_min": config.HYBRID_KEYWORD_MIN,
+        "vector_sufficient_bge_small": config.VECTOR_SUFFICIENT,
+        "min_vector_score": config.MIN_VECTOR_SCORE,
+        "excerpt_tokens": config.MAX_EXCERPT_TOKENS,
+        "evidence_tokens_total": config.MAX_TOTAL_EVIDENCE_TOKENS,
+        "retrieval_timeout_ms": config.RETRIEVAL_TIMEOUT_MS,
+        "embed_workers": retrieval.EMBED_MAX_WORKERS,
+        "embed_queue": retrieval.EMBED_MAX_QUEUE,
+    }
+
+
+def assert_frozen_params_match() -> None:
+    """运行时参数与冻结表不一致时直接报错（防止悄悄调参）。"""
+    actual = current_params()
+    drift = {key: (FROZEN_PARAMS[key], actual.get(key)) for key in FROZEN_PARAMS if actual.get(key) != FROZEN_PARAMS[key]}
+    if drift:
+        raise RuntimeError(f"检索参数与冻结配置不一致（v{RETRIEVAL_CONFIG_VERSION}）：{drift}")
+
+
+def config_fingerprint() -> dict[str, object]:
+    payload = {
+        "config_version": RETRIEVAL_CONFIG_VERSION,
+        "model": DEFAULT_MODEL,
+        "params": FROZEN_PARAMS,
+        "index_format": config.FORMAT_VERSION,
+        "preprocess": config.PREPROCESS,
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return {
+        "config_version": RETRIEVAL_CONFIG_VERSION,
+        "retrieval_config_sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+        "model_revision": DEFAULT_MODEL["revision"],
+        "index_format": config.FORMAT_VERSION,
+        "params": FROZEN_PARAMS,
+    }

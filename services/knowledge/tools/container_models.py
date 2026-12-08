@@ -65,7 +65,7 @@ def run_model(model: str, port: int, tmp: Path) -> dict:
     started = docker([
         "docker", "run", "-d", "--name", name,
         "-p", f"127.0.0.1:{port}:8091",
-        "-e", "KNOWLEDGE_DB=/data/model.db",
+        "-e", "KNOWLEDGE_DB=/tmp/model.db",
         "-e", "KNOWLEDGE_MODE=fixture",
         "-e", "KNOWLEDGE_NAMESPACE=fixture:model",
         "-e", "KNOWLEDGE_EMBEDDER=onnx",
@@ -96,7 +96,7 @@ def run_model(model: str, port: int, tmp: Path) -> dict:
         result["health"] = health
         imported = docker([
             "docker", "exec", name, "python", "cli.py",
-            "--db", "/data/model.db", "--mode", "fixture", "--root", "/corpus",
+            "--db", "/tmp/model.db", "--mode", "fixture", "--root", "/corpus",
             "--namespace", "fixture:model", "--embedder", "onnx", "--model-dir", "/models",
             "import", "--auth", "/corpus-auth.json",
         ], timeout=1800)

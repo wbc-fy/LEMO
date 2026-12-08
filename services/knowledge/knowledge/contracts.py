@@ -59,4 +59,6 @@ class HealthResponse(BaseModel):
     auth_reason: str
     vectors: int
     model_dim: int
+    retrieval_config_version: str
+    retrieval_config_sha256: str
     uptime_s: int

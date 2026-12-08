@@ -1,0 +1,15 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.5",
+  "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "cpu_count": 32,
+  "memory_total_gb": 68.5,
+  "dependencies": {
+    "onnxruntime": "1.20.1",
+    "tokenizers": "0.21.0",
+    "numpy": "2.2.1",
+    "psutil": "6.1.1"
+  },
+  "docker": "client=29.2.1 server=29.2.1",
+  "note": "本地开发机；非生产环境。"
+}

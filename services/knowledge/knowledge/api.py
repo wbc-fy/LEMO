@@ -23,6 +23,7 @@ from .config import (
     FORMAL_NAMESPACE,
 )
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
+from . import frozen
 from .embedding import Embedder, EmbeddingError, HashEmbedder, load_embedder
 from .lexical import RetrievalTimeout
 from .retrieval import retrieve_engine
@@ -98,6 +99,8 @@ def create_app(
             auth_reason=auth["reason"],
             vectors=vectors["vectors"],
             model_dim=vectors["dim"],
+            retrieval_config_version=frozen.RETRIEVAL_CONFIG_VERSION,
+            retrieval_config_sha256=frozen.config_fingerprint()["retrieval_config_sha256"],
             uptime_s=int(time.time() - app.state.started_at),
         )
 

@@ -1,0 +1,1837 @@
+{
+  "keyword": {
+    "core": [
+      {
+        "id": "help-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-001-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "图片数量",
+        "top_score": 0.4286
+      },
+      {
+        "id": "help-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-002-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "预拼装是什么",
+        "top_score": 0.4
+      },
+      {
+        "id": "help-003",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-003-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "展柜状态",
+        "top_score": 0.3333
+      },
+      {
+        "id": "help-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-004-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "修改资料",
+        "top_score": 0.4286
+      },
+      {
+        "id": "help-005",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "举报记录",
+        "top_score": 0.3571
+      },
+      {
+        "id": "help-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-006-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "功能建议",
+        "top_score": 0.5556
+      },
+      {
+        "id": "help-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-007-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "备案信息",
+        "top_score": 0.1818
+      },
+      {
+        "id": "help-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "能算什么",
+        "top_score": 0.8
+      },
+      {
+        "id": "help-009",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "功能建议",
+        "top_score": 0.2
+      },
+      {
+        "id": "help-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-010-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "功能建议",
+        "top_score": 0.1
+      },
+      {
+        "id": "help-011",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-011-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "并发",
+        "top_score": 0.1818
+      },
+      {
+        "id": "help-012",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "小乐能做什么",
+        "top_score": 0.2857
+      },
+      {
+        "id": "help-013",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-013-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.6364
+      },
+      {
+        "id": "help-014",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "举报记录",
+        "top_score": 0.125
+      },
+      {
+        "id": "help-015",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-015-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.4286
+      },
+      {
+        "id": "help-016",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-016-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.4167
+      },
+      {
+        "id": "help-017",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-017-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.6923
+      },
+      {
+        "id": "help-018",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-018-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "草稿",
+        "top_score": 0.7
+      },
+      {
+        "id": "help-019",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-019-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "我的笔记",
+        "top_score": 0.7
+      },
+      {
+        "id": "help-020",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-020-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "展柜与收藏",
+        "top_score": 0.7273
+      },
+      {
+        "id": "help-021",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-021-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "关注与粉丝",
+        "top_score": 0.75
+      },
+      {
+        "id": "help-022",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-022-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "拉黑",
+        "top_score": 0.2
+      },
+      {
+        "id": "help-023",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-023-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "通知入口",
+        "top_score": 0.375
+      },
+      {
+        "id": "help-024",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "功能建议",
+        "top_score": 0.1429
+      },
+      {
+        "id": "help-025",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-025-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "在线预览",
+        "top_score": 0.25
+      }
+    ],
+    "regression": [
+      {
+        "id": "held-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-001-1",
+          "ev-held-001-2"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "图片数量",
+        "top_score": 0.2143
+      },
+      {
+        "id": "held-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-002-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "草稿",
+        "top_score": 0.1333
+      },
+      {
+        "id": "held-003",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "insufficient",
+        "top_section": "小乐能做什么",
+        "top_score": 0.2
+      },
+      {
+        "id": "held-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-004-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "并发",
+        "top_score": 0.3333
+      },
+      {
+        "id": "held-005",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-005-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.6667
+      },
+      {
+        "id": "held-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-006-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "拉黑",
+        "top_score": 0.25
+      },
+      {
+        "id": "held-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-007-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "备案信息",
+        "top_score": 0.375
+      },
+      {
+        "id": "held-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "颜色换算",
+        "top_score": 0.4667
+      },
+      {
+        "id": "held-009",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-009-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "删除",
+        "top_score": 0.6154
+      },
+      {
+        "id": "held-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-010-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "反枚举",
+        "top_score": 0.8
+      },
+      {
+        "id": "held-011",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-011-1"
+        ],
+        "evidence_status": "insufficient",
+        "top_section": "举报记录",
+        "top_score": 0.3
+      },
+      {
+        "id": "held-012",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-012-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.5
+      }
+    ],
+    "negative": [
+      {
+        "id": "neg-001",
+        "expected": "empty",
+        "pass": false
+      },
+      {
+        "id": "neg-002",
+        "expected": "empty",
+        "pass": false
+      },
+      {
+        "id": "neg-003",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-004",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-005",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-006",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-007",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-008",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-009",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-010",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-011",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-012",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-013",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-014",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-015",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-016",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-017",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-018",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-019",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-020",
+        "expected": "ok_but_clarify",
+        "pass": true
+      }
+    ],
+    "summary": {
+      "core": {
+        "questions": 25,
+        "candidate_recall@5": 0.8,
+        "evidence_recall@5": 0.8,
+        "full_evidence@5": 0.8,
+        "numerator": {
+          "candidate": 20,
+          "evidence": 20,
+          "full": 20
+        },
+        "denominator": 25,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "core",
+        "top_k": 5
+      },
+      "regression": {
+        "questions": 12,
+        "candidate_recall@5": 0.9167,
+        "evidence_recall@5": 0.9167,
+        "full_evidence@5": 0.9167,
+        "numerator": {
+          "candidate": 11,
+          "evidence": 11,
+          "full": 11
+        },
+        "denominator": 12,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "regression",
+        "top_k": 5
+      },
+      "negative": {
+        "pass": 18,
+        "total": 20,
+        "by_category": {
+          "unrelated": {
+            "total": 8,
+            "pass": 6
+          },
+          "low_relevance": {
+            "total": 6,
+            "pass": 6
+          },
+          "conflict": {
+            "total": 6,
+            "pass": 6
+          }
+        }
+      },
+      "latency_wide": {
+        "engine": "keyword",
+        "n": 100,
+        "cold_ms": 7.82,
+        "p50_ms": 5.71,
+        "p95_ms": 7.42,
+        "max_ms": 8.02,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495"
+      },
+      "latency_800ms": null
+    }
+  },
+  "vector": {
+    "core": [
+      {
+        "id": "help-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-001-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "图片数量",
+        "top_score": 0.822248
+      },
+      {
+        "id": "help-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-002-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.718679
+      },
+      {
+        "id": "help-003",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-003-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "展柜状态",
+        "top_score": 0.79391
+      },
+      {
+        "id": "help-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-004-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "修改资料",
+        "top_score": 0.773668
+      },
+      {
+        "id": "help-005",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-005-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.742156
+      },
+      {
+        "id": "help-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-006-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "功能建议",
+        "top_score": 0.740362
+      },
+      {
+        "id": "help-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-007-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "备案信息",
+        "top_score": 0.733163
+      },
+      {
+        "id": "help-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.757108
+      },
+      {
+        "id": "help-009",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.732174
+      },
+      {
+        "id": "help-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-010-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.688522
+      },
+      {
+        "id": "help-011",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.697461
+      },
+      {
+        "id": "help-012",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-012-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.679814
+      },
+      {
+        "id": "help-013",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-013-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.805964
+      },
+      {
+        "id": "help-014",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-014-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.614953
+      },
+      {
+        "id": "help-015",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-015-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.806298
+      },
+      {
+        "id": "help-016",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-016-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.690464
+      },
+      {
+        "id": "help-017",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-017-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.839411
+      },
+      {
+        "id": "help-018",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-018-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "草稿",
+        "top_score": 0.77244
+      },
+      {
+        "id": "help-019",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-019-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "我的笔记",
+        "top_score": 0.820413
+      },
+      {
+        "id": "help-020",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-020-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.821216
+      },
+      {
+        "id": "help-021",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-021-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "关注与粉丝",
+        "top_score": 0.782083
+      },
+      {
+        "id": "help-022",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-022-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.749928
+      },
+      {
+        "id": "help-023",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-023-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "通知入口",
+        "top_score": 0.750186
+      },
+      {
+        "id": "help-024",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-024-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "搜索入口",
+        "top_score": 0.630664
+      },
+      {
+        "id": "help-025",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-025-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "在线预览",
+        "top_score": 0.761612
+      }
+    ],
+    "regression": [
+      {
+        "id": "held-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-001-1",
+          "ev-held-001-2"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "图片数量",
+        "top_score": 0.759498
+      },
+      {
+        "id": "held-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-002-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "进度保存",
+        "top_score": 0.709581
+      },
+      {
+        "id": "held-003",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-003-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.651708
+      },
+      {
+        "id": "held-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-004-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "并发",
+        "top_score": 0.766835
+      },
+      {
+        "id": "held-005",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-005-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.745103
+      },
+      {
+        "id": "held-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-006-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.82229
+      },
+      {
+        "id": "held-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-007-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.760469
+      },
+      {
+        "id": "held-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "颜色换算",
+        "top_score": 0.770291
+      },
+      {
+        "id": "held-009",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-009-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "删除",
+        "top_score": 0.74576
+      },
+      {
+        "id": "held-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-010-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "反枚举",
+        "top_score": 0.77634
+      },
+      {
+        "id": "held-011",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-011-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "举报记录",
+        "top_score": 0.829054
+      },
+      {
+        "id": "held-012",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-012-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.807572
+      }
+    ],
+    "negative": [
+      {
+        "id": "neg-001",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-002",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-003",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-004",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-005",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-006",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-007",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-008",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-009",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-010",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-011",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-012",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-013",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-014",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-015",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-016",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-017",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-018",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-019",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-020",
+        "expected": "ok_but_clarify",
+        "pass": true
+      }
+    ],
+    "summary": {
+      "core": {
+        "questions": 25,
+        "candidate_recall@5": 0.92,
+        "evidence_recall@5": 0.92,
+        "full_evidence@5": 0.92,
+        "numerator": {
+          "candidate": 23,
+          "evidence": 23,
+          "full": 23
+        },
+        "denominator": 25,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "core",
+        "top_k": 5
+      },
+      "regression": {
+        "questions": 12,
+        "candidate_recall@5": 1.0,
+        "evidence_recall@5": 1.0,
+        "full_evidence@5": 1.0,
+        "numerator": {
+          "candidate": 12,
+          "evidence": 12,
+          "full": 12
+        },
+        "denominator": 12,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "regression",
+        "top_k": 5
+      },
+      "negative": {
+        "pass": 17,
+        "total": 20,
+        "by_category": {
+          "unrelated": {
+            "total": 8,
+            "pass": 8
+          },
+          "low_relevance": {
+            "total": 6,
+            "pass": 3
+          },
+          "conflict": {
+            "total": 6,
+            "pass": 6
+          }
+        }
+      },
+      "latency_wide": {
+        "engine": "vector",
+        "n": 100,
+        "cold_ms": 42.0,
+        "p50_ms": 147.8,
+        "p95_ms": 247.56,
+        "max_ms": 351.6,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495"
+      },
+      "latency_800ms": {
+        "engine": "vector",
+        "n": 50,
+        "cold_ms": 44.37,
+        "p50_ms": 148.18,
+        "p95_ms": 219.49,
+        "max_ms": 230.96,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495"
+      }
+    }
+  },
+  "hybrid": {
+    "core": [
+      {
+        "id": "help-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-001-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "图片数量",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-002-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.048916
+      },
+      {
+        "id": "help-003",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-003-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "展柜状态",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-004-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "修改资料",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-005",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-005-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "举报记录",
+        "top_score": 0.048652
+      },
+      {
+        "id": "help-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-006-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "功能建议",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-007-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "备案信息",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.048916
+      },
+      {
+        "id": "help-009",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-010-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-011",
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-012",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-012-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-013",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-013-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-014",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-014-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-015",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-015-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-016",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-016-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-017",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-017-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-018",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-018-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "草稿",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-019",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-019-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "我的笔记",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-020",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-020-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "展柜与收藏",
+        "top_score": 0.048652
+      },
+      {
+        "id": "help-021",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-021-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "关注与粉丝",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-022",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-022-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-023",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-023-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "通知入口",
+        "top_score": 0.04918
+      },
+      {
+        "id": "help-024",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-024-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "搜索入口",
+        "top_score": 0.032787
+      },
+      {
+        "id": "help-025",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-025-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "在线预览",
+        "top_score": 0.032787
+      }
+    ],
+    "regression": [
+      {
+        "id": "held-001",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-001-1",
+          "ev-held-001-2"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "图片数量",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-002",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-002-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "进度保存",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-003",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-003-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-004",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-004-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "并发",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-005",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-005-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "无文件改件",
+        "top_score": 0.04918
+      },
+      {
+        "id": "held-006",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-006-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "正文",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-007",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-007-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "备案信息",
+        "top_score": 0.048652
+      },
+      {
+        "id": "held-008",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-008-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "颜色换算",
+        "top_score": 0.04918
+      },
+      {
+        "id": "held-009",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-009-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "删除",
+        "top_score": 0.04918
+      },
+      {
+        "id": "held-010",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-010-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "反枚举",
+        "top_score": 0.04918
+      },
+      {
+        "id": "held-011",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-011-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "举报记录",
+        "top_score": 0.032787
+      },
+      {
+        "id": "held-012",
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-held-012-1"
+        ],
+        "evidence_status": "sufficient",
+        "top_section": "工具次数",
+        "top_score": 0.04918
+      }
+    ],
+    "negative": [
+      {
+        "id": "neg-001",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-002",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-003",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-004",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-005",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-006",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-007",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-008",
+        "expected": "empty",
+        "pass": true
+      },
+      {
+        "id": "neg-009",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-010",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-011",
+        "expected": "empty_or_insufficient",
+        "pass": true
+      },
+      {
+        "id": "neg-012",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-013",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-014",
+        "expected": "empty_or_insufficient",
+        "pass": false
+      },
+      {
+        "id": "neg-015",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-016",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-017",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-018",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-019",
+        "expected": "ok_but_clarify",
+        "pass": true
+      },
+      {
+        "id": "neg-020",
+        "expected": "ok_but_clarify",
+        "pass": true
+      }
+    ],
+    "summary": {
+      "core": {
+        "questions": 25,
+        "candidate_recall@5": 0.92,
+        "evidence_recall@5": 0.92,
+        "full_evidence@5": 0.92,
+        "numerator": {
+          "candidate": 23,
+          "evidence": 23,
+          "full": 23
+        },
+        "denominator": 25,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "core",
+        "top_k": 5
+      },
+      "regression": {
+        "questions": 12,
+        "candidate_recall@5": 1.0,
+        "evidence_recall@5": 1.0,
+        "full_evidence@5": 1.0,
+        "numerator": {
+          "candidate": 12,
+          "evidence": 12,
+          "full": 12
+        },
+        "denominator": 12,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495",
+        "split": "regression",
+        "top_k": 5
+      },
+      "negative": {
+        "pass": 17,
+        "total": 20,
+        "by_category": {
+          "unrelated": {
+            "total": 8,
+            "pass": 8
+          },
+          "low_relevance": {
+            "total": 6,
+            "pass": 3
+          },
+          "conflict": {
+            "total": 6,
+            "pass": 6
+          }
+        }
+      },
+      "latency_wide": {
+        "engine": "hybrid",
+        "n": 100,
+        "cold_ms": 44.0,
+        "p50_ms": 150.83,
+        "p95_ms": 226.0,
+        "max_ms": 263.58,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495"
+      },
+      "latency_800ms": {
+        "engine": "hybrid",
+        "n": 50,
+        "cold_ms": 56.12,
+        "p50_ms": 150.62,
+        "p95_ms": 221.77,
+        "max_ms": 267.05,
+        "index_version": "idx2.bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3.38461df4.0bb71d5519d6c495"
+      }
+    }
+  }
+}

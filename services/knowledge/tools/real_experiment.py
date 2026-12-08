@@ -18,8 +18,9 @@ import tempfile
 import time
 import traceback
 
-REPO = pathlib.Path(__file__).resolve().parents[3]
-SVC = REPO / "services/knowledge"
+# 工作树无关：全部相对本文件解析。
+SVC = pathlib.Path(__file__).resolve().parents[1]
+REPO = SVC.parents[1]
 DOCS = REPO / "docs/help"
 
 

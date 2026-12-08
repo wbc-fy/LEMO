@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-09",
+  "scope": "P1-B diagnostic 语料（20 篇草案）真实模型实验",
+  "models": [
+    "bge-small-zh-v1.5",
+    "bge-m3"
+  ],
+  "corpus": {
+    "docs": 20,
+    "chunks": 59,
+    "note": "草案语料，未获正式授权；正式基线 N/A"
+  },
+  "negative_usage": "负例从未参与任何阈值或参数选择；阈值只用 core 集 min(top-1 cosine)-0.01",
+  "not_included": [
+    "模型权重",
+    "生产密钥",
+    "真实用户数据",
+    "私有展柜/私信内容"
+  ],
+  "files": {
+    "per-question-small.json": "37953d66a458a0084c740a1d180b72a6326ca6d6bbb98ac6f0b76954efd1facf",
+    "per-question-m3.json": "530e79725cb2177f97dae5d02d6d87d8b2e50db54a2f841a0af2b5317cc7d7ae",
+    "consistency.json": "a53f3748360fefb00975cbb46a37f8dfcff9e9a20e1744ee7bdda8afe0e9319a",
+    "container.json": "dbee2889f99dd3c72c3dc2c287dd29fe7e331bc2274270e96954b94152a7eb14",
+    "container-soak.json": "e9079f76c9b875bc3623d600ad1492aa0d91302a9ce135760d7d294afd1c03cd",
+    "models.json": "1e4939731df035399ccd7e02c12e1907c4daecf69771a04148f195b86d82996d",
+    "environment.json": "83103fb5962e2648b2939144ac2ff7f08bb4c84518331ac61ec60c91a825e2e4"
+  }
+}

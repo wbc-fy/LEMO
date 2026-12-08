@@ -105,13 +105,33 @@ keyword 覆盖率阈值仍为 0.4（core 网格校准，目标 `答对 − 2×�
 
 ## 6. 容器验证（512 MB / 1 CPU，真实 Docker）
 
+> 注意：DB 必须放在容器内文件系统（/tmp）。放宿主机 bind mount（Windows 9p）上跑 SQLite
+> 会慢一个数量级，测到的是文件系统转发而不是服务（已修正脚本并重测）。
+
 | 模型 | 结果 | 证据 |
 | --- | --- | --- |
-| bge-small-zh-v1.5 | ✅ 启动、容器内导入 8 篇/31 切片、重启后检索 5 条命中、cgroup **current 222.7 MB / peak 229.7 MB**，首查 548.6 ms（冷启动含模型加载） | `container_models.json` |
+| bge-small-zh-v1.5 | ✅ 启动、容器内导入 8 篇/31 切片（DB 在容器 /tmp）、重启后检索 5 条命中、cgroup **current 214.6 MB / peak 225.1 MB**，首查 494.5 ms（含冷启动） | `container.json` |
 | bge-m3 | ❌ **OOMKilled（exit 137，oom=true）**；权重 2.28 GB 远超 512 MB 限额 | `docker inspect` 记录 |
 
 结论：**512MB/1CPU 只能跑 small**。M3 需要 ≥2 GB 常驻（实测 1.5 GB RSS + 推理峰值），
 在现有生产 2C2G 上不可行；按要求**不增加生产资源、不改生产配置**，仅记录。
+
+## 6.1 连续请求与超时回收（small，容器内 127.0.0.1）
+
+| 项 | 结果 |
+| --- | --- |
+| 连续 40 次顺序请求 | **40/40 = 100%**（p50 302ms、p95 600ms、max 699ms） |
+| 并发 6 次（容量 1+2） | 5/6 成功、1 次显式 503（容量保护，非静默丢弃） |
+| 并发退去后 10 次 | 9–10/10 成功（容量归还） |
+| cgroup 内存 | warm 227MB → 顺序后 229MB → 并发后 234MB → 最终 235MB（**无累积泄漏**） |
+| cgroup 峰值 | 235MB / 512MB 限额 |
+
+宿主满载时（同机并行跑测试）同一用例出现 p95 703ms、max 1100ms、部分 503 —— 这是
+**1 CPU 上 800ms 预算的真实边缘**，不通过放宽预算或降低标准掩盖；生产需在目标机型复测。
+
+执行器容量语义另有专项单测（`test_p1b_executor.py`）：持续 12 并发下
+`max_inflight ≤ workers+queue`、`max_running ≤ workers`、拒绝/取消/超时分别计数、
+10 次连续超时后 `inflight == 0` 且容量可复用。
 
 ## 7. HashEmbedder 与真实模型的区分
 
@@ -144,6 +164,12 @@ python tools/calibrated_experiment.py E:/LEMO-models/bge-small-zh-v1.5 <db> /tmp
 python tools/measure_model.py E:/LEMO-models/bge-small-zh-v1.5
 python tools/container_models.py               # 512m/1cpu 下 small 通过、M3 OOM
 ```
+
+## 8.1 冻结与可复现
+
+- 默认模型与全部检索参数已冻结，配置指纹 `retrieval_config_sha256 = 7c589a52…b32daf7`（v1）。
+- 复现材料在 `docs/audit/experiments/p1b-2026-12-09/`；实验脚本与工作树路径无关。
+- **负例未参与任何阈值/参数选择**；core 成绩是开发集成绩，不是独立泛化成绩。
 
 ## 9. 结论与限制
 

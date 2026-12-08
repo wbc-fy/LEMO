@@ -1,0 +1,14 @@
+{
+  "bge-small-zh-v1.5": {
+    "dim": 512,
+    "min_cosine": 0.9999998807907104,
+    "max_abs_diff": 1.1920928955078125e-07,
+    "passed": true
+  },
+  "bge-m3": {
+    "dim": 1024,
+    "min_cosine": 0.9999998807907104,
+    "max_abs_diff": 1.1920928955078125e-07,
+    "passed": true
+  }
+}

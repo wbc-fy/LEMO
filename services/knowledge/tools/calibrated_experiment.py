@@ -8,8 +8,9 @@ import pathlib
 import subprocess
 import sys
 
-REPO = pathlib.Path("E:/LEMO-knowledge-p1b")
-SVC = REPO / "services/knowledge"
+# 工作树无关：全部相对本文件解析，任意 worktree 都能跑。
+SVC = pathlib.Path(__file__).resolve().parents[1]
+REPO = SVC.parents[1]
 DOCS = REPO / "docs/help"
 
 

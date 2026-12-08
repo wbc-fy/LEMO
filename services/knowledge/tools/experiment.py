@@ -16,8 +16,8 @@ import sys
 import tempfile
 import time
 
-REPO = pathlib.Path(__file__).resolve().parents[3]
-SVC = REPO / "services/knowledge"
+SVC = pathlib.Path(__file__).resolve().parents[1]
+REPO = SVC.parents[1]
 DOCS = REPO / "docs/help"
 KINDS = ["md"]
 

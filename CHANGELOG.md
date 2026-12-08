@@ -2,6 +2,30 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B 最终验收批次（2026-12-09）
+
+- **范围**：修复有界执行器、冻结默认模型与检索配置、整理 20 篇语料审核材料、补齐可复现材料；
+  不接 Agent、不调生成式模型、不用生产密钥、不启用生产 profile、不部署、不合并。
+- **执行器（R1）**：容量只在任务真正结束或 `cancel()` 成功后归还（`_Slot` 幂等释放）；
+  submit 失败归还容量并计数；排队与推理共享绝对截止时间；新增瞬时计量
+  `inflight/running/max_inflight/max_running`。专项测试：12 并发下 `max_inflight ≤ 容量`、
+  `max_running ≤ workers`、拒绝/取消/超时分别计数、10 次连续超时后 `inflight == 0` 且容量可复用。
+- **模型冻结（R2）**：默认候选 **BGE-small-zh-v1.5**（commit `7999e1d3…`、MIT、512 维、
+  ONNX `torch2.6.0-opset17-fp32`）；M3 保留报告与本地权重，不再专项调优、不申请扩容。
+  新增 `knowledge/frozen.py`：冻结模型、全部检索参数、`retrieval_config_version=v1` 与
+  `retrieval_config_sha256=7c589a52…b32daf7`；`/healthz` 回报，漂移即报错（`test_p1b_frozen.py`）。
+- **语料审核（R3）**：新增 `docs/audit/2026-12-09-knowledge-p1b-corpus-review-final.md`，
+  20 篇逐篇列出哈希、核心事实、代码依据、过期/未验证项与建议（16 篇建议批准、4 篇建议修订）。
+  **未修改 `corpus/authorizations.json`**，正式基线仍 N/A。
+- **可复现（R4）**：`docs/audit/experiments/p1b-2026-12-09/` 保存逐题结果、一致性摘要、
+  模型 MANIFEST 摘要、环境、容器资源与 M3 OOM 证据、文件 SHA-256 清单；
+  实验脚本去掉硬编码工作树路径；声明负例未参与任何参数选择。
+- **容器（R5）**：BGE-small 在 512MB/1CPU 下连续 40 次 40/40（p50 302ms、p95 600ms），
+  并发 6 次 5 成功 1 显式 503，退去后 9–10/10 恢复，cgroup 227→235MB 无累积泄漏；
+  ONNX 线程固定为 1（`KNOWLEDGE_ONNX_THREADS`）避免受限 CPU 上线程争抢；DB 放容器内 /tmp
+  （bind mount 上 SQLite 慢一个数量级，会误测）。
+- **验证**：Python **163 passed / 8 skipped**；`tsc --noEmit`、`next build` 通过。
+
 ## 未发布 · 小乐知识引擎 P1-B 真实模型实验（2026-12-09）
 
 - **授权**：所有者批准下载 BAAI/bge-small-zh-v1.5（`7999e1d3…`）与 BAAI/bge-m3（`5617a9f6…`），

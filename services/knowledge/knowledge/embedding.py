@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -219,10 +220,18 @@ class OnnxEmbedder:
                 raise EmbeddingError("缺少 onnxruntime/tokenizers 依赖") from exc
             model_file = self.manifest._safe_file(self.model_dir, "model.onnx")
             tokenizer_file = self.manifest._safe_file(self.model_dir, "tokenizer.json")
-            session = session or ort.InferenceSession(
-                str(model_file), providers=["CPUExecutionProvider"]
-            )
-            tokenizer = tokenizer or Tokenizer.from_file(str(tokenizer_file))
+            if session is None:
+                # 受限 CPU（容器 --cpus 1）下，默认线程池会互相抢占导致单查 ~800ms；
+                # 固定 1 线程实测更快、更可预测（可用 KNOWLEDGE_ONNX_THREADS 覆盖）。
+                options = ort.SessionOptions()
+                threads = int(os.getenv("KNOWLEDGE_ONNX_THREADS", "1"))
+                options.intra_op_num_threads = max(1, threads)
+                options.inter_op_num_threads = 1
+                session = ort.InferenceSession(
+                    str(model_file), sess_options=options, providers=["CPUExecutionProvider"]
+                )
+            if tokenizer is None:
+                tokenizer = Tokenizer.from_file(str(tokenizer_file))
 
         self._session = session
         self._tokenizer = tokenizer

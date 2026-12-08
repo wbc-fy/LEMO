@@ -21,6 +21,7 @@ from .config import (
     CONFLICT_MIN_SIGNALS,
     DEFAULT_ENGINE,
     HYBRID_KEYWORD_MIN,
+    MIN_VECTOR_SCORE as MIN_VECTOR_SCORE_CONFIG,
     HYBRID_KEYWORD_OVERRIDE,
     KEYWORD_SUFFICIENT,
     VECTOR_SUFFICIENT,
@@ -37,8 +38,8 @@ from .embedding import Embedder, EmbeddingError, cosine_scores, validate_vector
 from .lexical import Hit, RetrievalResult, RetrievalTimeout, extract_signals
 from .store import IndexUnavailable, QueryTimeout, SearchRow, Store
 
-# 向量最低相关性：低于该余弦的候选直接丢弃（真实模型评测时校准，见 R4/报告）。
-MIN_VECTOR_SCORE = float(os.getenv("KNOWLEDGE_MIN_VECTOR_SCORE", "0.25"))
+# 向量最低相关性：低于该余弦的候选直接丢弃（与足够阈值分开，配置见 config）。
+MIN_VECTOR_SCORE = MIN_VECTOR_SCORE_CONFIG
 # sufficient 的向量分支阈值（core 集校准，见 config）。
 VECTOR_SUFFICIENT_SCORE = VECTOR_SUFFICIENT
 
@@ -76,20 +77,31 @@ def _check(deadline: float) -> None:
         raise RetrievalTimeout("检索超过预算")
 
 
-# ---- S2：共享有界执行器，限制模型推理并发与等待队列 ----
+# ---- S2/R1：共享有界执行器，限制模型推理并发与等待队列 ----
 EMBED_MAX_WORKERS = int(os.getenv("KNOWLEDGE_EMBED_WORKERS", "1"))
 EMBED_MAX_QUEUE = int(os.getenv("KNOWLEDGE_EMBED_QUEUE", "2"))
+EMBED_CAPACITY = max(1, EMBED_MAX_WORKERS + EMBED_MAX_QUEUE)
 _EMBED_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=max(1, EMBED_MAX_WORKERS), thread_name_prefix="lemo-embed"
 )
-_EMBED_SLOTS = threading.BoundedSemaphore(value=max(1, EMBED_MAX_WORKERS + EMBED_MAX_QUEUE))
+_EMBED_SLOTS = threading.BoundedSemaphore(value=EMBED_CAPACITY)
 _STATS_LOCK = threading.Lock()
-_EMBED_STATS = {"submitted": 0, "timeouts": 0, "cancelled": 0, "completed": 0, "rejected": 0}
+_EMBED_STATS = {
+    "submitted": 0,
+    "timeouts": 0,
+    "cancelled": 0,
+    "completed": 0,
+    "rejected": 0,
+    "submit_failed": 0,
+}
+# 瞬时计量：inflight = 占用槽位（运行中 + 排队），running = 真正在推理，queued = inflight - running
+_EMBED_GAUGES = {"inflight": 0, "running": 0, "max_inflight": 0, "max_running": 0}
+_SLOTS_RELEASED = {"count": 0}  # 防止重复释放（诊断用）
 
 
 def embed_stats() -> dict[str, int]:
     with _STATS_LOCK:
-        return dict(_EMBED_STATS)
+        return {**_EMBED_STATS, **_EMBED_GAUGES}
 
 
 def _bump(key: str) -> None:
@@ -97,34 +109,102 @@ def _bump(key: str) -> None:
         _EMBED_STATS[key] = _EMBED_STATS.get(key, 0) + 1
 
 
-def _embed_query_with_deadline(embedder: Embedder, query: str, deadline: float) -> np.ndarray:
-    """S2：共享执行器 + 有界队列。
+class _Slot:
+    """一次推理占用的容量凭证；释放必须幂等，且只在任务真正结束/确认取消后发生。"""
 
-    - 队列满（并发+等待超上限）立即拒绝，不无限堆积后台任务；
-    - 超时只取消"等待响应"，已开始的推理无法强杀，因此分别记 timeouts 与 cancelled：
-      未开始的 future 取消成功 → cancelled；已在跑 → 记 timeouts（推理会自然结束并释放槽）。
+    __slots__ = ("released",)
+
+    def __init__(self) -> None:
+        self.released = False
+
+    def release(self) -> bool:
+        with _STATS_LOCK:
+            if self.released:
+                _SLOTS_RELEASED["count"] += 1  # 重复释放只计数，不重复归还信号量
+                return False
+            self.released = True
+            _EMBED_GAUGES["inflight"] -= 1
+        _EMBED_SLOTS.release()
+        return True
+
+
+def _run_embedding(embedder: Embedder, query: str, slot: _Slot) -> np.ndarray:
+    with _STATS_LOCK:
+        _EMBED_GAUGES["running"] += 1
+        _EMBED_GAUGES["max_running"] = max(_EMBED_GAUGES["max_running"], _EMBED_GAUGES["running"])
+    try:
+        return embedder.embed_query(query)
+    finally:
+        with _STATS_LOCK:
+            _EMBED_GAUGES["running"] -= 1
+        # 任务真正结束时才归还容量：超时但仍在后台跑的推理继续占坑。
+        slot.release()
+
+
+def _embed_query_with_deadline(embedder: Embedder, query: str, deadline: float) -> np.ndarray:
+    """R1：共享执行器 + 有界队列，容量只在任务真正结束/成功取消后归还。
+
+    - 排队等待与推理共享同一个**绝对截止时间**：先扣排队耗时，再用剩余预算等结果。
+    - 队列满（运行 + 排队 > capacity）立即拒绝，不无限堆积后台任务。
+    - 超时后 `cancel()` 成功 = 任务从未开始，可立即归还容量（cancelled）；
+      已在执行 = 无法强杀，容量由 `_run_embedding` 的 finally 在该任务真正结束时归还（timeouts）。
+    - submit 失败（执行器关闭等）也归还容量，避免泄漏。
     """
-    budget = max(0.05, deadline - time.monotonic())
-    if not _EMBED_SLOTS.acquire(timeout=budget):
+    def remaining(limit: float | None = None) -> float:
+        left = deadline - time.monotonic()
+        if limit is not None:
+            left = min(left, limit)
+        return max(0.0, left)
+
+    wait_budget = remaining()
+    if wait_budget <= 0:
+        _bump("rejected")
+        raise RetrievalTimeout("检索预算耗尽，未进入模型推理")
+
+    if not _EMBED_SLOTS.acquire(timeout=wait_budget):
         _bump("rejected")
         raise RetrievalTimeout("模型推理队列已满")
-    _bump("submitted")
-    future = _EMBED_EXECUTOR.submit(embedder.embed_query, query)
+
+    slot = _Slot()
+    with _STATS_LOCK:
+        _EMBED_GAUGES["inflight"] += 1
+        _EMBED_GAUGES["max_inflight"] = max(_EMBED_GAUGES["max_inflight"], _EMBED_GAUGES["inflight"])
+
     try:
-        result = future.result(timeout=budget)
+        future = _EMBED_EXECUTOR.submit(_run_embedding, embedder, query, slot)
+    except Exception as exc:  # RuntimeError: cannot schedule new futures after shutdown
+        slot.release()
+        _bump("submit_failed")
+        raise EmbeddingError(f"模型执行器不可用：{exc}") from exc
+
+    _bump("submitted")
+    infer_budget = remaining()
+    if infer_budget <= 0:
+        if future.cancel():
+            slot.release()
+            _bump("cancelled")
+        else:
+            _bump("timeouts")
+        raise RetrievalTimeout("排队已耗尽检索预算（推理未开始或已放弃等待）")
+
+    try:
+        result = future.result(timeout=infer_budget)
         _bump("completed")
         return result
     except concurrent.futures.TimeoutError as exc:
         if future.cancel():
-            _bump("cancelled")  # 尚未开始：真正取消
+            slot.release()  # 从未开始：立即归还容量
+            _bump("cancelled")
+            detail = "（已取消，未开始执行）"
         else:
-            _bump("timeouts")  # 已开始：只停止等待（响应超时 ≠ 推理已取消）
-        raise RetrievalTimeout(
-            f"模型推理超过 {budget * 1000:.0f}ms 预算"
-            + ("（已取消，未开始执行）" if future.cancelled() else "（推理仍在后台完成，已放弃等待）")
-        ) from exc
-    finally:
-        _EMBED_SLOTS.release()
+            # 已在执行：不归还容量，等 _run_embedding finally 真正结束
+            _bump("timeouts")
+            detail = "（推理仍在后台完成，容量在任务结束时归还）"
+        raise RetrievalTimeout(f"模型推理超过 {infer_budget * 1000:.0f}ms 预算{detail}") from exc
+    except Exception:
+        if future.cancel():
+            slot.release()
+        raise
 
 
 def _from_row(row: SearchRow, score: float) -> Candidate:

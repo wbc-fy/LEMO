@@ -1,0 +1,22 @@
+{
+  "bge-small-zh-v1.5": {
+    "revision": "7999e1d3359715c523056ef9478215996d62a620",
+    "dim": 512,
+    "license": "MIT",
+    "export_version": "torch2.6.0-opset17-fp32",
+    "files_count": 3,
+    "total_bytes": 95406320,
+    "model_onnx_sha256": "54aabef568089a9ec6aa3256ae9a284c24b449df906d5fb3e3a6bdfd07ba2101",
+    "tokenizer_sha256": "8844e2158f1473ec45388fd3187068c04dad2c3735c6eee28056a55f9aab24b2"
+  },
+  "bge-m3": {
+    "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+    "dim": 1024,
+    "license": "MIT",
+    "export_version": "torch2.6.0-opset17-fp32",
+    "files_count": 172,
+    "total_bytes": 2284453078,
+    "model_onnx_sha256": "ce647d569041202c6000de7b18ae2fb171296aa6c006ed80c59c037da5cb8669",
+    "tokenizer_sha256": "d75bc44ce2a3172a5e6b62cffd3ae5a9d0037b2db1d8d374126f16775151aed8"
+  }
+}
