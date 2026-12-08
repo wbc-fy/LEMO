@@ -15,6 +15,9 @@
   --lemo-bg-page: #fafafa;
   --lemo-surface: #ffffff;       /* 卡片 / 弹窗 / 内容区域 */
   --lemo-surface-soft: #f5f5f5;  /* 输入框 / 浅底分区 */
+  /* 压在图上的浮动标签底（Batch 01：改件发现卡封面左上角的类型角标）：
+     92% 白让底图透出一点，纯白在亮底照片上会失去边界 */
+  --lemo-surface-float: rgb(255 255 255 / 92%);
   --lemo-text: #333333;          /* 主文字 / 重要标题 */
   --lemo-text-secondary: #666666;/* 说明与次要文本 */
   --lemo-text-muted: #999999;    /* 弱提示（不用于关键说明） */

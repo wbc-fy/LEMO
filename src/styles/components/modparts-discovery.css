@@ -1,12 +1,47 @@
 /**
  * 改件发现（指南 03）专用样式：结果计数行、失败提示、加载态，
- * 以及概念图里的「文字 tab + 红下划线」「浅粉品类胶囊」「卡片类型标签」。
+ * 以及「文字 tab + 红下划线」「浅粉品类胶囊」「卡片类型标签」。
+ *
+ * Batch 01（2026-12-08）改版口径（对齐闲鱼搜索结果的浏览密度，不复制交易属性）：
+ * - 全部规则以 `.lm-discovery` / `.lm-page--discovery` / `.lm-discovery__grid` 作用域收口，
+ *   卡片本身是跨页复用的 `.lm-note`（搜索/喜欢/收藏/展柜同样在用）——这里只覆盖发现页，
+ *   其他页面 DOM 与样式零变化（组件侧走 ModPartCard 的 variant="discovery"）。
+ * - 移动端：两侧 12px、列间 8px、封面圆角 8px、卡底透明（封面即视觉主体）；
+ *   桌面端沿用 ≥960 的 B 站式语言（透明卡 + 16:9），仅把列间距放到 24×16。
+ * - 顶部：搜索框收成 40px 浅灰胶囊、模块间距 12→8、tab 视觉高 40（热区仍 44）。
+ * - 瀑布流：列表接口不返回封面宽高，无法做无损不等高排布 → 保持固定 4:5
+ *   （结论见 PR 报告，后续若接口补宽高再评估）。
  */
 
 .lm-discovery {
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-3);
+}
+
+/* 移动端版心：两侧 12px（页面本体是 16px gutter，用负 margin 收到 12）。
+   横屏刘海机以安全区为准：目标 - 当前 = max(12, safe) - max(16, safe)，杜绝内容压进刘海 */
+@media (max-width: 959px) {
+  .lm-page--discovery {
+    padding-top: var(--lemo-space-3);
+  }
+  .lm-page--discovery > .lm-discovery {
+    margin-left: calc(
+      max(var(--lemo-space-3), env(safe-area-inset-left)) -
+        max(var(--lemo-page-gutter), env(safe-area-inset-left))
+    );
+    margin-right: calc(
+      max(var(--lemo-space-3), env(safe-area-inset-right)) -
+        max(var(--lemo-page-gutter), env(safe-area-inset-right))
+    );
+    gap: var(--lemo-space-2);
+  }
+  /* 搜索框：紧凑浅灰胶囊（白底在 #fafafa 页面上几乎看不出边界） */
+  .lm-discovery .lm-discovery__search {
+    height: 40px;
+    padding-inline: var(--lemo-space-3);
+    background: var(--lemo-surface-soft);
+  }
 }
 
 /* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
@@ -33,6 +68,17 @@
   color: var(--lemo-text-secondary);
   white-space: nowrap;
   cursor: pointer;
+}
+/* 移动端视觉高收到 40：伪元素把热区补回 44（触控下限不破，LESSONS 热区扩展先例） */
+@media (max-width: 959px) {
+  .lm-discovery__tab {
+    min-height: 40px;
+  }
+  .lm-discovery__tab::before {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
 }
 .lm-discovery__tab--active {
   color: var(--lemo-text);
@@ -74,7 +120,99 @@
   font-weight: 600;
 }
 
-/* 卡片作者行的轻量类型标签（3D 体验 / 图文展示） */
+/* ---------- 作品网格 ----------
+   移动 2 列 / 8px；平板 3 列；桌面 4 列（≥1440 5 列）。
+   与既有 .lm-grid-2col 的列数节奏一致，但间距按发现页密度单独定，不改公共网格。 */
+.lm-discovery__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+/* 卡片等宽：压掉网格项默认 min-width:auto（省略号文本会撑大 min-content） */
+.lm-discovery__grid > * {
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .lm-discovery__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--lemo-space-3);
+  }
+}
+@media (min-width: 960px) {
+  .lm-discovery__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--lemo-space-4);
+    row-gap: var(--lemo-space-6);
+  }
+}
+@media (min-width: 1440px) {
+  .lm-discovery__grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* ---------- 发现页卡片（只覆盖 .lm-discovery 作用域） ---------- */
+/* 封面左上角类型角标（3D 体验 / 图文展示）：作品状态属于封面属性，
+   放封面上既腾出作者行宽度，也让「封面优先」的信息层级成立 */
+.lm-note__kind {
+  padding: 1px 6px;
+  background: var(--lemo-surface-float);
+  color: var(--lemo-text-secondary);
+  font-weight: 500;
+}
+
+/* 桌面端：搜索框只给一字段宽度（1160 版心里拉满会变成一条横贯全页的输入条） */
+@media (min-width: 960px) {
+  .lm-discovery .lm-discovery__search {
+    max-width: 560px;
+  }
+}
+
+@media (max-width: 959px) {
+  /* 去卡底/边框/阴影：封面与页面底色直接贴合，靠圆角与留白分层 */
+  .lm-discovery .lm-note {
+    background: transparent;
+    border-radius: 0;
+    overflow: visible;
+  }
+  /* 封面 8px 圆角（卡底透明后由封面自己圆角，不再靠卡 overflow 裁切） */
+  .lm-discovery .lm-note .lm-cover {
+    border-radius: var(--lemo-radius-sm);
+  }
+  .lm-discovery .lm-note__body {
+    padding: var(--lemo-space-2) 0 0;
+  }
+  /* 标题固定两行盒：单行标题也占两行高 → 全流卡高全等（与 4:5 封面配套） */
+  .lm-discovery .lm-note__title {
+    line-height: 1.4;
+    min-height: 2.8em;
+  }
+  .lm-discovery .lm-note__author {
+    margin-top: var(--lemo-space-1);
+    gap: var(--lemo-space-1);
+  }
+  /* 创作者昵称=作者行的主信息（比点赞重一档色阶），点赞右对齐只作辅助 */
+  .lm-discovery .lm-note__name {
+    font-size: var(--lemo-fs-meta);
+    color: var(--lemo-text-secondary);
+  }
+  .lm-discovery .lm-note__like {
+    font-size: var(--lemo-fs-meta);
+  }
+}
+
+/* 骨架屏与正式卡片同壳：卡底透明、标题区留白一致，数据到达不位移 */
+.lm-discovery__grid .lm-card {
+  background: transparent;
+  border-radius: 0;
+}
+@media (max-width: 959px) {
+  .lm-discovery__grid .lm-card__body {
+    padding: var(--lemo-space-2) 0 0;
+  }
+}
+
+/* 卡片作者行的轻量类型标签（3D 体验 / 图文展示）——default 变体专用（其他列表仍在作者行） */
 .lm-note__type {
   flex: none;
   padding: 1px 6px;

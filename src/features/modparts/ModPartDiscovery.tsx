@@ -18,7 +18,7 @@
  *   完整的设计师索引页仍属指南 04
  */
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonGrid, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, SkeletonCard, SkeletonRows } from "@/components/ui/States";
 import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
 import ModPartDiscoveryFilters from "@/features/modparts/ModPartDiscoveryFilters";
 import ModPartDiscoveryList from "@/features/modparts/ModPartDiscoveryList";
@@ -75,7 +75,16 @@ export default function ModPartDiscovery() {
       ) : null}
 
       {firstLoad ? (
-        isDesigners ? <SkeletonRows count={4} /> : <SkeletonGrid count={4} ratio="4-5" />
+        isDesigners ? (
+          <SkeletonRows count={4} />
+        ) : (
+          /* 骨架与正式网格同壳：列数/间距/封面比一致，数据到达时无布局位移 */
+          <div className="lm-discovery__grid" aria-busy="true" aria-label="内容加载中">
+            {Array.from({ length: 4 }, (_, i) => (
+              <SkeletonCard key={i} ratio="4-5" />
+            ))}
+          </div>
+        )
       ) : null}
 
       {/* 设计师 tab：索引行 + 前端按昵称/乐模号过滤；其余 tab 走作品网格 */}

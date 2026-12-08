@@ -11,6 +11,12 @@ import type { CoverStyle, ModPart } from "@/lib/types";
  * grid 多列/透明底/16:9，见 feed-desktop.css；本卡不另写桌面规则）。
  * ModPart 无 cover 列：封面按 id 稳定哈希从 config 渐变池取对 +
  * 效果图首图 url（img 失败回落渐变是 Cover 的契约，弱网不破图）。
+ *
+ * 变体（Batch 01，2026-12-08）：
+ * - default    ：既有页面（搜索/喜欢/收藏/展柜/公开主页）原样不变
+ * - discovery   ：指南 03 发现页专用——类型角标上封面，创作者行带头像，
+ *                 点赞数右对齐；样式全部由 modparts-discovery.css 以
+ *                 `.lm-discovery` 作用域收口，不污染其他消费点
  */
 
 /** id → 稳定渐变对（SSR/CSR 同函数同结果，无水合闪烁；哈希法同 NoteCard.pickRatio） */
@@ -27,18 +33,32 @@ export default function ModPartCard({
   showLiked = false,
   showLikeCount = false,
   typeLabel,
+  variant = "default",
 }: {
   part: ModPart;
   showLiked?: boolean;
   /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
   showLikeCount?: boolean;
-  /** 指南 03 列表轻量类型标识（3D 体验 / 图文展示），渲染在作者行 */
+  /** 发现页轻量类型标识（3D 体验 / 图文展示）：default 落作者行，discovery 落封面左上角 */
   typeLabel?: string;
+  /** 见文件头：只改发现页，其他页面 DOM 不变 */
+  variant?: "default" | "discovery";
 }) {
   const photoCount = part.effectPhotos.length;
+  const discovery = variant === "discovery";
   return (
-    <Link href={`/mod-parts/${part.id}`} className="lm-note" aria-label={`查看改件：${part.title}`}>
+    <Link
+      href={`/mod-parts/${part.id}`}
+      className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
+      aria-label={`查看改件：${part.title}`}
+    >
       <div style={{ position: "relative" }}>
+        {/* 类型角标：作品状态（3D 体验 / 图文展示）属于封面属性，移到封面上给作者行腾出宽度 */}
+        {discovery && typeLabel ? (
+          <span className="lm-corner-badge">
+            <span className="lm-badge lm-note__kind">{typeLabel}</span>
+          </span>
+        ) : null}
         {photoCount > 1 ? (
           <span className="lm-corner-badge lm-corner-badge--right" aria-hidden>
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
@@ -49,9 +69,15 @@ export default function ModPartCard({
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
         <div className="lm-note__author">
+          {/* 创作者头像：移动端每位创作者一行，桌面端由 feed-desktop.css 统一隐藏 */}
+          {discovery ? (
+            <span className="lm-note__avatar" aria-hidden>
+              <Cover cover={part.authorAvatar} height={18} artSize={10} />
+            </span>
+          ) : null}
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          {typeLabel ? <span className="lm-note__type">{typeLabel}</span> : null}
+          {!discovery && typeLabel ? <span className="lm-note__type">{typeLabel}</span> : null}
           {showLikeCount ? (
             <span className="lm-note__like" aria-label={`${part.likeCount ?? 0} 个赞`}>
               <IconHeart size={13} /> {formatCount(part.likeCount ?? 0)}

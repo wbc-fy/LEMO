@@ -18,7 +18,8 @@ export default function ModPartsPage() {
   return (
     <>
       <TopBar title="改件发现" />
-      <div className="lm-page">
+      {/* Batch 01：发现页专用版心修饰符（顶部留白收到 12px、移动两侧 12px，见 modparts-discovery.css） */}
+      <div className="lm-page lm-page--discovery">
         <ModPartDiscovery />
       </div>
     </>

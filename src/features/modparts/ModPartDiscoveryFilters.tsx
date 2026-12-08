@@ -30,6 +30,7 @@ export default function ModPartDiscoveryFilters({
         onChange={onKeyword}
         placeholder="搜索改件、设计师、模型"
         ariaLabel="搜索改件作品"
+        className="lm-discovery__search"
       />
       {/* 类型筛选：文字 tab + 选中红下划线（对齐指南 03 概念图，不用深色胶囊） */}
       <div className="lm-discovery__tabs" role="tablist" aria-label="作品类型：全部作品 / 3D 体验 / 图文展示">

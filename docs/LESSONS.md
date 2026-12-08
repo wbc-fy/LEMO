@@ -1,4 +1,4 @@
-﻿# LEMO 项目经验教训（坑记录）
+# LEMO 项目经验教训（坑记录）
 
 > 目的：让每次迭代越来越快——同一个坑只踩一次。
 >
@@ -557,6 +557,13 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **根因（两条叠加）**：① 位移存 `useState`，每次 pointermove 一次 setState → 2.6s 拖动 46–76 次 React 提交，234 行列表逐行 reconcile；② `<Canvas>` 默认 `frameloop="always"` 且 `ContactShadows frames={Infinity}` → 每帧 **6 个渲染 pass / 238 次 draw**，主线程 `FireAnimationFrame` 占 1.3s/2.6s。只停渲染能回 143 FPS，只去阴影只有 64 FPS——必须一起治。
 - **对策**：位移进 ref + rAF 直写 `translate3d`，松手才提交一次状态；拖动态写 zustand 并**直接订阅**（不经 React）把 R3F `frameloop` 切 `"never"`，松手切回 `"always"` 后**必须补 `invalidate()`**（`setFrameloop` 不会自己重启 rAF 循环，漏了就永久冻画面）；列表子树 `memo` 与抽屉 UI 态隔离。
 - **同一类坑的测量纪律**：① 先量「拖动期间 canvas 是否真的 resize / RO 是否在回调」（本轮实测 0，别照着猜想改）；② 先查页面有没有 `backdrop-filter`（工作台全屏路由不渲染底栏，0 处）；③ 判断 60Hz 能力看**单帧主线程占用**（P95 6.4ms）比看 FPS 更耐环境噪声；④ 验证"拖动中只有 transform"要断言 `transitionProperty === none`——把过渡写进内联样式会盖掉 `.drawerDragging` 的 `transition:none`，位移被 0.22s 过渡追着跑（本轮真踩）；⑤ 4× CPU 节流是本仓可复现的"中端设备"档位。
+
+### 2.59 截图里出现"不属于本页的卡片"：先看是不是封面图内容，再怀疑布局（2026-12-08 改件发现 Batch 01）
+
+- **症状**：`/mod-parts` 截图左上角出现一堆带「广告/赞助」角标的信息流卡片，网格看着像串了别的页面的 DOM，第一反应是 CSS 作用域被污染。
+- **根因**：本机 `pb_data` 里只发布过 1 件改件（「取景验证件」），它的效果图正是一张**首页截图**——`Cover` 把这张图按 4:5 裁进封面，看起来就像页面里混进了别页的卡片。DOM dump 一眼即知：页面上 `a.lm-note` 只有 1 个。
+- **对策**：截图异常先 dump 结构（元素数 / 类名 / 盒子）再断言样式，别拿像素当结构证据；视觉验收需要数量级足够的数据时，往**工作树拷贝出来的** `pb_data` 里种 10~20 条已发布改件（`FormData` + 真图走文件字段，教义同 §2.57①），截图里注明"封面为本地种子实拍占位图"，绝不碰用户原库。
+- **本批附加**：worktree 里软链 `node_modules`（`mklink /J`）能让 `npm test` 全绿，但**删工作树前必须先 `rmdir` 掉这两个 junction**（根 + `worker/node_modules`），否则清理动作会顺着链接啃主仓依赖——这条是本批选 junction 提速时的显式收尾项（§1 那条建议拷贝正是为此）。
 
 <a id="data-changes"></a>
 
