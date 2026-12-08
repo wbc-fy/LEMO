@@ -32,6 +32,8 @@ export interface E2EState {
   newUser: { handle: string; name: string; password: string };
   posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
   parts: { search: E2EPart; raceOld: E2EPart; raceNew: E2EPart };
+  /** Batch 02A：公开作品总数（排序分页用例的跨页基准） */
+  partsTotal: number;
   designers: { total: number; pageSize: number; keyword: string; keywordTotal: number };
 }
 

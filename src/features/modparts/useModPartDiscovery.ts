@@ -4,18 +4,42 @@
  * 指南 03 改件发现的数据与返回保持（与渲染分离，便于单测/复用）。
  *
  * 口径：
- * - 筛选（类型/品类/关键词）全下推 PB，服务端分页；本 hook 只持已加载页
- * - seq 防竞态：快切筛选时旧响应不回写；失败保留旧内容，重试计数进查询键
- * - 返回保持：类型/品类/关键词/已加载页/滚动位进 sessionStorage，
- *   回到列表首帧不重拉（快照就是离开时的服务端结果）
+ * - 筛选/排序/重试全部是**服务端查询**：查询条件拼成 queryKey，结果按归属校验后落地
+ * - `ownedBy`（对齐 DesignerIndex 的机制）：当前 items/page/totalPages 属于哪一组条件；
+ *   条件不符时不把它们当"当前结果"用（骨架），也不允许翻页、不允许写快照。
+ *   这样排序/类型/品类/关键词/重试随便快切，旧请求都不可能和新条件混在一起。
+ * - seq 竞态保护 + 归属双判：响应回来先比代次，再比条件，二者都对才落地。
+ * - 分页终止条件用**服务端 totalPages**（不是"去重后的条数 < total"，那样在服务端
+ *   有重叠/并发变化时会永远为真，导致重复翻页）。
+ * - 请求走 strict：真实失败要报错 + 重试入口，不能伪装成"还没有作品"。
+ * - 返回保持：快照 v2 存 kind/category/keyword/sort/totalPages/已加载页/滚动位。
+ *   v1 旧快照（Batch 01）当时实际是 `latest` 排序，迁移时**必须映射为 latest**，
+ *   否则会把 latest 序的旧分页结果当成综合序继续翻页。
+ *   v2 的 sort 非法 → 整份快照作废（未知排序的缓存页不能复用）。
+ * - 写快照只从 `lastOwned`（最后一次归属明确的结果）取，禁止把旧列表配新条件写进去。
  */
 import { useEffect, useRef, useState } from "react";
-import { listModPartDesigners, listModPartsPage, type ModPartDesigner } from "@/lib/api";
+import {
+  isModPartSort,
+  listModPartDesigners,
+  listModPartsPage,
+  resolveModPartSort,
+  type ModPartDesigner,
+  type ModPartSort,
+} from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
 
-const STORE_KEY = "lemo.modparts.discovery.v1";
+const STORE_KEY = "lemo.modparts.discovery.v2";
+/** 旧版快照键（Batch 01）：只读兼容，写新快照时顺手删掉 */
+const LEGACY_STORE_KEY = "lemo.modparts.discovery.v1";
 const PER_PAGE = 24;
+
+/** 发现页默认排序 = 综合（其他消费方默认仍是最新；见 DEFAULT_MODPART_SORT）。
+ *  注意：这只影响**新访问**；v1 旧快照要迁移成 latest，见 readSnapshot。 */
+export const DISCOVERY_DEFAULT_SORT: ModPartSort = "comprehensive";
+/** v1 快照（Batch 01）真实使用的排序 */
+export const LEGACY_SNAPSHOT_SORT: ModPartSort = "latest";
 
 export type DiscoveryKind = "all" | "model" | "photo" | "designers";
 export const DISCOVERY_KINDS: { key: DiscoveryKind; label: string }[] = [
@@ -29,33 +53,99 @@ export const DISCOVERY_CATEGORIES = [
   ...buildConfig.categories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c })),
 ];
 
+/** 已加载列表的查询条件（翻页/快照都以它为准，而不是当前输入框）。
+ *  kind 用作品三档：设计师 tab 走的是另一条索引请求，不属于作品分页。 */
+type PartsKind = "all" | "model" | "photo";
+interface QueryParams {
+  kind: PartsKind;
+  category: string;
+  /** 实际下推的（防抖后的）关键词 */
+  keyword: string;
+  sort: ModPartSort;
+}
+
+interface OwnedList {
+  params: QueryParams;
+  items: ModPart[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
 export interface DiscoverySnapshot {
   kind: DiscoveryKind;
   category: string;
   keyword: string;
+  sort: ModPartSort;
   items: ModPart[];
   total: number;
   page: number;
+  totalPages: number;
   scroll: number;
+}
+
+function snapshotKey(params: QueryParams | { kind: DiscoveryKind; category: string; keyword: string; sort: ModPartSort }, attempt = 0): string {
+  return `${params.kind}|${params.category}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
+}
+
+/** v2 快照缺少 totalPages 时按每页条数推算：只会偏小（安全下界），真实值由下一页响应校正 */
+function deriveTotalPages(total: number, page: number): number {
+  return Math.max(1, page, Math.ceil(total / PER_PAGE));
 }
 
 /**
  * 快照解析（纯函数，单测见 tests/lib/modparts-discovery.test.ts）。
- * 快照是不可信输入（手改/旧版残留）：类型与品类不在值域内就当没有；
- * 坏行逐条过滤，不因一条脏数据丢整份返回态。
+ * - `legacy: true`（v1）：Batch 01 永远是 latest 序，**sort 恒迁移为 latest**；
+ * - 默认（v2）：sort 必须是三个合法值之一，否则整份作废——未知排序的分页缓存不可复用；
+ * - 坏行逐条过滤，不因一条脏数据丢整份返回态。
  */
-export function parseDiscoverySnapshot(raw: string | null): DiscoverySnapshot | null {
+export function parseDiscoverySnapshot(
+  raw: string | null,
+  opts: { legacy?: boolean } = {}
+): DiscoverySnapshot | null {
   if (!raw) return null;
   try {
-    const snap = JSON.parse(raw) as DiscoverySnapshot;
-    if (!snap || !DISCOVERY_KINDS.some((k) => k.key === snap.kind)) return null;
-    if (typeof snap.keyword !== "string" || typeof snap.category !== "string") return null;
-    if (!DISCOVERY_CATEGORIES.some((c) => c.key === snap.category)) return null;
-    if (typeof snap.total !== "number" || typeof snap.page !== "number" || typeof snap.scroll !== "number") return null;
-    snap.items = (Array.isArray(snap.items) ? snap.items : []).filter(
-      (p) => p && typeof p.id === "string" && typeof p.title === "string" && Array.isArray(p.effectPhotos)
+    const rawSnap = JSON.parse(raw) as Record<string, unknown>;
+    if (!rawSnap || !DISCOVERY_KINDS.some((k) => k.key === rawSnap.kind)) return null;
+    if (typeof rawSnap.keyword !== "string" || typeof rawSnap.category !== "string") return null;
+    if (!DISCOVERY_CATEGORIES.some((c) => c.key === rawSnap.category)) return null;
+    if (typeof rawSnap.total !== "number" || typeof rawSnap.page !== "number" || typeof rawSnap.scroll !== "number") {
+      return null;
+    }
+
+    let sort: ModPartSort;
+    if (opts.legacy) {
+      sort = LEGACY_SNAPSHOT_SORT;
+    } else if (isModPartSort(rawSnap.sort)) {
+      sort = rawSnap.sort;
+    } else {
+      return null;
+    }
+
+    const totalPages =
+      typeof rawSnap.totalPages === "number"
+        ? Math.max(1, rawSnap.totalPages)
+        : deriveTotalPages(rawSnap.total, rawSnap.page);
+
+    const items = (Array.isArray(rawSnap.items) ? rawSnap.items : []).filter(
+      (p): p is ModPart =>
+        Boolean(p) &&
+        typeof (p as ModPart).id === "string" &&
+        typeof (p as ModPart).title === "string" &&
+        Array.isArray((p as ModPart).effectPhotos)
     );
-    return snap;
+
+    return {
+      kind: rawSnap.kind as DiscoveryKind,
+      category: rawSnap.category,
+      keyword: rawSnap.keyword,
+      sort,
+      items,
+      total: rawSnap.total,
+      page: rawSnap.page,
+      totalPages,
+      scroll: rawSnap.scroll,
+    };
   } catch {
     return null;
   }
@@ -63,60 +153,230 @@ export function parseDiscoverySnapshot(raw: string | null): DiscoverySnapshot | 
 
 function readSnapshot(): DiscoverySnapshot | null {
   if (typeof window === "undefined") return null;
-  return parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY));
+  const fresh = parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY));
+  if (fresh) return fresh;
+  /* v1 兼容：Batch 01 的快照没有 sort 字段，但它当时确实是 latest 序 */
+  return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY), { legacy: true });
 }
 
 export function useModPartDiscovery() {
   const [kind, setKind] = useState<DiscoveryKind>("all");
   const [category, setCategory] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [sort, setSort] = useState<ModPartSort>(DISCOVERY_DEFAULT_SORT);
   const [kwDeb, setKwDeb] = useState("");
   const [items, setItems] = useState<ModPart[]>([]);
   const [designers, setDesigners] = useState<ModPartDesigner[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  /** "first" = 首屏/换条件失败；"more" = 翻页失败（不推进页码，重试读同一页） */
+  const [errorKind, setErrorKind] = useState<"" | "first" | "more">("");
   /* 重试计数进查询键：失败后重提同一筛选也要真发请求 */
   const [attempt, setAttempt] = useState(0);
 
   const seq = useRef(0);
   const loadingRef = useRef(false);
-  const designersKey = useRef("");
+  /* 设计师索引：key 只在**成功**后认领（designersDoneKey）；在途只占 pending，
+     且 pending 绑定发起时的 seq —— 被作品查询作废后（seq 变了）再次进入必须能重新拉取 */
+  const designersDoneKey = useRef("");
+  const designersPendingKey = useRef("");
+  const designersPendingSeq = useRef(-1);
+  /** 返回恢复的首帧：跳过挂载默认请求（快照就是离开时的服务端结果） */
+  const hydrated = useRef(false);
   const restoredKey = useRef<string | null>(null);
   const scrollRef = useRef(0);
   const navPending = useRef(false);
-  const liveRef = useRef({ kind, category, keyword, items, total, page });
-  liveRef.current = { kind, category, keyword, items, total, page };
+
+  /** 当前列表属于哪组条件；渲染、翻页、写快照都以它为准 */
+  const ownedKey = useRef("");
+  const ownedParams = useRef<QueryParams | null>(null);
+  /** 最后一次归属明确的结果（写快照只从这里取，避免"旧列表配新条件"） */
+  const lastOwned = useRef<OwnedList | null>(null);
+
+  const currentKey = snapshotKey({
+    kind,
+    category,
+    keyword: kwDeb,
+    sort: resolveModPartSort(sort),
+  });
+  const liveKey = useRef(currentKey);
+  liveKey.current = currentKey;
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const totalPagesRef = useRef(totalPages);
+  totalPagesRef.current = totalPages;
+  /** 写快照时的"当前 tab"快照：设计师 tab 没有作品分页，但离开时仍要记住这个 tab */
+  const liveParamsRef = useRef({ kind, category, keyword: kwDeb, sort: resolveModPartSort(sort) });
+  liveParamsRef.current = { kind, category, keyword: kwDeb, sort: resolveModPartSort(sort) };
+
+  const owned = ownedKey.current === currentKey;
 
   useEffect(() => {
     const t = setTimeout(() => setKwDeb(keyword.trim()), 300);
     return () => clearTimeout(t);
   }, [keyword]);
 
-  const queryKey = `${kind}|${category}|${kwDeb}|${attempt}`;
+  /* ---------- 返回保持：恢复 + 保存 ----------
+     必须声明在拉取 effect **之前**：恢复要在挂载后的第一次数据请求之前把条件与已加载页
+     摆好，否则默认条件的请求会覆盖快照里的多页结果。 */
+  useEffect(() => {
+    navPending.current = false;
+    const snap = readSnapshot();
+    if (snap) {
+      const worksKind = snap.kind === "designers" ? null : snap.kind;
+      const key = snapshotKey({
+        kind: snap.kind,
+        category: snap.category,
+        keyword: snap.keyword.trim(),
+        sort: snap.sort,
+      });
+      setKind(snap.kind);
+      setCategory(snap.category);
+      setKeyword(snap.keyword);
+      setKwDeb(snap.keyword.trim());
+      setSort(snap.sort);
+      setError("");
+      setErrorKind("");
+      if (worksKind) {
+        /* 作品 tab 的快照才认领作品分页归属；设计师 tab 走索引请求，另作一轮 */
+        const params: QueryParams = {
+          kind: worksKind,
+          category: snap.category,
+          keyword: snap.keyword.trim(),
+          sort: snap.sort,
+        };
+        setItems(snap.items);
+        setTotal(snap.total);
+        setPage(snap.page);
+        setTotalPages(snap.totalPages);
+        ownedKey.current = key;
+        ownedParams.current = params;
+        lastOwned.current = {
+          params,
+          items: snap.items,
+          total: snap.total,
+          page: snap.page,
+          totalPages: snap.totalPages,
+        };
+      }
+      restoredKey.current = key;
+      /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
+      hydrated.current = true;
+      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
+      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+    }
+
+    const save = () => {
+      const ownedResult = lastOwned.current;
+      const live = liveParamsRef.current;
+      /* 设计师 tab：没有作品分页，但仍要记住"离开时停在这个 tab" */
+      const onDesigners = live.kind === "designers";
+      if (!ownedResult && !onDesigners) return; // 从没拿到过归属明确的结果：不写半成品快照
+      const payload: DiscoverySnapshot = onDesigners
+        ? {
+            kind: "designers",
+            category: live.category,
+            keyword: live.keyword,
+            sort: live.sort,
+            items: [],
+            total: 0,
+            page: 1,
+            totalPages: 1,
+            scroll: scrollRef.current,
+          }
+        : {
+            /* 只写"最后归属明确"的那组条件与数据：条件已变但结果还没到时不写，
+               避免把旧列表配新条件存进快照 */
+            kind: ownedResult!.params.kind,
+            category: ownedResult!.params.category,
+            keyword: ownedResult!.params.keyword,
+            sort: ownedResult!.params.sort,
+            items: ownedResult!.items,
+            total: ownedResult!.total,
+            page: ownedResult!.page,
+            totalPages: ownedResult!.totalPages,
+            scroll: scrollRef.current,
+          };
+      try {
+        window.sessionStorage.setItem(STORE_KEY, JSON.stringify(payload));
+        /* v2 已写入：清掉 v1，避免两代快照长期并存（读取顺序 v2 → v1，兜底仍在） */
+        window.sessionStorage.removeItem(LEGACY_STORE_KEY);
+      } catch {
+        /* 隐私模式写不进：放弃保持，不挡浏览 */
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+    // 仅挂载/卸载：快照读写不进依赖环
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
+    /* 恢复后的第一次 effect：无论落到哪个分支都先吃掉这个一次性标记，
+       避免它把之后用户主动切分类/排序的请求也一起吞掉 */
+    const skipHydrated = hydrated.current;
+    if (skipHydrated) {
+      hydrated.current = false;
+      /* 快照条件恰好等于默认条件时不会有第二次 effect：
+         这里就把 restoredKey 清掉，否则用户以后切回同一条件会被误判为"恢复首帧"而不拉取 */
+      if (restoredKey.current === currentKey) restoredKey.current = null;
+    }
+
     if (!featureFlags.modPartsIndex) return;
-    /* 设计师 tab：与作品筛选正交，只在切入该 tab / 重试时拉一次索引 */
+    /* 设计师 tab：与作品筛选正交，只在切入该 tab / 重试时拉一次索引。
+       复用条件 = **成功完成且当前有效**；发起时只占用 pending（绑定发起代次 seq），
+       被作品查询作废后（seq 前进）再次进入会重新拉取，失败也不会永久封死。 */
     if (kind === "designers") {
       const key = `designers|${attempt}`;
-      if (designersKey.current === key) return;
-      designersKey.current = key;
+      /* ① 命中成功缓存：直接复用，但必须**接管这次进入**——
+         作废其他在途请求的代次，并清掉它们留下的 loading / error / errorKind。
+         否则设计师列表会继承作品查询的"加载中"或"加载失败"（列表被错误态挡住）。 */
+      if (designersDoneKey.current === key) {
+        seq.current++;
+        loadingRef.current = false;
+        setLoading(false);
+        setError("");
+        setErrorKind("");
+        return;
+      }
+      /* ② 同一代次下的同一 key 仍在途：等它回来即可，不动状态 */
+      const pendingSameKey = designersPendingKey.current === key && designersPendingSeq.current === seq.current;
+      if (pendingSameKey) return;
+      designersPendingKey.current = key;
       const my = ++seq.current;
+      designersPendingSeq.current = my;
       loadingRef.current = true;
       setLoading(true);
       setError("");
-      listModPartDesigners()
+      setErrorKind("");
+      /* strict：真实网络失败要冒泡成"错误 + 重试"，不能伪装成"没有设计师" */
+      listModPartDesigners(undefined, { strict: true })
         .then((list) => {
           if (my !== seq.current) return;
           setDesigners(list);
+          /* 只有成功才认领，后续进入同一 tab / 同一重试轮次直接复用 */
+          designersDoneKey.current = key;
         })
         .catch(() => {
           if (my !== seq.current) return;
           setError("设计师加载失败，请重试。");
+          setErrorKind("first");
         })
         .finally(() => {
+          /* 只释放自己占的那次 pending：若已被更新的设计师请求接管，不能清掉别人的 */
+          if (designersPendingSeq.current === my) {
+            designersPendingKey.current = "";
+            designersPendingSeq.current = -1;
+          }
           if (my === seq.current) {
             loadingRef.current = false;
             setLoading(false);
@@ -124,26 +384,57 @@ export function useModPartDiscovery() {
         });
       return;
     }
-    /* 返回恢复的首帧不重拉（快照就是离开时的服务端结果），同时作废挂载首帧的默认查询 */
-    if (restoredKey.current === queryKey) {
+    if (skipHydrated) return;
+    /* 恢复的首帧：不重拉，同时把可能残留的 loading 收干净 */
+    if (restoredKey.current === currentKey) {
       restoredKey.current = null;
       seq.current++;
+      loadingRef.current = false;
+      setLoading(false);
       return;
     }
+
+    const key = currentKey;
+    const params: QueryParams = {
+      kind,
+      category,
+      keyword: kwDeb,
+      sort: resolveModPartSort(sort),
+    };
     const my = ++seq.current;
     loadingRef.current = true;
     setLoading(true);
     setError("");
-    listModPartsPage({ page: 1, perPage: PER_PAGE, keyword: kwDeb, category, kind })
+    setErrorKind("");
+    /* 注意：**不在这里清空 items**。归属未确立期间保留上一组条件的列表（界面由
+       "加载中…" 明确标识，翻页与写快照都被归属校验挡住）——这样用户在排序/筛选
+       切换瞬间点进详情，快照仍会写"最后归属明确"的那组条件，不会错配。
+       结果回来后才整体替换。 */
+
+    listModPartsPage({ page: 1, perPage: PER_PAGE, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
+        if (liveKey.current !== key) return;
+        ownedKey.current = key;
+        ownedParams.current = params;
         setItems(r.parts);
         setTotal(r.totalItems);
         setPage(r.page);
+        setTotalPages(r.totalPages);
+        lastOwned.current = {
+          params,
+          items: r.parts,
+          total: r.totalItems,
+          page: r.page,
+          totalPages: r.totalPages,
+        };
       })
       .catch(() => {
         if (my !== seq.current) return;
-        /* 指南 03：加载失败保留旧内容，提供重试——不清列表 */
+        if (liveKey.current !== key) return;
+        /* 失败**不认领**新条件：旧列表继续按旧条件存在，错误单独呈现、翻页继续被挡；
+           否则会出现"旧列表配新条件"的混合态，快照也会跟着写错。 */
+        setErrorKind("first");
         setError("改件加载失败，请重试。");
       })
       .finally(() => {
@@ -152,25 +443,49 @@ export function useModPartDiscovery() {
           setLoading(false);
         }
       });
-  }, [kind, category, kwDeb, queryKey]);
+    // 条件全部体现在 currentKey 里，逐个列出便于阅读
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, category, kwDeb, sort, attempt, currentKey]);
 
   function loadMore() {
     if (kind === "designers") return;
+    if (loading || loadingRef.current) return;
+    const params = ownedParams.current;
+    const key = ownedKey.current;
+    /* 归属校验：列表不属于当前条件时不允许翻页 */
+    if (!params || key !== currentKey) return;
+    const currentPage = pageRef.current;
+    /* 服务端分页终止条件：页码到达 totalPages 就停（不靠去重后的条数比较） */
+    if (currentPage <= 0 || currentPage >= totalPagesRef.current) return;
+
     const my = ++seq.current;
     loadingRef.current = true;
     setLoading(true);
-    listModPartsPage({ page: page + 1, perPage: PER_PAGE, keyword: kwDeb, category, kind })
+    setError("");
+    setErrorKind("");
+    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
-        setItems((prev) => {
-          const seen = new Set(prev.map((p) => p.id));
-          return [...prev, ...r.parts.filter((p) => !seen.has(p.id))];
-        });
+        if (ownedKey.current !== key || liveKey.current !== key) return;
+        const seen = new Set(itemsRef.current.map((p) => p.id));
+        const merged = [...itemsRef.current, ...r.parts.filter((p) => !seen.has(p.id))];
+        setItems(merged);
         setTotal(r.totalItems);
         setPage(r.page);
+        setTotalPages(r.totalPages);
+        lastOwned.current = {
+          params,
+          items: merged,
+          total: r.totalItems,
+          page: r.page,
+          totalPages: r.totalPages,
+        };
       })
       .catch(() => {
+        /* 失败不推进页码：保留已有结果，重试仍读同一页 */
         if (my !== seq.current) return;
+        if (ownedKey.current !== key || liveKey.current !== key) return;
+        setErrorKind("more");
         setError("加载更多失败，请重试。");
       })
       .finally(() => {
@@ -183,6 +498,13 @@ export function useModPartDiscovery() {
 
   function retry() {
     setError("");
+    if (errorKind === "more") {
+      /* 翻页失败：页码没推进，重试读同一页，不整页重拉 */
+      setErrorKind("");
+      loadMore();
+      return;
+    }
+    setErrorKind("");
     setAttempt((a) => a + 1);
   }
 
@@ -202,50 +524,9 @@ export function useModPartDiscovery() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    navPending.current = false;
-    const snap = readSnapshot();
-    if (snap) {
-      setKind(snap.kind);
-      setCategory(snap.category);
-      setKeyword(snap.keyword);
-      setKwDeb(snap.keyword.trim());
-      setItems(snap.items);
-      setTotal(snap.total);
-      setPage(snap.page);
-      restoredKey.current = `${snap.kind}|${snap.category}|${snap.keyword.trim()}|0`;
-      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
-      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
-    }
-    const save = () => {
-      const cur = liveRef.current;
-      const pristine = cur.kind === "all" && !cur.category && !cur.keyword && cur.items.length === 0 && cur.total === 0;
-      if (pristine && loadingRef.current) return;
-      try {
-        window.sessionStorage.setItem(
-          STORE_KEY,
-          JSON.stringify({
-            kind: cur.kind,
-            category: cur.category,
-            keyword: cur.keyword,
-            items: cur.items,
-            total: cur.total,
-            page: cur.page,
-            scroll: scrollRef.current,
-          } satisfies DiscoverySnapshot)
-        );
-      } catch {
-        /* 隐私模式写不进：放弃保持，不挡浏览 */
-      }
-    };
-    window.addEventListener("pagehide", save);
-    return () => {
-      window.removeEventListener("pagehide", save);
-      save();
-    };
-    // 仅挂载/卸载：快照读写不进依赖环
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /* 归属不明且没有错误时一律按"加载中"呈现（保留的旧列表由加载指示器明确标识）；
+     设计师 tab 不走作品归属，只看自己的 loading */
+  const displayLoading = loading || (kind !== "designers" && !owned && !errorKind);
 
   return {
     kind,
@@ -254,12 +535,24 @@ export function useModPartDiscovery() {
     setCategory,
     keyword,
     setKeyword,
+    sort,
+    setSort,
     items,
     designers,
     total,
-    loading,
+    loading: displayLoading,
+    /** 正在按新条件加载：展示的是上一组条件的列表（有明确标识，且已禁用翻页） */
+    stale: kind !== "designers" && !owned && !errorKind && items.length > 0,
+    /** 新条件加载失败但旧列表还在：提示"当前是上一次成功结果"，与"加载中"分开 */
+    staleError: kind !== "designers" && !owned && errorKind === "first" && items.length > 0,
     error,
-    hasMore: kind !== "designers" && items.length < total,
+    hasMore:
+      kind !== "designers" &&
+      owned &&
+      !displayLoading &&
+      errorKind !== "more" &&
+      page > 0 &&
+      page < totalPages,
     loadMore,
     retry,
     clearFilters,

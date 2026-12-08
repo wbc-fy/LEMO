@@ -35,10 +35,14 @@ export default function ModPartDiscovery() {
     setCategory,
     keyword,
     setKeyword,
+    sort,
+    setSort,
     items,
     designers,
     total,
     loading,
+    stale,
+    staleError,
     error,
     hasMore,
     loadMore,
@@ -63,6 +67,8 @@ export default function ModPartDiscovery() {
         onKeyword={setKeyword}
         kind={kind}
         onKind={setKind}
+        sort={sort}
+        onSort={setSort}
         category={category}
         onCategory={setCategory}
       />
@@ -76,8 +82,24 @@ export default function ModPartDiscovery() {
         </div>
       ) : null}
 
+      {/* 新条件加载失败但旧列表还在：明确说明"看到的是上一次成功结果"，
+          不能继续显示"正在按新条件加载"（那会让人以为还在等） */}
+      {staleError ? (
+        <p className="lm-discovery__stale--error" role="status">
+          当前展示的是上一次成功的结果
+        </p>
+      ) : null}
+
       {firstLoad ? (
         isDesigners ? <SkeletonRows count={4} /> : <ModPartDiscoverySkeleton count={4} />
+      ) : null}
+
+      {/* 归属未确立期间保留的是上一组条件的列表：在列表**上方**给明确标识
+          （列表下方还有一条"加载中…"，长列表时可能不在视口内） */}
+      {stale ? (
+        <p className="lm-discovery__stale" role="status">
+          正在按新条件加载…
+        </p>
       ) : null}
 
       {/* 设计师 tab：索引行 + 前端按昵称/乐模号过滤；其余 tab 走作品网格 */}

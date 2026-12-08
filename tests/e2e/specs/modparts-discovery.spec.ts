@@ -345,6 +345,11 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     expect(glb, `列表不应请求 GLB：${glb.slice(0, 3).join(", ")}`).toEqual([]);
 
     // 返回保持：记录滚动位与条数 → 进详情 → 返回后恢复
+    /* Batch 02A 起，切条件期间列表上方会出现「正在按新条件加载…」条：
+       它的插入/移除会被浏览器的滚动锚定抵消若干像素（CI 实测 640 → 605）。
+       所以先等最新一次切换完全落定（旧内容标识与加载态都退场），再记录滚动位。 */
+    await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__loading")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 640));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(640);
     const before = await page.locator(CARD).count();
