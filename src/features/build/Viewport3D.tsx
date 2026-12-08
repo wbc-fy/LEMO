@@ -88,7 +88,7 @@ const NO_ASSETS: PartAssetMap = {};
 /**
  * 抽屉拖动期停渲染（2026-12-07 性能专项根因修复）：
  * 拖动期间 3D 画面本身不变，但 R3F 是常驻渲染循环——234 个零件网格的
- * useFrame + ContactShadows 每帧 5 个额外 pass 会把主线程占满，肚子抽屉
+ * useFrame + ContactShadows 每帧 5 个额外 pass 会把主线程占满，导致抽屉
  * 跟手就掉帧。这里直接订阅 workbenchStore（**不经过 React 渲染**）：
  *   拖动开始 → frameloop 切 "never"（R3F 下一帧发现 repeat=0 即停掉 rAF）；
  *   松手     → 切回 "always" 并主动 invalidate 一帧把画面接上
