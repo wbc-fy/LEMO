@@ -127,6 +127,10 @@ class QueryTimeout(RuntimeError):
     """SQLite 查询超过截止时间（progress handler 中断）。"""
 
 
+class VectorIndexMismatch(RuntimeError):
+    """启用模型时向量数量/维度/模型版本与切片不一致（R1）。"""
+
+
 @dataclass
 class DocRecord:
     doc_id: str
@@ -174,6 +178,13 @@ class SearchRow:
 class Snapshot:
     index_version: str
     rows: list[SearchRow]
+
+
+@dataclass
+class HybridSnapshot:
+    index_version: str
+    keyword_rows: list[SearchRow]
+    vector_rows: list[sqlite3.Row]
 
 
 def utc_now() -> str:
@@ -629,6 +640,42 @@ class Store:
         ).fetchone()
         return int(row[0])
 
+    @_locked
+    def assert_vector_consistency(self, expected_dim: int, model_revision: str) -> None:
+        """启用模型时：索引切片数、有效向量数、维度与模型版本必须一致（R1）。"""
+        if model_revision in {"", "none"}:
+            return
+        if self.model_revision != model_revision:
+            raise VectorIndexMismatch(
+                f"模型版本不一致：库 {self.model_revision}，请求 {model_revision}"
+            )
+        licenses = sorted(ALLOWED_LICENSES)
+        placeholders = ",".join("?" for _ in licenses)
+        chunk_count = int(
+            self.conn.execute(
+                "SELECT COUNT(*) FROM chunks c JOIN docs d ON d.doc_id = c.doc_id "
+                f"WHERE {DOC_FILTER.format(licenses=placeholders)}",
+                licenses,
+            ).fetchone()[0]
+        )
+        if chunk_count == 0:
+            return
+        rows = self.conn.execute(
+            "SELECT v.dim, COUNT(*) FROM chunk_vectors v "
+            "JOIN chunks c ON c.chunk_id = v.chunk_id "
+            "JOIN docs d ON d.doc_id = c.doc_id "
+            f"WHERE v.model_revision = ? AND {DOC_FILTER.format(licenses=placeholders)} "
+            "GROUP BY v.dim",
+            [model_revision, *licenses],
+        ).fetchall()
+        vector_count = sum(int(row[1]) for row in rows)
+        dims = {int(row[0]) for row in rows}
+        if vector_count != chunk_count or dims != {int(expected_dim)}:
+            raise VectorIndexMismatch(
+                f"向量索引不一致：切片 {chunk_count}、有效向量 {vector_count}、维度 {sorted(dims)}，"
+                f"期望维度 {expected_dim}；请全量重建"
+            )
+
     # ---------- 检索 ----------
     def _reader_connection(self) -> sqlite3.Connection | None:
         if str(self.db_path) == ":memory:":
@@ -653,6 +700,69 @@ class Store:
             rows = self._search_rows(tokens, top_k, conn)
             conn.execute("COMMIT")
             return Snapshot(index_version=version, rows=rows)
+        except sqlite3.OperationalError as exc:
+            conn.execute("ROLLBACK")
+            if "interrupted" in str(exc):
+                raise QueryTimeout("索引查询超时") from exc
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            if deadline is not None:
+                conn.set_progress_handler(None, 0)
+            if reader is not None:
+                reader.close()
+
+    @_locked
+    def hybrid_snapshot(
+        self,
+        tokens: list[str],
+        top_k: int,
+        *,
+        model_revision: str,
+        include_keyword: bool,
+        include_vectors: bool,
+        deadline_ms: float | None = None,
+    ) -> HybridSnapshot:
+        """R3：授权健康、关键词候选、向量候选与版本必须来自同一个读事务。"""
+        reader = self._reader_connection()
+        conn = reader or self.conn
+        deadline = None if deadline_ms is None else time.monotonic() + deadline_ms / 1000.0
+        if deadline is not None:
+            conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+        conn.execute("BEGIN")
+        try:
+            version_row = conn.execute("SELECT value FROM meta WHERE key = 'index_version'").fetchone()
+            version = str(version_row["value"]) if version_row else self.index_version()
+            doc_count_row = conn.execute("SELECT COUNT(*) FROM docs").fetchone()
+            health_rows = {
+                str(row["key"]): str(row["value"])
+                for row in conn.execute(
+                    "SELECT key, value FROM meta WHERE key IN ('auth_health','auth_reason')"
+                )
+            }
+            if int(doc_count_row[0]) > 0 and health_rows.get("auth_health") != "ok":
+                reason = health_rows.get("auth_reason") or "授权清单未成功校验"
+                raise IndexUnavailable(f"知识索引授权状态不可用：{reason}")
+
+            keyword_rows = self._search_rows(tokens, top_k, conn) if include_keyword and tokens else []
+            vector_rows: list[sqlite3.Row] = []
+            if include_vectors:
+                licenses = sorted(ALLOWED_LICENSES)
+                vector_rows = conn.execute(
+                    "SELECT v.chunk_id, v.doc_id, v.dim, v.vec, v.checksum, v.model_revision, "
+                    "c.section_path, c.text, c.tokens, d.source_id, d.source_url, d.source_updated_at, d.license "
+                    "FROM chunk_vectors v JOIN chunks c ON c.chunk_id = v.chunk_id "
+                    "JOIN docs d ON d.doc_id = c.doc_id "
+                    "WHERE v.model_revision = ? AND d.active = 1 AND d.authorization_status = 'approved' "
+                    "AND d.review_status = 'approved' AND d.visibility = 'public' "
+                    "AND d.license IN (" + ",".join("?" for _ in licenses) + ") "
+                    "ORDER BY v.chunk_id",
+                    [model_revision, *licenses],
+                ).fetchall()
+            conn.execute("COMMIT")
+            return HybridSnapshot(version, keyword_rows, vector_rows)
         except sqlite3.OperationalError as exc:
             conn.execute("ROLLBACK")
             if "interrupted" in str(exc):

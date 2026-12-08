@@ -25,7 +25,7 @@ VOLUME ["/data"]
 EXPOSE 8091
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)"
+  CMD python -c "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)); raise SystemExit(0 if d.get('status')=='ok' else 1)"
 
 # 只监听容器网络；compose 不发布宿主端口。
 CMD ["uvicorn", "--factory", "knowledge.api:create_app", "--host", "0.0.0.0", "--port", "8091"]

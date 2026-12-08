@@ -1,15 +1,15 @@
-"""混合检索（P1-B）：关键词 FTS5 + 向量余弦 + RRF；保留 keyword 作为降级路径。
+"""混合检索（P1-B / PR #134 R3/R4）：FTS5 + 向量 + RRF，统一读快照。
 
-安全/一致性约束：
-- 精确型号保护：查询里出现机体/比例信号时，候选切片的 token 必须**同时包含**这些信号，
-  防止向量近义召回把 RG-18/RG-190 当成 RG-19。
-- 证据预算按 tokenizer 计数（`text.count_tokens`），窗口 + 总量双重预算。
-- 查询级超时：SQLite progress handler（关键词）与逐批 deadline（向量）。
-- 检索结果与 `index_version` 尽量同源：关键词/混合走 `retrieve_snapshot`。
+- R3：授权健康、关键词候选、向量候选与 `index_version` 全部来自 `Store.hybrid_snapshot()` 的同一读事务。
+- R4：向量最低相关性过滤；型号冲突在信号过滤前判定；sufficient 只用关键词覆盖率或向量余弦，
+  **不用 RRF 分数**（RRF 只是排序融合，不是置信度）。
+- 精确型号保护：查询出现复合型号/机体/比例信号时，候选必须整体包含全部信号。
 """
 
 from __future__ import annotations
 
+import concurrent.futures
+import os
 import time
 from dataclasses import dataclass
 
@@ -29,7 +29,12 @@ from .config import (
 )
 from .embedding import Embedder, EmbeddingError, cosine_scores, validate_vector
 from .lexical import Hit, RetrievalResult, RetrievalTimeout, extract_signals
-from .store import QueryTimeout, SearchRow, Store
+from .store import IndexUnavailable, QueryTimeout, SearchRow, Store
+
+# 向量最低相关性：低于该余弦的候选直接丢弃（真实模型评测时校准，见 R4/报告）。
+MIN_VECTOR_SCORE = float(os.getenv("KNOWLEDGE_MIN_VECTOR_SCORE", "0.25"))
+# sufficient 的向量分支阈值（启发式，不是置信度；真实模型校准后冻结）。
+VECTOR_SUFFICIENT_SCORE = float(os.getenv("KNOWLEDGE_VECTOR_SUFFICIENT_SCORE", "0.55"))
 
 
 @dataclass
@@ -44,15 +49,34 @@ class Candidate:
     source_updated_at: str | None
     score: float
     coverage: float = 0.0
+    semantic: float = 0.0
 
 
 def _deadline(timeout_ms: float) -> float:
     return time.monotonic() + timeout_ms / 1000.0
 
 
+def _remaining_ms(deadline: float) -> float:
+    return max(0.0, (deadline - time.monotonic()) * 1000)
+
+
 def _check(deadline: float) -> None:
     if time.monotonic() > deadline:
         raise RetrievalTimeout("检索超过预算")
+
+
+def _embed_query_with_deadline(embedder: Embedder, query: str, deadline: float) -> np.ndarray:
+    """R7：模型推理也要有硬超时——在独立线程里跑，超时立即返回（线程被放弃）。"""
+    budget = max(0.05, deadline - time.monotonic())
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(embedder.embed_query, query)
+    try:
+        return future.result(timeout=budget)
+    except concurrent.futures.TimeoutError as exc:
+        future.cancel()
+        raise RetrievalTimeout(f"模型推理超过 {budget * 1000:.0f}ms 预算") from exc
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
 
 def _from_row(row: SearchRow, score: float) -> Candidate:
@@ -69,6 +93,20 @@ def _from_row(row: SearchRow, score: float) -> Candidate:
     )
 
 
+def _from_vector_row(row) -> Candidate:
+    return Candidate(
+        chunk_id=str(row["chunk_id"]),
+        doc_id=str(row["doc_id"]),
+        section=str(row["section_path"]),
+        text=str(row["text"]),
+        tokens=str(row["tokens"]),
+        source_id=str(row["source_id"]),
+        source_url=None if row["source_url"] is None else str(row["source_url"]),
+        source_updated_at=None if row["source_updated_at"] is None else str(row["source_updated_at"]),
+        score=0.0,
+    )
+
+
 def _coverage(candidate: Candidate, terms: set[str]) -> float:
     row_terms = set(candidate.tokens.split())
     matched = len(terms & row_terms)
@@ -76,63 +114,52 @@ def _coverage(candidate: Candidate, terms: set[str]) -> float:
     return candidate.coverage
 
 
-def _keyword_candidates(
-    store: Store, terms: set[str], pool: int, deadline: float
-) -> tuple[list[Candidate], str]:
-    snapshot = store.retrieve_snapshot(list(terms), pool, deadline_ms=max(1.0, (deadline - time.monotonic()) * 1000))
+def _keyword_candidates(rows: list[SearchRow], terms: set[str]) -> list[Candidate]:
     candidates = []
-    for row in snapshot.rows:
+    for row in rows:
         candidate = _from_row(row, 0.0)
         if _coverage(candidate, terms) > 0:
             candidates.append(candidate)
     candidates.sort(key=lambda item: (-item.coverage, item.chunk_id))
-    return candidates[:pool], snapshot.index_version
+    return candidates
 
 
 def _vector_candidates(
-    store: Store, embedder: Embedder, query: str, pool: int, deadline: float
-) -> tuple[list[Candidate], str]:
-    rows = store.load_vectors(embedder.revision)
+    rows: list, embedder: Embedder, query_vector: np.ndarray, deadline: float
+) -> list[Candidate]:
     if not rows:
-        return [], store.index_version()
-    query_vector = validate_vector(embedder.embed([query])[0], embedder.dim)
+        return []
     matrix = np.empty((len(rows), embedder.dim), dtype=np.float32)
     candidates: list[Candidate] = []
     for index, row in enumerate(rows):
         if index % 512 == 0:
             _check(deadline)
-        dim = int(row["dim"])
-        if dim != embedder.dim:
-            raise EmbeddingError(f"向量维度与模型不一致：库 {dim} vs 模型 {embedder.dim}")
-        vector = validate_vector(np.frombuffer(row["vec"], dtype=np.float32), embedder.dim)
-        matrix[index] = vector
-        candidates.append(
-            Candidate(
-                chunk_id=str(row["chunk_id"]),
-                doc_id=str(row["doc_id"]),
-                section=str(row["section_path"]),
-                text=str(row["text"]),
-                tokens=str(row["tokens"]),
-                source_id=str(row["source_id"]),
-                source_url=None if row["source_url"] is None else str(row["source_url"]),
-                source_updated_at=None if row["source_updated_at"] is None else str(row["source_updated_at"]),
-                score=0.0,
-            )
-        )
+        if int(row["dim"]) != embedder.dim:
+            raise EmbeddingError(f"向量维度与模型不一致：库 {row['dim']} vs 模型 {embedder.dim}")
+        matrix[index] = validate_vector(np.frombuffer(row["vec"], dtype=np.float32), embedder.dim)
+        candidates.append(_from_vector_row(row))
     scores = cosine_scores(matrix, query_vector)
+    filtered: list[Candidate] = []
     for candidate, score in zip(candidates, scores):
+        candidate.semantic = float(score)
         candidate.score = float(score)
-    candidates.sort(key=lambda item: (-item.score, item.chunk_id))
-    return candidates[:pool], store.index_version()
+        if candidate.semantic >= MIN_VECTOR_SCORE:
+            filtered.append(candidate)
+    filtered.sort(key=lambda item: (-item.semantic, item.chunk_id))
+    return filtered
+
+
+def _covers_signals(candidate: Candidate, signals: set[str]) -> bool:
+    return signals.issubset(set(candidate.tokens.split()))
 
 
 def _filter_model_signals(candidates: list[Candidate], signals: set[str]) -> list[Candidate]:
     if not signals:
         return candidates
-    return [candidate for candidate in candidates if signals.issubset(set(candidate.tokens.split()))]
+    return [candidate for candidate in candidates if _covers_signals(candidate, signals)]
 
 
-def _excerpt(candidate: Candidate, terms: set[str], token_limit: int, counter=None) -> str:
+def _excerpt(candidate: Candidate, terms: set[str], token_limit: int, counter) -> str:
     normalized = text_utils.normalize(candidate.text)
     positions = [normalized.find(term) for term in terms if term in normalized]
     positions = [pos for pos in positions if pos >= 0]
@@ -140,7 +167,6 @@ def _excerpt(candidate: Candidate, terms: set[str], token_limit: int, counter=No
     window = normalized[start : start + MAX_EXCERPT_CHARS]
     prefix = "…" if start > 0 else ""
     suffix = "…" if start + MAX_EXCERPT_CHARS < len(normalized) else ""
-    counter = counter or text_utils.count_tokens
     text_value = f"{prefix}{window}{suffix}"
     if counter(text_value) <= token_limit:
         return text_value
@@ -165,7 +191,7 @@ def _rrf(keyword: list[Candidate], vector: list[Candidate]) -> list[Candidate]:
         scores[candidate.chunk_id] = scores.get(candidate.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
     ordered = sorted(fused.values(), key=lambda item: (-scores[item.chunk_id], item.chunk_id))
     for candidate in ordered:
-        candidate.score = round(scores[candidate.chunk_id], 6)
+        candidate.score = round(scores[candidate.chunk_id], 6)  # 仅排序分，不是置信度
     return ordered
 
 
@@ -178,7 +204,6 @@ def retrieve_engine(
     engine: str = DEFAULT_ENGINE,
     timeout_ms: float = RETRIEVAL_TIMEOUT_MS,
     sufficient_threshold: float | None = None,
-    token_counter=None,
 ) -> RetrievalResult:
     engine = (engine or DEFAULT_ENGINE).lower()
     if engine not in {"keyword", "vector", "hybrid"}:
@@ -193,43 +218,64 @@ def retrieve_engine(
     if not terms:
         return RetrievalResult("empty", "none", store.index_version(), [], 0, 0.0)
 
-    store.assert_retrieval_allowed()
     signals = extract_signals(normalized)
-    version = store.index_version()
+    need_keyword = engine in {"keyword", "hybrid"}
+    need_vectors = engine in {"vector", "hybrid"}
+
+    query_vector = None
+    if need_vectors:
+        _check(deadline)
+        query_vector = validate_vector(
+            _embed_query_with_deadline(embedder, normalized, deadline), embedder.dim  # type: ignore[arg-type]
+        )
+        _check(deadline)
+
     try:
-        keyword: list[Candidate] = []
-        vector: list[Candidate] = []
-        if engine in {"keyword", "hybrid"}:
-            keyword, version = _keyword_candidates(store, terms, RECALL_POOL, deadline)
-        if engine in {"vector", "hybrid"}:
-            vector, version = _vector_candidates(store, embedder, normalized, RECALL_POOL, deadline)  # type: ignore[arg-type]
-
-        keyword = _filter_model_signals(keyword, signals)
-        vector = _filter_model_signals(vector, signals)
-
-        if engine == "keyword":
-            selected = keyword[:top_k]
-            for candidate in selected:
-                candidate.score = round(candidate.coverage, 4)
-        elif engine == "vector":
-            selected = vector[:top_k]
-        else:
-            selected = _rrf(keyword, vector)[:top_k]
+        snapshot = store.hybrid_snapshot(
+            list(terms),
+            RECALL_POOL,
+            model_revision=("none" if embedder is None else embedder.revision),
+            include_keyword=need_keyword,
+            include_vectors=need_vectors,
+            deadline_ms=_remaining_ms(deadline),
+        )
     except QueryTimeout as exc:
         raise RetrievalTimeout("索引查询超时") from exc
 
-    _check(deadline)
-    if not selected:
-        return RetrievalResult("empty", "none", version, [], len(terms), (time.monotonic() - started) * 1000)
+    version = snapshot.index_version
+    keyword_raw = _keyword_candidates(snapshot.keyword_rows, terms) if need_keyword else []
+    vector_raw = (
+        _vector_candidates(snapshot.vector_rows, embedder, query_vector, deadline)  # type: ignore[arg-type]
+        if need_vectors
+        else []
+    )
 
-    counter = token_counter
-    if counter is None and embedder is not None and hasattr(embedder, "count_tokens"):
-        counter = embedder.count_tokens
+    # R4：冲突在信号过滤**之前**判定，避免过滤后空集把"冲突"误判成"无资料"。
+    conflict = False
+    if len(signals) >= CONFLICT_MIN_SIGNALS:
+        raw_all = keyword_raw + vector_raw
+        if raw_all and not any(_covers_signals(candidate, signals) for candidate in raw_all):
+            conflict = True
+
+    keyword = _filter_model_signals(keyword_raw, signals)
+    vector = _filter_model_signals(vector_raw, signals)
+
+    if engine == "keyword":
+        selected = keyword[:top_k]
+        for candidate in selected:
+            candidate.score = round(candidate.coverage, 4)
+    elif engine == "vector":
+        selected = vector[:top_k]
+    else:
+        selected = _rrf(keyword[:RECALL_POOL], vector[:RECALL_POOL])[:top_k]
+
+    _check(deadline)
+    counter = embedder.count_tokens if embedder is not None and hasattr(embedder, "count_tokens") else text_utils.count_tokens
     hits: list[Hit] = []
     budget = 0
     for candidate in selected:
         excerpt = _excerpt(candidate, terms, MAX_EXCERPT_TOKENS, counter)
-        tokens_used = (counter or text_utils.count_tokens)(excerpt)
+        tokens_used = counter(excerpt)
         if hits and budget + tokens_used > MAX_TOTAL_EVIDENCE_TOKENS:
             break
         budget += tokens_used
@@ -248,13 +294,23 @@ def retrieve_engine(
             )
         )
 
-    if len(signals) >= CONFLICT_MIN_SIGNALS:
-        covered = any(signals.issubset(set(candidate.tokens.split())) for candidate in keyword + vector)
-        if not covered:
-            return RetrievalResult("ok", "conflict", version, hits, len(terms), (time.monotonic() - started) * 1000)
+    elapsed = (time.monotonic() - started) * 1000
+    if conflict:
+        return RetrievalResult("ok", "conflict", version, hits, len(terms), elapsed)
+    if not hits:
+        return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
 
-    best = max(hits, key=lambda hit: hit.matched_terms)
     threshold = SUFFICIENT_COVERAGE if sufficient_threshold is None else sufficient_threshold
-    coverage = best.matched_terms / len(terms) if terms else 0.0
-    status = "sufficient" if coverage >= threshold and best.matched_terms >= min(2, len(terms)) else "insufficient"
-    return RetrievalResult("ok", status, version, hits, len(terms), (time.monotonic() - started) * 1000)
+    max_coverage = max(candidate.coverage for candidate in selected)
+    max_semantic = max((candidate.semantic for candidate in selected), default=0.0)
+    keyword_sufficient = max_coverage >= threshold
+    vector_sufficient = need_vectors and max_semantic >= VECTOR_SUFFICIENT_SCORE
+    sufficient = keyword_sufficient or vector_sufficient
+    return RetrievalResult(
+        "ok",
+        "sufficient" if sufficient else "insufficient",
+        version,
+        hits,
+        len(terms),
+        elapsed,
+    )

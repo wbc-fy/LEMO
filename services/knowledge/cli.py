@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from knowledge import text as text_utils
@@ -38,15 +39,31 @@ from knowledge.importer import (
     AuthorizationError,
     import_authorized,
     load_authorizations,
+    load_authorizations_bytes,
     remove_by_source_id,
 )
 from knowledge.retrieval import retrieve_engine
 from knowledge.lexical import retrieve
 from knowledge.store import Store
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+def _detect_repo_root() -> Path:
+    """容器内 /app/cli.py 的 parents[2] 不存在；优先环境变量，再向上找 docs/help。"""
+    env_root = os.getenv("LEMO_REPO_ROOT")
+    if env_root:
+        return Path(env_root)
+    here = Path(__file__).resolve()
+    for candidate in [here.parent, *here.parents]:
+        if (candidate / "docs" / "help").is_dir():
+            return candidate
+    return here.parent
+
+
+REPO_ROOT = _detect_repo_root()
 FORMAL_ROOT = REPO_ROOT / "docs" / "help"
 FORMAL_AUTH = Path(__file__).resolve().parent / "corpus" / "authorizations.json"
+# 守卫只针对「仓库开发默认库」，不用 env 派生值：容器里 KNOWLEDGE_DB 指向正式库，
+# 夹具模式复用它时应由 namespace 校验兜底（见 Store._verify_mode）。
+DEV_DEFAULT_DB = REPO_ROOT / "data" / "knowledge.db"
 
 
 class CliError(RuntimeError):
@@ -76,8 +93,10 @@ def _section_matches(hit_section: str, expected: str) -> bool:
     return text_utils.normalize(hit_section) == text_utils.normalize(expected)
 
 
-def namespace_for(mode: str, root: Path) -> str:
-    """formal 用固定命名空间；fixture/diagnostic 用根目录真实路径的短哈希。"""
+def namespace_for(mode: str, root: Path, override: str | None = None) -> str:
+    """formal 用固定命名空间；fixture/diagnostic 用根目录真实路径的短哈希（可用 --namespace 覆盖）。"""
+    if override:
+        return override
     if mode == "formal":
         return FORMAL_NAMESPACE
     # 不提前 resolve：链接在 assert_corpus_root 里按原始路径校验，避免把链接解析没。
@@ -94,12 +113,25 @@ def _corpus_root_for(args: argparse.Namespace) -> Path:
 
 
 def _mark_auth_degraded(args: argparse.Namespace, reason: str) -> None:
-    """清单缺失/损坏时把已有索引标记为 degraded，让检索失败关闭（T1）。"""
+    """清单缺失/损坏时把已有索引标记为 degraded（不依赖模型加载，R5）。"""
     path = Path(args.db)
     if not path.exists():
         return
     try:
-        store = _open_store(args, embedder=_embedder(args))
+        import sqlite3
+
+        raw = sqlite3.connect(path)
+        try:
+            row = raw.execute("SELECT value FROM meta WHERE key = 'model'").fetchone()
+        finally:
+            raw.close()
+        model_revision = str(row[0]) if row and row[0] else MODEL_REVISION
+        namespace = namespace_for(
+            args.mode, _corpus_root_for(args), getattr(args, "namespace", None)
+        )
+        store = Store(
+            path, mode=args.mode, namespace=namespace, model_revision=model_revision
+        )
         try:
             store.set_auth_health("degraded", "", reason=reason)
         finally:
@@ -122,17 +154,21 @@ def _open_store(
     *,
     dry_run: bool = False,
     embedder: Embedder | None = None,
+    require_vectors: bool = True,
 ) -> Store:
     """按声明模式打开库；mode/namespace/model 会与库内 meta 校验，不一致直接拒绝。"""
     root = _corpus_root_for(args)
-    namespace = namespace_for(args.mode, root)
+    namespace = namespace_for(args.mode, root, getattr(args, "namespace", None))
     model_revision = MODEL_REVISION if embedder is None else embedder.revision
     if dry_run:
         # dry-run 不碰磁盘：内存空库预演，不创建/迁移任何文件，也不预测已有库差异。
         return Store(":memory:", mode=args.mode, namespace=namespace, model_revision=model_revision)
-    return Store(
+    store = Store(
         Path(args.db), mode=args.mode, namespace=namespace, model_revision=model_revision
     )
+    if embedder is not None and require_vectors:
+        store.assert_vector_consistency(embedder.dim, embedder.revision)
+    return store
 
 
 def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
@@ -150,9 +186,8 @@ def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
         assert_corpus_root(root)
     except Exception as exc:  # UnsafePathError / OSError
         raise CliError(f"语料根目录不可用：{exc}") from exc
-    default_db = Path.cwd() / DEFAULT_DB_PATH
-    if Path(args.db).resolve() == default_db.resolve():
-        raise CliError(f"{args.mode} 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+    if Path(args.db).resolve() == DEV_DEFAULT_DB.resolve():
+        raise CliError(f"{args.mode} 模式禁止使用仓库默认开发库，请显式 --db 指向独立文件")
     prefix = args.prefix or ""
     return root, prefix, Path(args.auth)
 
@@ -160,16 +195,19 @@ def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
 def cmd_import(args: argparse.Namespace) -> int:
     root, prefix, auth_path = _resolve_import_paths(args)
     if not auth_path.is_file():
-        _mark_auth_degraded(args, "授权清单缺失")
+        if not args.dry_run:
+            _mark_auth_degraded(args, "授权清单缺失")
         raise CliError(f"授权清单不存在：{auth_path}")
-    manifest_sha256 = hashlib.sha256(auth_path.read_bytes()).hexdigest()
+    manifest_bytes = auth_path.read_bytes()
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
     try:
-        authorizations, schema_errors = load_authorizations(auth_path)
+        authorizations, schema_errors = load_authorizations_bytes(manifest_bytes)
     except AuthorizationError as exc:
-        _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
+        if not args.dry_run:
+            _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
         raise CliError(str(exc)) from exc
     embedder = _embedder(args)
-    store = _open_store(args, dry_run=args.dry_run, embedder=embedder)
+    store = _open_store(args, dry_run=args.dry_run, embedder=embedder, require_vectors=False)
     try:
         report = import_authorized(
             store,
@@ -179,10 +217,11 @@ def cmd_import(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             schema_errors=schema_errors,
             manifest_sha256=manifest_sha256,
+            embedder=embedder,
         )
         payload = report.to_dict(dry_run=args.dry_run)
         payload["mode"] = args.mode
-        payload["namespace"] = namespace_for(args.mode, root)
+        payload["namespace"] = namespace_for(args.mode, root, getattr(args, "namespace", None))
         payload["root"] = str(root)
         payload["prefix"] = prefix
         if args.dry_run:
@@ -219,6 +258,12 @@ def cmd_stats(args: argparse.Namespace) -> int:
             "preprocess": store.get_meta("preprocess"),
             "mode": store.get_meta("mode"),
             "namespace": store.get_meta("namespace"),
+            "auth_health": store.auth_status(),
+            "vectors": (
+                store.vector_stats(store.model_revision)
+                if store.model_revision not in {"", "none"}
+                else {"vectors": 0, "dim": 0}
+            ),
         }
     finally:
         store.close()
@@ -380,6 +425,45 @@ def cmd_eval_negative(args: argparse.Namespace) -> int:
         store.close()
     if args.report:
         Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_latency(args: argparse.Namespace) -> int:
+    """同进程热态延迟 + 一次冷态（新连接首次查询）。"""
+    import statistics
+
+    embedder = _embedder(args)
+    store = _open_store(args, embedder=embedder)
+    try:
+        items = [
+            item
+            for item in _read_jsonl(Path(args.questions))
+            if item.get("enabled") and item.get("retrieval_evaluated")
+        ]
+        if args.split:
+            items = [item for item in items if item.get("split") == args.split]
+        cold_start = time.perf_counter()
+        retrieve_engine(store, "冷启动 首次查询", 5, embedder=embedder, engine=args.engine)
+        cold_ms = (time.perf_counter() - cold_start) * 1000
+        samples = []
+        for _ in range(args.repeat):
+            for item in items:
+                started = time.perf_counter()
+                retrieve_engine(store, str(item["question"]), args.top_k, embedder=embedder, engine=args.engine)
+                samples.append((time.perf_counter() - started) * 1000)
+        samples.sort()
+        payload = {
+            "engine": args.engine,
+            "n": len(samples),
+            "cold_ms": round(cold_ms, 2),
+            "p50_ms": round(statistics.median(samples), 2),
+            "p95_ms": round(samples[max(0, int(len(samples) * 0.95) - 1)], 2),
+            "max_ms": round(samples[-1], 2),
+            "index_version": store.index_version(),
+        }
+    finally:
+        store.close()
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
@@ -572,6 +656,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mode", choices=["formal", "fixture", "diagnostic"], default="formal")
     parser.add_argument("--embedder", choices=["none", "hash", "onnx"], default="none")
     parser.add_argument("--model-dir", default=None)
+    parser.add_argument("--namespace", default=None, help="覆盖模式命名空间（容器内与 service 对齐）")
     parser.add_argument("--root", help="fixture 模式语料根目录")
     parser.add_argument("--prefix", default="", help="fixture 模式 source_id 前缀（默认空）")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -607,6 +692,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_negs.add_argument("--report")
     p_negs.set_defaults(func=cmd_eval_negative)
 
+    p_lat = sub.add_parser("latency", help="同进程热态延迟 + 冷态首查")
+    p_lat.add_argument("--questions", required=True)
+    p_lat.add_argument("--split", choices=["core", "regression"], default="core")
+    p_lat.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    p_lat.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_lat.add_argument("--repeat", type=int, default=4)
+    p_lat.set_defaults(func=cmd_latency)
+
     p_cal = sub.add_parser("calibrate", help="用 core 集校准 sufficient 阈值")
     p_cal.add_argument("--questions", required=True)
     p_cal.add_argument("--split", choices=["core", "regression"], default="core")
@@ -633,12 +726,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.mode == "formal" and (args.root or args.prefix):
             raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
+        if args.mode == "formal" and getattr(args, "embedder", "none") == "hash":
+            raise CliError("正式模式禁止 HashEmbedder（仅限 fixture/diagnostic 测试）")
         if args.mode in ("fixture", "diagnostic"):
             if not args.root:
                 raise CliError(f"{args.mode} 模式必须显式 --root")
-            default_db = (Path.cwd() / DEFAULT_DB_PATH).resolve()
-            if Path(args.db).resolve() == default_db:
-                raise CliError(f"{args.mode} 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+            if Path(args.db).resolve() == DEV_DEFAULT_DB.resolve():
+                raise CliError(f"{args.mode} 模式禁止使用仓库默认开发库，请显式 --db 指向独立文件")
         return int(args.func(args))
     except CliError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
@@ -646,6 +740,11 @@ def main(argv: list[str] | None = None) -> int:
     except EmbeddingError as exc:
         print(json.dumps({"ok": False, "error": f"Embedding 不可用：{exc}"}, ensure_ascii=False), file=sys.stderr)
         return 2
+    except Exception as exc:
+        if type(exc).__name__ in {"VectorIndexMismatch", "IndexUnavailable", "IndexFormatMismatch", "IndexModeMismatch"}:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+        raise
 
 
 if __name__ == "__main__":

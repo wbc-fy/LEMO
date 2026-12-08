@@ -344,16 +344,21 @@ services:
       - "8091"
     environment:
       KNOWLEDGE_DB: /data/knowledge.db
+      KNOWLEDGE_MODE: formal
+      KNOWLEDGE_NAMESPACE: docs/help
       KNOWLEDGE_ENGINE: ${KNOWLEDGE_ENGINE:-hybrid}
       KNOWLEDGE_EMBEDDER: ${KNOWLEDGE_EMBEDDER:-onnx}
       KNOWLEDGE_MODEL_DIR: /models
+      LEMO_REPO_ROOT: /app
     volumes:
       - knowledge_data:/data
+      # 正式语料只读挂载：容器内 /app/docs/help 与 formal 固定根一致。
+      - ./docs/help:/app/docs/help:ro
       # 模型权重只读挂载；目录缺失时容器启动会因模型校验失败而拒绝服务（fail closed）。
       - ${KNOWLEDGE_MODEL_DIR_HOST:-./services/knowledge/models}:/models:ro
     healthcheck:
       test:
-        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)"]
+        ["CMD", "python", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)); raise SystemExit(0 if d.get('status')=='ok' else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3

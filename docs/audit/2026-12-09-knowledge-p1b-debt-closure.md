@@ -1,57 +1,76 @@
-# P1-B 六项技术债关闭证据（2026-12-09）
+# P1-B 六项技术债关闭证据（2026-12-09，第一轮复审后修订）
 
-> 来源：`docs/audit/2026-12-09-knowledge-p1b-todo.md`。六项全部实现并有回归测试；
-> 标注「残余」的是仍需真实模型/容器环境才能完成的验证。
+> 状态用三态：**已通过**（实现 + 自动化测试）、**部分完成**（实现但缺少真实模型/生产环境验证）、
+> **阻塞**（依赖外部授权或环境）。
+> 来源：`docs/audit/2026-12-09-knowledge-p1b-todo.md`。
 
-## 1. 真正的查询超时与取消控制
+## 汇总
 
-- `Store.retrieve_snapshot(deadline_ms=...)` 给独立读连接装 `sqlite3` progress handler，
-  每 1000 个 VM 步检查一次截止时间；超时抛 `QueryTimeout`，检索层转 `RetrievalTimeout`，
-  API 返回 503。
-- 向量检索在每 512 个向量处检查 deadline，超时同样失败关闭。
-- 测试：`test_p1b_debts.py::test_query_timeout_interrupts_long_scan`（4000 切片全表扫描，
-  `deadline_ms=0` 必须被中断）。
-- 残余：向量循环是协作式检查，单个超大矩阵运算不可抢占；真实模型下的 p99 需实测。
+| # | 条目 | 状态 | 一句话 |
+| --- | --- | --- | --- |
+| 1 | 真正的检索超时控制 | ✅ 已通过 | SQLite progress handler + 模型推理线程超时 + 统一 deadline |
+| 2 | tokenizer 证据预算 | 🟡 部分完成 | 计数抽象与 ONNX tokenizer 接入就绪；真实模型 token 数待权重实测 |
+| 3 | FTS 内容级一致性校验 | ✅ 已通过 | 行数 + 内容摘要双重校验，同数篡改可发现并重建 |
+| 4 | 独立连接并发读写 | ✅ 已通过 | `query_only` 读连接 + `busy_timeout`，写事务不阻塞检索 |
+| 5 | sufficient 阈值校准 | 🟡 部分完成 | 校准工具与规则已实现；阈值仍是 diagnostic 机制值 |
+| 6 | 万级切片版本计算成本 | ✅ 已通过（本机合成基准） | 10k 切片版本 49/150ms；容器内 CPU/内存复测待生产环境 |
 
-## 2. tokenizer 证据预算
+## 1. 查询超时与取消（已通过）
 
-- `text.count_tokens()` 作为计数抽象：CJK 一字≈1、拉丁词≈1、符号计 1。
-- `OnnxEmbedder.count_tokens()` 使用模型 `tokenizer.json` 真实计数；检索时若提供 ONNX
-  embedder，excerpt 与总预算都用它的 tokenizer。
-- 预算：单片 ≤250 token、总量 ≤1500 token；窗口按命中词位置截取后再按 token 截断。
-- 测试：`test_p1b_debts.py::test_token_budget_uses_counter`、
-  `test_p1b_retrieval.py::test_hybrid_excerpt_token_budget`。
+- `Store.retrieve_snapshot` / `hybrid_snapshot` 给连接装 progress handler（每 1000 VM 步），
+  超时抛 `QueryTimeout` → 检索层转 `RetrievalTimeout` → API 503。
+- **模型推理**：`_embed_query_with_deadline` 用线程池 `future.result(timeout=剩余预算)`，
+  超时立即失败（`test_model_inference_timeout`）。
+- 统一 deadline 覆盖 embedding + 快照 + 打分 + 截断。
+- 残余：Python 线程无法强杀，超时后该线程会在后台跑完（仅 CPU 浪费，结果被丢弃）。
 
-## 3. FTS 内容级一致性校验
+## 2. tokenizer 证据预算（部分完成）
 
-- 启动时比较 `chunks` 与 `chunks_fts` 的**行数与内容摘要**（rowid/chunk_id/tokens 的 SHA-256），
-  不再只看行数；不一致即从 chunks 全量重建，重建后再次核对。
-- 导入/删除/重建都在同一事务后更新 `fts_digest`。
-- 测试：`test_p1b_debts.py::test_fts_content_digest_detects_same_count_tamper`
-  （行数不变、篡改一条 tokens，重启后被检测并重建）。
+- 计数抽象 `text.count_tokens()`；`OnnxEmbedder.count_tokens()` 使用模型 `tokenizer.json` 真实计数。
+- 预算：单片 ≤250 token、总量 ≤1500 token；窗口先按命中词截取再按 token 截断。
+- **区分**：这是 **Embedding tokenizer**（BGE 的 XLM-R tokenizer）的计数，用于决定"喂给模型多少证据"；
+  **生成式 provider 的 tokenizer 完全不同**（中文 token 化比例、system prompt 计入方式都不同），
+  P2 必须用真实 provider 的 tokenizer 复验 1500 token 预算与上下文上限。
+- 待权重：真实 BGE tokenizer 下的 token 分布未实测。
 
-## 4. 独立连接并发读写
+## 3. FTS 内容级校验（已通过）
 
-- 文件库检索使用新的 `query_only` 只读连接（WAL），不占写锁；`load_vectors` 同样用独立读连接。
-- 写路径仍是单事务 + 写连接；版本与命中行在读者事务内一致。
-- 测试：`test_p1b_debts.py::test_read_connection_does_not_block_on_writer`
-  （写线程持有 `BEGIN IMMEDIATE` 时，检索仍能返回且 <1s）。
+- 启动比较 `chunks` 与 `chunks_fts` 的**行数 + 内容摘要**（rowid/chunk_id/tokens 的 SHA-256）；
+  不一致即全量重建，重建后复检。
+- 导入/删除/重建后在同一位置更新 `fts_digest`。
+- 测试：`test_fts_content_digest_detects_same_count_tamper`（行数不变、改一条 tokens，重启后重建）。
 
-## 5. sufficient 阈值校准
+## 4. 独立连接并发读写（已通过）
 
-- `cli.py calibrate`：只在 core 集上网格扫描（默认 0.3–0.9），目标
-  `answered_correct − 2 × false_sufficient`，平局偏向 0.6；regression 不参与选择。
-- diagnostic（HashEmbedder）结果：keyword/hybrid 选择 **0.4**（答对 13/25、误答 0）；
-  vector 无有效证据时选 0.9（回答 0）。正式阈值必须在正式语料+真实模型上重跑后冻结。
-- 测试：`test_p1b_debts.py::test_calibration_picks_threshold_from_core`。
-- 残余：0.4 是机制验证值，不是生产值；`sufficient` 始终只是检索启发式，不能作 P2 唯一放行依据。
+- 文件库检索用新的 `query_only` 只读连接（WAL 快照）；`load_vectors` 同样独立。
+- 读写连接都设 `busy_timeout=1500`，锁等待有上界。
+- 测试：`test_read_connection_does_not_block_on_writer`（写事务持锁期间检索 <1s 返回）。
+- 快照一致性：`test_snapshot_consistent_during_concurrent_write`（写线程 + 30 次 hybrid 检索，
+  版本与命中不跨版本）。
 
-## 6. 万级切片版本计算成本
+## 5. sufficient 阈值校准（部分完成）
 
-- `cli.py bench-scale` 合成 10,000 切片，测版本重算、导入、三种检索与峰值内存。
-- 结果：版本重算 **49ms（dim64）/ 150ms（dim512）**，远低于 2s 目标；
-  hybrid **783ms / 764ms**，已接近 800ms 内部预算；Python 峰值 17.8MB / 58.0MB。
-- 测试：`test_p1b_debts.py::test_bench_scale_reports_cost`（小规模，CI 中快速验证）。
-- 结论：1 万切片版本计算不是瓶颈；拉长的是向量检索与内存。超过 1 万切片按 ADR D7
-  重新评估 Qdrant（需所有者批准）。
-- 残余：容器内 CPU/内存限额与重启恢复需 Docker 环境实测（本地 daemon 不可用）。
+- `cli.py calibrate`：只在 core 上网格扫描（0.3–0.9），目标 `answered_correct − 2×false_sufficient`，
+  平局偏向 0.6；regression 不参与选择。
+- diagnostic 结果（HashEmbedder）：keyword/hybrid 选 **0.4**（答对 13/25、误答 0）；
+  vector 全网格目标值为负 → 说明哈希向量不可用于判定，诚实记录。
+- 状态为"部分完成"的原因：0.4 是机制值，真实模型 + 正式语料必须重跑并冻结；`sufficient`
+  永远只是检索启发式，P2 不得单独依赖。
+- 测试：`test_calibration_picks_threshold_from_core`。
+
+## 6. 万级切片版本成本（已通过·本机合成）
+
+- `bench-scale` 合成 10,000 切片：版本重算 **49ms（dim64）/150ms（dim512）**；hybrid **783/764ms**；
+  Python 峰值 **17.8/58.0 MB**；DB 6.6/44.5 MB。
+- 结论：版本计算不是瓶颈；512 维向量检索已接近 800ms 预算，超过 1 万切片按 ADR D7 评估 Qdrant。
+- 测试：`test_bench_scale_reports_cost`（小规模进 CI）。
+- 残余：生产/容器内 CPU 与内存限额复测（容器实测已覆盖 512m 限额下的 RSS：50.7MB current / 52.1MB peak）。
+
+## 阻塞项（不属于六项，但影响 P1-B 验收）
+
+| 项 | 阻塞原因 |
+| --- | --- |
+| 真实模型对比（BGE-small / BGE-M3） | 未获权重下载许可 |
+| Core Evidence Recall@5 ≥ 85% | 需要真实模型 + 正式语料 |
+| 正式语料基线 | 20 篇草案未获所有者授权 |
+| unseen 最终验收集 | 需独立审查方在冻结后提供 |

@@ -23,7 +23,7 @@ from .config import (
     FORMAL_NAMESPACE,
 )
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
-from .embedding import Embedder, EmbeddingError, load_embedder
+from .embedding import Embedder, EmbeddingError, HashEmbedder, load_embedder
 from .lexical import RetrievalTimeout
 from .retrieval import retrieve_engine
 from .store import IndexUnavailable, Store
@@ -53,6 +53,8 @@ def create_app(
             Path(os.getenv("KNOWLEDGE_MODEL_DIR")) if os.getenv("KNOWLEDGE_MODEL_DIR") else None,
         )
     engine_name = (engine or os.getenv("KNOWLEDGE_ENGINE") or DEFAULT_ENGINE).lower()
+    if resolved_mode == "formal" and isinstance(embedder, HashEmbedder):
+        raise EmbeddingError("正式模式禁止 HashEmbedder（仅限 fixture/diagnostic）")
     # 正式服务只接受 formal 模式的库；fixture/diagnostic 库会在这里被拒绝启动（S2）。
     store = Store(
         resolved,
@@ -60,6 +62,8 @@ def create_app(
         namespace=resolved_namespace,
         model_revision="none" if embedder is None else embedder.revision,
     )
+    if embedder is not None:
+        store.assert_vector_consistency(embedder.dim, embedder.revision)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -74,6 +78,11 @@ def create_app(
     def healthz() -> HealthResponse:
         stats = store.stats()
         auth = store.auth_status()
+        vectors = (
+            store.vector_stats(store.model_revision)
+            if store.model_revision not in {"", "none"}
+            else {"vectors": 0, "dim": 0}
+        )
         healthy = stats["docs"] == 0 or auth["health"] == "ok"
         return HealthResponse(
             status="ok" if healthy else "degraded",
@@ -87,6 +96,8 @@ def create_app(
             auth_health=auth["health"],
             auth_checked_at=auth["checked_at"],
             auth_reason=auth["reason"],
+            vectors=vectors["vectors"],
+            model_dim=vectors["dim"],
             uptime_s=int(time.time() - app.state.started_at),
         )
 

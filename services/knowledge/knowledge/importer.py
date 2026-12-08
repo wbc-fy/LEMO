@@ -193,14 +193,19 @@ def parse_authorization(raw: object, index: int) -> Authorization:
 
 
 def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]]:
+    """从文件读取并解析；CLI 应改用 bytes 版本，保证哈希与解析是同一份字节。"""
+    return load_authorizations_bytes(path.read_bytes())
+
+
+def load_authorizations_bytes(data: bytes) -> tuple[dict[str, Authorization], list[str]]:
     """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。
 
     S1/T2：重复 source_id 不接受"先到先得"——按**原始 source_id** 先做重复扫描，
     即使其中一条字段校验失败，也要把同名记录全部作废，防止"合法批准 + 非法撤销"并存时仍保留授权。
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(data.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AuthorizationError(f"授权清单不是合法 JSON：{exc}") from exc
     records = payload.get("records") if isinstance(payload, dict) else None
     if not isinstance(records, list):
@@ -286,6 +291,9 @@ def import_authorized(
     warnings: list[str] = []
     errors = list(schema_errors or [])
     approved_valid: set[str] = set()
+    if not dry_run:
+        # 导入/对账未完成时禁止检索：先降级，完整成功后再恢复 ok。
+        store.set_auth_health("degraded", manifest_sha256 or "", reason="导入与对账进行中")
 
     for source_id in sorted(authorizations):
         auth = authorizations[source_id]
@@ -378,7 +386,7 @@ def import_authorized(
         existing = store.get_document(source_id)
         vectors: list[tuple[str, bytes, float, str]] | None = None
         if embedder is not None:
-            matrix = embedder.embed([chunk.text for chunk in stored])
+            matrix = embedder.embed_documents([chunk.text for chunk in stored])
             if len(matrix) != len(stored):
                 _offline(store, source_id)
                 items.append(ImportItem(source_id, "failed", "向量数量与切片不一致，已下线旧索引"))
@@ -472,16 +480,20 @@ def import_authorized(
     except (UnsafePathError, OSError) as exc:
         warnings.append(f"列出语料文件失败：{exc}")
 
-    if not dry_run:
-        # 清单能解析并走完对账 → 授权健康恢复为 ok（T1）。
-        store.set_auth_health("ok", manifest_sha256 or "")
-
-    return ImportReport(
+    report = ImportReport(
         index_version=store.index_version(),
         items=items,
         warnings=warnings,
         errors=errors,
     )
+    if not dry_run:
+        complete = not errors and report.totals["failed"] == 0
+        if complete:
+            store.set_auth_health("ok", manifest_sha256 or "")
+        else:
+            reason = "; ".join(errors[:3]) if errors else "存在导入失败项，索引保持降级"
+            store.set_auth_health("degraded", manifest_sha256 or "", reason=reason)
+    return report
 
 
 def remove_by_source_id(store: Store, source_id: str) -> bool:

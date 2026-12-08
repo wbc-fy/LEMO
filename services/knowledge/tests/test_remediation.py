@@ -156,10 +156,35 @@ def test_formal_mode_rejects_custom_root(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_fixture_mode_rejects_default_db(tmp_path: Path) -> None:
+    """仓库开发默认库（REPO_ROOT/data/knowledge.db）不得被夹具模式写入。"""
     import cli
 
-    code = cli.main(["--mode", "fixture", "--root", str(tmp_path), "stats"])
+    code = cli.main(
+        ["--db", str(cli.DEV_DEFAULT_DB), "--mode", "fixture", "--root", str(tmp_path), "stats"]
+    )
     assert code == 2
+
+
+def test_fixture_mode_allows_other_db_with_matching_namespace(tmp_path: Path) -> None:
+    """容器场景：显式 --namespace 可与 service 对齐，不被默认库守卫误杀。"""
+    import cli
+
+    root = copy_corpus(tmp_path / "corpus", names=["build.md"])
+    db = tmp_path / "other.db"
+    code = cli.main(
+        [
+            "--db",
+            str(db),
+            "--mode",
+            "fixture",
+            "--root",
+            str(root),
+            "--namespace",
+            "fixture:container",
+            "stats",
+        ]
+    )
+    assert code == 0
 
 
 def test_root_symlink_rejected(tmp_path: Path) -> None:

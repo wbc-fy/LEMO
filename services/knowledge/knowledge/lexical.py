@@ -65,6 +65,9 @@ def extract_signals(normalized_query: str) -> set[str]:
     for token in tokens:
         if re.fullmatch(r"[a-z]{1,6}\d{1,4}", token):
             signals.add(token)
+    # 分隔写法（"RG 18" / "RG-18"）也归一成复合信号。
+    for match in re.finditer(r"\b([a-z]{1,6})\s+([0-9]{1,4})\b", normalized_query):
+        signals.add(f"{match.group(1)}{match.group(2)}")
     compact_query = text_utils.compact(normalized_query)
     for scale in SIGNAL_SCALES:
         if scale in compact_query:

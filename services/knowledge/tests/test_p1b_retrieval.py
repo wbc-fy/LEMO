@@ -49,8 +49,8 @@ def _indexed(tmp_path, files=None, dim=64):
 
 def test_hash_embedder_is_deterministic_and_normalized() -> None:
     embedder = HashEmbedder(dim=64)
-    first = embedder.embed(["发布笔记最多 9 张图", "预拼装"])
-    second = embedder.embed(["发布笔记最多 9 张图", "预拼装"])
+    first = embedder.embed_documents(["发布笔记最多 9 张图", "预拼装"])
+    second = embedder.embed_documents(["发布笔记最多 9 张图", "预拼装"])
     assert np.allclose(first, second)
     assert first.shape == (2, 64)
     assert np.allclose(np.linalg.norm(first, axis=1), 1.0, atol=1e-5)

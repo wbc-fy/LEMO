@@ -1,10 +1,15 @@
-"""Embedding 接口与实现（P1-B）。
+"""Embedding 接口与实现（P1-B / PR #134 R2）。
 
-- `OnnxEmbedder`：本地 ONNX CPU 推理（优先 bge-small-zh-v1.5，BGE-M3 仅作对照）。
-  权重必须随仓库外部提供并带 MANIFEST.json（revision / license / dim / files sha256）；
-  运行时**不下载**任何模型。
-- `HashEmbedder`：确定性测试/降级嵌入（无模型），只用于测试与开发对照，不参与正式评测。
-- 所有向量统一 L2 归一化；NaN/Inf/零向量在写入与查询两侧都拒绝。
+契约（BGE 官方参考实现）：
+- **CLS pooling**：取 `last_hidden_state[:, 0]` 后 L2 归一化（BGE 系列默认；M3 同）；
+  `pooling="mean"` 仅作为显式回退，需在 MANIFEST 写明。
+- **查询指令**：BGE-zh 官方推荐查询前缀「为这个句子生成表示以用于检索相关文章：」；
+  **文档不加指令**。`embed_query` / `embed_documents` 必须分开，禁止把指令加到文档。
+- **ONNX 输出**：优先用 MANIFEST 指定的输出名（`last_hidden_state` 或 `sentence_embedding`）；
+  取不到时退回第一个输出；二维输出视为已池化。
+- **指纹**：name + export_version + pooling + output + query_instruction + document_prefix +
+  max_length + normalize + dim + 每个权重/tokenizer 文件 SHA-256；任一变化都会换 revision。
+- 权重路径必须在模型目录内（拒绝绝对路径、`..`、符号链接）；运行时零下载。
 """
 
 from __future__ import annotations
@@ -22,16 +27,23 @@ from . import text as text_utils
 
 
 class EmbeddingError(RuntimeError):
-    """模型缺失、哈希不符、维度异常或向量非法。"""
+    """模型缺失、哈希不符、路径越界、维度异常或向量非法。"""
 
 
 class Embedder(Protocol):
     revision: str
     dim: int
     license: str
+    query_instruction: str
 
-    def embed(self, texts: list[str]) -> np.ndarray:
-        """返回 (n, dim) 的 L2 归一化 float32 矩阵。"""
+    def embed_query(self, query: str) -> np.ndarray:
+        """单条查询向量（应用查询指令）。"""
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray:
+        """文档向量（不加查询指令）。"""
+
+    def count_tokens(self, text: str) -> int:
+        """证据预算用的 tokenizer 计数。"""
 
 
 def _l2_normalize(matrix: np.ndarray) -> np.ndarray:
@@ -61,9 +73,10 @@ def validate_vector(vector: np.ndarray, dim: int) -> np.ndarray:
 
 
 class HashEmbedder:
-    """确定性 hashing 嵌入：只用于测试/开发对照，不是语义模型。"""
+    """确定性 hashing 嵌入：仅测试/开发对照，**正式模式禁止使用**（R2）。"""
 
     license = "test-only"
+    query_instruction = ""
 
     def __init__(self, dim: int = 512):
         if dim < 32:
@@ -74,7 +87,10 @@ class HashEmbedder:
     def count_tokens(self, text: str) -> int:
         return text_utils.count_tokens(text)
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed_query(self, query: str) -> np.ndarray:
+        return self.embed_documents([query])[0]
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray:
         matrix = np.zeros((len(texts), self.dim), dtype=np.float32)
         for row, value in enumerate(texts):
             for token in text_utils.tokenize(value):
@@ -88,10 +104,17 @@ class HashEmbedder:
 @dataclass(frozen=True)
 class ModelManifest:
     name: str
-    revision: str
+    revision_label: str
     dim: int
     license: str
     files: dict[str, str]
+    pooling: str
+    output: str
+    query_instruction: str
+    document_prefix: str
+    max_length: int
+    normalize: bool
+    export_version: str
 
     @classmethod
     def load(cls, model_dir: Path) -> "ModelManifest":
@@ -102,68 +125,125 @@ class ModelManifest:
             payload = json.loads(manifest_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise EmbeddingError(f"MANIFEST.json 无法解析：{exc}") from exc
-        required = {"name", "revision", "dim", "license", "files"}
-        missing = required - set(payload)
-        if missing:
-            raise EmbeddingError(f"MANIFEST.json 缺字段：{sorted(missing)}")
+        for field in ("name", "dim", "license", "files"):
+            if field not in payload:
+                raise EmbeddingError(f"MANIFEST.json 缺字段：{field}")
         files = payload["files"]
         if not isinstance(files, dict) or not files:
             raise EmbeddingError("MANIFEST.files 必须是非空对象")
         dim = int(payload["dim"])
         if dim <= 0:
             raise EmbeddingError("MANIFEST.dim 必须是正数")
+        pooling = str(payload.get("pooling", "cls")).lower()
+        if pooling not in {"cls", "mean"}:
+            raise EmbeddingError(f"MANIFEST.pooling 非法：{pooling}")
         return cls(
             name=str(payload["name"]),
-            revision=str(payload["revision"]),
+            revision_label=str(payload.get("revision", "unpinned")),
             dim=dim,
             license=str(payload["license"]),
             files={str(k): str(v).lower() for k, v in files.items()},
+            pooling=pooling,
+            output=str(payload.get("output", "last_hidden_state")),
+            query_instruction=str(payload.get("query_instruction", "")),
+            document_prefix=str(payload.get("document_prefix", "")),
+            max_length=int(payload.get("max_length", 512)),
+            normalize=bool(payload.get("normalize", True)),
+            export_version=str(payload.get("export_version", "unknown")),
         )
+
+    def _safe_file(self, model_dir: Path, name: str) -> Path:
+        candidate = Path(name)
+        if candidate.is_absolute() or any(part in ("", ".", "..") for part in candidate.parts):
+            raise EmbeddingError(f"模型文件路径非法：{name}")
+        path = model_dir / candidate
+        if path.is_symlink():
+            raise EmbeddingError(f"模型文件不允许符号链接：{name}")
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(model_dir.resolve())
+        except ValueError as exc:
+            raise EmbeddingError(f"模型文件越界：{name}") from exc
+        if not resolved.is_file():
+            raise EmbeddingError(f"模型文件缺失：{name}")
+        return resolved
 
     def verify(self, model_dir: Path) -> None:
         for name, expected in self.files.items():
-            path = model_dir / name
-            if not path.is_file():
-                raise EmbeddingError(f"模型文件缺失：{name}")
+            path = self._safe_file(model_dir, name)
             actual = hashlib.sha256(path.read_bytes()).hexdigest()
             if actual != expected:
                 raise EmbeddingError(f"模型文件哈希不符：{name}")
 
+    def fingerprint(self) -> str:
+        payload = {
+            "name": self.name,
+            "dim": self.dim,
+            "license": self.license,
+            "files": dict(sorted(self.files.items())),
+            "pooling": self.pooling,
+            "output": self.output,
+            "query_instruction": self.query_instruction,
+            "document_prefix": self.document_prefix,
+            "max_length": self.max_length,
+            "normalize": self.normalize,
+            "export_version": self.export_version,
+        }
+        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
 
 class OnnxEmbedder:
-    """ONNX Runtime CPU 推理；权重与 tokenizer 都由 MANIFEST 固定 revision 与 SHA-256。"""
+    """ONNX Runtime CPU；BGE 参考契约：CLS pooling + 查询指令 + 文档无指令。
 
-    def __init__(self, model_dir: Path):
+    `session`/`tokenizer` 只用于测试注入（真实环境从 MANIFEST 校验后的文件加载）。
+    """
+
+    def __init__(self, model_dir: Path, *, session=None, tokenizer=None, verify: bool = True):
         self.model_dir = Path(model_dir)
         self.manifest = ModelManifest.load(self.model_dir)
-        self.revision = self.manifest.revision
+        if verify:
+            self.manifest.verify(self.model_dir)
         self.dim = self.manifest.dim
         self.license = self.manifest.license
-        self.manifest.verify(self.model_dir)
+        self.query_instruction = self.manifest.query_instruction
+        self.revision = (
+            f"{self.manifest.name}-{self.manifest.export_version}-{self.manifest.fingerprint()[:12]}"
+        )
 
-        try:
-            import onnxruntime as ort  # type: ignore
-            from tokenizers import Tokenizer  # type: ignore
-        except ImportError as exc:  # pragma: no cover - 依赖未装时给出明确错误
-            raise EmbeddingError("缺少 onnxruntime/tokenizers 依赖") from exc
+        if session is None or tokenizer is None:
+            try:
+                import onnxruntime as ort  # type: ignore
+                from tokenizers import Tokenizer  # type: ignore
+            except ImportError as exc:  # pragma: no cover
+                raise EmbeddingError("缺少 onnxruntime/tokenizers 依赖") from exc
+            model_file = self.manifest._safe_file(self.model_dir, "model.onnx")
+            tokenizer_file = self.manifest._safe_file(self.model_dir, "tokenizer.json")
+            session = session or ort.InferenceSession(
+                str(model_file), providers=["CPUExecutionProvider"]
+            )
+            tokenizer = tokenizer or Tokenizer.from_file(str(tokenizer_file))
 
-        model_file = self._file("model.onnx")
-        tokenizer_file = self._file("tokenizer.json")
-        self._session = ort.InferenceSession(str(model_file), providers=["CPUExecutionProvider"])
-        self._tokenizer = Tokenizer.from_file(str(tokenizer_file))
-        self._tokenizer.enable_truncation(max_length=512)
-        self._tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
+        self._session = session
+        self._tokenizer = tokenizer
+        if hasattr(self._tokenizer, "enable_truncation"):
+            self._tokenizer.enable_truncation(max_length=self.manifest.max_length)
+            self._tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
         self._input_names = {item.name for item in self._session.get_inputs()}
-
-    def _file(self, name: str) -> Path:
-        if name not in self.manifest.files:
-            raise EmbeddingError(f"MANIFEST 未登记 {name}")
-        return self.model_dir / name
+        self._output_names = [item.name for item in self._session.get_outputs()]
 
     def count_tokens(self, text: str) -> int:
         return len(self._tokenizer.encode(text).ids)
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed_query(self, query: str) -> np.ndarray:
+        text = f"{self.manifest.query_instruction}{query}" if self.manifest.query_instruction else query
+        return self._embed([text])[0]
+
+    def embed_documents(self, texts: list[str]) -> np.ndarray:
+        prefixed = [f"{self.manifest.document_prefix}{text}" for text in texts]
+        return self._embed(prefixed)
+
+    def _embed(self, texts: list[str]) -> np.ndarray:
         encodings = self._tokenizer.encode_batch(texts)
         ids = np.asarray([enc.ids for enc in encodings], dtype=np.int64)
         mask = np.asarray([enc.attention_mask for enc in encodings], dtype=np.int64)
@@ -176,13 +256,27 @@ class OnnxEmbedder:
             feeds["token_type_ids"] = np.zeros_like(ids)
         if "input_ids" not in feeds:
             raise EmbeddingError("模型缺少 input_ids 输入")
-        outputs = self._session.run(None, feeds)
-        hidden = np.asarray(outputs[0], dtype=np.float32)
-        weights = mask[..., None].astype(np.float32)
-        summed = (hidden * weights).sum(axis=1)
-        counts = np.clip(weights.sum(axis=1), 1e-6, None)
-        pooled = summed / counts
-        return _l2_normalize(pooled)
+
+        if self.manifest.output in self._output_names:
+            outputs = self._session.run([self.manifest.output], feeds)
+            hidden = np.asarray(outputs[0], dtype=np.float32)
+        else:
+            outputs = self._session.run(None, feeds)
+            hidden = np.asarray(outputs[0], dtype=np.float32)
+
+        if hidden.ndim == 2:  # 已池化（sentence_embedding）
+            pooled = hidden
+        elif hidden.ndim == 3:
+            if self.manifest.pooling == "cls":
+                pooled = hidden[:, 0, :]
+            else:
+                weights = mask[..., None].astype(np.float32)
+                pooled = (hidden * weights).sum(axis=1) / np.clip(weights.sum(axis=1), 1e-6, None)
+        else:
+            raise EmbeddingError(f"模型输出维度不支持：{hidden.shape}")
+        if pooled.shape[1] != self.dim:
+            raise EmbeddingError(f"模型输出维度 {pooled.shape[1]} 与 MANIFEST.dim {self.dim} 不一致")
+        return _l2_normalize(pooled) if self.manifest.normalize else pooled.astype(np.float32)
 
 
 def load_embedder(kind: str, model_dir: Path | None = None) -> Embedder | None:
@@ -200,7 +294,6 @@ def load_embedder(kind: str, model_dir: Path | None = None) -> Embedder | None:
 
 
 def cosine_scores(matrix: np.ndarray, query: np.ndarray) -> np.ndarray:
-    """归一化向量的点积即余弦相似度；输入非法直接拒绝。"""
     if matrix.ndim != 2 or query.ndim != 1:
         raise EmbeddingError("余弦计算的维度不合法")
     if matrix.shape[1] != query.shape[0]:

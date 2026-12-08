@@ -52,4 +52,6 @@ class HealthResponse(BaseModel):
     auth_health: str
     auth_checked_at: str
     auth_reason: str
+    vectors: int
+    model_dim: int
     uptime_s: int
