@@ -513,6 +513,8 @@ export function useModPartDiscovery() {
     designers,
     total,
     loading: displayLoading,
+    /** 当前展示的是上一组条件的列表（结果未到）：容器据此打"旧内容"标识，且已禁用翻页 */
+    stale: kind !== "designers" && !owned && items.length > 0,
     error,
     hasMore:
       kind !== "designers" &&

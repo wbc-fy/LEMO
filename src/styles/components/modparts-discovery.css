@@ -309,6 +309,15 @@
   justify-content: space-between;
   gap: var(--lemo-space-2);
 }
+/* 「旧内容」标识：切换条件期间保留上一组列表时，在列表上方显式说明当前看到的不是新条件的结果 */
+.lm-discovery__stale {
+  margin: 0;
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
 .lm-discovery__loading {
   margin: 0;
   text-align: center;

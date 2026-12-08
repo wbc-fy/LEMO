@@ -247,8 +247,9 @@ test.describe("改件发现页 · 快照迁移与返回保持", () => {
     );
     await page.locator(".lm-discovery__sort").getByRole("button", { name: "热门", exact: true }).click();
     await expect.poll(() => held).toBe(true);
-    // 切换期间旧列表仍在，并有明确的加载标识
-    await expect(page.locator(".lm-discovery__loading")).toBeVisible();
+    // 切换期间旧列表仍在，并在列表上方给出明确的"旧内容"标识
+    await expect(page.locator(".lm-discovery__stale")).toContainText("正在按新条件加载");
+    await expect(page.locator(".lm-note")).toHaveCount(latest.length);
 
     await openDetail(page, 2);
     await page.goBack({ waitUntil: "load" });

@@ -41,6 +41,7 @@ export default function ModPartDiscovery() {
     designers,
     total,
     loading,
+    stale,
     error,
     hasMore,
     loadMore,
@@ -82,6 +83,14 @@ export default function ModPartDiscovery() {
 
       {firstLoad ? (
         isDesigners ? <SkeletonRows count={4} /> : <ModPartDiscoverySkeleton count={4} />
+      ) : null}
+
+      {/* 归属未确立期间保留的是上一组条件的列表：在列表**上方**给明确标识
+          （列表下方还有一条"加载中…"，长列表时可能不在视口内） */}
+      {stale ? (
+        <p className="lm-discovery__stale" role="status">
+          正在按新条件加载…
+        </p>
       ) : null}
 
       {/* 设计师 tab：索引行 + 前端按昵称/乐模号过滤；其余 tab 走作品网格 */}
