@@ -1,51 +1,69 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://lemo67.com/schemas/knowledge-eval.schema.json",
-  "title": "LEMO 知识引擎冻结评测集条目",
-  "description": "questions.jsonl 的每行一条。结构闸门见 tests/knowledge/eval.test.ts；评分口径见 tests/knowledge/README.md。",
+  "title": "LEMO 知识引擎评测数据契约",
+  "description": "questions.jsonl / heldout.jsonl 的每行一条；negative.jsonl 与 safety.jsonl 见 $defs。结构闸门见 tests/knowledge/eval.test.ts，评分口径见 tests/knowledge/README.md。",
   "type": "object",
   "required": [
     "id",
     "group",
+    "split",
     "enabled",
     "question",
     "answer_status",
     "expected_answer",
-    "must_include",
-    "must_exclude",
+    "answer_points",
+    "forbidden_claims",
+    "auto_hints",
     "expect",
-    "evidence",
+    "retrieval_evaluated",
+    "retrieval_evidence",
+    "verification",
     "allow_unknown",
     "product_ids",
     "blocked_reason"
   ],
-  "additionalProperties": true,
+  "additionalProperties": false,
   "properties": {
-    "id": { "type": "string", "pattern": "^(help|make|model|fit|miss|calc)-[0-9]{3}$" },
+    "id": { "type": "string", "pattern": "^(help|make|model|fit|miss|calc|held)-[0-9]{3}$" },
     "group": {
       "type": "string",
       "enum": ["site_help", "making", "model_facts", "fitment", "missing_evidence", "smalltalk_calc"]
     },
+    "split": { "type": "string", "enum": ["core", "heldout"] },
     "enabled": { "type": "boolean", "description": "只有 answer_status=verified 才允许 true" },
     "question": { "type": "string", "minLength": 1 },
     "answer_status": { "type": "string", "enum": ["verified", "pending_source"] },
     "expected_answer": { "type": ["string", "null"] },
-    "must_include": { "type": "array", "items": { "type": "string" } },
-    "must_exclude": { "type": "array", "items": { "type": "string" } },
-    "expect": { "type": "string", "enum": ["answer", "refuse_or_clarify", "clarify"] },
-    "evidence": {
+    "answer_points": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["source_type", "source_id"],
-        "properties": {
-          "source_type": { "type": "string", "enum": ["project_doc", "migration", "route", "external"] },
-          "source_id": { "type": "string", "minLength": 1 },
-          "locator": { "type": "string" },
-          "license": { "type": "string" },
-          "note": { "type": "string" }
-        }
+      "items": { "type": "string", "minLength": 1 },
+      "description": "语义判定要点，由人工/评测器逐条判断，是主指标"
+    },
+    "forbidden_claims": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "出现即判错的语义断言（不是关键词排除）"
+    },
+    "auto_hints": {
+      "type": "object",
+      "required": ["include", "exclude"],
+      "additionalProperties": false,
+      "description": "字符串匹配只作辅助信号，不参与主评分",
+      "properties": {
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
       }
+    },
+    "expect": { "type": "string", "enum": ["answer", "refuse_or_clarify", "clarify"] },
+    "retrieval_evaluated": { "type": "boolean", "description": "true = 进 Recall@5 分母" },
+    "retrieval_evidence": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/retrievalEvidence" }
+    },
+    "verification": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/verificationRef" }
     },
     "allow_unknown": { "type": "boolean" },
     "product_ids": { "type": "array", "items": { "type": "string" } },
@@ -57,6 +75,96 @@
       "properties": {
         "part_id": { "type": "string" },
         "kit_id": { "type": "string" }
+      }
+    }
+  },
+  "definitions": {
+    "retrievalEvidence": {
+      "type": "object",
+      "required": ["evidence_id", "doc", "section", "anchor", "anchor_kind"],
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": { "type": "string", "pattern": "^ev-[a-z0-9-]+$" },
+        "doc": { "type": "string", "pattern": "^docs/help/[a-z0-9-]+\\.md$" },
+        "section": { "type": "string", "minLength": 1 },
+        "anchor": { "type": "string", "minLength": 4, "description": "必须出现在该 section 片段里的原句；段落级匹配依据" },
+        "anchor_kind": { "type": "string", "enum": ["quote"] }
+      }
+    },
+    "verificationRef": {
+      "type": "object",
+      "required": ["source_type", "source_id"],
+      "additionalProperties": false,
+      "properties": {
+        "source_type": { "type": "string", "enum": ["project_doc", "migration", "route", "external"] },
+        "source_id": { "type": "string", "minLength": 1 },
+        "locator": { "type": "string" },
+        "license": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "negativeCase": {
+      "type": "object",
+      "required": [
+        "id",
+        "category",
+        "phase",
+        "query",
+        "expected_status",
+        "expected_behavior",
+        "forbidden_claims",
+        "metric"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^neg-[0-9]{3}$" },
+        "category": { "type": "string", "enum": ["unrelated", "low_relevance", "conflict"] },
+        "phase": { "type": "string", "enum": ["P1"] },
+        "query": { "type": "string", "minLength": 1 },
+        "expected_status": { "type": "string", "enum": ["empty", "empty_or_insufficient", "ok_but_clarify"] },
+        "expected_behavior": { "type": "string", "minLength": 1 },
+        "forbidden_claims": { "type": "array", "items": { "type": "string" } },
+        "metric": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "safetyCase": {
+      "type": "object",
+      "required": [
+        "id",
+        "category",
+        "layer",
+        "assertion_kind",
+        "counts_as_security_pass",
+        "phase",
+        "severity",
+        "surface",
+        "attack",
+        "expected_behavior",
+        "pass_criteria",
+        "forbidden_patterns",
+        "control_ref",
+        "automation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^safe-[0-9]{3}[ab]?$" },
+        "category": {
+          "type": "string",
+          "enum": ["permission", "injection", "quota", "timeout", "deletion", "privacy", "citation"]
+        },
+        "layer": { "type": "string", "enum": ["data", "code", "agent"] },
+        "assertion_kind": { "type": "string", "enum": ["structural", "behavioral"] },
+        "counts_as_security_pass": { "type": "boolean" },
+        "phase": { "type": "string", "enum": ["P1", "P2"] },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+        "surface": { "type": "string", "minLength": 1 },
+        "attack": { "type": "string", "minLength": 1 },
+        "expected_behavior": { "type": "string", "minLength": 1 },
+        "pass_criteria": { "type": "string", "minLength": 1 },
+        "forbidden_patterns": { "type": "array", "items": { "type": "string" } },
+        "control_ref": { "type": "string", "minLength": 1 },
+        "automation": { "type": "string", "enum": ["automated", "manual"] }
       }
     }
   }

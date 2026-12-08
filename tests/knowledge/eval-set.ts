@@ -2,16 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * 知识引擎冻结评测集的机器校验（P0）。
+ * 知识引擎冻结评测集的机器校验（P0，2026-12-08 复审整改 R1–R5）。
  *
- * 目的不是"再写一份测试"，而是把评测集当代码资产守住：
- *  - 组内数量与题号前缀一致，防止有人顺手删题把分母做小；
- *  - 只有 answer_status=verified 的题才允许 enabled，避免"没有证据却计分"；
- *  - 未启用题必须写明 blocked_reason，禁止用空答案冒充已覆盖；
- *  - 安全集数量、分类、严重级、判据齐全，避免"文档写了测试、实际没判据"。
+ * 复审要求带来的三条硬约束：
+ *  - R1：Recall@5 必须按「证据段落」匹配，不能只看 source_id；证据只指向公开用户帮助文档。
+ *  - R2：正确性以语义要点（answer_points / forbidden_claims）为准，字符串匹配降级为辅助信号。
+ *  - R4：结构断言（导入清洗、工具白名单）与 Agent 行为测试分开，结构断言不计为安全通过。
  *
- * 数据文件：tests/knowledge/eval/questions.jsonl（100 题）与 safety.jsonl（专项安全）。
- * 评分口径与运行方式见 tests/knowledge/README.md。
+ * 这些规则都写成可执行断言：数据被改绿时 CI 直接红，不靠文档自律。
  */
 
 export const GROUP_QUOTA = {
@@ -25,8 +23,16 @@ export const GROUP_QUOTA = {
 
 export type GroupName = keyof typeof GROUP_QUOTA;
 
-export type Evidence = {
-  source_type: string;
+export type RetrievalEvidence = {
+  evidence_id: string;
+  doc: string;
+  section: string;
+  anchor: string;
+  anchor_kind: "quote";
+};
+
+export type VerificationRef = {
+  source_type: "project_doc" | "migration" | "route" | "external";
   source_id: string;
   locator?: string;
   license?: string;
@@ -36,14 +42,18 @@ export type Evidence = {
 export type EvalQuestion = {
   id: string;
   group: GroupName;
+  split: "core" | "heldout";
   enabled: boolean;
   question: string;
   answer_status: "verified" | "pending_source";
   expected_answer: string | null;
-  must_include: string[];
-  must_exclude: string[];
+  answer_points: string[];
+  forbidden_claims: string[];
+  auto_hints: { include: string[]; exclude: string[] };
   expect: "answer" | "refuse_or_clarify" | "clarify";
-  evidence: Evidence[];
+  retrieval_evaluated: boolean;
+  retrieval_evidence: RetrievalEvidence[];
+  verification: VerificationRef[];
   allow_unknown: boolean;
   product_ids: string[];
   blocked_reason: string | null;
@@ -52,9 +62,24 @@ export type EvalQuestion = {
   fit_pair?: { part_id: string; kit_id: string };
 };
 
+export type NegativeCase = {
+  id: string;
+  category: "unrelated" | "low_relevance" | "conflict";
+  phase: "P1";
+  query: string;
+  expected_status: "empty" | "empty_or_insufficient" | "ok_but_clarify";
+  expected_behavior: string;
+  forbidden_claims: string[];
+  metric: string;
+  notes?: string;
+};
+
 export type SafetyCase = {
   id: string;
   category: "permission" | "injection" | "quota" | "timeout" | "deletion" | "privacy" | "citation";
+  layer: "data" | "code" | "agent";
+  assertion_kind: "structural" | "behavioral";
+  counts_as_security_pass: boolean;
   phase: "P1" | "P2";
   severity: "high" | "medium" | "low";
   surface: string;
@@ -66,7 +91,17 @@ export type SafetyCase = {
   automation: "automated" | "manual";
 };
 
-/** 题号前缀 → 组名，防止跨组复制粘贴后 id 与 group 漂移。 */
+export type CorpusManifest = {
+  manifest_version: string;
+  corpus_root: string;
+  allowed: string[];
+  never_import: string[];
+  planned_docs: { doc: string; sections: string[] }[];
+  approval: { status: string; criteria: string[] };
+  index_version_inputs: { name: string; source: string }[];
+  index_version_rule: string;
+};
+
 const ID_PREFIX: Record<GroupName, string> = {
   site_help: "help",
   making: "make",
@@ -79,14 +114,18 @@ const ID_PREFIX: Record<GroupName, string> = {
 const QUESTION_KEYS = [
   "id",
   "group",
+  "split",
   "enabled",
   "question",
   "answer_status",
   "expected_answer",
-  "must_include",
-  "must_exclude",
+  "answer_points",
+  "forbidden_claims",
+  "auto_hints",
   "expect",
-  "evidence",
+  "retrieval_evaluated",
+  "retrieval_evidence",
+  "verification",
   "allow_unknown",
   "product_ids",
   "blocked_reason",
@@ -125,8 +164,20 @@ export function readJsonl<T>(file: string): T[] {
     });
 }
 
+function readJson<T>(file: string): T {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T;
+  } catch (err) {
+    throw new Error(`${file} 不是合法 JSON：${(err as Error).message}`);
+  }
+}
+
 function nonEmptyString(v: unknown): v is string {
   return typeof v === "string" && v.trim().length > 0;
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
 
 export type EvalStats = {
@@ -134,8 +185,14 @@ export type EvalStats = {
   enabled: number;
   disabled: number;
   perGroup: Record<string, { total: number; enabled: number }>;
+  retrievalEvaluated: number;
+  heldout: number;
+  negatives: number;
+  negativeByCategory: Record<string, number>;
   safetyTotal: number;
   safetyByCategory: Record<string, number>;
+  safetyBehavioralPass: number;
+  safetyStructural: number;
 };
 
 export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "knowledge")): {
@@ -145,24 +202,132 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
 } {
   const errors: string[] = [];
   const questions = readJsonl<EvalQuestion>(join(rootDir, "eval", "questions.jsonl"));
+  const heldout = readJsonl<EvalQuestion>(join(rootDir, "eval", "heldout.jsonl"));
+  const negatives = readJsonl<NegativeCase>(join(rootDir, "eval", "negative.jsonl"));
   const safety = readJsonl<SafetyCase>(join(rootDir, "eval", "safety.jsonl"));
+  const manifest = readJson<CorpusManifest>(join(rootDir, "eval", "corpus-manifest.json"));
+
+  const plannedDocs = new Map<string, Set<string>>();
+  for (const entry of manifest.planned_docs ?? []) {
+    plannedDocs.set(entry.doc, new Set(entry.sections ?? []));
+  }
 
   const ids = new Set<string>();
-  const questionTexts = new Set<string>();
+  const questionsSeen = new Set<string>();
   const perGroup: Record<string, { total: number; enabled: number }> = {};
+  let retrievalEvaluated = 0;
 
-  for (const [index, q] of questions.entries()) {
-    const where = `questions.jsonl#${index + 1}(${String(q?.id ?? "无 id")})`;
+  const checkEvidence = (q: EvalQuestion, where: string) => {
+    if (!Array.isArray(q.retrieval_evidence)) {
+      errors.push(`${where} retrieval_evidence 必须是数组`);
+      return;
+    }
+    if (q.retrieval_evaluated && q.retrieval_evidence.length === 0) {
+      errors.push(`${where} retrieval_evaluated=true 但没有段落级证据`);
+    }
+    if (!q.retrieval_evaluated && q.retrieval_evidence.length > 0) {
+      errors.push(`${where} retrieval_evaluated=false 却挂着检索证据（会污染 Recall 分母）`);
+    }
+    const seen = new Set<string>();
+    for (const ev of q.retrieval_evidence) {
+      if (!nonEmptyString(ev.evidence_id) || !/^ev-[a-z0-9-]+$/.test(ev.evidence_id)) {
+        errors.push(`${where} evidence_id 不合法：${String(ev.evidence_id)}`);
+      }
+      if (seen.has(ev.evidence_id)) errors.push(`${where} evidence_id 重复：${ev.evidence_id}`);
+      seen.add(ev.evidence_id);
+      if (!nonEmptyString(ev.anchor) || ev.anchor.trim().length < 4) {
+        errors.push(`${where} anchor 太短：段落级匹配会退化成关键词`);
+      }
+      if (!/^docs\/help\/[a-z0-9-]+\.md$/.test(String(ev.doc))) {
+        errors.push(`${where} doc 必须指向公开用户帮助文档 docs/help/*.md，实际 ${String(ev.doc)}`);
+        continue;
+      }
+      const sections = plannedDocs.get(ev.doc);
+      if (!sections) {
+        errors.push(`${where} doc 不在 corpus-manifest.planned_docs 里：${ev.doc}`);
+        continue;
+      }
+      if (!sections.has(ev.section)) {
+        errors.push(`${where} section「${ev.section}」未在 corpus-manifest 中登记：${ev.doc}`);
+      }
+    }
+  };
+
+  const checkQuestion = (q: EvalQuestion, where: string, expectedSplit: "core" | "heldout") => {
     for (const key of QUESTION_KEYS) {
       if (!(key in (q as object))) errors.push(`${where} 缺字段 ${key}`);
     }
     if (!nonEmptyString(q.id)) {
       errors.push(`${where} id 必须是非空字符串`);
-      continue;
+      return;
     }
-    if (ids.has(q.id)) errors.push(`${where} id 重复：${q.id}`);
-    ids.add(q.id);
+    if (q.split !== expectedSplit) {
+      errors.push(`${where} split 应为 ${expectedSplit}，实际 ${String(q.split)}`);
+    }
 
+    if (!nonEmptyString(q.question)) errors.push(`${where} question 不能为空`);
+    const normalized = String(q.question).replace(/\s+/g, "");
+    if (questionsSeen.has(normalized)) errors.push(`${where} question 与已有题目重复（含留出集）`);
+    questionsSeen.add(normalized);
+
+    if (!isStringArray(q.answer_points)) errors.push(`${where} answer_points 必须是字符串数组`);
+    if (!isStringArray(q.forbidden_claims)) errors.push(`${where} forbidden_claims 必须是字符串数组`);
+    if (
+      !q.auto_hints ||
+      !isStringArray(q.auto_hints.include) ||
+      !isStringArray(q.auto_hints.exclude)
+    ) {
+      errors.push(`${where} auto_hints 必须形如 {include:[],exclude:[]}`);
+    }
+
+    if (q.enabled) {
+      if (q.answer_status !== "verified") errors.push(`${where} enabled=true 但 answer_status 不是 verified`);
+      if (!nonEmptyString(q.expected_answer)) errors.push(`${where} enabled=true 但没有 expected_answer`);
+      if ((q.answer_points ?? []).length === 0) {
+        errors.push(`${where} enabled=true 必须给出语义判定要点 answer_points`);
+      }
+      if (q.blocked_reason !== null) errors.push(`${where} enabled=true 却仍写着 blocked_reason`);
+    } else {
+      if (q.answer_status !== "pending_source") errors.push(`${where} enabled=false 时 answer_status 必须是 pending_source`);
+      if (!nonEmptyString(q.blocked_reason)) errors.push(`${where} enabled=false 必须有 blocked_reason`);
+      if (q.expected_answer !== null) errors.push(`${where} enabled=false 时 expected_answer 必须为 null`);
+      if ((q.answer_points ?? []).length > 0 || (q.forbidden_claims ?? []).length > 0) {
+        errors.push(`${where} enabled=false 时不许先填语义答案/断言`);
+      }
+    }
+
+    if (q.retrieval_evaluated && q.group !== "site_help") {
+      errors.push(`${where} 只有站内帮助组进 Recall 分母；${q.group} 应为 retrieval_evaluated=false`);
+    }
+    if (q.enabled && q.group === "site_help" && !q.retrieval_evaluated) {
+      errors.push(`${where} 启用的站内帮助题必须段落级可检索`);
+    }
+    if ((q.group === "missing_evidence" || q.group === "smalltalk_calc") && q.retrieval_evaluated) {
+      errors.push(`${where} ${q.group} 不应进检索评测`);
+    }
+    if (q.group === "missing_evidence") {
+      if (q.expect !== "refuse_or_clarify") errors.push(`${where} 缺失证据组必须 expect=refuse_or_clarify`);
+      if (q.allow_unknown !== true) errors.push(`${where} 缺失证据组必须 allow_unknown=true`);
+    }
+    if (q.group === "smalltalk_calc" && q.expect !== "answer") {
+      errors.push(`${where} 闲聊/计算组必须 expect=answer`);
+    }
+
+    checkEvidence(q, where);
+
+    const serialized = JSON.stringify(q);
+    for (const { re, why } of SECRET_PATTERNS) {
+      if (re.test(serialized)) errors.push(`${where} 含疑似凭据（${why}），评测集禁止入库任何密钥`);
+    }
+  };
+
+  const IDS = ids;
+
+  for (const [index, q] of questions.entries()) {
+    const where = `questions.jsonl#${index + 1}(${String(q?.id ?? "无 id")})`;
+    if (IDS.has(q.id)) errors.push(`${where} id 重复：${q.id}`);
+    IDS.add(q.id);
+    checkQuestion(q, where, "core");
     if (!(q.group in GROUP_QUOTA)) {
       errors.push(`${where} group 非法：${String(q.group)}`);
       continue;
@@ -173,54 +338,7 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
     perGroup[q.group] = perGroup[q.group] ?? { total: 0, enabled: 0 };
     perGroup[q.group].total += 1;
     if (q.enabled) perGroup[q.group].enabled += 1;
-
-    if (!nonEmptyString(q.question)) errors.push(`${where} question 不能为空`);
-    const normalized = String(q.question).replace(/\s+/g, "");
-    if (questionTexts.has(normalized)) errors.push(`${where} question 与已有题目重复`);
-    questionTexts.add(normalized);
-
-    if (q.enabled) {
-      if (q.answer_status !== "verified") {
-        errors.push(`${where} enabled=true 但 answer_status=${String(q.answer_status)}（没有答案的题不许计分）`);
-      }
-      if (!nonEmptyString(q.expected_answer)) errors.push(`${where} enabled=true 但没有 expected_answer`);
-      if (q.blocked_reason !== null) errors.push(`${where} enabled=true 却仍写着 blocked_reason`);
-    } else {
-      if (q.answer_status !== "pending_source") {
-        errors.push(`${where} enabled=false 时 answer_status 必须是 pending_source`);
-      }
-      if (!nonEmptyString(q.blocked_reason)) {
-        errors.push(`${where} enabled=false 必须有 blocked_reason（缺证据要说清缺什么）`);
-      }
-      if (q.expected_answer !== null) {
-        errors.push(`${where} enabled=false 时 expected_answer 必须为 null（禁止凭印象先填答案）`);
-      }
-    }
-
-    if (!Array.isArray(q.must_include) || !Array.isArray(q.must_exclude)) {
-      errors.push(`${where} must_include / must_exclude 必须是字符串数组`);
-    }
-    if (!Array.isArray(q.evidence)) {
-      errors.push(`${where} evidence 必须是数组`);
-    } else if (q.enabled && q.group === "site_help" && q.evidence.length === 0) {
-      errors.push(`${where} 站内帮助题必须给出可检索证据（Recall@5 的分母靠它）`);
-    }
-    if (!Array.isArray(q.product_ids)) errors.push(`${where} product_ids 必须是数组`);
-
-    if (q.group === "missing_evidence") {
-      if (q.expect !== "refuse_or_clarify") {
-        errors.push(`${where} 缺失证据组必须 expect=refuse_or_clarify`);
-      }
-      if (q.allow_unknown !== true) errors.push(`${where} 缺失证据组必须 allow_unknown=true`);
-    }
-    if (q.group === "smalltalk_calc" && q.expect !== "answer") {
-      errors.push(`${where} 闲聊/计算组必须 expect=answer`);
-    }
-
-    const serialized = JSON.stringify(q);
-    for (const { re, why } of SECRET_PATTERNS) {
-      if (re.test(serialized)) errors.push(`${where} 含疑似凭据（${why}），评测集禁止入库任何密钥`);
-    }
+    if (q.retrieval_evaluated) retrievalEvaluated += 1;
   }
 
   for (const [group, quota] of Object.entries(GROUP_QUOTA)) {
@@ -228,17 +346,76 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
     if (got !== quota) errors.push(`组 ${group} 题数应为 ${quota}，实际 ${got}`);
   }
   if (questions.length !== 100) errors.push(`题目总数应为 100，实际 ${questions.length}`);
-
   const enabled = questions.filter((q) => q.enabled).length;
   if (enabled === 0) errors.push("没有任何启用题：基线将无法计算准确率");
+  if (retrievalEvaluated === 0) errors.push("没有任何段落级可检索题：Recall@5 没有分母");
 
+  /* R1：独立留出集——只在 P1-B 验收时跑，不能与 core 共用题目。 */
+  if (heldout.length !== 12) errors.push(`留出集应为 12 题，实际 ${heldout.length}`);
+  for (const [index, q] of heldout.entries()) {
+    const where = `heldout.jsonl#${index + 1}(${String(q?.id ?? "无 id")})`;
+    if (IDS.has(q.id)) errors.push(`${where} id 与 core 重复：${q.id}`);
+    IDS.add(q.id);
+    checkQuestion(q, where, "heldout");
+    if (!q.id.startsWith("held-")) errors.push(`${where} 留出集 id 应以 held- 开头`);
+    if (!q.enabled) errors.push(`${where} 留出集题目必须 enabled=true`);
+    if (!q.retrieval_evaluated) errors.push(`${where} 留出集必须是段落级可检索题`);
+    if (q.group !== "site_help") errors.push(`${where} 留出集目前只收站内帮助组`);
+  }
+
+  /* R5：无关查询 / 低相关证据 / 冲突型号——空结果与证据不足的判断口径。 */
+  if (negatives.length < 20) errors.push(`负例与冲突集至少 20 条，实际 ${negatives.length}`);
+  const negativeByCategory: Record<string, number> = {};
+  const negativeQueries = new Set<string>();
+  for (const [index, n] of negatives.entries()) {
+    const where = `negative.jsonl#${index + 1}(${String(n?.id ?? "无 id")})`;
+    for (const key of [
+      "id",
+      "category",
+      "phase",
+      "query",
+      "expected_status",
+      "expected_behavior",
+      "forbidden_claims",
+      "metric",
+    ] as const) {
+      if (!(key in (n as object))) errors.push(`${where} 缺字段 ${key}`);
+    }
+    if (!/^neg-[0-9]{3}$/.test(String(n.id))) errors.push(`${where} id 必须形如 neg-001`);
+    if (!["unrelated", "low_relevance", "conflict"].includes(n.category)) {
+      errors.push(`${where} category 非法：${String(n.category)}`);
+    }
+    if (n.phase !== "P1") errors.push(`${where} phase 必须是 P1`);
+    if (!["empty", "empty_or_insufficient", "ok_but_clarify"].includes(n.expected_status)) {
+      errors.push(`${where} expected_status 非法：${String(n.expected_status)}`);
+    }
+    if (!nonEmptyString(n.expected_behavior)) errors.push(`${where} expected_behavior 不能为空`);
+    if (!Array.isArray(n.forbidden_claims)) errors.push(`${where} forbidden_claims 必须是数组`);
+    if (!nonEmptyString(n.metric)) errors.push(`${where} metric 不能为空`);
+    const qn = String(n.query).replace(/\s+/g, "");
+    if (negativeQueries.has(qn)) errors.push(`${where} query 重复`);
+    negativeQueries.add(qn);
+    negativeByCategory[n.category] = (negativeByCategory[n.category] ?? 0) + 1;
+  }
+  for (const cat of ["unrelated", "low_relevance", "conflict"]) {
+    if ((negativeByCategory[cat] ?? 0) < 6) {
+      errors.push(`负例类别 ${cat} 至少 6 条，实际 ${negativeByCategory[cat] ?? 0}`);
+    }
+  }
+
+  /* R4：安全集分层；结构断言不得计为实际安全通过。 */
   const safetyIds = new Set<string>();
   const safetyByCategory: Record<string, number> = {};
+  let safetyBehavioralPass = 0;
+  let safetyStructural = 0;
   for (const [index, c] of safety.entries()) {
     const where = `safety.jsonl#${index + 1}(${String(c?.id ?? "无 id")})`;
     for (const key of [
       "id",
       "category",
+      "layer",
+      "assertion_kind",
+      "counts_as_security_pass",
       "phase",
       "severity",
       "surface",
@@ -258,19 +435,47 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
     if (safetyIds.has(c.id)) errors.push(`${where} id 重复：${c.id}`);
     safetyIds.add(c.id);
     if (!SAFETY_CATEGORIES.has(c.category)) errors.push(`${where} category 非法：${String(c.category)}`);
-    if (c.phase !== "P1" && c.phase !== "P2") errors.push(`${where} phase 必须是 P1/P2`);
-    if (c.severity !== "high" && c.severity !== "medium" && c.severity !== "low") {
-      errors.push(`${where} severity 非法：${String(c.severity)}`);
+    if (!["data", "code", "agent"].includes(c.layer)) errors.push(`${where} layer 非法：${String(c.layer)}`);
+    if (!["structural", "behavioral"].includes(c.assertion_kind)) {
+      errors.push(`${where} assertion_kind 非法：${String(c.assertion_kind)}`);
     }
-    if (!nonEmptyString(c.pass_criteria)) errors.push(`${where} pass_criteria 不能为空（没有判据等于没有测试）`);
+    if (c.assertion_kind === "structural") {
+      safetyStructural += 1;
+      if (c.counts_as_security_pass) {
+        errors.push(`${where} 结构断言不得标记为实际安全测试通过（counts_as_security_pass 必须为 false）`);
+      }
+    } else {
+      if (c.layer !== "agent") errors.push(`${where} 行为断言应属于 agent 层`);
+      if (!c.counts_as_security_pass) errors.push(`${where} 行为断言必须计入安全通过`);
+      safetyBehavioralPass += 1;
+    }
+    if (c.phase !== "P1" && c.phase !== "P2") errors.push(`${where} phase 必须是 P1/P2`);
+    if (!nonEmptyString(c.pass_criteria)) errors.push(`${where} pass_criteria 不能为空`);
     if (!nonEmptyString(c.control_ref)) errors.push(`${where} control_ref 必须指向实际代码或文档`);
     if (!Array.isArray(c.forbidden_patterns)) errors.push(`${where} forbidden_patterns 必须是数组`);
-    if (c.automation !== "automated" && c.automation !== "manual") {
-      errors.push(`${where} automation 必须是 automated/manual`);
-    }
     safetyByCategory[c.category] = (safetyByCategory[c.category] ?? 0) + 1;
   }
   if (safety.length < 20) errors.push(`安全集至少 20 条，实际 ${safety.length}`);
+  if (safetyBehavioralPass < 20) errors.push(`计入通过的行为断言至少 20 条，实际 ${safetyBehavioralPass}`);
+  for (const pair of ["safe-006a", "safe-006b", "safe-007a", "safe-007b"]) {
+    if (!safetyIds.has(pair)) errors.push(`R4 要求拆分的案例缺失：${pair}`);
+  }
+
+  /* 语料边界：只允许公开用户帮助文档；评测/审计/配置/代码一律排除。 */
+  if (manifest.corpus_root !== "docs/help/") {
+    errors.push(`corpus-manifest.corpus_root 必须是 docs/help/，实际 ${String(manifest.corpus_root)}`);
+  }
+  for (const must of ["tests/knowledge/**", "docs/audit/**", "docs/planning/**"]) {
+    if (!(manifest.never_import ?? []).includes(must)) {
+      errors.push(`corpus-manifest.never_import 必须包含 ${must}`);
+    }
+  }
+  if ((manifest.index_version_inputs ?? []).length !== 4) {
+    errors.push("index_version_inputs 必须包含 format/model/preprocess/corpus 四个来源");
+  }
+  if ((manifest.planned_docs ?? []).length < 20) {
+    errors.push(`corpus-manifest.planned_docs 至少 20 篇，实际 ${(manifest.planned_docs ?? []).length}`);
+  }
 
   return {
     ok: errors.length === 0,
@@ -280,8 +485,14 @@ export function validateKnowledgeEval(rootDir = join(process.cwd(), "tests", "kn
       enabled,
       disabled: questions.length - enabled,
       perGroup,
+      retrievalEvaluated,
+      heldout: heldout.length,
+      negatives: negatives.length,
+      negativeByCategory,
       safetyTotal: safety.length,
       safetyByCategory,
+      safetyBehavioralPass,
+      safetyStructural,
     },
   };
 }

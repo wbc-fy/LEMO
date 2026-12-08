@@ -1,9 +1,10 @@
 # ADR-001：小乐知识引擎的组件选型与部署形态
 
-- 状态：**提议（P0 产出，待审查）**。批准后才进入 P1。
-- 日期：2026-12-08
-- 相关：[P0 基线审计](2026-12-08-knowledge-engine-baseline.md) · [P1 实施建议](2026-12-08-knowledge-engine-p1-plan.md) · [计划原文](../planning/LEMO-Knowledge-Engine-V1.0.md)
-- 决策范围：只在**建议层**定组件与边界；不写代码、不改 Compose、不部署。
+- 状态：**已采纳（2026-12-08 复审）**；D1 按审查意见确认：P1 使用独立 SQLite + FTS5 + NumPy，
+  不引入 Qdrant，不迁移 PocketBase；Qdrant 仅在规模/性能触发条件满足时再评估。
+- 日期：2026-12-08（初次 23:00，复审整改 23:50）
+- 相关：[P0 基线审计](2026-12-08-knowledge-engine-baseline.md) · [P1 实施建议](2026-12-08-knowledge-engine-p1-plan.md) · [阶段闸门](2026-12-08-knowledge-engine-stage-gates.md) · [计划原文](../planning/LEMO-Knowledge-Engine-V1.0.md)
+- 决策范围：在**建议层**定组件与边界；不写代码、不改 Compose、不部署。
 
 ## 1. 背景与约束
 
@@ -27,7 +28,7 @@
 ### D1：向量库
 
 **P1 采用「SQLite（元数据 + FTS5 关键词）+ 进程内 numpy 余弦暴力检索」，不引入 Qdrant。**
-Qdrant 保留为**升级路径**，触发条件写死在 D1.1。
+（2026-12-08 审查采纳。）Qdrant 保留为**升级路径**，触发条件写死在 D1.1。
 
 理由：
 
@@ -65,6 +66,10 @@ Qdrant 保留为**升级路径**，触发条件写死在 D1.1。
 **过渡默认值**：`bge-small-zh-v1.5`（int8/ONNX，CPU）。它让 P1 在开发机上一天内跑通闭环；
 BGE-M3 只作为对照实验，不默认下载到生产机。
 
+**阶段切分（复审补充）**：P1-A 只做服务骨架、契约、导入、清洗、幂等与关键词检索，**不引入模型推理**；
+P1-B 才做本地 Embedding、NumPy 向量检索、混合与模型对比。这样"模型下载失败/选型未定"不会堵住
+语料与导入链路，也避免把未验证的推理代码提前塞进仓库。
+
 ### D3：服务形态与部署
 
 | 项 | 决策 |
@@ -99,8 +104,36 @@ BGE-M3 只作为对照实验，不默认下载到生产机。
    原文修订靠 `content_hash` 判定，**禁止用自增序号当稳定 ID**。
 2. 索引只收 `active && review_status=approved && visibility=public` 三态齐备的切片；
    三态之外一律不出现在 `hits[]`（在 SQL 层过滤，不靠应用层事后筛）。
-3. `index_version` = `日期-模型短哈希-切片数`（如 `20261208-b3m3-0173`），响应里原样返回；
-   P2 把它写进证据元数据，便于回放定位。
+3. `index_version` 必须由**四项输入**共同决定（复审 R3）：
+
+   | 输入 | 含义 | 变更触发 |
+   | --- | --- | --- |
+   | `index_format` | 索引格式版本（chunk 表结构、ID 规则） | 任何 schema/ID 规则改动 |
+   | `embedding_model_revision` | 模型短哈希 + 修订号（如 `b3m3` / `bszh1.5`） | 换模型或换权重版本 |
+   | `preprocess_fingerprint` | 归一化规则、切片长度/重叠、别名表版本的哈希 | 改切片/清洗/别名 |
+   | `corpus_manifest_sha256` | 所有 active 文档的 `(doc_id, content_hash, version)` 清单哈希 | 增/删/改任何文档 |
+
+   `index_version = idx<format>.<model>.<preproc>.<corpus>`（例：`idx1.bszh15.a3f9.c81d`）。
+   **禁止**用日期、自增号或切片数当版本号：内容改了但时间没变、切片数撞巧相同，都会导致
+   "索引没更新却以为更新了"。四项全同 → 版本必须相同（可复现）；任一不同 → 必须重建。
+
+   清单哈希的规范：把 active 文档按 `doc_id` 升序排列，每行 `doc_id\tcontent_hash\tversion`，
+   以 `\n` 连接后取 SHA-256 前 16 位十六进制。P1-A 的实现与测试必须按此规范，换实现也要同值。
+
+### D6：语料边界（复审新增）
+
+**首批语料只允许 `docs/help/**`——经过公开性与授权审核的 LEMO 自有用户帮助资料。**
+
+明确排除（写入 `tests/knowledge/eval/corpus-manifest.json` 的 `never_import`，导入器必须按它拒绝）：
+
+- 内部安全审计与风险登记（`docs/audit/**`）、内部路线图（`docs/planning/**`）；
+- 服务器/部署/运维文档（`docs/DEPLOY.md`、`docs/OPERATIONS.md` 等）与任何含地址、口令、拓扑的内容；
+- 代码与实现（`src/**`、`backend/**`、`worker/**`、`scripts/**`）；
+- 评测题目/答案本身（`tests/knowledge/**`）——题目不是帮助文档，入库即污染评测；
+- 真实用户数据（帖子、评论、私信、展柜、个人进度）。
+
+理由：知识引擎要回答的是"用户怎么用 LEMO"，不是"LEMO 内部怎么实现"。内部资料一旦入库，
+既过不了公开性审核，也会把攻击面（路径、配置名、内部规则）带进回答。
 
 ## 3. 备选方案与否决理由
 
@@ -134,3 +167,14 @@ BGE-M3 只作为对照实验，不默认下载到生产机。
 
 **需要后续 ADR 的事项**：P2 的 provider 商业化路径（与智谱条款相关，属于商务而非技术）；
 P3 的产品标识字段迁移；P5 是否引入缓存与 reranker。
+
+## 6. 复审整改对照（2026-12-08）
+
+| 审查项 | 本 ADR 的落点 |
+| --- | --- |
+| D1 采纳 SQLite，不引 Qdrant | 状态改为「已采纳」；D1 保留 Qdrant 升级触发条件 |
+| Qdrant 按性能决定 | D1.1 三个触发条件不变，未提前引入 |
+| P1 仅本地、P2 不批准 | 见 [阶段闸门](2026-12-08-knowledge-engine-stage-gates.md) G1/G2 |
+| R3 版本生成规则 | D5.3 改为四项输入 + 清单哈希规范 |
+| R1 语料污染 | D6 语料边界 + `corpus-manifest.json` |
+| 免费条款独立登记 | 见 [供应商条款登记](2026-12-08-agent-provider-license-register.md) |
