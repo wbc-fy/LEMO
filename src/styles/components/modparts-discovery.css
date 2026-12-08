@@ -89,6 +89,30 @@
   background: var(--lemo-primary);
 }
 
+/* ---------- 排序栏（Batch 02A）：类型导航与品类筛选之间 ----------
+   紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
+   不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
+.lm-discovery__sort {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-4);
+  min-height: var(--lemo-touch-min);
+}
+.lm-discovery__sort-item {
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 400;
+  cursor: pointer;
+}
+.lm-discovery__sort-item--active {
+  color: var(--lemo-primary);
+  font-weight: 600;
+}
+
 /* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
 .lm-discovery__cats {
   display: flex;
@@ -284,6 +308,20 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--lemo-space-2);
+}
+/* 「旧内容」标识：切换条件期间保留上一组列表时，在列表上方显式说明当前看到的不是新条件的结果 */
+.lm-discovery__stale,
+.lm-discovery__stale--error {
+  margin: 0;
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  border-radius: var(--lemo-radius-sm);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+/* 新条件加载失败：措辞换成"上一次成功结果"，与"正在加载"区分 */
+.lm-discovery__stale--error {
+  color: var(--lemo-warning);
 }
 .lm-discovery__loading {
   margin: 0;

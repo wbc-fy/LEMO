@@ -15,6 +15,14 @@ export {
   listShopsByOwner,
   syncModPartKits,
   getModPartCatalog,
+  /* Batch 02A 排序：枚举 / 白名单表达式 / 默认值 / 判定与比较器（mock 与单测共用） */
+  MODPART_SORT_EXPR,
+  DEFAULT_MODPART_SORT,
+  isModPartSort,
+  resolveModPartSort,
+  modPartSortExpr,
+  compareModPartRows,
+  sortModPartRows,
 } from "./modparts/catalog";
 export type {
   ModPartCatalog,
@@ -24,6 +32,7 @@ export type {
   DesignerEntry,
   DesignerPage,
   DesignerSort,
+  ModPartSort,
 } from "./modparts/catalog";
 export {
   requestGlbTicket,
