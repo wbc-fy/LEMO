@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 修复生产预检 backup 凭据误判（2026-12-08）
+
+- **症状**：生产 `npm run deploy` 在预检阶段报 `backup:verified`，即使 `.env` 的
+  `OSS_BACKUP_AK/SK/OSS_BUCKET` 与 `LEMO_BACKUP_ACL_VERIFIED=1` 全齐。
+- **根因**：backup 容器实际消费的是 rclone 命名 `RCLONE_CONFIG_OSS_ACCESS_KEY_ID` /
+  `RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY`；`deploy-checks.mjs` 只读 `OSS_BACKUP_AK/SK`，
+  把“已配置”判成“缺失”，导致发版死锁。
+- **修复**：预检读取 backup 凭据时兼容两种命名（`OSS_BACKUP_*` 优先，回落 `RCLONE_CONFIG_OSS_*`）；
+  占位符（`<...>`）判定不变。
+- **测试**：`tests/scripts/deploy-shell.test.ts` 新增 2 例（rclone 命名通过 / 占位符仍拒绝）。
+
 ## 未发布 · PR #122 合并验收（2026-12-08）
 
 - **合并**：PR #122（`codex/v3-alpha-hardening` @ `df59961`）以 merge commit 合入 `main`，
