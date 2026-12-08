@@ -4,7 +4,7 @@
 > 推进，本轮仅执行 P0」。本报告只做**只读审计 + 评测集设计 + 选型建议**：
 > 未实现知识服务、未迁移数据库、未改任何生产配置、未合并、未部署。
 > 审计基准：`origin/main` @ `aea013e`（2026-12-08 22:31 +0800，PR #128 合并后）；
-> 生产 `/opt/lemo` @ `faa3cda`（PR #126，落后 origin/main 7 个提交）。只读探针时间 2026-12-08 23:04–23:10（Asia/Shanghai）。
+> 生产 `/opt/lemo` @ `faa3cda`（PR #126，落后 origin/main 7 个提交）。只读探针时间 2026-12-08 23:04–23:20（Asia/Shanghai）；主机地址在本文按仓库惯例记为 `<生产主机>`。
 
 ## 0. 结论摘要
 
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 读代码 | `src/app/api/agent/**`、`src/lib/agent/**`、`src/features/agent/**`、`src/lib/tools/**`、`backend/pb_hooks/agent.pb.js`、相关迁移 | §3、§4 |
 | 读文档 | `AGENTS.md`、`CLAUDE.md`、`docs/planning/AGENT-ROADMAP.md`、`docs/planning/V3-NEXT.md`、`docs/DEPLOY.md`、`docs/OPERATIONS.md`、`docs/LESSONS.md`、`README.md`、`docs/MODULES.md` | §2、§3 |
-| 只读 SSH 探针 | `60.205.4.163`：`uptime`/`free -m`/`df -h`/`nproc`/`docker ps`/`docker stats --no-stream`/`docker images`/`docker system df`/`du -sh pb_data`/`git log`/`.env` 指定键名 | §5 |
+| 只读 SSH 探针 | `<生产主机>`：`uptime`/`free -m`/`df -h`/`nproc`/`docker ps`/`docker stats --no-stream`/`docker images`/`docker system df`/`du -sh pb_data`/`git log`/`.env` 指定键名 | §5 |
 | 只读 HTTP | `https://api.lemo67.com/api/health`、`https://lemo67.com/api/health` | §2 |
 | 出口连通性 | 服务器上 `curl -I` 到 PyPI / 清华镜像 / HuggingFace / hf-mirror / ModelScope / Docker Hub / DaoCloud | §5.3 |
 | 公开条款 | 智谱用户协议（2026-11-27）、模型概览；HuggingFace 模型卡 API；Qdrant LICENSE | §6 |

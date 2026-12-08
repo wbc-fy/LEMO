@@ -1,9 +1,9 @@
 # 知识引擎评测集（冻结基线）
 
 > P0 交付物。状态：**冻结，等待 PR 审查**；随 P1 语料入库才首次产生 Recall 数字。
-> 相关报告：[基线审计](../docs/audit/2026-12-08-knowledge-engine-baseline.md) ·
-> [组件选型 ADR](../docs/audit/2026-12-08-knowledge-engine-adr-001.md) ·
-> [P1 实施建议](../docs/audit/2026-12-08-knowledge-engine-p1-plan.md)。
+> 相关报告：[基线审计](../../docs/audit/2026-12-08-knowledge-engine-baseline.md) ·
+> [组件选型 ADR](../../docs/audit/2026-12-08-knowledge-engine-adr-001.md) ·
+> [P1 实施建议](../../docs/audit/2026-12-08-knowledge-engine-p1-plan.md)。
 
 ## 1. 这份评测集要解决什么
 
