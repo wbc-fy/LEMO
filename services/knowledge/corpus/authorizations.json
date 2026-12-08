@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "正式语料授权清单。P1-A 交付时为空：docs/help 下 20 篇草案需经所有者逐篇审核（见 docs/audit/2026-12-09-knowledge-p1a-corpus-review.md）后，才逐条补入 records。未列入或 approved=false 的文档不会被导入。",
+  "records": []
+}

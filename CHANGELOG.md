@@ -2,7 +2,25 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
-## 未发布 · 小乐知识引擎 P0（2026-12-08）
+## 未发布 · 小乐知识引擎 P1-A（2026-12-09）
+
+- **范围**：只做 P1-A（关键词检索 MVP）。未接 Agent、未改 `src/`/`backend/`/迁移/生产配置，
+  未引入 Embedding/NumPy/Qdrant/reranker/Redis，未调用生成式模型、未用生产密钥、未部署。
+- **服务**：新增 `services/knowledge/`：FastAPI（`/v1/retrieve`、`/healthz`）+ SQLite + FTS5；
+  中文 2-gram + 型号归一化；`evidence_status` 四态（sufficient/insufficient/conflict/none）；
+  `index_version = idx1.none.<preproc8>.<corpus16>`（16 位十六进制，含审核/可见性/许可/授权状态）。
+- **导入**：逐篇授权记录（文件字节 SHA-256）、路径规范化与符号链接防绕过、清洗（脚本/注释/隐藏元素/零宽）、
+  章节切片、幂等 upsert、更新/删除/撤销、dry-run 与失败报告。
+- **语料**：`docs/help/` 新增 20 篇用户帮助文档草案（依据真实产品行为撰写，非评测答案反向生成），
+  逐篇审核清单与哈希见 `docs/audit/2026-12-09-knowledge-p1a-corpus-review.md`；正式授权清单仍为空。
+- **契约修订**：ADR D5.3/D6/D7、P1 计划 §4–§8、stage-gates 拆 G2-dev/G2-deploy、
+  `corpus-manifest.json` 增加 path_policy 与授权字段；heldout 保留，P1-B 增加 `unseen.jsonl`。
+- **CI**：`pr-checks.yml` 新增 `Knowledge service (P1-A)` job（Python 3.12 + 锁定依赖 + pytest）。
+- **验证**：Python `46 passed, 2 skipped`（Windows 符号链接用例跳过，CI 全跑）；
+  core 草案诊断 Recall@5 = 84%（21/25）、heldout = 91.7%（11/12）；**正式语料基线 = N/A**。
+  TS 闸门 `tsc --noEmit` / `npm test` / `next build` 见 PR。
+
+## 未发布 · 小乐知识引擎 P0 复审整改（2026-12-08）
 
 - **范围**：只做 [P0 基线审计](docs/audit/2026-12-08-knowledge-engine-baseline.md) 与评测设计。
   **未实现知识服务、未迁库、未改生产配置、未合并、未部署**；不碰 `src/`、`backend/`、Compose。
