@@ -92,8 +92,10 @@ export interface ModPartPage {
   perPage: number;
 }
 
-/** 原始行 → ModPart（摘要行与全量行共用：schema 可选列缺值天然兼容摘要投影） */
-function mapPartRow(
+/** 原始行 → ModPart（摘要行与全量行共用：schema 可选列缺值天然兼容摘要投影）。
+ * 导出仅为单测锁定「昵称回落」契约（tests/lib/modparts-author-fallback.test.ts）：
+ * users.name 为空 → 回落 users.handle；两者都空 → 空串，渲染层再回落「设计师」。 */
+export function mapPartRow(
   raw: Row,
   kitIdsByPart: Map<string, string[]>,
   authorById: Map<string, Row>

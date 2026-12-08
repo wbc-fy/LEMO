@@ -130,6 +130,9 @@ jobs:
     name: Browser E2E
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # 改件发现页视觉证据：spec 在 E2E_EVIDENCE=1 时额外产出六档宽度截图与首屏指标
+    env:
+      E2E_EVIDENCE: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -156,6 +159,14 @@ jobs:
       - name: 安装 Chromium（Playwright）
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: 改件发现页视觉证据（六档宽度截图 + 首屏指标）
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: modparts-evidence
+          path: e2e-artifacts/modparts-evidence/
+          retention-days: 14
+          if-no-files-found: warn
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

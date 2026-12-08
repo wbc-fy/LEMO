@@ -7,6 +7,7 @@
  * - 本文件 = 容器：开关门控 + 数据 hook + 空/错/骨架分支
  * - ModPartDiscoveryFilters = 筛选区（搜索 / 类型文字 tab / 品类浅粉胶囊）
  * - ModPartDiscoveryList = 作品网格 + 加载更多
+ * - ModPartDiscoverySkeleton = 发现页骨架（移动 4:5 / 桌面 16:9，与正式卡同版式）
  * - useModPartDiscovery = 服务端分页、竞态、返回保持（含纯函数快照解析）
  *
  * 口径：
@@ -18,10 +19,11 @@
  *   完整的设计师索引页仍属指南 04
  */
 import Button from "@/components/ui/Button";
-import { EmptyState, SkeletonGrid, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
 import ModPartDiscoveryFilters from "@/features/modparts/ModPartDiscoveryFilters";
 import ModPartDiscoveryList from "@/features/modparts/ModPartDiscoveryList";
+import ModPartDiscoverySkeleton from "@/features/modparts/ModPartDiscoverySkeleton";
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
@@ -75,7 +77,7 @@ export default function ModPartDiscovery() {
       ) : null}
 
       {firstLoad ? (
-        isDesigners ? <SkeletonRows count={4} /> : <SkeletonGrid count={4} ratio="4-5" />
+        isDesigners ? <SkeletonRows count={4} /> : <ModPartDiscoverySkeleton count={4} />
       ) : null}
 
       {/* 设计师 tab：索引行 + 前端按昵称/乐模号过滤；其余 tab 走作品网格 */}
