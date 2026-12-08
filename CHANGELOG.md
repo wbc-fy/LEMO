@@ -12,6 +12,19 @@
   符合"未发布前保持 1"的规则）。
 - 部署该清单后，低于 32 的已装包会收到"发现新版本"提示。
 
+## 未发布 · 生产发版（2026-12-08）
+
+- **上线**：`main` @ `d5ab1f6` 部署到生产（`/opt/lemo` 从 `f8d39ec` 快进 73 个提交），105 条迁移执行，
+  `14 个业务集合齐备`，web `Ready in 1491ms`，三查（pb/web/worker）全 ✓。
+- **配置**：生产 `.env` 补 6 键（严格模式、限流、`ADMIN_USER_ID`、`/_/` 回环白名单、
+  备份 ACL 回执、`LEMO_ALLOW_DEMO=0`），改前留 `.env.bak.*`。
+- **阻塞与修复**：预检在 pull 前跑旧 compose → 先代码快进；`backup:verified` 恒 FAIL → PR #124 兼容
+  `RCLONE_CONFIG_OSS_*` 命名（2 例回归测试）。
+- **验证**：首页 200、安全头齐全、外部 `/_/` 404、游客登录第 11 次起 429、`app-version.json` 仍为 1、
+  生产 3D 在 `prefers-reduced-motion: reduce` 下零件可见。
+- **Worker**：生产运行态 `readonly/capdrop/pids/no-new-privileges/init/非 root/根只读/tmp 可写` 全通过。
+- 详见 [生产发版记录](docs/audit/2026-12-08-production-deploy.md)。
+
 ## 未发布 · 修复生产预检 backup 凭据误判（2026-12-08）
 
 - **症状**：生产 `npm run deploy` 在预检阶段报 `backup:verified`，即使 `.env` 的
