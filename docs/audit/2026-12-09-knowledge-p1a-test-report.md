@@ -18,17 +18,17 @@
 
 ```
 python -m pytest
-46 passed, 2 skipped, 1 warning in 6.19s
+47 passed, 2 skipped, 1 warning in 7.46s
 ```
 
 2 条 skip 是 Windows 不允许普通用户创建符号链接（`test_paths.py` 的两条 symlink 用例）；
-CI 的 Ubuntu 会实际执行，预期 48 passed。
+CI 的 Ubuntu 会实际执行，预期 49 passed。
 
 | 文件 | 覆盖 |
 | --- | --- |
 | `test_api.py` | `/healthz` 字段与版本格式、空库检索、命中检索、参数校验（空查询/domain/top_k/长度/缺 body） |
 | `test_import.py` | 幂等（二次导入全 skipped）、更新需重新授权、删除、撤销、未授权文件跳过、dry-run 不写库、哈希不一致失败 |
-| `test_version.py` | 版本形状（`idx1.none.<8hex>.<16hex>`）、重启一致、可见性/授权状态变化换版、内容变化换版 |
+| `test_version.py` | 版本形状（`idx1.none.<8hex>.<16hex>`）、重启一致、可见性/授权状态变化换版、内容变化换版、备份恢复与全量重建同版本 |
 | `test_retrieve.py` | 中文命中、全半角与标点、型号写法归一化（`rg19`/`RG-19`/`ＲＧ－１９`）、证据不足、冲突、无命中、私有过滤、top_k |
 | `test_clean.py` | script/style/注释/隐藏元素整块清除、零宽字符、NUL 拒绝、全角数字归一 |
 | `test_paths.py` | 7 类越界路径、反斜杠归一、缺失文件、文件/目录符号链接、隐藏文件跳过 |

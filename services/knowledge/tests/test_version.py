@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
 from knowledge.importer import import_authorized, load_authorizations
@@ -74,3 +75,30 @@ def test_content_change_triggers_version(tmp_path: Path) -> None:
     assert report.totals["failed"] == 0
     assert store.index_version() != before
     store.close()
+
+
+def test_backup_restore_and_full_rebuild(tmp_path: Path) -> None:
+    db, root = _indexed(tmp_path)
+    store = Store(db)
+    version = store.index_version()
+    stats = store.stats()
+    store.close()
+
+    # 备份：直接复制 SQLite 文件即可恢复（WAL 已关闭连接，主文件完整）。
+    backup = tmp_path / "backup.db"
+    shutil.copy2(db, backup)
+    restored = Store(backup)
+    assert restored.index_version() == version
+    assert restored.stats() == stats
+    restored.close()
+
+    # 全量重建：同一语料 + 同一授权，重新导入必须得到同一版本（确定性）。
+    rebuilt_db = tmp_path / "rebuilt.db"
+    rebuilt = Store(rebuilt_db)
+    auth = write_authorizations(root, tmp_path / "auth.json")
+    report = import_authorized(rebuilt, root=root, authorizations=load_authorizations(auth), prefix="")
+    assert report.totals["failed"] == 0
+    assert rebuilt.index_version() == version
+    assert rebuilt.stats() == stats
+    rebuilt.close()
+
