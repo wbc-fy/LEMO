@@ -87,3 +87,37 @@ def fts_tokens(text: str) -> str:
 
 def normalize_query(query: str) -> str:
     return re.sub(r"\s+", " ", normalize(query)).strip()
+
+
+# ---- P1-B 债务 2：证据预算按 tokenizer 计数（无模型时用保守启发式） ----
+HAM = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def count_tokens(text: str) -> int:
+    """保守 token 估算：CJK 一字≈1 token，拉丁/数字按词≈1 token，其余符号计 1。
+
+    有真实 tokenizer 时（OnnxEmbedder 的 tokenizer.json）用模型计数替换这里；
+    预算逻辑只依赖这个函数，换实现不改调用方。
+    """
+    norm = normalize(text)
+    cjk = len(HAM.findall(norm))
+    words = len(WORD.findall(norm))
+    symbols = len(re.findall(r"[^\sa-z0-9\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", norm))
+    return cjk + words + symbols
+
+
+def truncate_tokens(text: str, limit: int) -> str:
+    if limit <= 0:
+        return ""
+    if count_tokens(text) <= limit:
+        return text
+    # 逐字符退让（中文≈1 token/字），避免把词切半。
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if count_tokens(text[:mid]) <= limit:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low]

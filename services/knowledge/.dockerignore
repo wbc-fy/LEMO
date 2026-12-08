@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+data/
+models/*
+!models/README.md
+!models/MANIFEST.example.json
+tests/
+fixtures/

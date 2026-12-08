@@ -32,6 +32,7 @@ from .paths import (
 )
 from .store import DocRecord, Store, StoredChunk
 from .version import metadata_fingerprint
+from .embedding import Embedder, validate_vector
 
 
 class AuthorizationError(ValueError):
@@ -279,6 +280,7 @@ def import_authorized(
     dry_run: bool = False,
     schema_errors: list[str] | None = None,
     manifest_sha256: str = "",
+    embedder: Embedder | None = None,
 ) -> ImportReport:
     items: list[ImportItem] = []
     warnings: list[str] = []
@@ -374,12 +376,32 @@ def import_authorized(
         ]
 
         existing = store.get_document(source_id)
+        vectors: list[tuple[str, bytes, float, str]] | None = None
+        if embedder is not None:
+            matrix = embedder.embed([chunk.text for chunk in stored])
+            if len(matrix) != len(stored):
+                _offline(store, source_id)
+                items.append(ImportItem(source_id, "failed", "向量数量与切片不一致，已下线旧索引"))
+                continue
+            vectors = []
+            for chunk, raw_vector in zip(stored, matrix):
+                vector = validate_vector(raw_vector, embedder.dim)
+                checksum = hashlib.sha256(
+                    vector.tobytes() + embedder.revision.encode("utf-8")
+                ).hexdigest()[:16]
+                norm = float((vector.astype("float64") ** 2).sum() ** 0.5)
+                vectors.append((chunk.chunk_id, vector.tobytes(), norm, checksum))
+
         unchanged = (
             existing is not None
             and str(existing["content_hash"]) == doc.content_hash
             and str(existing["metadata_hash"]) == doc.metadata_hash
             and str(existing["authorization_status"]) == "approved"
             and store.chunk_hashes(doc_id) == [chunk.content_hash for chunk in stored]
+            and (
+                embedder is None
+                or store.doc_vector_count(doc_id, embedder.revision) == len(stored)
+            )
         )
         if unchanged:
             items.append(
@@ -401,12 +423,25 @@ def import_authorized(
                     "dry-run 未写库",
                     chunks=len(stored),
                     content_hash=doc.content_hash,
-                    detail={"hidden_removed": cleaned.hidden_removed},
+                    detail={
+                        "hidden_removed": cleaned.hidden_removed,
+                        "vectors": 0 if vectors is None else len(vectors),
+                    },
                 )
             )
             continue
 
-        action = store.upsert_document(doc, stored, replace=True)
+        if vectors is not None:
+            store.register_model(
+                embedder.revision, type(embedder).__name__, embedder.license, embedder.dim, "local"
+            )
+        action = store.upsert_document(
+            doc,
+            stored,
+            replace=True,
+            vectors=vectors,
+            model_revision=None if embedder is None else embedder.revision,
+        )
         items.append(
             ImportItem(
                 source_id,

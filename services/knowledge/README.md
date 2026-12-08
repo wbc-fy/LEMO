@@ -11,7 +11,8 @@
 
 | 做 | 不做 |
 | --- | --- |
-| FastAPI + SQLite + FTS5 关键词检索 | Embedding / NumPy 向量 / Qdrant / reranker / Redis |
+| FastAPI + SQLite + FTS5 关键词（默认/降级） | Qdrant / Redis / reranker（未获批准） |
+| 本地 ONNX Embedding + SQLite 向量 + NumPy 余弦 + RRF 混合 | 运行时下载权重 / 云端模型 |
 | 契约：`POST /v1/retrieve`、`GET /healthz` | 修改现有 Agent 对话链路 / Next.js / PB / 迁移 |
 | 授权对账、清洗、切片、幂等、删除、撤销、FTS 重建 | 生成式模型调用 / 生产密钥 / 公网端口 |
 | `index_version` 四项输入、事务、一致读快照 | 自动抓取、管理后台、P2 引用 |
@@ -144,3 +145,48 @@ python cli.py --db data/knowledge.db eval --questions ../../tests/knowledge/eval
 3. 证据窗口 240 字：长切片里靠后的锚点可能不在 excerpt 内（这是"模型实际可见证据"的真实约束），
    P1-B 需要在预算内调整窗口或分片。
 4. 单写者 + RLock 适合当前规模；万级切片需按 ADR D7 评估 Qdrant。
+
+
+## 9. P1-B（向量 / 混合 / 技术债 / Docker）
+
+### 9.1 检索引擎
+
+- `keyword`（默认，P1-A 路径）／`vector`／`hybrid`；环境变量 `KNOWLEDGE_ENGINE`。
+- 向量：`chunk_vectors` 表 + NumPy 余弦；模型 revision 进入 `index_version`。
+- 混合：关键词 top10 + 向量 top10 → RRF(k=60) → top5；精确型号信号必须整体命中候选。
+- 导入时同事务写 docs/chunks/FTS/vectors/version；删除/撤销同步级联删除向量。
+
+### 9.2 Embedding
+
+- `Embedder` 协议：`HashEmbedder`（仅测试/开发对照）与 `OnnxEmbedder`（CPU）。
+- 权重放在 `models/`，必须带 `MANIFEST.json`（revision/dim/license/文件 SHA-256）；
+  校验失败直接拒绝加载；运行时零下载。详见 [models/README.md](models/README.md)。
+
+### 9.3 评测 / 校准 / 规模
+
+```bash
+python cli.py --db data/knowledge.db --embedder onnx --model-dir models \
+  eval --questions ../../tests/knowledge/eval/questions.jsonl --split core --engine hybrid
+python cli.py ... eval-negative --questions ../../tests/knowledge/eval/negative.jsonl --engine hybrid
+python cli.py ... calibrate --questions ../../tests/knowledge/eval/questions.jsonl --split core --engine hybrid
+python cli.py bench-scale --chunks 10000 --dim 512
+```
+
+- 指标分开：`candidate_recall@k`（返回切片）与 `evidence_recall@k`（模型可见 excerpt）。
+- 默认 k=5；`sufficient` 只是检索启发式，不是事实可信度。
+- 1 万切片、512 维：版本重算 150ms、hybrid ~764ms、Python 峰值 ~58MB。
+
+### 9.4 Docker（默认关闭）
+
+```bash
+COMPOSE_PROFILES=proxy,knowledge docker compose up -d knowledge
+```
+
+- 无宿主端口（仅 expose 8091）；`mem_limit: 512m`、`cpus: "1.0"`；healthcheck 探 `/healthz`。
+- 权重只读挂载、运行时零下载；`knowledge_data` 卷持久化。
+
+### 9.5 测试
+
+```bash
+python -m pytest   # 119 例：契约/导入/路径/清洗/检索/版本/安全/向量/混合/六项技术债
+```

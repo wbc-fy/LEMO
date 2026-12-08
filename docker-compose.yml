@@ -326,6 +326,39 @@ services:
       pocketbase:
         condition: service_healthy
 
+  # ---- P1-B 知识服务（**默认不启动**，profiles 门控）----
+  # 与 caddy/worker 同款：`docker compose up -d` 不带它；启用 = `COMPOSE_PROFILES=proxy,knowledge`
+  # 或显式 `docker compose --profile knowledge up -d knowledge`。
+  # 约束：不发布宿主端口（只 expose 给 compose 内网）；运行时绝不下载权重；
+  #      模型目录只读挂载，必须含 MANIFEST.json（revision/许可/SHA-256）。
+  knowledge:
+    profiles: ["knowledge"]
+    build:
+      context: ./services/knowledge
+    container_name: lemo-knowledge
+    restart: unless-stopped
+    # 与 PB/web 同款"爆炸半径上限"：超限被杀并重启，而不是拖垮整机。
+    mem_limit: 512m
+    cpus: "1.0"
+    expose:
+      - "8091"
+    environment:
+      KNOWLEDGE_DB: /data/knowledge.db
+      KNOWLEDGE_ENGINE: ${KNOWLEDGE_ENGINE:-hybrid}
+      KNOWLEDGE_EMBEDDER: ${KNOWLEDGE_EMBEDDER:-onnx}
+      KNOWLEDGE_MODEL_DIR: /models
+    volumes:
+      - knowledge_data:/data
+      # 模型权重只读挂载；目录缺失时容器启动会因模型校验失败而拒绝服务（fail closed）。
+      - ${KNOWLEDGE_MODEL_DIR_HOST:-./services/knowledge/models}:/models:ro
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
 volumes:
   worker_auth:
   pb_data:
@@ -333,3 +366,4 @@ volumes:
   caddy_config:
   caddy_logs:
   backup_state:
+  knowledge_data:

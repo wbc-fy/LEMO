@@ -13,6 +13,7 @@ evidence_status 四态：
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 
@@ -60,6 +61,10 @@ class RetrievalResult:
 def extract_signals(normalized_query: str) -> set[str]:
     tokens = set(text_utils.tokenize(normalized_query))
     signals = {token for token in tokens if token in SIGNAL_FAMILIES}
+    # 型号复合词（rg18 / mg19 / rg190）必须整体作为信号，否则"rg"会把相近型号全放进来。
+    for token in tokens:
+        if re.fullmatch(r"[a-z]{1,6}\d{1,4}", token):
+            signals.add(token)
     compact_query = text_utils.compact(normalized_query)
     for scale in SIGNAL_SCALES:
         if scale in compact_query:

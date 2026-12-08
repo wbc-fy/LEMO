@@ -2,6 +2,24 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B（2026-12-09）
+
+- **范围**：在 P1-A 只读服务上增加 Embedding / 向量 / 混合检索与六项技术债；
+  不接 Agent、不改 Next.js/PB/生产配置、不部署、不调生成式模型。模型权重与正式语料未授权，
+  模型对比与正式基线保持 BLOCKED/N/A。
+- **T1–T3**：授权健康状态与失败关闭（清单缺失/损坏 → degraded + 检索 503，恢复重新校验）；
+  重复 source_id 覆盖字段非法记录、全部作废并下线；CLI 不再提前 resolve，根/祖先链接在解析前拒绝。
+- **Embedding**：`Embedder` 协议、`HashEmbedder`（仅测试）、`OnnxEmbedder`（ONNX CPU）；
+  MANIFEST 固定 revision/dim/license/文件 SHA-256；维度/NaN/零向量校验；运行时零下载。
+- **向量与混合**：SQLite `chunk_vectors` + NumPy 余弦；FTS5 + 向量 RRF(k=60)；keyword 保留为默认/降级；
+  精确型号保护（复合型号 token 必须整体命中，RG-18/RG-190 不被 RG-19 召回）。
+- **六项技术债**：progress handler 查询超时；tokenizer 证据预算（ONNX tokenizer）；FTS 内容摘要校验；
+  独立只读连接并发；core 集阈值校准；1 万切片版本/检索基准（版本 49/150ms，hybrid ~764–783ms）。
+- **Docker**：新增默认关闭的 `knowledge` profile（无宿主端口、512m/1 CPU、健康检查、权重只读挂载）；
+  CI 构建镜像验证 Dockerfile。
+- **验证**：Python 119 passed / 8 skipped；diagnostic（HashEmbedder）core 20/25=80%、
+  regression 11/12=91.7%、负例 18–20/20；正式基线 N/A；模型对比 BLOCKED（无权重许可）。
+
 ## 未发布 · 小乐知识引擎 P1-A 第二轮复审收尾（2026-12-09）
 
 - **范围**：PR #132 第二轮复审 S1–S3 收尾；仍只做 P1-A，不引入模型/向量、不接 Agent、

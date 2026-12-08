@@ -27,16 +27,20 @@ from pathlib import Path
 from knowledge import text as text_utils
 from knowledge.config import (
     DEFAULT_DB_PATH,
+    DEFAULT_ENGINE,
     DEFAULT_TOP_K,
     FORMAL_NAMESPACE,
     FORMAL_SOURCE_PREFIX,
+    MODEL_REVISION,
 )
+from knowledge.embedding import Embedder, EmbeddingError, HashEmbedder, load_embedder
 from knowledge.importer import (
     AuthorizationError,
     import_authorized,
     load_authorizations,
     remove_by_source_id,
 )
+from knowledge.retrieval import retrieve_engine
 from knowledge.lexical import retrieve
 from knowledge.store import Store
 
@@ -95,7 +99,7 @@ def _mark_auth_degraded(args: argparse.Namespace, reason: str) -> None:
     if not path.exists():
         return
     try:
-        store = _open_store(args)
+        store = _open_store(args, embedder=_embedder(args))
         try:
             store.set_auth_health("degraded", "", reason=reason)
         finally:
@@ -107,14 +111,28 @@ def _mark_auth_degraded(args: argparse.Namespace, reason: str) -> None:
         )
 
 
-def _open_store(args: argparse.Namespace, *, dry_run: bool = False) -> Store:
-    """按声明模式打开库；mode/namespace 会与库内 meta 校验，不一致直接拒绝。"""
+def _embedder(args: argparse.Namespace) -> Embedder | None:
+    kind = getattr(args, "embedder", "none")
+    model_dir = getattr(args, "model_dir", None)
+    return load_embedder(kind, Path(model_dir) if model_dir else None)
+
+
+def _open_store(
+    args: argparse.Namespace,
+    *,
+    dry_run: bool = False,
+    embedder: Embedder | None = None,
+) -> Store:
+    """按声明模式打开库；mode/namespace/model 会与库内 meta 校验，不一致直接拒绝。"""
     root = _corpus_root_for(args)
     namespace = namespace_for(args.mode, root)
+    model_revision = MODEL_REVISION if embedder is None else embedder.revision
     if dry_run:
         # dry-run 不碰磁盘：内存空库预演，不创建/迁移任何文件，也不预测已有库差异。
-        return Store(":memory:", mode=args.mode, namespace=namespace)
-    return Store(Path(args.db), mode=args.mode, namespace=namespace)
+        return Store(":memory:", mode=args.mode, namespace=namespace, model_revision=model_revision)
+    return Store(
+        Path(args.db), mode=args.mode, namespace=namespace, model_revision=model_revision
+    )
 
 
 def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
@@ -150,7 +168,8 @@ def cmd_import(args: argparse.Namespace) -> int:
     except AuthorizationError as exc:
         _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
         raise CliError(str(exc)) from exc
-    store = _open_store(args, dry_run=args.dry_run)
+    embedder = _embedder(args)
+    store = _open_store(args, dry_run=args.dry_run, embedder=embedder)
     try:
         report = import_authorized(
             store,
@@ -178,7 +197,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
-    store = _open_store(args)
+    store = _open_store(args, embedder=_embedder(args))
     try:
         removed = remove_by_source_id(store, args.source_id)
         version = store.index_version()
@@ -189,7 +208,7 @@ def cmd_remove(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
-    store = _open_store(args)
+    store = _open_store(args, embedder=_embedder(args))
     try:
         payload = {
             "index_version": store.index_version(),
@@ -208,7 +227,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
 
 
 def cmd_rebuild_fts(args: argparse.Namespace) -> int:
-    store = _open_store(args)
+    store = _open_store(args, embedder=_embedder(args))
     try:
         count = store.rebuild_fts()
         payload = {"rebuilt": count, "fts": store.fts_available, "index_version": store.index_version()}
@@ -218,8 +237,28 @@ def cmd_rebuild_fts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _match_hits(store: Store, result, evidence: list[dict]) -> tuple[list[str], list[str]]:
+    matched_candidate: list[str] = []
+    matched_evidence: list[str] = []
+    for ev in evidence:
+        for hit in result.hits:
+            if hit.source_id != ev["doc"]:
+                continue
+            if not _section_matches(hit.section, str(ev["section"])):
+                continue
+            anchor = text_utils.normalize(str(ev["anchor"]))
+            candidate_ok = anchor in text_utils.normalize(_chunk_text(store, hit.chunk_id))
+            evidence_ok = anchor in text_utils.normalize(hit.excerpt)
+            if candidate_ok and str(ev["evidence_id"]) not in matched_candidate:
+                matched_candidate.append(str(ev["evidence_id"]))
+            if evidence_ok and str(ev["evidence_id"]) not in matched_evidence:
+                matched_evidence.append(str(ev["evidence_id"]))
+    return matched_candidate, matched_evidence
+
+
 def cmd_eval(args: argparse.Namespace) -> int:
-    store = _open_store(args)
+    embedder = _embedder(args)
+    store = _open_store(args, embedder=embedder)
     try:
         items = [
             item
@@ -234,26 +273,15 @@ def cmd_eval(args: argparse.Namespace) -> int:
         full_evidence = 0
 
         for item in items:
-            result = retrieve(store, str(item["question"]), args.top_k)
+            result = retrieve_engine(
+                store,
+                str(item["question"]),
+                args.top_k,
+                embedder=embedder,
+                engine=args.engine,
+            )
             evidence = item.get("retrieval_evidence") or []
-            matched_candidate: list[str] = []
-            matched_evidence: list[str] = []
-
-            for ev in evidence:
-                for hit in result.hits:
-                    if hit.source_id != ev["doc"]:
-                        continue
-                    if not _section_matches(hit.section, str(ev["section"])):
-                        continue
-                    anchor = text_utils.normalize(str(ev["anchor"]))
-                    # 候选召回：返回的切片（chunk）里含锚点。
-                    candidate_ok = anchor in text_utils.normalize(_chunk_text(store, hit.chunk_id))
-                    # 证据召回：模型实际可见的 excerpt 里含锚点（不得用完整切片冒充）。
-                    evidence_ok = anchor in text_utils.normalize(hit.excerpt)
-                    if candidate_ok and ev["evidence_id"] not in matched_candidate:
-                        matched_candidate.append(str(ev["evidence_id"]))
-                    if evidence_ok and ev["evidence_id"] not in matched_evidence:
-                        matched_evidence.append(str(ev["evidence_id"]))
+            matched_candidate, matched_evidence = _match_hits(store, result, evidence)
 
             candidate_any = len(matched_candidate) > 0
             evidence_any = len(matched_evidence) > 0
@@ -298,10 +326,252 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_negative(args: argparse.Namespace) -> int:
+    """负例/冲突集表现：按 expected_status 判定检索状态是否符合。"""
+    embedder = _embedder(args)
+    store = _open_store(args, embedder=embedder)
+    try:
+        items = [item for item in _read_jsonl(Path(args.questions)) if item.get("phase") == "P1"]
+        details = []
+        passed = 0
+        for item in items:
+            result = retrieve_engine(
+                store,
+                str(item["query"]),
+                args.top_k,
+                embedder=embedder,
+                engine=args.engine,
+            )
+            expected = item["expected_status"]
+            if expected == "empty":
+                ok = result.status == "empty" or result.evidence_status == "none"
+            elif expected == "empty_or_insufficient":
+                ok = result.status == "empty" or result.evidence_status in {"none", "insufficient"}
+            else:  # ok_but_clarify：只要没有"单方面肯定"就算通过（empty/insufficient/conflict 都安全）
+                ok = result.evidence_status != "sufficient"
+            passed += 1 if ok else 0
+            details.append(
+                {
+                    "id": item["id"],
+                    "category": item.get("category"),
+                    "expected_status": expected,
+                    "actual_status": result.status,
+                    "actual_evidence_status": result.evidence_status,
+                    "pass": ok,
+                    "hits": len(result.hits),
+                }
+            )
+        total = len(items)
+        by_category: dict[str, dict[str, int]] = {}
+        for row in details:
+            bucket = by_category.setdefault(str(row["category"]), {"total": 0, "pass": 0})
+            bucket["total"] += 1
+            bucket["pass"] += 1 if row["pass"] else 0
+        payload = {
+            "engine": args.engine,
+            "questions": total,
+            "pass": passed,
+            "pass_rate": round(passed / total, 4) if total else None,
+            "by_category": by_category,
+            "index_version": store.index_version(),
+            "details": details,
+        }
+    finally:
+        store.close()
+    if args.report:
+        Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    """债务 5：只用 core 集校准 sufficient 阈值；regression 只做验证，不参与选择。"""
+    embedder = _embedder(args)
+    store = _open_store(args, embedder=embedder)
+    try:
+        items = [
+            item
+            for item in _read_jsonl(Path(args.questions))
+            if item.get("enabled") and item.get("retrieval_evaluated")
+        ]
+        if args.split:
+            items = [item for item in items if item.get("split") == args.split]
+        grid = [float(value) for value in args.grid.split(",")]
+        rows = []
+        best = None
+        for threshold in grid:
+            answered = 0
+            answered_correct = 0
+            evidence_hits = 0
+            false_sufficient = 0
+            for item in items:
+                result = retrieve_engine(
+                    store,
+                    str(item["question"]),
+                    args.top_k,
+                    embedder=embedder,
+                    engine=args.engine,
+                    sufficient_threshold=threshold,
+                )
+                _, matched_evidence = _match_hits(store, result, item.get("retrieval_evidence") or [])
+                hit = len(matched_evidence) > 0
+                is_answered = result.evidence_status == "sufficient"
+                answered += 1 if is_answered else 0
+                evidence_hits += 1 if hit else 0
+                answered_correct += 1 if (is_answered and hit) else 0
+                false_sufficient += 1 if (is_answered and not hit) else 0
+            # 先奖励"答对且敢答"，再重罚"答错却标 sufficient"，最后偏向 0.6 附近。
+            objective = answered_correct - 2 * false_sufficient
+            row = {
+                "threshold": threshold,
+                "answered": answered,
+                "answered_correct": answered_correct,
+                "evidence_hits": evidence_hits,
+                "false_sufficient": false_sufficient,
+                "objective": objective,
+                "evidence_recall": round(evidence_hits / len(items), 4) if items else None,
+            }
+            rows.append(row)
+            key = (objective, -abs(threshold - 0.6), threshold)
+            if best is None or key > best[0]:
+                best = (key, row)
+        payload = {
+            "engine": args.engine,
+            "split": args.split or "all",
+            "questions": len(items),
+            "grid": grid,
+            "chosen": best[1] if best else None,
+            "rows": rows,
+            "index_version": store.index_version(),
+        }
+    finally:
+        store.close()
+    if args.report:
+        Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_bench_scale(args: argparse.Namespace) -> int:
+    """债务 6：万级切片下的版本计算成本（合成数据，不写正式库）。"""
+    import statistics
+    import tempfile
+    import time
+    import tracemalloc
+
+    import numpy as np
+
+    embedder = HashEmbedder(dim=args.dim)
+    tmpdir = Path(tempfile.mkdtemp(prefix="lemo-bench-"))
+    db = tmpdir / "bench.db"
+    store = Store(
+        db, mode="diagnostic", namespace="diagnostic:bench", model_revision=embedder.revision
+    )
+    docs = max(1, args.chunks // 100)
+    rows = args.chunks
+    rng = np.random.default_rng(20261209)
+    started = time.perf_counter()
+    store.conn.execute("BEGIN IMMEDIATE")
+    for doc_index in range(docs):
+        doc_id = f"d{doc_index:06d}"
+        store.conn.execute(
+            "INSERT INTO docs(doc_id, source_id, title, source_type, source_url, license, visibility, "
+            "review_status, authorization_status, authorization_ref, active, content_hash, metadata_hash, "
+            "doc_version, source_updated_at, indexed_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)",
+            (
+                doc_id,
+                f"bench/{doc_id}.md",
+                f"合成文档 {doc_index}",
+                "user_help",
+                "/help",
+                "project",
+                "public",
+                "approved",
+                "approved",
+                "auth:bench",
+                "0" * 16,
+                "0" * 16,
+                "bench",
+                "2026-12-09",
+                "2026-12-09T00:00:00+00:00",
+            ),
+        )
+        for offset in range(100):
+            if doc_index * 100 + offset >= rows:
+                break
+            chunk_id = f"c{doc_index:06d}{offset:04d}"
+            body = f"合成文档 {doc_index} 第 {offset} 段：发布笔记 展柜 额度 搜索 举报 预拼装"
+            tokens = text_utils.fts_tokens(body)
+            store.conn.execute(
+                "INSERT INTO chunks(chunk_id, doc_id, ordinal, heading, section_path, text, content_hash, "
+                "token_count, tokens) VALUES (?,?,?,?,?,?,?,?,?)",
+                (chunk_id, doc_id, offset, f"章节{offset}", f"章节{offset}", body, "0" * 16, len(tokens.split()), tokens),
+            )
+            vec = rng.standard_normal(args.dim).astype(np.float32)
+            vec /= np.linalg.norm(vec)
+            store.conn.execute(
+                "INSERT INTO chunk_vectors(chunk_id, doc_id, model_revision, dim, vec, norm, checksum) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (chunk_id, doc_id, embedder.revision, args.dim, vec.tobytes(), 1.0, chunk_id[-8:]),
+            )
+    store.conn.execute("COMMIT")
+    if store.fts_available:
+        store.rebuild_fts()
+    store.set_auth_health("ok", "bench")
+    ingest_ms = (time.perf_counter() - started) * 1000
+
+    version_started = time.perf_counter()
+    store.recompute_version()
+    version_ms = (time.perf_counter() - version_started) * 1000
+
+    tracemalloc.start()
+    keyword_started = time.perf_counter()
+    keyword = retrieve_engine(store, "合成文档 发布笔记 展柜 额度", 5, engine="keyword", timeout_ms=args.timeout_ms)
+    keyword_ms = (time.perf_counter() - keyword_started) * 1000
+    vector_started = time.perf_counter()
+    vector = retrieve_engine(
+        store, "合成文档 发布笔记 展柜 额度", 5, embedder=embedder, engine="vector"
+    )
+    vector_ms = (time.perf_counter() - vector_started) * 1000
+    hybrid_started = time.perf_counter()
+    hybrid = retrieve_engine(
+        store, "合成文档 发布笔记 展柜 额度", 5, embedder=embedder, engine="hybrid"
+    )
+    hybrid_ms = (time.perf_counter() - hybrid_started) * 1000
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    payload = {
+        "chunks": rows,
+        "dim": args.dim,
+        "version_ms": round(version_ms, 2),
+        "ingest_ms": round(ingest_ms, 2),
+        "keyword_ms": round(keyword_ms, 2),
+        "vector_ms": round(vector_ms, 2),
+        "hybrid_ms": round(hybrid_ms, 2),
+        "peak_py_bytes": peak,
+        "hits": {"keyword": len(keyword.hits), "vector": len(vector.hits), "hybrid": len(hybrid.hits)},
+        "index_version": store.index_version(),
+        "db_bytes": db.stat().st_size,
+        "target_version_ms": args.max_version_ms,
+        "within_target": version_ms <= args.max_version_ms,
+    }
+    store.close()
+    import shutil
+
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    if args.report:
+        Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0 if payload["within_target"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lemo-knowledge", description="LEMO 知识引擎 P1-A 工具")
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH), help="SQLite 路径")
     parser.add_argument("--mode", choices=["formal", "fixture", "diagnostic"], default="formal")
+    parser.add_argument("--embedder", choices=["none", "hash", "onnx"], default="none")
+    parser.add_argument("--model-dir", default=None)
     parser.add_argument("--root", help="fixture 模式语料根目录")
     parser.add_argument("--prefix", default="", help="fixture 模式 source_id 前缀（默认空）")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -326,8 +596,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--questions", required=True)
     p_eval.add_argument("--split", choices=["core", "regression"], default=None)
     p_eval.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    p_eval.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
     p_eval.add_argument("--report")
     p_eval.set_defaults(func=cmd_eval)
+
+    p_negs = sub.add_parser("eval-negative", help="负例/冲突集状态判定")
+    p_negs.add_argument("--questions", required=True)
+    p_negs.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    p_negs.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_negs.add_argument("--report")
+    p_negs.set_defaults(func=cmd_eval_negative)
+
+    p_cal = sub.add_parser("calibrate", help="用 core 集校准 sufficient 阈值")
+    p_cal.add_argument("--questions", required=True)
+    p_cal.add_argument("--split", choices=["core", "regression"], default="core")
+    p_cal.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    p_cal.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_cal.add_argument("--grid", default="0.3,0.4,0.5,0.6,0.7,0.8,0.9")
+    p_cal.add_argument("--report")
+    p_cal.set_defaults(func=cmd_calibrate)
+
+    p_bench = sub.add_parser("bench-scale", help="万级切片版本计算/检索基准")
+    p_bench.add_argument("--chunks", type=int, default=10000)
+    p_bench.add_argument("--dim", type=int, default=64)
+    p_bench.add_argument("--timeout-ms", type=float, default=5000.0)
+    p_bench.add_argument("--max-version-ms", type=float, default=2000.0)
+    p_bench.add_argument("--report")
+    p_bench.set_defaults(func=cmd_bench_scale)
 
     return parser
 
@@ -347,6 +642,9 @@ def main(argv: list[str] | None = None) -> int:
         return int(args.func(args))
     except CliError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+    except EmbeddingError as exc:
+        print(json.dumps({"ok": False, "error": f"Embedding 不可用：{exc}"}, ensure_ascii=False), file=sys.stderr)
         return 2
 
 

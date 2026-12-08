@@ -51,8 +51,17 @@ MAX_TOP_K = 10
 DEFAULT_TOP_K = 5
 MAX_DOC_BYTES = 1024 * 1024
 
-# 返回给模型的证据窗口：按命中词位置截取，而不是整片返回；
-# 总预算约 1500 token（中文约 1 字 1 token）。
+# P1-B 检索引擎与融合
+ENGINES = ("keyword", "vector", "hybrid")
+DEFAULT_ENGINE = os.getenv("KNOWLEDGE_ENGINE", "keyword")
+RRF_K = 60
+# 向量召回与关键词召回各取前 N，再 RRF 融合。
+RECALL_POOL = 10
+
+# 证据预算（P1-B 债务 2）：按 tokenizer 计数，而不是字符数。
+MAX_EXCERPT_TOKENS = 250
+MAX_TOTAL_EVIDENCE_TOKENS = 1500
+# 兼容 P1-A 的字符上限（窗口切分用；最终以 token 预算为准）。
 MAX_EXCERPT_CHARS = 240
 MAX_TOTAL_EXCERPT_CHARS = 1200
 # 检索内部预算（P2 客户端超时另设 1500ms）。

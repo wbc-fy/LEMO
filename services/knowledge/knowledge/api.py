@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,13 +17,15 @@ from fastapi import FastAPI, HTTPException
 
 from .config import (
     DEFAULT_DB_PATH,
+    DEFAULT_ENGINE,
     DEFAULT_TOP_K,
     FORMAT_VERSION,
     FORMAL_NAMESPACE,
-    MODEL_REVISION,
 )
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
-from .lexical import RetrievalTimeout, retrieve as run_retrieve
+from .embedding import Embedder, EmbeddingError, load_embedder
+from .lexical import RetrievalTimeout
+from .retrieval import retrieve_engine
 from .store import IndexUnavailable, Store
 
 MESSAGES = {
@@ -36,12 +39,27 @@ MESSAGES = {
 def create_app(
     db_path: Path | str | None = None,
     *,
-    mode: str = "formal",
-    namespace: str = FORMAL_NAMESPACE,
+    mode: str | None = None,
+    namespace: str | None = None,
+    embedder: Embedder | None = None,
+    engine: str | None = None,
 ) -> FastAPI:
     resolved = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    resolved_mode = mode or os.getenv("KNOWLEDGE_MODE", "formal")
+    resolved_namespace = namespace or os.getenv("KNOWLEDGE_NAMESPACE", FORMAL_NAMESPACE)
+    if embedder is None:
+        embedder = load_embedder(
+            os.getenv("KNOWLEDGE_EMBEDDER", "none"),
+            Path(os.getenv("KNOWLEDGE_MODEL_DIR")) if os.getenv("KNOWLEDGE_MODEL_DIR") else None,
+        )
+    engine_name = (engine or os.getenv("KNOWLEDGE_ENGINE") or DEFAULT_ENGINE).lower()
     # 正式服务只接受 formal 模式的库；fixture/diagnostic 库会在这里被拒绝启动（S2）。
-    store = Store(resolved, mode=mode, namespace=namespace)
+    store = Store(
+        resolved,
+        mode=resolved_mode,
+        namespace=resolved_namespace,
+        model_revision="none" if embedder is None else embedder.revision,
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -62,7 +80,7 @@ def create_app(
             index_version=store.index_version(),
             docs=stats["docs"],
             chunks=stats["chunks"],
-            model_revision=MODEL_REVISION,
+            model_revision=store.model_revision,
             format=FORMAT_VERSION,
             mode=store.mode,
             namespace=store.namespace,
@@ -83,11 +101,19 @@ def create_app(
             raise HTTPException(status_code=400, detail="product_ids 暂不支持非空条件")
         top_k = payload.top_k or DEFAULT_TOP_K
         try:
-            result = run_retrieve(store, query, top_k)
+            result = retrieve_engine(
+                store,
+                query,
+                top_k,
+                embedder=embedder,
+                engine=engine_name,
+            )
         except RetrievalTimeout:
             raise HTTPException(status_code=503, detail="检索超时，请稍后重试") from None
         except IndexUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from None
+        except EmbeddingError as exc:
+            raise HTTPException(status_code=503, detail=f"向量检索不可用：{exc}") from None
         return RetrieveResponse(
             status=result.status,  # type: ignore[arg-type]
             evidence_status=result.evidence_status,  # type: ignore[arg-type]

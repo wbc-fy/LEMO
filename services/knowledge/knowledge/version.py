@@ -26,9 +26,11 @@ SELECT c.chunk_id,
        c.content_hash,
        d.content_hash,
        d.metadata_hash,
-       d.active
+       d.active,
+       COALESCE(v.checksum, '')
 FROM chunks c
 JOIN docs d ON d.doc_id = c.doc_id
+LEFT JOIN chunk_vectors v ON v.chunk_id = c.chunk_id
 WHERE d.active = 1
   AND d.authorization_status = 'approved'
   AND d.review_status = 'approved'
@@ -84,7 +86,7 @@ def corpus_fingerprint(conn: sqlite3.Connection) -> str:
     rows = conn.execute(_VERSION_SQL.format(placeholders=placeholders), licenses).fetchall()
     lines = []
     for row in rows:
-        chunk_id, doc_id, chunk_hash, doc_hash, metadata_hash, active = row
+        chunk_id, doc_id, chunk_hash, doc_hash, metadata_hash, active, vector_checksum = row
         lines.append(
             "\t".join(
                 [
@@ -94,11 +96,12 @@ def corpus_fingerprint(conn: sqlite3.Connection) -> str:
                     str(doc_hash),
                     str(metadata_hash),
                     str(active),
+                    str(vector_checksum),
                 ]
             )
         )
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
 
 
-def compute_index_version(conn: sqlite3.Connection) -> str:
-    return f"idx{FORMAT_VERSION}.{MODEL_REVISION}.{preprocess_fingerprint()}.{corpus_fingerprint(conn)}"
+def compute_index_version(conn: sqlite3.Connection, model_revision: str = MODEL_REVISION) -> str:
+    return f"idx{FORMAT_VERSION}.{model_revision}.{preprocess_fingerprint()}.{corpus_fingerprint(conn)}"
