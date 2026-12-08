@@ -2,6 +2,24 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P0（2026-12-08）
+
+- **范围**：只做 [P0 基线审计](docs/audit/2026-12-08-knowledge-engine-baseline.md) 与评测设计。
+  **未实现知识服务、未迁库、未改生产配置、未合并、未部署**；不碰 `src/`、`backend/`、Compose。
+- **入库**：计划原件逐字归档到 [docs/planning/LEMO-Knowledge-Engine-V1.0.md](docs/planning/LEMO-Knowledge-Engine-V1.0.md)
+  （SHA-256 `4a384dfc…6d14a`）；三份 P0 报告（基线审计、组件选型 ADR、P1 实施建议）。
+- **实测结论**：生产 2 vCPU / 1736 MiB / 19 GiB 可用盘；PB 已占 232/384 MiB；直连 HuggingFace 与
+  Docker Hub 均失败（000），PyPI 12s。**BGE-M3 + Qdrant 同机部署不可行**，P1 只在开发机、P2 前须扩容或换轻量模型。
+- **条款结论**：智谱用户协议（2026-11-27）§五.2 把「非付费功能」限定为非商业、个人研究学习；
+  P2 对外扩大前必须付费/书面授权/换 provider，记为 P2 硬阻塞。
+- **评测集**：`tests/knowledge/` 新增 100 题（站内帮助 25 / 制作 25 / 精确型号 20 / 改件适配 15 /
+  缺失证据 10 / 闲聊计算 5）与 24 条专项安全案例；缺证据的三组题在、答案不在、`enabled=false`，
+  不计作已覆盖。结构闸门 `tests/knowledge/eval.test.ts` 进 `npm test`。
+- **基线数字**：未测（本机无 provider 密钥、生产密钥禁止外带、P0 禁生产写入），报告写 `N/A` 与复跑口径，
+  不写猜测值。
+- **验证**：`npx tsc --noEmit` / `npm test`（含 3 例评测集结构断言）/ `npm run build` 见 PR 描述；
+  本轮无 UI 改动，未做浏览器走查。
+
 ## 未发布 · 改件发现页 Batch 01（2026-12-08）
 
 - **范围**：只改 `/mod-parts` 发现页的视觉与信息密度。数据接口、分页、防抖、竞态、滚动恢复、

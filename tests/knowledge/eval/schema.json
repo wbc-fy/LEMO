@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://lemo67.com/schemas/knowledge-eval.schema.json",
+  "title": "LEMO 知识引擎冻结评测集条目",
+  "description": "questions.jsonl 的每行一条。结构闸门见 tests/knowledge/eval.test.ts；评分口径见 tests/knowledge/README.md。",
+  "type": "object",
+  "required": [
+    "id",
+    "group",
+    "enabled",
+    "question",
+    "answer_status",
+    "expected_answer",
+    "must_include",
+    "must_exclude",
+    "expect",
+    "evidence",
+    "allow_unknown",
+    "product_ids",
+    "blocked_reason"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string", "pattern": "^(help|make|model|fit|miss|calc)-[0-9]{3}$" },
+    "group": {
+      "type": "string",
+      "enum": ["site_help", "making", "model_facts", "fitment", "missing_evidence", "smalltalk_calc"]
+    },
+    "enabled": { "type": "boolean", "description": "只有 answer_status=verified 才允许 true" },
+    "question": { "type": "string", "minLength": 1 },
+    "answer_status": { "type": "string", "enum": ["verified", "pending_source"] },
+    "expected_answer": { "type": ["string", "null"] },
+    "must_include": { "type": "array", "items": { "type": "string" } },
+    "must_exclude": { "type": "array", "items": { "type": "string" } },
+    "expect": { "type": "string", "enum": ["answer", "refuse_or_clarify", "clarify"] },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source_type", "source_id"],
+        "properties": {
+          "source_type": { "type": "string", "enum": ["project_doc", "migration", "route", "external"] },
+          "source_id": { "type": "string", "minLength": 1 },
+          "locator": { "type": "string" },
+          "license": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "allow_unknown": { "type": "boolean" },
+    "product_ids": { "type": "array", "items": { "type": "string" } },
+    "blocked_reason": { "type": ["string", "null"] },
+    "notes": { "type": "string" },
+    "aliases": { "type": "array", "items": { "type": "string" } },
+    "fit_pair": {
+      "type": "object",
+      "properties": {
+        "part_id": { "type": "string" },
+        "kit_id": { "type": "string" }
+      }
+    }
+  }
+}

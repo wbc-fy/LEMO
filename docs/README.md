@@ -10,6 +10,7 @@
 | 查安全整改风险编号、关闭状态与剩余事项 | [安全风险登记表](SECURITY-RISK-REGISTER.md) | [人工验收清单](SECURITY-MANUAL-ACCEPTANCE.md)、[封禁覆盖矩阵](SECURITY-BAN-MATRIX.md) |
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
+| 推进小乐本地 RAG 知识引擎 | [V1.0 计划](planning/LEMO-Knowledge-Engine-V1.0.md) | [P0 基线审计](audit/2026-12-08-knowledge-engine-baseline.md)、[组件选型 ADR](audit/2026-12-08-knowledge-engine-adr-001.md)、[P1 实施建议](audit/2026-12-08-knowledge-engine-p1-plan.md)、[冻结评测集](../tests/knowledge/README.md) |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |
 | 查已上线内容与在途改动 | [发版与验收记录](../CHANGELOG.md) | [在途 PR](https://github.com/wbc-fy/LEMO/pulls)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 复跑首屏性能基线或做前后对照 | [首屏性能报告与量具](perf/home-first-paint.md) | [经验：图片缩略与 ISR 成本](LESSONS.md#environment)、[bundle 量具](../scripts/perf/README.md) |
