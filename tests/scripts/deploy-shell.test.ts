@@ -562,6 +562,45 @@ describe.skipIf(!hasSh)("compose 结构化端口校验（真实 JSON 语义）",
     expect(r.status).toBe(DEPLOY_EXIT.config);
     expect(r.stdout).toContain("pocketbase:limit-window-scale");
   });
+
+  /* 回归：backup 容器消费的是 RCLONE_CONFIG_OSS_* 命名，预检必须认它，
+     否则"配置齐全但永远 FAIL"会把发版锁死（2026-12-08 生产部署实测）。 */
+  it("backup 用 rclone 命名暴露凭据 → 通过（不再误判 backup:verified）", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({
+        backup: {
+          environment: {
+            LEMO_BACKUP_ACL_VERIFIED: "1",
+            OSS_BUCKET: "backup-bucket",
+            RCLONE_CONFIG_OSS_ACCESS_KEY_ID: "bak",
+            RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY: "bsk",
+          },
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.stdout).not.toContain("backup:verified");
+  });
+
+  it("backup 凭据是占位符 → 仍 FAIL", () => {
+    const r = runShell({
+      env: goodEnv,
+      composeJson: goodComposeJson({
+        backup: {
+          environment: {
+            LEMO_BACKUP_ACL_VERIFIED: "1",
+            OSS_BUCKET: "backup-bucket",
+            RCLONE_CONFIG_OSS_ACCESS_KEY_ID: "<your-ak>",
+            RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY: "bsk",
+          },
+        },
+      }),
+      script: buildServerPreflight(),
+    });
+    expect(r.status).toBe(DEPLOY_EXIT.config);
+    expect(r.stdout).toContain("backup:verified");
+  });
 });
 
 describe.skipIf(!hasSh)("部署后验收（真实 buildHealthCheck 组合：健康检查 + 端口复核）", () => {

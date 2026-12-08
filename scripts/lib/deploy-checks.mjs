@@ -53,7 +53,11 @@ export function buildComposeSecurityEnvCheck() {
     '    if aips == "" or "<" in aips or "0.0.0.0/0" in aips or "::/0" in aips: errs.append("caddy:admin-ips")',
     'if "backup" in services:',
     '    bak=val("backup","LEMO_BACKUP_ACL_VERIFIED")',
-    '    bak_ak=val("backup","OSS_BACKUP_AK"); bak_sk=val("backup","OSS_BACKUP_SK"); bak_b=val("backup","OSS_BUCKET")',
+    /* backup 容器实际消费的是 rclone 命名（RCLONE_CONFIG_OSS_*）；OSS_BACKUP_* 只是 .env 习惯名。
+       两者都接受，避免"配置齐全但预检永远 FAIL"的死锁。 */
+    '    bak_ak=val("backup","OSS_BACKUP_AK") or val("backup","RCLONE_CONFIG_OSS_ACCESS_KEY_ID")',
+    '    bak_sk=val("backup","OSS_BACKUP_SK") or val("backup","RCLONE_CONFIG_OSS_SECRET_ACCESS_KEY")',
+    '    bak_b=val("backup","OSS_BUCKET")',
     '    if bak != "1" or not bak_ak or bak_ak.startswith("<") or not bak_sk or bak_sk.startswith("<") or not bak_b or bak_b.startswith("<"): errs.append("backup:verified")',
     'print("OK" if not errs else "ERR " + ";".join(errs[:10]))',
     'PY',
