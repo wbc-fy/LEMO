@@ -173,6 +173,50 @@ def test_calibration_picks_threshold_from_core(tmp_path: Path) -> None:
     assert code == 0
     payload = json.loads(report.read_text(encoding="utf-8"))
     assert payload["chosen"] is not None
+    # hybrid 走向量阈值校准（core top-1 余弦最小值 - 1pt），不再用覆盖率高网格。
+    assert payload["chosen"]["method"] == "min(core top-1 cosine) - 0.01"
+    assert payload["chosen"]["core_min"] is not None
+    assert len(payload["rows"]) == 1
+
+
+def test_keyword_calibration_uses_coverage_grid(tmp_path: Path) -> None:
+    store, root, auth, embedder = _store(tmp_path, files=["publish-note.md"], embedder=HashEmbedder())
+    store.close()
+    questions = tmp_path / "q.jsonl"
+    questions.write_text(
+        json.dumps(
+            {
+                "id": "help-001",
+                "group": "site_help",
+                "split": "core",
+                "enabled": True,
+                "question": "发布笔记最多几张图",
+                "retrieval_evaluated": True,
+                "retrieval_evidence": [
+                    {
+                        "evidence_id": "ev-1",
+                        "doc": "publish-note.md",
+                        "section": "图片数量",
+                        "anchor": "最多 9 张图",
+                        "anchor_kind": "quote",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    report = tmp_path / "cal-keyword.json"
+    code = cli.main(
+        [
+            "--db", str(tmp_path / "index.db"), "--mode", "fixture", "--root", str(root),
+            "--embedder", "hash", "calibrate", "--questions", str(questions),
+            "--split", "core", "--engine", "keyword", "--report", str(report),
+        ]
+    )
+    assert code == 0
+    payload = json.loads(report.read_text(encoding="utf-8"))
     assert 0.3 <= payload["chosen"]["threshold"] <= 0.9
     assert len(payload["rows"]) == 7
 

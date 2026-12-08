@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import threading
 import time
 from dataclasses import dataclass
 
@@ -19,12 +20,17 @@ from . import text as text_utils
 from .config import (
     CONFLICT_MIN_SIGNALS,
     DEFAULT_ENGINE,
+    HYBRID_KEYWORD_MIN,
+    HYBRID_KEYWORD_OVERRIDE,
+    KEYWORD_SUFFICIENT,
+    VECTOR_SUFFICIENT,
     MAX_EXCERPT_CHARS,
     MAX_EXCERPT_TOKENS,
     MAX_TOTAL_EVIDENCE_TOKENS,
     RECALL_POOL,
     RETRIEVAL_TIMEOUT_MS,
     RRF_K,
+    RRF_VECTOR_WEIGHT,
     SUFFICIENT_COVERAGE,
 )
 from .embedding import Embedder, EmbeddingError, cosine_scores, validate_vector
@@ -33,8 +39,8 @@ from .store import IndexUnavailable, QueryTimeout, SearchRow, Store
 
 # 向量最低相关性：低于该余弦的候选直接丢弃（真实模型评测时校准，见 R4/报告）。
 MIN_VECTOR_SCORE = float(os.getenv("KNOWLEDGE_MIN_VECTOR_SCORE", "0.25"))
-# sufficient 的向量分支阈值（启发式，不是置信度；真实模型校准后冻结）。
-VECTOR_SUFFICIENT_SCORE = float(os.getenv("KNOWLEDGE_VECTOR_SUFFICIENT_SCORE", "0.55"))
+# sufficient 的向量分支阈值（core 集校准，见 config）。
+VECTOR_SUFFICIENT_SCORE = VECTOR_SUFFICIENT
 
 
 @dataclass
@@ -50,6 +56,11 @@ class Candidate:
     score: float
     coverage: float = 0.0
     semantic: float = 0.0
+    # S1：两路原始评分与名次（score 是融合排序分）
+    keyword_score: float | None = None
+    vector_score: float | None = None
+    rank_keyword: int | None = None
+    rank_vector: int | None = None
 
 
 def _deadline(timeout_ms: float) -> float:
@@ -65,18 +76,55 @@ def _check(deadline: float) -> None:
         raise RetrievalTimeout("检索超过预算")
 
 
+# ---- S2：共享有界执行器，限制模型推理并发与等待队列 ----
+EMBED_MAX_WORKERS = int(os.getenv("KNOWLEDGE_EMBED_WORKERS", "1"))
+EMBED_MAX_QUEUE = int(os.getenv("KNOWLEDGE_EMBED_QUEUE", "2"))
+_EMBED_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+    max_workers=max(1, EMBED_MAX_WORKERS), thread_name_prefix="lemo-embed"
+)
+_EMBED_SLOTS = threading.BoundedSemaphore(value=max(1, EMBED_MAX_WORKERS + EMBED_MAX_QUEUE))
+_STATS_LOCK = threading.Lock()
+_EMBED_STATS = {"submitted": 0, "timeouts": 0, "cancelled": 0, "completed": 0, "rejected": 0}
+
+
+def embed_stats() -> dict[str, int]:
+    with _STATS_LOCK:
+        return dict(_EMBED_STATS)
+
+
+def _bump(key: str) -> None:
+    with _STATS_LOCK:
+        _EMBED_STATS[key] = _EMBED_STATS.get(key, 0) + 1
+
+
 def _embed_query_with_deadline(embedder: Embedder, query: str, deadline: float) -> np.ndarray:
-    """R7：模型推理也要有硬超时——在独立线程里跑，超时立即返回（线程被放弃）。"""
+    """S2：共享执行器 + 有界队列。
+
+    - 队列满（并发+等待超上限）立即拒绝，不无限堆积后台任务；
+    - 超时只取消"等待响应"，已开始的推理无法强杀，因此分别记 timeouts 与 cancelled：
+      未开始的 future 取消成功 → cancelled；已在跑 → 记 timeouts（推理会自然结束并释放槽）。
+    """
     budget = max(0.05, deadline - time.monotonic())
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(embedder.embed_query, query)
+    if not _EMBED_SLOTS.acquire(timeout=budget):
+        _bump("rejected")
+        raise RetrievalTimeout("模型推理队列已满")
+    _bump("submitted")
+    future = _EMBED_EXECUTOR.submit(embedder.embed_query, query)
     try:
-        return future.result(timeout=budget)
+        result = future.result(timeout=budget)
+        _bump("completed")
+        return result
     except concurrent.futures.TimeoutError as exc:
-        future.cancel()
-        raise RetrievalTimeout(f"模型推理超过 {budget * 1000:.0f}ms 预算") from exc
+        if future.cancel():
+            _bump("cancelled")  # 尚未开始：真正取消
+        else:
+            _bump("timeouts")  # 已开始：只停止等待（响应超时 ≠ 推理已取消）
+        raise RetrievalTimeout(
+            f"模型推理超过 {budget * 1000:.0f}ms 预算"
+            + ("（已取消，未开始执行）" if future.cancelled() else "（推理仍在后台完成，已放弃等待）")
+        ) from exc
     finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+        _EMBED_SLOTS.release()
 
 
 def _from_row(row: SearchRow, score: float) -> Candidate:
@@ -180,15 +228,25 @@ def _excerpt(candidate: Candidate, terms: set[str], token_limit: int, counter) -
     return text_value[:low]
 
 
-def _rrf(keyword: list[Candidate], vector: list[Candidate]) -> list[Candidate]:
+def _rrf(keyword: list[Candidate], vector: list[Candidate], vector_weight: float = None) -> list[Candidate]:
+    """S1：融合只用于排序，但两路原始分与名次必须保留在候选上，不能被 RRF 覆盖。
+
+    向量权重 >1：真实模型向量召回明显强于关键词（bge-small core 92% vs 80%），
+    未加权的 RRF 会让关键词候选挤掉更准的向量命中。
+    """
+    weight = RRF_VECTOR_WEIGHT if vector_weight is None else vector_weight
     fused: dict[str, Candidate] = {}
     scores: dict[str, float] = {}
     for rank, candidate in enumerate(keyword, start=1):
         fused.setdefault(candidate.chunk_id, candidate)
+        candidate.rank_keyword = rank
+        candidate.keyword_score = round(candidate.coverage, 4)
         scores[candidate.chunk_id] = scores.get(candidate.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
     for rank, candidate in enumerate(vector, start=1):
-        fused.setdefault(candidate.chunk_id, candidate)
-        scores[candidate.chunk_id] = scores.get(candidate.chunk_id, 0.0) + 1.0 / (RRF_K + rank)
+        merged = fused.setdefault(candidate.chunk_id, candidate)
+        merged.rank_vector = rank
+        merged.vector_score = round(candidate.semantic, 6)
+        scores[candidate.chunk_id] = scores.get(candidate.chunk_id, 0.0) + weight / (RRF_K + rank)
     ordered = sorted(fused.values(), key=lambda item: (-scores[item.chunk_id], item.chunk_id))
     for candidate in ordered:
         candidate.score = round(scores[candidate.chunk_id], 6)  # 仅排序分，不是置信度
@@ -262,12 +320,20 @@ def retrieve_engine(
 
     if engine == "keyword":
         selected = keyword[:top_k]
-        for candidate in selected:
+        for rank, candidate in enumerate(selected, start=1):
             candidate.score = round(candidate.coverage, 4)
+            candidate.keyword_score = candidate.score
+            candidate.rank_keyword = rank
     elif engine == "vector":
         selected = vector[:top_k]
+        for rank, candidate in enumerate(selected, start=1):
+            candidate.score = round(candidate.semantic, 6)
+            candidate.vector_score = candidate.score
+            candidate.rank_vector = rank
     else:
-        selected = _rrf(keyword[:RECALL_POOL], vector[:RECALL_POOL])[:top_k]
+        # 融合只收"有一定信息量"的关键词候选，防止低覆盖率噪声挤掉向量命中。
+        strong_keyword = [item for item in keyword if item.coverage >= HYBRID_KEYWORD_MIN]
+        selected = _rrf(strong_keyword[:RECALL_POOL], vector[:RECALL_POOL])[:top_k]
 
     _check(deadline)
     counter = embedder.count_tokens if embedder is not None and hasattr(embedder, "count_tokens") else text_utils.count_tokens
@@ -291,6 +357,10 @@ def retrieve_engine(
                 source_updated_at=candidate.source_updated_at,
                 score=candidate.score,
                 matched_terms=len(terms & set(candidate.tokens.split())),
+                keyword_score=candidate.keyword_score,
+                vector_score=candidate.vector_score,
+                rank_keyword=candidate.rank_keyword,
+                rank_vector=candidate.rank_vector,
             )
         )
 
@@ -300,12 +370,25 @@ def retrieve_engine(
     if not hits:
         return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
 
-    threshold = SUFFICIENT_COVERAGE if sufficient_threshold is None else sufficient_threshold
-    max_coverage = max(candidate.coverage for candidate in selected)
-    max_semantic = max((candidate.semantic for candidate in selected), default=0.0)
-    keyword_sufficient = max_coverage >= threshold
-    vector_sufficient = need_vectors and max_semantic >= VECTOR_SUFFICIENT_SCORE
-    sufficient = keyword_sufficient or vector_sufficient
+    threshold = KEYWORD_SUFFICIENT if sufficient_threshold is None else sufficient_threshold
+    # 门限判定用**各自召回列表**，不能用 RRF 选出后的子集：融合结果里可能全是
+    # 关键词候选（semantic=0），会误判"无证据"。
+    max_coverage = max((candidate.coverage for candidate in keyword), default=0.0)
+    max_semantic = max((candidate.semantic for candidate in vector), default=0.0)
+
+    if engine == "keyword":
+        sufficient = max_coverage >= threshold
+    elif engine == "vector":
+        # 低于向量阈值 = 没有证据：返回 empty，而不是把低相关切片当答案。
+        if max_semantic < VECTOR_SUFFICIENT_SCORE:
+            return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
+        sufficient = True
+    else:
+        weak_vector = max_semantic < VECTOR_SUFFICIENT_SCORE
+        strong_keyword = max_coverage >= HYBRID_KEYWORD_OVERRIDE
+        if weak_vector and not strong_keyword:
+            return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
+        sufficient = True
     return RetrievalResult(
         "ok",
         "sufficient" if sufficient else "insufficient",
@@ -314,3 +397,23 @@ def retrieve_engine(
         len(terms),
         elapsed,
     )
+
+
+def raw_top_semantics(store: Store, embedder: Embedder, queries: list[str]) -> list[float]:
+    """只给 calibrate 用：返回每个查询的最高余弦（不做门限、不截断）。"""
+    values: list[float] = []
+    for query in queries:
+        normalized = text_utils.normalize_query(query)
+        vector = validate_vector(embedder.embed_query(normalized), embedder.dim)
+        snapshot = store.hybrid_snapshot(
+            [], 5, model_revision=embedder.revision, include_keyword=False, include_vectors=True
+        )
+        if not snapshot.vector_rows:
+            values.append(0.0)
+            continue
+        matrix = np.empty((len(snapshot.vector_rows), embedder.dim), dtype=np.float32)
+        for index, row in enumerate(snapshot.vector_rows):
+            matrix[index] = validate_vector(np.frombuffer(row["vec"], dtype=np.float32), embedder.dim)
+        scores = cosine_scores(matrix, vector)
+        values.append(float(scores.max()))
+    return values

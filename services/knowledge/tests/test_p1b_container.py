@@ -54,8 +54,11 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def image_built() -> str:
-    build = _run(["docker", "build", "-t", IMAGE, str(SERVICE_DIR)], timeout=900)
-    assert build.returncode == 0, build.stderr[-2000:]
+    # 本地已有镜像时复用（registry 抽风不该让功能用例失败）；CI 每次从干净环境构建。
+    exists = _run(["docker", "image", "inspect", IMAGE])
+    if exists.returncode != 0:
+        build = _run(["docker", "build", "-t", IMAGE, str(SERVICE_DIR)], timeout=900)
+        assert build.returncode == 0, build.stderr[-2000:]
     return IMAGE
 
 

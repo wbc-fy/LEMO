@@ -206,7 +206,15 @@ def cmd_import(args: argparse.Namespace) -> int:
         if not args.dry_run:
             _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
         raise CliError(str(exc)) from exc
-    embedder = _embedder(args)
+    # S3：非 dry-run 先降级，再加载模型、执行对账；模型加载失败时索引保持不可用。
+    if not args.dry_run:
+        _mark_auth_degraded(args, "导入开始：等待模型与授权重新校验")
+    try:
+        embedder = _embedder(args)
+    except EmbeddingError as exc:
+        if not args.dry_run:
+            _mark_auth_degraded(args, f"模型加载失败：{exc}")
+        raise
     store = _open_store(args, dry_run=args.dry_run, embedder=embedder, require_vectors=False)
     try:
         report = import_authorized(
@@ -444,13 +452,16 @@ def cmd_latency(args: argparse.Namespace) -> int:
         if args.split:
             items = [item for item in items if item.get("split") == args.split]
         cold_start = time.perf_counter()
-        retrieve_engine(store, "冷启动 首次查询", 5, embedder=embedder, engine=args.engine)
+        retrieve_engine(store, "冷启动 首次查询", 5, embedder=embedder, engine=args.engine, timeout_ms=getattr(args, "timeout_ms", None) or 800.0)
         cold_ms = (time.perf_counter() - cold_start) * 1000
         samples = []
         for _ in range(args.repeat):
             for item in items:
                 started = time.perf_counter()
-                retrieve_engine(store, str(item["question"]), args.top_k, embedder=embedder, engine=args.engine)
+                retrieve_engine(
+                    store, str(item["question"]), args.top_k, embedder=embedder,
+                    engine=args.engine, timeout_ms=getattr(args, "timeout_ms", None) or 800.0,
+                )
                 samples.append((time.perf_counter() - started) * 1000)
         samples.sort()
         payload = {
@@ -480,6 +491,33 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
         ]
         if args.split:
             items = [item for item in items if item.get("split") == args.split]
+        if args.engine in ("vector", "hybrid"):
+            # 向量阈值只由 core 集 top-1 余弦决定（不碰负例、不碰 unseen）：
+            # 取 core 最小值减 1pt，保证 core 全部可达，再报告负例表现。
+            from knowledge.retrieval import raw_top_semantics
+
+            semantics = raw_top_semantics(store, embedder, [str(item["question"]) for item in items])
+            ordered = sorted(v for v in semantics if v > 0)
+            floor = round(max(0.0, ordered[0] - 0.01), 4) if ordered else 0.0
+            payload = {
+                "engine": args.engine,
+                "split": args.split or "all",
+                "questions": len(items),
+                "grid": [],
+                "chosen": {
+                    "threshold": floor,
+                    "method": "min(core top-1 cosine) - 0.01",
+                    "core_min": round(ordered[0], 4) if ordered else None,
+                    "core_p05": round(ordered[max(0, int(len(ordered) * 0.05))], 4) if ordered else None,
+                },
+                "rows": [{"threshold": floor, "semantics": [round(v, 4) for v in semantics]}],
+                "index_version": store.index_version(),
+            }
+            if args.report:
+                Path(args.report).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+
         grid = [float(value) for value in args.grid.split(",")]
         rows = []
         best = None
@@ -682,6 +720,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--split", choices=["core", "regression"], default=None)
     p_eval.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     p_eval.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_eval.add_argument("--timeout-ms", type=float, default=None)
     p_eval.add_argument("--report")
     p_eval.set_defaults(func=cmd_eval)
 
@@ -689,6 +728,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_negs.add_argument("--questions", required=True)
     p_negs.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     p_negs.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_negs.add_argument("--timeout-ms", type=float, default=None)
     p_negs.add_argument("--report")
     p_negs.set_defaults(func=cmd_eval_negative)
 
@@ -697,6 +737,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lat.add_argument("--split", choices=["core", "regression"], default="core")
     p_lat.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     p_lat.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_lat.add_argument("--timeout-ms", type=float, default=None)
     p_lat.add_argument("--repeat", type=int, default=4)
     p_lat.set_defaults(func=cmd_latency)
 
@@ -705,6 +746,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cal.add_argument("--split", choices=["core", "regression"], default="core")
     p_cal.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     p_cal.add_argument("--engine", choices=["keyword", "vector", "hybrid"], default=DEFAULT_ENGINE)
+    p_cal.add_argument("--timeout-ms", type=float, default=None)
     p_cal.add_argument("--grid", default="0.3,0.4,0.5,0.6,0.7,0.8,0.9")
     p_cal.add_argument("--report")
     p_cal.set_defaults(func=cmd_calibrate)

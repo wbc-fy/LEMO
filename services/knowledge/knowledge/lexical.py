@@ -46,6 +46,11 @@ class Hit:
     source_updated_at: str | None
     score: float
     matched_terms: int
+    # S1：两路原始评分与名次（融合排序分在 score）。
+    keyword_score: float | None = None
+    vector_score: float | None = None
+    rank_keyword: int | None = None
+    rank_vector: int | None = None
 
 
 @dataclass

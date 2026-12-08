@@ -29,6 +29,11 @@ class HitOut(BaseModel):
     source_updated_at: str | None = None
     score: float
     matched_terms: int
+    # S1：融合时保留两路原始评分，避免 RRF 把覆盖率/余弦信息吃掉。
+    keyword_score: float | None = None
+    vector_score: float | None = None
+    rank_keyword: int | None = None
+    rank_vector: int | None = None
 
 
 class RetrieveResponse(BaseModel):

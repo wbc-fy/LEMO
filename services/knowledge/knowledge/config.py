@@ -55,6 +55,8 @@ MAX_DOC_BYTES = 1024 * 1024
 ENGINES = ("keyword", "vector", "hybrid")
 DEFAULT_ENGINE = os.getenv("KNOWLEDGE_ENGINE", "keyword")
 RRF_K = 60
+# 向量路权重（core 集调参：真实模型向量召回显著优于关键词）。
+RRF_VECTOR_WEIGHT = 2.0
 # 向量召回与关键词召回各取前 N，再 RRF 融合。
 RECALL_POOL = 10
 
@@ -69,6 +71,16 @@ RETRIEVAL_TIMEOUT_MS = 800
 
 # sufficient 是检索启发式阈值，不代表事实可信度（复审 R11）。
 SUFFICIENT_COVERAGE = 0.6
+# keyword 引擎：查询词元覆盖率阈值（core 集校准）。
+KEYWORD_SUFFICIENT = 0.4
+# vector 引擎：真实模型 core 集 top-1 余弦最小值减 1pt（bge-small 实测 0.573 → 0.563）。
+# 低于此值视为"没有证据"，返回 empty，避免无关查询被硬答。
+VECTOR_SUFFICIENT = 0.563
+# hybrid：强关键词命中可绕过向量阈值（负例最高覆盖率 0.3，取 0.6 留余量）。
+HYBRID_KEYWORD_OVERRIDE = 0.6
+# hybrid 里低于该覆盖率的关键词候选不参与融合：名次靠前但信息量低，
+# 会把更准的向量命中挤出 top5（实测 0.2 覆盖率噪声会挤掉 rank4 向量命中）。
+HYBRID_KEYWORD_MIN = 0.35
 
 # 冲突判定：查询里出现 >=2 个不同机体/比例信号，且没有任何切片同时覆盖它们。
 CONFLICT_MIN_SIGNALS = 2
@@ -87,5 +99,9 @@ def _env_float(name: str, default: float) -> float:
 
 
 SUFFICIENT_COVERAGE = _env_float("KNOWLEDGE_SUFFICIENT_COVERAGE", SUFFICIENT_COVERAGE)
+KEYWORD_SUFFICIENT = _env_float("KNOWLEDGE_KEYWORD_SUFFICIENT", KEYWORD_SUFFICIENT)
+VECTOR_SUFFICIENT = _env_float("KNOWLEDGE_VECTOR_SUFFICIENT", VECTOR_SUFFICIENT)
+HYBRID_KEYWORD_OVERRIDE = _env_float("KNOWLEDGE_HYBRID_KEYWORD_OVERRIDE", HYBRID_KEYWORD_OVERRIDE)
+HYBRID_KEYWORD_MIN = _env_float("KNOWLEDGE_HYBRID_KEYWORD_MIN", HYBRID_KEYWORD_MIN)
 
 DEFAULT_DB_PATH = Path(os.getenv("KNOWLEDGE_DB", "data/knowledge.db"))

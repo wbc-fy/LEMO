@@ -2,6 +2,27 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B 真实模型实验（2026-12-09）
+
+- **授权**：所有者批准下载 BAAI/bge-small-zh-v1.5（`7999e1d3…`）与 BAAI/bge-m3（`5617a9f6…`），
+  MIT、固定 commit、自行转 ONNX；权重存 `E:\LEMO-models`，不入 Git、不上生产、运行时不下载。
+- **一致性**：两模型 ONNX 与 torch 官方参考实现逐条 min cosine **0.9999999**（≥0.999）；
+  M3 使用 dense 契约（CLS + 无查询指令），small 使用官方中文查询指令。
+- **S1**：RRF 融合保留两路原始评分与名次（`keyword_score/vector_score/rank_*`），
+  融合分只用于排序；向量加权 2.0、hybrid 只融合覆盖率 ≥0.35 的关键词候选。
+- **S2**：模型推理改为共享有界执行器（workers+queue），队列满即拒绝；区分 cancelled 与 timeouts
+  并计数，连续超时不积累后台任务。
+- **S3**：非 dry-run 导入先降级、再加载模型、再对账；模型加载失败保持 degraded 并退出 2；
+  服务不重启撤销实测生效。
+- **真实检索**（diagnostic 20 篇 / 59 切片）：core Evidence Recall@5 — keyword 80%、
+  small vector/hybrid **92%**、M3 vector/hybrid **92%**；regression small 91.7% / M3 100%；
+  负例 small 20/20、M3 17/20（3 条语义近邻，如实记录）。
+- **资源**：small 模型 95.4MB、RSS 218MB、p95 32ms；M3 2.28GB、RSS 1.50GB、p95 248ms；
+  800ms 预算下两模型超时率 0%。容器 512MB/1CPU：small 通过（cgroup peak 229.7MB），
+  **M3 OOMKilled（exit 137）**，不申请扩容。
+- **验证**：Python 153 passed / 8 skipped；真实模型全链路实测（下载→导出→一致性→三引擎→资源→容器）。
+- **正式基线仍 N/A**：20 篇帮助文档仍是草案，未获正式授权。
+
 ## 未发布 · 小乐知识引擎 P1-B 第一轮复审整改（2026-12-09）
 
 - **范围**：PR #134 复审 R1–R7；不接 Agent、不调生成式模型、不用生产密钥、不启用生产 profile、

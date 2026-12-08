@@ -1,67 +1,64 @@
-# P1-B 模型对比报告（2026-12-09，第一轮复审后）
+# P1-B 模型对比报告（2026-12-09，真实模型实测）
 
-> 结论：**模型对比 BLOCKED**。所有者尚未批准下载 BGE 权重；仓库不提交权重、运行时也不下载。
-> 本轮只完成"契约 + 指纹 + 路径边界 + 正式模式禁用 HashEmbedder"，
-> 并修复了上一轮被错误归因的"向量索引为空"问题（见 [实验报告](2026-12-09-knowledge-p1b-experiment.md)）。
+> 状态：**已解阻**。所有者批准下载后完成 small / M3 的 ONNX 转换、参考一致性、三引擎对比与资源实测。
+> 结论：**两个模型 core Evidence Recall@5 均为 92%**（≥85% 目标达成）；
+> small 可在 512MB/1CPU 运行，**M3 需要 ≥2GB，当前生产不可行**。
+> 语料仍是 20 篇**草案**，正式基线 N/A。
 
-## 1. 候选与许可
+## 1. 候选、许可与产物
 
-| 模型 | 维度 | 许可 | 角色 | 状态 |
+| 模型 | commit | 许可 | 维度 | 参数 | 产物 | 文件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bge-small-zh-v1.5` | `7999e1d3…a620` | MIT | 512 | 24.0M | 单文件 ONNX（torch 2.6 / opset17 / fp32） | 95.4 MB |
+| `bge-m3` | `5617a9f6…b181` | MIT | 1024 | 567.8M | ONNX + 170 个 external data 分片 | **2,284.5 MB** |
+
+权重在 `E:\LEMO-models\`，不入 Git、不上生产、运行时不下载；每个文件 SHA-256 写入 `MANIFEST.json`，
+`revision = name-导出工具-导出配置-指纹前12位`。
+
+## 2. 与官方参考实现的一致性
+
+| 模型 | 参考实现 | 结果 |
+| --- | --- | --- |
+| small | `transformers` + `torch`，CLS + L2，查询加官方指令 | min cosine **0.9999999** |
+| M3 | 同上，但查询**不加**指令（dense 契约） | min cosine **0.9999999** |
+
+判定标准：10 条覆盖中英型号/工艺文本，逐条 cosine ≥ 0.999。见 `CONSISTENCY.json`。
+
+## 3. 质量对比（同语料 / 同问题 / 同机器）
+
+| 模型 | 引擎 | core（n=25） | regression（n=12） | 负例（n=20） |
 | --- | --- | --- | --- | --- |
-| `bge-small-zh-v1.5`（ONNX, CPU） | 512 | MIT | P1-B 默认候选 | ⛔ 未获下载许可 |
-| `bge-m3`（ONNX） | 1024 | MIT | 对照实验，不预设生产 | ⛔ 未获下载许可 |
-| `HashEmbedder` | 可配 | test-only | 管道/负例/技术债测试 | ✅ 仅测试；正式模式已强制拒绝 |
+| — | keyword | 80.0% | 91.7% | 18/20 |
+| small | vector | **92.0%** | 91.7% | **20/20** |
+| small | hybrid | **92.0%** | 91.7% | **20/20** |
+| M3 | vector | **92.0%** | **100%** | 17/20 |
+| M3 | hybrid | **92.0%** | **100%** | 17/20 |
 
-## 2. 为什么仍然 BLOCKED
+阈值（core-only 校准）：small **0.5628**、M3 **0.6050**（min(core top-1 cos) − 0.01）。
 
-1. 任务书要求"获得所有者明确批准后"才下载权重；本轮复审未包含该批准。
-2. 生产服务器直连 HuggingFace 为 000（P0 实测），权重必须离线/镜像获取，不能运行时下载。
-3. 20 篇正式语料也未授权；模型效果必须在正式语料上评测。
+## 4. 选择建议
 
-## 3. 已就绪的部分（无需权重）
+1. **生产默认候选 = `bge-small-zh-v1.5`**：core 92%（与 M3 持平）、regression 91.7%（M3 100%，
+   但 small 的失败题是 1 条同义改写）、负例 20/20（M3 17/20）、RSS 218MB（M3 1.5GB）、
+   查询 ~20ms（M3 ~150ms）、**512MB 容器可跑**（M3 OOM）。
+2. M3 的唯一优势是 regression 满分与更强的长文本/多语言能力；代价是 2.28GB 权重、1.5GB RSS、
+   以及 3 条"同主题不同问题"的负例被误判。
+3. 若未来上线长文档/多语种场景且扩容到 ≥4GB，可重评 M3；**当前 2C2G 生产不推荐**。
+4. 两个模型都未达"完美"：core 92% 的 2 条 miss 是题目改写（超时↔太久、桌宠↔入口），
+   属切片/别名可优化项，不靠降低标准解决。
 
-- `Embedder` 协议：`embed_query` / `embed_documents` 分离，查询指令只加查询。
-- `ModelManifest`：revision/dim/license/pooling/output/query_instruction/document_prefix/
-  max_length/normalize/export_version + 每文件 SHA-256；失败即拒绝加载。
-- 路径边界：拒绝绝对路径、`..`、符号链接、越界。
-- CLS/mean pooling 与官方参考逐元素一致性（假 session 测试，见
-  [嵌入契约报告](2026-12-09-knowledge-p1b-embedding-contract.md)）。
-- 正式模式（CLI + API）禁止 `HashEmbedder`。
-- 向量一致性守卫：切片数、向量数、维度、模型版本必须一致，否则拒绝服务。
+## 5. 与验收目标的关系
 
-## 4. 权重到位后的实验步骤（冻结）
+| 目标 | 结果 |
+| --- | --- |
+| core Evidence Recall@5 ≥ 85% | ✅ small 92%、M3 92% |
+| 负例（无关/低相关/冲突） | small 20/20；M3 17/20（已记录，不掩盖） |
+| 800ms 超时率 | ✅ 两模型 0%（59 切片） |
+| 512MB/1CPU 可运行 | ✅ small；❌ M3（OOMKilled 137） |
+| 正式基线 | **N/A**（语料未授权） |
 
-```bash
-# 1) 下载到独立目录并核验（记录来源/revision/许可/SHA-256）
-#    services/knowledge/models/bge-small-zh-v1.5/{model.onnx,tokenizer.json,MANIFEST.json}
-#    services/knowledge/models/bge-m3/{...}
+## 6. 下一步（需所有者决定）
 
-# 2) 与官方参考实现做向量一致性（cosine ≥ 0.999），不达标先修契约
-python tools/model_consistency.py models/bge-small-zh-v1.5
-
-# 3) 用同一份 diagnostic 语料分别建库（revision 不同 → index_version 不同）
-python cli.py --db /tmp/small.db --mode diagnostic --root ../../docs/help \
-  --namespace diagnostic:small --embedder onnx --model-dir models/bge-small-zh-v1.5 \
-  import --auth /tmp/diagnostic-auth.json
-python cli.py --db /tmp/m3.db ... --embedder onnx --model-dir models/bge-m3 ...
-
-# 4) 同机器、同语料跑三引擎（keyword / vector / hybrid）
-python tools/experiment.py /tmp/experiment-small.json   # 需把 base 的 embedder 改成 onnx
-python tools/experiment.py /tmp/experiment-m3.json
-
-# 5) 记录：candidate/evidence/full Recall@5、负例分类、冷/热延迟、RSS（cgroup）、模型大小
-```
-
-## 5. 选择规则（不降低标准）
-
-- 两模型都达 core Evidence Recall@5 ≥ 85% → 选更小/更快的。
-- BGE-M3 领先 > 5 个百分点且资源可接受 → 选 M3，并写明代价。
-- 都不达标 → 先调切片/别名/归一化/阈值；**不得**降低证据匹配标准或修改正确答案。
-- 最终由所有者确认，正式语料重跑一次；regression 只做回归；最终验收用独立 unseen 集（≥12 题，只跑一次）。
-
-## 6. 需要所有者批准的事项
-
-1. 是否允许下载 `bge-small-zh-v1.5` 与 `bge-m3` 的固定 revision 权重（MIT），存放在
-   `services/knowledge/models/`（不入库）或指定目录。
-2. 是否允许在 diagnostic 库上用草案语料跑真实向量实验（不写正式索引）。
-3. 正式语料 20 篇的授权与 unseen 题集的提供方。
+1. 是否批准 20 篇帮助文档作为正式语料（批准后按同口径重跑，正式基线才成立）。
+2. M3 的 3 条语义近邻负例是否在下一轮用"意图层不检索 / 来源类型门槛"解决。
+3. 若计划上线 M3 或 1 万切片以上，需先批准扩容（≥4GB）或 Qdrant 评估。

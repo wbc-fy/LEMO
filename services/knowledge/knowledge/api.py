@@ -141,6 +141,10 @@ def create_app(
                     source_updated_at=hit.source_updated_at,
                     score=hit.score,
                     matched_terms=hit.matched_terms,
+                    keyword_score=hit.keyword_score,
+                    vector_score=hit.vector_score,
+                    rank_keyword=hit.rank_keyword,
+                    rank_vector=hit.rank_vector,
                 )
                 for hit in result.hits
             ],

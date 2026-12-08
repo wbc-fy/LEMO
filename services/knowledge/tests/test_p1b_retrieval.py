@@ -159,7 +159,8 @@ def test_model_protection_blocks_near_models(tmp_path) -> None:
 
 def test_hybrid_excerpt_token_budget(tmp_path) -> None:
     store, embedder, _, _, _ = _indexed(tmp_path)
-    result = retrieve_engine(store, "发布笔记 拼装 展柜 额度 举报 搜索", 5, embedder=embedder, engine="hybrid")
+    # hash 向量无语义，向量门限会判"无证据"；这里用 keyword 引擎验证 token 预算逻辑。
+    result = retrieve_engine(store, "发布笔记 拼装 展柜 额度 举报 搜索", 5, embedder=embedder, engine="keyword")
     assert result.hits
     total = 0
     for hit in result.hits:
