@@ -2,6 +2,34 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P0（2026-12-08）
+
+- **范围**：只做 [P0 基线审计](docs/audit/2026-12-08-knowledge-engine-baseline.md) 与评测设计。
+  **未实现知识服务、未迁库、未改生产配置、未合并、未部署**；不碰 `src/`、`backend/`、Compose。
+- **入库**：计划原件逐字归档到 [docs/planning/LEMO-Knowledge-Engine-V1.0.md](docs/planning/LEMO-Knowledge-Engine-V1.0.md)
+  （SHA-256 `4a384dfc…6d14a`）；三份 P0 报告（基线审计、组件选型 ADR、P1 实施建议）。
+- **实测结论**：生产 2 vCPU / 1736 MiB / 19 GiB 可用盘；PB 已占 232/384 MiB；直连 HuggingFace 与
+  Docker Hub 均失败（000），PyPI 12s。**BGE-M3 + Qdrant 同机部署不可行**，P1 只在开发机、P2 前须扩容或换轻量模型。
+- **条款结论**：智谱用户协议（2026-11-27）§五.2 把「非付费功能」限定为非商业、个人研究学习；
+  P2 对外扩大前必须付费/书面授权/换 provider，记为 P2 硬阻塞。
+- **评测集（复审整改 v1.1）**：core 100 题（站内帮助 25 / 制作 25 / 精确型号 20 / 改件适配 15 /
+  缺失证据 10 / 闲聊计算 5）+ **留出集 12 题** + **负例/冲突 20 条**（无关 8 / 低相关 6 / 冲突 6）
+  + 26 条安全案例（23 行为断言计通过 / 3 结构断言不计）。缺证据的三组题在、答案不在、
+  `enabled=false`，不计作已覆盖。结构闸门 `tests/knowledge/eval.test.ts` 进 `npm test`。
+- **复审 R1–R6**：Recall 改为**段落级**（doc+section+anchor，不能只看 source_id）；正确性改为
+  **语义要点为主、字符串仅辅助**（删 `must_include/must_exclude`）；`index_version` 改为四项输入
+  （格式/模型/预处理指纹/语料清单哈希）；安全集按**数据层/代码层/Agent 行为层**拆分，结构断言
+  不得标记为安全通过；新增无关/低相关/冲突型号用例与空结果口径；阶段闸门拆成 G0/G0-B/G1-A/G1-B/G2
+  独立文件；智谱免费档条款改为**独立登记**（OPEN），不再只挂在 P2 风险下。
+- **语料边界**：`corpus-manifest.json` 只允许 `docs/help/**`（公开用户帮助资料）；评测题目、内部审计、
+  服务器/部署文档、内部路线图、真实用户数据全部 `never_import`。
+- **生产数据量（公开集合只读）**：`kits` 0 行、`mod_parts` 1 行、`mod_part_kits` 0 行、
+  `build_models` 3 行、`posts` 310 行。P3/P4 的 ≥95% 目标在补数据前没有分母，记为 P3 前置风险。
+- **基线数字**：未测（本机无 provider 密钥、生产密钥禁止外带、P0 禁生产写入），报告写 `N/A` 与复跑口径，
+  不写猜测值。
+- **验证**：`npx tsc --noEmit` / `npm test`（含 3 例评测集结构断言）/ `npm run build` 见 PR 描述；
+  本轮无 UI 改动，未做浏览器走查。
+
 ## 未发布 · 改件发现页 Batch 01（2026-12-08）
 
 - **范围**：只改 `/mod-parts` 发现页的视觉与信息密度。数据接口、分页、防抖、竞态、滚动恢复、
