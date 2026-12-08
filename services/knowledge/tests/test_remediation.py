@@ -35,7 +35,7 @@ def _load(tmp_path: Path, root: Path, files: list[str] | None = None):
 def _indexed(tmp_path: Path, files: list[str] | None = None) -> tuple[Store, Path, Path]:
     root = copy_corpus(tmp_path / "corpus", names=files)
     auth, authorizations = _load(tmp_path, root, files)
-    store = Store(tmp_path / "index.db")
+    store = Store(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")
     report = import_authorized(store, root=root, authorizations=authorizations, prefix="")
     assert report.totals["failed"] == 0
     return store, root, auth
@@ -292,7 +292,7 @@ def test_product_ids_rejected(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["build.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db")) as client:
+    with TestClient(create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")) as client:
         response = client.post("/v1/retrieve", json={"query": "预拼装", "product_ids": ["kit:rg-unicorn"]})
     assert response.status_code == 400
     assert "product_ids" in response.json()["detail"]
@@ -303,7 +303,7 @@ def test_sufficient_message_marks_heuristic(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["publish-note.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db")) as client:
+    with TestClient(create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")) as client:
         body = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
     assert body["evidence_status"] == "sufficient"
     assert "不代表事实已核验" in body["message"]
@@ -476,7 +476,7 @@ def test_fts_rebuilt_when_missing(tmp_path: Path) -> None:
     raw.commit()
     raw.close()
 
-    reopened = Store(tmp_path / "index.db")
+    reopened = Store(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")
     assert reopened.fts_available
     # 重启时发现 FTS 缺失并完整重建，检索与版本都不受影响。
     result = retrieve(reopened, "发布笔记最多几张图", 5)

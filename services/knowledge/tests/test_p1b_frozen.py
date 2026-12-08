@@ -56,13 +56,132 @@ def test_fingerprint_changes_when_param_changes(monkeypatch) -> None:
     assert changed != baseline
 
 
+def _formal_app(tmp_path: Path):
+    """构造一个符合冻结配置的 formal 应用（模型 revision 与 engine 都是冻结值）。"""
+    from knowledge.api import create_app
+    from knowledge.embedding import OnnxEmbedder
+
+    class _FrozenOnnx(OnnxEmbedder):  # 不真的加载权重，只提供冻结 revision/dim
+        def __init__(self) -> None:  # noqa: D401
+            self.revision = frozen.DEFAULT_MODEL["revision"]
+            self.dim = frozen.DEFAULT_MODEL["dim"]
+            self.license = frozen.DEFAULT_MODEL["license"]
+            self.query_instruction = frozen.DEFAULT_MODEL["query_instruction"]
+
+        def embed_query(self, query: str):  # pragma: no cover - 未用于该用例
+            raise AssertionError("该用例不执行检索")
+
+        def embed_documents(self, texts):  # pragma: no cover
+            raise AssertionError("该用例不执行检索")
+
+        def count_tokens(self, text: str) -> int:
+            return len(text)
+
+    return create_app(
+        tmp_path / "h.db",
+        mode="formal",
+        namespace="docs/help",
+        embedder=_FrozenOnnx(),
+        engine=frozen.FROZEN_PARAMS["engine_default"],
+    )
+
+
 def test_healthz_reports_frozen_config(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
-    from knowledge.api import create_app
-
-    db = tmp_path / "h.db"
-    with TestClient(create_app(db, mode="formal", namespace="docs/help")) as client:
+    with TestClient(_formal_app(tmp_path)) as client:
         body = client.get("/healthz").json()
     assert body["retrieval_config_sha256"] == frozen.config_fingerprint()["retrieval_config_sha256"]
     assert body["retrieval_config_version"] == frozen.RETRIEVAL_CONFIG_VERSION
+    assert body["retrieval_config_frozen"] is True
+    assert body["retrieval_engine"] == frozen.FROZEN_PARAMS["engine_default"]
+
+
+def test_formal_rejects_drifted_engine(tmp_path: Path) -> None:
+    from knowledge.api import create_app
+    from knowledge.config_guard import ConfigDriftError
+
+    class _FrozenOnnx:
+        revision = frozen.DEFAULT_MODEL["revision"]
+        dim = frozen.DEFAULT_MODEL["dim"]
+        license = "MIT"
+        query_instruction = ""
+
+        def count_tokens(self, text: str) -> int:
+            return len(text)
+
+    with pytest.raises(ConfigDriftError):
+        create_app(
+            tmp_path / "drift.db",
+            mode="formal",
+            namespace="docs/help",
+            embedder=_FrozenOnnx(),
+            engine="hybrid",  # 冻结默认是 keyword
+        )
+
+
+def test_formal_rejects_drifted_model(tmp_path: Path) -> None:
+    from knowledge.api import create_app
+    from knowledge.config_guard import ConfigDriftError
+
+    class _OtherOnnx:
+        revision = "bge-m3-torch2.6.0-opset17-fp32-7e7ff383c7f3"
+        dim = 1024
+        license = "MIT"
+        query_instruction = ""
+
+        def count_tokens(self, text: str) -> int:
+            return len(text)
+
+    with pytest.raises(ConfigDriftError):
+        create_app(
+            tmp_path / "drift2.db",
+            mode="formal",
+            namespace="docs/help",
+            embedder=_OtherOnnx(),
+            engine="keyword",
+        )
+
+
+def test_formal_rejects_drifted_params(tmp_path: Path, monkeypatch) -> None:
+    from knowledge.api import create_app
+    from knowledge.config_guard import ConfigDriftError
+    from knowledge import config
+
+    monkeypatch.setattr(config, "RRF_VECTOR_WEIGHT", 3.0)
+
+    class _FrozenOnnx:
+        revision = frozen.DEFAULT_MODEL["revision"]
+        dim = frozen.DEFAULT_MODEL["dim"]
+        license = "MIT"
+        query_instruction = ""
+
+        def count_tokens(self, text: str) -> int:
+            return len(text)
+
+    with pytest.raises(ConfigDriftError):
+        create_app(
+            tmp_path / "drift3.db",
+            mode="formal",
+            namespace="docs/help",
+            embedder=_FrozenOnnx(),
+            engine="keyword",
+        )
+
+
+def test_diagnostic_reports_actual_fingerprint_not_frozen(tmp_path: Path, monkeypatch) -> None:
+    """diagnostic 允许实验参数，但 healthz 必须报告实际指纹且标明非冻结。"""
+    from fastapi.testclient import TestClient
+
+    from knowledge import config
+    from knowledge.api import create_app
+    from knowledge.embedding import HashEmbedder
+
+    monkeypatch.setattr(config, "RRF_VECTOR_WEIGHT", 3.0)
+    with TestClient(
+        create_app(tmp_path / "d.db", mode="diagnostic", namespace="diag:x", embedder=HashEmbedder(), engine="hybrid")
+    ) as client:
+        body = client.get("/healthz").json()
+    assert body["retrieval_config_frozen"] is False
+    assert body["retrieval_config_sha256"] != frozen.config_fingerprint()["retrieval_config_sha256"]
+    assert body["retrieval_engine"] == "hybrid"

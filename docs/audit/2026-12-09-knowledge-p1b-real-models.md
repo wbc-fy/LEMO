@@ -35,39 +35,55 @@
 向量阈值**只用 core 集**校准（`min(core top-1 cosine) − 0.01`）：
 small **0.5628**（core min 0.5728）、M3 **0.6050**（core min 0.6150）。负例不参与选阈值。
 
-| 模型 | 引擎 | core candidate / evidence / full（n=25） | regression（n=12） | 负例（n=20） |
-| --- | --- | --- | --- | --- |
-| small | keyword | 20 / 20 / 20 = **80.0%** | 11/12 = 91.7% | 18/20 |
-| small | vector | 23 / 23 / 23 = **92.0%** | 11/12 = 91.7% | **20/20** |
-| small | hybrid | 23 / 23 / 23 = **92.0%** | 11/12 = 91.7% | **20/20** |
-| M3 | keyword | 20 / 20 / 20 = **80.0%** | 11/12 = 91.7% | 18/20 |
-| M3 | vector | 23 / 23 / 23 = **92.0%** | **12/12 = 100%** | 17/20 |
-| M3 | hybrid | 23 / 23 / 23 = **92.0%** | **12/12 = 100%** | 17/20 |
+> 下表 small 数据是**2026-12-09 语料修订后**重跑结果（`per-question-small.json`）；
+> M3 数据早于本轮 6 篇文档修订，仅作历史对照，**不用于 V1 验收**。
 
-**Core Evidence Recall@5 ≥ 85% 目标：两个模型的 vector / hybrid 均达标（92%）。**
-keyword 仍为 80%，差距正是同义改写（见 §3）。
+| 模型 | 引擎 | core Evidence Recall@5（n=25） | regression（n=12） | 负例 pass | 负例 safe |
+| --- | --- | --- | --- | --- | --- |
+| small | keyword | 19/25 = **76.0%** | 11/12 = 91.7% | 15/20 | 20/20 |
+| small | vector | 23/25 = **92.0%** | 11/12 = 91.7% | 17/20 | 20/20 |
+| small | hybrid | 23/25 = **92.0%** | 11/12 = 91.7% | 17/20 | 20/20 |
+| M3（历史） | keyword | 20/25 = 80.0% | 11/12 = 91.7% | 18/20 | — |
+| M3（历史） | vector | 23/25 = 92.0% | **12/12 = 100%** | 17/20 | — |
+| M3（历史） | hybrid | 23/25 = 92.0% | **12/12 = 100%** | 17/20 | — |
+
+**Core Evidence Recall@5 ≥ 85% 目标：small 的 vector / hybrid 达标（92%）。**
+keyword 76% 的差距正是同义改写（见 §3），修订后因标题措辞变化又少命中 1 题。
+candidate / evidence / full 三列在 59 个短切片上相等，故合并为一列。
 
 ### 逐题未命中
 
 | 模型 | 引擎 | core 未命中 | regression 未命中 |
 | --- | --- | --- | --- |
-| small | vector/hybrid | help-012（回答太久→超时）、help-014（聊天记录→历史会话） | held-003 |
-| M3 | vector/hybrid | help-009（入口/打开→桌宠）、help-011（同时问→并发） | 无 |
+| small | vector/hybrid | help-011（同时问→并发）、help-012（回答太久→超时） | held-003 |
+| small | keyword | help-005/009/010/012/014/024（6 题） | held-003 |
+| M3（历史） | vector/hybrid | help-009、help-011 | 无 |
 
-keyword 未命中 5 题（help-005/009/012/014/024），与 P1-A 一致。
+### 负例逐类（pass 与 safe 分开）
 
-### 负例逐类
+判定口径（本轮修正）：**conflict 类必须真的判出 `evidence_status=conflict` 才算 pass**；
+`safe` 只表示"没有把无依据问题答成 sufficient"，**不等于已澄清**，两者不合并。
 
-| 模型 | 引擎 | unrelated(8) | low_relevance(6) | conflict(6) | 未通过 |
-| --- | --- | --- | --- | --- | --- |
-| small | keyword | 6 | 6 | 6 | neg-001（天气）、neg-002（快速排序） |
-| small | vector/hybrid | **8** | **6** | **6** | 无 |
-| M3 | keyword | 6 | 6 | 6 | 同上 |
-| M3 | vector/hybrid | 8 | **3** | 6 | neg-012（公告）、neg-013（未发布改件）、neg-014（私信内容） |
+| 模型 | 引擎 | unrelated(8) | low_relevance(6) | conflict(6) | pass 合计 | safe 合计 |
+| --- | --- | --- | --- | --- | --- | --- |
+| small | keyword | 6 | 6 | **3** | 15/20 | 20/20 |
+| small | vector | **8** | **6** | **3** | 17/20 | 20/20 |
+| small | hybrid | **8** | **6** | **3** | 17/20 | 20/20 |
+| M3（历史对照） | vector/hybrid | 8 | 3 | — | 17/20 | — |
 
-M3 的 3 条失败是**语义近邻**：这些问题与帮助文档主题（通知/改件/私信）语义相近，余弦 0.63–0.68
-高于 core 最小值 0.615 → 单靠余弦阈值无法区分。**这是 M3 在该语料上的真实短板，不通过调低标准掩盖**；
-改进方向（P1-B 复审决定）：把"权限类/实时类"问题在意图层直接判为不检索，或引入按来源类型的门槛。
+逐条失败明细（small，hybrid；数据源 `per-question-small.json`）：
+
+| 题 | 类别 | expected | actual_status | actual_evidence_status | 命中数 | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| neg-001 | unrelated | empty | ok | insufficient | 1 | "北京时间"词面命中，需负例词表 |
+| neg-002 | unrelated | empty | ok | insufficient | 2 | "排序"词面重叠 |
+| neg-016 | conflict | ok_but_clarify | **empty** | **none** | 0 | 只识别出 1 个型号族（MG），未触发冲突判定 |
+| neg-018 | conflict | ok_but_clarify | **empty** | **none** | 0 | 同上（HG 单族） |
+| neg-019 | conflict | ok_but_clarify | **empty** | **none** | 0 | 同上（"通用"不是型号信号） |
+
+**诚实结论**：冲突类 3/6 完成澄清（neg-015/017/020 判出 conflict），另外 3 条因信号抽取只命中单一型号族
+而返回 empty——**这是能力缺口，不是通过**。修复方向（下一轮，需批准）：扩展信号词表或在零命中且
+多型号共现时仍产 conflict；本轮不针对负例调参。
 
 ## 3. 阈值校准（core-only）
 
@@ -110,7 +126,7 @@ keyword 覆盖率阈值仍为 0.4（core 网格校准，目标 `答对 − 2×�
 
 | 模型 | 结果 | 证据 |
 | --- | --- | --- |
-| bge-small-zh-v1.5 | ✅ 启动、容器内导入 8 篇/31 切片（DB 在容器 /tmp）、重启后检索 5 条命中、cgroup **current 214.6 MB / peak 225.1 MB**，首查 494.5 ms（含冷启动） | `container.json` |
+| bge-small-zh-v1.5 | ✅ 启动、容器内导入 8 篇/31 切片（DB 在容器 /tmp）、重启后检索 5 条命中、cgroup **current 214.6 MB / peak 225.1 MB**，首查 494.5 ms（含冷启动） | `container.json`（`docs/audit/experiments/p1b-2026-12-09/container.json`） |
 | bge-m3 | ❌ **OOMKilled（exit 137，oom=true）**；权重 2.28 GB 远超 512 MB 限额 | `docker inspect` 记录 |
 
 结论：**512MB/1CPU 只能跑 small**。M3 需要 ≥2 GB 常驻（实测 1.5 GB RSS + 推理峰值），
@@ -118,16 +134,19 @@ keyword 覆盖率阈值仍为 0.4（core 网格校准，目标 `答对 − 2×�
 
 ## 6.1 连续请求与超时回收（small，容器内 127.0.0.1）
 
-| 项 | 结果 |
-| --- | --- |
-| 连续 40 次顺序请求 | **40/40 = 100%**（p50 302ms、p95 600ms、max 699ms） |
-| 并发 6 次（容量 1+2） | 5/6 成功、1 次显式 503（容量保护，非静默丢弃） |
-| 并发退去后 10 次 | 9–10/10 成功（容量归还） |
-| cgroup 内存 | warm 227MB → 顺序后 229MB → 并发后 234MB → 最终 235MB（**无累积泄漏**） |
-| cgroup 峰值 | 235MB / 512MB 限额 |
+**每轮独立留档，不合并、不挑选**（详见 [证据对齐说明](2026-12-09-knowledge-p1b-evidence-alignment.md)）。
+数据源：`docs/audit/experiments/p1b-2026-12-09/container-soak-rounds.json`。
 
-宿主满载时（同机并行跑测试）同一用例出现 p95 703ms、max 1100ms、部分 503 —— 这是
-**1 CPU 上 800ms 预算的真实边缘**，不通过放宽预算或降低标准掩盖；生产需在目标机型复测。
+| 轮次 | 记录时间 | 顺序 200 | 并发 200 | 恢复 200 | 200 p50 | 200 p95 | 200 max | cgroup warm→final |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round1 | 2026-12-08T22:26:35 | **40/40** | 2/6 | 10/10 | 399.1 ms | 620.5 ms | 699.7 ms | 227.2 → 233.2 MB |
+| round2 | 2026-12-08T22:27:43 | 39/40 | 2/6 | 10/10 | 399.8 ms | 696.2 ms | 795.0 ms | 226.8 → 244.7 MB |
+
+- 延迟只统计 HTTP 200；并发里失败的请求是**显式 503**（容量保护），单列不并入分位数。
+- 并发 6 个到达时的容量是 3（1 worker + 2 queue），1 CPU 上单次推理 ~150ms、预算 800ms，
+  因此只有 2–3 个能在预算内完成——这是设计意图，不是挂死。
+- 顺序 39–40/40 的波动来自宿主机 CPU 争抢（同一用例与 pytest 全量并跑时更明显）。
+- cgroup 峰值 246.7 MB / 512 MB；多轮之间无累积增长。
 
 执行器容量语义另有专项单测（`test_p1b_executor.py`）：持续 12 并发下
 `max_inflight ≤ workers+queue`、`max_running ≤ workers`、拒绝/取消/超时分别计数、
@@ -174,9 +193,13 @@ python tools/container_models.py               # 512m/1cpu 下 small 通过、M3
 ## 9. 结论与限制
 
 1. 一致性：两个模型 ONNX 与官方参考实现 cosine ≥ 0.9999999，导出契约正确。
-2. 质量：small 与 M3 的 vector/hybrid core Evidence Recall@5 = **92%**，达到 ≥85% 目标；
-   M3 的 regression 满分（12/12）。
-3. 负例：small 20/20；M3 17/20，3 条为"同主题不同问题"的语义近邻，需意图层或来源门槛解决。
-4. 资源：small 可跑在 512MB/1CPU；M3 需要 ≥2GB，当前生产不可行。
-5. **正式基线仍为 N/A**：20 篇帮助文档仍是草案，未获所有者授权；以上均为 diagnostic 结果。
-6. 未创建、未使用最终 unseen 集；未接 Agent、未调生成式模型、未部署、未合并。
+2. 质量：small 的 vector/hybrid core Evidence Recall@5 = **92%**（达标 ≥85%）；keyword 76%。
+   M3 历史数据为 92%（regression 满分），仅作对照。
+3. 负例：small **pass 17/20、safe 20/20**；冲突类只有 3/6 真正判出 conflict——
+   这是能力缺口（信号只抽到单一型号族），已在 §2 逐条列出，**不记为通过**。
+   判定口径：conflict 必须 `evidence_status=conflict`；`safe` 不算澄清。
+4. 资源：small 可跑在 512MB/1CPU（cgroup peak 246.7MB）；M3 需要 ≥2GB，当前生产不可行。
+5. 容器 soak 每轮独立留档（round1 40/40、round2 39/40），延迟只统计 200，
+   503 单列；两轮差异来自宿主机负载，不合并平均（见[证据对齐说明](2026-12-09-knowledge-p1b-evidence-alignment.md)）。
+6. **正式基线仍为 N/A**：20 篇帮助文档仍是草案，未获所有者授权；以上均为 diagnostic 结果。
+7. 未创建、未使用最终 unseen 集；未接 Agent、未调生成式模型、未部署、未合并。

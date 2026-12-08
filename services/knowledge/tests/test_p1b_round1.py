@@ -34,6 +34,12 @@ from knowledge.store import (
 
 from conftest import copy_corpus, write_authorizations
 
+def frozen_default_engine() -> str:
+    from knowledge import frozen
+
+    return str(frozen.FROZEN_PARAMS["engine_default"])
+
+
 SERVICE_DIR = Path(__file__).resolve().parent.parent
 CLI = SERVICE_DIR / "cli.py"
 FIXTURES = SERVICE_DIR / "fixtures" / "corpus"
@@ -198,7 +204,7 @@ def test_hash_embedder_rejected_in_formal_service(tmp_path: Path) -> None:
     db = tmp_path / "formal.db"
     Store(db, mode="formal", namespace="docs/help", model_revision=HashEmbedder().revision).close()
     with pytest.raises(EmbeddingError):
-        create_app(db, mode="formal", namespace="docs/help", embedder=HashEmbedder())
+        create_app(db, mode="formal", namespace="docs/help", embedder=HashEmbedder(), engine=frozen_default_engine())
 
 
 def _store_with_vectors(tmp_path: Path, files=None) -> tuple[Store, HashEmbedder, Path]:

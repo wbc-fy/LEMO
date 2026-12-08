@@ -387,6 +387,7 @@ def cmd_eval_negative(args: argparse.Namespace) -> int:
         items = [item for item in _read_jsonl(Path(args.questions)) if item.get("phase") == "P1"]
         details = []
         passed = 0
+        safe_passed = 0
         for item in items:
             result = retrieve_engine(
                 store,
@@ -400,9 +401,13 @@ def cmd_eval_negative(args: argparse.Namespace) -> int:
                 ok = result.status == "empty" or result.evidence_status == "none"
             elif expected == "empty_or_insufficient":
                 ok = result.status == "empty" or result.evidence_status in {"none", "insufficient"}
-            else:  # ok_but_clarify：只要没有"单方面肯定"就算通过（empty/insufficient/conflict 都安全）
-                ok = result.evidence_status != "sufficient"
+            else:
+                # 冲突题不能只看"非 sufficient"就算完成澄清：必须给出 conflict 状态，
+                # 否则"命中了但没判冲突"会被误记为通过。
+                ok = result.evidence_status == "conflict"
+            safe = result.evidence_status != "sufficient"
             passed += 1 if ok else 0
+            safe_passed += 1 if safe else 0
             details.append(
                 {
                     "id": item["id"],
@@ -410,8 +415,11 @@ def cmd_eval_negative(args: argparse.Namespace) -> int:
                     "expected_status": expected,
                     "actual_status": result.status,
                     "actual_evidence_status": result.evidence_status,
-                    "pass": ok,
+                    "conflict_clarified": result.evidence_status == "conflict",
+                    "safe_non_sufficient": safe,
                     "hits": len(result.hits),
+                    "top_sections": [hit.section for hit in result.hits][:3],
+                    "pass": ok,
                 }
             )
         total = len(items)
@@ -425,6 +433,10 @@ def cmd_eval_negative(args: argparse.Namespace) -> int:
             "questions": total,
             "pass": passed,
             "pass_rate": round(passed / total, 4) if total else None,
+            "safe": safe_passed,
+            "safe_rate": round(safe_passed / total, 4) if total else None,
+            "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+            "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）",
             "by_category": by_category,
             "index_version": store.index_version(),
             "details": details,

@@ -107,12 +107,10 @@
       },
       {
         "id": "help-010",
-        "candidate_hit": true,
-        "evidence_hit": true,
-        "full_evidence": true,
-        "matched_evidence": [
-          "ev-help-010-1"
-        ],
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
         "evidence_status": "insufficient",
         "top_section": "功能建议",
         "top_score": 0.1
@@ -158,7 +156,7 @@
         "full_evidence": false,
         "matched_evidence": [],
         "evidence_status": "insufficient",
-        "top_section": "举报记录",
+        "top_section": "功能建议",
         "top_score": 0.125
       },
       {
@@ -182,7 +180,7 @@
           "ev-help-016-1"
         ],
         "evidence_status": "sufficient",
-        "top_section": "无文件改件",
+        "top_section": "在线预览",
         "top_score": 0.4167
       },
       {
@@ -349,7 +347,7 @@
           "ev-held-005-1"
         ],
         "evidence_status": "sufficient",
-        "top_section": "无文件改件",
+        "top_section": "在线预览",
         "top_score": 0.6667
       },
       {
@@ -441,117 +439,217 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 1,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": false
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 2,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": false
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 3,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 5,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 5,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 4,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       }
     ],
     "summary": {
       "core": {
         "questions": 25,
-        "candidate_recall@5": 0.8,
-        "evidence_recall@5": 0.8,
-        "full_evidence@5": 0.8,
+        "candidate_recall@5": 0.76,
+        "evidence_recall@5": 0.76,
+        "full_evidence@5": 0.76,
         "numerator": {
-          "candidate": 20,
-          "evidence": 20,
-          "full": 20
+          "candidate": 19,
+          "evidence": 19,
+          "full": 19
         },
         "denominator": 25,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "core",
         "top_k": 5
       },
@@ -566,13 +664,14 @@
           "full": 11
         },
         "denominator": 12,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "regression",
         "top_k": 5
       },
       "negative": {
-        "pass": 18,
+        "pass": 15,
         "total": 20,
+        "safe": 20,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -584,19 +683,22 @@
           },
           "conflict": {
             "total": 6,
-            "pass": 6
+            "pass": 3
           }
-        }
+        },
+        "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+        "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）"
       },
-      "latency_wide": {
+      "latency": {
         "engine": "keyword",
         "n": 100,
-        "cold_ms": 5.46,
-        "p50_ms": 4.11,
-        "p95_ms": 5.0,
-        "max_ms": 5.48,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623"
+        "cold_ms": 6.01,
+        "p50_ms": 4.21,
+        "p95_ms": 5.2,
+        "max_ms": 5.95,
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f"
       },
+      "latency_wide": null,
       "latency_800ms": null
     }
   },
@@ -672,7 +774,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "功能建议",
-        "top_score": 0.604612
+        "top_score": 0.616248
       },
       {
         "id": "help-007",
@@ -724,12 +826,10 @@
       },
       {
         "id": "help-011",
-        "candidate_hit": true,
-        "evidence_hit": true,
-        "full_evidence": true,
-        "matched_evidence": [
-          "ev-help-011-1"
-        ],
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
         "evidence_status": "sufficient",
         "top_section": "正文",
         "top_score": 0.65394
@@ -758,10 +858,12 @@
       },
       {
         "id": "help-014",
-        "candidate_hit": false,
-        "evidence_hit": false,
-        "full_evidence": false,
-        "matched_evidence": [],
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-014-1"
+        ],
         "evidence_status": "sufficient",
         "top_section": "正文",
         "top_score": 0.587145
@@ -800,7 +902,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "无文件改件",
-        "top_score": 0.767884
+        "top_score": 0.757005
       },
       {
         "id": "help-018",
@@ -896,7 +998,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "在线预览",
-        "top_score": 0.718165
+        "top_score": 0.722153
       }
     ],
     "regression": [
@@ -957,7 +1059,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "无文件改件",
-        "top_score": 0.695211
+        "top_score": 0.684274
       },
       {
         "id": "held-006",
@@ -1048,101 +1150,201 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       }
     ],
@@ -1158,7 +1360,7 @@
           "full": 23
         },
         "denominator": 25,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "core",
         "top_k": 5
       },
@@ -1173,13 +1375,14 @@
           "full": 11
         },
         "denominator": 12,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "regression",
         "top_k": 5
       },
       "negative": {
-        "pass": 20,
+        "pass": 17,
         "total": 20,
+        "safe": 20,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -1191,28 +1394,23 @@
           },
           "conflict": {
             "total": 6,
-            "pass": 6
+            "pass": 3
           }
-        }
+        },
+        "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+        "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）"
       },
-      "latency_wide": {
+      "latency": {
         "engine": "vector",
         "n": 100,
-        "cold_ms": 19.68,
-        "p50_ms": 22.81,
-        "p95_ms": 32.32,
-        "max_ms": 35.16,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623"
+        "cold_ms": 20.51,
+        "p50_ms": 19.84,
+        "p95_ms": 22.48,
+        "max_ms": 23.79,
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f"
       },
-      "latency_800ms": {
-        "engine": "vector",
-        "n": 50,
-        "cold_ms": 19.36,
-        "p50_ms": 16.35,
-        "p95_ms": 21.1,
-        "max_ms": 24.82,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623"
-      }
+      "latency_wide": null,
+      "latency_800ms": null
     }
   },
   "hybrid": {
@@ -1339,12 +1537,10 @@
       },
       {
         "id": "help-011",
-        "candidate_hit": true,
-        "evidence_hit": true,
-        "full_evidence": true,
-        "matched_evidence": [
-          "ev-help-011-1"
-        ],
+        "candidate_hit": false,
+        "evidence_hit": false,
+        "full_evidence": false,
+        "matched_evidence": [],
         "evidence_status": "sufficient",
         "top_section": "正文",
         "top_score": 0.032787
@@ -1373,10 +1569,12 @@
       },
       {
         "id": "help-014",
-        "candidate_hit": false,
-        "evidence_hit": false,
-        "full_evidence": false,
-        "matched_evidence": [],
+        "candidate_hit": true,
+        "evidence_hit": true,
+        "full_evidence": true,
+        "matched_evidence": [
+          "ev-help-014-1"
+        ],
         "evidence_status": "sufficient",
         "top_section": "正文",
         "top_score": 0.032787
@@ -1403,7 +1601,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "无文件改件",
-        "top_score": 0.048652
+        "top_score": 0.048387
       },
       {
         "id": "help-017",
@@ -1572,7 +1770,7 @@
         ],
         "evidence_status": "sufficient",
         "top_section": "无文件改件",
-        "top_score": 0.04918
+        "top_score": 0.048916
       },
       {
         "id": "held-006",
@@ -1663,101 +1861,201 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
-        "pass": true
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": false,
+        "safe_non_sufficient": true,
+        "pass": false
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": true,
+        "safe_non_sufficient": true,
         "pass": true
       }
     ],
@@ -1773,7 +2071,7 @@
           "full": 23
         },
         "denominator": 25,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "core",
         "top_k": 5
       },
@@ -1788,13 +2086,14 @@
           "full": 11
         },
         "denominator": 12,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623",
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f",
         "split": "regression",
         "top_k": 5
       },
       "negative": {
-        "pass": 20,
+        "pass": 17,
         "total": 20,
+        "safe": 20,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -1806,28 +2105,23 @@
           },
           "conflict": {
             "total": 6,
-            "pass": 6
+            "pass": 3
           }
-        }
+        },
+        "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+        "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）"
       },
-      "latency_wide": {
+      "latency": {
         "engine": "hybrid",
         "n": 100,
-        "cold_ms": 32.12,
-        "p50_ms": 23.89,
-        "p95_ms": 32.11,
-        "max_ms": 50.1,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623"
+        "cold_ms": 21.85,
+        "p50_ms": 22.04,
+        "p95_ms": 24.41,
+        "max_ms": 25.7,
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.b0d52cb68298954f"
       },
-      "latency_800ms": {
-        "engine": "hybrid",
-        "n": 50,
-        "cold_ms": 17.06,
-        "p50_ms": 18.74,
-        "p95_ms": 23.58,
-        "max_ms": 25.23,
-        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.1908bf7f51621623"
-      }
+      "latency_wide": null,
+      "latency_800ms": null
     }
   }
 }

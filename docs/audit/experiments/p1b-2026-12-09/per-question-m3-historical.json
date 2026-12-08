@@ -441,101 +441,201 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 1,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 2,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 2,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "insufficient",
+        "hits": 4,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       }
     ],
@@ -573,6 +673,7 @@
       "negative": {
         "pass": 18,
         "total": 20,
+        "safe": null,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -586,8 +687,11 @@
             "total": 6,
             "pass": 6
           }
-        }
+        },
+        "pass_definition": null,
+        "safe_definition": null
       },
+      "latency": null,
       "latency_wide": {
         "engine": "keyword",
         "n": 100,
@@ -1050,101 +1154,201 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       }
     ],
@@ -1182,6 +1386,7 @@
       "negative": {
         "pass": 17,
         "total": 20,
+        "safe": null,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -1195,8 +1400,11 @@
             "total": 6,
             "pass": 6
           }
-        }
+        },
+        "pass_definition": null,
+        "safe_definition": null
       },
+      "latency": null,
       "latency_wide": {
         "engine": "vector",
         "n": 100,
@@ -1667,101 +1875,201 @@
       {
         "id": "neg-001",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-002",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-003",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-004",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-005",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-006",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-007",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-008",
         "expected": "empty",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-009",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-010",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-011",
         "expected": "empty_or_insufficient",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-012",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-013",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-014",
         "expected": "empty_or_insufficient",
+        "actual_status": "ok",
+        "actual_evidence_status": "sufficient",
+        "hits": 5,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": false
       },
       {
         "id": "neg-015",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-016",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-017",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-018",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-019",
         "expected": "ok_but_clarify",
+        "actual_status": "empty",
+        "actual_evidence_status": "none",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       },
       {
         "id": "neg-020",
         "expected": "ok_but_clarify",
+        "actual_status": "ok",
+        "actual_evidence_status": "conflict",
+        "hits": 0,
+        "conflict_clarified": null,
+        "safe_non_sufficient": null,
         "pass": true
       }
     ],
@@ -1799,6 +2107,7 @@
       "negative": {
         "pass": 17,
         "total": 20,
+        "safe": null,
         "by_category": {
           "unrelated": {
             "total": 8,
@@ -1812,8 +2121,11 @@
             "total": 6,
             "pass": 6
           }
-        }
+        },
+        "pass_definition": null,
+        "safe_definition": null
       },
+      "latency": null,
       "latency_wide": {
         "engine": "hybrid",
         "n": 100,

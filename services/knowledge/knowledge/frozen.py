@@ -89,19 +89,35 @@ def assert_frozen_params_match() -> None:
         raise RuntimeError(f"检索参数与冻结配置不一致（v{RETRIEVAL_CONFIG_VERSION}）：{drift}")
 
 
-def config_fingerprint() -> dict[str, object]:
+def fingerprint_of(
+    *,
+    model_revision: str,
+    engine: str,
+    params: dict[str, object],
+) -> str:
+    """指纹计算口径（实际运行与冻结值必须用同一个函数，才能逐位比较）。"""
     payload = {
         "config_version": RETRIEVAL_CONFIG_VERSION,
-        "model": DEFAULT_MODEL,
-        "params": FROZEN_PARAMS,
+        "model_revision": model_revision,
+        "engine": engine,
+        "params": params,
         "index_format": config.FORMAT_VERSION,
-        "preprocess": config.PREPROCESS,
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def config_fingerprint() -> dict[str, object]:
+    """正式冻结指纹：冻结模型 + 冻结 engine + 冻结参数。"""
     return {
         "config_version": RETRIEVAL_CONFIG_VERSION,
-        "retrieval_config_sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+        "retrieval_config_sha256": fingerprint_of(
+            model_revision=str(DEFAULT_MODEL["revision"]),
+            engine=str(FROZEN_PARAMS["engine_default"]),
+            params=dict(FROZEN_PARAMS),
+        ),
         "model_revision": DEFAULT_MODEL["revision"],
+        "engine": FROZEN_PARAMS["engine_default"],
         "index_format": config.FORMAT_VERSION,
         "params": FROZEN_PARAMS,
     }

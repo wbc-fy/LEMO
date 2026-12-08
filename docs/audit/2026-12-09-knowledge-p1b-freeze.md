@@ -1,8 +1,8 @@
-# P1-B 冻结记录（2026-12-09 最终验收批次）
+# P1-B 冻结记录（2026-12-09 验收准备批次）
 
 > 本文件把"验收报告里的参数"与"实际运行参数"绑在同一个指纹上。
-> 代码单一真相源：`services/knowledge/knowledge/frozen.py`。
-> 任何参数变动 → `RETRIEVAL_CONFIG_VERSION` bump → 指纹变化 → 本文件与验收报告必须同步更新。
+> 代码单一真相源：`services/knowledge/knowledge/frozen.py`（冻结值）+ `config_guard.py`（运行时校验）。
+> 任何参数变动 → bump `RETRIEVAL_CONFIG_VERSION` → 指纹变化 → 本文件与报告必须同步更新。
 
 ## 1. 默认模型（已冻结）
 
@@ -21,16 +21,15 @@
 | `tokenizer.json` SHA-256 | `8844e2158f1473ec45388fd3187068c04dad2c3735c6eee28056a55f9aab24b2` |
 | 模型大小 | 95.4 MB |
 
-**M3 不再专项调优**：保留实验报告与本地权重（`E:\LEMO-models\bge-m3`），不申请扩容，
-不作为候选；容器 512MB 下 OOM 结论保持有效。
+**M3 不再专项调优**：保留实验报告与本地权重，不作为候选、不申请扩容；容器 512MB 下 OOM 结论保持有效。
 
-## 2. 检索参数（已冻结，v1）
+## 2. 检索参数（冻结，v1）
 
 | 参数 | 值 | 说明 |
 | --- | --- | --- |
-| `engine_default` | `keyword` | 服务默认；切 hybrid 需 P2 评审 |
+| `engine_default` | `keyword` | **服务默认**（`/healthz` 报告实际 engine） |
 | `rrf_k` | 60 | RRF 常数 |
-| `rrf_vector_weight` | 2.0 | 向量路权重（core 集调参） |
+| `rrf_vector_weight` | 2.0 | 向量路权重（core 调参） |
 | `recall_pool` | 10 | 两路各取前 10 融合 |
 | `top_k_default` / `top_k_max` | 5 / 10 | 返回与接口上限 |
 | `keyword_sufficient` | 0.4 | 关键词覆盖率阈值（core 网格校准） |
@@ -42,53 +41,73 @@
 | `retrieval_timeout_ms` | 800 | 含排队 + 推理 + 打分 |
 | `embed_workers` / `embed_queue` | 1 / 2 | 有界执行器容量 3 |
 
-`index_format = 2`；`preprocess = nfkc-lower-v2 / cjk-bigram-model-v2 / 500 / 80 / p1a-2`。
+`index_format = 2`；预处理见 `config.PREPROCESS`。
 
-## 3. 配置指纹
+## 3. 配置指纹与 formal 启动校验
 
 ```
 retrieval_config_version = v1
-retrieval_config_sha256  = 7c589a52ab7db457c8cb71298256162d5a05dfb478b4f54363422ebdbb32daf7
+retrieval_config_sha256  = 4fc5f29e65febfde68bf6fded4b90b657346d045cac426a8e0e9eb048723861a
 ```
 
-计算方式：`sha256(JSON{config_version, model(含文件哈希), params, index_format, preprocess})`。
-`GET /healthz` 返回同名两个字段；机器闸门 `tests/test_p1b_frozen.py::test_frozen_params_match_runtime`
-在参数漂移时直接报错。
+计算口径（`frozen.fingerprint_of`，正式值与实际值共用同一函数）：
 
-## 4. 负例使用声明
+```
+sha256(JSON{config_version, model_revision, engine, params, index_format})
+```
 
-- **负例（`tests/knowledge/eval/negative.jsonl`）从未参与任何阈值或参数选择。**
-- 阈值只用 **core 集**：`min(core top-1 cosine) − 0.01`；keyword 覆盖率网格目标
-  `答对 − 2×误答`，同样只用 core。
-- 因此本报告中的 core 成绩是**开发集成绩**，不是独立泛化成绩；独立泛化由审查方提供的
-  unseen 集（本轮未创建、未使用）判定。
-- `regression.jsonl` 是公开回归集（P1-A 已跑过），仅用于回归，不承担最终验收。
+### 三种模式的行为
 
-## 5. 可复现材料
+| 模式 | 启动校验 | `healthz` 指纹 |
+| --- | --- | --- |
+| `formal` | **强制**：模型 revision、有效 engine、全部参数、指纹四项任一不符 → `ConfigDriftError` 拒绝启动 | 实际指纹 + `retrieval_config_frozen=true` |
+| `fixture` / `diagnostic` | 允许实验参数 | **实际**指纹 + `retrieval_config_frozen=false`（绝不冒用冻结值） |
 
-`docs/audit/experiments/p1b-2026-12-09/`（不含权重/密钥/私人信息）：
+`healthz` 新增/明确字段：`retrieval_config_version`、`retrieval_config_sha256`、
+`retrieval_config_frozen`、`retrieval_engine`。
 
-| 文件 | 内容 |
+漂移拒绝测试（`tests/test_p1b_frozen.py`）：
+
+1. `test_healthz_reports_frozen_config`：合规 formal 应用 → 指纹等于冻结值、`frozen=true`；
+2. `test_formal_rejects_drifted_engine`：`engine=hybrid` 启动被拒；
+3. `test_formal_rejects_drifted_model`：换 M3 revision 启动被拒；
+4. `test_formal_rejects_drifted_params`：`RRF_VECTOR_WEIGHT=3.0` 启动被拒；
+5. `test_diagnostic_reports_actual_fingerprint_not_frozen`：diagnostic 带实验参数时
+   报告实际指纹且 `frozen=false`。
+
+## 4. 正式验收使用 hybrid、服务默认仍是 keyword
+
+| 项 | 服务默认 | 正式验收评测 |
+| --- | --- | --- |
+| engine | `keyword` | **`hybrid`**（并列报告 vector / keyword 作对照） |
+| 理由 | 不依赖模型即可服务、故障面最小；正式库未就绪时也能答 | 验收目标是"检索质量上限"，hybrid 是 V1 计划的生产目标引擎 |
+| 影响 | 切换需在 P2 评审时改 `KNOWLEDGE_ENGINE` 并**重新跑 formal 启动校验** | 用 `--engine hybrid` 跑评测，不改变服务默认值 |
+| 一致性 | 二者参数完全相同（同一 `params`），只有 `engine` 字段不同 → 指纹不同 | 正式验收报告必须写明"评测 engine=hybrid"，不得声称"服务默认已是 hybrid" |
+
+formal 模式若以 `engine=hybrid` 启动会被冻结校验拒绝（`engine_default=keyword`）。这是**有意**的：
+V1 上线默认仍是 keyword，切 hybrid 需要显式改冻结表并重新出报告。
+
+## 5. 负例判定口径（本轮修正）
+
+| 概念 | 定义 |
 | --- | --- |
-| `per-question-small.json` | small 三引擎逐题结果（core/regression/negative + 延迟） |
-| `per-question-m3.json` | M3 同结构 |
-| `consistency.json` | ONNX vs torch 参考向量一致性（min cosine） |
-| `models.json` | 两模型 revision / 许可 / 维度 / 哈希 / 大小 |
-| `container.json` | 512MB/1CPU 容器启动与检索（含 M3 OOM 证据） |
-| `container-soak.json` | small 连续 40 次 + 并发 6 次 + 资源回收 |
-| `environment.json` | 机器、Python、依赖版本、Docker |
-| `manifest.json` | 上述文件 SHA-256 与"未包含内容"声明 |
+| `pass` | conflict 类**必须** `evidence_status == "conflict"`；empty 类要求为空/无证据；不满足即不计分 |
+| `safe` | **只表示"没有把无依据问题答成 sufficient"**，不等于已澄清；单独统计，不与 pass 合并 |
 
-脚本（工作树无关，任意 worktree 可跑）：`tools/prepare_models.py`（下载/导出/参考/一致性）、
-`tools/real_experiment.py`、`tools/calibrated_experiment.py`、`tools/measure_model.py`、
-`tools/container_models.py`、`tools/collect_artifacts.py`。
+因此报告里同时给出 `pass` 与 `safe`，冲突题不能用 `safe` 冒充"已完成澄清"。
 
-## 6. 状态
+## 6. 负例使用声明（不变）
+
+- 负例**未参与**任何阈值或参数选择；阈值只用 core 集（`min(core top-1 cosine) − 0.01`）。
+- core 成绩是**开发集成绩**，不是独立泛化成绩；独立泛化由审查方 unseen 集判定。
+- 本轮**没有**创建、使用或针对 unseen 调参。
+
+## 7. 状态
 
 | 项 | 状态 |
 | --- | --- |
-| 代码 / 模型 / 参数 | ✅ 已冻结（本文件 + `frozen.py`） |
-| 正式语料 | ⛔ 未授权（`authorizations.json` 仍为空） |
+| 代码 / 模型 / 参数 | ✅ 已冻结（本文件 + `frozen.py` + `config_guard.py`） |
+| 正式语料 | ⛔ 未授权（`authorizations.json` 仍为空）；待所有者按[修订与复核请求](2026-12-09-knowledge-p1b-corpus-revision-final.md) §3 批准 |
 | 正式基线 | **N/A** |
-| unseen 终集 | 待独立审查方提供，开发方未创建 |
-| 验收门槛 | 保持不变：core Evidence Recall@5 ≥ 85%、p95 ≤ 1s、三类负例分别判定 |
+| unseen 终集 | 待独立审查方提供 |
+| 验收门槛 | 不变：core Evidence Recall@5 ≥ 85%、p95 ≤ 1s、三类负例分别判定 |

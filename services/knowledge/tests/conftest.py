@@ -22,6 +22,27 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+class FrozenStubEmbedder:
+    """只提供冻结 revision/dim/license，不加载权重：供 formal 启动校验类测试用。"""
+
+    def __init__(self) -> None:
+        from knowledge import frozen
+
+        self.revision = str(frozen.DEFAULT_MODEL["revision"])
+        self.dim = int(frozen.DEFAULT_MODEL["dim"])
+        self.license = str(frozen.DEFAULT_MODEL["license"])
+        self.query_instruction = str(frozen.DEFAULT_MODEL["query_instruction"])
+
+    def embed_query(self, query):  # pragma: no cover
+        raise AssertionError("该夹具不执行检索")
+
+    def embed_documents(self, texts):  # pragma: no cover
+        raise AssertionError("该夹具不执行检索")
+
+    def count_tokens(self, text: str) -> int:
+        return len(text)
+
+
 def write_authorizations(
     root: Path,
     path: Path,

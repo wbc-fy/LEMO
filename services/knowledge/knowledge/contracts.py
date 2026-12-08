@@ -61,4 +61,6 @@ class HealthResponse(BaseModel):
     model_dim: int
     retrieval_config_version: str
     retrieval_config_sha256: str
+    retrieval_config_frozen: bool
+    retrieval_engine: str
     uptime_s: int

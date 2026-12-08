@@ -2,6 +2,36 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B 验收准备（2026-12-09）
+
+- **范围**：配置冻结收尾、证据报告对齐、正式语料修订材料；不新增基础设施、不换模型、不扩容、
+  不接 Agent、不调生成式 API、不使用生产密钥、不部署、不合并、不进入 P2。
+- **formal 启动校验（R1）**：新增 `knowledge/config_guard.py`。`formal` 模式启动时校验
+  **模型 revision / 有效 engine / 全部参数 / 配置指纹**四项，任一不符直接 `ConfigDriftError`
+  拒绝启动；`fixture`/`diagnostic` 允许实验参数但 `/healthz` 必须报告**实际**指纹并标
+  `retrieval_config_frozen=false`，不冒用冻结值。`/healthz` 新增 `retrieval_engine`、
+  `retrieval_config_frozen`。指纹口径统一为 `sha256({version, model_revision, engine, params, format})`，
+  新值 `4fc5f29e…3861a`。新增 5 例漂移拒绝测试（engine / model / params / diagnostic / 合规）。
+- **hybrid vs keyword**：正式验收评测用 `hybrid`，服务默认仍是 `keyword`；二者参数完全相同，
+  仅 engine 不同 → 指纹不同；formal 以 hybrid 启动会被拒（有意），切默认引擎须改冻结表并重发报告。
+- **证据对齐（R2）**：旧 `container-soak.json` 是单轮快照，与提交说明不同轮次。改为**每轮独立
+  文件**（`container_soak.roundN.json`，含 `recorded_at`、原始 `codes`/`latencies_ms`），
+  延迟只统计 200、503 单列，不再合并平均；旧文件转 `container-soak-legacy.json` 并附
+  [证据对齐说明](docs/audit/2026-12-09-knowledge-p1b-evidence-alignment.md)。
+  round1：40/40、2/6、10/10、p50 399ms、p95 620ms；round2：39/40、2/6、10/10、p50 400ms、p95 696ms。
+- **负例口径（R2）**：`eval-negative` 现在要求 conflict 类**必须判出** `evidence_status=conflict`
+  才算 pass，另出 `safe`（未答成 sufficient，不等于已澄清）与逐条 `actual_status`/
+  `actual_evidence_status`/`hits`/`conflict_clarified`。small 实测 pass 17/20、safe 20/20，
+  **冲突类仅 3/6 澄清**（neg-016/018/019 返回 empty），作为能力缺口如实记录，未调参掩盖。
+- **语料修订（R3）**：按复审对 6 篇做最小事实性修订（publish-mod-part、mod-part-preview、
+  favorites、agent-entry、agent-limits、feedback），更新哈希并同步 `regression.jsonl` 中
+  因措辞变化的 held-005 锚点；**未修改 `authorizations.json`**，正式基线仍 N/A。
+  材料见 [语料修订与复核请求](docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md)。
+- **可复现（R4）**：`docs/audit/experiments/p1b-2026-12-09/` 重新生成——逐题结果（small 修订后 /
+  M3 历史）、每轮 soak、一致性、模型 MANIFEST 摘要（含分片哈希数量）、环境、容器资源与 M3 OOM、
+  文件 SHA-256 清单；脚本 `tools/fresh_eval.py`、`tools/collect_artifacts.py` 与工作树路径无关。
+- **验证**：Python **169 passed / 8 skipped**；`tsc --noEmit`、评测集结构闸门、`next build` 通过。
+
 ## 未发布 · 小乐知识引擎 P1-B 最终验收批次（2026-12-09）
 
 - **范围**：修复有界执行器、冻结默认模型与检索配置、整理 20 篇语料审核材料、补齐可复现材料；

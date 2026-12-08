@@ -72,13 +72,17 @@ def pct(values, q):
     return round(values[max(0, min(len(values) - 1, int(len(values) * q) - 1))], 1)
 
 seq_ok = [ms for code, ms in seq if code == 200]
+codes_all = [code for code, _ in seq]
+lats_all = [round(ms, 1) for _, ms in seq]
 print(json.dumps({
     "warm": warm, "after_sequential": after_seq, "after_concurrent": after_conc, "final": final,
     "sequential_ok": f"{len(seq_ok)}/40",
     "concurrent_ok": f"{sum(1 for c, _ in results if c == 200)}/6",
     "concurrent_codes": [c for c, _ in results],
     "final_ok": f"{sum(1 for c, _ in final_seq if c == 200)}/10",
-    "codes": [c for c, _ in seq],
+    "codes": codes_all,
+    "latencies_ms": lats_all,
+    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     "p50_ms": pct(seq_ok, 0.50), "p95_ms": pct(seq_ok, 0.95), "max_ms": round(max(seq_ok), 1),
 }, ensure_ascii=False))
 """
@@ -171,7 +175,10 @@ def test_small_model_soak_under_container_limits() -> None:
         report["model"] = "bge-small-zh-v1.5"
         report["limits"] = {"memory": "512m", "cpus": "1"}
         report["measurement"] = "容器内 127.0.0.1（不含 Docker Desktop NAT）"
-        (MODELS / "container_soak.json").write_text(
+        round_no = int(os.getenv("SOAK_ROUND", "1"))
+        report["round"] = round_no
+        report.setdefault("recorded_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
+        (MODELS / f"container_soak.round{round_no}.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print("SOAK", json.dumps(report, ensure_ascii=False))

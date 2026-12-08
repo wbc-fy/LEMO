@@ -1,6 +1,7 @@
 {
   "date": "2026-12-09",
-  "scope": "P1-B diagnostic 语料（20 篇草案）真实模型实验",
+  "scope": "P1-B diagnostic 语料（20 篇草案，修订后）真实模型实验",
+  "primary_model": "bge-small-zh-v1.5",
   "models": [
     "bge-small-zh-v1.5",
     "bge-m3"
@@ -11,19 +12,22 @@
     "note": "草案语料，未获正式授权；正式基线 N/A"
   },
   "negative_usage": "负例从未参与任何阈值或参数选择；阈值只用 core 集 min(top-1 cosine)-0.01",
+  "pass_vs_safe": "pass 要求 conflict 题判出 conflict；safe 仅表示未答成 sufficient，二者不合并",
   "not_included": [
     "模型权重",
     "生产密钥",
     "真实用户数据",
     "私有展柜/私信内容"
   ],
+  "note_m3": "M3 逐题数据早于本轮 6 篇文档修订，仅作历史对照，不用于 V1 验收",
   "files": {
-    "per-question-small.json": "37953d66a458a0084c740a1d180b72a6326ca6d6bbb98ac6f0b76954efd1facf",
-    "per-question-m3.json": "530e79725cb2177f97dae5d02d6d87d8b2e50db54a2f841a0af2b5317cc7d7ae",
+    "per-question-small.json": "072e05ce291ab3bb1848240a005ee9b27c2e9cedb34ec809738e16fd623a3b85",
+    "per-question-m3-historical.json": "a2e73c6064b39c0eae925b513ad2fb8b4328d9856ae28bdd2aca170beef7db93",
     "consistency.json": "a53f3748360fefb00975cbb46a37f8dfcff9e9a20e1744ee7bdda8afe0e9319a",
     "container.json": "dbee2889f99dd3c72c3dc2c287dd29fe7e331bc2274270e96954b94152a7eb14",
-    "container-soak.json": "e9079f76c9b875bc3623d600ad1492aa0d91302a9ce135760d7d294afd1c03cd",
-    "models.json": "1e4939731df035399ccd7e02c12e1907c4daecf69771a04148f195b86d82996d",
-    "environment.json": "83103fb5962e2648b2939144ac2ff7f08bb4c84518331ac61ec60c91a825e2e4"
+    "container-soak-rounds.json": "c48c19e335cac9a49d274d7b69e606c5f3176d649c33cc2933308cd5869ea103",
+    "container-soak-legacy.json": "f4b201c400778c4835e4f1787c615624fb296fcdfa072e975ab0bf4b1212d06c",
+    "models.json": "f6db001af790e4dd0134c96c61c4e5bc69055895abd02f9538701da20a5702e7",
+    "environment.json": "0842b9dec9794f1d14fb06d50ecf0fe4e721bc3778bb0f11f1ce933f32cdd63c"
   }
 }

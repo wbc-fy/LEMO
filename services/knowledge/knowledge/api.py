@@ -23,7 +23,7 @@ from .config import (
     FORMAL_NAMESPACE,
 )
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
-from . import frozen
+from . import config_guard, frozen
 from .embedding import Embedder, EmbeddingError, HashEmbedder, load_embedder
 from .lexical import RetrievalTimeout
 from .retrieval import retrieve_engine
@@ -56,12 +56,23 @@ def create_app(
     engine_name = (engine or os.getenv("KNOWLEDGE_ENGINE") or DEFAULT_ENGINE).lower()
     if resolved_mode == "formal" and isinstance(embedder, HashEmbedder):
         raise EmbeddingError("正式模式禁止 HashEmbedder（仅限 fixture/diagnostic）")
+    # R1：正式模式在**启动时**校验实际配置与冻结配置（模型 revision / engine / 参数 / 指纹）；
+    # 不一致直接拒绝启动，而不是等项目跑完再发现报告参数与运行时参数不是一回事。
+    model_revision = "none" if embedder is None else embedder.revision
+    if resolved_mode == "formal":
+        config_guard.assert_formal_runtime(model_revision=model_revision, engine=engine_name)
+    actual_config = config_guard.actual_fingerprint(
+        model_revision=model_revision, engine=engine_name
+    )
+    frozen_match = actual_config["retrieval_config_sha256"] == frozen.config_fingerprint()[
+        "retrieval_config_sha256"
+    ]
     # 正式服务只接受 formal 模式的库；fixture/diagnostic 库会在这里被拒绝启动（S2）。
     store = Store(
         resolved,
         mode=resolved_mode,
         namespace=resolved_namespace,
-        model_revision="none" if embedder is None else embedder.revision,
+        model_revision=model_revision,
     )
     if embedder is not None:
         store.assert_vector_consistency(embedder.dim, embedder.revision)
@@ -100,7 +111,9 @@ def create_app(
             vectors=vectors["vectors"],
             model_dim=vectors["dim"],
             retrieval_config_version=frozen.RETRIEVAL_CONFIG_VERSION,
-            retrieval_config_sha256=frozen.config_fingerprint()["retrieval_config_sha256"],
+            retrieval_config_sha256=actual_config["retrieval_config_sha256"],
+            retrieval_config_frozen=frozen_match,
+            retrieval_engine=engine_name,
             uptime_s=int(time.time() - app.state.started_at),
         )
 
