@@ -373,6 +373,83 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
   });
 
+  test("设计师成功缓存命中：不继承作品查询的错误态", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+
+    // 先成功加载一次设计师索引（写入成功缓存）
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+
+    // 切回作品，并让这次作品请求失败一次
+    let fail = 1;
+    await page.route(
+      (url) => url.pathname.endsWith(LIST),
+      async (route) => {
+        if (fail > 0) {
+          fail -= 1;
+          await route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ code: 500, message: "E2E 注入作品请求失败" }),
+          });
+          return;
+        }
+        await route.fallback();
+      }
+    );
+    await page.getByRole("tab", { name: "全部作品" }).click();
+    await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
+
+    // 再进设计师：命中成功缓存，必须清掉作品查询留下的错误态并直接展示列表
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+    await expect(page.locator(".lm-empty__text")).toHaveCount(0);
+  });
+
+  test("设计师成功缓存命中：不等待在途的作品请求", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+
+    // 切回作品并把这条作品请求挂住（不返回）
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    await page.route(
+      (url) => url.pathname.endsWith(LIST),
+      async (route) => {
+        if (!held) {
+          held = true;
+          await gate;
+        }
+        await route.fallback();
+      }
+    );
+    await page.getByRole("tab", { name: "全部作品" }).click();
+    await expect.poll(() => held).toBe(true);
+
+    // 作品请求还挂着：进设计师必须立刻显示缓存，且没有加载中/错误残留
+    await page.getByRole("tab", { name: "设计师" }).click();
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator(".lm-discovery__loading")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
+
+    // 放行作品请求：不能在设计师列表上叠加作品结果或错误
+    release();
+    await page.waitForTimeout(400);
+    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible();
+    await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
+  });
+
   test("设计师索引真实失败：错误 + 重试，而不是空态", async ({ page }) => {
     let fail = 1;
     await page.route(

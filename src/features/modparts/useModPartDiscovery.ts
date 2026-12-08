@@ -337,8 +337,20 @@ export function useModPartDiscovery() {
        被作品查询作废后（seq 前进）再次进入会重新拉取，失败也不会永久封死。 */
     if (kind === "designers") {
       const key = `designers|${attempt}`;
+      /* ① 命中成功缓存：直接复用，但必须**接管这次进入**——
+         作废其他在途请求的代次，并清掉它们留下的 loading / error / errorKind。
+         否则设计师列表会继承作品查询的"加载中"或"加载失败"（列表被错误态挡住）。 */
+      if (designersDoneKey.current === key) {
+        seq.current++;
+        loadingRef.current = false;
+        setLoading(false);
+        setError("");
+        setErrorKind("");
+        return;
+      }
+      /* ② 同一代次下的同一 key 仍在途：等它回来即可，不动状态 */
       const pendingSameKey = designersPendingKey.current === key && designersPendingSeq.current === seq.current;
-      if (designersDoneKey.current === key || pendingSameKey) return;
+      if (pendingSameKey) return;
       designersPendingKey.current = key;
       const my = ++seq.current;
       designersPendingSeq.current = my;
