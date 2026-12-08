@@ -15,6 +15,8 @@
 - **评测集**：`tests/knowledge/` 新增 100 题（站内帮助 25 / 制作 25 / 精确型号 20 / 改件适配 15 /
   缺失证据 10 / 闲聊计算 5）与 24 条专项安全案例；缺证据的三组题在、答案不在、`enabled=false`，
   不计作已覆盖。结构闸门 `tests/knowledge/eval.test.ts` 进 `npm test`。
+- **生产数据量（公开集合只读）**：`kits` 0 行、`mod_parts` 1 行、`mod_part_kits` 0 行、
+  `build_models` 3 行、`posts` 310 行。P3/P4 的 ≥95% 目标在补数据前没有分母，记为 P3 前置风险。
 - **基线数字**：未测（本机无 provider 密钥、生产密钥禁止外带、P0 禁生产写入），报告写 `N/A` 与复跑口径，
   不写猜测值。
 - **验证**：`npx tsc --noEmit` / `npm test`（含 3 例评测集结构断言）/ `npm run build` 见 PR 描述；
