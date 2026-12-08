@@ -49,4 +49,7 @@ class HealthResponse(BaseModel):
     format: str
     mode: str
     namespace: str
+    auth_health: str
+    auth_checked_at: str
+    auth_reason: str
     uptime_s: int

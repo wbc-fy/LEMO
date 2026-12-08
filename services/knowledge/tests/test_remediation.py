@@ -411,6 +411,9 @@ class _SlowStore:
     def __init__(self) -> None:
         self._rows: list[object] = []
 
+    def assert_retrieval_allowed(self) -> None:
+        return None
+
     def retrieve_snapshot(self, tokens, top_k):
         time.sleep(0.05)
         from knowledge.store import Snapshot

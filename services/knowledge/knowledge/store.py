@@ -97,6 +97,10 @@ class IndexModeMismatch(RuntimeError):
     """库的 mode/namespace 与本次打开时声明的不一致（禁止跨模式复用）。"""
 
 
+class IndexUnavailable(RuntimeError):
+    """授权健康状态不允许对外提供检索（授权清单缺失/损坏后必须失败关闭）。"""
+
+
 @dataclass
 class DocRecord:
     doc_id: str
@@ -307,6 +311,35 @@ class Store:
     def recompute_version(self) -> str:
         """重算并落库；用于状态位修改后的重放与测试。"""
         return self._refresh_version()
+
+    # ---------- 授权健康状态（T1） ----------
+    @_locked
+    def set_auth_health(self, status: str, manifest_sha256: str, *, reason: str = "") -> None:
+        if status not in {"ok", "degraded"}:
+            raise ValueError(f"未知授权健康状态：{status}")
+        self._set_meta("auth_health", status)
+        self._set_meta("auth_manifest_sha256", manifest_sha256)
+        self._set_meta("auth_checked_at", utc_now())
+        self._set_meta("auth_reason", reason)
+
+    @_locked
+    def auth_status(self) -> dict[str, str]:
+        return {
+            "health": self.get_meta("auth_health") or "unknown",
+            "manifest_sha256": self.get_meta("auth_manifest_sha256") or "",
+            "checked_at": self.get_meta("auth_checked_at") or "",
+            "reason": self.get_meta("auth_reason") or "",
+        }
+
+    @_locked
+    def assert_retrieval_allowed(self) -> None:
+        """有文档时，授权健康必须是 ok；否则失败关闭（T1）。"""
+        if self.stats()["docs"] == 0:
+            return
+        status = self.auth_status()
+        if status["health"] != "ok":
+            reason = status["reason"] or "授权清单未成功校验"
+            raise IndexUnavailable(f"知识索引授权状态不可用：{reason}")
 
     # ---------- 读取 ----------
     @_locked

@@ -94,6 +94,8 @@ def retrieve(
     if not terms:
         return RetrievalResult("empty", "none", store.index_version(), [], 0, 0.0)
 
+    # T1：授权健康不是 ok 时失败关闭，绝不继续用旧索引回答。
+    store.assert_retrieval_allowed()
     snapshot = store.retrieve_snapshot(terms, top_k)
     if time.monotonic() > deadline:
         raise RetrievalTimeout(f"检索超过 {timeout_ms:.0f}ms 预算")

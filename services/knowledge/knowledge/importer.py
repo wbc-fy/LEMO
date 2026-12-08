@@ -194,7 +194,8 @@ def parse_authorization(raw: object, index: int) -> Authorization:
 def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]]:
     """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。
 
-    S1：重复 source_id 不接受"先到先得"——所有重复记录一并作废，涉及的文档由对账逻辑下线。
+    S1/T2：重复 source_id 不接受"先到先得"——按**原始 source_id** 先做重复扫描，
+    即使其中一条字段校验失败，也要把同名记录全部作废，防止"合法批准 + 非法撤销"并存时仍保留授权。
     """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -204,25 +205,38 @@ def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]
     if not isinstance(records, list):
         raise AuthorizationError("授权清单缺少 records 数组")
 
+    raw_ids: list[str | None] = []
+    counts: dict[str, int] = {}
+    for raw in records:
+        source_id: str | None = None
+        if isinstance(raw, dict):
+            candidate = raw.get("source_id")
+            if isinstance(candidate, str) and candidate.strip():
+                try:
+                    source_id = normalize_source_id(candidate)
+                except UnsafePathError:
+                    source_id = None
+        raw_ids.append(source_id)
+        if source_id is not None:
+            counts[source_id] = counts.get(source_id, 0) + 1
+
     parsed: list[Authorization] = []
     errors: list[str] = []
+    duplicates: set[str] = {key for key, count in counts.items() if count > 1}
     for index, raw in enumerate(records):
+        source_id = raw_ids[index]
+        if source_id is not None and source_id in duplicates:
+            errors.append(
+                f"授权清单 source_id 重复：{source_id}（{counts[source_id]} 条，全部判定无效并下线旧索引）"
+            )
+            continue
         try:
             parsed.append(parse_authorization(raw, index))
         except (AuthorizationError, UnsafePathError) as exc:
             errors.append(str(exc))
 
-    counts: dict[str, int] = {}
-    for auth in parsed:
-        counts[auth.source_id] = counts.get(auth.source_id, 0) + 1
-
     result: dict[str, Authorization] = {}
     for auth in parsed:
-        if counts[auth.source_id] > 1:
-            errors.append(
-                f"授权清单 source_id 重复：{auth.source_id}（{counts[auth.source_id]} 条，全部判定无效并下线旧索引）"
-            )
-            continue
         result[auth.source_id] = auth
     return result, errors
 
@@ -264,6 +278,7 @@ def import_authorized(
     prefix: str = "",
     dry_run: bool = False,
     schema_errors: list[str] | None = None,
+    manifest_sha256: str = "",
 ) -> ImportReport:
     items: list[ImportItem] = []
     warnings: list[str] = []
@@ -421,6 +436,10 @@ def import_authorized(
                 warnings.append(f"未授权，已跳过：{source_id}")
     except (UnsafePathError, OSError) as exc:
         warnings.append(f"列出语料文件失败：{exc}")
+
+    if not dry_run:
+        # 清单能解析并走完对账 → 授权健康恢复为 ok（T1）。
+        store.set_auth_health("ok", manifest_sha256 or "")
 
     return ImportReport(
         index_version=store.index_version(),

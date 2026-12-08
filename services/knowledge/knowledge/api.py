@@ -23,7 +23,7 @@ from .config import (
 )
 from .contracts import HealthResponse, HitOut, RetrieveRequest, RetrieveResponse
 from .lexical import RetrievalTimeout, retrieve as run_retrieve
-from .store import Store
+from .store import IndexUnavailable, Store
 
 MESSAGES = {
     "conflict": "查询涉及多个型号或比例，需要先确认具体型号",
@@ -55,8 +55,10 @@ def create_app(
     @app.get("/healthz", response_model=HealthResponse)
     def healthz() -> HealthResponse:
         stats = store.stats()
+        auth = store.auth_status()
+        healthy = stats["docs"] == 0 or auth["health"] == "ok"
         return HealthResponse(
-            status="ok",
+            status="ok" if healthy else "degraded",
             index_version=store.index_version(),
             docs=stats["docs"],
             chunks=stats["chunks"],
@@ -64,6 +66,9 @@ def create_app(
             format=FORMAT_VERSION,
             mode=store.mode,
             namespace=store.namespace,
+            auth_health=auth["health"],
+            auth_checked_at=auth["checked_at"],
+            auth_reason=auth["reason"],
             uptime_s=int(time.time() - app.state.started_at),
         )
 
@@ -81,6 +86,8 @@ def create_app(
             result = run_retrieve(store, query, top_k)
         except RetrievalTimeout:
             raise HTTPException(status_code=503, detail="检索超时，请稍后重试") from None
+        except IndexUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
         return RetrieveResponse(
             status=result.status,  # type: ignore[arg-type]
             evidence_status=result.evidence_status,  # type: ignore[arg-type]

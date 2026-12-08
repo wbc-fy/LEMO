@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -75,7 +76,8 @@ def namespace_for(mode: str, root: Path) -> str:
     """formal 用固定命名空间；fixture/diagnostic 用根目录真实路径的短哈希。"""
     if mode == "formal":
         return FORMAL_NAMESPACE
-    digest = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
+    # 不提前 resolve：链接在 assert_corpus_root 里按原始路径校验，避免把链接解析没。
+    digest = hashlib.sha256(os.path.abspath(str(root)).encode("utf-8")).hexdigest()[:12]
     return f"{mode}:{digest}"
 
 
@@ -85,6 +87,24 @@ def _corpus_root_for(args: argparse.Namespace) -> Path:
     if not args.root:
         raise CliError(f"{args.mode} 模式必须显式 --root")
     return Path(args.root)
+
+
+def _mark_auth_degraded(args: argparse.Namespace, reason: str) -> None:
+    """清单缺失/损坏时把已有索引标记为 degraded，让检索失败关闭（T1）。"""
+    path = Path(args.db)
+    if not path.exists():
+        return
+    try:
+        store = _open_store(args)
+        try:
+            store.set_auth_health("degraded", "", reason=reason)
+        finally:
+            store.close()
+    except Exception as exc:  # 模式不匹配/库损坏：无法安全标记，交给启动校验拒绝
+        print(
+            json.dumps({"ok": False, "warning": f"无法标记授权降级：{exc}"}, ensure_ascii=False),
+            file=sys.stderr,
+        )
 
 
 def _open_store(args: argparse.Namespace, *, dry_run: bool = False) -> Store:
@@ -103,11 +123,18 @@ def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
             raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
         return FORMAL_ROOT, FORMAL_SOURCE_PREFIX, Path(args.auth or FORMAL_AUTH)
     if not args.root:
-        raise CliError("fixture 模式必须显式 --root")
-    root = Path(args.root).resolve()
+        raise CliError(f"{args.mode} 模式必须显式 --root")
+    # 保留原始路径（不 resolve）：先做链接/类型校验，再用于导入（T3）。
+    root = Path(args.root)
+    try:
+        from knowledge.paths import assert_corpus_root
+
+        assert_corpus_root(root)
+    except Exception as exc:  # UnsafePathError / OSError
+        raise CliError(f"语料根目录不可用：{exc}") from exc
     default_db = Path.cwd() / DEFAULT_DB_PATH
     if Path(args.db).resolve() == default_db.resolve():
-        raise CliError("fixture 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
+        raise CliError(f"{args.mode} 模式禁止使用正式数据库路径，请显式 --db 指向独立文件")
     prefix = args.prefix or ""
     return root, prefix, Path(args.auth)
 
@@ -115,10 +142,13 @@ def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
 def cmd_import(args: argparse.Namespace) -> int:
     root, prefix, auth_path = _resolve_import_paths(args)
     if not auth_path.is_file():
+        _mark_auth_degraded(args, "授权清单缺失")
         raise CliError(f"授权清单不存在：{auth_path}")
+    manifest_sha256 = hashlib.sha256(auth_path.read_bytes()).hexdigest()
     try:
         authorizations, schema_errors = load_authorizations(auth_path)
     except AuthorizationError as exc:
+        _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
         raise CliError(str(exc)) from exc
     store = _open_store(args, dry_run=args.dry_run)
     try:
@@ -129,6 +159,7 @@ def cmd_import(args: argparse.Namespace) -> int:
             prefix=prefix,
             dry_run=args.dry_run,
             schema_errors=schema_errors,
+            manifest_sha256=manifest_sha256,
         )
         payload = report.to_dict(dry_run=args.dry_run)
         payload["mode"] = args.mode
