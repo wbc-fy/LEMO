@@ -11,6 +11,7 @@
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 推进小乐本地 RAG 知识引擎 | [V1.0 计划](planning/LEMO-Knowledge-Engine-V1.0.md) | [P0 基线审计](audit/2026-12-08-knowledge-engine-baseline.md)、[组件选型 ADR](audit/2026-12-08-knowledge-engine-adr-001.md)、[P1 实施建议](audit/2026-12-08-knowledge-engine-p1-plan.md)、[阶段闸门](audit/2026-12-08-knowledge-engine-stage-gates.md)、[冻结评测集](../tests/knowledge/README.md) |
+| **G13 独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13-unseen-run.md) | [原始结果](audit/experiments/p1b-g13-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **P1-B 正式验收** | [正式验收报告](audit/2026-12-09-knowledge-p1b-formal-acceptance.md) | [阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md)、[正式证据](audit/experiments/p1b-formal-2026-12-09/manifest.json)、[冻结记录 v2](audit/2026-12-09-knowledge-p1b-freeze.md) |
 | P1-B 验收准备 | [语料修订与复核请求（20 篇哈希）](audit/2026-12-09-knowledge-p1b-corpus-revision-final.md) | [证据对齐说明](audit/2026-12-09-knowledge-p1b-evidence-alignment.md)、[复现材料](audit/experiments/p1b-2026-12-09/manifest.json) |
 | P1-B 冻结与验收 | [冻结记录（模型/参数/指纹）](audit/2026-12-09-knowledge-p1b-freeze.md) | [语料审核材料](audit/2026-12-09-knowledge-p1b-corpus-review-final.md)、[复现材料](audit/experiments/p1b-2026-12-09/manifest.json) |

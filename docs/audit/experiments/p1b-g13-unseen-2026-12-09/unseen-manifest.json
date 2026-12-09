@@ -1,0 +1,15 @@
+{
+  "suite": "G13 unseen",
+  "files": {
+    "unseen-results.jsonl": "584347236dccad8a1f41f5aff74a56e47ce3fc1f99b9eb166d710d2f5b6eb857",
+    "unseen-health-before.json": "46da240a100d915d7b4afc0c74c92ca00b0c513cba47027a3af36d2d1844deb3",
+    "unseen-health-after.json": "7398593ad203b3249698777c0ec90735a7a7893695b5ce0b265c9390b89a3a25",
+    "unseen-run-summary.json": "61505b4804dd8139651bdcac44a7e4c4524d910625b573ea8da7fdf2d827704e"
+  },
+  "questions_source": {
+    "path": "E:\\Donland\\LEMO_G13_unseen_questions.jsonl",
+    "sha256": "07f08a8f040ec154648411c102d5f5ea8f76f38b034933fb9752ec8b4c814c8d",
+    "count": 24,
+    "note": "题集由独立审查方提供；本仓库不复制题干原文以外的内容。"
+  }
+}
