@@ -179,9 +179,9 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ? rawState
         : (body.usageKnown === false ? "unknown" : "complete");
       const reason = String(body.reason || "").trim().slice(0, 40);
-      /* P2-F1/R1/S1：知识指标严格白名单 + 全字段值校验。
+      /* P2-F1/R1/S1/S3：知识指标严格白名单 + 全字段值校验。
          - 只接受已知键；任何层级出现额外键、对象/数组冒充标量、非法枚举、
-           越界数字、超长/非 ISO 时间串，都整条丢弃；
+           越界数字、非完整 ISO 时间串、状态语义矛盾，都整条丢弃；
          - 丢弃只影响指标列，额度结算继续正常完成。 */
       let knowledgeMetrics = "";
       try {
@@ -199,8 +199,32 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const isNum = (value, min, max) =>
           typeof value === "number" && isFinite(value) && value >= min && value <= max;
         const isEnum = (value, allowed) => typeof value === "string" && allowed.indexOf(value) !== -1;
-        const isIso = (value) =>
-          typeof value === "string" && value.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value);
+        /* ISO 8601 完整格式：必须带秒与时区，日期必须是真实日历日；
+           与 TS 侧 sanitizeKnowledgeMetrics 保持同一套规则（不依赖 Date.parse）。 */
+        const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+        const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+        const isIso = (value) => {
+          if (typeof value !== "string" || value.length > 35) return false;
+          const m = ISO_RE.exec(value);
+          if (!m) return false;
+          const year = Number(m[1]);
+          const month = Number(m[2]);
+          const day = Number(m[3]);
+          const hour = Number(m[4]);
+          const minute = Number(m[5]);
+          const second = Number(m[6]);
+          const zone = m[8];
+          if (!(year >= 1970 && year <= 2100)) return false;
+          if (month < 1 || month > 12) return false;
+          const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+          if (day < 1 || day > maxDay) return false;
+          if (hour > 23 || minute > 59 || second > 59) return false;
+          if (zone !== "Z") {
+            if (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(4, 6)) > 59) return false;
+          }
+          return true;
+        };
 
         const MODES = ["off", "shadow", "answer"];
         const STATES = ["skipped", "not_started", "started"];
@@ -289,14 +313,63 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
             isInt(concurrency.limit, 1, 100) &&
             concurrency.scope === "process_since_start";
         }
-        /* 语义一致性：限定模式/状态与检索结果的组合，避免“合法字段名 + 矛盾值”。 */
+        /* S3 语义一致性 + 时间自洽：避免“合法字段名 + 矛盾值”。
+           三态口径必须与 route.ts 的推导一致：
+           - skipped：健康未发起、未检索、有跳过原因、无证据；
+           - not_started：健康/预算失败，retrieved=false 且 retrieval=failed；
+           - started：健康 ok、确实检索过，注入证据是候选子集。 */
         if (valid) {
-          if (km.retrievalState === "started") {
-            valid = km.retrieved === true && km.retrieval.outcome !== "skipped";
+          const retrieval = km.retrieval;
+          const candidates = km.evidence.candidates;
+          const injected = km.evidence.injected;
+          const zeroEvidence =
+            retrieval.hits === 0 &&
+            candidates.items === 0 && candidates.chars === 0 && candidates.tokens === 0 &&
+            injected.items === 0 && injected.chars === 0 && injected.tokens === 0;
+          if (km.retrievalState === "skipped") {
+            valid = km.skipped === true &&
+              km.retrieved === false &&
+              km.skipReason !== null &&
+              retrieval.outcome === "skipped" &&
+              retrieval.reason === null &&
+              retrieval.evidenceStatus === null &&
+              km.health.outcome === "skipped" &&
+              zeroEvidence;
           } else if (km.retrievalState === "not_started") {
-            valid = km.retrieved === false && km.retrieval.outcome === "failed";
+            valid = km.skipped === false &&
+              km.retrieved === false &&
+              km.skipReason === null &&
+              retrieval.outcome === "failed" &&
+              retrieval.evidenceStatus === null &&
+              km.health.outcome !== "skipped" &&
+              zeroEvidence;
           } else {
-            valid = km.skipped === true && km.retrieval.outcome === "skipped";
+            valid = km.skipped === false &&
+              km.retrieved === true &&
+              km.skipReason === null &&
+              km.health.outcome === "ok" &&
+              retrieval.outcome !== "skipped" &&
+              injected.items <= candidates.items &&
+              injected.chars <= candidates.chars &&
+              (injected.items === 0 || km.mode === "answer");
+            if (valid && retrieval.outcome === "ok") {
+              valid = retrieval.evidenceStatus !== null && candidates.items <= retrieval.hits;
+            } else if (valid) {
+              valid = zeroEvidence;
+            }
+          }
+          if (valid) {
+            const zeroIfEmpty = (counter) => counter.items !== 0 || (counter.chars === 0 && counter.tokens === 0);
+            valid = zeroIfEmpty(candidates) && zeroIfEmpty(injected);
+          }
+          if (valid) {
+            const timings = km.timings;
+            valid = km.health.elapsedMs <= timings.knowledgeTurnMs &&
+              retrieval.elapsedMs <= timings.knowledgeTurnMs &&
+              timings.knowledgeTurnMs <= timings.totalMs &&
+              timings.firstTokenMs <= timings.totalMs &&
+              km.concurrency.activeAtStart <= km.concurrency.maxActive &&
+              km.concurrency.activeAtEnd <= km.concurrency.maxActive;
           }
         }
         if (valid) {

@@ -1080,6 +1080,13 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **对策②**：账本加 `version` 列；`reserve/release/settle` 每次写都在同一 SQL 内 `version=COALESCE(version,0)+1`；`recalc` 扫描前拍 `owner→version` 快照，写回带 `AND COALESCE(version,0)={:v}`，`rowsAffected=0` 即跳过（`skippedOwners`，下一轮 cron 再算）；无行 owner 用 `INSERT OR IGNORE`，有行未扫到同样 CAS 写 0、用户确不存在才删行。
 - **诊断量具**：JSVM 有内置全局 `sleep(ms)`（types.d.ts `declare function sleep`），实测只挂当前 handler goroutine、**不阻塞其它请求**（sleep 600ms 期间 `/api/health` 140ms 返回）→ 可用 env 延迟注入把竞态窗口放大到 100% 可复现；迁移回读断言里 `field.type` 是方法（§八.59），`field.onlyInt` 是属性。
 
+### 跨端时间校验别用 `Date.parse`，跨平台冻结哈希别直接哈希文件字节（2026-12-10 P2-G S3）
+
+- **症状**：同一份 `knowledgeMetrics` 在 Node 侧通过、在 PocketBase JSVM 侧被丢弃（或反之）；CRLF/LF 检出不同导致"题目集未改动"也报哈希不一致。
+- **根因**：① `Date.parse` 对 `2026-12-10T01:00:00`（缺时区）等宽松输入在 Goja 与 Node 上结论不同；② 直接对文件字节做 SHA-256 会被行尾与键序影响（D06 同源）。
+- **对策**：手写 ISO 8601 完整校验（必须带秒与时区、闰年/月份天数自检、年份 1970–2100，不调用 `Date.parse`），TS 与 PB 钩子用同一套规则；冻结哈希改为「逐行解析 → 键排序规范化 JSON → \n 连接 → 末尾补 \n → SHA-256」，换行符与键序都不影响。
+- **派生约束**：指标语义也要自洽（`skipped`/`not_started`/`started` 与 `retrieved`、`skipReason`、`health.outcome`、证据计数、子耗时不超父耗时），否则"合法字段名 + 矛盾值"能混进账本；非法整条丢弃但不能影响额度结算。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 

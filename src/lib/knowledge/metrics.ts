@@ -150,6 +150,49 @@ const RETRIEVAL_REASONS = [
 ] as const;
 const EVIDENCE_STATUS = ["sufficient", "insufficient", "conflict", "none"] as const;
 
+/**
+ * ISO 8601 完整格式（S3）：必须带日期、时间、秒与时区（Z 或 ±HH:MM），
+ * 小数秒最多 3 位；日期必须是真实存在的日历日（拒绝 2026-02-30 / 13 月）。
+ * 不依赖 Date.parse：PocketBase JSVM 与 Node 的宽松解析差异会让同一份指标
+ * 在两侧得出不同结论。
+ */
+const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function isFullIso(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 35) return false;
+  const m = ISO_RE.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  const zone = m[8];
+  if (!(year >= 1970 && year <= 2100)) return false;
+  if (month < 1 || month > 12) return false;
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  if (day < 1 || day > maxDay) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (zone !== "Z") {
+    const offHour = Number(zone.slice(1, 3));
+    const offMinute = Number(zone.slice(4, 6));
+    if (offHour > 23 || offMinute > 59) return false;
+  }
+  return true;
+}
+
+/** 证据计数：items/chars/tokens 都为非负整数，0 项时 chars/tokens 也必须为 0。 */
+function evidenceCounterOk(row: { items: number; chars: number; tokens: number }): boolean {
+  if (row.items === 0) return row.chars === 0 && row.tokens === 0;
+  return true;
+}
+
 export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | null {
   const obj = (v: unknown): Record<string, unknown> | null =>
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -161,8 +204,6 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
   const isEnum = <T extends string>(v: unknown, allowed: readonly T[]): v is T =>
     typeof v === "string" && (allowed as readonly string[]).includes(v);
-  const isIso = (v: unknown): v is string =>
-    typeof v === "string" && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v);
 
   const raw = obj(value);
   if (!raw) return null;
@@ -233,20 +274,69 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     !isInt(concurrency.activeAtStart, 0, 1000) ||
     !isInt(concurrency.activeAtEnd, 0, 1000) ||
     !isInt(concurrency.maxActive, 0, 1000) ||
-    !isIso(concurrency.maxActiveSince) ||
-    !isIso(concurrency.processStartedAt) ||
+    !isFullIso(concurrency.maxActiveSince) ||
+    !isFullIso(concurrency.processStartedAt) ||
     !isInt(concurrency.limit, 1, 100) ||
     concurrency.scope !== "process_since_start"
   ) {
     return null;
   }
-  if (raw.retrievalState === "started") {
-    if (raw.retrieved !== true || retrieval.outcome === "skipped") return null;
+  /* 检索状态语义一致性（S3）：三态与 skipped/retrieved/skipReason/health 必须互相自洽，
+     且与实际产出口径一致（route.ts 里 retrievalState 由 guard.hasRetrieved() 推导）。 */
+  const zeroEvidence =
+    retrieval.hits === 0 &&
+    candidates.items === 0 &&
+    candidates.chars === 0 &&
+    candidates.tokens === 0 &&
+    injected.items === 0 &&
+    injected.chars === 0 &&
+    injected.tokens === 0;
+  if (raw.retrievalState === "skipped") {
+    /* 主动跳过：健康检查也未发起（skipped），无检索、无证据、无跳过原因即矛盾。 */
+    if (raw.skipped !== true) return null;
+    if (raw.retrieved !== false) return null;
+    if (raw.skipReason === null) return null;
+    if (retrieval.outcome !== "skipped") return null;
+    if (retrieval.reason !== null || retrieval.evidenceStatus !== null) return null;
+    if (health.outcome !== "skipped") return null;
+    if (!zeroEvidence) return null;
   } else if (raw.retrievalState === "not_started") {
-    if (raw.retrieved !== false || retrieval.outcome !== "failed") return null;
-  } else if (raw.skipped !== true || retrieval.outcome !== "skipped") {
-    return null;
+    /* 健康/预算失败，未发起检索：必须 recorded 为 failed，且跳过字段为空。 */
+    if (raw.skipped !== false) return null;
+    if (raw.retrieved !== false) return null;
+    if (raw.skipReason !== null) return null;
+    if (retrieval.outcome !== "failed") return null;
+    if (retrieval.evidenceStatus !== null) return null;
+    if (health.outcome === "skipped") return null;
+    if (!zeroEvidence) return null;
+  } else {
+    /* 实际发起过检索：健康必须通过、不能是跳过或未发起形态。 */
+    if (raw.skipped !== false) return null;
+    if (raw.retrieved !== true) return null;
+    if (raw.skipReason !== null) return null;
+    if (health.outcome !== "ok") return null;
+    if (retrieval.outcome === "skipped") return null;
+    if (retrieval.outcome === "ok") {
+      if (retrieval.evidenceStatus === null) return null;
+      /* 候选证据来自命中，不能多于命中数。 */
+      if (candidates.items > retrieval.hits) return null;
+    } else if (!zeroEvidence) {
+      /* 检索失败时不应留下证据计数。 */
+      return null;
+    }
+    /* 注入证据必须是候选的子集。 */
+    if (injected.items > candidates.items) return null;
+    if (injected.chars > candidates.chars) return null;
+    if (injected.items > 0 && raw.mode !== "answer") return null;
   }
+  if (!evidenceCounterOk(candidates) || !evidenceCounterOk(injected)) return null;
+  /* 时间自洽：健康/检索都在知识回合内，回合又在整轮内；不能出现子耗时长于父耗时。 */
+  if (health.elapsedMs > timings.knowledgeTurnMs) return null;
+  if (retrieval.elapsedMs > timings.knowledgeTurnMs) return null;
+  if (timings.knowledgeTurnMs > timings.totalMs) return null;
+  if (timings.firstTokenMs > timings.totalMs) return null;
+  if (concurrency.activeAtEnd > concurrency.maxActive) return null;
+  if (concurrency.activeAtStart > concurrency.maxActive) return null;
   return {
     mode: raw.mode,
     retrievalState: raw.retrievalState,

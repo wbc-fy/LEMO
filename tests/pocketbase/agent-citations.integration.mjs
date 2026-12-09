@@ -372,12 +372,19 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     assert.ok(badRows.items[0].knowledgeMetrics == null, "非法指标被写入");
     assert.equal(badRows.items[0].state, "settled", "指标非法破坏了结算");
 
-    /* S1：合法字段名 + 嵌套对象/越界/非法枚举同样整条丢弃，结算继续成功。 */
+    /* S1/S3：合法字段名 + 嵌套对象/越界/非法枚举/非法 ISO/语义矛盾同样整条丢弃，结算继续成功。 */
     const invalidVariants = [
       { ...validMetrics, health: { ...validMetrics.health, outcome: { text: "用户原文" } } },
       { ...validMetrics, retrieval: { ...validMetrics.retrieval, hits: 11 } },
       { ...validMetrics, concurrency: { ...validMetrics.concurrency, scope: "lifetime" } },
       { ...validMetrics, timings: { ...validMetrics.timings, totalMs: -1 } },
+      { ...validMetrics, concurrency: { ...validMetrics.concurrency, processStartedAt: "2026-12-10T01:00:00" } },
+      { ...validMetrics, concurrency: { ...validMetrics.concurrency, maxActiveSince: "2026-13-10T01:00:00Z" } },
+      { ...validMetrics, health: { ...validMetrics.health, outcome: "skipped" } },
+      {
+        ...validMetrics,
+        evidence: { candidates: { items: 1, chars: 10, tokens: 5 }, injected: { items: 2, chars: 10, tokens: 5 } },
+      },
     ];
     for (let i = 0; i < invalidVariants.length; i += 1) {
       const rid = "req-metrics-invalid-" + i + "-" + randomBytes(4).toString("hex");

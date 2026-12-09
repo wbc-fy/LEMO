@@ -38,6 +38,146 @@ describe("P2-F1 / R1 知识指标聚合", () => {
     expect(dateWindow(2, Date.UTC(2026, 11, 10, 0, 0, 0))).toEqual(["2026-12-10", "2026-12-09"]);
   });
 
+  it("S3 ISO 完整格式：必须带秒与时区，日期必须真实存在", () => {
+    const base = metrics();
+    const withSince = (value: string) => ({
+      ...base,
+      concurrency: { ...base.concurrency, processStartedAt: value },
+    });
+    for (const good of [
+      "2026-12-10T01:00:00Z",
+      "2026-12-10T01:00:00.123Z",
+      "2026-12-10T09:00:00+08:00",
+      "2028-02-29T00:00:00Z",
+      "2026-12-31T23:59:59-05:00",
+    ]) {
+      expect(sanitizeKnowledgeMetrics(withSince(good)), good).not.toBeNull();
+    }
+    for (const bad of [
+      "2026-12-10T01:00:00", // 缺时区
+      "2026-12-10 01:00:00Z", // 空格分隔
+      "2026-13-10T01:00:00Z", // 13 月
+      "2026-02-30T01:00:00Z", // 2 月 30 日
+      "2027-02-29T01:00:00Z", // 非闰年 2 月 29
+      "2026-12-10T24:00:00Z", // 24 时
+      "2026-12-10T01:60:00Z", // 60 分
+      "2026-12-10T01:00:60Z", // 60 秒
+      "2026-12-10T01:00:00+24:00", // 时区越界
+      "2026-12-10T01:00:00.1234Z", // 小数秒超 3 位
+      "26-12-10T01:00:00Z", // 年份两位
+      "1969-12-31T23:59:59Z", // 年份过早
+      "2026-12-10T01:00:00Zx", // 尾部垃圾
+      "2026-12-10T01:00:00.Z", // 空小数秒
+    ]) {
+      expect(sanitizeKnowledgeMetrics(withSince(bad)), bad).toBeNull();
+    }
+  });
+
+  it("S3 检索状态语义一致性：三态与 skipped/retrieved/health/evidence 必须自洽", () => {
+    const base = metrics();
+    const skipped = {
+      ...base,
+      retrievalState: "skipped",
+      skipped: true,
+      skipReason: "pure_calculation",
+      retrieved: false,
+      health: { outcome: "skipped", cached: false, networkCalls: 0, elapsedMs: 0 },
+      retrieval: { outcome: "skipped", reason: null, status: null, evidenceStatus: null, hits: 0, elapsedMs: 0 },
+      evidence: {
+        candidates: { items: 0, chars: 0, tokens: 0 },
+        injected: { items: 0, chars: 0, tokens: 0 },
+      },
+      timings: { firstTokenMs: 0, knowledgeTurnMs: 0, totalMs: 40 },
+    };
+    expect(sanitizeKnowledgeMetrics(skipped)).not.toBeNull();
+    expect(sanitizeKnowledgeMetrics({ ...skipped, health: { ...skipped.health, outcome: "ok" } })).toBeNull();
+    expect(sanitizeKnowledgeMetrics({ ...skipped, skipReason: null })).toBeNull();
+    expect(sanitizeKnowledgeMetrics({ ...skipped, retrieved: true })).toBeNull();
+
+    const notStarted = {
+      ...base,
+      retrievalState: "not_started",
+      skipped: false,
+      skipReason: null,
+      retrieved: false,
+      health: { outcome: "index_mismatch", cached: false, networkCalls: 1, elapsedMs: 8 },
+      retrieval: { outcome: "failed", reason: "unavailable", status: null, evidenceStatus: null, hits: 0, elapsedMs: 0 },
+      evidence: {
+        candidates: { items: 0, chars: 0, tokens: 0 },
+        injected: { items: 0, chars: 0, tokens: 0 },
+      },
+    };
+    expect(sanitizeKnowledgeMetrics(notStarted)).not.toBeNull();
+    expect(sanitizeKnowledgeMetrics({ ...notStarted, health: { ...notStarted.health, outcome: "skipped" } })).toBeNull();
+    expect(sanitizeKnowledgeMetrics({ ...notStarted, retrieval: { ...notStarted.retrieval, outcome: "ok" } })).toBeNull();
+
+    /* 已发起但检索失败：不得留下证据计数 */
+    const startedFailed = {
+      ...base,
+      retrieval: { outcome: "failed", reason: "unavailable", status: null, evidenceStatus: null, hits: 0, elapsedMs: 50 },
+      evidence: {
+        candidates: { items: 0, chars: 0, tokens: 0 },
+        injected: { items: 0, chars: 0, tokens: 0 },
+      },
+    };
+    expect(sanitizeKnowledgeMetrics(startedFailed)).not.toBeNull();
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...startedFailed,
+        evidence: { candidates: { items: 1, chars: 10, tokens: 5 }, injected: { items: 0, chars: 0, tokens: 0 } },
+      }),
+    ).toBeNull();
+  });
+
+  it("S3 证据与耗时自洽：注入⊆候选⊆命中，子耗时不超父耗时", () => {
+    const base = metrics();
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        evidence: { candidates: { items: 1, chars: 60, tokens: 40 }, injected: { items: 2, chars: 60, tokens: 40 } },
+      }),
+    ).toBeNull();
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        evidence: { candidates: { items: 2, chars: 60, tokens: 40 }, injected: { items: 1, chars: 90, tokens: 40 } },
+      }),
+    ).toBeNull();
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        retrieval: { ...base.retrieval, hits: 1 },
+        evidence: { candidates: { items: 2, chars: 60, tokens: 40 }, injected: { items: 1, chars: 60, tokens: 40 } },
+      }),
+    ).toBeNull(); // 候选多于命中
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        mode: "shadow",
+        evidence: { candidates: { items: 2, chars: 120, tokens: 80 }, injected: { items: 1, chars: 60, tokens: 40 } },
+      }),
+    ).toBeNull(); // shadow 不注入
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        evidence: { candidates: { items: 0, chars: 10, tokens: 0 }, injected: { items: 0, chars: 0, tokens: 0 } },
+        retrieval: { ...base.retrieval, hits: 0, evidenceStatus: "insufficient" },
+      }),
+    ).toBeNull(); // 0 项却记了字符数
+    expect(
+      sanitizeKnowledgeMetrics({ ...base, health: { ...base.health, elapsedMs: 60 } }),
+    ).toBeNull(); // 健康耗时超知识回合
+    expect(
+      sanitizeKnowledgeMetrics({ ...base, timings: { firstTokenMs: 300, knowledgeTurnMs: 200, totalMs: 150 } }),
+    ).toBeNull(); // 回合耗时超整轮
+    expect(
+      sanitizeKnowledgeMetrics({
+        ...base,
+        concurrency: { ...base.concurrency, activeAtEnd: 3 },
+      }),
+    ).toBeNull(); // 并发末端超过峰值
+  });
+
   it("严格校验全部字段值：枚举/范围/嵌套冒名/语义矛盾一律拒绝", () => {
     const valid = metrics();
     expect(sanitizeKnowledgeMetrics(valid)).not.toBeNull();

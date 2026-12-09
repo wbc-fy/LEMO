@@ -2,6 +2,29 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-G 评测准备（2026-12-10）
+
+- **P2-F 已合并**：PR #138 合并 SHA `27726f900ce209245c88f1ad77ac84c5bc0c80d7`，
+  main CI [run 48410631478](https://github.com/wbc-fy/LEMO/actions/runs/48410631478) 七项全绿；
+  定位为**本地运行验收完成**，不是生产整机容量验收，4C4G/独立节点要求保留。
+- **指标 S3 收尾**：TS 与 PocketBase 双侧改为 ISO 8601 **完整格式**校验（必须带秒与时区、
+  拒绝 13 月/2 月 30 日/24 时/两位年份），并补检索状态语义一致性（skipped / not_started /
+  started 与 retrieved、skipReason、health、证据计数、时间自洽、并发自洽）；
+  非法指标整条丢弃、**额度结算照常完成**；未改指标表结构。
+- **凭据与许可审查**：新增 [审查记录](docs/audit/2026-12-10-p2g-credential-review.md)，
+  列出唯一 provider、模型与环境变量、测试凭据是否存在、测试/生产用途许可分开判断、
+  免费额度与单价均为"需向供应商确认"、调用量估算与费用公式；结论 **真实评测 BLOCKED**。
+- **冻结评测方案**：新增 [评测方案](docs/audit/2026-12-10-p2g-eval-plan.md) 与
+  独立未见问题集 `tests/knowledge/eval/p2g-unseen.jsonl`（56 题：A12/B8/C8/D8/E6/F8/X6），
+  冻结哈希 `9eaa0cf6…`；A–F 分类 + 超范围专业模型问题单独统计；D01–D03/U23 有可追溯用例。
+- **评测工具**：`scripts/p2g-eval-runner.mjs` 默认 **BLOCKED**（缺测试授权/密钥/外发确认/调用上限
+  任一即拒绝运行，且只允许本机目标）；`scripts/p2g-eval-score.mjs` 缺人工语义评分时输出
+  INCOMPLETE，不用 HTTP 200、引用编号或 `sufficient` 冒充通过。
+- **验证**：`tsc` 0；`npm test` **1182 passed / 37 skipped**（138 文件）；`test:pb` **124 passed**；
+  迁移演练 PASS（#138 单批 `down 1`）；P2-E E2E 3 passed；`next build` 0。
+- **未做**：未调用任何真实模型接口、未使用生产密钥、未改正式语料/授权哈希/Hybrid v4/检索参数；
+  未合并本批、未部署、未进入 P3；Docker 默认 off。
+
 ## 未发布 · 小乐知识引擎 P2-F 联合运行验收（2026-12-10）
 
 - **T1 授权一致性**：TS 来源注册表新增 approved/license/scope 运行时校验；测试同时校验
