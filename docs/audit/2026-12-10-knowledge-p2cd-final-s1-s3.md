@@ -39,7 +39,8 @@
 - 已启动 Provider 但没拿到 usage：保持编排器的 `unknown`；拿到过 usage 后失败：保持 `partial`，且异常前已累计 token 不丢。
 - 结算仍在 `finally` 内、`await` 先于流关闭，同一 `requestId` 只调用一次 `reportUsage`（PB 侧继续做幂等兜底）。
 - 旧回答保留：只有 `status === "done"` 且新 assistant 落库成功才删除 `supersededId`。
-- 并发槽/inflight 在 `finally` 释放；取消后同一 `requestId` 可立即再次请求。
+- 并发槽/inflight 在 `finally` 释放；但 PocketBase 持久化幂等仍会拒绝重复 `requestId`
+  （`409 duplicate_request`），**重新提问必须使用新的 requestId**，不能复用旧值。
 
 ## 附带局部修正
 

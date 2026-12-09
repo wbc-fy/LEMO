@@ -460,9 +460,10 @@ describe("R7 真实链路", () => {
     }][]).at(-1)?.[2];
     expect(settlement).toMatchObject({ input: 0, output: 0, usageState: "complete" });
 
-    // 并发槽/inflight 必须释放：同一 requestId 再发一次不能被 409/429 拦住
+    // 并发槽/inflight 必须释放；但 PB 的 requestId 幂等仍然有效，
+    // 重新提问必须换新 requestId（同 requestId 会被 409 duplicate_request 拒绝）。
     kb.retrieve = hitsPayload([hit()], "sufficient");
-    const next = await invoke({ requestId: "req-abcdefgh" });
+    const next = await invoke({ requestId: "req-abcdefgh-2" });
     expect(next.response.status).toBe(200);
     expect(next.events.some((item) => item.event === "done")).toBe(true);
   });
