@@ -67,6 +67,8 @@ export type UsageReport = {
   usageState?: UsageState;
   /** 提前退出原因（建会话/读历史/落消息失败），写进请求行的 settleStatus */
   reason?: string;
+  /** P2-F1：知识检索运行指标（只含计数/耗时，不含用户内容） */
+  knowledgeMetrics?: Record<string, unknown>;
 };
 
 /**

@@ -62,6 +62,14 @@ export type KnowledgeTurnResult = {
   injectable: boolean;
   /** 健康核验结论 */
   health: "ok" | "skipped" | Exclude<HealthVerdict, { ok: true }>["reason"];
+  /** 本轮健康核验是否命中缓存 */
+  healthCached: boolean;
+  /** 本轮健康核验网络调用数（缓存命中为 0） */
+  healthNetworkCalls: number;
+  /** 健康核验耗时（ms） */
+  healthMs: number;
+  /** 检索耗时（ms）；未发起检索为 0 */
+  retrievalMs: number;
   elapsedMs: number;
   guard: TurnGuard;
 };
@@ -76,22 +84,26 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   const startedAt = (options.now ?? Date.now)();
 
   if (!config.enabled || config.mode === "off" || !config.baseUrl) {
-    return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+    return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", healthCached: false, healthNetworkCalls: 0, healthMs: 0, retrievalMs: 0, elapsedMs: 0, guard };
   }
 
   // R6：空白、超长、已取消的请求在**健康请求之前**直接跳过，省掉一次网络
   const query = (options.query ?? "").trim();
   if (!query) {
-    return { outcome: { kind: "skipped", reason: "empty_query" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+    return { outcome: { kind: "skipped", reason: "empty_query" }, injectable: false, health: "skipped", healthCached: false, healthNetworkCalls: 0, healthMs: 0, retrievalMs: 0, elapsedMs: 0, guard };
   }
   if (query.length > MAX_QUERY_CHARS) {
-    return { outcome: { kind: "skipped", reason: "query_too_long" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+    return { outcome: { kind: "skipped", reason: "query_too_long" }, injectable: false, health: "skipped", healthCached: false, healthNetworkCalls: 0, healthMs: 0, retrievalMs: 0, elapsedMs: 0, guard };
   }
   if (options.signal?.aborted) {
     return {
       outcome: { kind: "failed", mode: config.mode, reason: "aborted", elapsedMs: 0 },
       injectable: false,
       health: "skipped",
+      healthCached: false,
+      healthNetworkCalls: 0,
+      healthMs: 0,
+      retrievalMs: 0,
       elapsedMs: 0,
       guard,
     };
@@ -106,14 +118,23 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   // 1) 健康核验（缓存命中则零网络）
   const checker = healthCheckerFor(config, options.fetchImpl);
   if (!checker) {
-    return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+    return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", healthCached: false, healthNetworkCalls: 0, healthMs: 0, retrievalMs: 0, elapsedMs: 0, guard };
   }
+  const callsBefore = checker.networkCalls();
+  const healthStartedAt = (options.now ?? Date.now)();
   const health = await checker.check(signal);
+  const healthMs = (options.now ?? Date.now)() - healthStartedAt;
+  const healthNetworkCalls = checker.networkCalls() - callsBefore;
+  const healthCached = health.cached === true;
   if (!health.ok) {
     return {
       outcome: { kind: "failed", mode: config.mode, reason: "unavailable", detail: health.reason, elapsedMs: (options.now ?? Date.now)() - startedAt },
       injectable: false,
       health: health.reason,
+      healthCached,
+      healthNetworkCalls,
+      healthMs,
+      retrievalMs: 0,
       elapsedMs: (options.now ?? Date.now)() - startedAt,
       guard,
     };
@@ -125,6 +146,10 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
       outcome: { kind: "failed", mode: config.mode, reason: "timeout", elapsedMs: (options.now ?? Date.now)() - startedAt },
       injectable: false,
       health: "ok",
+      healthCached,
+      healthNetworkCalls,
+      healthMs,
+      retrievalMs: 0,
       elapsedMs: (options.now ?? Date.now)() - startedAt,
       guard,
     };
@@ -148,5 +173,15 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   }
 
   const injectable = config.mode === "answer" && outcome.kind === "ok" && outcome.response.hits.length > 0;
-  return { outcome, injectable, health: "ok", elapsedMs: (options.now ?? Date.now)() - startedAt, guard };
+  return {
+    outcome,
+    injectable,
+    health: "ok",
+    healthCached,
+    healthNetworkCalls,
+    healthMs,
+    retrievalMs: "elapsedMs" in outcome ? outcome.elapsedMs : 0,
+    elapsedMs: (options.now ?? Date.now)() - startedAt,
+    guard,
+  };
 }

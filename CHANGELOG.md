@@ -2,6 +2,27 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-F 联合运行验收（2026-12-10）
+
+- **T1 授权一致性**：TS 来源注册表新增 approved/license/scope 运行时校验；测试同时校验
+  Python 清单字段、approved=false 撤权；正式字节哈希由 formal-check 脚本校验，Linux LF/CRLF 不一致时 BLOCKED；
+  文档明确撤权时索引/注册表/发布同步流程。
+- **T2 重新生成收尾**：前端仅接受合法非空 PB messageId 才替换旧回答（缺失/空白/非法均恢复旧回答）；
+  服务端删除本轮问题后的**全部**旧 assistant，与前端 replaceIds 同范围，避免多次失败后历史不一致。
+- **T3 真实安全回归**：真实 PB 集成 11 项（伪造/错误凭证/正确凭证/hidden 列表详情/跨用户/实时订阅/
+  钩子异常/ALLOW_OPEN 无防伪造/凭证缺失降级）；撤权真实历史 API 回归（E2E）。
+- **P2-F1 指标**：复用 `agent_usage_requests` 增加 knowledgeMetrics JSON（模式/跳过/健康缓存/检索
+  outcome/错误/证据计数与估算 token/首字/总耗时/并发槽）；审计脚本按 mode 聚合 p50/p95/p99；
+  不存用户原始问题/token/对话/页面内容，未引入常驻指标服务。
+- **P2-F2/F3**：20 篇语料字节/授权校验通过；正式 Hybrid v4 索引 Linux 构建 **BLOCKED**
+  （缺授权 ONNX 权重/MANIFEST，本机 Docker daemon 不可用）；2C2G/4C4G 联合资源测试 **BLOCKED**，
+  不伪造数据、不取消原 4C4G/独立节点闸门。
+- **P2-F4**：新增全局 2/单人 1 并发 429、高频取消不泄漏槽、503→恢复、指标写入等测试；
+  其余故障矩阵复用既有 health/client/e2e/前端测试。
+- **验证**：`tsc` 0；`npm test` **1138 passed / 37 skipped**（132 文件）；`test:pb` **123 passed**；
+  迁移演练 PASS（hidden + knowledgeMetrics + down 2）；P2-E E2E 3 passed；`next build` 0。
+- **未做**：未合并、未部署、未进入 P3；真实模型评测仍 BLOCKED。
+
 ## 未发布 · 小乐知识引擎 P2-E 引用展示与历史持久化（2026-12-10）
 
 - **来源元数据**：新增 20 篇授权文档服务端注册表（`sourceId`/标题/`/help` 链接）；引用只从最终注入证据

@@ -174,6 +174,24 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(upserts.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
   });
 
+  it("P2-F1 结算写入 knowledgeMetrics JSON；超长内容丢弃", async () => {
+    const withMetrics = await settle({
+      input: 1,
+      output: 1,
+      knowledgeMetrics: { mode: "answer", retrieved: true, evidence: { items: 1 } },
+    });
+    const claim = withMetrics.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claim?.params.km)).toContain('"mode":"answer"');
+
+    const oversized = await settle({
+      input: 1,
+      output: 1,
+      knowledgeMetrics: { mode: "answer", junk: "x".repeat(5000) },
+    });
+    const claim2 = oversized.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claim2?.params.km)).toBe("");
+  });
+
   it("重复结算（条件更新 0 行）→ 不再写日账本", async () => {
     const { app, res } = await settle({ input: 30, output: 12 }, {
       request: requestRow({ state: "settled" }),

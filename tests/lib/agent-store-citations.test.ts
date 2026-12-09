@@ -77,7 +77,7 @@ function sse(text: string, citations: CitationSource[]): string {
     `event: start\ndata: ${JSON.stringify({ conversationId: "conv00000000001", remaining: 9 })}\n\n`,
     `event: text_delta\ndata: ${JSON.stringify({ text })}\n\n`,
     `event: citations\ndata: ${JSON.stringify({ citations })}\n\n`,
-    `event: done\ndata: ${JSON.stringify({ conversationId: "conv00000000001", messageId: "m1" })}\n\n`,
+    `event: done\ndata: ${JSON.stringify({ conversationId: "conv00000000001", messageId: "msg000000000001" })}\n\n`,
   ].join("");
 }
 
@@ -110,7 +110,7 @@ function deferredStream(prefix: string, hold: Promise<void>, signal?: AbortSigna
               done: false,
               value: encoder.encode(
                 `event: citations\ndata: ${JSON.stringify({ citations: [citation("工具箱", "docs/help/tools.md")] })}\n\n` +
-                  `event: done\ndata: {"conversationId":"conv00000000001","messageId":"m2"}\n\n`,
+                  `event: done\ndata: {"conversationId":"conv00000000001","messageId":"msg000000000002"}\n\n`,
               ),
             };
           }
@@ -293,6 +293,28 @@ describe("P2-E 重新生成状态一致性", () => {
     expect(state.messages[1].id).toBe(old.id);
     expect(state.error).toContain("已保留上一次回答");
     expect(state.streaming).toBe(false);
+  });
+
+  it("done 的 messageId 缺失/空白/非法：不替换旧回答", async () => {
+    const old = await seedOldAnswer();
+    const invalidIds: unknown[] = [undefined, "", "m1", "msg00000000000!", "msg0000000000012", 123];
+
+    for (const value of invalidIds) {
+      const data: Record<string, unknown> = { conversationId: "conv00000000001" };
+      if (value !== undefined) data.messageId = value;
+      mocks.chat.push(
+        sseResponse(
+          `event: text_delta\ndata: ${JSON.stringify({ text: "新回答 [S1]。" })}\n\n` +
+            `event: done\ndata: ${JSON.stringify(data)}\n\n`,
+        ),
+      );
+      await useAgentStore.getState().regenerate();
+      const state = useAgentStore.getState();
+      expect(state.messages, `messageId=${JSON.stringify(value)}`).toHaveLength(2);
+      expect(state.messages[1].id).toBe(old.id);
+      expect(state.messages[1].citations[0].sourceId).toBe("docs/help/publish-note.md");
+      expect(state.error).toContain("已保留上一次回答");
+    }
   });
 });
 

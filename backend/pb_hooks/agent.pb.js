@@ -179,6 +179,16 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ? rawState
         : (body.usageKnown === false ? "unknown" : "complete");
       const reason = String(body.reason || "").trim().slice(0, 40);
+      /* P2-F1：知识指标只接受服务端对象序列，限制大小，防止把无关内容塞进账本。 */
+      let knowledgeMetrics = "";
+      try {
+        if (body.knowledgeMetrics && typeof body.knowledgeMetrics === "object") {
+          const encoded = JSON.stringify(body.knowledgeMetrics);
+          if (encoded.length <= 4000) knowledgeMetrics = encoded;
+        }
+      } catch (err) {
+        knowledgeMetrics = "";
+      }
       const settleStatus = status +
         (usageState === "complete" ? "" : "|usage=" + usageState) +
         (reason ? "|" + reason : "");
@@ -203,12 +213,13 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
            条件更新 state='reserved' 是第二个幂等闸：并发/重复结算只有一个能赢。 */
         const settled = tx.db().newQuery(
           "UPDATE agent_usage_requests SET state = 'settled', inputTokens = {:in}, outputTokens = {:out}, " +
-          "settleStatus = {:st}, updated = {:now} " +
+          "settleStatus = {:st}, knowledgeMetrics = {:km}, updated = {:now} " +
           "WHERE id = {:id} AND state = 'reserved'"
         ).bind({
           in: Math.max(0, parseInt(body.input, 10) || 0),
           out: Math.max(0, parseInt(body.output, 10) || 0),
           st: settleStatus,
+          km: knowledgeMetrics,
           now: now,
           id: String(reqRow.id),
         }).execute();

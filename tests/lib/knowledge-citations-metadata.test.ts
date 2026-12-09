@@ -9,7 +9,7 @@ import {
 } from "../../src/lib/knowledge/citation-types";
 import { buildCitations, parseStoredCitations } from "../../src/lib/knowledge/citation-metadata";
 import { AUTHORIZED_DOCS, buildEvidence, renderEvidenceBlock } from "../../src/lib/knowledge/evidence";
-import { AUTHORIZED_SOURCES, authorizedSource } from "../../src/lib/knowledge/sources";
+import { AUTHORIZED_SOURCES, authorizedSource, isActiveAuthorization } from "../../src/lib/knowledge/sources";
 import type { KnowledgeHit } from "../../src/lib/knowledge/types";
 
 function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
@@ -52,7 +52,15 @@ describe("P2-E 来源注册表", () => {
   it("20 篇授权文档的 sourceId/title 与授权清单一致，href 都是真实 /help", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../../services/knowledge/corpus/authorizations.json", import.meta.url), "utf8"),
-    ) as { records: { source_id: string; title: string }[] };
+    ) as {
+      records: {
+        source_id: string;
+        title: string;
+        approved: boolean;
+        license: string;
+        scope: string;
+      }[];
+    };
     expect(AUTHORIZED_SOURCES).toHaveLength(20);
     expect(AUTHORIZED_DOCS).toHaveLength(20);
     expect(AUTHORIZED_SOURCES.map((source) => source.sourceId).sort()).toEqual(
@@ -61,8 +69,41 @@ describe("P2-E 来源注册表", () => {
     for (const source of AUTHORIZED_SOURCES) {
       const record = manifest.records.find((item) => item.source_id === source.sourceId);
       expect(record?.title).toBe(source.title);
+      expect(record?.approved).toBe(true);
+      expect(source.approved).toBe(true);
+      expect(source.license).toBe(record?.license);
+      expect(source.scope).toBe(record?.scope);
+      expect(isActiveAuthorization(source)).toBe(true);
       expect(source.href).toBe("/help");
       expect(source.href).not.toContain("#"); // 帮助页没有分节锚点，不编造
+    }
+    // 授权清单本身也必须全部满足适用条件（CI 与运行时同口径）
+    for (const record of manifest.records) {
+      expect(record.approved).toBe(true);
+      expect(["project", "licensed", "public-domain"]).toContain(record.license);
+      expect(record.scope).toBe("public-user-help");
+    }
+  });
+
+  it("approved=false 但文档仍存在时不可用（撤权回归）", () => {
+    const approved = { approved: true, license: "project", scope: "public-user-help" };
+    expect(isActiveAuthorization(approved)).toBe(true);
+    expect(isActiveAuthorization({ ...approved, approved: false })).toBe(false);
+    expect(isActiveAuthorization({ ...approved, license: "unknown" })).toBe(false);
+    expect(isActiveAuthorization({ ...approved, scope: "private" })).toBe(false);
+    expect(isActiveAuthorization({ ...approved, approved: "true" })).toBe(false);
+  });
+
+  it("正式语料字节由 knowledge-formal-index-check 闸门校验（CI 不做平台字节误报）", () => {
+    /* 授权清单里的 content_sha256 是原授权字节（CRLF）的哈希；Linux CI 检出为 LF 时会不同。
+       正式索引构建前由 scripts/knowledge-formal-index-check.mjs 报告 BLOCKED 并要求所有者
+       授权行尾修复；这里只校验字段一致性，不把平台行尾差异伪装成通过。 */
+    const manifest = JSON.parse(
+      readFileSync(new URL("../../services/knowledge/corpus/authorizations.json", import.meta.url), "utf8"),
+    ) as { records: { source_id: string; content_sha256: string }[] };
+    for (const record of manifest.records) {
+      expect(record.content_sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(readFileSync(new URL(`../../${record.source_id}`, import.meta.url)).length).toBeGreaterThan(0);
     }
   });
 });

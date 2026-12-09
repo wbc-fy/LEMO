@@ -126,7 +126,7 @@ runPb(["superuser", "upsert", SUPER_EMAIL, SUPER_PASS, `--dir=${freshDir}`, `--m
 const expected = [
   { collection: "upload_jobs", fields: ["leaseOwner", "leaseUntil", "leaseToken", "retryBase"] },
   { collection: "mod_parts", fields: ["processedKey", "pieceCount", "rev", "fitText"] },
-  { collection: "agent_usage_requests", fields: ["requestId", "state"] },
+  { collection: "agent_usage_requests", fields: ["requestId", "state", "knowledgeMetrics"] },
   { collection: "processing_workers", fields: ["email"] },
   /* R-12 复审：业务限流独立原子计数表（限流判定只认这张表，不再数业务记录） */
   { collection: "rate_counters", fields: ["bucket", "windowStart", "count"] },
@@ -294,17 +294,19 @@ else {
   failures.push("citations 字段未设为 hidden");
   log("✗ citations 字段 hidden");
 }
-const down = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
-if (down.status === 0) log("✓ 回滚：down 1 成功（仅撤销 citations 迁移）");
+const down = spawnSyncPb(["migrate", "down", "2", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+if (down.status === 0) log("✓ 回滚：down 2 成功（撤销 citations + knowledgeMetrics）");
 else {
-  failures.push("回滚 down 1 失败");
-  log("✗ 回滚：down 1 成功");
+  failures.push("回滚 down 2 失败");
+  log("✗ 回滚：down 2 成功");
 }
 /* 回滚后从迁移目录里拿掉本批迁移再启动，避免 serve 把刚撤销的迁移又补回来 */
 const rollbackDir = path.join(tmpRoot, "migrations-rollback");
 fs.mkdirSync(rollbackDir, { recursive: true });
 for (const f of allMigrations) {
-  if (!f.startsWith("1798900000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(rollbackDir, f));
+  if (!f.startsWith("1798900000") && !f.startsWith("1799000000")) {
+    fs.copyFileSync(path.join(migrationsDir, f), path.join(rollbackDir, f));
+  }
 }
 const rolled = await withServer(upgradeDir, 18114, rollbackDir, async (base, token) => {
   const cols = await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json();
@@ -312,10 +314,17 @@ const rolled = await withServer(upgradeDir, 18114, rollbackDir, async (base, tok
   return { cols, message };
 }, ["--automigrate=false"]);
 const rolledAgent = rolled.cols?.items?.find((c) => c.name === "agent_messages");
+const rolledUsage = rolled.cols?.items?.find((c) => c.name === "agent_usage_requests");
 if (rolledAgent && !(rolledAgent.fields || []).some((f) => f.name === "citations")) log("✓ 回滚后 citations 字段已移除");
 else {
   failures.push("回滚后 citations 字段仍在");
   log("✗ 回滚后 citations 字段已移除");
+}
+if (rolledUsage && !(rolledUsage.fields || []).some((f) => f.name === "knowledgeMetrics")) {
+  log("✓ 回滚后 knowledgeMetrics 字段已移除");
+} else {
+  failures.push("回滚后 knowledgeMetrics 字段仍在");
+  log("✗ 回滚后 knowledgeMetrics 字段已移除");
 }
 if (rolled.message?.id === seeded.messageId && rolled.message?.content === "legacy-message-" + marker) {
   log("✓ 回滚后旧 agent 消息正文保留");
