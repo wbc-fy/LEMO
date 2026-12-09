@@ -2,6 +2,83 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2 第一批最终收尾 S1–S2（2026-12-09）
+
+- **S1 响应体超限**：`BodyTooLargeError` 现在映射为 `body_too_large`（此前会落到 `unavailable`）；
+  超限立刻停止读取并 `cancel()` 流，**不排空剩余字节、不等待清理**，因此不会突破调用预算；
+  与"单个 `excerpt` 字段超长 → `schema_error`"明确区分。
+  新增 3 例真实 HTTP 测试：300KB+ 响应 → `body_too_large` 且耗时远小于预算、
+  3000 字符 excerpt → `schema_error`、超限后连接释放（后续请求正常完成）。
+- **S2 健康核验**：共享检查**不绑定首个调用方的取消信号**（内部只用自身超时 controller）；
+  每个调用方通过 `raceWithSignal` 独立取消，取消方拿到 `aborted` 且**不写缓存**；
+  `invalidate()` 用世代计数器丢弃在途旧结果（旧结果不再写回）；非 200 立即 `discardBody`；
+  响应体读取复用新的共享模块 `http.ts`（有界 + 不吞 AbortError），不再重复实现。
+  新增 7 例测试，含"两个调用方共享同一检查、一人取消、另一人正常完成"，以及
+  "取消不污染缓存"、"invalidate 后旧结果不写回"、"健康体超限"、"非 200 释放响应体"。
+- **共享模块**：新增 `src/lib/knowledge/http.ts`（`MAX_BODY_BYTES`、`BodyTooLargeError`、
+  `readBodyWithBudget`、`discardBody`），检索与健康核验共用同一实现。
+- **审计文档一致性**：新增 §3.2「下一批接线约束」7 条（健康通过才检索、健康与检索共享
+  1500ms 总预算、缓存按地址+配置复用、503/版本不符按需失效、60s 缓存滞后记已知限制、
+  取消/总超时后不再调生成模型、以 R6 为准）；同时修正 §3 与 §6 中"输出后统一剔除引用"
+  的旧说法，统一为**流式输出时即处理**。
+- **行为变化**：仍然**无**（知识模块未被任何运行路径引用，`off` 为默认）。
+- **验证**：`tsc --noEmit` 0；知识相关测试 **59 例**；`npm test` / `next build` 见提交后结果。
+
+## 未发布 · 小乐知识引擎 P2 第一批复审整改 R1–R6（2026-12-09）
+
+- **R1 取消与超时**：入口已取消 → 零网络调用；读响应体也受同一 1500ms 预算约束，
+  **不再吞 AbortError**（此前 `.catch(() => null)` 会把超时误判成 `schema_error`）；
+  超时/取消后丢弃迟到响应；`finally` 清理定时器、监听器并取消未消费的响应体；
+  `timeout` / `aborted` / `schema_error` 三态严格区分。
+  新增真实本地 HTTP 测试：响应头之前慢、**响应头已返回但响应体阻塞**、真实取消、正常响应。
+- **R2 严格校验**：新增 `contracts.ts`，用现有 zod（未加依赖）做全量运行时校验并 `.strict()`：
+  `source_type` 仅 `user_help`；必要字符串非空且有长度上限；数值有限、名次/计数为合法整数；
+  `hits ≤ min(top_k, 10)`；拒绝重复 `chunk_id` 与异常 `source_id`（绝对路径 / `..` / 协议 / 反斜杠）；
+  校验 `status` × `evidence_status` × `hits` 语义一致性（**保留 conflict + 空 hits 合法**）；
+  响应体上限 256KB；未知字段一律剥夺，不透传下游。`source_url` 仅透传原值，链接由服务端映射生成。
+- **R3 版本校验**：`expectedIndexVersion` 改为**必填**，缺失即 `index_unverified`（不再静默放行）；
+  新增 `health.ts`：核验 `mode=formal`、`auth_health=ok`、`retrieval_engine=hybrid`、
+  `retrieval_config_frozen=true`、配置指纹 `fbcaa872…`、`index_version` 六项，
+  采用**有界缓存**（默认 60s，可配 5s–10min）+ 并发去重 + 失败缓存，**不在每轮请求里打 `/healthz`**；
+  文档明确 `index_version` 不含行为规则版本（`perm-v2`/`compat-v1`），故必须额外核对配置指纹。
+- **R4 单轮守卫**：`guard` 由可选改为**必填契约**，首次 await 前同步占位；
+  新增同守卫并发两次调用测试（断言只发生 1 次网络请求）；修正此前"可选守卫"的错误注释。
+- **R5 查询长度**：与 Python 侧 `Query.text ≤ 500` 对齐，`MAX_QUERY_CHARS=500`；
+  超长返回结构化 `skipped: query_too_long`，**不截断**；测试 500 边界、超长、中英文混合，
+  并断言发送的 query 与原文逐字一致（不拼接历史/页面数据）。
+- **R6 接入审计修订**：`docs/audit/2026-12-09-knowledge-p2a-integration-audit.md` 新增 §3.1，
+  逐条记录下一批（P2-C）设计：共享 SSE 总取消信号、`start` 先发、首字延迟包含检索等待、
+  answer 模式统一核算 8000 字符预算、保留完整原始问题、容器间用 `knowledge:8091` 服务名、
+  compose env 默认关闭、**引用有效性在流式输出时即处理**。
+- **行为变化**：仍然**无**。知识模块未被任何运行路径引用，`off` 是唯一默认。
+- **验证**：`tsc --noEmit` 0；`npm test` 998 passed / 37 skipped（116 文件）；`next build` 0；
+  新增测试从 25 增至 **49**（config 8 + client 26 + 真实 HTTP 4 + health 8 + isolation 3）。
+
+## 未发布 · 小乐知识引擎 P2 第一批（接入审计 + 客户端与开关，2026-12-09）
+
+- **前置**：PR #134 已合并（main `ff5e7bf`，合并后 CI 七项全绿）；本批在独立工作树
+  `E:\LEMO-knowledge-p2` / 分支 `feat/knowledge-p2` 进行，未动主工作树。
+- **P2-A 审计**：`docs/audit/2026-12-09-knowledge-p2a-integration-audit.md` 记录真实调用链
+  （认证 → 限流 → 去重 → 额度 → 会话/历史 → 页面上下文 → `buildContextMessages` → `runAgent` → SSE → 落库 → 结算）、
+  SSE 事件面、Provider 契约、并发/额度机制与工具集；确定唯一接入点为
+  `buildContextMessages` 与 `runAgent` 之间。
+- **P2-B 客户端与开关**（新增，**尚未接线**）：
+  - `src/lib/knowledge/config.ts`：`LEMO_KNOWLEDGE_ENABLED/MODE/URL/TIMEOUT_MS/TOP_K`；
+    默认全关；未知模式降级 `off`；URL 只读服务端 env，仅 http/https 且拒绝含凭据地址；
+    超时夹紧 200–10000ms、TopK 1–10。
+  - `src/lib/knowledge/client.ts`：单次检索（`createTurnGuard` 保证每轮至多一次）、
+    1500ms 预算、可取消、**失败不抛**（timeout/unavailable/aborted/schema_error/index_mismatch/http_error）、
+    不重试、`redirect: "error"`、索引版本校验。
+  - `src/lib/knowledge/types.ts`：与知识服务 `/v1/retrieve` 对应的最小契约类型。
+- **测试**：新增 `tests/lib/knowledge-config.test.ts`（8）、`tests/lib/knowledge-client.test.ts`（14）、
+  `tests/lib/knowledge-agent-isolation.test.ts`（3）——覆盖 off 零请求、空查询、单轮去重、
+  503/超时/取消/结构错误/版本不匹配、请求体与路径，以及"编排器与上下文模块不得引用知识模块"
+  的隔离断言（防止本批悄悄改变 Agent 行为）。
+- **env 模板**：`.env.example` 与 `.env.production.example` 追加 5 个 `LEMO_KNOWLEDGE_*` 占位（默认关闭）。
+- **行为变化**：**无**。知识模块未被任何运行路径引用；`off` 为唯一默认。
+- **验证**：`tsc --noEmit` 0；`npm test` 974 passed / 37 skipped（114 文件）；`next build` 0。
+- **下一批**：P2-C 路由接线（三条任务路径）、P2-D 证据注入，需本批复审通过后再动。
+
 ## 未发布 · 小乐知识引擎 P1-B 阶段放行调整（2026-12-09）
 
 - **所有者决策（方案 A）**：接受 G13-b 未通过的实际结果与检索层已知限制，调整 P1-B 阶段放行条件，
