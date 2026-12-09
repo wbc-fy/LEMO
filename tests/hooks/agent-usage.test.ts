@@ -220,6 +220,57 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(claim2?.params.km).toBeNull();
   });
 
+  it("S1 知识指标全字段严格校验：嵌套冒名/越界/非法枚举/语义矛盾均丢弃且结算成功", async () => {
+    const valid = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T02:00:00.000Z",
+        processStartedAt: "2026-12-10T01:00:00.000Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+    };
+    const variants: Record<string, unknown>[] = [
+      { ...valid, note: "用户原文" },
+      { ...valid, health: { ...valid.health, outcome: { text: "用户原文" } } },
+      { ...valid, health: { ...valid.health, elapsedMs: -1 } },
+      { ...valid, retrieval: { ...valid.retrieval, hits: 11 } },
+      { ...valid, retrieval: { ...valid.retrieval, status: 99 } },
+      { ...valid, retrieval: { ...valid.retrieval, reason: "用户原文" } },
+      { ...valid, evidence: { ...valid.evidence, candidates: { items: {}, chars: 1, tokens: 1 } } },
+      { ...valid, timings: { ...valid.timings, totalMs: -1 } },
+      { ...valid, concurrency: { ...valid.concurrency, limit: 0 } },
+      { ...valid, concurrency: { ...valid.concurrency, scope: "lifetime" } },
+      { ...valid, concurrency: { ...valid.concurrency, processStartedAt: "not-a-date" } },
+      { ...valid, skipReason: "用户原文".repeat(30) },
+      { ...valid, retrievalState: "started", retrieved: false },
+    ];
+    for (const knowledgeMetrics of variants) {
+      const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
+      expect(res.status).toBe(200);
+      const claim = app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+      expect(claim, JSON.stringify(knowledgeMetrics).slice(0, 120)).toBeTruthy();
+      expect(claim?.params.km).toBeNull();
+    }
+    const ok = await settle({ input: 1, output: 1, knowledgeMetrics: valid });
+    const claimOk = ok.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimOk?.params.km)).toContain('"process_since_start"');
+  });
+
   it("重复结算（条件更新 0 行）→ 不再写日账本", async () => {
     const { app, res } = await settle({ input: 30, output: 12 }, {
       request: requestRow({ state: "settled" }),

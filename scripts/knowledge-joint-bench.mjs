@@ -24,6 +24,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { chat, completionSummary, settlementOf } from "./lib/knowledge-bench-client.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -296,98 +298,6 @@ async function pbRequest(base, method, pathname, token, body) {
   return { status: res.status, body: parsed };
 }
 
-function parseSse(text) {
-  const events = [];
-  for (const block of text.split("\n\n")) {
-    let event = "message";
-    let data = "";
-    for (const line of block.split("\n")) {
-      if (line.startsWith("event: ")) event = line.slice(7).trim();
-      else if (line.startsWith("data: ")) data = line.slice(6);
-    }
-    if (!data) continue;
-    try {
-      events.push({ event, data: JSON.parse(data) });
-    } catch {
-      /* 忽略坏块 */
-    }
-  }
-  return events;
-}
-
-async function chat({ base, token, message, requestId, abortAfterMs }) {
-  const controller = new AbortController();
-  const started = performance.now();
-  let firstTokenMs = null;
-  let startEventMs = null;
-  let doneEventMs = null;
-  let first = null;
-  let text = "";
-  let status = 0;
-  let aborted = false;
-  let timer;
-  if (abortAfterMs) {
-    timer = setTimeout(() => {
-      aborted = true;
-      controller.abort();
-    }, abortAfterMs);
-  }
-  try {
-    const res = await fetch(`${base}/api/agent/chat`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ message, requestId }),
-      signal: controller.signal,
-    });
-    status = res.status;
-    if (!res.body) {
-      return { status, startEventMs, doneEventMs, firstTokenMs, totalMs: performance.now() - started, aborted, text, events: [] };
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (firstTokenMs === null) firstTokenMs = performance.now() - started;
-      buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split("\n\n");
-      buffer = blocks.pop() ?? "";
-      for (const block of blocks) {
-        if (startEventMs === null && block.includes("event: start")) startEventMs = performance.now() - started;
-        if (block.includes("event: done")) doneEventMs = performance.now() - started;
-        if (block.includes("event: text_delta")) {
-          const line = block.split("\n").find((item) => item.startsWith("data: "));
-          if (line) {
-            try {
-              text += String(JSON.parse(line.slice(6)).text ?? "");
-            } catch {
-              /* 忽略 */
-            }
-          }
-        }
-      }
-    }
-    const events = parseSse(buffer);
-    first = events;
-    return { status, startEventMs, doneEventMs, firstTokenMs, totalMs: performance.now() - started, aborted, text, events };
-  } catch (error) {
-    return {
-      status,
-      startEventMs,
-      doneEventMs,
-      firstTokenMs,
-      totalMs: performance.now() - started,
-      aborted,
-      error: String(error?.message ?? error),
-      text,
-      events: first ?? [],
-    };
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 async function metricsRows(base, token, requestIds) {
   const rows = [];
   for (const requestId of requestIds) {
@@ -480,8 +390,28 @@ async function startStack() {
   return { superToken, pool, nextToken: () => pool[(cursor += 1) % pool.length].token };
 }
 
+function recordContainerState(name, event) {
+  const inspect = run("docker", ["inspect", name]);
+  if (inspect.status !== 0) return;
+  try {
+    const info = JSON.parse(inspect.stdout)[0];
+    raw.containerLifecycle.push({
+      at: new Date().toISOString(),
+      event,
+      name,
+      status: info.State?.Status ?? null,
+      oomKilled: info.State?.OOMKilled ?? null,
+      restartCount: info.RestartCount ?? null,
+      exitCode: info.State?.ExitCode ?? null,
+    });
+  } catch {
+    /* 忽略单次解析失败 */
+  }
+}
+
 const webPort = 13000;
 function startWeb(mode, extraEnv = {}) {
+  recordContainerState(`${prefix}-web`, "before-recreate");
   docker(["rm", "-f", `${prefix}-web`], { timeout: 30_000 });
   const index = containers.indexOf(`${prefix}-web`);
   if (index >= 0) containers.splice(index, 1);
@@ -544,7 +474,7 @@ async function runMode(mode, tokens) {
       message: "发布笔记最多几张图",
       requestId: coldId,
     });
-    data.coldStartMs = cold.totalMs;
+    data.coldStartMs = cold.clientTotalMs;
     data.requests.push({ kind: "cold", ...cold });
     for (let i = 0; i < repeats; i += 1) {
       const hotId = `bench-${profileName}-${mode}-hot-${i}-${randomBytes(3).toString("hex")}`;
@@ -561,6 +491,8 @@ async function runMode(mode, tokens) {
     stopSampler();
   }
   data.metrics = await metricsRows("http://127.0.0.1:18090", tokens.superToken, requestIds);
+  data.completion = completionSummary(data.requests);
+  data.settlements = data.metrics.map(settlementOf);
   const after = knowledgeRequestCounts();
   data.knowledgeRequests = {
     retrieve: after.retrieve - before.retrieve,
@@ -608,7 +540,14 @@ async function runConcurrency(tokens, modeData) {
   stopSampler();
   const statuses = {};
   for (const result of [...pair, ...sameUser]) statuses[result.status] = (statuses[result.status] ?? 0) + 1;
-  modeData.concurrency = { pair, sameUser, statuses, samples, pbLatency };
+  modeData.concurrency = {
+    pair,
+    sameUser,
+    statuses,
+    samples,
+    pbLatency,
+    completion: completionSummary([...pair, ...sameUser]),
+  };
 }
 
 async function runFaults(tokens) {
@@ -652,7 +591,7 @@ async function runFaults(tokens) {
     message: "取消后恢复",
     requestId: `bench-${profileName}-after-cancel-${randomBytes(3).toString("hex")}`,
   });
-  faults.cancel = { cancels: cancels.map((item) => ({ status: item.status, aborted: item.aborted, totalMs: item.totalMs })), afterCancel };
+  faults.cancel = { cancels: cancels.map((item) => ({ status: item.status, aborted: item.aborted, clientTotalMs: item.clientTotalMs, totalMs: item.clientTotalMs, doneSeen: item.doneSeen, errorSeen: item.errorSeen })), afterCancel };
 
   /* 知识服务断开：聊天应降级；恢复后重新检索 */
   docker(["stop", `${prefix}-knowledge`], { timeout: 60_000 });
@@ -676,11 +615,24 @@ async function runFaults(tokens) {
   });
   const downMetrics = await metricsRows("http://127.0.0.1:18090", tokens.superToken, [downId, recoveredId]);
   faults.knowledgeDown = {
-    down: { status: down.status, totalMs: down.totalMs, text: down.text, metrics: downMetrics[0]?.knowledgeMetrics ?? null },
+    down: {
+      status: down.status,
+      clientTotalMs: down.clientTotalMs,
+      totalMs: down.clientTotalMs,
+      doneSeen: down.doneSeen,
+      errorSeen: down.errorSeen,
+      text: down.text,
+      settlement: settlementOf(downMetrics[0]),
+      metrics: downMetrics[0]?.knowledgeMetrics ?? null,
+    },
     recovered: {
       status: recovered.status,
-      totalMs: recovered.totalMs,
+      clientTotalMs: recovered.clientTotalMs,
+      totalMs: recovered.clientTotalMs,
+      doneSeen: recovered.doneSeen,
+      errorSeen: recovered.errorSeen,
       text: recovered.text,
+      settlement: settlementOf(downMetrics[1]),
       metrics: downMetrics[1]?.knowledgeMetrics ?? null,
     },
   };
@@ -699,8 +651,12 @@ async function runFaults(tokens) {
   const mismatchMetrics = await metricsRows("http://127.0.0.1:18090", tokens.superToken, [mismatchId]);
   faults.indexMismatch = {
     status: mismatch.status,
-    totalMs: mismatch.totalMs,
+    clientTotalMs: mismatch.clientTotalMs,
+    totalMs: mismatch.clientTotalMs,
+    doneSeen: mismatch.doneSeen,
+    errorSeen: mismatch.errorSeen,
     text: mismatch.text,
+    settlement: settlementOf(mismatchMetrics[0]),
     metrics: mismatchMetrics[0]?.knowledgeMetrics ?? null,
   };
 }
@@ -711,6 +667,29 @@ async function main() {
   console.log(`[bench] ${profileName} ${profile.label} budget=${sumCpu}cpu/${sumMem}MiB run=${runId}`);
   const tokens = await startStack();
   const resourceNames = [`${prefix}-web`, `${prefix}-pb`, `${prefix}-knowledge`, `${prefix}-fake`];
+  raw.codeHead = run("git", ["rev-parse", "HEAD"], { cwd: root }).stdout.trim();
+  raw.images = {};
+  for (const image of ["lemo-web:p2f", "lemo-pb:p2f", "lemo-knowledge:p2f"]) {
+    const inspect = run("docker", ["image", "inspect", image, "--format", "{{.Id}}|{{.Created}}"]);
+    raw.images[image] = inspect.status === 0 ? inspect.stdout.trim() : null;
+  }
+  raw.runParams = {
+    profile: profileName,
+    modes,
+    repeats,
+    clientTimings: [
+      "clientHeadersMs",
+      "clientFirstChunkMs",
+      "startEventMs",
+      "firstTextDeltaMs",
+      "doneEventMs",
+      "clientTotalMs",
+    ],
+    modeSwitch: "recreate web container per mode",
+    webRestartCount: modes.length,
+    note: "S3 新口径；历史 JSON 使用 firstTokenMs/totalMs（首个 chunk/完整响应）",
+  };
+  raw.containerLifecycle = [];
   try {
     for (const mode of modes) {
       console.log(`[bench] mode=${mode}`);
@@ -725,6 +704,7 @@ async function main() {
     raw.resource.containers = {};
     raw.resource.cgroups = {};
     for (const name of containers) {
+      recordContainerState(name, "final");
       const inspect = run("docker", ["inspect", name]);
       if (inspect.status !== 0) continue;
       const info = JSON.parse(inspect.stdout)[0];

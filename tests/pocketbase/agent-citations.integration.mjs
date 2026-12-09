@@ -371,6 +371,31 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     ));
     assert.ok(badRows.items[0].knowledgeMetrics == null, "非法指标被写入");
     assert.equal(badRows.items[0].state, "settled", "指标非法破坏了结算");
+
+    /* S1：合法字段名 + 嵌套对象/越界/非法枚举同样整条丢弃，结算继续成功。 */
+    const invalidVariants = [
+      { ...validMetrics, health: { ...validMetrics.health, outcome: { text: "用户原文" } } },
+      { ...validMetrics, retrieval: { ...validMetrics.retrieval, hits: 11 } },
+      { ...validMetrics, concurrency: { ...validMetrics.concurrency, scope: "lifetime" } },
+      { ...validMetrics, timings: { ...validMetrics.timings, totalMs: -1 } },
+    ];
+    for (let i = 0; i < invalidVariants.length; i += 1) {
+      const rid = "req-metrics-invalid-" + i + "-" + randomBytes(4).toString("hex");
+      assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+        action: "consume", requestId: rid,
+      }, headers)).status, 200);
+      const result = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+        action: "tokens", requestId: rid, input: 1, output: 1, status: "done", usageState: "complete",
+        knowledgeMetrics: invalidVariants[i],
+      }, headers);
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      const rows = ok(await superuser.request(
+        "GET",
+        `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${rid}"`)}&perPage=1`,
+      ));
+      assert.ok(rows.items[0].knowledgeMetrics == null, `非法指标变体 ${i} 被写入`);
+      assert.equal(rows.items[0].state, "settled", `非法指标变体 ${i} 破坏结算`);
+    }
   });
 
   await t.test("10. 内部凭证缺失且未开放：降级清空 citations，消息仍可写", async (st) => {

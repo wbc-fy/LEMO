@@ -1,0 +1,1088 @@
+﻿{
+  "joint": [
+    {
+      "profile": "2c2g",
+      "budget": {
+        "cpus": 2,
+        "memMiB": 1736,
+        "services": {
+          "web": {
+            "cpus": 0.8,
+            "mem": 768
+          },
+          "pb": {
+            "cpus": 0.4,
+            "mem": 384
+          },
+          "knowledge": {
+            "cpus": 0.6,
+            "mem": 512
+          },
+          "fake": {
+            "cpus": 0.2,
+            "mem": 64
+          }
+        }
+      },
+      "quotaSum": {
+        "cpus": 2.0000000000000004,
+        "memMiB": 1728
+      },
+      "cgroupPeakMiB": {
+        "fake": 17.3,
+        "pb": 113,
+        "knowledge": 217.7,
+        "web": 89.5
+      },
+      "cgroupPeakSumMiB": 437.5,
+      "sampledPeakMiB": 385.4,
+      "source": "docs\\audit\\experiments\\p2f-joint-2c2g-20261209193035.json",
+      "createdAt": "2026-12-09T19:30:35.236Z",
+      "codeHead": null,
+      "images": null,
+      "runParams": null,
+      "containerLifecycle": null,
+      "knowledgeColdStartMs": 34685,
+      "counts": {
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59
+      },
+      "resource": {
+        "oomOrRestart": [],
+        "containers": {
+          "lemo-p2f-2c2g-20261209193035-fake": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-2c2g-20261209193035-pb": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-2c2g-20261209193035-knowledge": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-2c2g-20261209193035-web": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          }
+        },
+        "cgroups": {
+          "lemo-p2f-2c2g-20261209193035-fake": {
+            "nrThrottled": 27,
+            "throttledUsec": 5664079,
+            "memoryPeakBytes": 18132992,
+            "memoryMaxBytes": 67108864
+          },
+          "lemo-p2f-2c2g-20261209193035-pb": {
+            "nrThrottled": 203,
+            "throttledUsec": 17202040,
+            "memoryPeakBytes": 118456320,
+            "memoryMaxBytes": 402653184
+          },
+          "lemo-p2f-2c2g-20261209193035-knowledge": {
+            "nrThrottled": 77,
+            "throttledUsec": 15086399,
+            "memoryPeakBytes": 228294656,
+            "memoryMaxBytes": 536870912
+          },
+          "lemo-p2f-2c2g-20261209193035-web": {
+            "nrThrottled": 33,
+            "throttledUsec": 1833783,
+            "memoryPeakBytes": 93880320,
+            "memoryMaxBytes": 805306368
+          }
+        },
+        "final": {
+          "at": "2026-12-09T19:33:02.865Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 74.6,
+              "cpuPerc": 0.01
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 85.1,
+              "cpuPerc": 3.51
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 204,
+              "cpuPerc": 0.2
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 378,
+          "cpuPerc": 3.7199999999999998
+        }
+      },
+      "modes": {
+        "off": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 0,
+            "retrieved": 0,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "retrievalMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "serverTotalMs": {
+            "p50": 78,
+            "p95": 105,
+            "p99": 111.4
+          },
+          "firstTokenMs": {
+            "p50": 9,
+            "p95": 26.5,
+            "p99": 29.3
+          },
+          "client": {
+            "coldMs": 2064.2937999999995,
+            "totalP50": 217.98739999999816,
+            "totalP95": 1998.9,
+            "headersP95": null,
+            "firstChunkP95": 1878.4,
+            "startP95": 1878.5,
+            "firstTextDeltaP95": null,
+            "doneP95": 1998.6,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 0,
+            "candidatesValid": 0
+          },
+          "memoryMiB": {
+            "maxGroup": 373.8,
+            "perContainer": {
+              "web": 77.5,
+              "pb": 79.6,
+              "knowledge": 202.6,
+              "fake": 14.2
+            }
+          },
+          "cpuPercentMax": 7.52,
+          "pbLatencyMs": {
+            "samples": 6,
+            "p50": 4.4,
+            "p95": 6.8,
+            "p99": 6.8
+          },
+          "knowledgeRequests": {
+            "retrieve": 0,
+            "health": 0
+          },
+          "concurrency": null
+        },
+        "shadow": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 11,
+            "retrieved": 11,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": 65,
+            "p95": 156,
+            "p99": 212.8
+          },
+          "retrievalMs": {
+            "p50": 65,
+            "p95": 106,
+            "p99": 122.8
+          },
+          "serverTotalMs": {
+            "p50": 132,
+            "p95": 232.5,
+            "p99": 293.7
+          },
+          "firstTokenMs": {
+            "p50": 70,
+            "p95": 166,
+            "p99": 226
+          },
+          "client": {
+            "coldMs": 2032.9368000000104,
+            "totalP50": 1840.2062999999907,
+            "totalP95": 1968,
+            "headersP95": null,
+            "firstChunkP95": 126.6,
+            "startP95": 126.6,
+            "firstTextDeltaP95": null,
+            "doneP95": 1967.9,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 0,
+            "candidatesValid": 11
+          },
+          "memoryMiB": {
+            "maxGroup": 375,
+            "perContainer": {
+              "web": 74.7,
+              "pb": 82.7,
+              "knowledge": 204.1,
+              "fake": 14.5
+            }
+          },
+          "cpuPercentMax": 6.89,
+          "pbLatencyMs": {
+            "samples": 7,
+            "p50": 2.5,
+            "p95": 6.7,
+            "p99": 7.5
+          },
+          "knowledgeRequests": {
+            "retrieve": 11,
+            "health": 1
+          },
+          "concurrency": null
+        },
+        "answer": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 11,
+            "retrieved": 11,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": 69,
+            "p95": 119,
+            "p99": 151
+          },
+          "retrievalMs": {
+            "p50": 69,
+            "p95": 105,
+            "p99": 125.8
+          },
+          "serverTotalMs": {
+            "p50": 140,
+            "p95": 194,
+            "p99": 230
+          },
+          "firstTokenMs": {
+            "p50": 75,
+            "p95": 127,
+            "p99": 162.2
+          },
+          "client": {
+            "coldMs": 2034.421199999997,
+            "totalP50": 1831.9553000000014,
+            "totalP95": 1961,
+            "headersP95": null,
+            "firstChunkP95": 981.6,
+            "startP95": 981.6,
+            "firstTextDeltaP95": null,
+            "doneP95": 1961,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 11,
+            "candidatesValid": 11
+          },
+          "memoryMiB": {
+            "maxGroup": 385.4,
+            "perContainer": {
+              "web": 80.3,
+              "pb": 84.4,
+              "knowledge": 205.2,
+              "fake": 15.5
+            }
+          },
+          "cpuPercentMax": 29.62,
+          "pbLatencyMs": {
+            "samples": 9,
+            "p50": 2.1,
+            "p95": 3.5,
+            "p99": 4.1
+          },
+          "knowledgeRequests": {
+            "retrieve": 11,
+            "health": 2
+          },
+          "concurrency": {
+            "statuses": {
+              "200": 3,
+              "429": 1
+            },
+            "pbLatency": 2
+          }
+        }
+      },
+      "faults": {
+        "cancel": {
+          "cancels": [
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 261.5540999999939
+            },
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 262.9898000000103
+            },
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 261.309699999998
+            }
+          ],
+          "afterCancel": {
+            "status": 200,
+            "startEventMs": 20.478799999997136,
+            "doneEventMs": 150.71310000000813,
+            "firstTokenMs": 20.467499999998836,
+            "totalMs": 150.7627000000066,
+            "aborted": false,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "events": []
+          }
+        },
+        "knowledgeDown": {
+          "down": {
+            "status": 200,
+            "totalMs": 1373.3598999999958,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "metrics": {
+              "mode": "answer",
+              "retrievalState": "started",
+              "skipped": false,
+              "skipReason": null,
+              "retrieved": true,
+              "health": {
+                "outcome": "ok",
+                "cached": true,
+                "networkCalls": 0,
+                "elapsedMs": 0
+              },
+              "retrieval": {
+                "outcome": "failed",
+                "reason": "unavailable",
+                "status": null,
+                "evidenceStatus": null,
+                "hits": 0,
+                "elapsedMs": 1278
+              },
+              "evidence": {
+                "candidates": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                },
+                "injected": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                }
+              },
+              "timings": {
+                "firstTokenMs": 1281,
+                "knowledgeTurnMs": 1278,
+                "totalMs": 1346
+              },
+              "concurrency": {
+                "activeAtStart": 1,
+                "activeAtEnd": 1,
+                "maxActive": 2,
+                "maxActiveSince": "2026-12-09T19:32:29.479Z",
+                "processStartedAt": "2026-12-09T19:32:11.781Z",
+                "limit": 2,
+                "scope": "process_since_start"
+              }
+            }
+          },
+          "recovered": {
+            "status": 200,
+            "totalMs": 185.9372999999905,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "metrics": {
+              "mode": "answer",
+              "retrievalState": "started",
+              "skipped": false,
+              "skipReason": null,
+              "retrieved": true,
+              "health": {
+                "outcome": "ok",
+                "cached": false,
+                "networkCalls": 1,
+                "elapsedMs": 17
+              },
+              "retrieval": {
+                "outcome": "ok",
+                "reason": null,
+                "status": null,
+                "evidenceStatus": "none",
+                "hits": 0,
+                "elapsedMs": 64
+              },
+              "evidence": {
+                "candidates": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                },
+                "injected": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                }
+              },
+              "timings": {
+                "firstTokenMs": 84,
+                "knowledgeTurnMs": 81,
+                "totalMs": 150
+              },
+              "concurrency": {
+                "activeAtStart": 1,
+                "activeAtEnd": 1,
+                "maxActive": 2,
+                "maxActiveSince": "2026-12-09T19:32:29.479Z",
+                "processStartedAt": "2026-12-09T19:32:11.781Z",
+                "limit": 2,
+                "scope": "process_since_start"
+              }
+            }
+          }
+        },
+        "indexMismatch": {
+          "status": 200,
+          "totalMs": 311.08150000000023,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "metrics": {
+            "mode": "answer",
+            "retrievalState": "not_started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": false,
+            "health": {
+              "outcome": "index_mismatch",
+              "cached": false,
+              "networkCalls": 1,
+              "elapsedMs": 70
+            },
+            "retrieval": {
+              "outcome": "failed",
+              "reason": "unavailable",
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 82,
+              "knowledgeTurnMs": 70,
+              "totalMs": 153
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:59.908Z",
+              "processStartedAt": "2026-12-09T19:32:58.661Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          }
+        }
+      },
+      "faultMaxTotalMs": 1373.4
+    },
+    {
+      "profile": "4c4g",
+      "budget": {
+        "cpus": 4,
+        "memMiB": 4096,
+        "services": {
+          "web": {
+            "cpus": 1.5,
+            "mem": 1536
+          },
+          "pb": {
+            "cpus": 0.6,
+            "mem": 768
+          },
+          "knowledge": {
+            "cpus": 1.7,
+            "mem": 1536
+          },
+          "fake": {
+            "cpus": 0.2,
+            "mem": 128
+          }
+        }
+      },
+      "quotaSum": {
+        "cpus": 4,
+        "memMiB": 3968
+      },
+      "cgroupPeakMiB": {
+        "fake": 18.3,
+        "pb": 108.4,
+        "knowledge": 226.3,
+        "web": 97.9
+      },
+      "cgroupPeakSumMiB": 450.9,
+      "sampledPeakMiB": 386.3,
+      "source": "docs\\audit\\experiments\\p2f-joint-4c4g-20261209193311.json",
+      "createdAt": "2026-12-09T19:33:11.858Z",
+      "codeHead": null,
+      "images": null,
+      "runParams": null,
+      "containerLifecycle": null,
+      "knowledgeColdStartMs": 6557,
+      "counts": {
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59
+      },
+      "resource": {
+        "oomOrRestart": [],
+        "containers": {
+          "lemo-p2f-4c4g-20261209193311-fake": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-4c4g-20261209193311-pb": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-4c4g-20261209193311-knowledge": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          },
+          "lemo-p2f-4c4g-20261209193311-web": {
+            "oomKilled": false,
+            "restartCount": 0,
+            "exitCode": 0,
+            "status": "running"
+          }
+        },
+        "cgroups": {
+          "lemo-p2f-4c4g-20261209193311-fake": {
+            "nrThrottled": 13,
+            "throttledUsec": 1189860,
+            "memoryPeakBytes": 19152896,
+            "memoryMaxBytes": 134217728
+          },
+          "lemo-p2f-4c4g-20261209193311-pb": {
+            "nrThrottled": 84,
+            "throttledUsec": 4979850,
+            "memoryPeakBytes": 113676288,
+            "memoryMaxBytes": 805306368
+          },
+          "lemo-p2f-4c4g-20261209193311-knowledge": {
+            "nrThrottled": 19,
+            "throttledUsec": 5412232,
+            "memoryPeakBytes": 237334528,
+            "memoryMaxBytes": 1610612736
+          },
+          "lemo-p2f-4c4g-20261209193311-web": {
+            "nrThrottled": 1,
+            "throttledUsec": 8733,
+            "memoryPeakBytes": 102670336,
+            "memoryMaxBytes": 1610612736
+          }
+        },
+        "final": {
+          "at": "2026-12-09T19:34:50.027Z",
+          "perContainer": {
+            "lemo-p2f-4c4g-20261209193311-web": {
+              "memMiB": 81.7,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-4c4g-20261209193311-pb": {
+              "memMiB": 79.3,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-4c4g-20261209193311-knowledge": {
+              "memMiB": 203.5,
+              "cpuPerc": 0.15
+            },
+            "lemo-p2f-4c4g-20261209193311-fake": {
+              "memMiB": 15.3,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 379.7,
+          "cpuPerc": 0.16
+        }
+      },
+      "modes": {
+        "off": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 0,
+            "retrieved": 0,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "retrievalMs": {
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "serverTotalMs": {
+            "p50": 68,
+            "p95": 86,
+            "p99": 97.2
+          },
+          "firstTokenMs": {
+            "p50": 3,
+            "p95": 19,
+            "p99": 29.4
+          },
+          "client": {
+            "coldMs": 228.1234000000004,
+            "totalP50": 128.94350000000122,
+            "totalP95": 1893.7,
+            "headersP95": null,
+            "firstChunkP95": 1893.6,
+            "startP95": 1893.6,
+            "firstTextDeltaP95": null,
+            "doneP95": 1893.6,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 0,
+            "candidatesValid": 0
+          },
+          "memoryMiB": {
+            "maxGroup": 376,
+            "perContainer": {
+              "web": 85.4,
+              "pb": 75.4,
+              "knowledge": 201.6,
+              "fake": 13.8
+            }
+          },
+          "cpuPercentMax": 0.41000000000000003,
+          "pbLatencyMs": {
+            "samples": 5,
+            "p50": 2.5,
+            "p95": 4,
+            "p99": 4.2
+          },
+          "knowledgeRequests": {
+            "retrieve": 0,
+            "health": 0
+          },
+          "concurrency": null
+        },
+        "shadow": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 11,
+            "retrieved": 11,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": 79,
+            "p95": 92,
+            "p99": 93.6
+          },
+          "retrievalMs": {
+            "p50": 72,
+            "p95": 89,
+            "p99": 89.8
+          },
+          "serverTotalMs": {
+            "p50": 149,
+            "p95": 164,
+            "p99": 166.4
+          },
+          "firstTokenMs": {
+            "p50": 84,
+            "p95": 98,
+            "p99": 101.2
+          },
+          "client": {
+            "coldMs": 241.89319999999861,
+            "totalP50": 241.89319999999861,
+            "totalP95": 1863.2,
+            "headersP95": null,
+            "firstChunkP95": 927.9,
+            "startP95": 927.9,
+            "firstTextDeltaP95": null,
+            "doneP95": 1863.1,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 0,
+            "candidatesValid": 11
+          },
+          "memoryMiB": {
+            "maxGroup": 380,
+            "perContainer": {
+              "web": 86.2,
+              "pb": 76.4,
+              "knowledge": 204.1,
+              "fake": 14.1
+            }
+          },
+          "cpuPercentMax": 28.810000000000002,
+          "pbLatencyMs": {
+            "samples": 6,
+            "p50": 2.1,
+            "p95": 2.9,
+            "p99": 3
+          },
+          "knowledgeRequests": {
+            "retrieve": 11,
+            "health": 2
+          },
+          "concurrency": null
+        },
+        "answer": {
+          "samples": {
+            "metrics": 11,
+            "knowledgeTurn": 11,
+            "retrieved": 11,
+            "firstToken": 11,
+            "missingFirstToken": 0
+          },
+          "knowledgeTurnMs": {
+            "p50": 71,
+            "p95": 90.5,
+            "p99": 100.5
+          },
+          "retrievalMs": {
+            "p50": 71,
+            "p95": 77.5,
+            "p99": 77.9
+          },
+          "serverTotalMs": {
+            "p50": 141,
+            "p95": 163.5,
+            "p99": 176.7
+          },
+          "firstTokenMs": {
+            "p50": 76,
+            "p95": 98.5,
+            "p99": 111.7
+          },
+          "client": {
+            "coldMs": 2027.6875,
+            "totalP50": 1838.5661000000036,
+            "totalP95": 1951.7,
+            "headersP95": null,
+            "firstChunkP95": 71.5,
+            "startP95": 71.5,
+            "firstTextDeltaP95": null,
+            "doneP95": 1951.7,
+            "legacyTiming": true
+          },
+          "completion": null,
+          "evidence": {
+            "injectedValid": 11,
+            "candidatesValid": 11
+          },
+          "memoryMiB": {
+            "maxGroup": 386.3,
+            "perContainer": {
+              "web": 87.1,
+              "pb": 79,
+              "knowledge": 204.9,
+              "fake": 15.3
+            }
+          },
+          "cpuPercentMax": 2.2899999999999996,
+          "pbLatencyMs": {
+            "samples": 9,
+            "p50": 2.2,
+            "p95": 3.1,
+            "p99": 3.2
+          },
+          "knowledgeRequests": {
+            "retrieve": 11,
+            "health": 1
+          },
+          "concurrency": {
+            "statuses": {
+              "200": 3,
+              "429": 1
+            },
+            "pbLatency": 2
+          }
+        }
+      },
+      "faults": {
+        "cancel": {
+          "cancels": [
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 266.00689999999304
+            },
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 263.9737000000023
+            },
+            {
+              "status": 200,
+              "aborted": true,
+              "totalMs": 264.74959999999555
+            }
+          ],
+          "afterCancel": {
+            "status": 200,
+            "startEventMs": 31.832200000004377,
+            "doneEventMs": 198.17889999999898,
+            "firstTokenMs": 31.81500000000233,
+            "totalMs": 198.2372999999934,
+            "aborted": false,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "events": []
+          }
+        },
+        "knowledgeDown": {
+          "down": {
+            "status": 200,
+            "totalMs": 1620.867499999993,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "metrics": {
+              "mode": "answer",
+              "retrievalState": "started",
+              "skipped": false,
+              "skipReason": null,
+              "retrieved": true,
+              "health": {
+                "outcome": "ok",
+                "cached": true,
+                "networkCalls": 0,
+                "elapsedMs": 1
+              },
+              "retrieval": {
+                "outcome": "failed",
+                "reason": "unavailable",
+                "status": null,
+                "evidenceStatus": null,
+                "hits": 0,
+                "elapsedMs": 1373
+              },
+              "evidence": {
+                "candidates": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                },
+                "injected": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                }
+              },
+              "timings": {
+                "firstTokenMs": 1384,
+                "knowledgeTurnMs": 1375,
+                "totalMs": 1461
+              },
+              "concurrency": {
+                "activeAtStart": 1,
+                "activeAtEnd": 1,
+                "maxActive": 2,
+                "maxActiveSince": "2026-12-09T19:34:17.984Z",
+                "processStartedAt": "2026-12-09T19:34:00.823Z",
+                "limit": 2,
+                "scope": "process_since_start"
+              }
+            }
+          },
+          "recovered": {
+            "status": 200,
+            "totalMs": 162.4082000000053,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "metrics": {
+              "mode": "answer",
+              "retrievalState": "started",
+              "skipped": false,
+              "skipReason": null,
+              "retrieved": true,
+              "health": {
+                "outcome": "ok",
+                "cached": false,
+                "networkCalls": 1,
+                "elapsedMs": 12
+              },
+              "retrieval": {
+                "outcome": "ok",
+                "reason": null,
+                "status": null,
+                "evidenceStatus": "none",
+                "hits": 0,
+                "elapsedMs": 51
+              },
+              "evidence": {
+                "candidates": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                },
+                "injected": {
+                  "items": 0,
+                  "chars": 0,
+                  "tokens": 0
+                }
+              },
+              "timings": {
+                "firstTokenMs": 70,
+                "knowledgeTurnMs": 63,
+                "totalMs": 133
+              },
+              "concurrency": {
+                "activeAtStart": 1,
+                "activeAtEnd": 1,
+                "maxActive": 2,
+                "maxActiveSince": "2026-12-09T19:34:17.984Z",
+                "processStartedAt": "2026-12-09T19:34:00.823Z",
+                "limit": 2,
+                "scope": "process_since_start"
+              }
+            }
+          }
+        },
+        "indexMismatch": {
+          "status": 200,
+          "totalMs": 245.68949999999313,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "metrics": {
+            "mode": "answer",
+            "retrievalState": "not_started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": false,
+            "health": {
+              "outcome": "index_mismatch",
+              "cached": false,
+              "networkCalls": 1,
+              "elapsedMs": 30
+            },
+            "retrieval": {
+              "outcome": "failed",
+              "reason": "unavailable",
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 42,
+              "knowledgeTurnMs": 31,
+              "totalMs": 113
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:34:47.124Z",
+              "processStartedAt": "2026-12-09T19:34:46.339Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          }
+        }
+      },
+      "faultMaxTotalMs": 1620.9
+    }
+  ],
+  "soak": [
+    {
+      "profile": "2c2g",
+      "source": "docs\\audit\\experiments\\p2f-soak\\p2f-joint-2c2g-20261209193515.json",
+      "requests": 81,
+      "knowledgeTurnMs": {
+        "p50": 68,
+        "p95": 87,
+        "p99": 120,
+        "max": 132
+      },
+      "memoryMiB": {
+        "first": 364,
+        "last": 385.4,
+        "max": 392.1
+      },
+      "oomOrRestart": [],
+      "samples": 42
+    },
+    {
+      "profile": "4c4g",
+      "source": "docs\\audit\\experiments\\p2f-soak\\p2f-joint-4c4g-20261209193757.json",
+      "requests": 81,
+      "knowledgeTurnMs": {
+        "p50": 71,
+        "p95": 118,
+        "p99": 188.6,
+        "max": 195
+      },
+      "memoryMiB": {
+        "first": 372,
+        "last": 391.6,
+        "max": 391.9
+      },
+      "oomOrRestart": [],
+      "samples": 43
+    }
+  ]
+}

@@ -102,74 +102,184 @@ export function emptyKnowledgeMetrics(input: {
 }
 
 /**
- * 严格白名单清洗：只保留已知字段/类型；未知字段一律丢弃。
- * 返回 null 表示顶层结构不可用（不阻断结算，只是不写指标）。
+ * 严格白名单清洗：只保留已知字段/类型/枚举/范围；未知字段、嵌套冒名、
+ * 越界数字、超长或非 ISO 字符串一律拒绝。
+ * 返回 null 表示指标不可用（不阻断结算，只是不写指标）。
  */
+const MODES = ["off", "shadow", "answer"] as const;
+const STATES = ["skipped", "not_started", "started"] as const;
+const SKIP_REASONS = [
+  "disabled",
+  "skipped",
+  "pure_calculation",
+  "empty_query",
+  "query_too_long",
+  "already_retrieved",
+] as const;
+const HEALTH_OUTCOMES = [
+  "ok",
+  "skipped",
+  "invalidated",
+  "unavailable",
+  "schema_error",
+  "mode_mismatch",
+  "engine_mismatch",
+  "auth_unhealthy",
+  "config_not_frozen",
+  "config_mismatch",
+  "index_mismatch",
+  "timeout",
+  "aborted",
+  "body_too_large",
+] as const;
+const RETRIEVAL_OUTCOMES = ["ok", "skipped", "failed"] as const;
+const RETRIEVAL_REASONS = [
+  "timeout",
+  "aborted",
+  "unavailable",
+  "http_error",
+  "schema_error",
+  "semantic_error",
+  "body_too_large",
+  "index_unverified",
+  "index_mismatch",
+  "disabled",
+  "empty_query",
+  "query_too_long",
+  "already_retrieved",
+] as const;
+const EVIDENCE_STATUS = ["sufficient", "insufficient", "conflict", "none"] as const;
+
 export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | null {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Record<string, unknown>;
-  const mode = raw.mode;
-  if (mode !== "off" && mode !== "shadow" && mode !== "answer") return null;
-  const retrievalState = raw.retrievalState;
-  if (retrievalState !== "skipped" && retrievalState !== "not_started" && retrievalState !== "started") {
+  const obj = (v: unknown): Record<string, unknown> | null =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  const onlyKeys = (row: Record<string, unknown>, allowed: readonly string[]): boolean =>
+    Object.keys(row).every((key) => allowed.includes(key));
+  const isInt = (v: unknown, min: number, max: number): v is number =>
+    typeof v === "number" && Number.isFinite(v) && Math.floor(v) === v && v >= min && v <= max;
+  const isNum = (v: unknown, min: number, max: number): v is number =>
+    typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+  const isEnum = <T extends string>(v: unknown, allowed: readonly T[]): v is T =>
+    typeof v === "string" && (allowed as readonly string[]).includes(v);
+  const isIso = (v: unknown): v is string =>
+    typeof v === "string" && v.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(v);
+
+  const raw = obj(value);
+  if (!raw) return null;
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency"])) {
     return null;
   }
-  const num = (v: unknown, fallback = 0): number =>
-    typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fallback;
-  const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
-  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
+  if (typeof raw.skipped !== "boolean" || typeof raw.retrieved !== "boolean") return null;
+  if (raw.skipReason !== null && !isEnum(raw.skipReason, SKIP_REASONS)) return null;
+
   const health = obj(raw.health);
+  if (
+    !health ||
+    !onlyKeys(health, ["outcome", "cached", "networkCalls", "elapsedMs"]) ||
+    !isEnum(health.outcome, HEALTH_OUTCOMES) ||
+    typeof health.cached !== "boolean" ||
+    !isInt(health.networkCalls, 0, 100) ||
+    !isNum(health.elapsedMs, 0, 600000)
+  ) {
+    return null;
+  }
   const retrieval = obj(raw.retrieval);
+  if (
+    !retrieval ||
+    !onlyKeys(retrieval, ["outcome", "reason", "status", "evidenceStatus", "hits", "elapsedMs"]) ||
+    !isEnum(retrieval.outcome, RETRIEVAL_OUTCOMES) ||
+    (retrieval.reason !== null && !isEnum(retrieval.reason, RETRIEVAL_REASONS)) ||
+    (retrieval.status !== null && !isInt(retrieval.status, 100, 599)) ||
+    (retrieval.evidenceStatus !== null && !isEnum(retrieval.evidenceStatus, EVIDENCE_STATUS)) ||
+    !isInt(retrieval.hits, 0, 10) ||
+    !isNum(retrieval.elapsedMs, 0, 600000)
+  ) {
+    return null;
+  }
   const evidence = obj(raw.evidence);
-  const candidates = obj(evidence.candidates);
-  const injected = obj(evidence.injected);
+  if (!evidence || !onlyKeys(evidence, ["candidates", "injected"])) return null;
+  const counter = (v: unknown): { items: number; chars: number; tokens: number } | null => {
+    const row = obj(v);
+    if (!row || !onlyKeys(row, ["items", "chars", "tokens"])) return null;
+    if (!isInt(row.items, 0, 10) || !isInt(row.chars, 0, 100000) || !isInt(row.tokens, 0, 100000)) return null;
+    return { items: row.items, chars: row.chars, tokens: row.tokens };
+  };
+  const candidates = counter(evidence.candidates);
+  const injected = counter(evidence.injected);
+  if (!candidates || !injected) return null;
   const timings = obj(raw.timings);
+  if (
+    !timings ||
+    !onlyKeys(timings, ["firstTokenMs", "knowledgeTurnMs", "totalMs"]) ||
+    !isNum(timings.firstTokenMs, 0, 600000) ||
+    !isNum(timings.knowledgeTurnMs, 0, 600000) ||
+    !isNum(timings.totalMs, 0, 600000)
+  ) {
+    return null;
+  }
   const concurrency = obj(raw.concurrency);
-  const status = retrieval.status;
+  if (
+    !concurrency ||
+    !onlyKeys(concurrency, [
+      "activeAtStart",
+      "activeAtEnd",
+      "maxActive",
+      "maxActiveSince",
+      "processStartedAt",
+      "limit",
+      "scope",
+    ]) ||
+    !isInt(concurrency.activeAtStart, 0, 1000) ||
+    !isInt(concurrency.activeAtEnd, 0, 1000) ||
+    !isInt(concurrency.maxActive, 0, 1000) ||
+    !isIso(concurrency.maxActiveSince) ||
+    !isIso(concurrency.processStartedAt) ||
+    !isInt(concurrency.limit, 1, 100) ||
+    concurrency.scope !== "process_since_start"
+  ) {
+    return null;
+  }
+  if (raw.retrievalState === "started") {
+    if (raw.retrieved !== true || retrieval.outcome === "skipped") return null;
+  } else if (raw.retrievalState === "not_started") {
+    if (raw.retrieved !== false || retrieval.outcome !== "failed") return null;
+  } else if (raw.skipped !== true || retrieval.outcome !== "skipped") {
+    return null;
+  }
   return {
-    mode,
-    retrievalState,
-    skipped: raw.skipped === true,
-    skipReason: raw.skipReason == null ? null : str(raw.skipReason, 80),
-    retrieved: raw.retrieved === true,
+    mode: raw.mode,
+    retrievalState: raw.retrievalState,
+    skipped: raw.skipped,
+    skipReason: raw.skipReason,
+    retrieved: raw.retrieved,
     health: {
-      outcome: str(health.outcome, 40) || "unknown",
-      cached: health.cached === true,
-      networkCalls: Math.floor(num(health.networkCalls)),
-      elapsedMs: num(health.elapsedMs),
+      outcome: health.outcome,
+      cached: health.cached,
+      networkCalls: health.networkCalls,
+      elapsedMs: health.elapsedMs,
     },
     retrieval: {
-      outcome: str(retrieval.outcome, 40) || "unknown",
-      reason: retrieval.reason == null ? null : str(retrieval.reason, 80),
-      status: typeof status === "number" && Number.isFinite(status) ? status : null,
-      evidenceStatus: retrieval.evidenceStatus == null ? null : str(retrieval.evidenceStatus, 40),
-      hits: Math.floor(num(retrieval.hits)),
-      elapsedMs: num(retrieval.elapsedMs),
+      outcome: retrieval.outcome,
+      reason: retrieval.reason,
+      status: retrieval.status,
+      evidenceStatus: retrieval.evidenceStatus,
+      hits: retrieval.hits,
+      elapsedMs: retrieval.elapsedMs,
     },
-    evidence: {
-      candidates: {
-        items: Math.floor(num(candidates.items)),
-        chars: Math.floor(num(candidates.chars)),
-        tokens: Math.floor(num(candidates.tokens)),
-      },
-      injected: {
-        items: Math.floor(num(injected.items)),
-        chars: Math.floor(num(injected.chars)),
-        tokens: Math.floor(num(injected.tokens)),
-      },
-    },
+    evidence: { candidates, injected },
     timings: {
-      firstTokenMs: num(timings.firstTokenMs),
-      knowledgeTurnMs: num(timings.knowledgeTurnMs),
-      totalMs: num(timings.totalMs),
+      firstTokenMs: timings.firstTokenMs,
+      knowledgeTurnMs: timings.knowledgeTurnMs,
+      totalMs: timings.totalMs,
     },
     concurrency: {
-      activeAtStart: Math.floor(num(concurrency.activeAtStart)),
-      activeAtEnd: Math.floor(num(concurrency.activeAtEnd)),
-      maxActive: Math.floor(num(concurrency.maxActive)),
-      maxActiveSince: str(concurrency.maxActiveSince, 40),
-      processStartedAt: str(concurrency.processStartedAt, 40),
-      limit: Math.floor(num(concurrency.limit)),
+      activeAtStart: concurrency.activeAtStart,
+      activeAtEnd: concurrency.activeAtEnd,
+      maxActive: concurrency.maxActive,
+      maxActiveSince: concurrency.maxActiveSince,
+      processStartedAt: concurrency.processStartedAt,
+      limit: concurrency.limit,
       scope: "process_since_start",
     },
   };

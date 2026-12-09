@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { dateWindow, percentile, summarizeKnowledgeMetrics } from "../../scripts/knowledge-metrics-report.mjs";
+import { sanitizeKnowledgeMetrics } from "../../src/lib/knowledge/metrics";
 
 function metrics(patch: Record<string, unknown> = {}) {
   return {
@@ -35,6 +36,35 @@ describe("P2-F1 / R1 知识指标聚合", () => {
     expect(percentile([10], 0.95)).toBe(10);
     expect(percentile([], 0.95)).toBeNull();
     expect(dateWindow(2, Date.UTC(2026, 11, 10, 0, 0, 0))).toEqual(["2026-12-10", "2026-12-09"]);
+  });
+
+  it("严格校验全部字段值：枚举/范围/嵌套冒名/语义矛盾一律拒绝", () => {
+    const valid = metrics();
+    expect(sanitizeKnowledgeMetrics(valid)).not.toBeNull();
+
+    const bad: [string, Record<string, unknown>][] = [
+      ["top extra", { ...valid, note: "用户原文" }],
+      ["health extra", { ...valid, health: { ...metrics().health, note: "用户原文" } }],
+      ["health enum object", { ...valid, health: { ...metrics().health, outcome: { text: "用户原文" } } }],
+      ["health negative", { ...valid, health: { ...metrics().health, elapsedMs: -1 } }],
+      ["retrieval hits range", { ...valid, retrieval: { ...metrics().retrieval, hits: 11 } }],
+      ["retrieval status range", { ...valid, retrieval: { ...metrics().retrieval, status: 99 } }],
+      ["retrieval reason unknown", { ...valid, retrieval: { ...metrics().retrieval, reason: "用户原文" } }],
+      ["evidence nested object", { ...valid, evidence: { ...metrics().evidence, candidates: { items: { v: 1 }, chars: 1, tokens: 1 } } }],
+      ["timing negative", { ...valid, timings: { ...metrics().timings, totalMs: -1 } }],
+      ["concurrency limit zero", { ...valid, concurrency: { ...metrics().concurrency, limit: 0 } }],
+      ["concurrency scope wrong", { ...valid, concurrency: { ...metrics().concurrency, scope: "lifetime" } }],
+      ["bad timestamp", { ...valid, concurrency: { ...metrics().concurrency, processStartedAt: "not-a-date" } }],
+      ["skip reason free text", { ...valid, skipReason: "用户原文".repeat(30) }],
+      ["state contradiction", { ...valid, retrievalState: "started", retrieved: false }],
+      ["not_started contradiction", { ...valid, retrievalState: "not_started", retrieved: true }],
+    ];
+    for (const [label, value] of bad) {
+      expect(sanitizeKnowledgeMetrics(value), label).toBeNull();
+    }
+    expect(sanitizeKnowledgeMetrics(null)).toBeNull();
+    expect(sanitizeKnowledgeMetrics("text")).toBeNull();
+    expect(sanitizeKnowledgeMetrics([])).toBeNull();
   });
 
   it("跳过/未检索/检索分类、候选/注入证据、样本与截断", () => {
