@@ -11,6 +11,8 @@
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 推进小乐本地 RAG 知识引擎 | [V1.0 计划](planning/LEMO-Knowledge-Engine-V1.0.md) | [P0 基线审计](audit/2026-12-08-knowledge-engine-baseline.md)、[组件选型 ADR](audit/2026-12-08-knowledge-engine-adr-001.md)、[P1 实施建议](audit/2026-12-08-knowledge-engine-p1-plan.md)、[阶段闸门](audit/2026-12-08-knowledge-engine-stage-gates.md)、[冻结评测集](../tests/knowledge/README.md) |
+| **P2-C/D 本地接线** | [接线记录](audit/2026-12-09-knowledge-p2cd-wiring.md) | `src/lib/knowledge/`（evidence/citations/turn）、路由接线、103 例知识测试 |
+| **P2-C/D 最终收尾 S1–S3** | [S1–S3 证据](audit/2026-12-10-knowledge-p2cd-final-s1-s3.md) | regenerate 可信问题、最终引用过滤、真实零用量、136 例知识测试 |
 | **P2 接入审计与客户端** | [P2-A 接入审计](audit/2026-12-09-knowledge-p2a-integration-audit.md) | 客户端 `src/lib/knowledge/`、开关 `LEMO_KNOWLEDGE_*`（默认 off） |
 | **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |

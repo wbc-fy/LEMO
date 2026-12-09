@@ -253,6 +253,12 @@ services:
       LEMO_AI_BASE_URL: ${LEMO_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}
+      # ---- P2 知识服务接入（默认关闭；容器间用服务名，不用 web 自己的 loopback） ----
+      LEMO_KNOWLEDGE_ENABLED: ${LEMO_KNOWLEDGE_ENABLED:-false}
+      LEMO_KNOWLEDGE_MODE: ${LEMO_KNOWLEDGE_MODE:-off}
+      LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
+      LEMO_KNOWLEDGE_TIMEOUT_MS: ${LEMO_KNOWLEDGE_TIMEOUT_MS:-1500}
+      LEMO_KNOWLEDGE_TOP_K: ${LEMO_KNOWLEDGE_TOP_K:-5}
       LEMO_AI_MAX_TOOL_CALLS: ${LEMO_AI_MAX_TOOL_CALLS:-3}
       # V3.1.1：调 PB 额度路由的内部凭证（与 pocketbase 服务同值；空 = 不带头，旧行为）
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}

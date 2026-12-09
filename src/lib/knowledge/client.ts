@@ -1,6 +1,6 @@
 import "server-only";
 
-import { BodyTooLargeError, readBodyWithBudget } from "./http";
+import { BodyTooLargeError, discardBody, readBodyWithBudget } from "./http";
 import { isKnowledgeActive, type KnowledgeConfig } from "./config";
 import type { EvidenceStatus, KnowledgeHit, KnowledgeOutcome, KnowledgeResponse } from "./types";
 import { parseKnowledgeBody } from "./contracts";
@@ -108,11 +108,12 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
     });
 
     if (response.status === 503) {
-      await cancelQuietly(response);
+      // T2：非 200 统一走非阻塞 discardBody，绝不因清理响应体延长调用预算
+      discardBody(response);
       return { kind: "failed", mode, reason: "unavailable", status: 503, elapsedMs: now() - startedAt };
     }
     if (!response.ok) {
-      await cancelQuietly(response);
+      discardBody(response);
       return { kind: "failed", mode, reason: "http_error", status: response.status, elapsedMs: now() - startedAt };
     }
 
@@ -169,13 +170,5 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
-  }
-}
-
-async function cancelQuietly(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    /* 已消费或已关闭 */
   }
 }

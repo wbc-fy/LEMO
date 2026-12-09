@@ -118,7 +118,7 @@ describe("S2 共享健康核验与取消", () => {
     resolvers[0]?.(new Response(JSON.stringify(healthBody), { status: 200 }));
     const staleVerdict = await pending;
 
-    clock += 1_000;
+    clock += 6_000; // 越过失效冷却（若设置）
     // 旧结果不得命中缓存：必须发起新请求
     const second = checker.check();
     await Promise.resolve();
@@ -126,21 +126,25 @@ describe("S2 共享健康核验与取消", () => {
     const verdict = await second;
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
-    expect(staleVerdict.ok).toBe(true); // 在途调用本身仍拿到当时的结果
-    expect(verdict.ok).toBe(false); // 但缓存没有被旧结果污染
+    // R5/T1：已失效世代的等待者不得拿到"可用于继续检索"的有效核验
+    expect(staleVerdict.ok).toBe(false);
+    if (!staleVerdict.ok) expect(staleVerdict.reason).toBe("invalidated");
+    expect(verdict.ok).toBe(false); // 缓存没有被旧结果污染
   });
 
   it("invalidate 后新请求的结果可以正常写回", async () => {
     const fetchImpl = delayedFetch(5);
+    let clock = 0;
     const checker = createHealthChecker({
       baseUrl: "http://kb.test",
       expectation,
       ttlMs: 60_000,
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: () => 0,
+      now: () => clock,
     });
     await checker.check();
     checker.invalidate();
+    clock += 6_000; // 越过冷却
     const again = await checker.check();
     expect(again.ok).toBe(true);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
