@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+/**
+ * P2-F3/F4：隔离 fake provider（OpenAI 兼容 SSE）。
+ * 仅用于联合资源/并发/故障测试，**不代表真实模型质量或首字延迟**。
+ *
+ * 行为：
+ * - POST /v1/chat/completions → SSE data: {"choices":[{"delta":{"content":"..."}}]} … [DONE]
+ * - 最后一条 user 消息含 `[slow]` 时，首字前延迟 FAKE_PROVIDER_DELAY_MS（默认 600ms）
+ * - 最后一条 user 消息含 `[tool]` 时不返回文本（保持简单，本批不用工具）
+ * - GET /healthz → {"ok":true}
+ */
+import { createServer } from "node:http";
+
+const port = Number(process.env.FAKE_PROVIDER_PORT || 9999);
+const delayMs = Number(process.env.FAKE_PROVIDER_DELAY_MS || 600);
+const chunkDelayMs = Number(process.env.FAKE_PROVIDER_CHUNK_MS || 20);
+
+function lastUser(messages) {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === "user") return String(messages[i].content ?? "");
+  }
+  return "";
+}
+
+function sse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+const server = createServer((req, res) => {
+  if (req.url === "/healthz") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+  if (!req.url?.startsWith("/v1/chat/completions")) {
+    res.writeHead(404).end();
+    return;
+  }
+  let body = "";
+  req.on("data", (chunk) => {
+    body += chunk;
+  });
+  req.on("end", async () => {
+    let payload = {};
+    try {
+      payload = JSON.parse(body || "{}");
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    const question = lastUser(payload.messages);
+    const slow = question.includes("[slow]");
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    if (slow) await wait(delayMs);
+    const answer = question.includes("[calc]")
+      ? "比例换算：125 mm（fake provider 固定结果）。"
+      : "这是 fake provider 的固定回答，用于联合运行接线与资源测试。";
+    const chunks = [answer.slice(0, 12), answer.slice(12, 28), answer.slice(28)];
+    for (const text of chunks) {
+      if (res.writableEnded) return;
+      sse(res, { choices: [{ delta: { content: text } }] });
+      await wait(chunkDelayMs);
+    }
+    sse(res, {
+      choices: [{ delta: {} }],
+      usage: { prompt_tokens: 120, completion_tokens: 40 },
+    });
+    res.write("data: [DONE]\n\n");
+    res.end();
+  });
+});
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`[fake-provider] listening on ${port} delay=${delayMs}ms`);
+});

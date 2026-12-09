@@ -179,6 +179,133 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ? rawState
         : (body.usageKnown === false ? "unknown" : "complete");
       const reason = String(body.reason || "").trim().slice(0, 40);
+      /* P2-F1/R1/S1：知识指标严格白名单 + 全字段值校验。
+         - 只接受已知键；任何层级出现额外键、对象/数组冒充标量、非法枚举、
+           越界数字、超长/非 ISO 时间串，都整条丢弃；
+         - 丢弃只影响指标列，额度结算继续正常完成。 */
+      let knowledgeMetrics = "";
+      try {
+        const km = body.knowledgeMetrics;
+        const isObj = (value) => value && typeof value === "object" && !Array.isArray(value);
+        const onlyKeys = (obj, allowed) => {
+          const keys = Object.keys(obj);
+          for (let i = 0; i < keys.length; i++) {
+            if (allowed.indexOf(keys[i]) === -1) return false;
+          }
+          return true;
+        };
+        const isInt = (value, min, max) =>
+          typeof value === "number" && isFinite(value) && Math.floor(value) === value && value >= min && value <= max;
+        const isNum = (value, min, max) =>
+          typeof value === "number" && isFinite(value) && value >= min && value <= max;
+        const isEnum = (value, allowed) => typeof value === "string" && allowed.indexOf(value) !== -1;
+        const isIso = (value) =>
+          typeof value === "string" && value.length <= 40 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value);
+
+        const MODES = ["off", "shadow", "answer"];
+        const STATES = ["skipped", "not_started", "started"];
+        const SKIP_REASONS = [
+          "disabled", "skipped", "pure_calculation", "empty_query",
+          "query_too_long", "already_retrieved",
+        ];
+        const HEALTH_OUTCOMES = [
+          "ok", "skipped", "invalidated", "unavailable", "schema_error",
+          "mode_mismatch", "engine_mismatch", "auth_unhealthy",
+          "config_not_frozen", "config_mismatch", "index_mismatch",
+          "timeout", "aborted", "body_too_large",
+        ];
+        const RETRIEVAL_OUTCOMES = ["ok", "skipped", "failed"];
+        const FAIL_REASONS = [
+          "timeout", "aborted", "unavailable", "http_error", "schema_error",
+          "semantic_error", "body_too_large", "index_unverified", "index_mismatch",
+          "disabled", "empty_query", "query_too_long", "already_retrieved",
+        ];
+        const EVIDENCE_STATUS = ["sufficient", "insufficient", "conflict", "none"];
+
+        let valid = isObj(km) && onlyKeys(km, [
+          "mode", "retrievalState", "skipped", "skipReason", "retrieved",
+          "health", "retrieval", "evidence", "timings", "concurrency",
+        ]);
+        if (valid) {
+          valid = isEnum(km.mode, MODES) &&
+            isEnum(km.retrievalState, STATES) &&
+            typeof km.skipped === "boolean" &&
+            typeof km.retrieved === "boolean" &&
+            (km.skipReason === null || isEnum(km.skipReason, SKIP_REASONS));
+        }
+        if (valid) {
+          const health = km.health;
+          valid = isObj(health) &&
+            onlyKeys(health, ["outcome", "cached", "networkCalls", "elapsedMs"]) &&
+            isEnum(health.outcome, HEALTH_OUTCOMES) &&
+            typeof health.cached === "boolean" &&
+            isInt(health.networkCalls, 0, 100) &&
+            isNum(health.elapsedMs, 0, 600000);
+        }
+        if (valid) {
+          const retrieval = km.retrieval;
+          valid = isObj(retrieval) &&
+            onlyKeys(retrieval, ["outcome", "reason", "status", "evidenceStatus", "hits", "elapsedMs"]) &&
+            isEnum(retrieval.outcome, RETRIEVAL_OUTCOMES) &&
+            (retrieval.reason === null || isEnum(retrieval.reason, FAIL_REASONS)) &&
+            (retrieval.status === null || isInt(retrieval.status, 100, 599)) &&
+            (retrieval.evidenceStatus === null || isEnum(retrieval.evidenceStatus, EVIDENCE_STATUS)) &&
+            isInt(retrieval.hits, 0, 10) &&
+            isNum(retrieval.elapsedMs, 0, 600000);
+        }
+        if (valid) {
+          const evidence = km.evidence;
+          const counter = (value, maxItems) =>
+            isObj(value) &&
+            onlyKeys(value, ["items", "chars", "tokens"]) &&
+            isInt(value.items, 0, maxItems) &&
+            isInt(value.chars, 0, 100000) &&
+            isInt(value.tokens, 0, 100000);
+          valid = isObj(evidence) &&
+            onlyKeys(evidence, ["candidates", "injected"]) &&
+            counter(evidence.candidates, 10) &&
+            counter(evidence.injected, 10);
+        }
+        if (valid) {
+          const timings = km.timings;
+          valid = isObj(timings) &&
+            onlyKeys(timings, ["firstTokenMs", "knowledgeTurnMs", "totalMs"]) &&
+            isNum(timings.firstTokenMs, 0, 600000) &&
+            isNum(timings.knowledgeTurnMs, 0, 600000) &&
+            isNum(timings.totalMs, 0, 600000);
+        }
+        if (valid) {
+          const concurrency = km.concurrency;
+          valid = isObj(concurrency) &&
+            onlyKeys(concurrency, [
+              "activeAtStart", "activeAtEnd", "maxActive", "maxActiveSince",
+              "processStartedAt", "limit", "scope",
+            ]) &&
+            isInt(concurrency.activeAtStart, 0, 1000) &&
+            isInt(concurrency.activeAtEnd, 0, 1000) &&
+            isInt(concurrency.maxActive, 0, 1000) &&
+            isIso(concurrency.maxActiveSince) &&
+            isIso(concurrency.processStartedAt) &&
+            isInt(concurrency.limit, 1, 100) &&
+            concurrency.scope === "process_since_start";
+        }
+        /* 语义一致性：限定模式/状态与检索结果的组合，避免“合法字段名 + 矛盾值”。 */
+        if (valid) {
+          if (km.retrievalState === "started") {
+            valid = km.retrieved === true && km.retrieval.outcome !== "skipped";
+          } else if (km.retrievalState === "not_started") {
+            valid = km.retrieved === false && km.retrieval.outcome === "failed";
+          } else {
+            valid = km.skipped === true && km.retrieval.outcome === "skipped";
+          }
+        }
+        if (valid) {
+          const encoded = JSON.stringify(km);
+          if (encoded.length <= 4000) knowledgeMetrics = encoded;
+        }
+      } catch (err) {
+        knowledgeMetrics = "";
+      }
       const settleStatus = status +
         (usageState === "complete" ? "" : "|usage=" + usageState) +
         (reason ? "|" + reason : "");
@@ -203,12 +330,13 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
            条件更新 state='reserved' 是第二个幂等闸：并发/重复结算只有一个能赢。 */
         const settled = tx.db().newQuery(
           "UPDATE agent_usage_requests SET state = 'settled', inputTokens = {:in}, outputTokens = {:out}, " +
-          "settleStatus = {:st}, updated = {:now} " +
+          "settleStatus = {:st}, knowledgeMetrics = {:km}, updated = {:now} " +
           "WHERE id = {:id} AND state = 'reserved'"
         ).bind({
           in: Math.max(0, parseInt(body.input, 10) || 0),
           out: Math.max(0, parseInt(body.output, 10) || 0),
           st: settleStatus,
+          km: knowledgeMetrics || null,
           now: now,
           id: String(reqRow.id),
         }).execute();

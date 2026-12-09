@@ -25,8 +25,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/agent/auth", () => ({
   pbBase: () => "http://pb.local",
-  bearerFrom: () => "tok",
-  verifyBearer: async () => ({ kind: "ok", uid: "u_demo_0000001" }),
+  bearerFrom: (req: Request) => {
+    const raw = req.headers.get("authorization") ?? "";
+    return raw.startsWith("Bearer ") ? raw.slice(7) : "tok";
+  },
+  verifyBearer: async (token: string) => ({
+    kind: "ok",
+    uid: token === "tok-b" ? "u_b_0000000001" : token === "tok-c" ? "u_c_0000000001" : "u_demo_0000001",
+  }),
 }));
 vi.mock("@/lib/agent/quota", () => ({ consumeQuota: mocks.consume, reportUsage: mocks.report }));
 vi.mock("@/lib/agent/providers/zhipu", () => ({
@@ -55,7 +61,7 @@ const { resetHealthRegistry } = await import("../../src/lib/knowledge/turn");
 
 type KbBehaviour = {
   health?: Record<string, unknown> | "down" | "slow";
-  retrieve?: Record<string, unknown> | "busy" | "empty" | "slow";
+  retrieve?: Record<string, unknown> | "busy" | "empty" | "slow" | "delay";
 };
 
 const servers: Server[] = [];
@@ -101,6 +107,13 @@ async function startKb(): Promise<string> {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify(emptyResponse()));
           }, 3_000);
+          return;
+        }
+        if (kb.retrieve === "delay") {
+          setTimeout(() => {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(hitsPayload([hit()], "sufficient")));
+          }, 300);
           return;
         }
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -178,12 +191,16 @@ function makeCollection(history: { role: string; content: string }[] = []) {
   };
 }
 
-async function invoke(body: Record<string, unknown> = {}, history: { role: string; content: string }[] = []) {
+async function invoke(
+  body: Record<string, unknown> = {},
+  history: { role: string; content: string }[] = [],
+  token = "tok",
+) {
   mocks.collections.agent_messages = makeCollection(history);
   const response = await POST(
     new Request("http://localhost/api/agent/chat", {
       method: "POST",
-      headers: { authorization: "Bearer tok", "content-type": "application/json" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ message: "发布笔记最多几张图", requestId: "req-abcdefgh", ...body }),
     }),
   );
@@ -538,6 +555,30 @@ describe("S1 regenerate：可信历史问题", () => {
     expect(deletedIds()).toEqual([]);
   });
 
+  it("多次失败后同一问题后有多条 assistant：成功时服务端与前端同范围全部替换", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "重生成成功 [S1]。" },
+      { kind: "finish" },
+    ]);
+
+    await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      [
+        { role: "user", content: "发布笔记最多几张图" },
+        { role: "assistant", content: "第一次失败回答" },
+        { role: "assistant", content: "第二次失败回答" },
+      ],
+    );
+
+    // m1/m2 都是本轮问题之后的旧 assistant；前端 replaceIds 也覆盖全部
+    expect(deletedIds()).toEqual(["m1", "m2"]);
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.content).toContain("重生成成功");
+  });
+
   it("没有有效原始问题：明确失败、不生成、不删旧回答、按真实零用量结算", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
@@ -798,6 +839,150 @@ describe("P2-E 请求幂等与引用事件", () => {
     expect(citations[0]).toMatchObject({ title: "工具箱", sourceId: "docs/help/tools.md" });
     const assistant = createdRows().find((row) => row.role === "assistant");
     expect(assistant?.citations).toEqual(citations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
+  });
+});
+
+describe("P2-F1 知识运行指标", () => {
+  it("answer 请求把模式/检索/证据/并发写入结算指标", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "回答 [S1]" },
+      { kind: "finish" },
+    ]);
+
+    await invoke();
+    const metrics = settlement().knowledgeMetrics as Record<string, unknown>;
+    expect(metrics.mode).toBe("answer");
+    expect(metrics.retrievalState).toBe("started");
+    expect(metrics.retrieved).toBe(true);
+    expect(metrics.evidence).toMatchObject({
+      candidates: { items: 1 },
+      injected: { items: 1 },
+    });
+    expect((metrics.evidence as { injected: { chars: number } }).injected.chars).toBeGreaterThan(0);
+    expect((metrics.evidence as { injected: { tokens: number } }).injected.tokens).toBeGreaterThan(0);
+    expect(metrics.concurrency).toMatchObject({ limit: 2, scope: "process_since_start" });
+    expect(metrics.timings).toHaveProperty("knowledgeTurnMs");
+    expect(metrics.timings).toHaveProperty("totalMs");
+    expect(JSON.stringify(metrics)).not.toContain("发布笔记最多几张图");
+  });
+
+  it("shadow 也落可审计指标，off 记录 skipped/零检索", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "shadow";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    await invoke();
+    const shadow = settlement().knowledgeMetrics as Record<string, unknown>;
+    expect(shadow.mode).toBe("shadow");
+    expect(shadow.retrieved).toBe(true);
+    expect(shadow.evidence).toMatchObject({
+      candidates: { items: 1 },
+      injected: { items: 0 },
+    });
+
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    await invoke();
+    const off = settlement().knowledgeMetrics as Record<string, unknown>;
+    expect(off).toMatchObject({ mode: "off", retrievalState: "skipped", skipped: true, skipReason: "disabled", retrieved: false });
+    expect(off.evidence).toMatchObject({
+      candidates: { items: 0, chars: 0, tokens: 0 },
+      injected: { items: 0, chars: 0, tokens: 0 },
+    });
+  });
+});
+
+describe("P2-F4 并发槽与故障边界", () => {
+  function chatRequest(requestId: string, token: string) {
+    return POST(
+      new Request("http://localhost/api/agent/chat", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ message: "发布笔记最多几张图", requestId }),
+      }),
+    );
+  }
+
+  it("全局 2 / 单人 1：超限返回 429，释放后可继续", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = "delay";
+    mocks.collections.agent_messages = makeCollection();
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "并发回答" }, { kind: "finish" }]);
+
+    const first = await chatRequest("req-concurrent-01", "tok");
+    const second = await chatRequest("req-concurrent-02", "tok-b");
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const third = await chatRequest("req-concurrent-03", "tok-c");
+    expect(third.status).toBe(429);
+
+    await Promise.all([first.text(), second.text()]);
+
+    const after = await chatRequest("req-concurrent-04", "tok-c");
+    expect(after.status).toBe(200);
+    await after.text();
+
+    /* 同一用户并发：第二个必须 429，释放后可再问 */
+    const same1 = await chatRequest("req-concurrent-05", "tok");
+    const same2 = await chatRequest("req-concurrent-06", "tok");
+    const statuses = [same1.status, same2.status].sort();
+    expect(statuses).toEqual([200, 429]);
+    const ok = same1.status === 200 ? same1 : same2;
+    await ok.text();
+    const afterSame = await chatRequest("req-concurrent-07", "tok");
+    expect(afterSame.status).toBe(200);
+    await afterSame.text();
+  });
+
+  it("高频取消不泄漏并发槽", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = "delay";
+    mocks.collections.agent_messages = makeCollection();
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "取消后恢复" }, { kind: "finish" }]);
+
+    for (let i = 0; i < 3; i += 1) {
+      const controller = new AbortController();
+      const responsePromise = POST(
+        new Request("http://localhost/api/agent/chat", {
+          method: "POST",
+          headers: { authorization: "Bearer tok", "content-type": "application/json" },
+          body: JSON.stringify({ message: "发布笔记最多几张图", requestId: `req-cancel-${i}` }),
+          signal: controller.signal,
+        }),
+      ).then((response) => response.text());
+      setTimeout(() => controller.abort(), 10);
+      await responsePromise.catch(() => "");
+    }
+
+    const after = await invoke({ requestId: "req-cancel-after" });
+    expect(after.response.status).toBe(200);
+    expect(after.events.some((event) => event.event === "done")).toBe(true);
+  });
+
+  it("知识服务 503 → 降级生成；重置健康缓存后恢复检索", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = "busy";
+    const down = await invoke({ requestId: "req-fault-01" });
+    expect(down.response.status).toBe(200);
+    expect(down.text).toContain("最多 9 张");
+
+    /* 失败缓存 5s 冷却：换 requestId 仍不重复打服务，但聊天正常 */
+    const cached = await invoke({ requestId: "req-fault-02" });
+    expect(cached.response.status).toBe(200);
+    expect(retrieveHits).toBe(1);
+
+    /* 恢复：清空健康注册表（模拟冷却到期/服务恢复）后可再次检索 */
+    resetHealthRegistry();
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    const recovered = await invoke({ requestId: "req-fault-03" });
+    expect(recovered.response.status).toBe(200);
+    expect(retrieveHits).toBe(2);
   });
 });
 

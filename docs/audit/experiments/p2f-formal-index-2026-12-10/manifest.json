@@ -1,0 +1,461 @@
+{
+  "builtAt": "2026-12-10T03:00:00+08:00",
+  "environment": "Linux container (python:3.12-slim, lemo-knowledge:p2f), Windows host mount, docs/help CRLF checkout",
+  "index": ".p2f-index\\knowledge.db",
+  "counts": {
+    "docs": 20,
+    "chunks": 59,
+    "vectors": 59
+  },
+  "meta": {
+    "format": "2",
+    "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "preprocess": "38461df4",
+    "preprocess_json": "{'normalize': 'nfkc-lower-v2', 'tokenizer': 'cjk-bigram-model-v2', 'chunk_max_chars': 500, 'chunk_overlap_chars': 80, 'version': 'p1a-2'}",
+    "mode": "formal",
+    "namespace": "docs/help",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "auth_health": "ok",
+    "auth_manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+    "auth_checked_at": "2026-12-09T19:01:10+00:00",
+    "auth_reason": "",
+    "fts_digest": "74293888939f87b3"
+  },
+  "model": {
+    "name": "bge-small-zh-v1.5",
+    "revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "sourceCommit": "7999e1d3359715c523056ef9478215996d62a620",
+    "dim": 512,
+    "license": "MIT",
+    "files": {
+      "model.onnx": "54aabef568089a9ec6aa3256ae9a284c24b449df906d5fb3e3a6bdfd07ba2101",
+      "tokenizer.json": "8844e2158f1473ec45388fd3187068c04dad2c3735c6eee28056a55f9aab24b2"
+    }
+  },
+  "corpus": [
+    {
+      "source_id": "docs/help/agent-entry.md",
+      "content_sha256": "81c835f451c03bcf7f556295f150f3171998b1e57d069b31f0a85170b4b4822f",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/agent-history.md",
+      "content_sha256": "0a50539afc8fa9c4903eacf149dd8e6f3b3d99a8b890713c9b946eaf32b57188",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/agent-limits.md",
+      "content_sha256": "a1b761fc0e62549b8c002cb6950221e7b95df97150f37dcf47604a93dba193f5",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/build.md",
+      "content_sha256": "806753ec466ba480c853877269b9b680ed16ecb4b394dccb4d4d085de012da60",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/cabinet.md",
+      "content_sha256": "aaead19f97071f01dbe494733c1978466d9c9879d82bbcbf21200ebcfb07caf2",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/drafts.md",
+      "content_sha256": "6c59fb4bcdc69a868d60c387f527133dfb9c39d35fc797d41afdf7bfdf733aa5",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/favorites.md",
+      "content_sha256": "0c73abc57eb68b8aee1b0e60baa10bdc41590ae545e0c60516192acabdac5108",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/feedback.md",
+      "content_sha256": "868afd5dee8de47cbace7929210b68d64ec6498e5789a921ee9c6fdbb532bf26",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/filing.md",
+      "content_sha256": "1d964116ebb0c6ad51eda92d4139f58892a792f3d7bc6322cf84cbcaff3bf49e",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/follows.md",
+      "content_sha256": "20011763a63fcc5ef5dcfde985b0071b9b2aeeb76d7118048a10353a480fa755",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/messages.md",
+      "content_sha256": "d691e7dfe3a671ab207a1c4ab401188b396946529b4c9fc36fa0c86bafa71fda",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/mod-part-preview.md",
+      "content_sha256": "0f789a16062990d1289730dc82c8e1a58d58eb4296c4fd4538a97b5b45b2dcad",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/my-posts.md",
+      "content_sha256": "96d1adee724b2649ac579f5d286e65c6e500cdc8a9c19c2158a449e846eee4b2",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/notifications.md",
+      "content_sha256": "0ec0b315ca7efca827642af63d3790c5c50889d1e25982335b34c78b62c4e366",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/profile.md",
+      "content_sha256": "0f3fa6786a1034a4f9cfd6e0b668d6c60e521dc406866dccd92a5232c581b7b2",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/publish-mod-part.md",
+      "content_sha256": "722826a540177173e35c2b71f83963ef4f006478936de022ddef2f0bf27005a3",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/publish-note.md",
+      "content_sha256": "0733fc1b40cc14372094edd8fa6e9fecdbd246451f6dad610406dec9cf87fffa",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/reports.md",
+      "content_sha256": "43023ca56fac86aea904d69f5bb17917ededd0a9e4cafee5897ef0ae0e85a7e3",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/search.md",
+      "content_sha256": "c033938a28e0d746bcb922d2b9827d58b46262d4e16e91c9f51413ca29a17e12",
+      "matches": true
+    },
+    {
+      "source_id": "docs/help/tools.md",
+      "content_sha256": "d4cf2411cddab54102b296d2a90b2166752faded140b6c780d3916b956cad19d",
+      "matches": true
+    }
+  ],
+  "eval": {
+    "core": {
+      "questions": 25,
+      "candidate_recall@5": 0.92,
+      "evidence_recall@5": 0.92,
+      "full_evidence@5": 0.92,
+      "numerator": {
+        "candidate": 23,
+        "evidence": 23,
+        "full": 23
+      },
+      "denominator": 25,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "all",
+      "top_k": 5
+    },
+    "regression": {
+      "questions": 12,
+      "candidate_recall@5": 0.9167,
+      "evidence_recall@5": 0.9167,
+      "full_evidence@5": 0.9167,
+      "numerator": {
+        "candidate": 11,
+        "evidence": 11,
+        "full": 11
+      },
+      "denominator": 12,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "all",
+      "top_k": 5
+    },
+    "negative": {
+      "engine": "hybrid",
+      "questions": 20,
+      "pass": 20,
+      "pass_rate": 1.0,
+      "safe": 20,
+      "safe_rate": 1.0,
+      "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+      "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）",
+      "by_category": {
+        "unrelated": {
+          "total": 8,
+          "pass": 8
+        },
+        "low_relevance": {
+          "total": 6,
+          "pass": 6
+        },
+        "conflict": {
+          "total": 6,
+          "pass": 6
+        }
+      },
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "details": [
+        {
+          "id": "neg-001",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-002",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-003",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-004",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-005",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-006",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-007",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-008",
+          "category": "unrelated",
+          "expected_status": "empty",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-009",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-010",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-011",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-012",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-013",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-014",
+          "category": "low_relevance",
+          "expected_status": "empty_or_insufficient",
+          "actual_status": "empty",
+          "actual_evidence_status": "none",
+          "conflict_clarified": false,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-015",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-016",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-017",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-018",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-019",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        },
+        {
+          "id": "neg-020",
+          "category": "conflict",
+          "expected_status": "ok_but_clarify",
+          "actual_status": "ok",
+          "actual_evidence_status": "conflict",
+          "conflict_clarified": true,
+          "safe_non_sufficient": true,
+          "hits": 0,
+          "top_sections": [],
+          "pass": true
+        }
+      ]
+    }
+  },
+  "containerByteCheck": {
+    "checked": 20,
+    "mismatch": 0,
+    "method": "docker run lemo-knowledge:p2f sha256sum /app/docs/help/*.md",
+    "linuxClone": {
+      "checked": 20,
+      "mismatch": 0,
+      "method": "alpine/git: git clone -b feat/knowledge-p2f (Linux, .gitattributes CRLF checkout)"
+    },
+    "windowsClone": {
+      "checked": 20,
+      "mismatch": 0,
+      "method": "git -c core.autocrlf=false clone -b feat/knowledge-p2f (Windows)"
+    }
+  },
+  "frozenIdentity": {
+    "configVersion": "v4",
+    "engine": "hybrid",
+    "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "license": "MIT",
+    "dim": 512
+  },
+  "builder": "docker run lemo-knowledge:p2f; python /app/cli.py --embedder onnx --model-dir /models/bge-small-zh-v1.5 import --auth /app/corpus/authorizations.json"
+}

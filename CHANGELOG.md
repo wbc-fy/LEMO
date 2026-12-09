@@ -2,6 +2,40 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-F 联合运行验收（2026-12-10）
+
+- **T1 授权一致性**：TS 来源注册表新增 approved/license/scope 运行时校验；测试同时校验
+  Python 清单字段、approved=false 撤权；`.gitattributes` 固定 `docs/help/*.md` 为 CRLF，
+  干净 Windows/Linux 检出与 Docker 容器内均按原授权字节校验；文档明确撤权同步流程。
+- **T2 重新生成收尾**：前端仅接受合法非空 PB messageId 才替换旧回答（缺失/空白/非法均恢复旧回答）；
+  服务端删除本轮问题后的**全部**旧 assistant，与前端 replaceIds 同范围，避免多次失败后历史不一致。
+- **T3 真实安全回归**：真实 PB 集成 11 项（伪造/错误凭证/正确凭证/hidden 列表详情/跨用户/实时订阅/
+  钩子异常/ALLOW_OPEN 无防伪造/凭证缺失降级）；撤权真实历史 API 回归（E2E）。
+- **R1 指标真实性**：retrievalState 三态、健康/检索/完整回合分开、未检索零值不进百分位、
+  首字缺失单独计数、候选/注入证据分离、共享健康网络调用不重复、并发峰值时间范围、
+  报告含样本/缺失/截断；服务端严格白名单 + 指标非法不破坏结算；真实 PB 幂等持久化测试。
+- **R2 正式索引检查**：支持外部模型目录；直接以 `frozen.py` 校验 name/commit/revision/512/MIT/
+  必需文件/逐文件 SHA-256/Hybrid v4 指纹/index_version；MANIFEST 仅辅助；空 files/错 revision/
+  错哈希/错预期/索引数量不符全部 fail-closed；跨平台路径修复。
+- **R3 回滚**：#138 单批回滚 = `down 1` 仅撤销 knowledgeMetrics，citations/历史引用/消息正文/
+  额度请求行/账本完整；`down 2` 仅作整体演练。
+- **R4 冻结参数**：Hybrid v4、1500ms、TopK5、全局2/单人1、worker1/queue2、内部 800ms 由测试与
+  前置检查双重锁定。
+- **F2 正式索引**：Linux 容器按原模型/原语料构建 formal 索引，**20 docs / 59 chunks / 59 vectors**，
+  `auth_health=ok`、`mode=formal`、config 指纹 `fbcaa872…`、index_version 与冻结值一致；
+  core 23/25、regression 11/12、negative 20/20，与 P1-B 正式基线一致。
+- **F3/F4 联合运行**：真实 Next/PB/formal 知识服务/fake provider，2C2G 与 4C4G 整套共享预算；
+  off 知识请求 0/0；answer 知识回合 p95 119ms（2C2G）/ 90.5ms（4C4G）；无 OOM/重启；
+  双用户并行 200、单人超限 429、取消无槽泄漏、知识断开降级 1292ms、恢复成功、索引异常降级。
+- **验证**：`tsc` 0；`npm test` **1144 passed / 37 skipped**（134 文件）；`test:pb` **124 passed**；迁移演练 PASS（down 1 单批）；
+  P2-E E2E 3 passed；`next build` 0；CI 见 PR。
+- **S1–S3 最终收尾**：知识指标全字段严格校验（枚举/范围/ISO 时间/嵌套冒名/语义一致），
+  非法整条丢弃且结算继续；实验报告按原始 JSON 重算百分位与样本数，区分 cgroup 峰值之和/
+  同时采样峰值、独立容器配额而非父级共享 cgroup、81 次短时 soak 非长期泄漏证明；
+  压测脚本区分首次响应头/首个 chunk/start/首个非空 text_delta/done/完整响应，并记录
+  镜像身份、codeHead、容器生命周期与取消/故障的 PB 结算状态；历史原始数据不改写。
+- **未做**：未合并、未部署、未进入 P3；真实模型评测仍 BLOCKED；不取消 4C4G/独立节点部署要求。
+
 ## 未发布 · 小乐知识引擎 P2-E 引用展示与历史持久化（2026-12-10）
 
 - **来源元数据**：新增 20 篇授权文档服务端注册表（`sourceId`/标题/`/help` 链接）；引用只从最终注入证据

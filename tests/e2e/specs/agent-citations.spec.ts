@@ -43,6 +43,31 @@ async function expectCitationArea(
   await expect(page.getByText("客户端伪造标题会被重建")).toHaveCount(0);
   await expect(cards.nth(0).getByRole("link", { name: "打开帮助页面" })).toHaveAttribute("href", "/help");
 
+  /* R2 真实历史 API 撤权回归：存储里有 S3 撤权来源，接口只返回当前授权的 S1/S2。 */
+  await expect(page.getByText("撤权摘录不可展示。")).toHaveCount(0);
+  const token = await page.evaluate(() => {
+    const raw = localStorage.getItem("lemo.pb.auth");
+    try {
+      return raw ? String((JSON.parse(raw) as { token?: unknown }).token ?? "") : "";
+    } catch {
+      return "";
+    }
+  });
+  const historyResponse = await page.request.get(`/api/agent/history?id=${state.agent.conversationId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(historyResponse.status()).toBe(200);
+  const historyBody = (await historyResponse.json()) as {
+    messages: { role: string; citations: { sourceId: string; excerpt: string }[] }[];
+  };
+  const assistant = historyBody.messages.find((message) => message.role === "assistant");
+  expect(assistant?.citations.map((item) => item.sourceId)).toEqual([
+    "docs/help/publish-note.md",
+    "docs/help/tools.md",
+  ]);
+  expect(JSON.stringify(historyBody)).not.toContain("docs/help/revoked.md");
+  expect(JSON.stringify(historyBody)).not.toContain("撤权摘录不可展示");
+
   /* 收起后点正文 marker：自动展开并定位到对应来源 */
   await toggle.click();
   await expect(cards).toHaveCount(0);

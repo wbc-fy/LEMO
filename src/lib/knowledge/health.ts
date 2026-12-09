@@ -53,13 +53,15 @@ export type HealthFailureReason =
   | "body_too_large";
 
 export type HealthVerdict =
-  | { ok: true; checkedAt: number; snapshot: HealthSnapshot }
+  | { ok: true; checkedAt: number; snapshot: HealthSnapshot; cached?: boolean; networkCalls?: number }
   | {
       ok: false;
       checkedAt: number;
       reason: HealthFailureReason;
       detail?: string;
       snapshot?: HealthSnapshot;
+      cached?: boolean;
+      networkCalls?: number;
     };
 
 export type HealthChecker = {
@@ -209,11 +211,15 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
       const at = now();
       // 冷却期：不再打服务，直接复用上次失败结论（有界，不雪崩）
       if (at < cooldownUntil && lastFailure) {
-        return raceWithSignal(Promise.resolve(lastFailure), signal);
+        return raceWithSignal(Promise.resolve({ ...lastFailure, cached: true, networkCalls: 0 }), signal);
       }
-      if (cached && at - cachedAt < ttlMs) return raceWithSignal(Promise.resolve(cached), signal);
+      if (cached && at - cachedAt < ttlMs) {
+        return raceWithSignal(Promise.resolve({ ...cached, cached: true, networkCalls: 0 }), signal);
+      }
 
+      let started = false;
       if (!inflight || inflightGeneration !== generation) {
+        started = true;
         const current = generation;
         inflightGeneration = current;
         const task = performCheck().then((verdict) => {
@@ -237,9 +243,9 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
       const verdict = await raceWithSignal(inflight, signal);
       // R5：等待期间发生过 invalidate → 旧结果不得作为有效核验交给调用方
       if (generation !== startedGeneration) {
-        return { ok: false, checkedAt: now(), reason: "invalidated" };
+        return { ok: false, checkedAt: now(), reason: "invalidated", cached: false, networkCalls: 0 };
       }
-      return verdict;
+      return { ...verdict, cached: false, networkCalls: started ? 1 : 0 };
     },
     networkCalls: () => calls,
     invalidate(options) {

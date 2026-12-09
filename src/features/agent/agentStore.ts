@@ -66,6 +66,13 @@ let controller: AbortController | null = null;
 /** 会话/生成生命周期：历史加载、新会话、发送都会推进；过期异步响应必须丢弃。 */
 let lifecycle = 0;
 
+/** PocketBase 记录 id：15 位字母数字。重新生成只有收到此形态且非空 messageId 才允许替换。 */
+const PERSISTED_MESSAGE_ID = /^[a-zA-Z0-9]{15}$/;
+
+function isValidPersistedMessageId(value: unknown): value is string {
+  return typeof value === "string" && PERSISTED_MESSAGE_ID.test(value);
+}
+
 function authHeader(): Record<string, string> {
   const token = pb().authStore.token;
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -189,11 +196,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             markFailure(String(j.message ?? "小乐开了个小差"));
           } else if (event === "done") {
             if (failed) continue;
-            const messageId = typeof j.messageId === "string" ? j.messageId : undefined;
-            /* 服务端落库失败（messageId=""）时旧回答仍在；重新生成不能把本地旧回答丢掉。 */
-            if (opts?.regenerate && messageId === "") {
+            const messageId = j.messageId;
+            /* 重新生成必须收到合法且非空的 PB messageId（15 位字母数字）才允许替换旧回答；
+               缺失/空白/非法 id 一律按失败处理，恢复旧回答。 */
+            if (opts?.regenerate && !isValidPersistedMessageId(messageId)) {
               persistFailed = true;
-              markFailure("重新生成失败，已保留上一次回答");
+              markFailure("重新生成未成功落库，已保留上一次回答");
               continue;
             }
             doneReceived = true;

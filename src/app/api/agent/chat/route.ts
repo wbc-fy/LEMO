@@ -21,7 +21,8 @@ import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
 import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
-import { buildEvidence, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
+import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
+import { emptyKnowledgeMetrics, sanitizeKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
 import { createCitationFilter } from "@/lib/knowledge/citations";
 import { runKnowledgeTurn } from "@/lib/knowledge/turn";
@@ -116,14 +117,14 @@ type StoredMessage = { id: string; role: string; content: string };
  *
  * - 可信问题 = 最后一条 user 消息；客户端传来的 message 不参与判定。
  * - 旧回答 = 该问题之后最后一条 assistant；只有它会被替换，之前问题的回答绝不动。
- * - 问题之后没有 assistant（上次生成失败）时 answerId 为空，不删任何旧回答。
+ * - 问题之后没有 assistant（上次生成失败）时 answerIds 为空，不删任何旧回答。
  * - 没有 user 消息、或问题为空白 → null，由调用方明确失败并结算。
  *
  * `before` 是可信问题之前的历史；问题本身由统一预算以 appendUser 注入，避免被裁剪或重复。
  */
 function resolveRegenerateTarget(
   rows: StoredMessage[],
-): { question: string; answerId: string; before: StoredMessage[] } | null {
+): { question: string; answerIds: string[]; before: StoredMessage[] } | null {
   const relevant = rows.filter((row) => row.role === "user" || row.role === "assistant");
   let questionIndex = -1;
   for (let i = relevant.length - 1; i >= 0; i -= 1) {
@@ -135,20 +136,22 @@ function resolveRegenerateTarget(
   if (questionIndex === -1) return null;
   const question = relevant[questionIndex].content.trim();
   if (!question) return null;
-  let answerId = "";
-  for (let i = relevant.length - 1; i > questionIndex; i -= 1) {
-    if (relevant[i].role === "assistant") {
-      answerId = relevant[i].id;
-      break;
-    }
-  }
-  return { question, answerId, before: relevant.slice(0, questionIndex) };
+  /* 前端 regenerate 会移除本轮问题之后的**全部** assistant 占位（含多次失败）。
+     服务端必须同范围删除，否则多次失败后重新加载历史会出现前端已删、服务端仍留的旧回答。 */
+  const answerIds = relevant
+    .slice(questionIndex + 1)
+    .filter((row) => row.role === "assistant")
+    .map((row) => row.id);
+  return { question, answerIds, before: relevant.slice(0, questionIndex) };
 }
 
 const MAX_CONCURRENT = Math.max(1, Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 2) || 2);
 const TIMEOUT_MS = Math.max(5_000, Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60_000) || 60_000);
 
 let active = 0;
+const PROCESS_STARTED_AT = new Date().toISOString();
+let maxActive = 0;
+let maxActiveSince = PROCESS_STARTED_AT;
 const perUser = new Map<string, number>();
 const inflight = new Set<string>();
 
@@ -197,6 +200,10 @@ export async function POST(req: Request) {
      的多个 await 会让同用户并发请求全部通过，单人 1 / 全局 2 形同虚设。
      任何提前 return 或流结束都走 releaseSlot，保证不泄漏。 */
   active += 1;
+  if (active > maxActive) {
+    maxActive = active;
+    maxActiveSince = new Date().toISOString();
+  }
   perUser.set(uid, (perUser.get(uid) ?? 0) + 1);
   inflight.add(flightKey);
   let handedOff = false;
@@ -299,7 +306,7 @@ export async function POST(req: Request) {
     }
 
     let question = message;
-    let supersededId = "";
+    let supersededIds: string[] = [];
     let history: { role: string; content: string }[] = [];
 
     if (isRegen) {
@@ -313,7 +320,7 @@ export async function POST(req: Request) {
         );
       }
       question = target.question;
-      supersededId = target.answerId;
+      supersededIds = target.answerIds;
       /* 只带可信问题之前的历史；问题本身由统一预算以 appendUser 注入，
          既不会被预算裁剪，也不会在上下文里出现两次。 */
       history = target.before.map((row) => ({
@@ -382,9 +389,19 @@ export async function POST(req: Request) {
           if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
         };
 
-        // 引用过滤器/来源元数据在 try 之外声明：finally 要 flush、发送 SSE 并落库
+        // 引用过滤器/来源元数据/知识指标在 try 之外声明：finally 要 flush、发送 SSE、落库与结算
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
         let citationSources: AuditCitation[] = [];
+        const activeAtStart = active;
+        let knowledgeMetrics: KnowledgeMetrics = emptyKnowledgeMetrics({
+          mode: "off",
+          limit: MAX_CONCURRENT,
+          activeAtStart,
+          skipReason: "disabled",
+          processStartedAt: PROCESS_STARTED_AT,
+          maxActive,
+          maxActiveSince,
+        });
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
           // start 先发：客户端立刻拿到 conversationId 与剩余额度
@@ -393,8 +410,22 @@ export async function POST(req: Request) {
           // P2-C：start 之后、runAgent 之前完成健康核验 + 检索（共享 1500ms 预算，每轮最多一次）
           const knowledgeConfig = resolveKnowledgeConfig();
           const isAnswer = knowledgeConfig.mode === "answer";
+          knowledgeMetrics = emptyKnowledgeMetrics({
+            mode: knowledgeConfig.mode,
+            limit: MAX_CONCURRENT,
+            activeAtStart,
+            skipReason: knowledgeConfig.enabled ? "skipped" : "disabled",
+            processStartedAt: PROCESS_STARTED_AT,
+            maxActive,
+            maxActiveSince,
+          });
           let evidenceSlices: EvidenceSlice[] = [];
           let evidenceItems: EvidenceItemOut[] = [];
+          let evidenceCandidatesChars = 0;
+          let evidenceCandidatesTokens = 0;
+          let evidenceInjectedChars = 0;
+          let evidenceInjectedTokens = 0;
+          let evidenceInjectedItems = 0;
           let evidenceIndexVersion = "";
           let knowledgeStatus: Record<string, unknown> | null = null;
           /* answer 模式的能力/数据访问限制**所有路径**都要带，包括纯计算短路与检索失败。
@@ -412,6 +443,9 @@ export async function POST(req: Request) {
             });
             if (turn.outcome.kind === "ok") {
               const evidence = buildEvidence(turn.outcome.response.hits);
+              evidenceItems = evidence.items;
+              evidenceCandidatesChars = evidence.items.reduce((sum, item) => sum + item.excerpt.length, 0);
+              evidenceCandidatesTokens = estimateTokens(evidence.block);
               // R3：boundary_note 只作为非可信检索提示，不进入系统指令位
               // clarify_prompt 属于兼容性澄清话术，不机械展示；只把 boundary_note 当限制说明
               const boundary = turn.outcome.response.boundary_note;
@@ -427,7 +461,6 @@ export async function POST(req: Request) {
                   section: item.section,
                   excerpt: item.excerpt,
                 }));
-                evidenceItems = evidence.items;
                 evidenceIndexVersion = turn.outcome.response.index_version;
               }
               knowledgeStatus = {
@@ -446,7 +479,58 @@ export async function POST(req: Request) {
               };
             }
             send("knowledge_status", knowledgeStatus);
+            const outcome = turn.outcome;
+            const started = turn.guard.hasRetrieved();
+            const outcomeState = outcome.kind === "skipped" ? "skipped" : started ? "started" : "not_started";
+            knowledgeMetrics = {
+              mode: knowledgeConfig.mode,
+              retrievalState: outcomeState,
+              skipped: outcome.kind === "skipped",
+              skipReason: outcome.kind === "skipped" ? outcome.reason : null,
+              retrieved: started,
+              health: {
+                outcome: turn.health,
+                cached: turn.healthCached,
+                networkCalls: turn.healthNetworkCalls,
+                elapsedMs: turn.healthMs,
+              },
+              retrieval: {
+                outcome: outcome.kind,
+                reason: "reason" in outcome ? outcome.reason : null,
+                status: "status" in outcome ? outcome.status ?? null : null,
+                evidenceStatus: outcome.kind === "ok" ? outcome.response.evidence_status : null,
+                hits: outcome.kind === "ok" ? outcome.response.hits.length : 0,
+                elapsedMs: turn.retrievalMs,
+              },
+              evidence: {
+                candidates: {
+                  items: evidenceItems.length,
+                  chars: evidenceCandidatesChars,
+                  tokens: evidenceCandidatesTokens,
+                },
+                injected: { items: 0, chars: 0, tokens: 0 },
+              },
+              timings: { firstTokenMs: 0, knowledgeTurnMs: turn.elapsedMs, totalMs: 0 },
+              concurrency: {
+                activeAtStart,
+                activeAtEnd: activeAtStart,
+                maxActive,
+                maxActiveSince,
+                processStartedAt: PROCESS_STARTED_AT,
+                limit: MAX_CONCURRENT,
+                scope: "process_since_start",
+              },
+            };
           } else if (skipForCalculation) {
+            knowledgeMetrics = emptyKnowledgeMetrics({
+              mode: knowledgeConfig.mode,
+              limit: MAX_CONCURRENT,
+              activeAtStart,
+              skipReason: CALCULATION_SKIP_REASON,
+              processStartedAt: PROCESS_STARTED_AT,
+              maxActive,
+              maxActiveSince,
+            });
             send("knowledge_status", { mode: knowledgeConfig.mode, outcome: CALCULATION_SKIP_REASON });
           }
 
@@ -476,6 +560,16 @@ export async function POST(req: Request) {
             }
             context = built.messages;
             evidenceMarkers = built.evidenceMarkers;
+            const injectedSet = new Set(evidenceMarkers);
+            const injectedItems = evidenceItems.filter((item) => injectedSet.has(item.marker));
+            evidenceInjectedItems = injectedItems.length;
+            evidenceInjectedChars = injectedItems.reduce((sum, item) => sum + item.excerpt.length, 0);
+            evidenceInjectedTokens = injectedItems.length > 0 ? estimateTokens(renderEvidenceBlock(injectedItems)) : 0;
+            knowledgeMetrics.evidence.injected = {
+              items: evidenceInjectedItems,
+              chars: evidenceInjectedChars,
+              tokens: evidenceInjectedTokens,
+            };
             /* 引用元数据只依据**最终注入**的证据；摘要/标题/链接全部由服务端注册表重建。 */
             citationSources = buildCitations(evidenceItems, evidenceMarkers, evidenceIndexVersion);
             send("knowledge_status", {
@@ -579,20 +673,41 @@ export async function POST(req: Request) {
              usageState 三态（complete/partial/unknown）原样交给 PB 落 settleStatus，
              不与"真实 0 消耗"混为一谈。 */
           try {
+            const safeMetrics = sanitizeKnowledgeMetrics({
+              ...knowledgeMetrics,
+              timings: {
+                firstTokenMs,
+                knowledgeTurnMs: knowledgeMetrics.timings.knowledgeTurnMs,
+                totalMs: Date.now() - startedAt,
+              },
+              concurrency: {
+                ...knowledgeMetrics.concurrency,
+                activeAtEnd: active,
+                maxActive,
+                maxActiveSince,
+                processStartedAt: PROCESS_STARTED_AT,
+                limit: MAX_CONCURRENT,
+                scope: "process_since_start",
+              },
+            });
             const settled = await reportUsage(token, requestId, {
               input, output, status, firstTokenMs, usageState,
+              ...(safeMetrics ? { knowledgeMetrics: safeMetrics as unknown as Record<string, unknown> } : {}),
             });
             if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
           } catch (err) {
             console.log("[agent] usage 结算异常（留待对账）: " + String(err));
           }
           if (status === "done") {
-            /* 重新生成成功：删掉被替换的旧回答，历史里只留最新一条（新回答没落库则不删） */
-            if (supersededId && messageId) {
-              try {
-                await pb.collection("agent_messages").delete(supersededId);
-              } catch {
-                /* 旧回答已不在，忽略 */
+            /* 重新生成成功：删除本轮问题之后的全部旧 assistant（与前端替换范围一致），
+               历史里只留最新一条；新回答没落库则不删。 */
+            if (supersededIds.length > 0 && messageId) {
+              for (const id of supersededIds) {
+                try {
+                  await pb.collection("agent_messages").delete(id);
+                } catch {
+                  /* 旧回答已不在，忽略 */
+                }
               }
             }
             /* 养成记账：亲密度+心情+累计对话（单人并发=1，读改写安全；失败不挡对话）。

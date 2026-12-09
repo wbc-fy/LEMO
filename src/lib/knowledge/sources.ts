@@ -22,9 +22,35 @@ export type AuthorizedSource = {
   title: string;
   /** 可信站内落地页；当前统一 /help，不造不存在的锚点 */
   href: string;
+  /** 授权清单 approved 字段（必须为 true 才可展示/检索） */
+  approved: boolean;
+  /** 授权清单 license 字段 */
+  license: string;
+  /** 授权清单 scope 字段 */
+  scope: string;
 };
 
 export const HELP_LANDING = "/help";
+export const ALLOWED_LICENSES: ReadonlySet<string> = new Set(["project", "licensed", "public-domain"]);
+export const REQUIRED_SCOPE = "public-user-help";
+
+/**
+ * 授权条件（运行时与 CI 一致校验）：
+ * approved 必须严格为 true；license 必须在允许集合；scope 必须是 public-user-help。
+ * 文档撤权时把 approved 置 false 或删除记录；本函数会立即让来源不可用。
+ */
+export function isActiveAuthorization(input: {
+  approved?: unknown;
+  license?: unknown;
+  scope?: unknown;
+}): boolean {
+  return (
+    input.approved === true &&
+    typeof input.license === "string" &&
+    ALLOWED_LICENSES.has(input.license) &&
+    input.scope === REQUIRED_SCOPE
+  );
+}
 
 const DOCS: ReadonlyArray<[file: string, title: string]> = [
   ["agent-entry.md", "小乐入口"],
@@ -54,19 +80,26 @@ export const AUTHORIZED_SOURCES: ReadonlyArray<AuthorizedSource> = DOCS.map(([fi
   file,
   title,
   href: HELP_LANDING,
+  approved: true,
+  license: "project",
+  scope: REQUIRED_SCOPE,
 }));
 
 const BY_ID = new Map(AUTHORIZED_SOURCES.map((source) => [source.sourceId, source]));
 const BY_FILE = new Map(AUTHORIZED_SOURCES.map((source) => [source.file, source]));
 
-/** 精确匹配 `docs/help/<授权文件>.md`；其余（绝对路径、`..`、反斜杠、未授权）返回 null。 */
+/** 精确匹配 `docs/help/<授权文件>.md`；未授权/撤权/非法路径返回 null。 */
 export function authorizedSource(sourceId: string): AuthorizedSource | null {
   const value = (sourceId ?? "").trim();
   if (!value) return null;
-  return BY_ID.get(value) ?? null;
+  const source = BY_ID.get(value);
+  if (!source || !isActiveAuthorization(source)) return null;
+  return source;
 }
 
 /** 授权文件名 → 来源；供证据构造/测试使用。 */
 export function authorizedSourceByFile(file: string): AuthorizedSource | null {
-  return BY_FILE.get((file ?? "").trim()) ?? null;
+  const source = BY_FILE.get((file ?? "").trim());
+  if (!source || !isActiveAuthorization(source)) return null;
+  return source;
 }

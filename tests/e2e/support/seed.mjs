@@ -193,6 +193,15 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
         sourceId: "docs/help/tools.md",
         indexVersion: "idx2.e2e",
       },
+      {
+        marker: "S3",
+        title: "已撤权文档",
+        section: "撤权回归",
+        excerpt: "撤权摘录不可展示。",
+        href: "/help",
+        sourceId: "docs/help/revoked.md",
+        indexVersion: "idx2.e2e",
+      },
     ],
   });
 

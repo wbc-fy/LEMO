@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import PocketBase from "pocketbase";
 
 import { startPocketBase } from "./instance.mjs";
 
@@ -153,6 +154,45 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
       { "X-Lemo-Internal-Key": SECRET },
     ));
     assert.equal(serverRead.citations?.[0]?.sourceId, "docs/help/publish-note.md");
+    /* 本人 token + 内部凭证读取列表：可信服务端路径可恢复 hidden 字段 */
+    const serverList = ok(await raw(
+      baseUrl,
+      "GET",
+      `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${aliceConvId}"`)}&perPage=100`,
+      alice.token,
+      undefined,
+      { "X-Lemo-Internal-Key": SECRET },
+    ));
+    const trustedListed = serverList.items.find((row) => row.id === trustedId);
+    assert.equal(trustedListed?.citations?.[0]?.sourceId, "docs/help/publish-note.md", "可信服务端列表未恢复 citations");
+  });
+
+  await t.test("8. 普通用户实时订阅不返回隐藏 citations", async () => {
+    const sdk = new PocketBase(baseUrl);
+    await sdk.collection("users").authWithPassword("cite_alice", password);
+    const events = [];
+    const unsubscribe = await sdk.realtime.subscribe("agent_messages", (event) => events.push(event.record));
+    try {
+      const created = ok(await createAs(
+        alice,
+        messageData(alice, aliceConvId, { citations: [citation()] }),
+        { "X-Lemo-Internal-Key": SECRET },
+      ));
+      const record = await new Promise((resolve, reject) => {
+        const deadline = Date.now() + 5_000;
+        const tick = () => {
+          const hit = events.find((event) => event.id === created.id);
+          if (hit) return resolve(hit);
+          if (Date.now() > deadline) return reject(new Error("realtime 未收到消息事件"));
+          setTimeout(tick, 25);
+        };
+        tick();
+      });
+      assert.equal(record.citations, undefined, "实时事件泄露了 hidden citations");
+    } finally {
+      await unsubscribe();
+      await sdk.realtime.unsubscribe();
+    }
   });
 
   await t.test("4. 错误内部凭证不能写入可信引用", async () => {
@@ -172,14 +212,31 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     assert.ok(row.citations == null, "改正文后旧 citations 未清空");
   });
 
-  await t.test("6. 普通用户不能读写他人消息", async () => {
+  await t.test("6. 普通用户不能读写他人消息（带内部凭证也不行）", async () => {
     rejected(await bob.request("GET", `/api/collections/agent_messages/records/${trustedId}`), 404);
     rejected(await bob.request("PATCH", `/api/collections/agent_messages/records/${trustedId}`, { content: "hijack" }), 404);
+    rejected(await raw(
+      baseUrl,
+      "GET",
+      `/api/collections/agent_messages/records/${trustedId}`,
+      bob.token,
+      undefined,
+      { "X-Lemo-Internal-Key": SECRET },
+    ), 404);
     const listed = ok(await bob.request(
       "GET",
       `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${aliceConvId}"`)}&perPage=100`,
     ));
     assert.equal(listed.totalItems, 0, "他人消息出现在列表里");
+    const listedWithKey = ok(await raw(
+      baseUrl,
+      "GET",
+      `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${aliceConvId}"`)}&perPage=100`,
+      bob.token,
+      undefined,
+      { "X-Lemo-Internal-Key": SECRET },
+    ));
+    assert.equal(listedWithKey.totalItems, 0, "内部凭证不应扩大他人记录读取权限");
     rejected(await createAs(bob, messageData(alice, aliceConvId)), 400, 403);
   });
 
@@ -211,5 +268,155 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
       `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${String(conv.id)}"`)}&perPage=100`,
     ));
     assert.equal(rows.totalItems, 0, "钩子异常时消息被静默写入");
+  });
+
+  await t.test("9. 本地 ALLOW_OPEN 不具备防伪造能力（生产必须禁用）", async (st) => {
+    const open = await startPocketBase(st, { LEMO_INTERNAL_SECRET: "", LEMO_INTERNAL_ALLOW_OPEN: "1" });
+    const pwd = randomBytes(18).toString("hex");
+    ok(await open.superuser.request("POST", "/api/collections/users/records", {
+      handle: "cite_open", name: "cite_open", password: pwd, passwordConfirm: pwd, verified: true,
+    }));
+    const user = await open.api.signIn("users", "cite_open", pwd);
+    const conv = ok(await user.request("POST", "/api/collections/agent_conversations/records", {
+      ownerId: user.user.id, title: "开放模式",
+    }));
+    /* 浏览器直写、无内部头：ALLOW_OPEN=1 时会被当作可信——这正是该开关不能用于生产的原因。 */
+    const created = ok(await raw(
+      open.baseUrl,
+      "POST",
+      "/api/collections/agent_messages/records",
+      user.token,
+      messageData(user, String(conv.id), { citations: [citation()] }),
+    ));
+    const row = ok(await open.superuser.request("GET", `/api/collections/agent_messages/records/${created.id}`));
+    assert.equal(row.citations?.[0]?.sourceId, "docs/help/publish-note.md", "ALLOW_OPEN 模式预期无防伪造能力");
+  });
+
+  await t.test("11. 指标真实持久化 + 结算幂等；指标非法不破坏账本", async () => {
+    const validMetrics = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T02:00:00.000Z",
+        processStartedAt: "2026-12-10T01:00:00.000Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+    };
+    const headers = { "X-Lemo-Internal-Key": SECRET };
+    const requestId = "req-metrics-" + randomBytes(6).toString("hex");
+    const consume = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "consume", requestId,
+    }, headers);
+    assert.equal(consume.status, 200, JSON.stringify(consume.body));
+    const settle = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId, input: 2, output: 3, status: "done", usageState: "complete",
+      knowledgeMetrics: validMetrics,
+    }, headers);
+    assert.equal(settle.status, 200, JSON.stringify(settle.body));
+    const rows = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${requestId}"`)}&perPage=1`,
+    ));
+    const row = rows.items[0];
+    assert.equal(row.state, "settled");
+    assert.equal(row.knowledgeMetrics?.mode, "answer");
+    assert.equal(row.knowledgeMetrics?.evidence?.injected?.items, 1);
+    assert.equal(row.knowledgeMetrics?.retrievalState, "started");
+
+    /* 重复结算：不再写账本、不再覆盖第一次知识指标。 */
+    const duplicate = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId, input: 99, output: 99, status: "error", usageState: "partial",
+      knowledgeMetrics: { ...validMetrics, mode: "shadow" },
+    }, headers);
+    assert.equal(duplicate.status, 200, JSON.stringify(duplicate.body));
+    assert.equal(duplicate.body.duplicate, true);
+    const after = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${requestId}"`)}&perPage=1`,
+    ));
+    assert.equal(after.items[0].knowledgeMetrics?.mode, "answer", "重复结算覆盖了知识指标");
+    const ledger = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_daily/records?filter=${encodeURIComponent(`ownerId = "${alice.user.id}" && date = "${row.date}"`)}&perPage=1`,
+    ));
+    assert.equal(ledger.items[0]?.tokenUsage, 5, "token 账本不是只记一次");
+
+    /* 指标非法/超长：结算仍成功，账本仍累加，指标写空。 */
+    const badId = "req-metrics-bad-" + randomBytes(6).toString("hex");
+    assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "consume", requestId: badId,
+    }, headers)).status, 200);
+    const badSettle = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId: badId, input: 1, output: 1, status: "done", usageState: "complete",
+      knowledgeMetrics: { ...validMetrics, junk: "x".repeat(5000) },
+    }, headers);
+    assert.equal(badSettle.status, 200, JSON.stringify(badSettle.body));
+    const badRows = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${badId}"`)}&perPage=1`,
+    ));
+    assert.ok(badRows.items[0].knowledgeMetrics == null, "非法指标被写入");
+    assert.equal(badRows.items[0].state, "settled", "指标非法破坏了结算");
+
+    /* S1：合法字段名 + 嵌套对象/越界/非法枚举同样整条丢弃，结算继续成功。 */
+    const invalidVariants = [
+      { ...validMetrics, health: { ...validMetrics.health, outcome: { text: "用户原文" } } },
+      { ...validMetrics, retrieval: { ...validMetrics.retrieval, hits: 11 } },
+      { ...validMetrics, concurrency: { ...validMetrics.concurrency, scope: "lifetime" } },
+      { ...validMetrics, timings: { ...validMetrics.timings, totalMs: -1 } },
+    ];
+    for (let i = 0; i < invalidVariants.length; i += 1) {
+      const rid = "req-metrics-invalid-" + i + "-" + randomBytes(4).toString("hex");
+      assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+        action: "consume", requestId: rid,
+      }, headers)).status, 200);
+      const result = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+        action: "tokens", requestId: rid, input: 1, output: 1, status: "done", usageState: "complete",
+        knowledgeMetrics: invalidVariants[i],
+      }, headers);
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      const rows = ok(await superuser.request(
+        "GET",
+        `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${rid}"`)}&perPage=1`,
+      ));
+      assert.ok(rows.items[0].knowledgeMetrics == null, `非法指标变体 ${i} 被写入`);
+      assert.equal(rows.items[0].state, "settled", `非法指标变体 ${i} 破坏结算`);
+    }
+  });
+
+  await t.test("10. 内部凭证缺失且未开放：降级清空 citations，消息仍可写", async (st) => {
+    const closed = await startPocketBase(st, { LEMO_INTERNAL_SECRET: "", LEMO_INTERNAL_ALLOW_OPEN: "" });
+    const pwd = randomBytes(18).toString("hex");
+    ok(await closed.superuser.request("POST", "/api/collections/users/records", {
+      handle: "cite_closed", name: "cite_closed", password: pwd, passwordConfirm: pwd, verified: true,
+    }));
+    const user = await closed.api.signIn("users", "cite_closed", pwd);
+    const conv = ok(await user.request("POST", "/api/collections/agent_conversations/records", {
+      ownerId: user.user.id, title: "缺失凭证",
+    }));
+    const created = ok(await raw(
+      closed.baseUrl,
+      "POST",
+      "/api/collections/agent_messages/records",
+      user.token,
+      messageData(user, String(conv.id), { citations: [citation()] }),
+    ));
+    const row = ok(await closed.superuser.request("GET", `/api/collections/agent_messages/records/${created.id}`));
+    assert.ok(row.citations == null, "缺失凭证时未清空 citations");
+    assert.equal(row.content, "答案 [S1]", "降级不应阻断消息本身");
   });
 });
