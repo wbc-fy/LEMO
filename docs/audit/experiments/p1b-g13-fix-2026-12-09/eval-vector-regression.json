@@ -1,0 +1,209 @@
+{
+  "summary": {
+    "questions": 12,
+    "candidate_recall@5": 0.9167,
+    "evidence_recall@5": 0.9167,
+    "full_evidence@5": 0.9167,
+    "numerator": {
+      "candidate": 11,
+      "evidence": 11,
+      "full": 11
+    },
+    "denominator": 12,
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "split": "regression",
+    "top_k": 5
+  },
+  "details": [
+    {
+      "id": "held-001",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-001-1",
+        "ev-held-001-2"
+      ],
+      "matched_evidence": [
+        "ev-held-001-1",
+        "ev-held-001-2"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.615044,
+      "top_section": "图片数量"
+    },
+    {
+      "id": "held-002",
+      "question": "预拼装拼到一半退出，再回来还能接着拼吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-002-1"
+      ],
+      "matched_evidence": [
+        "ev-held-002-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.578242,
+      "top_section": "正文"
+    },
+    {
+      "id": "held-003",
+      "question": "小乐回答到一半卡住了怎么办？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "sufficient",
+      "top_score": 0.591928,
+      "top_section": "工具次数"
+    },
+    {
+      "id": "held-004",
+      "question": "一个账号能同时问两个问题吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-004-1"
+      ],
+      "matched_evidence": [
+        "ev-held-004-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.631027,
+      "top_section": "并发"
+    },
+    {
+      "id": "held-005",
+      "question": "没有模型文件的改件也能投稿吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-005-1"
+      ],
+      "matched_evidence": [
+        "ev-held-005-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.684274,
+      "top_section": "无文件改件"
+    },
+    {
+      "id": "held-006",
+      "question": "拉黑之后对方还能给我发私信吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-006-1"
+      ],
+      "matched_evidence": [
+        "ev-held-006-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.773498,
+      "top_section": "正文"
+    },
+    {
+      "id": "held-007",
+      "question": "手机上在哪儿看备案号？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-007-1"
+      ],
+      "matched_evidence": [
+        "ev-held-007-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.664963,
+      "top_section": "备案信息"
+    },
+    {
+      "id": "held-008",
+      "question": "工具箱的颜色换算能保证上漆效果吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-008-1"
+      ],
+      "matched_evidence": [
+        "ev-held-008-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.736797,
+      "top_section": "颜色换算"
+    },
+    {
+      "id": "held-009",
+      "question": "删掉的对话还会出现在历史列表里吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-009-1"
+      ],
+      "matched_evidence": [
+        "ev-held-009-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.721501,
+      "top_section": "删除"
+    },
+    {
+      "id": "held-010",
+      "question": "被拉黑的人能查到是谁拉黑的吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-010-1"
+      ],
+      "matched_evidence": [
+        "ev-held-010-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.689394,
+      "top_section": "反枚举"
+    },
+    {
+      "id": "held-011",
+      "question": "举报之后在哪里看处理记录？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-011-1"
+      ],
+      "matched_evidence": [
+        "ev-held-011-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.694885,
+      "top_section": "举报记录"
+    },
+    {
+      "id": "held-012",
+      "question": "小乐一轮最多能调用几次工具？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-held-012-1"
+      ],
+      "matched_evidence": [
+        "ev-held-012-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.738651,
+      "top_section": "工具次数"
+    }
+  ]
+}

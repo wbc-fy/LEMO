@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,6 +70,27 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
+
+CREATE TABLE IF NOT EXISTS chunk_vectors (
+  chunk_id TEXT PRIMARY KEY REFERENCES chunks(chunk_id) ON DELETE CASCADE,
+  doc_id TEXT NOT NULL,
+  model_revision TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  vec BLOB NOT NULL,
+  norm REAL NOT NULL,
+  checksum TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_vectors_doc ON chunk_vectors(doc_id);
+
+CREATE TABLE IF NOT EXISTS model_registry (
+  model_revision TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  license TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  created TEXT NOT NULL
+);
 """
 
 FTS_SCHEMA = """
@@ -95,6 +117,18 @@ class IndexFormatMismatch(RuntimeError):
 
 class IndexModeMismatch(RuntimeError):
     """库的 mode/namespace 与本次打开时声明的不一致（禁止跨模式复用）。"""
+
+
+class IndexUnavailable(RuntimeError):
+    """授权健康状态不允许对外提供检索（授权清单缺失/损坏后必须失败关闭）。"""
+
+
+class QueryTimeout(RuntimeError):
+    """SQLite 查询超过截止时间（progress handler 中断）。"""
+
+
+class VectorIndexMismatch(RuntimeError):
+    """启用模型时向量数量/维度/模型版本与切片不一致（R1）。"""
 
 
 @dataclass
@@ -146,6 +180,13 @@ class Snapshot:
     rows: list[SearchRow]
 
 
+@dataclass
+class HybridSnapshot:
+    index_version: str
+    keyword_rows: list[SearchRow]
+    vector_rows: list[sqlite3.Row]
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -168,6 +209,7 @@ class Store:
         *,
         mode: str = "formal",
         namespace: str = FORMAL_NAMESPACE,
+        model_revision: str = MODEL_REVISION,
     ):
         if mode not in MODES:
             raise ValueError(f"未知模式：{mode}")
@@ -175,6 +217,7 @@ class Store:
             raise ValueError("namespace 必须是非空字符串")
         self.mode = mode
         self.namespace = namespace
+        self.model_revision = model_revision
         self.db_path = Path(db_path)
         if str(self.db_path) != ":memory:":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -189,7 +232,7 @@ class Store:
         if self.fts_available:
             self._ensure_fts_consistency()
         self._set_meta("format", FORMAT_VERSION)
-        self._set_meta("model", MODEL_REVISION)
+        self._set_meta("model", self.model_revision)
         self._set_meta("preprocess", preprocess_fingerprint())
         self._set_meta("preprocess_json", str(PREPROCESS))
         self._set_meta("mode", mode)
@@ -212,7 +255,7 @@ class Store:
             return  # 全新空库
         expected = {
             "format": FORMAT_VERSION,
-            "model": MODEL_REVISION,
+            "model": self.model_revision,
             "preprocess": preprocess_fingerprint(),
         }
         actual = {
@@ -251,15 +294,18 @@ class Store:
             return False
 
     def _ensure_fts_consistency(self) -> None:
-        """FTS 与 chunks 行数不一致（降级期导入/重建失败）时，从 chunks 完整重建。"""
+        """FTS 与 chunks 行数或内容不一致时，从 chunks 完整重建（债务 3）。"""
         chunk_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
         fts_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
-        if chunk_count != fts_count:
+        content_ok = chunk_count == fts_count and self.ft_digest() == self._chunks_digest()
+        if not content_ok:
             self.rebuild_fts()
             chunk_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
             fts_count = int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
-            if chunk_count != fts_count:
-                raise RuntimeError(f"FTS 重建后行数仍不一致：chunks={chunk_count} fts={fts_count}")
+            if chunk_count != fts_count or self.ft_digest() != self._chunks_digest():
+                raise RuntimeError(
+                    f"FTS 重建后仍不一致：chunks={chunk_count} fts={fts_count}"
+                )
 
     @_locked
     def rebuild_fts(self) -> int:
@@ -277,7 +323,28 @@ class Store:
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
+        self._set_meta("fts_digest", self.ft_digest())
         return int(self.conn.execute("SELECT COUNT(*) FROM chunks_fts").fetchone()[0])
+
+    @_locked
+    def ft_digest(self) -> str:
+        """FTS 内容级校验（债务 3）：行数相同但内容不同也能发现。"""
+        import hashlib
+
+        rows = self.conn.execute(
+            "SELECT rowid, chunk_id, tokens FROM chunks_fts ORDER BY rowid"
+        ).fetchall()
+        payload = "\n".join(f"{row[0]}\t{row[1]}\t{row[2]}" for row in rows)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+    def _chunks_digest(self) -> str:
+        import hashlib
+
+        rows = self.conn.execute(
+            "SELECT rowid, chunk_id, tokens FROM chunks ORDER BY rowid"
+        ).fetchall()
+        payload = "\n".join(f"{row[0]}\t{row[1]}\t{row[2]}" for row in rows)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
     # ---------- meta ----------
     def _set_meta(self, key: str, value: str) -> None:
@@ -292,7 +359,7 @@ class Store:
         return None if row is None else str(row["value"])
 
     def _refresh_version(self) -> str:
-        version = compute_index_version(self.conn)
+        version = compute_index_version(self.conn, self.model_revision)
         self._set_meta("index_version", version)
         return version
 
@@ -307,6 +374,35 @@ class Store:
     def recompute_version(self) -> str:
         """重算并落库；用于状态位修改后的重放与测试。"""
         return self._refresh_version()
+
+    # ---------- 授权健康状态（T1） ----------
+    @_locked
+    def set_auth_health(self, status: str, manifest_sha256: str, *, reason: str = "") -> None:
+        if status not in {"ok", "degraded"}:
+            raise ValueError(f"未知授权健康状态：{status}")
+        self._set_meta("auth_health", status)
+        self._set_meta("auth_manifest_sha256", manifest_sha256)
+        self._set_meta("auth_checked_at", utc_now())
+        self._set_meta("auth_reason", reason)
+
+    @_locked
+    def auth_status(self) -> dict[str, str]:
+        return {
+            "health": self.get_meta("auth_health") or "unknown",
+            "manifest_sha256": self.get_meta("auth_manifest_sha256") or "",
+            "checked_at": self.get_meta("auth_checked_at") or "",
+            "reason": self.get_meta("auth_reason") or "",
+        }
+
+    @_locked
+    def assert_retrieval_allowed(self) -> None:
+        """有文档时，授权健康必须是 ok；否则失败关闭（T1）。"""
+        if self.stats()["docs"] == 0:
+            return
+        status = self.auth_status()
+        if status["health"] != "ok":
+            reason = status["reason"] or "授权清单未成功校验"
+            raise IndexUnavailable(f"知识索引授权状态不可用：{reason}")
 
     # ---------- 读取 ----------
     @_locked
@@ -346,7 +442,14 @@ class Store:
 
     # ---------- 写入（单事务） ----------
     @_locked
-    def upsert_document(self, doc: DocRecord, chunks: list[StoredChunk], replace: bool = True) -> str:
+    def upsert_document(
+        self,
+        doc: DocRecord,
+        chunks: list[StoredChunk],
+        replace: bool = True,
+        vectors: list[tuple[str, bytes, float, str]] | None = None,
+        model_revision: str | None = None,
+    ) -> str:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             existing = self.get_document(doc.source_id)
@@ -410,7 +513,27 @@ class Store:
                         "INSERT INTO chunks_fts(rowid, chunk_id, tokens) VALUES (?, ?, ?)",
                         (int(cursor.lastrowid), chunk.chunk_id, chunk.tokens),
                     )
+            # 向量与文档/切片同一事务：修改/删除/撤销不会留下孤立向量。
+            if vectors:
+                if not model_revision:
+                    raise ValueError("写入向量必须提供 model_revision")
+                for chunk_id, vec, norm, checksum in vectors:
+                    self.conn.execute(
+                        "INSERT INTO chunk_vectors(chunk_id, doc_id, model_revision, dim, vec, norm, checksum) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            chunk_id,
+                            doc.doc_id,
+                            model_revision,
+                            len(vec) // 4,
+                            sqlite3.Binary(vec),
+                            float(norm),
+                            checksum,
+                        ),
+                    )
             # 版本与数据在同一个事务里提交：不存在"数据新、版本旧"的窗口。
+            if self.fts_available:
+                self._set_meta("fts_digest", self.ft_digest())
             self._refresh_version()
             self.conn.execute("COMMIT")
         except Exception:
@@ -444,26 +567,222 @@ class Store:
             )
         self.conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
 
-    # ---------- 检索 ----------
+    # ---------- 向量（P1-B） ----------
     @_locked
-    def retrieve_snapshot(self, tokens: list[str], top_k: int) -> Snapshot:
-        """一致读：版本与命中行在同一个读事务里取，拿不到就返回空快照。"""
-        self.conn.execute("BEGIN")
+    def register_model(self, revision: str, name: str, license_name: str, dim: int, source: str) -> None:
+        self.conn.execute(
+            "INSERT INTO model_registry(model_revision, name, license, dim, source, created) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(model_revision) DO UPDATE SET "
+            "name=excluded.name, license=excluded.license, dim=excluded.dim, source=excluded.source",
+            (revision, name, license_name, int(dim), source, utc_now()),
+        )
+
+    @_locked
+    def upsert_vectors(self, doc_id: str, model_revision: str, rows: list[tuple[str, bytes, float, str]]) -> int:
+        """rows: (chunk_id, vec_bytes, norm, checksum)。同文档整体替换，事务内更新版本。"""
+        self.conn.execute("BEGIN IMMEDIATE")
         try:
-            version = self.get_meta("index_version") or self._refresh_version()
-            rows = self._search_rows(tokens, top_k)
+            self.conn.execute("DELETE FROM chunk_vectors WHERE doc_id = ?", (doc_id,))
+            for chunk_id, vec, norm, checksum in rows:
+                dim = len(vec) // 4
+                self.conn.execute(
+                    "INSERT INTO chunk_vectors(chunk_id, doc_id, model_revision, dim, vec, norm, checksum) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (chunk_id, doc_id, model_revision, int(dim), sqlite3.Binary(vec), float(norm), checksum),
+                )
+            self._refresh_version()
             self.conn.execute("COMMIT")
-            return Snapshot(index_version=version, rows=rows)
         except Exception:
             self.conn.execute("ROLLBACK")
             raise
+        return len(rows)
+
+    @_locked
+    def delete_vectors_for_doc(self, doc_id: str) -> int:
+        cursor = self.conn.execute("DELETE FROM chunk_vectors WHERE doc_id = ?", (doc_id,))
+        if cursor.rowcount:
+            self._refresh_version()
+        return int(cursor.rowcount or 0)
+
+    def load_vectors(self, model_revision: str) -> list[sqlite3.Row]:
+        """独立读连接加载向量（债务 4）；文件库用 query_only 连接，避免与写入互锁。"""
+        reader = self._reader_connection()
+        conn = reader or self.conn
+        try:
+            return conn.execute(
+                "SELECT v.chunk_id, v.doc_id, v.dim, v.vec, v.checksum, v.model_revision, "
+                "c.section_path, c.text, c.tokens, d.source_id, d.source_url, d.source_updated_at, d.license "
+                "FROM chunk_vectors v JOIN chunks c ON c.chunk_id = v.chunk_id "
+                "JOIN docs d ON d.doc_id = c.doc_id "
+                "WHERE v.model_revision = ? AND d.active = 1 AND d.authorization_status = 'approved' "
+                "AND d.review_status = 'approved' AND d.visibility = 'public' "
+                "AND d.license IN (" + ",".join("?" for _ in sorted(ALLOWED_LICENSES)) + ") "
+                "ORDER BY v.chunk_id",
+                [model_revision, *sorted(ALLOWED_LICENSES)],
+            ).fetchall()
+        finally:
+            if reader is not None:
+                reader.close()
+
+    @_locked
+    def vector_stats(self, model_revision: str) -> dict[str, int]:
+        row = self.conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(dim), 0) FROM chunk_vectors WHERE model_revision = ?",
+            (model_revision,),
+        ).fetchone()
+        return {"vectors": int(row[0]), "dim": int(row[1])}
+
+    @_locked
+    def doc_vector_count(self, doc_id: str, model_revision: str) -> int:
+        row = self.conn.execute(
+            "SELECT COUNT(*) FROM chunk_vectors WHERE doc_id = ? AND model_revision = ?",
+            (doc_id, model_revision),
+        ).fetchone()
+        return int(row[0])
+
+    @_locked
+    def assert_vector_consistency(self, expected_dim: int, model_revision: str) -> None:
+        """启用模型时：索引切片数、有效向量数、维度与模型版本必须一致（R1）。"""
+        if model_revision in {"", "none"}:
+            return
+        if self.model_revision != model_revision:
+            raise VectorIndexMismatch(
+                f"模型版本不一致：库 {self.model_revision}，请求 {model_revision}"
+            )
+        licenses = sorted(ALLOWED_LICENSES)
+        placeholders = ",".join("?" for _ in licenses)
+        chunk_count = int(
+            self.conn.execute(
+                "SELECT COUNT(*) FROM chunks c JOIN docs d ON d.doc_id = c.doc_id "
+                f"WHERE {DOC_FILTER.format(licenses=placeholders)}",
+                licenses,
+            ).fetchone()[0]
+        )
+        if chunk_count == 0:
+            return
+        rows = self.conn.execute(
+            "SELECT v.dim, COUNT(*) FROM chunk_vectors v "
+            "JOIN chunks c ON c.chunk_id = v.chunk_id "
+            "JOIN docs d ON d.doc_id = c.doc_id "
+            f"WHERE v.model_revision = ? AND {DOC_FILTER.format(licenses=placeholders)} "
+            "GROUP BY v.dim",
+            [model_revision, *licenses],
+        ).fetchall()
+        vector_count = sum(int(row[1]) for row in rows)
+        dims = {int(row[0]) for row in rows}
+        if vector_count != chunk_count or dims != {int(expected_dim)}:
+            raise VectorIndexMismatch(
+                f"向量索引不一致：切片 {chunk_count}、有效向量 {vector_count}、维度 {sorted(dims)}，"
+                f"期望维度 {expected_dim}；请全量重建"
+            )
+
+    # ---------- 检索 ----------
+    def _reader_connection(self) -> sqlite3.Connection | None:
+        if str(self.db_path) == ":memory:":
+            return None
+        conn = sqlite3.connect(self.db_path, isolation_level=None, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA query_only = ON")
+        return conn
+
+    @_locked
+    def retrieve_snapshot(self, tokens: list[str], top_k: int, deadline_ms: float | None = None) -> Snapshot:
+        """一致读：版本与命中行在同一个读事务里取；可用 progress handler 中断超时查询。"""
+        reader = self._reader_connection()
+        conn = reader or self.conn
+        deadline = None if deadline_ms is None else time.monotonic() + deadline_ms / 1000.0
+        if deadline is not None:
+            conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+        conn.execute("BEGIN")
+        try:
+            version_row = conn.execute("SELECT value FROM meta WHERE key = 'index_version'").fetchone()
+            version = str(version_row["value"]) if version_row else self.index_version()
+            rows = self._search_rows(tokens, top_k, conn)
+            conn.execute("COMMIT")
+            return Snapshot(index_version=version, rows=rows)
+        except sqlite3.OperationalError as exc:
+            conn.execute("ROLLBACK")
+            if "interrupted" in str(exc):
+                raise QueryTimeout("索引查询超时") from exc
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            if deadline is not None:
+                conn.set_progress_handler(None, 0)
+            if reader is not None:
+                reader.close()
+
+    @_locked
+    def hybrid_snapshot(
+        self,
+        tokens: list[str],
+        top_k: int,
+        *,
+        model_revision: str,
+        include_keyword: bool,
+        include_vectors: bool,
+        deadline_ms: float | None = None,
+    ) -> HybridSnapshot:
+        """R3：授权健康、关键词候选、向量候选与版本必须来自同一个读事务。"""
+        reader = self._reader_connection()
+        conn = reader or self.conn
+        deadline = None if deadline_ms is None else time.monotonic() + deadline_ms / 1000.0
+        if deadline is not None:
+            conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+        conn.execute("BEGIN")
+        try:
+            version_row = conn.execute("SELECT value FROM meta WHERE key = 'index_version'").fetchone()
+            version = str(version_row["value"]) if version_row else self.index_version()
+            doc_count_row = conn.execute("SELECT COUNT(*) FROM docs").fetchone()
+            health_rows = {
+                str(row["key"]): str(row["value"])
+                for row in conn.execute(
+                    "SELECT key, value FROM meta WHERE key IN ('auth_health','auth_reason')"
+                )
+            }
+            if int(doc_count_row[0]) > 0 and health_rows.get("auth_health") != "ok":
+                reason = health_rows.get("auth_reason") or "授权清单未成功校验"
+                raise IndexUnavailable(f"知识索引授权状态不可用：{reason}")
+
+            keyword_rows = self._search_rows(tokens, top_k, conn) if include_keyword and tokens else []
+            vector_rows: list[sqlite3.Row] = []
+            if include_vectors:
+                licenses = sorted(ALLOWED_LICENSES)
+                vector_rows = conn.execute(
+                    "SELECT v.chunk_id, v.doc_id, v.dim, v.vec, v.checksum, v.model_revision, "
+                    "c.section_path, c.text, c.tokens, d.source_id, d.source_url, d.source_updated_at, d.license "
+                    "FROM chunk_vectors v JOIN chunks c ON c.chunk_id = v.chunk_id "
+                    "JOIN docs d ON d.doc_id = c.doc_id "
+                    "WHERE v.model_revision = ? AND d.active = 1 AND d.authorization_status = 'approved' "
+                    "AND d.review_status = 'approved' AND d.visibility = 'public' "
+                    "AND d.license IN (" + ",".join("?" for _ in licenses) + ") "
+                    "ORDER BY v.chunk_id",
+                    [model_revision, *licenses],
+                ).fetchall()
+            conn.execute("COMMIT")
+            return HybridSnapshot(version, keyword_rows, vector_rows)
+        except sqlite3.OperationalError as exc:
+            conn.execute("ROLLBACK")
+            if "interrupted" in str(exc):
+                raise QueryTimeout("索引查询超时") from exc
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            if deadline is not None:
+                conn.set_progress_handler(None, 0)
+            if reader is not None:
+                reader.close()
 
     @_locked
     def search(self, tokens: list[str], top_k: int) -> list[SearchRow]:
         """兼容入口（测试/工具用）；生产检索走 retrieve_snapshot。"""
-        return self._search_rows(tokens, top_k)
+        return self._search_rows(tokens, top_k, self.conn)
 
-    def _search_rows(self, tokens: list[str], top_k: int) -> list[SearchRow]:
+    def _search_rows(self, tokens: list[str], top_k: int, conn: sqlite3.Connection) -> list[SearchRow]:
         if not tokens:
             return []
         licenses = sorted(ALLOWED_LICENSES)
@@ -484,9 +803,11 @@ class Store:
                 LIMIT ?
             """
             try:
-                rows = self.conn.execute(sql, [match, *params, max(top_k * 5, top_k)]).fetchall()
+                rows = conn.execute(sql, [match, *params, max(top_k * 5, top_k)]).fetchall()
                 return [self._to_search_row(row) for row in rows]
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as exc:
+                if "interrupted" in str(exc):
+                    raise
                 # FTS 语法/引擎异常：退回全表扫描，绝不让异常穿透到 API。
                 pass
 
@@ -498,7 +819,7 @@ class Store:
             WHERE {DOC_FILTER.format(licenses=placeholders)}
             ORDER BY c.doc_id, c.ordinal
         """
-        rows = self.conn.execute(scan_sql, params).fetchall()
+        rows = conn.execute(scan_sql, params).fetchall()
         return [self._to_search_row(row) for row in rows]
 
     @staticmethod

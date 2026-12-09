@@ -1,0 +1,10 @@
+{
+  "name": "bge-small-zh-v1.5",
+  "revision": "bszh15-2026-12-09",
+  "dim": 512,
+  "license": "MIT",
+  "files": {
+    "model.onnx": "<sha256 of model.onnx>",
+    "tokenizer.json": "<sha256 of tokenizer.json>"
+  }
+}

@@ -1,0 +1,51 @@
+[
+  {
+    "model": "bge-small-zh-v1.5",
+    "health": {
+      "status": "ok",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.e3b0c44298fc1c14",
+      "docs": 0,
+      "chunks": 0,
+      "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "format": "2",
+      "mode": "fixture",
+      "namespace": "fixture:model",
+      "auth_health": "unknown",
+      "auth_checked_at": "",
+      "auth_reason": "",
+      "vectors": 0,
+      "model_dim": 0,
+      "uptime_s": 0
+    },
+    "import_rc": 0,
+    "health_after_restart": {
+      "status": "ok",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.fa227ddd9d3ba7e8",
+      "docs": 8,
+      "chunks": 31,
+      "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "format": "2",
+      "mode": "fixture",
+      "namespace": "fixture:model",
+      "auth_health": "ok",
+      "auth_checked_at": "2026-12-08T21:26:16+00:00",
+      "auth_reason": "",
+      "vectors": 31,
+      "model_dim": 512,
+      "uptime_s": 0
+    },
+    "query_ms": 494.5,
+    "hits": 5,
+    "status": "ok",
+    "cgroup_current_mb": 214.6,
+    "cgroup_peak_mb": 225.1,
+    "ok": true
+  },
+  {
+    "model": "bge-m3",
+    "ok": false,
+    "reason": "容器未就绪（512m 限额下加载失败/OOM）",
+    "state": "exited oom=true exit=137",
+    "logs": ""
+  }
+]

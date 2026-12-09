@@ -32,6 +32,7 @@ from .paths import (
 )
 from .store import DocRecord, Store, StoredChunk
 from .version import metadata_fingerprint
+from .embedding import Embedder, validate_vector
 
 
 class AuthorizationError(ValueError):
@@ -192,37 +193,56 @@ def parse_authorization(raw: object, index: int) -> Authorization:
 
 
 def load_authorizations(path: Path) -> tuple[dict[str, Authorization], list[str]]:
+    """从文件读取并解析；CLI 应改用 bytes 版本，保证哈希与解析是同一份字节。"""
+    return load_authorizations_bytes(path.read_bytes())
+
+
+def load_authorizations_bytes(data: bytes) -> tuple[dict[str, Authorization], list[str]]:
     """返回（有效记录, 错误列表）。整份清单结构错误直接抛；单条记录错误进 errors。
 
-    S1：重复 source_id 不接受"先到先得"——所有重复记录一并作废，涉及的文档由对账逻辑下线。
+    S1/T2：重复 source_id 不接受"先到先得"——按**原始 source_id** 先做重复扫描，
+    即使其中一条字段校验失败，也要把同名记录全部作废，防止"合法批准 + 非法撤销"并存时仍保留授权。
     """
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(data.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AuthorizationError(f"授权清单不是合法 JSON：{exc}") from exc
     records = payload.get("records") if isinstance(payload, dict) else None
     if not isinstance(records, list):
         raise AuthorizationError("授权清单缺少 records 数组")
 
+    raw_ids: list[str | None] = []
+    counts: dict[str, int] = {}
+    for raw in records:
+        source_id: str | None = None
+        if isinstance(raw, dict):
+            candidate = raw.get("source_id")
+            if isinstance(candidate, str) and candidate.strip():
+                try:
+                    source_id = normalize_source_id(candidate)
+                except UnsafePathError:
+                    source_id = None
+        raw_ids.append(source_id)
+        if source_id is not None:
+            counts[source_id] = counts.get(source_id, 0) + 1
+
     parsed: list[Authorization] = []
     errors: list[str] = []
+    duplicates: set[str] = {key for key, count in counts.items() if count > 1}
     for index, raw in enumerate(records):
+        source_id = raw_ids[index]
+        if source_id is not None and source_id in duplicates:
+            errors.append(
+                f"授权清单 source_id 重复：{source_id}（{counts[source_id]} 条，全部判定无效并下线旧索引）"
+            )
+            continue
         try:
             parsed.append(parse_authorization(raw, index))
         except (AuthorizationError, UnsafePathError) as exc:
             errors.append(str(exc))
 
-    counts: dict[str, int] = {}
-    for auth in parsed:
-        counts[auth.source_id] = counts.get(auth.source_id, 0) + 1
-
     result: dict[str, Authorization] = {}
     for auth in parsed:
-        if counts[auth.source_id] > 1:
-            errors.append(
-                f"授权清单 source_id 重复：{auth.source_id}（{counts[auth.source_id]} 条，全部判定无效并下线旧索引）"
-            )
-            continue
         result[auth.source_id] = auth
     return result, errors
 
@@ -264,11 +284,16 @@ def import_authorized(
     prefix: str = "",
     dry_run: bool = False,
     schema_errors: list[str] | None = None,
+    manifest_sha256: str = "",
+    embedder: Embedder | None = None,
 ) -> ImportReport:
     items: list[ImportItem] = []
     warnings: list[str] = []
     errors = list(schema_errors or [])
     approved_valid: set[str] = set()
+    if not dry_run:
+        # 导入/对账未完成时禁止检索：先降级，完整成功后再恢复 ok。
+        store.set_auth_health("degraded", manifest_sha256 or "", reason="导入与对账进行中")
 
     for source_id in sorted(authorizations):
         auth = authorizations[source_id]
@@ -359,12 +384,32 @@ def import_authorized(
         ]
 
         existing = store.get_document(source_id)
+        vectors: list[tuple[str, bytes, float, str]] | None = None
+        if embedder is not None:
+            matrix = embedder.embed_documents([chunk.text for chunk in stored])
+            if len(matrix) != len(stored):
+                _offline(store, source_id)
+                items.append(ImportItem(source_id, "failed", "向量数量与切片不一致，已下线旧索引"))
+                continue
+            vectors = []
+            for chunk, raw_vector in zip(stored, matrix):
+                vector = validate_vector(raw_vector, embedder.dim)
+                checksum = hashlib.sha256(
+                    vector.tobytes() + embedder.revision.encode("utf-8")
+                ).hexdigest()[:16]
+                norm = float((vector.astype("float64") ** 2).sum() ** 0.5)
+                vectors.append((chunk.chunk_id, vector.tobytes(), norm, checksum))
+
         unchanged = (
             existing is not None
             and str(existing["content_hash"]) == doc.content_hash
             and str(existing["metadata_hash"]) == doc.metadata_hash
             and str(existing["authorization_status"]) == "approved"
             and store.chunk_hashes(doc_id) == [chunk.content_hash for chunk in stored]
+            and (
+                embedder is None
+                or store.doc_vector_count(doc_id, embedder.revision) == len(stored)
+            )
         )
         if unchanged:
             items.append(
@@ -386,12 +431,25 @@ def import_authorized(
                     "dry-run 未写库",
                     chunks=len(stored),
                     content_hash=doc.content_hash,
-                    detail={"hidden_removed": cleaned.hidden_removed},
+                    detail={
+                        "hidden_removed": cleaned.hidden_removed,
+                        "vectors": 0 if vectors is None else len(vectors),
+                    },
                 )
             )
             continue
 
-        action = store.upsert_document(doc, stored, replace=True)
+        if vectors is not None:
+            store.register_model(
+                embedder.revision, type(embedder).__name__, embedder.license, embedder.dim, "local"
+            )
+        action = store.upsert_document(
+            doc,
+            stored,
+            replace=True,
+            vectors=vectors,
+            model_revision=None if embedder is None else embedder.revision,
+        )
         items.append(
             ImportItem(
                 source_id,
@@ -422,12 +480,20 @@ def import_authorized(
     except (UnsafePathError, OSError) as exc:
         warnings.append(f"列出语料文件失败：{exc}")
 
-    return ImportReport(
+    report = ImportReport(
         index_version=store.index_version(),
         items=items,
         warnings=warnings,
         errors=errors,
     )
+    if not dry_run:
+        complete = not errors and report.totals["failed"] == 0
+        if complete:
+            store.set_auth_health("ok", manifest_sha256 or "")
+        else:
+            reason = "; ".join(errors[:3]) if errors else "存在导入失败项，索引保持降级"
+            store.set_auth_health("degraded", manifest_sha256 or "", reason=reason)
+    return report
 
 
 def remove_by_source_id(store: Store, source_id: str) -> bool:

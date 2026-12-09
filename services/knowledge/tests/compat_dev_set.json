@@ -1,0 +1,20 @@
+{
+  "note": "兼容性澄清的独立开发集（2026-12-09）。与 tests/knowledge/eval/negative.jsonl 的公开负例不重合；不用于调参，仅用于规则开发与回归。",
+  "positive": [
+    {"query": "HG 独角兽的改件装到 RG 上通用吗", "expect": "compatibility"},
+    {"query": "MG 普通版跟 Ver.Ka 的改件通用吗", "expect": "compatibility"},
+    {"query": "HG 强袭和 HG 迅雷的骨架能互换吗", "expect": "compatibility"},
+    {"query": "这个改件到底通用还是只能用在 HG 系列模型", "expect": "compatibility"},
+    {"query": "卖家说全系列通用，是真的吗", "expect": "compatibility"},
+    {"query": "1/144 的配件能装到 1/100 上吗", "expect": "compatibility"},
+    {"query": "RG 的关节零件可以用在 MG 上吗", "expect": "compatibility"},
+    {"query": "限定版的贴纸和普通版能通用吗", "expect": "compatibility"}
+  ],
+  "negative": [
+    {"query": "HG 和 RG 有什么区别", "expect": "not_compatibility"},
+    {"query": "介绍一下 RG-19 这款", "expect": "not_compatibility"},
+    {"query": "1/144 和 1/100 的模型哪个好看", "expect": "not_compatibility"},
+    {"query": "怎么发布笔记", "expect": "not_compatibility"},
+    {"query": "展柜的堆积和制作中是什么意思", "expect": "not_compatibility"}
+  ]
+}

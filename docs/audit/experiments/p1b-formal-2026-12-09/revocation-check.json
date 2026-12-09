@@ -1,0 +1,29 @@
+{
+  "target": "docs/help/publish-note.md",
+  "query": "发布笔记最多几张图",
+  "before": [
+    "docs/help/my-posts.md",
+    "docs/help/publish-note.md"
+  ],
+  "revoke_import": {
+    "imported": 0,
+    "updated": 0,
+    "skipped": 19,
+    "revoked": 1,
+    "failed": 0
+  },
+  "after_revoke": [],
+  "restore_import": {
+    "imported": 1,
+    "updated": 0,
+    "skipped": 19,
+    "revoked": 0,
+    "failed": 0
+  },
+  "after_restore": [
+    "docs/help/my-posts.md",
+    "docs/help/publish-note.md"
+  ],
+  "revoke_effective": true,
+  "restore_effective": true
+}

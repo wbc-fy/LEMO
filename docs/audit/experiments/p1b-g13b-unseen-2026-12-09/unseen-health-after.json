@@ -1,0 +1,20 @@
+{
+  "status": "ok",
+  "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+  "docs": 20,
+  "chunks": 59,
+  "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+  "format": "2",
+  "mode": "formal",
+  "namespace": "docs/help",
+  "auth_health": "ok",
+  "auth_checked_at": "2026-12-09T08:04:52+00:00",
+  "auth_reason": "",
+  "vectors": 59,
+  "model_dim": 512,
+  "retrieval_config_version": "v4",
+  "retrieval_config_sha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+  "retrieval_config_frozen": true,
+  "retrieval_engine": "hybrid",
+  "uptime_s": 6
+}

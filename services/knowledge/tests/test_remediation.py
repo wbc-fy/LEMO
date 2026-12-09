@@ -35,7 +35,7 @@ def _load(tmp_path: Path, root: Path, files: list[str] | None = None):
 def _indexed(tmp_path: Path, files: list[str] | None = None) -> tuple[Store, Path, Path]:
     root = copy_corpus(tmp_path / "corpus", names=files)
     auth, authorizations = _load(tmp_path, root, files)
-    store = Store(tmp_path / "index.db")
+    store = Store(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")
     report = import_authorized(store, root=root, authorizations=authorizations, prefix="")
     assert report.totals["failed"] == 0
     return store, root, auth
@@ -156,10 +156,35 @@ def test_formal_mode_rejects_custom_root(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_fixture_mode_rejects_default_db(tmp_path: Path) -> None:
+    """仓库开发默认库（REPO_ROOT/data/knowledge.db）不得被夹具模式写入。"""
     import cli
 
-    code = cli.main(["--mode", "fixture", "--root", str(tmp_path), "stats"])
+    code = cli.main(
+        ["--db", str(cli.DEV_DEFAULT_DB), "--mode", "fixture", "--root", str(tmp_path), "stats"]
+    )
     assert code == 2
+
+
+def test_fixture_mode_allows_other_db_with_matching_namespace(tmp_path: Path) -> None:
+    """容器场景：显式 --namespace 可与 service 对齐，不被默认库守卫误杀。"""
+    import cli
+
+    root = copy_corpus(tmp_path / "corpus", names=["build.md"])
+    db = tmp_path / "other.db"
+    code = cli.main(
+        [
+            "--db",
+            str(db),
+            "--mode",
+            "fixture",
+            "--root",
+            str(root),
+            "--namespace",
+            "fixture:container",
+            "stats",
+        ]
+    )
+    assert code == 0
 
 
 def test_root_symlink_rejected(tmp_path: Path) -> None:
@@ -267,7 +292,9 @@ def test_product_ids_rejected(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["build.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db")) as client:
+    with TestClient(
+        create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem", engine="keyword")
+    ) as client:
         response = client.post("/v1/retrieve", json={"query": "预拼装", "product_ids": ["kit:rg-unicorn"]})
     assert response.status_code == 400
     assert "product_ids" in response.json()["detail"]
@@ -278,7 +305,9 @@ def test_sufficient_message_marks_heuristic(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["publish-note.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db")) as client:
+    with TestClient(
+        create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem", engine="keyword")
+    ) as client:
         body = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
     assert body["evidence_status"] == "sufficient"
     assert "不代表事实已核验" in body["message"]
@@ -411,6 +440,9 @@ class _SlowStore:
     def __init__(self) -> None:
         self._rows: list[object] = []
 
+    def assert_retrieval_allowed(self) -> None:
+        return None
+
     def retrieve_snapshot(self, tokens, top_k):
         time.sleep(0.05)
         from knowledge.store import Snapshot
@@ -448,7 +480,7 @@ def test_fts_rebuilt_when_missing(tmp_path: Path) -> None:
     raw.commit()
     raw.close()
 
-    reopened = Store(tmp_path / "index.db")
+    reopened = Store(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")
     assert reopened.fts_available
     # 重启时发现 FTS 缺失并完整重建，检索与版本都不受影响。
     result = retrieve(reopened, "发布笔记最多几张图", 5)

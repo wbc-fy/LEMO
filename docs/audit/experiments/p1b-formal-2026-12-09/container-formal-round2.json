@@ -1,0 +1,108 @@
+{
+  "round": 2,
+  "recorded_at": "2026-12-09T16:07:16",
+  "import": {
+    "imported": 20,
+    "updated": 0,
+    "skipped": 0,
+    "revoked": 0,
+    "failed": 0
+  },
+  "stats": {
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "docs": 20,
+    "chunks": 59,
+    "fts": true,
+    "format": "2",
+    "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "preprocess": "38461df4",
+    "mode": "formal",
+    "namespace": "docs/help",
+    "auth_health": {
+      "health": "ok",
+      "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+      "checked_at": "2026-12-09T08:07:34+00:00",
+      "reason": ""
+    },
+    "vectors": {
+      "vectors": 59,
+      "dim": 512
+    }
+  },
+  "measurement": {
+    "cold": {
+      "code": 200,
+      "ms": 249.2,
+      "hits": 5,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "status": "ok"
+    },
+    "sequential": {
+      "ok": "40/40",
+      "fail": 0,
+      "p50": 297.3,
+      "p95": 404.8,
+      "p99": 496.4,
+      "max": 500.1,
+      "fail_ms": []
+    },
+    "concurrent": {
+      "ok": "8/8",
+      "fail": 0,
+      "max_ok_ms": 1300.6,
+      "fail_ms": []
+    },
+    "recover": {
+      "ok": "20/20",
+      "p50": 202.1,
+      "p95": 397.1
+    },
+    "memory": {
+      "warm": [
+        231.6,
+        231.6
+      ],
+      "final": [
+        236.1,
+        237.6
+      ]
+    },
+    "consistency": {
+      "same_ids": true,
+      "ids": [
+        "2069fc4cefc753d5",
+        "8968e5802cf2ff52",
+        "d3415e5c471dcdff",
+        "b178018dd14d2d81",
+        "d502862d1c78d7a3"
+      ]
+    }
+  },
+  "limits": {
+    "memory": "512m",
+    "cpus": "1"
+  },
+  "note": "容器内 127.0.0.1 直连（不含 Docker Desktop NAT）；延迟只统计 HTTP 200",
+  "stats_after_restart": {
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "docs": 20,
+    "chunks": 59,
+    "fts": true,
+    "format": "2",
+    "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "preprocess": "38461df4",
+    "mode": "formal",
+    "namespace": "docs/help",
+    "auth_health": {
+      "health": "ok",
+      "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+      "checked_at": "2026-12-09T08:07:34+00:00",
+      "reason": ""
+    },
+    "vectors": {
+      "vectors": 59,
+      "dim": 512
+    }
+  },
+  "restart_consistent": true
+}

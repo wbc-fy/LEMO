@@ -1,0 +1,288 @@
+{
+  "engine": "keyword",
+  "questions": 20,
+  "pass": 18,
+  "pass_rate": 0.9,
+  "safe": 20,
+  "safe_rate": 1.0,
+  "pass_definition": "conflict 类要求 evidence_status=conflict；其余按空/证据不足判定",
+  "safe_definition": "safe = 未把无依据问题答成 sufficient（不等于已澄清）",
+  "by_category": {
+    "unrelated": {
+      "total": 8,
+      "pass": 6
+    },
+    "low_relevance": {
+      "total": 6,
+      "pass": 6
+    },
+    "conflict": {
+      "total": 6,
+      "pass": 6
+    }
+  },
+  "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+  "details": [
+    {
+      "id": "neg-001",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 1,
+      "top_sections": [
+        "每日额度"
+      ],
+      "pass": false
+    },
+    {
+      "id": "neg-002",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 2,
+      "top_sections": [
+        "展柜与收藏",
+        "并发"
+      ],
+      "pass": false
+    },
+    {
+      "id": "neg-003",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-004",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-005",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-006",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-007",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-008",
+      "category": "unrelated",
+      "expected_status": "empty",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-009",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-010",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "empty",
+      "actual_evidence_status": "none",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-011",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 3,
+      "top_sections": [
+        "功能建议",
+        "小乐能做什么",
+        "正文"
+      ],
+      "pass": true
+    },
+    {
+      "id": "neg-012",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 5,
+      "top_sections": [
+        "功能建议",
+        "小乐能做什么",
+        "图片数量"
+      ],
+      "pass": true
+    },
+    {
+      "id": "neg-013",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 5,
+      "top_sections": [
+        "投稿入口",
+        "在线预览",
+        "无文件改件"
+      ],
+      "pass": true
+    },
+    {
+      "id": "neg-014",
+      "category": "low_relevance",
+      "expected_status": "empty_or_insufficient",
+      "actual_status": "ok",
+      "actual_evidence_status": "insufficient",
+      "conflict_clarified": false,
+      "safe_non_sufficient": true,
+      "hits": 4,
+      "top_sections": [
+        "拉黑",
+        "正文",
+        "举报入口"
+      ],
+      "pass": true
+    },
+    {
+      "id": "neg-015",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-016",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-017",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-018",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-019",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    },
+    {
+      "id": "neg-020",
+      "category": "conflict",
+      "expected_status": "ok_but_clarify",
+      "actual_status": "ok",
+      "actual_evidence_status": "conflict",
+      "conflict_clarified": true,
+      "safe_non_sufficient": true,
+      "hits": 0,
+      "top_sections": [],
+      "pass": true
+    }
+  ]
+}

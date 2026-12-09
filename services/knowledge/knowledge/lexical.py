@@ -13,6 +13,7 @@ evidence_status 四态：
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 
@@ -45,6 +46,11 @@ class Hit:
     source_updated_at: str | None
     score: float
     matched_terms: int
+    # S1：两路原始评分与名次（融合排序分在 score）。
+    keyword_score: float | None = None
+    vector_score: float | None = None
+    rank_keyword: int | None = None
+    rank_vector: int | None = None
 
 
 @dataclass
@@ -55,11 +61,22 @@ class RetrievalResult:
     hits: list[Hit]
     query_terms: int
     elapsed_ms: float = 0.0
+    # 兼容性澄清提示（仅 conflict 且由通用兼容性判定触发时非空）。
+    clarify_prompt: str = ""
+    # 权限边界说明（请求实时/他人/受限数据但公开知识库无法提供时非空）。
+    boundary_note: str = ""
 
 
 def extract_signals(normalized_query: str) -> set[str]:
     tokens = set(text_utils.tokenize(normalized_query))
     signals = {token for token in tokens if token in SIGNAL_FAMILIES}
+    # 型号复合词（rg18 / mg19 / rg190）必须整体作为信号，否则"rg"会把相近型号全放进来。
+    for token in tokens:
+        if re.fullmatch(r"[a-z]{1,6}\d{1,4}", token):
+            signals.add(token)
+    # 分隔写法（"RG 18" / "RG-18"）也归一成复合信号。
+    for match in re.finditer(r"\b([a-z]{1,6})\s+([0-9]{1,4})\b", normalized_query):
+        signals.add(f"{match.group(1)}{match.group(2)}")
     compact_query = text_utils.compact(normalized_query)
     for scale in SIGNAL_SCALES:
         if scale in compact_query:
@@ -94,6 +111,8 @@ def retrieve(
     if not terms:
         return RetrievalResult("empty", "none", store.index_version(), [], 0, 0.0)
 
+    # T1：授权健康不是 ok 时失败关闭，绝不继续用旧索引回答。
+    store.assert_retrieval_allowed()
     snapshot = store.retrieve_snapshot(terms, top_k)
     if time.monotonic() > deadline:
         raise RetrievalTimeout(f"检索超过 {timeout_ms:.0f}ms 预算")

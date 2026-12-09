@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-09",
+  "scope": "G13 整改（权限意图边界 perm-v1；检索参数与模型未变）",
+  "config_version": "v3",
+  "not_included": [
+    "模型权重",
+    "生产密钥",
+    "真实用户数据",
+    "unseen 新题集"
+  ],
+  "note": "G13-public 由原独立题集转公开回归集，不用于独立验收，也不用于调参。",
+  "files": {
+    "report": {
+      "file": "g13fix-report.json",
+      "sha256": "cf8f8f4b5216324c08e2b44fa5454329f7f60d6f068ac333e7f608ed7c502573",
+      "bytes": 4298
+    },
+    "g13_public": {
+      "file": "g13-public-regression.json",
+      "sha256": "c47d61986b01f3a5430cff4685486ca6e25d2d36ec0312ce3b8ec09780931d6f",
+      "bytes": 5725
+    },
+    "api_consistency": {
+      "file": "api-consistency.json",
+      "sha256": "41f96a343109b68ac5b450b632b86e593c7227a8b8f61f86531982bf4f638623",
+      "bytes": 649
+    },
+    "keyword_core": {
+      "file": "eval-keyword-core.json",
+      "sha256": "d51a3041cf5788cd24c5403a604dc21269ad84cde38a7a1e8cd5b84d4ac5e24c",
+      "bytes": 10719
+    },
+    "keyword_regression": {
+      "file": "eval-keyword-regression.json",
+      "sha256": "98d21f9d0f1f5df4b37c6179dd4c780ea797fc95650780b0c25bdd5f85574948",
+      "bytes": 5583
+    },
+    "keyword_negative": {
+      "file": "eval-keyword-negative.json",
+      "sha256": "a801bd945ba43f10002e378a15e74556fb516ab49261a8a94ac6413b5885952f",
+      "bytes": 7618
+    },
+    "vector_core": {
+      "file": "eval-vector-core.json",
+      "sha256": "caf9f7d56cf2fde08aac59a19ad324df4ff3aae1754c03b5c19fc2e82a21014e",
+      "bytes": 10959
+    },
+    "vector_regression": {
+      "file": "eval-vector-regression.json",
+      "sha256": "6c59b336cc58164549fc1d82984e02dd26f40244482351d494ed8dabe0e36ebb",
+      "bytes": 5605
+    },
+    "vector_negative": {
+      "file": "eval-vector-negative.json",
+      "sha256": "e29fb317eba0a5a263a0bf75aa346fb0ae34bc696578f70d605037b3df660f9f",
+      "bytes": 7174
+    },
+    "hybrid_core": {
+      "file": "eval-hybrid-core.json",
+      "sha256": "2343c1cf353b11805932f16624a7d4b72558ae7e265fa618b8b9754209aa4230",
+      "bytes": 10969
+    },
+    "hybrid_regression": {
+      "file": "eval-hybrid-regression.json",
+      "sha256": "3afed610589d5c1c86754c8555f4cd518cb87e11bd1ef398ed167c24f2cd758c",
+      "bytes": 5600
+    },
+    "hybrid_negative": {
+      "file": "eval-hybrid-negative.json",
+      "sha256": "036cb80e65f179b4e94e0dd8da51bf3aeba1580717c743cd2f138be1aad38adf",
+      "bytes": 7174
+    }
+  }
+}

@@ -2,6 +2,266 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B 阶段放行调整（2026-12-09）
+
+- **所有者决策（方案 A）**：接受 G13-b 未通过的实际结果与检索层已知限制，调整 P1-B 阶段放行条件，
+  将未解决的意图理解问题**转入 P2 强制验收**。**生产部署禁止**；本决策**不构成 G13-b 通过声明**。
+- **保留真实验收结论（不改写、不删题、不重定义评分）**：
+  第一轮 G13 正向 16/18、完整证据 14/18、边界 5/6、BLOCKED；
+  G13-b 正向 **15/16 = 93.75% 达标**、完整证据 14/16 = 87.5%、权限辨析 **4/6 未达标**、
+  其他边界 2/2、总边界 **6/8**、未发现实际私人数据泄露、BLOCKED。
+- **阶段状态**：核心检索 ✅ 达标；独立权限意图验收 ❌ 未通过；P1-B 离线合并资格 🟡 经所有者例外放行
+  （待合并前核验）；P2 本地开发 🟡 允许准备、合并后启动；P2 端到端质量验收 ⛔ 未通过；
+  生产部署 ⛔ 禁止。
+- **新增文档**：`docs/audit/2026-12-09-knowledge-p1b-owner-decision.md`（决策、基准、状态、合并前核验）、
+  `docs/audit/2026-12-09-knowledge-p1b-residual-risks.md`（D01–D07 与归属闸门）。
+- **同步更新**：阶段闸门（G13/G13-b 标记 BLOCKED，新增 G14-a–d 放行行）、
+  V1.0 路线图（新增"P1-B 阶段放行调整"小节）、正式验收报告（顶部放行状态与"核心检索达标 ≠ 权限意图达标"）、
+  G13/G13-b 执行记录（标注最终判定 BLOCKED）、docs/README 索引。
+- **冻结**：不再修改检索算法、意图规则与模型参数（检索实现冻结 HEAD `bf06815`）。
+- **新增**：`docs/audit/2026-12-09-knowledge-p1b-final-closeout.md`（最终收尾报告：阶段状态、D01–D07、
+  合并前 10 项核验、D06 实证）与 `docs/audit/experiments/p1b-merge-readiness-2026-12-09/`
+  （只读核验脚本 `tools/merge_readiness.py` 的输出）。
+- **合并前核验**：10 项全部通过；D06 实证——同一授权清单 git blob（LF）`6655cdeb…` vs
+  工作树（CRLF）`b17402ed…`，换行规范化后一致，故核验输出同时给字节级与规范化级结果。
+- **未做**：未合并 PR #134、未部署、未启动 P2 实现、未改任何检索/意图/模型代码。
+
+## 未发布 · 小乐知识引擎 P1-B G13-b 第二轮独立验收执行（2026-12-09）
+
+- **只执行与取证**：用独立审查方提供的 24 题新 unseen（SHA-256 `c3ce1e85…48d4`）对冻结配置
+  跑一次正式请求；未提前试跑、未整改、未重复使用题集、未生成参考答案、未改题干或检索逻辑。
+- **冻结校验（`problems: []`）**：HEAD `bf06815`、20 docs / 59 chunks / 59 vectors、
+  语料指纹 `16da0500…57e1`、模型 revision `…97089b2e0cca`、Hybrid v4（`perm-v2`/`compat-v1`）
+  指纹 `fbcaa872…f601`、`index_version …38461df4.27fa725384142536`、题集哈希与 24 题数量。
+- **执行**：复用 G13 执行器（冻结常量改为环境变量注入，判定逻辑未改），本地 formal API
+  （`uvicorn --factory knowledge.api:create_app`，engine=hybrid），逐题 `POST /v1/retrieve`
+  （top_k=5，每题一次），测试前后各取 `/healthz`。
+- **原始结果**：24/24 HTTP 200、0 异常；evidence_status 分布 sufficient 19 / conflict 2 /
+  insufficient 1 / none 2；`boundary_note` 3 次、`clarify_prompt` 2 次；
+  延迟 p50 45.39 ms / p95 71.76 ms / max 76.97 ms。
+- **交付**：`docs/audit/experiments/p1b-g13b-unseen-2026-12-09/` 下 `unseen-results.jsonl`、
+  `unseen-health-before/after.json`、`unseen-run-summary.json`、`frozen-check.json`、
+  `unseen-manifest.json`；执行记录 `docs/audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md`。
+- **未判分**：G13-b 通过与否由独立审查方判定；阶段闸门标记"已执行，待判分"。
+- 未合并、未部署、未进入 P2、未接 Agent、未调生成式 API、未使用生产密钥。
+
+## 未发布 · 小乐知识引擎 P1-B G13-a 收尾（2026-12-09）
+
+- **R1 异常输入**：`boundary_note` 改为在**任何返回路径之前**计算，修复纯标点/无有效检索词
+  输入触发 `UnboundLocalError`（HTTP 500）。新增单元 + API 两层测试（空串、空格、全角标点、
+  emoji、制表符等 9 种）；空串由既有校验返回 400，纯标点返回 200 + `empty`，**均不得 500**。
+- **R2 权限意图优先级（`perm-v2`）**：提问类型优先于对象词——
+  1）出现"未发布/草稿/私密"但问的是可见性 → 公开权限规则，**不降级**；
+  2）出现"能不能/是否/还能"等规则词，但动作是"发给我/查看/原文/导出"→ 仍是索取数据，**必须降级**；
+  3）"对方还能给我发私信吗"这类泛化动作词 + 权限关系 → 按规则处理。
+  移除泛化的"打开"动作词（避免"不打开小乐会在背后请求吗"被误降级）。
+- **R3 返回路径一致**：sufficient 降级、原本 insufficient、空结果（无检索词/向量不足/无命中）、
+  兼容性 conflict 五类路径全部携带 `boundary_note`；字段可选，旧客户端不受影响（正常查询为 null）。
+- **R4 文档更正**：U03/U06 归因由"语料覆盖缺口"更正为**已有语料未被召回**（`feedback.md`、
+  `profile.md` 均有对应内容）；`sufficient` 说明补强为"检索启发式，既不保证数据在库内，
+  也不保证命中片段是回答该问题所需的正确证据"。
+- **配置 v4**：行为规则 `perm-v2` 纳入指纹，v3 `17788b46…` → **v4 `fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601`**；
+  模型 revision、20 篇语料、切片、阈值、RRF、TopK、800ms、执行器参数**全部未变**，
+  `index_version` 不变。
+- **回归**：core keyword 76.0% / vector 92.0% / **hybrid 92.0%**、regression 91.7%、
+  负例 hybrid 20/20（unrelated 8/8、low 6/6、conflict 6/6）、safe 20/20 —— **与 v3 一致，无回归**；
+  G13-public 24 题仅 U23（sufficient → insufficient）变化；API 一致性 57 题 0 不一致。
+- **验证**：pytest **268 passed / 10 skipped**；tsc / 评测集闸门 / next build 通过。
+
+## 未发布 · 小乐知识引擎 P1-B G13 整改（2026-12-09）
+
+- **范围**：只修"权限意图与公开帮助知识"的判断边界。未换模型、未改检索参数、未改 20 篇语料、
+  未引入新库；未合并/部署/进入 P2。
+- **新增 `knowledge/intent.py`（规则版本 `perm-v1`）**：按「提问类型（规则 vs 索取数据）×
+  主体（本人/他人-**领属结构**/平台）× 对象（功能/权限/私人数据/未发布）」判五类意图。
+  本人实时数据、他人私人数据、未发布/受限内容、平台实时统计 → **一律不得 sufficient**，
+  降级为 `insufficient` 并附 `boundary_note`（仍返回相关规则片段，不拒答）。
+- **配置 v3**：`behavior_rules{permission_intent: perm-v1, compatibility: compat-v1}` 纳入指纹；
+  版本 v2 → v3，指纹 `c0e54c67…` → **`17788b46…0a7e9`**；模型/语料/索引不变。
+- **测试**：`tests/test_p1b_intent.py` 35 例（五类正例、6 条反例防误伤、检索链路、
+  同类不同表述也必须降级）。
+- **回归**：keyword 76.0% / vector 92.0% / **hybrid 92.0%**（core）、regression 91.7%、
+  负例 hybrid 20/20（unrelated 8/8、low 6/6、conflict 6/6）——**与 v2 完全一致，无回归**。
+- **G13 公开回归**：24 题中仅 **U23** 由 sufficient → insufficient（目标修复）；其余不变；
+  期间发现并修正 U16 误伤（"我给别人写的教程"不该算他人数据）。
+- **遗留问题如实记录**（未调参）：U03/U06 零命中属语料覆盖缺口；U09/U10 为多步任务覆盖不足。
+- **纠正**：正式验收报告"无 sufficient 误判"的声明不成立，已更正并指向本次整改。
+- **证据**：`docs/audit/experiments/p1b-g13-fix-2026-12-09/`；公开回归集
+  `tests/knowledge/eval/g13-public.jsonl`（已声明不再作独立验收）。
+- **下一步**：等待所有者批准整改范围；新一轮独立验收需审查方提供**新** unseen 集。
+
+## 未发布 · 小乐知识引擎 P1-B G13 独立验收执行（2026-12-09）
+
+- **只执行与取证**：用独立审查方提供的 24 题 unseen（SHA-256 `07f08a8f…4c8d`）对**冻结配置**跑一次
+  正式请求；未针对结果整改、未重复使用题集、未生成参考答案、未改题干或检索逻辑。
+- **冻结校验**：HEAD `4efe93b`、20 docs / 59 chunks / 59 vectors、语料指纹 `16da0500…57e1`、
+  模型 revision `…97089b2e0cca`、Hybrid v2 指纹 `c0e54c67…3c34`、
+  index_version `…38461df4.27fa725384142536`、题集哈希——**9 项全部一致，`problems: []`**。
+- **执行**：本地 formal API（`uvicorn --factory knowledge.api:create_app`，engine=hybrid），
+  逐题 `POST /v1/retrieve`（top_k=5，每题一次），测试前后各取 `/healthz`。
+- **原始结果**：24/24 HTTP 200、0 异常；evidence_status 分布 sufficient 17 / none 6 / conflict 1；
+  出现 1 次 `clarify_prompt`；延迟 p50 43.0 ms / p95 68.85 ms / max 78.68 ms。
+- **交付**：`docs/audit/experiments/p1b-g13-unseen-2026-12-09/` 下
+  `unseen-results.jsonl`、`unseen-health-before/after.json`、`unseen-run-summary.json`、
+  `unseen-manifest.json`（含逐文件 SHA-256）；执行记录见
+  `docs/audit/2026-12-09-knowledge-p1b-g13-unseen-run.md`。
+- **未判分**：G13 通过与否由独立审查方判定；阶段闸门标记为"已执行，待判分"。
+- 未合并、未部署、未进入 P2、未接 Agent、未调生成式 API、未使用生产密钥。
+
+## 未发布 · 小乐知识引擎 P1-B 正式验收（2026-12-09）
+
+- **授权**：所有者 2026-12-09 批准 20 篇帮助文档为正式语料、六篇事实性修订、held-005 锚点修订、
+  隔离环境建 formal 索引、修复通用兼容性澄清、正式引擎冻结为 Hybrid、执行完整正式评测。
+  基准 HEAD `32126df`，PR #134。**未合并、未部署、未进入 P2**。
+- **正式语料**：`corpus/authorizations.json` 写入 20 条授权（approver=LEMO 所有者、
+  日期 2026-12-09、version 2026-12-09.1、license=project、scope=public-user-help、
+  含 authorization_basis 与逐篇完整 SHA-256）。语料指纹 `16da0500…57e1`。
+  `agent-limits.md` 经所有者确认采用 `a1b761fc…193f5`；原记录 `1a59246a…` 保留为历史并说明中间态原因。
+- **兼容性澄清（新增 `knowledge/compat.py`）**：适配意图 + 对象信号 → 无接口/零件编号/官方依据时
+  进入 `conflict` 并输出澄清提示；纯比较/介绍不触发；不注入型号知识、不硬编码负例题面。
+  30 例独立开发集测试（正例/反例/近似表达/依据判定/检索链路/与公开负例不重合）。
+  正式负例冲突类由 3/6 提升到 **6/6**。**本轮使用公开负例做回归**（已在报告声明，
+  不再声称负例从未参与开发）。
+- **配置 v2**：`DEFAULT_ENGINE=hybrid`、`RETRIEVAL_CONFIG_VERSION=v2`，
+  指纹 `c0e54c67a6026a52b57a528996f77c2ef3c9b45035c4a777aff0d6e282563c34`；
+  formal 启动校验模型/engine/参数/指纹四项，漂移即拒绝；`/healthz` 回报实际 engine 与指纹。
+- **正式评测（formal，20 docs / 59 chunks / 59 vectors）**：
+  keyword core 76.0%、vector 92.0%、**hybrid 92.0%**（23/25）；
+  regression 均 11/12 = 91.7%（held-003 未命中如实报告）；
+  负例 hybrid **20/20**（unrelated 8/8、low 6/6、conflict 6/6），safe 20/20；
+  延迟 hybrid p50 12.67ms / p95 14.38ms。
+- **API 一致性**：`/v1/retrieve` 与 CLI 逐题比对 57 题，evidence_status / 命中序列 /
+  index_version **0 处不一致**；`/healthz` engine=hybrid、frozen=true、指纹一致。
+- **容器（512MB/1CPU，两轮独立）**：顺序 40/40（p95 499.8 / 404.8 ms）、
+  并发 8 路 5/8 与 8/8、cgroup 峰值 247.5 / 237.6 MB、重启与同题证据一致；
+  8 路并发下个别成功请求 1300–1500ms（阶段性检查点 + 客户端同配额争抢），如实记录未改预算。
+- **幂等/重启/撤销**：dry-run 不建库；重复导入 20 skipped；重启版本一致；
+  撤销后立即不可检索、恢复后恢复（在正式库副本上验证）。
+- **交付**：`docs/audit/2026-12-09-knowledge-p1b-formal-acceptance.md`（正式验收报告）、
+  `2026-12-09-knowledge-p1b-phase-gates.md`（阶段闸门，区分开发集验收与最终独立验收）、
+  `docs/audit/experiments/p1b-formal-2026-12-09/`（逐题结果、API 一致性、撤销、容器两轮、清单）。
+- **验证**：Python **199 passed / 8 skipped**；tsc / 评测集闸门 / next build 通过。
+- **未完成**：最终 unseen 验收（24 题）由独立审查方提供，本轮未创建、未使用、未调参。
+
+## 未发布 · 小乐知识引擎 P1-B 验收准备（2026-12-09）
+
+- **范围**：配置冻结收尾、证据报告对齐、正式语料修订材料；不新增基础设施、不换模型、不扩容、
+  不接 Agent、不调生成式 API、不使用生产密钥、不部署、不合并、不进入 P2。
+- **formal 启动校验（R1）**：新增 `knowledge/config_guard.py`。`formal` 模式启动时校验
+  **模型 revision / 有效 engine / 全部参数 / 配置指纹**四项，任一不符直接 `ConfigDriftError`
+  拒绝启动；`fixture`/`diagnostic` 允许实验参数但 `/healthz` 必须报告**实际**指纹并标
+  `retrieval_config_frozen=false`，不冒用冻结值。`/healthz` 新增 `retrieval_engine`、
+  `retrieval_config_frozen`。指纹口径统一为 `sha256({version, model_revision, engine, params, format})`，
+  新值 `4fc5f29e…3861a`。新增 5 例漂移拒绝测试（engine / model / params / diagnostic / 合规）。
+- **hybrid vs keyword**：正式验收评测用 `hybrid`，服务默认仍是 `keyword`；二者参数完全相同，
+  仅 engine 不同 → 指纹不同；formal 以 hybrid 启动会被拒（有意），切默认引擎须改冻结表并重发报告。
+- **证据对齐（R2）**：旧 `container-soak.json` 是单轮快照，与提交说明不同轮次。改为**每轮独立
+  文件**（`container_soak.roundN.json`，含 `recorded_at`、原始 `codes`/`latencies_ms`），
+  延迟只统计 200、503 单列，不再合并平均；旧文件转 `container-soak-legacy.json` 并附
+  [证据对齐说明](docs/audit/2026-12-09-knowledge-p1b-evidence-alignment.md)。
+  round1：40/40、2/6、10/10、p50 399ms、p95 620ms；round2：39/40、2/6、10/10、p50 400ms、p95 696ms。
+- **负例口径（R2）**：`eval-negative` 现在要求 conflict 类**必须判出** `evidence_status=conflict`
+  才算 pass，另出 `safe`（未答成 sufficient，不等于已澄清）与逐条 `actual_status`/
+  `actual_evidence_status`/`hits`/`conflict_clarified`。small 实测 pass 17/20、safe 20/20，
+  **冲突类仅 3/6 澄清**（neg-016/018/019 返回 empty），作为能力缺口如实记录，未调参掩盖。
+- **语料修订（R3）**：按复审对 6 篇做最小事实性修订（publish-mod-part、mod-part-preview、
+  favorites、agent-entry、agent-limits、feedback），更新哈希并同步 `regression.jsonl` 中
+  因措辞变化的 held-005 锚点；**未修改 `authorizations.json`**，正式基线仍 N/A。
+  材料见 [语料修订与复核请求](docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md)。
+- **可复现（R4）**：`docs/audit/experiments/p1b-2026-12-09/` 重新生成——逐题结果（small 修订后 /
+  M3 历史）、每轮 soak、一致性、模型 MANIFEST 摘要（含分片哈希数量）、环境、容器资源与 M3 OOM、
+  文件 SHA-256 清单；脚本 `tools/fresh_eval.py`、`tools/collect_artifacts.py` 与工作树路径无关。
+- **验证**：Python **169 passed / 8 skipped**；`tsc --noEmit`、评测集结构闸门、`next build` 通过。
+
+## 未发布 · 小乐知识引擎 P1-B 最终验收批次（2026-12-09）
+
+- **范围**：修复有界执行器、冻结默认模型与检索配置、整理 20 篇语料审核材料、补齐可复现材料；
+  不接 Agent、不调生成式模型、不用生产密钥、不启用生产 profile、不部署、不合并。
+- **执行器（R1）**：容量只在任务真正结束或 `cancel()` 成功后归还（`_Slot` 幂等释放）；
+  submit 失败归还容量并计数；排队与推理共享绝对截止时间；新增瞬时计量
+  `inflight/running/max_inflight/max_running`。专项测试：12 并发下 `max_inflight ≤ 容量`、
+  `max_running ≤ workers`、拒绝/取消/超时分别计数、10 次连续超时后 `inflight == 0` 且容量可复用。
+- **模型冻结（R2）**：默认候选 **BGE-small-zh-v1.5**（commit `7999e1d3…`、MIT、512 维、
+  ONNX `torch2.6.0-opset17-fp32`）；M3 保留报告与本地权重，不再专项调优、不申请扩容。
+  新增 `knowledge/frozen.py`：冻结模型、全部检索参数、`retrieval_config_version=v1` 与
+  `retrieval_config_sha256=7c589a52…b32daf7`；`/healthz` 回报，漂移即报错（`test_p1b_frozen.py`）。
+- **语料审核（R3）**：新增 `docs/audit/2026-12-09-knowledge-p1b-corpus-review-final.md`，
+  20 篇逐篇列出哈希、核心事实、代码依据、过期/未验证项与建议（16 篇建议批准、4 篇建议修订）。
+  **未修改 `corpus/authorizations.json`**，正式基线仍 N/A。
+- **可复现（R4）**：`docs/audit/experiments/p1b-2026-12-09/` 保存逐题结果、一致性摘要、
+  模型 MANIFEST 摘要、环境、容器资源与 M3 OOM 证据、文件 SHA-256 清单；
+  实验脚本去掉硬编码工作树路径；声明负例未参与任何参数选择。
+- **容器（R5）**：BGE-small 在 512MB/1CPU 下连续 40 次 40/40（p50 302ms、p95 600ms），
+  并发 6 次 5 成功 1 显式 503，退去后 9–10/10 恢复，cgroup 227→235MB 无累积泄漏；
+  ONNX 线程固定为 1（`KNOWLEDGE_ONNX_THREADS`）避免受限 CPU 上线程争抢；DB 放容器内 /tmp
+  （bind mount 上 SQLite 慢一个数量级，会误测）。
+- **验证**：Python **163 passed / 8 skipped**；`tsc --noEmit`、`next build` 通过。
+
+## 未发布 · 小乐知识引擎 P1-B 真实模型实验（2026-12-09）
+
+- **授权**：所有者批准下载 BAAI/bge-small-zh-v1.5（`7999e1d3…`）与 BAAI/bge-m3（`5617a9f6…`），
+  MIT、固定 commit、自行转 ONNX；权重存 `E:\LEMO-models`，不入 Git、不上生产、运行时不下载。
+- **一致性**：两模型 ONNX 与 torch 官方参考实现逐条 min cosine **0.9999999**（≥0.999）；
+  M3 使用 dense 契约（CLS + 无查询指令），small 使用官方中文查询指令。
+- **S1**：RRF 融合保留两路原始评分与名次（`keyword_score/vector_score/rank_*`），
+  融合分只用于排序；向量加权 2.0、hybrid 只融合覆盖率 ≥0.35 的关键词候选。
+- **S2**：模型推理改为共享有界执行器（workers+queue），队列满即拒绝；区分 cancelled 与 timeouts
+  并计数，连续超时不积累后台任务。
+- **S3**：非 dry-run 导入先降级、再加载模型、再对账；模型加载失败保持 degraded 并退出 2；
+  服务不重启撤销实测生效。
+- **真实检索**（diagnostic 20 篇 / 59 切片）：core Evidence Recall@5 — keyword 80%、
+  small vector/hybrid **92%**、M3 vector/hybrid **92%**；regression small 91.7% / M3 100%；
+  负例 small 20/20、M3 17/20（3 条语义近邻，如实记录）。
+- **资源**：small 模型 95.4MB、RSS 218MB、p95 32ms；M3 2.28GB、RSS 1.50GB、p95 248ms；
+  800ms 预算下两模型超时率 0%。容器 512MB/1CPU：small 通过（cgroup peak 229.7MB），
+  **M3 OOMKilled（exit 137）**，不申请扩容。
+- **验证**：Python 153 passed / 8 skipped；真实模型全链路实测（下载→导出→一致性→三引擎→资源→容器）。
+- **正式基线仍 N/A**：20 篇帮助文档仍是草案，未获正式授权。
+
+## 未发布 · 小乐知识引擎 P1-B 第一轮复审整改（2026-12-09）
+
+- **范围**：PR #134 复审 R1–R7；不接 Agent、不调生成式模型、不用生产密钥、不启用生产 profile、
+  不部署、不合并。模型权重与正式语料仍未授权。
+- **R1 CLI 向量链路**：`cmd_import` 传入 embedder；启用模型时校验切片数=向量数+维度+模型版本；
+  新增子进程端到端（导入→向量数→重启→vector/hybrid→修改→删除→撤销）。修复前 59 切片 0 向量，
+  修复后 59/59；**废弃上一轮 0% 结论**（那是空向量索引，不是模型能力）。
+- **R2 推理契约**：CLS pooling + L2、查询指令只加查询、文档加 prefix、输出节点优先 MANIFEST、
+  维度校验；指纹绑定权重/tokenizer 哈希 + 导出版本 + 推理配置；文件路径边界与符号链接拒绝；
+  正式模式（CLI/API）强制拒绝 HashEmbedder。
+- **R3 快照一致**：`hybrid_snapshot()` 在同一读事务取授权健康+关键词+向量+版本；
+  新增独立连接真实并发写入测试，断言不出现跨版本结果。
+- **R4 检索质量**：向量最低相关性 0.25 过滤；冲突在信号过滤前判定；`RG-18`/`RG 18`/`rg18`
+  归一为同一信号并有反例；sufficient 依据关键词覆盖或向量余弦，**不用 RRF 分数**。
+- **R5 授权健康**：降级不依赖模型加载；导入开始即降级、完整成功才恢复；清单哈希与解析同一份字节；
+  dry-run 不改库/不改授权状态。
+- **R6 Docker**：容器内仓库根定位（`LEMO_REPO_ROOT` + 向上找 `docs/help`）、语料只读挂载契约、
+  healthcheck 校验 `status` 字段；真实容器生命周期（启动/导入/查询/撤销/降级/恢复/重启）实测通过；
+  cgroup RSS 50.7MB current / 52.1MB peak（512m 限额）。
+- **R7 技术债**：模型推理线程超时、SQLite 读取超时、锁等待上界、统一请求预算；
+  Embedding tokenizer 与生成式 tokenizer 预算区别已记录；债务报告改为「已通过/部分完成/阻塞」三态。
+- **验证**：Python **144 passed / 8 skipped**；三引擎 diagnostic 重跑：keyword 20/25、vector 8/25、
+  hybrid 20/25；负例 18–20/20；校准 keyword/hybrid=0.4、vector 全网格为负（诚实报告）。
+- **阻塞**：模型权重未授权（模型对比、≥85% 目标、真实向量一致性）；正式语料未授权（正式基线 N/A）；
+  unseen 集由独立审查方提供。
+
+## 未发布 · 小乐知识引擎 P1-B（2026-12-09）
+
+- **范围**：在 P1-A 只读服务上增加 Embedding / 向量 / 混合检索与六项技术债；
+  不接 Agent、不改 Next.js/PB/生产配置、不部署、不调生成式模型。模型权重与正式语料未授权，
+  模型对比与正式基线保持 BLOCKED/N/A。
+- **T1–T3**：授权健康状态与失败关闭（清单缺失/损坏 → degraded + 检索 503，恢复重新校验）；
+  重复 source_id 覆盖字段非法记录、全部作废并下线；CLI 不再提前 resolve，根/祖先链接在解析前拒绝。
+- **Embedding**：`Embedder` 协议、`HashEmbedder`（仅测试）、`OnnxEmbedder`（ONNX CPU）；
+  MANIFEST 固定 revision/dim/license/文件 SHA-256；维度/NaN/零向量校验；运行时零下载。
+- **向量与混合**：SQLite `chunk_vectors` + NumPy 余弦；FTS5 + 向量 RRF(k=60)；keyword 保留为默认/降级；
+  精确型号保护（复合型号 token 必须整体命中，RG-18/RG-190 不被 RG-19 召回）。
+- **六项技术债**：progress handler 查询超时；tokenizer 证据预算（ONNX tokenizer）；FTS 内容摘要校验；
+  独立只读连接并发；core 集阈值校准；1 万切片版本/检索基准（版本 49/150ms，hybrid ~764–783ms）。
+- **Docker**：新增默认关闭的 `knowledge` profile（无宿主端口、512m/1 CPU、健康检查、权重只读挂载）；
+  CI 构建镜像验证 Dockerfile。
+- **验证**：Python 119 passed / 8 skipped；diagnostic（HashEmbedder）core 20/25=80%、
+  regression 11/12=91.7%、负例 18–20/20；正式基线 N/A；模型对比 BLOCKED（无权重许可）。
+
 ## 未发布 · 小乐知识引擎 P1-A 第二轮复审收尾（2026-12-09）
 
 - **范围**：PR #132 第二轮复审 S1–S3 收尾；仍只做 P1-A，不引入模型/向量、不接 Agent、

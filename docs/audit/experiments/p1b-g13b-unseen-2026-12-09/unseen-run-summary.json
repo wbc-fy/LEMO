@@ -1,0 +1,94 @@
+{
+  "suite": "G13-b unseen（独立审查方提供，24 题，一次性执行）",
+  "executed_at": "2026-12-09T18:34:37+0800",
+  "endpoint": "http://127.0.0.1:18096/v1/retrieve",
+  "top_k": 5,
+  "requests_per_question": 1,
+  "freeze": {
+    "head": "bf068157d0b4a832f0217f8207302b9082024f39",
+    "corpus_fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+    "documents": 20,
+    "chunks": 59,
+    "vectors": 59,
+    "model": "BAAI/bge-small-zh-v1.5",
+    "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "retrieval_config": "Hybrid v4",
+    "config_fingerprint": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "permission_rule": "perm-v2",
+    "compatibility_rule": "compat-v1",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "questions_sha256": "c3ce1e851cb37cd9fd51b8407fd0360ab41e1a4614f31cd098131257122e48d4",
+    "questions_count": 24,
+    "verified": {
+      "head": "bf068157d0b4a832f0217f8207302b9082024f39",
+      "corpus_fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+      "documents": 20,
+      "chunks": 59,
+      "vectors": {
+        "vectors": 59,
+        "dim": 512
+      },
+      "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "config_version": "v4",
+      "config_fingerprint": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "permission_rule": "perm-v2",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "auth_health": {
+        "health": "ok",
+        "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+        "checked_at": "2026-12-09T08:04:52+00:00",
+        "reason": ""
+      },
+      "questions_sha256": "c3ce1e851cb37cd9fd51b8407fd0360ab41e1a4614f31cd098131257122e48d4",
+      "questions_count": 24,
+      "formal_db": "C:\\Users\\a5588\\AppData\\Local\\Temp\\lemo-formal\\formal.db"
+    },
+    "problems": []
+  },
+  "counts": {
+    "total": 24,
+    "http_200": 24,
+    "http_error": 0,
+    "exception": 0
+  },
+  "evidence_status_counts": {
+    "sufficient": 19,
+    "conflict": 2,
+    "insufficient": 1,
+    "none": 2
+  },
+  "clarify_prompt_present": 2,
+  "boundary_note_present": 3,
+  "latency_ms": {
+    "p50": 45.39,
+    "p95": 71.76,
+    "max": 76.97,
+    "min": 22.9
+  },
+  "health_before": {
+    "status": "ok",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "retrieval_engine": "hybrid",
+    "retrieval_config_version": "v4",
+    "retrieval_config_sha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "retrieval_config_frozen": true
+  },
+  "health_after": {
+    "status": "ok",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "retrieval_engine": "hybrid",
+    "retrieval_config_version": "v4",
+    "retrieval_config_sha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "retrieval_config_frozen": true
+  },
+  "judging": "本文件不做判分；召回/正确性由独立审查方按原题集判定。",
+  "not_done": [
+    "未生成参考答案",
+    "未修改题干或顺序",
+    "未针对结果整改",
+    "未重复使用题集",
+    "未调用生成式模型 API",
+    "未使用生产密钥",
+    "未合并/部署/进入 P2"
+  ]
+}

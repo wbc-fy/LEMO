@@ -18,13 +18,15 @@ VERSION_RE = re.compile(r"^idx2\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
 
 def _client(tmp_path: Path) -> tuple[TestClient, Store]:
     db = tmp_path / "index.db"
-    return TestClient(create_app(db)), Store(db)
+    return TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")), Store(
+        db, mode="diagnostic", namespace="diag:api"
+    )
 
 
 def _import(tmp_path: Path, db: Path) -> None:
     root = copy_corpus(tmp_path / "corpus")
     auth = write_authorizations(root, tmp_path / "auth.json")
-    store = Store(db)
+    store = Store(db, mode="diagnostic", namespace="diag:api")
     report = import_authorized(store, root=root, authorizations=load_authorizations(auth)[0], prefix="")
     assert report.totals["failed"] == 0
     store.close()
@@ -58,7 +60,7 @@ def test_retrieve_empty_index(tmp_path: Path) -> None:
 def test_retrieve_hit(tmp_path: Path) -> None:
     db = tmp_path / "index.db"
     _import(tmp_path, db)
-    with TestClient(create_app(db)) as client:
+    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")) as client:
         body = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
     assert body["status"] == "ok"
     assert body["evidence_status"] == "sufficient"
@@ -71,7 +73,7 @@ def test_retrieve_hit(tmp_path: Path) -> None:
 def test_retrieve_validation(tmp_path: Path) -> None:
     db = tmp_path / "index.db"
     _import(tmp_path, db)
-    with TestClient(create_app(db)) as client:
+    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")) as client:
         assert client.post("/v1/retrieve", json={"query": "   "}).status_code == 400
         assert client.post("/v1/retrieve", json={"query": "x", "domain": "model"}).status_code == 400
         assert client.post("/v1/retrieve", json={"query": "x", "top_k": 11}).status_code == 422

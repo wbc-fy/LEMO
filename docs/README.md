@@ -11,6 +11,17 @@
 | 检查 UI 或 3D 预拼装 | [浏览器验收经验](LESSONS.md#browser) | [3D 资产工艺](BUILD.md)、[体验路线图](planning/EXPERIENCE-ROADMAP.md) |
 | 决定文档、素材或构建产物放在哪 | [文档与资产存放手则](../CLAUDE.md#文档与资产存放手则) | [规划文书目录](planning/README.md)、[设计规范目录](design/README.md) |
 | 推进小乐本地 RAG 知识引擎 | [V1.0 计划](planning/LEMO-Knowledge-Engine-V1.0.md) | [P0 基线审计](audit/2026-12-08-knowledge-engine-baseline.md)、[组件选型 ADR](audit/2026-12-08-knowledge-engine-adr-001.md)、[P1 实施建议](audit/2026-12-08-knowledge-engine-p1-plan.md)、[阶段闸门](audit/2026-12-08-knowledge-engine-stage-gates.md)、[冻结评测集](../tests/knowledge/README.md) |
+| **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
+| **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
+| **G13-a 收尾（perm-v2）** | [整改报告](audit/2026-12-09-knowledge-p1b-g13-remediation.md)（含 R1–R4） | [冻结记录 v4](audit/2026-12-09-knowledge-p1b-freeze.md)、[证据](audit/experiments/p1b-g13-fix-2026-12-09/manifest.json) |
+| **G13 整改（权限边界）** | [整改报告](audit/2026-12-09-knowledge-p1b-g13-remediation.md) | [证据](audit/experiments/p1b-g13-fix-2026-12-09/manifest.json)、[公开回归集](../tests/knowledge/eval/g13-public.jsonl) |
+| **G13 独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13-unseen-run.md) | [原始结果](audit/experiments/p1b-g13-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
+| **P1-B 正式验收** | [正式验收报告](audit/2026-12-09-knowledge-p1b-formal-acceptance.md) | [阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md)、[正式证据](audit/experiments/p1b-formal-2026-12-09/manifest.json)、[冻结记录 v2](audit/2026-12-09-knowledge-p1b-freeze.md) |
+| P1-B 验收准备 | [语料修订与复核请求（20 篇哈希）](audit/2026-12-09-knowledge-p1b-corpus-revision-final.md) | [证据对齐说明](audit/2026-12-09-knowledge-p1b-evidence-alignment.md)、[复现材料](audit/experiments/p1b-2026-12-09/manifest.json) |
+| P1-B 冻结与验收 | [冻结记录（模型/参数/指纹）](audit/2026-12-09-knowledge-p1b-freeze.md) | [语料审核材料](audit/2026-12-09-knowledge-p1b-corpus-review-final.md)、[复现材料](audit/experiments/p1b-2026-12-09/manifest.json) |
+| P1-B 真实模型实验 | [真实模型实验报告](audit/2026-12-09-knowledge-p1b-real-models.md) | [模型对比与选择](audit/2026-12-09-knowledge-p1b-model-comparison.md)、[S1–S3 收尾](audit/2026-12-09-knowledge-p1b-round2-remediation.md) |
+| PR #134 复审整改 | [R1–R7 证据](audit/2026-12-09-knowledge-p1b-round1-remediation.md) | [实验报告](audit/2026-12-09-knowledge-p1b-experiment.md)、[嵌入契约](audit/2026-12-09-knowledge-p1b-embedding-contract.md)、[债务三态](audit/2026-12-09-knowledge-p1b-debt-closure.md) |
+| 查 P1-B 实施、评测与资源 | [P1-B 实施报告](audit/2026-12-09-knowledge-p1b-report.md) | [模型对比](audit/2026-12-09-knowledge-p1b-model-comparison.md)、[技术债关闭](audit/2026-12-09-knowledge-p1b-debt-closure.md)、[必验项](audit/2026-12-09-knowledge-p1b-todo.md) |
 | 查 P1-A 实施与测试 | [P1-A 实施报告](audit/2026-12-09-knowledge-p1a.md) | [测试报告](audit/2026-12-09-knowledge-p1a-test-report.md)、[复审整改 R1–R14 + S1–S3](audit/2026-12-09-knowledge-p1a-remediation.md)、[P1-B 必验项](audit/2026-12-09-knowledge-p1b-todo.md)、[语料审核清单](audit/2026-12-09-knowledge-p1a-corpus-review.md)、[服务说明](../services/knowledge/README.md) |
 | 查小乐模型供应商条款风险 | [供应商条款登记](audit/2026-12-08-agent-provider-license-register.md) | 智谱免费档 OPEN；P2 阻塞项 1，含原文、影响与三个处置选项 |
 | 查品牌、UI/UX 或角色规范 | [设计规范目录](design/README.md) | [品牌系统](design/BRAND-SYSTEM.md)、[UI/UX 规范](design/LEMO-UI-UX-前端设计规范-V1.0.docx) |

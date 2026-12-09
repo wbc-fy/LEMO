@@ -29,6 +29,11 @@ class HitOut(BaseModel):
     source_updated_at: str | None = None
     score: float
     matched_terms: int
+    # S1：融合时保留两路原始评分，避免 RRF 把覆盖率/余弦信息吃掉。
+    keyword_score: float | None = None
+    vector_score: float | None = None
+    rank_keyword: int | None = None
+    rank_vector: int | None = None
 
 
 class RetrieveResponse(BaseModel):
@@ -37,6 +42,8 @@ class RetrieveResponse(BaseModel):
     index_version: str
     hits: list[HitOut] = Field(default_factory=list)
     message: str | None = None
+    clarify_prompt: str | None = None
+    boundary_note: str | None = None
     request_id: str | None = None
 
 
@@ -49,4 +56,13 @@ class HealthResponse(BaseModel):
     format: str
     mode: str
     namespace: str
+    auth_health: str
+    auth_checked_at: str
+    auth_reason: str
+    vectors: int
+    model_dim: int
+    retrieval_config_version: str
+    retrieval_config_sha256: str
+    retrieval_config_frozen: bool
+    retrieval_engine: str
     uptime_s: int

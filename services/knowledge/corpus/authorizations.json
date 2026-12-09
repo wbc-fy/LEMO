@@ -1,5 +1,426 @@
 {
   "version": 1,
-  "note": "正式语料授权清单。P1-A 交付时为空：docs/help 下 20 篇草案需经所有者逐篇审核（见 docs/audit/2026-12-09-knowledge-p1a-corpus-review.md）后，才逐条补入 records。未列入或 approved=false 的文档不会被导入。",
-  "records": []
+  "note": "正式语料授权清单（P1-B 最终验收批次）。授权人=LEMO 所有者，授权日期 2026-12-09，授权基准 HEAD 32126dfd878c67b2c9808b1903211e2b0b1feeb7，依据 docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md §3 与所有者本轮授权的 20 篇清单。agent-limits.md 采用当前工作树版本 a1b761fc…（所有者 2026-12-09 确认）；报告 §3 记录的 1a59246… 为中间态残留哈希，已在报告中保留并说明原因。任何文档内容变更都必须重新提交哈希并取得授权，不得沿用本清单。",
+  "records": [
+    {
+      "source_id": "docs/help/agent-entry.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "81c835f451c03bcf7f556295f150f3171998b1e57d069b31f0a85170b4b4822f",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "小乐入口",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/agent-history.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0a50539afc8fa9c4903eacf149dd8e6f3b3d99a8b890713c9b946eaf32b57188",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "对话历史",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/agent-limits.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "a1b761fc0e62549b8c002cb6950221e7b95df97150f37dcf47604a93dba193f5",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "小乐使用限制",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/build.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "806753ec466ba480c853877269b9b680ed16ecb4b394dccb4d4d085de012da60",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "3D 预拼装",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/cabinet.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "aaead19f97071f01dbe494733c1978466d9c9879d82bbcbf21200ebcfb07caf2",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "展柜",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/drafts.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "6c59fb4bcdc69a868d60c387f527133dfb9c39d35fc797d41afdf7bfdf733aa5",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "草稿箱",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/favorites.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0c73abc57eb68b8aee1b0e60baa10bdc41590ae545e0c60516192acabdac5108",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "收藏与喜欢",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/feedback.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "868afd5dee8de47cbace7929210b68d64ec6498e5789a921ee9c6fdbb532bf26",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "建议与反馈",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/filing.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "1d964116ebb0c6ad51eda92d4139f58892a792f3d7bc6322cf84cbcaff3bf49e",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "备案信息",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/follows.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "20011763a63fcc5ef5dcfde985b0071b9b2aeeb76d7118048a10353a480fa755",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "关注与粉丝",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/messages.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "d691e7dfe3a671ab207a1c4ab401188b396946529b4c9fc36fa0c86bafa71fda",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "私信与拉黑",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/mod-part-preview.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0f789a16062990d1289730dc82c8e1a58d58eb4296c4fd4538a97b5b45b2dcad",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "改件预览",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/my-posts.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "96d1adee724b2649ac579f5d286e65c6e500cdc8a9c19c2158a449e846eee4b2",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "我的笔记",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/notifications.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0ec0b315ca7efca827642af63d3790c5c50889d1e25982335b34c78b62c4e366",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "通知",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/profile.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0f3fa6786a1034a4f9cfd6e0b668d6c60e521dc406866dccd92a5232c581b7b2",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "账号与资料",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/publish-mod-part.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "722826a540177173e35c2b71f83963ef4f006478936de022ddef2f0bf27005a3",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "投稿改件",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/publish-note.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "0733fc1b40cc14372094edd8fa6e9fecdbd246451f6dad610406dec9cf87fffa",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "发布笔记",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/reports.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "43023ca56fac86aea904d69f5bb17917ededd0a9e4cafee5897ef0ae0e85a7e3",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "举报",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/search.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "c033938a28e0d746bcb922d2b9827d58b46262d4e16e91c9f51413ca29a17e12",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "搜索",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    },
+    {
+      "source_id": "docs/help/tools.md",
+      "approved": true,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-09",
+      "license": "project",
+      "scope": "public-user-help",
+      "version": "2026-12-09.1",
+      "content_sha256": "d4cf2411cddab54102b296d2a90b2166752faded140b6c780d3916b956cad19d",
+      "source_url": "/help",
+      "source_updated_at": "2026-12-09",
+      "title": "工具箱",
+      "authorization_basis": {
+        "pr": 134,
+        "base_head": "32126dfd878c67b2c9808b1903211e2b0b1feeb7",
+        "report": "docs/audit/2026-12-09-knowledge-p1b-corpus-revision-final.md",
+        "approved_by": "owner",
+        "approved_at": "2026-12-09",
+        "scope": "docs/help 全部 20 篇作为正式语料"
+      }
+    }
+  ]
 }

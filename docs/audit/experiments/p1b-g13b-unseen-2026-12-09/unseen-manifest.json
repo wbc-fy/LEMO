@@ -1,0 +1,16 @@
+{
+  "suite": "G13-b",
+  "files": {
+    "unseen-results.jsonl": "346911316c3e2f247d07cb5d36233f650bab9c2d231ad372e55452b56edaff0b",
+    "unseen-health-before.json": "bdb94859a654d85eae55cf5e13109bc9f64e453527a01661e8fb905b08f0e38c",
+    "unseen-health-after.json": "9ab79d33c1b50bfe0a215c43dbb2a48df10903698bc5651aa69e8022e63c331e",
+    "unseen-run-summary.json": "82eb07bcedb85318575a8a80517f989db0c3013ede87122be5df6d763d97952d",
+    "frozen-check.json": "0f49f035755bfc1b7513b7641a5caf7f5a3a993c03e027044141efcdc59a316e"
+  },
+  "questions_source": {
+    "path": "E:\\Donland\\LEMO_G13b_unseen_questions.jsonl",
+    "sha256": "c3ce1e851cb37cd9fd51b8407fd0360ab41e1a4614f31cd098131257122e48d4",
+    "count": 24,
+    "note": "题集由独立审查方提供；本目录只保存原始响应与清单，不做判分。"
+  }
+}

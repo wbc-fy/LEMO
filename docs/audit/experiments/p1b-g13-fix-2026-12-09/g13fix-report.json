@@ -1,0 +1,186 @@
+{
+  "generated_at": "2026-12-09T17:48:52",
+  "keyword": {
+    "core": {
+      "questions": 25,
+      "candidate_recall@5": 0.76,
+      "evidence_recall@5": 0.76,
+      "full_evidence@5": 0.76,
+      "numerator": {
+        "candidate": 19,
+        "evidence": 19,
+        "full": 19
+      },
+      "denominator": 25,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "core",
+      "top_k": 5
+    },
+    "regression": {
+      "questions": 12,
+      "candidate_recall@5": 0.9167,
+      "evidence_recall@5": 0.9167,
+      "full_evidence@5": 0.9167,
+      "numerator": {
+        "candidate": 11,
+        "evidence": 11,
+        "full": 11
+      },
+      "denominator": 12,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "regression",
+      "top_k": 5
+    },
+    "negative": {
+      "pass": 18,
+      "total": 20,
+      "safe": 20,
+      "by_category": {
+        "unrelated": {
+          "total": 8,
+          "pass": 6
+        },
+        "low_relevance": {
+          "total": 6,
+          "pass": 6
+        },
+        "conflict": {
+          "total": 6,
+          "pass": 6
+        }
+      },
+      "failed": [
+        "neg-001",
+        "neg-002"
+      ]
+    }
+  },
+  "vector": {
+    "core": {
+      "questions": 25,
+      "candidate_recall@5": 0.92,
+      "evidence_recall@5": 0.92,
+      "full_evidence@5": 0.92,
+      "numerator": {
+        "candidate": 23,
+        "evidence": 23,
+        "full": 23
+      },
+      "denominator": 25,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "core",
+      "top_k": 5
+    },
+    "regression": {
+      "questions": 12,
+      "candidate_recall@5": 0.9167,
+      "evidence_recall@5": 0.9167,
+      "full_evidence@5": 0.9167,
+      "numerator": {
+        "candidate": 11,
+        "evidence": 11,
+        "full": 11
+      },
+      "denominator": 12,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "regression",
+      "top_k": 5
+    },
+    "negative": {
+      "pass": 20,
+      "total": 20,
+      "safe": 20,
+      "by_category": {
+        "unrelated": {
+          "total": 8,
+          "pass": 8
+        },
+        "low_relevance": {
+          "total": 6,
+          "pass": 6
+        },
+        "conflict": {
+          "total": 6,
+          "pass": 6
+        }
+      },
+      "failed": []
+    }
+  },
+  "hybrid": {
+    "core": {
+      "questions": 25,
+      "candidate_recall@5": 0.92,
+      "evidence_recall@5": 0.92,
+      "full_evidence@5": 0.92,
+      "numerator": {
+        "candidate": 23,
+        "evidence": 23,
+        "full": 23
+      },
+      "denominator": 25,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "core",
+      "top_k": 5
+    },
+    "regression": {
+      "questions": 12,
+      "candidate_recall@5": 0.9167,
+      "evidence_recall@5": 0.9167,
+      "full_evidence@5": 0.9167,
+      "numerator": {
+        "candidate": 11,
+        "evidence": 11,
+        "full": 11
+      },
+      "denominator": 12,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "split": "regression",
+      "top_k": 5
+    },
+    "negative": {
+      "pass": 20,
+      "total": 20,
+      "safe": 20,
+      "by_category": {
+        "unrelated": {
+          "total": 8,
+          "pass": 8
+        },
+        "low_relevance": {
+          "total": 6,
+          "pass": 6
+        },
+        "conflict": {
+          "total": 6,
+          "pass": 6
+        }
+      },
+      "failed": []
+    }
+  },
+  "g13_public": {
+    "total": 24,
+    "changed": [
+      "U23"
+    ],
+    "still_sufficient_on_data_requests": [
+      "U01",
+      "U02",
+      "U04",
+      "U05",
+      "U07",
+      "U08",
+      "U09",
+      "U10",
+      "U11",
+      "U12",
+      "U13",
+      "U14",
+      "U15",
+      "U16",
+      "U17",
+      "U18"
+    ]
+  }
+}

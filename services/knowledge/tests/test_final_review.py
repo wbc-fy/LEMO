@@ -211,10 +211,24 @@ def test_store_refuses_cross_mode_reuse(tmp_path: Path) -> None:
 def test_formal_service_refuses_fixture_index(tmp_path: Path) -> None:
     root = copy_corpus(tmp_path / "corpus", names=["build.md"])
     db = tmp_path / "fixture.db"
-    store = Store(db, mode="fixture", namespace=cli.namespace_for("fixture", root))
+    from conftest import FrozenStubEmbedder
+
+    stub = FrozenStubEmbedder()
+    # 用冻结 revision 建库，让"拒绝"只可能来自 mode 不一致（而不是模型格式校验）。
+    store = Store(
+        db, mode="fixture", namespace=cli.namespace_for("fixture", root), model_revision=stub.revision
+    )
     store.close()
+
+    # 配置校验先过（冻结模型 + 冻结 engine），随后 Store 因 mode 不一致拒绝复用。
     with pytest.raises(IndexModeMismatch):
-        create_app(db)
+        create_app(
+            db,
+            mode="formal",
+            namespace="docs/help",
+            embedder=stub,
+            engine="hybrid",
+        )
 
 
 def test_mode_survives_cwd_and_custom_db_path(tmp_path: Path) -> None:
