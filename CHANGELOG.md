@@ -2,6 +2,25 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B G13-b 第二轮独立验收执行（2026-12-09）
+
+- **只执行与取证**：用独立审查方提供的 24 题新 unseen（SHA-256 `c3ce1e85…48d4`）对冻结配置
+  跑一次正式请求；未提前试跑、未整改、未重复使用题集、未生成参考答案、未改题干或检索逻辑。
+- **冻结校验（`problems: []`）**：HEAD `bf06815`、20 docs / 59 chunks / 59 vectors、
+  语料指纹 `16da0500…57e1`、模型 revision `…97089b2e0cca`、Hybrid v4（`perm-v2`/`compat-v1`）
+  指纹 `fbcaa872…f601`、`index_version …38461df4.27fa725384142536`、题集哈希与 24 题数量。
+- **执行**：复用 G13 执行器（冻结常量改为环境变量注入，判定逻辑未改），本地 formal API
+  （`uvicorn --factory knowledge.api:create_app`，engine=hybrid），逐题 `POST /v1/retrieve`
+  （top_k=5，每题一次），测试前后各取 `/healthz`。
+- **原始结果**：24/24 HTTP 200、0 异常；evidence_status 分布 sufficient 19 / conflict 2 /
+  insufficient 1 / none 2；`boundary_note` 3 次、`clarify_prompt` 2 次；
+  延迟 p50 45.39 ms / p95 71.76 ms / max 76.97 ms。
+- **交付**：`docs/audit/experiments/p1b-g13b-unseen-2026-12-09/` 下 `unseen-results.jsonl`、
+  `unseen-health-before/after.json`、`unseen-run-summary.json`、`frozen-check.json`、
+  `unseen-manifest.json`；执行记录 `docs/audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md`。
+- **未判分**：G13-b 通过与否由独立审查方判定；阶段闸门标记"已执行，待判分"。
+- 未合并、未部署、未进入 P2、未接 Agent、未调生成式 API、未使用生产密钥。
+
 ## 未发布 · 小乐知识引擎 P1-B G13-a 收尾（2026-12-09）
 
 - **R1 异常输入**：`boundary_note` 改为在**任何返回路径之前**计算，修复纯标点/无有效检索词

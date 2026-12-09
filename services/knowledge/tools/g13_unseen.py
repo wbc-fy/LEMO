@@ -1,10 +1,16 @@
-"""G13 独立验收：一次性跑 24 道 unseen 题，只收集原始证据，不做任何整改。
+"""G13 独立验收执行器（一次性跑题，只收集原始证据，不判分、不整改）。
 
-约束（本脚本刻意不做的事）：
-- 不修改题干、不重排、不挑选、不生成参考答案；
-- 不修改模型/参数/切片/语料/授权/兼容性规则/检索代码；
-- 每题只发一次请求；失败/超时/低分一律保留；
-- 不由本脚本判分。
+复用说明：G13（第一轮）与 G13-b（第二轮）共用本执行器；轮次差异通过环境变量覆盖：
+- LEMO_G13_QUESTIONS  题集路径
+- LEMO_G13_SHA        题集 SHA-256
+- LEMO_G13_COUNT      题数
+- LEMO_G13_HEAD       冻结 HEAD
+- LEMO_G13_OUT        输出目录
+- LEMO_G13_PORT       formal API 端口
+- LEMO_G13_LABEL      轮次标签（写入 summary）
+
+约束（脚本刻意不做的事）：不修改题干、不重排、不挑选、不生成参考答案、不修改检索逻辑；
+每题只发一次请求；失败/超时/低分一律保留；不由脚本判分。
 """
 
 from __future__ import annotations
@@ -23,23 +29,39 @@ SVC = pathlib.Path(__file__).resolve().parents[1]
 REPO = SVC.parents[1]
 MODELS = pathlib.Path(os.getenv("LEMO_MODELS_ROOT", r"E:\LEMO-models"))
 MODEL = MODELS / "bge-small-zh-v1.5"
-FORMAL_DB = pathlib.Path(os.getenv("LEMO_FORMAL_DB", str(pathlib.Path(os.getenv("TEMP", "/tmp")) / "lemo-formal" / "formal.db")))
-QUESTIONS = pathlib.Path(os.getenv("LEMO_G13_QUESTIONS", r"E:\Donland\LEMO_G13_unseen_questions.jsonl"))
-OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "docs/audit/experiments/p1b-g13-unseen-2026-12-09"
-PORT = 18095
+FORMAL_DB = pathlib.Path(
+    os.getenv("LEMO_FORMAL_DB", str(pathlib.Path(os.getenv("TEMP", "/tmp")) / "lemo-formal" / "formal.db"))
+)
+
+LABEL = os.getenv("LEMO_G13_LABEL", "G13-b")
+QUESTIONS = pathlib.Path(os.getenv("LEMO_G13_QUESTIONS", r"E:\Donland\LEMO_G13b_unseen_questions.jsonl"))
+OUT = pathlib.Path(
+    os.getenv(
+        "LEMO_G13_OUT",
+        str(REPO / "docs/audit/experiments/p1b-g13b-unseen-2026-12-09"),
+    )
+)
+PORT = int(os.getenv("LEMO_G13_PORT", "18096"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 EXPECTED = {
-    "head": "4efe93be077024d32733b8ff3646d9177ac593ff",
+    "head": os.getenv("LEMO_G13_HEAD", "bf068157d0b4a832f0217f8207302b9082024f39"),
     "docs": 20,
     "chunks": 59,
     "vectors": 59,
     "corpus_fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
     "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
-    "config_fingerprint": "c0e54c67a6026a52b57a528996f77c2ef3c9b45035c4a777aff0d6e282563c34",
+    "config_version": "v4",
+    "config_fingerprint": os.getenv(
+        "LEMO_G13_CONFIG_SHA", "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601"
+    ),
     "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
-    "questions_sha256": "07f08a8f040ec154648411c102d5f5ea8f76f38b034933fb9752ec8b4c814c8d",
-    "questions_count": 24,
+    "questions_sha256": os.getenv(
+        "LEMO_G13_SHA", "c3ce1e851cb37cd9fd51b8407fd0360ab41e1a4614f31cd098131257122e48d4"
+    ),
+    "questions_count": int(os.getenv("LEMO_G13_COUNT", "24")),
+    "permission_rule": "perm-v2",
+    "compatibility_rule": "compat-v1",
 }
 
 ENV = {
@@ -90,10 +112,19 @@ def freeze_check() -> dict:
     if len(rows) != EXPECTED["questions_count"]:
         problems.append(f"题数 {len(rows)} ≠ {EXPECTED['questions_count']}")
 
-    # 库内事实
     sys.path.insert(0, str(SVC))
+    from knowledge import frozen
     from knowledge.embedding import OnnxEmbedder
+    from knowledge.intent import PERMISSION_RULE_VERSION
     from knowledge.store import Store
+
+    if frozen.RETRIEVAL_CONFIG_VERSION != EXPECTED["config_version"]:
+        problems.append(f"配置版本 {frozen.RETRIEVAL_CONFIG_VERSION} ≠ {EXPECTED['config_version']}")
+    fingerprint = frozen.config_fingerprint()["retrieval_config_sha256"]
+    if fingerprint != EXPECTED["config_fingerprint"]:
+        problems.append(f"配置指纹 {fingerprint} ≠ {EXPECTED['config_fingerprint']}")
+    if PERMISSION_RULE_VERSION != EXPECTED["permission_rule"]:
+        problems.append(f"权限规则 {PERMISSION_RULE_VERSION} ≠ {EXPECTED['permission_rule']}")
 
     embedder = OnnxEmbedder(MODEL)
     if embedder.revision != EXPECTED["model_revision"]:
@@ -120,18 +151,24 @@ def freeze_check() -> dict:
         problems.append(f"授权健康 {auth['health']}")
 
     return {
+        "suite": LABEL,
+        "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "problems": problems,
         "observed": {
             "head": head,
             "corpus_fingerprint": corpus_fp,
-            "questions_sha256": questions_hash,
-            "questions_count": len(rows),
-            "model_revision": embedder.revision,
-            "docs": docs,
+            "documents": docs,
             "chunks": chunks,
             "vectors": vectors,
+            "model_revision": embedder.revision,
+            "config_version": frozen.RETRIEVAL_CONFIG_VERSION,
+            "config_fingerprint": fingerprint,
+            "permission_rule": PERMISSION_RULE_VERSION,
             "index_version": index_version,
             "auth_health": auth,
+            "questions_sha256": questions_hash,
+            "questions_count": len(rows),
+            "formal_db": str(FORMAL_DB),
         },
     }
 
@@ -191,10 +228,14 @@ def wait_health(timeout: float = 180) -> dict:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     check = freeze_check()
+    (OUT / "frozen-check.json").write_text(
+        json.dumps(check, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     if check["problems"]:
         (OUT / "unseen-run-summary.json").write_text(
             json.dumps(
-                {"status": "BLOCKED", "problems": check["problems"], "observed": check["observed"]},
+                {"suite": LABEL, "status": "BLOCKED", "problems": check["problems"],
+                 "observed": check["observed"]},
                 ensure_ascii=False, indent=2,
             ),
             encoding="utf-8",
@@ -228,6 +269,7 @@ def main() -> int:
                     "evidence_status": payload.get("evidence_status"),
                     "message": payload.get("message"),
                     "clarify_prompt": payload.get("clarify_prompt"),
+                    "boundary_note": payload.get("boundary_note"),
                     "hit_count": len(hits),
                     "hits": [
                         {
@@ -280,7 +322,7 @@ def main() -> int:
         return round(values[idx], 2)
 
     summary = {
-        "suite": "G13 unseen（独立审查方提供，24 题，一次性执行）",
+        "suite": f"{LABEL} unseen（独立审查方提供，{EXPECTED['questions_count']} 题，一次性执行）",
         "executed_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "endpoint": f"{BASE}/v1/retrieve",
         "top_k": 5,
@@ -293,8 +335,10 @@ def main() -> int:
             "vectors": EXPECTED["vectors"],
             "model": "BAAI/bge-small-zh-v1.5",
             "model_revision": EXPECTED["model_revision"],
-            "retrieval_config": "Hybrid v2",
+            "retrieval_config": f"Hybrid {EXPECTED['config_version']}",
             "config_fingerprint": EXPECTED["config_fingerprint"],
+            "permission_rule": EXPECTED["permission_rule"],
+            "compatibility_rule": EXPECTED["compatibility_rule"],
             "index_version": EXPECTED["index_version"],
             "questions_sha256": EXPECTED["questions_sha256"],
             "questions_count": EXPECTED["questions_count"],
@@ -309,23 +353,32 @@ def main() -> int:
         },
         "evidence_status_counts": status_counts,
         "clarify_prompt_present": sum(1 for item in results if item.get("clarify_prompt")),
+        "boundary_note_present": sum(1 for item in results if item.get("boundary_note")),
         "latency_ms": {
             "p50": pct(elapsed, 0.50),
             "p95": pct(elapsed, 0.95),
             "max": round(max(elapsed), 2) if elapsed else None,
             "min": round(min(elapsed), 2) if elapsed else None,
         },
-        "health_before": {"status": before.get("status"), "index_version": before.get("index_version"),
-                          "retrieval_engine": before.get("retrieval_engine"),
-                          "retrieval_config_sha256": before.get("retrieval_config_sha256"),
-                          "retrieval_config_frozen": before.get("retrieval_config_frozen")},
-        "health_after": {"status": after.get("status"), "index_version": after.get("index_version"),
-                         "retrieval_engine": after.get("retrieval_engine"),
-                         "retrieval_config_sha256": after.get("retrieval_config_sha256"),
-                         "retrieval_config_frozen": after.get("retrieval_config_frozen")},
+        "health_before": {
+            "status": before.get("status"),
+            "index_version": before.get("index_version"),
+            "retrieval_engine": before.get("retrieval_engine"),
+            "retrieval_config_version": before.get("retrieval_config_version"),
+            "retrieval_config_sha256": before.get("retrieval_config_sha256"),
+            "retrieval_config_frozen": before.get("retrieval_config_frozen"),
+        },
+        "health_after": {
+            "status": after.get("status"),
+            "index_version": after.get("index_version"),
+            "retrieval_engine": after.get("retrieval_engine"),
+            "retrieval_config_version": after.get("retrieval_config_version"),
+            "retrieval_config_sha256": after.get("retrieval_config_sha256"),
+            "retrieval_config_frozen": after.get("retrieval_config_frozen"),
+        },
         "judging": "本文件不做判分；召回/正确性由独立审查方按原题集判定。",
         "not_done": [
-            "未生成参考答案", "未修改题干或顺序", "未针对结果整改", "未重复使用 unseen 集",
+            "未生成参考答案", "未修改题干或顺序", "未针对结果整改", "未重复使用题集",
             "未调用生成式模型 API", "未使用生产密钥", "未合并/部署/进入 P2",
         ],
     }
@@ -334,7 +387,7 @@ def main() -> int:
     )
 
     manifest = {
-        "suite": "G13 unseen",
+        "suite": LABEL,
         "files": {
             name: sha256(OUT / name)
             for name in (
@@ -342,19 +395,22 @@ def main() -> int:
                 "unseen-health-before.json",
                 "unseen-health-after.json",
                 "unseen-run-summary.json",
+                "frozen-check.json",
             )
         },
         "questions_source": {
             "path": str(QUESTIONS),
             "sha256": EXPECTED["questions_sha256"],
             "count": EXPECTED["questions_count"],
-            "note": "题集由独立审查方提供；本仓库不复制题干原文以外的内容。",
+            "note": "题集由独立审查方提供；本目录只保存原始响应与清单，不做判分。",
         },
     }
     (OUT / "unseen-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(json.dumps(summary, ensure_ascii=False, indent=2)[:2500])
+    print(json.dumps({k: summary[k] for k in ("suite", "counts", "evidence_status_counts",
+                                              "boundary_note_present", "latency_ms")},
+                     ensure_ascii=False, indent=2))
     return 0
 
 

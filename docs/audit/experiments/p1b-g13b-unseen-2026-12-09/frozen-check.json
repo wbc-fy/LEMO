@@ -1,0 +1,29 @@
+{
+  "suite": "G13-b",
+  "checked_at": "2026-12-09T18:34:28+0800",
+  "problems": [],
+  "observed": {
+    "head": "bf068157d0b4a832f0217f8207302b9082024f39",
+    "corpus_fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+    "documents": 20,
+    "chunks": 59,
+    "vectors": {
+      "vectors": 59,
+      "dim": 512
+    },
+    "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "config_version": "v4",
+    "config_fingerprint": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "permission_rule": "perm-v2",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "auth_health": {
+      "health": "ok",
+      "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+      "checked_at": "2026-12-09T08:04:52+00:00",
+      "reason": ""
+    },
+    "questions_sha256": "c3ce1e851cb37cd9fd51b8407fd0360ab41e1a4614f31cd098131257122e48d4",
+    "questions_count": 24,
+    "formal_db": "C:\\Users\\a5588\\AppData\\Local\\Temp\\lemo-formal\\formal.db"
+  }
+}

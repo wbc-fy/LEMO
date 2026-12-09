@@ -21,12 +21,12 @@
 | G12 | CI 全绿 | 交付 | ✅ run `48258714125` 七项全绿 | — |
 | **G13** | **最终独立验收（unseen 24 题）** | **独立** | ❌ **BLOCKED（审查方结论）**：正向 88.89% 通过、Full Evidence 77.78%、边界 5/6 未通过 | [执行记录](2026-12-09-knowledge-p1b-g13-unseen-run.md)、[整改报告](2026-12-09-knowledge-p1b-g13-remediation.md) |
 | G13-a | 权限意图边界整改（perm-v2 / 配置 v4） | 开发集 | ✅ 完成待批准 | U23 → insufficient，其余 23 题不变；core/neg 不回归；异常输入不 500 |
-| **G13-b** | **整改后新的独立验收（新 unseen 集）** | **独立** | ⛔ **未开始** | 原 G13 已转公开回归集，不可复用 |
+| **G13-b** | **第二轮独立验收（新 unseen 24 题）** | **独立** | 🟡 **已执行，待审查方判分** | [执行记录](2026-12-09-knowledge-p1b-g13b-unseen-run.md)、`experiments/p1b-g13b-unseen-2026-12-09/` |
 | **G14** | **部署 / P2 / Agent 接入** | **生产** | ⛔ 本轮禁止 | — |
 
 ## 2. 明确不成立的说法
 
-- ❌ "G1-B 完全通过"——新一轮独立验收（G13-b）尚未开始；G13 已被判 BLOCKED，原题集已转为公开回归集。
+- ❌ "G1-B 完全通过"——G13 已被判 BLOCKED；G13-b 只完成了执行与取证，**判分权在独立审查方**，未判分前不得宣称通过。
 - ❌ "可以部署"——本轮禁止部署；容器单测通过 ≠ 可与主站共同部署（生产 2C2G、供应商条款闸门另审）。
 - ❌ "负例从未参与开发"——本轮使用 20 道公开负例做规则回归（已在报告中声明）。
 - ❌ "生产延迟已达标"——两轮容器数据来自 Windows 开发机，生产 Linux 需复测。
@@ -60,3 +60,15 @@
   延迟 p50 43.0 ms、p95 68.85 ms。
 - 原始数据：`docs/audit/experiments/p1b-g13-unseen-2026-12-09/`（含 manifest 与逐文件哈希）。
 - **未判分、未整改、未重复使用题集。**
+
+## 6. G13-b 执行事实（不构成判分）
+
+- 冻结：HEAD `bf06815`、Hybrid v4（`perm-v2`/`compat-v1`）、配置指纹 `fbcaa872…`、
+  20 篇语料 / 59 切片 / 59 向量、`index_version` 未变；题集 24 题 `c3ce1e85…`；
+  冻结核验 `problems: []`。
+- 执行：formal API 逐题 `POST /v1/retrieve`，top_k=5，**每题一次**，未提前试跑。
+- 结果：HTTP 200 × 24、0 异常；evidence_status 分布 sufficient 19 / conflict 2 /
+  insufficient 1 / none 2；`boundary_note` 3 次、`clarify_prompt` 2 次；
+  延迟 p50 45.39 ms、p95 71.76 ms。
+- 原始数据：`docs/audit/experiments/p1b-g13b-unseen-2026-12-09/`（含 manifest 与 SHA-256）。
+- **未判分、未整改。**
