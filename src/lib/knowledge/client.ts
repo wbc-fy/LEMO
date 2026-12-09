@@ -1,39 +1,42 @@
 import "server-only";
 
+import { MAX_BODY_BYTES, parseKnowledgeBody } from "./contracts";
 import { isKnowledgeActive, type KnowledgeConfig } from "./config";
 import type { EvidenceStatus, KnowledgeHit, KnowledgeOutcome, KnowledgeResponse } from "./types";
 
 /**
- * 知识服务客户端（P2-B）。
+ * 知识服务客户端（P2-B，R1–R5 整改版）。
  *
- * 设计约束：
- * - **失败不抛**：一律返回 `KnowledgeOutcome`，让 Agent 主链路把"没有证据"当作正常情况；
- * - **不重试**：超时/503 直接返回失败，避免排队放大（P2-F）；
- * - **不直连浏览器**：本模块 `server-only`，只在服务端调用；
- * - **单轮至多一次**：调用方传入 `hasRetrieved` 守卫（见 `createTurnGuard`），本模块二次防御；
- * - **版本校验**：响应 `index_version` 必须与期望一致，否则视为不可信（index_mismatch）。
+ * 契约要点：
+ * - **失败不抛**：一律返回 `KnowledgeOutcome`，Agent 主链路把"没有证据"当作正常情况；
+ * - **不重试**：超时/503 直接返回失败（P2-F），避免排队放大；
+ * - **单轮至多一次**：`guard` 是**必填**契约，首次 await 前同步占位；
+ * - **版本必须核对**：`expectedIndexVersion` 必填，缺失即 `index_unverified`（不允许静默放行）；
+ * - **取消优先**：入口若已取消则零网络调用；超时/取消后不接受迟到响应；
+ * - **不信任 source_url**：字段原样带出但标注，最终链接由服务端来源映射生成（P2-D）。
  */
 
-const ALLOWED_STATUSES = new Set(["ok", "empty"]);
-const ALLOWED_EVIDENCE = new Set(["sufficient", "insufficient", "conflict", "none"]);
+/** Query 长度上限：与 Python 服务 `Query.text` 的 500 字符契约一致。 */
+export const MAX_QUERY_CHARS = 500;
+
+export type TurnGuard = {
+  hasRetrieved(): boolean;
+  markRetrieved(): void;
+};
 
 export type RetrieveOptions = {
   config: KnowledgeConfig;
   query: string;
-  /** 期望的索引版本；不匹配则丢弃结果 */
-  expectedIndexVersion?: string | null;
-  /** 取消信号：用户取消/请求超时 */
+  /** 必须由健康核验得到的预期索引版本；缺失视为不可用 */
+  expectedIndexVersion: string;
+  /** 单轮守卫（必填）：同一轮最多一次有效检索 */
+  guard: TurnGuard;
   signal?: AbortSignal;
-  /** 单轮去重守卫：同一轮已检索过则不再发起 */
-  hasRetrieved?: () => boolean;
-  markRetrieved?: () => void;
-  /** 测试注入点；默认使用全局 fetch */
   fetchImpl?: typeof fetch;
   now?: () => number;
 };
 
-/** 单轮守卫：保证"每轮有效提问最多一次检索"。 */
-export function createTurnGuard(): { hasRetrieved: () => boolean; markRetrieved: () => void } {
+export function createTurnGuard(): TurnGuard {
   let used = false;
   return {
     hasRetrieved: () => used,
@@ -43,60 +46,57 @@ export function createTurnGuard(): { hasRetrieved: () => boolean; markRetrieved:
   };
 }
 
-function isHit(value: unknown): value is KnowledgeHit {
-  if (typeof value !== "object" || value === null) return false;
-  const hit = value as Record<string, unknown>;
-  return (
-    typeof hit.chunk_id === "string" &&
-    typeof hit.doc_id === "string" &&
-    typeof hit.section === "string" &&
-    typeof hit.excerpt === "string" &&
-    typeof hit.source_type === "string" &&
-    typeof hit.source_id === "string" &&
-    (hit.source_url === null || typeof hit.source_url === "string") &&
-    typeof hit.score === "number"
-  );
-}
-
-/** 严格校验结构；任何不符合就整体丢弃（schema_error）。 */
-export function parseKnowledgeResponse(raw: unknown): KnowledgeResponse | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const body = raw as Record<string, unknown>;
-  if (typeof body.status !== "string" || !ALLOWED_STATUSES.has(body.status)) return null;
-  if (typeof body.evidence_status !== "string" || !ALLOWED_EVIDENCE.has(body.evidence_status)) return null;
-  if (typeof body.index_version !== "string" || !body.index_version) return null;
-  if (!Array.isArray(body.hits) || !body.hits.every(isHit)) return null;
-  const optionalString = (value: unknown): string | null =>
-    typeof value === "string" && value.length > 0 ? value : null;
+function toResponse(payload: {
+  status: "ok" | "empty";
+  evidence_status: EvidenceStatus;
+  index_version: string;
+  hits: KnowledgeHit[];
+  message: string | null;
+  clarify_prompt: string | null;
+  boundary_note: string | null;
+  request_id: string | null;
+}): KnowledgeResponse {
   return {
-    status: body.status as "ok" | "empty",
-    evidence_status: body.evidence_status as EvidenceStatus,
-    index_version: body.index_version,
-    hits: body.hits as KnowledgeHit[],
-    message: optionalString(body.message),
-    clarify_prompt: optionalString(body.clarify_prompt),
-    boundary_note: optionalString(body.boundary_note),
-    request_id: optionalString(body.request_id),
+    status: payload.status,
+    evidence_status: payload.evidence_status,
+    index_version: payload.index_version,
+    hits: payload.hits,
+    message: payload.message,
+    clarify_prompt: payload.clarify_prompt,
+    boundary_note: payload.boundary_note,
+    request_id: payload.request_id,
   };
 }
 
 export async function retrieveKnowledge(opts: RetrieveOptions): Promise<KnowledgeOutcome> {
-  const { config, query } = opts;
+  const { config, guard } = opts;
   const now = opts.now ?? (() => Date.now());
   const startedAt = now();
+  const mode = config.mode === "off" ? "off" : config.mode;
 
-  if (!isKnowledgeActive(config) || config.mode === "off" || !config.baseUrl) {
+  // 1) 未启用 / 模式为 off：零网络调用
+  if (!isKnowledgeActive(config) || mode === "off" || !config.baseUrl) {
     return { kind: "skipped", reason: "disabled" };
   }
-  const text = (query ?? "").trim();
-  if (!text) return { kind: "skipped", reason: "empty_query" };
-  // 本模块的二次防御：调用方忘了用守卫也不会触发第二次请求
-  if (opts.hasRetrieved?.()) {
-    return { kind: "skipped", reason: "already_retrieved" };
+  // 2) 已取消：零网络调用
+  if (opts.signal?.aborted) {
+    return { kind: "failed", mode, reason: "aborted", elapsedMs: now() - startedAt };
   }
-  opts.markRetrieved?.();
+  // 3) 版本未提供：不允许静默放行
+  const expected = (opts.expectedIndexVersion ?? "").trim();
+  if (!expected) {
+    return { kind: "failed", mode, reason: "index_unverified", elapsedMs: now() - startedAt };
+  }
+  const text = (opts.query ?? "").trim();
+  if (!text) return { kind: "skipped", reason: "empty_query" };
+  // 4) 超长查询：结构化跳过，不静默截断
+  if (text.length > MAX_QUERY_CHARS) {
+    return { kind: "skipped", reason: "query_too_long" };
+  }
+  // 5) 单轮守卫：首次 await 之前同步占位（并发调用也只有一次网络请求）
+  if (guard.hasRetrieved()) return { kind: "skipped", reason: "already_retrieved" };
+  guard.markRetrieved();
 
-  const mode = config.mode;
   const fetchImpl = opts.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
@@ -109,48 +109,53 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query: text, top_k: config.topK }),
       signal: controller.signal,
-      // 服务端内部调用：不跟随重定向、不带凭据
       redirect: "error",
     });
 
     if (response.status === 503) {
-      return {
-        kind: "failed",
-        mode,
-        reason: "unavailable",
-        status: 503,
-        elapsedMs: now() - startedAt,
-      };
+      await discard(response);
+      return { kind: "failed", mode, reason: "unavailable", status: 503, elapsedMs: now() - startedAt };
     }
     if (!response.ok) {
+      await discard(response);
+      return { kind: "failed", mode, reason: "http_error", status: response.status, elapsedMs: now() - startedAt };
+    }
+
+    // 6) 读响应体也要受同一个超时/取消预算约束（R1：不吞 AbortError）
+    const bodyText = await readBodyWithBudget(response, controller.signal);
+    // 7) 迟到响应一律丢弃：已超时/已取消时不再解析、不再返回证据
+    if (controller.signal.aborted || opts.signal?.aborted) {
       return {
         kind: "failed",
         mode,
-        reason: "http_error",
-        status: response.status,
+        reason: opts.signal?.aborted ? "aborted" : "timeout",
         elapsedMs: now() - startedAt,
       };
     }
 
-    const raw = (await response.json().catch(() => null)) as unknown;
-    const parsed = parseKnowledgeResponse(raw);
-    if (!parsed) {
-      return { kind: "failed", mode, reason: "schema_error", elapsedMs: now() - startedAt };
+    const parsed = parseKnowledgeBody(bodyText, config.topK);
+    if (!parsed.ok) {
+      return {
+        kind: "failed",
+        mode,
+        reason: parsed.reason === "body_too_large" ? "body_too_large" : parsed.reason,
+        detail: "detail" in parsed ? parsed.detail : undefined,
+        elapsedMs: now() - startedAt,
+      };
     }
-    if (opts.expectedIndexVersion && parsed.index_version !== opts.expectedIndexVersion) {
+    if (parsed.payload.index_version !== expected) {
       return {
         kind: "failed",
         mode,
         reason: "index_mismatch",
-        detail: `${parsed.index_version} != ${opts.expectedIndexVersion}`,
+        detail: `${parsed.payload.index_version} != ${expected}`,
         elapsedMs: now() - startedAt,
       };
     }
-    return { kind: "ok", mode, response: parsed, elapsedMs: now() - startedAt };
+    return { kind: "ok", mode, response: toResponse(parsed.payload), elapsedMs: now() - startedAt };
   } catch (error) {
-    const aborted = controller.signal.aborted;
     const userCancelled = opts.signal?.aborted ?? false;
-    const timedOut = aborted && !userCancelled;
+    const timedOut = controller.signal.aborted && !userCancelled;
     return {
       kind: "failed",
       mode,
@@ -161,5 +166,65 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+/** 主动丢弃响应体，避免连接与内存被未消费的流占住。 */
+async function discard(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    /* 已经消费或已关闭 */
+  }
+}
+
+/**
+ * 在预算内读取响应体：
+ * - 逐块累加并在超过上限时停止读取（`body_too_large`）；
+ * - 超时/取消时抛出，由上层区分 timeout 与 aborted；
+ * - AbortError **不被吞掉**（此前 `.catch(() => null)` 会把它误判成 schema_error）。
+ */
+async function readBodyWithBudget(response: Response, signal: AbortSignal): Promise<string> {
+  const body = response.body;
+  if (!body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new BodyTooLargeError();
+    return text;
+  }
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) throw new BodyTooLargeError();
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    // 无论正常结束、超时还是超限，都释放读锁并取消流
+    try {
+      reader.releaseLock();
+    } catch {
+      /* ignore */
+    }
+    if (signal.aborted) {
+      try {
+        await body.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+export class BodyTooLargeError extends Error {
+  constructor() {
+    super("响应体超过上限");
+    this.name = "BodyTooLargeError";
   }
 }

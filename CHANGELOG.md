@@ -2,6 +2,36 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2 第一批复审整改 R1–R6（2026-12-09）
+
+- **R1 取消与超时**：入口已取消 → 零网络调用；读响应体也受同一 1500ms 预算约束，
+  **不再吞 AbortError**（此前 `.catch(() => null)` 会把超时误判成 `schema_error`）；
+  超时/取消后丢弃迟到响应；`finally` 清理定时器、监听器并取消未消费的响应体；
+  `timeout` / `aborted` / `schema_error` 三态严格区分。
+  新增真实本地 HTTP 测试：响应头之前慢、**响应头已返回但响应体阻塞**、真实取消、正常响应。
+- **R2 严格校验**：新增 `contracts.ts`，用现有 zod（未加依赖）做全量运行时校验并 `.strict()`：
+  `source_type` 仅 `user_help`；必要字符串非空且有长度上限；数值有限、名次/计数为合法整数；
+  `hits ≤ min(top_k, 10)`；拒绝重复 `chunk_id` 与异常 `source_id`（绝对路径 / `..` / 协议 / 反斜杠）；
+  校验 `status` × `evidence_status` × `hits` 语义一致性（**保留 conflict + 空 hits 合法**）；
+  响应体上限 256KB；未知字段一律剥夺，不透传下游。`source_url` 仅透传原值，链接由服务端映射生成。
+- **R3 版本校验**：`expectedIndexVersion` 改为**必填**，缺失即 `index_unverified`（不再静默放行）；
+  新增 `health.ts`：核验 `mode=formal`、`auth_health=ok`、`retrieval_engine=hybrid`、
+  `retrieval_config_frozen=true`、配置指纹 `fbcaa872…`、`index_version` 六项，
+  采用**有界缓存**（默认 60s，可配 5s–10min）+ 并发去重 + 失败缓存，**不在每轮请求里打 `/healthz`**；
+  文档明确 `index_version` 不含行为规则版本（`perm-v2`/`compat-v1`），故必须额外核对配置指纹。
+- **R4 单轮守卫**：`guard` 由可选改为**必填契约**，首次 await 前同步占位；
+  新增同守卫并发两次调用测试（断言只发生 1 次网络请求）；修正此前"可选守卫"的错误注释。
+- **R5 查询长度**：与 Python 侧 `Query.text ≤ 500` 对齐，`MAX_QUERY_CHARS=500`；
+  超长返回结构化 `skipped: query_too_long`，**不截断**；测试 500 边界、超长、中英文混合，
+  并断言发送的 query 与原文逐字一致（不拼接历史/页面数据）。
+- **R6 接入审计修订**：`docs/audit/2026-12-09-knowledge-p2a-integration-audit.md` 新增 §3.1，
+  逐条记录下一批（P2-C）设计：共享 SSE 总取消信号、`start` 先发、首字延迟包含检索等待、
+  answer 模式统一核算 8000 字符预算、保留完整原始问题、容器间用 `knowledge:8091` 服务名、
+  compose env 默认关闭、**引用有效性在流式输出时即处理**。
+- **行为变化**：仍然**无**。知识模块未被任何运行路径引用，`off` 是唯一默认。
+- **验证**：`tsc --noEmit` 0；`npm test` 998 passed / 37 skipped（116 文件）；`next build` 0；
+  新增测试从 25 增至 **49**（config 8 + client 26 + 真实 HTTP 4 + health 8 + isolation 3）。
+
 ## 未发布 · 小乐知识引擎 P2 第一批（接入审计 + 客户端与开关，2026-12-09）
 
 - **前置**：PR #134 已合并（main `ff5e7bf`，合并后 CI 七项全绿）；本批在独立工作树

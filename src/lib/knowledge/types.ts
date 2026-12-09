@@ -1,15 +1,22 @@
 import "server-only";
 
-/** 知识服务契约（与 services/knowledge/knowledge/contracts.py 对应，只声明用到的字段）。 */
+/**
+ * 知识服务契约（与 services/knowledge/knowledge/contracts.py 对应）。
+ * 运行时可校验版本见 `contracts.ts`（zod schema），这里只保留类型。
+ */
 
 export type EvidenceStatus = "sufficient" | "insufficient" | "conflict" | "none";
 
+/**
+ * 命中结构：**只含已在 contracts.ts 中声明并校验的字段**。
+ * `source_url` 仅作透传原值，**不得**直接渲染成链接——最终链接由服务端来源映射生成（P2-D）。
+ */
 export type KnowledgeHit = {
   chunk_id: string;
   doc_id: string;
   section: string;
   excerpt: string;
-  source_type: string;
+  source_type: "user_help";
   source_id: string;
   source_url: string | null;
   source_updated_at: string | null;
@@ -42,14 +49,21 @@ export type KnowledgeOutcome =
     }
   | {
       kind: "skipped";
-      /** off / 未启用 / 本轮已检索过 */
-      reason: "disabled" | "already_retrieved" | "empty_query";
+      reason: "disabled" | "already_retrieved" | "empty_query" | "query_too_long";
     }
   | {
       kind: "failed";
       mode: "shadow" | "answer";
-      /** 结构化失败原因，便于指标与日志；不影响主链路 */
-      reason: "timeout" | "unavailable" | "aborted" | "schema_error" | "index_mismatch" | "http_error";
+      reason:
+        | "timeout"
+        | "aborted"
+        | "unavailable"
+        | "http_error"
+        | "schema_error"
+        | "semantic_error"
+        | "body_too_large"
+        | "index_unverified"
+        | "index_mismatch";
       status?: number;
       detail?: string;
       elapsedMs: number;
@@ -60,6 +74,5 @@ export type EvidenceItem = {
   marker: string;
   section: string;
   sourceId: string;
-  sourceUrl: string | null;
   excerpt: string;
 };

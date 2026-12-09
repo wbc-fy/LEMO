@@ -72,6 +72,29 @@ SSE 流内部（会打断流式文本）。
 - `source_url` 只接受服务端映射，模型不得编造；
 - 引用编号 `[S1]…` 与证据块一一对应，越界引用在输出后处理阶段剔除（P2-D）。
 
+## 3.1 下一批接入设计修订（R6，2026-12-09 复审后）
+
+> 本节只改设计，**不改 Agent 实现**；P2-C 落地时按此执行。
+
+| # | 修订点 | 设计结论 |
+| --- | --- | --- |
+| 1 | 检索与生成共享 SSE 总取消信号 | 检索使用与 `runAgent` **同一个** `AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)])`，不另建计时器；检索被取消即放弃证据，不影响已建立的流 |
+| 2 | `start` 事件及时发送 | `start` 必须在进入检索**之前**发出（当前在 `runAgent` 之前），让客户端立刻拿到 `conversationId` 与剩余额度；检索阶段用独立的 `status`/`citations` 事件告知进度，不阻塞 `start` |
+| 3 | 首字延迟必须包含检索等待 | `firstTokenMs` 的计时起点保持在"进入流"处，检索耗时天然计入首字延迟；不得在检索结束后重置计时，也不得把检索耗时单独剔除 |
+| 4 | answer 模式统一核算预算 | 证据预算与 `CHAR_BUDGET=8000` 冲突时，统一按「system + 历史 + 用户问题 + 证据 ≤ 8000 字符」裁剪：**优先保留本轮用户问题与证据**，从最旧历史开始丢；证据内部按 1500 token 上限截断 |
+| 5 | 保留完整原始用户问题 | 检索 query 使用**未经改写**的 `message`（最多 500 字符，超长则结构化跳过）；禁止拼接历史、页面上下文或资源名进 query |
+| 6 | 容器间地址用内部服务名 | `LEMO_KNOWLEDGE_URL` 在 compose 中必须是 `http://knowledge:8091`（服务名），**不得**用 web 容器自己的 `127.0.0.1`；客户端只用服务端 env，不接受请求方指定 |
+| 7 | 补齐 compose env 注入，默认关闭 | P2-C 批次补 `LEMO_KNOWLEDGE_*` 到 compose 的 web 服务环境（`LEMO_KNOWLEDGE_ENABLED=false` 为默认），knowledge profile 保持关闭 |
+| 8 | 引用有效性在流式输出时处理 | 不能只在全部输出后剔除：`text_delta` 逐段推送时即解析 `[S\d+]`，越界/不存在的编号**在推送前**替换为中性文本，避免用户先看到虚构引用再被改掉 |
+
+### 与 R1–R5 客户端约束的衔接
+
+- 单轮守卫（R4）在接入时由路由层创建并传入，`start` 之后、`runAgent` 之前调用一次；
+- 版本与健康核验（R3）由启动检查或有界缓存（`health.ts`，默认 60s TTL）提供
+  `expectedIndexVersion`，**不在每轮请求里再打 `/healthz`**；
+- 检索失败（R1）不得阻断 `runAgent`：`failed`/`skipped` 一律按"无证据"继续，
+  仅当问题确实依赖站内知识时，由提示词约束说明"没查到资料"，不得编造产品事实。
+
 ## 4. 异常与降级矩阵（P2-F 预览）
 
 | 场景 | 现状（无知识服务） | 接入后处理 |
@@ -137,10 +160,13 @@ SSE 流内部（会打断流式文本）。
 ## 7. 本批（第一批）交付范围
 
 - 本审计文档；
-- `src/lib/knowledge/config.ts`（feature flag、三模式、可信 URL、超时/TopK）；
-- `src/lib/knowledge/client.ts`（单次检索、超时、取消、结构化错误、版本校验）；
+- `src/lib/knowledge/config.ts`（feature flag、三模式、可信 URL、超时/TopK、Hybrid v4 预期值）；
+- `src/lib/knowledge/client.ts`（单次检索、超时覆盖响应体、取消、结构化错误、必需版本校验）；
+- `src/lib/knowledge/contracts.ts`（zod 全量运行时校验 + 语义一致性）；
+- `src/lib/knowledge/health.ts`（formal/hybrid/冻结配置/指纹/索引 五项核验 + 有界缓存）；
 - `src/lib/knowledge/types.ts`（契约类型）；
-- `tests/lib/knowledge-config.test.ts`、`tests/lib/knowledge-client.test.ts`（fake HTTP，覆盖 off 零请求、shadow 不注入、answer 返回证据、503/超时/取消/结构错误）；
+- `tests/lib/knowledge-config.test.ts`、`knowledge-client.test.ts`、`knowledge-client-http.test.ts`
+  （真实本地 HTTP）、`knowledge-health.test.ts`、`knowledge-agent-isolation.test.ts`；
 - **不接线**到 `/api/agent/chat`（P2-C 再做），确保第一批零行为变化。
 
 ## 8. 未验证/待后续批次
