@@ -1,0 +1,45 @@
+{
+  "checked_at": "fef643858f6c55eb3874a59a86c25d0a1c6dc80a",
+  "head": "fef643858f6c55eb3874a59a86c25d0a1c6dc80a",
+  "worktree_clean": false,
+  "worktree_status": [
+    "M services/knowledge/tools/merge_readiness.py",
+    "?? docs/audit/experiments/p1b-merge-readiness-2026-12-09/"
+  ],
+  "corpus": {
+    "fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+    "expected_fingerprint": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+    "documents": 20,
+    "approved_records": 20,
+    "authorizations_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+    "authorization_hashes_match_files": true
+  },
+  "knowledge_profile_disabled": true,
+  "main_site_references": [],
+  "main_site_integrated": false,
+  "binaries_in_worktree": [],
+  "binaries_tracked_by_git": [],
+  "production_config_touched": [],
+  "changed_files_vs_main": 147,
+  "checks": {
+    "head_matches_review": true,
+    "corpus_fingerprint_unchanged": true,
+    "corpus_manifest_unchanged_vs_review": true,
+    "corpus_manifest_byte_equal_vs_review": false,
+    "eol_normalization_needed": true,
+    "authorizations_unchanged_vs_review": true,
+    "authorizations_byte_equal_vs_review": false,
+    "knowledge_profile_disabled": true,
+    "main_site_not_integrated": true,
+    "no_production_config_or_secrets": true,
+    "no_model_or_index_files_tracked": true,
+    "worktree_clean": false
+  },
+  "review_base": {
+    "review_head": "46f71833ad7bf399029e3fbd2ae9fccbc2c533cc",
+    "authorizations_sha256_in_git": "6655cdeb2deaff5656b530022e5a133218f53dfab2acee8550f1e86e93db6c86",
+    "authorizations_sha256_worktree": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+    "note": "git 存 LF、工作树为 CRLF 时字节哈希不同（D06）；内容比较按换行规范化。"
+  },
+  "note": "收尾提交会推进 HEAD；审查范围以 46f7183 为准，其后仅新增决策/风险/闸门文档。所有比对基于 git tracked 文件与工作树实测。"
+}

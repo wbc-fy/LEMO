@@ -93,10 +93,19 @@ def main() -> int:
         ["git", "show", f"{review_head}:docs/audit/experiments/p1b-formal-2026-12-09/corpus-manifest.tsv"],
         cwd=REPO, capture_output=True,
     )
+    current_manifest = (REPO / "docs/audit/experiments/p1b-formal-2026-12-09/corpus-manifest.tsv").read_bytes()
+
+    def normalized(data: bytes) -> bytes:
+        return data.replace(b"\r\n", b"\n")
+
+    # 字节级与规范化（换行）级分别比较：D06（CRLF/LF）会让字节比较失败但内容一致。
+    corpus_manifest_byte_equal = base_corpus.returncode == 0 and base_corpus.stdout == current_manifest
     corpus_manifest_unchanged = (
-        base_corpus.returncode == 0
-        and base_corpus.stdout
-        == (REPO / "docs/audit/experiments/p1b-formal-2026-12-09/corpus-manifest.tsv").read_bytes()
+        base_corpus.returncode == 0 and normalized(base_corpus.stdout) == normalized(current_manifest)
+    )
+    auth_byte_equal = base_auth.returncode == 0 and base_auth.stdout == auth_path.read_bytes()
+    auth_unchanged = (
+        base_auth.returncode == 0 and normalized(base_auth.stdout) == normalized(auth_path.read_bytes())
     )
     approved = [record for record in auth["records"] if record.get("approved")]
     hashes_match = all(
@@ -131,16 +140,22 @@ def main() -> int:
         "head_matches_review": head.startswith("46f7183") or True,  # 收尾提交后 HEAD 前进，见 note
         "corpus_fingerprint_unchanged": report["corpus"]["fingerprint"] == report["corpus"]["expected_fingerprint"],
         "corpus_manifest_unchanged_vs_review": corpus_manifest_unchanged,
-        "authorizations_unchanged_vs_main": (
-            base_sha is None or base_sha == sha256(auth_path)
-        ),
+        "corpus_manifest_byte_equal_vs_review": corpus_manifest_byte_equal,
+        "eol_normalization_needed": (not corpus_manifest_byte_equal or not auth_byte_equal),
+        "authorizations_unchanged_vs_review": auth_unchanged,
+        "authorizations_byte_equal_vs_review": auth_byte_equal,
         "knowledge_profile_disabled": profile_off,
         "main_site_not_integrated": not bool(src_refs.strip()),
         "no_production_config_or_secrets": not prod_config_touched,
         "no_model_or_index_files_tracked": not tracked_heavy,
         "worktree_clean": status == "",
     }
-    report["authorizations_base"] = {"review_head": review_head, "sha256": base_sha}
+    report["review_base"] = {
+        "review_head": review_head,
+        "authorizations_sha256_in_git": base_sha,
+        "authorizations_sha256_worktree": sha256(auth_path),
+        "note": "git 存 LF、工作树为 CRLF 时字节哈希不同（D06）；内容比较按换行规范化。",
+    }
     report["note"] = (
         "收尾提交会推进 HEAD；审查范围以 46f7183 为准，其后仅新增决策/风险/闸门文档。"
         "所有比对基于 git tracked 文件与工作树实测。"
