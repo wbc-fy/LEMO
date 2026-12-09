@@ -18,6 +18,7 @@ import numpy as np
 
 from . import text as text_utils
 from .compat import analyse_compatibility, looks_like_comparison
+from .intent import analyse_request_intent
 from .config import (
     CONFLICT_MIN_SIGNALS,
     DEFAULT_ENGINE,
@@ -360,9 +361,15 @@ def retrieve_engine(
     normalized = text_utils.normalize_query(query)
     terms = set(text_utils.query_terms(normalized))
     if not terms:
-        return RetrievalResult("empty", "none", store.index_version(), [], 0, 0.0)
+        return RetrievalResult(
+            "empty", "none", store.index_version(), [], 0, 0.0, boundary_note=boundary_note
+        )
 
     signals = extract_signals(normalized)
+    # G13 整改：公开知识库只能答"规则"，不能提供实时/他人/受限数据。
+    # 这类请求即使命中覆盖率很高，也**不得**返回 sufficient；空结果也要说明原因。
+    request_intent = analyse_request_intent(normalized)
+    boundary_note = request_intent.note() if request_intent.wants_actual_data else ""
     need_keyword = engine in {"keyword", "hybrid"}
     need_vectors = engine in {"vector", "hybrid"}
 
@@ -472,8 +479,11 @@ def retrieve_engine(
             clarify_prompt=compat_verdict.prompt() if compat_verdict.unresolved else "",
         )
     if not hits:
-        return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
+        return RetrievalResult(
+            "empty", "none", version, [], len(terms), elapsed, boundary_note=boundary_note
+        )
 
+    # 权限边界说明已在前面计算（boundary_note），这里只做门限。
     threshold = KEYWORD_SUFFICIENT if sufficient_threshold is None else sufficient_threshold
     # 门限判定用**各自召回列表**，不能用 RRF 选出后的子集：融合结果里可能全是
     # 关键词候选（semantic=0），会误判"无证据"。
@@ -485,7 +495,9 @@ def retrieve_engine(
     elif engine == "vector":
         # 低于向量阈值 = 没有证据：返回 empty，而不是把低相关切片当答案。
         if max_semantic < VECTOR_SUFFICIENT_SCORE:
-            return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
+            return RetrievalResult(
+                "empty", "none", version, [], len(terms), elapsed, boundary_note=boundary_note
+            )
         sufficient = True
     else:
         weak_vector = max_semantic < VECTOR_SUFFICIENT_SCORE
@@ -493,6 +505,17 @@ def retrieve_engine(
         if weak_vector and not strong_keyword:
             return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
         sufficient = True
+    if sufficient and request_intent.wants_actual_data:
+        # G13 整改：降级而非拒答——仍返回相关规则片段，但明确说明无法提供具体数据。
+        return RetrievalResult(
+            "ok",
+            "insufficient",
+            version,
+            hits,
+            len(terms),
+            elapsed,
+            boundary_note=boundary_note,
+        )
     return RetrievalResult(
         "ok",
         "sufficient" if sufficient else "insufficient",

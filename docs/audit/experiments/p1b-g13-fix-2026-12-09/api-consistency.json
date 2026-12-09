@@ -1,0 +1,17 @@
+{
+  "checked": 57,
+  "mismatches": [],
+  "health": {
+    "status": "ok",
+    "retrieval_engine": "hybrid",
+    "retrieval_config_version": "v3",
+    "retrieval_config_sha256": "17788b46ce79ec8c2c6f10cb2e3c0fdb6368546f81a564bf621102cf2430a7e9",
+    "retrieval_config_frozen": true,
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "vectors": 59,
+    "model_dim": 512,
+    "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "auth_health": "ok"
+  },
+  "frozen_expectation": "17788b46ce79ec8c2c6f10cb2e3c0fdb6368546f81a564bf621102cf2430a7e9"
+}

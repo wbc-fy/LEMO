@@ -166,6 +166,7 @@ def create_app(
             ],
             message=MESSAGES.get(result.evidence_status),
             clarify_prompt=result.clarify_prompt or None,
+            boundary_note=result.boundary_note or None,
             request_id=payload.request_id,
         )
 

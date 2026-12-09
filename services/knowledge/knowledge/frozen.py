@@ -14,7 +14,8 @@ from . import config
 # 冻结版本：改动下面任一项即 bump。
 # v1: 2026-12-09 最终验收批次（engine_default=keyword）
 # v2: 2026-12-09 正式验收批次（engine_default=hybrid，所有者批准）
-RETRIEVAL_CONFIG_VERSION = "v2"
+# v3: 2026-12-09 G13 整改（新增权限意图边界行为规则 perm-v1；检索参数与模型未变）
+RETRIEVAL_CONFIG_VERSION = "v3"
 
 # V1 默认候选模型（冻结）：BAAI/bge-small-zh-v1.5，MIT，固定 commit。
 DEFAULT_MODEL = {
@@ -98,13 +99,23 @@ def fingerprint_of(
     engine: str,
     params: dict[str, object],
 ) -> str:
-    """指纹计算口径（实际运行与冻结值必须用同一个函数，才能逐位比较）。"""
+    """指纹计算口径（实际运行与冻结值必须用同一个函数，才能逐位比较）。
+
+    v3 起把**行为规则版本**纳入指纹：权限意图边界、兼容性澄清等判定口径变化时，
+    即使模型与检索参数不变，指纹也必须变化，避免"参数没动就等于行为没动"。
+    """
+    from .intent import PERMISSION_RULE_VERSION
+
     payload = {
         "config_version": RETRIEVAL_CONFIG_VERSION,
         "model_revision": model_revision,
         "engine": engine,
         "params": params,
         "index_format": config.FORMAT_VERSION,
+        "behavior_rules": {
+            "permission_intent": PERMISSION_RULE_VERSION,
+            "compatibility": "compat-v1",
+        },
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()

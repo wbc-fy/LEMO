@@ -63,6 +63,8 @@ class RetrievalResult:
     elapsed_ms: float = 0.0
     # 兼容性澄清提示（仅 conflict 且由通用兼容性判定触发时非空）。
     clarify_prompt: str = ""
+    # 权限边界说明（请求实时/他人/受限数据但公开知识库无法提供时非空）。
+    boundary_note: str = ""
 
 
 def extract_signals(normalized_query: str) -> set[str]:

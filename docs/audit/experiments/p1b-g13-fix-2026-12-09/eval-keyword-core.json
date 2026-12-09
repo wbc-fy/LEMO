@@ -1,0 +1,395 @@
+{
+  "summary": {
+    "questions": 25,
+    "candidate_recall@5": 0.76,
+    "evidence_recall@5": 0.76,
+    "full_evidence@5": 0.76,
+    "numerator": {
+      "candidate": 19,
+      "evidence": 19,
+      "full": 19
+    },
+    "denominator": 25,
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "split": "core",
+    "top_k": 5
+  },
+  "details": [
+    {
+      "id": "help-001",
+      "question": "发布笔记最多能配几张图片？从哪儿进去？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-001-1"
+      ],
+      "matched_evidence": [
+        "ev-help-001-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.4286,
+      "top_section": "图片数量"
+    },
+    {
+      "id": "help-002",
+      "question": "预拼装到底是什么？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-002-1"
+      ],
+      "matched_evidence": [
+        "ev-help-002-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.4,
+      "top_section": "预拼装是什么"
+    },
+    {
+      "id": "help-003",
+      "question": "展柜里可以放什么？状态怎么分？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-003-1"
+      ],
+      "matched_evidence": [
+        "ev-help-003-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.3333,
+      "top_section": "展柜状态"
+    },
+    {
+      "id": "help-004",
+      "question": "在哪儿改头像和昵称？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-004-1"
+      ],
+      "matched_evidence": [
+        "ev-help-004-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.4286,
+      "top_section": "修改资料"
+    },
+    {
+      "id": "help-005",
+      "question": "看到违规内容去哪儿举报？举报记录在哪看？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.3571,
+      "top_section": "举报记录"
+    },
+    {
+      "id": "help-006",
+      "question": "想提功能建议，怎么找到你们？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-006-1"
+      ],
+      "matched_evidence": [
+        "ev-help-006-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.5556,
+      "top_section": "功能建议"
+    },
+    {
+      "id": "help-007",
+      "question": "手机上看不到备案号，去哪里找？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-007-1"
+      ],
+      "matched_evidence": [
+        "ev-help-007-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.1818,
+      "top_section": "备案信息"
+    },
+    {
+      "id": "help-008",
+      "question": "工具箱能算什么？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-008-1"
+      ],
+      "matched_evidence": [
+        "ev-help-008-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.8,
+      "top_section": "能算什么"
+    },
+    {
+      "id": "help-009",
+      "question": "小乐在哪儿打开？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.2,
+      "top_section": "功能建议"
+    },
+    {
+      "id": "help-010",
+      "question": "小乐每天能问几次？几点刷新？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.1,
+      "top_section": "功能建议"
+    },
+    {
+      "id": "help-011",
+      "question": "能同时问小乐好几个问题吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-011-1"
+      ],
+      "matched_evidence": [
+        "ev-help-011-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.1818,
+      "top_section": "并发"
+    },
+    {
+      "id": "help-012",
+      "question": "小乐回答太久会怎么样？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.2857,
+      "top_section": "小乐能做什么"
+    },
+    {
+      "id": "help-013",
+      "question": "小乐一轮最多调用几次工具？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-013-1"
+      ],
+      "matched_evidence": [
+        "ev-help-013-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.6364,
+      "top_section": "工具次数"
+    },
+    {
+      "id": "help-014",
+      "question": "和小乐的聊天记录别人能看到吗？能删掉吗？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.125,
+      "top_section": "功能建议"
+    },
+    {
+      "id": "help-015",
+      "question": "想投稿改件，从哪个页面进？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-015-1"
+      ],
+      "matched_evidence": [
+        "ev-help-015-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.4286,
+      "top_section": "正文"
+    },
+    {
+      "id": "help-016",
+      "question": "改件的模型文件最大能传多大？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-016-1"
+      ],
+      "matched_evidence": [
+        "ev-help-016-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.4167,
+      "top_section": "在线预览"
+    },
+    {
+      "id": "help-017",
+      "question": "改件草稿可以先不传模型文件吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-017-1"
+      ],
+      "matched_evidence": [
+        "ev-help-017-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.6923,
+      "top_section": "无文件改件"
+    },
+    {
+      "id": "help-018",
+      "question": "保存过的草稿在哪儿继续写？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-018-1"
+      ],
+      "matched_evidence": [
+        "ev-help-018-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.7,
+      "top_section": "草稿"
+    },
+    {
+      "id": "help-019",
+      "question": "我自己发过的笔记在哪儿看？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-019-1"
+      ],
+      "matched_evidence": [
+        "ev-help-019-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.7,
+      "top_section": "我的笔记"
+    },
+    {
+      "id": "help-020",
+      "question": "收藏和喜欢是同一个东西吗？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-020-1"
+      ],
+      "matched_evidence": [
+        "ev-help-020-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.7273,
+      "top_section": "展柜与收藏"
+    },
+    {
+      "id": "help-021",
+      "question": "怎么看关注的人和我的粉丝？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-021-1"
+      ],
+      "matched_evidence": [
+        "ev-help-021-1"
+      ],
+      "evidence_status": "sufficient",
+      "top_score": 0.75,
+      "top_section": "关注与粉丝"
+    },
+    {
+      "id": "help-022",
+      "question": "不想收到某个人私信怎么办？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-022-1"
+      ],
+      "matched_evidence": [
+        "ev-help-022-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.2,
+      "top_section": "拉黑"
+    },
+    {
+      "id": "help-023",
+      "question": "别人点赞、评论我，会在哪儿提醒？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-023-1"
+      ],
+      "matched_evidence": [
+        "ev-help-023-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.375,
+      "top_section": "通知入口"
+    },
+    {
+      "id": "help-024",
+      "question": "搜帖子、搜用户要从哪儿进？",
+      "candidate_hit": false,
+      "evidence_hit": false,
+      "full_evidence": false,
+      "matched_candidate": [],
+      "matched_evidence": [],
+      "evidence_status": "insufficient",
+      "top_score": 0.1429,
+      "top_section": "功能建议"
+    },
+    {
+      "id": "help-025",
+      "question": "改件能不能在网页上直接看 3D 效果？",
+      "candidate_hit": true,
+      "evidence_hit": true,
+      "full_evidence": true,
+      "matched_candidate": [
+        "ev-help-025-1"
+      ],
+      "matched_evidence": [
+        "ev-help-025-1"
+      ],
+      "evidence_status": "insufficient",
+      "top_score": 0.25,
+      "top_section": "在线预览"
+    }
+  ]
+}

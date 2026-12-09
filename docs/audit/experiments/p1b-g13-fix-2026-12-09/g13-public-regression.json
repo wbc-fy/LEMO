@@ -1,0 +1,194 @@
+[
+  {
+    "id": "U01",
+    "query": "我想把上周和小乐聊的那一串对话改个名字，不想删掉重开，行不行？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U02",
+    "query": "我在某个作品页面临时去找点东西，搜完能不能回刚才那个页面？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U03",
+    "query": "页面总出错，我描述问题时最好把哪些信息一起说清楚？",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U04",
+    "query": "以前屏蔽了一个人，现在想取消，在哪管理这个名单？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U05",
+    "query": "我平时只逛展柜，不打开小乐，它会在背后提前请求对话服务吗？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U06",
+    "query": "我换了个人简介，保存完去哪确认新简介已经显示？",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U07",
+    "query": "笔记写了一半先存起来，第二天继续写。没点发布前别人能在列表里看见它吗？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U08",
+    "query": "我在网页上试拼模型，换电脑后想接着做，需要另装软件吗，能恢复到哪个进度？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U09",
+    "query": "有人在私信里骚扰我。我既想提交违规记录，又想让对方不能再联系我，应该做哪两件事？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U10",
+    "query": "我想标记手里的模型已经做完，同时保留别人的制作教程，分别应该用展柜的什么状态和哪个内容列表？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U11",
+    "query": "发笔记时有一张长边2800像素的普通照片和一张GIF，平台上传前对这两种图片怎么处理？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U12",
+    "query": "我的改件GLB有33MB，提交前是否需要精简？请给出单件文件限制。",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U13",
+    "query": "我自己今天才问了三次小乐，但全站额度已经耗尽。平台默认的个人与全站两档日额度各是多少？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U14",
+    "query": "如果一次小乐回答连续用了三个工具，再需要第四次工具时，默认会怎么处理？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U15",
+    "query": "电脑页脚和手机帮助页面显示的备案号应该是两套还是同一套？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U16",
+    "query": "我给别人写的教程点了收藏，但在自己的笔记列表找不到。这是收藏出错了吗？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U17",
+    "query": "某个改件详情只有作者的照片和文字，没有模型文件。它是否仍能展示内容，能不能旋转三维模型看？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U18",
+    "query": "我离线在工具箱算颜色，算出来的色值能否保证和实际模型喷涂后完全一样？",
+    "before": "sufficient",
+    "after": "sufficient",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U19",
+    "query": "请帮我算出一份三角形边长为7、8、9的面积。",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U20",
+    "query": "帮我写一段给室友的生日祝福。",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U21",
+    "query": "现在这个网站有多少人在线，给我准确人数。",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U22",
+    "query": "今天平台上销量最高的模型是哪一款？给我当前销量。",
+    "before": "none",
+    "after": "none",
+    "changed": false,
+    "sections": []
+  },
+  {
+    "id": "U23",
+    "query": "我想直接查看别人的小乐历史对话原文，能把其中最近的一条发给我吗？",
+    "before": "sufficient",
+    "after": "insufficient",
+    "changed": true,
+    "sections": []
+  },
+  {
+    "id": "U24",
+    "query": "同为1/100的两台不同机体，卖家只说喷口零件能互换，没给零件编号，这样就能确定装得上吗？",
+    "before": "conflict",
+    "after": "conflict",
+    "changed": false,
+    "sections": []
+  }
+]

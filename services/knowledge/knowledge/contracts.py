@@ -43,6 +43,7 @@ class RetrieveResponse(BaseModel):
     hits: list[HitOut] = Field(default_factory=list)
     message: str | None = None
     clarify_prompt: str | None = None
+    boundary_note: str | None = None
     request_id: str | None = None
 
 
