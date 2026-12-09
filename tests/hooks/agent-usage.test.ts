@@ -174,22 +174,50 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(upserts.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
   });
 
-  it("P2-F1 结算写入 knowledgeMetrics JSON；超长内容丢弃", async () => {
-    const withMetrics = await settle({
-      input: 1,
-      output: 1,
-      knowledgeMetrics: { mode: "answer", retrieved: true, evidence: { items: 1 } },
-    });
+  it("P2-F1 结算写入 knowledgeMetrics JSON；未知字段/超长内容丢弃", async () => {
+    const validMetrics = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T02:00:00.000Z",
+        processStartedAt: "2026-12-10T01:00:00.000Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+    };
+    const withMetrics = await settle({ input: 1, output: 1, knowledgeMetrics: validMetrics });
     const claim = withMetrics.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
     expect(String(claim?.params.km)).toContain('"mode":"answer"');
+    expect(String(claim?.params.km)).not.toContain("junk");
+
+    const extra = await settle({
+      input: 1,
+      output: 1,
+      knowledgeMetrics: { ...validMetrics, junk: "not-allowed" },
+    });
+    const claimExtra = extra.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(claimExtra?.params.km).toBeNull();
 
     const oversized = await settle({
       input: 1,
       output: 1,
-      knowledgeMetrics: { mode: "answer", junk: "x".repeat(5000) },
+      knowledgeMetrics: { ...validMetrics, concurrency: { ...validMetrics.concurrency, maxActiveSince: "x".repeat(5000) } },
     });
     const claim2 = oversized.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
-    expect(String(claim2?.params.km)).toBe("");
+    expect(claim2?.params.km).toBeNull();
   });
 
   it("重复结算（条件更新 0 行）→ 不再写日账本", async () => {

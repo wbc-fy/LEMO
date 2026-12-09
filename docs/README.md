@@ -16,6 +16,7 @@
 | **P2-E 引用展示与历史持久化** | [P2-E 证据](audit/2026-12-10-knowledge-p2e-citations.md) | 来源元数据、SSE citations、界面来源卡、hidden 字段与真实 PB 防伪造、历史世代、迁移回滚、移动端回归 |
 | **P2-E R1–R3 收尾** | [R1–R3 证据](audit/2026-12-10-knowledge-p2e-r1-r3-remediation.md) | 真实 PB HTTP 防伪造/可见性、撤权边界、重新生成与历史世代、R4 交付口径 |
 | **P2-F 联合运行验收** | [P2-F 证据](audit/2026-12-10-knowledge-p2f-runtime.md) | T1–T3、知识指标、并发/故障、2C2G/4C4G 与正式索引 BLOCKED 说明 |
+| **P2-F 验收阻塞解除（最终）** | [最终验收证据](audit/2026-12-10-knowledge-p2f-final-acceptance.md) | R1–R4、Linux formal 索引 20/59/59、2C2G/4C4G 原始数据、F5 门槛与未通过项 |
 | **P2 接入审计与客户端** | [P2-A 接入审计](audit/2026-12-09-knowledge-p2a-integration-audit.md) | 客户端 `src/lib/knowledge/`、开关 `LEMO_KNOWLEDGE_*`（默认 off） |
 | **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |

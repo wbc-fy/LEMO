@@ -179,12 +179,76 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         ? rawState
         : (body.usageKnown === false ? "unknown" : "complete");
       const reason = String(body.reason || "").trim().slice(0, 40);
-      /* P2-F1：知识指标只接受服务端对象序列，限制大小，防止把无关内容塞进账本。 */
+      /* P2-F1/R1：知识指标严格白名单。字段/类型/嵌套键不合法或超长时写空，
+         绝不影响额度结算本身（结算与指标是两个独立关注点）。 */
       let knowledgeMetrics = "";
       try {
-        if (body.knowledgeMetrics && typeof body.knowledgeMetrics === "object") {
-          const encoded = JSON.stringify(body.knowledgeMetrics);
-          if (encoded.length <= 4000) knowledgeMetrics = encoded;
+        const km = body.knowledgeMetrics;
+        if (km && typeof km === "object" && !Array.isArray(km)) {
+          const topKeys = [
+            "mode", "retrievalState", "skipped", "skipReason", "retrieved",
+            "health", "retrieval", "evidence", "timings", "concurrency",
+          ];
+          const nested = {
+            health: ["outcome", "cached", "networkCalls", "elapsedMs"],
+            retrieval: ["outcome", "reason", "status", "evidenceStatus", "hits", "elapsedMs"],
+            evidence: ["candidates", "injected"],
+            timings: ["firstTokenMs", "knowledgeTurnMs", "totalMs"],
+            concurrency: [
+              "activeAtStart", "activeAtEnd", "maxActive", "maxActiveSince",
+              "processStartedAt", "limit", "scope",
+            ],
+          };
+          const keysOf = (obj) => Object.keys(obj);
+          const extra = (obj, allowed) => keysOf(obj).some((key) => allowed.indexOf(key) === -1);
+          const isObj = (value) => value && typeof value === "object" && !Array.isArray(value);
+          const validMode = km.mode === "off" || km.mode === "shadow" || km.mode === "answer";
+          const validState = km.retrievalState === "skipped" || km.retrievalState === "not_started" || km.retrievalState === "started";
+          let valid = validMode && validState && !extra(km, topKeys);
+          for (const key of Object.keys(nested)) {
+            const child = km[key];
+            if (!isObj(child) || extra(child, nested[key])) valid = false;
+          }
+          const evidenceOk = isObj(km.evidence) &&
+            isObj(km.evidence.candidates) && !extra(km.evidence.candidates, ["items", "chars", "tokens"]) &&
+            isObj(km.evidence.injected) && !extra(km.evidence.injected, ["items", "chars", "tokens"]);
+          if (!evidenceOk) valid = false;
+          const numOk = (value) => typeof value === "number" && isFinite(value) && value >= 0;
+          const strOk = (value, max) => typeof value === "string" && value.length <= max;
+          if (valid) {
+            valid = typeof km.skipped === "boolean" && typeof km.retrieved === "boolean" &&
+              (km.skipReason == null || strOk(km.skipReason, 80)) &&
+              numOk(km.health.networkCalls) && numOk(km.health.elapsedMs) &&
+              numOk(km.retrieval.hits) && numOk(km.retrieval.elapsedMs) &&
+              numOk(km.timings.firstTokenMs) && numOk(km.timings.knowledgeTurnMs) && numOk(km.timings.totalMs) &&
+              numOk(km.concurrency.activeAtStart) && numOk(km.concurrency.activeAtEnd) &&
+              numOk(km.concurrency.maxActive) && numOk(km.concurrency.limit) &&
+              strOk(km.concurrency.scope, 40);
+          }
+          if (valid) {
+            const pick = (obj, allowed) => {
+              const out = {};
+              for (const key of allowed) if (key in obj) out[key] = obj[key];
+              return out;
+            };
+            const clean = {
+              mode: km.mode,
+              retrievalState: km.retrievalState,
+              skipped: km.skipped,
+              skipReason: km.skipReason == null ? null : km.skipReason,
+              retrieved: km.retrieved,
+              health: pick(km.health, nested.health),
+              retrieval: pick(km.retrieval, nested.retrieval),
+              evidence: {
+                candidates: pick(km.evidence.candidates, ["items", "chars", "tokens"]),
+                injected: pick(km.evidence.injected, ["items", "chars", "tokens"]),
+              },
+              timings: pick(km.timings, nested.timings),
+              concurrency: pick(km.concurrency, nested.concurrency),
+            };
+            const encoded = JSON.stringify(clean);
+            if (encoded.length <= 4000) knowledgeMetrics = encoded;
+          }
         }
       } catch (err) {
         knowledgeMetrics = "";
@@ -219,7 +283,7 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
           in: Math.max(0, parseInt(body.input, 10) || 0),
           out: Math.max(0, parseInt(body.output, 10) || 0),
           st: settleStatus,
-          km: knowledgeMetrics,
+          km: knowledgeMetrics || null,
           now: now,
           id: String(reqRow.id),
         }).execute();

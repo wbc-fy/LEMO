@@ -22,7 +22,7 @@ import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
 import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
 import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
-import { emptyKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
+import { emptyKnowledgeMetrics, sanitizeKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
 import { createCitationFilter } from "@/lib/knowledge/citations";
 import { runKnowledgeTurn } from "@/lib/knowledge/turn";
@@ -149,7 +149,9 @@ const MAX_CONCURRENT = Math.max(1, Number(process.env.LEMO_AI_MAX_CONCURRENT ?? 
 const TIMEOUT_MS = Math.max(5_000, Number(process.env.LEMO_AI_TIMEOUT_MS ?? 60_000) || 60_000);
 
 let active = 0;
+const PROCESS_STARTED_AT = new Date().toISOString();
 let maxActive = 0;
+let maxActiveSince = PROCESS_STARTED_AT;
 const perUser = new Map<string, number>();
 const inflight = new Set<string>();
 
@@ -198,7 +200,10 @@ export async function POST(req: Request) {
      的多个 await 会让同用户并发请求全部通过，单人 1 / 全局 2 形同虚设。
      任何提前 return 或流结束都走 releaseSlot，保证不泄漏。 */
   active += 1;
-  maxActive = Math.max(maxActive, active);
+  if (active > maxActive) {
+    maxActive = active;
+    maxActiveSince = new Date().toISOString();
+  }
   perUser.set(uid, (perUser.get(uid) ?? 0) + 1);
   inflight.add(flightKey);
   let handedOff = false;
@@ -393,6 +398,9 @@ export async function POST(req: Request) {
           limit: MAX_CONCURRENT,
           activeAtStart,
           skipReason: "disabled",
+          processStartedAt: PROCESS_STARTED_AT,
+          maxActive,
+          maxActiveSince,
         });
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
@@ -407,11 +415,17 @@ export async function POST(req: Request) {
             limit: MAX_CONCURRENT,
             activeAtStart,
             skipReason: knowledgeConfig.enabled ? "skipped" : "disabled",
+            processStartedAt: PROCESS_STARTED_AT,
+            maxActive,
+            maxActiveSince,
           });
           let evidenceSlices: EvidenceSlice[] = [];
           let evidenceItems: EvidenceItemOut[] = [];
-          let evidenceChars = 0;
-          let evidenceTokens = 0;
+          let evidenceCandidatesChars = 0;
+          let evidenceCandidatesTokens = 0;
+          let evidenceInjectedChars = 0;
+          let evidenceInjectedTokens = 0;
+          let evidenceInjectedItems = 0;
           let evidenceIndexVersion = "";
           let knowledgeStatus: Record<string, unknown> | null = null;
           /* answer 模式的能力/数据访问限制**所有路径**都要带，包括纯计算短路与检索失败。
@@ -430,8 +444,8 @@ export async function POST(req: Request) {
             if (turn.outcome.kind === "ok") {
               const evidence = buildEvidence(turn.outcome.response.hits);
               evidenceItems = evidence.items;
-              evidenceChars = evidence.items.reduce((sum, item) => sum + item.excerpt.length, 0);
-              evidenceTokens = estimateTokens(evidence.block);
+              evidenceCandidatesChars = evidence.items.reduce((sum, item) => sum + item.excerpt.length, 0);
+              evidenceCandidatesTokens = estimateTokens(evidence.block);
               // R3：boundary_note 只作为非可信检索提示，不进入系统指令位
               // clarify_prompt 属于兼容性澄清话术，不机械展示；只把 boundary_note 当限制说明
               const boundary = turn.outcome.response.boundary_note;
@@ -466,11 +480,14 @@ export async function POST(req: Request) {
             }
             send("knowledge_status", knowledgeStatus);
             const outcome = turn.outcome;
+            const started = turn.guard.hasRetrieved();
+            const outcomeState = outcome.kind === "skipped" ? "skipped" : started ? "started" : "not_started";
             knowledgeMetrics = {
               mode: knowledgeConfig.mode,
-              skipped: false,
-              skipReason: null,
-              retrieved: turn.guard.hasRetrieved(),
+              retrievalState: outcomeState,
+              skipped: outcome.kind === "skipped",
+              skipReason: outcome.kind === "skipped" ? outcome.reason : null,
+              retrieved: started,
               health: {
                 outcome: turn.health,
                 cached: turn.healthCached,
@@ -485,13 +502,23 @@ export async function POST(req: Request) {
                 hits: outcome.kind === "ok" ? outcome.response.hits.length : 0,
                 elapsedMs: turn.retrievalMs,
               },
-              evidence: { items: evidenceItems.length, chars: evidenceChars, tokens: evidenceTokens },
-              timings: { firstTokenMs: 0, totalMs: 0 },
+              evidence: {
+                candidates: {
+                  items: evidenceItems.length,
+                  chars: evidenceCandidatesChars,
+                  tokens: evidenceCandidatesTokens,
+                },
+                injected: { items: 0, chars: 0, tokens: 0 },
+              },
+              timings: { firstTokenMs: 0, knowledgeTurnMs: turn.elapsedMs, totalMs: 0 },
               concurrency: {
                 activeAtStart,
                 activeAtEnd: activeAtStart,
                 maxActive,
+                maxActiveSince,
+                processStartedAt: PROCESS_STARTED_AT,
                 limit: MAX_CONCURRENT,
+                scope: "process_since_start",
               },
             };
           } else if (skipForCalculation) {
@@ -500,6 +527,9 @@ export async function POST(req: Request) {
               limit: MAX_CONCURRENT,
               activeAtStart,
               skipReason: CALCULATION_SKIP_REASON,
+              processStartedAt: PROCESS_STARTED_AT,
+              maxActive,
+              maxActiveSince,
             });
             send("knowledge_status", { mode: knowledgeConfig.mode, outcome: CALCULATION_SKIP_REASON });
           }
@@ -530,6 +560,16 @@ export async function POST(req: Request) {
             }
             context = built.messages;
             evidenceMarkers = built.evidenceMarkers;
+            const injectedSet = new Set(evidenceMarkers);
+            const injectedItems = evidenceItems.filter((item) => injectedSet.has(item.marker));
+            evidenceInjectedItems = injectedItems.length;
+            evidenceInjectedChars = injectedItems.reduce((sum, item) => sum + item.excerpt.length, 0);
+            evidenceInjectedTokens = injectedItems.length > 0 ? estimateTokens(renderEvidenceBlock(injectedItems)) : 0;
+            knowledgeMetrics.evidence.injected = {
+              items: evidenceInjectedItems,
+              chars: evidenceInjectedChars,
+              tokens: evidenceInjectedTokens,
+            };
             /* 引用元数据只依据**最终注入**的证据；摘要/标题/链接全部由服务端注册表重建。 */
             citationSources = buildCitations(evidenceItems, evidenceMarkers, evidenceIndexVersion);
             send("knowledge_status", {
@@ -633,18 +673,26 @@ export async function POST(req: Request) {
              usageState 三态（complete/partial/unknown）原样交给 PB 落 settleStatus，
              不与"真实 0 消耗"混为一谈。 */
           try {
+            const safeMetrics = sanitizeKnowledgeMetrics({
+              ...knowledgeMetrics,
+              timings: {
+                firstTokenMs,
+                knowledgeTurnMs: knowledgeMetrics.timings.knowledgeTurnMs,
+                totalMs: Date.now() - startedAt,
+              },
+              concurrency: {
+                ...knowledgeMetrics.concurrency,
+                activeAtEnd: active,
+                maxActive,
+                maxActiveSince,
+                processStartedAt: PROCESS_STARTED_AT,
+                limit: MAX_CONCURRENT,
+                scope: "process_since_start",
+              },
+            });
             const settled = await reportUsage(token, requestId, {
               input, output, status, firstTokenMs, usageState,
-              knowledgeMetrics: {
-                ...knowledgeMetrics,
-                timings: { firstTokenMs, totalMs: Date.now() - startedAt },
-                concurrency: {
-                  ...knowledgeMetrics.concurrency,
-                  activeAtEnd: active,
-                  maxActive,
-                  limit: MAX_CONCURRENT,
-                },
-              },
+              ...(safeMetrics ? { knowledgeMetrics: safeMetrics as unknown as Record<string, unknown> } : {}),
             });
             if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
           } catch (err) {

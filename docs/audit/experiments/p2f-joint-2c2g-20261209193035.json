@@ -1,0 +1,3390 @@
+{
+  "runId": "20261209193035",
+  "profile": "2c2g",
+  "profileLabel": "2 vCPU / 1736MiB",
+  "budget": {
+    "cpus": 2,
+    "memMiB": 1736,
+    "services": {
+      "web": {
+        "cpus": 0.8,
+        "mem": 768
+      },
+      "pb": {
+        "cpus": 0.4,
+        "mem": 384
+      },
+      "knowledge": {
+        "cpus": 0.6,
+        "mem": 512
+      },
+      "fake": {
+        "cpus": 0.2,
+        "mem": 64
+      }
+    }
+  },
+  "modes": [
+    "off",
+    "shadow",
+    "answer"
+  ],
+  "repeats": 10,
+  "createdAt": "2026-12-09T19:30:35.236Z",
+  "environment": {
+    "docker": "29.2.1",
+    "hostCpus": 32,
+    "hostMemBytes": 33539858432
+  },
+  "modesData": {
+    "off": {
+      "mode": "off",
+      "requests": [
+        {
+          "kind": "cold",
+          "status": 200,
+          "startEventMs": 168.05029999999533,
+          "doneEventMs": 2063.8502999999982,
+          "firstTokenMs": 167.97769999999582,
+          "totalMs": 2064.2937999999995,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 99.41010000000097,
+          "doneEventMs": 217.77170000000478,
+          "firstTokenMs": 99.32800000000134,
+          "totalMs": 217.98739999999816,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 1848.5959000000075,
+          "doneEventMs": 1848.6362000000008,
+          "firstTokenMs": 1848.5135000000082,
+          "totalMs": 1848.7224999999962,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 78.33060000000114,
+          "doneEventMs": 187.66070000000764,
+          "firstTokenMs": 78.26870000000054,
+          "totalMs": 187.83080000001064,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 1837.3790000000008,
+          "doneEventMs": 1837.4015000000072,
+          "firstTokenMs": 1837.353700000007,
+          "totalMs": 1837.4616999999998,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 40.70940000000701,
+          "doneEventMs": 133.67220000000088,
+          "firstTokenMs": 40.67190000000119,
+          "totalMs": 133.73610000000917,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 41.81350000000384,
+          "doneEventMs": 1933.4186999999947,
+          "firstTokenMs": 41.77880000000005,
+          "totalMs": 1933.474199999997,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 46.70040000000154,
+          "doneEventMs": 128.68369999999413,
+          "firstTokenMs": 46.68249999999534,
+          "totalMs": 128.784799999994,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 1908.3090999999986,
+          "doneEventMs": 1908.3255000000063,
+          "firstTokenMs": 1908.2930000000051,
+          "totalMs": 1908.3622000000032,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 29.981499999994412,
+          "doneEventMs": 107.82279999999446,
+          "firstTokenMs": 29.969100000002072,
+          "totalMs": 107.87290000000212,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 26.992700000002515,
+          "doneEventMs": 103.0743000000075,
+          "firstTokenMs": 26.980400000000373,
+          "totalMs": 103.12430000001041,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        }
+      ],
+      "samples": [
+        {
+          "at": "2026-12-09T19:31:36.899Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 71.1,
+              "cpuPerc": 0.03
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.2
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 13.6,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 366.4,
+          "cpuPerc": 0.23
+        },
+        {
+          "at": "2026-12-09T19:31:38.961Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 73.9,
+              "cpuPerc": 0.04
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.35
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 13.9,
+              "cpuPerc": 0.15
+            }
+          },
+          "memMiB": 369.5,
+          "cpuPerc": 0.5399999999999999
+        },
+        {
+          "at": "2026-12-09T19:31:41.029Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 74.5,
+              "cpuPerc": 0.21
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.6,
+              "cpuPerc": 6.72
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.55
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14,
+              "cpuPerc": 0.04
+            }
+          },
+          "memMiB": 370.7,
+          "cpuPerc": 7.52
+        },
+        {
+          "at": "2026-12-09T19:31:43.056Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 75.6,
+              "cpuPerc": 0.28
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.2,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.49
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.1,
+              "cpuPerc": 0.02
+            }
+          },
+          "memMiB": 371.5,
+          "cpuPerc": 0.79
+        },
+        {
+          "at": "2026-12-09T19:31:45.124Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 76.8,
+              "cpuPerc": 1.08
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.4,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.26
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.1,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 373,
+          "cpuPerc": 1.34
+        },
+        {
+          "at": "2026-12-09T19:31:47.161Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 77.5,
+              "cpuPerc": 0.25
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.4,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.22
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.2,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 373.8,
+          "cpuPerc": 0.47
+        }
+      ],
+      "pbLatency": [
+        4.5,
+        6.8,
+        6.8,
+        4.3,
+        3.2,
+        3.2
+      ],
+      "metrics": [
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:36.969Z",
+          "date": "2026-12-10",
+          "id": "Lem3yoacNtBS5Hk",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 30,
+              "knowledgeTurnMs": 0,
+              "totalMs": 113
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "76ffkm7bali7zgk",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-cold-b44a2c",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:37.173Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:38.996Z",
+          "date": "2026-12-10",
+          "id": "opqgtL9fjOzUS8R",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 23,
+              "knowledgeTurnMs": 0,
+              "totalMs": 97
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "odwzsqlxc72v99f",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-0-7bc6f4",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:39.149Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:39.261Z",
+          "date": "2026-12-10",
+          "id": "6zeeOo1rF2D1c5J",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 12,
+              "knowledgeTurnMs": 0,
+              "totalMs": 97
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "xnlfrso38u5o6hu",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-1-840b43",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:39.457Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:41.059Z",
+          "date": "2026-12-10",
+          "id": "XEd4TWIWyTJzjQm",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 10,
+              "knowledgeTurnMs": 0,
+              "totalMs": 86
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "gdt7hkqhufymlhm",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-2-c7bd03",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:41.196Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:41.243Z",
+          "date": "2026-12-10",
+          "id": "Po4YffYS06hpCcp",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 17,
+              "knowledgeTurnMs": 0,
+              "totalMs": 96
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "hjtk0hwcpp4v1y3",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-3-6488b8",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:41.581Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:43.070Z",
+          "date": "2026-12-10",
+          "id": "xjZII3Q5NpiGE7s",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 6,
+              "knowledgeTurnMs": 0,
+              "totalMs": 78
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "azi187n9f5r20zv",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-4-bfac31",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:43.176Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:43.206Z",
+          "date": "2026-12-10",
+          "id": "CPvKETw8F7sJzrc",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 9,
+              "knowledgeTurnMs": 0,
+              "totalMs": 76
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "af3o5uyjnh61thk",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-5-bcc31d",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:43.306Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:45.141Z",
+          "date": "2026-12-10",
+          "id": "fwtY4DyP7bkbMdU",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 6,
+              "knowledgeTurnMs": 0,
+              "totalMs": 73
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "edh2moem2xe1rkr",
+          "remaining": 999,
+          "requestId": "bench-2c2g-off-hot-6-0f603f",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:45.242Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:45.266Z",
+          "date": "2026-12-10",
+          "id": "SHnqkEvt6pqwWdJ",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 8,
+              "knowledgeTurnMs": 0,
+              "totalMs": 77
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "76ffkm7bali7zgk",
+          "remaining": 998,
+          "requestId": "bench-2c2g-off-hot-7-a32fb6",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:45.853Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:47.173Z",
+          "date": "2026-12-10",
+          "id": "QcAlAn5n25qkEPB",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 5,
+              "knowledgeTurnMs": 0,
+              "totalMs": 69
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "odwzsqlxc72v99f",
+          "remaining": 998,
+          "requestId": "bench-2c2g-off-hot-8-59bf5a",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:47.260Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:47.278Z",
+          "date": "2026-12-10",
+          "id": "Po4J4G2jGxaGX1h",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "off",
+            "retrievalState": "skipped",
+            "skipped": true,
+            "skipReason": "disabled",
+            "retrieved": false,
+            "health": {
+              "outcome": "skipped",
+              "cached": false,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "skipped",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": null,
+              "hits": 0,
+              "elapsedMs": 0
+            },
+            "evidence": {
+              "candidates": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 4,
+              "knowledgeTurnMs": 0,
+              "totalMs": 68
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:36.961Z",
+              "processStartedAt": "2026-12-09T19:31:34.080Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "xnlfrso38u5o6hu",
+          "remaining": 998,
+          "requestId": "bench-2c2g-off-hot-9-648f54",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:47.364Z"
+        }
+      ],
+      "coldStartMs": 2064.2937999999995,
+      "webReadyMs": 2602,
+      "knowledgeRequests": {
+        "retrieve": 0,
+        "health": 0
+      }
+    },
+    "shadow": {
+      "mode": "shadow",
+      "requests": [
+        {
+          "kind": "cold",
+          "status": 200,
+          "startEventMs": 219.7207000000053,
+          "doneEventMs": 2032.8876000000018,
+          "firstTokenMs": 219.70300000000861,
+          "totalMs": 2032.9368000000104,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 33.42379999998957,
+          "doneEventMs": 192.2795999999944,
+          "firstTokenMs": 33.409599999999045,
+          "totalMs": 192.32889999999315,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 27.450799999991432,
+          "doneEventMs": 1845.089399999997,
+          "firstTokenMs": 27.437699999994948,
+          "totalMs": 1845.207699999999,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 20.817900000009104,
+          "doneEventMs": 157.99670000000333,
+          "firstTokenMs": 20.807200000010198,
+          "totalMs": 158.03810000000522,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 18.95879999999306,
+          "doneEventMs": 1840.169299999994,
+          "firstTokenMs": 18.947000000000116,
+          "totalMs": 1840.2062999999907,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 22.293599999989965,
+          "doneEventMs": 159.64029999999912,
+          "firstTokenMs": 22.282499999986612,
+          "totalMs": 159.6826999999903,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 22.614300000001094,
+          "doneEventMs": 1856.0167999999976,
+          "firstTokenMs": 22.60209999998915,
+          "totalMs": 1856.055800000002,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 21.082599999994272,
+          "doneEventMs": 157.4262999999919,
+          "firstTokenMs": 21.072299999999814,
+          "totalMs": 157.47009999999136,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 25.7786000000051,
+          "doneEventMs": 1885.8420000000042,
+          "firstTokenMs": 25.76710000001185,
+          "totalMs": 1885.8944000000047,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 29.800199999997858,
+          "doneEventMs": 195.20660000000498,
+          "firstTokenMs": 29.785700000007637,
+          "totalMs": 195.26420000000508,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 28.90009999999893,
+          "doneEventMs": 1902.9026999999915,
+          "firstTokenMs": 28.88539999999921,
+          "totalMs": 1903.0161999999982,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        }
+      ],
+      "samples": [
+        {
+          "at": "2026-12-09T19:31:53.857Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 69.7,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 79.4,
+              "cpuPerc": 0.13
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 202.6,
+              "cpuPerc": 0.21
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 365.9,
+          "cpuPerc": 0.33999999999999997
+        },
+        {
+          "at": "2026-12-09T19:31:55.891Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 73.3,
+              "cpuPerc": 0.07
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 80.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.8,
+              "cpuPerc": 0.18
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 371.4,
+          "cpuPerc": 0.26
+        },
+        {
+          "at": "2026-12-09T19:31:57.928Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 74.7,
+              "cpuPerc": 0.09
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.2,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.8,
+              "cpuPerc": 0.15
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 375,
+          "cpuPerc": 0.25
+        },
+        {
+          "at": "2026-12-09T19:31:59.927Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 67.5,
+              "cpuPerc": 6.74
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.2,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 204.1,
+              "cpuPerc": 0.14
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 368.1,
+          "cpuPerc": 6.89
+        },
+        {
+          "at": "2026-12-09T19:32:01.943Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 68.6,
+              "cpuPerc": 0.06
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.5,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.16
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.3,
+              "cpuPerc": 0.02
+            }
+          },
+          "memMiB": 369.3,
+          "cpuPerc": 0.24
+        },
+        {
+          "at": "2026-12-09T19:32:03.986Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 70.9,
+              "cpuPerc": 0.07
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.7,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.2
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.4,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 371.9,
+          "cpuPerc": 0.28
+        },
+        {
+          "at": "2026-12-09T19:32:06.083Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 71.6,
+              "cpuPerc": 0.39
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.6,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.32
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.5,
+              "cpuPerc": 0.01
+            }
+          },
+          "memMiB": 372.6,
+          "cpuPerc": 0.72
+        }
+      ],
+      "pbLatency": [
+        4.3,
+        2.2,
+        2.8,
+        1.7,
+        2,
+        2.5,
+        7.7
+      ],
+      "metrics": [
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:53.933Z",
+          "date": "2026-12-10",
+          "id": "t6jqFbVVHp1nTP8",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": false,
+              "networkCalls": 1,
+              "elapsedMs": 98
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 127
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 241,
+              "knowledgeTurnMs": 227,
+              "totalMs": 309
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "gdt7hkqhufymlhm",
+          "remaining": 998,
+          "requestId": "bench-2c2g-shadow-cold-e91a7c",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:54.310Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:55.904Z",
+          "date": "2026-12-10",
+          "id": "WHitMoSPigtPMOY",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 1
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 79
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 84,
+              "knowledgeTurnMs": 80,
+              "totalMs": 152
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "hjtk0hwcpp4v1y3",
+          "remaining": 998,
+          "requestId": "bench-2c2g-shadow-hot-0-d3bab7",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:56.075Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:56.095Z",
+          "date": "2026-12-10",
+          "id": "riVFQzCbFMGAcXN",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 69
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 74,
+              "knowledgeTurnMs": 69,
+              "totalMs": 141
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "azi187n9f5r20zv",
+          "remaining": 998,
+          "requestId": "bench-2c2g-shadow-hot-1-ee9851",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:56.253Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:57.938Z",
+          "date": "2026-12-10",
+          "id": "uKvorETlOFW2ydE",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 65
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 70,
+              "knowledgeTurnMs": 65,
+              "totalMs": 132
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "af3o5uyjnh61thk",
+          "remaining": 998,
+          "requestId": "bench-2c2g-shadow-hot-2-a7f3d7",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:58.082Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:58.095Z",
+          "date": "2026-12-10",
+          "id": "1XeHpf0LB09UmEa",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 50
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 54,
+              "knowledgeTurnMs": 51,
+              "totalMs": 119
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "edh2moem2xe1rkr",
+          "remaining": 998,
+          "requestId": "bench-2c2g-shadow-hot-3-180acf",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:31:58.224Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:31:59.936Z",
+          "date": "2026-12-10",
+          "id": "fOgjG8wIo2bmgy9",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 1
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 62
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 66,
+              "knowledgeTurnMs": 63,
+              "totalMs": 131
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "76ffkm7bali7zgk",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-4-d09af8",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:00.081Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:00.097Z",
+          "date": "2026-12-10",
+          "id": "1eV5i4ySOioEPyc",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 61
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 63,
+              "knowledgeTurnMs": 61,
+              "totalMs": 128
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "odwzsqlxc72v99f",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-5-3eb72f",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:00.238Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:01.953Z",
+          "date": "2026-12-10",
+          "id": "XpldFBBnXqZIk73",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 63
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 66,
+              "knowledgeTurnMs": 64,
+              "totalMs": 130
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "xnlfrso38u5o6hu",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-6-4f2190",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:02.095Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:02.111Z",
+          "date": "2026-12-10",
+          "id": "sj4ek1GO7FT3t96",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 57
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 60,
+              "knowledgeTurnMs": 57,
+              "totalMs": 125
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "gdt7hkqhufymlhm",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-7-3078c2",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:02.251Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:03.997Z",
+          "date": "2026-12-10",
+          "id": "bbHrN6mywRWKzas",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 1
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 84
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 89,
+              "knowledgeTurnMs": 85,
+              "totalMs": 155
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "hjtk0hwcpp4v1y3",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-8-94d014",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:04.170Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:04.191Z",
+          "date": "2026-12-10",
+          "id": "rJTXpM3EXXloMlw",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "shadow",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 85
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 0,
+                "chars": 0,
+                "tokens": 0
+              }
+            },
+            "timings": {
+              "firstTokenMs": 91,
+              "knowledgeTurnMs": 85,
+              "totalMs": 156
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:31:53.925Z",
+              "processStartedAt": "2026-12-09T19:31:50.578Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "azi187n9f5r20zv",
+          "remaining": 997,
+          "requestId": "bench-2c2g-shadow-hot-9-48d651",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:04.365Z"
+        }
+      ],
+      "coldStartMs": 2032.9368000000104,
+      "webReadyMs": 2288,
+      "knowledgeRequests": {
+        "retrieve": 11,
+        "health": 1
+      }
+    },
+    "answer": {
+      "mode": "answer",
+      "requests": [
+        {
+          "kind": "cold",
+          "status": 200,
+          "startEventMs": 124.37240000000747,
+          "doneEventMs": 2034.3840999999957,
+          "firstTokenMs": 124.35929999999644,
+          "totalMs": 2034.421199999997,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 29.678899999998976,
+          "doneEventMs": 176.79859999999462,
+          "firstTokenMs": 29.66569999999774,
+          "totalMs": 176.847299999994,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 28.092400000008638,
+          "doneEventMs": 1831.9128999999957,
+          "firstTokenMs": 28.0798000000068,
+          "totalMs": 1831.9553000000014,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 27.850300000005518,
+          "doneEventMs": 176.6866000000009,
+          "firstTokenMs": 27.83759999999893,
+          "totalMs": 176.74000000000524,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 28.897100000001956,
+          "doneEventMs": 1841.3472000000038,
+          "firstTokenMs": 28.882199999992736,
+          "totalMs": 1841.3920999999973,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 24.87599999998929,
+          "doneEventMs": 174.67119999999704,
+          "firstTokenMs": 24.862699999997858,
+          "totalMs": 174.71969999998691,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 1838.921199999997,
+          "doneEventMs": 1838.9376000000047,
+          "firstTokenMs": 1838.9072999999917,
+          "totalMs": 1838.9694000000018,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 19.899199999999837,
+          "doneEventMs": 143.48979999999574,
+          "firstTokenMs": 19.88739999999234,
+          "totalMs": 143.53579999999783,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 22.012699999992037,
+          "doneEventMs": 1887.5742000000027,
+          "firstTokenMs": 22.001399999993737,
+          "totalMs": 1887.617299999998,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 23.664899999988847,
+          "doneEventMs": 156.08269999999902,
+          "firstTokenMs": 23.65230000000156,
+          "totalMs": 156.12789999999222,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        },
+        {
+          "kind": "hot",
+          "status": 200,
+          "startEventMs": 71.56750000000466,
+          "doneEventMs": 1865.0978000000032,
+          "firstTokenMs": 71.55530000000726,
+          "totalMs": 1865.1367000000027,
+          "aborted": false,
+          "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+          "events": []
+        }
+      ],
+      "samples": [
+        {
+          "at": "2026-12-09T19:32:15.320Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 70.7,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83,
+              "cpuPerc": 0.12
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.18
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.5,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 372,
+          "cpuPerc": 0.3
+        },
+        {
+          "at": "2026-12-09T19:32:17.354Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 74.4,
+              "cpuPerc": 0.08
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 82.9,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 204.2,
+              "cpuPerc": 0.17
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.5,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 376,
+          "cpuPerc": 0.25
+        },
+        {
+          "at": "2026-12-09T19:32:19.363Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 75,
+              "cpuPerc": 0.09
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 204.6,
+              "cpuPerc": 29.53
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.6,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 377.4,
+          "cpuPerc": 29.62
+        },
+        {
+          "at": "2026-12-09T19:32:21.381Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 76.2,
+              "cpuPerc": 0.17
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83,
+              "cpuPerc": 3.02
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 204.1,
+              "cpuPerc": 0.16
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.7,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 378,
+          "cpuPerc": 3.35
+        },
+        {
+          "at": "2026-12-09T19:32:23.395Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 76.8,
+              "cpuPerc": 0.21
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.16
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.8,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 378.5,
+          "cpuPerc": 0.37
+        },
+        {
+          "at": "2026-12-09T19:32:25.426Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 78,
+              "cpuPerc": 0.19
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.15
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 14.9,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 380,
+          "cpuPerc": 0.33999999999999997
+        },
+        {
+          "at": "2026-12-09T19:32:27.447Z",
+          "perContainer": {
+            "lemo-p2f-2c2g-20261209193035-web": {
+              "memMiB": 79,
+              "cpuPerc": 0.2
+            },
+            "lemo-p2f-2c2g-20261209193035-pb": {
+              "memMiB": 83.1,
+              "cpuPerc": 0
+            },
+            "lemo-p2f-2c2g-20261209193035-knowledge": {
+              "memMiB": 203.9,
+              "cpuPerc": 0.15
+            },
+            "lemo-p2f-2c2g-20261209193035-fake": {
+              "memMiB": 15.1,
+              "cpuPerc": 0
+            }
+          },
+          "memMiB": 381.1,
+          "cpuPerc": 0.35
+        }
+      ],
+      "pbLatency": [
+        4.3,
+        2.2,
+        2.3,
+        2.4,
+        1.7,
+        1.7,
+        2.1
+      ],
+      "metrics": [
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:15.389Z",
+          "date": "2026-12-10",
+          "id": "3kffpwjkf9HxR4n",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": false,
+              "networkCalls": 1,
+              "elapsedMs": 27
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 131
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 171,
+              "knowledgeTurnMs": 159,
+              "totalMs": 239
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "af3o5uyjnh61thk",
+          "remaining": 997,
+          "requestId": "bench-2c2g-answer-cold-aed786",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:15.674Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:17.366Z",
+          "date": "2026-12-10",
+          "id": "S4zAu6v9si8CSXk",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 69
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 75,
+              "knowledgeTurnMs": 69,
+              "totalMs": 140
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "edh2moem2xe1rkr",
+          "remaining": 997,
+          "requestId": "bench-2c2g-answer-hot-0-b1c736",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:17.523Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:17.544Z",
+          "date": "2026-12-10",
+          "id": "wNiGpss70ERBdRP",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 65
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 70,
+              "knowledgeTurnMs": 65,
+              "totalMs": 134
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "76ffkm7bali7zgk",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-1-b55685",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:17.694Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:19.373Z",
+          "date": "2026-12-10",
+          "id": "ItzExkue6kIItdt",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 71
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 75,
+              "knowledgeTurnMs": 71,
+              "totalMs": 142
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "odwzsqlxc72v99f",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-2-29291e",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:19.532Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:19.551Z",
+          "date": "2026-12-10",
+          "id": "VW04zzg1SkNpQGE",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 71
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 76,
+              "knowledgeTurnMs": 72,
+              "totalMs": 141
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "xnlfrso38u5o6hu",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-3-f1138b",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:19.709Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:21.391Z",
+          "date": "2026-12-10",
+          "id": "PKnm3BQhH5DMJh6",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 73
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 75,
+              "knowledgeTurnMs": 73,
+              "totalMs": 141
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "gdt7hkqhufymlhm",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-4-b5220e",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:21.548Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:21.570Z",
+          "date": "2026-12-10",
+          "id": "06ASCG1O0n2QHwl",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 79
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 83,
+              "knowledgeTurnMs": 79,
+              "totalMs": 149
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "hjtk0hwcpp4v1y3",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-5-dc5850",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:22.005Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:23.404Z",
+          "date": "2026-12-10",
+          "id": "8jhRrAldymihadS",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 51
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 53,
+              "knowledgeTurnMs": 51,
+              "totalMs": 118
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "azi187n9f5r20zv",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-6-1c933e",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:23.533Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:23.548Z",
+          "date": "2026-12-10",
+          "id": "Yq1RhP1hpKlUWff",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 1
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 66
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 71,
+              "knowledgeTurnMs": 67,
+              "totalMs": 135
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "af3o5uyjnh61thk",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-7-4f276b",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:23.695Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:25.436Z",
+          "date": "2026-12-10",
+          "id": "of2TBhsTTh0MARW",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 59
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 62,
+              "knowledgeTurnMs": 59,
+              "totalMs": 126
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "edh2moem2xe1rkr",
+          "remaining": 996,
+          "requestId": "bench-2c2g-answer-hot-8-7254c3",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:25.577Z"
+        },
+        {
+          "collectionId": "pbc_2935449266",
+          "collectionName": "agent_usage_requests",
+          "created": "2026-12-09 19:32:25.591Z",
+          "date": "2026-12-10",
+          "id": "EK8KKLjWIOrE0jT",
+          "inputTokens": 120,
+          "knowledgeMetrics": {
+            "mode": "answer",
+            "retrievalState": "started",
+            "skipped": false,
+            "skipReason": null,
+            "retrieved": true,
+            "health": {
+              "outcome": "ok",
+              "cached": true,
+              "networkCalls": 0,
+              "elapsedMs": 0
+            },
+            "retrieval": {
+              "outcome": "ok",
+              "reason": null,
+              "status": null,
+              "evidenceStatus": "sufficient",
+              "hits": 5,
+              "elapsedMs": 62
+            },
+            "evidence": {
+              "candidates": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              },
+              "injected": {
+                "items": 5,
+                "chars": 138,
+                "tokens": 282
+              }
+            },
+            "timings": {
+              "firstTokenMs": 64,
+              "knowledgeTurnMs": 62,
+              "totalMs": 130
+            },
+            "concurrency": {
+              "activeAtStart": 1,
+              "activeAtEnd": 1,
+              "maxActive": 1,
+              "maxActiveSince": "2026-12-09T19:32:15.379Z",
+              "processStartedAt": "2026-12-09T19:32:11.781Z",
+              "limit": 2,
+              "scope": "process_since_start"
+            }
+          },
+          "outputTokens": 40,
+          "ownerId": "76ffkm7bali7zgk",
+          "remaining": 995,
+          "requestId": "bench-2c2g-answer-hot-9-79a239",
+          "settleStatus": "done",
+          "state": "settled",
+          "updated": "2026-12-09 19:32:25.785Z"
+        }
+      ],
+      "coldStartMs": 2034.421199999997,
+      "webReadyMs": 3257,
+      "knowledgeRequests": {
+        "retrieve": 11,
+        "health": 2
+      },
+      "concurrency": {
+        "pair": [
+          {
+            "status": 200,
+            "startEventMs": 24.945300000006682,
+            "doneEventMs": 149.9441000000079,
+            "firstTokenMs": 24.934900000007474,
+            "totalMs": 149.9844000000012,
+            "aborted": false,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "events": []
+          },
+          {
+            "status": 200,
+            "startEventMs": 26.34979999999632,
+            "doneEventMs": 199.74629999999888,
+            "firstTokenMs": 26.341300000000047,
+            "totalMs": 199.7902999999933,
+            "aborted": false,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "events": []
+          }
+        ],
+        "sameUser": [
+          {
+            "status": 200,
+            "startEventMs": 22.848100000002887,
+            "doneEventMs": 1819.7492000000057,
+            "firstTokenMs": 22.83660000000964,
+            "totalMs": 1819.7891999999993,
+            "aborted": false,
+            "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+            "events": []
+          },
+          {
+            "status": 429,
+            "startEventMs": null,
+            "doneEventMs": null,
+            "firstTokenMs": 11.037299999996321,
+            "totalMs": 11.089600000006612,
+            "aborted": false,
+            "text": "",
+            "events": []
+          }
+        ],
+        "statuses": {
+          "200": 3,
+          "429": 1
+        },
+        "samples": [
+          {
+            "at": "2026-12-09T19:32:29.470Z",
+            "perContainer": {
+              "lemo-p2f-2c2g-20261209193035-web": {
+                "memMiB": 79,
+                "cpuPerc": 0.15
+              },
+              "lemo-p2f-2c2g-20261209193035-pb": {
+                "memMiB": 83.2,
+                "cpuPerc": 0
+              },
+              "lemo-p2f-2c2g-20261209193035-knowledge": {
+                "memMiB": 203.9,
+                "cpuPerc": 0.15
+              },
+              "lemo-p2f-2c2g-20261209193035-fake": {
+                "memMiB": 15.1,
+                "cpuPerc": 0
+              }
+            },
+            "memMiB": 381.1,
+            "cpuPerc": 0.3
+          },
+          {
+            "at": "2026-12-09T19:32:31.490Z",
+            "perContainer": {
+              "lemo-p2f-2c2g-20261209193035-web": {
+                "memMiB": 80.3,
+                "cpuPerc": 0.23
+              },
+              "lemo-p2f-2c2g-20261209193035-pb": {
+                "memMiB": 84.4,
+                "cpuPerc": 2.44
+              },
+              "lemo-p2f-2c2g-20261209193035-knowledge": {
+                "memMiB": 205.2,
+                "cpuPerc": 0.16
+              },
+              "lemo-p2f-2c2g-20261209193035-fake": {
+                "memMiB": 15.5,
+                "cpuPerc": 0
+              }
+            },
+            "memMiB": 385.4,
+            "cpuPerc": 2.83
+          }
+        ],
+        "pbLatency": [
+          1.7,
+          2
+        ]
+      }
+    }
+  },
+  "faults": {
+    "cancel": {
+      "cancels": [
+        {
+          "status": 200,
+          "aborted": true,
+          "totalMs": 261.5540999999939
+        },
+        {
+          "status": 200,
+          "aborted": true,
+          "totalMs": 262.9898000000103
+        },
+        {
+          "status": 200,
+          "aborted": true,
+          "totalMs": 261.309699999998
+        }
+      ],
+      "afterCancel": {
+        "status": 200,
+        "startEventMs": 20.478799999997136,
+        "doneEventMs": 150.71310000000813,
+        "firstTokenMs": 20.467499999998836,
+        "totalMs": 150.7627000000066,
+        "aborted": false,
+        "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+        "events": []
+      }
+    },
+    "knowledgeDown": {
+      "down": {
+        "status": 200,
+        "totalMs": 1373.3598999999958,
+        "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+        "metrics": {
+          "mode": "answer",
+          "retrievalState": "started",
+          "skipped": false,
+          "skipReason": null,
+          "retrieved": true,
+          "health": {
+            "outcome": "ok",
+            "cached": true,
+            "networkCalls": 0,
+            "elapsedMs": 0
+          },
+          "retrieval": {
+            "outcome": "failed",
+            "reason": "unavailable",
+            "status": null,
+            "evidenceStatus": null,
+            "hits": 0,
+            "elapsedMs": 1278
+          },
+          "evidence": {
+            "candidates": {
+              "items": 0,
+              "chars": 0,
+              "tokens": 0
+            },
+            "injected": {
+              "items": 0,
+              "chars": 0,
+              "tokens": 0
+            }
+          },
+          "timings": {
+            "firstTokenMs": 1281,
+            "knowledgeTurnMs": 1278,
+            "totalMs": 1346
+          },
+          "concurrency": {
+            "activeAtStart": 1,
+            "activeAtEnd": 1,
+            "maxActive": 2,
+            "maxActiveSince": "2026-12-09T19:32:29.479Z",
+            "processStartedAt": "2026-12-09T19:32:11.781Z",
+            "limit": 2,
+            "scope": "process_since_start"
+          }
+        }
+      },
+      "recovered": {
+        "status": 200,
+        "totalMs": 185.9372999999905,
+        "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+        "metrics": {
+          "mode": "answer",
+          "retrievalState": "started",
+          "skipped": false,
+          "skipReason": null,
+          "retrieved": true,
+          "health": {
+            "outcome": "ok",
+            "cached": false,
+            "networkCalls": 1,
+            "elapsedMs": 17
+          },
+          "retrieval": {
+            "outcome": "ok",
+            "reason": null,
+            "status": null,
+            "evidenceStatus": "none",
+            "hits": 0,
+            "elapsedMs": 64
+          },
+          "evidence": {
+            "candidates": {
+              "items": 0,
+              "chars": 0,
+              "tokens": 0
+            },
+            "injected": {
+              "items": 0,
+              "chars": 0,
+              "tokens": 0
+            }
+          },
+          "timings": {
+            "firstTokenMs": 84,
+            "knowledgeTurnMs": 81,
+            "totalMs": 150
+          },
+          "concurrency": {
+            "activeAtStart": 1,
+            "activeAtEnd": 1,
+            "maxActive": 2,
+            "maxActiveSince": "2026-12-09T19:32:29.479Z",
+            "processStartedAt": "2026-12-09T19:32:11.781Z",
+            "limit": 2,
+            "scope": "process_since_start"
+          }
+        }
+      }
+    },
+    "indexMismatch": {
+      "status": 200,
+      "totalMs": 311.08150000000023,
+      "text": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "metrics": {
+        "mode": "answer",
+        "retrievalState": "not_started",
+        "skipped": false,
+        "skipReason": null,
+        "retrieved": false,
+        "health": {
+          "outcome": "index_mismatch",
+          "cached": false,
+          "networkCalls": 1,
+          "elapsedMs": 70
+        },
+        "retrieval": {
+          "outcome": "failed",
+          "reason": "unavailable",
+          "status": null,
+          "evidenceStatus": null,
+          "hits": 0,
+          "elapsedMs": 0
+        },
+        "evidence": {
+          "candidates": {
+            "items": 0,
+            "chars": 0,
+            "tokens": 0
+          },
+          "injected": {
+            "items": 0,
+            "chars": 0,
+            "tokens": 0
+          }
+        },
+        "timings": {
+          "firstTokenMs": 82,
+          "knowledgeTurnMs": 70,
+          "totalMs": 153
+        },
+        "concurrency": {
+          "activeAtStart": 1,
+          "activeAtEnd": 1,
+          "maxActive": 1,
+          "maxActiveSince": "2026-12-09T19:32:59.908Z",
+          "processStartedAt": "2026-12-09T19:32:58.661Z",
+          "limit": 2,
+          "scope": "process_since_start"
+        }
+      }
+    }
+  },
+  "resource": {
+    "final": {
+      "at": "2026-12-09T19:33:02.865Z",
+      "perContainer": {
+        "lemo-p2f-2c2g-20261209193035-web": {
+          "memMiB": 74.6,
+          "cpuPerc": 0.01
+        },
+        "lemo-p2f-2c2g-20261209193035-pb": {
+          "memMiB": 85.1,
+          "cpuPerc": 3.51
+        },
+        "lemo-p2f-2c2g-20261209193035-knowledge": {
+          "memMiB": 204,
+          "cpuPerc": 0.2
+        },
+        "lemo-p2f-2c2g-20261209193035-fake": {
+          "memMiB": 14.3,
+          "cpuPerc": 0
+        }
+      },
+      "memMiB": 378,
+      "cpuPerc": 3.7199999999999998
+    },
+    "containers": {
+      "lemo-p2f-2c2g-20261209193035-fake": {
+        "oomKilled": false,
+        "restartCount": 0,
+        "exitCode": 0,
+        "status": "running"
+      },
+      "lemo-p2f-2c2g-20261209193035-pb": {
+        "oomKilled": false,
+        "restartCount": 0,
+        "exitCode": 0,
+        "status": "running"
+      },
+      "lemo-p2f-2c2g-20261209193035-knowledge": {
+        "oomKilled": false,
+        "restartCount": 0,
+        "exitCode": 0,
+        "status": "running"
+      },
+      "lemo-p2f-2c2g-20261209193035-web": {
+        "oomKilled": false,
+        "restartCount": 0,
+        "exitCode": 0,
+        "status": "running"
+      }
+    },
+    "cgroups": {
+      "lemo-p2f-2c2g-20261209193035-fake": {
+        "nrThrottled": 27,
+        "throttledUsec": 5664079,
+        "memoryPeakBytes": 18132992,
+        "memoryMaxBytes": 67108864
+      },
+      "lemo-p2f-2c2g-20261209193035-pb": {
+        "nrThrottled": 203,
+        "throttledUsec": 17202040,
+        "memoryPeakBytes": 118456320,
+        "memoryMaxBytes": 402653184
+      },
+      "lemo-p2f-2c2g-20261209193035-knowledge": {
+        "nrThrottled": 77,
+        "throttledUsec": 15086399,
+        "memoryPeakBytes": 228294656,
+        "memoryMaxBytes": 536870912
+      },
+      "lemo-p2f-2c2g-20261209193035-web": {
+        "nrThrottled": 33,
+        "throttledUsec": 1833783,
+        "memoryPeakBytes": 93880320,
+        "memoryMaxBytes": 805306368
+      }
+    },
+    "oomOrRestart": []
+  },
+  "observations": [
+    "start off",
+    "start shadow",
+    "start answer"
+  ],
+  "knowledge": {
+    "coldStartMs": 34685,
+    "coldWaitMs": 33623,
+    "health": {
+      "status": "ok",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "docs": 20,
+      "chunks": 59,
+      "model_revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "format": "2",
+      "mode": "formal",
+      "namespace": "docs/help",
+      "auth_health": "ok",
+      "auth_checked_at": "2026-12-09T19:01:10+00:00",
+      "auth_reason": "",
+      "vectors": 59,
+      "model_dim": 512,
+      "retrieval_config_version": "v4",
+      "retrieval_config_sha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "retrieval_config_frozen": true,
+      "retrieval_engine": "hybrid",
+      "uptime_s": 1
+    }
+  },
+  "agentUsers": [
+    "edh2moem2xe1rkr",
+    "76ffkm7bali7zgk",
+    "odwzsqlxc72v99f",
+    "xnlfrso38u5o6hu",
+    "gdt7hkqhufymlhm",
+    "hjtk0hwcpp4v1y3",
+    "azi187n9f5r20zv",
+    "af3o5uyjnh61thk"
+  ],
+  "finishedAt": "2026-12-09T19:33:06.190Z"
+}

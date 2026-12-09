@@ -1,2 +1,10 @@
-# 容器内执行的脚本必须 LF（CRLF 会让 #!/bin/sh 报 ": not found"）
+# 容器内执行的脚本必须是 LF（CRLF 会让 #!/bin/sh 报 ": not found"）
 *.sh text eol=lf
+
+# P2-F R2/F2：20 篇正式授权帮助文档的授权 SHA-256 是对 CRLF 字节计算的。
+# 显式固定为 CRLF 检出，保证 Windows 与 Linux 干净检出得到同一份“原授权字节”：
+# - 索引里仍存 LF（Git 标准），只在工作区展开为 CRLF；
+# - 不改文档文本内容、不改授权哈希；
+# - 修改任一规则都会让 services/knowledge/corpus/authorizations.json 的哈希失配，
+#   scripts/knowledge-formal-index-check.mjs 会 fail-closed。
+docs/help/*.md text eol=crlf

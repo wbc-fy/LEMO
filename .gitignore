@@ -63,3 +63,7 @@ backend/.seed-local-superuser.json
 /services/knowledge/.venv/
 /services/knowledge/**/__pycache__/
 /services/knowledge/.pytest_cache/
+
+# P2-F 联合测试临时构建目录（索引副本、容器数据卷挂载，不入库；证据只提交 JSON/脚本）
+/.p2f-index/
+/.p2f-bench/

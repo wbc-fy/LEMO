@@ -120,11 +120,11 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   if (!checker) {
     return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", healthCached: false, healthNetworkCalls: 0, healthMs: 0, retrievalMs: 0, elapsedMs: 0, guard };
   }
-  const callsBefore = checker.networkCalls();
   const healthStartedAt = (options.now ?? Date.now)();
   const health = await checker.check(signal);
   const healthMs = (options.now ?? Date.now)() - healthStartedAt;
-  const healthNetworkCalls = checker.networkCalls() - callsBefore;
+  /* 共享健康检查只由真正发起网络的那一个调用方计 1 次；加入 inflight 的调用方计 0。 */
+  const healthNetworkCalls = health.networkCalls ?? 0;
   const healthCached = health.cached === true;
   if (!health.ok) {
     return {

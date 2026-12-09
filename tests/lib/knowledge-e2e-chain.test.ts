@@ -855,11 +855,16 @@ describe("P2-F1 知识运行指标", () => {
     await invoke();
     const metrics = settlement().knowledgeMetrics as Record<string, unknown>;
     expect(metrics.mode).toBe("answer");
+    expect(metrics.retrievalState).toBe("started");
     expect(metrics.retrieved).toBe(true);
-    expect(metrics.evidence).toMatchObject({ items: 1 });
-    expect((metrics.evidence as { chars: number }).chars).toBeGreaterThan(0);
-    expect((metrics.evidence as { tokens: number }).tokens).toBeGreaterThan(0);
-    expect(metrics.concurrency).toMatchObject({ limit: 2 });
+    expect(metrics.evidence).toMatchObject({
+      candidates: { items: 1 },
+      injected: { items: 1 },
+    });
+    expect((metrics.evidence as { injected: { chars: number } }).injected.chars).toBeGreaterThan(0);
+    expect((metrics.evidence as { injected: { tokens: number } }).injected.tokens).toBeGreaterThan(0);
+    expect(metrics.concurrency).toMatchObject({ limit: 2, scope: "process_since_start" });
+    expect(metrics.timings).toHaveProperty("knowledgeTurnMs");
     expect(metrics.timings).toHaveProperty("totalMs");
     expect(JSON.stringify(metrics)).not.toContain("发布笔记最多几张图");
   });
@@ -872,14 +877,20 @@ describe("P2-F1 知识运行指标", () => {
     const shadow = settlement().knowledgeMetrics as Record<string, unknown>;
     expect(shadow.mode).toBe("shadow");
     expect(shadow.retrieved).toBe(true);
-    expect(shadow.evidence).toMatchObject({ items: 1 });
+    expect(shadow.evidence).toMatchObject({
+      candidates: { items: 1 },
+      injected: { items: 0 },
+    });
 
     process.env.LEMO_KNOWLEDGE_ENABLED = "false";
     process.env.LEMO_KNOWLEDGE_MODE = "off";
     await invoke();
     const off = settlement().knowledgeMetrics as Record<string, unknown>;
-    expect(off).toMatchObject({ mode: "off", skipped: true, skipReason: "disabled", retrieved: false });
-    expect(off.evidence).toMatchObject({ items: 0, chars: 0, tokens: 0 });
+    expect(off).toMatchObject({ mode: "off", retrievalState: "skipped", skipped: true, skipReason: "disabled", retrieved: false });
+    expect(off.evidence).toMatchObject({
+      candidates: { items: 0, chars: 0, tokens: 0 },
+      injected: { items: 0, chars: 0, tokens: 0 },
+    });
   });
 });
 

@@ -34,6 +34,8 @@
     "ops:ai-reconcile": "node scripts/ai-reserved-sweep.mjs",
     "ops:knowledge-metrics": "node scripts/knowledge-metrics-report.mjs",
     "check:knowledge-formal": "node scripts/knowledge-formal-index-check.mjs",
+    "bench:knowledge": "node scripts/knowledge-joint-bench.mjs",
+    "bench:knowledge-summary": "node scripts/knowledge-joint-summary.mjs",
     "bench:ops": "node scripts/bench-ops.mjs",
     "ops:orphans-patrol": "node scripts/orphans-patrol.mjs",
     "ops:legacyid-diagnose": "node scripts/legacyid-diagnose.mjs"

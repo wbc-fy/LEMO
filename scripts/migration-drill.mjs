@@ -229,17 +229,43 @@ const seeded = await withServer(upgradeDir, 18112, oldDir, async (base, token) =
     content: "legacy-message-" + marker,
     status: "done",
   });
-  return { partId: String(part.id), conversationId: String(conversation.id), messageId: String(message.id) };
+  /* R3：升级前写入真实额度请求行与日账本行，回滚后必须完整保留。 */
+  const usageRequest = await post("agent_usage_requests", {
+    requestId: "drill-" + marker,
+    ownerId: "drill_owner",
+    date: "2026-12-10",
+    state: "settled",
+    inputTokens: 7,
+    outputTokens: 9,
+    settleStatus: "done",
+    remaining: 19,
+  });
+  const usageDaily = await post("agent_usage_daily", {
+    ownerId: "drill_owner",
+    date: "2026-12-10",
+    requestCount: 1,
+    tokenUsage: 16,
+  });
+  return {
+    partId: String(part.id),
+    conversationId: String(conversation.id),
+    messageId: String(message.id),
+    usageRequestId: String(usageRequest.id),
+    usageDailyId: String(usageDaily.id),
+  };
 });
-log(`✓ 存量库播种 2 行（part=${seeded.partId} agent=${seeded.messageId}）`);
+log(`✓ 存量库播种 part/agent/usage 行（agent=${seeded.messageId}）`);
 
 runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "存量库：升级到全量迁移");
 
 const upgraded = await withServer(upgradeDir, 18113, migrationsDir, async (base, token) => {
-  const rec = await (await fetch(base + `/api/collections/mod_parts/records/${seeded.partId}`, { headers: { Authorization: token } })).json();
-  const message = await (await fetch(base + `/api/collections/agent_messages/records/${seeded.messageId}`, { headers: { Authorization: token } })).json();
-  const cols = await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json();
-  return { rec, message, cols };
+  const get = async (path) => (await fetch(base + path, { headers: { Authorization: token } })).json();
+  const rec = await get(`/api/collections/mod_parts/records/${seeded.partId}`);
+  const message = await get(`/api/collections/agent_messages/records/${seeded.messageId}`);
+  const usageRequest = await get(`/api/collections/agent_usage_requests/records/${seeded.usageRequestId}`);
+  const usageDaily = await get(`/api/collections/agent_usage_daily/records/${seeded.usageDailyId}`);
+  const cols = await get("/api/collections?perPage=200");
+  return { rec, message, usageRequest, usageDaily, cols };
 });
 
 if (upgraded.rec?.id === seeded.partId && upgraded.rec?.title === marker) log("✓ 升级后旧数据保留");
@@ -280,8 +306,8 @@ if (missingAfter.length) {
   log("✓ 升级后新字段就位（leaseToken/leaseUntil/retryBase/leaseOwner）");
 }
 
-/* P2-E 可回滚：down 1 只移除 citations 字段，旧消息正文仍在。
-   用 --automigrate=false 启动，避免 serve 启动时又把迁移补回来。 */
+/* ---------------- ③ PR #138 单批回滚：只撤销 1799000000 knowledgeMetrics ----------------
+   PR #137 的 citations/历史引用数据/消息正文必须保留；额度请求行与账本必须完整。 */
 const upAgent = upgraded.cols?.items?.find((c) => c.name === "agent_messages");
 const upCitationField = (upAgent?.fields || []).find((f) => f.name === "citations");
 if (upCitationField) log("✓ 升级后 agent_messages.citations 就位");
@@ -294,13 +320,77 @@ else {
   failures.push("citations 字段未设为 hidden");
   log("✗ citations 字段 hidden");
 }
-const down = spawnSyncPb(["migrate", "down", "2", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
-if (down.status === 0) log("✓ 回滚：down 2 成功（撤销 citations + knowledgeMetrics）");
-else {
-  failures.push("回滚 down 2 失败");
-  log("✗ 回滚：down 2 成功");
+const upUsage = upgraded.cols?.items?.find((c) => c.name === "agent_usage_requests");
+if ((upUsage?.fields || []).some((f) => f.name === "knowledgeMetrics")) {
+  log("✓ 升级后 agent_usage_requests.knowledgeMetrics 就位");
+} else {
+  failures.push("升级后 agent_usage_requests 缺 knowledgeMetrics 字段");
+  log("✗ 升级后 agent_usage_requests.knowledgeMetrics 就位");
 }
-/* 回滚后从迁移目录里拿掉本批迁移再启动，避免 serve 把刚撤销的迁移又补回来 */
+
+const downOne = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+if (downOne.status === 0) log("✓ #138 单批回滚：down 1 成功（仅撤销 knowledgeMetrics）");
+else {
+  failures.push("#138 单批回滚 down 1 失败");
+  log("✗ #138 单批回滚：down 1 成功");
+}
+/* 回滚后从迁移目录里拿掉 1799000000 再启动，避免 serve 自动补回。 */
+const singleRollbackDir = path.join(tmpRoot, "migrations-single");
+fs.mkdirSync(singleRollbackDir, { recursive: true });
+for (const f of allMigrations) {
+  if (!f.startsWith("1799000000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(singleRollbackDir, f));
+}
+const single = await withServer(upgradeDir, 18115, singleRollbackDir, async (base, token) => {
+  const get = async (path) => (await fetch(base + path, { headers: { Authorization: token } })).json();
+  return {
+    cols: await get("/api/collections?perPage=200"),
+    message: await get(`/api/collections/agent_messages/records/${seeded.messageId}`),
+    usageRequest: await get(`/api/collections/agent_usage_requests/records/${seeded.usageRequestId}`),
+    usageDaily: await get(`/api/collections/agent_usage_daily/records/${seeded.usageDailyId}`),
+  };
+}, ["--automigrate=false"]);
+const singleUsage = single.cols?.items?.find((c) => c.name === "agent_usage_requests");
+const singleAgent = single.cols?.items?.find((c) => c.name === "agent_messages");
+if (singleUsage && !(singleUsage.fields || []).some((f) => f.name === "knowledgeMetrics")) {
+  log("✓ #138 单批回滚后 knowledgeMetrics 已移除");
+} else {
+  failures.push("#138 单批回滚后 knowledgeMetrics 仍在");
+  log("✗ #138 单批回滚后 knowledgeMetrics 已移除");
+}
+if ((singleAgent?.fields || []).some((f) => f.name === "citations")) {
+  log("✓ #138 单批回滚保留 PR #137 citations 字段");
+} else {
+  failures.push("#138 单批回滚误删 citations 字段");
+  log("✗ #138 单批回滚保留 PR #137 citations 字段");
+}
+if (single.message?.id === seeded.messageId && single.message?.content === "legacy-message-" + marker) {
+  log("✓ #138 单批回滚后消息正文保留");
+} else {
+  failures.push("#138 单批回滚后消息正文丢失");
+  log("✗ #138 单批回滚后消息正文保留");
+}
+if (single.usageRequest?.id === seeded.usageRequestId && single.usageRequest?.state === "settled" &&
+    single.usageRequest?.inputTokens === 7 && single.usageRequest?.outputTokens === 9) {
+  log("✓ #138 单批回滚后额度请求行与结算状态完整");
+} else {
+  failures.push("#138 单批回滚后额度请求行损坏");
+  log("✗ #138 单批回滚后额度请求行与结算状态完整");
+}
+if (single.usageDaily?.id === seeded.usageDailyId && single.usageDaily?.requestCount === 1 &&
+    single.usageDaily?.tokenUsage === 16) {
+  log("✓ #138 单批回滚后额度账本数据完整");
+} else {
+  failures.push("#138 单批回滚后额度账本数据损坏");
+  log("✗ #138 单批回滚后额度账本数据完整");
+}
+
+/* ---------------- ④ P2-E/F 整体回滚演练（仅演练，不是 #138 单批指令） ---------------- */
+const downTwo = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+if (downTwo.status === 0) log("✓ 整体回滚演练：再 down 1 成功（撤销 citations）");
+else {
+  failures.push("整体回滚演练 down 1 失败");
+  log("✗ 整体回滚演练：再 down 1 成功");
+}
 const rollbackDir = path.join(tmpRoot, "migrations-rollback");
 fs.mkdirSync(rollbackDir, { recursive: true });
 for (const f of allMigrations) {
@@ -314,23 +404,17 @@ const rolled = await withServer(upgradeDir, 18114, rollbackDir, async (base, tok
   return { cols, message };
 }, ["--automigrate=false"]);
 const rolledAgent = rolled.cols?.items?.find((c) => c.name === "agent_messages");
-const rolledUsage = rolled.cols?.items?.find((c) => c.name === "agent_usage_requests");
-if (rolledAgent && !(rolledAgent.fields || []).some((f) => f.name === "citations")) log("✓ 回滚后 citations 字段已移除");
-else {
-  failures.push("回滚后 citations 字段仍在");
-  log("✗ 回滚后 citations 字段已移除");
-}
-if (rolledUsage && !(rolledUsage.fields || []).some((f) => f.name === "knowledgeMetrics")) {
-  log("✓ 回滚后 knowledgeMetrics 字段已移除");
+if (rolledAgent && !(rolledAgent.fields || []).some((f) => f.name === "citations")) {
+  log("✓ 整体回滚演练后 citations 字段已移除");
 } else {
-  failures.push("回滚后 knowledgeMetrics 字段仍在");
-  log("✗ 回滚后 knowledgeMetrics 字段已移除");
+  failures.push("整体回滚演练后 citations 字段仍在");
+  log("✗ 整体回滚演练后 citations 字段已移除");
 }
 if (rolled.message?.id === seeded.messageId && rolled.message?.content === "legacy-message-" + marker) {
-  log("✓ 回滚后旧 agent 消息正文保留");
+  log("✓ 整体回滚演练后旧 agent 消息正文保留");
 } else {
-  failures.push("回滚后旧 agent 消息丢失");
-  log("✗ 回滚后旧 agent 消息正文保留");
+  failures.push("整体回滚演练后旧 agent 消息丢失");
+  log("✗ 整体回滚演练后旧 agent 消息正文保留");
 }
 
 if (!keep) fs.rmSync(tmpRoot, { recursive: true, force: true });

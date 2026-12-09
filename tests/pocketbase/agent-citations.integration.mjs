@@ -292,6 +292,87 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     assert.equal(row.citations?.[0]?.sourceId, "docs/help/publish-note.md", "ALLOW_OPEN 模式预期无防伪造能力");
   });
 
+  await t.test("11. 指标真实持久化 + 结算幂等；指标非法不破坏账本", async () => {
+    const validMetrics = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T02:00:00.000Z",
+        processStartedAt: "2026-12-10T01:00:00.000Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+    };
+    const headers = { "X-Lemo-Internal-Key": SECRET };
+    const requestId = "req-metrics-" + randomBytes(6).toString("hex");
+    const consume = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "consume", requestId,
+    }, headers);
+    assert.equal(consume.status, 200, JSON.stringify(consume.body));
+    const settle = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId, input: 2, output: 3, status: "done", usageState: "complete",
+      knowledgeMetrics: validMetrics,
+    }, headers);
+    assert.equal(settle.status, 200, JSON.stringify(settle.body));
+    const rows = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${requestId}"`)}&perPage=1`,
+    ));
+    const row = rows.items[0];
+    assert.equal(row.state, "settled");
+    assert.equal(row.knowledgeMetrics?.mode, "answer");
+    assert.equal(row.knowledgeMetrics?.evidence?.injected?.items, 1);
+    assert.equal(row.knowledgeMetrics?.retrievalState, "started");
+
+    /* 重复结算：不再写账本、不再覆盖第一次知识指标。 */
+    const duplicate = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId, input: 99, output: 99, status: "error", usageState: "partial",
+      knowledgeMetrics: { ...validMetrics, mode: "shadow" },
+    }, headers);
+    assert.equal(duplicate.status, 200, JSON.stringify(duplicate.body));
+    assert.equal(duplicate.body.duplicate, true);
+    const after = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${requestId}"`)}&perPage=1`,
+    ));
+    assert.equal(after.items[0].knowledgeMetrics?.mode, "answer", "重复结算覆盖了知识指标");
+    const ledger = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_daily/records?filter=${encodeURIComponent(`ownerId = "${alice.user.id}" && date = "${row.date}"`)}&perPage=1`,
+    ));
+    assert.equal(ledger.items[0]?.tokenUsage, 5, "token 账本不是只记一次");
+
+    /* 指标非法/超长：结算仍成功，账本仍累加，指标写空。 */
+    const badId = "req-metrics-bad-" + randomBytes(6).toString("hex");
+    assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "consume", requestId: badId,
+    }, headers)).status, 200);
+    const badSettle = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId: badId, input: 1, output: 1, status: "done", usageState: "complete",
+      knowledgeMetrics: { ...validMetrics, junk: "x".repeat(5000) },
+    }, headers);
+    assert.equal(badSettle.status, 200, JSON.stringify(badSettle.body));
+    const badRows = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${badId}"`)}&perPage=1`,
+    ));
+    assert.ok(badRows.items[0].knowledgeMetrics == null, "非法指标被写入");
+    assert.equal(badRows.items[0].state, "settled", "指标非法破坏了结算");
+  });
+
   await t.test("10. 内部凭证缺失且未开放：降级清空 citations，消息仍可写", async (st) => {
     const closed = await startPocketBase(st, { LEMO_INTERNAL_SECRET: "", LEMO_INTERNAL_ALLOW_OPEN: "" });
     const pwd = randomBytes(18).toString("hex");
