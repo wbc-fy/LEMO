@@ -1,4 +1,4 @@
-# P1-B 冻结记录（2026-12-09 · v3，含 G13 权限边界整改）
+# P1-B 冻结记录（2026-12-09 · v4，G13-a 收尾）
 
 > 本文件把"验收报告里的参数"与"实际运行参数"绑在同一个指纹上。
 > 代码单一真相源：`services/knowledge/knowledge/frozen.py`（冻结值）+ `config_guard.py`（运行时校验）。
@@ -46,8 +46,8 @@
 ## 3. 配置指纹与 formal 启动校验
 
 ```
-retrieval_config_version = v3
-retrieval_config_sha256  = 17788b46ce79ec8c2c6f10cb2e3c0fdb6368546f81a564bf621102cf2430a7e9
+retrieval_config_version = v4
+retrieval_config_sha256  = fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601
 ```
 
 计算口径（`frozen.fingerprint_of`，正式值与实际值共用同一函数）：
@@ -80,7 +80,7 @@ sha256(JSON{config_version, model_revision, engine, params, index_format})
 
 | 规则 | 版本 | 影响 |
 | --- | --- | --- |
-| 权限意图边界 | `perm-v1` | 本人/他人/未发布/平台实时数据请求一律**不得** sufficient，降级并附 `boundary_note` |
+| 权限意图边界 | `perm-v2` | 本人/他人/未发布/平台实时数据请求一律**不得** sufficient，降级并附 `boundary_note` |
 | 兼容性澄清 | `compat-v1` | 适配意图 + 无依据 → conflict |
 
 两者都参与 `fingerprint_of` 的 `behavior_rules` 字段：**行为口径变化 → 指纹变化**，

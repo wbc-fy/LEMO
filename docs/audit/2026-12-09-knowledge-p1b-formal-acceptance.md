@@ -118,7 +118,8 @@ hybrid keyword override 0.6 / min 0.35、单片 250 token、总量 1500 token、
 
 - hybrid 未命中：`help-011`（并发/同时问）、`help-012`（超时/回答太久）——同义改写，非证据缺失。
 - regression 未命中：`held-003`（keyword/vector/hybrid 一致未命中，如实报告，未删除）。
-- **sufficient 声明（已更正）**：`sufficient` 只保证"命中了覆盖率足够的公开文档片段"，**不保证请求的数据在知识库内**。
+- **sufficient 声明（已更正）**：`sufficient` 只是**检索启发式**判断——命中了覆盖率足够的公开文档片段；
+  它**既不保证请求的数据在知识库内，也不保证命中片段就是回答该问题所需的正确证据**。
   原报告写的"无证据不足却标 sufficient"**不成立**：G13 的 U23（要求读取他人对话原文）
   即在公开文档无此数据时被判 sufficient（未造成泄露）。该边界已由
   [G13 整改](2026-12-09-knowledge-p1b-g13-remediation.md) 修复，并纳入配置 v3 指纹。

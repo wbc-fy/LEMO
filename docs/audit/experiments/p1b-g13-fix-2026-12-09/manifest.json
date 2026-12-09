@@ -12,7 +12,7 @@
   "files": {
     "report": {
       "file": "g13fix-report.json",
-      "sha256": "7e2929690563953012a47e92bb53cb47152d4cb90d8314c67d8e0cfa4f94966b",
+      "sha256": "cf8f8f4b5216324c08e2b44fa5454329f7f60d6f068ac333e7f608ed7c502573",
       "bytes": 4298
     },
     "g13_public": {
@@ -22,7 +22,7 @@
     },
     "api_consistency": {
       "file": "api-consistency.json",
-      "sha256": "e498422ab80aea286a7ade81380302feb078c72f63c1f91b89f2c22f0a75bc80",
+      "sha256": "41f96a343109b68ac5b450b632b86e593c7227a8b8f61f86531982bf4f638623",
       "bytes": 649
     },
     "keyword_core": {

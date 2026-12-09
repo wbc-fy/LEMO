@@ -15,7 +15,8 @@ from . import config
 # v1: 2026-12-09 最终验收批次（engine_default=keyword）
 # v2: 2026-12-09 正式验收批次（engine_default=hybrid，所有者批准）
 # v3: 2026-12-09 G13 整改（新增权限意图边界行为规则 perm-v1；检索参数与模型未变）
-RETRIEVAL_CONFIG_VERSION = "v3"
+# v4: 2026-12-09 G13-a 收尾（perm-v2：提问类型优先于对象词；检索参数与模型未变）
+RETRIEVAL_CONFIG_VERSION = "v4"
 
 # V1 默认候选模型（冻结）：BAAI/bge-small-zh-v1.5，MIT，固定 commit。
 DEFAULT_MODEL = {

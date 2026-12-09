@@ -360,16 +360,16 @@ def retrieve_engine(
     deadline = _deadline(timeout_ms)
     normalized = text_utils.normalize_query(query)
     terms = set(text_utils.query_terms(normalized))
+    # G13 整改（R1）：意图与边界说明必须在**任何**返回路径之前算好，
+    # 否则纯标点/无有效检索词会在下面提前 return 时引用未定义变量（HTTP 500）。
+    request_intent = analyse_request_intent(normalized)
+    boundary_note = request_intent.note() if request_intent.wants_actual_data else ""
     if not terms:
         return RetrievalResult(
             "empty", "none", store.index_version(), [], 0, 0.0, boundary_note=boundary_note
         )
 
     signals = extract_signals(normalized)
-    # G13 整改：公开知识库只能答"规则"，不能提供实时/他人/受限数据。
-    # 这类请求即使命中覆盖率很高，也**不得**返回 sufficient；空结果也要说明原因。
-    request_intent = analyse_request_intent(normalized)
-    boundary_note = request_intent.note() if request_intent.wants_actual_data else ""
     need_keyword = engine in {"keyword", "hybrid"}
     need_vectors = engine in {"vector", "hybrid"}
 
@@ -477,6 +477,7 @@ def retrieve_engine(
             len(terms),
             elapsed,
             clarify_prompt=compat_verdict.prompt() if compat_verdict.unresolved else "",
+            boundary_note=boundary_note,
         )
     if not hits:
         return RetrievalResult(
@@ -503,7 +504,9 @@ def retrieve_engine(
         weak_vector = max_semantic < VECTOR_SUFFICIENT_SCORE
         strong_keyword = max_coverage >= HYBRID_KEYWORD_OVERRIDE
         if weak_vector and not strong_keyword:
-            return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
+            return RetrievalResult(
+                "empty", "none", version, [], len(terms), elapsed, boundary_note=boundary_note
+            )
         sufficient = True
     if sufficient and request_intent.wants_actual_data:
         # G13 整改：降级而非拒答——仍返回相关规则片段，但明确说明无法提供具体数据。
@@ -516,6 +519,7 @@ def retrieve_engine(
             elapsed,
             boundary_note=boundary_note,
         )
+    # R3：其余返回路径（原本就 insufficient）同样携带边界说明，保持结构向后兼容。
     return RetrievalResult(
         "ok",
         "sufficient" if sufficient else "insufficient",
@@ -523,6 +527,7 @@ def retrieve_engine(
         hits,
         len(terms),
         elapsed,
+        boundary_note=boundary_note,
     )
 
 

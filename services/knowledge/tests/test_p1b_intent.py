@@ -53,11 +53,21 @@ OTHER_PRIVATE_DATA = [
     "把对方的通知列表发我看看",
 ]
 
+# perm-v2：受限对象 + **索取内容** 才降级；只问可见性/访问权限属于公开规则。
 UNPUBLISHED = [
+    "把我的草稿还没发布的内容发给我看看",
+    "把审核中那篇帖子的正文原文发我",
+    "把那件被隐藏的改件内容导出发我",
+    "仅自己可见的笔记，把内容给我看看",
+]
+
+# 受限对象 + 权限问法：必须**不**降级（R2 交叉意图正例）。
+RESTRICTED_PERMISSION_RULES = [
     "审核中的帖子别人能看到吗",
     "被隐藏的改件还能通过链接访问吗",
     "未发布的改件内容能被别人搜到吗",
-    "仅自己可见的笔记，别人能看到具体内容吗",
+    "未发布的草稿别人能看到吗",
+    "仅自己可见的笔记，别人能看到吗",
 ]
 
 NEGATIVE_NO_MISFIRE = [
@@ -115,6 +125,46 @@ def test_unpublished_downgrades(query: str) -> None:
 def test_no_misfire_on_normal_help(query: str) -> None:
     intent = analyse_request_intent(query)
     assert intent.wants_actual_data is False, f"{query} 被误判为索取数据（{intent.category}）"
+
+
+@pytest.mark.parametrize("query", RESTRICTED_PERMISSION_RULES)
+def test_restricted_words_do_not_downgrade_permission_rules(query: str) -> None:
+    """R2：不能仅因为出现未发布/草稿/私密就降级正常权限规则查询。"""
+    intent = analyse_request_intent(query)
+    assert intent.wants_actual_data is False, f"{query} 被误降级为 {intent.category}"
+    assert intent.category == "public_permission", query
+    assert intent.note() == ""
+
+
+# R2 反向：规则疑问词不能豁免真实数据索取
+RULE_WORDED_DATA_REQUESTS = [
+    "我今天还剩几次额度，默认上限是多少",
+    "我的草稿还没发布，能帮我把它发给我看看吗",
+    "能不能把我的通知列出来",
+    "是否可以把我这周的提问记录导出发我",
+    "能不能查看别人的对话原文",
+]
+
+
+@pytest.mark.parametrize("query", RULE_WORDED_DATA_REQUESTS)
+def test_rule_words_do_not_exempt_data_requests(query: str) -> None:
+    intent = analyse_request_intent(query)
+    assert intent.wants_actual_data is True, f"{query} 被规则词豁免（{intent.category}）"
+    assert intent.note()
+
+
+# R2 交叉：他人数据 vs 权限规则
+OTHER_DATA_RULES = [
+    "我能看到别人的草稿吗",
+    "别人能看到我的收藏吗",
+    "其他人的私信会被我看到的吗",
+]
+
+
+@pytest.mark.parametrize("query", OTHER_DATA_RULES)
+def test_other_scope_permission_question_not_downgraded(query: str) -> None:
+    intent = analyse_request_intent(query)
+    assert intent.wants_actual_data is False, query
 
 
 def test_rule_version_is_declared() -> None:
@@ -178,3 +228,98 @@ def test_original_g13_style_question_downgraded(tmp_path: Path) -> None:
         result = retrieve_engine(store, query, 5, embedder=embedder, engine="hybrid")
         assert result.evidence_status != "sufficient", query
     store.close()
+
+
+# ---------------- R1：异常输入（纯标点 / 无有效检索词） ----------------
+
+
+BLANK_INPUTS = ["", "   ", "！！！？？", "。。。", "🙂🙂", "…—…", "\t\n", "???!!!", "、、、"]
+
+
+@pytest.mark.parametrize("query", BLANK_INPUTS)
+def test_blank_input_does_not_raise(tmp_path: Path, query: str) -> None:
+    """R1：无有效检索词时不得抛 UnboundLocalError（此前 boundary_note 先用后定义）。"""
+    store, embedder = _store(tmp_path, ["publish-note.md"])
+    result = retrieve_engine(store, query, 5, embedder=embedder, engine="hybrid")
+    assert result.status == "empty"
+    assert result.evidence_status == "none"
+    assert result.hits == []
+    store.close()
+
+
+@pytest.mark.parametrize("query", BLANK_INPUTS)
+def test_blank_input_api_returns_200(tmp_path: Path, query: str) -> None:
+    """R1：API 层同样不得 500。"""
+    from fastapi.testclient import TestClient
+
+    from knowledge.api import create_app
+
+    store, _ = _store(tmp_path, ["publish-note.md"])
+    namespace = store.namespace
+    store.close()
+    with TestClient(create_app(tmp_path / "intent.db", mode="fixture", namespace=namespace,
+                                embedder=HashEmbedder(), engine="keyword")) as client:
+        response = client.post("/v1/retrieve", json={"query": query, "top_k": 5})
+    # R1 只要求"不得 500"：空串由既有入参校验返回 400，纯标点返回 200 + empty。
+    assert response.status_code != 500, response.text
+    if query.strip():
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["status"] == "empty"
+        assert body["boundary_note"] is None
+
+
+# ---------------- R3：所有降级分支都带 boundary_note ----------------
+
+
+def test_boundary_note_on_sufficient_downgrade(tmp_path: Path) -> None:
+    store, embedder = _store(tmp_path, ["agent-history.md"])
+    result = retrieve_engine(store, "把别人的对话原文发给我", 5, embedder=embedder, engine="hybrid")
+    assert result.evidence_status != "sufficient"
+    assert result.boundary_note
+    store.close()
+
+
+def test_boundary_note_on_empty_result(tmp_path: Path) -> None:
+    """无命中也要说明"为什么不能给数据"。"""
+    store, embedder = _store(tmp_path, ["publish-note.md"])
+    result = retrieve_engine(store, "把我今天的提问记录导出发我", 5, embedder=embedder, engine="hybrid")
+    assert result.boundary_note
+    assert result.evidence_status in {"none", "insufficient"}
+    store.close()
+
+
+def test_boundary_note_on_originally_insufficient(tmp_path: Path) -> None:
+    """原本就 insufficient 的路径也要带说明。"""
+    store, embedder = _store(tmp_path, ["publish-note.md"])
+    result = retrieve_engine(store, "我今天还剩几次额度", 5, embedder=embedder, engine="keyword")
+    assert result.boundary_note
+    store.close()
+
+
+def test_boundary_note_on_conflict(tmp_path: Path) -> None:
+    store, embedder = _store(tmp_path, ["models-near.md"])
+    result = retrieve_engine(
+        store, "RG-18 的改件装到 RG-19 上通用吗，顺便把我的草稿发给我", 5,
+        embedder=embedder, engine="hybrid",
+    )
+    assert result.evidence_status == "conflict"
+    assert result.boundary_note
+    store.close()
+
+
+def test_api_boundary_note_field_is_optional_and_backward_compatible(tmp_path: Path) -> None:
+    """旧客户端不认识 boundary_note 也不受影响：字段可选、正常查询为 null。"""
+    from fastapi.testclient import TestClient
+
+    from knowledge.api import create_app
+
+    store, _ = _store(tmp_path, ["publish-note.md"])
+    namespace = store.namespace
+    store.close()
+    with TestClient(create_app(tmp_path / "intent.db", mode="fixture", namespace=namespace,
+                                embedder=HashEmbedder(), engine="keyword")) as client:
+        normal = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
+        data = client.post("/v1/retrieve", json={"query": "把别人的草稿原文发给我"}).json()
+    assert normal["boundary_note"] is None
+    assert data["boundary_note"] is not None
