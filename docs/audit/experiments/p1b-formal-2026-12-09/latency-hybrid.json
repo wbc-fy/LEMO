@@ -1,0 +1,9 @@
+{
+  "engine": "hybrid",
+  "n": 150,
+  "cold_ms": 12.14,
+  "p50_ms": 12.67,
+  "p95_ms": 14.38,
+  "max_ms": 15.62,
+  "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+}

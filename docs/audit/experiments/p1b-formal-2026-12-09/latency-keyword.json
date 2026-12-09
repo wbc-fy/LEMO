@@ -1,0 +1,9 @@
+{
+  "engine": "keyword",
+  "n": 150,
+  "cold_ms": 3.25,
+  "p50_ms": 2.14,
+  "p95_ms": 2.52,
+  "max_ms": 2.83,
+  "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+}

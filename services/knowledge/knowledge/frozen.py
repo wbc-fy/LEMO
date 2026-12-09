@@ -11,8 +11,10 @@ import json
 
 from . import config
 
-# 冻结版本：改动下面任一项即 bump（v1: 2026-12-09 最终验收批次）
-RETRIEVAL_CONFIG_VERSION = "v1"
+# 冻结版本：改动下面任一项即 bump。
+# v1: 2026-12-09 最终验收批次（engine_default=keyword）
+# v2: 2026-12-09 正式验收批次（engine_default=hybrid，所有者批准）
+RETRIEVAL_CONFIG_VERSION = "v2"
 
 # V1 默认候选模型（冻结）：BAAI/bge-small-zh-v1.5，MIT，固定 commit。
 DEFAULT_MODEL = {
@@ -38,7 +40,8 @@ DEFAULT_MODEL = {
 
 # 冻结的检索参数：与 config.py 当前值必须一致（下面有断言）。
 FROZEN_PARAMS = {
-    "engine_default": "keyword",  # 服务默认；P2 上线前改为 hybrid 需另行评审
+    # v2：正式检索引擎冻结为 hybrid（所有者 2026-12-09 批准）。
+    "engine_default": "hybrid",
     "rrf_k": 60,
     "rrf_vector_weight": 2.0,
     "recall_pool": 10,

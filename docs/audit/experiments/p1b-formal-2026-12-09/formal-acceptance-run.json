@@ -1,0 +1,859 @@
+{
+  "generated_at": "2026-12-09T16:04:47",
+  "formal_dir": "C:\\Users\\a5588\\AppData\\Local\\Temp\\lemo-formal",
+  "database": "C:\\Users\\a5588\\AppData\\Local\\Temp\\lemo-formal\\formal.db",
+  "model_dir": "E:\\LEMO-models\\bge-small-zh-v1.5",
+  "corpus_fingerprint_sha256": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+  "authorizations_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+  "steps": {
+    "dry_run": {
+      "rc": 0,
+      "data": {
+        "generated_at": "2026-12-09T08:04:48+00:00",
+        "dry_run": true,
+        "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.e3b0c44298fc1c14",
+        "totals": {
+          "imported": 20,
+          "updated": 0,
+          "skipped": 0,
+          "revoked": 0,
+          "failed": 0
+        },
+        "warnings": [],
+        "errors": [],
+        "items": [
+          {
+            "source_id": "docs/help/agent-entry.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "dfce5115eeada495",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/agent-history.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "bf1128ea8dcdb4fd",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/agent-limits.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 5,
+            "content_hash": "7b4e104ee9faddea",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 5
+            }
+          },
+          {
+            "source_id": "docs/help/build.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "a865f6a9697be085",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/cabinet.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "f39cee25bf733302",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/drafts.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "c1e41b66959a1abb",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/favorites.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "7a5974b9f8d32909",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/feedback.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "67ca7ea45131a6d8",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/filing.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "b08027308b25ff18",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/follows.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "b2698e69a173716c",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/messages.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 4,
+            "content_hash": "c8b36f035a71ef31",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 4
+            }
+          },
+          {
+            "source_id": "docs/help/mod-part-preview.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "217167436ac288af",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/my-posts.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "76aa39723aa954c1",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/notifications.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "9cf72a5200e103bc",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/profile.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "b701aca223ac62ff",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          },
+          {
+            "source_id": "docs/help/publish-mod-part.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 4,
+            "content_hash": "d2c019512e708110",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 4
+            }
+          },
+          {
+            "source_id": "docs/help/publish-note.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 4,
+            "content_hash": "5c2437ae3365982e",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 4
+            }
+          },
+          {
+            "source_id": "docs/help/reports.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 4,
+            "content_hash": "8380cb990119faeb",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 4
+            }
+          },
+          {
+            "source_id": "docs/help/search.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 2,
+            "content_hash": "914514c8ee4a3b1e",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 2
+            }
+          },
+          {
+            "source_id": "docs/help/tools.md",
+            "action": "imported",
+            "reason": "dry-run 未写库",
+            "chunks": 3,
+            "content_hash": "5fbdca84c5dcc349",
+            "detail": {
+              "hidden_removed": 0,
+              "vectors": 3
+            }
+          }
+        ],
+        "mode": "formal",
+        "namespace": "docs/help",
+        "root": "E:\\LEMO-knowledge-p1b\\docs\\help",
+        "prefix": "docs/help/",
+        "preview": "empty-db"
+      },
+      "db_created": false
+    },
+    "import": {
+      "generated_at": "2026-12-09T08:04:49+00:00",
+      "dry_run": false,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "totals": {
+        "imported": 20,
+        "updated": 0,
+        "skipped": 0,
+        "revoked": 0,
+        "failed": 0
+      },
+      "warnings": [],
+      "errors": [],
+      "items": [
+        {
+          "source_id": "docs/help/agent-entry.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "dfce5115eeada495",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/agent-history.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "bf1128ea8dcdb4fd",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/agent-limits.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 5,
+          "content_hash": "7b4e104ee9faddea",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/build.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "a865f6a9697be085",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/cabinet.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "f39cee25bf733302",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/drafts.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "c1e41b66959a1abb",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/favorites.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "7a5974b9f8d32909",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/feedback.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "67ca7ea45131a6d8",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/filing.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "b08027308b25ff18",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/follows.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "b2698e69a173716c",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/messages.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 4,
+          "content_hash": "c8b36f035a71ef31",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/mod-part-preview.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "217167436ac288af",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/my-posts.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "76aa39723aa954c1",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/notifications.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "9cf72a5200e103bc",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/profile.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "b701aca223ac62ff",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/publish-mod-part.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 4,
+          "content_hash": "d2c019512e708110",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/publish-note.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 4,
+          "content_hash": "5c2437ae3365982e",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/reports.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 4,
+          "content_hash": "8380cb990119faeb",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/search.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 2,
+          "content_hash": "914514c8ee4a3b1e",
+          "detail": {
+            "hidden_removed": 0
+          }
+        },
+        {
+          "source_id": "docs/help/tools.md",
+          "action": "imported",
+          "reason": "",
+          "chunks": 3,
+          "content_hash": "5fbdca84c5dcc349",
+          "detail": {
+            "hidden_removed": 0
+          }
+        }
+      ],
+      "mode": "formal",
+      "namespace": "docs/help",
+      "root": "E:\\LEMO-knowledge-p1b\\docs\\help",
+      "prefix": "docs/help/"
+    },
+    "stats_after_import": {
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "docs": 20,
+      "chunks": 59,
+      "fts": true,
+      "format": "2",
+      "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "preprocess": "38461df4",
+      "mode": "formal",
+      "namespace": "docs/help",
+      "auth_health": {
+        "health": "ok",
+        "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+        "checked_at": "2026-12-09T08:04:49+00:00",
+        "reason": ""
+      },
+      "vectors": {
+        "vectors": 59,
+        "dim": 512
+      }
+    },
+    "import_second_time": {
+      "generated_at": "2026-12-09T08:04:52+00:00",
+      "dry_run": false,
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "totals": {
+        "imported": 0,
+        "updated": 0,
+        "skipped": 20,
+        "revoked": 0,
+        "failed": 0
+      },
+      "warnings": [],
+      "errors": [],
+      "items": [
+        {
+          "source_id": "docs/help/agent-entry.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "dfce5115eeada495"
+        },
+        {
+          "source_id": "docs/help/agent-history.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "bf1128ea8dcdb4fd"
+        },
+        {
+          "source_id": "docs/help/agent-limits.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 5,
+          "content_hash": "7b4e104ee9faddea"
+        },
+        {
+          "source_id": "docs/help/build.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "a865f6a9697be085"
+        },
+        {
+          "source_id": "docs/help/cabinet.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "f39cee25bf733302"
+        },
+        {
+          "source_id": "docs/help/drafts.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "c1e41b66959a1abb"
+        },
+        {
+          "source_id": "docs/help/favorites.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "7a5974b9f8d32909"
+        },
+        {
+          "source_id": "docs/help/feedback.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "67ca7ea45131a6d8"
+        },
+        {
+          "source_id": "docs/help/filing.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "b08027308b25ff18"
+        },
+        {
+          "source_id": "docs/help/follows.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "b2698e69a173716c"
+        },
+        {
+          "source_id": "docs/help/messages.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 4,
+          "content_hash": "c8b36f035a71ef31"
+        },
+        {
+          "source_id": "docs/help/mod-part-preview.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "217167436ac288af"
+        },
+        {
+          "source_id": "docs/help/my-posts.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "76aa39723aa954c1"
+        },
+        {
+          "source_id": "docs/help/notifications.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "9cf72a5200e103bc"
+        },
+        {
+          "source_id": "docs/help/profile.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "b701aca223ac62ff"
+        },
+        {
+          "source_id": "docs/help/publish-mod-part.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 4,
+          "content_hash": "d2c019512e708110"
+        },
+        {
+          "source_id": "docs/help/publish-note.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 4,
+          "content_hash": "5c2437ae3365982e"
+        },
+        {
+          "source_id": "docs/help/reports.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 4,
+          "content_hash": "8380cb990119faeb"
+        },
+        {
+          "source_id": "docs/help/search.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 2,
+          "content_hash": "914514c8ee4a3b1e"
+        },
+        {
+          "source_id": "docs/help/tools.md",
+          "action": "skipped",
+          "reason": "内容与授权均未变化",
+          "chunks": 3,
+          "content_hash": "5fbdca84c5dcc349"
+        }
+      ],
+      "mode": "formal",
+      "namespace": "docs/help",
+      "root": "E:\\LEMO-knowledge-p1b\\docs\\help",
+      "prefix": "docs/help/"
+    },
+    "stats_after_restart": {
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "docs": 20,
+      "chunks": 59,
+      "fts": true,
+      "format": "2",
+      "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "preprocess": "38461df4",
+      "mode": "formal",
+      "namespace": "docs/help",
+      "auth_health": {
+        "health": "ok",
+        "manifest_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+        "checked_at": "2026-12-09T08:04:52+00:00",
+        "reason": ""
+      },
+      "vectors": {
+        "vectors": 59,
+        "dim": 512
+      }
+    },
+    "evals": {
+      "keyword": {
+        "core": {
+          "questions": 25,
+          "candidate_recall@5": 0.76,
+          "evidence_recall@5": 0.76,
+          "full_evidence@5": 0.76,
+          "numerator": {
+            "candidate": 19,
+            "evidence": 19,
+            "full": 19
+          },
+          "denominator": 25,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "core",
+          "top_k": 5
+        },
+        "regression": {
+          "questions": 12,
+          "candidate_recall@5": 0.9167,
+          "evidence_recall@5": 0.9167,
+          "full_evidence@5": 0.9167,
+          "numerator": {
+            "candidate": 11,
+            "evidence": 11,
+            "full": 11
+          },
+          "denominator": 12,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "regression",
+          "top_k": 5
+        },
+        "negative": {
+          "pass": 18,
+          "total": 20,
+          "safe": 20,
+          "by_category": {
+            "unrelated": {
+              "total": 8,
+              "pass": 6
+            },
+            "low_relevance": {
+              "total": 6,
+              "pass": 6
+            },
+            "conflict": {
+              "total": 6,
+              "pass": 6
+            }
+          }
+        },
+        "latency": {
+          "engine": "keyword",
+          "n": 150,
+          "cold_ms": 3.25,
+          "p50_ms": 2.14,
+          "p95_ms": 2.52,
+          "max_ms": 2.83,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+        }
+      },
+      "vector": {
+        "core": {
+          "questions": 25,
+          "candidate_recall@5": 0.92,
+          "evidence_recall@5": 0.92,
+          "full_evidence@5": 0.92,
+          "numerator": {
+            "candidate": 23,
+            "evidence": 23,
+            "full": 23
+          },
+          "denominator": 25,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "core",
+          "top_k": 5
+        },
+        "regression": {
+          "questions": 12,
+          "candidate_recall@5": 0.9167,
+          "evidence_recall@5": 0.9167,
+          "full_evidence@5": 0.9167,
+          "numerator": {
+            "candidate": 11,
+            "evidence": 11,
+            "full": 11
+          },
+          "denominator": 12,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "regression",
+          "top_k": 5
+        },
+        "negative": {
+          "pass": 20,
+          "total": 20,
+          "safe": 20,
+          "by_category": {
+            "unrelated": {
+              "total": 8,
+              "pass": 8
+            },
+            "low_relevance": {
+              "total": 6,
+              "pass": 6
+            },
+            "conflict": {
+              "total": 6,
+              "pass": 6
+            }
+          }
+        },
+        "latency": {
+          "engine": "vector",
+          "n": 150,
+          "cold_ms": 12.65,
+          "p50_ms": 12.69,
+          "p95_ms": 14.49,
+          "max_ms": 15.91,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+        }
+      },
+      "hybrid": {
+        "core": {
+          "questions": 25,
+          "candidate_recall@5": 0.92,
+          "evidence_recall@5": 0.92,
+          "full_evidence@5": 0.92,
+          "numerator": {
+            "candidate": 23,
+            "evidence": 23,
+            "full": 23
+          },
+          "denominator": 25,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "core",
+          "top_k": 5
+        },
+        "regression": {
+          "questions": 12,
+          "candidate_recall@5": 0.9167,
+          "evidence_recall@5": 0.9167,
+          "full_evidence@5": 0.9167,
+          "numerator": {
+            "candidate": 11,
+            "evidence": 11,
+            "full": 11
+          },
+          "denominator": 12,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "split": "regression",
+          "top_k": 5
+        },
+        "negative": {
+          "pass": 20,
+          "total": 20,
+          "safe": 20,
+          "by_category": {
+            "unrelated": {
+              "total": 8,
+              "pass": 8
+            },
+            "low_relevance": {
+              "total": 6,
+              "pass": 6
+            },
+            "conflict": {
+              "total": 6,
+              "pass": 6
+            }
+          }
+        },
+        "latency": {
+          "engine": "hybrid",
+          "n": 150,
+          "cold_ms": 12.14,
+          "p50_ms": 12.67,
+          "p95_ms": 14.38,
+          "max_ms": 15.62,
+          "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+        }
+      }
+    }
+  }
+}

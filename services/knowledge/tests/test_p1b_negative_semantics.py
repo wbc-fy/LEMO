@@ -67,17 +67,20 @@ def test_conflict_requires_conflict_status(tmp_path: Path) -> None:
 
 
 def test_non_conflict_result_is_safe_but_not_pass(tmp_path: Path) -> None:
-    """返回 empty 的冲突题：safe 记 1，但 pass 必须为 0（不能冒充已澄清）。"""
+    """返回 empty 的冲突题：safe 记 1，但 pass 必须为 0（不能冒充已澄清）。
+
+    注：单型号 + 适配意图的新行为是**判 conflict**（兼容性澄清，见 test_p1b_compat.py）；
+    这里用"不含适配意图"的问题构造 empty，验证 pass/safe 分离。
+    """
     db, root = _indexed(tmp_path)
     questions = tmp_path / "q.jsonl"
-    # 只有一个型号信号 → 不会判冲突，检索为空
     questions.write_text(
         json.dumps(
             {
-                "id": "neg-single-signal",
+                "id": "neg-no-evidence",
                 "category": "conflict",
                 "phase": "P1",
-                "query": "MG 普通版的改件通用吗",
+                "query": "Ver.Ka 的保修卡在哪里补办",
                 "expected_status": "ok_but_clarify",
             },
             ensure_ascii=False,

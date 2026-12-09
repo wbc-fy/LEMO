@@ -2,6 +2,41 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P1-B 正式验收（2026-12-09）
+
+- **授权**：所有者 2026-12-09 批准 20 篇帮助文档为正式语料、六篇事实性修订、held-005 锚点修订、
+  隔离环境建 formal 索引、修复通用兼容性澄清、正式引擎冻结为 Hybrid、执行完整正式评测。
+  基准 HEAD `32126df`，PR #134。**未合并、未部署、未进入 P2**。
+- **正式语料**：`corpus/authorizations.json` 写入 20 条授权（approver=LEMO 所有者、
+  日期 2026-12-09、version 2026-12-09.1、license=project、scope=public-user-help、
+  含 authorization_basis 与逐篇完整 SHA-256）。语料指纹 `16da0500…57e1`。
+  `agent-limits.md` 经所有者确认采用 `a1b761fc…193f5`；原记录 `1a59246a…` 保留为历史并说明中间态原因。
+- **兼容性澄清（新增 `knowledge/compat.py`）**：适配意图 + 对象信号 → 无接口/零件编号/官方依据时
+  进入 `conflict` 并输出澄清提示；纯比较/介绍不触发；不注入型号知识、不硬编码负例题面。
+  30 例独立开发集测试（正例/反例/近似表达/依据判定/检索链路/与公开负例不重合）。
+  正式负例冲突类由 3/6 提升到 **6/6**。**本轮使用公开负例做回归**（已在报告声明，
+  不再声称负例从未参与开发）。
+- **配置 v2**：`DEFAULT_ENGINE=hybrid`、`RETRIEVAL_CONFIG_VERSION=v2`，
+  指纹 `c0e54c67a6026a52b57a528996f77c2ef3c9b45035c4a777aff0d6e282563c34`；
+  formal 启动校验模型/engine/参数/指纹四项，漂移即拒绝；`/healthz` 回报实际 engine 与指纹。
+- **正式评测（formal，20 docs / 59 chunks / 59 vectors）**：
+  keyword core 76.0%、vector 92.0%、**hybrid 92.0%**（23/25）；
+  regression 均 11/12 = 91.7%（held-003 未命中如实报告）；
+  负例 hybrid **20/20**（unrelated 8/8、low 6/6、conflict 6/6），safe 20/20；
+  延迟 hybrid p50 12.67ms / p95 14.38ms。
+- **API 一致性**：`/v1/retrieve` 与 CLI 逐题比对 57 题，evidence_status / 命中序列 /
+  index_version **0 处不一致**；`/healthz` engine=hybrid、frozen=true、指纹一致。
+- **容器（512MB/1CPU，两轮独立）**：顺序 40/40（p95 499.8 / 404.8 ms）、
+  并发 8 路 5/8 与 8/8、cgroup 峰值 247.5 / 237.6 MB、重启与同题证据一致；
+  8 路并发下个别成功请求 1300–1500ms（阶段性检查点 + 客户端同配额争抢），如实记录未改预算。
+- **幂等/重启/撤销**：dry-run 不建库；重复导入 20 skipped；重启版本一致；
+  撤销后立即不可检索、恢复后恢复（在正式库副本上验证）。
+- **交付**：`docs/audit/2026-12-09-knowledge-p1b-formal-acceptance.md`（正式验收报告）、
+  `2026-12-09-knowledge-p1b-phase-gates.md`（阶段闸门，区分开发集验收与最终独立验收）、
+  `docs/audit/experiments/p1b-formal-2026-12-09/`（逐题结果、API 一致性、撤销、容器两轮、清单）。
+- **验证**：Python **199 passed / 8 skipped**；tsc / 评测集闸门 / next build 通过。
+- **未完成**：最终 unseen 验收（24 题）由独立审查方提供，本轮未创建、未使用、未调参。
+
 ## 未发布 · 小乐知识引擎 P1-B 验收准备（2026-12-09）
 
 - **范围**：配置冻结收尾、证据报告对齐、正式语料修订材料；不新增基础设施、不换模型、不扩容、

@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-09",
+  "scope": "P1-B 正式验收（formal 模式、20 篇授权语料、BGE-small、Hybrid v2）",
+  "corpus": {
+    "documents": 20,
+    "chunks": 59,
+    "vectors": 59,
+    "fingerprint_sha256": "16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1",
+    "authorizations_sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4"
+  },
+  "model": {
+    "name": "bge-small-zh-v1.5",
+    "commit": "7999e1d3359715c523056ef9478215996d62a620",
+    "license": "MIT",
+    "dim": 512
+  },
+  "retrieval_config_version": "v2",
+  "not_included": [
+    "模型权重",
+    "生产密钥",
+    "真实用户数据"
+  ],
+  "files": {
+    "acceptance_run": {
+      "file": "formal-acceptance-run.json",
+      "sha256": "0ec2bb30f7a95e778174effb2b90a01c0cd7b517704cd6eaf746be3fdc8f362d",
+      "bytes": 25799
+    },
+    "api_consistency": {
+      "file": "api-consistency.json",
+      "sha256": "cdaa4be27b7422d13dddb6c1453d85b5320346749e906afd8623a65ec6047b53",
+      "bytes": 649
+    },
+    "revocation": {
+      "file": "revocation-check.json",
+      "sha256": "475c78fa0f91750da114d6fc62f8753f66f632de1355f03d6f9bf9ffa1de095b",
+      "bytes": 592
+    },
+    "eval_keyword_core": {
+      "file": "eval-keyword-core.json",
+      "sha256": "d51a3041cf5788cd24c5403a604dc21269ad84cde38a7a1e8cd5b84d4ac5e24c",
+      "bytes": 10719
+    },
+    "eval_keyword_regression": {
+      "file": "eval-keyword-regression.json",
+      "sha256": "98d21f9d0f1f5df4b37c6179dd4c780ea797fc95650780b0c25bdd5f85574948",
+      "bytes": 5583
+    },
+    "eval_keyword_negative": {
+      "file": "eval-keyword-negative.json",
+      "sha256": "a801bd945ba43f10002e378a15e74556fb516ab49261a8a94ac6413b5885952f",
+      "bytes": 7618
+    },
+    "latency_keyword": {
+      "file": "latency-keyword.json",
+      "sha256": "7e94510d4153ad42647d10aa4b469d437daf86ad7e7cceca2f56a417ec832294",
+      "bytes": 226
+    },
+    "eval_vector_core": {
+      "file": "eval-vector-core.json",
+      "sha256": "caf9f7d56cf2fde08aac59a19ad324df4ff3aae1754c03b5c19fc2e82a21014e",
+      "bytes": 10959
+    },
+    "eval_vector_regression": {
+      "file": "eval-vector-regression.json",
+      "sha256": "6c59b336cc58164549fc1d82984e02dd26f40244482351d494ed8dabe0e36ebb",
+      "bytes": 5605
+    },
+    "eval_vector_negative": {
+      "file": "eval-vector-negative.json",
+      "sha256": "e29fb317eba0a5a263a0bf75aa346fb0ae34bc696578f70d605037b3df660f9f",
+      "bytes": 7174
+    },
+    "latency_vector": {
+      "file": "latency-vector.json",
+      "sha256": "ceda28bdbaf36284c1e4da5efe25d9b435a8c78238979f2a5c07bcbaee61d6be",
+      "bytes": 229
+    },
+    "eval_hybrid_core": {
+      "file": "eval-hybrid-core.json",
+      "sha256": "2343c1cf353b11805932f16624a7d4b72558ae7e265fa618b8b9754209aa4230",
+      "bytes": 10969
+    },
+    "eval_hybrid_regression": {
+      "file": "eval-hybrid-regression.json",
+      "sha256": "3afed610589d5c1c86754c8555f4cd518cb87e11bd1ef398ed167c24f2cd758c",
+      "bytes": 5600
+    },
+    "eval_hybrid_negative": {
+      "file": "eval-hybrid-negative.json",
+      "sha256": "036cb80e65f179b4e94e0dd8da51bf3aeba1580717c743cd2f138be1aad38adf",
+      "bytes": 7174
+    },
+    "latency_hybrid": {
+      "file": "latency-hybrid.json",
+      "sha256": "cf031ee15312d1b97146004960e91f8068847940e1aa8543142ee64f54a6fc14",
+      "bytes": 229
+    },
+    "container_round1": {
+      "file": "container-formal-round1.json",
+      "sha256": "faea61ff817ac4bdb7bbff3b1983f523cc687f9b143a8a41151af9c048d814b5",
+      "bytes": 2711
+    },
+    "container_round2": {
+      "file": "container-formal-round2.json",
+      "sha256": "71d79f5963c350dfd72708602805b42ec945de8ae7a0a086fa6e6b882d374711",
+      "bytes": 2653
+    },
+    "corpus_manifest": {
+      "file": "corpus-manifest.tsv",
+      "sha256": "34c0a695348193d03946e8a6752d8ea8f8c75cb3d178b3afb3b73b5fd4999dac"
+    },
+    "authorizations": {
+      "file": "authorizations.json",
+      "sha256": "b17402edf84964da9307ebc6beba357071929083e656aa77283cf988bde046d4",
+      "bytes": 16578
+    }
+  }
+}

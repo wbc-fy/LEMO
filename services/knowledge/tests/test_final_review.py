@@ -227,7 +227,7 @@ def test_formal_service_refuses_fixture_index(tmp_path: Path) -> None:
             mode="formal",
             namespace="docs/help",
             embedder=stub,
-            engine="keyword",
+            engine="hybrid",
         )
 
 

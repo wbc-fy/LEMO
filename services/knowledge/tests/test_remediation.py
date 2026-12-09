@@ -292,7 +292,9 @@ def test_product_ids_rejected(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["build.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")) as client:
+    with TestClient(
+        create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem", engine="keyword")
+    ) as client:
         response = client.post("/v1/retrieve", json={"query": "预拼装", "product_ids": ["kit:rg-unicorn"]})
     assert response.status_code == 400
     assert "product_ids" in response.json()["detail"]
@@ -303,7 +305,9 @@ def test_sufficient_message_marks_heuristic(tmp_path: Path) -> None:
 
     store, _, _ = _indexed(tmp_path, files=["publish-note.md"])
     store.close()
-    with TestClient(create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem")) as client:
+    with TestClient(
+        create_app(tmp_path / "index.db", mode="diagnostic", namespace="diag:rem", engine="keyword")
+    ) as client:
         body = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
     assert body["evidence_status"] == "sufficient"
     assert "不代表事实已核验" in body["message"]

@@ -61,6 +61,8 @@ class RetrievalResult:
     hits: list[Hit]
     query_terms: int
     elapsed_ms: float = 0.0
+    # 兼容性澄清提示（仅 conflict 且由通用兼容性判定触发时非空）。
+    clarify_prompt: str = ""
 
 
 def extract_signals(normalized_query: str) -> set[str]:

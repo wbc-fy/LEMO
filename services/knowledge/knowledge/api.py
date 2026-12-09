@@ -165,6 +165,7 @@ def create_app(
                 for hit in result.hits
             ],
             message=MESSAGES.get(result.evidence_status),
+            clarify_prompt=result.clarify_prompt or None,
             request_id=payload.request_id,
         )
 

@@ -53,7 +53,9 @@ MAX_DOC_BYTES = 1024 * 1024
 
 # P1-B 检索引擎与融合
 ENGINES = ("keyword", "vector", "hybrid")
-DEFAULT_ENGINE = os.getenv("KNOWLEDGE_ENGINE", "keyword")
+# v2：正式默认引擎 = hybrid（必须与 frozen.FROZEN_PARAMS["engine_default"] 一致，
+# formal 启动校验会逐项比对；实验需显式传 --engine keyword/vector）。
+DEFAULT_ENGINE = os.getenv("KNOWLEDGE_ENGINE", "hybrid")
 RRF_K = 60
 # 向量路权重（core 集调参：真实模型向量召回显著优于关键词）。
 RRF_VECTOR_WEIGHT = 2.0

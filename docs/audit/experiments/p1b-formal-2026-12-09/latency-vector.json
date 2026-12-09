@@ -1,0 +1,9 @@
+{
+  "engine": "vector",
+  "n": 150,
+  "cold_ms": 12.65,
+  "p50_ms": 12.69,
+  "p95_ms": 14.49,
+  "max_ms": 15.91,
+  "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+}

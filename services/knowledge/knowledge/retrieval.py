@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import text as text_utils
+from .compat import analyse_compatibility, looks_like_comparison
 from .config import (
     CONFLICT_MIN_SIGNALS,
     DEFAULT_ENGINE,
@@ -277,6 +278,11 @@ def _vector_candidates(
     return filtered
 
 
+def _compat_haystack(candidates: list[Candidate]) -> str:
+    """兼容性判定用的文本：只看命中的前若干切片，避免整库噪声。"""
+    return "\n".join(candidate.text for candidate in candidates[:5])
+
+
 def _covers_signals(candidate: Candidate, signals: set[str]) -> bool:
     return signals.issubset(set(candidate.tokens.split()))
 
@@ -390,10 +396,20 @@ def retrieve_engine(
 
     # R4：冲突在信号过滤**之前**判定，避免过滤后空集把"冲突"误判成"无资料"。
     conflict = False
-    if len(signals) >= CONFLICT_MIN_SIGNALS:
+    conflict_reason = ""
+    if len(signals) >= CONFLICT_MIN_SIGNALS and not looks_like_comparison(normalized):
         raw_all = keyword_raw + vector_raw
         if raw_all and not any(_covers_signals(candidate, signals) for candidate in raw_all):
             conflict = True
+            conflict_reason = "多型号/比例信号没有被同一切片同时覆盖"
+
+    # R2：通用兼容性澄清。询问"能不能装 / 通不通用"而命中文本没有接口、零件编号或官方依据时,
+    # 不得单方面肯定兼容,必须进入 conflict。不依赖具体型号,也不注入任何型号知识。
+    compat_verdict = analyse_compatibility(normalized, _compat_haystack(keyword_raw + vector_raw))
+    if compat_verdict.unresolved:
+        conflict = True
+        if not conflict_reason:
+            conflict_reason = compat_verdict.reason
 
     keyword = _filter_model_signals(keyword_raw, signals)
     vector = _filter_model_signals(vector_raw, signals)
@@ -446,7 +462,15 @@ def retrieve_engine(
 
     elapsed = (time.monotonic() - started) * 1000
     if conflict:
-        return RetrievalResult("ok", "conflict", version, hits, len(terms), elapsed)
+        return RetrievalResult(
+            "ok",
+            "conflict",
+            version,
+            hits,
+            len(terms),
+            elapsed,
+            clarify_prompt=compat_verdict.prompt() if compat_verdict.unresolved else "",
+        )
     if not hits:
         return RetrievalResult("empty", "none", version, [], len(terms), elapsed)
 

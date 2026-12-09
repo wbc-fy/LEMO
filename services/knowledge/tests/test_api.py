@@ -18,7 +18,7 @@ VERSION_RE = re.compile(r"^idx2\.none\.[0-9a-f]{8}\.[0-9a-f]{16}$")
 
 def _client(tmp_path: Path) -> tuple[TestClient, Store]:
     db = tmp_path / "index.db"
-    return TestClient(create_app(db, mode="diagnostic", namespace="diag:api")), Store(
+    return TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")), Store(
         db, mode="diagnostic", namespace="diag:api"
     )
 
@@ -60,7 +60,7 @@ def test_retrieve_empty_index(tmp_path: Path) -> None:
 def test_retrieve_hit(tmp_path: Path) -> None:
     db = tmp_path / "index.db"
     _import(tmp_path, db)
-    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api")) as client:
+    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")) as client:
         body = client.post("/v1/retrieve", json={"query": "发布笔记最多几张图"}).json()
     assert body["status"] == "ok"
     assert body["evidence_status"] == "sufficient"
@@ -73,7 +73,7 @@ def test_retrieve_hit(tmp_path: Path) -> None:
 def test_retrieve_validation(tmp_path: Path) -> None:
     db = tmp_path / "index.db"
     _import(tmp_path, db)
-    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api")) as client:
+    with TestClient(create_app(db, mode="diagnostic", namespace="diag:api", engine="keyword")) as client:
         assert client.post("/v1/retrieve", json={"query": "   "}).status_code == 400
         assert client.post("/v1/retrieve", json={"query": "x", "domain": "model"}).status_code == 400
         assert client.post("/v1/retrieve", json={"query": "x", "top_k": 11}).status_code == 422

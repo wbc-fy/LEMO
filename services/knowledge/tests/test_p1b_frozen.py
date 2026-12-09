@@ -116,7 +116,7 @@ def test_formal_rejects_drifted_engine(tmp_path: Path) -> None:
             mode="formal",
             namespace="docs/help",
             embedder=_FrozenOnnx(),
-            engine="hybrid",  # 冻结默认是 keyword
+            engine="keyword",  # 冻结默认是 hybrid（v2）
         )
 
 
@@ -139,7 +139,7 @@ def test_formal_rejects_drifted_model(tmp_path: Path) -> None:
             mode="formal",
             namespace="docs/help",
             embedder=_OtherOnnx(),
-            engine="keyword",
+            engine="hybrid",
         )
 
 
@@ -165,7 +165,7 @@ def test_formal_rejects_drifted_params(tmp_path: Path, monkeypatch) -> None:
             mode="formal",
             namespace="docs/help",
             embedder=_FrozenOnnx(),
-            engine="keyword",
+            engine="hybrid",
         )
 
 

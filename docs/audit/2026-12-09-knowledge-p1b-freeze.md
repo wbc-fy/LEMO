@@ -1,4 +1,4 @@
-# P1-B 冻结记录（2026-12-09 验收准备批次）
+# P1-B 冻结记录（2026-12-09 正式验收批次 · v2）
 
 > 本文件把"验收报告里的参数"与"实际运行参数"绑在同一个指纹上。
 > 代码单一真相源：`services/knowledge/knowledge/frozen.py`（冻结值）+ `config_guard.py`（运行时校验）。
@@ -27,7 +27,7 @@
 
 | 参数 | 值 | 说明 |
 | --- | --- | --- |
-| `engine_default` | `keyword` | **服务默认**（`/healthz` 报告实际 engine） |
+| `engine_default` | **`hybrid`** | v2 起正式默认（v1 为 keyword）；`/healthz` 报告实际 engine |
 | `rrf_k` | 60 | RRF 常数 |
 | `rrf_vector_weight` | 2.0 | 向量路权重（core 调参） |
 | `recall_pool` | 10 | 两路各取前 10 融合 |
@@ -46,8 +46,8 @@
 ## 3. 配置指纹与 formal 启动校验
 
 ```
-retrieval_config_version = v1
-retrieval_config_sha256  = 4fc5f29e65febfde68bf6fded4b90b657346d045cac426a8e0e9eb048723861a
+retrieval_config_version = v2
+retrieval_config_sha256  = c0e54c67a6026a52b57a528996f77c2ef3c9b45035c4a777aff0d6e282563c34
 ```
 
 计算口径（`frozen.fingerprint_of`，正式值与实际值共用同一函数）：
@@ -60,7 +60,7 @@ sha256(JSON{config_version, model_revision, engine, params, index_format})
 
 | 模式 | 启动校验 | `healthz` 指纹 |
 | --- | --- | --- |
-| `formal` | **强制**：模型 revision、有效 engine、全部参数、指纹四项任一不符 → `ConfigDriftError` 拒绝启动 | 实际指纹 + `retrieval_config_frozen=true` |
+| `formal` | **强制**：模型 revision、有效 engine、全部参数、指纹四项任一不符 → `ConfigDriftError` 拒绝启动 | 实际指纹 + `retrieval_config_frozen=true`（v2 实测 `c0e54c67…`） |
 | `fixture` / `diagnostic` | 允许实验参数 | **实际**指纹 + `retrieval_config_frozen=false`（绝不冒用冻结值） |
 
 `healthz` 新增/明确字段：`retrieval_config_version`、`retrieval_config_sha256`、
@@ -69,13 +69,31 @@ sha256(JSON{config_version, model_revision, engine, params, index_format})
 漂移拒绝测试（`tests/test_p1b_frozen.py`）：
 
 1. `test_healthz_reports_frozen_config`：合规 formal 应用 → 指纹等于冻结值、`frozen=true`；
-2. `test_formal_rejects_drifted_engine`：`engine=hybrid` 启动被拒；
+2. `test_formal_rejects_drifted_engine`：`engine=keyword`（偏离冻结的 hybrid）启动被拒；
 3. `test_formal_rejects_drifted_model`：换 M3 revision 启动被拒；
 4. `test_formal_rejects_drifted_params`：`RRF_VECTOR_WEIGHT=3.0` 启动被拒；
 5. `test_diagnostic_reports_actual_fingerprint_not_frozen`：diagnostic 带实验参数时
    报告实际指纹且 `frozen=false`。
 
-## 4. 正式验收使用 hybrid、服务默认仍是 keyword
+
+## 4. 正式验收使用 hybrid（v2 变更）
+
+| 项 | v1 | v2（本轮） |
+| --- | --- | --- |
+| 服务默认 engine | `keyword` | **`hybrid`** |
+| 评测 engine | `hybrid` | `hybrid`（与默认一致） |
+| 参数 | 见 §2 | **完全相同，未重调** |
+| 指纹 | `4fc5f29e…` | `c0e54c67…` |
+
+- 所有者 2026-12-09 批准"正式检索引擎冻结为 Hybrid"。
+- 冻结表、`config.DEFAULT_ENGINE`、compose 默认值（`${KNOWLEDGE_ENGINE:-hybrid}`）、
+  `/healthz` 实测、正式验收报告四处一致。
+- Keyword / Vector 保留为**显式实验对照**（`--engine keyword|vector`）：它们的运行指纹与
+  hybrid 不同，`/healthz` 会如实报告实际 engine 与指纹，**不得**冒用正式 Hybrid 指纹。
+- 不允许静默切换：formal 模式下若 engine ≠ hybrid，启动即被 `ConfigDriftError` 拒绝。
+- 默认 knowledge profile 仍然关闭（compose 中 `profiles: ["knowledge"]` 未改动）。
+
+## 5. 正式验收使用 hybrid、服务默认仍是 keyword（历史，v1）
 
 | 项 | 服务默认 | 正式验收评测 |
 | --- | --- | --- |
@@ -87,7 +105,7 @@ sha256(JSON{config_version, model_revision, engine, params, index_format})
 formal 模式若以 `engine=hybrid` 启动会被冻结校验拒绝（`engine_default=keyword`）。这是**有意**的：
 V1 上线默认仍是 keyword，切 hybrid 需要显式改冻结表并重新出报告。
 
-## 5. 负例判定口径（本轮修正）
+## 6. 负例判定口径（本轮修正）
 
 | 概念 | 定义 |
 | --- | --- |
@@ -96,18 +114,20 @@ V1 上线默认仍是 keyword，切 hybrid 需要显式改冻结表并重新出�
 
 因此报告里同时给出 `pass` 与 `safe`，冲突题不能用 `safe` 冒充"已完成澄清"。
 
-## 6. 负例使用声明（不变）
+## 7. 负例使用声明（v2 修订）
 
-- 负例**未参与**任何阈值或参数选择；阈值只用 core 集（`min(core top-1 cosine) − 0.01`）。
+- 阈值类参数**未**使用负例（只用 core 集 `min(core top-1 cosine) − 0.01`）。
+- **但本轮使用 20 道公开负例做兼容性规则的回归与缺口验证**（neg-016/018/019 暴露的三类缺口
+  推动了通用规则设计）。因此不再声明"负例从未参与任何开发调整"。
 - core 成绩是**开发集成绩**，不是独立泛化成绩；独立泛化由审查方 unseen 集判定。
 - 本轮**没有**创建、使用或针对 unseen 调参。
 
-## 7. 状态
+## 8. 状态
 
 | 项 | 状态 |
 | --- | --- |
 | 代码 / 模型 / 参数 | ✅ 已冻结（本文件 + `frozen.py` + `config_guard.py`） |
-| 正式语料 | ⛔ 未授权（`authorizations.json` 仍为空）；待所有者按[修订与复核请求](2026-12-09-knowledge-p1b-corpus-revision-final.md) §3 批准 |
-| 正式基线 | **N/A** |
+| 正式语料 | ✅ 已授权（20 篇，`authorizations.json`）；见[正式验收报告](2026-12-09-knowledge-p1b-formal-acceptance.md) §2 |
+| 正式基线 | ✅ 已建立（20 docs / 59 chunks / index_version 见验收报告） |
 | unseen 终集 | 待独立审查方提供 |
 | 验收门槛 | 不变：core Evidence Recall@5 ≥ 85%、p95 ≤ 1s、三类负例分别判定 |
