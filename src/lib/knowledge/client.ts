@@ -1,18 +1,20 @@
 import "server-only";
 
-import { MAX_BODY_BYTES, parseKnowledgeBody } from "./contracts";
+import { BodyTooLargeError, readBodyWithBudget } from "./http";
 import { isKnowledgeActive, type KnowledgeConfig } from "./config";
 import type { EvidenceStatus, KnowledgeHit, KnowledgeOutcome, KnowledgeResponse } from "./types";
+import { parseKnowledgeBody } from "./contracts";
 
 /**
- * 知识服务客户端（P2-B，R1–R5 整改版）。
+ * 知识服务客户端（P2-B，R1–R5 + S1 整改版）。
  *
  * 契约要点：
  * - **失败不抛**：一律返回 `KnowledgeOutcome`，Agent 主链路把"没有证据"当作正常情况；
  * - **不重试**：超时/503 直接返回失败（P2-F），避免排队放大；
  * - **单轮至多一次**：`guard` 是**必填**契约，首次 await 前同步占位；
- * - **版本必须核对**：`expectedIndexVersion` 必填，缺失即 `index_unverified`（不允许静默放行）；
+ * - **版本必须核对**：`expectedIndexVersion` 必填，缺失即 `index_unverified`；
  * - **取消优先**：入口若已取消则零网络调用；超时/取消后不接受迟到响应；
+ * - **超限即断**：响应体超过 256KB 立即停止读取并取消流，映射 `body_too_large`；
  * - **不信任 source_url**：字段原样带出但标注，最终链接由服务端来源映射生成（P2-D）。
  */
 
@@ -74,26 +76,19 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
   const startedAt = now();
   const mode = config.mode === "off" ? "off" : config.mode;
 
-  // 1) 未启用 / 模式为 off：零网络调用
   if (!isKnowledgeActive(config) || mode === "off" || !config.baseUrl) {
     return { kind: "skipped", reason: "disabled" };
   }
-  // 2) 已取消：零网络调用
   if (opts.signal?.aborted) {
     return { kind: "failed", mode, reason: "aborted", elapsedMs: now() - startedAt };
   }
-  // 3) 版本未提供：不允许静默放行
   const expected = (opts.expectedIndexVersion ?? "").trim();
   if (!expected) {
     return { kind: "failed", mode, reason: "index_unverified", elapsedMs: now() - startedAt };
   }
   const text = (opts.query ?? "").trim();
   if (!text) return { kind: "skipped", reason: "empty_query" };
-  // 4) 超长查询：结构化跳过，不静默截断
-  if (text.length > MAX_QUERY_CHARS) {
-    return { kind: "skipped", reason: "query_too_long" };
-  }
-  // 5) 单轮守卫：首次 await 之前同步占位（并发调用也只有一次网络请求）
+  if (text.length > MAX_QUERY_CHARS) return { kind: "skipped", reason: "query_too_long" };
   if (guard.hasRetrieved()) return { kind: "skipped", reason: "already_retrieved" };
   guard.markRetrieved();
 
@@ -113,17 +108,25 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
     });
 
     if (response.status === 503) {
-      await discard(response);
+      await cancelQuietly(response);
       return { kind: "failed", mode, reason: "unavailable", status: 503, elapsedMs: now() - startedAt };
     }
     if (!response.ok) {
-      await discard(response);
+      await cancelQuietly(response);
       return { kind: "failed", mode, reason: "http_error", status: response.status, elapsedMs: now() - startedAt };
     }
 
-    // 6) 读响应体也要受同一个超时/取消预算约束（R1：不吞 AbortError）
-    const bodyText = await readBodyWithBudget(response, controller.signal);
-    // 7) 迟到响应一律丢弃：已超时/已取消时不再解析、不再返回证据
+    let bodyText: string;
+    try {
+      bodyText = await readBodyWithBudget(response, { signal: controller.signal });
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) {
+        // S1：超限与"单个 excerpt 字段超长"是两回事，必须分开映射
+        return { kind: "failed", mode, reason: "body_too_large", elapsedMs: now() - startedAt };
+      }
+      throw error;
+    }
+
     if (controller.signal.aborted || opts.signal?.aborted) {
       return {
         kind: "failed",
@@ -169,62 +172,10 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
   }
 }
 
-/** 主动丢弃响应体，避免连接与内存被未消费的流占住。 */
-async function discard(response: Response): Promise<void> {
+async function cancelQuietly(response: Response): Promise<void> {
   try {
     await response.body?.cancel();
   } catch {
-    /* 已经消费或已关闭 */
-  }
-}
-
-/**
- * 在预算内读取响应体：
- * - 逐块累加并在超过上限时停止读取（`body_too_large`）；
- * - 超时/取消时抛出，由上层区分 timeout 与 aborted；
- * - AbortError **不被吞掉**（此前 `.catch(() => null)` 会把它误判成 schema_error）。
- */
-async function readBodyWithBudget(response: Response, signal: AbortSignal): Promise<string> {
-  const body = response.body;
-  if (!body) {
-    const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) throw new BodyTooLargeError();
-    return text;
-  }
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let total = 0;
-  let text = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) throw new BodyTooLargeError();
-      text += decoder.decode(value, { stream: true });
-    }
-    text += decoder.decode();
-    return text;
-  } finally {
-    // 无论正常结束、超时还是超限，都释放读锁并取消流
-    try {
-      reader.releaseLock();
-    } catch {
-      /* ignore */
-    }
-    if (signal.aborted) {
-      try {
-        await body.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-}
-
-export class BodyTooLargeError extends Error {
-  constructor() {
-    super("响应体超过上限");
-    this.name = "BodyTooLargeError";
+    /* 已消费或已关闭 */
   }
 }

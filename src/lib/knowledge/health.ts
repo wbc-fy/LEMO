@@ -1,16 +1,22 @@
 import "server-only";
 
+import { BodyTooLargeError, discardBody, readBodyWithBudget } from "./http";
+
 /**
- * 知识服务健康与版本核验（R3）。
+ * 知识服务健康与版本核验（R3 + S2 整改）。
  *
  * 为什么需要：`index_version` 只覆盖「模型 revision + 预处理 + 语料」，**不含行为规则版本**
- * （`perm-v2` / `compat-v1`）。也就是说索引相同、行为规则可能不同。因此正式接入必须额外核对
+ * （`perm-v2` / `compat-v1`）。索引相同、行为规则可能不同，因此正式接入必须额外核对
  * `retrieval_config_sha256`，并确认服务确实以 formal + hybrid + 冻结配置运行。
  *
- * 策略：**有界缓存 + 过期重检**，绝不在每轮用户请求里额外打一次 `/healthz`。
- * - 首次使用前必须成功核验一次（fail closed）；
- * - 之后每 `ttlMs`（默认 60s）最多重检一次；
- * - 核验失败立即把缓存标记为不可用，并在 `ttlMs` 内不重复打服务（避免雪崩）。
+ * S2 语义（共享核验）：
+ * - **共享检查不绑定任何调用方的取消信号**：内部只用自身的超时 controller；
+ * - **每个调用方独立取消**：调用方 signal 触发时，它自己拿到 `aborted`，不再等待；
+ * - **用户取消不污染缓存**：共享结果照常写缓存（那是真实结论），取消方不写任何东西；
+ * - **已取消的调用方拿不到可用结果**：返回 `ok:false, reason:"aborted"`；
+ * - **invalidate 后旧的在途结果不再写回**：用世代计数器丢弃过期写入；
+ * - **非 200 立即释放响应体**；
+ * - 响应体读取复用 `http.ts` 的有界实现（不重复实现超时/超限逻辑）。
  */
 
 export type KnowledgeServiceExpectation = {
@@ -32,22 +38,32 @@ export type HealthSnapshot = {
   authHealth?: string;
 };
 
+export type HealthFailureReason =
+  | "unavailable"
+  | "schema_error"
+  | "mode_mismatch"
+  | "engine_mismatch"
+  | "auth_unhealthy"
+  | "config_not_frozen"
+  | "config_mismatch"
+  | "index_mismatch"
+  | "timeout"
+  | "aborted"
+  | "body_too_large";
+
 export type HealthVerdict =
   | { ok: true; checkedAt: number; snapshot: HealthSnapshot }
   | {
       ok: false;
       checkedAt: number;
-      reason: "unavailable" | "schema_error" | "mode_mismatch" | "engine_mismatch" | "auth_unhealthy" | "config_not_frozen" | "config_mismatch" | "index_mismatch" | "timeout";
+      reason: HealthFailureReason;
       detail?: string;
       snapshot?: HealthSnapshot;
     };
 
 export type HealthChecker = {
-  /** 取当前核验结论；命中缓存且未过期时零网络调用 */
   check(signal?: AbortSignal): Promise<HealthVerdict>;
-  /** 供测试观察：已发起的真实网络次数 */
   networkCalls(): number;
-  /** 使缓存失效（例如连续失败后强制重检） */
   invalidate(): void;
 };
 
@@ -81,7 +97,7 @@ function parseHealth(json: unknown): HealthSnapshot | null {
 export function evaluateHealth(
   snapshot: HealthSnapshot,
   expectation: KnowledgeServiceExpectation,
-): { reason: Exclude<HealthVerdict, { ok: true }>["reason"]; detail?: string } | null {
+): { reason: HealthFailureReason; detail?: string } | null {
   if (snapshot.status !== "ok") return { reason: "unavailable", detail: `status=${snapshot.status}` };
   if (snapshot.mode !== "formal") return { reason: "mode_mismatch", detail: `mode=${snapshot.mode}` };
   if (snapshot.authHealth !== "ok") return { reason: "auth_unhealthy", detail: `auth_health=${snapshot.authHealth}` };
@@ -98,6 +114,28 @@ export function evaluateHealth(
   return null;
 }
 
+const ABORTED: HealthVerdict = { ok: false, checkedAt: 0, reason: "aborted" };
+
+/** 让"调用方取消"立刻返回，而不是继续等共享检查。 */
+function raceWithSignal(promise: Promise<HealthVerdict>, signal?: AbortSignal): Promise<HealthVerdict> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(ABORTED);
+  return new Promise<HealthVerdict>((resolve) => {
+    const onAbort = () => resolve(ABORTED);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(
+      (verdict) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(verdict);
+      },
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve({ ok: false, checkedAt: 0, reason: "unavailable" });
+      },
+    );
+  });
+}
+
 export function createHealthChecker(options: HealthCheckerOptions): HealthChecker {
   const ttlMs = options.ttlMs ?? 60_000;
   const timeoutMs = options.timeoutMs ?? 1500;
@@ -106,15 +144,15 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
   let cached: HealthVerdict | null = null;
   let cachedAt = 0;
   let calls = 0;
-  /** 并发去重：同一时刻只允许一个在途核验 */
+  /** 世代：invalidate 递增；在途检查发现世代变了就不写回缓存 */
+  let generation = 0;
   let inflight: Promise<HealthVerdict> | null = null;
+  let inflightGeneration = -1;
 
-  async function performCheck(signal?: AbortSignal): Promise<HealthVerdict> {
+  async function performCheck(): Promise<HealthVerdict> {
     const checkedAt = now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onAbort = () => controller.abort();
-    signal?.addEventListener("abort", onAbort, { once: true });
     calls += 1;
     try {
       const response = await fetchImpl(`${options.baseUrl}/healthz`, {
@@ -123,45 +161,72 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
         redirect: "error",
       });
       if (!response.ok) {
+        discardBody(response); // 非 200 立即释放
         return { ok: false, checkedAt, reason: "unavailable", detail: `HTTP ${response.status}` };
       }
-      const json = (await response.json().catch(() => null)) as unknown;
+      let text: string;
+      try {
+        text = await readBodyWithBudget(response, { signal: controller.signal });
+      } catch (error) {
+        if (error instanceof BodyTooLargeError) {
+          return { ok: false, checkedAt, reason: "body_too_large" };
+        }
+        throw error;
+      }
+      let json: unknown;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        return { ok: false, checkedAt, reason: "schema_error", detail: "健康响应不是合法 JSON" };
+      }
       const snapshot = parseHealth(json);
       if (!snapshot) return { ok: false, checkedAt, reason: "schema_error" };
       const problem = evaluateHealth(snapshot, options.expectation);
       if (problem) return { ok: false, checkedAt, reason: problem.reason, detail: problem.detail, snapshot };
       return { ok: true, checkedAt, snapshot };
     } catch (error) {
-      const reason = controller.signal.aborted && !signal?.aborted ? "timeout" : "unavailable";
+      const timedOut = controller.signal.aborted;
       return {
         ok: false,
         checkedAt,
-        reason,
+        reason: timedOut ? "timeout" : "unavailable",
         detail: error instanceof Error ? error.message : String(error),
       };
     } finally {
       clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
     }
   }
 
   return {
     async check(signal) {
+      if (signal?.aborted) return ABORTED;
+
       const at = now();
-      if (cached && at - cachedAt < ttlMs) return cached;
-      if (inflight) return inflight;
-      inflight = performCheck(signal).then((verdict) => {
-        cached = verdict;
-        cachedAt = now();
-        inflight = null;
-        return verdict;
-      });
-      return inflight;
+      if (cached && at - cachedAt < ttlMs) return raceWithSignal(Promise.resolve(cached), signal);
+
+      if (!inflight || inflightGeneration !== generation) {
+        const current = generation;
+        inflightGeneration = current;
+        inflight = performCheck().then((verdict) => {
+          // invalidate 之后旧结果不得写回
+          if (generation === current) {
+            cached = verdict;
+            cachedAt = now();
+          }
+          inflight = null;
+          return verdict;
+        });
+      }
+      // 共享检查**不绑定**调用方 signal；只在等待侧做各自取消
+      return raceWithSignal(inflight, signal);
     },
     networkCalls: () => calls,
     invalidate() {
+      generation += 1;
       cached = null;
       cachedAt = 0;
+      inflight = null;
+      inflightGeneration = -1;
     },
   };
 }
