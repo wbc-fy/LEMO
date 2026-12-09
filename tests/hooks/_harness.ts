@@ -303,8 +303,14 @@ export function makeRecordEvent(opts: RecordEventOptions): {
     next: () => {
       next++;
     },
-    /* cabinetprivacy 的 create 钩子对私有字段走 e.bindBody(...) 取请求体，mock 置空实现 */
-    bindBody: (_model: unknown) => undefined,
+    /* cabinetprivacy / agent-citations 的 create/update 钩子对隐藏字段走 e.bindBody(...)；
+       mock 把请求体里与模型同名的键赋进去，模拟 JSVM 的隐藏字段绑定。 */
+    bindBody: (model: unknown) => {
+      const target = model as Record<string, unknown>;
+      for (const [key, value] of Object.entries(opts.body ?? {})) {
+        if (Object.prototype.hasOwnProperty.call(target, key)) target[key] = value;
+      }
+    },
   };
   return { e, nextCount: () => next };
 }

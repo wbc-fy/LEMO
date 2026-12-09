@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { test } from "node:test";
+
+import { startPocketBase } from "./instance.mjs";
+
+/**
+ * R1/R2：真实 PocketBase HTTP 集成（不是 mock harness）。
+ *
+ * 验证：
+ * - 普通用户/错误内部凭证写入的 citations 被清空；
+ * - 正确内部凭证可持久化服务端引用；
+ * - hidden 字段普通用户读不到，只有"本人 + 内部凭证"或超管可读；
+ * - 普通用户不能读写他人消息；
+ * - 钩子异常（测试故障注入）失败关闭，不静默放行。
+ *
+ * 每个断言都通过真实 HTTP 写入后重新 GET 读取数据库。
+ */
+
+const SECRET = randomBytes(24).toString("hex");
+
+function citation(patch = {}) {
+  return {
+    marker: "S1",
+    title: "伪造标题",
+    section: "图片数量",
+    excerpt: "单帖最多 9 张图。",
+    href: "/help",
+    sourceId: "docs/help/publish-note.md",
+    indexVersion: "idx2.integration",
+    ...patch,
+  };
+}
+
+async function raw(baseUrl, method, path, token, data, headers = {}) {
+  const res = await fetch(baseUrl + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: token } : {}),
+      ...(data !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+    signal: AbortSignal.timeout(5_000),
+  });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+  return { status: res.status, body, label: `${method} ${path}` };
+}
+
+function ok(result, expected = 200) {
+  assert.equal(result.status, expected, `${result.label}: ${JSON.stringify(result.body)}`);
+  return result.body;
+}
+
+function rejected(result, ...statuses) {
+  assert.ok(
+    statuses.includes(result.status),
+    `${result.label}: 期望 ${statuses.join("/")}，收到 ${result.status} ${JSON.stringify(result.body)}`,
+  );
+}
+
+test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_000 }, async (t) => {
+  const { api: guest, baseUrl, superuser } = await startPocketBase(t, {
+    LEMO_INTERNAL_SECRET: SECRET,
+    LEMO_INTERNAL_ALLOW_OPEN: "",
+  });
+  const password = randomBytes(18).toString("hex");
+  async function account(handle) {
+    ok(await superuser.request("POST", "/api/collections/users/records", {
+      handle, name: handle, password, passwordConfirm: password, verified: true,
+    }));
+    return guest.signIn("users", handle, password);
+  }
+  const [alice, bob] = await Promise.all([account("cite_alice"), account("cite_bob")]);
+
+  async function conversation(user) {
+    return ok(await user.request("POST", "/api/collections/agent_conversations/records", {
+      ownerId: user.user.id,
+      title: "引用集成会话",
+      lastMessageAt: new Date().toISOString(),
+    }));
+  }
+
+  function messageData(user, conversationId, patch = {}) {
+    return {
+      conversationId,
+      ownerId: user.user.id,
+      role: "assistant",
+      content: "答案 [S1]",
+      status: "done",
+      ...patch,
+    };
+  }
+
+  const aliceConv = await conversation(alice);
+  const aliceConvId = String(aliceConv.id);
+
+  async function createAs(user, data, headers = {}) {
+    return raw(baseUrl, "POST", "/api/collections/agent_messages/records", user.token, data, headers);
+  }
+
+  async function stored(id) {
+    return ok(await superuser.request("GET", `/api/collections/agent_messages/records/${id}`));
+  }
+
+  await t.test("1. 普通用户创建消息携带伪造 citations → 清空", async () => {
+    const created = ok(await createAs(alice, messageData(alice, aliceConvId, { citations: [citation()] })));
+    const row = await stored(created.id);
+    assert.ok(row.citations == null, `普通用户伪造 citations 未被清空: ${JSON.stringify(row.citations)}`);
+  });
+
+  await t.test("2. 合法 sourceId 配伪造 excerpt → 同样清空", async () => {
+    const created = ok(await createAs(alice, messageData(alice, aliceConvId, {
+      citations: [citation({ sourceId: "docs/help/publish-note.md", excerpt: "伪造摘录：中奖了" })],
+    })));
+    const row = await stored(created.id);
+    assert.ok(row.citations == null, "伪造 excerpt 未被清空");
+  });
+
+  let trustedId = "";
+  await t.test("5. 正确服务端凭证可持久化引用", async () => {
+    const created = ok(await createAs(
+      alice,
+      messageData(alice, aliceConvId, { citations: [citation()] }),
+      { "X-Lemo-Internal-Key": SECRET },
+    ));
+    trustedId = String(created.id);
+    const row = await stored(trustedId);
+    assert.equal(row.citations?.[0]?.sourceId, "docs/help/publish-note.md");
+
+    /* hidden 字段：普通用户直读不带 citations */
+    const own = ok(await alice.request("GET", `/api/collections/agent_messages/records/${trustedId}`));
+    assert.equal(own.citations, undefined, "普通用户直读不应拿到 hidden 原始引用");
+    const ownList = ok(await alice.request(
+      "GET",
+      `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${aliceConvId}"`)}&perPage=100`,
+    ));
+    assert.ok(ownList.items.length > 0, "本人列表应有消息");
+    assert.ok(ownList.items.every((row) => row.citations === undefined), "普通用户列表不应拿到 hidden 原始引用");
+    /* 模拟 Next 历史路由：本人 token + 内部凭证才恢复序列化 */
+    const serverRead = ok(await raw(
+      baseUrl,
+      "GET",
+      `/api/collections/agent_messages/records/${trustedId}`,
+      alice.token,
+      undefined,
+      { "X-Lemo-Internal-Key": SECRET },
+    ));
+    assert.equal(serverRead.citations?.[0]?.sourceId, "docs/help/publish-note.md");
+  });
+
+  await t.test("4. 错误内部凭证不能写入可信引用", async () => {
+    const created = ok(await createAs(
+      alice,
+      messageData(alice, aliceConvId, { citations: [citation()] }),
+      { "X-Lemo-Internal-Key": "wrong-secret" },
+    ));
+    const row = await stored(created.id);
+    assert.ok(row.citations == null, "错误内部凭证仍写入了 citations");
+  });
+
+  await t.test("3. 普通用户修改正文 → 旧引用清空", async () => {
+    ok(await alice.request("PATCH", `/api/collections/agent_messages/records/${trustedId}`, { content: "客户端改过的正文" }));
+    const row = await stored(trustedId);
+    assert.equal(row.content, "客户端改过的正文");
+    assert.ok(row.citations == null, "改正文后旧 citations 未清空");
+  });
+
+  await t.test("6. 普通用户不能读写他人消息", async () => {
+    rejected(await bob.request("GET", `/api/collections/agent_messages/records/${trustedId}`), 404);
+    rejected(await bob.request("PATCH", `/api/collections/agent_messages/records/${trustedId}`, { content: "hijack" }), 404);
+    const listed = ok(await bob.request(
+      "GET",
+      `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${aliceConvId}"`)}&perPage=100`,
+    ));
+    assert.equal(listed.totalItems, 0, "他人消息出现在列表里");
+    rejected(await createAs(bob, messageData(alice, aliceConvId)), 400, 403);
+  });
+
+  await t.test("7. 钩子异常失败关闭：503 且不落库", async (st) => {
+    const fault = await startPocketBase(st, {
+      LEMO_INTERNAL_SECRET: SECRET,
+      LEMO_INTERNAL_ALLOW_OPEN: "",
+      LEMO_FAULT_AGENT_CITATIONS: "verify",
+    });
+    const faultPassword = randomBytes(18).toString("hex");
+    ok(await fault.superuser.request("POST", "/api/collections/users/records", {
+      handle: "cite_fault", name: "cite_fault", password: faultPassword, passwordConfirm: faultPassword, verified: true,
+    }));
+    const faultUser = await fault.api.signIn("users", "cite_fault", faultPassword);
+    const conv = ok(await faultUser.request("POST", "/api/collections/agent_conversations/records", {
+      ownerId: faultUser.user.id, title: "故障注入",
+    }));
+    const attempt = await raw(
+      fault.baseUrl,
+      "POST",
+      "/api/collections/agent_messages/records",
+      faultUser.token,
+      messageData(faultUser, String(conv.id), { citations: [citation()] }),
+      { "X-Lemo-Internal-Key": SECRET },
+    );
+    assert.equal(attempt.status, 503, `故障注入应 503，收到 ${attempt.status} ${JSON.stringify(attempt.body)}`);
+    const rows = ok(await fault.superuser.request(
+      "GET",
+      `/api/collections/agent_messages/records?filter=${encodeURIComponent(`conversationId = "${String(conv.id)}"`)}&perPage=100`,
+    ));
+    assert.equal(rows.totalItems, 0, "钩子异常时消息被静默写入");
+  });
+});

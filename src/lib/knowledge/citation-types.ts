@@ -18,8 +18,6 @@ export type CitationSource = {
   href: string;
   /** 服务端核验的文档标识，例如 docs/help/publish-note.md */
   sourceId: string;
-  /** 证据对应索引版本 */
-  indexVersion: string;
 };
 
 /** 单条回答最多展示的来源数：与证据总量预算同一量级，防超大 JSON。 */
@@ -65,10 +63,9 @@ export function normalizeClientCitations(value: unknown): CitationSource[] {
     const section = cleanText(row.section, 200);
     const excerpt = cleanText(row.excerpt, 2000);
     const sourceId = cleanText(row.sourceId, 200);
-    const indexVersion = cleanText(row.indexVersion, 200);
-    if (!title || !section || !excerpt || !sourceId || !indexVersion) continue;
+    if (!title || !section || !excerpt || !sourceId) continue;
     seen.add(number);
-    out.push({ marker: `S${number}`, title, section, excerpt, href, sourceId, indexVersion });
+    out.push({ marker: `S${number}`, title, section, excerpt, href, sourceId });
     if (out.length >= MAX_CITATIONS) break;
   }
   return out;

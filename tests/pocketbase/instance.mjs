@@ -147,6 +147,8 @@ export async function startPocketBase(test, extraEnv = {}) {
     superuser: await api.signIn("_superusers", identity, password),
     /* 供"真实 Pb 客户端"用例登录（不涉及生产凭据） */
     superuserCredentials: { identity, password },
+    /* 排障用：返回本次临时实例的 stdout/stderr 尾部 */
+    logs: () => output,
   };
 }
 

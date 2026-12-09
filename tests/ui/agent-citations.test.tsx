@@ -35,7 +35,6 @@ function citation(patch: Partial<CitationSource> = {}): CitationSource {
     excerpt: "单帖最多 9 张图。",
     href: "/help",
     sourceId: "docs/help/publish-note.md",
-    indexVersion: "idx2.test",
     ...patch,
   };
 }

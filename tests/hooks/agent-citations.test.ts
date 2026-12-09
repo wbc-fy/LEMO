@@ -73,13 +73,17 @@ describe("agent_messages.citations 防伪造", () => {
     expect(out.nextCount()).toBe(1);
   });
 
-  it("无 record / requestInfo 异常仍不阻断消息（finally next）", () => {
+  it("无 record 时失败关闭（拒绝写入，不 next）", () => {
     const hook = loadHook("agent-citations.pb.js", { env: { LEMO_INTERNAL_SECRET: SECRET } });
     const handler = handlerOf(hook, CREATE, "agent_messages");
     const empty = makeRecordEvent({ app: makeApp(), record: null });
-    expect(() => handler(empty.e)).not.toThrow();
-    expect(empty.nextCount()).toBe(1);
+    expect(() => handler(empty.e)).toThrow(/消息记录不可用/);
+    expect(empty.nextCount()).toBe(0);
+  });
 
+  it("requestInfo 异常时清除 citations 并放行（不保留伪造值）", () => {
+    const hook = loadHook("agent-citations.pb.js", { env: { LEMO_INTERNAL_SECRET: SECRET } });
+    const handler = handlerOf(hook, CREATE, "agent_messages");
     const ev = makeRecordEvent({ app: makeApp(), record: record() });
     (ev.e as { requestInfo: () => never }).requestInfo = () => {
       throw new Error("mock: requestInfo 崩溃");
@@ -87,5 +91,17 @@ describe("agent_messages.citations 防伪造", () => {
     expect(() => handler(ev.e)).not.toThrow();
     expect((ev.e.record as MockRecord).get("citations")).toBeNull();
     expect(ev.nextCount()).toBe(1);
+  });
+
+  it("无法安全清除非可信引用时拒绝写入（不静默放行）", () => {
+    const hook = loadHook("agent-citations.pb.js", { env: { LEMO_INTERNAL_SECRET: SECRET } });
+    const handler = handlerOf(hook, CREATE, "agent_messages");
+    const rec = record();
+    rec.set = () => {
+      throw new Error("mock: schema 不可写");
+    };
+    const ev = makeRecordEvent({ app: makeApp(), record: rec });
+    expect(() => handler(ev.e)).toThrow(/无法安全清除/);
+    expect(ev.nextCount()).toBe(0);
   });
 });

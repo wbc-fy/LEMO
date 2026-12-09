@@ -797,7 +797,7 @@ describe("P2-E 请求幂等与引用事件", () => {
     expect(citations).toHaveLength(1);
     expect(citations[0]).toMatchObject({ title: "工具箱", sourceId: "docs/help/tools.md" });
     const assistant = createdRows().find((row) => row.role === "assistant");
-    expect(assistant?.citations).toEqual(citations);
+    expect(assistant?.citations).toEqual(citations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
   });
 });
 
@@ -831,8 +831,8 @@ describe("P2-E SSE citations 协议", () => {
       section: "图片数量",
       href: "/help",
       sourceId: "docs/help/publish-note.md",
-      indexVersion: INDEX_VERSION,
     });
+    expect(citations[0]).not.toHaveProperty("indexVersion");
     expect(citations[1]).toMatchObject({ title: "工具箱", href: "/help", sourceId: "docs/help/tools.md" });
     expect(JSON.stringify(citations)).not.toContain("evil.example");
     expect(text).toContain("[S1]");
@@ -845,7 +845,7 @@ describe("P2-E SSE citations 协议", () => {
     expect(citationEventAt).toBeLessThan(doneAt);
 
     const assistant = createdRows().find((row) => row.role === "assistant");
-    expect(assistant?.citations).toEqual(citations);
+    expect(assistant?.citations).toEqual(citations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
   });
 
   it("未使用的证据不冒充来源；无引用时事件为空", async () => {
@@ -908,7 +908,7 @@ describe("P2-E SSE citations 协议", () => {
     const citations = citationsOf(events);
     expect(citations.map((item) => item.marker)).toEqual(["S2"]);
     const assistant = createdRows().find((row) => row.role === "assistant");
-    expect(assistant?.citations).toEqual(citations);
+    expect(assistant?.citations).toEqual(citations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
   });
 
   it("同编号跨轮不串源：每轮 citations/落库各自独立", async () => {
@@ -932,7 +932,7 @@ describe("P2-E SSE citations 协议", () => {
     expect(secondCitations[0]?.title).toBe("工具箱");
     expect(firstCitations[0]?.sourceId).toBe("docs/help/publish-note.md");
     expect(secondCitations[0]?.sourceId).toBe("docs/help/tools.md");
-    expect(firstAssistant?.citations).toEqual(firstCitations);
-    expect(secondAssistant?.citations).toEqual(secondCitations);
+    expect(firstAssistant?.citations).toEqual(firstCitations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
+    expect(secondAssistant?.citations).toEqual(secondCitations.map((c) => ({ ...c, indexVersion: INDEX_VERSION })));
   });
 });

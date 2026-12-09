@@ -29,7 +29,14 @@ export type AgentState = {
   enabled?: boolean;
 };
 
-type SendOpts = { reuseLastUser?: boolean; regenerate?: boolean };
+type SendOpts = {
+  reuseLastUser?: boolean;
+  regenerate?: boolean;
+  /** regenerate：成功后要移除的旧 assistant 消息 id（成功前保留可恢复） */
+  replaceIds?: string[];
+  /** regenerate：失败/取消时恢复的完整消息快照（含旧回答与引用） */
+  restoreOnFailure?: UiMessage[];
+};
 
 type AgentStore = {
   messages: UiMessage[];
@@ -56,6 +63,8 @@ type AgentStore = {
 const CLIENT_TIMEOUT_MS = 65_000;
 
 let controller: AbortController | null = null;
+/** 会话/生成生命周期：历史加载、新会话、发送都会推进；过期异步响应必须丢弃。 */
+let lifecycle = 0;
 
 function authHeader(): Record<string, string> {
   const token = pb().authStore.token;
@@ -80,6 +89,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       set({ error: "请先登录后再和小乐对话" });
       return;
     }
+    const life = ++lifecycle;
     const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [], citations: [] };
     const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [], citations: [] };
     set({
@@ -97,12 +107,26 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       ctrl.abort();
     }, CLIENT_TIMEOUT_MS);
 
-    const patchLast = (patch: Partial<UiMessage> | ((m: UiMessage) => Partial<UiMessage>)) =>
+    /* SSE 必须绑定具体 assistant 消息 id；不能依赖"数组最后一项"（历史/生成交错时会写错消息）。 */
+    const patchBot = (patch: Partial<UiMessage> | ((m: UiMessage) => Partial<UiMessage>)) =>
       set((st) => ({
-        messages: st.messages.map((m, i) =>
-          i === st.messages.length - 1 ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m,
+        messages: st.messages.map((m) =>
+          m.id === botMsg.id ? { ...m, ...(typeof patch === "function" ? patch(m) : patch) } : m,
         ),
       }));
+
+    let failed = false;
+    let httpFailed = false;
+    let persistFailed = false;
+    let doneReceived = false;
+    let failureMessage = "";
+    const markFailure = (message: string, status: "error" | "aborted" = "error") => {
+      failed = true;
+      failureMessage = message;
+      patchBot({ status });
+      if (life === lifecycle) set({ error: message });
+      mascotReact("confused");
+    };
 
     try {
       const res = await fetch("/api/agent/chat", {
@@ -121,8 +145,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        set((st) => ({ messages: st.messages.slice(0, -1), error: body?.error ?? "小乐暂时无法回答", streaming: false }));
-        mascotReact("confused");
+        httpFailed = true;
+        markFailure(body?.error ?? "小乐暂时无法回答");
         return;
       }
       const reader = res.body.getReader();
@@ -149,46 +173,75 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             continue;
           }
           if (event === "start") {
-            set({ conversationId: String(j.conversationId ?? "") || null });
+            if (life === lifecycle) set({ conversationId: String(j.conversationId ?? "") || null });
           } else if (event === "text_delta") {
-            patchLast((m) => ({ content: m.content + String(j.text ?? "") }));
+            patchBot((m) => ({ content: m.content + String(j.text ?? "") }));
           } else if (event === "tool_start") {
-            patchLast((m) => ({ tools: [...m.tools, { name: String(j.name), result: null }] }));
+            patchBot((m) => ({ tools: [...m.tools, { name: String(j.name), result: null }] }));
           } else if (event === "tool_result") {
-            patchLast((m) => ({
+            patchBot((m) => ({
               tools: m.tools.map((t) => (t.name === j.name && t.result === null ? { ...t, result: j.result } : t)),
             }));
           } else if (event === "citations") {
             /* 可选事件：旧服务端不发、旧客户端忽略都不影响正文；只落到当前这条 assistant。 */
-            patchLast({ citations: normalizeClientCitations(j.citations) });
+            patchBot({ citations: normalizeClientCitations(j.citations) });
           } else if (event === "error") {
-            patchLast({ status: "error" });
-            set({ error: String(j.message ?? "小乐开了个小差") });
-            mascotReact("confused");
+            markFailure(String(j.message ?? "小乐开了个小差"));
           } else if (event === "done") {
-            patchLast({ status: "done" });
+            if (failed) continue;
+            const messageId = typeof j.messageId === "string" ? j.messageId : undefined;
+            /* 服务端落库失败（messageId=""）时旧回答仍在；重新生成不能把本地旧回答丢掉。 */
+            if (opts?.regenerate && messageId === "") {
+              persistFailed = true;
+              markFailure("重新生成失败，已保留上一次回答");
+              continue;
+            }
+            doneReceived = true;
+            patchBot({ status: "done" });
             mascotReact("answer");
             void get().refreshHistory();
             void get().fetchState();
           }
         }
       }
-      patchLast((m) => (m.status === "streaming" ? { status: "done" } : {}));
-    } catch {
-      if (timedOut) {
-        patchLast({ status: "error" });
-        set({ error: "响应超时，请重试" });
-      } else if (ctrl.signal.aborted) {
-        patchLast({ status: "aborted" });
-      } else {
-        patchLast({ status: "error" });
-        set({ error: "网络异常，请重试" });
+      if (!failed) {
+        if (opts?.regenerate && !doneReceived) {
+          markFailure("重新生成中断，已保留上一次回答");
+        } else {
+          patchBot((m) => (m.status === "streaming" ? { status: "done" } : {}));
+        }
       }
-      mascotReact("confused");
+    } catch {
+      if (timedOut) markFailure(opts?.restoreOnFailure ? "响应超时，已保留上一次回答" : "响应超时，请重试");
+      else if (ctrl.signal.aborted) {
+        markFailure(opts?.restoreOnFailure ? "已停止生成，已保留上一次回答" : "", "aborted");
+      } else markFailure(opts?.restoreOnFailure ? "网络异常，已保留上一次回答" : "网络异常，请重试");
     } finally {
       window.clearTimeout(deadline);
       if (controller === ctrl) controller = null;
-      set({ streaming: false });
+      if (life === lifecycle) {
+        if (failed && opts?.restoreOnFailure) {
+          /* 重新生成失败/取消：恢复旧回答及其引用，不完成替换。 */
+          set({
+            messages: opts.restoreOnFailure,
+            error: failureMessage || "重新生成失败，已保留上一次回答",
+            streaming: false,
+          });
+        } else {
+          if (httpFailed) {
+            /* 普通发送 HTTP 失败：移除空占位，保留用户消息（沿用旧行为）。 */
+            set((st) => ({ messages: st.messages.filter((m) => m.id !== botMsg.id) }));
+          }
+          if (!failed && opts?.replaceIds?.length) {
+            /* 只有新回答成功才移除旧 assistant；引用随旧消息一起消失。 */
+            const replace = new Set(opts.replaceIds);
+            set((st) => ({ messages: st.messages.filter((m) => !replace.has(m.id)) }));
+          }
+          if (!failed) set({ error: null });
+          set({ streaming: false });
+        }
+        if (persistFailed) set({ error: failureMessage || "重新生成失败，已保留上一次回答" });
+      }
       const mood = useMascotStore.getState().mood;
       if (mood === "thinking") useMascotStore.getState().setMood("idle");
     }
@@ -207,17 +260,31 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
     if (idx < 0 || get().streaming) return;
     const lastUser = msgs[idx];
-    set({ messages: msgs.slice(0, idx + 1), error: null });
-    await get().send(lastUser.content, { reuseLastUser: true, regenerate: true });
+    /* 重新生成期间旧回答与引用保留在 messages 里（可恢复）；只有 done 成功才移除。
+       新增的 streaming assistant 追加在后面，SSE 按新消息 id 更新，不会串到旧回答。 */
+    const replaceIds = msgs
+      .slice(idx + 1)
+      .filter((m) => m.role === "assistant")
+      .map((m) => m.id);
+    set({ error: null });
+    await get().send(lastUser.content, {
+      reuseLastUser: true,
+      regenerate: true,
+      replaceIds,
+      restoreOnFailure: msgs,
+    });
   },
 
   newChat: () => {
     if (get().streaming) return;
+    lifecycle += 1;
     set({ messages: [], conversationId: null, error: null, histOpen: false });
   },
 
   loadConversation: async (cid) => {
     if (get().streaming) return;
+    /* 请求世代：两个历史请求乱序返回、历史加载与生成交错时，过期响应不得覆盖新状态。 */
+    const life = ++lifecycle;
     try {
       const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
       const body = (await res.json()) as {
@@ -231,7 +298,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           citations?: unknown;
         }[];
       };
-      if (!body.ok) return;
+      if (life !== lifecycle || get().streaming) return;
+      if (!body.ok) {
+        set({ error: "历史读取失败" });
+        return;
+      }
       set({
         conversationId: cid,
         histOpen: false,
@@ -248,7 +319,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           })),
       });
     } catch {
-      set({ error: "历史读取失败" });
+      if (life === lifecycle) set({ error: "历史读取失败" });
     }
   },
 

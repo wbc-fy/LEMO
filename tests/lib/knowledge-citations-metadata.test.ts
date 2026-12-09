@@ -8,8 +8,8 @@ import {
   type CitationSource,
 } from "../../src/lib/knowledge/citation-types";
 import { buildCitations, parseStoredCitations } from "../../src/lib/knowledge/citation-metadata";
-import { AUTHORIZED_DOCS, buildEvidence } from "../../src/lib/knowledge/evidence";
-import { AUTHORIZED_SOURCES } from "../../src/lib/knowledge/sources";
+import { AUTHORIZED_DOCS, buildEvidence, renderEvidenceBlock } from "../../src/lib/knowledge/evidence";
+import { AUTHORIZED_SOURCES, authorizedSource } from "../../src/lib/knowledge/sources";
 import type { KnowledgeHit } from "../../src/lib/knowledge/types";
 
 function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
@@ -40,9 +40,12 @@ function citation(patch: Partial<CitationSource> = {}): CitationSource {
     excerpt: "单帖最多 9 张图。",
     href: "/help",
     sourceId: "docs/help/publish-note.md",
-    indexVersion: "idx2.test",
     ...patch,
   };
+}
+
+function storedCitation(patch: Partial<CitationSource> = {}) {
+  return { ...citation(patch), indexVersion: "idx2.test" };
 }
 
 describe("P2-E 来源注册表", () => {
@@ -91,8 +94,8 @@ describe("P2-E 引用元数据", () => {
 
   it("历史读取重新授权：撤权/伪造 sourceId 丢弃，title/href 不采用存储值", () => {
     const stored = [
-      citation({ title: "伪造标题", href: "https://evil.example", sourceId: "docs/help/not-authorized.md" }),
-      citation({
+      storedCitation({ title: "伪造标题", href: "https://evil.example", sourceId: "docs/help/not-authorized.md" }),
+      storedCitation({
         sourceId: "docs/help/publish-note.md",
         title: "被篡改的标题",
         href: "https://evil.example",
@@ -111,16 +114,33 @@ describe("P2-E 引用元数据", () => {
     expect(JSON.stringify(parsed)).not.toContain("被篡改");
   });
 
+  it("真实撤权回归：当前注册表移除真实授权文档后，历史引用不再返回", () => {
+    const stored = storedCitation({ sourceId: "docs/help/publish-note.md" });
+    const revoked = parseStoredCitations([stored], (sourceId) =>
+      sourceId === "docs/help/publish-note.md" ? null : authorizedSource(sourceId),
+    );
+    expect(revoked).toEqual([]);
+    // 同一份存储数据在撤权前仍可用，证明差异只来自注册表授权结果
+    expect(parseStoredCitations([stored])).toHaveLength(1);
+  });
+
+  it("引用摘录与实际注入证据一致", () => {
+    const evidence = buildEvidence([hit({ excerpt: "单帖最多 9 张图，草稿箱不占发布额度。" })]);
+    const citations = buildCitations(evidence.items, ["[S1]"], "idx2.verified");
+    expect(citations[0].excerpt).toBe(evidence.items[0].excerpt);
+    expect(renderEvidenceBlock(evidence.items)).toContain(citations[0].excerpt);
+  });
+
   it("旧消息无字段/坏形状/重复编号/超长文本安全回落", () => {
     expect(parseStoredCitations(undefined)).toEqual([]);
     expect(parseStoredCitations(null)).toEqual([]);
     expect(parseStoredCitations({})).toEqual([]);
     expect(parseStoredCitations([null, 1, "x", {}])).toEqual([]);
     const parsed = parseStoredCitations([
-      citation({ marker: "S1" }),
-      citation({ marker: "S1", sourceId: "docs/help/tools.md" }),
-      citation({ marker: "S999", sourceId: "docs/help/tools.md" }),
-      citation({ marker: "S3", excerpt: "x".repeat(5000) }),
+      storedCitation({ marker: "S1" }),
+      storedCitation({ marker: "S1", sourceId: "docs/help/tools.md" }),
+      storedCitation({ marker: "S999", sourceId: "docs/help/tools.md" }),
+      storedCitation({ marker: "S3", excerpt: "x".repeat(5000) }),
     ]);
     expect(parsed.map((item) => item.marker)).toEqual(["S1", "S3"]);
     expect(parsed[1].excerpt).toHaveLength(2000);
@@ -128,7 +148,7 @@ describe("P2-E 引用元数据", () => {
 
   it("最多 10 条；客户端形状校验拒绝外链和非法 marker", () => {
     const many = Array.from({ length: MAX_CITATIONS + 3 }, (_, index) =>
-      citation({ marker: `S${index + 1}`, sourceId: "docs/help/publish-note.md" }),
+      storedCitation({ marker: `S${index + 1}`, sourceId: "docs/help/publish-note.md" }),
     );
     expect(parseStoredCitations(many)).toHaveLength(MAX_CITATIONS);
     expect(normalizeClientCitations(many)).toHaveLength(MAX_CITATIONS);

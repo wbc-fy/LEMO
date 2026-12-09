@@ -83,9 +83,9 @@ describe("P2-E 历史引用读取", () => {
         excerpt: "单帖最多 9 张图。",
         href: "/help",
         sourceId: "docs/help/publish-note.md",
-        indexVersion: "idx2.test",
       },
     ]);
+    expect(body.messages[0].citations[0]).not.toHaveProperty("indexVersion");
     expect(JSON.stringify(body)).not.toContain("evil.example");
     expect(JSON.stringify(body)).not.toContain("已撤权");
     expect(body.messages[1].citations).toEqual([]);

@@ -283,10 +283,16 @@ if (missingAfter.length) {
 /* P2-E 可回滚：down 1 只移除 citations 字段，旧消息正文仍在。
    用 --automigrate=false 启动，避免 serve 启动时又把迁移补回来。 */
 const upAgent = upgraded.cols?.items?.find((c) => c.name === "agent_messages");
-if ((upAgent?.fields || []).some((f) => f.name === "citations")) log("✓ 升级后 agent_messages.citations 就位");
+const upCitationField = (upAgent?.fields || []).find((f) => f.name === "citations");
+if (upCitationField) log("✓ 升级后 agent_messages.citations 就位");
 else {
   failures.push("升级后 agent_messages 缺 citations 字段");
   log("✗ 升级后 agent_messages.citations 就位");
+}
+if (upCitationField?.hidden === true) log("✓ citations 在 schema 层 hidden（浏览器直读不可见）");
+else {
+  failures.push("citations 字段未设为 hidden");
+  log("✗ citations 字段 hidden");
 }
 const down = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
 if (down.status === 0) log("✓ 回滚：down 1 成功（仅撤销 citations 迁移）");

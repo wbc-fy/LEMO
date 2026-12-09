@@ -10,14 +10,24 @@
   合法的来源；off/shadow/无证据/未使用不发；中断时与已推送正文一致；旧客户端忽略即可。
 - **界面**：回答底部「回答依据」默认收起，展开显示标题/章节/摘录/帮助入口；正文 `[S1]` 可点击定位来源；
   无来源不占位；按单条 assistant 消息隔离，跨轮同号不串源；移动端触控/换行/滚动适配。
-- **历史**：`agent_messages` 增加可选 `citations` JSON（迁移 1798900000，只增字段）；历史接口按当前
-  20 篇授权注册表二次校验并重建标题/链接，撤权/伪造来源不复活；旧消息回落 []；重新生成/删除不串源。
-- **防伪造**：新增 `agent-citations.pb.js`，客户端直写 PB 的 citations 无内部凭证时清空（不阻断消息），
-  正文更新同时清旧引用；Next 聊天路由通过既有内部凭证头写入。
+- **历史与防伪造（R1/R2）**：`agent_messages` 增加 hidden `citations` JSON（迁移 1798900000）；
+  `agent-citations.pb.js` 三个 handler 全部内联凭证核验（不引用顶层 helper），无凭证清空、
+  清除失败 503 拒绝；可信写入用 bindBody 取 hidden 字段；`onRecordEnrich` 仅对超管或
+  「本人+内部凭证」unhide。历史接口补内部头后二次授权重建标题/链接，撤权/伪造来源不复活；
+  普通用户 PB 列表/详情/实时读不到原始引用。本地 ALLOW_OPEN 仅开发便利、不具防伪造能力。
+- **前端状态（R3）**：SSE 按 assistant 消息 id 绑定；重新生成期间保留旧回答与引用，
+  成功后才移除；HTTP 失败/SSE 中断/取消恢复旧回答并提示；历史加载用生命周期世代，
+  乱序/与生成交错的过期响应不覆盖新状态。
+- **客户端契约（R4）**：客户端引用不再包含 indexVersion（仅服务端审计/持久化保留）；
+  引用摘录与实际注入证据一致。
 - **流式边界**：引用过滤器改显式状态机；超长未闭合候选只吞自身数字/闭合括号，遇到普通正文立即恢复，
   不丢后续文本；任意 chunk 切分输出一致。
-- **验证**：`tsc` 0；`npm test` **1115 passed / 37 skipped**（130 文件）；`next build` 0；
-  P2-E E2E 3 passed（桌面/iPhone 390/Android 412）；迁移演练含 down 1 回滚 PASS。
+- **验证**：`tsc` 0；`npm test` **1126 passed / 37 skipped**（131 文件）；`next build` 0；
+  `npm run test:pb` **120 passed**（含真实 PB citations 集成 8 项）；P2-E E2E 3 passed；
+  迁移演练含 hidden 断言与 down 1 回滚 PASS。
+- **口径**：三种 viewport E2E 不是移动端真机验收；编号合法不代表语义引用正确；
+  撤权不收回已发送的历史正文；真实模型评测仍 BLOCKED。
+- **证据**：[R1–R3 收尾证据](docs/audit/2026-12-10-knowledge-p2e-r1-r3-remediation.md)。
 - **未做**：未合并、未部署、未进入 P3；真实模型评测仍 BLOCKED。
 
 ## 未发布 · 小乐知识引擎 P2-C/D 最终收尾 S1–S3（2026-12-10）

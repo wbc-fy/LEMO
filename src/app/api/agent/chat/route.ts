@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
+import { attachInternalKey } from "@/lib/agent/pbInternal";
 import {
   buildAnswerContext,
   buildContextMessages,
@@ -18,8 +19,8 @@ import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
-import { buildCitations } from "@/lib/knowledge/citation-metadata";
-import { citationMarkerNumber, type CitationSource } from "@/lib/knowledge/citation-types";
+import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
+import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
 import { buildEvidence, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
 import { createCitationFilter } from "@/lib/knowledge/citations";
@@ -206,15 +207,8 @@ export async function POST(req: Request) {
     const pb = new PocketBase(pbBase());
     pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
     /* P2-E：citations 是服务端可信元数据，不能由浏览器直写 PB 伪造。
-       agent-citations.pb.js 只放行带内部凭证的写入；这里给本服务端的 PB 请求补头。
-       本地没有 secret 时依赖既有的 LEMO_INTERNAL_ALLOW_OPEN=1 开关（与额度路由同口径）。 */
-    const internalSecret = process.env.LEMO_INTERNAL_SECRET ?? "";
-    if (internalSecret) {
-      pb.beforeSend = (url, options) => {
-        options.headers = { ...(options.headers ?? {}), "X-Lemo-Internal-Key": internalSecret };
-        return { url, options };
-      };
-    }
+       agent-citations.pb.js 只放行带内部凭证的写入；这里给本服务端的 PB 请求补头。 */
+    attachInternalKey(pb);
 
     /* 先确认会话归属、再扣额度：此前先扣后校验，会话不属于本人（404）时额度白扣。
        新会话在额度通过后才创建，避免额度拒绝时留下空会话。 */
@@ -390,7 +384,7 @@ export async function POST(req: Request) {
 
         // 引用过滤器/来源元数据在 try 之外声明：finally 要 flush、发送 SSE 并落库
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
-        let citationSources: CitationSource[] = [];
+        let citationSources: AuditCitation[] = [];
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
           // start 先发：客户端立刻拿到 conversationId 与剩余额度
@@ -555,7 +549,10 @@ export async function POST(req: Request) {
             const number = citationMarkerNumber(citation.marker);
             return number !== null && usedMarkers.has(number);
           });
-          if (finalCitations.length > 0) send("citations", { citations: finalCitations });
+          if (finalCitations.length > 0) {
+            /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
+            send("citations", { citations: toClientCitations(finalCitations) });
+          }
           if (errorMessage !== undefined) send("error", { message: errorMessage });
           /* 生成通道从未启动（检索期间用户取消 / Agent 总超时 / 更早的失败）：
              确认没有调用模型，结算为真实零用量 complete 0/0。
