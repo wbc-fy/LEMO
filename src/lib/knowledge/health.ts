@@ -207,15 +207,20 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
       if (!inflight || inflightGeneration !== generation) {
         const current = generation;
         inflightGeneration = current;
-        inflight = performCheck().then((verdict) => {
-          // invalidate 之后旧结果不得写回
+        const task = performCheck().then((verdict) => {
+          // T1：旧世代不得写回缓存
           if (generation === current) {
             cached = verdict;
             cachedAt = now();
           }
-          inflight = null;
+          // T1：旧世代也不得清除新世代的 inflight（否则会重复发请求）
+          if (inflight === task) {
+            inflight = null;
+            inflightGeneration = -1;
+          }
           return verdict;
         });
+        inflight = task;
       }
       // 共享检查**不绑定**调用方 signal；只在等待侧做各自取消
       return raceWithSignal(inflight, signal);
