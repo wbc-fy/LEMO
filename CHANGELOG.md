@@ -2,6 +2,30 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-C/D 本地接线（2026-12-09）
+
+- **前置**：PR #135 已合并（main `4eec620`）；本批在 `E:\LEMO-knowledge-p2cd` / `feat/knowledge-p2cd`
+  进行，未动主工作树。
+- **T1 健康世代竞争**：旧世代完成时不再清除新世代 `inflight`（此前会重复发请求）、不写回缓存；
+  新增 3 例交错完成测试（旧/新请求交错、旧世代失败不污染、取消方始终 `aborted`）。
+- **T2 非 200 清理**：503 与其它非 200 统一改为**非阻塞** `discardBody`，删除 `await` 版清理；
+  新增 2 例真实 HTTP 测试（错误响应体永不结束时仍在 500ms 内返回）。
+- **P2-C 接线**：`/api/agent/chat` 在 `send("start")` 之后、`runAgent` 之前调用一次
+  `runKnowledgeTurn`（健康 → 检索，共享 1500ms 预算）；`off` 零网络；`shadow` 只发指标；
+  `answer` 才注入证据。取消/总超时后抛错，不再调用生成模型。健康检查器按
+  「地址 + 预期配置」进程内复用；`unavailable`/`index_mismatch` 触发 `invalidate()`。
+  compose web 服务补 `LEMO_KNOWLEDGE_*`（默认 `false`/`off`，URL 用 `http://knowledge:8091`）。
+- **P2-D 证据注入**：新增 `evidence.ts`（20 篇授权白名单、服务端链接映射、`[S1]…` 编号、
+  片 250 / 总量 1500 token 预算、非可信输入隔离、token 为**估算**）与 `citations.ts`
+  （推流前过滤非法编号、支持跨 chunk、flush 不丢字）；`context.ts` 统一 8000 字符预算，
+  用户问题与证据优先、历史从最旧淘汰；`answer` 才追加能力提示，`boundary_note` 只作限制说明、
+  **不作授权依据**，无证据时不提示"有证据"，conflict 不机械展示兼容性话术。
+- **回归**：新增 5 例遗留缺陷接线级回归（V19/U23 他人数据、V22 混合请求、V12 误判 conflict、
+  U03/U06 未召回、U09/U10/V08 多证据），**明确只证明接线与上下文行为，不代表真实回答质量**。
+- **验证**：知识相关测试 **103 例**；全仓 `npm test` **1052 passed / 37 skipped**（124 文件）；
+  `tsc --noEmit` 0；`next build` 0。
+- **未做**：P2-E（SSE 引用 UI/历史元数据）、前端重构、真实模型评测（仍需合规凭据，BLOCKED）。
+
 ## 未发布 · 小乐知识引擎 P2 第一批最终收尾 S1–S2（2026-12-09）
 
 - **S1 响应体超限**：`BodyTooLargeError` 现在映射为 `body_too_large`（此前会落到 `unavailable`）；

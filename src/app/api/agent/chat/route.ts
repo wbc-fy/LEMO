@@ -10,6 +10,10 @@ import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
+import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
+import { buildEvidence, renderEvidencePrompt } from "@/lib/knowledge/evidence";
+import { createCitationFilter } from "@/lib/knowledge/citations";
+import { runKnowledgeTurn } from "@/lib/knowledge/turn";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 const bodySchema = z.object({
@@ -50,6 +54,11 @@ const RESOURCE_COLLECTIONS: Record<string, { collection: string; field: string }
 };
 
 const PB_ID = /^[a-zA-Z0-9]{15}$/;
+
+/** 能力限制提示：区分"公开规则"与"账号数据"，不构成任何访问授权。 */
+const DATA_LIMIT_HINT =
+  " 如果用户要的是他自己的实时数据、别人的私人内容或未发布内容，明确说明帮助文档只有规则、拿不到这些数据，不要编造。"
+  + " 没有证据编号时不要虚构引用。";
 
 async function resolvePageContext(
   pb: PocketBase,
@@ -253,8 +262,6 @@ export async function POST(req: Request) {
       /* 老库无 lastMessageAt 字段时忽略 */
     }
 
-    const context = buildContextMessages(history, message, { appendUser: !isRegen, pageContext });
-
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -290,13 +297,75 @@ export async function POST(req: Request) {
           if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
         };
 
+        // 引用过滤器在 try 之外声明：finally 里要做 flush
+        let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
+          // start 先发：客户端立刻拿到 conversationId 与剩余额度
           send("start", { conversationId: cid, remaining: quota.remaining });
+
+          // P2-C：start 之后、runAgent 之前完成健康核验 + 检索（共享 1500ms 预算，每轮最多一次）
+          const knowledgeConfig = resolveKnowledgeConfig();
+          let evidencePrompt = "";
+          let capabilityHint = "";
+          if (knowledgeConfig.enabled) {
+            const turn = await runKnowledgeTurn({
+              config: knowledgeConfig,
+              query: message,
+              signal,
+              budgetMs: knowledgeConfig.timeoutMs,
+            });
+            if (turn.outcome.kind === "ok") {
+              const evidence = buildEvidence(turn.outcome.response.hits);
+              const boundary = turn.outcome.response.boundary_note;
+              if (knowledgeConfig.mode === "answer" && evidence.items.length > 0) {
+                evidencePrompt = renderEvidencePrompt(evidence);
+                citationFilter = createCitationFilter(evidence.items.map((item, index) => index + 1));
+                capabilityHint =
+                  "\n\n本轮附带了站内公开帮助文档的证据（[S1]、[S2]…）。引用只能使用证据里出现过的编号；"
+                  + "证据不足时直说没查到，不要编造站内功能、额度、政策或型号兼容性。"
+                  + DATA_LIMIT_HINT;
+              }
+              // 有边界说明但本轮没有可用证据：提醒模型区分"规则"与"数据"，不得编造
+              if (knowledgeConfig.mode === "answer" && evidence.items.length === 0 && boundary) {
+                capabilityHint = `\n\n${boundary}${DATA_LIMIT_HINT}`;
+              }
+              send("knowledge_status", {
+                mode: knowledgeConfig.mode,
+                evidence_status: turn.outcome.response.evidence_status,
+                hits: turn.outcome.response.hits.length,
+                evidence: evidence.items.length,
+                elapsedMs: turn.elapsedMs,
+              });
+            } else {
+              send("knowledge_status", {
+                mode: knowledgeConfig.mode,
+                outcome: turn.outcome.kind === "failed" ? turn.outcome.reason : turn.outcome.reason,
+                health: turn.health,
+                elapsedMs: turn.elapsedMs,
+              });
+            }
+          }
+
+          // 用户取消或总超时：不再调用生成模型
+          if (signal.aborted) {
+            throw new DOMException("aborted", "AbortError");
+          }
+
+          const context = buildContextMessages(history, message, {
+            appendUser: !isRegen,
+            pageContext,
+            evidencePrompt: knowledgeConfig.mode === "answer" ? evidencePrompt : "",
+            // 提示词只要存在就带上：即使本轮没有证据，也要说明"拿不到数据"
+            capabilityHint: knowledgeConfig.mode === "answer" ? capabilityHint : "",
+          });
+
           for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
             if (ev.type === "text_delta") {
               markFirstOutput();
-              sendText(styler.push(ev.text));
+              // 引用编号在推流前处理：非法编号不会先发给用户再改
+              const safe = citationFilter ? citationFilter.push(ev.text) : ev.text;
+              sendText(styler.push(safe));
             } else if (ev.type === "tool_start") {
               markFirstOutput();
               send("tool_start", { name: ev.name });
@@ -321,6 +390,10 @@ export async function POST(req: Request) {
           }
         } finally {
           /* 先发完待判定的正文，再通知客户端回复中断。正常完成才加句尾颜文字。 */
+          if (citationFilter) {
+            const tail = citationFilter.flush();
+            if (tail) sendText(styler.push(tail));
+          }
           sendText(styler.finish(status === "done"));
           if (errorMessage !== undefined) send("error", { message: errorMessage });
           let messageId = "";

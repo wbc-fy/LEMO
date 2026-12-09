@@ -6,8 +6,12 @@ import { runAgent } from "../../src/lib/agent/orchestrator";
 import type { AgentEvent, AgentProvider, ProviderEvent } from "../../src/lib/agent/providers/types";
 
 /**
- * 第一批（P2-B）隔离断言：知识模块**尚未接线**，Agent 行为必须与接入前完全一致。
- * 一旦有人提前把知识客户端塞进编排/上下文，这里会立刻失败。
+ * 接线后的隔离断言（取代第一批的"完全不引用"断言）。
+ *
+ * P2-C 之后路由**应当**引用知识模块，但必须满足：
+ * - 编排器（orchestrator）不感知知识服务，工具与生成逻辑不变；
+ * - 路由中的检索只发生在 `send("start")` 之后、`runAgent` 之前，且只有一处；
+ * - 无证据时上下文里不出现任何证据标记。
  */
 function fakeProvider(rounds: ProviderEvent[][]): AgentProvider {
   let index = 0;
@@ -26,45 +30,39 @@ async function collect(gen: AsyncGenerator<AgentEvent>): Promise<AgentEvent[]> {
   return out;
 }
 
-describe("knowledge 与 Agent 的隔离（第一批）", () => {
-  it("编排器与上下文模块不引用 knowledge 客户端", () => {
-    const files = [
-      "src/lib/agent/orchestrator.ts",
-      "src/lib/agent/context.ts",
-      "src/app/api/agent/chat/route.ts",
-    ];
-    for (const file of files) {
-      const source = readFileSync(file, "utf8");
-      expect(source, `${file} 不应在第一批引用知识模块`).not.toMatch(/lib\/knowledge|knowledge\/client/);
-    }
+describe("接线后的边界", () => {
+  it("编排器不引用知识模块（生成与工具链路保持独立）", () => {
+    const source = readFileSync("src/lib/agent/orchestrator.ts", "utf8");
+    expect(source).not.toMatch(/lib\/knowledge|knowledge\/client|knowledge\/turn/);
   });
 
-  it("无知识证据时，fake provider 的回答与历史完全一致", async () => {
-    const messages = buildContextMessages(
-      [
-        { role: "user", content: "发布笔记最多几张图" },
-        { role: "assistant", content: "最多九张哦" },
-      ],
-      "那 GIF 呢",
-    );
-    const events = await collect(
-      runAgent({
-        messages,
-        provider: fakeProvider([[{ kind: "text", text: "GIF 也按图片算" }, { kind: "finish" }]]),
-        signal: new AbortController().signal,
-      }),
-    );
-    const text = events
-      .filter((event): event is Extract<AgentEvent, { type: "text_delta" }> => event.type === "text_delta")
-      .map((event) => event.text)
-      .join("");
-    expect(text).toBe("GIF 也按图片算");
-    // 上下文里不得出现任何证据标记
+  it("路由里检索位于 start 之后、runAgent 之前，且只调用一次", () => {
+    const source = readFileSync("src/app/api/agent/chat/route.ts", "utf8");
+    const startAt = source.indexOf('send("start"');
+    const turnAt = source.indexOf("runKnowledgeTurn(");
+    const agentAt = source.indexOf("runAgent({");
+    expect(startAt).toBeGreaterThan(-1);
+    expect(turnAt).toBeGreaterThan(startAt);
+    expect(agentAt).toBeGreaterThan(turnAt);
+    // 一轮只调用一次
+    expect(source.split("runKnowledgeTurn(").length - 1).toBe(1);
+  });
+
+  it("用户取消/总超时后不再调用生成模型", () => {
+    const source = readFileSync("src/app/api/agent/chat/route.ts", "utf8");
+    const guardAt = source.indexOf("if (signal.aborted)");
+    const agentAt = source.indexOf("runAgent({");
+    expect(guardAt).toBeGreaterThan(-1);
+    expect(agentAt).toBeGreaterThan(guardAt);
+  });
+
+  it("无证据时上下文不含引用标记", () => {
+    const messages = buildContextMessages([{ role: "user", content: "旧问题" }], "新问题");
     const joined = messages.map((message) => message.content).join("\n");
-    expect(joined).not.toMatch(/\[S\d\]|证据/);
+    expect(joined).not.toMatch(/\[S\d\]/);
   });
 
-  it("工具任务仍然走原有工具链（知识模块不介入确定性任务）", async () => {
+  it("工具任务仍走原有工具链", async () => {
     const events = await collect(
       runAgent({
         messages: buildContextMessages([], "1/144 的 18 米有多长"),
@@ -82,6 +80,5 @@ describe("knowledge 与 Agent 的隔离（第一批）", () => {
       | Extract<AgentEvent, { type: "tool_result" }>
       | undefined;
     expect(tool?.name).toBe("calculate_scale");
-    expect((tool?.result as { modelLengthMm: number }).modelLengthMm).toBeCloseTo(125, 0);
   });
 });

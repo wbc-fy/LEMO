@@ -86,6 +86,12 @@ services:
       # ---- agent 批C：额度双闸（agent.pb.js 读；与 web 侧同名 env 同值两处同步） ----
       LEMO_AI_DAILY_LIMIT: ${LEMO_AI_DAILY_LIMIT:-20}
       LEMO_AI_GLOBAL_DAILY_LIMIT: ${LEMO_AI_GLOBAL_DAILY_LIMIT:-100}
+      # ---- P2 知识服务接入（默认关闭；容器间用服务名，不用 web 自己的 loopback） ----
+      LEMO_KNOWLEDGE_ENABLED: ${LEMO_KNOWLEDGE_ENABLED:-false}
+      LEMO_KNOWLEDGE_MODE: ${LEMO_KNOWLEDGE_MODE:-off}
+      LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
+      LEMO_KNOWLEDGE_TIMEOUT_MS: ${LEMO_KNOWLEDGE_TIMEOUT_MS:-1500}
+      LEMO_KNOWLEDGE_TOP_K: ${LEMO_KNOWLEDGE_TOP_K:-5}
       # ---- V3.1.1：额度路由的内部调用凭证（web 与 PB 必须同值；空 = 拒绝，生产必配） ----
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       # 本地显式开关：未配置 secret 时只有 =1 才放行旧行为（生产不要设）
