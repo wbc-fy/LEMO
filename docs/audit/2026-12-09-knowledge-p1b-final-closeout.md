@@ -108,6 +108,7 @@ G13-b 未发现实际私人数据泄露。原始结果文件未修改、失败�
 | 遗留风险清单 | `docs/audit/2026-12-09-knowledge-p1b-residual-risks.md` |
 | 本报告 | `docs/audit/2026-12-09-knowledge-p1b-final-closeout.md` |
 | 核验证据 | `docs/audit/experiments/p1b-merge-readiness-2026-12-09/merge-readiness.json` |
-| 收尾 HEAD / CI | 见下（提交后回填） |
+| 收尾 HEAD | `1a946b3c1826cebfda88c5fbb95d418db348c89d` |
+| CI run | `48287284496`（七项全绿） |
 
 **等待所有者明确发出合并 PR #134 的指令。** 在此之前：不合并、不部署、不启动 P2 实现。
