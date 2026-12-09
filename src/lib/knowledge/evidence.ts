@@ -1,5 +1,6 @@
 import "server-only";
 
+import { AUTHORIZED_SOURCES, authorizedSource, HELP_LANDING } from "./sources";
 import type { KnowledgeHit } from "./types";
 
 /**
@@ -15,33 +16,10 @@ import type { KnowledgeHit } from "./types";
  */
 
 /** 正式授权语料白名单：与 corpus/authorizations.json 的 20 篇一致（文件名）。 */
-export const AUTHORIZED_DOCS: readonly string[] = [
-  "agent-entry.md",
-  "agent-history.md",
-  "agent-limits.md",
-  "build.md",
-  "cabinet.md",
-  "drafts.md",
-  "favorites.md",
-  "feedback.md",
-  "filing.md",
-  "follows.md",
-  "messages.md",
-  "mod-part-preview.md",
-  "my-posts.md",
-  "notifications.md",
-  "profile.md",
-  "publish-mod-part.md",
-  "publish-note.md",
-  "reports.md",
-  "search.md",
-  "tools.md",
-] as const;
-
-const AUTHORIZED = new Set(AUTHORIZED_DOCS);
+export const AUTHORIZED_DOCS: readonly string[] = AUTHORIZED_SOURCES.map((source) => source.file);
 
 /** 站内帮助页：所有授权文档共用同一个落地页（服务端映射，不接受响应里的 URL）。 */
-export const HELP_HREF = "/help";
+export const HELP_HREF = HELP_LANDING;
 
 export const MAX_SLICE_TOKENS = 250;
 export const MAX_TOTAL_EVIDENCE_TOKENS = 1500;
@@ -68,10 +46,14 @@ export function estimateTokens(text: string): number {
 export type EvidenceItemOut = {
   /** [S1] */
   marker: string;
+  /** 公开文档标题（来自授权清单，不取检索响应/模型输出） */
+  title: string;
   /** 段落名 */
   section: string;
   /** 授权文档文件名（供审计与调试，不直接给用户） */
   docFile: string;
+  /** 服务端核验的 source_id，例如 docs/help/publish-note.md */
+  sourceId: string;
   /** 服务端映射的站内链接 */
   href: string;
   /** 摘录（已按片预算截断） */
@@ -90,11 +72,7 @@ export type EvidenceResult = {
 
 /** 从 source_id 解析授权文件名；非法或不在白名单返回 null。 */
 export function authorizedDocFile(sourceId: string): string | null {
-  const value = (sourceId ?? "").trim();
-  if (!value || value.includes("..") || value.includes("\\") || value.startsWith("/")) return null;
-  const match = /^docs\/help\/([A-Za-z0-9._-]+\.md)$/.exec(value);
-  if (!match) return null;
-  return AUTHORIZED.has(match[1]) ? match[1] : null;
+  return authorizedSource(sourceId)?.file ?? null;
 }
 
 /** 按片预算截断摘录（保守：留出 marker 与段名的余量）。 */
@@ -124,8 +102,8 @@ export function buildEvidence(hits: KnowledgeHit[]): EvidenceResult {
   let total = 0;
 
   for (const hit of hits) {
-    const docFile = authorizedDocFile(hit.source_id);
-    if (!docFile) {
+    const source = authorizedSource(hit.source_id);
+    if (!source) {
       dropped.unauthorized += 1;
       continue;
     }
@@ -146,7 +124,16 @@ export function buildEvidence(hits: KnowledgeHit[]): EvidenceResult {
       continue;
     }
     // 总量预算按**最终包装后的整段**估算：非可信声明、边界行与编号都必须算进去。
-    const candidate: EvidenceItemOut = { marker, section, docFile, href: HELP_HREF, excerpt: slice, tokens };
+    const candidate: EvidenceItemOut = {
+      marker,
+      title: source.title,
+      section,
+      docFile: source.file,
+      sourceId: source.sourceId,
+      href: source.href,
+      excerpt: slice,
+      tokens,
+    };
     const nextBlock = renderEvidenceBlock([...items, candidate]);
     if (estimateTokens(nextBlock) > MAX_TOTAL_EVIDENCE_TOKENS) {
       dropped.overTotal += 1;

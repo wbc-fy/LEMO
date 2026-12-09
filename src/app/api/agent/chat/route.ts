@@ -18,7 +18,9 @@ import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
-import { buildEvidence, renderEvidenceBlock } from "@/lib/knowledge/evidence";
+import { buildCitations } from "@/lib/knowledge/citation-metadata";
+import { citationMarkerNumber, type CitationSource } from "@/lib/knowledge/citation-types";
+import { buildEvidence, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
 import { createCitationFilter } from "@/lib/knowledge/citations";
 import { runKnowledgeTurn } from "@/lib/knowledge/turn";
@@ -203,6 +205,16 @@ export async function POST(req: Request) {
     /* 每请求独立 PB 实例带用户 token：不给 SSR 共享单例设会话（pocketbase.ts:82 教义） */
     const pb = new PocketBase(pbBase());
     pb.authStore.save(token, { id: uid, collectionId: "users", collectionName: "users" });
+    /* P2-E：citations 是服务端可信元数据，不能由浏览器直写 PB 伪造。
+       agent-citations.pb.js 只放行带内部凭证的写入；这里给本服务端的 PB 请求补头。
+       本地没有 secret 时依赖既有的 LEMO_INTERNAL_ALLOW_OPEN=1 开关（与额度路由同口径）。 */
+    const internalSecret = process.env.LEMO_INTERNAL_SECRET ?? "";
+    if (internalSecret) {
+      pb.beforeSend = (url, options) => {
+        options.headers = { ...(options.headers ?? {}), "X-Lemo-Internal-Key": internalSecret };
+        return { url, options };
+      };
+    }
 
     /* 先确认会话归属、再扣额度：此前先扣后校验，会话不属于本人（404）时额度白扣。
        新会话在额度通过后才创建，避免额度拒绝时留下空会话。 */
@@ -376,8 +388,9 @@ export async function POST(req: Request) {
           if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
         };
 
-        // 引用过滤器在 try 之外声明：finally 里要做 flush
+        // 引用过滤器/来源元数据在 try 之外声明：finally 要 flush、发送 SSE 并落库
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
+        let citationSources: CitationSource[] = [];
         try {
           const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TIMEOUT_MS)]);
           // start 先发：客户端立刻拿到 conversationId 与剩余额度
@@ -387,6 +400,8 @@ export async function POST(req: Request) {
           const knowledgeConfig = resolveKnowledgeConfig();
           const isAnswer = knowledgeConfig.mode === "answer";
           let evidenceSlices: EvidenceSlice[] = [];
+          let evidenceItems: EvidenceItemOut[] = [];
+          let evidenceIndexVersion = "";
           let knowledgeStatus: Record<string, unknown> | null = null;
           /* answer 模式的能力/数据访问限制**所有路径**都要带，包括纯计算短路与检索失败。
              无证据提示不在这里拼：等统一预算裁剪后，按最终真正注入的证据决定。 */
@@ -418,6 +433,8 @@ export async function POST(req: Request) {
                   section: item.section,
                   excerpt: item.excerpt,
                 }));
+                evidenceItems = evidence.items;
+                evidenceIndexVersion = turn.outcome.response.index_version;
               }
               knowledgeStatus = {
                 mode: knowledgeConfig.mode,
@@ -465,6 +482,8 @@ export async function POST(req: Request) {
             }
             context = built.messages;
             evidenceMarkers = built.evidenceMarkers;
+            /* 引用元数据只依据**最终注入**的证据；摘要/标题/链接全部由服务端注册表重建。 */
+            citationSources = buildCitations(evidenceItems, evidenceMarkers, evidenceIndexVersion);
             send("knowledge_status", {
               mode: "answer",
               budget: { totalChars: built.totalChars, limit: CHAR_BUDGET, droppedEvidence: built.droppedEvidence },
@@ -476,10 +495,12 @@ export async function POST(req: Request) {
             });
           }
 
-          // R4：answer 一律创建引用过滤器；无证据时白名单为空
+          // R4/P2-E：answer 一律创建引用过滤器；合法集合与最终来源元数据严格同源
           if (isAnswer) {
             citationFilter = createCitationFilter(
-              evidenceMarkers.map((marker) => Number(marker.replace(/[^0-9]/g, ""))).filter((n) => n > 0),
+              citationSources
+                .map((citation) => citationMarkerNumber(citation.marker))
+                .filter((number): number is number => number !== null),
             );
           }
 
@@ -526,6 +547,15 @@ export async function POST(req: Request) {
             tail = citationFilter.push(tail) + citationFilter.flush();
           }
           sendText(tail);
+          /* P2-E：只把正文里**实际出现且合法**的编号变成来源卡片；
+             未使用的证据不冒充已引用来源。事件在 error/done 之前发出，
+             中断时也只包含已推送正文里的编号，保持前后一致。 */
+          const usedMarkers = new Set(citationFilter ? citationFilter.used() : []);
+          const finalCitations = citationSources.filter((citation) => {
+            const number = citationMarkerNumber(citation.marker);
+            return number !== null && usedMarkers.has(number);
+          });
+          if (finalCitations.length > 0) send("citations", { citations: finalCitations });
           if (errorMessage !== undefined) send("error", { message: errorMessage });
           /* 生成通道从未启动（检索期间用户取消 / Agent 总超时 / 更早的失败）：
              确认没有调用模型，结算为真实零用量 complete 0/0。
@@ -540,6 +570,7 @@ export async function POST(req: Request) {
             const row = await pb.collection("agent_messages").create({
               conversationId: cid, ownerId: uid, role: "assistant", content: text,
               status, toolResults, inputTokens: input, outputTokens: output,
+              citations: finalCitations,
             });
             messageId = row.id;
           } catch {

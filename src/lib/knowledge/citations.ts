@@ -1,19 +1,20 @@
 import "server-only";
 
 /**
- * 流式引用处理（P2-D / R4 / S2）。
+ * 流式引用处理（P2-D / R4 / S2 / P2-E）。
  *
- * 为什么不能"先发后删"：模型可能输出 `[S9]`，而本轮只有 3 条证据。若先原样推给用户、
- * 结束后再改，用户已经看到虚构引用。因此这里在**推流前**逐段处理：
- * - 只保留本轮真实存在的编号；非法编号替换为中性文本；
- * - 编号长度不设上限（`[S1234567]` 也是非法引用，必须替换，不能因为正则上限漏掉）；
+ * 为什么不"先发后删"：模型可能输出 `[S9]`，而本轮只有 3 条证据。若先原样推给用户、
+ * 结束后再改，用户已经看到虚构引用。因此这里在**推流前**逐字处理：
+ * - 只保留本轮真实存在的规范编号；非法编号替换为中性文本；
+ * - 编号长度不设上限（`[S1234567]` 也是非法引用）；
  * - 嵌套方括号里的引用同样处理（`[[S9]]` 中的 `[S9]` 会被替换）；
- * - 编号可能被 chunk 边界切开（`[S` + `3]`），需跨 chunk 缓冲未闭合的引用片段；
- * - **缓冲长度有上限**：超过上限即按非法引用替换，并吞掉后续数字，避免无限缓冲；
+ * - 跨 chunk 用显式状态机拼接（`[` / `S` / `1]` 任意切分）；
+ * - **超长未闭合候选只吞掉候选自身**：超过上限立即替换并只继续吞数字/闭合方括号，
+ *   遇到普通正文立刻恢复输出，不丢任意长度的后续文本；
  * - 普通方括号文本（`[注]`、`[S[1]]`、`[123]`）原样保留。
  *
- * 调用顺序很重要：本过滤器必须作用在**风格清洗之后**，否则颜文字/emoji 被删除后
- * 重新拼出的 `[S9]`（例如 `[S(・ω・)9]`）会绕过过滤。路由里先过 styler，再过本过滤器，
+ * 调用顺序：本过滤器必须作用在**风格清洗之后**，否则颜文字/emoji 被删除后重新拼出的
+ * `[S9]`（例如 `[S(・ω・)9]`）会绕过过滤。路由里先过 styler，再过本过滤器；
  * 最终推送与落库使用同一份输出。
  */
 
@@ -39,75 +40,130 @@ function isAllowed(digits: string, valid: Set<number>): boolean {
   return Number.isSafeInteger(number) && String(number) === digits && valid.has(number);
 }
 
+type ParseState = "normal" | "bracket" | "s" | "digits" | "overflow";
+
 export function createCitationFilter(validMarkers: number[]): CitationFilter {
   const valid = new Set(validMarkers);
   const seen = new Set<number>();
-  let pending = "";
-  /** 超长候选已被替换：吞掉后续数字与闭合方括号，避免残留引用片段。 */
-  let discarding = false;
+  let state: ParseState = "normal";
+  let buffer = "";
 
-  function replaceComplete(marker: string, digits: string): string {
-    if (isAllowed(digits, valid)) {
-      seen.add(Number(digits));
-      return marker;
-    }
-    return INVALID_MARKER_TEXT;
+  function reset() {
+    state = "normal";
+    buffer = "";
   }
 
-  function processChunk(text: string): string {
-    let out = "";
-    let index = 0;
-
-    // 上一个 chunk 已把超长候选替换掉：这里只等待它的闭合方括号。
-    if (discarding) {
-      const close = text.indexOf("]");
-      if (close === -1) return "";
-      discarding = false;
-      index = close + 1;
+  /** 数字状态结束：有闭合方括号则判定，否则（被普通正文打断）按普通文本吐出。 */
+  function finishDigits(close: boolean, out: string[]): string {
+    const digits = buffer.slice(2);
+    const marker = `[S${digits}]`;
+    if (close) {
+      if (isAllowed(digits, valid)) {
+        seen.add(Number(digits));
+        out.push(marker);
+      } else {
+        out.push(INVALID_MARKER_TEXT);
+      }
+    } else {
+      // 没有闭合方括号的 `[S123` 不是完整引用：保留原文，交给后续正文。
+      out.push(buffer);
     }
+    reset();
+    return "";
+  }
 
-    // 完整的引用候选：数字长度不设上限，嵌套方括号里的候选同样会被匹配。
-    const marker = /\[S(\d+)\]/g;
-    marker.lastIndex = index;
-    let match: RegExpExecArray | null;
-    while ((match = marker.exec(text))) {
-      out += text.slice(index, match.index);
-      out += replaceComplete(match[0], match[1]);
-      index = marker.lastIndex;
-    }
-
-    const rest = text.slice(index);
-    const open = rest.lastIndexOf("[");
-    if (open !== -1) {
-      const candidate = rest.slice(open);
-      // 只有可能长成引用的片段才值得等下一个 chunk：`[`、`[S`、`[S12`。
-      if (/^\[(?:S\d*)?$/.test(candidate)) {
-        out += rest.slice(0, open);
-        if (candidate.length > MAX_PENDING_CHARS) {
-          // 数字太长，不可能是本轮证据；立即替换，并吞掉后续内容直到 `]`。
-          out += INVALID_MARKER_TEXT;
-          discarding = true;
-          return out;
+  function push(delta: string): string {
+    const out: string[] = [];
+    for (const ch of delta) {
+      if (state === "overflow") {
+        // 候选已被替换：只吞它自己的数字尾巴和闭合方括号；普通正文立即恢复。
+        if (ch >= "0" && ch <= "9") continue;
+        if (ch === "]") {
+          reset();
+          continue;
         }
-        pending = candidate;
-        return out;
+        reset();
+      }
+
+      if (state === "normal") {
+        if (ch === "[") {
+          state = "bracket";
+          buffer = "[";
+        } else {
+          out.push(ch);
+        }
+        continue;
+      }
+
+      if (state === "bracket") {
+        if (ch === "S") {
+          state = "s";
+          buffer = "[S";
+        } else if (ch === "[") {
+          // `[[S9]]`：先吐出外层第一个 `[`，把当前 `[` 当作新候选起点。
+          out.push("[");
+          buffer = "[";
+        } else {
+          out.push(buffer + ch);
+          reset();
+        }
+        continue;
+      }
+
+      if (state === "s") {
+        if (ch >= "0" && ch <= "9") {
+          state = "digits";
+          buffer += ch;
+        } else if (ch === "]") {
+          out.push("[S]");
+          reset();
+        } else if (ch === "[") {
+          out.push(buffer);
+          state = "bracket";
+          buffer = "[";
+        } else {
+          out.push(buffer + ch);
+          reset();
+        }
+        continue;
+      }
+
+      // digits
+      if (ch >= "0" && ch <= "9") {
+        buffer += ch;
+        if (buffer.length > MAX_PENDING_CHARS) {
+          out.push(INVALID_MARKER_TEXT);
+          state = "overflow";
+          buffer = "";
+        }
+        continue;
+      }
+      if (ch === "]") {
+        finishDigits(true, out);
+        continue;
+      }
+      // 候选被普通正文/新的方括号打断：先把候选原文吐出，再处理当前字符。
+      out.push(buffer);
+      reset();
+      if (ch === "[") {
+        state = "bracket";
+        buffer = "[";
+      } else {
+        out.push(ch);
       }
     }
-
-    out += rest;
-    return out;
+    return out.join("");
   }
 
   return {
-    push(delta) {
-      const text = pending + delta;
-      pending = "";
-      return processChunk(text);
-    },
+    push,
     flush() {
-      const rest = pending;
-      pending = "";
-      discarding = false;
+      if (state === "overflow") {
+        reset();
+        return "";
+      }
+      const rest = buffer;
+      reset();
       return rest;
     },
     used() {

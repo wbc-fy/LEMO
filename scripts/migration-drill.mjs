@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ============================================================
  * 数据库迁移演练（P2 最后一批 · 迁移）
  * ============================================================
@@ -65,10 +65,10 @@ function runPb(args, label) {
   return true;
 }
 
-function spawnSyncPb(args) {
+function spawnSyncPb(args, input) {
   /* 用 spawnSync 语义但通过 spawn 收集输出，避免 Windows 下的 shell 转义 */
   const { spawnSync } = require("node:child_process");
-  return spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000 });
+  return spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000, ...(input ? { input } : {}) });
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
@@ -97,10 +97,10 @@ async function authToken(base) {
 }
 
 /** 起临时实例 → 执行 fn(base, token) → 关实例 */
-async function withServer(dataDir, port, migrationDir, fn) {
+async function withServer(dataDir, port, migrationDir, fn, extraArgs = []) {
   const proc = spawn(
     pbBin,
-    ["serve", `--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationDir}`],
+    ["serve", `--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationDir}`, ...extraArgs],
     { stdio: "ignore" }
   );
   try {
@@ -137,6 +137,8 @@ const expected = [
     fields: ["ownerId", "bytes", "files", "reservedBytes", "reservedFiles", "version", "created", "updated"],
     indexes: ["idx_media_usage_owner"],
   },
+  /* P2-E：agent_messages 的可选 citations（旧行保持 null/空，不重写正文） */
+  { collection: "agent_messages", fields: ["citations", "content", "role"] },
 ];
 
 const freshCollections = await withServer(freshDir, 18111, migrationsDir, async (base, token) => {
@@ -196,36 +198,60 @@ runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${oldDir}`], "�
 runPb(["superuser", "upsert", SUPER_EMAIL, SUPER_PASS, `--dir=${upgradeDir}`, `--migrationsDir=${oldDir}`], "存量库：创建演练超管");
 
 const marker = "migration-drill-" + Date.now();
-const seededId = await withServer(upgradeDir, 18112, oldDir, async (base, token) => {
-  const res = await fetch(base + "/api/collections/mod_parts/records", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: token },
-    body: JSON.stringify({
-      authorId: "drill_author",
-      title: marker,
-      glbKey: "",
-      status: "hidden",
-      license: "online",
-    }),
+const seeded = await withServer(upgradeDir, 18112, oldDir, async (base, token) => {
+  const post = async (collection, body) => {
+    const res = await fetch(base + `/api/collections/${collection}/records`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: token },
+      body: JSON.stringify(body),
+    });
+    const parsed = await res.json();
+    if (res.status !== 200) throw new Error(`旧库播种失败 ${collection}: ${JSON.stringify(parsed)}`);
+    return parsed;
+  };
+  const part = await post("mod_parts", {
+    authorId: "drill_author",
+    title: marker,
+    glbKey: "",
+    status: "hidden",
+    license: "online",
   });
-  const body = await res.json();
-  if (res.status !== 200) throw new Error("旧库播种失败: " + JSON.stringify(body));
-  return body.id;
+  /* P2-E：存量库升级前写入一条**没有 citations 字段**的旧消息 */
+  const conversation = await post("agent_conversations", {
+    ownerId: "drill_owner",
+    title: marker,
+    lastMessageAt: new Date().toISOString(),
+  });
+  const message = await post("agent_messages", {
+    conversationId: conversation.id,
+    ownerId: "drill_owner",
+    role: "user",
+    content: "legacy-message-" + marker,
+    status: "done",
+  });
+  return { partId: String(part.id), conversationId: String(conversation.id), messageId: String(message.id) };
 });
-log(`✓ 存量库播种 1 行（${seededId}）`);
+log(`✓ 存量库播种 2 行（part=${seeded.partId} agent=${seeded.messageId}）`);
 
 runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "存量库：升级到全量迁移");
 
 const upgraded = await withServer(upgradeDir, 18113, migrationsDir, async (base, token) => {
-  const rec = await (await fetch(base + `/api/collections/mod_parts/records/${seededId}`, { headers: { Authorization: token } })).json();
+  const rec = await (await fetch(base + `/api/collections/mod_parts/records/${seeded.partId}`, { headers: { Authorization: token } })).json();
+  const message = await (await fetch(base + `/api/collections/agent_messages/records/${seeded.messageId}`, { headers: { Authorization: token } })).json();
   const cols = await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json();
-  return { rec, cols };
+  return { rec, message, cols };
 });
 
-if (upgraded.rec?.id === seededId && upgraded.rec?.title === marker) log("✓ 升级后旧数据保留");
+if (upgraded.rec?.id === seeded.partId && upgraded.rec?.title === marker) log("✓ 升级后旧数据保留");
 else {
   failures.push("升级后旧数据丢失");
   log("✗ 升级后旧数据保留");
+}
+if (upgraded.message?.id === seeded.messageId && upgraded.message?.content === "legacy-message-" + marker) {
+  log("✓ 升级后旧 agent 消息保留（citations 为空可选字段）");
+} else {
+  failures.push("升级后旧 agent 消息丢失/被改写");
+  log("✗ 升级后旧 agent 消息保留");
 }
 
 /* #91 基线（1798300000 只有 raw SQL）→ 1798400000 向前修复后：
@@ -252,6 +278,44 @@ if (missingAfter.length) {
   log(`✗ 升级后新字段就位（缺 ${missingAfter.join(",")}）`);
 } else {
   log("✓ 升级后新字段就位（leaseToken/leaseUntil/retryBase/leaseOwner）");
+}
+
+/* P2-E 可回滚：down 1 只移除 citations 字段，旧消息正文仍在。
+   用 --automigrate=false 启动，避免 serve 启动时又把迁移补回来。 */
+const upAgent = upgraded.cols?.items?.find((c) => c.name === "agent_messages");
+if ((upAgent?.fields || []).some((f) => f.name === "citations")) log("✓ 升级后 agent_messages.citations 就位");
+else {
+  failures.push("升级后 agent_messages 缺 citations 字段");
+  log("✗ 升级后 agent_messages.citations 就位");
+}
+const down = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+if (down.status === 0) log("✓ 回滚：down 1 成功（仅撤销 citations 迁移）");
+else {
+  failures.push("回滚 down 1 失败");
+  log("✗ 回滚：down 1 成功");
+}
+/* 回滚后从迁移目录里拿掉本批迁移再启动，避免 serve 把刚撤销的迁移又补回来 */
+const rollbackDir = path.join(tmpRoot, "migrations-rollback");
+fs.mkdirSync(rollbackDir, { recursive: true });
+for (const f of allMigrations) {
+  if (!f.startsWith("1798900000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(rollbackDir, f));
+}
+const rolled = await withServer(upgradeDir, 18114, rollbackDir, async (base, token) => {
+  const cols = await (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json();
+  const message = await (await fetch(base + `/api/collections/agent_messages/records/${seeded.messageId}`, { headers: { Authorization: token } })).json();
+  return { cols, message };
+}, ["--automigrate=false"]);
+const rolledAgent = rolled.cols?.items?.find((c) => c.name === "agent_messages");
+if (rolledAgent && !(rolledAgent.fields || []).some((f) => f.name === "citations")) log("✓ 回滚后 citations 字段已移除");
+else {
+  failures.push("回滚后 citations 字段仍在");
+  log("✗ 回滚后 citations 字段已移除");
+}
+if (rolled.message?.id === seeded.messageId && rolled.message?.content === "legacy-message-" + marker) {
+  log("✓ 回滚后旧 agent 消息正文保留");
+} else {
+  failures.push("回滚后旧 agent 消息丢失");
+  log("✗ 回滚后旧 agent 消息正文保留");
 }
 
 if (!keep) fs.rmSync(tmpRoot, { recursive: true, force: true });

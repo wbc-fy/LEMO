@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
+import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
 import { uid } from "@/lib/utils";
 import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
 import { readEntryContext } from "./entry";
@@ -11,6 +12,8 @@ export type UiMessage = {
   content: string;
   status: string;
   tools: ToolCard[];
+  /** 单条 assistant 消息自己的引用；旧消息/无证据为 [] */
+  citations: CitationSource[];
 };
 export type ConversationRow = { id: string; title: string; updated: string; lastMessageAt?: string };
 export type AgentState = {
@@ -77,8 +80,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       set({ error: "请先登录后再和小乐对话" });
       return;
     }
-    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [] };
-    const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [] };
+    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [], citations: [] };
+    const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [], citations: [] };
     set({
       messages: opts?.reuseLastUser ? [...s.messages, botMsg] : [...s.messages, userMsg, botMsg],
       streaming: true,
@@ -155,6 +158,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             patchLast((m) => ({
               tools: m.tools.map((t) => (t.name === j.name && t.result === null ? { ...t, result: j.result } : t)),
             }));
+          } else if (event === "citations") {
+            /* 可选事件：旧服务端不发、旧客户端忽略都不影响正文；只落到当前这条 assistant。 */
+            patchLast({ citations: normalizeClientCitations(j.citations) });
           } else if (event === "error") {
             patchLast({ status: "error" });
             set({ error: String(j.message ?? "小乐开了个小差") });
@@ -214,7 +220,17 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (get().streaming) return;
     try {
       const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
-      const body = (await res.json()) as { ok: boolean; messages?: { id: string; role: string; content: string; status: string; toolResults?: ToolCard[] }[] };
+      const body = (await res.json()) as {
+        ok: boolean;
+        messages?: {
+          id: string;
+          role: string;
+          content: string;
+          status: string;
+          toolResults?: ToolCard[];
+          citations?: unknown;
+        }[];
+      };
       if (!body.ok) return;
       set({
         conversationId: cid,
@@ -228,6 +244,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             content: m.content ?? "",
             status: m.status ?? "done",
             tools: (m.toolResults ?? []).map((t) => ({ name: t.name, result: t.result })),
+            citations: normalizeClientCitations(m.citations),
           })),
       });
     } catch {

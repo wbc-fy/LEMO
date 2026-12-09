@@ -228,6 +228,12 @@ function settlement() {
   return (mocks.report.mock.calls as unknown as [string, string, Record<string, unknown>][]).at(-1)?.[2] ?? {};
 }
 
+function citationsOf(events: { event: string; data: unknown }[]) {
+  return events
+    .filter((item) => item.event === "citations")
+    .flatMap((item) => ((item.data as { citations?: unknown[] })?.citations ?? []) as Record<string, unknown>[]);
+}
+
 beforeEach(async () => {
   process.env.LEMO_AGENT_ENABLED = "true";
   process.env.LEMO_AI_API_KEY = "test-key";
@@ -748,5 +754,185 @@ describe("附带局部修正：answer 数据限制与最终证据", () => {
     expect(lastQuery).toContain("发布笔记");
     expect(messagesText()).toContain("[S1]");
     expect(messagesText()).toContain("单帖最多 9 张图");
+  });
+});
+
+describe("P2-E 请求幂等与引用事件", () => {
+  it("原 requestId 重复提交仍 409；新 requestId 正常提问", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.consume.mockResolvedValueOnce({ kind: "ok", remaining: 19, duplicate: true });
+
+    const duplicate = await invoke({ requestId: "req-duplicate-01" });
+    expect(duplicate.response.status).toBe(409);
+    expect(duplicate.events).toEqual([]);
+
+    const fresh = await invoke({ requestId: "req-duplicate-02" });
+    expect(fresh.response.status).toBe(200);
+    expect(fresh.events.some((item) => item.event === "done")).toBe(true);
+  });
+
+  it("regenerate 成功：只落本轮引用，旧回答行被替换", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload(
+      [hit({ source_id: "docs/help/tools.md", section: "工具箱", excerpt: "工具箱在底部。" })],
+      "sufficient",
+    );
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "新回答 [S1]。" },
+      { kind: "finish" },
+    ]);
+
+    const { events } = await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      [
+        { role: "user", content: "发布笔记最多几张图" },
+        { role: "assistant", content: "旧回答 [S1]。" },
+      ],
+    );
+
+    expect(deletedIds()).toEqual(["m1"]);
+    const citations = citationsOf(events);
+    expect(citations).toHaveLength(1);
+    expect(citations[0]).toMatchObject({ title: "工具箱", sourceId: "docs/help/tools.md" });
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.citations).toEqual(citations);
+  });
+});
+
+describe("P2-E SSE citations 协议", () => {
+  it("只发送正文实际使用且合法的来源；标题/链接来自服务端注册表", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload(
+      [
+        hit({ chunk_id: "a", section: "图片数量", excerpt: "单帖最多 9 张图。" }),
+        hit({
+          chunk_id: "b",
+          source_id: "docs/help/tools.md",
+          section: "工具箱入口",
+          excerpt: "工具箱在底部导航。",
+          source_url: "https://evil.example/x",
+        }),
+      ],
+      "sufficient",
+    );
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "看图 [S2]，再看 [S1]，虚构 [S9]。" },
+      { kind: "finish" },
+    ]);
+
+    const { text, events } = await invoke();
+    const citations = citationsOf(events);
+    expect(citations.map((item) => item.marker)).toEqual(["S1", "S2"]);
+    expect(citations[0]).toMatchObject({
+      title: "发布笔记",
+      section: "图片数量",
+      href: "/help",
+      sourceId: "docs/help/publish-note.md",
+      indexVersion: INDEX_VERSION,
+    });
+    expect(citations[1]).toMatchObject({ title: "工具箱", href: "/help", sourceId: "docs/help/tools.md" });
+    expect(JSON.stringify(citations)).not.toContain("evil.example");
+    expect(text).toContain("[S1]");
+    expect(text).toContain("[S2]");
+    expect(text).not.toContain("[S9]");
+
+    const citationEventAt = events.findIndex((item) => item.event === "citations");
+    const doneAt = events.findIndex((item) => item.event === "done");
+    expect(citationEventAt).toBeGreaterThan(-1);
+    expect(citationEventAt).toBeLessThan(doneAt);
+
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.citations).toEqual(citations);
+  });
+
+  it("未使用的证据不冒充来源；无引用时事件为空", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload(
+      [
+        hit({ chunk_id: "a" }),
+        hit({ chunk_id: "b", source_id: "docs/help/tools.md", section: "工具箱", excerpt: "工具箱在底部。" }),
+      ],
+      "sufficient",
+    );
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "只用了 [S1]。" },
+      { kind: "finish" },
+    ]);
+
+    const { events } = await invoke();
+    expect(citationsOf(events).map((item) => item.marker)).toEqual(["S1"]);
+
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "没有引用。" }, { kind: "finish" }]);
+    const second = await invoke();
+    expect(citationsOf(second.events)).toEqual([]);
+    expect(second.events.some((item) => item.event === "citations")).toBe(false);
+  });
+
+  it("off/shadow 即使正文有 [S1] 也不发送 citations 事件", async () => {
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "看 [S1]。" }, { kind: "finish" }]);
+
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    const off = await invoke();
+    expect(off.events.some((item) => item.event === "citations")).toBe(false);
+
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "shadow";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    const shadow = await invoke();
+    expect(shadow.events.some((item) => item.event === "citations")).toBe(false);
+    expect(shadow.text).toContain("[S1]"); // shadow 不注入、不清洗
+  });
+
+  it("中断时 citations 只包含已推送正文里的合法编号，和落库一致", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload(
+      [
+        hit({ chunk_id: "a" }),
+        hit({ chunk_id: "b", source_id: "docs/help/tools.md", section: "工具箱", excerpt: "工具箱在底部。" }),
+      ],
+      "sufficient",
+    );
+    mocks.provider.generate.mockImplementation(function* () {
+      yield { kind: "text", text: "先说 [S2]" };
+      throw new Error("provider failed");
+    });
+
+    const { text, events } = await invoke();
+    expect(text).toContain("[S2]");
+    const citations = citationsOf(events);
+    expect(citations.map((item) => item.marker)).toEqual(["S2"]);
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.citations).toEqual(citations);
+  });
+
+  it("同编号跨轮不串源：每轮 citations/落库各自独立", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "看 [S1]。" }, { kind: "finish" }]);
+
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    const first = await invoke({ requestId: "req-p2e-first" });
+    const firstAssistant = createdRows().find((row) => row.role === "assistant");
+    const firstCitations = citationsOf(first.events);
+    expect(firstCitations[0]?.title).toBe("发布笔记");
+
+    kb.retrieve = hitsPayload(
+      [hit({ source_id: "docs/help/tools.md", section: "工具箱", excerpt: "工具箱在底部。" })],
+      "sufficient",
+    );
+    const second = await invoke({ requestId: "req-p2e-second" });
+    const secondAssistant = createdRows().find((row) => row.role === "assistant");
+    const secondCitations = citationsOf(second.events);
+    expect(secondCitations[0]?.title).toBe("工具箱");
+    expect(firstCitations[0]?.sourceId).toBe("docs/help/publish-note.md");
+    expect(secondCitations[0]?.sourceId).toBe("docs/help/tools.md");
+    expect(firstAssistant?.citations).toEqual(firstCitations);
+    expect(secondAssistant?.citations).toEqual(secondCitations);
   });
 });

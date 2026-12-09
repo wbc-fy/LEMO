@@ -85,6 +85,42 @@ describe("P2-D 流式引用", () => {
     expect(filter.flush()).toBe("");
   });
 
+  it("超长未闭合引用后接普通正文：只吞候选自身，不丢后续文本", () => {
+    const filter = createCitationFilter([1]);
+    expect(filter.push("[S" + "1".repeat(60))).toBe("（来源略）");
+    expect(filter.push("后续正文 [S1] 继续")).toBe("后续正文 [S1] 继续");
+    expect(filter.used()).toEqual([1]);
+    expect(filter.flush()).toBe("");
+
+    const closed = createCitationFilter([1]);
+    expect(closed.push("[S" + "2".repeat(60) + "]正文")).toBe("（来源略）正文");
+  });
+
+  it("任意 chunk 切分下输出一致（合法/非法/嵌套/普通括号/长数字/未闭合）", () => {
+    const source = "前 [S1] 中 [S9] 后 [S1234567] 尾 [注] [[S2]] 末 [S";
+    const baselineFilter = createCitationFilter([1, 2]);
+    const baseline = baselineFilter.push(source) + baselineFilter.flush();
+
+    for (let split = 0; split <= source.length; split += 1) {
+      const filter = createCitationFilter([1, 2]);
+      const output =
+        filter.push(source.slice(0, split)) + filter.push(source.slice(split)) + filter.flush();
+      expect(output).toBe(baseline);
+    }
+
+    const charFilter = createCitationFilter([1, 2]);
+    let charOutput = "";
+    for (const ch of source) charOutput += charFilter.push(ch);
+    charOutput += charFilter.flush();
+    expect(charOutput).toBe(baseline);
+    expect(baseline).toContain("[S1]");
+    expect(baseline).toContain("[S2]");
+    expect(baseline).toContain("[注]");
+    expect(baseline).not.toContain("[S9]");
+    expect(baseline).not.toContain("[S1234567]");
+    expect(baseline).toContain("（来源略）");
+  });
+
   it("实际 reply styler 清洗后新形成的非法编号仍被最终过滤", () => {
     const styler = createReplyStyler();
     const filter = createCitationFilter([1]);

@@ -546,6 +546,126 @@
   cursor: default;
 }
 
+/* ---------- 回答依据（P2-E）：默认一行入口，展开后来源卡片 ---------- */
+.lm-agentmsg__cite {
+  display: inline;
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--lemo-space-1);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lm-agentmsg__cite:hover {
+    background: var(--lemo-primary);
+    color: #fff;
+  }
+}
+.lm-agentcites {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.lm-agentcites__toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-agentcites__label {
+  color: var(--lemo-text);
+  font-weight: 600;
+}
+.lm-agentcites__count {
+  color: var(--lemo-text-muted);
+}
+.lm-agentcites__chevron {
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+.lm-agentcites__chevron--open {
+  transform: rotate(180deg);
+}
+.lm-agentcites__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.lm-agentcites__item {
+  min-width: 0;
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+  overflow-wrap: anywhere;
+}
+.lm-agentcites__item:focus-visible,
+.lm-agentcites__item--active {
+  border-color: var(--lemo-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--lemo-primary-soft);
+}
+.lm-agentcites__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+}
+.lm-agentcites__marker {
+  flex: none;
+  color: var(--lemo-primary);
+  font-variant-numeric: tabular-nums;
+}
+.lm-agentcites__title {
+  min-width: 0;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+  overflow-wrap: anywhere;
+}
+.lm-agentcites__section {
+  margin: 2px 0 0;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-agentcites__excerpt {
+  margin: var(--lemo-space-2) 0 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lm-agentcites__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .lm-agentcites__link:hover {
+    text-decoration: underline;
+  }
+}
+
 /* ============================================================
    工具结果卡
    ============================================================ */
