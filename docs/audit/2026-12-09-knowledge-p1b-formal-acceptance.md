@@ -20,7 +20,7 @@
 | 检索 p95 ≤ 1s（内部超时 800ms） | ✅ 顺序 p95 **404.8–499.8 ms**（两轮容器实测） |
 | 模型与参数实际配置一致 | ✅ `/healthz` engine=hybrid、`retrieval_config_frozen=true`、指纹 v2 |
 | 授权失效 / 重启 / 幂等 / 并发回归 | ✅ 全部通过 |
-| CI | 见 §9（本轮提交后运行） |
+| CI | ✅ run `48258714125` 七项全绿 |
 
 **正式 Hybrid 达到现有全部验收门槛。** 但按批次要求，**这仍不是 G1-B 最终通过**：
 unseen 集由独立审查方提供，本轮未创建、未使用。
@@ -205,8 +205,8 @@ round2 因到达间隔不同为 0/8。503 是显式容量保护，不是静默�
 
 | 项 | 值 |
 | --- | --- |
-| 最新 HEAD | 见本轮提交（提交后回填） |
-| CI run | 见 PR #134 checks |
+| 最新 HEAD | `725b785e5a061692939c77676d9ab8d317b69b88` |
+| CI run | `48258714125`（七项全绿） |
 | 正式授权清单 | `services/knowledge/corpus/authorizations.json`（sha256 `b17402ed…46d4`） |
 | 语料指纹 | `16da05000a9a070faebe6a74dc382eaef51a76b72941e4b6a66de6bad68557e1` |
 | 模型 revision | `bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca` |
