@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createCitationFilter, findInvalidMarkers } from "../../src/lib/knowledge/citations";
+import { createReplyStyler } from "../../src/lib/agent/style";
 import { buildAnswerContext, buildContextMessages, CHAR_BUDGET } from "../../src/lib/agent/context";
 
 describe("P2-D 流式引用", () => {
@@ -46,6 +47,52 @@ describe("P2-D 流式引用", () => {
   it("findInvalidMarkers 能找到残留非法编号", () => {
     expect(findInvalidMarkers("a [S1] b [S9]", [1])).toEqual([9]);
     expect(findInvalidMarkers("a [S1]", [1])).toEqual([]);
+    expect(findInvalidMarkers("a [S1234567] b [[S8]]", [1])).toEqual([1234567, 8]);
+  });
+
+  it("超过 6 位数字的编号仍是非法引用，必须替换", () => {
+    const filter = createCitationFilter([1]);
+    expect(filter.push("看 [S1234567] 吧")).toBe("看 （来源略） 吧");
+    // 前导零变体不是服务端注入的规范编号
+    expect(filter.push("[S01]")).toBe("（来源略）");
+    expect(filter.push("[S0000001]")).toBe("（来源略）");
+  });
+
+  it("嵌套方括号中的非法编号同样过滤，普通方括号保留", () => {
+    const filter = createCitationFilter([1]);
+    expect(filter.push("[[S9]] 与 [S1]，[注]、[123]、[S[1]] 保留")).toBe(
+      "[（来源略）] 与 [S1]，[注]、[123]、[S[1]] 保留",
+    );
+  });
+
+  it("跨 chunk 的超长非法编号也能拼接后替换", () => {
+    const filter = createCitationFilter([1]);
+    const out = filter.push("看 [S123") + filter.push("4567] 吧") + filter.flush();
+    expect(out).toBe("看 （来源略） 吧");
+  });
+
+  it("无证据时合法集合为空：任何编号都替换", () => {
+    const filter = createCitationFilter([]);
+    expect(filter.push("[S1] 和 [S2]")).toBe("（来源略） 和 （来源略）");
+    expect(filter.used()).toEqual([]);
+  });
+
+  it("超长候选不会无限缓冲：立即替换并吞掉后续片段", () => {
+    const filter = createCitationFilter([1]);
+    const first = filter.push("[S" + "9".repeat(60));
+    expect(first).toBe("（来源略）");
+    expect(filter.push("123]后续正文")).toBe("后续正文");
+    expect(filter.flush()).toBe("");
+  });
+
+  it("实际 reply styler 清洗后新形成的非法编号仍被最终过滤", () => {
+    const styler = createReplyStyler();
+    const filter = createCitationFilter([1]);
+    const first = filter.push(styler.push("答案 [S(・ω・)9] 与 [S😊9]"));
+    const tail = filter.push(styler.finish(true)) + filter.flush();
+    const output = first + tail;
+    expect(output).not.toContain("[S9]");
+    expect(output).toContain("（来源略）");
   });
 });
 

@@ -30,4 +30,4 @@ it("报告孤儿评论并拒绝写入选项；空快照必须包含全部集合"
     unlinkSync(file);
     rmdirSync(dir);
   }
-});
+}, 30_000);

@@ -79,6 +79,17 @@ describe("P2-D 证据构造", () => {
     expect(result.dropped.overTotal).toBeGreaterThan(0);
   });
 
+  it("最终证据包装（非可信声明/边界行/编号）计入 1500 token 估算预算", () => {
+    const many = Array.from({ length: 20 }, (_, index) =>
+      hit({ chunk_id: `c${index}`, section: "段落" + index, excerpt: "说".repeat(220) }),
+    );
+    const result = buildEvidence(many);
+    expect(result.totalTokens).toBe(estimateTokens(result.block));
+    expect(estimateTokens(result.block)).toBeLessThanOrEqual(MAX_TOTAL_EVIDENCE_TOKENS);
+    // 没有包装时这些内容会超；包装计入后至少丢掉一条
+    expect(result.dropped.overTotal).toBeGreaterThan(0);
+  });
+
   it("空命中不产生证据（conflict 空命中同样如此）", () => {
     const empty = buildEvidence([]);
     expect(empty.items).toHaveLength(0);

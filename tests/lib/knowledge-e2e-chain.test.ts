@@ -203,11 +203,29 @@ async function invoke(body: Record<string, unknown> = {}, history: { role: strin
     .filter((item) => item.event === "text_delta")
     .map((item) => (item.data as { text: string }).text)
     .join("");
-  return { response, events, text };
+  return { response, events, text, raw };
 }
 
 function messagesText(): string {
   return (mocks.provider.messages as { content: string }[]).map((m) => m.content).join("\n");
+}
+
+function messages(): { role: string; content: string }[] {
+  return mocks.provider.messages as { role: string; content: string }[];
+}
+
+function createdRows(): Record<string, unknown>[] {
+  return (mocks.collections.agent_messages.create.mock.calls as unknown as [Record<string, unknown>][]).map(
+    (call) => call[0],
+  );
+}
+
+function deletedIds(): string[] {
+  return (mocks.collections.agent_messages.delete.mock.calls as unknown as [string][]).map((call) => call[0]);
+}
+
+function settlement() {
+  return (mocks.report.mock.calls as unknown as [string, string, Record<string, unknown>][]).at(-1)?.[2] ?? {};
 }
 
 beforeEach(async () => {
@@ -414,7 +432,7 @@ describe("R7 真实链路", () => {
     expect(retrieveHits).toBe(firstRetrieve);
   });
 
-  it("9b. 取消：不调用生成模型，结算为真实零用量（0/0）", async () => {
+  it("9b. 检索期间取消：未调用模型，结算为真实零用量（0/0、usageState=complete），并发槽释放", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
     // 检索阶段慢响应：确保取消发生在生成模型之前
@@ -432,12 +450,21 @@ describe("R7 真实链路", () => {
     setTimeout(() => controller.abort(), 20);
     await pending.catch(() => "");
 
-    // 取消后 provider 未被调用；结算以 0/0 上报
+    // 取消后 provider 未被调用；结算以 0/0 + complete 上报，且只结算一次
     expect(mocks.provider.generate).not.toHaveBeenCalled();
-    const lastCall = (mocks.report.mock.calls as unknown as [string, string, { input: number; output: number }][]).at(-1);
-    const settlement = lastCall?.[2];
-    expect(settlement?.input).toBe(0);
-    expect(settlement?.output).toBe(0);
+    expect(mocks.report).toHaveBeenCalledTimes(1);
+    const settlement = (mocks.report.mock.calls as unknown as [string, string, {
+      input: number;
+      output: number;
+      usageState: string;
+    }][]).at(-1)?.[2];
+    expect(settlement).toMatchObject({ input: 0, output: 0, usageState: "complete" });
+
+    // 并发槽/inflight 必须释放：同一 requestId 再发一次不能被 409/429 拦住
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    const next = await invoke({ requestId: "req-abcdefgh" });
+    expect(next.response.status).toBe(200);
+    expect(next.events.some((item) => item.event === "done")).toBe(true);
   });
 
   it("9c. 健康失效：服务地址不可达时不阻断聊天，且给出无证据提示", async () => {
@@ -448,5 +475,277 @@ describe("R7 真实链路", () => {
     const { text } = await invoke();
     expect(text).toContain("最多 9 张"); // 正常生成
     expect(messagesText()).toContain("没有取得可引用的站内资料");
+  });
+});
+
+describe("S1 regenerate：可信历史问题", () => {
+  function regenHistory() {
+    return [
+      { role: "user", content: "更早的问题" },
+      { role: "assistant", content: "更早的回答" },
+      { role: "user", content: "发布笔记最多几张图" },
+      { role: "assistant", content: "待替换的旧回答" },
+    ];
+  }
+
+  it("客户端 message 与历史问题不一致：检索/生成都用历史问题，且只替换对应旧回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+
+    const { response, events } = await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "客户端伪造的问题" },
+      regenHistory(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(lastQuery).toBe("发布笔记最多几张图");
+    const userTexts = messages().filter((message) => message.role === "user").map((message) => message.content);
+    expect(userTexts.filter((text) => text === "发布笔记最多几张图")).toHaveLength(1);
+    expect(userTexts).not.toContain("客户端伪造的问题");
+    // 只删被重新生成的那条回答（m3），更早问题的回答（m1）不能动
+    expect(deletedIds()).toEqual(["m3"]);
+    // 不重复写 user 消息
+    expect(createdRows().some((row) => row.role === "user")).toBe(false);
+    expect(events.some((item) => item.event === "done")).toBe(true);
+  });
+
+  it("会话尾部是尚未回答的问题：旧回答不替换，问题仍作为本轮问题", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+
+    await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "更早的问题" },
+      [
+        { role: "user", content: "更早的问题" },
+        { role: "assistant", content: "更早的回答" },
+        { role: "user", content: "发布笔记最多几张图" },
+      ],
+    );
+
+    expect(lastQuery).toBe("发布笔记最多几张图");
+    expect(
+      messages().filter((message) => message.role === "user" && message.content === "发布笔记最多几张图"),
+    ).toHaveLength(1);
+    expect(deletedIds()).toEqual([]);
+  });
+
+  it("没有有效原始问题：明确失败、不生成、不删旧回答、按真实零用量结算", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+
+    const { response, raw } = await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "客户端问题" },
+      [{ role: "assistant", content: "旧回答" }],
+    );
+
+    expect(response.status).toBe(400);
+    expect(JSON.parse(raw).code).toBe("regenerate_no_question");
+    expect(mocks.provider.generate).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledTimes(1);
+    expect(settlement()).toMatchObject({
+      input: 0,
+      output: 0,
+      usageState: "complete",
+      reason: "regenerate_no_question",
+    });
+    expect(createdRows()).toEqual([]);
+    expect(deletedIds()).toEqual([]);
+  });
+
+  it("off 模式 regenerate 同样使用历史问题、不重复 user、不替换错回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+
+    await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "客户端伪造的问题" },
+      regenHistory(),
+    );
+
+    expect(lastQuery).toBe("");
+    const userTexts = messages().filter((message) => message.role === "user").map((message) => message.content);
+    expect(userTexts.filter((text) => text === "发布笔记最多几张图")).toHaveLength(1);
+    expect(userTexts).not.toContain("客户端伪造的问题");
+    expect(deletedIds()).toEqual(["m3"]);
+  });
+
+  it("预算紧张：原始问题仍保留且只出现一次，最终上下文 ≤ 8000 字符", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    const question = "发布笔记最多几张图：" + "问".repeat(300);
+    kb.retrieve = hitsPayload(
+      Array.from({ length: 5 }, (_, index) => hit({ chunk_id: `c${index}`, excerpt: "证".repeat(240) })),
+      "sufficient",
+    );
+    const history = [
+      ...Array.from({ length: 10 }, (_, index) => ({
+        role: index % 2 === 0 ? "user" : "assistant",
+        content: "历".repeat(1200),
+      })),
+      { role: "user", content: question },
+      { role: "assistant", content: "待替换的旧回答" },
+    ];
+
+    await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "客户端伪造的问题" },
+      history,
+    );
+
+    expect(lastQuery).toBe(question);
+    const userTurns = messages().filter((message) => message.role === "user" && message.content === question);
+    expect(userTurns).toHaveLength(1);
+    const total = messages().reduce((sum, message) => sum + message.content.length, 0);
+    expect(total).toBeLessThanOrEqual(8000);
+  });
+});
+
+describe("S2 最终流式引用过滤", () => {
+  it("styler 清洗后新形成的编号、长数字、嵌套、跨 chunk 都进不了最终文本", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "合法 [S1]，清洗后 [S(・ω・)9]，" },
+      { kind: "text", text: "长编号 [S123" },
+      { kind: "text", text: "4567]，嵌套 [[S8]]，" },
+      { kind: "text", text: "跨块 [S" },
+      { kind: "text", text: "7]" },
+      { kind: "finish" },
+    ]);
+
+    const { text } = await invoke();
+
+    expect(text).toContain("[S1]");
+    expect(text).toContain("来源略");
+    for (const bad of ["[S9]", "[S1234567]", "[S8]", "[S7]"]) {
+      expect(text).not.toContain(bad);
+    }
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.content).toBe(text);
+  });
+
+  it("命中存在但全部未授权：最终注入为空，白名单为空，[S1] 也被替换", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit({ source_id: "docs/help/not-authorized.md" })], "sufficient");
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "看 [S1] 就知道了" },
+      { kind: "finish" },
+    ]);
+
+    const { text } = await invoke();
+
+    expect(text).not.toContain("[S1]");
+    expect(text).toContain("来源略");
+    expect(messagesText()).toContain("没有取得可引用的站内资料");
+  });
+});
+
+describe("S3 Provider 启动状态与真实零用量", () => {
+  it("已启动 provider 但未获得 usage：保持 unknown，不伪装成零消耗", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "text", text: "没有用量事件" },
+      { kind: "finish" },
+    ]);
+
+    const { events } = await invoke();
+
+    expect(events.some((item) => item.event === "done")).toBe(true);
+    expect(settlement()).toMatchObject({ input: 0, output: 0, usageState: "unknown" });
+  });
+
+  it("拿到 usage 后失败：保留已产生的 token，usageState=partial", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(function* () {
+      yield { kind: "text", text: "先出一段" };
+      yield { kind: "usage", input: 11, output: 4 };
+      throw new Error("provider failed");
+    });
+
+    const { events } = await invoke();
+
+    expect(events.some((item) => item.event === "error")).toBe(true);
+    expect(settlement()).toMatchObject({ input: 11, output: 4, usageState: "partial" });
+  });
+
+  it("检索期间 Agent 总超时：未启动 provider，结算 complete 0/0 且只结算一次", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = "slow";
+
+    const timeoutController = new AbortController();
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) =>
+      ms >= 5_000 ? timeoutController.signal : originalTimeout(ms),
+    );
+    try {
+      setTimeout(() => timeoutController.abort(), 30);
+      await invoke({ requestId: "req-timeout-001" });
+
+      expect(mocks.provider.generate).not.toHaveBeenCalled();
+      expect(mocks.report).toHaveBeenCalledTimes(1);
+      expect(settlement()).toMatchObject({ input: 0, output: 0, usageState: "complete" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("regenerate 生成失败：旧回答保留（不删除），失败回答单独落库", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(function* () {
+      throw new Error("provider failed before usage");
+    });
+
+    const { events } = await invoke(
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      [
+        { role: "user", content: "发布笔记最多几张图" },
+        { role: "assistant", content: "旧回答必须保留" },
+      ],
+    );
+
+    expect(events.some((item) => item.event === "error")).toBe(true);
+    expect(deletedIds()).toEqual([]);
+    expect(settlement()).toMatchObject({ usageState: "unknown" });
+    const assistant = createdRows().find((row) => row.role === "assistant");
+    expect(assistant?.status).toBe("error");
+  });
+});
+
+describe("附带局部修正：answer 数据限制与最终证据", () => {
+  it("纯计算短路仍保留 answer 数据访问限制与无证据提示，且零知识请求", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    healthHits = 0;
+    retrieveHits = 0;
+
+    const { events } = await invoke({ message: "1/144 的 18 米换算成毫米是多少" });
+
+    expect(healthHits).toBe(0);
+    expect(retrieveHits).toBe(0);
+    expect(messagesText()).toContain("没有权限获取用户的私人数据");
+    expect(messagesText()).toContain("拿不到这些数据");
+    expect(messagesText()).toContain("没有取得可引用的站内资料");
+    const status = events.find((item) => item.event === "knowledge_status");
+    expect(status?.data).toMatchObject({ outcome: "pure_calculation" });
+  });
+
+  it("计算 + 站内规则的混合问题不短路，正常检索并注入证据", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    kb.retrieve = hitsPayload([hit()], "sufficient");
+
+    // 没有分句标点/连接词，靠"两个疑问点"识别为混合问题（不扩充站内词表）
+    await invoke({ message: "1/144 的 18 米有多长 发布笔记最多几张图" });
+
+    expect(retrieveHits).toBe(1);
+    expect(lastQuery).toContain("发布笔记");
+    expect(messagesText()).toContain("[S1]");
+    expect(messagesText()).toContain("单帖最多 9 张图");
   });
 });

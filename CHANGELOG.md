@@ -2,6 +2,26 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-C/D 最终收尾 S1–S3（2026-12-10）
+
+- **S1 regenerate 可信问题**：本轮问题只从服务端已校验归属的历史取最后一条 user；客户端
+  message 不再参与检索/生成。问题以 appendUser 注入（不被预算裁剪、不重复写 user）；
+  旧回答只删「该问题之后最后一条 assistant」，问题后没有回答时不删；无有效问题返回
+  `400 regenerate_no_question`，不生成/不删旧回答，按 `0/0 complete` 结算；off/shadow 历史算法不变。
+- **S2 最终引用过滤**：推流管道改为 styler → citation filter，`styler.finish()` 也先过滤再 flush；
+  `[S(・ω・)9]` 清洗后形成的 `[S9]`、超 6 位数字、嵌套 `[[S9]]`、跨 chunk 编号都会被替换；
+  只接受最终注入的规范编号；普通方括号保留；缓冲上限 24 字符，超长候选立即替换并吞掉后续片段。
+- **S3 真实零用量**：新增 `providerStarted`；检索期间取消/总超时且未启动 Provider 时结算
+  `input=0/output=0/usageState=complete`；已启动但无 usage 保持 `unknown`，拿到 usage 后失败保持
+  `partial`；结算仍单次幂等，旧回答保留，并发槽在 finally 释放。
+- **附带修正**：所有 answer 路径（含纯计算短路）保留数据访问限制；有/无证据提示按最终注入证据判定；
+  证据包装计入 1500 token 估算预算；8000 字符硬断言保持；纯计算短路增加结构判定（分句/连接词/
+  双疑问点），混合知识问题正常检索，不新增意图模型、不扩充词表。
+- **测试**：新增 S1–S3 与附带修正共 20 例；真实路由 + 真实上下文构建 + 真实 `runAgent` +
+  本地 HTTP 知识服务（PB/provider 为替身）。知识相关 **136 passed**；全仓
+  `npm test` **1085 passed / 37 skipped**（125 文件）；`tsc` 0；`next build` 0。
+- **未做**：未合并、未部署、未进入 P2-E/P3；真实模型评测仍 **BLOCKED**。
+
 ## 未发布 · 小乐知识引擎 P2-C/D 集中整改 R1–R7（2026-12-09）
 
 - **R1 Docker**：`LEMO_KNOWLEDGE_*` 从 pocketbase.environment 移到 **web.environment**（`docker compose config`

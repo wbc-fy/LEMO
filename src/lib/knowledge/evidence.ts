@@ -145,15 +145,18 @@ export function buildEvidence(hits: KnowledgeHit[]): EvidenceResult {
       dropped.overSlice += 1;
       continue;
     }
-    if (total + tokens > MAX_TOTAL_EVIDENCE_TOKENS) {
+    // 总量预算按**最终包装后的整段**估算：非可信声明、边界行与编号都必须算进去。
+    const candidate: EvidenceItemOut = { marker, section, docFile, href: HELP_HREF, excerpt: slice, tokens };
+    const nextBlock = renderEvidenceBlock([...items, candidate]);
+    if (estimateTokens(nextBlock) > MAX_TOTAL_EVIDENCE_TOKENS) {
       dropped.overTotal += 1;
       continue;
     }
-    total += tokens;
-    items.push({ marker, section: hit.section || "帮助文档", docFile, href: HELP_HREF, excerpt: slice, tokens });
+    items.push(candidate);
+    total = estimateTokens(nextBlock);
   }
 
-  const block = items.length === 0 ? "" : items.map((item) => `${item.marker} 《${item.section}》：${item.excerpt}`).join("\n");
+  const block = renderEvidenceBlock(items);
   return { items, block, totalTokens: total, dropped };
 }
 
