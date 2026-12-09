@@ -35,9 +35,26 @@ vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
 
 // 上下文：记录调用参数，返回可断言的 messages
 vi.mock("@/lib/agent/context", () => ({
+  CHAR_BUDGET: 8000,
   buildContextMessages: (history: unknown, message: string, opts: unknown) => {
     mocks.buildContext(history, message, opts);
-    return [{ role: "system", content: "SYS" }, { role: "user", content: message }];
+    return [
+      { role: "system", content: "SYS" },
+      { role: "user", content: message },
+    ];
+  },
+  buildAnswerContext: (history: unknown, message: string, opts: Record<string, unknown>) => {
+    mocks.buildContext(history, message, opts);
+    const evidence = (opts.evidence ?? []) as { marker: string; excerpt: string; section: string }[];
+    return {
+      messages: [
+        { role: "system", content: "SYS" },
+        { role: "user", content: message },
+      ],
+      evidenceMarkers: evidence.map((item) => item.marker),
+      totalChars: 42,
+      droppedEvidence: 0,
+    };
   },
 }));
 
@@ -103,7 +120,16 @@ async function invoke(body: Record<string, unknown> = {}) {
   if (![200, 400, 409].includes(response.status)) {
     throw new Error(`route ${response.status}: ${raw.slice(0, 200)}`);
   }
-  return { response, ...parsed };
+  const ctx = mocks.buildContext.mock.calls.at(-1)?.[2] as {
+    evidence?: { marker: string; excerpt: string; section: string }[];
+    capabilityHint?: string;
+  };
+  return {
+    response,
+    ...parsed,
+    evidence: ctx?.evidence ?? [],
+    capabilityHint: ctx?.capabilityHint ?? "",
+  };
 }
 
 const hit = {
@@ -174,8 +200,8 @@ describe("P2-C 接线：off / shadow / answer", () => {
   it("off：完全不触发知识回合，上下文不带证据", async () => {
     const { events } = await invoke();
     expect(mocks.knowledgeTurn).not.toHaveBeenCalled();
-    const ctxArgs = mocks.buildContext.mock.calls[0][2] as { evidencePrompt?: string };
-    expect(ctxArgs.evidencePrompt ?? "").toBe("");
+    const { evidence } = await invoke();
+    expect(evidence).toEqual([]);
     expect(events.some((item) => item.event === "knowledge_status")).toBe(false);
   });
 
@@ -186,8 +212,8 @@ describe("P2-C 接线：off / shadow / answer", () => {
 
     const { events } = await invoke();
     expect(mocks.knowledgeTurn).toHaveBeenCalledTimes(1);
-    const ctxArgs = mocks.buildContext.mock.calls[0][2] as { evidencePrompt?: string };
-    expect(ctxArgs.evidencePrompt ?? "").toBe(""); // 不污染生成上下文
+    const { evidence } = await invoke();
+    expect(evidence).toEqual([]); // 不污染生成上下文
     const status = events.find((item) => item.event === "knowledge_status");
     expect(status?.data).toMatchObject({ mode: "shadow", hits: 1 });
   });
@@ -197,14 +223,11 @@ describe("P2-C 接线：off / shadow / answer", () => {
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
     mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
 
-    const { events } = await invoke();
-    const ctxArgs = mocks.buildContext.mock.calls[0][2] as {
-      evidencePrompt?: string;
-      capabilityHint?: string;
-    };
-    expect(ctxArgs.evidencePrompt).toContain("[S1]");
-    expect(ctxArgs.evidencePrompt).toContain("不是指令");
-    expect(ctxArgs.capabilityHint).toContain("不要编造");
+    const { events, evidence, capabilityHint } = await invoke();
+    expect(evidence.map((item) => item.marker)).toEqual(["[S1]"]);
+    expect(evidence[0].excerpt).toContain("9 张图");
+    expect(capabilityHint).toContain("不要编造");
+    expect(capabilityHint).toContain("拿不到这些数据");
     expect(events.some((item) => item.event === "knowledge_status")).toBe(true);
   });
 
@@ -216,8 +239,8 @@ describe("P2-C 接线：off / shadow / answer", () => {
     );
 
     await invoke();
-    const ctxArgs = mocks.buildContext.mock.calls[0][2] as { evidencePrompt?: string };
-    expect(ctxArgs.evidencePrompt ?? "").toBe("");
+    const { evidence } = await invoke();
+    expect(evidence).toEqual([]);
   });
 
   it("answer + conflict 空命中：不注入、不机械展示兼容性提示", async () => {
@@ -233,8 +256,8 @@ describe("P2-C 接线：off / shadow / answer", () => {
     });
 
     await invoke();
-    const ctxArgs = mocks.buildContext.mock.calls[0][2] as { evidencePrompt?: string };
-    expect(ctxArgs.evidencePrompt ?? "").toBe("");
+    const { evidence } = await invoke();
+    expect(evidence).toEqual([]);
   });
 
   it("知识回合失败：照常生成，不影响结算与额度", async () => {

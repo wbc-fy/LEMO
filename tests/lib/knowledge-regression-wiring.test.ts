@@ -33,12 +33,26 @@ vi.mock("@/lib/agent/style", () => ({
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
 vi.mock("@/lib/agent/context", () => ({
+  CHAR_BUDGET: 8000,
   buildContextMessages: (history: unknown, message: string, opts: unknown) => {
     mocks.buildContext(history, message, opts);
     return [
       { role: "system", content: "SYS" },
       { role: "user", content: message },
     ];
+  },
+  buildAnswerContext: (history: unknown, message: string, opts: Record<string, unknown>) => {
+    mocks.buildContext(history, message, opts);
+    const evidence = (opts.evidence ?? []) as { marker: string; excerpt: string; section: string }[];
+    return {
+      messages: [
+        { role: "system", content: "SYS" },
+        { role: "user", content: message },
+      ],
+      evidenceMarkers: evidence.map((item) => item.marker),
+      totalChars: 42,
+      droppedEvidence: 0,
+    };
   },
 }));
 vi.mock("@/lib/knowledge/turn", () => ({ runKnowledgeTurn: mocks.knowledgeTurn }));
@@ -109,10 +123,15 @@ async function invoke(message: string) {
   );
   await response.text();
   const ctx = mocks.buildContext.mock.calls.at(-1)?.[2] as {
-    evidencePrompt?: string;
+    evidence?: { marker: string; excerpt: string; section: string }[];
     capabilityHint?: string;
   };
-  return { evidencePrompt: ctx?.evidencePrompt ?? "", capabilityHint: ctx?.capabilityHint ?? "" };
+  const evidence = ctx?.evidence ?? [];
+  const evidencePrompt =
+    evidence.length === 0
+      ? ""
+      : "证据段\n" + evidence.map((item) => `${item.marker} 《${item.section}》：${item.excerpt}`).join("\n");
+  return { evidencePrompt, evidence, capabilityHint: ctx?.capabilityHint ?? "" };
 }
 
 beforeEach(() => {
@@ -212,7 +231,9 @@ describe("遗留缺陷 · 接线级回归", () => {
 
     const { evidencePrompt, capabilityHint } = await invoke("页面总出错，我描述问题时该说清哪些信息");
     expect(evidencePrompt).toBe("");
-    expect(capabilityHint).toBe(""); // 无证据 → 不追加"有证据"的提示
+    // 无证据 → 明确说明查不到，但不得给出任何证据段
+    expect(capabilityHint).toContain("没有取得可引用的站内资料");
+    expect(evidencePrompt).not.toContain("证据开始");
   });
 
   it("U09/U10/V08 多证据任务：命中多条时全部注入且编号连续", async () => {

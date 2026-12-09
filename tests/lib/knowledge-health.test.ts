@@ -104,14 +104,15 @@ describe("健康核验：有界缓存（不在每轮请求里打服务）", () =
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("核验失败被缓存（不雪崩），invalidate 后可重检", async () => {
+  it("核验失败被缓存（不雪崩），invalidate 且冷却结束后可重检", async () => {
     const fetchImpl = vi.fn(async () => new Response("boom", { status: 503 }));
+    let clock = 0;
     const checker = createHealthChecker({
       baseUrl: "http://kb.test",
       expectation,
       ttlMs: 60_000,
       fetchImpl: fetchImpl as unknown as typeof fetch,
-      now: () => 0,
+      now: () => clock,
     });
     const first = await checker.check();
     expect(first.ok).toBe(false);
@@ -119,7 +120,13 @@ describe("健康核验：有界缓存（不在每轮请求里打服务）", () =
     await checker.check();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
-    checker.invalidate();
+    checker.invalidate({ cooldownMs: 5_000 });
+    // 冷却期内不再打服务（避免 503 风暴）
+    const cooled = await checker.check();
+    expect(cooled.ok).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    clock += 6_000; // 越过冷却
     await checker.check();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });

@@ -50,7 +50,7 @@ describe("接线后的边界", () => {
 
   it("用户取消/总超时后不再调用生成模型", () => {
     const source = readFileSync("src/app/api/agent/chat/route.ts", "utf8");
-    const guardAt = source.indexOf("if (signal.aborted)");
+    const guardAt = source.indexOf("req.signal.aborted || signal.aborted");
     const agentAt = source.indexOf("runAgent({");
     expect(guardAt).toBeGreaterThan(-1);
     expect(agentAt).toBeGreaterThan(guardAt);

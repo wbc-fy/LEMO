@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createCitationFilter, findInvalidMarkers } from "../../src/lib/knowledge/citations";
-import { buildContextMessages, CHAR_BUDGET } from "../../src/lib/agent/context";
+import { buildAnswerContext, buildContextMessages, CHAR_BUDGET } from "../../src/lib/agent/context";
 
 describe("P2-D 流式引用", () => {
   it("合法编号原样输出", () => {
@@ -50,42 +50,93 @@ describe("P2-D 流式引用", () => {
 });
 
 describe("P2-D 上下文预算", () => {
-  it("证据与用户问题优先保留，历史从最旧开始丢", () => {
-    const history = Array.from({ length: 6 }, (_, index) => ({
+  const evidenceItems = [{ marker: "[S1]", section: "图片数量", excerpt: "单帖最多 9 张图。" }];
+  const render = (items: typeof evidenceItems) =>
+    items.length === 0 ? "" : `证据段\n${items.map((i) => `${i.marker} 《${i.section}》：${i.excerpt}`).join("\n")}`;
+
+  it("off/shadow 兼容路径：与合并前一致（预算只算历史+问题，system 不占预算）", () => {
+    const history = Array.from({ length: 4 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: "历".repeat(2000),
+    }));
+    const messages = buildContextMessages(history, "本轮问题", { appendUser: true });
+    expect(messages[0].role).toBe("system");
+    expect(messages.at(-1)).toEqual({ role: "user", content: "本轮问题" });
+    // 若 system 参与预算，2000×4 早就超了；兼容路径应保留到 8000 字符内尽可能多的历史
+    const historyChars = messages.slice(1, -1).reduce((sum, m) => sum + m.content.length, 0);
+    expect(historyChars).toBeLessThanOrEqual(CHAR_BUDGET);
+    expect(historyChars).toBeGreaterThan(0);
+  });
+
+  it("answer 统一预算：总字符 ≤ 8000，且本轮问题一定保留", () => {
+    const history = Array.from({ length: 8 }, (_, index) => ({
       role: index % 2 === 0 ? "user" : "assistant",
       content: "历".repeat(1500),
     }));
-    const evidence = "证".repeat(1000);
-    const messages = buildContextMessages(history, "本轮问题", {
-      evidencePrompt: evidence,
+    const built = buildAnswerContext(history, "本轮问题必须保留", {
       appendUser: true,
+      capabilityHint: "\n\n提示",
+      evidence: evidenceItems,
+      renderEvidence: render,
     });
-
-    const system = messages[0].content;
-    const userMessages = messages.filter((message) => message.role === "user");
-    expect(userMessages.at(-1)?.content).toBe("本轮问题");
-    expect(messages.some((message) => message.content === evidence)).toBe(true);
-
-    const total = messages.reduce((sum, message) => sum + message.content.length, 0);
-    // system + 问题 + 证据已占约 1000+，历史只放得下很少几条
-    expect(total).toBeLessThanOrEqual(CHAR_BUDGET + system.length + evidence.length + 100);
-    expect(total).toBeLessThan(CHAR_BUDGET + 3000);
+    expect(built.totalChars).toBeLessThanOrEqual(CHAR_BUDGET);
+    expect(built.messages.some((m) => m.role === "user" && m.content === "本轮问题必须保留")).toBe(true);
   });
 
-  it("无证据时不插入空的 system 段，历史照旧", () => {
-    const messages = buildContextMessages([{ role: "user", content: "旧问题" }], "新问题");
-    expect(messages.filter((message) => message.role === "system")).toHaveLength(1);
-    expect(messages.at(-1)?.content).toBe("新问题");
+  it("历史不足时先丢旧历史，再缩减证据；编号白名单与最终注入一致", () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      marker: `[S${index + 1}]`,
+      section: "段落",
+      excerpt: "证".repeat(900),
+    }));
+    const history = [
+      { role: "user", content: "旧".repeat(2000) },
+      { role: "assistant", content: "答".repeat(2000) },
+    ];
+    const built = buildAnswerContext(history, "问题", {
+      appendUser: true,
+      evidence: many,
+      renderEvidence: render,
+    });
+    expect(built.totalChars).toBeLessThanOrEqual(CHAR_BUDGET);
+    expect(built.droppedEvidence).toBeGreaterThan(0);
+    const injected = built.messages.filter((m) => m.content.includes("证据段")).map((m) => m.content).join("");
+    for (const marker of built.evidenceMarkers) {
+      expect(injected).toContain(marker);
+    }
+    // 被丢弃的编号不得出现在白名单里
+    const maxKept = built.evidenceMarkers.length;
+    expect(built.evidenceMarkers).toEqual(many.slice(0, maxKept).map((item) => item.marker));
   });
 
-  it("evidencePrompt 存在时作为独立的 system 段追加在最后", () => {
-    const messages = buildContextMessages([], "问题", { evidencePrompt: "证据 [S1]" });
-    expect(messages.at(-1)).toEqual({ role: "system", content: "证据 [S1]" });
+  it("无证据时不插入空的 system 段", () => {
+    const built = buildAnswerContext([], "问题", {
+      appendUser: true,
+      evidence: [],
+      renderEvidence: render,
+    });
+    expect(built.messages.filter((m) => m.role === "system")).toHaveLength(1);
+    expect(built.evidenceMarkers).toEqual([]);
+  });
+
+  it("证据段作为独立 system 段追加在最后", () => {
+    const built = buildAnswerContext([], "问题", {
+      appendUser: true,
+      evidence: evidenceItems,
+      renderEvidence: render,
+    });
+    expect(built.messages.at(-1)?.role).toBe("system");
+    expect(built.messages.at(-1)?.content).toContain("[S1]");
   });
 
   it("capabilityHint 只挂在 system 提示上", () => {
-    const messages = buildContextMessages([], "问题", { capabilityHint: "\n\n提示" });
-    expect(messages[0].content).toContain("提示");
-    expect(messages.at(-1)?.content).toBe("问题");
+    const built = buildAnswerContext([], "问题", {
+      appendUser: true,
+      capabilityHint: "\n\n能力提示",
+      evidence: [],
+      renderEvidence: render,
+    });
+    expect(built.messages[0].content).toContain("能力提示");
+    expect(built.messages.at(-1)?.content).toBe("问题");
   });
 });

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { KnowledgeConfig } from "./config";
 import { createHealthChecker, type HealthChecker, type HealthVerdict } from "./health";
-import { createTurnGuard, retrieveKnowledge, type TurnGuard } from "./client";
+import { createTurnGuard, MAX_QUERY_CHARS, retrieveKnowledge, type TurnGuard } from "./client";
 import type { KnowledgeOutcome } from "./types";
 
 /**
@@ -79,6 +79,24 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
     return { outcome: { kind: "skipped", reason: "disabled" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
   }
 
+  // R6：空白、超长、已取消的请求在**健康请求之前**直接跳过，省掉一次网络
+  const query = (options.query ?? "").trim();
+  if (!query) {
+    return { outcome: { kind: "skipped", reason: "empty_query" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+  }
+  if (query.length > MAX_QUERY_CHARS) {
+    return { outcome: { kind: "skipped", reason: "query_too_long" }, injectable: false, health: "skipped", elapsedMs: 0, guard };
+  }
+  if (options.signal?.aborted) {
+    return {
+      outcome: { kind: "failed", mode: config.mode, reason: "aborted", elapsedMs: 0 },
+      injectable: false,
+      health: "skipped",
+      elapsedMs: 0,
+      guard,
+    };
+  }
+
   const budgetMs = Math.max(1, options.budgetMs ?? config.timeoutMs);
   const deadline = startedAt + budgetMs;
   const remaining = () => deadline - (options.now ?? Date.now)();
@@ -115,7 +133,7 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   // 3) 检索：版本取自核验快照
   const outcome = await retrieveKnowledge({
     config,
-    query: options.query,
+    query,
     expectedIndexVersion: health.snapshot.indexVersion ?? "",
     guard,
     signal,
@@ -125,7 +143,8 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
 
   // 4) 失败按需失效缓存（TTL 限流避免风暴）
   if (outcome.kind === "failed" && (outcome.reason === "unavailable" || outcome.reason === "index_mismatch")) {
-    checker.invalidate();
+    // 失败驱动：进入有界冷却，避免连续 503/版本不符时反复重检
+    checker.invalidate({ cooldownMs: 5_000 });
   }
 
   const injectable = config.mode === "answer" && outcome.kind === "ok" && outcome.response.hits.length > 0;

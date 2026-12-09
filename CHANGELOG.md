@@ -2,6 +2,30 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-C/D 集中整改 R1–R7（2026-12-09）
+
+- **R1 Docker**：`LEMO_KNOWLEDGE_*` 从 pocketbase.environment 移到 **web.environment**（`docker compose config`
+  实测仅 web 持有），默认 `false`/`off`，URL `http://knowledge:8091`，knowledge profile 仍关闭。
+- **R2 预算与兼容**：off/shadow 走与原版**完全一致**的 `buildContextMessages`；answer 新增
+  `buildAnswerContext`，统一 system+问题+历史+证据 ≤ 8000 字符；先丢旧历史、再缩减证据；
+  本轮问题永不裁剪；`regenerate` 从历史尾部摘出本条问题，检索与生成共用同一问题；
+  引用白名单按**最终注入**证据生成；token 预算明确为估算并计入包装开销。
+- **R3 提示词与降级**：新增 answer 专用能力提示（只可获取授权公开知识、无权私人/未发布/实时数据、
+  不得编造、sufficient 不等于证据正确完整、混合问题分开答、只能用已给编号），与系统提示冲突时以它为准；
+  无证据（空命中/健康失败/超时/全被过滤）统一提示；`boundary_note` 仅作非可信提示，`clarify_prompt`
+  不再机械注入。
+- **R4 流式引用**：answer 一律建过滤器（无证据时空白名单）；支持任意长度数字、嵌套方括号、跨 chunk；
+  未闭合缓冲上限 16 字符；落库与推送正文一致。
+- **R5 健康与超时**：失效世代的等待者返回 `invalidated`；保留旧世代不写缓存/不清新 inflight；
+  新增失败驱动的有界冷却（5s）防 503 风暴；健康与检索共享 1500ms；区分用户取消/Agent 总超时
+  （不调生成模型）与知识检索自身超时（降级继续）；提前退出时结算 0/0 并释放并发槽。
+- **R6 任务路由**：纯计算任务保守短路（四条同时满足才跳过检索），不查健康、零检索；
+  空白/超长/已取消在健康请求之前跳过；不新增意图模型或 LLM 规划调用。
+- **R7 真实链路测试**：新增 11 例贯通测试（真实路由 + runKnowledgeTurn + HTTP 客户端 +
+  上下文构建 + runAgent；PB/provider 为 fake，知识服务为本地真实 HTTP），覆盖 9 类场景。
+- **验证**：`tsc` 0；`npm test` **1065 passed / 37 skipped**（125 文件）；`next build` 0；知识相关 116 例。
+- **未做**：P2-E（引用 UI、历史字段迁移）、真实模型评测（BLOCKED，需合规凭据）。
+
 ## 未发布 · 小乐知识引擎 P2-C/D 本地接线（2026-12-09）
 
 - **前置**：PR #135 已合并（main `4eec620`）；本批在 `E:\LEMO-knowledge-p2cd` / `feat/knowledge-p2cd`

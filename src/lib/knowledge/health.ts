@@ -39,6 +39,7 @@ export type HealthSnapshot = {
 };
 
 export type HealthFailureReason =
+  | "invalidated"
   | "unavailable"
   | "schema_error"
   | "mode_mismatch"
@@ -64,7 +65,8 @@ export type HealthVerdict =
 export type HealthChecker = {
   check(signal?: AbortSignal): Promise<HealthVerdict>;
   networkCalls(): number;
-  invalidate(): void;
+  /** 使缓存失效；`cooldownMs` > 0 时进入有界冷却（失败驱动场景使用） */
+  invalidate(options?: { cooldownMs?: number }): void;
 };
 
 export type HealthCheckerOptions = {
@@ -148,6 +150,9 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
   let generation = 0;
   let inflight: Promise<HealthVerdict> | null = null;
   let inflightGeneration = -1;
+  /** R5：失效后的有界冷却，避免连续 503/版本不符反复 invalidate 绕过 TTL */
+  let cooldownUntil = 0;
+  let lastFailure: HealthVerdict | null = null;
 
   async function performCheck(): Promise<HealthVerdict> {
     const checkedAt = now();
@@ -202,6 +207,10 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
       if (signal?.aborted) return ABORTED;
 
       const at = now();
+      // 冷却期：不再打服务，直接复用上次失败结论（有界，不雪崩）
+      if (at < cooldownUntil && lastFailure) {
+        return raceWithSignal(Promise.resolve(lastFailure), signal);
+      }
       if (cached && at - cachedAt < ttlMs) return raceWithSignal(Promise.resolve(cached), signal);
 
       if (!inflight || inflightGeneration !== generation) {
@@ -212,6 +221,7 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
           if (generation === current) {
             cached = verdict;
             cachedAt = now();
+            lastFailure = verdict.ok ? null : verdict;
           }
           // T1：旧世代也不得清除新世代的 inflight（否则会重复发请求）
           if (inflight === task) {
@@ -223,15 +233,30 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
         inflight = task;
       }
       // 共享检查**不绑定**调用方 signal；只在等待侧做各自取消
-      return raceWithSignal(inflight, signal);
+      const startedGeneration = generation;
+      const verdict = await raceWithSignal(inflight, signal);
+      // R5：等待期间发生过 invalidate → 旧结果不得作为有效核验交给调用方
+      if (generation !== startedGeneration) {
+        return { ok: false, checkedAt: now(), reason: "invalidated" };
+      }
+      return verdict;
     },
     networkCalls: () => calls,
-    invalidate() {
+    invalidate(options) {
       generation += 1;
       cached = null;
       cachedAt = 0;
       inflight = null;
       inflightGeneration = -1;
+      const cooldown = Math.max(0, Math.min(options?.cooldownMs ?? 0, ttlMs));
+      if (cooldown > 0) {
+        // 有界冷却：这段时间内不重复打服务，避免"检索失败 → 立即重检"风暴
+        cooldownUntil = now() + cooldown;
+        lastFailure = { ok: false, checkedAt: now(), reason: "invalidated" };
+      } else {
+        cooldownUntil = 0;
+        lastFailure = null;
+      }
     },
   };
 }
