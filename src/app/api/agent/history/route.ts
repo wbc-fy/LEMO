@@ -2,6 +2,8 @@ import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
+import { attachInternalKey } from "@/lib/agent/pbInternal";
+import { parseStoredCitations } from "@/lib/knowledge/citation-metadata";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 async function authed(req: Request) {
@@ -16,6 +18,9 @@ async function authed(req: Request) {
   }
   const pb = new PocketBase(pbBase());
   pb.authStore.save(token, { id: bearer.uid, collectionId: "users", collectionName: "users" });
+  /* R2：citations 在 PB schema 层 hidden，只有带内部凭证的可信服务端路径才恢复序列化。
+     浏览器直读 PB 永远拿不到原始引用；本路由读取后再按当前授权注册表二次校验。 */
+  attachInternalKey(pb);
   return { pb };
 }
 
@@ -40,6 +45,9 @@ export async function GET(req: Request) {
         ok: true,
         messages: rows.map((r) => ({
           id: r.id, role: r.role, content: r.content, status: r.status, toolResults: r.toolResults ?? [],
+          /* P2-E：旧消息无 citations 字段 → []；读取时重新按当前授权注册表校验，
+             撤权/伪造来源不会通过历史接口复活。 */
+          citations: parseStoredCitations(r.citations),
         })),
       });
     }

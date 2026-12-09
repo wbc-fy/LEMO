@@ -1,15 +1,19 @@
 "use client";
 
-/** 对话消息：用户=右侧主色气泡；小乐=头像 + 白底气泡 + 工具卡 + 复制/重新生成。 */
+/** 对话消息：用户=右侧主色气泡；小乐=头像 + 白底气泡 + 工具卡 + 引用来源 + 复制/重新生成。 */
 import { useState } from "react";
 import { copyText } from "@/lib/utils";
+import AgentCitations, { citationDomId } from "./AgentCitations";
 import AgentToolCard from "./AgentToolCard";
+import CitationText from "./CitationText";
 import { useAgentStore, type UiMessage } from "./agentStore";
 
 export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; canRegenerate?: boolean }) {
   const regenerate = useAgentStore((s) => s.regenerate);
   const streaming = useAgentStore((s) => s.streaming);
   const [copied, setCopied] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [activeMarker, setActiveMarker] = useState<string | null>(null);
 
   if (msg.role === "user") {
     return (
@@ -23,6 +27,19 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
   const empty = !msg.content && msg.tools.length === 0;
   const failed = msg.status === "error";
   const aborted = msg.status === "aborted";
+  const citationMarkers = new Set(msg.citations.map((citation) => citation.marker));
+
+  const revealCitation = (marker: string) => {
+    setSourcesOpen(true);
+    setActiveMarker(marker);
+    /* 展开发生在下一帧；滚动/聚焦放到 setTimeout，保证 DOM 已挂载。 */
+    window.setTimeout(() => {
+      const el = document.getElementById(citationDomId(msg.id, marker));
+      if (!el) return;
+      el.scrollIntoView({ block: "nearest" });
+      el.focus({ preventScroll: true });
+    }, 0);
+  };
 
   return (
     <div className="lm-agentmsg">
@@ -30,7 +47,9 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
       <img className="lm-agentmsg__avatar" src="/mascot/avatar.webp" alt="" />
       <div className="lm-agentmsg__body">
         <div className="lm-agentmsg__bubble">
-          {msg.content ? <p className="lm-agentmsg__text">{msg.content}</p> : null}
+          {msg.content ? (
+            <CitationText text={msg.content} markers={citationMarkers} onMarkerClick={revealCitation} />
+          ) : null}
           {isStreaming && !msg.content ? (
             <span className="lm-agentmsg__typing" role="status" aria-label="小乐正在思考">
               <i />
@@ -50,6 +69,18 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
           {failed ? <p className="lm-agentmsg__note">{empty ? "这次没答上来，点「重新生成」再试一次。" : "回答中断了，可以重新生成。"}</p> : null}
           {!isStreaming && !failed && !aborted && empty ? <p className="lm-agentmsg__note">这次没有回答，再试一次？</p> : null}
         </div>
+        {!isStreaming && msg.citations.length > 0 ? (
+          <AgentCitations
+            baseId={msg.id}
+            citations={msg.citations}
+            open={sourcesOpen}
+            activeMarker={activeMarker}
+            onToggle={() => {
+              if (sourcesOpen) setActiveMarker(null);
+              setSourcesOpen(!sourcesOpen);
+            }}
+          />
+        ) : null}
         {!isStreaming && (!empty || failed) ? (
           <div className="lm-agentmsg__actions">
             {msg.content ? (

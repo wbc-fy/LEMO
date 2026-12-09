@@ -35,6 +35,13 @@ export interface E2EState {
   /** Batch 02A：公开作品总数（排序分页用例的跨页基准） */
   partsTotal: number;
   designers: { total: number; pageSize: number; keyword: string; keywordTotal: number };
+  /** P2-E：爱丽丝的引用历史会话（手机/桌面引用展示用例） */
+  agent: {
+    conversationId: string;
+    title: string;
+    question: string;
+    answer: string;
+  };
 }
 
 const file = process.env.E2E_STATE_FILE;

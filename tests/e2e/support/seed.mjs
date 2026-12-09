@@ -150,6 +150,52 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   }
 
   const designersTotal = PAGE_DESIGNERS + 3; // 分页 25 + 爱丽丝（搜索夹具作者）+ 竞态 2
+  /* P2-E：给爱丽丝一条带 citations 的历史会话（真实 PB schema + 钩子 + 历史接口读取）。
+     超管直写视为可信；引用元数据本身会由历史接口按当前 20 篇授权注册表二次校验/重建。
+     第二条摘录故意很长，用来覆盖移动端长文本换行与滚动。 */
+  const agentTitle = "E2E 引用历史";
+  const agentQuestion = "发布笔记最多几张图，工具箱在哪";
+  const agentAnswer = "发布笔记最多 9 张图 [S1]，工具箱在底部导航 [S2]。";
+  const agentConversation = await api.create("agent_conversations", {
+    ownerId: alice.id,
+    title: agentTitle,
+    lastMessageAt: new Date().toISOString(),
+  });
+  await api.create("agent_messages", {
+    conversationId: agentConversation.id,
+    ownerId: alice.id,
+    role: "user",
+    content: agentQuestion,
+    status: "done",
+  });
+  await api.create("agent_messages", {
+    conversationId: agentConversation.id,
+    ownerId: alice.id,
+    role: "assistant",
+    content: agentAnswer,
+    status: "done",
+    citations: [
+      {
+        marker: "S1",
+        title: "客户端伪造标题会被重建",
+        section: "图片数量",
+        excerpt: "单帖最多 9 张图。",
+        href: "https://evil.example/x",
+        sourceId: "docs/help/publish-note.md",
+        indexVersion: "idx2.e2e",
+      },
+      {
+        marker: "S2",
+        title: "工具箱",
+        section: "长文本布局",
+        excerpt: "工具箱在底部导航。".repeat(50),
+        href: "/help",
+        sourceId: "docs/help/tools.md",
+        indexVersion: "idx2.e2e",
+      },
+    ],
+  });
+
   const state = {
     runId,
     accounts: { alice, bob, raceOld, raceNew },
@@ -159,6 +205,12 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     designers: { total: designersTotal, pageSize: 20, keyword: "分页", keywordTotal: PAGE_DESIGNERS },
     /** 排序用例的公开作品总数（分页跨页断言用） */
     partsTotal: seededParts.length,
+    agent: {
+      conversationId: String(agentConversation.id),
+      title: agentTitle,
+      question: agentQuestion,
+      answer: agentAnswer,
+    },
   };
 
   const listed = await api.list("mod_parts", "?perPage=1&filter=status%3D%22published%22");

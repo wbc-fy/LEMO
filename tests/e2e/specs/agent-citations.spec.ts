@@ -1,0 +1,98 @@
+import path from "node:path";
+
+import { expect, test } from "../support/fixtures";
+import { loginAs } from "../support/helpers";
+import { state } from "../support/state";
+
+/**
+ * P2-E 引用展示（真实 Next + 临时 PB + 历史里的 citations）。
+ *
+ * 覆盖：首屏无知识请求、默认收起、展开一条/多条来源、正文 [S1] 关联、
+ * 移动端滚动/点击/长文本、桌面与移动端截图。
+ */
+
+async function openSeededAgent(page: import("@playwright/test").Page) {
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/agent");
+  const mobile = (page.viewportSize()?.width ?? 1280) < 960;
+  if (mobile) await page.getByRole("button", { name: "历史会话" }).click();
+  const item = page.getByRole("button", { name: state.agent.title, exact: true });
+  await expect(item).toBeVisible({ timeout: 20_000 });
+  await item.click();
+  await expect(page.getByText(state.agent.answer)).toBeVisible({ timeout: 20_000 });
+}
+
+async function expectCitationArea(
+  page: import("@playwright/test").Page,
+  screenshotName: string,
+  expectScrollable: boolean,
+) {
+  const toggle = page.getByRole("button", { name: /回答依据/ });
+  await expect(toggle).toBeVisible();
+  await expect(page.locator(".lm-agentcites__item")).toHaveCount(0);
+  const base = screenshotName.replace(/\.png$/, "");
+  await page.screenshot({ path: path.join(process.cwd(), "e2e-artifacts", `${base}-collapsed.png`) });
+
+  await toggle.click();
+  const cards = page.locator(".lm-agentcites__item");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText("发布笔记");
+  await expect(cards.nth(0)).toContainText("图片数量");
+  await expect(cards.nth(0)).toContainText("单帖最多 9 张图。");
+  /* 历史里的伪造标题/外链不会出现 */
+  await expect(page.getByText("客户端伪造标题会被重建")).toHaveCount(0);
+  await expect(cards.nth(0).getByRole("link", { name: "打开帮助页面" })).toHaveAttribute("href", "/help");
+
+  /* 收起后点正文 marker：自动展开并定位到对应来源 */
+  await toggle.click();
+  await expect(cards).toHaveCount(0);
+  await page.getByRole("button", { name: "查看来源 S2" }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1)).toHaveClass(/lm-agentcites__item--active/);
+  await expect(cards.nth(1)).toBeInViewport();
+
+  /* 长摘录换行、无横向溢出；消息区可滚动 */
+  await expect(cards.nth(1)).toContainText("工具箱在底部导航。");
+  const layout = await page.evaluate(() => {
+    const body = document.querySelector(".lm-agentbody") as HTMLElement | null;
+    return {
+      noHorizontalOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1,
+      scrollable: !!body && body.scrollHeight > body.clientHeight,
+    };
+  });
+  expect(layout.noHorizontalOverflow).toBe(true);
+  if (expectScrollable) expect(layout.scrollable).toBe(true);
+
+  await page.screenshot({ path: path.join(process.cwd(), "e2e-artifacts", `${base}-expanded.png`), fullPage: false });
+}
+
+test.describe("P2-E 引用展示 · 桌面", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("桌面：默认收起、展开、marker 关联与长文本", async ({ page, network }) => {
+    await openSeededAgent(page);
+    const knowledgeRequests = network.requests.filter((url) =>
+      /knowledge|\/v1\/retrieve|\/healthz|:8091/.test(url),
+    );
+    expect(knowledgeRequests).toEqual([]);
+    await expectCitationArea(page, "p2e-citations-desktop.png", false);
+  });
+});
+
+for (const viewport of [
+  { name: "iphone-390", width: 390, height: 844 },
+  { name: "android-412", width: 412, height: 915 },
+]) {
+  test.describe(`P2-E 引用展示 · ${viewport.name}`, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test(`${viewport.name}：滚动、展开、点击与长文本布局`, async ({ page, network }) => {
+      await openSeededAgent(page);
+      const knowledgeRequests = network.requests.filter((url) =>
+        /knowledge|\/v1\/retrieve|\/healthz|:8091/.test(url),
+      );
+      expect(knowledgeRequests).toEqual([]);
+      await expectCitationArea(page, `p2e-citations-${viewport.name}.png`, true);
+    });
+  });
+}
