@@ -2,6 +2,31 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2 第一批（接入审计 + 客户端与开关，2026-12-09）
+
+- **前置**：PR #134 已合并（main `ff5e7bf`，合并后 CI 七项全绿）；本批在独立工作树
+  `E:\LEMO-knowledge-p2` / 分支 `feat/knowledge-p2` 进行，未动主工作树。
+- **P2-A 审计**：`docs/audit/2026-12-09-knowledge-p2a-integration-audit.md` 记录真实调用链
+  （认证 → 限流 → 去重 → 额度 → 会话/历史 → 页面上下文 → `buildContextMessages` → `runAgent` → SSE → 落库 → 结算）、
+  SSE 事件面、Provider 契约、并发/额度机制与工具集；确定唯一接入点为
+  `buildContextMessages` 与 `runAgent` 之间。
+- **P2-B 客户端与开关**（新增，**尚未接线**）：
+  - `src/lib/knowledge/config.ts`：`LEMO_KNOWLEDGE_ENABLED/MODE/URL/TIMEOUT_MS/TOP_K`；
+    默认全关；未知模式降级 `off`；URL 只读服务端 env，仅 http/https 且拒绝含凭据地址；
+    超时夹紧 200–10000ms、TopK 1–10。
+  - `src/lib/knowledge/client.ts`：单次检索（`createTurnGuard` 保证每轮至多一次）、
+    1500ms 预算、可取消、**失败不抛**（timeout/unavailable/aborted/schema_error/index_mismatch/http_error）、
+    不重试、`redirect: "error"`、索引版本校验。
+  - `src/lib/knowledge/types.ts`：与知识服务 `/v1/retrieve` 对应的最小契约类型。
+- **测试**：新增 `tests/lib/knowledge-config.test.ts`（8）、`tests/lib/knowledge-client.test.ts`（14）、
+  `tests/lib/knowledge-agent-isolation.test.ts`（3）——覆盖 off 零请求、空查询、单轮去重、
+  503/超时/取消/结构错误/版本不匹配、请求体与路径，以及"编排器与上下文模块不得引用知识模块"
+  的隔离断言（防止本批悄悄改变 Agent 行为）。
+- **env 模板**：`.env.example` 与 `.env.production.example` 追加 5 个 `LEMO_KNOWLEDGE_*` 占位（默认关闭）。
+- **行为变化**：**无**。知识模块未被任何运行路径引用；`off` 为唯一默认。
+- **验证**：`tsc --noEmit` 0；`npm test` 974 passed / 37 skipped（114 文件）；`next build` 0。
+- **下一批**：P2-C 路由接线（三条任务路径）、P2-D 证据注入，需本批复审通过后再动。
+
 ## 未发布 · 小乐知识引擎 P1-B 阶段放行调整（2026-12-09）
 
 - **所有者决策（方案 A）**：接受 G13-b 未通过的实际结果与检索层已知限制，调整 P1-B 阶段放行条件，
