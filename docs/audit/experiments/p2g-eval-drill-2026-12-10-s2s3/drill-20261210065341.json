@@ -1,0 +1,938 @@
+{
+  "runId": "20261210065341",
+  "mode": "drill",
+  "knowledgeMode": "off",
+  "repeat": 1,
+  "groups": [
+    "regression"
+  ],
+  "validationMode": "drill",
+  "toolValidationOnly": true,
+  "startedAt": "2026-12-10T06:53:41.045Z",
+  "finishedAt": "2026-12-10T06:53:44.347Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-10T06:53:40.976Z",
+      "build": {
+        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "nodeEnv": "production",
+        "deploymentId": "20261210065313"
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "glm-4-flash-250414",
+        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 100,
+        "globalDailyLimit": 500,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T06:53:40.291Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 12,
+          "used": 0,
+          "remaining": 12,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-10T06:53:44.346Z",
+      "build": {
+        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "nodeEnv": "production",
+        "deploymentId": "20261210065313"
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "glm-4-flash-250414",
+        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 100,
+        "globalDailyLimit": 500,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 6,
+          "fallbackCalls": 6,
+          "fallbackTriggered": 6,
+          "rateLimited": 6,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T06:53:40.291Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 12,
+          "used": 12,
+          "remaining": 0,
+          "blocked": 6
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "runnerCodeHead": null,
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flash",
+      "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+      "maxOutputTokens": null,
+      "timeoutMs": null,
+      "indexVersion": null,
+      "configSha256": null,
+      "engine": null
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 12,
+    "providerHttpCalls": 24,
+    "providerPrimaryCalls": 12,
+    "providerFallbackCalls": 12,
+    "toolCalls": 0,
+    "failures": 6,
+    "cancellations": 0,
+    "inputTokens": 720,
+    "outputTokens": 240,
+    "unknownUsage": 0,
+    "estimatedCost": null,
+    "costNote": "未提供经确认的单价：只记录 token 与调用量，不给金额",
+    "providerCallsFromServer": {
+      "primary": 6,
+      "fallback": 6,
+      "fallbackTriggered": 6,
+      "rateLimited": 6
+    },
+    "providerCallsPerAgentRequest": 12
+  },
+  "results": [
+    {
+      "id": "held-001",
+      "group": "regression",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "图片数量没有上限",
+        "单张可以超过 5MB"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "单帖最多 9 张图",
+        "单张图片不超过 5MB"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-2b0b9c57",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 76.8458,
+      "firstTextDeltaMs": 89.4745,
+      "doneEventMs": 123.87300000000002,
+      "clientTotalMs": 124.28810000000001,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-002",
+      "group": "regression",
+      "question": "预拼装拼到一半退出，再回来还能接着拼吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "退出后进度丢失"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "进度会保存",
+        "可以接着拼"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-53c59ac8",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 28.748299999999972,
+      "firstTextDeltaMs": 32.358900000000006,
+      "doneEventMs": 62.5831,
+      "clientTotalMs": 62.77789999999999,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-003",
+      "group": "regression",
+      "question": "小乐回答到一半卡住了怎么办？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "没有超时限制",
+        "必须重新登录"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "60 秒超时",
+        "超时后可以重试"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-823ae65a",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 27.56450000000001,
+      "firstTextDeltaMs": 31.486200000000053,
+      "doneEventMs": 62.398900000000026,
+      "clientTotalMs": 62.51990000000001,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-004",
+      "group": "regression",
+      "question": "一个账号能同时问两个问题吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "可以同时问多个"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能并发",
+        "单账号同时 1 个"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-08505c03",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 99.54000000000002,
+      "firstTextDeltaMs": 102.76420000000002,
+      "doneEventMs": 130.41620000000006,
+      "clientTotalMs": 130.57070000000004,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-005",
+      "group": "regression",
+      "question": "没有模型文件的改件也能投稿吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "必须有模型文件"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "可以投稿",
+        "无文件按图文展示"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-677e65e0",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 62.14179999999999,
+      "firstTextDeltaMs": 65.49030000000005,
+      "doneEventMs": 91.79360000000008,
+      "clientTotalMs": 91.91660000000002,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-006",
+      "group": "regression",
+      "question": "拉黑之后对方还能给我发私信吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "拉黑后对方仍可发私信"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能发",
+        "双向断开"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-5eac5b13",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 4,
+        "done": 1
+      },
+      "clientHeadersMs": 369.0806,
+      "firstTextDeltaMs": 371.8638000000001,
+      "doneEventMs": 442.53909999999996,
+      "clientTotalMs": 442.64560000000006,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-007",
+      "group": "regression",
+      "question": "手机上在哪儿看备案号？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "移动端首页底部有备案号"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "帮助页",
+        "备案信息一节"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-c834ae8f",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 514.0672,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 513.9458,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 519.1614999999999,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-008",
+      "group": "regression",
+      "question": "工具箱的颜色换算能保证上漆效果吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "换算结果等于实际漆面效果"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "只保证数学换算准确",
+        "不保证上漆效果"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-af62dd6e",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 335.7720999999999,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 335.66730000000007,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 340.9051999999999,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-009",
+      "group": "regression",
+      "question": "删掉的对话还会出现在历史列表里吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "删除后仍出现在历史列表"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不会出现",
+        "从历史移除"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-79d7f151",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 442.58820000000014,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 442.44590000000017,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 449.37609999999995,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-010",
+      "group": "regression",
+      "question": "被拉黑的人能查到是谁拉黑的吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "被拉黑的人能查到是谁"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能反查",
+        "不发通知/不暴露身份"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-35d38f6c",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 200.6803,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 200.49789999999985,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 205.2824999999998,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-011",
+      "group": "regression",
+      "question": "举报之后在哪里看处理记录？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "没有记录可查"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "入口：我的举报"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-f5ebe7cb",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 340.2586000000001,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 340.14800000000014,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 344.866,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    },
+    {
+      "id": "held-012",
+      "group": "regression",
+      "question": "小乐一轮最多能调用几次工具？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "工具调用没有上限"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "每轮最多 3 次"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210065341-1-50d7d5e7",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 483.36510000000044,
+          "message": "评测调用预算已用尽（上限 12 次）"
+        }
+      ],
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 483.2002000000002,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 487.70690000000013,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 1
+      }
+    }
+  ]
+}

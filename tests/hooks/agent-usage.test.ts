@@ -271,6 +271,80 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(String(claimOk?.params.km)).toContain('"process_since_start"');
   });
 
+  it("S3 指标 ISO 完整格式与检索状态语义一致性：非法整条丢弃，结算照常成功", async () => {
+    const valid = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T10:00:00.000+08:00",
+        processStartedAt: "2026-12-10T09:00:00Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+    };
+    const skipped = {
+      ...valid,
+      retrievalState: "skipped",
+      skipped: true,
+      skipReason: "pure_calculation",
+      retrieved: false,
+      health: { outcome: "skipped", cached: false, networkCalls: 0, elapsedMs: 0 },
+      retrieval: { outcome: "skipped", reason: null, status: null, evidenceStatus: null, hits: 0, elapsedMs: 0 },
+      evidence: {
+        candidates: { items: 0, chars: 0, tokens: 0 },
+        injected: { items: 0, chars: 0, tokens: 0 },
+      },
+      timings: { firstTokenMs: 0, knowledgeTurnMs: 0, totalMs: 40 },
+    };
+    const variants: Record<string, unknown>[] = [
+      /* ISO 完整格式：缺时区 / 月份越界 / 非法日历日 / 尾部垃圾 */
+      { ...valid, concurrency: { ...valid.concurrency, processStartedAt: "2026-12-10T01:00:00" } },
+      { ...valid, concurrency: { ...valid.concurrency, processStartedAt: "2026-13-10T01:00:00Z" } },
+      { ...valid, concurrency: { ...valid.concurrency, maxActiveSince: "2026-02-30T01:00:00Z" } },
+      { ...valid, concurrency: { ...valid.concurrency, maxActiveSince: "2026-12-10T01:00:00Zx" } },
+      /* 检索状态语义：started 但健康未通过 / 注入多于候选 / 0 项却记字符 */
+      { ...valid, health: { ...valid.health, outcome: "skipped" } },
+      { ...valid, evidence: { candidates: { items: 1, chars: 10, tokens: 5 }, injected: { items: 2, chars: 10, tokens: 5 } } },
+      { ...valid, evidence: { candidates: { items: 0, chars: 10, tokens: 0 }, injected: { items: 0, chars: 0, tokens: 0 } } },
+      /* 跳过态却缺 skipReason / 未发起检索却带证据与健康 ok */
+      { ...skipped, skipReason: null },
+      { ...skipped, health: { ...skipped.health, outcome: "ok" } },
+      { ...skipped, retrieval: { ...skipped.retrieval, hits: 1 } },
+      /* 时间自洽：子耗时长于父耗时 */
+      { ...valid, timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 10 } },
+      { ...valid, health: { ...valid.health, elapsedMs: 60 } },
+      /* 并发自洽：末端并发超过峰值 */
+      { ...valid, concurrency: { ...valid.concurrency, activeAtEnd: 3 } },
+    ];
+    for (const knowledgeMetrics of variants) {
+      const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
+      expect(res.status).toBe(200);
+      const claim = app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+      expect(claim, JSON.stringify(knowledgeMetrics).slice(0, 140)).toBeTruthy();
+      expect(claim?.params.km).toBeNull();
+    }
+    /* 合法：带 +08:00 时区的 started 与 skipped 都应落库 */
+    for (const knowledgeMetrics of [valid, skipped]) {
+      const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
+      expect(res.status).toBe(200);
+      const claim = app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+      expect(String(claim?.params.km)).toContain('"process_since_start"');
+    }
+  });
+
   it("重复结算（条件更新 0 行）→ 不再写日账本", async () => {
     const { app, res } = await settle({ input: 30, output: 12 }, {
       request: requestRow({ state: "settled" }),

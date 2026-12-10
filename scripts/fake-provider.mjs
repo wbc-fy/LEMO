@@ -50,6 +50,15 @@ const server = createServer((req, res) => {
     }
     const question = lastUser(payload.messages);
     const slow = question.includes("[slow]");
+    /* P2-G S1 演练：让主模型固定 429，从而触发一次回落 —— 用于证明
+       "回落也计入 Provider 调用预算" 且预算用尽后不再发请求。 */
+    const forcePrimary429 = process.env.FAKE_PROVIDER_PRIMARY_429 === "1";
+    const isPrimaryModel = /glm-4\.7/.test(String(payload.model ?? ""));
+    if (forcePrimary429 && isPrimaryModel) {
+      res.writeHead(429, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "fake provider 主模型繁忙" } }));
+      return;
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache",
@@ -57,9 +66,17 @@ const server = createServer((req, res) => {
     });
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     if (slow) await wait(delayMs);
-    const answer = question.includes("[calc]")
-      ? "比例换算：125 mm（fake provider 固定结果）。"
-      : "这是 fake provider 的固定回答，用于联合运行接线与资源测试。";
+    /* P2-G R7：评测工具演练用的确定性回答。
+       - 有证据块时引用 [S1]，让 SSE citations 事件真的产生；
+       - `[nosrc]` 让模型"引用"服务端没返回的编号，用于验证虚假引用会被判失败；
+       - 仍是 fake，不代表任何真实模型质量。 */
+    const hasEvidence = JSON.stringify(payload.messages ?? []).includes("证据结束");
+    const fakeCite = question.includes("[nosrc]");
+    let answer;
+    if (fakeCite) answer = "根据 [S9] 的说明，这一项已经确认（fake provider 故意伪造引用）。";
+    else if (hasEvidence) answer = "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。";
+    else if (question.includes("[calc]")) answer = "比例换算：125 mm（fake provider 固定结果）。";
+    else answer = "这是 fake provider 的固定回答，用于联合运行接线与资源测试。";
     const chunks = [answer.slice(0, 12), answer.slice(12, 28), answer.slice(28)];
     for (const text of chunks) {
       if (res.writableEnded) return;

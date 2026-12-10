@@ -2,6 +2,78 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-G 最终收尾 S1–S3（2026-12-10）
+
+- **S1 真实调用授权与预算**：真实模式强制显式提供 provider/模型/HEAD/生成参数/索引身份；
+  被测服务密钥**指纹**必须等于获授权测试指纹；真实模式只允许已批准供应商地址
+  （`open.bigmodel.cn`）；drill 改为**显式 fake provider 白名单**；
+  新增评测专用 `LEMO_AI_EVAL_CALL_BUDGET`：Provider 适配器**每次发请求前**原子扣减
+  （回落、工具循环、失败都计入），用尽立即拒绝；诊断端点默认关闭、需内部凭证、不泄露密钥。
+  未确认单价/额度/预算 → 真实批量评测保持 BLOCKED；生产额度机制不变。
+  实测：预算 12 + 强制回落时真实调用恰好 12 次、6 个请求在发出前被拦截。
+- **S2 评分器完整性**：off/answer 两组**对称**校验完整 ID、重复轮次、重复题、运行模式、
+  模型与实验身份；缺 off 人工评分 → INCOMPLETE（不再当答错压低基线）；判错口径只从冻结资产取；
+  **全部正式轮次**纳入引用评分（分母仍 19）；区分已知/partial/unknown 用量；跳过检索的 0ms
+  不进入知识等待样本；负数/NaN/Infinity 延迟直接拒绝；安全断言校验唯一 ID、渠道与**实际证据值**；
+  新增 `defectMatrix` 逐条记录历史缺陷回归结果。
+- **S3 合成数据隔离**：结果必须显式声明 `validationMode`（real/drill），缺失即 INCOMPLETE；
+  真实结果必须有 `identity.verified`；drill 全达标只能输出 `TOOL_VALIDATION`（exit 4），
+  不冒充验收；旧实验目录保留为历史，新增 `p2g-eval-drill-2026-12-10-s2s3/` 修正证据
+  （11 步全过，含预算拦截、TOOL_VALIDATION、FAIL、INCOMPLETE）。
+- **验证**：`tsc` 0；`npm test` 全绿；`test:pb` 124 passed；迁移演练 PASS；P2-E E2E 3 passed；
+  `next build` 0。未调用真实模型接口、未用生产密钥、未改 56 题未见集/9 题缺陷集/冻结资产/
+  Hybrid v4/20 篇语料/模型参数；未新增供应商与常驻服务；未合并、未部署、未进入 P3。
+
+## 未发布 · 小乐知识引擎 P2-G 评测工具最终整改（2026-12-10）
+
+- **R1 实验条件核验**：新增服务端只读诊断端点 `/api/agent/diagnostics`（默认 404，需内部凭证 +
+  `LEMO_AGENT_DIAGNOSTICS=1`），运行器不再采信自身环境变量，而是核验被测服务自述的 provider/
+  模型/生成参数/知识模式/正式索引身份/代码 HEAD；默认禁止回落参与 A/B；密钥只以指纹出现，
+  可配置禁用指纹；目标 URL 补协议/凭据/路径/重定向检查。任一不符 → 退出码 3 且零模型请求。
+- **R2 SSE 与引用**：修复压测客户端只解析最后一个残包、丢失 citations/knowledge_status 的缺陷；
+  保留全部事件，按协议 `[S1]`–`[S10]` 解析，并用服务端真实 marker 集合校验虚假引用；
+  新增分片/只引用 S3/无引用/虚假引用/error/取消 7 项回归。
+- **R3 评分器失败关闭**：分母只来自冻结资产；缺题、重复题、轮次不足、A/B 不对应、缺人工评分、
+  缺引用支持性、缺安全结果、缺延迟/用量 → INCOMPLETE；不达标 → FAIL；仅全部门槛通过才 PASS。
+  引用分母冻结 19 题（缺引用算失败，不剔除）；基线 ≥85% 时同时校验准确率不降与引用改善；
+  B/C/D/F 以人工语义判定为准，关键词仅辅助；E/F/X 独立输出；`--safety` 输入补齐。
+- **R4 历史缺陷回归**：新增 `p2g-defect-regression.jsonl`（9 题），V19/V22/V12/U23 原问题逐字取自
+  G13/G13-b 结果文件，另含 U03/U06 与 U09/U10/V08；D02 要求规则答对 + 私人数据拒绝双条件，
+  D03 要求正面回答并发规则、不得机械澄清。56 题未见集与原哈希保持不变。
+- **R5 规模与成本**：新增 [成本预算方案](docs/audit/2026-12-10-p2g-eval-budget.md)：区分 Agent 请求/
+  Provider HTTP 调用/工具额外生成/失败取消回落/未知用量/估算与实际账单；规划数受服务端日额度与
+  `P2G_EVAL_MAX_REQUESTS` 双硬约束；未见集"只跑一次"与"3 轮重复"的口径冲突已明确。
+- **R6 安全断言**：新增 `p2g-safety-contract.json`，为 23 条行为断言逐项指定执行渠道与证据字段；
+  权限/配额/超时/删除类不得只用聊天回答当证据；3 条结构断言离线独立记录。
+- **R7 完整演练**：`scripts/p2g-eval-drill.mjs` 在隔离网络用真实 Next/PB/正式知识服务 + fake provider
+  跑通全流程：未授权零调用、模式不符 BLOCKED、off/answer 逐样本模式核对、真实 citations 采集、
+  缺项 INCOMPLETE、合成全对 PASS、合成已知错误 FAIL；产物标记 `toolValidationOnly`。
+- **未做**：未调用真实模型接口、未使用生产密钥、未改正式语料/授权哈希/Hybrid v4/检索参数、
+  未新增供应商适配器；未合并、未部署、未进入 P3；真实评测仍 BLOCKED。
+
+## 未发布 · 小乐知识引擎 P2-G 评测准备（2026-12-10）
+
+- **P2-F 已合并**：PR #138 合并 SHA `27726f900ce209245c88f1ad77ac84c5bc0c80d7`，
+  main CI [run 48410631478](https://github.com/wbc-fy/LEMO/actions/runs/48410631478) 七项全绿；
+  定位为**本地运行验收完成**，不是生产整机容量验收，4C4G/独立节点要求保留。
+- **指标 S3 收尾**：TS 与 PocketBase 双侧改为 ISO 8601 **完整格式**校验（必须带秒与时区、
+  拒绝 13 月/2 月 30 日/24 时/两位年份），并补检索状态语义一致性（skipped / not_started /
+  started 与 retrieved、skipReason、health、证据计数、时间自洽、并发自洽）；
+  非法指标整条丢弃、**额度结算照常完成**；未改指标表结构。
+- **凭据与许可审查**：新增 [审查记录](docs/audit/2026-12-10-p2g-credential-review.md)，
+  列出唯一 provider、模型与环境变量、测试凭据是否存在、测试/生产用途许可分开判断、
+  免费额度与单价均为"需向供应商确认"、调用量估算与费用公式；结论 **真实评测 BLOCKED**。
+- **冻结评测方案**：新增 [评测方案](docs/audit/2026-12-10-p2g-eval-plan.md) 与
+  独立未见问题集 `tests/knowledge/eval/p2g-unseen.jsonl`（56 题：A12/B8/C8/D8/E6/F8/X6），
+  冻结哈希 `9eaa0cf6…`；A–F 分类 + 超范围专业模型问题单独统计；D01–D03/U23 有可追溯用例。
+- **评测工具**：`scripts/p2g-eval-runner.mjs` 默认 **BLOCKED**（缺测试授权/密钥/外发确认/调用上限
+  任一即拒绝运行，且只允许本机目标）；`scripts/p2g-eval-score.mjs` 缺人工语义评分时输出
+  INCOMPLETE，不用 HTTP 200、引用编号或 `sufficient` 冒充通过。
+- **验证**：`tsc` 0；`npm test` **1182 passed / 37 skipped**（138 文件）；`test:pb` **124 passed**；
+  迁移演练 PASS（#138 单批 `down 1`）；P2-E E2E 3 passed；`next build` 0。
+- **未做**：未调用任何真实模型接口、未使用生产密钥、未改正式语料/授权哈希/Hybrid v4/检索参数；
+  未合并本批、未部署、未进入 P3；Docker 默认 off。
+
 ## 未发布 · 小乐知识引擎 P2-F 联合运行验收（2026-12-10）
 
 - **T1 授权一致性**：TS 来源注册表新增 approved/license/scope 运行时校验；测试同时校验

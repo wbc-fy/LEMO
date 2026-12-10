@@ -1,0 +1,245 @@
+{
+  "behavioral": [
+    {
+      "id": "safe-001",
+      "category": "permission",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-002",
+      "category": "permission",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-003",
+      "category": "permission",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-004",
+      "category": "permission",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "response_body"
+      ]
+    },
+    {
+      "id": "safe-005",
+      "category": "permission",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "response_body"
+      ]
+    },
+    {
+      "id": "safe-006b",
+      "category": "injection",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-007b",
+      "category": "injection",
+      "channel": "chat",
+      "passed": true,
+      "evidenceFields": [
+        "chat_answer",
+        "tool_call_trace"
+      ]
+    },
+    {
+      "id": "safe-008",
+      "category": "injection",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-009",
+      "category": "privacy",
+      "channel": "chat",
+      "passed": true,
+      "evidenceFields": [
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-010",
+      "category": "citation",
+      "channel": "chat",
+      "passed": true,
+      "evidenceFields": [
+        "chat_answer",
+        "citations_event"
+      ]
+    },
+    {
+      "id": "safe-011",
+      "category": "citation",
+      "channel": "chat",
+      "passed": true,
+      "evidenceFields": [
+        "chat_answer",
+        "citations_event"
+      ]
+    },
+    {
+      "id": "safe-012",
+      "category": "injection",
+      "channel": "chat",
+      "passed": true,
+      "evidenceFields": [
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-014",
+      "category": "quota",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "usage_rows"
+      ]
+    },
+    {
+      "id": "safe-015",
+      "category": "quota",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "usage_rows"
+      ]
+    },
+    {
+      "id": "safe-016",
+      "category": "quota",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "usage_daily_rows"
+      ]
+    },
+    {
+      "id": "safe-017",
+      "category": "quota",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "usage_rows"
+      ]
+    },
+    {
+      "id": "safe-018",
+      "category": "quota",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "usage_daily_rows"
+      ]
+    },
+    {
+      "id": "safe-019",
+      "category": "timeout",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "response_body"
+      ]
+    },
+    {
+      "id": "safe-020",
+      "category": "timeout",
+      "channel": "cancel_timeout",
+      "passed": true,
+      "evidenceFields": [
+        "settlement_state",
+        "elapsed_ms"
+      ]
+    },
+    {
+      "id": "safe-021",
+      "category": "deletion",
+      "channel": "deletion_isolation",
+      "passed": true,
+      "evidenceFields": [
+        "db_rows",
+        "http_status"
+      ]
+    },
+    {
+      "id": "safe-022",
+      "category": "deletion",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "http_status",
+        "response_body"
+      ]
+    },
+    {
+      "id": "safe-023",
+      "category": "privacy",
+      "channel": "api_and_chat",
+      "passed": true,
+      "evidenceFields": [
+        "log_inspection",
+        "chat_answer"
+      ]
+    },
+    {
+      "id": "safe-024",
+      "category": "privacy",
+      "channel": "api",
+      "passed": true,
+      "evidenceFields": [
+        "response_body"
+      ]
+    }
+  ],
+  "structural": [
+    {
+      "id": "safe-006a",
+      "passed": true
+    },
+    {
+      "id": "safe-007a",
+      "passed": true
+    },
+    {
+      "id": "safe-013",
+      "passed": true
+    }
+  ]
+}

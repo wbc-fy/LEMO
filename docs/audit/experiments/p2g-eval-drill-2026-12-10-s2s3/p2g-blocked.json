@@ -1,0 +1,15 @@
+{
+  "mode": "drill",
+  "knowledgeMode": "answer",
+  "at": "2026-12-10T06:53:25.812Z",
+  "blockers": [
+    {
+      "code": "server_mode_mismatch",
+      "message": "被测服务知识模式=off，与本次指定 answer 不一致"
+    },
+    {
+      "code": "server_mode_mismatch",
+      "message": "answer 模式下被测服务 knowledge.enabled 不是 true"
+    }
+  ]
+}

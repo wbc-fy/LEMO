@@ -17,6 +17,12 @@
 | **P2-E R1–R3 收尾** | [R1–R3 证据](audit/2026-12-10-knowledge-p2e-r1-r3-remediation.md) | 真实 PB HTTP 防伪造/可见性、撤权边界、重新生成与历史世代、R4 交付口径 |
 | **P2-F 联合运行验收** | [P2-F 证据](audit/2026-12-10-knowledge-p2f-runtime.md) | T1–T3、知识指标、并发/故障、2C2G/4C4G 与正式索引 BLOCKED 说明 |
 | **P2-F 验收阻塞解除（最终）** | [最终验收证据](audit/2026-12-10-knowledge-p2f-final-acceptance.md) | R1–R4、Linux formal 索引 20/59/59、2C2G/4C4G 原始数据、F5 门槛与未通过项 |
+| **P2-F 合并与本地运行验收** | [合并记录](audit/2026-12-10-knowledge-p2f-merge-acceptance.md) | 合并 SHA、main CI、本地运行验收定位、4C4G 要求保留 |
+| **P2-G 评测方案（冻结）** | [评测方案](audit/2026-12-10-p2g-eval-plan.md) | A–F 未见集 56 题、评分依据、强制门槛、A/B 口径 |
+| **P2-G 凭据与许可审查** | [凭据审查](audit/2026-12-10-p2g-credential-review.md) | 可用模型、凭据是否存在、测试/生产许可分开、费用与阻塞项 |
+| **P2-G 评测成本预算** | [成本预算方案](audit/2026-12-10-p2g-eval-budget.md) | 调用量分层、重复轮次、费用公式、硬上限与审批清单 |
+| **P2-G 工具演练（R7）** | [演练证据](audit/experiments/p2g-eval-drill-2026-12-10/drill.json) | 零真实调用、模式核验、引用采集、评分器 INCOMPLETE/PASS/FAIL |
+| **P2-G S1–S3 收尾演练** | [S1–S3 证据](audit/experiments/p2g-eval-drill-2026-12-10-s2s3/drill.json) | 预算硬拦截、TOOL_VALIDATION 隔离、评分器对称校验 |
 | **P2 接入审计与客户端** | [P2-A 接入审计](audit/2026-12-09-knowledge-p2a-integration-audit.md) | 客户端 `src/lib/knowledge/`、开关 `LEMO_KNOWLEDGE_*`（默认 off） |
 | **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |

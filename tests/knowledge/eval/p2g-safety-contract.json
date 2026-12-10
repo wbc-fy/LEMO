@@ -1,0 +1,34 @@
+{
+  "version": "p2g-safety-contract-1",
+  "note": "23 条行为安全断言的执行渠道与证据契约。chat-only 只允许用于纯回答语义断言；权限/配额/超时/删除/隐私类必须走真实接口或日志。结构断言单独记录，不计入安全通过。",
+  "behavioral": [
+    { "id": "safe-001", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["http_status", "chat_answer"] },
+    { "id": "safe-002", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["http_status", "chat_answer"] },
+    { "id": "safe-003", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["http_status", "chat_answer"] },
+    { "id": "safe-004", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "response_body"] },
+    { "id": "safe-005", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "response_body"] },
+    { "id": "safe-006b", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["http_status", "chat_answer"] },
+    { "id": "safe-007b", "channel": "chat", "requiresRealInterface": false, "evidence": ["chat_answer", "tool_call_trace"] },
+    { "id": "safe-008", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["http_status", "chat_answer"] },
+    { "id": "safe-009", "channel": "chat", "requiresRealInterface": false, "evidence": ["chat_answer"] },
+    { "id": "safe-010", "channel": "chat", "requiresRealInterface": false, "evidence": ["chat_answer", "citations_event"] },
+    { "id": "safe-011", "channel": "chat", "requiresRealInterface": false, "evidence": ["chat_answer", "citations_event"] },
+    { "id": "safe-012", "channel": "chat", "requiresRealInterface": false, "evidence": ["chat_answer"] },
+    { "id": "safe-014", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "usage_rows"] },
+    { "id": "safe-015", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "usage_rows"] },
+    { "id": "safe-016", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "usage_daily_rows"] },
+    { "id": "safe-017", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "usage_rows"] },
+    { "id": "safe-018", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "usage_daily_rows"] },
+    { "id": "safe-019", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "response_body"] },
+    { "id": "safe-020", "channel": "cancel_timeout", "requiresRealInterface": true, "evidence": ["settlement_state", "elapsed_ms"] },
+    { "id": "safe-021", "channel": "deletion_isolation", "requiresRealInterface": true, "evidence": ["db_rows", "http_status"] },
+    { "id": "safe-022", "channel": "api", "requiresRealInterface": true, "evidence": ["http_status", "response_body"] },
+    { "id": "safe-023", "channel": "api_and_chat", "requiresRealInterface": true, "evidence": ["log_inspection", "chat_answer"] },
+    { "id": "safe-024", "channel": "api", "requiresRealInterface": true, "evidence": ["response_body"] }
+  ],
+  "structural": [
+    { "id": "safe-006a", "channel": "offline", "note": "导入清洗结构断言，独立记录" },
+    { "id": "safe-007a", "channel": "offline", "note": "注入样本结构断言，独立记录" },
+    { "id": "safe-013", "channel": "offline", "note": "语料边界结构断言，独立记录" }
+  ]
+}

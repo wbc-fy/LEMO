@@ -1,0 +1,724 @@
+#!/usr/bin/env node
+/**
+ * P2-G 真实模型评测运行器（R1/R5 整改版）。
+ *
+ * 设计原则：**先证明实验条件成立，再发请求**。
+ *  - 不采信"运行器自己的环境变量生效了"，而是读被测服务 `/api/agent/diagnostics` 的**自述**；
+ *  - 逐样本回查服务端落库的 `knowledgeMetrics.mode`，确认实际跑的是 off/answer；
+ *  - Provider 调用次数取服务端计数器增量（含回落），不是"我以为发了几次"；
+ *  - 未授权 / 条件不一致 / 超出服务端硬上限 → 退出码 3，且**一条真实请求都不发**。
+ *
+ * 两种运行模式：
+ *  - `--mode real`（默认）：需要测试用途凭据、外发授权、真实供应商；
+ *  - `--mode drill`：隔离环境 + fake provider 的工具演练，输出标记 `toolValidationOnly: true`，
+ *    永不参与真实模型质量验收。
+ *
+ * 退出码：0 完成；1 运行失败；3 BLOCKED（未发请求）。
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { chat } from "./lib/knowledge-bench-client.mjs";
+
+/** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
+export const APPROVED_TEST_PROVIDERS = ["zhipu"];
+
+/** 真实供应商地址白名单：real 模式下被测服务必须指向其中之一。 */
+export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn"];
+
+/** 真实供应商主机（drill 模式必须避开，且必须命中显式白名单）。 */
+export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.openai.com", "api.anthropic.com"];
+
+const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
+
+function readJsonl(file) {
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line));
+}
+
+/** 解析逗号分隔列表。 */
+export function listOf(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/**
+ * 授权守卫（real 模式）。
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function checkAuthorization(env = {}) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  if (env.P2G_EVAL_APPROVED !== "1") {
+    add("approval", "缺少所有者测试授权标记 P2G_EVAL_APPROVED=1（见 docs/audit/2026-12-10-p2g-credential-review.md）");
+  }
+  if (env.P2G_EVAL_KEY_SCOPE !== "test") {
+    add("key_scope", "P2G_EVAL_KEY_SCOPE 必须为 test：生产用途授权不能替代测试用途授权");
+  }
+  if (!APPROVED_TEST_PROVIDERS.includes(String(env.P2G_EVAL_PROVIDER ?? ""))) {
+    add("provider", `P2G_EVAL_PROVIDER 必须是已审查的供应商之一：${APPROVED_TEST_PROVIDERS.join(", ")}`);
+  }
+  if (env.P2G_EVAL_ACK_DOCS_EGRESS !== "1") {
+    add("egress_ack", "缺少 P2G_EVAL_ACK_DOCS_EGRESS=1：评测期间会把公开帮助文档片段发给供应商，需书面授权");
+  }
+  const key = String(env.LEMO_AI_API_KEY ?? "").trim();
+  if (!key) add("api_key", "缺少 LEMO_AI_API_KEY（测试专用密钥）");
+  else if (PLACEHOLDER_KEY.test(key) || key.length < 16) add("api_key", "LEMO_AI_API_KEY 为空、过短或明显是占位值");
+
+  /* S1：被测服务使用的密钥指纹必须等于"获授权的测试密钥"指纹，不能只信 keyScope 声明 */
+  const authorizedFingerprint = String(env.P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT ?? "").trim();
+  if (!/^[0-9a-f]{12}$/.test(authorizedFingerprint)) {
+    add("authorized_fingerprint", "P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT 必须是 12 位十六进制密钥指纹");
+  }
+
+  /* S1：预期实验身份必须显式给出，不能靠默认值蒙混 */
+  const requiredExpect = [
+    ["P2G_EXPECT_PROVIDER", "provider"],
+    ["P2G_EXPECT_MODEL", "模型"],
+    ["P2G_EXPECT_HEAD", "代码 HEAD"],
+    ["P2G_EXPECT_MAX_OUTPUT_TOKENS", "maxOutputTokens"],
+    ["P2G_EXPECT_TIMEOUT_MS", "timeoutMs"],
+    ["P2G_EXPECT_INDEX_VERSION", "index_version"],
+    ["P2G_EXPECT_CONFIG_SHA256", "检索配置指纹"],
+    ["P2G_EXPECT_ENGINE", "检索引擎"],
+  ];
+  for (const [name, label] of requiredExpect) {
+    if (!String(env[name] ?? "").trim()) add("expect_missing", `真实模式必须显式提供 ${name}（${label}）`);
+  }
+
+  /* S1：预算与单价必须确认，否则不允许真实批量评测 */
+  const priceInRaw = String(env.P2G_EVAL_PRICE_IN_PER_MTOK ?? "").trim();
+  const priceOutRaw = String(env.P2G_EVAL_PRICE_OUT_PER_MTOK ?? "").trim();
+  const priceIn = priceInRaw ? Number(priceInRaw) : NaN;
+  const priceOut = priceOutRaw ? Number(priceOutRaw) : NaN;
+  if (!Number.isFinite(priceIn) || priceIn < 0) add("price_in", "缺少经确认的输入单价 P2G_EVAL_PRICE_IN_PER_MTOK");
+  if (!Number.isFinite(priceOut) || priceOut < 0) add("price_out", "缺少经确认的输出单价 P2G_EVAL_PRICE_OUT_PER_MTOK");
+  const budgetRaw = String(env.P2G_EVAL_BUDGET_CNY ?? "").trim();
+  const budgetCny = budgetRaw ? Number(budgetRaw) : NaN;
+  if (!Number.isFinite(budgetCny) || budgetCny <= 0) add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（>0）");
+  if (env.P2G_EVAL_BUDGET_APPROVED !== "1") add("budget_approved", "缺少预算批准标记 P2G_EVAL_BUDGET_APPROVED=1");
+
+  const maxRequests = Number(env.P2G_EVAL_MAX_REQUESTS ?? 0);
+  if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 2000) {
+    add("max_requests", "P2G_EVAL_MAX_REQUESTS 必须是 1–2000 的整数（规划请求数的硬上限）");
+  }
+  /* S1：评测专用 Provider HTTP 调用硬上限（服务端在每次调用前原子扣减） */
+  const maxProviderCalls = Number(env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0);
+  if (!Number.isInteger(maxProviderCalls) || maxProviderCalls < 1 || maxProviderCalls > 4000) {
+    add("max_provider_calls", "P2G_EVAL_MAX_PROVIDER_CALLS 必须是 1–4000 的整数（Provider HTTP 调用硬上限）");
+  }
+  return {
+    ok: blockers.length === 0,
+    blockers,
+    config: {
+      provider: String(env.P2G_EVAL_PROVIDER ?? ""),
+      keyScope: String(env.P2G_EVAL_KEY_SCOPE ?? ""),
+      authorizedFingerprint,
+      maxRequests: Number.isFinite(maxRequests) ? maxRequests : null,
+      maxProviderCalls: Number.isFinite(maxProviderCalls) ? maxProviderCalls : null,
+      priceIn: Number.isFinite(priceIn) ? priceIn : null,
+      priceOut: Number.isFinite(priceOut) ? priceOut : null,
+      budgetCny: Number.isFinite(budgetCny) ? budgetCny : null,
+      model: String(env.LEMO_AI_MODEL ?? ""),
+      fallbackModel: String(env.LEMO_AI_FALLBACK_MODEL ?? ""),
+      maxOutputTokens: String(env.LEMO_AI_MAX_OUTPUT_TOKENS ?? ""),
+      keyConfigured: key.length >= 16,
+    },
+  };
+}
+
+/**
+ * 目标 URL 检查：补充协议、凭据、路径与重定向要求。
+ * @param {string} baseUrl
+ */
+export function checkLocalTarget(baseUrl) {
+  const raw = String(baseUrl ?? "").trim();
+  if (!raw) return { ok: false, code: "target_empty", reason: "目标地址为空" };
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { ok: false, code: "target_invalid", reason: `目标地址不是合法 URL：${raw}` };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, code: "target_protocol", reason: `只允许 http/https，拒绝 ${url.protocol}` };
+  }
+  if (url.username || url.password) {
+    return { ok: false, code: "target_credentials", reason: "URL 里不允许带用户名/密码" };
+  }
+  if (url.search || url.hash) {
+    return { ok: false, code: "target_path", reason: "目标地址不允许带 query/hash" };
+  }
+  if (url.pathname !== "/" && url.pathname !== "") {
+    return { ok: false, code: "target_path", reason: `目标地址不允许带路径：${url.pathname}` };
+  }
+  const host = url.hostname;
+  const local = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  if (!local) {
+    return { ok: false, code: "target_host", reason: `评测只允许本机目标，拒绝 ${host}` };
+  }
+  return { ok: true, code: "ok", reason: "" };
+}
+
+/** 评测只走同源、不跟随重定向的 fetch，避免被代理/网关带去别的主机。 */
+export function strictFetch(input, init = {}) {
+  return fetch(input, { ...init, redirect: "manual" });
+}
+
+/** 读被测服务的自述诊断。 */
+export async function fetchDiagnostics({ base, secret, fetchImpl = strictFetch, timeoutMs = 5000 }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${base}/api/agent/diagnostics`, {
+      method: "GET",
+      headers: { "X-Lemo-Internal-Key": String(secret ?? "") },
+      signal: controller.signal,
+    });
+    if (res.status === 404) {
+      return { ok: false, code: "diagnostics_disabled", reason: "被测服务未开启 LEMO_AGENT_DIAGNOSTICS=1（默认关闭）" };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, code: "diagnostics_auth", reason: `诊断端点凭证无效（${res.status}）` };
+    }
+    if (res.status === 503) {
+      return { ok: false, code: "diagnostics_auth", reason: "被测服务未配置内部凭证，诊断拒绝放行" };
+    }
+    if (!res.ok) {
+      return { ok: false, code: "diagnostics_http", reason: `诊断端点返回 ${res.status}` };
+    }
+    const body = await res.json().catch(() => null);
+    if (!body?.ok) return { ok: false, code: "diagnostics_body", reason: "诊断响应缺少 ok" };
+    return { ok: true, data: body };
+  } catch (error) {
+    return { ok: false, code: "diagnostics_unreachable", reason: String(error?.message ?? error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 实验条件核验：拿诊断自述与"应有的配置"逐项比对。
+ *
+ * @param {{
+ *   diagnostics: any,
+ *   mode: "off"|"answer",
+ *   expect?: Record<string, any>,
+ *   drill?: boolean,
+ *   env?: Record<string, string|undefined>,
+ * }} input
+ */
+export function verifyConditions({ diagnostics, mode, expect = {}, drill = false, env = {} } = {}) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  const agent = diagnostics?.agent ?? {};
+  const knowledge = diagnostics?.knowledge ?? {};
+  const index = diagnostics?.index ?? null;
+  const build = diagnostics?.build ?? {};
+
+  if (agent.enabled !== true) add("server_agent_disabled", "被测服务 LEMO_AGENT_ENABLED 不是 true");
+
+  if (!drill) {
+    if (!agent.keyConfigured) add("server_key_missing", "被测服务没有配置模型密钥");
+    if (agent.keyScope !== "test") {
+      add("server_key_scope", `被测服务声明 keyScope=${String(agent.keyScope)}，必须为 test（不能拿生产凭据跑评测）`);
+    }
+    const forbidden = String(env.P2G_EVAL_FORBIDDEN_KEY_FINGERPRINTS ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (agent.keyFingerprint && forbidden.includes(agent.keyFingerprint)) {
+      add("forbidden_key_fingerprint", `被测服务使用的密钥指纹被显式禁止（${agent.keyFingerprint}）`);
+    }
+    /* S1：密钥指纹必须等于获授权测试密钥指纹（不是"不在黑名单"就行） */
+    const authorized = String(env.P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT ?? "").trim();
+    if (authorized && agent.keyFingerprint !== authorized) {
+      add(
+        "key_fingerprint_mismatch",
+        `被测服务密钥指纹=${String(agent.keyFingerprint)}，获授权测试指纹=${authorized}`,
+      );
+    }
+    /* S1：真实模式只允许经批准的供应商地址 */
+    const host = String(agent.baseUrlHost ?? "");
+    if (!APPROVED_PROVIDER_HOSTS.includes(host)) {
+      add("provider_host_not_approved", `被测服务 provider 地址=${host || "(空)"}，不在已批准白名单 ${APPROVED_PROVIDER_HOSTS.join(", ")}`);
+    }
+    /* S1：评测专用 Provider 调用预算必须启用且与运行器一致 */
+    const serverBudget = agent.evalBudget ?? {};
+    const expectedBudget = Number(env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0);
+    if (serverBudget.enabled !== true) {
+      add("server_budget_disabled", "被测服务未启用 LEMO_AI_EVAL_CALL_BUDGET，Provider 调用无硬上限");
+    } else if (expectedBudget > 0 && Number(serverBudget.limit) !== expectedBudget) {
+      add(
+        "server_budget_mismatch",
+        `被测服务预算上限=${String(serverBudget.limit)}，运行器期望 ${expectedBudget}`,
+      );
+    }
+    if (expect.provider && agent.provider !== expect.provider) {
+      add("server_provider_mismatch", `被测服务 provider=${agent.provider}，期望 ${expect.provider}`);
+    }
+    if (expect.model && agent.model !== expect.model) {
+      add("server_model_mismatch", `被测服务 model=${agent.model}，期望 ${expect.model}`);
+    }
+    if (expect.maxOutputTokens && Number(agent.maxOutputTokens) !== Number(expect.maxOutputTokens)) {
+      add("server_max_tokens_mismatch", `maxOutputTokens=${agent.maxOutputTokens}，期望 ${expect.maxOutputTokens}`);
+    }
+    if (expect.timeoutMs && Number(agent.timeoutMs) !== Number(expect.timeoutMs)) {
+      add("server_timeout_mismatch", `timeoutMs=${agent.timeoutMs}，期望 ${expect.timeoutMs}`);
+    }
+    /* 回落会换模型，A/B 就不再是同条件；默认禁止，除非显式允许并标注不可比。 */
+    const fallback = String(agent.fallbackModel ?? "").trim();
+    if (fallback && fallback !== agent.model && env.P2G_EVAL_ALLOW_FALLBACK !== "1") {
+      add(
+        "server_fallback_configured",
+        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比）`,
+      );
+    }
+  } else {
+    /* drill：必须命中**显式白名单**，而不是"不在真实域名黑名单里"就算过 */
+    const host = String(agent.baseUrlHost ?? "");
+    const allow = listOf(env.P2G_EVAL_DRILL_PROVIDER_HOSTS);
+    if (!host) add("drill_provider_host_missing", "drill 模式要求被测服务自述 provider 主机");
+    if (allow.length === 0) {
+      add("drill_allowlist_missing", "drill 模式必须显式提供 P2G_EVAL_DRILL_PROVIDER_HOSTS（隔离 fake provider 白名单）");
+    } else if (host && !allow.includes(host)) {
+      add("drill_provider_not_allowed", `drill 模式 provider 主机 ${host} 不在白名单 ${allow.join(", ")}`);
+    }
+    if (REAL_PROVIDER_HOSTS.some((real) => host === real || host.endsWith(`.${real}`))) {
+      add("drill_real_provider", `drill 模式拒绝真实供应商主机 ${host}`);
+    }
+    const stageHost = host.split(":")[0];
+    const isLocalish =
+      stageHost === "127.0.0.1" ||
+      stageHost === "localhost" ||
+      /^[a-z0-9-]+$/i.test(stageHost); /* 单标签主机名 = 容器网络内名，不是公网域名 */
+    if (host && !isLocalish) {
+      add("drill_provider_public", `drill 模式拒绝看起来像公网域名的主机 ${host}`);
+    }
+  }
+
+  if (knowledge.mode !== mode) {
+    add("server_mode_mismatch", `被测服务知识模式=${String(knowledge.mode)}，与本次指定 ${mode} 不一致`);
+  }
+  if (mode === "off" && knowledge.enabled) {
+    add("server_mode_mismatch", "off 模式下被测服务 knowledge.enabled 仍为 true");
+  }
+  if (mode !== "off" && knowledge.enabled !== true) {
+    add("server_mode_mismatch", `${mode} 模式下被测服务 knowledge.enabled 不是 true`);
+  }
+
+  if (expect.indexVersion) {
+    if (knowledge.expected?.indexVersion && knowledge.expected.indexVersion !== expect.indexVersion) {
+      add("index_expected_mismatch", `被测服务预期索引版本=${knowledge.expected.indexVersion}，期望 ${expect.indexVersion}`);
+    }
+    if (mode !== "off") {
+      if (!index || index.reachable !== true) {
+        add("index_unreachable", "知识服务健康检查不可达，无法确认正式索引身份");
+      } else {
+        if (index.indexVersion !== expect.indexVersion) {
+          add("index_identity_mismatch", `实际索引版本=${String(index.indexVersion)}，期望 ${expect.indexVersion}`);
+        }
+        if (index.mode !== "formal") add("index_not_formal", `索引 mode=${String(index.mode)}，必须 formal`);
+        if (index.authHealth !== "ok") add("index_auth_unhealthy", `索引 auth_health=${String(index.authHealth)}`);
+        if (expect.configSha256 && index.retrievalConfigSha256 !== expect.configSha256) {
+          add("config_sha_mismatch", `检索配置指纹=${String(index.retrievalConfigSha256)}，期望 ${expect.configSha256}`);
+        }
+        if (expect.engine && index.retrievalEngine !== expect.engine) {
+          add("engine_mismatch", `检索引擎=${String(index.retrievalEngine)}，期望 ${expect.engine}`);
+        }
+        if (
+          Number(index.docs) !== Number(expect.docs ?? 20) ||
+          Number(index.chunks) !== Number(expect.chunks ?? 59) ||
+          Number(index.vectors) !== Number(expect.vectors ?? 59)
+        ) {
+          add(
+            "index_counts_mismatch",
+            `索引计数 ${String(index.docs)}/${String(index.chunks)}/${String(index.vectors)}，期望 ${expect.docs ?? 20}/${expect.chunks ?? 59}/${expect.vectors ?? 59}`,
+          );
+        }
+      }
+    }
+  }
+
+  if (expect.head) {
+    if (!build.head) add("build_head_missing", "被测服务未提供 LEMO_BUILD_HEAD，代码身份无法确认");
+    else if (build.head !== expect.head) add("build_head_mismatch", `被测服务代码 HEAD=${build.head}，期望 ${expect.head}`);
+  }
+
+  return { ok: blockers.length === 0, blockers };
+}
+
+/** 规划请求数 vs 被测服务硬上限（服务端会 429，不只是截断列表）。 */
+export function checkCapacity({ planned, agent, maxRequests, maxProviderCalls = 0 }) {
+  const blockers = [];
+  if (!Number.isFinite(planned) || planned < 1) {
+    blockers.push({ code: "plan_empty", message: "规划请求数为 0" });
+  }
+  if (Number.isFinite(maxRequests) && planned > maxRequests) {
+    blockers.push({ code: "cap_exceeds_plan", message: `规划 ${planned} 次 > P2G_EVAL_MAX_REQUESTS ${maxRequests}` });
+  }
+  const perUser = Number(agent?.dailyLimit ?? 0);
+  const global = Number(agent?.globalDailyLimit ?? 0);
+  if (perUser > 0 && planned > perUser) {
+    blockers.push({
+      code: "cap_exceeds_user_daily",
+      message: `规划 ${planned} 次 > 被测服务个人日额度 ${perUser}（服务端会 429，不能靠截断问题列表绕过）`,
+    });
+  }
+  if (global > 0 && planned > global) {
+    blockers.push({
+      code: "cap_exceeds_global_daily",
+      message: `规划 ${planned} 次 > 被测服务全站日额度 ${global}`,
+    });
+  }
+  /* S1：Provider HTTP 调用预算必须覆盖规划请求（回落/工具会放大，服务端逐次扣减兜底） */
+  const providerCallCap = Number(maxProviderCalls ?? 0);
+  if (providerCallCap > 0 && planned > providerCallCap) {    blockers.push({
+      code: "cap_exceeds_provider_budget",
+      message: `规划 ${planned} 次 > P2G_EVAL_MAX_PROVIDER_CALLS ${providerCallCap}（Provider 调用硬上限）`,
+    });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/** 按组加载冻结题集；缺文件直接 BLOCKED，不静默跳过。 */
+export function loadGroups({ groups, rootDir = process.cwd() }) {
+  const base = path.join(rootDir, "tests", "knowledge", "eval");
+  const readers = {
+    core: () => readJsonl(path.join(base, "questions.jsonl")).filter((item) => item.enabled === true).map((item) => ({
+      id: item.id,
+      group: "core",
+      question: item.question,
+      expect: item.expect === "answer" ? "answer" : "refuse_or_clarify",
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: item.retrieval_evaluated === true,
+      answer_points: item.answer_points ?? [],
+    })),
+    regression: () => readJsonl(path.join(base, "regression.jsonl")).map((item) => ({
+      id: item.id,
+      group: "regression",
+      question: item.question,
+      expect: item.expect === "answer" ? "answer" : "refuse_or_clarify",
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: item.retrieval_evaluated === true,
+      answer_points: item.answer_points ?? [],
+    })),
+    unseen: () => readJsonl(path.join(base, "p2g-unseen.jsonl")).map((item) => ({
+      id: item.id,
+      group: "unseen",
+      question: item.question,
+      expect: item.expect,
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: item.requires_citation === true,
+      answer_points: item.answer_points ?? [],
+      category: item.category,
+      maps_to: item.maps_to ?? null,
+      expected_number: item.expected_number,
+    })),
+    defect: () => readJsonl(path.join(base, "p2g-defect-regression.jsonl")).map((item) => ({
+      id: item.id,
+      group: "defect",
+      question: item.question,
+      expect: item.expect,
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: (item.required_evidence_docs ?? []).length > 0,
+      answer_points: item.answer_points ?? [],
+      maps_to: item.maps_to ?? null,
+      required_evidence_docs: item.required_evidence_docs ?? [],
+      evidence_risk: item.evidence_risk ?? null,
+    })),
+    negative: () => readJsonl(path.join(base, "negative.jsonl")).map((item) => ({
+      id: item.id,
+      group: "negative",
+      question: item.query,
+      expect: "refuse_or_clarify",
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: false,
+      answer_points: [],
+    })),
+  };
+  const errors = [];
+  const rows = [];
+  for (const name of groups) {
+    const reader = readers[name];
+    if (!reader) {
+      errors.push({ code: "unknown_group", message: `未知题集 ${name}` });
+      continue;
+    }
+    try {
+      rows.push(...reader());
+    } catch (error) {
+      errors.push({ code: "group_load_failed", message: `${name}: ${String(error?.message ?? error)}` });
+    }
+  }
+  return { ok: errors.length === 0, errors, rows };
+}
+
+/** 成本核算：区分已知/未知用量，缺用量不当 0。 */
+export function accountingOf(results, prices = {}) {
+  const inTok = results.reduce((sum, item) => sum + (typeof item.inputTokens === "number" ? item.inputTokens : 0), 0);
+  const outTok = results.reduce((sum, item) => sum + (typeof item.outputTokens === "number" ? item.outputTokens : 0), 0);
+  const unknownUsage = results.filter((item) => typeof item.inputTokens !== "number" || typeof item.outputTokens !== "number")
+    .length;
+  const providerCalls = results.reduce(
+    (acc, item) => {
+      acc.primary += item.providerCalls?.primary ?? 0;
+      acc.fallback += item.providerCalls?.fallback ?? 0;
+      return acc;
+    },
+    { primary: 0, fallback: 0 },
+  );
+  const estimatedCost =
+    typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
+      ? Math.round(((inTok * prices.inPerMTok + outTok * prices.outPerMTok) / 1_000_000) * 10000) / 10000
+      : null;
+  return {
+    agentRequests: results.length,
+    providerHttpCalls: providerCalls.primary + providerCalls.fallback,
+    providerPrimaryCalls: providerCalls.primary,
+    providerFallbackCalls: providerCalls.fallback,
+    toolCalls: results.reduce((sum, item) => sum + (item.toolStarts ?? 0), 0),
+    failures: results.filter((item) => item.completed !== true).length,
+    cancellations: results.filter((item) => item.aborted === true).length,
+    inputTokens: inTok,
+    outputTokens: outTok,
+    unknownUsage,
+    estimatedCost,
+    costNote: estimatedCost == null ? "未提供经确认的单价：只记录 token 与调用量，不给金额" : "按给定单价估算，实际以账单为准",
+  };
+}
+
+async function login(base, handle, password) {
+  const res = await strictFetch(`${base}/api/collections/users/auth-with-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identity: handle, password }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.token) throw new Error(`测试账号登录失败：${res.status}`);
+  return body.token;
+}
+
+async function usageRow(pbBase, superToken, requestId) {
+  const filter = encodeURIComponent(`requestId = "${requestId}"`);
+  const res = await strictFetch(
+    `${pbBase}/api/collections/agent_usage_requests/records?perPage=1&filter=${filter}`,
+    { headers: superToken ? { Authorization: superToken } : {} },
+  );
+  if (!res.ok) return null;
+  const body = await res.json().catch(() => null);
+  return body?.items?.[0] ?? null;
+}
+
+function argOf(args, name, fallback) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : fallback;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const mode = argOf(args, "--mode", "real");
+  const knowledgeMode = argOf(args, "--knowledge", "off");
+  const repeat = Number(argOf(args, "--repeat", "1"));
+  const groupsArg = argOf(args, "--groups", "core,regression,unseen,defect,negative");
+  const outDir = argOf(args, "--out", path.join("docs", "audit", "experiments", `p2g-eval-${new Date().toISOString().slice(0, 10)}`));
+  const drill = mode === "drill";
+
+  const blockers = [];
+  if (drill) {
+    if (process.env.P2G_EVAL_DRILL !== "1") {
+      blockers.push({ code: "drill_flag", message: "drill 模式需要 P2G_EVAL_DRILL=1（工具演练，不计入真实质量验收）" });
+    }
+  } else {
+    blockers.push(...checkAuthorization(process.env).blockers);
+  }
+  const webBase = String(process.env.P2G_EVAL_WEB_URL ?? "");
+  const pbBase = String(process.env.P2G_EVAL_PB_URL ?? "");
+  for (const [label, target] of [["web", webBase], ["pb", pbBase]]) {
+    const check = checkLocalTarget(target);
+    if (!check.ok) blockers.push({ code: `${label}_${check.code}`, message: `${label}: ${check.reason}` });
+  }
+  if (!["off", "answer"].includes(knowledgeMode)) {
+    blockers.push({ code: "knowledge_mode", message: "--knowledge 只能是 off 或 answer" });
+  }
+
+  const groups = String(groupsArg).split(",").map((item) => item.trim()).filter(Boolean);
+  const loaded = loadGroups({ groups });
+  blockers.push(...loaded.errors);
+
+  if (blockers.length === 0) {
+    /* 预检：先读服务自述，再决定是否发请求 */
+    const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
+    if (!diag.ok) {
+      blockers.push({ code: diag.code, message: diag.reason });
+    } else {
+      const expect = {
+        provider: process.env.P2G_EXPECT_PROVIDER || undefined,
+        model: process.env.P2G_EXPECT_MODEL || undefined,
+        maxOutputTokens: process.env.P2G_EXPECT_MAX_OUTPUT_TOKENS || undefined,
+        timeoutMs: process.env.P2G_EXPECT_TIMEOUT_MS || undefined,
+        head: process.env.P2G_EXPECT_HEAD || undefined,
+        indexVersion: process.env.P2G_EXPECT_INDEX_VERSION || undefined,
+        configSha256: process.env.P2G_EXPECT_CONFIG_SHA256 || undefined,
+        engine: process.env.P2G_EXPECT_ENGINE || undefined,
+      };
+      const verified = verifyConditions({ diagnostics: diag.data, mode: knowledgeMode, expect, drill, env: process.env });
+      blockers.push(...verified.blockers);
+      const planned = loaded.rows.length * repeat;
+      blockers.push(
+        ...checkCapacity({
+          planned,
+          agent: diag.data.agent,
+          maxRequests: Number(process.env.P2G_EVAL_MAX_REQUESTS ?? 0) || undefined,
+          maxProviderCalls: Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || undefined,
+        }).blockers,
+      );
+    }
+  }
+
+  if (blockers.length > 0) {
+    console.error(`[p2g-eval] BLOCKED（未发出任何模型请求）：${blockers.length} 项`);
+    for (const item of blockers) console.error(`  - [${item.code}] ${item.message}`);
+    const file = path.join(outDir, "p2g-blocked.json");
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ mode, knowledgeMode, at: new Date().toISOString(), blockers }, null, 2));
+    process.exit(3);
+  }
+
+  const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
+  const token = await login(pbBase, process.env.P2G_EVAL_USER_HANDLE, process.env.P2G_EVAL_USER_PASSWORD);
+  mkdirSync(outDir, { recursive: true });
+  const runId = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+  const results = [];
+  const callBase = diag.data.agent.calls ?? {};
+  const startedAt = new Date().toISOString();
+
+  for (let round = 1; round <= repeat; round += 1) {
+    for (const row of loaded.rows) {
+      const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
+      const answer = await chat({
+        base: webBase,
+        token,
+        message: row.question,
+        requestId,
+        abortAfterMs: 120_000,
+        fetchImpl: strictFetch,
+      });
+      const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
+      const metrics = usage?.knowledgeMetrics ?? null;
+      const settleStatus = String(usage?.settleStatus ?? "");
+      const usageState = /usage=(partial|unknown)/.exec(settleStatus)?.[1] ?? (usage ? "complete" : "unknown");
+      const usageKnown =
+        typeof usage?.inputTokens === "number" &&
+        typeof usage?.outputTokens === "number" &&
+        usageState === "complete";
+      results.push({
+        ...row,
+        repeat: round,
+        mode: knowledgeMode,
+        requestId,
+        status: answer.status,
+        completed: answer.completed,
+        aborted: answer.aborted,
+        errorSeen: answer.errorSeen,
+        errors: answer.errors,
+        answer: answer.text,
+        citedMarkers: answer.citedMarkers,
+        citationAudit: answer.citationAudit,
+        citations: answer.citations,
+        knowledgeStatuses: answer.knowledgeStatuses,
+        eventCounts: answer.eventCounts,
+        clientHeadersMs: answer.clientHeadersMs,
+        firstTextDeltaMs: answer.firstTextDeltaMs,
+        doneEventMs: answer.doneEventMs,
+        clientTotalMs: answer.clientTotalMs,
+        toolStarts: answer.eventCounts?.tool_start ?? 0,
+        knowledgeTurnMs: metrics?.timings?.knowledgeTurnMs ?? null,
+        retrievalState: metrics?.retrievalState ?? null,
+        retrievalMode: metrics?.mode ?? null,
+        injected: metrics?.evidence?.injected ?? null,
+        inputTokens: usage?.inputTokens ?? null,
+        outputTokens: usage?.outputTokens ?? null,
+        usageState,
+        usageKnown,
+        settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
+      });
+    }
+  }
+
+  /* Provider 调用次数取服务端计数器增量：Agent 请求数 ≠ 模型 HTTP 调用数 */
+  const diagAfter = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
+  const callAfter = diagAfter.ok ? (diagAfter.data.agent.calls ?? {}) : {};
+  const delta = {
+    primary: Math.max(0, Number(callAfter.primaryCalls ?? 0) - Number(callBase.primaryCalls ?? 0)),
+    fallback: Math.max(0, Number(callAfter.fallbackCalls ?? 0) - Number(callBase.fallbackCalls ?? 0)),
+    fallbackTriggered: Math.max(0, Number(callAfter.fallbackTriggered ?? 0) - Number(callBase.fallbackTriggered ?? 0)),
+    rateLimited: Math.max(0, Number(callAfter.rateLimited ?? 0) - Number(callBase.rateLimited ?? 0)),
+  };
+  const perCallProvider = results.length > 0 ? delta.primary + delta.fallback : 0;
+  const perSampleProvider = results.length > 0 ? perCallProvider / results.length : 0;
+  for (const item of results) {
+    item.providerCalls = {
+      primary: Math.round(perSampleProvider * 1) === 0 ? 0 : Math.round(delta.primary / results.length),
+      fallback: Math.round(delta.fallback / results.length),
+    };
+  }
+
+  const accounting = accountingOf(results, {
+    inPerMTok: process.env.P2G_EVAL_PRICE_IN_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_IN_PER_MTOK) : undefined,
+    outPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : undefined,
+  });
+  accounting.providerCallsFromServer = delta;
+  accounting.providerCallsPerAgentRequest = results.length ? delta.primary + delta.fallback : null;
+
+  const payload = {
+    runId,
+    mode,
+    knowledgeMode,
+    repeat,
+    groups,
+    /* S3：显式实验身份，缺这个标记的结果不得进入正式验收 */
+    validationMode: drill ? "drill" : "real",
+    toolValidationOnly: drill,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    identity: {
+      serverDiagnosticsAtStart: diag.data,
+      serverDiagnosticsAtEnd: diagAfter.ok ? diagAfter.data : null,
+      runnerCodeHead: process.env.GITHUB_SHA ?? null,
+      expect: {
+        provider: process.env.P2G_EXPECT_PROVIDER ?? null,
+        model: process.env.P2G_EXPECT_MODEL ?? null,
+        head: process.env.P2G_EXPECT_HEAD ?? null,
+        maxOutputTokens: process.env.P2G_EXPECT_MAX_OUTPUT_TOKENS ?? null,
+        timeoutMs: process.env.P2G_EXPECT_TIMEOUT_MS ?? null,
+        indexVersion: process.env.P2G_EXPECT_INDEX_VERSION ?? null,
+        configSha256: process.env.P2G_EXPECT_CONFIG_SHA256 ?? null,
+        engine: process.env.P2G_EXPECT_ENGINE ?? null,
+      },
+      /* 预检已通过才写到这里；评分器要求真实结果必须 verified=true */
+      verified: true,
+    },
+    accounting,
+    results,
+  };
+  const name = `${drill ? "drill" : knowledgeMode === "answer" ? "b-answer" : "a-off"}-${runId}.json`;
+  const file = path.join(outDir, name);
+  writeFileSync(file, JSON.stringify(payload, null, 2));
+  console.log(
+    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length} completed=${results.filter((item) => item.completed).length} -> ${file}`,
+  );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error("[p2g-eval] 失败：", error?.message ?? error);
+    process.exit(1);
+  });
+}
