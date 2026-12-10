@@ -414,11 +414,37 @@ export function checkSmokeScope({ groups, limit, knowledgeMode, env = {} }) {
 }
 
 /**
+ * Provider 调用结算口径。
+ *
+ * 只有"诊断可达 + 主/回落计数器都存在且未回退"才算确认，用服务端增量；
+ * 其余情况（诊断不可达、计数缺失、计数器回退）一律按**预留预算**计，
+ * 不把无法确认的调用释放成 0。
+ *
+ * @param {{ diagnosticsOk?: boolean, observed?: number|null, reserved?: number }} input
+ */
+export function settleProviderCalls({ diagnosticsOk, observed, reserved } = {}) {
+  const reservedCalls = Number.isInteger(Number(reserved)) && Number(reserved) > 0 ? Number(reserved) : 0;
+  const observedCalls = observed === null || observed === undefined ? null : Number(observed);
+  const confirmed =
+    diagnosticsOk === true && Number.isFinite(observedCalls) && Number(observedCalls) >= 0;
+  if (confirmed) {
+    return { confirmed: true, calls: Number(observedCalls), mode: "server_delta" };
+  }
+  return {
+    confirmed: false,
+    calls: Math.max(reservedCalls, Number.isFinite(observedCalls) ? Number(observedCalls) : 0),
+    mode: "reserved_unknown",
+  };
+}
+
+/**
  * 跨进程预算账本：解决"重启服务后 Provider 预算计数归零"的漏洞。
  *
  * 账本文件（JSON）：{ batchId, authorizedProviderCalls, used, runs: [] }
  * 每次运行前：剩余 = authorized - used；本次上限必须 ≤ 剩余。
- * 每次运行后：used += 实际 Provider 调用数（服务端计数器增量）。
+ * **运行前先按预留上限记账**（异常退出也不会释放未知额度），运行后再结算：
+ *  - 计数确认 → used 调整为实际调用数；
+ *  - 计数无法确认 → 保留预留值，不释放。
  */
 export function readLedger(file) {
   if (!file) return { ok: false, code: "ledger_missing", reason: "真实/Smoke 运行必须提供 P2G_EVAL_LEDGER（跨重启预算账本）" };
@@ -464,25 +490,71 @@ export function checkLedgerBudget({ ledger, perRunProviderCalls }) {
   return { ok: blockers.length === 0, blockers };
 }
 
-/** 运行后落账：原子写回（临时文件 + rename），用于跨重启累计。 */
-export function writeLedger(file, { ledger, delta, runId, knowledgeMode, providerCalls }) {
+/** 原子写回（临时文件 + rename），用于跨重启累计。 */
+function atomicWriteLedger(file, next) {
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2));
+  renameSync(tmp, file);
+}
+
+/**
+ * 运行前预留：先按本次上限占住预算。
+ * 这样即使进程异常退出、来不及结算，未知调用也不会被释放成 0。
+ */
+export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode }) {
+  const amount = Number(reserved ?? 0);
+  if (!Number.isInteger(amount) || amount < 1) throw new Error("预留预算必须是正整数");
   const next = {
     batchId: ledger?.batchId ?? "",
     authorizedProviderCalls: ledger?.authorizedProviderCalls ?? 0,
-    used: Number(ledger?.used ?? 0) + Number(delta ?? 0),
+    used: Number(ledger?.used ?? 0) + amount,
     runs: [
       ...(ledger?.runs ?? []),
       {
         runId,
         knowledgeMode,
-        providerCalls: Number(providerCalls ?? 0),
+        reserved: amount,
+        providerCalls: null,
+        accounting: "reserved",
+        callsConfirmed: false,
         at: new Date().toISOString(),
       },
     ],
   };
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(next, null, 2));
-  renameSync(tmp, file);
+  atomicWriteLedger(file, next);
+  return next;
+}
+
+/**
+ * 运行后结算：确认计数 → 把预留调整为实际；无法确认 → 保留预留。
+ * @param {{ ledger: any, runId: string, observed?: number, confirmed?: boolean }} input
+ */
+export function settleLedger(file, { ledger, runId, observed, confirmed }) {
+  const usedBefore = Number(ledger?.used ?? 0);
+  const runs = [...(ledger?.runs ?? [])];
+  const index = runs.findIndex((entry) => entry?.runId === runId);
+  if (index < 0) throw new Error(`账本缺少本次运行的预留记录：${runId}`);
+  const entry = runs[index];
+  const reserved = Number(entry.reserved ?? 0);
+  const calls = confirmed ? Number(observed) : reserved;
+  if (!Number.isFinite(calls) || calls < 0) throw new Error("结算的 Provider 调用数非法");
+  const next = {
+    batchId: ledger?.batchId ?? "",
+    authorizedProviderCalls: ledger?.authorizedProviderCalls ?? 0,
+    used: Math.max(0, usedBefore + calls - reserved),
+    runs: runs.map((item, i) =>
+      i === index
+        ? {
+            ...item,
+            providerCalls: calls,
+            accounting: confirmed ? "server_delta" : "reserved_unknown",
+            callsConfirmed: confirmed === true,
+            settledAt: new Date().toISOString(),
+          }
+        : item,
+    ),
+  };
+  atomicWriteLedger(file, next);
   return next;
 }
 
@@ -723,10 +795,23 @@ async function main() {
   const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
   const token = await login(pbBase, process.env.P2G_EVAL_USER_HANDLE, process.env.P2G_EVAL_USER_PASSWORD);
   mkdirSync(outDir, { recursive: true });
-  const runId = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+  const runId = `${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14)}-${randomBytes(2).toString("hex")}`;
   const results = [];
   const callBase = diag.data.agent.calls ?? {};
   const startedAt = new Date().toISOString();
+  const reservedProviderCalls =
+    Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || rows.length * repeat;
+
+  /* 运行前先按预留上限占住预算：异常退出/强杀也不会把未知调用释放成 0 */
+  let runLedger = null;
+  if (!drill && ledgerState) {
+    runLedger = reserveLedger(String(process.env.P2G_EVAL_LEDGER ?? ""), {
+      ledger: ledgerState,
+      reserved: reservedProviderCalls,
+      runId,
+      knowledgeMode,
+    });
+  }
 
   for (let round = 1; round <= repeat; round += 1) {
     for (const row of rows) {
@@ -784,37 +869,68 @@ async function main() {
   /* Provider 调用次数取服务端计数器增量：Agent 请求数 ≠ 模型 HTTP 调用数 */
   const diagAfter = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
   const callAfter = diagAfter.ok ? (diagAfter.data.agent.calls ?? {}) : {};
-  const delta = {
-    primary: Math.max(0, Number(callAfter.primaryCalls ?? 0) - Number(callBase.primaryCalls ?? 0)),
-    fallback: Math.max(0, Number(callAfter.fallbackCalls ?? 0) - Number(callBase.fallbackCalls ?? 0)),
-    fallbackTriggered: Math.max(0, Number(callAfter.fallbackTriggered ?? 0) - Number(callBase.fallbackTriggered ?? 0)),
-    rateLimited: Math.max(0, Number(callAfter.rateLimited ?? 0) - Number(callBase.rateLimited ?? 0)),
+  const primaryDelta = Number(callAfter.primaryCalls) - Number(callBase.primaryCalls ?? 0);
+  const fallbackDelta = Number(callAfter.fallbackCalls) - Number(callBase.fallbackCalls ?? 0);
+  const countersComplete =
+    diagAfter.ok &&
+    Number.isFinite(Number(callAfter.primaryCalls)) &&
+    Number.isFinite(Number(callAfter.fallbackCalls)) &&
+    primaryDelta >= 0 &&
+    fallbackDelta >= 0;
+  const observedCalls = countersComplete ? primaryDelta + fallbackDelta : null;
+  const settlement = settleProviderCalls({
+    diagnosticsOk: diagAfter.ok,
+    observed: observedCalls,
+    reserved: reservedProviderCalls,
+  });
+  const deltaOf = (key) => {
+    const after = Number(callAfter[key]);
+    const before = Number(callBase[key] ?? 0);
+    return Number.isFinite(after) && Number.isFinite(before) ? Math.max(0, after - before) : null;
   };
-  const perCallProvider = results.length > 0 ? delta.primary + delta.fallback : 0;
-  const perSampleProvider = results.length > 0 ? perCallProvider / results.length : 0;
+  const delta = countersComplete
+    ? {
+        primary: primaryDelta,
+        fallback: fallbackDelta,
+        fallbackTriggered: deltaOf("fallbackTriggered"),
+        rateLimited: deltaOf("rateLimited"),
+      }
+    : { primary: null, fallback: null, fallbackTriggered: null, rateLimited: null };
   for (const item of results) {
-    item.providerCalls = {
-      primary: Math.round(perSampleProvider * 1) === 0 ? 0 : Math.round(delta.primary / results.length),
-      fallback: Math.round(delta.fallback / results.length),
-    };
+    item.providerCalls = countersComplete && results.length > 0
+      ? {
+          primary: Math.round(primaryDelta / results.length),
+          fallback: Math.round(fallbackDelta / results.length),
+        }
+      : null;
   }
 
   const accounting = accountingOf(results, {
     inPerMTok: process.env.P2G_EVAL_PRICE_IN_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_IN_PER_MTOK) : undefined,
     outPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : undefined,
   });
-  accounting.providerCallsFromServer = delta;
-  accounting.providerCallsPerAgentRequest = results.length ? delta.primary + delta.fallback : null;
+  accounting.providerCallsFromServer = countersComplete ? delta : null;
+  accounting.providerCallsPerAgentRequest = countersComplete && results.length ? observedCalls / results.length : null;
+  accounting.providerCallsConfirmed = settlement.confirmed;
+  accounting.providerCallsAccountingMode = settlement.mode;
+  accounting.providerCallsAccounted = settlement.calls;
+  accounting.providerCallsReserved = reservedProviderCalls;
+  if (!settlement.confirmed) {
+    accounting.providerHttpCalls = null;
+    accounting.providerPrimaryCalls = null;
+    accounting.providerFallbackCalls = null;
+    console.error("[p2g-eval] Provider 调用次数无法确认：按预留预算入账，不释放未知额度");
+    process.exitCode = 1;
+  }
 
-  /* 跨重启预算账本落账：本次实际 Provider 调用计入累计，防止重启后计数归零 */
+  /* 跨重启预算账本结算：确认则调整为实际，无法确认则保留预留 */
   let ledgerAfter = null;
-  if (!drill && ledgerState) {
-    ledgerAfter = writeLedger(String(process.env.P2G_EVAL_LEDGER ?? ""), {
-      ledger: ledgerState,
-      delta: delta.primary + delta.fallback,
+  if (!drill && runLedger) {
+    ledgerAfter = settleLedger(String(process.env.P2G_EVAL_LEDGER ?? ""), {
+      ledger: runLedger,
       runId,
-      knowledgeMode,
-      providerCalls: delta.primary + delta.fallback,
+      observed: settlement.calls,
+      confirmed: settlement.confirmed,
     });
     if (ledgerAfter.used > ledgerAfter.authorizedProviderCalls) {
       console.error(
@@ -832,6 +948,14 @@ async function main() {
     groups,
     limit: limit > 0 ? limit : null,
     smoke: process.env.P2G_EVAL_SMOKE === "1",
+    budget: {
+      authorizedProviderCalls: ledgerState?.authorizedProviderCalls ?? null,
+      reservedProviderCalls,
+      accountedProviderCalls: settlement.calls,
+      accountingMode: settlement.mode,
+      confirmed: settlement.confirmed,
+      ledgerUsedAfter: ledgerAfter?.used ?? null,
+    },
     /* S3：显式实验身份，缺这个标记的结果不得进入正式验收 */
     validationMode: drill ? "drill" : "real",
     toolValidationOnly: drill,
