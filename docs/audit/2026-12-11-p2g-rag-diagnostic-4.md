@@ -15,7 +15,7 @@
 | 请求 / 完成 | attempted 3 / completed **2** |
 | 检索 | **3/3 命中正确文档**，evidence_status=sufficient |
 | 回答正确性 | **2/2 已产出回答正确**；held-005 无回答（超时） |
-| 引用 | **0/2 有引用**；SSE `citations` 事件为空 |
+| 引用 | **0/2 有引用**；**未发送 `citations` 事件**（不是发送了空事件） |
 | Provider 调用 | **3**（2 完成 + 1 超时；无回落、无 429） |
 | 账本 | 授权 4，已用 **3**，剩余 1；未重置、未重试 |
 | 已知 Token | 输入 4,057 / 输出 123；held-005 unknown |
@@ -43,6 +43,8 @@
 
 ## 4. 检索结果（3/3 命中正确文档）
 
+> **两种证据必须分开看**：下表“首选命中/其他命中”来自运行结束后对同一问题的独立 `/v1/retrieve` **检索快照**；"注入证据"列来自本次运行记录中的 `knowledge_status`/`injected` 指标。快照不是本次运行 SSE 的逐条回放，不能把快照列表当作实际注入列表。
+
 | 题号 | 首选命中（doc / section / score） | 其他命中 | evidence_status | 注入证据 |
 | --- | --- | --- | --- | --- |
 | held-001 | `publish-note.md` / 图片数量 / 0.032787 | 单张大小、正文、agent-limits、文件上限 | sufficient | 5 条 / 211 chars / 330 tokens |
@@ -60,7 +62,7 @@
 | held-005 | 可投稿、无文件按图文展示 | 空（60s 超时） | **不可评分** | 不适用 |
 
 - Answer 已产出 2 题，正确 **2/2**；held-005 无回答。
-- **引用支持性 0/2**：两条回答均无引用标记，`citations` 事件为空；不能因 answer 正确而判引用通过。
+- **引用支持性 0/2**：两条回答均无引用标记，**未发送 `citations` 事件**；不能因 answer 正确而判引用通过。
 - 不把 HTTP 200、`evidence_status=sufficient` 或检索命中当作语义引用支持。
 
 ## 6. 失败定位
@@ -69,7 +71,7 @@
 | --- | --- |
 | 检索 | 3/3 正确；held-005 也在 62ms 内命中正确文档并注入 5 条证据 |
 | 生成（held-001/004） | 正确，覆盖必要要点 |
-| 引用（held-001/004） | **失败**：模型未产出引用标记，SSE 无 citations；应定位在引用生成/提示约束环节，而非检索 |
+| 引用（held-001/004） | **失败**：模型未产出引用标记，SSE **未发送 `citations` 事件**；应定位在引用生成/提示约束环节，而非检索 |
 | 生成/Provider（held-005） | 检索完成后 60 秒无首字、无 done；Provider 调用计数 +1，无 `providerCode`/`Retry-After`；原因 unknown |
 
 ## 7. 延迟、Token 与费用
@@ -126,7 +128,7 @@
 ## 11. 原始证据
 
 - [Answer 原始 JSON](experiments/p2g-rag-diagnostic-4-2026-12-11/answer-20261210183306-4a77.json)
-- [检索命中：held-001](experiments/p2g-rag-diagnostic-4-2026-12-11/held-001.json) · [held-004](experiments/p2g-rag-diagnostic-4-2026-12-11/held-004.json) · [held-005](experiments/p2g-rag-diagnostic-4-2026-12-11/held-005.json)
+- [检索快照：held-001](experiments/p2g-rag-diagnostic-4-2026-12-11/held-001.json) · [held-004](experiments/p2g-rag-diagnostic-4-2026-12-11/held-004.json) · [held-005](experiments/p2g-rag-diagnostic-4-2026-12-11/held-005.json)（运行后独立重查，不是注入回放）
 - [脱敏账本](experiments/p2g-rag-diagnostic-4-2026-12-11/ledger.json)
 - [机器可读摘要](experiments/p2g-rag-diagnostic-4-2026-12-11/run-summary.json)
 - [定价与费用上界](experiments/p2g-rag-diagnostic-4-2026-12-11/pricing-evidence.json)

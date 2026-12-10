@@ -89,7 +89,7 @@
     "held-004": "Off 回答不通过；Answer 正确（跨批次）",
     "held-005": "Off 回答不通过；Answer 超时无回答"
   },
-  "note": "Answer-only 诊断；2/3 完成且回答正确，但 0/2 引用；held-005 60s 超时后停止；未重试、未重置",
+  "note": "Answer-only 诊断；2/3 完成且回答正确，但 0/2 引用；held-005 60s 超时后停止；未重试、未重置；未发送 citations 事件；检索命中为运行后快照",
   "rows": [
     {
       "id": "held-001",
@@ -217,5 +217,7 @@
       "providerType": null,
       "retryAfterMs": null
     }
-  ]
+  ],
+  "citationsEventSent": false,
+  "retrievalEvidence": "独立 /v1/retrieve 快照（运行后重查），不是实际注入回放；注入指标见 rows[].injected"
 }
