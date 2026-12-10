@@ -43,21 +43,25 @@ export type AgentEvent =
       providerStatus?: number;
       /** 供应商业务错误码（只保留短码，不保留响应原文） */
       providerCode?: string | null;
+      /** 供应商错误类型（如 rate_limit / invalid_request，只保留短码） */
+      providerType?: string | null;
       /** Retry-After 折算毫秒；供应商没返回则为 null */
       retryAfterMs?: number | null;
     };
 
 export class ProviderError extends Error {
   readonly providerCode: string | null;
+  readonly providerType: string | null;
   readonly retryAfterMs: number | null;
 
   constructor(
     message: string,
     public status: number,
-    meta: { providerCode?: string | null; retryAfterMs?: number | null } = {},
+    meta: { providerCode?: string | null; providerType?: string | null; retryAfterMs?: number | null } = {},
   ) {
     super(message);
     this.providerCode = meta.providerCode ?? null;
+    this.providerType = meta.providerType ?? null;
     this.retryAfterMs =
       meta.retryAfterMs == null || !Number.isFinite(Number(meta.retryAfterMs)) ? null : Number(meta.retryAfterMs);
   }

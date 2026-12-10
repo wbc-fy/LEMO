@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   accountingOf,
+  checkPacing,
   forcedStopReason,
   runDisposition,
   usageIsUnknown,
@@ -87,6 +88,25 @@ describe("强制停止判定", () => {
     expect(
       runDisposition({ requested: 8, results: [...rows.slice(0, 7), { ...rows[7], completed: false }] }).incomplete,
     ).toBe(true);
+  });
+});
+
+describe("串行请求间隔守卫", () => {
+  it("Smoke 默认不得低于 30s；测试路径需显式 allow-fast", () => {
+    expect(checkPacing({ intervalMs: 30_000, smoke: true }).ok).toBe(true);
+    expect(checkPacing({ intervalMs: 29_999, smoke: true }).blockers.map((item: any) => item.code)).toContain(
+      "interval_too_short",
+    );
+    expect(checkPacing({ intervalMs: 0, smoke: true }).blockers.map((item: any) => item.code)).toContain(
+      "interval_too_short",
+    );
+    expect(checkPacing({ intervalMs: 0, smoke: true, allowFast: true }).ok).toBe(true);
+    expect(checkPacing({ intervalMs: -1, smoke: true }).blockers.map((item: any) => item.code)).toContain(
+      "interval_invalid",
+    );
+    expect(checkPacing({ intervalMs: 1.5, smoke: true }).blockers.map((item: any) => item.code)).toContain(
+      "interval_invalid",
+    );
   });
 });
 

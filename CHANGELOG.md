@@ -8,9 +8,14 @@
   已发请求证据保留，预算按实际调用正常结算，未完成运行返回**非零退出码**。
 - **未知用量**：按 `usageState`/`usageKnown` 统计 unknown，不再把账本里的 0 token
   认定为“已确认零用量”；存在 unknown 样本时金额不确认。
-- **限流证据**：Provider 429 的**脱敏业务错误码**与 `Retry-After`（若返回）随 error 事件保留，
+- **限流证据**：Provider 429 的**脱敏业务错误码、错误类型**与 `Retry-After`（若返回）随 error 事件保留，
   供识别限流原因；不保留响应原文。
-- **验证**：仅使用 fake provider / fake web，零真实模型调用；新增 10 个测试，旧 P2G 用例全绿。
+- **身份与重启**：运行前后核对实例 `calls.startedAt` 与 `build.head`；重启/身份漂移视为预算不可确认，
+  保留预留额度，不释放未知调用。
+- **免费档 0 元预算**：输入/输出单价均为 0 时允许明确填 0 元预算；付费单价下 0 预算仍拒绝。
+- **串行节流**：真实 Smoke 默认请求间隔 30s，低于 30s 直接 BLOCKED；drill/测试显式 allow-fast。
+- **模型锁定**：Smoke 只允许免费档 `glm-4.7-flash`；`P2G_EVAL_ALLOW_FALLBACK=1` 在 Smoke 下也禁止。
+- **验证**：仅使用 fake provider / fake web，零真实模型调用；新增 13 个测试，旧 P2G 用例全绿。
 - **边界**：旧批次保持 STOPPED，旧账本不重置、Answer 不续跑；下一次真实评测仍需新批次授权。
 
 ## 未发布 · P2-G 首次真实 Smoke 运行 1：429 停止（2026-12-10）

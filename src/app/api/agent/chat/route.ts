@@ -384,6 +384,7 @@ export async function POST(req: Request) {
         let errorMessage: string | undefined;
         let providerStatus: number | null = null;
         let providerCode: string | null = null;
+        let providerType: string | null = null;
         let retryAfterMs: number | null = null;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
         const startedAt = Date.now();
@@ -630,6 +631,7 @@ export async function POST(req: Request) {
               errorMessage = e.message;
               providerStatus = e.status;
               providerCode = e.providerCode;
+              providerType = e.providerType;
               retryAfterMs = e.retryAfterMs;
             } else {
               errorMessage = "小乐开了个小差，请重试";
@@ -662,6 +664,7 @@ export async function POST(req: Request) {
               message: errorMessage,
               ...(providerStatus !== null ? { providerStatus } : {}),
               ...(providerCode !== null ? { providerCode } : {}),
+              ...(providerType !== null ? { providerType } : {}),
               ...(retryAfterMs !== null ? { retryAfterMs } : {}),
             });
           }

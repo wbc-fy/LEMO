@@ -101,7 +101,11 @@ export function checkAuthorization(env = {}) {
   if (!Number.isFinite(priceOut) || priceOut < 0) add("price_out", "缺少经确认的输出单价 P2G_EVAL_PRICE_OUT_PER_MTOK");
   const budgetRaw = String(env.P2G_EVAL_BUDGET_CNY ?? "").trim();
   const budgetCny = budgetRaw ? Number(budgetRaw) : NaN;
-  if (!Number.isFinite(budgetCny) || budgetCny <= 0) add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（>0）");
+  if (!Number.isFinite(budgetCny) || budgetCny < 0) {
+    add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（免费档可明确填 0，禁止负数）");
+  } else if (budgetCny === 0 && (priceIn > 0 || priceOut > 0)) {
+    add("budget_cny", "付费单价下预算必须 >0；只有免费档（输入/输出单价均为 0）才允许 0 元预算");
+  }
   if (env.P2G_EVAL_BUDGET_APPROVED !== "1") add("budget_approved", "缺少预算批准标记 P2G_EVAL_BUDGET_APPROVED=1");
 
   const maxRequests = Number(env.P2G_EVAL_MAX_REQUESTS ?? 0);
@@ -125,6 +129,7 @@ export function checkAuthorization(env = {}) {
       priceIn: Number.isFinite(priceIn) ? priceIn : null,
       priceOut: Number.isFinite(priceOut) ? priceOut : null,
       budgetCny: Number.isFinite(budgetCny) ? budgetCny : null,
+      freeTier: priceIn === 0 && priceOut === 0,
       model: String(env.LEMO_AI_MODEL ?? ""),
       fallbackModel: String(env.LEMO_AI_FALLBACK_MODEL ?? ""),
       maxOutputTokens: String(env.LEMO_AI_MAX_OUTPUT_TOKENS ?? ""),
@@ -272,12 +277,13 @@ export function verifyConditions({ diagnostics, mode, expect = {}, drill = false
     if (expect.timeoutMs && Number(agent.timeoutMs) !== Number(expect.timeoutMs)) {
       add("server_timeout_mismatch", `timeoutMs=${agent.timeoutMs}，期望 ${expect.timeoutMs}`);
     }
-    /* 回落会换模型，A/B 就不再是同条件；默认禁止，除非显式允许并标注不可比。 */
+    /* 回落会换模型，A/B 就不再是同条件；默认禁止，Smoke 无条件禁止。 */
     const fallback = String(agent.fallbackModel ?? "").trim();
-    if (fallback && fallback !== agent.model && env.P2G_EVAL_ALLOW_FALLBACK !== "1") {
+    const allowFallback = env.P2G_EVAL_ALLOW_FALLBACK === "1" && env.P2G_EVAL_SMOKE !== "1";
+    if (fallback && fallback !== agent.model && !allowFallback) {
       add(
         "server_fallback_configured",
-        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比）`,
+        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比；Smoke 永不放开）`,
       );
     }
   } else {
@@ -409,6 +415,19 @@ export function checkSmokeScope({ groups, limit, knowledgeMode, env = {} }) {
   }
   if (!["off", "answer"].includes(knowledgeMode)) {
     blockers.push({ code: "smoke_mode", message: "Smoke 的 --knowledge 只能是 off 或 answer" });
+  }
+  const expectedModel = String(env.P2G_EXPECT_MODEL ?? "").trim();
+  if (expectedModel && expectedModel !== "glm-4.7-flash") {
+    blockers.push({
+      code: "smoke_model_not_free",
+      message: `Smoke 只允许免费档 glm-4.7-flash，拒绝 ${expectedModel}（不得切换付费模型）`,
+    });
+  }
+  if (env.P2G_EVAL_ALLOW_FALLBACK === "1") {
+    blockers.push({
+      code: "smoke_fallback_forbidden",
+      message: "Smoke 禁止回落（不得用 P2G_EVAL_ALLOW_FALLBACK=1 放行）",
+    });
   }
   return { ok: blockers.length === 0, blockers };
 }
@@ -685,6 +704,25 @@ export function runDisposition({ requested, results, stopReason = null }) {
   };
 }
 
+/**
+ * 串行请求间隔守卫：Smoke 默认 30s；测试/演练可显式 allow-fast，
+ * 但真实 Smoke 不允许低于 30s（供应商要求更高时取更高值）。
+ * @param {{ intervalMs: number, smoke?: boolean, allowFast?: boolean }} input
+ */
+export function checkPacing({ intervalMs, smoke = false, allowFast = false } = {}) {
+  const blockers = [];
+  const value = Number(intervalMs);
+  if (!Number.isInteger(value) || value < 0) {
+    blockers.push({ code: "interval_invalid", message: "P2G_EVAL_REQUEST_INTERVAL_MS 必须是 >=0 的整数" });
+  } else if (smoke && value < 30_000 && allowFast !== true) {
+    blockers.push({
+      code: "interval_too_short",
+      message: "Smoke 串行请求间隔不得低于 30000ms（供应商要求更高时取高值）",
+    });
+  }
+  return { ok: blockers.length === 0, blockers, intervalMs: value };
+}
+
 /** 成本核算：区分已知/未知用量，缺用量不当 0。 */
 export function accountingOf(results, prices = {}) {
   const known = results.filter((item) => !usageIsUnknown(item));
@@ -760,6 +798,9 @@ async function main() {
   const groupsArg = argOf(args, "--groups", "core,regression,unseen,defect,negative");
   const outDir = argOf(args, "--out", path.join("docs", "audit", "experiments", `p2g-eval-${new Date().toISOString().slice(0, 10)}`));
   const drill = mode === "drill";
+  /* 串行请求间隔：真实 Smoke 默认 30s；drill 默认 0；测试可用 allow-fast 显式加速。 */
+  const intervalMs = Number(process.env.P2G_EVAL_REQUEST_INTERVAL_MS ?? (drill ? 0 : 30_000));
+  const allowFastInterval = process.env.P2G_EVAL_ALLOW_FAST_INTERVAL === "1";
 
   const blockers = [];
   if (drill) {
@@ -778,6 +819,13 @@ async function main() {
   if (!["off", "answer"].includes(knowledgeMode)) {
     blockers.push({ code: "knowledge_mode", message: "--knowledge 只能是 off 或 answer" });
   }
+  blockers.push(
+    ...checkPacing({
+      intervalMs,
+      smoke: process.env.P2G_EVAL_SMOKE === "1",
+      allowFast: allowFastInterval,
+    }).blockers,
+  );
 
   const groups = String(groupsArg).split(",").map((item) => item.trim()).filter(Boolean);
   const loadedFull = loadGroups({ groups });
@@ -882,7 +930,7 @@ async function main() {
         token,
         message: row.question,
         requestId,
-        abortAfterMs: 120_000,
+        abortAfterMs: Number(process.env.P2G_EVAL_ABORT_AFTER_MS ?? 120_000),
         fetchImpl: strictFetch,
       });
       const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
@@ -905,6 +953,7 @@ async function main() {
         errors: answer.errors,
         providerStatus: answer.providerStatus ?? null,
         providerCode: answer.providerCode ?? null,
+        providerType: answer.providerType ?? null,
         retryAfterMs: answer.retryAfterMs ?? null,
         answer: answer.text,
         citedMarkers: answer.citedMarkers,
@@ -933,23 +982,46 @@ async function main() {
         stopSignal = { reason, id: row.id, round, at: new Date().toISOString() };
         break outer;
       }
+      /* 串行请求间隔：只在还有下一题时等待；强制停止后不再等待。 */
+      if (results.length < rows.length * repeat && intervalMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
     }
   }
 
   /* Provider 调用次数取服务端计数器增量：Agent 请求数 ≠ 模型 HTTP 调用数 */
   const diagAfter = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
   const callAfter = diagAfter.ok ? (diagAfter.data.agent.calls ?? {}) : {};
+  const instanceStart = callBase.startedAt ?? null;
+  const instanceEnd = diagAfter.ok ? (diagAfter.data.agent.calls?.startedAt ?? null) : null;
+  const headStart = diag.data.build?.head ?? null;
+  const headEnd = diagAfter.ok ? (diagAfter.data.build?.head ?? null) : null;
+  const instanceRestarted = Boolean(
+    (instanceStart && instanceEnd && instanceStart !== instanceEnd) ||
+      (headStart && headEnd && headStart !== headEnd),
+  );
+  if (instanceRestarted) {
+    stopSignal = stopSignal ?? {
+      reason: "instance_restarted",
+      id: null,
+      round: null,
+      at: new Date().toISOString(),
+    };
+  }
   const primaryDelta = Number(callAfter.primaryCalls) - Number(callBase.primaryCalls ?? 0);
   const fallbackDelta = Number(callAfter.fallbackCalls) - Number(callBase.fallbackCalls ?? 0);
   const countersComplete =
     diagAfter.ok &&
+    !instanceRestarted &&
     Number.isFinite(Number(callAfter.primaryCalls)) &&
     Number.isFinite(Number(callAfter.fallbackCalls)) &&
+    Boolean(instanceStart) &&
+    instanceStart === instanceEnd &&
     primaryDelta >= 0 &&
     fallbackDelta >= 0;
   const observedCalls = countersComplete ? primaryDelta + fallbackDelta : null;
   const settlement = settleProviderCalls({
-    diagnosticsOk: diagAfter.ok,
+    diagnosticsOk: diagAfter.ok && !instanceRestarted,
     observed: observedCalls,
     reserved: reservedProviderCalls,
   });
@@ -985,6 +1057,7 @@ async function main() {
   accounting.providerCallsAccountingMode = settlement.mode;
   accounting.providerCallsAccounted = settlement.calls;
   accounting.providerCallsReserved = reservedProviderCalls;
+  accounting.instanceRestarted = instanceRestarted;
   if (!settlement.confirmed) {
     accounting.providerHttpCalls = null;
     accounting.providerPrimaryCalls = null;
@@ -1026,6 +1099,7 @@ async function main() {
     completed: disposition.completed,
     incomplete: disposition.incomplete,
     stop: stopSignal,
+    pacing: { intervalMs, allowFast: allowFastInterval, smokeMinimumMs: 30_000 },
     budget: {
       authorizedProviderCalls: ledgerState?.authorizedProviderCalls ?? null,
       reservedProviderCalls,
@@ -1043,6 +1117,13 @@ async function main() {
       serverDiagnosticsAtStart: diag.data,
       serverDiagnosticsAtEnd: diagAfter.ok ? diagAfter.data : null,
       runnerCodeHead: process.env.GITHUB_SHA ?? null,
+      instance: {
+        startedAtStart: instanceStart,
+        startedAtEnd: instanceEnd,
+        headStart,
+        headEnd,
+        restarted: instanceRestarted,
+      },
       expect: {
         provider: process.env.P2G_EXPECT_PROVIDER ?? null,
         model: process.env.P2G_EXPECT_MODEL ?? null,

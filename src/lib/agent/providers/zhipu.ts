@@ -37,23 +37,27 @@ function retryAfterMsOf(value: string | null): number | null {
   return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
 }
 
-/** 业务错误码只保留短码，避免把响应原文或敏感字段带进日志/SSE。 */
-function providerCodeOf(value: unknown): string | null {
+/** 业务错误码/类型只保留短码，避免把响应原文或敏感字段带进日志/SSE。 */
+function shortCodeOf(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const code = String(value).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 64);
   return code || null;
 }
 
-async function readErrorMeta(res: Response): Promise<{ providerCode: string | null; retryAfterMs: number | null }> {
+async function readErrorMeta(
+  res: Response,
+): Promise<{ providerCode: string | null; providerType: string | null; retryAfterMs: number | null }> {
   const retryAfterMs = retryAfterMsOf(res.headers.get("retry-after"));
   let providerCode: string | null = null;
+  let providerType: string | null = null;
   try {
-    const body = (await res.clone().json()) as { error?: { code?: unknown }; code?: unknown } | null;
-    providerCode = providerCodeOf(body?.error?.code ?? body?.code);
+    const body = (await res.clone().json()) as { error?: { code?: unknown; type?: unknown }; code?: unknown } | null;
+    providerCode = shortCodeOf(body?.error?.code ?? body?.code);
+    providerType = shortCodeOf(body?.error?.type);
   } catch {
     /* 非 JSON 错误体：只保留状态码与 Retry-After */
   }
-  return { providerCode, retryAfterMs };
+  return { providerCode, providerType, retryAfterMs };
 }
 
 async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGenerator<ProviderEvent> {

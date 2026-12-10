@@ -65,6 +65,7 @@ beforeAll(async () => {
       FAKE_PROVIDER_PORT: String(port),
       FAKE_PROVIDER_PRIMARY_429: "1",
       FAKE_PROVIDER_429_CODE: "1305",
+      FAKE_PROVIDER_429_TYPE: "rate_limit",
       FAKE_PROVIDER_RETRY_AFTER: "7",
     },
     stdio: "ignore",
@@ -102,6 +103,7 @@ describe("Provider 429 错误元数据（fake provider）", () => {
     expect(caught).toMatchObject({
       status: 429,
       providerCode: "1305",
+      providerType: "rate_limit",
       retryAfterMs: 7000,
     });
     expect(String((caught as Error).message)).not.toContain("fake provider 主模型繁忙");

@@ -131,6 +131,7 @@ export async function chat({
   let aborted = false;
   let providerStatus = null;
   let providerCode = null;
+  let providerType = null;
   let retryAfterMs = null;
   let timer;
   /** @type {{event: string, data: any, atMs: number}[]} */
@@ -172,6 +173,7 @@ export async function chat({
       aborted,
       providerStatus,
       providerCode,
+      providerType,
       retryAfterMs,
       text,
       citedMarkers,
@@ -257,16 +259,22 @@ export async function chat({
         data?.providerCode === null || data?.providerCode === undefined
           ? null
           : String(data.providerCode).slice(0, 64);
+      const pType =
+        data?.providerType === null || data?.providerType === undefined
+          ? null
+          : String(data.providerType).slice(0, 64);
       const entry = {
         atMs,
         message: String(data?.message ?? ""),
         providerStatus: Number.isInteger(pStatus) ? pStatus : null,
         providerCode: pCode,
+        providerType: pType,
         retryAfterMs: Number.isFinite(rMs) ? rMs : null,
       };
       errors.push(entry);
       if (providerStatus === null && entry.providerStatus !== null) providerStatus = entry.providerStatus;
       if (providerCode === null && entry.providerCode !== null) providerCode = entry.providerCode;
+      if (providerType === null && entry.providerType !== null) providerType = entry.providerType;
       if (retryAfterMs === null && entry.retryAfterMs !== null) retryAfterMs = entry.retryAfterMs;
     } else if (event === "done") {
       doneEventMs = atMs;

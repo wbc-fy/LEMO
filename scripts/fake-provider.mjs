@@ -59,6 +59,7 @@ const server = createServer((req, res) => {
       if (process.env.FAKE_PROVIDER_RETRY_AFTER) headers["Retry-After"] = process.env.FAKE_PROVIDER_RETRY_AFTER;
       const error = { message: "fake provider 主模型繁忙" };
       if (process.env.FAKE_PROVIDER_429_CODE) error.code = process.env.FAKE_PROVIDER_429_CODE;
+      if (process.env.FAKE_PROVIDER_429_TYPE) error.type = process.env.FAKE_PROVIDER_429_TYPE;
       res.writeHead(429, headers);
       res.end(JSON.stringify({ error }));
       return;
