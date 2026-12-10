@@ -25,18 +25,27 @@
     "authorizedCostCNY": 0.5,
     "priceInPerMTokCNY": 0.5,
     "priceOutPerMTokCNY": 3,
-    "conservativeBound": {
+    "estimateAssumption": {
       "assumedMaxInputTokensPerCall": 24000,
       "maxOutputTokensPerCall": 2048,
       "calls": 21,
       "formula": "21 × (24000 × 0.5 / 1e6 + 2048 × 3 / 1e6)",
       "costCNY": 0.381024,
-      "underAuthorizedBudget": true
+      "underAuthorizedBudget": null,
+      "provenUpperBound": false,
+      "note": "24k 输入是估算假设，不是已证明的硬输入上限；不能据此证明 0.5 元最坏上界"
     }
   },
   "accountConsole": {
     "status": "unknown",
-    "values": ["model permission", "key active", "balance", "RPM/TPM", "concurrency", "test license validity"],
+    "values": [
+      "model permission",
+      "key active",
+      "balance",
+      "RPM/TPM",
+      "concurrency",
+      "test license validity"
+    ],
     "notFabricated": true
   }
 }

@@ -52,7 +52,8 @@
     "knownCNY": 0.007198,
     "unknownSamples": 1,
     "budgetCNY": 0.5,
-    "note": "held-006 用量 unknown；已知 token 金额仅作下界，未知调用按最坏上界另计"
+    "note": "held-006 用量 unknown；已知 token 金额仅作下界；24k 输入是估算假设，未证明为硬上限",
+    "provenUpperBound": false
   },
   "budget": {
     "authorized": 21,
