@@ -25,6 +25,9 @@ import { chat } from "./lib/knowledge-bench-client.mjs";
 /** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
 export const APPROVED_TEST_PROVIDERS = ["zhipu"];
 
+/** Smoke 允许的生成模型（所有者逐轮授权；不改变生产默认模型）。 */
+export const SMOKE_ALLOWED_MODELS = new Set(["glm-4.7-flash", "glm-4.7-flashx"]);
+
 /** 真实供应商地址白名单：real 模式下被测服务必须指向其中之一。 */
 export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn"];
 
@@ -417,10 +420,10 @@ export function checkSmokeScope({ groups, limit, knowledgeMode, env = {} }) {
     blockers.push({ code: "smoke_mode", message: "Smoke 的 --knowledge 只能是 off 或 answer" });
   }
   const expectedModel = String(env.P2G_EXPECT_MODEL ?? "").trim();
-  if (expectedModel && expectedModel !== "glm-4.7-flash") {
+  if (expectedModel && !SMOKE_ALLOWED_MODELS.has(expectedModel)) {
     blockers.push({
-      code: "smoke_model_not_free",
-      message: `Smoke 只允许免费档 glm-4.7-flash，拒绝 ${expectedModel}（不得切换付费模型）`,
+      code: "smoke_model_not_allowed",
+      message: `Smoke 只允许已授权档位 ${[...SMOKE_ALLOWED_MODELS].join(" / ")}，拒绝 ${expectedModel}（不得切换未授权模型）`,
     });
   }
   if (env.P2G_EVAL_ALLOW_FALLBACK === "1") {
