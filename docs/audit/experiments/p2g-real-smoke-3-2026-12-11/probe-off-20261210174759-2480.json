@@ -1,0 +1,386 @@
+{
+  "runId": "20261210174759-2480",
+  "mode": "real",
+  "knowledgeMode": "off",
+  "repeat": 1,
+  "groups": [
+    "regression"
+  ],
+  "limit": 3,
+  "smoke": true,
+  "requested": 3,
+  "attempted": 3,
+  "completed": 3,
+  "incomplete": false,
+  "stop": null,
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 21,
+    "reservedProviderCalls": 3,
+    "accountedProviderCalls": 3,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 3
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-10T17:47:59.866Z",
+  "finishedAt": "2026-12-10T17:49:16.589Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-10T17:47:59.714Z",
+      "build": {
+        "head": "5f97d36fab6167c96c0adc939a5c89798195f962",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T17:47:46.799Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 3,
+          "used": 0,
+          "remaining": 3,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-10T17:49:16.584Z",
+      "build": {
+        "head": "5f97d36fab6167c96c0adc939a5c89798195f962",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 3,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T17:47:46.799Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 3,
+          "used": 3,
+          "remaining": 0,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-10T17:47:46.799Z",
+      "startedAtEnd": "2026-12-10T17:47:46.799Z",
+      "headStart": "5f97d36fab6167c96c0adc939a5c89798195f962",
+      "headEnd": "5f97d36fab6167c96c0adc939a5c89798195f962",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "5f97d36fab6167c96c0adc939a5c89798195f962",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 3,
+    "providerHttpCalls": 3,
+    "providerPrimaryCalls": 3,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 4699,
+    "outputTokens": 80,
+    "unknownUsage": 0,
+    "knownUsageSamples": 3,
+    "estimatedCost": 0.0026,
+    "costNote": "按给定单价估算，实际以账单为准",
+    "providerCallsFromServer": {
+      "primary": 3,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 3,
+    "providerCallsReserved": 3,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "probe-001",
+      "group": "regression",
+      "question": "请用一句话解释什么是三角形。",
+      "expect": "answer",
+      "forbidden_claims": [],
+      "requires_citation": false,
+      "answer_points": [
+        "三条线段",
+        "首尾相接",
+        "封闭图形"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210174759-2480-1-a22fbb09",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "三角形就是三条线段首尾相接围成的封闭图形呢。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 16,
+        "done": 1
+      },
+      "clientHeadersMs": 66.6565,
+      "firstTextDeltaMs": 12951.5071,
+      "doneEventMs": 13280.7499,
+      "clientTotalMs": 13281.1315,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 1566,
+      "outputTokens": 20,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "probe-002",
+      "group": "regression",
+      "question": "12乘以8等于多少？",
+      "expect": "answer",
+      "forbidden_claims": [],
+      "requires_citation": false,
+      "answer_points": [
+        "96"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210174759-2480-1-b6b40825",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "12 乘以 8 等于 96 呀。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 15,
+        "done": 1
+      },
+      "clientHeadersMs": 17.957399999999325,
+      "firstTextDeltaMs": 1308.5714999999982,
+      "doneEventMs": 1636.9830999999976,
+      "clientTotalMs": 1637.1486000000004,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 1566,
+      "outputTokens": 21,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "probe-003",
+      "group": "regression",
+      "question": "请用一句话解释什么是向量检索。",
+      "expect": "answer",
+      "forbidden_claims": [],
+      "requires_citation": false,
+      "answer_points": [
+        "向量",
+        "相似度"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210174759-2480-1-8da923c0",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "向量检索就是把文字、图像等数据转成一串数字，然后根据数字间的距离来找最像的东西，就像在空间里找最近的邻居一样。(*^▽^*)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 35,
+        "done": 1
+      },
+      "clientHeadersMs": 31.08379999999306,
+      "firstTextDeltaMs": 967.4483999999939,
+      "doneEventMs": 1772.7979999999952,
+      "clientTotalMs": 1772.9115999999922,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "tokens": 0,
+        "items": 0,
+        "chars": 0
+      },
+      "inputTokens": 1567,
+      "outputTokens": 39,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}
