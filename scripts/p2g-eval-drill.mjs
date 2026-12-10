@@ -431,14 +431,17 @@ async function main() {
   const budgetRun = runNode(
     ["scripts/p2g-eval-runner.mjs", "--mode", "drill", "--knowledge", "off", "--groups", "regression", "--repeat", "1", "--out", OUT],
     { ...runnerEnv, P2G_EVAL_MAX_PROVIDER_CALLS: "12" },
+    true,
   );
-  step("Provider 预算 12：回落耗尽后第 13 次调用在发出前被拦截", () => {
-    if (budgetRun.code !== 0) throw new Error(`运行器退出码 ${budgetRun.code}`);
+  step("Provider 预算 12：第 13 次调用在发出前被拦截并停止后续请求", () => {
+    if (budgetRun.code !== 1) throw new Error(`运行器退出码 ${budgetRun.code}，期望 1（预算拦截即未完成）`);
     const file = String(budgetRun.stdout).match(/(\S+\.json)\s*$/)?.[1];
     const payload = JSON.parse(readFileSync(file, "utf8"));
     const calls = payload.accounting.providerCallsFromServer;
     const total = Number(calls.primary) + Number(calls.fallback);
     if (total !== 12) throw new Error(`Provider 调用 ${total} 次，期望恰好 12 次（预算硬上限）`);
+    if (payload.stop?.reason !== "http_429") throw new Error(`停止原因 ${String(payload.stop?.reason)}，期望 http_429`);
+    if (payload.incomplete !== true) throw new Error("预算拦截后没有标记 incomplete");
     const blocked = payload.accounting.failures;
     if (blocked < 1) throw new Error("预算耗尽后没有出现被拦截的请求");
     const budgetErrors = payload.results.filter((item) =>

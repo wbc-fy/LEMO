@@ -55,8 +55,12 @@ const server = createServer((req, res) => {
     const forcePrimary429 = process.env.FAKE_PROVIDER_PRIMARY_429 === "1";
     const isPrimaryModel = /glm-4\.7/.test(String(payload.model ?? ""));
     if (forcePrimary429 && isPrimaryModel) {
-      res.writeHead(429, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: { message: "fake provider 主模型繁忙" } }));
+      const headers = { "Content-Type": "application/json" };
+      if (process.env.FAKE_PROVIDER_RETRY_AFTER) headers["Retry-After"] = process.env.FAKE_PROVIDER_RETRY_AFTER;
+      const error = { message: "fake provider 主模型繁忙" };
+      if (process.env.FAKE_PROVIDER_429_CODE) error.code = process.env.FAKE_PROVIDER_429_CODE;
+      res.writeHead(429, headers);
+      res.end(JSON.stringify({ error }));
       return;
     }
     res.writeHead(200, {

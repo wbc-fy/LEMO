@@ -129,6 +129,9 @@ export async function chat({
   let text = "";
   let status = 0;
   let aborted = false;
+  let providerStatus = null;
+  let providerCode = null;
+  let retryAfterMs = null;
   let timer;
   /** @type {{event: string, data: any, atMs: number}[]} */
   const events = [];
@@ -167,6 +170,9 @@ export async function chat({
       firstTokenMs,
       clientTotalMs: clock() - started,
       aborted,
+      providerStatus,
+      providerCode,
+      retryAfterMs,
       text,
       citedMarkers,
       citationAudit: audit,
@@ -245,7 +251,23 @@ export async function chat({
       if (Array.isArray(data?.citations)) citations = data.citations;
     } else if (event === "error") {
       errorSeen = true;
-      errors.push({ atMs, message: String(data?.message ?? "") });
+      const pStatus = Number(data?.providerStatus);
+      const rMs = Number(data?.retryAfterMs);
+      const pCode =
+        data?.providerCode === null || data?.providerCode === undefined
+          ? null
+          : String(data.providerCode).slice(0, 64);
+      const entry = {
+        atMs,
+        message: String(data?.message ?? ""),
+        providerStatus: Number.isInteger(pStatus) ? pStatus : null,
+        providerCode: pCode,
+        retryAfterMs: Number.isFinite(rMs) ? rMs : null,
+      };
+      errors.push(entry);
+      if (providerStatus === null && entry.providerStatus !== null) providerStatus = entry.providerStatus;
+      if (providerCode === null && entry.providerCode !== null) providerCode = entry.providerCode;
+      if (retryAfterMs === null && entry.retryAfterMs !== null) retryAfterMs = entry.retryAfterMs;
     } else if (event === "done") {
       doneEventMs = atMs;
       doneSeen = true;

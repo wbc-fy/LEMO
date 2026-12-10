@@ -36,13 +36,29 @@ export type AgentEvent =
   /** state 表示用量完整性：unknown 不能当成真实 0 消耗 */
   | { type: "usage"; input: number; output: number; state: UsageState }
   | { type: "done" }
-  | { type: "error"; message: string };
+  | {
+      type: "error";
+      message: string;
+      /** 供应商 HTTP 状态（脱敏元数据，仅用于限流/停止判定） */
+      providerStatus?: number;
+      /** 供应商业务错误码（只保留短码，不保留响应原文） */
+      providerCode?: string | null;
+      /** Retry-After 折算毫秒；供应商没返回则为 null */
+      retryAfterMs?: number | null;
+    };
 
 export class ProviderError extends Error {
+  readonly providerCode: string | null;
+  readonly retryAfterMs: number | null;
+
   constructor(
     message: string,
     public status: number,
+    meta: { providerCode?: string | null; retryAfterMs?: number | null } = {},
   ) {
     super(message);
+    this.providerCode = meta.providerCode ?? null;
+    this.retryAfterMs =
+      meta.retryAfterMs == null || !Number.isFinite(Number(meta.retryAfterMs)) ? null : Number(meta.retryAfterMs);
   }
 }

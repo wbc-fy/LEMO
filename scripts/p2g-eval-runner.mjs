@@ -631,12 +631,66 @@ export function loadGroups({ groups, rootDir = process.cwd() }) {
   return { ok: errors.length === 0, errors, rows };
 }
 
+/** 用量三态口径：只有拿到 complete 且 token 合法才算已知，不能把 0 当已确认。 */
+export function usageIsUnknown(item) {
+  if (!item) return true;
+  if (item.usageKnown !== true) return true;
+  if (String(item.usageState ?? "") !== "complete") return true;
+  const input = item.inputTokens;
+  const output = item.outputTokens;
+  return (
+    typeof input !== "number" ||
+    typeof output !== "number" ||
+    !Number.isFinite(input) ||
+    !Number.isFinite(output) ||
+    input < 0 ||
+    output < 0
+  );
+}
+
+const STOP_HTTP_CODES = [429, 401, 403];
+
+/**
+ * 强制停止判定：429/401/403、客户端超时、其它 Provider 错误、
+ * 或没有正常完成，都返回一个可落盘的停止原因；正常完成返回 null。
+ */
+export function forcedStopReason(item) {
+  if (!item) return null;
+  const errors = Array.isArray(item.errors) ? item.errors : [];
+  const statuses = [item.status, item.providerStatus, ...errors.map((entry) => entry?.providerStatus)]
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value));
+  for (const code of STOP_HTTP_CODES) {
+    if (statuses.includes(code)) return `http_${code}`;
+  }
+  if (item.aborted === true) return "timeout";
+  if (errors.length > 0 || item.errorSeen === true) return "provider_error";
+  if (item.completed !== true) return "incomplete_response";
+  return null;
+}
+
+/**
+ * 运行是否完整：收到停止信号、少跑题、或有未完成样本都算未完成。
+ * @param {{ requested: number, results: any[], stopReason?: string|null }} input
+ */
+export function runDisposition({ requested, results, stopReason = null }) {
+  const attempted = results.length;
+  const completed = results.filter((item) => item.completed === true).length;
+  return {
+    requested,
+    attempted,
+    completed,
+    incomplete: Boolean(stopReason) || attempted < requested || completed < attempted,
+    stopReason: stopReason ?? null,
+  };
+}
+
 /** 成本核算：区分已知/未知用量，缺用量不当 0。 */
 export function accountingOf(results, prices = {}) {
-  const inTok = results.reduce((sum, item) => sum + (typeof item.inputTokens === "number" ? item.inputTokens : 0), 0);
-  const outTok = results.reduce((sum, item) => sum + (typeof item.outputTokens === "number" ? item.outputTokens : 0), 0);
-  const unknownUsage = results.filter((item) => typeof item.inputTokens !== "number" || typeof item.outputTokens !== "number")
-    .length;
+  const known = results.filter((item) => !usageIsUnknown(item));
+  const inTok = known.reduce((sum, item) => sum + item.inputTokens, 0);
+  const outTok = known.reduce((sum, item) => sum + item.outputTokens, 0);
+  const unknownUsage = results.length - known.length;
   const providerCalls = results.reduce(
     (acc, item) => {
       acc.primary += item.providerCalls?.primary ?? 0;
@@ -646,7 +700,7 @@ export function accountingOf(results, prices = {}) {
     { primary: 0, fallback: 0 },
   );
   const estimatedCost =
-    typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
+    unknownUsage === 0 && typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
       ? Math.round(((inTok * prices.inPerMTok + outTok * prices.outPerMTok) / 1_000_000) * 10000) / 10000
       : null;
   return {
@@ -660,8 +714,14 @@ export function accountingOf(results, prices = {}) {
     inputTokens: inTok,
     outputTokens: outTok,
     unknownUsage,
+    knownUsageSamples: known.length,
     estimatedCost,
-    costNote: estimatedCost == null ? "未提供经确认的单价：只记录 token 与调用量，不给金额" : "按给定单价估算，实际以账单为准",
+    costNote:
+      unknownUsage > 0
+        ? "存在用量未知样本：不按 0 计，金额不确认"
+        : estimatedCost == null
+          ? "未提供经确认的单价：只记录 token 与调用量，不给金额"
+          : "按给定单价估算，实际以账单为准",
   };
 }
 
@@ -813,7 +873,8 @@ async function main() {
     });
   }
 
-  for (let round = 1; round <= repeat; round += 1) {
+  let stopSignal = null;
+  outer: for (let round = 1; round <= repeat; round += 1) {
     for (const row of rows) {
       const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
       const answer = await chat({
@@ -842,6 +903,9 @@ async function main() {
         aborted: answer.aborted,
         errorSeen: answer.errorSeen,
         errors: answer.errors,
+        providerStatus: answer.providerStatus ?? null,
+        providerCode: answer.providerCode ?? null,
+        retryAfterMs: answer.retryAfterMs ?? null,
         answer: answer.text,
         citedMarkers: answer.citedMarkers,
         citationAudit: answer.citationAudit,
@@ -863,6 +927,12 @@ async function main() {
         usageKnown,
         settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
       });
+      /* 强制停止：不再发后续请求；已发请求证据已在上面的 results 中保留。 */
+      const reason = forcedStopReason(answer);
+      if (reason) {
+        stopSignal = { reason, id: row.id, round, at: new Date().toISOString() };
+        break outer;
+      }
     }
   }
 
@@ -940,6 +1010,9 @@ async function main() {
     }
   }
 
+  const requested = rows.length * repeat;
+  const disposition = runDisposition({ requested, results, stopReason: stopSignal?.reason ?? null });
+
   const payload = {
     runId,
     mode,
@@ -948,6 +1021,11 @@ async function main() {
     groups,
     limit: limit > 0 ? limit : null,
     smoke: process.env.P2G_EVAL_SMOKE === "1",
+    requested: disposition.requested,
+    attempted: disposition.attempted,
+    completed: disposition.completed,
+    incomplete: disposition.incomplete,
+    stop: stopSignal,
     budget: {
       authorizedProviderCalls: ledgerState?.authorizedProviderCalls ?? null,
       reservedProviderCalls,
@@ -985,8 +1063,15 @@ async function main() {
   const file = path.join(outDir, name);
   writeFileSync(file, JSON.stringify(payload, null, 2));
   console.log(
-    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length} completed=${results.filter((item) => item.completed).length} -> ${file}`,
+    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length}/${requested} completed=${disposition.completed}${stopSignal ? ` stopped=${stopSignal.reason}` : ""} -> ${file}`,
   );
+  if (disposition.incomplete) {
+    console.error(
+      `[p2g-eval] INCOMPLETE：attempted=${disposition.attempted}/${requested} completed=${disposition.completed}` +
+        `${stopSignal ? `，stop=${stopSignal.reason} @${stopSignal.id}` : ""}`,
+    );
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
