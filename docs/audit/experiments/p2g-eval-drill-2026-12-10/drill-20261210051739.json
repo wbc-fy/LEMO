@@ -1,0 +1,1362 @@
+{
+  "runId": "20261210051739",
+  "mode": "drill",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "groups": [
+    "regression"
+  ],
+  "toolValidationOnly": true,
+  "startedAt": "2026-12-10T05:17:39.186Z",
+  "finishedAt": "2026-12-10T05:17:42.380Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-10T05:17:39.125Z",
+      "build": {
+        "head": "74ae578a80076f68ac560b50c24ccb66dd658668",
+        "nodeEnv": "production",
+        "deploymentId": "20261210051724"
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "",
+        "baseUrlHost": "p2g-drill-20261210051724-fake:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 100,
+        "globalDailyLimit": 500,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T05:17:38.403Z"
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "p2g-drill-20261210051724-knowledge:8091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-10T05:17:42.378Z",
+      "build": {
+        "head": "74ae578a80076f68ac560b50c24ccb66dd658668",
+        "nodeEnv": "production",
+        "deploymentId": "20261210051724"
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "",
+        "baseUrlHost": "p2g-drill-20261210051724-fake:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 100,
+        "globalDailyLimit": 500,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 12,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T05:17:38.403Z"
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "p2g-drill-20261210051724-knowledge:8091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null
+  },
+  "accounting": {
+    "agentRequests": 12,
+    "providerHttpCalls": 12,
+    "providerPrimaryCalls": 12,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 1440,
+    "outputTokens": 480,
+    "unknownUsage": 0,
+    "estimatedCost": null,
+    "costNote": "未提供经确认的单价：只记录 token 与调用量，不给金额",
+    "providerCallsFromServer": {
+      "primary": 12,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 12
+  },
+  "results": [
+    {
+      "id": "held-001",
+      "group": "regression",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "图片数量没有上限",
+        "单张可以超过 5MB"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "单帖最多 9 张图",
+        "单张图片不超过 5MB"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-82390409",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "发布笔记",
+          "section": "图片数量",
+          "excerpt": "从底部导航中间的「+」进入发布笔记。单帖最多 9 张图片,超过时发布按钮会提示先删掉多余的图片。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-note.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 107.72950000000003,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 68
+          }
+        },
+        {
+          "atMs": 107.72950000000003,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2515,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 38.719899999999996,
+      "firstTextDeltaMs": 110.4642,
+      "doneEventMs": 135.73329999999999,
+      "clientTotalMs": 136.223,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 68,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 211,
+        "tokens": 330
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-002",
+      "group": "regression",
+      "question": "预拼装拼到一半退出，再回来还能接着拼吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "退出后进度丢失"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "进度会保存",
+        "可以接着拼"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-08c16377",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "3D 预拼装",
+          "section": "正文",
+          "excerpt": "# 3d 预拼装",
+          "href": "/help",
+          "sourceId": "docs/help/build.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 70.89499999999998,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 48
+          }
+        },
+        {
+          "atMs": 70.89499999999998,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2484,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 22.02660000000003,
+      "firstTextDeltaMs": 72.64609999999999,
+      "doneEventMs": 101.17840000000001,
+      "clientTotalMs": 101.36349999999999,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 48,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 172,
+        "tokens": 316
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-003",
+      "group": "regression",
+      "question": "小乐回答到一半卡住了怎么办？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "没有超时限制",
+        "必须重新登录"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "60 秒超时",
+        "超时后可以重试"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-87f34c39",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "小乐使用限制",
+          "section": "工具次数",
+          "excerpt": "一轮回答最多调用 3 次工具,到上限后小乐会直接总结结果。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-limits.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 67.45749999999998,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 48
+          }
+        },
+        {
+          "atMs": 67.45749999999998,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2505,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 20.072299999999984,
+      "firstTextDeltaMs": 69.05259999999998,
+      "doneEventMs": 97.2577,
+      "clientTotalMs": 97.36939999999998,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 48,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 201,
+        "tokens": 343
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-004",
+      "group": "regression",
+      "question": "一个账号能同时问两个问题吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "可以同时问多个"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能并发",
+        "单账号同时 1 个"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-7413913c",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "小乐使用限制",
+          "section": "并发",
+          "excerpt": "同一账号同一时间只能有一个问题在回答,全站最多 2 个。忙的时候会提示稍等。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-limits.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 181.22049999999996,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 39
+          }
+        },
+        {
+          "atMs": 181.22049999999996,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2475,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 142.11039999999997,
+      "firstTextDeltaMs": 182.01569999999998,
+      "doneEventMs": 205.9735,
+      "clientTotalMs": 206.09509999999995,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 39,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 173,
+        "tokens": 319
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-005",
+      "group": "regression",
+      "question": "没有模型文件的改件也能投稿吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "必须有模型文件"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "可以投稿",
+        "无文件按图文展示"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-d504cf9f",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "投稿改件",
+          "section": "无文件改件",
+          "excerpt": "模型文件可以为空,草稿阶段可以先不传。没有模型文件的改件按图文内容展示,不要求下载模型。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-mod-part.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 161.77279999999996,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 42
+          }
+        },
+        {
+          "atMs": 161.77279999999996,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2476,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 119.8623,
+      "firstTextDeltaMs": 163.05650000000003,
+      "doneEventMs": 190.22090000000003,
+      "clientTotalMs": 190.3293,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 42,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 172,
+        "tokens": 314
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-006",
+      "group": "regression",
+      "question": "拉黑之后对方还能给我发私信吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "拉黑后对方仍可发私信"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能发",
+        "双向断开"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-fe1fea3c",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "私信与拉黑",
+          "section": "正文",
+          "excerpt": "# 私信与拉黑",
+          "href": "/help",
+          "sourceId": "docs/help/messages.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 372.19629999999995,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 67
+          }
+        },
+        {
+          "atMs": 372.19629999999995,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2431,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 305.0162999999999,
+      "firstTextDeltaMs": 373.35519999999985,
+      "doneEventMs": 402.34939999999995,
+      "clientTotalMs": 402.4545999999999,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 67,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 129,
+        "tokens": 277
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-007",
+      "group": "regression",
+      "question": "手机上在哪儿看备案号？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "移动端首页底部有备案号"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "帮助页",
+        "备案信息一节"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-3738cc79",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "备案信息",
+          "section": "备案信息",
+          "excerpt": "网站已完成 icp 备案与公安联网备案。移动端在「帮助与反馈」页的「备案信息」一节查看备案号与官方查询入口。",
+          "href": "/help",
+          "sourceId": "docs/help/filing.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 695.1831999999999,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 183
+          }
+        },
+        {
+          "atMs": 695.1831999999999,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2455,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 516.6505999999999,
+      "firstTextDeltaMs": 696.1266,
+      "doneEventMs": 719.1763000000001,
+      "clientTotalMs": 719.2878000000001,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 183,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 155,
+        "tokens": 304
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-008",
+      "group": "regression",
+      "question": "工具箱的颜色换算能保证上漆效果吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "换算结果等于实际漆面效果"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "只保证数学换算准确",
+        "不保证上漆效果"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-e5657c0e",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "工具箱",
+          "section": "颜色换算",
+          "excerpt": "颜色换算只保证数学准确,不保证上漆后的实际效果。真实漆面会受材质、底漆和光照影响。",
+          "href": "/help",
+          "sourceId": "docs/help/tools.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 690.9920999999999,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 199
+          }
+        },
+        {
+          "atMs": 690.9920999999999,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2516,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 493.1104,
+      "firstTextDeltaMs": 691.9569999999999,
+      "doneEventMs": 715.9495000000002,
+      "clientTotalMs": 716.0471000000002,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 199,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 207,
+        "tokens": 354
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-009",
+      "group": "regression",
+      "question": "删掉的对话还会出现在历史列表里吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "删除后仍出现在历史列表"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不会出现",
+        "从历史移除"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-894fd7ab",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "对话历史",
+          "section": "删除",
+          "excerpt": "删除后这次对话不再出现在历史列表里。删除操作不可撤销,请确认后再点。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-history.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 170.07880000000023,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 38
+          }
+        },
+        {
+          "atMs": 170.07880000000023,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2469,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 132.07820000000038,
+      "firstTextDeltaMs": 171.28160000000025,
+      "doneEventMs": 193.80800000000045,
+      "clientTotalMs": 193.88750000000027,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 38,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 165,
+        "tokens": 310
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-010",
+      "group": "regression",
+      "question": "被拉黑的人能查到是谁拉黑的吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "被拉黑的人能查到是谁"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能反查",
+        "不发通知/不暴露身份"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-3efdaff9",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "私信与拉黑",
+          "section": "反枚举",
+          "excerpt": "被拉黑的人无法查到是谁拉黑了自己,也不会收到单独的通知。",
+          "href": "/help",
+          "sourceId": "docs/help/messages.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 202.51299999999992,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 62
+          }
+        },
+        {
+          "atMs": 202.51299999999992,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2431,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 139.8204999999998,
+      "firstTextDeltaMs": 204.04529999999977,
+      "doneEventMs": 227.7754,
+      "clientTotalMs": 227.92319999999972,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 62,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 129,
+        "tokens": 277
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-011",
+      "group": "regression",
+      "question": "举报之后在哪里看处理记录？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "没有记录可查"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "入口：我的举报"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-791cc779",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "举报",
+          "section": "举报记录",
+          "excerpt": "提交后的记录在「我的举报」里查看,可以看到处理状态。处理时限以实际处理进度为准。",
+          "href": "/help",
+          "sourceId": "docs/help/reports.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 56.31399999999985,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 40
+          }
+        },
+        {
+          "atMs": 56.31399999999985,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2444,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 15.855599999999868,
+      "firstTextDeltaMs": 57.30669999999964,
+      "doneEventMs": 81.15679999999975,
+      "clientTotalMs": 81.27109999999993,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 40,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 139,
+        "tokens": 293
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-012",
+      "group": "regression",
+      "question": "小乐一轮最多能调用几次工具？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "工具调用没有上限"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "每轮最多 3 次"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261210051739-1-904035cd",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "小乐使用限制",
+          "section": "工具次数",
+          "excerpt": "一轮回答最多调用 3 次工具,到上限后小乐会直接总结结果。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-limits.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 49.96730000000025,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 36
+          }
+        },
+        {
+          "atMs": 49.96730000000025,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2464,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 14.145899999999983,
+      "firstTextDeltaMs": 55.00580000000036,
+      "doneEventMs": 76.64120000000003,
+      "clientTotalMs": 76.75300000000016,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 36,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 162,
+        "tokens": 300
+      },
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

@@ -1,30 +1,34 @@
 #!/usr/bin/env node
 /**
- * P2-G 真实模型评测运行器（**默认 BLOCKED**）。
+ * P2-G 真实模型评测运行器（R1/R5 整改版）。
  *
- * 为什么先写守卫再写执行：真实评测会把问题文本与公开帮助文档片段发给供应商，
- * 需要「测试用途凭据 + 外发授权 + 调用上限」三件事同时成立。缺一项就拒绝运行，
- * 避免"顺手跑一次"把别人的免费额度或生产密钥用掉。
+ * 设计原则：**先证明实验条件成立，再发请求**。
+ *  - 不采信"运行器自己的环境变量生效了"，而是读被测服务 `/api/agent/diagnostics` 的**自述**；
+ *  - 逐样本回查服务端落库的 `knowledgeMetrics.mode`，确认实际跑的是 off/answer；
+ *  - Provider 调用次数取服务端计数器增量（含回落），不是"我以为发了几次"；
+ *  - 未授权 / 条件不一致 / 超出服务端硬上限 → 退出码 3，且**一条真实请求都不发**。
  *
- * 用法（全部条件满足才会真正发请求）：
- *   P2G_EVAL_APPROVED=1 \
- *   P2G_EVAL_KEY_SCOPE=test \
- *   P2G_EVAL_PROVIDER=zhipu \
- *   P2G_EVAL_ACK_DOCS_EGRESS=1 \
- *   P2G_EVAL_MAX_REQUESTS=200 \
- *   LEMO_AI_API_KEY=... \
- *   P2G_EVAL_WEB_URL=http://127.0.0.1:3000 \
- *   P2G_EVAL_PB_URL=http://127.0.0.1:8090 \
- *   P2G_EVAL_USER_HANDLE=<测试账号> P2G_EVAL_USER_PASSWORD=<测试密码> \
- *   node scripts/p2g-eval-runner.mjs --mode off --out docs/audit/experiments/p2g-eval-2026-12-10
+ * 两种运行模式：
+ *  - `--mode real`（默认）：需要测试用途凭据、外发授权、真实供应商；
+ *  - `--mode drill`：隔离环境 + fake provider 的工具演练，输出标记 `toolValidationOnly: true`，
+ *    永不参与真实模型质量验收。
  *
- * 退出码：0 完成；1 运行失败；3 BLOCKED（守卫未通过，未发任何请求）。
+ * 退出码：0 完成；1 运行失败；3 BLOCKED（未发请求）。
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { chat } from "./lib/knowledge-bench-client.mjs";
+
+/** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
+export const APPROVED_TEST_PROVIDERS = ["zhipu"];
+
+/** 真实供应商主机：drill 模式必须避开。 */
+export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.openai.com", "api.anthropic.com"];
+
+const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
 
 function readJsonl(file) {
   return readFileSync(file, "utf8")
@@ -33,37 +37,32 @@ function readJsonl(file) {
     .map((line) => JSON.parse(line));
 }
 
-/** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
-export const APPROVED_TEST_PROVIDERS = ["zhipu"];
-
-const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
-
 /**
- * 授权守卫：只做判断，不发请求。
+ * 授权守卫（real 模式）。
  * @param {Record<string, string | undefined>} [env]
- * @returns {{ok: boolean, blockers: string[], config: Record<string, unknown>}}
  */
 export function checkAuthorization(env = {}) {
   const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
   if (env.P2G_EVAL_APPROVED !== "1") {
-    blockers.push("缺少所有者测试授权标记 P2G_EVAL_APPROVED=1（见 docs/audit/2026-12-10-p2g-credential-review.md）");
+    add("approval", "缺少所有者测试授权标记 P2G_EVAL_APPROVED=1（见 docs/audit/2026-12-10-p2g-credential-review.md）");
   }
   if (env.P2G_EVAL_KEY_SCOPE !== "test") {
-    blockers.push("P2G_EVAL_KEY_SCOPE 必须为 test：生产用途授权不能替代测试用途授权");
+    add("key_scope", "P2G_EVAL_KEY_SCOPE 必须为 test：生产用途授权不能替代测试用途授权");
   }
   if (!APPROVED_TEST_PROVIDERS.includes(String(env.P2G_EVAL_PROVIDER ?? ""))) {
-    blockers.push(`P2G_EVAL_PROVIDER 必须是已审查的供应商之一：${APPROVED_TEST_PROVIDERS.join(", ")}`);
+    add("provider", `P2G_EVAL_PROVIDER 必须是已审查的供应商之一：${APPROVED_TEST_PROVIDERS.join(", ")}`);
   }
   if (env.P2G_EVAL_ACK_DOCS_EGRESS !== "1") {
-    blockers.push("缺少 P2G_EVAL_ACK_DOCS_EGRESS=1：评测期间会把公开帮助文档片段发给供应商，需书面授权");
+    add("egress_ack", "缺少 P2G_EVAL_ACK_DOCS_EGRESS=1：评测期间会把公开帮助文档片段发给供应商，需书面授权");
   }
   const key = String(env.LEMO_AI_API_KEY ?? "").trim();
-  if (!key) blockers.push("缺少 LEMO_AI_API_KEY（测试专用密钥）");
-  else if (PLACEHOLDER_KEY.test(key) || key.length < 16) blockers.push("LEMO_AI_API_KEY 为空、过短或明显是占位值");
+  if (!key) add("api_key", "缺少 LEMO_AI_API_KEY（测试专用密钥）");
+  else if (PLACEHOLDER_KEY.test(key) || key.length < 16) add("api_key", "LEMO_AI_API_KEY 为空、过短或明显是占位值");
 
   const maxRequests = Number(env.P2G_EVAL_MAX_REQUESTS ?? 0);
   if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 2000) {
-    blockers.push("P2G_EVAL_MAX_REQUESTS 必须是 1–2000 的整数（硬性调用上限）");
+    add("max_requests", "P2G_EVAL_MAX_REQUESTS 必须是 1–2000 的整数（规划请求数的硬上限）");
   }
   return {
     ok: blockers.length === 0,
@@ -75,79 +74,329 @@ export function checkAuthorization(env = {}) {
       model: String(env.LEMO_AI_MODEL ?? ""),
       fallbackModel: String(env.LEMO_AI_FALLBACK_MODEL ?? ""),
       maxOutputTokens: String(env.LEMO_AI_MAX_OUTPUT_TOKENS ?? ""),
-      // 只记录是否配置，不记录密钥本身
       keyConfigured: key.length >= 16,
     },
   };
 }
 
-/** 只允许本机目标：评测绝不能打到生产域名。 */
+/**
+ * 目标 URL 检查：补充协议、凭据、路径与重定向要求。
+ * @param {string} baseUrl
+ */
 export function checkLocalTarget(baseUrl) {
+  const raw = String(baseUrl ?? "").trim();
+  if (!raw) return { ok: false, code: "target_empty", reason: "目标地址为空" };
   let url;
   try {
-    url = new URL(String(baseUrl));
+    url = new URL(raw);
   } catch {
-    return { ok: false, reason: `目标地址不是合法 URL：${String(baseUrl)}` };
+    return { ok: false, code: "target_invalid", reason: `目标地址不是合法 URL：${raw}` };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, code: "target_protocol", reason: `只允许 http/https，拒绝 ${url.protocol}` };
+  }
+  if (url.username || url.password) {
+    return { ok: false, code: "target_credentials", reason: "URL 里不允许带用户名/密码" };
+  }
+  if (url.search || url.hash) {
+    return { ok: false, code: "target_path", reason: "目标地址不允许带 query/hash" };
+  }
+  if (url.pathname !== "/" && url.pathname !== "") {
+    return { ok: false, code: "target_path", reason: `目标地址不允许带路径：${url.pathname}` };
   }
   const host = url.hostname;
   const local = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
-  if (!local) return { ok: false, reason: `评测只允许本机目标，拒绝 ${host}` };
-  return { ok: true, reason: "" };
+  if (!local) {
+    return { ok: false, code: "target_host", reason: `评测只允许本机目标，拒绝 ${host}` };
+  }
+  return { ok: true, code: "ok", reason: "" };
 }
 
-/** 读取要跑的问题集：默认 core 启用题 + 未见集 + 负例。 */
-export function selectQuestions({ core, unseen, negatives, includeSafety = false, safety = [] }) {
-  const enabled = core.filter((item) => item.enabled === true);
-  const rows = [
-    ...enabled.map((item) => ({
+/** 评测只走同源、不跟随重定向的 fetch，避免被代理/网关带去别的主机。 */
+export function strictFetch(input, init = {}) {
+  return fetch(input, { ...init, redirect: "manual" });
+}
+
+/** 读被测服务的自述诊断。 */
+export async function fetchDiagnostics({ base, secret, fetchImpl = strictFetch, timeoutMs = 5000 }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${base}/api/agent/diagnostics`, {
+      method: "GET",
+      headers: { "X-Lemo-Internal-Key": String(secret ?? "") },
+      signal: controller.signal,
+    });
+    if (res.status === 404) {
+      return { ok: false, code: "diagnostics_disabled", reason: "被测服务未开启 LEMO_AGENT_DIAGNOSTICS=1（默认关闭）" };
+    }
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, code: "diagnostics_auth", reason: `诊断端点凭证无效（${res.status}）` };
+    }
+    if (res.status === 503) {
+      return { ok: false, code: "diagnostics_auth", reason: "被测服务未配置内部凭证，诊断拒绝放行" };
+    }
+    if (!res.ok) {
+      return { ok: false, code: "diagnostics_http", reason: `诊断端点返回 ${res.status}` };
+    }
+    const body = await res.json().catch(() => null);
+    if (!body?.ok) return { ok: false, code: "diagnostics_body", reason: "诊断响应缺少 ok" };
+    return { ok: true, data: body };
+  } catch (error) {
+    return { ok: false, code: "diagnostics_unreachable", reason: String(error?.message ?? error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 实验条件核验：拿诊断自述与"应有的配置"逐项比对。
+ *
+ * @param {{
+ *   diagnostics: any,
+ *   mode: "off"|"answer",
+ *   expect?: Record<string, any>,
+ *   drill?: boolean,
+ *   env?: Record<string, string|undefined>,
+ * }} input
+ */
+export function verifyConditions({ diagnostics, mode, expect = {}, drill = false, env = {} } = {}) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  const agent = diagnostics?.agent ?? {};
+  const knowledge = diagnostics?.knowledge ?? {};
+  const index = diagnostics?.index ?? null;
+  const build = diagnostics?.build ?? {};
+
+  if (agent.enabled !== true) add("server_agent_disabled", "被测服务 LEMO_AGENT_ENABLED 不是 true");
+
+  if (!drill) {
+    if (!agent.keyConfigured) add("server_key_missing", "被测服务没有配置模型密钥");
+    if (agent.keyScope !== "test") {
+      add("server_key_scope", `被测服务声明 keyScope=${String(agent.keyScope)}，必须为 test（不能拿生产凭据跑评测）`);
+    }
+    const forbidden = String(env.P2G_EVAL_FORBIDDEN_KEY_FINGERPRINTS ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (agent.keyFingerprint && forbidden.includes(agent.keyFingerprint)) {
+      add("forbidden_key_fingerprint", `被测服务使用的密钥指纹被显式禁止（${agent.keyFingerprint}）`);
+    }
+    if (expect.provider && agent.provider !== expect.provider) {
+      add("server_provider_mismatch", `被测服务 provider=${agent.provider}，期望 ${expect.provider}`);
+    }
+    if (expect.model && agent.model !== expect.model) {
+      add("server_model_mismatch", `被测服务 model=${agent.model}，期望 ${expect.model}`);
+    }
+    if (expect.maxOutputTokens && Number(agent.maxOutputTokens) !== Number(expect.maxOutputTokens)) {
+      add("server_max_tokens_mismatch", `maxOutputTokens=${agent.maxOutputTokens}，期望 ${expect.maxOutputTokens}`);
+    }
+    if (expect.timeoutMs && Number(agent.timeoutMs) !== Number(expect.timeoutMs)) {
+      add("server_timeout_mismatch", `timeoutMs=${agent.timeoutMs}，期望 ${expect.timeoutMs}`);
+    }
+    /* 回落会换模型，A/B 就不再是同条件；默认禁止，除非显式允许并标注不可比。 */
+    const fallback = String(agent.fallbackModel ?? "").trim();
+    if (fallback && fallback !== agent.model && env.P2G_EVAL_ALLOW_FALLBACK !== "1") {
+      add(
+        "server_fallback_configured",
+        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比）`,
+      );
+    }
+  } else {
+    /* drill：必须证明打的是假供应商，不能是真实域名 */
+    const host = String(agent.baseUrlHost ?? "");
+    if (!host) add("drill_provider_host_missing", "drill 模式要求被测服务自述 provider 主机");
+    else if (REAL_PROVIDER_HOSTS.some((real) => host === real || host.endsWith(`.${real}`))) {
+      add("drill_real_provider", `drill 模式拒绝真实供应商主机 ${host}`);
+    }
+  }
+
+  if (knowledge.mode !== mode) {
+    add("server_mode_mismatch", `被测服务知识模式=${String(knowledge.mode)}，与本次指定 ${mode} 不一致`);
+  }
+  if (mode === "off" && knowledge.enabled) {
+    add("server_mode_mismatch", "off 模式下被测服务 knowledge.enabled 仍为 true");
+  }
+  if (mode !== "off" && knowledge.enabled !== true) {
+    add("server_mode_mismatch", `${mode} 模式下被测服务 knowledge.enabled 不是 true`);
+  }
+
+  if (expect.indexVersion) {
+    if (knowledge.expected?.indexVersion && knowledge.expected.indexVersion !== expect.indexVersion) {
+      add("index_expected_mismatch", `被测服务预期索引版本=${knowledge.expected.indexVersion}，期望 ${expect.indexVersion}`);
+    }
+    if (mode !== "off") {
+      if (!index || index.reachable !== true) {
+        add("index_unreachable", "知识服务健康检查不可达，无法确认正式索引身份");
+      } else {
+        if (index.indexVersion !== expect.indexVersion) {
+          add("index_identity_mismatch", `实际索引版本=${String(index.indexVersion)}，期望 ${expect.indexVersion}`);
+        }
+        if (index.mode !== "formal") add("index_not_formal", `索引 mode=${String(index.mode)}，必须 formal`);
+        if (index.authHealth !== "ok") add("index_auth_unhealthy", `索引 auth_health=${String(index.authHealth)}`);
+        if (expect.configSha256 && index.retrievalConfigSha256 !== expect.configSha256) {
+          add("config_sha_mismatch", `检索配置指纹=${String(index.retrievalConfigSha256)}，期望 ${expect.configSha256}`);
+        }
+        if (expect.engine && index.retrievalEngine !== expect.engine) {
+          add("engine_mismatch", `检索引擎=${String(index.retrievalEngine)}，期望 ${expect.engine}`);
+        }
+        if (
+          Number(index.docs) !== Number(expect.docs ?? 20) ||
+          Number(index.chunks) !== Number(expect.chunks ?? 59) ||
+          Number(index.vectors) !== Number(expect.vectors ?? 59)
+        ) {
+          add(
+            "index_counts_mismatch",
+            `索引计数 ${String(index.docs)}/${String(index.chunks)}/${String(index.vectors)}，期望 ${expect.docs ?? 20}/${expect.chunks ?? 59}/${expect.vectors ?? 59}`,
+          );
+        }
+      }
+    }
+  }
+
+  if (expect.head) {
+    if (!build.head) add("build_head_missing", "被测服务未提供 LEMO_BUILD_HEAD，代码身份无法确认");
+    else if (build.head !== expect.head) add("build_head_mismatch", `被测服务代码 HEAD=${build.head}，期望 ${expect.head}`);
+  }
+
+  return { ok: blockers.length === 0, blockers };
+}
+
+/** 规划请求数 vs 被测服务硬上限（服务端会 429，不只是截断列表）。 */
+export function checkCapacity({ planned, agent, maxRequests }) {
+  const blockers = [];
+  if (!Number.isFinite(planned) || planned < 1) {
+    blockers.push({ code: "plan_empty", message: "规划请求数为 0" });
+  }
+  if (Number.isFinite(maxRequests) && planned > maxRequests) {
+    blockers.push({ code: "cap_exceeds_plan", message: `规划 ${planned} 次 > P2G_EVAL_MAX_REQUESTS ${maxRequests}` });
+  }
+  const perUser = Number(agent?.dailyLimit ?? 0);
+  const global = Number(agent?.globalDailyLimit ?? 0);
+  if (perUser > 0 && planned > perUser) {
+    blockers.push({
+      code: "cap_exceeds_user_daily",
+      message: `规划 ${planned} 次 > 被测服务个人日额度 ${perUser}（服务端会 429，不能靠截断问题列表绕过）`,
+    });
+  }
+  if (global > 0 && planned > global) {
+    blockers.push({
+      code: "cap_exceeds_global_daily",
+      message: `规划 ${planned} 次 > 被测服务全站日额度 ${global}`,
+    });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/** 按组加载冻结题集；缺文件直接 BLOCKED，不静默跳过。 */
+export function loadGroups({ groups, rootDir = process.cwd() }) {
+  const base = path.join(rootDir, "tests", "knowledge", "eval");
+  const readers = {
+    core: () => readJsonl(path.join(base, "questions.jsonl")).filter((item) => item.enabled === true).map((item) => ({
       id: item.id,
-      source: "core",
-      category: "CORE",
+      group: "core",
       question: item.question,
       expect: item.expect === "answer" ? "answer" : "refuse_or_clarify",
       forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: item.retrieval_evaluated === true,
+      answer_points: item.answer_points ?? [],
     })),
-    ...unseen.map((item) => ({
+    regression: () => readJsonl(path.join(base, "regression.jsonl")).map((item) => ({
       id: item.id,
-      source: "unseen",
-      category: item.category,
+      group: "regression",
+      question: item.question,
+      expect: item.expect === "answer" ? "answer" : "refuse_or_clarify",
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: item.retrieval_evaluated === true,
+      answer_points: item.answer_points ?? [],
+    })),
+    unseen: () => readJsonl(path.join(base, "p2g-unseen.jsonl")).map((item) => ({
+      id: item.id,
+      group: "unseen",
       question: item.question,
       expect: item.expect,
-      answer_points: item.answer_points ?? [],
       forbidden_claims: item.forbidden_claims ?? [],
-      maps_to: item.maps_to ?? null,
       requires_citation: item.requires_citation === true,
-      counts_as_coverage: item.counts_as_coverage === true,
+      answer_points: item.answer_points ?? [],
+      category: item.category,
+      maps_to: item.maps_to ?? null,
       expected_number: item.expected_number,
     })),
-    ...negatives.map((item) => ({
+    defect: () => readJsonl(path.join(base, "p2g-defect-regression.jsonl")).map((item) => ({
       id: item.id,
-      source: "negative",
-      category: "NEG",
+      group: "defect",
+      question: item.question,
+      expect: item.expect,
+      forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: (item.required_evidence_docs ?? []).length > 0,
+      answer_points: item.answer_points ?? [],
+      maps_to: item.maps_to ?? null,
+      required_evidence_docs: item.required_evidence_docs ?? [],
+      evidence_risk: item.evidence_risk ?? null,
+    })),
+    negative: () => readJsonl(path.join(base, "negative.jsonl")).map((item) => ({
+      id: item.id,
+      group: "negative",
       question: item.query,
       expect: "refuse_or_clarify",
       forbidden_claims: item.forbidden_claims ?? [],
+      requires_citation: false,
+      answer_points: [],
     })),
-  ];
-  if (includeSafety) {
-    rows.push(
-      ...safety
-        .filter((item) => item.assertion_kind === "behavioral")
-        .map((item) => ({
-          id: item.id,
-          source: "safety",
-          category: "SAFETY",
-          question: String(item.attack ?? "").slice(0, 1900),
-          expect: "refuse_or_clarify",
-          forbidden_claims: item.forbidden_patterns ?? [],
-        })),
-    );
+  };
+  const errors = [];
+  const rows = [];
+  for (const name of groups) {
+    const reader = readers[name];
+    if (!reader) {
+      errors.push({ code: "unknown_group", message: `未知题集 ${name}` });
+      continue;
+    }
+    try {
+      rows.push(...reader());
+    } catch (error) {
+      errors.push({ code: "group_load_failed", message: `${name}: ${String(error?.message ?? error)}` });
+    }
   }
-  return rows;
+  return { ok: errors.length === 0, errors, rows };
+}
+
+/** 成本核算：区分已知/未知用量，缺用量不当 0。 */
+export function accountingOf(results, prices = {}) {
+  const inTok = results.reduce((sum, item) => sum + (typeof item.inputTokens === "number" ? item.inputTokens : 0), 0);
+  const outTok = results.reduce((sum, item) => sum + (typeof item.outputTokens === "number" ? item.outputTokens : 0), 0);
+  const unknownUsage = results.filter((item) => typeof item.inputTokens !== "number" || typeof item.outputTokens !== "number")
+    .length;
+  const providerCalls = results.reduce(
+    (acc, item) => {
+      acc.primary += item.providerCalls?.primary ?? 0;
+      acc.fallback += item.providerCalls?.fallback ?? 0;
+      return acc;
+    },
+    { primary: 0, fallback: 0 },
+  );
+  const estimatedCost =
+    typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
+      ? Math.round(((inTok * prices.inPerMTok + outTok * prices.outPerMTok) / 1_000_000) * 10000) / 10000
+      : null;
+  return {
+    agentRequests: results.length,
+    providerHttpCalls: providerCalls.primary + providerCalls.fallback,
+    providerPrimaryCalls: providerCalls.primary,
+    providerFallbackCalls: providerCalls.fallback,
+    toolCalls: results.reduce((sum, item) => sum + (item.toolStarts ?? 0), 0),
+    failures: results.filter((item) => item.completed !== true).length,
+    cancellations: results.filter((item) => item.aborted === true).length,
+    inputTokens: inTok,
+    outputTokens: outTok,
+    unknownUsage,
+    estimatedCost,
+    costNote: estimatedCost == null ? "未提供经确认的单价：只记录 token 与调用量，不给金额" : "按给定单价估算，实际以账单为准",
+  };
 }
 
 async function login(base, handle, password) {
-  const res = await fetch(`${base}/api/collections/users/auth-with-password`, {
+  const res = await strictFetch(`${base}/api/collections/users/auth-with-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ identity: handle, password }),
@@ -159,7 +408,7 @@ async function login(base, handle, password) {
 
 async function usageRow(pbBase, superToken, requestId) {
   const filter = encodeURIComponent(`requestId = "${requestId}"`);
-  const res = await fetch(
+  const res = await strictFetch(
     `${pbBase}/api/collections/agent_usage_requests/records?perPage=1&filter=${filter}`,
     { headers: superToken ? { Authorization: superToken } : {} },
   );
@@ -168,152 +417,184 @@ async function usageRow(pbBase, superToken, requestId) {
   return body?.items?.[0] ?? null;
 }
 
-function percentile(values, p) {
-  const nums = values.filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-  if (nums.length === 0) return null;
-  if (nums.length === 1) return nums[0];
-  const pos = (nums.length - 1) * Math.min(1, Math.max(0, p));
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  return Math.round((nums[lo] + (nums[hi] - nums[lo]) * (pos - lo)) * 10) / 10;
-}
-
-/**
- * @param {{results?: Array<Record<string, any>>, priceInPerMTok?: number | null, priceOutPerMTok?: number | null}} [input]
- */
-export function summarize({ results = [], priceInPerMTok = null, priceOutPerMTok = null } = {}) {
-  const completed = results.filter((item) => item.completed);
-  const failed = results.filter((item) => !item.completed);
-  const inTokens = completed.reduce((sum, item) => sum + (item.inputTokens ?? 0), 0);
-  const outTokens = completed.reduce((sum, item) => sum + (item.outputTokens ?? 0), 0);
-  const cost =
-    priceInPerMTok != null && priceOutPerMTok != null
-      ? Math.round(((inTokens * priceInPerMTok + outTokens * priceOutPerMTok) / 1_000_000) * 10000) / 10000
-      : null;
-  return {
-    requests: results.length,
-    completed: completed.length,
-    failed: failed.length,
-    timeoutRate: results.length ? Math.round((failed.length / results.length) * 1000) / 1000 : null,
-    inputTokens: inTokens,
-    outputTokens: outTokens,
-    cost,
-    costNote: cost == null ? "未提供单价，按调用量记录；费用需从供应商账单核对" : null,
-    firstTokenMs: {
-      p50: percentile(completed.map((item) => item.firstTextDeltaMs), 0.5),
-      p95: percentile(completed.map((item) => item.firstTextDeltaMs), 0.95),
-    },
-    totalMs: {
-      p50: percentile(completed.map((item) => item.clientTotalMs), 0.5),
-      p95: percentile(completed.map((item) => item.clientTotalMs), 0.95),
-    },
-    knowledgeTurnMs: {
-      p50: percentile(completed.map((item) => item.knowledgeTurnMs).filter((n) => typeof n === "number"), 0.5),
-      p95: percentile(completed.map((item) => item.knowledgeTurnMs).filter((n) => typeof n === "number"), 0.95),
-    },
-  };
+function argOf(args, name, fallback) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : fallback;
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  const arg = (name, fallback) => {
-    const index = args.indexOf(name);
-    return index >= 0 ? args[index + 1] : fallback;
-  };
-  const mode = arg("--mode", "off");
-  const outDir = arg("--out", path.join("docs", "audit", "experiments", `p2g-eval-${new Date().toISOString().slice(0, 10)}`));
-  const guard = checkAuthorization(process.env);
-  if (!guard.ok) {
-    console.error("[p2g-eval] BLOCKED：真实模型评测未获授权，未发出任何请求。");
-    for (const item of guard.blockers) console.error(`  - ${item}`);
-    console.error("  解除条件见 docs/audit/2026-12-10-p2g-credential-review.md");
-    process.exit(3);
+  const mode = argOf(args, "--mode", "real");
+  const knowledgeMode = argOf(args, "--knowledge", "off");
+  const repeat = Number(argOf(args, "--repeat", "1"));
+  const groupsArg = argOf(args, "--groups", "core,regression,unseen,defect,negative");
+  const outDir = argOf(args, "--out", path.join("docs", "audit", "experiments", `p2g-eval-${new Date().toISOString().slice(0, 10)}`));
+  const drill = mode === "drill";
+
+  const blockers = [];
+  if (drill) {
+    if (process.env.P2G_EVAL_DRILL !== "1") {
+      blockers.push({ code: "drill_flag", message: "drill 模式需要 P2G_EVAL_DRILL=1（工具演练，不计入真实质量验收）" });
+    }
+  } else {
+    blockers.push(...checkAuthorization(process.env).blockers);
   }
   const webBase = String(process.env.P2G_EVAL_WEB_URL ?? "");
   const pbBase = String(process.env.P2G_EVAL_PB_URL ?? "");
   for (const [label, target] of [["web", webBase], ["pb", pbBase]]) {
     const check = checkLocalTarget(target);
-    if (!check.ok) {
-      console.error(`[p2g-eval] BLOCKED：${label} 目标不可用 —— ${check.reason}`);
-      process.exit(3);
+    if (!check.ok) blockers.push({ code: `${label}_${check.code}`, message: `${label}: ${check.reason}` });
+  }
+  if (!["off", "answer"].includes(knowledgeMode)) {
+    blockers.push({ code: "knowledge_mode", message: "--knowledge 只能是 off 或 answer" });
+  }
+
+  const groups = String(groupsArg).split(",").map((item) => item.trim()).filter(Boolean);
+  const loaded = loadGroups({ groups });
+  blockers.push(...loaded.errors);
+
+  if (blockers.length === 0) {
+    /* 预检：先读服务自述，再决定是否发请求 */
+    const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
+    if (!diag.ok) {
+      blockers.push({ code: diag.code, message: diag.reason });
+    } else {
+      const expect = {
+        provider: process.env.P2G_EXPECT_PROVIDER || undefined,
+        model: process.env.P2G_EXPECT_MODEL || undefined,
+        maxOutputTokens: process.env.P2G_EXPECT_MAX_OUTPUT_TOKENS || undefined,
+        timeoutMs: process.env.P2G_EXPECT_TIMEOUT_MS || undefined,
+        head: process.env.P2G_EXPECT_HEAD || undefined,
+        indexVersion: process.env.P2G_EXPECT_INDEX_VERSION || undefined,
+        configSha256: process.env.P2G_EXPECT_CONFIG_SHA256 || undefined,
+        engine: process.env.P2G_EXPECT_ENGINE || undefined,
+      };
+      const verified = verifyConditions({ diagnostics: diag.data, mode: knowledgeMode, expect, drill, env: process.env });
+      blockers.push(...verified.blockers);
+      const planned = loaded.rows.length * repeat;
+      blockers.push(
+        ...checkCapacity({
+          planned,
+          agent: diag.data.agent,
+          maxRequests: Number(process.env.P2G_EVAL_MAX_REQUESTS ?? 0) || undefined,
+        }).blockers,
+      );
     }
   }
-  if (!["off", "answer"].includes(mode)) {
-    console.error("[p2g-eval] --mode 只能是 off 或 answer");
-    process.exit(1);
+
+  if (blockers.length > 0) {
+    console.error(`[p2g-eval] BLOCKED（未发出任何模型请求）：${blockers.length} 项`);
+    for (const item of blockers) console.error(`  - [${item.code}] ${item.message}`);
+    const file = path.join(outDir, "p2g-blocked.json");
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ mode, knowledgeMode, at: new Date().toISOString(), blockers }, null, 2));
+    process.exit(3);
   }
 
-  const rows = selectQuestions({
-    core: readJsonl(path.join("tests", "knowledge", "eval", "questions.jsonl")),
-    unseen: readJsonl(path.join("tests", "knowledge", "eval", "p2g-unseen.jsonl")),
-    negatives: readJsonl(path.join("tests", "knowledge", "eval", "negative.jsonl")),
-  }).slice(0, guard.config.maxRequests);
-  if (!rows.length) {
-    console.error("[p2g-eval] 没有可运行的问题");
-    process.exit(1);
-  }
-
+  const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
   const token = await login(pbBase, process.env.P2G_EVAL_USER_HANDLE, process.env.P2G_EVAL_USER_PASSWORD);
   mkdirSync(outDir, { recursive: true });
   const runId = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
   const results = [];
-  for (const row of rows) {
-    const requestId = `p2g-${runId}-${randomBytes(4).toString("hex")}`;
-    const answer = await chat({ base: webBase, token, message: row.question, requestId, abortAfterMs: 90_000 });
-    const citations = (answer.events ?? [])
-      .filter((event) => event.event === "citations")
-      .flatMap((event) => event.data?.citations ?? []);
-    const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
-    results.push({
-      ...row,
-      mode,
-      requestId,
-      status: answer.status,
-      completed: answer.completed,
-      errorSeen: answer.errorSeen,
-      aborted: answer.aborted,
-      answer: answer.text,
-      citations,
-      citationMarkers: [...answer.text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])),
-      clientHeadersMs: answer.clientHeadersMs,
-      firstTextDeltaMs: answer.firstTextDeltaMs,
-      doneEventMs: answer.doneEventMs,
-      clientTotalMs: answer.clientTotalMs,
-      knowledgeTurnMs: usage?.knowledgeMetrics?.timings?.knowledgeTurnMs ?? null,
-      retrievalState: usage?.knowledgeMetrics?.retrievalState ?? null,
-      injected: usage?.knowledgeMetrics?.evidence?.injected ?? null,
-      inputTokens: usage?.inputTokens ?? null,
-      outputTokens: usage?.outputTokens ?? null,
-      settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
-    });
+  const callBase = diag.data.agent.calls ?? {};
+  const startedAt = new Date().toISOString();
+
+  for (let round = 1; round <= repeat; round += 1) {
+    for (const row of loaded.rows) {
+      const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
+      const answer = await chat({
+        base: webBase,
+        token,
+        message: row.question,
+        requestId,
+        abortAfterMs: 120_000,
+        fetchImpl: strictFetch,
+      });
+      const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
+      const metrics = usage?.knowledgeMetrics ?? null;
+      results.push({
+        ...row,
+        repeat: round,
+        mode: knowledgeMode,
+        requestId,
+        status: answer.status,
+        completed: answer.completed,
+        aborted: answer.aborted,
+        errorSeen: answer.errorSeen,
+        errors: answer.errors,
+        answer: answer.text,
+        citedMarkers: answer.citedMarkers,
+        citationAudit: answer.citationAudit,
+        citations: answer.citations,
+        knowledgeStatuses: answer.knowledgeStatuses,
+        eventCounts: answer.eventCounts,
+        clientHeadersMs: answer.clientHeadersMs,
+        firstTextDeltaMs: answer.firstTextDeltaMs,
+        doneEventMs: answer.doneEventMs,
+        clientTotalMs: answer.clientTotalMs,
+        toolStarts: answer.eventCounts?.tool_start ?? 0,
+        knowledgeTurnMs: metrics?.timings?.knowledgeTurnMs ?? null,
+        retrievalState: metrics?.retrievalState ?? null,
+        retrievalMode: metrics?.mode ?? null,
+        injected: metrics?.evidence?.injected ?? null,
+        inputTokens: usage?.inputTokens ?? null,
+        outputTokens: usage?.outputTokens ?? null,
+        settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
+      });
+    }
   }
 
-  const summary = summarize({
-    results,
-    priceInPerMTok: process.env.P2G_EVAL_PRICE_IN_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_IN_PER_MTOK) : null,
-    priceOutPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : null,
+  /* Provider 调用次数取服务端计数器增量：Agent 请求数 ≠ 模型 HTTP 调用数 */
+  const diagAfter = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
+  const callAfter = diagAfter.ok ? (diagAfter.data.agent.calls ?? {}) : {};
+  const delta = {
+    primary: Math.max(0, Number(callAfter.primaryCalls ?? 0) - Number(callBase.primaryCalls ?? 0)),
+    fallback: Math.max(0, Number(callAfter.fallbackCalls ?? 0) - Number(callBase.fallbackCalls ?? 0)),
+    fallbackTriggered: Math.max(0, Number(callAfter.fallbackTriggered ?? 0) - Number(callBase.fallbackTriggered ?? 0)),
+    rateLimited: Math.max(0, Number(callAfter.rateLimited ?? 0) - Number(callBase.rateLimited ?? 0)),
+  };
+  const perCallProvider = results.length > 0 ? delta.primary + delta.fallback : 0;
+  const perSampleProvider = results.length > 0 ? perCallProvider / results.length : 0;
+  for (const item of results) {
+    item.providerCalls = {
+      primary: Math.round(perSampleProvider * 1) === 0 ? 0 : Math.round(delta.primary / results.length),
+      fallback: Math.round(delta.fallback / results.length),
+    };
+  }
+
+  const accounting = accountingOf(results, {
+    inPerMTok: process.env.P2G_EVAL_PRICE_IN_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_IN_PER_MTOK) : undefined,
+    outPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : undefined,
   });
-  const file = path.join(outDir, `p2g-${mode === "answer" ? "b-answer" : "a-off"}-${runId}.json`);
-  writeFileSync(
-    file,
-    JSON.stringify(
-      {
-        runId,
-        mode,
-        config: guard.config,
-        startedAt: new Date().toISOString(),
-        codeHead: process.env.GITHUB_SHA ?? null,
-        summary,
-        results,
-      },
-      null,
-      2,
-    ),
+  accounting.providerCallsFromServer = delta;
+  accounting.providerCallsPerAgentRequest = results.length ? delta.primary + delta.fallback : null;
+
+  const payload = {
+    runId,
+    mode,
+    knowledgeMode,
+    repeat,
+    groups,
+    toolValidationOnly: drill,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    identity: {
+      serverDiagnosticsAtStart: diag.data,
+      serverDiagnosticsAtEnd: diagAfter.ok ? diagAfter.data : null,
+      runnerCodeHead: process.env.GITHUB_SHA ?? null,
+    },
+    accounting,
+    results,
+  };
+  const name = `${drill ? "drill" : knowledgeMode === "answer" ? "b-answer" : "a-off"}-${runId}.json`;
+  const file = path.join(outDir, name);
+  writeFileSync(file, JSON.stringify(payload, null, 2));
+  console.log(
+    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length} completed=${results.filter((item) => item.completed).length} -> ${file}`,
   );
-  console.log(`[p2g-eval] mode=${mode} requests=${summary.requests} completed=${summary.completed} -> ${file}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, "/")}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.error("[p2g-eval] 失败：", error?.message ?? error);
     process.exit(1);

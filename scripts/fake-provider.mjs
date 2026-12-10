@@ -57,9 +57,17 @@ const server = createServer((req, res) => {
     });
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     if (slow) await wait(delayMs);
-    const answer = question.includes("[calc]")
-      ? "比例换算：125 mm（fake provider 固定结果）。"
-      : "这是 fake provider 的固定回答，用于联合运行接线与资源测试。";
+    /* P2-G R7：评测工具演练用的确定性回答。
+       - 有证据块时引用 [S1]，让 SSE citations 事件真的产生；
+       - `[nosrc]` 让模型"引用"服务端没返回的编号，用于验证虚假引用会被判失败；
+       - 仍是 fake，不代表任何真实模型质量。 */
+    const hasEvidence = JSON.stringify(payload.messages ?? []).includes("证据结束");
+    const fakeCite = question.includes("[nosrc]");
+    let answer;
+    if (fakeCite) answer = "根据 [S9] 的说明，这一项已经确认（fake provider 故意伪造引用）。";
+    else if (hasEvidence) answer = "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。";
+    else if (question.includes("[calc]")) answer = "比例换算：125 mm（fake provider 固定结果）。";
+    else answer = "这是 fake provider 的固定回答，用于联合运行接线与资源测试。";
     const chunks = [answer.slice(0, 12), answer.slice(12, 28), answer.slice(28)];
     for (const text of chunks) {
       if (res.writableEnded) return;
