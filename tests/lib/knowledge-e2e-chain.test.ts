@@ -864,6 +864,15 @@ describe("P2-F1 知识运行指标", () => {
     expect((metrics.evidence as { injected: { chars: number } }).injected.chars).toBeGreaterThan(0);
     expect((metrics.evidence as { injected: { tokens: number } }).injected.tokens).toBeGreaterThan(0);
     expect(metrics.concurrency).toMatchObject({ limit: 2, scope: "process_since_start" });
+    expect(metrics.citations).toMatchObject({
+      injected: 1,
+      raw: 1,
+      styled: 1,
+      legal: 1,
+      invalid: 0,
+      emittedSources: 1,
+      eventSent: true,
+    });
     expect(metrics.timings).toHaveProperty("knowledgeTurnMs");
     expect(metrics.timings).toHaveProperty("totalMs");
     expect(JSON.stringify(metrics)).not.toContain("发布笔记最多几张图");

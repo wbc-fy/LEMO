@@ -13,9 +13,10 @@ import {
 } from "@/lib/agent/context";
 import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
+import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
-import { ProviderError, type UsageState } from "@/lib/agent/providers/types";
+import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
@@ -24,7 +25,7 @@ import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
 import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
 import { emptyKnowledgeMetrics, sanitizeKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
-import { createCitationFilter } from "@/lib/knowledge/citations";
+import { createCitationFilter, citationDiagnostics } from "@/lib/knowledge/citations";
 import { runKnowledgeTurn } from "@/lib/knowledge/turn";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
@@ -71,16 +72,6 @@ const PB_ID = /^[a-zA-Z0-9]{15}$/;
  * answer 模式统一能力口径（R3）：替换系统提示里"站内检索尚未接上"的绝对说法。
  * `boundary_note` / `clarify_prompt` 只作为**非可信检索提示**附在后面，不赋予系统指令权限。
  */
-const ANSWER_CAPABILITY_PROMPT = [
-  "\n\n本轮启用了站内公开帮助文档检索。能力边界按下面这条执行（与前面的能力描述冲突时，以本条为准）：",
-  "1. 你只能获取**已获授权的公开帮助知识**（站内帮助文档摘录），它们会以 [S1]、[S2] 编号给出。",
-  "2. 你没有权限获取用户的私人数据、他人的私人内容、未发布或受权限限制的内容、实时业务数据（额度余量、未读数、在線人数、销量等）。",
-  "3. 缺少数据时直说拿不到这些数据，**不要编造**站内功能、额度、政策、型号兼容性或统计数字。",
-  "4. 「检索到相关片段」不等于「证据正确或完整」：证据不足时说明已查到什么、还缺什么。",
-  "5. 混合问题要分开答：能回答的公开规则照常答，不能获取的数据明确说明拿不到。",
-  "6. 引用只能使用本轮实际给出的编号；没有编号时不要虚构引用。",
-].join("\n");
-
 /** 无证据（空命中 / 健康失败 / 超时 / 全部被过滤）时的统一提示。 */
 const NO_EVIDENCE_PROMPT = [
   "\n\n本轮没有取得可引用的站内资料（未命中、检索失败或被过滤）。",
@@ -386,6 +377,10 @@ export async function POST(req: Request) {
         let providerCode: string | null = null;
         let providerType: string | null = null;
         let retryAfterMs: number | null = null;
+        const providerTimings: ProviderTiming[] = [];
+        let rawProviderText = "";
+        let styledProviderText = "";
+        let injectedEvidenceCount = 0;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
         const startedAt = Date.now();
         let firstTokenMs = 0;
@@ -564,6 +559,7 @@ export async function POST(req: Request) {
             }
             context = built.messages;
             evidenceMarkers = built.evidenceMarkers;
+            injectedEvidenceCount = evidenceMarkers.length;
             const injectedSet = new Set(evidenceMarkers);
             const injectedItems = evidenceItems.filter((item) => injectedSet.has(item.marker));
             evidenceInjectedItems = injectedItems.length;
@@ -600,11 +596,13 @@ export async function POST(req: Request) {
           providerStarted = true;
           for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
             if (ev.type === "text_delta") {
+              rawProviderText += ev.text;
               markFirstOutput();
               /* 顺序不能反：先做文本风格清洗，再做引用过滤。
                  否则模型输出 `[S(・ω・)9]` 时，styler 删掉颜文字后新拼出的 `[S9]`
                  会绕过过滤直接推送/落库。过滤器必须作用在最终文本上。 */
               const styled = styler.push(ev.text);
+              styledProviderText += styled;
               const safe = citationFilter ? citationFilter.push(styled) : styled;
               sendText(safe);
             } else if (ev.type === "tool_start") {
@@ -618,6 +616,8 @@ export async function POST(req: Request) {
               output = ev.output;
               /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
               usageState = ev.state;
+            } else if (ev.type === "provider_timing") {
+              providerTimings.push(ev.timing);
             } else if (ev.type === "done") {
               break;
             }
@@ -633,6 +633,7 @@ export async function POST(req: Request) {
               providerCode = e.providerCode;
               providerType = e.providerType;
               retryAfterMs = e.retryAfterMs;
+              if (e.timing) providerTimings.push(e.timing);
             } else {
               errorMessage = "小乐开了个小差，请重试";
             }
@@ -642,6 +643,7 @@ export async function POST(req: Request) {
              风格清洗新拼出的引用形态也必须在最终推送/落库文本里被处理。
              正常完成才加句尾颜文字。 */
           const styledTail = styler.finish(status === "done");
+          styledProviderText += styledTail;
           let tail = styledTail;
           if (citationFilter) {
             tail = citationFilter.push(tail) + citationFilter.flush();
@@ -654,6 +656,17 @@ export async function POST(req: Request) {
           const finalCitations = citationSources.filter((citation) => {
             const number = citationMarkerNumber(citation.marker);
             return number !== null && usedMarkers.has(number);
+          });
+          const validCitationNumbers = citationSources
+            .map((citation) => citationMarkerNumber(citation.marker))
+            .filter((number): number is number => number !== null);
+          knowledgeMetrics.citations = citationDiagnostics({
+            rawText: rawProviderText,
+            styledText: styledProviderText,
+            validMarkers: validCitationNumbers,
+            usedMarkers: [...usedMarkers],
+            injectedCount: injectedEvidenceCount,
+            emittedSources: finalCitations.length,
           });
           if (finalCitations.length > 0) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
@@ -695,6 +708,7 @@ export async function POST(req: Request) {
           try {
             const safeMetrics = sanitizeKnowledgeMetrics({
               ...knowledgeMetrics,
+              providerTimings,
               timings: {
                 firstTokenMs,
                 knowledgeTurnMs: knowledgeMetrics.timings.knowledgeTurnMs,

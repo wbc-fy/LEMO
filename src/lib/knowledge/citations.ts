@@ -183,3 +183,59 @@ export function findInvalidMarkers(text: string, validMarkers: number[]): number
   }
   return bad;
 }
+
+/** 引用链路诊断计数（只记数量，不记原文/提示词/私人内容）。 */
+export type CitationDiagnostics = {
+  /** 最终实际注入的证据条数 */
+  injected: number;
+  /** Provider 原始输出里的规范引用标记出现次数（含非法） */
+  raw: number;
+  /** 风格清洗后、引用过滤前的标记出现次数 */
+  styled: number;
+  /** 过滤后实际保留的合法引用数（去重） */
+  legal: number;
+  /** 非法编号出现次数（不在最终白名单） */
+  invalid: number;
+  /** 清洗/过滤链路中丢失的标记数 */
+  dropped: number;
+  /** 已注入但最终未被引用的证据数 */
+  unused: number;
+  /** 实际发送 citations 事件的来源条数 */
+  emittedSources: number;
+  /** 是否发送了 citations 事件 */
+  eventSent: boolean;
+};
+
+function markerMatches(text: string) {
+  return [...String(text ?? "").matchAll(/\[S(\d+)\]/g)];
+}
+
+export function citationDiagnostics(input: {
+  rawText: string;
+  styledText: string;
+  validMarkers: number[];
+  usedMarkers: number[];
+  injectedCount: number;
+  emittedSources: number;
+}): CitationDiagnostics {
+  const raw = markerMatches(input.rawText).length;
+  const styledMatches = markerMatches(input.styledText);
+  const styled = styledMatches.length;
+  const invalid = styledMatches.filter((match) => !input.validMarkers.includes(Number(match[1]))).length;
+  const legal = new Set(input.usedMarkers).size;
+  const emittedSources = Math.max(0, input.emittedSources);
+  const dropped = Math.max(0, raw - styled) + Math.max(0, styled - legal - invalid);
+  const unused = Math.max(0, input.injectedCount - legal);
+  return {
+    injected: Math.max(0, input.injectedCount),
+    raw,
+    styled,
+    legal,
+    invalid,
+    dropped,
+    unused,
+    emittedSources,
+    eventSent: emittedSources > 0,
+  };
+}
+

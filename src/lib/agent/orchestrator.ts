@@ -89,6 +89,8 @@ export async function* runAgent(opts: {
           usageSeen = true;
           input += ev.input;
           output += ev.output;
+        } else if (ev.kind === "timing") {
+          yield { type: "provider_timing", timing: ev.timing };
         }
       }
       roundCompleted = true;

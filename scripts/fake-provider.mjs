@@ -50,6 +50,31 @@ const server = createServer((req, res) => {
     }
     const question = lastUser(payload.messages);
     const slow = question.includes("[slow]");
+    const hang = process.env.FAKE_PROVIDER_HANG || "";
+    if (hang === "headers") {
+      /* 不写响应头：模拟 Provider 请求后迟迟不返回响应头。 */
+      return;
+    }
+    if (hang === "sse") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.flushHeaders();
+      /* 有响应头但没有 SSE data 行。 */
+      return;
+    }
+    if (hang === "text") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      /* 有 SSE data 行但没有文本增量，随后挂起。 */
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: {} }] })}\n\n`);
+      return;
+    }
     /* P2-G S1 演练：让主模型固定 429，从而触发一次回落 —— 用于证明
        "回落也计入 Provider 调用预算" 且预算用尽后不再发请求。 */
     const forcePrimary429 = process.env.FAKE_PROVIDER_PRIMARY_429 === "1";
