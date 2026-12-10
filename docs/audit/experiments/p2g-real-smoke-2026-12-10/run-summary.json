@@ -1,0 +1,226 @@
+{
+  "batchId": "p2g-real-smoke-1",
+  "baseMainSha": "bbbbba3dbf75f2f860d4608640cc92fafff38693",
+  "experimentHead": "bbbbba3dbf75f2f860d4608640cc92fafff38693",
+  "model": "glm-4.7-flash",
+  "provider": "zhipu",
+  "fallbackModel": "",
+  "keyFingerprint": "34ea5316888c",
+  "keyScope": "test",
+  "index": {
+    "mode": "formal",
+    "docs": 20,
+    "chunks": 59,
+    "vectors": 59,
+    "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "configVersion": "v4",
+    "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "engine": "hybrid",
+    "authHealth": "ok"
+  },
+  "conditions": {
+    "groups": [
+      "regression"
+    ],
+    "limit": 8,
+    "repeat": 1,
+    "smoke": true,
+    "questions": "held-001..held-008"
+  },
+  "status": "STOPPED",
+  "stopReasons": [
+    "provider_http_429 (7/8 requests)",
+    "client_timeout_60000ms (held-008)",
+    "off_group_not_completed"
+  ],
+  "answerGroup": "not_run",
+  "requests": {
+    "agent": 8,
+    "completed": 0,
+    "failed": 8,
+    "providerCalls": 8,
+    "primary": 8,
+    "fallback": 0,
+    "fallbackTriggered": 0,
+    "rateLimited": 7,
+    "transportErrors": 0,
+    "timeouts": 1,
+    "toolCalls": 0
+  },
+  "budget": {
+    "authorizedProviderCalls": 18,
+    "reserved": 9,
+    "accounted": 8,
+    "ledgerUsed": 8,
+    "ledgerRemaining": 10,
+    "serverLimit": 9,
+    "serverUsed": 8,
+    "serverRemaining": 1,
+    "accountingMode": "server_delta",
+    "confirmed": true
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "unknownRequests": 8,
+    "note": "所有失败请求未返回计费用量，usageState=unknown；token 0 仅表示未取得用量"
+  },
+  "cost": {
+    "priceInPerMTok": 0,
+    "priceOutPerMTok": 0,
+    "estimatedCNY": 0,
+    "note": "免费档；无付费回落；以供应商账单为准"
+  },
+  "startedAt": "2026-12-10T14:49:55.387Z",
+  "finishedAt": "2026-12-10T14:50:57.602Z",
+  "artifacts": {
+    "offResult": "a-off-20261210144955-cc25.json",
+    "ledger": "ledger.json"
+  },
+  "rows": [
+    {
+      "id": "held-001",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 346.9125,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-002",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 123.50900000000001,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-003",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 123.70989999999995,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-004",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 365.15949999999987,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-005",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 260.02480000000014,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-006",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 249.5478999999998,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-007",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "免费模型额度繁忙，请稍后再试",
+      "clientTotalMs": 308.7339999999999,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-008",
+      "repeat": 1,
+      "completed": false,
+      "httpStatus": 200,
+      "httpError": "小乐开了个小差，请重试",
+      "clientTotalMs": 60401.4179,
+      "firstTextDeltaMs": null,
+      "usageState": "unknown",
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "knowledgeState": "skipped",
+      "knowledgeMode": "off",
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

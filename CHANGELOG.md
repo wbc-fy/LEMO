@@ -2,6 +2,17 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P2-G 首次真实 Smoke 运行 1：429 停止（2026-12-10）
+
+- **Off 组 8 题 0 完成**：7 次 Provider HTTP 429（免费模型额度繁忙）+ 1 次 60 秒超时；
+  Provider HTTP 调用 8 次（primary 8 / fallback 0 / rateLimited 7），无工具调用、无回落。
+- **按规则停止整批**：Answer 组未执行；未自动重试、未重置账本；账本 `used=8/18`，剩余 10。
+- **证据**：[小样本报告](docs/audit/2026-12-10-p2g-smoke-report.md)、
+  [原始结果](docs/audit/experiments/p2g-real-smoke-2026-12-10/a-off-20261210144955-cc25.json)、
+  [脱敏账本](docs/audit/experiments/p2g-real-smoke-2026-12-10/ledger.json)。
+- **边界**：小样本 Smoke，不代表完整质量验收；现有 18 次授权不足以重跑 off+answer，
+  继续需供应商限流/额度确认与新的批次授权。
+
 ## 未发布 · P2-G PR #140 合并与首次真实 Smoke 固定（2026-12-10）
 
 - **PR #140 已合并**：合并 SHA `ed522d6acb937c0dca7059ea77069892f695d7ab`，
