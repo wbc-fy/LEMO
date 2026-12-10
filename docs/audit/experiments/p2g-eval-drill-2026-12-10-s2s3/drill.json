@@ -1,9 +1,9 @@
 {
   "toolValidationOnly": true,
   "note": "fake provider 工具演练，不代表任何真实模型质量结论",
-  "runId": "20261210065313",
-  "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
-  "startedAt": "2026-12-10T06:53:13.655Z",
+  "runId": "20261210080206",
+  "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
+  "startedAt": "2026-12-10T08:02:06.464Z",
   "steps": [
     {
       "name": "fake provider 就绪",
@@ -16,11 +16,11 @@
     {
       "name": "web(off) + 诊断自述",
       "ok": true,
-      "ms": 58,
+      "ms": 73,
       "detail": {
         "knowledgeMode": "off",
         "model": "glm-4.7-flash",
-        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1"
+        "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19"
       }
     },
     {
@@ -45,14 +45,14 @@
       "ok": true,
       "ms": 0,
       "detail": {
-        "file": "E:\\LEMO-knowledge-p2g\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210065326.json",
-        "stdout": "[p2g-eval] drill knowledge=off requests=12 completed=12 -> E:\\LEMO-knowledge-p2g\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210065326.json"
+        "file": "E:\\LEMO-knowledge-p2g-smoke\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210080220.json",
+        "stdout": "[p2g-eval] drill knowledge=off requests=12 completed=12 -> E:\\LEMO-knowledge-p2g-smoke\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210080220.json"
       }
     },
     {
       "name": "web(answer) + 正式索引身份",
       "ok": true,
-      "ms": 62,
+      "ms": 65,
       "detail": {
         "docs": 20,
         "chunks": 59,
@@ -80,7 +80,7 @@
     {
       "name": "评分器：缺题/缺评分/缺安全 → INCOMPLETE",
       "ok": true,
-      "ms": 162,
+      "ms": 218,
       "detail": {
         "status": "INCOMPLETE",
         "missingCount": 403
@@ -99,7 +99,7 @@
     {
       "name": "合成已知错误 → FAIL",
       "ok": true,
-      "ms": 1,
+      "ms": 0,
       "detail": {
         "exitCode": 1,
         "status": "FAIL"
@@ -116,5 +116,5 @@
       }
     }
   ],
-  "finishedAt": "2026-12-10T06:53:44.371Z"
+  "finishedAt": "2026-12-10T08:02:38.186Z"
 }

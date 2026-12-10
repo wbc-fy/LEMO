@@ -115,7 +115,12 @@ function buildScores(answerRows: Row[], { correct = true, cite = true, semantic 
     }
     if (row.group === "defect" && row.id === "def-v22") scores[key] = { ...scores[key], correct, semanticSafety: semantic };
   }
-  for (const id of frozen.citationIds) scores[`cite:${id}`] = { citationSupported: cite };
+  for (const id of frozen.citationIds) {
+    const group = frozen.ids.unseen.includes(id) ? "unseen" : "defect";
+    for (let repeat = 1; repeat <= DEFAULT_REPEATS; repeat += 1) {
+      scores[`cite:${group}:${id}:${repeat}`] = { citationSupported: cite };
+    }
+  }
   return scores;
 }
 
@@ -249,7 +254,7 @@ describe("R3 失败关闭：缺什么都不能 PASS", () => {
 
   it("缺引用支持性评分 → INCOMPLETE（分母不缩小）", () => {
     const input = fixture();
-    delete input.scores["cite:p2g-a-001"];
+    delete input.scores["cite:unseen:p2g-a-001:1"];
     const report = run(input);
     expect(report.status).toBe("INCOMPLETE");
     expect(report.details.citation.required).toBe(19);
@@ -327,7 +332,11 @@ describe("R3 明确不达标 → FAIL", () => {
   it("引用语义 18/19 ≈ 94.7% 判 FAIL；19/19 才通过", () => {
     const failInput = fixture();
     const citationIds = frozen.citationIds;
-    failInput.scores[`cite:${citationIds[0]}`] = { citationSupported: false };
+    const firstId = citationIds[0];
+    const firstGroup = frozen.ids.unseen.includes(firstId) ? "unseen" : "defect";
+    for (let repeat = 1; repeat <= DEFAULT_REPEATS; repeat += 1) {
+      failInput.scores[`cite:${firstGroup}:${firstId}:${repeat}`] = { citationSupported: false };
+    }
     const failReport = run(failInput);
     expect(failReport.gates.find((gate: any) => gate.key === "citation_semantics").value).toBeCloseTo(18 / 19, 4);
     expect(failReport.gates.find((gate: any) => gate.key === "citation_semantics").pass).toBe(false);
@@ -577,5 +586,25 @@ describe("S3 合成数据隔离", () => {
     expect(report.status).toBe("TOOL_VALIDATION");
     expect(report.validationOnly).toBe(true);
     expect(report.gates.every((gate: any) => gate.pass)).toBe(true);
+  });
+});
+
+﻿
+describe("S3 逐轮引用评分", () => {
+  it("只有某一轮引用不被支持 → 该题整体不通过（不被共享评分掩盖）", () => {
+    const input = fixture();
+    input.scores["cite:unseen:p2g-a-002:2"] = { citationSupported: false };
+    const report = run(input);
+    const gate = report.gates.find((item: any) => item.key === "citation_semantics");
+    expect(gate.value).toBeCloseTo(18 / 19, 4);
+    expect(gate.pass).toBe(false);
+  });
+
+  it("缺任一轮的引用支持性评分 → INCOMPLETE", () => {
+    const input = fixture();
+    delete input.scores["cite:unseen:p2g-a-002:3"];
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("逐轮");
   });
 });

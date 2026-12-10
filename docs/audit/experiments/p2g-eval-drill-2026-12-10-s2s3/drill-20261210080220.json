@@ -1,30 +1,32 @@
 {
-  "runId": "20261210065341",
+  "runId": "20261210080220",
   "mode": "drill",
   "knowledgeMode": "off",
   "repeat": 1,
   "groups": [
     "regression"
   ],
+  "limit": null,
+  "smoke": false,
   "validationMode": "drill",
   "toolValidationOnly": true,
-  "startedAt": "2026-12-10T06:53:41.045Z",
-  "finishedAt": "2026-12-10T06:53:44.347Z",
+  "startedAt": "2026-12-10T08:02:20.110Z",
+  "finishedAt": "2026-12-10T08:02:23.234Z",
   "identity": {
     "serverDiagnosticsAtStart": {
       "ok": true,
-      "at": "2026-12-10T06:53:40.976Z",
+      "at": "2026-12-10T08:02:20.031Z",
       "build": {
-        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
         "nodeEnv": "production",
-        "deploymentId": "20261210065313"
+        "deploymentId": "20261210080206"
       },
       "agent": {
         "enabled": true,
         "provider": "zhipu",
         "model": "glm-4.7-flash",
-        "fallbackModel": "glm-4-flash-250414",
-        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "fallbackModel": "",
+        "baseUrlHost": "p2g-drill-20261210080206-fake:9999",
         "maxOutputTokens": 2048,
         "temperature": null,
         "timeoutMs": 60000,
@@ -40,13 +42,13 @@
           "fallbackTriggered": 0,
           "rateLimited": 0,
           "transportErrors": 0,
-          "startedAt": "2026-12-10T06:53:40.291Z"
+          "startedAt": "2026-12-10T08:02:18.413Z"
         },
         "evalBudget": {
           "enabled": true,
-          "limit": 12,
+          "limit": 40,
           "used": 0,
-          "remaining": 12,
+          "remaining": 40,
           "blocked": 0
         }
       },
@@ -67,18 +69,18 @@
     },
     "serverDiagnosticsAtEnd": {
       "ok": true,
-      "at": "2026-12-10T06:53:44.346Z",
+      "at": "2026-12-10T08:02:23.232Z",
       "build": {
-        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
         "nodeEnv": "production",
-        "deploymentId": "20261210065313"
+        "deploymentId": "20261210080206"
       },
       "agent": {
         "enabled": true,
         "provider": "zhipu",
         "model": "glm-4.7-flash",
-        "fallbackModel": "glm-4-flash-250414",
-        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "fallbackModel": "",
+        "baseUrlHost": "p2g-drill-20261210080206-fake:9999",
         "maxOutputTokens": 2048,
         "temperature": null,
         "timeoutMs": 60000,
@@ -89,19 +91,19 @@
         "keyFingerprint": "6a7fa12f15ae",
         "keyScope": "test",
         "calls": {
-          "primaryCalls": 6,
-          "fallbackCalls": 6,
-          "fallbackTriggered": 6,
-          "rateLimited": 6,
+          "primaryCalls": 12,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
           "transportErrors": 0,
-          "startedAt": "2026-12-10T06:53:40.291Z"
+          "startedAt": "2026-12-10T08:02:18.413Z"
         },
         "evalBudget": {
           "enabled": true,
-          "limit": 12,
+          "limit": 40,
           "used": 12,
-          "remaining": 0,
-          "blocked": 6
+          "remaining": 28,
+          "blocked": 0
         }
       },
       "knowledge": {
@@ -123,7 +125,7 @@
     "expect": {
       "provider": "zhipu",
       "model": "glm-4.7-flash",
-      "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+      "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
       "maxOutputTokens": null,
       "timeoutMs": null,
       "indexVersion": null,
@@ -134,22 +136,22 @@
   },
   "accounting": {
     "agentRequests": 12,
-    "providerHttpCalls": 24,
+    "providerHttpCalls": 12,
     "providerPrimaryCalls": 12,
-    "providerFallbackCalls": 12,
+    "providerFallbackCalls": 0,
     "toolCalls": 0,
-    "failures": 6,
+    "failures": 0,
     "cancellations": 0,
-    "inputTokens": 720,
-    "outputTokens": 240,
+    "inputTokens": 1440,
+    "outputTokens": 480,
     "unknownUsage": 0,
     "estimatedCost": null,
     "costNote": "未提供经确认的单价：只记录 token 与调用量，不给金额",
     "providerCallsFromServer": {
-      "primary": 6,
-      "fallback": 6,
-      "fallbackTriggered": 6,
-      "rateLimited": 6
+      "primary": 12,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
     },
     "providerCallsPerAgentRequest": 12
   },
@@ -170,7 +172,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-2b0b9c57",
+      "requestId": "p2g-20261210080220-1-46840d22",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -192,10 +194,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 76.8458,
-      "firstTextDeltaMs": 89.4745,
-      "doneEventMs": 123.87300000000002,
-      "clientTotalMs": 124.28810000000001,
+      "clientHeadersMs": 87.45239999999998,
+      "firstTextDeltaMs": 95.46759999999998,
+      "doneEventMs": 134.48639999999997,
+      "clientTotalMs": 134.9433,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -215,7 +217,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -233,7 +235,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-53c59ac8",
+      "requestId": "p2g-20261210080220-1-7df7ad23",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -255,10 +257,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 28.748299999999972,
-      "firstTextDeltaMs": 32.358900000000006,
-      "doneEventMs": 62.5831,
-      "clientTotalMs": 62.77789999999999,
+      "clientHeadersMs": 34.6841,
+      "firstTextDeltaMs": 37.71379999999999,
+      "doneEventMs": 70.93790000000001,
+      "clientTotalMs": 71.15970000000004,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -278,7 +280,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -297,7 +299,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-823ae65a",
+      "requestId": "p2g-20261210080220-1-1e3c353b",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -319,10 +321,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 27.56450000000001,
-      "firstTextDeltaMs": 31.486200000000053,
-      "doneEventMs": 62.398900000000026,
-      "clientTotalMs": 62.51990000000001,
+      "clientHeadersMs": 28.3793,
+      "firstTextDeltaMs": 30.53570000000002,
+      "doneEventMs": 63.99340000000001,
+      "clientTotalMs": 64.16359999999997,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -342,7 +344,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -360,7 +362,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-08505c03",
+      "requestId": "p2g-20261210080220-1-b9f4af99",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -382,10 +384,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 99.54000000000002,
-      "firstTextDeltaMs": 102.76420000000002,
-      "doneEventMs": 130.41620000000006,
-      "clientTotalMs": 130.57070000000004,
+      "clientHeadersMs": 462.3012,
+      "firstTextDeltaMs": 464.7853,
+      "doneEventMs": 496.94719999999995,
+      "clientTotalMs": 497.1396,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -405,7 +407,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -423,7 +425,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-677e65e0",
+      "requestId": "p2g-20261210080220-1-4955e01b",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -445,10 +447,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 62.14179999999999,
-      "firstTextDeltaMs": 65.49030000000005,
-      "doneEventMs": 91.79360000000008,
-      "clientTotalMs": 91.91660000000002,
+      "clientHeadersMs": 288.86429999999996,
+      "firstTextDeltaMs": 290.2663,
+      "doneEventMs": 320.8397,
+      "clientTotalMs": 320.98699999999985,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -468,7 +470,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -486,7 +488,7 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-5eac5b13",
+      "requestId": "p2g-20261210080220-1-b4a6ad07",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -508,10 +510,10 @@
         "text_delta": 4,
         "done": 1
       },
-      "clientHeadersMs": 369.0806,
-      "firstTextDeltaMs": 371.8638000000001,
-      "doneEventMs": 442.53909999999996,
-      "clientTotalMs": 442.64560000000006,
+      "clientHeadersMs": 203.5824,
+      "firstTextDeltaMs": 206.45090000000005,
+      "doneEventMs": 236.17550000000006,
+      "clientTotalMs": 236.2913000000001,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -531,7 +533,7 @@
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -549,18 +551,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-c834ae8f",
+      "requestId": "p2g-20261210080220-1-5c756e08",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 514.0672,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -573,12 +570,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 513.9458,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 519.1614999999999,
+      "clientHeadersMs": 341.19550000000004,
+      "firstTextDeltaMs": 343.1367,
+      "doneEventMs": 370.9623999999999,
+      "clientTotalMs": 371.0661,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -588,17 +586,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -616,18 +614,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-af62dd6e",
+      "requestId": "p2g-20261210080220-1-7dbda972",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 335.7720999999999,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -640,12 +633,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 335.66730000000007,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 340.9051999999999,
+      "clientHeadersMs": 115.8735999999999,
+      "firstTextDeltaMs": 118.91539999999986,
+      "doneEventMs": 146.4797000000001,
+      "clientTotalMs": 146.59339999999997,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -655,17 +649,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -683,18 +677,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-79d7f151",
+      "requestId": "p2g-20261210080220-1-155146bc",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 442.58820000000014,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -707,12 +696,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 442.44590000000017,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 449.37609999999995,
+      "clientHeadersMs": 135.99159999999983,
+      "firstTextDeltaMs": 138.75019999999995,
+      "doneEventMs": 166.24980000000005,
+      "clientTotalMs": 166.51539999999977,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -722,17 +712,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -750,18 +740,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-35d38f6c",
+      "requestId": "p2g-20261210080220-1-2e671802",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 200.6803,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -774,12 +759,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 200.49789999999985,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 205.2824999999998,
+      "clientHeadersMs": 475.15830000000005,
+      "firstTextDeltaMs": 476.8076000000001,
+      "doneEventMs": 504.4621000000002,
+      "clientTotalMs": 504.60329999999976,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -789,17 +775,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -816,18 +802,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-f5ebe7cb",
+      "requestId": "p2g-20261210080220-1-f402e3d4",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 340.2586000000001,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -840,12 +821,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 340.14800000000014,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 344.866,
+      "clientHeadersMs": 481.7117000000003,
+      "firstTextDeltaMs": 482.8593000000001,
+      "doneEventMs": 510.529,
+      "clientTotalMs": 510.6764000000003,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -855,17 +837,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     },
     {
@@ -882,18 +864,13 @@
       ],
       "repeat": 1,
       "mode": "off",
-      "requestId": "p2g-20261210065341-1-50d7d5e7",
+      "requestId": "p2g-20261210080220-1-d890841b",
       "status": 200,
-      "completed": false,
+      "completed": true,
       "aborted": false,
-      "errorSeen": true,
-      "errors": [
-        {
-          "atMs": 483.36510000000044,
-          "message": "评测调用预算已用尽（上限 12 次）"
-        }
-      ],
-      "answer": "",
+      "errorSeen": false,
+      "errors": [],
+      "answer": "这是 fake provider 的固定回答，用于联合运行接线与资源测试。(＾▽＾)",
       "citedMarkers": [],
       "citationAudit": {
         "cited": [],
@@ -906,12 +883,13 @@
       "knowledgeStatuses": [],
       "eventCounts": {
         "start": 1,
-        "error": 1
+        "text_delta": 4,
+        "done": 1
       },
-      "clientHeadersMs": 483.2002000000002,
-      "firstTextDeltaMs": null,
-      "doneEventMs": null,
-      "clientTotalMs": 487.70690000000013,
+      "clientHeadersMs": 17.907500000000255,
+      "firstTextDeltaMs": 21.750800000000254,
+      "doneEventMs": 48.60330000000022,
+      "clientTotalMs": 48.682000000000244,
       "toolStarts": 0,
       "knowledgeTurnMs": 0,
       "retrievalState": "skipped",
@@ -921,17 +899,17 @@
         "chars": 0,
         "tokens": 0
       },
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "usageState": "unknown",
-      "usageKnown": false,
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
       "settlement": {
         "state": "settled",
-        "settleStatus": "error|usage=unknown"
+        "settleStatus": "done"
       },
       "providerCalls": {
         "primary": 1,
-        "fallback": 1
+        "fallback": 0
       }
     }
   ]

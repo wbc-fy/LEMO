@@ -2,6 +2,24 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P2-G 合并与真实 Smoke 准备（2026-12-10）
+
+- **PR #139 已合并**：合并 SHA `011ed4b2f9bc21e8bbddee5c6f82487041e2cb19`，
+  main CI [run 48500180058](https://github.com/wbc-fy/LEMO/actions/runs/48500180058) 七项全绿；
+  P2-G **评测工具建设标记为完成**，真实模型质量验收仍 **BLOCKED**。
+- **停止基础设施扩建**：不新增评测框架/数据库/常驻服务/检索功能；保留 Hybrid v4、20 篇语料、
+  Embedding、冻结题集与验收标准。
+- **真实 Smoke 准备**：新增 [Smoke 方案](docs/audit/2026-12-10-p2g-real-smoke-plan.md)：
+  仅 8 道公开回归题（regression 前 8 条）、off 8 次 + answer 8 次、同模型同参数、
+  **不提前使用 56 题未见集**；运行器新增 `--limit`、`P2G_EVAL_SMOKE` 范围守卫、
+  `P2G_EVAL_LEDGER` 跨重启预算账本（原子写、累计、超授权即失败）。
+- **逐轮引用评分**：引用支持性改为 `cite:<group>:<id>:<round>` 逐轮判定，
+  缺任一轮即 INCOMPLETE，不再用一条共享评分掩盖某一轮引用错误；分母仍 19 题。
+- **授权清单**：测试专用 Key、供应商测试用途许可、公开文档外发授权、模型档位、
+  单价/预算、Provider 调用上限——六项未确认前不调用真实接口。
+- **验证**：`tsc` 0；`npm test` 全绿；`test:pb` 124 passed；迁移演练 PASS；P2-E E2E 3 passed；
+  `next build` 0。未部署、未进入 P3；Docker 默认 off；诊断接口默认关闭。
+
 ## 未发布 · 小乐知识引擎 P2-G 最终收尾 S1–S3（2026-12-10）
 
 - **S1 真实调用授权与预算**：真实模式强制显式提供 provider/模型/HEAD/生成参数/索引身份；
