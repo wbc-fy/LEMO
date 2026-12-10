@@ -27,6 +27,7 @@
 | **P2-G 首次真实 Smoke 固定** | [合并记录](audit/2026-12-10-p2g-smoke-merge-record.md) · [固定配置](audit/2026-12-10-p2g-real-smoke-fixed-config.md) · [小样本报告](audit/2026-12-10-p2g-smoke-report.md) | PR #140 合并 SHA、GLM-4.7-Flash、held-001…008、18 次预算、预留账本口径、运行 1：429 停止、Answer 未执行 |
 | **P2-G 第二轮可用性探测** | [探测报告](audit/2026-12-11-p2g-smoke2-probe.md) | 官方免费定价、3 题合成探测、首题 429（code 1305）、1/21 预算、Off/Answer 未执行 |
 | **P2-G 第三轮真实 Smoke（flashx）** | [第三轮报告](audit/2026-12-11-p2g-smoke3-run.md) | glm-4.7-flashx、探测 3/3、Off 5/8 后 held-006 超时、Answer 未执行、9/21 预算 |
+| **P2-G 第四轮 RAG 专项诊断** | [第四轮报告](audit/2026-12-11-p2g-rag-diagnostic-4.md) | Answer-only、held-001/004/005、检索 3/3、回答 2/2 正确但引用 0/2、held-005 超时、3/4 预算 |
 | **P2 接入审计与客户端** | [P2-A 接入审计](audit/2026-12-09-knowledge-p2a-integration-audit.md) | 客户端 `src/lib/knowledge/`、开关 `LEMO_KNOWLEDGE_*`（默认 off） |
 | **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |

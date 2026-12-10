@@ -1,0 +1,41 @@
+{
+  "batchId": "p2g-rag-diagnostic-4",
+  "model": "glm-4.7-flashx",
+  "provider": "zhipu",
+  "checkedAt": "2026-12-11T02:10:23+08:00",
+  "checkedAtZone": "Asia/Shanghai",
+  "sources": [
+    {
+      "url": "https://docs.bigmodel.cn/cn/guide/start/pricing.md",
+      "title": "智谱AI开放文档 · API 定价",
+      "evidence": "GLM-4.7-FlashX：输入 0.5 元/百万 Tokens，输出 3 元/百万 Tokens"
+    },
+    {
+      "url": "https://docs.bigmodel.cn/cn/guide/models/text/glm-4.7",
+      "title": "GLM-4.7 系列（含 GLM-4.7-FlashX）",
+      "evidence": "FlashX：200K 上下文、128K 最大输出"
+    }
+  ],
+  "budget": {
+    "authorizedProviderCalls": 4,
+    "authorizedCostCNY": 0.5,
+    "priceInPerMTokCNY": 0.5,
+    "priceOutPerMTokCNY": 3,
+    "maxOutputTokensPerCall": 2048,
+    "hardInputUpperBoundTokens": 200000,
+    "hardBoundBasis": "模型官方上下文窗口 200K；调用输入不能超过该上限，输出按配置 2048 计",
+    "formula": "4 × (200000 × 0.5 / 1e6 + 2048 × 3 / 1e6)",
+    "costCNY": 0.424576,
+    "underAuthorizedBudget": true,
+    "note": "该上界基于官方模型上下文上限与配置输出上限，不是 24k 经验假设；不包含缓存/其他服务费用"
+  },
+  "ownerStatement": {
+    "accountBalanceCNY": 10,
+    "note": "所有者口头确认充值 10 元；控制台余额/账单未独立核验"
+  },
+  "accountConsole": {
+    "status": "unknown",
+    "values": ["key active", "balance", "RPM/TPM", "concurrency", "test license validity"],
+    "notFabricated": true
+  }
+}

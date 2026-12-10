@@ -1,0 +1,223 @@
+{
+  "batchId": "p2g-rag-diagnostic-4",
+  "mode": "answer_only",
+  "status": "STOPPED",
+  "baseMainSha": "51134ee116f3640ace867402dedac0fd05e8a8e4",
+  "experimentHead": "51134ee116f3640ace867402dedac0fd05e8a8e4",
+  "model": "glm-4.7-flashx",
+  "provider": "zhipu",
+  "fallbackModel": "",
+  "keyFingerprint": "34ea5316888c",
+  "index": {
+    "mode": "formal",
+    "docs": 20,
+    "chunks": 59,
+    "vectors": 59,
+    "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "configVersion": "v4",
+    "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+    "engine": "hybrid",
+    "authHealth": "ok"
+  },
+  "questions": [
+    "held-001",
+    "held-004",
+    "held-005"
+  ],
+  "requested": 3,
+  "attempted": 3,
+  "completed": 2,
+  "incomplete": true,
+  "stop": {
+    "reason": "provider_error",
+    "id": "held-005",
+    "round": 1,
+    "at": "2026-12-10T18:35:19.393Z"
+  },
+  "providerCalls": {
+    "total": 3,
+    "completedRequests": 2,
+    "timeouts": 1,
+    "fallback": 0,
+    "rateLimited": 0
+  },
+  "tokens": {
+    "input": 4057,
+    "output": 123,
+    "unknownSamples": 1
+  },
+  "cost": {
+    "prices": {
+      "in": 0.5,
+      "out": 3
+    },
+    "knownCNY": 0.002398,
+    "hardBoundCNY": 0.318432,
+    "hardBoundBasis": "3 actual calls × (200K input ×0.5 + 2048 output ×3)/1e6",
+    "budgetCNY": 0.5,
+    "actualBill": "unknown"
+  },
+  "budget": {
+    "authorized": 4,
+    "used": 3,
+    "remaining": 1,
+    "reserved": 4,
+    "accounted": 3
+  },
+  "scoring": {
+    "held-001": {
+      "retrieval": "correct",
+      "answer": "correct",
+      "citation": "missing",
+      "note": "9 张/5MB 均覆盖；无 [S] 引用"
+    },
+    "held-004": {
+      "retrieval": "correct",
+      "answer": "correct",
+      "citation": "missing",
+      "note": "单账号单并发/全站 2 覆盖；无引用"
+    },
+    "held-005": {
+      "retrieval": "correct",
+      "answer": "timeout",
+      "citation": "not_applicable",
+      "note": "检索 sufficient，60s 无首字超时"
+    }
+  },
+  "offComparison": {
+    "held-001": "Off 回答不通过；Answer 正确（跨批次）",
+    "held-004": "Off 回答不通过；Answer 正确（跨批次）",
+    "held-005": "Off 回答不通过；Answer 超时无回答"
+  },
+  "note": "Answer-only 诊断；2/3 完成且回答正确，但 0/2 引用；held-005 60s 超时后停止；未重试、未重置；未发送 citations 事件；检索命中为运行后快照",
+  "rows": [
+    {
+      "id": "held-001",
+      "completed": true,
+      "answer": "发布笔记时图片数量上限是 9 张，超过会提示先删掉多余的图片；单张图片大小上限是 5mb，长边超过 2560 像素的图片会上传前自动等比缩小并转成 webp，gif 和小图保持原样；glb 模型文件单件上限是 32mb，超过会被拦下来，建议先精简模型再上传。(・ω・)",
+      "citations": [],
+      "citationMarkers": [],
+      "retrievalStatus": "started",
+      "evidenceStatus": "sufficient",
+      "topHits": [
+        {
+          "doc": "docs/help/publish-note.md",
+          "section": "图片数量",
+          "score": 0.032787
+        },
+        {
+          "doc": "docs/help/publish-note.md",
+          "section": "单张大小",
+          "score": 0.032258
+        },
+        {
+          "doc": "docs/help/publish-note.md",
+          "section": "正文",
+          "score": 0.031746
+        }
+      ],
+      "injected": {
+        "items": 5,
+        "chars": 211,
+        "tokens": 330
+      },
+      "knowledgeTurnMs": 208,
+      "firstTextDeltaMs": 810.9856,
+      "clientTotalMs": 2326.7549,
+      "inputTokens": 2043,
+      "outputTokens": 94,
+      "usageState": "complete",
+      "error": null,
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null
+    },
+    {
+      "id": "held-004",
+      "completed": true,
+      "answer": "一个账号同一时间只能有一个问题在回答，全站最多 2 个，忙的时候会提示稍等。(・ω・)",
+      "citations": [],
+      "citationMarkers": [],
+      "retrievalStatus": "started",
+      "evidenceStatus": "sufficient",
+      "topHits": [
+        {
+          "doc": "docs/help/agent-limits.md",
+          "section": "并发",
+          "score": 0.032787
+        },
+        {
+          "doc": "docs/help/profile.md",
+          "section": "正文",
+          "score": 0.032258
+        },
+        {
+          "doc": "docs/help/profile.md",
+          "section": "账号与隐私",
+          "score": 0.031746
+        }
+      ],
+      "injected": {
+        "tokens": 319,
+        "items": 5,
+        "chars": 173
+      },
+      "knowledgeTurnMs": 69,
+      "firstTextDeltaMs": 10456.875100000001,
+      "clientTotalMs": 10922.0284,
+      "inputTokens": 2014,
+      "outputTokens": 29,
+      "usageState": "complete",
+      "error": null,
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null
+    },
+    {
+      "id": "held-005",
+      "completed": false,
+      "answer": "",
+      "citations": [],
+      "citationMarkers": [],
+      "retrievalStatus": "started",
+      "evidenceStatus": "sufficient",
+      "topHits": [
+        {
+          "doc": "docs/help/publish-mod-part.md",
+          "section": "无文件改件",
+          "score": 0.048916
+        },
+        {
+          "doc": "docs/help/mod-part-preview.md",
+          "section": "在线预览",
+          "score": 0.047643
+        },
+        {
+          "doc": "docs/help/publish-mod-part.md",
+          "section": "正文",
+          "score": 0.032258
+        }
+      ],
+      "injected": {
+        "items": 5,
+        "chars": 172,
+        "tokens": 314
+      },
+      "knowledgeTurnMs": 62,
+      "firstTextDeltaMs": null,
+      "clientTotalMs": 60025.31880000001,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "error": "小乐开了个小差，请重试",
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null
+    }
+  ],
+  "citationsEventSent": false,
+  "retrievalEvidence": "独立 /v1/retrieve 快照（运行后重查），不是实际注入回放；注入指标见 rows[].injected"
+}
