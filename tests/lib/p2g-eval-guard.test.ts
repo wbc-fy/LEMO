@@ -131,14 +131,20 @@ describe("R1 授权守卫", () => {
     ).toContain("budget_cny");
   });
 
-  it("Smoke 拒绝非免费档模型与任何回落开关", () => {
+  it("Smoke 只允许已授权档位，拒绝其它模型与任何回落开关", () => {
     const base = { groups: ["regression"], limit: 8, knowledgeMode: "off", env: { P2G_EVAL_SMOKE: "1" } };
     expect(checkSmokeScope(base).ok).toBe(true);
+    expect(
+      checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EXPECT_MODEL: "glm-4.7-flash" } }).ok,
+    ).toBe(true);
+    expect(
+      checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EXPECT_MODEL: "glm-4.7-flashx" } }).ok,
+    ).toBe(true);
     expect(
       checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EXPECT_MODEL: "glm-4-plus" } }).blockers.map(
         (item) => item.code,
       ),
-    ).toContain("smoke_model_not_free");
+    ).toContain("smoke_model_not_allowed");
     expect(
       checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EVAL_ALLOW_FALLBACK: "1" } }).blockers.map(
         (item) => item.code,
