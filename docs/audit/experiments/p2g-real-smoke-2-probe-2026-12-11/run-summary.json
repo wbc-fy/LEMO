@@ -1,0 +1,67 @@
+{
+  "batchId": "p2g-real-smoke-2",
+  "stage": "availability_probe",
+  "status": "STOPPED",
+  "baseMainSha": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+  "experimentHead": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+  "model": "glm-4.7-flash",
+  "provider": "zhipu",
+  "fallbackModel": "",
+  "keyFingerprint": "34ea5316888c",
+  "keyScope": "test",
+  "questions": [
+    "请用一句话解释什么是三角形。",
+    "12乘以8等于多少？",
+    "请用一句话解释什么是向量检索。"
+  ],
+  "requested": 3,
+  "attempted": 1,
+  "completed": 0,
+  "incomplete": true,
+  "stop": {
+    "reason": "http_429",
+    "id": "probe-001",
+    "round": 1,
+    "at": "2026-12-10T17:00:58.748Z"
+  },
+  "firstSample": {
+    "id": "probe-001",
+    "providerStatus": 429,
+    "providerCode": "1305",
+    "providerType": null,
+    "retryAfterMs": null,
+    "clientTotalMs": 304.49269999999996,
+    "usageState": "unknown",
+    "usageKnown": false,
+    "settlement": {
+      "state": "settled",
+      "settleStatus": "error|usage=unknown"
+    }
+  },
+  "providerCalls": 1,
+  "rateLimited": 1,
+  "unknownUsage": 1,
+  "estimatedCost": null,
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "instance": {
+    "startedAtStart": "2026-12-10T17:00:45.083Z",
+    "startedAtEnd": "2026-12-10T17:00:45.083Z",
+    "headStart": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+    "headEnd": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+    "restarted": false
+  },
+  "budget": {
+    "authorized": 21,
+    "used": 1,
+    "remaining": 20,
+    "reserved": 3,
+    "accounted": 1
+  },
+  "answerGroup": "not_run",
+  "offGroup": "not_run",
+  "note": "首题 Provider 429（code=1305），按规则整批停止；未重试、未重置账本"
+}
