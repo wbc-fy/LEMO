@@ -73,5 +73,18 @@
       "status": "not_run"
     }
   },
-  "note": "可用性 3/3 通过；Off 5/8 完成后 held-006 60s 超时，按规则整批停止；Answer 未执行；未重试、未重置账本"
+  "note": "可用性 3/3 通过；Off 5/8 完成后 held-006 60s 超时，按规则整批停止；Answer 未执行；未重试、未重置账本",
+  "timeoutDiagnosis": {
+    "id": "held-006",
+    "providerCallCounted": 1,
+    "webSseHeadersMs": 20.4,
+    "startEvents": 1,
+    "firstText": false,
+    "done": false,
+    "endedAtMs": 60024,
+    "providerMeta": null,
+    "usageState": "unknown",
+    "settlement": "error|usage=unknown",
+    "conclusion": "Provider 请求已发出、SSE start 已到达、首字未到达；无法区分供应商挂起/网络中断/客户端超时，原因未知"
+  }
 }
