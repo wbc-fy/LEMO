@@ -1,0 +1,120 @@
+{
+  "toolValidationOnly": true,
+  "note": "fake provider 工具演练，不代表任何真实模型质量结论",
+  "runId": "20261210065313",
+  "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+  "startedAt": "2026-12-10T06:53:13.655Z",
+  "steps": [
+    {
+      "name": "fake provider 就绪",
+      "ok": true,
+      "ms": 0,
+      "detail": {
+        "url": "http://127.0.0.1:19999"
+      }
+    },
+    {
+      "name": "web(off) + 诊断自述",
+      "ok": true,
+      "ms": 58,
+      "detail": {
+        "knowledgeMode": "off",
+        "model": "glm-4.7-flash",
+        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1"
+      }
+    },
+    {
+      "name": "未授权 → BLOCKED 且零 Provider 调用",
+      "ok": true,
+      "ms": 0,
+      "detail": {
+        "exitCode": 3,
+        "providerCallsDelta": 0
+      }
+    },
+    {
+      "name": "模式不符 → BLOCKED",
+      "ok": true,
+      "ms": 0,
+      "detail": {
+        "exitCode": 3
+      }
+    },
+    {
+      "name": "off 运行完成",
+      "ok": true,
+      "ms": 0,
+      "detail": {
+        "file": "E:\\LEMO-knowledge-p2g\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210065326.json",
+        "stdout": "[p2g-eval] drill knowledge=off requests=12 completed=12 -> E:\\LEMO-knowledge-p2g\\docs\\audit\\experiments\\p2g-eval-drill-2026-12-10-s2s3\\drill-20261210065326.json"
+      }
+    },
+    {
+      "name": "web(answer) + 正式索引身份",
+      "ok": true,
+      "ms": 62,
+      "detail": {
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536"
+      }
+    },
+    {
+      "name": "answer 运行完成：引用事件真实采集",
+      "ok": true,
+      "ms": 0,
+      "detail": {
+        "samples": 12,
+        "withCitations": 12,
+        "withMarkers": 12,
+        "toolValidationOnly": true,
+        "providerCalls": {
+          "primary": 12,
+          "fallback": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0
+        }
+      }
+    },
+    {
+      "name": "评分器：缺题/缺评分/缺安全 → INCOMPLETE",
+      "ok": true,
+      "ms": 162,
+      "detail": {
+        "status": "INCOMPLETE",
+        "missingCount": 403
+      }
+    },
+    {
+      "name": "合成全对 → TOOL_VALIDATION（计算正确但不冒充验收）",
+      "ok": true,
+      "ms": 1,
+      "detail": {
+        "exitCode": 4,
+        "status": "TOOL_VALIDATION",
+        "gatesPassed": 7
+      }
+    },
+    {
+      "name": "合成已知错误 → FAIL",
+      "ok": true,
+      "ms": 1,
+      "detail": {
+        "exitCode": 1,
+        "status": "FAIL"
+      }
+    },
+    {
+      "name": "Provider 预算 12：回落耗尽后第 13 次调用在发出前被拦截",
+      "ok": true,
+      "ms": 1,
+      "detail": {
+        "providerCalls": 12,
+        "blockedRequests": 6,
+        "budgetErrors": 6
+      }
+    }
+  ],
+  "finishedAt": "2026-12-10T06:53:44.371Z"
+}

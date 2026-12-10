@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { providerBudgetState } from "@/lib/agent/eval-budget";
 import { providerCallStats } from "@/lib/agent/provider-stats";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 
@@ -110,6 +111,8 @@ export async function GET(req: Request) {
       /** 部署声明的凭据用途；运行器要求必须为 test 才允许跑正式评测 */
       keyScope: (process.env.LEMO_AI_KEY_SCOPE ?? "unspecified").trim(),
       calls: providerCallStats(),
+      /* S1：评测专用 Provider 调用预算（默认 disabled；只读状态，不含额度业务数据） */
+      evalBudget: providerBudgetState(),
     },
     knowledge: {
       enabled: knowledge.enabled,

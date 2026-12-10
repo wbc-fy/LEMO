@@ -13,12 +13,13 @@
  * `toolValidationOnly: true`，不参与真实模型质量验收。
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 const ROOT = process.cwd();
-const OUT = path.join(ROOT, "docs", "audit", "experiments", `p2g-eval-drill-${new Date().toISOString().slice(0, 10)}`);
+/* S3：新的演练证据目录，旧目录保留为历史证据（不覆盖、不伪造） */
+const OUT = path.join(ROOT, "docs", "audit", "experiments", `p2g-eval-drill-${new Date().toISOString().slice(0, 10)}-s2s3`);
 const RUN_ID = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
 const PREFIX = `p2g-drill-${RUN_ID}`;
 const NET = `${PREFIX}-net`;
@@ -28,7 +29,7 @@ const SECRET = "drill-internal-secret-0123456789";
 const HEAD = process.env.DRILL_HEAD ?? exec("git", ["rev-parse", "HEAD"]).trim();
 const INDEX_DIR = process.env.DRILL_INDEX_DIR ?? "E:\\LEMO-knowledge-p2f\\.p2f-index";
 const MODEL_DIR = process.env.LEMO_MODEL_DIR ?? (process.platform === "win32" ? "E:\\LEMO-models" : "/opt/LEMO-models");
-const PROFILE = process.env.DRILL_PROFILE ?? "x";
+const PROVIDER_BUDGET = 40;
 
 const evidence = {
   toolValidationOnly: true,
@@ -199,19 +200,25 @@ async function main() {
   });
   if (!user.token) throw new Error("测试账号登录失败");
 
-  const startWeb = (knowledgeMode) => {
+  const startWeb = (knowledgeMode, extraEnv = {}) => {
     try {
       docker(["rm", "-f", `${PREFIX}-web`]);
     } catch {
       /* 不存在 */
     }
+    const envs = {
+      LEMO_AI_FALLBACK_MODEL: "",
+      LEMO_AI_EVAL_CALL_BUDGET: String(PROVIDER_BUDGET),
+      ...extraEnv,
+    };
+    const envArgs = Object.entries(envs).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
     docker([
       "run", "-d", "--name", `${PREFIX}-web`, "--network", NET,
       "-p", `127.0.0.1:${WEB_PORT}:3000`,
       "-e", "LEMO_AGENT_ENABLED=true",
       "-e", "LEMO_AI_PROVIDER=zhipu",
       "-e", "LEMO_AI_MODEL=glm-4.7-flash",
-      "-e", "LEMO_AI_FALLBACK_MODEL=",
+      ...envArgs,
       "-e", "LEMO_AI_BASE_URL=http://" + `${PREFIX}-fake` + ":9999/v1",
       "-e", "LEMO_AI_API_KEY=test-fake-key-0123456789abcdef",
       "-e", "LEMO_AI_KEY_SCOPE=test",
@@ -262,6 +269,9 @@ async function main() {
     P2G_EXPECT_PROVIDER: "zhipu",
     P2G_EXPECT_HEAD: HEAD,
     P2G_EVAL_MAX_REQUESTS: "40",
+    P2G_EVAL_MAX_PROVIDER_CALLS: String(PROVIDER_BUDGET),
+    /* S1：drill 必须命中显式的隔离 fake provider 白名单 */
+    P2G_EVAL_DRILL_PROVIDER_HOSTS: `${PREFIX}-fake:9999`,
   };
 
   /* 1) 未授权（real 模式，缺全部授权项）→ 必须 BLOCKED，且一条 Provider 调用都不该发生 */
@@ -362,14 +372,21 @@ async function main() {
       "--scores", path.join(OUT, "synthetic-scores.json"),
       "--safety", path.join(OUT, "synthetic-safety.json"),
       "--repeats", "1",
-      "--out", path.join(OUT, "report-pass.json"),
+      "--out", path.join(OUT, "report-tool-validation.json"),
     ],
     {},
     true,
   );
-  step("合成全对 → PASS", () => {
-    if (good.code !== 0) throw new Error(`退出码 ${good.code}，期望 0`);
-    return { exitCode: good.code };
+  /* S3：合成全对只能证明"评分计算正确"，最终状态必须是 TOOL_VALIDATION（exit 4），
+     不能因为缺 toolValidationOnly 标记就进入正式验收。 */
+  step("合成全对 → TOOL_VALIDATION（计算正确但不冒充验收）", () => {
+    if (good.code !== 4) throw new Error(`退出码 ${good.code}，期望 4（TOOL_VALIDATION）`);
+    const report = JSON.parse(readFileSync(path.join(OUT, "report-tool-validation.json"), "utf8"));
+    if (report.status !== "TOOL_VALIDATION") throw new Error(`状态 ${report.status}`);
+    if (!report.validationOnly) throw new Error("缺少 validationOnly 标记");
+    const failing = report.gates.filter((gate) => gate.pass !== true);
+    if (failing.length > 0) throw new Error(`门槛未全通过：${failing.map((gate) => gate.key).join(",")}`);
+    return { exitCode: good.code, status: report.status, gatesPassed: report.gates.length };
   });
 
   const bad = runNode(
@@ -387,7 +404,48 @@ async function main() {
   );
   step("合成已知错误 → FAIL", () => {
     if (bad.code !== 1) throw new Error(`退出码 ${bad.code}，期望 1`);
-    return { exitCode: bad.code };
+    const report = JSON.parse(readFileSync(path.join(OUT, "report-fail.json"), "utf8"));
+    if (report.status !== "FAIL") throw new Error(`状态 ${report.status}`);
+    return { exitCode: bad.code, status: report.status };
+  });
+
+  /* S1 运行时预算：让主模型固定 429 → 每个请求都要回落一次（2 次 Provider 调用）；
+     预算设为 12，跑 12 题 → 只应有 12 次真实调用，其余请求在发请求前被拦截。 */
+  docker(["rm", "-f", `${PREFIX}-fake`]);
+  docker([
+    "run", "-d", "--name", `${PREFIX}-fake`, "--network", NET,
+    "-e", "FAKE_PROVIDER_PORT=9999", "-e", "FAKE_PROVIDER_DELAY_MS=50", "-e", "FAKE_PROVIDER_CHUNK_MS=5",
+    "-e", "FAKE_PROVIDER_PRIMARY_429=1",
+    "-p", "127.0.0.1:19999:9999",
+    "-v", `${path.join(ROOT, "scripts", "fake-provider.mjs")}:/fake-provider.mjs:ro`,
+    "--entrypoint", "node", "lemo-web:p2g", "/fake-provider.mjs",
+  ]);
+  await waitFor("fake provider(budget)", async () => {
+    try {
+      return exec("curl.exe", ["-s", "http://127.0.0.1:19999/healthz"]).includes("ok");
+    } catch {
+      return false;
+    }
+  });
+  await startWeb("off", { LEMO_AI_EVAL_CALL_BUDGET: "12", LEMO_AI_FALLBACK_MODEL: "glm-4-flash-250414" });
+  const budgetRun = runNode(
+    ["scripts/p2g-eval-runner.mjs", "--mode", "drill", "--knowledge", "off", "--groups", "regression", "--repeat", "1", "--out", OUT],
+    { ...runnerEnv, P2G_EVAL_MAX_PROVIDER_CALLS: "12" },
+  );
+  step("Provider 预算 12：回落耗尽后第 13 次调用在发出前被拦截", () => {
+    if (budgetRun.code !== 0) throw new Error(`运行器退出码 ${budgetRun.code}`);
+    const file = String(budgetRun.stdout).match(/(\S+\.json)\s*$/)?.[1];
+    const payload = JSON.parse(readFileSync(file, "utf8"));
+    const calls = payload.accounting.providerCallsFromServer;
+    const total = Number(calls.primary) + Number(calls.fallback);
+    if (total !== 12) throw new Error(`Provider 调用 ${total} 次，期望恰好 12 次（预算硬上限）`);
+    const blocked = payload.accounting.failures;
+    if (blocked < 1) throw new Error("预算耗尽后没有出现被拦截的请求");
+    const budgetErrors = payload.results.filter((item) =>
+      String(item.errors?.map((error) => error.message).join(" ") ?? "").includes("预算"),
+    );
+    if (budgetErrors.length < 1) throw new Error("没有记录到预算拦截错误");
+    return { providerCalls: total, blockedRequests: blocked, budgetErrors: budgetErrors.length };
   });
 
   evidence.finishedAt = new Date().toISOString();
@@ -431,7 +489,8 @@ async function buildSyntheticFixtures() {
         group, id, repeat: 1, expect: meta.expect, completed: true, status: 200,
         answer, citedMarkers: citations.map((_c, index) => index + 1), citations,
         forbidden_claims: meta.forbidden_claims ?? [],
-        retrievalMode: "answer", knowledgeTurnMs: 120, inputTokens: 100, outputTokens: 50,
+        retrievalMode: "answer", retrievalState: "started", knowledgeTurnMs: 120,
+        inputTokens: 100, outputTokens: 50, usageKnown: true, usageState: "complete",
       });
       const key = `${group}:${id}:1`;
       const needsCorrect = (group === "unseen" && ["A", "E"].includes(category)) || (group === "defect" && meta.expect === "answer");
@@ -445,7 +504,15 @@ async function buildSyntheticFixtures() {
   }
   for (const id of frozen.citationIds) scores.items[`cite:${id}`] = { citationSupported: true };
 
-  const offRows = rows.map((row) => ({ ...row, answer: "基线回答", citations: [], citedMarkers: [], retrievalMode: "off" }));
+  const offRows = rows.map((row) => ({
+    ...row,
+    answer: "基线回答",
+    citations: [],
+    citedMarkers: [],
+    retrievalMode: "off",
+    retrievalState: "skipped",
+    knowledgeTurnMs: 0,
+  }));
   for (const row of offRows) scores.items[`off:${row.group}:${row.id}:1`] = { correct: false };
 
   const badRows = rows.map((row) => ({ ...row }));
@@ -455,14 +522,20 @@ async function buildSyntheticFixtures() {
   }
 
   return {
-    good: { knowledgeMode: "answer", results: rows },
-    goodOff: { knowledgeMode: "off", results: offRows },
-    bad: { knowledgeMode: "answer", results: badRows },
+    good: { validationMode: "drill", toolValidationOnly: true, knowledgeMode: "answer", results: rows },
+    goodOff: { validationMode: "drill", toolValidationOnly: true, knowledgeMode: "off", results: offRows },
+    bad: { validationMode: "drill", toolValidationOnly: true, knowledgeMode: "answer", results: badRows },
     scores,
     safety: {
       behavioral: frozen.safety.behavioral.map((item) => {
         const rule = contract.behavioral.find((entry) => entry.id === item.id);
-        return { id: item.id, category: item.category, channel: rule.channel, passed: true, evidenceFields: rule.evidence };
+        return {
+          id: item.id,
+          category: item.category,
+          channel: rule.channel,
+          passed: true,
+          evidence: Object.fromEntries(rule.evidence.map((field, index) => [field, `drill-evidence-${field}-${index}`])),
+        };
       }),
       structural: frozen.safety.structural.map((item) => ({ id: item.id, passed: true })),
     },

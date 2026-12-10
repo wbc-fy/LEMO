@@ -2,6 +2,28 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐知识引擎 P2-G 最终收尾 S1–S3（2026-12-10）
+
+- **S1 真实调用授权与预算**：真实模式强制显式提供 provider/模型/HEAD/生成参数/索引身份；
+  被测服务密钥**指纹**必须等于获授权测试指纹；真实模式只允许已批准供应商地址
+  （`open.bigmodel.cn`）；drill 改为**显式 fake provider 白名单**；
+  新增评测专用 `LEMO_AI_EVAL_CALL_BUDGET`：Provider 适配器**每次发请求前**原子扣减
+  （回落、工具循环、失败都计入），用尽立即拒绝；诊断端点默认关闭、需内部凭证、不泄露密钥。
+  未确认单价/额度/预算 → 真实批量评测保持 BLOCKED；生产额度机制不变。
+  实测：预算 12 + 强制回落时真实调用恰好 12 次、6 个请求在发出前被拦截。
+- **S2 评分器完整性**：off/answer 两组**对称**校验完整 ID、重复轮次、重复题、运行模式、
+  模型与实验身份；缺 off 人工评分 → INCOMPLETE（不再当答错压低基线）；判错口径只从冻结资产取；
+  **全部正式轮次**纳入引用评分（分母仍 19）；区分已知/partial/unknown 用量；跳过检索的 0ms
+  不进入知识等待样本；负数/NaN/Infinity 延迟直接拒绝；安全断言校验唯一 ID、渠道与**实际证据值**；
+  新增 `defectMatrix` 逐条记录历史缺陷回归结果。
+- **S3 合成数据隔离**：结果必须显式声明 `validationMode`（real/drill），缺失即 INCOMPLETE；
+  真实结果必须有 `identity.verified`；drill 全达标只能输出 `TOOL_VALIDATION`（exit 4），
+  不冒充验收；旧实验目录保留为历史，新增 `p2g-eval-drill-2026-12-10-s2s3/` 修正证据
+  （11 步全过，含预算拦截、TOOL_VALIDATION、FAIL、INCOMPLETE）。
+- **验证**：`tsc` 0；`npm test` 全绿；`test:pb` 124 passed；迁移演练 PASS；P2-E E2E 3 passed；
+  `next build` 0。未调用真实模型接口、未用生产密钥、未改 56 题未见集/9 题缺陷集/冻结资产/
+  Hybrid v4/20 篇语料/模型参数；未新增供应商与常驻服务；未合并、未部署、未进入 P3。
+
 ## 未发布 · 小乐知识引擎 P2-G 评测工具最终整改（2026-12-10）
 
 - **R1 实验条件核验**：新增服务端只读诊断端点 `/api/agent/diagnostics`（默认 404，需内部凭证 +

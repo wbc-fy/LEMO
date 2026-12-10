@@ -17,6 +17,20 @@ const baseEnv = {
   P2G_EVAL_PROVIDER: "zhipu",
   P2G_EVAL_ACK_DOCS_EGRESS: "1",
   P2G_EVAL_MAX_REQUESTS: "60",
+  P2G_EVAL_MAX_PROVIDER_CALLS: "40",
+  P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT: "0123456789ab",
+  P2G_EVAL_PRICE_IN_PER_MTOK: "1",
+  P2G_EVAL_PRICE_OUT_PER_MTOK: "2",
+  P2G_EVAL_BUDGET_CNY: "50",
+  P2G_EVAL_BUDGET_APPROVED: "1",
+  P2G_EXPECT_PROVIDER: "zhipu",
+  P2G_EXPECT_MODEL: "glm-4.7-flash",
+  P2G_EXPECT_HEAD: "abc1234",
+  P2G_EXPECT_MAX_OUTPUT_TOKENS: "2048",
+  P2G_EXPECT_TIMEOUT_MS: "60000",
+  P2G_EXPECT_INDEX_VERSION: "idx2.x",
+  P2G_EXPECT_CONFIG_SHA256: "f".repeat(64),
+  P2G_EXPECT_ENGINE: "hybrid",
   LEMO_AI_API_KEY: "test-key-0123456789abcdef",
 };
 
@@ -38,6 +52,7 @@ function goodDiagnostics(overrides = {}) {
       keyFingerprint: "0123456789ab",
       keyScope: "test",
       calls: {},
+      evalBudget: { enabled: true, limit: 40, used: 0, remaining: 40, blocked: 0 },
     },
     knowledge: {
       enabled: true,
@@ -208,15 +223,99 @@ describe("R1 实验条件核验（读被测服务自述，不信运行器自述�
     expect(codes(verifyConditions({ diagnostics: wrong, mode: "answer", expect: expectAll }))).toContain("build_head_mismatch");
   });
 
-  it("drill 模式必须证明打的是假供应商", () => {
+  it("drill 模式必须命中显式白名单，而不是只躲开真实域名", () => {
     const real = goodDiagnostics();
     expect(
       codes(verifyConditions({ diagnostics: real, mode: "answer", expect: {}, drill: true })),
     ).toContain("drill_real_provider");
     const fake = goodDiagnostics();
     fake.agent.baseUrlHost = "fake:9999";
-    expect(verifyConditions({ diagnostics: fake, mode: "answer", expect: {}, drill: true }).ok).toBe(true);
+    /* 没给白名单 → 仍然拒绝 */
+    expect(codes(verifyConditions({ diagnostics: fake, mode: "answer", expect: {}, drill: true }))).toContain(
+      "drill_allowlist_missing",
+    );
+    /* 命中白名单 → 通过 */
+    expect(
+      verifyConditions({
+        diagnostics: fake,
+        mode: "answer",
+        expect: {},
+        drill: true,
+        env: { P2G_EVAL_DRILL_PROVIDER_HOSTS: "fake:9999" },
+      }).ok,
+    ).toBe(true);
+    /* 不在白名单 → 拒绝 */
+    expect(
+      codes(
+        verifyConditions({
+          diagnostics: fake,
+          mode: "answer",
+          expect: {},
+          drill: true,
+          env: { P2G_EVAL_DRILL_PROVIDER_HOSTS: "other:9999" },
+        }),
+      ),
+    ).toContain("drill_provider_not_allowed");
     expect(REAL_PROVIDER_HOSTS).toContain("open.bigmodel.cn");
+  });
+});
+
+describe("S1 真实调用授权与预算核验", () => {
+  it("密钥指纹必须等于获授权测试指纹", () => {
+    const ok = verifyConditions({ diagnostics: goodDiagnostics(), mode: "answer", expect: expectAll, env: baseEnv });
+    expect(ok.ok).toBe(true);
+    const wrong = verifyConditions({
+      diagnostics: goodDiagnostics(),
+      mode: "answer",
+      expect: expectAll,
+      env: { ...baseEnv, P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT: "deadbeef0000" },
+    });
+    expect(codes(wrong)).toContain("key_fingerprint_mismatch");
+  });
+
+  it("真实模式只允许已批准的供应商地址", () => {
+    const diag = goodDiagnostics();
+    diag.agent.baseUrlHost = "evil.example.com";
+    expect(
+      codes(verifyConditions({ diagnostics: diag, mode: "answer", expect: expectAll, env: baseEnv })),
+    ).toContain("provider_host_not_approved");
+  });
+
+  it("被测服务未启用/未匹配评测预算 → 拒绝", () => {
+    const disabled = goodDiagnostics();
+    disabled.agent.evalBudget = { enabled: false, limit: 0, used: 0, remaining: 0, blocked: 0 };
+    expect(
+      codes(verifyConditions({ diagnostics: disabled, mode: "answer", expect: expectAll, env: baseEnv })),
+    ).toContain("server_budget_disabled");
+
+    const mismatch = goodDiagnostics();
+    mismatch.agent.evalBudget = { enabled: true, limit: 5, used: 0, remaining: 5, blocked: 0 };
+    expect(
+      codes(verifyConditions({ diagnostics: mismatch, mode: "answer", expect: expectAll, env: baseEnv })),
+    ).toContain("server_budget_mismatch");
+  });
+
+  it("规划请求超过 Provider 调用预算 → 拒绝（不只是截断题目）", () => {
+    const result = checkCapacity({
+      planned: 120,
+      agent: { dailyLimit: 500, globalDailyLimit: 500 },
+      maxRequests: 600,
+      maxProviderCalls: 40,
+    });
+    expect(codes(result)).toContain("cap_exceeds_provider_budget");
+  });
+
+  it("缺授权测试指纹/单价/预算批准 → BLOCKED", () => {
+    const missingFingerprint = checkAuthorization({ ...baseEnv, P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT: "" });
+    expect(codes(missingFingerprint)).toContain("authorized_fingerprint");
+    const missingPrice = checkAuthorization({ ...baseEnv, P2G_EVAL_PRICE_OUT_PER_MTOK: "" });
+    expect(codes(missingPrice)).toContain("price_out");
+    const missingBudget = checkAuthorization({ ...baseEnv, P2G_EVAL_BUDGET_APPROVED: "" });
+    expect(codes(missingBudget)).toContain("budget_approved");
+    const missingCalls = checkAuthorization({ ...baseEnv, P2G_EVAL_MAX_PROVIDER_CALLS: "0" });
+    expect(codes(missingCalls)).toContain("max_provider_calls");
+    const missingExpect = checkAuthorization({ ...baseEnv, P2G_EXPECT_HEAD: "" });
+    expect(codes(missingExpect)).toContain("expect_missing");
   });
 });
 

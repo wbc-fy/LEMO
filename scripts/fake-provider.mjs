@@ -50,6 +50,15 @@ const server = createServer((req, res) => {
     }
     const question = lastUser(payload.messages);
     const slow = question.includes("[slow]");
+    /* P2-G S1 演练：让主模型固定 429，从而触发一次回落 —— 用于证明
+       "回落也计入 Provider 调用预算" 且预算用尽后不再发请求。 */
+    const forcePrimary429 = process.env.FAKE_PROVIDER_PRIMARY_429 === "1";
+    const isPrimaryModel = /glm-4\.7/.test(String(payload.model ?? ""));
+    if (forcePrimary429 && isPrimaryModel) {
+      res.writeHead(429, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "fake provider 主模型繁忙" } }));
+      return;
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache",

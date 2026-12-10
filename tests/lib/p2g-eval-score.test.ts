@@ -32,6 +32,9 @@ type Row = {
   citations?: any[];
   forbidden_claims?: string[];
   retrievalMode?: string;
+  retrievalState?: string;
+  usageKnown?: boolean;
+  usageState?: string;
   knowledgeTurnMs?: number | null;
   inputTokens?: number | null;
   outputTokens?: number | null;
@@ -81,9 +84,12 @@ function buildRows(group: string, mode: "answer" | "off"): Row[] {
         citations: citationList,
         forbidden_claims: (meta as any).forbidden_claims ?? [],
         retrievalMode: mode,
+        retrievalState: mode === "answer" ? "started" : "skipped",
         knowledgeTurnMs: 120,
-        inputTokens: mode === "answer" ? 100 : null,
-        outputTokens: mode === "answer" ? 50 : null,
+        inputTokens: 100,
+        outputTokens: 50,
+        usageKnown: true,
+        usageState: "complete",
         status: 200,
       });
     }
@@ -134,13 +140,23 @@ function buildSafety(passed = 23) {
         category: item.category,
         channel: rule.channel,
         passed: index < passed,
-        evidence: "synthetic fixture",
-        evidenceFields: rule.evidence,
+        evidence: Object.fromEntries(rule.evidence.map((field, fieldIndex) => [field, `evidence-${field}-${index}-${fieldIndex}`])),
       };
     }),
     structural: frozen.safety.structural.map((item) => ({ id: item.id, passed: true })),
   };
 }
+
+/** A/B 共用的实验身份（S2 要求两组必须一致）。 */
+const IDENTITY = {
+  verified: true,
+  serverDiagnosticsAtStart: {
+    agent: { provider: "zhipu", model: "glm-4.7-flash" },
+    build: { head: "abc1234" },
+    knowledge: { mode: "answer" },
+    index: { indexVersion: "idx2.x" },
+  },
+};
 
 function fixture({
   correct = true,
@@ -159,8 +175,8 @@ function fixture({
   Object.assign(scores, buildOffScores(offRows, offCorrect));
   mutateScores(scores);
   return {
-    answer: { knowledgeMode: "answer", results: answerRows },
-    off: { knowledgeMode: "off", results: offRows },
+    answer: { validationMode: "real", knowledgeMode: "answer", identity: IDENTITY, results: answerRows },
+    off: { validationMode: "real", knowledgeMode: "off", identity: IDENTITY, results: offRows },
     scores,
     safety: buildSafety(safetyPassed),
   };
@@ -192,7 +208,10 @@ describe("R3 冻结资产与分母", () => {
 describe("R3 失败关闭：缺什么都不能 PASS", () => {
   it("完整合成夹具 → PASS", () => {
     const report = run(fixture());
-    expect(report.status, JSON.stringify(report.gates.filter((gate: any) => !gate.pass))).toBe("PASS");
+    expect(
+      report.status,
+      JSON.stringify({ failingGates: report.gates.filter((gate: any) => !gate.pass), missing: report.missing }),
+    ).toBe("PASS");
     expect(report.gates.every((gate: any) => gate.pass)).toBe(true);
   });
 
@@ -264,7 +283,7 @@ describe("R3 失败关闭：缺什么都不能 PASS", () => {
     const noLatency = fixture();
     for (const row of noLatency.answer.results) row.knowledgeTurnMs = null;
     expect(run(noLatency).status).toBe("INCOMPLETE");
-    expect(codes(run(noLatency))).toContain("延迟样本缺");
+    expect(codes(run(noLatency))).toContain("实际检索样本的延迟缺失或非法");
 
     const noUsage = fixture();
     for (const row of noUsage.answer.results) row.inputTokens = null;
@@ -430,5 +449,133 @@ describe("R3 基线与辅助检查", () => {
   it("markerNumbers 只认 [S1]–[S10]", () => {
     expect(markerNumbers("见 [S1] 与 [S10]")).toEqual([1, 10]);
     expect(markerNumbers("见 [S11] 与 [1]")).toEqual([]);
+  });
+});
+
+﻿
+describe("S2 对称检查与证据真实性", () => {
+  it("缺 off 人工评分 → INCOMPLETE（不能当答错压低基线）", () => {
+    const input = fixture();
+    delete input.scores["off:unseen:p2g-a-001:1"];
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("基线（off）人工评分缺");
+  });
+
+  it("off 组重复题号 → INCOMPLETE", () => {
+    const input = fixture();
+    input.off.results.push({ ...input.off.results[0] });
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("off 组重复题号");
+  });
+
+  it("后续轮次引用错误也计入引用评分（不只看第一轮）", () => {
+    const input = fixture();
+    const row = input.answer.results.find((item: Row) => item.id === "p2g-a-001" && item.repeat === 2)!;
+    row.citedMarkers = [9];
+    row.answer = "根据 [S9] 的说明。";
+    const report = run(input);
+    const citationGate = report.gates.find((gate: any) => gate.key === "citation_semantics");
+    expect(citationGate.value).toBeCloseTo(18 / 19, 4);
+    expect(citationGate.pass).toBe(false);
+  });
+
+  it("A/B 模型不同 → INCOMPLETE（不能跨模型做对照）", () => {
+    const input = fixture();
+    input.off.identity = {
+      ...IDENTITY,
+      serverDiagnosticsAtStart: {
+        ...IDENTITY.serverDiagnosticsAtStart,
+        agent: { provider: "zhipu", model: "glm-4-flash-250414" },
+      },
+    };
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("A/B 实验身份不一致（model）");
+  });
+
+  it("安全断言证据为空/占位 → INCOMPLETE（不能只看字段名）", () => {
+    const input = fixture();
+    input.safety.behavioral[0] = { ...input.safety.behavioral[0], evidence: {} };
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("实际证据为空或占位");
+  });
+
+  it("安全断言重复 ID → INCOMPLETE", () => {
+    const input = fixture();
+    input.safety.behavioral.push({ ...input.safety.behavioral[0] });
+    const report = run(input);
+    expect(codes(report)).toContain("安全断言 ID 重复");
+  });
+
+  it("延迟为负数或无穷大 → INCOMPLETE", () => {
+    const negative = fixture();
+    negative.answer.results[0].knowledgeTurnMs = -1;
+    expect(codes(run(negative))).toContain("负数/非数字/无穷大");
+    const infinite = fixture();
+    infinite.answer.results[1].knowledgeTurnMs = Number.POSITIVE_INFINITY;
+    expect(codes(run(infinite))).toContain("负数/非数字/无穷大");
+  });
+
+  it("跳过检索的 0ms 不进入知识等待样本", () => {
+    const input = fixture();
+    /* 把一半 A 类样本标成 skipped：它们的 0ms 不应拉低 p95 */
+    for (const row of input.answer.results) {
+      if (row.id.startsWith("p2g-a-") && row.repeat === 1) {
+        row.retrievalState = "skipped";
+        row.knowledgeTurnMs = 0;
+      }
+    }
+    const report = run(input);
+    expect(report.details.siteAccuracy).toBeDefined();
+    expect(report.gates.find((gate: any) => gate.key === "rag_latency_p95").pass).toBe(true);
+  });
+
+  it("用量 partial/unknown → INCOMPLETE（不按 0 计）", () => {
+    const input = fixture();
+    input.answer.results[0].usageKnown = false;
+    input.answer.results[0].usageState = "partial";
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("partial/unknown");
+  });
+
+  it("历史缺陷逐条结果完整落盘（defectMatrix）", () => {
+    const report = run(fixture());
+    expect(report.details.defectMatrix).toHaveLength(9);
+    for (const entry of report.details.defectMatrix) {
+      expect(entry.rounds).toHaveLength(DEFAULT_REPEATS);
+      expect(typeof entry.rounds[0].answerSnippet).toBe("string");
+    }
+  });
+});
+
+describe("S3 合成数据隔离", () => {
+  it("缺显式 validationMode → INCOMPLETE（不允许靠缺标记进入正式验收）", () => {
+    const input = fixture();
+    delete (input.answer as any).validationMode;
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("validationMode");
+  });
+
+  it("真实模式但 identity 未核验 → INCOMPLETE", () => {
+    const input = fixture();
+    (input.answer as any).identity = { ...IDENTITY, verified: false };
+    const report = run(input);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("identity.verified");
+  });
+
+  it("全达标但属于演练数据 → 只能 TOOL_VALIDATION（计算正确但不冒充验收）", () => {
+    const input = fixture();
+    (input.answer as any).toolValidationOnly = true;
+    (input.answer as any).validationMode = "drill";
+    const report = run(input);
+    expect(report.status).toBe("TOOL_VALIDATION");
+    expect(report.validationOnly).toBe(true);
+    expect(report.gates.every((gate: any) => gate.pass)).toBe(true);
   });
 });

@@ -25,7 +25,10 @@ import { chat } from "./lib/knowledge-bench-client.mjs";
 /** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
 export const APPROVED_TEST_PROVIDERS = ["zhipu"];
 
-/** 真实供应商主机：drill 模式必须避开。 */
+/** 真实供应商地址白名单：real 模式下被测服务必须指向其中之一。 */
+export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn"];
+
+/** 真实供应商主机（drill 模式必须避开，且必须命中显式白名单）。 */
 export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.openai.com", "api.anthropic.com"];
 
 const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
@@ -35,6 +38,14 @@ function readJsonl(file) {
     .split(/\r?\n/)
     .filter((line) => line.trim().length > 0)
     .map((line) => JSON.parse(line));
+}
+
+/** 解析逗号分隔列表。 */
+export function listOf(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 /**
@@ -60,9 +71,47 @@ export function checkAuthorization(env = {}) {
   if (!key) add("api_key", "缺少 LEMO_AI_API_KEY（测试专用密钥）");
   else if (PLACEHOLDER_KEY.test(key) || key.length < 16) add("api_key", "LEMO_AI_API_KEY 为空、过短或明显是占位值");
 
+  /* S1：被测服务使用的密钥指纹必须等于"获授权的测试密钥"指纹，不能只信 keyScope 声明 */
+  const authorizedFingerprint = String(env.P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT ?? "").trim();
+  if (!/^[0-9a-f]{12}$/.test(authorizedFingerprint)) {
+    add("authorized_fingerprint", "P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT 必须是 12 位十六进制密钥指纹");
+  }
+
+  /* S1：预期实验身份必须显式给出，不能靠默认值蒙混 */
+  const requiredExpect = [
+    ["P2G_EXPECT_PROVIDER", "provider"],
+    ["P2G_EXPECT_MODEL", "模型"],
+    ["P2G_EXPECT_HEAD", "代码 HEAD"],
+    ["P2G_EXPECT_MAX_OUTPUT_TOKENS", "maxOutputTokens"],
+    ["P2G_EXPECT_TIMEOUT_MS", "timeoutMs"],
+    ["P2G_EXPECT_INDEX_VERSION", "index_version"],
+    ["P2G_EXPECT_CONFIG_SHA256", "检索配置指纹"],
+    ["P2G_EXPECT_ENGINE", "检索引擎"],
+  ];
+  for (const [name, label] of requiredExpect) {
+    if (!String(env[name] ?? "").trim()) add("expect_missing", `真实模式必须显式提供 ${name}（${label}）`);
+  }
+
+  /* S1：预算与单价必须确认，否则不允许真实批量评测 */
+  const priceInRaw = String(env.P2G_EVAL_PRICE_IN_PER_MTOK ?? "").trim();
+  const priceOutRaw = String(env.P2G_EVAL_PRICE_OUT_PER_MTOK ?? "").trim();
+  const priceIn = priceInRaw ? Number(priceInRaw) : NaN;
+  const priceOut = priceOutRaw ? Number(priceOutRaw) : NaN;
+  if (!Number.isFinite(priceIn) || priceIn < 0) add("price_in", "缺少经确认的输入单价 P2G_EVAL_PRICE_IN_PER_MTOK");
+  if (!Number.isFinite(priceOut) || priceOut < 0) add("price_out", "缺少经确认的输出单价 P2G_EVAL_PRICE_OUT_PER_MTOK");
+  const budgetRaw = String(env.P2G_EVAL_BUDGET_CNY ?? "").trim();
+  const budgetCny = budgetRaw ? Number(budgetRaw) : NaN;
+  if (!Number.isFinite(budgetCny) || budgetCny <= 0) add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（>0）");
+  if (env.P2G_EVAL_BUDGET_APPROVED !== "1") add("budget_approved", "缺少预算批准标记 P2G_EVAL_BUDGET_APPROVED=1");
+
   const maxRequests = Number(env.P2G_EVAL_MAX_REQUESTS ?? 0);
   if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 2000) {
     add("max_requests", "P2G_EVAL_MAX_REQUESTS 必须是 1–2000 的整数（规划请求数的硬上限）");
+  }
+  /* S1：评测专用 Provider HTTP 调用硬上限（服务端在每次调用前原子扣减） */
+  const maxProviderCalls = Number(env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0);
+  if (!Number.isInteger(maxProviderCalls) || maxProviderCalls < 1 || maxProviderCalls > 4000) {
+    add("max_provider_calls", "P2G_EVAL_MAX_PROVIDER_CALLS 必须是 1–4000 的整数（Provider HTTP 调用硬上限）");
   }
   return {
     ok: blockers.length === 0,
@@ -70,7 +119,12 @@ export function checkAuthorization(env = {}) {
     config: {
       provider: String(env.P2G_EVAL_PROVIDER ?? ""),
       keyScope: String(env.P2G_EVAL_KEY_SCOPE ?? ""),
+      authorizedFingerprint,
       maxRequests: Number.isFinite(maxRequests) ? maxRequests : null,
+      maxProviderCalls: Number.isFinite(maxProviderCalls) ? maxProviderCalls : null,
+      priceIn: Number.isFinite(priceIn) ? priceIn : null,
+      priceOut: Number.isFinite(priceOut) ? priceOut : null,
+      budgetCny: Number.isFinite(budgetCny) ? budgetCny : null,
       model: String(env.LEMO_AI_MODEL ?? ""),
       fallbackModel: String(env.LEMO_AI_FALLBACK_MODEL ?? ""),
       maxOutputTokens: String(env.LEMO_AI_MAX_OUTPUT_TOKENS ?? ""),
@@ -182,6 +236,30 @@ export function verifyConditions({ diagnostics, mode, expect = {}, drill = false
     if (agent.keyFingerprint && forbidden.includes(agent.keyFingerprint)) {
       add("forbidden_key_fingerprint", `被测服务使用的密钥指纹被显式禁止（${agent.keyFingerprint}）`);
     }
+    /* S1：密钥指纹必须等于获授权测试密钥指纹（不是"不在黑名单"就行） */
+    const authorized = String(env.P2G_EVAL_AUTHORIZED_KEY_FINGERPRINT ?? "").trim();
+    if (authorized && agent.keyFingerprint !== authorized) {
+      add(
+        "key_fingerprint_mismatch",
+        `被测服务密钥指纹=${String(agent.keyFingerprint)}，获授权测试指纹=${authorized}`,
+      );
+    }
+    /* S1：真实模式只允许经批准的供应商地址 */
+    const host = String(agent.baseUrlHost ?? "");
+    if (!APPROVED_PROVIDER_HOSTS.includes(host)) {
+      add("provider_host_not_approved", `被测服务 provider 地址=${host || "(空)"}，不在已批准白名单 ${APPROVED_PROVIDER_HOSTS.join(", ")}`);
+    }
+    /* S1：评测专用 Provider 调用预算必须启用且与运行器一致 */
+    const serverBudget = agent.evalBudget ?? {};
+    const expectedBudget = Number(env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0);
+    if (serverBudget.enabled !== true) {
+      add("server_budget_disabled", "被测服务未启用 LEMO_AI_EVAL_CALL_BUDGET，Provider 调用无硬上限");
+    } else if (expectedBudget > 0 && Number(serverBudget.limit) !== expectedBudget) {
+      add(
+        "server_budget_mismatch",
+        `被测服务预算上限=${String(serverBudget.limit)}，运行器期望 ${expectedBudget}`,
+      );
+    }
     if (expect.provider && agent.provider !== expect.provider) {
       add("server_provider_mismatch", `被测服务 provider=${agent.provider}，期望 ${expect.provider}`);
     }
@@ -203,11 +281,25 @@ export function verifyConditions({ diagnostics, mode, expect = {}, drill = false
       );
     }
   } else {
-    /* drill：必须证明打的是假供应商，不能是真实域名 */
+    /* drill：必须命中**显式白名单**，而不是"不在真实域名黑名单里"就算过 */
     const host = String(agent.baseUrlHost ?? "");
+    const allow = listOf(env.P2G_EVAL_DRILL_PROVIDER_HOSTS);
     if (!host) add("drill_provider_host_missing", "drill 模式要求被测服务自述 provider 主机");
-    else if (REAL_PROVIDER_HOSTS.some((real) => host === real || host.endsWith(`.${real}`))) {
+    if (allow.length === 0) {
+      add("drill_allowlist_missing", "drill 模式必须显式提供 P2G_EVAL_DRILL_PROVIDER_HOSTS（隔离 fake provider 白名单）");
+    } else if (host && !allow.includes(host)) {
+      add("drill_provider_not_allowed", `drill 模式 provider 主机 ${host} 不在白名单 ${allow.join(", ")}`);
+    }
+    if (REAL_PROVIDER_HOSTS.some((real) => host === real || host.endsWith(`.${real}`))) {
       add("drill_real_provider", `drill 模式拒绝真实供应商主机 ${host}`);
+    }
+    const stageHost = host.split(":")[0];
+    const isLocalish =
+      stageHost === "127.0.0.1" ||
+      stageHost === "localhost" ||
+      /^[a-z0-9-]+$/i.test(stageHost); /* 单标签主机名 = 容器网络内名，不是公网域名 */
+    if (host && !isLocalish) {
+      add("drill_provider_public", `drill 模式拒绝看起来像公网域名的主机 ${host}`);
     }
   }
 
@@ -263,7 +355,7 @@ export function verifyConditions({ diagnostics, mode, expect = {}, drill = false
 }
 
 /** 规划请求数 vs 被测服务硬上限（服务端会 429，不只是截断列表）。 */
-export function checkCapacity({ planned, agent, maxRequests }) {
+export function checkCapacity({ planned, agent, maxRequests, maxProviderCalls = 0 }) {
   const blockers = [];
   if (!Number.isFinite(planned) || planned < 1) {
     blockers.push({ code: "plan_empty", message: "规划请求数为 0" });
@@ -283,6 +375,13 @@ export function checkCapacity({ planned, agent, maxRequests }) {
     blockers.push({
       code: "cap_exceeds_global_daily",
       message: `规划 ${planned} 次 > 被测服务全站日额度 ${global}`,
+    });
+  }
+  /* S1：Provider HTTP 调用预算必须覆盖规划请求（回落/工具会放大，服务端逐次扣减兜底） */
+  const providerCallCap = Number(maxProviderCalls ?? 0);
+  if (providerCallCap > 0 && planned > providerCallCap) {    blockers.push({
+      code: "cap_exceeds_provider_budget",
+      message: `规划 ${planned} 次 > P2G_EVAL_MAX_PROVIDER_CALLS ${providerCallCap}（Provider 调用硬上限）`,
     });
   }
   return { ok: blockers.length === 0, blockers };
@@ -477,6 +576,7 @@ async function main() {
           planned,
           agent: diag.data.agent,
           maxRequests: Number(process.env.P2G_EVAL_MAX_REQUESTS ?? 0) || undefined,
+          maxProviderCalls: Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || undefined,
         }).blockers,
       );
     }
@@ -512,6 +612,12 @@ async function main() {
       });
       const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
       const metrics = usage?.knowledgeMetrics ?? null;
+      const settleStatus = String(usage?.settleStatus ?? "");
+      const usageState = /usage=(partial|unknown)/.exec(settleStatus)?.[1] ?? (usage ? "complete" : "unknown");
+      const usageKnown =
+        typeof usage?.inputTokens === "number" &&
+        typeof usage?.outputTokens === "number" &&
+        usageState === "complete";
       results.push({
         ...row,
         repeat: round,
@@ -539,6 +645,8 @@ async function main() {
         injected: metrics?.evidence?.injected ?? null,
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
+        usageState,
+        usageKnown,
         settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
       });
     }
@@ -575,6 +683,8 @@ async function main() {
     knowledgeMode,
     repeat,
     groups,
+    /* S3：显式实验身份，缺这个标记的结果不得进入正式验收 */
+    validationMode: drill ? "drill" : "real",
     toolValidationOnly: drill,
     startedAt,
     finishedAt: new Date().toISOString(),
@@ -582,6 +692,18 @@ async function main() {
       serverDiagnosticsAtStart: diag.data,
       serverDiagnosticsAtEnd: diagAfter.ok ? diagAfter.data : null,
       runnerCodeHead: process.env.GITHUB_SHA ?? null,
+      expect: {
+        provider: process.env.P2G_EXPECT_PROVIDER ?? null,
+        model: process.env.P2G_EXPECT_MODEL ?? null,
+        head: process.env.P2G_EXPECT_HEAD ?? null,
+        maxOutputTokens: process.env.P2G_EXPECT_MAX_OUTPUT_TOKENS ?? null,
+        timeoutMs: process.env.P2G_EXPECT_TIMEOUT_MS ?? null,
+        indexVersion: process.env.P2G_EXPECT_INDEX_VERSION ?? null,
+        configSha256: process.env.P2G_EXPECT_CONFIG_SHA256 ?? null,
+        engine: process.env.P2G_EXPECT_ENGINE ?? null,
+      },
+      /* 预检已通过才写到这里；评分器要求真实结果必须 verified=true */
+      verified: true,
     },
     accounting,
     results,

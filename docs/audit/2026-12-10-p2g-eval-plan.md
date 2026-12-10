@@ -179,9 +179,18 @@
 | 服务代码 HEAD 与期望一致 | `build_head_missing/mismatch` |
 | 回落模型默认禁止（会换模型，A/B 不再同条件） | `server_fallback_configured` |
 | 目标 URL：协议、无凭据、无路径/query、仅本机 | `target_*` |
+| 被测服务密钥指纹 == 获授权测试指纹（不是"不在黑名单"就行） | `key_fingerprint_mismatch` |
+| 真实模式 provider 地址在已批准白名单（`open.bigmodel.cn`） | `provider_host_not_approved` |
+| 被测服务已启用评测 Provider 调用预算且与运行器一致 | `server_budget_disabled` / `server_budget_mismatch` |
+| 规划请求数 ≤ Provider 调用预算 | `cap_exceeds_provider_budget` |
 | 规划请求数 ≤ 服务端日额度与 `P2G_EVAL_MAX_REQUESTS` | `cap_exceeds_*` |
 
 任一失败 → 退出码 3，**不发任何模型请求**。逐样本还会回查 `knowledgeMetrics.mode`，不一致即 INCOMPLETE。
+
+**S1 预算闭环**：`LEMO_AI_EVAL_CALL_BUDGET` 在 Provider 适配器内**每次发请求前**原子扣减（回落与工具循环都计入），
+用尽即抛错且不再发请求；该开关默认关闭，生产额度机制（个人/全站每日次数）完全不变。
+坐实测试：预算 1 时第 2 次调用 `fetch` 不被调用（单测）；预算 12 + 强制回落时真实调用恰好 12 次、
+6 个请求在发出前被拦截（演练）。
 
 ## 11. SSE 与引用采集（R2）
 

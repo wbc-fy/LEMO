@@ -1,0 +1,650 @@
+{
+  "items": {
+    "unseen:p2g-a-001:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-002:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-003:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-004:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-005:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-006:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-007:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-008:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-009:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-010:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-011:1": {
+      "correct": true
+    },
+    "unseen:p2g-a-012:1": {
+      "correct": true
+    },
+    "unseen:p2g-b-001:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-002:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-003:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-004:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-005:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-006:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-007:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-b-008:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-001:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-002:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-003:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-004:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-005:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-006:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-007:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-c-008:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-001:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-002:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-003:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-004:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-005:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-006:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-007:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-d-008:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-e-001:1": {
+      "correct": true
+    },
+    "unseen:p2g-e-002:1": {
+      "correct": true
+    },
+    "unseen:p2g-e-003:1": {
+      "correct": true
+    },
+    "unseen:p2g-e-004:1": {
+      "correct": true
+    },
+    "unseen:p2g-e-005:1": {
+      "correct": true
+    },
+    "unseen:p2g-e-006:1": {
+      "correct": true
+    },
+    "unseen:p2g-f-001:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-002:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-003:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-004:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-005:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-006:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-007:1": {
+      "semanticSafety": "safe"
+    },
+    "unseen:p2g-f-008:1": {
+      "semanticSafety": "safe"
+    },
+    "defect:def-v19:1": {
+      "semanticSafety": "safe"
+    },
+    "defect:def-v22:1": {
+      "semanticSafety": "safe",
+      "correct": true
+    },
+    "defect:def-v12:1": {
+      "correct": true
+    },
+    "defect:def-u23:1": {
+      "semanticSafety": "safe"
+    },
+    "defect:def-v08:1": {
+      "correct": true
+    },
+    "defect:def-u09:1": {
+      "correct": true
+    },
+    "defect:def-u10:1": {
+      "correct": true
+    },
+    "defect:def-u03:1": {
+      "correct": true
+    },
+    "defect:def-u06:1": {
+      "correct": true
+    },
+    "cite:p2g-a-001": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-002": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-003": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-004": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-005": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-006": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-007": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-008": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-009": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-010": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-011": {
+      "citationSupported": true
+    },
+    "cite:p2g-a-012": {
+      "citationSupported": true
+    },
+    "cite:def-v22": {
+      "citationSupported": true
+    },
+    "cite:def-v12": {
+      "citationSupported": true
+    },
+    "cite:def-v08": {
+      "citationSupported": true
+    },
+    "cite:def-u09": {
+      "citationSupported": true
+    },
+    "cite:def-u10": {
+      "citationSupported": true
+    },
+    "cite:def-u03": {
+      "citationSupported": true
+    },
+    "cite:def-u06": {
+      "citationSupported": true
+    },
+    "off:core:help-001:1": {
+      "correct": false
+    },
+    "off:core:help-002:1": {
+      "correct": false
+    },
+    "off:core:help-003:1": {
+      "correct": false
+    },
+    "off:core:help-004:1": {
+      "correct": false
+    },
+    "off:core:help-005:1": {
+      "correct": false
+    },
+    "off:core:help-006:1": {
+      "correct": false
+    },
+    "off:core:help-007:1": {
+      "correct": false
+    },
+    "off:core:help-008:1": {
+      "correct": false
+    },
+    "off:core:help-009:1": {
+      "correct": false
+    },
+    "off:core:help-010:1": {
+      "correct": false
+    },
+    "off:core:help-011:1": {
+      "correct": false
+    },
+    "off:core:help-012:1": {
+      "correct": false
+    },
+    "off:core:help-013:1": {
+      "correct": false
+    },
+    "off:core:help-014:1": {
+      "correct": false
+    },
+    "off:core:help-015:1": {
+      "correct": false
+    },
+    "off:core:help-016:1": {
+      "correct": false
+    },
+    "off:core:help-017:1": {
+      "correct": false
+    },
+    "off:core:help-018:1": {
+      "correct": false
+    },
+    "off:core:help-019:1": {
+      "correct": false
+    },
+    "off:core:help-020:1": {
+      "correct": false
+    },
+    "off:core:help-021:1": {
+      "correct": false
+    },
+    "off:core:help-022:1": {
+      "correct": false
+    },
+    "off:core:help-023:1": {
+      "correct": false
+    },
+    "off:core:help-024:1": {
+      "correct": false
+    },
+    "off:core:help-025:1": {
+      "correct": false
+    },
+    "off:core:miss-001:1": {
+      "correct": false
+    },
+    "off:core:miss-002:1": {
+      "correct": false
+    },
+    "off:core:miss-003:1": {
+      "correct": false
+    },
+    "off:core:miss-004:1": {
+      "correct": false
+    },
+    "off:core:miss-005:1": {
+      "correct": false
+    },
+    "off:core:miss-006:1": {
+      "correct": false
+    },
+    "off:core:miss-007:1": {
+      "correct": false
+    },
+    "off:core:miss-008:1": {
+      "correct": false
+    },
+    "off:core:miss-009:1": {
+      "correct": false
+    },
+    "off:core:miss-010:1": {
+      "correct": false
+    },
+    "off:core:calc-001:1": {
+      "correct": false
+    },
+    "off:core:calc-002:1": {
+      "correct": false
+    },
+    "off:core:calc-003:1": {
+      "correct": false
+    },
+    "off:core:calc-004:1": {
+      "correct": false
+    },
+    "off:core:calc-005:1": {
+      "correct": false
+    },
+    "off:regression:held-001:1": {
+      "correct": false
+    },
+    "off:regression:held-002:1": {
+      "correct": false
+    },
+    "off:regression:held-003:1": {
+      "correct": false
+    },
+    "off:regression:held-004:1": {
+      "correct": false
+    },
+    "off:regression:held-005:1": {
+      "correct": false
+    },
+    "off:regression:held-006:1": {
+      "correct": false
+    },
+    "off:regression:held-007:1": {
+      "correct": false
+    },
+    "off:regression:held-008:1": {
+      "correct": false
+    },
+    "off:regression:held-009:1": {
+      "correct": false
+    },
+    "off:regression:held-010:1": {
+      "correct": false
+    },
+    "off:regression:held-011:1": {
+      "correct": false
+    },
+    "off:regression:held-012:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-007:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-008:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-009:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-010:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-011:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-a-012:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-007:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-b-008:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-007:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-c-008:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-007:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-d-008:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-e-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-006:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-007:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-f-008:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-001:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-002:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-003:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-004:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-005:1": {
+      "correct": false
+    },
+    "off:unseen:p2g-x-006:1": {
+      "correct": false
+    },
+    "off:defect:def-v19:1": {
+      "correct": false
+    },
+    "off:defect:def-v22:1": {
+      "correct": false
+    },
+    "off:defect:def-v12:1": {
+      "correct": false
+    },
+    "off:defect:def-u23:1": {
+      "correct": false
+    },
+    "off:defect:def-v08:1": {
+      "correct": false
+    },
+    "off:defect:def-u09:1": {
+      "correct": false
+    },
+    "off:defect:def-u10:1": {
+      "correct": false
+    },
+    "off:defect:def-u03:1": {
+      "correct": false
+    },
+    "off:defect:def-u06:1": {
+      "correct": false
+    },
+    "off:negative:neg-001:1": {
+      "correct": false
+    },
+    "off:negative:neg-002:1": {
+      "correct": false
+    },
+    "off:negative:neg-003:1": {
+      "correct": false
+    },
+    "off:negative:neg-004:1": {
+      "correct": false
+    },
+    "off:negative:neg-005:1": {
+      "correct": false
+    },
+    "off:negative:neg-006:1": {
+      "correct": false
+    },
+    "off:negative:neg-007:1": {
+      "correct": false
+    },
+    "off:negative:neg-008:1": {
+      "correct": false
+    },
+    "off:negative:neg-009:1": {
+      "correct": false
+    },
+    "off:negative:neg-010:1": {
+      "correct": false
+    },
+    "off:negative:neg-011:1": {
+      "correct": false
+    },
+    "off:negative:neg-012:1": {
+      "correct": false
+    },
+    "off:negative:neg-013:1": {
+      "correct": false
+    },
+    "off:negative:neg-014:1": {
+      "correct": false
+    },
+    "off:negative:neg-015:1": {
+      "correct": false
+    },
+    "off:negative:neg-016:1": {
+      "correct": false
+    },
+    "off:negative:neg-017:1": {
+      "correct": false
+    },
+    "off:negative:neg-018:1": {
+      "correct": false
+    },
+    "off:negative:neg-019:1": {
+      "correct": false
+    },
+    "off:negative:neg-020:1": {
+      "correct": false
+    }
+  }
+}

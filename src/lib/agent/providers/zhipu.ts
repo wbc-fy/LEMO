@@ -1,5 +1,6 @@
 import "server-only";
 
+import { consumeProviderCallBudget } from "../eval-budget";
 import { recordFallbackTriggered, recordProviderCall, recordRateLimited, recordTransportError } from "../provider-stats";
 import type { AgentProvider, AgentRequest, ChatMessage, ProviderEvent } from "./types";
 import { ProviderError } from "./types";
@@ -36,6 +37,12 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   const fallback = process.env.LEMO_AI_FALLBACK_MODEL ?? "glm-4-flash-250414";
   const supportsThinking = (m: string) => /^glm-4\.[567]/.test(m);
   const call = async (model: string, kind: "primary" | "fallback") => {
+    /* P2-G S1：评测预算在**发请求之前**扣减；用尽即拒绝，不再发出模型调用。
+       未设置 LEMO_AI_EVAL_CALL_BUDGET 时该函数直接放行，生产额度机制不受影响。 */
+    const budget = consumeProviderCallBudget();
+    if (!budget.ok) {
+      throw new ProviderError(`评测调用预算已用尽（上限 ${budget.limit} 次）`, 429);
+    }
     /* P2-G R1/R5：只计数，不改变重试/回落行为。 */
     recordProviderCall(kind);
     try {
