@@ -28,6 +28,38 @@ function toWire(m: ChatMessage): Record<string, unknown> {
   return { role: m.role, content: m.content };
 }
 
+/** Retry-After：秒数或 HTTP 日期；只保留折算后的毫秒，不保留原文。 */
+function retryAfterMsOf(value: string | null): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000);
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : null;
+}
+
+/** 业务错误码/类型只保留短码，避免把响应原文或敏感字段带进日志/SSE。 */
+function shortCodeOf(value: unknown): string | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const code = String(value).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 64);
+  return code || null;
+}
+
+async function readErrorMeta(
+  res: Response,
+): Promise<{ providerCode: string | null; providerType: string | null; retryAfterMs: number | null }> {
+  const retryAfterMs = retryAfterMsOf(res.headers.get("retry-after"));
+  let providerCode: string | null = null;
+  let providerType: string | null = null;
+  try {
+    const body = (await res.clone().json()) as { error?: { code?: unknown; type?: unknown }; code?: unknown } | null;
+    providerCode = shortCodeOf(body?.error?.code ?? body?.code);
+    providerType = shortCodeOf(body?.error?.type);
+  } catch {
+    /* 非 JSON 错误体：只保留状态码与 Retry-After */
+  }
+  return { providerCode, providerType, retryAfterMs };
+}
+
 async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGenerator<ProviderEvent> {
   const key = process.env.LEMO_AI_API_KEY ?? "";
   if (!key) throw new ProviderError("模型密钥未配置", 503);
@@ -74,8 +106,14 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
     recordFallbackTriggered();
     res = await call(fallback, "fallback");
   }
-  if (res.status === 429) throw new ProviderError("免费模型额度繁忙，请稍后再试", 429);
-  if (!res.ok || !res.body) throw new ProviderError(`模型服务异常（${res.status}）`, res.status);
+  if (res.status === 429) {
+    const meta = await readErrorMeta(res);
+    throw new ProviderError("免费模型额度繁忙，请稍后再试", 429, meta);
+  }
+  if (!res.ok || !res.body) {
+    const meta = await readErrorMeta(res);
+    throw new ProviderError(`模型服务异常（${res.status}）`, res.status, meta);
+  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

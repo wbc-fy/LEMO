@@ -382,6 +382,10 @@ export async function POST(req: Request) {
         let providerStarted = false;
         let status = "done";
         let errorMessage: string | undefined;
+        let providerStatus: number | null = null;
+        let providerCode: string | null = null;
+        let providerType: string | null = null;
+        let retryAfterMs: number | null = null;
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
         const startedAt = Date.now();
         let firstTokenMs = 0;
@@ -623,7 +627,15 @@ export async function POST(req: Request) {
             status = "aborted";
           } else {
             status = "error";
-            errorMessage = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
+            if (e instanceof ProviderError) {
+              errorMessage = e.message;
+              providerStatus = e.status;
+              providerCode = e.providerCode;
+              providerType = e.providerType;
+              retryAfterMs = e.retryAfterMs;
+            } else {
+              errorMessage = "小乐开了个小差，请重试";
+            }
           }
         } finally {
           /* 先让 styler 收尾，再经过引用过滤并 flush。顺序与推流一致：
@@ -647,7 +659,15 @@ export async function POST(req: Request) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
             send("citations", { citations: toClientCitations(finalCitations) });
           }
-          if (errorMessage !== undefined) send("error", { message: errorMessage });
+          if (errorMessage !== undefined) {
+            send("error", {
+              message: errorMessage,
+              ...(providerStatus !== null ? { providerStatus } : {}),
+              ...(providerCode !== null ? { providerCode } : {}),
+              ...(providerType !== null ? { providerType } : {}),
+              ...(retryAfterMs !== null ? { retryAfterMs } : {}),
+            });
+          }
           /* 生成通道从未启动（检索期间用户取消 / Agent 总超时 / 更早的失败）：
              确认没有调用模型，结算为真实零用量 complete 0/0。
              已启动但没拿到 usage 时保持 unknown/partial，交给 PB 记账口径。 */

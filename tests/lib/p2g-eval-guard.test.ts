@@ -7,6 +7,7 @@ import {
   checkAuthorization,
   checkCapacity,
   checkLocalTarget,
+  checkSmokeScope,
   loadGroups,
   verifyConditions,
 } from "../../scripts/p2g-eval-runner.mjs";
@@ -109,6 +110,52 @@ describe("R1 授权守卫", () => {
     expect(codes(checkAuthorization({ ...baseEnv, LEMO_AI_API_KEY: "changeme" }))).toContain("api_key");
     expect(codes(checkAuthorization({ ...baseEnv, P2G_EVAL_MAX_REQUESTS: "0" }))).toContain("max_requests");
     expect(codes(checkAuthorization({ ...baseEnv, P2G_EVAL_MAX_REQUESTS: "5000" }))).toContain("max_requests");
+  });
+
+  it("免费档允许明确的 0 元预算；付费单价下 0 预算被拒", () => {
+    const free = checkAuthorization({
+      ...baseEnv,
+      P2G_EVAL_PRICE_IN_PER_MTOK: "0",
+      P2G_EVAL_PRICE_OUT_PER_MTOK: "0",
+      P2G_EVAL_BUDGET_CNY: "0",
+    });
+    expect(free.ok).toBe(true);
+    expect(free.config.freeTier).toBe(true);
+    expect(free.config.budgetCny).toBe(0);
+
+    expect(
+      codes(checkAuthorization({ ...baseEnv, P2G_EVAL_BUDGET_CNY: "0" })),
+    ).toContain("budget_cny");
+    expect(
+      codes(checkAuthorization({ ...baseEnv, P2G_EVAL_BUDGET_CNY: "-1" })),
+    ).toContain("budget_cny");
+  });
+
+  it("Smoke 拒绝非免费档模型与任何回落开关", () => {
+    const base = { groups: ["regression"], limit: 8, knowledgeMode: "off", env: { P2G_EVAL_SMOKE: "1" } };
+    expect(checkSmokeScope(base).ok).toBe(true);
+    expect(
+      checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EXPECT_MODEL: "glm-4-plus" } }).blockers.map(
+        (item) => item.code,
+      ),
+    ).toContain("smoke_model_not_free");
+    expect(
+      checkSmokeScope({ ...base, env: { P2G_EVAL_SMOKE: "1", P2G_EVAL_ALLOW_FALLBACK: "1" } }).blockers.map(
+        (item) => item.code,
+      ),
+    ).toContain("smoke_fallback_forbidden");
+  });
+
+  it("Smoke 条件下被测服务配了回落也拒绝（即使 ALLOW_FALLBACK=1）", () => {
+    const diag = goodDiagnostics();
+    diag.agent.fallbackModel = "glm-4-flash-250414";
+    const blocked = verifyConditions({
+      diagnostics: diag,
+      mode: "answer",
+      expect: expectAll,
+      env: { P2G_EVAL_ALLOW_FALLBACK: "1", P2G_EVAL_SMOKE: "1" },
+    });
+    expect(codes(blocked)).toContain("server_fallback_configured");
   });
 
   it("全部满足才放行，且配置不回显密钥", () => {

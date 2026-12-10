@@ -101,7 +101,11 @@ export function checkAuthorization(env = {}) {
   if (!Number.isFinite(priceOut) || priceOut < 0) add("price_out", "缺少经确认的输出单价 P2G_EVAL_PRICE_OUT_PER_MTOK");
   const budgetRaw = String(env.P2G_EVAL_BUDGET_CNY ?? "").trim();
   const budgetCny = budgetRaw ? Number(budgetRaw) : NaN;
-  if (!Number.isFinite(budgetCny) || budgetCny <= 0) add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（>0）");
+  if (!Number.isFinite(budgetCny) || budgetCny < 0) {
+    add("budget_cny", "缺少预算上限 P2G_EVAL_BUDGET_CNY（免费档可明确填 0，禁止负数）");
+  } else if (budgetCny === 0 && (priceIn > 0 || priceOut > 0)) {
+    add("budget_cny", "付费单价下预算必须 >0；只有免费档（输入/输出单价均为 0）才允许 0 元预算");
+  }
   if (env.P2G_EVAL_BUDGET_APPROVED !== "1") add("budget_approved", "缺少预算批准标记 P2G_EVAL_BUDGET_APPROVED=1");
 
   const maxRequests = Number(env.P2G_EVAL_MAX_REQUESTS ?? 0);
@@ -125,6 +129,7 @@ export function checkAuthorization(env = {}) {
       priceIn: Number.isFinite(priceIn) ? priceIn : null,
       priceOut: Number.isFinite(priceOut) ? priceOut : null,
       budgetCny: Number.isFinite(budgetCny) ? budgetCny : null,
+      freeTier: priceIn === 0 && priceOut === 0,
       model: String(env.LEMO_AI_MODEL ?? ""),
       fallbackModel: String(env.LEMO_AI_FALLBACK_MODEL ?? ""),
       maxOutputTokens: String(env.LEMO_AI_MAX_OUTPUT_TOKENS ?? ""),
@@ -272,12 +277,13 @@ export function verifyConditions({ diagnostics, mode, expect = {}, drill = false
     if (expect.timeoutMs && Number(agent.timeoutMs) !== Number(expect.timeoutMs)) {
       add("server_timeout_mismatch", `timeoutMs=${agent.timeoutMs}，期望 ${expect.timeoutMs}`);
     }
-    /* 回落会换模型，A/B 就不再是同条件；默认禁止，除非显式允许并标注不可比。 */
+    /* 回落会换模型，A/B 就不再是同条件；默认禁止，Smoke 无条件禁止。 */
     const fallback = String(agent.fallbackModel ?? "").trim();
-    if (fallback && fallback !== agent.model && env.P2G_EVAL_ALLOW_FALLBACK !== "1") {
+    const allowFallback = env.P2G_EVAL_ALLOW_FALLBACK === "1" && env.P2G_EVAL_SMOKE !== "1";
+    if (fallback && fallback !== agent.model && !allowFallback) {
       add(
         "server_fallback_configured",
-        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比）`,
+        `被测服务配置了回落模型 ${fallback}；正式 A/B 默认禁止回落（如确需保留，需 P2G_EVAL_ALLOW_FALLBACK=1 并在结果中标注不可比；Smoke 永不放开）`,
       );
     }
   } else {
@@ -409,6 +415,19 @@ export function checkSmokeScope({ groups, limit, knowledgeMode, env = {} }) {
   }
   if (!["off", "answer"].includes(knowledgeMode)) {
     blockers.push({ code: "smoke_mode", message: "Smoke 的 --knowledge 只能是 off 或 answer" });
+  }
+  const expectedModel = String(env.P2G_EXPECT_MODEL ?? "").trim();
+  if (expectedModel && expectedModel !== "glm-4.7-flash") {
+    blockers.push({
+      code: "smoke_model_not_free",
+      message: `Smoke 只允许免费档 glm-4.7-flash，拒绝 ${expectedModel}（不得切换付费模型）`,
+    });
+  }
+  if (env.P2G_EVAL_ALLOW_FALLBACK === "1") {
+    blockers.push({
+      code: "smoke_fallback_forbidden",
+      message: "Smoke 禁止回落（不得用 P2G_EVAL_ALLOW_FALLBACK=1 放行）",
+    });
   }
   return { ok: blockers.length === 0, blockers };
 }
@@ -631,12 +650,85 @@ export function loadGroups({ groups, rootDir = process.cwd() }) {
   return { ok: errors.length === 0, errors, rows };
 }
 
+/** 用量三态口径：只有拿到 complete 且 token 合法才算已知，不能把 0 当已确认。 */
+export function usageIsUnknown(item) {
+  if (!item) return true;
+  if (item.usageKnown !== true) return true;
+  if (String(item.usageState ?? "") !== "complete") return true;
+  const input = item.inputTokens;
+  const output = item.outputTokens;
+  return (
+    typeof input !== "number" ||
+    typeof output !== "number" ||
+    !Number.isFinite(input) ||
+    !Number.isFinite(output) ||
+    input < 0 ||
+    output < 0
+  );
+}
+
+const STOP_HTTP_CODES = [429, 401, 403];
+
+/**
+ * 强制停止判定：429/401/403、客户端超时、其它 Provider 错误、
+ * 或没有正常完成，都返回一个可落盘的停止原因；正常完成返回 null。
+ */
+export function forcedStopReason(item) {
+  if (!item) return null;
+  const errors = Array.isArray(item.errors) ? item.errors : [];
+  const statuses = [item.status, item.providerStatus, ...errors.map((entry) => entry?.providerStatus)]
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value));
+  for (const code of STOP_HTTP_CODES) {
+    if (statuses.includes(code)) return `http_${code}`;
+  }
+  if (item.aborted === true) return "timeout";
+  if (errors.length > 0 || item.errorSeen === true) return "provider_error";
+  if (item.completed !== true) return "incomplete_response";
+  return null;
+}
+
+/**
+ * 运行是否完整：收到停止信号、少跑题、或有未完成样本都算未完成。
+ * @param {{ requested: number, results: any[], stopReason?: string|null }} input
+ */
+export function runDisposition({ requested, results, stopReason = null }) {
+  const attempted = results.length;
+  const completed = results.filter((item) => item.completed === true).length;
+  return {
+    requested,
+    attempted,
+    completed,
+    incomplete: Boolean(stopReason) || attempted < requested || completed < attempted,
+    stopReason: stopReason ?? null,
+  };
+}
+
+/**
+ * 串行请求间隔守卫：Smoke 默认 30s；测试/演练可显式 allow-fast，
+ * 但真实 Smoke 不允许低于 30s（供应商要求更高时取更高值）。
+ * @param {{ intervalMs: number, smoke?: boolean, allowFast?: boolean }} input
+ */
+export function checkPacing({ intervalMs, smoke = false, allowFast = false } = {}) {
+  const blockers = [];
+  const value = Number(intervalMs);
+  if (!Number.isInteger(value) || value < 0) {
+    blockers.push({ code: "interval_invalid", message: "P2G_EVAL_REQUEST_INTERVAL_MS 必须是 >=0 的整数" });
+  } else if (smoke && value < 30_000 && allowFast !== true) {
+    blockers.push({
+      code: "interval_too_short",
+      message: "Smoke 串行请求间隔不得低于 30000ms（供应商要求更高时取高值）",
+    });
+  }
+  return { ok: blockers.length === 0, blockers, intervalMs: value };
+}
+
 /** 成本核算：区分已知/未知用量，缺用量不当 0。 */
 export function accountingOf(results, prices = {}) {
-  const inTok = results.reduce((sum, item) => sum + (typeof item.inputTokens === "number" ? item.inputTokens : 0), 0);
-  const outTok = results.reduce((sum, item) => sum + (typeof item.outputTokens === "number" ? item.outputTokens : 0), 0);
-  const unknownUsage = results.filter((item) => typeof item.inputTokens !== "number" || typeof item.outputTokens !== "number")
-    .length;
+  const known = results.filter((item) => !usageIsUnknown(item));
+  const inTok = known.reduce((sum, item) => sum + item.inputTokens, 0);
+  const outTok = known.reduce((sum, item) => sum + item.outputTokens, 0);
+  const unknownUsage = results.length - known.length;
   const providerCalls = results.reduce(
     (acc, item) => {
       acc.primary += item.providerCalls?.primary ?? 0;
@@ -646,7 +738,7 @@ export function accountingOf(results, prices = {}) {
     { primary: 0, fallback: 0 },
   );
   const estimatedCost =
-    typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
+    unknownUsage === 0 && typeof prices.inPerMTok === "number" && typeof prices.outPerMTok === "number"
       ? Math.round(((inTok * prices.inPerMTok + outTok * prices.outPerMTok) / 1_000_000) * 10000) / 10000
       : null;
   return {
@@ -660,8 +752,14 @@ export function accountingOf(results, prices = {}) {
     inputTokens: inTok,
     outputTokens: outTok,
     unknownUsage,
+    knownUsageSamples: known.length,
     estimatedCost,
-    costNote: estimatedCost == null ? "未提供经确认的单价：只记录 token 与调用量，不给金额" : "按给定单价估算，实际以账单为准",
+    costNote:
+      unknownUsage > 0
+        ? "存在用量未知样本：不按 0 计，金额不确认"
+        : estimatedCost == null
+          ? "未提供经确认的单价：只记录 token 与调用量，不给金额"
+          : "按给定单价估算，实际以账单为准",
   };
 }
 
@@ -700,6 +798,9 @@ async function main() {
   const groupsArg = argOf(args, "--groups", "core,regression,unseen,defect,negative");
   const outDir = argOf(args, "--out", path.join("docs", "audit", "experiments", `p2g-eval-${new Date().toISOString().slice(0, 10)}`));
   const drill = mode === "drill";
+  /* 串行请求间隔：真实 Smoke 默认 30s；drill 默认 0；测试可用 allow-fast 显式加速。 */
+  const intervalMs = Number(process.env.P2G_EVAL_REQUEST_INTERVAL_MS ?? (drill ? 0 : 30_000));
+  const allowFastInterval = process.env.P2G_EVAL_ALLOW_FAST_INTERVAL === "1";
 
   const blockers = [];
   if (drill) {
@@ -718,6 +819,13 @@ async function main() {
   if (!["off", "answer"].includes(knowledgeMode)) {
     blockers.push({ code: "knowledge_mode", message: "--knowledge 只能是 off 或 answer" });
   }
+  blockers.push(
+    ...checkPacing({
+      intervalMs,
+      smoke: process.env.P2G_EVAL_SMOKE === "1",
+      allowFast: allowFastInterval,
+    }).blockers,
+  );
 
   const groups = String(groupsArg).split(",").map((item) => item.trim()).filter(Boolean);
   const loadedFull = loadGroups({ groups });
@@ -813,7 +921,8 @@ async function main() {
     });
   }
 
-  for (let round = 1; round <= repeat; round += 1) {
+  let stopSignal = null;
+  outer: for (let round = 1; round <= repeat; round += 1) {
     for (const row of rows) {
       const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
       const answer = await chat({
@@ -821,7 +930,7 @@ async function main() {
         token,
         message: row.question,
         requestId,
-        abortAfterMs: 120_000,
+        abortAfterMs: Number(process.env.P2G_EVAL_ABORT_AFTER_MS ?? 120_000),
         fetchImpl: strictFetch,
       });
       const usage = await usageRow(pbBase, process.env.P2G_EVAL_PB_SUPERUSER_TOKEN, requestId);
@@ -842,6 +951,10 @@ async function main() {
         aborted: answer.aborted,
         errorSeen: answer.errorSeen,
         errors: answer.errors,
+        providerStatus: answer.providerStatus ?? null,
+        providerCode: answer.providerCode ?? null,
+        providerType: answer.providerType ?? null,
+        retryAfterMs: answer.retryAfterMs ?? null,
         answer: answer.text,
         citedMarkers: answer.citedMarkers,
         citationAudit: answer.citationAudit,
@@ -863,23 +976,52 @@ async function main() {
         usageKnown,
         settlement: usage ? { state: usage.state, settleStatus: usage.settleStatus } : null,
       });
+      /* 强制停止：不再发后续请求；已发请求证据已在上面的 results 中保留。 */
+      const reason = forcedStopReason(answer);
+      if (reason) {
+        stopSignal = { reason, id: row.id, round, at: new Date().toISOString() };
+        break outer;
+      }
+      /* 串行请求间隔：只在还有下一题时等待；强制停止后不再等待。 */
+      if (results.length < rows.length * repeat && intervalMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
     }
   }
 
   /* Provider 调用次数取服务端计数器增量：Agent 请求数 ≠ 模型 HTTP 调用数 */
   const diagAfter = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
   const callAfter = diagAfter.ok ? (diagAfter.data.agent.calls ?? {}) : {};
+  const instanceStart = callBase.startedAt ?? null;
+  const instanceEnd = diagAfter.ok ? (diagAfter.data.agent.calls?.startedAt ?? null) : null;
+  const headStart = diag.data.build?.head ?? null;
+  const headEnd = diagAfter.ok ? (diagAfter.data.build?.head ?? null) : null;
+  const instanceRestarted = Boolean(
+    (instanceStart && instanceEnd && instanceStart !== instanceEnd) ||
+      (headStart && headEnd && headStart !== headEnd),
+  );
+  if (instanceRestarted) {
+    stopSignal = stopSignal ?? {
+      reason: "instance_restarted",
+      id: null,
+      round: null,
+      at: new Date().toISOString(),
+    };
+  }
   const primaryDelta = Number(callAfter.primaryCalls) - Number(callBase.primaryCalls ?? 0);
   const fallbackDelta = Number(callAfter.fallbackCalls) - Number(callBase.fallbackCalls ?? 0);
   const countersComplete =
     diagAfter.ok &&
+    !instanceRestarted &&
     Number.isFinite(Number(callAfter.primaryCalls)) &&
     Number.isFinite(Number(callAfter.fallbackCalls)) &&
+    Boolean(instanceStart) &&
+    instanceStart === instanceEnd &&
     primaryDelta >= 0 &&
     fallbackDelta >= 0;
   const observedCalls = countersComplete ? primaryDelta + fallbackDelta : null;
   const settlement = settleProviderCalls({
-    diagnosticsOk: diagAfter.ok,
+    diagnosticsOk: diagAfter.ok && !instanceRestarted,
     observed: observedCalls,
     reserved: reservedProviderCalls,
   });
@@ -915,6 +1057,7 @@ async function main() {
   accounting.providerCallsAccountingMode = settlement.mode;
   accounting.providerCallsAccounted = settlement.calls;
   accounting.providerCallsReserved = reservedProviderCalls;
+  accounting.instanceRestarted = instanceRestarted;
   if (!settlement.confirmed) {
     accounting.providerHttpCalls = null;
     accounting.providerPrimaryCalls = null;
@@ -940,6 +1083,9 @@ async function main() {
     }
   }
 
+  const requested = rows.length * repeat;
+  const disposition = runDisposition({ requested, results, stopReason: stopSignal?.reason ?? null });
+
   const payload = {
     runId,
     mode,
@@ -948,6 +1094,12 @@ async function main() {
     groups,
     limit: limit > 0 ? limit : null,
     smoke: process.env.P2G_EVAL_SMOKE === "1",
+    requested: disposition.requested,
+    attempted: disposition.attempted,
+    completed: disposition.completed,
+    incomplete: disposition.incomplete,
+    stop: stopSignal,
+    pacing: { intervalMs, allowFast: allowFastInterval, smokeMinimumMs: 30_000 },
     budget: {
       authorizedProviderCalls: ledgerState?.authorizedProviderCalls ?? null,
       reservedProviderCalls,
@@ -965,6 +1117,13 @@ async function main() {
       serverDiagnosticsAtStart: diag.data,
       serverDiagnosticsAtEnd: diagAfter.ok ? diagAfter.data : null,
       runnerCodeHead: process.env.GITHUB_SHA ?? null,
+      instance: {
+        startedAtStart: instanceStart,
+        startedAtEnd: instanceEnd,
+        headStart,
+        headEnd,
+        restarted: instanceRestarted,
+      },
       expect: {
         provider: process.env.P2G_EXPECT_PROVIDER ?? null,
         model: process.env.P2G_EXPECT_MODEL ?? null,
@@ -985,8 +1144,15 @@ async function main() {
   const file = path.join(outDir, name);
   writeFileSync(file, JSON.stringify(payload, null, 2));
   console.log(
-    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length} completed=${results.filter((item) => item.completed).length} -> ${file}`,
+    `[p2g-eval] ${mode} knowledge=${knowledgeMode} requests=${results.length}/${requested} completed=${disposition.completed}${stopSignal ? ` stopped=${stopSignal.reason}` : ""} -> ${file}`,
   );
+  if (disposition.incomplete) {
+    console.error(
+      `[p2g-eval] INCOMPLETE：attempted=${disposition.attempted}/${requested} completed=${disposition.completed}` +
+        `${stopSignal ? `，stop=${stopSignal.reason} @${stopSignal.id}` : ""}`,
+    );
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
