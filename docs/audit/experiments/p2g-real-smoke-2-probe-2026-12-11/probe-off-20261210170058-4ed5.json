@@ -1,0 +1,270 @@
+{
+  "runId": "20261210170058-4ed5",
+  "mode": "real",
+  "knowledgeMode": "off",
+  "repeat": 1,
+  "groups": [
+    "regression"
+  ],
+  "limit": 3,
+  "smoke": true,
+  "requested": 3,
+  "attempted": 1,
+  "completed": 0,
+  "incomplete": true,
+  "stop": {
+    "reason": "http_429",
+    "id": "probe-001",
+    "round": 1,
+    "at": "2026-12-10T17:00:58.748Z"
+  },
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 21,
+    "reservedProviderCalls": 3,
+    "accountedProviderCalls": 1,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 1
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-10T17:00:58.439Z",
+  "finishedAt": "2026-12-10T17:00:58.755Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-10T17:00:58.307Z",
+      "build": {
+        "head": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T17:00:45.083Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 3,
+          "used": 0,
+          "remaining": 3,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-10T17:00:58.751Z",
+      "build": {
+        "head": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flash",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 1,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 1,
+          "transportErrors": 0,
+          "startedAt": "2026-12-10T17:00:45.083Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 3,
+          "used": 1,
+          "remaining": 2,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-10T17:00:45.083Z",
+      "startedAtEnd": "2026-12-10T17:00:45.083Z",
+      "headStart": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+      "headEnd": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flash",
+      "head": "a722d52bcdd8134fe4bff913aa6fa440335570e1",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 1,
+    "providerHttpCalls": 1,
+    "providerPrimaryCalls": 1,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 1,
+    "cancellations": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "unknownUsage": 1,
+    "knownUsageSamples": 0,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 1,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 1
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 1,
+    "providerCallsReserved": 3,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "probe-001",
+      "group": "regression",
+      "question": "请用一句话解释什么是三角形。",
+      "expect": "answer",
+      "forbidden_claims": [],
+      "requires_citation": false,
+      "answer_points": [
+        "三条线段",
+        "首尾相接",
+        "封闭图形"
+      ],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261210170058-4ed5-1-700cd376",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 298.9109,
+          "message": "免费模型额度繁忙，请稍后再试",
+          "providerStatus": 429,
+          "providerCode": "1305",
+          "providerType": null,
+          "retryAfterMs": null
+        }
+      ],
+      "providerStatus": 429,
+      "providerCode": "1305",
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "error": 1
+      },
+      "clientHeadersMs": 61.11289999999997,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 304.49269999999996,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

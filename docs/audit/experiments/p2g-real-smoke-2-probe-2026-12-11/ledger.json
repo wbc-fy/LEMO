@@ -1,0 +1,17 @@
+{
+  "batchId": "p2g-real-smoke-2",
+  "authorizedProviderCalls": 21,
+  "used": 1,
+  "runs": [
+    {
+      "runId": "20261210170058-4ed5",
+      "knowledgeMode": "off",
+      "reserved": 3,
+      "providerCalls": 1,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-10T17:00:58.439Z",
+      "settledAt": "2026-12-10T17:00:58.753Z"
+    }
+  ]
+}

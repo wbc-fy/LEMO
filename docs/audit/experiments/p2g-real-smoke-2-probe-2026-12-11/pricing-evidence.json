@@ -1,0 +1,29 @@
+{
+  "model": "glm-4.7-flash",
+  "provider": "zhipu",
+  "checkedAt": "2026-12-11T00:45:22+08:00",
+  "checkedAtZone": "Asia/Shanghai",
+  "sources": [
+    {
+      "url": "https://docs.bigmodel.cn/cn/guide/start/pricing.md",
+      "title": "智谱AI开放文档 · API 定价",
+      "evidence": "模型推理 > 文本模型 > 更多文本模型：GLM-4.7-Flash，200K，输入单价 免费，输出单价 免费，缓存存储 限时免费，缓存命中 免费"
+    },
+    {
+      "url": "https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash",
+      "title": "GLM-4.7-Flash · 模型文档",
+      "evidence": "上下文窗口 200K，最大输出 128K；免费模型页"
+    },
+    {
+      "url": "https://www.zhipuai.cn/zh/research/148",
+      "title": "GLM-4.7-Flash 开源、免费（官方发布）",
+      "evidence": "即日起在智谱开放平台 BigModel.cn 上线，并供免费调用"
+    }
+  ],
+  "accountConsole": {
+    "status": "unknown",
+    "reason": "无控制台（bigmodel.cn/console）登录态与脱敏截图；账户权限、密钥状态、余额/额度、RPM/TPM、并发限制均未确认",
+    "notFabricated": true
+  },
+  "decision": "pricing free-tier confirmed; account-level precheck incomplete; no real provider request issued"
+}
