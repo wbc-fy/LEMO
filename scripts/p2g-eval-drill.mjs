@@ -502,7 +502,10 @@ async function buildSyntheticFixtures() {
       if (scores.items[`off:${key}`] !== undefined) delete scores.items[`off:${key}`];
     }
   }
-  for (const id of frozen.citationIds) scores.items[`cite:${id}`] = { citationSupported: true };
+  for (const id of frozen.citationIds) {
+    const group = frozen.ids.unseen.includes(id) ? "unseen" : "defect";
+    scores.items[`cite:${group}:${id}:1`] = { citationSupported: true };
+  }
 
   const offRows = rows.map((row) => ({
     ...row,

@@ -277,18 +277,26 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
     if (item.group === "defect" && item.expect !== "answer") needSemantic.push(key);
   }
   /* 引用支持性按「题」评分（跨轮次一致），其余按「题:轮」。 */
+  /* S2/S3：引用支持性**逐轮**评分（cite:<group>:<id>:<round>），
+     避免用一条共享评分掩盖某一轮的引用错误。 */
+  const groupOfId = (id) => (frozen.ids.unseen.includes(id) ? "unseen" : "defect");
   const citationScoreMissing = [];
   const citationScored = new Map();
   for (const id of frozen.citationIds) {
-    const entry = scores[`cite:${id}`];
-    if (!entry || typeof entry.citationSupported !== "boolean") {
-      citationScoreMissing.push(id);
-      continue;
+    for (let round = 1; round <= repeats; round += 1) {
+      const key = `cite:${groupOfId(id)}:${id}:${round}`;
+      const entry = scores[key];
+      if (!entry || typeof entry.citationSupported !== "boolean") {
+        citationScoreMissing.push(key);
+        continue;
+      }
+      citationScored.set(`${id}:${round}`, entry.citationSupported === true);
     }
-    citationScored.set(id, entry.citationSupported === true);
   }
   if (citationScoreMissing.length > 0) {
-    incomplete.push(`引用支持性评分缺 ${citationScoreMissing.length} 题：${citationScoreMissing.slice(0, 5).join(", ")}`);
+    incomplete.push(
+      `引用支持性评分缺 ${citationScoreMissing.length} 条（逐轮）：${citationScoreMissing.slice(0, 5).join(", ")}`,
+    );
   }
   const correctMissing = needCorrect.filter((key) => typeof scores[key]?.correct !== "boolean");
   if (correctMissing.length > 0) {
@@ -467,7 +475,8 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
       if (!item) continue;
       total += 1;
       const auto = judgeAutomatic(item, metaOf(item?.id));
-      if (auto.citationMarkersValid && citationScored.get(id) === true) ok += 1;
+      const round = Number(item.repeat ?? 1);
+      if (auto.citationMarkersValid && citationScored.get(`${id}:${round}`) === true) ok += 1;
     }
     return { ok, total, rate: ratio(ok, total) };
   };
@@ -499,7 +508,7 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
         continue;
       }
       const auto = judgeAutomatic(item, metaOf(id));
-      const supported = citationScored.get(id) === true;
+      const supported = citationScored.get(`${id}:${round}`) === true;
       const citedDocs = new Set((item.citations ?? []).map((row) => String(row?.sourceId ?? "")));
       const docsCovered = requiredDocs.every((doc) =>
         [...citedDocs].some((source) => source.includes(doc.replace("docs/help/", ""))),

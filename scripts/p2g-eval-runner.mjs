@@ -15,7 +15,7 @@
  *
  * 退出码：0 完成；1 运行失败；3 BLOCKED（未发请求）。
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -387,6 +387,105 @@ export function checkCapacity({ planned, agent, maxRequests, maxProviderCalls = 
   return { ok: blockers.length === 0, blockers };
 }
 
+/**
+ * Smoke 守卫：真实 Smoke 只允许 8 道公开回归题，且**不得提前使用 56 题未见集**。
+ * @param {{ groups: string[], limit?: number, knowledgeMode: string, env?: Record<string,string|undefined> }} input
+ */
+export function checkSmokeScope({ groups, limit, knowledgeMode, env = {} }) {
+  const blockers = [];
+  if (env.P2G_EVAL_SMOKE !== "1") return { ok: true, blockers };
+  const allowed = new Set(["regression"]);
+  for (const group of groups) {
+    if (!allowed.has(group)) {
+      blockers.push({
+        code: "smoke_group_forbidden",
+        message: `Smoke 只允许 regression 题集，拒绝 ${group}（不得提前使用未见集/历史缺陷集）`,
+      });
+    }
+  }
+  const n = Number(limit ?? 0);
+  if (!Number.isInteger(n) || n < 1 || n > 8) {
+    blockers.push({ code: "smoke_limit", message: "Smoke 必须使用 --limit 1–8（本轮固定 8 题）" });
+  }
+  if (!["off", "answer"].includes(knowledgeMode)) {
+    blockers.push({ code: "smoke_mode", message: "Smoke 的 --knowledge 只能是 off 或 answer" });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/**
+ * 跨进程预算账本：解决"重启服务后 Provider 预算计数归零"的漏洞。
+ *
+ * 账本文件（JSON）：{ batchId, authorizedProviderCalls, used, runs: [] }
+ * 每次运行前：剩余 = authorized - used；本次上限必须 ≤ 剩余。
+ * 每次运行后：used += 实际 Provider 调用数（服务端计数器增量）。
+ */
+export function readLedger(file) {
+  if (!file) return { ok: false, code: "ledger_missing", reason: "真实/Smoke 运行必须提供 P2G_EVAL_LEDGER（跨重启预算账本）" };
+  try {
+    const raw = readFileSync(file, "utf8");
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") throw new Error("账本不是对象");
+    const authorized = Number(data.authorizedProviderCalls);
+    const used = Number(data.used ?? 0);
+    if (!Number.isFinite(authorized) || authorized < 1) throw new Error("authorizedProviderCalls 非法");
+    if (!Number.isFinite(used) || used < 0) throw new Error("used 非法");
+    return {
+      ok: true,
+      ledger: {
+        batchId: String(data.batchId ?? ""),
+        authorizedProviderCalls: authorized,
+        used,
+        remaining: Math.max(0, authorized - used),
+        runs: Array.isArray(data.runs) ? data.runs : [],
+      },
+    };
+  } catch (error) {
+    return { ok: false, code: "ledger_invalid", reason: `预算账本不可用：${String(error?.message ?? error)}` };
+  }
+}
+
+/** 运行前检查：本次 per-run 上限不得超过账本剩余。 */
+export function checkLedgerBudget({ ledger, perRunProviderCalls }) {
+  const blockers = [];
+  const cap = Number(perRunProviderCalls ?? 0);
+  if (!ledger) {
+    blockers.push({ code: "ledger_missing", message: "缺少预算账本" });
+    return { ok: false, blockers };
+  }
+  if (ledger.remaining <= 0) {
+    blockers.push({ code: "ledger_exhausted", message: `授权预算已用尽（${ledger.used}/${ledger.authorizedProviderCalls}）` });
+  } else if (cap > ledger.remaining) {
+    blockers.push({
+      code: "cap_exceeds_ledger_remaining",
+      message: `本次上限 ${cap} > 账本剩余 ${ledger.remaining}（授权总量 ${ledger.authorizedProviderCalls}，已用 ${ledger.used}）`,
+    });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/** 运行后落账：原子写回（临时文件 + rename），用于跨重启累计。 */
+export function writeLedger(file, { ledger, delta, runId, knowledgeMode, providerCalls }) {
+  const next = {
+    batchId: ledger?.batchId ?? "",
+    authorizedProviderCalls: ledger?.authorizedProviderCalls ?? 0,
+    used: Number(ledger?.used ?? 0) + Number(delta ?? 0),
+    runs: [
+      ...(ledger?.runs ?? []),
+      {
+        runId,
+        knowledgeMode,
+        providerCalls: Number(providerCalls ?? 0),
+        at: new Date().toISOString(),
+      },
+    ],
+  };
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2));
+  renameSync(tmp, file);
+  return next;
+}
+
 /** 按组加载冻结题集；缺文件直接 BLOCKED，不静默跳过。 */
 export function loadGroups({ groups, rootDir = process.cwd() }) {
   const base = path.join(rootDir, "tests", "knowledge", "eval");
@@ -549,8 +648,38 @@ async function main() {
   }
 
   const groups = String(groupsArg).split(",").map((item) => item.trim()).filter(Boolean);
-  const loaded = loadGroups({ groups });
-  blockers.push(...loaded.errors);
+  const loadedFull = loadGroups({ groups });
+  blockers.push(...loadedFull.errors);
+  const limitRaw = argOf(args, "--limit", "");
+  const limit = limitRaw === "" ? 0 : Number(limitRaw);
+  if (limitRaw !== "" && (!Number.isInteger(limit) || limit < 1)) {
+    blockers.push({ code: "limit_invalid", message: "--limit 必须是正整数" });
+  }
+  /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
+  blockers.push(
+    ...checkSmokeScope({ groups, limit, knowledgeMode, env: process.env }).blockers,
+  );
+  const rows = limit > 0 ? loadedFull.rows.slice(0, limit) : loadedFull.rows;
+  if (rows.length === 0 && limitRaw !== "") {
+    blockers.push({ code: "plan_empty", message: "--limit 截断后没有可运行题目" });
+  }
+
+  /* 跨重启预算账本：真实/Smoke 运行必须提供，并在运行前后累计 */
+  let ledgerState = null;
+  if (!drill) {
+    const ledgerPath = String(process.env.P2G_EVAL_LEDGER ?? "");
+    const read = readLedger(ledgerPath);
+    if (!read.ok) blockers.push({ code: read.code, reason: read.reason, message: read.reason });
+    else {
+      ledgerState = read.ledger;
+      blockers.push(
+        ...checkLedgerBudget({
+          ledger: ledgerState,
+          perRunProviderCalls: Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || undefined,
+        }).blockers,
+      );
+    }
+  }
 
   if (blockers.length === 0) {
     /* 预检：先读服务自述，再决定是否发请求 */
@@ -570,7 +699,7 @@ async function main() {
       };
       const verified = verifyConditions({ diagnostics: diag.data, mode: knowledgeMode, expect, drill, env: process.env });
       blockers.push(...verified.blockers);
-      const planned = loaded.rows.length * repeat;
+      const planned = rows.length * repeat;
       blockers.push(
         ...checkCapacity({
           planned,
@@ -600,7 +729,7 @@ async function main() {
   const startedAt = new Date().toISOString();
 
   for (let round = 1; round <= repeat; round += 1) {
-    for (const row of loaded.rows) {
+    for (const row of rows) {
       const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
       const answer = await chat({
         base: webBase,
@@ -677,12 +806,32 @@ async function main() {
   accounting.providerCallsFromServer = delta;
   accounting.providerCallsPerAgentRequest = results.length ? delta.primary + delta.fallback : null;
 
+  /* 跨重启预算账本落账：本次实际 Provider 调用计入累计，防止重启后计数归零 */
+  let ledgerAfter = null;
+  if (!drill && ledgerState) {
+    ledgerAfter = writeLedger(String(process.env.P2G_EVAL_LEDGER ?? ""), {
+      ledger: ledgerState,
+      delta: delta.primary + delta.fallback,
+      runId,
+      knowledgeMode,
+      providerCalls: delta.primary + delta.fallback,
+    });
+    if (ledgerAfter.used > ledgerAfter.authorizedProviderCalls) {
+      console.error(
+        `[p2g-eval] 预算超支：已用 ${ledgerAfter.used} > 授权 ${ledgerAfter.authorizedProviderCalls}`,
+      );
+      process.exitCode = 1;
+    }
+  }
+
   const payload = {
     runId,
     mode,
     knowledgeMode,
     repeat,
     groups,
+    limit: limit > 0 ? limit : null,
+    smoke: process.env.P2G_EVAL_SMOKE === "1",
     /* S3：显式实验身份，缺这个标记的结果不得进入正式验收 */
     validationMode: drill ? "drill" : "real",
     toolValidationOnly: drill,

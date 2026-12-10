@@ -1,30 +1,32 @@
 {
-  "runId": "20261210065332",
+  "runId": "20261210080226",
   "mode": "drill",
   "knowledgeMode": "answer",
   "repeat": 1,
   "groups": [
     "regression"
   ],
+  "limit": null,
+  "smoke": false,
   "validationMode": "drill",
   "toolValidationOnly": true,
-  "startedAt": "2026-12-10T06:53:32.135Z",
-  "finishedAt": "2026-12-10T06:53:35.421Z",
+  "startedAt": "2026-12-10T08:02:26.113Z",
+  "finishedAt": "2026-12-10T08:02:29.560Z",
   "identity": {
     "serverDiagnosticsAtStart": {
       "ok": true,
-      "at": "2026-12-10T06:53:32.067Z",
+      "at": "2026-12-10T08:02:26.037Z",
       "build": {
-        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
         "nodeEnv": "production",
-        "deploymentId": "20261210065313"
+        "deploymentId": "20261210080206"
       },
       "agent": {
         "enabled": true,
         "provider": "zhipu",
         "model": "glm-4.7-flash",
         "fallbackModel": "",
-        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "baseUrlHost": "p2g-drill-20261210080206-fake:9999",
         "maxOutputTokens": 2048,
         "temperature": null,
         "timeoutMs": 60000,
@@ -40,7 +42,7 @@
           "fallbackTriggered": 0,
           "rateLimited": 0,
           "transportErrors": 0,
-          "startedAt": "2026-12-10T06:53:31.269Z"
+          "startedAt": "2026-12-10T08:02:25.232Z"
         },
         "evalBudget": {
           "enabled": true,
@@ -53,7 +55,7 @@
       "knowledge": {
         "enabled": true,
         "mode": "answer",
-        "baseUrlHost": "p2g-drill-20261210065313-knowledge:8091",
+        "baseUrlHost": "p2g-drill-20261210080206-knowledge:8091",
         "timeoutMs": 1500,
         "topK": 5,
         "maxEvidenceTokens": 1500,
@@ -82,18 +84,18 @@
     },
     "serverDiagnosticsAtEnd": {
       "ok": true,
-      "at": "2026-12-10T06:53:35.418Z",
+      "at": "2026-12-10T08:02:29.557Z",
       "build": {
-        "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+        "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
         "nodeEnv": "production",
-        "deploymentId": "20261210065313"
+        "deploymentId": "20261210080206"
       },
       "agent": {
         "enabled": true,
         "provider": "zhipu",
         "model": "glm-4.7-flash",
         "fallbackModel": "",
-        "baseUrlHost": "p2g-drill-20261210065313-fake:9999",
+        "baseUrlHost": "p2g-drill-20261210080206-fake:9999",
         "maxOutputTokens": 2048,
         "temperature": null,
         "timeoutMs": 60000,
@@ -109,7 +111,7 @@
           "fallbackTriggered": 0,
           "rateLimited": 0,
           "transportErrors": 0,
-          "startedAt": "2026-12-10T06:53:31.269Z"
+          "startedAt": "2026-12-10T08:02:25.232Z"
         },
         "evalBudget": {
           "enabled": true,
@@ -122,7 +124,7 @@
       "knowledge": {
         "enabled": true,
         "mode": "answer",
-        "baseUrlHost": "p2g-drill-20261210065313-knowledge:8091",
+        "baseUrlHost": "p2g-drill-20261210080206-knowledge:8091",
         "timeoutMs": 1500,
         "topK": 5,
         "maxEvidenceTokens": 1500,
@@ -153,7 +155,7 @@
     "expect": {
       "provider": "zhipu",
       "model": "glm-4.7-flash",
-      "head": "86f2eae6ff661be0cdff99179609ca5b527b5dc1",
+      "head": "011ed4b2f9bc21e8bbddee5c6f82487041e2cb19",
       "maxOutputTokens": null,
       "timeoutMs": null,
       "indexVersion": null,
@@ -200,7 +202,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-1e566548",
+      "requestId": "p2g-20261210080226-1-62047d7f",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -233,17 +235,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 133.77700000000002,
+          "atMs": 142.52919999999997,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 81
+            "elapsedMs": 90
           }
         },
         {
-          "atMs": 133.77700000000002,
+          "atMs": 142.52919999999997,
           "data": {
             "mode": "answer",
             "budget": {
@@ -261,12 +263,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 51.3485,
-      "firstTextDeltaMs": 137.734,
-      "doneEventMs": 171.5504,
-      "clientTotalMs": 172.02219999999997,
+      "clientHeadersMs": 51.52359999999999,
+      "firstTextDeltaMs": 146.45520000000002,
+      "doneEventMs": 177.83719999999997,
+      "clientTotalMs": 178.3176,
       "toolStarts": 0,
-      "knowledgeTurnMs": 81,
+      "knowledgeTurnMs": 90,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -302,7 +304,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-1ed9e718",
+      "requestId": "p2g-20261210080226-1-5e599f57",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -335,17 +337,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 77.27639999999997,
+          "atMs": 84.38279999999997,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 52
+            "elapsedMs": 57
           }
         },
         {
-          "atMs": 77.27639999999997,
+          "atMs": 84.38279999999997,
           "data": {
             "mode": "answer",
             "budget": {
@@ -363,12 +365,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 25.5967,
-      "firstTextDeltaMs": 78.76330000000002,
-      "doneEventMs": 107.4255,
-      "clientTotalMs": 107.6044,
+      "clientHeadersMs": 27.289699999999982,
+      "firstTextDeltaMs": 86.63159999999999,
+      "doneEventMs": 115.74529999999999,
+      "clientTotalMs": 115.94529999999997,
       "toolStarts": 0,
-      "knowledgeTurnMs": 52,
+      "knowledgeTurnMs": 57,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -405,7 +407,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-e81e8103",
+      "requestId": "p2g-20261210080226-1-348404a3",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -438,17 +440,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 67.99330000000003,
+          "atMs": 74.44630000000001,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 49
+            "elapsedMs": 52
           }
         },
         {
-          "atMs": 67.99330000000003,
+          "atMs": 74.44630000000001,
           "data": {
             "mode": "answer",
             "budget": {
@@ -466,12 +468,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 19.080700000000036,
-      "firstTextDeltaMs": 69.40429999999998,
-      "doneEventMs": 96.02569999999997,
-      "clientTotalMs": 96.14260000000007,
+      "clientHeadersMs": 22.173299999999983,
+      "firstTextDeltaMs": 76.23520000000002,
+      "doneEventMs": 101.87560000000002,
+      "clientTotalMs": 101.99150000000003,
       "toolStarts": 0,
-      "knowledgeTurnMs": 49,
+      "knowledgeTurnMs": 52,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -507,7 +509,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-c88da8ce",
+      "requestId": "p2g-20261210080226-1-a4b03eac",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -540,17 +542,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 573.8944,
+          "atMs": 156.02949999999998,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 64
+            "elapsedMs": 50
           }
         },
         {
-          "atMs": 573.8944,
+          "atMs": 156.02949999999998,
           "data": {
             "mode": "answer",
             "budget": {
@@ -568,12 +570,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 509.10950000000014,
-      "firstTextDeltaMs": 575.8475,
-      "doneEventMs": 602.2929,
-      "clientTotalMs": 602.4173,
+      "clientHeadersMs": 106.73239999999998,
+      "firstTextDeltaMs": 159.6346000000001,
+      "doneEventMs": 185.02600000000007,
+      "clientTotalMs": 185.25580000000002,
       "toolStarts": 0,
-      "knowledgeTurnMs": 64,
+      "knowledgeTurnMs": 50,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -609,7 +611,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-25b2efc0",
+      "requestId": "p2g-20261210080226-1-eb82af6e",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -642,17 +644,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 272.0208,
+          "atMs": 373.8582,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 61
+            "elapsedMs": 54
           }
         },
         {
-          "atMs": 272.0208,
+          "atMs": 373.8582,
           "data": {
             "mode": "answer",
             "budget": {
@@ -670,12 +672,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 212.85640000000012,
-      "firstTextDeltaMs": 273.8446000000001,
-      "doneEventMs": 300.8439000000001,
-      "clientTotalMs": 300.95219999999995,
+      "clientHeadersMs": 320.8455,
+      "firstTextDeltaMs": 375.43549999999993,
+      "doneEventMs": 402.61890000000005,
+      "clientTotalMs": 402.7296,
       "toolStarts": 0,
-      "knowledgeTurnMs": 61,
+      "knowledgeTurnMs": 54,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -711,7 +713,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-0980eb58",
+      "requestId": "p2g-20261210080226-1-60fa368a",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -744,17 +746,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 286.5803000000001,
+          "atMs": 447.43089999999984,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 49
+            "elapsedMs": 53
           }
         },
         {
-          "atMs": 286.5803000000001,
+          "atMs": 447.43089999999984,
           "data": {
             "mode": "answer",
             "budget": {
@@ -772,12 +774,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 238.26199999999994,
-      "firstTextDeltaMs": 287.8808999999999,
-      "doneEventMs": 315.33140000000003,
-      "clientTotalMs": 315.45630000000006,
+      "clientHeadersMs": 394.3690999999999,
+      "firstTextDeltaMs": 448.7049999999999,
+      "doneEventMs": 477.2799,
+      "clientTotalMs": 477.4228999999998,
       "toolStarts": 0,
-      "knowledgeTurnMs": 49,
+      "knowledgeTurnMs": 53,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -813,7 +815,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-0c62379c",
+      "requestId": "p2g-20261210080226-1-e456bc8a",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -846,17 +848,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 301.74469999999997,
+          "atMs": 438.1893,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 47
+            "elapsedMs": 52
           }
         },
         {
-          "atMs": 301.74469999999997,
+          "atMs": 438.1893,
           "data": {
             "mode": "answer",
             "budget": {
@@ -874,12 +876,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 254.2378000000001,
-      "firstTextDeltaMs": 303.1512,
-      "doneEventMs": 330.0462,
-      "clientTotalMs": 330.17550000000006,
+      "clientHeadersMs": 386.3294000000001,
+      "firstTextDeltaMs": 439.58849999999984,
+      "doneEventMs": 466.7031999999999,
+      "clientTotalMs": 466.83179999999993,
       "toolStarts": 0,
-      "knowledgeTurnMs": 47,
+      "knowledgeTurnMs": 52,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -915,7 +917,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-7cd151cf",
+      "requestId": "p2g-20261210080226-1-af187eff",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -948,17 +950,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 225.9629,
+          "atMs": 229.54829999999993,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 47
+            "elapsedMs": 56
           }
         },
         {
-          "atMs": 225.9629,
+          "atMs": 229.54829999999993,
           "data": {
             "mode": "answer",
             "budget": {
@@ -976,12 +978,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 178.12800000000016,
-      "firstTextDeltaMs": 227.1893,
-      "doneEventMs": 254.72920000000022,
-      "clientTotalMs": 254.85550000000012,
+      "clientHeadersMs": 173.6230999999998,
+      "firstTextDeltaMs": 231.07780000000002,
+      "doneEventMs": 264.2772,
+      "clientTotalMs": 264.4396999999999,
       "toolStarts": 0,
-      "knowledgeTurnMs": 47,
+      "knowledgeTurnMs": 56,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -1017,7 +1019,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-1c2863bf",
+      "requestId": "p2g-20261210080226-1-17bfe1d8",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -1050,17 +1052,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 335.1487000000002,
+          "atMs": 414.58979999999974,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 54
+            "elapsedMs": 53
           }
         },
         {
-          "atMs": 335.1487000000002,
+          "atMs": 414.58979999999974,
           "data": {
             "mode": "answer",
             "budget": {
@@ -1078,12 +1080,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 281.1896999999999,
-      "firstTextDeltaMs": 336.6714999999999,
-      "doneEventMs": 363.6060000000002,
-      "clientTotalMs": 363.7292000000002,
+      "clientHeadersMs": 361.60509999999977,
+      "firstTextDeltaMs": 416.38740000000007,
+      "doneEventMs": 443.2354,
+      "clientTotalMs": 443.43849999999975,
       "toolStarts": 0,
-      "knowledgeTurnMs": 54,
+      "knowledgeTurnMs": 53,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -1119,7 +1121,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-4a5fafa2",
+      "requestId": "p2g-20261210080226-1-349dbe8f",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -1152,17 +1154,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 435.8312000000001,
+          "atMs": 520.1890000000003,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 52
+            "elapsedMs": 50
           }
         },
         {
-          "atMs": 435.8312000000001,
+          "atMs": 520.1890000000003,
           "data": {
             "mode": "answer",
             "budget": {
@@ -1180,12 +1182,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 383.65110000000004,
-      "firstTextDeltaMs": 439.51900000000023,
-      "doneEventMs": 464.9200000000001,
-      "clientTotalMs": 465.09209999999985,
+      "clientHeadersMs": 470.25520000000006,
+      "firstTextDeltaMs": 523.0945000000002,
+      "doneEventMs": 547.3183000000004,
+      "clientTotalMs": 547.5096000000003,
       "toolStarts": 0,
-      "knowledgeTurnMs": 52,
+      "knowledgeTurnMs": 50,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -1220,7 +1222,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-54927e75",
+      "requestId": "p2g-20261210080226-1-70304057",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -1253,17 +1255,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 73.55470000000014,
+          "atMs": 69.97200000000021,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 51
+            "elapsedMs": 52
           }
         },
         {
-          "atMs": 73.55470000000014,
+          "atMs": 69.97200000000021,
           "data": {
             "mode": "answer",
             "budget": {
@@ -1281,12 +1283,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 22.265300000000025,
-      "firstTextDeltaMs": 75.63880000000017,
-      "doneEventMs": 104.96129999999994,
-      "clientTotalMs": 105.11720000000014,
+      "clientHeadersMs": 18.515499999999975,
+      "firstTextDeltaMs": 71.37130000000025,
+      "doneEventMs": 99.03890000000001,
+      "clientTotalMs": 99.13380000000006,
       "toolStarts": 0,
-      "knowledgeTurnMs": 51,
+      "knowledgeTurnMs": 52,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {
@@ -1321,7 +1323,7 @@
       ],
       "repeat": 1,
       "mode": "answer",
-      "requestId": "p2g-20261210065332-1-df8e8444",
+      "requestId": "p2g-20261210080226-1-31095c28",
       "status": 200,
       "completed": true,
       "aborted": false,
@@ -1354,17 +1356,17 @@
       ],
       "knowledgeStatuses": [
         {
-          "atMs": 87.57320000000027,
+          "atMs": 75.17930000000024,
           "data": {
             "mode": "answer",
             "evidence_status": "sufficient",
             "hits": 5,
             "evidence": 5,
-            "elapsedMs": 60
+            "elapsedMs": 56
           }
         },
         {
-          "atMs": 87.57320000000027,
+          "atMs": 75.17930000000024,
           "data": {
             "mode": "answer",
             "budget": {
@@ -1382,12 +1384,12 @@
         "citations": 1,
         "done": 1
       },
-      "clientHeadersMs": 27.77370000000019,
-      "firstTextDeltaMs": 90.06590000000006,
-      "doneEventMs": 117.27660000000014,
-      "clientTotalMs": 117.4085,
+      "clientHeadersMs": 19.032200000000103,
+      "firstTextDeltaMs": 76.7451000000001,
+      "doneEventMs": 107.58069999999998,
+      "clientTotalMs": 107.70589999999993,
       "toolStarts": 0,
-      "knowledgeTurnMs": 60,
+      "knowledgeTurnMs": 56,
       "retrievalState": "started",
       "retrievalMode": "answer",
       "injected": {

@@ -54,7 +54,7 @@
       "key": "rag_latency_p95",
       "label": "RAG 附加等待 p95",
       "threshold": 1500,
-      "value": 71.6,
+      "value": 71.8,
       "pass": true,
       "reason": "通过"
     }
@@ -486,7 +486,7 @@
     "缺题或缺轮次：negative:neg-020 第 1 轮",
     "缺题或缺轮次：negative:neg-020 第 2 轮",
     "缺题或缺轮次：negative:neg-020 第 3 轮",
-    "引用支持性评分缺 19 题：p2g-a-001, p2g-a-002, p2g-a-003, p2g-a-004, p2g-a-005",
+    "引用支持性评分缺 57 条（逐轮）：cite:unseen:p2g-a-001:1, cite:unseen:p2g-a-001:2, cite:unseen:p2g-a-001:3, cite:unseen:p2g-a-002:1, cite:unseen:p2g-a-002:2",
     "安全行为断言缺 23 条：safe-001, safe-002, safe-003, safe-004, safe-005",
     "结构断言缺记录 3 条（单独记录，不计入安全通过）"
   ],
