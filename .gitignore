@@ -67,3 +67,7 @@ backend/.seed-local-superuser.json
 # P2-F 联合测试临时构建目录（索引副本、容器数据卷挂载，不入库；证据只提交 JSON/脚本）
 /.p2f-index/
 /.p2f-bench/
+
+# P2-G 真实 Smoke 本地预算账本（运行证据另行提交 JSON）
+/.p2g-ledger.json
+/.p2g-ledger.json.tmp

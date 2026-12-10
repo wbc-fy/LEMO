@@ -10,7 +10,9 @@ import {
   checkLedgerBudget,
   checkSmokeScope,
   readLedger,
-  writeLedger,
+  reserveLedger,
+  settleLedger,
+  settleProviderCalls,
 } from "../../scripts/p2g-eval-runner.mjs";
 
 /**
@@ -18,7 +20,8 @@ import {
  *
  * 两块硬约束：
  *  1. Smoke 只允许 8 道公开回归题，不得提前动用 56 题未见集；
- *  2. 预算账本跨进程累计，避免"重启服务 → 计数归零 → 又能多调几次"。
+ *  2. 预算账本跨进程累计，避免"重启服务 → 计数归零 → 又能多调几次"；
+ *  3. 运行前按预留预算占账，运行后仅在计数确认时调整，未知额度不释放。
  */
 
 const dirs: string[] = [];
@@ -116,16 +119,78 @@ describe("跨重启预算账本", () => {
     ).toContain("ledger_exhausted");
   });
 
-  it("落账累计：两次运行后 used 相加，并保留每次运行记录", () => {
-    const file = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 16, used: 0, runs: [] });
-    const first = readLedger(file).ledger!;
-    const afterFirst = writeLedger(file, { ledger: first, delta: 8, runId: "r1", knowledgeMode: "off", providerCalls: 8 });
-    expect(afterFirst.used).toBe(8);
-    const second = readLedger(file).ledger!;
-    const afterSecond = writeLedger(file, { ledger: second, delta: 8, runId: "r2", knowledgeMode: "answer", providerCalls: 8 });
-    expect(afterSecond.used).toBe(16);
-    expect(afterSecond.runs).toHaveLength(2);
-    /* 落盘内容与返回值一致（原子写：先 tmp 再 rename） */
+  it("运行前预留：先按预留上限占账，异常退出也不会释放未知额度", () => {
+    const file = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 18, used: 0, runs: [] });
+    const before = readLedger(file).ledger!;
+    const reserved = reserveLedger(file, { ledger: before, reserved: 9, runId: "r1", knowledgeMode: "off" });
+    expect(reserved.used).toBe(9);
+    expect(reserved.runs[0]).toMatchObject({ reserved: 9, providerCalls: null, accounting: "reserved" });
+    /* 必须已写回磁盘（进程即使此刻被杀，预留仍生效） */
+    expect(readLedger(file).ledger!.used).toBe(9);
+  });
+
+  it("运行后结算：计数确认 → 调整为实际；无法确认 → 保留预留", () => {
+    const file = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 18, used: 0, runs: [] });
+    const reserved = reserveLedger(file, { ledger: readLedger(file).ledger!, reserved: 9, runId: "r1", knowledgeMode: "off" });
+    const settled = settleLedger(file, { ledger: reserved, runId: "r1", observed: 8, confirmed: true });
+    expect(settled.used).toBe(8);
+    expect(settled.runs[0]).toMatchObject({ providerCalls: 8, accounting: "server_delta", callsConfirmed: true });
+
+    const file2 = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 18, used: 0, runs: [] });
+    const reserved2 = reserveLedger(file2, { ledger: readLedger(file2).ledger!, reserved: 9, runId: "r2", knowledgeMode: "off" });
+    const settled2 = settleLedger(file2, { ledger: reserved2, runId: "r2", observed: 9, confirmed: false });
+    expect(settled2.used).toBe(9);
+    expect(settled2.runs[0]).toMatchObject({ providerCalls: 9, accounting: "reserved_unknown", callsConfirmed: false });
+  });
+
+  it("两组累计：off 8 + answer 8 = 16，保留 2 次余量", () => {
+    const file = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 18, used: 0, runs: [] });
+    const offReserved = reserveLedger(file, { ledger: readLedger(file).ledger!, reserved: 9, runId: "r1", knowledgeMode: "off" });
+    const offSettled = settleLedger(file, { ledger: offReserved, runId: "r1", observed: 8, confirmed: true });
+    expect(offSettled.used).toBe(8);
+    const answerReserved = reserveLedger(file, { ledger: readLedger(file).ledger!, reserved: 9, runId: "r2", knowledgeMode: "answer" });
+    expect(answerReserved.used).toBe(17);
+    const answerSettled = settleLedger(file, { ledger: answerReserved, runId: "r2", observed: 8, confirmed: true });
+    expect(answerSettled.used).toBe(16);
+    expect(answerSettled.runs).toHaveLength(2);
     expect(JSON.parse(readFileSync(file, "utf8")).used).toBe(16);
   });
+
+  it("未预留直接结算 → 抛错（不允许绕过预留）", () => {
+    const file = tempLedger({ batchId: "smoke-1", authorizedProviderCalls: 18, used: 0, runs: [] });
+    expect(() =>
+      settleLedger(file, { ledger: readLedger(file).ledger!, runId: "missing", observed: 8, confirmed: true }),
+    ).toThrow(/预留记录/);
+  });
 });
+
+describe("Provider 调用结算口径", () => {
+  it("诊断不可达/计数缺失/计数回退 → 按预留预算计，不释放未知额度", () => {
+    expect(settleProviderCalls({ diagnosticsOk: false, observed: null, reserved: 9 })).toMatchObject({
+      confirmed: false,
+      calls: 9,
+      mode: "reserved_unknown",
+    });
+    expect(settleProviderCalls({ diagnosticsOk: true, observed: null, reserved: 9 })).toMatchObject({
+      confirmed: false,
+      calls: 9,
+    });
+    expect(settleProviderCalls({ diagnosticsOk: true, observed: -1, reserved: 9 })).toMatchObject({
+      confirmed: false,
+      calls: 9,
+    });
+  });
+
+  it("计数确认 → 用服务端增量；高于预留时按实际计", () => {
+    expect(settleProviderCalls({ diagnosticsOk: true, observed: 8, reserved: 9 })).toMatchObject({
+      confirmed: true,
+      calls: 8,
+      mode: "server_delta",
+    });
+    expect(settleProviderCalls({ diagnosticsOk: true, observed: 12, reserved: 9 })).toMatchObject({
+      confirmed: true,
+      calls: 12,
+    });
+  });
+});
+
