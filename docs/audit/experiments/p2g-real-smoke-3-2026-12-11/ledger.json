@@ -1,0 +1,27 @@
+{
+  "batchId": "p2g-real-smoke-3",
+  "authorizedProviderCalls": 21,
+  "used": 9,
+  "runs": [
+    {
+      "runId": "20261210174759-2480",
+      "knowledgeMode": "off",
+      "reserved": 3,
+      "providerCalls": 3,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-10T17:47:59.866Z",
+      "settledAt": "2026-12-10T17:49:16.586Z"
+    },
+    {
+      "runId": "20261210175004-e9a3",
+      "knowledgeMode": "off",
+      "reserved": 9,
+      "providerCalls": 6,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-10T17:50:04.315Z",
+      "settledAt": "2026-12-10T17:53:48.742Z"
+    }
+  ]
+}
