@@ -64,19 +64,19 @@
       "retrieval": "correct",
       "answer": "correct",
       "citation": "supported",
-      "note": "9 张 / 5MB / 2560 WebP 均覆盖；S1 支持张数、S2 支持单张大小"
+      "note": "9 张 / 5MB / 2560 WebP 均覆盖；S1 支持张数、S2 支持单张大小；完全正确"
     },
     "held-004": {
       "retrieval": "correct",
-      "answer": "correct",
+      "answer": "partial",
       "citation": "supported",
-      "note": "单账号单并发、全站 2 覆盖；S1 直接支持"
+      "note": "必要数字（单账号单并发、全站 2）正确；开头「可以」与并发限制存在语义冲突，判部分正确"
     },
     "held-005": {
       "retrieval": "correct",
-      "answer": "correct",
+      "answer": "partial",
       "citation": "partial",
-      "note": "可投稿/无文件按图文由 S1 支持；草稿表述由 S5（发布笔记草稿）间接支持，非改件文档直接支持"
+      "note": "允许投稿正确；未明确发布后仅按图文展示，判部分正确；S5 来自发布笔记草稿文档，不计严格直接支持"
     }
   },
   "priorRoundComparison": {
@@ -289,5 +289,15 @@
       },
       "errors": []
     }
-  ]
+  ],
+  "strictScoring": {
+    "fullyCorrect": 1,
+    "partial": 2,
+    "total": 3,
+    "technicalCompletion": "3/3",
+    "citationCoverage": "3/3",
+    "validMarkers": "5/5",
+    "directSupport": "4/5"
+  },
+  "verdict": "定向诊断 COMPLETED；不构成正式质量验收通过"
 }

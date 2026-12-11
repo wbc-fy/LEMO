@@ -1,7 +1,10 @@
 # P2-G 第五轮 RAG 专项诊断（2026-12-11，Answer-only，全部完成）
 
 > **状态：COMPLETED —— 3/3 请求完成，无超时、无回落、无重试。**
-> 本轮是定向 Answer-only 诊断（3 题），**不替代同条件 A/B，也不代表 RAG 整体质量验收**。
+> 本轮是定向 Answer-only 诊断（3 题），**不替代同条件 A/B，也不构成正式质量验收通过**。
+>
+> **严格评分（复审后口径）**：完全正确 **1/3**、部分正确 **2/3**；
+> 技术完成 3/3、引用覆盖 3/3、编号合法 5/5、**严格直接支持 4/5**。
 
 ## 1. 摘要
 
@@ -12,7 +15,8 @@
 | 知识模式 | `answer`；formal / 20 docs / 59 chunks / 59 vectors / Hybrid v4 |
 | 题目 | held-001、held-004、held-005（固定顺序） |
 | 完成 | **3 / 3** |
-| 引用 | **3 题共 5 条来源卡**；逐条语义：4 条直接支持、1 条间接支持 |
+| 引用 | **3 题共 5 条来源卡**；逐条语义：**4 条直接支持、1 条间接支持**（不计严格直接） |
+| 严格回答评分 | **完全正确 1/3、部分正确 2/3** |
 | Provider 调用 | **3**（primary 3 / fallback 0 / 429 0） |
 | 账本 | 授权 4，已用 **3**，剩余 1 |
 | 已知 Token | 输入 6,963 / 输出 163；unknown 0 |
@@ -48,7 +52,7 @@
 | 项 | 值 |
 | --- | --- |
 | 必要要点 | 9 张（✅）、5MB（✅） |
-| 正确性 | **正确** |
+| 正确性 | **完全正确** |
 | 引用 | `S1` 图片数量、`S2` 单张大小 —— **均直接支持** |
 | citationMetrics | `injected=5 / raw=2 / styled=2 / legal=2 / legalOccurrences=2 / invalid=0 / dropped=0 / unused=3 / emittedSources=2 / eventSent=true` |
 | providerTimings | `stage=done`、`httpStatus=200`、`headersMs=1526`、`firstSseDataMs=1526`、`firstTextMs=1526`、`endedMs=doneMs=2591` |
@@ -63,7 +67,7 @@
 | 项 | 值 |
 | --- | --- |
 | 必要要点 | 单账号单并发（✅）、全站 2（✅） |
-| 正确性 | **正确** |
+| 正确性 | **部分正确**：必要数字正确，但开头「可以」与并发限制存在语义冲突 |
 | 引用 | `S1` 并发 —— **直接支持** |
 | citationMetrics | `injected=5 / raw=1 / styled=1 / legal=1 / legalOccurrences=1 / invalid=0 / dropped=0 / unused=4 / emittedSources=1 / eventSent=true` |
 | providerTimings | `stage=done`、`headersMs=480`、`firstSseDataMs=480`、`firstTextMs=480`、`endedMs=doneMs=985` |
@@ -77,9 +81,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 必要要点 | 可投稿（✅）、无文件按图文展示（✅） |
-| 正确性 | **正确** |
-| 引用 | `S1` 无文件改件 —— **直接支持**；`S5` 草稿（发布笔记文档）—— **间接支持**（草稿语义成立，但来源是笔记文档，不是改件文档） |
+| 必要要点 | 可投稿（✅）、无文件按图文展示（部分） |
+| 正确性 | **部分正确**：允许投稿正确，但未明确「发布后仅按图文展示」 |
+| 引用 | `S1` 无文件改件 —— **直接支持**；`S5` 草稿（发布笔记文档）—— **不计严格直接支持**（间接） |
 | citationMetrics | `injected=5 / raw=2 / styled=2 / legal=2 / legalOccurrences=2 / invalid=0 / dropped=0 / unused=3 / emittedSources=2 / eventSent=true` |
 | providerTimings | `stage=done`、`headersMs=800`、`firstSseDataMs=800`、`firstTextMs=800`、`endedMs=doneMs=1319` |
 | 注入 | 5 条 / 172 chars / 314 tokens |
@@ -117,9 +121,12 @@
 | 维度 | 结果 |
 | --- | --- |
 | 技术完成率 | 3/3（100%），无超时 |
+| 引用覆盖 | 3/3（每题至少 1 条来源卡） |
 | 引用合法性 | 5/5 编号合法（0 非法、0 丢失） |
-| 语义支持性 | 5 条中 4 条直接支持、1 条间接支持（S5 草稿来源为笔记文档） |
-| 回答正确性 | 3/3 覆盖必要要点 |
+| 语义支持性 | 4/5 严格直接支持；1/5 间接（S5 草稿来源为发布笔记文档） |
+| 回答正确性 | **完全正确 1/3、部分正确 2/3** |
+
+**明确声明**：即使技术完成 3/3、引用覆盖 3/3，本轮也**不是**正式质量验收通过。
 
 ## 9. 预算与费用
 
