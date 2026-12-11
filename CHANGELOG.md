@@ -2,6 +2,13 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P2-G 引用诊断边界与空回答收尾（2026-12-11）
+
+- **T1 引用边界**：`invalid` 不再要求 ≤ `styled`（原始非法引用被清洗移除属正常），改为 ≤ `raw + styled`；`dropped` 按原始→清洗后→最终输出三段合法出现次数计算；TS/PB 同步；新增清洗移除、合法替换、重复引用、过滤丢失用例。
+- **T2 取消与 timing**：用户主动取消标记 `stage=cancelled`（不再用 `headers_timeout` 冒充）；路由 aborted 分支保留 ProviderError 自带 timing；工具轮直接抛带 timing 的错误时，降级收尾不吞且不重复上抛；回落混合 timing 仍记为已知限制。
+- **T3 空回答**：仅 `DONE`、无正文且无工具调用判为空回答失败；纯工具调用流程保留。
+- **证据口径**：整改证据 README 明确实际执行的是带整改的工作树；原始实验 JSON 未改动。
+
 ## 未发布 · P2-G 引用约束与 Provider 超时诊断整改（2026-12-11）
 
 - **S1 PocketBase 同步**：`agent.pb.js` 指标白名单同步 `citations` 与 `providerTimings`（同枚举/范围/ISO/语义约束）；旧版指标继续兼容；非法指标仍整条丢弃但结算照常；4000 字符超限时保留原指标、剥离新增字段。真实 PB 集成测试断言 citations、providerTimings 与原有检索指标同时落库。

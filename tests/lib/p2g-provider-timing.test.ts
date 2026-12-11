@@ -143,7 +143,7 @@ describe("Provider 分阶段超时（fake provider）", () => {
       caught = error;
     }
     expect((caught as ProviderError).timing).toMatchObject({
-      stage: "headers_timeout",
+      stage: "cancelled",
       aborted: true,
       errorKind: "cancelled",
     });

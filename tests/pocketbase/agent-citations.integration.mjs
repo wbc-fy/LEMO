@@ -415,9 +415,41 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
       },
       { ...validMetrics, citations: { ...validMetrics.citations, eventSent: false } },
       { ...validMetrics, citations: { ...validMetrics.citations, legalOccurrences: 99 } },
+      { ...validMetrics, citations: { ...validMetrics.citations, legal: 2 } },
       { ...validMetrics, providerTimings: [{ ...validMetrics.providerTimings[0], stage: "made_up" }] },
       { ...validMetrics, providerTimings: [{ ...validMetrics.providerTimings[0], endedMs: -1 }] },
     ];
+
+    /* T1：无效引用被清洗移除后，invalid > styled 是合法组合，不应整条拒绝。 */
+    const cleaned = {
+      ...validMetrics,
+      citations: {
+        injected: 1,
+        raw: 2,
+        styled: 1,
+        legal: 1,
+        legalOccurrences: 1,
+        invalid: 1,
+        dropped: 1,
+        unused: 0,
+        emittedSources: 1,
+        eventSent: true,
+      },
+    };
+    const cleanedId = "req-metrics-cleaned-" + randomBytes(5).toString("hex");
+    assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "consume", requestId: cleanedId,
+    }, headers)).status, 200);
+    const cleanedSettle = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
+      action: "tokens", requestId: cleanedId, input: 1, output: 1, status: "done", usageState: "complete",
+      knowledgeMetrics: cleaned,
+    }, headers);
+    assert.equal(cleanedSettle.status, 200, JSON.stringify(cleanedSettle.body));
+    const cleanedRows = ok(await superuser.request(
+      "GET",
+      `/api/collections/agent_usage_requests/records?filter=${encodeURIComponent(`requestId = "${cleanedId}"`)}&perPage=1`,
+    ));
+    assert.deepEqual(cleanedRows.items[0].knowledgeMetrics?.citations, cleaned.citations);
     for (let i = 0; i < invalidVariants.length; i += 1) {
       const rid = "req-metrics-invalid-" + i + "-" + randomBytes(4).toString("hex");
       assert.equal((await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {

@@ -222,6 +222,8 @@ function canonicalMarkerNumber(digits: string, valid: Set<number>): number | nul
 export function citationDiagnostics(input: {
   rawText: string;
   styledText: string;
+  /** 最终输出（引用过滤后）。缺省时按 styled 推算，dropped 只统计清洗阶段。 */
+  finalText?: string;
   validMarkers: number[];
   usedMarkers: number[];
   injectedCount: number;
@@ -232,14 +234,20 @@ export function citationDiagnostics(input: {
   const styledMatches = markerMatches(input.styledText);
   const rawValid = rawMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
   const styledValid = styledMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const finalText = input.finalText ?? input.styledText;
+  const finalMatches = markerMatches(finalText);
+  const finalValid = finalMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
   const rawInvalid = rawMatches.length - rawValid;
   const styledInvalid = styledMatches.length - styledValid;
-  const legalOccurrences = styledValid;
+  /* 非法出现次数按"原始 + 清洗后"两段实际观察计数；清洗移除的非法标记不因此整条拒绝。 */
+  const invalid = rawInvalid + Math.max(0, styledInvalid - rawInvalid);
+  /* 合法出现次数：以最终输出为准（过滤后只剩合法编号）。 */
+  const legalOccurrences = finalValid;
   const legal = new Set(input.usedMarkers).size;
   const emittedSources = Math.max(0, input.emittedSources);
-  const invalid = rawInvalid + Math.max(0, styledInvalid - rawInvalid);
+  /* 真实丢失：原始合法 → 清洗后合法 → 最终合法，三段非负差之和。 */
   const dropped =
-    Math.max(0, rawValid - styledValid) + Math.max(0, styledValid - legalOccurrences);
+    Math.max(0, rawValid - styledValid) + Math.max(0, styledValid - finalValid);
   const unused = Math.max(0, input.injectedCount - legal);
   return {
     injected: Math.max(0, input.injectedCount),

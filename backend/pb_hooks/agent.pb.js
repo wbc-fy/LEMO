@@ -338,9 +338,12 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
             isInt(c.emittedSources, 0, 1000) &&
             typeof c.eventSent === "boolean" &&
             c.eventSent === (c.emittedSources > 0) &&
-            c.legal <= c.styled &&
+            /* T1：invalid 可能来自已被清洗的原始非法引用，不要求 ≤ styled；
+               其余关系仍须自洽（去重来源 ≤ 出现次数 ≤ 清洗后标记数）。 */
+            c.legal <= c.legalOccurrences &&
             c.legalOccurrences <= c.styled &&
-            c.invalid <= c.styled &&
+            c.invalid <= c.raw + c.styled &&
+            c.dropped <= c.raw + c.styled &&
             c.unused <= c.injected;
         }
         /* P2-G R4：Provider 分阶段耗时（脱敏；旧行可缺省）。 */

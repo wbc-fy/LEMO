@@ -65,6 +65,17 @@ const server = createServer((req, res) => {
       /* 有响应头但没有 SSE data 行。 */
       return;
     }
+    if (hang === "empty_done") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      /* 只有 DONE：没有正文、没有工具调用。 */
+      res.write("data: [DONE]\n\n");
+      res.end();
+      return;
+    }
     if (hang === "empty") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",

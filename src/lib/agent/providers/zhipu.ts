@@ -95,7 +95,8 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   };
   const abortError = (message: string, status: number) => {
     timing.aborted = true;
-    timing.stage = abortStage();
+    /* 用户主动取消不能用 timeout 阶段冒充：只有 TimeoutError 才落到 *_timeout。 */
+    timing.stage = wasTimeout() ? abortStage() : "cancelled";
     timing.endedMs = elapsed();
     timing.errorKind = wasTimeout() ? "timeout" : "cancelled";
     return new ProviderError(message, status, { timing: { ...timing } });

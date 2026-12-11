@@ -319,9 +319,12 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       !isInt(row.emittedSources, 0, 1000) ||
       typeof row.eventSent !== "boolean" ||
       row.eventSent !== (row.emittedSources > 0) ||
-      row.legal > row.styled ||
+      /* T1：invalid 允许来自"已删除的原始非法引用"，不再要求 ≤ styled；
+         其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
+      row.legal > row.legalOccurrences ||
       row.legalOccurrences > row.styled ||
-      row.invalid > row.styled ||
+      row.invalid > row.raw + row.styled ||
+      row.dropped > row.raw + row.styled ||
       row.unused > row.injected
     ) {
       return null;

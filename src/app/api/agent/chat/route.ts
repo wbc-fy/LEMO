@@ -622,21 +622,27 @@ export async function POST(req: Request) {
               break;
             }
           }
+          /* T3：只有 DONE、没有有效正文也没有有效工具调用 → 视为空回答失败，
+             不能伪装成正常完成。纯工具调用仍保留（toolResults 非空即放行）。 */
+          if (status === "done" && text.trim() === "" && toolResults.length === 0) {
+            status = "error";
+            errorMessage = "小乐这次没有生成有效内容，请重试";
+          }
         } catch (e) {
+          /* T2：取消分支同样保留已取得的异常 timing（ProviderError 自带），
+             否则用户主动取消会把最后的阶段信息丢掉。 */
+          if (e instanceof ProviderError) {
+            providerStatus = e.status;
+            providerCode = e.providerCode;
+            providerType = e.providerType;
+            retryAfterMs = e.retryAfterMs;
+            if (e.timing) providerTimings.push(e.timing);
+          }
           if (req.signal.aborted) {
             status = "aborted";
           } else {
             status = "error";
-            if (e instanceof ProviderError) {
-              errorMessage = e.message;
-              providerStatus = e.status;
-              providerCode = e.providerCode;
-              providerType = e.providerType;
-              retryAfterMs = e.retryAfterMs;
-              if (e.timing) providerTimings.push(e.timing);
-            } else {
-              errorMessage = "小乐开了个小差，请重试";
-            }
+            errorMessage = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
           }
         } finally {
           /* 先让 styler 收尾，再经过引用过滤并 flush。顺序与推流一致：
@@ -663,6 +669,7 @@ export async function POST(req: Request) {
           knowledgeMetrics.citations = citationDiagnostics({
             rawText: rawProviderText,
             styledText: styledProviderText,
+            finalText: text,
             validMarkers: validCitationNumbers,
             usedMarkers: [...usedMarkers],
             injectedCount: injectedEvidenceCount,

@@ -705,6 +705,34 @@ describe("S3 Provider 启动状态与真实零用量", () => {
     expect(settlement()).toMatchObject({ input: 0, output: 0, usageState: "unknown" });
   });
 
+  it("T3 只有 DONE、无正文也无工具调用 → 判为空回答失败，不假装完成", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(() => [{ kind: "finish" }]);
+
+    const { events, text } = await invoke();
+
+    expect(text.trim()).toBe("");
+    expect(events.some((item) => item.event === "error")).toBe(true);
+    expect(events.some((item) => item.event === "done")).toBe(false);
+    expect(settlement()).toMatchObject({ usageState: "unknown" });
+  });
+
+  it("T3 纯工具调用仍保留：无正文但有工具结果时不判空回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(() => [
+      { kind: "tool", id: "c1", name: "calculate_scale", args: JSON.stringify({ modelHeightMm: 18000, scaleDenominator: 144 }) },
+      { kind: "finish" },
+    ]);
+
+    const { events } = await invoke();
+
+    expect(events.some((item) => item.event === "tool_start")).toBe(true);
+    expect(events.some((item) => item.event === "tool_result")).toBe(true);
+    expect(events.some((item) => item.event === "done")).toBe(true);
+  });
+
   it("拿到 usage 后失败：保留已产生的 token，usageState=partial", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "false";
     process.env.LEMO_KNOWLEDGE_MODE = "off";
