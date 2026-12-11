@@ -183,3 +183,83 @@ export function findInvalidMarkers(text: string, validMarkers: number[]): number
   }
   return bad;
 }
+
+/** 引用链路诊断计数（只记数量，不记原文/提示词/私人内容）。 */
+export type CitationDiagnostics = {
+  /** 最终实际注入的证据条数 */
+  injected: number;
+  /** Provider 原始输出里的引用标记出现次数（含非法） */
+  raw: number;
+  /** 风格清洗后、引用过滤前的引用标记出现次数 */
+  styled: number;
+  /** 过滤后实际保留的合法引用数（去重来源） */
+  legal: number;
+  /** 风格清洗后合法引用的出现次数（不去重；重复引用不丢） */
+  legalOccurrences: number;
+  /** 非法编号出现次数（前导零/超长/不在最终白名单） */
+  invalid: number;
+  /** 清洗/过滤链路中真正丢失的合法标记数 */
+  dropped: number;
+  /** 已注入但最终未被引用的证据数（去重来源） */
+  unused: number;
+  /** 实际发送 citations 事件的来源条数 */
+  emittedSources: number;
+  /** 是否发送了 citations 事件 */
+  eventSent: boolean;
+};
+
+function markerMatches(text: string) {
+  return [...String(text ?? "").matchAll(/\[S(\d+)\]/g)];
+}
+
+/** 与 citationFilter 的 isAllowed 同一规则：无前导零、安全整数、在最终白名单。 */
+function canonicalMarkerNumber(digits: string, valid: Set<number>): number | null {
+  const number = Number(digits);
+  if (!Number.isSafeInteger(number) || String(number) !== digits) return null;
+  return valid.has(number) ? number : null;
+}
+
+export function citationDiagnostics(input: {
+  rawText: string;
+  styledText: string;
+  /** 最终输出（引用过滤后）。缺省时按 styled 推算，dropped 只统计清洗阶段。 */
+  finalText?: string;
+  validMarkers: number[];
+  usedMarkers: number[];
+  injectedCount: number;
+  emittedSources: number;
+}): CitationDiagnostics {
+  const valid = new Set(input.validMarkers);
+  const rawMatches = markerMatches(input.rawText);
+  const styledMatches = markerMatches(input.styledText);
+  const rawValid = rawMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const styledValid = styledMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const finalText = input.finalText ?? input.styledText;
+  const finalMatches = markerMatches(finalText);
+  const finalValid = finalMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const rawInvalid = rawMatches.length - rawValid;
+  const styledInvalid = styledMatches.length - styledValid;
+  /* 非法出现次数按"原始 + 清洗后"两段实际观察计数；清洗移除的非法标记不因此整条拒绝。 */
+  const invalid = rawInvalid + Math.max(0, styledInvalid - rawInvalid);
+  /* 合法出现次数：以最终输出为准（过滤后只剩合法编号）。 */
+  const legalOccurrences = finalValid;
+  const legal = new Set(input.usedMarkers).size;
+  const emittedSources = Math.max(0, input.emittedSources);
+  /* 真实丢失：原始合法 → 清洗后合法 → 最终合法，三段非负差之和。 */
+  const dropped =
+    Math.max(0, rawValid - styledValid) + Math.max(0, styledValid - finalValid);
+  const unused = Math.max(0, input.injectedCount - legal);
+  return {
+    injected: Math.max(0, input.injectedCount),
+    raw: rawMatches.length,
+    styled: styledMatches.length,
+    legal,
+    legalOccurrences,
+    invalid,
+    dropped,
+    unused,
+    emittedSources,
+    eventSent: emittedSources > 0,
+  };
+}
+

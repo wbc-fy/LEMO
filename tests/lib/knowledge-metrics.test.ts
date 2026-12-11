@@ -30,6 +30,54 @@ function metrics(patch: Record<string, unknown> = {}) {
   };
 }
 
+describe("P2-G 引用与 Provider 分阶段指标", () => {
+  const citations = {
+    injected: 2,
+    raw: 2,
+    styled: 2,
+    legal: 1,
+    legalOccurrences: 2,
+    invalid: 0,
+    dropped: 0,
+    unused: 1,
+    emittedSources: 1,
+    eventSent: true,
+  };
+  const providerTimings = [
+    {
+      stage: "done",
+      httpStatus: 200,
+      requestStartedAt: "2026-12-11T02:00:00.000Z",
+      headersMs: 120,
+      firstSseDataMs: 180,
+      firstTextMs: 300,
+      endedMs: 900,
+      doneMs: 900,
+      aborted: false,
+      errorKind: null,
+    },
+  ];
+
+  it("合法引用计数与 Provider 耗时可通过清洗并保留", () => {
+    const cleaned = sanitizeKnowledgeMetrics(metrics({ citations, providerTimings }));
+    expect(cleaned?.citations).toEqual(citations);
+    expect(cleaned?.providerTimings).toEqual(providerTimings);
+  });
+
+  it("eventSent 与来源数不一致、非法阶段 → 拒绝整条指标", () => {
+    expect(
+      sanitizeKnowledgeMetrics(metrics({ citations: { ...citations, eventSent: false } })),
+    ).toBeNull();
+    expect(
+      sanitizeKnowledgeMetrics(metrics({ providerTimings: [{ ...providerTimings[0], stage: "made_up" }] })),
+    ).toBeNull();
+  });
+
+  it("旧指标没有新字段仍然可用", () => {
+    expect(sanitizeKnowledgeMetrics(metrics())).not.toBeNull();
+  });
+});
+
 describe("P2-F1 / R1 知识指标聚合", () => {
   it("百分位与日期窗口", () => {
     expect(percentile([1, 2, 3, 4], 0.5)).toBe(2.5);

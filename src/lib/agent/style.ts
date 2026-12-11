@@ -49,6 +49,10 @@ export function createReplyStyler() {
     push(text: string): string {
       return read(text, false);
     },
+    /** 尚未输出的缓冲内容（字素半个 + 未闭合括号候选）；用于"是否已有有效正文"的非破坏性判断。 */
+    pending(): string {
+      return pendingGrapheme + pendingFace;
+    },
     finish(completed: boolean): string {
       const tail = read("", true);
       return completed ? tail + (lastFace || FALLBACK_KAOMOJI) : tail;

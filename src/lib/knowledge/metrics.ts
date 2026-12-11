@@ -1,5 +1,8 @@
 import "server-only";
 
+import type { ProviderTiming } from "@/lib/agent/providers/types";
+import type { CitationDiagnostics } from "./citations";
+
 /**
  * P2-F1 / R1：知识检索运行指标（**不含用户内容/凭据**）。
  *
@@ -57,6 +60,10 @@ export type KnowledgeMetrics = {
     limit: number;
     scope: "process_since_start";
   };
+  /** Answer 引用链路计数（不含原文/提示词/私人内容）；旧行可缺省。 */
+  citations?: CitationDiagnostics;
+  /** Provider 分阶段耗时（脱敏）；旧行可缺省。 */
+  providerTimings?: ProviderTiming[];
 };
 
 export function emptyKnowledgeMetrics(input: {
@@ -149,6 +156,18 @@ const RETRIEVAL_REASONS = [
   "already_retrieved",
 ] as const;
 const EVIDENCE_STATUS = ["sufficient", "insufficient", "conflict", "none"] as const;
+const PROVIDER_STAGES = [
+  "done",
+  "headers_timeout",
+  "sse_timeout",
+  "text_timeout",
+  "stream_interrupted",
+  "empty_stream",
+  "premature_eof",
+  "http_error",
+  "cancelled",
+] as const;
+const PROVIDER_ERROR_KINDS = ["timeout", "cancelled", "http_error", "stream_error"] as const;
 
 /**
  * ISO 8601 完整格式（S3）：必须带日期、时间、秒与时区（Z 或 ±HH:MM），
@@ -207,7 +226,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
 
   const raw = obj(value);
   if (!raw) return null;
-  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency"])) {
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings"])) {
     return null;
   }
   if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
@@ -281,6 +300,98 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
   ) {
     return null;
   }
+
+  /* 引用诊断与 Provider 分阶段耗时：只做数量/枚举/时间校验，不含原文。旧行缺省即不输出。 */
+  let citations: CitationDiagnostics | undefined;
+  if (raw.citations !== undefined) {
+    const row = obj(raw.citations);
+    if (
+      !row ||
+      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent"]) ||
+      !isInt(row.injected, 0, 1000) ||
+      !isInt(row.raw, 0, 1000) ||
+      !isInt(row.styled, 0, 1000) ||
+      !isInt(row.legal, 0, 1000) ||
+      !isInt(row.legalOccurrences, 0, 1000) ||
+      !isInt(row.invalid, 0, 1000) ||
+      !isInt(row.dropped, 0, 1000) ||
+      !isInt(row.unused, 0, 1000) ||
+      !isInt(row.emittedSources, 0, 1000) ||
+      typeof row.eventSent !== "boolean" ||
+      row.eventSent !== (row.emittedSources > 0) ||
+      /* T1：invalid 允许来自"已删除的原始非法引用"，不再要求 ≤ styled；
+         其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
+      row.legal > row.legalOccurrences ||
+      row.legalOccurrences > row.styled ||
+      row.invalid > row.raw + row.styled ||
+      row.dropped > row.raw + row.styled ||
+      row.unused > row.injected
+    ) {
+      return null;
+    }
+    citations = {
+      injected: row.injected,
+      raw: row.raw,
+      styled: row.styled,
+      legal: row.legal,
+      legalOccurrences: row.legalOccurrences,
+      invalid: row.invalid,
+      dropped: row.dropped,
+      unused: row.unused,
+      emittedSources: row.emittedSources,
+      eventSent: row.eventSent,
+    };
+  }
+
+  let providerTimings: ProviderTiming[] | undefined;
+  if (raw.providerTimings !== undefined) {
+    if (!Array.isArray(raw.providerTimings) || raw.providerTimings.length > 8) return null;
+    const list: ProviderTiming[] = [];
+    for (const value of raw.providerTimings) {
+      const row = obj(value);
+      if (
+        !row ||
+        !onlyKeys(row, [
+          "stage",
+          "httpStatus",
+          "requestStartedAt",
+          "headersMs",
+          "firstSseDataMs",
+          "firstTextMs",
+          "endedMs",
+          "doneMs",
+          "aborted",
+          "errorKind",
+        ]) ||
+        !isEnum(row.stage, PROVIDER_STAGES) ||
+        (row.httpStatus !== null && !isInt(row.httpStatus, 100, 599)) ||
+        !isFullIso(row.requestStartedAt) ||
+        (row.headersMs !== null && !isNum(row.headersMs, 0, 600000)) ||
+        (row.firstSseDataMs !== null && !isNum(row.firstSseDataMs, 0, 600000)) ||
+        (row.firstTextMs !== null && !isNum(row.firstTextMs, 0, 600000)) ||
+        (row.endedMs !== null && !isNum(row.endedMs, 0, 600000)) ||
+        (row.doneMs !== null && !isNum(row.doneMs, 0, 600000)) ||
+        typeof row.aborted !== "boolean" ||
+        (row.errorKind !== null && !isEnum(row.errorKind, PROVIDER_ERROR_KINDS))
+      ) {
+        return null;
+      }
+      list.push({
+        stage: row.stage,
+        httpStatus: row.httpStatus,
+        requestStartedAt: row.requestStartedAt,
+        headersMs: row.headersMs,
+        firstSseDataMs: row.firstSseDataMs,
+        firstTextMs: row.firstTextMs,
+        endedMs: row.endedMs,
+        doneMs: row.doneMs,
+        aborted: row.aborted,
+        errorKind: row.errorKind,
+      });
+    }
+    providerTimings = list;
+  }
+
   /* 检索状态语义一致性（S3）：三态与 skipped/retrieved/skipReason/health 必须互相自洽，
      且与实际产出口径一致（route.ts 里 retrievalState 由 guard.hasRetrieved() 推导）。 */
   const zeroEvidence =
@@ -372,5 +483,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       limit: concurrency.limit,
       scope: "process_since_start",
     },
+    ...(citations ? { citations } : {}),
+    ...(providerTimings ? { providerTimings } : {}),
   };
 }

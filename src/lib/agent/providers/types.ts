@@ -14,10 +14,37 @@ export type ToolDef = {
 
 export type AgentRequest = { messages: ChatMessage[]; tools: ToolDef[] };
 
+export type ProviderTimingStage =
+  | "done"
+  | "headers_timeout"
+  | "sse_timeout"
+  | "text_timeout"
+  | "stream_interrupted"
+  | "empty_stream"
+  | "premature_eof"
+  | "http_error"
+  | "cancelled";
+
+/** 供应商请求分阶段耗时（脱敏；不保存请求头、提示词或响应正文）。 */
+export type ProviderTiming = {
+  stage: ProviderTimingStage;
+  httpStatus: number | null;
+  requestStartedAt: string;
+  headersMs: number | null;
+  firstSseDataMs: number | null;
+  firstTextMs: number | null;
+  /** 异常结束耗时（成功时与 doneMs 相同） */
+  endedMs: number | null;
+  doneMs: number | null;
+  aborted: boolean;
+  errorKind: "timeout" | "cancelled" | "http_error" | "stream_error" | null;
+};
+
 export type ProviderEvent =
   | { kind: "text"; text: string }
   | { kind: "tool"; id: string; name: string; args: string }
   | { kind: "usage"; input: number; output: number }
+  | { kind: "timing"; timing: ProviderTiming }
   | { kind: "finish" };
 
 export interface AgentProvider {
@@ -47,22 +74,30 @@ export type AgentEvent =
       providerType?: string | null;
       /** Retry-After 折算毫秒；供应商没返回则为 null */
       retryAfterMs?: number | null;
-    };
+    }
+  | { type: "provider_timing"; timing: ProviderTiming };
 
 export class ProviderError extends Error {
   readonly providerCode: string | null;
   readonly providerType: string | null;
   readonly retryAfterMs: number | null;
+  readonly timing: ProviderTiming | null;
 
   constructor(
     message: string,
     public status: number,
-    meta: { providerCode?: string | null; providerType?: string | null; retryAfterMs?: number | null } = {},
+    meta: {
+      providerCode?: string | null;
+      providerType?: string | null;
+      retryAfterMs?: number | null;
+      timing?: ProviderTiming | null;
+    } = {},
   ) {
     super(message);
     this.providerCode = meta.providerCode ?? null;
     this.providerType = meta.providerType ?? null;
     this.retryAfterMs =
       meta.retryAfterMs == null || !Number.isFinite(Number(meta.retryAfterMs)) ? null : Number(meta.retryAfterMs);
+    this.timing = meta.timing ?? null;
   }
 }

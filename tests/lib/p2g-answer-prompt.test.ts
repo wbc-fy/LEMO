@@ -1,0 +1,45 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { buildContextMessages } from "../../src/lib/agent/context";
+import { ANSWER_CAPABILITY_PROMPT, SYSTEM_PROMPT } from "../../src/lib/agent/prompts";
+
+/**
+ * R1/R2：Answer 模式引用与相关性提示词。
+ * 只检查提示词约束与示例来源，不调用模型。
+ */
+describe("Answer 引用提示词", () => {
+  it("要求事实后标注实际证据编号，并允许连续引用", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("对应事实之后");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("[S1][S3]");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("必要的数据符号");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("只能引用本轮最终实际注入的编号");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("不得虚构编号");
+  });
+
+  it("要求证据不足时明确说明、不编造引用", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("现有公开资料不足以确认");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("没有给出编号时不要补引用");
+  });
+
+  it("限定只回答当前问题，避免混淆不同功能", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("只回答当前问题直接相关的事实");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("笔记、改件、预拼装");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("不要复述全部检索结果");
+  });
+
+  it("示例是独立合成数据，不含冻结评测题的标准答案", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("合成数据");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("示例功能 A");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("单帖最多 9 张图片");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("同一账号同一时间只能有一个问题");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("没有模型文件的改件按图文");
+  });
+
+  it("Off/Shadow 不加载 Answer 提示词", () => {
+    const messages = buildContextMessages([], "普通问题", { appendUser: true });
+    const system = messages.find((message) => message.role === "system")?.content ?? "";
+    expect(system).toBe(SYSTEM_PROMPT);
+    expect(system).not.toContain("本轮启用了站内公开帮助文档检索");
+  });
+});

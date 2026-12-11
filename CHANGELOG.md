@@ -2,6 +2,22 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P2-G 引用诊断边界与空回答收尾（2026-12-11）
+
+- **T1 引用边界**：`invalid` 不再要求 ≤ `styled`（原始非法引用被清洗移除属正常），改为 ≤ `raw + styled`；`dropped` 按原始→清洗后→最终输出三段合法出现次数计算；TS/PB 同步；新增清洗移除、合法替换、重复引用、过滤丢失用例。
+- **T2 取消与 timing**：用户主动取消标记 `stage=cancelled`（不再用 `headers_timeout` 冒充）；路由 aborted 分支保留 ProviderError 自带 timing；工具轮直接抛带 timing 的错误时，降级收尾不吞且不重复上抛；回落混合 timing 仍记为已知限制。
+- **T3 空回答**：仅 `DONE`、无正文且无工具调用判为空回答失败；纯工具调用流程保留。
+- **证据口径**：整改证据 README 明确实际执行的是带整改的工作树；原始实验 JSON 未改动。
+
+## 未发布 · P2-G 引用约束与 Provider 超时诊断整改（2026-12-11）
+
+- **S1 PocketBase 同步**：`agent.pb.js` 指标白名单同步 `citations` 与 `providerTimings`（同枚举/范围/ISO/语义约束）；旧版指标继续兼容；非法指标仍整条丢弃但结算照常；4000 字符超限时保留原指标、剥离新增字段。真实 PB 集成测试断言 citations、providerTimings 与原有检索指标同时落库。
+- **S2 运行器闭环**：实验结果写入 `citationMetrics` 与 `providerTimings`（缺失为 null，不伪造 0）；fake provider 端到端演练已产出真实落库记录与运行器 JSON。
+- **S3 引用计数**：与过滤器同规则（无前导零、安全整数、白名单）；区分出现次数与去重来源（`legalOccurrences` / `legal`）；`dropped` 只按清洗/过滤实际丢失计算，重复合法引用不算丢失；覆盖前导零、超长编号、跨分片、风格清洗新增/移除、无引用、未使用证据。
+- **S4 超时口径**：区分用户取消（`cancelled`）与真正超时；新增异常结束耗时 `endedMs`；空流 `empty_stream`、提前 EOF `premature_eof` 不再伪装完成；工具轮 timing 逐轮上抛；回落下的 timing 混合语义记为已知限制（本轮仍禁止回落）。
+- **R1/R2 提示词未改动。**
+- **验证**：fake provider 覆盖分段超时/取消/空流/提前 EOF；真实 PB 集成 12/12；hooks 23/23；新增/扩展测试全绿，零真实模型调用。
+
 ## 未发布 · P2-G 第四轮 RAG 专项诊断（Answer-only）：2/3 完成、引用 0/2（2026-12-11）
 
 - **检索 3/3 正确**；held-001/held-004 回答正确，但两条均无引用（**未发送 `citations` 事件**）。

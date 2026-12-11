@@ -104,7 +104,34 @@ beforeAll(async () => {
                 settleStatus: "ok",
                 inputTokens: 10,
                 outputTokens: 5,
-                knowledgeMetrics: null,
+                knowledgeMetrics: {
+                  citations: {
+                    injected: 1,
+                    raw: 1,
+                    styled: 1,
+                    legal: 1,
+                    legalOccurrences: 1,
+                    invalid: 0,
+                    dropped: 0,
+                    unused: 0,
+                    emittedSources: 1,
+                    eventSent: true,
+                  },
+                  providerTimings: [
+                    {
+                      stage: "done",
+                      httpStatus: 200,
+                      requestStartedAt: "2026-12-11T00:00:00.000Z",
+                      headersMs: 10,
+                      firstSseDataMs: 20,
+                      firstTextMs: 30,
+                      endedMs: 50,
+                      doneMs: 50,
+                      aborted: false,
+                      errorKind: null,
+                    },
+                  ],
+                },
               }
             : {
                 state: "settled",
@@ -320,6 +347,8 @@ describe("运行器强制停止（fake web，不调真实接口）", () => {
     expect(payload.identity.instance.restarted).toBe(true);
     expect(payload.identity.instance.startedAtStart).toBe(INSTANCE_START);
     expect(payload.identity.instance.startedAtEnd).not.toBe(INSTANCE_START);
+    expect(payload.results[0].citationMetrics).toMatchObject({ injected: 1, legal: 1, eventSent: true });
+    expect(payload.results[0].providerTimings?.[0]).toMatchObject({ stage: "done", doneMs: 50 });
 
     const after = JSON.parse(readFileSync(ledger, "utf8"));
     expect(after.used).toBe(9);

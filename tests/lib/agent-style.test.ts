@@ -55,4 +55,19 @@ describe("小乐回复风格兜底", () => {
     const styler = createReplyStyler();
     expect(styler.push("长度（125") + styler.finish(false)).toBe("长度（125");
   });
+
+  it("pending 只读窥视缓冲内容，不改变后续输出", () => {
+    const styler = createReplyStyler();
+    expect(styler.push("好")).toBe("");
+    expect(styler.pending()).toBe("好");
+    /* 再取一次结果一致，不破坏缓冲区。 */
+    expect(styler.pending()).toBe("好");
+    expect(styler.finish(true)).toBe("好(＾▽＾)");
+  });
+
+  it("pending 不包含自动追加的颜文字", () => {
+    const styler = createReplyStyler();
+    expect(styler.push("")).toBe("");
+    expect(styler.pending()).toBe("");
+  });
 });

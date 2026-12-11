@@ -1,7 +1,7 @@
 import "server-only";
 
 import { findTool, TOOL_REGISTRY } from "./registry";
-import type { AgentEvent, AgentProvider, ChatMessage, UsageState } from "./providers/types";
+import { ProviderError, type AgentEvent, type AgentProvider, type ChatMessage, type ProviderTiming, type UsageState } from "./providers/types";
 
 const MAX_TOOL_CALLS = Number(process.env.LEMO_AI_MAX_TOOL_CALLS ?? 3);
 /** 第二轮起的轮内上限：免费档排队时不让模型空等吃满全局 60s，到点走确定性兜底 */
@@ -55,6 +55,9 @@ export async function* runAgent(opts: {
   let calledRounds = 0;
   let failed = false;
   const results: { name: string; result: unknown }[] = [];
+  /* T2：已上抛过的 timing 指纹，避免"provider 先 yield 再抛"时重复记录。 */
+  const emittedTimings = new Set<string>();
+  const timingKey = (timing: ProviderTiming) => JSON.stringify(timing);
 
   const usageStateOf = (): UsageState => {
     if (!usageSeen) return "unknown";
@@ -89,6 +92,9 @@ export async function* runAgent(opts: {
           usageSeen = true;
           input += ev.input;
           output += ev.output;
+        } else if (ev.kind === "timing") {
+          emittedTimings.add(timingKey(ev.timing));
+          yield { type: "provider_timing", timing: ev.timing };
         }
       }
       roundCompleted = true;
@@ -96,6 +102,13 @@ export async function* runAgent(opts: {
     } catch (e) {
       failed = true;
       if (roundUsage) completeRounds += 1; // 本轮拿到过 usage：算"部分完整"
+      /* T2：异常自带的分阶段耗时不能因为"降级收尾"被吞掉；
+         若 provider 已先 yield 过同一 timing，则不重复上抛。 */
+      const errorTiming = e instanceof ProviderError ? e.timing : null;
+      if (errorTiming && !emittedTimings.has(timingKey(errorTiming))) {
+        emittedTimings.add(timingKey(errorTiming));
+        yield { type: "provider_timing", timing: errorTiming };
+      }
       // 首轮失败 = 诚实报错；但先把已取得的用量交出去
       if (calls === 0) {
         yield { type: "usage", input, output, state: usageStateOf() };
