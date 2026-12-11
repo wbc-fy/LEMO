@@ -60,7 +60,7 @@ async function startFake(env: Record<string, string>): Promise<number> {
   return port;
 }
 
-async function drain(port: number, timeoutMs: number): Promise<ProviderEvent[]> {
+async function drain(port: number, timeoutMs: number, controller?: AbortController): Promise<ProviderEvent[]> {
   process.env.LEMO_AI_BASE_URL = `http://127.0.0.1:${port}/v1`;
   process.env.LEMO_AI_API_KEY = "test-fake-key-0123456789abcdef";
   process.env.LEMO_AI_MODEL = "glm-4.7-flashx";
@@ -68,7 +68,8 @@ async function drain(port: number, timeoutMs: number): Promise<ProviderEvent[]> 
   delete process.env.LEMO_AI_EVAL_CALL_BUDGET;
   const request = { messages: [{ role: "user" as const, content: "hi" }], tools: [] };
   const events: ProviderEvent[] = [];
-  for await (const event of zhipuProvider.complete(request as never, AbortSignal.timeout(timeoutMs))) {
+  const signal = controller ? controller.signal : AbortSignal.timeout(timeoutMs);
+  for await (const event of zhipuProvider.complete(request as never, signal)) {
     events.push(event);
   }
   return events;
@@ -129,6 +130,54 @@ describe("Provider 分阶段超时（fake provider）", () => {
     const timing = (caught as ProviderError).timing;
     expect(timing).toMatchObject({ stage: "text_timeout", aborted: true, errorKind: "timeout", firstTextMs: null });
     expect(timing?.firstSseDataMs).not.toBeNull();
+  });
+
+  it("用户主动取消 ≠ 超时：errorKind=cancelled", async () => {
+    const port = await startFake({ FAKE_PROVIDER_HANG: "headers" });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 150);
+    let caught: unknown;
+    try {
+      await drain(port, 5000, controller);
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as ProviderError).timing).toMatchObject({
+      stage: "headers_timeout",
+      aborted: true,
+      errorKind: "cancelled",
+    });
+    expect((caught as ProviderError).timing?.endedMs).not.toBeNull();
+  });
+
+  it("空流 → empty_stream，不伪装成正常完成", async () => {
+    const port = await startFake({ FAKE_PROVIDER_HANG: "empty" });
+    let caught: unknown;
+    try {
+      await drain(port, 5000);
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as ProviderError).timing).toMatchObject({
+      stage: "empty_stream",
+      errorKind: "stream_error",
+    });
+    expect((caught as ProviderError).timing?.endedMs).not.toBeNull();
+  });
+
+  it("提前 EOF（无 [DONE]）→ premature_eof，不伪装成正常完成", async () => {
+    const port = await startFake({ FAKE_PROVIDER_HANG: "premature" });
+    let caught: unknown;
+    try {
+      await drain(port, 5000);
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as ProviderError).timing).toMatchObject({
+      stage: "premature_eof",
+      errorKind: "stream_error",
+    });
+    expect((caught as ProviderError).timing?.endedMs).not.toBeNull();
   });
 
   it("正常结束 → done，并记录响应头/SSE/首字耗时", async () => {

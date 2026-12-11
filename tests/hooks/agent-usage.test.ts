@@ -174,6 +174,97 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
     expect(upserts.every((q) => q.params.err === 0 && q.params.abort === 0 && q.params.ftm === 0)).toBe(true);
   });
 
+  it("P2-G 新增 citations/providerTimings 合法通过；非法仍整条丢弃；超限保留原指标", async () => {
+    const valid = {
+      mode: "answer",
+      retrievalState: "started",
+      skipped: false,
+      skipReason: null,
+      retrieved: true,
+      health: { outcome: "ok", cached: false, networkCalls: 1, elapsedMs: 5 },
+      retrieval: { outcome: "ok", reason: null, status: null, evidenceStatus: "sufficient", hits: 1, elapsedMs: 10 },
+      evidence: {
+        candidates: { items: 1, chars: 10, tokens: 5 },
+        injected: { items: 1, chars: 10, tokens: 5 },
+      },
+      timings: { firstTokenMs: 100, knowledgeTurnMs: 15, totalMs: 500 },
+      concurrency: {
+        activeAtStart: 1,
+        activeAtEnd: 1,
+        maxActive: 1,
+        maxActiveSince: "2026-12-10T02:00:00.000Z",
+        processStartedAt: "2026-12-10T01:00:00.000Z",
+        limit: 2,
+        scope: "process_since_start",
+      },
+      citations: {
+        injected: 1,
+        raw: 2,
+        styled: 2,
+        legal: 1,
+        legalOccurrences: 2,
+        invalid: 0,
+        dropped: 0,
+        unused: 0,
+        emittedSources: 1,
+        eventSent: true,
+      },
+      providerTimings: [
+        {
+          stage: "done",
+          httpStatus: 200,
+          requestStartedAt: "2026-12-11T02:00:00.000Z",
+          headersMs: 10,
+          firstSseDataMs: 20,
+          firstTextMs: 30,
+          endedMs: 40,
+          doneMs: 40,
+          aborted: false,
+          errorKind: null,
+        },
+      ],
+    };
+    const ok = await settle({ input: 1, output: 1, knowledgeMetrics: valid });
+    const claimOk = ok.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(claimOk?.params.km)).toContain('"legalOccurrences":2');
+    expect(String(claimOk?.params.km)).toContain('"providerTimings"');
+
+    /* 非法新增指标：整条丢弃，但结算照旧成功。 */
+    const invalidVariants: Record<string, unknown>[] = [
+      { ...valid, citations: { ...valid.citations, eventSent: false } },
+      { ...valid, citations: { ...valid.citations, legalOccurrences: 99 } },
+      { ...valid, citations: { ...valid.citations, legal: -1 } },
+      { ...valid, providerTimings: [{ ...valid.providerTimings[0], stage: "made_up" }] },
+      { ...valid, providerTimings: [{ ...valid.providerTimings[0], endedMs: -1 }] },
+      { ...valid, providerTimings: [{ ...valid.providerTimings[0], requestStartedAt: "2026-12-11 02:00:00" }] },
+      { ...valid, providerTimings: [{ ...valid.providerTimings[0], errorKind: "boom" }] },
+    ];
+    for (const knowledgeMetrics of invalidVariants) {
+      const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
+      expect(res.status).toBe(200);
+      const claim = app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+      expect(claim).toBeTruthy();
+      expect(claim?.params.km).toBeNull();
+    }
+
+    /* 合法字段的取值范围本身有界：8 条 timing + 引用计数仍在 4000 字符内。
+       这里断言"最满的合法新增指标"能完整保留；4000 兜底只对超限数据生效。 */
+    const bigTimings = Array.from({ length: 8 }, () => ({
+      ...valid.providerTimings[0],
+      requestStartedAt: "2026-12-11T02:00:00.000Z",
+    }));
+    const full = await settle({
+      input: 1,
+      output: 1,
+      knowledgeMetrics: { ...valid, providerTimings: bigTimings },
+    });
+    const claimFull = full.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    const encoded = String(claimFull?.params.km ?? "");
+    expect(encoded).toContain('"mode":"answer"');
+    expect(encoded).toContain('"providerTimings"');
+    expect(encoded.length).toBeLessThanOrEqual(4000);
+  });
+
   it("P2-F1 结算写入 knowledgeMetrics JSON；未知字段/超长内容丢弃", async () => {
     const validMetrics = {
       mode: "answer",

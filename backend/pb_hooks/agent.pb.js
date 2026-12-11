@@ -245,10 +245,16 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
           "disabled", "empty_query", "query_too_long", "already_retrieved",
         ];
         const EVIDENCE_STATUS = ["sufficient", "insufficient", "conflict", "none"];
+        const PROVIDER_STAGES = [
+          "done", "headers_timeout", "sse_timeout", "text_timeout",
+          "stream_interrupted", "empty_stream", "premature_eof", "http_error", "cancelled",
+        ];
+        const PROVIDER_ERROR_KINDS = ["timeout", "cancelled", "http_error", "stream_error"];
 
         let valid = isObj(km) && onlyKeys(km, [
           "mode", "retrievalState", "skipped", "skipReason", "retrieved",
           "health", "retrieval", "evidence", "timings", "concurrency",
+          "citations", "providerTimings",
         ]);
         if (valid) {
           valid = isEnum(km.mode, MODES) &&
@@ -313,6 +319,59 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
             isInt(concurrency.limit, 1, 100) &&
             concurrency.scope === "process_since_start";
         }
+        /* P2-G R3：引用诊断计数（合法新增字段；旧行可缺省）。 */
+        if (valid && km.citations !== undefined) {
+          const c = km.citations;
+          valid = isObj(c) &&
+            onlyKeys(c, [
+              "injected", "raw", "styled", "legal", "legalOccurrences",
+              "invalid", "dropped", "unused", "emittedSources", "eventSent",
+            ]) &&
+            isInt(c.injected, 0, 1000) &&
+            isInt(c.raw, 0, 1000) &&
+            isInt(c.styled, 0, 1000) &&
+            isInt(c.legal, 0, 1000) &&
+            isInt(c.legalOccurrences, 0, 1000) &&
+            isInt(c.invalid, 0, 1000) &&
+            isInt(c.dropped, 0, 1000) &&
+            isInt(c.unused, 0, 1000) &&
+            isInt(c.emittedSources, 0, 1000) &&
+            typeof c.eventSent === "boolean" &&
+            c.eventSent === (c.emittedSources > 0) &&
+            c.legal <= c.styled &&
+            c.legalOccurrences <= c.styled &&
+            c.invalid <= c.styled &&
+            c.unused <= c.injected;
+        }
+        /* P2-G R4：Provider 分阶段耗时（脱敏；旧行可缺省）。 */
+        if (valid && km.providerTimings !== undefined) {
+          const list = km.providerTimings;
+          valid = Array.isArray(list) && list.length <= 8;
+          if (valid) {
+            for (let i = 0; i < list.length; i++) {
+              const t = list[i];
+              if (!isObj(t) ||
+                !onlyKeys(t, [
+                  "stage", "httpStatus", "requestStartedAt", "headersMs",
+                  "firstSseDataMs", "firstTextMs", "endedMs", "doneMs",
+                  "aborted", "errorKind",
+                ]) ||
+                !isEnum(t.stage, PROVIDER_STAGES) ||
+                (t.httpStatus !== null && !isInt(t.httpStatus, 100, 599)) ||
+                !isIso(t.requestStartedAt) ||
+                (t.headersMs !== null && !isNum(t.headersMs, 0, 600000)) ||
+                (t.firstSseDataMs !== null && !isNum(t.firstSseDataMs, 0, 600000)) ||
+                (t.firstTextMs !== null && !isNum(t.firstTextMs, 0, 600000)) ||
+                (t.endedMs !== null && !isNum(t.endedMs, 0, 600000)) ||
+                (t.doneMs !== null && !isNum(t.doneMs, 0, 600000)) ||
+                typeof t.aborted !== "boolean" ||
+                (t.errorKind !== null && !isEnum(t.errorKind, PROVIDER_ERROR_KINDS))) {
+                valid = false;
+                break;
+              }
+            }
+          }
+        }
         /* S3 语义一致性 + 时间自洽：避免“合法字段名 + 矛盾值”。
            三态口径必须与 route.ts 的推导一致：
            - skipped：健康未发起、未检索、有跳过原因、无证据；
@@ -373,7 +432,16 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
           }
         }
         if (valid) {
-          const encoded = JSON.stringify(km);
+          let encoded = JSON.stringify(km);
+          /* 4000 字符硬限：新增指标超限时先保留原有指标，不能让整条丢失。 */
+          if (encoded.length > 4000) {
+            const base = {};
+            const keys = Object.keys(km);
+            for (let i = 0; i < keys.length; i++) {
+              if (keys[i] !== "citations" && keys[i] !== "providerTimings") base[keys[i]] = km[keys[i]];
+            }
+            encoded = JSON.stringify(base);
+          }
           if (encoded.length <= 4000) knowledgeMetrics = encoded;
         }
       } catch (err) {

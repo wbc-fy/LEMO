@@ -20,6 +20,8 @@ export type ProviderTimingStage =
   | "sse_timeout"
   | "text_timeout"
   | "stream_interrupted"
+  | "empty_stream"
+  | "premature_eof"
   | "http_error"
   | "cancelled";
 
@@ -31,6 +33,8 @@ export type ProviderTiming = {
   headersMs: number | null;
   firstSseDataMs: number | null;
   firstTextMs: number | null;
+  /** 异常结束耗时（成功时与 doneMs 相同） */
+  endedMs: number | null;
   doneMs: number | null;
   aborted: boolean;
   errorKind: "timeout" | "cancelled" | "http_error" | "stream_error" | null;

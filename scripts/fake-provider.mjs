@@ -65,6 +65,25 @@ const server = createServer((req, res) => {
       /* 有响应头但没有 SSE data 行。 */
       return;
     }
+    if (hang === "empty") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.end();
+      return;
+    }
+    if (hang === "premature") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "半截" } }] })}\n\n`);
+      res.end();
+      return;
+    }
     if (hang === "text") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",

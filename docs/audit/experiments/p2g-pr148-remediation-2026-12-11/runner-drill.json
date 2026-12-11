@@ -1,0 +1,486 @@
+{
+  "runId": "20261211071427-202b",
+  "mode": "drill",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "groups": [
+    "regression"
+  ],
+  "limit": 2,
+  "smoke": false,
+  "requested": 2,
+  "attempted": 2,
+  "completed": 2,
+  "incomplete": false,
+  "stop": null,
+  "pacing": {
+    "intervalMs": 0,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": null,
+    "reservedProviderCalls": 2,
+    "accountedProviderCalls": 2,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": null
+  },
+  "validationMode": "drill",
+  "toolValidationOnly": true,
+  "startedAt": "2026-12-11T07:14:27.015Z",
+  "finishedAt": "2026-12-11T07:14:27.534Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-11T07:14:26.676Z",
+      "build": {
+        "head": "92b24742900c09b9cb107cc99a256c91493b88df",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "127.0.0.1:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-11T07:14:16.285Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 4,
+          "used": 0,
+          "remaining": 4,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:8091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-11T07:14:27.531Z",
+      "build": {
+        "head": "92b24742900c09b9cb107cc99a256c91493b88df",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "127.0.0.1:9999",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 20,
+        "globalDailyLimit": 100,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "6a7fa12f15ae",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 2,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-11T07:14:16.285Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 4,
+          "used": 2,
+          "remaining": 2,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:8091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-11T07:14:16.285Z",
+      "startedAtEnd": "2026-12-11T07:14:16.285Z",
+      "headStart": "92b24742900c09b9cb107cc99a256c91493b88df",
+      "headEnd": "92b24742900c09b9cb107cc99a256c91493b88df",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "92b24742900c09b9cb107cc99a256c91493b88df",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 2,
+    "providerHttpCalls": 2,
+    "providerPrimaryCalls": 2,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 240,
+    "outputTokens": 80,
+    "unknownUsage": 0,
+    "knownUsageSamples": 2,
+    "estimatedCost": null,
+    "costNote": "未提供经确认的单价：只记录 token 与调用量，不给金额",
+    "providerCallsFromServer": {
+      "primary": 2,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 2,
+    "providerCallsReserved": 2,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "held-001",
+      "group": "regression",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "图片数量没有上限",
+        "单张可以超过 5MB"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "单帖最多 9 张图",
+        "单张图片不超过 5MB"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261211071427-202b-1-b6961e14",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "发布笔记",
+          "section": "图片数量",
+          "excerpt": "从底部导航中间的「+」进入发布笔记。单帖最多 9 张图片,超过时发布按钮会提示先删掉多余的图片。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-note.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 226.85349999999994,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 125
+          }
+        },
+        {
+          "atMs": 226.85349999999994,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3001,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 96.51580000000001,
+      "firstTextDeltaMs": 232.8293,
+      "doneEventMs": 290.3399999999999,
+      "clientTotalMs": 291.4434,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 125,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 211,
+        "tokens": 330
+      },
+      "citationMetrics": {
+        "emittedSources": 1,
+        "injected": 5,
+        "raw": 1,
+        "legalOccurrences": 1,
+        "invalid": 0,
+        "unused": 4,
+        "eventSent": true,
+        "styled": 1,
+        "legal": 1,
+        "dropped": 0
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "httpStatus": 200,
+          "headersMs": 7,
+          "endedMs": 41,
+          "doneMs": 41,
+          "errorKind": null,
+          "requestStartedAt": "2026-12-11T07:14:27.238Z",
+          "firstSseDataMs": 8,
+          "firstTextMs": 8,
+          "aborted": false
+        }
+      ],
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-002",
+      "group": "regression",
+      "question": "预拼装拼到一半退出，再回来还能接着拼吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "退出后进度丢失"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "进度会保存",
+        "可以接着拼"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261211071427-202b-1-144552ee",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "根据 [S1] 的说明，这里是 fake provider 的固定回答，仅用于工具演练。(＾▽＾)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "3D 预拼装",
+          "section": "正文",
+          "excerpt": "# 3d 预拼装",
+          "href": "/help",
+          "sourceId": "docs/help/build.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 123.87859999999989,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 84
+          }
+        },
+        {
+          "atMs": 123.87859999999989,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2970,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 4,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 39.57810000000006,
+      "firstTextDeltaMs": 126.2845000000001,
+      "doneEventMs": 189.37209999999993,
+      "clientTotalMs": 189.6408,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 84,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 172,
+        "tokens": 316
+      },
+      "citationMetrics": {
+        "injected": 5,
+        "legal": 1,
+        "unused": 4,
+        "raw": 1,
+        "styled": 1,
+        "legalOccurrences": 1,
+        "invalid": 0,
+        "dropped": 0,
+        "emittedSources": 1,
+        "eventSent": true
+      },
+      "providerTimings": [
+        {
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-11T07:14:27.434Z",
+          "headersMs": 4,
+          "firstSseDataMs": 4,
+          "firstTextMs": 4,
+          "aborted": false,
+          "errorKind": null,
+          "endedMs": 46,
+          "doneMs": 46,
+          "stage": "done"
+        }
+      ],
+      "inputTokens": 120,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

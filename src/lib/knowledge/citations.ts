@@ -188,17 +188,19 @@ export function findInvalidMarkers(text: string, validMarkers: number[]): number
 export type CitationDiagnostics = {
   /** 最终实际注入的证据条数 */
   injected: number;
-  /** Provider 原始输出里的规范引用标记出现次数（含非法） */
+  /** Provider 原始输出里的引用标记出现次数（含非法） */
   raw: number;
-  /** 风格清洗后、引用过滤前的标记出现次数 */
+  /** 风格清洗后、引用过滤前的引用标记出现次数 */
   styled: number;
-  /** 过滤后实际保留的合法引用数（去重） */
+  /** 过滤后实际保留的合法引用数（去重来源） */
   legal: number;
-  /** 非法编号出现次数（不在最终白名单） */
+  /** 风格清洗后合法引用的出现次数（不去重；重复引用不丢） */
+  legalOccurrences: number;
+  /** 非法编号出现次数（前导零/超长/不在最终白名单） */
   invalid: number;
-  /** 清洗/过滤链路中丢失的标记数 */
+  /** 清洗/过滤链路中真正丢失的合法标记数 */
   dropped: number;
-  /** 已注入但最终未被引用的证据数 */
+  /** 已注入但最终未被引用的证据数（去重来源） */
   unused: number;
   /** 实际发送 citations 事件的来源条数 */
   emittedSources: number;
@@ -210,6 +212,13 @@ function markerMatches(text: string) {
   return [...String(text ?? "").matchAll(/\[S(\d+)\]/g)];
 }
 
+/** 与 citationFilter 的 isAllowed 同一规则：无前导零、安全整数、在最终白名单。 */
+function canonicalMarkerNumber(digits: string, valid: Set<number>): number | null {
+  const number = Number(digits);
+  if (!Number.isSafeInteger(number) || String(number) !== digits) return null;
+  return valid.has(number) ? number : null;
+}
+
 export function citationDiagnostics(input: {
   rawText: string;
   styledText: string;
@@ -218,19 +227,26 @@ export function citationDiagnostics(input: {
   injectedCount: number;
   emittedSources: number;
 }): CitationDiagnostics {
-  const raw = markerMatches(input.rawText).length;
+  const valid = new Set(input.validMarkers);
+  const rawMatches = markerMatches(input.rawText);
   const styledMatches = markerMatches(input.styledText);
-  const styled = styledMatches.length;
-  const invalid = styledMatches.filter((match) => !input.validMarkers.includes(Number(match[1]))).length;
+  const rawValid = rawMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const styledValid = styledMatches.filter((match) => canonicalMarkerNumber(match[1], valid) !== null).length;
+  const rawInvalid = rawMatches.length - rawValid;
+  const styledInvalid = styledMatches.length - styledValid;
+  const legalOccurrences = styledValid;
   const legal = new Set(input.usedMarkers).size;
   const emittedSources = Math.max(0, input.emittedSources);
-  const dropped = Math.max(0, raw - styled) + Math.max(0, styled - legal - invalid);
+  const invalid = rawInvalid + Math.max(0, styledInvalid - rawInvalid);
+  const dropped =
+    Math.max(0, rawValid - styledValid) + Math.max(0, styledValid - legalOccurrences);
   const unused = Math.max(0, input.injectedCount - legal);
   return {
     injected: Math.max(0, input.injectedCount),
-    raw,
-    styled,
+    raw: rawMatches.length,
+    styled: styledMatches.length,
     legal,
+    legalOccurrences,
     invalid,
     dropped,
     unused,

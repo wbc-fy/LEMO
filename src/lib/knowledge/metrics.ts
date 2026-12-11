@@ -162,6 +162,8 @@ const PROVIDER_STAGES = [
   "sse_timeout",
   "text_timeout",
   "stream_interrupted",
+  "empty_stream",
+  "premature_eof",
   "http_error",
   "cancelled",
 ] as const;
@@ -305,11 +307,12 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     const row = obj(raw.citations);
     if (
       !row ||
-      !onlyKeys(row, ["injected", "raw", "styled", "legal", "invalid", "dropped", "unused", "emittedSources", "eventSent"]) ||
+      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent"]) ||
       !isInt(row.injected, 0, 1000) ||
       !isInt(row.raw, 0, 1000) ||
       !isInt(row.styled, 0, 1000) ||
       !isInt(row.legal, 0, 1000) ||
+      !isInt(row.legalOccurrences, 0, 1000) ||
       !isInt(row.invalid, 0, 1000) ||
       !isInt(row.dropped, 0, 1000) ||
       !isInt(row.unused, 0, 1000) ||
@@ -317,6 +320,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       typeof row.eventSent !== "boolean" ||
       row.eventSent !== (row.emittedSources > 0) ||
       row.legal > row.styled ||
+      row.legalOccurrences > row.styled ||
       row.invalid > row.styled ||
       row.unused > row.injected
     ) {
@@ -327,6 +331,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       raw: row.raw,
       styled: row.styled,
       legal: row.legal,
+      legalOccurrences: row.legalOccurrences,
       invalid: row.invalid,
       dropped: row.dropped,
       unused: row.unused,
@@ -350,6 +355,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
           "headersMs",
           "firstSseDataMs",
           "firstTextMs",
+          "endedMs",
           "doneMs",
           "aborted",
           "errorKind",
@@ -360,6 +366,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
         (row.headersMs !== null && !isNum(row.headersMs, 0, 600000)) ||
         (row.firstSseDataMs !== null && !isNum(row.firstSseDataMs, 0, 600000)) ||
         (row.firstTextMs !== null && !isNum(row.firstTextMs, 0, 600000)) ||
+        (row.endedMs !== null && !isNum(row.endedMs, 0, 600000)) ||
         (row.doneMs !== null && !isNum(row.doneMs, 0, 600000)) ||
         typeof row.aborted !== "boolean" ||
         (row.errorKind !== null && !isEnum(row.errorKind, PROVIDER_ERROR_KINDS))
@@ -373,6 +380,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
         headersMs: row.headersMs,
         firstSseDataMs: row.firstSseDataMs,
         firstTextMs: row.firstTextMs,
+        endedMs: row.endedMs,
         doneMs: row.doneMs,
         aborted: row.aborted,
         errorKind: row.errorKind,

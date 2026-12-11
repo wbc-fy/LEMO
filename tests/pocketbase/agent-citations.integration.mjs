@@ -315,6 +315,32 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
         limit: 2,
         scope: "process_since_start",
       },
+      citations: {
+        injected: 1,
+        raw: 1,
+        styled: 1,
+        legal: 1,
+        legalOccurrences: 1,
+        invalid: 0,
+        dropped: 0,
+        unused: 0,
+        emittedSources: 1,
+        eventSent: true,
+      },
+      providerTimings: [
+        {
+          stage: "done",
+          httpStatus: 200,
+          requestStartedAt: "2026-12-11T02:00:00.000Z",
+          headersMs: 10,
+          firstSseDataMs: 20,
+          firstTextMs: 30,
+          endedMs: 40,
+          doneMs: 40,
+          aborted: false,
+          errorKind: null,
+        },
+      ],
     };
     const headers = { "X-Lemo-Internal-Key": SECRET };
     const requestId = "req-metrics-" + randomBytes(6).toString("hex");
@@ -336,6 +362,8 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     assert.equal(row.knowledgeMetrics?.mode, "answer");
     assert.equal(row.knowledgeMetrics?.evidence?.injected?.items, 1);
     assert.equal(row.knowledgeMetrics?.retrievalState, "started");
+    assert.deepEqual(row.knowledgeMetrics?.citations, validMetrics.citations);
+    assert.deepEqual(row.knowledgeMetrics?.providerTimings, validMetrics.providerTimings);
 
     /* 重复结算：不再写账本、不再覆盖第一次知识指标。 */
     const duplicate = await raw(baseUrl, "POST", "/api/lemo/agent/usage", alice.token, {
@@ -385,6 +413,10 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
         ...validMetrics,
         evidence: { candidates: { items: 1, chars: 10, tokens: 5 }, injected: { items: 2, chars: 10, tokens: 5 } },
       },
+      { ...validMetrics, citations: { ...validMetrics.citations, eventSent: false } },
+      { ...validMetrics, citations: { ...validMetrics.citations, legalOccurrences: 99 } },
+      { ...validMetrics, providerTimings: [{ ...validMetrics.providerTimings[0], stage: "made_up" }] },
+      { ...validMetrics, providerTimings: [{ ...validMetrics.providerTimings[0], endedMs: -1 }] },
     ];
     for (let i = 0; i < invalidVariants.length; i += 1) {
       const rid = "req-metrics-invalid-" + i + "-" + randomBytes(4).toString("hex");

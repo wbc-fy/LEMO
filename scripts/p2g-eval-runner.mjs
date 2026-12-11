@@ -973,6 +973,8 @@ async function main() {
         retrievalState: metrics?.retrievalState ?? null,
         retrievalMode: metrics?.mode ?? null,
         injected: metrics?.evidence?.injected ?? null,
+        citationMetrics: metrics?.citations ?? null,
+        providerTimings: metrics?.providerTimings ?? null,
         inputTokens: usage?.inputTokens ?? null,
         outputTokens: usage?.outputTokens ?? null,
         usageState,

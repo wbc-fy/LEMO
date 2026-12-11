@@ -21,6 +21,7 @@ describe("引用链路诊断", () => {
       raw: 2,
       styled: 2,
       legal: 2,
+      legalOccurrences: 2,
       invalid: 0,
       dropped: 0,
       unused: 1,
@@ -50,7 +51,7 @@ describe("引用链路诊断", () => {
       injectedCount: 2,
       emittedSources: 0,
     });
-    expect(d).toMatchObject({ raw: 1, styled: 1, legal: 0, invalid: 1, dropped: 0, unused: 2, eventSent: false });
+    expect(d).toMatchObject({ raw: 1, styled: 1, legal: 0, legalOccurrences: 0, invalid: 1, dropped: 0, unused: 2, eventSent: false });
   });
 
   it("跨分片拼接后的引用不丢失", () => {
@@ -62,7 +63,7 @@ describe("引用链路诊断", () => {
       injectedCount: 2,
       emittedSources: 2,
     });
-    expect(d).toMatchObject({ raw: 2, styled: 2, legal: 2, emittedSources: 2, eventSent: true });
+    expect(d).toMatchObject({ raw: 2, styled: 2, legal: 2, legalOccurrences: 2, emittedSources: 2, eventSent: true });
   });
 
   it("不自动把无关证据当引用；未使用证据单独计数", () => {
@@ -88,6 +89,51 @@ describe("引用链路诊断", () => {
       injectedCount: 2,
       emittedSources: 1,
     });
-    expect(d).toMatchObject({ raw: 2, styled: 1, legal: 1, dropped: 1, eventSent: true });
+    expect(d).toMatchObject({ raw: 2, styled: 1, legal: 1, legalOccurrences: 1, dropped: 1, eventSent: true });
+  });
+
+  it("风格清洗产生引用时不当作丢失", () => {
+    const d = citationDiagnostics({
+      rawText: "事实 S1",
+      styledText: "事实 [S1]",
+      validMarkers: [1],
+      usedMarkers: [1],
+      injectedCount: 1,
+      emittedSources: 1,
+    });
+    expect(d).toMatchObject({ raw: 0, styled: 1, legal: 1, legalOccurrences: 1, dropped: 0, eventSent: true });
+  });
+
+  it("同一合法编号重复出现：出现次数与去重来源分开，不算丢失", () => {
+    const d = citationDiagnostics({
+      rawText: "事实 [S1][S1]",
+      styledText: "事实 [S1][S1]",
+      validMarkers: [1],
+      usedMarkers: [1],
+      injectedCount: 1,
+      emittedSources: 1,
+    });
+    expect(d).toMatchObject({
+      raw: 2,
+      styled: 2,
+      legal: 1,
+      legalOccurrences: 2,
+      invalid: 0,
+      dropped: 0,
+      unused: 0,
+      eventSent: true,
+    });
+  });
+
+  it("前导零与超长编号按实际过滤器规则判非法", () => {
+    const d = citationDiagnostics({
+      rawText: "[S01] [S999999999999999999999]",
+      styledText: "[S01] [S999999999999999999999]",
+      validMarkers: [1],
+      usedMarkers: [],
+      injectedCount: 1,
+      emittedSources: 0,
+    });
+    expect(d).toMatchObject({ raw: 2, styled: 2, legal: 0, legalOccurrences: 0, invalid: 2, dropped: 0 });
   });
 });

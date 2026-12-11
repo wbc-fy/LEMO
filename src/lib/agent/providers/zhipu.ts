@@ -68,6 +68,10 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   // 免费→免费回落（方案只禁免费→付费）：4.7 免费池拥堵(1305)/5xx 时落老免费模型
   const fallback = process.env.LEMO_AI_FALLBACK_MODEL ?? "glm-4-flash-250414";
   const supportsThinking = (m: string) => /^glm-4\.[567]/.test(m);
+  /* 说明（S4 限制）：timing 只描述"本次 complete() 一次生成"的阶段。
+     若将来启用回落，同一对象里会同时包含主模型与回落两次 HTTP 请求，
+     headersMs/firstSseDataMs 取第一次非空值、httpStatus 取最后一次响应，
+     不能当作单请求的精确指标。真实 Smoke 禁止回落，故本阶段不拆分。 */
   const startedMs = Date.now();
   const timing: ProviderTiming = {
     stage: "done",
@@ -76,6 +80,7 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
     headersMs: null,
     firstSseDataMs: null,
     firstTextMs: null,
+    endedMs: null,
     doneMs: null,
     aborted: false,
     errorKind: null,
@@ -91,8 +96,15 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   const abortError = (message: string, status: number) => {
     timing.aborted = true;
     timing.stage = abortStage();
+    timing.endedMs = elapsed();
     timing.errorKind = wasTimeout() ? "timeout" : "cancelled";
     return new ProviderError(message, status, { timing: { ...timing } });
+  };
+  const streamEndError = (stage: "empty_stream" | "premature_eof", message: string) => {
+    timing.stage = stage;
+    timing.errorKind = "stream_error";
+    timing.endedMs = elapsed();
+    return new ProviderError(message, 502, { timing: { ...timing } });
   };
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -103,6 +115,7 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
     if (!budget.ok) {
       timing.stage = "http_error";
       timing.errorKind = "http_error";
+      timing.endedMs = elapsed();
       throw new ProviderError(`评测调用预算已用尽（上限 ${budget.limit} 次）`, 429, { timing: { ...timing } });
     }
     /* P2-G R1/R5：只计数，不改变重试/回落行为。 */
@@ -144,18 +157,22 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
       const meta = await readErrorMeta(res);
       timing.stage = "http_error";
       timing.errorKind = "http_error";
+      timing.endedMs = elapsed();
       throw new ProviderError("免费模型额度繁忙，请稍后再试", 429, { ...meta, timing: { ...timing } });
     }
     if (!res.ok || !res.body) {
       const meta = await readErrorMeta(res);
       timing.stage = "http_error";
       timing.errorKind = "http_error";
+      timing.endedMs = elapsed();
       throw new ProviderError(`模型服务异常（${res.status}）`, res.status, { ...meta, timing: { ...timing } });
     }
 
     reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = "";
+    let sawData = false;
+    let sawDone = false;
     const acc = new Map<number, { id: string; name: string; args: string }>();
     for (;;) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -165,6 +182,7 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
         if (signal.aborted) throw abortError("模型响应超时或已取消", 504);
         timing.stage = "stream_interrupted";
         timing.errorKind = "stream_error";
+        timing.endedMs = elapsed();
         throw new ProviderError("模型服务异常（流中断）", 502, { timing: { ...timing } });
       }
       if (chunk.done) break;
@@ -174,9 +192,13 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
       for (const line of lines) {
         const t = line.trim();
         if (!t.startsWith("data:")) continue;
+        sawData = true;
         if (timing.firstSseDataMs === null) timing.firstSseDataMs = elapsed();
         const payload = t.slice(5).trim();
-        if (payload === "[DONE]") continue;
+        if (payload === "[DONE]") {
+          sawDone = true;
+          continue;
+        }
         let j: {
           choices?: { delta?: { content?: string; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[];
           usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -205,7 +227,10 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
         }
       }
     }
+    if (!sawData) throw streamEndError("empty_stream", "模型流为空");
+    if (!sawDone) throw streamEndError("premature_eof", "模型流提前结束");
     timing.doneMs = elapsed();
+    timing.endedMs = timing.doneMs;
     timing.stage = "done";
     timing.errorKind = null;
     yield { kind: "timing", timing: { ...timing } };
@@ -218,6 +243,7 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
     if (signal.aborted) throw abortError("模型响应超时或已取消", 504);
     timing.stage = "stream_interrupted";
     timing.errorKind = "stream_error";
+    timing.endedMs = elapsed();
     throw new ProviderError("模型服务异常（连接中断）", 502, { timing: { ...timing } });
   } finally {
     reader?.releaseLock();
