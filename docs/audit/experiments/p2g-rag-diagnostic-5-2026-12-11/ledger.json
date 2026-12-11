@@ -1,0 +1,17 @@
+{
+  "batchId": "p2g-rag-diagnostic-5",
+  "authorizedProviderCalls": 4,
+  "used": 3,
+  "runs": [
+    {
+      "runId": "20261211084222-0e56",
+      "knowledgeMode": "answer",
+      "reserved": 4,
+      "providerCalls": 3,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-11T08:42:22.542Z",
+      "settledAt": "2026-12-11T08:43:27.873Z"
+    }
+  ]
+}
