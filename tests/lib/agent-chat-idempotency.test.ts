@@ -30,7 +30,7 @@ vi.mock("@/lib/agent/providers/types", () => ({
   ProviderError: class ProviderError extends Error {},
 }));
 vi.mock("@/lib/agent/style", () => ({
-  createReplyStyler: () => ({ push: (t: string) => t, finish: () => "" }),
+  createReplyStyler: () => ({ push: (t: string) => t, pending: () => "", finish: () => "" }),
   stripEmoji: (s: string) => s,
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));

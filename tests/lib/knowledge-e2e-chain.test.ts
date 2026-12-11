@@ -2,6 +2,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProviderError } from "../../src/lib/agent/providers/types";
+
 /**
  * R7：真实链路贯通测试。
  *
@@ -731,6 +733,59 @@ describe("S3 Provider 启动状态与真实零用量", () => {
     expect(events.some((item) => item.event === "tool_start")).toBe(true);
     expect(events.some((item) => item.event === "tool_result")).toBe(true);
     expect(events.some((item) => item.event === "done")).toBe(true);
+  });
+
+  it("B 正常单字回答不被误判为空", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    /* 单字会被 styler 暂存在缓冲区，必须在判断前算作有效正文。 */
+    mocks.provider.generate.mockImplementation(() => [{ kind: "text", text: "好" }, { kind: "finish" }]);
+
+    const { events, text } = await invoke();
+
+    expect(events.some((item) => item.event === "error")).toBe(false);
+    expect(events.some((item) => item.event === "done")).toBe(true);
+    expect(text).toContain("好");
+  });
+
+  it("B 自动颜文字不算有效正文：无正文仍判空回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    mocks.provider.generate.mockImplementation(() => [{ kind: "finish" }]);
+
+    const { events } = await invoke();
+
+    expect(events.some((item) => item.event === "error")).toBe(true);
+    expect(events.some((item) => item.event === "done")).toBe(false);
+    expect(settlement()).toMatchObject({ usageState: "unknown" });
+  });
+
+  it("A 首轮直接抛出带 timing 的 ProviderError：一次调用只记录一条 timing", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "false";
+    process.env.LEMO_KNOWLEDGE_MODE = "off";
+    const timing = {
+      stage: "text_timeout" as const,
+      httpStatus: 504,
+      requestStartedAt: "2026-12-11T02:00:00.000Z",
+      headersMs: 10,
+      firstSseDataMs: 20,
+      firstTextMs: null,
+      endedMs: 40,
+      doneMs: null,
+      aborted: true,
+      errorKind: "timeout" as const,
+    };
+    mocks.provider.generate.mockImplementation(function* () {
+      throw new ProviderError("模型响应超时或已取消", 504, { timing });
+    });
+
+    const { events } = await invoke();
+
+    expect(events.some((item) => item.event === "error")).toBe(true);
+    const metrics = settlement().knowledgeMetrics as Record<string, unknown>;
+    const timings = (metrics?.providerTimings ?? []) as { stage: string }[];
+    expect(timings).toHaveLength(1);
+    expect(timings[0]?.stage).toBe("text_timeout");
   });
 
   it("拿到 usage 后失败：保留已产生的 token，usageState=partial", async () => {

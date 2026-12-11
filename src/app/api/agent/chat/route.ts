@@ -378,6 +378,14 @@ export async function POST(req: Request) {
         let providerType: string | null = null;
         let retryAfterMs: number | null = null;
         const providerTimings: ProviderTiming[] = [];
+        const pushedTimings = new Set<string>();
+        /** A：编排器已上抛的 timing 不再在 catch 里重复添加。 */
+        const pushTiming = (timing: ProviderTiming) => {
+          const key = JSON.stringify(timing);
+          if (pushedTimings.has(key)) return;
+          pushedTimings.add(key);
+          providerTimings.push(timing);
+        };
         let rawProviderText = "";
         let styledProviderText = "";
         let injectedEvidenceCount = 0;
@@ -617,14 +625,15 @@ export async function POST(req: Request) {
               /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
               usageState = ev.state;
             } else if (ev.type === "provider_timing") {
-              providerTimings.push(ev.timing);
+              pushTiming(ev.timing);
             } else if (ev.type === "done") {
               break;
             }
           }
-          /* T3：只有 DONE、没有有效正文也没有有效工具调用 → 视为空回答失败，
-             不能伪装成正常完成。纯工具调用仍保留（toolResults 非空即放行）。 */
-          if (status === "done" && text.trim() === "" && toolResults.length === 0) {
+          /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号），再判断有效正文。
+             自动追加的颜文字只在 finish 时补，不计入有效正文；纯工具调用仍放行。 */
+          const meaningful = (text + styler.pending()).trim();
+          if (status === "done" && meaningful === "" && toolResults.length === 0) {
             status = "error";
             errorMessage = "小乐这次没有生成有效内容，请重试";
           }
@@ -636,7 +645,7 @@ export async function POST(req: Request) {
             providerCode = e.providerCode;
             providerType = e.providerType;
             retryAfterMs = e.retryAfterMs;
-            if (e.timing) providerTimings.push(e.timing);
+            if (e.timing) pushTiming(e.timing);
           }
           if (req.signal.aborted) {
             status = "aborted";
