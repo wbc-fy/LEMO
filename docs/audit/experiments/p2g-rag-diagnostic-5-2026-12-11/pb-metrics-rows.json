@@ -1,0 +1,242 @@
+[
+    {
+        "requestId":  "p2g-20261211084222-0e56-1-f45d6a91",
+        "state":  "settled",
+        "inputTokens":  2318,
+        "outputTokens":  41,
+        "settleStatus":  "done",
+        "knowledgeMetrics":  {
+                                 "providerTimings":  [
+                                                         {
+                                                             "httpStatus":  200,
+                                                             "headersMs":  800,
+                                                             "firstSseDataMs":  800,
+                                                             "firstTextMs":  800,
+                                                             "endedMs":  1319,
+                                                             "doneMs":  1319,
+                                                             "stage":  "done",
+                                                             "requestStartedAt":  "2026-12-11T08:43:26.520Z",
+                                                             "aborted":  false,
+                                                             "errorKind":  null
+                                                         }
+                                                     ],
+                                 "mode":  "answer",
+                                 "retrievalState":  "started",
+                                 "retrieved":  true,
+                                 "retrieval":  {
+                                                   "hits":  5,
+                                                   "elapsedMs":  57,
+                                                   "outcome":  "ok",
+                                                   "reason":  null,
+                                                   "status":  null,
+                                                   "evidenceStatus":  "sufficient"
+                                               },
+                                 "evidence":  {
+                                                  "candidates":  {
+                                                                     "items":  5,
+                                                                     "chars":  172,
+                                                                     "tokens":  314
+                                                                 },
+                                                  "injected":  {
+                                                                   "items":  5,
+                                                                   "chars":  172,
+                                                                   "tokens":  314
+                                                               }
+                                              },
+                                 "timings":  {
+                                                 "firstTokenMs":  872,
+                                                 "knowledgeTurnMs":  71,
+                                                 "totalMs":  1397
+                                             },
+                                 "concurrency":  {
+                                                     "activeAtEnd":  1,
+                                                     "maxActive":  1,
+                                                     "maxActiveSince":  "2026-12-11T08:42:22.562Z",
+                                                     "processStartedAt":  "2026-12-11T08:42:05.646Z",
+                                                     "limit":  2,
+                                                     "scope":  "process_since_start",
+                                                     "activeAtStart":  1
+                                                 },
+                                 "skipped":  false,
+                                 "skipReason":  null,
+                                 "health":  {
+                                                "outcome":  "ok",
+                                                "cached":  false,
+                                                "networkCalls":  1,
+                                                "elapsedMs":  14
+                                            },
+                                 "citations":  {
+                                                   "dropped":  0,
+                                                   "emittedSources":  2,
+                                                   "legalOccurrences":  2,
+                                                   "invalid":  0,
+                                                   "unused":  3,
+                                                   "eventSent":  true,
+                                                   "injected":  5,
+                                                   "raw":  2,
+                                                   "styled":  2,
+                                                   "legal":  2
+                                               }
+                             }
+    },
+    {
+        "requestId":  "p2g-20261211084222-0e56-1-72c31ff0",
+        "state":  "settled",
+        "inputTokens":  2308,
+        "outputTokens":  34,
+        "settleStatus":  "done",
+        "knowledgeMetrics":  {
+                                 "concurrency":  {
+                                                     "scope":  "process_since_start",
+                                                     "activeAtStart":  1,
+                                                     "activeAtEnd":  1,
+                                                     "maxActive":  1,
+                                                     "maxActiveSince":  "2026-12-11T08:42:22.562Z",
+                                                     "processStartedAt":  "2026-12-11T08:42:05.646Z",
+                                                     "limit":  2
+                                                 },
+                                 "providerTimings":  [
+                                                         {
+                                                             "endedMs":  985,
+                                                             "doneMs":  985,
+                                                             "errorKind":  null,
+                                                             "stage":  "done",
+                                                             "requestStartedAt":  "2026-12-11T08:42:55.415Z",
+                                                             "headersMs":  480,
+                                                             "aborted":  false,
+                                                             "httpStatus":  200,
+                                                             "firstSseDataMs":  480,
+                                                             "firstTextMs":  480
+                                                         }
+                                                     ],
+                                 "skipped":  false,
+                                 "skipReason":  null,
+                                 "retrieved":  true,
+                                 "health":  {
+                                                "outcome":  "ok",
+                                                "cached":  true,
+                                                "networkCalls":  0,
+                                                "elapsedMs":  0
+                                            },
+                                 "citations":  {
+                                                   "styled":  1,
+                                                   "legal":  1,
+                                                   "unused":  4,
+                                                   "injected":  5,
+                                                   "raw":  1,
+                                                   "legalOccurrences":  1,
+                                                   "invalid":  0,
+                                                   "dropped":  0,
+                                                   "emittedSources":  1,
+                                                   "eventSent":  true
+                                               },
+                                 "mode":  "answer",
+                                 "retrievalState":  "started",
+                                 "retrieval":  {
+                                                   "evidenceStatus":  "sufficient",
+                                                   "hits":  5,
+                                                   "elapsedMs":  48,
+                                                   "outcome":  "ok",
+                                                   "reason":  null,
+                                                   "status":  null
+                                               },
+                                 "evidence":  {
+                                                  "candidates":  {
+                                                                     "items":  5,
+                                                                     "chars":  173,
+                                                                     "tokens":  319
+                                                                 },
+                                                  "injected":  {
+                                                                   "items":  5,
+                                                                   "chars":  173,
+                                                                   "tokens":  319
+                                                               }
+                                              },
+                                 "timings":  {
+                                                 "firstTokenMs":  530,
+                                                 "knowledgeTurnMs":  48,
+                                                 "totalMs":  1039
+                                             }
+                             }
+    },
+    {
+        "requestId":  "p2g-20261211084222-0e56-1-1e4616bb",
+        "state":  "settled",
+        "inputTokens":  2337,
+        "outputTokens":  88,
+        "settleStatus":  "done",
+        "knowledgeMetrics":  {
+                                 "mode":  "answer",
+                                 "retrieved":  true,
+                                 "health":  {
+                                                "outcome":  "ok",
+                                                "cached":  false,
+                                                "networkCalls":  1,
+                                                "elapsedMs":  17
+                                            },
+                                 "timings":  {
+                                                 "firstTokenMs":  1648,
+                                                 "knowledgeTurnMs":  117,
+                                                 "totalMs":  2721
+                                             },
+                                 "concurrency":  {
+                                                     "maxActiveSince":  "2026-12-11T08:42:22.562Z",
+                                                     "processStartedAt":  "2026-12-11T08:42:05.646Z",
+                                                     "limit":  2,
+                                                     "scope":  "process_since_start",
+                                                     "activeAtStart":  1,
+                                                     "activeAtEnd":  1,
+                                                     "maxActive":  1
+                                                 },
+                                 "citations":  {
+                                                   "raw":  2,
+                                                   "styled":  2,
+                                                   "legal":  2,
+                                                   "legalOccurrences":  2,
+                                                   "invalid":  0,
+                                                   "dropped":  0,
+                                                   "injected":  5,
+                                                   "unused":  3,
+                                                   "emittedSources":  2,
+                                                   "eventSent":  true
+                                               },
+                                 "retrievalState":  "started",
+                                 "skipped":  false,
+                                 "skipReason":  null,
+                                 "retrieval":  {
+                                                   "hits":  5,
+                                                   "elapsedMs":  100,
+                                                   "outcome":  "ok",
+                                                   "reason":  null,
+                                                   "status":  null,
+                                                   "evidenceStatus":  "sufficient"
+                                               },
+                                 "evidence":  {
+                                                  "candidates":  {
+                                                                     "items":  5,
+                                                                     "chars":  211,
+                                                                     "tokens":  330
+                                                                 },
+                                                  "injected":  {
+                                                                   "items":  5,
+                                                                   "chars":  211,
+                                                                   "tokens":  330
+                                                               }
+                                              },
+                                 "providerTimings":  [
+                                                         {
+                                                             "errorKind":  null,
+                                                             "headersMs":  1526,
+                                                             "endedMs":  2591,
+                                                             "aborted":  false,
+                                                             "stage":  "done",
+                                                             "httpStatus":  200,
+                                                             "requestStartedAt":  "2026-12-11T08:42:22.716Z",
+                                                             "firstSseDataMs":  1526,
+                                                             "firstTextMs":  1526,
+                                                             "doneMs":  2591
+                                                         }
+                                                     ]
+                             }
+    }
+]

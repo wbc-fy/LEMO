@@ -1,0 +1,29 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "note": "正式评测首个子批清单（执行前冻结；未获批准不执行）",
+  "model": "glm-4.7-flashx",
+  "mode": "off",
+  "globalRound": 1,
+  "subBatchId": "A-off-r1-s1",
+  "questionGroup": "core",
+  "selection": "questions.jsonl 中 enabled=true，按文件顺序取第 1–20 题（help-001 … help-020）",
+  "order": "文件顺序，不重排",
+  "questionIds": [
+    "help-001", "help-002", "help-003", "help-004", "help-005",
+    "help-006", "help-007", "help-008", "help-009", "help-010",
+    "help-011", "help-012", "help-013", "help-014", "help-015",
+    "help-016", "help-017", "help-018", "help-019", "help-020"
+  ],
+  "agentRequests": 20,
+  "providerCallCap": 24,
+  "providerCallUnitCostCNY": 0.106144,
+  "costBudgetCNY": 2.547456,
+  "costBasis": "24 × (200,000 × 0.5 / 1e6 + 2,048 × 3 / 1e6)；条件性上界，非经验均值",
+  "timeoutMs": 60000,
+  "maxOutputTokens": 2048,
+  "intervalMs": 30000,
+  "fallback": "forbidden",
+  "retry": "forbidden",
+  "ledgerReserve": 24,
+  "status": "awaiting_owner_approval"
+}
