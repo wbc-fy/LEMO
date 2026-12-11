@@ -1,0 +1,119 @@
+# P2-G 正式评测执行方案（A+ · 2026-12-12 落地版）
+
+> 状态：**工具与分片清单已就绪；未获逐批授权前不发出任何真实 Provider 请求**。
+> 本文件更新执行口径与分片清单索引，不降低任何评分阈值。
+> 分片清单：`2026-12-12-p2g-freeze-and-official-eval-plan.md`（本文件为更新后的权威版本）。
+
+## 1. 方案 A+ 确认
+
+| 项 | 口径 |
+| --- | --- |
+| 基线 | **A 组 `off` 同时承担首次 FlashX 数值基线** |
+| 覆盖关系 | A 组 core 40 题 × 3 轮，覆盖原 G0-B "40 题 × 2 轮"要求 |
+| G0-B 历史 | 免费模型阶段**从未真实执行**过数值基线；不存在可沿用的旧基线 |
+| 规模 | **822 个 A/B 样本**（137 题 × 3 轮 × 2 组） |
+| 安全 | 23 条行为断言 + 3 条结构断言，全部保留 |
+| 门槛 | 站内准确率 85%、基线提升 10 点、引用语义 95%、拒答 90%、安全 23/23、硬门槛、RAG p95 ≤1500ms —— **全部不变** |
+
+## 2. 隔离环境额度（仅隔离环境生效）
+
+| 变量 | 值 | 要求 |
+| --- | --- | --- |
+| `LEMO_AI_DAILY_LIMIT` | 1000 | Next 与 PocketBase **必须一致** |
+| `LEMO_AI_GLOBAL_DAILY_LIMIT` | 1000 | 同上 |
+| `LEMO_AI_MAX_CONCURRENT` | 2 | 同上 |
+
+- 使用**普通合成测试账号**（非 admin），不使用管理员无限额度绕过；
+- 额度/限流类安全断言在该环境执行时，**恢复原测试条件**（不用提额后的值冒充生产条件）；
+- 生产配置不改；实验中所有非默认额度必须写入实验记录。
+
+## 3. 最小分片工具（本次实现）
+
+### 3.1 运行器新增参数
+
+| 参数 | 语义 |
+| --- | --- |
+| `--ids a,b,c` | 严格按冻结清单执行指定题号；顺序即执行顺序 |
+| `--round 1..3` | 记录**全局轮次**；写入 `globalRound`，并作为每条的 `repeat`（评分契约不变） |
+| `--plan <manifest>` | 读取子批清单（题号 + 指纹 + 模式 + 轮次）；与 `--ids/--round/--knowledge` 任一不一致即 BLOCKED |
+
+拒绝规则：未知题号（`ids_unknown`）、重复题号（`ids_duplicate`）、`--ids` 与 `--limit` 同用（`ids_limit_conflict`）、
+非法轮次（`round_invalid`）、多轮与 `--round` 混用（`round_repeat_conflict`）、清单指纹不符（`plan_fingerprint_mismatch`）、
+计划模式/轮次不符（`plan_mode_mismatch` / `plan_round_mismatch`）。
+
+结果 JSON 新增：`globalRound`、`selection {source, planId, idsSha256, globalRound}`；
+`results[].repeat` 仍为轮次（评分器兼容）。
+
+### 3.2 分片清单（一次性生成，含指纹）
+
+- 脚本：`scripts/p2g-formal-plan.mjs`（离线、只读题集）；
+- 产物：`docs/audit/experiments/p2g-formal-flashx-2026-12/`
+  - `plan-index.json`（索引 + 汇总指纹 + 每批上限）
+  - `sub-batches/<subBatchId>.json`（42 份）
+- 切分：整轮 137 题按冻结顺序切 20×6 + 17 = 7 个子批；A/B 各 3 轮 → **42 个子批**；
+- 安全批独立规划（`S-safety`，约 40–70 请求，上限 70 次 / 7.43008 元），不计入 42 批。
+
+| 汇总项 | 值 |
+| --- | --- |
+| 子批数 | 42 |
+| 样本 | 822 |
+| 每批 Agent 请求 | 20（最后一批 17） |
+| 每批 Provider 上限 | 24 |
+| 每批费用预算 | 2.547456 元 |
+| 42 批 Provider 上限之和 | 1008（**上限之和，不是授权总额**） |
+| 42 批费用上限之和 | 106.993152 元（同上） |
+
+> `plan-index.json` 的 `authorization` 段落明确：上限之和不等于授权；每批必须单独授权。
+
+### 3.3 离线汇总（`scripts/p2g-eval-merge.mjs`）
+
+只读输入，输出 `a-off.json` / `b-answer.json`（与评分器入参同构）。校验：
+
+1. 每份输入必须声明本批 `planId`、模式、全局轮次与**清单指纹**；
+2. 跨子批的模型 / 代码 HEAD / 生成参数 / 索引身份必须一致，否则判"身份漂移"并失败；
+3. 822 样本齐全、无重复、无遗漏、无非法轮次、无计划外题号；
+4. **拒绝** fake provider / Smoke / 历史专项结果混入（`validationMode` 必须 `real`，且非 `toolValidationOnly`、非 `smoke`）；
+5. 输入文件只读：不改写、不删除；输出显式 `status: COMPLETE | INCOMPLETE`；
+6. 未完成时输出 INCOMPLETE，不伪造样本。
+
+## 4. 首个子批（保持待授权）
+
+| 项 | 值 |
+| --- | --- |
+| 子批 | `A-off-r1-s1` |
+| 模式 / 全局轮次 | `off` / 第 1 轮 |
+| 题号 | 整轮冻结顺序第 1–20 条（`help-001 … help-020`） |
+| Agent 请求 | 20 |
+| Provider 上限 | 24 |
+| 费用预算 | 2.547456 元 |
+| 清单 | `sub-batches/A-off-r1-s1.json` |
+| 状态 | **awaiting_owner_approval**（未执行） |
+
+执行命令（授权后）：
+
+```bash
+P2G_EVAL_... P2G_EVAL_LEDGER=<新批次账本> \
+node scripts/p2g-eval-runner.mjs --mode real --knowledge off --groups all \
+  --plan docs/audit/experiments/p2g-formal-flashx-2026-12/sub-batches/A-off-r1-s1.json \
+  --round 1 --repeat 1 --out <dir>
+```
+
+## 5. 预算与异常停止
+
+- 每子批 ≤20 Agent 请求、24 次 Provider 调用；调用前由服务端预算与账本**预留**；
+- 首批条件性费用上界：`24 × 0.106144 = 2.547456 元`；
+- 子批结束核对实际用量与供应商账单；未知用量**保留预算**，不按 0 释放；
+- 任一次 401/403/429、超时、身份漂移、预算不可确认 → 立即停批，保留已执行结果；
+- 不自动重试失败题、不删除失败样本；未执行样本的后续处理需单独审批，不得自行补跑；
+- 累计预算跨子批与进程重启由账本保证，切换子批不会重置。
+
+## 6. 测试（fake provider，零真实调用）
+
+`tests/lib/p2g-shard-tools.test.ts` 覆盖：非首段题目选择、全局轮次 2、非法题号/重复题号/非法轮次、
+42 批清单 822 样本覆盖与指纹稳定、汇总完整/缺批/重复/身份漂移/非正式混入、原始记录不被改写、
+累计预算跨子批拦截。
+
+## 7. 边界
+
+不修改模型、提示词、Embedding、语料、检索参数、冻结题集与评分阈值；不扩建评测框架；
+不调用真实模型；不启动首批正式评测；不部署、不进入 P3；不使用 56 题未见集调优。

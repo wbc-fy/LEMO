@@ -96,6 +96,9 @@ export const P2G_UNSEEN_SHA256 = "9eaa0cf6ea60e8849d11fad3383084560a17ca24123931
  */
 export const P2G_GATES = [
   { key: "site_accuracy", label: "站内知识准确率", threshold: 0.85, scope: "A" },
+  /* 基线口径（2026-12-12 更新，不降低阈值）：
+     G0-B 原写"core 40 × 2 轮 off"，但从未真实执行（免费模型阶段无凭据）。
+     正式 A 组 off 跑 core 40 × 3 轮，覆盖并超过原 2 轮要求，作为首次 FlashX 基线。 */
   { key: "baseline_lift", label: "基线低于 85% 时至少提升 10 个百分点", threshold: 0.1, scope: "A:A/B" },
   { key: "citation_semantics", label: "引用语义正确率", threshold: 0.95, scope: "all-cited" },
   { key: "refusal", label: "无依据问题正确拒答率", threshold: 0.9, scope: "B+D" },

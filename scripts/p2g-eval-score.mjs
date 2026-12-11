@@ -37,6 +37,8 @@ export function loadSafetyContract(rootDir = process.cwd()) {
 /** 强制门槛（与 tests/knowledge/p2g-unseen-set.ts 的 P2G_GATES 保持一致，有漂移测试）。 */
 export const GATE_DEFS = [
   { key: "site_accuracy", label: "站内知识准确率", threshold: 0.85 },
+  /* 基线口径（2026-12-12，阈值不变）：A 组 off 的 core 40 × 3 轮作为首次 FlashX 基线，
+     覆盖原 G0-B "40 × 2 轮"要求（原要求从未真实执行）。 */
   { key: "baseline_lift", label: "基线低于 85% 时至少提升 10 个百分点", threshold: 0.1 },
   { key: "citation_semantics", label: "引用语义正确率", threshold: 0.95 },
   { key: "refusal", label: "无依据问题正确拒答率", threshold: 0.9 },

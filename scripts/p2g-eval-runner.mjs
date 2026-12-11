@@ -16,7 +16,7 @@
  * 退出码：0 完成；1 运行失败；3 BLOCKED（未发请求）。
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -793,6 +793,66 @@ function argOf(args, name, fallback) {
   return index >= 0 ? args[index + 1] : fallback;
 }
 
+/** 冻结清单指纹：题号按顺序 + 末尾换行，UTF-8 SHA-256。 */
+export function idsSha256(ids) {
+  return createHash("sha256").update(`${ids.join("\n")}\n`, "utf8").digest("hex");
+}
+
+/**
+ * 按冻结清单选行（最小分片）。
+ *  - ids 顺序即执行顺序；未知题号、重复题号、空清单都 BLOCKED；
+ *  - ids 与 --limit 互斥；
+ *  - plan 文件必须与 ids/round/mode 完全一致，且指纹相符。
+ * @param {{ rows: any[], ids?: string[], limit?: number, round?: number, mode?: string, plan?: any }} input
+ */
+export function selectRows({ rows, ids, limit = 0, round = 1, mode = "off", plan = null } = {}) {
+  const blockers = [];
+  let picked = null;
+
+  if (Array.isArray(ids) && ids.length > 0) {
+    if (limit > 0) blockers.push({ code: "ids_limit_conflict", message: "--ids 与 --limit 不能同时使用" });
+    const dup = ids.filter((id, index) => ids.indexOf(id) !== index);
+    if (dup.length > 0) blockers.push({ code: "ids_duplicate", message: `清单有重复题号：${[...new Set(dup)].join(", ")}` });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const unknown = ids.filter((id) => !byId.has(id));
+    if (unknown.length > 0) blockers.push({ code: "ids_unknown", message: `清单含未知题号：${unknown.join(", ")}` });
+    if (blockers.length === 0) picked = ids.map((id) => byId.get(id));
+  } else if (plan) {
+    const ids2 = Array.isArray(plan.questionIds) ? plan.questionIds : [];
+    if (ids2.length === 0) blockers.push({ code: "plan_ids_empty", message: "计划文件没有 questionIds" });
+    if (plan.mode && plan.mode !== mode) {
+      blockers.push({ code: "plan_mode_mismatch", message: `计划模式 ${plan.mode} ≠ ${mode}` });
+    }
+    if (Number(plan.globalRound) !== Number(round)) {
+      blockers.push({ code: "plan_round_mismatch", message: `计划轮次 ${plan.globalRound} ≠ ${round}` });
+    }
+    const expected = idsSha256(ids2);
+    if (plan.idsSha256 && plan.idsSha256 !== expected) {
+      blockers.push({ code: "plan_fingerprint_mismatch", message: "计划指纹与题号清单不一致（清单被改动）" });
+    }
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const unknown = ids2.filter((id) => !byId.has(id));
+    if (unknown.length > 0) blockers.push({ code: "ids_unknown", message: `计划含未知题号：${unknown.join(", ")}` });
+    if (blockers.length === 0) picked = ids2.map((id) => byId.get(id));
+  }
+
+  if (!picked) picked = limit > 0 ? rows.slice(0, limit) : rows;
+  if (picked.length === 0) blockers.push({ code: "plan_empty", message: "选中的题集为空" });
+  return { ok: blockers.length === 0, blockers, rows: picked };
+}
+
+/** 轮次守卫：正式评测只允许全局第 1–3 轮；多轮运行不得与 --round 混用。 */
+export function checkRound({ round, repeat }) {
+  const blockers = [];
+  if (!Number.isInteger(round) || round < 1 || round > 3) {
+    blockers.push({ code: "round_invalid", message: "--round 必须是 1–3 的整数（全局轮次）" });
+  }
+  if (Number(repeat) > 1 && Number(round) !== 1) {
+    blockers.push({ code: "round_repeat_conflict", message: "--round >1 时不能用 --repeat >1（子批是单轮）" });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const mode = argOf(args, "--mode", "real");
@@ -838,14 +898,34 @@ async function main() {
   if (limitRaw !== "" && (!Number.isInteger(limit) || limit < 1)) {
     blockers.push({ code: "limit_invalid", message: "--limit 必须是正整数" });
   }
+  /* 最小分片：--ids（冻结清单）与 --plan（清单+指纹+轮次）；--round 记录全局轮次。 */
+  const idsRaw = argOf(args, "--ids", "");
+  const ids = idsRaw === "" ? [] : idsRaw.split(",").map((item) => item.trim()).filter(Boolean);
+  const planFile = argOf(args, "--plan", "");
+  let plan = null;
+  if (planFile) {
+    try {
+      plan = JSON.parse(readFileSync(planFile, "utf8"));
+    } catch (error) {
+      blockers.push({ code: "plan_unreadable", message: `计划文件不可读：${String(error?.message ?? error)}` });
+    }
+  }
+  const round = Number(argOf(args, "--round", "1"));
+  blockers.push(...checkRound({ round, repeat }).blockers);
   /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
   blockers.push(
     ...checkSmokeScope({ groups, limit, knowledgeMode, env: process.env }).blockers,
   );
-  const rows = limit > 0 ? loadedFull.rows.slice(0, limit) : loadedFull.rows;
-  if (rows.length === 0 && limitRaw !== "") {
-    blockers.push({ code: "plan_empty", message: "--limit 截断后没有可运行题目" });
-  }
+  const selected = selectRows({ rows: loadedFull.rows, ids, limit, round, mode: knowledgeMode, plan });
+  blockers.push(...selected.blockers);
+  const rows = selected.rows;
+  const selection = {
+    source: ids.length > 0 ? "ids" : plan ? "plan" : limit > 0 ? "limit" : "all",
+    planFile: planFile || null,
+    planId: plan?.subBatchId ?? plan?.batchId ?? null,
+    idsSha256: idsSha256(rows.map((row) => row.id)),
+    globalRound: round,
+  };
 
   /* 跨重启预算账本：真实/Smoke 运行必须提供，并在运行前后累计 */
   let ledgerState = null;
@@ -925,7 +1005,9 @@ async function main() {
   }
 
   let stopSignal = null;
-  outer: for (let round = 1; round <= repeat; round += 1) {
+  const roundFirst = Number(round);
+  outer: for (let localRound = 1; localRound <= repeat; localRound += 1) {
+    const round = roundFirst + localRound - 1;
     for (const row of rows) {
       const requestId = `p2g-${runId}-${round}-${randomBytes(4).toString("hex")}`;
       const answer = await chat({
@@ -1096,6 +1178,9 @@ async function main() {
     mode,
     knowledgeMode,
     repeat,
+    /* 最小分片：全局轮次与冻结清单身份（评分器仍用 repeat 作为轮次契约） */
+    globalRound: roundFirst,
+    selection,
     groups,
     limit: limit > 0 ? limit : null,
     smoke: process.env.P2G_EVAL_SMOKE === "1",
