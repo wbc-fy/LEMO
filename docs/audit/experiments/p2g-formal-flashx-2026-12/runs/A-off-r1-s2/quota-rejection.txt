@@ -1,0 +1,7 @@
+POST /api/agent/chat
+HTTP/1.1 400 Bad Request
+
+{"ok":false,"error":"今日提问额度已用完，明天再来找小乐."}
+
+说明：被测服务端（PocketBase 侧）个人日额度仍为默认 20，已被前一批 20 次请求耗尽；
+该拒绝发生在任何 Provider 调用之前，本次 attempt 的 Provider 调用数为 0。
