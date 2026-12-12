@@ -152,14 +152,37 @@ function buildSafety(passed = 23) {
   };
 }
 
-/** A/B 共用的实验身份（S2 要求两组必须一致）。 */
+/** A/B 共用的实验身份（S2 要求两组必须一致）。
+ *  T1：索引身份比冻结预期；真实 Off 允许 index=null，Answer 必须是正式索引。 */
+const EXPECTED = { indexVersion: "idx2.x", configSha256: "f".repeat(64), engine: "hybrid" };
+const AGENT = { provider: "zhipu", model: "glm-4.7-flash", maxOutputTokens: 2048, timeoutMs: 60000, keyFingerprint: "01" };
+const BUILD = { head: "abc1234" };
+const FORMAL_INDEX = {
+  mode: "formal",
+  docs: 20,
+  chunks: 59,
+  vectors: 59,
+  retrievalEngine: "hybrid",
+  retrievalConfigSha256: "f".repeat(64),
+  indexVersion: "idx2.x",
+  authHealth: "ok",
+};
 const IDENTITY = {
   verified: true,
   serverDiagnosticsAtStart: {
-    agent: { provider: "zhipu", model: "glm-4.7-flash" },
-    build: { head: "abc1234" },
-    knowledge: { mode: "answer" },
-    index: { indexVersion: "idx2.x" },
+    agent: AGENT,
+    build: BUILD,
+    knowledge: { mode: "answer", expected: EXPECTED },
+    index: FORMAL_INDEX,
+  },
+};
+const OFF_IDENTITY = {
+  verified: true,
+  serverDiagnosticsAtStart: {
+    agent: AGENT,
+    build: BUILD,
+    knowledge: { mode: "off", expected: EXPECTED },
+    index: null,
   },
 };
 
@@ -181,7 +204,7 @@ function fixture({
   mutateScores(scores);
   return {
     answer: { validationMode: "real", knowledgeMode: "answer", identity: IDENTITY, results: answerRows },
-    off: { validationMode: "real", knowledgeMode: "off", identity: IDENTITY, results: offRows },
+    off: { validationMode: "real", knowledgeMode: "off", identity: OFF_IDENTITY, results: offRows },
     scores,
     safety: buildSafety(safetyPassed),
   };
@@ -493,10 +516,10 @@ describe("S2 对称检查与证据真实性", () => {
   it("A/B 模型不同 → INCOMPLETE（不能跨模型做对照）", () => {
     const input = fixture();
     input.off.identity = {
-      ...IDENTITY,
+      ...OFF_IDENTITY,
       serverDiagnosticsAtStart: {
-        ...IDENTITY.serverDiagnosticsAtStart,
-        agent: { provider: "zhipu", model: "glm-4-flash-250414" },
+        ...OFF_IDENTITY.serverDiagnosticsAtStart,
+        agent: { ...AGENT, model: "glm-4-flash-250414" },
       },
     };
     const report = run(input);

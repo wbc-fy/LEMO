@@ -32,10 +32,11 @@ function arg(name, fallback = "") {
 const planIndexPath = arg("--plan-index");
 const inputsDir = arg("--inputs");
 const outDir = arg("--out-dir");
-const synthetic = process.argv.includes("--synthetic");
+const cliSynthetic = process.argv.includes("--synthetic");
+const fingerprintsPath = arg("--fingerprints");
 if (!planIndexPath || !inputsDir || !outDir) {
   console.error(
-    "用法：node scripts/p2g-eval-merge.mjs --plan-index <plan-index.json> --inputs <dir> --out-dir <dir> [--synthetic]",
+    "用法：node scripts/p2g-eval-merge.mjs --plan-index <plan-index.json> --inputs <dir> --out-dir <dir> --fingerprints <frozen-fingerprints.json> [--synthetic]",
   );
   process.exit(2);
 }
@@ -45,6 +46,7 @@ const planIndexRaw = readFileSync(planIndexPath, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
 const planIndexSha256 = sha256(planIndexRaw);
 const manifests = new Map(planIndex.subBatches.map((item) => [item.subBatchId, item]));
+const fingerprints = fingerprintsPath ? JSON.parse(readFileSync(fingerprintsPath, "utf8")) : null;
 
 /* 冻结题集：真实题组映射（不是索引自述）。 */
 function readJsonl(file) {
@@ -72,8 +74,61 @@ if (path.resolve(outDir) === path.resolve(inputsDir)) {
   process.exit(2);
 }
 
+/* T2：外部冻结指纹（不信任 plan-index / manifest 自身的可选哈希字段）。 */
+if (!fingerprints) {
+  errors.push("缺少 --fingerprints：正式汇总必须与外部冻结指纹比对");
+} else {
+  if (fingerprints.batchId !== planIndex.batchId) errors.push("冻结指纹批次与 plan-index 不一致");
+  if (fingerprints.planIndexSha256 !== planIndexSha256) {
+    errors.push("plan-index 文件 SHA-256 与外部冻结指纹不一致（索引被改动或非同一版本）");
+  }
+  if (Number(fingerprints.totalSubBatches) !== planIndex.totalSubBatches) {
+    errors.push("冻结指纹子批数与 plan-index 不一致");
+  }
+  if (Number(fingerprints.expectedSamples) !== planIndex.expectedSamples) {
+    errors.push("冻结指纹样本数与 plan-index 不一致");
+  }
+  for (const item of planIndex.subBatches) {
+    const frozen = fingerprints.manifests?.[item.subBatchId];
+    if (!frozen) {
+      errors.push(`子批 ${item.subBatchId} 不在外部冻结指纹中`);
+      continue;
+    }
+    if (frozen.manifestSha256 !== item.manifestSha256) {
+      errors.push(`子批 ${item.subBatchId} 的清单哈希与冻结指纹不一致`);
+    }
+    if (frozen.idsSha256 !== item.idsSha256) {
+      errors.push(`子批 ${item.subBatchId} 的题号指纹与冻结指纹不一致`);
+    }
+  }
+}
+
+/* T3：42 批 / 822 样本 / 每组每轮 137 题，全部按**真实冻结题集**重算。 */
+{
+  const frozenPerRound = frozenGroupOf.size;
+  if (frozenPerRound !== 137) errors.push(`真实冻结题集题数 ${frozenPerRound}，期望 137`);
+  if (planIndex.subBatches.length !== 42) errors.push(`子批数 ${planIndex.subBatches.length}，期望 42`);
+  if (Number(planIndex.expectedSamples) !== 822) errors.push(`索引样本数 ${planIndex.expectedSamples}，期望 822`);
+  for (const mode of ["off", "answer"]) {
+    for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+      const covered = planIndex.subBatches
+        .filter((item) => item.mode === mode && Number(item.globalRound) === round)
+        .flatMap((item) => item.questionIds);
+      if (covered.length !== 137) errors.push(`${mode} r${round} 覆盖 ${covered.length} 题，期望 137`);
+      if (new Set(covered).size !== 137) errors.push(`${mode} r${round} 存在重复题号`);
+      for (const id of covered) {
+        if (!frozenGroupOf.has(String(id))) errors.push(`${mode} r${round} 含非冻结题号 ${id}`);
+      }
+      for (const id of frozenGroupOf.keys()) {
+        if (!covered.includes(id)) errors.push(`${mode} r${round} 缺冻结题号 ${id}`);
+      }
+    }
+  }
+}
+
 const bySubBatch = new Map();
 const provenance = [];
+const syntheticInputs = [];
 for (const file of files) {
   const raw = readFileSync(file, "utf8");
   let payload;
@@ -109,6 +164,16 @@ for (const file of files) {
     errors.push(`${planId} 清单文件 SHA-256 不一致`);
     continue;
   }
+  if (payload.selection?.planIndexSha256 && payload.selection.planIndexSha256 !== planIndexSha256) {
+    errors.push(`${planId} 结果声明的 plan-index SHA-256 与实际不一致`);
+    continue;
+  }
+  /* T3：合成标记必须存在——缺字段不得默认按正式结果处理。 */
+  if (typeof payload.synthetic !== "boolean") {
+    errors.push(`${planId} 缺少 synthetic 标记（不得默认按正式结果处理）`);
+    continue;
+  }
+  syntheticInputs.push(payload.synthetic);
   if (bySubBatch.has(planId)) {
     errors.push(`${planId} 出现多份结果文件（重复汇总）`);
     continue;
@@ -154,6 +219,21 @@ for (const [planId, payload] of bySubBatch) {
   if (!ident.hasStart) errors.push(`${planId} 缺少开始诊断 serverDiagnosticsAtStart`);
   if (!ident.hasEnd) errors.push(`${planId} 缺少结束诊断 serverDiagnosticsAtEnd`);
   if (ident.restarted) errors.push(`${planId} 实例重启（identity.instance.restarted=true）`);
+  /* T3：开始与结束诊断的实际身份必须一致（供应商/模型/HEAD/生成参数/索引）。 */
+  const endIdent = identityOf({
+    identity: { ...payload.identity, serverDiagnosticsAtStart: payload.identity?.serverDiagnosticsAtEnd },
+  });
+  for (const field of ["provider", "model", "head", "maxOutputTokens", "timeoutMs", "indexVersion", "configSha256", "engine"]) {
+    if (ident[field] !== endIdent[field]) {
+      errors.push(`${planId} 开始/结束身份不一致（${field}）：${String(ident[field])} vs ${String(endIdent[field])}`);
+    }
+  }
+  /* 缺失字段不得默认当作合法：关键身份必须全部存在。 */
+  for (const field of ["provider", "model", "head", "indexVersion", "configSha256", "engine", "keyFingerprint"]) {
+    if (ident[field] === null || ident[field] === undefined || ident[field] === "") {
+      errors.push(`${planId} 身份字段缺失：${field}`);
+    }
+  }
   const key = JSON.stringify(ident);
   if (!identityGroups.has(key)) identityGroups.set(key, { ident, ids: [] });
   identityGroups.get(key).ids.push(planId);
@@ -172,18 +252,34 @@ if (identity && planIndex.model && identity.model !== planIndex.model) {
   errors.push(`模型不一致：结果 ${identity.model} ≠ 计划 ${planIndex.model}`);
 }
 
-/* 结算与账本：未知调用不得冒充已确认。 */
+/* 结算与账本：未知调用不得冒充已确认；实际调用量不得超过预留上限。 */
 for (const [planId, payload] of bySubBatch) {
   const budget = payload?.budget ?? {};
   if (budget.confirmed !== true) errors.push(`${planId} 调用量未确认（budget.confirmed≠true）`);
   if (budget.accountingMode && budget.accountingMode !== "server_delta") {
     errors.push(`${planId} 结算口径 ${budget.accountingMode} 不是 server_delta`);
   }
-  if (Number.isFinite(Number(budget.reservedProviderCalls)) && Number(budget.reservedProviderCalls) > 0) {
-    const cap = Number(manifests.get(planId)?.providerCallCap ?? 0);
-    if (cap > 0 && Number(budget.reservedProviderCalls) > cap) {
-      errors.push(`${planId} 预留 ${budget.reservedProviderCalls} 超过子批上限 ${cap}`);
-    }
+  const cap = Number(manifests.get(planId)?.providerCallCap ?? 0);
+  const reserved = Number(budget.reservedProviderCalls);
+  const accounted = Number(budget.accountedProviderCalls);
+  if (!Number.isFinite(reserved) || reserved <= 0) {
+    errors.push(`${planId} 缺少预留调用数（不得按 0 处理）`);
+  } else if (cap > 0 && reserved > cap) {
+    errors.push(`${planId} 预留 ${reserved} 超过子批上限 ${cap}`);
+  }
+  if (!Number.isFinite(accounted) || accounted < 0) {
+    errors.push(`${planId} 缺少实际调用数（不得按 0 处理）`);
+  } else if (Number.isFinite(reserved) && accounted > reserved) {
+    errors.push(`${planId} 实际调用 ${accounted} 超过预留 ${reserved}`);
+  }
+  const calls = Number(payload?.accounting?.providerHttpCalls);
+  if (!Number.isFinite(calls) || calls < 0) {
+    errors.push(`${planId} accounting.providerHttpCalls 缺失（不得按 0 处理）`);
+  } else if (Number.isFinite(accounted) && calls !== accounted) {
+    errors.push(`${planId} accounting.providerHttpCalls=${calls} ≠ 结算 ${accounted}`);
+  }
+  if (Number(payload?.accounting?.unknownUsage) > 0) {
+    errors.push(`${planId} 存在未知用量样本（不得计入已确认）`);
   }
 }
 
@@ -291,7 +387,8 @@ for (const mode of ["off", "answer"]) {
     groups: planIndex.groupOrder ?? ["core", "regression", "unseen", "defect", "negative"],
     limit: null,
     smoke: false,
-    synthetic,
+    /* T3：合成标记由输入传递，不能因为省略 --synthetic 就升级为正式结果。 */
+    synthetic: cliSynthetic || syntheticInputs.some(Boolean),
     validationMode: "real",
     toolValidationOnly: false,
     mode: "real",

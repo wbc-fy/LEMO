@@ -157,6 +157,24 @@ const index = {
 };
 writeFileSync(path.join(OUT, "plan-index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
+/* 外部冻结指纹：plan-index 自身哈希 + 每份清单哈希 + 授权边界。
+   运行器必须与本文件比对，而不是信任 plan-index/manifest 里的可选自述字段。 */
+const frozenFingerprints = {
+  batchId: BATCH_ID,
+  model: MODEL,
+  provider: "zhipu",
+  providerCallUnitCostCNY: UNIT_COST_CNY,
+  providerCallCapPerSubBatch: PROVIDER_CALL_CAP,
+  expectedSamples,
+  totalSubBatches: subBatches.length,
+  planIndexSha256: sha256(readFileSync(path.join(OUT, "plan-index.json"), "utf8")),
+  manifests: Object.fromEntries(
+    subBatches.map((item) => [item.subBatchId, { manifestSha256: item.manifestSha256, idsSha256: item.idsSha256 }]),
+  ),
+  generatedAt: new Date().toISOString(),
+};
+writeFileSync(path.join(OUT, "frozen-fingerprints.json"), `${JSON.stringify(frozenFingerprints, null, 2)}\n`);
+
 console.log(
   `[plan] subBatches=${subBatches.length} samples=${totalSamples} providerCap=${index.totalProviderCallCap} costBudget=${index.totalCostBudgetCNY}`,
 );

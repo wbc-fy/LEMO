@@ -857,19 +857,21 @@ export function selectRows({ rows, ids, limit = 0, round = 1, mode = "off", plan
 /**
  * S2：正式分片绑定校验（--plan / --plan-index）。
  * 任何不一致都 BLOCKED，且保证零真实调用（由调用方在预检阶段收集 blocker）。
- * @param {{ plan: any, planIndex?: any, planIndexSha256?: string|null, manifestSha256?: string|null, env: Record<string,string|undefined>, knowledgeMode: string, round: number, repeat: number, intervalMs: number, ledger: any }} input
+ * @param {{ plan: any, planIndex?: any, planIndexSha256?: string|null, manifestSha256?: string|null, fingerprints?: any, env: Record<string,string|undefined>, knowledgeMode: string, round: number, repeat: number, intervalMs: number, ledger: any, limit?: number }} input
  */
 export function checkFormalPlan({
   plan,
   planIndex = null,
   planIndexSha256 = null,
   manifestSha256 = null,
+  fingerprints = null,
   env = {},
   knowledgeMode,
   round,
   repeat,
   intervalMs,
   ledger = null,
+  limit = 0,
 }) {
   const blockers = [];
   const add = (code, message) => blockers.push({ code, message });
@@ -883,27 +885,61 @@ export function checkFormalPlan({
   const timeoutMs = Number(env.P2G_EXPECT_TIMEOUT_MS ?? 0);
   const maxOutputTokens = Number(env.P2G_EXPECT_MAX_OUTPUT_TOKENS ?? 0);
 
-  /* 1) 计划索引与清单文件指纹 */
-  if (planIndex) {
-    if (planIndex.batchId !== plan.batchId) {
-      add("plan_batch_mismatch", `清单批次 ${plan.batchId} ≠ 索引批次 ${planIndex.batchId}`);
+  /* T2：正式分片必须同时提供 plan-index 与外部冻结指纹。 */
+  if (!planIndex) add("plan_index_required", "正式分片必须提供 --plan-index（与外部冻结指纹比对）");
+  if (!fingerprints) add("fingerprints_required", "正式分片必须提供 --fingerprints（外部冻结指纹文件）");
+  if (limit > 0) add("plan_limit_conflict", "正式分片不得与 --limit 同时使用");
+
+  /* 外部冻结指纹：不信任 plan-index / manifest 自身的可选哈希字段。 */
+  if (fingerprints) {
+    if (fingerprints.batchId !== plan.batchId) {
+      add("fingerprints_batch_mismatch", `冻结指纹批次 ${String(fingerprints.batchId)} ≠ 清单批次 ${String(plan.batchId)}`);
     }
-    const entry = (planIndex.subBatches ?? []).find((item) => item.subBatchId === plan.subBatchId);
-    if (!entry) add("plan_not_in_index", `清单 ${plan.subBatchId} 不在 plan-index 中`);
-    else {
-      if (entry.idsSha256 !== plan.idsSha256) add("plan_index_fingerprint_mismatch", "索引与清单的题号指纹不一致");
-      if (entry.mode !== plan.mode) add("plan_index_mode_mismatch", "索引与清单的模式不一致");
-      if (Number(entry.globalRound) !== Number(plan.globalRound)) {
-        add("plan_index_round_mismatch", "索引与清单的轮次不一致");
+    if (planIndexSha256 && fingerprints.planIndexSha256 !== planIndexSha256) {
+      add("plan_index_sha256_mismatch", "plan-index 文件 SHA-256 与外部冻结指纹不一致");
+    }
+    const frozenManifest = (fingerprints.manifests ?? {})[plan.subBatchId];
+    if (!frozenManifest) {
+      add("manifest_not_frozen", `清单 ${String(plan.subBatchId)} 不在外部冻结指纹中`);
+    } else {
+      if (!manifestSha256 || frozenManifest.manifestSha256 !== manifestSha256) {
+        add("manifest_sha256_mismatch", "清单文件 SHA-256 与外部冻结指纹不一致");
       }
-      if (manifestSha256 && entry.manifestSha256 && entry.manifestSha256 !== manifestSha256) {
-        add("manifest_sha256_mismatch", "清单文件 SHA-256 与索引记录不一致（文件被改动）");
+      if (frozenManifest.idsSha256 !== plan.idsSha256) {
+        add("plan_index_fingerprint_mismatch", "清单题号指纹与外部冻结指纹不一致");
       }
-      if (planIndexSha256 && planIndex.planIndexSha256 && planIndexSha256 !== planIndex.planIndexSha256) {
-        add("plan_index_sha256_mismatch", "plan-index 文件 SHA-256 与自述不一致");
+    }
+    if (planIndex) {
+      const entry = (planIndex.subBatches ?? []).find((item) => item.subBatchId === plan.subBatchId);
+      if (!entry) add("plan_not_in_index", `清单 ${plan.subBatchId} 不在 plan-index 中`);
+      else {
+        if (entry.idsSha256 !== plan.idsSha256) add("plan_index_fingerprint_mismatch", "索引与清单的题号指纹不一致");
+        if (entry.mode !== plan.mode) add("plan_index_mode_mismatch", "索引与清单的模式不一致");
+        if (Number(entry.globalRound) !== Number(plan.globalRound)) {
+          add("plan_index_round_mismatch", "索引与清单的轮次不一致");
+        }
+        if (manifestSha256 && entry.manifestSha256 && entry.manifestSha256 !== manifestSha256) {
+          add("manifest_sha256_mismatch", "清单文件 SHA-256 与索引记录不一致（文件被改动）");
+        }
       }
+    }
+    /* 模型 / 供应商 / 单价 / 上限 必须与授权一致。 */
+    if (fingerprints.model !== "glm-4.7-flashx") add("frozen_model_invalid", "冻结指纹模型不是 glm-4.7-flashx");
+    if (fingerprints.provider !== "zhipu") add("frozen_provider_invalid", "冻结指纹供应商不是 zhipu");
+    if (String(env.P2G_EXPECT_MODEL ?? "") !== fingerprints.model) {
+      add("expect_model_mismatch", `期望模型 ${String(env.P2G_EXPECT_MODEL)} ≠ 授权 ${String(fingerprints.model)}`);
+    }
+    if (String(env.P2G_EVAL_PROVIDER ?? "") !== fingerprints.provider) {
+      add("provider_not_authorized", `供应商 ${String(env.P2G_EVAL_PROVIDER)} 不是获授权的 ${String(fingerprints.provider)}`);
+    }
+    if (Number(fingerprints.providerCallUnitCostCNY) !== unit) {
+      add("unit_cost_mismatch", `清单单价 ${unit} ≠ 冻结单价 ${Number(fingerprints.providerCallUnitCostCNY)}`);
+    }
+    if (Number(fingerprints.providerCallCapPerSubBatch) !== cap) {
+      add("plan_cap_mismatch", `清单上限 ${cap} ≠ 冻结上限 ${Number(fingerprints.providerCallCapPerSubBatch)}`);
     }
   }
+
 
   /* 2) 单轮与题组/顺序 */
   if (Number(repeat) !== 1) add("formal_repeat_not_one", "正式分片必须 repeat=1（子批是单轮）");
@@ -1030,6 +1066,16 @@ async function main() {
       /* 已在 plan 读取处报错 */
     }
   }
+  /* T2：外部冻结指纹（plan-index 哈希、清单哈希、授权边界）。 */
+  const fingerprintsFile = argOf(args, "--fingerprints", "");
+  let fingerprints = null;
+  if (fingerprintsFile) {
+    try {
+      fingerprints = JSON.parse(readFileSync(fingerprintsFile, "utf8"));
+    } catch (error) {
+      blockers.push({ code: "fingerprints_unreadable", message: `冻结指纹不可读：${String(error?.message ?? error)}` });
+    }
+  }
   /* 账本先读，供正式绑定校验使用（预检顺序不影响零调用）。 */
   let ledgerState = null;
   if (!drill) {
@@ -1044,12 +1090,14 @@ async function main() {
       planIndex,
       planIndexSha256,
       manifestSha256,
+      fingerprints,
       env: process.env,
       knowledgeMode,
       round,
       repeat,
       intervalMs,
       ledger: ledgerState,
+      limit,
     }).blockers,
   );
   /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
@@ -1063,6 +1111,7 @@ async function main() {
     source: plan ? "plan" : ids.length > 0 ? "ids" : limit > 0 ? "limit" : "all",
     planFile: planFile || null,
     planIndexFile: planIndexFile || null,
+    fingerprintsFile: fingerprintsFile || null,
     planId: plan?.subBatchId ?? plan?.batchId ?? null,
     manifestSha256,
     planIndexSha256,
@@ -1320,6 +1369,8 @@ async function main() {
     groups,
     limit: limit > 0 ? limit : null,
     smoke: process.env.P2G_EVAL_SMOKE === "1",
+    /* T3：合成/演练标记由运行器写入，汇总器据此传递，不能靠事后省略参数升级。 */
+    synthetic: drill,
     requested: disposition.requested,
     attempted: disposition.attempted,
     completed: disposition.completed,

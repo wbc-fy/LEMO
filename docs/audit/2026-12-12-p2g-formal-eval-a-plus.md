@@ -83,12 +83,35 @@
 
 ## 3.4 端到端演练证据（离线合成，非真实模型）
 
-`tests/lib/p2g-shard-tools.test.ts` 的 S1 用例把 **822 个合成样本 + 合法人工评分 + 23 条安全断言**
+`tests/lib/p2g-shard-tools.test.ts` 的练习用例把 **822 个合成样本 + 合法人工评分 + 23 条安全断言**
 喂给**现有评分器**（`evaluateGates`），断言：
 
 - 不返回 `UNTRUSTED` / `INCOMPLETE`，全部门槛都有值（可进入完整门槛判定）；
 - 因是 `--synthetic` 演练，最终状态只能是 `TOOL_VALIDATION`（或 FAIL），**不会形成 PASS**；
 - 合成演练不构成真实质量验收结论。
+
+### 3.5 A/B 索引身份口径（T1）
+
+真实结构允许 A/B 差异：**Off 的 `index` 可以是 `null`**，Answer 必须是正式索引。
+
+- 评分器比较的是**冻结预期身份**（`knowledge.expected.indexVersion / configSha256 / engine`），
+  不再直接比较 A/B 的 `index.indexVersion`；
+- Answer 的**实际**索引必须等于冻结身份，且 `mode=formal`、`docs=20`、`chunks=59`、`vectors=59`、
+  `retrievalEngine=hybrid`、`authHealth=ok`；
+- Off 不伪造索引状态（不要求 `index` 存在，也不允许自述成非 off 模式）；
+- 其余身份（模型/供应商/HEAD）仍要求 A/B 一致。
+
+### 3.6 合成标记与汇总完整性（T3）
+
+- 运行器在每条结果里写入 `synthetic`（drill 演练为 true）；汇总器把输入标记透传，并写入输出的 `synthetic`；
+  **缺少该字段视为非法输入**，不得因为省略 `--synthetic` 就升级为正式结果；
+- 汇总必须与 `--fingerprints` 比对（plan-index SHA-256、每份清单 SHA-256 与题号指纹）；
+- 校验每条结果 `group/id/repeat/mode` 与所在子批清单、真实冻结题组映射一致；
+- 校验开始/结束诊断的实际供应商、模型、HEAD、生成参数、索引身份一致且非空；
+- 校验账本 `budget.confirmed`、`server_delta`、预留调用数存在且不超过子批上限、实际调用不超过预留、
+  `unknownUsage=0`；
+- 评分器拒绝 `integrity.complete=false` 或 `status=INCOMPLETE` 的正式输入；
+- 原始失败样本保留，未完成结果只能是 `INCOMPLETE`。
 
 ## 4. 首个子批（保持待授权）
 
@@ -108,15 +131,17 @@
 ```bash
 P2G_EVAL_... P2G_EVAL_LEDGER=<新批次账本> \
 node scripts/p2g-eval-runner.mjs --mode real --knowledge off \
-  --groups core,regression,unseen,defect,negative \
   --plan docs/audit/experiments/p2g-formal-flashx-2026-12/sub-batches/A-off-r1-s1.json \
   --plan-index docs/audit/experiments/p2g-formal-flashx-2026-12/plan-index.json \
+  --fingerprints docs/audit/experiments/p2g-formal-flashx-2026-12/frozen-fingerprints.json \
   --round 1 --repeat 1 --out <dir>
 ```
 
-> 正式子批必须同时给 `--plan` 与 `--plan-index`：运行器会校验两份文件的 SHA-256、题号顺序/题组、
-> 模式、全局轮次、`repeat=1`、Provider 上限、费用预算（覆盖 `24 × 0.106144` 条件性上界）、
-> 30s 间隔、2048 输出、60000ms 超时、空回落模型与账本批次；任一不符即 BLOCKED 零请求。
+> 正式子批必须同时给 `--plan`、`--plan-index` 与 `--fingerprints`：
+> `plan-index` / 清单文件的 SHA-256 一律与**外部冻结指纹**（`frozen-fingerprints.json`，由清单生成器一次产出）比较，
+> 不信任这两个文件自身的可选哈希字段。另校验题号/顺序/题组、模式、全局轮次、`repeat=1`、Provider 上限、
+> 费用预算（覆盖 `24 × 0.106144` 条件性上界）、30s 间隔、2048 输出、60000ms 超时、空回落模型、账本批次；
+> 任一不符即 BLOCKED 零请求。已用过的子批重复执行需要重新明确授权。
 
 ## 5. 预算与异常停止
 
