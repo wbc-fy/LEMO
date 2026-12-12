@@ -597,6 +597,9 @@ function buildSyntheticInput(dir: string, plan: any, patch: (id: string, payload
         outputTokens: results.length * 20,
         unknownUsage: 0,
         knownUsageSamples: results.length,
+        providerCallsConfirmed: true,
+        providerCallsAccounted: results.length,
+        providerCallsFromServer: { primary: results.length, fallback: 0 },
       },
       results,
     };

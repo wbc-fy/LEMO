@@ -1,7 +1,7 @@
 {
   "batchId": "p2g-formal-flashx",
   "authorizedProviderCalls": 48,
-  "used": 20,
+  "used": 41,
   "runs": [
     {
       "runId": "20261212183849-596f",
@@ -23,7 +23,25 @@
       "accounting": "server_delta",
       "callsConfirmed": true,
       "at": "2026-12-12T19:08:52.783Z",
-      "settledAt": "2026-12-12T19:08:52.848Z"
+      "settledAt": "2026-12-12T19:08:52.848Z",
+      "recoveredBy": "20261212200410-7cd9",
+      "recoveredAt": "2026-12-12T20:04:10.868Z",
+      "recoveryAuthorizationSha256": "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658"
+    },
+    {
+      "runId": "20261212200410-7cd9",
+      "subBatchId": "A-off-r1-s2",
+      "knowledgeMode": "off",
+      "reserved": 24,
+      "providerCalls": 21,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-12T20:04:10.868Z",
+      "recovery": {
+        "abortedRunId": "20261212190852-f0a0",
+        "authorizationSha256": "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658"
+      },
+      "settledAt": "2026-12-12T20:14:04.576Z"
     }
   ]
 }
