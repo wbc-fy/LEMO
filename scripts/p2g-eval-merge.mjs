@@ -18,7 +18,7 @@
  * 输出：a-off.json / b-answer.json（与 p2g-eval-score.mjs 同构，含 identity.verified 与 serverDiagnosticsAtStart）。
  */
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const MAX_ROUNDS = 3;
@@ -83,6 +83,7 @@ if (path.resolve(outDir) === path.resolve(inputsDir)) {
   console.error("[merge] 输出目录不能与输入目录相同（禁止覆盖原始记录）");
   process.exit(2);
 }
+mkdirSync(outDir, { recursive: true });
 
 /* T2：外部冻结指纹（不信任 plan-index / manifest 自身的可选哈希字段）。 */
 if (!fingerprints) {
@@ -141,6 +142,7 @@ const provenance = [];
 const syntheticInputs = [];
 const abortedEvidence = [];
 const recovered = [];
+const reconciliations = [];
 for (const file of files) {
   const raw = readFileSync(file, "utf8");
   let payload;
@@ -386,10 +388,30 @@ for (const [planId, payload] of bySubBatch) {
     errors.push(`${planId} 实际调用 ${accounted} 超过预留 ${reserved}`);
   }
   const calls = Number(payload?.accounting?.providerHttpCalls);
+  const scoredCalls = Number(payload?.accounting?.providerCallsAccounted);
+  const serverCalls = Number(payload?.accounting?.providerCallsFromServer?.primary ?? 0) +
+    Number(payload?.accounting?.providerCallsFromServer?.fallback ?? 0);
   if (!Number.isFinite(calls) || calls < 0) {
     errors.push(`${planId} accounting.providerHttpCalls 缺失（不得按 0 处理）`);
-  } else if (Number.isFinite(accounted) && calls !== accounted) {
-    errors.push(`${planId} accounting.providerHttpCalls=${calls} ≠ 结算 ${accounted}`);
+  }
+  /* 权威口径：结算调用数 / 服务端计数；老记录的 providerHttpCalls 可能只数了 Agent 请求。 */
+  if (Number.isFinite(accounted) && Number.isFinite(scoredCalls) && scoredCalls !== accounted) {
+    errors.push(`${planId} providerCallsAccounted=${scoredCalls} ≠ 结算 ${accounted}`);
+  }
+  if (Number.isFinite(scoredCalls) && Number.isFinite(serverCalls) && serverCalls > 0 && scoredCalls !== serverCalls) {
+    errors.push(`${planId} providerCallsAccounted=${scoredCalls} ≠ 服务端计数 ${serverCalls}`);
+  }
+  if (Number.isFinite(calls) && Number.isFinite(scoredCalls) && calls !== scoredCalls) {
+    /* 历史记录只有按请求计数的旧字段：留下"绑定原始文件指纹"的对账证据，不否决整批。 */
+    reconciliations.push({
+      subBatchId: planId,
+      runId: payload.runId ?? null,
+      fileSha256: provenance.find((item) => item.subBatchId === planId)?.fileSha256 ?? null,
+      providerHttpCalls: calls,
+      providerCallsAccounted: scoredCalls,
+      providerCallsFromServer: payload?.accounting?.providerCallsFromServer ?? null,
+      reason: "legacy_providerHttpCalls_counts_agent_requests",
+    });
   }
   if (Number(payload?.accounting?.unknownUsage) > 0) {
     errors.push(`${planId} 存在未知用量样本（不得计入已确认）`);
@@ -432,6 +454,13 @@ for (const mode of ["off", "answer"]) {
     }
     const acc = payload.accounting ?? {};
     for (const field of Object.keys(accounting)) accounting[field] += Number(acc[field] ?? 0);
+    /* 汇总 Provider 总量只采用"确认结算值"；旧字段 providerHttpCalls 不再累加。 */
+    const settledCalls = Number(acc.providerCallsAccounted);
+    if (!Number.isFinite(settledCalls) || acc.providerCallsConfirmed !== true) {
+      errors.push(`${planId} 缺少确认结算的 Provider 调用数（不得默认合法）`);
+    } else {
+      accounting.providerHttpCalls = (accounting.providerHttpCalls ?? 0) - Number(acc.providerHttpCalls ?? 0) + settledCalls;
+    }
     const expectedInBatch = new Set(manifest.questionIds);
     for (const row of payload.results ?? []) {
       const round = Number(row.repeat);
@@ -522,6 +551,10 @@ for (const mode of ["off", "answer"]) {
     accounting,
     integrity,
     groupCounts,
+    /* 历史计数差异的对账证据（绑定原始文件指纹），随汇总输出留档。 */
+    reconciliation: reconciliations.filter((item) =>
+      modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+    ),
     /* 零调用中止记录与恢复授权：作为异常证据保留，不参与样本计数。 */
     recovery: recoveryAuthorization
       ? {

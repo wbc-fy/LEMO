@@ -1,0 +1,22 @@
+{
+  "subBatchId": "A-off-r1-s2",
+  "generatedAt": "2026-12-12T21:11:07.441Z",
+  "providerTotalFromConfirmedSettlement": 21,
+  "note": "汇总 Provider 总量只采用确认结算值；历史记录旧字段差异以下列绑定文件指纹的条目对账",
+  "entries": [
+    {
+      "subBatchId": "A-off-r1-s2",
+      "runId": "20261212200410-7cd9",
+      "fileSha256": "88ebad54d547d9e07896f9e577cfc147d9f3183176e9c256181c32c4c114a6fe",
+      "providerHttpCalls": 20,
+      "providerCallsAccounted": 21,
+      "providerCallsFromServer": {
+        "primary": 21,
+        "fallback": 0,
+        "fallbackTriggered": 0,
+        "rateLimited": 0
+      },
+      "reason": "legacy_providerHttpCalls_counts_agent_requests"
+    }
+  ]
+}

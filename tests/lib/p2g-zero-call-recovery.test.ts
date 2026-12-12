@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
+import { applyProviderCallSettlement, checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
 
 /**
  * 零调用中止的显式恢复机制（仅离线/fake 验证，无真实模型调用）。
@@ -276,6 +276,28 @@ describe("账本追加（不删除、不覆盖）", () => {
   });
 });
 
+describe("统计口径（Agent 请求 vs Provider 调用）", () => {
+  it("服务端结算含工具轮时，providerHttpCalls 用结算值而不是请求数", () => {
+    const accounting: any = { agentRequests: 20, providerHttpCalls: 20, providerPrimaryCalls: 20, providerFallbackCalls: 0 };
+    applyProviderCallSettlement(accounting, {
+      settlement: { confirmed: true, calls: 21 },
+      delta: { primary: 21, fallback: 0 },
+      countersComplete: true,
+    });
+    expect(accounting.agentRequests).toBe(20);
+    expect(accounting.providerHttpCalls).toBe(21);
+    expect(accounting.providerPrimaryCalls).toBe(21);
+    expect(accounting.providerCallsFromServer).toEqual({ primary: 21, fallback: 0 });
+  });
+
+  it("结算未确认时保留按请求计的旧值，不伪造", () => {
+    const accounting: any = { agentRequests: 20, providerHttpCalls: 20, providerPrimaryCalls: 20 };
+    applyProviderCallSettlement(accounting, { settlement: { confirmed: false, calls: 21 }, delta: null, countersComplete: false });
+    expect(accounting.providerHttpCalls).toBe(20);
+    expect(accounting.providerCallsFromServer).toBeNull();
+  });
+});
+
 /* ------------------------------ 汇总：证据与计分 ------------------------------ */
 
 function runMerge(args: string[]) {
@@ -391,6 +413,9 @@ describe("汇总保留中止证据且不重复计分", () => {
           outputTokens: 800,
           unknownUsage: 0,
           knownUsageSamples: 20,
+          providerCallsConfirmed: true,
+          providerCallsAccounted: 20,
+          providerCallsFromServer: { primary: 20, fallback: 0 },
         },
         results,
       }),

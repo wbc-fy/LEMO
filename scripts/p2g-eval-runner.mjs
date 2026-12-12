@@ -921,6 +921,25 @@ export function checkPacing({ intervalMs, smoke = false, allowFast = false } = {
   return { ok: blockers.length === 0, blockers, intervalMs: value };
 }
 
+/**
+ * 统计口径：providerHttpCalls 以服务端结算为准（含工具轮额外调用），
+ * agentRequests 仍是 Agent 请求数，两者不混用。
+ * @param {any} accounting
+ * @param {{ settlement?: any, delta?: {primary:number, fallback:number}|null, countersComplete?: boolean }} input
+ */
+export function applyProviderCallSettlement(accounting, { settlement = null, delta = null, countersComplete = false } = {}) {
+  if (!accounting) return accounting;
+  accounting.providerCallsFromServer = countersComplete ? delta : null;
+  if (settlement?.confirmed && Number.isFinite(settlement.calls)) {
+    accounting.providerHttpCalls = settlement.calls;
+    if (countersComplete && delta) {
+      accounting.providerPrimaryCalls = delta.primary;
+      accounting.providerFallbackCalls = delta.fallback;
+    }
+  }
+  return accounting;
+}
+
 /** 成本核算：区分已知/未知用量，缺用量不当 0。 */
 export function accountingOf(results, prices = {}) {
   const known = results.filter((item) => !usageIsUnknown(item));
@@ -1589,13 +1608,15 @@ async function main() {
         rateLimited: deltaOf("rateLimited"),
       }
     : { primary: null, fallback: null, fallbackTriggered: null, rateLimited: null };
+  /* 单题调用数不做平均取整：只在"总调用数恰好等于请求数"时才按 1 记，
+     否则留 null（含工具轮的批次无法把总调用平摊到单题，不能四舍五入造数）。 */
   for (const item of results) {
-    item.providerCalls = countersComplete && results.length > 0
-      ? {
-          primary: Math.round(primaryDelta / results.length),
-          fallback: Math.round(fallbackDelta / results.length),
-        }
-      : null;
+    item.providerCalls =
+      countersComplete && results.length > 0 && primaryDelta === results.length && fallbackDelta === 0
+        ? { primary: 1, fallback: 0 }
+        : countersComplete && results.length > 0 && primaryDelta === 0 && fallbackDelta === 0
+          ? { primary: 0, fallback: 0 }
+          : null;
   }
 
   const accounting = accountingOf(results, {
@@ -1603,6 +1624,7 @@ async function main() {
     outPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : undefined,
   });
   accounting.providerCallsFromServer = countersComplete ? delta : null;
+  applyProviderCallSettlement(accounting, { settlement, delta, countersComplete });
   accounting.providerCallsPerAgentRequest = countersComplete && results.length ? observedCalls / results.length : null;
   accounting.providerCallsConfirmed = settlement.confirmed;
   accounting.providerCallsAccountingMode = settlement.mode;

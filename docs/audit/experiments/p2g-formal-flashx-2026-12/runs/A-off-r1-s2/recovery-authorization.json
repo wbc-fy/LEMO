@@ -1,0 +1,10 @@
+{
+    "authorizedBy":  "owner (2026-12-13 instruction)",
+    "authorizedAt":  "2026-12-13T04:00:00+08:00",
+    "abortedResultPath":  "E:\\LEMO-p2g-tools-r2\\docs\\audit\\experiments\\p2g-formal-flashx-2026-12\\runs\\A-off-r1-s2\\aborted-result.json",
+    "subBatchId":  "A-off-r1-s2",
+    "abortedRunId":  "20261212190852-f0a0",
+    "batchId":  "p2g-formal-flashx",
+    "scope":  "once",
+    "note":  "Zero-call abort recovery, single use, 24 provider calls / 2.547456 CNY"
+}
