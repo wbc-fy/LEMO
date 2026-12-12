@@ -1,0 +1,54 @@
+import { test, expect } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("展台预览、入柜和全员集结", async ({ page }) => {
+  const broken: string[] = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
+  });
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/cabinet");
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  expect(broken).toEqual([]);
+  for (const name of ["巡检机", "探索者"]) {
+    await page
+      .getByRole("button", { name: /拍照入柜|＋ 入柜/ })
+      .first()
+      .click();
+    const input = page.locator("#item-name");
+    await input.fill(name);
+    await page
+      .locator("input.lm-mpp-file-input")
+      .first()
+      .setInputFiles("public/toolbox/lm01-preview.webp");
+    await page.getByRole("button", { name: "深空", exact: true }).click();
+    await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
+    await page.getByRole("button", { name: "保存入库", exact: true }).click();
+    await expect(input).toBeHidden();
+    await expect(page.getByRole("button", { name: "深空", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
+    await expect(page.getByText("藏品已入库", { exact: true })).toHaveCount(0);
+    const size = await page.locator("canvas[aria-label='" + name + "']").boundingBox();
+    expect(size?.height).toBeLessThanOrEqual(560);
+    await page
+      .getByRole("region", { name: "藏品展台" })
+      .screenshot({ path: "e2e-artifacts/stage.png", animations: "disabled" });
+    await expect(page.locator("canvas[aria-label='" + name + "']")).toBeVisible();
+  }
+  await page.getByRole("button", { name: /全员集结/ }).click();
+  await expect(page.getByText(/已入画 [2-9]/)).toBeVisible();
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: 840 });
+    await page
+      .getByRole("region", { name: "藏品展台" })
+      .screenshot({ path: "e2e-artifacts/group-" + width + ".png", animations: "disabled" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "导出海报" }).click();
+  expect((await pending).suggestedFilename()).toBe("LEMO-全员集结.png");
+  expect(broken).toEqual([]);
+});

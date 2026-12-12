@@ -40,6 +40,8 @@ import { normalizeCabinetStatus } from "@/lib/schemas";
 import type { CabinetStatus, CoverStyle, ModPart, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
 import { clamp, cn, uid } from "@/lib/utils";
+import { remember, type Settings } from "./poster";
+import { Showcase } from "./Showcase";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -50,6 +52,7 @@ interface AddItemSheetProps {
   open: boolean;
   onClose: () => void;
   ownerId: string;
+  author?: string;
   /** 保存成功后回调（父组件把新藏品插入列表，模拟后端返回） */
   onAdded: (model: OwnedModel) => void;
   /** 批次3：非空 = 编辑态（预填该藏品字段，提交走 saveOwnedModel + onUpdated） */
@@ -89,7 +92,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ open, onClose, ownerId, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
   const {
@@ -136,6 +139,10 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit });
 
   const coverIndex = watch("coverIndex");
+  const stage = useRef<{id:string; value:Settings} | null>(null);
+  const name = watch("name");
+  const entry = photos.entries.find(e => e.key === photos.effectiveCoverKey()) ?? photos.entries[0];
+  const previewItems = useMemo(() => entry ? [{id:entry.key, title:name, src:entry.src}] : [], [entry,name]);
   const status = watch("status");
   const showMore = watch("showMore");
 
@@ -144,6 +151,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
     if (!open) return;
+    stage.current = null;
     setPresetTouched(false); // 每次打开重置预设改动标记
     if (editModel) {
       reset(modelToForm(editModel));
@@ -221,6 +229,7 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
         toast.show("藏品已更新");
+        if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         onUpdated?.(saved);
         onClose();
       } else {
@@ -242,11 +251,12 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           .map((e) => e.file as File);
         const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
         await syncTags(saved.id, data);
+        if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
         draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show("藏品已入库");
+        toast.show(files.length && !saved.cover.url ? "藏品已入库，照片未同步，请编辑补传" : "藏品已入库");
         onAdded(saved);
         onClose();
       }
@@ -296,6 +306,8 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           />
           {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
         </section>
+
+        {open && entry && <Showcase key={entry.key} preview items={previewItems} author={author || "LEMO"} onChange={value => { stage.current = {id:entry.key,value}; }} />}
 
         {/* ---- 第三步：状态（四值枚举见 CabinetStatus 契约，收藏展示居首） ---- */}
         <section className="lm-col" style={{ gap: 8 }}>

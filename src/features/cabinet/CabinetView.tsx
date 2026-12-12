@@ -31,7 +31,7 @@ import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
-import CabinetHeader from "./CabinetHeader";
+import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
 import PhysicalSection from "./PhysicalSection";
@@ -202,6 +202,10 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         </div>
       ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+        {data.section === "physical" && !canManage && (
+          <CabinetStage models={data.models} author={owner.name}
+            add={mode === "own" ? () => { setManage(true); openAddNew(); } : undefined} />
+        )}
         <PhysicalSection
           filteredModels={data.filteredModels}
           /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」
@@ -268,7 +272,8 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
             open={data.addOpen}
             onClose={data.closeAdd}
             ownerId={owner.id}
-            onAdded={data.onAdded}
+            author={owner.name}
+            onAdded={(item) => { data.onAdded(item); if (item.cover.url) setManage(false); }}
             editModel={data.editingModel}
             onUpdated={data.onUpdated}
           />

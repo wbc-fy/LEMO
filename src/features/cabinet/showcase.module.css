@@ -1,0 +1,222 @@
+.stage,
+.empty {
+  color: #fff9f1;
+  background: #100f11;
+  border-radius: 20px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  container-type: inline-size;
+}
+.stage button,
+.empty button,
+.stage select {
+  color: inherit;
+  background: #ffffff0d;
+  border: 1px solid #ffffff38;
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  border-radius: 24px;
+  padding: 0 13px;
+  cursor: pointer;
+}
+.stage select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.stage option {
+  color: #18171a;
+  background: white;
+}
+.stage button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.stage button[aria-pressed="true"],
+.empty button {
+  background: #fff9f1;
+  color: #171519;
+}
+.stage button:focus-visible,
+.empty button:focus-visible,
+.stage select:focus-visible {
+  outline: 2px solid #ff7559;
+  outline-offset: 1px;
+}
+.stage i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 5px;
+  box-shadow: 0 0 0 1px #8887;
+}
+.empty {
+  background:
+    radial-gradient(ellipse 42% 4% at 50% 54%, #ff613c 0%, #751e12 68%, transparent 72%),
+    radial-gradient(circle at 50% 55%, #ff4520 0%, #ec3217 21%, transparent 21.3%), #100f11;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 24px 8px;
+  gap: 8px;
+  isolation: isolate;
+  position: relative;
+}
+.empty::before {
+  content: "";
+  position: absolute;
+  inset: 54% 0 0;
+  z-index: -1;
+  background: linear-gradient(#100f11dd, #100f11 65%);
+}
+.empty small {
+  letter-spacing: 0.25em;
+  margin-bottom: 135px;
+}
+.empty strong {
+  font-size: clamp(20px, 6cqw, 28px);
+}
+.empty span,
+.panel small {
+  color: #cdc8c5;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.empty button {
+  margin-top: 8px;
+  padding: 0 26px;
+  font-weight: 600;
+}
+.art {
+  width: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: auto;
+  overflow: hidden;
+}
+.art span {
+  position: absolute;
+  text-align: center;
+  padding: 16px;
+}
+.art canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 12px;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.row button {
+  flex: auto;
+}
+.zoom {
+  color: white;
+  background: #100f11;
+  border: 0;
+  width: 96vw;
+  max-width: 96vw;
+  padding: 10px;
+  border-radius: 16px;
+}
+.zoom::backdrop {
+  background: #000b;
+}
+.zoom div {
+  overflow: auto;
+  max-height: 75dvh;
+}
+.zoom img {
+  display: block;
+  width: 1600px;
+  max-width: none;
+}
+@container (max-width:420px) {
+  .panel {
+    padding: 12px;
+  }
+  .row button {
+    font-size: 13px;
+    padding: 0 8px;
+  }
+  .row i {
+    display: block;
+    margin: 0 auto 3px;
+  }
+}
+@container (min-width:560px) {
+  .stage[data-wide="single"] .art {
+    float: left;
+    width: 48%;
+    max-width: 440px;
+  }
+  .stage[data-wide="preview"] .art {
+    width: min(100%, 44vh);
+  }
+  .stage[data-wide="single"] .panel {
+    min-height: min(60cqw, 550px);
+    justify-content: center;
+    padding: 24px clamp(16px, 4cqw, 64px);
+  }
+  .stage[data-wide="group"] .art {
+    width: min(100%, 93vh);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    animation: enter 0.8s cubic-bezier(0.16, 0.76, 0.23, 1);
+  }
+}
+@keyframes enter {
+  from {
+    transform: translateY(3%) scale(0.96);
+    filter: brightness(0.32);
+  }
+  to {
+    transform: none;
+    filter: brightness(1);
+  }
+}
+
+.stage .row button[aria-label] {
+  flex: 0 0 44px;
+  font-size: 22px;
+}
+.stage .export {
+  background: #ff4527;
+  color: #100f11;
+  font-weight: 700;
+}
+.heading {
+  display: none;
+}
+@container (min-width:760px) {
+  .stage[data-wide="single"] .heading {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .heading small {
+    letter-spacing: 0.15em;
+  }
+  .heading strong {
+    font-size: clamp(22px, 3cqw, 38px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
