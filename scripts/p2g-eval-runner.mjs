@@ -808,38 +808,135 @@ export function idsSha256(ids) {
 export function selectRows({ rows, ids, limit = 0, round = 1, mode = "off", plan = null } = {}) {
   const blockers = [];
   let picked = null;
+  const byId = new Map(rows.map((row) => [row.id, row]));
 
   if (Array.isArray(ids) && ids.length > 0) {
     if (limit > 0) blockers.push({ code: "ids_limit_conflict", message: "--ids 与 --limit 不能同时使用" });
     const dup = ids.filter((id, index) => ids.indexOf(id) !== index);
     if (dup.length > 0) blockers.push({ code: "ids_duplicate", message: `清单有重复题号：${[...new Set(dup)].join(", ")}` });
-    const byId = new Map(rows.map((row) => [row.id, row]));
     const unknown = ids.filter((id) => !byId.has(id));
     if (unknown.length > 0) blockers.push({ code: "ids_unknown", message: `清单含未知题号：${unknown.join(", ")}` });
-    if (blockers.length === 0) picked = ids.map((id) => byId.get(id));
-  } else if (plan) {
-    const ids2 = Array.isArray(plan.questionIds) ? plan.questionIds : [];
-    if (ids2.length === 0) blockers.push({ code: "plan_ids_empty", message: "计划文件没有 questionIds" });
+  }
+
+  /* S2：只要给了计划，就必须校验（不能因为同时给了 --ids 就跳过计划绑定）。 */
+  if (plan) {
+    const planIds = Array.isArray(plan.questionIds) ? plan.questionIds : [];
+    if (planIds.length === 0) blockers.push({ code: "plan_ids_empty", message: "计划文件没有 questionIds" });
     if (plan.mode && plan.mode !== mode) {
       blockers.push({ code: "plan_mode_mismatch", message: `计划模式 ${plan.mode} ≠ ${mode}` });
     }
     if (Number(plan.globalRound) !== Number(round)) {
       blockers.push({ code: "plan_round_mismatch", message: `计划轮次 ${plan.globalRound} ≠ ${round}` });
     }
-    const expected = idsSha256(ids2);
-    if (plan.idsSha256 && plan.idsSha256 !== expected) {
+    const expected = idsSha256(planIds);
+    if (!plan.idsSha256) {
+      blockers.push({ code: "plan_fingerprint_missing", message: "计划缺少 idsSha256 指纹" });
+    } else if (plan.idsSha256 !== expected) {
       blockers.push({ code: "plan_fingerprint_mismatch", message: "计划指纹与题号清单不一致（清单被改动）" });
     }
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    const unknown = ids2.filter((id) => !byId.has(id));
+    if (Array.isArray(ids) && ids.length > 0 && ids.join(",") !== planIds.join(",")) {
+      blockers.push({ code: "plan_ids_mismatch", message: "--ids 与计划清单不一致（顺序或题号不同）" });
+    }
+    const dup = planIds.filter((id, index) => planIds.indexOf(id) !== index);
+    if (dup.length > 0) blockers.push({ code: "ids_duplicate", message: `计划有重复题号：${[...new Set(dup)].join(", ")}` });
+    const unknown = planIds.filter((id) => !byId.has(id));
     if (unknown.length > 0) blockers.push({ code: "ids_unknown", message: `计划含未知题号：${unknown.join(", ")}` });
-    if (blockers.length === 0) picked = ids2.map((id) => byId.get(id));
+    if (blockers.length === 0) picked = planIds.map((id) => byId.get(id));
+    else if (planIds.length > 0 && blockers.every((item) => item.code.startsWith("plan_"))) {
+      picked = planIds.filter((id) => byId.has(id)).map((id) => byId.get(id));
+    }
+  } else if (Array.isArray(ids) && ids.length > 0 && blockers.length === 0) {
+    picked = ids.map((id) => byId.get(id));
   }
 
   if (!picked) picked = limit > 0 ? rows.slice(0, limit) : rows;
   if (picked.length === 0) blockers.push({ code: "plan_empty", message: "选中的题集为空" });
   return { ok: blockers.length === 0, blockers, rows: picked };
 }
+
+/**
+ * S2：正式分片绑定校验（--plan / --plan-index）。
+ * 任何不一致都 BLOCKED，且保证零真实调用（由调用方在预检阶段收集 blocker）。
+ * @param {{ plan: any, planIndex?: any, planIndexSha256?: string|null, manifestSha256?: string|null, env: Record<string,string|undefined>, knowledgeMode: string, round: number, repeat: number, intervalMs: number, ledger: any }} input
+ */
+export function checkFormalPlan({
+  plan,
+  planIndex = null,
+  planIndexSha256 = null,
+  manifestSha256 = null,
+  env = {},
+  knowledgeMode,
+  round,
+  repeat,
+  intervalMs,
+  ledger = null,
+}) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  if (!plan) return { ok: true, blockers, formal: false };
+
+  const cap = Number(plan.providerCallCap ?? 0);
+  const unit = Number(plan.providerCallUnitCostCNY ?? 0);
+  const budgetCap = Number(plan.costBudgetCNY ?? 0);
+  const maxProviderCalls = Number(env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0);
+  const budgetCny = Number(env.P2G_EVAL_BUDGET_CNY ?? NaN);
+  const timeoutMs = Number(env.P2G_EXPECT_TIMEOUT_MS ?? 0);
+  const maxOutputTokens = Number(env.P2G_EXPECT_MAX_OUTPUT_TOKENS ?? 0);
+
+  /* 1) 计划索引与清单文件指纹 */
+  if (planIndex) {
+    if (planIndex.batchId !== plan.batchId) {
+      add("plan_batch_mismatch", `清单批次 ${plan.batchId} ≠ 索引批次 ${planIndex.batchId}`);
+    }
+    const entry = (planIndex.subBatches ?? []).find((item) => item.subBatchId === plan.subBatchId);
+    if (!entry) add("plan_not_in_index", `清单 ${plan.subBatchId} 不在 plan-index 中`);
+    else {
+      if (entry.idsSha256 !== plan.idsSha256) add("plan_index_fingerprint_mismatch", "索引与清单的题号指纹不一致");
+      if (entry.mode !== plan.mode) add("plan_index_mode_mismatch", "索引与清单的模式不一致");
+      if (Number(entry.globalRound) !== Number(plan.globalRound)) {
+        add("plan_index_round_mismatch", "索引与清单的轮次不一致");
+      }
+      if (manifestSha256 && entry.manifestSha256 && entry.manifestSha256 !== manifestSha256) {
+        add("manifest_sha256_mismatch", "清单文件 SHA-256 与索引记录不一致（文件被改动）");
+      }
+      if (planIndexSha256 && planIndex.planIndexSha256 && planIndexSha256 !== planIndex.planIndexSha256) {
+        add("plan_index_sha256_mismatch", "plan-index 文件 SHA-256 与自述不一致");
+      }
+    }
+  }
+
+  /* 2) 单轮与题组/顺序 */
+  if (Number(repeat) !== 1) add("formal_repeat_not_one", "正式分片必须 repeat=1（子批是单轮）");
+  if (!Array.isArray(plan.questionIds) || plan.questionIds.length === 0) add("plan_ids_empty", "清单缺少题号");
+  if (plan.mode !== knowledgeMode) add("plan_mode_mismatch", `清单模式 ${plan.mode} ≠ ${knowledgeMode}`);
+  if (Number(plan.globalRound) !== Number(round)) add("plan_round_mismatch", "清单轮次与 --round 不一致");
+
+  /* 3) Provider 上限、费用预算、节流、生成参数、账本 */
+  if (!(cap >= 1)) add("plan_cap_missing", "清单缺少 providerCallCap");
+  if (maxProviderCalls < 1 || maxProviderCalls > cap) {
+    add("provider_cap_exceeds_plan", `运行器上限 ${maxProviderCalls} 超过子批授权 ${cap}`);
+  }
+  const requiredBudget = Math.round(cap * unit * 1e6) / 1e6;
+  if (!(budgetCap >= requiredBudget)) {
+    add("plan_budget_below_bound", `清单预算 ${budgetCap} 低于条件性上界 ${requiredBudget}`);
+  }
+  if (!(budgetCny >= requiredBudget)) {
+    add("budget_below_plan_bound", `运行器预算 ${String(env.P2G_EVAL_BUDGET_CNY)} 低于条件性上界 ${requiredBudget}`);
+  }
+  if (Number(intervalMs) < 30_000) add("interval_too_short", "正式分片必须 ≥30000ms 串行间隔");
+  if (env.P2G_EVAL_ALLOW_FAST_INTERVAL === "1") add("interval_allow_fast_forbidden", "正式分片不得开启 allow-fast");
+  if (timeoutMs !== 60000) add("timeout_mismatch", `正式分片超时必须 60000ms，实际 ${timeoutMs}`);
+  if (maxOutputTokens !== 2048) add("max_output_tokens_mismatch", `正式分片输出上限必须 2048，实际 ${maxOutputTokens}`);
+  if (String(env.LEMO_AI_FALLBACK_MODEL ?? "").trim() !== "") {
+    add("fallback_not_empty", "正式分片必须显式置空 LEMO_AI_FALLBACK_MODEL");
+  }
+  if (ledger && plan.batchId && ledger.batchId !== plan.batchId) {
+    add("ledger_batch_mismatch", `账本批次 ${ledger.batchId} ≠ 计划批次 ${plan.batchId}`);
+  }
+  if (env.P2G_EVAL_SMOKE === "1") add("formal_plan_is_not_smoke", "正式分片不得以 Smoke 模式运行");
+  return { ok: blockers.length === 0, blockers, formal: true };
+}
+
 
 /** 轮次守卫：正式评测只允许全局第 1–3 轮；多轮运行不得与 --round 混用。 */
 export function checkRound({ round, repeat }) {
@@ -912,6 +1009,49 @@ async function main() {
   }
   const round = Number(argOf(args, "--round", "1"));
   blockers.push(...checkRound({ round, repeat }).blockers);
+  /* S2：正式分片绑定（plan-index/清单文件 SHA-256、题号顺序、单轮、上限、预算、节流、参数、账本）。 */
+  const planIndexFile = argOf(args, "--plan-index", "");
+  let planIndex = null;
+  let manifestSha256 = null;
+  let planIndexSha256 = null;
+  if (planIndexFile) {
+    try {
+      const rawIndex = readFileSync(planIndexFile, "utf8");
+      planIndex = JSON.parse(rawIndex);
+      planIndexSha256 = createHash("sha256").update(rawIndex, "utf8").digest("hex");
+    } catch (error) {
+      blockers.push({ code: "plan_index_unreadable", message: `plan-index 不可读：${String(error?.message ?? error)}` });
+    }
+  }
+  if (planFile) {
+    try {
+      manifestSha256 = createHash("sha256").update(readFileSync(planFile, "utf8"), "utf8").digest("hex");
+    } catch {
+      /* 已在 plan 读取处报错 */
+    }
+  }
+  /* 账本先读，供正式绑定校验使用（预检顺序不影响零调用）。 */
+  let ledgerState = null;
+  if (!drill) {
+    const ledgerPath = String(process.env.P2G_EVAL_LEDGER ?? "");
+    const read = readLedger(ledgerPath);
+    if (!read.ok) blockers.push({ code: read.code, reason: read.reason, message: read.reason });
+    else ledgerState = read.ledger;
+  }
+  blockers.push(
+    ...checkFormalPlan({
+      plan,
+      planIndex,
+      planIndexSha256,
+      manifestSha256,
+      env: process.env,
+      knowledgeMode,
+      round,
+      repeat,
+      intervalMs,
+      ledger: ledgerState,
+    }).blockers,
+  );
   /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
   blockers.push(
     ...checkSmokeScope({ groups, limit, knowledgeMode, env: process.env }).blockers,
@@ -920,28 +1060,24 @@ async function main() {
   blockers.push(...selected.blockers);
   const rows = selected.rows;
   const selection = {
-    source: ids.length > 0 ? "ids" : plan ? "plan" : limit > 0 ? "limit" : "all",
+    source: plan ? "plan" : ids.length > 0 ? "ids" : limit > 0 ? "limit" : "all",
     planFile: planFile || null,
+    planIndexFile: planIndexFile || null,
     planId: plan?.subBatchId ?? plan?.batchId ?? null,
+    manifestSha256,
+    planIndexSha256,
     idsSha256: idsSha256(rows.map((row) => row.id)),
     globalRound: round,
   };
 
   /* 跨重启预算账本：真实/Smoke 运行必须提供，并在运行前后累计 */
-  let ledgerState = null;
-  if (!drill) {
-    const ledgerPath = String(process.env.P2G_EVAL_LEDGER ?? "");
-    const read = readLedger(ledgerPath);
-    if (!read.ok) blockers.push({ code: read.code, reason: read.reason, message: read.reason });
-    else {
-      ledgerState = read.ledger;
-      blockers.push(
-        ...checkLedgerBudget({
-          ledger: ledgerState,
-          perRunProviderCalls: Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || undefined,
-        }).blockers,
-      );
-    }
+  if (!drill && ledgerState) {
+    blockers.push(
+      ...checkLedgerBudget({
+        ledger: ledgerState,
+        perRunProviderCalls: Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || undefined,
+      }).blockers,
+    );
   }
 
   if (blockers.length === 0) {

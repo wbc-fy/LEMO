@@ -625,11 +625,18 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
 
   const failed = gates.filter((item) => item.pass !== true);
   const baseStatus = incomplete.length > 0 ? "INCOMPLETE" : failed.length === 0 ? "PASS" : "FAIL";
-  /* S3：drill 或 toolValidationOnly 结果永远不能算真实质量验收通过；
+  /* S3：drill、toolValidationOnly 或 synthetic（离线合成）结果永远不能算真实质量验收通过；
      缺东西仍然照常 INCOMPLETE/FAIL，只有"本会 PASS"的结果降级为 TOOL_VALIDATION。 */
-  const validationOnly = answer?.toolValidationOnly === true || validationMode === "drill";
+  const synthetic = answer?.synthetic === true || off?.synthetic === true;
+  const validationOnly = answer?.toolValidationOnly === true || validationMode === "drill" || synthetic;
   const status = validationOnly && baseStatus === "PASS" ? "TOOL_VALIDATION" : baseStatus;
-  if (validationOnly) notes.push("本次为工具演练（drill / toolValidationOnly），不参与真实模型质量验收");
+  if (validationOnly) {
+    notes.push(
+      synthetic
+        ? "本次为离线合成演练（synthetic），不参与真实模型质量验收"
+        : "本次为工具演练（drill / toolValidationOnly），不参与真实模型质量验收",
+    );
+  }
   /* S2：历史缺陷逐条结果必须完整落盘，不能只给汇总 */
   const defectMatrix = frozen.ids.defect.map((id) => ({
     id,

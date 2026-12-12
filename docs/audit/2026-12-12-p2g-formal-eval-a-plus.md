@@ -69,12 +69,26 @@
 
 只读输入，输出 `a-off.json` / `b-answer.json`（与评分器入参同构）。校验：
 
-1. 每份输入必须声明本批 `planId`、模式、全局轮次与**清单指纹**；
-2. 跨子批的模型 / 代码 HEAD / 生成参数 / 索引身份必须一致，否则判"身份漂移"并失败；
-3. 822 样本齐全、无重复、无遗漏、无非法轮次、无计划外题号；
-4. **拒绝** fake provider / Smoke / 历史专项结果混入（`validationMode` 必须 `real`，且非 `toolValidationOnly`、非 `smoke`）；
-5. 输入文件只读：不改写、不删除；输出显式 `status: COMPLETE | INCOMPLETE`；
-6. 未完成时输出 INCOMPLETE，不伪造样本。
+1. 每份输入必须声明本批 `planId`、模式、全局轮次、**清单指纹**与清单文件 SHA-256；
+2. 跨子批的供应商 / 模型 / 代码 HEAD / 生成参数 / 检索配置 / 索引身份必须一致；
+3. **每条结果的 `group` / `id` / `repeat` / `mode` 必须与所在子批清单和真实冻结题集映射一致**；
+4. 822 样本齐全、无重复、无遗漏、无非法轮次、无计划外题号；
+5. 子批原始身份必须 `identity.verified=true`、开始/结束诊断齐全、实例未重启；拒绝缺失身份与统一错误身份；
+6. 校验调用结算 `budget.confirmed`、`server_delta` 与预留不超过子批上限；未知调用不得冒充已确认；
+7. **拒绝** fake provider / Smoke / 历史专项结果混入（`validationMode` 必须 `real`，且非 `toolValidationOnly`、非 `smoke`）；
+8. 输入文件只读：不改写、不删除，输出目录不得等于输入目录；输出显式 `status: COMPLETE | INCOMPLETE`；
+9. 输出的 `identity.verified` 由全部子批真实 `identity.verified` 推导，**不硬编码**；
+   `identity.serverDiagnosticsAtStart/End` 取自真实子批，保留来源清单与逐文件 SHA-256；
+10. 存在全局错误时不得标记为可正式验收的 COMPLETE；`--synthetic` 演练结果会被评分器降级为 TOOL_VALIDATION。
+
+## 3.4 端到端演练证据（离线合成，非真实模型）
+
+`tests/lib/p2g-shard-tools.test.ts` 的 S1 用例把 **822 个合成样本 + 合法人工评分 + 23 条安全断言**
+喂给**现有评分器**（`evaluateGates`），断言：
+
+- 不返回 `UNTRUSTED` / `INCOMPLETE`，全部门槛都有值（可进入完整门槛判定）；
+- 因是 `--synthetic` 演练，最终状态只能是 `TOOL_VALIDATION`（或 FAIL），**不会形成 PASS**；
+- 合成演练不构成真实质量验收结论。
 
 ## 4. 首个子批（保持待授权）
 
@@ -93,10 +107,16 @@
 
 ```bash
 P2G_EVAL_... P2G_EVAL_LEDGER=<新批次账本> \
-node scripts/p2g-eval-runner.mjs --mode real --knowledge off --groups all \
+node scripts/p2g-eval-runner.mjs --mode real --knowledge off \
+  --groups core,regression,unseen,defect,negative \
   --plan docs/audit/experiments/p2g-formal-flashx-2026-12/sub-batches/A-off-r1-s1.json \
+  --plan-index docs/audit/experiments/p2g-formal-flashx-2026-12/plan-index.json \
   --round 1 --repeat 1 --out <dir>
 ```
+
+> 正式子批必须同时给 `--plan` 与 `--plan-index`：运行器会校验两份文件的 SHA-256、题号顺序/题组、
+> 模式、全局轮次、`repeat=1`、Provider 上限、费用预算（覆盖 `24 × 0.106144` 条件性上界）、
+> 30s 间隔、2048 输出、60000ms 超时、空回落模型与账本批次；任一不符即 BLOCKED 零请求。
 
 ## 5. 预算与异常停止
 
@@ -107,11 +127,28 @@ node scripts/p2g-eval-runner.mjs --mode real --knowledge off --groups all \
 - 不自动重试失败题、不删除失败样本；未执行样本的后续处理需单独审批，不得自行补跑；
 - 累计预算跨子批与进程重启由账本保证，切换子批不会重置。
 
-## 6. 测试（fake provider，零真实调用）
+## 6. 测试（fake provider / 离线合成，零真实调用）
 
-`tests/lib/p2g-shard-tools.test.ts` 覆盖：非首段题目选择、全局轮次 2、非法题号/重复题号/非法轮次、
-42 批清单 822 样本覆盖与指纹稳定、汇总完整/缺批/重复/身份漂移/非正式混入、原始记录不被改写、
-累计预算跨子批拦截。
+`tests/lib/p2g-shard-tools.test.ts`（15 例）覆盖：
+
+- 非首段题目选择、全局轮次 2、未知/重复题号/非法轮次/轮次混用；
+- `--ids` 与 `--plan` 同时给出时**仍然**校验计划（不跳过指纹/顺序）；
+- 正式绑定：plan-index 与清单 SHA-256、Provider 上限、费用预算、30s 间隔、allow-fast、超时、输出、
+  回落、Smoke 标记、账本批次、`repeat=1`；
+- 42 批清单 822 样本覆盖、逐批指纹与**真实冻结题集顺序**一致；
+- 汇总：完整 822 → COMPLETE（含 `identity.verified` 派生与来源清单）、缺批/重复/错组/错轮/缺身份/
+  统一错误模型/实例重启/预算未确认/非正式混入 → INCOMPLETE 或拒绝；
+- 输出目录不得等于输入目录；原始输入 SHA-256 前后不变；
+- **S1 端到端**：822 合成样本 + 合法人工评分 + 23 条安全断言 → 现有评分器全门槛有值、
+  状态降级为 TOOL_VALIDATION（不产生 PASS）。
+
+## 7. 阶段闸门同步
+
+权威阶段闸门文档同步 A+ 口径：
+
+- G0-B（数值基线）由 **A 组 off 的 core 40 题 × 3 轮**覆盖（原"40 × 2 轮"从未真实执行）；
+- 这是**首次 FlashX 数值基线**，当前状态仍为**未完成 / 待授权**；
+- 其他质量、安全与部署门槛不作任何修改。
 
 ## 7. 边界
 
