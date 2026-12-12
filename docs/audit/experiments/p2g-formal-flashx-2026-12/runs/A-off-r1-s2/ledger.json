@@ -1,0 +1,29 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "authorizedProviderCalls": 48,
+  "used": 20,
+  "runs": [
+    {
+      "runId": "20261212183849-596f",
+      "subBatchId": "A-off-r1-s1",
+      "knowledgeMode": "off",
+      "reserved": 24,
+      "providerCalls": 20,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-12T18:38:49.626Z",
+      "settledAt": "2026-12-12T18:48:55.767Z"
+    },
+    {
+      "runId": "20261212190852-f0a0",
+      "subBatchId": "A-off-r1-s2",
+      "knowledgeMode": "off",
+      "reserved": 24,
+      "providerCalls": 0,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-12T19:08:52.783Z",
+      "settledAt": "2026-12-12T19:08:52.848Z"
+    }
+  ]
+}
