@@ -4,9 +4,15 @@
   "provider": "zhipu",
   "providerCallUnitCostCNY": 0.106144,
   "providerCallCapPerSubBatch": 24,
+  "prices": {
+    "inputPerMTok": 0.5,
+    "outputPerMTok": 3
+  },
+  "authorizedBudgetCNY": 2.547456,
   "expectedSamples": 822,
   "totalSubBatches": 42,
-  "planIndexSha256": "5853c10a1519aa6be9312b1c54a9d31ceb228fcc607de66eb5f0100c838fdce5",
+  "planIndexSha256": "7731224c9aeb07d8fb3f1ce616e3f5983aabe22339ec2d089e5633a59cb56ea4",
+  "sourceCommit": null,
   "manifests": {
     "A-off-r1-s1": {
       "manifestSha256": "b8c7b7b7cd9782750ce7d0602529da39b5a18c5604806a4ebe34d4038839255d",
@@ -177,5 +183,5 @@
       "idsSha256": "a788548e328272821b1b85b6ea3f4ba840e117de58890a8177b75612e44425ab"
     }
   },
-  "generatedAt": "2026-12-12T17:40:58.767Z"
+  "generatedAt": "2026-12-12T18:09:08.344Z"
 }

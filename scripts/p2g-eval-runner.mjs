@@ -16,6 +16,7 @@
  * 退出码：0 完成；1 运行失败；3 BLOCKED（未发请求）。
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -493,6 +494,56 @@ export function readLedger(file) {
   }
 }
 
+/** A5：冻结文件必须来自已合并提交，不得临时重新生成。 */
+export function checkFrozenFilesClean({ files, rootDir = process.cwd() }) {
+  const blockers = [];
+  for (const file of files.filter(Boolean)) {
+    let tracked = "";
+    try {
+      tracked = execFileSync("git", ["ls-files", "--error-unmatch", file], {
+        cwd: rootDir,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      blockers.push({ code: "frozen_file_not_committed", message: `冻结文件未纳入版本库：${file}` });
+      continue;
+    }
+    if (!tracked) {
+      blockers.push({ code: "frozen_file_not_committed", message: `冻结文件未纳入版本库：${file}` });
+      continue;
+    }
+    let dirty = "";
+    try {
+      dirty = execFileSync("git", ["status", "--porcelain", "--", file], { cwd: rootDir, encoding: "utf8" }).trim();
+    } catch (error) {
+      blockers.push({ code: "frozen_file_status_failed", message: `无法核验冻结文件状态：${file}（${String(error?.message ?? error)}）` });
+      continue;
+    }
+    if (dirty) {
+      blockers.push({ code: "frozen_file_dirty", message: `冻结文件与已合并版本不一致：${file}` });
+    }
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
+/**
+ * A6：同一个子批不得复用原授权重复执行。
+ * 账本里出现过该 subBatchId 的运行记录即 BLOCKED，需所有者重新授权。
+ */
+export function checkSubBatchReuse({ ledger, subBatchId }) {
+  const blockers = [];
+  if (!ledger || !subBatchId) return { ok: true, blockers };
+  const previous = (ledger.runs ?? []).filter((entry) => entry?.subBatchId === subBatchId);
+  if (previous.length > 0) {
+    blockers.push({
+      code: "subbatch_already_authorized",
+      message: `子批 ${subBatchId} 已有 ${previous.length} 次运行记录，重复执行需要重新明确授权`,
+    });
+  }
+  return { ok: blockers.length === 0, blockers };
+}
+
 /** 运行前检查：本次 per-run 上限不得超过账本剩余。 */
 export function checkLedgerBudget({ ledger, perRunProviderCalls }) {
   const blockers = [];
@@ -523,7 +574,7 @@ function atomicWriteLedger(file, next) {
  * 运行前预留：先按本次上限占住预算。
  * 这样即使进程异常退出、来不及结算，未知调用也不会被释放成 0。
  */
-export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode }) {
+export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode, subBatchId = null }) {
   const amount = Number(reserved ?? 0);
   if (!Number.isInteger(amount) || amount < 1) throw new Error("预留预算必须是正整数");
   const next = {
@@ -534,6 +585,7 @@ export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode }) 
       ...(ledger?.runs ?? []),
       {
         runId,
+        subBatchId,
         knowledgeMode,
         reserved: amount,
         providerCalls: null,
@@ -857,7 +909,7 @@ export function selectRows({ rows, ids, limit = 0, round = 1, mode = "off", plan
 /**
  * S2：正式分片绑定校验（--plan / --plan-index）。
  * 任何不一致都 BLOCKED，且保证零真实调用（由调用方在预检阶段收集 blocker）。
- * @param {{ plan: any, planIndex?: any, planIndexSha256?: string|null, manifestSha256?: string|null, fingerprints?: any, env: Record<string,string|undefined>, knowledgeMode: string, round: number, repeat: number, intervalMs: number, ledger: any, limit?: number }} input
+ * @param {{ plan: any, planIndex?: any, planIndexSha256?: string|null, manifestSha256?: string|null, fingerprints?: any, env: Record<string,string|undefined>, knowledgeMode: string, round: number, repeat: number, intervalMs: number, ledger: any, limit?: number, drill?: boolean }} input
  */
 export function checkFormalPlan({
   plan,
@@ -872,6 +924,7 @@ export function checkFormalPlan({
   intervalMs,
   ledger = null,
   limit = 0,
+  drill = false,
 }) {
   const blockers = [];
   const add = (code, message) => blockers.push({ code, message });
@@ -929,6 +982,9 @@ export function checkFormalPlan({
     if (String(env.P2G_EXPECT_MODEL ?? "") !== fingerprints.model) {
       add("expect_model_mismatch", `期望模型 ${String(env.P2G_EXPECT_MODEL)} ≠ 授权 ${String(fingerprints.model)}`);
     }
+    if (String(env.P2G_EXPECT_PROVIDER ?? "") !== fingerprints.provider) {
+      add("expect_provider_mismatch", `P2G_EXPECT_PROVIDER ${String(env.P2G_EXPECT_PROVIDER)} ≠ 授权 ${String(fingerprints.provider)}`);
+    }
     if (String(env.P2G_EVAL_PROVIDER ?? "") !== fingerprints.provider) {
       add("provider_not_authorized", `供应商 ${String(env.P2G_EVAL_PROVIDER)} 不是获授权的 ${String(fingerprints.provider)}`);
     }
@@ -938,7 +994,34 @@ export function checkFormalPlan({
     if (Number(fingerprints.providerCallCapPerSubBatch) !== cap) {
       add("plan_cap_mismatch", `清单上限 ${cap} ≠ 冻结上限 ${Number(fingerprints.providerCallCapPerSubBatch)}`);
     }
+    /* A2：输入/输出单价必须与授权一致。 */
+    const prices = fingerprints.prices ?? {};
+    if (Number(prices.inputPerMTok) !== 0.5) add("price_input_not_authorized", "冻结输入单价不是 0.5 元/百万 Token");
+    if (Number(prices.outputPerMTok) !== 3) add("price_output_not_authorized", "冻结输出单价不是 3 元/百万 Token");
+    if (Number(env.P2G_EVAL_PRICE_IN_PER_MTOK) !== 0.5) {
+      add("price_env_input_mismatch", `运行输入单价 ${String(env.P2G_EVAL_PRICE_IN_PER_MTOK)} ≠ 0.5`);
+    }
+    if (Number(env.P2G_EVAL_PRICE_OUT_PER_MTOK) !== 3) {
+      add("price_env_output_mismatch", `运行输出单价 ${String(env.P2G_EVAL_PRICE_OUT_PER_MTOK)} ≠ 3`);
+    }
+    /* A1：预算必须等于已授权金额，不能只满足最低值。 */
+    const authorizedBudget = Number(fingerprints.authorizedBudgetCNY);
+    if (!Number.isFinite(authorizedBudget) || authorizedBudget <= 0) {
+      add("authorized_budget_missing", "冻结指纹缺少已授权费用金额");
+    } else {
+      if (budgetCny !== authorizedBudget) {
+        add("budget_not_authorized", `运行预算 ${String(env.P2G_EVAL_BUDGET_CNY)} ≠ 已授权 ${authorizedBudget}`);
+      }
+      if (budgetCap !== authorizedBudget) {
+        add("plan_budget_not_authorized", `清单预算 ${budgetCap} ≠ 已授权 ${authorizedBudget}`);
+      }
+    }
   }
+  /* A3：禁止开启回落；服务端回落模型必须为空（预检另查自述）。 */
+  if (String(env.P2G_EVAL_ALLOW_FALLBACK ?? "") === "1") {
+    add("allow_fallback_forbidden", "正式分片禁止 P2G_EVAL_ALLOW_FALLBACK=1");
+  }
+
 
 
   /* 2) 单轮与题组/顺序 */
@@ -1098,8 +1181,18 @@ async function main() {
       intervalMs,
       ledger: ledgerState,
       limit,
+      drill,
     }).blockers,
   );
+  if (plan && !drill) {
+    /* A5：正式分片必须用已合并提交里的冻结文件（含指纹文件本身）。 */
+    blockers.push(
+      ...checkFrozenFilesClean({
+        files: [planFile, planIndexFile, fingerprintsFile],
+      }).blockers,
+    );
+    blockers.push(...checkSubBatchReuse({ ledger: ledgerState, subBatchId: plan.subBatchId }).blockers);
+  }
   /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
   blockers.push(
     ...checkSmokeScope({ groups, limit, knowledgeMode, env: process.env }).blockers,
@@ -1186,6 +1279,7 @@ async function main() {
       reserved: reservedProviderCalls,
       runId,
       knowledgeMode,
+      subBatchId: selection.planId ?? null,
     });
   }
 

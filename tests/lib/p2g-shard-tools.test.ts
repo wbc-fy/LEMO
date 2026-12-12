@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { checkFormalPlan, checkRound, idsSha256, loadGroups, selectRows } from "../../scripts/p2g-eval-runner.mjs";
+import { checkFormalPlan, checkFrozenFilesClean, checkRound, checkSubBatchReuse, idsSha256, loadGroups, selectRows } from "../../scripts/p2g-eval-runner.mjs";
 import { loadFrozen } from "../../scripts/lib/p2g-frozen.mjs";
 import { evaluateGates, loadSafetyContract } from "../../scripts/p2g-eval-score.mjs";
 
@@ -99,7 +99,7 @@ function diagnostics(mode: "off" | "answer") {
       provider: "zhipu",
       model: MODEL,
       fallbackModel: "",
-      baseUrlHost: "open.bigmodel.cn",
+      baseUrlHost: new URL(base).host,
       maxOutputTokens: 2048,
       timeoutMs: 60000,
       dailyLimit: 1000,
@@ -293,6 +293,8 @@ function tempPlanTrio(dir: string, questionId: string) {
     provider: "zhipu",
     providerCallUnitCostCNY: UNIT_COST,
     providerCallCapPerSubBatch: CAP,
+    prices: { inputPerMTok: 0.5, outputPerMTok: 3 },
+    authorizedBudgetCNY: CAP_BUDGET,
     totalSubBatches: 1,
     expectedSamples: 1,
     planIndexSha256: sha256(readFileSync(indexPath, "utf8")),
@@ -388,6 +390,14 @@ describe("T2 shard selection, round guard and external fingerprint binding", () 
       [{ ledger: { batchId: "another-batch" } }, "ledger_batch_mismatch"],
       [{ plan: { ...manifest, mode: "answer" } }, "plan_mode_mismatch"],
       [{ plan: { ...manifest, globalRound: 2 } }, "plan_round_mismatch"],
+      /* A1–A4：预算必须等于授权金额，单价/供应商/回落锁定。 */
+      [{ env: { ...baseEnv, P2G_EVAL_BUDGET_CNY: "3" } }, "budget_not_authorized"],
+      [{ env: { ...baseEnv, P2G_EVAL_PRICE_IN_PER_MTOK: "0.6" } }, "price_env_input_mismatch"],
+      [{ env: { ...baseEnv, P2G_EVAL_PRICE_OUT_PER_MTOK: "2" } }, "price_env_output_mismatch"],
+      [{ env: { ...baseEnv, P2G_EVAL_ALLOW_FALLBACK: "1" } }, "allow_fallback_forbidden"],
+      [{ env: { ...baseEnv, P2G_EXPECT_PROVIDER: "openai" } }, "expect_provider_mismatch"],
+      [{ fingerprints: { ...fingerprints, prices: { inputPerMTok: 0.4, outputPerMTok: 3 } } }, "price_input_not_authorized"],
+      [{ fingerprints: { ...fingerprints, authorizedBudgetCNY: 5 } }, "budget_not_authorized"],
     ];
     for (const [over, code] of cases) {
       expect(bind(over).blockers.map((b: any) => b.code), code).toContain(code);
@@ -398,18 +408,18 @@ describe("T2 shard selection, round guard and external fingerprint binding", () 
     const dir = mkdtempSync(path.join(tmpdir(), "p2g-formal-positive-"));
     dirs.push(dir);
     const trio = tempPlanTrio(dir, "help-001");
-    const ledger = tempLedger(dir, 100, BATCH_ID);
+    /* drill 模式：演练用临时清单，正式执行时冻结文件必须来自已合并提交。 */
     const result = await runRunner(
       [
-        "--mode", "real", "--knowledge", "off", "--groups", "core",
+        "--mode", "drill", "--knowledge", "off", "--groups", "core",
         "--plan", trio.manifestPath, "--plan-index", trio.indexPath, "--fingerprints", trio.printPath,
         "--round", "1", "--repeat", "1", "--out", dir,
       ],
-      makeEnv(ledger),
+      makeEnv("", { P2G_EVAL_DRILL: "1", P2G_EVAL_DRILL_PROVIDER_HOSTS: new URL(base).host }),
     );
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
     expect(chatCount).toBe(1);
-    const file = readdirSync(dir).find((name) => name.startsWith("a-off-"));
+    const file = readdirSync(dir).find((name) => name.startsWith("drill-"));
     const payload = JSON.parse(readFileSync(path.join(dir, file!), "utf8"));
     expect(payload.globalRound).toBe(1);
     expect(payload.selection.source).toBe("plan");
@@ -417,26 +427,54 @@ describe("T2 shard selection, round guard and external fingerprint binding", () 
     expect(payload.selection.fingerprintsFile).toBe(trio.printPath);
     expect(payload.results.map((row: any) => row.id)).toEqual(["help-001"]);
     expect(payload.identity.serverDiagnosticsAtStart.index).toBeNull();
+    expect(payload.synthetic).toBe(true);
   });
 
   it("wrong fingerprint/model is BLOCKED with zero provider calls", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "p2g-formal-blocked-"));
     dirs.push(dir);
     const trio = tempPlanTrio(dir, "help-001");
-    const ledger = tempLedger(dir, 100, BATCH_ID);
     const badPrint = path.join(dir, "bad-fingerprints.json");
     writeFileSync(badPrint, JSON.stringify({ ...trio.print, model: "glm-4-flash" }));
     const result = await runRunner(
       [
-        "--mode", "real", "--knowledge", "off", "--groups", "core",
+        "--mode", "drill", "--knowledge", "off", "--groups", "core",
         "--plan", trio.manifestPath, "--plan-index", trio.indexPath, "--fingerprints", badPrint,
         "--round", "1", "--repeat", "1", "--out", dir,
       ],
-      makeEnv(ledger),
+      makeEnv("", { P2G_EVAL_DRILL: "1", P2G_EVAL_DRILL_PROVIDER_HOSTS: new URL(base).host }),
     );
     expect(result.status).toBe(3);
     expect(chatCount).toBe(0);
     expect(`${result.stdout}${result.stderr}`).toContain("frozen_model_invalid");
+  });
+
+  it("real formal run requires frozen files from the merged commit and unused sub-batch", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "p2g-frozen-"));
+    dirs.push(dir);
+    const trio = tempPlanTrio(dir, "help-001");
+
+    /* 临时文件未纳入版本库 → 不得作为正式执行依据。 */
+    const untracked = checkFrozenFilesClean({ files: [trio.manifestPath], rootDir: ROOT });
+    expect(untracked.blockers.map((b: any) => b.code)).toContain("frozen_file_not_committed");
+
+    /* 已提交的冻结文件 → 通过。 */
+    const committed = checkFrozenFilesClean({
+      files: [
+        path.relative(ROOT, PLAN_INDEX_PATH).replace(/\\/g, "/"),
+        path.relative(ROOT, FINGERPRINTS_PATH).replace(/\\/g, "/"),
+      ],
+      rootDir: ROOT,
+    });
+    /* 已提交的冻结文件：必须被 git 跟踪（工作树若有未提交修改由 frozen_file_dirty 单独报出）。 */
+    expect(committed.blockers.map((b: any) => b.code)).not.toContain("frozen_file_not_committed");
+
+    /* 同一子批已有运行记录 → 重复执行需重新授权。 */
+    const ledger = { batchId: BATCH_ID, authorizedProviderCalls: 100, used: 24, runs: [{ subBatchId: "A-off-r1-s1" }] };
+    expect(checkSubBatchReuse({ ledger, subBatchId: "A-off-r1-s1" }).blockers.map((b: any) => b.code)).toContain(
+      "subbatch_already_authorized",
+    );
+    expect(checkSubBatchReuse({ ledger, subBatchId: "A-off-r1-s2" }).ok).toBe(true);
   });
 });
 
@@ -726,6 +764,68 @@ describe("T1/T3 merge integrity, identity and scorer compatibility", () => {
     expect(result.status).toBe(1);
     expect(`${result.stdout}${result.stderr}`).toContain("--fingerprints");
   });
+
+  it("B: rejects missing planIndexSha256/manifestSha256 and answer index mismatch", async () => {
+    const cases: [string, (id: string, payload: any) => any, string][] = [
+      [
+        "missing-plan-index-sha",
+        (_, p) => {
+          const next = { ...p, selection: { ...p.selection } };
+          delete (next.selection as any).planIndexSha256;
+          return next;
+        },
+        "planIndexSha256",
+      ],
+      [
+        "missing-manifest-sha",
+        (_, p) => {
+          const next = { ...p, selection: { ...p.selection } };
+          delete (next.selection as any).manifestSha256;
+          return next;
+        },
+        "manifestSha256",
+      ],
+      [
+        "answer-index-mismatch",
+        (id, p) => {
+          if (p.knowledgeMode !== "answer") return p;
+          const withIndex = (diag: any) => ({ ...diag, index: { ...diag.index, indexVersion: "idx2.other" } });
+          return {
+            ...p,
+            identity: {
+              ...p.identity,
+              serverDiagnosticsAtStart: withIndex(p.identity.serverDiagnosticsAtStart),
+              serverDiagnosticsAtEnd: withIndex(p.identity.serverDiagnosticsAtEnd),
+            },
+          };
+        },
+        "\u5b9e\u9645\u7d22\u5f15\u7248\u672c\u4e0e\u51bb\u7ed3\u4e0d\u4e00\u81f4",
+      ],
+      [
+        "answer-index-missing",
+        (id, p) => {
+          if (p.knowledgeMode !== "answer") return p;
+          return {
+            ...p,
+            identity: {
+              ...p.identity,
+              serverDiagnosticsAtStart: { ...p.identity.serverDiagnosticsAtStart, index: null },
+              serverDiagnosticsAtEnd: { ...p.identity.serverDiagnosticsAtEnd, index: null },
+            },
+          };
+        },
+        "\u7f3a\u5931\u6216\u4e0d\u662f\u6b63\u5f0f\u7d22\u5f15",
+      ],
+    ];
+    for (const [label, patch, expected] of cases) {
+      const dir = mkdtempSync(path.join(tmpdir(), "p2g-merge-b-"));
+      dirs.push(dir);
+      const inputs = buildSyntheticInput(dir, planIndex, patch);
+      const { result } = await mergeInto(dir, inputs);
+      expect(result.status, label).toBe(1);
+      expect(`${result.stdout}${result.stderr}`, label).toContain(expected);
+    }
+  }, 120_000);
 
   it("T1: Off index=null and formal Answer index pass the real scorer without INCOMPLETE", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "p2g-score-rehearsal-"));

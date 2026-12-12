@@ -160,11 +160,19 @@ for (const file of files) {
     errors.push(`${planId} 清单指纹不一致（结果 ${payload.selection?.idsSha256}）`);
     continue;
   }
-  if (payload.selection?.manifestSha256 && manifest.manifestSha256 && payload.selection.manifestSha256 !== manifest.manifestSha256) {
+  if (!payload.selection?.manifestSha256) {
+    errors.push(`${planId} 缺少 selection.manifestSha256（不得缺失后按通过处理）`);
+    continue;
+  }
+  if (payload.selection.manifestSha256 !== manifest.manifestSha256) {
     errors.push(`${planId} 清单文件 SHA-256 不一致`);
     continue;
   }
-  if (payload.selection?.planIndexSha256 && payload.selection.planIndexSha256 !== planIndexSha256) {
+  if (!payload.selection?.planIndexSha256) {
+    errors.push(`${planId} 缺少 selection.planIndexSha256（不得缺失后按通过处理）`);
+    continue;
+  }
+  if (payload.selection.planIndexSha256 !== planIndexSha256) {
     errors.push(`${planId} 结果声明的 plan-index SHA-256 与实际不一致`);
     continue;
   }
@@ -234,6 +242,29 @@ for (const [planId, payload] of bySubBatch) {
       errors.push(`${planId} 身份字段缺失：${field}`);
     }
   }
+  /* B：Answer 子批开始/结束的实际索引都必须与冻结索引一致。 */
+  if (payload.knowledgeMode === "answer") {
+    const startIndex = payload?.identity?.serverDiagnosticsAtStart?.index ?? null;
+    const endIndex = payload?.identity?.serverDiagnosticsAtEnd?.index ?? null;
+    for (const [label, actual] of [
+      ["开始", startIndex],
+      ["结束", endIndex],
+    ]) {
+      if (!actual || actual.mode !== "formal") {
+        errors.push(`${planId} ${label}实际索引缺失或不是正式索引`);
+        continue;
+      }
+      if (actual.indexVersion !== ident.indexVersion) {
+        errors.push(`${planId} ${label}实际索引版本与冻结不一致`);
+      }
+      if (ident.configSha256 && actual.retrievalConfigSha256 !== ident.configSha256) {
+        errors.push(`${planId} ${label}实际索引配置指纹与冻结不一致`);
+      }
+      if (ident.engine && actual.retrievalEngine !== ident.engine) {
+        errors.push(`${planId} ${label}实际索引引擎与冻结不一致`);
+      }
+    }
+  }
   const key = JSON.stringify(ident);
   if (!identityGroups.has(key)) identityGroups.set(key, { ident, ids: [] });
   identityGroups.get(key).ids.push(planId);
@@ -256,8 +287,8 @@ if (identity && planIndex.model && identity.model !== planIndex.model) {
 for (const [planId, payload] of bySubBatch) {
   const budget = payload?.budget ?? {};
   if (budget.confirmed !== true) errors.push(`${planId} 调用量未确认（budget.confirmed≠true）`);
-  if (budget.accountingMode && budget.accountingMode !== "server_delta") {
-    errors.push(`${planId} 结算口径 ${budget.accountingMode} 不是 server_delta`);
+  if (budget.accountingMode !== "server_delta") {
+    errors.push(`${planId} 结算口径 ${String(budget.accountingMode)} 不是 server_delta（缺字段不得默认合法）`);
   }
   const cap = Number(manifests.get(planId)?.providerCallCap ?? 0);
   const reserved = Number(budget.reservedProviderCalls);

@@ -110,6 +110,8 @@
 - 校验开始/结束诊断的实际供应商、模型、HEAD、生成参数、索引身份一致且非空；
 - 校验账本 `budget.confirmed`、`server_delta`、预留调用数存在且不超过子批上限、实际调用不超过预留、
   `unknownUsage=0`；
+- 每条结果必须带 `selection.planIndexSha256` 与 `selection.manifestSha256`，缺失即失败（不把 null/缺失转成 0）；
+- **Answer 子批的开始与结束实际索引都必须存在且与冻结索引一致**（版本/配置指纹/引擎）；
 - 评分器拒绝 `integrity.complete=false` 或 `status=INCOMPLETE` 的正式输入；
 - 原始失败样本保留，未完成结果只能是 `INCOMPLETE`。
 
@@ -140,8 +142,13 @@ node scripts/p2g-eval-runner.mjs --mode real --knowledge off \
 > 正式子批必须同时给 `--plan`、`--plan-index` 与 `--fingerprints`：
 > `plan-index` / 清单文件的 SHA-256 一律与**外部冻结指纹**（`frozen-fingerprints.json`，由清单生成器一次产出）比较，
 > 不信任这两个文件自身的可选哈希字段。另校验题号/顺序/题组、模式、全局轮次、`repeat=1`、Provider 上限、
-> 费用预算（覆盖 `24 × 0.106144` 条件性上界）、30s 间隔、2048 输出、60000ms 超时、空回落模型、账本批次；
+> **预算必须等于已授权金额**（不是"不低于"）、**输入/输出单价锁定 0.5 / 3 元每百万 Token**、
+> **禁止 `P2G_EVAL_ALLOW_FALLBACK=1`**、`P2G_EXPECT_PROVIDER=zhipu`、30s 间隔、2048 输出、60000ms 超时、
+> 空回落模型（服务端自述 `fallbackModel` 必须为空）、账本批次与 **subBatchId 未用过**；
+> 冻结文件必须是**已合并提交里**的版本（git 跟踪且无未提交修改），不允许临时重新生成；
 > 任一不符即 BLOCKED 零请求。已用过的子批重复执行需要重新明确授权。
+>
+> **执行前还要复核官方价格页仍为 0.5 / 3 元每百万 Token**；价格变动则该批预算作废、需重新授权。
 
 ## 5. 预算与异常停止
 

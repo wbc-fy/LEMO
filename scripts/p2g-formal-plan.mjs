@@ -165,9 +165,13 @@ const frozenFingerprints = {
   provider: "zhipu",
   providerCallUnitCostCNY: UNIT_COST_CNY,
   providerCallCapPerSubBatch: PROVIDER_CALL_CAP,
+  /* A2：输入/输出单价与条件性上限逐项冻结（执行前仍需复核官方价格页）。 */
+  prices: { inputPerMTok: 0.5, outputPerMTok: 3 },
+  authorizedBudgetCNY: Math.round(PROVIDER_CALL_CAP * UNIT_COST_CNY * 1e6) / 1e6,
   expectedSamples,
   totalSubBatches: subBatches.length,
   planIndexSha256: sha256(readFileSync(path.join(OUT, "plan-index.json"), "utf8")),
+  sourceCommit: process.env.GITHUB_SHA ?? null,
   manifests: Object.fromEntries(
     subBatches.map((item) => [item.subBatchId, { manifestSha256: item.manifestSha256, idsSha256: item.idsSha256 }]),
   ),
