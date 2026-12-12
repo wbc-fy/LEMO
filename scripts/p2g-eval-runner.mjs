@@ -530,18 +530,100 @@ export function checkFrozenFilesClean({ files, rootDir = process.cwd() }) {
 /**
  * A6：同一个子批不得复用原授权重复执行。
  * 账本里出现过该 subBatchId 的运行记录即 BLOCKED，需所有者重新授权。
+ * 零调用中止的唯一例外见 checkRecovery（显式恢复授权，绑定原 runId，只能消费一次）。
+ * @param {{ ledger: any, subBatchId: string, recovery?: any }} input
  */
-export function checkSubBatchReuse({ ledger, subBatchId }) {
+export function checkSubBatchReuse({ ledger, subBatchId, recovery = null }) {
   const blockers = [];
   if (!ledger || !subBatchId) return { ok: true, blockers };
   const previous = (ledger.runs ?? []).filter((entry) => entry?.subBatchId === subBatchId);
-  if (previous.length > 0) {
+  if (previous.length === 0) return { ok: true, blockers };
+  /* 恢复：唯一允许的重复是"前次零调用中止 + 本次显式恢复授权"。 */
+  if (recovery?.active && recovery.ok) {
+    const onlyAborted = previous.every(
+      (entry) => entry?.runId === recovery.abortedRunId && Number(entry?.providerCalls) === 0,
+    );
+    if (onlyAborted) return { ok: true, blockers };
     blockers.push({
-      code: "subbatch_already_authorized",
-      message: `子批 ${subBatchId} 已有 ${previous.length} 次运行记录，重复执行需要重新明确授权`,
+      code: "recovery_conflicts_with_completed_run",
+      message: `子批 ${subBatchId} 已有非零调用的历史运行，不能使用恢复机制`,
     });
+    return { ok: false, blockers };
   }
-  return { ok: blockers.length === 0, blockers };
+  blockers.push({
+    code: "subbatch_already_authorized",
+    message: `子批 ${subBatchId} 已有 ${previous.length} 次运行记录，重复执行需要重新明确授权`,
+  });
+  return { ok: false, blockers };
+}
+
+/**
+ * 零调用中止的显式恢复授权（最小机制，只能消费一次）。
+ * 必须同时满足：原运行 Provider 调用为 0、已按 server_delta 结算、原请求没有模型回答、
+ * 原始异常记录存在、所有者显式授权、该授权此前未被消费。
+ * @param {{ authorization?: any, abortedEvidence?: any, ledger?: any, plan?: any, authorizationSha256?: string|null }} input
+ */
+export function checkRecovery({ authorization = null, abortedEvidence = null, ledger = null, plan = null, authorizationSha256 = null }) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  if (!authorization) return { ok: true, blockers, active: false, abortedRunId: null };
+
+  const abortedRunId = String(authorization.abortedRunId ?? "");
+  if (!abortedRunId) add("recovery_run_id_missing", "恢复授权缺少 abortedRunId");
+  if (!plan) add("recovery_plan_missing", "恢复执行必须提供冻结清单");
+  else if (authorization.subBatchId !== plan.subBatchId) {
+    add("recovery_subbatch_mismatch", `恢复授权子批 ${String(authorization.subBatchId)} ≠ 清单 ${String(plan.subBatchId)}`);
+  }
+  if (authorization.scope !== "once") add("recovery_scope_invalid", "恢复授权必须是 scope=once（只能消费一次）");
+  if (!String(authorization.authorizedBy ?? "").trim()) add("recovery_authorization_incomplete", "恢复授权缺少授权人 authorizedBy");
+  if (!String(authorization.authorizedAt ?? "").trim()) add("recovery_authorization_incomplete", "恢复授权缺少授权时间 authorizedAt");
+  if (!authorizationSha256) add("recovery_authorization_unreadable", "恢复授权文件不可读，无法绑定指纹");
+
+  const runs = ledger?.runs ?? [];
+  const entry = runs.find((item) => item?.runId === abortedRunId);
+  if (!entry) {
+    add("recovery_run_missing", `账本里找不到原中止运行 ${abortedRunId || "(空)"}`);
+  } else {
+    if (plan && entry.subBatchId !== plan.subBatchId) {
+      add("recovery_run_subbatch_mismatch", `原运行子批 ${String(entry.subBatchId)} ≠ 清单 ${String(plan.subBatchId)}`);
+    }
+    if (Number(entry.providerCalls) !== 0) {
+      add("recovery_not_zero_call", `原运行已发生 ${String(entry.providerCalls)} 次 Provider 调用，不能使用恢复机制`);
+    }
+    if (entry.accounting !== "server_delta") {
+      add("recovery_not_server_delta", `原运行结算口径 ${String(entry.accounting)} 不是 server_delta`);
+    }
+    if (entry.callsConfirmed !== true) {
+      add("recovery_settlement_unconfirmed", "原运行调用量未确认，不能恢复");
+    }
+  }
+  if (runs.some((item) => item?.recovery?.abortedRunId === abortedRunId)) {
+    add("recovery_already_consumed", `恢复授权已被消费过（${abortedRunId}），不得重复使用`);
+  }
+
+  if (!abortedEvidence) {
+    add("recovery_evidence_missing", "缺少原始中止结果记录");
+  } else {
+    if (String(abortedEvidence.runId ?? "") !== abortedRunId) {
+      add("recovery_evidence_run_mismatch", "原始异常记录的 runId 与授权不一致");
+    }
+    if (abortedEvidence.stop?.reason !== "incomplete_response") {
+      add("recovery_evidence_not_aborted", "原始记录不是 incomplete_response 中止");
+    }
+    const rows = Array.isArray(abortedEvidence.results) ? abortedEvidence.results : [];
+    if (rows.length === 0) add("recovery_evidence_empty", "原始异常记录里没有任何 attempt");
+    if (rows.some((row) => String(row?.answer ?? "").trim() !== "")) {
+      add("recovery_evidence_has_answer", "原始这些请求已产生模型回答，不能使用恢复机制");
+    }
+    if (rows.some((row) => Number(row?.providerCalls?.primary ?? 0) > 0 || Number(row?.providerCalls?.fallback ?? 0) > 0)) {
+      add("recovery_evidence_had_calls", "原始异常记录显示已调用 Provider，不能使用恢复机制");
+    }
+    if (Number(abortedEvidence.completed ?? 0) !== 0) {
+      add("recovery_evidence_claims_completed", "原始异常记录自述有完成样本，不能使用恢复机制");
+    }
+  }
+
+  return { ok: blockers.length === 0, blockers, active: true, abortedRunId };
 }
 
 /** 运行前检查：本次 per-run 上限不得超过账本剩余。 */
@@ -573,16 +655,30 @@ function atomicWriteLedger(file, next) {
 /**
  * 运行前预留：先按本次上限占住预算。
  * 这样即使进程异常退出、来不及结算，未知调用也不会被释放成 0。
+ * @param {string} file
+ * @param {{ ledger: any, reserved: number, runId: string, knowledgeMode: string, subBatchId?: string|null, recovery?: any }} input
  */
-export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode, subBatchId = null }) {
+export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode, subBatchId = null, recovery = null }) {
   const amount = Number(reserved ?? 0);
   if (!Number.isInteger(amount) || amount < 1) throw new Error("预留预算必须是正整数");
+  const runs = [...(ledger?.runs ?? [])];
+  /* 恢复授权：只追加标注，不删除/不覆盖原中止记录。 */
+  if (recovery?.abortedRunId) {
+    const index = runs.findIndex((entry) => entry?.runId === recovery.abortedRunId);
+    if (index < 0) throw new Error(`恢复授权找不到原中止运行：${recovery.abortedRunId}`);
+    runs[index] = {
+      ...runs[index],
+      recoveredBy: runId,
+      recoveredAt: new Date().toISOString(),
+      recoveryAuthorizationSha256: recovery.authorizationSha256 ?? null,
+    };
+  }
   const next = {
     batchId: ledger?.batchId ?? "",
     authorizedProviderCalls: ledger?.authorizedProviderCalls ?? 0,
     used: Number(ledger?.used ?? 0) + amount,
     runs: [
-      ...(ledger?.runs ?? []),
+      ...runs,
       {
         runId,
         subBatchId,
@@ -592,6 +688,14 @@ export function reserveLedger(file, { ledger, reserved, runId, knowledgeMode, su
         accounting: "reserved",
         callsConfirmed: false,
         at: new Date().toISOString(),
+        ...(recovery?.abortedRunId
+          ? {
+              recovery: {
+                abortedRunId: recovery.abortedRunId,
+                authorizationSha256: recovery.authorizationSha256 ?? null,
+              },
+            }
+          : {}),
       },
     ],
   };
@@ -848,6 +952,11 @@ function argOf(args, name, fallback) {
 /** 冻结清单指纹：题号按顺序 + 末尾换行，UTF-8 SHA-256。 */
 export function idsSha256(ids) {
   return createHash("sha256").update(`${ids.join("\n")}\n`, "utf8").digest("hex");
+}
+
+/** 文件指纹：统一按 LF 归一化后计算，避免 Windows 检出 CRLF 导致冻结指纹漂移。 */
+export function fileSha256(text) {
+  return createHash("sha256").update(String(text).replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
 /**
@@ -1137,14 +1246,14 @@ async function main() {
     try {
       const rawIndex = readFileSync(planIndexFile, "utf8");
       planIndex = JSON.parse(rawIndex);
-      planIndexSha256 = createHash("sha256").update(rawIndex, "utf8").digest("hex");
+      planIndexSha256 = fileSha256(rawIndex);
     } catch (error) {
       blockers.push({ code: "plan_index_unreadable", message: `plan-index 不可读：${String(error?.message ?? error)}` });
     }
   }
   if (planFile) {
     try {
-      manifestSha256 = createHash("sha256").update(readFileSync(planFile, "utf8"), "utf8").digest("hex");
+      manifestSha256 = fileSha256(readFileSync(planFile, "utf8"));
     } catch {
       /* 已在 plan 读取处报错 */
     }
@@ -1157,6 +1266,26 @@ async function main() {
       fingerprints = JSON.parse(readFileSync(fingerprintsFile, "utf8"));
     } catch (error) {
       blockers.push({ code: "fingerprints_unreadable", message: `冻结指纹不可读：${String(error?.message ?? error)}` });
+    }
+  }
+  /* 零调用中止的显式恢复授权（--recover <authorization.json>，只能消费一次）。 */
+  const recoverFile = argOf(args, "--recover", "");
+  let recoveryAuthorization = null;
+  let recoveryAuthorizationSha256 = null;
+  let abortedEvidence = null;
+  if (recoverFile) {
+    try {
+      const raw = readFileSync(recoverFile, "utf8");
+      recoveryAuthorization = JSON.parse(raw);
+      recoveryAuthorizationSha256 = createHash("sha256").update(raw, "utf8").digest("hex");
+      const evidencePath = String(recoveryAuthorization.abortedResultPath ?? "");
+      if (!evidencePath) {
+        blockers.push({ code: "recovery_evidence_missing", message: "恢复授权缺少 abortedResultPath" });
+      } else {
+        abortedEvidence = JSON.parse(readFileSync(evidencePath, "utf8"));
+      }
+    } catch (error) {
+      blockers.push({ code: "recovery_unreadable", message: `恢复授权或原始记录不可读：${String(error?.message ?? error)}` });
     }
   }
   /* 账本先读，供正式绑定校验使用（预检顺序不影响零调用）。 */
@@ -1184,6 +1313,14 @@ async function main() {
       drill,
     }).blockers,
   );
+  const recovery = checkRecovery({
+    authorization: recoveryAuthorization,
+    abortedEvidence,
+    ledger: ledgerState,
+    plan,
+    authorizationSha256: recoveryAuthorizationSha256,
+  });
+  blockers.push(...recovery.blockers);
   if (plan && !drill) {
     /* A5：正式分片必须用已合并提交里的冻结文件（含指纹文件本身）。 */
     blockers.push(
@@ -1191,7 +1328,13 @@ async function main() {
         files: [planFile, planIndexFile, fingerprintsFile],
       }).blockers,
     );
-    blockers.push(...checkSubBatchReuse({ ledger: ledgerState, subBatchId: plan.subBatchId }).blockers);
+    blockers.push(
+      ...checkSubBatchReuse({ ledger: ledgerState, subBatchId: plan.subBatchId, recovery }).blockers,
+    );
+    /* 恢复只能发生在正式（非 drill）执行中，且必须来自同一账本批次。 */
+    if (recoveryAuthorization && !recovery.active) {
+      blockers.push({ code: "recovery_inactive", message: "恢复授权未生效" });
+    }
   }
   /* Smoke 守卫：只允许 8 道公开回归题，禁止提前动用未见集/历史缺陷集 */
   blockers.push(
@@ -1280,6 +1423,9 @@ async function main() {
       runId,
       knowledgeMode,
       subBatchId: selection.planId ?? null,
+      recovery: recovery.active
+        ? { abortedRunId: recovery.abortedRunId, authorizationSha256: recoveryAuthorizationSha256 }
+        : null,
     });
   }
 
@@ -1465,6 +1611,22 @@ async function main() {
     smoke: process.env.P2G_EVAL_SMOKE === "1",
     /* T3：合成/演练标记由运行器写入，汇总器据此传递，不能靠事后省略参数升级。 */
     synthetic: drill,
+    /* 零调用恢复：显式记录授权绑定，便于汇总区分"正式结果"与"异常证据"。 */
+    recovery: recovery.active
+      ? {
+          abortedRunId: recovery.abortedRunId,
+          authorizationSha256: recoveryAuthorizationSha256,
+          authorizationFile: recoverFile,
+        }
+      : null,
+    /* 评测工具版本与被测应用版本分开记录，不混淆实验身份。 */
+    toolHead: (() => {
+      try {
+        return execFileSync("git", ["rev-parse", "HEAD"], { cwd: process.cwd(), encoding: "utf8" }).trim();
+      } catch {
+        return null;
+      }
+    })(),
     requested: disposition.requested,
     attempted: disposition.attempted,
     completed: disposition.completed,

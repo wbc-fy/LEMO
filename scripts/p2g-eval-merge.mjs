@@ -34,6 +34,7 @@ const inputsDir = arg("--inputs");
 const outDir = arg("--out-dir");
 const cliSynthetic = process.argv.includes("--synthetic");
 const fingerprintsPath = arg("--fingerprints");
+const recoveryPath = arg("--recovery");
 if (!planIndexPath || !inputsDir || !outDir) {
   console.error(
     "用法：node scripts/p2g-eval-merge.mjs --plan-index <plan-index.json> --inputs <dir> --out-dir <dir> --fingerprints <frozen-fingerprints.json> [--synthetic]",
@@ -42,11 +43,20 @@ if (!planIndexPath || !inputsDir || !outDir) {
 }
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+/* 冻结文件指纹统一按 LF 归一化，避免 Windows 检出 CRLF 造成漂移。 */
+const fileSha256 = (text) => sha256(String(text).replace(/\r\n/g, "\n"));
 const planIndexRaw = readFileSync(planIndexPath, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
-const planIndexSha256 = sha256(planIndexRaw);
+const planIndexSha256 = fileSha256(planIndexRaw);
 const manifests = new Map(planIndex.subBatches.map((item) => [item.subBatchId, item]));
 const fingerprints = fingerprintsPath ? JSON.parse(readFileSync(fingerprintsPath, "utf8")) : null;
+/* 零调用恢复授权：绑定原中止 runId，只允许一份对应结果参与正式评分。 */
+const recoveryAuthorization = recoveryPath
+  ? {
+      ...JSON.parse(readFileSync(recoveryPath, "utf8")),
+      sha256: sha256(readFileSync(recoveryPath, "utf8")),
+    }
+  : null;
 
 /* 冻结题集：真实题组映射（不是索引自述）。 */
 function readJsonl(file) {
@@ -129,6 +139,8 @@ if (!fingerprints) {
 const bySubBatch = new Map();
 const provenance = [];
 const syntheticInputs = [];
+const abortedEvidence = [];
+const recovered = [];
 for (const file of files) {
   const raw = readFileSync(file, "utf8");
   let payload;
@@ -144,6 +156,45 @@ for (const file of files) {
     continue;
   }
   const manifest = manifests.get(planId);
+  /* 零调用中止记录：只在有对应恢复授权时作为证据保留，不参与样本计数。 */
+  if (recoveryAuthorization && payload.runId === recoveryAuthorization.abortedRunId) {
+    if (payload.stop?.reason !== "incomplete_response") {
+      errors.push(`${planId} 原中止记录不是 incomplete_response，不能作为证据跳过`);
+      continue;
+    }
+    if ((payload.results ?? []).some((row) => String(row?.answer ?? "").trim() !== "")) {
+      errors.push(`${planId} 原中止记录已产生模型回答，不能作为零调用证据`);
+      continue;
+    }
+    abortedEvidence.push({
+      subBatchId: planId,
+      runId: payload.runId,
+      reason: payload.stop?.reason ?? null,
+      attempted: payload.attempted ?? null,
+      completed: payload.completed ?? null,
+      fileSha256: sha256(raw),
+      file: path.basename(file),
+    });
+    continue;
+  }
+  if (recoveryAuthorization && payload.recovery) {
+    if (payload.recovery.abortedRunId !== recoveryAuthorization.abortedRunId) {
+      errors.push(`${planId} 恢复记录绑定的中止 runId 与授权不一致`);
+      continue;
+    }
+    if (payload.recovery.authorizationSha256 !== recoveryAuthorization.sha256) {
+      errors.push(`${planId} 恢复授权指纹与本次 --recovery 文件不一致`);
+      continue;
+    }
+    if (payload.completed !== payload.requested) {
+      errors.push(`${planId} 恢复运行未完成（${String(payload.completed)}/${String(payload.requested)}）`);
+      continue;
+    }
+  }
+  if (payload.selection?.planId && bySubBatch.has(planId)) {
+    errors.push(`${planId} 出现多份结果文件（重复汇总）`);
+    continue;
+  }
   if (payload.validationMode !== "real" || payload.toolValidationOnly === true || payload.smoke === true) {
     errors.push(`${planId} 不是真实正式运行（validationMode=${payload.validationMode}）`);
     continue;
@@ -185,6 +236,17 @@ for (const file of files) {
   if (bySubBatch.has(planId)) {
     errors.push(`${planId} 出现多份结果文件（重复汇总）`);
     continue;
+  }
+  if (recoveryAuthorization && payload.recovery && payload.recovery.abortedRunId) {
+    /* 记录已消费的恢复授权，便于复核"同一授权只能一次"。 */
+    recovered.push({
+      subBatchId: planId,
+      runId: payload.runId ?? null,
+      abortedRunId: payload.recovery.abortedRunId,
+      authorizationSha256: payload.recovery.authorizationSha256 ?? null,
+      file: path.basename(file),
+      fileSha256: sha256(raw),
+    });
   }
   bySubBatch.set(planId, payload);
   provenance.push({
@@ -440,6 +502,19 @@ for (const mode of ["off", "answer"]) {
     accounting,
     integrity,
     groupCounts,
+    /* 零调用中止记录与恢复授权：作为异常证据保留，不参与样本计数。 */
+    recovery: recoveryAuthorization
+      ? {
+          authorizationSha256: recoveryAuthorization.sha256,
+          abortedRunId: recoveryAuthorization.abortedRunId,
+          abortedEvidence: abortedEvidence.filter((item) =>
+            modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+          ),
+          consumedBy: recovered.filter((item) =>
+            modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+          ),
+        }
+      : null,
     status: integrity.complete ? "COMPLETE" : "INCOMPLETE",
     results,
   };
