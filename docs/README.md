@@ -30,6 +30,7 @@
 | **P2-G 第四轮 RAG 专项诊断** | [第四轮报告](audit/2026-12-11-p2g-rag-diagnostic-4.md) | Answer-only、held-001/004/005、检索 3/3、回答 2/2 正确但引用 0/2、held-005 超时、3/4 预算 |
 | **P2-G 第五轮 RAG 专项诊断** | [第五轮报告](audit/2026-12-11-p2g-rag-diagnostic-5.md) | Answer-only、3/3 完成、严格评分 1 完全 + 2 部分、引用 5 条（4 直接 + 1 间接）、3/4 预算、约 0.004 元 |
 | **P2-G 冻结与正式评测方案** | [执行方案（A+ 落地版）](audit/2026-12-12-p2g-formal-eval-a-plus.md) | 首次 FlashX 基线、822 A/B + 安全断言、42 子批清单与指纹、`--ids/--round/--plan`、离线汇总、隔离额度（待逐批授权） |
+| **P2-G 正式评测首个子批** | [A-off-r1-s1 报告](audit/2026-12-13-p2g-formal-a-off-r1-s1.md) | Off 基线 20/20 完成、严格正确 1/20、0 失败/0 回落、账本 20/24、账单未确认 |
 | **P2 接入审计与客户端** | [P2-A 接入审计](audit/2026-12-09-knowledge-p2a-integration-audit.md) | 客户端 `src/lib/knowledge/`、开关 `LEMO_KNOWLEDGE_*`（默认 off） |
 | **P1-B 阶段放行（决策）** | [所有者决策记录](audit/2026-12-09-knowledge-p1b-owner-decision.md) | [遗留风险 D01–D07](audit/2026-12-09-knowledge-p1b-residual-risks.md)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |
 | **G13-b 第二轮独立验收** | [执行记录](audit/2026-12-09-knowledge-p1b-g13b-unseen-run.md) | [原始结果](audit/experiments/p1b-g13b-unseen-2026-12-09/unseen-manifest.json)、[阶段闸门](audit/2026-12-09-knowledge-p1b-phase-gates.md) |

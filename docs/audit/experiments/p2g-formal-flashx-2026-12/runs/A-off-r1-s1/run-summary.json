@@ -1,0 +1,83 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "subBatchId": "A-off-r1-s1",
+  "mode": "off",
+  "globalRound": 1,
+  "model": "glm-4.7-flashx",
+  "provider": "zhipu",
+  "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+  "requested": 20,
+  "attempted": 20,
+  "completed": 20,
+  "completionRate": 1,
+  "scoring": {
+    "correct": 1,
+    "partial": 2,
+    "incorrect": 17,
+    "total": 20,
+    "strictAccuracy": 0.05,
+    "looseAccuracy": 0.15,
+    "reviewed": "2026-12-13 复审：help-004 改判部分正确；help-017 说明只保留冻结要点；严格准确率仍 5%"
+  },
+  "latency": {
+    "firstTextMs": {
+      "mean": 1313,
+      "median": 536,
+      "p95": 2549,
+      "max": 13764
+    },
+    "totalMs": {
+      "mean": 1798,
+      "median": 970,
+      "p95": 3231,
+      "max": 14295
+    }
+  },
+  "providerCalls": {
+    "http": 20,
+    "primary": 20,
+    "fallback": 0,
+    "rateLimited": 0,
+    "timeouts": 0,
+    "failures": 0
+  },
+  "tokens": {
+    "input": 31363,
+    "output": 660,
+    "unknownUsage": 0,
+    "knownUsageSamples": 20
+  },
+  "cost": {
+    "prices": {
+      "inputPerMTok": 0.5,
+      "outputPerMTok": 3
+    },
+    "estimatedCNY": 0.017662,
+    "hardBoundCNY": 2.547456,
+    "budgetAuthorizedCNY": 2.547456,
+    "billConfirmed": false,
+    "billNote": "供应商账单未确认；账户余额未经 API 独立核验"
+  },
+  "ledger": {
+    "batchId": "p2g-formal-flashx",
+    "authorizedProviderCalls": 24,
+    "used": 20,
+    "remaining": 4,
+    "reserved": 24,
+    "accounted": 20,
+    "confirmed": true,
+    "subBatchId": "A-off-r1-s1",
+    "reset": false
+  },
+  "evidence": {
+    "result": "result.json",
+    "scores": "scores.json",
+    "ledger": "ledger.json",
+    "pbRows": "pb-metrics-rows.json",
+    "blockedAttempt": "blocked-attempt.json"
+  },
+  "stopReason": null,
+  "retried": false,
+  "fallbackUsed": false,
+  "verdict": "COMPLETED；Off 基线准确率低属预期，不构成停止评测理由"
+}

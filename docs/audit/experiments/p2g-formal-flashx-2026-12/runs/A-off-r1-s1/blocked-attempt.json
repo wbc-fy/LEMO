@@ -1,0 +1,19 @@
+{
+  "mode": "real",
+  "knowledgeMode": "off",
+  "at": "2026-12-12T18:37:56.484Z",
+  "blockers": [
+    {
+      "code": "expect_missing",
+      "message": "真实模式必须显式提供 P2G_EXPECT_INDEX_VERSION（index_version）"
+    },
+    {
+      "code": "expect_missing",
+      "message": "真实模式必须显式提供 P2G_EXPECT_CONFIG_SHA256（检索配置指纹）"
+    },
+    {
+      "code": "expect_missing",
+      "message": "真实模式必须显式提供 P2G_EXPECT_ENGINE（检索引擎）"
+    }
+  ]
+}
