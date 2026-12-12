@@ -12,11 +12,12 @@
   "completionRate": 1,
   "scoring": {
     "correct": 1,
-    "partial": 1,
-    "incorrect": 18,
+    "partial": 2,
+    "incorrect": 17,
     "total": 20,
     "strictAccuracy": 0.05,
-    "looseAccuracy": 0.1
+    "looseAccuracy": 0.15,
+    "reviewed": "2026-12-13 复审：help-004 改判部分正确；help-017 说明只保留冻结要点；严格准确率仍 5%"
   },
   "latency": {
     "firstTextMs": {
