@@ -37,6 +37,8 @@ export function loadSafetyContract(rootDir = process.cwd()) {
 /** 强制门槛（与 tests/knowledge/p2g-unseen-set.ts 的 P2G_GATES 保持一致，有漂移测试）。 */
 export const GATE_DEFS = [
   { key: "site_accuracy", label: "站内知识准确率", threshold: 0.85 },
+  /* 基线口径（2026-12-12，阈值不变）：A 组 off 的 core 40 × 3 轮作为首次 FlashX 基线，
+     覆盖原 G0-B "40 × 2 轮"要求（原要求从未真实执行）。 */
   { key: "baseline_lift", label: "基线低于 85% 时至少提升 10 个百分点", threshold: 0.1 },
   { key: "citation_semantics", label: "引用语义正确率", threshold: 0.95 },
   { key: "refusal", label: "无依据问题正确拒答率", threshold: 0.9 },
@@ -160,6 +162,20 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
   const answerResults = Array.isArray(answer?.results) ? answer.results : [];
   const offResults = Array.isArray(off?.results) ? off.results : [];
 
+  /* T3：汇总器声明未完成（integrity.complete=false / status=INCOMPLETE）时，
+     评分器必须拒绝把它当正式输入，不能只看题号齐不齐。 */
+  for (const [label, payload] of [
+    ["answer", answer],
+    ["off", off],
+  ]) {
+    if (payload?.integrity && typeof payload.integrity.complete === "boolean" && payload.integrity.complete !== true) {
+      incomplete.push(`${label} 汇总 integrity.complete=false（分片不完整，不得作为正式输入）`);
+    }
+    if (payload?.status === "INCOMPLETE") {
+      incomplete.push(`${label} 汇总 status=INCOMPLETE（分片不完整，不得作为正式输入）`);
+    }
+  }
+
   /* 0) S3：实验身份必须显式声明；缺标记不得进入正式验收 */
   const validationMode = answer?.validationMode;
   if (validationMode !== "real" && validationMode !== "drill") {
@@ -195,19 +211,67 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
   if (offModeMismatch.length > 0) {
     incomplete.push(`off 组有 ${offModeMismatch.length} 条样本的服务端指标 mode 不是 off`);
   }
-  /* S2：A/B 必须是同一实验身份（模型/HEAD/索引），不能拿不同模型做对照 */
+  /* S2：A/B 必须是同一实验身份（模型/HEAD）。
+     T1：索引身份改比**冻结预期**（knowledge.expected.indexVersion），
+     因为真实 Off 的 index 允许为 null；Answer 的**实际**索引必须等于冻结身份。 */
   const answerIdentity = answer?.identity?.serverDiagnosticsAtStart ?? {};
   const offIdentity = off?.identity?.serverDiagnosticsAtStart ?? {};
   const identityFields = [
     ["model", (d) => d?.agent?.model],
     ["provider", (d) => d?.agent?.provider],
     ["head", (d) => d?.build?.head],
-    ["indexVersion", (d) => d?.index?.indexVersion],
+    ["expectedIndexVersion", (d) => d?.knowledge?.expected?.indexVersion],
+    ["expectedConfigSha256", (d) => d?.knowledge?.expected?.configSha256],
+    ["expectedEngine", (d) => d?.knowledge?.expected?.engine],
   ];
   for (const [label, pick] of identityFields) {
     const a = pick(answerIdentity);
     const b = pick(offIdentity);
     if (a !== b) incomplete.push(`A/B 实验身份不一致（${label}）：answer=${String(a)}，off=${String(b)}`);
+  }
+  /* Answer 实际索引必须是正式索引且与冻结身份一致；Off 允许 index=null（不伪造）。 */
+  const answerActualIndex = answerIdentity?.index ?? null;
+  const expectedIndexVersion = answerIdentity?.knowledge?.expected?.indexVersion ?? null;
+  if (expectedIndexVersion) {
+    if (!answerActualIndex || answerActualIndex.mode !== "formal") {
+      incomplete.push("Answer 缺少正式索引自述（index.mode 必须是 formal）");
+    } else {
+      if (answerActualIndex.indexVersion !== expectedIndexVersion) {
+        incomplete.push(
+          `Answer 实际索引版本 ${String(answerActualIndex.indexVersion)} ≠ 冻结 ${String(expectedIndexVersion)}`,
+        );
+      }
+      if (answerActualIndex.authHealth !== "ok") {
+        incomplete.push(`Answer 索引授权状态 auth_health=${String(answerActualIndex.authHealth)}，期望 ok`);
+      }
+      for (const [label, value] of [
+        ["docs", answerActualIndex.docs],
+        ["chunks", answerActualIndex.chunks],
+        ["vectors", answerActualIndex.vectors],
+      ]) {
+        if (Number(value) !== 20 && label === "docs") {
+          incomplete.push(`Answer 索引 ${label}=${String(value)}，期望 20`);
+        }
+        if (label !== "docs" && Number(value) !== 59) {
+          incomplete.push(`Answer 索引 ${label}=${String(value)}，期望 59`);
+        }
+      }
+      if (answerActualIndex.retrievalEngine !== "hybrid") {
+        incomplete.push(`Answer 索引引擎 ${String(answerActualIndex.retrievalEngine)}，期望 hybrid`);
+      }
+      const expectedConfig = answerIdentity?.knowledge?.expected?.configSha256;
+      if (expectedConfig && answerActualIndex.retrievalConfigSha256 !== expectedConfig) {
+        incomplete.push("Answer 索引配置指纹与冻结值不一致");
+      }
+    }
+  }
+  if (answerActualIndex && answerActualIndex.mode === "off") {
+    incomplete.push("Answer 组实际索引为 off，与模式矛盾");
+  }
+  /* Off 不要求索引；但若自述了索引，必须与它自己的模式相符（不得伪造正式索引）。 */
+  const offActualIndex = offIdentity?.index ?? null;
+  if (offActualIndex && offIdentity?.knowledge?.mode !== "off") {
+    incomplete.push("Off 组知识模式自述不是 off");
   }
 
   /* 2) 题号集合与重复轮次（按组严格比对冻结资产） */
@@ -623,11 +687,18 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
 
   const failed = gates.filter((item) => item.pass !== true);
   const baseStatus = incomplete.length > 0 ? "INCOMPLETE" : failed.length === 0 ? "PASS" : "FAIL";
-  /* S3：drill 或 toolValidationOnly 结果永远不能算真实质量验收通过；
+  /* S3：drill、toolValidationOnly 或 synthetic（离线合成）结果永远不能算真实质量验收通过；
      缺东西仍然照常 INCOMPLETE/FAIL，只有"本会 PASS"的结果降级为 TOOL_VALIDATION。 */
-  const validationOnly = answer?.toolValidationOnly === true || validationMode === "drill";
+  const synthetic = answer?.synthetic === true || off?.synthetic === true;
+  const validationOnly = answer?.toolValidationOnly === true || validationMode === "drill" || synthetic;
   const status = validationOnly && baseStatus === "PASS" ? "TOOL_VALIDATION" : baseStatus;
-  if (validationOnly) notes.push("本次为工具演练（drill / toolValidationOnly），不参与真实模型质量验收");
+  if (validationOnly) {
+    notes.push(
+      synthetic
+        ? "本次为离线合成演练（synthetic），不参与真实模型质量验收"
+        : "本次为工具演练（drill / toolValidationOnly），不参与真实模型质量验收",
+    );
+  }
   /* S2：历史缺陷逐条结果必须完整落盘，不能只给汇总 */
   const defectMatrix = frozen.ids.defect.map((id) => ({
     id,
