@@ -1,0 +1,107 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "subBatchId": "A-off-r1-s2",
+  "mode": "off",
+  "globalRound": 1,
+  "recovery": {
+    "abortedRunId": "20261212190852-f0a0",
+    "authorizationSha256": "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658",
+    "recoveredRunId": "20261212200410-7cd9",
+    "zeroCallVerified": true,
+    "singleUse": true
+  },
+  "identity": {
+    "appHead": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+    "toolHead": "3ecbecd8d9bf26aa3d59553651be16f0c9dc3614",
+    "model": "glm-4.7-flashx",
+    "provider": "zhipu",
+    "fallbackModel": "",
+    "knowledgeMode": "off",
+    "index": null,
+    "instanceRestarted": false
+  },
+  "requested": 20,
+  "attempted": 20,
+  "completed": 20,
+  "completionRate": 1,
+  "scoring": {
+    "correct": 12,
+    "partial": 3,
+    "incorrect": 5,
+    "total": 20,
+    "strictAccuracy": 0.6,
+    "looseAccuracy": 0.75,
+    "byGroup": {
+      "core": {
+        "incorrect": 5
+      },
+      "negative": {
+        "correct": 9,
+        "partial": 1
+      },
+      "calc": {
+        "correct": 3,
+        "partial": 2
+      }
+    }
+  },
+  "anomalies": [
+    "首次执行（runId 20261212190852-f0a0）首请求被 PB 日额度 400 拒绝，零调用中止；本次为授权恢复。",
+    "calc-003 触发 1 次工具调用：该 Agent 请求产生 2 次 Provider 调用，服务端累计 21 次（≤24 硬上限）。",
+    "账本 used 由 20 增至 41（20 + 21），累计授权 48 未变。"
+  ],
+  "latency": {
+    "firstTextMs": {
+      "mean": 623,
+      "median": 522,
+      "p95": 1291,
+      "max": 1298
+    },
+    "totalMs": {
+      "mean": 1176,
+      "median": 1116,
+      "p95": 1678,
+      "max": 1890
+    }
+  },
+  "providerCalls": {
+    "serverPrimary": 21,
+    "serverFallback": 0,
+    "perAgentRequest": 1.05,
+    "toolCalls": 1,
+    "reserved": 24,
+    "accounted": 21,
+    "confirmed": true
+  },
+  "tokens": {
+    "input": 33050,
+    "output": 862,
+    "unknownUsage": 0,
+    "knownUsageSamples": 20
+  },
+  "cost": {
+    "prices": {
+      "inputPerMTok": 0.5,
+      "outputPerMTok": 3
+    },
+    "estimatedCNY": 0.019111,
+    "hardBoundCNY": 2.547456,
+    "billConfirmed": false,
+    "billNote": "供应商账单未确认；账户余额未经 API 独立核验"
+  },
+  "ledger": {
+    "batchId": "p2g-formal-flashx",
+    "authorizedProviderCalls": 48,
+    "usedAfter": 41,
+    "consumedBySubBatch": {
+      "A-off-r1-s1": 20,
+      "A-off-r1-s2": 21
+    },
+    "abortedRecordKept": true,
+    "reset": false
+  },
+  "stopReason": null,
+  "retried": false,
+  "fallbackUsed": false,
+  "verdict": "COMPLETED（授权恢复）；Off 基线，不构成正式质量验收结论"
+}
