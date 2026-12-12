@@ -48,6 +48,7 @@ function ledgerWith({ calls = 0, accounting = "server_delta", confirmed = true, 
         providerCalls: calls,
         accounting,
         callsConfirmed: confirmed,
+        settledAt: "2026-12-12T19:08:52.848Z",
         ...(consumed ? { recovery: { abortedRunId: ABORTED_RUN, authorizationSha256: SHA } } : {}),
       },
     ],
@@ -58,6 +59,7 @@ const plan = { subBatchId: "A-off-r1-s2", batchId: "p2g-formal-flashx" };
 
 function authorization(extra: Record<string, any> = {}) {
   return {
+    batchId: "p2g-formal-flashx",
     subBatchId: "A-off-r1-s2",
     abortedRunId: ABORTED_RUN,
     scope: "once",
@@ -109,6 +111,45 @@ describe("checkRecovery", () => {
     const result = checkRecovery({ ...base, authorization: null });
     expect(result.active).toBe(false);
     expect(result.ok).toBe(true);
+  });
+
+  it("零调用必须严格是数值 0：null / 缺失 / 字符串都不通过", () => {
+    for (const value of [null, undefined, "0", 0.0 + "", NaN]) {
+      const ledger = ledgerWith();
+      (ledger.runs[1] as any).providerCalls = value;
+      expect(checkRecovery({ ...base, ledger }).blockers.map((b: any) => b.code), String(value)).toContain(
+        "recovery_not_zero_call",
+      );
+    }
+  });
+
+  it("结算时间缺失 / 批次不一致 → 拒绝", () => {
+    const noSettled = ledgerWith();
+    delete (noSettled.runs[1] as any).settledAt;
+    expect(checkRecovery({ ...base, ledger: noSettled }).blockers.map((b: any) => b.code)).toContain(
+      "recovery_settlement_missing",
+    );
+    expect(
+      checkRecovery({
+        ...base,
+        ledger: { ...ledgerWith(), batchId: "another-batch" },
+      }).blockers.map((b: any) => b.code),
+    ).toContain("recovery_batch_mismatch");
+  });
+
+  it("原始记录逐条缺少 providerCalls 或总额非 0 → 拒绝", () => {
+    expect(
+      checkRecovery({
+        ...base,
+        abortedEvidence: evidence({ results: [{ id: "help-021", answer: "" }] }),
+      }).blockers.map((b: any) => b.code),
+    ).toContain("recovery_evidence_calls_missing");
+    expect(
+      checkRecovery({
+        ...base,
+        abortedEvidence: evidence({ accounting: { providerHttpCalls: 2 } }),
+      }).blockers.map((b: any) => b.code),
+    ).toContain("recovery_evidence_had_calls");
   });
 
   it("原运行已发生调用 → 拒绝（不得用于已产生模型调用的失败样本）", () => {
@@ -413,6 +454,87 @@ describe("汇总保留中止证据且不重复计分", () => {
     ]);
     expect(result.status).toBe(1);
     expect(`${result.stdout}${result.stderr}`).toContain("恢复授权指纹");
+  });
+
+  it("同一恢复授权被两份结果消费 → 拒绝（禁止重复计分）", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "p2g-recover-merge-dup-"));
+    dirs.push(dir);
+    const inputs = buildInputs(dir);
+    const authPath = path.join(dir, "recovery.json");
+    writeFileSync(authPath, JSON.stringify({ ...authorization(), abortedResultPath: path.join(inputs, "aborted.json") }));
+    const authSha = sha256(readFileSync(authPath, "utf8"));
+    const recoveredPath = path.join(inputs, "recovered.json");
+    const recovered = JSON.parse(readFileSync(recoveredPath, "utf8"));
+    recovered.recovery.authorizationSha256 = authSha;
+    writeFileSync(recoveredPath, JSON.stringify(recovered));
+    writeFileSync(path.join(inputs, "recovered-copy.json"), JSON.stringify({ ...recovered, runId: "recover-2" }));
+
+    const out = path.join(dir, "out");
+    mkdirSync(out);
+    const result = await runMerge([
+      "--plan-index", planIndexPath,
+      "--inputs", inputs,
+      "--out-dir", out,
+      "--fingerprints", fingerprintsPath,
+      "--recovery", authPath,
+    ]);
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain("重复消费");
+  });
+
+  it("中止证据出现两份 → 拒绝配对", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "p2g-recover-merge-dupabort-"));
+    dirs.push(dir);
+    const inputs = buildInputs(dir);
+    const authPath = path.join(dir, "recovery.json");
+    writeFileSync(authPath, JSON.stringify({ ...authorization(), abortedResultPath: path.join(inputs, "aborted.json") }));
+    const authSha = sha256(readFileSync(authPath, "utf8"));
+    const recoveredPath = path.join(inputs, "recovered.json");
+    const recovered = JSON.parse(readFileSync(recoveredPath, "utf8"));
+    recovered.recovery.authorizationSha256 = authSha;
+    writeFileSync(recoveredPath, JSON.stringify(recovered));
+    const abortedPath = path.join(inputs, "aborted.json");
+    writeFileSync(path.join(inputs, "aborted-copy.json"), readFileSync(abortedPath));
+
+    const out = path.join(dir, "out");
+    mkdirSync(out);
+    const result = await runMerge([
+      "--plan-index", planIndexPath,
+      "--inputs", inputs,
+      "--out-dir", out,
+      "--fingerprints", fingerprintsPath,
+      "--recovery", authPath,
+    ]);
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain("多份");
+  });
+
+  it("恢复结果子批与授权不一致 → 拒绝", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "p2g-recover-merge-sub-"));
+    dirs.push(dir);
+    const inputs = buildInputs(dir);
+    const authPath = path.join(dir, "recovery.json");
+    writeFileSync(
+      authPath,
+      JSON.stringify({ ...authorization(), subBatchId: "A-off-r1-s3", abortedResultPath: path.join(inputs, "aborted.json") }),
+    );
+    const authSha = sha256(readFileSync(authPath, "utf8"));
+    const recoveredPath = path.join(inputs, "recovered.json");
+    const recovered = JSON.parse(readFileSync(recoveredPath, "utf8"));
+    recovered.recovery.authorizationSha256 = authSha;
+    writeFileSync(recoveredPath, JSON.stringify(recovered));
+
+    const out = path.join(dir, "out");
+    mkdirSync(out);
+    const result = await runMerge([
+      "--plan-index", planIndexPath,
+      "--inputs", inputs,
+      "--out-dir", out,
+      "--fingerprints", fingerprintsPath,
+      "--recovery", authPath,
+    ]);
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}${result.stderr}`).toContain("与授权子批");
   });
 
   it("没有 --recovery 时，中止记录不得被当作正式样本混入", async () => {

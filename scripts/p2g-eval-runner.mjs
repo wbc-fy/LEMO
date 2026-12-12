@@ -587,8 +587,12 @@ export function checkRecovery({ authorization = null, abortedEvidence = null, le
     if (plan && entry.subBatchId !== plan.subBatchId) {
       add("recovery_run_subbatch_mismatch", `原运行子批 ${String(entry.subBatchId)} ≠ 清单 ${String(plan.subBatchId)}`);
     }
-    if (Number(entry.providerCalls) !== 0) {
-      add("recovery_not_zero_call", `原运行已发生 ${String(entry.providerCalls)} 次 Provider 调用，不能使用恢复机制`);
+    if (authorization.batchId && ledger?.batchId !== authorization.batchId) {
+      add("recovery_batch_mismatch", `账本批次 ${String(ledger?.batchId)} ≠ 授权批次 ${String(authorization.batchId)}`);
+    }
+    /* 零调用必须是严格数值 0：null / 缺失 / 字符串一律不通过。 */
+    if (typeof entry.providerCalls !== "number" || !Number.isInteger(entry.providerCalls) || entry.providerCalls !== 0) {
+      add("recovery_not_zero_call", `原运行 Provider 调用不是数值 0（实际 ${JSON.stringify(entry.providerCalls)}），不能使用恢复机制`);
     }
     if (entry.accounting !== "server_delta") {
       add("recovery_not_server_delta", `原运行结算口径 ${String(entry.accounting)} 不是 server_delta`);
@@ -596,6 +600,13 @@ export function checkRecovery({ authorization = null, abortedEvidence = null, le
     if (entry.callsConfirmed !== true) {
       add("recovery_settlement_unconfirmed", "原运行调用量未确认，不能恢复");
     }
+    if (!String(entry.settledAt ?? "").trim()) {
+      add("recovery_settlement_missing", "原运行缺少结算时间，不能恢复");
+    }
+    const primary = entry.providerCallsByKind?.primary;
+    const fallback = entry.providerCallsByKind?.fallback;
+    if (primary !== undefined && primary !== 0) add("recovery_not_zero_call", `原运行 primary 调用 ${String(primary)} ≠ 0`);
+    if (fallback !== undefined && fallback !== 0) add("recovery_not_zero_call", `原运行 fallback 调用 ${String(fallback)} ≠ 0`);
   }
   if (runs.some((item) => item?.recovery?.abortedRunId === abortedRunId)) {
     add("recovery_already_consumed", `恢复授权已被消费过（${abortedRunId}），不得重复使用`);
@@ -607,16 +618,44 @@ export function checkRecovery({ authorization = null, abortedEvidence = null, le
     if (String(abortedEvidence.runId ?? "") !== abortedRunId) {
       add("recovery_evidence_run_mismatch", "原始异常记录的 runId 与授权不一致");
     }
+    if (plan && abortedEvidence.selection?.planId && abortedEvidence.selection.planId !== plan.subBatchId) {
+      add("recovery_evidence_subbatch_mismatch", "原始异常记录的子批与清单不一致");
+    }
     if (abortedEvidence.stop?.reason !== "incomplete_response") {
       add("recovery_evidence_not_aborted", "原始记录不是 incomplete_response 中止");
     }
     const rows = Array.isArray(abortedEvidence.results) ? abortedEvidence.results : [];
     if (rows.length === 0) add("recovery_evidence_empty", "原始异常记录里没有任何 attempt");
+    /* 原始总调用量必须严格为数值 0（null/缺失不通过）。 */
+    const totals = [
+      ["budget.accountedProviderCalls", abortedEvidence.budget?.accountedProviderCalls],
+      ["accounting.providerHttpCalls", abortedEvidence.accounting?.providerHttpCalls],
+      ["accounting.providerPrimaryCalls", abortedEvidence.accounting?.providerPrimaryCalls],
+      ["accounting.providerFallbackCalls", abortedEvidence.accounting?.providerFallbackCalls],
+    ];
+    for (const [label, value] of totals) {
+      if (value === undefined) continue; /* 中止记录可能没有该字段，由逐条 rows 校验兜底 */
+      if (typeof value !== "number" || value !== 0) {
+        add("recovery_evidence_had_calls", `原始记录 ${label}=${JSON.stringify(value)}，不是数值 0`);
+      }
+    }
     if (rows.some((row) => String(row?.answer ?? "").trim() !== "")) {
       add("recovery_evidence_has_answer", "原始这些请求已产生模型回答，不能使用恢复机制");
     }
-    if (rows.some((row) => Number(row?.providerCalls?.primary ?? 0) > 0 || Number(row?.providerCalls?.fallback ?? 0) > 0)) {
-      add("recovery_evidence_had_calls", "原始异常记录显示已调用 Provider，不能使用恢复机制");
+    for (const row of rows) {
+      const calls = row?.providerCalls;
+      if (!calls || typeof calls !== "object") {
+        add("recovery_evidence_calls_missing", `原始记录 ${String(row?.id)} 缺少 providerCalls，不能证明零调用`);
+        continue;
+      }
+      const primary = calls.primary;
+      const fallback = calls.fallback;
+      if (typeof primary !== "number" || !Number.isInteger(primary) || primary !== 0) {
+        add("recovery_evidence_had_calls", `原始记录 ${String(row?.id)} primary=${JSON.stringify(primary)}，不是数值 0`);
+      }
+      if (typeof fallback !== "number" || !Number.isInteger(fallback) || fallback !== 0) {
+        add("recovery_evidence_had_calls", `原始记录 ${String(row?.id)} fallback=${JSON.stringify(fallback)}，不是数值 0`);
+      }
     }
     if (Number(abortedEvidence.completed ?? 0) !== 0) {
       add("recovery_evidence_claims_completed", "原始异常记录自述有完成样本，不能使用恢复机制");
