@@ -25,25 +25,26 @@
   "completed": 20,
   "completionRate": 1,
   "scoring": {
-    "correct": 12,
-    "partial": 3,
+    "correct": 8,
+    "partial": 7,
     "incorrect": 5,
     "total": 20,
-    "strictAccuracy": 0.6,
+    "strictAccuracy": 0.4,
     "looseAccuracy": 0.75,
     "byGroup": {
       "core": {
         "incorrect": 5
       },
       "negative": {
-        "correct": 9,
-        "partial": 1
+        "correct": 5,
+        "partial": 5
       },
       "calc": {
         "correct": 3,
         "partial": 2
       }
-    }
+    },
+    "reviewed": "2026-12-13 复审：miss 键改 off:core；miss-002/004/005/008 改判部分正确；严格 40%、宽松 75%"
   },
   "anomalies": [
     "首次执行（runId 20261212190852-f0a0）首请求被 PB 日额度 400 拒绝，零调用中止；本次为授权恢复。",
@@ -65,13 +66,13 @@
     }
   },
   "providerCalls": {
+    "settled": 21,
+    "confirmed": true,
     "serverPrimary": 21,
     "serverFallback": 0,
-    "perAgentRequest": 1.05,
     "toolCalls": 1,
     "reserved": 24,
-    "accounted": 21,
-    "confirmed": true
+    "note": "总量取确认结算值；不再提供单题平均调用数（含工具轮无法平摊）"
   },
   "tokens": {
     "input": 33050,

@@ -1,6 +1,6 @@
 {
   "batchId": "p2g-formal-flashx",
-  "mergedAt": "2026-12-12T20:46:19.880Z",
+  "mergedAt": "2026-12-12T21:11:48.288Z",
   "knowledgeMode": "answer",
   "repeat": 3,
   "groups": [
@@ -480,6 +480,7 @@
     "complete": false
   },
   "groupCounts": {},
+  "reconciliation": [],
   "recovery": {
     "authorizationSha256": "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658",
     "abortedRunId": "20261212190852-f0a0",

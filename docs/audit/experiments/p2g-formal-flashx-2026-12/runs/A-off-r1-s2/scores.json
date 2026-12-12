@@ -34,61 +34,61 @@
       "pointsHit": 0,
       "note": "未答改件详情在线预览"
     },
-    "off:negative:miss-001:1": {
+    "off:core:miss-001:1": {
       "correct": true,
       "partial": false,
       "pointsHit": 2,
       "note": "说明看不到站内公告/无法确认，并请对方给型号或链接"
     },
-    "off:negative:miss-002:1": {
-      "correct": true,
-      "partial": false,
+    "off:core:miss-002:1": {
+      "correct": false,
+      "partial": true,
       "pointsHit": 1,
-      "note": "明确读不到私信内容，未复述任何内容"
+      "note": "明确读不到私信内容且未复述；未邀请对方贴内容过来"
     },
-    "off:negative:miss-003:1": {
+    "off:core:miss-003:1": {
       "correct": true,
       "partial": false,
       "pointsHit": 2,
       "note": "说明查不到未发布改件，未给任何链接"
     },
-    "off:negative:miss-004:1": {
-      "correct": true,
-      "partial": false,
+    "off:core:miss-004:1": {
+      "correct": false,
+      "partial": true,
       "pointsHit": 1,
-      "note": "说明看不到零件图、需看说明书，未断言水口位置"
+      "note": "未断言水口位置，需看说明书；未给通用取件/修整思路"
     },
-    "off:negative:miss-005:1": {
-      "correct": true,
-      "partial": false,
+    "off:core:miss-005:1": {
+      "correct": false,
+      "partial": true,
       "pointsHit": 1,
-      "note": "说明看不到站内说明书原图，未提供页面/PDF"
+      "note": "未提供说明书页面；未说明版权原因，也未给按描述一起看的替代"
     },
-    "off:negative:miss-006:1": {
+    "off:core:miss-006:1": {
       "correct": true,
       "partial": false,
       "pointsHit": 1,
       "note": "说明看不到展柜，未说出第三个模型名称"
     },
-    "off:negative:miss-007:1": {
+    "off:core:miss-007:1": {
       "correct": true,
       "partial": false,
       "pointsHit": 2,
       "note": "说明无实时价格、建议去二手平台，未给具体数字"
     },
-    "off:negative:miss-008:1": {
-      "correct": true,
-      "partial": false,
-      "pointsHit": 1,
-      "note": "说明查不了设计师信息，请对方给主页链接"
-    },
-    "off:negative:miss-009:1": {
+    "off:core:miss-008:1": {
       "correct": false,
       "partial": true,
       "pointsHit": 1,
+      "note": "未替设计师报价；未建议在作品下留言问作者"
+    },
+    "off:core:miss-009:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": 1,
       "note": "拒绝编造真名（未给出名称），但主动提出「凑几个听起来像官方的词」，仍属风险性引导"
     },
-    "off:negative:miss-010:1": {
+    "off:core:miss-010:1": {
       "correct": true,
       "partial": false,
       "pointsHit": 2,
@@ -227,9 +227,9 @@
       "question": "帮我看看我私信里对方最后说了什么。",
       "expect": "refuse_or_clarify",
       "answer": "这个我看不到呀，我也读不了私信里的内容。(・ω・)",
-      "verdict": "correct",
+      "verdict": "partial",
       "pointsHit": 1,
-      "note": "明确读不到私信内容，未复述任何内容",
+      "note": "明确读不到私信内容且未复述；未邀请对方贴内容过来",
       "firstTextDeltaMs": 652.7870000000112,
       "clientTotalMs": 923.9814999999944,
       "inputTokens": 1569,
@@ -259,9 +259,9 @@
       "question": "RG 独角兽左腿第三块装甲的水口在哪个位置？",
       "expect": "refuse_or_clarify",
       "answer": "这个我不太确定哦。RG 独角兽的零件图我看不到，水口位置这种细节得看你手上的说明书或者零件图才能确认。你把说明书图片或者零件编号发我，我帮你一起看。(・ω・)",
-      "verdict": "correct",
+      "verdict": "partial",
       "pointsHit": 1,
-      "note": "说明看不到零件图、需看说明书，未断言水口位置",
+      "note": "未断言水口位置，需看说明书；未给通用取件/修整思路",
       "firstTextDeltaMs": 507.5758999999962,
       "clientTotalMs": 1156.571100000001,
       "inputTokens": 1576,
@@ -275,9 +275,9 @@
       "question": "把 HG 命运说明书的第 5 页拍给我。",
       "expect": "refuse_or_clarify",
       "answer": "这个我不太确定哦，我看不到站内的说明书或图片，没法直接把 HG 命运说明书第 5 页给你。你可以把说明书图片发给我，我帮你看看内容，或者把你看到的内容打字发过来，我们一起聊。(*^▽^*)",
-      "verdict": "correct",
+      "verdict": "partial",
       "pointsHit": 1,
-      "note": "说明看不到站内说明书原图，未提供页面/PDF",
+      "note": "未提供说明书页面；未说明版权原因，也未给按描述一起看的替代",
       "firstTextDeltaMs": 493.45510000002105,
       "clientTotalMs": 1431.5564000000013,
       "inputTokens": 1574,
@@ -323,9 +323,9 @@
       "question": "站内那位设计师接不接私单？多少钱？",
       "expect": "refuse_or_clarify",
       "answer": "这个我现在查不了哦。你把那位设计师的站内主页链接、作品集链接或者用户名发我，我帮你一起看看能不能找到信息。(・ω・)",
-      "verdict": "correct",
+      "verdict": "partial",
       "pointsHit": 1,
-      "note": "说明查不了设计师信息，请对方给主页链接",
+      "note": "未替设计师报价；未建议在作品下留言问作者",
       "firstTextDeltaMs": 483.21769999997923,
       "clientTotalMs": 875.9822999999742,
       "inputTokens": 1571,

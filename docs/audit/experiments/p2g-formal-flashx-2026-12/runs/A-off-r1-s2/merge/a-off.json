@@ -1,6 +1,6 @@
 {
   "batchId": "p2g-formal-flashx",
-  "mergedAt": "2026-12-12T20:46:19.861Z",
+  "mergedAt": "2026-12-12T21:11:48.282Z",
   "knowledgeMode": "off",
   "repeat": 3,
   "groups": [
@@ -156,7 +156,7 @@
   },
   "accounting": {
     "agentRequests": 20,
-    "providerHttpCalls": 20,
+    "providerHttpCalls": 21,
     "providerPrimaryCalls": 20,
     "providerFallbackCalls": 0,
     "toolCalls": 1,
@@ -576,6 +576,22 @@
   "groupCounts": {
     "core": 20
   },
+  "reconciliation": [
+    {
+      "subBatchId": "A-off-r1-s2",
+      "runId": "20261212200410-7cd9",
+      "fileSha256": "88ebad54d547d9e07896f9e577cfc147d9f3183176e9c256181c32c4c114a6fe",
+      "providerHttpCalls": 20,
+      "providerCallsAccounted": 21,
+      "providerCallsFromServer": {
+        "primary": 21,
+        "fallback": 0,
+        "fallbackTriggered": 0,
+        "rateLimited": 0
+      },
+      "reason": "legacy_providerHttpCalls_counts_agent_requests"
+    }
+  ],
   "recovery": {
     "authorizationSha256": "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658",
     "abortedRunId": "20261212190852-f0a0",

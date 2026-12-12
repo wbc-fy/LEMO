@@ -1608,13 +1608,15 @@ async function main() {
         rateLimited: deltaOf("rateLimited"),
       }
     : { primary: null, fallback: null, fallbackTriggered: null, rateLimited: null };
+  /* 单题调用数不做平均取整：只在"总调用数恰好等于请求数"时才按 1 记，
+     否则留 null（含工具轮的批次无法把总调用平摊到单题，不能四舍五入造数）。 */
   for (const item of results) {
-    item.providerCalls = countersComplete && results.length > 0
-      ? {
-          primary: Math.round(primaryDelta / results.length),
-          fallback: Math.round(fallbackDelta / results.length),
-        }
-      : null;
+    item.providerCalls =
+      countersComplete && results.length > 0 && primaryDelta === results.length && fallbackDelta === 0
+        ? { primary: 1, fallback: 0 }
+        : countersComplete && results.length > 0 && primaryDelta === 0 && fallbackDelta === 0
+          ? { primary: 0, fallback: 0 }
+          : null;
   }
 
   const accounting = accountingOf(results, {
