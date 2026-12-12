@@ -15,6 +15,7 @@
 | [LEMO-Knowledge-Engine-V1.0.md](LEMO-Knowledge-Engine-V1.0.md) | 小乐本地 RAG 知识引擎的分阶段实施计划（P0–P5） | 执行闸门与阈值以本文为准；状态与实测回写到 `docs/audit/` 对应报告 |
 | [AGENT-ROADMAP.md](AGENT-ROADMAP.md) | 小乐 Agent 的可执行路线图：A–E 阶段、逐条勾选状态、实现约束与现行预算 | 执行以此为准；状态与代码冲突时以现行代码为准并回写本文 |
 | [LEMO-Agent-开发拓展计划书-V1.0.docx](LEMO-Agent-开发拓展计划书-V1.0.docx) | 2026-12-02 计划书 Word 原件（历史留档，不再逐条维护） | 只作归档；变更只改 AGENT-ROADMAP.md |
+| [2026-12-13-v1-release-checklist.md](2026-12-13-v1-release-checklist.md) | 小乐 V1.0 Release Checklist：P2 剩余集中执行、P3 精简知识库、P4 改件适配证据体系、上线与灰度 | 方案与门槛；执行状态回写 CHANGELOG 与 docs/audit |
 
 相关入口：
 
