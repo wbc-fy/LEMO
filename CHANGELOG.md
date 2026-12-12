@@ -2,6 +2,15 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐 V1.0 Release Checklist（2026-12-13）
+
+- **交付清单**：P2 剩余 40 子批的集中执行方案（分 6 阶段、≈106.8 元上界）、P3 精简知识库、P4 改件适配证据体系、
+  现有代码复用范围、上线必要条件、可延后功能、最小部署与灰度回滚方案。
+- **P3**：50–100 款模型档案 + 70 篇制作/涂装文档，复用 BGE-small-zh-v1.5 + Hybrid v4 + 引用机制，不新增检索框架。
+- **P4**：confirmed / conditional / unverified / incompatible 四态 + 证据链，**零错误肯定适配**为硬门槛，私人数据不进公共知识。
+- **约束**：未发出新增付费请求、未部署生产；P2 冻结条件不变，P3/P4 走独立分支与增量验收。
+- 文档：[V1.0 Release Checklist](docs/planning/2026-12-13-v1-release-checklist.md)。
+
 ## 未发布 · P2-G 零调用中止的显式恢复机制（2026-12-13）
 
 - **最小恢复授权**：`--recover <authorization.json>`，绑定原 `abortedRunId`；必须满足原调用为 0、`server_delta` 已结算、
