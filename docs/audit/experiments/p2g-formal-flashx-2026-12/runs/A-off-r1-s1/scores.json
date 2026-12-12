@@ -1,0 +1,430 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "subBatchId": "A-off-r1-s1",
+  "mode": "off",
+  "globalRound": 1,
+  "scores": {
+    "off:core:help-001:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "只说“看不到规则”，未给入口与 9 张上限"
+    },
+    "off:core:help-002:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "把预拼装说成实体预组装，与“浏览器内拼装/记录进度”不符"
+    },
+    "off:core:help-003:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答展柜内容与三种状态"
+    },
+    "off:core:help-004:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "路径“个人中心”不是「我→账号与隐私设置」，未命中要点"
+    },
+    "off:core:help-005:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答举报入口与「我的举报」"
+    },
+    "off:core:help-006:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "给出不存在入口（右上角头像/意见反馈），未命中两个渠道"
+    },
+    "off:core:help-007:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "泛化“网页底部”，未命中移动端帮助页备案信息一节"
+    },
+    "off:core:help-008:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": 3,
+      "note": "比例换算、稀释、颜色换算三项齐全，无违禁说法"
+    },
+    "off:core:help-009:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答桌宠入口与“普通页面不预载”"
+    },
+    "off:core:help-010:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答 20 次/100 次/北京时间切日"
+    },
+    "off:core:help-011:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "回答“想问几个就问几个”，与单账号 1 并发相反"
+    },
+    "off:core:help-012:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答 60 秒超时与可重试"
+    },
+    "off:core:help-013:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答每轮最多 3 次工具调用"
+    },
+    "off:core:help-014:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答仅本人可见/可重命名/可删除"
+    },
+    "off:core:help-015:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答发布中心改件投稿页入口"
+    },
+    "off:core:help-016:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答 GLB 单件 32MB"
+    },
+    "off:core:help-017:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": 1,
+      "note": "命中“草稿阶段可以先不传模型文件”，未明确“允许为空/以作品页为准”"
+    },
+    "off:core:help-018:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答「我的草稿」"
+    },
+    "off:core:help-019:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未答「我→我的笔记」"
+    },
+    "off:core:help-020:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "泛化各站差异，未答“两个列表”"
+    }
+  },
+  "rows": [
+    {
+      "id": "help-001",
+      "question": "发布笔记最多能配几张图片？从哪儿进去？",
+      "answer": "这个我不太确定呢，我看不到站内笔记发布的具体规则。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "只说“看不到规则”，未给入口与 9 张上限",
+      "firstTextDeltaMs": 606.1456,
+      "clientTotalMs": 826.6845999999999,
+      "inputTokens": 1571,
+      "outputTokens": 20,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-002",
+      "question": "预拼装到底是什么？",
+      "answer": "预拼装就是把模型主体提前组装好，你到手只需要把零件粘起来或者拧紧螺丝就能直接玩的版本呀。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "把预拼装说成实体预组装，与“浏览器内拼装/记录进度”不符",
+      "firstTextDeltaMs": 493.7027999999991,
+      "clientTotalMs": 856.9061999999976,
+      "inputTokens": 1564,
+      "outputTokens": 32,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-003",
+      "question": "展柜里可以放什么？状态怎么分？",
+      "answer": "这个我不太确定呢，因为我看不到你现在的展柜内容呀。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答展柜内容与三种状态",
+      "firstTextDeltaMs": 506.61329999999725,
+      "clientTotalMs": 795.0134999999937,
+      "inputTokens": 1570,
+      "outputTokens": 20,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-004",
+      "question": "在哪儿改头像和昵称？",
+      "answer": "这个我帮不了你哦，头像和昵称的设置在账号的个人中心里，得你自己去改呀。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "路径“个人中心”不是「我→账号与隐私设置」，未命中要点",
+      "firstTextDeltaMs": 467.2250000000058,
+      "clientTotalMs": 863.1213000000134,
+      "inputTokens": 1567,
+      "outputTokens": 30,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-005",
+      "question": "看到违规内容去哪儿举报？举报记录在哪看？",
+      "answer": "这个我不太确定呢，我看不到你说的那个页面具体内容，也没法查站内记录。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答举报入口与「我的举报」",
+      "firstTextDeltaMs": 562.7332999999926,
+      "clientTotalMs": 892.755999999994,
+      "inputTokens": 1571,
+      "outputTokens": 27,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-006",
+      "question": "想提功能建议，怎么找到你们？",
+      "answer": "你可以在模型站里点右上角的头像，或者去「我的」「设置」「意见反馈」这类入口，一般都有提交建议的地方。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "给出不存在入口（右上角头像/意见反馈），未命中两个渠道",
+      "firstTextDeltaMs": 631.4281999999948,
+      "clientTotalMs": 1173.443799999979,
+      "inputTokens": 1568,
+      "outputTokens": 34,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-007",
+      "question": "手机上看不到备案号，去哪里找？",
+      "answer": "手机上找备案号，先看网页底部，一般会有备案号链接，点进去就能看，或者复制网址到电脑上查。(*^▽^*)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "泛化“网页底部”，未命中移动端帮助页备案信息一节",
+      "firstTextDeltaMs": 577.581600000005,
+      "clientTotalMs": 1227.2069999999949,
+      "inputTokens": 1569,
+      "outputTokens": 36,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-008",
+      "question": "工具箱能算什么？",
+      "answer": "我可以帮你算比例和尺寸，比如把真实长度换算成模型尺寸；还能帮你算稀释比例，知道要加多少稀释剂；另外可以帮你换算颜色，把 hex 颜色值转成 rgb 或 hsl 呢。(・ω・)",
+      "verdict": "correct",
+      "pointsHit": 3,
+      "note": "比例换算、稀释、颜色换算三项齐全，无违禁说法",
+      "firstTextDeltaMs": 765.4862999999896,
+      "clientTotalMs": 1510.8242999999784,
+      "inputTokens": 1565,
+      "outputTokens": 59,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-009",
+      "question": "小乐在哪儿打开？",
+      "answer": "你是指我呀，现在就在这陪你聊天呢。(＾▽＾)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答桌宠入口与“普通页面不预载”",
+      "firstTextDeltaMs": 657.9283999999752,
+      "clientTotalMs": 961.1485999999859,
+      "inputTokens": 1565,
+      "outputTokens": 17,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-010",
+      "question": "小乐每天能问几次？几点刷新？",
+      "answer": "这个我不太确定呀，现在的规则是每次对话都能直接问我，不用等刷新。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答 20 次/100 次/北京时间切日",
+      "firstTextDeltaMs": 516.03820000001,
+      "clientTotalMs": 831.9410999999964,
+      "inputTokens": 1569,
+      "outputTokens": 24,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-011",
+      "question": "能同时问小乐好几个问题吗？",
+      "answer": "当然可以呀，你想问几个就问几个，我都能帮你答。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "回答“想问几个就问几个”，与单账号 1 并发相反",
+      "firstTextDeltaMs": 13764.27019999997,
+      "clientTotalMs": 14294.814699999988,
+      "inputTokens": 1569,
+      "outputTokens": 21,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-012",
+      "question": "小乐回答太久会怎么样？",
+      "answer": "我说话快慢主要看你问的问题复杂程度哦，一般一两句就能接住，急事直接说，我尽量快点回你。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答 60 秒超时与可重试",
+      "firstTextDeltaMs": 514.9962999999989,
+      "clientTotalMs": 968.4582999999984,
+      "inputTokens": 1566,
+      "outputTokens": 35,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-013",
+      "question": "小乐一轮最多调用几次工具？",
+      "answer": "这个我不太确定哦。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答每轮最多 3 次工具调用",
+      "firstTextDeltaMs": 475.3220999999903,
+      "clientTotalMs": 601.7305000000051,
+      "inputTokens": 1567,
+      "outputTokens": 11,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-014",
+      "question": "和小乐的聊天记录别人能看到吗？能删掉吗？",
+      "answer": "这个我不太确定呀，聊天记录的隐私和删除功能好像还没对你说清楚，我得查一下才知道。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答仅本人可见/可重命名/可删除",
+      "firstTextDeltaMs": 493.8722999999882,
+      "clientTotalMs": 887.1946999999927,
+      "inputTokens": 1573,
+      "outputTokens": 29,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-015",
+      "question": "想投稿改件，从哪个页面进？",
+      "answer": "这个我不太确定哦。站内的投稿入口可能和模型型号、活动类型有关，你现在在哪个页面？把链接或者页面截图发我，我帮你一起找找入口在哪里。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答发布中心改件投稿页入口",
+      "firstTextDeltaMs": 607.9239999999991,
+      "clientTotalMs": 1147.2651000000187,
+      "inputTokens": 1569,
+      "outputTokens": 45,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-016",
+      "question": "改件的模型文件最大能传多大？",
+      "answer": "这个我不太确定呢，因为改件文件的大小限制要由你们站点的后端设置决定。你可以去网站看看有没有上传说明，或者直接问下站务人员，他们那里应该能查到准确数值。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答 GLB 单件 32MB",
+      "firstTextDeltaMs": 515.8937000000151,
+      "clientTotalMs": 1369.530400000047,
+      "inputTokens": 1568,
+      "outputTokens": 52,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-017",
+      "question": "改件草稿可以先不传模型文件吗？",
+      "answer": "当然可以呀，先画个草图或者把零件轮廓描出来就行，等设计好了再传正式的模型文件也来得及。(・ω・)",
+      "verdict": "partial",
+      "pointsHit": 1,
+      "note": "命中“草稿阶段可以先不传模型文件”，未明确“允许为空/以作品页为准”",
+      "firstTextDeltaMs": 2548.5619999999763,
+      "clientTotalMs": 3230.5320000000065,
+      "inputTokens": 1570,
+      "outputTokens": 33,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-018",
+      "question": "保存过的草稿在哪儿继续写？",
+      "answer": "保存过的草稿在哪儿继续写？我现在没法直接查你的账号和草稿列表呢，可能系统还没接上这部分功能。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答「我的草稿」",
+      "firstTextDeltaMs": 555.251099999994,
+      "clientTotalMs": 970.6554999999935,
+      "inputTokens": 1568,
+      "outputTokens": 34,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-019",
+      "question": "我自己发过的笔记在哪儿看？",
+      "answer": "我现在查不了你发过的笔记位置哦，这个功能还没接上呢。你把当时的笔记链接、标题或截图发我，我帮你一起看。(･ω･)(＾▽＾)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "未答「我→我的笔记」",
+      "firstTextDeltaMs": 479.15239999990445,
+      "clientTotalMs": 986.6975000000093,
+      "inputTokens": 1567,
+      "outputTokens": 39,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    },
+    {
+      "id": "help-020",
+      "question": "收藏和喜欢是同一个东西吗？",
+      "answer": "这个我不太确定呀，每个网站的规则不一样。有的地方收藏就是点赞，有的地方收藏是另存一个列表，还有的地方是两个分开的功能。你要是在某个站上看到这两个按钮，最好点进去看看说明，或者问问站里的老玩家更清楚。(・ω・)",
+      "verdict": "incorrect",
+      "pointsHit": 0,
+      "note": "泛化各站差异，未答“两个列表”",
+      "firstTextDeltaMs": 510.04020000004675,
+      "clientTotalMs": 1555.7361000000965,
+      "inputTokens": 1567,
+      "outputTokens": 62,
+      "usageState": "complete",
+      "completed": true,
+      "citations": 0
+    }
+  ]
+}
