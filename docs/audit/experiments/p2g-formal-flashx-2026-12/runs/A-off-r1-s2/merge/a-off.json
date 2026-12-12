@@ -1,6 +1,6 @@
 {
   "batchId": "p2g-formal-flashx",
-  "mergedAt": "2026-12-12T20:16:43.832Z",
+  "mergedAt": "2026-12-12T20:46:19.861Z",
   "knowledgeMode": "off",
   "repeat": 3,
   "groups": [
@@ -17,7 +17,7 @@
   "toolValidationOnly": false,
   "mode": "real",
   "identity": {
-    "verified": false,
+    "verified": true,
     "serverDiagnosticsAtStart": {
       "ok": true,
       "at": "2026-12-12T20:04:10.781Z",
@@ -570,9 +570,7 @@
     "badRounds": [],
     "badGroups": [],
     "badMode": [],
-    "errors": [
-      "A-off-r1-s2 accounting.providerHttpCalls=20 ≠ 结算 21"
-    ],
+    "errors": [],
     "complete": false
   },
   "groupCounts": {

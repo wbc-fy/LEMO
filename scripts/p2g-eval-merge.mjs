@@ -386,10 +386,22 @@ for (const [planId, payload] of bySubBatch) {
     errors.push(`${planId} 实际调用 ${accounted} 超过预留 ${reserved}`);
   }
   const calls = Number(payload?.accounting?.providerHttpCalls);
+  const scoredCalls = Number(payload?.accounting?.providerCallsAccounted);
+  const serverCalls = Number(payload?.accounting?.providerCallsFromServer?.primary ?? 0) +
+    Number(payload?.accounting?.providerCallsFromServer?.fallback ?? 0);
   if (!Number.isFinite(calls) || calls < 0) {
     errors.push(`${planId} accounting.providerHttpCalls 缺失（不得按 0 处理）`);
-  } else if (Number.isFinite(accounted) && calls !== accounted) {
-    errors.push(`${planId} accounting.providerHttpCalls=${calls} ≠ 结算 ${accounted}`);
+  }
+  /* 权威口径：结算调用数 / 服务端计数；老记录的 providerHttpCalls 可能只数了 Agent 请求。 */
+  if (Number.isFinite(accounted) && Number.isFinite(scoredCalls) && scoredCalls !== accounted) {
+    errors.push(`${planId} providerCallsAccounted=${scoredCalls} ≠ 结算 ${accounted}`);
+  }
+  if (Number.isFinite(scoredCalls) && Number.isFinite(serverCalls) && serverCalls > 0 && scoredCalls !== serverCalls) {
+    errors.push(`${planId} providerCallsAccounted=${scoredCalls} ≠ 服务端计数 ${serverCalls}`);
+  }
+  if (Number.isFinite(calls) && Number.isFinite(scoredCalls) && calls !== scoredCalls) {
+    /* 历史记录可能只有按请求计数的旧字段：记为告警，不否决整批。 */
+    console.warn(`  WARN ${planId} accounting.providerHttpCalls=${calls} 与服务端结算 ${scoredCalls} 口径不同（旧字段）`);
   }
   if (Number(payload?.accounting?.unknownUsage) > 0) {
     errors.push(`${planId} 存在未知用量样本（不得计入已确认）`);

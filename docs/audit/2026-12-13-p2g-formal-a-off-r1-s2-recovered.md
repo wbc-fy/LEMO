@@ -28,28 +28,29 @@
 - 本次为所有者明确授权的一次性恢复：原中止记录**保留**（追加 `recoveredBy`），新记录带 `recovery.abortedRunId`；
 - 恢复授权校验全部通过（严格数值 0、`server_delta`、`settledAt`、批次/子批身份、无模型回答、未消费）。
 
-### 2.2 工具字段口径差异（未修改原始记录）
+### 2.2 工具字段口径差异（已修正统计口径，原始记录未改）
 
-| 字段 | 值 | 含义 |
+| 字段 | 本次原始值 | 含义 |
 | --- | --- | --- |
-| `accounting.providerHttpCalls` | 20 | 按 Agent 请求计数（工具轮未展开） |
+| `accounting.providerHttpCalls` | 20 | 旧口径：按 Agent 请求计数（工具轮未展开） |
 | `accounting.providerCallsFromServer.primary` | **21** | 服务端实际 Provider 调用（权威） |
-| `accounting.providerCallsAccounted` | **21** | 结算口径 `server_delta` 的确认值 |
+| `accounting.providerCallsAccounted` | **21** | `server_delta` 结算确认值 |
 | 账本 `providerCalls` | **21** | 与权威值一致 |
 
 `calc-003` 触发 1 次工具调用，因此该请求产生 2 次 Provider 调用（输入 3,201 Token ≈ 2×1,566）。
-汇总器因此报出 `accounting.providerHttpCalls=20 ≠ 结算 21`——**这是工具字段语义不一致，不是数据造假**；
-权威调用数以服务端 21 为准，原始结果 JSON 未修改，工具侧修正留待后续工具迭代。
+
+**修正（工具侧，未改原始结果）**：
+
+- 运行器改为 `providerHttpCalls = 服务端结算 calls`，`agentRequests` 保持请求数，两者不再混用；
+- 汇总以 `providerCallsAccounted` / `providerCallsFromServer` 为权威口径；旧记录的 `providerHttpCalls` 差异只告警、不否决整批；
+- 修正后重跑汇总：`errors=0`、样本 20 题不重复、证据与恢复结果严格配对；整体仍为 INCOMPLETE，仅因本轮只有 **1/42** 个子批。
+
 
 ### 2.3 汇总状态
 
 用 `--recovery` 跑汇总：中止记录进入 `recovery.abortedEvidence`（1 份）、恢复结果 `consumedBy`（1 份）、
-恢复结果 20 题不重复；整体仍为 **INCOMPLETE**，原因有二：
-
-1. 本轮只有 1/42 个子批（其余待授权执行）；
-2. 上述 `providerHttpCalls` 字段口径差异。
-
-两者都不影响本子批的样本完整性与评分。
+恢复结果 20 题不重复；`errors=0`。整体仍为 **INCOMPLETE**，唯一原因是本轮只有 **1/42** 个子批（其余待授权执行），
+不影响本子批的样本完整性与评分。
 
 ## 3. 正式质量评分（严格，逐题）
 

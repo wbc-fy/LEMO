@@ -921,6 +921,25 @@ export function checkPacing({ intervalMs, smoke = false, allowFast = false } = {
   return { ok: blockers.length === 0, blockers, intervalMs: value };
 }
 
+/**
+ * 统计口径：providerHttpCalls 以服务端结算为准（含工具轮额外调用），
+ * agentRequests 仍是 Agent 请求数，两者不混用。
+ * @param {any} accounting
+ * @param {{ settlement?: any, delta?: {primary:number, fallback:number}|null, countersComplete?: boolean }} input
+ */
+export function applyProviderCallSettlement(accounting, { settlement = null, delta = null, countersComplete = false } = {}) {
+  if (!accounting) return accounting;
+  accounting.providerCallsFromServer = countersComplete ? delta : null;
+  if (settlement?.confirmed && Number.isFinite(settlement.calls)) {
+    accounting.providerHttpCalls = settlement.calls;
+    if (countersComplete && delta) {
+      accounting.providerPrimaryCalls = delta.primary;
+      accounting.providerFallbackCalls = delta.fallback;
+    }
+  }
+  return accounting;
+}
+
 /** 成本核算：区分已知/未知用量，缺用量不当 0。 */
 export function accountingOf(results, prices = {}) {
   const known = results.filter((item) => !usageIsUnknown(item));
@@ -1603,6 +1622,7 @@ async function main() {
     outPerMTok: process.env.P2G_EVAL_PRICE_OUT_PER_MTOK ? Number(process.env.P2G_EVAL_PRICE_OUT_PER_MTOK) : undefined,
   });
   accounting.providerCallsFromServer = countersComplete ? delta : null;
+  applyProviderCallSettlement(accounting, { settlement, delta, countersComplete });
   accounting.providerCallsPerAgentRequest = countersComplete && results.length ? observedCalls / results.length : null;
   accounting.providerCallsConfirmed = settlement.confirmed;
   accounting.providerCallsAccountingMode = settlement.mode;
