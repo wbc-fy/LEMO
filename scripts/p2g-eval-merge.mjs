@@ -34,6 +34,7 @@ const inputsDir = arg("--inputs");
 const outDir = arg("--out-dir");
 const cliSynthetic = process.argv.includes("--synthetic");
 const fingerprintsPath = arg("--fingerprints");
+const recoveryPath = arg("--recovery");
 if (!planIndexPath || !inputsDir || !outDir) {
   console.error(
     "用法：node scripts/p2g-eval-merge.mjs --plan-index <plan-index.json> --inputs <dir> --out-dir <dir> --fingerprints <frozen-fingerprints.json> [--synthetic]",
@@ -42,11 +43,20 @@ if (!planIndexPath || !inputsDir || !outDir) {
 }
 
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+/* 冻结文件指纹统一按 LF 归一化，避免 Windows 检出 CRLF 造成漂移。 */
+const fileSha256 = (text) => sha256(String(text).replace(/\r\n/g, "\n"));
 const planIndexRaw = readFileSync(planIndexPath, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
-const planIndexSha256 = sha256(planIndexRaw);
+const planIndexSha256 = fileSha256(planIndexRaw);
 const manifests = new Map(planIndex.subBatches.map((item) => [item.subBatchId, item]));
 const fingerprints = fingerprintsPath ? JSON.parse(readFileSync(fingerprintsPath, "utf8")) : null;
+/* 零调用恢复授权：绑定原中止 runId，只允许一份对应结果参与正式评分。 */
+const recoveryAuthorization = recoveryPath
+  ? {
+      ...JSON.parse(readFileSync(recoveryPath, "utf8")),
+      sha256: sha256(readFileSync(recoveryPath, "utf8")),
+    }
+  : null;
 
 /* 冻结题集：真实题组映射（不是索引自述）。 */
 function readJsonl(file) {
@@ -129,6 +139,8 @@ if (!fingerprints) {
 const bySubBatch = new Map();
 const provenance = [];
 const syntheticInputs = [];
+const abortedEvidence = [];
+const recovered = [];
 for (const file of files) {
   const raw = readFileSync(file, "utf8");
   let payload;
@@ -144,6 +156,65 @@ for (const file of files) {
     continue;
   }
   const manifest = manifests.get(planId);
+  /* 零调用中止记录：只在有对应恢复授权时作为证据保留，不参与样本计数。 */
+  if (recoveryAuthorization && payload.runId === recoveryAuthorization.abortedRunId) {
+    if (planId !== recoveryAuthorization.subBatchId) {
+      errors.push(`中止记录子批 ${planId} 与恢复授权子批 ${String(recoveryAuthorization.subBatchId)} 不一致`);
+      continue;
+    }
+    if (payload.stop?.reason !== "incomplete_response") {
+      errors.push(`${planId} 原中止记录不是 incomplete_response，不能作为证据跳过`);
+      continue;
+    }
+    if ((payload.results ?? []).some((row) => String(row?.answer ?? "").trim() !== "")) {
+      errors.push(`${planId} 原中止记录已产生模型回答，不能作为零调用证据`);
+      continue;
+    }
+    if (abortedEvidence.some((item) => item.runId === payload.runId)) {
+      errors.push(`中止记录 ${payload.runId} 出现多份，禁止重复登记`);
+      continue;
+    }
+    abortedEvidence.push({
+      subBatchId: planId,
+      runId: payload.runId,
+      reason: payload.stop?.reason ?? null,
+      attempted: payload.attempted ?? null,
+      completed: payload.completed ?? null,
+      fileSha256: sha256(raw),
+      file: path.basename(file),
+    });
+    continue;
+  }
+  if (recoveryAuthorization && payload.recovery) {
+    if (planId !== recoveryAuthorization.subBatchId) {
+      errors.push(`恢复结果子批 ${planId} 与授权子批 ${String(recoveryAuthorization.subBatchId)} 不一致`);
+      continue;
+    }
+    if (payload.recovery.abortedRunId !== recoveryAuthorization.abortedRunId) {
+      errors.push(`${planId} 恢复记录绑定的中止 runId 与授权不一致`);
+      continue;
+    }
+    if (payload.recovery.authorizationSha256 !== recoveryAuthorization.sha256) {
+      errors.push(`${planId} 恢复授权指纹与本次 --recovery 文件不一致`);
+      continue;
+    }
+    if (recovered.some((item) => item.abortedRunId === payload.recovery.abortedRunId)) {
+      errors.push(`${planId} 同一恢复授权被多个结果重复消费（${payload.recovery.abortedRunId}）`);
+      continue;
+    }
+    if (payload.completed !== payload.requested) {
+      errors.push(`${planId} 恢复运行未完成（${String(payload.completed)}/${String(payload.requested)}）`);
+      continue;
+    }
+  }
+  if (recoveryAuthorization && payload.recovery === undefined) {
+    errors.push(`${planId} 缺少 recovery 绑定标记，不能与恢复授权配对`);
+    continue;
+  }
+  if (payload.selection?.planId && bySubBatch.has(planId)) {
+    errors.push(`${planId} 出现多份结果文件（重复汇总）`);
+    continue;
+  }
   if (payload.validationMode !== "real" || payload.toolValidationOnly === true || payload.smoke === true) {
     errors.push(`${planId} 不是真实正式运行（validationMode=${payload.validationMode}）`);
     continue;
@@ -185,6 +256,17 @@ for (const file of files) {
   if (bySubBatch.has(planId)) {
     errors.push(`${planId} 出现多份结果文件（重复汇总）`);
     continue;
+  }
+  if (recoveryAuthorization && payload.recovery && payload.recovery.abortedRunId) {
+    /* 记录已消费的恢复授权，便于复核"同一授权只能一次"。 */
+    recovered.push({
+      subBatchId: planId,
+      runId: payload.runId ?? null,
+      abortedRunId: payload.recovery.abortedRunId,
+      authorizationSha256: payload.recovery.authorizationSha256 ?? null,
+      file: path.basename(file),
+      fileSha256: sha256(raw),
+    });
   }
   bySubBatch.set(planId, payload);
   provenance.push({
@@ -440,6 +522,19 @@ for (const mode of ["off", "answer"]) {
     accounting,
     integrity,
     groupCounts,
+    /* 零调用中止记录与恢复授权：作为异常证据保留，不参与样本计数。 */
+    recovery: recoveryAuthorization
+      ? {
+          authorizationSha256: recoveryAuthorization.sha256,
+          abortedRunId: recoveryAuthorization.abortedRunId,
+          abortedEvidence: abortedEvidence.filter((item) =>
+            modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+          ),
+          consumedBy: recovered.filter((item) =>
+            modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+          ),
+        }
+      : null,
     status: integrity.complete ? "COMPLETE" : "INCOMPLETE",
     results,
   };
@@ -461,8 +556,33 @@ function representativeDiagnostics(map, mode, which) {
 const totalExpected = planIndex.expectedSamples ?? 0;
 const totalActual = merged.off.results.length + merged.answer.results.length;
 const allComplete = merged.off.integrity.complete && merged.answer.integrity.complete && errors.length === 0;
+
+/* 恢复授权必须与"一份中止证据 + 一份恢复结果"严格成对。 */
+if (recoveryAuthorization) {
+  if (abortedEvidence.length !== 1) {
+    errors.push(`恢复授权要求恰好 1 份原始中止证据，实际 ${abortedEvidence.length} 份`);
+  }
+  if (recovered.length !== 1) {
+    errors.push(`恢复授权要求恰好 1 份恢复结果，实际 ${recovered.length} 份`);
+  }
+  if (abortedEvidence.length === 1 && recovered.length === 1) {
+    if (abortedEvidence[0].subBatchId !== recovered[0].subBatchId) {
+      errors.push("中止证据与恢复结果的子批不一致，配对失败");
+    }
+    if (recovered[0].abortedRunId !== abortedEvidence[0].runId) {
+      errors.push("恢复结果未绑定到同一中止 runId，配对失败");
+    }
+  }
+  if (errors.length > 0) {
+    merged.off.integrity.complete = false;
+    merged.off.status = "INCOMPLETE";
+    merged.answer.integrity.complete = false;
+    merged.answer.status = "INCOMPLETE";
+  }
+}
+
 console.log(
-  `[merge] overall ${allComplete ? "COMPLETE" : "INCOMPLETE"} samples=${totalActual}/${totalExpected} errors=${errors.length}`,
+  `[merge] overall ${allComplete && errors.length === 0 ? "COMPLETE" : "INCOMPLETE"} samples=${totalActual}/${totalExpected} errors=${errors.length}`,
 );
 for (const error of errors.slice(0, 10)) console.error(`  ERROR ${error}`);
-if (!allComplete) process.exitCode = 1;
+if (!(allComplete && errors.length === 0)) process.exitCode = 1;

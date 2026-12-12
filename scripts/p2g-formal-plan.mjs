@@ -39,6 +39,9 @@ function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+/* 冻结文件指纹统一按 LF 归一化（Windows 检出 CRLF 也不漂移）。 */
+const fileSha256 = (text) => sha256(String(text).replace(/\r\n/g, "\n"));
+
 const idsSha256 = (ids) => sha256(`${ids.join("\n")}\n`);
 
 const core = readJsonl(path.join(BASE, "questions.jsonl")).filter((item) => item.enabled === true).map((item) => item.id);
@@ -96,7 +99,7 @@ for (const [mode, prefix] of [["off", "A-off"], ["answer", "B-answer"]]) {
         providerCallCap: PROVIDER_CALL_CAP,
         costBudgetCNY: manifest.costBudgetCNY,
         manifestPath: path.relative(ROOT, file).replace(/\\/g, "/"),
-        manifestSha256: sha256(readFileSync(file, "utf8")),
+        manifestSha256: fileSha256(readFileSync(file, "utf8")),
       });
     }
   }
@@ -170,7 +173,7 @@ const frozenFingerprints = {
   authorizedBudgetCNY: Math.round(PROVIDER_CALL_CAP * UNIT_COST_CNY * 1e6) / 1e6,
   expectedSamples,
   totalSubBatches: subBatches.length,
-  planIndexSha256: sha256(readFileSync(path.join(OUT, "plan-index.json"), "utf8")),
+  planIndexSha256: fileSha256(readFileSync(path.join(OUT, "plan-index.json"), "utf8")),
   sourceCommit: process.env.GITHUB_SHA ?? null,
   manifests: Object.fromEntries(
     subBatches.map((item) => [item.subBatchId, { manifestSha256: item.manifestSha256, idsSha256: item.idsSha256 }]),

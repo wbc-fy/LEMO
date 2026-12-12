@@ -57,6 +57,8 @@ const readJsonl = (file: string) =>
     .map((line) => JSON.parse(line));
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+/* 冻结文件指纹按 LF 归一化（与 runner/merge 一致，避免 CRLF 检出漂移）。 */
+const fileSha = (text: string) => sha256(String(text).replace(/\r\n/g, "\n"));
 
 const frozenFiles = {
   core: () => readJsonl("questions.jsonl").filter((item) => item.enabled === true),
@@ -72,7 +74,7 @@ for (const [group, load] of Object.entries(frozenFiles)) {
 const frozen = loadFrozen(ROOT);
 const planIndexRaw = readFileSync(PLAN_INDEX_PATH, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
-const planIndexSha256 = sha256(planIndexRaw);
+const planIndexSha256 = fileSha(planIndexRaw);
 const fingerprints = JSON.parse(readFileSync(FINGERPRINTS_PATH, "utf8"));
 
 function formalIndex() {
@@ -265,7 +267,7 @@ function tempPlanTrio(dir: string, questionId: string) {
   };
   const manifestPath = path.join(dir, "manifest.json");
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  const manifestSha256 = sha256(readFileSync(manifestPath, "utf8"));
+  const manifestSha256 = fileSha(readFileSync(manifestPath, "utf8"));
   const index = {
     batchId: BATCH_ID,
     model: MODEL,
@@ -297,7 +299,7 @@ function tempPlanTrio(dir: string, questionId: string) {
     authorizedBudgetCNY: CAP_BUDGET,
     totalSubBatches: 1,
     expectedSamples: 1,
-    planIndexSha256: sha256(readFileSync(indexPath, "utf8")),
+    planIndexSha256: fileSha(readFileSync(indexPath, "utf8")),
     manifests: { [subBatchId]: { manifestSha256, idsSha256: manifest.idsSha256 } },
   };
   const printPath = path.join(dir, "fingerprints.json");
