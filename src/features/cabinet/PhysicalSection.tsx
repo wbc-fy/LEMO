@@ -9,13 +9,15 @@
  *   —— 搜索开关（点开才出输入框）/ 排序单 chip 四态循环 / 布局单 chip 两态互切。
  */
 import { useState } from "react";
+import Cover from "@/components/ui/Cover";
+import s from "./gallery.module.css";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import { IconCabinet, IconGallery, IconGrid, IconRows, IconSearch } from "@/components/ui/Icons";
 import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState } from "@/components/ui/States";
 import OwnedModelCard from "@/features/cabinet/OwnedModelCard";
-import { cabinetLayouts, cabinetSorts, cabinetStatusFilters } from "@/lib/config";
+import { cabinetStatusMeta, cabinetLayouts, cabinetSorts, cabinetStatusFilters } from "@/lib/config";
 import type {
   CabinetLayout,
   CabinetSortDir,
@@ -71,9 +73,26 @@ export default function PhysicalSection({
   onOpenAdd,
   manage = true,
 }: PhysicalSectionProps) {
+  const [searchOpen, setSearchOpen] = useState(() => query.trim() !== "");
+  if (!manage && filteredModels.length) {
+    // 有照片的作品优先陈列，每组延续原有次序。管理模式仍保留全部排序与紧凑布局。
+    const hasPhoto = (m: OwnedModel) => Boolean(m.cover.url || m.photos?.length);
+    const wall = [...filteredModels].sort((a,b)=>Number(hasPhoto(b))-Number(hasPhoto(a)));
+    return <div className={s.wall}>{wall.map(m=>(
+      <button type="button" className={s.tile} key={m.id} onClick={()=>onOpenDetail(m)} aria-label={"藏品 "+m.modelName}>
+        <div className={s.frame}>
+          <Cover cover={m.cover.url ? m.cover : {...m.cover,url:m.photos?.[0]?.url}} ratio="4-3" artSize={54}/>
+          <span>{cabinetStatusMeta[m.status]?.label}{m.boxes>1?" ×"+m.boxes:""}</span>
+        </div>
+        <strong>{m.modelName}</strong>
+        <small>{[m.brand,m.addedAt?.slice(0,10).replaceAll("-",".")].filter(Boolean).join("　·　")}</small>
+      </button>
+    ))}</div>;
+  }
+  if (!manage && !modelsCount && mode==="own") return null;
   /* 搜索框「点击出现」：默认收起省一行，展开即聚焦；收起顺带清空关键词，
      不留一个看不见却仍在生效的筛选 */
-  const [searchOpen, setSearchOpen] = useState(() => query.trim() !== "");
+
   const toggleSearch = () => {
     if (searchOpen) onQuery("");
     setSearchOpen(!searchOpen);

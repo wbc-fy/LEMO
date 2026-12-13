@@ -1,0 +1,431 @@
+.tabs button,
+.tile {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+}
+.gallery {
+  min-width: 0;
+  color: var(--lemo-text);
+}
+.hero {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  color: white;
+  padding: 22px clamp(24px, 4vw, 64px);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 78% 65%, #533638, transparent 60%), #121216;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.skeleton,
+.hero[data-expanded="true"] {
+  min-height: clamp(380px, 35vw, 540px);
+  padding-bottom: clamp(32px, 4vw, 64px);
+}
+.picture,
+.hero:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  object-fit: cover;
+  object-position: 68% 40%;
+}
+.picture[data-panorama="false"] {
+  left: 34%;
+  width: 66%;
+  object-position: 50% 40%;
+  mask-image: linear-gradient(90deg, transparent, #000 40%);
+}
+.hero:after {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #0a0a0ce8, transparent 73%),
+    linear-gradient(#07070b8c, transparent 30%, transparent 63%, #07070b7a);
+}
+.bar,
+.tools,
+.pager,
+.tabs,
+.kicker,
+.tools button,
+.pager button {
+  display: flex;
+  align-items: center;
+}
+.bar {
+  gap: 10px;
+}
+.identity {
+  flex: 1;
+  min-width: 0;
+  text-shadow: 0 1px 6px #0009;
+}
+.identity strong,
+.identity span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.identity strong {
+  font-size: 17px;
+}
+.identity span {
+  margin-top: 3px;
+  font-size: 12px;
+  color: #eee;
+}
+.bar :global(.lm-btn),
+.hero .tools button,
+.pager button {
+  background: #17181b6b;
+  backdrop-filter: blur(16px);
+  color: white;
+  border: 1px solid #ffffff45;
+  border-radius: 99px;
+  cursor: pointer;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 17px;
+  font-weight: 600;
+}
+.content {
+  margin-top: 44px;
+  max-width: 55%;
+  text-shadow: 0 2px 18px #0006;
+}
+.kicker {
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  font-size: 14px;
+  gap: 12px;
+}
+.kicker:before {
+  content: "";
+  width: 34px;
+  height: 3px;
+  background: #ff3f35;
+}
+.content h1 {
+  font-size: clamp(36px, 4.3vw, 74px);
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: white;
+}
+.content p {
+  font-size: 15px;
+  color: #eee;
+  margin: 0;
+}
+.tools {
+  margin-top: 28px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hero .tools button {
+  font-size: 14px;
+  min-height: 46px;
+  padding: 0 20px;
+}
+.hero .tools .add {
+  background: var(--lemo-primary);
+  border-color: transparent;
+}
+.pager {
+  position: absolute;
+  right: 4%;
+  bottom: 10%;
+  gap: 10px;
+}
+.pager span {
+  font: 600 14px monospace;
+  letter-spacing: 0.08em;
+  margin-right: 6px;
+  text-shadow: 0 1px 4px #000;
+}
+.pager button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.hero button:hover,
+.hero a:hover {
+  filter: brightness(1.18);
+  border-color: white;
+}
+.tabs {
+  position: sticky;
+  top: var(--lemo-header-h);
+  z-index: 10;
+  gap: clamp(16px, 3vw, 50px);
+  background: var(--lemo-bg-page);
+  border-bottom: 1px solid var(--lemo-border);
+  margin-bottom: 22px;
+}
+.tabs button {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  position: relative;
+  padding: 23px 0 19px;
+  cursor: pointer;
+  color: var(--lemo-text-secondary);
+  font-size: 17px;
+  font-weight: 500;
+}
+.tabs button[aria-selected="true"] {
+  color: #161619;
+  font-weight: 750;
+}
+.tabs button[aria-selected="true"]:after {
+  content: "";
+  position: absolute;
+  height: 3px;
+  inset: auto 0 -1px;
+  border-radius: 3px;
+  background: var(--lemo-primary);
+}
+.tabs span {
+  font: 500 14px monospace;
+  opacity: 0.8;
+}
+.wall {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 18px;
+}
+.tile {
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+  display: block;
+  color: inherit;
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  isolation: isolate;
+  background: #eee;
+}
+.frame img {
+  object-position: 60% 42%;
+}
+.frame img[src*="comet.webp"] {
+  object-position: 80% 40%;
+}
+.frame:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0004, transparent 28%);
+  pointer-events: none;
+}
+.frame span {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  color: white;
+  background: #1516197d;
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  z-index: 1;
+}
+.tile strong,
+.tile small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+}
+.tile strong {
+  font-size: 17px;
+  margin: 12px 0 5px;
+}
+.tile small {
+  font-size: 13px;
+  color: var(--lemo-text-secondary);
+}
+.studio {
+  margin: auto;
+  padding: 12px;
+  background: #100f11;
+  border: 0;
+  border-radius: 20px;
+  width: min(1000px, 96vw);
+  max-height: 91dvh;
+  overscroll-behavior: contain;
+}
+.studio::backdrop {
+  background: #050507bb;
+  backdrop-filter: blur(6px);
+}
+.back {
+  border: none;
+  position: sticky;
+  top: 0;
+  color: white;
+  background: #18181b;
+  border-radius: 99px;
+  min-height: 44px;
+  padding: 0 18px;
+  cursor: pointer;
+  z-index: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picture {
+    animation: arrive 0.42s ease-out;
+  }
+  .frame img {
+    transition: transform 0.4s;
+  }
+  .tile:hover img {
+    transform: scale(1.045);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0.45;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 959px) {
+  .wall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px 12px;
+  }
+  .content {
+    max-width: 70%;
+  }
+}
+@media (max-width: 680px) {
+  .hero {
+    border-radius: 0;
+    margin: -16px calc(-1 * var(--lemo-page-gutter)) 0;
+    padding: 16px;
+  }
+  .skeleton,
+  .hero[data-expanded="true"] {
+    min-height: clamp(410px, 54svh, 540px);
+    padding-bottom: 24px;
+  }
+  .hero:after {
+    background: linear-gradient(#07070bc9, transparent 28%, transparent 42%, #07070be6 95%);
+  }
+  .picture[data-panorama="false"] {
+    left: 0;
+    width: 100%;
+    mask-image: none;
+  }
+  .picture {
+    object-position: 70% 38%;
+  }
+  .content {
+    max-width: 100%;
+  }
+  .content h1 {
+    font-size: 31px;
+    margin: 10px 0 6px;
+    max-width: 100%;
+  }
+  .content p,
+  .kicker {
+    font-size: 13px;
+  }
+  .bar {
+    gap: 6px;
+  }
+  .identity strong {
+    font-size: 14px;
+  }
+  .identity span {
+    font-size: 11px;
+  }
+  .bar :global(.lm-btn) {
+    padding: 0 9px;
+    min-height: 38px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .pager {
+    top: 72px;
+    right: 12px;
+    bottom: auto;
+    gap: 4px;
+  }
+  .pager button {
+    width: 38px;
+    min-height: 38px;
+    height: 38px;
+  }
+  .pager span {
+    font-size: 12px;
+  }
+  .tools {
+    gap: 6px;
+    margin-top: 20px;
+  }
+  .hero .tools button {
+    font-size: 13px;
+    min-height: 44px;
+    padding: 0 13px;
+  }
+  .tabs {
+    gap: 0;
+    justify-content: space-around;
+    margin-bottom: 14px;
+  }
+  .tabs button {
+    font-size: 15px;
+    gap: 4px;
+    padding: 17px 0 14px;
+  }
+  .tabs span {
+    font-size: 12px;
+  }
+  .tabs:has(button:nth-child(4)) button {
+    font-size: 13px;
+  }
+  .wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+  .tile strong {
+    font-size: 14px;
+    margin: 8px 0 3px;
+  }
+  .tile small {
+    font-size: 12px;
+  }
+  .frame {
+    border-radius: 12px;
+  }
+  .frame span {
+    top: 8px;
+    left: 8px;
+    font-size: 11px;
+  }
+  .studio {
+    padding: 4px;
+  }
+}

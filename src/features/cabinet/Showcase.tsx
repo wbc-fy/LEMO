@@ -11,19 +11,17 @@ interface Props {
   preview?: boolean;
   onChange?: (s: Settings) => void;
   save?: (id: string, s: Settings) => boolean;
-  add?: () => void;
 }
 
 export function CabinetStage({
   models,
   author,
-  add,
+  own,
 }: {
   models: OwnedModel[];
   author: string;
-  add?: () => void;
+  own: boolean;
 }) {
-  const own = !!add;
   const items = useMemo(
     () =>
       models.flatMap((m) => {
@@ -32,14 +30,13 @@ export function CabinetStage({
       }),
     [models, own],
   );
-  if (!items.length && !add) return null;
+  if (!items.length) return null;
   return (
     <Showcase
       items={items}
       author={author}
-      add={add}
       save={
-        add
+        own
           ? (id, s) => {
               const m = models.find((m) => m.id === id);
               return !!m && remember(m, s);
@@ -50,7 +47,7 @@ export function CabinetStage({
   );
 }
 
-export function Showcase({ items, author, add, preview, onChange, save }: Props) {
+export function Showcase({ items, author, preview, onChange, save }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [selected, select] = useState("");
   const [group, setGroup] = useState(false);
@@ -126,17 +123,7 @@ export function Showcase({ items, author, add, preview, onChange, save }: Props)
       window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     });
   }
-  if (!current)
-    return (
-      <section className={styles.empty}>
-        <small>LEMO　/　STUDIO</small>
-        <strong>让你的作品站上展台</strong>
-        <span>选一张照片，先在本机试摆</span>
-        <button type="button" onClick={add}>
-          ＋ 拍照入柜
-        </button>
-      </section>
-    );
+  if (!current) return null;
   return (
     <section
       className={styles.stage}
@@ -185,11 +172,7 @@ export function Showcase({ items, author, add, preview, onChange, save }: Props)
                 全员集结 · {items.length}
               </button>
             )}
-            {add && (
-              <button type="button" onClick={add}>
-                ＋ 入柜
-              </button>
-            )}
+
           </div>
         )}
         {items.length > 1 && (

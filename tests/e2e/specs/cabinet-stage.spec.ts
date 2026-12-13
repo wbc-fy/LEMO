@@ -12,19 +12,23 @@ test("展台预览、入柜和全员集结", async ({ page }) => {
   expect(broken).toEqual([]);
   for (const name of ["巡检机", "探索者"]) {
     await page
-      .getByRole("button", { name: /拍照入柜|＋ 入柜/ })
+      .getByRole("button", { name: /^(拍照入柜|入柜)$/ })
       .first()
       .click();
     const input = page.locator("#item-name");
     await input.fill(name);
-    await page
-      .locator("input.lm-mpp-file-input")
-      .first()
-      .setInputFiles("public/toolbox/lm01-preview.webp");
+    await page.locator("input.lm-mpp-file-input").first().setInputFiles("public/toolbox/lm01-preview.webp");
     await page.getByRole("button", { name: "深空", exact: true }).click();
     await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
     await page.getByRole("button", { name: "保存入库", exact: true }).click();
     await expect(input).toBeHidden();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    if (name === "探索者") {
+      await page.getByRole("button", { name: "下一件镇柜作品" }).click();
+      await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "上一件镇柜作品" }).click();
+    }
+    await page.getByRole("button", { name: "海报工坊" }).click();
     await expect(page.getByRole("button", { name: "深空", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -37,6 +41,7 @@ test("展台预览、入柜和全员集结", async ({ page }) => {
       .getByRole("region", { name: "藏品展台" })
       .screenshot({ path: "e2e-artifacts/stage.png", animations: "disabled" });
     await expect(page.locator("canvas[aria-label='" + name + "']")).toBeVisible();
+    if (name === "巡检机") await page.getByRole("button", { name: /返回展柜/ }).click();
   }
   await page.getByRole("button", { name: /全员集结/ }).click();
   await expect(page.getByText(/已入画 [2-9]/)).toBeVisible();

@@ -31,6 +31,7 @@ import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
+import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
@@ -77,6 +78,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
      点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
   const [manage, setManage] = useState(false);
+  const [studio, setStudio] = useState("");
   const canManage = mode === "own" && manage;
 
   /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
@@ -97,6 +99,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   useEffect(() => {
     if (mode !== "own") return;
     const openRequestedAdd = () => {
+      setStudio("");
       setManage(true);
       setSection("physical");
       openAddNew();
@@ -121,45 +124,16 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   }, [mode, openAddNew, setSection]);
 
   return (
-    <div className="lm-col" style={{ gap: 16 }}>
-      {/* ---------- 展柜顶部：资料头卡（头像/昵称/统计/分享，规范 §05.3） ---------- */}
-      {/* 统计行前三项兼作分区开关，原「实体收藏/虚拟收藏/收藏集」标签行已删（少一行 chrome） */}
-      {/* ---------- 展柜顶部 ---------- */}
-      {/* 公开展柜（指南 10）：封面头 + 关注 + 分区文字 tab；自己的展柜保持原统计头（管理语义） */}
-      {mode === "public" ? (
-        <CabinetHeader10
-          owner={owner}
-          worksCount={works ? works.length : undefined}
-          totalBoxes={data.totalBoxes}
-          virtualCount={data.virtualTotal}
-          setsCount={data.setsTotal}
-          likes={likes}
-          section={data.section}
-          onSection={(next) => {
-            if (next === data.section) return;
-            data.setSection(next);
-            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-          }}
-        />
-      ) : (
-        /* 自己的展柜（指南 08）：同一个封面头 + 展示/管理切换。
-           展示态 = 干净陈列（无筛选/无 FAB/无编辑）；管理态才放出全部管理工具。 */
-        <CabinetHeader10
-          owner={owner}
-          totalBoxes={data.totalBoxes}
-          virtualCount={data.virtualTotal}
-          setsCount={data.setsTotal}
-          stats={[
-            /* 自己的展柜：统计要能对上本页的东西（实体/虚拟/收藏集），
-               不摆「作品 / 获赞」这种公开展示向的指标（那是公开主页的事） */
-            { label: "实体藏品", value: data.totalBoxes },
-            { label: "虚拟收藏", value: data.virtualTotal },
-            { label: "收藏集", value: data.setsTotal },
-            { label: "粉丝", value: owner.stats?.followers ?? 0 },
-          ]}
-          section={data.section}
-          actions={
-            <>
+    <div className={styles.gallery}>
+      <CabinetHeader10
+        key={owner.id + (data.models[0]?.id ?? "")}
+        owner={owner} models={data.models} worksCount={works?.length}
+        totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
+        likes={likes} section={data.section} manage={canManage}
+        onDetail={data.setDetailModel}
+        add={mode==="own" ? () => {setManage(true); openAddNew();} : undefined}
+        onStudio={model=>setStudio(model.id)}
+        actions={mode==="own" ? <>
               <Link
                 href={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : "#"}
                 className="lm-btn lm-btn--secondary lm-btn--sm"
@@ -177,8 +151,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
               >
                 {manage ? "完成" : "管理"}
               </Button>
-            </>
-          }
+            </> : undefined}
           onSection={(next) => {
             if (next === data.section) return;
             data.setSection(next);
@@ -186,7 +159,6 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
             requestAnimationFrame(() => window.scrollTo({ top: 0 }));
           }}
         />
-      )}
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}
@@ -202,19 +174,23 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         </div>
       ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
-        {data.section === "physical" && !canManage && (
-          <CabinetStage models={data.models} author={owner.name}
-            add={mode === "own" ? () => { setManage(true); openAddNew(); } : undefined} />
+        {studio && !canManage && (
+          <dialog className={styles.studio} aria-label="海报工坊"
+            ref={d=>{if(d && !d.open)d.showModal()}} onClose={()=>setStudio("")}>
+            <button type="button" className={styles.back} onClick={()=>setStudio("")}>返回展柜 ×</button>
+            <CabinetStage models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
+              author={owner.name} own={mode==="own"}/>
+          </dialog>
         )}
         <PhysicalSection
-          filteredModels={data.filteredModels}
+          filteredModels={canManage ? data.filteredModels : [...data.models].sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt))}
           /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」
              与「展柜本来就空」判错，且数字随翻页增长 */
           modelsCount={data.modelsTotal}
           mode={mode}
-          statusFilter={data.statusFilter}
+          statusFilter={canManage ? data.statusFilter : "all"}
           onStatusFilter={data.setStatusFilter}
-          query={data.query}
+          query={canManage ? data.query : ""}
           onQuery={data.setQuery}
           sortKey={data.sortKey}
           sortDir={data.sortDir}
