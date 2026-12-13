@@ -21,11 +21,14 @@ it("P3 隔离引用链按最终编号、来源登记及撤权处理，P2 正式�
     ? (i ? result.guides[0] : result.profile)
     : {
         source_id, chunk_id: "test", doc_id: "test", section: "正文", excerpt: titles[i],
-        source_type: "user_help", source_url: null, source_updated_at: product.updatedAt,
+        source_type: "user_help", source_url: i === 0 ? product.source : null,
+        source_updated_at: product.updatedAt,
         score: 1, matched_terms: 1, keyword_score: null, vector_score: null,
         rank_keyword: null, rank_vector: null,
       }));
   expect(hits.map(h => h.source_id)).toEqual(ids);
+  // 商品命中携带万代官方商品页 URL；契约接受它，但证据层不采用（见下一段）。
+  expect(hits[0].source_url).toBe(product.source);
   expect(hits.map(h => h.source_updated_at)).toEqual([product.updatedAt, guide.updatedAt]);
   expect(buildEvidence(hits).items).toEqual([]);
 

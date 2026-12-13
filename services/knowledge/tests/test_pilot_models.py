@@ -1,7 +1,8 @@
-"""未接入生产的选品导入、歧义和隔离契约。"""
+"""未接入生产的选品导入、歧义和隔离契约（临时 SQLite，不连真实 PB）。"""
 
 import json
 import os
+from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
 
@@ -9,9 +10,11 @@ import pytest
 
 from knowledge.config_guard import assert_formal_runtime
 from knowledge.embedding import HashEmbedder, OnnxEmbedder
-from knowledge.store import IndexUnavailable
+from knowledge.importer import import_authorized, parse_authorization
+from knowledge.paths import read_corpus_bytes
+from knowledge.store import IndexUnavailable, Store
 from pilot_models import (
-    ROOT, Product, guide_hits, load_drafts, preview, product_hit, reconcile, resolve,
+    ROOT, SERIES_SCALE, Product, guide_hits, load_drafts, preview, product_hit, reconcile, resolve,
 )
 
 
@@ -39,7 +42,8 @@ def test_product_identity_and_name_variants():
     assert len(resolve(products, "RG 飞翼零式")) == 2
 
 
-def test_isolated_idempotent_import_and_authorization():
+def test_diagnostic_sqlite_import_idempotent_and_authorization():
+    """临时诊断库内的重放与撤权；不声称 PocketBase 往返或线上写入。"""
     with preview(HashEmbedder()) as (products, store, first, refresh):
         assert store.mode == "diagnostic" and store.namespace == "p3-preview"
         assert first.totals["imported"] == 60
@@ -49,7 +53,7 @@ def test_isolated_idempotent_import_and_authorization():
         for p in products:
             hit = product_hit(store, products, p.itemNo)
             assert hit and hit.source_id == f"docs/models/profiles/{p.canonicalId}.md"
-            assert p.itemNo in hit.excerpt and hit.source_url is None
+            assert p.itemNo in hit.excerpt and hit.source_url == p.source
         for query in ("元祖", "未知型号", "MG 2555540", "RG 海牛能装沙扎比改件吗"):
             assert product_hit(store, products, query) is None
         assert guide_hits(store, HashEmbedder(), "RG海牛能装MG沙扎比改件吗") == ("conflict", [])
@@ -76,6 +80,65 @@ def test_reconcile_never_guesses_business_ids():
     conflict = reconcile(products, {"kits": rows, "build_models": models})
     assert set(conflict["review"]) == {p.canonicalId for p in products[:3]}
     assert not conflict["proposed"]
+
+
+@pytest.mark.parametrize("series,scale", [("HG", "1/144"), ("PG", "1/60")])
+def test_hg_pg_canonical_id_and_scale(series, scale):
+    """HG/PG 走同一张 SERIES_SCALE 映射；比例与系列不匹配必须拒绝。"""
+    row = json.loads((ROOT / "batch-1.json").read_text("utf-8"))[0]
+    canonical = f"bandai-{series.lower()}-{scale.replace('/', '-')}-{row['itemNo']}"
+    product = Product.model_validate(
+        {**row, "series": series, "scale": scale, "canonicalId": canonical}
+    )
+    assert product.canonicalId == canonical
+    assert SERIES_SCALE[series] == scale and product.kit_input()["grade"] == series
+    # 1/100 只属于 MG：HG/PG 写 1/100 一律拒绝。
+    with pytest.raises(ValueError, match="商品标识或系列比例不一致"):
+        Product.model_validate({**row, "series": series, "scale": "1/100", "canonicalId": canonical})
+    # 比例正确但 canonicalId 仍按 RG 拼写，也要拒绝。
+    with pytest.raises(ValueError, match="商品标识或系列比例不一致"):
+        Product.model_validate(
+            {**row, "series": series, "scale": scale, "canonicalId": f"bandai-rg-1-144-{row['itemNo']}"}
+        )
+
+
+def test_removed_authorization_offlines_old_index(tmp_path):
+    """授权清单删除一条后重放：旧索引与向量必须下线（临时 SQLite，不连真实 PB）。"""
+    corpus = tmp_path / "corpus"
+    rel = "guides/mask.md"
+    data = read_corpus_bytes(ROOT, rel).data.replace(b"\r\n", b"\n")
+    target = corpus / rel
+    target.parent.mkdir(parents=True)
+    target.write_bytes(data)
+    source_id = "docs/models/" + rel
+    record = {
+        "source_id": source_id, "approved": True, "approver": "diagnostic-fixture-only",
+        "approved_at": "2026-12-13", "source_updated_at": "2026-12-13",
+        "license": "project", "scope": "public-user-help", "version": "draft.000000000000",
+        "content_sha256": sha256(data).hexdigest(),
+    }
+    embedder = HashEmbedder()
+    store = Store(tmp_path / "pilot.db", mode="diagnostic", namespace="p3-preview",
+                  model_revision=embedder.revision)
+    try:
+        first = import_authorized(
+            store, root=corpus, authorizations={source_id: parse_authorization(record, 0)},
+            prefix="docs/models/", embedder=embedder, manifest_sha256="test",
+        )
+        assert first.totals["imported"] == 1
+        assert store.get_document(source_id) is not None
+        assert store.stats()["docs"] == 1 and store.stats()["chunks"] > 0
+        revoked = import_authorized(
+            store, root=corpus, authorizations={}, prefix="docs/models/",
+            embedder=embedder, manifest_sha256="test",
+        )
+        assert revoked.totals["revoked"] == 1
+        assert store.get_document(source_id) is None
+        assert source_id not in store.list_indexed_source_ids()
+        assert store.stats()["chunks"] == 0
+        assert store.vector_stats(embedder.revision)["vectors"] == 0
+    finally:
+        store.close()
 
 
 @pytest.mark.parametrize("field,bad", [

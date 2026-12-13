@@ -1,4 +1,4 @@
-"""P3 离线预览。只读选品及公开快照，索引只能创建在新临时目录。"""
+"""P3 离线预览：只读选品及公开快照，只写临时 SQLite 诊断库，不连真实 PB，不构成发布审批。"""
 
 from __future__ import annotations
 
@@ -28,6 +28,10 @@ from knowledge.store import Store
 
 ROOT = Path(__file__).resolve().parents[2] / "docs" / "models"
 PREFIX = "docs/models/"
+# 系列与比例的单一映射：canonicalId 生成与校验都走这里，避免两处各写一份字面量。
+SERIES_SCALE = {"RG": "1/144", "MG": "1/100", "HG": "1/144", "PG": "1/60"}
+# 原创教程的统一声明行；必须是文件第一行（标题紧随其后）。
+GUIDE_NOTICE = "> 原创整理 · 许可：project · 审核：pending · 来源：乐模编辑部"
 
 
 def key(value: str) -> str:
@@ -41,8 +45,8 @@ class Product(BaseModel):
     batch: int = Field(strict=True, ge=1)
     canonicalId: str
     brand: Literal["BANDAI"]
-    series: Literal["RG", "MG"]
-    scale: Literal["1/144", "1/100"]
+    series: Literal["RG", "MG", "HG", "PG"]
+    scale: Literal["1/144", "1/100", "1/60"]
     itemNo: str = Field(pattern=r"^[0-9]{7}$")
     nameZh: str
     nameEn: str
@@ -58,8 +62,9 @@ class Product(BaseModel):
 
     @model_validator(mode="after")
     def verify(self):
-        expected = f"bandai-{self.series.lower()}-{self.scale.replace('/', '-')}-{self.itemNo}"
-        if self.canonicalId != expected or self.scale != {"RG": "1/144", "MG": "1/100"}[self.series]:
+        scale = SERIES_SCALE[self.series]
+        expected = f"bandai-{self.series.lower()}-{scale.replace('/', '-')}-{self.itemNo}"
+        if self.canonicalId != expected or self.scale != scale:
             raise ValueError("商品标识或系列比例不一致")
         if not self.releasedAt <= self.checkedAt <= self.updatedAt:
             raise ValueError("日期顺序无效")
@@ -98,7 +103,13 @@ def resolve(products: list[Product], query: str) -> list[Product]:
 
 
 def product_hit(store: Store, products: list[Product], query: str) -> Hit | None:
-    """只取唯一精确商品的已授权切片，其他型号即使向量近邻排名更高也不能替代。"""
+    """只取唯一精确商品的已授权切片，其他型号即使向量近邻排名更高也不能替代。
+
+    `source_url` 写万代官方商品信息页（`Product.source`），供人工核对。
+    引用层不信任响应里的 `source_url`（见 src/lib/knowledge/evidence.ts），
+    因此它不会进入证据卡片，也不扩大授权；`source_type` 仍为 `user_help`，
+    因为客户端契约把该字段限定为字面量 `user_help`（P3-B 再扩展）。
+    """
     store.assert_retrieval_allowed()
     found = resolve(products, query)
     if len(found) != 1:
@@ -110,7 +121,7 @@ def product_hit(store: Store, products: list[Product], query: str) -> Hit | None
         if row.source_id == sid and product.itemNo in row.tokens.split():
             return Hit(chunk_id=row.chunk_id, doc_id=row.doc_id, section=row.section_path,
                        excerpt=row.text, source_type="user_help", source_id=sid,
-                       source_url=None, source_updated_at=row.source_updated_at,
+                       source_url=product.source, source_updated_at=row.source_updated_at,
                        score=1.0, matched_terms=1)
     return None
 
@@ -186,8 +197,10 @@ def load_drafts(root: Path = ROOT):
                 sources.add(p.source)
                 documents[rel] = (p.title, updated, p.markdown())
         else:
-            if not data.startswith(b"# ") or data.decode().splitlines()[0][2:] != row["title"]:
-                raise ValueError(f"标题不匹配：{path}")
+            lines = data.decode("utf-8").splitlines()
+            if (len(lines) < 2 or lines[0] != GUIDE_NOTICE
+                    or not lines[1].startswith("# ") or lines[1][2:] != row["title"]):
+                raise ValueError(f"声明或标题不匹配：{path}")
             documents[path] = (row["title"], updated, data)
     if not products or len(products) == len(documents):
         raise ValueError("缺少商品或原创资料")
@@ -196,7 +209,18 @@ def load_drafts(root: Path = ROOT):
 
 @contextmanager
 def preview(embedder: Embedder, root: Path = ROOT):
-    """诊断许可只在临时目录内转换为导入器的测试授权，不生成可发布清单。"""
+    """诊断夹具（diagnostic fixture）：只在临时 SQLite 中预览，不构成发布审批。
+
+    语义边界：
+    - 源数据全部是 `rights=facts-only`、`publication=pending`，清单 scope=diagnostic-only；
+    - 本函数把许可降级为"仅供本次诊断"，写入 `TemporaryDirectory` 下的 `pilot.db`
+      （Store mode=diagnostic、namespace=p3-preview），退出即清理；
+    - 授权记录里的 `approved=True` 只表示**允许进入本次诊断夹具**，
+      `approver=diagnostic-fixture-only` 是占位值，**不构成发布审批**，
+      也不能据此生成可发布清单或写入正式索引；
+    - 导入器目前固定写 `review_status=approved`、`visibility=public`，正式导入前
+      必须先扩展这两个字段的契约（P3-B 阻断项），本模块刻意不改动 P2 正式路径。
+    """
     products, docs, digest = load_drafts(root)
     with TemporaryDirectory(prefix="lemo-p3-") as tmp:
         corpus = Path(tmp) / "corpus"
