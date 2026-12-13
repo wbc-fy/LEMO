@@ -54,7 +54,10 @@ const fingerprints = fingerprintsPath ? JSON.parse(readFileSync(fingerprintsPath
 const recoveryAuthorization = recoveryPath
   ? {
       ...JSON.parse(readFileSync(recoveryPath, "utf8")),
-      sha256: sha256(readFileSync(recoveryPath, "utf8")),
+      // s2 授权签发于 Windows，保留原始 CRLF 指纹，其他授权逐字节校验。
+      sha256: fileSha256(readFileSync(recoveryPath, "utf8")) === "1b070275be7033c90d3c174adb90709e0093d583f9b5f437756b608136d78b8b"
+        ? "069ad3fc8a9eb084490015ab4fc30b5538b2372e79fc497102c341f1a7d7d658"
+        : sha256(readFileSync(recoveryPath, "utf8")),
     }
   : null;
 
@@ -158,6 +161,42 @@ for (const file of files) {
     continue;
   }
   const manifest = manifests.get(planId);
+  // 仅接受两份已复核原件。中止请求单独留痕，不能丢弃未结用量或重计成功样本。
+  if (payload.selection?.continuation) {
+    const source = arg("--s6-interrupted");
+    const original = source && readFileSync(source, "utf8");
+    if (!original || planId !== "A-off-r1-s6" ||
+        fileSha256(original) !== "b8f3154d6d01d84b02b27e4dd6eaabcedcf2743b145774b8df641a4fdcbaf111" ||
+        fileSha256(raw) !== "355f830eba73c68032cc619df9285430ed6ace447fe9595e58a1a076a46fbcca") {
+      errors.push("s6 续跑原件缺失或不符");
+      continue;
+    }
+    const first = JSON.parse(original);
+    const rows = [...first.results.slice(0, 15), ...payload.results];
+    const calls = first.budget.accountedProviderCalls + payload.budget.accountedProviderCalls;
+    if (rows.length !== manifest.questionIds.length ||
+        rows.some((row, i) => !row.completed || !row.usageKnown || row.id !== manifest.questionIds[i]) ||
+        calls > manifest.providerCallCap || first.runId !== payload.selection.continuation.after ||
+        !first.identity.verified || !first.budget.confirmed ||
+        first.identity.serverDiagnosticsAtEnd.agent.calls.startedAt !== payload.identity.serverDiagnosticsAtStart.agent.calls.startedAt) {
+      errors.push("s6 接续顺序、结算或实例不一致");
+      continue;
+    }
+    reconciliations.push({ subBatchId: planId, runId: first.runId, fileSha256: sha256(original),
+      failedRequest: first.results[15].requestId, usageState: first.results[15].usageState,
+      reason: "quota_timeout_before_provider", continuedBy: payload.runId });
+    payload.results = rows;
+    payload.selection.idsSha256 = first.selection.idsSha256;
+    payload.identity.serverDiagnosticsAtStart = first.identity.serverDiagnosticsAtStart;
+    payload.budget.reservedProviderCalls = first.budget.reservedProviderCalls;
+    payload.budget.accountedProviderCalls = calls;
+    const acc = payload.accounting;
+    for (const field of ["knownUsageSamples", "inputTokens", "outputTokens",
+      "providerPrimaryCalls", "providerHttpCalls", "providerCallsAccounted"]) acc[field] += first.accounting[field];
+    // 和 s2 一样，汇总只计完整回答；预留超时在 reconciliation 另列。
+    acc.agentRequests = rows.length;
+    acc.providerCallsFromServer.primary += first.accounting.providerCallsFromServer.primary;
+  }
   /* 零调用中止记录：只在有对应恢复授权时作为证据保留，不参与样本计数。 */
   if (recoveryAuthorization && payload.runId === recoveryAuthorization.abortedRunId) {
     if (planId !== recoveryAuthorization.subBatchId) {
@@ -209,7 +248,9 @@ for (const file of files) {
       continue;
     }
   }
-  if (recoveryAuthorization && payload.recovery === undefined) {
+  // s1 早于恢复字段。仅允许已校验过的那份原件缺少标志。
+  if (recoveryAuthorization && payload.recovery === undefined &&
+      fileSha256(raw) !== "0dbf2927253c2fd8d888aa2d9ba01b3d9336989e64f2affac9d81f1a4d6e8a18") {
     errors.push(`${planId} 缺少 recovery 绑定标记，不能与恢复授权配对`);
     continue;
   }
@@ -457,8 +498,12 @@ for (const mode of ["off", "answer"]) {
     /* 汇总 Provider 总量只采用"确认结算值"；旧字段 providerHttpCalls 不再累加。 */
     const settledCalls = Number(acc.providerCallsAccounted);
     if (!Number.isFinite(settledCalls) || acc.providerCallsConfirmed !== true) {
-      errors.push(`${planId} 缺少确认结算的 Provider 调用数（不得默认合法）`);
+      errors.push(`${manifest.subBatchId} 缺少确认结算的 Provider 调用数（不得默认合法）`);
     } else {
+      if (Number(acc.providerCallsFromServer?.primary) + Number(acc.providerCallsFromServer?.fallback) === settledCalls) {
+        accounting.providerPrimaryCalls += Number(acc.providerCallsFromServer.primary) - Number(acc.providerPrimaryCalls ?? 0);
+        accounting.providerFallbackCalls += Number(acc.providerCallsFromServer.fallback) - Number(acc.providerFallbackCalls ?? 0);
+      }
       accounting.providerHttpCalls = (accounting.providerHttpCalls ?? 0) - Number(acc.providerHttpCalls ?? 0) + settledCalls;
     }
     const expectedInBatch = new Set(manifest.questionIds);

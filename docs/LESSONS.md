@@ -702,6 +702,11 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 
 ## 七、流程与协作
 
+### 部分完成后发生额度预留超时（2026-12-13）
+
+若 Web 在 5 秒返回 503，PB 仍可能延后提交 reserved 行。不能把该行算作一次模型调用，也不能用空 Token 字段断言免费。保留原始失败与账本，核对同一实例调用差值、每题计时与 PB 请求记录。中止批不得自动重放。s6 的单次例外只绑定已获授权的具体证据，不能套用于其他批次。
+
+
 **PR 处于合并冲突态时 GitHub 抑制全部 pull_request workflow（含 synchronize/reopened/ready_for_review）**（2026-12-01 agent 批实证）：症状=push 后 `gh pr checks` 恒 "no checks reported"、按 head_sha 查 run 与 check-suite 全 0，而 opened 事件的首跑正常——极易误诊为平台事件丢失（本次连空提交、draft→ready 都试了无效）。**第一判据=`gh pr view --json mergeable`：CONFLICTING 即此因**（官方 troubleshooting 明文：有合并冲突的 PR 不跑 pull_request 活动）。对策=merge main 解冲突（共享文件两节都留）再 push，synchronize 立即复活。伴生：main 被并行会话推进后，CHANGELOG 顶部是高频冲突面。
 
 发版脚本若出现“零步骤、退出码 0”，先查断点是否越过最后一步。断点按发布目标隔离、核对 HEAD，成功结束后删除。SSH 探测退出异常时应停止部署；只有取得明确的空闲结果才可继续（2026-11-22，见 `tests/release/`）。

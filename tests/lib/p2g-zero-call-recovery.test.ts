@@ -598,3 +598,27 @@ it("s6 例外只消费原实例的剩余额度，账本变化或重启均拒绝"
   expect(() => s6Tail({ ...input, agent: { ...agent, calls: { ...agent.calls, startedAt: "new" } } })).toThrow();
   expect(() => s6Tail({ ...input, agent: { ...agent, evalBudget: { ...agent.evalBudget, used: 16 } } })).toThrow();
 });
+
+it("Off 第 1 轮原件汇总不重计中止题，三轮总闸门仍未完成", async () => {
+  const root = "docs/audit/experiments/p2g-formal-flashx-2026-12";
+  const tmp = mkdtempSync(path.join(tmpdir(), "lemo-off1-"));
+  dirs.push(tmp);
+  const input = path.join(tmp, "in");
+  mkdirSync(input);
+  const out = path.join(tmp, "out");
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) {
+    const name = i === 2 ? "recovered-result" : i === 6 ? "tail-result" : "result";
+    writeFileSync(path.join(input, i + ".json"), readFileSync(root + "/runs/A-off-r1-s" + i + "/" + name + ".json"));
+  }
+  writeFileSync(path.join(input, "stop.json"), readFileSync(root + "/runs/A-off-r1-s2/aborted-result.json"));
+  const args = ["--plan-index", root + "/plan-index.json", "--inputs", input, "--out-dir", out,
+    "--fingerprints", root + "/frozen-fingerprints.json",
+    "--recovery", root + "/runs/A-off-r1-s2/recovery-authorization.json"];
+  const result = await runMerge([...args, "--s6-interrupted", root + "/runs/A-off-r1-s6/aborted-result.json"]);
+  expect(result.status).toBe(1);
+  const merged = JSON.parse(readFileSync(path.join(out, "a-off.json"), "utf8"));
+  expect(merged.integrity).toMatchObject({ complete: false, uniqueSamples: 137, duplicates: [], errors: [] });
+  expect(merged.accounting).toMatchObject({ agentRequests: 137, providerHttpCalls: 139, providerPrimaryCalls: 139 });
+  expect(merged.reconciliation.some((r: { usageState: string }) => r.usageState === "unknown")).toBe(true);
+  expect((await runMerge(args)).stderr).toContain("s6 续跑原件缺失");
+});
