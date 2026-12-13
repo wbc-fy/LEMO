@@ -30,7 +30,7 @@ P4 口径：工具与审计脚本已接入，但**未取得真实身份快照**�
 | 项 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npx tsc --noEmit` | ✅ 0 |
-| 单元/组件 | `vitest run --maxWorkers=4 --testTimeout=30000` | ✅ **1413 passed / 37 skipped（157 文件）** |
+| 单元/组件 | `vitest run --maxWorkers=4 --testTimeout=30000` | ✅ **1470 passed / 37 skipped（1507 项）**（已合入 main 的 #162 02C 改动） |
 | 生产构建 | `next build`（standalone） | ✅ exit 0，standalone 产物完整 |
 | 迁移演练 | `PB_BINARY=<main 的 pocketbase.exe> node scripts/migration-drill.mjs` | ✅ PASS（全新库 + 存量升级） |
 | P3 Python | `pytest services/knowledge/tests/test_pilot_models.py` | ✅ 14 passed / 1 skipped（真实 BGE 未提供） |

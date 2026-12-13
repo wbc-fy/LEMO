@@ -12,7 +12,15 @@ import {
   rk,
 } from "../core";
 import type { Row } from "../core";
-import { fitDeclarationSchema, kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
+import {
+  fitDeclarationSchema,
+  kitSchema,
+  modPartRowSchema,
+  parseRow,
+  parseRows,
+  shopSchema,
+} from "../../schemas";
+import { normalizeModPartCategories } from "../../config";
 import { mockKits, mockModParts, mockShops } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
@@ -26,18 +34,24 @@ export interface ModPartCatalog {
 
 const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
 
-/** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody/processedKey 由
- *  详情/体验浮层经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
+/** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody 由详情/体验浮层
+ *  经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
  *  不再背全行；status 保留供消费端判态（schema 缺值会兜 draft，不能省）。
  *  collectionId/collectionName 必请求：PB 投影只回请求列+id，缺系统列会让
- *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。 */
+ *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。
+ *  processedKey 也请求：卡片的「3D 体验」角标与 kind=model 的服务端筛选共用
+ *  canPreviewModPart；缺这一列时，加工完成但 glbKey 仍是 ticket 路径的作品
+ *  会在列表里被判成不可预览（Batch 02C 与 previewableModPartFilter 对齐）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created,likeCount";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {
   keyword?: string;
   category?: string;
+  /** Batch 02B：多品类（同维度 OR）。与 `category` 二选一，同时给时以 categories 为准。
+   *  值只认 `MODPART_CATEGORY_KEYS` 白名单，未知值被丢弃；去重 + 码点排序规范化。 */
+  categories?: string[];
   authorId?: string;
   /** 指南 03 作品类型：model=有可预览模型文件（3D 体验）/ photo=纯图文（无模型文件） */
   kind?: "all" | "model" | "photo";
@@ -52,10 +66,13 @@ export interface PartsFilterQuery {
  * 口径恒 status="published"（草稿/下架双保险：规则拦 + 显式口径）。
  * `~` = PB 子串 LIKE（11-23 生产自证：已知值命中 2 / 误配 0 / OR 组 2）；
  * 旧名搜索走 titleHistory（钩子改名追加，B3 退出条件「搜索旧名称仍有结果」）。
+ * 品类：同维度内 OR、跨维度 AND；值先白名单 + 去重 + 码点排序，再 q() 转义拼子句。
  */
 export function buildPartsFilter(query: PartsFilterQuery): string {
   const clauses = ['status="published"'];
-  if (query.category) clauses.push(`category=${q(query.category)}`);
+  const cats = normalizeModPartCategories(query.categories ?? (query.category ? [query.category] : []));
+  if (cats.length === 1) clauses.push(`category=${q(cats[0])}`);
+  else if (cats.length > 1) clauses.push(`(${cats.map((c) => `category=${q(c)}`).join(" || ")})`);
   if (query.authorId) clauses.push(`authorId=${q(query.authorId)}`);
   /* 指南 03：3D 体验 = 真能预览（与详情页同一判据，防"列表说有、点进去没有"）；
      图文展示 = 没有模型文件（有 glbKey 但还在加工的也不算图文，宁可不进这一档） */
@@ -248,6 +265,8 @@ export async function listModPartsPage(
     perPage?: number;
     keyword?: string;
     category?: string;
+    /** Batch 02B：多品类（同维度 OR）；与 category 二选一，给了就以它为准 */
+    categories?: string[];
     authorId?: string;
     kitId?: string;
     kind?: "all" | "model" | "photo";
@@ -260,13 +279,15 @@ export async function listModPartsPage(
   const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all", strict = false } = opts;
   const sortExpr = modPartSortExpr(opts.sort);
   const sortKey = resolveModPartSort(opts.sort);
+  /* 品类先规范化（白名单 + 去重 + 码点排序）：mock 与远程共用同一份条件 */
+  const cats = normalizeModPartCategories(opts.categories ?? (category ? [category] : []));
   const kw = keyword.trim();
   const remote = await remoteBoot();
   if (!remote) {
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
-      if (category && p.category !== category) return false;
+      if (cats.length && !cats.includes(p.category ?? "")) return false;
       if (authorId && p.authorId !== authorId) return false;
       if (kind === "model" && !canPreviewModPart(p)) return false;
       if (kind === "photo" && p.glbKey) return false;
@@ -305,7 +326,7 @@ export async function listModPartsPage(
     const res = await pb()
       .collection("mod_parts")
       .getList<Row>(page, perPage, {
-        filter: buildPartsFilter({ keyword: kw, category, authorId, kind, partIds, authorIds }),
+        filter: buildPartsFilter({ keyword: kw, categories: cats, authorId, kind, partIds, authorIds }),
         sort: sortExpr,
         fields: CARD_FIELDS,
         requestKey: rk(),

@@ -40,6 +40,7 @@
   --lemo-space-10: 40px;
 
   /* ---------- 圆角体系（小红书式轻量圆角） ---------- */
+  --lemo-radius-xs: 4px;    /* 小图卡封面（2026-12-13：发现页图片卡收小到 4px，更精致） */
   --lemo-radius-sm: 8px;
   --lemo-radius-md: 12px;   /* 输入框 */
   --lemo-radius-card: 12px; /* 普通卡片（瀑布流卡片同此值） */

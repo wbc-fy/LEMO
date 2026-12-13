@@ -31,8 +31,8 @@ export default function ModPartDiscovery() {
   const {
     kind,
     setKind,
-    category,
-    setCategory,
+    categories,
+    setCategories,
     keyword,
     setKeyword,
     sort,
@@ -56,7 +56,7 @@ export default function ModPartDiscovery() {
   }
 
   const isDesigners = kind === "designers";
-  const hasFilters = kind !== "all" || category !== "" || keyword.trim() !== "";
+  const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
@@ -69,8 +69,8 @@ export default function ModPartDiscovery() {
         onKind={setKind}
         sort={sort}
         onSort={setSort}
-        category={category}
-        onCategory={setCategory}
+        categories={categories}
+        onCategories={setCategories}
       />
 
       {error ? (

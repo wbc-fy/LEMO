@@ -12,11 +12,15 @@
  * - 分页终止条件用**服务端 totalPages**（不是"去重后的条数 < total"，那样在服务端
  *   有重叠/并发变化时会永远为真，导致重复翻页）。
  * - 请求走 strict：真实失败要报错 + 重试入口，不能伪装成"还没有作品"。
- * - 返回保持：快照 v2 存 kind/category/keyword/sort/totalPages/已加载页/滚动位。
- *   v1 旧快照（Batch 01）当时实际是 `latest` 排序，迁移时**必须映射为 latest**，
- *   否则会把 latest 序的旧分页结果当成综合序继续翻页。
- *   v2 的 sort 非法 → 整份快照作废（未知排序的缓存页不能复用）。
+ * - 返回保持：快照 v3 存 kind/categories/keyword/sort/totalPages/已加载页/滚动位。
+ *   兼容链：v1（Batch 01，实际是 latest 序，单品类）→ v2（Batch 02A，含 sort，单品类）
+ *   → v3（Batch 02B，多品类数组）。旧的单品类字段一律迁移成数组，不小看它——
+ *   品类是查询条件，迁移错就等于拿别的一组结果继续翻页。
+ *   v2 的 sort 非法 → 整份作废；v3 的 categories 非数组或含"未知/失效品类"→ 整份作废
+ *   （丢弃脏值后继续翻页会拿别的一组结果当当前结果）。
  * - 写快照只从 `lastOwned`（最后一次归属明确的结果）取，禁止把旧列表配新条件写进去。
+ * - Batch 02C：首屏排序优先级 = 合法快照 > 合法本地偏好（仅 localStorage）> 默认综合；
+ *   偏好只在"主动点排序"时写入，恢复路径不写；读偏好不额外发首屏查询（跳过首帧机制同上）。
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,19 +31,26 @@ import {
   type ModPartDesigner,
   type ModPartSort,
 } from "@/lib/api";
-import { buildConfig, featureFlags } from "@/lib/config";
+import { buildConfig, featureFlags, MODPART_CATEGORY_KEYS, normalizeModPartCategories } from "@/lib/config";
+import { readModPartSortPreference, resolveInitialSort, writeModPartSortPreference } from "@/features/modparts/modPartSortPreference";
 import type { ModPart } from "@/lib/types";
 
-const STORE_KEY = "lemo.modparts.discovery.v2";
-/** 旧版快照键（Batch 01）：只读兼容，写新快照时顺手删掉 */
-const LEGACY_STORE_KEY = "lemo.modparts.discovery.v1";
+const STORE_KEY = "lemo.modparts.discovery.v3";
+/** 旧版快照键（v2 = Batch 02A，v1 = Batch 01）：只读兼容，写新快照时顺手删掉 */
+const LEGACY_STORE_KEY_V2 = "lemo.modparts.discovery.v2";
+const LEGACY_STORE_KEY_V1 = "lemo.modparts.discovery.v1";
 const PER_PAGE = 24;
 
 /** 发现页默认排序 = 综合（其他消费方默认仍是最新；见 DEFAULT_MODPART_SORT）。
- *  注意：这只影响**新访问**；v1 旧快照要迁移成 latest，见 readSnapshot。 */
+ *  注意：这只影响**新访问且没有本地排序偏好**的情况（Batch 02C）；v1 旧快照要迁移成 latest，
+ *  见 readSnapshot 与 resolveInitialSort。 */
 export const DISCOVERY_DEFAULT_SORT: ModPartSort = "comprehensive";
 /** v1 快照（Batch 01）真实使用的排序 */
 export const LEGACY_SNAPSHOT_SORT: ModPartSort = "latest";
+/** 列表投影版本：02C 起卡片投影含 processedKey。
+ *  旧快照（无此标记）里 ticket 路径 + pieces=0 的行无法区分"加工中"与"已加工完成"，
+ *  恢复时必须按条件重拉而不是复用列表（见 hasUnknownPreviewState）。 */
+export const SNAPSHOT_PROJECTION = 2;
 
 export type DiscoveryKind = "all" | "model" | "photo" | "designers";
 export const DISCOVERY_KINDS: { key: DiscoveryKind; label: string }[] = [
@@ -52,13 +63,16 @@ export const DISCOVERY_CATEGORIES = [
   { key: "", label: "全部" },
   ...buildConfig.categories.filter((c) => c !== "全部").map((c) => ({ key: c, label: c })),
 ];
+/** 可多选的品类键（不含「全部」，顺序沿用配置：抽屉/胶囊都按这个顺序铺） */
+export const DISCOVERY_CATEGORY_KEYS = DISCOVERY_CATEGORIES.filter((c) => c.key).map((c) => c.key);
 
 /** 已加载列表的查询条件（翻页/快照都以它为准，而不是当前输入框）。
  *  kind 用作品三档：设计师 tab 走的是另一条索引请求，不属于作品分页。 */
 type PartsKind = "all" | "model" | "photo";
 interface QueryParams {
   kind: PartsKind;
-  category: string;
+  /** 多品类（已规范化：白名单 + 去重 + 码点排序）；空数组 = 全部品类 */
+  categories: string[];
   /** 实际下推的（防抖后的）关键词 */
   keyword: string;
   sort: ModPartSort;
@@ -74,9 +88,12 @@ interface OwnedList {
 
 export interface DiscoverySnapshot {
   kind: DiscoveryKind;
-  category: string;
+  /** v3：多品类（规范化后）；v1/v2 的 `category` 单值在解析时迁移成数组 */
+  categories: string[];
   keyword: string;
   sort: ModPartSort;
+  /** 写入该快照时的列表投影版本（缺省 0 = 02C 之前的旧投影，没有 processedKey） */
+  projection: number;
   items: ModPart[];
   total: number;
   page: number;
@@ -84,42 +101,68 @@ export interface DiscoverySnapshot {
   scroll: number;
 }
 
-function snapshotKey(params: QueryParams | { kind: DiscoveryKind; category: string; keyword: string; sort: ModPartSort }, attempt = 0): string {
-  return `${params.kind}|${params.category}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
+function snapshotKey(
+  params: { kind: DiscoveryKind; categories: string[]; keyword: string; sort: ModPartSort },
+  attempt = 0
+): string {
+  /* 品类数组先规范化再拼键：点选顺序不同、重复点选都必须落到同一个归属键 */
+  return `${params.kind}|${normalizeModPartCategories(params.categories).join(",")}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
 }
 
-/** v2 快照缺少 totalPages 时按每页条数推算：只会偏小（安全下界），真实值由下一页响应校正 */
+/** 旧快照缺少 totalPages 时按每页条数推算：只会偏小（安全下界），真实值由下一页响应校正 */
 function deriveTotalPages(total: number, page: number): number {
   return Math.max(1, page, Math.ceil(total / PER_PAGE));
 }
 
 /**
  * 快照解析（纯函数，单测见 tests/lib/modparts-discovery.test.ts）。
- * - `legacy: true`（v1）：Batch 01 永远是 latest 序，**sort 恒迁移为 latest**；
- * - 默认（v2）：sort 必须是三个合法值之一，否则整份作废——未知排序的分页缓存不可复用；
+ * - `version: 1`（Batch 01）：永远是 latest 序；单品类 `category` 迁移为 `categories`；
+ * - `version: 2`（Batch 02A）：sort 必须合法，否则整份作废；单品类迁移为 `categories`；
+ * - 默认 v3：sort 必须合法、`categories` 必须是数组，且**每个元素都是当前合法品类**；
+ *   出现未知/失效/非字符串元素 → 整份作废（不复用语义不明的分页缓存）。
  * - 坏行逐条过滤，不因一条脏数据丢整份返回态。
  */
 export function parseDiscoverySnapshot(
   raw: string | null,
-  opts: { legacy?: boolean } = {}
+  opts: { version?: 1 | 2 | 3 } = {}
 ): DiscoverySnapshot | null {
+  const version = opts.version ?? 3;
   if (!raw) return null;
   try {
     const rawSnap = JSON.parse(raw) as Record<string, unknown>;
     if (!rawSnap || !DISCOVERY_KINDS.some((k) => k.key === rawSnap.kind)) return null;
-    if (typeof rawSnap.keyword !== "string" || typeof rawSnap.category !== "string") return null;
-    if (!DISCOVERY_CATEGORIES.some((c) => c.key === rawSnap.category)) return null;
+    if (typeof rawSnap.keyword !== "string") return null;
     if (typeof rawSnap.total !== "number" || typeof rawSnap.page !== "number" || typeof rawSnap.scroll !== "number") {
       return null;
     }
 
     let sort: ModPartSort;
-    if (opts.legacy) {
+    let categories: string[];
+    if (version === 1) {
+      /* v1 没有 sort 字段；它当时确实是 latest 序 */
       sort = LEGACY_SNAPSHOT_SORT;
-    } else if (isModPartSort(rawSnap.sort)) {
+      if (typeof rawSnap.category !== "string") return null;
+      if (!DISCOVERY_CATEGORIES.some((c) => c.key === rawSnap.category)) return null;
+      categories = rawSnap.category ? [rawSnap.category] : [];
+    } else if (version === 2) {
+      if (!isModPartSort(rawSnap.sort)) return null;
       sort = rawSnap.sort;
+      if (typeof rawSnap.category !== "string") return null;
+      if (!DISCOVERY_CATEGORIES.some((c) => c.key === rawSnap.category)) return null;
+      categories = rawSnap.category ? [rawSnap.category] : [];
     } else {
-      return null;
+      if (!isModPartSort(rawSnap.sort)) return null;
+      sort = rawSnap.sort;
+      /* v3 必须是数组，且**每个元素都必须是当前合法品类**。
+         02B 收尾：旧口径是"未知品类只丢弃"，但这等于用一份语义已经不可判读的缓存
+         继续翻第 N 页——例如某品类下线后，丢弃它会让当前条件变成另一个筛选，
+         旧分页里的行就和新条件混在一起。这里改为整份作废，由恢复流程按当前条件
+         重新拉第 1 页（正常快照——全部是合法品类——行为不变）。 */
+      if (!Array.isArray(rawSnap.categories)) return null;
+      if (!rawSnap.categories.every((value) => typeof value === "string" && MODPART_CATEGORY_KEYS.includes(value))) {
+        return null;
+      }
+      categories = normalizeModPartCategories(rawSnap.categories);
     }
 
     const totalPages =
@@ -137,9 +180,10 @@ export function parseDiscoverySnapshot(
 
     return {
       kind: rawSnap.kind as DiscoveryKind,
-      category: rawSnap.category,
+      categories,
       keyword: rawSnap.keyword,
       sort,
+      projection: typeof rawSnap.projection === "number" ? rawSnap.projection : 0,
       items,
       total: rawSnap.total,
       page: rawSnap.page,
@@ -151,17 +195,49 @@ export function parseDiscoverySnapshot(
   }
 }
 
+/**
+ * 旧快照的「预览态是否可判读」（Batch 02C 兼容，2026-12-14）。
+ *
+ * 02C 之前列表投影没有 `processedKey`：旧快照里的行一旦是 ticket 路径 + pieces=0，
+ * 就无法区分"加工中/失败"与"加工完成、只是键还是 ticket"。直接复用这类缓存会让
+ * canPreviewModPart 一律判否，**长期错误隐藏「3D 体验」**（直到下次冷加载）。
+ * 只有 processedKey === undefined（字段缺席 = 旧投影）才算未知；显式空串或已回写
+ * 的值都是可判读的，不能触发失效。
+ *
+ * 注意：**只对没有投影标记的旧快照调用**（见 SNAPSHOT_PROJECTION）。新投影下
+ * processedKey 缺席是"确实还在加工"，属于可判读状态，不能因此清缓存。
+ */
+export function hasUnknownPreviewState(items: readonly ModPart[]): boolean {
+  return items.some(
+    (part) =>
+      typeof part.glbKey === "string" &&
+      part.glbKey.includes("/ticket-") &&
+      (part.pieceCount ?? 0) <= 0 &&
+      part.processedKey === undefined
+  );
+}
+
+/** 快照是否因"旧投影 + 预览态不可判读"而不能复用列表/分页（条件仍可恢复） */
+export function snapshotHasUnknownPreviewState(snap: {
+  projection: number;
+  items: readonly ModPart[];
+}): boolean {
+  return snap.projection < SNAPSHOT_PROJECTION && hasUnknownPreviewState(snap.items);
+}
+
 function readSnapshot(): DiscoverySnapshot | null {
   if (typeof window === "undefined") return null;
   const fresh = parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY));
   if (fresh) return fresh;
-  /* v1 兼容：Batch 01 的快照没有 sort 字段，但它当时确实是 latest 序 */
-  return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY), { legacy: true });
+  const v2 = parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY_V2), { version: 2 });
+  if (v2) return v2;
+  /* v1 兼容：Batch 01 的快照没有 sort 字段，但它当时确实是 latest 序，且品类是单值 */
+  return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY_V1), { version: 1 });
 }
 
 export function useModPartDiscovery() {
   const [kind, setKind] = useState<DiscoveryKind>("all");
-  const [category, setCategory] = useState("");
+  const [categories, setCategoriesState] = useState<string[]>([]);
   const [keyword, setKeyword] = useState("");
   const [sort, setSort] = useState<ModPartSort>(DISCOVERY_DEFAULT_SORT);
   const [kwDeb, setKwDeb] = useState("");
@@ -176,6 +252,9 @@ export function useModPartDiscovery() {
   const [errorKind, setErrorKind] = useState<"" | "first" | "more">("");
   /* 重试计数进查询键：失败后重提同一筛选也要真发请求 */
   const [attempt, setAttempt] = useState(0);
+
+  /** 品类只以规范化形态进状态：白名单 + 去重 + 码点排序（顺序不同 = 同一组条件） */
+  const setCategories = (next: string[]) => setCategoriesState(normalizeModPartCategories(next));
 
   const seq = useRef(0);
   const loadingRef = useRef(false);
@@ -198,7 +277,7 @@ export function useModPartDiscovery() {
 
   const currentKey = snapshotKey({
     kind,
-    category,
+    categories,
     keyword: kwDeb,
     sort: resolveModPartSort(sort),
   });
@@ -212,8 +291,8 @@ export function useModPartDiscovery() {
   const totalPagesRef = useRef(totalPages);
   totalPagesRef.current = totalPages;
   /** 写快照时的"当前 tab"快照：设计师 tab 没有作品分页，但离开时仍要记住这个 tab */
-  const liveParamsRef = useRef({ kind, category, keyword: kwDeb, sort: resolveModPartSort(sort) });
-  liveParamsRef.current = { kind, category, keyword: kwDeb, sort: resolveModPartSort(sort) };
+  const liveParamsRef = useRef({ kind, categories, keyword: kwDeb, sort: resolveModPartSort(sort) });
+  liveParamsRef.current = { kind, categories, keyword: kwDeb, sort: resolveModPartSort(sort) };
 
   const owned = ownedKey.current === currentKey;
 
@@ -228,26 +307,41 @@ export function useModPartDiscovery() {
   useEffect(() => {
     navPending.current = false;
     const snap = readSnapshot();
+    const preference = readModPartSortPreference();
+    /* 首屏排序优先级：合法快照 > 合法本地偏好 > 默认综合。
+       快照的排序对应"离开时真正加载过的那组数据"，绝不能被本地偏好改写
+       （否则会拿偏好去解释一份按别的排序取回、且已经加载了多页的列表）。 */
+    const initialSort = resolveInitialSort(snap?.sort, preference);
     if (snap) {
       const worksKind = snap.kind === "designers" ? null : snap.kind;
       const key = snapshotKey({
         kind: snap.kind,
-        category: snap.category,
+        categories: snap.categories,
         keyword: snap.keyword.trim(),
         sort: snap.sort,
       });
       setKind(snap.kind);
-      setCategory(snap.category);
+      /* 快照条件恰好等于首屏默认条件时，**不要把 categories 换成新数组**：
+         setState 的新引用会触发一次多余的重渲染，让下面的拉取 effect 再次运行，
+         在 restoredKey 已被消费后多发一次列表请求（02C e2e 实测：默认条件的 v3 快照
+         恢复后仍发出 1 次综合查询）。内容相同时返回同一引用，React 直接 bail out。 */
+      const sameCategories =
+        categories.length === snap.categories.length && categories.every((value, i) => value === snap.categories[i]);
+      if (!sameCategories) setCategories(snap.categories);
       setKeyword(snap.keyword);
       setKwDeb(snap.keyword.trim());
-      setSort(snap.sort);
+      setSort(initialSort);
       setError("");
       setErrorKind("");
-      if (worksKind) {
+      /* 旧投影的「预览态未知」缓存：只恢复筛选/排序条件，列表与分页一律不复用
+         （否则 ticket 路径 + pieces=0 的已加工作品会被长期误判为不可预览）。
+         有 projection 标记的新快照不受影响——它的 processedKey 缺席 = 确实还在加工。 */
+      const stalePreview = worksKind ? snapshotHasUnknownPreviewState(snap) : false;
+      if (worksKind && !stalePreview) {
         /* 作品 tab 的快照才认领作品分页归属；设计师 tab 走索引请求，另作一轮 */
         const params: QueryParams = {
           kind: worksKind,
-          category: snap.category,
+          categories: snap.categories,
           keyword: snap.keyword.trim(),
           sort: snap.sort,
         };
@@ -265,11 +359,25 @@ export function useModPartDiscovery() {
           totalPages: snap.totalPages,
         };
       }
-      restoredKey.current = key;
-      /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
+      if (stalePreview) {
+        /* 条件与首屏默认一致时不会有状态变化 → 不设 hydrated，让挂载首帧直接按这套条件拉；
+           条件不同时先吃掉默认首帧，等条件状态生效后的拉取 effect 再发请求。
+           不设 restoredKey：那条分支会跳过请求，和这里的"必须重拉"冲突。 */
+        setLoading(true);
+        if (key !== currentKey) hydrated.current = true;
+      } else {
+        restoredKey.current = key;
+        /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
+        hydrated.current = true;
+        requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
+        setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+      }
+    } else if (initialSort !== DISCOVERY_DEFAULT_SORT) {
+      /* 没有返回快照：本地排序偏好生效。用与快照恢复相同的"跳过首帧"机制，
+         避免先按默认综合发一次请求、再按偏好发第二次（首屏重复查询）。
+         合法偏好 = comprehensive 时无需改状态，首次请求就是综合。 */
+      setSort(initialSort);
       hydrated.current = true;
-      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
-      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
     }
 
     const save = () => {
@@ -281,9 +389,10 @@ export function useModPartDiscovery() {
       const payload: DiscoverySnapshot = onDesigners
         ? {
             kind: "designers",
-            category: live.category,
+            categories: live.categories,
             keyword: live.keyword,
             sort: live.sort,
+            projection: SNAPSHOT_PROJECTION,
             items: [],
             total: 0,
             page: 1,
@@ -294,9 +403,10 @@ export function useModPartDiscovery() {
             /* 只写"最后归属明确"的那组条件与数据：条件已变但结果还没到时不写，
                避免把旧列表配新条件存进快照 */
             kind: ownedResult!.params.kind,
-            category: ownedResult!.params.category,
+            categories: ownedResult!.params.categories,
             keyword: ownedResult!.params.keyword,
             sort: ownedResult!.params.sort,
+            projection: SNAPSHOT_PROJECTION,
             items: ownedResult!.items,
             total: ownedResult!.total,
             page: ownedResult!.page,
@@ -305,8 +415,9 @@ export function useModPartDiscovery() {
           };
       try {
         window.sessionStorage.setItem(STORE_KEY, JSON.stringify(payload));
-        /* v2 已写入：清掉 v1，避免两代快照长期并存（读取顺序 v2 → v1，兜底仍在） */
-        window.sessionStorage.removeItem(LEGACY_STORE_KEY);
+        /* v3 已写入：清掉 v2 / v1，避免多代快照长期并存（读取顺序 v3 → v2 → v1，兜底仍在） */
+        window.sessionStorage.removeItem(LEGACY_STORE_KEY_V2);
+        window.sessionStorage.removeItem(LEGACY_STORE_KEY_V1);
       } catch {
         /* 隐私模式写不进：放弃保持，不挡浏览 */
       }
@@ -397,7 +508,7 @@ export function useModPartDiscovery() {
     const key = currentKey;
     const params: QueryParams = {
       kind,
-      category,
+      categories,
       keyword: kwDeb,
       sort: resolveModPartSort(sort),
     };
@@ -445,7 +556,7 @@ export function useModPartDiscovery() {
       });
     // 条件全部体现在 currentKey 里，逐个列出便于阅读
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, category, kwDeb, sort, attempt, currentKey]);
+  }, [kind, categories, kwDeb, sort, attempt, currentKey]);
 
   function loadMore() {
     if (kind === "designers") return;
@@ -510,7 +621,7 @@ export function useModPartDiscovery() {
 
   function clearFilters() {
     setKind("all");
-    setCategory("");
+    setCategories([]);
     setKeyword("");
   }
 
@@ -524,6 +635,12 @@ export function useModPartDiscovery() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /** UI 主动切换排序 = 记住这台设备的选择（只写合法枚举）；快照/偏好恢复路径不经过这里 */
+  function chooseSort(next: ModPartSort) {
+    setSort(next);
+    writeModPartSortPreference(next);
+  }
+
   /* 归属不明且没有错误时一律按"加载中"呈现（保留的旧列表由加载指示器明确标识）；
      设计师 tab 不走作品归属，只看自己的 loading */
   const displayLoading = loading || (kind !== "designers" && !owned && !errorKind);
@@ -531,12 +648,12 @@ export function useModPartDiscovery() {
   return {
     kind,
     setKind,
-    category,
-    setCategory,
+    categories,
+    setCategories,
     keyword,
     setKeyword,
     sort,
-    setSort,
+    setSort: chooseSort,
     items,
     designers,
     total,

@@ -256,36 +256,34 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    // 关键词「分页」命中 25 件（首页 24 + 更多 1），配合热门。
-    // 必须等**带关键词的那次**响应回来再切排序：刚 fill 时卡片还是上一轮的 24 张，
-    // 直接等数量会立刻满足（防抖还没落地），排序请求就会带着旧关键词发出去。
+    /* 关键词「多品类」命中 13 件（Batch 02B 追加的两个品类作品），配合热门。
+       注意：夹具里「分页作品」的作者名含"分页"，而作者名也参与关键词匹配，
+       所以这里刻意用只出现在**标题**里的词，别拿设计师关键词做基准。 */
+    const KEYWORD = "多品类";
     const keywordResp = page.waitForResponse(
-      (res) => res.url().includes(LIST) && decodeURIComponent(res.url()).includes(state.designers.keyword)
+      (res) => res.url().includes(LIST) && decodeURIComponent(res.url()).includes(KEYWORD)
     );
-    await page.locator(".lm-search__input").fill(state.designers.keyword);
+    await page.locator(".lm-search__input").fill(KEYWORD);
     await keywordResp;
-    await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
+    await expect(page.locator(".lm-note")).toHaveCount(13);
     const ids = await selectSort(page, "热门", EXPR.hot);
-    expect(ids).toHaveLength(PER_PAGE);
+    expect(ids).toHaveLength(13);
     const expectIds = (
-      await pbSorted(request, EXPR.hot, `status="published" && title~"${state.designers.keyword}"`)
+      await pbSorted(request, EXPR.hot, `status="published" && title~"${KEYWORD}"`)
     ).map((row) => String(row.id));
-    expect(expectIds).toHaveLength(state.designers.keywordTotal);
-    // 首页顺序 = 全量服务端顺序的前一页；再翻一页补齐 25 件
-    expect(ids).toEqual(expectIds.slice(0, PER_PAGE));
-    await page.getByRole("button", { name: /^加载更多（/ }).click();
-    await expect(page.locator(".lm-note")).toHaveCount(state.designers.keywordTotal, { timeout: 20_000 });
-    expect(await cardIds(page)).toEqual(expectIds);
+    expect(expectIds).toHaveLength(13);
+    // 顺序 = 全量服务端顺序（13 件不足一页，无需翻页）
+    expect(ids).toEqual(expectIds);
 
-    // 3D 体验：夹具无 3D 作品 → 诚实空态（排序控件仍在，但列表为空）
+    // 3D 体验：当前关键词下没有 3D 作品 → 诚实空态（排序控件仍在，但列表为空）
     await page.getByRole("tab", { name: "3D 体验" }).click();
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
     await expect(page.locator(".lm-discovery__sort")).toBeVisible();
 
-    // 图文展示 + 最新：回到 24 条
+    // 图文展示 + 最新：仍是同一组 13 件（关键词还在）
     await page.getByRole("tab", { name: "图文展示" }).click();
     const photoIds = await selectSort(page, "最新", EXPR.latest);
-    expect(photoIds).toHaveLength(PER_PAGE);
+    expect(photoIds).toHaveLength(13);
   });
 
   test("返回详情后：排序条件与滚动位置都恢复", async ({ page }) => {
