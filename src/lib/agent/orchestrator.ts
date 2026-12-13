@@ -22,6 +22,26 @@ function summarizeResults(results: { name: string; result: unknown }[]): string 
       const rgb = r.rgb as { r: number; g: number; b: number };
       const hsl = r.hsl as { h: number; s: number; l: number };
       lines.push(`颜色转换：${r.hex} = RGB(${rgb.r}, ${rgb.g}, ${rgb.b}) / HSL(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`);
+    } else if (name === "find_part_fits") {
+      /* 只读适配查询也走确定性收尾：模型连接断了也要把查到的公开结果给用户。
+         只列四态与标题，不重排/不推断；unverified 的措辞与工具 disclaimer 同口径。 */
+      const status = String(r.status ?? "");
+      if (status === "ok") {
+        const items = Array.isArray(r.items) ? r.items.slice(0, 5) : [];
+        for (const item of items) {
+          const row = item as Record<string, unknown>;
+          const mark = row.fitStatus === "unverified" ? "（未确认，不得当作兼容）" : "";
+          lines.push(`适配：${String(row.partTitle ?? "")} ↔ ${String(row.kitName ?? "")}（${String(row.fitStatus ?? "")}）${mark}`);
+        }
+        if (Array.isArray(r.items) && r.items.length > items.length) lines.push(`（共 ${r.items.length} 条，先列前 ${items.length} 条）`);
+      } else if (status === "ambiguous") {
+        const choices = Array.isArray(r.choices) ? r.choices.slice(0, 8).map((choice) => String((choice as Record<string, unknown>).label ?? "")) : [];
+        lines.push(`适配查询：命中多个候选，需要确认是哪一个：${choices.join(" / ")}`);
+      } else if (status === "empty") {
+        lines.push("适配查询：站内没有查到匹配的已发布适配记录（没有记录不等于不适配）");
+      } else {
+        lines.push("适配查询：数据暂不可用，请稍后重试（不要据此判断兼容或不兼容）");
+      }
     }
   }
   if (lines.length === 0) return "";
@@ -147,7 +167,9 @@ export async function* runAgent(opts: {
         result = { error: "未登记的工具" };
       } else {
         try {
-          result = tool.run(JSON.parse(p.args || "{}"));
+          /* 工具可以是异步的（适配查询要访问 PocketBase）；同步工具照常 await 立即返回。
+             reject 与 throw 同路径：统一收敛成 { error }，不让工具异常打断 SSE。 */
+          result = await tool.run(JSON.parse(p.args || "{}"));
         } catch (e) {
           result = { error: e instanceof Error ? e.message : "参数校验失败" };
         }
