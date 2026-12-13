@@ -9,6 +9,7 @@
 | 基础回归 | `npm run typecheck`、`npm test` | 本地运行，检查类型与测试退出码 |
 | 检查 3D 工作台 | `npm run verify:3d` | 本地 Edge CDP，见下方前置条件 |
 | 改件链路验收 | `npm run verify:m1` | 目标 PocketBase 上创建并清理验收数据 |
+| P4 身份映射对账（离线） | [partfit-identity-audit.mjs](partfit-identity-audit.mjs) | 只读本地 JSON 快照，不连生产；用法见[审计文档](../docs/audit/2026-12-14-p4-identity-audit.md) |
 | 发版步骤 | [release.mjs](release.mjs)、[deploy.mjs](deploy.mjs) | 按部署手册配置目标与凭据，记录版本和健康检查 |
 | 查看生产资源与演练恢复 | [observe.sh](observe.sh)、[recovery-drill.sh](recovery-drill.sh) | 生产服务器执行，演练在临时隔离实例中恢复 |
 | 复跑备选后端 | [独立 Compose 与压测说明](../experiments/backend-lab-r2/README.md) | 本地独立网络、实验数据卷与 results/ |
