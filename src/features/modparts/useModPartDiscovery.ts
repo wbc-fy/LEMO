@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 /**
  * 指南 03 改件发现的数据与返回保持（与渲染分离，便于单测/复用）。
@@ -16,7 +16,8 @@
  *   兼容链：v1（Batch 01，实际是 latest 序，单品类）→ v2（Batch 02A，含 sort，单品类）
  *   → v3（Batch 02B，多品类数组）。旧的单品类字段一律迁移成数组，不小看它——
  *   品类是查询条件，迁移错就等于拿别的一组结果继续翻页。
- *   v2 的 sort 非法 → 整份作废；v3 的 categories 非数组 → 整份作废（未知值本身只丢弃不炸整份）。
+ *   v2 的 sort 非法 → 整份作废；v3 的 categories 非数组或含"未知/失效品类"→ 整份作废
+ *   （丢弃脏值后继续翻页会拿别的一组结果当当前结果）。
  * - 写快照只从 `lastOwned`（最后一次归属明确的结果）取，禁止把旧列表配新条件写进去。
  */
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +29,7 @@ import {
   type ModPartDesigner,
   type ModPartSort,
 } from "@/lib/api";
-import { buildConfig, featureFlags, normalizeModPartCategories } from "@/lib/config";
+import { buildConfig, featureFlags, MODPART_CATEGORY_KEYS, normalizeModPartCategories } from "@/lib/config";
 import type { ModPart } from "@/lib/types";
 
 const STORE_KEY = "lemo.modparts.discovery.v3";
@@ -107,7 +108,8 @@ function deriveTotalPages(total: number, page: number): number {
  * 快照解析（纯函数，单测见 tests/lib/modparts-discovery.test.ts）。
  * - `version: 1`（Batch 01）：永远是 latest 序；单品类 `category` 迁移为 `categories`；
  * - `version: 2`（Batch 02A）：sort 必须合法，否则整份作废；单品类迁移为 `categories`；
- * - 默认 v3：sort 必须合法、`categories` 必须是数组；数组里的未知品类只丢弃（不炸整份）。
+ * - 默认 v3：sort 必须合法、`categories` 必须是数组，且**每个元素都是当前合法品类**；
+ *   出现未知/失效/非字符串元素 → 整份作废（不复用语义不明的分页缓存）。
  * - 坏行逐条过滤，不因一条脏数据丢整份返回态。
  */
 export function parseDiscoverySnapshot(
@@ -141,8 +143,15 @@ export function parseDiscoverySnapshot(
     } else {
       if (!isModPartSort(rawSnap.sort)) return null;
       sort = rawSnap.sort;
-      /* v3 必须是数组；未知品类值只丢弃（不让一条脏值把整份返回态作废） */
+      /* v3 必须是数组，且**每个元素都必须是当前合法品类**。
+         02B 收尾：旧口径是"未知品类只丢弃"，但这等于用一份语义已经不可判读的缓存
+         继续翻第 N 页——例如某品类下线后，丢弃它会让当前条件变成另一个筛选，
+         旧分页里的行就和新条件混在一起。这里改为整份作废，由恢复流程按当前条件
+         重新拉第 1 页（正常快照——全部是合法品类——行为不变）。 */
       if (!Array.isArray(rawSnap.categories)) return null;
+      if (!rawSnap.categories.every((value) => typeof value === "string" && MODPART_CATEGORY_KEYS.includes(value))) {
+        return null;
+      }
       categories = normalizeModPartCategories(rawSnap.categories);
     }
 

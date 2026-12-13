@@ -426,6 +426,55 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("1");
   });
 
+  test("v3 快照含失效品类 → 整份作废：按当前条件重拉第 1 页，不从旧页续翻", async ({ page, request }) => {
+    const machine = await pbRows(request, { filter: `status="published" && category="${CAT.machine}"` });
+    /* 快照声称"机娘 ∩ 已下线品类"已翻到第 2 页：丢弃失效品类后条件会变成"仅机娘"，
+       继续用这份分页 = 把旧条件的 7 件当成新条件的结果（跨筛选条件混合分页）。 */
+    const poisoned = {
+      kind: "all",
+      categories: [CAT.machine, "已下线品类"],
+      keyword: "",
+      sort: "comprehensive",
+      items: machine.map((row) => ({
+        id: String(row.id),
+        title: row.title ?? "",
+        effectPhotos: [],
+        authorId: "e2e",
+        license: "online",
+        kitIds: [],
+      })),
+      total: machine.length,
+      page: 2,
+      totalPages: 3,
+      scroll: 0,
+    };
+
+    const requests: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().includes(LIST)) requests.push(req.url());
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(
+      ([key, raw]) => window.sessionStorage.setItem(key, raw),
+      [V3_KEY, JSON.stringify(poisoned)] as [string, string]
+    );
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+
+    // 不恢复快照：默认条件第 1 页 24 件，已生效品类为 0
+    await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE, { timeout: 20_000 });
+    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(0);
+    expect(requests.length, "作废后必须真的重新查询").toBeGreaterThanOrEqual(1);
+    expect(new URL(requests[0]).searchParams.get("page")).toBe("1");
+    expect(new URL(requests[0]).searchParams.get("filter")).not.toContain(CAT.machine);
+
+    // 继续翻页按"全部作品"的总数走，而不是快照里的 7 件 / 3 页
+    const more = page.getByRole("button", { name: /^加载更多（/ });
+    await expect(more).toContainText(`/${state.partsTotal}`);
+    await more.click();
+    await expect(page.locator(".lm-note")).toHaveCount(state.partsTotal, { timeout: 20_000 });
+  });
+
   test("v3 返回恢复：多品类 + 排序 + 滚动位 + 可继续翻页", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);

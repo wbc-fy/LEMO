@@ -3,7 +3,8 @@
  * 值域外的类型/品类整份丢弃，坏行逐条过滤，数值缺省不崩。
  *
  * Batch 02B（多品类）语义：
- *  - v3：`categories` 必须是数组；数组里的未知值只丢弃，不连坐丢整份；
+ *  - v3：`categories` 必须是数组，且每个元素都必须是当前合法品类；出现未知/失效/非字符串
+ *    元素 → 整份作废（不再"丢弃脏值后继续用旧分页"——那会让新筛选条件与旧列表错配）；
  *  - v2（Batch 02A）：单品类 `category` 迁移为数组，sort 必须合法；
  *  - v1（Batch 01）：sort 恒迁移为 latest，单品类同样迁移为数组。
  *  品类是查询条件，迁移错 = 拿别的一组结果继续翻页，所以三种版本都要单独锁。
@@ -51,15 +52,51 @@ describe("parseDiscoverySnapshot（v3 多品类）", () => {
     expect(b?.categories).toEqual(a?.categories);
   });
 
-  it("未知/脏品类值只丢弃，不连坐丢整份（滚动位与已加载页保留）", () => {
-    const parsed = parseDiscoverySnapshot(
-      JSON.stringify({ ...valid, categories: ["机娘", "不存在", "", 42, null] })
-    );
-    expect(parsed?.categories).toEqual(["机娘"]);
-    expect(parsed?.scroll).toBe(480);
+  it("未知/失效/非字符串品类元素 → 整份作废（不复用语义不明的分页缓存）", () => {
+    /* 旧口径是"未知值只丢弃"，但丢弃后条件已经变成另一组筛选，
+       旧分页里的行就会和新条件混在一起（跨筛选条件混合分页）。 */
+    for (const bad of [
+      ["机娘", "不存在"],
+      ["不存在"],
+      ["机娘", "机娘", ""],
+      ["机娘", 42],
+      ["机娘", null],
+      [" 机娘 "],
+    ]) {
+      expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, categories: bad })), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it("合法数组仍支持去重 + 规范化排序，且不影响已加载页/滚动位", () => {
+    const parsed = parseDiscoverySnapshot(JSON.stringify({ ...valid, categories: ["原创", "机娘", "机娘"] }));
+    expect(parsed?.categories).toEqual(["原创", "机娘"]);
     expect(parsed?.page).toBe(2);
-    // 全部是脏值 → 等于"全部品类"，仍是合法快照
-    expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, categories: ["不存在"] }))?.categories).toEqual([]);
+    expect(parsed?.scroll).toBe(480);
+  });
+
+  it("非法品类造成的整份作废 = 不会从旧页继续翻（混合分页回归）", () => {
+    /* 快照声称"机娘 ∩ 已下线品类"已翻到第 2 页：这份缓存的查询语义无法判读。
+       解析必须是 null（调用方重新从第 1 页按当前条件拉），而不是把 7 件机娘
+       当成新条件的结果继续追加第 3 页。 */
+    const poisoned = {
+      ...valid,
+      categories: ["机娘", "已下线品类"],
+      items: Array.from({ length: 24 }, (_, i) => ({
+        id: `mp_${i}`,
+        title: `机娘 ${i}`,
+        effectPhotos: [],
+        authorId: "u1",
+        license: "online",
+        kitIds: [],
+      })),
+      page: 2,
+      totalPages: 3,
+    };
+    expect(parseDiscoverySnapshot(JSON.stringify(poisoned))).toBeNull();
+    /* 对照：同一份快照在品类合法时正常恢复（正常用户行为不变） */
+    const normal = parseDiscoverySnapshot(JSON.stringify({ ...poisoned, categories: ["机娘"] }));
+    expect(normal?.page).toBe(2);
+    expect(normal?.items).toHaveLength(24);
   });
 
   it("categories 非数组 / 缺键 → 整份作废（不能用未知条件的分页缓存翻页）", () => {
