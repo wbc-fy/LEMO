@@ -2,6 +2,21 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 小乐只读改件适配工具与身份审计（2026-12-14）
+
+- 新增 `find_part_fits` 工具：按机体/改件查站内已发布适配，四态原样消费；歧义返回 choices 不猜选；
+  `unverified` 明确不得当作兼容；草稿/隐藏/私有字段不返回；URL 只由合法 id 生成。
+- 工具执行支持异步（`RegisteredTool.run` 允许 Promise，orchestrator await 并收敛异常）。
+- 新增 `scripts/partfit-identity-audit.mjs`（只读离线）与审计文档；**未取得真实身份快照，未跑真实数据**。
+- 验证：工具 23 例 + 既有回归 42 passed；RC 全量 1413 passed。
+
+## 未发布 · 知识库扩充到 105 款 / 70 篇（2026-12-14）
+
+- batch-3：50 款 HG（16 条逐条抽查一致，34 条待逐条复核）；batch-4：5 款 PG（逐条核对品番/日文名/发售日）。
+- 60 篇新文档（40 篇原草稿补声明 + 20 篇新写），总计 70 篇；每篇原创声明/许可/审核/来源。
+- `pilot.json` 登记 74 条；README 明确 55 款逐条核验、batch-3 未全部核验、`publication=pending`、P3-B 契约阻断项。
+- 验证：pytest 15 passed/1 skipped；`load_drafts` = 105 products / 175 documents。
+
 ## 未发布 · V1.0 单轮精简验收口径（2026-12-14）
 
 - **正式口径变更**：取消 822 样本 × 3 轮全量重复，改为 **A-off 137 复用 + B-answer 137 首轮 = 274**；

@@ -12,6 +12,15 @@
 | PR #163 `docs/p2g-single-round-acceptance` | 单轮 274 验收方案、A 半程报告、2C2G 生产部署清单、Release Checklist/G0-B/资源闸门修订、计划驱动汇总器、B-answer 7 子批清单与指纹 | 已合入 |
 | PR #158 `codex/lemo-p4-pilot` | P4 改件适配四态、双向查询、证据隔离、`partfit` 钩子与迁移；**已按审查修正 `?=` 规则并补 2+2 夹具** | 已合入 |
 | PR #159 `codex/lemo-p3-pilot` | P3 首批 50 款档案 + 10 篇原创制作知识；**已按审查去掉 PB 实测误述、区分诊断夹具与发布审批、支持 HG/PG 契约、补撤权测试** | 已合入 |
+| `feat/knowledge-100-70` | **知识库扩充到 105 款档案 / 70 篇文档**：batch-3 50 款 HG（16 条逐条抽查一致，34 条待复核）、batch-4 5 款 PG（逐条核对）、60 篇新文档（含 20 篇本轮新写） | 已合入 |
+| `feat/partfit-agent-tool` | **小乐只读工具 `find_part_fits`**：按机体/改件查已发布适配，四态原样消费、歧义不猜、草稿/私有字段不返回；含离线身份映射审计脚本 | 已合入 |
+
+知识库口径：105 款中 **55 款已逐条核验**（batch-1/2 的 50 款 + batch-4 的 5 款 PG），
+batch-3 的 50 款为"来源已登记、16 条抽查一致、34 条待逐条复核"；`publication=pending`，
+正式索引契约（`review_status`/`visibility`）仍未扩展（P3-B 阻断项）。
+
+P4 口径：工具与审计脚本已接入，但**未取得真实身份快照**，也未做 50 组真实适配证据抽查；
+`find_part_fits` 的单测使用注入 fake，默认 PB 路径未做真库联调。
 
 未合入：`batch-3.json`（50 款 HG/PG 草稿）、38 篇新 guides 草稿、`products-audit.md`。
 这些是**未逐条核验的草稿**，仍留在 P3 工作树未跟踪，不进入 RC、不进入导入清单。
@@ -21,7 +30,7 @@
 | 项 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npx tsc --noEmit` | ✅ 0 |
-| 单元/组件 | `vitest run --maxWorkers=4 --testTimeout=30000` | ✅ **1390 passed / 37 skipped（155 文件）** |
+| 单元/组件 | `vitest run --maxWorkers=4 --testTimeout=30000` | ✅ **1413 passed / 37 skipped（157 文件）** |
 | 生产构建 | `next build`（standalone） | ✅ exit 0，standalone 产物完整 |
 | 迁移演练 | `PB_BINARY=<main 的 pocketbase.exe> node scripts/migration-drill.mjs` | ✅ PASS（全新库 + 存量升级） |
 | P3 Python | `pytest services/knowledge/tests/test_pilot_models.py` | ✅ 14 passed / 1 skipped（真实 BGE 未提供） |
@@ -65,8 +74,8 @@ node node_modules/next/dist/bin/next start -p 13000
 | 3 | 生产密钥隔离 | 测试/生产分离、运行时注入、镜像/前端无明文、轮换演练 |
 | 4 | 2C2G 资源验收 | 按部署清单 §2 在目标机留证（RSS/CPU/节流/OOM/冷启动/尾延迟） |
 | 5 | 灰度与回滚 | 按账号稳定分流尚未实现；全局档位 + 回滚演练至少 10 分钟内完成 |
-| 6 | P3 规模与契约 | 首发 ≥50 款已满足；目标 100 款/70 篇与正式索引契约仍待完成 |
-| 7 | P4 真实证据 | 50 组抽查、身份映射、回滚演练 |
+| 6 | P3 规模与契约 | 首发 ≥50 款已满足（现 105 款 / 70 篇）；batch-3 尚有 34 款待逐条复核；正式索引契约未扩展 |
+| 7 | P4 真实证据 | 工具已接入；50 组抽查、真实身份映射快照、回滚演练仍未做 |
 
 ## 6. 结论
 
