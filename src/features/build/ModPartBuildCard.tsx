@@ -31,10 +31,10 @@ export default function ModPartBuildCard({
     : kitNames;
   const kitText =
     fitNames.length === 0
-      ? "适配机体未标注"
+      ? "未标注关联机体"
       : fitNames.length <= 2
-        ? `适配：${fitNames.join("、")}`
-        : `适配：${fitNames.slice(0, 2).join("、")} 等 ${fitNames.length} 台`;
+        ? `关联机体：${fitNames.join("、")}`
+        : `关联机体：${fitNames.slice(0, 2).join("、")} 等 ${fitNames.length} 台`;
   return (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
       {/* 11-16 修「改件卡没圆角」：本层须为 flex column，Link.lm-card 才是 flex item

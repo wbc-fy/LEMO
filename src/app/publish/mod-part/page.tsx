@@ -18,7 +18,9 @@ import {
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
-import type { DesignerShop, Kit, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
+import { FitFields } from "@/features/modparts/FitFields";
+import { emptyDeclaration, fitDeclarationForm } from "@/lib/formSchemas";
+import type { FitDeclaration, DesignerShop, Kit, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 const MAX_EFFECT_PHOTOS = 6;
 const MB = 1024 * 1024;
@@ -64,6 +66,8 @@ export default function ModPartUploadPage() {
   const [fitText, setFitText] = useState("");
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
   const [license, setLicense] = useState<ModPartLicense>("online");
+  const [declarations, setDeclarations] = useState<Record<string, FitDeclaration>>({});
+  const [lockedKits, setLockedKits] = useState<string[]>([]);
   const [kitSel, setKitSel] = useState<string[]>([]);
   const [kitOptions, setKitOptions] = useState<Kit[]>([]);
   const [shopIds, setShopIds] = useState<string[]>([]);
@@ -72,7 +76,7 @@ export default function ModPartUploadPage() {
   const [error, setError] = useState("");
 
   const draftCandidate = useRef("");
-  const kitBaseline = useRef<string[]>([]);
+  const kitBaseline = useRef("");
   const submitting = useRef(false);
   const ticketRef = useRef<GlbTicket | null>(null);
   const uploadedKey = useRef("");
@@ -111,7 +115,9 @@ export default function ModPartUploadPage() {
         setCoverFocus(data.coverFocus);
         setKept(data.effectPhotos);
         setKitSel(data.kitIds);
-        kitBaseline.current = data.kitIds;
+        setDeclarations(data.declarations ?? {});
+        setLockedKits(data.lockedKits ?? []);
+        kitBaseline.current = JSON.stringify([data.kitIds, data.declarations ?? {}]);
         setShopIds(data.shopIds ?? []);
       }).catch(() => {
         if (active) setLoadError("读不到这条投稿，请刷新后重试");
@@ -157,6 +163,13 @@ export default function ModPartUploadPage() {
     if (publishing && !work?.glbKey && !glb && kept.length + photos.length === 0) {
       setError("图文作品至少要有一张图片才能发布。");
       return;
+    }
+    for (const kitId of kitSel) {
+      const result = fitDeclarationForm.safeParse(declarations[kitId] ?? emptyDeclaration);
+      if (!result.success) {
+        setError((kitOptions.find((kit) => kit.id === kitId)?.name ?? "关联机体") + " · " + result.error.issues[0].message);
+        return;
+      }
     }
     setError("");
     submitting.current = true;
@@ -220,10 +233,11 @@ export default function ModPartUploadPage() {
         setPhotos([]);
       }
 
-      if (kitSel.length !== kitBaseline.current.length || kitSel.some((id) => !kitBaseline.current.includes(id))) {
+      const snapshot = JSON.stringify([kitSel, declarations]);
+      if ((kitSel.length || kitBaseline.current) && snapshot !== kitBaseline.current) {
         setBusy("正在保存适配机体…");
-        if (!(await syncModPartKits(current.id, kitSel))) throw new Error("作品已保存，适配机体未保存，可重试。");
-        kitBaseline.current = kitSel;
+        if (!(await syncModPartKits(current.id, kitSel, declarations))) throw new Error("作品已保存，适配机体未保存，可重试。");
+        kitBaseline.current = snapshot;
       }
 
       if (publishing && current.status === "draft") {
@@ -338,7 +352,7 @@ export default function ModPartUploadPage() {
           <section className="lm-publish__field" aria-label="分类与适配">
             <span className="lm-field__label">改件分类</span>
             <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="改件分类" />
-            <label className="lm-field__label" htmlFor="mod-publish-fit">适配机体（选填）</label>
+            <label className="lm-field__label" htmlFor="mod-publish-fit">机体线索（选填，未核验）</label>
             <input id="mod-publish-fit" className="lm-input" placeholder="如：MG 独角兽" value={fitText} maxLength={120} onChange={(event) => setFitText(event.target.value)} />
             {kitOptions.length ? (
               <details className="lm-publish__detail">
@@ -346,13 +360,18 @@ export default function ModPartUploadPage() {
                 <div className="lm-mod-publish__options">
                   {kitOptions.map((kit) => (
                     <label key={kit.id}>
-                      <input type="checkbox" checked={kitSel.includes(kit.id)} onChange={(event) => {
+                      <input type="checkbox" disabled={lockedKits.includes(kit.id)} checked={kitSel.includes(kit.id)} onChange={(event) => {
                         setKitSel((current) => event.target.checked ? [...current, kit.id] : current.filter((id) => id !== kit.id));
                       }} />
                       {kit.name}
                     </label>
                   ))}
                 </div>
+                {kitOptions.filter((kit) => kitSel.includes(kit.id)).map((kit) => (
+                  <FitFields key={kit.id} kit={kit} locked={lockedKits.includes(kit.id)}
+                    value={declarations[kit.id] ?? emptyDeclaration}
+                    onChange={(next) => setDeclarations((all) => ({ ...all, [kit.id]: next }))} />
+                ))}
               </details>
             ) : null}
           </section>

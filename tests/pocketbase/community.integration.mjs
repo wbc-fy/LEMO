@@ -2510,3 +2510,55 @@ test("孤儿快照：真实 Pb 方法 + 真实 HTTP 读取链路（只读）", {
   assert.deepEqual(Object.keys(snap.totalItems).sort(), ["jobs", "parts"]);
   assert.ok(snap.totalItems.jobs >= 2);
 });
+
+test("P4 适配双向查询、实测归属与公开撤回", async (t) => {
+  const { api: guest, superuser } = await startPocketBase(t);
+  const password = randomBytes(18).toString("hex");
+  const handle = "fit_author";
+  await superuser.create("users", { handle, name: "夹具作者", password, passwordConfirm: password });
+  const author = await guest.signIn("users", handle, password);
+  const { id: kitId } = await superuser.create("kits", { name: "隔离测试机体", grade: "HG" });
+  const { id: partId } = await superuser.create("mod_parts", {
+    authorId: author.user.id, title: "隔离测试改件", glbKey: "fixture.glb", status: "draft", license: "online",
+  });
+  const table = "mod_part_kits";
+  const pair = { kitId, partId };
+  const query = async (body, api = guest) => {
+    const res = await api.request("POST", "/api/lemo/part-fits/query", body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.items;
+  };
+  const proof = { testedStatus: "confirmed", testedEvidence: "测试台记录", verifiedBy: "夹具复核员",
+    verifiedOn: new Date().toISOString().slice(0, 10) };
+  rejected(await author.tryCreate(table, { ...pair, ...proof }), 400);
+  rejected(await author.tryCreate(table, { ...pair, claim: "conditional", evidence: "说明" }), 400);
+  rejected(await author.tryCreate(table, { ...pair, claim: "confirmed" }), 400);
+  const link = await author.create(table, pair);
+  assert.equal((await author.list(table, "")).length, 1);
+  assert.deepEqual(await guest.list(table, ""), []);
+  rejected(await guest.tryGet(table, link.id), 404);
+  assert.deepEqual(await query({ kitId }, author), []);
+  await superuser.update("mod_parts", partId, { status: "published" });
+  assert.equal((await query({ kitId }))[0].status, "unverified");
+  await author.update(table, link.id, { claim: "confirmed", evidence: "个人声明" });
+  assert.equal((await query({ partId }))[0].status, "unverified");
+  await author.update(table, link.id, { claim: "conditional", conditions: "仅指定版本" });
+  assert.equal((await query({ kitId }))[0].status, "conditional");
+  await author.update(table, link.id, { claim: "incompatible", conditions: "", evidence: "反证" });
+  assert.equal((await query({ kitId }))[0].status, "incompatible");
+  rejected(await author.tryUpdate(table, link.id, proof), 400);
+  await superuser.update(table, link.id, { claim: "unverified", ...proof });
+  const rows = await query({ partId });
+  assert.deepEqual(rows, await query({ kitId }));
+  assert.equal(rows[0].status, "confirmed");
+  assert.equal(rows[0].test.by, proof.verifiedBy);
+  rejected(await author.tryUpdate(table, link.id, { ...proof, testedStatus: "", verifiedBy: "", testedEvidence: "", verifiedOn: "" }), 400);
+  rejected(await author.tryRemove(table, link.id), 400);
+  await superuser.update("mod_parts", partId, { title: "新版本" });
+  assert.equal((await query({ kitId }))[0].status, "unverified");
+  await superuser.update("mod_parts", partId, { status: "hidden" });
+  assert.deepEqual(await query({ partId }), []);
+  assert.deepEqual(await query({ kitId }), []);
+  assert.deepEqual(await guest.list(table, ""), []);
+  rejected(await guest.request("POST", "/api/lemo/part-fits/query", pair), 400);
+});

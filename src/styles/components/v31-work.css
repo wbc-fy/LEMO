@@ -498,3 +498,19 @@
   background: rgba(224, 43, 69, .1);
   color: var(--work-accent);
 }
+
+.lm-fit {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--lemo-space-3);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-md);
+  gap: var(--lemo-space-2);
+}
+.lm-fit label {
+  display: grid;
+  gap: var(--lemo-space-1);
+}
+.lm-fit .lm-list-item {
+  min-height: var(--lemo-touch-min);
+}

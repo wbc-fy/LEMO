@@ -234,6 +234,7 @@ const THEIR_PART = "part_theirs";
 const kitApp = () =>
   makeApp({
     byId: (coll, id) => {
+      if (coll === "kits" && id === "kit_1") return new MockRecord({ id, collection: "kits" });
       if (coll !== "mod_parts") return null;
       if (id === MY_PART) return new MockRecord({ id, collection: "mod_parts", data: { authorId: ME } });
       if (id === THEIR_PART) return new MockRecord({ id, collection: "mod_parts", data: { authorId: OTHER_ID } });

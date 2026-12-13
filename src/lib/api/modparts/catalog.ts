@@ -1,4 +1,4 @@
-import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
+import type { FitDeclaration, CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
   demoLocal,
   deriveAvatarCover,
@@ -12,7 +12,7 @@ import {
   rk,
 } from "../core";
 import type { Row } from "../core";
-import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
+import { fitDeclarationSchema, kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { mockKits, mockModParts, mockShops } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
@@ -344,7 +344,8 @@ export async function getModPartPublic(partId: string): Promise<ModPart | null> 
   const remote = await remoteBoot();
   if (!remote) return mockModParts.find((p) => p.id === partId) ?? null;
   try {
-    const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk() });
+    const raw = await pb().collection("mod_parts").getOne<Row>(partId, { requestKey: rk(), cache: "no-store" });
+    if (raw.status !== "published") return null;
     const [links, author] = await Promise.all([
       listRows("mod_part_kits", `partId=${q(partId)}`),
       pb()
@@ -705,18 +706,24 @@ export async function listShopsByOwner(ownerId: string): Promise<DesignerShop[]>
  * 写规则已放开登录本人 + 钩子校验父行归属（1793770003），无需新写通道；
  * fitText 自填文本不动（保留教义），链接表只承载已收录机体的真关联。
  */
-export async function syncModPartKits(partId: string, kitIds: string[]): Promise<boolean> {
+export async function syncModPartKits(partId: string, kitIds: string[], declarations: Record<string, FitDeclaration> = {}): Promise<boolean> {
   const remote = await remoteBoot();
   if (!remote) return false;
   try {
     const existing = await listRows("mod_part_kits", `partId=${q(partId)}`);
-    const have = new Map(existing.map((l) => [String(l.kitId ?? ""), String(l.id)]));
+    const have = new Map(existing.map((l) => [String(l.kitId ?? ""), l]));
     const want = new Set(kitIds);
-    for (const [kitId, linkId] of have) {
-      if (!want.has(kitId)) await pb().collection("mod_part_kits").delete(linkId);
+    for (const [kitId, link] of have) {
+      if (!want.has(kitId)) await pb().collection("mod_part_kits").delete(String(link.id));
     }
     for (const kitId of want) {
-      if (!have.has(kitId)) await pb().collection("mod_part_kits").create({ partId, kitId });
+      const row = have.get(kitId);
+      const fields = declarations[kitId] && fitDeclarationSchema.parse(declarations[kitId]);
+      const links = pb().collection("mod_part_kits");
+      if (!row) await links.create({ partId, kitId, ...fields });
+      else if (fields && JSON.stringify(fields) !== JSON.stringify(fitDeclarationSchema.parse(row))) {
+        await links.update(String(row.id), fields);
+      }
     }
     return true;
   } catch {

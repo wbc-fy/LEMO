@@ -218,3 +218,12 @@ export const PROFILE_DEFAULT: ProfileFormValues = {
   coverIndex: 0,
   customCoverDataUrl: undefined,
 };
+
+export const fitDeclarationForm = z.object({
+  claim: z.enum(["unverified", "confirmed", "conditional", "incompatible"]),
+  conditions: z.string().trim().max(240),
+  evidence: z.string().trim().max(320),
+}).refine((v) => v.claim === "unverified" || !!v.evidence, "请填写声明的证据来源")
+  .refine((v) => v.claim !== "conditional" || !!v.conditions, "请填写安装条件");
+
+export const emptyDeclaration = { claim: "unverified", conditions: "", evidence: "" } as const;

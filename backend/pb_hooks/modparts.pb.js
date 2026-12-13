@@ -186,6 +186,7 @@ onRecordCreateRequest(
       }
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
     }
+    require(__hooks + "/_partfit.js").guard(e, "create");
     e.next();
   },
   "mod_part_kits"
@@ -207,6 +208,7 @@ onRecordUpdateRequest(
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
       }
     }
+    require(__hooks + "/_partfit.js").guard(e, "update");
     e.next();
   },
   "mod_part_kits"
@@ -224,6 +226,7 @@ onRecordDeleteRequest(
       }
       if (!ok) throw new BadRequestError("只能删除自己改件的适配机体链接");
     }
+    require(__hooks + "/_partfit.js").guard(e, "delete");
     e.next();
   },
   "mod_part_kits"
