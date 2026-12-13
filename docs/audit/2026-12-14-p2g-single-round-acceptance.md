@@ -38,6 +38,7 @@
 已知用量估算 0.1261405 元。A 组不再产生新调用。
 
 > 当前 A 半程结果与全部门槛的 N/A 状态见[单轮评测报告](2026-12-14-p2g-single-round-report.md)。
+> B 组执行的冻结环境、命令与停止规则见[B-answer Runbook](2026-12-14-p2g-b-answer-runbook.md)。
 
 ## 3. 复用规则（A 组）
 
