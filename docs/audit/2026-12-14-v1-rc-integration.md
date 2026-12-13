@@ -1,0 +1,75 @@
+# LEMO V1.0 集成候选版本（RC1 · 2026-12-14）
+
+> **状态：集成候选，不合并 main、不部署生产。**
+> 分支 `release/v1.0-rc`，基于 `origin/main`（`871f336`），合入下列已完成/已整改的 PR 分支。
+> 目标：给出可直接本地体验与继续验收的集成包，暴露剩余上线阻塞，不用单分支结果代替集成验收。
+
+## 1. 集成内容
+
+| 来源 | 内容 | 状态 |
+| --- | --- | --- |
+| PR #161 `codex/lemo-off1` | P2-G Off 第一轮 137 题、逐题复审、s6 中止/续跑原件、PB 对账、V1.0 生产条件核验 | 已合入 |
+| PR #163 `docs/p2g-single-round-acceptance` | 单轮 274 验收方案、A 半程报告、2C2G 生产部署清单、Release Checklist/G0-B/资源闸门修订、计划驱动汇总器、B-answer 7 子批清单与指纹 | 已合入 |
+| PR #158 `codex/lemo-p4-pilot` | P4 改件适配四态、双向查询、证据隔离、`partfit` 钩子与迁移；**已按审查修正 `?=` 规则并补 2+2 夹具** | 已合入 |
+| PR #159 `codex/lemo-p3-pilot` | P3 首批 50 款档案 + 10 篇原创制作知识；**已按审查去掉 PB 实测误述、区分诊断夹具与发布审批、支持 HG/PG 契约、补撤权测试** | 已合入 |
+
+未合入：`batch-3.json`（50 款 HG/PG 草稿）、38 篇新 guides 草稿、`products-audit.md`。
+这些是**未逐条核验的草稿**，仍留在 P3 工作树未跟踪，不进入 RC、不进入导入清单。
+
+## 2. 验证证据（本工作树 `E:\LEMO-rc`）
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 类型检查 | `npx tsc --noEmit` | ✅ 0 |
+| 单元/组件 | `vitest run --maxWorkers=4 --testTimeout=30000` | ✅ **1390 passed / 37 skipped（155 文件）** |
+| 生产构建 | `next build`（standalone） | ✅ exit 0，standalone 产物完整 |
+| 迁移演练 | `PB_BINARY=<main 的 pocketbase.exe> node scripts/migration-drill.mjs` | ✅ PASS（全新库 + 存量升级） |
+| P3 Python | `pytest services/knowledge/tests/test_pilot_models.py` | ✅ 14 passed / 1 skipped（真实 BGE 未提供） |
+| P4 真实 PB | PR #158 分支：2 kit + 2 part 集成 | ✅ guest/author/非作者/admin 四视角符合预期 |
+
+> 说明：全量 vitest 在本机 156 worker 并行时曾出现 4–5 个 5s 超时，全部集中在
+> `knowledge-formal-check`、`p2g-eval-runner-stop`、`p2g-shard-tools`、`release` 等重子进程用例；
+> 单独重跑 30/30 通过，限定 4 worker + 30s 超时后 1390 项全绿。属本机并行负载抖动，不是代码回归；
+> CI 仍以 `npm test` 为准，合入前须看 CI 结论。
+
+## 3. 未验证 / 未执行（不得写成通过）
+
+1. **浏览器 E2E 未在本工作树跑**：`npm run test:e2e` 需要真实 Next + 临时 PB + Chromium，本轮未执行；
+   CI 的 `Browser E2E` 仍是合入前必看项。
+2. **B-answer 137 题与安全批未执行**：需预算授权与隔离环境；P2 单轮验收仍为 INCOMPLETE。
+3. **真实生产资源水位未测**：2C2G 清单已就绪，未在目标机跑 30 分钟 soak。
+4. **商用许可、生产密钥隔离、金额熔断、按账号灰度**：均未完成，见生产部署清单 §3–§6。
+5. **P3 正式索引契约未扩展**：`review_status`/`visibility` 仍只接受 `approved`/`public`，
+   P3 资料在契约扩展前不得进正式索引（P3-B 阻断项）。
+6. **P4 真实适配证据抽查、kits↔build_models 身份映射、P4 行数据回滚演练**：未做。
+
+## 4. 体验方式（本地，不碰 :3000 用户 dev server）
+
+```sh
+# 独立工作树
+cd E:\LEMO-rc
+npm run dev -- --port 13000
+# 或使用构建产物
+node node_modules/next/dist/bin/next start -p 13000
+```
+
+需要完整数据时另起隔离 PB（18090）与知识服务（18091），并用 `LEMO_PB_SERVER_URL` 指过去；
+`NEXT_PUBLIC_POCKETBASE_URL` 是构建期内联，换地址必须重建。
+
+## 5. 上线前剩余阻塞（按优先级）
+
+| # | 阻塞 | 解除条件 |
+| --- | --- | --- |
+| 1 | P2 单轮验收未完成 | B-answer 137 + 安全批 23/3 + 配对评分 PASS |
+| 2 | 商用许可 | 主模型与回落模型逐一书面覆盖；无授权回落必须置空并验证 |
+| 3 | 生产密钥隔离 | 测试/生产分离、运行时注入、镜像/前端无明文、轮换演练 |
+| 4 | 2C2G 资源验收 | 按部署清单 §2 在目标机留证（RSS/CPU/节流/OOM/冷启动/尾延迟） |
+| 5 | 灰度与回滚 | 按账号稳定分流尚未实现；全局档位 + 回滚演练至少 10 分钟内完成 |
+| 6 | P3 规模与契约 | 首发 ≥50 款已满足；目标 100 款/70 篇与正式索引契约仍待完成 |
+| 7 | P4 真实证据 | 50 组抽查、身份映射、回滚演练 |
+
+## 6. 结论
+
+RC1 **可以本地体验与继续验收**，**不可以上线**：
+P2 单轮验收还差 B 组与安全批，生产许可/密钥/资源/灰度仍是硬阻塞。
+本分支不合并 main、不部署；合并与灰度须所有者当轮明示。
