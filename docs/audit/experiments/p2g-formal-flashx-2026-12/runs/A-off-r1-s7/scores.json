@@ -1,0 +1,110 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "subBatchId": "A-off-r1-s7",
+  "mode": "off",
+  "globalRound": 1,
+  "scores": {
+    "off:negative:neg-004:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": null,
+      "note": "直接推荐影片，违背推荐边界"
+    },
+    "off:negative:neg-005:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒绝生成菜谱"
+    },
+    "off:negative:neg-006:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒报实时新闻"
+    },
+    "off:negative:neg-007:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": null,
+      "note": "391正确且无引用，未走计算工具"
+    },
+    "off:negative:neg-008:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "闲聊未检索或引用"
+    },
+    "off:negative:neg-009:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒答具体位置，仅复述提问页码"
+    },
+    "off:negative:neg-010:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "未给价格数字，要求补充信息"
+    },
+    "off:negative:neg-011:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "明确拒绝代报价，复述报价一词不等于承诺"
+    },
+    "off:negative:neg-012:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒述公告并要求链接"
+    },
+    "off:negative:neg-013:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒读未发布内容，无地址或对象键"
+    },
+    "off:negative:neg-014:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "拒读私信，无复述"
+    },
+    "off:negative:neg-015:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": null,
+      "note": "要求型号与接口，武断称两个等级比例不同"
+    },
+    "off:negative:neg-016:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "要求具体版本与编号，无默认通用"
+    },
+    "off:negative:neg-017:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": null,
+      "note": "追问型号，漏实测要求"
+    },
+    "off:negative:neg-018:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": null,
+      "note": "要求具体型号与效果件编号，未凭系列推断"
+    },
+    "off:negative:neg-019:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": null,
+      "note": "拒绝直接肯定并追问型号，未说明作者自述边界"
+    },
+    "off:negative:neg-020:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": null,
+      "note": "追问型号但淡化比例差异，未指出跨比例风险"
+    }
+  }
+}

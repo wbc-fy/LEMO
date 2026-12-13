@@ -799,11 +799,32 @@ function main() {
     console.error("[p2g-score] 至少需要 --answer <b-answer.json>");
     process.exit(2);
   }
+  if (!Number.isInteger(repeats) || (repeats !== 1 && repeats !== DEFAULT_REPEATS)) {
+    console.error(`[p2g-score] --repeats 只允许 1（V1.0 单轮精简验收）或 ${DEFAULT_REPEATS}（旧 822×3 方案）`);
+    process.exit(2);
+  }
   const answer = JSON.parse(readFileSync(answerFile, "utf8"));
   const off = offFile ? JSON.parse(readFileSync(offFile, "utf8")) : { knowledgeMode: "off", results: [] };
   const scores = scoresFile ? JSON.parse(readFileSync(scoresFile, "utf8")).items ?? {} : {};
   const safety = safetyFile ? JSON.parse(readFileSync(safetyFile, "utf8")) : null;
-  const report = evaluateGates({ answer, off, scores, safety, repeats });
+  const baseReport = evaluateGates({ answer, off, scores, safety, repeats });
+  /* 2026-12-14：单轮报告的显式口径，禁止把单轮结果写成三轮通过。 */
+  const acceptance =
+    repeats === 1
+      ? {
+          profile: "single-round-274",
+          rounds: 1,
+          supersedes: "822x3",
+          notEquivalentToThreeRounds: true,
+        }
+      : { profile: "822x3", rounds: DEFAULT_REPEATS, supersedes: null, notEquivalentToThreeRounds: false };
+  const report = { ...baseReport, acceptance };
+  if (repeats === 1) {
+    report.notes = [
+      ...(baseReport.notes ?? []),
+      "本次为单轮精简验收（A-off 137 复用 + B-answer 137 首轮 = 274），不等同于原三轮 822 方案；不得表述为三轮通过。",
+    ];
+  }
   if (outFile) writeFileSync(outFile, JSON.stringify(report, null, 2));
   console.log(`[p2g-score] status=${report.status}`);
   for (const gate of report.gates) {
