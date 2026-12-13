@@ -162,7 +162,7 @@ for (const file of files) {
   }
   const manifest = manifests.get(planId);
   // 仅接受两份已复核原件。中止请求单独留痕，不能丢弃未结用量或重计成功样本。
-  if (payload.selection?.continuation) {
+  if (payload.selection?.continuation || planId === "A-off-r1-s6" && !cliSynthetic) {
     const source = arg("--s6-interrupted");
     const original = source && readFileSync(source, "utf8");
     if (!original || planId !== "A-off-r1-s6" ||

@@ -1236,24 +1236,6 @@ export function checkRound({ round, repeat }) {
   return { ok: blockers.length === 0, blockers };
 }
 
-// 所有者单次授权，仅限 2026-12-13 已审计的原件、停批账本和原实例。
-// 前 15 题不得重放。第 16 题额度预留超时，未进入 Provider。
-export function s6Tail({ evidence, ledgerRaw, plan, agent }) {
-  const fail = () => { throw new Error("s6 续跑证据、实例或剩余额度不符，拒绝执行"); };
-  if (fileSha256(evidence) !== "b8f3154d6d01d84b02b27e4dd6eaabcedcf2743b145774b8df641a4fdcbaf111" ||
-      fileSha256(ledgerRaw) !== "5d93b124648ef22c04746ffb991d795daad4957264351bb952b0aa1092778faf") fail();
-  const prior = JSON.parse(evidence);
-  const calls = agent?.calls;
-  const cap = agent?.evalBudget;
-  if (plan?.subBatchId !== "A-off-r1-s6" || plan.questionIds.length !== 20 ||
-      prior.results.some((r, i) => r.id !== plan.questionIds[i] ||
-        (i < 15 ? !r.completed || r.providerTimings?.length !== 1 : r.completed || r.status !== 503)) ||
-      calls?.startedAt !== prior.identity.serverDiagnosticsAtEnd.agent.calls.startedAt ||
-      calls.primaryCalls !== 15 || calls.fallbackCalls !== 0 ||
-      !cap?.enabled || cap.limit !== 24 || cap.used !== 15 || cap.remaining !== 9) fail();
-  return { after: prior.runId, offset: 15, remaining: cap.remaining, sha256: fileSha256(evidence) };
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const mode = argOf(args, "--mode", "real");
@@ -1397,15 +1379,6 @@ async function main() {
     authorizationSha256: recoveryAuthorizationSha256,
   });
   blockers.push(...recovery.blockers);
-  let tail = null;
-  const interrupted = argOf(args, "--resume-s6", "");
-  if (interrupted) {
-    if (!plan || drill || recoveryAuthorization || !ledgerState || blockers.length ||
-        knowledgeMode !== "off" || round !== 1 || repeat !== 1) throw new Error("仅限 s6 正式原计划");
-    const diag = await fetchDiagnostics({ base: webBase, secret: process.env.LEMO_INTERNAL_SECRET });
-    tail = s6Tail({ evidence: readFileSync(interrupted, "utf8"),
-      ledgerRaw: readFileSync(process.env.P2G_EVAL_LEDGER, "utf8"), plan, agent: diag.data?.agent });
-  }
   if (plan && !drill) {
     /* A5：正式分片必须用已合并提交里的冻结文件（含指纹文件本身）。 */
     blockers.push(
@@ -1413,7 +1386,7 @@ async function main() {
         files: [planFile, planIndexFile, fingerprintsFile],
       }).blockers,
     );
-    if (!tail) blockers.push(
+    blockers.push(
       ...checkSubBatchReuse({ ledger: ledgerState, subBatchId: plan.subBatchId, recovery }).blockers,
     );
     /* 恢复只能发生在正式（非 drill）执行中，且必须来自同一账本批次。 */
@@ -1427,9 +1400,8 @@ async function main() {
   );
   const selected = selectRows({ rows: loadedFull.rows, ids, limit, round, mode: knowledgeMode, plan });
   blockers.push(...selected.blockers);
-  const rows = tail ? selected.rows.slice(tail.offset) : selected.rows;
+  const rows = selected.rows;
   const selection = {
-    ...(tail ? { continuation: tail } : {}),
     source: plan ? "plan" : ids.length > 0 ? "ids" : limit > 0 ? "limit" : "all",
     planFile: planFile || null,
     planIndexFile: planIndexFile || null,
@@ -1497,10 +1469,8 @@ async function main() {
   const results = [];
   const callBase = diag.data.agent.calls ?? {};
   const startedAt = new Date().toISOString();
-  if (tail) s6Tail({ evidence: readFileSync(interrupted, "utf8"),
-    ledgerRaw: readFileSync(process.env.P2G_EVAL_LEDGER, "utf8"), plan, agent: diag.data.agent });
-  const reservedProviderCalls = tail?.remaining ??
-    (Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || rows.length * repeat);
+  const reservedProviderCalls =
+    Number(process.env.P2G_EVAL_MAX_PROVIDER_CALLS ?? 0) || rows.length * repeat;
 
   /* 运行前先按预留上限占住预算：异常退出/强杀也不会把未知调用释放成 0 */
   let runLedger = null;

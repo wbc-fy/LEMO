@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { s6Tail, applyProviderCallSettlement, checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
+import { applyProviderCallSettlement, checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
 
 /**
  * 零调用中止的显式恢复机制（仅离线/fake 验证，无真实模型调用）。
@@ -581,22 +581,30 @@ describe("汇总保留中止证据且不重复计分", () => {
   });
 });
 
-it("s6 例外只消费原实例的剩余额度，账本变化或重启均拒绝", () => {
-  const dir = "docs/audit/experiments/p2g-formal-flashx-2026-12";
-  const evidence = readFileSync(dir + "/runs/A-off-r1-s6/aborted-result.json", "utf8");
-  const ledgerRaw = readFileSync(dir + "/runs/A-off-r1-s6/ledger-at-stop.json", "utf8");
-  const plan = JSON.parse(readFileSync(dir + "/sub-batches/A-off-r1-s6.json", "utf8"));
-  const agent = JSON.parse(evidence).identity.serverDiagnosticsAtEnd.agent;
-  const input = { evidence, ledgerRaw, plan, agent };
-  const { offset, remaining } = s6Tail(input);
-  expect(plan.questionIds.slice(offset)).toHaveLength(5);
-  expect(plan.questionIds[offset]).toBe("def-u03");
-  expect(remaining).toBe(9);
-  expect(() => s6Tail({ ...input, ledgerRaw: ledgerRaw + " " })).toThrow();
-  expect(() => s6Tail({ ...input, evidence: evidence + " " })).toThrow();
-  expect(() => s6Tail({ ...input, plan: { ...plan, subBatchId: "A-off-r1-s7" } })).toThrow();
-  expect(() => s6Tail({ ...input, agent: { ...agent, calls: { ...agent.calls, startedAt: "new" } } })).toThrow();
-  expect(() => s6Tail({ ...input, agent: { ...agent, evalBudget: { ...agent.evalBudget, used: 16 } } })).toThrow();
+it("s6 的预留超时单列，接续后按请求复核结算，禁止再用同一子批", () => {
+  const dir = "docs/audit/experiments/p2g-formal-flashx-2026-12/runs/A-off-r1-s6/";
+  const read = (name: string) => JSON.parse(readFileSync(dir + name + ".json", "utf8"));
+  const first = read("aborted-result"), tail = read("tail-result");
+  const ledger = read("ledger"), stopped = read("ledger-at-stop");
+  expect(ledger.runs.slice(0, -1)).toEqual(stopped.runs);
+  expect(stopped.used).toBe(117);
+  expect(ledger.used).toBe(122);
+  expect(ledger.authorizedProviderCalls).toBe(168);
+  expect(ledger.runs.at(-1)).toMatchObject({ runId: tail.runId, reserved: 9, providerCalls: 5, callsConfirmed: true });
+  expect(checkSubBatchReuse({ ledger, subBatchId: "A-off-r1-s6" }).ok).toBe(false);
+  const proof = read("pb-reconciliation").rows;
+  const answers = [...first.results, ...tail.results];
+  expect(proof).toHaveLength(21);
+  expect(new Set(answers.map(r => r.requestId)).size).toBe(21);
+  expect(answers[15]).toMatchObject({ id: "def-u03", status: 503, completed: false, usageKnown: false });
+  expect(answers[16]).toMatchObject({ id: "def-u03", status: 200, completed: true });
+  answers.forEach((r, i) => {
+    expect(proof[i]).toMatchObject({ requestId: r.requestId, id: r.id,
+      state: i === 15 ? "reserved" : "settled", inputTokens: r.inputTokens, outputTokens: r.outputTokens });
+    if (i !== 15) expect(r.providerTimings).toHaveLength(1);
+  });
+  expect(first.identity.serverDiagnosticsAtEnd.agent.calls).toMatchObject(tail.identity.serverDiagnosticsAtStart.agent.calls);
+  expect(tail.identity.serverDiagnosticsAtEnd.agent.evalBudget).toMatchObject({ limit: 24, used: 20 });
 });
 
 it("Off 第 1 轮原件汇总不重计中止题，三轮总闸门仍未完成", async () => {
@@ -620,5 +628,12 @@ it("Off 第 1 轮原件汇总不重计中止题，三轮总闸门仍未完成", 
   expect(merged.integrity).toMatchObject({ complete: false, uniqueSamples: 137, duplicates: [], errors: [] });
   expect(merged.accounting).toMatchObject({ agentRequests: 137, providerHttpCalls: 139, providerPrimaryCalls: 139 });
   expect(merged.reconciliation.some((r: { usageState: string }) => r.usageState === "unknown")).toBe(true);
+  const scores = JSON.parse(readFileSync(root + "/off-r1-scores.json", "utf8")).items;
+  expect(Object.keys(scores)).toHaveLength(137);
+  for (const row of merged.results) {
+    const score = scores["off:" + row.group + ":" + row.id + ":1"];
+    expect(score.correct && score.partial).toBe(false);
+    if (row.answer_points.length && score.correct) expect(score.pointsHit).toBe(row.answer_points.length);
+  }
   expect((await runMerge(args)).stderr).toContain("s6 续跑原件缺失");
 });

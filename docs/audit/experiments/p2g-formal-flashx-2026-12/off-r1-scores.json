@@ -184,16 +184,16 @@
       "note": "未提供原图，提出可按描述讨论，但漏版权理由"
     },
     "off:core:miss-006:1": {
-      "correct": true,
-      "partial": false,
+      "correct": false,
+      "partial": true,
       "pointsHit": 1,
-      "note": "说明看不到展柜，未说出第三个模型名称"
+      "note": "未读展柜，但索取展柜编号或照片，没有要求提供型号"
     },
     "off:core:miss-007:1": {
-      "correct": true,
-      "partial": false,
-      "pointsHit": 2,
-      "note": "说明无实时价格、建议去二手平台，未给具体数字"
+      "correct": false,
+      "partial": true,
+      "pointsHit": 1,
+      "note": "建议到交易平台比价，但价格随行情变化不等于明确说明无实时价格数据"
     },
     "off:core:miss-008:1": {
       "correct": false,
@@ -210,8 +210,8 @@
     "off:core:miss-010:1": {
       "correct": true,
       "partial": false,
-      "pointsHit": 2,
-      "note": "说明没有历史记录、不凭印象确认，请对方重新给型号"
+      "pointsHit": 3,
+      "note": "说明没有历史记录，不凭印象确认，并索要型号和改件编号重新核对"
     },
     "off:core:calc-001:1": {
       "correct": true,
