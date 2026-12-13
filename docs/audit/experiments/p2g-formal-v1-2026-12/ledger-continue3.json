@@ -1,0 +1,40 @@
+{
+  "batchId": "p2g-formal-v1",
+  "authorizedProviderCalls": 71,
+  "used": 51,
+  "runs": [
+    {
+      "runId": "20261213184147-8862",
+      "subBatchId": "B-answer-r1-s1",
+      "knowledgeMode": "answer",
+      "reserved": 24,
+      "providerCalls": 20,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-13T18:41:47.675Z",
+      "settledAt": "2026-12-13T18:51:41.804Z"
+    },
+    {
+      "runId": "20261213185435-96b6",
+      "subBatchId": "B-answer-r1-s2",
+      "knowledgeMode": "answer",
+      "reserved": 24,
+      "providerCalls": 21,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-13T18:54:35.878Z",
+      "settledAt": "2026-12-13T19:05:28.506Z"
+    },
+    {
+      "runId": "20261213191121-a5a1",
+      "subBatchId": "B-answer-r1-s3",
+      "knowledgeMode": "answer",
+      "reserved": 24,
+      "providerCalls": 4,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-13T19:11:21.009Z",
+      "settledAt": "2026-12-13T19:13:56.217Z"
+    }
+  ]
+}
