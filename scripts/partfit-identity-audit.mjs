@@ -18,7 +18,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 
-const DEFAULT_SNAPSHOTS = ["docs/models/batch-1.json", "docs/models/batch-2.json"];
+const DEFAULT_SNAPSHOTS = [
+  "docs/models/batch-1.json",
+  "docs/models/batch-2.json",
+  "docs/models/batch-3.json",
+  "docs/models/batch-4.json",
+];
 const MAX_SAMPLES = 20;
 
 const HELP = `P4 身份映射审计（只读、离线）
@@ -28,7 +33,7 @@ const HELP = `P4 身份映射审计（只读、离线）
 
 参数：
   -s, --snapshot <file>  本地 JSON 快照；可重复。缺省依次尝试
-                         docs/models/batch-1.json 与 docs/models/batch-2.json。
+                         docs/models/batch-1.json … batch-4.json。
       --json             输出机器可读 JSON（默认打印分组统计与样例）
   -h, --help             显示本帮助
 
