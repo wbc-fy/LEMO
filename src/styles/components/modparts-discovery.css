@@ -113,6 +113,71 @@
   font-weight: 600;
 }
 
+/* 排序行 + 右侧筛选入口（Batch 02B）：同一行两端对齐，入口不自带大卡片底 */
+.lm-discovery__sortrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+/* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
+.lm-discovery__filter-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  flex: none;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
+.lm-discovery__filter-open[aria-expanded="true"] {
+  color: var(--lemo-text);
+  font-weight: 600;
+}
+.lm-discovery__filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--lemo-space-1);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 已生效条件：可单独移除的小胶囊（只代表品类维度） */
+.lm-discovery__applied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+.lm-discovery__applied-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: 32px;
+  padding: 0 var(--lemo-space-2);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-surface);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-discovery__applied-chip span {
+  color: var(--lemo-text-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
 /* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
 .lm-discovery__cats {
   display: flex;
@@ -381,4 +446,57 @@
   color: var(--lemo-primary);
   font-size: var(--lemo-fs-meta);
   text-decoration: none;
+}
+
+/* ---------- 筛选抽屉（Batch 02B） ----------
+   复用全局 `.lm-sheet`（底部抽屉 / 安全区 / 遮罩 / 滚动锁定都在那里），
+   这里只排布本页内容：分组标题 + 多选胶囊（44px 热区）+ 吸底操作条。 */
+.lm-filter-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+  min-width: 0;
+}
+.lm-filter-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.lm-filter-sheet__heading {
+  margin: 0;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+}
+.lm-filter-sheet__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+}
+/* 抽屉里的品类是主要操作，热区拉到 44（页面上的快捷胶囊仍保持 32 的横滑密度） */
+.lm-filter-sheet__chips .lm-discovery__cat {
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-4);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-filter-sheet__hint {
+  margin: 0;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+/* 吸底操作条：滚动内容再长也能直接确认/重置（抽屉本体已有底部安全区留白）。
+   用 grid 而不是 flex：`Button block` 自带 width:100%，和「重置」并排时会把整行撑出
+   抽屉宽度 → 滚动容器出现横向溢出，点选胶囊时浏览器把内容横向滚过去（实测内容整体左移）。 */
+.lm-filter-sheet__actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) 0 var(--lemo-space-2);
+  background: var(--lemo-surface);
+}
+.lm-filter-sheet__actions .lm-btn {
+  width: 100%;
 }

@@ -565,6 +565,18 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **对策**：截图异常先 dump 结构（元素数 / 类名 / 盒子）再断言样式，别拿像素当结构证据；视觉验收需要数量级足够的数据时，往**工作树拷贝出来的** `pb_data` 里种 10~20 条已发布改件（`FormData` + 真图走文件字段，教义同 §2.57①），截图里注明"封面为本地种子实拍占位图"，绝不碰用户原库。
 - **本批附加**：worktree 里软链 `node_modules`（`mklink /J`）能让 `npm test` 全绿，但**删工作树前必须先 `rmdir` 掉这两个 junction**（根 + `worker/node_modules`），否则清理动作会顺着链接啃主仓依赖——这条是本批选 junction 提速时的显式收尾项（§1 那条建议拷贝正是为此）。
 
+### 2.60 E2E 搜索基准别拿"设计师关键词"用：关键词也匹配作者名（2026-12-13 改件 Batch 02B）
+
+- **症状**：排序/组合用例用 `state.designers.keyword`（"分页"）当基准，期望 25 件，UI 实际 38 件；PB 用 `title~"分页"` 直读只有 25 件，两边"同名不同义"。
+- **根因**：发现页关键词下推五列（title/intro/fitText/titleHistory/category）**外加作者名/handle 预解析 OR**。夹具里"分页作品"的作者都叫「分页设计师」，02B 新增的多品类夹具也挂在这批作者名下——作者轴把它们全带进结果。
+- **对策**：E2E 的不可变量用**只出现在标题里**的词（如"多品类"），或把 authorId 轴拼进 PB 基准 filter；改夹具后先跑旧用例，别默认"keyword 只匹配标题"。
+
+### 2.61 抽屉底部「重置 + 确认(block)」并排别用 flex：block 按钮 width:100% 会撑出横向滚动（2026-12-13 改件 02B）
+
+- **症状**：筛选抽屉的标题、胶囊、按钮整体**左移**，标题被裁成半个字；数字都对，像"居中错位"。
+- **根因**：`.lm-btn--block { width: 100% }` 与「重置」同处一个 flex 行 → 行宽 = 重置 + gap + 100%，超出抽屉宽度；`.lm-sheet__body` 是 `overflow-y:auto`，横向溢出后浏览器在点选胶囊时把内容横向滚过去（截图只看到"整体左移"）。
+- **对策**：底部操作行改 `display:grid; grid-template-columns:auto minmax(0,1fr)`（或给 block 按钮 `width:auto; flex:1`）；抽屉内的 flex 子项统一加 `min-width:0`。视觉验收要**看截图里的裁剪**，别只断言高度/数量。
+
 <a id="data-changes"></a>
 
 ## 三、TypeScript / zod / 表单契约
