@@ -34,11 +34,13 @@ P4 口径：工具与审计脚本已接入，但**未取得真实身份快照**�
 | 迁移演练 | `PB_BINARY=<main 的 pocketbase.exe> node scripts/migration-drill.mjs` | ✅ PASS（全新库 + 存量升级） |
 | P3 Python | `pytest services/knowledge/tests/test_pilot_models.py` | ✅ 14 passed / 1 skipped（真实 BGE 未提供） |
 | P4 真实 PB | PR #158 分支：2 kit + 2 part 集成 | ✅ guest/author/非作者/admin 四视角符合预期 |
+| 浏览器 E2E | `node tests/e2e/run.mjs` | ✅ **71 passed / 4 skipped**（含 02C 竞态修复 PR #166） |
+| RC1 远端 CI | PR #164 七项检查 | ✅ 全绿：Typecheck/tests/build、PB integration、Knowledge service、Security Docker、Migration drill、Browser E2E、Backup restore |
 
 > 说明：全量 vitest 在本机 156 worker 并行时曾出现 4–5 个 5s 超时，全部集中在
 > `knowledge-formal-check`、`p2g-eval-runner-stop`、`p2g-shard-tools`、`release` 等重子进程用例；
-> 单独重跑 30/30 通过，限定 4 worker + 30s 超时后 1390 项全绿。属本机并行负载抖动，不是代码回归；
-> CI 仍以 `npm test` 为准，合入前须看 CI 结论。
+> 单独重跑 30/30 通过，限定 4 worker + 30s 超时后 1470 项全绿。属本机并行负载抖动，不是代码回归；
+> 远端 CI 已全绿。
 
 ## 3. 未验证 / 未执行（不得写成通过）
 
