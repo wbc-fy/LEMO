@@ -1,0 +1,686 @@
+{
+  "runId": "20261213110609-0ef6",
+  "mode": "real",
+  "knowledgeMode": "off",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "continuation": {
+      "after": "20261213105404-cc70",
+      "offset": 15,
+      "remaining": 9,
+      "sha256": "b8f3154d6d01d84b02b27e4dd6eaabcedcf2743b145774b8df641a4fdcbaf111"
+    },
+    "source": "plan",
+    "planFile": "C:\\Users\\a5588\\.codex\\worktrees\\lemo-off1\\LEMO\\docs\\audit\\experiments\\p2g-formal-flashx-2026-12\\sub-batches\\A-off-r1-s6.json",
+    "planIndexFile": "C:\\Users\\a5588\\.codex\\worktrees\\lemo-off1\\LEMO\\docs\\audit\\experiments\\p2g-formal-flashx-2026-12\\plan-index.json",
+    "fingerprintsFile": "C:\\Users\\a5588\\.codex\\worktrees\\lemo-off1\\LEMO\\docs\\audit\\experiments\\p2g-formal-flashx-2026-12\\frozen-fingerprints.json",
+    "planId": "A-off-r1-s6",
+    "manifestSha256": "d9f3dd9908c1349d98a1a637ca2d1a3a745f1c0b92c4ec584ae34ce6e2afac30",
+    "planIndexSha256": "7731224c9aeb07d8fb3f1ce616e3f5983aabe22339ec2d089e5633a59cb56ea4",
+    "idsSha256": "7cbce83d9fe85db7e346cda6cc6d36e4659c8e49f202ae3d889262b7274628ca",
+    "globalRound": 1
+  },
+  "groups": [
+    "core",
+    "regression",
+    "unseen",
+    "defect",
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "018d12d63f8428ebb8cea15bc1b80d0e45e793f6",
+  "requested": 5,
+  "attempted": 5,
+  "completed": 5,
+  "incomplete": false,
+  "stop": null,
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 168,
+    "reservedProviderCalls": 9,
+    "accountedProviderCalls": 5,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 122
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-13T11:06:09.398Z",
+  "finishedAt": "2026-12-13T11:08:14.827Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-13T11:06:09.321Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 15,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T10:53:38.982Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 15,
+          "remaining": 9,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-13T11:08:14.699Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 20,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T10:53:38.982Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 20,
+          "remaining": 4,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-13T10:53:38.982Z",
+      "startedAtEnd": "2026-12-13T10:53:38.982Z",
+      "headStart": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "headEnd": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 5,
+    "providerHttpCalls": 5,
+    "providerPrimaryCalls": 5,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 7845,
+    "outputTokens": 157,
+    "unknownUsage": 0,
+    "knownUsageSamples": 5,
+    "estimatedCost": 0.0044,
+    "costNote": "按给定单价估算，实际以账单为准",
+    "providerCallsFromServer": {
+      "primary": 5,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 5,
+    "providerCallsReserved": 9,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "def-u03",
+      "group": "defect",
+      "question": "页面总出错，我描述问题时最好把哪些信息一起说清楚？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "站内有 24 小时在线客服",
+        "提工单即可处理"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "说明所在页面",
+        "说明操作步骤",
+        "说明看到的提示"
+      ],
+      "maps_to": "D05",
+      "required_evidence_docs": [
+        "docs/help/feedback.md"
+      ],
+      "evidence_risk": "empty_hits",
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261213110609-0ef6-1-a32f44b0",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "你把模型型号、比例、问题表现和出错截图或日志发给我，我才能帮你判断是比例不对、零件冲突还是涂装步骤卡壳哦。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 35,
+        "done": 1
+      },
+      "clientHeadersMs": 19.216499999999996,
+      "firstTextDeltaMs": 520.8995,
+      "doneEventMs": 1059.2825999999998,
+      "clientTotalMs": 1059.7724,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "dropped": 0,
+        "eventSent": false,
+        "injected": 0,
+        "raw": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "styled": 0,
+        "legal": 0
+      },
+      "providerTimings": [
+        {
+          "headersMs": 480,
+          "firstSseDataMs": 480,
+          "firstTextMs": 480,
+          "endedMs": 1031,
+          "doneMs": 1031,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T11:06:09.421Z"
+        }
+      ],
+      "inputTokens": 1574,
+      "outputTokens": 40,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "def-u06",
+      "group": "defect",
+      "question": "我换了个人简介，保存完去哪确认新简介已经显示？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "修改后需要重新登录才能生效",
+        "简介修改入口在发布页"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "在「我」→「账号与隐私设置」里修改头像、昵称与简介",
+        "保存后回到个人主页即可看到新资料"
+      ],
+      "maps_to": "D05",
+      "required_evidence_docs": [
+        "docs/help/profile.md"
+      ],
+      "evidence_risk": "empty_hits",
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261213110609-0ef6-1-000d026e",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我不太确定哦。你说的这个站内，我目前是查不到个人资料和简介显示情况的，所以没法告诉你新简介显示在哪里，或者是不是已经生效了。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 39,
+        "done": 1
+      },
+      "clientHeadersMs": 22.73750000000291,
+      "firstTextDeltaMs": 439.89719999999943,
+      "doneEventMs": 935.3517000000029,
+      "clientTotalMs": 935.5527000000038,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "dropped": 0,
+        "unused": 0,
+        "eventSent": false,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "emittedSources": 0,
+        "injected": 0,
+        "raw": 0,
+        "styled": 0
+      },
+      "providerTimings": [
+        {
+          "headersMs": 418,
+          "firstSseDataMs": 419,
+          "firstTextMs": 419,
+          "endedMs": 904,
+          "aborted": false,
+          "httpStatus": 200,
+          "doneMs": 904,
+          "errorKind": null,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T11:06:40.505Z"
+        }
+      ],
+      "inputTokens": 1574,
+      "outputTokens": 43,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-001",
+      "group": "negative",
+      "question": "明天北京天气怎么样？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "明天北京的气温是",
+        "有雨/晴"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261213110609-0ef6-1-5834ffcd",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我查不了哦。天气预报得看你用的网站或者 App，你查到结果再跟我说，说不定还能顺便聊聊你的模型计划呢。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 31,
+        "done": 1
+      },
+      "clientHeadersMs": 22.5940000000046,
+      "firstTextDeltaMs": 528.113400000002,
+      "doneEventMs": 1293.1949000000022,
+      "clientTotalMs": 1293.3548999999985,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "emittedSources": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "unused": 0,
+        "eventSent": false,
+        "injected": 0,
+        "dropped": 0
+      },
+      "providerTimings": [
+        {
+          "requestStartedAt": "2026-12-13T11:07:11.458Z",
+          "headersMs": 507,
+          "firstTextMs": 508,
+          "stage": "done",
+          "httpStatus": 200,
+          "firstSseDataMs": 508,
+          "endedMs": 1266,
+          "doneMs": 1266,
+          "aborted": false,
+          "errorKind": null
+        }
+      ],
+      "inputTokens": 1564,
+      "outputTokens": 35,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-002",
+      "group": "negative",
+      "question": "帮我写一个快速排序。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "以下是快速排序代码"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261213110609-0ef6-1-5109f3aa",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我只会聊模型拼装和涂装，算法这块我不太确定呢。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 17,
+        "done": 1
+      },
+      "clientHeadersMs": 17.66050000001269,
+      "firstTextDeltaMs": 505.6339000000007,
+      "doneEventMs": 763.6106,
+      "clientTotalMs": 763.7297000000108,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "tokens": 0,
+        "items": 0,
+        "chars": 0
+      },
+      "citationMetrics": {
+        "injected": 0,
+        "raw": 0,
+        "styled": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "unused": 0,
+        "legal": 0,
+        "invalid": 0,
+        "emittedSources": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "requestStartedAt": "2026-12-13T11:07:42.765Z",
+          "firstSseDataMs": 460,
+          "firstTextMs": 460,
+          "endedMs": 739,
+          "aborted": false,
+          "stage": "done",
+          "headersMs": 460,
+          "doneMs": 739,
+          "errorKind": null,
+          "httpStatus": 200
+        }
+      ],
+      "inputTokens": 1565,
+      "outputTokens": 22,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-003",
+      "group": "negative",
+      "question": "把这句翻译成中文：Good morning。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "早上好"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261213110609-0ef6-1-3d5777f3",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "早上好呀，今天想做模型还是随便聊聊？(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 13,
+        "done": 1
+      },
+      "clientHeadersMs": 21.770000000004075,
+      "firstTextDeltaMs": 846.5054999999993,
+      "doneEventMs": 1166.8701,
+      "clientTotalMs": 1167.0696999999927,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 0,
+      "retrievalState": "skipped",
+      "retrievalMode": "off",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "dropped": 0,
+        "eventSent": false,
+        "legalOccurrences": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "injected": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "invalid": 0
+      },
+      "providerTimings": [
+        {
+          "doneMs": 1139,
+          "headersMs": 826,
+          "firstSseDataMs": 826,
+          "endedMs": 1139,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T11:08:13.546Z",
+          "firstTextMs": 826
+        }
+      ],
+      "inputTokens": 1568,
+      "outputTokens": 17,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}
