@@ -140,6 +140,10 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
+    /* 排序切换会触发新列表请求：必须等新投影（含 2 图角标）真正渲染后再量几何，
+       否则会量到切换中的旧快照（旧投影没有多图角标），造成非确定性失败。 */
+    await expect(cardByTitle(page, state.parts.previewable3d.title).locator(".lm-note__kind")).toHaveText("3D 体验");
+    await expect(cardByTitle(page, state.parts.previewable3d.title).locator(".lm-corner-badge--right")).toHaveText("2 图");
 
     const overflow = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth,
@@ -345,9 +349,15 @@ test.describe("改件发现页 · 排序偏好（Batch 02C）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
+    /* 先等列表真正渲染出卡片，再触发 pagehide：否则快照可能为空（切换中的空态），
+       后续 snapshotCount 断言会随机失败。 */
+    await expect(page.locator(".lm-note").first()).toBeVisible();
 
     // 触发一次快照保存（pagehide 是生产里的真实保存时机），拿到"离开时"的快照
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    await expect
+      .poll(async () => page.evaluate((key) => (window.sessionStorage.getItem(key) ? 1 : 0), V3_KEY))
+      .toBe(1);
     const snapshot = await page.evaluate((key) => {
       const raw = window.sessionStorage.getItem(key);
       return raw ? (JSON.parse(raw) as Record<string, unknown> & { sort?: string; items?: unknown[] }) : null;
