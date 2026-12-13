@@ -49,6 +49,14 @@ const planIndexRaw = readFileSync(planIndexPath, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
 const planIndexSha256 = fileSha256(planIndexRaw);
 const manifests = new Map(planIndex.subBatches.map((item) => [item.subBatchId, item]));
+/* 计划驱动（2026-12-14）：轮次与组别从 plan-index 读取，不再硬编码 3 轮 / 两组 / 822 样本。
+   旧 822×3 计划未声明 rounds/groupScope，回落为 3 轮 + 两组，行为与历史一致。 */
+const PLAN_ROUNDS = Number(planIndex.rounds ?? MAX_ROUNDS);
+const PLAN_SCOPE =
+  Array.isArray(planIndex.groupScope) && planIndex.groupScope.length > 0
+    ? planIndex.groupScope.filter((mode) => mode === "off" || mode === "answer")
+    : ["off", "answer"];
+const ACCEPTANCE_PROFILE = planIndex.acceptanceProfile ?? "822x3";
 const fingerprints = fingerprintsPath ? JSON.parse(readFileSync(fingerprintsPath, "utf8")) : null;
 /* 零调用恢复授权：绑定原中止 runId，只允许一份对应结果参与正式评分。 */
 const recoveryAuthorization = recoveryPath
@@ -102,6 +110,12 @@ if (!fingerprints) {
   if (Number(fingerprints.expectedSamples) !== planIndex.expectedSamples) {
     errors.push("冻结指纹样本数与 plan-index 不一致");
   }
+  if ((fingerprints.acceptanceProfile ?? "822x3") !== ACCEPTANCE_PROFILE) {
+    errors.push("冻结指纹验收口径与 plan-index 不一致");
+  }
+  if (Number(fingerprints.rounds ?? MAX_ROUNDS) !== PLAN_ROUNDS) {
+    errors.push("冻结指纹轮次与 plan-index 不一致");
+  }
   for (const item of planIndex.subBatches) {
     const frozen = fingerprints.manifests?.[item.subBatchId];
     if (!frozen) {
@@ -117,14 +131,30 @@ if (!fingerprints) {
   }
 }
 
-/* T3：42 批 / 822 样本 / 每组每轮 137 题，全部按**真实冻结题集**重算。 */
+/* T3：按**真实冻结题集**重算覆盖；样本数与子批数由计划声明，轮次/组别由计划驱动。 */
 {
+  if (!Number.isInteger(PLAN_ROUNDS) || PLAN_ROUNDS < 1 || PLAN_ROUNDS > MAX_ROUNDS) {
+    errors.push(`计划轮次 ${String(planIndex.rounds)} 非法（只允许 1..${MAX_ROUNDS}）`);
+  }
+  if (PLAN_SCOPE.length === 0) errors.push("计划组别为空（至少 off 或 answer）");
+  if (PLAN_ROUNDS === 1 && !planIndex.acceptanceProfile) {
+    errors.push("单轮计划必须声明 acceptanceProfile（不得省略后冒充三轮）");
+  }
+  if (PLAN_ROUNDS === 1 && planIndex.notEquivalentToThreeRounds !== true) {
+    errors.push("单轮计划必须显式声明 notEquivalentToThreeRounds=true");
+  }
   const frozenPerRound = frozenGroupOf.size;
   if (frozenPerRound !== 137) errors.push(`真实冻结题集题数 ${frozenPerRound}，期望 137`);
-  if (planIndex.subBatches.length !== 42) errors.push(`子批数 ${planIndex.subBatches.length}，期望 42`);
-  if (Number(planIndex.expectedSamples) !== 822) errors.push(`索引样本数 ${planIndex.expectedSamples}，期望 822`);
-  for (const mode of ["off", "answer"]) {
-    for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+  const expectedTotal = frozenPerRound * PLAN_ROUNDS * PLAN_SCOPE.length;
+  if (Number(planIndex.expectedSamples) !== expectedTotal) {
+    errors.push(`索引样本数 ${String(planIndex.expectedSamples)}，按计划应为 ${expectedTotal}`);
+  }
+  const declaredBatches = planIndex.subBatches.length;
+  if (Number(planIndex.totalSubBatches) !== declaredBatches) {
+    errors.push(`索引子批数 ${String(planIndex.totalSubBatches)} 与实际清单数 ${declaredBatches} 不一致`);
+  }
+  for (const mode of PLAN_SCOPE) {
+    for (let round = 1; round <= PLAN_ROUNDS; round += 1) {
       const covered = planIndex.subBatches
         .filter((item) => item.mode === mode && Number(item.globalRound) === round)
         .flatMap((item) => item.questionIds);
@@ -461,7 +491,7 @@ for (const [planId, payload] of bySubBatch) {
 
 /* 完整性：按真实冻结题组映射逐条核对。 */
 const merged = {};
-for (const mode of ["off", "answer"]) {
+for (const mode of PLAN_SCOPE) {
   const modeManifests = planIndex.subBatches.filter((item) => item.mode === mode);
   const results = [];
   const missing = [];
@@ -509,7 +539,7 @@ for (const mode of ["off", "answer"]) {
     const expectedInBatch = new Set(manifest.questionIds);
     for (const row of payload.results ?? []) {
       const round = Number(row.repeat);
-      if (!Number.isInteger(round) || round < 1 || round > MAX_ROUNDS || round !== Number(manifest.globalRound)) {
+      if (!Number.isInteger(round) || round < 1 || round > PLAN_ROUNDS || round !== Number(manifest.globalRound)) {
         badRounds.push(`${row.id}#${row.repeat}`);
         continue;
       }
@@ -570,7 +600,12 @@ for (const mode of ["off", "answer"]) {
     batchId: planIndex.batchId,
     mergedAt: new Date().toISOString(),
     knowledgeMode: mode,
-    repeat: MAX_ROUNDS,
+    repeat: PLAN_ROUNDS,
+    acceptanceProfile: ACCEPTANCE_PROFILE,
+    rounds: PLAN_ROUNDS,
+    groupScope: PLAN_SCOPE,
+    supersedes: PLAN_ROUNDS === 1 ? planIndex.supersedes ?? "822x3" : null,
+    notEquivalentToThreeRounds: PLAN_ROUNDS === 1,
     groups: planIndex.groupOrder ?? ["core", "regression", "unseen", "defect", "negative"],
     limit: null,
     smoke: false,
@@ -632,8 +667,8 @@ function representativeDiagnostics(map, mode, which) {
 }
 
 const totalExpected = planIndex.expectedSamples ?? 0;
-const totalActual = merged.off.results.length + merged.answer.results.length;
-const allComplete = merged.off.integrity.complete && merged.answer.integrity.complete && errors.length === 0;
+const totalActual = PLAN_SCOPE.reduce((sum, mode) => sum + (merged[mode]?.results.length ?? 0), 0);
+const allComplete = PLAN_SCOPE.every((mode) => merged[mode]?.integrity.complete === true) && errors.length === 0;
 
 /* 恢复授权必须与"一份中止证据 + 一份恢复结果"严格成对。 */
 if (recoveryAuthorization) {
@@ -652,10 +687,11 @@ if (recoveryAuthorization) {
     }
   }
   if (errors.length > 0) {
-    merged.off.integrity.complete = false;
-    merged.off.status = "INCOMPLETE";
-    merged.answer.integrity.complete = false;
-    merged.answer.status = "INCOMPLETE";
+    for (const mode of PLAN_SCOPE) {
+      if (!merged[mode]) continue;
+      merged[mode].integrity.complete = false;
+      merged[mode].status = "INCOMPLETE";
+    }
   }
 }
 
