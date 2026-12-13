@@ -131,7 +131,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
         likes={likes} section={data.section} manage={canManage}
         onDetail={data.setDetailModel}
-        add={mode==="own" ? () => {setManage(true); openAddNew();} : undefined}
+        add={mode === "own" ? () => { setSection("physical"); setManage(true); openAddNew(); } : undefined}
         onStudio={model=>setStudio(model.id)}
         actions={mode==="own" ? <>
               <Link
@@ -160,6 +160,15 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
           }}
         />
 
+      {studio && !canManage && (
+        <dialog className={styles.studio} aria-label="海报工坊"
+          ref={d=>{if(d && !d.open)d.showModal()}} onClose={()=>setStudio("")}>
+          <button type="button" className={styles.back} onClick={()=>setStudio("")}>返回展柜 ×</button>
+          <CabinetStage models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
+            author={owner.name} own={mode==="own"}/>
+        </dialog>
+      )}
+
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}
       {works ? (
@@ -174,14 +183,6 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         </div>
       ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
-        {studio && !canManage && (
-          <dialog className={styles.studio} aria-label="海报工坊"
-            ref={d=>{if(d && !d.open)d.showModal()}} onClose={()=>setStudio("")}>
-            <button type="button" className={styles.back} onClick={()=>setStudio("")}>返回展柜 ×</button>
-            <CabinetStage models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
-              author={owner.name} own={mode==="own"}/>
-          </dialog>
-        )}
         <PhysicalSection
           filteredModels={canManage ? data.filteredModels : [...data.models].sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt))}
           /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」

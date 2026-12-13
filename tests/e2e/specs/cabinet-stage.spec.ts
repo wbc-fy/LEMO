@@ -65,5 +65,24 @@ test("展台预览、入柜和全员集结", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
+  const banner = page.getByRole("region", { name: "展柜资料" });
+  const tabs = page.getByRole("tablist", { name: "展柜分区" });
+  await tabs.getByRole("tab", { name: /实体收藏/ }).click();
+  await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
+  const title = await banner.getByRole("heading").innerText();
+  const height = await banner.evaluate(el => el.getBoundingClientRect().height);
+  expect(height).toBeGreaterThan(350);
+  for (const name of [/设计作品/, /虚拟收藏/, /收藏集/, /实体收藏/]) {
+    const tab = tabs.getByRole("tab", { name });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(banner.getByRole("heading")).toHaveText(title);
+    expect(await banner.evaluate(el => el.getBoundingClientRect().height)).toBe(height);
+  }
+  await tabs.getByRole("tab", { name: /设计作品/ }).click();
+  await banner.getByRole("button", { name: "海报工坊" }).click();
+  await expect(page.getByRole("dialog", { name: "海报工坊" })).toBeVisible();
   expect(broken).toEqual([]);
 });

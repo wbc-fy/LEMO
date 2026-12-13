@@ -95,7 +95,8 @@ export default function CabinetHeader10({
     ["sets", "收藏集", setsCount],
   ] as const;
   const turn = (step: number) => setSelected(photos[(index + step + photos.length) % photos.length].id);
-  const show = section === "physical" && !manage && !!(current || add);
+  // 镇柜作品属于整个展柜，分区只切换下方列表。
+  const show = !manage && !!(current || add);
   return (
     <>
       <section
