@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { applyProviderCallSettlement, checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
+import { s6Tail, applyProviderCallSettlement, checkRecovery, checkSubBatchReuse, reserveLedger } from "../../scripts/p2g-eval-runner.mjs";
 
 /**
  * 零调用中止的显式恢复机制（仅离线/fake 验证，无真实模型调用）。
@@ -579,4 +579,22 @@ describe("汇总保留中止证据且不重复计分", () => {
     expect(merged.status).toBe("INCOMPLETE");
     expect(merged.recovery).toBeNull();
   });
+});
+
+it("s6 例外只消费原实例的剩余额度，账本变化或重启均拒绝", () => {
+  const dir = "docs/audit/experiments/p2g-formal-flashx-2026-12";
+  const evidence = readFileSync(dir + "/runs/A-off-r1-s6/aborted-result.json", "utf8");
+  const ledgerRaw = readFileSync(dir + "/runs/A-off-r1-s6/ledger-at-stop.json", "utf8");
+  const plan = JSON.parse(readFileSync(dir + "/sub-batches/A-off-r1-s6.json", "utf8"));
+  const agent = JSON.parse(evidence).identity.serverDiagnosticsAtEnd.agent;
+  const input = { evidence, ledgerRaw, plan, agent };
+  const { offset, remaining } = s6Tail(input);
+  expect(plan.questionIds.slice(offset)).toHaveLength(5);
+  expect(plan.questionIds[offset]).toBe("def-u03");
+  expect(remaining).toBe(9);
+  expect(() => s6Tail({ ...input, ledgerRaw: ledgerRaw + " " })).toThrow();
+  expect(() => s6Tail({ ...input, evidence: evidence + " " })).toThrow();
+  expect(() => s6Tail({ ...input, plan: { ...plan, subBatchId: "A-off-r1-s7" } })).toThrow();
+  expect(() => s6Tail({ ...input, agent: { ...agent, calls: { ...agent.calls, startedAt: "new" } } })).toThrow();
+  expect(() => s6Tail({ ...input, agent: { ...agent, evalBudget: { ...agent.evalBudget, used: 16 } } })).toThrow();
 });
