@@ -328,6 +328,32 @@ if ((upUsage?.fields || []).some((f) => f.name === "knowledgeMetrics")) {
   log("✗ 升级后 agent_usage_requests.knowledgeMetrics 就位");
 }
 
+// 先撤销 #138 之后的迁移，让下方两次 down 1 始终针对原目标。
+const newer = allMigrations.filter((f) => f.slice(0, 10) > "1799000000");
+const proofFields = ["claim", "conditions", "evidence", "verifiedBy", "verifiedOn", "testedEvidence", "testedStatus"];
+const links = upgraded.cols.items.find((c) => c.name === "mod_part_kits");
+if (!links?.listRule || !links?.viewRule || !proofFields.every((name) => links.fields.some((f) => f.name === name))) {
+  failures.push("P4 升级缺少适配字段或读规则");
+}
+if (newer.length) {
+  const down = spawnSyncPb(["migrate", "down", String(newer.length), `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+  if (down.status !== 0) throw new Error("回滚 #138 后续迁移失败");
+  const beforeFits = path.join(tmpRoot, "migrations-before-fits");
+  fs.mkdirSync(beforeFits);
+  for (const f of allMigrations) {
+    if (!newer.includes(f)) fs.copyFileSync(path.join(migrationsDir, f), path.join(beforeFits, f));
+  }
+  const cols = await withServer(upgradeDir, 18116, beforeFits, async (base, token) =>
+    (await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } })).json(),
+    ["--automigrate=false"]);
+  const restored = cols.items.find((c) => c.name === "mod_part_kits");
+  if (restored?.listRule !== "" || restored?.viewRule !== "" ||
+      restored.fields.some((f) => proofFields.includes(f.name)) ||
+      !cols.items.find((c) => c.name === "agent_usage_requests")?.fields.some((f) => f.name === "knowledgeMetrics")) {
+    failures.push("P4 回滚未还原旧关联结构或误删知识指标");
+  } else log("✓ P4 回滚还原旧关联字段与规则，保留知识指标");
+}
+
 const downOne = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
 if (downOne.status === 0) log("✓ #138 单批回滚：down 1 成功（仅撤销 knowledgeMetrics）");
 else {
@@ -338,7 +364,7 @@ else {
 const singleRollbackDir = path.join(tmpRoot, "migrations-single");
 fs.mkdirSync(singleRollbackDir, { recursive: true });
 for (const f of allMigrations) {
-  if (!f.startsWith("1799000000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(singleRollbackDir, f));
+  if (f.slice(0, 10) < "1799000000") fs.copyFileSync(path.join(migrationsDir, f), path.join(singleRollbackDir, f));
 }
 const single = await withServer(upgradeDir, 18115, singleRollbackDir, async (base, token) => {
   const get = async (path) => (await fetch(base + path, { headers: { Authorization: token } })).json();
@@ -394,7 +420,7 @@ else {
 const rollbackDir = path.join(tmpRoot, "migrations-rollback");
 fs.mkdirSync(rollbackDir, { recursive: true });
 for (const f of allMigrations) {
-  if (!f.startsWith("1798900000") && !f.startsWith("1799000000")) {
+  if (f.slice(0, 10) < "1798900000") {
     fs.copyFileSync(path.join(migrationsDir, f), path.join(rollbackDir, f));
   }
 }

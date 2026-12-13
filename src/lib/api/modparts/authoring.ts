@@ -2,7 +2,7 @@ import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPho
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart, ModPlacement } from "../../types";
 import type { Row } from "../core";
-import { modPartRowSchema, parseRow } from "../../schemas";
+import { fitDeclarationSchema, modPartRowSchema, parseRow } from "../../schemas";
 
 /* ============================================================
  * M1-e 写路径 —— 设计师自助投稿
@@ -258,7 +258,10 @@ export async function getMyModPart(partId: string): Promise<StepResult<ModPart>>
     if (p.authorId !== owner) return fail("只能编辑自己的改件");
     const links = await listRows("mod_part_kits", `partId=${q(partId)}`);
     const kitIds = links.flatMap((link) => typeof link.kitId === "string" && link.kitId ? [link.kitId] : []);
-    return { ok: true, data: { ...p, kitIds, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
+    const declarations = Object.fromEntries(links.map((link) => [String(link.kitId), fitDeclarationSchema.parse(link)]));
+    const lockedKits = links.filter((link) => link.testedStatus || link.verifiedBy || link.verifiedOn || link.testedEvidence)
+      .map((link) => String(link.kitId));
+    return { ok: true, data: { ...p, kitIds, declarations, lockedKits, effectPhotos: derivePhotoList(raw, "effectPhotos") } };
   } catch (e) {
     return fail(pbErrorText(e, "读不到这条投稿（可能已被删除）"));
   }
