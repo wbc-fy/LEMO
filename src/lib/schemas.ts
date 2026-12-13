@@ -173,7 +173,9 @@ export const kitSchema = z.object({
   id: z.string(),
   name: z.string(),
   brand: textOpt,
-  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).optional(),
+  // PB 未选等级返回空字符串，不能因此丢掉已收录机体。
+  grade: z.preprocess((v) => v === "" || v == null ? undefined : v,
+    z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).optional()),
   scale: textOpt,
   intro: textOpt,
 });
@@ -483,3 +485,26 @@ export function parseRow<T>(schema: z.ZodType<T>, row: unknown): T | null {
 export function parseRows<T>(schema: z.ZodType<T>, rows: unknown[]): T[] {
   return rows.map((r) => parseRow(schema, r)).filter((v): v is T => v !== null);
 }
+
+const fitStatus = z.enum(["confirmed", "conditional", "unverified", "incompatible"]);
+export const fitDeclarationSchema = z.object({
+  claim: fitStatus.catch("unverified"),
+  conditions: z.string().trim().max(240).catch(""),
+  evidence: z.string().trim().max(320).catch(""),
+});
+
+export const publicFitsSchema = z.object({
+  items: z.array(fitDeclarationSchema.extend({
+    partId: z.string().length(15), title: z.string(), author: z.string(), handle: z.string(),
+    kitId: z.string().length(15), name: z.string(), status: fitStatus,
+    test: z.object({
+      by: z.string().trim().min(1), date: z.iso.date(), evidence: z.string().trim().min(1),
+    }).nullable(),
+  }).refine((row) => {
+    if (row.status === "unverified") return true;
+    if (row.status === "confirmed") return !!row.test && !row.conditions && row.claim !== "incompatible";
+    if (row.status === "conditional" && !row.conditions) return false;
+    return !!row.test || (row.claim === row.status && !!row.evidence);
+  })),
+  hasMore: z.boolean(),
+});

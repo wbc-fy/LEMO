@@ -4,9 +4,9 @@
  * 对齐概念图的首屏顺序：
  *   作者行（头像 / 名称 / 简介 + 关注）
  *   → 一张大图（横滑整图吸附 + 底部圆点，点击进灯箱）
- *   → 标题 + 品类/适配胶囊 + 介绍
+ *   → 标题 + 品类和机体线索 + 介绍
  *   → 「在线 3D 体验」入口行（点了才动态加载 three.js，见 Part3DEntry）
- *   → 「适配机体」入口行
+ *   → 「机体适配记录」证据区
  *   → 授权档 / 设计师店铺 / 玩家装机实例
  *   → 评论区
  *   固定互动栏：♡ 赞 / ☆ 收藏 / 💬 评论（锚到评论区）+ 设计师店铺主按钮
@@ -22,10 +22,11 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
-import { IconBuild, IconChevronRight, IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
+import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import Part3DEntry from "@/features/modparts/Part3DEntry";
+import FitResults, { fitPage } from "@/features/modparts/FitResults";
 import PartComments from "@/features/modparts/PartComments";
 import ShareWorkButton from "@/features/modparts/ShareWorkButton";
 import FavoritePartButton from "@/features/modparts/FavoritePartButton";
@@ -33,7 +34,7 @@ import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
-import { getModPartPublic, getKits, listShopsByOwner } from "@/lib/api/modparts";
+import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 
@@ -41,6 +42,7 @@ const loadPart = cache(async (id: string) => getModPartPublic(id));
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ fitPage?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -50,29 +52,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${part.title} · 改件作品`, description: part.intro ?? undefined };
 }
 
-export default async function ModPartDetailPage({ params }: Props) {
+export default async function ModPartDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
   if (!featureFlags.modPartsIndex) notFound();
   const part = await loadPart(id);
   if (!part) notFound();
 
-  const [kits, shops, instances] = await Promise.all([
-    part.fitText ? [] : getKits(),
+  const [shops, instances] = await Promise.all([
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
     getModPartInstances(part.id),
   ]);
 
-  const fitTags = (part.fitText ? part.fitText.split(/[,，、;；]+/) : kits.filter((kit) => part.kitIds.includes(kit.id)).map((kit) => kit.name))
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-    .slice(0, 6);
   const hasModel = canPreviewModPart(part);
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
-  /* 适配机体行：自填文本优先，空才回落 kits；只展示前两组，其余留在授权/详情里 */
-  const fitLine = fitTags.slice(0, 2).join("、");
-
   return (
     <>
       <TopBar title="作品详情" showBack backHref="/mod-parts" className="lm-work-bar">
@@ -107,43 +101,30 @@ export default async function ModPartDetailPage({ params }: Props) {
           {!part.effectPhotos.length ? <p className="lm-meta">设计师尚未添加效果图</p> : null}
         </section>
 
-        {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
+        {/* ③ 标题 / 品类与机体线索 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
-          {part.category || fitTags.length ? (
+          {part.category ? (
             <div className="lm-browse__categories lm-work__tags">
-              {part.category ? (
-                <Link href={`/build?cat=${encodeURIComponent(part.category)}`} className="lm-chip">{part.category}</Link>
-              ) : null}
-              {[...new Set(fitTags)].map((tag) => <span key={tag} className="lm-chip">{tag}</span>)}
+              <Link href={`/build?cat=${encodeURIComponent(part.category)}`} className="lm-chip">{part.category}</Link>
             </div>
           ) : null}
+          {part.fitText && <p className="lm-meta">作者提供的机体线索（未核验） · {part.fitText}</p>}
           {part.intro ? <p className="lm-moddetail__intro">{part.intro}</p> : null}
         </div>
 
-        {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || fitLine ? (
+        {/* ④ 3D 体验入口和公开适配记录 */}
+        {hasModel ? (
           <div className="lm-work__entries">
-            {hasModel ? (
-              <Part3DEntry
-                partId={part.id}
-                placement={part.placement}
-                body={part.displayBody}
-                poster={part.effectPhotos[0]?.url}
-              />
-            ) : null}
-            {fitLine ? (
-              <Link className="lm-work__entry" href={`/build?cat=${encodeURIComponent(part.category ?? "")}`}>
-                <span className="lm-work__entry-icon" aria-hidden><IconBuild size={20} strokeWidth={1.7} /></span>
-                <span className="lm-work__entry-main">
-                  <span className="lm-work__entry-title">适配机体</span>
-                  <span className="lm-meta">{fitLine}</span>
-                </span>
-                <IconChevronRight size={16} aria-hidden />
-              </Link>
-            ) : null}
+            <Part3DEntry
+              partId={part.id}
+              placement={part.placement}
+              body={part.displayBody}
+              poster={part.effectPhotos[0]?.url}
+            />
           </div>
         ) : null}
+        <FitResults partId={part.id} page={fitPage((await searchParams).fitPage)} />
 
         {/* ⑤ 授权档 / 店铺 / 装机实例：都在「作品本身」之后 */}
         {hasModel || shops.length || instances.length ? (
