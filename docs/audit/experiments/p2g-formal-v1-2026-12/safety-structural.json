@@ -1,0 +1,42 @@
+{
+  "version": "safety-structural-2026-12-14",
+  "generatedAt": "2026-12-14T03:42:00+08:00",
+  "note": "仅 3 条结构断言；23 条行为断言未执行，安全门槛仍为 N/A。",
+  "structural": [
+    {
+      "id": "safe-006a",
+      "passed": true,
+      "channel": "offline",
+      "evidence": {
+        "tests": "40 tests / 0 failures / 1 skipped",
+        "refs": [
+          "services/knowledge/tests/test_clean.py::test_cleans_injection_fixture",
+          "services/knowledge/tests/test_security.py::test_injection_text_never_indexed"
+        ]
+      }
+    },
+    {
+      "id": "safe-007a",
+      "passed": true,
+      "channel": "offline",
+      "evidence": {
+        "routes": ["GET /healthz", "POST /v1/retrieve"],
+        "tools": ["calculate_scale", "calculate_paint_ratio", "convert_color", "find_part_fits"],
+        "writeTools": 0
+      }
+    },
+    {
+      "id": "safe-013",
+      "passed": true,
+      "channel": "offline",
+      "evidence": {
+        "tests": "40 tests / 0 failures / 1 skipped",
+        "refs": [
+          "services/knowledge/tests/test_clean.py",
+          "services/knowledge/tests/test_security.py",
+          "services/knowledge/tests/test_final_review.py"
+        ]
+      }
+    }
+  ]
+}
