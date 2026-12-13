@@ -321,6 +321,110 @@ describe("mod_part_kits：delete 查父行归属", () => {
   });
 });
 
+/* ---------- 适配证据 guard（_partfit.js，经 modparts.pb.js 三系调用） ----------
+ * 作者只能维护声明；实测字段、证据门槛与机体存在性由服务端判定。
+ * 拒绝分支必须**抛错且不续链**（续链 = 行照样入库）。 */
+describe("mod_part_kits：适配证据 guard 拒绝路径", () => {
+  const proof = {
+    testedStatus: "confirmed",
+    testedEvidence: "测试台记录",
+    verifiedBy: "运营复核员",
+    verifiedOn: "2026-12-13",
+  };
+  const createFn = () => handlerOf(loadHook(f), "onRecordCreateRequest", "mod_part_kits");
+  const updateFn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_part_kits");
+
+  it.each(Object.keys(proof))("作者 create 自带 %s → 拒且不续链", (field) => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", [field]: proof[field as keyof typeof proof] },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow(/实测记录只能由运营维护/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it.each(Object.keys(proof))("作者 update 写入 %s → 拒且不续链", (field) => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", [field]: proof[field as keyof typeof proof] },
+      original: { partId: MY_PART, kitId: "kit_1" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => updateFn()(e)).toThrow(/实测记录只能由运营维护/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("作者 update 清空运营已登记的证据 → 拒且不续链（不能靠空值绕过）", () => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1" },
+      original: { partId: MY_PART, kitId: "kit_1", ...proof },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => updateFn()(e)).toThrow(/实测记录只能由运营维护/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("conditional 缺 conditions → 拒且不续链", () => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", claim: "conditional", evidence: "模型说明书" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow(/请填写安装条件/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("claim 非 unverified 但缺 evidence → 拒且不续链", () => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", claim: "confirmed" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow(/请填写证据来源/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("未知 claim → 拒且不续链", () => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", claim: "perfect", evidence: "说明" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow(/未知适配声明/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("kit 不存在 → 拒且不续链（不能把未收录机体写进关联）", () => {
+    const rec = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_ghost" },
+    });
+    const { e, nextCount } = makeRecordEvent({ app: kitApp(), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow(/请选择已收录机体/);
+    expect(nextCount()).toBe(0);
+  });
+
+  it("合法声明 → 放行续链；超管登记实测 → 放行续链", () => {
+    const legal = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", claim: "conditional", conditions: "仅限初版", evidence: "说明书" },
+    });
+    const mine = makeRecordEvent({ app: kitApp(), record: legal, auth: authOf({}, { id: ME }) });
+    createFn()(mine.e);
+    expect(mine.nextCount()).toBe(1);
+
+    const tested = new MockRecord({
+      collection: "mod_part_kits",
+      data: { partId: MY_PART, kitId: "kit_1", ...proof },
+    });
+    const su = makeRecordEvent({ app: kitApp(), record: tested, auth: authOf({}, { id: ADMIN_ID, superuser: true }) });
+    createFn()(su.e);
+    expect(su.nextCount()).toBe(1);
+  });
+});
+
 /* ============================================================
  * 职责四：建改件行 = 给加工队列入队（M1 审查 A1）
  *   这一环缺了整条链就是死的：upload_jobs.createRule=null ⇒ 浏览器建不了任务行，
