@@ -12,12 +12,11 @@
 | PR #163 `docs/p2g-single-round-acceptance` | 单轮 274 验收方案、A 半程报告、2C2G 生产部署清单、Release Checklist/G0-B/资源闸门修订、计划驱动汇总器、B-answer 7 子批清单与指纹 | 已合入 |
 | PR #158 `codex/lemo-p4-pilot` | P4 改件适配四态、双向查询、证据隔离、`partfit` 钩子与迁移；**已按审查修正 `?=` 规则并补 2+2 夹具** | 已合入 |
 | PR #159 `codex/lemo-p3-pilot` | P3 首批 50 款档案 + 10 篇原创制作知识；**已按审查去掉 PB 实测误述、区分诊断夹具与发布审批、支持 HG/PG 契约、补撤权测试** | 已合入 |
-| `feat/knowledge-100-70` | **知识库扩充到 105 款档案 / 70 篇文档**：batch-3 50 款 HG（16 条逐条抽查一致，34 条待复核）、batch-4 5 款 PG（逐条核对）、60 篇新文档（含 20 篇本轮新写） | 已合入 |
+| `feat/knowledge-100-70` | **知识库扩充到 105 款档案 / 70 篇文档**：batch-3 50 款 HG **全部逐条核验一致**、batch-4 5 款 PG（逐条核对）、60 篇新文档（含 20 篇本轮新写） | 已合入 |
 | `feat/partfit-agent-tool` | **小乐只读工具 `find_part_fits`**：按机体/改件查已发布适配，四态原样消费、歧义不猜、草稿/私有字段不返回；含离线身份映射审计脚本 | 已合入 |
 
-知识库口径：105 款中 **55 款已逐条核验**（batch-1/2 的 50 款 + batch-4 的 5 款 PG），
-batch-3 的 50 款为"来源已登记、16 条抽查一致、34 条待逐条复核"；`publication=pending`，
-正式索引契约（`review_status`/`visibility`）仍未扩展（P3-B 阻断项）。
+知识库口径：**105 款全部逐条核验**（batch-1/2 50 款 + batch-3 50 款 HG + batch-4 5 款 PG），
+`publication=pending`，正式索引契约（`review_status`/`visibility`）仍未扩展（P3-B 阻断项）。
 
 P4 口径：工具与审计脚本已接入，但**未取得真实身份快照**，也未做 50 组真实适配证据抽查；
 `find_part_fits` 的单测使用注入 fake，默认 PB 路径未做真库联调。

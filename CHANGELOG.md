@@ -34,9 +34,9 @@
 
 ## 未发布 · 知识库扩充到 105 款 / 70 篇（2026-12-14）
 
-- batch-3：50 款 HG（16 条逐条抽查一致，34 条待逐条复核）；batch-4：5 款 PG（逐条核对品番/日文名/发售日）。
+- batch-3：50 款 HG **全部逐条核验一致**（34 条补核 + 前 16 条；无修正/移除）；batch-4：5 款 PG（逐条核对品番/日文名/发售日）。
 - 60 篇新文档（40 篇原草稿补声明 + 20 篇新写），总计 70 篇；每篇原创声明/许可/审核/来源。
-- `pilot.json` 登记 74 条；README 明确 55 款逐条核验、batch-3 未全部核验、`publication=pending`、P3-B 契约阻断项。
+- `pilot.json` 登记 74 条；README 明确 105 款均已逐条核验、`publication=pending`、P3-B 契约阻断项。
 - 验证：pytest 15 passed/1 skipped；`load_drafts` = 105 products / 175 documents。
 
 ## 未发布 · V1.0 单轮精简验收口径（2026-12-14）
