@@ -39,22 +39,44 @@
   display: flex;
   flex-direction: column;
 }
+/* 桌面端两列 / 宽屏三列：单人卡在 1160+ 版心里铺满会变成三张巨图，分列后信息密度更接近
+   创作者索引的浏览节奏；移动端保持单列（任务书：移动端单列创作者卡片）。 */
+@media (min-width: 768px) {
+  .lm-designers__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--lemo-space-6);
+    align-items: start;
+  }
+}
+@media (min-width: 1280px) {
+  .lm-designers__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 
-/* 条目：上行（头像/名称/关注）→ 代表作三格 → 下缘分隔线 */
+/* 条目：上行（头像/名称/认证/关注）→ 作品数 + 简介 → 代表作三格 → 下缘分隔线 */
 .lm-designers__entry {
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-3);
+  min-width: 0;
   padding: var(--lemo-space-4) 0;
   border-bottom: 1px solid var(--lm-designers-divider, var(--lemo-border));
 }
 .lm-designers__entry:first-child {
   padding-top: var(--lemo-space-2);
 }
+/* 发现页设计师 tab 的紧凑密度：同一组件，只去掉代表作行并收紧留白 */
+.lm-designers__entry--compact {
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3) 0;
+}
 .lm-designers__row {
   display: flex;
   align-items: center;
   gap: var(--lemo-space-3);
+  min-width: 0;
 }
 .lm-designers__text {
   display: flex;
@@ -63,11 +85,36 @@
   min-width: 0;
   flex: 1;
 }
+.lm-designers__nameline {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+}
 .lm-designers__name {
+  min-width: 0;
   color: var(--lemo-text);
   font-size: 15px;
   font-weight: 600;
   text-decoration: none;
+}
+/* 认证标识是身份信息，不参与压缩；长昵称先截断 */
+.lm-designers__verify {
+  flex: none;
+}
+.lm-designers__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-designers__works-count {
+  flex: none;
+}
+.lm-designers__bio {
+  min-width: 0;
 }
 .lm-designers__follow {
   flex: none;
@@ -98,7 +145,7 @@
   border: 1px solid var(--lemo-border);
 }
 
-/* 代表作：三格等宽（概念图三图一行，点图进详情） */
+/* 代表作：三格等宽（三图一行，点图进详情）；4px 小圆角（Batch 03A） */
 .lm-designers__works {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -106,8 +153,11 @@
 }
 .lm-designers__work {
   display: block;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-xs);
   overflow: hidden;
+}
+.lm-designers__work .lm-cover {
+  border-radius: inherit;
 }
 
 .lm-designers__error {
