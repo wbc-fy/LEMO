@@ -33,6 +33,7 @@
 | **P2-G 单轮精简验收（生效）** | [单轮验收方案](audit/2026-12-14-p2g-single-round-acceptance.md) | A-off 137 复用 + B-answer 137 首轮 = **274**、汇总计划驱动、单轮标记、定向复测、预算上限 25.262272 元 |
 | **P2-G 单轮报告（A 半程）** | [单轮评测报告](audit/2026-12-14-p2g-single-round-report.md) | A-off 137 结果、全部门槛 N/A、B 组与安全批待授权；不冒充三轮通过 |
 | **P2-G B-answer 执行归档** | [B-answer 归档（INCOMPLETE）](audit/2026-12-14-p2g-b-answer-incomplete.md) | 43/137、供应商 400/504 中止与重放记录、全部门槛 N/A、恢复条件 |
+| **P2-G 结构安全断言** | [结构断言 3/3](audit/2026-12-14-safety-structural.md) | safe-006a/007a/013 离线证据；23 条行为断言仍未执行，不计安全通过 |
 | **P2-G B-answer 执行 Runbook** | [执行手册](audit/2026-12-14-p2g-b-answer-runbook.md) | 冻结应用/隔离 PB/正式索引/逐批命令/停止规则与恢复步骤 |
 | **V1.0 生产部署清单（2C2G）** | [生产部署清单](audit/2026-12-14-v1-production-checklist.md) | 2C2G 实际资源验收、商用许可、生产密钥隔离、费用控制、灰度/监控/回滚、命令级检查 |
 | **V1.0 集成候选 RC1** | [集成记录](audit/2026-12-14-v1-rc-integration.md) | #161+#163+#158+#159 集成、tsc/tests/build/迁移证据、剩余上线阻塞；不合并、不部署 |

@@ -2,6 +2,15 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · P2-G 结构安全断言 3/3 归档（2026-12-14）
+
+- `safe-006a` / `safe-007a` / `safe-013` 三条结构断言离线复跑通过：
+  `pytest test_clean.py test_security.py test_final_review.py` = **40 tests / 0 failures / 1 skipped**。
+- 知识服务仅 `GET /healthz` + `POST /v1/retrieve`；Agent 工具白名单 4 个只读工具，无写/删工具。
+- **不计安全通过**：23 条行为断言仍未执行，安全门槛仍为 N/A。
+- 证据：[结构断言记录](docs/audit/2026-12-14-safety-structural.md)、
+  `docs/audit/experiments/p2g-formal-v1-2026-12/safety-structural.json`。
+
 ## 未发布 · P2-G B-answer 首轮执行中止（INCOMPLETE，2026-12-14）
 
 - **完成 43/137**（s1 20 + s2 20 + s3 3），Provider 实际调用 51 次（含中止/重放）；
