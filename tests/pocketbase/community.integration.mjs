@@ -2514,12 +2514,24 @@ test("孤儿快照：真实 Pb 方法 + 真实 HTTP 读取链路（只读）", {
 test("P4 适配双向查询、实测归属与公开撤回", async (t) => {
   const { api: guest, superuser } = await startPocketBase(t);
   const password = randomBytes(18).toString("hex");
+  const otherPassword = randomBytes(18).toString("hex");
+  const adminPassword = randomBytes(18).toString("hex");
   const handle = "fit_author";
+  /* 2 kit + 2 part（1 published + 1 draft）+ 非作者账号：1+1 夹具测不出规则里
+     `@collection...= partId` 的 match-all 误判（partId/kitId 是 text，不是 RelationField）。 */
   await superuser.create("users", { handle, name: "夹具作者", password, passwordConfirm: password });
+  await superuser.create("users", { handle: "fit_other", name: "其他用户", password: otherPassword, passwordConfirm: otherPassword });
+  await superuser.create("users", { handle: "fit_admin", name: "运营", password: adminPassword, passwordConfirm: adminPassword, verified: true, isAdmin: true });
   const author = await guest.signIn("users", handle, password);
+  const other = await guest.signIn("users", "fit_other", otherPassword);
+  const admin = await guest.signIn("users", "fit_admin", adminPassword);
   const { id: kitId } = await superuser.create("kits", { name: "隔离测试机体", grade: "HG" });
+  const { id: kit2Id } = await superuser.create("kits", { name: "隔离测试机体二", grade: "MG" });
   const { id: partId } = await superuser.create("mod_parts", {
-    authorId: author.user.id, title: "隔离测试改件", glbKey: "fixture.glb", status: "draft", license: "online",
+    authorId: author.user.id, title: "隔离测试草稿改件", glbKey: "fixture-draft.glb", status: "draft", license: "online",
+  });
+  const { id: publishedPartId } = await superuser.create("mod_parts", {
+    authorId: author.user.id, title: "隔离测试已发布改件", glbKey: "fixture.glb", status: "published", license: "online",
   });
   const table = "mod_part_kits";
   const pair = { kitId, partId };
@@ -2528,37 +2540,90 @@ test("P4 适配双向查询、实测归属与公开撤回", async (t) => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return res.body.items;
   };
+  const ids = (items) => items.map((i) => i.partId).sort();
   const proof = { testedStatus: "confirmed", testedEvidence: "测试台记录", verifiedBy: "夹具复核员",
     verifiedOn: new Date().toISOString().slice(0, 10) };
+
+  /* 作者不能自填实测字段、条件缺条件、声明缺证据；kit 不存在也拒（真实 PB + 服务端钩子）。 */
   rejected(await author.tryCreate(table, { ...pair, ...proof }), 400);
   rejected(await author.tryCreate(table, { ...pair, claim: "conditional", evidence: "说明" }), 400);
   rejected(await author.tryCreate(table, { ...pair, claim: "confirmed" }), 400);
-  const link = await author.create(table, pair);
-  assert.equal((await author.list(table, "")).length, 1);
-  assert.deepEqual(await guest.list(table, ""), []);
+  rejected(await author.tryCreate(table, { partId, kitId: "kit0000000000x" }), 400);
+
+  const publishedLink1 = await author.create(table, { partId: publishedPartId, kitId });
+  const publishedLink2 = await author.create(table, { partId: publishedPartId, kitId: kit2Id });
+  const link = await author.create(table, pair); // 草稿关联：仅作者与管理员可见
+
+  /* 游客：只能看到已发布改件的 2 条关联（2 个机体都在），draft 关联不可见。 */
+  const guestLinks = await guest.list(table, "");
+  assert.deepEqual(guestLinks.map((row) => row.id).sort(), [publishedLink1.id, publishedLink2.id].sort());
   rejected(await guest.tryGet(table, link.id), 404);
-  assert.deepEqual(await query({ kitId }, author), []);
+
+  /* 作者：本人草稿关联照常可读（续编回填机体），列表 3 条。 */
+  assert.equal((await author.list(table, "")).length, 3);
+  /* 非作者登录用户：看不到别人的 draft；管理员（isAdmin，非超管）能看全 3 条。 */
+  assert.deepEqual((await other.list(table, "")).map((row) => row.id).sort(),
+    [publishedLink1.id, publishedLink2.id].sort());
+  rejected(await other.tryGet(table, link.id), 404);
+  assert.equal((await admin.list(table, "")).length, 3);
+  rejected(await admin.tryUpdate(table, link.id, { claim: "confirmed" }), 400);
+
+  /* 公开查询始终只返回 published 父行，即使请求者是作者本人。 */
+  assert.deepEqual(ids(await query({ kitId }, author)), [publishedPartId]);
+  assert.deepEqual(ids(await query({ kitId })), [publishedPartId]);
+  /* 反查（/build?kit= 的底层列表）：游客按 kitId 读关联得到非空且不含 draft 关联。 */
+  const reverse = await guest.list(table, `kitId="${kitId}"`);
+  assert.deepEqual(reverse.map((row) => row.id), [publishedLink1.id]);
+
   await superuser.update("mod_parts", partId, { status: "published" });
-  assert.equal((await query({ kitId }))[0].status, "unverified");
+  /* 发布后 getMyModPart 等价链路：作者读回作品行 + partId 过滤的 kitIds 非空。 */
+  const myPart = await author.get("mod_parts", partId);
+  assert.equal(myPart.status, "published");
+  const myLinks = await author.list(table, `partId="${partId}"`);
+  assert.deepEqual(myLinks.map((row) => row.kitId), [kitId]);
+  /* 发布后双向查询同时非空：按 kit 和按 part 都能查到两条 published 关联。 */
+  assert.deepEqual(ids(await query({ kitId })), [partId, publishedPartId].sort());
+  assert.equal((await query({ partId }))[0].status, "unverified");
+
   await author.update(table, link.id, { claim: "confirmed", evidence: "个人声明" });
   assert.equal((await query({ partId }))[0].status, "unverified");
   await author.update(table, link.id, { claim: "conditional", conditions: "仅指定版本" });
-  assert.equal((await query({ kitId }))[0].status, "conditional");
+  assert.equal((await query({ partId }))[0].status, "conditional");
   await author.update(table, link.id, { claim: "incompatible", conditions: "", evidence: "反证" });
-  assert.equal((await query({ kitId }))[0].status, "incompatible");
+  assert.equal((await query({ partId }))[0].status, "incompatible");
   rejected(await author.tryUpdate(table, link.id, proof), 400);
   await superuser.update(table, link.id, { claim: "unverified", ...proof });
   const rows = await query({ partId });
-  assert.deepEqual(rows, await query({ kitId }));
+  assert.equal(rows.length, 1);
   assert.equal(rows[0].status, "confirmed");
   assert.equal(rows[0].test.by, proof.verifiedBy);
+  assert.deepEqual(ids(await query({ kitId })), [partId, publishedPartId].sort());
   rejected(await author.tryUpdate(table, link.id, { ...proof, testedStatus: "", verifiedBy: "", testedEvidence: "", verifiedOn: "" }), 400);
+
+  /* verifiedOn 未来/非法日期（超管写过也不确认）。 */
+  await superuser.update(table, link.id, { verifiedOn: "2999-01-01" });
+  assert.equal((await query({ partId }))[0].status, "unverified");
+  assert.equal((await query({ partId }))[0].test, null);
+  await superuser.update(table, link.id, { verifiedOn: "2026-13-40" });
+  assert.equal((await query({ partId }))[0].status, "unverified");
+  await superuser.update(table, link.id, { ...proof });
+  assert.equal((await query({ partId }))[0].status, "confirmed");
+
+  /* 机体版本变化后旧实测失效；改回日期不复活。 */
+  await superuser.update("kits", kitId, { name: "隔离测试机体改名" });
+  assert.equal((await query({ partId }))[0].status, "unverified");
+  assert.equal((await query({ partId }))[0].test, null);
+
   rejected(await author.tryRemove(table, link.id), 400);
-  await superuser.update("mod_parts", partId, { title: "新版本" });
-  assert.equal((await query({ kitId }))[0].status, "unverified");
   await superuser.update("mod_parts", partId, { status: "hidden" });
+  /* 下架改件不得对非作者可见：作者仍能续编读回自己的关联，游客/他人/公开查询都看不到。 */
   assert.deepEqual(await query({ partId }), []);
-  assert.deepEqual(await query({ kitId }), []);
-  assert.deepEqual(await guest.list(table, ""), []);
+  assert.deepEqual(ids(await query({ kitId })), [publishedPartId]);
+  assert.deepEqual((await guest.list(table, "")).map((row) => row.id).sort(),
+    [publishedLink1.id, publishedLink2.id].sort());
+  assert.deepEqual((await other.list(table, "")).map((row) => row.id).sort(),
+    [publishedLink1.id, publishedLink2.id].sort());
+  assert.equal((await author.list(table, `partId="${partId}"`)).length, 1);
+  assert.equal((await admin.list(table, "")).length, 3);
   rejected(await guest.request("POST", "/api/lemo/part-fits/query", pair), 400);
 });
