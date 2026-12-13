@@ -153,7 +153,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     await page.locator(".lm-search__input").fill("多品类");
     await expect.poll(() => cardIds(page)).toEqual(idsOf(expected));
 
-    // 作品类型：当前夹具无 3D 作品 → 诚实空态；图文展示回到 13 件（两个品类）
+    // 作品类型：3D 体验（机娘/手办里没有 3D 作品 → 诚实空态）；图文展示回到 13 件（两个品类）
     await page.getByRole("tab", { name: "3D 体验" }).click();
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
     await page.getByRole("tab", { name: "图文展示" }).click();

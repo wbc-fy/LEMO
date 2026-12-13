@@ -1,4 +1,4 @@
-﻿import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
+import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
   demoLocal,
   deriveAvatarCover,
@@ -27,13 +27,16 @@ export interface ModPartCatalog {
 
 const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
 
-/** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody/processedKey 由
- *  详情/体验浮层经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
+/** B3 卡片摘要列：卡片只消费这些（intro/placement/displayBody 由详情/体验浮层
+ *  经 getModPartPublic 再取）。fields 走 PB 服务端投影，列表 payload
  *  不再背全行；status 保留供消费端判态（schema 缺值会兜 draft，不能省）。
  *  collectionId/collectionName 必请求：PB 投影只回请求列+id，缺系统列会让
- *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。 */
+ *  getURL 派生不出直链 → 列表封面全落渐变占位（2026-11-24 生产实锤）。
+ *  processedKey 也请求：卡片的「3D 体验」角标与 kind=model 的服务端筛选共用
+ *  canPreviewModPart；缺这一列时，加工完成但 glbKey 仍是 ticket 路径的作品
+ *  会在列表里被判成不可预览（Batch 02C 与 previewableModPartFilter 对齐）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,effectPhotos,coverFocus,created,likeCount";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {

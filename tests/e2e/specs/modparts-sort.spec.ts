@@ -275,7 +275,7 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     // 顺序 = 全量服务端顺序（13 件不足一页，无需翻页）
     expect(ids).toEqual(expectIds);
 
-    // 3D 体验：夹具无 3D 作品 → 诚实空态（排序控件仍在，但列表为空）
+    // 3D 体验：当前关键词下没有 3D 作品 → 诚实空态（排序控件仍在，但列表为空）
     await page.getByRole("tab", { name: "3D 体验" }).click();
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
     await expect(page.locator(".lm-discovery__sort")).toBeVisible();

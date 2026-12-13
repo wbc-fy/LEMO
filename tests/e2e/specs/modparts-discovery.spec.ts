@@ -161,8 +161,9 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     // 真实坐标：点盒子右上角内 6px（不是居中点）
     await page.mouse.click(box.x + box.width - 6, box.y + 6);
     await expect(modelTab).toHaveAttribute("aria-selected", "true");
-    // E2E 夹具没有 3D 作品 → 诚实空态
-    await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
+    // Batch 02C 夹具含 1 件可预览的 3D 作品；列表只给它上「3D 体验」角标
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
 
     // 再点另一个 tab 的左下角
     const photoTab = page.getByRole("tab", { name: "图文展示" });
@@ -327,13 +328,15 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     expect(new Set(labels).size).toBe(total);
     await expect(more).toHaveCount(0);
 
-    // 筛选：3D 体验 → 夹具无 3D 作品，诚实空态；图文展示 → 回到第一页
+    // 筛选：3D 体验 → 夹具只有 1 件可预览 3D；图文展示 → 回到第一页
     await page.getByRole("tab", { name: "3D 体验" }).click();
-    await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
-    await expect(page.locator(CARD)).toHaveCount(0);
+    await expect(page.locator(CARD)).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
     await page.getByRole("tab", { name: "图文展示" }).click();
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
-    await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("图文展示");
+    // Batch 02C 角标降噪：图文作品不再默认挂「图文展示」角标（读屏语义仍在 aria-label）
+    await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveCount(0);
+    await expect(page.locator(CARD).first()).toHaveAttribute("aria-label", /（图文展示）$/);
 
     // 品类胶囊：全部作品 + 高达/机甲（夹具作品都在这个品类）→ 仍为第一页
     await page.locator(".lm-discovery__cat", { hasText: "高达/机甲" }).first().click();

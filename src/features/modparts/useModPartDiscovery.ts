@@ -19,6 +19,8 @@
  *   v2 的 sort 非法 → 整份作废；v3 的 categories 非数组或含"未知/失效品类"→ 整份作废
  *   （丢弃脏值后继续翻页会拿别的一组结果当当前结果）。
  * - 写快照只从 `lastOwned`（最后一次归属明确的结果）取，禁止把旧列表配新条件写进去。
+ * - Batch 02C：首屏排序优先级 = 合法快照 > 合法本地偏好（仅 localStorage）> 默认综合；
+ *   偏好只在"主动点排序"时写入，恢复路径不写；读偏好不额外发首屏查询（跳过首帧机制同上）。
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -30,6 +32,7 @@ import {
   type ModPartSort,
 } from "@/lib/api";
 import { buildConfig, featureFlags, MODPART_CATEGORY_KEYS, normalizeModPartCategories } from "@/lib/config";
+import { readModPartSortPreference, resolveInitialSort, writeModPartSortPreference } from "@/features/modparts/modPartSortPreference";
 import type { ModPart } from "@/lib/types";
 
 const STORE_KEY = "lemo.modparts.discovery.v3";
@@ -39,7 +42,8 @@ const LEGACY_STORE_KEY_V1 = "lemo.modparts.discovery.v1";
 const PER_PAGE = 24;
 
 /** 发现页默认排序 = 综合（其他消费方默认仍是最新；见 DEFAULT_MODPART_SORT）。
- *  注意：这只影响**新访问**；v1 旧快照要迁移成 latest，见 readSnapshot。 */
+ *  注意：这只影响**新访问且没有本地排序偏好**的情况（Batch 02C）；v1 旧快照要迁移成 latest，
+ *  见 readSnapshot 与 resolveInitialSort。 */
 export const DISCOVERY_DEFAULT_SORT: ModPartSort = "comprehensive";
 /** v1 快照（Batch 01）真实使用的排序 */
 export const LEGACY_SNAPSHOT_SORT: ModPartSort = "latest";
@@ -266,6 +270,11 @@ export function useModPartDiscovery() {
   useEffect(() => {
     navPending.current = false;
     const snap = readSnapshot();
+    const preference = readModPartSortPreference();
+    /* 首屏排序优先级：合法快照 > 合法本地偏好 > 默认综合。
+       快照的排序对应"离开时真正加载过的那组数据"，绝不能被本地偏好改写
+       （否则会拿偏好去解释一份按别的排序取回、且已经加载了多页的列表）。 */
+    const initialSort = resolveInitialSort(snap?.sort, preference);
     if (snap) {
       const worksKind = snap.kind === "designers" ? null : snap.kind;
       const key = snapshotKey({
@@ -275,10 +284,16 @@ export function useModPartDiscovery() {
         sort: snap.sort,
       });
       setKind(snap.kind);
-      setCategories(snap.categories);
+      /* 快照条件恰好等于首屏默认条件时，**不要把 categories 换成新数组**：
+         setState 的新引用会触发一次多余的重渲染，让下面的拉取 effect 再次运行，
+         在 restoredKey 已被消费后多发一次列表请求（02C e2e 实测：默认条件的 v3 快照
+         恢复后仍发出 1 次综合查询）。内容相同时返回同一引用，React 直接 bail out。 */
+      const sameCategories =
+        categories.length === snap.categories.length && categories.every((value, i) => value === snap.categories[i]);
+      if (!sameCategories) setCategories(snap.categories);
       setKeyword(snap.keyword);
       setKwDeb(snap.keyword.trim());
-      setSort(snap.sort);
+      setSort(initialSort);
       setError("");
       setErrorKind("");
       if (worksKind) {
@@ -308,6 +323,12 @@ export function useModPartDiscovery() {
       hydrated.current = true;
       requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
       setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+    } else if (initialSort !== DISCOVERY_DEFAULT_SORT) {
+      /* 没有返回快照：本地排序偏好生效。用与快照恢复相同的"跳过首帧"机制，
+         避免先按默认综合发一次请求、再按偏好发第二次（首屏重复查询）。
+         合法偏好 = comprehensive 时无需改状态，首次请求就是综合。 */
+      setSort(initialSort);
+      hydrated.current = true;
     }
 
     const save = () => {
@@ -563,6 +584,12 @@ export function useModPartDiscovery() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /** UI 主动切换排序 = 记住这台设备的选择（只写合法枚举）；快照/偏好恢复路径不经过这里 */
+  function chooseSort(next: ModPartSort) {
+    setSort(next);
+    writeModPartSortPreference(next);
+  }
+
   /* 归属不明且没有错误时一律按"加载中"呈现（保留的旧列表由加载指示器明确标识）；
      设计师 tab 不走作品归属，只看自己的 loading */
   const displayLoading = loading || (kind !== "designers" && !owned && !errorKind);
@@ -575,7 +602,7 @@ export function useModPartDiscovery() {
     keyword,
     setKeyword,
     sort,
-    setSort,
+    setSort: chooseSort,
     items,
     designers,
     total,
