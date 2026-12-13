@@ -1,0 +1,100 @@
+{
+  "scope": "diagnostic-only",
+  "publication": "pending",
+  "files": [
+    {
+      "path": "batch-1.json",
+      "updatedAt": "2026-12-13",
+      "sha256": "ee97e314fc0f944a4f3abaf8446bfda03735199beea08734f074e03dd4993bdc",
+      "publisher": "BANDAI",
+      "rights": "facts-only"
+    },
+    {
+      "path": "batch-2.json",
+      "updatedAt": "2026-12-13",
+      "sha256": "98b33dbd742174b772817b16ec49c8e14b53bdb170655ba4c20f856824ce1e15",
+      "publisher": "BANDAI",
+      "rights": "facts-only"
+    },
+    {
+      "path": "guides/abrasive.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "dca20ca984e570c2570d49aad537342562578f7fb67bc13e3f974da406fe90db",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "打磨时怎样判断可以换更细的砂纸"
+    },
+    {
+      "path": "guides/clear.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "a1c780673c924cd4a4426498a66e6c5e0474418fb26e460b9f46cc32f2a7ffd9",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "透明件的试装与光学检查"
+    },
+    {
+      "path": "guides/decal.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "2455533656b79137f2c20097d2ae82d6dfcbe41b2dd2518d5ef49b20060da318",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "水贴银边的预防和定位"
+    },
+    {
+      "path": "guides/dryfit.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "e11fa2720cdc9721e1928973483639e6c4d314138a4f0133dc8dbcf2082855ac",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "左右对称零件的假组和分袋"
+    },
+    {
+      "path": "guides/finish.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "07161d80c6df871d0541d2d6f0baaa352e9245d7b2c3828cf30b09bb4697facf",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "消光与光泽罩面的试片比较"
+    },
+    {
+      "path": "guides/gate.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "2c5db29cb648fb45b15d8c4aded5aeee16bd183b9b1622519c40ec84b282563e",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "水口泛白与凸起怎么分辨"
+    },
+    {
+      "path": "guides/joint.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "f01aa0ee9f5ebd49d604e1f5f58235ef08cc24eadc6831c7ba6d873fbfb5de86",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "关节涂装前怎样标出摩擦区"
+    },
+    {
+      "path": "guides/mask.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "2d07295df2295f059fe8ff5c3e32aca52899b2496eb51a7317980062e10f6434",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "曲面分色遮盖如何减少渗色"
+    },
+    {
+      "path": "guides/paint.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "9d65f6b272fb77b7cb8456fdfb705965d39b25772811b381e7db67a66a48ca1c",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "手涂漆的稀释与试片记录"
+    },
+    {
+      "path": "guides/seam.md",
+      "updatedAt": "2026-12-13",
+      "sha256": "7675d781a448b7fcff7d4bc49035bdf4e43992ad872851d9b0ae8d6d8e5415d3",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "合模线和装配缝的处理顺序"
+    }
+  ]
+}
