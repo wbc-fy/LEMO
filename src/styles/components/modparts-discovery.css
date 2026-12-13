@@ -7,7 +7,7 @@
  *   卡片本身是跨页复用的 `.lm-note`（搜索/喜欢/收藏/展柜同样在用）——这里只覆盖发现页，
  *   组件侧走 ModPartCard 的 variant="discovery"；default 分支 DOM 未变（单测覆盖），
  *   新增样式也都在 `.lm-discovery` 作用域与 `<960` 媒体查询里。
- * - 移动端：两侧 12px、列间 8px、封面圆角 8px、卡底透明（封面即视觉主体）；
+ * - 移动端：两侧 12px、列间 8px、封面圆角 4px（Batch 02B 收小）、卡底透明（封面即视觉主体）；
  *   桌面端沿用 ≥960 的 B 站式语言（透明卡 + 16:9），仅把列间距放到 24×16。
  * - 顶部：搜索框 44px（触控下限）浅灰胶囊、模块间距 12→8；
  *   tab 保持 44px 实体热区（复审整改撤掉了"40px + 伪元素外扩"的写法）。
@@ -282,10 +282,12 @@
   }
 }
 
-/* 发现页封面圆角：移动与桌面统一用 --lemo-radius-xs（6px）。
-   选择器带 .lm-discovery 作用域，特异性高于 feed-desktop 的 `.lm-note .lm-cover`（8px），
-   因此桌面端也会收到更小的圆角；其他页面的卡片不受影响。 */
-.lm-discovery .lm-note .lm-cover {
+/* 发现页封面圆角：移动与桌面统一用 --lemo-radius-xs（4px）。
+   **只命中作品封面**：作者行的头像内部也是 .lm-cover，而卡片里封面外层是 `.lm-note` 的直接子 div。
+   用 `> div > .lm-cover` 收口，避免宽泛的 `.lm-note .lm-cover` 把头像一起匹配（头像靠外层圆形裁切，
+   虽然肉眼不易察觉，但选择器越界会让后续改头像样式时踩到"看不见的作用域"）。
+   特异性高于 feed-desktop 的 `.lm-note .lm-cover`（8px），桌面端同样收到 4px；其他页面不受影响。 */
+.lm-discovery .lm-note > div > .lm-cover {
   border-radius: var(--lemo-radius-xs);
 }
 
