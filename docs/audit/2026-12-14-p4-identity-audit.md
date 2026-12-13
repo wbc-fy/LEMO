@@ -27,7 +27,7 @@ node scripts/partfit-identity-audit.mjs --help
 
 # 默认读取（P3 档案合入后应存在）
 node scripts/partfit-identity-audit.mjs
-# 等价于依次读 docs/models/batch-1.json、docs/models/batch-2.json
+# 等价于依次读 docs/models/batch-1.json … batch-4.json
 
 # 指定一个或多个本地快照（可重复 --snapshot）
 node scripts/partfit-identity-audit.mjs \
