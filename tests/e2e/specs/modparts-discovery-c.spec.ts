@@ -122,14 +122,17 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await expect(processing.locator(".lm-note__kind")).toHaveCount(0);
     await expect(processing.locator(".lm-corner-badge")).toHaveCount(0);
 
-    // 服务端同一判据：3D 档只有 1 件；图文档不含加工中作品
+    // 服务端同一判据：3D 档 2 件（可预览 + 加工完成但键仍是 ticket）；图文档不含加工中作品
     await page.getByRole("tab", { name: "3D 体验" }).click();
-    await expect(page.locator(".lm-note")).toHaveCount(1, { timeout: 20_000 });
-    await expect(page.locator(".lm-note .lm-note__kind")).toHaveText("3D 体验");
+    await expect(page.locator(".lm-note")).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.locator(".lm-note .lm-note__kind")).toHaveCount(2);
+    // 加工完成但保留 ticket 路径的作品，靠列表投影的 processedKey 才判得对
+    await expect(cardByTitle(page, state.parts.processed3d.title).locator(".lm-note__kind")).toHaveText("3D 体验");
     await page.getByRole("tab", { name: "图文展示" }).click();
     await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
     await expect(cardByTitle(page, state.parts.processing3d.title)).toHaveCount(0);
     await expect(cardByTitle(page, state.parts.previewable3d.title)).toHaveCount(0);
+    await expect(cardByTitle(page, state.parts.processed3d.title)).toHaveCount(0);
   });
 
   test("360px：零横向溢出，左右角标不重叠、不越出封面", async ({ page }) => {
@@ -298,7 +301,9 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
 
     await page.locator(".lm-discovery__error").getByRole("button", { name: "重试" }).click();
     await expect(cardByTitle(page, state.parts.previewable3d.title)).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".lm-note")).toHaveCount(1);
+    // "E2E 3D" 命中两件（可预览 + 加工完成）
+    await expect(page.locator(".lm-note")).toHaveCount(2);
+    await expect(cardByTitle(page, state.parts.processed3d.title)).toBeVisible();
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
   });
 });
@@ -427,6 +432,63 @@ test.describe("改件发现页 · 组合与收尾（Batch 02C）", () => {
  * 02C 视觉证据：移动/桌面首屏、筛选态、搜索历史态、无结果态、3D+图文混合态，
  * 以及 360/768/1440 的零溢出与角标几何指标。只在 E2E_EVIDENCE=1 时跑。
  */
+test.describe("改件发现页 · 旧快照与 processedKey 兼容（Batch 02C 合并前收尾）", () => {
+  test("旧投影快照（缺 processedKey）不复用列表：按同一条件重拉第 1 页并恢复 3D 标识", async ({ page }) => {
+    /* 旧列表投影没有 processedKey：快照里 ticket 路径 + pieces=0 的行无法判断加工是否完成。
+       直接复用会把它当不可预览、长期隐藏「3D 体验」。这里构造一份"已翻到第 2 页"的旧快照，
+       期望：筛选/排序条件照常恢复，但列表与分页不恢复、重新拉第 1 页。 */
+    const stale = {
+      kind: "all",
+      categories: [],
+      keyword: "",
+      sort: "latest",
+      items: [
+        {
+          id: "old_cached_row_1",
+          title: "旧缓存行 1",
+          effectPhotos: [],
+          authorId: "u",
+          license: "online",
+          kitIds: [],
+          glbKey: "e2e/ticket-e2eprocessed/model.glb",
+          pieceCount: 0,
+          /* 关键：没有 processedKey（旧投影） */
+        },
+      ],
+      total: 45,
+      page: 2,
+      totalPages: 2,
+      scroll: 0,
+    };
+    const requests: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().includes(LIST)) requests.push(req.url());
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(
+      ([key, raw]) => window.sessionStorage.setItem(key, raw),
+      [V3_KEY, JSON.stringify(stale)] as [string, string]
+    );
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+
+    // 旧缓存行不得出现；重新拉的是第 1 页
+    await expect(page.locator('.lm-note[aria-label*="旧缓存行 1"]')).toHaveCount(0);
+    await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE, { timeout: 20_000 });
+    await expect.poll(() => requests.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+    const first = new URL(requests[0]);
+    expect(first.searchParams.get("page")).toBe("1");
+    // 条件仍按快照恢复（latest），只是数据重新取
+    expect(first.searchParams.get("sort")).toBe(SORT.latest);
+    await expect(sortButton(page, "最新")).toHaveAttribute("aria-pressed", "true");
+
+    // 新投影带回 processedKey → 加工完成的 ticket 作品重新正确显示「3D 体验」
+    const freshProcessed = cardByTitle(page, state.parts.processed3d.title);
+    await expect(freshProcessed).toBeVisible();
+    await expect(freshProcessed.locator(".lm-note__kind")).toHaveText("3D 体验");
+  });
+});
+
 test.describe("改件发现页 · 02C 视觉证据", () => {
   test.skip(!process.env.E2E_EVIDENCE, "仅在 E2E_EVIDENCE=1 时采集证据");
 

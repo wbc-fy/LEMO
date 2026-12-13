@@ -161,8 +161,8 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     // 真实坐标：点盒子右上角内 6px（不是居中点）
     await page.mouse.click(box.x + box.width - 6, box.y + 6);
     await expect(modelTab).toHaveAttribute("aria-selected", "true");
-    // Batch 02C 夹具含 1 件可预览的 3D 作品；列表只给它上「3D 体验」角标
-    await expect(page.locator(CARD)).toHaveCount(1);
+    // Batch 02C 夹具含 2 件可预览 3D（其中 1 件 processedKey 已回写）；列表只给它们上「3D 体验」角标
+    await expect(page.locator(CARD)).toHaveCount(2);
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
 
     // 再点另一个 tab 的左下角
@@ -328,9 +328,9 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     expect(new Set(labels).size).toBe(total);
     await expect(more).toHaveCount(0);
 
-    // 筛选：3D 体验 → 夹具只有 1 件可预览 3D；图文展示 → 回到第一页
+    // 筛选：3D 体验 → 夹具 2 件可预览 3D（含加工完成但键仍是 ticket 的一件）；图文展示 → 回到第一页
     await page.getByRole("tab", { name: "3D 体验" }).click();
-    await expect(page.locator(CARD)).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator(CARD)).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
     await page.getByRole("tab", { name: "图文展示" }).click();
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });

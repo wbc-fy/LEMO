@@ -11,11 +11,16 @@
  */
 import { describe, expect, it } from "vitest";
 import { aggregateDesignerCounts } from "../../src/lib/api/modparts/catalog";
+import { canPreviewModPart } from "../../src/lib/modPartAvailability";
+import type { ModPart } from "../../src/lib/types";
 import {
   DISCOVERY_CATEGORIES,
   DISCOVERY_DEFAULT_SORT,
   LEGACY_SNAPSHOT_SORT,
+  SNAPSHOT_PROJECTION,
+  hasUnknownPreviewState,
   parseDiscoverySnapshot,
+  snapshotHasUnknownPreviewState,
   type DiscoverySnapshot,
 } from "../../src/features/modparts/useModPartDiscovery";
 
@@ -24,6 +29,7 @@ const valid: DiscoverySnapshot = {
   categories: ["机娘"],
   keyword: "头雕",
   sort: "hot",
+  projection: SNAPSHOT_PROJECTION,
   items: [
     { id: "mp1", title: "头雕", effectPhotos: [], authorId: "u1", license: "online", kitIds: [] },
   ],
@@ -134,6 +140,13 @@ describe("parseDiscoverySnapshot（v3 多品类）", () => {
     expect(parseDiscoverySnapshot(raw)?.items.map((p) => p.id)).toEqual(["mp1"]);
   });
 
+  it("projection 标记：缺失视为旧投影（0），写入值原样读回", () => {
+    expect(parseDiscoverySnapshot(JSON.stringify(valid))?.projection).toBe(SNAPSHOT_PROJECTION);
+    const { projection: _projection, ...legacy } = valid;
+    expect(parseDiscoverySnapshot(JSON.stringify(legacy))?.projection).toBe(0);
+    expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, projection: "2" }))?.projection).toBe(0);
+  });
+
   it("设计师 tab 也是合法返回态（kind=designers）", () => {
     expect(parseDiscoverySnapshot(JSON.stringify({ ...valid, kind: "designers", items: [] }))?.kind).toBe("designers");
   });
@@ -219,6 +232,54 @@ describe("parseDiscoverySnapshot（v1 → latest + 多品类迁移）", () => {
   it("品类清单仍以配置为准（抽屉与胶囊共用）", () => {
     expect(DISCOVERY_CATEGORIES[0].key).toBe("");
     expect(DISCOVERY_CATEGORIES.map((c) => c.key)).toContain("机娘");
+  });
+});
+
+describe("旧快照的预览态兼容（Batch 02C：processedKey 投影）", () => {
+  const mk = (over: Partial<ModPart>): ModPart => ({
+    id: "mp1",
+    authorId: "u1",
+    title: "t",
+    license: "online",
+    kitIds: [],
+    effectPhotos: [],
+    ...over,
+  });
+  const ticketKey = "seed/ticket-abc123456789012/model.glb";
+
+  it("ticket + pieces=0 + processedKey 缺席（旧投影）→ 预览态未知，必须重拉", () => {
+    expect(hasUnknownPreviewState([mk({ glbKey: ticketKey, pieceCount: 0 })])).toBe(true);
+    // 旧快照经 JSON 往返后 processedKey 键会消失，等价于 undefined
+    expect(hasUnknownPreviewState([mk({ glbKey: ticketKey })])).toBe(true);
+  });
+
+  it("processedKey 已回写 / pieces>0 / 非 ticket 键 / 纯图文 → 无需重拉", () => {
+    expect(hasUnknownPreviewState([mk({ glbKey: ticketKey, processedKey: "out/part.glb", pieceCount: 0 })])).toBe(false);
+    expect(hasUnknownPreviewState([mk({ glbKey: ticketKey, processedKey: "", pieceCount: 3 })])).toBe(false);
+    expect(hasUnknownPreviewState([mk({ glbKey: "seed/part-1.glb", pieceCount: 0 })])).toBe(false);
+    expect(hasUnknownPreviewState([mk({ glbKey: "", pieceCount: 0 })])).toBe(false);
+    expect(hasUnknownPreviewState([])).toBe(false);
+  });
+
+  it("投影门控：只有旧快照（projection < 当前投影）才因预览态未知失效", () => {
+    const items = [mk({ glbKey: ticketKey, pieceCount: 0 })];
+    expect(snapshotHasUnknownPreviewState({ projection: 0, items })).toBe(true);
+    expect(snapshotHasUnknownPreviewState({ projection: 1, items })).toBe(true);
+    expect(snapshotHasUnknownPreviewState({ projection: SNAPSHOT_PROJECTION, items })).toBe(false);
+    // 旧快照但行都是可判读的（普通键 / processedKey 已回写）→ 照常恢复
+    expect(snapshotHasUnknownPreviewState({ projection: 0, items: [mk({ glbKey: "seed/part.glb" })] })).toBe(false);
+    expect(
+      snapshotHasUnknownPreviewState({ projection: 0, items: [mk({ glbKey: ticketKey, processedKey: "out.glb" })] })
+    ).toBe(false);
+  });
+
+  it("同一件作品：旧缓存判否、新投影（processedKey 有值）判可预览", () => {
+    const cached = mk({ glbKey: ticketKey, pieceCount: 0 });
+    const fresh = mk({ glbKey: ticketKey, pieceCount: 0, processedKey: "seed/out-abc.glb" });
+    expect(canPreviewModPart(cached)).toBe(false);
+    expect(canPreviewModPart(fresh)).toBe(true);
+    expect(hasUnknownPreviewState([cached])).toBe(true);
+    expect(hasUnknownPreviewState([fresh])).toBe(false);
   });
 });
 

@@ -85,7 +85,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     created.posts += 1;
     return { id: String(row.id), title };
   }
-  async function part(author, { title, intro = "", category = "高达/机甲", photoCount = 1, glbKey = "", pieceCount = 0 }) {
+  async function part(author, { title, intro = "", category = "高达/机甲", photoCount = 1, glbKey = "", pieceCount = 0, processedKey = "" }) {
     /* 已发布图文作品必须有图（迁移 1797700000 的 BEFORE INSERT 触发器），
        否则 PB 回 400 空 data。用 1x1 PNG 走真实 multipart 文件字段。 */
     const form = new FormData();
@@ -98,6 +98,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     form.set("status", "published");
     if (glbKey) form.set("glbKey", glbKey);
     if (pieceCount) form.set("pieceCount", String(pieceCount));
+    if (processedKey) form.set("processedKey", processedKey);
     for (let i = 0; i < Math.max(1, photoCount); i += 1) {
       form.append("effectPhotos", new Blob([PNG_1X1], { type: "image/png" }), `e2e-${i + 1}.png`);
     }
@@ -179,12 +180,13 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     });
   }
 
-  /* Batch 02C 角标与搜索/排序夹具：追加 3 件，**放在计数循环之后**（点赞/收藏保持 0），
+  /* Batch 02C 角标与搜索/排序夹具：追加 4 件，**放在计数循环之后**（点赞/收藏保持 0），
      这样 Batch 02A 的「同值组跨第 1/2 页边界」位次不被改变；它们落在 hot/综合的末页。
      - 可预览 3D（两张效果图）：用于「3D 体验」角标 + 360px 两角标并排；
      - 加工中的模型（ticket 路径 + pieces=0，无 processedKey）：服务端与卡片都必须判成
        不可预览（不标 3D、也不进「图文展示」档，因为 glbKey 非空）；
-     - 纯图文多图（3 张）：用于「3 图」角标与图文作品无角标断言。 */
+     - 纯图文多图（3 张）：用于「3 图」角标与图文作品无角标断言；
+     - 加工完成但仍保留 ticket 路径（processedKey 已回写、pieces=0）：只有新投影才判得对。 */
   const previewable3d = await part(pageDesigners[0], {
     title: "E2E 3D 预拼装改件",
     category: "汽车",
@@ -201,7 +203,16 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     category: "原创",
     photoCount: 3,
   });
-  seededParts.push(previewable3d, processing3d, photoMulti);
+  /* Batch 02C 合并前收尾：加工完成但仍保留 ticket 路径的作品（processedKey 已回写、
+     pieces=0）。它的「3D 体验」判定完全依赖列表投影里的 processedKey，
+     用于验证旧快照（没有该列）恢复时不会长期错误隐藏 3D 标识。 */
+  const processed3d = await part(pageDesigners[3], {
+    title: "E2E 3D 加工完成改件",
+    category: "汽车",
+    glbKey: "e2e/ticket-e2eprocessed/model.glb",
+    processedKey: "e2e/processed-out.glb",
+  });
+  seededParts.push(previewable3d, processing3d, photoMulti, processed3d);
 
   const designersTotal = PAGE_DESIGNERS + 3; // 分页 25 + 爱丽丝（搜索夹具作者）+ 竞态 2
   /* P2-E：给爱丽丝一条带 citations 的历史会话（真实 PB schema + 钩子 + 历史接口读取）。
@@ -271,6 +282,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
       previewable3d,
       processing3d,
       photoMulti,
+      processed3d,
     },
     designers: { total: designersTotal, pageSize: 20, keyword: "分页", keywordTotal: PAGE_DESIGNERS },
     /** 排序用例的公开作品总数（分页跨页断言用） */

@@ -47,6 +47,10 @@ const PER_PAGE = 24;
 export const DISCOVERY_DEFAULT_SORT: ModPartSort = "comprehensive";
 /** v1 快照（Batch 01）真实使用的排序 */
 export const LEGACY_SNAPSHOT_SORT: ModPartSort = "latest";
+/** 列表投影版本：02C 起卡片投影含 processedKey。
+ *  旧快照（无此标记）里 ticket 路径 + pieces=0 的行无法区分"加工中"与"已加工完成"，
+ *  恢复时必须按条件重拉而不是复用列表（见 hasUnknownPreviewState）。 */
+export const SNAPSHOT_PROJECTION = 2;
 
 export type DiscoveryKind = "all" | "model" | "photo" | "designers";
 export const DISCOVERY_KINDS: { key: DiscoveryKind; label: string }[] = [
@@ -88,6 +92,8 @@ export interface DiscoverySnapshot {
   categories: string[];
   keyword: string;
   sort: ModPartSort;
+  /** 写入该快照时的列表投影版本（缺省 0 = 02C 之前的旧投影，没有 processedKey） */
+  projection: number;
   items: ModPart[];
   total: number;
   page: number;
@@ -177,6 +183,7 @@ export function parseDiscoverySnapshot(
       categories,
       keyword: rawSnap.keyword,
       sort,
+      projection: typeof rawSnap.projection === "number" ? rawSnap.projection : 0,
       items,
       total: rawSnap.total,
       page: rawSnap.page,
@@ -186,6 +193,36 @@ export function parseDiscoverySnapshot(
   } catch {
     return null;
   }
+}
+
+/**
+ * 旧快照的「预览态是否可判读」（Batch 02C 兼容，2026-12-14）。
+ *
+ * 02C 之前列表投影没有 `processedKey`：旧快照里的行一旦是 ticket 路径 + pieces=0，
+ * 就无法区分"加工中/失败"与"加工完成、只是键还是 ticket"。直接复用这类缓存会让
+ * canPreviewModPart 一律判否，**长期错误隐藏「3D 体验」**（直到下次冷加载）。
+ * 只有 processedKey === undefined（字段缺席 = 旧投影）才算未知；显式空串或已回写
+ * 的值都是可判读的，不能触发失效。
+ *
+ * 注意：**只对没有投影标记的旧快照调用**（见 SNAPSHOT_PROJECTION）。新投影下
+ * processedKey 缺席是"确实还在加工"，属于可判读状态，不能因此清缓存。
+ */
+export function hasUnknownPreviewState(items: readonly ModPart[]): boolean {
+  return items.some(
+    (part) =>
+      typeof part.glbKey === "string" &&
+      part.glbKey.includes("/ticket-") &&
+      (part.pieceCount ?? 0) <= 0 &&
+      part.processedKey === undefined
+  );
+}
+
+/** 快照是否因"旧投影 + 预览态不可判读"而不能复用列表/分页（条件仍可恢复） */
+export function snapshotHasUnknownPreviewState(snap: {
+  projection: number;
+  items: readonly ModPart[];
+}): boolean {
+  return snap.projection < SNAPSHOT_PROJECTION && hasUnknownPreviewState(snap.items);
 }
 
 function readSnapshot(): DiscoverySnapshot | null {
@@ -296,7 +333,11 @@ export function useModPartDiscovery() {
       setSort(initialSort);
       setError("");
       setErrorKind("");
-      if (worksKind) {
+      /* 旧投影的「预览态未知」缓存：只恢复筛选/排序条件，列表与分页一律不复用
+         （否则 ticket 路径 + pieces=0 的已加工作品会被长期误判为不可预览）。
+         有 projection 标记的新快照不受影响——它的 processedKey 缺席 = 确实还在加工。 */
+      const stalePreview = worksKind ? snapshotHasUnknownPreviewState(snap) : false;
+      if (worksKind && !stalePreview) {
         /* 作品 tab 的快照才认领作品分页归属；设计师 tab 走索引请求，另作一轮 */
         const params: QueryParams = {
           kind: worksKind,
@@ -318,11 +359,19 @@ export function useModPartDiscovery() {
           totalPages: snap.totalPages,
         };
       }
-      restoredKey.current = key;
-      /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
-      hydrated.current = true;
-      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
-      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+      if (stalePreview) {
+        /* 条件与首屏默认一致时不会有状态变化 → 不设 hydrated，让挂载首帧直接按这套条件拉；
+           条件不同时先吃掉默认首帧，等条件状态生效后的拉取 effect 再发请求。
+           不设 restoredKey：那条分支会跳过请求，和这里的"必须重拉"冲突。 */
+        setLoading(true);
+        if (key !== currentKey) hydrated.current = true;
+      } else {
+        restoredKey.current = key;
+        /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
+        hydrated.current = true;
+        requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
+        setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+      }
     } else if (initialSort !== DISCOVERY_DEFAULT_SORT) {
       /* 没有返回快照：本地排序偏好生效。用与快照恢复相同的"跳过首帧"机制，
          避免先按默认综合发一次请求、再按偏好发第二次（首屏重复查询）。
@@ -343,6 +392,7 @@ export function useModPartDiscovery() {
             categories: live.categories,
             keyword: live.keyword,
             sort: live.sort,
+            projection: SNAPSHOT_PROJECTION,
             items: [],
             total: 0,
             page: 1,
@@ -356,6 +406,7 @@ export function useModPartDiscovery() {
             categories: ownedResult!.params.categories,
             keyword: ownedResult!.params.keyword,
             sort: ownedResult!.params.sort,
+            projection: SNAPSHOT_PROJECTION,
             items: ownedResult!.items,
             total: ownedResult!.total,
             page: ownedResult!.page,
