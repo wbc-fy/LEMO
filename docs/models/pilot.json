@@ -17,12 +17,114 @@
       "rights": "facts-only"
     },
     {
+      "path": "batch-3.json",
+      "updatedAt": "2026-12-14",
+      "sha256": "fe5bad0cfd53ce07787378566ab94ead71fae7e5604d3b6c71a7bab3f404b820",
+      "publisher": "BANDAI",
+      "rights": "facts-only"
+    },
+    {
+      "path": "batch-4.json",
+      "updatedAt": "2026-12-14",
+      "sha256": "26028fe8e12721c6b21962ffd0986acd4b7aef435fe743882924521da54bac8f",
+      "publisher": "BANDAI",
+      "rights": "facts-only"
+    },
+    {
       "path": "guides/abrasive.md",
       "updatedAt": "2026-12-13",
       "sha256": "dca20ca984e570c2570d49aad537342562578f7fb67bc13e3f974da406fe90db",
       "publisher": "乐模编辑部",
       "rights": "original",
       "title": "打磨时怎样判断可以换更细的砂纸"
+    },
+    {
+      "path": "guides/airbrush-clean.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "bc5e8c48ed323fb29df33d42bfd651f624e9b3ac1d0cc9919a870274d8ad0ed7",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "喷笔每次用完清洗到哪一步"
+    },
+    {
+      "path": "guides/armor.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "d68ace033ca779afc03cb52bac98dc3606ac79f9f8b10c74cbe0fab6a31f3dc6",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "叠层外甲边缘翘起的排查顺序"
+    },
+    {
+      "path": "guides/balance.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "b79a31f015e015a1703c2ef8a34145de7183ea3d39ed700a4a51210d98df3886",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "站姿为什么总向后仰"
+    },
+    {
+      "path": "guides/batch-mix.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "caec8acee72fe2cd274aff0e98b0357b3048e215e9a33da63022750b99c7db44",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "多件同色零件如何减少批次色差"
+    },
+    {
+      "path": "guides/black.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "73db681b90a0f4c88c7edfe861938fb45f517bd93eadb0808ca5e6e2a720ab40",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "黑色零件怎样避免细节糊成一片"
+    },
+    {
+      "path": "guides/brush-care.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "54fa04665a090ea3ca21832d099742bf1d986bff4076af74bb60d76431c9cc46",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "画笔清洗后分叉怎样检查"
+    },
+    {
+      "path": "guides/brush-edge.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "fd980919946e0fc057324b0f007555ae7232a2894b067b1daa9384eb59e269e3",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "手绘装甲边线怎样保持宽度"
+    },
+    {
+      "path": "guides/brush-load.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "e2b3ffff51d3f427695c7b9c4b3463b165ecf601f0d7797f1e4050d20bfe0c8e",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "笔尖第一下总留下大漆点怎么办"
+    },
+    {
+      "path": "guides/brush-shape.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "b114031be6ef991423b1c7ed18ff42e1474a60d6a1986881a52044c800beb852",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "细节笔和排笔怎样按笔触选用"
+    },
+    {
+      "path": "guides/brush-stroke.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "02ec9a6ace92bf140f77a9ffbd31f9d231742f86406860a68849fb465cc54e12",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "平涂大面时怎样减少手涂笔痕"
+    },
+    {
+      "path": "guides/cable.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "b97ef512c8560d796e58b004c32e17a8c6a6d7487453a584305a93c64aeaccf9",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "软管和线缆怎样预留活动长度"
     },
     {
       "path": "guides/clear.md",
@@ -33,12 +135,36 @@
       "title": "透明件的试装与光学检查"
     },
     {
+      "path": "guides/compressor-water.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "3a05857d205eeb32158df74e6cfac6ddad1b00df0abd49d24041bd4c67759e91",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "气泵和油水分离器怎样排积水"
+    },
+    {
+      "path": "guides/curves.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "cfc4f35c5a4328e4651cc2b3d45aabca75cb8dbd1e41abc404fe8dee85a6620f",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "圆柱零件如何避免磨出一排平面"
+    },
+    {
       "path": "guides/decal.md",
       "updatedAt": "2026-12-13",
       "sha256": "2455533656b79137f2c20097d2ae82d6dfcbe41b2dd2518d5ef49b20060da318",
       "publisher": "乐模编辑部",
       "rights": "original",
       "title": "水贴银边的预防和定位"
+    },
+    {
+      "path": "guides/drybrush.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "03edbb59ba475898db51071d0a9cb0c5497c97a7a05ab62b35500cf751c9219c",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "干扫怎样避免整片发灰"
     },
     {
       "path": "guides/dryfit.md",
@@ -49,12 +175,44 @@
       "title": "左右对称零件的假组和分袋"
     },
     {
+      "path": "guides/dust.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "fc4067b13e801288fcfc1dc3d310c2015f12b5d29e394e8e98c859be4ea230d3",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "底漆上的单颗灰尘怎样处理"
+    },
+    {
+      "path": "guides/ejector.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "16af79019e9cc5a7c5ba57508bae9164902421d0cc3fdc4ceea81aa6d20f6cae",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "顶针圆印哪些需要处理"
+    },
+    {
+      "path": "guides/file-select.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "b3104a6be132de6f3df35e187570fbead43c4a4c0c5e69e38d9b5c8fca2706d6",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "锉刀怎样按痕深和形状选用"
+    },
+    {
       "path": "guides/finish.md",
       "updatedAt": "2026-12-13",
       "sha256": "07161d80c6df871d0541d2d6f0baaa352e9245d7b2c3828cf30b09bb4697facf",
       "publisher": "乐模编辑部",
       "rights": "original",
       "title": "消光与光泽罩面的试片比较"
+    },
+    {
+      "path": "guides/flats.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "6bec18ec17c30846302da58152b40dbb9dd3380e6eafb0355408939c550c6cdd",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "打磨平面时怎样保住锐利棱角"
     },
     {
       "path": "guides/gate.md",
@@ -65,12 +223,52 @@
       "title": "水口泛白与凸起怎么分辨"
     },
     {
+      "path": "guides/hairspray-chip.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "c85a1dcb7c363e4a4c863f8b046757977ed2c28a80e957f6ab5bb2562d0221be",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "发胶掉漆怎样控制剥落块大小"
+    },
+    {
+      "path": "guides/hinges.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ec9192ee1304784748630c1bbce04692134cf05ff42b36cc9f8e38f597c43f8a",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "多段铰链的折叠顺序怎么找"
+    },
+    {
       "path": "guides/joint.md",
       "updatedAt": "2026-12-13",
       "sha256": "f01aa0ee9f5ebd49d604e1f5f58235ef08cc24eadc6831c7ba6d873fbfb5de86",
       "publisher": "乐模编辑部",
       "rights": "original",
       "title": "关节涂装前怎样标出摩擦区"
+    },
+    {
+      "path": "guides/led-wiring.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "4e7d2a557741a0c8144228ce3fa6d83684cb4a0c5152fd9cd96f9c0375fedd45",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "LED 走线怎样预留检修口"
+    },
+    {
+      "path": "guides/line-tone.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "e80fef64fe9687587d0c7dea473573ee3c828081c221d2fd787eb880df58ffd8",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "白色外甲渗线用黑色还是灰色"
+    },
+    {
+      "path": "guides/magnets.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "495516232015e25937b62562a5358fd78281701518f4c05257ebcdbb0d1933be",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "磁铁关节怎样定极性和固定"
     },
     {
       "path": "guides/mask.md",
@@ -81,6 +279,54 @@
       "title": "曲面分色遮盖如何减少渗色"
     },
     {
+      "path": "guides/metallic.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "1ad0bf96c4372cf7eb922bf5f37edec5ee91cf56dca5adc95345658286bb57e1",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "金属漆颗粒方向怎样影响拼装后的反光"
+    },
+    {
+      "path": "guides/neutral.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "aae4c92d2a32e305fec91386cae63896b6eb5a30ff58c2ee6aa458a8d2abdcf1",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "调灰时怎样判断偏冷还是偏暖"
+    },
+    {
+      "path": "guides/nipper-care.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "e52d9c871098487100589d49749cb06e69b8cf68f219e4e8df6b2e0850cfa758",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "剪钳日常保养怎样避免刃口崩缺"
+    },
+    {
+      "path": "guides/oil-wash.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "4519ad78a81061100e7d4c92f9f6e27ddc5c3fff0356af3459982c49f3226f27",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "油画颜料渗洗怎样控制残留"
+    },
+    {
+      "path": "guides/options.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "0e2f419b02ef90745e273b73db54b3e38172fefa15cb8897267b16d626416c1b",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "可选造型在第几步分开组装"
+    },
+    {
+      "path": "guides/paint-storage.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "64a36e619a7b195ef7ebc501fedcac488aeb2aef3855b2d1a798b58bd44a2a49",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "涂料开封后怎样保存和续用"
+    },
+    {
       "path": "guides/paint.md",
       "updatedAt": "2026-12-13",
       "sha256": "9d65f6b272fb77b7cb8456fdfb705965d39b25772811b381e7db67a66a48ca1c",
@@ -89,12 +335,260 @@
       "title": "手涂漆的稀释与试片记录"
     },
     {
+      "path": "guides/palette.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ebb1a21eae0d76b1afa1b73b0340cd93884f1de2fdde89de12d281193e689143",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "整机配色怎样确定主色和点缀色"
+    },
+    {
+      "path": "guides/panel-clean.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "3168ec50ce0e826b2430818be580f31dbac631dae6004bb5cecd396b6b6666e4",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "刻线里塞满打磨粉怎么清理"
+    },
+    {
+      "path": "guides/photo-bg.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "190f15411b0f251e23d21c58297b9c95eebc542d027341720d870ce094830ca5",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "拍摄成品时背景怎样不抢主体"
+    },
+    {
+      "path": "guides/pigment-fix.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "16537f6021c090557c36f6a85ad5e4ef2315f3711eef11a3251252e31763471c",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "旧化粉怎样固定而不结块"
+    },
+    {
+      "path": "guides/pin-vise.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "6c550105bc273a07bea0d2ac6c5af01799733459943a0e974010b9e78b0248e6",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "手钻扩孔怎样避免孔位偏移"
+    },
+    {
+      "path": "guides/pins.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "c8dba9e44c8afcfa9747a6992ea0fa0170bf2d164c6a6c15de02600a3e01934c",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "定位柱压到底仍有缝的原因"
+    },
+    {
+      "path": "guides/pinwash.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ce967e98c52f302141a21585a4df81cb6b18fcdeeaeb5d7e16a757611cf64e1f",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "渗线为什么流到一半停住"
+    },
+    {
+      "path": "guides/plating.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "5f65e2c8b3fdc60ae9843a399ccb31f848c081b913a3b0b1b917bee970828540",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "电镀件剪口露底怎样降低存在感"
+    },
+    {
+      "path": "guides/polycap.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "e606613c170408be1899d425468dbf2fc397bbfd866066f388f1994974d74304",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "软胶关节套的方向与就位检查"
+    },
+    {
+      "path": "guides/putty.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "cf3bcbbcd74117bc6ab8e3f5fe2b9e413d59ac9aa2860138680cab6ce9dc57ed",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "牙膏补土和 AB 补土怎样分工"
+    },
+    {
+      "path": "guides/ratio.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "1ccd7106159bd0cb4cf964779501d48a7c759d9d4bd8c766f4df385df94494bc",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "怎样把调色配方按总量等比例放大"
+    },
+    {
+      "path": "guides/recess.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "6edbd5e15bdc852956dd84586772d33fdf832ca6db806e0f70c0efc7916976fc",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "手涂凹槽底色怎样不碰到边墙"
+    },
+    {
+      "path": "guides/resin-dust.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "e54ad8415aed1548e0e6fa4d7fbdb3cede4776ad8b1b8bf46d3faadd7c4a52ef",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "打磨树脂件时怎样控制粉尘暴露"
+    },
+    {
+      "path": "guides/runners.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "8fae5311f462a9d820d1352d94e59e7f82d0dee07733f84bed51c60e7b3a9027",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "开盒清点板件时怎样确认缺件"
+    },
+    {
+      "path": "guides/salt-chip.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "1312fa68d52542c0a5dbbfc331beaac147c6baf3bd6d9ebc5e0b25020ac8b66d",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "盐粒掉漆怎样控制颗粒分布"
+    },
+    {
+      "path": "guides/sanding-block.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "cc9092e526353f6fc7a753c354a95639fb2fa63d61b6a16b0534b7ef6a82bbc5",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "窄槽和内角怎样做小打磨块"
+    },
+    {
+      "path": "guides/saw.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "326d5d024d62dd49c81325087602f5849913a807873396213644559f24cfc562",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "手锯和薄刃怎样锯薄壁与长直口"
+    },
+    {
+      "path": "guides/scratches.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ceea7e516a5e1f9af84c94f04787513cf69fa0b5111497cbeae3292ff5171c07",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "底色盖不住的深划痕怎么返修"
+    },
+    {
+      "path": "guides/scriber.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ade86abce0c05d56d2c9b10ac87799d44e6fdfd8a9baddc2e1c22071e52fe694",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "刻线针与刻线刀怎样控制第一道深度"
+    },
+    {
       "path": "guides/seam.md",
       "updatedAt": "2026-12-13",
       "sha256": "7675d781a448b7fcff7d4bc49035bdf4e43992ad872851d9b0ae8d6d8e5415d3",
       "publisher": "乐模编辑部",
       "rights": "original",
       "title": "合模线和装配缝的处理顺序"
+    },
+    {
+      "path": "guides/sink.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "cdfd1d5f2c1ca3986024293d59bc5e68cb499a87c5db67c9c1e648ac1bc48a47",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "塑料表面缩痕怎样定位和补平"
+    },
+    {
+      "path": "guides/slider.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "ed9dd48dc6f1adfd99274be041de7be9339690344bb497d2a87248cc068c7db1",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "伸缩滑轨推到一半卡住怎么办"
+    },
+    {
+      "path": "guides/sponge-chip.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "846b78b608c1f187d977b93c08a363975ca8b959c6e1b1a5aa3eb9ca2c993ead",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "海绵掉漆怎样点出边缘磨损"
+    },
+    {
+      "path": "guides/spray-booth.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "799e0717019d0d66b0aa63ac8527def7beb1200db6478584977e6feefec4aec3",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "喷漆箱与通风怎样布置才有效"
+    },
+    {
+      "path": "guides/stripe.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "6b60c4e367a2abbba056f32c9613fbb9e6d3de5dd708a2970a277186c0088e2c",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "沿弧面手绘平行装饰条的方法"
+    },
+    {
+      "path": "guides/swatches.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "c80cfd09b57952296fe177deb1e29f2606a82b580fe09f13ce24abeda9aff7bb",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "怎样建立能重复使用的实体色卡"
+    },
+    {
+      "path": "guides/texture.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "b043c85732045e83bcb0e6d7eec496a9dc5dc090f958ddd68d5f075fb63076f2",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "磨砂原色件局部变亮怎样减轻色差"
+    },
+    {
+      "path": "guides/touchup.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "58cdb762486f9901820ba216ab858e0c4a7eceef36abbe5721493e901dc9b0e6",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "局部补漆怎样藏住修补边界"
+    },
+    {
+      "path": "guides/trapped.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "4ec799497b51878af6df9addb98abf3ffb3c2acb67538e8a2105c72cf4b3b8fe",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "封壳前检查夹装件有没有漏放"
+    },
+    {
+      "path": "guides/undercoat.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "dcff1b5296371d9581da6f7b4c8e26588cd59a2fff94dec5d07455983b783e6f",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "底色怎样改变黄色面漆的观感"
+    },
+    {
+      "path": "guides/value.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "4b6732e6ca517554ee82fb634ebe8ed3e9c21f25d7d3c9ad03cba42162c52c25",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "同色系装甲怎样拉开明度层次"
+    },
+    {
+      "path": "guides/white.md",
+      "updatedAt": "2026-12-14",
+      "sha256": "cd9e38c83a3c7e13261fd01264733dfa99721f0cd4da0e12f9334e1163d9abd8",
+      "publisher": "乐模编辑部",
+      "rights": "original",
+      "title": "白色外甲怎样保留高光余量"
     }
   ]
 }
