@@ -353,11 +353,20 @@ test.describe("改件发现页 · 排序偏好（Batch 02C）", () => {
        后续 snapshotCount 断言会随机失败。 */
     await expect(page.locator(".lm-note").first()).toBeVisible();
 
-    // 触发一次快照保存（pagehide 是生产里的真实保存时机），拿到"离开时"的快照
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    // 触发快照保存（pagehide 是生产里的真实保存时机）；lastOwned 在响应落地后的 effect 里更新，
+    // 可能晚于本次 pagehide，因此反复触发保存（幂等）直到快照反映最新排序，再取快照。
     await expect
-      .poll(async () => page.evaluate((key) => (window.sessionStorage.getItem(key) ? 1 : 0), V3_KEY))
-      .toBe(1);
+      .poll(
+        async () => {
+          await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+          return page.evaluate((key) => {
+            const raw = window.sessionStorage.getItem(key);
+            return raw ? ((JSON.parse(raw) as { sort?: string }).sort ?? "") : "";
+          }, V3_KEY);
+        },
+        { timeout: 10_000 }
+      )
+      .toBe("latest");
     const snapshot = await page.evaluate((key) => {
       const raw = window.sessionStorage.getItem(key);
       return raw ? (JSON.parse(raw) as Record<string, unknown> & { sort?: string; items?: unknown[] }) : null;
