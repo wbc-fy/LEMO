@@ -124,28 +124,54 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   /** 排序夹具（Batch 02A）：按创建顺序逐件登记，稍后统一打上确定性的点赞/收藏数 */
   const seededParts = [searchPart, raceOldPart, raceNewPart];
 
+  /** 分页设计师的账户引用：Batch 02B 的多品类夹具要挂在他们名下（不新增设计师，避免
+   *  改变 designersTotal —— 设计师索引分页用例按它断言条目数） */
+  const pageDesigners = [];
   for (let i = 1; i <= PAGE_DESIGNERS; i += 1) {
     const suffix = String(i).padStart(2, "0");
     const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`);
+    pageDesigners.push(designer);
     seededParts.push(await part(designer, { title: `分页作品 ${suffix}` }));
   }
 
+  /* Batch 02B 多品类夹具：追加 13 件作品，分属两个真实品类
+     - 机娘 7 件、手办/雕像 6 件（既有 28 件保持「高达/机甲」）
+     - 「机娘 + 手办」= 13 件（OR 生效时明显少于全部 41 件，可验证 OR 语义）
+     - 「机娘 + 高达」= 35 件（跨两页，可验证筛选下的跨页顺序）
+     挂在既有分页设计师名下：设计师数不变，只增加其作品数（索引用例不断言作品数） */
+  const MULTI_CATEGORY = [
+    ...Array.from({ length: 7 }, (_, i) => ({ category: "机娘", suffix: String(i + 1).padStart(2, "0") })),
+    ...Array.from({ length: 6 }, (_, i) => ({ category: "手办/雕像", suffix: String(i + 8).padStart(2, "0") })),
+  ];
+  const multiCategoryParts = [];
+  for (let i = 0; i < MULTI_CATEGORY.length; i += 1) {
+    const { category, suffix } = MULTI_CATEGORY[i];
+    const author = pageDesigners[i % pageDesigners.length];
+    const created = await part(author, { title: `E2E 多品类改件 ${suffix}`, category });
+    multiCategoryParts.push(created);
+    seededParts.push(created);
+  }
+
   /* 排序用例需要「跨页且计数不同」的数据：
-     - likeCount 按 30-i 铺开（30..3），并把 i=22..25 四件压成同一个 8
-       ⇒ 这四件在前 24 条里占 2 件、第 2 页占 2 件，**同值组跨页**
+     - likeCount 按 30-i 铺开（30..3）；把 i=10..13 四件压成同一个 20
+       ⇒ 前 13 件（Batch 02B 追加的高赞作品）+ 原序列里 30..21 的 10 件排在其上，
+         这四件正好从第 24 条开始，**同值组跨越第 1/2 页边界**（1 件在首页、3 件在第 2 页）
      - favoriteCount 在这四件里取 2/2/0/0，其余按 i%3
        ⇒ 同点赞时用收藏降序决胜；再往下是 created 降序、id 升序（id 决胜见单测）
+     - Batch 02B 追加的 13 件用 200.. 的高点赞，保证它们不加入同值组
      写入口径：**超管直写计数列**（mod_parts 的计数由触发器维护，超管更新守卫会跳过；
      日结对账 cron 在 04:11 UTC 才跑，且 e2e 每轮都是新库，本进程内不会被覆写）。
      这里刻意不建 mod_part_likes 行：400+ 次互动写入会让夹具慢一个量级，
      而排序读取的只是计数列本身。 */
-  const TIE_INDEXES = [22, 23, 24, 25];
-  const TIE_LIKES = 8;
+  const TIE_INDEXES = [10, 11, 12, 13];
+  const TIE_LIKES = 20;
+  const firstLoopLength = 3 + PAGE_DESIGNERS; // 前 28 件：沿用 30-i 与 tie 组
   for (let i = 0; i < seededParts.length; i += 1) {
     const isTie = TIE_INDEXES.indexOf(i) !== -1;
+    const appended = i >= firstLoopLength;
     await api.update("mod_parts", seededParts[i].id, {
-      likeCount: isTie ? TIE_LIKES : 30 - i,
-      favoriteCount: isTie ? (i < 24 ? 2 : 0) : i % 3,
+      likeCount: isTie ? TIE_LIKES : appended ? 200 + (i - firstLoopLength) : 30 - i,
+      favoriteCount: isTie ? (i <= TIE_INDEXES[1] ? 2 : 0) : i % 3,
     });
   }
 
