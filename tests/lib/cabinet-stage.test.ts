@@ -1,6 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { lineup, removeBackground } from "../../src/features/cabinet/matte";
 
+import { exhibition, featuredIds } from "../../src/features/cabinet/featured";
+import { mockOwnedModels } from "../../src/lib/mock/cabinet";
+
+describe("镇柜作品", () => {
+  const models = mockOwnedModels.map((m, i) => ({
+    ...m,
+    id: String(i),
+    cover: { ...m.cover, url: i === 0 ? undefined : "/" + i },
+  }));
+  it("只选有图且可见的藏品，去重后保留点击顺序，最多五件", () => {
+    expect(featuredIds(["0", "5", "5", "7", "2", "丢失", 3, "4", "1", "6"], models)).toEqual([
+      "5",
+      "7",
+      "2",
+      "4",
+      "1",
+    ]);
+    expect(featuredIds({ bad: true }, models)).toEqual([]);
+  });
+  it("部分照片失效不影响其余镇柜作品，全部失效回退自动陈列", () => {
+    expect(exhibition(models, ["3", "1", "2"], ["/1"]).map((m) => m.id)).toEqual(["3", "2"]);
+    expect(exhibition(models, ["3"], ["/3"])[0].id).toBe("1");
+    expect(exhibition(models.slice(0, 1), ["3"], [])).toEqual([]);
+  });
+});
+
 describe("展柜布展", () => {
   it("保护主体内部的同色区域，可手动清除", () => {
     const pixels = new Uint8ClampedArray(5 * 5 * 4).fill(255);

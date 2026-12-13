@@ -55,5 +55,15 @@ test("展台预览、入柜和全员集结", async ({ page }) => {
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出海报" }).click();
   expect((await pending).suggestedFilename()).toBe("LEMO-全员集结.png");
+  await page.getByRole("button", { name: /返回展柜/ }).click();
+  await page.getByRole("button", { name: "布展", exact: true }).click();
+  await page.getByRole("button", { name: "选择 巡检机" }).click();
+  await page.getByRole("button", { name: "保存布展" }).click();
+  await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "全图", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   expect(broken).toEqual([]);
 });
