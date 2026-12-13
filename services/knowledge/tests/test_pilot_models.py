@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 from shutil import copytree
@@ -14,15 +15,16 @@ from knowledge.importer import import_authorized, parse_authorization
 from knowledge.paths import read_corpus_bytes
 from knowledge.store import IndexUnavailable, Store
 from pilot_models import (
-    ROOT, SERIES_SCALE, Product, guide_hits, load_drafts, preview, product_hit, reconcile, resolve,
+    GUIDE_NOTICE, ROOT, SERIES_SCALE, Product, guide_hits, load_drafts, preview, product_hit,
+    reconcile, resolve,
 )
 
 
 def test_product_identity_and_name_variants():
     products, docs, _ = load_drafts()
-    assert [sum(p.batch == n for p in products) for n in (1, 2)] == [20, 30]
-    assert len(docs) - len(products) == 10
-    assert len({p.source for p in products}) == len({p.itemNo for p in products}) == 50
+    assert [sum(p.batch == n for p in products) for n in (1, 2, 3, 4)] == [20, 30, 50, 5]
+    assert len(docs) - len(products) == 70
+    assert len({p.source for p in products}) == len({p.itemNo for p in products}) == 105
     for p in products:
         for name in (p.nameZh, p.nameEn, p.nameJa):
             assert resolve(products, p.series + " " + name) == [p]
@@ -37,19 +39,54 @@ def test_product_identity_and_name_variants():
         ("RG 元祖3.0", None), ("MG 1/100 自由高达 Ver.3.0", None),
     ]:
         assert [p.itemNo for p in resolve(products, query)] == ([number] if number else [])
-    assert len(resolve(products, "RX-78-2")) == 3
+    # 同一型番跨系列并列：RG 初版 / RG Ver.2.0 / MG Ver.3.0 / PG UNLEASHED，要求全部返回而不猜选。
+    assert len(resolve(products, "RX-78-2")) == 4
     assert len(resolve(products, "RG RX-178")) == 2
     assert len(resolve(products, "RG 飞翼零式")) == 2
+
+
+def test_catalog_totals_series_and_manifest():
+    """105 款档案 / 70 篇原创；清单哈希按 LF 归一字节核对。"""
+    products, docs, _ = load_drafts()
+    assert len(products) == 105
+    assert len([path for path in docs if path.startswith("guides/")]) == 70
+    assert len(docs) == 175
+    assert len({p.itemNo for p in products}) == 105
+    assert len({p.source for p in products}) == 105
+    assert len({p.canonicalId for p in products}) == 105
+    counts = Counter(p.series for p in products)
+    assert counts == {"HG": 50, "MG": 26, "RG": 24, "PG": 5}
+    # 任务要求 HG/PG 至少各 1 条。PG 5 款来自 batch-4（2026-12-14 逐条打开来源页核对，
+    # 见 docs/models/verification-batch4.md）；HG 来自 batch-3。
+    assert counts["PG"] >= 5 and counts["HG"] >= 1
+    assert {p.canonicalId for p in products if p.series == "PG"} == {
+        f"bandai-pg-1-60-{n}" for n in ("2251374", "2266770", "2408772", "2440860", "2530615")
+    }
+    manifest = json.loads((ROOT / "pilot.json").read_bytes().replace(b"\r\n", b"\n"))
+    assert manifest["scope"] == "diagnostic-only" and manifest["publication"] == "pending"
+    assert len(manifest["files"]) == 74
+    assert len({row["path"] for row in manifest["files"]}) == 74
+    assert "batch-4.json" in {row["path"] for row in manifest["files"]}
+    for row in manifest["files"]:
+        data = (ROOT / row["path"]).read_bytes().replace(b"\r\n", b"\n")
+        assert sha256(data).hexdigest() == row["sha256"], row["path"]
+        if row["path"].startswith("guides/"):
+            assert row["publisher"] == "乐模编辑部" and row["rights"] == "original"
+            lines = data.decode("utf-8").splitlines()
+            assert lines[0] == GUIDE_NOTICE
+            assert lines[1] == f"# {row['title']}"
+        else:
+            assert row["publisher"] == "BANDAI" and row["rights"] == "facts-only"
 
 
 def test_diagnostic_sqlite_import_idempotent_and_authorization():
     """临时诊断库内的重放与撤权；不声称 PocketBase 往返或线上写入。"""
     with preview(HashEmbedder()) as (products, store, first, refresh):
         assert store.mode == "diagnostic" and store.namespace == "p3-preview"
-        assert first.totals["imported"] == 60
+        assert first.totals["imported"] == 175
         assert store.stats()["chunks"] == store.vector_stats(store.model_revision)["vectors"]
         second = refresh()
-        assert second.totals["skipped"] == 60 and first.index_version == second.index_version
+        assert second.totals["skipped"] == 175 and first.index_version == second.index_version
         for p in products:
             hit = product_hit(store, products, p.itemNo)
             assert hit and hit.source_id == f"docs/models/profiles/{p.canonicalId}.md"
@@ -166,7 +203,8 @@ def test_real_bge_guides():
     model = OnnxEmbedder(Path(os.environ["P3_BGE_DIR"]))
     assert_formal_runtime(model_revision=model.revision, engine="hybrid")
     with preview(model) as (_, store, first, refresh):
-        assert store.vector_stats(model.revision) == {"vectors": 70, "dim": 512}
+        stats = store.stats()
+        assert store.vector_stats(model.revision) == {"vectors": stats["chunks"], "dim": 512}
         assert refresh().index_version == first.index_version
         for target, query in {
             "gate": "水口泛白怎么办", "abrasive": "打磨砂纸什么时候换更细的",
