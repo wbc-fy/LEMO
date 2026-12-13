@@ -108,7 +108,7 @@ test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
         expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
       }
       expect(m!.coverRatio, `${vp.name}px 封面宽高比`).toBeCloseTo(vp.cover, 2);
-      expect(m!.coverRadius, `${vp.name}px 封面圆角`).toBe("8px");
+      expect(m!.coverRadius, `${vp.name}px 封面圆角`).toBe("4px");
       expect(m!.cards).toBe(PER_PAGE);
     });
   }
@@ -257,7 +257,7 @@ test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
       const sb = (await skelCover.boundingBox())!;
       expect(sb.width / sb.height, `${vp.name}px 骨架封面比`).toBeCloseTo(vp.cover, 2);
       const skelRadius = await skelCover.evaluate((el) => getComputedStyle(el).borderRadius);
-      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("8px");
+      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("4px");
 
       // 放行：骨架 → 正式卡。只量这一段的发现页内布局位移（骨架与正式卡同比例则应≈0）
       await page.evaluate(() => {

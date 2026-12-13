@@ -260,10 +260,6 @@
     border-radius: 0;
     overflow: visible;
   }
-  /* 封面 8px 圆角（卡底透明后由封面自己圆角，不再靠卡 overflow 裁切） */
-  .lm-discovery .lm-note .lm-cover {
-    border-radius: var(--lemo-radius-sm);
-  }
   .lm-discovery .lm-note__body {
     padding: var(--lemo-space-2) 0 0;
   }
@@ -286,6 +282,13 @@
   }
 }
 
+/* 发现页封面圆角：移动与桌面统一用 --lemo-radius-xs（6px）。
+   选择器带 .lm-discovery 作用域，特异性高于 feed-desktop 的 `.lm-note .lm-cover`（8px），
+   因此桌面端也会收到更小的圆角；其他页面的卡片不受影响。 */
+.lm-discovery .lm-note .lm-cover {
+  border-radius: var(--lemo-radius-xs);
+}
+
 /* ---------- 发现页骨架屏（响应式，与正式卡同版式） ----------
    通用 SkeletonCard 固定 4:5，而发现页桌面卡（≥960）是 16:9；骨架若不同比，
    数据到达时封面高度变化会把下方内容推开（CLS）。所以发现页自带一套骨架：
@@ -296,7 +299,7 @@
 }
 .lm-discovery__skel-cover {
   aspect-ratio: 4 / 5;
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-xs);
 }
 .lm-discovery__skel-body {
   padding: var(--lemo-space-2) 0 0;
