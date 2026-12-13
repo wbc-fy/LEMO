@@ -4,6 +4,7 @@ import Cover from "@/components/ui/Cover";
 import { IconHeart } from "@/components/ui/Icons";
 import { formatCount } from "@/lib/utils";
 import { modPartCoverPalette } from "@/lib/config";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
 import type { CoverStyle, ModPart } from "@/lib/types";
 
 /**
@@ -46,6 +47,10 @@ export default function ModPartCard({
 }) {
   const photoCount = part.effectPhotos.length;
   const discovery = variant === "discovery";
+  /* Batch 02C 角标降噪：只有**真能预览**的 3D 作品才上「3D 体验」角标（canPreviewModPart 与详情页
+     同一判据：加工中 / 失败 / 无模型文件都不算）。普通图文作品不再默认挂「图文展示」，
+     类型语义仍留在 aria-label 里给读屏器。 */
+  const previewable = canPreviewModPart(part);
   /* 无障碍名带上作品类型：类型在 discovery 下是封面上的角标文字，
      而 aria-label 会覆盖链接内的可读文本——不写进去读屏器就听不到「3D 体验 / 图文展示」 */
   const a11yLabel = typeLabel ? `查看改件：${part.title}（${typeLabel}）` : `查看改件：${part.title}`;
@@ -56,8 +61,9 @@ export default function ModPartCard({
       aria-label={a11yLabel}
     >
       <div style={{ position: "relative" }}>
-        {/* 类型角标：作品状态（3D 体验 / 图文展示）属于封面属性，移到封面上给作者行腾出宽度 */}
-        {discovery && typeLabel ? (
+        {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
+            图文作品不再有角标（Batch 02C 降噪），仅 3D 可体验作品保留轻量标识 */}
+        {discovery && typeLabel && previewable ? (
           <span className="lm-corner-badge">
             <span className="lm-badge lm-note__kind">{typeLabel}</span>
           </span>

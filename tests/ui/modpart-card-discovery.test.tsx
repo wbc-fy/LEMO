@@ -23,6 +23,8 @@ const part: ModPart = {
     { filename: "a.jpg", url: "https://example.test/a.jpg", urlLg: "", urlFull: "" },
     { filename: "b.jpg", url: "https://example.test/b.jpg", urlLg: "", urlFull: "" },
   ],
+  /* 默认夹具是可在线预览的 3D 作品（Batch 02C：只有 canPreviewModPart 通过才上「3D 体验」角标） */
+  glbKey: "mods/seed-1.glb",
   likeCount: 268,
   authorName: "阿澈的机库",
   authorOfficial: true,
@@ -30,8 +32,7 @@ const part: ModPart = {
 
 afterEach(cleanup);
 
-describe("ModPartCard 变体边界", () => {
-  it("default：类型标签仍在作者行，不出现封面角标与头像", () => {
+describe("ModPartCard 变体边界", () => {  it("default：类型标签仍在作者行，不出现封面角标与头像", () => {
     const { container } = render(h(ModPartCard, { part, typeLabel: "3D 体验", showLikeCount: true }));
     const link = container.querySelector("a.lm-note");
     expect(link).toBeTruthy();
@@ -79,6 +80,93 @@ describe("ModPartCard 变体边界", () => {
     expect(container.querySelector("a.lm-note")!.getAttribute("aria-label")).toBe(
       "查看改件：MG 1/100 巴巴托斯 第六形态 头部改件"
     );
+  });
+});
+
+describe("ModPartCard 发现页角标降噪（Batch 02C）", () => {
+  /** 角标是否存在：封面类型角标 vs 多图数量角标 */
+  const kindBadge = (container: HTMLElement) => container.querySelector(".lm-note__kind");
+  const badgeCount = (container: HTMLElement) => container.querySelectorAll(".lm-corner-badge").length;
+
+  it("普通图文作品不再显示「图文展示」角标，但读屏语义仍保留", () => {
+    const { container } = render(
+      h(ModPartCard, { part: { ...part, glbKey: undefined }, typeLabel: "图文展示", variant: "discovery" })
+    );
+    expect(kindBadge(container)).toBeNull();
+    // 只有多图角标（此夹具 2 张图），没有类型角标
+    expect(badgeCount(container)).toBe(1);
+    expect(container.querySelector("a.lm-note")!.getAttribute("aria-label")).toContain("（图文展示）");
+  });
+
+  it("可预览的 3D 作品保留轻量「3D 体验」角标", () => {
+    const { container } = render(
+      h(ModPartCard, {
+        part: { ...part, glbKey: "mods/part-1.glb" },
+        typeLabel: "3D 体验",
+        variant: "discovery",
+      })
+    );
+    expect(kindBadge(container)?.textContent).toBe("3D 体验");
+  });
+
+  it("加工中/失败模型不得误标：canPreviewModPart 不通过就不上角标", () => {
+    // 票据路径 + 没加工完成（无 processedKey、pieces=0）：列表判据为不可预览
+    const processing = { ...part, glbKey: "mods/ticket-abc/model.glb", pieceCount: 0, processedKey: "" };
+    const a = render(
+      h(ModPartCard, { part: processing, typeLabel: "3D 体验", variant: "discovery" })
+    ).container;
+    expect(kindBadge(a)).toBeNull();
+    // 即使调用方误传「3D 体验」，卡片自己的统一判据也不会放行
+    expect(a.querySelector("a.lm-note")!.getAttribute("aria-label")).toContain("（3D 体验）");
+  });
+
+  it("票据路径但 worker 已回写 processedKey / pieces>0 → 视为可预览", () => {
+    const done = { ...part, glbKey: "mods/ticket-abc/model.glb", processedKey: "mods/out.glb", pieceCount: 0 };
+    const byKey = render(h(ModPartCard, { part: done, typeLabel: "3D 体验", variant: "discovery" })).container;
+    expect(kindBadge(byKey)?.textContent).toBe("3D 体验");
+
+    const byPieces = render(
+      h(ModPartCard, {
+        part: { ...part, glbKey: "mods/ticket-abc/model.glb", pieceCount: 12 },
+        typeLabel: "3D 体验",
+        variant: "discovery",
+      })
+    ).container;
+    expect(kindBadge(byPieces)?.textContent).toBe("3D 体验");
+  });
+
+  it("多图数量只在 >1 时显示", () => {
+    const single = render(
+      h(ModPartCard, {
+        part: { ...part, glbKey: undefined, effectPhotos: part.effectPhotos.slice(0, 1) },
+        typeLabel: "图文展示",
+        variant: "discovery",
+      })
+    ).container;
+    expect(single.textContent).not.toContain("图");
+    expect(single.querySelector(".lm-corner-badge .lm-badge--neutral")).toBeNull();
+
+    const multi = render(
+      h(ModPartCard, {
+        part: {
+          ...part,
+          glbKey: undefined,
+          effectPhotos: [...part.effectPhotos, { filename: "c.jpg", url: "", urlLg: "", urlFull: "" }],
+        },
+        typeLabel: "图文展示",
+        variant: "discovery",
+      })
+    ).container;
+    expect(multi.querySelector(".lm-corner-badge .lm-badge--neutral")?.textContent).toBe("3 图");
+  });
+
+  it("其他页面（default 变体）不受角标降噪影响：类型仍在作者行、封面无角标", () => {
+    const { container } = render(
+      h(ModPartCard, { part: { ...part, glbKey: "mods/part-1.glb" }, typeLabel: "3D 体验", showLikeCount: true })
+    );
+    expect(kindBadge(container)).toBeNull();
+    expect(container.querySelector(".lm-note__type")?.textContent).toBe("3D 体验");
+    expect(container.querySelector(".lm-note__avatar")).toBeNull();
   });
 });
 

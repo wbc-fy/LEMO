@@ -48,6 +48,106 @@
   }
 }
 
+/* ---------- 搜索历史（Batch 02C） ----------
+   只在输入框聚焦且关键词为空时展开（页面首次打开不弹）；绝对定位覆盖在内容之上，
+   不占首屏高度、不推动下方 tab 与网格。 */
+.lm-discovery__searchwrap {
+  position: relative;
+}
+.lm-discovery__history {
+  position: absolute;
+  top: calc(100% + var(--lemo-space-1));
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: var(--lemo-space-2);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-soft);
+}
+.lm-discovery__history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  padding: 0 var(--lemo-space-2);
+}
+.lm-discovery__history-title {
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-discovery__history-clear {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  cursor: pointer;
+}
+.lm-discovery__history-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lm-discovery__history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+}
+.lm-discovery__history-term {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  background: none;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+.lm-discovery__history-term svg {
+  flex: none;
+  color: var(--lemo-text-muted);
+}
+/* 关键词单行截断：超长词不撑破面板、不产生横向滚动 */
+.lm-discovery__history-term span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-discovery__history-remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  border: 0;
+  background: none;
+  color: var(--lemo-text-muted);
+  cursor: pointer;
+}
+@media (min-width: 960px) {
+  /* 桌面端搜索框限宽 560：面板跟随搜索框宽度，不做成横贯版心的下拉 */
+  .lm-discovery__history {
+    right: auto;
+    width: 100%;
+    max-width: 560px;
+  }
+}
+
 /* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
 .lm-discovery__tabs {
   display: flex;
@@ -153,26 +253,17 @@
   line-height: 1;
 }
 
-/* 已生效条件：可单独移除的小胶囊（只代表品类维度） */
-.lm-discovery__applied {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lemo-space-2);
-}
+/* 已选品类的"可移除"兼容类（Batch 02C）：
+   旧 Batch 02B 有一整行独立的「已生效条件」胶囊，与下面的快捷胶囊重复展示同一批品类。
+   02C 把两者合并成一行：已选胶囊直接在快捷行里变成可移除态，但仍带
+   `.lm-discovery__applied-chip` 兼容类（既有 e2e 定位与"已生效 N 项"语义不换名）。
+   因此这里**不再定义整行布局与白底样式**——视觉由 `.lm-discovery__cat--active` 决定，
+   只补一个 × 的内边距。 */
 .lm-discovery__applied-chip {
-  display: inline-flex;
-  align-items: center;
   gap: var(--lemo-space-1);
-  min-height: 32px;
-  padding: 0 var(--lemo-space-2);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface);
-  color: var(--lemo-text);
-  font-size: var(--lemo-fs-meta);
-  cursor: pointer;
 }
-.lm-discovery__applied-chip span {
+.lm-discovery__cat-remove {
+  margin-left: 1px;
   color: var(--lemo-text-muted);
   font-size: 14px;
   line-height: 1;
@@ -188,6 +279,8 @@
 }
 .lm-discovery__cats::-webkit-scrollbar { display: none; }
 .lm-discovery__cat {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   min-height: 32px;
   padding: 0 var(--lemo-space-3);
@@ -237,13 +330,42 @@
 }
 
 /* ---------- 发现页卡片（只覆盖 .lm-discovery 作用域） ---------- */
-/* 封面左上角类型角标（3D 体验 / 图文展示）：作品状态属于封面属性，
-   放封面上既腾出作者行宽度，也让「封面优先」的信息层级成立 */
+/* 封面左上角「3D 体验」角标：作品状态属于封面属性，放封面上既腾出作者行宽度，
+   也让「封面优先」的信息层级成立。Batch 02C 起只给真能预览的 3D 作品挂，
+   图文作品不再有角标。视觉保持轻量：半透明白底 + 4px 小圆角（不用全圆胶囊，
+   避免和下方的品类胶囊抢同一种形状语言）。 */
 .lm-note__kind {
   padding: 1px 6px;
+  border-radius: var(--lemo-radius-xs);
   background: var(--lemo-surface-float);
   color: var(--lemo-text-secondary);
   font-weight: 500;
+}
+/* 封面角标统一 4px 圆角、限宽不越界：360px 两列卡片封面只有 ~164px 宽，
+   左右角标加起来必须放得下；超长时省略而不是压到对方身上。 */
+.lm-discovery .lm-corner-badge {
+  max-width: calc(50% - 12px);
+}
+.lm-discovery .lm-corner-badge .lm-badge {
+  max-width: 100%;
+  border-radius: var(--lemo-radius-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 360 档：角标再收 1px 内边距与偏移，保证「3D 体验 + 12 图」并排不重叠 */
+@media (max-width: 374px) {
+  .lm-discovery .lm-corner-badge {
+    top: 6px;
+    left: 6px;
+  }
+  .lm-discovery .lm-corner-badge--right {
+    left: auto;
+    right: 6px;
+  }
+  .lm-discovery .lm-corner-badge .lm-badge {
+    padding: 1px 5px;
+    font-size: 11px;
+  }
 }
 
 /* 桌面端：搜索框只给一字段宽度（版心在 ≥960 被 nav.css 放到 1400，拉满会变成横贯全页的输入条） */
@@ -280,6 +402,25 @@
   .lm-discovery .lm-note__like {
     font-size: var(--lemo-fs-meta);
   }
+}
+
+/* 作者行与标题的窄屏细节（Batch 02C）：
+   360px 两列时作者行只剩 ~164px，「长昵称 + 认证 + 点赞」最容易互相挤压。 */
+.lm-discovery .lm-note__author {
+  min-width: 0;
+}
+/* 昵称单行截断（lm-ellipsis-1 已给 overflow/nowrap，这里补 flex 压缩下限） */
+.lm-discovery .lm-note__name {
+  min-width: 0;
+}
+/* 认证徽章与点赞是"不可压缩信息"：让昵称先截断，不让它们被挤成两行或溢出 */
+.lm-discovery .lm-note__author > .lm-badge,
+.lm-discovery .lm-note__like {
+  flex: none;
+}
+/* 超长无空格标题（拉丁型号串）也必须换行：line-clamp 只裁高度，不会阻止横向溢出 */
+.lm-discovery .lm-note__title {
+  overflow-wrap: anywhere;
 }
 
 /* 发现页封面圆角：移动与桌面统一用 --lemo-radius-xs（4px）。

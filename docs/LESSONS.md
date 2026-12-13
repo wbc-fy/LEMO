@@ -577,6 +577,24 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **根因**：`.lm-btn--block { width: 100% }` 与「重置」同处一个 flex 行 → 行宽 = 重置 + gap + 100%，超出抽屉宽度；`.lm-sheet__body` 是 `overflow-y:auto`，横向溢出后浏览器在点选胶囊时把内容横向滚过去（截图只看到"整体左移"）。
 - **对策**：底部操作行改 `display:grid; grid-template-columns:auto minmax(0,1fr)`（或给 block 按钮 `width:auto; flex:1`）；抽屉内的 flex 子项统一加 `min-width:0`。视觉验收要**看截图里的裁剪**，别只断言高度/数量。
 
+### 2.62 快照"恢复首帧不重拉"会被同值 setState 的新数组引用打破（2026-12-14 改件 02C）
+
+- **症状**：v3 快照条件恰好等于首屏默认条件（kind=all / categories=[] / keyword="" / sort=comprehensive）时，恢复后仍会多发一次列表请求；把快照排序换成 latest 的用例反而 0 请求，只有"等于默认"的用例露馅。
+- **根因**：恢复时 `setCategories(snap.categories)` 传的是新数组，即使内容与 `[]` 相同也会让渲染内联的 `currentKey` 依赖数组引用变化 → 拉取 effect 再跑一轮；而"跳过首帧"的 `restoredKey` 在上一次消费时已被清空，于是第二轮真的发了请求。
+- **对策**：恢复路径对"内容相同"的状态**不 setState**（比较后保留原引用，React 直接 bail out）；E2E 断言"快照恢复 0 次列表请求"要专门构造**条件等于默认值**的快照，否则测不到这条。
+
+### 2.63 想用"清 sessionStorage 再 reload"模拟新会话是无效的：pagehide 会先把快照写回去（2026-12-14 改件 02C）
+
+- **症状**：先 `page.evaluate(() => sessionStorage.clear())` 再 `page.reload()`，预期走"无快照 + 本地偏好"，实际仍恢复旧快照（0 请求）。
+- **根因**：reload 触发的 pagehide 卸载回调会重新写入发现页快照，清空发生在写入之前。
+- **对策**：把"清空/改写 sessionStorage"放进 `page.addInitScript`（新文档、应用读取之前执行），和 02B 的 v1/v2 快照注入用例同一手法；断言"依赖 pagehide 的保存"时也要记得这一顺序。
+
+### 2.64 给列表投影加字段后，旧缓存里的"字段缺席"不能当成"明确为空"（2026-12-14 改件 02C 合并前）
+
+- **症状**：02C 给卡片投影补 `processedKey` 后，02C 之前存下的返回快照没有该键；ticket 路径 + pieces=0 的已加工作品在恢复时被 `canPreviewModPart` 判成不可预览，「3D 体验」角标长期消失（直到下次冷加载）。
+- **根因**：JSON 会丢掉 `undefined` 键，恢复出来的行看起来"processedKey 为空"，与"明确加工未完成"不可区分；旧的缓存策略默认一切可复用。
+- **对策**：把"字段缺席（undefined）"与"明确空串"分开判——只在**预览态不可判读**时失效该份列表与分页缓存（条件照常恢复、重拉第 1 页），不做无条件清空；补一条"旧快照不允许复用"的 E2E 与"processedKey 已回写 → 角标恢复"的真实夹具。
+
 <a id="data-changes"></a>
 
 ## 三、TypeScript / zod / 表单契约
