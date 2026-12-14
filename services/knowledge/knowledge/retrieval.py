@@ -361,6 +361,15 @@ def _exact_phrase_in_text(query: str, text: str) -> bool:
         start = index + 1
 
 
+def _source_type_for(source_id: str) -> str:
+    """按 source_id 前缀派发来源类型（help 保持 user_help，不改冻结行为）。"""
+    if source_id.startswith("docs/models/profiles/"):
+        return "model_profile"
+    if source_id.startswith("docs/models/guides/"):
+        return "model_guide"
+    return "user_help"
+
+
 def _models_exact_rerank(
     selected: list[Candidate],
     normalized_query: str,
@@ -530,7 +539,7 @@ def retrieve_engine(
                 doc_id=candidate.doc_id,
                 section=candidate.section,
                 excerpt=excerpt,
-                source_type="user_help",
+                source_type=_source_type_for(candidate.source_id),
                 source_id=candidate.source_id,
                 source_url=candidate.source_url,
                 source_updated_at=candidate.source_updated_at,

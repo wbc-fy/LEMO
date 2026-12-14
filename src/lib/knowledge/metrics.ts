@@ -69,6 +69,17 @@ export type KnowledgeMetrics = {
   grayCohort?: KnowledgeGrayCohort;
   /** 本轮是否因不在灰度内被降级为 off（answer 专用；对应 grayCohort=denied/unauthenticated）。 */
   grayDenied?: boolean;
+  /**
+   * 双知识库身份（2026-12-15）：记录本轮实际路由到的库与索引版本。
+   * 一个请求只打一个库，所以 `library`/`version` 是本轮事实；
+   * 另一库的预期版本放 `secondaryIndexVersion`，便于按库分别统计。
+   * 旧行/纯计算/灰度拒绝可缺省。
+   */
+  index?: {
+    library: "help" | "models";
+    version: string | null;
+    secondaryIndexVersion: string | null;
+  };
 };
 
 export function emptyKnowledgeMetrics(input: {
@@ -233,7 +244,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
 
   const raw = obj(value);
   if (!raw) return null;
-  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied"])) {
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied", "index"])) {
     return null;
   }
   if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
@@ -478,6 +489,28 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     grayDenied = raw.grayDenied;
   }
 
+  /* 双知识库身份：字段必须完整成对；version 只允许 null 或非空短字符串。
+     一个请求只打一个库，因此这里不校验两个库版本之间的大小关系。 */
+  let index: KnowledgeMetrics["index"] | undefined;
+  if (raw.index !== undefined) {
+    const row = obj(raw.index);
+    if (
+      !row ||
+      !onlyKeys(row, ["library", "version", "secondaryIndexVersion"]) ||
+      !isEnum(row.library, ["help", "models"] as const)
+    ) {
+      return null;
+    }
+    const versionOk = (value: unknown): value is string | null =>
+      value === null || (typeof value === "string" && value.length >= 1 && value.length <= 200);
+    if (!versionOk(row.version) || !versionOk(row.secondaryIndexVersion)) return null;
+    index = {
+      library: row.library,
+      version: row.version,
+      secondaryIndexVersion: row.secondaryIndexVersion,
+    };
+  }
+
   return {
     mode: raw.mode,
     retrievalState: raw.retrievalState,
@@ -516,5 +549,6 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     ...(citations ? { citations } : {}),
     ...(providerTimings ? { providerTimings } : {}),
     ...(grayCohort !== undefined ? { grayCohort, grayDenied } : {}),
+    ...(index ? { index } : {}),
   };
 }

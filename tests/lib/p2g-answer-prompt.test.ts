@@ -33,6 +33,24 @@ describe("Answer 引用提示词", () => {
     expect(ANSWER_CAPABILITY_PROMPT).toContain("不得把“你能看”说成“你看不到”");
   });
 
+  it("给出「事实正确但零编号 = 不合格」的强制条款与反例", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("答案事实正确但没有编号 = 不合格");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("引用自检");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("句末必须有本轮证据里的 [S#]");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("反例（不合格）");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("示例功能 D");
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("判为不合格");
+    // 反例必须给出合格写法，避免模型只记住"不合格"却不知道怎么写
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("[S5]");
+  });
+
+  it("反例只用合成功能名，不泄漏冻结评测题的标准答案", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("账号与隐私设置");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("堆积");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("制作中");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("个人主页");
+  });
+
   it("限定只回答当前问题，避免混淆不同功能", () => {
     expect(ANSWER_CAPABILITY_PROMPT).toContain("只回答当前问题直接相关的事实");
     expect(ANSWER_CAPABILITY_PROMPT).toContain("笔记、改件、预拼装");

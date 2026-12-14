@@ -78,11 +78,23 @@ export type HealthCheckerOptions = {
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /**
+   * 读 healthz 的哪一段：primary=顶层（旧行为）；secondary=优先读 `secondary` 对象。
+   * 同一个进程双库时 models 库的索引身份只出现在 `secondary` 里；
+   * 第二库如果是独立进程（顶层即 models），自动回落到顶层，两种部署都兼容。
+   */
+  target?: "primary" | "secondary";
 };
 
-function parseHealth(json: unknown): HealthSnapshot | null {
-  if (typeof json !== "object" || json === null) return null;
-  const body = json as Record<string, unknown>;
+/** 归一化后的健康快照（顶层与 secondary 对象共用同一套字段名）。 */
+function parseHealth(json: unknown, target: "primary" | "secondary" = "primary"): HealthSnapshot | null {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return null;
+  const root = json as Record<string, unknown>;
+  const nested = root.secondary;
+  const body =
+    target === "secondary" && typeof nested === "object" && nested !== null && !Array.isArray(nested)
+      ? (nested as Record<string, unknown>)
+      : root;
   if (body.status !== "ok" && body.status !== "degraded") return null;
   const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
   const bool = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
@@ -186,7 +198,7 @@ export function createHealthChecker(options: HealthCheckerOptions): HealthChecke
       } catch {
         return { ok: false, checkedAt, reason: "schema_error", detail: "健康响应不是合法 JSON" };
       }
-      const snapshot = parseHealth(json);
+      const snapshot = parseHealth(json, options.target ?? "primary");
       if (!snapshot) return { ok: false, checkedAt, reason: "schema_error" };
       const problem = evaluateHealth(snapshot, options.expectation);
       if (problem) return { ok: false, checkedAt, reason: problem.reason, detail: problem.detail, snapshot };

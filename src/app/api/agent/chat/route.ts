@@ -568,6 +568,15 @@ export async function POST(req: Request) {
                 limit: MAX_CONCURRENT,
                 scope: "process_since_start",
               },
+              /* 双知识库：记录本轮实际路由到的库与索引版本（一个请求只打一个库）。
+                 旧 mock / 字段缺失按 help 兼容；version 回落到响应里的 index_version。 */
+              index: {
+                library: turn.library === "models" ? "models" : "help",
+                version:
+                  turn.indexVersion ??
+                  (turn.outcome.kind === "ok" ? turn.outcome.response.index_version : null),
+                secondaryIndexVersion: turn.secondaryIndexVersion ?? null,
+              },
             };
           } else if (skipForCalculation) {
             knowledgeMetrics = emptyKnowledgeMetrics({
@@ -763,10 +772,20 @@ export async function POST(req: Request) {
           });
           /* P2 引用后置校验：本轮注入过证据、但正文一个合法编号都没用时，只记
              citationMissing 供审计；绝不伪造引用，也不自动补挂未使用的来源。 */
-          knowledgeMetrics.citations =
-            injectedEvidenceCount > 0 && usedMarkers.size === 0
-              ? { ...diagnostics, citationMissing: true }
-              : diagnostics;
+          const citationMissing = injectedEvidenceCount > 0 && usedMarkers.size === 0;
+          knowledgeMetrics.citations = citationMissing
+            ? { ...diagnostics, citationMissing: true }
+            : diagnostics;
+          /* 零引用不能只留在服务端指标里：额外发一个独立 SSE 事件，让前端/评测
+             能看见"本轮注入了证据但回答没写编号"。硬红线不变：这里只报告事实，
+             不插入任何编号、不把未使用证据变成来源。 */
+          if (citationMissing) {
+            send("citation_missing", {
+              injected: diagnostics.injected,
+              legal: diagnostics.legal,
+              invalid: diagnostics.invalid,
+            });
+          }
           if (finalCitations.length > 0) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
             send("citations", { citations: toClientCitations(finalCitations) });

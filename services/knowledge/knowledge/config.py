@@ -18,6 +18,17 @@ FORMAL_NAMESPACE = "docs/help"
 # P2 的 docs/help 常量与默认值保持不变，docs/models 是显式选项而不是替换。
 MODELS_NAMESPACE = "docs/models"
 FORMAL_NAMESPACES = frozenset({FORMAL_NAMESPACE, MODELS_NAMESPACE})
+# 2026-12-15 双知识库：一个进程内按 domain 路由到各自 namespace 的 Store。
+# domain 只允许 help / models，且**绑定**到唯一 namespace；跨库复用直接 400。
+DOMAIN_NAMESPACES = {
+    "help": FORMAL_NAMESPACE,
+    "models": MODELS_NAMESPACE,
+}
+# 第二库（可选）：两个 env 都留空 = 单库（现网行为）。DB 给了但 namespace 空，
+# 默认按 docs/models 解释；模型权重与 BGE 会话仍只有一份（见 api.create_app）。
+SECONDARY_DB_ENV = "KNOWLEDGE_SECONDARY_DB"
+SECONDARY_NAMESPACE_ENV = "KNOWLEDGE_SECONDARY_NAMESPACE"
+DEFAULT_SECONDARY_NAMESPACE = MODELS_NAMESPACE
 
 # P1-A 不引入任何模型；P1-B 在这里换成模型短哈希。
 MODEL_REVISION = "none"

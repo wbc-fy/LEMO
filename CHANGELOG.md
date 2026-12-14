@@ -2,6 +2,25 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 双知识库检索路由（help + models，2026-12-15）
+
+- **服务端一进程双库**：新增可选 `KNOWLEDGE_SECONDARY_DB / KNOWLEDGE_SECONDARY_NAMESPACE`；
+  两个 Store 各打开一次，BGE ONNX 只加载一次（同一 Embedder 实例服务两个库，2C2G 不复制模型）。
+  `POST /v1/retrieve` 的 `domain` 与 `help↔docs/help`、`models↔docs/models` 绑定，跨库请求 400；
+  `/healthz` 原字段仍指主库，新增 `secondary` 对象；第二库缺失/损坏只降级 secondary（WARNING），
+  主库继续服务。`hits[].source_type` 按 source_id 派发（user_help / model_profile / model_guide）。
+- **Next 双路由**：新增 `LEMO_KNOWLEDGE_MODELS_URL`（空=关闭，行为与单库完全一致）与
+  `secondary` 配置；新增确定性意图路由（品番/等级/比例/假名/档案别名 + 渗线/水贴/消光/无缝/
+  打磨/补土/喷涂/旧化等制作词 → models，否则 help；都像时优先 models），每轮仍只检索一次，
+  失败降级 off、不跨库重试；help 请求体保持 `{query, top_k}` 不变。
+  `knowledgeMetrics.index` 记录 `{library, version, secondaryIndexVersion}`。
+- **compose / env**：models 库使用独立卷 `knowledge_models_data`（不复用 help 的 `knowledge_data`）；
+  `.env.production.example` 补齐新变量与说明，默认全空 = 单库。
+- **测试**：pytest 新增 `test_dual_kb.py` 10 条；vitest 新增 `knowledge-intent.test.ts` 13 条、
+  `knowledge-dual-route.test.ts` 9 条；`tsc --noEmit` 0。
+- **未完成**：未 push、未部署、未调用生成模型；容器 soak 按 Docker 环境执行。
+  详见 [双知识库审计](docs/audit/2026-12-15-dual-kb-routing.md)。
+
 ## 未发布 · V1.0 生产准备整改（2026-12-14）
 
 - **空回落修复**：compose 回落变量改 `${LEMO_AI_FALLBACK_MODEL-}`（置空不再恢复默认）；

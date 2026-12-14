@@ -375,12 +375,15 @@ describe("P2 确定性回答与引用后置校验", () => {
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
     mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer", []));
 
-    const { text } = await invoke({ message: "发布笔记最多能放几张图片？" });
+    const { text, events } = await invoke({ message: "发布笔记最多能放几张图片？" });
     expect(mocks.run).toHaveBeenCalledTimes(1);
     // 没有注入证据时白名单为空：模型即使写了 [S1] 也不会被冒充成来源。
     expect(text).toContain("（来源略）");
     expect(text).not.toContain("[S1]");
     expect(text).not.toContain("单张图片上限 5MB");
+    // 零证据不成立 citationMissing：没有可补挂的来源，也不发缺失事件
+    expect(events.some((item) => item.event === "citation_missing")).toBe(false);
+    expect(events.some((item) => item.event === "citations")).toBe(false);
   });
 
   it("非固定问法即使命中同来源证据也回落模型", async () => {
@@ -402,7 +405,7 @@ describe("P2 确定性回答与引用后置校验", () => {
     expect(text).toContain("[S1]");
   });
 
-  it("注入证据但模型没写编号：只记 citationMissing，不伪造/不补挂来源", async () => {
+  it("注入证据但模型没写编号：只记 citationMissing 并在 SSE 标记，不伪造/不补挂来源", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
     mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
@@ -411,8 +414,13 @@ describe("P2 确定性回答与引用后置校验", () => {
       yield { type: "done" };
     });
 
-    const { events } = await invoke({ message: "发布笔记最多几张图，顺便说说拍摄技巧" });
+    const { events, text } = await invoke({ message: "发布笔记最多几张图，顺便说说拍摄技巧" });
     expect(events.some((item) => item.event === "citations")).toBe(false);
+    /* 零引用只报告，不在服务端补编号：正文里不能凭空出现 [S#]。 */
+    expect(text).not.toMatch(/\[S\d+\]/);
+    expect(text).not.toContain("（来源略）");
+    const missing = events.find((item) => item.event === "citation_missing");
+    expect(missing?.data).toMatchObject({ injected: 1, legal: 0, invalid: 0 });
     const reportCalls = mocks.report.mock.calls as unknown as [
       string,
       string,
@@ -426,6 +434,48 @@ describe("P2 确定性回答与引用后置校验", () => {
       eventSent: false,
       citationMissing: true,
     });
+  });
+
+  it("已有合法编号：不重复补挂，也不发 citation_missing", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+    mocks.run.mockImplementation(async function* () {
+      yield { type: "text_delta", text: "单帖最多 9 张 [S1]。" };
+      yield { type: "done" };
+    });
+
+    const { events, text } = await invoke({ message: "发布笔记最多几张图，顺便说说拍摄技巧" });
+    expect(text.match(/\[S1\]/g)).toHaveLength(1);
+    const citations = events.find((item) => item.event === "citations");
+    expect(citations?.data).toMatchObject({
+      citations: [expect.objectContaining({ marker: "S1", sourceId: "docs/help/publish-note.md" })],
+    });
+    expect(events.some((item) => item.event === "citation_missing")).toBe(false);
+  });
+
+  it("证据不相关（本轮未引用）：不补挂未使用来源，SSE 不冒充引用", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(
+      knowledgeOk("answer", [
+        hit,
+        { ...hit, chunk_id: "c2", section: "单张大小", excerpt: "单张图片上限 5MB。" },
+      ]),
+    );
+    mocks.run.mockImplementation(async function* () {
+      yield { type: "text_delta", text: "单帖最多 9 张 [S1]。" };
+      yield { type: "done" };
+    });
+
+    const { events, text } = await invoke({ message: "发布笔记图片有什么限制，顺便说说拍摄技巧" });
+    // S2 虽被注入，但正文没有引用它：不得补挂，也不得出现在 citation 事件里
+    expect(text).not.toContain("[S2]");
+    const citations = events.find((item) => item.event === "citations");
+    expect(citations?.data).toMatchObject({
+      citations: [expect.objectContaining({ marker: "S1" })],
+    });
+    expect(events.some((item) => item.event === "citation_missing")).toBe(false);
   });
 
   it("只把实际使用过的编号变成来源：未使用证据不冒充引用", async () => {
