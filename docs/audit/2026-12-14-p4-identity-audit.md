@@ -42,6 +42,50 @@ node scripts/partfit-identity-audit.mjs --snapshot ./snapshots/p4-identity.json 
 退出码：`0` 成功完成对账；`2` 参数/文件/JSON 错误（包括默认快照不存在）。
 默认快照不存在时脚本**明确报错退出**，不会伪造空结果或零匹配。
 
+## 2.1 真实 PB 只读快照（scripts/partfit-pb-snapshot.mjs）
+
+身份对账与证据抽验都需要一份**可归档、可复算**的生产公开数据快照。快照脚本：`scripts/partfit-pb-snapshot.mjs`。
+
+```sh
+# 生产只读快照（必须显式给 --pb-url；默认不连接任何后端）
+node scripts/partfit-pb-snapshot.mjs \
+  --pb-url "$PARTFIT_PB_URL" \
+  --token "$PARTFIT_PB_TOKEN" \
+  --out snapshots/p4-pb-20261214.json
+
+# 机器可读 JSON 直接到 stdout（不写文件）
+node scripts/partfit-pb-snapshot.mjs --pb-url "$PARTFIT_PB_URL" > p4-pb-20261214.json
+```
+
+- **默认不连接**：缺 `--pb-url`（或环境 `PARTFIT_PB_URL`）立即退出码 `2`，不会回落到 localhost 或任何内置地址。
+- **只读**：源码只用 `GET`，不写库、不执行 SQL、不发写请求。
+- **字段口径**：`kits` 取 `id/name/grade/scale/brand/legacyId/canonicalId/itemNo/aliases`；`mod_parts` 取 `id/title/status`。`kits` 的 P3 字段尚未落库时按空值输出（不请求不存在的列，避免 400）。
+- **发布范围**：默认 `--parts published` 只拉已发布改件；`--parts all` 需要 token 具备读权限，快照会记录 `source.partStatusFilter`。
+- **凭据不落盘**：token 只进 `Authorization` 头，不写入 URL、快照或错误信息；输出只记录 `tokenUsed: true/false`。
+- **sha256**：`sha256 = sha256(JSON.stringify(data))`（UTF-8），`data` 为 `{kits, mod_parts}`；重跑同一数据可复算。
+
+输出形状：
+
+```json
+{
+  "schema": "lemo.partfit.pb-snapshot/1",
+  "capturedAt": "2026-12-14T...Z",
+  "source": { "pbUrl": "https://pb.example.com", "tokenUsed": true, "partStatusFilter": "published" },
+  "counts": { "kits": 0, "mod_parts": 0 },
+  "sha256": "<64 hex>",
+  "data": { "kits": [], "mod_parts": [] }
+}
+```
+
+与本文对账脚本衔接：对账脚本读顶层 `{kits, build_models, models}`，因此需先把 `data` 摊平后再喂给它（不伪造字段，`models` 缺失时脚本会显式警告）：
+
+```sh
+node -e "const s=require('./snapshots/p4-pb-20261214.json');require('fs').writeFileSync('./snapshots/p4-kits.json',JSON.stringify(s.data))"
+node scripts/partfit-identity-audit.mjs --snapshot ./snapshots/p4-kits.json --json
+```
+
+> 快照只代表导出时的公开数据；不能替代生产抽验，也不得把夹具快照当真实数据写入审计结论。
+
 ## 3. 快照字段口径
 
 快照顶层为对象（也接受只含 `models` 数组的裸数组）：
@@ -74,6 +118,10 @@ node scripts/partfit-identity-audit.mjs --snapshot ./snapshots/p4-identity.json 
 键归一化：NFKC → 小写 → 删除空白、Unicode 标点与符号。例：`MG-UC-01`、`mg uc 01`、`ＭＧ－ＵＣ－０１`
 落到同一个键。**不做**子串匹配，因此 `独角兽高达` 不会自动匹配 `独角兽高达 2号机`；这类近似关系
 必须通过 `aliases` 显式登记，否则会进「未匹配」，由人工判断。
+
+运行时工具 `find_part_fits`（`src/lib/agent/tools/partfit.ts`）与本脚本保持同一口径：`canonicalId/itemNo/legacyId`
+只在归一后完全相等时命中；名称/别名的子串命中**只生成候选**（`ambiguous` + choices），即使唯一候选也不直接认定套件身份。
+对账脚本这里只做确定性精确匹配，不会因为工具侧放宽而改变。
 
 `canonicalId`、`itemNo` 只在 `models` 与 `kits` 两侧同键时才算命中；匹配分 = 两侧权重之和，
 最高分唯一才记「匹配」，最高分并列 >1 记「歧义」。
