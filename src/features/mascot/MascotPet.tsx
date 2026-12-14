@@ -52,6 +52,14 @@ export default function MascotPet() {
   const setMood = useMascotStore((s) => s.setMood);
 
   const [mounted, setMounted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const sync = () => setPaused(document.hidden);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -375,7 +383,7 @@ export default function MascotPet() {
         placed && placed.y < 160 && "lm-mascot--below",
         dragging && "lm-mascot--drag",
         tap && "lm-mascot--tap",
-        mood === "sleep" && "lm-mascot--sleep",
+        paused && "lm-mascot--paused",
       )}
       style={placed ? { left: placed.x, top: placed.y } : undefined}
     >
@@ -401,6 +409,7 @@ export default function MascotPet() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           className="lm-mascot__img"
+          data-mood={mood}
           src={`/mascot/${mood}.webp`}
           alt=""
           draggable={false}

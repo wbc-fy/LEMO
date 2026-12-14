@@ -56,19 +56,68 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   pointer-events: none;
   transform-origin: 50% 100%;
   filter: drop-shadow(0 4px 10px rgb(0 0 0 / 10%));
-  animation: lm-mascot-breath 3.2s ease-in-out infinite;
 }
-.lm-mascot--sleep .lm-mascot__img,
-.lm-mascot--drag .lm-mascot__img {
-  animation: none;
-}
-.lm-mascot--tap .lm-mascot__img {
-  animation: lm-mascot-bounce 240ms ease-out;
-}
-@keyframes lm-mascot-breath {
-  50% {
-    transform: scaleY(1.02);
+
+@media (prefers-reduced-motion: no-preference) {
+  .lm-mascot__img {
+    animation: lm-mascot-idle 5s ease-in-out infinite;
   }
+  .lm-mascot__img[data-mood="greet"] {
+    animation: lm-mascot-hello 1.2s ease-in-out, lm-mascot-idle 5s 1.2s ease-in-out infinite;
+  }
+  .lm-mascot__img[data-mood="happy"] {
+    animation: lm-mascot-hop 780ms ease-in-out;
+  }
+  .lm-mascot__img[data-mood="thinking"] {
+    animation: lm-mascot-tilt 3s ease-in-out infinite;
+  }
+  .lm-mascot__img[data-mood="confused"] {
+    animation: lm-mascot-tilt 1.5s ease-in-out;
+  }
+  .lm-mascot__img[data-mood="answer"],
+  .lm-mascot__img[data-mood="guide"] {
+    animation: lm-mascot-nod 520ms ease-in-out 2;
+  }
+  .lm-mascot__img[data-mood="sleep"] {
+    animation: lm-mascot-doze 6s ease-in-out infinite;
+  }
+  .lm-mascot--tap .lm-mascot__img {
+    animation: lm-mascot-bounce 220ms ease-out;
+  }
+  .lm-mascot--drag .lm-mascot__img {
+    animation: none;
+  }
+  .lm-mascot--paused .lm-mascot__img {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes lm-mascot-idle {
+  25% { transform: rotate(-2deg) scaleY(1.025); }
+  50% { transform: none; }
+  75% { transform: rotate(2deg) scaleY(1.025); }
+}
+@keyframes lm-mascot-hello {
+  12% { transform: scale(1.04, .94); }
+  32% { transform: translateY(-9%) rotate(-6deg); }
+  50% { transform: scale(1.03, .96); }
+  68% { transform: rotate(5deg); }
+  86% { transform: rotate(-2deg); }
+}
+@keyframes lm-mascot-hop {
+  12%, 53%, 88% { transform: scale(1.05, .93); }
+  32% { transform: translateY(-13%) rotate(4deg); }
+  70% { transform: translateY(-6%) rotate(-3deg); }
+}
+@keyframes lm-mascot-tilt {
+  30%, 48% { transform: rotate(-6deg); }
+  78% { transform: rotate(3deg); }
+}
+@keyframes lm-mascot-nod {
+  42% { transform: scaleY(.94) rotate(2deg); }
+}
+@keyframes lm-mascot-doze {
+  45% { transform: scale(1.015, .97); }
 }
 @keyframes lm-mascot-bounce {
   0% {
