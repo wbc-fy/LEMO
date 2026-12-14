@@ -144,6 +144,28 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(tile.locator("img")).toBeVisible();
   const cover = await tile.locator("img").boundingBox();
   expect(cover?.width).toBe(cover?.height);
+
+  const cardButton = page.getByRole("button", { name: "藏品 巡检机", exact: true });
+  const quickMenu = page.getByRole("dialog", { name: "藏品操作" });
+  const firstCard = page.locator("[data-layout] article").first();
+  await cardButton.hover();
+  await page.mouse.down();
+  await expect(quickMenu).toBeVisible();
+  await page.mouse.up();
+  await quickMenu.getByRole("button", { name: /^置顶/ }).click();
+  await expect(firstCard.getByRole("button", { name: "藏品 巡检机" })).toBeVisible();
+  await expect(firstCard.getByLabel("已置顶")).toBeVisible();
+  await page.reload();
+  await expect(firstCard.getByLabel("已置顶")).toBeVisible();
+  await cardButton.click({ button: "right" });
+  await quickMenu.getByRole("button", { name: /取消置顶/ }).click();
+  await expect(firstCard.getByLabel("已置顶")).toHaveCount(0);
+  await cardButton.press("Shift+F10");
+  page.once("dialog", dialog => void dialog.dismiss());
+  await quickMenu.getByRole("button", { name: "删除藏品" }).click();
+  await expect(quickMenu).toHaveCount(0);
+  await expect(cardButton).toBeVisible();
+
   const tools = page.getByRole("group", { name: "藏品浏览工具" });
   const sorting = tools.getByRole("button", { name: /排序方式/ });
   await sorting.click();
@@ -213,6 +235,9 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(tabs.getByRole("tab", { name: /实体收藏/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^补充照片 / })).toHaveCount(0);
+  await expect(cardButton).not.toHaveAttribute("aria-keyshortcuts", "Shift+F10");
+  await cardButton.dispatchEvent("contextmenu", { button: 2 });
+  await expect(quickMenu).toHaveCount(0);
   await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
   const title = await banner.getByRole("heading").innerText();
   await sorting.click();

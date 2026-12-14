@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { useTileActions } from "./TileActions";
 import GalleryTile from "./GalleryTile";
 import s from "./gallery.module.css";
 import Button from "@/components/ui/Button";
@@ -23,6 +24,7 @@ export default function PhysicalSection({
   data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd,
 }: PhysicalSectionProps) {
   const { filteredModels, layout, totalBoxes, refreshing } = data;
+  const { bind, menu } = useTileActions(data, mode === "own" && data.section === "physical");
   const grid = useRef<HTMLDivElement>(null);
   const previous = useRef(new Map<Element, DOMRect>());
   // 布局切换前记录可见卡片，切换后将第一张保留在原高度。
@@ -70,11 +72,15 @@ export default function PhysicalSection({
     );
   }
   return (
-    <div ref={grid} className={s.wall} data-layout={layout}>
-      {filteredModels.map(model => (
-        <GalleryTile key={model.id} model={model} featured={featured.includes(model.id)}
-          onDetail={onOpenDetail} onAddPhoto={onAddPhoto} />
-      ))}
-    </div>
+    <>
+      <div ref={grid} className={s.wall} data-layout={layout}>
+        {filteredModels.map(model => (
+          <GalleryTile key={model.id} model={model} featured={featured.includes(model.id)}
+            pinned={data.pinned.has(model.id)} menuProps={bind(model)}
+            onDetail={onOpenDetail} onAddPhoto={onAddPhoto} />
+        ))}
+      </div>
+      {menu}
+    </>
   );
 }

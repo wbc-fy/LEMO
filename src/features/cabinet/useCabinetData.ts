@@ -92,6 +92,8 @@ export interface CabinetDataApi {
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
   filteredModels: OwnedModel[];
+  pinned: ReadonlySet<string>;
+  togglePin: (model: OwnedModel) => void;
   /** 实体藏品计数：真分页 = 服务端 totalItems（不是已加载条数） */
   modelsTotal: number;
   /** 虚拟收藏计数：真分页 = 服务端 totalItems */
@@ -302,7 +304,7 @@ export default function useCabinetData({
 
   /* 实体藏品派生：真分页时服务端已按同一组条件过滤/排序 → 直接用 models 渲染；
      全量本地（own 模式 / 离线演示回落）走原三级管线：状态筛选 → 关键词 → 排序 */
-  const filteredModels = useMemo(() => {
+  const sortedModels = useMemo(() => {
     if (pagedMode) return models;
 
     let list = models.filter(model => matches(model, filters, query, mode === "own"));
@@ -328,6 +330,31 @@ export default function useCabinetData({
     }
     return list;
   }, [pagedMode, models, mode, filters, query, sortKey, sortDir]);
+
+  // 列表置顶与镇柜轮播各自独立。先筛选排序，再把命中的置顶项按最近操作顺序放到前面。
+  const pinKey = mode === "own" ? "lemo.cabinet.listPins.v1." + owner.id : "";
+  const [pinIds, setPinIds] = useState<string[]>([]);
+  useEffect(() => {
+    const saved = pinKey ? storageGet<unknown>(pinKey, []) : [];
+    setPinIds(Array.isArray(saved) ? saved.filter(id => typeof id === "string") : []);
+  }, [pinKey]);
+  const pinned = useMemo(() => new Set(pinKey ? pinIds : []), [pinKey, pinIds]);
+  const filteredModels = useMemo(() => {
+    if (!pinned.size) return sortedModels;
+    const byId = new Map(sortedModels.map(model => [model.id, model]));
+    const first = Array.from(pinned, id => byId.get(id)).filter(model => model !== undefined);
+    return [...first, ...sortedModels.filter(model => !pinned.has(model.id))];
+  }, [pinned, sortedModels]);
+
+  const togglePin = (model: OwnedModel) => {
+    if (!pinKey || model.ownerId !== owner.id) return;
+    const unpin = pinned.has(model.id);
+    const next = unpin ? pinIds.filter(id => id !== model.id) : [model.id, ...pinIds];
+    setPinIds(next);
+    toast.show(storageSet(pinKey, next)
+      ? unpin ? "已取消置顶" : "已置顶到本机展柜"
+      : "本机存储不可用，仅本次生效");
+  };
 
   /* 计数语义（R-10 后续）：真分页用服务端 totalItems——items.length 只是"已加载条数"，
      既会把「筛选后为空」误判成「展柜本来就空」，也会随翻页一路增长。 */
@@ -363,16 +390,23 @@ export default function useCabinetData({
   /* 批次3：删除——调 api（本地落墓碑 + 删远程行），成功后移除列表项 + toast */
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
+      if (!pinKey || model.ownerId !== owner.id) return;
+      if (!window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id);
         setModels((list) => list.filter((m) => m.id !== model.id));
-        setDetailModel(null);
+        setDetailModel(current => current?.id === model.id ? null : current);
+        setPinIds(ids => ids.filter(id => id !== model.id));
+        const saved = storageGet<unknown>(pinKey, []);
+        if (Array.isArray(saved) && saved.includes(model.id)) {
+          storageSet(pinKey, saved.filter(id => id !== model.id));
+        }
         toast.show("藏品已删除", "success");
       } catch (err) {
         toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
       }
     },
-    [toast]
+    [toast, pinKey, owner.id]
   );
 
   /* 批次3：详情 → 编辑（置顶 editModel、开添加抽屉、关详情） */
@@ -474,6 +508,8 @@ export default function useCabinetData({
     virtual,
     sets,
     filteredModels,
+    pinned,
+    togglePin,
     modelsTotal,
     virtualTotal,
     setsTotal,

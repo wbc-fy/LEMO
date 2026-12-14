@@ -115,14 +115,6 @@ export default function ModelDetailSheet({
     if (engagedRef.current) preloadPhotoTiers(photos.map((p) => p.urlLg));
   }, [photos, safeIdx]);
 
-  /* 删除前二次确认（不可逆）；确认后交父组件落 api + 更新列表 */
-  const confirmDelete = () => {
-    if (!model) return;
-    if (window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) {
-      onDelete?.(model);
-    }
-  };
-
   /**
    * 分享这件展品（批次14）：探测 → 复制详情页链接。
    * 探测不能跳：本机未写穿的副本（saveOwnedModel 远程失败仍留本地行）与 om1-om11
@@ -277,7 +269,7 @@ export default function ModelDetailSheet({
               <button type="button" disabled={sharing} onClick={() => void onShare()}>
                 <IconShare size={17} />{sharing ? "准备中…" : "分享"}
               </button>
-              <button type="button" onClick={confirmDelete}>
+              <button type="button" onClick={() => onDelete?.(model)}>
                 <IconTrash size={17} />删除
               </button>
             </div>
