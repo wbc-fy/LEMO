@@ -147,10 +147,42 @@ describe("find_part_fits 歧义：不猜选，交回 choices", () => {
     expect(queried).toBe(false);
   });
 
+  it("名称模糊命中唯一候选 → 也只返回 ambiguous + choices，不直接认定", async () => {
+    let queried = false;
+    const out = await findPartFits(
+      { kit: "扎古" },
+      deps({
+        async queryFits() {
+          queried = true;
+          return [];
+        },
+      })
+    );
+    expect(out.status).toBe("ambiguous");
+    expect(out.kit).toBeUndefined();
+    expect(out.choices).toEqual([{ kind: "kit", id: KIT_ZAKU, label: "扎古 II · HG · 1/144" }]);
+    expect(out.disclaimer).toContain("模糊匹配");
+    expect(out.disclaimer).toContain("不要直接认定套件身份");
+    expect(queried).toBe(false);
+  });
+
   it("“名称 + 级别”可消解同名机体歧义（不把 MG/RG 混为一谈）", async () => {
     const out = await findPartFits({ kit: "独角兽高达 MG" }, deps());
     expect(out.status).toBe("ok");
     expect(out.kit).toEqual({ id: KIT_UC_MG, name: "独角兽高达" });
+  });
+
+  it("精确名称唯一 → 可解析", async () => {
+    const out = await findPartFits(
+      { kit: "扎古 II" },
+      deps({
+        async queryFits() {
+          return [fitRow({ kitId: KIT_ZAKU, name: "扎古 II" })];
+        },
+      })
+    );
+    expect(out.status).toBe("ok");
+    expect(out.kit).toEqual({ id: KIT_ZAKU, name: "扎古 II" });
   });
 
   it("改件标题命中两个同分候选 → ambiguous + part choices", async () => {
@@ -170,9 +202,17 @@ describe("find_part_fits 歧义：不猜选，交回 choices", () => {
     expect(out.items).toEqual([]);
   });
 
+  it("改件标题模糊命中唯一候选 → ambiguous + choices，不猜作品", async () => {
+    const out = await findPartFits({ part: "浮游炮" }, deps());
+    expect(out.status).toBe("ambiguous");
+    expect(out.part).toBeUndefined();
+    expect(out.choices).toEqual([{ kind: "part", id: PART_FUNNEL, label: "独角兽高达 浮游炮改件" }]);
+    expect(out.items).toEqual([]);
+  });
+
   it("一侧唯一、另一侧歧义：保留已解析的一侧摘要", async () => {
     const out = await findPartFits(
-      { kit: "扎古", part: "独角兽改件" },
+      { kit: "扎古 II", part: "独角兽改件" },
       deps({
         async searchPublishedParts() {
           return [
@@ -188,6 +228,179 @@ describe("find_part_fits 歧义：不猜选，交回 choices", () => {
   });
 });
 
+describe("find_part_fits 身份键：canonicalId/itemNo/legacyId 只接受归一后完全相等", () => {
+  const KIT_IDENTITY = [
+    {
+      id: KIT_UC_MG,
+      name: "独角兽高达",
+      brand: "万代",
+      grade: "MG",
+      scale: "1/100",
+      legacyId: "MG-UC-01",
+      canonicalId: "bandai-mg-uc-01",
+      itemNo: "0198471",
+      aliases: ["幼女控"],
+    },
+  ];
+
+  function identityDeps(): PartFitDeps {
+    return deps({
+      async listKits() {
+        return KIT_IDENTITY;
+      },
+      async queryFits() {
+        return [];
+      },
+    });
+  }
+
+  it("canonicalId 精确（全角/大小写/分隔符归一后相等）可解析", async () => {
+    const out = await findPartFits({ kit: "ＢＡＮＤＡＩ－ＭＧ－ＵＣ－０１" }, identityDeps());
+    expect(out.status).toBe("empty");
+    expect(out.kit).toEqual({ id: KIT_UC_MG, name: "独角兽高达" });
+  });
+
+  it("canonicalId 只给前缀/子串 → 不匹配（删除 includes 分支）", async () => {
+    const out = await findPartFits({ kit: "bandai-mg-uc" }, identityDeps());
+    expect(out.status).toBe("empty");
+    expect(out.kit).toBeUndefined();
+    expect(out.choices ?? []).toEqual([]);
+  });
+
+  it("itemNo 只做精确匹配，子串不命中", async () => {
+    const exact = await findPartFits({ kit: "0198471" }, identityDeps());
+    expect(exact.status).toBe("empty");
+    expect(exact.kit).toEqual({ id: KIT_UC_MG, name: "独角兽高达" });
+
+    const partial = await findPartFits({ kit: "019847" }, identityDeps());
+    expect(partial.status).toBe("empty");
+    expect(partial.kit).toBeUndefined();
+  });
+
+  it("legacyId 只做精确匹配，子串不命中", async () => {
+    const partial = await findPartFits({ kit: "MG-UC" }, identityDeps());
+    expect(partial.status).toBe("empty");
+    expect(partial.kit).toBeUndefined();
+  });
+
+  it("别名精确命中可解析；名称子串仍只给候选", async () => {
+    const alias = await findPartFits({ kit: "幼女控" }, identityDeps());
+    expect(alias.status).toBe("empty");
+    expect(alias.kit).toEqual({ id: KIT_UC_MG, name: "独角兽高达" });
+
+    const fuzzy = await findPartFits({ kit: "独角兽" }, identityDeps());
+    expect(fuzzy.status).toBe("ambiguous");
+    expect(fuzzy.kit).toBeUndefined();
+    expect(fuzzy.choices).toEqual([{ kind: "kit", id: KIT_UC_MG, label: "独角兽高达 · MG · 1/100" }]);
+  });
+
+  it("同名精确命中多个机体 → ambiguous（身份键重复不猜选）", async () => {
+    const out = await findPartFits(
+      { kit: "独角兽高达" },
+      deps({
+        async listKits() {
+          return [
+            { id: KIT_UC_MG, name: "独角兽高达", grade: "MG", scale: "1/100" },
+            { id: KIT_UC_RG, name: "独角兽高达", grade: "RG", scale: "1/144" },
+          ];
+        },
+      })
+    );
+    expect(out.status).toBe("ambiguous");
+    expect(out.kit).toBeUndefined();
+    expect(out.choices?.map((choice) => choice.id).sort()).toEqual([KIT_UC_MG, KIT_UC_RG]);
+    expect(out.disclaimer).toContain("不要猜");
+  });
+});
+
+describe("find_part_fits 四态：只认服务端结果，不得升级", () => {
+  it("未知 status 被丢弃（无默认值、无兜底）", async () => {
+    const out = await findPartFits(
+      { kit: "MG-UC-01" },
+      deps({
+        async queryFits() {
+          return [fitRow({ status: "verified", evidence: "自封证据" })];
+        },
+      })
+    );
+    expect(out.status).toBe("empty");
+    expect(out.items).toEqual([]);
+    expect(JSON.stringify(out)).not.toContain("自封证据");
+    expect(JSON.stringify(out.items)).not.toContain("verified");
+  });
+
+  it("status 缺失被丢弃，不默认成任何一态", async () => {
+    const row = fitRow();
+    delete (row as { status?: string }).status;
+    const out = await findPartFits(
+      { kit: "MG-UC-01" },
+      deps({
+        async queryFits() {
+          return [row];
+        },
+      })
+    );
+    expect(out.status).toBe("empty");
+    expect(out.items).toEqual([]);
+  });
+
+  it("unverified 不会被改写成 confirmed（即使带 test/evidence）", async () => {
+    const out = await findPartFits(
+      { kit: "MG-UC-01" },
+      deps({
+        async queryFits() {
+          return [
+            fitRow({
+              status: "unverified",
+              evidence: "作者自报",
+              test: { date: "2026-12-13", evidence: "自填实测" },
+            }),
+          ];
+        },
+      })
+    );
+    expect(out.status).toBe("ok");
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0].fitStatus).toBe("unverified");
+    expect(out.items.map((item) => item.fitStatus)).not.toContain("confirmed");
+    expect(out.disclaimer).toContain("不得升级");
+  });
+
+  it("confirmed 只在服务端返回 confirmed 时出现", async () => {
+    const confirmed = await findPartFits(
+      { kit: "MG-UC-01" },
+      deps({
+        async queryFits() {
+          return [fitRow({ status: "confirmed" })];
+        },
+      })
+    );
+    expect(confirmed.items[0].fitStatus).toBe("confirmed");
+
+    const unverified = await findPartFits(
+      { kit: "MG-UC-01" },
+      deps({
+        async queryFits() {
+          return [fitRow({ status: "unverified", evidence: "线索" })];
+        },
+      })
+    );
+    expect(unverified.items[0].fitStatus).toBe("unverified");
+    expect(unverified.items.map((item) => item.fitStatus)).not.toContain("confirmed");
+  });
+
+  it("模型不能通过输入参数注入 status（schema 只保留 kit/part）", () => {
+    const parsed = partFitInput.parse({ kit: "MG-UC-01", status: "confirmed", fitStatus: "confirmed" });
+    expect(parsed).toEqual({ kit: "MG-UC-01" });
+  });
+
+  it("工具 disclaimer 明确“状态仅由服务端决定，工具/模型不得升级”", async () => {
+    const out = await findPartFits({ kit: "MG-UC-01" }, deps());
+    expect(out.disclaimer).toContain("适配状态仅由服务端公开记录决定");
+    expect(out.disclaimer).toContain("工具/模型不得升级");
+  });
+});
+
 describe("find_part_fits 空结果：文案诚实，不把“没记录”说成不适配", () => {
   it("机体查不到 → empty", async () => {
     const out = await findPartFits({ kit: "不存在的机体" }, deps());
@@ -198,7 +411,7 @@ describe("find_part_fits 空结果：文案诚实，不把“没记录”说成�
 
   it("机体存在但没有已发布适配记录 → empty，并明确“没有记录不等于不适配”", async () => {
     const out = await findPartFits(
-      { kit: "扎古" },
+      { kit: "扎古 II" },
       deps({
         async queryFits() {
           return [];
@@ -228,7 +441,7 @@ describe("find_part_fits 空结果：文案诚实，不把“没记录”说成�
 describe("find_part_fits 公开边界：草稿/隐藏/孤儿行绝不出现", () => {
   it("搜索注入草稿行 → 被过滤，不进入结果也不进入 JSON", async () => {
     const out = await findPartFits(
-      { part: "改件" },
+      { part: "公开改件" },
       deps({
         async searchPublishedParts() {
           return [
@@ -326,7 +539,7 @@ describe("find_part_fits 输出 URL：恒为站内路由，不采信数据行里
 
   it("按改件查 → 机体适配页 /kits/<id>/fits", async () => {
     const out = await findPartFits(
-      { part: "浮游炮改件" },
+      { part: "独角兽高达 浮游炮改件" },
       deps({
         async queryFits() {
           return [fitRow({ kitId: KIT_UC_RG, name: "独角兽高达", url: "https://evil.example/" })];
@@ -340,7 +553,7 @@ describe("find_part_fits 输出 URL：恒为站内路由，不采信数据行里
 
   it("同时给机体与改件 → 取交集，URL 指向改件详情", async () => {
     const out = await findPartFits(
-      { kit: "MG-UC-01", part: "浮游炮改件" },
+      { kit: "MG-UC-01", part: "独角兽高达 浮游炮改件" },
       deps({
         async queryFits() {
           return [
@@ -420,7 +633,7 @@ describe("find_part_fits 不可用：收敛成 unavailable，不向上抛", () =
   it("后端查询抛错 → unavailable，不抛穿", async () => {
     await expect(
       findPartFits(
-        { kit: "扎古" },
+        { kit: "扎古 II" },
         deps({
           async queryFits() {
             throw new Error("ECONNREFUSED");

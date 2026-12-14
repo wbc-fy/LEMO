@@ -26,8 +26,21 @@ const REQUEST_TIMEOUT_MS = 2000;
 
 let client: PocketBase | null = null;
 
+export interface PartFitPbOptions {
+  /** 测试注入：覆盖 PB 基址（默认 pbBase()）；注入时不复用全局单例。 */
+  baseUrl?: string;
+  /** 测试注入：覆盖 fetch（默认全局 fetch）；生产不传。 */
+  fetch?: typeof fetch;
+}
+
 /** 内部客户端：无会话、每次请求 requestKey=null（不自动取消同键请求）。 */
-function pbInternal(): PocketBase {
+function pbInternal(options: PartFitPbOptions = {}): PocketBase {
+  /* 注入 fetch/baseUrl 时建临时客户端：不改全局单例，也不把测试配置带进默认路径。 */
+  if (options.fetch || options.baseUrl) {
+    const injected = new PocketBase(options.baseUrl ?? pbBase());
+    injected.autoCancellation(false);
+    return injected;
+  }
   if (!client) {
     client = new PocketBase(pbBase());
     client.autoCancellation(false);
@@ -39,29 +52,36 @@ function signalWithTimeout(signal: AbortSignal): AbortSignal {
   return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 }
 
-export function createPartFitDeps(): PartFitDeps {
+/** 只有注入时才带 fetch 键，生产请求保持 SDK 默认 fetch。 */
+function fetchOption(options: PartFitPbOptions): { fetch: typeof fetch } | Record<string, never> {
+  return options.fetch ? { fetch: options.fetch } : {};
+}
+
+export function createPartFitDeps(options: PartFitPbOptions = {}): PartFitDeps {
   return {
     async listKits(signal) {
       /* 机体是公开小目录；不投影 fields，P3 以后补 canonicalId/aliases 时无需改这里。 */
-      return pbInternal().collection("kits").getFullList({
+      return pbInternal(options).collection("kits").getFullList({
         sort: "name",
         requestKey: null,
         signal: signalWithTimeout(signal),
+        ...fetchOption(options),
       });
     },
 
     async searchPublishedParts(query, signal) {
-      const filter = pbInternal().filter(
+      const filter = pbInternal(options).filter(
         'status = "published" && (title ~ {:q} || titleHistory ~ {:q})',
         { q: query }
       );
-      const page = await pbInternal().collection("mod_parts").getList(1, 20, {
+      const page = await pbInternal(options).collection("mod_parts").getList(1, 20, {
         filter,
         sort: "-created",
         /* 只要判断/展示所需字段：作者、glbKey、效果图等一律不取，从源头避免私有数据进入工具结果 */
         fields: "id,title,status",
         requestKey: null,
         signal: signalWithTimeout(signal),
+        ...fetchOption(options),
       });
       return page.items;
     },
@@ -69,12 +89,13 @@ export function createPartFitDeps(): PartFitDeps {
     async queryFits(query, signal) {
       /* 走 PB SDK（仍是内部无会话客户端，不读用户 token），不手拼 URL。
          该路由的 SQL 恒带 `p.status='published'`，并返回已派生的四态 status。 */
-      const body = await pbInternal().send<{ items?: unknown }>(PART_FITS_ROUTE, {
+      const body = await pbInternal(options).send<{ items?: unknown }>(PART_FITS_ROUTE, {
         method: "POST",
         body: query,
         requestKey: null,
         cache: "no-store",
         signal: signalWithTimeout(signal),
+        ...fetchOption(options),
       });
       return Array.isArray(body?.items) ? body.items : [];
     },
@@ -91,15 +112,16 @@ export function createPartFitDeps(): PartFitDeps {
           params[`p${index}`] = id;
           return `id={:p${index}}`;
         });
-        const filter = pbInternal().filter(
+        const filter = pbInternal(options).filter(
           `status = "published" && (${clauses.join(" || ")})`,
           params
         );
-        const rows = await pbInternal().collection("mod_parts").getFullList({
+        const rows = await pbInternal(options).collection("mod_parts").getFullList({
           filter,
           fields: "id",
           requestKey: null,
           signal: signalWithTimeout(signal),
+          ...fetchOption(options),
         });
         for (const row of rows) found.push(String(row.id));
       }
