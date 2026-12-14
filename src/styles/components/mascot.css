@@ -248,52 +248,43 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
 /* ---------- 爱心 ---------- */
 .lm-mascot__hearts {
   position: absolute;
-  inset: 0;
   z-index: 1;
   pointer-events: none;
 }
 .lm-mascot__heart {
   position: absolute;
-  bottom: 42%;
+  left: 0;
+  top: 0;
   font-style: normal;
-  font-size: 14px;
   line-height: 1;
+  color: var(--lemo-primary);
+  text-shadow: 0 1px 3px white;
   opacity: 0;
-  animation: lm-mascot-heart 1.2s ease-out forwards;
+  animation: lm-mascot-heart ease-out;
 }
-.lm-mascot__heart::before {
-  content: "♥";
-}
-.lm-mascot__heart--0 {
-  left: 22%;
+.lm-mascot__heart:nth-child(even),
+.lm-mascot__heart:last-child {
   color: var(--lemo-mascot-pink);
-}
-.lm-mascot__heart--1 {
-  left: 42%;
-  color: var(--lemo-primary);
-  animation-delay: 80ms;
-}
-.lm-mascot__heart--2 {
-  left: 62%;
-  color: var(--lemo-mascot-pink);
-  animation-delay: 150ms;
-}
-.lm-mascot__heart--3 {
-  left: 80%;
-  color: var(--lemo-primary);
-  animation-delay: 220ms;
 }
 @keyframes lm-mascot-heart {
   0% {
     opacity: 0;
-    transform: translateY(0) scale(0.6);
+    transform: translate(-50%, -50%) scale(.2);
   }
-  30% {
+  24% {
     opacity: 1;
+    transform: translate(-50%, -50%) translate(calc(var(--fly-x) * .72), calc(var(--fly-y) * .24))
+      rotate(var(--tilt)) scale(1.18);
+  }
+  62% {
+    opacity: .95;
+    transform: translate(-50%, -50%) translate(var(--fly-x), calc(var(--fly-y) * .68))
+      rotate(calc(var(--tilt) * -.4)) scale(.94);
   }
   100% {
     opacity: 0;
-    transform: translateY(-34px) scale(1);
+    transform: translate(-50%, -50%) translate(calc(var(--fly-x) * .8), var(--fly-y))
+      rotate(var(--tilt)) scale(.48);
   }
 }
 
