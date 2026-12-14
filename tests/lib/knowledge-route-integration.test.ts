@@ -28,7 +28,7 @@ vi.mock("@/lib/agent/orchestrator", () => ({ runAgent: mocks.run }));
 vi.mock("@/lib/agent/providers/zhipu", () => ({ zhipuProvider: {} }));
 vi.mock("@/lib/agent/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
 vi.mock("@/lib/agent/style", () => ({
-  createReplyStyler: () => ({ push: (t: string) => t, finish: () => "" }),
+  createReplyStyler: () => ({ push: (t: string) => t, pending: () => "", finish: () => "" }),
   stripEmoji: (s: string) => s,
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
@@ -92,7 +92,7 @@ function request(body: Record<string, unknown> = {}) {
   return new Request("http://localhost/api/agent/chat", {
     method: "POST",
     headers: { authorization: "Bearer tok", "content-type": "application/json" },
-    body: JSON.stringify({ message: "发布笔记最多几张图", requestId: "req-abcdefgh", ...body }),
+    body: JSON.stringify({ message: "发布笔记的图片有哪些限制", requestId: "req-abcdefgh", ...body }),
   });
 }
 
@@ -168,7 +168,11 @@ function knowledgeOk(mode: "shadow" | "answer", hits = [hit]) {
     },
     injectable: mode === "answer" && hits.length > 0,
     health: "ok" as const,
-    elapsedMs: 12,
+    healthCached: false,
+    healthNetworkCalls: 1,
+    healthMs: 0,
+    retrievalMs: 0,
+    elapsedMs: 0,
     guard: { hasRetrieved: () => true, markRetrieved: () => {} },
   };
 }
@@ -192,6 +196,8 @@ beforeEach(() => {
   });
   mocks.buildContext.mockClear();
   mocks.knowledgeTurn.mockClear();
+  mocks.report.mockClear();
+  mocks.run.mockClear();
   mocks.rateLimit.mockReset();
   mocks.rateLimit.mockReturnValue(null);
 });
@@ -325,6 +331,116 @@ describe("P2-D 协议：引用与预算", () => {
       .map((call) => call[0] as Record<string, unknown>)
       .find((row) => row.role === "assistant");
     expect(assistant?.content).toBe(text);
+  });
+});
+
+describe("P2 确定性回答与引用后置校验", () => {
+  it("固定站内问题命中：直接输出固定答案，不调 provider，按真实零 token 结算", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+
+    const { events, text } = await invoke({ message: "发布笔记最多能放几张图片？" });
+    expect(mocks.run).not.toHaveBeenCalled();
+    expect(text).toContain("9 张图片");
+    expect(text).toContain("5MB");
+    expect(text).toContain("[S1]");
+
+    const citations = events.find((item) => item.event === "citations");
+    expect(citations?.data).toMatchObject({
+      citations: [expect.objectContaining({ marker: "S1", sourceId: "docs/help/publish-note.md" })],
+    });
+    expect(mocks.report).toHaveBeenCalledWith(
+      "tok",
+      "req-abcdefgh",
+      expect.objectContaining({ input: 0, output: 0, status: "done", usageState: "complete" }),
+    );
+  });
+
+  it("固定问法但本轮无证据：回落模型，不凭空回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer", []));
+
+    const { text } = await invoke({ message: "发布笔记最多能放几张图片？" });
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+    // 没有注入证据时白名单为空：模型即使写了 [S1] 也不会被冒充成来源。
+    expect(text).toContain("（来源略）");
+    expect(text).not.toContain("[S1]");
+    expect(text).not.toContain("单张图片上限 5MB");
+  });
+
+  it("非固定问法即使命中同来源证据也回落模型", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+
+    await invoke({ message: "发布笔记最多几张图，顺便说说拍摄技巧" });
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("shadow 模式不触发确定性回答", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "shadow";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("shadow"));
+
+    const { text } = await invoke({ message: "发布笔记最多能放几张图片？" });
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+    expect(text).toContain("[S1]");
+  });
+
+  it("注入证据但模型没写编号：只记 citationMissing，不伪造/不补挂来源", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+    mocks.run.mockImplementation(async function* () {
+      yield { type: "text_delta", text: "单帖最多 9 张。" };
+      yield { type: "done" };
+    });
+
+    const { events } = await invoke({ message: "发布笔记最多几张图，顺便说说拍摄技巧" });
+    expect(events.some((item) => item.event === "citations")).toBe(false);
+    const reportCalls = mocks.report.mock.calls as unknown as [
+      string,
+      string,
+      { knowledgeMetrics?: { citations?: { citationMissing?: boolean; injected?: number; legal?: number; emittedSources?: number; eventSent?: boolean } } },
+    ][];
+    const payload = reportCalls.at(-1)?.[2];
+    expect(payload?.knowledgeMetrics?.citations).toMatchObject({
+      injected: 1,
+      legal: 0,
+      emittedSources: 0,
+      eventSent: false,
+      citationMissing: true,
+    });
+  });
+
+  it("只把实际使用过的编号变成来源：未使用证据不冒充引用", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(
+      knowledgeOk("answer", [
+        hit,
+        { ...hit, chunk_id: "c2", section: "单张大小", excerpt: "单张图片上限 5MB。" },
+      ]),
+    );
+    mocks.run.mockImplementation(async function* () {
+      yield { type: "text_delta", text: "单张图片上限 5MB [S2]。" };
+      yield { type: "done" };
+    });
+
+    const { events } = await invoke({ message: "发布笔记图片有什么限制，顺便说说拍摄技巧" });
+    const citations = events.find((item) => item.event === "citations");
+    expect(citations?.data).toMatchObject({
+      citations: [expect.objectContaining({ marker: "S2", section: "单张大小" })],
+    });
+    const reportCalls = mocks.report.mock.calls as unknown as [
+      string,
+      string,
+      { knowledgeMetrics?: { citations?: { unused?: number; emittedSources?: number } } },
+    ][];
+    const payload = reportCalls.at(-1)?.[2];
+    expect(payload?.knowledgeMetrics?.citations).toMatchObject({ unused: 1, emittedSources: 1 });
   });
 });
 

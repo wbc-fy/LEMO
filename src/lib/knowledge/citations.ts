@@ -206,6 +206,8 @@ export type CitationDiagnostics = {
   emittedSources: number;
   /** 是否发送了 citations 事件 */
   eventSent: boolean;
+  /** 本轮注入过证据、但正文一个合法编号都没用（只记缺失，不补引用） */
+  citationMissing?: boolean;
 };
 
 function markerMatches(text: string) {

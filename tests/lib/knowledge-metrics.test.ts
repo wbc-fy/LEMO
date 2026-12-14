@@ -76,6 +76,45 @@ describe("P2-G 引用与 Provider 分阶段指标", () => {
   it("旧指标没有新字段仍然可用", () => {
     expect(sanitizeKnowledgeMetrics(metrics())).not.toBeNull();
   });
+
+  it("citationMissing 只允许出现在“有注入证据、但没合法引用”的情况", () => {
+    const missing = {
+      ...citations,
+      injected: 2,
+      raw: 0,
+      styled: 0,
+      legal: 0,
+      legalOccurrences: 0,
+      invalid: 0,
+      dropped: 0,
+      unused: 2,
+      emittedSources: 0,
+      eventSent: false,
+      citationMissing: true,
+    };
+    expect(sanitizeKnowledgeMetrics(metrics({ citations: missing }))?.citations).toMatchObject({
+      injected: 2,
+      legal: 0,
+      citationMissing: true,
+    });
+    // 有合法引用时不能标缺失
+    expect(
+      sanitizeKnowledgeMetrics(
+        metrics({ citations: { ...missing, legal: 1, legalOccurrences: 1, styled: 1, emittedSources: 1, eventSent: true } }),
+      ),
+    ).toBeNull();
+    // 没有注入证据时也不该标缺失
+    expect(
+      sanitizeKnowledgeMetrics(metrics({ citations: { ...missing, injected: 0, unused: 0 } })),
+    ).toBeNull();
+    // 显式 false 是允许的（旧口径兼容），且非布尔值拒绝
+    expect(sanitizeKnowledgeMetrics(metrics({ citations: { ...citations, citationMissing: false } }))).not.toBeNull();
+    expect(
+      sanitizeKnowledgeMetrics(
+        metrics({ citations: { ...citations, citationMissing: "true" as unknown as boolean } }),
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("P2-F1 / R1 知识指标聚合", () => {
