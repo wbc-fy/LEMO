@@ -22,6 +22,7 @@ from .config import (
     ALLOWED_SCOPES,
     ALLOWED_SOURCE_URLS,
     DATE_RE,
+    NAMESPACE_SCOPES,
     SHA256_RE,
     VERSION_RE,
 )
@@ -252,6 +253,25 @@ def validate_authorization(auth: Authorization, file_sha256: str) -> str | None:
     if auth.content_sha256 != file_sha256:
         return "内容哈希与授权记录不一致（文件被改动或未重新审核）"
     return None
+
+
+def validate_scope_binding(
+    authorizations: dict[str, Authorization], namespace: str
+) -> list[str]:
+    """正式命名空间只接受自己的 scope，防止把 docs/help 授权复用到 docs/models。
+
+    `ALLOWED_SCOPES` 是全局白名单；这里再做一次"命名空间 → 唯一 scope"绑定。
+    非正式命名空间（fixture/diagnostic）不调用本函数。
+    """
+    allowed = NAMESPACE_SCOPES.get(namespace)
+    if allowed is None:
+        return [f"未知的正式命名空间：{namespace}"]
+    return [
+        f"{source_id} 的 scope={auth.scope!r} 与命名空间 {namespace} 要求的 "
+        f"{sorted(allowed)} 不一致，拒绝导入"
+        for source_id, auth in sorted(authorizations.items())
+        if auth.scope not in allowed
+    ]
 
 
 def _to_root_relative(source_id: str, prefix: str) -> str:

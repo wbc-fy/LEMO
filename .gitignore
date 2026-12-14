@@ -68,6 +68,9 @@ backend/.seed-local-superuser.json
 /.p2f-index/
 /.p2f-bench/
 
+# P3 正式模型索引副本（与 P2 冻结库分离，不入库；证据提交 manifest/验证 JSON）
+/.p3-index/
+
 # P2-G 真实 Smoke 本地预算账本（运行证据另行提交 JSON）
 /.p2g-ledger.json
 /.p2g-ledger.json.tmp

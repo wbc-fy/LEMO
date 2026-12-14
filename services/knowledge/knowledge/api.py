@@ -122,8 +122,8 @@ def create_app(
         query = payload.query.strip()
         if not query:
             raise HTTPException(status_code=400, detail="查询不能为空")
-        if payload.domain not in (None, "help"):
-            raise HTTPException(status_code=400, detail="domain 只支持 help")
+        if payload.domain not in (None, "help", "models"):
+            raise HTTPException(status_code=400, detail="domain 只支持 help / models")
         if payload.product_ids:
             raise HTTPException(status_code=400, detail="product_ids 暂不支持非空条件")
         top_k = payload.top_k or DEFAULT_TOP_K

@@ -1,0 +1,753 @@
+{
+  "generator": "services/knowledge/tools/render_model_profiles.py",
+  "source_batches": [
+    "batch-1.json",
+    "batch-2.json",
+    "batch-3.json",
+    "batch-4.json"
+  ],
+  "product_count": 105,
+  "series_counts": {
+    "RG": 24,
+    "MG": 26,
+    "HG": 50,
+    "PG": 5
+  },
+  "profiles": [
+    {
+      "canonicalId": "bandai-rg-1-144-2101510",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2101510.md",
+      "itemNo": "2101510",
+      "title": "RG 1/144 RX-78-2 高达",
+      "content_sha256": "5c8b2eb3772bea9424581637a156f4e25944da44be6226b2bc9037fb70de2737"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2111406",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2111406.md",
+      "itemNo": "2111406",
+      "title": "RG 1/144 MS-06S 夏亚专用扎古",
+      "content_sha256": "eaf1f0ed6bd4a423d6a7ccb79a48c860c810e9a548d1de9af5c61da45c3f3c36"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2137102",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2137102.md",
+      "itemNo": "2137102",
+      "title": "RG 1/144 MS-06F 量产型扎古",
+      "content_sha256": "49824257fa240bf2e0dc5779c22c070dd6cafc86013ae02b84eb18f5403172d3"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2125946",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2125946.md",
+      "itemNo": "2125946",
+      "title": "RG 1/144 空战型强袭高达",
+      "content_sha256": "5959b6a318f9bf7df0e5490c3a4eff788b904d2ba73c4a71a552d0f341a9a417"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2143383",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2143383.md",
+      "itemNo": "2143383",
+      "title": "RG 1/144 ZGMF-X10A 自由高达",
+      "content_sha256": "9ea8c53a41004b4cd795b90818fcfdc978f6bad6ac1773f0ee6857bb8ab9d1c7"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2177083",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2177083.md",
+      "itemNo": "2177083",
+      "title": "RG 1/144 正义高达",
+      "content_sha256": "1d370804edcb2107a38991704dc7565d243d30fd259321f3e50af8789d300755"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2247111",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2247111.md",
+      "itemNo": "2247111",
+      "title": "RG 1/144 GN-001 能天使高达",
+      "content_sha256": "314d3e988062f209b5326ef1a53b991d8d40db2d5a89c23b98d37a4db9e5209d"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2279763",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2279763.md",
+      "itemNo": "2279763",
+      "title": "RG 1/144 XXXG-00W0 飞翼零式 EW",
+      "content_sha256": "bbd4798e514b5403777f13313056c30922ed4ce9ec35fea8b18a6fb95060456e"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2370362",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2370362.md",
+      "itemNo": "2370362",
+      "title": "RG 1/144 独角兽高达",
+      "content_sha256": "5a459e380b9c84df6c8b628674ac5847b2348d890ad6d2d83bd86a6e7fbcb62a"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2426271",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2426271.md",
+      "itemNo": "2426271",
+      "title": "RG 1/144 沙扎比",
+      "content_sha256": "a6efc7b7e84f7ef48dffe3c493425447811b657b47edde31f0b9417bf64f31d2"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2466963",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2466963.md",
+      "itemNo": "2466963",
+      "title": "RG 1/144 ν高达",
+      "content_sha256": "46242a613c50e80de790223fe7bfade66235fdd4ac45e5ad0e9ddfa882390143"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2555540",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2555540.md",
+      "itemNo": "2555540",
+      "title": "RG 1/144 Hi-ν高达",
+      "content_sha256": "4ba9d951a649e8f0000c7d8d5c7ac5c12a5faf591f84a3c27af63f46d35d86ec"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2583477",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2583477.md",
+      "itemNo": "2583477",
+      "title": "RG 1/144 神高达",
+      "content_sha256": "2e44c34fdde6b3b5cc80d4c1ead859df2bcde96629894a01bb2a46c5a3eaf550"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2655094",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2655094.md",
+      "itemNo": "2655094",
+      "title": "RG 1/144 艾比安高达",
+      "content_sha256": "757dff8b90d7b90428e631a26c9f1018d82a7bb7793f8b559719000beeffa26a"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2558575",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2558575.md",
+      "itemNo": "2558575",
+      "title": "RG 1/144 飞翼高达",
+      "content_sha256": "deb0fdefd6c965242778ccd9ef9b72534a6cce3ff32e1c4bf5cfb0aa0613cd97"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2753031",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2753031.md",
+      "itemNo": "2753031",
+      "title": "RG 1/144 闪光高达",
+      "content_sha256": "d3bf30e0f06321281a09200641f3350dd47cb6985cd7a2d0276d8aa910b1301c"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2521850",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2521850.md",
+      "itemNo": "2521850",
+      "title": "RG 1/144 吉翁号",
+      "content_sha256": "4d85e04ec8d63f25e0f85288fe2c02f1c945b2afe05046e0589a5d7a9a09e612"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2509667",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2509667.md",
+      "itemNo": "2509667",
+      "title": "RG 1/144 空战型脉冲高达",
+      "content_sha256": "09e083298f2f8f4f69aac46c4afa401d781de4d6cb3823dac29c357211642999"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2773802",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2773802.md",
+      "itemNo": "2773802",
+      "title": "RG 1/144 飞翼零式高达",
+      "content_sha256": "fb51637374fdce09f230ac7a2029b7ccf258cffaa20a8c468f58b357f8830217"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2205030",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2205030.md",
+      "itemNo": "2205030",
+      "title": "RG 1/144 ZGMF-X42S 命运高达",
+      "content_sha256": "1544756dc8c08d34eeb2e811bfddf12bd230ef262e0657d1a58aae4e23cd1d15"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2295835",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2295835.md",
+      "itemNo": "2295835",
+      "title": "RG 1/144 GN-0000+GNR-010 00强化模组",
+      "content_sha256": "802937bc3a2997586b7c4576fb5c1ebcca3d95e38f4e525770593450dcbc56c4"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2166337",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2166337.md",
+      "itemNo": "2166337",
+      "title": "RG 1/144 RX-178 高达 Mk-II 泰坦斯式样",
+      "content_sha256": "4fdb7809c5be192fef68178f5b1cd2663c376be6dda2e28270946065adb2d83a"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2174360",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2174360.md",
+      "itemNo": "2174360",
+      "title": "RG 1/144 RX-178 高达 Mk-II 奥古式样",
+      "content_sha256": "d38b362e429d5a0b4627aebd229309b42af6d88c27db5b7043fcfb7ce9d316be"
+    },
+    {
+      "canonicalId": "bandai-rg-1-144-2700762",
+      "source_id": "docs/models/profiles/bandai-rg-1-144-2700762.md",
+      "itemNo": "2700762",
+      "title": "RG 1/144 RX-78-2 高达 Ver.2.0",
+      "content_sha256": "b820e43bdc4025d2b5a51c1f52cdae7a63ea0cbf8b0584e92609b4a4b937afa7"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2489670",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2489670.md",
+      "itemNo": "2489670",
+      "title": "MG 1/100 巴巴托斯高达",
+      "content_sha256": "45bc3c808c8bf9958d9cf2c09d69bb7afdb8614fe9fd52f7dd8a6ad4b048bbc7"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2516450",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2516450.md",
+      "itemNo": "2516450",
+      "title": "MG 1/100 飞翼零式 EW Ver.Ka",
+      "content_sha256": "a188afe1f2a41e3c327bbb58c8bfcb647a744b86c67bdd5c453a38754da949ee"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2204932",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2204932.md",
+      "itemNo": "2204932",
+      "title": "MG 1/100 MSN-04 沙扎比 Ver.Ka",
+      "content_sha256": "2e4a972d6c5722048ace4a5cf112a198781a9c77d558751fad1626b8b88a821a"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2167683",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2167683.md",
+      "itemNo": "2167683",
+      "title": "MG 1/100 ν高达 Ver.Ka",
+      "content_sha256": "855c77f828ea3bda7662a57a46b070693bc2005234718e5e83859c8af1c6d58a"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2656477",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2656477.md",
+      "itemNo": "2656477",
+      "title": "MG 1/100 新安洲原石 叙事版 Ver.Ka",
+      "content_sha256": "73d2e592fa7a4d45baa7bc04c282e4d579f3a089dc509af5cf6ab56b2deafd77"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2258270",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2258270.md",
+      "itemNo": "2258270",
+      "title": "MG 1/100 Hi-ν高达 Ver.Ka",
+      "content_sha256": "91fe052d9a189d5903762cf4a64e2ea57bc30908ecb7d4e9cdc9d612bcf763e9"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2316367",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2316367.md",
+      "itemNo": "2316367",
+      "title": "MG 1/100 自由高达 Ver.2.0",
+      "content_sha256": "dae49041874133cfced8372b4bb0685bb11b5032e7ea9b665597729fc77fc2c2"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2457150",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2457150.md",
+      "itemNo": "2457150",
+      "title": "MG 1/100 力天使高达",
+      "content_sha256": "91743ea96af5dbb770e1a47a5bb624c16d15fe626c1e0603a54d2605abb9d9bb"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2509135",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2509135.md",
+      "itemNo": "2509135",
+      "title": "MG 1/100 主天使高达",
+      "content_sha256": "f08786462047bff08abd1641988d6a3843c6ddb1e674a338537c3f4074275a95"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2553523",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2553523.md",
+      "itemNo": "2553523",
+      "title": "MG 1/100 德天使高达",
+      "content_sha256": "ccfc2d1d9eb44ac50af48e738bbf093d535ce718e4439c1ddd4370e9888e9323"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2130874",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2130874.md",
+      "itemNo": "2130874",
+      "title": "MG 1/100 艾比安高达 EW",
+      "content_sha256": "7c5186d1c56b47ec48fa056391c0812c2d41b9f70910680dff41ab252ce8064c"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2203515",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2203515.md",
+      "itemNo": "2203515",
+      "title": "MG 1/100 空战型强袭高达 Ver.RM",
+      "content_sha256": "71acf1cb0d06886af0d9d7e4c8310d4aec524d5b34567371617d8bfc3fbda306"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2210344",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2210344.md",
+      "itemNo": "2210344",
+      "title": "MG 1/100 RX-78-2 高达 Ver.3.0",
+      "content_sha256": "acd0f92d64c4bf105d40006e53e34c929fa46c13d4de5edf0730d3f411a161b3"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2128733",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2128733.md",
+      "itemNo": "2128733",
+      "title": "MG 1/100 00强化模组",
+      "content_sha256": "a11e56e2824a4b4e91e455e92dd92cc539d86f90238c5393af0e4b666bf87d83"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2381810",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2381810.md",
+      "itemNo": "2381810",
+      "title": "MG 1/100 高达 F91 Ver.2.0",
+      "content_sha256": "5649ab8ba326ead49e502f5822bb9070e65b307456b0b7d88b8fda0e02c49337"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2615240",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2615240.md",
+      "itemNo": "2615240",
+      "title": "MG 1/100 Z高达 Ver.Ka",
+      "content_sha256": "fca5618354363c8bb1a2f28ecb34de1723097f2eafa3c1fae08b21edbbfc2f03"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2091971",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2091971.md",
+      "itemNo": "2091971",
+      "title": "MG 1/100 飞翼高达",
+      "content_sha256": "8ba44dc637b90b6b01b20e8966f4a0b88a240cd646ff26e247be491efda8e701"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2091972",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2091972.md",
+      "itemNo": "2091972",
+      "title": "MG 1/100 地狱死神高达 EW",
+      "content_sha256": "465c965c34705b0a10b540305f7e32bfb3e9134ea8aa5b1547d7d67ca2502b47"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2137799",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2137799.md",
+      "itemNo": "2137799",
+      "title": "MG 1/100 重炮手高达 EW",
+      "content_sha256": "7222bd6785f09f76cf034f9d2f8d357d3b45f6a63f7538b03c6db379cbfff555"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2121314",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2121314.md",
+      "itemNo": "2121314",
+      "title": "MG 1/100 XXXG-01S 神龙高达 EW",
+      "content_sha256": "ba391d447891259af12564a04b076b5e5c49e2d7e3a176730dc17ed1a731eb88"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2072104",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2072104.md",
+      "itemNo": "2072104",
+      "title": "MG 1/100 异端高达红色机改",
+      "content_sha256": "a8458cb4f786418de341640a8107bb02c57a3123a453c9f9c3a4b8f1986d2470"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2072105",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2072105.md",
+      "itemNo": "2072105",
+      "title": "MG 1/100 异端高达蓝色机二型改",
+      "content_sha256": "af4479cc8719ac69cf6a854da6dfc38e8007710c2fa951a9ece2d375a196e549"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2091000",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2091000.md",
+      "itemNo": "2091000",
+      "title": "MG 1/100 RX-0 独角兽高达",
+      "content_sha256": "9e5d03ac14b0f9a716aa95c0bbfd095555dc3085541710f58591917012c1030b"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2464712",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2464712.md",
+      "itemNo": "2464712",
+      "title": "MG 1/100 高达 NT-1 Ver.2.0",
+      "content_sha256": "7b874a7d36892d2915bcec495abbccb2b775d2ef773dd7cccc9655e278951cfb"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2419357",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2419357.md",
+      "itemNo": "2419357",
+      "title": "MG 1/100 杰刚",
+      "content_sha256": "7c69a90bdd2c29859a0babf9e9012cf61a972451761fbaa7cc955dcd4b49ef8c"
+    },
+    {
+      "canonicalId": "bandai-mg-1-100-2241576",
+      "source_id": "docs/models/profiles/bandai-mg-1-100-2241576.md",
+      "itemNo": "2241576",
+      "title": "MG 1/100 高达 X",
+      "content_sha256": "c600a548397878097626bf602744bcd47fd10cbe53834bfb61d0bbc67e70019e"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2587102",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2587102.md",
+      "itemNo": "2587102",
+      "title": "HG 1/144 魔灵高达",
+      "content_sha256": "73b1d3f13b369b930fd84ca256ff34839959a1356e618704eab019dba4fdcf72"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2587103",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2587103.md",
+      "itemNo": "2587103",
+      "title": "HG 1/144 贝吉尔贝乌",
+      "content_sha256": "693702e5f538594dcf00bfaac60a6110b44881ebb584f5eb133992d5e11e3b42"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2593849",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2593849.md",
+      "itemNo": "2593849",
+      "title": "HG 1/144 风灵高达",
+      "content_sha256": "637c98cfa9c657b975384c531a06d9c4a5c17a44ae64a8f8fc40dd2102a3e772"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604765",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604765.md",
+      "itemNo": "2604765",
+      "title": "HG 1/144 迪兰扎 古尔专用机",
+      "content_sha256": "0601380371623eedcc99a5c9a322098f6210a67db1bcaa83a408c33c704fc202"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604766",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604766.md",
+      "itemNo": "2604766",
+      "title": "HG 1/144 迪米教练机 雀丘专用机",
+      "content_sha256": "f64a8759de8714a9b3ff770dc769d926e2f439aa2268a9fb71bd28e97e3cabd6"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604767",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604767.md",
+      "itemNo": "2604767",
+      "title": "HG 1/144 迪兰扎 一般机或劳达专用机",
+      "content_sha256": "eeba1ff008c47f50409e996c1948db5239340584696fd5e92a453e605c5160f8"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604768",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604768.md",
+      "itemNo": "2604768",
+      "title": "HG 1/144 铁骑高达",
+      "content_sha256": "e63748fc2ef63e401c059ba16cc3f11d7f93407fcba323078d7781f9f7ee314f"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604769",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604769.md",
+      "itemNo": "2604769",
+      "title": "HG 1/144 达里尔巴尔德",
+      "content_sha256": "f7d528195e8de3488a0c17960a87aac03c68838cba820e82d46edcdf36abd54f"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2604770",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2604770.md",
+      "itemNo": "2604770",
+      "title": "HG 1/144 迪米教练机",
+      "content_sha256": "f3e2c8d7e37431254d5f76e1033fe1ffab05bb3529800867dda4f0f726c599f8"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2616268",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2616268.md",
+      "itemNo": "2616268",
+      "title": "HG 1/144 米卡利斯",
+      "content_sha256": "71260e383407069853743f7d3f35820cabc8c99e2becf2457d22ed0e3ea0f944"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2620603",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2620603.md",
+      "itemNo": "2620603",
+      "title": "HG 1/144 贝吉尔潘德",
+      "content_sha256": "4f4e0c11d9fe900438619ba158095bdd04971cce6f6b02868c0db23c3cc71456"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2620604",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2620604.md",
+      "itemNo": "2620604",
+      "title": "HG 1/144 扎沃特",
+      "content_sha256": "6866c5b3993948fa168f9b3da79ef998402ffa9eab4ce9fd78fa373a8f738798"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2620605",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2620605.md",
+      "itemNo": "2620605",
+      "title": "HG 1/144 提克巴兰",
+      "content_sha256": "d1c7cbae37a2f33b596c27cb0fabcb673c6c729bc11dd81ccff369f01b1b3458"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2620606",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2620606.md",
+      "itemNo": "2620606",
+      "title": "HG 1/144 魔灵高达 乌尔",
+      "content_sha256": "65b78bc5623626a94284fb8d407d143e63544c0927327f16fa7057467794bb2d"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2620607",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2620607.md",
+      "itemNo": "2620607",
+      "title": "HG 1/144 海因德里",
+      "content_sha256": "6f81e3f6d5dd881ef8d35baed455a8dcf16cb12b66607f5d1938eed5e3295d9e"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2645142",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2645142.md",
+      "itemNo": "2645142",
+      "title": "HG 1/144 风灵高达 改修型",
+      "content_sha256": "bb1b896e13ec7a6827508eedb1a64b0921ccb851a53c6604c9fbab92c2224a5c"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2645143",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2645143.md",
+      "itemNo": "2645143",
+      "title": "HG 1/144 魔灵高达 索恩",
+      "content_sha256": "25cbff5f3a7afa87eacff04cfa41ea4298afd193fef89edfc793704378f76a23"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314532",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314532.md",
+      "itemNo": "2314532",
+      "title": "HG 1/144 巴巴托斯高达",
+      "content_sha256": "5cdf392b49ee5d92ce6974886566202e1ee1c22c85a80a2ef9f3067e6f3bf037"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314533",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314533.md",
+      "itemNo": "2314533",
+      "title": "HG 1/144 格雷兹 一般机或指挥官机",
+      "content_sha256": "804087951951f9a659f561d27688be51655b804724f21534879cc783a3752e3b"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314534",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314534.md",
+      "itemNo": "2314534",
+      "title": "HG 1/144 施瓦尔贝格雷兹 麦基利斯机",
+      "content_sha256": "55ebbde4e51df8611dcbbde98b93a0875d65c5c303e0bf7f9131b03150983d34"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314536",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314536.md",
+      "itemNo": "2314536",
+      "title": "HG 1/144 古辛高达",
+      "content_sha256": "112516c1e7a8893e0d9b5efe128f73eaa2f44011cabfb506b7052bd29e844d41"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314537",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314537.md",
+      "itemNo": "2314537",
+      "title": "HG 1/144 格雷兹改",
+      "content_sha256": "6151c88a51b7199f7c0b7ff85c7cdfea400393dff94d3a526cfc595315917df8"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314538",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314538.md",
+      "itemNo": "2314538",
+      "title": "HG 1/144 百里",
+      "content_sha256": "7393264d4267254902ed4dcba9ad2d80aaaa4a9e55ca031057cbc28832d1910b"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314541",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314541.md",
+      "itemNo": "2314541",
+      "title": "HG 1/144 锡蒙利高达",
+      "content_sha256": "5ff5529bef07a14a5ef6fff02993d695295a2c8ea95b88296cb24e45cf02aed6"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314543",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314543.md",
+      "itemNo": "2314543",
+      "title": "HG 1/144 百炼",
+      "content_sha256": "0f98d378cb5be5aed3b4fb552af94c541c0d05cd9b3106666c13e78e953a3555"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314544",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314544.md",
+      "itemNo": "2314544",
+      "title": "HG 1/144 重锻型古辛高达",
+      "content_sha256": "0675712cd6c42208a834df549eb8b6ba7483f9a1ddce95c8effe98b781a02e94"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314545",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314545.md",
+      "itemNo": "2314545",
+      "title": "HG 1/144 格里姆格德",
+      "content_sha256": "cabea90f52dd78f5571250999ea4e824f85415f07a4501f4e1b6b952d0e667fc"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314546",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314546.md",
+      "itemNo": "2314546",
+      "title": "HG 1/144 流星号 格雷兹改二",
+      "content_sha256": "d1874a425c90184d4faf6444b958dcf815cd112044b1753af3b98d17b33bb569"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314547",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314547.md",
+      "itemNo": "2314547",
+      "title": "HG 1/144 百炼 阿米达机",
+      "content_sha256": "4a0341d6d6cfb6ae6966c2f1dcc93fceec57b1544cd3a855484292cfa4bf6008"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314549",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314549.md",
+      "itemNo": "2314549",
+      "title": "HG 1/144 巴巴托斯高达 第六形态",
+      "content_sha256": "4ec415bfa96f62ef8956ce95119b55bc00288ecdb29e24058c9bf21541f6eabb"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314550",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314550.md",
+      "itemNo": "2314550",
+      "title": "HG 1/144 锡蒙利高达 骑兵型",
+      "content_sha256": "0c07af62faf740574ca5aaef0e498eb76d7e58319d88c292de5a3561e275c039"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314551",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314551.md",
+      "itemNo": "2314551",
+      "title": "HG 1/144 格雷兹艾因",
+      "content_sha256": "96be223770ccfe08fc1faa2798e7d5c6fb17f53e6c0388cc3191251ea3eafc65"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2314552",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2314552.md",
+      "itemNo": "2314552",
+      "title": "HG 1/144 格雷兹骑士 卡尔塔机",
+      "content_sha256": "0fb3f15f05f9d0c8bf7b22e741ed447b6dd72aebd87aa2a2640055773b0b23f2"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2322770",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2322770.md",
+      "itemNo": "2322770",
+      "title": "HG 1/144 曼罗迪",
+      "content_sha256": "0eab952c56f5e0bf9c8e1ce0d4a631b19300e1b74039851868e1fe668c56fe8c"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2340122",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2340122.md",
+      "itemNo": "2340122",
+      "title": "HG 1/144 亚斯塔禄高达",
+      "content_sha256": "364583dcbb53542bbaad4949228514c58f95fb3e70cae3096bc350139344a557"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2340123",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2340123.md",
+      "itemNo": "2340123",
+      "title": "HG 1/144 亚斯塔禄高达 原型",
+      "content_sha256": "7ea170b66f4a28e68acb466934b5e47974282bb48b6c9231c86b180eaf138b1b"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2350814",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2350814.md",
+      "itemNo": "2350814",
+      "title": "HG 1/144 天狼座巴巴托斯高达",
+      "content_sha256": "c151afb02962f8f2a7841b019715cf6d19759cf13e9f9a195d0ae5fbdc552dfd"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359215",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359215.md",
+      "itemNo": "2359215",
+      "title": "HG 1/144 雷金雷兹 朱丽叶塔机",
+      "content_sha256": "ffd88287e7246b94aefa5f0c18791b2b3c4f762d1f187633d3f44eef6e50115b"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359216",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359216.md",
+      "itemNo": "2359216",
+      "title": "HG 1/144 全装重锻型古辛高达",
+      "content_sha256": "6d1f3cc79fa35dec4d1cef7c94252aece37fb5a1bd25e016c872dfce6dde4faf"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359218",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359218.md",
+      "itemNo": "2359218",
+      "title": "HG 1/144 雨果",
+      "content_sha256": "6b3929411a8b16ddb3f2402ffe9fce26907b3f5e6f596cda76d15dc088c5b905"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359219",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359219.md",
+      "itemNo": "2359219",
+      "title": "HG 1/144 盖雷尔",
+      "content_sha256": "3f4df9d79f413434e9d5fff3179fcdf9088cffa70d7c380f2452a1bd3791b988"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359290",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359290.md",
+      "itemNo": "2359290",
+      "title": "HG 1/144 伊欧骨架狮电",
+      "content_sha256": "0aa036c1bb45ce7ac5c1847c06c2a16969f73511d2cf853477a5fbfa9abb0d03"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359293",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359293.md",
+      "itemNo": "2359293",
+      "title": "HG 1/144 机动装甲 哈斯蒙",
+      "content_sha256": "c21c7726874d4ce5e6a2d4b9fad519a217a7568428af4521572bf0d03c545829"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359294",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359294.md",
+      "itemNo": "2359294",
+      "title": "HG 1/144 弗劳洛斯高达 流星号",
+      "content_sha256": "92dbd4da486c8cdffa09852a45d87d99ddd80e105028116da250cc9c5acf1b6c"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359295",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359295.md",
+      "itemNo": "2359295",
+      "title": "HG 1/144 维达尔高达",
+      "content_sha256": "5c93e1f645b9bf5fdd2329a08e671cfb60940d2002ef91efc654502ebd43c041"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359298",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359298.md",
+      "itemNo": "2359298",
+      "title": "HG 1/144 辟邪",
+      "content_sha256": "66f3c49e47d5a3f3edcc9dda2a0f75062e3b232e97417e7ef2c00ce0987290dc"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359299",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359299.md",
+      "itemNo": "2359299",
+      "title": "HG 1/144 雷金雷兹茱莉亚",
+      "content_sha256": "9cadc9a903c2c7d18bcafe4b44a54aeebff074d53c3165b2326ebc244a73c9f9"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359300",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359300.md",
+      "itemNo": "2359300",
+      "title": "HG 1/144 天狼王巴巴托斯高达",
+      "content_sha256": "f95b72f6a598b5310c41810893391f1e4e17d3eabbecc53d6b407da96e95a097"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359301",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359301.md",
+      "itemNo": "2359301",
+      "title": "HG 1/144 赫尔姆维格 再生型",
+      "content_sha256": "2a910be5ae9df7fcf579ad3b487087a142702cacce09003477a640db254a2c90"
+    },
+    {
+      "canonicalId": "bandai-hg-1-144-2359302",
+      "source_id": "docs/models/profiles/bandai-hg-1-144-2359302.md",
+      "itemNo": "2359302",
+      "title": "HG 1/144 锡蒙利维达尔高达",
+      "content_sha256": "20d7faa3ecd78b4d25846eff9efeb234008746aac32626e3fa1461d3da8ee59b"
+    },
+    {
+      "canonicalId": "bandai-pg-1-60-2251374",
+      "source_id": "docs/models/profiles/bandai-pg-1-60-2251374.md",
+      "itemNo": "2251374",
+      "title": "PG 1/60 强袭自由高达",
+      "content_sha256": "b0b839fa4df8921bffb763fbbc6b2502256d24e03b63488e15ded6b1b3c6d318"
+    },
+    {
+      "canonicalId": "bandai-pg-1-60-2266770",
+      "source_id": "docs/models/profiles/bandai-pg-1-60-2266770.md",
+      "itemNo": "2266770",
+      "title": "PG 1/60 独角兽高达",
+      "content_sha256": "0d6e6612db526450be3f456c121e4de8cd3209800178c89334d4a3edb0674e4d"
+    },
+    {
+      "canonicalId": "bandai-pg-1-60-2408772",
+      "source_id": "docs/models/profiles/bandai-pg-1-60-2408772.md",
+      "itemNo": "2408772",
+      "title": "PG 1/60 能天使高达",
+      "content_sha256": "2e537f503e6f871988f971f9d3d558397aefea266f4413cd63ddbfe22b913892"
+    },
+    {
+      "canonicalId": "bandai-pg-1-60-2440860",
+      "source_id": "docs/models/profiles/bandai-pg-1-60-2440860.md",
+      "itemNo": "2440860",
+      "title": "PG 1/60 00高达 七剑/G",
+      "content_sha256": "caa5ef04cc34deafaf23ca75fb5f5bd4e267e40ea4e3cba2acdf6babf280b8a2"
+    },
+    {
+      "canonicalId": "bandai-pg-1-60-2530615",
+      "source_id": "docs/models/profiles/bandai-pg-1-60-2530615.md",
+      "itemNo": "2530615",
+      "title": "PG 1/60 RX-78-2 高达",
+      "content_sha256": "8c9018867644dc1764bd9adf0181477264c5b8f108de3464e97978d6cdc57b21"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "builtAt": "2026-12-14T17:06:35+00:00",
+  "environment": "Linux container (python:3.12-slim, lemo-knowledge:p2f), ONNX bge-small-zh-v1.5, Windows host bind mount",
+  "image": "lemo-knowledge:p2f",
+  "namespace": "docs/models",
+  "index": {
+    "db": ".p3-index\\knowledge-models.db",
+    "sizeBytes": 1949696,
+    "sha256": "27c8d0a0c398db556342810e3c553a5076554f5e3b65462127727465cdfc6ddb",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+    "counts": {
+      "docs": 175,
+      "chunks": 245,
+      "vectors": 245
+    },
+    "meta": {
+      "format": "2",
+      "model": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+      "preprocess": "38461df4",
+      "preprocess_json": "{'normalize': 'nfkc-lower-v2', 'tokenizer': 'cjk-bigram-model-v2', 'chunk_max_chars': 500, 'chunk_overlap_chars': 80, 'version': 'p1a-2'}",
+      "mode": "formal",
+      "namespace": "docs/models",
+      "auth_health": "ok",
+      "auth_manifest_sha256": "fd657d7302954193d0d62d35346a7f6b489019c955d5a9572dfa358f575b1e05",
+      "auth_checked_at": "2026-12-14T16:53:52+00:00",
+      "auth_reason": "",
+      "fts_digest": "4eb038dd8645a3b2"
+    }
+  },
+  "model": {
+    "name": "bge-small-zh-v1.5",
+    "revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "sourceCommit": "7999e1d3359715c523056ef9478215996d62a620",
+    "dim": 512,
+    "license": "MIT",
+    "files": {
+      "model.onnx": "54aabef568089a9ec6aa3256ae9a284c24b449df906d5fb3e3a6bdfd07ba2101",
+      "tokenizer.json": "8844e2158f1473ec45388fd3187068c04dad2c3735c6eee28056a55f9aab24b2"
+    }
+  },
+  "corpus": {
+    "total": 175,
+    "kinds": {
+      "guide": 70,
+      "profile": 105
+    },
+    "series_counts": {
+      "RG": 24,
+      "MG": 26,
+      "HG": 50,
+      "PG": 5
+    },
+    "license_counts": {
+      "project": 70,
+      "public-domain": 105
+    },
+    "source_batches": [
+      "batch-1.json",
+      "batch-2.json",
+      "batch-3.json",
+      "batch-4.json"
+    ],
+    "authorization_manifest": {
+      "path": "services\\knowledge\\corpus\\models-authorizations.json",
+      "sha256": "fd657d7302954193d0d62d35346a7f6b489019c955d5a9572dfa358f575b1e05",
+      "records": 175,
+      "approver": "LEMO 所有者",
+      "approved_at": "2026-12-15",
+      "scope": "public-model-knowledge",
+      "not_diagnostic_fixture": true
+    },
+    "verification": {
+      "checked": 175,
+      "mismatch": 0,
+      "method": "逐文件 SHA-256 与授权记录比较（工作树原始字节）"
+    },
+    "profile_manifest": {
+      "path": "docs/models/profiles/.manifest.json",
+      "sha256": "aa48163de7b047a5463c5712140a92f9b79a67bff4c5731728803182932cb52d",
+      "product_count": 105
+    }
+  },
+  "import": {
+    "report": ".p3-index\\import-report.json",
+    "report_sha256": "1710f3c131e61714a73dc1bf417fcc2ed19ef0aacb22e2bdc4b71a68efe7cdf2",
+    "totals": {
+      "imported": 175,
+      "updated": 0,
+      "skipped": 0,
+      "revoked": 0,
+      "failed": 0
+    },
+    "warnings": [
+      "未授权，已跳过：docs/models/README.md",
+      "未授权，已跳过：docs/models/products-audit.md",
+      "未授权，已跳过：docs/models/verification-batch3.md",
+      "未授权，已跳过：docs/models/verification-batch4.md"
+    ],
+    "errors": []
+  },
+  "retrievalValidation": {
+    "path": "docs\\audit\\experiments\\p3-formal-index-2026-12\\retrieval-validation.json",
+    "sha256": "ceca5c62fcc35fbcba9cabb7ab22e22ab46af086e54bccf52352d64fd88920ef",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+    "summary": {
+      "total": 23,
+      "passed": 23,
+      "failed": 0,
+      "by_category": {
+        "ambiguity": {
+          "total": 3,
+          "passed": 3
+        },
+        "guide_topic": {
+          "total": 8,
+          "passed": 8
+        },
+        "model_identification": {
+          "total": 8,
+          "passed": 8
+        },
+        "version_clarification": {
+          "total": 4,
+          "passed": 4
+        }
+      }
+    },
+    "warmup_ms": 105.7
+  },
+  "frozenP2Index": {
+    "path": "E:\\LEMO-eval-data\\knowledge\\knowledge.db",
+    "sizeBytes": 376832,
+    "sha256": "76cd2a561242f11db9c604b862aaab54c1998f79fbfce26159bae1ea4d54261f",
+    "untouched": true,
+    "checkedAgainst": "76CD2A561242F11DB9C604B862AAAB54C1998F79FBFCE26159BAE1EA4D54261F"
+  },
+  "builder": "docker run --rm --user root -e KNOWLEDGE_NAMESPACE=docs/models -e KNOWLEDGE_CORPUS_ROOT=/app/docs/models lemo-knowledge:p2f python cli.py --db /data/knowledge-models.db --mode formal --namespace docs/models --embedder onnx --model-dir /models/bge-small-zh-v1.5 import --auth /app/corpus/models-authorizations.json",
+  "notes": [
+    "docs/help 的根目录、前缀、命名空间、授权清单与冻结阈值均未改动；新库与 P2 库分离。",
+    "245 切片 = 105 篇 profile（各 1 切片）+ 70 篇 guide（各 2 切片）。",
+    "根目录下 README/products-audit/verification-batch*.md 未授权，只产生 4 条 warning，不导入。"
+  ]
+}
