@@ -3,7 +3,7 @@ import "server-only";
 import type { KnowledgeConfig } from "./config";
 import { createHealthChecker, type HealthChecker, type HealthVerdict } from "./health";
 import { createTurnGuard, MAX_QUERY_CHARS, retrieveKnowledge, type TurnGuard } from "./client";
-import { expandQueryForRetrieval } from "./deterministic";
+import { deterministicRetrievalQuery, expandQueryForRetrieval } from "./deterministic";
 import { resolveKnowledgeRoute, type KnowledgeLibrary, type KnowledgeRoute } from "./intent";
 import type { KnowledgeOutcome } from "./types";
 
@@ -206,7 +206,8 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
   /* 检索扩展只作用于发给知识服务的 query；调用方拿到的 query、提示词与落库仍是原问题。 */
   const outcome = await retrieveKnowledge({
     config: { ...config, baseUrl: route.baseUrl },
-    query: expandQueryForRetrieval(query),
+    /* 命中确定性规则时用证据原文检索（更稳拿到目标切片）；否则按意图扩展关键词。 */
+    query: deterministicRetrievalQuery(query) ?? expandQueryForRetrieval(query),
     expectedIndexVersion: health.snapshot.indexVersion ?? "",
     domain: route.library === "models" ? "models" : undefined,
     guard,

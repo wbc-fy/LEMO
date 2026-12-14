@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DETERMINISTIC_RULES,
+  deterministicRetrievalQuery,
   expandQueryForRetrieval,
   matchDeterministicAnswer,
   normalizeDeterministicQuestion,
@@ -252,7 +253,7 @@ describe("自然语言检索扩展", () => {
   it("额度/超时/并发等口语问法追加同文档关键词", () => {
     expect(expandQueryForRetrieval("小乐的每日额度和全站额度是多少？")).toContain("每人每天 20 次");
     expect(expandQueryForRetrieval("回答到一半卡住了怎么办？")).toContain("60 秒");
-    expect(expandQueryForRetrieval("我能同时问几个问题？")).toContain("并发");
+    expect(expandQueryForRetrieval("我能同时问几个问题？")).toContain("全站最多 2 个");
     expect(expandQueryForRetrieval("发布笔记最多几张图？")).toContain("9 张");
   });
 
@@ -284,5 +285,13 @@ describe("复验暴露的两类问法要能进入检索扩展", () => {
   it("重发与额度用光问法追加对应事实关键词", () => {
     expect(expandQueryForRetrieval("上一个问题还没答完，我现在再点一次发送，会怎么样？")).toContain("全站最多 2 个");
     expect(expandQueryForRetrieval("今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？")).toContain("每人每天 20 次");
+  });
+});
+
+describe("确定性规则自带检索原文", () => {
+  it("命中规则时返回证据原文作为检索词，未命中返回 null", () => {
+    expect(deterministicRetrievalQuery("上一个问题还没答完，我现在再点一次发送，会怎么样？")).toContain("全站最多 2 个");
+    expect(deterministicRetrievalQuery("今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？")).toContain("每人每天 20 次");
+    expect(deterministicRetrievalQuery("今天天气怎么样")).toBeNull();
   });
 });

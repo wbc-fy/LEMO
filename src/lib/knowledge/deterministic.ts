@@ -42,6 +42,8 @@ export type DeterministicRule = {
   alternateSourceIds?: readonly string[];
   /** 必须命中的段落与事实，缺一不可（详见 DeterministicRequirement） */
   requires: DeterministicRequirement;
+  /** 可选：命中该规则时用于检索的原文短语（不改变问题原文，只影响检索 query） */
+  retrievalKeywords?: string;
   /** 完整问法；匹配前统一做 NFKC + 去空白标点规范化 */
   questions: readonly string[];
   /** 明确的固定问法正则；对规范化文本匹配，必须首尾锚定 */
@@ -158,6 +160,8 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     id: "agent-concurrency",
     sourceId: "docs/help/agent-limits.md",
     requires: { sections: ["并发"], facts: ["全站最多 2 个"] },
+    /* 命中该规则时用证据原文做检索词：比"问题+关键词拼接"更稳地拿到「并发」切片。 */
+    retrievalKeywords: "全站最多 2 个 忙的时候会提示稍等",
     questions: [
       "上一个问题还没答完我现在再点一次发送会怎么样",
       "上一条还没答完又点发送会怎样",
@@ -232,6 +236,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     id: "agent-daily-quota",
     sourceId: "docs/help/agent-limits.md",
     requires: { sections: ["每日额度"], facts: ["每人每天 20 次", "全站每天 100 次"] },
+    retrievalKeywords: "每人每天 20 次提问 全站每天 100 次",
     questions: [
       "今天提问次数用光了第21次会怎样明天什么时候恢复",
       "额度用完了第21次会怎样",
@@ -455,13 +460,13 @@ export function matchDeterministicAnswer(
  * 不改变问题原文、不改变索引与阈值；用于补齐口语化问法与 FTS/向量术语的差距。
  */
 const RETRIEVAL_EXPANSIONS: readonly { test: RegExp; keywords: string }[] = [
-  { test: /(额度|次数|每天|每日).*(多少|几次|上限|限制)|(每日|每天).*(额度|次数)/u, keywords: "每日额度 每人每天 20 次 全站每天 100 次 北京时间零点" },
+  { test: /(额度|次数|每天|每日).*(多少|几次|上限|限制)|(每日|每天).*(额度|次数)/u, keywords: "每人每天 20 次提问 全站每天 100 次" },
   /* 复验 rev-002：额度用光/第 N 次/次日恢复属于每日额度意图。 */
-  { test: /(次数|额度|提问).*(用光|用完|耗尽|第\s*\d+\s*次)|第\s*\d+\s*次.*(会怎样|怎么办)/u, keywords: "每日额度 每人每天 20 次 全站每天 100 次 北京时间零点" },
+  { test: /(次数|额度|提问).*(用光|用完|耗尽|第\s*\d+\s*次)|第\s*\d+\s*次.*(会怎样|怎么办)/u, keywords: "每人每天 20 次提问 全站每天 100 次" },
   { test: /(超时|卡住|回答一半|回复一半|没反应)/u, keywords: "超时 60 秒 停止 可以重试" },
-  { test: /(同时|并发).*(几个|多少|问题)|并发/u, keywords: "并发 单账号同时只能一个问题 全站最多 2 个" },
+  { test: /(同时|并发).*(几个|多少|问题)|并发/u, keywords: "全站最多 2 个 忙的时候会提示稍等" },
   /* 复验 rev-001：重发/重复点击属于并发限制意图。 */
-  { test: /(还没答完|没答完|上一个问题|上一条).*(再点|重新点|再发|重复)/u, keywords: "并发 单账号同时只能一个问题 全站最多 2 个" },
+  { test: /(还没答完|没答完|上一个问题|上一条).*(再点|重新点|再发|重复)/u, keywords: "全站最多 2 个 忙的时候会提示稍等" },
   { test: /(展柜).*(状态|收藏|切换)/u, keywords: "展柜 堆积 制作中 完成 状态可以随时切换 收藏 喜欢 内容标记" },
   { test: /(glb|模型文件|32mb|图文展示)/iu, keywords: "GLB 单件 32MB 无模型文件 图文展示" },
   { test: /(拉黑|黑名单).*(私信|可见|解除|查看)/u, keywords: "拉黑 双方私信断开 黑名单 仅本人可见" },
@@ -476,4 +481,18 @@ export function expandQueryForRetrieval(question: string): string {
     if (item.test.test(normalized)) return `${question} ${item.keywords}`;
   }
   return question;
+}
+
+/**
+ * 命中确定性规则时，用规则自带的证据原文作为检索 query。
+ * 只影响检索文本，不改变问题原文、不改变评分；未命中规则返回 null。
+ */
+export function deterministicRetrievalQuery(question: string): string | null {
+  const normalized = normalizeDeterministicQuestion(question);
+  if (!normalized) return null;
+  for (const rule of DETERMINISTIC_RULES) {
+    if (!matchesQuestion(rule, normalized)) continue;
+    return rule.retrievalKeywords ?? null;
+  }
+  return null;
 }
