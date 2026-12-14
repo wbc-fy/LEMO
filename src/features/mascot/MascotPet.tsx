@@ -432,17 +432,17 @@ export default function MascotPet() {
           }
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="lm-mascot__img"
-          data-mood={mood}
-          src={`/mascot/${mood}.webp`}
-          alt=""
-          draggable={false}
-          decoding="async"
-          /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
-          fetchPriority="low"
-        />
+        <span className="lm-mascot__img" data-mood={mood}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/mascot/${mood}.webp`}
+            alt=""
+            draggable={false}
+            decoding="async"
+            /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
+            fetchPriority="low"
+          />
+        </span>
         {bursts.map(({ id, left, top, particles }) => (
           <span key={id} className="lm-mascot__hearts" style={{ left, top }} aria-hidden>
             {particles.map(({ spark, style }, i) => (
