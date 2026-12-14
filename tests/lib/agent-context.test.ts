@@ -66,7 +66,9 @@ describe("提示词诚实化", () => {
   it("不再承诺尚未实现的站内检索与计划写入", () => {
     expect(SYSTEM_PROMPT).not.toContain("查询站内真实模型");
     expect(SYSTEM_PROMPT).not.toContain("协助用户管理制作计划和展柜");
-    expect(SYSTEM_PROMPT).toContain("读不到站内的");
+    /* 2026-12-15：改件公开适配已接只读工具，边界改为"工具可查公开适配、仍读不到私人内容"。 */
+    expect(SYSTEM_PROMPT).toContain("find_part_fits");
+    expect(SYSTEM_PROMPT).toContain("读不到帖子、私人展柜、草稿和制作进度");
   });
 
   it("仍然要求每轮收口一个颜文字并禁用 emoji", () => {

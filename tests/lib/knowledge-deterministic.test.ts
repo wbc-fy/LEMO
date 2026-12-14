@@ -279,3 +279,10 @@ describe("定向验证暴露的口语问法", () => {
     expect(quota?.text).toContain("北京时间零点");
   });
 });
+
+describe("复验暴露的两类问法要能进入检索扩展", () => {
+  it("重发与额度用光问法追加对应事实关键词", () => {
+    expect(expandQueryForRetrieval("上一个问题还没答完，我现在再点一次发送，会怎么样？")).toContain("全站最多 2 个");
+    expect(expandQueryForRetrieval("今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？")).toContain("每人每天 20 次");
+  });
+});
