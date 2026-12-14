@@ -35,6 +35,7 @@ function citation(title: string, sourceId: string): CitationSource {
     excerpt: `${title}摘录`,
     href: "/help",
     sourceId,
+    sourceType: "user_help",
   };
 }
 

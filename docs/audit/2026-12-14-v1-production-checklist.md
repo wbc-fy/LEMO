@@ -98,7 +98,7 @@ done
 | 5.2 | 全站日额度 | `LEMO_AI_GLOBAL_DAILY_LIMIT`（默认 100） |
 | 5.3 | 并发 | `LEMO_AI_MAX_CONCURRENT=2`；工具轮上限 3 |
 | 5.4 | 未知用量 | 预留不释放；`agent_usage_requests` 三态对账 |
-| 5.5 | 金额熔断 | 以供应商账单/余额告警为外部熔断；超限立即 `LEMO_AGENT_ENABLED=false` |
+| 5.5 | 金额熔断 | 以供应商账单/余额告警为外部熔断（**人工/外部机制，不是代码硬限**）；超限立即 `LEMO_AGENT_ENABLED=false` |
 | 5.6 | 对账 | `npm run ops:ai-reconcile`（支持 `--alert-cmd`），每日核对 settled/reserved |
 | 5.7 | 评测与生产分账 | 评测账本 `p2g-formal-*` 与生产额度分开，不混用 |
 | 5.8 | 人民币日上限（可选，2026-12-14） | `LEMO_AI_SPEND_CAP_CNY` + 两个单价；调用前按 `agent_usage_requests` 当日估算，超限 429、无法确认 503；不接外部账单、不写账本 |
@@ -111,6 +111,35 @@ done
 > 设置上限但未配单价、PB 汇总查询失败、响应结构不合法 → **fail-closed 503**（宁可停聊不瞎烧）；
 > 单元测试 `tests/lib/agent-spend-cap.test.ts` 用注入 fake 查询覆盖超限/失败/结构不合法。
 > 依赖 PB 的 `action:"summary"`：**先发 PB、再开上限**，否则旧 PB 会让 chat 全部 503。
+
+### 5.9 口径澄清：**金额是估算控制，调用次数才是硬限**（2026-12-15）
+
+上线评审时最容易说错的一句话是「我们用金额上限兜住了费用」。按 `src/lib/agent/spend-cap.ts`
+的实际实现，人民币上限**只能**算估算控制，原因逐条可查：
+
+| 事实 | 代码依据（`src/lib/agent/spend-cap.ts`） |
+| --- | --- |
+| 金额 = 当日已结算 token × **运维手填单价**，不接供应商账单 | `estimateSpendCny()`；`queryDailyUsage()` 只读 `agent_usage_requests` 汇总 |
+| 单价填错就估错；设了上限但没填单价 → **fail-closed 503** | `resolveSpendCapConfig()` 的 `price_not_configured` |
+| 汇总查询失败 / 响应结构不认识 → **fail-closed 503**，绝不按 0 计 | `checkSpendCap()` 的 `spend_unconfirmed` + `queryDailyUsage()` 的 `summary_body_invalid` |
+| 未设置 `LEMO_AI_SPEND_CAP_CNY` = 关闭，零网络、零行为变化 | `enabled: false` 直接放行 |
+| 估算只用于**调用前拦截**，不写账本、不结算、不回写任何额度 | 文件头「铁律」+ 代码无写路径 |
+
+**所以：能硬性阻止请求的是「次数」类闸门；金额上限只是单价正确、PB 汇总可用时的第二道兜底。**
+写运营周报/事故复盘时不要把它说成「金额硬限」，也不要因为设了上限就放松次数额度。
+
+硬限来源（全部是调用次数或并发，超限即拒，不依赖单价）：
+
+| # | 硬限 | 变量与默认 | 落地点 / 拒绝方式 | 自动化证据 |
+| --- | --- | --- | --- | --- |
+| 5.9.1 | 个人日额度 | `LEMO_AI_DAILY_LIMIT=20`（**Next 与 PB 必须一致**） | PB `backend/pb_hooks/agent.pb.js` 原子自增后回读，超限 `throw` 回滚，不消耗额度 | `tests/hooks/agent-usage.test.ts` |
+| 5.9.2 | 全站日额度 | `LEMO_AI_GLOBAL_DAILY_LIMIT=100` | 同一张表 `ownerId="_global"` 行，同上判定 | 同上 |
+| 5.9.3 | 并发 | `LEMO_AI_MAX_CONCURRENT=2`；同一用户单飞 1 路；工具轮 `LEMO_AI_MAX_TOOL_CALLS=3` | `src/app/api/agent/chat/route.ts` 的 `active`/`perUser`/`inflight` → 429 / 409 | 路由用例（并发与 requestId 去重） |
+| 5.9.4 | 请求频率 | 12 次 / 60s / uid | `rateLimitResponse(req,"agent-chat",12,60000,uid)` → 429 | `tests/lib/rate-limit*` |
+| 5.9.5 | 评测预算 | `LEMO_AI_EVAL_CALL_BUDGET`（默认 0 = 关闭） | `src/lib/agent/eval-budget.ts`，评测账本 `p2g-formal-*` 与生产额度**分账** | `tests/lib/p2g-eval-budget.test.ts` |
+| 5.9.6 | **金额估算（不是硬限）** | `LEMO_AI_SPEND_CAP_CNY` + 两个单价（空 = 关闭） | 调用前拦截 → 超限 429 / 无法确认 503 | `tests/lib/agent-spend-cap.test.ts` |
+
+> 一句话版：**次数硬限挡量，金额估算挡价；价算不准时金额闸门选择 fail-closed（503），而不是放行。**
 
 ## 6. 灰度机制
 
@@ -212,7 +241,9 @@ curl -fsS -o /dev/null -w '%{http_code}' https://<域名>/
 - 生产真实 OSS 对象删除/恢复、第三方支付与邮件送达；
 - 真实用户流量下的 2C2G 长期水位（本清单只覆盖 30 分钟 soak + 灰度观察）；
 - 供应商金额级熔断（原始状态：只有额度与账单告警；2026-12-14 已补**可选的本地估算上限**
-  `LEMO_AI_SPEND_CAP_CNY`，但仍不接账单，不能替代 5.5 的账单告警）；
+  `LEMO_AI_SPEND_CAP_CNY`，但仍不接账单，不能替代 5.5 的账单告警）。
+  **2026-12-15 口径澄清：金额相关的一定是「估算控制 / 外部告警」，不是硬限；
+  真正的硬限是 §5.9 的次数与并发闸门**；
 - 按账号百分比灰度（原始状态：无实现；2026-12-14 已补稳定哈希 + allowlist，
   见 §6；**目标机分流实测与逐档批准仍未做**）；
 - P3 全量 100 款/70 篇完成前的索引体积与构建耗时（按批次复测）。
@@ -234,7 +265,7 @@ curl -fsS -o /dev/null -w '%{http_code}' https://<域名>/
 | --- | --- | --- | --- |
 | 空回落 | compose `${LEMO_AI_FALLBACK_MODEL-}`；`zhipu.ts` 无默认回落；diagnostics 显示空 | `tests/lib/agent-fallback-empty.test.ts`（429/5xx 不回落） | 目标机 `printenv` + diagnostics 留证 |
 | 按账号灰度 | `knowledge/gray.ts`；chat 路由 answer 降级；metrics 新增 `grayCohort`/`grayDenied` | `tests/lib/knowledge-config-gray.test.ts`、路由接线用例 | G0–G4 观察/批准、目标机分流实测 |
-| 费用上限 | `agent/spend-cap.ts`；PB `usage {action:"summary"}`；chat 调用前拦截 | `tests/lib/agent-spend-cap.test.ts`、路由拦截用例、`tests/hooks/agent-usage.test.ts` | 目标机单价确认、先发 PB 再开上限 |
+| 费用上限 | `agent/spend-cap.ts`；PB `usage {action:"summary"}`；chat 调用前拦截。**金额=估算控制，不是硬限（§5.9）** | `tests/lib/agent-spend-cap.test.ts`、路由拦截用例、`tests/hooks/agent-usage.test.ts` | 目标机单价确认、先发 PB 再开上限 |
 | 密钥隔离 | 仅配置/代码层静态检查，未读真实密钥 | `tests/scripts/production-key-isolation.test.ts` | `docker history`/构建产物 grep/轮换演练 |
 | 回滚 | 三层 runbook | [回滚 Runbook](2026-12-14-v1-rollback-runbook.md) | 目标机演练 R1+R3 并记录耗时 |
 

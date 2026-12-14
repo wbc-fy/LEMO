@@ -32,7 +32,7 @@ function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
 }
 
 describe("P2-D 证据构造", () => {
-  it("只接受 20 篇授权文档；其它来源一律丢弃", () => {
+  it("帮助来源只接受 20 篇授权文档；其它来源一律丢弃", () => {
     expect(AUTHORIZED_DOCS).toHaveLength(20);
     expect(authorizedDocFile("docs/help/publish-note.md")).toBe("publish-note.md");
     expect(authorizedDocFile("docs/help/not-authorized.md")).toBeNull();

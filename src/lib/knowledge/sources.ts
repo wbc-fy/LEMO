@@ -1,26 +1,34 @@
 import "server-only";
 
+import { MODEL_GUIDES, MODEL_PROFILES, modelProfileTitle } from "../models/catalog";
+import type { KnowledgeSourceType } from "./source-types";
+
 /**
- * 20 篇正式授权帮助文档的**服务端来源注册表**（P2-E）。
+ * 站内知识来源注册表（P2-E + P3 最小接入）。
  *
  * 单一职责：把检索响应里的 `source_id` 映射成可展示的可信元数据。
- * - `title` 与 `corpus/authorizations.json` 的授权标题一致；
- * - `href` 目前只指向真实存在的 `/help` 落地页——帮助页没有按文档分节的锚点，
- *   因此**不编造** `#xxx`；
- * - 检索响应里的 `source_url`、模型生成的标题/地址一律不采用。
+ * - `title` 由服务端注册表重建，不采用模型输出；
+ * - `href` 只指向真实存在的站内页面：
+ *   - 帮助文档统一 `/help`（帮助页没有分节锚点，因此**不编造** `#xxx`）；
+ *   - 模型档案 `/models/<canonicalId>`、制作资料 `/models/<slug>`（P3 页面已落地）；
+ * - 检索响应里的 `source_url` 一律不采用。
+ *
+ * 授权口径（**按条**校验，不因为 scope 合法就放行任意 license）：
+ * - `public-user-help`：project / licensed / public-domain（既有 20 篇行为不变）；
+ * - `public-model-knowledge`：project（guide）或 public-domain（档案事实摘要）。
  *
  * 授权撤回策略：引用在写入时保存 `sourceId`，读取时**重新查本表**；
  * 不在表内的来源（已撤权/非法/伪造）直接丢弃。历史引用不能绕过后续授权。
  */
 
 export type AuthorizedSource = {
-  /** 服务端核验的文档标识，例如 docs/help/publish-note.md */
+  /** 服务端核验的文档标识，例如 docs/help/publish-note.md 或 docs/models/profiles/<id>.md */
   sourceId: string;
-  /** 文件名，例如 publish-note.md */
+  /** 文件名，例如 decal.md */
   file: string;
-  /** 公开文档标题（来自 20 篇授权清单） */
+  /** 公开资料标题（help 来自 20 篇授权清单；档案为“系列 比例 中文名”；guide 来自 pilot.json） */
   title: string;
-  /** 可信站内落地页；当前统一 /help，不造不存在的锚点 */
+  /** 可信站内落地页 */
   href: string;
   /** 授权清单 approved 字段（必须为 true 才可展示/检索） */
   approved: boolean;
@@ -28,28 +36,39 @@ export type AuthorizedSource = {
   license: string;
   /** 授权清单 scope 字段 */
   scope: string;
+  /** 由 sourceId 派发的来源类型（不信任响应里的 source_type） */
+  sourceType: KnowledgeSourceType;
 };
 
 export const HELP_LANDING = "/help";
+export const MODEL_LANDING = "/models";
+export const HELP_SCOPE = "public-user-help";
+export const MODEL_SCOPE = "public-model-knowledge";
+/** 兼容旧引用；新代码请用 HELP_SCOPE / MODEL_SCOPE。 */
+export const REQUIRED_SCOPE = HELP_SCOPE;
 export const ALLOWED_LICENSES: ReadonlySet<string> = new Set(["project", "licensed", "public-domain"]);
-export const REQUIRED_SCOPE = "public-user-help";
+
+const HELP_LICENSES: ReadonlySet<string> = new Set(["project", "licensed", "public-domain"]);
+const MODEL_LICENSES: ReadonlySet<string> = new Set(["project", "public-domain"]);
 
 /**
  * 授权条件（运行时与 CI 一致校验）：
- * approved 必须严格为 true；license 必须在允许集合；scope 必须是 public-user-help。
- * 文档撤权时把 approved 置 false 或删除记录；本函数会立即让来源不可用。
+ * - approved 必须严格为 true；
+ * - license 必须在全局允许集合；
+ * - scope 只接受两种已登记 scope，并按该 scope 的 license 集合逐条校验；
+ * - 未知 scope 一律拒绝（**不是**“任意 scope 都行”）。
  */
 export function isActiveAuthorization(input: {
   approved?: unknown;
   license?: unknown;
   scope?: unknown;
 }): boolean {
-  return (
-    input.approved === true &&
-    typeof input.license === "string" &&
-    ALLOWED_LICENSES.has(input.license) &&
-    input.scope === REQUIRED_SCOPE
-  );
+  if (input.approved !== true) return false;
+  if (typeof input.license !== "string" || typeof input.scope !== "string") return false;
+  if (!ALLOWED_LICENSES.has(input.license)) return false;
+  if (input.scope === HELP_SCOPE) return HELP_LICENSES.has(input.license);
+  if (input.scope === MODEL_SCOPE) return MODEL_LICENSES.has(input.license);
+  return false;
 }
 
 const DOCS: ReadonlyArray<[file: string, title: string]> = [
@@ -75,31 +94,96 @@ const DOCS: ReadonlyArray<[file: string, title: string]> = [
   ["tools.md", "工具箱"],
 ];
 
-export const AUTHORIZED_SOURCES: ReadonlyArray<AuthorizedSource> = DOCS.map(([file, title]) => ({
+/** 既有 20 篇帮助文档；行为与 P2 完全一致。 */
+export const HELP_SOURCES: ReadonlyArray<AuthorizedSource> = DOCS.map(([file, title]) => ({
   sourceId: `docs/help/${file}`,
   file,
   title,
   href: HELP_LANDING,
   approved: true,
   license: "project",
-  scope: REQUIRED_SCOPE,
+  scope: HELP_SCOPE,
+  sourceType: "user_help",
 }));
+
+/** 105 条模型档案：只登记公开事实，license=public-domain。 */
+export const MODEL_PROFILE_SOURCES: ReadonlyArray<AuthorizedSource> = MODEL_PROFILES.map((profile) => ({
+  sourceId: `docs/models/profiles/${profile.canonicalId}.md`,
+  file: `${profile.canonicalId}.md`,
+  title: modelProfileTitle(profile),
+  href: `${MODEL_LANDING}/${profile.canonicalId}`,
+  approved: true,
+  license: "public-domain",
+  scope: MODEL_SCOPE,
+  sourceType: "model_profile",
+}));
+
+/** 70 篇乐模编辑部原创制作资料，license=project。 */
+export const MODEL_GUIDE_SOURCES: ReadonlyArray<AuthorizedSource> = MODEL_GUIDES.map((guide) => ({
+  sourceId: `docs/models/guides/${guide.slug}.md`,
+  file: guide.file,
+  title: guide.title,
+  href: `${MODEL_LANDING}/${guide.slug}`,
+  approved: true,
+  license: "project",
+  scope: MODEL_SCOPE,
+  sourceType: "model_guide",
+}));
+
+export const MODEL_SOURCES: ReadonlyArray<AuthorizedSource> = [
+  ...MODEL_PROFILE_SOURCES,
+  ...MODEL_GUIDE_SOURCES,
+];
+
+/** 全量注册表：20 篇帮助 + 175 条模型资料 = 195。 */
+export const AUTHORIZED_SOURCES: ReadonlyArray<AuthorizedSource> = [...HELP_SOURCES, ...MODEL_SOURCES];
 
 const BY_ID = new Map(AUTHORIZED_SOURCES.map((source) => [source.sourceId, source]));
 const BY_FILE = new Map(AUTHORIZED_SOURCES.map((source) => [source.file, source]));
 
-/** 精确匹配 `docs/help/<授权文件>.md`；未授权/撤权/非法路径返回 null。 */
+/**
+ * 按 sourceId 前缀派发来源类型（只做形状判断，授权仍要查表）。
+ * 任何含 `..`、反斜杠、绝对路径或未知前缀的值都返回 null。
+ */
+export function sourceTypeForSourceId(sourceId: string): KnowledgeSourceType | null {
+  const value = (sourceId ?? "").trim();
+  if (!value) return null;
+  // 先做路径安全兜底，再按已登记前缀派发。
+  if (value.startsWith("/") || value.includes("..") || value.includes("\\")) return null;
+  if (/^docs\/help\/[A-Za-z0-9._-]+\.md$/.test(value)) return "user_help";
+  if (/^docs\/models\/profiles\/[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(value)) return "model_profile";
+  if (/^docs\/models\/guides\/[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(value)) return "model_guide";
+  return null;
+}
+
+function activeSource(source: AuthorizedSource | undefined): AuthorizedSource | null {
+  if (!source || !isActiveAuthorization(source)) return null;
+  return source;
+}
+
+/**
+ * 精确匹配 `docs/help/<授权文件>.md`、`docs/models/profiles/<canonicalId>.md`
+ * 或 `docs/models/guides/<slug>.md`；未授权/撤权/非法路径返回 null。
+ */
 export function authorizedSource(sourceId: string): AuthorizedSource | null {
   const value = (sourceId ?? "").trim();
   if (!value) return null;
-  const source = BY_ID.get(value);
-  if (!source || !isActiveAuthorization(source)) return null;
+  const source = activeSource(BY_ID.get(value));
+  if (!source) return null;
+  // 注册表里的 sourceType 必须与路径前缀一致，防止登记错位。
+  if (sourceTypeForSourceId(source.sourceId) !== source.sourceType) return null;
   return source;
+}
+
+/** 只查模型资料（档案或 guide）；帮助文档返回 null。 */
+export function authorizedModelSource(sourceId: string): AuthorizedSource | null {
+  const source = authorizedSource(sourceId);
+  if (!source) return null;
+  return source.sourceType === "model_profile" || source.sourceType === "model_guide" ? source : null;
 }
 
 /** 授权文件名 → 来源；供证据构造/测试使用。 */
 export function authorizedSourceByFile(file: string): AuthorizedSource | null {
   const source = BY_FILE.get((file ?? "").trim());
-  if (!source || !isActiveAuthorization(source)) return null;
-  return source;
+  return source ? authorizedSource(source.sourceId) : null;
 }

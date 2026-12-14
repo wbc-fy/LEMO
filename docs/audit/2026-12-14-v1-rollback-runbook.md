@@ -1,6 +1,8 @@
 # LEMO V1.0 回滚 Runbook（开关 / 镜像 / 索引 · 10 分钟）
 
 > **状态**：2026-12-14 生产整改交付的**预案**，本工作树未 push、未部署、未执行任何一条生产命令。
+> **2026-12-15 更新**：L1 开关层已在本机隔离环境演练通过（关小乐 2.2s / 关知识 1.4s / 恢复 2.8s，含逐条验证命令），
+> 见 §8「演练记录」；L2/L3 仍未演练（需生产）。
 > **适用**：`release/v1.0-rc` → V1.0 灰度/上线后，小乐 Agent 或知识检索出现 P0/P1 事故。
 > **目标**：从值班人决定回滚起，**10 分钟内**让用户侧恢复到已知可用状态；先止血，再定位。
 > **前置**：服务器 `/opt/lemo` 为 compose 工程根；下文命令均在服务器上执行。所有 `docker compose`
@@ -209,3 +211,80 @@ curl -s -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" https://<你的域名>/a
 | L2 retag + 强制重建 + 镜像一致性验证 | 5 min（含外部 curl） |
 | L3 停 knowledge + 恢复卷 + 重建 + 健康核验 | 3 min |
 | 缓冲 | 余量不足时**只做 L1**，先保证用户可聊天、无错误引用 |
+
+## 8. 演练记录
+
+> **2026-12-15 本机演练（L1 开关层）**。环境：Windows + Docker Desktop（Docker 29.2.1），
+> RC HEAD `5b4c3f3`，web 用本工作树 Dockerfile 构建的 `lemo-web:p4-evidence`（345MB），
+> 数据面接隔离 PB（`%TEMP%\lemo-p4-evidence`，非生产）。
+> **未连接生产、未 push、未部署**；L2（镜像回退）与 L3（数据/索引回滚）**未演练**——需要生产环境。
+
+### 8.1 演练方法
+
+L1 的「生效」用两条独立证据链判定，不靠人眼：
+
+1. **行为**：`POST /api/agent/chat` 的实际状态码与响应体（关小乐 → 503）；
+2. **服务端自述**：`GET /api/agent/diagnostics` 的 `agent.enabled` / `knowledge.mode`（要求 `LEMO_AGENT_DIAGNOSTICS=1` + 内部凭证头）。
+
+每次演练都**重建容器**（等价于 runbook 的「改 env + 重建 web」），耗时按
+**`docker run` 发出 → 首次验证通过**计。
+
+```sh
+# 变更（本机等价形态；生产是 nano .env + docker compose up -d --no-build web）
+docker rm -f lemo-web-p4
+docker run -d --name lemo-web-p4 ... -e LEMO_AGENT_ENABLED=false ...   # 或 LEMO_KNOWLEDGE_MODE=off
+
+# 验证 ①：关小乐
+curl -s -o - -w '\n%{http_code}\n' -X POST http://127.0.0.1:3311/api/agent/chat \
+  -H 'Content-Type: application/json' \
+  --data-binary @%TEMP%\lemo-p4-chat-body.json      # 期望 503
+
+# 验证 ②：服务端自述
+curl -s http://127.0.0.1:3311/api/agent/diagnostics \
+  -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" | jq '{agent:.agent.enabled,k:.knowledge.mode,ke:.knowledge.enabled}'
+```
+
+### 8.2 演练结果
+
+| 序 | 动作 | 验证内容 | 期望 | 实测 | 耗时 |
+| --- | --- | --- | --- | --- | --- |
+| D1 | `LEMO_AGENT_ENABLED=false`（知识仍 `answer`） | chat 状态码 + 自述 | 503 | **503**，响应体 `{"ok":false,"error":"小乐对话尚未开放，先去工具箱玩玩"}` | **2,175 ms** |
+| D1 | 同上 | 开关独立性 | agent 关、knowledge 开 | `agent.enabled=false`、`knowledge.mode=answer`、`knowledge.enabled=true` | 同批 |
+| D2 | `LEMO_KNOWLEDGE_MODE=off`（Agent 保持 `true`） | 自述 | mode=off、enabled=false | **`knowledge.mode=off`、`enabled=false`、`agent.enabled=true`** | **1,396 ms** |
+| D2 | 同上 | chat 路由仍存活 | 不是 503 | **401 `{"ok":false,"error":"请先登录"}`**（已越过总开关，进入鉴权） | 同批 |
+| D2b | 同上 | 页面不受影响 | 首页 200 | **200**（首次 200 用时 **2,681 ms**） | 2,681 ms |
+| D3 | 恢复 `LEMO_KNOWLEDGE_MODE=answer` | 自述 | mode=answer | **`mode=answer`、`enabled=true`** | **2,781 ms** |
+
+补充基线（同一镜像、同一机器，见 [资源水位](2026-12-15-resource-watermark.md)）：
+容器冷启动到首页首次 200 = 22.4s（镜像首次运行）/ 2.3–2.7s（后续启动），热请求 50ms。
+
+### 8.3 「回答无引用」这一条怎么算验证过
+
+关掉知识后，**回答里不该出现 `[S1]` 与来源卡片**。本次零费用约束下不调用生成模型，
+因此这一条用两层证据：
+
+1. **运行时**：`diagnostics` 自述 `knowledge.mode=off`、`enabled=false`；
+   `src/lib/knowledge/config.ts` 在 `enabled=false` 时把 `baseUrl` 归零、`shouldRetrieve()` 直接 false，
+   chat 路由不会进入检索分支（`knowledgeConfig.enabled` 判定）。
+2. **测试**：`tests/lib/knowledge-route-integration.test.ts` 的
+   「off：完全不触发知识回合，上下文不带证据」断言 `runKnowledgeTurn` **未被调用**、注入证据为空；
+   「LEMO_AGENT_ENABLED=false：chat 直接 503，不扣额度、不调模型」断言总开关在鉴权之前生效。
+
+即：**「关掉后不会再有引用」由「不检索 + 不注入」保证，而不是靠肉眼看看回答**。
+
+### 8.4 本次未演练（诚实记录）
+
+| 未演练项 | 原因 | 何时补 |
+| --- | --- | --- |
+| L2 镜像回退（retag + `--force-recreate`） | 需要至少两个已验证 tag 与生产 compose 工程 | 发版前在目标机留 `lemo-web:prev-<ts>` 并演练一次 |
+| L3 索引回滚（`knowledge_data` 卷快照） | 需要生产卷与备份；本机 knowledge 无权重 | 目标机首次发版后 24h 内 |
+| 生产形态 `docker compose up -d --no-build web` 的耗时 | 本机用 `docker run` 等价替代，未含 compose 依赖编排与 healthcheck 等待 | 目标机按 §2 实测并记录 |
+| PB 侧开关（`LEMO_AI_*` 额度）回滚 | 属配置回退，不改变行为代码 | 随 L1 一并演练 |
+
+### 8.5 演练结论
+
+- **L1 有效且秒级**：两个开关单独生效、互不影响（关小乐不影响知识自述，关知识不影响 chat 路由存活），
+  单次重建到验证通过 1.4–2.8 秒；10 分钟目标里 L1 的两分钟预算在目标机上仍然充裕。
+- **注意口径**：本机 `docker run` 重建 ≠ 生产 `docker compose up -d --no-build web`，
+  后者的耗时必须在目标机复测；本机数字只能证明「改 env 重建后开关确实生效」。
+- **回滚顺序仍然成立**：先 L1 止血 → 用户侧不再恶化 → 再考虑 L2/L3。本次没有出现需要 L2 的信号。

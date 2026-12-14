@@ -9,7 +9,13 @@ import {
 } from "../../src/lib/knowledge/citation-types";
 import { buildCitations, parseStoredCitations } from "../../src/lib/knowledge/citation-metadata";
 import { AUTHORIZED_DOCS, buildEvidence, renderEvidenceBlock } from "../../src/lib/knowledge/evidence";
-import { AUTHORIZED_SOURCES, authorizedSource, isActiveAuthorization } from "../../src/lib/knowledge/sources";
+import {
+  AUTHORIZED_SOURCES,
+  HELP_SOURCES,
+  MODEL_SOURCES,
+  authorizedSource,
+  isActiveAuthorization,
+} from "../../src/lib/knowledge/sources";
 import type { KnowledgeHit } from "../../src/lib/knowledge/types";
 
 function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
@@ -40,6 +46,7 @@ function citation(patch: Partial<CitationSource> = {}): CitationSource {
     excerpt: "单帖最多 9 张图。",
     href: "/help",
     sourceId: "docs/help/publish-note.md",
+    sourceType: "user_help",
     ...patch,
   };
 }
@@ -49,7 +56,7 @@ function storedCitation(patch: Partial<CitationSource> = {}) {
 }
 
 describe("P2-E 来源注册表", () => {
-  it("20 篇授权文档的 sourceId/title 与授权清单一致，href 都是真实 /help", () => {
+  it("20 篇帮助文档的 sourceId/title 与授权清单一致，href 都是真实 /help", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../../services/knowledge/corpus/authorizations.json", import.meta.url), "utf8"),
     ) as {
@@ -61,12 +68,15 @@ describe("P2-E 来源注册表", () => {
         scope: string;
       }[];
     };
-    expect(AUTHORIZED_SOURCES).toHaveLength(20);
+    // 20 篇帮助是既有 P2 契约；另有 175 条模型资料，合计 195。
+    expect(HELP_SOURCES).toHaveLength(20);
+    expect(MODEL_SOURCES).toHaveLength(175);
+    expect(AUTHORIZED_SOURCES).toHaveLength(195);
     expect(AUTHORIZED_DOCS).toHaveLength(20);
-    expect(AUTHORIZED_SOURCES.map((source) => source.sourceId).sort()).toEqual(
+    expect(HELP_SOURCES.map((source) => source.sourceId).sort()).toEqual(
       manifest.records.map((record) => record.source_id).sort(),
     );
-    for (const source of AUTHORIZED_SOURCES) {
+    for (const source of HELP_SOURCES) {
       const record = manifest.records.find((item) => item.source_id === source.sourceId);
       expect(record?.title).toBe(source.title);
       expect(record?.approved).toBe(true);
@@ -76,6 +86,7 @@ describe("P2-E 来源注册表", () => {
       expect(isActiveAuthorization(source)).toBe(true);
       expect(source.href).toBe("/help");
       expect(source.href).not.toContain("#"); // 帮助页没有分节锚点，不编造
+      expect(source.sourceType).toBe("user_help");
     }
     // 授权清单本身也必须全部满足适用条件（CI 与运行时同口径）
     for (const record of manifest.records) {

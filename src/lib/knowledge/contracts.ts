@@ -2,13 +2,17 @@ import "server-only";
 
 import { z } from "zod";
 
+import { KNOWLEDGE_SOURCE_TYPES } from "./source-types";
+
 /**
  * 知识服务响应的**完整运行时校验**（R2）。
  *
  * 原则：
  * - 复用现有 zod，不新增依赖；
  * - 未知字段一律剥夺（`.strict()`），不把未声明字段当证据向下游透传；
- * - 与 Python 端契约逐字段对齐，并补上 Python 侧不强制、但客户端必须守的语义约束。
+ * - 与 Python 端契约逐字段对齐，并补上 Python 侧不强制、但客户端必须守的语义约束；
+ * - `source_type` 允许 user_help / model_profile / model_guide；实际授权与类型派发
+ *   仍由服务端来源注册表按 `source_id` 复核，客户端的值不作为信任依据。
  */
 
 /** 协议上限：即使请求 top_k 更大，也不接受超过该数量的命中。 */
@@ -41,8 +45,8 @@ export const knowledgeHitSchema = z
     doc_id: nonEmpty(64),
     section: z.string().max(200),
     excerpt: z.string().min(1).max(MAX_EXCERPT_CHARS),
-    // 知识服务目前只提供站内帮助文档
-    source_type: z.literal("user_help"),
+    // 来源类型：站内帮助 / 模型档案 / 制作资料。最终以服务端按 source_id 派发为准。
+    source_type: z.enum(KNOWLEDGE_SOURCE_TYPES),
     source_id: SOURCE_ID,
     source_url: SOURCE_URL,
     source_updated_at: z.union([z.string().max(40), z.null()]),
