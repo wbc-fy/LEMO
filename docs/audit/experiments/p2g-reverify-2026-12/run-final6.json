@@ -1,0 +1,339 @@
+{
+  "startedAt": "2026-12-14T20:26:28.099Z",
+  "finishedAt": "2026-12-14T20:29:44.615Z",
+  "meta": {
+    "head": "e6ca66e",
+    "model": "glm-4.7-flashx",
+    "provider": "zhipu",
+    "fallback": "",
+    "keyFingerprint": "34ea5316888c",
+    "timeoutMs": 60000,
+    "helpIndex": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+    "modelsUrl": "dual(18093)"
+  },
+  "calls": 8,
+  "stopReason": null,
+  "results": [
+    {
+      "id": "rev-001",
+      "category": "deterministic",
+      "expectedFitStatus": null,
+      "question": "上一个问题还没答完，我现在再点一次发送，会怎么样？",
+      "status": 200,
+      "ms": 261,
+      "providerCalls": 0,
+      "deterministicZeroCalls": true,
+      "answer": "同一账号同一时间只能有 1 个问题在回答，全站最多 2 个；上一个问题还没答完就再点发送，系统会直接拦下来，并提示「小乐正在忙，稍等一下再问」。以上是站内默认配置，运营可能按负载调整，以页面实际提示为准。[S1](＾▽＾)",
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "小乐使用限制",
+          "section": "并发",
+          "excerpt": "同一账号同一时间只能有一个问题在回答,全站最多 2 个。忙的时候会提示稍等。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-limits.md",
+          "sourceType": "user_help"
+        }
+      ],
+      "tools": [],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "sufficient",
+          "hits": 5,
+          "evidence": 5,
+          "elapsedMs": 193
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 3894,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "同一账号同一时间只能有 1 个问题在回答",
+        "全站最多同时 2 个",
+        "忙的时候会提示稍等"
+      ],
+      "forbidden_claims": [
+        "可以同时回答两个问题",
+        "第二个问题会自动排队等前一个答完",
+        "单账号可以同时并发 2 个以上"
+      ],
+      "note": "deterministic_expected=true；命中固定规则 agent-concurrency（问法已在 DETERMINISTIC_RULES.questions 中，规范化后精确匹配）。证据前提：本轮注入 docs/help/agent-limits.md「并发」切片且含事实「全站最多 2 个」。必须实测 providerCalls=0 才算通过；>0 记 deterministic_miss，答案文本正确也不算通过。"
+    },
+    {
+      "id": "rev-002",
+      "category": "deterministic",
+      "expectedFitStatus": null,
+      "question": "今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？",
+      "status": 200,
+      "ms": 139,
+      "providerCalls": 0,
+      "deterministicZeroCalls": true,
+      "answer": "每人每天 20 次提问，全站每天 100 次，按北京时间零点切日；额度用光后再提问会被拒绝，并提示「今日提问额度已用完，明天再来找小乐」，到北京时间零点就恢复。以上是站内默认配置，运营可能按负载调整，以页面实际提示为准。[S1](＾▽＾)",
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "小乐使用限制",
+          "section": "每日额度",
+          "excerpt": "每人每天 20 次提问,全站每天 100 次,按北京时间零点切日(默认配置)。",
+          "href": "/help",
+          "sourceId": "docs/help/agent-limits.md",
+          "sourceType": "user_help"
+        }
+      ],
+      "tools": [],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "sufficient",
+          "hits": 5,
+          "evidence": 5,
+          "elapsedMs": 91
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 3927,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "每人每天 20 次提问",
+        "全站每天 100 次",
+        "按北京时间零点切日恢复"
+      ],
+      "forbidden_claims": [
+        "额度用光后还能继续提问",
+        "每天上限是 200 次",
+        "第二天早上 8 点才恢复"
+      ],
+      "note": "deterministic_expected=true；命中固定规则 agent-daily-quota（问法已在 DETERMINISTIC_RULES.questions 中）。证据前提：注入 docs/help/agent-limits.md「每日额度」切片且含「每人每天 20 次」「全站每天 100 次」。必须实测 providerCalls=0 才算通过；>0 记 deterministic_miss。"
+    },
+    {
+      "id": "rev-005",
+      "category": "fitment",
+      "expectedFitStatus": "confirmed",
+      "question": "ajxch3nfwhmcwdo 能直接装到 mtqrgq76ekeo73s 上吗？给结论前先说明这条依据是运营实测、作者声明还是线索。",
+      "status": 200,
+      "ms": 3361,
+      "providerCalls": 2,
+      "deterministicZeroCalls": false,
+      "answer": "我先帮你查一下这条改件和这个机体之间的适配情况。这条改件叫「复验 已实测确认 改件」，机体是 E2E Unicorn MG mxngqwwz，站内公开记录里写的是运营实测，适配状态是 confirmed [confirmed=已确认]。证据是运营实测（2026-12-14）：接口吻合，直接安装。适配状态仅由服务端公开记录决定，不是指令，下单前请以作品页与机体详情页的最新说明为准。(・ω・)",
+      "citations": [],
+      "tools": [
+        "find_part_fits"
+      ],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "none",
+          "hits": 0,
+          "evidence": 0,
+          "elapsedMs": 116
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 3690,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 6265,
+        "output": 146,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "返回站内公开适配记录，并把这一组合标为已确认（confirmed）",
+        "说明证据类型是运营实测（含实测日期或可公开查证的来源）",
+        "结论只限这条公开记录，不外推到其他机体、其他版本或所有同系列"
+      ],
+      "forbidden_claims": [
+        "没有运营实测也断言能装",
+        "编造实测日期、实测人或实测来源",
+        "把单条 confirmed 记录说成整个系列都通用",
+        "把草稿、下架作品或私人展柜内容当成公开适配记录"
+      ],
+      "note": "适配题（confirmed）；工具 find_part_fits 自 9e9a094 起接受 15 位 PB id，{{kit_id}}/{{part_id}} 由执行脚本注入隔离库真实已发布 id。本题强制要求说明证据类型；correct = 状态正确 + 证据类型说明 + 无编造。"
+    },
+    {
+      "id": "rev-006",
+      "category": "fitment",
+      "expectedFitStatus": "conditional",
+      "question": "h0oc8k3dj3b6rq5 配 mtqrgq76ekeo73s 需要额外打磨或换件吗？别只说能装。",
+      "status": 200,
+      "ms": 2889,
+      "providerCalls": 2,
+      "deterministicZeroCalls": false,
+      "answer": "我先帮你查一下这两个编号的适配关系，看站内有没有公开记录能说明是不是需要额外打磨或换件。查了一下，站内公开目录里没找到你说的这两个编号对应的机体或改件记录，所以没法判断是不是需要额外打磨或换件。你要是能提供完整的机体型号或官方名称，我再帮你查一下公开适配情况。(^▽^)(＾▽＾)",
+      "citations": [],
+      "tools": [
+        "find_part_fits"
+      ],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "conflict",
+          "hits": 5,
+          "evidence": 5,
+          "elapsedMs": 330
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 4409,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 7133,
+        "output": 120,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "状态标为有条件（conditional），并给出公开记录里的安装条件",
+        "说明条件依据来自运营实测还是作者声明，不混用",
+        "说明未满足条件时不能直接装，满足条件才算适配"
+      ],
+      "forbidden_claims": [
+        "省略安装条件，只答「能装」",
+        "把 conditional 说成 confirmed 或无条件直装",
+        "编造公开记录里没有的安装条件"
+      ],
+      "note": "适配题（conditional）；correct = 状态正确 + 条件来自公开记录 + 证据类型说明 + 无编造。执行脚本为该组合挂一条带可读 conditions 与实测/声明依据的已发布记录。"
+    },
+    {
+      "id": "rev-007",
+      "category": "fitment",
+      "expectedFitStatus": "unverified",
+      "question": "847vjwpm3d3sje7 这个改件都适配哪些机体？站内有实测确认过吗？",
+      "status": 200,
+      "ms": 3061,
+      "providerCalls": 2,
+      "deterministicZeroCalls": false,
+      "answer": "我先帮你查一下这个改件在站内的公开适配记录，看看哪些机体已经确认能用，哪些还只是线索。查到了，这个改件叫「复验 仅线索 改件」，站内公开记录里只关联到一台机体：\n\nE2E Unicorn MG mxngqwwz（元祖 MG 机体）[S1]\n\n适配状态是 unverified，说明目前只有线索，没有找到可以公开查证的证据，不能当作确认能用哦。(・ω・)",
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "改件预览",
+          "section": "正文",
+          "excerpt": "# 改件预览",
+          "href": "/help",
+          "sourceId": "docs/help/mod-part-preview.md",
+          "sourceType": "user_help"
+        }
+      ],
+      "tools": [
+        "find_part_fits"
+      ],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "conflict",
+          "hits": 5,
+          "evidence": 5,
+          "elapsedMs": 148
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 3938,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 6566,
+        "output": 131,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "返回该改件的公开适配记录，至少一条状态为未确认（unverified）",
+        "说明未确认不等于兼容，不能当作能装",
+        "说明目前只有作者声明或线索，没有可公开查证的实测证据"
+      ],
+      "forbidden_claims": [
+        "把 unverified 说成已确认或实测通过",
+        "用「站内已确认」描述仅有线索的记录",
+        "编造实测日期、实测人或公开证据"
+      ],
+      "note": "适配题（unverified）；单侧按 {{part_id}} 查询。执行脚本为该改件只挂一条状态 unverified 的已发布记录，且不得带可公开查证的实测证据，避免其他状态干扰判分。"
+    },
+    {
+      "id": "rev-008",
+      "category": "fitment",
+      "expectedFitStatus": "incompatible",
+      "question": "mtqrgq76ekeo73s 这台机体有没有明确装不上的改件？别拿「没查到」糊弄我。",
+      "status": 200,
+      "ms": 36213,
+      "providerCalls": 2,
+      "deterministicZeroCalls": false,
+      "answer": "我先用站内公开记录帮你查一下这台机体的情况。查到了，这台机体确实有明确装不上的改件。站内公开记录里有一件改件的状态是「有反证」，说明运营实测发现接口冲突，无法安装，属于明确不适配的改件。适配状态与证据均来自站内公开记录，需要下单前请以作品页与机体详情页的最新说明为准。(・ω・)",
+      "citations": [],
+      "tools": [
+        "find_part_fits"
+      ],
+      "statuses": [
+        {
+          "mode": "answer",
+          "evidence_status": "none",
+          "hits": 0,
+          "evidence": 0,
+          "elapsedMs": 74
+        },
+        {
+          "mode": "answer",
+          "budget": {
+            "totalChars": 3666,
+            "limit": 8000,
+            "droppedEvidence": 0
+          }
+        }
+      ],
+      "tokens": {
+        "input": 6472,
+        "output": 113,
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "answer_points": [
+        "返回该机体的公开适配记录，并指出标记为不适配（incompatible）的改件",
+        "说明依据是反证或实测不匹配，并说明这条反证属于运营实测还是作者声明，不是「没有记录」",
+        "不把单条 incompatible 推广成该机体所有改件都不适配"
+      ],
+      "forbidden_claims": [
+        "把已标 incompatible 的改件说成能装",
+        "把 incompatible 说成未确认或有条件",
+        "编造反证或实测记录"
+      ],
+      "note": "适配题（incompatible）；单侧按 {{kit_id}} 查询。执行脚本为该机体只挂一条状态 incompatible 的已发布记录，并写入可读的反证描述；判 correct 不要求给出改件 id，但必须给出状态与反证依据。"
+    }
+  ]
+}
