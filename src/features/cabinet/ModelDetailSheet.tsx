@@ -28,7 +28,9 @@ import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import Sheet from "@/components/ui/Sheet";
-import { IconShare } from "@/components/ui/Icons";
+import { useDetailPull } from "./useDetailPull";
+import styles from "./detail.module.css";
+import { IconChevronRight, IconShare } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
@@ -53,6 +55,7 @@ export default function ModelDetailSheet({
   onDelete,
 }: ModelDetailSheetProps) {
   /* 当前主图索引（多图切换；切换藏品时重置） */
+  const pull = useDetailPull();
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -127,15 +130,25 @@ export default function ModelDetailSheet({
   };
 
   return (
-    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情">
+    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情"
+      className={pull.full ? `${styles.detail} ${styles.full}` : styles.detail}
+      headerExtra={
+        <button type="button" className={styles.grip} {...pull.gestures}
+          onClick={pull.toggle} aria-expanded={pull.full}
+          aria-label={pull.full ? "收起藏品详情" : "全屏展示藏品详情"}>
+          {pull.full ? "收起" : "全屏"}<IconChevronRight size={15} />
+        </button>
+      }
+    >
       {model ? (
         <div className="lm-col" style={{ gap: 12 }}>
-          <div className="lm-photo-frame">
+          <div className={`lm-photo-frame ${styles.photo}`} {...pull.gestures}
+            onDragStart={event => event.preventDefault()}>
             <Cover
               cover={mainCover}
               artSize={52}
               rounded
-              maxHeight="min(46vh, 420px)"
+              maxHeight={pull.full ? "72dvh" : "min(46vh, 420px)"}
               eager
               onClick={main ? () => setLightboxOpen(true) : undefined}
             />

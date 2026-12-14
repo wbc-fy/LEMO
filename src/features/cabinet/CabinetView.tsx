@@ -239,6 +239,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       <ModelDetailSheet
+        key={data.detailModel?.id}
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={canManage}

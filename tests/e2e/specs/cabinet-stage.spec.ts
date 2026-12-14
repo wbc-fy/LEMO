@@ -154,7 +154,24 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await tools.getByRole("button", { name: "取消" }).click();
   await expect(manage).toBeVisible();
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const detail = page.getByRole("dialog", { name: "藏品详情" });
+  const expand = detail.getByRole("button", { name: "全屏展示藏品详情" });
+  await expect(expand).toBeVisible();
+  await detail.getByRole("tab", { name: /查看第 2 张图/ }).click();
+  const pull = async (y: number, delta: number) => {
+    await page.mouse.move(150, y);
+    await page.mouse.down();
+    await page.mouse.move(150, y + delta, { steps: 8 });
+    await page.mouse.up();
+  };
+  const photo = await detail.locator(".lm-photo-frame").boundingBox();
+  await pull(photo!.y + 64, -100);
+  await expect.poll(async () => (await detail.boundingBox())?.height).toBe(844);
+  await expect(detail.getByRole("tab", { name: /查看第 2 张图/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await pull(20, 90);
+  await expect(expand).toBeVisible();
+  await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
   await page.keyboard.press("Escape");
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
