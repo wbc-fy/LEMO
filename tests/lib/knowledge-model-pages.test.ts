@@ -11,11 +11,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import ModelPage, {
-  GuideBody,
-  ProfileView,
-  generateStaticParams,
-} from "../../src/app/models/[slug]/page";
+import ModelPage, { generateStaticParams } from "../../src/app/models/[slug]/page";
+import { GuideBody, ProfileView } from "../../src/features/models/ModelViews";
 import {
   getAllModelSlugs,
   getModelGuideMeta,
