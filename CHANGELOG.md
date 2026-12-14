@@ -44,6 +44,20 @@
 - 证据：[结构断言记录](docs/audit/2026-12-14-safety-structural.md)、
   `docs/audit/experiments/p2g-formal-v1-2026-12/safety-structural.json`。
 
+## 未发布 · V1.0 RC2 整改（2026-12-14）
+
+- **P2**：8 条高频固定规则确定性回答（必须命中注入证据才答）、有证据零引用标记 `citationMissing`、
+  提示词强化逐句引用/注入防御/本人-代读边界；不伪造或补挂引用。
+- **P4**：canonicalId/itemNo 只精确匹配，模糊名称只给候选；四态只消费服务端 status；
+  PB 只读快照脚本 + 默认 deps 契约 + 隔离 PB 真库联调。
+- **生产**：空回落修复（compose 置空不再恢复默认）、按账号稳定灰度、可选金额熔断、三层回滚 runbook、
+  密钥隔离静态检查。
+- **复核**：a-010/def-v22/19 引用维持原判；全战役 278 次调用、137 样本 139 次；
+  25/137 超过 60s，60s 完成率 81.75%，180s 完成率不得冒充 60s 体验。
+- **演示**：`scripts/v1-demo.mjs` 只读展示知识检索与四态适配；最小真实调用授权清单见
+  [RC2 演示与授权](docs/audit/2026-12-14-v1-rc2-demo.md)。
+- 验证：`tsc` 0、**1569 tests**、`next build` 0；仍未合并 main/部署。
+
 ## 未发布 · P2-G B-answer 首轮执行中止（INCOMPLETE，2026-12-14）
 
 - **完成 43/137**（s1 20 + s2 20 + s3 3），Provider 实际调用 51 次（含中止/重放）；
