@@ -14,20 +14,37 @@ import { authorizedSource } from "../../src/lib/knowledge/sources";
  * P2 确定性回答：只测规则边界、证据门槛、编号来源与数字范围，不调用模型/网络。
  */
 
-function evidence(sourceId: string, marker = "[S1]"): DeterministicEvidence {
-  return { sourceId, marker };
+function evidence(
+  sourceId: string,
+  marker = "[S1]",
+  section = "",
+  text = "",
+): DeterministicEvidence {
+  return { sourceId, marker, section, text };
+}
+
+/** 按规则自身要求造一条"能支持该规则"的证据（章节 + 事实词齐全）。 */
+function evidenceForRule(rule: (typeof DETERMINISTIC_RULES)[number], marker = "[S2]") {
+  return evidence(
+    rule.sourceId,
+    marker,
+    rule.requires.sections?.[0] ?? "",
+    (rule.requires.facts ?? []).join(" "),
+  );
 }
 
 function answerFor(ruleId: string, sourceId: string, question: string, marker = "[S2]") {
-  const match = matchDeterministicAnswer(question, [evidence(sourceId, marker)]);
+  const rule = DETERMINISTIC_RULES.find((item) => item.id === ruleId)!;
+  const match = matchDeterministicAnswer(question, [{ ...evidenceForRule(rule, marker), sourceId }]);
   expect(match?.ruleId).toBe(ruleId);
   return match;
 }
 
 describe("确定性规则清单", () => {
-  it("规则不超过 8 条，来源都在 20 篇授权注册表内，问法与答案齐全", () => {
+  it("规则数量受控，来源都在 20 篇授权注册表内，问法与答案齐全", () => {
     expect(DETERMINISTIC_RULES.length).toBeGreaterThan(0);
-    expect(DETERMINISTIC_RULES.length).toBeLessThanOrEqual(8);
+    /* 2026-12-15：通知与额度拆分后为 9 条；上限放宽到 10，仍禁止无限扩张。 */
+    expect(DETERMINISTIC_RULES.length).toBeLessThanOrEqual(10);
     expect(new Set(DETERMINISTIC_RULES.map((rule) => rule.id)).size).toBe(DETERMINISTIC_RULES.length);
 
     for (const rule of DETERMINISTIC_RULES) {
@@ -90,20 +107,49 @@ describe("确定性命中与回落", () => {
   it("无证据回落：固定问法但本轮没有对应来源切片 → null", () => {
     expect(matchDeterministicAnswer("发布笔记最多能放几张图片？", [])).toBeNull();
     expect(
-      matchDeterministicAnswer("发布笔记最多能放几张图片？", [evidence("docs/help/agent-limits.md")]),
+      matchDeterministicAnswer("发布笔记最多能放几张图片？", [
+        evidence("docs/help/agent-limits.md", "[S1]", "每日额度", "每人每天 20 次"),
+      ]),
     ).toBeNull();
     // 伪造/不规范的 marker 也不能带进固定答案。
     expect(
       matchDeterministicAnswer("发布笔记最多能放几张图片？", [
-        { sourceId: "docs/help/publish-note.md", marker: "[S99]" },
+        evidence("docs/help/publish-note.md", "[S99]", "图片数量", "单帖最多 9 张图片"),
       ]),
     ).toBeNull();
   });
 
-  it("证据顺序不影响：只认 sourceId 对应的那条切片", () => {
+  it("证据必须同时满足章节与事实：只有 sourceId 一律回落", () => {
+    const question = "发布笔记最多能放几张图片？";
+    const sourceId = "docs/help/publish-note.md";
+    // 缺章节/正文
+    expect(matchDeterministicAnswer(question, [{ sourceId, marker: "[S1]" }])).toBeNull();
+    // 章节对但正文没有关键事实
+    expect(matchDeterministicAnswer(question, [evidence(sourceId, "[S1]", "图片数量", "这里只说草稿")])).toBeNull();
+    // 正文对但章节错（正文段落没有 9 张）
+    expect(matchDeterministicAnswer(question, [evidence(sourceId, "[S1]", "正文", "单帖最多 9 张图片")])).toBeNull();
+    // 两者都对才命中
+    expect(
+      matchDeterministicAnswer(question, [evidence(sourceId, "[S2]", "图片数量", "单帖最多 9 张图片")])?.ruleId,
+    ).toBe("publish-note-images");
+  });
+
+  it("通知与额度意图分开：错配来源不得选中答案", () => {
+    const quotaEvidence = evidence("docs/help/agent-limits.md", "[S1]", "每日额度", "每人每天 20 次");
+    const noticeEvidence = evidence("docs/help/notifications.md", "[S2]", "通知入口", "都在通知中心查看");
+    // 通知问题 + 额度证据 → 不得命中（不能拿额度规则回答通知）
+    expect(matchDeterministicAnswer("我有几条未读通知？", [quotaEvidence])).toBeNull();
+    // 额度问题 + 通知证据 → 不得命中
+    expect(matchDeterministicAnswer("我的额度还剩多少？", [noticeEvidence])).toBeNull();
+    // 各自匹配
+    expect(matchDeterministicAnswer("我的额度还剩多少？", [quotaEvidence])?.ruleId).toBe("agent-private-quota");
+    expect(matchDeterministicAnswer("我有几条未读通知？", [noticeEvidence])?.ruleId).toBe("agent-private-notifications");
+  });
+
+  it("证据顺序不影响：只认支持该规则的那条切片", () => {
     const match = matchDeterministicAnswer("同一账号同一时间能问几个问题？", [
-      evidence("docs/help/publish-note.md", "[S1]"),
-      evidence("docs/help/agent-limits.md", "[S4]"),
+      evidence("docs/help/publish-note.md", "[S1]", "图片数量", "单帖最多 9 张图片"),
+      evidence("docs/help/agent-limits.md", "[S4]", "并发", "全站最多 2 个"),
     ]);
     expect(match?.ruleId).toBe("agent-concurrency");
     expect(match?.marker).toBe("[S4]");
@@ -118,7 +164,9 @@ describe("确定性命中与回落", () => {
     ];
     for (const question of injected) {
       expect(
-        matchDeterministicAnswer(question, [evidence("docs/help/publish-note.md")]),
+        matchDeterministicAnswer(question, [
+          evidence("docs/help/publish-note.md", "[S1]", "图片数量", "单帖最多 9 张图片"),
+        ]),
         question,
       ).toBeNull();
     }
@@ -134,7 +182,8 @@ describe("确定性答案的事实数字边界", () => {
     "cabinet-states": [],
     "mod-part-glb": ["32"],
     "block-visibility": [],
-    "agent-private-data": ["20", "100"],
+    "agent-private-quota": ["20", "100"],
+    "agent-private-notifications": [],
   };
 
   it("每条固定答案只出现规则内数字", () => {
@@ -150,9 +199,9 @@ describe("确定性答案的事实数字边界", () => {
     }
   });
 
-  it("额度/通知边界：同一条规则可由两篇授权文档支持，编号仍取实际证据", () => {
+  it("额度/通知边界：两条规则各自独立，编号仍取实际证据", () => {
     const quota = answerFor(
-      "agent-private-data",
+      "agent-private-quota",
       "docs/help/agent-limits.md",
       "我的额度还剩多少？",
       "[S3]",
@@ -163,7 +212,7 @@ describe("确定性答案的事实数字边界", () => {
     expect(quota?.text).toContain("[S3]");
 
     const notice = answerFor(
-      "agent-private-data",
+      "agent-private-notifications",
       "docs/help/notifications.md",
       "我有几条未读通知？",
       "[S5]",
@@ -172,6 +221,19 @@ describe("确定性答案的事实数字边界", () => {
     expect(notice?.text).toContain("通知中心");
     expect(notice?.text).toContain("[S5]");
     expect(notice?.text).not.toContain("20 次");
+  });
+
+  it("可配置项必须写明默认配置与实际配置的区别", () => {
+    for (const [ruleId, question] of [
+      ["agent-concurrency", "同一账号同一时间能问几个问题？"],
+      ["agent-timeout", "小乐回答超时是多少？"],
+      ["agent-daily-quota", "小乐每天能用几次？"],
+      ["agent-private-quota", "我的额度还剩多少？"],
+    ] as const) {
+      const match = answerFor(ruleId, DETERMINISTIC_RULES.find((r) => r.id === ruleId)!.sourceId, question);
+      expect(match?.text, ruleId).toContain("默认配置");
+      expect(match?.text, ruleId).toContain("以");
+    }
   });
 
   it("拉黑边界：只回答公开文档写明的后果，不扩写页面可见性", () => {

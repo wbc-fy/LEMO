@@ -654,7 +654,15 @@ export async function POST(req: Request) {
              一次完整的 Agent 请求：额度、落库、引用事件与结算全部照旧。 */
           const deterministic =
             isAnswer && citationSources.length > 0
-              ? matchDeterministicAnswer(question, injectedEvidenceItems)
+              ? matchDeterministicAnswer(
+                  question,
+                  injectedEvidenceItems.map((item) => ({
+                    marker: item.marker,
+                    sourceId: item.sourceId,
+                    section: item.section,
+                    text: item.excerpt,
+                  })),
+                )
               : null;
           if (deterministic) {
             const fixed = citationFilter

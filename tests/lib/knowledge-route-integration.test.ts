@@ -136,7 +136,7 @@ const hit = {
   chunk_id: "c1",
   doc_id: "d1",
   section: "图片数量",
-  excerpt: "单帖最多 9 张图。",
+  excerpt: "单帖最多 9 张图片。",
   source_type: "user_help" as const,
   source_id: "docs/help/publish-note.md",
   source_url: "/help",

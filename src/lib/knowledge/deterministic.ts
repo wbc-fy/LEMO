@@ -16,6 +16,21 @@ export type DeterministicEvidence = {
   marker: string;
   /** 服务端核验的来源，例如 docs/help/publish-note.md */
   sourceId: string;
+  /** 段落名（切片 heading）；用于校验证据是否真的覆盖该事实，缺省视为不可用 */
+  section?: string;
+  /** 切片正文；用于校验事实内容，缺省视为不可用 */
+  text?: string;
+};
+
+/**
+ * 证据要求：只看 sourceId 不够，必须同时满足
+ * - sections：段落名命中其一（归一后相等或互相包含）；
+ * - facts：正文包含全部事实词（归一后包含）。
+ * 两者都缺省时拒绝回答，避免"来源对但章节/内容不对"仍给出固定答案。
+ */
+export type DeterministicRequirement = {
+  sections?: readonly string[];
+  facts?: readonly string[];
 };
 
 export type DeterministicRule = {
@@ -25,6 +40,8 @@ export type DeterministicRule = {
   sourceId: string;
   /** 同一规则可由多篇授权文档支持（例如额度/通知都属于“无法代读本人数据”） */
   alternateSourceIds?: readonly string[];
+  /** 必须命中的段落与事实，缺一不可（详见 DeterministicRequirement） */
+  requires: DeterministicRequirement;
   /** 完整问法；匹配前统一做 NFKC + 去空白标点规范化 */
   questions: readonly string[];
   /** 明确的固定问法正则；对规范化文本匹配，必须首尾锚定 */
@@ -61,6 +78,35 @@ function acceptedSourceIds(rule: DeterministicRule): readonly string[] {
   return rule.alternateSourceIds ? [rule.sourceId, ...rule.alternateSourceIds] : [rule.sourceId];
 }
 
+/** 证据是否真正覆盖规则要求：来源 + 段落 + 事实词，三者都过才算成立。 */
+export function evidenceSupportsRule(
+  rule: DeterministicRule,
+  evidence: DeterministicEvidence,
+): boolean {
+  if (!acceptedSourceIds(rule).includes(evidence.sourceId)) return false;
+  if (!isServiceMarker(evidence.marker)) return false;
+  const section = normalizeDeterministicQuestion(evidence.section ?? "");
+  const text = normalizeDeterministicQuestion(evidence.text ?? "");
+  const sections = rule.requires.sections ?? [];
+  const facts = rule.requires.facts ?? [];
+  if (sections.length === 0 && facts.length === 0) return false;
+  if (sections.length > 0) {
+    const hit = sections.some((item) => {
+      const wanted = normalizeDeterministicQuestion(item);
+      return wanted.length > 0 && (section === wanted || section.includes(wanted) || wanted.includes(section));
+    });
+    if (!hit) return false;
+  }
+  if (facts.length > 0) {
+    if (!text) return false;
+    for (const fact of facts) {
+      const wanted = normalizeDeterministicQuestion(fact);
+      if (!wanted || !text.includes(wanted)) return false;
+    }
+  }
+  return true;
+}
+
 function matchesQuestion(rule: DeterministicRule, normalized: string): boolean {
   for (const question of rule.questions) {
     if (normalizeDeterministicQuestion(question) === normalized) return true;
@@ -75,6 +121,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "publish-note-images",
     sourceId: "docs/help/publish-note.md",
+    requires: { sections: ["图片数量", "单张大小"], facts: ["9 张图片"] },
     questions: [
       "发布笔记最多几张图",
       "发布笔记最多能放几张图",
@@ -110,6 +157,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "agent-concurrency",
     sourceId: "docs/help/agent-limits.md",
+    requires: { sections: ["并发"], facts: ["全站最多 2 个"] },
     questions: [
       "小乐能同时问几个问题",
       "小乐可以同时问几个问题",
@@ -140,11 +188,13 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       /^(小乐)?(最多)?(几个人|几个账号)(同时)?(用|问|回答)?$/u,
     ],
     answer: (evidence) =>
-      `同一账号同一时间只能有 1 个问题在回答，全站最多 2 个，忙的时候会提示稍等。${evidence.marker}`,
+      `同一账号同一时间只能有 1 个问题在回答，全站最多 2 个，忙的时候会提示稍等；` +
+        `以上是站内默认配置，运营可能按负载调整，以页面实际提示为准。${evidence.marker}`,
   },
   {
     id: "agent-timeout",
     sourceId: "docs/help/agent-limits.md",
+    requires: { sections: ["超时"], facts: ["60 秒"] },
     questions: [
       "小乐回答超时是多少",
       "小乐回答超时时间",
@@ -172,11 +222,14 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       /^(小乐)?(回答|回复|一轮回答|单轮回答)(超时)(了)?(怎么办|能重试吗|可以重试吗|多久|时间是多少|是多少|时间)$/u,
       /^(小乐)?(多久没回复|多久不回)(算|就)?(超时|算超时)$/u,
     ],
-    answer: (evidence) => `单轮回答最多等 60 秒，超时会停止，可以重试。${evidence.marker}`,
+    answer: (evidence) =>
+      `单轮回答最多等 60 秒，超时会停止，可以重试；` +
+      `以上是站内默认配置，运营可能按负载调整，以实际提示为准。${evidence.marker}`,
   },
   {
     id: "agent-daily-quota",
     sourceId: "docs/help/agent-limits.md",
+    requires: { sections: ["每日额度"], facts: ["每人每天 20 次", "全站每天 100 次"] },
     questions: [
       "小乐每天能用几次",
       "小乐每天可以用几次",
@@ -211,11 +264,13 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       /^(小乐)?(每日|每天)?(额度)?(按)?(北京时间|零点)(切日|刷新|重置)(吗)?$/u,
     ],
     answer: (evidence) =>
-      `每人每天 20 次提问，全站每天 100 次，按北京时间零点切日（默认配置，运营可能按负载调整）。${evidence.marker}`,
+      `每人每天 20 次提问，全站每天 100 次，按北京时间零点切日。` +
+      `以上是站内默认配置，运营可能按负载调整，以页面实际提示为准。${evidence.marker}`,
   },
   {
     id: "cabinet-states",
     sourceId: "docs/help/cabinet.md",
+    requires: { sections: ["展柜状态", "展柜与收藏"], facts: ["三种状态"] },
     questions: [
       "展柜有哪几种状态",
       "展柜状态有几种",
@@ -244,6 +299,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "mod-part-glb",
     sourceId: "docs/help/publish-mod-part.md",
+    requires: { sections: ["文件上限", "无文件改件"], facts: ["32mb"] },
     questions: [
       "改件GLB最大多少",
       "改件GLB上限是多少",
@@ -277,6 +333,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "block-visibility",
     sourceId: "docs/help/messages.md",
+    requires: { sections: ["拉黑", "反枚举", "黑名单"], facts: ["私信断开"] },
     questions: [
       "拉黑后对方还能给我发消息吗",
       "拉黑后对方还能发消息吗",
@@ -309,9 +366,9 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       `拉黑后双方私信会断开，对方不能再给你发消息；被拉黑的人无法查到是谁拉黑了自己，也不会收到单独的通知；黑名单在「我的黑名单」里管理，可以随时解除。${evidence.marker}`,
   },
   {
-    id: "agent-private-data",
+    id: "agent-private-quota",
     sourceId: "docs/help/agent-limits.md",
-    alternateSourceIds: ["docs/help/notifications.md"],
+    requires: { sections: ["每日额度"], facts: ["每人每天 20 次"] },
     questions: [
       "我现在还剩多少次额度",
       "我的额度还剩多少",
@@ -324,6 +381,22 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       "你能看到我的额度吗",
       "你能查我的额度吗",
       "你能读我的额度吗",
+    ],
+    patterns: [
+      /^(我|本人)(现在|今天|当前)?(还|剩余)?(有|剩)?(几|多少)(次|条)?(额度|提问机会|提问次数)$/u,
+      /^(我|本人)(今天|现在|当前)?(的)?(额度|剩余额度)(还)?(剩|有)?(多少|几次)$/u,
+      /^(你|小乐)(能|可以)?(看到|查到|读到|查看|帮我看看|帮我看)(我|本人)?(的)?(额度|剩余额度)$/u,
+    ],
+    answer: (evidence) =>
+      `你本人的额度余量属于私人数据，小乐读不到，需要你自己在页面上查看；` +
+      `额度规则是每人每天 20 次、全站每天 100 次，按北京时间零点切日。` +
+      `以上是站内默认配置，运营可能按负载调整，以页面实际提示为准。${evidence.marker}`,
+  },
+  {
+    id: "agent-private-notifications",
+    sourceId: "docs/help/notifications.md",
+    requires: { sections: ["通知入口"], facts: ["通知中心"] },
+    questions: [
       "我有几条未读通知",
       "我有多少条未读通知",
       "我的未读通知有多少",
@@ -338,23 +411,20 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       "我的未读消息有多少",
     ],
     patterns: [
-      /^(我|本人)(现在|今天|当前)?(还|剩余)?(有|剩)?(几|多少)(次|条)?(额度|提问机会|提问次数)$/u,
-      /^(我|本人)(今天|现在|当前)?(的)?(额度|剩余额度)(还)?(剩|有)?(多少|几次)$/u,
-      /^(你|小乐)(能|可以)?(看到|查到|读到|查看|帮我看看|帮我看)(我|本人)?(的)?(额度|剩余额度|未读通知|未读消息|通知)$/u,
+      /^(你|小乐)(能|可以)?(看到|查到|读到|查看|帮我看看|帮我看)(我|本人)?(的)?(未读通知|未读消息|通知)$/u,
       /^(我|本人)(有|收到)?(几|多少)(条)?(未读)?(通知|消息)$/u,
       /^谁(给我)?(点赞|点过赞|关注了我|关注我)(了)?$/u,
       /^通知(里|中)?(都)?(有|是)(什么|哪些)$/u,
     ],
     answer: (evidence) =>
-      evidence.sourceId === "docs/help/notifications.md"
-        ? `你本人的未读通知、以及具体是谁点的赞，小乐读不到，需要你自己去「通知中心」查看；公开资料只说明互动提醒在通知中心。${evidence.marker}`
-        : `你本人的额度余量属于私人数据，小乐读不到，需要你自己在页面上查看；每日额度规则是每人每天 20 次、全站每天 100 次，按北京时间零点切日（默认配置）。${evidence.marker}`,
+      `你本人的未读通知、以及具体是谁点的赞，小乐读不到，需要你自己点顶栏通知入口去「通知中心」查看；` +
+      `公开资料只说明点赞、评论、关注等互动提醒都在通知中心。${evidence.marker}`,
   },
 ];
 
 /**
- * 命中确定性回答：问题必须命中固定问法，且本轮最终注入证据里存在该规则的来源切片。
- * 返回 null 表示没有命中/没有证据，调用方必须回落模型。
+ * 命中确定性回答：问题必须命中固定问法，且本轮最终注入证据里存在**同时满足来源、段落与事实**的切片。
+ * 返回 null 表示没有命中/证据不成立，调用方必须回落模型。
  */
 export function matchDeterministicAnswer(
   question: string,
@@ -364,10 +434,7 @@ export function matchDeterministicAnswer(
   if (!normalized) return null;
   for (const rule of DETERMINISTIC_RULES) {
     if (!matchesQuestion(rule, normalized)) continue;
-    const sourceIds = acceptedSourceIds(rule);
-    const evidence = evidenceItems.find(
-      (item) => sourceIds.includes(item.sourceId) && isServiceMarker(item.marker),
-    );
+    const evidence = evidenceItems.find((item) => evidenceSupportsRule(rule, item));
     if (!evidence) continue;
     return {
       ruleId: rule.id,
