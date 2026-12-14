@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DETERMINISTIC_RULES,
+  expandQueryForRetrieval,
   matchDeterministicAnswer,
   normalizeDeterministicQuestion,
   type DeterministicEvidence,
@@ -184,3 +185,17 @@ describe("确定性答案的事实数字边界", () => {
     expect(match?.text).toContain("我的黑名单");
   });
 });
+
+describe("自然语言检索扩展", () => {
+  it("额度/超时/并发等口语问法追加同文档关键词", () => {
+    expect(expandQueryForRetrieval("小乐的每日额度和全站额度是多少？")).toContain("每人每天 20 次");
+    expect(expandQueryForRetrieval("回答到一半卡住了怎么办？")).toContain("60 秒");
+    expect(expandQueryForRetrieval("我能同时问几个问题？")).toContain("并发");
+    expect(expandQueryForRetrieval("发布笔记最多几张图？")).toContain("9 张");
+  });
+
+  it("普通闲聊不扩展", () => {
+    expect(expandQueryForRetrieval("今天天气怎么样")).toBe("今天天气怎么样");
+  });
+});
+

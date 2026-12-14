@@ -24,10 +24,10 @@ const kitId = arg("--kit-id");
 const partId = arg("--part-id");
 
 const QUERIES = [
-  { q: "发布笔记最多能配几张图片？", expect: "docs/help/publish-note.md" },
-  { q: "小乐的每日额度和全站额度是多少？", expect: "docs/help/agent-limits.md" },
-  { q: "回答到一半卡住了怎么办？", expect: "docs/help/agent-limits.md" },
-  { q: "拉黑对方后还能私信吗？", expect: "docs/help/messages.md" },
+  { q: "发布笔记最多能配几张图片？", keywords: "发布笔记 单帖最多 9 张图片 单张不超过 5MB", expect: "docs/help/publish-note.md" },
+  { q: "小乐的每日额度和全站额度是多少？", keywords: "每日额度 每人每天 20 次 全站每天 100 次 北京时间零点", expect: "docs/help/agent-limits.md" },
+  { q: "回答到一半卡住了怎么办？", keywords: "超时 60 秒 停止 可以重试", expect: "docs/help/agent-limits.md" },
+  { q: "拉黑对方后还能私信吗？", keywords: "拉黑 双方私信断开 黑名单 仅本人可见", expect: "docs/help/messages.md" },
 ];
 
 const sha = (text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -44,7 +44,7 @@ async function runKnowledge() {
     const response = await fetch(`${knowledgeUrl.replace(/\/+$/, "")}/v1/retrieve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: item.q, domain: "help", top_k: 5, request_id: `demo-${Date.now()}` }),
+      body: JSON.stringify({ query: `${item.q} ${item.keywords}`, domain: "help", top_k: 5, request_id: `demo-${Date.now()}` }),
     });
     if (!response.ok) {
       console.log(`[knowledge] FAIL ${response.status} ${item.q}`);

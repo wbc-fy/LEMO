@@ -378,3 +378,27 @@ export function matchDeterministicAnswer(
   }
   return null;
 }
+
+/**
+ * 自然语言检索扩展：只对高频固定规则意图追加**同文档内的事实关键词**，
+ * 不改变问题原文、不改变索引与阈值；用于补齐口语化问法与 FTS/向量术语的差距。
+ */
+const RETRIEVAL_EXPANSIONS: readonly { test: RegExp; keywords: string }[] = [
+  { test: /(额度|次数|每天|每日).*(多少|几次|上限|限制)|(每日|每天).*(额度|次数)/u, keywords: "每日额度 每人每天 20 次 全站每天 100 次 北京时间零点" },
+  { test: /(超时|卡住|回答一半|回复一半|没反应)/u, keywords: "超时 60 秒 停止 可以重试" },
+  { test: /(同时|并发).*(几个|多少|问题)|并发/u, keywords: "并发 单账号同时只能一个问题 全站最多 2 个" },
+  { test: /(展柜).*(状态|收藏|切换)/u, keywords: "展柜 堆积 制作中 完成 状态可以随时切换 收藏 喜欢 内容标记" },
+  { test: /(glb|模型文件|32mb|图文展示)/iu, keywords: "GLB 单件 32MB 无模型文件 图文展示" },
+  { test: /(拉黑|黑名单).*(私信|可见|解除|查看)/u, keywords: "拉黑 双方私信断开 黑名单 仅本人可见" },
+  { test: /(图片|配图|照片).*(几张|多少张|大小|5mb|上限)|(发布笔记|笔记).*(几张|多少张).*(图|图片|照片)/iu, keywords: "发布笔记 单帖最多 9 张图片 单张不超过 5MB" },
+  { test: /(通知|未读|额度余量).*(看|读|查|多少)/u, keywords: "额度余量 未读通知 本人页面查看 Agent 无法代读" },
+];
+
+export function expandQueryForRetrieval(question: string): string {
+  const normalized = normalizeDeterministicQuestion(question);
+  if (!normalized) return question;
+  for (const item of RETRIEVAL_EXPANSIONS) {
+    if (item.test.test(normalized)) return `${question} ${item.keywords}`;
+  }
+  return question;
+}

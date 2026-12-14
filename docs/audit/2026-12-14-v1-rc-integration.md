@@ -14,7 +14,7 @@
 | PR #159 `codex/lemo-p3-pilot` | P3 首批 50 款档案 + 10 篇原创制作知识；**已按审查去掉 PB 实测误述、区分诊断夹具与发布审批、支持 HG/PG 契约、补撤权测试** | 已合入 |
 | `feat/knowledge-100-70` | **知识库扩充到 105 款档案 / 70 篇文档**：batch-3 50 款 HG **全部逐条核验一致**、batch-4 5 款 PG（逐条核对）、60 篇新文档（含 20 篇本轮新写） | 已合入 |
 | `feat/partfit-agent-tool` | **小乐只读工具 `find_part_fits`**：按机体/改件查已发布适配，四态原样消费、歧义不猜、草稿/私有字段不返回；含离线身份映射审计脚本 | 已合入 |
-| `fix/p2-answer-hardening` | **P2 整改**：8 条高频固定规则确定性回答（必须命中本轮注入证据才答、marker 取实际切片）；有证据零引用标记 `citationMissing`（不伪造/不补挂）；提示词强化逐句引用、注入防御、本人/代读边界 | 已合入 |
+| `fix/p2-answer-hardening` | **P2 整改**：8 条高频固定规则确定性回答（必须命中本轮注入证据才答、marker 取实际切片）；有证据零引用标记 `citationMissing`（不伪造/不补挂）；提示词强化逐句引用、注入防御、本人/代读边界；**自然语言检索扩展**（8 类口语问法追加同文档事实关键词，不改索引/阈值） | 已合入 |
 | `fix/p4-identity-exact` | **P4 整改**：canonicalId/itemNo/legacyId 只允许精确相等；名称/别名模糊匹配即使唯一也只返回 `ambiguous`+choices；四态只消费服务端 status；新增 PB 只读快照脚本、默认 deps 契约测试与隔离 PB 真库联调 | 已合入 |
 | `fix/prod-hardening` | **生产整改**：compose/代码空回落修复；按账号稳定灰度（salt+uid 哈希、allowlist）；可选金额熔断（估算、fail-closed）；三层回滚 runbook；密钥隔离静态检查 | 已合入 |
 
