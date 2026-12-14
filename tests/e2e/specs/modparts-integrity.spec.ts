@@ -533,7 +533,10 @@ test.describe("改件发现页 · 快速混合切换", () => {
     await waitFirstPaint(page);
     await selectSort(page, "热门", EXPR.hot);
 
-    /* 把「关键词=分页 + 热门」这条请求挂住：它是随后所有快切之前的旧条件 */
+    /* 把「关键词=星尘 + 热门」这条请求挂住：它是随后所有快切之前的旧条件。
+       用"星尘"而不是"分页"：Batch 02B 的多品类夹具作者名就叫「分页设计师」，
+       而作者名也参与关键词匹配——拿"分页"做基准会把它们全都算进来。 */
+    const KEYWORD = "星尘";
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -544,7 +547,7 @@ test.describe("改件发现页 · 快速混合切换", () => {
       async (route) => {
         const url = new URL(route.request().url());
         const filter = decodeURIComponent(url.searchParams.get("filter") ?? "");
-        if (!held && filter.includes(state.designers.keyword) && url.searchParams.get("sort") === EXPR.hot) {
+        if (!held && filter.includes(KEYWORD) && url.searchParams.get("sort") === EXPR.hot) {
           held = true;
           await gate;
         }
@@ -552,11 +555,11 @@ test.describe("改件发现页 · 快速混合切换", () => {
       }
     );
 
-    await page.locator(".lm-search__input").fill(state.designers.keyword);
+    await page.locator(".lm-search__input").fill(KEYWORD);
     await expect.poll(() => held).toBe(true);
 
     /* 挂起期间连切：品类→机娘、类型→图文展示、再回全部作品。
-       旧请求（无品类 + 关键词）若落地，会显示 25 张卡；新条件的交集是 0 张。 */
+       旧请求（无品类 + 关键词）若落地，会显示 1 张卡；新条件（星尘 ∩ 机娘）是 0 张。 */
     await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
     await page.getByRole("tab", { name: "图文展示" }).click();
     await page.getByRole("tab", { name: "全部作品" }).click();

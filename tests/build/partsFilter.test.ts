@@ -16,6 +16,54 @@ describe("buildPartsFilter：口径与组合", () => {
     expect(buildPartsFilter({ authorId: "u1" })).toBe('status="published" && authorId="u1"');
   });
 
+  describe("Batch 02B：多品类（同维度 OR）", () => {
+    it("两个品类 = OR 组；跨维度仍 AND（与作者/类型组合）", () => {
+      expect(buildPartsFilter({ categories: ["机娘", "原创"] })).toBe(
+        'status="published" && (category="原创" || category="机娘")'
+      );
+      expect(buildPartsFilter({ categories: ["机娘", "原创"], authorId: "u1" })).toBe(
+        'status="published" && (category="原创" || category="机娘") && authorId="u1"'
+      );
+      expect(buildPartsFilter({ categories: ["机娘"], kind: "photo" })).toBe(
+        'status="published" && category="机娘" && glbKey=""'
+      );
+    });
+
+    it("多选去重 + 码点排序规范化：点选顺序不同 → 同一个查询子句", () => {
+      const a = buildPartsFilter({ categories: ["原创", "机娘", "机娘"] });
+      const b = buildPartsFilter({ categories: ["机娘", "原创"] });
+      expect(a).toBe(b);
+      expect(a).toBe('status="published" && (category="原创" || category="机娘")');
+    });
+
+    it("白名单外的品类被丢弃；全被丢弃 = 不拼品类子句（= 全部）", () => {
+      expect(buildPartsFilter({ categories: ["机娘", "不存在的品类"] })).toBe(
+        'status="published" && category="机娘"'
+      );
+      expect(buildPartsFilter({ categories: ["不存在的品类", "", "   "] })).toBe('status="published"');
+      expect(buildPartsFilter({ categories: [] })).toBe('status="published"');
+    });
+
+    it("空数组/非字符串混入不产生 SQL 片段；值与 q() 同样转义", () => {
+      const f = buildPartsFilter({ categories: ["机娘", 42 as unknown as string, null as unknown as string] });
+      expect(f).toBe('status="published" && category="机娘"');
+      expect(f).not.toContain("42");
+      expect(f).not.toContain("null");
+    });
+
+    it("categories 与 category 同时给：以 categories 为准", () => {
+      expect(buildPartsFilter({ category: "原创", categories: ["机娘"] })).toBe(
+        'status="published" && category="机娘"'
+      );
+    });
+
+    it("旧调用方的单品类参数行为不变（不产生 OR 括号）", () => {
+      expect(buildPartsFilter({ category: "手办/雕像" })).toBe('status="published" && category="手办/雕像"');
+      // 白名单外的单品类同样被丢弃（防"UI 能选、服务端不认"的反向漂移）
+      expect(buildPartsFilter({ category: "不存在的品类" })).toBe('status="published"');
+    });
+  });
+
   it("机体反查空集 = 恒假子句（该机体无关联不能回落全表）", () => {
     expect(buildPartsFilter({ partIds: [] })).toBe('status="published" && id=""');
   });

@@ -206,6 +206,28 @@ export const buildConfig = {
  *  （写穿回拉后广播）共用——沉底 config 防 api↔lib 循环 import */
 export const INTERACTION_EVENT = "lemo:interactions";
 
+/* ---------- 改件品类白名单（Batch 02B 多选筛选的唯一真相源） ---------- */
+/** 品类白名单（不含「全部」）：与 `buildConfig.categories`、mod_parts.category 的
+ *  select 值表同源。服务端 filter 构造与快照解析都走它——避免"UI 能选、服务端不认"
+ *  或反过来的漂移。 */
+export const MODPART_CATEGORY_KEYS: readonly string[] = buildConfig.categories.filter((c) => c !== "全部");
+
+/**
+ * 多品类规范化：只保留白名单值、去空格、去重、**按码点排序（确定性 canonical 形态）**。
+ * 排序是为了让「选 机娘 + 高达」与「选 高达 + 机娘」产生同一个查询归属键与同一份快照，
+ * 否则点选顺序不同会被判成两套条件（归属校验与返回保持都会错）。
+ */
+export function normalizeModPartCategories(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const set = new Set<string>();
+  for (const value of input) {
+    if (typeof value !== "string") continue;
+    const trimmed = value.trim();
+    if (trimmed && MODPART_CATEGORY_KEYS.includes(trimmed)) set.add(trimmed);
+  }
+  return [...set].sort();
+}
+
 /* ---------- 展柜「添加藏品」同页唤起 ---------- */
 /** 底部导航「+ → 添加藏品」在**已经在展柜页**时用它唤起添加抽屉：
  *  同路径 push 只改 hash，App Router 不保证派发 hashchange（评审 P1 实测抽屉打不开），

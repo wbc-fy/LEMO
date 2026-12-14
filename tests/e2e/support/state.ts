@@ -31,7 +31,16 @@ export interface E2EState {
   };
   newUser: { handle: string; name: string; password: string };
   posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
-  parts: { search: E2EPart; raceOld: E2EPart; raceNew: E2EPart };
+  parts: {
+    search: E2EPart;
+    raceOld: E2EPart;
+    raceNew: E2EPart;
+    /** Batch 02C：可预览 3D（两张图）/ 加工中 / 多图图文 / 加工完成但保留 ticket 路径 */
+    previewable3d: E2EPart;
+    processing3d: E2EPart;
+    photoMulti: E2EPart;
+    processed3d: E2EPart;
+  };
   /** Batch 02A：公开作品总数（排序分页用例的跨页基准） */
   partsTotal: number;
   designers: { total: number; pageSize: number; keyword: string; keywordTotal: number };
