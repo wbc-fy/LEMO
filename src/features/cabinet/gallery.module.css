@@ -112,39 +112,16 @@
   margin: -10px -8px 0 0;
   cursor: auto;
 }
-.framing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  border-top: 1px solid #ffffff40;
-  font-size: 13px;
-}
-.framing span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.framing button {
-  min-height: 44px;
-  min-width: 44px;
-  color: inherit;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.visitorFit {
+.fit {
   position: absolute;
   inset: 72px 0 120px;
   border: 0;
   background: transparent;
   cursor: zoom-in;
 }
-.visitorFit[aria-pressed="true"] {
+.fit[aria-pressed="true"] {
   cursor: zoom-out;
 }
-.ownerTools button[aria-pressed="true"],
 .bar :global(.lm-btn) {
   background: #ffffff24;
   padding: 0 16px;
@@ -556,9 +533,6 @@
   }
   .ownerTools {
     margin-top: -13px;
-  }
-  .ownerTools button:last-child {
-    font-size: 13px;
   }
   .tools {
     margin: 0 -8px 0 0;

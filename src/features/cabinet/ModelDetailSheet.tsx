@@ -23,7 +23,6 @@
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
@@ -31,7 +30,7 @@ import Sheet from "@/components/ui/Sheet";
 import { useDetailPull } from "./useDetailPull";
 import styles from "./detail.module.css";
 import { cabinetStatusMeta } from "@/lib/config";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconShare } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
@@ -266,26 +265,19 @@ export default function ModelDetailSheet({
           ) : null}
           {!pull.full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
 
-          {/* 批次14：分享入口只在本件确属本人时出现（canEdit=own 模式）。
-              放抽屉不放卡片：窄卡上常驻图标会挤掉藏品名，且"一个视图仅一个主动作"
-              的纪律下分享属次要动作，走 soft 次要色 */}
-          {canEdit ? (
-            <Button variant="soft" block icon={<IconShare size={15} />} loading={sharing} onClick={() => void onShare()}>
-              分享这件展品 · 复制链接
-            </Button>
-          ) : null}
-
-          {/* 批次3：own 模式的编辑 / 删除入口（一个视图仅一个主动作，编辑用次要色、删除用危险色） */}
-          {canEdit ? (
-            <div className="lm-row" style={{ gap: 10, marginTop: 4 }}>
-              <Button variant="secondary" style={{ flex: 1 }} onClick={() => onEdit?.(model)}>
-                编辑
-              </Button>
-              <Button variant="danger" style={{ flex: 1 }} onClick={confirmDelete}>
-                删除
-              </Button>
+          {canEdit && (
+            <div className={styles.actions} role="group" aria-label="藏品操作">
+              <button type="button" onClick={() => onEdit?.(model)}>
+                <IconEdit size={17} />编辑
+              </button>
+              <button type="button" disabled={sharing} onClick={() => void onShare()}>
+                <IconShare size={17} />{sharing ? "准备中…" : "分享"}
+              </button>
+              <button type="button" onClick={confirmDelete}>
+                <IconTrash size={17} />删除
+              </button>
             </div>
-          ) : null}
+          )}
           {pull.full && items.length > 1 && position >= 0 && (
             <nav className={styles.neighbors} aria-label="同柜藏品">
               <div className={styles.controls}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconChevronRight, IconSearch, IconSliders } from "@/components/ui/Icons";
+import { IconCheck, IconChevronRight, IconSearch, IconSliders } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import { cabinetLayouts, cabinetSorts, cabinetStatusFilters } from "@/lib/config";
@@ -9,6 +9,25 @@ import { getCabinetFacets } from "@/lib/api";
 import type { CabinetDataApi } from "./useCabinetData";
 import { emptyFilters, matches, tagOptions, type Filters, type FacetModel } from "./browse";
 import s from "./browse.module.css";
+
+function SortIcon({ field, ascending }: { field: CabinetDataApi["sortKey"]; ascending: boolean }) {
+  return (
+    <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+      {field === "addedAt" ? (
+        <>
+          <rect x="2" y="5" width="13" height="15" rx="2" />
+          <path d="M5.5 3v4M11.5 3v4M2 10h13M6 14h2M6 17h5" />
+        </>
+      ) : field === "price" ? (
+        <path d="M3 5l5 6 5-6M3 11h10M3 15h10M8 11v9" />
+      ) : (
+        <path d="M2 11l3.5-8L9 11M3.5 8h4M7 14h6l-6 7h6" />
+      )}
+      <path d={ascending ? "M20 19V5m-3 3 3-3 3 3" : "M20 5v14m-3-3 3 3 3-3"} />
+    </svg>
+  );
+}
 
 interface Props {
   data: CabinetDataApi;
@@ -74,6 +93,7 @@ function FilterPanel({ data, own, ownerId, source, close }: Props & { close: () 
 
 export default function BrowseTools(props: Props) {
   const { data, own } = props;
+  const [sortOpen, setSortOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searching, setSearching] = useState(Boolean(data.query));
   const scroll = useRef<{ y: number; page: number } | null>(null);
@@ -122,15 +142,27 @@ export default function BrowseTools(props: Props) {
             onClick={() => setFilterOpen(true)} data-active={!!selected}>
             <IconSliders size={16} />筛选{selected > 0 && <b>{selected}</b>}
           </button>
-          <label className={s.sort}>
+          <button type="button" className={s.sort} aria-haspopup="dialog" aria-expanded={sortOpen}
+            aria-label={"排序方式，" + sort.label} onClick={() => setSortOpen(true)}>
             {sort.label}<IconChevronRight size={14} />
-            <select aria-label="排序" value={sort.label} onChange={event => {
-              const option = sorts.find(item => item.label === event.target.value);
-              if (option) data.changeSort(option.key, option.dir);
-            }}>
-              {sorts.map(item => <option key={item.label}>{item.label}</option>)}
-            </select>
-          </label>
+          </button>
+          {sortOpen && (
+            <Sheet open title="排序方式" className={s.sortSheet} onClose={() => setSortOpen(false)}>
+              <div className={s.choices} role="group" aria-label="藏品排序">
+                {sorts.map(option => (
+                  <button type="button" key={option.label} aria-pressed={option === sort}
+                    onClick={() => {
+                      data.changeSort(option.key, option.dir);
+                      setSortOpen(false);
+                    }}>
+                    <SortIcon field={option.key} ascending={option.dir === "asc"} />
+                    {option.label}
+                    {option === sort && <IconCheck size={19} strokeWidth={2.4} />}
+                  </button>
+                ))}
+              </div>
+            </Sheet>
+          )}
           <button ref={trigger} type="button" aria-label="搜索藏品" onClick={() => setSearching(true)}>
             <IconSearch size={19} />
           </button>

@@ -127,3 +127,26 @@
   .facts { gap: 10px; }
   .facts dd { font-size: 13px; }
 }
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--lemo-border);
+  padding-top: 4px;
+}
+.actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: #32353d;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.actions button:last-child { color: #cc2840; }
+.actions button:hover, .actions button:active { background: var(--lemo-bg); }

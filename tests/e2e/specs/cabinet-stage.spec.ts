@@ -11,16 +11,13 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
   expect(broken).toEqual([]);
   const ownerTools = page.getByRole("group", { name: "展柜操作" });
-  const manage = ownerTools.getByRole("button", { name: "管理" });
-  const done = ownerTools.getByRole("button", { name: "完成" });
-  await expect(ownerTools.getByRole("link", { name: "公开版" })).toHaveCount(0);
-  await manage.click();
-  await expect(ownerTools.getByRole("link", { name: "公开版" })).toHaveAttribute(
+  const preview = ownerTools.getByRole("link", { name: "公开版" });
+  await expect(ownerTools.getByRole("button", { name: "管理" })).toHaveCount(0);
+  await expect(preview).toHaveAttribute(
     "href",
     "/u/" + state.accounts.alice.handle + "/cabinet",
   );
   await expect(ownerTools.getByRole("button", { name: "分享" })).toBeVisible();
-  await done.click();
   for (const name of ["巡检机", "探索者"]) {
     await page
       .getByRole("button", { name: /^(拍照入柜|入柜)$/ })
@@ -96,14 +93,10 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.getByRole("button", { name: "保存布展" }).click();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(1);
-  await manage.click();
   await page.getByRole("button", { name: "全图", exact: true }).click();
-  await done.click();
   await page.reload();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
-  await manage.click();
   await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
-  await done.click();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   const addItem = page.getByRole("button", { name: "入柜", exact: true }).first();
@@ -115,13 +108,13 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator("#item-name")).toBeHidden();
   await expect(virtual).toHaveAttribute("aria-selected", "true");
-  await expect(manage).toBeVisible();
+  await expect(preview).toBeVisible();
   await page.getByRole("tab", { name: /实体收藏/ }).click();
   await addItem.click();
   await page.locator("#item-name").fill("补图测试");
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
   await expect(page.locator("#item-name")).toBeHidden();
-  await expect(manage).toBeVisible();
+  await expect(preview).toBeVisible();
   await page.getByRole("button", { name: "补充照片 补图测试" }).click();
   await expect(page.locator("#item-name")).toHaveValue("补图测试");
   await page
@@ -139,7 +132,13 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   const cover = await tile.locator("img").boundingBox();
   expect(cover?.width).toBe(cover?.height);
   const tools = page.getByRole("group", { name: "藏品浏览工具" });
-  await tools.getByLabel("排序").selectOption({ label: "价格从低到高" });
+  const sorting = tools.getByRole("button", { name: /排序方式/ });
+  await sorting.click();
+  const sortPanel = page.getByRole("dialog", { name: "排序方式" });
+  await expect(sortPanel.getByRole("button", { name: "最新入柜" })).toHaveAttribute("aria-pressed", "true");
+  await sortPanel.getByRole("button", { name: "价格从低到高" }).click();
+  await expect(sortPanel).toHaveCount(0);
+  await expect(sorting).toHaveText("价格从低到高");
   await tools.getByRole("button", { name: /切换到紧凑陈列/ }).click();
   await tools.getByRole("button", { name: /切换到单列大图/ }).click();
   await expect(page.locator('[data-layout="single"]')).toBeVisible();
@@ -152,10 +151,16 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await tools.getByRole("searchbox").fill("补图");
   await expect(page.locator("[data-layout] article")).toHaveCount(1);
   await tools.getByRole("button", { name: "取消" }).click();
-  await expect(manage).toBeVisible();
+  await expect(preview).toBeVisible();
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   const detail = page.getByRole("dialog", { name: "藏品详情" });
   const expand = detail.getByRole("button", { name: "全屏展示藏品详情" });
+  const actions = detail.getByRole("group", { name: "藏品操作" });
+  await expect(actions.getByRole("button", { name: "删除" })).toBeVisible();
+  await actions.getByRole("button", { name: "编辑" }).click();
+  await expect(page.locator("#item-name")).toHaveValue("补图测试");
+  await page.keyboard.press("Escape");
+  await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   await expect(expand).toBeVisible();
   await detail.getByRole("tab", { name: /查看第 2 张图/ }).click();
   const pull = async (y: number, delta: number) => {
@@ -189,7 +194,14 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^补充照片 / })).toHaveCount(0);
   await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
   const title = await banner.getByRole("heading").innerText();
-  await expect(tools.locator("option").filter({ hasText: "价格" })).toHaveCount(0);
+  await sorting.click();
+  await expect(sortPanel).toBeVisible();
+  await expect(sortPanel.getByRole("button", { name: /价格/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await tile.getByRole("button", { name: "藏品 补图测试" }).click();
+  await expect(detail).toBeVisible();
+  await expect(actions).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await tools.getByRole("button", { name: "搜索藏品" }).click();
   await tools.getByRole("searchbox").fill("无匹配的记录");
   await expect(page.getByText("没有符合条件的藏品")).toBeVisible();

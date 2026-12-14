@@ -6,7 +6,6 @@ import s from "./gallery.module.css";
 import Button from "@/components/ui/Button";
 import { IconCabinet } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
-import OwnedModelCard from "./OwnedModelCard";
 import type { OwnedModel } from "@/lib/types";
 import type { CabinetDataApi } from "./useCabinetData";
 import { emptyFilters } from "./browse";
@@ -18,11 +17,10 @@ interface PhysicalSectionProps {
   mode: "own" | "public";
   onOpenDetail: (model: OwnedModel) => void;
   onOpenAdd: () => void;
-  manage: boolean;
 }
 
 export default function PhysicalSection({
-  data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd, manage,
+  data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd,
 }: PhysicalSectionProps) {
   const { filteredModels, layout, totalBoxes, refreshing } = data;
   const grid = useRef<HTMLDivElement>(null);
@@ -54,11 +52,11 @@ export default function PhysicalSection({
         if (rect.width && rect.bottom > edge && rect.top < window.innerHeight) before.set(child, rect);
       }
     };
-  }, [layout, !!filteredModels.length, manage]);
+  }, [layout, !!filteredModels.length]);
 
   if (refreshing) return <p role="status">正在加载藏品…</p>;
   if (!filteredModels.length) {
-    if (!manage && !totalBoxes && mode === "own") return null;
+    if (!totalBoxes && mode === "own") return null;
     return (
       <EmptyState
         icon={<IconCabinet size={40} strokeWidth={1.5} />}
@@ -72,10 +70,8 @@ export default function PhysicalSection({
     );
   }
   return (
-    <div ref={grid} className={manage ? data.gridClass : s.wall} data-layout={layout}>
-      {filteredModels.map(model => manage ? (
-        <OwnedModelCard key={model.id} model={model} compact={layout === "compact"} onClick={() => onOpenDetail(model)} />
-      ) : (
+    <div ref={grid} className={s.wall} data-layout={layout}>
+      {filteredModels.map(model => (
         <GalleryTile key={model.id} model={model} featured={featured.includes(model.id)}
           onDetail={onOpenDetail} onAddPhoto={onAddPhoto} />
       ))}
