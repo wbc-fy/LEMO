@@ -132,6 +132,16 @@ describe("R-10 后续：状态筛选翻译成服务端 filter", () => {
     expect(lastCall()[2].filter).toBe(`ownerId=${q("owner1")} && status="done"`);
   });
 
+  it("公开多选在同组内取并集，跨组取交集，仅查询公开列", async () => {
+    await getOwnedModelsPage("owner1", 2, 24, {
+      statuses: ["done", "stash", "invalid"], brands: ['A"B', "C"], tags: ["手办", "#涂装"],
+    });
+    const filter = lastCall()[2].filter;
+    expect(filter).toContain('(status="done" || status="stash") && (brand=' + q('A"B') + ' || brand="C")');
+    expect(filter).toContain('modelName~"手办" || craftNote~"手办" || modelName~"#涂装" || craftNote~"#涂装"');
+    expect(filter).not.toMatch(/invalid|buildLog|price|\bnote\b/);
+  });
+
   it("status=all 与缺省都不加状态条件", async () => {
     await getOwnedModelsPage("owner1", 1, 24, { status: "all" });
     expect(lastCall()[2].filter).toBe(`ownerId=${q("owner1")}`);

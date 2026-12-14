@@ -68,6 +68,7 @@ export default function MascotPet() {
   const moodTimer = useRef(0);
   const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
+  const viewingCabinet = pathname === "/cabinet" || /^\/u\/[^/]+\/cabinet$/.test(pathname);
 
   /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
      完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
@@ -180,23 +181,23 @@ export default function MascotPet() {
     return () => window.clearTimeout(t);
   }, [burst]);
 
-  /* 首次进入欢迎气泡（一次） */
-  useEffect(() => {
-    if (!mounted) return;
-    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
-    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
-    setMood("greet");
-    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
-    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
-    setBurst((n) => n + 1);
-  }, [mounted, revertMoodAfter, setMood, showBubble]);
-
   /* 换页收起气泡（首次挂载不比，避免把欢迎气泡冲掉） */
   useEffect(() => {
     if (prevPath.current === pathname) return;
     prevPath.current = pathname;
     setBubble(null);
   }, [pathname]);
+
+  /* 展柜首屏留给作品，离开展柜后再欢迎首次访客。 */
+  useEffect(() => {
+    if (!mounted || viewingCabinet) return;
+    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
+    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
+    setMood("greet");
+    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
+    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
+    setBurst((n) => n + 1);
+  }, [mounted, viewingCabinet, revertMoodAfter, setMood, showBubble]);
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */

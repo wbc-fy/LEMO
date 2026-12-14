@@ -185,6 +185,9 @@ function cabinetPage<T>(items: T[], page: number, perPage: number, totalItems: n
 export type CabinetPageQuery = {
   /** 状态筛选（config.cabinetStatusFilters 同源四值；"all"/未知值 = 不筛选） */
   status?: string;
+  statuses?: string[];
+  brands?: string[];
+  tags?: string[];
   /** 关键词（实体：modelName / brand / craftNote；虚拟：modelName；收藏集：title / subtitle） */
   q?: string;
   /** 排序字段（白名单见 CABINET_SORTS；未知 key 回落默认 -created,id） */
@@ -250,12 +253,28 @@ function ownedModelFilter(ownerId: string, query: CabinetPageQuery): string {
   if (status && status !== "all" && CABINET_STATUS_VALUES.has(status)) {
     parts.push(`status=${q(status)}`);
   }
+  const groups = [
+    query.statuses?.filter(value => CABINET_STATUS_VALUES.has(value)).map(value => `status=${q(value)}`),
+    query.brands?.map(value => `brand=${q(value)}`),
+    query.tags?.map(value => `modelName~${q(value)} || craftNote~${q(value)}`),
+  ];
+  for (const group of groups) if (group?.length) parts.push("(" + group.join(" || ") + ")");
   const kw = (query.q ?? "").trim();
   if (kw) {
     const like = q(kw); // q() 转义反斜杠与双引号：用户输入拼不出越权 filter 分支
     parts.push(`(modelName~${like} || brand~${like} || craftNote~${like})`);
   }
   return parts.join(" && ");
+}
+
+/** 仅当公开展柜跨页且打开筛选时读取候选项，不拉取图片和私密字段。 */
+export async function getCabinetFacets(ownerId: string) {
+  await remoteBoot();
+  return pb().collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "craftNote" | "status">>({
+    filter: `ownerId=${q(ownerId)}`,
+    fields: "id,modelName,brand,craftNote,status",
+    requestKey: rk(),
+  });
 }
 
 /** 虚拟收藏 filter：ownerId + 名称关键词（虚拟藏品无状态筛选） */

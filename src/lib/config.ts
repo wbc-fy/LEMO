@@ -171,18 +171,19 @@ export const cabinetStatusFilters: { key: CabinetStatus | "all"; label: string }
   { key: "done", label: "已完成" },
 ];
 
-/** 实体收藏排序字段（展柜工具条；单枚 chip 四态循环，short 保持窄，label 进 title/aria） */
-export const cabinetSorts: { key: CabinetSortKey; label: string; short: string }[] = [
-  { key: "addedAt", label: "录入时间", short: "时间" },
-  { key: "price", label: "入手价格", short: "价格" },
-];
+/** 展柜浏览偏好，公开展柜不提供价格排序。 */
+export const cabinetSorts = [
+  { key: "addedAt", dir: "desc", label: "最新入柜" },
+  { key: "addedAt", dir: "asc", label: "最早入柜" },
+  { key: "price", dir: "desc", label: "价格从高到低" },
+  { key: "price", dir: "asc", label: "价格从低到高" },
+  { key: "name", dir: "asc", label: "名称排序" },
+] as const satisfies readonly { key: CabinetSortKey; dir: "asc" | "desc"; label: string }[];
 
-/** 展柜布局（规范 §07.2：切换布局不改变藏品数据）
- *  2026-10-22 收口：原「标准网格」在 <768px 与「精选画廊」列数/gap/卡片完全一致（实测像素相同），
- *  移动端等于摆了个空开关，故只留两档，标签统一两字。 */
 export const cabinetLayouts = [
-  { key: "gallery", label: "精选", icon: "gallery" },
-  { key: "compact", label: "紧凑", icon: "rows" },
+  { key: "gallery", label: "画廊" },
+  { key: "compact", label: "紧凑陈列" },
+  { key: "single", label: "单列大图" },
 ] as const;
 
 /* ---------- 3D 预拼装工作台 ---------- */
