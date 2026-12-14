@@ -72,3 +72,28 @@ describe("Answer 引用提示词", () => {
     expect(system).not.toContain("本轮启用了站内公开帮助文档检索");
   });
 });
+
+describe("基础系统提示词与公开检索/适配工具同口径", () => {
+  it("不再出现与 find_part_fits / 公开检索冲突的旧句", () => {
+    expect(SYSTEM_PROMPT).not.toContain("读不到站内的模型资料");
+    expect(SYSTEM_PROMPT).not.toContain("现在还没接上");
+    expect(SYSTEM_PROMPT).not.toContain("被问到站内内容时，直接说现在查不了");
+  });
+
+  it("能力边界同时写清可查与不可查，并保留三条既有约束", () => {
+    expect(SYSTEM_PROMPT).toContain("站内已发布改件与公开机体目录");
+    expect(SYSTEM_PROMPT).toContain("公开帮助文档");
+    expect(SYSTEM_PROMPT).toContain("公开专业模型档案");
+    expect(SYSTEM_PROMPT).toContain("私人展柜");
+    expect(SYSTEM_PROMPT).toContain("实时业务数据");
+    expect(SYSTEM_PROMPT).toContain("不作承诺");
+    expect(SYSTEM_PROMPT).toContain("不编造");
+    expect(SYSTEM_PROMPT).toContain("不越权代操作");
+  });
+
+  it("Answer 提示词仍然只约束引用，不反向否定适配工具", () => {
+    expect(ANSWER_CAPABILITY_PROMPT).toContain("只回答当前问题直接相关的事实");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("读不到站内的模型资料");
+    expect(ANSWER_CAPABILITY_PROMPT).not.toContain("被问到站内内容时，直接说现在查不了");
+  });
+});

@@ -2,7 +2,8 @@
 
 > **状态**：2026-12-14 生产整改交付的**预案**，本工作树未 push、未部署、未执行任何一条生产命令。
 > **2026-12-15 更新**：L1 开关层已在本机隔离环境演练通过（关小乐 2.2s / 关知识 1.4s / 恢复 2.8s，含逐条验证命令），
-> 见 §8「演练记录」；L2/L3 仍未演练（需生产）。
+> 见 §8「演练记录」；同日在 §8.6 补入「关闭 secondary（双知识库 → 单库 help）」的回滚步骤与预期观测，
+> 该条**本工作树未执行**、待目标机演练。L2/L3 仍未演练（需生产），见 §8.7。
 > **适用**：`release/v1.0-rc` → V1.0 灰度/上线后，小乐 Agent 或知识检索出现 P0/P1 事故。
 > **目标**：从值班人决定回滚起，**10 分钟内**让用户侧恢复到已知可用状态；先止血，再定位。
 > **前置**：服务器 `/opt/lemo` 为 compose 工程根；下文命令均在服务器上执行。所有 `docker compose`
@@ -288,3 +289,126 @@ curl -s http://127.0.0.1:3311/api/agent/diagnostics \
 - **注意口径**：本机 `docker run` 重建 ≠ 生产 `docker compose up -d --no-build web`，
   后者的耗时必须在目标机复测；本机数字只能证明「改 env 重建后开关确实生效」。
 - **回滚顺序仍然成立**：先 L1 止血 → 用户侧不再恶化 → 再考虑 L2/L3。本次没有出现需要 L2 的信号。
+
+### 8.6 2026-12-15 新增：关闭 secondary（双知识库 → 单库 help）
+
+> **执行状态：本工作树未执行，待目标机演练。** 本节是「双知识库检索路由」上线后的**新增回滚预案**：
+> 第二知识库（models）出问题时，只关第二库、保留单库 help，**不需要回滚代码、不需要动索引卷**。
+> 依据：[双知识库检索路由](2026-12-15-dual-kb-routing.md) §9（回滚 = 关闭第二库恢复单库）。
+> 未执行原因：本工作树没有生产 compose 工程，也没有目标机上已挂载正式权重 + `knowledge_models_data` 卷
+> 的 knowledge 实例；本机 knowledge 镜像缺权重会 fail-closed，无法复现“双库 → 单库”形态。
+> **下面的耗时/观测一律是“预期”，不是实测；执行后填 §8.6.6 才可写“已演练”。**
+
+#### 8.6.1 何时用这一条
+
+| 信号 | 用哪条 |
+| --- | --- |
+| 模型/教程类回答引用错乱、models 索引版本不符、models 检索 5xx/超时，但 help 正常 | **本节（只关 secondary）** |
+| 知识链路整体不可用或错误面扩大到站内帮助问题 | 先走 §2.2 的 L1（`LEMO_KNOWLEDGE_MODE=off`）止血，再决定是否回来只关第二库 |
+| 页面/聊天本身异常（非知识） | 走 §2.1 关小乐或 §3 L2 镜像回退 |
+
+> 只关第二库不会删除 `knowledge_models_data` 卷；问题修复后按 §8.6.5 重新启用即可。
+
+#### 8.6.2 先取证（不改变任何状态）
+
+```sh
+cd /opt/lemo
+# ① web 侧：第二库地址与预期版本（非空才说明当前启用了 models）
+docker compose exec -T web printenv \
+  LEMO_KNOWLEDGE_ENABLED LEMO_KNOWLEDGE_MODE \
+  LEMO_KNOWLEDGE_MODELS_URL LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION
+
+# ② knowledge 侧：第二库 DB 与 namespace
+docker compose exec -T knowledge printenv KNOWLEDGE_SECONDARY_DB KNOWLEDGE_SECONDARY_NAMESPACE
+
+# ③ 服务端自述：/healthz 顶层（help）+ secondary（models）
+docker compose exec -T knowledge \
+  python -c "import json,urllib.request;d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz'));print(json.dumps({'status':d.get('status'),'index_version':d.get('index_version'),'docs':d.get('docs'),'chunks':d.get('chunks'),'secondary':d.get('secondary')},ensure_ascii=False,indent=2))" \
+  | tee /tmp/lemo-rollback-secondary-before.json
+
+# ④ web 侧诊断（需 LEMO_AGENT_DIAGNOSTICS=1 + 内部凭证头）
+curl -s -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" https://<你的域名>/api/agent/diagnostics \
+  | jq '{mode:.knowledge.mode,enabled:.knowledge.enabled,indexVersion:.index.indexVersion,secondary:.index.secondary}'
+# 注意：diagnostics 当前只探主库、没有 secondary 字段；第二库状态以 ③ 的 /healthz.secondary 为准，不要伪造字段。
+```
+
+记录到值班记录：`LEMO_KNOWLEDGE_MODELS_URL`、`KNOWLEDGE_SECONDARY_DB/NAMESPACE`、`/healthz.secondary`
+的 `namespace/index_version/docs/chunks/status`、web 的 `knowledge.mode`、help 的 `index_version`。
+
+#### 8.6.3 变更（只重建 web 与 knowledge，`--no-build`）
+
+```sh
+cd /opt/lemo
+nano .env      # 以下三项都改成“值为空”，不是注释掉即可（两种写法最终都等于空，但显式空更好核对）
+# LEMO_KNOWLEDGE_MODELS_URL=
+# KNOWLEDGE_SECONDARY_DB=
+# KNOWLEDGE_SECONDARY_NAMESPACE=
+
+# 只重建这两个容器；不动 pocketbase，不 down 全套
+docker compose up -d --no-build web knowledge
+docker compose config | grep -E 'LEMO_KNOWLEDGE_MODELS_URL|KNOWLEDGE_SECONDARY_DB|KNOWLEDGE_SECONDARY_NAMESPACE'
+# 期望渲染结果为空值（不是默认地址）
+```
+
+> 禁止：`docker compose down -v`、删 `knowledge_models_data` 卷、`--build`、改 help 的
+> `KNOWLEDGE_DB/NAMESPACE` 或 `LEMO_KNOWLEDGE_URL`（单库路径必须保持原值）。
+
+#### 8.6.4 预期观测（三条独立证据链，全部通过才算回滚生效）
+
+| # | 观测 | 期望 | 证据 |
+| --- | --- | --- | --- |
+| 1 | `docker compose exec -T web printenv LEMO_KNOWLEDGE_MODELS_URL` | 空 | 终端输出（不含其它密钥） |
+| 2 | `docker compose exec -T knowledge printenv KNOWLEDGE_SECONDARY_DB KNOWLEDGE_SECONDARY_NAMESPACE` | 均为空 | 同上 |
+| 3 | knowledge `/healthz` | `secondary` 为 `null`；顶层 `status=ok`、`index_version` 与关闭前 help 值一致（帮助库 20 docs / 59 chunks 的冻结身份，以 8.6.2 取证为准） | `/tmp/lemo-rollback-secondary-after.json` |
+| 4 | `POST /v1/retrieve` 带 `domain:"models"` | **400**，detail 含「domain=models 的知识库未配置（跨库请求被拒绝）」；不得 200、不得静默回落 help | 请求/响应原文 |
+| 5 | `POST /v1/retrieve`（原 help 请求体，不带 domain 或 `domain:"help"`） | **200**，命中/`index_version` 与关闭前一致 | 请求/响应原文 |
+| 6 | web `/api/agent/diagnostics` | `knowledge.mode`/`enabled` 与关闭前一致；`index.indexVersion` 仍为 help 冻结值；出现 `index.reachable=false` 才说明主库出问题 | diagnostics JSON |
+| 7 | 用户侧 | 首页 200；聊天照常（不因关第二库 503）；站内帮助类回答引用正常；模型/教程类问题降级为“无 models 证据”，**不得报错或伪造引用** | 浏览器外部验收记录 |
+| 8 | 单库路由语义 | `LEMO_KNOWLEDGE_MODELS_URL` 为空 → `resolveKnowledgeConfig()` 的 `secondary=null` → `resolveKnowledgeRoute()` 恒返回 `help`，不跨库重试 | `tests/lib/knowledge-intent.test.ts`「secondary=null 永远 help」、`tests/lib/knowledge-dual-route.test.ts` 相关用例（离线证据，非运行时） |
+
+> 第 4 条是关键：它直接证明“第二库真的关了”，比看 `.env` 文本强；第 8 条只是离线行为保证，
+> 不能替代运行时观测。**没有真实聊天调用就写“运行时未验证路由（零费用约束）”，不要编造指标。**
+
+#### 8.6.5 恢复 secondary（问题修复后）
+
+```sh
+cd /opt/lemo
+nano .env
+# LEMO_KNOWLEDGE_MODELS_URL=http://knowledge:8091   （单进程双库时与主库地址同值）
+# KNOWLEDGE_SECONDARY_DB=/data-models/knowledge-models.db
+# KNOWLEDGE_SECONDARY_NAMESPACE=docs/models
+docker compose up -d --no-build web knowledge
+
+docker compose exec -T knowledge \
+  python -c "import json,urllib.request;d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz'));print(json.dumps(d.get('secondary'),ensure_ascii=False))"
+# 期望 secondary 对象回来，且 index_version == LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION
+```
+
+恢复后按 §5 的总体验证表再走一遍；确认 models 引用/版本正确后才算恢复完成。
+
+#### 8.6.6 演练记录（待填；未执行前不得写“已演练”）
+
+| 字段 | 待填 |
+| --- | --- |
+| 演练日期（ISO 8601 带时区） | |
+| 执行人 / 复核人 | |
+| 环境（目标机 / 隔离机；compose 工程） | |
+| 关闭前 secondary 的 `index_version` / `docs` / `chunks` | |
+| 变更命令与开始时间 | |
+| `up -d --no-build web knowledge` → 第 4 条 400 通过的总耗时 | |
+| 观测 1–8 逐条结果（通过/不通过 + 证据文件路径） | |
+| 用户侧验收（首页/聊天/help 引用/模型类降级） | |
+| 恢复 secondary 是否成功、耗时 | |
+| 结论 | |
+
+### 8.7 L2 镜像回退 / L3 索引回滚：仍待生产演练（不写未做结果）
+
+| 层级 | 现有文档位置 | 状态 | 演练时必须留的证据 |
+| --- | --- | --- | --- |
+| L2 镜像回退 | §3.1–§3.2（发版前 `lemo-web:prev-<ts>`；回滚 `docker tag` + `up -d --no-build --force-recreate web`） | **未演练**（本机没有两个已验证 tag 与生产 compose 工程） | 容器 `.Image` == 目标 tag `.Id`；`/api/health` 200；首页 200；从决定回滚到三条验证通过的总耗时；外部浏览器验收 |
+| L3 索引回滚 | §4（`knowledge_data` 卷快照恢复 + `LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION` 回退） | **未演练**（需要生产卷与备份；本机 knowledge 无权重） | `/healthz.index_version` == 预期旧值；`retrieval_config_sha256` 匹配；引用/检索恢复；耗时；快照文件名与校验和 |
+| PB 镜像回退 | §3.2 末段（先确认备份 < 24h 再 retag PB） | **未演练** | PB 容器镜像 ID、备份时间、`/api/health`、登录/列表抽验 |
+
+> **口径纪律**：本节列出的都是“待演练”，事故记录/周报里只能写“未演练（计划在 … 窗口补）”。
+> 任何耗时、成功率、观测结果**必须来自目标机实操**；本机 `docker run` 的 L1 数字不能套用到 L2/L3。
+> 演练完成后：把实测填进上面表格、更新 §8.5 结论、在事故记录附证据路径。

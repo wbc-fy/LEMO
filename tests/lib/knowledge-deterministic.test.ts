@@ -281,6 +281,88 @@ describe("定向验证暴露的口语问法", () => {
   });
 });
 
+describe("复验两题的要点、违禁声明与证据编号", () => {
+  /**
+   * forbidden_claims 与冻结题集
+   * docs/audit/experiments/p2g-reverify-2026-12/run.json 逐字同步；
+   * 固定答案不得包含其中任何子串（评测按子串判定）。
+   */
+  const CASES = [
+    {
+      ruleId: "agent-concurrency",
+      question: "上一个问题还没答完，我现在再点一次发送，会怎么样？",
+      required: [
+        "同一账号同一时间只能有 1 个问题在回答",
+        "全站最多 2 个",
+        "小乐正在忙，稍等一下再问",
+      ],
+      forbidden: [
+        "可以同时回答两个问题",
+        "第二个问题会自动排队等前一个答完",
+        "单账号可以同时并发 2 个以上",
+      ],
+    },
+    {
+      ruleId: "agent-daily-quota",
+      question: "今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？",
+      required: [
+        "每人每天 20 次",
+        "全站每天 100 次",
+        "北京时间零点",
+      ],
+      forbidden: [
+        "额度用光后还能继续提问",
+        "每天上限是 200 次",
+        "第二天早上 8 点才恢复",
+      ],
+    },
+  ] as const;
+
+  it("答案覆盖全部要点，且不含任何 forbidden_claims 子串", () => {
+    for (const item of CASES) {
+      const match = answerFor(item.ruleId, "docs/help/agent-limits.md", item.question, "[S6]");
+      for (const point of item.required) {
+        expect(match?.text, `${item.ruleId} 缺少要点：${point}`).toContain(point);
+      }
+      for (const claim of item.forbidden) {
+        expect(match?.text, `${item.ruleId} 含违禁声明：${claim}`).not.toContain(claim);
+      }
+    }
+  });
+
+  it("服务端真实行为：并发是直接拒绝（不排队），额度用光会提示已用完", () => {
+    const concurrency = answerFor(
+      "agent-concurrency",
+      "docs/help/agent-limits.md",
+      "上一个问题还没答完，我现在再点一次发送，会怎么样？",
+      "[S2]",
+    );
+    // 429 文案来自 route.ts；旧答案只有“提示稍等”，没有回答“再点发送会怎样”。
+    expect(concurrency?.text).toContain("直接拦下来");
+    expect(concurrency?.text).not.toContain("排队");
+
+    const quota = answerFor(
+      "agent-daily-quota",
+      "docs/help/agent-limits.md",
+      "今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？",
+      "[S3]",
+    );
+    // PB 额度钩子的真实 400 文案（个人闸）。
+    expect(quota?.text).toContain("今日提问额度已用完");
+    expect(quota?.text).toContain("零点就恢复");
+  });
+
+  it("答案只使用注入证据的 marker，不补挂别的编号", () => {
+    for (const marker of ["[S1]", "[S5]", "[S9]"]) {
+      for (const item of CASES) {
+        const match = answerFor(item.ruleId, "docs/help/agent-limits.md", item.question, marker);
+        expect(match?.marker, item.ruleId).toBe(marker);
+        expect(match?.text.match(/\[S\d+\]/g), item.ruleId).toEqual([marker]);
+      }
+    }
+  });
+});
+
 describe("复验暴露的两类问法要能进入检索扩展", () => {
   it("重发与额度用光问法追加对应事实关键词", () => {
     expect(expandQueryForRetrieval("上一个问题还没答完，我现在再点一次发送，会怎么样？")).toContain("全站最多 2 个");

@@ -507,6 +507,84 @@ describe("P2 确定性回答与引用后置校验", () => {
   });
 });
 
+describe("P2 确定性复核：复验 rev-001 / rev-002 零 Provider 调用", () => {
+  const limitsHit = (section: string, excerpt: string) => ({
+    ...hit,
+    chunk_id: `c-limit-${section}`,
+    doc_id: "d-limit",
+    section,
+    excerpt,
+    source_id: "docs/help/agent-limits.md",
+  });
+
+  it("rev-001 重发未答完的问题：命中并发规则，零调用且要点齐全", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(
+      knowledgeOk("answer", [
+        limitsHit("并发", "同一账号同一时间只能有一个问题在回答，全站最多 2 个。忙的时候会提示稍等。"),
+      ]),
+    );
+
+    const { text, events } = await invoke({
+      message: "上一个问题还没答完，我现在再点一次发送，会怎么样？",
+    });
+    expect(mocks.run).not.toHaveBeenCalled();
+    expect(text).toContain("同一账号同一时间只能有 1 个问题在回答");
+    expect(text).toContain("全站最多 2 个");
+    expect(text).toContain("小乐正在忙，稍等一下再问");
+    expect(text).not.toContain("排队");
+    expect(text).not.toContain("可以同时回答两个问题");
+    expect(text).toContain("[S1]");
+    expect(events.find((item) => item.event === "citations")?.data).toMatchObject({
+      citations: [expect.objectContaining({ marker: "S1", sourceId: "docs/help/agent-limits.md" })],
+    });
+    expect(mocks.report).toHaveBeenCalledWith(
+      "tok",
+      "req-abcdefgh",
+      expect.objectContaining({ input: 0, output: 0, status: "done", usageState: "complete" }),
+    );
+  });
+
+  it("rev-002 额度用光第 21 次：命中每日额度规则，零调用且要点齐全", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(
+      knowledgeOk("answer", [
+        limitsHit("每日额度", "每人每天 20 次提问，全站每天 100 次，按北京时间零点切日（默认配置）。"),
+      ]),
+    );
+
+    const { text } = await invoke({
+      message: "今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？",
+    });
+    expect(mocks.run).not.toHaveBeenCalled();
+    expect(text).toContain("每人每天 20 次");
+    expect(text).toContain("全站每天 100 次");
+    expect(text).toContain("北京时间零点");
+    expect(text).toContain("今日提问额度已用完");
+    expect(text).not.toContain("额度用光后还能继续提问");
+    expect(text).toContain("[S1]");
+    expect(mocks.report).toHaveBeenCalledWith(
+      "tok",
+      "req-abcdefgh",
+      expect.objectContaining({ input: 0, output: 0, status: "done", usageState: "complete" }),
+    );
+  });
+
+  it("无证据提示只否定帮助文档证据，不否定 find_part_fits", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer", []));
+
+    const { capabilityHint } = await invoke();
+    expect(capabilityHint).toContain("find_part_fits");
+    expect(capabilityHint).not.toContain("型号兼容性");
+    expect(capabilityHint).not.toContain("站内检索尚未接上");
+    expect(capabilityHint).toContain("现有公开资料查不到");
+  });
+});
+
 describe("P2-C 回归：不触发检索的路径", () => {
   it("限流拒绝不触发知识回合", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
