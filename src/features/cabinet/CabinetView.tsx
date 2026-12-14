@@ -76,7 +76,7 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
 
 export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes, initialPaging }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
-  const { openAddNew, setSection } = data;
+  const { openAddNew } = data;
   /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
      点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
   const [manage, setManage] = useState(false);
@@ -109,8 +109,6 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
     if (mode !== "own") return;
     const openRequestedAdd = () => {
       setStudio("");
-      setManage(true);
-      setSection("physical");
       openAddNew();
     };
     const openFromHash = () => {
@@ -130,7 +128,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       window.removeEventListener("hashchange", openFromHash);
       window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
     };
-  }, [mode, openAddNew, setSection]);
+  }, [mode, openAddNew]);
 
   return (
     <div className={styles.gallery}>
@@ -143,7 +141,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
         likes={likes} section={data.section} manage={canManage}
         onDetail={data.setDetailModel}
-        add={mode === "own" ? () => { setSection("physical"); setManage(true); openAddNew(); } : undefined}
+        add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
         actions={mode==="own" ? <div className={styles.ownerTools} role="group" aria-label="展柜操作">
               {manage && <Link
@@ -255,14 +253,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         onDelete={(m) => void data.onDeleted(m)}
       />
 
-      {/* 补照片复用编辑抽屉，关闭时仍留在原陈列位置。 */}
-      {mode === "own" && (canManage || data.editingModel) && (
+      {/* 入柜和补照片共用抽屉，保留当前分区和管理状态。 */}
+      {mode === "own" && (
           <AddItemSheet
             open={data.addOpen}
             onClose={data.closeAdd}
             ownerId={owner.id}
             author={owner.name}
-            onAdded={(item) => { data.onAdded(item); if (item.cover.url) setManage(false); }}
+            onAdded={data.onAdded}
             editModel={data.editingModel}
             onUpdated={data.onUpdated}
           />

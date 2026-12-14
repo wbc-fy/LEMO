@@ -103,11 +103,22 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await done.click();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "入柜", exact: true }).first().click();
+  const addItem = page.getByRole("button", { name: "入柜", exact: true }).first();
+  const virtual = page.getByRole("tab", { name: /虚拟收藏/ });
+  await virtual.click();
+  await addItem.click();
+  await expect(page.locator("#item-name")).toBeVisible();
+  await expect(page.locator('section[aria-label="展柜资料"]')).toHaveAttribute("data-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#item-name")).toBeHidden();
+  await expect(virtual).toHaveAttribute("aria-selected", "true");
+  await expect(manage).toBeVisible();
+  await page.getByRole("tab", { name: /实体收藏/ }).click();
+  await addItem.click();
   await page.locator("#item-name").fill("补图测试");
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
   await expect(page.locator("#item-name")).toBeHidden();
-  await ownerTools.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(manage).toBeVisible();
   await page.getByRole("button", { name: "补充照片 补图测试" }).click();
   await expect(page.locator("#item-name")).toHaveValue("补图测试");
   await page

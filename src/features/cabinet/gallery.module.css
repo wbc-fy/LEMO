@@ -218,13 +218,12 @@
 }
 @media (hover: hover) {
   .ownerTools :is(button, a):hover,
-  .tools button:not(.add):hover,
-  .pager button:hover {
+  .tools button:hover {
     background: #ffffff1a;
   }
-  .tools .add:hover {
-    filter: brightness(1.12);
-  }
+}
+.tools button:active {
+  background: #ffffff30;
 }
 .hero :is(button, a):active {
   opacity: 0.74;
