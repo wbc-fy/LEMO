@@ -196,12 +196,9 @@
   padding-left: 0;
 }
 .tools .add {
-  background: var(--lemo-primary);
   margin-right: 8px;
   padding: 0 20px;
   font-weight: 650;
-  text-shadow: none;
-  box-shadow: 0 4px 16px #ac00252b;
 }
 .pager {
   margin-left: auto;
@@ -580,18 +577,6 @@
   .tools .add {
     padding: 0 8px;
     margin: 0;
-    border-radius: 7px;
-    background: transparent;
-    box-shadow: none;
-    isolation: isolate;
-  }
-  .tools .add::before {
-    content: "";
-    position: absolute;
-    inset: 6px 0;
-    border-radius: 7px;
-    z-index: -1;
-    background: var(--lemo-primary);
   }
   .pager span {
     font-size: 13px;
