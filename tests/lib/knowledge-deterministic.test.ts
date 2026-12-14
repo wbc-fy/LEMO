@@ -261,3 +261,21 @@ describe("自然语言检索扩展", () => {
   });
 });
 
+
+describe("定向验证暴露的口语问法", () => {
+  it("重发/额度用光问法命中固定规则（含默认配置声明）", () => {
+    const concurrency = matchDeterministicAnswer("上一个问题还没答完，我现在再点一次发送，会怎么样？", [
+      evidence("docs/help/agent-limits.md", "[S1]", "并发", "全站最多 2 个"),
+    ]);
+    expect(concurrency?.ruleId).toBe("agent-concurrency");
+    expect(concurrency?.text).toContain("默认配置");
+    expect(concurrency?.text).toContain("1 个");
+
+    const quota = matchDeterministicAnswer("今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？", [
+      evidence("docs/help/agent-limits.md", "[S2]", "每日额度", "每人每天 20 次 全站每天 100 次"),
+    ]);
+    expect(quota?.ruleId).toBe("agent-daily-quota");
+    expect(quota?.text).toContain("20 次");
+    expect(quota?.text).toContain("北京时间零点");
+  });
+});

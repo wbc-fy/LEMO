@@ -70,8 +70,13 @@ export function createPartFitDeps(options: PartFitPbOptions = {}): PartFitDeps {
     },
 
     async searchPublishedParts(query, signal) {
+      /* 15 位 PB id 直接按 id 精确取；否则按标题/历史标题模糊搜。
+         模型把「站内改件 id」原样丢进来时也能查，而不是必然 empty。 */
+      const idLike = /^[a-z0-9]{15}$/.test(String(query).trim());
       const filter = pbInternal(options).filter(
-        'status = "published" && (title ~ {:q} || titleHistory ~ {:q})',
+        idLike
+          ? 'status = "published" && id = {:q}'
+          : 'status = "published" && (title ~ {:q} || titleHistory ~ {:q})',
         { q: query }
       );
       const page = await pbInternal(options).collection("mod_parts").getList(1, 20, {

@@ -213,7 +213,7 @@ function norm(value: string): string {
     .replace(/[\s\-_/\\·.,，。:：;；'"“”‘’()（）[\]【】《》|+*&~!?！？]+/g, "");
 }
 
-type MatchBasis = "canonicalId" | "itemNo" | "name" | "alias";
+type MatchBasis = "canonicalId" | "itemNo" | "id" | "name" | "alias";
 
 /** 身份键：只允许归一后完全相等，绝不接受子串/包含关系。 */
 function isIdentityBasis(basis: MatchBasis): boolean {
@@ -230,6 +230,8 @@ function kitKeys(kit: PartFitKitRow): KitKey[] {
   const keys: KitKey[] = [];
   /* 身份键优先于名称：canonicalId > itemNo/legacyId > 名称 > 别名 */
   if (kit.canonicalId) keys.push({ value: kit.canonicalId, weight: 40, basis: "canonicalId" });
+  /* PB id 只做精确相等（用户/模型可能直接贴站内 id） */
+  keys.push({ value: kit.id, weight: 40, basis: "id" });
   if (kit.itemNo) keys.push({ value: kit.itemNo, weight: 30, basis: "itemNo" });
   if (kit.legacyId) keys.push({ value: kit.legacyId, weight: 30, basis: "itemNo" });
   keys.push({ value: kit.name, weight: 20, basis: "name" });
@@ -438,7 +440,10 @@ function resolveTargets(
     const ranked = rankBy(
       parts,
       input.part,
-      (part) => [{ value: part.title, weight: 20, basis: "name" }],
+      (part) => [
+        { value: part.id, weight: 40, basis: "id" },
+        { value: part.title, weight: 20, basis: "name" },
+      ],
       (part) => part.title,
       (part) => part.id
     );

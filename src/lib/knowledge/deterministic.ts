@@ -159,6 +159,8 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     sourceId: "docs/help/agent-limits.md",
     requires: { sections: ["并发"], facts: ["全站最多 2 个"] },
     questions: [
+      "上一个问题还没答完我现在再点一次发送会怎么样",
+      "上一条还没答完又点发送会怎样",
       "小乐能同时问几个问题",
       "小乐可以同时问几个问题",
       "小乐同一时间能回答几个问题",
@@ -231,6 +233,8 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     sourceId: "docs/help/agent-limits.md",
     requires: { sections: ["每日额度"], facts: ["每人每天 20 次", "全站每天 100 次"] },
     questions: [
+      "今天提问次数用光了第21次会怎样明天什么时候恢复",
+      "额度用完了第21次会怎样",
       "小乐每天能用几次",
       "小乐每天可以用几次",
       "小乐每天能用多少次",

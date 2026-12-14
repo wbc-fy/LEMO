@@ -672,3 +672,27 @@ describe("find_part_fits 不可用：收敛成 unavailable，不向上抛", () =
     expect(out.status).toBe("unavailable");
   });
 });
+
+describe("站内 PB id 入参", () => {
+  it("kit/part 直接给 15 位 id 时精确命中，不再要求名称", async () => {
+    const kitId = "kw1c2h3n4m5p6q7";
+    const partId = "pw1c2h3n4m5p6q7";
+    const result = await findPartFits(
+      { kit: kitId, part: partId },
+      deps({
+        async listKits() {
+          return [{ id: kitId, name: "独角兽高达", grade: "MG", scale: "1/100", aliases: [] }];
+        },
+        async searchPublishedParts() {
+          return [{ id: partId, title: "独角兽高达 浮游炮改件", status: "published" }];
+        },
+        async queryFits() {
+          return [{ ...fitRow({ partId, kitId }) }];
+        },
+      }),
+    );
+    expect(result.status).toBe("ok");
+    expect(result.kit?.id).toBe(kitId);
+    expect(result.part?.id).toBe(partId);
+  });
+});
