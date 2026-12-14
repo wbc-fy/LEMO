@@ -85,3 +85,12 @@ LEMO_WEB=http://<生产IP>:3000 node scripts/gate/cdp-skeleton.mjs
 ```
 
 发版流程配合 `deploy.mjs` v2（nohup 脱管 + 串行构建 + 断线重跑自动续接 + 三查旧镜像假象闸门，§八.39）。
+
+# v1-demo.mjs —— V1.0 RC2 离线演示（2026-12-14）
+
+只读演示正式知识检索与改件适配四态，不调用生成模型：
+
+```bash
+node scripts/v1-demo.mjs --knowledge-url http://127.0.0.1:18091 \
+  --pb-url http://127.0.0.1:18090 --kit-id <15位机体id>
+```
