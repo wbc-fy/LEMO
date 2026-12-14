@@ -31,6 +31,8 @@ import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
+import { storageGet } from "@/lib/utils";
+import { featuredIds } from "./featured";
 import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
@@ -80,6 +82,13 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   const [manage, setManage] = useState(false);
   const [studio, setStudio] = useState("");
   const canManage = mode === "own" && manage;
+  // 轮播和卡片共用柜主手动指定的顺序，自动轮播和公开页不标星。
+  const preferenceKey = mode === "own" ? "lemo.cabinet.featured.v1." + owner.id : "";
+  const [pins, setPins] = useState<string[]>([]);
+  useEffect(() => {
+    setPins(preferenceKey ? storageGet<string[]>(preferenceKey, []) : []);
+  }, [preferenceKey]);
+  const ids = preferenceKey ? featuredIds(pins, data.models) : [];
 
   /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
      （指南 10「公开展柜负责陈列」）。自己的展柜仍默认实体收藏。 */
@@ -127,6 +136,9 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
     <div className={styles.gallery}>
       <CabinetHeader10
         key={owner.id + (data.models[0]?.id ?? "")}
+        ids={ids}
+        onPins={setPins}
+        preferenceKey={preferenceKey}
         owner={owner} models={data.models} worksCount={works?.length}
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
         likes={likes} section={data.section} manage={canManage}
@@ -183,6 +195,8 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
+          featured={ids}
+          onAddPhoto={mode === "own" ? data.onEditModel : undefined}
           filteredModels={canManage ? data.filteredModels : [...data.models].sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt))}
           /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」
              与「展柜本来就空」判错，且数字随翻页增长 */
@@ -241,9 +255,8 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         onDelete={(m) => void data.onDeleted(m)}
       />
 
-      {/* ---------- 添加/编辑藏品 / 收藏集编辑器（仅在「管理」态挂载） ---------- */}
-      {canManage ? (
-        <>
+      {/* 补照片复用编辑抽屉，关闭时仍留在原陈列位置。 */}
+      {mode === "own" && (canManage || data.editingModel) && (
           <AddItemSheet
             open={data.addOpen}
             onClose={data.closeAdd}
@@ -253,6 +266,9 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
             editModel={data.editingModel}
             onUpdated={data.onUpdated}
           />
+      )}
+      {canManage ? (
+        <>
           <CollectionEditor
             open={data.editorOpen}
             onClose={() => data.setEditorOpen(false)}

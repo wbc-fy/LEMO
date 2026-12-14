@@ -9,13 +9,16 @@ import type { OwnedModel, User } from "@/lib/types";
 import { IconSliders } from "@/components/ui/Icons";
 import { storageGet, storageSet } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
-import { coverSource, exhibition, featuredIds } from "./featured";
+import { coverSource, exhibition } from "./featured";
 import FeaturedPicker from "./FeaturedPicker";
 import s from "./gallery.module.css";
 
 interface Props {
   owner: User;
   models: OwnedModel[];
+  ids: string[];
+  onPins: (ids: string[]) => void;
+  preferenceKey: string;
   worksCount?: number;
   totalBoxes: number;
   virtualCount: number;
@@ -33,6 +36,9 @@ interface Props {
 export default function CabinetHeader10({
   owner,
   models,
+  ids,
+  onPins,
+  preferenceKey: key,
   worksCount,
   totalBoxes,
   virtualCount,
@@ -50,18 +56,14 @@ export default function CabinetHeader10({
   const [failed, setFailed] = useState<string[]>([]);
   const [start, setStart] = useState<{ x: number; y: number }>();
   const [picking, setPicking] = useState(false);
-  const [pins, setPins] = useState<string[]>([]);
   const [whole, setWhole] = useState<string[]>([]);
   const { show: notify } = useToast();
-  const key = add ? "lemo.cabinet.featured.v1." + owner.id : "";
   useEffect(() => {
-    setPins(key ? storageGet<string[]>(key, []) : []);
     setWhole(key ? storageGet<string[]>(key + ".whole", []) : []);
   }, [key]);
-  const ids = featuredIds(pins, models);
   const photos = exhibition(models, ids, failed);
   function save(ids: string[]) {
-    setPins(ids);
+    onPins(ids);
     setSelected("");
     setPicking(false);
     requestAnimationFrame(() => window.scrollTo({ top: 0 }));

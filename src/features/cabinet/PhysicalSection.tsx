@@ -9,7 +9,8 @@
  *   —— 搜索开关（点开才出输入框）/ 排序单 chip 四态循环 / 布局单 chip 两态互切。
  */
 import { useState } from "react";
-import Cover from "@/components/ui/Cover";
+import GalleryTile from "./GalleryTile";
+import { coverSource } from "./featured";
 import s from "./gallery.module.css";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
@@ -17,7 +18,7 @@ import { IconCabinet, IconGallery, IconGrid, IconRows, IconSearch } from "@/comp
 import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState } from "@/components/ui/States";
 import OwnedModelCard from "@/features/cabinet/OwnedModelCard";
-import { cabinetStatusMeta, cabinetLayouts, cabinetSorts, cabinetStatusFilters } from "@/lib/config";
+import { cabinetLayouts, cabinetSorts, cabinetStatusFilters } from "@/lib/config";
 import type {
   CabinetLayout,
   CabinetSortDir,
@@ -34,6 +35,8 @@ const LAYOUT_ICONS: Record<string, typeof IconGrid> = {
 
 interface PhysicalSectionProps {
   filteredModels: OwnedModel[];
+  featured: string[];
+  onAddPhoto?: (model: OwnedModel) => void;
   /** 未筛选前的藏品总数（区分"空展柜"与"该状态无藏品"两种空态文案） */
   modelsCount: number;
   mode: "own" | "public";
@@ -57,6 +60,8 @@ interface PhysicalSectionProps {
 
 export default function PhysicalSection({
   filteredModels,
+  featured,
+  onAddPhoto,
   modelsCount,
   mode,
   statusFilter,
@@ -76,18 +81,20 @@ export default function PhysicalSection({
   const [searchOpen, setSearchOpen] = useState(() => query.trim() !== "");
   if (!manage && filteredModels.length) {
     // 有照片的作品优先陈列，每组延续原有次序。管理模式仍保留全部排序与紧凑布局。
-    const hasPhoto = (m: OwnedModel) => Boolean(m.cover.url || m.photos?.length);
-    const wall = [...filteredModels].sort((a,b)=>Number(hasPhoto(b))-Number(hasPhoto(a)));
-    return <div className={s.wall}>{wall.map(m=>(
-      <button type="button" className={s.tile} key={m.id} onClick={()=>onOpenDetail(m)} aria-label={"藏品 "+m.modelName}>
-        <div className={s.frame}>
-          <Cover cover={m.cover.url ? m.cover : {...m.cover,url:m.photos?.[0]?.url}} ratio="4-3" artSize={54}/>
-          <span>{cabinetStatusMeta[m.status]?.label}{m.boxes>1?" ×"+m.boxes:""}</span>
-        </div>
-        <strong>{m.modelName}</strong>
-        <small>{[m.brand,m.addedAt?.slice(0,10).replaceAll("-",".")].filter(Boolean).join("　·　")}</small>
-      </button>
-    ))}</div>;
+    const wall = [...filteredModels].sort((a, b) => Number(!!coverSource(b)) - Number(!!coverSource(a)));
+    return (
+      <div className={s.wall}>
+        {wall.map((m) => (
+          <GalleryTile
+            key={m.id}
+            model={m}
+            featured={featured.includes(m.id)}
+            onDetail={onOpenDetail}
+            onAddPhoto={onAddPhoto}
+          />
+        ))}
+      </div>
+    );
   }
   if (!manage && !modelsCount && mode==="own") return null;
   /* 搜索框「点击出现」：默认收起省一行，展开即聚焦；收起顺带清空关键词，

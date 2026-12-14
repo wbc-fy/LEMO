@@ -34,7 +34,7 @@ import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import { useToast } from "@/components/ui/Toast";
 import { addOwnedModel, getModPartCatalog, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
-import { cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
+import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type { CabinetStatus, CoverStyle, ModPart, OwnedModel } from "@/lib/types";
@@ -109,7 +109,8 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
   });
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   /* M2-b 改件标签：目录懒加载（开 sheet 才拉）+ 搜索过滤；标签不进草稿以外的状态机 */
-  const modPartsOn = featureFlags.modPartsIndex;
+  // 纯前端演示没有改件关系表，补照片时不发远程读写请求。
+  const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagQ, setTagQ] = useState("");
   const [tagAll, setTagAll] = useState<ModPart[]>([]);
   const tagOptions = useMemo(() => {
@@ -228,9 +229,10 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show("藏品已更新");
+        const previewOnly = apiConfig.backend === "mock" && entry?.kind === "new";
+        toast.show(previewOnly ? "照片仅在当前页面预览" : "藏品已更新");
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
-        onUpdated?.(saved);
+        onUpdated?.(previewOnly ? { ...saved, cover: { ...saved.cover, url: entry.src } } : saved);
         onClose();
       } else {
         const newItem: OwnedModel = {
