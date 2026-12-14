@@ -107,25 +107,42 @@
   text-shadow: 0 1px 5px #0008;
 }
 .ownerTools {
-  background: #0d0e144d;
-  backdrop-filter: blur(18px);
-  border-radius: 13px;
+  align-self: flex-start;
   gap: 0;
+  margin: -10px -8px 0 0;
   cursor: auto;
 }
-.ownerTools button:last-child {
-  position: relative;
-  padding: 0 15px;
+.framing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #ffffff40;
+  font-size: 13px;
 }
-.ownerTools button:last-child::before,
-.pager .fit:not(:only-child)::after,
-.tools button:not(.add) + button::before {
-  content: "";
+.framing span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.framing button {
+  min-height: 44px;
+  min-width: 44px;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.visitorFit {
   position: absolute;
-  left: 0;
-  width: 1px;
-  height: 14px;
-  background: #ffffff40;
+  inset: 72px 0 120px;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.visitorFit[aria-pressed="true"] {
+  cursor: zoom-out;
 }
 .ownerTools button[aria-pressed="true"],
 .bar :global(.lm-btn) {
@@ -134,7 +151,7 @@
 }
 .content {
   margin-top: 44px;
-  max-width: 55%;
+  width: 100%;
   text-shadow: 0 2px 18px #0006;
 }
 .kicker {
@@ -150,7 +167,7 @@
   background: #ff3f35;
 }
 .content h1 {
-  font-size: clamp(36px, 4.3vw, 74px);
+  font-size: clamp(30px, 3.2vw, 52px);
   letter-spacing: -0.035em;
   line-height: 1.16;
   margin: 12px 0;
@@ -186,39 +203,17 @@
   text-shadow: none;
   box-shadow: 0 4px 16px #ac00252b;
 }
-.caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 .pager {
-  position: absolute;
-  right: 4%;
-  bottom: clamp(32px, 4vw, 64px);
-  background: #10111659;
-  backdrop-filter: blur(14px);
-  border-radius: 12px;
+  margin-left: auto;
+  text-shadow: 0 1px 5px #0008;
 }
 .pager span {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  letter-spacing: 0.04em;
 }
-.pager small {
-  font-size: inherit;
-  color: #ffffffb8;
-  font-weight: 400;
-}
-.pager .fit {
-  position: relative;
-  padding: 0 15px;
-  font-size: 13px;
-}
-.pager .fit:not(:only-child)::after {
-  left: auto;
-  right: 0;
+.tools .pager button {
+  padding: 0;
 }
 .hero :is(button, a):focus-visible {
   outline: 2px solid white;
@@ -310,15 +305,13 @@
   object-position: 80% 40%;
 }
 .frame[data-empty="true"] {
-  background: #f1f2f5;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 48% 36%, #fff, #e8ecf1 82%);
+  color: #8494ab;
 }
-.frame[data-empty="true"] :global(.lm-cover) {
-  filter: saturate(0.4);
-}
-.frame[data-empty="true"] :global(.lm-cover__art) {
-  opacity: 0.65;
-}
-.frame:has(.supply) :global(.lm-cover__art) {
+.frame:has(.supply) > svg {
   transform: translateY(-14px);
 }
 .pin,
@@ -361,12 +354,12 @@
   margin: 0 2px;
 }
 .supply {
-  bottom: 6%;
+  bottom: 14%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1;
   white-space: nowrap;
-  color: #374154;
+  color: var(--lemo-text-secondary);
   min-height: 44px;
   padding: 0 12px;
   cursor: pointer;
@@ -516,9 +509,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 20px 12px;
   }
-  .content {
-    max-width: 70%;
-  }
 }
 @media (max-width: 680px) {
   .hero {
@@ -528,11 +518,11 @@
   }
   .skeleton,
   .hero[data-expanded="true"] {
-    min-height: clamp(410px, 54svh, 540px);
-    padding-bottom: 24px;
+    min-height: clamp(360px, 102.31vw, 520px);
+    padding-bottom: 5px;
   }
   .hero:after {
-    background: linear-gradient(#07070bce, transparent 28%, transparent 41%, #07070b78 63%, #07070bf0 96%);
+    background: linear-gradient(#050408d1, transparent 29%, transparent 42%, #05040899 72%, #050408f5);
   }
   .picture[data-panorama="false"] {
     left: 0;
@@ -542,72 +532,89 @@
   .picture {
     object-position: 70% 38%;
   }
-  .content {
-    max-width: 100%;
-  }
   .content h1 {
-    font-size: 31px;
-    margin: 2px 0 6px;
-    max-width: 100%;
+    font-size: 20px;
+    line-height: 26px;
+    margin: 0;
+    letter-spacing: 0;
   }
   .content p,
   .kicker {
     font-size: 13px;
+    margin-bottom: 8px;
   }
   .bar {
-    gap: 6px;
+    gap: 8px;
   }
   .identity strong {
     font-size: 14px;
+    line-height: 21px;
   }
   .identity span {
     font-size: 11px;
+    line-height: 18px;
+    margin-top: 1px;
+  }
+  .ownerTools {
+    margin-top: -13px;
   }
   .ownerTools button:last-child {
     font-size: 13px;
-    padding: 0 12px;
-  }
-  .pager {
-    position: static;
-    margin-right: -10px;
-    background: transparent;
-    backdrop-filter: none;
-    text-shadow: 0 1px 5px #000;
-  }
-  .pager button {
-    text-shadow: 0 1px 4px #000;
-  }
-  .pager span,
-  .pager .fit {
-    font-size: 12px;
-  }
-  .pager .fit {
-    padding: 0 10px;
-  }
-  .kicker {
-    gap: 8px;
-    letter-spacing: 0.14em;
-  }
-  .kicker:before {
-    width: 22px;
-    height: 2px;
   }
   .tools {
-    margin-top: 16px;
+    margin: 0 -8px 0 0;
+    flex-wrap: nowrap;
   }
   .tools button {
-    padding: 0 clamp(8px, 3.4vw, 18px);
+    min-width: 0;
+    padding: 0 8px;
+    font-weight: 600;
+    font-size: 12px;
     gap: 5px;
-    font-size: 13px;
+    white-space: nowrap;
+  }
+  .tools button svg {
+    width: 15px;
+    height: 15px;
   }
   .tools .add {
-    padding: 0 clamp(13px, 4vw, 20px);
-    margin-right: 4px;
-    font-size: 14px;
+    padding: 0 8px;
+    margin: 0;
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    isolation: isolate;
+  }
+  .tools .add::before {
+    content: "";
+    position: absolute;
+    inset: 6px 0;
+    border-radius: 7px;
+    z-index: -1;
+    background: var(--lemo-primary);
+  }
+  .pager span {
+    font-size: 13px;
+  }
+  .tools .pager button {
+    width: 27px;
+  }
+  .tools .pager svg {
+    width: 18px;
+    height: 18px;
+  }
+  .tools .pager button:first-child {
+    justify-content: flex-end;
+    padding-right: 3px;
+  }
+  .tools .pager button:last-child {
+    justify-content: flex-start;
+    padding-left: 3px;
   }
   .navigation {
     margin-bottom: 14px;
-    gap: 8px;
+    gap: 0;
+    height: 52px;
   }
   .tabs {
     flex: 1;
@@ -617,28 +624,51 @@
   .tabs button {
     font-size: 15px;
     gap: 4px;
-    padding: 17px 0 14px;
+    padding: 0;
+    height: 52px;
+    align-items: center;
   }
   .tabs span {
-    font-size: 12px;
+    font: inherit;
+    opacity: 1;
+  }
+  .tabs button[aria-selected="true"]:after {
+    height: 2px;
+    bottom: 0;
+    left: 6%;
+    right: 6%;
   }
   .tabs:has(button:nth-child(4)) button {
     font-size: 13px;
   }
   .wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 23px 12px;
+    gap: 4px 12px;
+  }
+  .frame,
+  .openTile {
+    border-radius: 4px;
   }
   .title {
     font-size: 14px;
-    margin: 8px 0 4px;
+    line-height: 21px;
+    margin: 8px 0 2px;
   }
   .meta,
   .info {
     font-size: 12px;
   }
   .info time {
-    font-size: 11px;
+    font-size: 12px;
+    padding-right: 0;
+  }
+  .supply {
+    bottom: 12%;
+    font-size: 13px;
+  }
+  .info b {
+    color: inherit;
+    font-weight: inherit;
   }
 }
 
@@ -745,43 +775,41 @@
 @media (max-width: 680px) {
   .hero .picture[data-whole="true"] {
     top: 66px;
-    height: calc(100% - 290px);
+    height: calc(100% - 175px);
     width: 100%;
     left: 0;
   }
-  .hero:has([data-whole="true"]) {
-    min-height: clamp(560px, 70svh, 680px);
-  }
   .arrange {
     font-size: 13px;
-    gap: 4px;
+    font-weight: 650;
+    gap: 6px;
+    justify-content: center;
+    width: 18%;
   }
   .navigation:has(.arrange) .tabs button {
     font-size: 13px;
   }
 }
 @media (max-width: 380px) {
-  .arrange svg {
-    display: none;
-  }
-  .navigation:has(.arrange) .tabs span {
-    font-size: 11px;
-  }
-}
-
-@media (min-width: 681px) and (max-width: 850px) {
-  .content {
-    max-width: 62%;
-  }
   .tools button {
-    padding: 0 10px;
+    padding: 0 5px;
+    gap: 3px;
+  }
+  .tools .add {
+    padding: 0 7px;
+  }
+  .pager span {
+    font-size: 12px;
   }
 }
-@media (max-width: 359px) {
-  .tools button:not(.add) svg {
+@media (max-width: 349px) {
+  .tools > button:not(.add) svg {
     display: none;
   }
-  .kicker:before {
+  .navigation .arrange svg {
     display: none;
+  }
+  .tabs span {
+    font-size: 11px;
   }
 }

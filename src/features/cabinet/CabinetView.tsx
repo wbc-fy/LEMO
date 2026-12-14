@@ -146,13 +146,13 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         add={mode === "own" ? () => { setSection("physical"); setManage(true); openAddNew(); } : undefined}
         onStudio={model=>setStudio(model.id)}
         actions={mode==="own" ? <div className={styles.ownerTools} role="group" aria-label="展柜操作">
-              <Link
+              {manage && <Link
                 href={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : "#"}
                 aria-label="公开版"
                 title="查看公开版"
               >
                 <IconGlobe size={19} />
-              </Link>
+              </Link>}
               <button type="button" aria-label="分享" title="分享展柜" onClick={() => void data.onShare()}>
                 <IconForward size={20} />
               </button>

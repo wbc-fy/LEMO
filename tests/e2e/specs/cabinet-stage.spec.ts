@@ -11,13 +11,16 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
   expect(broken).toEqual([]);
   const ownerTools = page.getByRole("group", { name: "展柜操作" });
+  const manage = ownerTools.getByRole("button", { name: "管理" });
+  const done = ownerTools.getByRole("button", { name: "完成" });
+  await expect(ownerTools.getByRole("link", { name: "公开版" })).toHaveCount(0);
+  await manage.click();
   await expect(ownerTools.getByRole("link", { name: "公开版" })).toHaveAttribute(
     "href",
     "/u/" + state.accounts.alice.handle + "/cabinet",
   );
   await expect(ownerTools.getByRole("button", { name: "分享" })).toBeVisible();
-  await ownerTools.getByRole("button", { name: "管理" }).click();
-  await ownerTools.getByRole("button", { name: "完成" }).click();
+  await done.click();
   for (const name of ["巡检机", "探索者"]) {
     await page
       .getByRole("button", { name: /^(拍照入柜|入柜)$/ })
@@ -32,6 +35,19 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
     await expect(input).toBeHidden();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     if (name === "探索者") {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const hero = page.getByRole("region", { name: "展柜资料" });
+      const add = await hero.getByRole("button", { name: "入柜" }).boundingBox();
+      const pager = await hero.getByRole("group", { name: "作品浏览" }).boundingBox();
+      expect((await hero.boundingBox())?.height).toBeCloseTo(399, 0);
+      expect(add?.y).toBe(pager?.y);
+      const first = await page
+        .getByRole("article")
+        .filter({ has: page.getByRole("button", { name: /^藏品 / }) })
+        .first()
+        .boundingBox();
+      expect(first?.x).toBe(16);
+      expect(first?.width).toBe(173);
       await page.getByRole("button", { name: "下一件镇柜作品" }).click();
       await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "上一件镇柜作品" }).click();
@@ -77,10 +93,14 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.getByRole("button", { name: "保存布展" }).click();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(1);
+  await manage.click();
   await page.getByRole("button", { name: "全图", exact: true }).click();
+  await done.click();
   await page.reload();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
+  await manage.click();
   await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
+  await done.click();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "入柜", exact: true }).first().click();

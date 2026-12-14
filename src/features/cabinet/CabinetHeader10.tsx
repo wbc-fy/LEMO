@@ -4,7 +4,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconCabinet } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
-import { cabinetStatusMeta } from "@/lib/config";
 import type { OwnedModel, User } from "@/lib/types";
 import { IconSliders } from "@/components/ui/Icons";
 import { storageGet, storageSet } from "@/lib/utils";
@@ -130,6 +129,16 @@ export default function CabinetHeader10({
         ) : (
           owner.coverUrl && <img className={s.picture} src={owner.coverUrl} alt="" />
         )}
+        {show && current && !add && (
+          <button
+            className={s.visitorFit}
+            type="button"
+            aria-label={full ? "铺满" : "全图"}
+            title={full ? "铺满" : "全图"}
+            aria-pressed={!!full}
+            onClick={toggleFit}
+          />
+        )}
         <div className={s.bar}>
           <AvatarLink handle={owner.handle} cover={owner.avatar} name={owner.name} size={38} artSize={22} />
           <div className={s.identity}>
@@ -141,38 +150,19 @@ export default function CabinetHeader10({
           </div>
           {actions || <FollowButton profileUserId={owner.id} compact />}
         </div>
+        {manage && current && (
+          <div className={s.framing}>
+            <span>{current.modelName}</span>
+            <button type="button" onClick={toggleFit} aria-pressed={!!full}>
+              {full ? "铺满" : "全图"}
+            </button>
+          </div>
+        )}
         {show && (
           <div className={s.content}>
-            <div className={s.caption}>
-              <div className={s.kicker}>{current ? "镇柜之作" : "展柜示例"}</div>
-              {current && (
-                <div className={s.pager} role="group" aria-label="作品浏览">
-                  <button type="button" className={s.fit} onClick={toggleFit} aria-pressed={!!full}>
-                    {full ? "铺满" : "全图"}
-                  </button>
-                  {photos.length > 1 && (
-                    <>
-                      <button type="button" aria-label="上一件镇柜作品" onClick={() => turn(-1)}>
-                        <IconChevronLeft size={17} />
-                      </button>
-                      <span aria-live="polite">
-                        {String(index + 1).padStart(2, "0")}
-                        <small> / {String(photos.length).padStart(2, "0")}</small>
-                      </span>
-                      <button type="button" aria-label="下一件镇柜作品" onClick={() => turn(1)}>
-                        <IconChevronRight size={17} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+            {!current && <div className={s.kicker}>展柜示例</div>}
             <h1>{current ? current.modelName : "你的第一件镇柜之作"}</h1>
-            <p>
-              {current
-                ? [current.brand, cabinetStatusMeta[current.status]?.label].filter(Boolean).join("　/　")
-                : "选一张模型照片，试试入柜效果"}
-            </p>
+            {!current && <p>选一张模型照片，试试入柜效果</p>}
             <div className={s.tools}>
               {add && (
                 <button type="button" className={s.add} onClick={add}>
@@ -191,6 +181,19 @@ export default function CabinetHeader10({
                   <IconGallery size={17} />
                   海报工坊
                 </button>
+              )}
+              {current && photos.length > 1 && (
+                <div className={s.pager} role="group" aria-label="作品浏览">
+                  <button type="button" aria-label="上一件镇柜作品" onClick={() => turn(-1)}>
+                    <IconChevronLeft size={18} />
+                  </button>
+                  <span aria-live="polite">
+                    {String(index + 1).padStart(2, "0")} / {String(photos.length).padStart(2, "0")}
+                  </span>
+                  <button type="button" aria-label="下一件镇柜作品" onClick={() => turn(1)}>
+                    <IconChevronRight size={18} />
+                  </button>
+                </div>
               )}
             </div>
           </div>

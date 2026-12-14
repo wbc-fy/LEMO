@@ -23,12 +23,16 @@ export default function GalleryTile({ model, featured, onDetail, onAddPhoto }: P
   return (
     <article className={s.tile}>
       <div className={s.frame} data-empty={!url}>
-        <Cover
-          cover={{ ...model.cover, url }}
-          ratio="1-1"
-          artSize={50}
-          fit={url === "/toolbox/lm01-preview.webp" ? "contain" : "cover"}
-        />
+        {url ? (
+          <Cover
+            cover={{ ...model.cover, url }}
+            ratio="1-1"
+            artSize={50}
+            fit={url === "/toolbox/lm01-preview.webp" ? "contain" : "cover"}
+          />
+        ) : (
+          <IconGallery size={39} strokeWidth={1.7} />
+        )}
         {featured && (
           <span className={s.pin} role="img" aria-label="镇柜之作" title="镇柜之作">
             <IconStar size={15} filled />
