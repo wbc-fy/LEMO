@@ -22,7 +22,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { IconShare, IconGrid, IconPlus } from "@/components/ui/Icons";
+import { IconForward, IconGlobe, IconGrid, IconPlus } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
@@ -133,25 +133,25 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         onDetail={data.setDetailModel}
         add={mode === "own" ? () => { setSection("physical"); setManage(true); openAddNew(); } : undefined}
         onStudio={model=>setStudio(model.id)}
-        actions={mode==="own" ? <>
+        actions={mode==="own" ? <div className={styles.ownerTools} role="group" aria-label="展柜操作">
               <Link
                 href={owner.handle ? `/u/${encodeURIComponent(owner.handle)}/cabinet` : "#"}
-                className="lm-btn lm-btn--secondary lm-btn--sm"
+                aria-label="公开版"
+                title="查看公开版"
               >
-                公开版
+                <IconGlobe size={19} />
               </Link>
-              <Button variant="secondary" size="sm" onClick={() => void data.onShare()}>
-                <IconShare size={15} /> 分享
-              </Button>
-              <Button
-                variant={manage ? "primary" : "secondary"}
-                size="sm"
+              <button type="button" aria-label="分享" title="分享展柜" onClick={() => void data.onShare()}>
+                <IconForward size={20} />
+              </button>
+              <button
+                type="button"
                 aria-pressed={manage}
                 onClick={() => setManage((value) => !value)}
               >
                 {manage ? "完成" : "管理"}
-              </Button>
-            </> : undefined}
+              </button>
+            </div> : undefined}
           onSection={(next) => {
             if (next === data.section) return;
             data.setSection(next);

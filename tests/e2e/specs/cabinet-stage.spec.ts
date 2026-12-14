@@ -10,6 +10,14 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.goto("/cabinet");
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
   expect(broken).toEqual([]);
+  const ownerTools = page.getByRole("group", { name: "展柜操作" });
+  await expect(ownerTools.getByRole("link", { name: "公开版" })).toHaveAttribute(
+    "href",
+    "/u/" + state.accounts.alice.handle + "/cabinet",
+  );
+  await expect(ownerTools.getByRole("button", { name: "分享" })).toBeVisible();
+  await ownerTools.getByRole("button", { name: "管理" }).click();
+  await ownerTools.getByRole("button", { name: "完成" }).click();
   for (const name of ["巡检机", "探索者"]) {
     await page
       .getByRole("button", { name: /^(拍照入柜|入柜)$/ })

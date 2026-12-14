@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconCabinet } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import { cabinetStatusMeta } from "@/lib/config";
 import type { OwnedModel, User } from "@/lib/types";
@@ -141,7 +141,30 @@ export default function CabinetHeader10({
         </div>
         {show && (
           <div className={s.content}>
-            <div className={s.kicker}>{current ? "镇柜之作" : "展柜示例"}</div>
+            <div className={s.caption}>
+              <div className={s.kicker}>{current ? "镇柜之作" : "展柜示例"}</div>
+              {current && (
+                <div className={s.pager} role="group" aria-label="作品浏览">
+                  <button type="button" className={s.fit} onClick={toggleFit} aria-pressed={!!full}>
+                    {full ? "铺满" : "全图"}
+                  </button>
+                  {photos.length > 1 && (
+                    <>
+                      <button type="button" aria-label="上一件镇柜作品" onClick={() => turn(-1)}>
+                        <IconChevronLeft size={17} />
+                      </button>
+                      <span aria-live="polite">
+                        {String(index + 1).padStart(2, "0")}
+                        <small> / {String(photos.length).padStart(2, "0")}</small>
+                      </span>
+                      <button type="button" aria-label="下一件镇柜作品" onClick={() => turn(1)}>
+                        <IconChevronRight size={17} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             <h1>{current ? current.modelName : "你的第一件镇柜之作"}</h1>
             <p>
               {current
@@ -157,36 +180,17 @@ export default function CabinetHeader10({
               )}
               {current && (
                 <button type="button" onClick={() => onDetail(current)}>
+                  <IconCabinet size={17} />
                   查看藏品
                 </button>
               )}
               {current && (
                 <button type="button" onClick={() => onStudio(current)}>
-                  <IconGallery size={16} />
+                  <IconGallery size={17} />
                   海报工坊
                 </button>
               )}
             </div>
-          </div>
-        )}
-        {show && current && (
-          <div className={s.pager}>
-            <button type="button" className={s.fit} onClick={toggleFit} aria-pressed={!!full}>
-              {full ? "铺满" : "全图"}
-            </button>
-            {photos.length > 1 && (
-              <>
-                <span>
-                  {String(index + 1).padStart(2, "0")} / {String(photos.length).padStart(2, "0")}
-                </span>
-                <button type="button" aria-label="上一件镇柜作品" onClick={() => turn(-1)}>
-                  <IconChevronLeft size={18} />
-                </button>
-                <button type="button" aria-label="下一件镇柜作品" onClick={() => turn(1)}>
-                  <IconChevronRight size={18} />
-                </button>
-              </>
-            )}
           </div>
         )}
       </section>

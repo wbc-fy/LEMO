@@ -82,20 +82,54 @@
   font-size: 12px;
   color: #eee;
 }
+.ownerTools,
+.ownerTools a,
+.ownerTools button,
 .bar :global(.lm-btn),
-.hero .tools button,
+.tools button,
 .pager button {
-  background: #17181b6b;
-  backdrop-filter: blur(16px);
-  color: white;
-  border: 1px solid #ffffff45;
-  border-radius: 99px;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: white;
+  cursor: pointer;
   gap: 6px;
-  min-height: 42px;
-  padding: 0 17px;
-  font-weight: 600;
+  text-shadow: 0 1px 5px #0008;
+}
+.ownerTools {
+  background: #0d0e144d;
+  backdrop-filter: blur(18px);
+  border-radius: 13px;
+  gap: 0;
+  cursor: auto;
+}
+.ownerTools button:last-child {
+  position: relative;
+  padding: 0 15px;
+}
+.ownerTools button:last-child::before,
+.pager .fit:not(:only-child)::after,
+.tools button:not(.add) + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 14px;
+  background: #ffffff40;
+}
+.ownerTools button[aria-pressed="true"],
+.bar :global(.lm-btn) {
+  background: #ffffff24;
+  padding: 0 16px;
 }
 .content {
   margin-top: 44px;
@@ -132,40 +166,75 @@
   margin: 0;
 }
 .tools {
-  margin-top: 28px;
-  gap: 10px;
+  margin-top: 24px;
+  gap: 0;
   flex-wrap: wrap;
 }
-.hero .tools button {
-  font-size: 14px;
-  min-height: 46px;
-  padding: 0 20px;
+.tools button {
+  position: relative;
+  padding: 0 clamp(12px, 1.4vw, 22px);
 }
-.hero .tools .add {
+.tools button:first-child:not(.add) {
+  padding-left: 0;
+}
+.tools .add {
   background: var(--lemo-primary);
-  border-color: transparent;
+  margin-right: 8px;
+  padding: 0 20px;
+  font-weight: 650;
+  text-shadow: none;
+  box-shadow: 0 4px 16px #ac00252b;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .pager {
   position: absolute;
   right: 4%;
-  bottom: 10%;
-  gap: 10px;
+  bottom: clamp(32px, 4vw, 64px);
+  background: #10111659;
+  backdrop-filter: blur(14px);
+  border-radius: 12px;
 }
 .pager span {
-  font: 600 14px monospace;
-  letter-spacing: 0.08em;
-  margin-right: 6px;
-  text-shadow: 0 1px 4px #000;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
 }
-.pager button {
-  width: 44px;
-  height: 44px;
-  padding: 0;
+.pager small {
+  font-size: inherit;
+  color: #ffffffb8;
+  font-weight: 400;
 }
-.hero button:hover,
-.hero a:hover {
-  filter: brightness(1.18);
-  border-color: white;
+.pager .fit {
+  position: relative;
+  padding: 0 15px;
+  font-size: 13px;
+}
+.pager .fit:not(:only-child)::after {
+  left: auto;
+  right: 0;
+}
+.hero :is(button, a):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .ownerTools :is(button, a):hover,
+  .tools button:not(.add):hover,
+  .pager button:hover {
+    background: #ffffff1a;
+  }
+  .tools .add:hover {
+    filter: brightness(1.12);
+  }
+}
+.hero :is(button, a):active {
+  opacity: 0.74;
 }
 .navigation {
   display: flex;
@@ -336,7 +405,7 @@
     padding-bottom: 24px;
   }
   .hero:after {
-    background: linear-gradient(#07070bc9, transparent 28%, transparent 42%, #07070be6 95%);
+    background: linear-gradient(#07070bce, transparent 28%, transparent 41%, #07070b78 63%, #07070bf0 96%);
   }
   .picture[data-panorama="false"] {
     left: 0;
@@ -351,7 +420,7 @@
   }
   .content h1 {
     font-size: 31px;
-    margin: 10px 0 6px;
+    margin: 2px 0 6px;
     max-width: 100%;
   }
   .content p,
@@ -367,34 +436,47 @@
   .identity span {
     font-size: 11px;
   }
-  .bar :global(.lm-btn) {
-    padding: 0 9px;
-    min-height: 38px;
-    font-size: 12px;
-    gap: 3px;
+  .ownerTools button:last-child {
+    font-size: 13px;
+    padding: 0 12px;
   }
   .pager {
-    top: 72px;
-    right: 12px;
-    bottom: auto;
-    gap: 4px;
+    position: static;
+    margin-right: -10px;
+    background: transparent;
+    backdrop-filter: none;
+    text-shadow: 0 1px 5px #000;
   }
   .pager button {
-    width: 38px;
-    min-height: 38px;
-    height: 38px;
+    text-shadow: 0 1px 4px #000;
   }
-  .pager span {
+  .pager span,
+  .pager .fit {
     font-size: 12px;
   }
-  .tools {
-    gap: 6px;
-    margin-top: 20px;
+  .pager .fit {
+    padding: 0 10px;
   }
-  .hero .tools button {
+  .kicker {
+    gap: 8px;
+    letter-spacing: 0.14em;
+  }
+  .kicker:before {
+    width: 22px;
+    height: 2px;
+  }
+  .tools {
+    margin-top: 16px;
+  }
+  .tools button {
+    padding: 0 clamp(8px, 3.4vw, 18px);
+    gap: 5px;
     font-size: 13px;
-    min-height: 44px;
-    padding: 0 13px;
+  }
+  .tools .add {
+    padding: 0 clamp(13px, 4vw, 20px);
+    margin-right: 4px;
+    font-size: 14px;
   }
   .navigation {
     margin-bottom: 14px;
@@ -435,7 +517,6 @@
     left: 8px;
     font-size: 11px;
   }
-
 }
 
 .arrange,
@@ -538,24 +619,15 @@
   object-fit: contain;
   object-position: center;
 }
-.pager .fit {
-  width: auto;
-  padding: 0 14px;
-  font-size: 13px;
-}
 @media (max-width: 680px) {
   .hero .picture[data-whole="true"] {
-    top: 110px;
-    height: calc(100% - 310px);
+    top: 66px;
+    height: calc(100% - 290px);
     width: 100%;
     left: 0;
   }
   .hero:has([data-whole="true"]) {
     min-height: clamp(560px, 70svh, 680px);
-  }
-  .pager .fit {
-    padding: 0 10px;
-    font-size: 12px;
   }
   .arrange {
     font-size: 13px;
@@ -575,12 +647,18 @@
 }
 
 @media (min-width: 681px) and (max-width: 850px) {
-  .pager {
-    bottom: 32px;
-    gap: 6px;
+  .content {
+    max-width: 62%;
   }
-  .content { max-width: 54%; }
-  .hero .tools button {
-    padding: 0 14px;
+  .tools button {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 359px) {
+  .tools button:not(.add) svg {
+    display: none;
+  }
+  .kicker:before {
+    display: none;
   }
 }
