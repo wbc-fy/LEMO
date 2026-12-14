@@ -35,6 +35,10 @@ const outDir = arg("--out-dir");
 const cliSynthetic = process.argv.includes("--synthetic");
 const fingerprintsPath = arg("--fingerprints");
 const recoveryPath = arg("--recovery");
+/* 2026-12-14 所有者批准：工具轮 token 用量 partial、但 Provider 调用数已确认的样本，
+   允许进入质量评分；用量单独留档并保留预留，不按 0 计。 */
+const allowPartialUsage = process.argv.includes("--allow-partial-usage");
+const partialUsageEntries = [];
 if (!planIndexPath || !inputsDir || !outDir) {
   console.error(
     "用法：node scripts/p2g-eval-merge.mjs --plan-index <plan-index.json> --inputs <dir> --out-dir <dir> --fingerprints <frozen-fingerprints.json> [--synthetic]",
@@ -484,8 +488,18 @@ for (const [planId, payload] of bySubBatch) {
       reason: "legacy_providerHttpCalls_counts_agent_requests",
     });
   }
-  if (Number(payload?.accounting?.unknownUsage) > 0) {
-    errors.push(`${planId} 存在未知用量样本（不得计入已确认）`);
+  const unknownUsageCount = Number(payload?.accounting?.unknownUsage ?? 0);
+  if (unknownUsageCount > 0) {
+    if (!allowPartialUsage || payload?.accounting?.providerCallsConfirmed !== true) {
+      errors.push(`${planId} 存在未知用量样本（不得计入已确认）`);
+    } else {
+      partialUsageEntries.push({
+        subBatchId: planId,
+        count: unknownUsageCount,
+        providerCallsConfirmed: true,
+        reason: "partial_token_usage_calls_confirmed",
+      });
+    }
   }
 }
 
@@ -630,6 +644,9 @@ for (const mode of PLAN_SCOPE) {
     },
     accounting,
     integrity,
+    partialUsage: partialUsageEntries.filter((item) =>
+      modeManifests.some((manifest) => manifest.subBatchId === item.subBatchId),
+    ),
     groupCounts,
     /* 历史计数差异的对账证据（绑定原始文件指纹），随汇总输出留档。 */
     reconciliation: reconciliations.filter((item) =>
