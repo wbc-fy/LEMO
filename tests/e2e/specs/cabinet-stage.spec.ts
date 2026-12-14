@@ -29,6 +29,9 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
     const input = page.locator("#item-name");
     await input.fill(name);
     await page.locator("input.lm-mpp-file-input").first().setInputFiles("public/toolbox/lm01-preview.webp");
+    await expect(page.locator(".lm-mpp-thumb")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "保存入库", exact: true })).toBeInViewport();
+    await page.locator("summary").filter({ hasText: "海报工坊" }).click();
     await page.getByRole("button", { name: "深空", exact: true }).click();
     await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
     await page.getByRole("button", { name: "保存入库", exact: true }).click();
@@ -125,6 +128,7 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
     .locator("input.lm-mpp-file-input")
     .first()
     .setInputFiles(["public/cabinet/gt.webp", "public/cabinet/blue.webp"]);
+  await page.locator("summary").filter({ hasText: "海报工坊" }).click();
   await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
   await page.getByRole("button", { name: "保存修改" }).click();
   await expect(page.locator("#item-name")).toBeHidden();
