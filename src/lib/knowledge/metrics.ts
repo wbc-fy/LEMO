@@ -307,7 +307,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     const row = obj(raw.citations);
     if (
       !row ||
-      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent"]) ||
+      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent", "citationMissing"]) ||
       !isInt(row.injected, 0, 1000) ||
       !isInt(row.raw, 0, 1000) ||
       !isInt(row.styled, 0, 1000) ||
@@ -318,7 +318,11 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       !isInt(row.unused, 0, 1000) ||
       !isInt(row.emittedSources, 0, 1000) ||
       typeof row.eventSent !== "boolean" ||
+      (row.citationMissing !== undefined && typeof row.citationMissing !== "boolean") ||
       row.eventSent !== (row.emittedSources > 0) ||
+      /* citationMissing 只在本轮注入过证据且没有合法引用时为真；
+         其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
+      (row.citationMissing === true && (row.injected === 0 || row.legal !== 0)) ||
       /* T1：invalid 允许来自"已删除的原始非法引用"，不再要求 ≤ styled；
          其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
       row.legal > row.legalOccurrences ||
@@ -340,6 +344,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       unused: row.unused,
       emittedSources: row.emittedSources,
       eventSent: row.eventSent,
+      ...(row.citationMissing === true ? { citationMissing: true } : {}),
     };
   }
 

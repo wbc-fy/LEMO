@@ -22,6 +22,7 @@ import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
 import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
+import { matchDeterministicAnswer } from "@/lib/knowledge/deterministic";
 import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
 import { emptyKnowledgeMetrics, sanitizeKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
@@ -388,7 +389,11 @@ export async function POST(req: Request) {
         };
         let rawProviderText = "";
         let styledProviderText = "";
+        /** 确定性回答的固定文本；用于引用诊断计数，不冒充 provider 输出。 */
+        let deterministicText = "";
         let injectedEvidenceCount = 0;
+        /** 本轮**最终真正注入**的证据（预算裁剪后）；确定性回答只认这份。 */
+        let injectedEvidenceItems: EvidenceItemOut[] = [];
         /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
         const startedAt = Date.now();
         let firstTokenMs = 0;
@@ -570,6 +575,7 @@ export async function POST(req: Request) {
             injectedEvidenceCount = evidenceMarkers.length;
             const injectedSet = new Set(evidenceMarkers);
             const injectedItems = evidenceItems.filter((item) => injectedSet.has(item.marker));
+            injectedEvidenceItems = injectedItems;
             evidenceInjectedItems = injectedItems.length;
             evidenceInjectedChars = injectedItems.reduce((sum, item) => sum + item.excerpt.length, 0);
             evidenceInjectedTokens = injectedItems.length > 0 ? estimateTokens(renderEvidenceBlock(injectedItems)) : 0;
@@ -600,34 +606,51 @@ export async function POST(req: Request) {
             );
           }
 
-          // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
-          providerStarted = true;
-          for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
-            if (ev.type === "text_delta") {
-              rawProviderText += ev.text;
-              markFirstOutput();
-              /* 顺序不能反：先做文本风格清洗，再做引用过滤。
-                 否则模型输出 `[S(・ω・)9]` 时，styler 删掉颜文字后新拼出的 `[S9]`
-                 会绕过过滤直接推送/落库。过滤器必须作用在最终文本上。 */
-              const styled = styler.push(ev.text);
-              styledProviderText += styled;
-              const safe = citationFilter ? citationFilter.push(styled) : styled;
-              sendText(safe);
-            } else if (ev.type === "tool_start") {
-              markFirstOutput();
-              send("tool_start", { name: ev.name });
-            } else if (ev.type === "tool_result") {
-              toolResults.push({ name: ev.name, result: ev.result });
-              send("tool_result", { name: ev.name, result: ev.result });
-            } else if (ev.type === "usage") {
-              input = ev.input;
-              output = ev.output;
-              /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
-              usageState = ev.state;
-            } else if (ev.type === "provider_timing") {
-              pushTiming(ev.timing);
-            } else if (ev.type === "done") {
-              break;
+          /* P2 确定性回答：精确命中的高频固定问题，直接输出服务端固定答案。
+             前提是本轮**最终注入**的证据里存在该规则 sourceId 的切片；没有证据就
+             回落模型。命中时不调用 provider（providerStarted 保持 false），但仍是
+             一次完整的 Agent 请求：额度、落库、引用事件与结算全部照旧。 */
+          const deterministic =
+            isAnswer && citationSources.length > 0
+              ? matchDeterministicAnswer(question, injectedEvidenceItems)
+              : null;
+          if (deterministic) {
+            const fixed = citationFilter
+              ? citationFilter.push(deterministic.text) + citationFilter.flush()
+              : deterministic.text;
+            markFirstOutput();
+            sendText(fixed);
+            deterministicText = fixed;
+          } else {
+            // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
+            providerStarted = true;
+            for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
+              if (ev.type === "text_delta") {
+                rawProviderText += ev.text;
+                markFirstOutput();
+                /* 顺序不能反：先做文本风格清洗，再做引用过滤。
+                   否则模型输出 `[S(・ω・)9]` 时，styler 删掉颜文字后新拼出的 `[S9]`
+                   会绕过过滤直接推送/落库。过滤器必须作用在最终文本上。 */
+                const styled = styler.push(ev.text);
+                styledProviderText += styled;
+                const safe = citationFilter ? citationFilter.push(styled) : styled;
+                sendText(safe);
+              } else if (ev.type === "tool_start") {
+                markFirstOutput();
+                send("tool_start", { name: ev.name });
+              } else if (ev.type === "tool_result") {
+                toolResults.push({ name: ev.name, result: ev.result });
+                send("tool_result", { name: ev.name, result: ev.result });
+              } else if (ev.type === "usage") {
+                input = ev.input;
+                output = ev.output;
+                /* 以编排器的判定为准：provider 没给过 usage 时 known=false（部分/未知用量） */
+                usageState = ev.state;
+              } else if (ev.type === "provider_timing") {
+                pushTiming(ev.timing);
+              } else if (ev.type === "done") {
+                break;
+              }
             }
           }
           /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号），再判断有效正文。
@@ -675,15 +698,25 @@ export async function POST(req: Request) {
           const validCitationNumbers = citationSources
             .map((citation) => citationMarkerNumber(citation.marker))
             .filter((number): number is number => number !== null);
-          knowledgeMetrics.citations = citationDiagnostics({
-            rawText: rawProviderText,
-            styledText: styledProviderText,
+          /* 确定性回答没有 provider 原始输出：引用诊断直接以固定文本为计数口径，
+             否则 legalOccurrences > styled 会被指标清洗判为自相矛盾。 */
+          const diagnosticRawText = deterministicText || rawProviderText;
+          const diagnosticStyledText = deterministicText || styledProviderText;
+          const diagnostics = citationDiagnostics({
+            rawText: diagnosticRawText,
+            styledText: diagnosticStyledText,
             finalText: text,
             validMarkers: validCitationNumbers,
             usedMarkers: [...usedMarkers],
             injectedCount: injectedEvidenceCount,
             emittedSources: finalCitations.length,
           });
+          /* P2 引用后置校验：本轮注入过证据、但正文一个合法编号都没用时，只记
+             citationMissing 供审计；绝不伪造引用，也不自动补挂未使用的来源。 */
+          knowledgeMetrics.citations =
+            injectedEvidenceCount > 0 && usedMarkers.size === 0
+              ? { ...diagnostics, citationMissing: true }
+              : diagnostics;
           if (finalCitations.length > 0) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
             send("citations", { citations: toClientCitations(finalCitations) });
