@@ -41,6 +41,16 @@ export function removeBackground(
     for (let i = 0; i < 12; i++) {
       const x = Math.floor((i * (width - 1)) / 11);
       const y = Math.floor((i * (height - 1)) / 11);
+      // 边缘色差大时整张保留，避免从不同颜色的起点侵蚀主体。
+      for (const index of [x, count - width + x, y * width, y * width + width - 1]) {
+        for (let channel = 0; channel < 4; channel++) {
+          if (Math.abs(pixels[index * 4 + channel] - pixels[channel]) > 23) return false;
+        }
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = Math.floor((i * (width - 1)) / 11);
+      const y = Math.floor((i * (height - 1)) / 11);
       fill(x);
       fill(count - width + x);
       fill(y * width);
@@ -50,25 +60,4 @@ export function removeBackground(
   }
   for (let i = 0; i < end; i++) pixels[queue[i] * 4 + 3] = 0;
   return true;
-}
-
-// 首件放在最后一排中央，其他展品按行错落排布。
-export function lineup(n: number) {
-  if (!n) return [];
-  const cols = Math.ceil(Math.sqrt(n * 1.7));
-  const rows = Math.ceil(n / cols);
-  const slots: { x: number; y: number; w: number; h: number }[] = [];
-  for (let row = 0; row < rows; row++) {
-    const size = Math.ceil((n - slots.length) / (rows - row));
-    for (let i = 0; i < size; i++) {
-      slots.push({ x: (i + 0.5) / size, y: (row + 1) / rows, w: 1 / size, h: 1 / rows });
-    }
-  }
-  const center = slots.reduce(
-    (best, s, i) =>
-      Math.abs(s.x - 0.5) + 1 - s.y < Math.abs(slots[best].x - 0.5) + 1 - slots[best].y ? i : best,
-    0,
-  );
-  slots.unshift(...slots.splice(center, 1));
-  return slots;
 }

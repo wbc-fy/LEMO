@@ -163,8 +163,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       {studio && !canManage && (
         <dialog className={styles.studio} aria-label="海报工坊"
           ref={d=>{if(d && !d.open)d.showModal()}} onClose={()=>setStudio("")}>
-          <button type="button" className={styles.back} onClick={()=>setStudio("")}>返回展柜 ×</button>
-          <CabinetStage models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
+          <CabinetStage onClose={()=>setStudio("")} models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
             author={owner.name} own={mode==="own"}/>
         </dialog>
       )}

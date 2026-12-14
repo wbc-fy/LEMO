@@ -1,6 +1,6 @@
 import { storageGet, storageSet } from "@/lib/utils";
 import type { OwnedModel } from "@/lib/types";
-import { lineup, removeBackground } from "./matte";
+import { removeBackground } from "./matte";
 
 export const themes = [
   ["日蚀", "#100f11", "#ff3920", "#fffaf4", "ECLIPSE"],
@@ -11,7 +11,7 @@ export const themes = [
 ];
 export type Print = { src: string; title: string; id: string; preset?: Settings };
 export type Settings = { theme: number; original: boolean; cuts: [number, number][] };
-export const defaults: Settings = { theme: 0, original: false, cuts: [] };
+export const defaults: Settings = { theme: 0, original: true, cuts: [] };
 
 // 只保存本机展台参数。按主人、藏品和选中照片隔离，不复制照片或修改公开记录。
 function presetKey(m: OwnedModel) {
@@ -107,139 +107,145 @@ function prepare(image: HTMLImageElement, settings: Settings, bound: number) {
 
 export async function paint(
   canvas: HTMLCanvasElement,
-  items: Print[],
+  item: Print,
   author: string,
   settings: Settings,
   signal: AbortSignal,
 ) {
-  const group = items.length > 1;
-  const w = (canvas.width = group ? 2400 : 1440);
-  const h = (canvas.height = group ? 1600 : 1800);
+  const w = (canvas.width = 1440);
+  const h = (canvas.height = 1800);
+  const img = await load(item.src, signal);
+  if (signal.aborted) throw new Error("已取消");
+  const { plate, cut, left, top, sw, sh } = prepare(img, settings, w);
   const c = canvas.getContext("2d")!;
   const [, bg, accent, ink, label] = themes[settings.theme];
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
-  const glow = c.createRadialGradient(w * 0.5, h * 0.39, 0, w * 0.5, h * 0.39, w * 0.65);
-  glow.addColorStop(0, accent + "6b");
-  glow.addColorStop(1, bg + "00");
-  c.fillStyle = glow;
-  c.fillRect(0, 0, w, h);
-  const sun = c.createLinearGradient(0, h * 0.1, 0, h * 0.7);
-  sun.addColorStop(0, accent);
-  sun.addColorStop(0.52, accent);
-  sun.addColorStop(1, accent + "45");
-  c.fillStyle = sun;
-  c.beginPath();
-  if (settings.theme === 3) {
-    for (let i = 0; i < 3; i++) {
-      const x = w * (0.19 + i * 0.19);
-      c.moveTo(x, h * 0.67);
-      c.lineTo(x + w * 0.16, h * 0.67);
-      c.lineTo(x + w * 0.32, h * 0.12);
-      c.lineTo(x + w * 0.16, h * 0.12);
-      c.closePath();
-    }
-  } else if (settings.theme === 4) {
-    c.roundRect(w * 0.23, h * 0.1, w * 0.54, h * 0.62, [w * 0.27, w * 0.27, 0, 0]);
-  } else c.arc(w / 2, h * 0.394, h * 0.31, 0, Math.PI * 2);
-  c.fill();
-  if (settings.theme === 2) {
-    c.strokeStyle = "#adcfff";
-    c.lineWidth = 3;
+  if (cut) {
+    const glow = c.createRadialGradient(w * 0.5, h * 0.39, 0, w * 0.5, h * 0.39, w * 0.65);
+    glow.addColorStop(0, accent + "6b");
+    glow.addColorStop(1, bg + "00");
+    c.fillStyle = glow;
+    c.fillRect(0, 0, w, h);
+    const sun = c.createLinearGradient(0, h * 0.1, 0, h * 0.7);
+    sun.addColorStop(0, accent);
+    sun.addColorStop(0.52, accent);
+    sun.addColorStop(1, accent + "45");
+    c.fillStyle = sun;
     c.beginPath();
-    c.ellipse(w * 0.5, h * 0.42, w * 0.47, h * 0.09, -0.4, 0, Math.PI * 2);
-    c.stroke();
-  }
-
-  // 金属台沿与台面分层，底部留出铭牌空间。
-  const floor = h * 0.73;
-  const metal = c.createLinearGradient(0, 0, w, 0);
-  for (const [i, color] of ["#111", "#767676", "#222", "#444", "#151515"].entries())
-    metal.addColorStop(i / 4, color);
-  const deck = c.createLinearGradient(0, floor - h * 0.045, 0, floor + h * 0.045);
-  deck.addColorStop(0, "#666261");
-  deck.addColorStop(0.46, "#383635");
-  deck.addColorStop(1, "#161617");
-  for (const offset of [36, 0]) {
-    c.fillStyle = offset ? metal : settings.theme === 1 ? "#fff" : deck;
-    c.beginPath();
-    c.ellipse(w / 2, floor + offset, w * 0.46, h * 0.045, 0, 0, Math.PI * 2);
+    if (settings.theme === 3) {
+      for (let i = 0; i < 3; i++) {
+        const x = w * (0.19 + i * 0.19);
+        c.moveTo(x, h * 0.67);
+        c.lineTo(x + w * 0.16, h * 0.67);
+        c.lineTo(x + w * 0.32, h * 0.12);
+        c.lineTo(x + w * 0.16, h * 0.12);
+        c.closePath();
+      }
+    } else if (settings.theme === 4) {
+      c.roundRect(w * 0.23, h * 0.1, w * 0.54, h * 0.62, [w * 0.27, w * 0.27, 0, 0]);
+    } else c.arc(w / 2, h * 0.394, h * 0.31, 0, Math.PI * 2);
     c.fill();
-    if (!offset) {
-      c.strokeStyle = ink;
+    if (settings.theme === 2) {
+      c.strokeStyle = "#adcfff";
       c.lineWidth = 3;
+      c.beginPath();
+      c.ellipse(w * 0.5, h * 0.42, w * 0.47, h * 0.09, -0.4, 0, Math.PI * 2);
       c.stroke();
     }
-  }
-  let drawn = 0,
-    framed = 0;
-  let rect = { x: 0, y: 0, width: 0, height: 0 };
-  const slots = lineup(items.length);
-  for (let i = 0; i < items.length; i++) {
-    if (signal.aborted) throw new Error("已取消");
-    const slot = slots[i];
-    const cx = w * (0.06 + 0.88 * slot.x);
-    const bottom = h * (0.1 + 0.63 * slot.y);
-    const maxW = w * 0.86 * slot.w;
-    const maxH = h * 0.61 * slot.h;
-    try {
-      const img = await load(items[i].src, signal);
-      if (signal.aborted) throw new Error("已取消");
-      const { plate, cut, left, top, sw, sh } = prepare(
-        img,
-        group && !settings.original ? (items[i].preset ?? settings) : settings,
-        Math.ceil(Math.max(maxW, maxH)),
-      );
-      const ratio = Math.min(maxW / sw, maxH / sh);
-      const width = sw * ratio,
-        height = sh * ratio;
-      const x = cx - width / 2,
-        y = bottom - height;
-      rect = {
-        x: x - left * ratio,
-        y: y - top * ratio,
-        width: plate.width * ratio,
-        height: plate.height * ratio,
-      };
-      c.fillStyle = "#0009";
+
+    // 金属台沿与台面分层，底部留出铭牌空间。
+    const floor = h * 0.73;
+    const metal = c.createLinearGradient(0, 0, w, 0);
+    for (const [i, color] of ["#111", "#767676", "#222", "#444", "#151515"].entries())
+      metal.addColorStop(i / 4, color);
+    const deck = c.createLinearGradient(0, floor - h * 0.045, 0, floor + h * 0.045);
+    deck.addColorStop(0, "#666261");
+    deck.addColorStop(0.46, "#383635");
+    deck.addColorStop(1, "#161617");
+    for (const offset of [36, 0]) {
+      c.fillStyle = offset ? metal : settings.theme === 1 ? "#fff" : deck;
       c.beginPath();
-      c.ellipse(cx, bottom, width * 0.45, height * 0.025, 0, 0, Math.PI * 2);
+      c.ellipse(w / 2, floor + offset, w * 0.46, h * 0.045, 0, 0, Math.PI * 2);
       c.fill();
-      c.save();
-      if (!cut) {
-        framed++;
-        c.beginPath();
-        c.roundRect(x, y, width, height, Math.min(width, height) * 0.035);
-        c.clip();
+      if (!offset) {
+        c.strokeStyle = ink;
+        c.lineWidth = 3;
+        c.stroke();
       }
-      c.drawImage(plate, left, top, sw, sh, x, y, width, height);
-      c.restore();
-      drawn++;
-    } catch {
-      if (signal.aborted) throw new Error("已取消");
     }
   }
-  if (!drawn) throw new Error("照片暂时无法使用，请换一张重试");
+
+  // 原照用完整画幅，横竖图多出的空间用柔焦底图延展。仅对去底素材使用展台。
+  const area = cut ? 0.86 * w : w;
+  const ratio = Math.min(area / sw, (cut ? 0.61 * h : w) / sh);
+  const width = sw * ratio;
+  const height = sh * ratio;
+  const x = (w - width) / 2;
+  const y = cut ? h * 0.73 - height : (w - height) / 2;
+  const rect = {
+    x: x - left * ratio,
+    y: y - top * ratio,
+    width: plate.width * ratio,
+    height: plate.height * ratio,
+  };
+  if (cut) {
+    c.fillStyle = "#0008";
+    c.beginPath();
+    c.ellipse(w / 2, h * 0.73, width * 0.45, height * 0.025, 0, 0, Math.PI * 2);
+    c.fill();
+  } else if (sw !== sh) {
+    c.save();
+    c.filter = "blur(56px)";
+    c.globalAlpha = 0.5;
+    c.drawImage(plate, -80, -80, w + 160, w + 160);
+    c.restore();
+  }
+  c.drawImage(plate, left, top, sw, sh, x, y, width, height);
+  if (!cut) {
+    const shade = c.createLinearGradient(0, 0, 0, w);
+    shade.addColorStop(0, bg + "dd");
+    shade.addColorStop(0.24, bg + "00");
+    shade.addColorStop(0.72, bg + "00");
+    shade.addColorStop(1, bg);
+    c.fillStyle = shade;
+    c.fillRect(0, 0, w, w);
+  }
   c.fillStyle = ink;
-  c.font = "900 48px Arial";
-  c.fillText("LEMO", w * 0.06, 100);
+  c.font = "italic 900 66px Arial";
+  c.fillText("LEMO", 80, 120);
   c.textAlign = "right";
-  c.font = "32px monospace";
-  c.fillText(label + "  /  " + String(drawn).padStart(3, "0"), w * 0.94, 98);
+  c.font = "bold 36px monospace";
+  c.fillText(label.split("").join(" "), w - 84, 110);
   c.textAlign = "left";
   c.fillStyle = accent;
-  c.fillRect(w * 0.06, h * 0.83, 72, 10);
+  c.fillRect(84, 1440, 112, 12);
   c.fillStyle = ink;
-  c.font = "700 92px sans-serif";
-  let title = group ? "全员集结" : items[0].title || "未命名藏品";
-  while (c.measureText(title).width > w * 0.87) title = Array.from(title).slice(0, -2).join("") + "…";
-  c.fillText(title, w * 0.06, h * 0.91);
-  c.font = "38px sans-serif";
-  c.fillText(
-    author + "   /   " + (group ? drawn + " 件藏品" : "实体收藏"),
-    w * 0.06,
-    h * 0.965,
-    w * 0.88,
-  );
-  return { rect, drawn, framed };
+  let title = item.title.trim() || "未命名藏品";
+  for (let size = 98; size >= 68; size -= 2) {
+    c.font = "700 " + size + "px sans-serif";
+    if (c.measureText(title).width <= w - 168) break;
+  }
+  while (c.measureText(title).width > w - 168) title = Array.from(title).slice(0, -2).join("") + "…";
+  c.fillText(title, 80, 1594);
+  c.font = "46px sans-serif";
+  c.fillText(author + "    /    实体收藏", 84, 1710, w - 420);
+  c.fillStyle = accent;
+  c.beginPath();
+  if (settings.theme === 3) {
+    for (let i = 0; i < 3; i++) c.fillRect(1250 + i * 36, 1650, 21, 74);
+  } else if (settings.theme === 4) {
+    c.roundRect(1252, 1628, 100, 100, [50, 50, 0, 0]);
+  } else {
+    c.arc(1300, 1678, 53, 0, Math.PI * 2);
+  }
+  c.fill();
+  if (settings.theme === 2) {
+    c.strokeStyle = ink;
+    c.lineWidth = 4;
+    c.beginPath();
+    c.ellipse(1300, 1678, 84, 22, -0.45, 0, Math.PI * 2);
+    c.stroke();
+  }
+  return { rect, framed: !cut };
 }

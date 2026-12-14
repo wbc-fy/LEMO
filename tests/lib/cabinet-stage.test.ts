@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineup, removeBackground } from "../../src/features/cabinet/matte";
+import { removeBackground } from "../../src/features/cabinet/matte";
 
 import { exhibition, featuredIds } from "../../src/features/cabinet/featured";
 import { mockOwnedModels } from "../../src/lib/mock/cabinet";
@@ -43,9 +43,11 @@ describe("展柜布展", () => {
     expect(removeBackground(pixels, 3, 3)).toBe(false);
     expect(pixels.every((n) => n === 255)).toBe(true);
   });
-  it.each([0, 1, 2, 3, 5, 12, 80, 128])("%i 件均有独立展位", (n) => {
-    const slots = lineup(n);
-    expect(new Set(slots.map((s) => s.x + "," + s.y)).size).toBe(n);
-    expect(slots.every((s) => s.x >= 0 && s.x <= 1 && s.y > 0 && s.y <= 1.000001)).toBe(true);
+  it("边缘有多种颜色时保留原照", () => {
+    const pixels = new Uint8ClampedArray(100).fill(255);
+    for (let i = 0; i < 12; i++) pixels[i * 4] = 0;
+    pixels[12 * 4 + 1] = 0;
+    expect(removeBackground(pixels, 5, 5)).toBe(false);
+    expect(pixels.filter((_, i) => i % 4 === 3).every((a) => a === 255)).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { test, expect } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
-test("展台预览、入柜和全员集结", async ({ page }) => {
+test("展台预览、入柜和单件海报切换", async ({ page }) => {
   const broken: string[] = [];
   page.on("response", (r) => {
     if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
@@ -43,18 +43,25 @@ test("展台预览、入柜和全员集结", async ({ page }) => {
     await expect(page.locator("canvas[aria-label='" + name + "']")).toBeVisible();
     if (name === "巡检机") await page.getByRole("button", { name: /返回展柜/ }).click();
   }
-  await page.getByRole("button", { name: /全员集结/ }).click();
-  await expect(page.getByText(/已入画 [2-9]/)).toBeVisible();
+  const studio = page.getByRole("dialog", { name: "海报工坊" });
+  await studio.getByRole("button", { name: "下一件", exact: true }).click();
+  await expect(studio.locator("canvas")).toHaveAttribute("aria-label", "巡检机");
+  await studio.getByRole("button", { name: "日蚀" }).click();
+  await studio.getByRole("button", { name: "上一件", exact: true }).click();
+  await expect(studio.locator("canvas")).toHaveAttribute("aria-label", "探索者");
+  await expect(studio.getByRole("button", { name: "深空" })).toHaveAttribute("aria-pressed", "true");
   for (const width of [360, 390, 960, 1280]) {
     await page.setViewportSize({ width, height: 840 });
+    await expect(studio.getByRole("button", { name: "导出海报" })).toBeInViewport();
+    expect(await studio.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await page
       .getByRole("region", { name: "藏品展台" })
-      .screenshot({ path: "e2e-artifacts/group-" + width + ".png", animations: "disabled" });
+      .screenshot({ path: "e2e-artifacts/poster-" + width + ".png", animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出海报" }).click();
-  expect((await pending).suggestedFilename()).toBe("LEMO-全员集结.png");
+  expect((await pending).suggestedFilename()).toBe("LEMO-藏品.png");
   await page.getByRole("button", { name: /返回展柜/ }).click();
   await page.getByRole("button", { name: "布展", exact: true }).click();
   await page.getByRole("button", { name: "选择 巡检机" }).click();
