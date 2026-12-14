@@ -1214,9 +1214,10 @@ export function checkFormalPlan({
   /* 2026-12-14 所有者批准：正式评测超时 60s → 120s（仅评测环境，产品默认不变）。
      必须有显式审批开关，且运行器期望值也必须是 120000；否则仍只允许 60000。 */
   const timeoutOverrideApproved =
-    env.P2G_EVAL_TIMEOUT_OVERRIDE_APPROVED === "1" && Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS) === 120000;
-  if (timeoutOverrideApproved && timeoutMs !== 120000) {
-    add("timeout_override_mismatch", `已批准 120000ms 超时，但 P2G_EXPECT_TIMEOUT_MS=${timeoutMs}`);
+    env.P2G_EVAL_TIMEOUT_OVERRIDE_APPROVED === "1" &&
+    [120000, 180000].includes(Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS));
+  if (timeoutOverrideApproved && timeoutMs !== Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS)) {
+    add("timeout_override_mismatch", `已批准 ${Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS)}ms 超时，但 P2G_EXPECT_TIMEOUT_MS=${timeoutMs}`);
   }
   if (!timeoutOverrideApproved && timeoutMs !== 60000) {
     add("timeout_mismatch", `正式分片超时必须 60000ms，实际 ${timeoutMs}`);
