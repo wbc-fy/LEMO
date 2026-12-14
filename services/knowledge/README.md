@@ -33,14 +33,21 @@ curl -s http://127.0.0.1:8091/healthz
 
 ## 3. 语料、授权与模式
 
-- **正式模式（默认）**：语料根固定 `docs/help`、前缀固定 `docs/help/`；传 `--root/--prefix` 直接 exit 2。
+- **正式模式（默认）**：`KNOWLEDGE_NAMESPACE` 未设置时语料根固定 `docs/help`、前缀固定 `docs/help/`；传 `--root/--prefix` 直接 exit 2。
+- **第二个正式命名空间 `docs/models`**：同一代码与镜像，设置
+  `KNOWLEDGE_NAMESPACE=docs/models` 与 `KNOWLEDGE_CORPUS_ROOT`（默认 `/app/docs/models`），
+  前缀自动切到 `docs/models/`；授权清单默认 `corpus/models-authorizations.json`。
+  `docs/help` 的根目录、前缀、授权清单、冻结索引与默认值完全不变。
 - **夹具/草案诊断**：必须 `--mode fixture|diagnostic --root <独立目录>`，且 `--db` 不能是正式默认库。
 - **模式持久化**：`mode`（formal/fixture/diagnostic）与 `namespace` 写在 SQLite meta 里；
   同一库换模式打开直接报 `IndexModeMismatch`；正式服务拒绝 fixture/diagnostic 索引（不靠 cwd/默认路径猜）。
-- 授权清单 `corpus/authorizations.json` 字段：
+- 授权清单 `corpus/authorizations.json`（`docs/help`）与
+  `corpus/models-authorizations.json`（`docs/models`）字段：
   `source_id / approved / approver / approved_at / license / scope / version / content_sha256`。
   - `approved` 必须是布尔值（`"false"` 字符串会被拒绝）；
-  - `scope` 只允许 `public-user-help`；`license` 只允许 `project / licensed / public-domain`；
+  - `scope` 全局白名单为 `public-user-help / public-model-knowledge`，且**按命名空间绑定**：
+    `docs/help` 只接受 `public-user-help`，`docs/models` 只接受 `public-model-knowledge`；
+  - `license` 只允许 `project / licensed / public-domain`；
   - `approved_at/source_updated_at` 为 `YYYY-MM-DD`，`version` 匹配 `[A-Za-z0-9._-]{1,64}`，
     `content_sha256` 为 64 位小写十六进制。
 - `content_sha256` 是**文件字节**的 SHA-256；文件改动后旧授权失效（导入失败并下线旧索引）。
@@ -64,6 +71,12 @@ python cli.py --db data/knowledge.db import --auth corpus/authorizations.json
 
 # 夹具模式（独立库 + 显式 root）
 python cli.py --db /tmp/fixture.db --mode fixture --root ../fixtures/corpus import --auth /tmp/auth.json
+
+# docs/models 正式命名空间（容器内；本机需把 KNOWLEDGE_CORPUS_ROOT 指向仓库 docs/models）
+KNOWLEDGE_NAMESPACE=docs/models KNOWLEDGE_CORPUS_ROOT=/app/docs/models \
+  python cli.py --db /data/knowledge-models.db --mode formal --namespace docs/models \
+  --embedder onnx --model-dir /models/bge-small-zh-v1.5 \
+  import --auth corpus/models-authorizations.json
 
 python cli.py --db data/knowledge.db remove --source-id docs/help/build.md
 python cli.py --db data/knowledge.db rebuild-fts
@@ -106,6 +119,7 @@ POST /v1/retrieve
 ```
 
 - `product_ids` 非空 → **400**（P1-A 不支持结构化产品过滤，明确拒绝而不是静默忽略）。
+- `domain` 接受 `help` / `models`；服务实际返回哪个命名空间由启动时的 `KNOWLEDGE_NAMESPACE` 决定。
 - `top_k` 1–10，默认 5；查询 1–500 字。
 - `evidence_status`：`sufficient / insufficient / conflict / none`。
   **`sufficient` 是检索启发式状态（覆盖率 ≥0.6），不是事实可信度**，P2 不得作为唯一放行依据。

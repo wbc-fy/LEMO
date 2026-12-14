@@ -16,4 +16,4 @@
 | HG 流星号、HG Ryusei-Go | [2314546 格雷兹改二](https://manual.bandai-hobby.net/menus/detail/771)与 [2359294 弗劳洛斯高达](https://manual.bandai-hobby.net/menus/detail/790) | 追问基础机体或品番。不可直接选排在前面的商品。 |
 | 巴巴托斯高达 | [HG 1/144](https://manual.bandai-hobby.net/menus/detail/758)与[第二批 MG 1/100 档案](batch-2.json) | 确认系列或比例后再解析。另有第六形态、天狼座和天狼王，不能混为一个品番。 |
 
-只收录书目式商品事实和检索词，不转载图片、说明书或介绍正文。未取得图文转载许可，发布状态保持待审。各档案未声明任何改件适配关系，本表的区分示例也不计入 P4 实装证据或抽验数量。
+只收录书目式商品事实和检索词，不转载图片、说明书或介绍正文。2026-12-15 所有者批准本批 105 款以事实摘要（`public-domain`）进入 `docs/models` 正式索引；正式授权、审批人与逐文件哈希见 [models-authorizations.json](../../services/knowledge/corpus/models-authorizations.json)。各档案未声明任何改件适配关系，本表的区分示例也不计入 P4 实装证据或抽验数量。

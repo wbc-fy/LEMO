@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from .config import (
     MIN_VECTOR_SCORE as MIN_VECTOR_SCORE_CONFIG,
     HYBRID_KEYWORD_OVERRIDE,
     KEYWORD_SUFFICIENT,
+    MODELS_NAMESPACE,
     VECTOR_SUFFICIENT,
     MAX_EXCERPT_CHARS,
     MAX_EXCERPT_TOKENS,
@@ -340,6 +342,74 @@ def _rrf(keyword: list[Candidate], vector: list[Candidate], vector_weight: float
     return ordered
 
 
+ITEM_NO_RE = re.compile(r"(?<!\d)\d{7}(?!\d)")
+# 精确名称边界：中日文/假名/字母数字都算"词内"，避免"神高达"命中"地狱死神高达"。
+_WORD_CHAR = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaffa-z0-9]")
+
+
+def _exact_phrase_in_text(query: str, text: str) -> bool:
+    """查询串出现在文本里，且两侧不是词内字符；避免长名称的子串误命中。"""
+    start = 0
+    while True:
+        index = text.find(query, start)
+        if index < 0:
+            return False
+        before = text[index - 1] if index > 0 else ""
+        after = text[index + len(query)] if index + len(query) < len(text) else ""
+        if not _WORD_CHAR.match(before) and not _WORD_CHAR.match(after):
+            return True
+        start = index + 1
+
+
+def _models_exact_rerank(
+    selected: list[Candidate],
+    normalized_query: str,
+    keyword: list[Candidate],
+    vector: list[Candidate],
+    top_k: int,
+) -> list[Candidate]:
+    """docs/models：品番精确命中与完整名称精确命中必须排前。
+
+    BGE-small-zh 对纯数字和日文名的余弦偏低，RRF 的向量权重会把"另一个品番/另一个
+    同名机体"排到第一。这里只做**确定性精确匹配**重排：
+    - 7 位品番必须完整出现在候选 token 里；
+    - 查询串必须完整出现在候选文本里（用于英文名/日文名/中文全名）。
+    不改 docs/help 的融合、阈值或候选集，只在 docs/models 命名空间启用。
+    """
+    if len(normalized_query) < 2:
+        return selected
+    pool: dict[str, Candidate] = {}
+    for candidate in [*keyword, *vector, *selected]:
+        pool.setdefault(candidate.chunk_id, candidate)
+
+    identifiers = set(ITEM_NO_RE.findall(normalized_query))
+    id_exact = [
+        candidate
+        for candidate in pool.values()
+        if identifiers & set(candidate.tokens.split())
+    ]
+    id_exact.sort(key=lambda item: (-item.coverage, item.chunk_id))
+    id_ids = {candidate.chunk_id for candidate in id_exact}
+
+    text_exact = [
+        candidate
+        for candidate in pool.values()
+        if candidate.chunk_id not in id_ids
+        and _exact_phrase_in_text(normalized_query, text_utils.normalize(candidate.text))
+    ]
+    text_exact.sort(key=lambda item: (-item.coverage, item.chunk_id))
+
+    exact = id_exact + text_exact
+    if not exact:
+        return selected
+    exact_ids = {candidate.chunk_id for candidate in exact}
+    for candidate in exact:
+        candidate.score = max(candidate.score, 1.0)
+        if candidate.keyword_score is None:
+            candidate.keyword_score = round(candidate.coverage, 4)
+    return (exact + [item for item in selected if item.chunk_id not in exact_ids])[:top_k]
+
+
 def retrieve_engine(
     store: Store,
     query: str,
@@ -360,6 +430,10 @@ def retrieve_engine(
     deadline = _deadline(timeout_ms)
     normalized = text_utils.normalize_query(query)
     terms = set(text_utils.query_terms(normalized))
+    # docs/models 的日文名不在冻结 CJK 分词范围内；只在标准分词为空时补假名词元，
+    # 让纯日文查询进入向量召回。docs/help 永不走到这里。
+    if not terms and store.namespace == MODELS_NAMESPACE:
+        terms = set(text_utils.models_query_terms(normalized))
     # G13 整改（R1）：意图与边界说明必须在**任何**返回路径之前算好，
     # 否则纯标点/无有效检索词会在下面提前 return 时引用未定义变量（HTTP 500）。
     request_intent = analyse_request_intent(normalized)
@@ -437,6 +511,8 @@ def retrieve_engine(
         # 融合只收"有一定信息量"的关键词候选，防止低覆盖率噪声挤掉向量命中。
         strong_keyword = [item for item in keyword if item.coverage >= HYBRID_KEYWORD_MIN]
         selected = _rrf(strong_keyword[:RECALL_POOL], vector[:RECALL_POOL])[:top_k]
+    if store.namespace == MODELS_NAMESPACE:
+        selected = _models_exact_rerank(selected, normalized, keyword, vector, top_k)
 
     _check(deadline)
     counter = embedder.count_tokens if embedder is not None and hasattr(embedder, "count_tokens") else text_utils.count_tokens
@@ -504,6 +580,23 @@ def retrieve_engine(
         weak_vector = max_semantic < VECTOR_SUFFICIENT_SCORE
         strong_keyword = max_coverage >= HYBRID_KEYWORD_OVERRIDE
         if weak_vector and not strong_keyword:
+            # docs/models 的日文名走 BGE-small-zh 时余弦天然偏低（实测 0.41）；
+            # 阈值保持冻结值不变，但对假名查询返回候选并显式标 insufficient，
+            # 不把"低置信但仍是正确型号"误判成 empty。docs/help 不走这个分支。
+            if (
+                store.namespace == MODELS_NAMESPACE
+                and hits
+                and text_utils.contains_kana(normalized)
+            ):
+                return RetrievalResult(
+                    "ok",
+                    "insufficient",
+                    version,
+                    hits,
+                    len(terms),
+                    elapsed,
+                    boundary_note=boundary_note,
+                )
             return RetrievalResult(
                 "empty", "none", version, [], len(terms), elapsed, boundary_note=boundary_note
             )

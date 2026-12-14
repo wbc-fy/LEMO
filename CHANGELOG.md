@@ -105,6 +105,14 @@
 
 - 投稿可按机体登记声明、安装条件和公开出处。作者自报不能提升为实测确认，作品或机体变更后旧实测保守失效。
 - 详情页与反查实时核验发布状态，草稿关联仅作者及超管可读。复用原关联表，未写入真实适配断言。[审计与复验](docs/audit/2026-12-13-p4-part-fits.md)。
+## 未发布 · P3 专业模型知识库正式接入（2026-12-15）
+
+- **正式审批**：`docs/models` 175 篇语料（105 篇型号事实摘要 + 70 篇编辑部教程）生成正式授权清单，审批人 `LEMO 所有者`、日期 2026-12-15、scope `public-model-knowledge`；档案 license=`public-domain`、教程 `project`，逐文件 SHA-256。**不是**诊断夹具授权。
+- **第二命名空间**：同一代码/镜像支持 `KNOWLEDGE_NAMESPACE=docs/models` + `KNOWLEDGE_CORPUS_ROOT`（默认 `/app/docs/models`），CLI 自动切前缀与授权清单；scope 按命名空间绑定，跨命名空间复用直接拒绝。`docs/help` 的根目录、前缀、授权清单、冻结值与索引逻辑不变。
+- **正式索引**：容器内 ONNX BGE-small-zh-v1.5 建成 175 docs / 245 chunks / 245 vectors，`index_version` 见 [manifest](docs/audit/experiments/p3-formal-index-2026-12/manifest.json)；独立库 `.p3-index/knowledge-models.db`，P2 冻结库未改动。
+- **检索验证**：23/23 通过（8 型号识别、4 版本澄清、3 歧义、8 教程主题），零生成模型调用；日文名因 BGE 余弦偏低返回候选并标 `insufficient`，品番/全名用确定性精确重排。
+- **回归**：`python -m pytest services/knowledge/tests -q` 收集 304 条，295 passed / 9 skipped / 0 failed。
+- **未完成**：Next/RC 的来源注册表、`source_type` 契约、站内落地页与双命名空间配置尚未接线；详见 [P3 正式接入审计](docs/audit/2026-12-15-p3-formal-integration.md)。
 
 ## 未发布 · P3 模型档案与制作知识隔离验证（2026-12-13）
 

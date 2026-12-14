@@ -31,7 +31,12 @@ from knowledge.config import (
     DEFAULT_ENGINE,
     DEFAULT_TOP_K,
     FORMAL_NAMESPACE,
+    FORMAL_NAMESPACES,
     FORMAL_SOURCE_PREFIX,
+    MODELS_CORPUS_ROOT_DEFAULT,
+    MODELS_CORPUS_ROOT_ENV,
+    MODELS_NAMESPACE,
+    MODELS_SOURCE_PREFIX,
     MODEL_REVISION,
 )
 from knowledge.embedding import Embedder, EmbeddingError, HashEmbedder, load_embedder
@@ -41,6 +46,7 @@ from knowledge.importer import (
     load_authorizations,
     load_authorizations_bytes,
     remove_by_source_id,
+    validate_scope_binding,
 )
 from knowledge.retrieval import retrieve_engine
 from knowledge.lexical import retrieve
@@ -61,6 +67,8 @@ def _detect_repo_root() -> Path:
 REPO_ROOT = _detect_repo_root()
 FORMAL_ROOT = REPO_ROOT / "docs" / "help"
 FORMAL_AUTH = Path(__file__).resolve().parent / "corpus" / "authorizations.json"
+# docs/models 的正式授权清单与默认容器根目录；docs/help 的常量不动。
+MODELS_AUTH = Path(__file__).resolve().parent / "corpus" / "models-authorizations.json"
 # 守卫只针对「仓库开发默认库」，不用 env 派生值：容器里 KNOWLEDGE_DB 指向正式库，
 # 夹具模式复用它时应由 namespace 校验兜底（见 Store._verify_mode）。
 DEV_DEFAULT_DB = REPO_ROOT / "data" / "knowledge.db"
@@ -93,12 +101,34 @@ def _section_matches(hit_section: str, expected: str) -> bool:
     return text_utils.normalize(hit_section) == text_utils.normalize(expected)
 
 
+def formal_namespace(override: str | None = None) -> str:
+    """正式模式命名空间：显式参数 > KNOWLEDGE_NAMESPACE > 冻结默认 docs/help。"""
+    return override or os.getenv("KNOWLEDGE_NAMESPACE", FORMAL_NAMESPACE)
+
+
+def formal_corpus_root(namespace: str) -> Path:
+    """docs/models 用 KNOWLEDGE_CORPUS_ROOT（默认 /app/docs/models）；docs/help 原样。"""
+    if namespace == MODELS_NAMESPACE:
+        return Path(os.getenv(MODELS_CORPUS_ROOT_ENV, str(MODELS_CORPUS_ROOT_DEFAULT)))
+    if namespace == FORMAL_NAMESPACE:
+        return FORMAL_ROOT
+    raise CliError(f"正式模式只支持 {sorted(FORMAL_NAMESPACES)}，收到：{namespace}")
+
+
+def formal_source_prefix(namespace: str) -> str:
+    return MODELS_SOURCE_PREFIX if namespace == MODELS_NAMESPACE else FORMAL_SOURCE_PREFIX
+
+
+def formal_auth_path(namespace: str) -> Path:
+    return MODELS_AUTH if namespace == MODELS_NAMESPACE else FORMAL_AUTH
+
+
 def namespace_for(mode: str, root: Path, override: str | None = None) -> str:
-    """formal 用固定命名空间；fixture/diagnostic 用根目录真实路径的短哈希（可用 --namespace 覆盖）。"""
+    """formal 用选定的正式命名空间；fixture/diagnostic 用根目录真实路径的短哈希（可用 --namespace 覆盖）。"""
     if override:
         return override
     if mode == "formal":
-        return FORMAL_NAMESPACE
+        return formal_namespace()
     # 不提前 resolve：链接在 assert_corpus_root 里按原始路径校验，避免把链接解析没。
     digest = hashlib.sha256(os.path.abspath(str(root)).encode("utf-8")).hexdigest()[:12]
     return f"{mode}:{digest}"
@@ -106,7 +136,7 @@ def namespace_for(mode: str, root: Path, override: str | None = None) -> str:
 
 def _corpus_root_for(args: argparse.Namespace) -> Path:
     if args.mode == "formal":
-        return FORMAL_ROOT
+        return formal_corpus_root(namespace_for("formal", FORMAL_ROOT, args.namespace))
     if not args.root:
         raise CliError(f"{args.mode} 模式必须显式 --root")
     return Path(args.root)
@@ -174,8 +204,16 @@ def _open_store(
 def _resolve_import_paths(args: argparse.Namespace) -> tuple[Path, str, Path]:
     if args.mode == "formal":
         if args.root or args.prefix:
-            raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
-        return FORMAL_ROOT, FORMAL_SOURCE_PREFIX, Path(args.auth or FORMAL_AUTH)
+            raise CliError(
+                "正式模式固定根目录（docs/help 或 KNOWLEDGE_CORPUS_ROOT），不接受 --root/--prefix；"
+                "夹具请用 --mode fixture"
+            )
+        namespace = namespace_for("formal", FORMAL_ROOT, args.namespace)
+        return (
+            formal_corpus_root(namespace),
+            formal_source_prefix(namespace),
+            Path(args.auth or formal_auth_path(namespace)),
+        )
     if not args.root:
         raise CliError(f"{args.mode} 模式必须显式 --root")
     # 保留原始路径（不 resolve）：先做链接/类型校验，再用于导入（T3）。
@@ -206,6 +244,13 @@ def cmd_import(args: argparse.Namespace) -> int:
         if not args.dry_run:
             _mark_auth_degraded(args, f"授权清单无法解析：{exc}")
         raise CliError(str(exc)) from exc
+    if args.mode == "formal":
+        namespace = namespace_for("formal", root, args.namespace)
+        scope_errors = validate_scope_binding(authorizations, namespace)
+        if scope_errors:
+            if not args.dry_run:
+                _mark_auth_degraded(args, f"授权 scope 与命名空间不匹配：{scope_errors[0]}")
+            raise CliError("；".join(scope_errors[:3]))
     # S3：非 dry-run 先降级，再加载模型、执行对账；模型加载失败时索引保持不可用。
     if not args.dry_run:
         _mark_auth_degraded(args, "导入开始：等待模型与授权重新校验")
@@ -779,7 +824,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.mode == "formal" and (args.root or args.prefix):
-            raise CliError("正式模式固定根目录 docs/help，不接受 --root/--prefix；夹具请用 --mode fixture")
+            raise CliError(
+                "正式模式固定根目录（docs/help 或 KNOWLEDGE_CORPUS_ROOT），不接受 --root/--prefix；"
+                "夹具请用 --mode fixture"
+            )
+        if args.mode == "formal":
+            selected = namespace_for("formal", FORMAL_ROOT, args.namespace)
+            if selected not in FORMAL_NAMESPACES:
+                raise CliError(f"正式模式只支持 {sorted(FORMAL_NAMESPACES)}，收到：{selected}")
         if args.mode == "formal" and getattr(args, "embedder", "none") == "hash":
             raise CliError("正式模式禁止 HashEmbedder（仅限 fixture/diagnostic 测试）")
         if args.mode in ("fixture", "diagnostic"):

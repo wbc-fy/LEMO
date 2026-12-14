@@ -1,0 +1,869 @@
+{
+  "generated_at": "2026-12-14T17:00:19+00:00",
+  "environment": "Linux container (python:3.12-slim, lemo-knowledge:p2f), ONNX BGE-small-zh-v1.5",
+  "namespace": "docs/models",
+  "engine": "hybrid",
+  "top_k": 5,
+  "index": {
+    "db": "/data/knowledge-models.db",
+    "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+    "docs": 175,
+    "chunks": 245,
+    "vectors": 245,
+    "dim": 512,
+    "auth_health": "ok"
+  },
+  "model": {
+    "name": "bge-small-zh-v1.5",
+    "revision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+    "license": "MIT",
+    "dim": 512
+  },
+  "warmup_ms": 105.7,
+  "summary": {
+    "total": 23,
+    "passed": 23,
+    "failed": 0,
+    "by_category": {
+      "ambiguity": {
+        "total": 3,
+        "passed": 3
+      },
+      "guide_topic": {
+        "total": 8,
+        "passed": 8
+      },
+      "model_identification": {
+        "total": 8,
+        "passed": 8
+      },
+      "version_clarification": {
+        "total": 4,
+        "passed": 4
+      }
+    }
+  },
+  "queries": [
+    {
+      "id": "model-01",
+      "category": "model_identification",
+      "query": "吉翁号",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2521850.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-rg-1-144-2521850.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2521850.md",
+        "docs/models/profiles/bandai-rg-1-144-2174360.md",
+        "docs/models/profiles/bandai-hg-1-144-2587103.md",
+        "docs/models/profiles/bandai-hg-1-144-2620603.md",
+        "docs/models/profiles/bandai-rg-1-144-2555540.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2521850.md",
+        "docs/models/profiles/bandai-rg-1-144-2174360.md",
+        "docs/models/profiles/bandai-hg-1-144-2587103.md",
+        "docs/models/profiles/bandai-hg-1-144-2620603.md",
+        "docs/models/profiles/bandai-rg-1-144-2555540.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2521850.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 218.6,
+      "top1_excerpt": "# rg 1/144 吉翁号 bandai rg 1/144 吉翁号,品番 2521850,版本标记 2021 年发售版,日本发售日 2021-01-23。 - 品牌:bandai - 系列 / 比例:rg / 1/144 - 品番:252",
+      "pass": true
+    },
+    {
+      "id": "model-02",
+      "category": "model_identification",
+      "query": "神高达",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2583477.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-rg-1-144-2583477.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2583477.md",
+        "docs/models/profiles/bandai-mg-1-100-2241576.md",
+        "docs/models/profiles/bandai-pg-1-60-2408772.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md",
+        "docs/models/profiles/bandai-hg-1-144-2359300.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2583477.md",
+        "docs/models/profiles/bandai-mg-1-100-2241576.md",
+        "docs/models/profiles/bandai-pg-1-60-2408772.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md",
+        "docs/models/profiles/bandai-hg-1-144-2359300.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2583477.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 278.1,
+      "top1_excerpt": "# rg 1/144 神高达 bandai rg 1/144 神高达,品番 2583477,版本标记 2022 年发售版,日本发售日 2022-08-13。 - 品牌:bandai - 系列 / 比例:rg / 1/144 - 品番:258",
+      "pass": true
+    },
+    {
+      "id": "model-03",
+      "category": "model_identification",
+      "query": "ストライク フリーダム ガンダム",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "insufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-pg-1-60-2251374.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md",
+        "docs/models/profiles/bandai-mg-1-100-2656477.md",
+        "docs/models/profiles/bandai-rg-1-144-2753031.md",
+        "docs/models/profiles/bandai-mg-1-100-2167683.md",
+        "docs/models/profiles/bandai-hg-1-144-2620603.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md",
+        "docs/models/profiles/bandai-mg-1-100-2656477.md",
+        "docs/models/profiles/bandai-rg-1-144-2753031.md",
+        "docs/models/profiles/bandai-mg-1-100-2167683.md",
+        "docs/models/profiles/bandai-hg-1-144-2620603.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 154.4,
+      "top1_excerpt": "…袭自由高达 - 英文名:strike freedom gundam - 日文名:ストライク フリーダム ガンダム - 检索别名:强自、强袭自由、strike freedom、ストライクフリーダム - 事实来源:https://manual",
+      "pass": true
+    },
+    {
+      "id": "model-04",
+      "category": "model_identification",
+      "query": "ガンダムF91",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-mg-1-100-2381810.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 189.9,
+      "top1_excerpt": "# mg 1/100 高达 f91 ver.2.0 bandai mg 1/100 高达 f91 ver.2.0,品番 2381810,版本标记 ver.2.0,日本发售日 2018-05-19。 - 品牌:bandai - 系列 / 比例",
+      "pass": true
+    },
+    {
+      "id": "model-05",
+      "category": "model_identification",
+      "query": "Strike Freedom Gundam",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-pg-1-60-2251374.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md",
+        "docs/models/profiles/bandai-rg-1-144-2143383.md",
+        "docs/models/profiles/bandai-mg-1-100-2316367.md",
+        "docs/models/profiles/bandai-rg-1-144-2125946.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md",
+        "docs/models/profiles/bandai-rg-1-144-2143383.md",
+        "docs/models/profiles/bandai-mg-1-100-2316367.md",
+        "docs/models/profiles/bandai-rg-1-144-2125946.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2251374.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 179.5,
+      "top1_excerpt": "… / 1/60 - 品番:2251374 - 中文名:强袭自由高达 - 英文名:strike freedom gundam - 日文名:ストライク フリーダム ガンダム - 检索别名:强自、强袭自由、strike freedom、ストライ",
+      "pass": true
+    },
+    {
+      "id": "model-06",
+      "category": "model_identification",
+      "query": "Gundam F91",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-mg-1-100-2381810.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2381810.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 147.1,
+      "top1_excerpt": "# mg 1/100 高达 f91 ver.2.0 bandai mg 1/100 高达 f91 ver.2.0,品番 2381810,版本标记 ver.2.0,日本发售日 2018-05-19。 - 品牌:bandai - 系列 / 比例",
+      "pass": true
+    },
+    {
+      "id": "model-07",
+      "category": "model_identification",
+      "query": "2587102",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-hg-1-144-2587102.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-hg-1-144-2587102.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-hg-1-144-2587102.md",
+        "docs/models/profiles/bandai-rg-1-144-2137102.md",
+        "docs/models/profiles/bandai-rg-1-144-2111406.md",
+        "docs/models/profiles/bandai-hg-1-144-2620604.md",
+        "docs/models/profiles/bandai-hg-1-144-2604767.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-hg-1-144-2587102.md",
+        "docs/models/profiles/bandai-rg-1-144-2137102.md",
+        "docs/models/profiles/bandai-rg-1-144-2111406.md",
+        "docs/models/profiles/bandai-hg-1-144-2620604.md",
+        "docs/models/profiles/bandai-hg-1-144-2604767.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-hg-1-144-2587102.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 124.1,
+      "top1_excerpt": "# hg 1/144 魔灵高达 bandai hg 1/144 魔灵高达,品番 2587102,版本标记 2022 年发售版,日本发售日 2022-08-06。 - 品牌:bandai - 系列 / 比例:hg / 1/144 - 品番:2",
+      "pass": true
+    },
+    {
+      "id": "model-08",
+      "category": "model_identification",
+      "query": "2530615",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-pg-1-60-2530615.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md",
+        "docs/models/profiles/bandai-rg-1-144-2111406.md",
+        "docs/models/profiles/bandai-hg-1-144-2620604.md",
+        "docs/models/profiles/bandai-hg-1-144-2604767.md",
+        "docs/models/profiles/bandai-hg-1-144-2604765.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md",
+        "docs/models/profiles/bandai-rg-1-144-2111406.md",
+        "docs/models/profiles/bandai-hg-1-144-2620604.md",
+        "docs/models/profiles/bandai-hg-1-144-2604767.md",
+        "docs/models/profiles/bandai-hg-1-144-2604765.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 324.4,
+      "top1_excerpt": "…rx-78-2 高达 bandai pg 1/60 rx-78-2 高达,品番 2530615,版本标记 pg unleashed 2020 年发售版,日本发售日 2020-12-19。 - 品牌:bandai - 系列 / 比例:pg ",
+      "pass": true
+    },
+    {
+      "id": "version-01",
+      "category": "version_clarification",
+      "query": "RX-78-2 高达有哪些版本",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md",
+        "docs/models/profiles/bandai-mg-1-100-2210344.md",
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "require_top1": false,
+      "min_distinct_expected_top5": 3,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-rg-1-144-2101510.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-pg-1-60-2530615.md",
+        "docs/models/profiles/bandai-mg-1-100-2210344.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-pg-1-60-2530615.md",
+        "docs/models/profiles/bandai-mg-1-100-2210344.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-pg-1-60-2530615.md",
+        "docs/models/profiles/bandai-mg-1-100-2210344.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 4,
+      "elapsed_ms": 435.5,
+      "top1_excerpt": "# rg 1/144 rx-78-2 高达 bandai rg 1/144 rx-78-2 高达,品番 2101510,版本标记 2010,日本发售日 2010-07-24。 - 品牌:bandai - 系列 / 比例:rg / 1/144",
+      "pass": true
+    },
+    {
+      "id": "version-02",
+      "category": "version_clarification",
+      "query": "RX-78-2 高达 RG 版",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-rg-1-144-2101510.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2101510.md",
+        "docs/models/profiles/bandai-rg-1-144-2700762.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 2,
+      "elapsed_ms": 78.4,
+      "top1_excerpt": "# rg 1/144 rx-78-2 高达 bandai rg 1/144 rx-78-2 高达,品番 2101510,版本标记 2010,日本发售日 2010-07-24。 - 品牌:bandai - 系列 / 比例:rg / 1/144",
+      "pass": true
+    },
+    {
+      "id": "version-03",
+      "category": "version_clarification",
+      "query": "RX-78-2 高达 MG 版",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2210344.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-mg-1-100-2210344.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2210344.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2210344.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2210344.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 329.6,
+      "top1_excerpt": "# mg 1/100 rx-78-2 高达 ver.3.0 bandai mg 1/100 rx-78-2 高达 ver.3.0,品番 2210344,版本标记 ver.3.0,日本发售日 2013-08-10。 - 品牌:bandai -",
+      "pass": true
+    },
+    {
+      "id": "version-04",
+      "category": "version_clarification",
+      "query": "RX-78-2 高达 PG 版",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-pg-1-60-2530615.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-pg-1-60-2530615.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 125.8,
+      "top1_excerpt": "# pg 1/60 rx-78-2 高达 bandai pg 1/60 rx-78-2 高达,品番 2530615,版本标记 pg unleashed 2020 年发售版,日本发售日 2020-12-19。 - 品牌:bandai - 系列",
+      "pass": true
+    },
+    {
+      "id": "ambiguity-01",
+      "category": "ambiguity",
+      "query": "独角兽高达",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2370362.md",
+        "docs/models/profiles/bandai-mg-1-100-2091000.md",
+        "docs/models/profiles/bandai-pg-1-60-2266770.md"
+      ],
+      "require_top1": false,
+      "min_distinct_expected_top5": 2,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-mg-1-100-2091000.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2091000.md",
+        "docs/models/profiles/bandai-rg-1-144-2370362.md",
+        "docs/models/profiles/bandai-pg-1-60-2266770.md",
+        "docs/models/profiles/bandai-hg-1-144-2314549.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2091000.md",
+        "docs/models/profiles/bandai-rg-1-144-2370362.md",
+        "docs/models/profiles/bandai-pg-1-60-2266770.md",
+        "docs/models/profiles/bandai-hg-1-144-2314549.md",
+        "docs/models/profiles/bandai-rg-1-144-2466963.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2091000.md",
+        "docs/models/profiles/bandai-rg-1-144-2370362.md",
+        "docs/models/profiles/bandai-pg-1-60-2266770.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 3,
+      "elapsed_ms": 222.0,
+      "top1_excerpt": "# mg 1/100 rx-0 独角兽高达 bandai mg 1/100 rx-0 独角兽高达,品番 2091000,版本标记 2010 年发售版,日本发售日 2010-03-11。 - 品牌:bandai - 系列 / 比例:mg / ",
+      "pass": true
+    },
+    {
+      "id": "ambiguity-02",
+      "category": "ambiguity",
+      "query": "飞翼高达",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2558575.md",
+        "docs/models/profiles/bandai-mg-1-100-2091971.md"
+      ],
+      "require_top1": false,
+      "min_distinct_expected_top5": 2,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-rg-1-144-2558575.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-rg-1-144-2558575.md",
+        "docs/models/profiles/bandai-mg-1-100-2091971.md",
+        "docs/models/profiles/bandai-rg-1-144-2773802.md",
+        "docs/models/profiles/bandai-rg-1-144-2279763.md",
+        "docs/models/profiles/bandai-rg-1-144-2509667.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2558575.md",
+        "docs/models/profiles/bandai-mg-1-100-2091971.md",
+        "docs/models/profiles/bandai-rg-1-144-2773802.md",
+        "docs/models/profiles/bandai-rg-1-144-2279763.md",
+        "docs/models/profiles/bandai-rg-1-144-2509667.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-rg-1-144-2558575.md",
+        "docs/models/profiles/bandai-mg-1-100-2091971.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 2,
+      "elapsed_ms": 314.5,
+      "top1_excerpt": "# rg 1/144 飞翼高达 bandai rg 1/144 飞翼高达,品番 2558575,版本标记 2021 年发售版,日本发售日 2021-06-19。 - 品牌:bandai - 系列 / 比例:rg / 1/144 - 品番:2",
+      "pass": true
+    },
+    {
+      "id": "ambiguity-03",
+      "category": "ambiguity",
+      "query": "巴巴托斯高达",
+      "expected_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2489670.md",
+        "docs/models/profiles/bandai-hg-1-144-2314532.md"
+      ],
+      "require_top1": false,
+      "min_distinct_expected_top5": 2,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/profiles/bandai-mg-1-100-2489670.md",
+      "top5_source_ids": [
+        "docs/models/profiles/bandai-mg-1-100-2489670.md",
+        "docs/models/profiles/bandai-hg-1-144-2314549.md",
+        "docs/models/profiles/bandai-hg-1-144-2314532.md",
+        "docs/models/profiles/bandai-hg-1-144-2359300.md",
+        "docs/models/profiles/bandai-hg-1-144-2350814.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2489670.md",
+        "docs/models/profiles/bandai-hg-1-144-2314549.md",
+        "docs/models/profiles/bandai-hg-1-144-2314532.md",
+        "docs/models/profiles/bandai-hg-1-144-2359300.md",
+        "docs/models/profiles/bandai-hg-1-144-2350814.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/profiles/bandai-mg-1-100-2489670.md",
+        "docs/models/profiles/bandai-hg-1-144-2314532.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 2,
+      "elapsed_ms": 413.6,
+      "top1_excerpt": "# mg 1/100 巴巴托斯高达 bandai mg 1/100 巴巴托斯高达,品番 2489670,版本标记 2019 年发售版,日本发售日 2019-12-21。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - ",
+      "pass": true
+    },
+    {
+      "id": "guide-01",
+      "category": "guide_topic",
+      "query": "渗线为什么流到一半停住",
+      "expected_source_ids": [
+        "docs/models/guides/pinwash.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/pinwash.md",
+      "top5_source_ids": [
+        "docs/models/guides/pinwash.md",
+        "docs/models/guides/pinwash.md",
+        "docs/models/guides/slider.md",
+        "docs/models/guides/panel-clean.md",
+        "docs/models/guides/led-wiring.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/pinwash.md",
+        "docs/models/guides/slider.md",
+        "docs/models/guides/panel-clean.md",
+        "docs/models/guides/led-wiring.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/pinwash.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 202.9,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 渗线为什么流到一半停住 先查零件材质和底层涂料说明,确认允许使用所选线色。留一个同材质、有浅槽的试件,按成品顺序做好底层。在线槽一端点少许颜色,观察它是停在固",
+      "pass": true
+    },
+    {
+      "id": "guide-02",
+      "category": "guide_topic",
+      "query": "水贴银边怎样预防和定位",
+      "expected_source_ids": [
+        "docs/models/guides/decal.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/decal.md",
+      "top5_source_ids": [
+        "docs/models/guides/decal.md",
+        "docs/models/guides/decal.md",
+        "docs/models/guides/sponge-chip.md",
+        "docs/models/guides/pin-vise.md",
+        "docs/models/guides/scriber.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/decal.md",
+        "docs/models/guides/sponge-chip.md",
+        "docs/models/guides/pin-vise.md",
+        "docs/models/guides/scriber.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/decal.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 308.0,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 水贴银边的预防和定位 先确认材料是水转印贴花。背胶贴纸和干转印标记的使用方法不同。把编号与左右方向标在装配图旁,在备用贴花上测试浸水和滑移时间。粗糙底面容易在",
+      "pass": true
+    },
+    {
+      "id": "guide-03",
+      "category": "guide_topic",
+      "query": "消光和光泽罩面怎么选",
+      "expected_source_ids": [
+        "docs/models/guides/finish.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/finish.md",
+      "top5_source_ids": [
+        "docs/models/guides/finish.md",
+        "docs/models/guides/drybrush.md",
+        "docs/models/guides/touchup.md",
+        "docs/models/guides/finish.md",
+        "docs/models/guides/hairspray-chip.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/finish.md",
+        "docs/models/guides/drybrush.md",
+        "docs/models/guides/touchup.md",
+        "docs/models/guides/hairspray-chip.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/finish.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 416.4,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 消光与光泽罩面的试片比较 在同一块试片上保留三段相同底色,一段不罩光,其余分别测试消光和光泽效果。金属色、深色与贴花区域都值得单独测试。把涂层顺序、环境条件和",
+      "pass": true
+    },
+    {
+      "id": "guide-04",
+      "category": "guide_topic",
+      "query": "合模线和装配缝怎么处理",
+      "expected_source_ids": [
+        "docs/models/guides/seam.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/seam.md",
+      "top5_source_ids": [
+        "docs/models/guides/seam.md",
+        "docs/models/guides/armor.md",
+        "docs/models/guides/line-tone.md",
+        "docs/models/guides/sink.md",
+        "docs/models/guides/saw.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/seam.md",
+        "docs/models/guides/armor.md",
+        "docs/models/guides/line-tone.md",
+        "docs/models/guides/sink.md",
+        "docs/models/guides/saw.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/seam.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 228.2,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 合模线和装配缝的处理顺序 单个零件表面贯穿弧面的凸线可能来自模具分型。两片外甲合上才出现的接缝则要先查装配。对照图示,保留设计分色线和可拆面板的边界。不要一见",
+      "pass": true
+    },
+    {
+      "id": "guide-05",
+      "category": "guide_topic",
+      "query": "打磨平面怎样保住锐利棱角",
+      "expected_source_ids": [
+        "docs/models/guides/flats.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/flats.md",
+      "top5_source_ids": [
+        "docs/models/guides/flats.md",
+        "docs/models/guides/sanding-block.md",
+        "docs/models/guides/curves.md",
+        "docs/models/guides/brush-edge.md",
+        "docs/models/guides/panel-clean.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/flats.md",
+        "docs/models/guides/sanding-block.md",
+        "docs/models/guides/curves.md",
+        "docs/models/guides/brush-edge.md",
+        "docs/models/guides/panel-clean.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/flats.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 401.1,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 打磨平面时怎样保住锐利棱角 把砂纸平整贴在硬质打磨板上,露出的工作面略窄于待修平面。先用斜光找出棱线走向,给相邻面贴一条临时保护带。让打磨板整个底面贴住目标面",
+      "pass": true
+    },
+    {
+      "id": "guide-06",
+      "category": "guide_topic",
+      "query": "牙膏补土和 AB 补土怎样分工",
+      "expected_source_ids": [
+        "docs/models/guides/putty.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/putty.md",
+      "top5_source_ids": [
+        "docs/models/guides/putty.md",
+        "docs/models/guides/putty.md",
+        "docs/models/guides/dust.md",
+        "docs/models/guides/undercoat.md",
+        "docs/models/guides/touchup.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/putty.md",
+        "docs/models/guides/dust.md",
+        "docs/models/guides/undercoat.md",
+        "docs/models/guides/touchup.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/putty.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 158.1,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 牙膏补土和 ab 补土怎样分工 牙膏补土适合填细缝和浅坑,干燥后收缩较明显,通常要分次补。ab 补土混合后能塑形,适合补缺角、做搭接面或需要后续打磨的较大凹陷",
+      "pass": true
+    },
+    {
+      "id": "guide-07",
+      "category": "guide_topic",
+      "query": "喷涂箱和通风怎样布置",
+      "expected_source_ids": [
+        "docs/models/guides/spray-booth.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/spray-booth.md",
+      "top5_source_ids": [
+        "docs/models/guides/spray-booth.md",
+        "docs/models/guides/spray-booth.md",
+        "docs/models/guides/airbrush-clean.md",
+        "docs/models/guides/compressor-water.md",
+        "docs/models/guides/clear.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/spray-booth.md",
+        "docs/models/guides/airbrush-clean.md",
+        "docs/models/guides/compressor-water.md",
+        "docs/models/guides/clear.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/spray-booth.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 176.9,
+      "top1_excerpt": "…可:project · 审核:pending · 来源:乐模编辑部 # 喷漆箱与通风怎样布置才有效 先确定排风口能通向室外,软管尽量短而直,弯头越多风量损失越大。风机风量要与箱体开口匹配,箱内保持轻微负压,让漆雾不往房间跑。活性炭只能吸附",
+      "pass": true
+    },
+    {
+      "id": "guide-08",
+      "category": "guide_topic",
+      "query": "改造时可选造型在第几步分开组装",
+      "expected_source_ids": [
+        "docs/models/guides/options.md"
+      ],
+      "require_top1": true,
+      "min_distinct_expected_top5": 1,
+      "status": "ok",
+      "evidence_status": "sufficient",
+      "index_version": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6",
+      "top1_source_id": "docs/models/guides/options.md",
+      "top5_source_ids": [
+        "docs/models/guides/options.md",
+        "docs/models/guides/dryfit.md",
+        "docs/models/guides/seam.md",
+        "docs/models/guides/dryfit.md",
+        "docs/models/guides/mask.md"
+      ],
+      "distinct_source_ids_top5": [
+        "docs/models/guides/options.md",
+        "docs/models/guides/dryfit.md",
+        "docs/models/guides/seam.md",
+        "docs/models/guides/mask.md"
+      ],
+      "matched_expected_top5": [
+        "docs/models/guides/options.md"
+      ],
+      "top1_hit": true,
+      "top5_hit": true,
+      "distinct_expected_top5": 1,
+      "elapsed_ms": 184.0,
+      "top1_excerpt": "… · 许可:project · 审核:pending · 来源:乐模编辑部 # 可选造型在第几步分开组装 先在完成图上选定造型,再从两张完成图倒着查。找到首次使用不同内构或不同连接座的步骤,把步骤号记到便签或手写进度表上。例如两个外壳看似",
+      "pass": true
+    }
+  ]
+}
