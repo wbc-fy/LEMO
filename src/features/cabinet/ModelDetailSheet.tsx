@@ -9,9 +9,7 @@
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  *
  * 批次13④ 多图展示（「图片显示不全」根治 + 多图浏览）：
- * - 主图**限高自适应完整显示**（批次14 贴吧式整改：旧版 16-9 fit=contain 竖图虽不裁
- *   但被钉死比例框内、两侧大留白又小又「看不全」——maxHeight 变体解除固定比例，
- *   容器高度随图片内容封顶 min(46vh,420px)，渐变底留作 letterbox）；
+ * - 主图、占位与缩略条共用固定尺寸的展示区，原图等比完整显示。
  * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
  *   640x0 小图；单图/无图不渲染缩略条；
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
@@ -77,7 +75,7 @@ export default function ModelDetailSheet({
 
   function selectItem(item: OwnedModel) {
     if (item.id === modelId) return;
-    if (content.current?.parentElement) content.current.parentElement.scrollTop = 0;
+    if (content.current) content.current.scrollTop = 0;
     setIdx(0);
     onSelect(item);
   }
@@ -148,6 +146,43 @@ export default function ModelDetailSheet({
     }
   };
 
+  const thumbnails = photos.length > 1 ? (
+    <div
+      className="lm-row"
+      style={{ gap: 8, overflowX: "auto", paddingBottom: 2, marginTop: pull.full ? 12 : 0 }}
+      role="tablist"
+      aria-label="藏品图片列表"
+    >
+      {photos.map((p, i) => (
+        <button
+          key={p.filename || i}
+          type="button"
+          role="tab"
+          aria-selected={i === safeIdx}
+          aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
+          onClick={() => {
+            engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
+            setIdx(i);
+          }}
+          style={{
+            width: 56,
+            height: 56,
+            flex: "none",
+            borderRadius: 10,
+            overflow: "hidden",
+            padding: 0,
+            cursor: "pointer",
+            border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+            background: "var(--lemo-surface-soft)",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
+          <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情"
       className={pull.full ? `${styles.detail} ${styles.full}` : styles.detail}
@@ -160,16 +195,18 @@ export default function ModelDetailSheet({
       }
     >
       {model ? (
-        <div className="lm-col" ref={content} style={{ gap: 12 }}>
+        <div className={styles.layout}>
+          <div className={styles.reading} ref={content}>
+          <div className={styles.media}>
           <div className={`lm-photo-frame ${styles.photo}`} {...pull.gestures}
             onDragStart={event => event.preventDefault()}>
             <Cover
               key={model.id}
-              className={!main && pull.full ? styles.placeholder : undefined}
               cover={mainCover}
               artSize={52}
               rounded
-              maxHeight={pull.full ? "72dvh" : "min(46vh, 420px)"}
+              height="100%"
+              fit="contain"
               eager
               onClick={main ? () => setLightboxOpen(true) : undefined}
             />
@@ -185,43 +222,7 @@ export default function ModelDetailSheet({
               </button>
             ) : null}
           </div>
-          {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
-          {photos.length > 1 ? (
-            <div
-              className="lm-row"
-              style={{ gap: 8, overflowX: "auto", paddingBottom: 2 }}
-              role="tablist"
-              aria-label="藏品图片列表"
-            >
-              {photos.map((p, i) => (
-                <button
-                  key={p.filename || i}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === safeIdx}
-                  aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
-                  onClick={() => {
-                    engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
-                    setIdx(i);
-                  }}
-                  style={{
-                    width: 56,
-                    height: 56,
-                    flex: "none",
-                    borderRadius: 10,
-                    overflow: "hidden",
-                    padding: 0,
-                    cursor: "pointer",
-                    border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
-                    background: "var(--lemo-surface-soft)",
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-                  <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                </button>
-              ))}
-            </div>
-          ) : null}
+          </div>
           {pull.full ? (
             <section className={styles.record}>
               <div className={styles.headline}>
@@ -229,16 +230,18 @@ export default function ModelDetailSheet({
                 <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
               </div>
               <dl className={styles.facts}>
-                {model.brand && <div><dt>品牌</dt><dd>{model.brand}</dd></div>}
+                <div><dt>品牌</dt><dd>{model.brand || "—"}</dd></div>
                 <div><dt>数量</dt><dd>{model.boxes || 1} 盒</dd></div>
-                {model.price != null && <div><dt>入手价</dt><dd>¥{model.price}</dd></div>}
+                {canEdit && <div><dt>入手价</dt><dd>{model.price != null ? "¥" + model.price : "—"}</dd></div>}
                 <div><dt>入柜日期</dt><dd>{formatDate(model.addedAt).replaceAll("-", ".")}</dd></div>
               </dl>
+              {thumbnails}
               {model.craftNote && <p><strong>制作说明</strong>{model.craftNote}</p>}
               {model.note && <p><strong>私人备注</strong>{model.note}</p>}
             </section>
           ) : (
           <>
+          {thumbnails}
           {main ? (
             <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
               点图看原图
@@ -265,6 +268,7 @@ export default function ModelDetailSheet({
           ) : null}
           {!pull.full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
 
+          </div>
           {canEdit && (
             <div className={styles.actions} role="group" aria-label="藏品操作">
               <button type="button" onClick={() => onEdit?.(model)}>

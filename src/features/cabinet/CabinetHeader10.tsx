@@ -25,7 +25,6 @@ interface Props {
   ids: string[];
   onPins: (ids: string[]) => void;
   preferenceKey: string;
-  worksCount?: number;
   totalBoxes: number;
   virtualCount: number;
   setsCount: number;
@@ -45,7 +44,6 @@ export default function CabinetHeader10({
   ids,
   onPins,
   preferenceKey: key,
-  worksCount,
   totalBoxes,
   virtualCount,
   setsCount,
@@ -97,7 +95,6 @@ export default function CabinetHeader10({
     if (key && !storageSet(key + ".whole", next)) notify("浏览器存储不可用，仅本次生效");
   }
   const tabs = [
-    ...(worksCount === undefined ? [] : [["works", "设计作品", worksCount] as const]),
     ["physical", "实体收藏", totalBoxes],
     ["virtual", "虚拟收藏", virtualCount],
     ["sets", "收藏集", setsCount],

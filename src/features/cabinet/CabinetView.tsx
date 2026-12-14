@@ -22,15 +22,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { IconForward, IconGlobe, IconGrid } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
-import WaterfallFeed from "@/components/post/WaterfallFeed";
+import { IconForward, IconGlobe } from "@/components/ui/Icons";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
-import ModPartCard from "@/features/modparts/ModPartCard";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
-import type { CollectionSet, ModPart, OwnedModel, User, VirtualCollectible } from "@/lib/types";
+import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import { storageGet } from "@/lib/utils";
 import { featuredIds } from "./featured";
 import styles from "./gallery.module.css";
@@ -49,11 +46,6 @@ interface CabinetViewProps {
   initialModels: OwnedModel[];
   initialVirtual: VirtualCollectible[];
   initialSets: CollectionSet[];
-  /**
-   * 设计作品（只在公开展柜传，指南 10 的「作品 / 实体 / 虚拟 / 收藏集」四分区）。
-   * 自己的展柜不传 → 保持三格统计与原分区，零回归。
-   */
-  works?: ModPart[];
   /** 获赞合计（公开展柜头展示用；由 RSC 从帖子聚合传入） */
   likes?: number;
   /** R-10：公开展柜首屏分页元数据（own 模式不传 → 原行为）。
@@ -75,7 +67,7 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, works, likes, initialPaging }: CabinetViewProps) {
+export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
@@ -90,14 +82,6 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
     setPins(preferenceKey ? storageGet<string[]>(preferenceKey, []) : []);
   }, [preferenceKey]);
   const ids = preferenceKey ? featuredIds(pins, data.models) : [];
-
-  /* 公开展柜默认落在「设计作品」：访客是来看作品陈列的，不是来看库存表的
-     （指南 10「公开展柜负责陈列」）。自己的展柜仍默认实体收藏。 */
-  useEffect(() => {
-    if (mode === "public" && (works?.length ?? 0) > 0) data.setSection("works");
-    // 只在进入时定一次：用户手动切分区后不要抢回
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, works?.length]);
 
   /* 底部「+」→「添加藏品」落地入口（own 模式）：
      - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash；
@@ -141,7 +125,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         ids={ids}
         onPins={setPins}
         preferenceKey={preferenceKey}
-        owner={owner} models={exhibits} worksCount={works?.length}
+        owner={owner} models={exhibits}
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
         likes={likes} section={data.section}
         onDetail={data.setDetailModel}
@@ -176,18 +160,6 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       )}
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
-      {/* 设计作品（仅公开展柜）：只陈列已上架的公开作品，编辑工具一律不出现（指南 10） */}
-      {works ? (
-        <div style={{ display: data.section === "works" ? "block" : "none" }}>
-          {works.length === 0 ? (
-            <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="TA 还没有公开的设计作品" />
-          ) : (
-            <WaterfallFeed>
-              {works.map((part) => <ModPartCard key={part.id} part={part} />)}
-            </WaterfallFeed>
-          )}
-        </div>
-      ) : null}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
           featured={ids}

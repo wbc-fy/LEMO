@@ -74,9 +74,22 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await studio.getByRole("button", { name: "上一件", exact: true }).click();
   await expect(studio.locator("canvas[aria-label]")).toHaveAttribute("aria-label", "探索者");
   await expect(studio.getByRole("button", { name: "深空" })).toHaveAttribute("aria-pressed", "true");
+  const posterLayout = () => studio.locator("canvas[aria-label], button[aria-label='下一件'], button[aria-label='返回展柜']").evaluateAll(
+    nodes => nodes.map(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height];
+    }),
+  );
   for (const width of [360, 390, 960, 1280]) {
     await page.setViewportSize({ width, height: 840 });
     await expect(studio.getByRole("button", { name: "导出海报" })).toBeInViewport();
+    const posterBefore = await posterLayout();
+    for (const command of ["自动去底", "修整背景", "完成修整", "保留背景"]) {
+      await studio.getByRole("button", { name: command, exact: true }).click();
+      expect(await posterLayout()).toEqual(posterBefore);
+      await expect(studio.getByRole("button", { name: "导出海报" })).toBeEnabled();
+      expect(await posterLayout()).toEqual(posterBefore);
+    }
     expect(await studio.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await page
       .getByRole("region", { name: "藏品展台" })
@@ -177,11 +190,18 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   const neighbors = detail.getByRole("navigation", { name: "同柜藏品" });
   await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
   await expect(detail.getByText("入柜日期")).toBeVisible();
+  const detailLayout = async () => Promise.all([
+    detail.locator(".lm-photo-frame").boundingBox(), actions.boundingBox(), neighbors.boundingBox(),
+    detail.locator("h3").evaluate(el => el.getBoundingClientRect().top),
+  ]);
+  const detailBefore = await detailLayout();
   await neighbors.getByRole("button", { name: "下一件藏品" }).click();
+  expect(await detailLayout()).toEqual(detailBefore);
   await expect(detail.getByRole("heading", { name: "补图测试" })).toHaveCount(0);
   await neighbors.getByRole("button", { name: "上一件藏品" }).click();
   await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
   await expect(detail.getByRole("tab", { name: /查看第 1 张图/ })).toHaveAttribute("aria-selected", "true");
+  expect(await detailLayout()).toEqual(detailBefore);
   await pull(20, 90);
   await expect(expand).toBeVisible();
   await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
@@ -189,7 +209,8 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
   const tabs = page.getByRole("tablist", { name: "展柜分区" });
-  await tabs.getByRole("tab", { name: /实体收藏/ }).click();
+  await expect(tabs.getByRole("tab")).toHaveCount(3);
+  await expect(tabs.getByRole("tab", { name: /实体收藏/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^补充照片 / })).toHaveCount(0);
   await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
@@ -210,14 +231,14 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(tile).toBeVisible();
   const height = await banner.evaluate((el) => el.getBoundingClientRect().height);
   expect(height).toBeGreaterThan(350);
-  for (const name of [/设计作品/, /虚拟收藏/, /收藏集/, /实体收藏/]) {
+  for (const name of [/虚拟收藏/, /收藏集/, /实体收藏/]) {
     const tab = tabs.getByRole("tab", { name });
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(banner.getByRole("heading")).toHaveText(title);
     expect(await banner.evaluate((el) => el.getBoundingClientRect().height)).toBe(height);
   }
-  await tabs.getByRole("tab", { name: /设计作品/ }).click();
+  await expect(tabs.getByRole("tab", { name: /设计作品/ })).toHaveCount(0);
   await banner.getByRole("button", { name: "海报工坊" }).click();
   await expect(page.getByRole("dialog", { name: "海报工坊" })).toBeVisible();
   expect(broken).toEqual([]);
