@@ -12,6 +12,13 @@ import { coverSource, exhibition } from "./featured";
 import FeaturedPicker from "./FeaturedPicker";
 import s from "./gallery.module.css";
 
+// 部分触屏浏览器会延迟触发 :active，触摸时立即反馈，滑动取消时复原。
+const touchFeedback = {
+  onTouchStart: (event) => { event.currentTarget.dataset.touching = "true"; },
+  onTouchEnd: (event) => { delete event.currentTarget.dataset.touching; },
+  onTouchCancel: (event) => { delete event.currentTarget.dataset.touching; },
+} satisfies React.DOMAttributes<HTMLButtonElement>;
+
 interface Props {
   owner: User;
   models: OwnedModel[];
@@ -165,19 +172,19 @@ export default function CabinetHeader10({
             {!current && <p>选一张模型照片，试试入柜效果</p>}
             <div className={s.tools}>
               {add && (
-                <button type="button" className={s.add} onClick={add}>
+                <button {...touchFeedback} type="button" className={s.add} onClick={add}>
                   <IconPlus size={18} />
                   {current ? "入柜" : "拍照入柜"}
                 </button>
               )}
               {current && (
-                <button type="button" onClick={() => onDetail(current)}>
+                <button {...touchFeedback} type="button" onClick={() => onDetail(current)}>
                   <IconCabinet size={17} />
                   查看藏品
                 </button>
               )}
               {current && (
-                <button type="button" onClick={() => onStudio(current)}>
+                <button {...touchFeedback} type="button" onClick={() => onStudio(current)}>
                   <IconGallery size={17} />
                   海报工坊
                 </button>

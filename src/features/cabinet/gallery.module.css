@@ -222,10 +222,10 @@
     background: #ffffff1a;
   }
 }
-.tools button:active {
+.tools button:is(:active, [data-touching]) {
   background: #ffffff30;
 }
-.hero :is(button, a):active {
+.hero :is(button, a):is(:active, [data-touching]) {
   opacity: 0.74;
 }
 .navigation {
