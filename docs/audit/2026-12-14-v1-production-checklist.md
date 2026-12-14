@@ -63,8 +63,13 @@ done
 | 3.3 | 条款版本 | 记录协议版本与核对日期，条款更新需复核 |
 | 3.4 | 语料与档案 | P3 档案/文档的来源、许可、日期齐全；未授权素材不进索引 |
 
-> 已知风险：`docker-compose.yml` 用 `:-` 给回落变量兜底，**置空仍会恢复默认值**。上线前必须验证
+> 已知风险（原始记录，保留）：`docker-compose.yml` 用 `:-` 给回落变量兜底，**置空仍会恢复默认值**。上线前必须验证
 > "空回落"在容器内确实为空（读服务端自述，不信 compose 文本），否则等于用了未授权回落模型。
+>
+> **2026-12-14 整改**：compose 已改为 `${LEMO_AI_FALLBACK_MODEL-}`（`-` 语义：置空保持空），
+> `zhipu.ts` 与 diagnostics 已去掉代码内默认回落模型（未设置/置空都等于禁止回落），
+> 并新增 `tests/lib/agent-fallback-empty.test.ts` 证明 429/5xx 时不会调用回落。
+> 仍需在目标机人工执行本节 §9 的空回落验证并把输出留证。
 
 ## 4. 生产密钥隔离
 
@@ -77,6 +82,14 @@ done
 | 4.5 | 轮换 | 记录轮换流程与演练日期；泄露时可 15 分钟内换 Key 并重启 |
 | 4.6 | 日志 | 不记录 Key、完整问题、私有内容；引用只记 ID |
 
+> **2026-12-14 代码/配置层自查（不读真实密钥）**：新增
+> `tests/scripts/production-key-isolation.test.ts`，把四条钉死——
+> ① 服务端密钥不得进入 compose `build.args`/Dockerfile 镜像层；
+> ② `NEXT_PUBLIC_*` 不得承载 Key/Secret/Password（demo 口令例外且生产必须为空）；
+> ③ `.env.production.example` 的密钥项只能是空值或 `<…>` 占位；
+> ④ 引用 `LEMO_AI_API_KEY` 的源码必须在 server-only / 服务端路由 / 服务端组件边界内。
+> 真机 `docker history --no-trunc`、构建产物 grep、轮换演练仍必须在目标机执行并留证（§4.3/§4.5）。
+
 ## 5. 费用控制
 
 | # | 控制 | 落地 |
@@ -88,8 +101,16 @@ done
 | 5.5 | 金额熔断 | 以供应商账单/余额告警为外部熔断；超限立即 `LEMO_AGENT_ENABLED=false` |
 | 5.6 | 对账 | `npm run ops:ai-reconcile`（支持 `--alert-cmd`），每日核对 settled/reserved |
 | 5.7 | 评测与生产分账 | 评测账本 `p2g-formal-*` 与生产额度分开，不混用 |
+| 5.8 | 人民币日上限（可选，2026-12-14） | `LEMO_AI_SPEND_CAP_CNY` + 两个单价；调用前按 `agent_usage_requests` 当日估算，超限 429、无法确认 503；不接外部账单、不写账本 |
 
-> 当前代码**没有**按人民币金额的内置熔断；5.5 必须靠账单告警 + 人工/脚本停机，不能假设已有金额上限。
+> 当前代码**没有**接入供应商账单级熔断；5.5 仍必须靠账单告警 + 人工/脚本停机，
+> 不能把 5.8 的本地估算当成账单。
+>
+> **2026-12-14 已补可选实现**：`LEMO_AI_SPEND_CAP_CNY`（空=关闭，0=一律拦截）+
+> `LEMO_AI_INPUT_PRICE_CNY_PER_1K` / `LEMO_AI_OUTPUT_PRICE_CNY_PER_1K`。
+> 设置上限但未配单价、PB 汇总查询失败、响应结构不合法 → **fail-closed 503**（宁可停聊不瞎烧）；
+> 单元测试 `tests/lib/agent-spend-cap.test.ts` 用注入 fake 查询覆盖超限/失败/结构不合法。
+> 依赖 PB 的 `action:"summary"`：**先发 PB、再开上限**，否则旧 PB 会让 chat 全部 503。
 
 ## 6. 灰度机制
 
@@ -101,9 +122,19 @@ done
 | G3 | 50% 用户 | ≥ 24h | G2 指标达标 |
 | G4 | 100% | 持续观察 | G3 指标达标 + 所有者批准 |
 
-**现状差距（必须如实记录）**：代码只有全局 `LEMO_KNOWLEDGE_MODE=off|shadow|answer` 与 Agent 总开关，
+**现状差距（原始记录，保留）**：代码只有全局 `LEMO_KNOWLEDGE_MODE=off|shadow|answer` 与 Agent 总开关，
 **没有按账号百分比/白名单的稳定分流**。G2–G4 若要按用户放量，需要补一个最小分流实现（稳定哈希 + 白名单）
 并单独评审；在补齐前，只能做"全局档位"灰度，不得声称已按 10%/50% 分流。
+
+> **2026-12-14 已补最小实现**：`LEMO_KNOWLEDGE_GRAY_PERCENT`（0–100）、
+> `LEMO_KNOWLEDGE_GRAY_ALLOWLIST`（uid 列表，allowlist 优先）、`LEMO_KNOWLEDGE_GRAY_SALT`
+> （稳定哈希 `sha256(salt:uid)%100`）。只影响 `answer`：未命中本轮降级为 off（不检索、不注入），
+> 聊天照常；`shadow`/`off` 完全不变；metrics 记录 `grayCohort`/`grayDenied`。
+> 单测覆盖 0%/100%/50% 稳定性、allowlist、同 uid 多请求一致、未登录不走；
+> 路由接线用例 `tests/lib/knowledge-route-integration.test.ts` 覆盖降级与白名单放行。
+> **仍需人工**：G0–G4 的观察窗口与指标门槛、所有者逐档批准、目标机实测分流比例；
+> 未设置 `LEMO_KNOWLEDGE_GRAY_PERCENT` 时默认 100（保持启用 answer 的旧行为），
+> 生产放量应显式从 10/50 开始，不要依赖默认值。
 
 ## 7. 监控与告警
 
@@ -126,10 +157,16 @@ done
 | --- | --- | --- |
 | R1 关知识 | `LEMO_KNOWLEDGE_MODE=off` + 重启 web | 回答回到无引用旧链路，SSE 正常 |
 | R2 关 Agent | `LEMO_AGENT_ENABLED=false` | chat 503，桌宠/工具箱正常 |
-| R3 回镜像 | 切回上一已验证 tag，`docker compose up -d --build` | 容器 image id == 目标 tag；`/api/health` 200；首页 200 |
-| R4 回索引 | 切回上一 `index_version` 或停用 knowledge | 引用与检索恢复；旧索引保留 |
+| R3 回镜像 | `docker tag lemo-web:prev-<ts> lemo-web:latest` + `docker compose up -d --no-build --force-recreate web` | 容器 `.Image` == 目标 tag `.Id`；`/api/health` 200；首页 200 |
+| R4 回索引 | 切回上一 `index_version`（`LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION` + 恢复 `knowledge_data` 卷快照）或停用 knowledge | 引用与检索恢复；旧索引保留；`/healthz.index_version` == 预期值 |
 
-演练要求：每次发版前在目标机走一遍 R1 + R3，记录耗时；**禁止**在没有备份确认时回滚迁移。
+演练要求：每次发版前在目标机走一遍 R1 + R3，记录耗时；**禁止**在没有备份确认时回滚迁移；
+**回滚禁止 `--build`**（2C2G 上重建会突破 10 分钟目标），也禁止 `docker compose down -v`。
+
+> **2026-12-14**：三层（开关 / 镜像 tag / 索引快照）的逐条命令、验证钩子与 10 分钟拆解已写入
+> [V1 回滚 Runbook](2026-12-14-v1-rollback-runbook.md)。本文只保留层级与验收口径；
+> 回滚是**预案**，本工作树未执行、未部署。层级对应：本文 R1/R2 = 手册 L1 开关，
+> R3 = L2 镜像，R4 = L3 索引。
 
 ## 9. 部署前命令级检查
 
@@ -149,6 +186,18 @@ docker compose exec pocketbase ls -t /pb/pb_data/backups | head -1
 # 5) 发版（本地构建外运；服务器只换容器）
 npm run deploy
 
+# 5b) 2026-12-14 新增：三个“置空/灰度/上限”必须在容器内看实值
+docker compose exec -T web printenv LEMO_AI_FALLBACK_MODEL
+#   期望：空（未授权回落禁用）。非空则先补 §3.2 授权；再读服务端自述确认：
+curl -s -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" https://<域名>/api/agent/diagnostics \
+  | jq '{fallback:.agent.fallbackModel, mode:.knowledge.mode, gray:.knowledge.gray}'
+#   期望 fallback=""；gray.percent 与 .env 一致、saltConfigured=true
+docker compose config | grep -A0 'LEMO_AI_FALLBACK_MODEL'
+#   期望渲染结果为空值（不是 glm-4-flash-250414）
+docker compose exec -T web printenv \
+  LEMO_KNOWLEDGE_MODE LEMO_KNOWLEDGE_GRAY_PERCENT LEMO_KNOWLEDGE_GRAY_ALLOWLIST \
+  LEMO_AI_SPEND_CAP_CNY LEMO_AI_INPUT_PRICE_CNY_PER_1K LEMO_AI_OUTPUT_PRICE_CNY_PER_1K
+
 # 6) 外部验收（不在服务器内网自测）
 curl -fsS https://<域名>/api/health
 curl -fsS -o /dev/null -w '%{http_code}' https://<域名>/
@@ -157,10 +206,15 @@ curl -fsS -o /dev/null -w '%{http_code}' https://<域名>/
 
 ## 10. 明确未覆盖
 
+> 下列是 2026-12-14 之前的原始缺口记录，**保留不删**；括号内为整改后的状态。
+> 代码已具备能力 ≠ 生产已验收，仍需目标机实测与所有者签字。
+
 - 生产真实 OSS 对象删除/恢复、第三方支付与邮件送达；
 - 真实用户流量下的 2C2G 长期水位（本清单只覆盖 30 分钟 soak + 灰度观察）；
-- 供应商金额级熔断（当前只有额度与账单告警）；
-- 按账号百分比灰度（当前无实现，见 §6）；
+- 供应商金额级熔断（原始状态：只有额度与账单告警；2026-12-14 已补**可选的本地估算上限**
+  `LEMO_AI_SPEND_CAP_CNY`，但仍不接账单，不能替代 5.5 的账单告警）；
+- 按账号百分比灰度（原始状态：无实现；2026-12-14 已补稳定哈希 + allowlist，
+  见 §6；**目标机分流实测与逐档批准仍未做**）；
 - P3 全量 100 款/70 篇完成前的索引体积与构建耗时（按批次复测）。
 
 ## 11. 签字
@@ -173,3 +227,15 @@ curl -fsS -o /dev/null -w '%{http_code}' https://<域名>/
 | 费用控制（§5） |  |  |  |
 | 灰度与回滚（§6/§8） |  |  |  |
 | 所有者批准灰度 |  |  |  |
+
+## 12. 2026-12-14 整改记录（不替代 §3/§5/§6/§8/§10 的原始风险项）
+
+| 项 | 代码/配置改动 | 自动化证据 | 仍需人工/生产授权 |
+| --- | --- | --- | --- |
+| 空回落 | compose `${LEMO_AI_FALLBACK_MODEL-}`；`zhipu.ts` 无默认回落；diagnostics 显示空 | `tests/lib/agent-fallback-empty.test.ts`（429/5xx 不回落） | 目标机 `printenv` + diagnostics 留证 |
+| 按账号灰度 | `knowledge/gray.ts`；chat 路由 answer 降级；metrics 新增 `grayCohort`/`grayDenied` | `tests/lib/knowledge-config-gray.test.ts`、路由接线用例 | G0–G4 观察/批准、目标机分流实测 |
+| 费用上限 | `agent/spend-cap.ts`；PB `usage {action:"summary"}`；chat 调用前拦截 | `tests/lib/agent-spend-cap.test.ts`、路由拦截用例、`tests/hooks/agent-usage.test.ts` | 目标机单价确认、先发 PB 再开上限 |
+| 密钥隔离 | 仅配置/代码层静态检查，未读真实密钥 | `tests/scripts/production-key-isolation.test.ts` | `docker history`/构建产物 grep/轮换演练 |
+| 回滚 | 三层 runbook | [回滚 Runbook](2026-12-14-v1-rollback-runbook.md) | 目标机演练 R1+R3 并记录耗时 |
+
+> 本工作树未 push / 未合并 / 未部署，也未连接生产；以上"仍需人工"项必须在所有者批准的窗口内完成。

@@ -223,11 +223,43 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
           errorKind: null,
         },
       ],
+      /* 2026-12-14：按账号灰度字段（answer 专用；旧行可缺省）。 */
+      grayCohort: "percent",
+      grayDenied: false,
     };
     const ok = await settle({ input: 1, output: 1, knowledgeMetrics: valid });
     const claimOk = ok.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
     expect(String(claimOk?.params.km)).toContain('"legalOccurrences":2');
     expect(String(claimOk?.params.km)).toContain('"providerTimings"');
+    expect(String(claimOk?.params.km)).toContain('"grayCohort":"percent"');
+
+    /* 灰度未命中的合法形态：answer + skipped + gray_denied。 */
+    const grayDeniedMetrics = {
+      ...valid,
+      retrievalState: "skipped",
+      skipped: true,
+      skipReason: "gray_denied",
+      retrieved: false,
+      health: { outcome: "skipped", cached: false, networkCalls: 0, elapsedMs: 0 },
+      retrieval: {
+        outcome: "skipped",
+        reason: null,
+        status: null,
+        evidenceStatus: null,
+        hits: 0,
+        elapsedMs: 0,
+      },
+      evidence: {
+        candidates: { items: 0, chars: 0, tokens: 0 },
+        injected: { items: 0, chars: 0, tokens: 0 },
+      },
+      timings: { firstTokenMs: 0, knowledgeTurnMs: 0, totalMs: 500 },
+      grayCohort: "denied",
+      grayDenied: true,
+    };
+    const grayOk = await settle({ input: 1, output: 1, knowledgeMetrics: grayDeniedMetrics });
+    const grayClaim = grayOk.app.queries.find((q) => q.sql.includes("SET state = 'settled'"));
+    expect(String(grayClaim?.params.km)).toContain('"grayDenied":true');
 
     /* 非法新增指标：整条丢弃，但结算照旧成功。 */
     const invalidVariants: Record<string, unknown>[] = [
@@ -238,6 +270,11 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
       { ...valid, providerTimings: [{ ...valid.providerTimings[0], endedMs: -1 }] },
       { ...valid, providerTimings: [{ ...valid.providerTimings[0], requestStartedAt: "2026-12-11 02:00:00" }] },
       { ...valid, providerTimings: [{ ...valid.providerTimings[0], errorKind: "boom" }] },
+      /* 灰度字段必须成对且语义自洽。 */
+      { ...valid, grayCohort: undefined },
+      { ...valid, grayCohort: "denied", grayDenied: false },
+      { ...valid, grayCohort: "percent", grayDenied: true },
+      { ...grayDeniedMetrics, skipReason: "disabled" },
     ];
     for (const knowledgeMetrics of invalidVariants) {
       const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
@@ -589,5 +626,34 @@ describe("内部凭证（LEMO_INTERNAL_SECRET）", () => {
     })) as { status: number };
     expect(res.status).toBe(401);
     expect(app.queries).toHaveLength(0);
+  });
+});
+
+/**
+ * 2026-12-14 费用控制：`summary` 只读当日聚合，供 web 侧估算人民币费用。
+ * 它不需要 requestId（不是一次提问），但仍要求登录 + 内部凭证。
+ */
+describe("费用汇总 summary", () => {
+  it("返回当日 input/output/requests 聚合，且 SQL 按日期过滤", async () => {
+    const app = makeApp({
+      queryAll: (sql) =>
+        sql.includes("SUM(inputTokens)") ? [{ inputTokens: 120, outputTokens: 40, requests: 3 }] : [],
+    });
+    const res = (await handler?.(
+      makeRouteEvent({ app, auth: authOf({}, { id: "user_a1" }), body: { action: "summary" } }),
+    )) as { status: number; data: { ok: boolean; date: string; inputTokens: number; outputTokens: number; requests: number } };
+
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ ok: true, inputTokens: 120, outputTokens: 40, requests: 3 });
+    expect(res.data.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(app.queries[0].sql).toContain("WHERE date = {:d}");
+    expect(app.queries[0].params.d).toBe(res.data.date);
+  });
+
+  it("未登录 401（summary 也不能匿名读全站用量）", async () => {
+    const res = (await handler?.(
+      makeRouteEvent({ app: makeApp(), auth: null, body: { action: "summary" } }),
+    )) as { status: number };
+    expect(res.status).toBe(401);
   });
 });

@@ -249,13 +249,31 @@ services:
       LEMO_AGENT_ENABLED: ${LEMO_AGENT_ENABLED:-false}
       LEMO_AI_PROVIDER: ${LEMO_AI_PROVIDER:-zhipu}
       LEMO_AI_MODEL: ${LEMO_AI_MODEL:-glm-4.7-flash}
-      LEMO_AI_FALLBACK_MODEL: ${LEMO_AI_FALLBACK_MODEL:-glm-4-flash-250414}
+      # ⚠️ 这里必须用 `-` 而不是 `:-`：`:-` 会在 .env 显式置空时恢复默认值，
+      # 等于把"空回落=禁止回落"变回"空回落=启用未授权回落模型"（2026-12-14 生产整改）。
+      # 语义：未设置/置空都保持空；需要回落必须显式填模型名并确认商用许可。
+      LEMO_AI_FALLBACK_MODEL: ${LEMO_AI_FALLBACK_MODEL-}
       LEMO_AI_BASE_URL: ${LEMO_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}
+      # ---- 费用控制（可选）：当日人民币估算上限；空=关闭，0=一律拦截 ----
+      # 设置上限时必须同时设置两个单价，否则 chat 路由按"无法确认"fail-closed 503。
+      LEMO_AI_SPEND_CAP_CNY: ${LEMO_AI_SPEND_CAP_CNY:-}
+      LEMO_AI_INPUT_PRICE_CNY_PER_1K: ${LEMO_AI_INPUT_PRICE_CNY_PER_1K:-}
+      LEMO_AI_OUTPUT_PRICE_CNY_PER_1K: ${LEMO_AI_OUTPUT_PRICE_CNY_PER_1K:-}
       # ---- P2 知识服务接入（默认关闭；容器间用服务名，不用 web 自己的 loopback） ----
       LEMO_KNOWLEDGE_ENABLED: ${LEMO_KNOWLEDGE_ENABLED:-false}
       LEMO_KNOWLEDGE_MODE: ${LEMO_KNOWLEDGE_MODE:-off}
+      # ---- 按账号灰度（只影响 answer；稳定哈希 sha256(salt:uid)%100，allowlist 优先） ----
+      # 100=全部（默认，保持旧行为）；0=仅 allowlist；非法值在代码里 fail-closed 为 0。
+      LEMO_KNOWLEDGE_GRAY_PERCENT: ${LEMO_KNOWLEDGE_GRAY_PERCENT:-100}
+      LEMO_KNOWLEDGE_GRAY_ALLOWLIST: ${LEMO_KNOWLEDGE_GRAY_ALLOWLIST:-}
+      # 上线后不要随意改盐，否则同一账号的灰度 cohort 会漂移。
+      LEMO_KNOWLEDGE_GRAY_SALT: ${LEMO_KNOWLEDGE_GRAY_SALT:-}
+      # 索引身份预期（回滚 R3 用）：留空 = 代码内冻结值；填值 = 校验该快照版本。
+      LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256: ${LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256:-}
+      LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: ${LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION:-}
+      LEMO_KNOWLEDGE_EXPECT_ENGINE: ${LEMO_KNOWLEDGE_EXPECT_ENGINE:-}
       LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
       LEMO_KNOWLEDGE_TIMEOUT_MS: ${LEMO_KNOWLEDGE_TIMEOUT_MS:-1500}
       LEMO_KNOWLEDGE_TOP_K: ${LEMO_KNOWLEDGE_TOP_K:-5}

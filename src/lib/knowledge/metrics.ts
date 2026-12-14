@@ -2,6 +2,7 @@ import "server-only";
 
 import type { ProviderTiming } from "@/lib/agent/providers/types";
 import type { CitationDiagnostics } from "./citations";
+import { GRAY_COHORTS, type KnowledgeGrayCohort } from "./gray";
 
 /**
  * P2-F1 / R1：知识检索运行指标（**不含用户内容/凭据**）。
@@ -64,6 +65,10 @@ export type KnowledgeMetrics = {
   citations?: CitationDiagnostics;
   /** Provider 分阶段耗时（脱敏）；旧行可缺省。 */
   providerTimings?: ProviderTiming[];
+  /** 按账号灰度 cohort（只影响 answer）；旧行/off/shadow 可缺省。 */
+  grayCohort?: KnowledgeGrayCohort;
+  /** 本轮是否因不在灰度内被降级为 off（answer 专用；对应 grayCohort=denied/unauthenticated）。 */
+  grayDenied?: boolean;
 };
 
 export function emptyKnowledgeMetrics(input: {
@@ -122,6 +127,8 @@ const SKIP_REASONS = [
   "empty_query",
   "query_too_long",
   "already_retrieved",
+  /* 2026-12-14：按账号灰度未命中，本轮降级为 off（不检索、不注入）。 */
+  "gray_denied",
 ] as const;
 const HEALTH_OUTCOMES = [
   "ok",
@@ -226,7 +233,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
 
   const raw = obj(value);
   if (!raw) return null;
-  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings"])) {
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied"])) {
     return null;
   }
   if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
@@ -448,6 +455,24 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
   if (timings.firstTokenMs > timings.totalMs) return null;
   if (concurrency.activeAtEnd > concurrency.maxActive) return null;
   if (concurrency.activeAtStart > concurrency.maxActive) return null;
+
+  /* 灰度字段：两个字段必须成对出现；denied 只能来自"未命中灰度/未登录"，
+     且此时必须是本轮主动 skipped + gray_denied，不能与真实检索结果混在一起。 */
+  let grayCohort: KnowledgeGrayCohort | undefined;
+  let grayDenied: boolean | undefined;
+  if (raw.grayCohort !== undefined || raw.grayDenied !== undefined) {
+    if (!isEnum(raw.grayCohort, GRAY_COHORTS) || typeof raw.grayDenied !== "boolean") return null;
+    if (raw.grayDenied) {
+      if (raw.grayCohort !== "denied" && raw.grayCohort !== "unauthenticated") return null;
+      if (raw.retrievalState !== "skipped" || raw.skipReason !== "gray_denied") return null;
+    } else {
+      if (raw.grayCohort === "denied" || raw.grayCohort === "unauthenticated") return null;
+      if (raw.skipReason === "gray_denied") return null;
+    }
+    grayCohort = raw.grayCohort;
+    grayDenied = raw.grayDenied;
+  }
+
   return {
     mode: raw.mode,
     retrievalState: raw.retrievalState,
@@ -485,5 +510,6 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     },
     ...(citations ? { citations } : {}),
     ...(providerTimings ? { providerTimings } : {}),
+    ...(grayCohort !== undefined ? { grayCohort, grayDenied } : {}),
   };
 }

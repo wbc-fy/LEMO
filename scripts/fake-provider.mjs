@@ -106,10 +106,13 @@ const server = createServer((req, res) => {
       return;
     }
     /* P2-G S1 演练：让主模型固定 429，从而触发一次回落 —— 用于证明
-       "回落也计入 Provider 调用预算" 且预算用尽后不再发请求。 */
+       "回落也计入 Provider 调用预算" 且预算用尽后不再发请求。
+       2026-12-14：也支持 500（空回落单测需要覆盖 429/5xx 两类），
+       用问题里的 `[429]` / `[500]` 标记切换，避免为每个场景起一个子进程。 */
     const forcePrimary429 = process.env.FAKE_PROVIDER_PRIMARY_429 === "1";
+    const forcePrimary500 = process.env.FAKE_PROVIDER_PRIMARY_500 === "1";
     const isPrimaryModel = /glm-4\.7/.test(String(payload.model ?? ""));
-    if (forcePrimary429 && isPrimaryModel) {
+    if ((forcePrimary429 || question.includes("[429]")) && isPrimaryModel) {
       const headers = { "Content-Type": "application/json" };
       if (process.env.FAKE_PROVIDER_RETRY_AFTER) headers["Retry-After"] = process.env.FAKE_PROVIDER_RETRY_AFTER;
       const error = { message: "fake provider 主模型繁忙" };
@@ -117,6 +120,11 @@ const server = createServer((req, res) => {
       if (process.env.FAKE_PROVIDER_429_TYPE) error.type = process.env.FAKE_PROVIDER_429_TYPE;
       res.writeHead(429, headers);
       res.end(JSON.stringify({ error }));
+      return;
+    }
+    if ((forcePrimary500 || question.includes("[500]")) && isPrimaryModel) {
+      res.writeHead(500, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "fake provider 主模型 5xx" } }));
       return;
     }
     res.writeHead(200, {
