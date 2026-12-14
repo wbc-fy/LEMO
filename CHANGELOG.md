@@ -2,6 +2,19 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · V1.0 生产准备整改（2026-12-14）
+
+- **空回落修复**：compose 回落变量改 `${LEMO_AI_FALLBACK_MODEL-}`（置空不再恢复默认）；
+  `zhipu.ts`/diagnostics 去掉默认回落模型；新增 fake provider 单测证明 429/5xx 不调用回落。
+- **按账号灰度**：`LEMO_KNOWLEDGE_GRAY_PERCENT/ALLOWLIST/SALT`，`sha256(salt:uid)%100` 稳定分流；
+  只影响 answer，未命中本轮降级 off（不检索/不注入）但聊天正常；metrics 记 `grayCohort/grayDenied`。
+- **费用控制**：可选 `LEMO_AI_SPEND_CAP_CNY` + 两个单价，调用前按 `agent_usage_requests`
+  当日估算；超限 429、无法确认 503（fail-closed）；PB 新增 `usage {action:"summary"}`。
+- **密钥隔离/回滚**：新增代码配置层静态检查；三层回滚 runbook
+  [2026-12-14-v1-rollback-runbook.md](docs/audit/2026-12-14-v1-rollback-runbook.md)；
+  生产清单补空回落/灰度/费用/回滚验收项。
+- **未执行**：未 push、未部署、未连生产、未跑 build。
+
 ## 未发布 · P2-G 整改与再验收方案（2026-12-14）
 
 - 正式结果 FAIL：站内 83.33%、引用 57.89%、硬门槛 3/4、注入 87.5%、安全未执行；不得上线。

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   consume: vi.fn(),
-  report: vi.fn(async () => true),
+  report: vi.fn(async (..._args: unknown[]) => true),
   run: vi.fn(),
   buildContext: vi.fn(),
   collections: {} as Record<string, Record<string, ReturnType<typeof vi.fn>>>,
@@ -168,6 +168,8 @@ function knowledgeOk(mode: "shadow" | "answer", hits = [hit]) {
     },
     injectable: mode === "answer" && hits.length > 0,
     health: "ok" as const,
+    /* 路由会把这些字段写进 knowledgeMetrics 并过严格清洗；给 0 保证
+       "子耗时不大于父耗时"的测试内自洽（真实值由 runKnowledgeTurn 提供）。 */
     healthCached: false,
     healthNetworkCalls: 1,
     healthMs: 0,
@@ -186,10 +188,21 @@ beforeEach(() => {
   process.env.LEMO_KNOWLEDGE_URL = "http://kb.test";
   process.env.LEMO_KNOWLEDGE_TIMEOUT_MS = "1500";
   process.env.LEMO_KNOWLEDGE_TOP_K = "5";
+  /* 灰度默认 100%（旧行为）；用例按需覆盖，避免跨用例串味。 */
+  process.env.LEMO_KNOWLEDGE_GRAY_PERCENT = "100";
+  delete process.env.LEMO_KNOWLEDGE_GRAY_ALLOWLIST;
+  delete process.env.LEMO_KNOWLEDGE_GRAY_SALT;
+  /* 费用上限默认关闭；避免宿主 .env 把整批用例变成 503。 */
+  delete process.env.LEMO_AI_SPEND_CAP_CNY;
+  delete process.env.LEMO_AI_INPUT_PRICE_CNY_PER_1K;
+  delete process.env.LEMO_AI_OUTPUT_PRICE_CNY_PER_1K;
   mocks.collections.agent_conversations = makeCollection();
   mocks.collections.agent_messages = makeCollection();
   mocks.collections.agent_preferences = makeCollection();
   mocks.consume.mockResolvedValue({ kind: "ok", remaining: 19 });
+  mocks.consume.mockClear();
+  mocks.report.mockClear();
+  mocks.run.mockClear();
   mocks.run.mockImplementation(async function* () {
     yield { type: "text_delta", text: "最多 9 张 [S1]。" };
     yield { type: "done" };
@@ -490,5 +503,125 @@ describe("P2-C 回归：不触发检索的路径", () => {
     const { events } = await invoke({ message: "1/144 的 18 米有多长" });
     const tool = events.find((item) => item.event === "tool_result");
     expect(tool?.data).toMatchObject({ name: "calculate_scale" });
+  });
+});
+
+/** 2026-12-14：按账号灰度的路由接线（单元分桶在 knowledge-config-gray.test.ts）。 */
+function lastKnowledgeMetrics(): Record<string, unknown> | undefined {
+  const usage = mocks.report.mock.calls.at(-1)?.[2] as
+    | { knowledgeMetrics?: Record<string, unknown> }
+    | undefined;
+  return usage?.knowledgeMetrics;
+}
+
+describe("按账号灰度（answer 降级）", () => {
+  it("0%：不检索、不注入，但聊天继续；metrics 记录 grayDenied", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    process.env.LEMO_KNOWLEDGE_GRAY_PERCENT = "0";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+
+    const { events, evidence } = await invoke();
+    expect(mocks.knowledgeTurn).not.toHaveBeenCalled();
+    expect(evidence).toEqual([]);
+    expect(events.some((item) => item.event === "text_delta")).toBe(true);
+    expect(lastKnowledgeMetrics()).toMatchObject({
+      mode: "answer",
+      skipReason: "gray_denied",
+      grayCohort: "denied",
+      grayDenied: true,
+    });
+  });
+
+  it("allowlist 优先：0% 也放行指定 uid，并注入证据", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    process.env.LEMO_KNOWLEDGE_GRAY_PERCENT = "0";
+    process.env.LEMO_KNOWLEDGE_GRAY_ALLOWLIST = "u_demo_0000001";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+
+    const { evidence } = await invoke();
+    expect(mocks.knowledgeTurn).toHaveBeenCalledTimes(1);
+    expect(evidence.map((item) => item.marker)).toEqual(["[S1]"]);
+    expect(lastKnowledgeMetrics()).toMatchObject({
+      grayCohort: "allowlist",
+      grayDenied: false,
+    });
+  });
+
+  it("shadow 不受灰度影响：0% 仍然检索，只是不注入", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "shadow";
+    process.env.LEMO_KNOWLEDGE_GRAY_PERCENT = "0";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("shadow"));
+
+    const { evidence } = await invoke();
+    expect(mocks.knowledgeTurn).toHaveBeenCalledTimes(1);
+    expect(evidence).toEqual([]);
+    expect(lastKnowledgeMetrics()?.grayCohort).toBeUndefined();
+  });
+});
+
+/** 2026-12-14：费用上限必须在扣额度/调模型之前拦截（注入 fake 汇总响应）。 */
+describe("费用上限（调用前拦截）", () => {
+  it("当日估算超限：429，且不扣额度、不调模型", async () => {
+    process.env.LEMO_AI_SPEND_CAP_CNY = "1";
+    process.env.LEMO_AI_INPUT_PRICE_CNY_PER_1K = "0.1";
+    process.env.LEMO_AI_OUTPUT_PRICE_CNY_PER_1K = "0.2";
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ ok: true, date: "2026-12-14", inputTokens: 100_000, outputTokens: 0, requests: 5 }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await POST(request());
+      expect(response.status).toBe(429);
+      const body = (await response.json()) as { code?: string };
+      expect(body.code).toBe("spend_cap_exceeded");
+      expect(mocks.consume).not.toHaveBeenCalled();
+      expect(mocks.run).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("汇总响应缺字段：503 fail-closed（不按 0 处理）", async () => {
+    process.env.LEMO_AI_SPEND_CAP_CNY = "10";
+    process.env.LEMO_AI_INPUT_PRICE_CNY_PER_1K = "0.1";
+    process.env.LEMO_AI_OUTPUT_PRICE_CNY_PER_1K = "0.2";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    try {
+      const response = await POST(request());
+      expect(response.status).toBe(503);
+      const body = (await response.json()) as { code?: string };
+      expect(body.code).toBe("spend_unconfirmed");
+      expect(mocks.consume).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/** 2026-12-14：回滚第一层钩子（LEMO_AGENT_ENABLED=false 必须在鉴权/扣额度前 503）。 */
+describe("回滚开关", () => {
+  it("LEMO_AGENT_ENABLED=false：chat 直接 503，不扣额度、不调模型", async () => {
+    process.env.LEMO_AGENT_ENABLED = "false";
+    const response = await POST(request());
+    expect(response.status).toBe(503);
+    const body = (await response.json()) as { error?: string };
+    expect(body.error).toContain("尚未开放");
+    expect(mocks.consume).not.toHaveBeenCalled();
+    expect(mocks.run).not.toHaveBeenCalled();
   });
 });

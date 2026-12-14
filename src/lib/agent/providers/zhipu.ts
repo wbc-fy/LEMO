@@ -65,8 +65,10 @@ async function* streamZhipu(request: AgentRequest, signal: AbortSignal): AsyncGe
   if (!key) throw new ProviderError("模型密钥未配置", 503);
   const base = (process.env.LEMO_AI_BASE_URL ?? "https://open.bigmodel.cn/api/paas/v4").replace(/\/$/, "");
   const primary = process.env.LEMO_AI_MODEL ?? "glm-4.7-flash";
-  // 免费→免费回落（方案只禁免费→付费）：4.7 免费池拥堵(1305)/5xx 时落老免费模型
-  const fallback = process.env.LEMO_AI_FALLBACK_MODEL ?? "glm-4-flash-250414";
+  /* 免费→免费回落（方案只禁免费→付费）：4.7 免费池拥堵(1305)/5xx 时落老免费模型。
+     2026-12-14 生产整改：**没有默认回落模型**。未设置或显式置空都等于"禁止回落"，
+     避免 compose/代码层的默认值把"空回落"悄悄变回"未授权回落模型"。 */
+  const fallback = (process.env.LEMO_AI_FALLBACK_MODEL ?? "").trim();
   const supportsThinking = (m: string) => /^glm-4\.[567]/.test(m);
   /* 说明（S4 限制）：timing 只描述"本次 complete() 一次生成"的阶段。
      若将来启用回落，同一对象里会同时包含主模型与回落两次 HTTP 请求，

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { isKnowledgeActive, parseKnowledgeUrl, resolveKnowledgeConfig } from "../../src/lib/knowledge/config";
+import {
+  FROZEN_CONFIG_SHA256,
+  FROZEN_ENGINE,
+  FROZEN_INDEX_VERSION,
+  isKnowledgeActive,
+  parseKnowledgeUrl,
+  resolveKnowledgeConfig,
+} from "../../src/lib/knowledge/config";
 
 const base = {
   LEMO_KNOWLEDGE_ENABLED: "false",
@@ -74,6 +81,34 @@ describe("knowledge config", () => {
 
   it("证据预算固定 1500 token", () => {
     expect(resolveKnowledgeConfig(base).maxEvidenceTokens).toBe(1500);
+  });
+
+  it("索引预期为空串时回落冻结值（compose 透传空值不会把预期变成空）", () => {
+    const config = resolveKnowledgeConfig({
+      ...base,
+      LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: "",
+      LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256: "  ",
+      LEMO_KNOWLEDGE_EXPECT_ENGINE: "",
+    });
+    expect(config.expectation).toEqual({
+      configSha256: FROZEN_CONFIG_SHA256,
+      indexVersion: FROZEN_INDEX_VERSION,
+      engine: FROZEN_ENGINE,
+    });
+  });
+
+  it("索引预期可按 env 覆盖（R3 回滚索引用）", () => {
+    const config = resolveKnowledgeConfig({
+      ...base,
+      LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: "idx-old",
+      LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256: "sha-old",
+      LEMO_KNOWLEDGE_EXPECT_ENGINE: "hybrid",
+    });
+    expect(config.expectation).toEqual({
+      configSha256: "sha-old",
+      indexVersion: "idx-old",
+      engine: "hybrid",
+    });
   });
 
   it("parseKnowledgeUrl 拒绝凭据、非 http(s) 与相对地址", () => {

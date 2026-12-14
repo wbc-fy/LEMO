@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { providerBudgetState } from "@/lib/agent/eval-budget";
 import { providerCallStats } from "@/lib/agent/provider-stats";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
+import { resolveKnowledgeGrayConfig } from "@/lib/knowledge/gray";
 
 /**
  * P2-G R1：评测用的**服务端自述**诊断端点。
@@ -80,6 +81,7 @@ export async function GET(req: Request) {
   }
 
   const knowledge = resolveKnowledgeConfig();
+  const gray = resolveKnowledgeGrayConfig();
   const key = (process.env.LEMO_AI_API_KEY ?? "").trim();
   const index = await probeIndex(knowledge.baseUrl);
 
@@ -96,7 +98,8 @@ export async function GET(req: Request) {
       enabled: process.env.LEMO_AGENT_ENABLED === "true",
       provider: (process.env.LEMO_AI_PROVIDER ?? "zhipu").trim(),
       model: (process.env.LEMO_AI_MODEL ?? "glm-4.7-flash").trim(),
-      fallbackModel: (process.env.LEMO_AI_FALLBACK_MODEL ?? "glm-4-flash-250414").trim(),
+      /* 2026-12-14：没有默认回落模型；未配置/显式置空都显示空，运行器据此确认"禁止回落"。 */
+      fallbackModel: (process.env.LEMO_AI_FALLBACK_MODEL ?? "").trim(),
       baseUrlHost: hostOf((process.env.LEMO_AI_BASE_URL ?? "https://open.bigmodel.cn/api/paas/v4").trim()),
       maxOutputTokens: Number(process.env.LEMO_AI_MAX_OUTPUT_TOKENS ?? 2048),
       /** 代码里没有显式 temperature（用服务端默认），这里如实给 null */
@@ -121,6 +124,12 @@ export async function GET(req: Request) {
       timeoutMs: knowledge.timeoutMs,
       topK: knowledge.topK,
       maxEvidenceTokens: knowledge.maxEvidenceTokens,
+      /* 按账号灰度自述：只给百分比/白名单人数/盐是否配置，绝不返回 uid 列表或盐值。 */
+      gray: {
+        percent: gray.percent,
+        allowlistCount: gray.allowlist.length,
+        saltConfigured: gray.saltConfigured,
+      },
       expected: {
         configSha256: knowledge.expectation.configSha256,
         indexVersion: knowledge.expectation.indexVersion,

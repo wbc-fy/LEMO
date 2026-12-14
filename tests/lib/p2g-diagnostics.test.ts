@@ -16,10 +16,14 @@ const KEYS = [
   "LEMO_AI_API_KEY",
   "LEMO_AI_KEY_SCOPE",
   "LEMO_AI_MODEL",
+  "LEMO_AI_FALLBACK_MODEL",
   "LEMO_AI_EVAL_CALL_BUDGET",
   "LEMO_KNOWLEDGE_ENABLED",
   "LEMO_KNOWLEDGE_MODE",
   "LEMO_KNOWLEDGE_URL",
+  "LEMO_KNOWLEDGE_GRAY_PERCENT",
+  "LEMO_KNOWLEDGE_GRAY_ALLOWLIST",
+  "LEMO_KNOWLEDGE_GRAY_SALT",
   "LEMO_BUILD_HEAD",
 ];
 
@@ -76,5 +80,24 @@ describe("S1 诊断端点访问控制", () => {
     expect(body.agent.evalBudget).toMatchObject({ enabled: true, limit: 7, used: 0, remaining: 7 });
     expect(body.build.head).toBe("abc1234");
     expect(providerBudgetState().limit).toBe(7);
+  });
+
+  it("空回落显示为空；灰度只自述百分比/白名单人数/盐是否配置，不泄露 uid 与盐", async () => {
+    process.env.LEMO_AGENT_DIAGNOSTICS = "1";
+    process.env.LEMO_INTERNAL_SECRET = "secret-0123456789";
+    process.env.LEMO_AI_FALLBACK_MODEL = "   ";
+    process.env.LEMO_KNOWLEDGE_GRAY_PERCENT = "10";
+    process.env.LEMO_KNOWLEDGE_GRAY_ALLOWLIST = "u_allow_0000001,u_allow_0000002";
+    process.env.LEMO_KNOWLEDGE_GRAY_SALT = "salt-must-not-leak";
+
+    const res = await call({ "x-lemo-internal-key": "secret-0123456789" });
+    const body = (await res.json()) as Record<string, any>;
+    expect(body.agent.fallbackModel).toBe("");
+    expect(body.knowledge.gray).toEqual({ percent: 10, allowlistCount: 2, saltConfigured: true });
+
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain("salt-must-not-leak");
+    expect(serialized).not.toContain("u_allow_0000001");
+    expect(serialized).not.toContain("u_allow_0000002");
   });
 });

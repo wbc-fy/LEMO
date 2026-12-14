@@ -103,9 +103,11 @@ export function resolveKnowledgeConfig(
     topK,
     maxEvidenceTokens: DEFAULT_MAX_EVIDENCE_TOKENS,
     expectation: {
-      configSha256: (env.LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256 ?? FROZEN_CONFIG_SHA256).trim(),
-      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? FROZEN_INDEX_VERSION).trim(),
-      engine: (env.LEMO_KNOWLEDGE_EXPECT_ENGINE ?? FROZEN_ENGINE).trim(),
+      /* 空值 = 未覆盖，回落到代码内冻结值（不能用 `??`：compose 透传的空串会保留，
+         把预期值变成 "" 导致健康核验永远 index_mismatch）。 */
+      configSha256: (env.LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256 ?? "").trim() || FROZEN_CONFIG_SHA256,
+      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? "").trim() || FROZEN_INDEX_VERSION,
+      engine: (env.LEMO_KNOWLEDGE_EXPECT_ENGINE ?? "").trim() || FROZEN_ENGINE,
     },
     healthTtlMs,
   };

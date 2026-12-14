@@ -186,6 +186,11 @@ export interface AppMock {
          * harness 的 arrayOf(DynamicModel) 返回空数组 → 默认不填充；需要行的用例用 queryAll 注入。
          */
         all(target: unknown[]): void;
+        /**
+         * JSVM 的 `q.one(new DynamicModel({...}))` 形状（agent summary 聚合查询）：
+         * queryAll 返回第一行时把它赋进 model；无行则保持初始值。
+         */
+        one(target: unknown): void;
       };
     };
   };
@@ -251,6 +256,13 @@ export function makeApp(opts: AppMockOptions = {}): AppMock {
             const rows = opts.queryAll?.(sql, params) ?? [];
             if (Array.isArray(target)) {
               for (const row of rows) target.push(row);
+            }
+          },
+          one: (target: unknown) => {
+            queries.push({ sql, params });
+            const rows = opts.queryAll?.(sql, params) ?? [];
+            if (rows.length > 0 && target && typeof target === "object") {
+              Object.assign(target as Record<string, unknown>, rows[0] as Record<string, unknown>);
             }
           },
         }),

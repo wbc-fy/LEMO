@@ -1,0 +1,211 @@
+# LEMO V1.0 回滚 Runbook（开关 / 镜像 / 索引 · 10 分钟）
+
+> **状态**：2026-12-14 生产整改交付的**预案**，本工作树未 push、未部署、未执行任何一条生产命令。
+> **适用**：`release/v1.0-rc` → V1.0 灰度/上线后，小乐 Agent 或知识检索出现 P0/P1 事故。
+> **目标**：从值班人决定回滚起，**10 分钟内**让用户侧恢复到已知可用状态；先止血，再定位。
+> **前置**：服务器 `/opt/lemo` 为 compose 工程根；下文命令均在服务器上执行。所有 `docker compose`
+> 都要带 `--no-build`（回滚绝不允许触发重新构建，否则 2C2G 上 10 分钟目标必然失守）。
+
+## 0. 回滚层级与决策（先看这张表）
+
+| 层级 | 动作 | 影响面 | 目标耗时 | 何时用 |
+| --- | --- | --- | --- | --- |
+| L1 开关 | `LEMO_AGENT_ENABLED=false` 和/或 `LEMO_KNOWLEDGE_MODE=off` → 重建 web | 小乐对话 / 知识注入 | ≤ 2 min | 首选止血；不需要换镜像 |
+| L2 镜像 | 把 `lemo-web:latest` 指回上一个已验证 tag → 强制重建 web | web 全部功能 | ≤ 5 min | L1 无效 / 新镜像引入回归 |
+| L3 索引 | 恢复上一版 `knowledge_data` 卷快照 + 回退预期 `index_version` | 检索与引用 | ≤ 3 min（通常在 L1 之后） | 引用错乱 / 索引版本不符 |
+
+> **顺序**：先 L1（秒级止血），确认用户侧不再恶化；需要换镜像再 L2；索引问题在 L1 让知识链路
+> 处于 off 之后再处理 L3。**不要**为了"回滚干净"先删卷或回滚迁移。
+> **与生产清单的对应**：清单 R1（关知识）/ R2（关 Agent）都属于本文 L1 开关层；
+> 清单 R3 对应 L2 镜像层；清单 R4 对应 L3 索引层。
+
+## 1. 先取证（1 分钟，不改变任何状态）
+
+```sh
+cd /opt/lemo
+date -Is
+docker compose ps
+docker compose images
+docker inspect -f '{{.Name}} image={{.Image}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}' $(docker compose ps -q)
+# 关键开关的“容器内实际值”，不要只看 .env 文本
+docker compose exec -T web printenv LEMO_AGENT_ENABLED LEMO_KNOWLEDGE_ENABLED LEMO_KNOWLEDGE_MODE LEMO_KNOWLEDGE_GRAY_PERCENT
+docker compose exec -T web printenv LEMO_AI_FALLBACK_MODEL
+# 最近一次发版前的镜像 ID（发版步骤里应已记录；没有就现场记）
+docker image inspect -f '{{.Id}} {{.Created}}' lemo-web:latest
+```
+
+记录到值班记录：时间、当前镜像 ID、`LEMO_AGENT_ENABLED`、`LEMO_KNOWLEDGE_MODE`、
+`LEMO_KNOWLEDGE_GRAY_PERCENT`、`LEMO_AI_FALLBACK_MODEL`（必须为空或已授权模型）。
+
+## 2. L1 开关层（目标 ≤ 2 分钟）
+
+### 2.1 关小乐（最常用）
+
+```sh
+cd /opt/lemo
+# 用 nano 原地改，避免 CRLF 与 echo >> 追加（LESSONS §五.11/12）
+nano .env      # LEMO_AGENT_ENABLED=false
+docker compose up -d --no-build web
+```
+
+验证（三条都要过）：
+
+```sh
+docker compose exec -T web printenv LEMO_AGENT_ENABLED          # 期望 false
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<你的域名>/api/agent/chat \
+  -H 'Content-Type: application/json' -d '{"message":"rollback probe","requestId":"rollbackcheck01"}'
+# 期望 503（路由在鉴权之前就按总开关拒绝）；再登录浏览器确认桌宠/工具箱仍可用
+```
+
+### 2.2 关知识注入（Agent 可保留）
+
+```sh
+cd /opt/lemo
+nano .env      # LEMO_KNOWLEDGE_MODE=off（保守时同时 LEMO_KNOWLEDGE_ENABLED=false）
+docker compose up -d --no-build web
+```
+
+验证：
+
+```sh
+docker compose exec -T web printenv LEMO_KNOWLEDGE_MODE          # 期望 off
+# 若开了诊断端点（LEMO_AGENT_DIAGNOSTICS=1）：
+curl -s -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" https://<你的域名>/api/agent/diagnostics \
+  | jq '{mode:.knowledge.mode, enabled:.knowledge.enabled, gray:.knowledge.gray, index:.index}'
+# 期望 mode=off、enabled=false；浏览器里回答不再出现 [S1] 引用与来源卡片
+```
+
+> L1 只重建 `web`，不动 `pocketbase` / `knowledge`；不要 `down` 全套。
+> 如果改的是 `pocketbase` 容器 env，才需要 `docker compose up -d --no-build pocketbase`。
+
+## 3. L2 镜像层（目标 ≤ 5 分钟）
+
+### 3.1 发版前必须留下一个可回退 tag（发版清单步骤，非回滚时做）
+
+```sh
+cd /opt/lemo
+TS=$(date +%Y%m%d%H%M)
+docker tag lemo-web:latest lemo-web:prev-$TS
+docker image inspect -f 'prev={{.Id}}' lemo-web:prev-$TS
+```
+
+> compose 的 web 服务没有写死 `image:`，镜像名由工程目录决定（服务器 `/opt/lemo` → `lemo-web`）。
+> 若 `docker compose images` 显示的名字不是 `lemo-web`，以它为准替换下文所有 `lemo-web`。
+
+### 3.2 回滚
+
+```sh
+cd /opt/lemo
+docker tag lemo-web:prev-<发版前记录的时间戳> lemo-web:latest
+docker compose up -d --no-build --force-recreate web
+```
+
+验证（三条都要过）：
+
+```sh
+# ① 容器实际运行的镜像 == 目标 tag 的镜像（不是“latest 字样”）
+cid=$(docker compose ps -q web)
+run_id=$(docker inspect -f '{{.Image}}' "$cid")
+tag_id=$(docker image inspect -f '{{.Id}}' lemo-web:latest)
+test "$run_id" = "$tag_id" && echo IMAGE_OK || echo IMAGE_MISMATCH
+
+# ② 后端与首页
+curl -fsS https://<你的域名>/api/health
+curl -fsS -o /dev/null -w '%{http_code}\n' https://<你的域名>/
+
+# ③ 浏览器外部验收：首页、帖子详情、搜索、登录各一次
+```
+
+> 若事故来自 PocketBase 迁移/钩子而不是 web，按同一思路回退 **PB 镜像 tag**：
+> 先确认最近备份 < 24h，再 `docker tag` 回退 + `docker compose up -d --no-build --force-recreate pocketbase`。
+> **禁止**在没有备份确认时手写 down 迁移或删 `pb_data` 卷（`docker compose down -v` 永不使用）。
+
+## 4. L3 索引层（目标 ≤ 3 分钟，通常在 L1 之后）
+
+> 仅当 `COMPOSE_PROFILES` 含 `knowledge`（或 `docker compose ps` 里确实有 knowledge 容器）时执行；
+> 未启用知识服务时本层不适用，保持 `LEMO_KNOWLEDGE_MODE=off` 即可。下文 `jq` 仅用于展示，
+> 服务器没装就用 Python/`grep` 取同样的字段。
+
+知识服务的索引在 `knowledge_data` 卷（`/data/knowledge.db`）。回滚索引 = 恢复上一版卷快照，
+并把 web 的预期版本改回旧值；**不是**重新跑 embedding。
+
+### 4.1 先确认当前/目标版本
+
+```sh
+cd /opt/lemo
+docker compose exec -T web printenv LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION
+docker compose exec -T knowledge \
+  python -c "import json,urllib.request;print(json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz')))" \
+  | jq '{status,mode,index_version,retrieval_config_sha256,retrieval_config_version}'
+```
+
+失败/版本不符时的第一动作仍是 L1：`LEMO_KNOWLEDGE_MODE=off`（引用链路立即停用，聊天不受影响）。
+
+### 4.2 恢复上一版索引
+
+```sh
+cd /opt/lemo
+# 前提：发版前已把 knowledge_data 打成快照（例如 /opt/lemo/backups/knowledge_data-<ts>.tgz）
+docker compose stop knowledge
+docker run --rm \
+  -v lemo_knowledge_data:/data \
+  -v /opt/lemo/backups:/backup:ro \
+  alpine sh -c 'rm -rf /data/* && tar xzf /backup/knowledge_data-<ts>.tgz -C /data'
+docker compose up -d --no-build knowledge
+```
+
+同时把 web 的预期值改回与快照一致的版本（`nano .env`）：
+
+```env
+LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION=<快照对应的旧 index_version>
+LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256=<快照对应的旧 config sha256>
+```
+
+```sh
+docker compose up -d --no-build web
+```
+
+验证：
+
+```sh
+docker compose exec -T knowledge \
+  python -c "import json,urllib.request;d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz'));print(d.get('status'),d.get('index_version'))"
+# 期望 status=ok 且 index_version == .env 里的预期值
+curl -s -H "X-Lemo-Internal-Key: $LEMO_INTERNAL_SECRET" https://<你的域名>/api/agent/diagnostics \
+  | jq '{indexVersion:.index.indexVersion, configSha256:.index.retrievalConfigSha256, mode:.knowledge.mode}'
+```
+
+**没有可用卷快照时**：保持知识链路 off，按 P1-B 的固定 commit 重建索引（不是 10 分钟动作，
+需要升级到事故负责人决策）；不要用"旧索引 + 新预期值"硬顶，健康核验会失败并降级。
+
+## 5. 总体验证与恢复条件
+
+| # | 验证 | 通过标准 |
+| --- | --- | --- |
+| 1 | `docker compose ps` | web/pocketbase 均 Up，`RestartCount` 不增长 |
+| 2 | `curl /api/health` | 200 |
+| 3 | 首页 + 登录 + 帖子详情 | 200，无白屏/未水合 |
+| 4 | 小乐 | 关闭时 503；恢复时流式回答正常 |
+| 5 | 知识 | off 时无 `[S1]`/来源卡片；恢复时引用正常 |
+| 6 | 镜像 | 容器运行镜像 ID == 目标 tag 镜像 ID |
+| 7 | 索引 | `/healthz` 的 `index_version` == 预期值 |
+
+全部通过后，把本次回滚写进事故记录：触发信号、执行层级、实际耗时、根因、后续修复 PR。
+
+## 6. 明确禁止
+
+- `docker compose down -v`（删 `pb_data` / `knowledge_data` 卷）；
+- 未确认备份 < 24h 时回滚数据库迁移；
+- 回滚时顺手把 `LEMO_AI_FALLBACK_MODEL` 填回默认模型（未授权回落 = 新的合规事故）；
+- 在 `next dev` 占着 `.next` 时跑 `npm run build`（LESSONS §1.1）；
+- 通过 `echo >> .env` 追加（CRLF/重复键，LESSONS §五.11/12）。
+
+## 7. 10 分钟目标拆解
+
+| 阶段 | 目标 |
+| --- | --- |
+| 取证 + 决策 | 1 min |
+| L1 改 env + 重建 web + 三条验证 | 2 min |
+| L2 retag + 强制重建 + 镜像一致性验证 | 5 min（含外部 curl） |
+| L3 停 knowledge + 恢复卷 + 重建 + 健康核验 | 3 min |
+| 缓冲 | 余量不足时**只做 L1**，先保证用户可聊天、无错误引用 |

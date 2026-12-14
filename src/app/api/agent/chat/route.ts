@@ -17,9 +17,11 @@ import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
+import { checkSpendCap, queryDailyUsage, resolveSpendCapConfig } from "@/lib/agent/spend-cap";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 import type { ChatMessage } from "@/lib/agent/providers/types";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
+import { evaluateKnowledgeGray, resolveKnowledgeGrayConfig } from "@/lib/knowledge/gray";
 import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
 import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
 import { matchDeterministicAnswer } from "@/lib/knowledge/deterministic";
@@ -208,6 +210,20 @@ export async function POST(req: Request) {
     /* P2-E：citations 是服务端可信元数据，不能由浏览器直写 PB 伪造。
        agent-citations.pb.js 只放行带内部凭证的写入；这里给本服务端的 PB 请求补头。 */
     attachInternalKey(pb);
+
+    /* 费用控制（可选）：按当日已结算 token 估算人民币费用，超限在**扣额度/调模型之前**拦截。
+       未配置 LEMO_AI_SPEND_CAP_CNY 时零网络、零行为变化；配置后查询失败/单价缺失
+       一律 fail-closed（503），避免"以为没超"继续烧钱。 */
+    const spend = await checkSpendCap({
+      config: resolveSpendCapConfig(),
+      queryDailyUsage: () => queryDailyUsage(token),
+    });
+    if (!spend.ok) {
+      return NextResponse.json(
+        { ok: false, code: spend.code, error: spend.message },
+        { status: spend.status },
+      );
+    }
 
     /* 先确认会话归属、再扣额度：此前先扣后校验，会话不属于本人（404）时额度白扣。
        新会话在额度通过后才创建，避免额度拒绝时留下空会话。 */
@@ -421,12 +437,24 @@ export async function POST(req: Request) {
 
           // P2-C：start 之后、runAgent 之前完成健康核验 + 检索（共享 1500ms 预算，每轮最多一次）
           const knowledgeConfig = resolveKnowledgeConfig();
-          const isAnswer = knowledgeConfig.mode === "answer";
+          /* 按账号灰度：只影响 answer。未命中 = 本轮降级为 off（不检索、不注入），
+             但聊天本身照常；shadow/off 完全不受影响。 */
+          const gray = evaluateKnowledgeGray({
+            mode: knowledgeConfig.mode,
+            uid,
+            config: resolveKnowledgeGrayConfig(),
+          });
+          const grayDenied = gray.denied;
+          const isAnswer = knowledgeConfig.mode === "answer" && !grayDenied;
           knowledgeMetrics = emptyKnowledgeMetrics({
             mode: knowledgeConfig.mode,
             limit: MAX_CONCURRENT,
             activeAtStart,
-            skipReason: knowledgeConfig.enabled ? "skipped" : "disabled",
+            skipReason: grayDenied
+              ? "gray_denied"
+              : knowledgeConfig.enabled
+                ? "skipped"
+                : "disabled",
             processStartedAt: PROCESS_STARTED_AT,
             maxActive,
             maxActiveSince,
@@ -445,8 +473,16 @@ export async function POST(req: Request) {
           let capabilityHint = isAnswer ? ANSWER_CAPABILITY_PROMPT : "";
 
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
-          const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
-          if (knowledgeConfig.enabled && !skipForCalculation) {
+          const skipForCalculation =
+            !grayDenied && knowledgeConfig.enabled && looksLikePureCalculation(question);
+          if (grayDenied) {
+            /* 不在灰度内：本轮完全不碰知识服务，连健康检查都不发；聊天继续。 */
+            send("knowledge_status", {
+              mode: "answer",
+              outcome: "gray_denied",
+              grayCohort: gray.cohort,
+            });
+          } else if (knowledgeConfig.enabled && !skipForCalculation) {
             const turn = await runKnowledgeTurn({
               config: knowledgeConfig,
               query: question,
@@ -547,6 +583,12 @@ export async function POST(req: Request) {
           }
 
           // R5：知识检索自身超时可降级继续；但用户取消 / Agent 总超时不得继续生成
+          /* 灰度字段统一在检索分支之后补写：检索成功分支会整体重建 metrics，
+             提前写会被覆盖。只给 answer 记录，off/shadow 保持旧指标形状不变。 */
+          if (knowledgeConfig.mode === "answer") {
+            knowledgeMetrics.grayCohort = gray.cohort;
+            knowledgeMetrics.grayDenied = grayDenied;
+          }
           if (req.signal.aborted || signal.aborted) {
             throw new DOMException("aborted", "AbortError");
           }

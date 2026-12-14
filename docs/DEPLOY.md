@@ -83,6 +83,9 @@ npm run docker:down    # = docker compose down（pb_data 卷保留，数据不�
 | `R2_BUCKET` / `R2_BACKUP_AK` / `R2_BACKUP_SK` / `R2_BACKUP_ENDPOINT` | backup 容器（第二介质冷备） | 全空 = **整段跳过** | Cloudflare R2 双写；`R2_BUCKET` 留空即不推，填了才走 `r2:` remote（endpoint 形如 `https://<账户ID>.r2.cloudflarestorage.com`） |
 | `NEXT_PUBLIC_TURNSTILE_SITEKEY` | web（**构建期**，P0-2） | 空 = 控件不渲染 | Cloudflare Turnstile Site Key；改值必须 `docker compose build web`，且 Dockerfile 的 `ARG`+`ENV` 要成对存在（只写 compose `build.args` 会被静默丢弃） |
 | `TURNSTILE_SECRET` | web（**运行时**） | 空或 `<…>` 占位 = 降级放行 | Secret Key，只活在服务端；已填真值时**注册**（2026-10-24 起仅此一处）**必须**带有效 token（无 token → 400；容器到不了 Cloudflare → 502，判读见 OPERATIONS「Turnstile」节与 LESSONS §八 happy-eyeballs 条） |
+| `LEMO_AI_FALLBACK_MODEL` | web（**运行时**） | 空 = 禁止回落 | 免费→免费回落模型名；compose 用 `-` 插值，**置空后不会恢复默认值**。未确认商用许可的模型不得填。 |
+| `LEMO_KNOWLEDGE_GRAY_PERCENT` / `LEMO_KNOWLEDGE_GRAY_ALLOWLIST` / `LEMO_KNOWLEDGE_GRAY_SALT` | web（运行时） | `100` / 空 / 空 | 按账号稳定灰度（只影响 answer）：`sha256(salt:uid)%100`，allowlist 优先；生产建议显式从 10/50 放量并固定盐。 |
+| `LEMO_AI_SPEND_CAP_CNY` + `LEMO_AI_INPUT_PRICE_CNY_PER_1K` / `LEMO_AI_OUTPUT_PRICE_CNY_PER_1K` | web（运行时） | 空 = 关闭 | 当日 token×单价估算上限；超限 429，缺单价/查询失败 503（fail-closed）。依赖 PB `usage {action:"summary"}`，先发 PB 再开上限。 |
 | `ADMIN_USER_EMAIL` | pocketbase 容器 → setup.mjs 步骤6（批次7） | 空 = 跳过标记 | 只放 email，操作员密码永不进 env/仓库；改动需 `up -d pocketbase` 重建才重跑标记 |
 | `PB_URL` | backend/setup.mjs（裸机直跑时） | `http://127.0.0.1:8090` | 容器内 entrypoint 已自动注入 |
 
@@ -387,6 +390,11 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
   即触发个保法告知义务）；删号请求 = `/_/` 后台删 users 行 + 其名下内容处置。
 
 ## 11. 发版演练与回滚预案（2026-10-20 记录，项目初期暂不启用）
+
+> **2026-12-14**：V1.0（小乐 + 知识 + 灰度 + 费用上限）的**三层回滚操作手册**见
+> [2026-12-14-v1-rollback-runbook.md](audit/2026-12-14-v1-rollback-runbook.md)：
+> 开关（`LEMO_AGENT_ENABLED` / `LEMO_KNOWLEDGE_MODE`）、镜像 tag、索引快照，
+> 含每层命令、验证钩子与 10 分钟耗时目标。该手册是预案，未执行。
 
 > 背景矛盾：单机 compose 无预发环境——「不上线难发现生产形状问题，上线又有
 > 秒级中断」。业界完整解法 = staging + 蓝绿/金丝雀 + feature flag + expand/
