@@ -8,3 +8,4 @@
 # - 修改任一规则都会让 services/knowledge/corpus/authorizations.json 的哈希失配，
 #   scripts/knowledge-formal-index-check.mjs 会 fail-closed。
 docs/help/*.md text eol=crlf
+docs/models/**/*.md text eol=lf
