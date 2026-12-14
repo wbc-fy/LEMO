@@ -790,10 +790,10 @@ export interface Achievement {
 /* ---------- 展柜展示 ---------- */
 
 /** 展柜布局样式（规范 §07.2：精选 / 紧凑，切换不改数据；原「标准网格」因与精选同形已去） */
-export type CabinetLayout = "gallery" | "compact";
+export type CabinetLayout = "gallery" | "compact" | "single";
 
 /** 实体收藏排序字段（展柜右上角 chips：录入时间 / 入手价格） */
-export type CabinetSortKey = "addedAt" | "price";
+export type CabinetSortKey = "addedAt" | "price" | "name";
 
 /** 排序方向（点选中的排序字段翻转升/降序） */
 export type CabinetSortDir = "asc" | "desc";

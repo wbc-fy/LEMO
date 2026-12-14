@@ -138,6 +138,21 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(tile.locator("img")).toBeVisible();
   const cover = await tile.locator("img").boundingBox();
   expect(cover?.width).toBe(cover?.height);
+  const tools = page.getByRole("group", { name: "藏品浏览工具" });
+  await tools.getByLabel("排序").selectOption({ label: "价格从低到高" });
+  await tools.getByRole("button", { name: /切换到紧凑陈列/ }).click();
+  await tools.getByRole("button", { name: /切换到单列大图/ }).click();
+  await expect(page.locator('[data-layout="single"]')).toBeVisible();
+  await tools.getByRole("button", { name: /切换到画廊/ }).click();
+  await tools.getByRole("button", { name: "筛选" }).click();
+  const filters = page.getByRole("dialog", { name: "筛选藏品" });
+  await filters.getByRole("button", { name: "堆积中" }).click();
+  await filters.getByRole("button", { name: /查看.*件藏品/ }).click();
+  await tools.getByRole("button", { name: "搜索藏品" }).click();
+  await tools.getByRole("searchbox").fill("补图");
+  await expect(page.locator("[data-layout] article")).toHaveCount(1);
+  await tools.getByRole("button", { name: "取消" }).click();
+  await expect(manage).toBeVisible();
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -149,6 +164,13 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^补充照片 / })).toHaveCount(0);
   await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
   const title = await banner.getByRole("heading").innerText();
+  await expect(tools.locator("option").filter({ hasText: "价格" })).toHaveCount(0);
+  await tools.getByRole("button", { name: "搜索藏品" }).click();
+  await tools.getByRole("searchbox").fill("无匹配的记录");
+  await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
+  await expect(banner.getByRole("heading")).toHaveText(title);
+  await tools.getByRole("button", { name: "取消" }).click();
+  await expect(tile).toBeVisible();
   const height = await banner.evaluate((el) => el.getBoundingClientRect().height);
   expect(height).toBeGreaterThan(350);
   for (const name of [/设计作品/, /虚拟收藏/, /收藏集/, /实体收藏/]) {

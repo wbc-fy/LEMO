@@ -31,6 +31,7 @@ interface Props {
   setsCount: number;
   likes?: number;
   actions?: ReactNode;
+  toolbar?: ReactNode;
   section: string;
   onSection: (key: string) => void;
   onDetail: (model: OwnedModel) => void;
@@ -51,6 +52,7 @@ export default function CabinetHeader10({
   setsCount,
   likes,
   actions,
+  toolbar,
   section,
   onSection,
   onDetail,
@@ -206,6 +208,7 @@ export default function CabinetHeader10({
           </div>
         )}
       </section>
+      <div className={s.dock}>
       <div className={s.navigation}>
         <div className={s.tabs} role="tablist" aria-label="展柜分区">
           {tabs.map(([key, label, n]) => (
@@ -227,6 +230,8 @@ export default function CabinetHeader10({
             布展
           </button>
         )}
+      </div>
+      {toolbar}
       </div>
       {picking && show && add && (
         <FeaturedPicker models={models} initial={ids} onSave={save} onClose={() => setPicking(false)} />

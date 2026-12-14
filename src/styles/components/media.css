@@ -517,3 +517,9 @@ button.lm-stat::before {
   inset: -8px;
   border-radius: 999px;
 }
+
+.lm-grid-cabinet--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
+  margin-inline: auto;
+}

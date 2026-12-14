@@ -37,6 +37,7 @@ import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
+import BrowseTools from "./BrowseTools";
 import PhysicalSection from "./PhysicalSection";
 import SetsSection from "./SetsSection";
 import useCabinetData from "./useCabinetData";
@@ -78,9 +79,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   /* 展示 / 管理（指南 08）：自己的展柜默认「展示」——像公开展柜那样干净陈列；
-     点「管理」才出现添加、编辑、筛选、布局与新建收藏集。公开展柜恒为展示态。 */
+     点「管理」才出现编辑和新建收藏集。公开展柜恒为展示态。 */
   const [manage, setManage] = useState(false);
   const [studio, setStudio] = useState("");
+  // 访客筛选只修改分页列表，首屏作品及海报始终使用原来的展台。
+  const exhibits = mode === "public" ? initialModels : data.models;
   const canManage = mode === "own" && manage;
   // 轮播和卡片共用柜主手动指定的顺序，自动轮播和公开页不标星。
   const preferenceKey = mode === "own" ? "lemo.cabinet.featured.v1." + owner.id : "";
@@ -133,11 +136,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   return (
     <div className={styles.gallery}>
       <CabinetHeader10
-        key={owner.id + (data.models[0]?.id ?? "")}
+        key={owner.id + (exhibits[0]?.id ?? "")}
+        toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
+          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
+        ) : null}
         ids={ids}
         onPins={setPins}
         preferenceKey={preferenceKey}
-        owner={owner} models={data.models} worksCount={works?.length}
+        owner={owner} models={exhibits} worksCount={works?.length}
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
         likes={likes} section={data.section} manage={canManage}
         onDetail={data.setDetailModel}
@@ -173,7 +179,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       {studio && !canManage && (
         <dialog className={styles.studio} aria-label="海报工坊"
           ref={d=>{if(d && !d.open)d.showModal()}} onClose={()=>setStudio("")}>
-          <CabinetStage onClose={()=>setStudio("")} models={[...data.models].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
+          <CabinetStage onClose={()=>setStudio("")} models={[...exhibits].sort((a,b)=>Number(b.id===studio)-Number(a.id===studio))}
             author={owner.name} own={mode==="own"}/>
         </dialog>
       )}
@@ -195,21 +201,8 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         <PhysicalSection
           featured={ids}
           onAddPhoto={mode === "own" ? data.onEditModel : undefined}
-          filteredModels={canManage ? data.filteredModels : [...data.models].sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt))}
-          /* 计数用服务端 totalItems（R-10 后续）：传已加载条数会让「筛选后为空」
-             与「展柜本来就空」判错，且数字随翻页增长 */
-          modelsCount={data.modelsTotal}
+          data={data}
           mode={mode}
-          statusFilter={canManage ? data.statusFilter : "all"}
-          onStatusFilter={data.setStatusFilter}
-          query={canManage ? data.query : ""}
-          onQuery={data.setQuery}
-          sortKey={data.sortKey}
-          sortDir={data.sortDir}
-          onCycleSort={data.cycleSort}
-          layout={data.layout}
-          onChangeLayout={data.changeLayout}
-          gridClass={data.gridClass}
           onOpenDetail={data.setDetailModel}
           onOpenAdd={data.openAddNew}
           manage={canManage}
@@ -246,7 +239,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       <ModelDetailSheet
-        model={data.detailModel}
+        model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={canManage}
         onEdit={data.onEditModel}
