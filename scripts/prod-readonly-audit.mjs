@@ -524,8 +524,10 @@ async function run(options) {
   const caveats = [];
   if (!derivationEnabled) {
     caveats.push(
-      `生产 schema 缺少四态派生所需字段（${missingDeriveFields.join(", ")}）；` +
-        "derivation.enabled=false，只统计 claim / testedStatus 原值，不能据此推断服务端四态分布。"
+      linksResult.items.length === 0
+        ? "关联行集合为空：无法判断四态派生字段是否存在；derivation.enabled=false，raw 计数也为空。"
+        : `生产 schema 缺少四态派生所需字段（${missingDeriveFields.join(", ")}）；` +
+            "derivation.enabled=false，只统计 claim / testedStatus 原值，不能据此推断服务端四态分布。"
     );
   } else {
     caveats.push(
@@ -536,8 +538,15 @@ async function run(options) {
   if (!health.ok) caveats.push("GET /api/health 未成功（不影响公开集合的读取，但需在报告中注明）。");
   if (missingP3Fields.length > 0) {
     caveats.push(
-      `kits 尚无 P3 身份字段：${missingP3Fields.join(", ")}；` +
-        "canonicalId/itemNo/aliases 的可用性以 fields.kits 的 present 为准，缺失时身份映射需先补迁移。"
+      `未观测到 P3 身份字段：${missingP3Fields.join(", ")}；` +
+        "canonicalId/itemNo/aliases 的可用性以 fields.kits 的 present 为准；" +
+        "若 kits 公开集合为 0 条，present=false 只代表“未观测到”，不能据此断定 schema 缺列。"
+    );
+  }
+  if (kitsResult.items.length === 0) {
+    caveats.push(
+      "kits 公开集合为 0 条：字段可用性无法从记录判断（present=false 不代表 schema 无该列）；" +
+        "需要读集合 schema 或换有数据的站点复核。"
     );
   }
   if (excludedNonPublicLinks > 0) {
@@ -575,7 +584,7 @@ async function run(options) {
     p3Identity: {
       ready: missingP3Fields.length === 0,
       missing: missingP3Fields,
-      note: "ready=false 表示服务端 kits schema 未返回这些字段，P4 身份映射需先补迁移/回填。",
+      note: "ready=false 表示未观测到这些字段（集合非空时= schema 缺列；集合为空时无法判断），P4 身份映射需先补迁移/回填。",
     },
     derivation: {
       enabled: derivationEnabled,

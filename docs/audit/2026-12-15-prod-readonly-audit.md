@@ -123,8 +123,9 @@ Remove-Item Env:\PROD_AUDIT_PB_TOKEN
   - `visible` = 服务端返回的可见关联行；
   - `public` = 再按公开父改件 + 存在 kit 过滤后的行；
   - `excluded_non_public_links` / `orphan_links` 是差集，报告里要写清为什么排除。
-- `fields.kits.canonicalId/itemNo/aliases`：`present=false` 表示**生产 schema 根本没这些列**（PB 不会返回未定义字段），
-  这时 `p3Identity.ready=false`，P4 身份映射必须先补迁移/回填，不能把“字段缺失”写成“数据为空”。
+- `fields.kits.canonicalId/itemNo/aliases`：集合非空时，`present=false` 表示**生产 schema 根本没这些列**
+  （PB 不会返回未定义字段）；集合为 0 条时只能记“未观测到”，不能断定缺列（脚本会写进 caveats）。
+  字段缺失时 `p3Identity.ready=false`，P4 身份映射必须先补迁移/回填，不能把“字段缺失”写成“数据为空”。
 - `p3Identity.missing`：缺哪些字段一目了然；`nonEmpty` 只能说明“有值”，不代表值正确（正确性另由对账脚本判）。
 
 ### 6.2 四态分布
