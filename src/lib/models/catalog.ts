@@ -3,16 +3,16 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import batch1 from "../../../docs/models/batch-1.json";
-import batch2 from "../../../docs/models/batch-2.json";
-import batch3 from "../../../docs/models/batch-3.json";
-import batch4 from "../../../docs/models/batch-4.json";
-import pilot from "../../../docs/models/pilot.json";
+import batch1 from "./data/batch-1.json";
+import batch2 from "./data/batch-2.json";
+import batch3 from "./data/batch-3.json";
+import batch4 from "./data/batch-4.json";
+import pilot from "./data/pilot.json";
 
 /**
  * 模型知识只读目录（P3 最小接入）。
  *
- * 数据事实源仍是 `docs/models/batch-1..4.json` 与 `docs/models/pilot.json`：
+ * 数据事实源仍是 `src/lib/models/data/batch-1..4.json` 与 `src/lib/models/data/pilot.json`：
  * - 档案：105 条万代商品事实摘要，`rights=facts-only`、`publication=pending`；
  * - 制作资料：70 篇乐模编辑部原创短篇，许可 `project`、审核 `pending`。
  *
@@ -22,7 +22,7 @@ import pilot from "../../../docs/models/pilot.json";
  * - 数据不合法时模块加载即失败（fail-closed），不把未审资料悄悄放进来。
  */
 
-export const MODEL_DOCS_DIR = path.join("docs", "models");
+export const MODEL_DOCS_DIR = path.join("src", "lib", "models", "data");
 export const MODEL_GUIDES_DIR = path.join(MODEL_DOCS_DIR, "guides");
 
 export const SERIES_SCALE = {
@@ -58,7 +58,7 @@ export type ModelGuideMeta = {
   slug: string;
   /** 例如 decal.md */
   file: string;
-  /** 相对 docs/models 的路径，例如 guides/decal.md */
+  /** 相对 src/lib/models/data 的路径，例如 guides/decal.md */
   path: string;
   title: string;
   publisher: string;
@@ -223,7 +223,7 @@ export function getModelGuideMeta(slug: string): ModelGuideMeta | null {
 
 /**
  * 读取 guide 正文（只读）。
- * 路径来自已校验的 pilot 记录，并再次用 `path.relative` 确认仍在 `docs/models` 内。
+ * 路径来自已校验的 pilot 记录，并再次用 `path.relative` 确认仍在 `src/lib/models/data` 内。
  */
 export function loadModelGuideMarkdown(slug: string): string | null {
   const guide = getModelGuideMeta(slug);
