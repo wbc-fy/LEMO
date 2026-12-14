@@ -24,7 +24,7 @@ import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 import { evaluateKnowledgeGray, resolveKnowledgeGrayConfig } from "@/lib/knowledge/gray";
 import { buildCitations, toClientCitations, type AuditCitation } from "@/lib/knowledge/citation-metadata";
 import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
-import { expandQueryForRetrieval, matchDeterministicAnswer } from "@/lib/knowledge/deterministic";
+import { matchDeterministicAnswer } from "@/lib/knowledge/deterministic";
 import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
 import { emptyKnowledgeMetrics, sanitizeKnowledgeMetrics, type KnowledgeMetrics } from "@/lib/knowledge/metrics";
 import { looksLikePureCalculation } from "@/lib/knowledge/routing";
@@ -485,7 +485,7 @@ export async function POST(req: Request) {
           } else if (knowledgeConfig.enabled && !skipForCalculation) {
             const turn = await runKnowledgeTurn({
               config: knowledgeConfig,
-              query: expandQueryForRetrieval(question),
+              query: question,
               signal,
               budgetMs: knowledgeConfig.timeoutMs,
             });

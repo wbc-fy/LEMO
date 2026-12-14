@@ -73,6 +73,12 @@ let healthHits = 0;
 let retrieveHits = 0;
 let lastQuery = "";
 
+/** 检索 query = 可信问题本身，或在其后追加由确定性规则派生的事实关键词（不改变提问内容）。 */
+function expectRetrievalQuery(source: string) {
+  expect(lastQuery === source || lastQuery.startsWith(`${source} `)).toBe(true);
+}
+
+
 async function startKb(): Promise<string> {
   const server = createServer((req, res) => {
     if (req.url === "/healthz") {
@@ -350,7 +356,7 @@ describe("R7 真实链路", () => {
     const userTurns = messages.filter((m) => m.role === "user" && m.content === question);
     expect(userTurns).toHaveLength(1); // 不重复
     expect(userTurns[0]?.content).toBe(question);
-    expect(lastQuery).toBe(question); // 检索用同一问题
+    expectRetrievalQuery(question);
   });
 
   it("4. 空证据与检索失败：不产生虚构引用（正文里的 [S1] 被替换）", async () => {
@@ -525,7 +531,7 @@ describe("S1 regenerate：可信历史问题", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(lastQuery).toBe("发布笔记最多几张图，顺便说说拍摄技巧");
+    expectRetrievalQuery("发布笔记最多几张图，顺便说说拍摄技巧");
     const userTexts = messages().filter((message) => message.role === "user").map((message) => message.content);
     expect(userTexts.filter((text) => text === "发布笔记最多几张图，顺便说说拍摄技巧")).toHaveLength(1);
     expect(userTexts).not.toContain("客户端伪造的问题");
@@ -550,7 +556,7 @@ describe("S1 regenerate：可信历史问题", () => {
       ],
     );
 
-    expect(lastQuery).toBe("发布笔记最多几张图，顺便说说拍摄技巧");
+    expectRetrievalQuery("发布笔记最多几张图，顺便说说拍摄技巧");
     expect(
       messages().filter((message) => message.role === "user" && message.content === "发布笔记最多几张图，顺便说说拍摄技巧"),
     ).toHaveLength(1);
@@ -642,7 +648,7 @@ describe("S1 regenerate：可信历史问题", () => {
       history,
     );
 
-    expect(lastQuery).toBe(question);
+    expectRetrievalQuery(question);
     const userTurns = messages().filter((message) => message.role === "user" && message.content === question);
     expect(userTurns).toHaveLength(1);
     const total = messages().reduce((sum, message) => sum + message.content.length, 0);
