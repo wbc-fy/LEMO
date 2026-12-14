@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { gradePhoto, themes } from "../../src/features/cabinet/photoGrade";
 import { removeBackground } from "../../src/features/cabinet/matte";
 
 import { exhibition, featuredIds } from "../../src/features/cabinet/featured";
@@ -28,6 +29,17 @@ describe("镇柜作品", () => {
 });
 
 describe("展柜布展", () => {
+  it("风格改变照片本身的色彩，保留半透明边缘和去底结果", () => {
+    const samples = themes.map((_, theme) => {
+      const data = new Uint8ClampedArray([128, 128, 128, 127, 10, 20, 30, 0]);
+      gradePhoto(data, theme);
+      expect(Array.from(data.slice(3))).toEqual([127, 10, 20, 30, 0]);
+      return data.slice(0, 3).join(",");
+    });
+    expect(new Set(samples).size).toBe(5);
+    expect(samples).not.toContain("128,128,128");
+  });
+
   it("保护主体内部的同色区域，可手动清除", () => {
     const pixels = new Uint8ClampedArray(5 * 5 * 4).fill(255);
     for (const i of [6, 7, 8, 11, 13, 16, 17, 18]) pixels[i * 4] = 0;

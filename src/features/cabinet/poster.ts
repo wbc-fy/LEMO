@@ -1,15 +1,7 @@
 import { storageGet, storageSet } from "@/lib/utils";
 import type { OwnedModel } from "@/lib/types";
-import { paintScene } from "./posterScene";
 import { removeBackground } from "./matte";
-
-export const themes = [
-  ["日蚀", "#100f11", "#ff3920", "#fffaf4", "ECLIPSE"],
-  ["无界", "#eeeae2", "#fcfcfa", "#16171a", "INFINITY"],
-  ["深空", "#071321", "#367af5", "#defaff", "ORBIT"],
-  ["铸造", "#272722", "#eaae43", "#fff7e5", "FOUNDRY"],
-  ["典藏", "#211714", "#936742", "#ffeac7", "ARCHIVE"],
-];
+import { gradePhoto, themes } from "./photoGrade";
 export type Print = { src: string; title: string; id: string; preset?: Settings };
 export type Settings = { theme: number; original: boolean; cuts: [number, number][] };
 export const defaults: Settings = { theme: 0, original: true, cuts: [] };
@@ -119,42 +111,37 @@ export async function paint(
   if (signal.aborted) throw new Error("已取消");
   const { plate, cut, left, top, sw, sh } = prepare(img, settings, w);
   const c = canvas.getContext("2d")!;
-  const [, bg, accent, ink, label] = themes[settings.theme];
+  const { bg, ink } = themes[settings.theme];
+  // 从修整后的底片取一份小样，五个选项与大图都只调色一次。
+  const sample = document.createElement("canvas");
+  sample.width = 180;
+  sample.height = 120;
+  const scale = Math.max(sample.width / sw, sample.height / sh);
+  const preview = sample.getContext("2d")!;
+  preview.imageSmoothingQuality = "high";
+  preview.drawImage(
+    plate,
+    left,
+    top,
+    sw,
+    sh,
+    (sample.width - sw * scale) / 2,
+    (sample.height - sh * scale) * 0.24,
+    sw * scale,
+    sh * scale,
+  );
+  const source = plate.getContext("2d")!;
+  const frame = source.getImageData(0, 0, plate.width, plate.height);
+  gradePhoto(frame.data, settings.theme);
+  source.putImageData(frame, 0, 0);
   c.fillStyle = bg;
   c.fillRect(0, 0, w, h);
   if (cut) {
     const glow = c.createRadialGradient(w * 0.5, h * 0.39, 0, w * 0.5, h * 0.39, w * 0.65);
-    glow.addColorStop(0, accent + "6b");
+    glow.addColorStop(0, ink + "50");
     glow.addColorStop(1, bg + "00");
     c.fillStyle = glow;
     c.fillRect(0, 0, w, h);
-    const sun = c.createLinearGradient(0, h * 0.1, 0, h * 0.7);
-    sun.addColorStop(0, accent);
-    sun.addColorStop(0.52, accent);
-    sun.addColorStop(1, accent + "45");
-    c.fillStyle = sun;
-    c.beginPath();
-    if (settings.theme === 3) {
-      for (let i = 0; i < 3; i++) {
-        const x = w * (0.19 + i * 0.19);
-        c.moveTo(x, h * 0.67);
-        c.lineTo(x + w * 0.16, h * 0.67);
-        c.lineTo(x + w * 0.32, h * 0.12);
-        c.lineTo(x + w * 0.16, h * 0.12);
-        c.closePath();
-      }
-    } else if (settings.theme === 4) {
-      c.roundRect(w * 0.23, h * 0.1, w * 0.54, h * 0.62, [w * 0.27, w * 0.27, 0, 0]);
-    } else c.arc(w / 2, h * 0.394, h * 0.31, 0, Math.PI * 2);
-    c.fill();
-    if (settings.theme === 2) {
-      c.strokeStyle = "#adcfff";
-      c.lineWidth = 3;
-      c.beginPath();
-      c.ellipse(w * 0.5, h * 0.42, w * 0.47, h * 0.09, -0.4, 0, Math.PI * 2);
-      c.stroke();
-    }
-
     // 金属台沿与台面分层，底部留出铭牌空间。
     const floor = h * 0.73;
     const metal = c.createLinearGradient(0, 0, w, 0);
@@ -215,38 +202,14 @@ export async function paint(
   c.fillStyle = ink;
   c.font = "italic 900 66px Arial";
   c.fillText("LEMO", 80, 120);
-  c.textAlign = "right";
-  c.font = "bold 36px monospace";
-  c.fillText(label.split("").join(" "), w - 84, 110);
-  c.textAlign = "left";
-  // 按画幅边缘淡入主题景物，给左侧标题留出独立排版区域。
-  c.save();
-  c.translate(900, 1440);
-  c.scale(3, 3);
-  paintScene(c, settings.theme);
-  const fade = c.createLinearGradient(25, 40, 84, 58);
-  fade.addColorStop(0, bg);
-  fade.addColorStop(0.22, bg + "ec");
-  fade.addColorStop(1, bg + "00");
-  c.fillStyle = fade;
-  c.fillRect(0, 0, 180, 120);
-  const topFade = c.createLinearGradient(0, 0, 0, 30);
-  topFade.addColorStop(0, bg);
-  topFade.addColorStop(1, bg + "00");
-  c.fillStyle = topFade;
-  c.fillRect(0, 0, 180, 30);
-  c.restore();
-  c.fillStyle = settings.theme === 1 ? ink : accent;
-  c.fillRect(84, 1440, 112, 9);
-  c.fillStyle = ink;
   let title = item.title.trim() || "未命名藏品";
   for (let size = 98; size >= 68; size -= 2) {
     c.font = "700 " + size + "px sans-serif";
-    if (c.measureText(title).width <= 910) break;
+    if (c.measureText(title).width <= w - 164) break;
   }
-  while (c.measureText(title).width > 910) title = Array.from(title).slice(0, -2).join("") + "…";
+  while (c.measureText(title).width > w - 164) title = Array.from(title).slice(0, -2).join("") + "…";
   c.fillText(title, 80, 1594);
   c.font = "46px sans-serif";
-  c.fillText(author + "    /    实体收藏", 84, 1710, 880);
-  return { rect, framed: !cut };
+  c.fillText(author + "    /    实体收藏", 84, 1710, w - 168);
+  return { rect, framed: !cut, sample };
 }

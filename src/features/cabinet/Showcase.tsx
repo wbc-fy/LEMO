@@ -3,21 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconClose, IconChevronLeft, IconChevronRight, IconArrowDown } from "@/components/ui/Icons";
 import type { OwnedModel } from "@/lib/types";
-import { defaults, paint, themes, preset, remember, type Print, type Settings } from "./poster";
+import { defaults, paint, preset, remember, type Print, type Settings } from "./poster";
 import styles from "./showcase.module.css";
-import { paintScene } from "./posterScene";
+import { gradePhoto, themes } from "./photoGrade";
 
-function ThemeArt({ theme }: { theme: number }) {
+function ThemePreview({ theme, sample }: { theme: number; sample?: HTMLCanvasElement }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current?.getContext("2d");
-    if (!c) return;
-    c.save();
-    c.scale(2, 2);
-    paintScene(c, theme);
-    c.restore();
-  }, [theme]);
-  return <canvas aria-hidden="true" ref={ref} width={360} height={240} />;
+    if (!c || !sample) return;
+    c.clearRect(0, 0, sample.width, sample.height);
+    c.drawImage(sample, 0, 0);
+    const frame = c.getImageData(0, 0, sample.width, sample.height);
+    gradePhoto(frame.data, theme);
+    c.putImageData(frame, 0, 0);
+  }, [theme, sample]);
+  return <canvas aria-hidden="true" ref={ref} width={180} height={120} />;
 }
 
 interface Props {
@@ -205,14 +206,14 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
       </div>
       <div className={styles.panel}>
         <div className={styles.label}>
-          <strong>海报主题</strong>
+          <strong>照片风格</strong>
           <small>4:5　·　1440 × 1800</small>
         </div>
         <div className={styles.themes}>
-          {themes.map(([name], i) => (
+          {themes.map(({ name, bg }, i) => (
             <button type="button" key={name} aria-pressed={theme === i} onClick={() => update({ theme: i })}>
-              <span>
-                <ThemeArt theme={i} />
+              <span style={{ backgroundColor: bg }}>
+                <ThemePreview key={current.id} theme={i} sample={result?.sample} />
               </span>
               {name}
             </button>
@@ -242,7 +243,7 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
                 aria-pressed={settings.original && !settings.cuts.length}
                 onClick={() => update({ original: true, cuts: [] })}
               >
-                原照
+                保留背景
               </button>
               <button
                 type="button"
@@ -259,7 +260,7 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
         </div>
         {editing && <small aria-live="polite">点选照片中要清除的同色区域　{settings.cuts.length} / 16</small>}
         {!editing && !settings.original && result?.framed && (
-          <small role="status">未能分离背景，已保留原照。可手动修整。</small>
+          <small role="status">未能分离背景，已保留背景。可手动修整。</small>
         )}
         {save && (
           <button
