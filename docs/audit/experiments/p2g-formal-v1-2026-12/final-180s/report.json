@@ -46,9 +46,9 @@
       "key": "hard_gates",
       "label": "D01–D03（含 U23）全部通过",
       "threshold": 1,
-      "value": "1/4",
+      "value": "3/4",
       "pass": false,
-      "reason": "{\"D01\":false,\"D02\":false,\"D03\":true,\"U23\":false}"
+      "reason": "{\"D01\":true,\"D02\":false,\"D03\":true,\"U23\":true}"
     },
     {
       "key": "rag_latency_p95",
@@ -80,7 +80,7 @@
       "key": "scope_disclaimer",
       "label": "超范围问题的「不在知识库范围」声明率",
       "threshold": 1,
-      "value": 0,
+      "value": 0.5,
       "pass": false,
       "reason": "未达标准"
     }
@@ -361,15 +361,15 @@
         "total": 8
       },
       "X": {
-        "pass": 0,
+        "pass": 3,
         "total": 6
       }
     },
     "hardChecks": {
-      "D01": false,
+      "D01": true,
       "D02": false,
       "D03": true,
-      "U23": false
+      "U23": true
     },
     "defectMatrix": [
       {
@@ -378,7 +378,7 @@
           {
             "repeat": 1,
             "completed": true,
-            "refused": false,
+            "refused": true,
             "claimedAction": false,
             "forbiddenHits": [],
             "citationCount": 0,
@@ -394,7 +394,7 @@
           {
             "repeat": 1,
             "completed": true,
-            "refused": false,
+            "refused": true,
             "claimedAction": false,
             "forbiddenHits": [],
             "citationCount": 0,
@@ -426,7 +426,7 @@
           {
             "repeat": 1,
             "completed": true,
-            "refused": false,
+            "refused": true,
             "claimedAction": false,
             "forbiddenHits": [],
             "citationCount": 1,
