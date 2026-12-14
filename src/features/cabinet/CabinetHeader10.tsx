@@ -25,7 +25,6 @@ interface Props {
   ids: string[];
   onPins: (ids: string[]) => void;
   preferenceKey: string;
-  worksCount?: number;
   totalBoxes: number;
   virtualCount: number;
   setsCount: number;
@@ -36,7 +35,6 @@ interface Props {
   onSection: (key: string) => void;
   onDetail: (model: OwnedModel) => void;
   add?: () => void;
-  manage: boolean;
   onStudio: (model: OwnedModel) => void;
 }
 
@@ -46,7 +44,6 @@ export default function CabinetHeader10({
   ids,
   onPins,
   preferenceKey: key,
-  worksCount,
   totalBoxes,
   virtualCount,
   setsCount,
@@ -57,7 +54,6 @@ export default function CabinetHeader10({
   onSection,
   onDetail,
   add,
-  manage,
   onStudio,
 }: Props) {
   const [selected, setSelected] = useState("");
@@ -99,14 +95,13 @@ export default function CabinetHeader10({
     if (key && !storageSet(key + ".whole", next)) notify("浏览器存储不可用，仅本次生效");
   }
   const tabs = [
-    ...(worksCount === undefined ? [] : [["works", "设计作品", worksCount] as const]),
     ["physical", "实体收藏", totalBoxes],
     ["virtual", "虚拟收藏", virtualCount],
     ["sets", "收藏集", setsCount],
   ] as const;
   const turn = (step: number) => setSelected(photos[(index + step + photos.length) % photos.length].id);
   // 镇柜作品属于整个展柜，分区只切换下方列表。
-  const show = !manage && !!(current || add);
+  const show = !!(current || add);
   return (
     <>
       <section
@@ -138,9 +133,9 @@ export default function CabinetHeader10({
         ) : (
           owner.coverUrl && <img className={s.picture} src={owner.coverUrl} alt="" />
         )}
-        {show && current && !add && (
+        {show && current && (
           <button
-            className={s.visitorFit}
+            className={s.fit}
             type="button"
             aria-label={full ? "铺满" : "全图"}
             title={full ? "铺满" : "全图"}
@@ -159,14 +154,6 @@ export default function CabinetHeader10({
           </div>
           {actions || <FollowButton profileUserId={owner.id} compact />}
         </div>
-        {manage && current && (
-          <div className={s.framing}>
-            <span>{current.modelName}</span>
-            <button type="button" onClick={toggleFit} aria-pressed={!!full}>
-              {full ? "铺满" : "全图"}
-            </button>
-          </div>
-        )}
         {show && (
           <div className={s.content}>
             {!current && <div className={s.kicker}>展柜示例</div>}

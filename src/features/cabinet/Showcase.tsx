@@ -86,7 +86,9 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
     setNotice("");
     setEditing(false);
     const active = rail.current?.querySelector("button[aria-pressed=true]");
-    active?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (active instanceof HTMLElement && rail.current) {
+      rail.current.scrollLeft = active.offsetLeft - (rail.current.clientWidth - active.offsetWidth) / 2;
+    }
   }, [key]);
   const settings = edits[key] ?? current?.preset ?? defaults;
   const theme = settings.theme;
@@ -127,6 +129,7 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
   }, [current, settings, author, preview]);
 
   function download() {
+    setError("");
     canvas.current?.toBlob((blob) => {
       if (!blob) {
         setError("导出失败，请重试");
@@ -159,7 +162,8 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
           <canvas
             ref={canvas}
             aria-label={current.title}
-            style={{ opacity: result ? 1 : 0, cursor: editing ? "crosshair" : "default" }}
+            aria-busy={!result && !error}
+            style={{ opacity: error && !result ? 0 : 1, cursor: editing ? "crosshair" : "default" }}
             onClick={(e) => {
               if (!result || !editing) return;
               const b = e.currentTarget.getBoundingClientRect();
@@ -170,7 +174,7 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
                 update({ cuts: [...settings.cuts, [x, y]] });
             }}
           />
-          {!result && <span role="status">{error || "正在布展…"}</span>}
+          {error && !result && <span role="alert">{error}</span>}
         </div>
         {items.length > 1 && (
           <div className={styles.strip}>
@@ -213,7 +217,7 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
           {themes.map(({ name, bg }, i) => (
             <button type="button" key={name} aria-pressed={theme === i} onClick={() => update({ theme: i })}>
               <span style={{ backgroundColor: bg }}>
-                <ThemePreview key={current.id} theme={i} sample={result?.sample} />
+                <ThemePreview theme={i} sample={result?.sample} />
               </span>
               {name}
             </button>
@@ -258,10 +262,13 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
             </>
           )}
         </div>
-        {editing && <small aria-live="polite">点选照片中要清除的同色区域　{settings.cuts.length} / 16</small>}
-        {!editing && !settings.original && result?.framed && (
-          <small role="status">未能分离背景，已保留背景。可手动修整。</small>
-        )}
+        <small className={styles.feedback} role="status" aria-atomic="true">
+          {error ? (result ? error : "") : editing ? `点选同色区域清除背景　${settings.cuts.length} / 16`
+            : !result ? "正在布展…"
+            : !settings.original && result.framed ? "已保留原背景，可手动修整"
+            : settings.cuts.length ? `已修整 ${settings.cuts.length} 处`
+            : settings.original ? "保留原图背景" : "已自动去底"}
+        </small>
         {save && (
           <button
             className={styles.save}
@@ -271,7 +278,6 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
             {notice || "记住此展台"}
           </button>
         )}
-        {error && result && <small role="alert">{error}</small>}
         {preview && <small>仅在本机预览和导出。保存入库会按现有展柜规则上传所选照片，原照可能公开。</small>}
       </div>
     </section>

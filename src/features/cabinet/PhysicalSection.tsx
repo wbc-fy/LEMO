@@ -1,12 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { useTileActions } from "./TileActions";
 import GalleryTile from "./GalleryTile";
 import s from "./gallery.module.css";
 import Button from "@/components/ui/Button";
 import { IconCabinet } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
-import OwnedModelCard from "./OwnedModelCard";
 import type { OwnedModel } from "@/lib/types";
 import type { CabinetDataApi } from "./useCabinetData";
 import { emptyFilters } from "./browse";
@@ -18,13 +18,13 @@ interface PhysicalSectionProps {
   mode: "own" | "public";
   onOpenDetail: (model: OwnedModel) => void;
   onOpenAdd: () => void;
-  manage: boolean;
 }
 
 export default function PhysicalSection({
-  data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd, manage,
+  data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd,
 }: PhysicalSectionProps) {
   const { filteredModels, layout, totalBoxes, refreshing } = data;
+  const { bind, menu } = useTileActions(data, mode === "own" && data.section === "physical");
   const grid = useRef<HTMLDivElement>(null);
   const previous = useRef(new Map<Element, DOMRect>());
   // 布局切换前记录可见卡片，切换后将第一张保留在原高度。
@@ -54,11 +54,11 @@ export default function PhysicalSection({
         if (rect.width && rect.bottom > edge && rect.top < window.innerHeight) before.set(child, rect);
       }
     };
-  }, [layout, !!filteredModels.length, manage]);
+  }, [layout, !!filteredModels.length]);
 
   if (refreshing) return <p role="status">正在加载藏品…</p>;
   if (!filteredModels.length) {
-    if (!manage && !totalBoxes && mode === "own") return null;
+    if (!totalBoxes && mode === "own") return null;
     return (
       <EmptyState
         icon={<IconCabinet size={40} strokeWidth={1.5} />}
@@ -72,13 +72,15 @@ export default function PhysicalSection({
     );
   }
   return (
-    <div ref={grid} className={manage ? data.gridClass : s.wall} data-layout={layout}>
-      {filteredModels.map(model => manage ? (
-        <OwnedModelCard key={model.id} model={model} compact={layout === "compact"} onClick={() => onOpenDetail(model)} />
-      ) : (
-        <GalleryTile key={model.id} model={model} featured={featured.includes(model.id)}
-          onDetail={onOpenDetail} onAddPhoto={onAddPhoto} />
-      ))}
-    </div>
+    <>
+      <div ref={grid} className={s.wall} data-layout={layout}>
+        {filteredModels.map(model => (
+          <GalleryTile key={model.id} model={model} featured={featured.includes(model.id)}
+            pinned={data.pinned.has(model.id)} menuProps={bind(model)}
+            onDetail={onOpenDetail} onAddPhoto={onAddPhoto} />
+        ))}
+      </div>
+      {menu}
+    </>
   );
 }

@@ -9,9 +9,7 @@
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  *
  * 批次13④ 多图展示（「图片显示不全」根治 + 多图浏览）：
- * - 主图**限高自适应完整显示**（批次14 贴吧式整改：旧版 16-9 fit=contain 竖图虽不裁
- *   但被钉死比例框内、两侧大留白又小又「看不全」——maxHeight 变体解除固定比例，
- *   容器高度随图片内容封顶 min(46vh,420px)，渐变底留作 letterbox）；
+ * - 主图、占位与缩略条共用固定尺寸的展示区，原图等比完整显示。
  * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
  *   640x0 小图；单图/无图不渲染缩略条；
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
@@ -23,7 +21,6 @@
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
@@ -31,7 +28,7 @@ import Sheet from "@/components/ui/Sheet";
 import { useDetailPull } from "./useDetailPull";
 import styles from "./detail.module.css";
 import { cabinetStatusMeta } from "@/lib/config";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconShare } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
@@ -78,7 +75,7 @@ export default function ModelDetailSheet({
 
   function selectItem(item: OwnedModel) {
     if (item.id === modelId) return;
-    if (content.current?.parentElement) content.current.parentElement.scrollTop = 0;
+    if (content.current) content.current.scrollTop = 0;
     setIdx(0);
     onSelect(item);
   }
@@ -118,14 +115,6 @@ export default function ModelDetailSheet({
     if (engagedRef.current) preloadPhotoTiers(photos.map((p) => p.urlLg));
   }, [photos, safeIdx]);
 
-  /* 删除前二次确认（不可逆）；确认后交父组件落 api + 更新列表 */
-  const confirmDelete = () => {
-    if (!model) return;
-    if (window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) {
-      onDelete?.(model);
-    }
-  };
-
   /**
    * 分享这件展品（批次14）：探测 → 复制详情页链接。
    * 探测不能跳：本机未写穿的副本（saveOwnedModel 远程失败仍留本地行）与 om1-om11
@@ -149,6 +138,43 @@ export default function ModelDetailSheet({
     }
   };
 
+  const thumbnails = photos.length > 1 ? (
+    <div
+      className="lm-row"
+      style={{ gap: 8, overflowX: "auto", paddingBottom: 2, marginTop: pull.full ? 12 : 0 }}
+      role="tablist"
+      aria-label="藏品图片列表"
+    >
+      {photos.map((p, i) => (
+        <button
+          key={p.filename || i}
+          type="button"
+          role="tab"
+          aria-selected={i === safeIdx}
+          aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
+          onClick={() => {
+            engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
+            setIdx(i);
+          }}
+          style={{
+            width: 56,
+            height: 56,
+            flex: "none",
+            borderRadius: 10,
+            overflow: "hidden",
+            padding: 0,
+            cursor: "pointer",
+            border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
+            background: "var(--lemo-surface-soft)",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
+          <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   return (
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情"
       className={pull.full ? `${styles.detail} ${styles.full}` : styles.detail}
@@ -161,16 +187,18 @@ export default function ModelDetailSheet({
       }
     >
       {model ? (
-        <div className="lm-col" ref={content} style={{ gap: 12 }}>
+        <div className={styles.layout}>
+          <div className={styles.reading} ref={content}>
+          <div className={styles.media}>
           <div className={`lm-photo-frame ${styles.photo}`} {...pull.gestures}
             onDragStart={event => event.preventDefault()}>
             <Cover
               key={model.id}
-              className={!main && pull.full ? styles.placeholder : undefined}
               cover={mainCover}
               artSize={52}
               rounded
-              maxHeight={pull.full ? "72dvh" : "min(46vh, 420px)"}
+              height="100%"
+              fit="contain"
               eager
               onClick={main ? () => setLightboxOpen(true) : undefined}
             />
@@ -186,43 +214,7 @@ export default function ModelDetailSheet({
               </button>
             ) : null}
           </div>
-          {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
-          {photos.length > 1 ? (
-            <div
-              className="lm-row"
-              style={{ gap: 8, overflowX: "auto", paddingBottom: 2 }}
-              role="tablist"
-              aria-label="藏品图片列表"
-            >
-              {photos.map((p, i) => (
-                <button
-                  key={p.filename || i}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === safeIdx}
-                  aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
-                  onClick={() => {
-                    engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
-                    setIdx(i);
-                  }}
-                  style={{
-                    width: 56,
-                    height: 56,
-                    flex: "none",
-                    borderRadius: 10,
-                    overflow: "hidden",
-                    padding: 0,
-                    cursor: "pointer",
-                    border: i === safeIdx ? "2px solid var(--lemo-primary)" : "2px solid transparent",
-                    background: "var(--lemo-surface-soft)",
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-                  <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                </button>
-              ))}
-            </div>
-          ) : null}
+          </div>
           {pull.full ? (
             <section className={styles.record}>
               <div className={styles.headline}>
@@ -230,16 +222,18 @@ export default function ModelDetailSheet({
                 <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
               </div>
               <dl className={styles.facts}>
-                {model.brand && <div><dt>品牌</dt><dd>{model.brand}</dd></div>}
+                <div><dt>品牌</dt><dd>{model.brand || "—"}</dd></div>
                 <div><dt>数量</dt><dd>{model.boxes || 1} 盒</dd></div>
-                {model.price != null && <div><dt>入手价</dt><dd>¥{model.price}</dd></div>}
+                {canEdit && <div><dt>入手价</dt><dd>{model.price != null ? "¥" + model.price : "—"}</dd></div>}
                 <div><dt>入柜日期</dt><dd>{formatDate(model.addedAt).replaceAll("-", ".")}</dd></div>
               </dl>
+              {thumbnails}
               {model.craftNote && <p><strong>制作说明</strong>{model.craftNote}</p>}
               {model.note && <p><strong>私人备注</strong>{model.note}</p>}
             </section>
           ) : (
           <>
+          {thumbnails}
           {main ? (
             <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
               点图看原图
@@ -266,26 +260,20 @@ export default function ModelDetailSheet({
           ) : null}
           {!pull.full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
 
-          {/* 批次14：分享入口只在本件确属本人时出现（canEdit=own 模式）。
-              放抽屉不放卡片：窄卡上常驻图标会挤掉藏品名，且"一个视图仅一个主动作"
-              的纪律下分享属次要动作，走 soft 次要色 */}
-          {canEdit ? (
-            <Button variant="soft" block icon={<IconShare size={15} />} loading={sharing} onClick={() => void onShare()}>
-              分享这件展品 · 复制链接
-            </Button>
-          ) : null}
-
-          {/* 批次3：own 模式的编辑 / 删除入口（一个视图仅一个主动作，编辑用次要色、删除用危险色） */}
-          {canEdit ? (
-            <div className="lm-row" style={{ gap: 10, marginTop: 4 }}>
-              <Button variant="secondary" style={{ flex: 1 }} onClick={() => onEdit?.(model)}>
-                编辑
-              </Button>
-              <Button variant="danger" style={{ flex: 1 }} onClick={confirmDelete}>
-                删除
-              </Button>
+          </div>
+          {canEdit && (
+            <div className={styles.actions} role="group" aria-label="藏品操作">
+              <button type="button" onClick={() => onEdit?.(model)}>
+                <IconEdit size={17} />编辑
+              </button>
+              <button type="button" disabled={sharing} onClick={() => void onShare()}>
+                <IconShare size={17} />{sharing ? "准备中…" : "分享"}
+              </button>
+              <button type="button" onClick={() => onDelete?.(model)}>
+                <IconTrash size={17} />删除
+              </button>
             </div>
-          ) : null}
+          )}
           {pull.full && items.length > 1 && position >= 0 && (
             <nav className={styles.neighbors} aria-label="同柜藏品">
               <div className={styles.controls}>

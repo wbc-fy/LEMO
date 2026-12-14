@@ -1,5 +1,6 @@
+import type { ButtonHTMLAttributes } from "react";
 import Cover from "@/components/ui/Cover";
-import { IconGallery, IconPlus, IconStar } from "@/components/ui/Icons";
+import { IconArrowUp, IconGallery, IconPlus, IconStar } from "@/components/ui/Icons";
 import { cabinetStatusMeta } from "@/lib/config";
 import type { OwnedModel } from "@/lib/types";
 import { coverSource } from "./featured";
@@ -8,11 +9,13 @@ import s from "./gallery.module.css";
 interface Props {
   model: OwnedModel;
   featured: boolean;
+  pinned: boolean;
+  menuProps?: ButtonHTMLAttributes<HTMLButtonElement>;
   onDetail: (model: OwnedModel) => void;
   onAddPhoto?: (model: OwnedModel) => void;
 }
 
-export default function GalleryTile({ model, featured, onDetail, onAddPhoto }: Props) {
+export default function GalleryTile({ model, featured, pinned, menuProps, onDetail, onAddPhoto }: Props) {
   const url = coverSource(model);
   const count = model.photos?.length ?? 0;
   // 只提取独立的比例词，避免误拆型号。详情与无障碍名称保留完整原名。
@@ -38,6 +41,11 @@ export default function GalleryTile({ model, featured, onDetail, onAddPhoto }: P
             <IconStar size={15} filled />
           </span>
         )}
+        {pinned && (
+          <span className={s.listPin} role="img" aria-label="已置顶" title="已置顶">
+            <IconArrowUp size={14} strokeWidth={2.5} />
+          </span>
+        )}
         {count > 1 && (
           <span role="img" className={s.photoCount} aria-label={count + " 张照片"}>
             <IconGallery size={13} />
@@ -48,6 +56,7 @@ export default function GalleryTile({ model, featured, onDetail, onAddPhoto }: P
           <button
             type="button"
             className={s.supply}
+            {...menuProps}
             aria-label={"补充照片 " + model.modelName}
             onClick={() => onAddPhoto(model)}
           >
@@ -59,6 +68,7 @@ export default function GalleryTile({ model, featured, onDetail, onAddPhoto }: P
       <button
         type="button"
         className={s.openTile}
+        {...menuProps}
         aria-label={"藏品 " + model.modelName}
         onClick={() => onDetail(model)}
       />
