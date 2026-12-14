@@ -30,7 +30,8 @@ import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import Sheet from "@/components/ui/Sheet";
 import { useDetailPull } from "./useDetailPull";
 import styles from "./detail.module.css";
-import { IconChevronRight, IconShare } from "@/components/ui/Icons";
+import { cabinetStatusMeta } from "@/lib/config";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconShare } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
@@ -40,6 +41,8 @@ import { copyText, formatDate } from "@/lib/utils";
 
 interface ModelDetailSheetProps {
   model: OwnedModel | null;
+  items: OwnedModel[];
+  onSelect: (item: OwnedModel) => void;
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
@@ -49,6 +52,8 @@ interface ModelDetailSheetProps {
 
 export default function ModelDetailSheet({
   model,
+  items,
+  onSelect,
   onClose,
   canEdit,
   onEdit,
@@ -62,6 +67,21 @@ export default function ModelDetailSheet({
   const { user } = useAuth();
   const toast = useToast();
   const modelId = model?.id ?? null;
+  const position = items.findIndex(item => item.id === modelId);
+  const rail = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = rail.current;
+    const active = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+  }, [modelId, pull.full]);
+
+  function selectItem(item: OwnedModel) {
+    if (item.id === modelId) return;
+    if (content.current?.parentElement) content.current.parentElement.scrollTop = 0;
+    setIdx(0);
+    onSelect(item);
+  }
   /* 用户是否手动翻过图（换藏品时重置）——翻过才补齐其余展示档 */
   const engagedRef = useRef(false);
   useEffect(() => {
@@ -141,10 +161,12 @@ export default function ModelDetailSheet({
       }
     >
       {model ? (
-        <div className="lm-col" style={{ gap: 12 }}>
+        <div className="lm-col" ref={content} style={{ gap: 12 }}>
           <div className={`lm-photo-frame ${styles.photo}`} {...pull.gestures}
             onDragStart={event => event.preventDefault()}>
             <Cover
+              key={model.id}
+              className={!main && pull.full ? styles.placeholder : undefined}
               cover={mainCover}
               artSize={52}
               rounded
@@ -158,6 +180,10 @@ export default function ModelDetailSheet({
                 onOpen={() => setLightboxOpen(true)}
                 label={photos.length > 1 ? `查看第 ${safeIdx + 1} 张原图` : "查看原图"}
               />
+            ) : pull.full && onEdit ? (
+              <button type="button" className={styles.supply} onClick={() => onEdit(model)}>
+                <IconGallery size={17} />补充照片
+              </button>
             ) : null}
           </div>
           {/* 多图缩略条（横滚；点击切换主图。单图不渲染——主图点击仍可看原图） */}
@@ -197,6 +223,23 @@ export default function ModelDetailSheet({
               ))}
             </div>
           ) : null}
+          {pull.full ? (
+            <section className={styles.record}>
+              <div className={styles.headline}>
+                <h3 aria-live="polite">{model.modelName}</h3>
+                <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
+              </div>
+              <dl className={styles.facts}>
+                {model.brand && <div><dt>品牌</dt><dd>{model.brand}</dd></div>}
+                <div><dt>数量</dt><dd>{model.boxes || 1} 盒</dd></div>
+                {model.price != null && <div><dt>入手价</dt><dd>¥{model.price}</dd></div>}
+                <div><dt>入柜日期</dt><dd>{formatDate(model.addedAt).replaceAll("-", ".")}</dd></div>
+              </dl>
+              {model.craftNote && <p><strong>制作说明</strong>{model.craftNote}</p>}
+              {model.note && <p><strong>私人备注</strong>{model.note}</p>}
+            </section>
+          ) : (
+          <>
           {main ? (
             <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
               点图看原图
@@ -211,6 +254,8 @@ export default function ModelDetailSheet({
             </div>
           </div>
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
+          </>
+          )}
           {model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
               <span className="lm-field__label">制作日志</span>
@@ -219,7 +264,7 @@ export default function ModelDetailSheet({
               ))}
             </div>
           ) : null}
-          <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>
+          {!pull.full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
 
           {/* 批次14：分享入口只在本件确属本人时出现（canEdit=own 模式）。
               放抽屉不放卡片：窄卡上常驻图标会挤掉藏品名，且"一个视图仅一个主动作"
@@ -241,6 +286,30 @@ export default function ModelDetailSheet({
               </Button>
             </div>
           ) : null}
+          {pull.full && items.length > 1 && position >= 0 && (
+            <nav className={styles.neighbors} aria-label="同柜藏品">
+              <div className={styles.controls}>
+                <strong>同柜藏品</strong>
+                <span>{position + 1} / {items.length}</span>
+                <button type="button" aria-label="上一件藏品"
+                  onClick={() => selectItem(items[(position + items.length - 1) % items.length])}>
+                  <IconChevronLeft size={18} />
+                </button>
+                <button type="button" aria-label="下一件藏品"
+                  onClick={() => selectItem(items[(position + 1) % items.length])}>
+                  <IconChevronRight size={18} />
+                </button>
+              </div>
+              <div className={styles.rail} ref={rail}>
+                {items.map(item => (
+                  <button type="button" key={item.id} aria-current={item.id === model.id}
+                    aria-label={"查看藏品 " + item.modelName} title={item.modelName} onClick={() => selectItem(item)}>
+                    <Cover cover={item.cover} ratio="1-1" artSize={24} />
+                  </button>
+                ))}
+              </div>
+            </nav>
+          )}
         </div>
       ) : null}
 

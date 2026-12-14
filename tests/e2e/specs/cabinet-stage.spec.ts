@@ -169,6 +169,14 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect.poll(async () => (await detail.boundingBox())?.height).toBe(844);
   await expect(detail.getByRole("tab", { name: /查看第 2 张图/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("dialog")).toHaveCount(1);
+  const neighbors = detail.getByRole("navigation", { name: "同柜藏品" });
+  await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
+  await expect(detail.getByText("入柜日期")).toBeVisible();
+  await neighbors.getByRole("button", { name: "下一件藏品" }).click();
+  await expect(detail.getByRole("heading", { name: "补图测试" })).toHaveCount(0);
+  await neighbors.getByRole("button", { name: "上一件藏品" }).click();
+  await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
+  await expect(detail.getByRole("tab", { name: /查看第 1 张图/ })).toHaveAttribute("aria-selected", "true");
   await pull(20, 90);
   await expect(expand).toBeVisible();
   await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
