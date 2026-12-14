@@ -1,5 +1,6 @@
 import { storageGet, storageSet } from "@/lib/utils";
 import type { OwnedModel } from "@/lib/types";
+import { paintScene } from "./posterScene";
 import { removeBackground } from "./matte";
 
 export const themes = [
@@ -218,34 +219,34 @@ export async function paint(
   c.font = "bold 36px monospace";
   c.fillText(label.split("").join(" "), w - 84, 110);
   c.textAlign = "left";
-  c.fillStyle = accent;
-  c.fillRect(84, 1440, 112, 12);
+  // 按画幅边缘淡入主题景物，给左侧标题留出独立排版区域。
+  c.save();
+  c.translate(900, 1440);
+  c.scale(3, 3);
+  paintScene(c, settings.theme);
+  const fade = c.createLinearGradient(25, 40, 84, 58);
+  fade.addColorStop(0, bg);
+  fade.addColorStop(0.22, bg + "ec");
+  fade.addColorStop(1, bg + "00");
+  c.fillStyle = fade;
+  c.fillRect(0, 0, 180, 120);
+  const topFade = c.createLinearGradient(0, 0, 0, 30);
+  topFade.addColorStop(0, bg);
+  topFade.addColorStop(1, bg + "00");
+  c.fillStyle = topFade;
+  c.fillRect(0, 0, 180, 30);
+  c.restore();
+  c.fillStyle = settings.theme === 1 ? ink : accent;
+  c.fillRect(84, 1440, 112, 9);
   c.fillStyle = ink;
   let title = item.title.trim() || "未命名藏品";
   for (let size = 98; size >= 68; size -= 2) {
     c.font = "700 " + size + "px sans-serif";
-    if (c.measureText(title).width <= w - 168) break;
+    if (c.measureText(title).width <= 910) break;
   }
-  while (c.measureText(title).width > w - 168) title = Array.from(title).slice(0, -2).join("") + "…";
+  while (c.measureText(title).width > 910) title = Array.from(title).slice(0, -2).join("") + "…";
   c.fillText(title, 80, 1594);
   c.font = "46px sans-serif";
-  c.fillText(author + "    /    实体收藏", 84, 1710, w - 420);
-  c.fillStyle = accent;
-  c.beginPath();
-  if (settings.theme === 3) {
-    for (let i = 0; i < 3; i++) c.fillRect(1250 + i * 36, 1650, 21, 74);
-  } else if (settings.theme === 4) {
-    c.roundRect(1252, 1628, 100, 100, [50, 50, 0, 0]);
-  } else {
-    c.arc(1300, 1678, 53, 0, Math.PI * 2);
-  }
-  c.fill();
-  if (settings.theme === 2) {
-    c.strokeStyle = ink;
-    c.lineWidth = 4;
-    c.beginPath();
-    c.ellipse(1300, 1678, 84, 22, -0.45, 0, Math.PI * 2);
-    c.stroke();
-  }
+  c.fillText(author + "    /    实体收藏", 84, 1710, 880);
   return { rect, framed: !cut };
 }

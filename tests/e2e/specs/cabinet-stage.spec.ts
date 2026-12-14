@@ -45,10 +45,10 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   }
   const studio = page.getByRole("dialog", { name: "海报工坊" });
   await studio.getByRole("button", { name: "下一件", exact: true }).click();
-  await expect(studio.locator("canvas")).toHaveAttribute("aria-label", "巡检机");
+  await expect(studio.locator("canvas[aria-label]")).toHaveAttribute("aria-label", "巡检机");
   await studio.getByRole("button", { name: "日蚀" }).click();
   await studio.getByRole("button", { name: "上一件", exact: true }).click();
-  await expect(studio.locator("canvas")).toHaveAttribute("aria-label", "探索者");
+  await expect(studio.locator("canvas[aria-label]")).toHaveAttribute("aria-label", "探索者");
   await expect(studio.getByRole("button", { name: "深空" })).toHaveAttribute("aria-pressed", "true");
   for (const width of [360, 390, 960, 1280]) {
     await page.setViewportSize({ width, height: 840 });
@@ -59,6 +59,7 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
       .screenshot({ path: "e2e-artifacts/poster-" + width + ".png", animations: "disabled" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+  await expect(studio.locator("button canvas")).toHaveCount(5);
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出海报" }).click();
   expect((await pending).suggestedFilename()).toBe("LEMO-藏品.png");

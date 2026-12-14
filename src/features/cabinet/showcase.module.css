@@ -154,39 +154,18 @@
 .themes span {
   width: 100%;
   max-width: 76px;
-  height: clamp(40px, 6dvh, 58px);
+  height: clamp(40px, 5.6dvh, 52px);
   border-radius: 8px;
   display: grid;
   place-items: center;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px #ffffff18;
 }
-.themes i {
-  display: block;
-  width: 32px;
-  height: 32px;
-  background: currentColor;
-  border-radius: 50%;
-  position: relative;
-}
-.themes button:nth-child(2) i {
-  box-shadow: 0 5px 8px #443a3026;
-}
-.themes button:nth-child(3) i::after {
-  content: "";
-  position: absolute;
-  inset: 11px -8px;
-  border: 1px solid white;
-  border-radius: 50%;
-  transform: rotate(-28deg);
-}
-.themes button:nth-child(4) i {
-  border-radius: 0;
-  transform: skew(-16deg);
-  background: repeating-linear-gradient(90deg, currentColor 0 7px, transparent 7px 12px);
-}
-.themes button:nth-child(5) i {
-  border-radius: 50% 50% 0 0;
+.themes canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
 }
 .themes button[aria-pressed="true"] {
   color: white;

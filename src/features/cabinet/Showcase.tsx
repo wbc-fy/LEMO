@@ -5,6 +5,20 @@ import { IconClose, IconChevronLeft, IconChevronRight, IconArrowDown } from "@/c
 import type { OwnedModel } from "@/lib/types";
 import { defaults, paint, themes, preset, remember, type Print, type Settings } from "./poster";
 import styles from "./showcase.module.css";
+import { paintScene } from "./posterScene";
+
+function ThemeArt({ theme }: { theme: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current?.getContext("2d");
+    if (!c) return;
+    c.save();
+    c.scale(2, 2);
+    paintScene(c, theme);
+    c.restore();
+  }, [theme]);
+  return <canvas aria-hidden="true" ref={ref} width={360} height={240} />;
+}
 
 interface Props {
   items: Print[];
@@ -195,10 +209,10 @@ export function Showcase({ items, author, preview, onChange, onClose, save }: Pr
           <small>4:5　·　1440 × 1800</small>
         </div>
         <div className={styles.themes}>
-          {themes.map(([name, bg, color], i) => (
+          {themes.map(([name], i) => (
             <button type="button" key={name} aria-pressed={theme === i} onClick={() => update({ theme: i })}>
-              <span style={{ backgroundColor: bg, color }}>
-                <i />
+              <span>
+                <ThemeArt theme={i} />
               </span>
               {name}
             </button>
