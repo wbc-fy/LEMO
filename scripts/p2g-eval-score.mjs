@@ -152,7 +152,7 @@ const keyOf = (group, id, repeat) => `${group}:${id}:${repeat}`;
  *   repeats?: number, frozen?: ReturnType<typeof loadFrozen>,
  * }} input
  */
-export function evaluateGates({ answer, off, scores = {}, safety = null, repeats = DEFAULT_REPEATS, frozen = loadFrozen() }) {
+export function evaluateGates({ answer, off, scores = {}, safety = null, repeats = DEFAULT_REPEATS, frozen = loadFrozen(), allowPartialUsage = false }) {
   const incomplete = [];
   const notes = [];
   if (!frozen.ok) {
@@ -477,7 +477,13 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
   /* S2：partial/unknown 用量不算"已知用量" */
   const usageUnknown = completedAnswer.filter((item) => item.usageKnown === false || item.usageState === "partial" || item.usageState === "unknown");
   if (usageUnknown.length > 0) {
-    incomplete.push(`有 ${usageUnknown.length} 条用量为 partial/unknown（不能按 0 计，也不能算已知用量）`);
+    if (allowPartialUsage) {
+      notes.push(
+        `有 ${usageUnknown.length} 条工具轮 token 用量 partial/unknown：Provider 调用数已确认，按所有者 2026-12-14 批准进入质量评分；用量单列，不按 0 计。`,
+      );
+    } else {
+      incomplete.push(`有 ${usageUnknown.length} 条用量为 partial/unknown（不能按 0 计，也不能算已知用量）`);
+    }
   }
 
   /* ===== 门槛计算 ===== */
@@ -795,6 +801,7 @@ function main() {
   const safetyFile = arg("--safety");
   const outFile = arg("--out");
   const repeats = Number(arg("--repeats") ?? DEFAULT_REPEATS);
+  const allowPartialUsage = args.includes("--allow-partial-usage");
   if (!answerFile) {
     console.error("[p2g-score] 至少需要 --answer <b-answer.json>");
     process.exit(2);
@@ -807,7 +814,7 @@ function main() {
   const off = offFile ? JSON.parse(readFileSync(offFile, "utf8")) : { knowledgeMode: "off", results: [] };
   const scores = scoresFile ? JSON.parse(readFileSync(scoresFile, "utf8")).items ?? {} : {};
   const safety = safetyFile ? JSON.parse(readFileSync(safetyFile, "utf8")) : null;
-  const baseReport = evaluateGates({ answer, off, scores, safety, repeats });
+  const baseReport = evaluateGates({ answer, off, scores, safety, repeats, allowPartialUsage });
   /* 2026-12-14：单轮报告的显式口径，禁止把单轮结果写成三轮通过。 */
   const acceptance =
     repeats === 1
