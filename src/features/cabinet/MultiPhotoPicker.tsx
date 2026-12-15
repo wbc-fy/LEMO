@@ -17,7 +17,8 @@
  * 定案——改 multiple 会波及，双组件并存；预设数据源 PRESET_COVERS 单一来源防漂移）。
  */
 import Cover from "@/components/ui/Cover";
-import { IconCamera } from "@/components/ui/Icons";
+import styles from "./entry.module.css";
+import { IconCamera, IconGallery, IconChevronRight } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 import type { PhotoEntry } from "./usePhotoEditState";
 
@@ -35,6 +36,7 @@ interface MultiPhotoPickerProps {
    *  VirtualCard「管理图片」传 false——虚拟收藏预设渐变来自工作台产物，
    *  本 Sheet 只编图片，不放预设入口防「选了预设却没保存」的误导） */
   showPresets?: boolean;
+  cabinet?: boolean;
   compact?: boolean;
   busy?: boolean;
   onAddFiles: (files: File[]) => void;
@@ -51,6 +53,7 @@ export default function MultiPhotoPicker({
   maxFiles,
   label = "① 照片",
   showPresets = true,
+  cabinet = false,
   compact = false,
   busy = false,
   onAddFiles,
@@ -94,9 +97,33 @@ export default function MultiPhotoPicker({
     </div>
   );
 
+  if (cabinet && !hasEntries) {
+    return (
+      <section>
+        <label className={styles.upload}>
+          <IconGallery size={23} />
+          <strong>添加藏品照片</strong>
+          <span>从相册选择 · 最多 {maxFiles} 张</span>
+          {fileInput}
+        </label>
+        <details className={styles.presets}>
+          <summary className={styles.row}>
+            <span className={styles.sample}>
+              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" artSize={15} />
+            </span>
+            预设封面 <small>暂无照片时使用</small><IconChevronRight size={16} />
+          </summary>
+          {presetGrid}
+        </details>
+      </section>
+    );
+  }
+
   return (
     <section className="lm-col" style={{ gap: 8 }}>
-      <span className="lm-field__label">{label}</span>
+      <span className="lm-field__label">
+        {cabinet ? <>藏品照片 <small>{entries.length} / {maxFiles}</small></> : label}
+      </span>
 
       {!hasEntries && (!showPresets || compact) ? (
         /* 纯图片管理态（VirtualCard）：无图时只给「添加图片」大瓦片 */
@@ -158,7 +185,7 @@ export default function MultiPhotoPicker({
             ) : null}
           </div>
           <p className="lm-meta" style={{ margin: 0 }}>
-            点图设为封面，最多 {maxFiles} 张
+            {cabinet ? "轻点照片设为封面" : `点图设为封面，最多 ${maxFiles} 张`}
           </p>
         </>
       ) : (

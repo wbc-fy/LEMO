@@ -166,6 +166,9 @@
 - 根因：在 **`next start` 正在服务**时执行了 `npm run build`。构建会整体替换 `.next`，而老进程内存里仍是旧 chunk manifest → 浏览器请求的新 chunk 命中 404 或版本不符，React 根本没水合，于是 `useEffect` 一次都没跑，加载态自然是永久的。和 §1.1 的 `next dev` + `build` 互污是同一族问题，只是这里另一个进程是 `next start`。
 - 对策：**构建与预览进程严格串行**——先 `Stop-Process` 掉占端口的 server，再 build，再 `next start`；或者反过来：只要 build 过，就必须重启 server。验收时先看 Network 有没有 404 chunk，再看业务断言（§2.1）。
 
+### 展柜响应式布局验收（2026-12-13）
+- 桌面单件海报撑满整页，横向无溢出检查仍通过。可选布尔值参与或运算得到 undefined，React 省略 data 属性，容器查询未命中。改用显式布局名，并断言桌面画布实际高度。
+
 ### 2.1 验证脚本第一步是"体检"，不是业务断言
 - 30 秒体检省一小时误诊，顺序固定：
   1. Network 层：有没有 ≥400 的请求（尤其 `/_next/static/*`）

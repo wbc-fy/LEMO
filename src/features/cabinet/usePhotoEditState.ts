@@ -14,7 +14,7 @@
  *   （服务端本无此图可保/可删；提交只带 add 时它自然被 REPLACE 语义替换掉——
  *   离线本地图在联网编辑后由服务端真图接管，语义诚实）。
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { PhotoEdit } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { ModelPhoto } from "@/lib/types";
@@ -41,6 +41,7 @@ export interface PhotoEditState {
   coverKey: string | null;
   /** 用户是否动过图片区（编辑态未动 → 封面保留原样，coverTouched 旧语义承接） */
   touched: boolean;
+  reading: boolean;
   /** 打开表单时初始化：photos=服务端派生三档（getOwnedModels 已带），fallbackUrl=
    *  无 photos 但 cover.url 有值（本地副本/mock 行）时的单条 local 展示项；
    *  coverFilename=**库里已选定的封面 filename**（批次14 修：不传就把封面重置到首张，
@@ -73,6 +74,8 @@ export function usePhotoEditState(opts: {
   onError: (msg: string) => void;
 }): PhotoEditState {
   const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
+  const pending = useRef({ count: 0 });
+  const [reading, setReading] = useState(false);
   const [entries, setEntries] = useState<PhotoEntry[]>([]);
   const [removedFilenames, setRemovedFilenames] = useState<string[]>([]);
   const [coverKey, setCoverKey] = useState<string | null>(null);
@@ -81,6 +84,8 @@ export function usePhotoEditState(opts: {
   const [originalOrder, setOriginalOrder] = useState<string[]>([]);
 
   const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => {
+    pending.current = { count: 0 };
+    setReading(false);
     setRemovedFilenames([]);
     setTouched(false);
     const list: PhotoEntry[] = (photos ?? [])
@@ -98,6 +103,8 @@ export function usePhotoEditState(opts: {
 
   const reset = useCallback(() => {
     setEntries([]);
+    pending.current = { count: 0 };
+    setReading(false);
     setRemovedFilenames([]);
     setCoverKey(null);
     setTouched(false);
@@ -120,49 +127,55 @@ export function usePhotoEditState(opts: {
     (files: File[]) => {
       const incoming = Array.from(files ?? []);
       if (!incoming.length) return;
-      setEntries((prev) => {
-        const room = maxFiles - prev.length;
-        if (room <= 0) {
-          opts.onError(`最多上传 ${maxFiles} 张图片`);
-          return prev;
+      // 文件读取必须在状态更新函数之外启动，避免严格模式重复执行副作用。
+      const batch = pending.current;
+      const room = maxFiles - entries.length - batch.count;
+      if (room <= 0) {
+        opts.onError(`最多上传 ${maxFiles} 张图片`);
+        return;
+      }
+      const accepted: File[] = [];
+      for (const f of incoming) {
+        if (accepted.length >= room) {
+          opts.onError(`最多上传 ${maxFiles} 张图片，已忽略多余选择`);
+          break;
         }
-        const accepted: File[] = [];
-        for (const f of incoming) {
-          if (accepted.length >= room) {
-            opts.onError(`最多上传 ${maxFiles} 张图片，已忽略多余选择`);
-            break;
-          }
-          if (!uploadConfig.mimeTypes.includes(f.type)) {
-            opts.onError(`「${f.name || "所选文件"}」格式不支持：只支持 JPG / PNG / GIF / WebP / AVIF`);
-            continue;
-          }
-          if (f.size > uploadConfig.maxBytes) {
-            opts.onError(`「${f.name || "所选图片"}」超过 5MB，请压缩后再上传`);
-            continue;
-          }
-          accepted.push(f);
+        if (!uploadConfig.mimeTypes.includes(f.type)) {
+          opts.onError(`「${f.name || "所选文件"}」格式不支持：只支持 JPG / PNG / GIF / WebP / AVIF`);
+          continue;
         }
-        if (!accepted.length) return prev;
-        // FileReader dataURL 即时预览（旧 onPickPhoto 同款；异步读完后逐条追加，
-        // 读失败的单张跳过 + toast，不连累其余）
-        for (const f of accepted) {
-          const key = nextKey("new");
-          const reader = new FileReader();
-          reader.onload = () => {
-            setEntries((cur) => [
-              ...cur,
-              { key, src: String(reader.result ?? ""), kind: "new" as const, file: f },
-            ]);
-          };
-          reader.onerror = () => opts.onError(`「${f.name || "所选图片"}」读取失败，请重试`);
-          reader.readAsDataURL(f);
+        if (f.size > uploadConfig.maxBytes) {
+          opts.onError(`「${f.name || "所选图片"}」超过 5MB，请压缩后再上传`);
+          continue;
         }
+        accepted.push(f);
+      }
+      if (!accepted.length) return;
+      batch.count += accepted.length;
+      setReading(true);
+      // 同一批按选择顺序入列，首图不随异步读取速度变化。
+      const reads = accepted.map((file) => new Promise<PhotoEntry | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({
+          key: nextKey("new"), src: String(reader.result), kind: "new", file,
+        });
+        reader.onerror = () => {
+          if (pending.current === batch) opts.onError(`「${file.name || "所选图片"}」读取失败，请重试`);
+          resolve(null);
+        };
+        reader.readAsDataURL(file);
+      }));
+      void Promise.all(reads).then((results) => {
+        if (pending.current !== batch) return;
+        batch.count -= accepted.length;
+        setReading(batch.count > 0);
+        const added = results.filter((entry) => entry !== null);
+        if (!added.length) return;
+        setEntries((cur) => [...cur, ...added].slice(0, maxFiles));
         setTouched(true);
-        return prev; // 本帧不变；dataURL 就绪后逐条追加（异步）
       });
-      setTouched(true);
     },
-    [maxFiles, opts]
+    [entries.length, maxFiles, opts]
   );
 
   const removeEntry = useCallback((key: string) => {
@@ -219,6 +232,7 @@ export function usePhotoEditState(opts: {
     entries,
     coverKey,
     touched,
+    reading,
     init,
     reset,
     addFiles,

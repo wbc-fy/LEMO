@@ -24,7 +24,26 @@ const DRAG_THRESHOLD = mascotConfig.dragThresholdPx;
 const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide"];
 const REACT_BUBBLE_MS = 5_200;
 const WELCOME_BUBBLE_MS = 6_000;
-const HEART_MS = 1_400;
+/** 沿扇面分配落点，只在触发时取随机值，避免重渲染改变飞行轨迹。 */
+function makeHearts(id: number, left = "50%", top = "48%") {
+  const particles = [0, -1, 1, -0.5, 0.5, -0.8, 0.8].map((lane, i) => {
+    const spark = i >= 5;
+    const x = lane * (34 + Math.random() * 14) + Math.random() * 10 - 5;
+    const rise = 86 - Math.abs(lane) * 36 + Math.random() * 18;
+    return {
+      spark,
+      style: {
+        "--fly-x": x + "px",
+        "--fly-y": -rise + "px",
+        "--tilt": x * 0.65 + "deg",
+        fontSize: i === 0 ? 23 : (spark ? 9 : 13) + Math.random() * 6,
+        animationDelay: (spark ? 40 : i * 42) + Math.random() * 30 + "ms",
+        animationDuration: (spark ? 480 : 880) + Math.random() * 230 + "ms",
+      } as React.CSSProperties,
+    };
+  });
+  return { id, left, top, particles };
+}
 /** 表情图分两档预载：1.5s 后只补最常用的一张（约 47KB），其余等首次接触再取。
  *  以前无条件预载 7 张约 342KB，等于每个访客每次进站都白拉一批装饰图；
  *  2026-12-07 首屏性能批再收一档：greet 由「首次欢迎气泡」当场加载（同一张图，
@@ -52,11 +71,25 @@ export default function MascotPet() {
   const setMood = useMascotStore((s) => s.setMood);
 
   const [mounted, setMounted] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const sync = () => setPaused(document.hidden);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [tap, setTap] = useState(false);
-  const [burst, setBurst] = useState(0);
+  const [bursts, setBursts] = useState<ReturnType<typeof makeHearts>[]>([]);
+  const burstId = useRef(0);
+  const scatter = useCallback((left?: string, top?: string) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const burst = makeHearts(++burstId.current, left, top);
+    setBursts((prev) => [...prev.slice(-2), burst]);
+  }, []);
   const [bubble, setBubble] = useState<Bubble | null>(null);
   /** 收起后的唤回胶囊：15s 内可在原地把桌宠叫回来（站长反馈「关了找不到」） */
   const [recall, setRecall] = useState(false);
@@ -68,6 +101,7 @@ export default function MascotPet() {
   const moodTimer = useRef(0);
   const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
+  const viewingCabinet = pathname === "/cabinet" || /^\/u\/[^/]+\/cabinet$/.test(pathname);
 
   /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
      完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
@@ -157,7 +191,7 @@ export default function MascotPet() {
   }, []);
 
   /** 待机点击：可爱反馈（表情 + 台词 + 爱心 + 小跳），不离开当前页 */
-  const react = useCallback(() => {
+  const react = useCallback((left?: string, top?: string) => {
     const s = useMascotStore.getState();
     const sleeping = s.mood === "sleep";
     const line = sleeping
@@ -167,29 +201,18 @@ export default function MascotPet() {
     s.setMood(nextMood);
     revertMoodAfter(nextMood, REACT_BUBBLE_MS);
     showBubble("react", line, REACT_BUBBLE_MS);
-    setBurst((n) => n + 1);
+    scatter(left, top);
     setTap(true);
     window.setTimeout(() => setTap(false), 220);
     armSleep();
-  }, [armSleep, revertMoodAfter, showBubble]);
+  }, [armSleep, revertMoodAfter, scatter, showBubble]);
 
   /* 爱心粒子播完即卸 */
   useEffect(() => {
-    if (!burst) return;
-    const t = window.setTimeout(() => setBurst(0), HEART_MS);
+    if (!bursts.length) return;
+    const t = window.setTimeout(() => setBursts([]), 1_400);
     return () => window.clearTimeout(t);
-  }, [burst]);
-
-  /* 首次进入欢迎气泡（一次） */
-  useEffect(() => {
-    if (!mounted) return;
-    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
-    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
-    setMood("greet");
-    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
-    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
-    setBurst((n) => n + 1);
-  }, [mounted, revertMoodAfter, setMood, showBubble]);
+  }, [bursts]);
 
   /* 换页收起气泡（首次挂载不比，避免把欢迎气泡冲掉） */
   useEffect(() => {
@@ -197,6 +220,17 @@ export default function MascotPet() {
     prevPath.current = pathname;
     setBubble(null);
   }, [pathname]);
+
+  /* 展柜首屏留给作品，离开展柜后再欢迎首次访客。 */
+  useEffect(() => {
+    if (!mounted || viewingCabinet) return;
+    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
+    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
+    setMood("greet");
+    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
+    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
+    scatter();
+  }, [mounted, viewingCabinet, revertMoodAfter, scatter, setMood, showBubble]);
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
@@ -277,7 +311,8 @@ export default function MascotPet() {
       return;
     }
     setDragPos(null);
-    react();
+    const rect = e.currentTarget.getBoundingClientRect();
+    react(e.clientX - rect.left + "px", e.clientY - rect.top + "px");
   };
 
   const onPointerCancel = () => {
@@ -374,7 +409,7 @@ export default function MascotPet() {
         placed && placed.y < 160 && "lm-mascot--below",
         dragging && "lm-mascot--drag",
         tap && "lm-mascot--tap",
-        mood === "sleep" && "lm-mascot--sleep",
+        paused && "lm-mascot--paused",
       )}
       style={placed ? { left: placed.x, top: placed.y } : undefined}
     >
@@ -397,23 +432,26 @@ export default function MascotPet() {
           }
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="lm-mascot__img"
-          src={`/mascot/${mood}.webp`}
-          alt=""
-          draggable={false}
-          decoding="async"
-          /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
-          fetchPriority="low"
-        />
-        {burst > 0 ? (
-          <span key={burst} className="lm-mascot__hearts" aria-hidden>
-            {[0, 1, 2, 3].map((i) => (
-              <i key={i} className={`lm-mascot__heart lm-mascot__heart--${i}`} />
+        <span className="lm-mascot__img" data-mood={mood}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/mascot/${mood}.webp`}
+            alt=""
+            draggable={false}
+            decoding="async"
+            /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
+            fetchPriority="low"
+          />
+        </span>
+        {bursts.map(({ id, left, top, particles }) => (
+          <span key={id} className="lm-mascot__hearts" style={{ left, top }} aria-hidden>
+            {particles.map(({ spark, style }, i) => (
+              <i key={i} className="lm-mascot__heart" style={style}>
+                {spark ? "✦" : "♥"}
+              </i>
             ))}
           </span>
-        ) : null}
+        ))}
       </div>
 
       {bubble ? (

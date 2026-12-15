@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>展柜排版台 · LEMO</title>
+    <style>
+      /* 样式 */
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1><em>LEMO</em> 展柜排版台</h1>
+      <span id="saved" role="status">仅本机保存</span>
+      <button id="undo" title="撤销 Ctrl+Z" aria-label="撤销">↶</button>
+      <button id="redo" title="重做 Ctrl+Y" aria-label="重做">↷</button>
+      <button id="preview">预览</button>
+      <button id="export" class="primary" disabled>导出 PNG</button>
+    </header>
+    <main>
+      <aside id="layers">
+        <div class="row"><b>页面元素</b><button id="add">＋ 文字</button></div>
+        <p>点名称定位，点眼睛隐藏或恢复。</p>
+        <nav></nav>
+      </aside>
+      <section>
+        <div class="toolbar">
+          <button id="list">图层</button><span id="tip">拖动元素，右下角缩放</span>
+          <button id="hand" aria-pressed="false">滚动画布</button>
+          <label
+            >缩放
+            <select id="zoom">
+              <option value="0">适应宽度</option>
+              <option value="-1">整页</option>
+              <option value=".65">65%</option>
+              <option value="1">100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+            </select></label
+          >
+          <button id="reset">还原</button>
+        </div>
+        <div id="scroll">
+          <div id="paper">
+            <svg id="art" xmlns="http://www.w3.org/2000/svg" aria-label="展柜画布"></svg>
+            <div id="box" hidden><span id="tag"></span><i id="handle"></i></div>
+            <div id="guide" hidden></div>
+          </div>
+        </div>
+      </section>
+      <aside id="inspector">
+        <div class="row"><b id="selection">排版设置</b><button id="hide">隐藏</button></div>
+        <div id="controls"></div>
+        <p id="help">直接拖动画布上的元素，拖右下角缩放。方向键可微调，按住 Shift 每次移动 10 像素。</p>
+        <div id="global">
+          <h3>页面布局</h3>
+          <label
+            >主图高度 <output id="size"></output><input type="range" id="height" min="300" max="680"
+          /></label>
+          <label
+            >主图取景 <output id="focusValue"></output><input type="range" id="focus" min="0" max="100"
+          /></label>
+          <label
+            >卡片行距 <output id="spacing"></output><input type="range" id="gap" min="4" max="100"
+          /></label>
+          <label
+            >照片圆角 <output id="radiusValue"></output><input type="range" id="radius" min="0" max="40"
+          /></label>
+          <p>卡片内的元素同步调整，改一张即可。布局自动存到当前浏览器，不修改线上展柜。</p>
+          <a href="/offline.html" id="offline" download>下载离线编辑器</a>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <button id="elements">图层</button><button id="props">调整</button><button id="page">布局</button
+      ><button id="newText">＋ 文字</button>
+    </footer>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      /* 编辑器 */
+    </script>
+  </body>
+</html>

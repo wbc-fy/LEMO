@@ -50,25 +50,102 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   cursor: grabbing;
 }
 .lm-mascot__img {
+  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   pointer-events: none;
   transform-origin: 50% 100%;
   filter: drop-shadow(0 4px 10px rgb(0 0 0 / 10%));
-  animation: lm-mascot-breath 3.2s ease-in-out infinite;
 }
-.lm-mascot--sleep .lm-mascot__img,
-.lm-mascot--drag .lm-mascot__img {
-  animation: none;
+
+.lm-mascot__img > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
-.lm-mascot--tap .lm-mascot__img {
-  animation: lm-mascot-bounce 240ms ease-out;
+
+/* 每次约 190ms，最后一次短促连眨。眼睑跟随同一层的呼吸和摆动。 */
+@keyframes lm-mascot-blink {
+  0%, 20.2%, 52.2%, 79.2%, 81.4% { opacity: 0; }
+  19%, 51%, 78%, 80.2% { opacity: 1; background-position: top; }
+  19.3%, 51.3%, 78.3%, 80.5% { background-position: bottom; opacity: 1; }
+  19.8%, 51.8%, 78.8%, 81% { background-position: top; opacity: 1; }
 }
-@keyframes lm-mascot-breath {
-  50% {
-    transform: scaleY(1.02);
+
+@media (prefers-reduced-motion: no-preference) {
+  .lm-mascot__img[data-mood="idle"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("/mascot/blink.svg") center top / 100% 200% no-repeat;
+    opacity: 0;
+    animation: lm-mascot-blink 16s steps(1, end) infinite;
   }
+  .lm-mascot--drag .lm-mascot__img::after,
+  .lm-mascot--paused .lm-mascot__img::after {
+    animation: none;
+  }
+  .lm-mascot__img {
+    animation: lm-mascot-idle 5s ease-in-out infinite;
+  }
+  .lm-mascot__img[data-mood="greet"] {
+    animation: lm-mascot-hello 1.2s ease-in-out, lm-mascot-idle 5s 1.2s ease-in-out infinite;
+  }
+  .lm-mascot__img[data-mood="happy"] {
+    animation: lm-mascot-hop 780ms ease-in-out;
+  }
+  .lm-mascot__img[data-mood="thinking"] {
+    animation: lm-mascot-tilt 3s ease-in-out infinite;
+  }
+  .lm-mascot__img[data-mood="confused"] {
+    animation: lm-mascot-tilt 1.5s ease-in-out;
+  }
+  .lm-mascot__img[data-mood="answer"],
+  .lm-mascot__img[data-mood="guide"] {
+    animation: lm-mascot-nod 520ms ease-in-out 2;
+  }
+  .lm-mascot__img[data-mood="sleep"] {
+    animation: lm-mascot-doze 6s ease-in-out infinite;
+  }
+  .lm-mascot--tap .lm-mascot__img {
+    animation: lm-mascot-bounce 220ms ease-out;
+  }
+  .lm-mascot--drag .lm-mascot__img {
+    animation: none;
+  }
+  .lm-mascot--paused .lm-mascot__img {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes lm-mascot-idle {
+  25% { transform: rotate(-2deg) scaleY(1.025); }
+  50% { transform: none; }
+  75% { transform: rotate(2deg) scaleY(1.025); }
+}
+@keyframes lm-mascot-hello {
+  12% { transform: scale(1.04, .94); }
+  32% { transform: translateY(-9%) rotate(-6deg); }
+  50% { transform: scale(1.03, .96); }
+  68% { transform: rotate(5deg); }
+  86% { transform: rotate(-2deg); }
+}
+@keyframes lm-mascot-hop {
+  12%, 53%, 88% { transform: scale(1.05, .93); }
+  32% { transform: translateY(-13%) rotate(4deg); }
+  70% { transform: translateY(-6%) rotate(-3deg); }
+}
+@keyframes lm-mascot-tilt {
+  30%, 48% { transform: rotate(-6deg); }
+  78% { transform: rotate(3deg); }
+}
+@keyframes lm-mascot-nod {
+  42% { transform: scaleY(.94) rotate(2deg); }
+}
+@keyframes lm-mascot-doze {
+  45% { transform: scale(1.015, .97); }
 }
 @keyframes lm-mascot-bounce {
   0% {
@@ -198,53 +275,52 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
 
 /* ---------- 爱心 ---------- */
 .lm-mascot__hearts {
+  /* 以点击处为原点，同时缩小粒子和飞行距离，不改变桌宠热区。 */
+  transform-origin: 0 0;
+  transform: scale(.65);
   position: absolute;
-  inset: 0;
   z-index: 1;
   pointer-events: none;
 }
+@media (min-width: 960px) {
+  .lm-mascot__hearts {
+    transform: none;
+  }
+}
 .lm-mascot__heart {
   position: absolute;
-  bottom: 42%;
+  left: 0;
+  top: 0;
   font-style: normal;
-  font-size: 14px;
   line-height: 1;
+  color: var(--lemo-primary);
+  text-shadow: 0 1px 3px white;
   opacity: 0;
-  animation: lm-mascot-heart 1.2s ease-out forwards;
+  animation: lm-mascot-heart ease-out;
 }
-.lm-mascot__heart::before {
-  content: "♥";
-}
-.lm-mascot__heart--0 {
-  left: 22%;
+.lm-mascot__heart:nth-child(even),
+.lm-mascot__heart:last-child {
   color: var(--lemo-mascot-pink);
-}
-.lm-mascot__heart--1 {
-  left: 42%;
-  color: var(--lemo-primary);
-  animation-delay: 80ms;
-}
-.lm-mascot__heart--2 {
-  left: 62%;
-  color: var(--lemo-mascot-pink);
-  animation-delay: 150ms;
-}
-.lm-mascot__heart--3 {
-  left: 80%;
-  color: var(--lemo-primary);
-  animation-delay: 220ms;
 }
 @keyframes lm-mascot-heart {
   0% {
     opacity: 0;
-    transform: translateY(0) scale(0.6);
+    transform: translate(-50%, -50%) scale(.2);
   }
-  30% {
+  24% {
     opacity: 1;
+    transform: translate(-50%, -50%) translate(calc(var(--fly-x) * .72), calc(var(--fly-y) * .24))
+      rotate(var(--tilt)) scale(1.18);
+  }
+  62% {
+    opacity: .95;
+    transform: translate(-50%, -50%) translate(var(--fly-x), calc(var(--fly-y) * .68))
+      rotate(calc(var(--tilt) * -.4)) scale(.94);
   }
   100% {
     opacity: 0;
-    transform: translateY(-34px) scale(1);
+    transform: translate(-50%, -50%) translate(calc(var(--fly-x) * .8), var(--fly-y))
+      rotate(var(--tilt)) scale(.48);
   }
 }
 

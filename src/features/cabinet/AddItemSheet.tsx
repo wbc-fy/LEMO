@@ -28,18 +28,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { IconChevronRight, IconGallery } from "@/components/ui/Icons";
+import styles from "./entry.module.css";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import { useToast } from "@/components/ui/Toast";
 import { addOwnedModel, getModPartCatalog, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
-import { cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
+import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type { CabinetStatus, CoverStyle, ModPart, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
 import { clamp, cn, uid } from "@/lib/utils";
+import { remember, type Settings } from "./poster";
+import { Showcase } from "./Showcase";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -50,6 +54,7 @@ interface AddItemSheetProps {
   open: boolean;
   onClose: () => void;
   ownerId: string;
+  author?: string;
   /** 保存成功后回调（父组件把新藏品插入列表，模拟后端返回） */
   onAdded: (model: OwnedModel) => void;
   /** 批次3：非空 = 编辑态（预填该藏品字段，提交走 saveOwnedModel + onUpdated） */
@@ -89,7 +94,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ open, onClose, ownerId, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
   const {
@@ -106,7 +111,8 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   });
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   /* M2-b 改件标签：目录懒加载（开 sheet 才拉）+ 搜索过滤；标签不进草稿以外的状态机 */
-  const modPartsOn = featureFlags.modPartsIndex;
+  // 纯前端演示没有改件关系表，补照片时不发远程读写请求。
+  const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagQ, setTagQ] = useState("");
   const [tagAll, setTagAll] = useState<ModPart[]>([]);
   const tagOptions = useMemo(() => {
@@ -136,6 +142,11 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit });
 
   const coverIndex = watch("coverIndex");
+  const [previewStarted, setPreviewStarted] = useState(false);
+  const stage = useRef<{id:string; value:Settings} | null>(null);
+  const name = watch("name");
+  const entry = photos.entries.find(e => e.key === photos.effectiveCoverKey()) ?? photos.entries[0];
+  const previewItems = useMemo(() => entry ? [{id:entry.key, title:name, src:entry.src}] : [], [entry,name]);
   const status = watch("status");
   const showMore = watch("showMore");
 
@@ -144,6 +155,8 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
     if (!open) return;
+    stage.current = null;
+    setPreviewStarted(false);
     setPresetTouched(false); // 每次打开重置预设改动标记
     if (editModel) {
       reset(modelToForm(editModel));
@@ -220,8 +233,10 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show("藏品已更新");
-        onUpdated?.(saved);
+        const previewOnly = apiConfig.backend === "mock" && entry?.kind === "new";
+        toast.show(previewOnly ? "照片仅在当前页面预览" : "藏品已更新");
+        if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
+        onUpdated?.(previewOnly ? { ...saved, cover: { ...saved.cover, url: entry.src } } : saved);
         onClose();
       } else {
         const newItem: OwnedModel = {
@@ -242,11 +257,12 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           .map((e) => e.file as File);
         const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
         await syncTags(saved.id, data);
+        if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
         draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show("藏品已入库");
+        toast.show(files.length && !saved.cover.url ? "藏品已入库，照片未同步，请编辑补传" : "藏品已入库");
         onAdded(saved);
         onClose();
       }
@@ -264,16 +280,17 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
   const statusChips = cabinetStatusFilters.filter((f) => f.key !== "all");
 
   return (
-    <Sheet open={open} onClose={onClose} title={isEdit ? "编辑藏品" : "添加藏品"}>
-      <div className="lm-col" style={{ gap: 20 }}>
+    <Sheet className={styles.sheet} open={open} onClose={onClose} title={isEdit ? "编辑藏品" : "添加藏品"}>
+      <div className={styles.fields}>
         {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
         <MultiPhotoPicker
+          cabinet
           entries={photos.entries}
           coverKey={photos.effectiveCoverKey()}
           presets={PRESET_COVERS}
           presetIndex={coverIndex}
           maxFiles={uploadConfig.maxPhotos}
-          busy={isSubmitting}
+          busy={isSubmitting || photos.reading}
           onAddFiles={photos.addFiles}
           onRemove={photos.removeEntry}
           onPickCover={photos.pickCover}
@@ -285,11 +302,11 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
 
         {/* ---- 第二步：名称（必填；maxLength 60 与 zod 上限双保险） ---- */}
         <section className="lm-field">
-          <label className="lm-field__label" htmlFor="item-name">② 名称 *</label>
+          <label className="lm-field__label" htmlFor="item-name">藏品名称 <small>必填</small></label>
           <input
             id="item-name"
             className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
-            placeholder="如：星空侦察机甲 LM-01"
+            placeholder="例如 星空侦察机甲 LM-01"
             maxLength={60}
             aria-invalid={Boolean(errors.name)}
             {...register("name")}
@@ -299,8 +316,9 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
 
         {/* ---- 第三步：状态（四值枚举见 CabinetStatus 契约，收藏展示居首） ---- */}
         <section className="lm-col" style={{ gap: 8 }}>
-          <span className="lm-field__label">③ 状态</span>
+          <span className="lm-field__label">收藏状态</span>
           <ChipRow
+            className={styles.status}
             items={statusChips.map((s) => ({ key: s.key, label: s.label }))}
             activeKey={status}
             onChange={(key) => setValue("status", key as CabinetStatus)}
@@ -308,17 +326,29 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
           />
         </section>
 
+        {open && entry && (
+          <details className={styles.poster} onToggle={event => {
+            if (event.currentTarget.open) setPreviewStarted(true);
+          }}>
+            <summary className={styles.row}>
+              <IconGallery size={17} /> 海报工坊
+              <small>预览与导出</small><IconChevronRight size={16} />
+            </summary>
+            {previewStarted && <Showcase key={entry.key} preview items={previewItems} author={author || "LEMO"}
+              onChange={value => { stage.current = { id: entry.key, value }; }} />}
+          </details>
+        )}
+
         {/* ---- 选填属性（默认折叠，保持轻量流程） ---- */}
         <section className="lm-col" style={{ gap: 8 }}>
           {/* 折叠开关：aria-expanded 供读屏；默认收起让首屏只露必填三步 */}
           <button
             type="button"
-            className="lm-btn lm-btn--soft lm-btn--sm"
-            style={{ alignSelf: "flex-start" }}
+            className={styles.row}
             onClick={() => setValue("showMore", !showMore)}
             aria-expanded={showMore}
           >
-            {showMore ? "收起选填项 ▲" : "更多属性（品牌 / 盒数 / 入手价格 / 备注）▼"}
+            更多属性 <small>品牌、盒数、价格与备注</small><IconChevronRight size={16} />
           </button>
           {showMore ? (
             <div className="lm-col" style={{ gap: 12 }}>
@@ -432,16 +462,13 @@ export default function AddItemSheet({ open, onClose, ownerId, onAdded, editMode
             </div>
           ) : null}
         </section>
-
-        <Button block loading={isSubmitting} onClick={onSubmit}>
-          {isSubmitting ? "保存中…" : isEdit ? "保存修改" : "保存入库"}
-        </Button>
-        {isEdit ? null : (
-          <p className="lm-meta" style={{ textAlign: "center" }}>
-            草稿自动保存在本机
-          </p>
-        )}
       </div>
+      <footer className={styles.footer}>
+        <span>{entry ? "原照可能公开" : isEdit ? "使用预设封面" : "文字自动存草稿"}</span>
+        <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
+          {photos.reading ? "读取中…" : isSubmitting ? "保存中…" : isEdit ? "保存修改" : "保存入库"}
+        </Button>
+      </footer>
     </Sheet>
   );
 }

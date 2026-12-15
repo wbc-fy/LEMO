@@ -36,14 +36,14 @@ import {
   getOwnedModelsPage,
   getVirtualCollectiblesPage,
 } from "@/lib/api";
-import { cabinetSections, cabinetSorts, cabinetStatusMeta, storageKeys } from "@/lib/config";
+import { emptyFilters, matches, type Filters } from "./browse";
+import { cabinetSections, cabinetSorts, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
   BuildModelSummary,
   CabinetLayout,
   CabinetSortDir,
   CabinetSortKey,
-  CabinetStatus,
   CollectionSet,
   OwnedModel,
   User,
@@ -76,15 +76,14 @@ export interface CabinetDataApi {
   /* ---- 分区/筛选/搜索/排序/布局 ---- */
   section: string;
   setSection: (key: string) => void;
-  statusFilter: CabinetStatus | "all";
-  setStatusFilter: (key: CabinetStatus | "all") => void;
+  filters: Filters;
+  setFilters: (filters: Filters) => void;
   /** 搜索词（名称/厂商/备注/制作日志/状态标签 关键词过滤） */
   query: string;
   setQuery: (q: string) => void;
   sortKey: CabinetSortKey;
   sortDir: CabinetSortDir;
-  /** 单枚排序 chip 四态循环：同键先翻转升/降，到升序端点后切下一字段（默认降序），偏好持久化 */
-  cycleSort: () => void;
+  changeSort: (key: CabinetSortKey, dir: CabinetSortDir) => void;
   layout: CabinetLayout;
   changeLayout: (key: string) => void;
   gridClass: string;
@@ -93,6 +92,8 @@ export interface CabinetDataApi {
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
   filteredModels: OwnedModel[];
+  pinned: ReadonlySet<string>;
+  togglePin: (model: OwnedModel) => void;
   /** 实体藏品计数：真分页 = 服务端 totalItems（不是已加载条数） */
   modelsTotal: number;
   /** 虚拟收藏计数：真分页 = 服务端 totalItems */
@@ -104,6 +105,7 @@ export interface CabinetDataApi {
   catalogModels: BuildModelSummary[];
   /** 条件变化后的首屏重跑中（列表已清空，等待第 1 页返回） */
   refreshing: boolean;
+  queryPending: boolean;
   /* ---- 抽屉开关态（添加/编辑/详情） ---- */
   addOpen: boolean;
   setAddOpen: (open: boolean) => void;
@@ -147,7 +149,7 @@ export default function useCabinetData({
   initialPaging,
 }: UseCabinetDataOptions): CabinetDataApi {
   const [section, setSection] = useState<string>(cabinetSections[0].key);
-  const [statusFilter, setStatusFilter] = useState<CabinetStatus | "all">("all");
+  const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
   const [sortDir, setSortDir] = useState<CabinetSortDir>("desc");
@@ -192,7 +194,7 @@ export default function useCabinetData({
   /* 布局偏好：读取/持久化（切换布局不改变数据）；历史值 "grid" 不在候选内，自动回落默认精选 */
   useEffect(() => {
     const saved = storageGet<string | null>(storageKeys.cabinetLayout, null);
-    if (saved === "gallery" || saved === "compact") setLayout(saved);
+    if (saved === "gallery" || saved === "compact" || saved === "single") setLayout(saved);
   }, []);
   const changeLayout = (key: string) => {
     const next = key as CabinetLayout;
@@ -200,26 +202,19 @@ export default function useCabinetData({
     storageSet(storageKeys.cabinetLayout, next);
   };
 
-  /* 排序偏好：读取/持久化（右上角 录入时间/入手价格，同布局偏好模式） */
+  const sortStorage = mode === "own" ? storageKeys.cabinetSort : storageKeys.cabinetSort + ".public";
   useEffect(() => {
-    const saved = storageGet<{ key?: CabinetSortKey; dir?: CabinetSortDir } | null>(
-      storageKeys.cabinetSort,
-      null
-    );
-    if (saved?.key === "addedAt" || saved?.key === "price") setSortKey(saved.key);
-    if (saved?.dir === "asc" || saved?.dir === "desc") setSortDir(saved.dir);
-  }, []);
-  const cycleSort = () => {
-    /* 四态循环：时间↓ → 时间↑ → 价格↓ → 价格↑ → …（换字段要点两下，换方向一下，
-       摊开两枚 chip 要占 178px，单枚 64px） */
-    const keys = cabinetSorts.map((s) => s.key);
-    const next: { key: CabinetSortKey; dir: CabinetSortDir } =
-      sortDir === "desc"
-        ? { key: sortKey, dir: "asc" }
-        : { key: keys[(keys.indexOf(sortKey) + 1) % keys.length], dir: "desc" };
-    setSortKey(next.key);
-    setSortDir(next.dir);
-    storageSet(storageKeys.cabinetSort, next);
+    const saved = storageGet<{key: string; dir: string} | null>(sortStorage, null);
+    const option = cabinetSorts.find(item => item.key === saved?.key && item.dir === saved.dir &&
+      (mode === "own" || item.key !== "price")) ?? cabinetSorts[0];
+    setSortKey(option.key);
+    setSortDir(option.dir);
+  }, [mode, sortStorage]);
+  const changeSort = (key: CabinetSortKey, dir: CabinetSortDir) => {
+    if (mode !== "own" && key === "price") return;
+    setSortKey(key);
+    setSortDir(dir);
+    storageSet(sortStorage, { key, dir });
   };
 
   /* 外部数据变化时同步（如路由返回后服务端重新取数） */
@@ -263,7 +258,7 @@ export default function useCabinetData({
 
   /** 当前查询条件指纹：与「已应用条件」比对，只有真正变化才回服务端重跑首页 */
   const conditionsKey = pagedMode
-    ? `${statusFilter}|${debouncedQuery.trim()}|${sortKey}|${sortDir}`
+    ? JSON.stringify([owner.id, filters, debouncedQuery.trim(), sortKey, sortDir])
     : "";
   const appliedKey = useRef(conditionsKey);
   /** 请求代次：迟到的旧条件响应不得覆盖新条件的结果（同 SearchView 异步生命周期纪律） */
@@ -283,7 +278,7 @@ export default function useCabinetData({
       models: { page: 1, totalItems: 0, totalPages: 1, perPage: p.models?.perPage || modelsPerPage, paged: true },
     }));
     void getOwnedModelsPage(owner.id, 1, modelsPerPage, {
-      status: statusFilter,
+      ...filters,
       q: debouncedQuery,
       sortKey,
       sortDir,
@@ -309,21 +304,11 @@ export default function useCabinetData({
 
   /* 实体藏品派生：真分页时服务端已按同一组条件过滤/排序 → 直接用 models 渲染；
      全量本地（own 模式 / 离线演示回落）走原三级管线：状态筛选 → 关键词 → 排序 */
-  const filteredModels = useMemo(() => {
+  const sortedModels = useMemo(() => {
     if (pagedMode) return models;
 
-    let list = statusFilter === "all" ? models : models.filter((m) => m.status === statusFilter);
-
-    /* 搜索：名称 / 厂商 / 备注描述 / 制作日志 / 状态中文标签，任一命中即保留 */
-    const kw = query.trim().toLowerCase();
-    if (kw) {
-      list = list.filter((m) => {
-        const statusLabel = cabinetStatusMeta[m.status]?.label ?? "";
-        return [m.modelName, m.brand, m.note, statusLabel, ...(m.buildLog ?? [])].some(
-          (t) => typeof t === "string" && t.toLowerCase().includes(kw)
-        );
-      });
-    }
+    let list = models.filter(model => matches(model, filters, query, mode === "own"));
+    if (sortKey === "name") return list.sort((a, b) => a.modelName.localeCompare(b.modelName, "zh-CN", { numeric: true }));
 
     /* 排序：始终产出新数组，不改 models 原序（布局/排序切换不改变数据） */
     const dir = sortDir === "asc" ? 1 : -1;
@@ -344,7 +329,32 @@ export default function useCabinetData({
       list = [...list].sort((a, b) => (ts(a.addedAt) - ts(b.addedAt)) * dir);
     }
     return list;
-  }, [pagedMode, models, statusFilter, query, sortKey, sortDir]);
+  }, [pagedMode, models, mode, filters, query, sortKey, sortDir]);
+
+  // 列表置顶与镇柜轮播各自独立。先筛选排序，再把命中的置顶项按最近操作顺序放到前面。
+  const pinKey = mode === "own" ? "lemo.cabinet.listPins.v1." + owner.id : "";
+  const [pinIds, setPinIds] = useState<string[]>([]);
+  useEffect(() => {
+    const saved = pinKey ? storageGet<unknown>(pinKey, []) : [];
+    setPinIds(Array.isArray(saved) ? saved.filter(id => typeof id === "string") : []);
+  }, [pinKey]);
+  const pinned = useMemo(() => new Set(pinKey ? pinIds : []), [pinKey, pinIds]);
+  const filteredModels = useMemo(() => {
+    if (!pinned.size) return sortedModels;
+    const byId = new Map(sortedModels.map(model => [model.id, model]));
+    const first = Array.from(pinned, id => byId.get(id)).filter(model => model !== undefined);
+    return [...first, ...sortedModels.filter(model => !pinned.has(model.id))];
+  }, [pinned, sortedModels]);
+
+  const togglePin = (model: OwnedModel) => {
+    if (!pinKey || model.ownerId !== owner.id) return;
+    const unpin = pinned.has(model.id);
+    const next = unpin ? pinIds.filter(id => id !== model.id) : [model.id, ...pinIds];
+    setPinIds(next);
+    toast.show(storageSet(pinKey, next)
+      ? unpin ? "已取消置顶" : "已置顶到本机展柜"
+      : "本机存储不可用，仅本次生效");
+  };
 
   /* 计数语义（R-10 后续）：真分页用服务端 totalItems——items.length 只是"已加载条数"，
      既会把「筛选后为空」误判成「展柜本来就空」，也会随翻页一路增长。 */
@@ -355,8 +365,8 @@ export default function useCabinetData({
   /* 藏品总数（同型号多盒按盒数累计，仅实体区展示）：
      own 模式按盒数累计；真分页拿不到盒数总和（服务端只给行数）→ 用 totalItems 诚实呈现 */
   const totalBoxes = useMemo(
-    () => (pagedMode ? modelsTotal : models.reduce((sum, m) => sum + (m.boxes || 1), 0)),
-    [pagedMode, modelsTotal, models]
+    () => (pagedMode ? (initialPaging?.models?.totalItems ?? modelsTotal) : models.reduce((sum, m) => sum + (m.boxes || 1), 0)),
+    [pagedMode, initialPaging, modelsTotal, models]
   );
 
   const onAdded = useCallback((item: OwnedModel) => {
@@ -380,16 +390,23 @@ export default function useCabinetData({
   /* 批次3：删除——调 api（本地落墓碑 + 删远程行），成功后移除列表项 + toast */
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
+      if (!pinKey || model.ownerId !== owner.id) return;
+      if (!window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id);
         setModels((list) => list.filter((m) => m.id !== model.id));
-        setDetailModel(null);
+        setDetailModel(current => current?.id === model.id ? null : current);
+        setPinIds(ids => ids.filter(id => id !== model.id));
+        const saved = storageGet<unknown>(pinKey, []);
+        if (Array.isArray(saved) && saved.includes(model.id)) {
+          storageSet(pinKey, saved.filter(id => id !== model.id));
+        }
         toast.show("藏品已删除", "success");
       } catch (err) {
         toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
       }
     },
-    [toast]
+    [toast, pinKey, owner.id]
   );
 
   /* 批次3：详情 → 编辑（置顶 editModel、开添加抽屉、关详情） */
@@ -425,6 +442,7 @@ export default function useCabinetData({
 
   const gridClass = cn(
     "lm-grid-cabinet",
+    layout === "single" && "lm-grid-cabinet--single",
     layout === "gallery" && "lm-grid-cabinet--gallery",
     layout === "compact" && "lm-grid-cabinet--compact"
   );
@@ -438,12 +456,14 @@ export default function useCabinetData({
       const next = current.page + 1;
       if (kind === "models") {
         /* 续页必须沿用当前搜索/筛选/排序，否则第 2 页会续进无关条目 */
+        const seq = requestSeq.current;
         const res = await getOwnedModelsPage(owner.id, next, current.perPage || modelsPerPage, {
-          status: statusFilter,
+          ...filters,
           q: debouncedQuery,
           sortKey,
           sortDir,
         });
+        if (seq !== requestSeq.current) return;
         setModels((list) => {
           const seen = new Set(list.map((m) => m.id));
           return [...list, ...res.items.filter((m) => !seen.has(m.id))];
@@ -469,18 +489,18 @@ export default function useCabinetData({
     } finally {
       setLoadingMore(null);
     }
-  }, [owner.id, owner.handle, paging, loadingMore, refreshing, toast, statusFilter, debouncedQuery, sortKey, sortDir, modelsPerPage]);
+  }, [owner.id, owner.handle, paging, loadingMore, refreshing, toast, filters, debouncedQuery, sortKey, sortDir, modelsPerPage]);
 
   return {
     section,
     setSection,
-    statusFilter,
-    setStatusFilter,
+    filters,
+    setFilters,
     query,
     setQuery,
     sortKey,
     sortDir,
-    cycleSort,
+    changeSort,
     layout,
     changeLayout,
     gridClass,
@@ -488,12 +508,15 @@ export default function useCabinetData({
     virtual,
     sets,
     filteredModels,
+    pinned,
+    togglePin,
     modelsTotal,
     virtualTotal,
     setsTotal,
     totalBoxes,
     catalogModels,
     refreshing,
+    queryPending: pagedMode && (debouncedQuery !== query || appliedKey.current !== conditionsKey),
     addOpen,
     setAddOpen,
     editorOpen,

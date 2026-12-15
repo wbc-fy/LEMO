@@ -93,10 +93,6 @@
 
 /* ---------- 「分享至」底部抽屉（移动端分享语言） ---------- */
 
-.lm-sharesheet .lm-sheet__handle {
-  display: none;
-}
-
 .lm-sharesheet .lm-sheet__header {
   position: relative;
   justify-content: center;

@@ -113,7 +113,7 @@ function Probe({
     createElement("span", { "data-testid": "refreshing" }, String(data.refreshing ?? false)),
     createElement("button", { type: "button", onClick: () => data.setQuery("键盘") }, "search"),
     createElement("button", { type: "button", onClick: () => data.setQuery("") }, "clear"),
-    createElement("button", { type: "button", onClick: () => data.setStatusFilter("done") }, "filter"),
+    createElement("button", { type: "button", onClick: () => data.setFilters({ statuses: ["done"], brands: [], tags: [] }) }, "filter"),
     createElement("button", { type: "button", onClick: () => void data.loadMore("models") }, "more")
   );
 }
@@ -204,7 +204,7 @@ describe("公开展柜分页：条件变化 → 重置到第 1 页并重跑", ()
     expect(ownerId).toBe("owner1");
     expect(pageNo).toBe(1); // 分页重置
     expect(perPage).toBe(24);
-    expect(conditions).toMatchObject({ q: "键盘", status: "all", sortKey: "addedAt", sortDir: "desc" });
+    expect(conditions).toMatchObject({ q: "键盘", statuses: [], sortKey: "addedAt", sortDir: "desc" });
 
     await act(async () => {
       pending.resolve(page([model("hit", "键盘")], { totalItems: 1, totalPages: 1 }));
@@ -271,7 +271,7 @@ describe("公开展柜分页：条件变化 → 重置到第 1 页并重跑", ()
     });
     const call = api.getOwnedModelsPage.mock.calls.at(-1) as [string, number, number, Record<string, unknown>];
     expect(call[1]).toBe(1);
-    expect(call[3]).toMatchObject({ status: "done", q: "" });
+    expect(call[3]).toMatchObject({ statuses: ["done"], q: "" });
     expect(ids()).toBe("done1");
   });
 

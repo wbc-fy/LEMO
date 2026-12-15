@@ -1,0 +1,215 @@
+.detail { overflow: hidden; }
+.detail :global(.lm-sheet__handle) {
+  width: 42px;
+  background: #c9cbd0;
+}
+.detail :global(.lm-sheet__body) { overscroll-behavior-y: contain; }
+.grip {
+  position: absolute;
+  inset: 0 62px auto 0;
+  height: calc(80px + var(--safe-top, 0px));
+  padding: calc(12px + var(--safe-top, 0px)) 8px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--lemo-text-secondary);
+  font-size: 13px;
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+}
+.grip:focus-visible { outline-offset: -4px; }
+.grip svg { transform: rotate(-90deg); }
+.full .grip svg { transform: rotate(90deg); }
+.detail:not(.full) .photo { touch-action: pan-x pinch-zoom; user-select: none; }
+.full { --safe-top: env(safe-area-inset-top, 0px); }
+.layout, .reading, .media {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.media {
+  flex: none;
+  height: min(46dvh, 420px);
+  gap: 8px;
+}
+.photo {
+  flex: 1;
+  min-height: 0;
+  background: var(--lemo-bg-page);
+}
+.full :global(.lm-sheet__body) { overflow: hidden; }
+.full .layout {
+  height: 100%;
+  gap: 6px;
+}
+.full .media {
+  height: min(100vw, 48dvh, 560px);
+  height: min(100vw, max(176px, 100cqh - 154px), 560px);
+}
+.full .reading {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding-bottom: 6px;
+}
+.full .reading > * { flex-shrink: 0; }
+.full .layout > :is(.actions, .neighbors) { flex: none; }
+.full :global(.lm-sheet__body) > div {
+  max-width: 920px;
+  margin-inline: auto;
+}
+@media (max-width: 680px) {
+  .full .reading { margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; scrollbar-gutter: auto; }
+  .full .photo { margin-inline: -16px; }
+  .full .photo :global(.lm-cover) { border-radius: 0 !important; }
+}
+
+
+.supply {
+  position: absolute;
+  top: calc(50% + 36px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.supply:active { opacity: .65; }
+.record {
+  color: #1c1f26;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+.headline, .headline span, .controls, .rail {
+  display: flex;
+  align-items: center;
+}
+.headline { justify-content: space-between; gap: 12px; }
+.headline h3 { font-size: clamp(20px, 4.7vw, 26px); font-weight: 750; line-height: 1.35; }
+.headline span { flex: none; gap: 6px; font-size: 13px; }
+.headline span::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #19a780;
+}
+.headline [data-status="reserved"]::before { background: #dc9523; }
+.headline [data-status="stash"]::before { background: #8494ab; }
+.facts {
+  display: grid;
+  grid-template-columns: 1fr .65fr 1fr auto;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.facts:not(:has(> div:nth-child(4))) { grid-template-columns: 1fr 1fr auto; }
+.facts dt { font-size: 12px; color: var(--lemo-text-secondary); }
+.facts dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.record p {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--lemo-text-secondary);
+  white-space: pre-wrap;
+}
+.record strong { color: #1c1f26; margin-right: 12px; }
+.neighbors { border-top: 1px solid var(--lemo-border); margin-top: 4px; }
+.controls { margin: 4px -10px 4px 0; }
+.controls strong { font-size: 15px; }
+.controls span { margin: 0 auto 0 10px; font-size: 12px; color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; }
+.neighbors button { padding: 0; background: none; border: none; color: inherit; cursor: pointer; }
+.neighbors button:active { opacity: .65; }
+.controls button { display: grid; place-items: center; width: 44px; height: 44px; }
+.rail {
+  position: relative;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  padding: 3px;
+}
+.rail button {
+  flex: 0 0 clamp(64px, 17vw, 96px);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.rail button[aria-current=true] { outline: 2px solid var(--lemo-primary); outline-offset: 1px; }
+.neighbors button:focus-visible { outline: 2px solid var(--lemo-link); }
+@media (max-width: 350px) {
+  .facts { gap: 10px; }
+  .facts dd { font-size: 13px; }
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--lemo-border);
+  padding-top: 4px;
+}
+.actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: #32353d;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.actions button:last-child { color: #cc2840; }
+.actions button:hover, .actions button:active { background: var(--lemo-bg); }
+
+@media (min-width: 760px) and (min-height: 581px) {
+  .full .reading {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    gap: 16px 24px;
+    padding-bottom: 0;
+  }
+  .full .media {
+    height: 100cqh;
+    grid-row: 1 / 4;
+    position: sticky;
+    top: 0;
+  }
+  .full .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .full .record { align-self: start; padding-top: 12px; }
+}
+@media (max-height: 700px) {
+  .full .rail button { flex-basis: 50px; }
+  .full .controls { margin-block: 0; }
+}
+@media (max-height: 580px) {
+  .full .layout { gap: 2px; }
+  .full .rail button { flex-basis: 44px; }
+  .full .neighbors, .full .controls { margin-block: 0; }
+  .full .reading { min-height: 120px; }
+  .full :global(.lm-sheet__body) { overflow-y: auto; }
+  .full .media { height: max(180px, 48dvh); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .full .layout { animation: revealPhoto 260ms ease-out; }
+  .photo img { animation: revealPhoto 160ms ease-out; }
+  @keyframes revealPhoto { from { opacity: .65; } to { opacity: 1; } }
+}
