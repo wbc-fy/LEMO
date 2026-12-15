@@ -59,7 +59,7 @@ export async function searchKits(query: KitQuery, page: number) {
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
     filter: kitFilter(query), sort: "name,id", requestKey: rk(),
-    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,productType,machineCode,productNo,releaseDate,version",
+    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
 }

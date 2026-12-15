@@ -55,6 +55,8 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
     ...(input.productType !== undefined ? { productType: input.productType.trim() } : {}),
     ...(input.extraBarcodes !== undefined ? { extraBarcodes: input.extraBarcodes.trim() } : {}),
     ...(input.pddGoodsId !== undefined ? { pddGoodsId: input.pddGoodsId.trim() } : {}),
+    ...(input.photoCredit !== undefined ? { photoCredit: input.photoCredit.trim() } : {}),
+    ...(input.photoSourceUrl !== undefined ? { photoSourceUrl: input.photoSourceUrl.trim() } : {}),
     ...(input.janUrl !== undefined ? { janUrl: input.janUrl.trim() } : {}),
     ...(input.photo ? { photo: input.photo } : {}),
     brand: (input.brand ?? "").trim(),

@@ -59,3 +59,27 @@ it("拼多多只接受数字商品 ID，扫码支持再版码并排除正文中�
   expect(purchase({...kit,pddGoodsId:"123&bad"}).direct).toBe(false);
   expect(new URL(purchase(kit).href).searchParams.get("search_key")).toContain(kit.name);
 });
+
+import { kitArtSource } from "../src/lib/kitArt";
+
+it("46 款逐款链接图源，厂商页和第三方图库分别标记", () => {
+  const links = mockKits.filter(k => k.sourceUrl).map(kitArtSource);
+  expect(links).toHaveLength(46);
+  expect(new Set(links.map(l => l?.href)).size).toBe(46);
+  expect(links.every(l => l?.href.startsWith("https://"))).toBe(true);
+  expect(links.filter(l => l?.official)).toHaveLength(26);
+  expect(links.filter(l => l?.credit === "Hpoi")).toHaveLength(13);
+  expect(links.filter(l => l?.credit === "蜜蜂自营")).toHaveLength(7);
+  const motor = (productNo: string) => kitArtSource({ id:"test",name:"白起",brand:"摩动核",productNo });
+  expect(motor("MNP-XH01")?.href).toBe("https://www.mdhtoy.com/MNP/87.html");
+  expect(motor("MNP-XH01E")?.href).toBe("https://www.mdhtoy.com/MNP/80.html");
+  expect(motor("MNQ-XH01")?.href).toBe("https://www.mdhtoy.com/MNQ/20.html");
+});
+
+it("已上传图片仅使用单独填写的署名，禁止冒充官方和危险协议", () => {
+  const kit = {...products[0],imageUrl:"/internal.jpg"};
+  expect(kitArtSource(kit)).toBeUndefined();
+  expect(kitArtSource({...products[0],sourceUrl:"https://www.bandaispirits.co.jp.fake.test/products/search/detail.php"})).toBeUndefined();
+  expect(kitArtSource({...kit,photoCredit:"摄影师",photoSourceUrl:"javascript:void(0)"})).toEqual({credit:"摄影师",href:"",official:false});
+  expect(kitInputSchema.safeParse({name:"测试",photoSourceUrl:"https://example.org/"}).success).toBe(false);
+});

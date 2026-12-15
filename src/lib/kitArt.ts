@@ -1,0 +1,48 @@
+import type { Kit } from "./types";
+
+// 官网目录是系列页，按厂商品番定位到含宣传图的单品页，精制版和普通版分开。
+const motorNuclear: Readonly<Record<string, string>> = {
+  "MNP-XH01": "https://www.mdhtoy.com/MNP/87.html",
+  "MNP-XH01E": "https://www.mdhtoy.com/MNP/80.html",
+  "MNP-XH02": "https://www.mdhtoy.com/MNP/86.html",
+  "MNP-XH02CE": "https://www.mdhtoy.com/MNP/73.html",
+  "MNP-XH02E": "https://www.mdhtoy.com/MNP/88.html",
+  "MNP-XH03": "https://www.mdhtoy.com/MNP/85.html",
+  "MNP-XH03T": "https://www.mdhtoy.com/MNP/50.html",
+  "MNP-XH03E": "https://www.mdhtoy.com/MNP/89.html",
+  "MNP-XH04": "https://www.mdhtoy.com/MNP/84.html",
+  "MNP-XH07": "https://www.mdhtoy.com/MNP/91.html",
+  "MNP-XH06": "https://www.mdhtoy.com/MNP/90.html",
+  "MNQ-XH01": "https://www.mdhtoy.com/MNQ/20.html",
+  "MNQ-XH02": "https://www.mdhtoy.com/MNQ/21.html",
+  "MNQ-XH03": "https://www.mdhtoy.com/MNQ/18.html",
+  "MNQ-XH04": "https://www.mdhtoy.com/MNQ/19.html",
+  "MNQ-XH05": "https://www.mdhtoy.com/MNQ/37.html",
+  "MNQ-XH05X": "https://www.mdhtoy.com/MNQ/38.html",
+  "MNQ-XH06": "https://www.mdhtoy.com/MNQ/43.html",
+  "MNQ-XH07": "https://www.mdhtoy.com/MNQ/60.html",
+  "MNQ-XH09X": "https://www.mdhtoy.com/MNQ/63.html",
+};
+
+export function kitArtSource(kit: Kit) {
+  const credit = kit.photoCredit?.trim();
+  if (credit) {
+    const url = kit.photoSourceUrl;
+    return { credit, href: url?.startsWith("https://") && URL.canParse(url) ? url : "", official: false };
+  }
+  // 不把商品资料网站当成管理员所上传照片的作者。
+  if (kit.imageUrl) return;
+  const href = kit.sourceUrl;
+  if (kit.brand === "摩动核" && kit.productNo && Object.hasOwn(motorNuclear,kit.productNo)) {
+    return { credit:"摩动核", href:motorNuclear[kit.productNo], official:true };
+  }
+  if (!href?.startsWith("https://") || !URL.canParse(href)) return;
+  const page = new URL(href);
+  if (page.username || page.password) return;
+  if (kit.brand === "万代" && page.host === "www.bandaispirits.co.jp" && page.pathname === "/products/search/detail.php")
+    return { credit:"BANDAI SPIRITS", href, official:true };
+  if (page.host === "www.hpoi.net" && /^\/hobby\/\d+$/.test(page.pathname))
+    return { credit:"Hpoi", href, official:false };
+  if (page.host === "bee.361ding.com" && page.pathname === "/item/itemDetail.htm")
+    return { credit:"蜜蜂自营", href, official:false };
+}

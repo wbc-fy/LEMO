@@ -184,6 +184,8 @@ export const kitSchema = z.object({
   productType: textOpt,
   extraBarcodes: textOpt,
   pddGoodsId: textOpt,
+  photoCredit: textOpt,
+  photoSourceUrl: textOpt,
   janUrl: textOpt,
   imageUrl: textOpt,
   id: z.string(),

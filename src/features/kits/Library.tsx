@@ -2,6 +2,7 @@
 
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
+import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { useEffect, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { IconBuild, IconChevronRight, IconPlus } from "@/components/ui/Icons";
+import { IconBuild, IconGallery, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
@@ -22,24 +23,49 @@ import type { Kit, Post } from "@/lib/types";
 const blank = { productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
 function Art({ kit }: { kit: Kit }) {
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const source = kitArtSource(kit);
+  if (kit.imageUrl && failed !== kit.imageUrl) return (
+    <div className="lm-library-art">
+      <img src={kit.imageUrl} alt={kit.name} loading="lazy" onError={() => setFailed(kit.imageUrl)} />
+    </div>
+  );
+  if (source?.href) return (
+    <a className="lm-library-art lm-library-gallery" href={source.href} target="_blank" rel="noopener noreferrer"
+      aria-label={kit.name + "，在" + source.credit + "查看产品图（新窗口）"}>
+      <IconGallery size={23} />
+      <span>{source.official ? "看官图" : "看图集"} ↗</span>
+    </a>
+  );
   return <div className="lm-library-art" data-grade={kit.grade} data-type={kit.productType}>
-    {kit.imageUrl && !broken ? <img src={kit.imageUrl} alt={kit.name} onError={() => setBroken(true)} /> :
-      <><IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : kit.productType || "模型"}</b></>}
+    <IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : kit.productType || "模型"}</b>
   </div>;
 }
 
+function Credit({ kit }: { kit: Kit }) {
+  const source = kitArtSource(kit);
+  if (!source) return null;
+  const text = (kit.imageUrl ? "图片署名 · " : "图源 · ") + source.credit;
+  return source.href ? <a className="lm-library-entry" href={source.href} target="_blank" rel="noopener noreferrer">{text} ↗</a> :
+    <small>{text}</small>;
+}
+
 function Card({ kit, owned }: { kit: Kit; owned: boolean }) {
-  return <Link className="lm-library-card" href={"/kits/" + encodeURIComponent(kit.id)}>
+  const source = kitArtSource(kit);
+  return <article className="lm-library-card">
     <Art kit={kit} />
-    <span className="lm-library-copy">
-      <strong>{kit.name}</strong>
-      <span>{[kit.brand,kit.scale,kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo) && kit.productNo].filter(Boolean).join(" · ")}</span>
-      {kit.releaseDate && <small>{kit.releaseDate} 发售</small>}
-      {owned && <em>已入柜</em>}
-    </span>
-    <IconChevronRight size={16} />
-  </Link>;
+    <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
+      <span className="lm-library-copy">
+        <strong>{kit.name}</strong>
+        <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
+        {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
+        {kit.releaseDate && <small>{kit.releaseDate} 发售</small>}
+        {source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
+        {owned && <em>已入柜</em>}
+      </span>
+      <IconChevronRight size={16} />
+    </Link>
+  </article>;
 }
 
 function RequestKit({ initial, close }: { initial: string; close: () => void }) {
@@ -155,7 +181,8 @@ export function KitDetail({ id }: { id: string }) {
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
     ["别名",kit.aliases],
   ].filter(([,v]) => v);
-  const sources = [["商品资料来源",kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
+  const artPage = kitArtSource(kit)?.href;
+  const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
   return <main className="lm-page lm-library">
     <Link className="lm-library-entry" href="/kits">‹ 全部模型</Link>
     <section className="lm-library-hero">
@@ -164,6 +191,7 @@ export function KitDetail({ id }: { id: string }) {
         <span>{[kit.brand, kit.productType, kit.grade !== "other" && kit.grade, kit.scale].filter(Boolean).join(" · ")}</span>
         <h1>{kit.name}</h1>
         {kit.englishName && <p>{kit.englishName}</p>}
+        <Credit kit={kit} />
       </div>
     </section>
     <div className="lm-library-actions">

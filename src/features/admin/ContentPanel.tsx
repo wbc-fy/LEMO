@@ -280,6 +280,7 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
       const { photo, ...metadata } = details;
       const parsed = kitInputSchema.safeParse({ name, brand, grade: grade || null, scale, intro, ...metadata });
       if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+      if (photo && !parsed.data.photoCredit) throw new Error("上传授权图片时请填写图片署名");
       const input: KitInput = { ...parsed.data, photo };
       const saved = await saveKit(kit?.id ?? null, input);
       onSaved(saved);

@@ -240,6 +240,9 @@ export const kitInputSchema = z.object({
   pddGoodsId: z.string().trim().regex(/^(?:[1-9]\d{0,19})?$/, "请填拼多多商品数字 ID").optional(),
   jan: z.string().trim().refine(v => !v || validBarcode(v), "商品条码校验失败").optional(),
   extraBarcodes: optionalKitText.refine(v => !v || v.split(/\s+/).every(validBarcode), "其他条码校验失败"),
+  photoCredit: z.string().trim().max(60).optional(),
+  photoSourceUrl: sourceLink,
   sourceUrl: sourceLink, manualUrl: sourceLink, janUrl: sourceLink,
 }).strict().refine(v => new Set(kitCodes(v)).size === kitCodes(v).length, "包装条码重复")
+  .refine(v => !v.photoSourceUrl || !!v.photoCredit, "请同时填写图源名称")
   .refine(v => !v.productNo || !!v.brand, "填写品番时必须填写厂商");

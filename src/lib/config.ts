@@ -595,5 +595,7 @@ export const kitFields = {
   "priceJpy": "日本含税标价（日元）",
   "sourceUrl": "商品来源",
   "manualUrl": "说明书来源",
+  "photoCredit": "图片署名或图源名称",
+  "photoSourceUrl": "图片来源页（HTTPS）",
   "janUrl": "条码来源"
 } as const;
