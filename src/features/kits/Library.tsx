@@ -1,5 +1,6 @@
 "use client";
 
+import TopBar from "@/components/ui/TopBar";
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
@@ -10,11 +11,11 @@ import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { IconChevronLeft, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
+import { IconGrid, IconRows, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
@@ -32,9 +33,9 @@ function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: Kit
   const source = kitArtSource(kit);
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
-      {image && image !== broken && <span className="lm-library-art">
+      {image && image !== broken ? <span className="lm-library-art">
         <img src={image} alt={kit.name} loading="lazy" width={112} height={112} onError={() => setBroken(image)} />
-      </span>}
+      </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
         <strong>{kit.name}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
@@ -78,12 +79,35 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
 }
 
 export function Library({ request, previews }: { request?: string; previews:KitPreviews }) {
+  const [grid,setGrid] = useState(true);
+  const restore = useRef<number | null>(null);
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Kit[]>([]);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
   const cache = useRef<{ brand:string; retry:number; task:ReturnType<typeof brandCatalog> } | null>(null);
+  // 只把快照留在当前历史记录，重新从导航进入时不带上一次的关键词。
+  useLayoutEffect(() => {
+    const saved = history.state?.lemoLibrary;
+    if (!saved || request !== undefined) return;
+    restore.current = saved.y;
+    setQuery(saved.query);
+    setGrid(saved.grid);
+    setPage(saved.page);
+  }, [request]);
+  useLayoutEffect(() => {
+    if (state !== "ready" || restore.current === null) return;
+    const y = restore.current;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({top:y,behavior:"instant"});
+      restore.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [state]);
+  function remember() {
+    history.replaceState({...history.state, lemoLibrary:{query,page,grid,y:window.scrollY}}, "");
+  }
   const [lines,setLines] = useState<[string,number][]>([]);
   const [suggest, setSuggest] = useState(request);
   const [retry, setRetry] = useState(0);
@@ -92,22 +116,34 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     let active = true;
     setState("loading");
     if (page === 1) setRows([]);
+    const restoring = restore.current !== null;
     async function load() {
-      if (!query.brand) return searchKits({ ...query, catalog:true }, page);
+      const first = restore.current === null ? page : 1;
+      if (!query.brand) {
+        const filter = {...query,catalog:true};
+        const result = await searchKits(filter,first);
+        for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
+          result.items.push(...(await searchKits(filter,n)).items);
+        }
+        return result;
+      }
       if (cache.current?.brand!==query.brand || cache.current.retry!==retry) {
         cache.current={brand:query.brand,retry,task:brandCatalog(query.brand)};
       }
       const {kits,local}=await cache.current.task;
       if (!active) return;
       setLines(lineCounts(kits));
-      const result=brandResults(kits,query,page);
+      const result=brandResults(kits,query,first);
+      for (let n=first+1; n<=page && result.items.length<result.total; n++) {
+        result.items.push(...brandResults(kits,query,n).items);
+      }
       if (local) return result;
       return {total:result.total,items:await kitsByIds(result.items.map(k=>k.id))};
     }
     const timer = setTimeout(() => {
       load().then(result => {
         if (!result || !active) return;
-        setRows(old => page === 1 ? result.items : [...old,...result.items]);
+        setRows(old => page === 1 || restoring ? result.items : [...old,...result.items]);
         setTotal(result.total);
         setState("ready");
       }).catch(() => { if (active) setState("error"); });
@@ -126,21 +162,22 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
     onChange={grade => { setPage(1); setQuery({ ...query, grade }); }} />;
 
-  return <main className="lm-page lm-library">
-    <div className="lm-library-head">
-      <div><h1>查找型号</h1><p>查资料、找改件，扫码入柜</p></div>
-      <Button variant="soft" size="sm" onClick={() => setSuggest(query.keyword)}>申请收录</Button>
-    </div>
+  const showGrade = query.brand==="万代" && (!query.line || query.line==="高达");
+  return <>
+  <TopBar title="模型资料库" showBack backHref="/mod-parts">
+    <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
+  </TopBar>
+  <main className="lm-page lm-library lm-catalog" data-grid={grid}>
     <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />
     <div className="lm-library-controls">
-      <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
       <ChoiceMenu label="厂商" value={query.brand} active={!!query.brand}
         options={[{value:"",label:"全部厂商"},...modelBrands]}
         onChange={changeBrand} />
       {query.brand ? <ChoiceMenu key={query.brand} label="产品线" value={query.line} active={!!query.line}
         options={[{value:"",label:"全部产品线"},...lines.map(([value,count])=>({value,label:value,count}))]}
         onChange={line=>{setPage(1);setQuery({...query,line,grade:"",productType:""});}} /> : grades}
+      <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
     </div>
     <div className="lm-library-tabs">
       {["","拼装","成品"].map(productType =>
@@ -148,14 +185,21 @@ export function Library({ request, previews }: { request?: string; previews:KitP
           aria-pressed={productType === query.productType} onClick={() => { setPage(1); setQuery({ ...query, productType }); }}>
           {productType || "全部"}
         </button>)}
-      {query.brand==="万代" && (!query.line || query.line==="高达") && grades}
+      {showGrade && grades}
+      <span role="status" className="lm-catalog-count">{state==="loading" ? "查询中…" : total ? "共 "+total+" 款" : ""}</span>
+      <button className="lm-icon-btn lm-catalog-toggle" type="button" aria-label={grid?"切换到列表":"切换到图鉴"} onClick={()=>setGrid(!grid)}>
+        {grid ? <IconRows size={19}/> : <IconGrid size={19}/>}
+      </button>
     </div>
-    <p role="status" className="lm-meta">{state === "loading" ? "查询中…" : state === "error" ? "暂时无法查询" : total ? "共 " + total + " 款" : "没有匹配的商品，试试其他名称或申请收录"}</p>
-    <div className="lm-library-grid">{rows.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
+    {state==="error" && <p role="alert">暂时无法查询</p>}
+    {state==="ready" && !total && <p role="status">没有匹配的商品，试试其他名称或申请收录</p>}
+    {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
+    <div className="lm-library-grid" onClickCapture={remember}>{rows.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
-  </main>;
+  </main>
+  </>;
 }
 
 export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }) {
@@ -163,6 +207,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [posts, setPosts] = useState<Post[]>();
+  const [postsFailed,setPostsFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [copied,setCopied] = useState("");
   const [added, setAdded] = useState(false);
@@ -177,10 +222,13 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
       if (item.machineCode) searchKits({ ...blank, machineCode:item.machineCode },1)
         .then(r => { if (active) setSiblings(r.items.filter(k => k.id !== id)); }).catch(() => {});
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
-    kitPosts(id).then(result => { if (active) setPosts(result); }).catch(() => {});
+    kitPosts(id).then(result => { if (active) setPosts(result); }).catch(() => { if(active) setPostsFailed(true); });
     return () => { active = false; };
   }, [id]);
-  if (!kit) return <main className="lm-page lm-library"><p role="status">{message}</p><Link href="/kits">返回模型库</Link></main>;
+  if (!kit) return <main className="lm-page lm-library">
+    {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}
+    <p role="status">{message}</p>
+  </main>;
   const buy = purchase(kit);
   const facts = [
     ["厂商",kit.brand], ["产品线",kitLines(kit).filter(line=>line!=="其他系列").join(" · ")], ["产品类型",kit.productType], ["比例",kit.scale], ["等级",kit.grade === "other" ? "" : kit.grade],
@@ -197,10 +245,6 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,kit.scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
   return <main className="lm-page lm-library lm-product">
-    <nav className="lm-library-head">
-      <Link className="lm-product-link" href="/kits"><IconChevronLeft size={16} />全部模型</Link>
-      <Link className="lm-product-link" href={"/publish?kit="+id}><IconShare size={17} />分享作品</Link>
-    </nav>
     <div className="lm-product-layout">
       <div className="lm-product-column">
       <section className="lm-product-summary">
@@ -225,12 +269,12 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
         {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
       </section>
       <section className="lm-product-panel lm-product-community">
-        <h2>玩家作品与教程</h2>
-        {!posts?.length && <p className="lm-meta">{posts ? "还没有公开作品，可以分享你的制作或开箱体验。" : "暂未加载到社区内容"}</p>}
+        <div className="lm-library-head"><h2>玩家作品与教程</h2><Link className="lm-product-link" href={"/publish?kit="+id}><IconShare size={17} />分享作品</Link></div>
+        {!posts?.length && <p className="lm-meta">{posts ? "还没有公开作品，可以分享你的制作或开箱体验。" : postsFailed ? "作品暂时无法加载" : "正在加载作品…"}</p>}
         {posts?.map(p => <Link key={p.id} href={"/posts/"+encodeURIComponent(p.id)} className="lm-kit-row">
           {p.tags?.includes("教程") ? "教程 · " : ""}{p.title}<IconChevronRight size={16} />
         </Link>)}
-        <Link className="lm-library-entry" href={"/publish?kit="+id}>发布同款作品 →</Link>
+
       </section>
       </div>
       <div className="lm-product-column">

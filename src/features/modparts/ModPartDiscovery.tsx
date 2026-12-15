@@ -73,6 +73,8 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   return (
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
+        selector={!kitId && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
         keyword={keyword}
         onKeyword={setKeyword}
         kind={kind}
@@ -83,10 +85,8 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         onCategories={setCategories}
       />
 
-      {!isDesigners && (
-        <KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
-          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />
-      )}
+      {kitId && !isDesigners && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
 
       {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
       {error ? (
@@ -131,7 +131,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
                   <Button variant="soft" onClick={clearFilters}>
                     清除筛选
                   </Button>
-                ) : undefined
+                ) : kitId ? <Link className="lm-library-entry" href="/mod-parts">浏览全部改件 →</Link> : undefined
               }
             />
           ) : null}

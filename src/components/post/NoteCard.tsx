@@ -61,10 +61,14 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={cover} ratio="4-5" artSize={44} eager={eager} />
+        {post.covers?.[0]?.url ? <Cover cover={cover} ratio="4-5" artSize={44} eager={eager} /> :
+          <div className="lm-note-paper" aria-hidden>
+            <small>{post.board || "玩家笔记"}</small>
+            <strong>{post.title}</strong>
+          </div>}
       </div>
       <div className="lm-note__body">
-        <div className="lm-note__title lm-ellipsis-2">{post.title}</div>
+        <div className="lm-note__title lm-ellipsis-2">{post.covers?.[0]?.url ? post.title : post.excerpt || post.authorName}</div>
         <div className="lm-note__author">
           <span className="lm-note__avatar" aria-hidden>
             <Cover cover={post.authorAvatar} height={18} artSize={10} />

@@ -107,3 +107,10 @@
   .bar { min-height: 58px; font-size: 15px; }
   .bar .sort { margin-left: 32px; }
 }
+
+.applied { display: flex; overflow-x: auto; gap: var(--lemo-space-2); }
+.applied button {
+  flex: none; padding-inline: var(--lemo-space-3); min-height: var(--lemo-touch-min);
+  font-size: var(--lemo-fs-aux); color: var(--lemo-text);
+  border: none; border-radius: var(--lemo-radius-pill); background: var(--lemo-surface-soft); cursor: pointer;
+}

@@ -34,6 +34,13 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await page.getByRole("button",{name:"产品线，全部产品线"}).click();
   await page.getByRole("menuitemradio",{name:"王者荣耀",exact:true}).click();
   await expect(page.locator(".lm-library-card")).toHaveCount(2);
+  await page.getByRole("button",{name:"切换到列表"}).click();
+  await page.locator(".lm-library-open").first().click();
+  await expect(page.locator(".lm-product-title")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("button",{name:"产品线，王者荣耀"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"切换到图鉴"})).toBeVisible();
+  await expect(page.locator(".lm-library-card")).toHaveCount(2);
   await page.getByRole("button",{name:"厂商，核金重构"}).click();
   await page.getByRole("menuitemradio",{name:"和模线",exact:true}).click();
   await page.getByRole("button",{name:"产品线，全部产品线"}).click();

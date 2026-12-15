@@ -115,7 +115,13 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
       localPosts.filter((p) => p.featured && matchCategory(p, category)),
       debouncedKw
     );
-    return dedupeById([...mine, ...base]);
+    const feed = dedupeById([...mine, ...base]);
+    // 首屏优先展示玩家作品，保持两类内容各自的顺序和分页边界。
+    const ads = feed.filter(post => post.isAd);
+    if (!ads.length) return feed;
+    const works = feed.filter(post => !post.isAd);
+    ads.forEach((ad,index) => works.splice(4 + index * 6,0,ad));
+    return works;
   }, [data, localPosts, debouncedKw, category]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */

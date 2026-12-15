@@ -16,14 +16,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { featureFlags, isFullscreenRoute, mascotConfig, storageKeys } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import MascotBubble from "./MascotBubble";
-import { MASCOT_WELCOMED_KEY, useMascotStore, type MascotMood } from "./mascotStore";
+import { useMascotStore, type MascotMood } from "./mascotStore";
 
 const SLEEP_AFTER_MS = mascotConfig.sleepAfterMs;
 const DRAG_THRESHOLD = mascotConfig.dragThresholdPx;
 /** 待机点击随机表情池：都带「开心」语义，避免点出 confused 像报错 */
 const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide"];
 const REACT_BUBBLE_MS = 5_200;
-const WELCOME_BUBBLE_MS = 6_000;
 /** 沿扇面分配落点，只在触发时取随机值，避免重渲染改变飞行轨迹。 */
 function makeHearts(id: number, left = "50%", top = "48%") {
   const particles = [0, -1, 1, -0.5, 0.5, -0.8, 0.8].map((lane, i) => {
@@ -46,8 +45,7 @@ function makeHearts(id: number, left = "50%", top = "48%") {
 }
 /** 表情图分两档预载：1.5s 后只补最常用的一张（约 47KB），其余等首次接触再取。
  *  以前无条件预载 7 张约 342KB，等于每个访客每次进站都白拉一批装饰图；
- *  2026-12-07 首屏性能批再收一档：greet 由「首次欢迎气泡」当场加载（同一张图，
- *  预载纯重复），只保留点击反馈要用的 happy，且推迟到主线程空闲后。 */
+ *  仅预载点击反馈需要的 happy，其他表情在首次交互时加载。 */
 const EAGER_STATES = ["happy"] as const;
 const LAZY_STATES = ["greet", "thinking", "answer", "confused", "guide", "sleep"] as const;
 
@@ -101,7 +99,6 @@ export default function MascotPet() {
   const moodTimer = useRef(0);
   const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
-  const viewingCabinet = pathname === "/cabinet" || /^\/u\/[^/]+\/cabinet$/.test(pathname);
 
   /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
      完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
@@ -110,13 +107,6 @@ export default function MascotPet() {
     let idleId: number | undefined;
     let timer: number | undefined;
     const activate = () => {
-      /* 首次访客马上会被欢迎气泡切成 greet：先把表情定好再挂载，
-         避免先请求 idle.webp 再立刻切图把它 abort（白费一条请求）。 */
-      try {
-        if (!window.localStorage.getItem(MASCOT_WELCOMED_KEY)) useMascotStore.getState().setMood("greet");
-      } catch {
-        /* 隐私模式读不到 → 按非首访处理 */
-      }
       setMounted(true);
     };
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
@@ -214,23 +204,13 @@ export default function MascotPet() {
     return () => window.clearTimeout(t);
   }, [bursts]);
 
-  /* 换页收起气泡（首次挂载不比，避免把欢迎气泡冲掉） */
+  /* 换页收起气泡 */
   useEffect(() => {
     if (prevPath.current === pathname) return;
     prevPath.current = pathname;
     setBubble(null);
   }, [pathname]);
 
-  /* 展柜首屏留给作品，离开展柜后再欢迎首次访客。 */
-  useEffect(() => {
-    if (!mounted || viewingCabinet) return;
-    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
-    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
-    setMood("greet");
-    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
-    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
-    scatter();
-  }, [mounted, viewingCabinet, revertMoodAfter, scatter, setMood, showBubble]);
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
@@ -325,8 +305,7 @@ export default function MascotPet() {
     if (e.pointerType !== "mouse") return;
     preloadLazy();
     armSleep();
-    const s = useMascotStore.getState();
-    if (!bubble && s.mood === "idle") showBubble("hint", mascotConfig.hintText, 0);
+
   };
 
   const onPointerLeave = () => {

@@ -122,6 +122,7 @@ export default function BrowseTools(props: Props) {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
   return (
+    <>
     <div className={s.bar} data-browse role="group" aria-label="藏品浏览工具">
       {searching ? (
         <>
@@ -178,5 +179,15 @@ export default function BrowseTools(props: Props) {
       )}
       {filterOpen && <FilterPanel {...props} close={() => setFilterOpen(false)} />}
     </div>
+    {!!selected && <div className={s.applied} role="group" aria-label="当前筛选">
+      {(Object.keys(data.filters) as (keyof Filters)[]).flatMap(key=>data.filters[key].map(value=>{
+        const label=key==="statuses" ? cabinetStatusFilters.find(s=>s.key===value)?.label ?? value : value;
+        return <button key={key+value} type="button" aria-label={"移除筛选："+label}
+          onClick={()=>data.setFilters({...data.filters,[key]:data.filters[key].filter(v=>v!==value)})}>
+          {label} ×
+        </button>;
+      }))}
+    </div>}
+    </>
   );
 }

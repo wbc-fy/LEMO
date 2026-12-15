@@ -32,6 +32,7 @@ import {
 import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
+  selector,
   keyword,
   onKeyword,
   kind,
@@ -41,6 +42,7 @@ export default function ModPartDiscoveryFilters({
   categories,
   onCategories,
 }: {
+  selector?: React.ReactNode;
   keyword: string;
   onKeyword: (value: string) => void;
   kind: DiscoveryKind;
@@ -158,6 +160,7 @@ export default function ModPartDiscoveryFilters({
       {showWorksFilters ? (
         <div className="lm-discovery__sortrow">
           <ModPartDiscoverySort sort={sort} onSort={onSort} />
+          {selector}
           <button
             type="button"
             className="lm-discovery__filter-open"

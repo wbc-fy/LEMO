@@ -133,3 +133,21 @@
   inset: -12px -4px;
 }
 
+
+/* 无图笔记用真实标题做封面，预留广告标识区域。 */
+.lm-note-paper {
+  display: flex; flex-direction: column; justify-content: center;
+  gap: var(--lemo-space-2); padding: var(--lemo-space-4);
+  aspect-ratio: 4/5; background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-md); overflow: hidden;
+}
+.lm-note-paper small { font-size: var(--lemo-fs-meta); color: var(--lemo-text-secondary); }
+.lm-note-paper strong {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; font-size: var(--lemo-fs-h2); line-height: 1.4;
+}
+.lm-note-paper small::before { content: ""; display: inline-block; width: 1rem; height: 2px; background: var(--lemo-primary); vertical-align: middle; margin-right: var(--lemo-space-2); }
+@media (min-width: 960px) {
+  .lm-note-paper { aspect-ratio: 16/9; padding-top: var(--lemo-space-8); }
+  .lm-note-paper strong { -webkit-line-clamp: 2; }
+}

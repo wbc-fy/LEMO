@@ -22,7 +22,7 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
   return <div className="lm-product-gallery">
     {!photos.length && preview && !failed.includes(preview.image) &&
       <a className="lm-product-preview" href={preview.page} target="_blank" rel="noopener noreferrer">
-        <img src={preview.image} alt={kit.name} onError={() => setFailed([preview.image])} />
+        <img decoding="async" fetchPriority="high" src={preview.image} alt={kit.name} onError={() => setFailed([preview.image])} />
         <small>封面来源 · {preview.site} ↗</small>
       </a>}
     {main && <>

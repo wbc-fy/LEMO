@@ -77,10 +77,15 @@ export default function ModPartCard({
           </span>
         ) : null}
         <Cover cover={modPartCover(part)} ratio={discovery ? "1-1" : "4-5"} artSize={44} />
+        {discovery && !photoCount && <div className="lm-part-sheet" aria-hidden>
+          <small>{fit || part.fitText ? "适配机体" : "改件设计"}</small>
+          <strong>{fit || part.fitText || part.title}</strong>
+          <LicenseBadge license={part.license} />
+        </div>}
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
-        {discovery && fit && (
+        {discovery && fit && photoCount > 0 && (
           <div className="lm-kit-spec">
             {part.category && <strong>{part.category}</strong>}
             <span className="lm-ellipsis-1">{fit}</span>
