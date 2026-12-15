@@ -22,7 +22,7 @@ export default function WatchList({ previews }: { previews: KitPreviews }) {
   const wishes = watch.wishes.map(w => {
     const kit = index.get(w.id);
     const days = releaseDays(kit?.releaseDate, day);
-    return { w, kit, order: days !== null && days >= 0 ? days : Infinity };
+    return { w, kit, scheduled: days !== null && days >= 0, order: days !== null && days >= 0 ? days : Infinity };
   }).sort((a,b) => a.order - b.order);
   return <main className={"lm-page lm-library " + s.page}>
     <section>
@@ -53,19 +53,19 @@ export default function WatchList({ previews }: { previews: KitPreviews }) {
       </header>
       {!wishes.length && key && <div className={s.empty}>
         <IconBell size={28} /><strong>先挑一款喜欢的模型</strong>
-        <p>在型号详情点「想买」，发售日期公布后就能在这里查看。</p>
+        <p>在型号详情点「想买」，就能在这里找到它。</p>
         <Link className="lm-btn lm-btn--soft" href="/kits">去挑模型</Link>
       </div>}
-      {!!wishes.length && <p>按即将发售的时间排序。开启后，发售前 7 天内和发售当天会在首页提醒。日期以厂商公告为准。</p>}
-      {wishes.map(({ w, kit }) => (
+      {wishes.some(item => item.scheduled) && <p>开启提醒后，首页会在发售前 7 天内和发售当天提示。日期以厂商公告为准。</p>}
+      {wishes.map(({ w, kit, scheduled }) => (
         <div key={w.id} className={s.wish}>
-          {kit ? <Card kit={kit} owned={owned.has(w.id)} preview={previews[w.id]} /> :
+          {kit ? <Card showRelease={false} kit={kit} owned={owned.has(w.id)} preview={previews[w.id]} /> :
             <strong>{w.name}{!loading && !failed && " · 暂未收录"}</strong>}
           <div className={s.actions}>
             <span>{kit && releaseLabel(kit.releaseDate, day)}</span>
-            <button type="button" aria-pressed={w.remind} onClick={() => save(prev => ({
+            {scheduled && <button type="button" aria-pressed={w.remind} onClick={() => save(prev => ({
               ...prev, wishes: prev.wishes.map(item => item.id === w.id ? { ...item, remind: !item.remind } : item),
-            }))}><IconBell size={16} />{w.remind ? "提醒已开" : "开启提醒"}</button>
+            }))}><IconBell size={16} />{w.remind ? "提醒已开" : "开启提醒"}</button>}
             <button type="button" onClick={() => toggle(w)}>移出</button>
           </div>
         </div>

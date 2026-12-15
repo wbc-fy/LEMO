@@ -27,9 +27,9 @@ export function releaseDays(date: string | undefined, day: string) {
 
 export function releaseLabel(date: string | undefined, day: string) {
   const days = releaseDays(date, day);
-  if (days === null) return "发售日待定";
+  if (days === null) return "";
   if (!days) return "今日发售";
-  if (days < 0) return "发售日 " + date;
+  if (days < 0) return "已发售";
   return days <= 7 ? days + " 天后发售" : date + " 预计发售";
 }
 
@@ -41,7 +41,7 @@ export function watchUpdates(watch: Watch, kits: Kit[], day: string) {
     const kit = index.get(w.id);
     if (!w.remind || !kit?.releaseDate || kit.releaseDate < w.since) return [];
     const days = releaseDays(kit.releaseDate, day);
-    if (days === null || days < -3 || days > 7) return [];
+    if (days === null || days < 0 || days > 7) return [];
     const key = [w.id, kit.releaseDate, days > 0 ? "soon" : "due"].join("/");
     if (watch.read.includes(key)) return [];
     return [{ key, kit, days, label: releaseLabel(kit.releaseDate, day) }];

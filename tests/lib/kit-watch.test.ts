@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { acknowledge, parseWatch, releaseDays, today, watchUpdates, type Watch } from "@/lib/kitWatch";
+import { acknowledge, parseWatch, releaseDays, releaseLabel, today, watchUpdates, type Watch } from "@/lib/kitWatch";
 
 const watch: Watch = {
   wishes: [{ id: "a", name: "甲", since: "2026-12-01", remind: true }],
@@ -11,6 +11,7 @@ it("以北京时间跨日，拒绝不完整和无效日期", () => {
   expect(today(Date.parse("2026-12-14T16:00:00Z"))).toBe("2026-12-15");
   for (const date of [undefined, "", "待定", "2026-12", "2026-02-29"]) {
     expect(releaseDays(date, "2026-12-01")).toBeNull();
+    expect(releaseLabel(date, "2026-12-01")).toBe("");
   }
 });
 
@@ -23,6 +24,13 @@ it("提前七天、发售日分别提示，已读不重复，延期后重新计�
   expect(watchUpdates(read,[kit],"2026-12-15").alerts[0].days).toBe(0);
   expect(watchUpdates(read,[{ ...kit, releaseDate: "2026-12-18" }],"2026-12-14").alerts).toHaveLength(1);
   expect(watchUpdates(read,[kit],"2026-12-19").alerts).toHaveLength(0);
+});
+
+it("发售次日立即结束提醒，历史款仅显示已发售", () => {
+  expect(releaseLabel(kit.releaseDate,"2026-12-14")).toBe("1 天后发售");
+  expect(releaseLabel(kit.releaseDate,"2026-12-15")).toBe("今日发售");
+  expect(releaseLabel(kit.releaseDate,"2026-12-16")).toBe("已发售");
+  expect(watchUpdates(watch,[kit],"2026-12-16").alerts).toEqual([]);
 });
 
 it("不提示旧款、关闭提醒和已经下架的商品", () => {

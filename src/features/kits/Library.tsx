@@ -8,6 +8,7 @@ import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
 import type { KitPreviews, KitPreview } from "@/lib/kitPreviews";
 import { kitArtSource } from "@/lib/kitArt";
+import { releaseLabel, today } from "@/lib/kitWatch";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
@@ -27,10 +28,11 @@ import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-export function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: KitPreview }) {
+export function Card({ kit, owned, preview, showRelease = true }: { showRelease?: boolean; kit: Kit; owned: boolean; preview?: KitPreview }) {
   const [broken, setBroken] = useState<string>();
   const image = kit.imageUrl || preview?.image;
   const source = kitArtSource(kit);
+  const release = showRelease && kit.releaseDate ? releaseLabel(kit.releaseDate, today()) : "";
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span className="lm-library-art">
@@ -40,7 +42,7 @@ export function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; previe
         <strong>{kit.name}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
-        {kit.releaseDate && <small>{kit.releaseDate} 发售</small>}
+        {release && <small>{release}</small>}
         {!kit.imageUrl && preview && image !== broken ? <small>图源 · {preview.site}</small> :
           source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
         {owned && <em>已入柜</em>}
