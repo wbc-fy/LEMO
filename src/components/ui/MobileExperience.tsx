@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gestureDirection, gestureReady, type Gesture } from "@/lib/mobileGesture";
+import { monitorPage } from "@/lib/diagnostics";
+import { preferences, watchPreferences } from "@/lib/experience";
 import NetworkStatus from "./NetworkStatus";
 
 function scrollsSeparately(node: Element) {
@@ -14,10 +16,24 @@ function scrollsSeparately(node: Element) {
   return false;
 }
 
-const canAnimate = () => matchMedia("(max-width: 959px) and (prefers-reduced-motion: no-preference)").matches;
+const canAnimate = () => !preferences().quiet && matchMedia("(max-width: 959px) and (prefers-reduced-motion: no-preference)").matches;
 const roots = ["/", "/me", "/mod-parts", "/cabinet"];
 
 export default function MobileExperience({ pathname }: { pathname: string }) {
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const unsubscribe = watchPreferences(() => {
+      const { quiet, diagnostics } = preferences();
+      document.documentElement.toggleAttribute("data-lemo-quiet", quiet);
+      if (diagnostics) stop ??= monitorPage();
+      else { stop?.(); stop = undefined; }
+    });
+    return () => {
+      unsubscribe();
+      stop?.();
+      document.documentElement.removeAttribute("data-lemo-quiet");
+    };
+  }, []);
   const previous = useRef(pathname);
   const returning = useRef(false);
   const [hint, setHint] = useState("");

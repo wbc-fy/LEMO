@@ -39,6 +39,7 @@ import {
   IconHelp,
   IconInfo,
   IconMail,
+  IconGear,
   IconShield,
   IconGrid,
   IconSpark,
@@ -179,6 +180,7 @@ export default function MePage() {
     <>
       <TopBar>
         {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
+        <Link className="lm-settings-link" href="/me/settings" aria-label="设置"><IconGear size={22} /></Link>
       </TopBar>
       <div className="lm-page lm-me">
         {loggedOut ? (

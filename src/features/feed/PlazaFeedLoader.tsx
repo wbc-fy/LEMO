@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { conserveData, preferences } from "@/lib/experience";
 import { apiConfig } from "@/lib/config";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonCard } from "@/components/ui/States";
@@ -30,6 +31,7 @@ import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } fro
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {
+  hideAds?: boolean;
   /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词 × 不筛分类结果；page.tsx plazaFirstScreen） */
   initial: PlazaPage;
   /** 搜索关键词（HomeTabs 三面板共享状态；本组件内防抖消费） */
@@ -57,7 +59,7 @@ function toErrText(err: unknown): string {
   return msg || "网络错误，请重试";
 }
 
-export default function PlazaFeedLoader({ initial, keyword, category = "", localPosts }: PlazaFeedLoaderProps) {
+export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<PlazaPage | null>(initial);
   const [error, setError] = useState("");
@@ -155,15 +157,39 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     const ads = feed.filter(post => post.isAd);
     if (!ads.length) return feed;
     const works = feed.filter(post => !post.isAd);
+    if (hideAds) return works;
     ads.forEach((ad,index) => works.splice(4 + index * 6,0,ad));
     return works;
-  }, [data, localPosts, debouncedKw, category]);
+  }, [data, localPosts, debouncedKw, category, hideAds]);
 
   useEffect(() => {
     if (!refreshing) return;
     const timer = window.setTimeout(() => toast.show("正在刷新笔记…", "info"), 800);
     return () => window.clearTimeout(timer);
   }, [refreshing, toast]);
+
+  // 每次抵达页尾只自动翻一页。短列表、弱网、错误或不支持观察器时仍可手动继续。
+  const footer = useRef<HTMLDivElement>(null);
+  const lastAuto = useRef<{ query: string; y: number } | null>(null);
+  const hasMore = !!data?.paged && data.page < data.totalPages;
+  useEffect(() => {
+    const node = footer.current;
+    if (!node || !hasMore || loadingMore || refreshing || error || keyword !== debouncedKw ||
+        typeof IntersectionObserver === "undefined") return;
+    let disposed = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (disposed || !entry?.isIntersecting || !node.getClientRects().length || window.scrollY < 1 ||
+          document.hidden || conserveData() || !preferences().continuous) return;
+      // 过滤推广后可能整页没有可见作品，避免观察器在同一位置连续请求。
+      if (lastAuto.current?.query === queryKey && lastAuto.current.y === window.scrollY) return;
+      lastAuto.current = { query: queryKey, y: window.scrollY };
+      disposed = true;
+      observer.disconnect();
+      void loadMore();
+    }, { rootMargin: "0px 0px 240px" });
+    observer.observe(node);
+    return () => { disposed = true; observer.disconnect(); };
+  }, [hasMore, loadMore, loadingMore, refreshing, error, keyword, debouncedKw, queryKey]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
   if (data === null) {
@@ -174,7 +200,8 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     );
   }
   const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;
-  if (items.length === 0) {
+  if (items.length === 0 && !hasMore && !error) {
+    if (hideAds && data.items.length) return <EmptyState text="本页推广已隐藏，可在设置中调整浏览偏好" />;
     if (picks && !kwKey) return <WaterfallFeed>{picks}</WaterfallFeed>;
     return (
       <EmptyState
@@ -191,7 +218,6 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     );
   }
 
-  const hasMore = Boolean(data.paged) && items.length < data.totalItems;
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <WaterfallFeed>
@@ -206,9 +232,11 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
       {error ? (
         <ErrorBox title="加载更多失败" desc={error} onRetry={() => void loadMore()} />
       ) : hasMore ? (
-        <Button variant="soft" block loading={loadingMore} onClick={() => void loadMore()}>
-          加载更多（已显示 {items.length} / {data.totalItems} 条）
-        </Button>
+        <div ref={footer} aria-busy={loadingMore}>
+          <Button variant="soft" block loading={loadingMore} onClick={() => void loadMore()}>
+            加载更多（第 {data.page} / {data.totalPages} 页）
+          </Button>
+        </div>
       ) : data.paged && data.totalPages > 1 ? (
         <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
           已全部加载（共 {data.totalItems} 条）

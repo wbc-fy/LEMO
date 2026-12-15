@@ -84,3 +84,29 @@
   .lm-feed-panel { animation: lm-panel-in 180ms ease-out; }
   @keyframes lm-panel-in { from { opacity: .6; } }
 }
+
+.lm-settings-link {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+}
+.lm-settings .lm-list-item__main.lm-col {
+  gap: var(--lemo-space-1);
+  white-space: normal;
+  text-align: left;
+}
+.lm-settings .lm-switch { flex-shrink: 0; }
+.lm-settings__report {
+  display: block;
+  padding: var(--lemo-space-4);
+  white-space: pre-line;
+  user-select: text;
+  line-height: 1.75;
+}
+.lm-nav-wait { color: var(--lemo-primary); font-weight: 600; }
+html[data-lemo-quiet] :is(.lm-main, .lm-bottomnav, .lm-topbar) :is(a, button, svg, .lm-switch),
+html[data-lemo-quiet] .lm-switch::after {
+  transition-duration: 0s !important;
+  animation-duration: .01ms !important;
+}

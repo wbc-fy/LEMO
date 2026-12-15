@@ -311,7 +311,7 @@ export const mascotConfig = {
   dragThresholdPx: 6,
   /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
    *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
-  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit", "/me/privacy", "/me/settings", "/about"],
   welcomeText: "我是小乐，点我一下试试？",
   hintText: "点我，聊两句",
   /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */

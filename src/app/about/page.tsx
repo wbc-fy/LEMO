@@ -43,9 +43,12 @@ export default function AboutPage() {
             {status === "error" && "暂时无法获取版本信息，请稍后重试。"}
             {release && (!app ? "Android 最新发布版本 " + release.name :
               newer ? "发现新版本 " + release.name : "当前已是最新版本")}
+            {app && release && app.code < release.minimum && <p>当前版本已停止支持，请尽快更新。</p>}
+            {release && release.changes.length > 0 && <ul>{release.changes.map((line, index) =>
+              <li key={index}>{line}</li>)}</ul>}
             {newer && !release.url && <p className="lm-meta">暂未提供下载链接，请留意原安装渠道。</p>}
           </div>
-          {newer && release.url && <a className="lm-btn lm-btn--soft" href={release.url} target="_blank" rel="noopener noreferrer">查看更新</a>}
+          {release && (newer || !app) && release.url && <a className="lm-btn lm-btn--soft" href={release.url} target="_blank" rel="noopener noreferrer">{app ? "查看更新" : "获取 Android 版"}</a>}
         </section>
         <section className="lm-panel" aria-label="协议与支持">
           <Policies />

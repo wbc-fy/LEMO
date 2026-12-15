@@ -18,3 +18,10 @@ it("帮助页和外部链接不作为升级入口", () => {
   const updateUrl = "https://lemo67.com/download";
   expect(parseRelease({ ...manifest, updateUrl }).url).toBe(updateUrl);
 });
+
+it("校验最低支持版本，更新说明仅展示面向用户的短文本", () => {
+  expect(() => parseRelease({ ...manifest, minSupportedVersionCode: 999999 })).toThrow();
+  expect(parseRelease(manifest).changes).toEqual([]);
+  expect(parseRelease({ ...manifest, highlights: [null, "", "改进浏览体验", "x".repeat(101)] }).changes)
+    .toEqual(["改进浏览体验"]);
+});
