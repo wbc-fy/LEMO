@@ -5,7 +5,7 @@
 > 冻结对象见 [最终候选冻结](2026-12-15-final-candidate-freeze.md)；题集冻结见
 > [unseen-v2 冻结流程](2026-12-15-unseen-v2-freeze-procedure.md)；预算见
 > [一次性预算申请](2026-12-15-formal-acceptance-budget-request.md)；逐条执行见
-> [正式验收清单](2026-12-15-formal-acceptance-checklist.md)；结果见
+> [执行 runbook](2026-12-15-acceptance-runbook.md)；逐条执行见 [正式验收清单](2026-12-15-formal-acceptance-checklist.md)；结果见
 > [交付报告](2026-12-15-delivery-report.md)。
 
 ## 1. 效力与不变式
