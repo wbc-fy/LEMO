@@ -12,6 +12,7 @@ import {
   type PageContext,
 } from "@/lib/agent/context";
 import { expGain } from "@/lib/agent/level";
+import { allowPartFit, outsideTopicReply } from "@/lib/agent/topic";
 import { runAgent } from "@/lib/agent/orchestrator";
 import {
   applyOutputSafety,
@@ -512,6 +513,7 @@ export async function POST(req: Request) {
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
           const skipForCalculation =
             !grayDenied && knowledgeConfig.enabled && looksLikePureCalculation(question);
+          const refusal = outsideTopicReply(question);
           if (grayDenied) {
             /* 不在灰度内：本轮完全不碰知识服务，连健康检查都不发；聊天继续。 */
             send("knowledge_status", {
@@ -519,6 +521,8 @@ export async function POST(req: Request) {
               outcome: "gray_denied",
               grayCohort: gray.cohort,
             });
+          } else if (refusal && knowledgeConfig.enabled) {
+            send("knowledge_status", { mode: knowledgeConfig.mode, outcome: "skipped" });
           } else if (knowledgeConfig.enabled && !skipForCalculation) {
             const turn = await runKnowledgeTurn({
               config: knowledgeConfig,
@@ -710,10 +714,9 @@ export async function POST(req: Request) {
                   })),
                 )
               : null;
-          if (deterministic) {
-            const fixed = citationFilter
-              ? citationFilter.push(deterministic.text) + citationFilter.flush()
-              : deterministic.text;
+          const reply = refusal ?? deterministic?.text;
+          if (reply) {
+            const fixed = citationFilter ? citationFilter.push(reply) + citationFilter.flush() : reply;
             markFirstOutput();
             /* 确定性固定答案同样过输出闸门：历史/SSE 与模型正文同一口径。 */
             emitSafe(fixed);
@@ -721,7 +724,12 @@ export async function POST(req: Request) {
           } else {
             // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
             providerStarted = true;
-            for await (const ev of runAgent({ messages: context, provider: resolveAgentProvider().provider, signal })) {
+            for await (const ev of runAgent({
+              messages: context,
+              allowPartFit: allowPartFit(question),
+              provider: resolveAgentProvider().provider,
+              signal,
+            })) {
               if (ev.type === "text_delta") {
                 rawProviderText += ev.text;
                 markFirstOutput();

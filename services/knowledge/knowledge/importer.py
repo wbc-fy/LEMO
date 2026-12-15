@@ -404,22 +404,6 @@ def import_authorized(
         ]
 
         existing = store.get_document(source_id)
-        vectors: list[tuple[str, bytes, float, str]] | None = None
-        if embedder is not None:
-            matrix = embedder.embed_documents([chunk.text for chunk in stored])
-            if len(matrix) != len(stored):
-                _offline(store, source_id)
-                items.append(ImportItem(source_id, "failed", "向量数量与切片不一致，已下线旧索引"))
-                continue
-            vectors = []
-            for chunk, raw_vector in zip(stored, matrix):
-                vector = validate_vector(raw_vector, embedder.dim)
-                checksum = hashlib.sha256(
-                    vector.tobytes() + embedder.revision.encode("utf-8")
-                ).hexdigest()[:16]
-                norm = float((vector.astype("float64") ** 2).sum() ** 0.5)
-                vectors.append((chunk.chunk_id, vector.tobytes(), norm, checksum))
-
         unchanged = (
             existing is not None
             and str(existing["content_hash"]) == doc.content_hash
@@ -442,6 +426,25 @@ def import_authorized(
                 )
             )
             continue
+
+        vectors: list[tuple[str, bytes, float, str]] | None = None
+        if embedder is not None:
+            # 同一文档局部更新时，以正文和模型版本复用向量，切片编号允许变化。
+            cached = store.cached_vectors(doc_id, embedder.revision, embedder.dim)
+            missing = list(dict.fromkeys(chunk.text for chunk in stored if chunk.text not in cached))
+            matrix = embedder.embed_documents(missing) if missing else []
+            if len(matrix) != len(missing):
+                _offline(store, source_id)
+                items.append(ImportItem(source_id, "failed", "向量数量与切片不一致，已下线旧索引"))
+                continue
+            for text, raw_vector in zip(missing, matrix):
+                vector = validate_vector(raw_vector, embedder.dim)
+                checksum = hashlib.sha256(
+                    vector.tobytes() + embedder.revision.encode("utf-8")
+                ).hexdigest()[:16]
+                norm = float((vector.astype("float64") ** 2).sum() ** 0.5)
+                cached[text] = (vector.tobytes(), norm, checksum)
+            vectors = [(chunk.chunk_id, *cached[chunk.text]) for chunk in stored]
 
         if dry_run:
             items.append(
@@ -477,7 +480,7 @@ def import_authorized(
                 "",
                 chunks=len(stored),
                 content_hash=doc.content_hash,
-                detail={"hidden_removed": cleaned.hidden_removed},
+                detail={"hidden_removed": cleaned.hidden_removed, "embedded": len(missing) if embedder else 0},
             )
         )
 

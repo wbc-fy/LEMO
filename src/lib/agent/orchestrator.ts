@@ -96,6 +96,7 @@ function* flushBufferedText(buffered: boolean, text: string): Generator<AgentEve
  */
 export async function* runAgent(opts: {
   messages: ChatMessage[];
+  allowPartFit?: boolean;
   provider: AgentProvider;
   signal: AbortSignal;
 }): AsyncGenerator<AgentEvent> {
@@ -125,8 +126,9 @@ export async function* runAgent(opts: {
     throw new Error("模型通道未就绪");
   }
 
+  const available = TOOL_REGISTRY.filter(tool => opts.allowPartFit !== false || tool.name !== PART_FIT_TOOL_NAME);
   for (let round = 0; round <= MAX_TOOL_CALLS + 1; round++) {
-    const tools = calls < MAX_TOOL_CALLS ? TOOL_REGISTRY.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
+    const tools = calls < MAX_TOOL_CALLS ? available.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
     /* 带工具定义 → 正文先缓冲（可能被确定性结论取代）；无工具轮 → 保持逐字实时流式。 */
     const buffered = tools.length > 0;
     let text = "";
@@ -204,6 +206,11 @@ export async function* runAgent(opts: {
         continue;
       }
       calls += 1;
+      // 即使供应商返回未声明的适配调用，也不执行、不触发确定性收尾。
+      if (p.name === PART_FIT_TOOL_NAME && opts.allowPartFit === false) {
+        msgs.push({ role: "tool", toolCallId: p.id, content: JSON.stringify({ error: "投稿与审核不使用适配查询，请按公开规则和权限分别回答。" }) });
+        continue;
+      }
       yield { type: "tool_start", name: p.name, args: p.args };
       const tool = findTool(p.name);
       let result: unknown;

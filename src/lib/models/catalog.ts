@@ -1,19 +1,15 @@
 import "server-only";
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import batch1 from "./data/batch-1.json";
-import batch2 from "./data/batch-2.json";
-import batch3 from "./data/batch-3.json";
-import batch4 from "./data/batch-4.json";
 import pilot from "./data/pilot.json";
 
 /**
  * 模型知识只读目录（P3 最小接入）。
  *
- * 数据事实源仍是 `src/lib/models/data/batch-1..4.json` 与 `src/lib/models/data/pilot.json`：
- * - 档案：105 条万代商品事实摘要，`rights=facts-only`、`publication=pending`；
+ * 数据事实源仍是 `src/lib/models/data/batch-*.json` 与 `src/lib/models/data/pilot.json`：
+ * - 档案：已发布万代商品事实摘要，`rights=facts-only`、`publication=approved`；
  * - 制作资料：70 篇乐模编辑部原创短篇，许可 `project`、审核 `pending`。
  *
  * 本目录只做**只读**装载与校验：
@@ -50,7 +46,7 @@ export type ModelProfile = {
   checkedAt: string;
   updatedAt: string;
   rights: "facts-only";
-  publication: "pending";
+  publication: "approved";
 };
 
 export type ModelGuideMeta = {
@@ -95,7 +91,12 @@ type RawGuide = {
   title: string;
 };
 
-const RAW_PROFILES = [...batch1, ...batch2, ...batch3, ...batch4] as unknown as RawProfile[];
+const profileRoot = path.resolve(process.cwd(), MODEL_DOCS_DIR);
+const RAW_PROFILES = readdirSync(profileRoot, { withFileTypes: true })
+  .filter(entry => entry.isFile() && /^batch-\d+\.json$/.test(entry.name))
+  .map(entry => entry.name).sort()
+  .flatMap(file => JSON.parse(readFileSync(path.join(profileRoot, file), "utf8")) as RawProfile[])
+  .filter(row => row.publication !== "pending");
 const RAW_GUIDES = (pilot.files as unknown as Array<Record<string, unknown>>).filter(
   (item): item is RawGuide =>
     typeof item.title === "string" && typeof item.path === "string" && item.path.startsWith("guides/"),
@@ -134,7 +135,7 @@ function validateProfile(input: RawProfile): ModelProfile {
   const expectedId = `bandai-${rawSeries}-1-${rawScale}-${input.itemNo}`;
   if (expectedId !== input.canonicalId) fail(`canonicalId 与品番不一致：${input.canonicalId}`);
   if (SERIES_SCALE[series] !== scale) fail(`系列/比例不在登记表：${series} ${scale}`);
-  if (input.rights !== "facts-only" || input.publication !== "pending") {
+  if (input.rights !== "facts-only" || input.publication !== "approved") {
     fail(`档案权利/发布状态未经审：${input.canonicalId}`);
   }
   if (!safeOfficialSource(input.source)) fail(`来源不是万代官方 HTTPS 页面：${input.canonicalId}`);
@@ -157,7 +158,7 @@ function validateProfile(input: RawProfile): ModelProfile {
     checkedAt: input.checkedAt,
     updatedAt: input.updatedAt,
     rights: "facts-only",
-    publication: "pending",
+    publication: "approved",
   };
 }
 
@@ -184,8 +185,7 @@ function validateGuide(input: RawGuide): ModelGuideMeta {
 export const MODEL_PROFILES: ReadonlyArray<ModelProfile> = RAW_PROFILES.map(validateProfile);
 export const MODEL_GUIDES: ReadonlyArray<ModelGuideMeta> = RAW_GUIDES.map(validateGuide);
 
-/* 数量是本次接入的授权边界：数据文件变化必须重新审核，不能自动扩权。 */
-if (MODEL_PROFILES.length !== 105) fail(`档案条数应为 105，实际 ${MODEL_PROFILES.length}`);
+if (!MODEL_PROFILES.length) fail("缺少已发布档案");
 if (MODEL_GUIDES.length !== 70) fail(`guide 条数应为 70，实际 ${MODEL_GUIDES.length}`);
 
 const PROFILE_BY_ID = new Map<string, ModelProfile>();

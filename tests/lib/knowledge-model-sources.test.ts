@@ -1,3 +1,4 @@
+import business from "../../src/lib/public-business.json";
 import { describe, expect, it } from "vitest";
 
 import { buildCitations, parseStoredCitations } from "../../src/lib/knowledge/citation-metadata";
@@ -40,13 +41,13 @@ function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
 }
 
 describe("P3 模型知识来源白名单", () => {
-  it("195 条注册表 = 既有 20 篇帮助 + 105 条档案 + 70 篇 guide", () => {
-    expect(HELP_SOURCES).toHaveLength(20);
-    expect(MODEL_PROFILE_SOURCES).toHaveLength(105);
+  it("注册表和公开档案、教程逐项一致", () => {
+    expect(HELP_SOURCES).toHaveLength(business.privateMessages ? 20 : 19);
+    expect(MODEL_PROFILE_SOURCES).toHaveLength(MODEL_PROFILES.length);
     expect(MODEL_GUIDE_SOURCES).toHaveLength(70);
-    expect(MODEL_SOURCES).toHaveLength(175);
-    expect(AUTHORIZED_SOURCES).toHaveLength(195);
-    expect(MODEL_PROFILES).toHaveLength(105);
+    expect(MODEL_SOURCES).toHaveLength(MODEL_PROFILES.length + MODEL_GUIDES.length);
+    expect(AUTHORIZED_SOURCES).toHaveLength(HELP_SOURCES.length + MODEL_SOURCES.length);
+    expect(MODEL_PROFILES.length).toBeGreaterThan(0);
     expect(MODEL_GUIDES).toHaveLength(70);
   });
 

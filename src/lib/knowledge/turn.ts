@@ -204,10 +204,11 @@ export async function runKnowledgeTurn(options: KnowledgeTurnOptions): Promise<K
 
   // 3) 检索：地址与版本都来自命中的库；help 请求体保持旧形状（不带 domain）
   /* 检索扩展只作用于发给知识服务的 query；调用方拿到的 query、提示词与落库仍是原问题。 */
+  const expanded = deterministicRetrievalQuery(query) ?? expandQueryForRetrieval(query);
   const outcome = await retrieveKnowledge({
     config: { ...config, baseUrl: route.baseUrl },
     /* 命中确定性规则时用证据原文检索（更稳拿到目标切片）；否则按意图扩展关键词。 */
-    query: deterministicRetrievalQuery(query) ?? expandQueryForRetrieval(query),
+    query: expanded.length <= MAX_QUERY_CHARS ? expanded : query,
     expectedIndexVersion: health.snapshot.indexVersion ?? "",
     domain: route.library === "models" ? "models" : undefined,
     guard,

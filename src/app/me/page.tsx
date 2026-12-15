@@ -48,7 +48,7 @@ import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { getUserStats, getPostsByAuthor } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
-import { featureFlags } from "@/lib/config";
+import { business, featureFlags } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
 import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
@@ -72,16 +72,16 @@ interface Row {
 }
 
 const accountRows = (isAdmin: boolean): Row[] => [
-  { icon: IconSliders, label: "编辑资料", href: "/me/edit" },
-  ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
-  { icon: IconFlag, label: "举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+  { icon: IconSliders, ...business.profile },
+  ...(featureFlags.privateMessages ? [{ icon: IconBan, ...business.blocks }] : []),
+  { icon: IconFlag, ...business.reports },
+  { icon: IconHelp, ...business.help },
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
 ];
 
 const toolRows: Row[] = [
-  { icon: IconSpark, label: "小乐模型助手", href: "/agent" },
-  { icon: IconWrench, label: "模型工具箱", href: "/tools" },
+  { icon: IconSpark, ...business.agent },
+  { icon: IconWrench, ...business.tools },
 ];
 
 export default function MePage() {
@@ -187,11 +187,11 @@ export default function MePage() {
                   ) : null}
                 </div>
                 <Link
-                  href="/me/edit"
+                  href={business.profile.href}
                   className="lm-btn lm-btn--secondary lm-btn--sm"
                   style={{ marginLeft: "auto", alignSelf: "center", flex: "none" }}
                 >
-                  编辑资料
+                  {business.profile.label}
                 </Link>
               </div>
 
@@ -269,9 +269,9 @@ export default function MePage() {
                     </span>
                   </Link>
                   <div className="lm-panel__divider" />
-                  <Link href="/me/drafts" className="lm-list-item">
+                  <Link href={business.drafts.href} className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
-                    <span className="lm-list-item__main">草稿箱</span>
+                    <span className="lm-list-item__main">{business.drafts.label}</span>
                     <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
                       <IconChevronRight size={15} strokeWidth={2} />
                     </span>
@@ -281,7 +281,7 @@ export default function MePage() {
             ) : null}
 
             {/* ⑤ 账号与隐私（低频操作靠后） */}
-            {renderRows(accountRows(Boolean(user.isAdmin)), "账号与隐私")}
+            {renderRows(accountRows(Boolean(user.isAdmin)), business.account)}
 
             {/* ⑥ 小乐与工具 */}
             {renderRows(toolRows, "小乐与工具")}

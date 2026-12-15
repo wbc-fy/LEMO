@@ -1,3 +1,6 @@
+import business from "./public-business.json";
+export { business };
+
 /**
  * ============================================================
  * 乐模 LEMO —— 全局可调参数配置
@@ -44,13 +47,7 @@ export const filingConfig = {
    展柜是双核心功能之一，占据原消息位并常驻高亮突出；
    消息入口收进顶栏铃铛与「我的」菜单（/notifications）。
    收藏集功能整体暂存：代码保留，入口移除。 */
-export const navItems = [
-  { key: "home", label: "首页", href: "/", icon: "home" },
-  { key: "parts", label: "改件", href: "/mod-parts", icon: "parts" },
-  { key: "publish", label: "发布", href: "/publish", icon: "publish" },
-  { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
-  { key: "me", label: "我", href: "/me", icon: "me" },
-] as const;
+export const navItems = business.navigation;
 
 /** 需要隐藏底部导航的路由前缀（3D 工作台可临时隐藏底部导航；
  *  批次9：帖子详情页全屏化——贴吧贴页语义，吸底快速回复栏取代 BottomNav；
@@ -343,14 +340,14 @@ export const mascotConfig = {
    压缩参数见 src/lib/image.ts（上传出口 core.uploadPhoto 统一压缩，GIF 直通保动图）。 */
 export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; maxPhotos: number } = {
   /** 单图大小上限（字节）；与 FileField.maxSize 一致 */
-  maxBytes: 5 * 1024 * 1024,
+  maxBytes: business.photoMB * 1024 * 1024,
   /** 允许的 MIME 白名单；与 FileField.mimeTypes 一致（PB 不支持通配符） */
   mimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"],
   /** 单次提交多图上限（批次13④ 用户拍板 Q3=9；批次14 帖子沿用同一数字）；
    *  与迁移双处同步：1793046401（owned_models/virtual_collectibles）+
    *  1793400000（posts）的 photo.maxSelect 都是 9——服务端守底、本常量先拦（第 10 张
    *  toast），改上限 = 本行 + 追加新迁移（迁移只增不改） */
-  maxPhotos: 9,
+  maxPhotos: business.maxPhotos,
 };
 
 /* ---------- 改件 3D 文件直传（M1-c；与图片通道**刻意不同**） ----------
@@ -372,7 +369,7 @@ export const modGlbConfig: {
    *  原本写的 100MB → ~1.1GB，这台 2C2G（实测空闲 ~654MB）必被 OOM 杀。
    *  ⚠ 抬这个数 = 同时抬 worker 的 mem_limit，且要先解决"谁给这台机器加内存"；
    *  另注：10.7× 是从单点外推，真正 30MB 级的实测要等一个大文件。 */
-  maxBytes: 32 * 1024 * 1024,
+  maxBytes: business.glbMB * 1024 * 1024,
   /** 服务端定值并参与签名；客户端 PUT 必须带同一个头（见 src/lib/oss.ts 头注） */
   contentType: "model/gltf-binary",
   /** 上传票据有效期 15 分钟：够传满 32MB 上限还有富余，短到"关掉页面就作废"。
@@ -436,7 +433,7 @@ export const featureFlags = {
   /** 批次12：私信 + 拉黑总开关（可分离性验收 Q4——false = 首页信封红点/me 菜单
    *  「私信」「黑名单」两项/u/[handle] DM 与拉黑按钮全部隐藏，直访 /messages 与
    *  /me/blocks 给空态不崩；回退只翻本开关不进代码 diff，serverPagedForum 同款语义）。 */
-  privateMessages: true,
+  privateMessages: business.privateMessages,
   /** 批次13③：广场列表服务端分页（getPlazaFeedPaged + PlazaFeedLoader 真分页，
    *  ForumFeedLoader/serverPagedForum 同款范本）。false = 一键回旧路径
    *  （getPlazaFeed 一次 ≤200 条 + HomeTabs 全量渲染）；离线/demoLocal 恒走旧路径。

@@ -17,8 +17,8 @@ COPY cli.py ./
 COPY corpus ./corpus
 
 RUN useradd --create-home --uid 10001 lemo \
-    && mkdir -p /data /models \
-    && chown -R lemo:lemo /data /models /app
+    && mkdir -p /data /models /release \
+    && chown -R lemo:lemo /data /models /release /app
 USER lemo
 
 VOLUME ["/data"]
