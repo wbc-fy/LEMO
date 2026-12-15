@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
+import { ModelSuggestions } from "@/features/kits/CabinetDiscovery";
 import Sheet from "@/components/ui/Sheet";
 import styles from "./detail.module.css";
 import { CabinetKitPicker } from "@/features/modparts/KitMarket";
@@ -253,7 +254,10 @@ export default function ModelDetailSheet({
           </>
           )}
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
-            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
+            <>
+              <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
+              {model.kitId && <ModelSuggestions id={model.kitId} />}
+            </>
           )}
           {canEdit && user?.id === model.ownerId && model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>

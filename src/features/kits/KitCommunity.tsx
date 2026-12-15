@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import Cover from "@/components/ui/Cover";
 import { IconChevronRight, IconShare, IconWrench } from "@/components/ui/Icons";
@@ -21,6 +21,7 @@ async function loadPage(kitId: string, section: Section, page: number) {
   if (section === "适配改件") {
     const result = await listModPartsPage({ kitId, page, perPage: pageSize, strict: true });
     return {
+      totalItems: result.totalItems,
       totalPages: result.totalPages,
       entries: result.parts.map(part => ({
         href: "/mod-parts/" + encodeURIComponent(part.id),
@@ -32,6 +33,7 @@ async function loadPage(kitId: string, section: Section, page: number) {
   }
   const result = await kitPosts(kitId, section === "制作教程", page, pageSize);
   return {
+    totalItems: result.totalItems,
     totalPages: result.totalPages,
     entries: result.items.map(post => ({
       href: "/posts/" + encodeURIComponent(post.id),
@@ -42,7 +44,7 @@ async function loadPage(kitId: string, section: Section, page: number) {
   };
 }
 
-function Results({ id, section }: { id: string; section: Section }) {
+function Results({ id, section, report, visible }: { visible: boolean; id: string; section: Section; report: (section: Section, count: number) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -58,12 +60,18 @@ function Results({ id, section }: { id: string; section: Section }) {
         result.entries.forEach(item => unique.set(item.href, item));
         return [...unique.values()];
       });
+      report(section, result.totalItems);
       setMore(page < result.totalPages);
       setStatus("ready");
-    }).catch(() => { if (active) setStatus("failed"); });
+    }).catch(() => {
+      if (!active) return;
+      if (page === 1) report(section, -1);
+      setStatus("failed");
+    });
     return () => { active = false; };
-  }, [id, section, page, attempt]);
+  }, [id, section, page, attempt, report]);
 
+  if (!visible) return null;
   const parts = section === "适配改件";
   return <>
     {entries.map(item => (
@@ -105,16 +113,25 @@ function Results({ id, section }: { id: string; section: Section }) {
 }
 
 export default function KitCommunity({ id }: { id: string }) {
-  const [section, setSection] = useState<Section>("玩家作品");
+  const [selected, setSection] = useState<Section>();
+  const [counts, setCounts] = useState<Partial<Record<Section, number>>>({});
+  const report = useCallback((key: Section, count: number) => {
+    setCounts(prev => ({ ...prev, [key]: count }));
+  }, []);
+  const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
     <section className="lm-product-panel lm-product-community" aria-label="同款交流">
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (
           <button type="button" key={label} aria-pressed={section === label}
-            onClick={() => setSection(label)}>{label}</button>
+            onClick={() => setSection(label)}>
+            {label}{(counts[label] ?? 0) > 0 && <span> {formatCount(counts[label]!)}</span>}
+          </button>
         ))}
       </div>
-      <Results key={section} id={id} section={section} />
+      {sections.map(label => (
+        <Results key={label} id={id} section={label} report={report} visible={section === label} />
+      ))}
     </section>
   );
 }

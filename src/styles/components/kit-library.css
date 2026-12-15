@@ -260,8 +260,10 @@
   margin-bottom: var(--lemo-space-2);
 }
 .lm-kit-switch button {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-1);
   position: relative;
   border: 0;
   background: transparent;
@@ -271,6 +273,7 @@
   min-height: var(--lemo-touch-min);
   padding: 0;
 }
+.lm-kit-switch button span { font-size: var(--lemo-fs-meta); }
 .lm-kit-switch button[aria-pressed=true] {
   font-weight: 600;
   color: var(--lemo-text);

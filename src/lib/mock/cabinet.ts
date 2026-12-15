@@ -23,9 +23,10 @@ import { CURRENT_USER_ID } from "./users";
 export const mockOwnedModels: OwnedModel[] = [
   {
     id: "om1",
+    kitId: "k1",
     ownerId: CURRENT_USER_ID,
     modelName: "星空侦察机甲 LM-01",
-    brand: "星河重工",
+    brand: "乐模",
     status: "done",
     cover: { url: "/toolbox/lm01-preview.webp", gradient: ["#1e3a8a", "#60a5fa"], emoji: "🤖" },
     addedAt: "2026-08-02T10:00:00+08:00",

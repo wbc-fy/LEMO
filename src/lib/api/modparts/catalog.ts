@@ -263,6 +263,7 @@ export async function listModPartsPage(
     categories?: string[];
     authorId?: string;
     kitId?: string;
+    kitIds?: string[];
     kind?: "all" | "model" | "photo";
     /** 排序枚举（白名单）；缺省 = 最新，保持既有调用方行为 */
     sort?: ModPartSort;
@@ -271,6 +272,7 @@ export async function listModPartsPage(
   } = {}
 ): Promise<ModPartPage> {
   const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all", strict = false } = opts;
+  const versions = kitId ? [kitId] : opts.kitIds;
   const sortExpr = modPartSortExpr(opts.sort);
   const sortKey = resolveModPartSort(opts.sort);
   /* 品类先规范化（白名单 + 去重 + 码点排序）：mock 与远程共用同一份条件 */
@@ -281,7 +283,7 @@ export async function listModPartsPage(
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
-      if (kitId && !p.kitIds.includes(kitId)) return false;
+      if (versions && !p.kitIds.some(id => versions.includes(id))) return false;
       if (cats.length && !cats.includes(p.category ?? "")) return false;
       if (authorId && p.authorId !== authorId) return false;
       if (kind === "model" && !canPreviewModPart(p)) return false;
@@ -309,8 +311,10 @@ export async function listModPartsPage(
   const empty: ModPartPage = { parts: [], totalItems: 0, totalPages: 0, page, perPage };
   try {
     let partIds: string[] | undefined;
-    if (kitId) {
-      const links = await listRows("mod_part_kits", `kitId=${q(kitId)}`);
+    if (versions) {
+      if (!versions.length) return empty;
+      const links = await listRows("mod_part_kits", versions.map(id => "kitId=" + q(id)).join(" || "));
+      if (!links.length) return empty;
       partIds = [...new Set(links.map((l) => String(l.partId ?? "")).filter(Boolean))];
     }
     let authorIds: string[] | undefined;
