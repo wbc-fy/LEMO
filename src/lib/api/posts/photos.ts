@@ -1,3 +1,4 @@
+import { noteArtCover } from "../../noteCovers";
 import type { CoverStyle, ModelPhoto, Post } from "../../types";
 import type { Row } from "../core";
 import { derivePhotoList, withId } from "../core";
@@ -22,7 +23,7 @@ export function clearCoverSelection(covers: CoverStyle[]): CoverStyle[] {
   return covers.map((c, i) => {
     if (i !== 0) return c;
     const { url: _u, photo: _p, focus: _focus, ...rest } = c;
-    return rest;
+    return noteArtCover(rest.noteArt) ?? rest;
   });
 }
 
@@ -48,7 +49,10 @@ export function withPhotoSelection(post: Post, photos: ModelPhoto[], coverIndex:
 
 export function withPostPhoto(row: Row, parsed: Post): Post {
   const photos = derivePhotoList(row);
-  if (!photos.length) return parsed;
+  if (!photos.length) {
+    const art = noteArtCover(parsed.covers?.[0]?.noteArt);
+    return art ? { ...parsed, covers: [art] } : parsed;
+  }
   // 选中键命中优先（covers[0].photo 是入库的用户意图）；未命中/缺省 → 首图
   const chosenName = typeof parsed.covers?.[0]?.photo === "string" ? parsed.covers[0].photo : "";
   const idx = photos.findIndex((p) => p.filename === chosenName);

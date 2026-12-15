@@ -8,6 +8,7 @@
  * - 全局约束不变：模态窗口禁止多层嵌套 —— 同一时刻只允许一个 Sheet，由页面层保证
  * - 视觉不变：沿用 lm-sheet* 全局类与进出场动画（挂到 Radix 的 Overlay/Content 上）
  */
+import { ActionBody, useDialogStep } from "./ActionDialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, useLayoutEffect, type ReactNode } from "react";
 import { IconClose } from "@/components/ui/Icons";
@@ -28,8 +29,15 @@ interface SheetProps {
 }
 
 export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+  const step = useDialogStep(open);
+  if (step) {
+    title = step.title;
+    headerExtra = undefined;
+    onClose = () => step.finish(null);
+    className = undefined;
+  }
   const [expanded, setExpanded] = useState(false);
-  const isFull = open && (full ?? expanded);
+  const isFull = open && !step && (full ?? expanded);
   useLayoutEffect(() => {
     if (!open) setExpanded(false);
   }, [open]);
@@ -86,7 +94,8 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
               </Dialog.Description>
             </>
           )}
-          <div className="lm-sheet__body">{children}</div>
+          <div className="lm-sheet__body" hidden={!!step}>{children}</div>
+          {step && <div className="lm-sheet__body"><ActionBody step={step} /></div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

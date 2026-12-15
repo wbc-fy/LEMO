@@ -4,7 +4,7 @@
  * 个人主页标签区（V3.1 指南 09：设计作品 / 笔记 / 喜欢）
  *
  * 结构与指南一致：
- * - **设计作品排第一且为默认页**（作者是设计师时，看的人先看作品；没有任何作品/店铺时
+ * - **设计作品排第一且为默认页**（作者是设计师时，看的人先看作品；没有任何作品时
  *   该 tab 整体不渲染，自动落到「笔记」，见指南 09 异常与边界「无作品默认笔记」）。
  * - 设计作品下挂三个筛选：全部作品 / 3D 体验 / 图文展示 —— 判定复用
  *   `canPreviewModPart`（与详情页、目录同一口径，避免"列表说有 3D、点进去没有"）。
@@ -16,13 +16,12 @@
 import { useState } from "react";
 import Tabs from "@/components/ui/Tabs";
 import ChipRow from "@/components/ui/Chips";
-import { VerifyBadge } from "@/components/ui/Badges";
+import DesignerShops from "./DesignerShops";
 import { IconFileText, IconGrid, IconHeart } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import ModPartCard from "@/features/modparts/ModPartCard";
-import { shopPlatformMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import type { DesignerShop, ModPart, Post } from "@/lib/types";
 
@@ -44,8 +43,8 @@ interface ProfileTabsProps {
   official?: boolean;
 }
 
-export default function ProfileTabs({ notes, likes, parts, shops, official }: ProfileTabsProps) {
-  const hasParts = (parts?.length ?? 0) > 0 || (shops?.length ?? 0) > 0;
+export default function ProfileTabs({ notes, likes, parts, shops = [], official }: ProfileTabsProps) {
+  const hasParts = (parts?.length ?? 0) > 0;
   /* 默认页：有设计作品就落作品，否则落笔记（指南 09「无作品默认笔记」） */
   const [tab, setTab] = useState<string>(hasParts ? "parts" : "notes");
   const [partFilter, setPartFilter] = useState<PartFilter>("all");
@@ -64,6 +63,7 @@ export default function ProfileTabs({ notes, likes, parts, shops, official }: Pr
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
+      <DesignerShops shops={shops} official={official} />
       <Tabs
         tabs={tabs}
         activeKey={tab}
@@ -80,9 +80,7 @@ export default function ProfileTabs({ notes, likes, parts, shops, official }: Pr
                       onChange={(key) => setPartFilter(key as PartFilter)}
                       ariaLabel="作品筛选"
                     />
-                    {(parts?.length ?? 0) === 0 ? (
-                      <EmptyState icon={<IconGrid size={40} strokeWidth={1.5} />} text="TA 还没有收录进索引的改件" />
-                    ) : visibleParts.length === 0 ? (
+                    {visibleParts.length === 0 ? (
                       <EmptyState
                         icon={<IconGrid size={40} strokeWidth={1.5} />}
                         text={partFilter === "3d" ? "TA 还没有可在线预览的作品" : "TA 的作品都支持 3D 体验"}
@@ -94,44 +92,6 @@ export default function ProfileTabs({ notes, likes, parts, shops, official }: Pr
                         ))}
                       </WaterfallFeed>
                     )}
-                    {/* 店铺是设计作品的一部分（买东西的地方），放作品后、说明前。
-                        R-14：needsReview 行（改过 url 未复核）不渲染可点击外链，
-                        只显示「待复核」标记——与后端 shopsguard 的复核位同口径。 */}
-                    {(shops?.length ?? 0) > 0 ? (
-                      <div className="lm-panel">
-                        {shops!.map((shop, index) => (
-                          <div key={shop.id}>
-                            {index > 0 ? <div className="lm-panel__divider" /> : null}
-                            {shop.needsReview ? (
-                              <div
-                                className="lm-list-item lm-row--between"
-                                aria-label={`小店：${shop.label || shopPlatformMeta[shop.platform].label}（链接待复核，暂不可跳转）`}
-                              >
-                                <span className="lm-ellipsis-1">{shop.label || shopPlatformMeta[shop.platform].label}</span>
-                                <span className="lm-row" style={{ gap: 4 }}>
-                                  <span className="lm-badge lm-badge--neutral">待复核</span>
-                                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[shop.platform].label}</span>
-                                </span>
-                              </div>
-                            ) : (
-                              <a
-                                href={shop.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="lm-list-item lm-row--between"
-                                aria-label={`前往小店：${shop.label || shopPlatformMeta[shop.platform].label}（站外链接，新窗口打开）`}
-                              >
-                                <span className="lm-ellipsis-1">{shop.label || shopPlatformMeta[shop.platform].label}</span>
-                                <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[shop.platform].label}</span>
-                              </a>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                    <p className="lm-meta" style={{ textAlign: "center" }}>
-                      改件与小店由设计师维护 {official ? <VerifyBadge /> : null}
-                    </p>
                   </div>
                 ),
               }

@@ -108,6 +108,40 @@ function coverJson(cover: CoverStyle): Record<string, unknown> {
   return rest;
 }
 
+/** 市场只需要展柜标识，不拉取照片、价格和备注。 */
+export async function cabinetKitReferences(ownerId: string): Promise<{ id: string; kitId?: string }[]> {
+  if (!(await remoteBoot()) || demoLocal()) return getOwnedModels(ownerId);
+  const rows = await pb().collection("owned_models").getFullList<Row>({
+    filter: `ownerId=${q(ownerId)}`, fields: "id,legacyId,kitId", requestKey: rk(),
+  });
+  const local = storageGet<OwnedModel[]>(storageKeys.addedModels, []).filter(m => m.ownerId === ownerId);
+  const references = new Map(local.map(m => [m.id, m.kitId]));
+  for (const row of rows) references.set(String(withId(row).id), String(row.kitId || ""));
+  return Array.from(references, ([id, kitId]) => ({ id, kitId }));
+}
+
+/** 单独修改关联，避免用旧副本覆盖另一台设备的照片和备注。 */
+export async function bindCabinetKit(item: OwnedModel, kitId: string): Promise<OwnedModel> {
+  if (currentOwnerId() !== item.ownerId) throw new Error("请重新登录后再试");
+  if (await remoteBoot()) {
+    const row = await rowByLegacyId("owned_models", item.id);
+    if (row && row.ownerId === item.ownerId) {
+      const updated = await pb().collection("owned_models").update<Row>(row.id, { kitId }, {
+        query: { expectedUpdatedAt: item.baseUpdated || String(row.updated ?? "") }, requestKey: rk(),
+      });
+      if (String(updated.kitId || "") !== kitId) throw new Error("关联保存失败");
+      return patchLocalModel({ ...item, kitId, baseUpdated: String(updated.updated) });
+    }
+    if (!demoLocal()) throw new Error("请先同步藏品");
+  } else if (item.baseUpdated) throw new Error("请联网后关联");
+  const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
+  const next = { ...item, kitId };
+  if (!storageSet(storageKeys.addedModels, [next, ...existing.filter(m => m.id !== item.id || m.ownerId !== item.ownerId)])) {
+    throw new Error("本机保存失败");
+  }
+  return next;
+}
+
 /**
  * 获取某用户的实体藏品：远程入库记录（权威）+ 本地副本（离线兜底）
  * + mock 内容，按 id 去重合并、用户新增置顶。

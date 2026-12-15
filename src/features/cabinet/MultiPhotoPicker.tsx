@@ -27,6 +27,7 @@ interface MultiPhotoPickerProps {
   /** 有效封面键（调用方传 hook 的 effectiveCoverKey()；null = 无图预设态） */
   coverKey: string | null;
   presets: CoverStyle[];
+  presetLabels?: Record<string, string>;
   /** 预设高亮索引（无图态用） */
   presetIndex: number;
   maxFiles: number;
@@ -49,6 +50,7 @@ export default function MultiPhotoPicker({
   entries,
   coverKey,
   presets,
+  presetLabels,
   presetIndex,
   maxFiles,
   label = "① 照片",
@@ -80,6 +82,7 @@ export default function MultiPhotoPicker({
     />
   );
 
+  const selectedArt = presets[presetIndex]?.noteArt;
   const presetGrid = (
     <div className="lm-mpp-presets">
       {presets.map((c, i) => (
@@ -87,11 +90,11 @@ export default function MultiPhotoPicker({
           key={i}
           type="button"
           className="lm-mpp-preset"
-          aria-label={`选择预设封面 ${i + 1}`}
+          aria-label={c.noteArt && presetLabels ? presetLabels[c.noteArt] : `选择预设封面 ${i + 1}`}
           aria-pressed={presetIndex === i}
           onClick={() => onSelectPreset(i)}
         >
-          <Cover cover={c} ratio="1-1" artSize={18} />
+          <Cover cover={c} ratio={c.noteArt ? "4-5" : "1-1"} artSize={18} />
         </button>
       ))}
     </div>
@@ -138,7 +141,10 @@ export default function MultiPhotoPicker({
           </div>
           {compact && showPresets ? (
             <details>
-              <summary className="lm-mpp-presets-toggle">预设封面</summary>
+              <summary className="lm-mpp-presets-toggle">
+                预设封面
+                {presetLabels && <span className="lm-meta">AI 生成{selectedArt && " · " + presetLabels[selectedArt]}</span>}
+              </summary>
               {presetGrid}
             </details>
           ) : (

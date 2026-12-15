@@ -70,6 +70,7 @@ export const mockPosts: Post[] = [
      跨域联动示例：p1/p5→lm01、p4→lm02、p2→set1、p6→set2 ---------- */
   {
     id: "p1",
+    kitId: "k1",
     board: "作品展示",
     kind: "gallery",
     title: "LM-01 星空侦察机甲 素组完成！第一次认真处理水口",
@@ -84,7 +85,7 @@ export const mockPosts: Post[] = [
     excerpt:
       "先在乐模工作台预拼装了一遍，正式动手时心里有底多了。A2 板件的水口位置比较隐蔽，建议二次剪法留一点余量再修……",
     covers: [
-      { gradient: ["#1e3a8a", "#60a5fa"], emoji: "🤖" },
+      { url: "/toolbox/lm01-preview.webp", gradient: ["#1e3a8a", "#60a5fa"], emoji: "🤖" },
       { gradient: ["#312e81", "#818cf8"], emoji: "✨" },
       { gradient: ["#0c4a6e", "#38bdf8"], emoji: "🔭" },
     ],
@@ -152,7 +153,7 @@ export const mockPosts: Post[] = [
     views: 8923,
     excerpt: "用乐模展柜把堆积中/已完成/收藏展示分了区，才发现自己囤了这么多。立个 flag：今年消化 5 盒！",
     covers: [
-      { gradient: ["#14532d", "#4ade80"], emoji: "🗄️" },
+      { url: "/cabinet/comet.webp", gradient: ["#14532d", "#4ade80"], emoji: "🗄️" },
       { gradient: ["#166534", "#86efac"], emoji: "📦" },
     ],
     tags: ["堆积", "展柜", "收藏管理"],
@@ -262,7 +263,7 @@ export const mockPosts: Post[] = [
     views: 15234,
     excerpt: "铠甲的金属色用了黑底+银干扫，披风做了渐变旧化。过程图都在收藏集《武将像制作全记录》里。",
     covers: [
-      { gradient: ["#7f1d1d", "#dc2626"], emoji: "🗡️" },
+      { url: "/cabinet/samurai.webp", gradient: ["#7f1d1d", "#dc2626"], emoji: "🗡️" },
       { gradient: ["#78350f", "#f59e0b"], emoji: "🛡️" },
       { gradient: ["#44403c", "#a8a29e"], emoji: "⚔️" },
     ],
@@ -327,7 +328,7 @@ export const mockPosts: Post[] = [
     views: 9120,
     excerpt: "第一次做镜面漆：黑底 → 色漆 → 光油三道 → 打磨抛光。翻车两次后的成品效果还算满意。",
     covers: [
-      { gradient: ["#831843", "#ec4899"], emoji: "🏎️" },
+      { url: "/cabinet/gt.webp", gradient: ["#831843", "#ec4899"], emoji: "🏎️" },
       { gradient: ["#500724", "#db2777"], emoji: "✨" },
     ],
     tags: ["汽车模型", "镜面漆"],

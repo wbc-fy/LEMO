@@ -13,6 +13,7 @@ export {
   getPlazaFeedPaged,
   getPostById,
   getPostsByAuthor,
+  otherAuthorNotes,
   loadMyPosts,
   getPostsByIds,
   getPublicLikes,

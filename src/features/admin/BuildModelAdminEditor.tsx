@@ -6,6 +6,8 @@
  * 几何（234 分件/步骤）不在此处——仍走 Blender 管线代码（展示层 CMS 决策）。
  * 表单取舍同 AnnouncementsPanel：轻量受控表单，不上 react-hook-form。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -61,7 +63,7 @@ export default function BuildModelAdminEditor({ row, onSaved, onClose }: Props) 
 
   const onClearCover = async () => {
     if (!coverFilename) return;
-    if (!window.confirm("移除封面真图？将回落渐变+线描占位封面。")) return;
+    if (!await confirmAction("移除封面", "移除后将恢复默认封面。")) return;
     try {
       await adminClearBuildModelCover(row.id, coverFilename);
       setCoverUrl(undefined);
@@ -167,16 +169,13 @@ export default function BuildModelAdminEditor({ row, onSaved, onClose }: Props) 
       <div className="lm-row" style={{ gap: 8 }}>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">难度（1-5）</span>
-          <select className="lm-input" value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)}>
-            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
+          <ChoiceMenu label="难度" value={String(difficulty)} options={["1","2","3","4","5"]}
+            onChange={v => setDifficulty(Number(v) as 1 | 2 | 3 | 4 | 5)} />
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">数据精度</span>
-          <select className="lm-input" value={integrity} onChange={(e) => setIntegrity(e.target.value as "verified" | "beta")}>
-            <option value="verified">已验证</option>
-            <option value="beta">测试版</option>
-          </select>
+          <ChoiceMenu label="数据精度" value={integrity} onChange={v => setIntegrity(v as "verified" | "beta")}
+            options={[{value:"verified",label:"已验证"},{value:"beta",label:"测试版"}]} />
         </label>
       </div>
       <div className="lm-row" style={{ gap: 8 }}>

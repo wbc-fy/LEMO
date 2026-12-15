@@ -1,4 +1,6 @@
 import type { BuildModelCms, Kit, KitGrade, ModelPhoto, ModPartLicense } from "../../types";
+import { compressImageFile } from "../../image";
+import { kitPhotoLimit } from "../../config";
 import { requireRemote } from "./shared";
 import { buildModelCmsSchema, kitSchema, modPartRowSchema, parseRow, parseRows } from "../../schemas";
 import {
@@ -22,10 +24,12 @@ import { pb } from "../../pocketbase";
 /** 机体列表（名称升序，录入/编辑共用） */
 export async function listKitsAdmin(): Promise<Kit[]> {
   await requireRemote();
-  return parseRows(kitSchema, await listRows("kits", "", "name"));
+  const rows = await listRows("kits", "", "name");
+  return parseRows(kitSchema, rows.map(row => ({ ...row, photos:derivePhotoList(row) })));
 }
 
-export interface KitInput {
+export interface KitInput extends Omit<Kit, "id" | "grade" | "imageUrl" | "photos"> {
+  photoFiles?: (File | string)[];
   name: string;
   brand?: string;
   /** null=清空等级（select 空值语义） */
@@ -41,18 +45,55 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
   if (!name) throw new Error("机体名称不能为空");
   const body: Row = {
     name,
+    ...(input.machineCode !== undefined ? { machineCode: input.machineCode.trim() } : {}),
+    ...(input.productNo !== undefined ? { productNo: input.productNo.trim() } : {}),
+    ...(input.version !== undefined ? { version: input.version.trim() } : {}),
+    ...(input.englishName !== undefined ? { englishName: input.englishName.trim() } : {}),
+    ...(input.aliases !== undefined ? { aliases: input.aliases.trim() } : {}),
+    ...(input.jan !== undefined ? { jan: input.jan.trim() } : {}),
+    ...(input.releaseDate !== undefined ? { releaseDate: input.releaseDate.trim() } : {}),
+    ...(input.priceJpy !== undefined ? { priceJpy: input.priceJpy.trim() } : {}),
+    ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl.trim() } : {}),
+    ...(input.manualUrl !== undefined ? { manualUrl: input.manualUrl.trim() } : {}),
+    ...(input.productType !== undefined ? { productType: input.productType.trim() } : {}),
+    ...(input.extraBarcodes !== undefined ? { extraBarcodes: input.extraBarcodes.trim() } : {}),
+    ...(input.pddGoodsId !== undefined ? { pddGoodsId: input.pddGoodsId.trim() } : {}),
+    ...(input.photoCredit !== undefined ? { photoCredit: input.photoCredit.trim() } : {}),
+    ...(input.photoSourceUrl !== undefined ? { photoSourceUrl: input.photoSourceUrl.trim() } : {}),
+    ...(input.janUrl !== undefined ? { janUrl: input.janUrl.trim() } : {}),
     brand: (input.brand ?? "").trim(),
     scale: (input.scale ?? "").trim(),
     intro: (input.intro ?? "").trim(),
   };
   if (input.grade !== undefined) body.grade = input.grade;
+  // 原图和新增图片按界面顺序同请求保存，任一文件读取失败都不提交署名或替换旧图。
+  if (input.photoFiles) {
+    if (input.photoFiles.length > kitPhotoLimit) throw new Error("产品图数量超限");
+    if (input.photoFiles.length && !input.photoCredit?.trim()) throw new Error("请填写图片署名");
+    const old = id && input.photoFiles.some(f => typeof f === "string")
+      ? derivePhotoList(await pb().collection("kits").getOne(id,{requestKey:rk()})) : [];
+    const files: File[] = [];
+    for (const item of input.photoFiles) {
+      if (typeof item !== "string") {
+        files.push(await compressImageFile(item));
+        continue;
+      }
+      const previous = old.find(p => p.filename === item);
+      if (!previous) throw new Error("图库已变更，请刷新再编辑");
+      const res = await fetch(previous.urlFull);
+      if (!res.ok) throw new Error("原图读取失败，请重试");
+      const blob = await res.blob();
+      files.push(new File([blob], item, {type:blob.type}));
+    }
+    body.photo = files.length ? files : "";
+  }
   try {
     const rec = id
       ? await pb().collection("kits").update(id, body, { requestKey: rk() })
       : await pb().collection("kits").create(body, { requestKey: rk() });
-    return parseRow(kitSchema, rec) ?? { id: String(rec.id), name };
+    return parseRow(kitSchema, { ...rec, photos:derivePhotoList(rec) }) ?? { id: String(rec.id), name };
   } catch (err) {
-    if (isUniqueConflict(err)) throw new Error("已存在同名机体，请改名称后重试");
+    if (isUniqueConflict(err)) throw new Error("名称、同厂商品番或 JAN 条码已存在，请核对资料");
     throw err;
   }
 }

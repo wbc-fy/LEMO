@@ -9,21 +9,20 @@
  * 拖拽仍按 6px 判别；拖动结束不触发反馈。
  *
  * 隐藏规则：全屏路由（isFullscreenRoute）+ 登录页 + 输入密集页 + 软键盘弹起 + 用户关闭。
- * 位置：默认右下；`.lm-fab` 存在时由 CSS 让到 FAB 左侧，避免覆盖「添加藏品」。
+ * 位置：默认右侧探身；有悬浮按钮时向上避让，避免覆盖「添加藏品」。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { featureFlags, isFullscreenRoute, mascotConfig, storageKeys } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import MascotBubble from "./MascotBubble";
-import { MASCOT_WELCOMED_KEY, useMascotStore, type MascotMood } from "./mascotStore";
+import { useMascotStore, type MascotMood, type MascotPos } from "./mascotStore";
 
 const SLEEP_AFTER_MS = mascotConfig.sleepAfterMs;
 const DRAG_THRESHOLD = mascotConfig.dragThresholdPx;
 /** 待机点击随机表情池：都带「开心」语义，避免点出 confused 像报错 */
 const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide"];
 const REACT_BUBBLE_MS = 5_200;
-const WELCOME_BUBBLE_MS = 6_000;
 /** 沿扇面分配落点，只在触发时取随机值，避免重渲染改变飞行轨迹。 */
 function makeHearts(id: number, left = "50%", top = "48%") {
   const particles = [0, -1, 1, -0.5, 0.5, -0.8, 0.8].map((lane, i) => {
@@ -46,8 +45,7 @@ function makeHearts(id: number, left = "50%", top = "48%") {
 }
 /** 表情图分两档预载：1.5s 后只补最常用的一张（约 47KB），其余等首次接触再取。
  *  以前无条件预载 7 张约 342KB，等于每个访客每次进站都白拉一批装饰图；
- *  2026-12-07 首屏性能批再收一档：greet 由「首次欢迎气泡」当场加载（同一张图，
- *  预载纯重复），只保留点击反馈要用的 happy，且推迟到主线程空闲后。 */
+ *  仅预载点击反馈需要的 happy，其他表情在首次交互时加载。 */
 const EAGER_STATES = ["happy"] as const;
 const LAZY_STATES = ["greet", "thinking", "answer", "confused", "guide", "sleep"] as const;
 
@@ -101,7 +99,6 @@ export default function MascotPet() {
   const moodTimer = useRef(0);
   const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
-  const viewingCabinet = pathname === "/cabinet" || /^\/u\/[^/]+\/cabinet$/.test(pathname);
 
   /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
      完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
@@ -110,13 +107,6 @@ export default function MascotPet() {
     let idleId: number | undefined;
     let timer: number | undefined;
     const activate = () => {
-      /* 首次访客马上会被欢迎气泡切成 greet：先把表情定好再挂载，
-         避免先请求 idle.webp 再立刻切图把它 abort（白费一条请求）。 */
-      try {
-        if (!window.localStorage.getItem(MASCOT_WELCOMED_KEY)) useMascotStore.getState().setMood("greet");
-      } catch {
-        /* 隐私模式读不到 → 按非首访处理 */
-      }
       setMounted(true);
     };
     const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
@@ -145,7 +135,7 @@ export default function MascotPet() {
     return () => ob.disconnect();
   }, []);
 
-  const clamp = useCallback((x: number, y: number) => {
+  const clamp = useCallback((x: number, y: number, edge?: MascotPos["edge"]) => {
     const el = rootRef.current;
     const w = el?.offsetWidth ?? 88;
     const h = el?.offsetHeight ?? 88;
@@ -154,9 +144,13 @@ export default function MascotPet() {
     const safe = parseFloat(cs.getPropertyValue("--lemo-bottom-safe")) || 0;
     const mobile = window.matchMedia("(max-width: 959px)").matches;
     const reserve = mobile ? nav + safe + 8 : 8;
+    const right = Math.max(0, document.documentElement.clientWidth - w);
+    const fab = document.querySelector(".lm-fab")?.getBoundingClientRect();
+    const bottom = edge==="right" && fab?.width ? Math.min(fab.top-8,window.innerHeight-reserve) : window.innerHeight-reserve;
     return {
-      x: Math.min(Math.max(8, x), Math.max(8, window.innerWidth - w - 8)),
-      y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - h - reserve)),
+      edge,
+      x: edge==="left" ? 0 : edge==="right" ? right : Math.max(0,Math.min(x,right)),
+      y: Math.min(Math.max(8, y), Math.max(8, bottom - h)),
     };
   }, []);
 
@@ -214,23 +208,13 @@ export default function MascotPet() {
     return () => window.clearTimeout(t);
   }, [bursts]);
 
-  /* 换页收起气泡（首次挂载不比，避免把欢迎气泡冲掉） */
+  /* 换页收起气泡 */
   useEffect(() => {
     if (prevPath.current === pathname) return;
     prevPath.current = pathname;
     setBubble(null);
   }, [pathname]);
 
-  /* 展柜首屏留给作品，离开展柜后再欢迎首次访客。 */
-  useEffect(() => {
-    if (!mounted || viewingCabinet) return;
-    if (window.localStorage.getItem(MASCOT_WELCOMED_KEY)) return;
-    window.localStorage.setItem(MASCOT_WELCOMED_KEY, "1");
-    setMood("greet");
-    revertMoodAfter("greet", WELCOME_BUBBLE_MS);
-    showBubble("react", mascotConfig.welcomeText, WELCOME_BUBBLE_MS);
-    scatter();
-  }, [mounted, viewingCabinet, revertMoodAfter, scatter, setMood, showBubble]);
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
@@ -257,15 +241,25 @@ export default function MascotPet() {
     preloadStates(LAZY_STATES);
   }, []);
 
-  /* 视口变化时把拖过的位置重新夹回可视区 */
-  useEffect(() => {
+  /* 恢复历史位置、旋转屏幕或切换端布局时，以当前视口重算贴边位置。 */
+  useLayoutEffect(() => {
+    if (!mounted || !enabled || keyboardOpen) return;
     const onResize = () => {
       const p = useMascotStore.getState().pos;
-      if (p) setPos(clamp(p.x, p.y));
+      if (!p || !rootRef.current) return;
+      const next = clamp(p.x,p.y,p.edge);
+      if (next.x!==p.x || next.y!==p.y) setPos(next);
     };
+    onResize();
+    // 跨断点时媒体查询可能晚于窗口 resize，实际尺寸变化后再校准。
+    const observer = new ResizeObserver(onResize);
+    if (rootRef.current) observer.observe(rootRef.current);
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [clamp, setPos]);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onResize);
+    };
+  }, [clamp, setPos, mounted, enabled, keyboardOpen, pathname]);
 
   useEffect(
     () => () => {
@@ -280,7 +274,7 @@ export default function MascotPet() {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     preloadLazy();
     const el = rootRef.current;
-    if (!el) return;
+    if (!el || !e.isPrimary || e.button!==0) return;
     const r = el.getBoundingClientRect();
     dragRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -293,6 +287,7 @@ export default function MascotPet() {
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
     if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    if (!d.moved) setBubble(null);
     d.moved = true;
     setDragging(true);
     setDragPos(clamp(d.ox + dx, d.oy + dy));
@@ -300,13 +295,16 @@ export default function MascotPet() {
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
     dragRef.current = null;
     setDragging(false);
-    if (!d || d.id !== e.pointerId) return;
     if (d.moved) {
-      const el = rootRef.current;
-      const r = el?.getBoundingClientRect();
-      setPos(clamp(r?.left ?? d.ox, r?.top ?? d.oy));
+      // 以松手坐标结算，避免快速甩动时读到上一帧的位置。
+      const x = d.ox + e.clientX - d.sx;
+      const y = d.oy + e.clientY - d.sy;
+      const right = document.documentElement.clientWidth - e.currentTarget.offsetWidth;
+      const edge = x <= 16 ? "left" : x >= right-16 ? "right" : undefined;
+      setPos(clamp(x,y,edge));
       setDragPos(null);
       return;
     }
@@ -325,8 +323,7 @@ export default function MascotPet() {
     if (e.pointerType !== "mouse") return;
     preloadLazy();
     armSleep();
-    const s = useMascotStore.getState();
-    if (!bubble && s.mood === "idle") showBubble("hint", mascotConfig.hintText, 0);
+
   };
 
   const onPointerLeave = () => {
@@ -399,25 +396,32 @@ export default function MascotPet() {
   }
 
   const placed = dragPos ?? pos;
+  const edge = dragging ? undefined : pos ? pos.edge : "right";
+  const left = placed ? placed.x < (document.documentElement.clientWidth - (rootRef.current?.offsetWidth ?? 88))/2 : false;
   return (
     <div
       ref={rootRef}
       className={cn(
         "lm-mascot",
         placed && "lm-mascot--placed",
-        placed && placed.x < 240 && "lm-mascot--left",
+        left && "lm-mascot--left",
         placed && placed.y < 160 && "lm-mascot--below",
         dragging && "lm-mascot--drag",
         tap && "lm-mascot--tap",
         paused && "lm-mascot--paused",
       )}
-      style={placed ? { left: placed.x, top: placed.y } : undefined}
+      data-edge={edge}
+      style={placed ? {
+        top: placed.y,
+        left: edge ? undefined : placed.x,
+        "--pet-x": edge ? undefined : placed.x+"px",
+      } as React.CSSProperties : undefined}
     >
       <div
         className="lm-mascot__pet"
         role="button"
         tabIndex={0}
-        aria-label="小乐，点一下有惊喜；气泡里可以进入对话或收起"
+        aria-label="小乐，点击互动，拖动展开或靠边收起"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -432,16 +436,18 @@ export default function MascotPet() {
           }
         }}
       >
-        <span className="lm-mascot__img" data-mood={mood}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/mascot/${mood}.webp`}
-            alt=""
-            draggable={false}
-            decoding="async"
-            /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
-            fetchPriority="low"
-          />
+        <span className="lm-mascot__pose">
+          <span className="lm-mascot__img" data-mood={mood}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/mascot/${mood}.webp`}
+              alt=""
+              draggable={false}
+              decoding="async"
+              /* 装饰图：别和封面/LCP 图抢带宽（挂载已推迟，这里再降一级优先级） */
+              fetchPriority="low"
+            />
+          </span>
         </span>
         {bursts.map(({ id, left, top, particles }) => (
           <span key={id} className="lm-mascot__hearts" style={{ left, top }} aria-hidden>

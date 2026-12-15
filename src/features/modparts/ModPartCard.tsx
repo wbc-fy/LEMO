@@ -31,12 +31,14 @@ export function modPartCover(part: ModPart): CoverStyle {
 
 export default function ModPartCard({
   part,
+  fit,
   showLiked = false,
   showLikeCount = false,
   typeLabel,
   variant = "default",
 }: {
   part: ModPart;
+  fit?: string;
   showLiked?: boolean;
   /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
   showLikeCount?: boolean;
@@ -46,6 +48,7 @@ export default function ModPartCard({
   variant?: "default" | "discovery";
 }) {
   const photoCount = part.effectPhotos.length;
+  const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const discovery = variant === "discovery";
   /* Batch 02C 角标降噪：只有**真能预览**的 3D 作品才上「3D 体验」角标（canPreviewModPart 与详情页
      同一判据：加工中 / 失败 / 无模型文件都不算）。普通图文作品不再默认挂「图文展示」，
@@ -59,8 +62,9 @@ export default function ModPartCard({
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
       aria-label={a11yLabel}
+      aria-description={fit ? [part.category, fit].filter(Boolean).join("，") : undefined}
     >
-      <div style={{ position: "relative" }}>
+      <div className="lm-part-visual" style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
             图文作品不再有角标（Batch 02C 降噪），仅 3D 可体验作品保留轻量标识 */}
         {discovery && typeLabel && previewable ? (
@@ -73,11 +77,23 @@ export default function ModPartCard({
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
+        <Cover cover={modPartCover(part)} ratio={discovery ? "1-1" : "4-5"} artSize={44} />
+        {demo && <span className="lm-part-demo">AI 示意</span>}
+        {!photoCount && <div className="lm-part-sheet" aria-hidden>
+          <small>{fit || part.fitText ? "适配机体" : "改件设计"}</small>
+          <strong>{fit || part.fitText || part.title}</strong>
+          <small>{previewable ? "支持 3D 体验" : "暂无效果图"}</small>
+        </div>}
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
-        <div className="lm-note__author">
+        {discovery && fit && photoCount > 0 && (
+          <div className="lm-kit-spec">
+            {!fit.startsWith("展柜适配") && part.category && <strong>{part.category}</strong>}
+            <span className="lm-ellipsis-1">{fit}</span>
+          </div>
+        )}
+        <div className="lm-note__author lm-part-byline">
           {/* 创作者头像：移动端每位创作者一行，桌面端由 feed-desktop.css 统一隐藏 */}
           {discovery ? (
             <span className="lm-note__avatar" aria-hidden>
@@ -95,7 +111,7 @@ export default function ModPartCard({
             <span className="lm-note__like" style={{ color: "var(--lemo-primary)" }} aria-label={`已喜欢，${part.likeCount ?? 0} 个赞`}>
               <IconHeart size={13} filled /> {formatCount(part.likeCount ?? 0)}
             </span>
-          ) : <LicenseBadge license={part.license} />}
+          ) : previewable ? <LicenseBadge license={part.license} /> : null}
         </div>
       </div>
     </Link>

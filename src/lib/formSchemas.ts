@@ -13,6 +13,7 @@ import { z } from "zod";
 /* ---------- 藏品录入（AddItemSheet，规范 §05.3 最短任务流） ---------- */
 
 export const addItemFormSchema = z.object({
+  kitId: z.string().max(64).optional(),
   name: z
     .string()
     .trim()
@@ -68,6 +69,7 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
 /* ---------- 发布笔记（/publish） ---------- */
 
 export const publishFormSchema = z.object({
+  kitId: z.string().max(64).optional(),
   title: z
     .string()
     .trim()
@@ -218,3 +220,29 @@ export const PROFILE_DEFAULT: ProfileFormValues = {
   coverIndex: 0,
   customCoverDataUrl: undefined,
 };
+
+import { validBarcode, kitCodes } from "./kitProduct";
+
+/** 资料导入与管理员编辑共用同一套校验。 */
+const optionalKitText = z.string().trim().max(160).optional();
+const sourceLink = z.string().trim().max(500).refine(v => !v || v.startsWith("https://") && URL.canParse(v), "来源须为 HTTPS 地址").optional();
+export const kitInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  brand: z.string().trim().max(40).optional(),
+  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).nullable().optional(),
+  scale: z.string().trim().max(20).optional(),
+  intro: z.string().trim().max(300).optional(),
+  machineCode: optionalKitText, productNo: optionalKitText, version: optionalKitText,
+  englishName: optionalKitText, aliases: optionalKitText,
+  releaseDate: z.union([z.literal(""), z.iso.date()]).optional(),
+  priceJpy: z.string().regex(/^\d{0,9}$/, "标价请输入整数日元").optional(),
+  productType: z.enum(["","拼装","成品"]).optional(),
+  pddGoodsId: z.string().trim().regex(/^(?:[1-9]\d{0,19})?$/, "请填拼多多商品数字 ID").optional(),
+  jan: z.string().trim().refine(v => !v || validBarcode(v), "商品条码校验失败").optional(),
+  extraBarcodes: optionalKitText.refine(v => !v || v.split(/\s+/).every(validBarcode), "其他条码校验失败"),
+  photoCredit: z.string().trim().max(60).optional(),
+  photoSourceUrl: sourceLink,
+  sourceUrl: sourceLink, manualUrl: sourceLink, janUrl: sourceLink,
+}).strict().refine(v => new Set(kitCodes(v)).size === kitCodes(v).length, "包装条码重复")
+  .refine(v => !v.photoSourceUrl || !!v.photoCredit, "请同时填写图源名称")
+  .refine(v => !v.productNo || !!v.brand, "填写品番时必须填写厂商");

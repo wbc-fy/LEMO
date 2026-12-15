@@ -36,6 +36,13 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* 小屏四列时删除按钮扩展热区会盖住图片中心，改用三列保留选封面操作。 */
+@media (max-width: 359px) {
+  .lm-publish__photos .lm-mpp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .lm-publish__field :is(input, textarea) {
   min-width: 0;
   min-height: 44px;
@@ -142,6 +149,102 @@
 
 @media (min-width: 960px) {
   .lm-publish__photos .lm-mpp-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.lm-publish__peek {
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--lemo-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lm-publish__peek:disabled {
+  color: var(--lemo-text-secondary);
+  cursor: default;
+}
+.lm-publish__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.lm-publish__preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-3);
+}
+.lm-publish__preview :is(.lm-note-view__title, .lm-note-view__text, .lm-note-view__tags) {
+  padding: 0;
+}
+.lm-publish__photos summary {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  list-style: none;
+  color: var(--lemo-text-secondary);
+}
+.lm-publish__photos summary::-webkit-details-marker {
+  display: none;
+}
+.lm-publish__photos summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.lm-publish__photos details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.lm-publish #publish-title::placeholder {
+  font-size: var(--lemo-fs-body);
+  font-weight: 400;
+}
+.lm-publish #publish-title {
+  font-size: max(18px, var(--lemo-fs-h1));
+  font-weight: 600;
+}
+.lm-publish :is(#publish-title, #publish-content):not(:focus):not([aria-invalid="true"]) {
+  border-color: transparent;
+  border-bottom-color: var(--lemo-border);
+  border-radius: 0;
+  background: transparent;
+}
+.lm-publish :is(#publish-title, #publish-content) {
+  padding-inline: var(--lemo-space-1);
+  line-height: 1.6;
+}
+
+.lm-publish__photos .lm-mpp-presets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+.lm-publish__photos .lm-mpp-preset {
+  position: relative;
+  border-radius: var(--lemo-radius-md);
+}
+.lm-publish__photos .lm-mpp-preset[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: var(--lemo-space-1);
+  right: var(--lemo-space-1);
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 50%;
+  color: white;
+  background: var(--lemo-primary);
+}
+@media (min-width: 640px) {
+  .lm-publish__photos .lm-mpp-presets {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }

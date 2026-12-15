@@ -30,8 +30,11 @@ test.describe("认证与会话", () => {
     await expect(page).toHaveURL(/\/me$/);
 
     // 退出：清会话 + 置 out 标记（/me 变登录提示，而不是自动回落演示身份）
-    page.once("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: "退出登录" }).click();
+    await page.getByRole("dialog").getByRole("button", {name:"取消"}).click();
+    await expect(page.getByRole("button",{name:"退出登录"})).toBeFocused();
+    await page.getByRole("button",{name:"退出登录"}).click();
+    await page.getByRole("dialog").getByRole("button", {name:"确认退出"}).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
     await expect.poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth"))).toBeNull();
     await page.goto("/me");

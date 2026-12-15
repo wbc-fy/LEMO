@@ -1,0 +1,26 @@
+.card {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+}
+.card:hover :global(.lm-note__title) { color: var(--lemo-primary); }
+.card :global(.lm-meta) { font-size: var(--lemo-fs-meta); flex: none; }
+:global(.lm-discovery) .card { background: transparent; }
+@media (max-width: 959px) {
+  :global(.lm-discovery) .card :global(.lm-note-paper) { aspect-ratio: 1; }
+}
+@media (min-width: 960px) {
+  .card { background: transparent; border-radius: 0; }
+}
+.article { grid-column: 1/-1; }
+.article :global(.lm-note-view__badges) { flex-wrap: wrap; font-size: var(--lemo-fs-aux); }
+.article footer a {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-link);
+  font-size: var(--lemo-fs-aux);
+}

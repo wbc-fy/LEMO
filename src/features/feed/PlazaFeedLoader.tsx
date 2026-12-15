@@ -19,8 +19,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, ErrorBox, SkeletonCard } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
+import CommunityPicks from "@/components/post/CommunityPicks";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api/posts/queries";
@@ -115,7 +116,13 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
       localPosts.filter((p) => p.featured && matchCategory(p, category)),
       debouncedKw
     );
-    return dedupeById([...mine, ...base]);
+    const feed = dedupeById([...mine, ...base]);
+    // 首屏优先展示玩家作品，保持两类内容各自的顺序和分页边界。
+    const ads = feed.filter(post => post.isAd);
+    if (!ads.length) return feed;
+    const works = feed.filter(post => !post.isAd);
+    ads.forEach((ad,index) => works.splice(4 + index * 6,0,ad));
+    return works;
   }, [data, localPosts, debouncedKw, category]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
@@ -123,10 +130,12 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     return error ? (
       <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(query)} />
     ) : (
-      <SkeletonRows count={6} />
+      <WaterfallFeed>{Array.from({ length: 6 }, (_, i) => <SkeletonCard key={i} />)}</WaterfallFeed>
     );
   }
+  const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;
   if (items.length === 0) {
+    if (picks && !kwKey) return <WaterfallFeed>{picks}</WaterfallFeed>;
     return (
       <EmptyState
         icon={<IconSearch size={40} strokeWidth={1.5} />}
@@ -146,9 +155,11 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <WaterfallFeed>
-        {items.map((post, i) => (
+        {items.slice(0,4).map((post, i) => (
           <NoteCard key={post.id} post={post} eager={i < 2} />
         ))}
+        {picks}
+        {items.slice(4).map(post => <NoteCard key={post.id} post={post} />)}
       </WaterfallFeed>
 
       {/* 续页脚部：失败重试 / 加载更多 / 已全部加载（回落路径 paged=false 三者皆不渲染） */}

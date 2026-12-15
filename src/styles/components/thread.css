@@ -306,9 +306,14 @@
   word-break: break-word;
 }
 
-/* 小红书的话题是正文末尾连排的蓝字（#A#B#C 连写），不是一排独立胶囊 */
+.lm-gallery__swipe {
+  touch-action: pan-y pinch-zoom;
+}
+
 .lm-note-view__tags {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--lemo-space-3);
   padding: 8px var(--lemo-space-4) 0;
   font-size: 15px;
   line-height: 1.7;
@@ -316,7 +321,11 @@
 }
 
 .lm-note-view__tag {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 1.7;
   font-weight: 400;
@@ -691,6 +700,7 @@
 .lm-cmt__meta,
 .lm-cmt__replymeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 28px;
@@ -1586,4 +1596,80 @@
     color: #fff;
     font-weight: 600;
   }
+}
+
+.lm-note-kit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  margin: var(--lemo-space-3) var(--lemo-space-4);
+}
+.lm-note-kit .lm-kit-row {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.lm-note-kit .lm-btn {
+  min-height: 44px;
+  flex: none;
+}
+
+.lm-cmt-filter, .lm-author-notes > div, .lm-author-notes > a {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  justify-content: space-between;
+}
+.lm-cmt-filter {
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-cmt-filter button, .lm-author-notes > div a:last-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-link);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+  flex: none;
+}
+.lm-author-notes {
+  margin: var(--lemo-space-4);
+  padding-top: var(--lemo-space-2);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-author-notes > div a:first-child {
+  font-weight: 600;
+  line-height: 44px;
+  min-width: 0;
+}
+.lm-author-notes > a {
+  padding-block: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  font-size: var(--lemo-fs-body);
+}
+.lm-author-notes > a span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-author-notes .lm-cover {
+  flex: 0 0 54px;
+  border-radius: var(--lemo-radius-md);
+}
+.lm-author-notes > a svg {
+  color: var(--lemo-text-secondary);
+}
+
+.lm-note-art {
+  margin: 0;
+  text-align: center;
+}
+.lm-note-art .lm-cover {
+  border-radius: var(--lemo-radius-md);
 }

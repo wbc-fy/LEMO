@@ -6,6 +6,7 @@
  * 提交走 PhotoEdit.reorder 纯重排路径（core.applyPhotoEdit）。
  * authorId/status 不动：身份钩子回滚改走者，处置走「稿件处置」页签。
  */
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
@@ -118,18 +119,13 @@ export default function ModPartAdminEditor({ row, onSaved, onClose }: Props) {
       <div className="lm-row" style={{ gap: 8 }}>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">门类</span>
-          <select className="lm-input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">未标</option>
-            {CATEGORY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <ChoiceMenu label="门类" value={category} onChange={setCategory}
+            options={[{value:"",label:"未标"},...CATEGORY_OPTIONS]} />
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">授权档</span>
-          <select className="lm-input" value={license} onChange={(e) => setLicense(e.target.value as ModPartLicense)}>
-            {(Object.keys(modPartLicenseMeta) as ModPartLicense[]).map((k) => (
-              <option key={k} value={k}>{modPartLicenseMeta[k].label}</option>
-            ))}
-          </select>
+          <ChoiceMenu label="授权档" value={license} onChange={v => setLicense(v as ModPartLicense)}
+            options={(Object.keys(modPartLicenseMeta) as ModPartLicense[]).map(value => ({value,label:modPartLicenseMeta[value].label}))} />
         </label>
       </div>
 

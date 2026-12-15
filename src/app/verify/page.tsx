@@ -13,6 +13,7 @@
  * 安全：页面**不渲染 token**（只把 token 交给 SDK 一次），避免出现在地址栏截图/分享里。
  * 状态判定与文案在 authFlow.ts（纯函数，带单测）。
  */
+import { requestText } from "@/components/ui/ActionDialog";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -55,7 +56,10 @@ function VerifyBody() {
 
   /* 重发验证邮件：需要邮箱；后端没配 SMTP 时如实说明（不假装已发送） */
   const resend = async () => {
-    const email = window.prompt("请输入注册时填写的邮箱，用于重新发送验证邮件");
+    const email = await requestText({
+      title: "重发验证邮件", action: "发送邮件", field: "注册邮箱",
+      message: "请输入注册时填写的邮箱。",
+    });
     if (!email?.trim()) return;
     setResendBusy(true);
     setResendFailed(false);

@@ -6,10 +6,10 @@
  *   按时间/热度排序；无楼号；楼主徽章 =「作者」角标。
  *
  * 两套语言（同一 DOM，thread.css 按 960 切换）：
- *   - 移动 <960：`共 N 条评论` + 右侧排序/筛选面板（按时间 / 按热度 / 只看楼主 /
+ *   - 移动 <960：`共 N 条评论` + 右侧排序/筛选面板（按时间 / 按热度 / 只看作者 /
  *     查看赞）、顶部「有话要说，快来评论」输入卡、评论行右侧 ❤ 点赞 + ☺ 表情；
  *     楼中楼 = 灰块改为**缩进头像行**（作者地域与回复对象前缀）。
- *   - 桌面 ≥960：旧「评论 N / 赞 N」吸顶 tab + 只看楼主 chip，行右侧仍是删除/举报。
+ *   - 桌面 ≥960：旧「评论 N / 赞 N」吸顶 tab + 只看作者 chip，行右侧仍是删除/举报。
  *
  * 评论互动（2026-11-30）：comment_reactions 集合（emoji="" 点赞 / 非空表情）。
  *   挂载拉全帖互动聚合；点赞/表情乐观更新，失败回滚并 toast；未登录只提示不写。
@@ -34,6 +34,8 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
+import { commentGroups } from "./commentGroups";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
 import Tabs from "@/components/ui/Tabs";
@@ -83,6 +85,7 @@ export default function ThreadSection({
   initialComments,
   initialLikes,
   initialFavorites = 0,
+  recommendations,
   children,
 }: {
   postId: string;
@@ -94,6 +97,7 @@ export default function ThreadSection({
   /** 收藏数（前端先行字段：posts.favorites，缺省 0 时底栏不显示数字） */
   initialFavorites?: number;
   /** 主楼（图片/标题/正文）由服务端详情页作为 children 传进来 */
+  recommendations?: ReactNode;
   children?: ReactNode;
 }) {
   const { user, isLoggedIn, loggedOut } = useAuth();
@@ -105,6 +109,7 @@ export default function ThreadSection({
   const [tab, setTab] = useState<"comments" | "likes">("comments");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [reportId, setReportId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [modId, setModId] = useState<string | null>(null);
   const modTarget = comments.find((comment) => comment.id === modId);
   const actionTrigger = useRef<HTMLElement | null>(null);
@@ -115,7 +120,7 @@ export default function ThreadSection({
   const focusActions = () => actionTrigger.current?.focus();
   const pressProps = useCommentLongPress(openActions);
   /** 排序/筛选面板（移动端标题右侧；桌面 header 整体隐藏） */
-  const [sortBy, setSortBy] = useState<"time" | "hot">("time");
+  const [sortBy, setSortBy] = useState<"time" | "hot" | "new">("time");
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   /** 吸底评论面板展开态（顶部「有话要说」卡与底部栏共用） */
@@ -243,18 +248,10 @@ export default function ThreadSection({
     };
   }, [postId]);
 
-  /* 楼层/楼中楼分组（time 升序；parentId 指向未知行降级为顶层——竞态容错） */
-  const { floors, childrenOf } = useMemo(() => {
-    const sorted = [...comments].sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
-    const idSet = new Set(sorted.map((c) => c.id));
-    const tops = sorted.filter((c) => !c.parentId || !idSet.has(c.parentId));
-    return {
-      floors: tops,
-      childrenOf: (floorId: string) => sorted.filter((c) => c.parentId === floorId),
-    };
-  }, [comments]);
-
-  const visibleFloors = onlyOp ? floors.filter((f) => f.authorId === postAuthorId) : floors;
+  const { visibleFloors, childrenOf } = useMemo(
+    () => commentGroups(comments, postAuthorId, onlyOp),
+    [comments, postAuthorId, onlyOp]
+  );
 
   /** 打开吸底输入面板；游客只提示登录（顶部评论卡/回复按钮共用） */
   const requestComposer = () => {
@@ -377,7 +374,8 @@ export default function ThreadSection({
   };
 
   const onDelete = async (commentId: string) => {
-    if (!window.confirm("删除这条评论？楼中楼回复会一并删除")) return;
+    setDeleteId(null);
+    if (!comments.some(c => c.id === commentId && canDelete(c))) return;
     const ok = await deleteComment(commentId);
     if (ok) {
       setComments((prev) => prev.filter((x) => x.id !== commentId && x.parentId !== commentId));
@@ -392,7 +390,7 @@ export default function ThreadSection({
     <>
       <span className="lm-cmt__actions">
         {canDelete(c) ? (
-          <button type="button" onClick={() => void onDelete(c.id)} aria-label="删除评论">删除</button>
+          <button type="button" onClick={() => setDeleteId(c.id)} aria-label="删除评论">删除</button>
         ) : (
           <button type="button" onClick={(event) => {
             actionTrigger.current = event.currentTarget;
@@ -512,6 +510,7 @@ export default function ThreadSection({
   /* 排序：默认时间正序（与旧楼层语义一致）；热度 = 点赞数 + 该楼回复数 */
   const sortedFloors = useMemo(() => {
     if (sortBy === "time") return visibleFloors;
+    if (sortBy === "new") return [...visibleFloors].reverse();
     const heat = (f: PostComment) => {
       const e = rankingSnapshot?.scope === engagementScope ? rankingSnapshot.values[f.id] : undefined;
       return (e?.likes ?? 0) + childrenOf(f.id).length;
@@ -545,6 +544,11 @@ export default function ThreadSection({
             activeKey={tab}
             onChange={(k) => setTab(k as "comments" | "likes")}
           />
+          {tab === "comments" && (
+            <button type="button" aria-pressed={sortBy === "new"}
+              className={sortBy === "new" ? "lm-chip lm-chip--active" : "lm-chip"}
+              onClick={() => setSortBy(sortBy === "new" ? "time" : "new")}>最新优先</button>
+          )}
           {tab === "comments" ? (
             <button
               type="button"
@@ -552,7 +556,7 @@ export default function ThreadSection({
               aria-pressed={onlyOp}
               onClick={() => setOnlyOp((v) => !v)}
             >
-              只看楼主
+              只看作者
             </button>
           ) : null}
         </div>
@@ -604,7 +608,12 @@ export default function ThreadSection({
                         setSortOpen(false);
                       }}
                     >
-                      按时间
+                      最早优先
+                    </button>
+                    <button type="button" role="menuitemradio" aria-checked={sortBy === "new"}
+                      className={sortBy === "new" ? "is-on" : undefined}
+                      onClick={() => { setSortBy("new"); setSortOpen(false); }}>
+                      最新优先
                     </button>
                     <button
                       type="button"
@@ -629,7 +638,7 @@ export default function ThreadSection({
                         setSortOpen(false);
                       }}
                     >
-                      只看楼主
+                      只看作者
                     </button>
                     {liveLikes > 0 ? (
                       <button
@@ -656,7 +665,7 @@ export default function ThreadSection({
                   aria-pressed={onlyOp}
                   onClick={() => setOnlyOp((v) => !v)}
                 >
-                  只看楼主
+                  只看作者
                 </button>
                 {liveLikes > 0 ? (
                   <button
@@ -693,10 +702,16 @@ export default function ThreadSection({
               </div>
             </div>
 
+            {(onlyOp || sortBy !== "time") && (
+              <div className="lm-cmt-filter" role="status">
+                <span>{[onlyOp && "只看作者", sortBy === "new" && "最新优先", sortBy === "hot" && "按热度"].filter(Boolean).join(" · ")}</span>
+                <button type="button" onClick={() => { setOnlyOp(false); setSortBy("time"); }}>恢复默认</button>
+              </div>
+            )}
             {sortedFloors.length ? (
               sortedFloors.map((f) => {
                 const kids = childrenOf(f.id);
-                const shown = expanded[f.id] ? kids : kids.slice(0, 2);
+                const shown = onlyOp || expanded[f.id] ? kids : kids.slice(0, 2);
                 return (
                   <article key={f.id} className="lm-cmt__item">
                     <AvatarLink
@@ -712,6 +727,7 @@ export default function ThreadSection({
                     >
                       <div className="lm-cmt__namerow">
                         <AuthorName c={f} />
+                        {onlyOp && f.authorId !== postAuthorId ? <span className="lm-meta">原评论</span> : null}
                         {f.authorId === postAuthorId ? <span className="lm-cmt__op">作者</span> : null}
                       </div>
                       <p className="lm-cmt__text">{f.text}</p>
@@ -789,7 +805,7 @@ export default function ThreadSection({
                               </div>
                             );
                           })}
-                          {kids.length > 2 ? (
+                          {!onlyOp && kids.length > 2 ? (
                             <button
                               type="button"
                               className="lm-cmt__more-toggle"
@@ -807,11 +823,12 @@ export default function ThreadSection({
             ) : (
               <EmptyState
                 icon={<IconComment size={40} strokeWidth={1.5} />}
-                text={onlyOp ? "楼主还没有回帖" : "还没有评论，来说说你的看法"}
+                text={onlyOp ? "作者还没有参与讨论" : "还没有评论，来说说你的看法"}
               />
             )}
           </section>
         )}
+        {tab === "comments" && recommendations}
       </section>
 
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
@@ -835,6 +852,10 @@ export default function ThreadSection({
       />
 
       {/* 举报抽屉（批次6③平移）：评论级举报，targetId=评论行 legacyId、postId=父帖 */}
+      <ConfirmActionSheet open={Boolean(deleteId)} title="删除评论？"
+        message={comments.some(c => c.parentId === deleteId) ? "这条评论和下方回复将一并删除，无法恢复。" : "这条评论删除后无法恢复。"}
+        action="确认删除" onClose={() => setDeleteId(null)}
+        onConfirm={() => { if (deleteId) void onDelete(deleteId); }} />
       <ReportSheet
         open={Boolean(reportId)}
         onClose={() => setReportId(null)}
@@ -853,7 +874,7 @@ export default function ThreadSection({
         onAction={() => {
           if (!modTarget) return;
           setModId(null);
-          if (canDelete(modTarget)) void onDelete(modTarget.id);
+          if (canDelete(modTarget)) setDeleteId(modTarget.id);
           else setReportId(modTarget.id);
         }}
       />

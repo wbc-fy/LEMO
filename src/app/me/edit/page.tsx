@@ -1,10 +1,12 @@
 "use client";
 
+import { confirmAction } from "@/components/ui/ActionDialog";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
@@ -114,7 +116,7 @@ function ProfileEditor({ user }: { user: User }) {
   const avatarPreview = usePhotoPreview(avatarFile);
   const coverPreview = usePhotoPreview(cover === "remove" ? null : cover);
   const {
-    register, handleSubmit, watch, reset,
+    register, handleSubmit, watch, reset, control,
     formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
@@ -140,16 +142,14 @@ function ProfileEditor({ user }: { user: User }) {
       addGuard();
     }
     backGuard.current = true;
-    const onHistoryBack = () => {
+    const onHistoryBack = async () => {
       // 浏览器返回到同一编辑页时先确认，再决定恢复当前记录还是继续返回。
       if (!backGuard.current || currentIsGuard() || window.location.pathname !== "/me/edit") return;
-      if (busy.current || cropping || !window.confirm(EXIT_MESSAGE)) {
-        addGuard();
-        return;
-      }
+      addGuard();
+      if (busy.current || cropping || !await confirmAction("放弃修改", EXIT_MESSAGE)) return;
       backGuard.current = false;
       allowLeave.current = true;
-      if (hasBackEntry.current) history.back();
+      if (hasBackEntry.current) history.go(-2);
       else router.replace("/me");
     };
     const warn = (event: BeforeUnloadEvent) => {
@@ -269,7 +269,7 @@ function ProfileEditor({ user }: { user: User }) {
   return (
     <>
       <TopBar title="编辑资料" showBack backHref="/me" immersive
-        canGoBack={() => !busy.current && !cropping && (backGuard.current || !dirty || window.confirm(EXIT_MESSAGE))}>
+        canGoBack={async () => !busy.current && !cropping && (backGuard.current || !dirty || await confirmAction("放弃修改", EXIT_MESSAGE))}>
         <Button id="pf-save" type="submit" form="profile-edit-form" loading={saving} disabled={!dirty || cropping || cropOpen}>保存</Button>
       </TopBar>
       <form id="profile-edit-form" className="lm-page lm-profile-edit" onSubmit={onSubmit} noValidate>
@@ -362,10 +362,10 @@ function ProfileEditor({ user }: { user: User }) {
             </label>
             <label className="lm-profile-edit__field" htmlFor="pf-gender">
               <span className="lm-field__label">性别</span>
-              <select id="pf-gender" className="lm-input" aria-invalid={Boolean(errors.gender)}
-                aria-describedby={errors.gender ? "pf-gender-error" : undefined} {...register("gender")}>
-                {genderOptions.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
+              <Controller control={control} name="gender" render={({field}) => (
+                <ChoiceMenu id="pf-gender" label="性别" value={field.value} options={genderOptions}
+                  errorId={errors.gender ? "pf-gender-error" : undefined} onChange={field.onChange} onBlur={field.onBlur} />
+              )} />
               {errors.gender ? <span className="lm-field__error" id="pf-gender-error">{errors.gender.message}</span> : null}
             </label>
           </fieldset>

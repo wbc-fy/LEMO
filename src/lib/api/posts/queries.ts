@@ -417,7 +417,8 @@ export async function getPostById(id: string): Promise<Post | undefined> {
   // **result 而非 mockReturn**：mockReturn 无条件 await delay(mockLatencyMs=250)，
   // 远程模式下这 250ms 是纯白等——生产实测 /posts/<不存在的id> 的 TTFB 因此是
   // 350–810ms，而 /build /cabinet /me /login 都只有 47–78ms
-  return result(!remote || demoLocal() ? findPostById(id) : undefined, remote);
+  const sample = !remote || demoLocal() ? findPostById(id) : undefined;
+  return result(sample ? { ...sample, authorHandle: sample.authorHandle ?? findUserById(sample.authorId)?.handle } : undefined, remote);
 }
 
 /** 按作者查帖子（官方主页展示其发布内容；广告帖保留标识） */
@@ -569,4 +570,41 @@ export function recordPostView(legacyId: string): void {
       await pb().send("/api/lemo/posts/view", { method: "POST", body: { legacyId } });
     } catch { /* 静默：上报失败不打扰用户 */ }
   })();
+}
+
+/** 按商品版本、完整话题分页。先筛选再分页，避免老教程被新作品淹没。 */
+export async function kitPosts(kitId: string | string[], tutorial: boolean | null, page: number, perPage: number) {
+  const versions = (Array.isArray(kitId) ? kitId : [kitId]).filter(Boolean);
+  if (!versions.length) return { items: [], totalPages: 0, totalItems: 0 };
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("社区暂不可用");
+    const matches = mergeById(getVisibleLocalPosts(), mockPosts).filter(p =>
+      p.kitId && versions.includes(p.kitId) && !p.isAd && (!p.status || p.status === "published") &&
+      (tutorial === null || Boolean(p.tags?.includes("教程")) === tutorial)
+    );
+    return { items: matches.slice((page - 1) * perPage, page * perPage), totalItems: matches.length, totalPages: Math.ceil(matches.length / perPage) };
+  }
+  const tag = tutorial === null ? "" : "tags" + (tutorial ? "~" : "!~") + q('"教程"');
+  const rows = await pb().collection("posts").getList<Row>(page, perPage, {
+    filter: [PUBLISHED, "(" + versions.map(id => "kitId=" + q(id)).join(" || ") + ")", "isAd=false", tag].filter(Boolean).join(" && "),
+    sort: "-created,id", requestKey: rk(),
+  });
+  return { items: parsePostRows(rows.items), totalPages: rows.totalPages, totalItems: rows.totalItems };
+}
+
+/** 详情页只查最近几篇公开笔记，避免整批读取作者历史。 */
+export async function otherAuthorNotes(authorId: string, currentId: string) {
+  if (!authorId) return [];
+  try {
+    const remote = await remoteBoot();
+    const rows = remote ? await pb().collection("posts").getList<Row>(1, 4, {
+      filter: PUBLISHED + " && authorId=" + q(authorId) + " && isAd=false",
+      sort: "-created,id", requestKey: rk(), skipTotal: true,
+    }) : null;
+    const posts = rows ? parsePostRows(rows.items) : isIntentionalMock() ? mockPosts : [];
+    return posts.filter(p => p.authorId === authorId && !p.isAd && p.id !== currentId &&
+      (!p.status || p.status === "published")).slice(0, 3);
+  } catch {
+    return [];
+  }
 }

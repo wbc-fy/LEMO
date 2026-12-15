@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AvatarLink from "@/components/ui/AvatarLink";
+import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
 import Sheet from "@/components/ui/Sheet";
 import {
   IconCamera,
@@ -49,6 +50,7 @@ export default function PostHead({ post }: { post: Post }) {
   const [followReady, setFollowReady] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -130,7 +132,8 @@ export default function PostHead({ post }: { post: Post }) {
 
   const onDelete = async () => {
     if (deleting) return;
-    if (!window.confirm(`删除「${post.title}」？此操作不可撤销。`)) return;
+    setConfirmDelete(false);
+    if (!isOwn) return;
     setDeleting(true);
     try {
       await deletePost(post.id);
@@ -200,6 +203,9 @@ export default function PostHead({ post }: { post: Post }) {
           )}
         </div>
       </details>
+      <ConfirmActionSheet open={confirmDelete && isOwn} title="删除帖子？"
+        message={`「${post.title}」删除后无法恢复。`}
+        action="确认删除" onClose={() => setConfirmDelete(false)} onConfirm={onDelete} />
       <ReportSheet
         open={reportOpen}
         onClose={() => setReportOpen(false)}
@@ -283,7 +289,7 @@ export default function PostHead({ post }: { post: Post }) {
               <button
                 type="button"
                 className="lm-sharesheet__item"
-                onClick={() => void onDelete()}
+                onClick={() => { setShareOpen(false); setConfirmDelete(true); }}
                 aria-busy={deleting || undefined}
               >
                 <span className="lm-sharesheet__tool lm-sharesheet__tool--danger">

@@ -8,7 +8,7 @@
  *   → 真实统计（笔记 / 粉丝 / 关注 / 获赞；加载中显示「—」不用 0 冒充）
  *   → 四个快捷入口（展柜 / 收藏 / 喜欢 / 消息）
  *   → 创作者中心（已发布 / 草稿 / 近期浏览 + 我的笔记、草稿箱入口；按功能开关）
- *   → 账号与隐私（编辑资料 / 黑名单 / 举报记录 / 帮助与反馈；运营后台仅管理员）
+ *   → 账号与隐私（ 黑名单 / 举报记录 / 帮助与反馈；运营后台仅管理员）
  *   → 小乐与工具
  *   → 退出登录
  *
@@ -20,8 +20,10 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
+import Sheet from "@/components/ui/Sheet";
+import RecentShelf from "./RecentShelf";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
@@ -32,14 +34,14 @@ import {
   IconChevronRight,
   IconFileText,
   IconFlag,
+  IconBell,
   IconHeart,
   IconHelp,
   IconMail,
   IconShield,
-  IconSliders,
+  IconGrid,
   IconSpark,
   IconStar,
-  IconUsers,
   IconWrench,
   type IconProps,
 } from "@/components/ui/Icons";
@@ -48,7 +50,7 @@ import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { getUserStats, getPostsByAuthor } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
-import { featureFlags } from "@/lib/config";
+import { apiConfig, featureFlags } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
 import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
@@ -72,7 +74,6 @@ interface Row {
 }
 
 const accountRows = (isAdmin: boolean): Row[] => [
-  { icon: IconSliders, label: "编辑资料", href: "/me/edit" },
   ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
   { icon: IconHelp, label: "帮助与反馈", href: "/help" },
@@ -80,6 +81,8 @@ const accountRows = (isAdmin: boolean): Row[] => [
 ];
 
 const toolRows: Row[] = [
+  { icon: IconGrid, label: "模型资料库", href: "/kits" },
+  { icon: IconBell, label: "想买清单与新品追踪", href: "/kits/watch" },
   { icon: IconSpark, label: "小乐模型助手", href: "/agent" },
   { icon: IconWrench, label: "模型工具箱", href: "/tools" },
 ];
@@ -88,10 +91,13 @@ export default function MePage() {
   const router = useRouter();
   const { user, loggedOut, ready, refresh } = useAuth();
   const toast = useToast();
+  const [confirmExit,setConfirmExit] = useState(false);
+  const exitButton = useRef<HTMLButtonElement>(null);
 
   /* 统计（笔记 / 粉丝 / 关注）与获赞都取服务端真值：null = 尚未取到 → 「—」。
      0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了。 */
   const [stats, setStats] = useState<User["stats"] | null>(null);
+  const [localCount,setLocalCount] = useState<number | null>(null);
   const [likes, setLikes] = useState<number | null>(null);
   const [parts, setParts] = useState<ModPart[] | null>(null);
 
@@ -99,11 +105,17 @@ export default function MePage() {
     const id = user?.id;
     if (!id) return;
     let live = true;
+    setStats(null);
+    setLikes(null);
+    setLocalCount(null);
     void getUserStats(id).then((s) => {
       if (live) setStats(s);
     });
     void getPostsByAuthor(id).then((notes) => {
-      if (live) setLikes(notes.reduce((sum, note) => sum + (note.likes ?? 0), 0));
+      if (live) {
+        setLikes(notes.reduce((sum, note) => sum + (note.likes ?? 0), 0));
+        setLocalCount(notes.length);
+      }
     });
     return () => {
       live = false;
@@ -113,6 +125,7 @@ export default function MePage() {
   useEffect(() => {
     if (!user?.id || !featureFlags.modPartsIndex) return;
     let live = true;
+    setParts(null);
     void listMyModParts().then((list) => {
       if (live) setParts(list);
     });
@@ -121,19 +134,19 @@ export default function MePage() {
     };
   }, [user?.id]);
 
+  const noteCount = apiConfig.backend==="mock" ? localCount : stats?.posts;
   const publishedCount = parts ? parts.filter((part) => part.status === "published").length : null;
   const draftCount = parts ? parts.filter((part) => (part.status ?? "draft") === "draft").length : null;
 
   const onLogout = () => {
-    if (window.confirm("确定退出登录吗？未发布的草稿会保留在本机。")) {
-      logout();
-      toast.show("已退出登录", "success");
-      router.push("/");
-    }
+    setConfirmExit(false);
+    logout();
+    toast.show("已退出登录", "success");
+    router.push("/");
   };
 
   const renderRows = (rows: Row[], title: string) => (
-    <section className="lm-col" style={{ gap: 8 }}>
+    <section className="lm-me__group">
       <h2 className="lm-section-title">{title}</h2>
       <div className="lm-panel">
         {rows.map((row, index) => (
@@ -157,19 +170,26 @@ export default function MePage() {
 
   return (
     <>
-      <TopBar title="我的" />
-      <div className="lm-page lm-col lm-me" style={{ gap: 20, maxWidth: 720 }}>
+      <TopBar>
+        {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
+      </TopBar>
+      <div className="lm-page lm-me">
         {loggedOut ? (
           <LoginPrompt title="登录后查看「我的」" />
         ) : !ready ? (
-          <SkeletonRows count={4} />
+          <div className="lm-me__loading" role="status" aria-label="正在加载个人资料">
+            <SkeletonRows count={1} />
+            <div className="lm-me__stats">{[1,2,3,4].map(i=><span key={i} className="lm-skel" />)}</div>
+            <SkeletonRows count={3} />
+          </div>
         ) : !user ? (
           <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
         ) : (
           <>
+            <div className="lm-me__profile">
             {/* ① 资料：头像/昵称进公开主页，编辑资料另有显式入口 */}
             <section className="lm-me__identity" aria-label="个人资料">
-              <div className="lm-row" style={{ gap: 14 }}>
+              <div className="lm-me__intro">
                 <Link
                   href={`/u/${encodeURIComponent(user.handle)}`}
                   className="lm-me__avatar"
@@ -177,28 +197,22 @@ export default function MePage() {
                 >
                   <Cover cover={user.avatar} height={64} artSize={30} />
                 </Link>
-                <div className="lm-col" style={{ gap: 2, minWidth: 0 }}>
+                <div className="lm-me__info">
                   <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-me__name">
                     {user.name}
                   </Link>
                   <span className="lm-meta">LEMO号：{user.handle}</span>
-                  {user.bio ? (
-                    <span className="lm-muted lm-ellipsis-1" style={{ fontSize: 13 }}>{user.bio}</span>
-                  ) : null}
                 </div>
-                <Link
-                  href="/me/edit"
-                  className="lm-btn lm-btn--secondary lm-btn--sm"
-                  style={{ marginLeft: "auto", alignSelf: "center", flex: "none" }}
-                >
-                  编辑资料
+                <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-me__public-link">
+                  查看公开主页 <IconChevronRight size={14} />
                 </Link>
               </div>
 
+              {user.bio && <p className="lm-me__bio lm-ellipsis-2">{user.bio}</p>}
               {/* ② 真实统计：加载中「—」，不拿 0 冒充 */}
               <div className="lm-me__stats">
                 {[
-                  { label: "笔记", value: stats ? formatCount(stats.posts) : "—" },
+                  { label: "笔记", value: noteCount == null ? "—" : formatCount(noteCount), href: "/me/posts" },
                   { label: "粉丝", value: stats ? formatCount(stats.followers) : "—", href: "/me/follows?tab=followers" },
                   { label: "关注", value: stats ? formatCount(stats.following ?? 0) : "—", href: "/me/follows?tab=following" },
                   { label: "获赞", value: likes === null ? "—" : formatCount(likes) },
@@ -222,26 +236,26 @@ export default function MePage() {
                 ))}
               </nav>
 
-              {/* 公开主页入口：头像/昵称已可点，但「能点」不等于「看得出能点」——
-                  给一条明写的文字入口，否则用户找不到自己的公开主页（站长反馈同款问题） */}
-              <div className="lm-me__public">
-                <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-me__public-link">
-                  查看公开主页 <span aria-hidden>›</span>
-                </Link>
-                <Link href={`/u/${encodeURIComponent(user.handle)}/cabinet`} className="lm-me__public-link">
-                  查看公开展柜 <span aria-hidden>›</span>
-                </Link>
-              </div>
             </section>
+            <RecentShelf key={user.id} ownerId={user.id} handle={user.handle} />
+            </div>
+            <div className="lm-me__manage">
 
             {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}
             {featureFlags.modPartsIndex ? (
               <section className="lm-me__creator" aria-labelledby="me-creator-title">
                 <Link href="/me/parts" className="lm-me__creator-head">
                   <h2 id="me-creator-title">创作者中心</h2>
-                  <span className="lm-meta">进入 ›</span>
+                  <span className="lm-meta">管理改件 <IconChevronRight size={14} /></span>
                 </Link>
-                <div className="lm-me__creator-metrics">
+                {parts?.length === 0 ? (
+                  <div className="lm-me__starter">
+                    <Link href="/publish/mod-part" className="lm-me__creator-empty">
+                      <IconWrench size={16} />发布第一件改件
+                    </Link>
+                    <Link href="/me/stats" className="lm-me__creator-empty">创作数据 <IconChevronRight size={14}/></Link>
+                  </div>
+                ) : <div className="lm-me__creator-metrics">
                   <Link href="/me/parts?status=published" className="lm-me__stat">
                     <b>{publishedCount === null ? "—" : formatCount(publishedCount)}</b>
                     <span>已发布</span>
@@ -251,30 +265,18 @@ export default function MePage() {
                     <span>改件草稿</span>
                   </Link>
                   <Link href="/me/stats" className="lm-me__stat">
-                    <b>查看</b>
+                    <IconGrid size={20} />
                     <span>创作数据</span>
                   </Link>
-                </div>
-                {parts && parts.length === 0 ? (
-                  <Link href="/publish/mod-part" className="lm-me__creator-empty">
-                    还没有作品，发布第一件改件 ›
-                  </Link>
-                ) : null}
-                <div className="lm-me__creator-rows lm-panel">
+                </div>}
+                <div className="lm-me__creator-rows">
                   <Link href="/me/posts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconFileText size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">我的笔记</span>
-                    <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                      <IconChevronRight size={15} strokeWidth={2} />
-                    </span>
                   </Link>
-                  <div className="lm-panel__divider" />
                   <Link href="/me/drafts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">草稿箱</span>
-                    <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                      <IconChevronRight size={15} strokeWidth={2} />
-                    </span>
                   </Link>
                 </div>
               </section>
@@ -286,9 +288,17 @@ export default function MePage() {
             {/* ⑥ 小乐与工具 */}
             {renderRows(toolRows, "小乐与工具")}
 
-            <Button variant="danger" block onClick={onLogout}>
-              退出登录
-            </Button>
+            <button ref={exitButton} type="button" className="lm-me__exit" aria-haspopup="dialog"
+              onClick={()=>setConfirmExit(true)}>退出登录</button>
+            {confirmExit && <Sheet open title="退出登录？" onClose={()=>setConfirmExit(false)}
+              returnFocus={()=>exitButton.current?.focus()}>
+              <p className="lm-muted">退出当前账号后，未发布的本地草稿仍会保留在这台设备上。</p>
+              <div className="lm-me__confirm">
+                <Button variant="secondary" onClick={()=>setConfirmExit(false)}>取消</Button>
+                <Button variant="danger" onClick={onLogout}>确认退出</Button>
+              </div>
+            </Sheet>}
+            </div>
           </>
         )}
       </div>

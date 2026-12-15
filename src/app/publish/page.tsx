@@ -9,6 +9,10 @@ import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
+import NoteBody from "@/components/post/NoteBody";
+import Sheet from "@/components/ui/Sheet";
+import PostGallery from "@/features/feed/PostGallery";
+import { noteArtCovers, noteArtNames, selectableCovers } from "@/lib/noteCovers";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -27,15 +31,17 @@ import {
   savePost,
   writePostDraft,
 } from "@/lib/api";
-import { featureFlags, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
+import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
+import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
+import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 
-/** 封面风格预设（渐变 + emoji，与站内 Cover 占位体系一致） */
-const COVER_PRESETS: CoverStyle[] = [
+/** 旧草稿使用 0–5，保留原索引；未主动选图的文字帖不自动添加插画。 */
+const LEGACY_COVERS: CoverStyle[] = [
   { gradient: ["#ff2442", "#ff8fa3"], emoji: "📸" },
   { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🤖" },
   { gradient: ["#b45309", "#e8a04c"], emoji: "🛠️" },
@@ -43,6 +49,8 @@ const COVER_PRESETS: CoverStyle[] = [
   { gradient: ["#6b46c1", "#b794f4"], emoji: "✨" },
   { gradient: ["#3f3f46", "#a1a1aa"], emoji: "⚙️" },
 ];
+
+const COVER_PRESETS = [...LEGACY_COVERS, ...noteArtCovers];
 
 /** 发布目标：发现（广场精选流）或论坛各板块 */
 const DEST_ITEMS = [
@@ -61,9 +69,10 @@ function draftSig(v: {
   content: string;
   dest: string;
   category: string;
+  kitId?: string;
   coverIdx: number;
 }): string {
-  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx]);
+  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx, v.kitId || ""]);
 }
 
 /** 从正文提取 #话题 作为标签（最多 5 个，去重） */
@@ -98,17 +107,18 @@ function mergeCategoryTags(category: string, content: string): string[] {
   return [...new Set([...cat, ...extractTags(content)])].slice(0, 5 + (cat.length ? 1 : 0));
 }
 
-/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，封面按渐变起色匹配预设。
+/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，插画按标识匹配，旧封面按渐变起色匹配。
  *  批次14 多图：图片不进 RHF 表单——`photos.init(post.photos, covers[0].url)` 在编辑
  *  加载效果里喂状态机（AddItemSheet 批次13④ 同款），customCoverDataUrl 键已退役。 */
 function postToForm(p: Post): PublishFormValues {
   const coverIdx = COVER_PRESETS.findIndex(
-    (c) => c.gradient[0] === (p.covers?.[0]?.gradient?.[0] ?? "")
+    (c) => p.covers?.[0]?.noteArt ? c.noteArt === p.covers[0].noteArt : c.gradient[0] === p.covers?.[0]?.gradient?.[0]
   );
   return {
+    kitId: p.kitId,
     title: p.title,
     content: p.excerpt ?? "",
-    dest: p.board === "广场" ? "发现" : p.board,
+    dest: p.board === "广场" || (!forumEnabled && p.status === "draft") ? "发现" : p.board,
     coverIdx: coverIdx >= 0 ? coverIdx : 0,
   };
 }
@@ -120,6 +130,7 @@ function PublishForm() {
   const searchParams = useSearchParams();
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
   const editId = searchParams.get("edit");
+  const requestedKit = searchParams.get("kit") ?? "";
   const isEdit = Boolean(editId);
   const postsReturn = searchParams.get("from") === "my-posts" ? "/me/posts" : null;
   const [original, setOriginal] = useState<Post | null>(null);
@@ -133,7 +144,8 @@ function PublishForm() {
     formState: { errors, isSubmitting },
   } = useForm<PublishFormValues>({
     resolver: zodResolver(publishFormSchema),
-    defaultValues: PUBLISH_DEFAULT,
+    defaultValues: !editId && /^[a-zA-Z0-9_-]{1,64}$/.test(requestedKit)
+      ? { ...PUBLISH_DEFAULT, kitId: requestedKit } : PUBLISH_DEFAULT,
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false);
@@ -164,10 +176,18 @@ function PublishForm() {
      动 formSchemas/zod（红线：formSchemas 禁 z.preprocess），收益为零。 */
   const [category, setCategory] = useState<string>("");
 
+  const kitId = watch("kitId") ?? "";
+  const [selectedKit] = useKitRecords([kitId]);
+  const ownedKits = useCabinetKits();
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
+  const art = noteArtCovers[coverIdx - LEGACY_COVERS.length];
+  const artIndex = selectableCovers.indexOf(art);
   const title = watch("title");
   const content = watch("content");
+
+  const [panel, setPanel] = useState<"preview" | "discard" | null>(null);
+  const closePanel = () => setPanel(null);
 
   function addTopic() {
     const name = topic.trim().replace(/^[#＃]+/, "");
@@ -205,7 +225,7 @@ function PublishForm() {
     serverDraft: false,
     pushedSig: "",
   });
-  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", coverIdx: 0 });
+  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", kitId: "", coverIdx: 0 });
   const pendingSnapRef = useRef<PostDraftSnapshot | null>(null);
   const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
   const serverEligibleRef = useRef(true);
@@ -224,6 +244,7 @@ function PublishForm() {
     if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
     return {
       legacyId: draftRef.current.legacyId,
+      kitId: v.kitId,
       title: v.title,
       content: v.content,
       dest: v.dest || "发现",
@@ -241,6 +262,7 @@ function PublishForm() {
       const me = authorRef.current;
       return {
         id: snap.legacyId,
+        kitId: snap.kitId,
         board: snap.dest === "发现" ? "广场" : snap.dest,
         kind: "gallery",
         title: snap.title.trim(),
@@ -310,7 +332,7 @@ function PublishForm() {
   /** 快照回填表单（图片状态机不吃快照——图片本来就不进草稿） */
   const applyDraftSnapshot = useCallback(
     (snap: PostDraftSnapshot) => {
-      reset({ title: snap.title, content: snap.content, dest: snap.dest, coverIdx: snap.coverIdx });
+      reset({ kitId: snap.kitId, title: snap.title, content: snap.content, dest: forumEnabled ? snap.dest : "发现", coverIdx: snap.coverIdx });
       setCategory(snap.category);
     },
     [reset]
@@ -320,7 +342,7 @@ function PublishForm() {
      定时器——这就是防抖本体，不需要额外的脏标记 */
   useEffect(() => {
     if (!featureFlags.postDraftAutosave) return;
-    valuesRef.current = { title, content, dest, category, coverIdx };
+    valuesRef.current = { title, content, dest, category, coverIdx, kitId };
     const t = timersRef.current;
     if (t.local) clearTimeout(t.local);
     if (t.server) clearTimeout(t.server);
@@ -330,7 +352,7 @@ function PublishForm() {
       if (t.local) clearTimeout(t.local);
       if (t.server) clearTimeout(t.server);
     };
-  }, [category, content, coverIdx, dest, flushLocalDraft, pushServerDraft, title]);
+  }, [category, content, coverIdx, kitId, dest, flushLocalDraft, pushServerDraft, title]);
 
   /* pagehide 只补最后一脚：优雅退出才有信号，崩溃/杀进程不触发——所以真正的兜底
      是上面那两档定时写，这里只是把最后几秒的输入也带上（服务器那趟大概率被掐，
@@ -402,7 +424,7 @@ function PublishForm() {
    *  刚删的那条又 upsert 回来）。表单里已经填的东西不动——丢的是"草稿"这份存档 */
   const onDiscardDraft = () => {
     const shadow = draftRef.current.serverDraft ? draftRef.current.legacyId : "";
-    if (shadow && !window.confirm("丢弃这条自动草稿？服务器上的草稿行会一并删除，表单里已填的内容不动。")) return;
+    closePanel();
     clearPostDraft(ownerId);
     if (shadow) void dropServerDraft(shadow);
     draftRef.current = { legacyId: uid("draft"), serverDraft: false, pushedSig: "" };
@@ -443,7 +465,7 @@ function PublishForm() {
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
-      photos.init(found.photos, found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      photos.init(found.photos, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
       const existingCover = found.covers[0];
       const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
@@ -505,7 +527,7 @@ function PublishForm() {
     try {
       await draftWriteRef.current;
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
-      const preset = { ...(COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]), focus };
+      const preset = { ...((coverEntry ? LEGACY_COVERS : COVER_PRESETS)[data.coverIdx] ?? COVER_PRESETS[0]), focus };
       if (isEdit && !autoDraft) {
         if (!original) return; // 未加载完成（按钮已禁用，此为兜底）
         /* 批次14 多图：编辑意图与封面索引直接取自状态机（keep/remove/add +
@@ -520,6 +542,7 @@ function PublishForm() {
           coverIndex != null && selEntry?.kind === "existing" ? selEntry.filename : undefined;
         const updated: Post = {
           ...original,
+          kitId: data.kitId,
           board: data.dest === "发现" ? "广场" : data.dest,
           title: data.title, // zod 契约已 trim
           excerpt: data.content.trim() || undefined,
@@ -545,6 +568,7 @@ function PublishForm() {
       const now = new Date().toISOString();
       if (!newPostIdRef.current) newPostIdRef.current = uid("local");
       const post: Post = {
+        kitId: data.kitId,
         id: newPostIdRef.current,
         board: data.dest === "发现" ? "广场" : data.dest,
         kind: "gallery",
@@ -648,6 +672,11 @@ function PublishForm() {
         onBeforeBack={flushLocalDraft}
         backHref={postsReturn ?? (editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/")}
       >
+        {!editLoading && !pendingPhotos && (
+          <button type="button" className="lm-publish__peek"
+            disabled={isSubmitting || (!title.trim() && !content.trim() && !coverEntry && !art)}
+            onClick={() => setPanel("preview")}>预览</button>
+        )}
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
           <Button
             type="button" variant="soft" className="lm-publish__save-draft"
@@ -661,6 +690,32 @@ function PublishForm() {
           </Button>
         ) : null}
       </TopBar>
+
+      <Sheet open={panel === "preview"} title="笔记预览" onClose={closePanel}>
+        {panel === "preview" && (
+          <article className="lm-publish__preview">
+            {title.trim() && <h2 className="lm-note-view__title">{title.trim()}</h2>}
+            {!coverEntry && art && <PostGallery preview covers={[art]} />}
+            {coverEntry && (
+              <PostGallery
+                preview
+                covers={[{ ...COVER_PRESETS[coverIdx], photo: coverEntry.key, url: coverEntry.src }]}
+                photos={photos.entries.map(({ key, src }) => ({ filename: key, url: src, urlLg: src, urlFull: src }))}
+              />
+            )}
+            <NoteBody text={content.trim()} tags={mergeCategoryTags(category, content)} preview />
+            {kitId && <p className="lm-publish__notice">关联模型 · {selectedKit?.id === kitId ? selectedKit.name : kitId}</p>}
+            <Button type="button" block variant="soft" onClick={closePanel}>继续编辑</Button>
+          </article>
+        )}
+      </Sheet>
+      <Sheet open={panel === "discard"} title="丢弃草稿？" onClose={closePanel}>
+        <p>将删除本机和已同步的草稿，保留当前编辑内容。</p>
+        <div className="lm-publish__draft-actions">
+          <Button type="button" variant="secondary" onClick={closePanel}>取消</Button>
+          <Button type="button" variant="danger" onClick={onDiscardDraft}>确认丢弃</Button>
+        </div>
+      </Sheet>
 
       {editLoading ? (
         <div className="lm-page lm-publish__loading">
@@ -685,7 +740,7 @@ function PublishForm() {
                       <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
                       <Button type="button" size="sm" variant="soft" onClick={onDiscardPendingSnapshot}>丢弃本机修改</Button>
                     </>
-                  ) : <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>丢弃草稿</Button>}
+                  ) : <Button type="button" size="sm" variant="soft" onClick={() => setPanel("discard")}>丢弃草稿</Button>}
                 </div>
               </div>
             ) : null}
@@ -694,8 +749,9 @@ function PublishForm() {
               <MultiPhotoPicker
                 entries={photos.entries}
                 coverKey={selectedCoverKey}
-                presets={COVER_PRESETS}
-                presetIndex={coverIdx}
+                presets={selectableCovers}
+                presetLabels={noteArtNames}
+                presetIndex={artIndex}
                 maxFiles={uploadConfig.maxPhotos}
                 label="图片（最多 9 张）"
                 compact
@@ -703,7 +759,7 @@ function PublishForm() {
                 onAddFiles={photos.addFiles}
                 onRemove={photos.removeEntry}
                 onPickCover={photos.pickCover}
-                onSelectPreset={(index) => setValue("coverIdx", index)}
+                onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : COVER_PRESETS.indexOf(selectableCovers[index]), { shouldDirty: true })}
               />
               {coverEntry ? (
                 <details className="lm-publish__detail">
@@ -719,7 +775,10 @@ function PublishForm() {
             </div>
 
             <div className="lm-publish__field">
-              <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+              <div className="lm-publish__caption">
+                <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+                <span aria-hidden="true">{title.length}/40</span>
+              </div>
               <input
                 id="publish-title"
                 className={errors.title ? "lm-input lm-input--error" : "lm-input"}
@@ -734,13 +793,16 @@ function PublishForm() {
             </div>
 
             <div className="lm-publish__field">
-              <label className="lm-field__label" htmlFor="publish-content">正文</label>
+              <div className="lm-publish__caption">
+                <label className="lm-field__label" htmlFor="publish-content">正文</label>
+                <span aria-hidden="true">{content.length}/1000</span>
+              </div>
               <textarea
                 id="publish-content"
                 className={errors.content ? "lm-textarea lm-input--error" : "lm-textarea"}
                 maxLength={1000}
-                rows={6}
-                placeholder="分享你的制作过程和心得"
+                rows={5}
+                placeholder="这次做了哪些改动？聊聊用到的工具、配色或制作心得…"
                 aria-invalid={Boolean(errors.content)}
                 aria-describedby={errors.content ? "publish-content-error" : undefined}
                 {...register("content")}
@@ -781,9 +843,14 @@ function PublishForm() {
               </span>
             </div>
 
+            <KitSelector label="关联模型" owned={ownedKits} value={kitId ? [kitId] : []}
+              selected={selectedKit?.id === kitId ? selectedKit : undefined}
+              onChange={ids => setValue("kitId", ids[0] ?? "", { shouldDirty: true })} />
             <section className="lm-publish__field" aria-label="发布分类">
               <span className="lm-field__label">发布分类</span>
-              <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+              {forumEnabled ? (
+                <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+              ) : <span className="lm-meta">{dest === "发现" ? "发布到发现" : "保留原发布位置"}</span>}
               <ChipRow
                 items={[
                   { key: "", label: "不分类" },

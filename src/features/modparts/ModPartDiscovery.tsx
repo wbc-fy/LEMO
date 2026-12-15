@@ -7,7 +7,7 @@
  * - 本文件 = 容器：开关门控 + 数据 hook + 空/错/骨架分支
  * - ModPartDiscoveryFilters = 筛选区（搜索 / 类型文字 tab / 品类浅粉胶囊）
  * - ModPartDiscoveryList = 作品网格 + 加载更多
- * - ModPartDiscoverySkeleton = 发现页骨架（移动 4:5 / 桌面 16:9，与正式卡同版式）
+ * - ModPartDiscoverySkeleton = 发现页骨架（移动 1:1 / 桌面 16:9，与正式卡同版式）
  * - useModPartDiscovery = 服务端分页、竞态、返回保持（含纯函数快照解析）
  *
  * 口径：
@@ -18,6 +18,12 @@
  * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
+import CommunityPicks from "@/components/post/CommunityPicks";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { kitUrl } from "@/lib/kitMarket";
+import KitSelector, { useKitRecords } from "./KitSelector";
+import { useCabinetKits } from "./KitMarket";
 import Button from "@/components/ui/Button";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
@@ -27,7 +33,10 @@ import ModPartDiscoverySkeleton from "@/features/modparts/ModPartDiscoverySkelet
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
-export default function ModPartDiscovery() {
+export default function ModPartDiscovery({ kitId }: { kitId: string }) {
+  const router = useRouter();
+  const owned = useCabinetKits();
+
   const {
     kind,
     setKind,
@@ -49,7 +58,9 @@ export default function ModPartDiscovery() {
     retry,
     clearFilters,
     freezeScroll,
-  } = useModPartDiscovery();
+  } = useModPartDiscovery(kitId);
+  const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)]);
+  const catalog = new Map(kits.map(k => [k.id, k]));
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
@@ -57,12 +68,15 @@ export default function ModPartDiscovery() {
 
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
-  const emptyText = hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
+  const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
+  const showNotes = !kitId && !hasFilters && sort==="comprehensive" && !error;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
+        selector={!kitId && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
         keyword={keyword}
         onKeyword={setKeyword}
         kind={kind}
@@ -73,6 +87,10 @@ export default function ModPartDiscovery() {
         onCategories={setCategories}
       />
 
+      {kitId && !isDesigners && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
+
+      {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
       {error ? (
         <div className="lm-discovery__error" role="alert">
           <span className="lm-meta">{error}</span>
@@ -115,21 +133,26 @@ export default function ModPartDiscovery() {
                   <Button variant="soft" onClick={clearFilters}>
                     清除筛选
                   </Button>
-                ) : undefined
+                ) : kitId ? <Link className="lm-library-entry" href="/mod-parts">浏览全部改件 →</Link> : undefined
               }
             />
           ) : null}
 
-          {items.length ? (
+          {items.length || (showNotes && !loading) ? (
             <ModPartDiscoveryList
+              catalog={catalog}
+              owned={owned}
               items={items}
               total={total}
               loading={loading}
               hasMore={hasMore}
               onLoadMore={loadMore}
               onNavigate={freezeScroll}
-            />
+            >
+              {showNotes && <CommunityPicks section="parts" />}
+            </ModPartDiscoveryList>
           ) : null}
+
         </>
       )}
     </div>

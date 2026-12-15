@@ -186,3 +186,11 @@ describe("ModPartDiscoverySkeleton 契约", () => {
     expect(container.querySelector(".lm-card")).toBeNull();
   });
 });
+
+it("没有效果图或模型文件时用适配信息替代空封面，不承诺下载", () => {
+  const { container } = render(h(ModPartCard, {
+    part: { ...part, glbKey: undefined, effectPhotos: [], fitText: "测试机体", license: "original" },
+  }));
+  expect(container.querySelector(".lm-part-sheet")?.textContent).toContain("测试机体");
+  expect(container.textContent).not.toContain("可下载原始档");
+});

@@ -83,6 +83,16 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   }, [preferenceKey]);
   const ids = preferenceKey ? featuredIds(pins, data.models) : [];
 
+  // 个人中心的藏品链接只在本人展柜中解析，直接使用该账号加载完成的数据。
+  const {setDetailModel} = data;
+  useEffect(()=>{
+    if (!own || !window.location.hash.startsWith("#item=")) return;
+    const id = window.location.hash.slice(6);
+    const selected = initialModels.find(m=>encodeURIComponent(m.id)===id && m.ownerId===owner.id);
+    window.history.replaceState(null,"",window.location.pathname+window.location.search);
+    if (selected) setDetailModel(selected);
+  },[own,owner.id,initialModels,setDetailModel]);
+
   /* 底部「+」→「添加藏品」落地入口（own 模式）：
      - 跨页进入（/xxx → /cabinet#add）：挂载时读 hash 打开，随即清掉 hash；
      - **已在展柜页**再点「+ → 添加藏品」：同路径 push 只改 hash，App Router 不一定派发
@@ -202,6 +212,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={own}
+        onKitUpdated={data.onKitUpdated}
         onEdit={mode === "own" ? data.onEditModel : undefined}
         onDelete={(m) => void data.onDeleted(m)}
       />

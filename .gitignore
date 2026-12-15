@@ -71,3 +71,6 @@ backend/.seed-local-superuser.json
 # P2-G 真实 Smoke 本地预算账本（运行证据另行提交 JSON）
 /.p2g-ledger.json
 /.p2g-ledger.json.tmp
+
+# 采集快照、待核记录和本机外站预览
+.model-sync/

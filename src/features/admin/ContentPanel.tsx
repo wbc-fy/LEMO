@@ -6,6 +6,13 @@
  * 挂载即拉全量（后台面板教义）。写权限服务端兜底（kits/build_models=isAdmin，
  * mod_parts=本人||isAdmin），错误 toast 真因（管理端不静默）。
  */
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
+import { kitInputSchema } from "@/lib/formSchemas";
+import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
+import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
+import { kitPhotoLimit, kitFields } from "@/lib/config";
+import SyncPanel from "@/features/kits/SyncPanel";
+import { KitFields, LibraryOperations } from "@/features/kits/KitAdmin";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import { IconPlus } from "@/components/ui/Icons";
@@ -209,6 +216,8 @@ function KitsSection() {
       <Button size="sm" icon={<IconPlus size={14} strokeWidth={2} />} onClick={() => { setCreating(true); setEditingId(null); }} style={{ alignSelf: "flex-start" }}>
         新增机体
       </Button>
+      <details className="lm-publish__detail"><summary>厂商与自动采集</summary><SyncPanel /></details>
+      {list && <LibraryOperations list={list} refresh={load} />}
       {creating ? (
         <KitEditor
           kit={null}
@@ -259,17 +268,32 @@ function KitsSection() {
 
 function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Kit) => void; onClose: () => void }) {
   const toast = useToast();
+  const gallery = usePhotoEditState({ maxFiles:kitPhotoLimit, onError:msg => toast.show(msg,"info") });
+  const initGallery = gallery.init;
+  useEffect(() => { initGallery(kit?.photos); }, [kit,initGallery]);
   const [name, setName] = useState(kit?.name ?? "");
   const [brand, setBrand] = useState(kit?.brand ?? "");
   const [grade, setGrade] = useState<KitGrade | "">(kit?.grade ?? "");
   const [scale, setScale] = useState(kit?.scale ?? "");
   const [intro, setIntro] = useState(kit?.intro ?? "");
+  const [details, setDetails] = useState<Partial<KitInput>>(() => Object.fromEntries(
+    Object.keys(kitFields).map(key => [key, kit?.[key as keyof typeof kitFields] ?? ""])
+  ));
   const [saving, setSaving] = useState(false);
 
   const onSave = async () => {
     setSaving(true);
     try {
-      const input: KitInput = { name, brand, grade: grade || null, scale, intro };
+      const metadata = details;
+      const parsed = kitInputSchema.safeParse({ name, brand, grade: grade || null, scale, intro, ...metadata });
+      if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+      if (gallery.entries.length && !parsed.data.photoCredit) throw new Error("上传授权图片时请填写图片署名");
+      const photoFiles = gallery.touched ? gallery.entries.map(entry => {
+        const value = entry.file || entry.filename;
+        if (!value) throw new Error("图片读取失败");
+        return value;
+      }) : undefined;
+      const input: KitInput = { ...parsed.data, photoFiles };
       const saved = await saveKit(kit?.id ?? null, input);
       onSaved(saved);
     } catch (err) {
@@ -293,10 +317,8 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">等级</span>
-          <select className="lm-input" value={grade} onChange={(e) => setGrade(e.target.value as KitGrade | "")}>
-            <option value="">未标</option>
-            {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
+          <ChoiceMenu label="等级" value={grade} onChange={v => setGrade(v as KitGrade | "")}
+            options={[{value:"",label:"未标"},...GRADES.map(g => g === "other" ? {value:g,label:"其他"} : g)]} />
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">比例</span>
@@ -304,12 +326,17 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         </label>
       </div>
       <label className="lm-field">
-        <span className="lm-field__label">简介</span>
+        <span className="lm-field__label">简介（可写入别名、英文名和商品编号供搜索）</span>
         <textarea className="lm-textarea" value={intro} maxLength={300} onChange={(e) => setIntro(e.target.value)} />
       </label>
+      <KitFields details={details} change={setDetails} />
+      <MultiPhotoPicker entries={gallery.entries} coverKey={gallery.effectiveCoverKey()} presets={[]} presetIndex={0}
+        maxFiles={kitPhotoLimit} label="产品图库 · 点选图片设为封面" showPresets={false} busy={saving}
+        onAddFiles={gallery.addFiles} onRemove={gallery.removeEntry} onPickCover={gallery.moveFirst} onSelectPreset={() => undefined} />
+      <p className="lm-meta">只上传已获展示许可、署名和来源一致的图片。仅提供外部图源时，填写来源名称和页面即可。</p>
       <div className="lm-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="secondary" onClick={onClose}>取消</Button>
-        <Button loading={saving} onClick={() => void onSave()}>保存</Button>
+        <Button disabled={gallery.reading} loading={saving} onClick={() => void onSave()}>保存</Button>
       </div>
     </div>
   );

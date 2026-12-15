@@ -73,10 +73,11 @@ export function isFullscreenRoute(pathname: string): boolean {
   );
 }
 
-/* ---------- 首页二级标签（小红书命名：发现/论坛/官方，位置固定） ---------- */
+/** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
+export const forumEnabled = false;
 export const homeTabs = [
   { key: "plaza", label: "发现" },
-  { key: "forum", label: "论坛" },
+  forumEnabled ? { key: "forum", label: "论坛" } : { key: "news", label: "资讯" },
   { key: "official", label: "官方" },
 ] as const;
 
@@ -309,7 +310,7 @@ export const mascotConfig = {
   dragThresholdPx: 6,
   /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
    *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
-  hideRoutes: ["/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit"],
   welcomeText: "我是小乐，点我一下试试？",
   hintText: "点我，聊两句",
   /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */
@@ -578,4 +579,25 @@ export const apiConfig = {
   demoPassword:
     process.env.NEXT_PUBLIC_LEMO_DEMO_PASSWORD ??
     (process.env.NODE_ENV !== "production" ? "demo12345678" : ""),
+} as const;
+
+// 同一机体的不同商品版本共享 machineCode，关联始终使用 kits.id。
+export const kitPhotoLimit = 9;
+export const kitFields = {
+  "machineCode": "机体编号",
+  "productNo": "厂商品番",
+  "version": "版本",
+  "englishName": "英文名",
+  "aliases": "别名",
+  "productType": "商品类型",
+  "pddGoodsId": "拼多多商品 ID",
+  "jan": "包装条码（13 位）",
+  "extraBarcodes": "其他包装条码（空格分隔）",
+  "releaseDate": "发售日",
+  "priceJpy": "日本含税标价（日元）",
+  "sourceUrl": "商品来源",
+  "manualUrl": "说明书来源",
+  "photoCredit": "图片署名或图源名称",
+  "photoSourceUrl": "图片来源页（HTTPS）",
+  "janUrl": "条码来源"
 } as const;

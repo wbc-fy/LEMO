@@ -53,8 +53,11 @@
 @import "./components/interaction-list.css";
 /* 指南 07 / 11 / 12 / 03 专属样式：排在桌面覆盖层之前（覆盖层必须最后） */
 @import "./components/official.css";
+@import "./components/model-news.css";
 @import "./components/collectible.css";
 @import "./components/modparts-discovery.css";
+@import "./components/kit-selector.css";
+@import "./components/kit-library.css";
 /* 指南 02 全局搜索：排在桌面覆盖层之前 */
 @import "./components/search.css";
 /* 指南 04 设计师索引：排在桌面覆盖层之前 */

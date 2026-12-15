@@ -22,7 +22,8 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
-import { IconBuild, IconChevronRight, IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
+import { KitEntries } from "@/features/modparts/KitMarket";
+import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import Part3DEntry from "@/features/modparts/Part3DEntry";
@@ -33,7 +34,8 @@ import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
-import { getModPartPublic, getKits, listShopsByOwner } from "@/lib/api/modparts";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 
@@ -57,21 +59,17 @@ export default async function ModPartDetailPage({ params }: Props) {
   if (!part) notFound();
 
   const [kits, shops, instances] = await Promise.all([
-    part.fitText ? [] : getKits(),
+    kitsByIds(part.kitIds).catch(() => []),
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
     getModPartInstances(part.id),
   ]);
 
-  const fitTags = (part.fitText ? part.fitText.split(/[,，、;；]+/) : kits.filter((kit) => part.kitIds.includes(kit.id)).map((kit) => kit.name))
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-    .slice(0, 6);
+  const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const hasModel = canPreviewModPart(part);
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
-  /* 适配机体行：自填文本优先，空才回落 kits；只展示前两组，其余留在授权/详情里 */
-  const fitLine = fitTags.slice(0, 2).join("、");
+  const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
   return (
     <>
@@ -102,27 +100,26 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ② 大图：一张一张滑，圆点在下面 */}
-        <section className="lm-work__gallery" aria-label="作品图片">
-          <ModPartPhotos key={part.id} partId={part.id} photos={part.effectPhotos} cover={modPartCover(part)} />
-          {!part.effectPhotos.length ? <p className="lm-meta">设计师尚未添加效果图</p> : null}
-        </section>
+        {part.effectPhotos.length > 0 && (
+          <section className="lm-work__gallery" aria-label="作品图片">
+            <ModPartPhotos key={part.id} partId={part.id} photos={part.effectPhotos} cover={modPartCover(part)} />
+            {demo && <span className="lm-part-demo">AI 示意</span>}
+          </section>
+        )}
 
         {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
-          {part.category || fitTags.length ? (
-            <div className="lm-browse__categories lm-work__tags">
-              {part.category ? (
-                <Link href={`/build?cat=${encodeURIComponent(part.category)}`} className="lm-chip">{part.category}</Link>
-              ) : null}
-              {[...new Set(fitTags)].map((tag) => <span key={tag} className="lm-chip">{tag}</span>)}
-            </div>
-          ) : null}
+          <div className="lm-work-info">
+            {part.category && <span>{part.category}</span>}
+            <span>{hasModel ? "3D 体验" : "图文展示"}</span>
+            {!part.effectPhotos.length && <span>暂无效果图</span>}
+          </div>
           {part.intro ? <p className="lm-moddetail__intro">{part.intro}</p> : null}
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || fitLine ? (
+        {hasModel || linkedKits.length || part.fitText ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -132,16 +129,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 poster={part.effectPhotos[0]?.url}
               />
             ) : null}
-            {fitLine ? (
-              <Link className="lm-work__entry" href={`/build?cat=${encodeURIComponent(part.category ?? "")}`}>
-                <span className="lm-work__entry-icon" aria-hidden><IconBuild size={20} strokeWidth={1.7} /></span>
-                <span className="lm-work__entry-main">
-                  <span className="lm-work__entry-title">适配机体</span>
-                  <span className="lm-meta">{fitLine}</span>
-                </span>
-                <IconChevronRight size={16} aria-hidden />
-              </Link>
-            ) : null}
+            {linkedKits.length || part.fitText ? <KitEntries kits={linkedKits} fitText={part.fitText} /> : null}
           </div>
         ) : null}
 
@@ -161,10 +149,9 @@ export default async function ModPartDetailPage({ params }: Props) {
               </section>
             ) : null}
             {shops.length ? (
-              <section id="design-shops" className="lm-work__section">
-                <h2 className="lm-section-title">设计师店铺</h2>
+              <div id="design-shops" className="lm-work__section">
                 <ModPartShops partId={part.id} shops={shops} />
-              </section>
+              </div>
             ) : null}
             {instances.length ? (
               <section className="lm-work__section">
@@ -182,7 +169,11 @@ export default async function ModPartDetailPage({ params }: Props) {
         ) : null}
 
         {/* ⑥ 评论区 */}
-        <PartComments key={part.id} partId={part.id} initialCount={part.commentCount} />
+        {demo ? (
+          <section id="lm-comments" className="lm-cmt" aria-label="评论">
+            <p className="lm-meta">这是本地演示作品，暂不开放评论。</p>
+          </section>
+        ) : <PartComments key={part.id} partId={part.id} initialCount={part.commentCount} />}
       </article>
 
       {/* ⑦ 固定互动栏：♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮（概念图 05 底栏） */}
@@ -195,6 +186,8 @@ export default async function ModPartDetailPage({ params }: Props) {
           </a>
           {shops.length ? (
             <a href="#design-shops" className="lm-btn lm-btn--primary">设计师店铺</a>
+          ) : demo ? (
+            <Link href="/mod-parts" className="lm-btn lm-btn--primary">更多改件</Link>
           ) : (
             <a href="#lm-comments" className="lm-btn lm-btn--primary">评论作品</a>
           )}

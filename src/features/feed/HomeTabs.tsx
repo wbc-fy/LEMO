@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * 首页四频道：发现 / 关注 / 论坛 / 官方。
+ * 首页四频道：发现 / 关注 / 资讯 / 官方。
  * - 标签位置固定，各频道保留自己的筛选、列表和阅读位置。
- * - **非首屏频道按需挂载**（2026-12-07 首屏性能批）：关注/论坛/官方在第一次点开
+ * - **非首屏频道按需挂载**（2026-12-07 首屏性能批）：关注/资讯/官方在第一次点开
  *   该标签后才动态 import 并挂载；之后一直保留（display:none），状态与滚动位置不丢。
  * - 论坛流不插商业广告（数据层已过滤，渲染层不再插入广告位）；
  * - 广场商业位必须标"广告"（AdCard / NoteCard 内置标识）。
@@ -29,7 +29,7 @@ import AdCard from "@/features/feed/AdCard";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
 import type { PlazaPage } from "@/lib/api/posts/queries";
-import { featureFlags, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
+import { featureFlags, forumEnabled, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,13 @@ import { cn } from "@/lib/utils";
    锁定「首次访问才挂载 + 之后一直保留」——切走不卸载，筛选、列表与滚动位置都不丢
    （滚动位置由 scrollPositions 保存，面板本身隐藏而非销毁）。
    ssr:false 无渲染差异：三者在 SSR 阶段本来就因「未访问」而不渲染。 */
+const WatchNotice = dynamic(() => import("@/features/kits/WatchActions").then(m => m.WatchNotice), { ssr: false });
+const CabinetDiscovery = dynamic(() => import("@/features/kits/CabinetDiscovery"), { ssr: false });
 const FollowingFeed = dynamic(() => import("@/features/feed/FollowingFeed"), { ssr: false });
+const ModelNews = dynamic(() => import("@/features/feed/ModelNews"), {
+  ssr: false,
+  loading: () => <SkeletonRows count={4} />,
+});
 const ForumFeedLoader = dynamic(() => import("@/features/feed/ForumFeedLoader"), {
   ssr: false,
   loading: () => <SkeletonRows count={5} />,
@@ -48,7 +54,7 @@ const OfficialOrgsPanel = dynamic(() => import("@/features/feed/OfficialOrgsPane
   loading: () => <SkeletonRows count={3} />,
 });
 
-/* 一级频道：发现 / 关注 / 论坛 / 官方（指南 01）。关注流只读真实 follows 关系，
+/* 一级频道：发现 / 关注 / 资讯 / 官方（指南 01）。关注流只读真实 follows 关系，
    未登录与无关注时给空态，不掺演示数据。
    分类筛选沿用原有交互（渠道条左端「分类」开关 → 可收起的 chip 行），本步不动。 */
 const channels = [
@@ -75,6 +81,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const [followingVisited, setFollowingVisited] = useState(false);
   /* 论坛 / 官方同款「首次访问才挂载」（2026-12-07）：此前两个面板始终挂载，
      论坛 20 条帖子行与官方面板在首屏白渲染 + 拉数据。 */
+  const [newsVisited, setNewsVisited] = useState(false);
   const [forumVisited, setForumVisited] = useState(false);
   const [officialVisited, setOfficialVisited] = useState(false);
   const scrollPositions = useRef<Record<string, number>>({});
@@ -101,7 +108,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      只有显式点「全部」chip 才清除筛选。 */
   /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
      而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = activeTab !== "official";
+  const showCatFilter = activeTab !== "official" && activeTab !== "news";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -231,7 +238,14 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     else scrollPositions.current[activeTab] = window.scrollY;
     suppressDirUntil.current = performance.now() + 500;
     if (key === "following") setFollowingVisited(true);
-    if (key === "forum") setForumVisited(true);
+    if (key === "forum" && forumEnabled) setForumVisited(true);
+    if (key === "news") setNewsVisited(true);
+    if ((key === "news" || activeTab === "news") && window.location.protocol.startsWith("http")) {
+      const url = new URL(window.location.href);
+      if (key === "news") url.searchParams.set("tab", "news");
+      else url.searchParams.delete("tab");
+      window.history.replaceState(null, "", url);
+    }
     if (key === "official") setOfficialVisited(true);
     setCatOpen(false);
     setActiveTab(key);
@@ -277,7 +291,13 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   useEffect(() => {
     setLocalPosts(getVisibleLocalPosts());
     /* 旧链接 /?q= 兼容：进入首页时同步为过滤关键词（新入口已统一跳 /search） */
-    const q = new URLSearchParams(window.location.search).get("q");
+    const params = new URLSearchParams(window.location.search);
+    if (!forumEnabled && params.get("tab") === "news") {
+      setNewsVisited(true);
+      setActiveTab("news");
+      setBarShown(true);
+    }
+    const q = params.get("q");
     if (q) updateFilter(homeTabs[0].key, { keyword: q, searchOpen: true });
     /* 本机副本对账：管理员删帖是服务器硬删，碰不到作者浏览器里的副本，而副本被
        无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
@@ -392,6 +412,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </section>
             ) : null}
 
+            {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
             <PlazaFeedLoader initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
@@ -412,50 +433,62 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
           </div>
 
-          {/* ============ 面板三：论坛（单列帖子 + 板块筛选 + 排序；无广告） ============ */}
-          <div
-            id="lm-panel-forum"
-            role="tabpanel"
-            aria-labelledby="lm-tab-forum"
-            className="lm-home-constrain"
-            style={{ display: activeTab === "forum" ? "block" : "none" }}
-          >
-            <ChipRow
-              items={[{ key: "全部", label: "全部板块" }, ...forumBoards.map((b) => ({ key: b, label: b }))]}
-              activeKey={board}
-              onChange={setBoard}
-              ariaLabel="论坛板块筛选"
-              style={{ marginBottom: 8 }}
-            />
-            <div className="lm-row--between" style={{ marginBottom: 12 }}>
-              <span className="lm-row" style={{ gap: 8, alignItems: "center", minWidth: 0 }}>
-                <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
-                {/* 精华区开关（与排序正交的独立 toggle：贴吧「只看精华」语义） */}
-                <button
-                  type="button"
-                  className={cn("lm-chip", essenceOnly && "lm-chip--active")}
-                  aria-pressed={essenceOnly}
-                  style={{ flex: "none" }}
-                  onClick={() => setEssenceOnly((v) => !v)}
-                >
-                  精华
-                </button>
-              </span>
-              <Link href="/me" className="lm-meta" style={{ color: "var(--lemo-primary)", flex: "none" }}>
-                我的帖子 ›
-              </Link>
-            </div>
-            {forumVisited ? (
-              <ForumFeedLoader
-                board={board}
-                sort={sort}
-                essenceOnly={essenceOnly}
-                category={forumFilter.category}
-                keyword={forumFilter.keyword}
-                localPosts={localPosts}
+          {/* 面板三：论坛封存时只挂载模型资讯。 */}
+          {forumEnabled ? (
+            <div
+              id="lm-panel-forum"
+              role="tabpanel"
+              aria-labelledby="lm-tab-forum"
+              className="lm-home-constrain"
+              style={{ display: activeTab === "forum" ? "block" : "none" }}
+            >
+              <ChipRow
+                items={[{ key: "全部", label: "全部板块" }, ...forumBoards.map((b) => ({ key: b, label: b }))]}
+                activeKey={board}
+                onChange={setBoard}
+                ariaLabel="论坛板块筛选"
+                style={{ marginBottom: 8 }}
               />
-            ) : null}
-          </div>
+              <div className="lm-row--between" style={{ marginBottom: 12 }}>
+                <span className="lm-row" style={{ gap: 8, alignItems: "center", minWidth: 0 }}>
+                  <ChipRow items={[...postSorts]} activeKey={sort} onChange={setSort} ariaLabel="排序方式" />
+                  {/* 精华区开关（与排序正交的独立 toggle：贴吧「只看精华」语义） */}
+                  <button
+                    type="button"
+                    className={cn("lm-chip", essenceOnly && "lm-chip--active")}
+                    aria-pressed={essenceOnly}
+                    style={{ flex: "none" }}
+                    onClick={() => setEssenceOnly((v) => !v)}
+                  >
+                    精华
+                  </button>
+                </span>
+                <Link href="/me" className="lm-meta" style={{ color: "var(--lemo-primary)", flex: "none" }}>
+                  我的帖子 ›
+                </Link>
+              </div>
+              {forumVisited ? (
+                <ForumFeedLoader
+                  board={board}
+                  sort={sort}
+                  essenceOnly={essenceOnly}
+                  category={forumFilter.category}
+                  keyword={forumFilter.keyword}
+                  localPosts={localPosts}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <div
+              id="lm-panel-news"
+              role="tabpanel"
+              aria-labelledby="lm-tab-news"
+              className="lm-home-constrain"
+              style={{ display: activeTab === "news" ? "block" : "none" }}
+            >
+              {newsVisited ? <ModelNews /> : null}
+            </div>
+          )}
           {/* ============ 面板四：官方（认证组织与新品信息） ============ */}
           <div
             id="lm-panel-official"

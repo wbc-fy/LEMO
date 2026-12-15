@@ -10,6 +10,8 @@
  *     同一套 DOM 由 thread.css 的 ≥960 段还原（文字、圆点、"猜你想搜" 在桌面隐藏）。
  * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
+import { findCommunityPost } from "@/lib/communityLinks";
+import CommunityArticle from "@/components/post/CommunityArticle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,9 +19,12 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
+import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
+import { Suspense } from "react";
+import AuthorNotes from "@/features/feed/AuthorNotes";
 import ThreadSection from "@/features/feed/ThreadSection";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
@@ -31,6 +36,8 @@ interface Props {
 /* 页面标题取自帖子标题（服务端渲染） */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
+  const article = findCommunityPost(id);
+  if (article) return { title: article.title };
   const post = await getPostById(id);
   return { title: post?.title ?? "帖子详情" };
 }
@@ -40,6 +47,8 @@ const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
 
 export default async function PostPage({ params }: Props) {
   const { id } = await params;
+  const article = findCommunityPost(id);
+  if (article) return <CommunityArticle item={article} />;
   const post = await getPostById(id);
   if (!post) notFound();
 
@@ -63,6 +72,9 @@ export default async function PostPage({ params }: Props) {
         <ThreadSection
           postId={post.id}
           postAuthorId={post.authorId}
+          recommendations={post.authorHandle && !post.isAd ? (
+            <Suspense fallback={null}><AuthorNotes post={post} /></Suspense>
+          ) : null}
           initialComments={post.comments ?? []}
           initialLikes={post.likes ?? 0}
           initialFavorites={post.favorites ?? 0}
@@ -97,19 +109,9 @@ export default async function PostPage({ params }: Props) {
                 photoLg={post.photoLg}
               />
 
-              {post.excerpt ? <p className="lm-note-view__text">{post.excerpt}</p> : null}
+              <NoteBody text={post.excerpt} tags={post.tags} />
 
-              {(post.tags?.length ?? 0) > 0 ? (
-                <div className="lm-note-view__tags">
-                  {post.tags?.map((t) => (
-                    <Link key={t} href={searchHref(t)} className="lm-note-view__tag">
-                      #{t}
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
-
-              {guess ? (
+              {guess && !post.kitId ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
                   <IconSearch size={14} strokeWidth={2} />
                   <span>猜你想搜</span>
@@ -118,6 +120,12 @@ export default async function PostPage({ params }: Props) {
                 </Link>
               ) : null}
 
+              {post.kitId && (
+                <div className="lm-note-kit">
+                  <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>查看关联模型资料 <IconChevronRight size={16} /></Link>
+                  <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(post.kitId)}>发同款</Link>
+                </div>
+              )}
               {/* 关联预拼装型号（LEMO 专有入口） */}
               {linkedModel ? (
                 <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">

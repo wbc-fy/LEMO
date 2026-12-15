@@ -4,7 +4,7 @@
  * 拉黑按钮（批次12，FollowButton 同款三态门控）—— /u/[handle] 操作行消费。
  * 状态源：getMyBlockOn 挂载单查**我发起的单向**——「被对方拉黑」在 list 规则层
  * 200-空（反枚举设计），不预查不预展示，由对方发送时 400 文案诚实告知。
- * 拉黑=破坏性影响（双向断私信）→ window.confirm 双保险（规范 §04.2）；
+ * 拉黑=破坏性影响（双向断私信）→ 站内面板二次确认（规范 §04.2）；
  * 乐观更新失败回滚 + toast 真因（FollowButton 教义平移）。
  * isSelf / flag=false → null（本人主页无拉黑语义；入口整体随开关消失，Q4 验收）。
  *
@@ -16,6 +16,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
 import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
@@ -44,6 +45,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   const owner = user?.id ?? null;
 
   const [relation, setRelation] = useState<RelationState | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const [busy, setBusy] = useState(false);
   /* 状态查询与写操作各一把闸；写操作优先，旧查询不得回填覆盖新结果 */
   const statusGate = useRef(createRequestGate());
@@ -63,6 +65,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   useEffect(() => {
     statusGate.current.invalidate();
     actionGate.current.invalidate();
+    setConfirmBlock(false);
     setBusy(false);
     setRelation(null);
     if (!owner || isSelf) return;
@@ -93,7 +96,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   const relationPending = ready && isRemote && isLoggedIn && !isSelf && blocked === null;
   const disabled = authPending || busy || relationPending;
 
-  const onClick = async () => {
+  const onClick = async (confirmed = false) => {
     if (authPending) return; // 初始化中按钮已禁用，双保险
     if (offline) {
       toast.show("后端不可达，离线演示模式暂不能操作黑名单", "info");
@@ -104,6 +107,11 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
       return;
     }
     if (busy || blocked === null) return; // 关系未知不操作
+    if (!blocked && !confirmed) {
+      setConfirmBlock(true);
+      return;
+    }
+    if (confirmed && blocked) return;
     const token = actionGate.current.begin();
     statusGate.current.invalidate(); // 写操作优先：在途的关系态查询不得回填
     const stillSame = () =>
@@ -111,14 +119,6 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
       ownerRef.current === owner &&
       targetRef.current === profileUserId;
     const next = !blocked;
-    if (
-      next &&
-      !window.confirm(
-        `将「${displayName ?? "该用户"}」加入黑名单？双方都无法再互发私信，可随时在「我的 → 黑名单」解除。`
-      )
-    ) {
-      return;
-    }
     setBusy(true);
     if (owner) setRelation({ owner, target: profileUserId, value: next }); // 乐观更新（带归属）
     try {
@@ -136,6 +136,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   };
 
   return (
+    <>
     <Button
       size="sm"
       variant="soft"
@@ -148,5 +149,10 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     >
       {relationPending ? "…" : blocked ? "已拉黑" : "拉黑"}
     </Button>
+    <ConfirmActionSheet open={confirmBlock && blocked === false} title="加入黑名单？"
+      message={`拉黑「${displayName ?? "该用户"}」后，双方将无法互发私信。可在「我的 → 黑名单」解除。`}
+      action="确认拉黑" onClose={() => setConfirmBlock(false)}
+      onConfirm={() => { setConfirmBlock(false); void onClick(true); }} />
+    </>
   );
 }

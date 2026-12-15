@@ -11,16 +11,23 @@
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
-import type { ModPart } from "@/lib/types";
+import { fitSummary } from "@/lib/kitMarket";
+import type { Kit, ModPart } from "@/lib/types";
 
 export default function ModPartDiscoveryList({
+  catalog,
+  owned,
   items,
   total,
   loading,
   hasMore,
   onLoadMore,
   onNavigate,
+  children,
 }: {
+  children?: React.ReactNode;
+  catalog: Map<string, Kit>;
+  owned: Set<string>;
   items: ModPart[];
   total: number;
   loading: boolean;
@@ -43,11 +50,13 @@ export default function ModPartDiscoveryList({
           <ModPartCard
             key={part.id}
             part={part}
+            fit={fitSummary(part, catalog, owned)}
             typeLabel={typeLabel(part)}
             showLikeCount
             variant="discovery"
           />
         ))}
+        {children}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">

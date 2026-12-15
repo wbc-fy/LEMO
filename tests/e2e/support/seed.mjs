@@ -58,6 +58,25 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const password = `E2e-${randomBytes(9).toString("hex")}`;
   const created = { users: 0, posts: 0, parts: 0 };
 
+  // 超过一页，覆盖机体查询翻页和联合筛选；不改变作品计数。
+  for (let i = 1; i <= 31; i++) {
+    await api.create("kits", {
+      name: "样机 " + String(i).padStart(2, "0"), brand: "测试工坊",
+      grade: i === 31 ? "RG" : "MG", scale: i === 31 ? "1/144" : "1/100",
+      intro: "Alias-" + i,
+    });
+  }
+
+  const gallery = new FormData();
+  gallery.set("id","gallerykit00001");
+  gallery.set("name","图库测试机甲");
+  gallery.set("brand","测试工坊");
+  gallery.set("photoCredit","乐模测试");
+  for (const file of ["front.png","back.png"]) {
+    gallery.append("photo", new Blob([PNG_1X1],{type:"image/png"}),file);
+  }
+  await api.create("kits",gallery);
+
   async function user(handle, name) {
     const row = await api.create("users", {
       handle, name, password, passwordConfirm: password, verified: true,

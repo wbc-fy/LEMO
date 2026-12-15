@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as THREE from "three";
@@ -211,7 +212,7 @@ function PlacementWorkspace({ part }: { part: ModPart }) {
     <>
       <TopBar title={<><span>编辑摆位</span><span className="lm-placement__title">{part.title}</span></>}
         showBack backHref="/me/parts" immersive className="lm-placement__bar"
-        canGoBack={() => !busy.current && (!dirty || window.confirm("摆位有未保存的修改，确定离开吗？"))}>
+        canGoBack={async () => !busy.current && (!dirty || await confirmAction("放弃修改", "摆位有未保存的修改，确定离开吗？"))}>
         <Button type="button" variant="soft" disabled={saveDisabled} onClick={() => void save()}>保存</Button>
       </TopBar>
       <div className="lm-page lm-placement">

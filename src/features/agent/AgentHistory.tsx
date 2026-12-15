@@ -6,6 +6,7 @@
  * - 删除二次确认；回答进行中禁用切换/删除，避免把旧流写进新会话
  * - 操作按钮视觉小、热区补到 44px（触控下限）
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useMemo, useState } from "react";
 import { IconClose, IconEdit, IconPlus, IconTrash } from "@/components/ui/Icons";
 import { cn, parsePBDate } from "@/lib/utils";
@@ -62,9 +63,9 @@ export default function AgentHistory({ variant }: { variant: "sidebar" | "drawer
     void renameConversation(c.id, title);
   };
 
-  const confirmDelete = (c: ConversationRow) => {
+  const confirmDelete = async (c: ConversationRow) => {
     if (typeof window === "undefined") return;
-    if (window.confirm(`删除「${c.title || "未命名会话"}」？该会话的消息会一并删除，无法恢复。`)) {
+    if (await confirmAction("删除会话", `删除「${c.title || "未命名会话"}」？该会话的消息会一并删除，无法恢复。`)) {
       void deleteConversation(c.id);
     }
   };

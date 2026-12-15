@@ -9,6 +9,7 @@
  *   - types.ts 仍是唯一数据契约，本文件只负责"校验并归一化"。
  */
 import { z } from "zod";
+import { noteArtIds } from "./noteCovers";
 import type { CabinetStatus } from "./types";
 
 /** PB 空字符串 / null → undefined（前端为可选字段） */
@@ -31,6 +32,7 @@ const json = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v == null ? 
    批次13④：photo 键**透传**（选中封面 filename 是用户选择、持久化在 cover json 列，
    与派生 url 语义相反——serializeOwnedModel 只剥 url 不剥 photo）。 */
 export const coverSchema = z.object({
+  noteArt: z.enum(noteArtIds).optional().catch(undefined),
   gradient: z.tuple([z.string(), z.string()]),
   emoji: z.string().optional(),
   photo: z.string().optional(),
@@ -55,6 +57,7 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  kitId: textOpt,
   id: z.string(),
   ownerId: z.string(),
   modelName: z.string(),
@@ -170,10 +173,29 @@ export const adSlotSchema = z.object({
  * 整行丢弃（reports 同款教义，不用 .catch）。
  */
 export const kitSchema = z.object({
+  machineCode: textOpt,
+  productNo: textOpt,
+  version: textOpt,
+  englishName: textOpt,
+  aliases: textOpt,
+  jan: textOpt,
+  releaseDate: textOpt,
+  priceJpy: textOpt,
+  sourceUrl: textOpt,
+  manualUrl: textOpt,
+  productType: textOpt,
+  extraBarcodes: textOpt,
+  pddGoodsId: textOpt,
+  photos: z.array(z.object({ filename:z.string(), url:z.string(), urlLg:z.string(), urlFull:z.string() })).optional(),
+  photoCredit: textOpt,
+  photoSourceUrl: textOpt,
+  janUrl: textOpt,
+  imageUrl: textOpt,
   id: z.string(),
   name: z.string(),
   brand: textOpt,
-  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).optional(),
+  // PB 未设置单选值时返回空串，未分级的成品仍是有效商品。
+  grade: z.enum(["", "HG", "MG", "RG", "PG", "MGEX", "other"]).optional().transform(v => v || undefined),
   scale: textOpt,
   intro: textOpt,
 });
@@ -418,6 +440,7 @@ export const commentSchema = z.object({
 });
 
 export const postSchema = z.object({
+  kitId: textOpt,
   id: z.string(),
   board: z.string(),
   kind: z.enum(["gallery", "text"]),

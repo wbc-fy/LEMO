@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+export const newsTopics = ["新品", "出货", "展会", "改良"] as const;
+export const newsSchema = z.object({
+  date: z.iso.date(), topic: z.enum(newsTopics), brand: z.string().min(1).max(32),
+  title: z.string().min(4).max(80), summary: z.string().max(140),
+  source: z.string().regex(/^\d{16}$/), kitId: z.string().regex(/^[a-z0-9]{15}$/).optional(),
+});
+export type Brief = z.infer<typeof newsSchema>;
+
+// 厂商名称同时供资料库筛选、采集器和后台使用。资料站仅提供事实。
+export const companies = {"核金重构":"855","和模线":"930","酋长大陆":"1457","无限维度":"1012","将魂姬":"571","模寿":"694","藏道模型":"835","御模道":"387","橘猫工业":"411","蜗之壳":"544","无限新星":"961"} as const;
+export const modelBrands = ["摩动核","万代","寿屋","藏玩阁",...Object.keys(companies)] as const;
+
+export const collectedSchema = z.object({
+  kit: z.object({
+    id: z.string().regex(/^auto[a-f0-9]{11}$/),
+    name: z.string().min(1).max(60).regex(/^[^<>\r\n]+$/),
+    brand: z.enum(modelBrands),
+    grade: z.enum(["HG","MG","MGEX","PG","RG","other"]), productType: z.enum(["拼装","成品"]),
+    productNo: z.string().regex(/^(?:MN[PQ]-XH\d+[A-Z]*|\d{7})$/).optional(),
+    aliases: z.string().max(160).optional(),
+    englishName: z.string().max(160).optional(),
+    scale: z.string().regex(/^1\/[1-9]\d{0,3}$/).optional(),
+    sourceUrl: z.string().url(),
+  }).strict(),
+  image: z.string().optional(),
+  imagePage: z.string().optional(),
+}).transform(({kit,image,imagePage}): {kit:typeof kit; image?:string; imagePage?:string} => {
+  // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
+  return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
+}).refine(({kit,image,imagePage}) => {
+  const {brand,sourceUrl,productNo,grade} = kit;
+  if (brand === "万代" && kit.productType === "成品") return grade==="other" && !imagePage && !productNo
+    && kit.name.startsWith("FW GUNDAM CONVERGE CORE ")
+    && /^https:\/\/www\.bandai\.co\.jp\/candy\/products\/\d{4}\/\d+\.html$/.test(sourceUrl)
+    && /^https:\/\/www\.bandai\.co\.jp\/candy\/published\/bnc_files\/product\/\w+\/\w+-product-main\.jpg$/.test(image ?? "");
+  if (brand === "万代") return kit.productType === "拼装" && /^\d{7}$/.test(productNo ?? "")
+    && /^https:\/\/manual\.bandai-hobby\.net\/menus\/detail\/\d+$/.test(sourceUrl)
+    && (imagePage
+      ? /^https:\/\/www\.bandaispirits\.co\.jp\/products\/search\/detail\.php\?prd_id=\d+&grp_id=5325$/.test(imagePage)
+        && /^https:\/\/bandai-a\.akamaihd\.net\/bc\/img\/model\/b\/\d+_1\.jpg$/.test(image ?? "")
+      : /^https:\/\/bandai-hobby\.net\/images\/\d{1,7}(?:_\w+)?\.jpe?g$/i.test(image ?? ""));
+  if (imagePage) return false;
+  if (grade !== "other") return false;
+  if (brand === "摩动核") return /^MN[PQ]-XH\d+[A-Z]*$/.test(productNo ?? "")
+    && /^https:\/\/www\.mdhtoy\.com\/MN[PQ]\/\d+\.html$/.test(sourceUrl)
+    && /^https:\/\/www\.mdhtoy\.com\/static\/upload\/image\/[\d/]+\.(png|jpe?g|webp)$/i.test(image ?? "");
+  if (productNo) return false;
+  if (brand === "寿屋") return /^https:\/\/kotobukiya-us\.com\/products\/\d+$/.test(sourceUrl)
+    && /^https:\/\/kotobukiya-us\.com\/cdn\/shop\/files\/[\w.%+-]+\.(?:png|jpe?g|webp)\?v=\d+&width=\d+$/i.test(image ?? "");
+  if (brand === "藏玩阁") return /^https:\/\/www\.cangtoys\.com\/products\/\w+\.html$/.test(sourceUrl)
+    && /^https:\/\/www\.cangtoys\.com\/resource\/images\/\w+\.(?:jpg|png)$/i.test(image ?? "");
+  return Object.hasOwn(companies,brand) && /^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(sourceUrl);
+});
+
+export const snapshotSchema = z.object({
+  cursors: z.record(z.string(),z.number().int().min(2).max(9999)).optional(),
+  updated: z.iso.datetime(), news: z.array(newsSchema), products: z.array(collectedSchema),
+});
+export type ModelSnapshot = z.infer<typeof snapshotSchema>;
+
+type Issue = {url:string; reason:string; name?:string};
+export type SyncReport = {
+  updated:string;
+  manufacturers:Array<{brand:string; total:number; added:number; missing:{id:string;name:string}[]; review:Issue[]; errors:Issue[]}>;
+};

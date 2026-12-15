@@ -8,6 +8,7 @@
  * - 展柜为双核心之一：常驻品牌红高亮（--accent），与底导航 accent 呼应
  * - 移动端两套组件整体由 CSS 隐藏，走小红书式底部导航
  */
+import { isNavSection } from "@/lib/navSection";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -17,11 +18,6 @@ import { useAuth } from "@/features/auth/useAuth";
 import { navItems } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
-/** 判断某导航项是否处于激活状态（按路由前缀匹配） */
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 /** B 站式搜索框：回车 / 点击按钮提交，跳首页并按关键词过滤。
  *  11-16 起独立导出挂顶栏中栏（绝对居中），不再跟随左导航流式排布。 */
@@ -61,7 +57,7 @@ export function TopNav() {
       {navItems
         .filter((item) => item.key !== "publish" && item.key !== "me")
         .map((item) => {
-          const active = isActive(pathname, item.href);
+          const active = isNavSection(pathname, item.href);
           /* 展柜：核心功能常驻高亮，选中时叠加 active 加粗 */
           const accent = item.key === "cabinet";
           return (
@@ -93,6 +89,7 @@ export function TopNav() {
  * 首屏（未 ready）与 SSR 均落到默认图标分支，客户端 useEffect 后再切换，无水合不一致。
  */
 export function TopNavActions() {
+  const current = isNavSection(usePathname() ?? "/", "/me") ? "page" : undefined;
   const { user, isLoggedIn, loggedOut } = useAuth();
   return (
     <div className="lm-topnav-actions">
@@ -101,7 +98,7 @@ export function TopNavActions() {
         投稿
       </Link>
       {isLoggedIn && user ? (
-        <Link href="/me" className="lm-topnav__avatar" aria-label="我的" style={{ overflow: "hidden" }}>
+        <Link href="/me" className="lm-topnav__avatar" aria-label="我的" aria-current={current} style={{ overflow: "hidden" }}>
           <Cover cover={user.avatar} height={34} artSize={16} />
         </Link>
       ) : loggedOut ? (
@@ -110,7 +107,7 @@ export function TopNavActions() {
           登录
         </Link>
       ) : (
-        <Link href="/me" className="lm-topnav__avatar" aria-label="我的">
+        <Link href="/me" className="lm-topnav__avatar" aria-label="我的" aria-current={current}>
           <IconUser size={18} strokeWidth={1.8} />
         </Link>
       )}

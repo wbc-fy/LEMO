@@ -86,8 +86,8 @@ test.describe("A/B 账号切换", () => {
 
     // ---------- 以下全部是站内客户端导航，不做整页 goto/reload ----------
     await openMe(page);
-    page.once("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: "退出登录" }).click();
+    await page.getByRole("dialog").getByRole("button", {name:"确认退出"}).click();
     await expect(page).toHaveURL(/\/$/);
 
     await openMe(page); // 登出态「我的」→ 登录引导

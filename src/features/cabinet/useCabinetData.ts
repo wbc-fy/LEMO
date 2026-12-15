@@ -27,6 +27,7 @@
  *      「筛选后为空」与「展柜本来就空」判定错位，也会随翻页增长。
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -120,6 +121,7 @@ export interface CabinetDataApi {
   /* ---- 操作 ---- */
   onAdded: (item: OwnedModel) => void;
   /** 批次3：编辑保存后按 id 替换列表项，并关闭编辑/详情抽屉 */
+  onKitUpdated: (item: OwnedModel) => void;
   onUpdated: (item: OwnedModel) => void;
   /** 批次5⑤（批次13④ 多图升级）：虚拟收藏「管理图片」保存后按 id 原地替换
    *  （saveVirtualPhotos 返回带 photos/cover.url 的副本） */
@@ -391,7 +393,7 @@ export default function useCabinetData({
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
       if (!pinKey || model.ownerId !== owner.id) return;
-      if (!window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) return;
+      if (!await confirmAction("删除藏品", `删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id);
         setModels((list) => list.filter((m) => m.id !== model.id));
@@ -527,6 +529,10 @@ export default function useCabinetData({
     setDetailModel,
     editingModel,
     onAdded,
+    onKitUpdated: (item: OwnedModel) => {
+      setModels(list => list.map(m => m.id === item.id ? item : m));
+      setDetailModel(current => current?.id === item.id ? item : current);
+    },
     onUpdated,
     onVirtualUpdated,
     onDeleted,

@@ -5,7 +5,7 @@
  * 旧行为：论坛 20 条帖子行 + 官方 5 张组织卡在首屏就渲染（display:none 隐藏），
  * 客户端还要为它们取数/水合。新行为沿用「关注」频道语义：
  *   - 首屏只有发现流；
- *   - 第一次点开论坛/官方才挂载（动态 import），之后切走不卸载 —— 状态与滚动位置保留。
+ *   - 第一次点开资讯/官方才挂载（动态 import），之后切走不卸载 —— 状态与滚动位置保留。
  *
  * 说明：这里把 next/dynamic 打桩成同步占位，专注验证 HomeTabs 的 visited 门控；
  * 真实的代码分割与字节数由 scripts/perf/home-bundle.mjs 验证。
@@ -51,22 +51,24 @@ const { default: HomeTabs } = await import("../../src/features/feed/HomeTabs");
 afterEach(() => cleanup());
 
 describe("首页非首屏频道首次访问才挂载", () => {
-  it("首屏只渲染发现流，论坛/官方不挂载", () => {
+  it("首屏只渲染发现流，资讯/官方不挂载", () => {
     const { container } = render(createElement(HomeTabs, { plazaInitial: emptyPage, ads: [] }));
     expect(container.querySelector("#lm-panel-plaza [data-plaza]")).toBeTruthy();
-    expect(container.querySelector("#lm-panel-forum [data-dynamic]")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "论坛" })).toBeNull();
+    expect(container.querySelector("#lm-panel-forum")).toBeNull();
+    expect(container.querySelector("#lm-panel-news [data-dynamic]")).toBeNull();
     expect(container.querySelector("#lm-panel-official [data-dynamic]")).toBeNull();
   });
 
-  it("点开论坛才挂载；切走不卸载（display:none 保留状态与滚动位置）", () => {
+  it("点开资讯才挂载；切走不卸载（display:none 保留状态与滚动位置）", () => {
     const { container } = render(createElement(HomeTabs, { plazaInitial: emptyPage, ads: [] }));
-    const forum = container.querySelector("#lm-panel-forum") as HTMLElement;
-    fireEvent.click(screen.getByRole("tab", { name: "论坛" }));
-    expect(forum.querySelector("[data-dynamic]")).toBeTruthy();
-    expect(forum.style.display).toBe("block");
+    const news = container.querySelector("#lm-panel-news") as HTMLElement;
+    fireEvent.click(screen.getByRole("tab", { name: "资讯" }));
+    expect(news.querySelector("[data-dynamic]")).toBeTruthy();
+    expect(news.style.display).toBe("block");
     fireEvent.click(screen.getByRole("tab", { name: "发现" }));
-    expect(forum.querySelector("[data-dynamic]")).toBeTruthy();
-    expect(forum.style.display).toBe("none");
+    expect(news.querySelector("[data-dynamic]")).toBeTruthy();
+    expect(news.style.display).toBe("none");
   });
 
   it("点开官方才挂载官方列表", () => {

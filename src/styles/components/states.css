@@ -97,3 +97,15 @@
   max-width: 320px;
 }
 
+
+.lm-empty__text, .lm-error-box__desc {
+  max-width: min(100%, 22rem); line-height: 1.6; text-wrap: pretty; overflow-wrap: anywhere;
+}
+.lm-empty__icon, .lm-error-box__icon {
+  width: 4rem; height: 4rem; border-radius: var(--lemo-radius-lg);
+}
+.lm-empty__icon { background: var(--lemo-surface-soft); }
+.lm-empty > :is(a,button), .lm-error-box > button { min-height: var(--lemo-touch-min); }
+@media (prefers-reduced-motion: reduce) {
+  .lm-skel::after { animation: none; content: none; }
+}

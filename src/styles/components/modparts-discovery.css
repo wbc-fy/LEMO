@@ -11,7 +11,7 @@
  *   桌面端沿用 ≥960 的 B 站式语言（透明卡 + 16:9），仅把列间距放到 24×16。
  * - 顶部：搜索框 44px（触控下限）浅灰胶囊、模块间距 12→8；
  *   tab 保持 44px 实体热区（复审整改撤掉了"40px + 伪元素外扩"的写法）。
- * - 瀑布流：列表接口不返回封面宽高，无法做无损不等高排布 → 保持固定 4:5
+ * - 瀑布流：列表接口不返回封面宽高，无法做无损不等高排布 → 保持固定 1:1
  *   （结论见 PR 报告，后续若接口补宽高再评估）。
  */
 
@@ -385,7 +385,7 @@
   .lm-discovery .lm-note__body {
     padding: var(--lemo-space-2) 0 0;
   }
-  /* 标题固定两行盒：单行标题也占两行高 → 全流卡高全等（与 4:5 封面配套） */
+  /* 标题固定两行盒：单行标题也占两行高 → 全流卡高全等（与 1:1 封面配套） */
   .lm-discovery .lm-note__title {
     line-height: 1.4;
     min-height: 2.8em;
@@ -433,15 +433,15 @@
 }
 
 /* ---------- 发现页骨架屏（响应式，与正式卡同版式） ----------
-   通用 SkeletonCard 固定 4:5，而发现页桌面卡（≥960）是 16:9；骨架若不同比，
+   通用 SkeletonCard 固定 1:1，而发现页桌面卡（≥960）是 16:9；骨架若不同比，
    数据到达时封面高度变化会把下方内容推开（CLS）。所以发现页自带一套骨架：
-   移动 4:5 / 桌面 16:9，圆角、网格间距、标题盒与作者行占位都对齐正式卡。
+   移动 1:1 / 桌面 16:9，圆角、网格间距、标题盒与作者行占位都对齐正式卡。
    组件见 ModPartDiscoverySkeleton.tsx；其他页面的 SkeletonCard 行为不变。 */
 .lm-discovery__skel {
   min-width: 0;
 }
 .lm-discovery__skel-cover {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1;
   border-radius: var(--lemo-radius-xs);
 }
 .lm-discovery__skel-body {
@@ -646,3 +646,109 @@
 .lm-filter-sheet__actions .lm-btn {
   width: 100%;
 }
+
+/* 市场按标准机体筛选，名称在窄屏留出取消按钮的位置。 */
+.lm-kit-row, .lm-kit-spec {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-kit-row {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  background: var(--lemo-bg);
+  border-radius: var(--lemo-radius-md);
+  justify-content: space-between;
+  margin-block: var(--lemo-space-2);
+}
+ .lm-kit-row strong { font-weight: 650; }
+.lm-kit-row { overflow-wrap: anywhere; }
+.lm-kit-spec {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+  margin-block: var(--lemo-space-1);
+}
+.lm-kit-spec strong {
+  padding-inline: var(--lemo-space-1);
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-text);
+  border-radius: var(--lemo-radius-xs);
+  white-space: nowrap;
+}
+@media (min-width: 960px) {
+  .lm-discovery > .lm-kit-trigger { max-width: 50%; }
+  .lm-discovery .lm-note--discovery .lm-cover--1-1 { aspect-ratio: 16 / 9; }
+}
+
+.lm-discovery__sortrow .lm-kit-trigger {
+  margin: 0 0 0 auto; background: transparent; padding: 0; flex: none;
+}
+.lm-discovery__sortrow .lm-kit-open { padding: 0; gap: var(--lemo-space-1); }
+.lm-discovery__sortrow .lm-kit-open span,
+.lm-discovery__sortrow .lm-kit-open svg:last-child { display: none; }
+.lm-discovery > .lm-kit-trigger { margin-block: 0; }
+.lm-part-sheet {
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
+  align-items: flex-start; gap: var(--lemo-space-1);
+  padding: var(--lemo-space-6) var(--lemo-space-3) var(--lemo-space-2);
+  color: var(--lemo-text);
+  background: repeating-linear-gradient(-45deg,transparent 0 9px,var(--lemo-border) 9px 10px);
+  border-radius: var(--lemo-radius-md);
+}
+.lm-part-sheet strong {
+  font-size: var(--lemo-fs-h2); line-height: 1.35; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
+.lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 959px) {
+  .lm-page--discovery .lm-discovery { gap: var(--lemo-space-1); }
+  .lm-discovery__sort { gap: var(--lemo-space-2); }
+  .lm-discovery__sortrow { gap: var(--lemo-space-1); }
+  .lm-discovery__cats { padding-bottom: var(--lemo-space-2); }
+}
+@media (max-width: 359px) {
+  .lm-discovery__sortrow .lm-kit-open svg { display: none; }
+}
+
+.lm-part-demo {
+  position: absolute;
+  bottom: var(--lemo-space-2);
+  right: var(--lemo-space-2);
+  padding: 2px 6px;
+  font-size: var(--lemo-fs-meta);
+  background: var(--lemo-surface-float);
+  color: var(--lemo-text-secondary);
+  border-radius: var(--lemo-radius-sm);
+  pointer-events: none;
+}
+.lm-part-byline {
+  flex-wrap: wrap;
+  row-gap: var(--lemo-space-1);
+}
+.lm-part-byline .lm-note__like { margin-left: auto; }
+.lm-part-visual .lm-part-sheet {
+  background: none;
+  padding-inline: var(--lemo-space-3);
+}
+.lm-part-visual .lm-part-sheet strong {
+  font-size: var(--lemo-fs-body);
+}
+.lm-discovery .lm-kit-spec { min-width: 0; }
+.lm-discovery .lm-kit-spec .lm-ellipsis-1 { min-width: 0; }
+@media (max-width: 359px) {
+  .lm-discovery .lm-part-byline .lm-note__avatar,
+  .lm-discovery .lm-kit-spec strong { display: none; }
+}
+
+.lm-note__author.lm-part-byline .lm-badge--verify {
+  font-size: 0;
+  gap: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  justify-content: center;
+}
+.lm-note__author.lm-part-byline .lm-note__name { min-width: 0; }
+.lm-note__author.lm-part-byline .lm-note__like { flex-wrap: nowrap; }

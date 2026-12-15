@@ -24,9 +24,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
+import { ModelSuggestions } from "@/features/kits/CabinetDiscovery";
 import Sheet from "@/components/ui/Sheet";
 import styles from "./detail.module.css";
-import { cabinetStatusMeta } from "@/lib/config";
+import { CabinetKitPicker } from "@/features/modparts/KitMarket";
+import { cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
@@ -42,6 +44,7 @@ interface ModelDetailSheetProps {
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
+  onKitUpdated?: (item: OwnedModel) => void;
   onEdit?: (model: OwnedModel) => void;
   onDelete?: (model: OwnedModel) => void;
 }
@@ -52,6 +55,7 @@ export default function ModelDetailSheet({
   onSelect,
   onClose,
   canEdit,
+  onKitUpdated,
   onEdit,
   onDelete,
 }: ModelDetailSheetProps) {
@@ -249,9 +253,15 @@ export default function ModelDetailSheet({
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
           )}
-          {model.buildLog?.length ? (
+          {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
+            <>
+              <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
+              {model.kitId && <ModelSuggestions id={model.kitId} />}
+            </>
+          )}
+          {canEdit && user?.id === model.ownerId && model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
-              <span className="lm-field__label">制作日志</span>
+              <span className="lm-field__label">制作日志 · 仅自己可见</span>
               {model.buildLog.map((line, i) => (
                 <span key={i} className="lm-meta">· {line}</span>
               ))}

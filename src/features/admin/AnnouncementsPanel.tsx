@@ -10,6 +10,7 @@
  * 表单取舍：标题+正文+置顶勾选的轻量表单，不上 react-hook-form（同 WordsPanel 理由）。
  * maxLength 为 UI 层约定（DB text 字段未设限）：标题 60 / 正文 500。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import { IconMegaphone, IconTrash } from "@/components/ui/Icons";
@@ -86,7 +87,7 @@ export default function AnnouncementsPanel() {
   };
 
   const onDelete = async (a: Announcement) => {
-    if (!window.confirm(`确认删除公告「${a.title}」？若其在首页横幅展示中，删除后用户下次访问首页即下线。`)) return;
+    if (!await confirmAction("删除公告", `确认删除公告「${a.title}」？若其在首页横幅展示中，删除后用户下次访问首页即下线。`)) return;
     setDeletingId(a.id);
     try {
       await deleteAnnouncement(a.id);
