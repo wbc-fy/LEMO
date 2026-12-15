@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, rename, rmdir, stat, unlink } from "node:fs
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mockKits } from "../src/lib/mock/modparts.ts";
-import { catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
+import { candyCatalog, candyUrl, catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
 import { companies, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
 import { brands, download, companyLinks, hpoiProduct, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
 
@@ -81,6 +81,12 @@ async function run(depth) {
       for(const row of rows) await attempt(row.kit.sourceUrl,()=>accept(row));
     });
   }
+  current="万代";
+  await attempt(candyUrl,async()=>{
+    const rows=candyCatalog(await download(candyUrl));
+    sources++;
+    for(const row of rows) await attempt(row.kit.sourceUrl,()=>accept(row));
+  });
   const cursors={...state.cursors};
   for(const feed of catalogs){
     current=feed.brand;

@@ -3,13 +3,14 @@
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
+import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
 import type { KitPreviews, KitPreview } from "@/lib/kitPreviews";
 import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
@@ -17,13 +18,13 @@ import { IconChevronLeft, IconWrench, IconShare, IconSearch, IconChevronRight, I
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { kitPosts } from "@/lib/api/posts/queries";
 import { kitUrl } from "@/lib/kitMarket";
 import { pb } from "@/lib/pocketbase";
 import type { Kit, Post } from "@/lib/types";
 
-const blank = { productType: "", keyword: "", grade: "", brand: "", scale: "" };
+const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
 function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: KitPreview }) {
   const [broken, setBroken] = useState<string>();
@@ -82,6 +83,8 @@ export function Library({ request, previews }: { request?: string; previews:KitP
   const [rows, setRows] = useState<Kit[]>([]);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
+  const cache = useRef<{ brand:string; retry:number; task:ReturnType<typeof brandCatalog> } | null>(null);
+  const [lines,setLines] = useState<[string,number][]>([]);
   const [suggest, setSuggest] = useState(request);
   const [retry, setRetry] = useState(0);
   const owned = useCabinetKits();
@@ -89,16 +92,39 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     let active = true;
     setState("loading");
     if (page === 1) setRows([]);
+    async function load() {
+      if (!query.brand) return searchKits({ ...query, catalog:true }, page);
+      if (cache.current?.brand!==query.brand || cache.current.retry!==retry) {
+        cache.current={brand:query.brand,retry,task:brandCatalog(query.brand)};
+      }
+      const {kits,local}=await cache.current.task;
+      if (!active) return;
+      setLines(lineCounts(kits));
+      const result=brandResults(kits,query,page);
+      if (local) return result;
+      return {total:result.total,items:await kitsByIds(result.items.map(k=>k.id))};
+    }
     const timer = setTimeout(() => {
-      searchKits({ ...query, catalog:true }, page).then(result => {
-        if (!active) return;
+      load().then(result => {
+        if (!result || !active) return;
         setRows(old => page === 1 ? result.items : [...old,...result.items]);
         setTotal(result.total);
         setState("ready");
       }).catch(() => { if (active) setState("error"); });
-    }, 250);
+    }, query.keyword ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
   }, [query,page,retry]);
+
+  function changeBrand(brand:string) {
+    if (brand===query.brand) return;
+    cache.current=null;
+    setLines([]);
+    setPage(1);
+    setQuery({...blank,brand,keyword:query.keyword});
+  }
+  const grades=<ChoiceMenu label="等级" value={query.grade} active={!!query.grade}
+    options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
+    onChange={grade => { setPage(1); setQuery({ ...query, grade }); }} />;
 
   return <main className="lm-page lm-library">
     <div className="lm-library-head">
@@ -108,13 +134,13 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />
     <div className="lm-library-controls">
-      <ScanCode found={keyword => { setPage(1); setQuery({ ...blank, keyword }); }} />
+      <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
       <ChoiceMenu label="厂商" value={query.brand} active={!!query.brand}
         options={[{value:"",label:"全部厂商"},...modelBrands]}
-        onChange={brand => { setPage(1); setQuery({ ...query, brand }); }} />
-      <ChoiceMenu label="等级" value={query.grade} active={!!query.grade}
-        options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
-        onChange={grade => { setPage(1); setQuery({ ...query, grade }); }} />
+        onChange={changeBrand} />
+      {query.brand ? <ChoiceMenu key={query.brand} label="产品线" value={query.line} active={!!query.line}
+        options={[{value:"",label:"全部产品线"},...lines.map(([value,count])=>({value,label:value,count}))]}
+        onChange={line=>{setPage(1);setQuery({...query,line,grade:"",productType:""});}} /> : grades}
     </div>
     <div className="lm-library-tabs">
       {["","拼装","成品"].map(productType =>
@@ -122,6 +148,7 @@ export function Library({ request, previews }: { request?: string; previews:KitP
           aria-pressed={productType === query.productType} onClick={() => { setPage(1); setQuery({ ...query, productType }); }}>
           {productType || "全部"}
         </button>)}
+      {query.brand==="万代" && (!query.line || query.line==="高达") && grades}
     </div>
     <p role="status" className="lm-meta">{state === "loading" ? "查询中…" : state === "error" ? "暂时无法查询" : total ? "共 " + total + " 款" : "没有匹配的商品，试试其他名称或申请收录"}</p>
     <div className="lm-library-grid">{rows.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
@@ -156,7 +183,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
   if (!kit) return <main className="lm-page lm-library"><p role="status">{message}</p><Link href="/kits">返回模型库</Link></main>;
   const buy = purchase(kit);
   const facts = [
-    ["厂商",kit.brand], ["产品类型",kit.productType], ["比例",kit.scale], ["等级",kit.grade === "other" ? "" : kit.grade],
+    ["厂商",kit.brand], ["产品线",kitLines(kit).filter(line=>line!=="其他系列").join(" · ")], ["产品类型",kit.productType], ["比例",kit.scale], ["等级",kit.grade === "other" ? "" : kit.grade],
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",kit.productNo],
     ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],

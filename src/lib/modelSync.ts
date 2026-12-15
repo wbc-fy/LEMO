@@ -31,6 +31,10 @@ export const collectedSchema = z.object({
   return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
 }).refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
+  if (brand === "万代" && kit.productType === "成品") return grade==="other" && !imagePage && !productNo
+    && kit.name.startsWith("FW GUNDAM CONVERGE CORE ")
+    && /^https:\/\/www\.bandai\.co\.jp\/candy\/products\/\d{4}\/\d+\.html$/.test(sourceUrl)
+    && /^https:\/\/www\.bandai\.co\.jp\/candy\/published\/bnc_files\/product\/\w+\/\w+-product-main\.jpg$/.test(image ?? "");
   if (brand === "万代") return kit.productType === "拼装" && /^\d{7}$/.test(productNo ?? "")
     && /^https:\/\/manual\.bandai-hobby\.net\/menus\/detail\/\d+$/.test(sourceUrl)
     && (imagePage

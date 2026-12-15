@@ -31,6 +31,17 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(grade).toBeFocused();
   await page.getByRole("button",{name:"厂商，全部厂商"}).click();
   await page.getByRole("menuitemradio",{name:"核金重构"}).click();
+  await page.getByRole("button",{name:"产品线，全部产品线"}).click();
+  await page.getByRole("menuitemradio",{name:"王者荣耀",exact:true}).click();
+  await expect(page.locator(".lm-library-card")).toHaveCount(2);
+  await page.getByRole("button",{name:"厂商，核金重构"}).click();
+  await page.getByRole("menuitemradio",{name:"和模线",exact:true}).click();
+  await page.getByRole("button",{name:"产品线，全部产品线"}).click();
+  await expect(page.getByRole("menuitemradio",{name:"超限零点"})).toBeVisible();
+  await expect(page.getByRole("menuitemradio",{name:"王者荣耀"})).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"厂商，和模线"}).click();
+  await page.getByRole("menuitemradio",{name:"核金重构",exact:true}).click();
   await page.getByRole("button",{name:"成品",exact:true}).click();
   await expect(page.locator(".lm-library-card")).toHaveCount(4);
   const png = await page.evaluate(() => {

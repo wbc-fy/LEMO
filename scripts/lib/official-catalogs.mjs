@@ -2,6 +2,7 @@ import { collectedSchema } from "../../src/lib/modelSync.ts";
 import { product } from "./model-sources.mjs";
 
 // URL 只从固定的厂商目录构造。每轮查首页，同时按游标回填一页历史商品。
+export const candyUrl = "https://www.bandai.co.jp/candy/brand/brand99/index.html";
 const manual = "https://manual.bandai-hobby.net";
 const koto = "https://kotobukiya-us.com";
 const cang = "https://www.cangtoys.com";
@@ -79,4 +80,18 @@ export function bandaiCover(row,html) {
   }
   if(matches.length!==1) throw Error("商品图未匹配或有多个版次");
   return collectedSchema.parse({...row,...matches[0]});
+}
+
+// 单体食玩按成品收录；整弹、组合装以及联动套装不拆成虚构单品。
+export function candyCatalog(html) {
+  if (!html.includes("<title>FW GUNDAM CONVERGE｜バンダイ キャンディ公式サイト")) throw Error("食玩目录不匹配");
+  const rows=[];
+  for (const [,sourceUrl,image,title] of html.matchAll(/<a href="(https:\/\/www\.bandai\.co\.jp\/candy\/products\/\d{4}\/\d+\.html)" class="hoverAction">\s*<span class="thumbImage thumbImageSquare"><img src="([^"]+)"[^>]+alt="(FW GUNDAM CONVERGE CORE [^"]+)"/g)) {
+    if (/セット|＆|&amp;|コラボ/.test(title) || title.length>60) continue;
+    const name=clean(title);
+    const aliases = "万代食玩 高达 BANDAI CANDY " + (name.includes("サイコ・ガンダム") ? "精神力高达" : name.includes("フルアーマーZZ") ? "全装甲ZZ高达" : "");
+    rows.push(product({brand:"万代",name,sourceUrl,productType:"成品",aliases:aliases.trim()},image));
+  }
+  if (!rows.length) throw Error("未匹配单体食玩");
+  return rows;
 }

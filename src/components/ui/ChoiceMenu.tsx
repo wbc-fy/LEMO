@@ -3,7 +3,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { IconCheck, IconChevronRight } from "./Icons";
 
-type Choice = string | { value: string; label: string };
+type Choice = string | { value: string; label: string; count?: number };
 
 interface Props {
   label: string;
@@ -18,7 +18,7 @@ interface Props {
 
 /** 抽屉内也使用同一套非模态单选菜单，不再叠加 Sheet。 */
 export default function ChoiceMenu({ label, value, options, onChange, id, errorId, onBlur, active }: Props) {
-  const items = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
+  const items: Exclude<Choice,string>[] = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
   const current = items.find(item => item.value === value)?.label ?? value;
   return <Menu.Root modal={false}>
     <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
@@ -31,6 +31,7 @@ export default function ChoiceMenu({ label, value, options, onChange, id, errorI
         <Menu.RadioGroup value={value} onValueChange={onChange}>
           {items.map(item => <Menu.RadioItem className="lm-choice-item" key={item.value} value={item.value}>
             {item.label}
+            {item.count!==undefined && <small aria-hidden="true" className="lm-choice-count">{item.count} 款</small>}
             <Menu.ItemIndicator><IconCheck size={17} strokeWidth={2.4} /></Menu.ItemIndicator>
           </Menu.RadioItem>)}
         </Menu.RadioGroup>

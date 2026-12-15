@@ -10,8 +10,8 @@ export async function localKitPreviews() {
   const previews = readKitPreviews(host, backend, process.env.LEMO_LOCAL_KIT_PREVIEWS, products.map(p => p.kit));
   for (const { kit, image, imagePage } of products) {
     // 独立核对的商品图优先于目录图，旧版说明书缩略图无法在站内加载。
-    if (previews[kit.id] || !image || (kit.brand === "万代" && !imagePage)) continue;
-    previews[kit.id] = { image, page:imagePage ?? kit.sourceUrl, site:imagePage ? "BANDAI SPIRITS" : kit.brand };
+    if (previews[kit.id] || !image || (kit.sourceUrl?.startsWith("https://manual.bandai-hobby.net/") && !imagePage)) continue;
+    previews[kit.id] = { image, page:imagePage ?? kit.sourceUrl, site:imagePage ? "BANDAI SPIRITS" : kit.brand === "万代" ? "万代食玩" : kit.brand };
   }
   return previews;
 }

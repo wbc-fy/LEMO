@@ -1,3 +1,4 @@
+import { kitLines } from "../../kitLines";
 import { kitCodes } from "../../kitProduct";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
@@ -83,4 +84,21 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
   }
   const index = new Map(rows.map(row => [row.id, row]));
   return unique.flatMap(id => index.get(id) ?? []);
+}
+
+// 选厂后只取该厂商的检索字段。先按全量索引分类，再为当前页加载图片及详情。
+export async function brandCatalog(brand:string) {
+  const local=!(await remoteBoot());
+  if (local && !isIntentionalMock()) throw new Error("机体库暂不可用");
+  const kits=local
+    ? (await localCatalog()).filter(k=>k.brand===brand && !!k.sourceUrl)
+    : parseRows(kitSchema,await pb().collection("kits").getFullList({
+      filter:"brand="+q(brand),fields:["id","sourceUrl",...fields].join(","),sort:"name,id",requestKey:rk(),
+    }));
+  return {brand,kits,local};
+}
+
+export function brandResults(kits:Kit[],query:KitQuery & {line:string},page:number) {
+  const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matchesKit(k,query));
+  return {items:rows.slice((page-1)*KIT_PAGE_SIZE,page*KIT_PAGE_SIZE),total:rows.length};
 }
