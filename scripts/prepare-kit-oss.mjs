@@ -12,11 +12,10 @@ if (fs.readdirSync(out).length) throw Error("请使用新的空批次目录");
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const catalog = {};
 const checks = [];
-for (const { id, name, brand, productNo, site, page, format, sha256, list } of JSON.parse(fs.readFileSync(path.join(input,"index.json"), "utf8"))) {
-  if (!/^[a-z0-9]{15}$/.test(id) || catalog[id] || !["jpeg","png","webp"].includes(format) ||
-    !site?.trim() || new URL(page).protocol !== "https:" || /hpoi/i.test(page)) throw Error("型号或出处无效");
-  const original = fs.readFileSync(path.join(input, id + ".original." + format));
-  const thumb = fs.readFileSync(path.join(input, id + ".list.webp"));
+function pack(id, stem, { format, sha256, list }) {
+  if (!["jpeg","png","webp"].includes(format)) throw Error("图片格式无效 " + stem);
+  const original = fs.readFileSync(path.join(input, stem + ".original." + format));
+  const thumb = fs.readFileSync(path.join(input, stem + ".list.webp"));
   const kind = b => b.subarray(0,3).toString("hex") === "ffd8ff" ? "jpeg" :
     b.subarray(0,8).toString("hex") === "89504e470d0a1a0a" ? "png" :
     b.toString("ascii",0,4) === "RIFF" && b.toString("ascii",8,12) === "WEBP" ? "webp" : "";
@@ -27,9 +26,18 @@ for (const { id, name, brand, productNo, site, page, format, sha256, list } of J
     fs.writeFileSync(path.join(out,key),bytes,{ flag:"wx" });
     checks.push(hash(bytes) + "  " + key);
   }
-  catalog[id] = { name, brand, productNo, site, page, file };
+  return file;
+}
+
+for (const row of JSON.parse(fs.readFileSync(path.join(input,"index.json"), "utf8"))) {
+  const { id, name, brand, productNo, site, page, gallery = [], info } = row;
+  if (!/^[a-z0-9]{15}$/.test(id) || catalog[id] || !Array.isArray(gallery) || gallery.length > 8 ||
+    !site?.trim() || new URL(page).protocol !== "https:" || /hpoi/i.test(page)) throw Error("型号或出处无效");
+  const file = pack(id, id, row);
+  const extra = gallery.map((pic, index) => pack(id, id + "." + (index + 1), pic));
+  catalog[id] = { name, brand, productNo, site, page, file, ...(extra.length ? {gallery:extra} : {}), info };
 }
 const raw = JSON.stringify(catalog);
-fs.writeFileSync(path.join(dest,"catalog-oss.json"),raw);
+fs.writeFileSync(path.join(dest,"catalog-gallery.json"),raw);
 fs.writeFileSync(path.join(dest,"checks.txt"),checks.join("\n")+"\n");
 console.log("型号",Object.keys(catalog).length,"文件",checks.length,"清单 SHA256",hash(raw));
