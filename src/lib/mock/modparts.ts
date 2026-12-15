@@ -3,6 +3,7 @@
  * 远程真实行走 PB id（mod_part_kits 以 PB id 为连接键，见 api/modparts.ts 头注），
  * 与 mock 的 k1/mp1 天然不撞，不做 legacyId 同 id 映射。
  */
+import { findUserById } from "./users";
 import type { DesignerShop, Kit, ModPart } from "../types";
 
 export const mockKits: Kit[] = [
@@ -57,27 +58,32 @@ export const mockKits: Kit[] = [
   { id: "k3", name: "黎明骑士 DK-11", brand: "曜石模型", grade: "RG", scale: "1/144", intro: "梯度演示：高细节档" },
 ];
 
+/** 仅离线样例使用生成示意图，真实改件只读设计师提供的效果图。 */
+function demoPhoto(id: string) {
+  const url = "/demo-parts/" + id + ".webp";
+  return [{ filename: id + ".webp", url, urlLg: url, urlFull: url }];
+}
+
 export const mockModParts: ModPart[] = [
   {
     id: "mp1", authorId: "u1", title: "LM-01 改件头雕·刻线重制",
     intro: "替换式头雕，含两种表情与天线刻线加深", license: "online",
     category: "高达/机甲",
-    kitIds: ["k1"], effectPhotos: [],
-    glbKey: "demo/lm01-head.glb", pieceCount: 12,
+    kitIds: ["k1"], effectPhotos: demoPhoto("mp1"), authorAvatar: findUserById("u1")?.avatar,
     fitText: "星空侦察机甲 LM-01、MG 独角兽",
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },
   {
     id: "mp2", authorId: "u2", title: "GX-07 肩甲展翼升级件",
-    category: "手办/雕像",
-    license: "display", kitIds: ["k2", "k3"], effectPhotos: [],
+    category: "高达/机甲",
+    license: "display", kitIds: ["k2", "k3"], effectPhotos: demoPhoto("mp2"), authorAvatar: findUserById("u2")?.avatar,
     authorName: "铁甲马师傅", authorHandle: "iron-ma",
   },
   {
     id: "mp3", authorId: "u1", title: "LM-01 背包推进器改件",
-    intro: "开源共享件，原始文件可直接下载", license: "original",
+    intro: "双推进器背包设计，金色外壳搭配深灰喷口。", license: "original",
     category: "高达/机甲",
-    kitIds: ["k1"], effectPhotos: [],
+    kitIds: ["k1"], effectPhotos: demoPhoto("mp3"), authorAvatar: findUserById("u1")?.avatar,
     fitText: "LM-01 全系通用",
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,
   },

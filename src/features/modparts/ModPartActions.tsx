@@ -11,10 +11,10 @@
  */
 import { useEffect, useState } from "react";
 
+import { useToast } from "@/components/ui/Toast";
 import Button from "@/components/ui/Button";
-import { IconChevronRight } from "@/components/ui/Icons";
+import DesignerShops from "@/features/profile/DesignerShops";
 import { fetchModMagnitudes, fetchModPlayUrl, reportModEvent } from "@/lib/api/modparts";
-import { shopPlatformMeta } from "@/lib/config";
 import type { DesignerShop, ModPartLicense } from "@/lib/types";
 
 const DOWNLOAD_LABEL: Record<string, string> = {
@@ -33,6 +33,7 @@ export function ModPartDownload({
   processedKey?: string;
 }) {
   const [mag, setMag] = useState("");
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let dead = false;
@@ -61,7 +62,7 @@ export function ModPartDownload({
     setBusy(true);
     const r = await fetchModPlayUrl(partId, license === "original" ? "original" : "processed");
     setBusy(false);
-    if (!r.ok) return;
+    if (!r.ok) { toast.show(r.error || "下载暂时不可用，请稍后重试", "error"); return; }
     reportModEvent(partId, "download", license);
     window.location.href = r.link.url;
   };
@@ -90,41 +91,7 @@ export function ModPartShops({ partId, shops }: { partId: string; shops: Designe
 
   return (
     <>
-      <div>
-        {/* R-14：needsReview 行（改过 url 未复核）只展示标记，不渲染可点击外链 */}
-        {shops.filter((s) => s.status !== "disabled").map((s, i) => (
-          <div key={s.id}>
-            {i > 0 ? <div className="lm-panel__divider" /> : null}
-            {s.needsReview ? (
-              <div
-                className="lm-list-item lm-row--between"
-                aria-label={`小店：${s.label || shopPlatformMeta[s.platform].label}（链接待复核，暂不可跳转）`}
-              >
-                <span className="lm-ellipsis-1">{s.label || shopPlatformMeta[s.platform].label}</span>
-                <span className="lm-row" style={{ gap: 4 }}>
-                  <span className="lm-badge lm-badge--neutral">待复核</span>
-                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[s.platform].label}</span>
-                </span>
-              </div>
-            ) : (
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="lm-list-item lm-row--between"
-                aria-label={`前往小店：${s.label || shopPlatformMeta[s.platform].label}（站外链接，新窗口打开）`}
-                onClick={() => reportModEvent(partId, "jump", s.url)}
-              >
-                <span className="lm-ellipsis-1">{s.label || shopPlatformMeta[s.platform].label}</span>
-                <span className="lm-row" style={{ gap: 4 }}>
-                  <span className="lm-badge lm-badge--neutral">{shopPlatformMeta[s.platform].label}</span>
-                  <IconChevronRight size={16} strokeWidth={2} />
-                </span>
-              </a>
-            )}
-          </div>
-        ))}
-      </div>
+      <DesignerShops shops={shops} onVisit={url => reportModEvent(partId, "jump", url)} />
       <p className="lm-moddetail__foot">
         外链直达设计师自营小店，交易与售后由小店负责，平台不代售。
         {mag ? ` 累计 ${mag} 人次跳转。` : ""}

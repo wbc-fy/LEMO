@@ -8,6 +8,7 @@ import { ErrorBox } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
+import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
 import ReportSheet from "@/features/feed/ReportSheet";
 import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
@@ -32,6 +33,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [modId, setModId] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
   const actionTrigger = useRef<HTMLElement | null>(null);
@@ -121,7 +123,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
 
   const canDelete = (comment: PostComment) => Boolean(isLoggedIn && user && comment.authorId === user.id);
   const remove = async (comment: PostComment) => {
-    if (!canDelete(comment) || deleting.current.has(comment.id) || !window.confirm("删除这条评论？")) return;
+    if (!canDelete(comment) || deleting.current.has(comment.id)) return;
     deleting.current.add(comment.id);
     try {
       if (!await deleteComment(comment.id)) throw new Error("删除失败，请重试");
@@ -129,7 +131,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
       setTotal((n) => (n == null ? n : Math.max(0, n - 1)));
       toast.show("评论已删除", "info");
     } catch {
-      toast.show("删除失败，请重试", "error", () => void remove(comment));
+      toast.show("删除失败，请重试", "error", () => setDeleteId(comment.id));
     } finally {
       deleting.current.delete(comment.id);
     }
@@ -203,7 +205,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
                   <span suppressHydrationWarning>{timeAgo(comment.time)}</span>
                   <span className="lm-cmt__actions">
                     {canDelete(comment) ? (
-                      <button type="button" aria-label="删除评论" onClick={() => void remove(comment)}>删除</button>
+                      <button type="button" aria-label="删除评论" onClick={() => setDeleteId(comment.id)}>删除</button>
                     ) : (
                       <button type="button" aria-label="举报评论" onClick={(event) => {
                         actionTrigger.current = event.currentTarget;
@@ -265,10 +267,18 @@ export default function PartComments({ partId, initialCount }: { partId: string;
         onAction={() => {
           if (!modTarget) return;
           setModId(null);
-          if (canDelete(modTarget)) void remove(modTarget);
+          if (canDelete(modTarget)) setDeleteId(modTarget.id);
           else setReportId(modTarget.id);
         }}
       />
+      <ConfirmActionSheet open={Boolean(deleteId)} title="删除评论？"
+        message="这条评论删除后无法恢复。" action="确认删除"
+        onClose={() => setDeleteId(null)}
+        onConfirm={() => {
+          const target = comments.find(c => c.id === deleteId);
+          setDeleteId(null);
+          if (target) void remove(target);
+        }} />
       <ReportSheet
         open={Boolean(reportId)}
         onClose={() => setReportId(null)}

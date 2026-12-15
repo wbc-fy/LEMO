@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { bindCabinetKit, cabinetKitReferences } from "@/lib/api/cabinet";
 import KitSelector, { useKitRecords } from "./KitSelector";
-import { activeKitIds, kitLabel, kitUrl } from "@/lib/kitMarket";
+import { activeKitIds, kitUrl } from "@/lib/kitMarket";
 import type { Kit, OwnedModel } from "@/lib/types";
 
 const storageKey = (uid: string) => "lemo.cabinet.kits.v1." + uid;
@@ -72,16 +72,24 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
   );
 }
 
-export function KitEntries({ kits }: { kits: Kit[] }) {
+export function KitEntries({ kits, fitText }: { kits: Kit[]; fitText?: string }) {
   const owned = useCabinetKits();
   return (
-    <section aria-label="适配机体">
-      <h2 className="lm-field__label">适配机体 · 查看同款改件</h2>
-      {kits.map(k => (
-        <Link key={k.id} className="lm-kit-row" href={kitUrl(k.id)}>
-          <span>{owned.has(k.id) && <strong>展柜已关联 · </strong>}{kitLabel(k)}</span>
-          <IconChevronRight size={16} />
-        </Link>
+    <section className="lm-part-fit" aria-label="适配机体">
+      <h2 className="lm-section-title">适配机体</h2>
+      {fitText && <p>设计师说明 · {fitText}</p>}
+      {kits.map(kit => (
+        <div key={kit.id} className="lm-part-fit__item">
+          <div className="lm-part-fit__model">
+            <strong>{kit.name}</strong>
+            <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version].filter(Boolean).join(" · ")}</span>
+            {owned.has(kit.id) && <small>展柜已关联</small>}
+          </div>
+          <div className="lm-part-fit__links">
+            <Link href={"/kits/" + encodeURIComponent(kit.id)} aria-label={"模型档案：" + kit.name}>模型档案<IconChevronRight size={14} /></Link>
+            <Link href={kitUrl(kit.id)} aria-label={kit.name + "的同款改件"}>同款改件<IconChevronRight size={14} /></Link>
+          </div>
+        </div>
       ))}
     </section>
   );

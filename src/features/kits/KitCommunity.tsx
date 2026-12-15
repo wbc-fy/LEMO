@@ -25,7 +25,7 @@ async function loadPage(kitId: string, section: Section, page: number) {
       entries: result.parts.map(part => ({
         href: "/mod-parts/" + encodeURIComponent(part.id),
         title: part.title,
-        subtitle: [part.authorName, part.category, canPreviewModPart(part) && "3D 体验"].filter(Boolean).join(" · "),
+        subtitle: [part.effectPhotos[0]?.url.startsWith("/demo-parts/") && "AI 示意", part.authorName, part.category, canPreviewModPart(part) && "3D 体验"].filter(Boolean).join(" · "),
         cover: part.effectPhotos[0]?.url ? modPartCover(part) : undefined,
       })),
     };

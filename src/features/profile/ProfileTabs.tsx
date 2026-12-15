@@ -16,13 +16,12 @@
 import { useState } from "react";
 import Tabs from "@/components/ui/Tabs";
 import ChipRow from "@/components/ui/Chips";
-import { VerifyBadge } from "@/components/ui/Badges";
-import { IconChevronRight, IconFileText, IconGrid, IconHeart, IconShop } from "@/components/ui/Icons";
+import DesignerShops from "./DesignerShops";
+import { IconFileText, IconGrid, IconHeart } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import ModPartCard from "@/features/modparts/ModPartCard";
-import { shopPlatformMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import type { DesignerShop, ModPart, Post } from "@/lib/types";
 
@@ -64,45 +63,7 @@ export default function ProfileTabs({ notes, likes, parts, shops = [], official 
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      {shops.length > 0 && (
-        <section className="lm-profile-shops" aria-labelledby="profile-shops-title">
-          <div className="lm-profile-shops__head">
-            <IconShop size={20} strokeWidth={1.7} aria-hidden />
-            <h2 id="profile-shops-title">设计师店铺</h2>
-            {official && <VerifyBadge />}
-            <span className="lm-meta">{shops.length} 家</span>
-          </div>
-          <ul>
-            {shops.map(shop => {
-              const platform = shopPlatformMeta[shop.platform].label;
-              const name = shop.label || platform;
-              const content = (
-                <>
-                  {shop.label && shop.label !== platform && <span className="lm-badge lm-badge--neutral">{platform}</span>}
-                  <span className="lm-ellipsis-1">{name}</span>
-                </>
-              );
-              return (
-                <li key={shop.id}>
-                  {shop.needsReview ? (
-                    <div className="lm-profile-shops__row">
-                      {content}
-                      <span className="lm-meta">待复核</span>
-                    </div>
-                  ) : (
-                    <a href={shop.url} target="_blank" rel="noopener noreferrer"
-                      className="lm-profile-shops__row"
-                      aria-label={`前往小店：${name}（站外链接，新窗口打开）`}>
-                      {content}
-                      <IconChevronRight size={16} aria-hidden />
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <DesignerShops shops={shops} official={official} />
       <Tabs
         tabs={tabs}
         activeKey={tab}
