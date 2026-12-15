@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const fields =
-  "id,updated,name,brand,grade,scale,productType,productNo,machineCode,version,englishName,aliases,jan";
+  "id,updated,name,brand,grade,scale,productType,productNo,priceJpy,machineCode,version,englishName,aliases,jan";
 type Row = Record<string, string>;
 export type Kit = {
   id: string;
@@ -13,6 +13,9 @@ export type Kit = {
   brand: string;
   grade: string;
   scale: string;
+  productType: string;
+  productNo: string;
+  priceJpy: number | null;
   text: string;
   search: string;
 };
@@ -56,6 +59,9 @@ function indexKit(row: Row): Kit {
     brand,
     grade,
     scale,
+    productType: clean(row.productType),
+    productNo: clean(row.productNo),
+    priceJpy: /^[1-9][0-9]{0,6}$/.test(row.priceJpy) ? Number(row.priceJpy) : null,
     text,
     search: compact(
       [
