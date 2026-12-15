@@ -1,7 +1,8 @@
 import type { KitPreviews } from "./kitPreviews";
 
-/** 仅调整原站已带尺寸参数的商品缩略图。详情、署名与校验原文不变。 */
+/** 正式库使用同版本的 OSS 缩略图，原站尺寸参数仅限本机采集预览。 */
 export function listCover(image: string) {
+  if (image.startsWith("/api/kit-covers/")) return image.replace(/\.(jpg|png|webp)$/, "-thumb.webp");
   if (!image.startsWith("https://kotobukiya-us.com/cdn/shop/")) return image;
   return image.replace(/([?&]width=)460(?=&|$)/, (_, prefix: string) => prefix + "320");
 }
