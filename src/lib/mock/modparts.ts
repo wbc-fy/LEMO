@@ -76,7 +76,7 @@ export const mockModParts: ModPart[] = [
   {
     id: "mp3", authorId: "u1", title: "LM-01 背包推进器改件",
     intro: "开源共享件，原始文件可直接下载", license: "original",
-    category: "汽车",
+    category: "高达/机甲",
     kitIds: ["k1"], effectPhotos: [],
     fitText: "LM-01 全系通用",
     authorName: "朱雀流", authorHandle: "suzaku", authorOfficial: true,

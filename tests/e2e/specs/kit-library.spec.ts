@@ -17,6 +17,13 @@ test("条码定位商品，区分同机体其他版本，入柜后刷新保留",
   await expect(page.getByText("已保存，查看展柜", {exact:false})).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button",{name:"再入一盒"})).toBeVisible();
+  const community = page.getByRole("region", { name: "同款交流" });
+  for (const label of ["制作教程", "适配改件", "玩家作品"]) {
+    const choice = community.getByRole("button", { name: label });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    if (label === "适配改件") await expect(community.getByRole("link", { name: "去改件市场" })).toHaveAttribute("href", /mod-parts\?kit=/);
+  }
   await page.getByText("分享作品",{exact:true}).click();
   await expect(page.locator(".lm-kit-trigger")).toContainText("MG 自由高达 Ver.2.0");
 });

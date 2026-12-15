@@ -15,15 +15,14 @@ import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { IconGrid, IconRows, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
+import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
-import { kitPosts } from "@/lib/api/posts/queries";
-import { kitUrl } from "@/lib/kitMarket";
+import KitCommunity from "./KitCommunity";
 import { pb } from "@/lib/pocketbase";
-import type { Kit, Post } from "@/lib/types";
+import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
@@ -206,8 +205,6 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
-  const [posts, setPosts] = useState<Post[]>();
-  const [postsFailed,setPostsFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [copied,setCopied] = useState("");
   const [added, setAdded] = useState(false);
@@ -222,7 +219,6 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
       if (item.machineCode) searchKits({ ...blank, machineCode:item.machineCode },1)
         .then(r => { if (active) setSiblings(r.items.filter(k => k.id !== id)); }).catch(() => {});
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
-    kitPosts(id).then(result => { if (active) setPosts(result); }).catch(() => { if(active) setPostsFailed(true); });
     return () => { active = false; };
   }, [id]);
   if (!kit) return <main className="lm-page lm-library">
@@ -252,7 +248,10 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
         <header className="lm-product-title" data-kind={kit.productType}>
           <div className="lm-product-maker">
             <strong>{kit.brand || "模型资料库"}</strong>
-            {inCabinet && <Link href="/cabinet">已入柜 ›</Link>}
+            <div className="lm-product-shortcuts">
+              {inCabinet && <Link href="/cabinet">已入柜 ›</Link>}
+              {facts.length > 0 && <a href="#kit-spec">产品参数 <IconChevronRight size={14} /></a>}
+            </div>
           </div>
           <h1>{kit.name}</h1>
           {kit.englishName && <p>{kit.englishName}</p>}
@@ -264,21 +263,14 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
             <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{inCabinet ? "再入一盒" : "加入展柜"}</Button>}
-          <Link className="lm-btn lm-btn--soft" href={kitUrl(id)}><IconWrench size={17} />适配改件</Link>
+          <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>
         </div>
         {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
       </section>
-      <section className="lm-product-panel lm-product-community">
-        <div className="lm-library-head"><h2>玩家作品与教程</h2><Link className="lm-product-link" href={"/publish?kit="+id}><IconShare size={17} />分享作品</Link></div>
-        {!posts?.length && <p className="lm-meta">{posts ? "还没有公开作品，可以分享你的制作或开箱体验。" : postsFailed ? "作品暂时无法加载" : "正在加载作品…"}</p>}
-        {posts?.map(p => <Link key={p.id} href={"/posts/"+encodeURIComponent(p.id)} className="lm-kit-row">
-          {p.tags?.includes("教程") ? "教程 · " : ""}{p.title}<IconChevronRight size={16} />
-        </Link>)}
-
-      </section>
+      <KitCommunity id={id} />
       </div>
       <div className="lm-product-column">
-      <section className="lm-library-buy">
+      <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
         <div className="lm-library-head">
           <h2>拼多多</h2>
           <button type="button" className="lm-product-link" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>
@@ -291,7 +283,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
         </a>
         <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
       </section>
-      {(facts.length > 0 || sources.some(([,url]) => url)) && <section className="lm-product-panel lm-product-spec">
+      {(facts.length > 0 || sources.some(([,url]) => url)) && <section id="kit-spec" className="lm-product-panel lm-product-spec">
         <h2>产品参数</h2>
         <dl className="lm-library-facts">
           {facts.map(([key,v]) => <div key={key}><dt>{key}</dt><dd>{v}</dd></div>)}

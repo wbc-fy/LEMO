@@ -572,16 +572,22 @@ export function recordPostView(legacyId: string): void {
   })();
 }
 
-// 详情只取公开作品，教程由作者显式添加 #教程 标签。
-export async function kitPosts(kitId: string) {
+/** 按商品版本、完整话题分页。先筛选再分页，避免老教程被新作品淹没。 */
+export async function kitPosts(kitId: string, tutorial: boolean, page: number, perPage: number) {
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("社区暂不可用");
-    return getVisibleLocalPosts().filter(p => p.kitId === kitId && (!p.status || p.status === "published"));
+    const matches = mergeById(getVisibleLocalPosts(), mockPosts).filter(p =>
+      p.kitId === kitId && !p.isAd && (!p.status || p.status === "published") &&
+      Boolean(p.tags?.includes("教程")) === tutorial
+    );
+    return { items: matches.slice((page - 1) * perPage, page * perPage), totalPages: Math.ceil(matches.length / perPage) };
   }
-  const rows = await pb().collection("posts").getList<Row>(1, 24, {
-    filter: PUBLISHED + " && kitId=" + q(kitId) + " && isAd=false", sort: "-created", requestKey: rk(),
+  const tag = "tags" + (tutorial ? "~" : "!~") + q('"教程"');
+  const rows = await pb().collection("posts").getList<Row>(page, perPage, {
+    filter: [PUBLISHED, "kitId=" + q(kitId), "isAd=false", tag].join(" && "),
+    sort: "-created,id", requestKey: rk(),
   });
-  return parsePostRows(rows.items);
+  return { items: parsePostRows(rows.items), totalPages: rows.totalPages };
 }
 
 /** 详情页只查最近几篇公开笔记，避免整批读取作者历史。 */

@@ -1,0 +1,120 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { modPartCover } from "@/features/modparts/ModPartCard";
+import Cover from "@/components/ui/Cover";
+import { IconChevronRight, IconShare, IconWrench } from "@/components/ui/Icons";
+import { listModPartsPage } from "@/lib/api/modparts/catalog";
+import { kitPosts } from "@/lib/api/posts/queries";
+import { kitUrl } from "@/lib/kitMarket";
+import { canPreviewModPart } from "@/lib/modPartAvailability";
+import { formatCount } from "@/lib/utils";
+import type { CoverStyle } from "@/lib/types";
+
+const sections = ["玩家作品", "制作教程", "适配改件"] as const;
+type Section = typeof sections[number];
+type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
+const pageSize = 4;
+
+async function loadPage(kitId: string, section: Section, page: number) {
+  if (section === "适配改件") {
+    const result = await listModPartsPage({ kitId, page, perPage: pageSize, strict: true });
+    return {
+      totalPages: result.totalPages,
+      entries: result.parts.map(part => ({
+        href: "/mod-parts/" + encodeURIComponent(part.id),
+        title: part.title,
+        subtitle: [part.authorName, part.category, canPreviewModPart(part) && "3D 体验"].filter(Boolean).join(" · "),
+        cover: part.effectPhotos[0]?.url ? modPartCover(part) : undefined,
+      })),
+    };
+  }
+  const result = await kitPosts(kitId, section === "制作教程", page, pageSize);
+  return {
+    totalPages: result.totalPages,
+    entries: result.items.map(post => ({
+      href: "/posts/" + encodeURIComponent(post.id),
+      title: post.title,
+      subtitle: post.authorName + " · " + formatCount(post.likes ?? 0) + " 人赞过",
+      cover: post.covers?.find(cover => cover.url),
+    })),
+  };
+}
+
+function Results({ id, section }: { id: string; section: Section }) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    let active = true;
+    loadPage(id, section, page).then(result => {
+      if (!active) return;
+      setEntries(prev => {
+        const unique = new Map(prev.map(item => [item.href, item]));
+        result.entries.forEach(item => unique.set(item.href, item));
+        return [...unique.values()];
+      });
+      setMore(page < result.totalPages);
+      setStatus("ready");
+    }).catch(() => { if (active) setStatus("failed"); });
+    return () => { active = false; };
+  }, [id, section, page, attempt]);
+
+  const parts = section === "适配改件";
+  return <>
+    {entries.map(item => (
+      <Link className="lm-kit-entry" key={item.href} href={item.href}>
+        {item.cover ? <Cover cover={item.cover} ratio="1-1" /> : parts && (
+          <span className="lm-kit-tool"><IconWrench size={21} /></span>
+        )}
+        <span className="lm-kit-entry-copy">
+          <strong className="lm-ellipsis-2">{item.title}</strong>
+          <small className="lm-meta lm-ellipsis-1">{item.subtitle}</small>
+        </span>
+        <IconChevronRight size={16} />
+      </Link>
+    ))}
+    {status === "loading" && <p className="lm-meta" role="status">正在加载{section}…</p>}
+    {status === "failed" && (
+      <div className="lm-library-head">
+        <p role="alert">{section}暂时无法加载</p>
+        <button className="lm-product-link" type="button" onClick={() => {
+          setStatus("loading");
+          setAttempt(n => n + 1);
+        }}>重试</button>
+      </div>
+    )}
+    {status === "ready" && !entries.length && !more && (
+      <p className="lm-meta" role="status">{parts ? "还没有标注适配这个版本的改件。" : section === "制作教程"
+        ? "还没有教程。分享作品时在正文加上 #教程，就能在这里找到它。"
+        : "还没有人晒过这个版本，来分享开箱或制作心得吧。"}</p>
+    )}
+    <div className="lm-kit-community-foot">
+      {status === "ready" && more && <button type="button" className="lm-product-link" onClick={() => {
+        setStatus("loading");
+        setPage(n => n + 1);
+      }}>加载更多</button>}
+      {parts ? <Link className="lm-product-link" href={kitUrl(id)}>去改件市场 <IconChevronRight size={15} /></Link> :
+        <Link className="lm-product-link" href={"/publish?kit=" + encodeURIComponent(id)}><IconShare size={16} />分享作品</Link>}
+    </div>
+  </>;
+}
+
+export default function KitCommunity({ id }: { id: string }) {
+  const [section, setSection] = useState<Section>("玩家作品");
+  return (
+    <section className="lm-product-panel lm-product-community" aria-label="同款交流">
+      <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
+        {sections.map(label => (
+          <button type="button" key={label} aria-pressed={section === label}
+            onClick={() => setSection(label)}>{label}</button>
+        ))}
+      </div>
+      <Results key={section} id={id} section={section} />
+    </section>
+  );
+}

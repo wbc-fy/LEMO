@@ -70,6 +70,7 @@ export const mockPosts: Post[] = [
      跨域联动示例：p1/p5→lm01、p4→lm02、p2→set1、p6→set2 ---------- */
   {
     id: "p1",
+    kitId: "k1",
     board: "作品展示",
     kind: "gallery",
     title: "LM-01 星空侦察机甲 素组完成！第一次认真处理水口",
