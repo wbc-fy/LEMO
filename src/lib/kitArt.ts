@@ -35,6 +35,13 @@ export function kitArtSource(kit: Kit) {
   if (kit.brand === "核金重构" && kit.name === "红莲 Padma" && kit.productType === "成品" && kit.scale === "1/9") {
     return { credit:"大漫匠 AniMester", href:"https://www.bilibili.com/opus/1155745136397778946", official:true };
   }
+  // 新浪原帖署名对应核金重构微博 UID 7741654964。
+  if (kit.brand === "核金重构") {
+    const post = kit.name === "玄缄" && kit.productType === "成品" && kit.scale === "1/12" ? "5359869781084051" :
+      kit.name === "核心晶者 03号机 轰天号" && kit.productType === "拼装" ? "5303911058505962" :
+      kit.name === "王者荣耀 铠 绛天战甲" && kit.productType === "拼装" ? "5285404043643600" : "";
+    if (post) return { credit:"核金重构", href:"https://www.sina.cn/news/detail/" + post + ".html", official:true };
+  }
   // 原视频只作出处，不能拿同账号的其他版本或系列视频封面代替。
   if (kit.brand === "核金重构" && kit.name === "王者荣耀 孙尚香 末日机甲" && kit.productType === "拼装")
     return { credit:"大漫匠 AniMester", href:"https://www.bilibili.com/video/BV171vQeoEST/", official:true };

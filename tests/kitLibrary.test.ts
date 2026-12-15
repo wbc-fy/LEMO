@@ -66,9 +66,9 @@ it("自动图源只采用对应版本的厂商页面，资料站不能补图", (
   const rows = mockKits.filter(k => k.sourceUrl);
   expect(rows).toHaveLength(46);
   const links = rows.map(kitArtSource).filter(l => l !== undefined);
-  expect(links).toHaveLength(31);
-  expect(new Set(links.map(l => l.href)).size).toBe(31);
-  expect(links.every(l => l.official && ["www.mdhtoy.com","www.bandaispirits.co.jp","www.bilibili.com"].includes(new URL(l.href).host))).toBe(true);
+  expect(links).toHaveLength(34);
+  expect(new Set(links.map(l => l.href)).size).toBe(34);
+  expect(links.every(l => l.official && ["www.mdhtoy.com","www.bandaispirits.co.jp","www.bilibili.com","www.sina.cn"].includes(new URL(l.href).host))).toBe(true);
   expect(kitArtSource(rows.find(k => k.name.includes("曜夜黑"))!)).toBeUndefined();
   const motor = (productNo: string) => kitArtSource({ id:"test",name:"白起",brand:"摩动核",productNo });
   expect(motor("MNP-XH01")?.href).toBe("https://www.mdhtoy.com/MNP/87.html");
