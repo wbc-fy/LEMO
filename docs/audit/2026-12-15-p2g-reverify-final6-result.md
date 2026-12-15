@@ -84,3 +84,18 @@ incompatible {"status":"ok","part":"v9ivtg34wq5mcex","kit":"mtqrgq76ekeo73s"}
 - 原始运行：`E:\LEMO-eval-data\final6\run.json`（含 HEAD/模型/索引/逐题 Token 与结算：均 `settleStatus=done`）
 - 题集：[复验规范](2026-12-15-p2g-reverify-spec.md) + `experiments/p2g-reverify-2026-12/questions-8.jsonl`
 - 夹具：`E:\LEMO-eval-data\seed-reverify.mjs`（隔离 PB，四态各 1）
+
+## 附：rev-006 重跑（2026-12-15 10:05，授权 ≤2 次调用 / 0.212288 元）
+
+- 实际：**1 请求 / 2 次 Provider 调用（触顶）**，条件性上界 **0.212288 元**；HEAD dd893ae、模型 glm-4.7-flashx。
+- 结果：**仍失败**。回答"站内公开目录里没有找到编号 h0oc8k3dj3b6rq5 这个机体，也没找到编号 mtqrgq76ekeo73s 这个改件"。
+- **根因（新增 tool_start.args 后直接可见）**：模型把两个 id **对调**了——
+  ind_part_fits({kit:"h0oc8k3dj3b6rq5", part:"mtqrgq76ekeo73s"})，工具如实返回 status=empty（抱怨没有匹配的机体）。
+  不是能力缺失、不是数据缺失、不是触发失败。
+- 修复（零费用，已合入）：工具改为"原顺序优先、对调兜底"，仅当两侧都是 15 位 id 且对调后**两侧都精确命中**才采用，
+  并置 rgsSwapped=true 如实标记；不做模糊凑合、不猜身份。
+- 离线验证：用模型实际给出的对调入参直接调工具（真实隔离 PB）→
+  status=ok, argsSwapped=true, part=复验 有条件安装 改件, fitStatus=conditional, conditions=需打磨接口,
+  evidence=运营实测（2026-12-14）：实测需打磨 0.3mm。
+- 尚未验证：模型在新构建下是否仍对调（对调已不影响结果），以及是否会换成别的入参形态。
+  如需闭环"适配四态全部正确"，还需 **1 请求 / ≤2 次调用 / 0.212288 元**再跑一次 rev-006。
