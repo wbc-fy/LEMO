@@ -192,7 +192,8 @@ export const kitSchema = z.object({
   id: z.string(),
   name: z.string(),
   brand: textOpt,
-  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).optional(),
+  // PB 未设置单选值时返回空串，未分级的成品仍是有效商品。
+  grade: z.enum(["", "HG", "MG", "RG", "PG", "MGEX", "other"]).optional().transform(v => v || undefined),
   scale: textOpt,
   intro: textOpt,
 });

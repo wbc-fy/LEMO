@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { kitInputSchema } from "../src/lib/formSchemas";
 import { mockKits } from "../src/lib/mock/modparts";
 import { matchesKit } from "../src/lib/api/modparts/kitSearch";
-import { ownedModelSchema, postSchema } from "../src/lib/schemas";
+import { kitSchema, ownedModelSchema, postSchema } from "../src/lib/schemas";
 
 const products = mockKits.filter(kit => kit.brand === "万代");
 const query = { grade: "", brand: "", scale: "" };
@@ -82,4 +82,10 @@ it("已上传图片仅使用单独填写的署名，禁止冒充官方和危险�
   expect(kitArtSource({...products[0],sourceUrl:"https://www.bandaispirits.co.jp.fake.test/products/search/detail.php"})).toBeUndefined();
   expect(kitArtSource({...kit,photoCredit:"摄影师",photoSourceUrl:"javascript:void(0)"})).toEqual({credit:"摄影师",href:"",official:false});
   expect(kitInputSchema.safeParse({name:"测试",photoSourceUrl:"https://example.org/"}).success).toBe(false);
+});
+
+it("未分级的商品保留图库署名，未知等级仍拒绝", () => {
+  const row = {id:"gallerykit00001",name:"图库测试机甲",grade:"",photoCredit:"乐模测试"};
+  expect(kitSchema.parse(row)).toMatchObject({grade:undefined, photoCredit:"乐模测试"});
+  expect(kitSchema.safeParse({...row,grade:"错误值"}).success).toBe(false);
 });
