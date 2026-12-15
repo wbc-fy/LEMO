@@ -6,6 +6,7 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
+import type { KitSupplement } from "@/lib/kitPreviews";
 import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
@@ -222,7 +223,7 @@ export function Library({ request }: { request?: string }) {
   </>;
 }
 
-export function KitDetail({ id }: { id: string }) {
+export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupplement }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -242,16 +243,21 @@ export function KitDetail({ id }: { id: string }) {
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
     return () => { active = false; };
   }, [id]);
-  const preview = useKitCover(kit);
+  const cover = useKitCover(kit);
+  const preview = cover && { ...cover, ...supplement };
+  const info = preview?.info;
   if (!kit) return <main className="lm-page lm-library">
     {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}
     <p role="status">{message}</p>
   </main>;
   const buy = purchase(kit);
+  const scale = kit.scale || info?.scale;
+  const sku = kit.productNo || info?.sku;
+  const lines = kitLines(kit).filter(line=>line!=="其他系列").join(" · ");
   const facts = [
-    ["厂商",kit.brand], ["产品线",kitLines(kit).filter(line=>line!=="其他系列").join(" · ")], ["产品类型",kit.productType], ["比例",kit.scale], ["等级",kit.grade === "other" ? "" : kit.grade],
-    ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",kit.productNo],
-    ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate],
+    ["厂商",kit.brand], ["产品线",lines], ["作品系列", info?.series !== lines ? info?.series : ""], ["产品类型",kit.productType], ["比例",scale], ["成品尺寸",info?.size], ["材质",info?.material], ["制作规格",info?.finish], ["套装内容",info?.contents], ["原型师",info?.sculptor], ["适用年龄",info?.age], ["等级",kit.grade === "other" ? "" : kit.grade],
+    ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",sku],
+    ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate || info?.date], ["厂商标价", kit.priceJpy ? "" : info?.price],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
     ["别名",kit.aliases],
   ].filter(([,v]) => v);
@@ -259,7 +265,7 @@ export function KitDetail({ id }: { id: string }) {
   const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
   const hasSource = !!kitArtSource(kit);
-  const badges = [kit.productType,kit.grade !== "other" && kit.grade,kit.scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
+  const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
   return <main className="lm-page lm-library lm-product">
     <div className="lm-product-layout">
@@ -277,7 +283,12 @@ export function KitDetail({ id }: { id: string }) {
           <h1>{kit.name}</h1>
           {kit.englishName && <p>{kit.englishName}</p>}
           {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
-          {kit.productNo && !kit.name.includes(kit.productNo) && <small>品番　{kit.productNo}</small>}
+          {sku && !kit.name.includes(sku) && <small>品番　{sku}</small>}
+          {(info?.size || info?.material || info?.contents) && <dl className="lm-kit-highlights">
+            {info.size && <div><dt>尺寸</dt><dd>{info.size}</dd></div>}
+            {info.material && <div><dt>材质</dt><dd>{info.material}</dd></div>}
+            {info.contents && <div><dt>内含</dt><dd>{info.contents}</dd></div>}
+          </dl>}
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
         {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}

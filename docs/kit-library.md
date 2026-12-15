@@ -76,4 +76,12 @@
 
 1. 素材保留在私有目录。每款准备 <id>.original.<format> 与 <id>.list.webp，index.json 为记录数组，包含 id、name、brand、productNo、site、page、format（jpeg/png/webp）、sha256（原图摘要）、list（缩略图字节数）。核对型号、版本、出处和权利范围。合并旧记录后生成全量清单。
 2. 运行 node scripts/prepare-kit-oss.mjs 私有目录 批次名。输出位于 .model-sync/批次名。核对型号数、两倍文件数和摘要。只把 objects 内容发布至上述固定前缀，凭据由服务端注入。rclone copy 以包含 mod-parts/kit-covers/ 的目录为源、桶根为目标，使用 --no-traverse --no-check-dest，不能列桶。按 checks.txt 从签名 CDN 读回校验内容与类型。不要把 index.json 或任何凭据发布到桶。
-3. 保存旧清单备份，把 catalog-oss.json 原子替换到 Web 只读挂载 .model-sync/public-covers/ 下，在 publicKitCovers.ts 更新 coverDigest 并重发 Web。清单更换与代码切换需协调，摘要不符时停止出图。回滚时恢复匹配的清单与镜像。长期保留有引用的对象，不能按改件孤儿文件删除。
+3. 保存旧清单备份，将核对完成的最终清单保存为 catalog-gallery.json，原子替换到 Web 只读挂载 .model-sync/public-covers/ 下，在 publicKitCovers.ts 更新 coverDigest 并重发 Web。清单更换与代码切换需协调，摘要不符时停止出图。回滚时恢复匹配的清单与镜像。长期保留有引用的对象，不能按改件孤儿文件删除。
+
+### 多图与参数
+
+每一项以 file 为首图，gallery 依次列出最多 8 个同型号副图文件名。每张都要上传同文件名前缀的 -thumb.webp。图组共用 site 和 page，必须同源同版本。第三方图源链接和商品资料链接分别展示。原始目录图长边不足 900 像素时优先找高清来源，禁止插值放大。只有分辨率确实达到要求才统计为高清。
+
+info 支持 scale、size、material、series、sku、contents、sculptor、price、date、age 和 finish，缺项省略。尺寸用成品尺寸，包装尺寸不能代替。价格附币种和口径。仅有预定月份时不写实际发售日。优先沿用已有数据库事实。出图前核对厂商品番、条码、变体和来源页。清单只进入 Web 只读挂载，不写入公开仓库。
+
+打包工具接受 index.json 中的 gallery 数组，每个副图对象包含 format、sha256、list，按顺序读取 <id>.1.original.<format> 与 <id>.1.list.webp，依次递增。info 与 gallery 同级。核验最终清单摘要后更新 coverDigest。首图、全部副图及其缩略图均需读回校验。上一批 catalog-oss.json 留给旧版回滚。

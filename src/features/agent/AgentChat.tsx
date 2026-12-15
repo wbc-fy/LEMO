@@ -188,10 +188,7 @@ export default function AgentChat() {
                 <div className="lm-agentcomposer">
                   <div className="lm-agentcomposer__inner">
                     <div className="lm-agentlogin">
-                      <span className="lm-agentclosed">对话通道暂未开放，先去工具箱看看</span>
-                      <Link className="lm-btn lm-btn--secondary" href="/tools">
-                        工具箱
-                      </Link>
+                      <span className="lm-agentclosed">对话暂未开放，请稍后再来。</span>
                     </div>
                   </div>
                 </div>
@@ -203,11 +200,7 @@ export default function AgentChat() {
                     <Link className="lm-btn lm-btn--primary" href="/login">
                       登录后和小乐对话
                     </Link>
-                    <Link className="lm-btn lm-btn--secondary" href="/tools">
-                      工具箱
-                    </Link>
                   </div>
-                  <p className="lm-agentcomposer__meta">对话需登录；比例、稀释、颜色工具不用登录。</p>
                 </div>
               </div>
             )}

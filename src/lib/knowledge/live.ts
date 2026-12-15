@@ -1,5 +1,6 @@
 import "server-only";
 import { readFileSync } from "node:fs";
+import { adviceQuery, advise } from "./kit-advice";
 import manifest from "../../../services/knowledge/corpus/authorizations.json";
 import { featureFlags, modGlbConfig, uploadConfig } from "../config";
 import { authorizedSource } from "./sources";
@@ -208,7 +209,7 @@ export function searchKits(query: string, all: Kit[]): Fact[] {
   return facts;
 }
 
-export async function retrievePublic(query: string) {
+export async function retrievePublic(query: string, history: { role: string; content: string }[] = []) {
   const started = Date.now();
   const parts =
     /改件|改装件/.test(query) && !/上传|发布|投稿|glb|文件|预览/i.test(query);
@@ -218,7 +219,19 @@ export async function retrievePublic(query: string) {
     );
   let facts: Fact[] = [],
     revision = "";
-  if (parts) {
+  const request = !parts && adviceQuery(query,history);
+  let directAnswer: string | undefined;
+  if (request) {
+    const snapshot = await refreshCatalog();
+    revision = snapshot.version;
+    const result = advise(request,[...snapshot.kits.values()],history);
+    directAnswer = result.answer;
+    facts = result.picks.map((kit,i)=>({
+      ...kitSource(kit),
+      section: i === 0 ? "小乐推荐" : "对比款",
+      excerpt: kit.text + (kit.priceJpy ? " · 参考价 " + kit.priceJpy + " 日元" : ""),
+    }));
+  } else if (parts) {
     const list = await publishedParts();
     const q = compact(query);
     facts.push({
@@ -263,6 +276,7 @@ export async function retrievePublic(query: string) {
   }));
   return {
     items,
+    directAnswer,
     version: hash(revision + JSON.stringify(items)),
     elapsed: Date.now() - started,
   };

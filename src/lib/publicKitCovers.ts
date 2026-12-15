@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { KitPreviews } from "./kitPreviews";
+import type { KitInfo, KitPreviews } from "./kitPreviews";
 import { listCover } from "./listCover";
 
-export const coverDigest = "5ac9e98abbf710b183487c6c83500ed2bd477c647892009f78ff47030e3aec3d";
+export const coverDigest = "3914ef9fd9e002e17a7c47ea67f50bd9ae2402346463b731a9787c69f5f1e1f1";
 export const coverPath = "/api/kit-covers/";
 
 function publicPage(value: string) {
@@ -22,7 +22,18 @@ export function parsePublicCovers(raw: string, digest: string): KitPreviews {
     if (!/^[a-z0-9]{15}$/.test(id) || ![brand,name,site,file,page].every(v => typeof v === "string" && v.trim()) ||
         typeof productNo !== "string" || !publicPage(page) || !file.startsWith(id + "-") ||
         !/^[a-z0-9]{15}-[a-f0-9]{20}\.(jpg|png|webp)$/.test(file)) throw Error("封面清单字段无效");
-    covers[id] = { site, image:coverPath + file, page, identity: { brand, name, productNo } };
+    const { gallery = [], info = {} } = rows[id];
+    if (!Array.isArray(gallery) || gallery.length > 8 || gallery.some(item =>
+      typeof item !== "string" || !item.startsWith(id + "-") || !/^[a-z0-9]{15}-[a-f0-9]{20}\.(jpg|png|webp)$/.test(item)
+    ) || new Set([file,...gallery]).size !== gallery.length + 1) throw Error("产品图库文件无效");
+    const specs: KitInfo = {};
+    for (const key of ["scale","size","material","series","sku","contents","sculptor","price","date","age","finish"] as const) {
+      const value = info[key];
+      if (typeof value === "string" && value.trim() && value.length <= 300) specs[key] = value.trim();
+    }
+    covers[id] = { site, image:coverPath + file, page, identity: { brand, name, productNo },
+      ...(gallery.length ? { gallery:gallery.map(item => coverPath + item) } : {}),
+      ...(Object.keys(specs).length ? { info:specs } : {}) };
   }
   return covers;
 }
@@ -30,7 +41,7 @@ export function parsePublicCovers(raw: string, digest: string): KitPreviews {
 // 按发布摘要固定版本。每个 Web 进程只解析一次，读取失败允许后续重试。
 let current: Promise<KitPreviews> | undefined;
 export function publicCovers() {
-  return current ??= readFile(".model-sync/public-covers/catalog-oss.json", "utf8")
+  return current ??= readFile(".model-sync/public-covers/catalog-gallery.json", "utf8")
     .then(raw => parsePublicCovers(raw, coverDigest))
     .catch(error => {
       current = undefined;
@@ -40,7 +51,8 @@ export function publicCovers() {
 }
 
 export function coverKey(covers: KitPreviews, file: string) {
-  const image = covers[file.slice(0,15)]?.image;
-  if (!image || (coverPath + file !== image && coverPath + file !== listCover(image))) return null;
+  const row = covers[file.slice(0,15)];
+  if (!row || ![row.image,...(row.gallery ?? [])].some(image =>
+    coverPath + file === image || coverPath + file === listCover(image))) return null;
   return "mod-parts/kit-covers/" + file;
 }

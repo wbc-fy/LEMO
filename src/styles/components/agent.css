@@ -383,27 +383,6 @@
   right: var(--lemo-space-3);
   color: var(--lemo-text-muted);
 }
-.lm-agentwelcome__tools {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--lemo-space-1);
-  min-height: var(--lemo-touch-min);
-  padding: 0 var(--lemo-space-3);
-  border-radius: var(--lemo-radius-pill);
-  border: 1px solid var(--lemo-border);
-  background: var(--lemo-surface);
-  color: var(--lemo-text);
-  font-size: var(--lemo-fs-aux);
-  font-weight: 600;
-  text-decoration: none;
-}
-.lm-agentwelcome__toolshint {
-  margin-left: var(--lemo-space-2);
-  color: var(--lemo-text-muted);
-  font-size: var(--lemo-fs-meta);
-  font-weight: 400;
-}
-
 /* ============================================================
    消息流
    ============================================================ */
@@ -510,12 +489,6 @@
   50% {
     opacity: 0;
   }
-}
-.lm-agentmsg__tools {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lemo-space-2);
-  margin-top: var(--lemo-space-2);
 }
 .lm-agentmsg__note {
   margin: var(--lemo-space-1) 0 0;
@@ -667,63 +640,27 @@
 }
 
 /* ============================================================
-   工具结果卡
+   推荐档案
    ============================================================ */
-.lm-agenttool {
-  padding: var(--lemo-space-2) var(--lemo-space-3);
-  border-radius: var(--lemo-radius-sm);
-  background: var(--lemo-surface-soft);
-}
-.lm-agenttool--error {
-  background: var(--lemo-primary-soft);
-}
-.lm-agenttool__head {
+.lm-agentpick {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--lemo-space-2);
-  font-size: var(--lemo-fs-meta);
-  color: var(--lemo-text-secondary);
-}
-.lm-agenttool__title {
-  font-weight: 600;
-}
-.lm-agenttool__state {
-  color: var(--lemo-text-muted);
-}
-.lm-agenttool--error .lm-agenttool__state {
-  color: var(--lemo-danger);
-}
-.lm-agenttool__value {
-  display: flex;
-  align-items: baseline;
-  gap: var(--lemo-space-1);
-  margin-top: var(--lemo-space-1);
-  font-size: var(--lemo-fs-h1);
-  font-weight: 700;
-  color: var(--lemo-text);
-  line-height: 1.2;
-}
-.lm-agenttool__value--color {
-  align-items: center;
-}
-.lm-agenttool__unit {
-  font-size: var(--lemo-fs-meta);
-  font-weight: 500;
-  color: var(--lemo-text-secondary);
-}
-.lm-agenttool__swatch {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--lemo-radius-sm);
+  gap: var(--lemo-space-3);
+  margin-top: var(--lemo-space-2);
+  padding: var(--lemo-space-3) var(--lemo-space-4);
   border: 1px solid var(--lemo-border);
-  flex: none;
+  border-radius: var(--lemo-radius-card);
+  color: var(--lemo-text);
+  background: var(--lemo-surface);
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
-.lm-agenttool__note {
-  margin-top: 2px;
-  font-size: var(--lemo-fs-meta);
-  color: var(--lemo-text-secondary);
-}
+.lm-agentpick__cover { flex: none; width: min(28%, 84px); height: auto; aspect-ratio: 1; object-fit: contain; }
+.lm-agentpick__body { display: grid; min-width: 0; gap: var(--lemo-space-1); }
+.lm-agentpick__tag, .lm-agentpick__open { color: var(--lemo-primary); font-size: var(--lemo-fs-aux); font-weight: 600; }
+.lm-agentpick__detail { color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
+.lm-agentpick__open { margin-top: var(--lemo-space-1); }
+.lm-agentpick:hover { border-color: var(--lemo-primary); }
 
 /* ============================================================
    错误条 + 输入栏
