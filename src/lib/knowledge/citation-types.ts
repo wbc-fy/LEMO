@@ -58,7 +58,7 @@ export function normalizeClientCitations(value: unknown): CitationSource[] {
     const number = citationMarkerNumber(String(row.marker ?? ""));
     if (number === null || seen.has(number)) continue;
     const href = String(row.href ?? "");
-    if (!isSafeHelpHref(href)) continue;
+    if (!isSafeHelpHref(href) && !/^\/(?:kits|mod-parts)(?:\/[a-z0-9]{15})?$/.test(href)) continue;
     const title = cleanText(row.title, 120);
     const section = cleanText(row.section, 200);
     const excerpt = cleanText(row.excerpt, 2000);
