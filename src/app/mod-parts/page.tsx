@@ -12,15 +12,17 @@ import type { Metadata } from "next";
 import TopBar from "@/components/ui/TopBar";
 import ModPartDiscovery from "@/features/modparts/ModPartDiscovery";
 
-export const metadata: Metadata = { title: "改件发现" };
+export const metadata: Metadata = { title: "改件市场" };
 
-export default function ModPartsPage() {
+export default async function ModPartsPage({ searchParams }: { searchParams: Promise<{ kit?: string | string[] }> }) {
+  const { kit } = await searchParams;
+  const kitId = typeof kit === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(kit) ? kit : "";
   return (
     <>
-      <TopBar title="改件发现" />
+      <TopBar title="改件市场" />
       {/* Batch 01：发现页专用版心修饰符（顶部留白收到 12px、移动两侧 12px，见 modparts-discovery.css） */}
       <div className="lm-page lm-page--discovery">
-        <ModPartDiscovery />
+        <ModPartDiscovery key={kitId} kitId={kitId} />
       </div>
     </>
   );

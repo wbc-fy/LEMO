@@ -1120,6 +1120,12 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 - **对策**：手写 ISO 8601 完整校验（必须带秒与时区、闰年/月份天数自检、年份 1970–2100，不调用 `Date.parse`），TS 与 PB 钩子用同一套规则；冻结哈希改为「逐行解析 → 键排序规范化 JSON → \n 连接 → 末尾补 \n → SHA-256」，换行符与键序都不影响。
 - **派生约束**：指标语义也要自洽（`skipped`/`not_started`/`started` 与 `retrieved`、`skipReason`、`health.outcome`、证据计数、子耗时不超父耗时），否则"合法字段名 + 矛盾值"能混进账本；非法整条丢弃但不能影响额度结算。
 
+### 展柜与改件适配 · 历史编号
+
+- 症状：按展柜中的藏品编号直接查询 PocketBase 记录 id，可能漏掉已关联的旧藏品。
+- 根因：展柜读取时 withId 优先取 legacyId，旧藏品的业务编号未必是 15 位记录 id。
+- 对策：核对有效藏品只拉当前柜主的 id、legacyId，沿用 withId，合并本账号的本机副本。适配以主动选择的标准机体 id 为准。
+
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 

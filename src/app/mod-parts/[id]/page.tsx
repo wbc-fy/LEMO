@@ -22,7 +22,8 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
-import { IconBuild, IconChevronRight, IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
+import { KitEntries } from "@/features/modparts/KitMarket";
+import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import Part3DEntry from "@/features/modparts/Part3DEntry";
@@ -57,7 +58,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   if (!part) notFound();
 
   const [kits, shops, instances] = await Promise.all([
-    part.fitText ? [] : getKits(),
+    part.kitIds.length ? getKits() : [],
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
@@ -70,8 +71,7 @@ export default async function ModPartDetailPage({ params }: Props) {
     .slice(0, 6);
   const hasModel = canPreviewModPart(part);
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
-  /* 适配机体行：自填文本优先，空才回落 kits；只展示前两组，其余留在授权/详情里 */
-  const fitLine = fitTags.slice(0, 2).join("、");
+  const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
   return (
     <>
@@ -122,7 +122,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || fitLine ? (
+        {hasModel || linkedKits.length ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -132,16 +132,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 poster={part.effectPhotos[0]?.url}
               />
             ) : null}
-            {fitLine ? (
-              <Link className="lm-work__entry" href={`/build?cat=${encodeURIComponent(part.category ?? "")}`}>
-                <span className="lm-work__entry-icon" aria-hidden><IconBuild size={20} strokeWidth={1.7} /></span>
-                <span className="lm-work__entry-main">
-                  <span className="lm-work__entry-title">适配机体</span>
-                  <span className="lm-meta">{fitLine}</span>
-                </span>
-                <IconChevronRight size={16} aria-hidden />
-              </Link>
-            ) : null}
+            {linkedKits.length ? <KitEntries kits={linkedKits} /> : null}
           </div>
         ) : null}
 

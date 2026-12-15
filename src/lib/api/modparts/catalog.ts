@@ -280,6 +280,7 @@ export async function listModPartsPage(
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
+      if (kitId && !p.kitIds.includes(kitId)) return false;
       if (cats.length && !cats.includes(p.category ?? "")) return false;
       if (authorId && p.authorId !== authorId) return false;
       if (kind === "model" && !canPreviewModPart(p)) return false;

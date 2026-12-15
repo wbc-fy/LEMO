@@ -28,7 +28,7 @@ interface VpSpec {
   width: number;
   height: number;
   cols: number;
-  /** 封面宽高比：移动 4:5=0.8，桌面 16:9≈1.778 */
+  /** 封面宽高比：移动 1:1，桌面 16:9≈1.778 */
   cover: number;
   colGap: number;
   rowGap: number;
@@ -39,10 +39,10 @@ interface VpSpec {
 const MOBILE_GUTTER = 12;
 
 const VIEWPORTS: VpSpec[] = [
-  { name: "360", width: 360, height: 780, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 8 },
-  { name: "390", width: 390, height: 844, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 8 },
-  { name: "430", width: 430, height: 932, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 8 },
-  { name: "768", width: 768, height: 1024, cols: 3, cover: 4 / 5, colGap: 12, rowGap: 12 },
+  { name: "360", width: 360, height: 780, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
+  { name: "390", width: 390, height: 844, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
+  { name: "430", width: 430, height: 932, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
+  { name: "768", width: 768, height: 1024, cols: 3, cover: 1, colGap: 12, rowGap: 12 },
   { name: "1280", width: 1280, height: 900, cols: 4, cover: 16 / 9, colGap: 16, rowGap: 24 },
   { name: "1440", width: 1440, height: 900, cols: 5, cover: 16 / 9, colGap: 16, rowGap: 24 },
 ];
@@ -88,7 +88,7 @@ async function measureLayout(page: import("@playwright/test").Page) {
 
 test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
   for (const vp of VIEWPORTS) {
-    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 ${vp.cover === 4 / 5 ? "4:5" : "16:9"}`, async ({ page }) => {
+    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 ${vp.cover === 1 ? "1:1" : "16:9"}`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto(PAGE);
       await waitFirstPaint(page);
@@ -202,7 +202,7 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
 });
 
 test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
-  test("慢网下 390 骨架 4:5、1280 骨架 16:9，放行后与正式封面一致", async ({ page }) => {
+  test("慢网下 390 骨架 1:1、1280 骨架 16:9，放行后与正式封面一致", async ({ page }) => {
     // 用「可复位的闸门」把列表请求挂住：每次进入新视口前重新上闸，测完再放行。
     // 不要在中途 unroute——已挂起的 handler 会继续跑，再 fallback 就成了重复处理。
     let hold: Promise<void> | null = null;

@@ -31,12 +31,14 @@ export function modPartCover(part: ModPart): CoverStyle {
 
 export default function ModPartCard({
   part,
+  fit,
   showLiked = false,
   showLikeCount = false,
   typeLabel,
   variant = "default",
 }: {
   part: ModPart;
+  fit?: string;
   showLiked?: boolean;
   /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
   showLikeCount?: boolean;
@@ -58,7 +60,7 @@ export default function ModPartCard({
     <Link
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
-      aria-label={a11yLabel}
+      aria-label={fit ? [a11yLabel, part.category, fit].filter(Boolean).join("，") : a11yLabel}
     >
       <div style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
@@ -73,10 +75,16 @@ export default function ModPartCard({
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
+        <Cover cover={modPartCover(part)} ratio={discovery ? "1-1" : "4-5"} artSize={44} />
       </div>
       <div className="lm-note__body">
         <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
+        {discovery && fit && (
+          <div className="lm-kit-spec">
+            {part.category && <strong>{part.category}</strong>}
+            <span className="lm-ellipsis-1">{fit}</span>
+          </div>
+        )}
         <div className="lm-note__author">
           {/* 创作者头像：移动端每位创作者一行，桌面端由 feed-desktop.css 统一隐藏 */}
           {discovery ? (

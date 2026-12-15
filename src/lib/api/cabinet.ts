@@ -108,6 +108,16 @@ function coverJson(cover: CoverStyle): Record<string, unknown> {
   return rest;
 }
 
+/** 市场只需要展柜标识，不拉取照片、价格和备注。 */
+export async function cabinetKitReferences(ownerId: string): Promise<{ id: string }[]> {
+  if (!(await remoteBoot()) || demoLocal()) return getOwnedModels(ownerId);
+  const rows = await pb().collection("owned_models").getFullList<Row>({
+    filter: `ownerId=${q(ownerId)}`, fields: "id,legacyId", requestKey: rk(),
+  });
+  const local = storageGet<OwnedModel[]>(storageKeys.addedModels, []).filter(m => m.ownerId === ownerId);
+  return [...rows.map(row => ({ id: String(withId(row).id) })), ...local.map(({ id }) => ({ id }))];
+}
+
 /**
  * 获取某用户的实体藏品：远程入库记录（权威）+ 本地副本（离线兜底）
  * + mock 内容，按 id 去重合并、用户新增置顶。

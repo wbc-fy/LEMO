@@ -7,7 +7,7 @@
  * - 本文件 = 容器：开关门控 + 数据 hook + 空/错/骨架分支
  * - ModPartDiscoveryFilters = 筛选区（搜索 / 类型文字 tab / 品类浅粉胶囊）
  * - ModPartDiscoveryList = 作品网格 + 加载更多
- * - ModPartDiscoverySkeleton = 发现页骨架（移动 4:5 / 桌面 16:9，与正式卡同版式）
+ * - ModPartDiscoverySkeleton = 发现页骨架（移动 1:1 / 桌面 16:9，与正式卡同版式）
  * - useModPartDiscovery = 服务端分页、竞态、返回保持（含纯函数快照解析）
  *
  * 口径：
@@ -18,6 +18,9 @@
  * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
+import { useRouter } from "next/navigation";
+import { kitUrl, kitLabel } from "@/lib/kitMarket";
+import { useKitCatalog, useCabinetKits } from "./KitMarket";
 import Button from "@/components/ui/Button";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
@@ -27,7 +30,11 @@ import ModPartDiscoverySkeleton from "@/features/modparts/ModPartDiscoverySkelet
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
-export default function ModPartDiscovery() {
+export default function ModPartDiscovery({ kitId }: { kitId: string }) {
+  const router = useRouter();
+  const kits = useKitCatalog();
+  const owned = useCabinetKits();
+  const catalog = new Map(kits?.map(k => [k.id, k]));
   const {
     kind,
     setKind,
@@ -49,7 +56,7 @@ export default function ModPartDiscovery() {
     retry,
     clearFilters,
     freezeScroll,
-  } = useModPartDiscovery();
+  } = useModPartDiscovery(kitId);
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
@@ -57,7 +64,7 @@ export default function ModPartDiscovery() {
 
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
-  const emptyText = hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
+  const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
@@ -72,6 +79,18 @@ export default function ModPartDiscovery() {
         categories={categories}
         onCategories={setCategories}
       />
+
+      {!isDesigners && (kitId || kits?.length) ? (
+        <div className="lm-kit-filter">
+          <label htmlFor="market-kit">适配机体</label>
+          <select id="market-kit" value={kitId} onChange={e => router.push(kitUrl(e.target.value))}>
+            <option value="">全部机体</option>
+            {kitId && !catalog.has(kitId) && <option value={kitId}>{kits ? "机体资料暂不可用" : "加载中…"}</option>}
+            {kits?.map(k => <option key={k.id} value={k.id}>{owned.has(k.id) ? "我的展柜 · " : ""}{kitLabel(k)}</option>)}
+          </select>
+          {kitId && <button type="button" onClick={() => router.push("/mod-parts")}>取消适配</button>}
+        </div>
+      ) : null}
 
       {error ? (
         <div className="lm-discovery__error" role="alert">
@@ -122,6 +141,8 @@ export default function ModPartDiscovery() {
 
           {items.length ? (
             <ModPartDiscoveryList
+              catalog={catalog}
+              owned={owned}
               items={items}
               total={total}
               loading={loading}

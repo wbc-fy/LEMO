@@ -27,7 +27,8 @@ import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import Sheet from "@/components/ui/Sheet";
 import { useDetailPull } from "./useDetailPull";
 import styles from "./detail.module.css";
-import { cabinetStatusMeta } from "@/lib/config";
+import { CabinetKitPicker } from "@/features/modparts/KitMarket";
+import { cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
@@ -249,6 +250,9 @@ export default function ModelDetailSheet({
           </div>
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
+          )}
+          {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
+            <CabinetKitPicker key={model.id} uid={model.ownerId} modelId={model.id} />
           )}
           {model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
