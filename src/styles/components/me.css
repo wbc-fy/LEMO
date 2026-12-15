@@ -1,127 +1,100 @@
-/* 个人中心（/me）结构样式。只做本页容器与入口块，不改全站 token、不动字号体系。 */
-.lm-me { gap: var(--lemo-space-6); }
-
-/* ① 资料块 */
-.lm-me__identity {
+/* 个人中心的公开展示和私有管理分别排版，手机按阅读顺序堆叠。 */
+.lm-me, .lm-me__profile, .lm-me__manage, .lm-me__identity, .lm-me__creator, .lm-me__loading {
   display: grid;
-  gap: var(--lemo-space-4);
-  padding: var(--lemo-space-4);
-  border-radius: var(--lemo-radius-card);
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: var(--lemo-space-3);
+}
+.lm-me {
+  max-width: 44rem;
+  padding-top: var(--lemo-space-2);
+  padding-bottom: var(--lemo-space-8);
+}
+.lm-me > *, .lm-me__profile > *, .lm-me__manage > * { min-width: 0; }
+.lm-me__identity, .lm-me__creator, .lm-me__shelf, .lm-me__loading {
+  padding: var(--lemo-space-3) var(--lemo-space-4);
   background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+}
+.lm-me__intro {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
 }
 .lm-me__avatar { flex: none; width: 64px; border-radius: 50%; overflow: hidden; }
-.lm-me__name {
-  font-size: var(--lemo-fs-h2);
-  font-weight: 600;
-  color: var(--lemo-text);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ② 统计行：四格等宽，数字上、标签下 */
-.lm-me__stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--lemo-space-2);
-  padding-top: var(--lemo-space-3);
-  border-top: 1px solid var(--lemo-border);
-}
-.lm-me__stat {
-  display: grid;
-  gap: 2px;
-  justify-items: center;
-  text-align: center;
+.lm-me__info { min-width: 0; display: grid; gap: var(--lemo-space-1); }
+.lm-me__info > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-me__name { font-size: var(--lemo-fs-h1); font-weight: 700; line-height: 1.3; }
+.lm-me__bio { margin: 0; font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); overflow-wrap: anywhere; }
+.lm-me__public-link, .lm-me__edit, .lm-me__creator-head .lm-meta {
+  display: inline-flex; align-items: center; flex: none;
+  min-height: var(--lemo-touch-min);
+  margin-left: auto;
   color: var(--lemo-text-secondary);
-  font-size: var(--lemo-fs-meta);
+  font-size: var(--lemo-fs-aux);
 }
-.lm-me__stat b {
-  color: var(--lemo-text);
-  font-size: var(--lemo-fs-h2);
-  font-variant-numeric: tabular-nums;
-}
-.lm-me__stats .lm-me__stat { min-height: 44px; }
-.lm-me__stat-link span { text-decoration: underline; text-underline-offset: 3px; }
-
-/* ③ 四个快捷入口 */
-.lm-me__quick {
+.lm-me__edit { color: var(--lemo-text); font-weight: 600; }
+.lm-me__stats, .lm-me__quick, .lm-me__tiles, .lm-me__creator-metrics, .lm-me__confirm {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: var(--lemo-space-2);
-  padding-top: var(--lemo-space-3);
-  border-top: 1px solid var(--lemo-border);
 }
-.lm-me__quick-item {
-  display: grid;
-  justify-items: center;
+.lm-me__stat, .lm-me__quick-item {
+  display: grid; align-content: center; justify-items: center;
   gap: var(--lemo-space-1);
   min-height: var(--lemo-touch-min);
-  padding: var(--lemo-space-2) 0;
-  border-radius: var(--lemo-radius-md);
-  color: var(--lemo-text);
+  border-radius: var(--lemo-radius-sm);
   font-size: var(--lemo-fs-aux);
 }
-.lm-me__quick-item:hover,
-.lm-me__quick-item:focus-visible { background: var(--lemo-surface-soft); }
-
-/* ④ 创作者中心 */
-.lm-me__creator {
-  display: grid;
-  gap: var(--lemo-space-3);
-  padding: var(--lemo-space-4);
-  border-radius: var(--lemo-radius-card);
-  background: var(--lemo-surface);
+.lm-me__stat { font-size: var(--lemo-fs-meta); color: var(--lemo-text-secondary); }
+.lm-me__stat b, .lm-me__stat svg { color: var(--lemo-text); font-size: var(--lemo-fs-h2); font-variant-numeric: tabular-nums; }
+.lm-me__quick { border-top: 1px solid var(--lemo-border); padding-top: var(--lemo-space-3); }
+.lm-me__quick-item { gap: var(--lemo-space-2); }
+.lm-me__shelf, .lm-me__creator { padding-top: var(--lemo-space-1); }
+.lm-me__creator-head, .lm-me__creator-empty, .lm-me__add {
+  display: flex; justify-content: space-between; align-items: center;
+  min-height: var(--lemo-touch-min); gap: var(--lemo-space-2);
 }
-.lm-me__creator-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--lemo-space-2);
-  min-height: var(--lemo-touch-min);
-  color: var(--lemo-text);
-}
-.lm-me__creator-head h2 {
-  margin: 0;
-  font-size: var(--lemo-fs-h2);
+.lm-me__creator-head h2 { font-size: var(--lemo-fs-h2); font-weight: 650; margin: 0; }
+.lm-me__creator-metrics, .lm-me__tiles { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.lm-me__tiles > * { min-width: 0; }
+.lm-me__tiles .lm-skel { aspect-ratio: 1; }
+.lm-me__tiles .lm-ellipsis-1 { display: block; margin-top: var(--lemo-space-1); font-size: var(--lemo-fs-meta); }
+.lm-me__creator-empty, .lm-me__add {
+  justify-content: center; font-size: var(--lemo-fs-aux);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
   font-weight: 600;
 }
-.lm-me__creator-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--lemo-space-2);
+.lm-me__starter, .lm-me__creator-rows {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+  border-radius: 0; border-top: 1px solid var(--lemo-border);
 }
-.lm-me__creator-empty {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--lemo-touch-min);
-  color: var(--lemo-primary);
-  font-size: var(--lemo-fs-aux);
-}
-.lm-me__creator-rows { border-radius: var(--lemo-radius-md); overflow: hidden; }
+.lm-me__starter { gap: var(--lemo-space-2); border: 0; }
+.lm-me__starter a:first-child { color: var(--lemo-primary); background: var(--lemo-primary-soft); }
+.lm-me__creator-rows .lm-list-item { padding-inline: var(--lemo-space-1); font-size: var(--lemo-fs-aux); }
 
+.lm-me__group h2 { font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); margin: var(--lemo-space-2) var(--lemo-space-1); }
+.lm-me__exit {
+  cursor: pointer; font: inherit; background: var(--lemo-surface); border: none;
+  border-radius: var(--lemo-radius-md); min-height: var(--lemo-touch-min); color: var(--lemo-text-secondary);
+}
+.lm-me__confirm { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: var(--lemo-space-4); }
+.lm-me__loading .lm-skel { min-height: var(--lemo-touch-min); }
+.lm-me :is(a,button):active { opacity: .7; }
+@media (hover:hover) {
+  .lm-me :is(a,button):hover, .lm-me__edit:hover { color: var(--lemo-primary); }
+}
+@media (max-width: 359px) {
+  .lm-me__identity, .lm-me__creator, .lm-me__shelf { padding-inline: var(--lemo-space-3); }
+  .lm-me__intro { gap: var(--lemo-space-2); }
+  .lm-me__name { font-size: var(--lemo-fs-h2); }
+  .lm-me__public-link { font-size: var(--lemo-fs-meta); }
+}
 @media (min-width: 960px) {
-  .lm-me__identity,
-  .lm-me__creator { padding: var(--lemo-space-6); }
-}
-
-/* 网格子项默认可被内容撑破（min-width:auto），这里统一夹住，
-   否则长昵称/长简介会把整个资料块顶出 390 视口（实测 docW 458）。 */
-.lm-me__identity > *,
-.lm-me__creator > * { min-width: 0; }
-/* 公开主页 / 公开展柜入口：两条并排的文字链接（比只让头像可点更好找） */
-.lm-me__public {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lemo-space-2) var(--lemo-space-4);
-  padding-top: var(--lemo-space-3);
-  border-top: 1px solid var(--lemo-border);
-}
-.lm-me__public-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-height: var(--lemo-touch-min);
-  color: var(--lemo-primary);
-  font-size: var(--lemo-fs-aux);
+  .lm-me { max-width: 64rem; gap: var(--lemo-space-6); padding-top: var(--lemo-space-6); }
+  .lm-me:has(.lm-me__profile) { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); align-items: start; }
+  .lm-me__profile, .lm-me__identity, .lm-me__manage { gap: var(--lemo-space-4); }
+  .lm-me__identity, .lm-me__shelf { padding: var(--lemo-space-6); }
+  .lm-me__shelf { padding-top: var(--lemo-space-3); }
 }

@@ -349,6 +349,7 @@ export default function MascotPet() {
   if (!featureFlags.mascot || !mounted) return null;
   const hidden =
     isFullscreenRoute(pathname) ||
+    pathname === "/me" ||
     pathname.startsWith("/login") ||
     mascotConfig.hideRoutes.some((p) => pathname === p || pathname.startsWith(p + "/")) ||
     keyboardOpen;

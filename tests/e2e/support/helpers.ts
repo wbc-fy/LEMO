@@ -14,8 +14,8 @@ export async function loginAs(page: Page, account: E2EAccount | { handle: string
 
 export async function logout(page: Page) {
   await page.goto("/me");
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "退出登录" }).click();
+  await page.getByRole("dialog").getByRole("button", {name:"确认退出"}).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
   await expect.poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth"))).toBeNull();
 }

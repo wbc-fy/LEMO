@@ -13,6 +13,7 @@
  * - 选中项：小红书红 + 加粗（不只靠颜色）；图标为统一线性 SVG
  */
 import { useEffect, useState } from "react";
+import { isNavSection } from "@/lib/navSection";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
@@ -82,11 +83,6 @@ const UPLOAD_OPTIONS: UploadOption[] = [
   },
 ];
 
-/** 判断某导航项是否处于激活状态（按路由前缀匹配） */
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 export default function BottomNav() {
   const pathname = usePathname() ?? "/";
@@ -133,7 +129,7 @@ export default function BottomNav() {
       <nav className="lm-bottomnav" aria-label="主导航">
         <div className="lm-bottomnav__inner">
           {navItems.map((item) => {
-            const active = isActive(pathname, item.href);
+            const active = isNavSection(pathname, item.href);
 
             /* 中央发布按钮：小红书式红色圆角矩形 + 白色加号 → 打开创作入口抽屉 */
             if (item.key === "publish") {

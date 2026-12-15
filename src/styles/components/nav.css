@@ -233,7 +233,7 @@
   width: 20px;
   height: 3px;
   border-radius: 2px;
-  background: var(--lemo-text);
+  background: var(--lemo-primary);
 }
 /* 展柜（核心功能）：颜色与字重均与其他导航项统一，不再额外加粗；
    类名保留为语义钩子（--accent），后续如需再突出只需在此恢复 */
@@ -578,3 +578,18 @@
    在移动端按「顶栏 + 占位当前高度」算吸顶偏移（不再用渠道条自身高度），桌面端才用
    条高 —— 过渡中两者不等，用错会多减一份。动这套几何前先回看那段推导。 */
 
+
+/* 当前页面用相同的短线标识，发布键保留唯一的整块品牌色。 */
+.lm-bottomnav__item--active { position: relative; }
+.lm-bottomnav__item--active::before {
+  content: ""; position: absolute; top: 0; width: var(--lemo-space-6); height: 3px;
+  background: var(--lemo-primary); border-radius: var(--lemo-radius-pill);
+}
+.lm-topnav__avatar[aria-current="page"] { outline: 2px solid var(--lemo-primary); outline-offset: 2px; }
+.lm-bottomnav__item:focus-visible, .lm-topnav__item:focus-visible {
+  outline: 2px solid var(--lemo-text); outline-offset: -2px; border-radius: var(--lemo-radius-sm);
+}
+.lm-bottomnav__item[aria-expanded="true"] .lm-bottomnav__publish svg { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
+}

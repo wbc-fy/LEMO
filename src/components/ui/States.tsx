@@ -28,7 +28,7 @@ export function EmptyState({ icon = <IconInbox size={40} strokeWidth={1.5} />, t
       <div className="lm-empty__icon" aria-hidden>
         {icon}
       </div>
-      <div className="lm-empty__text">{text}</div>
+      <div role="status" className="lm-empty__text">{text}</div>
       {action}
     </div>
   );
@@ -55,7 +55,7 @@ export function ErrorBox({
       <div className="lm-error-box__icon" aria-hidden>
         <IconWarn size={32} strokeWidth={1.6} />
       </div>
-      <div className="lm-error-box__title">{title}</div>
+      <div role="alert" className="lm-error-box__title">{title}</div>
       <div className="lm-error-box__desc">{desc}</div>
       {onRetry && (
         <button type="button" className="lm-btn lm-btn--primary" onClick={onRetry}>
