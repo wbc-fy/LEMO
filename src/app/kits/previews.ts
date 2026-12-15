@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { readFile } from "node:fs/promises";
 import { coverDigest, parsePublicCovers } from "@/lib/publicKitCovers";
 import { headers } from "next/headers";
@@ -18,7 +19,7 @@ export async function localKitPreviews() {
   return previews;
 }
 
-export async function kitCovers() {
+export const kitCovers = cache(async function kitCovers() {
   await headers(); // 运行时读取挂载文件，构建时不打包公开清单或本地预览。
   if (process.env.NEXT_PUBLIC_LEMO_BACKEND === "mock") return localKitPreviews();
   try {
@@ -27,4 +28,4 @@ export async function kitCovers() {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error("模型封面清单校验失败");
     return {};
   }
-}
+});
