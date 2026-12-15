@@ -37,6 +37,7 @@ import {
   IconBell,
   IconHeart,
   IconHelp,
+  IconInfo,
   IconMail,
   IconShield,
   IconGrid,
@@ -74,7 +75,8 @@ interface Row {
 }
 
 const supportRows: Row[] = [
-  { icon: IconShield, label: "关于乐模", href: "/about", extra: "版本与协议" },
+  { icon: IconShield, label: "隐私与账号", href: "/me/privacy", extra: "搜索记录与注销" },
+  { icon: IconInfo, label: "关于乐模", href: "/about", extra: "版本与协议" },
   { icon: IconHelp, label: "帮助与反馈", href: "/help" },
 ];
 

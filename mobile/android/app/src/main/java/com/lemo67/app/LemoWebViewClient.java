@@ -184,8 +184,10 @@ public class LemoWebViewClient extends BridgeWebViewClient {
         if (!request.isForMainFrame()) return;
         String errorUrl = bridge.getErrorUrl();
         String current = view.getUrl();
-        if (errorUrl != null && !errorUrl.equals(current)) {
-            view.loadUrl(errorUrl);
+        if (errorUrl != null && !LemoSecurityPolicy.isLocalAssetUrl(request.getUrl().toString())
+                && !errorUrl.equals(current)) {
+            String path = LemoSecurityPolicy.retryPath(request.getMethod(), request.getUrl().toString());
+            view.loadUrl(errorUrl + "#" + path);
         }
         activity.onWebPageFinished();
     }

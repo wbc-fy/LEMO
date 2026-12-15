@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
+import MobileExperience from "./MobileExperience";
 import SiteFooter from "./SiteFooter";
 import { useTouchPress } from "./useTouchPress";
 
@@ -19,9 +20,12 @@ export default function MainShell({ children }: { children: ReactNode }) {
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
   return (
-    <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-      {children}
-      {fullscreen ? null : <SiteFooter />}
-    </main>
+    <>
+      <MobileExperience pathname={pathname} />
+      <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
+        {children}
+        {fullscreen ? null : <SiteFooter />}
+      </main>
+    </>
   );
 }

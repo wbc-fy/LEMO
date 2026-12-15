@@ -1,5 +1,7 @@
 "use client";
 
+import { savesSearches } from "@/lib/searchPrivacy";
+
 /**
  * 指南 02 全局搜索容器（/search）
  *
@@ -89,6 +91,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       setTab(urlTab);
     }
     try {
+      if (!savesSearches()) return;
       const raw = window.sessionStorage.getItem(SEARCH_STATE_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as { scroll?: number };
@@ -105,6 +108,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   useEffect(() => {
     const save = () => {
       try {
+        if (!savesSearches()) return;
         window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, scroll: window.scrollY }));
       } catch {
         /* 隐私模式忽略 */

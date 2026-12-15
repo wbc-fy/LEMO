@@ -18,6 +18,8 @@
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "@/components/ui/Toast";
+import { apiConfig } from "@/lib/config";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonCard } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
@@ -60,6 +62,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
   const [data, setData] = useState<PlazaPage | null>(initial);
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   /* 关键词防抖（300ms）：击键收敛后才触发服务端过滤查询 */
   const [debouncedKw, setDebouncedKw] = useState(keyword);
@@ -75,13 +78,19 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
 
   /* 查询变化 → 重拉第 1 页；首跑是默认查询（无关键词 × 不筛分类）直接消费 RSC 首屏 */
   const seeded = useRef(false);
+  const generation = useRef(0);
+  const toast = useToast();
   const reload = useCallback(async (q: { keyword: string; category: string }) => {
+    const request = ++generation.current;
+    setLoadingMore(false);
+    setRefreshing(false);
     setError("");
     setData(null); // 切换期骨架屏（旧条目短暂残留比空窗更误导）
     try {
-      setData(await getPlazaFeedPaged({ ...q, page: 1 }));
+      const first = await getPlazaFeedPaged({ ...q, page: 1 });
+      if (generation.current === request) setData(first);
     } catch (err) {
-      setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
+      if (generation.current === request) setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
     }
   }, []);
   useEffect(() => {
@@ -93,20 +102,45 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后二元组），只按 key 触发
   }, [queryKey]);
 
+  useEffect(() => {
+    const refresh = async () => {
+      if (!data || loadingMore || refreshing || !document.getElementById("lm-panel-plaza")?.getClientRects().length) return;
+      if (!navigator.onLine) return toast.show("离线中，已保留当前列表", "info");
+      const request = ++generation.current;
+      setRefreshing(true);
+      try {
+        const first = await getPlazaFeedPaged({ ...query, page: 1 });
+        if (generation.current !== request) return;
+        if (!first.remote && apiConfig.backend !== "mock") throw new Error();
+        setData(first);
+        setError("");
+        toast.show("已刷新", "success");
+      } catch {
+        if (generation.current === request) toast.show("刷新失败，已保留当前列表", "error");
+      } finally {
+        if (generation.current === request) setRefreshing(false);
+      }
+    };
+    window.addEventListener("lemo:pull-refresh", refresh);
+    return () => window.removeEventListener("lemo:pull-refresh", refresh);
+  }, [data, loadingMore, refreshing, query, toast]);
+
   /* 加载更多（真分页续页；按 id 去重后追加） */
   const loadMore = useCallback(async () => {
-    if (!data || loadingMore) return;
+    if (!data || loadingMore || refreshing) return;
+    const request = ++generation.current;
     setLoadingMore(true);
     setError("");
     try {
       const next = await getPlazaFeedPaged({ ...query, page: data.page + 1 });
+      if (generation.current !== request) return;
       setData({ ...next, items: dedupeById([...data.items, ...next.items]) });
     } catch (err) {
-      setError(toErrText(err));
+      if (generation.current === request) setError(toErrText(err));
     } finally {
-      setLoadingMore(false);
+      if (generation.current === request) setLoadingMore(false);
     }
-  }, [data, loadingMore, query]);
+  }, [data, loadingMore, refreshing, query]);
 
   /* 本机发布（featured）置顶合并 + 关键词/分类过滤（回落路径 api 层已滤远程行，
      本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
@@ -124,6 +158,12 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     ads.forEach((ad,index) => works.splice(4 + index * 6,0,ad));
     return works;
   }, [data, localPosts, debouncedKw, category]);
+
+  useEffect(() => {
+    if (!refreshing) return;
+    const timer = window.setTimeout(() => toast.show("正在刷新笔记…", "info"), 800);
+    return () => window.clearTimeout(timer);
+  }, [refreshing, toast]);
 
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
   if (data === null) {

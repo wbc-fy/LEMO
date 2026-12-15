@@ -249,6 +249,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     if (key === "official") setOfficialVisited(true);
     setCatOpen(false);
     setActiveTab(key);
+    if (window.matchMedia("(max-width: 959px)").matches) setBarShown(true);
     pendingScroll.current = requestAnimationFrame(() => {
       pendingScroll.current = requestAnimationFrame(() => {
         pendingScroll.current = null;

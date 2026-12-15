@@ -1,0 +1,86 @@
+.lm-page.lm-settings {
+  max-width: 640px;
+  display: grid;
+  gap: var(--lemo-space-6);
+}
+.lm-settings h2 { font-size: var(--lemo-fs-h2); }
+.lm-settings section, .lm-settings__detail {
+  display: grid;
+  gap: var(--lemo-space-2);
+}
+.lm-settings__detail { padding: var(--lemo-space-4); }
+.lm-settings__detail a:not(.lm-btn) {
+  display: flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  font-weight: 600;
+}
+.lm-settings .lm-list-item + .lm-list-item,
+.lm-settings__detail + .lm-list-item {
+  border-top: 1px solid var(--lemo-border);
+  border-radius: 0;
+}
+.lm-settings__agree {
+  display: flex;
+  gap: var(--lemo-space-2);
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  accent-color: var(--lemo-primary);
+}
+.lm-switch {
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  background: var(--lemo-text-muted);
+  border-radius: var(--lemo-radius-pill);
+  transition: background var(--lemo-press-release);
+}
+.lm-switch::after {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--lemo-surface);
+  transition: translate var(--lemo-tap-return);
+}
+[aria-checked="true"] > .lm-switch { background: var(--lemo-primary); }
+[aria-checked="true"] > .lm-switch::after { translate: 18px 0; }
+
+.lm-gesture-hint, .lm-connectivity {
+  position: fixed;
+  z-index: 65;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--lemo-space-6));
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+  border-radius: var(--lemo-radius-pill);
+  box-shadow: var(--lemo-shadow-soft);
+  font-size: var(--lemo-fs-aux);
+  white-space: nowrap;
+}
+.lm-gesture-hint {
+  pointer-events: none;
+  top: calc(var(--lemo-header-h) + var(--lemo-space-10));
+  padding: var(--lemo-space-2) var(--lemo-space-4);
+}
+.lm-connectivity {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-4);
+  top: calc(var(--lemo-header-h) + var(--lemo-space-2));
+}
+.lm-connectivity button {
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+  min-height: var(--lemo-touch-min);
+}
+@media (max-width: 959px) and (prefers-reduced-motion: no-preference) {
+  .lm-feed-panel { animation: lm-panel-in 180ms ease-out; }
+  @keyframes lm-panel-in { from { opacity: .6; } }
+}

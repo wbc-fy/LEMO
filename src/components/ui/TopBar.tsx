@@ -52,6 +52,7 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
           {showBack ? (
             <button
               type="button"
+              data-lemo-back=""
               onClick={onBack}
               className="lm-icon-btn"
               aria-label="返回上一页"
