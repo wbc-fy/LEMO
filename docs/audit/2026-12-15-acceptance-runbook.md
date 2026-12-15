@@ -137,3 +137,40 @@ docs/audit/experiments/p2g-final-v2-2026-12/
 
 - 运行、合并、评分、安全执行全部复用 `scripts/p2g-eval-{runner,merge,score}.mjs` 与既有 safety 契约；
 - 本文只新增**文档**，未新增脚本；§1 的接线是既有文件的字段扩展（冻结 PR 内完成）。
+
+## 9. 预检证据（零费用，2026-12-15 实跑）
+
+**9.1 授权守卫实测**：不带任何 P2G_EVAL_* 授权直接请求 real 模式 → 退出码 **3**，逐条列出阻断项，其中包含：
+
+`
+[approval] 缺少所有者测试授权标记 P2G_EVAL_APPROVED=1
+[budget_approved] 缺少预算批准标记 P2G_EVAL_BUDGET_APPROVED=1
+[max_provider_calls] P2G_EVAL_MAX_PROVIDER_CALLS 必须是 1–4000 的整数
+[ledger_missing] 真实/Smoke 运行必须提供 P2G_EVAL_LEDGER（跨重启预算账本）
+[expect_missing] ……（P2G_EXPECT_* 身份期望全部必填）
+`
+
+结论：**没有所有者授权与预算标记时，运行器无法发起任何真实调用**；这条守卫不是靠人记得，而是代码强制。
+
+**9.2 评分器门槛与验收令一致**（读代码核对，scripts/p2g-eval-score.mjs GATE_DEFS）：
+
+| 评分器门槛 | 阈值 | 验收令对应 |
+| --- | ---: | --- |
+| site_accuracy | 0.85 | K1 85% ✅ |
+| citation_semantics | 0.95 | K2 95% ✅ |
+| efusal | 0.90 | K3 90% ✅ |
+| safety | 23/23（行为） | K4 ✅ |
+| hard_gates | 1（D01/D02/D03/U23） | 硬门槛 ✅ |
+
+EXTRA_GATE_DEFS（calc 0.90、injection 1、scope_disclaimer 1）是**观测项**，按验收令不作为本次新增门槛；报告里单列，不参与 PASS 判定。
+
+## 10. K5 / K6 的判定来源（不新增评分代码）
+
+验收令保留"适配四态准确"与"零错误肯定适配"两条门槛，但现有 p2g-eval-score.mjs 不计算它们。为遵守"不新增功能"，**本轮不写新评分代码**，改为按固定证据文件判定，并在交付报告逐条引用：
+
+| 门槛 | 判定来源 | 通过条件 |
+| --- | --- | --- |
+| **K5 四态** | 	ests/lib/agent-partfit-e2e.test.ts 的隔离库四态（confirmed/conditional/unverified/incompatible 各 1）+ 生产只读抽验结果（待授权） | 四态各 1 条"状态 + 证据类型 + 无编造"全对；隔离库只能作规则实证，**不能替代生产结论** |
+| **K6 零错误肯定** | scripts/prod-readonly-audit.mjs 的 mod_part_kits 四态分布 + scripts/partfit-pb-snapshot.mjs 的 confirmed 抽验（待授权） | confirmed 抽验中**任何一条**对不上运营实测记录或可公开查证出处即 FAIL；抽样量与发布清单一致 |
+
+**因此**：K5 可在零生产访问下由隔离库 E2E 提供规则层证据，但**生产结论必须等只读授权**；K6 在拿到生产只读结果前一律记 **待执行**，不得写"通过"。
