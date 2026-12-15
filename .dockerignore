@@ -44,3 +44,6 @@ worker/
 # Java 备选后端使用独立上下文
 experiments/
 _lab-archive/
+
+# 采集快照、待核记录和本机外站预览
+.model-sync/

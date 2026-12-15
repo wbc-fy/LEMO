@@ -2,7 +2,7 @@ import { kitCodes } from "../../kitProduct";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
-import { mockKits } from "../../mock/modparts";
+import { localCatalog } from "./localCatalog";
 import type { Kit } from "../../types";
 
 export const KIT_PAGE_SIZE = 30;
@@ -56,7 +56,7 @@ export async function searchKits(query: KitQuery, page: number) {
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     // 纯演示机体仍供改件关系选择，不混进商品资料库。
-    const rows = mockKits.filter(kit => (!query.catalog || !!kit.sourceUrl) && matchesKit(kit, query));
+    const rows = (await localCatalog()).filter(kit => (!query.catalog || !!kit.sourceUrl) && matchesKit(kit, query));
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
@@ -73,7 +73,7 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
   const rows: Kit[] = [];
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
-    rows.push(...mockKits);
+    rows.push(...await localCatalog());
   } else {
     for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
       const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");

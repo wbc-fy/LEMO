@@ -5,6 +5,8 @@
   "description": "乐模 LEMO 前端首版 —— 双核心（3D预拼装 + 数字展柜）模型爱好者社区",
   "scripts": {
     "dev": "next dev",
+    "models:sync": "node --experimental-strip-types scripts/model-sync.mjs",
+    "models:watch": "npm run models:sync -- --watch",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",

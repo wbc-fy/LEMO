@@ -14,7 +14,8 @@ import {
 import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { normalizeModPartCategories } from "../../config";
-import { mockKits, mockModParts, mockShops } from "../../mock/modparts";
+import { localCatalog } from "./localCatalog";
+import { mockModParts, mockShops } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
 import { canPreviewModPart, previewableModPartFilter } from "../../modPartAvailability";
@@ -696,7 +697,7 @@ export async function getKits(): Promise<Kit[]> {
       if (!demoLocal()) return [];
     }
   }
-  return mockReturn(mockKits);
+  return mockReturn(await localCatalog());
 }
 
 /** 作者店铺（详情「去哪买」/主页 tab 按需取，替代全 shops 读后客户端过滤）。
@@ -756,5 +757,5 @@ export async function getModPartCatalog(): Promise<ModPartCatalog> {
       if (!demoLocal()) return EMPTY_CATALOG;
     }
   }
-  return mockReturn({ kits: mockKits, parts: mockModParts, shops: mockShops });
+  return mockReturn({ kits: await localCatalog(), parts: mockModParts, shops: mockShops });
 }

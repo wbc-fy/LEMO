@@ -64,8 +64,12 @@ function digest(values: unknown[]) {
 export type KitPreview = { image: string; page: string; site: string };
 export type KitPreviews = Record<string, KitPreview>;
 
+export function isLocalPreview(host: string, backend?: string) {
+  return backend === "mock" && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+}
+
 export function readKitPreviews(host: string, backend?: string, raw?: string): KitPreviews {
-  if (backend !== "mock" || !raw || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return {};
+  if (!raw || !isLocalPreview(host, backend)) return {};
   const result: KitPreviews = {};
   try {
     const pairs = JSON.parse(raw);
