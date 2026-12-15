@@ -696,3 +696,42 @@ describe("站内 PB id 入参", () => {
     expect(result.part?.id).toBe(partId);
   });
 });
+
+describe("机体/改件 id 对调兜底（rev-006 实测）", () => {
+  const kitId = "kw1c2h3n4m5p6q7";
+  const partId = "pw1c2h3n4m5p6q7";
+  const swappedDeps = () =>
+    deps({
+      async listKits() {
+        return [{ id: kitId, name: "独角兽高达", grade: "MG", scale: "1/100", aliases: [] }];
+      },
+      async searchPublishedParts(query: string) {
+        return query === partId
+          ? [{ id: partId, title: "独角兽高达 浮游炮改件", status: "published" }]
+          : [];
+      },
+      async queryFits() {
+        return [{ ...fitRow({ partId, kitId }) }];
+      },
+    });
+
+  it("原顺序查不到、对调后两侧都精确命中 → 采用对调并标记 argsSwapped", async () => {
+    const result = await findPartFits({ kit: partId, part: kitId }, swappedDeps());
+    expect(result.status).toBe("ok");
+    expect(result.argsSwapped).toBe(true);
+    expect(result.kit?.id).toBe(kitId);
+    expect(result.part?.id).toBe(partId);
+  });
+
+  it("原顺序就能命中时不触发对调，也不置标记", async () => {
+    const result = await findPartFits({ kit: kitId, part: partId }, swappedDeps());
+    expect(result.status).toBe("ok");
+    expect(result.argsSwapped).toBeUndefined();
+  });
+
+  it("对调后仍有一侧缺失 → 不做猜测，保持 empty", async () => {
+    const result = await findPartFits({ kit: partId, part: "zz1c2h3n4m5p6q7" }, swappedDeps());
+    expect(result.status).toBe("empty");
+    expect(result.argsSwapped).toBeUndefined();
+  });
+});

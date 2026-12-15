@@ -110,6 +110,8 @@ export interface PartFitOutput {
   choices?: PartFitChoice[];
   items: PartFitItem[];
   disclaimer: string;
+  /** 机体/改件两侧都是 15 位 id 且原顺序查不到、对调后命中时置 true（如实标记，供模型说明与审计） */
+  argsSwapped?: boolean;
 }
 
 const DISCLAIMER =
@@ -479,17 +481,48 @@ async function resolvePartFits(
   deps: PartFitDeps,
   signal: AbortSignal
 ): Promise<PartFitOutput> {
-  const [rawKits, rawParts] = await Promise.all([
-    deps.listKits(signal),
-    input.part ? deps.searchPublishedParts(input.part, signal) : Promise.resolve([] as unknown[]),
-  ]);
-
-  const kits = rawKits
+  const kits = (await deps.listKits(signal))
     .map(parseKit)
     .filter((kit): kit is PartFitKitRow => Boolean(kit))
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const resolved = resolveTargets(input, kits, rawParts);
+  /* 两侧都是 15 位站内 id 时，模型有可能把机体/改件对调（rev-006 实测）。
+     这里按"原样优先、对调兜底"两次确定性解析：只有对调后两侧都能精确命中才采用，
+     并如实标记 argsSwapped，绝不猜测或按名称模糊凑合。 */
+  const first = await attempt(input, kits, deps, signal);
+  if (first.resolved.missing && swapCandidate(input)) {
+    const swappedInput = { kit: input.part, part: input.kit };
+    const second = await attempt(swappedInput, kits, deps, signal);
+    if (!second.resolved.missing && !second.resolved.ambiguous && second.resolved.kit && second.resolved.part) {
+      return finish(second, deps, signal, { ...swappedInput, argsSwapped: true });
+    }
+  }
+  return finish(first, deps, signal, input);
+}
+
+/** 仅当两侧都存在、且都形如 15 位站内 id 时才允许对调兜底。 */
+function swapCandidate(input: PartFitInput): boolean {
+  const idLike = (value?: string) => Boolean(value && /^[a-z0-9]{15}$/.test(value.trim()));
+  return idLike(input.kit) && idLike(input.part);
+}
+
+async function attempt(
+  input: PartFitInput,
+  kits: PartFitKitRow[],
+  deps: PartFitDeps,
+  signal: AbortSignal
+): Promise<{ input: PartFitInput; kits: PartFitKitRow[]; resolved: Resolution }> {
+  const rawParts = input.part ? await deps.searchPublishedParts(input.part, signal) : [];
+  return { input, kits, resolved: resolveTargets(input, kits, rawParts) };
+}
+
+async function finish(
+  state: { input: PartFitInput; kits: PartFitKitRow[]; resolved: Resolution },
+  deps: PartFitDeps,
+  signal: AbortSignal,
+  input: PartFitInput & { argsSwapped?: boolean }
+): Promise<PartFitOutput> {
+  const { kits, resolved } = state;
 
   if (resolved.ambiguous) {
     return {
@@ -571,6 +604,7 @@ async function resolvePartFits(
   if (capped.length === 0) {
     return {
       status: "empty",
+      ...(input.argsSwapped ? { argsSwapped: true } : {}),
       ...(kit ? { kit: { id: kit.id, name: kit.name } } : {}),
       ...(part ? { part: { id: part.id, title: part.title } } : {}),
       items: [],
@@ -580,6 +614,7 @@ async function resolvePartFits(
 
   return {
     status: "ok",
+    ...(input.argsSwapped ? { argsSwapped: true } : {}),
     ...(kit ? { kit: { id: kit.id, name: kit.name } } : {}),
     ...(part ? { part: { id: part.id, title: part.title } } : {}),
     items: capped,
