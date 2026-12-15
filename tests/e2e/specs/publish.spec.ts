@@ -17,6 +17,13 @@ test.describe("核心作品业务链路", () => {
     await form.getByLabel("标题（必填）").fill(title);
     await form.getByLabel("正文").fill(body);
 
+    await page.getByRole("button", { name: "预览", exact: true }).click();
+    const preview = page.getByRole("dialog", { name: "笔记预览" });
+    await expect(preview.getByRole("heading", { name: title })).toBeVisible();
+    await expect(preview.getByText(body)).toBeVisible();
+    await preview.getByRole("button", { name: "继续编辑" }).click();
+    await expect(form.getByLabel("正文")).toHaveValue(body);
+
     const createdResponse = page.waitForResponse(
       (res) => res.request().method() === "POST" && res.url().includes("/api/collections/posts/records"),
     );

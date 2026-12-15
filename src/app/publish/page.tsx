@@ -9,6 +9,9 @@ import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
 import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
+import NoteBody from "@/components/post/NoteBody";
+import Sheet from "@/components/ui/Sheet";
+import PostGallery from "@/features/feed/PostGallery";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -177,6 +180,9 @@ function PublishForm() {
   const coverIdx = watch("coverIdx");
   const title = watch("title");
   const content = watch("content");
+
+  const [panel, setPanel] = useState<"preview" | "discard" | null>(null);
+  const closePanel = () => setPanel(null);
 
   function addTopic() {
     const name = topic.trim().replace(/^[#＃]+/, "");
@@ -413,7 +419,7 @@ function PublishForm() {
    *  刚删的那条又 upsert 回来）。表单里已经填的东西不动——丢的是"草稿"这份存档 */
   const onDiscardDraft = () => {
     const shadow = draftRef.current.serverDraft ? draftRef.current.legacyId : "";
-    if (shadow && !window.confirm("丢弃这条自动草稿？服务器上的草稿行会一并删除，表单里已填的内容不动。")) return;
+    closePanel();
     clearPostDraft(ownerId);
     if (shadow) void dropServerDraft(shadow);
     draftRef.current = { legacyId: uid("draft"), serverDraft: false, pushedSig: "" };
@@ -661,6 +667,11 @@ function PublishForm() {
         onBeforeBack={flushLocalDraft}
         backHref={postsReturn ?? (editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/")}
       >
+        {!editLoading && !pendingPhotos && (
+          <button type="button" className="lm-publish__peek"
+            disabled={isSubmitting || (!title.trim() && !content.trim() && !coverEntry)}
+            onClick={() => setPanel("preview")}>预览</button>
+        )}
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
           <Button
             type="button" variant="soft" className="lm-publish__save-draft"
@@ -674,6 +685,31 @@ function PublishForm() {
           </Button>
         ) : null}
       </TopBar>
+
+      <Sheet open={panel === "preview"} title="笔记预览" onClose={closePanel}>
+        {panel === "preview" && (
+          <article className="lm-publish__preview">
+            {title.trim() && <h2 className="lm-note-view__title">{title.trim()}</h2>}
+            {coverEntry && (
+              <PostGallery
+                preview
+                covers={[{ ...COVER_PRESETS[coverIdx], photo: coverEntry.key, url: coverEntry.src }]}
+                photos={photos.entries.map(({ key, src }) => ({ filename: key, url: src, urlLg: src, urlFull: src }))}
+              />
+            )}
+            <NoteBody text={content.trim()} tags={mergeCategoryTags(category, content)} preview />
+            {kitId && <p className="lm-publish__notice">关联模型 · {selectedKit?.id === kitId ? selectedKit.name : kitId}</p>}
+            <Button type="button" block variant="soft" onClick={closePanel}>继续编辑</Button>
+          </article>
+        )}
+      </Sheet>
+      <Sheet open={panel === "discard"} title="丢弃草稿？" onClose={closePanel}>
+        <p>将删除本机和已同步的草稿，保留当前编辑内容。</p>
+        <div className="lm-publish__draft-actions">
+          <Button type="button" variant="secondary" onClick={closePanel}>取消</Button>
+          <Button type="button" variant="danger" onClick={onDiscardDraft}>确认丢弃</Button>
+        </div>
+      </Sheet>
 
       {editLoading ? (
         <div className="lm-page lm-publish__loading">
@@ -698,7 +734,7 @@ function PublishForm() {
                       <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
                       <Button type="button" size="sm" variant="soft" onClick={onDiscardPendingSnapshot}>丢弃本机修改</Button>
                     </>
-                  ) : <Button type="button" size="sm" variant="soft" onClick={onDiscardDraft}>丢弃草稿</Button>}
+                  ) : <Button type="button" size="sm" variant="soft" onClick={() => setPanel("discard")}>丢弃草稿</Button>}
                 </div>
               </div>
             ) : null}
@@ -732,7 +768,10 @@ function PublishForm() {
             </div>
 
             <div className="lm-publish__field">
-              <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+              <div className="lm-publish__caption">
+                <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+                <span aria-hidden="true">{title.length}/40</span>
+              </div>
               <input
                 id="publish-title"
                 className={errors.title ? "lm-input lm-input--error" : "lm-input"}
@@ -747,13 +786,16 @@ function PublishForm() {
             </div>
 
             <div className="lm-publish__field">
-              <label className="lm-field__label" htmlFor="publish-content">正文</label>
+              <div className="lm-publish__caption">
+                <label className="lm-field__label" htmlFor="publish-content">正文</label>
+                <span aria-hidden="true">{content.length}/1000</span>
+              </div>
               <textarea
                 id="publish-content"
                 className={errors.content ? "lm-textarea lm-input--error" : "lm-textarea"}
                 maxLength={1000}
-                rows={6}
-                placeholder="分享你的制作过程和心得"
+                rows={5}
+                placeholder="这次做了哪些改动？聊聊用到的工具、配色或制作心得…"
                 aria-invalid={Boolean(errors.content)}
                 aria-describedby={errors.content ? "publish-content-error" : undefined}
                 {...register("content")}

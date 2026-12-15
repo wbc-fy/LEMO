@@ -30,14 +30,15 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
   const { isLiked, likeCountOf } = useInteractions();
   if (!post) return null; // 数据异常防御：单卡坏数据不拖垮整个流
 
-  const cover = post.covers?.[0] ?? post.authorAvatar;
+  const images = post.covers?.filter((item) => item.url) ?? [];
+  const cover = images[0];
   const liked = forceLiked || isLiked(post.id);
   /* 服务端 likes 已含本机赞，禁止按 liked 无条件 +1（双重计数根因①）；
      乐观增量只存在于「刚切换、写穿未回拉」窗口，由互动状态中心管理 */
   const likeCount = likeCountOf(post.id, post.likes ?? 0);
   /* 批次14（帖子多图）：多图角标张数。读的是派生图集 photos（服务端 photo 文件字段
-     三档派生），老帖/mock 帖没有该字段 → 0 → 不显角标（不虚报） */
-  const photoCount = post.photos?.length ?? 0;
+     三档派生），老帖只计带图片地址的封面 */
+  const photoCount = post.photos?.length || images.length;
 
   return (
     <Link
@@ -61,14 +62,21 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        {post.covers?.[0]?.url ? <Cover cover={cover} ratio="4-5" artSize={44} eager={eager} /> :
+        {cover ? <Cover cover={cover} ratio="4-5" artSize={44} eager={eager} /> :
           <div className="lm-note-paper" aria-hidden>
             <small>{post.board || "玩家笔记"}</small>
             <strong>{post.title}</strong>
           </div>}
       </div>
       <div className="lm-note__body">
-        <div className="lm-note__title lm-ellipsis-2">{post.covers?.[0]?.url ? post.title : post.excerpt || post.authorName}</div>
+        {(cover || post.excerpt) && (
+          <div className="lm-note__title lm-ellipsis-2">{cover ? post.title : post.excerpt}</div>
+        )}
+        {!!post.tags?.length && (
+          <div className="lm-note__topics lm-ellipsis-1">
+            {post.tags.slice(0, 2).map(tag => <span key={tag}>#{tag}</span>)}
+          </div>
+        )}
         <div className="lm-note__author">
           <span className="lm-note__avatar" aria-hidden>
             <Cover cover={post.authorAvatar} height={18} artSize={10} />

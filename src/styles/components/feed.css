@@ -68,6 +68,15 @@
     color: var(--lemo-primary);
   }
 }
+.lm-note__topics {
+  margin-top: var(--lemo-space-1);
+  color: var(--lemo-link);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-note__topics span + span {
+  margin-inline-start: var(--lemo-space-2);
+}
+
 .lm-note__body {
   padding: 8px 10px 10px;
 }

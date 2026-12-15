@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { EmptyState, ErrorBox, SkeletonCard } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
 import CommunityPicks from "@/components/post/CommunityPicks";
 import NoteCard from "@/components/post/NoteCard";
@@ -130,7 +130,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
     return error ? (
       <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(query)} />
     ) : (
-      <SkeletonRows count={6} />
+      <WaterfallFeed>{Array.from({ length: 6 }, (_, i) => <SkeletonCard key={i} />)}</WaterfallFeed>
     );
   }
   const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;

@@ -306,9 +306,14 @@
   word-break: break-word;
 }
 
-/* 小红书的话题是正文末尾连排的蓝字（#A#B#C 连写），不是一排独立胶囊 */
+.lm-gallery__swipe {
+  touch-action: pan-y pinch-zoom;
+}
+
 .lm-note-view__tags {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--lemo-space-3);
   padding: 8px var(--lemo-space-4) 0;
   font-size: 15px;
   line-height: 1.7;
@@ -316,7 +321,11 @@
 }
 
 .lm-note-view__tag {
-  display: inline;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 1.7;
   font-weight: 400;
@@ -691,6 +700,7 @@
 .lm-cmt__meta,
 .lm-cmt__replymeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 28px;
@@ -1586,4 +1596,21 @@
     color: #fff;
     font-weight: 600;
   }
+}
+
+.lm-note-kit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  margin: var(--lemo-space-3) var(--lemo-space-4);
+}
+.lm-note-kit .lm-kit-row {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.lm-note-kit .lm-btn {
+  min-height: 44px;
+  flex: none;
 }

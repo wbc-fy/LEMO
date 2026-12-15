@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 interface PostGalleryProps {
   covers: CoverStyle[];
+  preview?: boolean;
   /** 批次14：整帖图集（三档派生，withPostPhoto 注入；老帖/mock/离线副本缺省） */
   photos?: ModelPhoto[];
   /** photo 文件字段的**选中封面那张**原图直链（无照片时缺省=不进灯箱） */
@@ -36,8 +37,12 @@ interface PostGalleryProps {
   photoLg?: string;
 }
 
-export default function PostGallery({ covers, photos, photoFull, photoLg }: PostGalleryProps) {
-  const list = photos ?? [];
+export default function PostGallery({ covers, photos, photoFull, photoLg, preview }: PostGalleryProps) {
+  // 旧帖可能把实图和装饰预设放在同一组 covers，只有实图参与翻页。
+  const list = photos?.length || photoFull ? photos ?? [] : covers.flatMap((cover, i) =>
+    cover.url ? [{ filename: cover.photo || String(i), url: cover.url, urlLg: cover.url, urlFull: cover.url }] : []
+  );
+  const touch = useRef<{ x: number; y: number } | null>(null);
   /* 起点=库里选中的那一张（covers[0].photo 是入库的用户意图）；命中失败落首张 */
   const [idx, setIdx] = useState(() => {
     const at = list.findIndex((p) => p.filename === covers[0]?.photo);
@@ -83,25 +88,26 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
 
   /* ---------- ② 单图：限高自适应完整显示 + 点图/角标看原图 ---------- */
   if (!multi) {
+    const original = preview ? undefined : photoFull ?? main?.urlFull;
     return (
       <>
         <div className="lm-gallery lm-gallery--post">
           <div className="lm-photo-frame">
             <Cover
-              cover={{ ...covers[0], url: photoLg ?? covers[0]?.url }}
+              cover={{ ...covers[0], url: photoLg ?? main?.urlLg ?? covers[0]?.url }}
               maxHeight="min(75vh, 640px)"
               artSize={44}
               eager
-              onClick={photoFull ? () => setOpen(true) : undefined}
+              onClick={original ? () => setOpen(true) : undefined}
             />
             {/* 有真实照片才有原图可看；预设渐变封面不给这个入口（诚实降级） */}
-            {photoFull ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
+            {original ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
           </div>
         </div>
-        {photoFull ? <p className="lm-gallery__hint">点图看原图</p> : null}
+        {original ? <p className="lm-gallery__hint">点图看原图</p> : null}
         <Lightbox
           open={open}
-          images={photoFull ? [photoFull] : []}
+          images={original ? [original] : []}
           index={0}
           onClose={() => setOpen(false)}
           alt="帖子原图"
@@ -116,19 +122,35 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
   return (
     <>
       <div className="lm-gallery lm-gallery--post">
-        <div className="lm-photo-frame">
+        <div
+          className="lm-photo-frame lm-gallery__swipe"
+          onTouchStart={({ touches }) => {
+            touch.current = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+          }}
+          onTouchCancel={() => { touch.current = null; }}
+          onTouchEnd={({ changedTouches }) => {
+            const start = touch.current;
+            touch.current = null;
+            if (!start) return;
+            const dx = changedTouches[0].clientX - start.x;
+            const dy = changedTouches[0].clientY - start.y;
+            if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            engagedRef.current = true;
+            setIdx((safeIdx + (dx < 0 ? 1 : -1) + list.length) % list.length);
+          }}
+        >
           <Cover
             cover={{ ...covers[0], url: main.urlLg }}
             maxHeight="min(80vh, 720px)"
             artSize={44}
             eager
-            onClick={() => setOpen(true)}
+            onClick={preview ? undefined : () => setOpen(true)}
           />
           {/* 角标跟随当前这张：无障碍名带序号，开的是灯箱里的同一张原图 */}
-          <PhotoOriginalAction
+          {!preview && <PhotoOriginalAction
             onOpen={() => setOpen(true)}
             label={`查看第 ${safeIdx + 1} 张原图`}
-          />
+          />}
         </div>
         {/* 圆点在图片下方白底上（不是压在图上） */}
         <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
@@ -167,9 +189,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg }: Post
           ))}
         </div>
       </div>
-      <p className="lm-gallery__hint">
-        点图看原图
-      </p>
+      {!preview && <p className="lm-gallery__hint">点图看原图</p>}
       <Lightbox
         open={open}
         images={list.map((p) => p.urlFull)}

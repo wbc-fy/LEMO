@@ -19,6 +19,7 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
+import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
@@ -103,19 +104,9 @@ export default async function PostPage({ params }: Props) {
                 photoLg={post.photoLg}
               />
 
-              {post.excerpt ? <p className="lm-note-view__text">{post.excerpt}</p> : null}
+              <NoteBody text={post.excerpt} tags={post.tags} />
 
-              {(post.tags?.length ?? 0) > 0 ? (
-                <div className="lm-note-view__tags">
-                  {post.tags?.map((t) => (
-                    <Link key={t} href={searchHref(t)} className="lm-note-view__tag">
-                      #{t}
-                    </Link>
-                  ))}
-                </div>
-              ) : null}
-
-              {guess ? (
+              {guess && !post.kitId ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
                   <IconSearch size={14} strokeWidth={2} />
                   <span>猜你想搜</span>
@@ -124,7 +115,12 @@ export default async function PostPage({ params }: Props) {
                 </Link>
               ) : null}
 
-              {post.kitId && <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>查看关联模型资料 <IconChevronRight size={16} /></Link>}
+              {post.kitId && (
+                <div className="lm-note-kit">
+                  <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>查看关联模型资料 <IconChevronRight size={16} /></Link>
+                  <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(post.kitId)}>发同款</Link>
+                </div>
+              )}
               {/* 关联预拼装型号（LEMO 专有入口） */}
               {linkedModel ? (
                 <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
