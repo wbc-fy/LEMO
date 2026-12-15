@@ -6,6 +6,7 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
+import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
 import { releaseLabel, today } from "@/lib/kitWatch";
@@ -28,16 +29,31 @@ import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-export function Card({ kit, owned, showRelease = true }: { showRelease?: boolean; kit: Kit; owned: boolean }) {
+export function Card({ kit, owned, priority = false, showRelease = true }: { priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
   const preview = useKitCover(kit);
-  const image = kit.imageUrl || preview?.image;
+  const original = kit.imageUrl || preview?.image;
+  const thumb = preview && original ? listCover(original) : original;
+  const image = broken === original || broken === thumb ? original : thumb;
+  const art = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const node = art.current;
+    if (!node || !image || priority || near) return;
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setNear(true); observer.disconnect(); }
+    }, { rootMargin:"360px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [image, priority, near]);
   const source = kitArtSource(kit);
   const release = showRelease && kit.releaseDate ? releaseLabel(kit.releaseDate, today()) : "";
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
-      {image && image !== broken ? <span className="lm-library-art">
-        <img src={image} alt={kit.name} loading="lazy" width={112} height={112} onError={() => setBroken(image)} />
+      {image && image !== broken ? <span ref={art} className="lm-library-art">
+        {(priority || near) && <img src={image} alt={kit.name} decoding="async" fetchPriority={priority ? "high" : "auto"}
+          width={112} height={112} onError={() => setBroken(image)} />}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
         <strong>{kit.name}</strong>
@@ -198,7 +214,7 @@ export function Library({ request }: { request?: string }) {
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">没有匹配的商品，试试其他名称或申请收录</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div className="lm-library-grid" onClickCapture={remember}>{rows.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
