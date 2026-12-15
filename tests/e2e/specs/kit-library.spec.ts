@@ -18,3 +18,31 @@ test("条码定位商品，区分同机体其他版本，入柜后刷新保留",
   await page.getByText("分享作品",{exact:true}).click();
   await expect(page.locator(".lm-kit-trigger")).toContainText("MG 自由高达 Ver.2.0");
 });
+
+test("选择国产模型，条码照片定位拼装版本并清空旧筛选", async ({page}) => {
+  await page.goto("/kits");
+  await page.getByLabel("厂商",{exact:true}).selectOption("核金重构");
+  await page.getByRole("button",{name:"成品",exact:true}).click();
+  await expect(page.locator(".lm-library-card")).toHaveCount(4);
+  const png = await page.evaluate(() => {
+    // EAN-13 6976038440290，左右各留 12 个模块的静区。
+    const bits = "10100010110010001000010101001110111101011011101010101110010111001110010110110011101001110010101";
+    const canvas = document.createElement("canvas");
+    canvas.width = (bits.length + 24) * 4;
+    canvas.height = 200;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = "black";
+    [...bits].forEach((bit,i) => { if (bit === "1") ctx.fillRect((i+12)*4,10,4,180); });
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.locator('input[aria-label="选择条码照片"]').setInputFiles({
+    name:"baki.png", mimeType:"image/png", buffer:Buffer.from(png,"base64"),
+  });
+  await expect(page.getByLabel("搜索模型资料")).toHaveValue("6976038440290");
+  await expect(page.locator(".lm-library-card")).toHaveCount(1);
+  await page.locator(".lm-library-card").click();
+  await expect(page.getByRole("heading",{name:"超限零点 拳击手 巴奇"})).toBeVisible();
+  await expect(page.locator(".lm-library-buy a")).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
+});

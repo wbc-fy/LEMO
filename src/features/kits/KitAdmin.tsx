@@ -5,6 +5,7 @@ import { z } from "zod";
 import { pb } from "@/lib/pocketbase";
 import { saveKit, type KitInput } from "@/lib/api/admin/content";
 import { kitInputSchema } from "@/lib/formSchemas";
+import { kitCodes } from "@/lib/kitProduct";
 import { kitFields } from "@/lib/config";
 import type { Kit } from "@/lib/types";
 import Button from "@/components/ui/Button";
@@ -15,8 +16,10 @@ export function KitFields({ details, change }: { details: Partial<KitInput>; cha
     <div className="lm-library-fields">
       {(Object.keys(kitFields) as (keyof typeof kitFields)[]).map(key =>
         <label key={key} className="lm-field">{kitFields[key]}
-          <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
-            onChange={e => change({ ...details, [key]: e.target.value })} />
+          {key === "productType" ? <select className="lm-input" value={details[key] ?? ""} onChange={e => change({ ...details, productType:e.target.value })}>
+            <option value="">待核对</option><option>拼装</option><option>成品</option>
+          </select> : <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
+            onChange={e => change({ ...details, [key]: e.target.value })} />}
         </label>)}
       <label className="lm-field">授权商品图（不选保留原图）
         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => change({ ...details, photo: e.target.files?.[0] })} />
@@ -53,10 +56,10 @@ export function LibraryOperations({ list, refresh }: { list: Kit[]; refresh: () 
       const rows = z.array(kitInputSchema).min(1).max(100).parse(JSON.parse(input));
       const names = new Set(list.map(k => k.name));
       const codes = new Set(list.filter(k => k.productNo).map(k => JSON.stringify([k.brand,k.productNo])));
-      const barcodes = new Set(list.map(k => k.jan).filter(Boolean));
+      const barcodes = new Set(list.flatMap(kitCodes));
       for (const row of rows) {
         const code = JSON.stringify([row.brand,row.productNo]);
-        if (names.has(row.name) || (row.productNo && codes.has(code)) || (row.jan && barcodes.has(row.jan))) {
+        if (names.has(row.name) || (row.productNo && codes.has(code)) || kitCodes(row).some(value => barcodes.has(value))) {
           skipped++;
           continue;
         }
@@ -64,7 +67,7 @@ export function LibraryOperations({ list, refresh }: { list: Kit[]; refresh: () 
         inserted++;
         names.add(row.name);
         if (row.productNo) codes.add(code);
-        if (row.jan) barcodes.add(row.jan);
+        for (const value of kitCodes(row)) barcodes.add(value);
       }
       setMessage("新增 " + inserted + " 款，跳过重复 " + skipped + " 款");
     } catch (error) {

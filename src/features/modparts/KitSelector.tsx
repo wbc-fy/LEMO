@@ -1,5 +1,6 @@
 "use client";
 
+import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -128,6 +129,7 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
           <IconSliders size={18} />筛选{count > 0 && <b>{count}</b>}
         </button>
       </div>
+      <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />
       {expanded && (
         <div className="lm-kit-facets">
           <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>

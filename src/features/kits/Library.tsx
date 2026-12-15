@@ -1,5 +1,8 @@
 "use client";
 
+import ScanCode from "./ScanCode";
+import { purchase } from "@/lib/kitProduct";
+import { copyText } from "@/lib/utils";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
@@ -15,13 +18,13 @@ import { kitUrl } from "@/lib/kitMarket";
 import { pb } from "@/lib/pocketbase";
 import type { Kit, Post } from "@/lib/types";
 
-const blank = { keyword: "", grade: "", brand: "", scale: "" };
+const blank = { productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
 function Art({ kit }: { kit: Kit }) {
   const [broken, setBroken] = useState(false);
-  return <div className="lm-library-art" data-grade={kit.grade}>
+  return <div className="lm-library-art" data-grade={kit.grade} data-type={kit.productType}>
     {kit.imageUrl && !broken ? <img src={kit.imageUrl} alt={kit.name} onError={() => setBroken(true)} /> :
-      <><IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : "KIT"}</b></>}
+      <><IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : kit.productType || "模型"}</b></>}
   </div>;
 }
 
@@ -30,7 +33,7 @@ function Card({ kit, owned }: { kit: Kit; owned: boolean }) {
     <Art kit={kit} />
     <span className="lm-library-copy">
       <strong>{kit.name}</strong>
-      <span>{[kit.brand,kit.scale,kit.machineCode].filter(Boolean).join(" · ")}</span>
+      <span>{[kit.brand,kit.scale,kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo) && kit.productNo].filter(Boolean).join(" · ")}</span>
       {kit.releaseDate && <small>{kit.releaseDate} 发售</small>}
       {owned && <em>已入柜</em>}
     </span>
@@ -92,16 +95,27 @@ export function Library({ request }: { request?: string }) {
 
   return <main className="lm-page lm-library">
     <div className="lm-library-head">
-      <div><h1>查找型号</h1><p>查看不同版本的资料、改件和作品</p></div>
+      <div><h1>查找型号</h1><p>查资料、找改件，扫码入柜</p></div>
       <Button variant="soft" size="sm" onClick={() => setSuggest(query.keyword)}>申请收录</Button>
     </div>
     <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />
+    <div className="lm-library-controls">
+      <ScanCode found={keyword => { setPage(1); setQuery({ ...blank, keyword }); }} />
+      <select aria-label="厂商" className="lm-input" value={query.brand} onChange={e => { setPage(1); setQuery({ ...query, brand:e.target.value }); }}>
+        <option value="">全部厂商</option>
+        {["核金重构","和模线","酋长大陆","摩动核","万代"].map(b => <option key={b}>{b}</option>)}
+      </select>
+      <select aria-label="等级" className="lm-input" value={query.grade} onChange={e => { setPage(1); setQuery({ ...query, grade:e.target.value }); }}>
+        <option value="">全部等级</option>
+        {["HG","RG","MG","MGEX","PG","other"].map(g => <option value={g} key={g}>{g === "other" ? "其他" : g}</option>)}
+      </select>
+    </div>
     <div className="lm-library-tabs">
-      {["","HG","RG","MG","MGEX","PG","other"].map(grade =>
-        <button key={grade} type="button" className={"lm-chip" + (grade === query.grade ? " lm-chip--active" : "")}
-          aria-pressed={grade === query.grade} onClick={() => { setPage(1); setQuery({ ...query, grade }); }}>
-          {grade === "other" ? "其他" : grade || "全部"}
+      {["","拼装","成品"].map(productType =>
+        <button key={productType} type="button" className={"lm-chip" + (productType === query.productType ? " lm-chip--active" : "")}
+          aria-pressed={productType === query.productType} onClick={() => { setPage(1); setQuery({ ...query, productType }); }}>
+          {productType || "全部"}
         </button>)}
     </div>
     <p role="status" className="lm-meta">{state === "loading" ? "查询中…" : state === "error" ? "暂时无法查询" : total ? "共 " + total + " 款" : "没有匹配的商品，试试其他名称或申请收录"}</p>
@@ -118,6 +132,7 @@ export function KitDetail({ id }: { id: string }) {
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [posts, setPosts] = useState<Post[]>();
   const [open, setOpen] = useState(false);
+  const [copied,setCopied] = useState("");
   const [added, setAdded] = useState(false);
   const { user, ready } = useAuth();
   const owned = useCabinetKits();
@@ -134,19 +149,20 @@ export function KitDetail({ id }: { id: string }) {
     return () => { active = false; };
   }, [id]);
   if (!kit) return <main className="lm-page lm-library"><p role="status">{message}</p><Link href="/kits">返回模型库</Link></main>;
+  const buy = purchase(kit);
   const facts = [
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",kit.productNo],
-    ["已知 JAN 条码", kit.jan], ["日本发售日", kit.releaseDate],
+    ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
     ["别名",kit.aliases],
   ].filter(([,v]) => v);
-  const sources = [["厂商商品页与图片",kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
+  const sources = [["商品资料来源",kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
   return <main className="lm-page lm-library">
     <Link className="lm-library-entry" href="/kits">‹ 全部模型</Link>
     <section className="lm-library-hero">
       <Art kit={kit} />
       <div className="lm-library-copy">
-        <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale].filter(Boolean).join(" · ")}</span>
+        <span>{[kit.brand, kit.productType, kit.grade !== "other" && kit.grade, kit.scale].filter(Boolean).join(" · ")}</span>
         <h1>{kit.name}</h1>
         {kit.englishName && <p>{kit.englishName}</p>}
       </div>
@@ -161,11 +177,20 @@ export function KitDetail({ id }: { id: string }) {
       {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
     </div>
     {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
+    <section className="lm-library-buy">
+      <h2>拼多多</h2>
+      <p>{buy.keyword}</p>
+      <div className="lm-library-actions">
+        <a className="lm-btn lm-btn--primary" href={buy.href} target="_blank" rel="noopener noreferrer">{buy.direct ? "查看商品 ↗" : "去拼多多搜 ↗"}</a>
+        <Button variant="soft" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>{copied || "复制搜索词"}</Button>
+      </div>
+      <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
+    </section>
     {kit.intro && <p>{kit.intro}</p>}
     {facts.length > 0 && <dl className="lm-library-facts">
       {facts.map(([key,v]) => <div key={key}><dt>{key}</dt><dd>{v}</dd></div>)}
     </dl>}
-    {kit.jan && <p className="lm-meta">再版包装的条码可能不同。标价为资料采集时的日本官网价格，不代表实际成交价。</p>}
+    {kit.jan && <p className="lm-meta">再版包装的条码可能不同。{kit.priceJpy && "日本官网标价仅供参考。"}</p>}
     <div className="lm-library-sources">
       {sources.map(([label,url]) => url?.startsWith("https://") && <a key={label} href={url} rel="noopener noreferrer" target="_blank">{label} ↗</a>)}
     </div>

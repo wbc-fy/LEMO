@@ -137,6 +137,9 @@ export interface Kit {
   priceJpy?: string;
   sourceUrl?: string;
   manualUrl?: string;
+  productType?: string;
+  extraBarcodes?: string;
+  pddGoodsId?: string;
   janUrl?: string;
   imageUrl?: string;
   id: string;

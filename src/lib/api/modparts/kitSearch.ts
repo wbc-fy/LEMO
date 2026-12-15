@@ -1,3 +1,4 @@
+import { kitCodes } from "../../kitProduct";
 import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
@@ -10,10 +11,11 @@ export interface KitQuery {
   brand: string;
   grade: string;
   scale: string;
+  productType?: string;
   machineCode?: string;
 }
 
-const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "productNo", "englishName", "aliases", "jan", "version"] as const;
+const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "productNo", "englishName", "aliases", "jan", "extraBarcodes", "productType", "version"] as const;
 
 export function kitTerms(keyword: string) {
   return keyword.normalize("NFKC").trim()
@@ -28,8 +30,10 @@ function contains(value: string) {
 }
 
 export function kitFilter(query: KitQuery) {
-  const clauses = kitTerms(query.keyword).map(term =>
+  const clauses = kitTerms(query.keyword).map(term => /^\d{13}$/.test(term) ?
+    "(jan=" + q(term) + " || extraBarcodes~" + contains(term) + ")" :
     "(" + fields.map(field => field + "~" + contains(term)).join(" || ") + ")");
+  if (query.productType) clauses.push("productType=" + q(query.productType));
   if (query.machineCode) clauses.push("machineCode=" + q(query.machineCode));
   if (query.brand.trim()) clauses.push("brand~" + contains(query.brand.trim()));
   if (query.grade) clauses.push("grade=" + q(query.grade));
@@ -39,10 +43,11 @@ export function kitFilter(query: KitQuery) {
 
 export function matchesKit(kit: Kit, query: KitQuery) {
   return (!query.machineCode || kit.machineCode === query.machineCode)
+    && (!query.productType || kit.productType === query.productType)
     && (!query.grade || kit.grade === query.grade)
     && (!query.scale.trim() || kit.scale === query.scale.trim())
     && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
-    && kitTerms(query.keyword).every(term => fields.some(field =>
+    && kitTerms(query.keyword).every(term => /^\d{13}$/.test(term) ? kitCodes(kit).includes(term) : fields.some(field =>
       kit[field]?.toLowerCase().includes(term.toLowerCase())));
 }
 
@@ -54,7 +59,7 @@ export async function searchKits(query: KitQuery, page: number) {
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
     filter: kitFilter(query), sort: "name,id", requestKey: rk(),
-    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,machineCode,productNo,releaseDate,version",
+    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,productType,machineCode,productNo,releaseDate,version",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
 }
