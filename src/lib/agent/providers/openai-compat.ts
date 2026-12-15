@@ -211,6 +211,7 @@ export async function* streamOpenAICompatible(
                 function: { name: t.name, description: t.description, parameters: t.parameters },
               }))
             : undefined,
+          ...(request.json ? {response_format:{type:"json_object"}} : {}),
           stream: true,
           stream_options: { include_usage: true },
           max_tokens: Number(process.env.LEMO_AI_MAX_OUTPUT_TOKENS ?? 2048),

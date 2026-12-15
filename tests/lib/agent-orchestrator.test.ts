@@ -206,3 +206,25 @@ describe("runAgent 用量语义（真实编排器 + mock provider）", () => {
     expect(usageOf(events)).toMatchObject({ input: 0, output: 0, state: "complete" });
   });
 });
+it("异步检索只展示最终回答，并合并多次真实用量",async()=>{
+  const events=await collect(runAgent({
+    messages:[], signal:AbortSignal.timeout(5000),
+    publicTools:[{name:"lookup",description:"查询",parameters:{},run:async()=>({hit:1})}],
+    provider:fakeProvider([
+      [{kind:"text",text:"正在调用"},{kind:"tool",name:"lookup",args:"{}",id:"a"},{kind:"usage",input:4,output:2}],
+      [{kind:"text",text:"最终答复"},{kind:"usage",input:7,output:3}],
+    ]),
+  }));
+  expect(events.filter(e=>e.type==="text_delta")).toEqual([{type:"text_delta",text:"最终答复"}]);
+  expect(events).toContainEqual({type:"tool_result",name:"lookup",result:{hit:1}});
+  expect(usageOf(events)).toMatchObject({input:11,output:5,state:"complete"});
+});
+
+it("模型输出模拟调用标签时不泄露协议或让标记落入历史", async()=>{
+  const {events,error}=await collectUntilError(runAgent({
+    messages:[],signal:AbortSignal.timeout(5000),publicTools:[],
+    provider:fakeProvider([[{kind:"text",text:"<｜｜DS"},{kind:"text",text:"ML｜｜ calls>"}]]),
+  }));
+  expect(error).toBeTruthy();
+  expect(events.some(e=>e.type==="text_delta")).toBe(false);
+});

@@ -17,6 +17,8 @@ import { runAgent } from "@/lib/agent/orchestrator";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { resolveAgentProvider } from "@/lib/agent/providers";
+import { plannedProvider } from "@/lib/knowledge/catalog-planner";
+import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
 import { liveEnabled, retrievePublic } from "@/lib/knowledge/live";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
@@ -401,6 +403,7 @@ export async function POST(req: Request) {
         // 引用过滤器/来源元数据/知识指标在 try 之外声明：finally 要 flush、发送 SSE、落库与结算
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
         let citationSources: AuditCitation[] = [];
+        let catalog: ReturnType<typeof catalogTools> | undefined;
         const activeAtStart = active;
         let knowledgeMetrics: KnowledgeMetrics = emptyKnowledgeMetrics({
           mode: "off",
@@ -439,23 +442,20 @@ export async function POST(req: Request) {
           let knowledgeStatus: Record<string, unknown> | null = null;
           /* answer 模式的能力/数据访问限制**所有路径**都要带，包括纯计算短路与检索失败。
              无证据提示不在这里拼：等统一预算裁剪后，按最终真正注入的证据决定。 */
-          let directAnswer: string | undefined;
           let capabilityHint = isAnswer ? ANSWER_CAPABILITY_PROMPT : "";
 
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
           const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
-          if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
+          if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled() && isAnswer) {
+            catalog = catalogTools(signal);
+            capabilityHint += CATALOG_PROMPT;
+          } else if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
             const started = Date.now();
-            const result = await retrievePublic(question, history).catch(() => null);
+            const result = await retrievePublic(question).catch(() => null);
             const elapsed = Date.now() - started;
             evidenceItems = result?.items ?? [];
             evidenceIndexVersion = result?.version ?? "";
             const count = evidenceItems.length;
-            if (isAnswer) {
-              directAnswer = result?.directAnswer;
-              evidenceSlices = evidenceItems.map(({ marker, section, excerpt }) => ({ marker, section, excerpt }));
-              capabilityHint += "\n可以引用本轮提供的公开模型档案、目录统计和改件信息。按档案原名推荐具体型号并逐一标注编号。统计只表示收录条目，不能推断库存。作者标注不等于实测兼容。不要透露后台参数。";
-            }
             knowledgeMetrics.retrievalState = "started";
             knowledgeMetrics.skipped = false;
             knowledgeMetrics.skipReason = null;
@@ -592,7 +592,7 @@ export async function POST(req: Request) {
             let built = buildAnswer(capabilityHint);
             /* 有证据/无证据提示以**最终真正注入**的证据为准：
                命中可能全部被授权白名单或预算裁掉，不能提前按原始命中判定。 */
-            if (built.evidenceMarkers.length === 0) {
+            if (!catalog && built.evidenceMarkers.length === 0) {
               capabilityHint += NO_EVIDENCE_PROMPT;
               built = buildAnswer(capabilityHint);
             }
@@ -631,13 +631,44 @@ export async function POST(req: Request) {
             );
           }
 
-          // 选型结论只在对应证据全部保留时直出，并走同一引用过滤、历史保存和零调用结算。
-          const selected = directAnswer && citationSources.length === evidenceItems.length ? directAnswer : null;
-          providerStarted = !selected;
-          const events = selected
-            ? [{type: "text_delta" as const, text: selected}]
-            : runAgent({ messages: context, provider: resolveAgentProvider().provider, signal });
+          providerStarted = true;
+          const channel = resolveAgentProvider();
+          const provider = catalog && channel.name === "deepseek" ? plannedProvider(channel.provider, catalog) : channel.provider;
+          const events = runAgent({ messages: context, provider, signal, publicTools: catalog?.tools });
+          let searchStart = 0;
           for await (const ev of events) {
+            // 模型的参数、未引用候选和厂商原文只留在本轮服务端上下文。
+            if ((ev.type === "tool_start" || ev.type === "tool_result") && catalog?.tools.some(t => t.name === ev.name)) {
+              if (ev.type === "tool_start") {
+                searchStart = Date.now();
+                continue;
+              }
+              const failed = !!ev.result && typeof ev.result === "object" && "error" in ev.result;
+              citationSources = catalog.citations;
+              for (const item of citationSources) citationFilter?.allow(Number(item.marker.slice(1)));
+              injectedEvidenceCount = citationSources.length;
+              const elapsed = Date.now() - searchStart;
+              const metric = {
+                items: injectedEvidenceCount,
+                chars: citationSources.reduce((n,item)=>n+item.excerpt.length,0),
+                tokens: citationSources.reduce((n,item)=>n+estimateTokens(item.excerpt),0),
+              };
+              knowledgeMetrics.health.outcome = "ok";
+              knowledgeMetrics.evidence = { candidates: metric, injected: metric };
+              knowledgeMetrics.skipped = false;
+              knowledgeMetrics.skipReason = null;
+              knowledgeMetrics.retrievalState = "started";
+              knowledgeMetrics.retrieved = true;
+              knowledgeMetrics.timings.knowledgeTurnMs += elapsed;
+              knowledgeMetrics.retrieval = {
+                outcome: failed && !injectedEvidenceCount ? "failed" : "ok", reason: failed && !injectedEvidenceCount ? "unavailable" : null, status:null,
+                evidenceStatus: injectedEvidenceCount ? "sufficient" : "none", hits: injectedEvidenceCount,
+                elapsedMs: knowledgeMetrics.timings.knowledgeTurnMs,
+              };
+              send("knowledge_status", { mode:"answer", tool:ev.name, hits:injectedEvidenceCount, elapsedMs:elapsed,
+                outcome:failed?"failed":"ok", online: Array.isArray(ev.result) ? ev.result.filter(r=>r?.online===true).length : 0 });
+              continue;
+            }
             if (ev.type === "text_delta") {
               rawProviderText += ev.text;
               markFirstOutput();
@@ -707,6 +738,13 @@ export async function POST(req: Request) {
             const number = citationMarkerNumber(citation.marker);
             return number !== null && usedMarkers.has(number);
           });
+          if (catalog) {
+            const picks = finalCitations.filter(c => c.sourceId.startsWith("kits/"));
+            const chosen = picks.find(c => c.marker === catalog?.pick);
+            if (chosen) {
+              for (const kit of picks) kit.section = kit === chosen ? "小乐推荐" : "对比款";
+            }
+          }
           const validCitationNumbers = citationSources
             .map((citation) => citationMarkerNumber(citation.marker))
             .filter((number): number is number => number !== null);
