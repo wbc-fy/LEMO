@@ -34,6 +34,7 @@ import {
   IconChevronRight,
   IconFileText,
   IconFlag,
+  IconBell,
   IconHeart,
   IconHelp,
   IconMail,
@@ -81,6 +82,7 @@ const accountRows = (isAdmin: boolean): Row[] => [
 
 const toolRows: Row[] = [
   { icon: IconGrid, label: "模型资料库", href: "/kits" },
+  { icon: IconBell, label: "想买清单与新品追踪", href: "/kits/watch" },
   { icon: IconSpark, label: "小乐模型助手", href: "/agent" },
   { icon: IconWrench, label: "模型工具箱", href: "/tools" },
 ];

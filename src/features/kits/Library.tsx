@@ -20,13 +20,14 @@ import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { WishButton } from "./WatchActions";
 import KitCommunity from "./KitCommunity";
 import { pb } from "@/lib/pocketbase";
 import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: KitPreview }) {
+export function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: KitPreview }) {
   const [broken, setBroken] = useState<string>();
   const image = kit.imageUrl || preview?.image;
   const source = kitArtSource(kit);
@@ -164,6 +165,7 @@ export function Library({ request, previews }: { request?: string; previews:KitP
   const showGrade = query.brand==="万代" && (!query.line || query.line==="高达");
   return <>
   <TopBar title="模型资料库" showBack backHref="/mod-parts">
+    <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
     <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
   </TopBar>
   <main className="lm-page lm-library lm-catalog" data-grid={grid}>
@@ -260,6 +262,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
         {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}
+        <WishButton kit={kit} />
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
             <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{inCabinet ? "再入一盒" : "加入展柜"}</Button>}

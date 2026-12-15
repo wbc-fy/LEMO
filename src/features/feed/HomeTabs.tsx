@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
    锁定「首次访问才挂载 + 之后一直保留」——切走不卸载，筛选、列表与滚动位置都不丢
    （滚动位置由 scrollPositions 保存，面板本身隐藏而非销毁）。
    ssr:false 无渲染差异：三者在 SSR 阶段本来就因「未访问」而不渲染。 */
+const WatchNotice = dynamic(() => import("@/features/kits/WatchActions").then(m => m.WatchNotice), { ssr: false });
 const CabinetDiscovery = dynamic(() => import("@/features/kits/CabinetDiscovery"), { ssr: false });
 const FollowingFeed = dynamic(() => import("@/features/feed/FollowingFeed"), { ssr: false });
 const ModelNews = dynamic(() => import("@/features/feed/ModelNews"), {
@@ -411,7 +412,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </section>
             ) : null}
 
-            {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <CabinetDiscovery />}
+            {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
             <PlazaFeedLoader initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 

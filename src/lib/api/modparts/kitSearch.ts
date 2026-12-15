@@ -102,3 +102,23 @@ export function brandResults(kits:Kit[],query:KitQuery & {line:string},page:numb
   const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matchesKit(k,query));
   return {items:rows.slice((page-1)*KIT_PAGE_SIZE,page*KIT_PAGE_SIZE),total:rows.length};
 }
+
+// 追踪厂商仅拉取索引字段。一次读取多个厂商，不为每款模型请求详情。
+export async function watchedKits(brands: string[], ids: string[]): Promise<Kit[]> {
+  if (!brands.length && !ids.length) return [];
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("资料库暂不可用");
+    return (await localCatalog(true)).filter(k => ids.includes(k.id) || (k.sourceUrl && brands.includes(k.brand ?? "")));
+  }
+  const clauses = [...brands.map(b => "brand=" + q(b)), ...ids.map(id => "id=" + q(id))];
+  const kits = new Map<string, Kit>();
+  for (let i = 0; i < clauses.length; i += KIT_PAGE_SIZE) {
+    const rows = await pb().collection("kits").getFullList({
+      filter: clauses.slice(i, i + KIT_PAGE_SIZE).join(" || "), requestKey: rk(),
+      fields: "id,name,brand,releaseDate,productType,scale,grade,collectionId,collectionName,photo,photoCredit,photoSourceUrl",
+      sort: "-created,id",
+    });
+    for (const k of parseRows(kitSchema, rows.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row))) kits.set(k.id,k);
+  }
+  return [...kits.values()];
+}

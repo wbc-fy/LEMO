@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useKitWatch } from "@/features/kits/useKitWatch";
 import ChipRow from "@/components/ui/Chips";
 
 import { newsSchema, newsTopics, type Brief } from "@/lib/modelSync";
 import curated from "@/lib/modelBriefs.json";
 
-const filters = ["全部", ...newsTopics].map(label => ({ key: label, label }));
+const filters = ["全部", "追踪厂商", ...newsTopics].map(label => ({ key: label, label }));
 const initial = newsSchema.array().parse(curated);
 
 export default function ModelNews() {
+  const { watch } = useKitWatch();
   const [topic, setTopic] = useState("全部");
   const [briefs, setBriefs] = useState<Brief[]>(initial);
   useEffect(() => {
@@ -29,7 +31,8 @@ export default function ModelNews() {
     window.addEventListener("focus", update);
     return () => { controller.abort(); window.removeEventListener("focus", update); };
   }, []);
-  const items = briefs.filter(item => topic === "全部" || topic === item.topic);
+  const items = briefs.filter(item => topic === "全部" || topic === item.topic ||
+    (topic === "追踪厂商" && watch.brands.some(b => b.name === item.brand)));
   return (
     <section className="lm-news" aria-label="模型资讯">
       <header>
@@ -37,6 +40,7 @@ export default function ModelNews() {
         <Link href="/kits">模型资料库 ›</Link>
       </header>
       <ChipRow items={filters} activeKey={topic} onChange={setTopic} ariaLabel="资讯分类" />
+      {topic === "追踪厂商" && <Link className="lm-library-entry" href="/kits/watch">{!items.length && "暂无相关资讯 · "}管理追踪厂商 ›</Link>}
       <div className="lm-news__list">
         {items.map(item => (
           <article key={item.source}>
