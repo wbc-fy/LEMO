@@ -1,0 +1,44 @@
+.picks {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-block: var(--lemo-space-2);
+}
+.picks h2 {
+  margin: 0 0 var(--lemo-space-2) var(--lemo-space-1);
+  font-size: var(--lemo-fs-h2);
+}
+.links {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: var(--lemo-space-2);
+  padding-bottom: var(--lemo-space-1);
+}
+.links a {
+  flex: 1 0 min(85%, 18rem);
+  display: flex;
+  flex-direction: column;
+  scroll-snap-align: start;
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  padding: var(--lemo-space-3);
+  gap: var(--lemo-space-2);
+  overflow-wrap: anywhere;
+}
+.links a:focus-visible { outline-offset: -3px; }
+.links a:hover strong { color: var(--lemo-primary); }
+.links p { color: var(--lemo-text-secondary); font-size: var(--lemo-fs-aux); margin: 0; line-height: 1.6; }
+.links footer {
+  margin-top: auto;
+  display: flex;
+  gap: var(--lemo-space-2);
+  align-items: center;
+  justify-content: space-between;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.links b { flex: none; color: var(--lemo-link); }
+@media (min-width: 960px) {
+  .links { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: var(--lemo-space-3); }
+}

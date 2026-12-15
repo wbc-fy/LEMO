@@ -18,6 +18,7 @@
  * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
+import CommunityPicks from "@/components/post/CommunityPicks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -148,6 +149,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               onNavigate={freezeScroll}
             />
           ) : null}
+          {!kitId && !hasFilters && sort==="comprehensive" && !loading && !error && <CommunityPicks section="parts" />}
         </>
       )}
     </div>

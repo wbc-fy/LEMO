@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
+import CommunityPicks from "@/components/post/CommunityPicks";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api/posts/queries";
@@ -132,7 +133,9 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
       <SkeletonRows count={6} />
     );
   }
+  const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;
   if (items.length === 0) {
+    if (picks && !kwKey) return picks;
     return (
       <EmptyState
         icon={<IconSearch size={40} strokeWidth={1.5} />}
@@ -152,9 +155,11 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <WaterfallFeed>
-        {items.map((post, i) => (
+        {items.slice(0,4).map((post, i) => (
           <NoteCard key={post.id} post={post} eager={i < 2} />
         ))}
+        {picks}
+        {items.slice(4).map(post => <NoteCard key={post.id} post={post} />)}
       </WaterfallFeed>
 
       {/* 续页脚部：失败重试 / 加载更多 / 已全部加载（回落路径 paged=false 三者皆不渲染） */}
