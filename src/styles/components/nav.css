@@ -579,12 +579,6 @@
    条高 —— 过渡中两者不等，用错会多减一份。动这套几何前先回看那段推导。 */
 
 
-/* 当前页面用相同的短线标识，发布键保留唯一的整块品牌色。 */
-.lm-bottomnav__item--active { position: relative; }
-.lm-bottomnav__item--active::before {
-  content: ""; position: absolute; top: 0; width: var(--lemo-space-6); height: 3px;
-  background: var(--lemo-primary); border-radius: var(--lemo-radius-pill);
-}
 .lm-topnav__avatar[aria-current="page"] { outline: 2px solid var(--lemo-primary); outline-offset: 2px; }
 .lm-bottomnav__item:focus-visible, .lm-topnav__item:focus-visible {
   outline: 2px solid var(--lemo-text); outline-offset: -2px; border-radius: var(--lemo-radius-sm);

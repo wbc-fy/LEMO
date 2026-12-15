@@ -170,7 +170,7 @@ export default function MePage() {
 
   return (
     <>
-      <TopBar title="我的">
+      <TopBar>
         {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
       </TopBar>
       <div className="lm-page lm-me">

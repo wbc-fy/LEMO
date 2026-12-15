@@ -160,6 +160,17 @@
   min-height: var(--lemo-touch-min);
   font-size: var(--lemo-fs-aux);
 }
+/* 筛选操作保持按钮尺寸，按压反馈仅改变底色和箭头。 */
+.lm-catalog :is(.lm-library-controls, .lm-library-tabs) button {
+  --lemo-press-scale: none;
+}
+.lm-catalog .lm-library-tabs .lm-choice { inline-size: 7em; }
+@media (prefers-reduced-motion: no-preference) {
+  .lm-catalog .lm-input.lm-choice {
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+  .lm-catalog .lm-choice > svg { transition: transform 150ms ease-out; }
+}
 .lm-catalog .lm-input.lm-choice,
 .lm-catalog .lm-kit-scan .lm-btn {
   height: var(--lemo-touch-min);
@@ -175,8 +186,8 @@
 .lm-catalog .lm-choice:is([data-active], [data-state="open"]) {
   background: var(--lemo-primary-soft);
   color: color-mix(in srgb, var(--lemo-primary) 68%, var(--lemo-text));
-  font-weight: 600;
 }
+.lm-catalog .lm-choice[data-active] { font-weight: 600; }
 .lm-catalog .lm-choice:is([data-active], [data-state="open"]) > svg {
   color: var(--lemo-primary);
 }
