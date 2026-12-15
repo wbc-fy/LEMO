@@ -286,8 +286,22 @@ def _compat_haystack(candidates: list[Candidate]) -> str:
     return "\n".join(candidate.text for candidate in candidates[:5])
 
 
+_SCALE_RE = re.compile(r"(?<![0-9])1\s*/\s*([0-9]{2,4})(?![0-9])")
+
+
+def _model_signals(query: str) -> set[str]:
+    # RG 1/144 的分子不是型号 RG1。品番中的 160 等数字也不是比例。
+    scales = {"1/" + denominator for denominator in _SCALE_RE.findall(query)}
+    items = set(ITEM_NO_RE.findall(query))
+    remaining = ITEM_NO_RE.sub(" ", _SCALE_RE.sub(" ", query))
+    return extract_signals(remaining) | scales | items
+
+
 def _covers_signals(candidate: Candidate, signals: set[str]) -> bool:
-    return signals.issubset(set(candidate.tokens.split()))
+    tokens = set(candidate.tokens.split())
+    if any("/" in signal for signal in signals):
+        tokens.update("1/" + denominator for denominator in _SCALE_RE.findall(candidate.text))
+    return signals.issubset(tokens)
 
 
 def _filter_model_signals(candidates: list[Candidate], signals: set[str]) -> list[Candidate]:
@@ -452,7 +466,7 @@ def retrieve_engine(
             "empty", "none", store.index_version(), [], 0, 0.0, boundary_note=boundary_note
         )
 
-    signals = extract_signals(normalized)
+    signals = _model_signals(normalized) if store.namespace == MODELS_NAMESPACE else extract_signals(normalized)
     need_keyword = engine in {"keyword", "hybrid"}
     need_vectors = engine in {"vector", "hybrid"}
 

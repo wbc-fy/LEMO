@@ -22,7 +22,7 @@ from knowledge.importer import (
     parse_authorization,
     validate_scope_binding,
 )
-from knowledge.retrieval import Candidate, _models_exact_rerank
+from knowledge.retrieval import Candidate, _covers_signals, _model_signals, _models_exact_rerank
 from knowledge import text
 
 SERVICE_DIR = Path(__file__).resolve().parent.parent
@@ -236,6 +236,16 @@ def _candidate(source_id: str, body: str, *, coverage: float = 1.0) -> Candidate
         score=0.0,
         coverage=coverage,
     )
+
+
+def test_synced_profile_requires_consistent_series_scale_and_item():
+    profile = _candidate("docs/models/profiles/rg.md", "rg 1/144 高达，品番 2101510")
+    assert _covers_signals(profile, _model_signals("rg 1/144 2101510"))
+    assert _covers_signals(profile, _model_signals("rg 1 / 144"))
+    assert _model_signals("2160123") == {"2160123"}
+    assert "rg18" in _model_signals("rg 18")
+    for mismatch in ("mg 1/144", "rg 1/100", "rg 1/144 2101511", "rg 1/144 1/100"):
+        assert not _covers_signals(profile, _model_signals(mismatch))
 
 
 def test_models_exact_rerank_prefers_exact_name_over_longer_substring() -> None:
