@@ -12,7 +12,7 @@ export type MascotMood =
   | "sleep"
   | "guide";
 
-export type MascotPos = { x: number; y: number };
+export type MascotPos = { x: number; y: number; edge?: "left" | "right" };
 
 const POS_KEY = storageKeys.mascotPos;
 const ENABLED_KEY = storageKeys.mascotEnabled;
@@ -24,7 +24,8 @@ function readPos(): MascotPos | null {
     const raw = window.localStorage.getItem(POS_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw) as MascotPos;
-    return typeof p?.x === "number" && typeof p?.y === "number" ? p : null;
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) return null;
+    return {x:p.x, y:p.y, edge:p.edge==="left" || p.edge==="right" ? p.edge : undefined};
   } catch {
     return null;
   }
@@ -55,8 +56,10 @@ export const useMascotStore = create<MascotStore>((set) => ({
   setMood: (mood) => set({ mood }),
   setPos: (pos) => {
     if (typeof window !== "undefined") {
-      if (pos) window.localStorage.setItem(POS_KEY, JSON.stringify(pos));
-      else window.localStorage.removeItem(POS_KEY);
+      try {
+        if (pos) window.localStorage.setItem(POS_KEY, JSON.stringify(pos));
+        else window.localStorage.removeItem(POS_KEY);
+      } catch { /* 禁用本地存储时仍可在当前会话拖动 */ }
     }
     set({ pos });
   },

@@ -78,8 +78,8 @@
   /* 软键盘占位（运行时由 useKeyboardInset 写到 html 上；0 = 键盘收起/桌面端） */
   --lemo-keyboard-inset: 0px;
   /* 小乐桌宠（agent 批A）：移动 88 / 桌面 112，方案初值待真机验收 */
-  --lemo-mascot-w: 56px;
-  --lemo-mascot-w-desktop: 72px;
+  --lemo-mascot-w: 88px;
+  --lemo-mascot-w-desktop: 112px;
   /* 角色粉：仅小乐形象与轻量强调，不做全站主题色 */
   --lemo-mascot-pink: #f49ac1;
 
