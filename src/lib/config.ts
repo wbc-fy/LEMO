@@ -73,10 +73,11 @@ export function isFullscreenRoute(pathname: string): boolean {
   );
 }
 
-/* ---------- 首页二级标签（小红书命名：发现/论坛/官方，位置固定） ---------- */
+/** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
+export const forumEnabled = false;
 export const homeTabs = [
   { key: "plaza", label: "发现" },
-  { key: "forum", label: "论坛" },
+  forumEnabled ? { key: "forum", label: "论坛" } : { key: "news", label: "资讯" },
   { key: "official", label: "官方" },
 ] as const;
 

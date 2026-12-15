@@ -1,7 +1,7 @@
 /**
  * 首页（一级入口 1/5）
  * 结构（向小红书看齐）：顶部 56px 头部（标识/通知）+ 居中标签
- * 发现 / 论坛 / 官方 —— 首屏服务端只取「发现」与站点公告；论坛/官方在用户
+ * 发现 / 关注 / 资讯 / 官方 —— 首屏服务端只取「发现」与站点公告；资讯/官方在用户
  * 第一次点开该频道时才由客户端取数并挂载（2026-12-07 首屏性能批）。
  */
 import TopBar from "@/components/ui/TopBar";
@@ -38,7 +38,7 @@ export default async function HomePage() {
   /* 首屏只并行取「必须可见」的三样：广场第 1 页、站点公告、以及仅在
      广告开关打开时才需要的广告位（flag 关闭时连查询都不发——旧实现无条件
      getPlazaAds 后 HomeTabs 又因 flag=false 永不渲染，纯白等）。
-     论坛与官方列表已下沉到频道首次挂载（ForumFeedLoader / OfficialOrgsPanel），
+     资讯与官方列表已下沉到频道首次挂载（ModelNews / OfficialOrgsPanel），
      不再阻塞首屏 RSC，也不再进首屏 HTML/RSC payload。
      这些是 ISR 缓存页：数据成本主要落在每 60s 的一次重验证上；少三条查询
      减轻重验证工作量，但**不把它当成用户可见 TTFB 的收益**——实测重验证
@@ -66,7 +66,7 @@ export default async function HomePage() {
         </div>
       ) : null}
       {/* 渠道条全宽吸顶 + 内容区限宽，均由 HomeTabs 内部管理；
-          论坛/官方面板由 HomeTabs 首次点开时动态挂载（代码与数据都不进首屏） */}
+          资讯/官方面板由 HomeTabs 首次点开时动态挂载（代码与数据都不进首屏） */}
       <HomeTabs plazaInitial={plazaInitial} ads={ads} />
     </>
   );

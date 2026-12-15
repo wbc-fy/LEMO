@@ -27,7 +27,7 @@ import {
   savePost,
   writePostDraft,
 } from "@/lib/api";
-import { featureFlags, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
+import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
@@ -112,7 +112,7 @@ function postToForm(p: Post): PublishFormValues {
     kitId: p.kitId,
     title: p.title,
     content: p.excerpt ?? "",
-    dest: p.board === "广场" ? "发现" : p.board,
+    dest: p.board === "广场" || (!forumEnabled && p.status === "draft") ? "发现" : p.board,
     coverIdx: coverIdx >= 0 ? coverIdx : 0,
   };
 }
@@ -321,7 +321,7 @@ function PublishForm() {
   /** 快照回填表单（图片状态机不吃快照——图片本来就不进草稿） */
   const applyDraftSnapshot = useCallback(
     (snap: PostDraftSnapshot) => {
-      reset({ kitId: snap.kitId, title: snap.title, content: snap.content, dest: snap.dest, coverIdx: snap.coverIdx });
+      reset({ kitId: snap.kitId, title: snap.title, content: snap.content, dest: forumEnabled ? snap.dest : "发现", coverIdx: snap.coverIdx });
       setCategory(snap.category);
     },
     [reset]
@@ -799,7 +799,9 @@ function PublishForm() {
               onChange={ids => setValue("kitId", ids[0] ?? "", { shouldDirty: true })} />
             <section className="lm-publish__field" aria-label="发布分类">
               <span className="lm-field__label">发布分类</span>
-              <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+              {forumEnabled ? (
+                <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+              ) : <span className="lm-meta">{dest === "发现" ? "发布到发现" : "保留原发布位置"}</span>}
               <ChipRow
                 items={[
                   { key: "", label: "不分类" },

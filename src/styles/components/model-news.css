@@ -1,0 +1,79 @@
+.lm-news {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-3);
+}
+.lm-news header,
+.lm-news footer,
+.lm-news__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+}
+.lm-news header { justify-content: space-between; }
+.lm-news h2 { font-size: var(--lemo-fs-h1); margin: 0; }
+.lm-news a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-news a:hover { color: var(--lemo-primary); }
+.lm-news__list {
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+  padding-inline: var(--lemo-space-3);
+}
+.lm-news article {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4) 0 var(--lemo-space-1);
+}
+.lm-news article + article { border-top: 1px solid var(--lemo-border); }
+.lm-news time {
+  text-align: center;
+  color: var(--lemo-text-secondary);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--lemo-fs-meta);
+}
+.lm-news time strong {
+  display: block;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-brand);
+  line-height: 1.1;
+}
+.lm-news__meta {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  gap: var(--lemo-space-2);
+}
+.lm-news__meta span {
+  color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+  padding: 2px var(--lemo-space-2);
+  border-radius: var(--lemo-radius-xs);
+  font-weight: 600;
+}
+.lm-news h3 {
+  font-size: var(--lemo-fs-h2);
+  line-height: 1.4;
+  margin: var(--lemo-space-2) 0 var(--lemo-space-1);
+}
+.lm-news p {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.65;
+  margin: 0;
+}
+.lm-news footer { gap: var(--lemo-space-4); }
+.lm-news footer a + a { font-weight: 600; color: var(--lemo-text); }
+@media (min-width: 960px) {
+  .lm-news__list { padding-inline: var(--lemo-space-6); }
+  .lm-news article {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: var(--lemo-space-6);
+    padding-block: var(--lemo-space-6) var(--lemo-space-2);
+  }
+}

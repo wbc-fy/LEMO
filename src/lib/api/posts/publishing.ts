@@ -1,7 +1,7 @@
 import type { ModelPhoto, Post } from "../../types";
 import { getLocalPosts, markLocalPostPending, unmarkLocalPostPending } from "./local";
 import { storageSet } from "../../utils";
-import { storageKeys } from "../../config";
+import { forumEnabled, forumBoards, storageKeys } from "../../config";
 import {
   applyPhotoEdit,
   derivePhotoList,
@@ -218,6 +218,8 @@ export async function republishDraft(
   const st = typeof existing.status === "string" ? existing.status : "";
   if (st === "pending") return { ok: false, error: "已在审核中，无需重复提交" };
   if (st !== "draft") return { ok: false, error: "当前状态不允许重新发布" };
+  if (!forumEnabled && forumBoards.some(board => board === existing.board))
+    return { ok: false, error: "原板块已封存，请先编辑草稿并确认发布到发现" };
   const saved = await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
   if (saved.status !== "pending") return { ok: false, error: "稿件状态已变化，请刷新后重试" };
   return { ok: true, updatedAt: saved.updated };

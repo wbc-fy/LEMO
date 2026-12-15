@@ -129,7 +129,7 @@ describe("首页首屏客户端依赖图", () => {
 
   it("非首屏频道使用动态 import（首次点开才加载）", () => {
     const homeTabs = readFileSync(resolve(SRC, "features/feed/HomeTabs.tsx"), "utf8");
-    for (const channel of ["FollowingFeed", "ForumFeedLoader", "OfficialOrgsPanel"]) {
+    for (const channel of ["FollowingFeed", "ModelNews", "ForumFeedLoader", "OfficialOrgsPanel"]) {
       expect(homeTabs).toMatch(new RegExp(`import\\("@/features/feed/${channel}"\\)`));
     }
     expect(graph.files.has(resolve(SRC, "features/feed/ForumFeedLoader.tsx"))).toBe(false);
