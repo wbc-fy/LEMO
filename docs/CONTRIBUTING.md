@@ -7,7 +7,7 @@
 **没有例外**：功能、修复、重构、文档、配置、一行改动，都走同一条链路。
 
 ```
-独立工作树 → 功能分支 → 本地验证闸门 → push 分支 → PR → CI 绿 → 合并 → （用户明示后）发版
+独立工作树 → 功能分支 → 本地验证闸门 → push 分支 → PR → CI 绿 → 经授权合并 → 同步本地 main → （用户明示后）发版
 ```
 
 - **禁止直接 push `main`**。`main` 只接受 PR 合并产生的新提交。
@@ -37,6 +37,8 @@ git worktree add -b codex/admin-content ../LEMO-admin upstream/main
 2. 使用 `git push -u origin codex/forum-query` 推送到自己的 Fork（所有者为同仓库分支）。到上游开 PR，base 选 `wbc-fy/LEMO:main`，head 选自己的 Fork 分支。同仓库 PR 的 base/head 均选上游仓库。
 3. 按 PR 模板写清模块、兼容性、验证证据和依赖。由集成方核对分支间接口与迁移顺序，确认合并后的环境验收。
 4. PR 的 GitHub Actions 使用只读权限执行类型检查、测试和构建。私有 Fork 的运行取决于上游 Actions 策略，待授权的检查由有权维护者处理。PR 合并与生产发布分别执行，发版入口见[部署手册](DEPLOY.md)。
+
+5. 每次确认 PR 已合并，立即在主工作树执行 `git status -sb`。确认当前分支为 `main` 后执行 `git pull --ff-only origin main`，再用 `git rev-list --left-right --count main...origin/main` 核对领先和落后均为 0，并用 `git rev-parse --short main` 记录提交。Fork 协作者将这两处 `origin` 换成 `upstream`。若分支不符、命令失败或计数非零，保留本地工作并报告阻塞原因，禁止强制重置或删除用户文件。
 
 维护者给功能分支同步上游时可用 `git fetch upstream` 后合并 `upstream/main`。共享分支同步优先采用合并，保持其他协作者已有提交可继续使用。
 
