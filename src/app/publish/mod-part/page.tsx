@@ -11,14 +11,16 @@ import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import {
-  attachModPartModel, createModPartDraft, getKits, getMyModPart, listShopsByOwner,
+  attachModPartModel, createModPartDraft, getMyModPart, listShopsByOwner,
   putGlbToOss, requestGlbTicket, setModPartStatus, syncModPartKits, updateModPartFields, updateModPartPhotos,
   type GlbTicket,
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
-import type { DesignerShop, Kit, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
+import KitSelector from "@/features/modparts/KitSelector";
+import { useCabinetKits } from "@/features/modparts/KitMarket";
+import type { DesignerShop, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 const MAX_EFFECT_PHOTOS = 6;
 const MB = 1024 * 1024;
@@ -65,7 +67,7 @@ export default function ModPartUploadPage() {
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
   const [license, setLicense] = useState<ModPartLicense>("online");
   const [kitSel, setKitSel] = useState<string[]>([]);
-  const [kitOptions, setKitOptions] = useState<Kit[]>([]);
+  const ownedKits = useCabinetKits();
   const [shopIds, setShopIds] = useState<string[]>([]);
   const [shops, setShops] = useState<DesignerShop[]>([]);
   const [busy, setBusy] = useState("");
@@ -89,7 +91,6 @@ export default function ModPartUploadPage() {
     if (!id || !featureFlags.modPartsUpload) return;
     let active = true;
     const editId = new URLSearchParams(window.location.search).get("draftId");
-    void getKits().then((result) => { if (active) setKitOptions(result); });
     void listShopsByOwner(id).then((result) => {
       if (active) setShops(result.filter((shop) => shop.status !== "disabled"));
     });
@@ -340,21 +341,7 @@ export default function ModPartUploadPage() {
             <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="改件分类" />
             <label className="lm-field__label" htmlFor="mod-publish-fit">适配机体（选填）</label>
             <input id="mod-publish-fit" className="lm-input" placeholder="如：MG 独角兽" value={fitText} maxLength={120} onChange={(event) => setFitText(event.target.value)} />
-            {kitOptions.length ? (
-              <details className="lm-publish__detail">
-                <summary>关联已收录机体</summary>
-                <div className="lm-mod-publish__options">
-                  {kitOptions.map((kit) => (
-                    <label key={kit.id}>
-                      <input type="checkbox" checked={kitSel.includes(kit.id)} onChange={(event) => {
-                        setKitSel((current) => event.target.checked ? [...current, kit.id] : current.filter((id) => id !== kit.id));
-                      }} />
-                      {kit.name}
-                    </label>
-                  ))}
-                </div>
-              </details>
-            ) : null}
+            <KitSelector multiple label="关联已收录机体" value={kitSel} onChange={setKitSel} owned={ownedKits} />
           </section>
 
           <section className="lm-publish__field" aria-label="3D 模型">

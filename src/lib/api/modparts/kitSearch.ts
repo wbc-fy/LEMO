@@ -1,0 +1,76 @@
+import { isIntentionalMock, q, remoteBoot, rk } from "../core";
+import { pb } from "../../pocketbase";
+import { kitSchema, parseRows } from "../../schemas";
+import { mockKits } from "../../mock/modparts";
+import type { Kit } from "../../types";
+
+export const KIT_PAGE_SIZE = 30;
+export interface KitQuery {
+  keyword: string;
+  brand: string;
+  grade: string;
+  scale: string;
+}
+
+const fields = ["name", "brand", "grade", "scale", "intro"] as const;
+
+export function kitTerms(keyword: string) {
+  return keyword.normalize("NFKC").trim()
+    .replace(/\b(MGEX|MG|HG|PG|RG)(?=[\u3400-\u9fff])/gi, "$1 ")
+    .replace(/([\u3400-\u9fff])(?=\d+\.\d+)/g, "$1 ")
+    .split(/\s+/).filter(Boolean);
+}
+
+// PB 的 ~ 遇到 % 时不再自动包裹通配符，用户输入一律按字面量搜索。
+function contains(value: string) {
+  return q("%" + value.replace(/[\\%_]/g, "\\$&") + "%");
+}
+
+export function kitFilter(query: KitQuery) {
+  const clauses = kitTerms(query.keyword).map(term =>
+    "(" + fields.map(field => field + "~" + contains(term)).join(" || ") + ")");
+  if (query.brand.trim()) clauses.push("brand~" + contains(query.brand.trim()));
+  if (query.grade) clauses.push("grade=" + q(query.grade));
+  if (query.scale.trim()) clauses.push("scale=" + q(query.scale.trim()));
+  return clauses.join(" && ");
+}
+
+export function matchesKit(kit: Kit, query: KitQuery) {
+  return (!query.grade || kit.grade === query.grade)
+    && (!query.scale.trim() || kit.scale === query.scale.trim())
+    && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
+    && kitTerms(query.keyword).every(term => fields.some(field =>
+      kit[field]?.toLowerCase().includes(term.toLowerCase())));
+}
+
+export async function searchKits(query: KitQuery, page: number) {
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("机体库暂不可用");
+    const rows = mockKits.filter(kit => matchesKit(kit, query));
+    return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
+  }
+  const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
+    filter: kitFilter(query), sort: "name,id", requestKey: rk(),
+    fields: "id,name,brand,grade,scale",
+  });
+  return { items: parseRows(kitSchema, result.items), total: result.totalItems };
+}
+
+/** 列表只富化当前页涉及的机体，按调用方顺序返回，最近使用也复用该顺序。 */
+export async function kitsByIds(ids: string[]): Promise<Kit[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const rows: Kit[] = [];
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("机体库暂不可用");
+    rows.push(...mockKits);
+  } else {
+    for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
+      const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
+      const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
+      rows.push(...parseRows(kitSchema, batch.items));
+    }
+  }
+  const index = new Map(rows.map(row => [row.id, row]));
+  return unique.flatMap(id => index.get(id) ?? []);
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { cabinetKitReferences } from "@/lib/api/cabinet";
-import { getKits } from "@/lib/api/modparts";
+import KitSelector, { useKitRecords } from "./KitSelector";
 import { activeKitIds, kitLabel, kitUrl } from "@/lib/kitMarket";
 import type { Kit } from "@/lib/types";
 
@@ -17,16 +17,6 @@ function readLinks(uid: string): Map<string, string> {
   } catch {
     return new Map();
   }
-}
-
-export function useKitCatalog() {
-  const [kits, setKits] = useState<Kit[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    getKits().then(rows => { if (alive) setKits(rows); }, () => { if (alive) setKits([]); });
-    return () => { alive = false; };
-  }, []);
-  return kits;
 }
 
 const empty = new Set<string>();
@@ -48,11 +38,11 @@ export function useCabinetKits() {
 }
 
 export function CabinetKitPicker({ uid, modelId }: { uid: string; modelId: string }) {
-  const kits = useKitCatalog();
+  const owned = useCabinetKits();
   const [id, setId] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => { setId(readLinks(uid).get(modelId) ?? ""); }, [uid, modelId]);
-  if (!kits?.length) return <Link className="lm-kit-row" href="/mod-parts">浏览改件市场 →</Link>;
+  const [kit] = useKitRecords([id]);
   function bind(value: string) {
     const links = readLinks(uid);
     if (value) links.set(modelId, value);
@@ -65,12 +55,8 @@ export function CabinetKitPicker({ uid, modelId }: { uid: string; modelId: strin
   }
   return (
     <div className="lm-kit-picker">
-      <label>关联标准机体 · 仅本机
-        <select className="lm-input" value={id} onChange={e => bind(e.target.value)}>
-          <option value="">未关联</option>
-          {kits.map(k => <option key={k.id} value={k.id}>{kitLabel(k)}</option>)}
-        </select>
-      </label>
+      <KitSelector label="关联机体 · 仅本机" selected={kit?.id === id ? kit : undefined} owned={owned}
+        value={id ? [id] : []} onChange={ids => bind(ids[0] ?? "")} />
       {failed && <span role="alert">本机保存失败，重新打开后请再次选择</span>}
       <Link className="lm-kit-row" href={kitUrl(id)}>{id ? "查看适配改件" : "浏览改件市场"} →</Link>
     </div>

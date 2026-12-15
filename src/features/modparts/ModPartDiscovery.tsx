@@ -19,8 +19,9 @@
  *   完整的设计师索引页仍属指南 04
  */
 import { useRouter } from "next/navigation";
-import { kitUrl, kitLabel } from "@/lib/kitMarket";
-import { useKitCatalog, useCabinetKits } from "./KitMarket";
+import { kitUrl } from "@/lib/kitMarket";
+import KitSelector, { useKitRecords } from "./KitSelector";
+import { useCabinetKits } from "./KitMarket";
 import Button from "@/components/ui/Button";
 import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import ModPartDesignerList from "@/features/modparts/ModPartDesignerList";
@@ -32,9 +33,8 @@ import { featureFlags } from "@/lib/config";
 
 export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const router = useRouter();
-  const kits = useKitCatalog();
   const owned = useCabinetKits();
-  const catalog = new Map(kits?.map(k => [k.id, k]));
+
   const {
     kind,
     setKind,
@@ -57,6 +57,8 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
     clearFilters,
     freezeScroll,
   } = useModPartDiscovery(kitId);
+  const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)]);
+  const catalog = new Map(kits.map(k => [k.id, k]));
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
@@ -80,17 +82,10 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         onCategories={setCategories}
       />
 
-      {!isDesigners && (kitId || kits?.length) ? (
-        <div className="lm-kit-filter">
-          <label htmlFor="market-kit">适配机体</label>
-          <select id="market-kit" value={kitId} onChange={e => router.push(kitUrl(e.target.value))}>
-            <option value="">全部机体</option>
-            {kitId && !catalog.has(kitId) && <option value={kitId}>{kits ? "机体资料暂不可用" : "加载中…"}</option>}
-            {kits?.map(k => <option key={k.id} value={k.id}>{owned.has(k.id) ? "我的展柜 · " : ""}{kitLabel(k)}</option>)}
-          </select>
-          {kitId && <button type="button" onClick={() => router.push("/mod-parts")}>取消适配</button>}
-        </div>
-      ) : null}
+      {!isDesigners && (
+        <KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />
+      )}
 
       {error ? (
         <div className="lm-discovery__error" role="alert">

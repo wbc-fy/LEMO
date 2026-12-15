@@ -304,7 +304,7 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         </label>
       </div>
       <label className="lm-field">
-        <span className="lm-field__label">简介</span>
+        <span className="lm-field__label">简介（可写入别名、英文名和商品编号供搜索）</span>
         <textarea className="lm-textarea" value={intro} maxLength={300} onChange={(e) => setIntro(e.target.value)} />
       </label>
       <div className="lm-row" style={{ gap: 8, justifyContent: "flex-end" }}>

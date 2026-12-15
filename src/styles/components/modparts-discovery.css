@@ -648,13 +648,13 @@
 }
 
 /* 市场按标准机体筛选，名称在窄屏留出取消按钮的位置。 */
-.lm-kit-filter, .lm-kit-row, .lm-kit-spec {
+.lm-kit-row, .lm-kit-spec {
   display: flex;
   align-items: center;
   gap: var(--lemo-space-2);
   font-size: var(--lemo-fs-aux);
 }
-.lm-kit-filter, .lm-kit-row {
+.lm-kit-row {
   min-height: var(--lemo-touch-min);
   padding-inline: var(--lemo-space-3);
   background: var(--lemo-bg);
@@ -662,20 +662,7 @@
   justify-content: space-between;
   margin-block: var(--lemo-space-2);
 }
-.lm-kit-filter label, .lm-kit-row strong { font-weight: 650; }
-.lm-kit-filter select {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: var(--lemo-text);
-  font: inherit;
-  text-overflow: ellipsis;
-}
-.lm-kit-filter :is(select,button) { min-height: var(--lemo-touch-min); }
-.lm-kit-filter button { color: var(--lemo-text-secondary); }
-.lm-kit-picker { font-size: var(--lemo-fs-aux); min-width: 0; }
-.lm-kit-picker select { width: 100%; margin-top: var(--lemo-space-1); }
+ .lm-kit-row strong { font-weight: 650; }
 .lm-kit-row { overflow-wrap: anywhere; }
 .lm-kit-spec {
   font-size: var(--lemo-fs-meta);
@@ -690,6 +677,57 @@
   white-space: nowrap;
 }
 @media (min-width: 960px) {
-  .lm-kit-filter { max-width: 50%; }
+  .lm-discovery > .lm-kit-trigger { max-width: 50%; }
   .lm-discovery .lm-note--discovery .lm-cover--1-1 { aspect-ratio: 16 / 9; }
 }
+
+.lm-kit-trigger, .lm-kit-trigger > button:first-child, .lm-kit-status, .lm-kit-scopes {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.lm-kit-trigger {
+  font-size: var(--lemo-fs-aux);
+  margin-block: var(--lemo-space-2);
+  padding-inline: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-bg);
+}
+.lm-kit-trigger button, .lm-kit-panel button, .lm-kit-empty a {
+  min-height: var(--lemo-touch-min);
+}
+.lm-kit-trigger > button:first-child { flex: 1; }
+.lm-kit-trigger strong { white-space: nowrap; }
+.lm-kit-trigger .lm-ellipsis-1 { flex: 1; color: var(--lemo-text-secondary); text-align: right; }
+.lm-kit-panel {
+  display: flex;
+  flex-direction: column;
+  height: min(64dvh, 36rem);
+  min-height: 18rem;
+}
+.lm-kit-scopes { justify-content: space-between; font-size: var(--lemo-fs-aux); }
+.lm-kit-scopes [aria-pressed=true] { font-weight: 700; text-decoration: underline; text-underline-offset: var(--lemo-space-2); }
+.lm-kit-facets { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--lemo-space-1); }
+.lm-kit-facets .lm-input { min-width: 0; padding-inline: var(--lemo-space-2); }
+.lm-kit-status {
+  justify-content: space-between;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  min-height: var(--lemo-touch-min);
+}
+.lm-kit-results { overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.lm-kit-results > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: var(--lemo-space-3) var(--lemo-space-2);
+  border-bottom: 1px solid var(--lemo-bg);
+  overflow-wrap: anywhere;
+}
+.lm-kit-results > button[aria-pressed=true] { background: var(--lemo-primary-soft); border-radius: var(--lemo-radius-sm); }
+.lm-kit-results small { display: block; color: var(--lemo-text-secondary); font-size: var(--lemo-fs-aux); }
+.lm-kit-empty { text-align: center; padding: var(--lemo-space-4); }
+.lm-kit-empty a { display: inline-flex; align-items: center; text-decoration: underline; }

@@ -34,7 +34,8 @@ import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
-import { getModPartPublic, getKits, listShopsByOwner } from "@/lib/api/modparts";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 
@@ -58,7 +59,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   if (!part) notFound();
 
   const [kits, shops, instances] = await Promise.all([
-    part.kitIds.length ? getKits() : [],
+    kitsByIds(part.kitIds).catch(() => []),
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
