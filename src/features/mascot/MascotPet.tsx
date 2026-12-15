@@ -251,8 +251,14 @@ export default function MascotPet() {
       if (next.x!==p.x || next.y!==p.y) setPos(next);
     };
     onResize();
+    // 跨断点时媒体查询可能晚于窗口 resize，实际尺寸变化后再校准。
+    const observer = new ResizeObserver(onResize);
+    if (rootRef.current) observer.observe(rootRef.current);
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onResize);
+    };
   }, [clamp, setPos, mounted, enabled, keyboardOpen, pathname]);
 
   useEffect(
@@ -405,7 +411,11 @@ export default function MascotPet() {
         paused && "lm-mascot--paused",
       )}
       data-edge={edge}
-      style={placed ? { left: placed.x, top: placed.y, "--pet-x": placed.x+"px" } as React.CSSProperties : undefined}
+      style={placed ? {
+        top: placed.y,
+        left: edge ? undefined : placed.x,
+        "--pet-x": edge ? undefined : placed.x+"px",
+      } as React.CSSProperties : undefined}
     >
       <div
         className="lm-mascot__pet"

@@ -33,6 +33,8 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   right: auto;
   bottom: auto;
 }
+.lm-mascot[data-edge="right"] { right: 0; }
+.lm-mascot[data-edge="left"] { left: 0; --pet-x: 0px; }
 .lm-mascot__pet {
   position: relative;
   display: block;
