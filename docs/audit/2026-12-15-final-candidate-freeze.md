@@ -10,7 +10,7 @@
 | 项 | 冻结值 | 出处 |
 | --- | --- | --- |
 | 分支 | `release/v1.0-rc` | `git rev-parse --abbrev-ref HEAD` |
-| HEAD | **`a212b64`**（含确定性适配结论与单轮收尾） | `git rev-parse --short HEAD` |
+| HEAD | **`4c35089`**（含确定性适配结论与单轮收尾） | `git rev-parse --short HEAD` |
 | 测试基线 | **1638 tests / 38 skipped**；`tsc --noEmit` 0；`next build` 0（按交付基线；最近一次归档的 1638 记录见 [rev-006 闭环结果](2026-12-15-p2g-reverify-final6-result.md) §附二） | 同上 |
 | CI | 七项全绿：Typecheck/tests/build、PB integration、Knowledge service、Security Docker、Migration drill、Browser E2E、Backup restore（最近一次归档七项记录见 [RC 集成记录](2026-12-14-v1-rc-integration.md) §2） | 同上 |
 | 构建产物 | Next standalone 产物（`next build` exit 0）；web 镜像 **digest 未取得**（需按本 HEAD 重建后补记） | 同上 |
@@ -55,7 +55,7 @@
 
 ```sh
 git -C E:\LEMO-rc rev-parse --abbrev-ref HEAD   # release/v1.0-rc
-git -C E:\LEMO-rc rev-parse HEAD                # a212b64…
+git -C E:\LEMO-rc rev-parse HEAD                # 4c35089…
 ```
 
 - 任何复跑必须同时记录：40 位 HEAD、provider+model 原值、两个 `index_version`、Agent 请求 / Provider 调用 / 工具轮 / Token / 结算状态；缺任一项即报告不合规。
