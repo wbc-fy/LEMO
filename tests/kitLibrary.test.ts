@@ -67,9 +67,9 @@ it("46 款逐款链接图源，厂商页和第三方图库分别标记", () => {
   expect(links).toHaveLength(46);
   expect(new Set(links.map(l => l?.href)).size).toBe(46);
   expect(links.every(l => l?.href.startsWith("https://"))).toBe(true);
-  expect(links.filter(l => l?.official)).toHaveLength(26);
+  expect(links.filter(l => l?.official)).toHaveLength(27);
   expect(links.filter(l => l?.credit === "Hpoi")).toHaveLength(13);
-  expect(links.filter(l => l?.credit === "蜜蜂自营")).toHaveLength(7);
+  expect(links.filter(l => l?.credit === "蜜蜂自营")).toHaveLength(6);
   const motor = (productNo: string) => kitArtSource({ id:"test",name:"白起",brand:"摩动核",productNo });
   expect(motor("MNP-XH01")?.href).toBe("https://www.mdhtoy.com/MNP/87.html");
   expect(motor("MNP-XH01E")?.href).toBe("https://www.mdhtoy.com/MNP/80.html");

@@ -1,5 +1,6 @@
 "use client";
 
+import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitArtSource } from "@/lib/kitArt";
@@ -10,7 +11,7 @@ import { useEffect, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { IconBuild, IconGallery, IconChevronRight, IconPlus } from "@/components/ui/Icons";
+import { IconBuild, IconGallery, IconChevronLeft, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
@@ -40,14 +41,6 @@ function Art({ kit }: { kit: Kit }) {
   return <div className="lm-library-art" data-grade={kit.grade} data-type={kit.productType}>
     <IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : kit.productType || "模型"}</b>
   </div>;
-}
-
-function Credit({ kit }: { kit: Kit }) {
-  const source = kitArtSource(kit);
-  if (!source) return null;
-  const text = (kit.imageUrl ? "图片署名 · " : "图源 · ") + source.credit;
-  return source.href ? <a className="lm-library-entry" href={source.href} target="_blank" rel="noopener noreferrer">{text} ↗</a> :
-    <small>{text}</small>;
 }
 
 function Card({ kit, owned }: { kit: Kit; owned: boolean }) {
@@ -152,6 +145,10 @@ export function Library({ request }: { request?: string }) {
 }
 
 export function KitDetail({ id }: { id: string }) {
+  return <Product key={id} id={id} />;
+}
+
+function Product({ id }: { id:string }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -176,6 +173,7 @@ export function KitDetail({ id }: { id: string }) {
   if (!kit) return <main className="lm-page lm-library"><p role="status">{message}</p><Link href="/kits">返回模型库</Link></main>;
   const buy = purchase(kit);
   const facts = [
+    ["厂商",kit.brand], ["产品类型",kit.productType], ["比例",kit.scale], ["等级",kit.grade === "other" ? "" : kit.grade],
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",kit.productNo],
     ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
@@ -183,53 +181,76 @@ export function KitDetail({ id }: { id: string }) {
   ].filter(([,v]) => v);
   const artPage = kitArtSource(kit)?.href;
   const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
-  return <main className="lm-page lm-library">
-    <Link className="lm-library-entry" href="/kits">‹ 全部模型</Link>
-    <section className="lm-library-hero">
-      <Art kit={kit} />
-      <div className="lm-library-copy">
-        <span>{[kit.brand, kit.productType, kit.grade !== "other" && kit.grade, kit.scale].filter(Boolean).join(" · ")}</span>
-        <h1>{kit.name}</h1>
-        {kit.englishName && <p>{kit.englishName}</p>}
-        <Credit kit={kit} />
+  const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
+  const hasSource = !!kitArtSource(kit);
+  const badges = [kit.productType,kit.grade !== "other" && kit.grade,kit.scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
+  const inCabinet = added || owned.has(id);
+  return <main className="lm-page lm-library lm-product">
+    <nav className="lm-library-head">
+      <Link className="lm-product-link" href="/kits"><IconChevronLeft size={16} />全部模型</Link>
+      <Link className="lm-product-link" href={"/publish?kit="+id}><IconShare size={17} />分享作品</Link>
+    </nav>
+    <div className="lm-product-layout">
+      <div className="lm-product-column">
+      <section className="lm-product-summary">
+        {hasPhoto && <ProductGallery kit={kit} />}
+        <header className="lm-product-title" data-kind={kit.productType}>
+          <div className="lm-product-maker">
+            <strong>{kit.brand || "模型资料库"}</strong>
+            {inCabinet && <Link href="/cabinet">已入柜 ›</Link>}
+          </div>
+          <h1>{kit.name}</h1>
+          {kit.englishName && <p>{kit.englishName}</p>}
+          {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
+          {kit.productNo && !kit.name.includes(kit.productNo) && <small>品番　{kit.productNo}</small>}
+        </header>
+        {!hasPhoto && hasSource && <ProductGallery kit={kit} />}
+        {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}
+        <div className="lm-library-actions">
+          {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
+            <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{inCabinet ? "再入一盒" : "加入展柜"}</Button>}
+          <Link className="lm-btn lm-btn--soft" href={kitUrl(id)}><IconWrench size={17} />适配改件</Link>
+        </div>
+        {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
+      </section>
+      <section className="lm-product-panel lm-product-community">
+        <h2>玩家作品与教程</h2>
+        {!posts?.length && <p className="lm-meta">{posts ? "还没有公开作品，可以分享你的制作或开箱体验。" : "暂未加载到社区内容"}</p>}
+        {posts?.map(p => <Link key={p.id} href={"/posts/"+encodeURIComponent(p.id)} className="lm-kit-row">
+          {p.tags?.includes("教程") ? "教程 · " : ""}{p.title}<IconChevronRight size={16} />
+        </Link>)}
+        <Link className="lm-library-entry" href={"/publish?kit="+id}>发布同款作品 →</Link>
+      </section>
       </div>
-    </section>
-    <div className="lm-library-actions">
-      {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
-        <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{added || owned.has(id) ? "再入一盒" : "加入展柜"}</Button>}
-      <Link className="lm-btn lm-btn--soft" href={kitUrl(id)}>适配改件</Link>
-    </div>
-    <div className="lm-library-head">
-      <Link className="lm-library-entry" href={"/publish?kit="+id}>分享作品</Link>
-      {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
-    </div>
-    {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
-    <section className="lm-library-buy">
-      <h2>拼多多</h2>
-      <p>{buy.keyword}</p>
-      <div className="lm-library-actions">
-        <a className="lm-btn lm-btn--primary" href={buy.href} target="_blank" rel="noopener noreferrer">{buy.direct ? "查看商品 ↗" : "去拼多多搜 ↗"}</a>
-        <Button variant="soft" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>{copied || "复制搜索词"}</Button>
+      <div className="lm-product-column">
+      <section className="lm-library-buy">
+        <div className="lm-library-head">
+          <h2>拼多多</h2>
+          <button type="button" className="lm-product-link" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>
+            <span aria-live="polite">{copied || "复制搜索词"}</span>
+          </button>
+        </div>
+        <p>{buy.keyword}</p>
+        <a className="lm-btn lm-btn--secondary" href={buy.href} target="_blank" rel="noopener noreferrer">
+          <IconSearch size={17} />{buy.direct ? "查看拼多多商品 ↗" : "去拼多多搜同款 ↗"}
+        </a>
+        <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
+      </section>
+      {(facts.length > 0 || sources.some(([,url]) => url)) && <section className="lm-product-panel lm-product-spec">
+        <h2>产品参数</h2>
+        <dl className="lm-library-facts">
+          {facts.map(([key,v]) => <div key={key}><dt>{key}</dt><dd>{v}</dd></div>)}
+        </dl>
+        {kit.jan && <p className="lm-meta">再版包装的条码可能不同。{kit.priceJpy && "日本官网标价仅供参考。"}</p>}
+        <div className="lm-library-sources">
+          {sources.map(([label,url]) => url?.startsWith("https://") && <a key={label} href={url} rel="noopener noreferrer" target="_blank">{label} ↗</a>)}
+        </div>
+      </section>}
       </div>
-      <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
-    </section>
-    {kit.intro && <p>{kit.intro}</p>}
-    {facts.length > 0 && <dl className="lm-library-facts">
-      {facts.map(([key,v]) => <div key={key}><dt>{key}</dt><dd>{v}</dd></div>)}
-    </dl>}
-    {kit.jan && <p className="lm-meta">再版包装的条码可能不同。{kit.priceJpy && "日本官网标价仅供参考。"}</p>}
-    <div className="lm-library-sources">
-      {sources.map(([label,url]) => url?.startsWith("https://") && <a key={label} href={url} rel="noopener noreferrer" target="_blank">{label} ↗</a>)}
     </div>
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
       <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
-    <section>
-      <h2>玩家作品与教程</h2>
-      {!posts?.length && <p className="lm-meta">{posts ? "还没有公开作品，分享制作过程时可添加 #教程。" : "暂未加载到社区内容"}</p>}
-      {posts?.map(p => <Link key={p.id} href={"/posts/"+encodeURIComponent(p.id)} className="lm-kit-row">
-        {p.tags?.includes("教程") ? "教程 · " : ""}{p.title}<IconChevronRight size={16} />
-      </Link>)}
-    </section>
+    {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
   </main>;
 }

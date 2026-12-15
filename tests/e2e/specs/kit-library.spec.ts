@@ -57,3 +57,19 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(page.getByRole("heading",{name:"超限零点 拳击手 巴奇"})).toBeVisible();
   await expect(page.locator(".lm-library-buy a")).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
 });
+
+test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
+  await page.goto("/kits/gallerykit00001");
+  await expect(page.getByText("图片署名 · 乐模测试")).toBeVisible();
+  const image = page.getByRole("button",{name:"查看产品原图"});
+  await expect(image.locator("img")).toHaveAttribute("src",/front_.*thumb=1080x0/);
+  await page.getByRole("button",{name:"查看第 2 张产品图"}).click();
+  await expect(image.locator("img")).toHaveAttribute("src",/back_.*thumb=1080x0/);
+  await image.click();
+  const dialog = page.getByRole("dialog",{name:"查看原图"});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"上一张"}).click();
+  await expect(page.locator(".lm-product-image")).toContainText("1 / 2");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

@@ -1,5 +1,5 @@
 import { kitCodes } from "../../kitProduct";
-import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
+import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { mockKits } from "../../mock/modparts";
@@ -76,7 +76,7 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
     for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
       const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
       const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
-      rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)));
+      rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, photos:derivePhotoList(row), imageUrl: derivePhotoUrl(row,"640x0") } : row)));
     }
   }
   const index = new Map(rows.map(row => [row.id, row]));

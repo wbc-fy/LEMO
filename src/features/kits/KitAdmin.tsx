@@ -21,10 +21,6 @@ export function KitFields({ details, change }: { details: Partial<KitInput>; cha
             options={[{value:"",label:"待核对"},"拼装","成品"]} onChange={productType => change({ ...details, productType })} /> : <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
             onChange={e => change({ ...details, [key]: e.target.value })} />}
         </label>)}
-      <label className="lm-field">授权商品图（不选保留原图）
-        <span className="lm-meta">仅提供图源时填写名称和原始页面。上传前请确认展示权限及署名。</span>
-        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => change({ ...details, photo: e.target.files?.[0] })} />
-      </label>
     </div>
   </details>;
 }

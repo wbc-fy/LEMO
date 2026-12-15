@@ -67,6 +67,16 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     });
   }
 
+  const gallery = new FormData();
+  gallery.set("id","gallerykit00001");
+  gallery.set("name","图库测试机甲");
+  gallery.set("brand","测试工坊");
+  gallery.set("photoCredit","乐模测试");
+  for (const file of ["front.png","back.png"]) {
+    gallery.append("photo", new Blob([PNG_1X1],{type:"image/png"}),file);
+  }
+  await api.create("kits",gallery);
+
   async function user(handle, name) {
     const row = await api.create("users", {
       handle, name, password, passwordConfirm: password, verified: true,

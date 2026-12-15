@@ -32,6 +32,9 @@ export function kitArtSource(kit: Kit) {
   }
   // 不把商品资料网站当成管理员所上传照片的作者。
   if (kit.imageUrl) return;
+  if (kit.brand === "核金重构" && kit.name === "红莲 Padma" && kit.productType === "成品" && kit.scale === "1/9") {
+    return { credit:"大漫匠 AniMester", href:"https://www.bilibili.com/opus/1155745136397778946", official:true };
+  }
   const href = kit.sourceUrl;
   if (kit.brand === "摩动核" && kit.productNo && Object.hasOwn(motorNuclear,kit.productNo)) {
     return { credit:"摩动核", href:motorNuclear[kit.productNo], official:true };

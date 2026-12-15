@@ -328,6 +328,8 @@ if ((upUsage?.fields || []).some((f) => f.name === "knowledgeMetrics")) {
   log("✗ 升级后 agent_usage_requests.knowledgeMetrics 就位");
 }
 
+const downGallery = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
+if (downGallery.status !== 0) throw new Error("产品图库回滚失败" + downGallery.stdout + downGallery.stderr);
 const downCredit = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
 if (downCredit.status !== 0) throw new Error("图片署名回滚失败" + downCredit.stdout + downCredit.stderr);
 const downDomestic = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
@@ -344,7 +346,7 @@ else {
 const singleRollbackDir = path.join(tmpRoot, "migrations-single");
 fs.mkdirSync(singleRollbackDir, { recursive: true });
 for (const f of allMigrations) {
-  if (!f.startsWith("1799300000") && !f.startsWith("1799200000") && !f.startsWith("1799100000") && !f.startsWith("1799000000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(singleRollbackDir, f));
+  if (!f.startsWith("1799400000") && !f.startsWith("1799300000") && !f.startsWith("1799200000") && !f.startsWith("1799100000") && !f.startsWith("1799000000")) fs.copyFileSync(path.join(migrationsDir, f), path.join(singleRollbackDir, f));
 }
 const single = await withServer(upgradeDir, 18115, singleRollbackDir, async (base, token) => {
   const get = async (path) => (await fetch(base + path, { headers: { Authorization: token } })).json();
@@ -400,7 +402,7 @@ else {
 const rollbackDir = path.join(tmpRoot, "migrations-rollback");
 fs.mkdirSync(rollbackDir, { recursive: true });
 for (const f of allMigrations) {
-  if (!f.startsWith("1799300000") && !f.startsWith("1799200000") && !f.startsWith("1799100000") && !f.startsWith("1798900000") && !f.startsWith("1799000000")) {
+  if (!f.startsWith("1799400000") && !f.startsWith("1799300000") && !f.startsWith("1799200000") && !f.startsWith("1799100000") && !f.startsWith("1798900000") && !f.startsWith("1799000000")) {
     fs.copyFileSync(path.join(migrationsDir, f), path.join(rollbackDir, f));
   }
 }

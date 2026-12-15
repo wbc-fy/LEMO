@@ -184,6 +184,7 @@ export const kitSchema = z.object({
   productType: textOpt,
   extraBarcodes: textOpt,
   pddGoodsId: textOpt,
+  photos: z.array(z.object({ filename:z.string(), url:z.string(), urlLg:z.string(), urlFull:z.string() })).optional(),
   photoCredit: textOpt,
   photoSourceUrl: textOpt,
   janUrl: textOpt,

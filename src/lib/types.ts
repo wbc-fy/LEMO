@@ -140,6 +140,7 @@ export interface Kit {
   productType?: string;
   extraBarcodes?: string;
   pddGoodsId?: string;
+  photos?: ModelPhoto[];
   photoCredit?: string;
   photoSourceUrl?: string;
   janUrl?: string;

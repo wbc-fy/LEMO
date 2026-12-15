@@ -581,6 +581,7 @@ export const apiConfig = {
 } as const;
 
 // 同一机体的不同商品版本共享 machineCode，关联始终使用 kits.id。
+export const kitPhotoLimit = 9;
 export const kitFields = {
   "machineCode": "机体编号",
   "productNo": "厂商品番",
