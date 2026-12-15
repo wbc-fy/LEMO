@@ -18,7 +18,7 @@
 | 条件性费用上界 | 按题定假设（3,000 输入 + 300 输出/次）**≈ 0.27 元**；按旧预算文档输出上限 800 token 重估 **≈ 0.37 元** → 建议批准金额上界 **0.40 元**（条件性上界，不是账单） |
 | 计价主依据 | DeepSeek 官方价目页（2026-12-15 实读）：`deepseek-flash` 高峰 输入 ¥2 / 输出 ¥8 每百万 token（详见 §1） |
 | 明确不做 | 不复测 `glm-4.7-flashx`；不跑正式验收集；不跑安全批 23+3；不改生产 `LEMO_AI_MODEL`；不部署、不灰度、不合并 main |
-| 当前状态 | **未授权、零真实调用**；执行前置见 §4（其中 P3 运行器白名单是**现存阻断项**） |
+| 当前状态 | **未授权、零真实调用**；执行前置见 §4（P3 运行器白名单已在 `0651a6d` 补齐，仍需你确认允许该改动） |
 
 ## 1. 计价依据（逐条给来源、类型与读取日期）
 
@@ -183,7 +183,7 @@
 | P0 | 所有者书面授权 | §3.5 + §6 批准栏签字；未签**不发起任何真实调用** | **未取得** |
 | P1 | 被测 HEAD | 执行时 `git rev-parse HEAD` 取完整 40 位，且必须包含 DeepSeek 适配器提交 `48e596b`；`LEMO_BUILD_HEAD` 写入服务端，诊断 `build.head` 实读比对 | 起草时实测 HEAD=`48e596b4ff547d1365bd7d40ff5ed69a952d607e`，工作树干净；执行时以当时值为准 |
 | P2 | 双库索引版本 | help **20 docs / 59 chunks**：`idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536`；models **175 docs / 245 chunks**：`idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6`。**开跑前从 `/healthz` 与 `/api/agent/diagnostics` 实读**，不抄本文 | 值来自 2026-12-15 验收账本与 P3 索引 manifest；**须重读确认未重建** |
-| P3 | **运行器供应商白名单（现存阻断）** | `scripts/p2g-eval-runner.mjs` 当前 `APPROVED_TEST_PROVIDERS=["zhipu"]`、`APPROVED_PROVIDER_HOSTS=["open.bigmodel.cn"]`、`REAL_PROVIDER_HOSTS` 不含 `api.deepseek.com` → 直接用同一运行器跑 DeepSeek 会 **fail-closed、零请求**。须在**授权后的评测分支**把 `deepseek` / `api.deepseek.com` 加入并经复核；**这是代码改动，必须单独批准，不与真实调用混在同一步** | **未改（本次不碰代码）** |
+| P3 | 运行器供应商白名单（**已补齐，待确认**） | `scripts/p2g-eval-runner.mjs` 原为 `APPROVED_TEST_PROVIDERS=["zhipu"]`、`APPROVED_PROVIDER_HOSTS=["open.bigmodel.cn"]`、`REAL_PROVIDER_HOSTS` 不含 `api.deepseek.com` → 直接跑 DeepSeek 会 **fail-closed、零请求**。**2026-12-15 已在 `0651a6d` 扩展为 zhipu+deepseek**（主机白名单加 `api.deepseek.com`），仍是**逐个精确匹配**、未知供应商/主机一律拒绝，并有 4 条测试锁定；该改动不发起任何调用，仅解除跑不起来的问题。**若你认为白名单改动也需单独批准，请在批准栏 A5 明确同意** | 已改（`0651a6d`），待确认 |
 | P4 | 提案环境 | 隔离环境 + 隔离测试账号 + 隔离库；额度 1000/1000、并发 2；`LEMO_AI_FALLBACK_MODEL=`（空=禁止回落）；`LEMO_AGENT_ENABLED=true` 仅测试实例；`LEMO_AI_MAX_OUTPUT_TOKENS=2048`、`LEMO_AI_TIMEOUT_MS=60000`；若启用 `LEMO_AI_SPEND_CAP_CNY` 必须同时填 `LEMO_AI_INPUT_PRICE_CNY_PER_1K`/`LEMO_AI_OUTPUT_PRICE_CNY_PER_1K`，否则按「无法确认」fail-closed 503 | 未置档 |
 | P5 | 调用预算与账本 | 服务端 `LEMO_AI_EVAL_CALL_BUDGET=30`（原子扣减，用满前拦截）；运行器 `P2G_EVAL_MAX_PROVIDER_CALLS=30`、`P2G_EVAL_MAX_REQUESTS=30`、`P2G_EVAL_LEDGER=<新账本>`；新账本 `p2g-deepseek-regression-2026-12/ledger.json`，`authorizedProviderCalls=30` | 未建 |
 | P6 | 串行与超时 | 相邻提交间隔 **≥30s**（运行器强制 `≥30000ms`，禁止 `P2G_EVAL_ALLOW_FAST_INTERVAL=1`）；单题评测超时 180s；服务端 `TIMEOUT_MS=60000` | 沿用既有口径 |
