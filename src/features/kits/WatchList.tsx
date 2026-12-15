@@ -5,14 +5,13 @@ import { useState } from "react";
 import { IconBell, IconChevronRight } from "@/components/ui/Icons";
 import { acknowledge, releaseDays, releaseLabel } from "@/lib/kitWatch";
 import { modelBrands } from "@/lib/modelSync";
-import type { KitPreviews } from "@/lib/kitPreviews";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { Card } from "./Library";
 import { FollowBrand } from "./WatchActions";
 import { useWatchUpdates } from "./useKitWatch";
 import s from "./watch.module.css";
 
-export default function WatchList({ previews }: { previews: KitPreviews }) {
+export default function WatchList() {
   const state = useWatchUpdates();
   const { watch, updates, key, day, loading, failed, retry, save, toggle } = state;
   const owned = useCabinetKits();
@@ -59,7 +58,7 @@ export default function WatchList({ previews }: { previews: KitPreviews }) {
       {wishes.some(item => item.scheduled) && <p>开启提醒后，首页会在发售前 7 天内和发售当天提示。日期以厂商公告为准。</p>}
       {wishes.map(({ w, kit, scheduled }) => (
         <div key={w.id} className={s.wish}>
-          {kit ? <Card showRelease={false} kit={kit} owned={owned.has(w.id)} preview={previews[w.id]} /> :
+          {kit ? <Card showRelease={false} kit={kit} owned={owned.has(w.id)} /> :
             <strong>{w.name}{!loading && !failed && " · 暂未收录"}</strong>}
           <div className={s.actions}>
             <span>{kit && releaseLabel(kit.releaseDate, day)}</span>

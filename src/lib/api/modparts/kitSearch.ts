@@ -115,7 +115,7 @@ export async function watchedKits(brands: string[], ids: string[]): Promise<Kit[
   for (let i = 0; i < clauses.length; i += KIT_PAGE_SIZE) {
     const rows = await pb().collection("kits").getFullList({
       filter: clauses.slice(i, i + KIT_PAGE_SIZE).join(" || "), requestKey: rk(),
-      fields: "id,name,brand,releaseDate,productType,scale,grade,collectionId,collectionName,photo,photoCredit,photoSourceUrl",
+      fields: "id,name,brand,productNo,releaseDate,productType,scale,grade,collectionId,collectionName,photo,photoCredit,photoSourceUrl",
       sort: "-created,id",
     });
     for (const k of parseRows(kitSchema, rows.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row))) kits.set(k.id,k);
