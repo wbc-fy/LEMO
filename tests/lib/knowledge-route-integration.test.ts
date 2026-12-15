@@ -632,6 +632,34 @@ describe("P2-C 回归：不触发检索的路径", () => {
     const tool = events.find((item) => item.event === "tool_result");
     expect(tool?.data).toMatchObject({ name: "calculate_scale" });
   });
+
+  it("确定性结论丢弃前置正文：text_suppressed 只进服务端日志，不进 SSE 事件集", async () => {
+    mocks.run.mockImplementation(async function* () {
+      yield { type: "tool_start", name: "find_part_fits", args: '{"kit":"MG-UC-01"}' };
+      yield { type: "tool_result", name: "find_part_fits", result: { status: "ok", conclusion: "站内公开适配记录结论。" } };
+      yield { type: "text_suppressed", reason: "deterministic_conclusion", chars: 11 };
+      yield { type: "text_delta", text: "站内公开适配记录结论。" };
+      yield { type: "done" };
+    });
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const { events, text } = await invoke({ message: "MG 独角兽能用浮游炮改件吗" });
+
+      /* 用户可见正文只有确定性结论：被丢弃的前置正文一个字都不出现 */
+      expect(text).toBe("站内公开适配记录结论。");
+      /* 客户端事件集不变：没有新增/透传 text_suppressed */
+      expect(events.some((item) => item.event.includes("suppress"))).toBe(false);
+      expect(events.map((item) => item.event)).toEqual(
+        expect.arrayContaining(["start", "tool_start", "tool_result", "text_delta", "done"])
+      );
+      /* 诊断标记落到服务端日志（含字符数，不含模型正文内容） */
+      const logs = spy.mock.calls.map((call) => String(call[0])).join("\n");
+      expect(logs).toContain("丢弃模型前置正文");
+      expect(logs).toContain("chars=11");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 /** 2026-12-14：按账号灰度的路由接线（单元分桶在 knowledge-config-gray.test.ts）。 */

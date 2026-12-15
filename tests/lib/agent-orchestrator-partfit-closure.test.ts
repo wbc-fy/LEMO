@@ -119,11 +119,16 @@ describe("find_part_fits 确定性收尾：工具成功后跳过第二轮模型"
     }
   });
 
-  it("本轮模型已输出正文：保留已发出的 text_delta，结论前加分隔", async () => {
+  it("本轮模型已输出前置正文：正文整段丢弃，最终可见文本只有确定性结论", async () => {
     const restore = withFakePartFitTool(deps());
     try {
       const { provider, calls } = fakeProvider([
-        [{ kind: "text", text: "我先查一下站内记录。" }, partFitCall, { kind: "finish" }],
+        [
+          { kind: "text", text: "这个可能装不上，" },
+          { kind: "text", text: "我先帮你查一下站内记录。" },
+          partFitCall,
+          { kind: "finish" },
+        ],
       ]);
       const events = await collect(
         runAgent({ messages: [{ role: "user", content: "MG 独角兽能用浮游炮改件吗" }], provider, signal: AbortSignal.timeout(5000) })
@@ -131,17 +136,31 @@ describe("find_part_fits 确定性收尾：工具成功后跳过第二轮模型"
 
       expect(calls()).toBe(1);
       const text = textOf(events);
-      expect(text).toContain("我先查一下站内记录。");
-      expect(text).toContain("以下为站内记录结论：");
+      /* 模型前置断言（结论为 confirmed）不得与结论冲突地出现在用户可见文本里 */
+      expect(text).not.toContain("装不上");
+      expect(text).not.toContain("我先帮你查一下");
+      expect(text).not.toContain("以下为站内记录结论");
       expect(text).toContain("站内公开适配记录结论");
-      expect(text.indexOf("我先查一下站内记录。")).toBeLessThan(text.indexOf("以下为站内记录结论："));
+      expect(text).toContain("已确认");
+
+      /* 冲突可观测性：内部诊断事件记下丢弃的字符数（route 只写日志，不发 SSE） */
+      const suppressed = events.filter(
+        (event): event is { type: "text_suppressed"; reason: "deterministic_conclusion"; chars: number } =>
+          event.type === "text_suppressed"
+      );
+      expect(suppressed).toHaveLength(1);
+      expect(suppressed[0].reason).toBe("deterministic_conclusion");
+      expect(suppressed[0].chars).toBe("这个可能装不上，我先帮你查一下站内记录。".length);
+      /* 丢弃正文不影响工具结果与收尾顺序 */
+      expect(events.filter((event) => event.type === "tool_start")).toHaveLength(1);
+      expect(events.filter((event) => event.type === "text_delta")).toHaveLength(1);
       expect(events[events.length - 1].type).toBe("done");
     } finally {
       restore();
     }
   });
 
-  it("unavailable（无结论）仍走原逻辑：进入第二轮模型", async () => {
+  it("unavailable（无结论）不闭包：前置正文 flush 保留，再进入第二轮模型", async () => {
     const restore = withFakePartFitTool(
       deps({
         async queryFits() {
@@ -151,7 +170,7 @@ describe("find_part_fits 确定性收尾：工具成功后跳过第二轮模型"
     );
     try {
       const { provider, calls } = fakeProvider([
-        [partFitCall, { kind: "finish" }],
+        [{ kind: "text", text: "我先帮你查一下站内记录。" }, partFitCall, { kind: "finish" }],
         [{ kind: "text", text: "站内查询暂时不可用。" }, { kind: "finish" }],
       ]);
       const events = await collect(
@@ -160,19 +179,23 @@ describe("find_part_fits 确定性收尾：工具成功后跳过第二轮模型"
 
       expect(calls()).toBe(2);
       const text = textOf(events);
+      /* 不闭包 → 缓冲正文必须照原样交给用户（不能因为缓冲而丢） */
+      expect(text).toContain("我先帮你查一下站内记录。");
       expect(text).toContain("站内查询暂时不可用。");
       expect(text).not.toContain("站内公开适配记录结论");
+      expect(events.filter((event) => event.type === "text_suppressed")).toHaveLength(0);
       expect(events[events.length - 1].type).toBe("done");
     } finally {
       restore();
     }
   });
 
-  it("同一轮多个工具调用不做确定性收尾（其余结果不能丢）", async () => {
+  it("同一轮多个工具调用不做确定性收尾（前置正文 flush，其余结果不能丢）", async () => {
     const restore = withFakePartFitTool(deps());
     try {
       const { provider, calls } = fakeProvider([
         [
+          { kind: "text", text: "我先看看站内记录和比例。" },
           partFitCall,
           { kind: "tool", id: "c2", name: "calculate_scale", args: '{"realLengthMm":18000,"scale":144}' },
           { kind: "finish" },
@@ -186,10 +209,69 @@ describe("find_part_fits 确定性收尾：工具成功后跳过第二轮模型"
       expect(calls()).toBe(2);
       expect(events.filter((event) => event.type === "tool_result")).toHaveLength(2);
       const text = textOf(events);
+      expect(text).toContain("我先看看站内记录和比例。");
       expect(text).toContain("已按站内记录与比例换算收尾。");
+      expect(events.filter((event) => event.type === "text_suppressed")).toHaveLength(0);
       expect(events[events.length - 1].type).toBe("done");
     } finally {
       restore();
     }
+  });
+
+  it("普通工具轮（calculate_scale）不闭包：缓冲正文 flush 生效，照常出现", async () => {
+    const { provider } = fakeProvider([
+      [
+        { kind: "text", text: "我先帮你算一下比例。" },
+        { kind: "tool", id: "c1", name: "calculate_scale", args: '{"realLengthMm":18000,"scale":144}' },
+        { kind: "finish" },
+      ],
+      [{ kind: "text", text: "大约 125 毫米。" }, { kind: "finish" }],
+    ]);
+    const events = await collect(
+      runAgent({ messages: [{ role: "user", content: "18 米 1/144 多高" }], provider, signal: AbortSignal.timeout(5000) })
+    );
+
+    const text = textOf(events);
+    /* flush 只能在工具结果之后（是否闭包要等工具结果才能判定），但内容必须完整、只出现一次 */
+    expect(text).toContain("我先帮你算一下比例。");
+    expect(text).toContain("大约 125 毫米。");
+    expect(text.split("我先帮你算一下比例。")).toHaveLength(2);
+    const order = events.map((event) => event.type);
+    const toolResultIndex = order.indexOf("tool_result");
+    const firstTextIndex = order.indexOf("text_delta");
+    expect(toolResultIndex).toBeGreaterThanOrEqual(0);
+    expect(firstTextIndex).toBeGreaterThan(toolResultIndex);
+    expect(events.filter((event) => event.type === "text_suppressed")).toHaveLength(0);
+    expect(events[events.length - 1].type).toBe("done");
+  });
+
+  it("无工具轮（工具次数到顶后的总结轮）正文仍逐字实时到达，不被合并", async () => {
+    let calls = 0;
+    let lastTools = -1;
+    const provider: AgentProvider = {
+      async *complete(req) {
+        calls += 1;
+        lastTools = req.tools.length;
+        if (req.tools.length > 0) {
+          yield { kind: "tool" as const, id: `c${calls}`, name: "calculate_scale", args: '{"realLengthMm":18000,"scale":144}' };
+          yield { kind: "finish" as const };
+          return;
+        }
+        yield { kind: "text" as const, text: "逐" };
+        yield { kind: "text" as const, text: "字" };
+        yield { kind: "text" as const, text: "到达" };
+        yield { kind: "finish" as const };
+      },
+    };
+    const events = await collect(
+      runAgent({ messages: [{ role: "user", content: "18 米 1/144 多高" }], provider, signal: AbortSignal.timeout(5000) })
+    );
+
+    /* 到顶那一轮没有工具定义（tools.length === 0）→ 不缓冲，三个 text 片段各出一个事件 */
+    expect(lastTools).toBe(0);
+    const textEvents = events.filter((event) => event.type === "text_delta") as { type: "text_delta"; text: string }[];
+    expect(textEvents).toHaveLength(3);
+    expect(textEvents.map((event) => event.text)).toEqual(["逐", "字", "到达"]);
+    expect(events[events.length - 1].type).toBe("done");
   });
 });

@@ -75,7 +75,13 @@ export type AgentEvent =
       /** Retry-After 折算毫秒；供应商没返回则为 null */
       retryAfterMs?: number | null;
     }
-  | { type: "provider_timing"; timing: ProviderTiming };
+  | { type: "provider_timing"; timing: ProviderTiming }
+  /**
+   * 内部诊断事件（2026-12-15）：确定性适配结论取代了模型本轮前置正文。
+   * **不映射到 SSE**——route 只把它写进日志/指标，客户端协议与事件集不变。
+   * chars = 被丢弃的非空正文字符数（不含正文内容，避免入日志/落库）。
+   */
+  | { type: "text_suppressed"; reason: "deterministic_conclusion"; chars: number };
 
 export class ProviderError extends Error {
   readonly providerCode: string | null;

@@ -63,8 +63,28 @@ function summarizeResults(results: { name: string; result: unknown }[]): string 
 }
 
 /**
+ * 轮末 flush 本轮缓冲的正文（2026-12-15 所有者令）。
+ * 只有"带工具定义的轮"才会缓冲；无工具轮在收到 text 时已逐字实时出流，这里不会重复输出。
+ * 未命中确定性结论时必须调用本函数，保证用户可见内容与改造前等价。
+ */
+function* flushBufferedText(buffered: boolean, text: string): Generator<AgentEvent> {
+  if (buffered && text) yield { type: "text_delta", text };
+}
+
+/**
  * 单 Agent 编排：模型只负责理解与调度，计算/查询由注册表纯函数执行。
  * 工具循环上限 MAX_TOOL_CALLS；到顶后不再向模型提供工具定义，逼其总结收尾。
+ *
+ * **前置正文缓冲与确定性结论（2026-12-15 所有者令）**：
+ * - 本轮带工具定义（`tools.length > 0`）时，模型的 text 片段只进缓冲区，不立即出流——
+ *   因为一旦 find_part_fits 返回结论，本轮正文就**不能进最终输出**（模型可能先说
+ *   "这个装不上"或"我先查一下"，与确定性结论冲突；已发出的 text_delta 无法回撤）。
+ * - 轮末判定：命中 `expectsPartFitClosure`（唯一工具 + 结论非空）→ 丢弃缓冲正文，只出结论，
+ *   并用内部诊断事件 `text_suppressed` 记下丢弃的字符数（route 只写日志，**不新增 SSE 事件**）；
+ *   未命中（普通工具轮 / 多工具轮 / unavailable / 无工具调用）→ 把缓冲全文一次性 flush。
+ * - 无工具轮（首选轮没有工具定义、或工具次数到顶后的总结轮）**不缓冲**，保持逐字实时流式，
+ *   不引入首字延迟；首字指标仍由 route 在 text_delta / tool_start 处记录（tool_start 照旧在
+ *   工具执行前发出，flush 出的正文同样算首字）。
  *
  * 用量完整性（V3.1.3 三次复审，三态）：
  * - complete：每一轮 provider 调用都拿到了 usage（且至少跑过一轮）；
@@ -107,6 +127,8 @@ export async function* runAgent(opts: {
 
   for (let round = 0; round <= MAX_TOOL_CALLS + 1; round++) {
     const tools = calls < MAX_TOOL_CALLS ? TOOL_REGISTRY.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
+    /* 带工具定义 → 正文先缓冲（可能被确定性结论取代）；无工具轮 → 保持逐字实时流式。 */
+    const buffered = tools.length > 0;
     let text = "";
     const pending: { id: string; name: string; args: string }[] = [];
     const roundSignal = calls === 0 ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
@@ -118,7 +140,8 @@ export async function* runAgent(opts: {
       for await (const ev of opts.provider.complete({ messages: msgs, tools }, roundSignal)) {
         if (ev.kind === "text") {
           text += ev.text;
-          yield { type: "text_delta", text: ev.text };
+          /* 缓冲轮：本轮正文要等"是否命中确定性结论"判定后才决定去留，先不出流。 */
+          if (!buffered) yield { type: "text_delta", text: ev.text };
         } else if (ev.kind === "tool") {
           pending.push(ev);
         } else if (ev.kind === "usage") {
@@ -136,6 +159,9 @@ export async function* runAgent(opts: {
     } catch (e) {
       failed = true;
       if (roundUsage) completeRounds += 1; // 本轮拿到过 usage：算"部分完整"
+      /* 失败轮不存在"确定性结论取代正文"：缓冲正文先交出去（与改造前边流边出的顺序一致）。
+         首轮失败下面会抛错，收尾轮失败则接模板收尾；两条路径都不能因缓冲而丢字。 */
+      yield* flushBufferedText(buffered, text);
       /* T2：异常自带的分阶段耗时不能因为"降级收尾"被吞掉；
          若 provider 已先 yield 过同一 timing，则不重复上抛。 */
       const errorTiming = e instanceof ProviderError ? e.timing : null;
@@ -159,6 +185,8 @@ export async function* runAgent(opts: {
       return;
     }
     if (pending.length === 0) {
+      /* 本轮没有工具调用：模型直接回答，缓冲正文原样 flush 后收尾。 */
+      yield* flushBufferedText(buffered, text);
       yield { type: "usage", input, output, state: usageStateOf() };
       yield { type: "done" };
       return;
@@ -196,13 +224,21 @@ export async function* runAgent(opts: {
       if (pending.length === 1) closure = expectsPartFitClosure(p.name, result);
     }
     if (closure) {
-      /* 已发出的 text_delta 不能回撤：模型本轮若已经说了正文，就在其后加分隔再给确定性结论。 */
-      const prefix = text.trim() ? "以下为站内记录结论：\n" : "";
-      yield { type: "text_delta", text: prefix + closure };
+      /* 结论已确定：模型本轮正文（"我先查一下"/"这个可能装不上"…）与结论冲突，**整段丢弃**，
+         用户最终可见文本只有确定性结论。丢弃非空正文时上抛内部诊断事件，供 route 记日志
+         （不加面向用户的 SSE 事件：客户端不认识新事件）。 */
+      const suppressedChars = buffered ? text.trim().length : 0;
+      if (suppressedChars > 0) {
+        yield { type: "text_suppressed", reason: "deterministic_conclusion", chars: suppressedChars };
+      }
+      yield { type: "text_delta", text: closure };
       yield { type: "usage", input, output, state: usageStateOf() };
       yield { type: "done" };
       return;
     }
+    /* 未闭包（多工具轮 / unavailable / 普通工具轮）：本轮缓冲正文照原样 flush，
+       然后进入下一轮；用户可见内容与改造前等价，只是出流时机推到工具执行之后。 */
+    yield* flushBufferedText(buffered, text);
   }
   yield { type: "usage", input, output, state: usageStateOf() };
   yield { type: "done" };

@@ -411,12 +411,16 @@ export async function POST(req: Request) {
         };
         let rawProviderText = "";
         let styledProviderText = "";
+        /** 确定性结论丢弃的模型前置正文字符数：只进服务端日志，绝不伪装成 SSE 事件。 */
+        let suppressedPreambleChars = 0;
         /** 确定性回答的固定文本；用于引用诊断计数，不冒充 provider 输出。 */
         let deterministicText = "";
         let injectedEvidenceCount = 0;
         /** 本轮**最终真正注入**的证据（预算裁剪后）；确定性回答只认这份。 */
         let injectedEvidenceItems: EvidenceItemOut[] = [];
-        /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用） */
+        /* 首字用时：从进入流到第一个 text_delta / tool_start，失败请求也记（观测用）。
+           工具轮的前置正文由编排器缓冲到轮末（见 runAgent），tool_start 仍先于工具执行发出；
+           只产正文的轮在轮末 flush 的 text_delta 处同样算首字，口径不变。 */
         const startedAt = Date.now();
         let firstTokenMs = 0;
         const markFirstOutput = () => {
@@ -706,6 +710,14 @@ export async function POST(req: Request) {
               } else if (ev.type === "tool_result") {
                 toolResults.push({ name: ev.name, result: ev.result });
                 send("tool_result", { name: ev.name, result: ev.result });
+              } else if (ev.type === "text_suppressed") {
+                /* 确定性适配结论丢弃了模型本轮前置正文（"我先查一下"/"这个装不上"…）。
+                   只写日志：不新增 SSE 事件（客户端不认识），也不进用户正文。
+                   记字符数而不记正文，避免把模型原话带进服务端日志。 */
+                suppressedPreambleChars += ev.chars;
+                console.log(
+                  `[agent] 确定性结论丢弃模型前置正文（reason=${ev.reason} chars=${ev.chars} total=${suppressedPreambleChars} request=${requestId}）`
+                );
               } else if (ev.type === "usage") {
                 input = ev.input;
                 output = ev.output;
