@@ -12,7 +12,7 @@ import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
 import NoteBody from "@/components/post/NoteBody";
 import Sheet from "@/components/ui/Sheet";
 import PostGallery from "@/features/feed/PostGallery";
-import { noteArtCovers, noteArtNames } from "@/lib/noteCovers";
+import { noteArtCovers, noteArtNames, selectableCovers } from "@/lib/noteCovers";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -181,8 +181,8 @@ function PublishForm() {
   const ownedKits = useCabinetKits();
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
-  const artIndex = coverIdx - LEGACY_COVERS.length;
-  const art = noteArtCovers[artIndex];
+  const art = noteArtCovers[coverIdx - LEGACY_COVERS.length];
+  const artIndex = selectableCovers.indexOf(art);
   const title = watch("title");
   const content = watch("content");
 
@@ -749,7 +749,7 @@ function PublishForm() {
               <MultiPhotoPicker
                 entries={photos.entries}
                 coverKey={selectedCoverKey}
-                presets={noteArtCovers}
+                presets={selectableCovers}
                 presetLabels={noteArtNames}
                 presetIndex={artIndex}
                 maxFiles={uploadConfig.maxPhotos}
@@ -759,7 +759,7 @@ function PublishForm() {
                 onAddFiles={photos.addFiles}
                 onRemove={photos.removeEntry}
                 onPickCover={photos.pickCover}
-                onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : LEGACY_COVERS.length + index, { shouldDirty: true })}
+                onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : COVER_PRESETS.indexOf(selectableCovers[index]), { shouldDirty: true })}
               />
               {coverEntry ? (
                 <details className="lm-publish__detail">
