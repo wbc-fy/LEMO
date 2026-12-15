@@ -17,7 +17,7 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
   const usable = photos.filter(p => !failed.includes(p.urlLg));
   const current = Math.min(index, Math.max(0, usable.length - 1));
   const main = usable[current];
-  const credit = source && (photos.length ? "图片署名 · " : preview ? "更多图片 · " : "图源 · ") + source.credit;
+  const credit = source && (photos.length ? "图片署名 · " : preview ? "官方发布 · " : "图源 · ") + source.credit;
 
   return <div className="lm-product-gallery">
     {!photos.length && preview && !failed.includes(preview.image) &&

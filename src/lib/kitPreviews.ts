@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mockKits } from "./mock/modparts";
 import { kitArtSource } from "./kitArt";
 
-// 按品番固定已核验的 [官网目录缩略图, 单品页]。禁止同域串图或替换成第三方图片。
+// 按品番固定已核验的 [官网目录缩略图, 单品页]。禁止同域串图。
 const verified: Readonly<Record<string,string>> = {
   "MNP-XH01": "e13a74ad15824b52e538e811f9599de145e0bd6b9f799f35e0b51c059e27a880",
   "MNP-XH01E": "66158f872bebbf330bc6aba9bdce1a1949ba75597b1c0e4cd4af595c1d00a89f",
@@ -26,6 +26,40 @@ const verified: Readonly<Record<string,string>> = {
   "MNQ-XH09X": "761478621eb99b2a7ddd178eca83f199e187ae8526d17d17f46bdd9ee6f60863",
 };
 
+// 第三方分享图独立署名。将型号和品番一起校验，避免记录换版后继续显示旧图。
+const supplements: Readonly<Record<string, readonly [string, string]>> = {
+  cnmodel00000001: ["Hpoi", "1e6c9159d71076867d9b8101659894aaf6616408bade2db806ed1859a07c1546"],
+  cnmodel00000002: ["Hpoi", "56e047df8b306aa5ed751aab36b9fd245210371ffbb9adb28fdcf396a0b96b76"],
+  cnmodel00000003: ["Hpoi", "96f677bf12d3c94951bf39ab16b040348258e122b885b776fde460c08a6526b3"],
+  cnmodel00000004: ["Hpoi", "d4cd714223f3e5ab05326b6ec30357bad726d1d681e45440858498d82de81506"],
+  cnmodel00000005: ["Hpoi", "1eaa87955108b976138cf58597db274eae42d4cd180df69ab962ad7c37a9cece"],
+  cnmodel00000006: ["Hpoi（共用本体图）", "77f8b484b9b5746114189bae3d6353689873c81d56df4f6e1e5bd70601532fbc"],
+  cnmodel00000007: ["Hpoi（共用本体图）", "5a7024aac40aa72232f44ec90db4528eda9d35bc761c464097ec156a243e11a5"],
+  cnmodel00000008: ["Hpoi", "9cbee0b271ded725b186d659cc932dd670874161f4dee337508beab00dfc09fc"],
+  cnmodel00000009: ["Hpoi", "38dce7cd3b4cc9e77efaf0772947eea56ab01d632917bc402d285ce9d914272b"],
+  cnmodel00000010: ["Hpoi", "3b9ca8fbe8382df8a127ba149b960fdf3fa93ab8041f6c38e0821c8c3604752f"],
+  cnmodel00000011: ["Hpoi", "57207f1d8f508cc1a01d629af683aef24ec6c500e185aaf02ac0d016942d84d7"],
+  cnmodel00000012: ["Hpoi", "ff51d46964107297820d3947e12a4124617d2178528e715f928ee61c261b533d"],
+  cnmodel00000013: ["Hpoi", "b57a6ba0450617dc837f2f767878447653b17aee6ed99b62e66fd9626d51efcf"],
+  cnmodel00000014: ["Hpoi", "08ff96fe0e75652d2a59e268d074faf9529a1cc2ac490edebb901caa3f3fd207"],
+  cnmodel00000015: ["Hpoi", "39e723e407891f5df900b98c665f980fd4692ff1c45bfd8126c87630dbd8e664"],
+  cnmodel00000016: ["Hpoi", "248da339b5f3f7215b0494e93b5e3e0f7cbedc7096b5865280e9a34fe156bbd7"],
+  cnmodel00000017: ["Hpoi", "61c28a18ecf2b35d371534a8a55f564d9fdeee8a4fca60253abe0255eea2638d"],
+  cnmodel00000018: ["Hpoi", "514021f85dced91ba6baaff3db98c1a0ae7c209dad1e4693e03a60dbb6181faf"],
+  cnmodel00000019: ["Hpoi", "4f9b522726194e47ae4091ed9856774b9b04b111cd654db03f9cfd1375eaee7d"],
+  cnmodel00000020: ["Hpoi", "db3ab6807dfc53b87392487ffaea4063996a6be64f7d73a260234eb6fed63fed"],
+  bandai002316367: ["Newtype", "6c2cb2b2bb4da3a9961ac159c9e78ff300fd843216ce3d9e923b8ab821d3c777"],
+  bandai002143383: ["USA Gundam Store", "bdaccbe9c9aba323a55bb31e6cf41a93179764d5cce6f9170f321ac0bd01195e"],
+  bandai002304000: ["Newtype", "a7f57cb7cfc6122611fe5b3212d933da97abeae19a667ab6ba38aceed6d96b8b"],
+  bandai002583176: ["Newtype", "959f401f9f145c9c65268c94bd771a63234b16633123344daa93354b8830f75f"],
+  bandai002211988: ["Newtype", "8396d4629116ed7b6573babaabe80d447457c63001576466144be5b586b20c50"],
+  bandai002000728: ["Newtype", "4567b854aeee1d0012382927e43a46aa9bbfb4bfcc972a3f0e0946702e520c1a"],
+};
+
+function digest(values: unknown[]) {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
+
 /** 原站分享卡片只在本机演示时解析。正式图库用 kits.photo，避免将预览配置打进客户端包。 */
 export type KitPreview = { image: string; page: string; site: string };
 export type KitPreviews = Record<string, KitPreview>;
@@ -37,11 +71,17 @@ export function readKitPreviews(host: string, backend?: string, raw?: string): K
     const pairs = JSON.parse(raw);
     for (const kit of mockKits) {
       const pair = pairs?.[kit.id];
-      if (!kit.productNo || !Object.hasOwn(verified, kit.productNo) || !Array.isArray(pair) || pair.length !== 2) continue;
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(url => typeof url === "string" && url.startsWith("https://"))) continue;
+      if (Object.hasOwn(supplements, kit.id)) {
+        const [site, expected] = supplements[kit.id];
+        if (digest([kit.brand, kit.name, kit.productNo, ...pair]) === expected)
+          result[kit.id] = { image:pair[0], page:pair[1], site };
+        continue;
+      }
+      if (!kit.productNo || !Object.hasOwn(verified, kit.productNo)) continue;
       const source = kitArtSource(kit);
       if (!source?.official || pair[1] !== source.href) continue;
-      const digest = createHash("sha256").update(JSON.stringify(pair)).digest("hex");
-      if (digest === verified[kit.productNo]) result[kit.id] = { image:pair[0], page:source.href, site:source.credit };
+      if (digest(pair) === verified[kit.productNo]) result[kit.id] = { image:pair[0], page:source.href, site:source.credit };
     }
   } catch { return {}; }
   return result;
