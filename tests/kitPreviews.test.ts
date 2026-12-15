@@ -1,14 +1,17 @@
 import { expect, it } from "vitest";
 import { readKitPreviews } from "../src/lib/kitPreviews";
 
-it("分享卡片仅供本机演示，不向远程环境暴露外部图片", () => {
-  const key = "cnmodel00000001";
-  const url = "https://www.hpoi.net/hobby/123";
-  const image = "https://rfx.hpoi.net/gk/cover/example.jpg";
-  const raw = JSON.stringify({[key]:[image,url]});
-  expect(readKitPreviews("127.0.0.1:3268","mock",raw)[key]).toEqual({image,page:url,site:"Hpoi"});
-  expect(readKitPreviews("localhost","pocketbase",raw)).toEqual({});
-  expect(readKitPreviews("localhost.evil.test","mock",raw)).toEqual({});
-  expect(readKitPreviews("localhost","mock",raw.replace("rfx.hpoi.net","rfx.hpoi.net.fake.test"))).toEqual({});
+it("拒绝旧图床、伪造链接和同域未经核验的图片", () => {
+  const page = "https://www.mdhtoy.com/MNP/87.html";
+  for (const pair of [
+    ["https://rfx.hpoi.net/gk/cover/example.jpg","https://www.hpoi.net/hobby/123"],
+    ["https://cdn.shopify.com/s/files/example.jpg","https://newtype.us/p/test"],
+    ["https://i1.hdslb.com/bfs/archive/example.jpg",page],
+    ["https://www.mdhtoy.com.fake.test/example.jpg",page],
+    ["https://www.mdhtoy.com/static/upload/image/example.jpg",page],
+  ]) {
+    const raw = JSON.stringify({cnmodel00000021:pair});
+    expect(readKitPreviews("localhost","mock",raw)).toEqual({});
+  }
   expect(readKitPreviews("localhost","mock","oops")).toEqual({});
 });

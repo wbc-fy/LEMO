@@ -35,6 +35,15 @@ export function kitArtSource(kit: Kit) {
   if (kit.brand === "核金重构" && kit.name === "红莲 Padma" && kit.productType === "成品" && kit.scale === "1/9") {
     return { credit:"大漫匠 AniMester", href:"https://www.bilibili.com/opus/1155745136397778946", official:true };
   }
+  // 原视频只作出处，不能拿同账号的其他版本或系列视频封面代替。
+  if (kit.brand === "核金重构" && kit.name === "王者荣耀 孙尚香 末日机甲" && kit.productType === "拼装")
+    return { credit:"大漫匠 AniMester", href:"https://www.bilibili.com/video/BV171vQeoEST/", official:true };
+  if (kit.brand === "和模线" && kit.productNo === "HMX2025006" && kit.name === "超限零点 拳击手 巴奇")
+    return { credit:"和模线", href:"https://www.bilibili.com/video/BV1xAn3zkEqt/", official:true };
+  if (kit.brand === "和模线" && kit.name === "超限零点 孤影" && kit.productType === "拼装")
+    return { credit:"和模线", href:"https://www.bilibili.com/video/BV1ShSxYHE8b/", official:true };
+  if (kit.brand === "酋长大陆" && kit.name === "哨兵异人" && kit.productType === "拼装")
+    return { credit:"酋长大陆模玩工作室", href:"https://www.bilibili.com/video/BV1NcJW6bEGc/", official:true };
   const href = kit.sourceUrl;
   if (kit.brand === "摩动核" && kit.productNo && Object.hasOwn(motorNuclear,kit.productNo)) {
     return { credit:"摩动核", href:motorNuclear[kit.productNo], official:true };
@@ -44,8 +53,4 @@ export function kitArtSource(kit: Kit) {
   if (page.username || page.password) return;
   if (kit.brand === "万代" && page.host === "www.bandaispirits.co.jp" && page.pathname === "/products/search/detail.php")
     return { credit:"BANDAI SPIRITS", href, official:true };
-  if (page.host === "www.hpoi.net" && /^\/hobby\/\d+$/.test(page.pathname))
-    return { credit:"Hpoi", href, official:false };
-  if (page.host === "bee.361ding.com" && page.pathname === "/item/itemDetail.htm")
-    return { credit:"蜜蜂自营", href, official:false };
 }

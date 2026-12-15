@@ -51,7 +51,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   });
   await expect(page.getByLabel("搜索模型资料")).toHaveValue("6976038440290");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
-  await expect(page.locator(".lm-library-card")).toContainText("图源 · 蜜蜂自营");
+  await expect(page.locator(".lm-library-card")).toContainText("图源 · 和模线");
   await page.locator(".lm-library-open").click();
   await expect(page.getByRole("heading",{name:"超限零点 拳击手 巴奇"})).toBeVisible();
   await expect(page.locator(".lm-library-buy a")).toHaveAttribute("href",/yangkeduo\.com\/search_result/);

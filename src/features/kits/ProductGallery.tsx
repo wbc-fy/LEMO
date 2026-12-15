@@ -45,7 +45,7 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
       <a className="lm-product-source" href={source.href} target="_blank" rel="noopener noreferrer" aria-label={credit + " ↗"}>
         <IconGallery size={18} />
         <span>{credit}</span>
-        <strong>{photos.length ? "查看出处" : source.official ? "查看官图" : "查看图集"} ↗</strong>
+        <strong>{photos.length ? "查看出处" : source.href.startsWith("https://www.bilibili.com/video/") ? "查看官方视频" : source.official ? "查看官图" : "查看图集"} ↗</strong>
       </a> : <p className="lm-meta">{credit}</p>)}
   </div>;
 }
