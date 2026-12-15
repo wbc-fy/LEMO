@@ -14,6 +14,7 @@
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { IconChevronRight, IconShop } from "@/components/ui/Icons";
 import BlockButton from "@/features/messages/BlockButton";
@@ -21,7 +22,7 @@ import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import ProfileTabs from "@/features/profile/ProfileTabs";
-import { listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { getOwnedModelsPage, listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
 import { featureFlags, shopPlatformMeta } from "@/lib/config";
 
 interface Props {
@@ -33,17 +34,21 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [notes, likes, partsPage, shops] = await Promise.all([
+  const [notes, likes, partsPage, shops, cabinet] = await Promise.all([
     getPostsByAuthor(user.id),
     getPublicLikes(user.id),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
+    getOwnedModelsPage(user.id, 1, 8).catch(() => null),
   ]);
   const parts = partsPage?.parts ?? [];
 
-  /* 获赞与收藏：以笔记获赞合计近似（无独立收藏计数）。作品数取改件索引实际条数。 */
+  /* 只从公开、非广告、有照片的笔记中选取代表作。 */
   const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
-  const worksCount = featureFlags.modPartsIndex ? parts.length : null;
+  const highlight = notes.filter(note => !note.isAd && note.covers?.[0]?.url)
+    .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0))[0];
+  const samples = cabinet?.items.filter(item => item.ownerId === user.id && item.cover?.url).slice(0, 3) ?? [];
+  const cabinetHref = "/u/" + encodeURIComponent(user.handle) + "/cabinet";
 
   return (
     <>
@@ -53,7 +58,7 @@ export default async function UserProfilePage({ params }: Props) {
           user={user}
           subtitle={user.bio}
           stats={[
-            { label: "作品", value: worksCount },
+            { label: "笔记", value: notes.length },
             { label: "粉丝", value: user.stats.followers },
             { label: "关注", value: user.stats.following ?? 0 },
             { label: "获赞", value: totalLikes },
@@ -63,17 +68,32 @@ export default async function UserProfilePage({ params }: Props) {
               {/* 本人 → 编辑资料（FollowButton 自带 isSelf 分支）；访客 → 关注 */}
               <FollowButton profileUserId={user.id} />
               <DMButton profileUserId={user.id} />
-              <Link href={`/u/${encodeURIComponent(user.handle)}/cabinet`} className="lm-btn lm-btn--secondary">
+              <Link href={cabinetHref} className="lm-btn lm-btn--secondary">
                 展柜
               </Link>
             </>
           }
         />
 
-        {/* 拉黑属于低频/危险操作，按指南 09「拉黑、举报收入更多」放页尾，不占首屏 */}
-        <div className="lm-profile-page__more">
-          <BlockButton profileUserId={user.id} displayName={user.name} />
-        </div>
+        {highlight && (
+          <Link className="lm-profile-feature" href={"/posts/" + encodeURIComponent(highlight.id)}>
+            <div className="lm-profile-feature__copy">
+              <span>高赞笔记</span>
+              <strong className="lm-ellipsis-2">{highlight.title}</strong>
+              <small className="lm-meta">{highlight.likes ?? 0} 人赞过</small>
+            </div>
+            <Cover cover={highlight.covers[0]} ratio="1-1" eager />
+          </Link>
+        )}
+        {samples.length > 0 && (
+          <Link className="lm-profile-shelf" href={cabinetHref}>
+            <strong>公开展柜</strong>
+            <div>
+              {samples.map(item => <Cover key={item.id} cover={item.cover} ratio="1-1" />)}
+            </div>
+            <IconChevronRight size={16} aria-hidden />
+          </Link>
+        )}
 
         {/* 设计师店铺：有店铺才渲染（无店铺不占位，指南 09 异常与边界） */}
         {featureFlags.modPartsIndex && shops.length > 0 ? (
@@ -93,6 +113,9 @@ export default async function UserProfilePage({ params }: Props) {
 
         <div id="profile-parts">
           <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} official={user.official} />
+        </div>
+        <div className="lm-profile-page__more">
+          <BlockButton profileUserId={user.id} displayName={user.name} />
         </div>
       </div>
     </>

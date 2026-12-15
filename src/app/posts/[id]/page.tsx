@@ -23,6 +23,8 @@ import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
+import { Suspense } from "react";
+import AuthorNotes from "@/features/feed/AuthorNotes";
 import ThreadSection from "@/features/feed/ThreadSection";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
@@ -70,6 +72,9 @@ export default async function PostPage({ params }: Props) {
         <ThreadSection
           postId={post.id}
           postAuthorId={post.authorId}
+          recommendations={post.authorHandle && !post.isAd ? (
+            <Suspense fallback={null}><AuthorNotes post={post} /></Suspense>
+          ) : null}
           initialComments={post.comments ?? []}
           initialLikes={post.likes ?? 0}
           initialFavorites={post.favorites ?? 0}

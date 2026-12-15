@@ -417,7 +417,8 @@ export async function getPostById(id: string): Promise<Post | undefined> {
   // **result 而非 mockReturn**：mockReturn 无条件 await delay(mockLatencyMs=250)，
   // 远程模式下这 250ms 是纯白等——生产实测 /posts/<不存在的id> 的 TTFB 因此是
   // 350–810ms，而 /build /cabinet /me /login 都只有 47–78ms
-  return result(!remote || demoLocal() ? findPostById(id) : undefined, remote);
+  const sample = !remote || demoLocal() ? findPostById(id) : undefined;
+  return result(sample ? { ...sample, authorHandle: sample.authorHandle ?? findUserById(sample.authorId)?.handle } : undefined, remote);
 }
 
 /** 按作者查帖子（官方主页展示其发布内容；广告帖保留标识） */
@@ -581,4 +582,21 @@ export async function kitPosts(kitId: string) {
     filter: PUBLISHED + " && kitId=" + q(kitId) + " && isAd=false", sort: "-created", requestKey: rk(),
   });
   return parsePostRows(rows.items);
+}
+
+/** 详情页只查最近几篇公开笔记，避免整批读取作者历史。 */
+export async function otherAuthorNotes(authorId: string, currentId: string) {
+  if (!authorId) return [];
+  try {
+    const remote = await remoteBoot();
+    const rows = remote ? await pb().collection("posts").getList<Row>(1, 4, {
+      filter: PUBLISHED + " && authorId=" + q(authorId) + " && isAd=false",
+      sort: "-created,id", requestKey: rk(), skipTotal: true,
+    }) : null;
+    const posts = rows ? parsePostRows(rows.items) : isIntentionalMock() ? mockPosts : [];
+    return posts.filter(p => p.authorId === authorId && !p.isAd && p.id !== currentId &&
+      (!p.status || p.status === "published")).slice(0, 3);
+  } catch {
+    return [];
+  }
 }

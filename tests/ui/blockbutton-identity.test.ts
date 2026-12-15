@@ -63,7 +63,6 @@ beforeEach(() => {
   mocks.getMyBlockOn.mockReset();
   mocks.blockUser.mockReset();
   mocks.unblockUser.mockReset();
-  vi.stubGlobal("confirm", () => true);
 });
 
 afterEach(() => {
@@ -106,6 +105,11 @@ describe("BlockButton 会话与目标绑定", () => {
     await settle(() => bQuery.resolve(false));
     await waitFor(() => expect(screen.getByText("拉黑")).not.toBeNull());
     fireEvent.click(screen.getByText("拉黑"));
+    expect(mocks.blockUser).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("取消"));
+    expect(mocks.blockUser).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("拉黑"));
+    fireEvent.click(screen.getByText("确认拉黑"));
     expect(mocks.blockUser).toHaveBeenCalledWith("peer", "u_b");
   });
 

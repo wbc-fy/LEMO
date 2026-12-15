@@ -128,3 +128,15 @@
 .lm-model-favorite:not([aria-pressed="true"], :active, [data-lm-pressed]) > svg {
   color: var(--lemo-text-secondary);
 }
+
+.lm-confirm-copy {
+  margin: 0 0 var(--lemo-space-4);
+  color: var(--lemo-text-secondary);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.lm-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lemo-space-3);
+}
