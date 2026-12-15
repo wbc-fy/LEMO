@@ -361,3 +361,21 @@
   .lm-product-shortcuts a[href="#kit-spec"] { display: none; }
   .lm-kit-entry:hover strong { color: var(--lemo-primary); }
 }
+
+.lm-kit-highlights {
+  display: grid;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.6;
+}
+.lm-kit-highlights div { display: grid; grid-template-columns: 3em minmax(0,1fr); gap: var(--lemo-space-2); }
+.lm-kit-highlights dt { color: var(--lemo-text-secondary); }
+.lm-kit-highlights dd { margin: 0; }
+.lm-product-thumbs { min-width: 0; overscroll-behavior-x: contain; }
+.lm-product-thumbs button[aria-pressed="true"] { border-color: var(--lemo-primary); }
+.lm-product .lm-product-spec { order: 0; }
+
+.lm-product-image { touch-action: pan-y pinch-zoom; }

@@ -177,7 +177,9 @@ function digest(values: unknown[]) {
 }
 
 /** 原站分享卡片只在本机演示时解析。正式图库用 kits.photo，避免将预览配置打进客户端包。 */
-export type KitPreview = { image: string; page: string; site: string; identity?: { brand:string; name:string; productNo:string } };
+export type KitInfo = Partial<Record<"scale" | "size" | "material" | "series" | "sku" | "contents" | "sculptor" | "price" | "date" | "age" | "finish", string>>;
+export type KitSupplement = { gallery?: string[]; info?: KitInfo };
+export type KitPreview = KitSupplement & { image: string; page: string; site: string; identity?: { brand:string; name:string; productNo:string } };
 export type KitPreviews = Record<string, KitPreview>;
 
 export function isLocalPreview(host: string, backend?: string) {
