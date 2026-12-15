@@ -21,11 +21,11 @@
  *  - `822x3` / `single-round-274`（历史口径）：每个 mode×round 覆盖全部 137 个冻结题号，
  *    样本数 = 137 × 轮次 × 组别数（822 / 137），行为与历史完全一致；
  *  - `single-round-paired12`（配对 12 + 绝对评分 125）：rounds 必须为 1，groupScope 必须含
- *    answer 与 off；answer 仍覆盖全部 137 题，off 只覆盖配对集合（planIndex.pairedIds = 冻结
- *    v2 未见集 A 类 12 题，与评分器同口径），样本数 = 137 + 12 = 149；不再要求 off/answer
+ *    answer 与 off；answer 仍覆盖全部 137 题，off 只覆盖配对集合（planIndex.pairedIds = 当前
+ *    冻结未见集 A 类 12 题，v3 起为 v3 A 类，与评分器同口径），样本数 = 137 + 12 = 149；不再要求 off/answer
  *    一一对应，改为"配对集合内 off 与 answer 必须同时存在"的检查。
- *  - 未见集版本（v2 / legacy）由 planIndex.unseenSet 显式声明，缺省时按索引实际题号推断；
- *    同一索引混用新旧未见集直接拒绝。
+ *  - 未见集版本（v3 / v2 / legacy）由 planIndex.unseenSet 显式声明，缺省时按索引实际题号推断；
+ *    同一索引混用不同版本未见集直接拒绝（v2 映射保留供历史合并复核）。
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ const PLAN_SCOPE =
     ? planIndex.groupScope.filter((mode) => mode === "off" || mode === "answer")
     : ["off", "answer"];
 const ACCEPTANCE_PROFILE = planIndex.acceptanceProfile ?? "822x3";
-/* 2026-12-15 验收令新形状：配对 12（v2 A 类）+ 绝对评分 125（其余冻结题）。 */
+/* 2026-12-15 验收令新形状：配对 12（当前未见集 A 类）+ 绝对评分 125（其余冻结题）。 */
 const PAIRED_PROFILE = "single-round-paired12";
 const KNOWN_PROFILES = new Set(["822x3", "single-round-274", PAIRED_PROFILE]);
 const isPairedProfile = ACCEPTANCE_PROFILE === PAIRED_PROFILE;
@@ -89,9 +89,10 @@ const recoveryAuthorization = recoveryPath
   : null;
 
 /* 冻结题集：真实题组映射（不是索引自述）。
-   2026-12-15：正式验收集为 v2（`p2g-unseen-v2.jsonl`，56 题）；旧集（`p2g-unseen.jsonl`）
-   已在 2026-12-14 正式轮被实际回答烧毁，只保留为历史回归资产。两套未见集分别成册，
-   绝不合并成一个 193 题库（否则 137 分母被破坏，普通覆盖校验全部失真）。 */
+   2026-12-15：正式验收集为 v3（`p2g-unseen-v3.jsonl`，56 题）；v2（`p2g-unseen-v2.jsonl`）
+   与旧集（`p2g-unseen.jsonl`，2026-12-14 正式轮烧毁）只保留为历史回归资产，v2 映射保留
+   以便历史合并复核。三套未见集分别成册，绝不合并成一个题库（否则 137 分母被破坏，
+   普通覆盖校验全部失真）。 */
 function readJsonl(file) {
   return readFileSync(path.join(ROOT, "tests", "knowledge", "eval", file), "utf8")
     .split(/\r?\n/)
@@ -101,44 +102,61 @@ function readJsonl(file) {
 const frozenRows = {
   core: readJsonl("questions.jsonl").filter((item) => item.enabled === true),
   regression: readJsonl("regression.jsonl"),
+  unseenV3: readJsonl("p2g-unseen-v3.jsonl"),
   unseenV2: readJsonl("p2g-unseen-v2.jsonl"),
   unseenLegacy: readJsonl("p2g-unseen.jsonl"),
   defect: readJsonl("p2g-defect-regression.jsonl"),
   negative: readJsonl("negative.jsonl"),
 };
 const FROZEN_GROUP_ORDER = ["core", "regression", "unseen", "defect", "negative"];
-const UNSEEN_ROWS_OF_SET = { v2: "unseenV2", legacy: "unseenLegacy" };
+const UNSEEN_ROWS_OF_SET = { v3: "unseenV3", v2: "unseenV2", legacy: "unseenLegacy" };
+const UNSEEN_SET_LABEL = { v3: "v3 ", v2: "v2 ", legacy: "旧" };
+/* 缺省/非法声明时的目标版本：新验收口径取当前正式集，历史口径取 legacy。 */
+const ACTIVE_UNSEEN_SET = "v3";
 
 /* 未见集版本：plan-index 显式声明优先；缺省时按索引实际题号推断（历史计划为 legacy）。 */
 const planQuestionIds = planIndex.subBatches.flatMap((item) => (item.questionIds ?? []).map(String));
-const v2UnseenIds = new Set(frozenRows.unseenV2.map((item) => String(item.id)));
-const legacyUnseenIds = new Set(frozenRows.unseenLegacy.map((item) => String(item.id)));
-const planV2Hits = planQuestionIds.filter((id) => v2UnseenIds.has(id) && !legacyUnseenIds.has(id)).length;
-const planLegacyHits = planQuestionIds.filter((id) => legacyUnseenIds.has(id) && !v2UnseenIds.has(id)).length;
+const unseenIdsOfSet = Object.fromEntries(
+  Object.entries(UNSEEN_ROWS_OF_SET).map(([set, key]) => [set, new Set(frozenRows[key].map((item) => String(item.id)))]),
+);
+const planHitsOfSet = Object.fromEntries(
+  Object.keys(UNSEEN_ROWS_OF_SET).map((set) => [set, planQuestionIds.filter((id) => unseenIdsOfSet[set].has(id)).length]),
+);
 let unseenSet;
 if (planIndex.unseenSet !== undefined) {
-  if (planIndex.unseenSet !== "v2" && planIndex.unseenSet !== "legacy") {
-    errors.push(`index.unseenSet=${String(planIndex.unseenSet)} 非法（只允许 v2 / legacy）`);
-    unseenSet = isPairedProfile ? "v2" : "legacy";
+  if (!Object.keys(UNSEEN_ROWS_OF_SET).includes(String(planIndex.unseenSet))) {
+    errors.push(`index.unseenSet=${String(planIndex.unseenSet)} 非法（只允许 ${Object.keys(UNSEEN_ROWS_OF_SET).join(" / ")}）`);
+    unseenSet = isPairedProfile ? ACTIVE_UNSEEN_SET : "legacy";
   } else {
     unseenSet = planIndex.unseenSet;
   }
-  if (unseenSet === "v2" && planLegacyHits > 0) {
-    errors.push(`索引声明 unseenSet=v2，但含 ${planLegacyHits} 个旧未见集题号（混用两套未见集，拒绝合并）`);
+  for (const other of Object.keys(UNSEEN_ROWS_OF_SET)) {
+    if (other === unseenSet) continue;
+    if (planHitsOfSet[other] > 0) {
+      errors.push(
+        `索引声明 unseenSet=${unseenSet}，但含 ${planHitsOfSet[other]} 个${UNSEEN_SET_LABEL[other]}未见集题号（混用两套未见集，拒绝合并）`,
+      );
+    }
   }
-  if (unseenSet === "legacy" && planV2Hits > 0) {
-    errors.push(`索引声明 unseenSet=legacy，但含 ${planV2Hits} 个 v2 未见集题号（混用两套未见集，拒绝合并）`);
-  }
-} else if (planV2Hits > 0 && planLegacyHits > 0) {
-  errors.push(`索引混用新旧未见集（v2 ${planV2Hits} 题 / legacy ${planLegacyHits} 题），拒绝合并`);
-  unseenSet = isPairedProfile ? "v2" : "legacy";
-} else if (planV2Hits > 0) {
+} else if (Object.values(planHitsOfSet).filter((hits) => hits > 0).length > 1) {
+  errors.push(
+    `索引混用未见集版本（${Object.entries(planHitsOfSet)
+      .filter(([, hits]) => hits > 0)
+      .map(([set, hits]) => `${set} ${hits} 题`)
+      .join(" / ")}），拒绝合并`,
+  );
+  unseenSet = isPairedProfile ? ACTIVE_UNSEEN_SET : "legacy";
+} else if (planHitsOfSet[ACTIVE_UNSEEN_SET] > 0) {
+  unseenSet = ACTIVE_UNSEEN_SET;
+} else if (planHitsOfSet.v2 > 0) {
   unseenSet = "v2";
-} else if (planLegacyHits > 0) {
+} else if (planHitsOfSet.legacy > 0) {
   unseenSet = "legacy";
 } else {
   /* 索引里没有任何未见集题号：历史口径沿用 legacy（保持 822x3 行为），新口径无法判定即拒绝。 */
-  if (isPairedProfile) errors.push("配对验收口径无法判定未见集版本：索引不含 v2 未见集题号，且未声明 unseenSet");
+  if (isPairedProfile) {
+    errors.push(`配对验收口径无法判定未见集版本：索引不含 ${ACTIVE_UNSEEN_SET} 未见集题号，且未声明 unseenSet`);
+  }
   unseenSet = "legacy";
 }
 
@@ -163,8 +181,9 @@ function buildUniverse(set) {
   return { unseenSet: set, rowsOf, groupOf, ids };
 }
 const universe = buildUniverse(unseenSet);
-/* 配对集合真值：冻结 v2 未见集 A 类 12 题（与 p2g-eval-score.mjs 的 pairedIds 同口径）。 */
-const frozenPairedIds = frozenRows.unseenV2
+/* 配对集合真值：当前未见集 A 类 12 题（v3 起 = v3 A 类；v2 历史合并仍是 v2 A 类，
+   与 p2g-eval-score.mjs 按冻结题集推导的 pairedIds 同口径）。 */
+const frozenPairedIds = universe.rowsOf.unseen
   .filter((item) => item.category === "A")
   .map((item) => String(item.id));
 const files = readdirSync(inputsDir)
@@ -216,12 +235,12 @@ if (!fingerprints) {
    两种验收形状（见文件头）：
    - 历史口径：每个 mode×round 都必须覆盖全部 137 题，样本数 = 137×轮次×组别数；
    - 配对口径：answer 覆盖全部 137 题，off 只覆盖配对集合，样本数 = 137 + 配对题数。 */
-/* 配对集合：以冻结 v2 未见集 A 类 12 题为真值，索引自述必须与之同集合（防"缩小配对范围"）。 */
+/* 配对集合：以当前冻结未见集 A 类 12 题为真值，索引自述必须与之同集合（防"缩小配对范围"）。 */
 function resolvePairedIds() {
   if (!isPairedProfile) return new Set();
   const declaredRaw = planIndex.pairedIds;
   if (!Array.isArray(declaredRaw) || declaredRaw.length === 0) {
-    errors.push(`配对验收口径必须声明非空 pairedIds（冻结 v2 未见集 A 类 ${frozenPairedIds.length} 题）`);
+    errors.push(`配对验收口径必须声明非空 pairedIds（冻结 ${universe.unseenSet} 未见集 A 类 ${frozenPairedIds.length} 题）`);
     return new Set(frozenPairedIds);
   }
   const declared = declaredRaw.map(String);
@@ -230,7 +249,9 @@ function resolvePairedIds() {
   const frozenSet = new Set(frozenPairedIds);
   const unknown = declared.filter((id) => !frozenSet.has(id));
   if (unknown.length > 0) {
-    errors.push(`pairedIds 含非配对集合题号 ${unknown.slice(0, 5).join(", ")}（配对集合=${frozenPairedIds.length} 道 v2 A 类）`);
+    errors.push(
+      `pairedIds 含非配对集合题号 ${unknown.slice(0, 5).join(", ")}（配对集合=${frozenPairedIds.length} 道 ${universe.unseenSet} A 类）`,
+    );
   }
   const missing = frozenPairedIds.filter((id) => !declaredSet.has(id));
   if (missing.length > 0) {
@@ -722,9 +743,11 @@ for (const mode of PLAN_SCOPE) {
       }
       if (row.mode !== manifest.mode) badMode.push(`${row.id}#r${round}:${String(row.mode)}`);
       const frozenGroup = universe.groupOf.get(String(row.id));
-      /* v2 未见集的组名两种写法都接受：历史 `unseen`（运行器当前口径）与新 `unseenV2`
-         （评分器 v2 接线口径）。除此之外的组名一律按错组拒绝。 */
-      const groupMatches = frozenGroup === row.group || (frozenGroup === "unseen" && row.group === "unseenV2");
+      /* 未见集组名的历史/接线写法都接受：`unseen`（运行器当前口径）、`unseenV2`（v2 历史
+         合并）与 `unseenV3`（v3 接线口径）。除此之外的组名一律按错组拒绝。 */
+      const groupMatches =
+        frozenGroup === row.group ||
+        (frozenGroup === "unseen" && (row.group === "unseenV2" || row.group === "unseenV3"));
       if (!frozenGroup || !groupMatches) {
         badGroups.push(`${row.id}: ${String(row.group)} != ${String(frozenGroup)}`);
         continue;

@@ -9,27 +9,30 @@ import {
   P2G_GATES,
   P2G_UNSEEN_LEGACY_SHA256,
   P2G_UNSEEN_SHA256,
+  P2G_UNSEEN_V2_SHA256,
   freezeHash,
   readJsonl,
   validateP2gUnseen,
   validateP2gUnseenLegacy,
+  validateP2gUnseenLegacyV2,
   type P2gUnseenCase,
 } from "./p2g-unseen-set";
 
 /**
  * P2-G 独立未见问题集的冻结闸门。
  *
- * 2026-12-15 换集：正式未见集改为 `p2g-unseen-v2.jsonl`（56 题，`v2-*`）；
- * 旧 56 题 `p2g-unseen.jsonl` 在 2026-12-14 正式轮被实际回答烧毁，只保留为
- * 历史回归资产，其哈希仍被钉住（归档校验），但不再进入正式分母。
+ * 2026-12-15 换集：正式未见集为 `p2g-unseen-v3.jsonl`（56 题，`v3-*`，独立复核会话全新拟定）；
+ * v2（`p2g-unseen-v2.jsonl`）在当天正式轮后转回归归档，旧 56 题 `p2g-unseen.jsonl`
+ * 在 2026-12-14 正式轮被实际回答烧毁；两者哈希仍被钉住（归档校验），但都不进入正式分母。
  *
  * 这个测试只保证"题目与口径没被偷偷改绿"：数量、分类、证据、判分口径、冻结哈希。
  * 它**不跑模型**——真实模型评测必须在获得合规测试凭据后由专门的运行脚本执行。
  */
-describe("P2-G 独立未见问题集 v2（冻结）", () => {
+describe("P2-G 独立未见问题集 v3（冻结）", () => {
   const result = validateP2gUnseen();
+  const v2Archive = validateP2gUnseenLegacyV2();
   const legacy = validateP2gUnseenLegacy();
-  const cases = readJsonl<P2gUnseenCase>(join(process.cwd(), "tests", "knowledge", "eval", "p2g-unseen-v2.jsonl"));
+  const cases = readJsonl<P2gUnseenCase>(join(process.cwd(), "tests", "knowledge", "eval", "p2g-unseen-v3.jsonl"));
 
   it("结构与口径校验全部通过", () => {
     expect(result.errors).toEqual([]);
@@ -61,7 +64,22 @@ describe("P2-G 独立未见问题集 v2（冻结）", () => {
   it("冻结哈希稳定，且与文件内容一致", () => {
     expect(freezeHash(cases)).toBe(P2G_UNSEEN_SHA256);
     /* 任意一题被改，哈希都会变：这里用一个"等价但不同"的对象验证校验函数本身有效。 */
-    expect(freezeHash([...cases, { ...cases[0], id: "v2-a-999" }])).not.toBe(P2G_UNSEEN_SHA256);
+    expect(freezeHash([...cases, { ...cases[0], id: "v3-a-999" }])).not.toBe(P2G_UNSEEN_SHA256);
+  });
+
+  it("v2 56 题转回归归档，归档哈希仍钉住（不参与正式分母）", () => {
+    expect(v2Archive.errors).toEqual([]);
+    expect(v2Archive.ok).toBe(true);
+    expect(v2Archive.stats.total).toBe(56);
+    expect(v2Archive.hash).toBe(P2G_UNSEEN_V2_SHA256);
+    expect(v2Archive.stats.citationCases).toBe(CATEGORY_QUOTA.A);
+    const v2Cases = readJsonl<P2gUnseenCase>(
+      join(process.cwd(), "tests", "knowledge", "eval", "p2g-unseen-v2.jsonl"),
+    );
+    expect(freezeHash(v2Cases)).toBe(P2G_UNSEEN_V2_SHA256);
+    /* v3 不得把 v2 题"改个 id"复用。 */
+    const newIds = new Set(cases.map((item) => item.id));
+    expect(v2Cases.every((item) => !newIds.has(item.id))).toBe(true);
   });
 
   it("旧 56 题保留为历史回归资产，归档哈希仍钉住（不参与正式分母）", () => {
@@ -108,7 +126,7 @@ describe("P2-G 独立未见问题集 v2（冻结）", () => {
     }
   });
 
-  it("D01–D03/U23 硬闸门用例由历史缺陷集承载（v2 不引入 maps_to）", () => {
+  it("D01–D03/U23 硬闸门用例由历史缺陷集承载（v3 不引入 maps_to）", () => {
     const defectIds = readJsonl<{ id: string; maps_to?: string }>(
       join(process.cwd(), "tests", "knowledge", "eval", "p2g-defect-regression.jsonl"),
     );

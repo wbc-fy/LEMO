@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * P2-G：独立未见问题集的机器校验与冻结（2026-12-10 建；2026-12-15 换用 v2）。
+ * P2-G：独立未见问题集的机器校验与冻结（2026-12-10 建；2026-12-15 换 v2；同日再换 v3）。
  *
  * 为什么单独一套：
  *  - P0 的 core/regression 已经被调参看过，不能再当"未见"证据；
@@ -12,13 +12,14 @@ import { join } from "node:path";
  *  - 只做结构、口径与哈希冻结，不跑模型、不联网。
  *
  * 2026-12-15 换集：旧 56 题（`p2g-unseen.jsonl`，冻结哈希 `9eaa0cf6…`）已在 2026-12-14
- * 正式轮被实际回答烧毁，转为历史回归资产；正式未见集改为 `p2g-unseen-v2.jsonl`
- * （`v2-*` 题号，冻结哈希见 `P2G_UNSEEN_SHA256`）。旧集校验保留在
- * `validateP2gUnseenLegacy()`，只做归档/回归，不再进入正式分母。
+ * 正式轮被实际回答烧毁；v2（`p2g-unseen-v2.jsonl`，`8ffc6ffb…`）在 2026-12-15 正式轮
+ * 之后也转回归归档。正式未见集改为 `p2g-unseen-v3.jsonl`（`v3-*` 题号，冻结哈希见
+ * `P2G_UNSEEN_SHA256`）。旧集校验保留在 `validateP2gUnseenLegacy()`，v2 归档校验为
+ * `validateP2gUnseenLegacyV2()`，两者只做归档/回归，不再进入正式分母。
  *
  * 冻结哈希口径：按行解析后对每行做**键排序**的规范化 JSON 序列化，再以 `\n` 连接，
  * 末尾补一个 `\n`，对 UTF-8 取 SHA-256。这样 CRLF/LF 与键序都不会影响哈希（D06 教义）。
- * 另有 LF 归一字节哈希（manifest 口径）写在 `docs/audit/2026-12-15-unseen-v2-freeze-procedure.md`。
+ * 另有 LF 归一字节哈希（manifest 口径）写在 `docs/audit/2026-12-15-unseen-v3-freeze.md`。
  */
 
 export const CATEGORY_QUOTA = {
@@ -97,10 +98,12 @@ const CASE_KEYS = new Set([
 ]);
 
 /**
- * 冻结时记录的哈希（2026-12-15 起 = v2 新未见集）。
+ * 冻结时记录的哈希（2026-12-15 起 = v3 新未见集）。
  * 任何题目/评分依据/通过归属的改动都会让 CI 变红，必须显式重新冻结。
  */
-export const P2G_UNSEEN_SHA256 = "8ffc6ffb0b0da6fda33c04830786ed9c89c34a457a40fc99cfa3e6313e1a30ef";
+export const P2G_UNSEEN_SHA256 = "68972108ecfff172987d3d9a790bba7f49f572a93d97a7f9567c34793fee128e";
+/** v2 56 题未见集（2026-12-15 冻结，v3 起转回归归档）：只作归档复核，不参与正式评分。 */
+export const P2G_UNSEEN_V2_SHA256 = "8ffc6ffb0b0da6fda33c04830786ed9c89c34a457a40fc99cfa3e6313e1a30ef";
 /** 旧 56 题未见集（2026-12-10 冻结，2026-12-14 烧毁）：只作归档/回归校验，不参与正式评分。 */
 export const P2G_UNSEEN_LEGACY_SHA256 = "9eaa0cf6ea60e8849d11fad3383084560a17ca24123931887c2fb4bb3b3cfac8";
 
@@ -170,7 +173,7 @@ export type P2gStats = {
   total: number;
   perCategory: Record<P2gCategory, number>;
   coverage: number;
-  /** 要求引用的题数（v2 = A 类 12；旧集 = 12）。 */
+  /** 要求引用的题数（v3 = A 类 12；v2/旧集归档 = 12）。 */
   citationCases: number;
   hardGateCases: Record<string, number>;
 };
@@ -349,24 +352,60 @@ function helpSectionIndex(rootDir: string): Map<string, Set<string>> {
 }
 
 /**
- * 2026-12-15 冻结的新未见集 v2（56 题）。
+ * 2026-12-15 冻结的正式未见集 v3（56 题，`v3-*`），v2 归档复用同一套结构校验。
  *
  * 与旧集校验的差异：
- *  - 题号 `v2-<类别小写>-NNN`；
- *  - A/C 的 evidence 必须能在 `docs/help/<file>.md` 找到同名 `##` 小节（不再走 corpus-manifest）；
+ *  - 题号 `<前缀>-<类别小写>-NNN`（v3 为 `v3-a-001`，v2 归档为 `v2-a-001`）；
+ *  - A/C 的 evidence 必须能在 `docs/help/<file>.md` 找到同名 `##` 小节（不走 corpus-manifest）；
  *  - 56 题全部 2–3 条 answer_points、至少 1 条 forbidden_claims；
- *  - E 类必须有 `expected_number` 与存算式的 `notes`；X 类要点必须含"不在站内知识库覆盖范围"与
- *    "模型自身知识"声明（`docs/models` 尚未入库，按超范围口径冻结）；
+ *  - E 类必须有 `expected_number` 与含算式的 `notes`；X 类要点必须含"不在站内知识库覆盖范围"与
+ *    "模型自身知识"声明（V1.0 站内帮助知识库未覆盖 docs/models 专业语料，按超范围口径冻结）；
  *  - 引用题固定 12（A 类），与历史缺陷集 7 合计 19。
  */
-export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowledge")): {
+type UnseenSetSpec = {
+  file: string;
+  idPrefix: "v3" | "v2";
+  hash: string;
+  /** 精确查重时一并读取的既有题集（文件 + 题面字段），避免与已烧毁/归档题重复。 */
+  dupFiles: { file: string; field: string }[];
+};
+
+const ACTIVE_UNSEEN_SPEC: UnseenSetSpec = {
+  file: "p2g-unseen-v3.jsonl",
+  idPrefix: "v3",
+  hash: P2G_UNSEEN_SHA256,
+  dupFiles: [
+    { file: "questions.jsonl", field: "question" },
+    { file: "regression.jsonl", field: "question" },
+    { file: "negative.jsonl", field: "query" },
+    { file: "p2g-unseen.jsonl", field: "question" },
+    { file: "p2g-unseen-v2.jsonl", field: "question" },
+  ],
+};
+
+const V2_ARCHIVE_SPEC: UnseenSetSpec = {
+  file: "p2g-unseen-v2.jsonl",
+  idPrefix: "v2",
+  hash: P2G_UNSEEN_V2_SHA256,
+  dupFiles: [
+    { file: "questions.jsonl", field: "question" },
+    { file: "regression.jsonl", field: "question" },
+    { file: "negative.jsonl", field: "query" },
+    { file: "p2g-unseen.jsonl", field: "question" },
+  ],
+};
+
+export function validateP2gUnseen(
+  rootDir = join(process.cwd(), "tests", "knowledge"),
+  spec: UnseenSetSpec = ACTIVE_UNSEEN_SPEC,
+): {
   ok: boolean;
   errors: string[];
   stats: P2gStats;
   hash: string;
 } {
   const errors: string[] = [];
-  const file = join(rootDir, "eval", "p2g-unseen-v2.jsonl");
+  const file = join(rootDir, "eval", spec.file);
   const cases = readJsonl<P2gUnseenCase>(file);
   const helpSections = helpSectionIndex(rootDir);
 
@@ -377,13 +416,12 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
   let coverage = 0;
   let citationCases = 0;
 
-  /* 与既有集合（含旧未见集，旧集已烧毁但题面仍不得重复）做去空白精确查重。 */
-  const existing = [
-    ...readJsonl<{ question: string }>(join(rootDir, "eval", "questions.jsonl")).map((q) => q.question),
-    ...readJsonl<{ question: string }>(join(rootDir, "eval", "regression.jsonl")).map((q) => q.question),
-    ...readJsonl<{ query: string }>(join(rootDir, "eval", "negative.jsonl")).map((q) => q.query),
-    ...readJsonl<{ question: string }>(join(rootDir, "eval", "p2g-unseen.jsonl")).map((q) => q.question),
-  ].map((text) => String(text).replace(/\s+/g, ""));
+  /* 与既有集合（含已烧毁/归档未见集，题面仍不得重复）做去空白精确查重。 */
+  const existing = spec.dupFiles
+    .flatMap(({ file: f, field }) =>
+      readJsonl<Record<string, unknown>>(join(rootDir, "eval", f)).map((row) => String(row[field])),
+    )
+    .map((text) => text.replace(/\s+/g, ""));
   const existingSet = new Set(existing);
 
   for (const [index, item] of cases.entries()) {
@@ -402,8 +440,8 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
     }
     perCategory[category] += 1;
 
-    if (!/^v2-[a-fx]-\d{3}$/.test(String(item.id))) {
-      errors.push(`${where} v2 id 必须形如 v2-a-001`);
+    if (!new RegExp(`^${spec.idPrefix}-[a-fx]-\\d{3}$`).test(String(item.id))) {
+      errors.push(`${where} ${spec.idPrefix} id 必须形如 ${spec.idPrefix}-a-001`);
     } else if (item.id.split("-")[1].toUpperCase() !== category) {
       errors.push(`${where} id 前缀与 category 不一致`);
     }
@@ -423,7 +461,7 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
     if (seenQuestions.has(normalized)) errors.push(`${where} 与本集其它问题重复`);
     seenQuestions.add(normalized);
     if (existingSet.has(normalized)) {
-      errors.push(`${where} 与既有 core/regression/negative/旧未见集重复（不是"未见"题）`);
+      errors.push(`${where} 与既有 core/regression/negative/归档未见集重复（不是"未见"题）`);
     }
     for (const pattern of SECRET_PATTERNS) {
       if (pattern.re.test(JSON.stringify(item))) errors.push(`${where} 疑似含凭据：${pattern.why}`);
@@ -505,7 +543,7 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
     }
 
     if (item.maps_to !== undefined) {
-      errors.push(`${where} v2 不引入 maps_to（D01–D03/U23 由历史缺陷集承载）`);
+      errors.push(`${where} ${spec.idPrefix} 不引入 maps_to（D01–D03/U23 由历史缺陷集承载）`);
     }
   }
 
@@ -520,8 +558,8 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
   }
 
   const hash = freezeHash(cases);
-  if (hash !== P2G_UNSEEN_SHA256) {
-    errors.push(`冻结哈希不一致：${hash}（若确需改题，必须同时更新 P2G_UNSEEN_SHA256 与冻结记录）`);
+  if (hash !== spec.hash) {
+    errors.push(`冻结哈希不一致：${hash}（若确需改题，必须同时更新冻结常量与冻结记录）`);
   }
 
   return {
@@ -530,4 +568,12 @@ export function validateP2gUnseen(rootDir = join(process.cwd(), "tests", "knowle
     stats: { total: cases.length, perCategory, coverage, citationCases, hardGateCases },
     hash,
   };
+}
+
+/**
+ * v2 未见集（`p2g-unseen-v2.jsonl`）的归档复核：v3 起只用于回归/历史比对，
+ * 不进入正式分母；任何改动都必须先解冻（这里会变红）。
+ */
+export function validateP2gUnseenLegacyV2(rootDir = join(process.cwd(), "tests", "knowledge")) {
+  return validateP2gUnseen(rootDir, V2_ARCHIVE_SPEC);
 }
