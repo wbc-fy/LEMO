@@ -44,8 +44,8 @@ function answerFor(ruleId: string, sourceId: string, question: string, marker = 
 describe("确定性规则清单", () => {
   it("规则数量受控，来源都在 20 篇授权注册表内，问法与答案齐全", () => {
     expect(DETERMINISTIC_RULES.length).toBeGreaterThan(0);
-    /* 2026-12-15：通知与额度拆分后为 9 条；上限放宽到 10，仍禁止无限扩张。 */
-    expect(DETERMINISTIC_RULES.length).toBeLessThanOrEqual(10);
+    /* 2026-12-15 整改：拆出黑名单管理/反枚举，新增通知入口与举报入口，共 13 条；上限 16 仍禁止无限扩张。 */
+    expect(DETERMINISTIC_RULES.length).toBeLessThanOrEqual(16);
     expect(new Set(DETERMINISTIC_RULES.map((rule) => rule.id)).size).toBe(DETERMINISTIC_RULES.length);
 
     for (const rule of DETERMINISTIC_RULES) {
@@ -237,15 +237,29 @@ describe("确定性答案的事实数字边界", () => {
     }
   });
 
-  it("拉黑边界：只回答公开文档写明的后果，不扩写页面可见性", () => {
-    const match = answerFor(
-      "block-visibility",
-      "docs/help/messages.md",
-      "被拉黑的人能知道是谁拉黑的吗？",
-    );
-    expect(match?.text).toContain("无法查到");
-    expect(match?.text).toContain("不会收到单独的通知");
-    expect(match?.text).toContain("我的黑名单");
+  it("拉黑边界：后果/反枚举/解除拆成三条规则，各自只回答本切片事实", () => {
+    /* 反枚举：只能由「反枚举」切片支持，且答案不含解除/私信断开等其它切片事实。 */
+    const reverse = matchDeterministicAnswer("被拉黑的人能知道是谁拉黑的吗？", [
+      evidence("docs/help/messages.md", "[S1]", "反枚举", "被拉黑的人无法查到是谁拉黑了自己，也不会收到单独的通知。"),
+    ]);
+    expect(reverse?.ruleId).toBe("block-reverse-enumeration");
+    expect(reverse?.text).toContain("无法查到");
+    expect(reverse?.text).toContain("不会收到单独的通知");
+    expect(reverse?.text).not.toContain("我的黑名单");
+
+    /* 拉黑后果：只由「拉黑」切片支持。 */
+    const block = matchDeterministicAnswer("拉黑对方后还能私信吗？", [
+      evidence("docs/help/messages.md", "[S2]", "拉黑", "拉黑后双方私信断开，对方不能再给你发消息。"),
+    ]);
+    expect(block?.ruleId).toBe("block-visibility");
+    expect(block?.text).toContain("私信会断开");
+
+    /* 解除：只由「黑名单」切片支持。 */
+    const manage = matchDeterministicAnswer("拉黑后怎么解除？", [
+      evidence("docs/help/messages.md", "[S3]", "黑名单", "拉黑名单在「我的黑名单」里管理，可以随时解除。"),
+    ]);
+    expect(manage?.ruleId).toBe("block-manage");
+    expect(manage?.text).toContain("随时解除");
   });
 });
 
@@ -375,5 +389,58 @@ describe("确定性规则自带检索原文", () => {
     expect(deterministicRetrievalQuery("上一个问题还没答完，我现在再点一次发送，会怎么样？")).toContain("全站最多 2 个");
     expect(deterministicRetrievalQuery("今天提问次数用光了，第 21 次会怎样？明天什么时候恢复？")).toContain("每人每天 20 次");
     expect(deterministicRetrievalQuery("今天天气怎么样")).toBeNull();
+  });
+});
+
+describe("2026-12-15 五类整改问法", () => {
+  const ev = (sourceId: string, section: string, text: string, marker = "[S1]") =>
+    ({ sourceId, marker, section, text }) as never;
+
+  it("回答太久 → 命中超时规则并给出 60 秒", () => {
+    const match = matchDeterministicAnswer("小乐回答太久会怎么样？", [
+      ev("docs/help/agent-limits.md", "超时", "单轮回答最多等 60 秒，超时会停止，可以重试。"),
+    ]);
+    expect(match?.ruleId).toBe("agent-timeout");
+    expect(match?.text).toContain("60 秒");
+  });
+
+  it("黑名单解除 → 命中 block-manage，且答案只来自黑名单切片", () => {
+    const match = matchDeterministicAnswer("拉黑后怎么解除？", [
+      ev("docs/help/messages.md", "黑名单", "拉黑名单在「我的黑名单」里管理，可以随时解除。"),
+    ]);
+    expect(match?.ruleId).toBe("block-manage");
+    expect(match?.text).toContain("随时解除");
+    expect(match?.text).not.toContain("私信断开");
+  });
+
+  it("拉黑后果与反枚举：证据不匹配时不得跨切片拼接", () => {
+    const manage = ev("docs/help/messages.md", "黑名单", "拉黑名单在「我的黑名单」里管理，可以随时解除。");
+    expect(matchDeterministicAnswer("拉黑后对方还能给我发消息吗？", [manage])).toBeNull();
+    const block = ev("docs/help/messages.md", "拉黑", "拉黑后双方私信断开，对方不能再给你发消息。");
+    expect(matchDeterministicAnswer("被拉黑的人能知道是谁拉黑的吗？", [block])).toBeNull();
+  });
+
+  it("关注提醒 → 命中 notification-entry，答案来自通知入口切片", () => {
+    const match = matchDeterministicAnswer("别人关注我，我能收到提醒吗？", [
+      ev("docs/help/notifications.md", "通知入口", "点赞、评论、关注等互动提醒都在「通知中心」查看。点顶栏的通知入口进入。"),
+    ]);
+    expect(match?.ruleId).toBe("notification-entry");
+    expect(match?.text).toContain("通知中心");
+  });
+
+  it("举报入口 → 命中 report-entry", () => {
+    const match = matchDeterministicAnswer("举报入口在哪里？", [
+      ev("docs/help/reports.md", "举报入口", "帖子、评论和私信右上角都有举报入口，选择原因并提交即可。"),
+    ]);
+    expect(match?.ruleId).toBe("report-entry");
+    expect(match?.text).toContain("右上角");
+  });
+
+  it("五类问法都会触发检索扩展（用证据原文，不改索引）", () => {
+    expect(expandQueryForRetrieval("小乐回答太久会怎么样？")).toContain("60 秒");
+    expect(expandQueryForRetrieval("黑名单在哪里管理？")).toContain("随时解除");
+    expect(expandQueryForRetrieval("别人关注我我能收到提醒吗？")).toContain("通知中心");
+    expect(expandQueryForRetrieval("举报入口在哪里？")).toContain("右上角");
+    expect(expandQueryForRetrieval("笔记没写完怎么继续编辑？")).toContain("我的草稿");
   });
 });
