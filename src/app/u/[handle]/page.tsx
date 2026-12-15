@@ -45,7 +45,7 @@ export default async function UserProfilePage({ params }: Props) {
 
   /* 只从公开、非广告、有照片的笔记中选取代表作。 */
   const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
-  const highlight = notes.filter(note => !note.isAd && note.covers?.[0]?.url)
+  const highlight = notes.filter(note => !note.isAd && note.covers?.[0]?.url && !note.covers[0].noteArt)
     .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0))[0];
   const samples = cabinet?.items.filter(item => item.ownerId === user.id && item.cover?.url).slice(0, 3) ?? [];
   const cabinetHref = "/u/" + encodeURIComponent(user.handle) + "/cabinet";

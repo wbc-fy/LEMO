@@ -21,6 +21,8 @@
  * 接入真实图片后，可在此基础上增加 url 字段并优先展示。
  */
 export interface CoverStyle {
+  /** 发布笔记的可选插画标识，图片路径由站内白名单派生。 */
+  noteArt?: import("./noteCovers").NoteArtId;
   /** 渐变起止色 [起, 止] */
   gradient: [string, string];
   /** 封面中心图形语义键（历史原因字段名叫 emoji，值仍是 emoji 字符）。

@@ -1665,3 +1665,11 @@
 .lm-author-notes > a svg {
   color: var(--lemo-text-secondary);
 }
+
+.lm-note-art {
+  margin: 0;
+  text-align: center;
+}
+.lm-note-art .lm-cover {
+  border-radius: var(--lemo-radius-md);
+}

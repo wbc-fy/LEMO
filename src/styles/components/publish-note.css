@@ -222,3 +222,29 @@
   padding-inline: var(--lemo-space-1);
   line-height: 1.6;
 }
+
+.lm-publish__photos .lm-mpp-presets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+}
+.lm-publish__photos .lm-mpp-preset {
+  position: relative;
+  border-radius: var(--lemo-radius-md);
+}
+.lm-publish__photos .lm-mpp-preset[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: var(--lemo-space-1);
+  right: var(--lemo-space-1);
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 50%;
+  color: white;
+  background: var(--lemo-primary);
+}
+@media (min-width: 640px) {
+  .lm-publish__photos .lm-mpp-presets {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}

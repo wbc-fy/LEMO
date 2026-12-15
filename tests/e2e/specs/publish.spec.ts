@@ -14,6 +14,10 @@ test.describe("核心作品业务链路", () => {
 
     await page.goto("/publish");
     const form = page.locator("form");
+    await form.locator(".lm-mpp-presets-toggle").click();
+    const preset = form.getByRole("button", { name: "萌芽机器人" });
+    await preset.click();
+    await expect(preset).toHaveAttribute("aria-pressed", "true");
     await form.getByLabel("标题（必填）").fill(title);
     await form.getByLabel("正文").fill(body);
 
@@ -21,6 +25,7 @@ test.describe("核心作品业务链路", () => {
     const preview = page.getByRole("dialog", { name: "笔记预览" });
     await expect(preview.getByRole("heading", { name: title })).toBeVisible();
     await expect(preview.getByText(body)).toBeVisible();
+    await expect(preview.locator(".lm-note-art img")).toHaveAttribute("src", "/note-covers/sprout.webp");
     await preview.getByRole("button", { name: "继续编辑" }).click();
     await expect(form.getByLabel("正文")).toHaveValue(body);
 
@@ -46,6 +51,8 @@ test.describe("核心作品业务链路", () => {
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     // 详情页桌面/移动两套 DOM 都渲染正文，取第一个即可（title 的 heading 唯一）
     await expect(page.locator(".lm-note-view__text").first()).toHaveText(body);
+
+    await expect(page.locator(".lm-note-art img").first()).toHaveAttribute("src", "/note-covers/sprout.webp");
 
     // 喜欢：等真实写穿（POST user_interactions）再离开，避免与服务端竞速
     const likeWrite = page.waitForResponse(

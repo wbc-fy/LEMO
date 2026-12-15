@@ -9,6 +9,7 @@
  *   - types.ts 仍是唯一数据契约，本文件只负责"校验并归一化"。
  */
 import { z } from "zod";
+import { noteArtIds } from "./noteCovers";
 import type { CabinetStatus } from "./types";
 
 /** PB 空字符串 / null → undefined（前端为可选字段） */
@@ -31,6 +32,7 @@ const json = <T extends z.ZodTypeAny>(s: T) => z.preprocess((v) => (v == null ? 
    批次13④：photo 键**透传**（选中封面 filename 是用户选择、持久化在 cover json 列，
    与派生 url 语义相反——serializeOwnedModel 只剥 url 不剥 photo）。 */
 export const coverSchema = z.object({
+  noteArt: z.enum(noteArtIds).optional().catch(undefined),
   gradient: z.tuple([z.string(), z.string()]),
   emoji: z.string().optional(),
   photo: z.string().optional(),

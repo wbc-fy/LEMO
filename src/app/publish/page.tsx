@@ -12,6 +12,7 @@ import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
 import NoteBody from "@/components/post/NoteBody";
 import Sheet from "@/components/ui/Sheet";
 import PostGallery from "@/features/feed/PostGallery";
+import { noteArtCovers, noteArtNames } from "@/lib/noteCovers";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
@@ -39,8 +40,8 @@ import { timeAgo, uid } from "@/lib/utils";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 
-/** 封面风格预设（渐变 + emoji，与站内 Cover 占位体系一致） */
-const COVER_PRESETS: CoverStyle[] = [
+/** 旧草稿使用 0–5，保留原索引；未主动选图的文字帖不自动添加插画。 */
+const LEGACY_COVERS: CoverStyle[] = [
   { gradient: ["#ff2442", "#ff8fa3"], emoji: "📸" },
   { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🤖" },
   { gradient: ["#b45309", "#e8a04c"], emoji: "🛠️" },
@@ -48,6 +49,8 @@ const COVER_PRESETS: CoverStyle[] = [
   { gradient: ["#6b46c1", "#b794f4"], emoji: "✨" },
   { gradient: ["#3f3f46", "#a1a1aa"], emoji: "⚙️" },
 ];
+
+const COVER_PRESETS = [...LEGACY_COVERS, ...noteArtCovers];
 
 /** 发布目标：发现（广场精选流）或论坛各板块 */
 const DEST_ITEMS = [
@@ -104,12 +107,12 @@ function mergeCategoryTags(category: string, content: string): string[] {
   return [...new Set([...cat, ...extractTags(content)])].slice(0, 5 + (cat.length ? 1 : 0));
 }
 
-/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，封面按渐变起色匹配预设。
+/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，插画按标识匹配，旧封面按渐变起色匹配。
  *  批次14 多图：图片不进 RHF 表单——`photos.init(post.photos, covers[0].url)` 在编辑
  *  加载效果里喂状态机（AddItemSheet 批次13④ 同款），customCoverDataUrl 键已退役。 */
 function postToForm(p: Post): PublishFormValues {
   const coverIdx = COVER_PRESETS.findIndex(
-    (c) => c.gradient[0] === (p.covers?.[0]?.gradient?.[0] ?? "")
+    (c) => p.covers?.[0]?.noteArt ? c.noteArt === p.covers[0].noteArt : c.gradient[0] === p.covers?.[0]?.gradient?.[0]
   );
   return {
     kitId: p.kitId,
@@ -178,6 +181,8 @@ function PublishForm() {
   const ownedKits = useCabinetKits();
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
+  const artIndex = coverIdx - LEGACY_COVERS.length;
+  const art = noteArtCovers[artIndex];
   const title = watch("title");
   const content = watch("content");
 
@@ -460,7 +465,7 @@ function PublishForm() {
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
-      photos.init(found.photos, found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      photos.init(found.photos, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
       const existingCover = found.covers[0];
       const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
@@ -522,7 +527,7 @@ function PublishForm() {
     try {
       await draftWriteRef.current;
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
-      const preset = { ...(COVER_PRESETS[data.coverIdx] ?? COVER_PRESETS[0]), focus };
+      const preset = { ...((coverEntry ? LEGACY_COVERS : COVER_PRESETS)[data.coverIdx] ?? COVER_PRESETS[0]), focus };
       if (isEdit && !autoDraft) {
         if (!original) return; // 未加载完成（按钮已禁用，此为兜底）
         /* 批次14 多图：编辑意图与封面索引直接取自状态机（keep/remove/add +
@@ -669,7 +674,7 @@ function PublishForm() {
       >
         {!editLoading && !pendingPhotos && (
           <button type="button" className="lm-publish__peek"
-            disabled={isSubmitting || (!title.trim() && !content.trim() && !coverEntry)}
+            disabled={isSubmitting || (!title.trim() && !content.trim() && !coverEntry && !art)}
             onClick={() => setPanel("preview")}>预览</button>
         )}
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
@@ -690,6 +695,7 @@ function PublishForm() {
         {panel === "preview" && (
           <article className="lm-publish__preview">
             {title.trim() && <h2 className="lm-note-view__title">{title.trim()}</h2>}
+            {!coverEntry && art && <PostGallery preview covers={[art]} />}
             {coverEntry && (
               <PostGallery
                 preview
@@ -743,8 +749,9 @@ function PublishForm() {
               <MultiPhotoPicker
                 entries={photos.entries}
                 coverKey={selectedCoverKey}
-                presets={COVER_PRESETS}
-                presetIndex={coverIdx}
+                presets={noteArtCovers}
+                presetLabels={noteArtNames}
+                presetIndex={artIndex}
                 maxFiles={uploadConfig.maxPhotos}
                 label="图片（最多 9 张）"
                 compact
@@ -752,7 +759,7 @@ function PublishForm() {
                 onAddFiles={photos.addFiles}
                 onRemove={photos.removeEntry}
                 onPickCover={photos.pickCover}
-                onSelectPreset={(index) => setValue("coverIdx", index)}
+                onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : LEGACY_COVERS.length + index, { shouldDirty: true })}
               />
               {coverEntry ? (
                 <details className="lm-publish__detail">

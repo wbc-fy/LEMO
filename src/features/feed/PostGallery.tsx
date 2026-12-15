@@ -67,6 +67,14 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
   }, [photos, idx]);
 
   if (!covers.length) return null;
+  if (covers[0].noteArt && !photos?.length && !photoFull) {
+    return (
+      <figure className="lm-gallery lm-gallery--post lm-note-art">
+        <Cover cover={covers[0]} maxHeight="min(55vh, 480px)" eager />
+        <figcaption className="lm-meta">AI 生成封面</figcaption>
+      </figure>
+    );
+  }
   const multi = list.length > 1;
   const safeIdx = list.length ? Math.min(Math.max(idx, 0), list.length - 1) : 0;
   const main = list[safeIdx];
