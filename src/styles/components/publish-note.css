@@ -204,6 +204,10 @@
 .lm-publish__photos details[open] > summary::after {
   transform: translateY(2px) rotate(225deg);
 }
+.lm-publish #publish-title::placeholder {
+  font-size: var(--lemo-fs-body);
+  font-weight: 400;
+}
 .lm-publish #publish-title {
   font-size: max(18px, var(--lemo-fs-h1));
   font-weight: 600;
