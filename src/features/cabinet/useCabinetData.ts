@@ -120,6 +120,7 @@ export interface CabinetDataApi {
   /* ---- 操作 ---- */
   onAdded: (item: OwnedModel) => void;
   /** 批次3：编辑保存后按 id 替换列表项，并关闭编辑/详情抽屉 */
+  onKitUpdated: (item: OwnedModel) => void;
   onUpdated: (item: OwnedModel) => void;
   /** 批次5⑤（批次13④ 多图升级）：虚拟收藏「管理图片」保存后按 id 原地替换
    *  （saveVirtualPhotos 返回带 photos/cover.url 的副本） */
@@ -527,6 +528,10 @@ export default function useCabinetData({
     setDetailModel,
     editingModel,
     onAdded,
+    onKitUpdated: (item: OwnedModel) => {
+      setModels(list => list.map(m => m.id === item.id ? item : m));
+      setDetailModel(current => current?.id === item.id ? item : current);
+    },
     onUpdated,
     onVirtualUpdated,
     onDeleted,

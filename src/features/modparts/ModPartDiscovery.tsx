@@ -18,6 +18,7 @@
  * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
 import KitSelector, { useKitRecords } from "./KitSelector";
@@ -87,6 +88,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />
       )}
 
+      {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
       {error ? (
         <div className="lm-discovery__error" role="alert">
           <span className="lm-meta">{error}</span>

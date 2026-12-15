@@ -127,6 +127,18 @@ export type KitGrade = "HG" | "MG" | "RG" | "PG" | "MGEX" | "other";
 
 /** 机体型号：只存事实字段，零 3D 文件（IP 干净落点，PLAN §2-12） */
 export interface Kit {
+  machineCode?: string;
+  productNo?: string;
+  version?: string;
+  englishName?: string;
+  aliases?: string;
+  jan?: string;
+  releaseDate?: string;
+  priceJpy?: string;
+  sourceUrl?: string;
+  manualUrl?: string;
+  janUrl?: string;
+  imageUrl?: string;
   id: string;
   name: string;
   brand?: string;
@@ -264,6 +276,7 @@ export type PostStatus = "published" | "removed" | "draft" | "pending";
  * 广场只是精选展示层，不重复创建独立内容）。
  */
 export interface Post {
+  kitId?: string;
   id: string;
   /** 所属板块（见 config.forumBoards） */
   board: string;
@@ -342,6 +355,7 @@ export interface Post {
  * `serverDraft=true` 表示服务器上确有这一行——换设备/清缓存也找得回，且草稿箱里看得见。
  */
 export interface PostDraftSnapshot {
+  kitId?: string;
   legacyId: string;
   title: string;
   /** 正文（表单 content，落库为 excerpt） */
@@ -567,6 +581,7 @@ export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
+  kitId?: string;
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;

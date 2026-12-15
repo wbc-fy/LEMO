@@ -6,6 +6,9 @@
  * 挂载即拉全量（后台面板教义）。写权限服务端兜底（kits/build_models=isAdmin，
  * mod_parts=本人||isAdmin），错误 toast 真因（管理端不静默）。
  */
+import { kitInputSchema } from "@/lib/formSchemas";
+import { kitFields } from "@/lib/config";
+import { KitFields, LibraryOperations } from "@/features/kits/KitAdmin";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import { IconPlus } from "@/components/ui/Icons";
@@ -209,6 +212,7 @@ function KitsSection() {
       <Button size="sm" icon={<IconPlus size={14} strokeWidth={2} />} onClick={() => { setCreating(true); setEditingId(null); }} style={{ alignSelf: "flex-start" }}>
         新增机体
       </Button>
+      {list && <LibraryOperations list={list} refresh={load} />}
       {creating ? (
         <KitEditor
           kit={null}
@@ -264,12 +268,18 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
   const [grade, setGrade] = useState<KitGrade | "">(kit?.grade ?? "");
   const [scale, setScale] = useState(kit?.scale ?? "");
   const [intro, setIntro] = useState(kit?.intro ?? "");
+  const [details, setDetails] = useState<Partial<KitInput>>(() => Object.fromEntries(
+    Object.keys(kitFields).map(key => [key, kit?.[key as keyof typeof kitFields] ?? ""])
+  ));
   const [saving, setSaving] = useState(false);
 
   const onSave = async () => {
     setSaving(true);
     try {
-      const input: KitInput = { name, brand, grade: grade || null, scale, intro };
+      const { photo, ...metadata } = details;
+      const parsed = kitInputSchema.safeParse({ name, brand, grade: grade || null, scale, intro, ...metadata });
+      if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+      const input: KitInput = { ...parsed.data, photo };
       const saved = await saveKit(kit?.id ?? null, input);
       onSaved(saved);
     } catch (err) {
@@ -307,6 +317,7 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         <span className="lm-field__label">简介（可写入别名、英文名和商品编号供搜索）</span>
         <textarea className="lm-textarea" value={intro} maxLength={300} onChange={(e) => setIntro(e.target.value)} />
       </label>
+      <KitFields details={details} change={setDetails} />
       <div className="lm-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="secondary" onClick={onClose}>取消</Button>
         <Button loading={saving} onClick={() => void onSave()}>保存</Button>

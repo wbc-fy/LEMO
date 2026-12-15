@@ -1,4 +1,4 @@
-import { isIntentionalMock, q, remoteBoot, rk } from "../core";
+import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { mockKits } from "../../mock/modparts";
@@ -10,9 +10,10 @@ export interface KitQuery {
   brand: string;
   grade: string;
   scale: string;
+  machineCode?: string;
 }
 
-const fields = ["name", "brand", "grade", "scale", "intro"] as const;
+const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "productNo", "englishName", "aliases", "jan", "version"] as const;
 
 export function kitTerms(keyword: string) {
   return keyword.normalize("NFKC").trim()
@@ -29,6 +30,7 @@ function contains(value: string) {
 export function kitFilter(query: KitQuery) {
   const clauses = kitTerms(query.keyword).map(term =>
     "(" + fields.map(field => field + "~" + contains(term)).join(" || ") + ")");
+  if (query.machineCode) clauses.push("machineCode=" + q(query.machineCode));
   if (query.brand.trim()) clauses.push("brand~" + contains(query.brand.trim()));
   if (query.grade) clauses.push("grade=" + q(query.grade));
   if (query.scale.trim()) clauses.push("scale=" + q(query.scale.trim()));
@@ -36,7 +38,8 @@ export function kitFilter(query: KitQuery) {
 }
 
 export function matchesKit(kit: Kit, query: KitQuery) {
-  return (!query.grade || kit.grade === query.grade)
+  return (!query.machineCode || kit.machineCode === query.machineCode)
+    && (!query.grade || kit.grade === query.grade)
     && (!query.scale.trim() || kit.scale === query.scale.trim())
     && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
     && kitTerms(query.keyword).every(term => fields.some(field =>
@@ -51,9 +54,9 @@ export async function searchKits(query: KitQuery, page: number) {
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
     filter: kitFilter(query), sort: "name,id", requestKey: rk(),
-    fields: "id,name,brand,grade,scale",
+    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,machineCode,productNo,releaseDate,version",
   });
-  return { items: parseRows(kitSchema, result.items), total: result.totalItems };
+  return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
 }
 
 /** 列表只富化当前页涉及的机体，按调用方顺序返回，最近使用也复用该顺序。 */
@@ -68,7 +71,7 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
     for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
       const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
       const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
-      rows.push(...parseRows(kitSchema, batch.items));
+      rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)));
     }
   }
   const index = new Map(rows.map(row => [row.id, row]));

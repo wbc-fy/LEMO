@@ -4,10 +4,10 @@ import { IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
-import { cabinetKitReferences } from "@/lib/api/cabinet";
+import { bindCabinetKit, cabinetKitReferences } from "@/lib/api/cabinet";
 import KitSelector, { useKitRecords } from "./KitSelector";
 import { activeKitIds, kitLabel, kitUrl } from "@/lib/kitMarket";
-import type { Kit } from "@/lib/types";
+import type { Kit, OwnedModel } from "@/lib/types";
 
 const storageKey = (uid: string) => "lemo.cabinet.kits.v1." + uid;
 
@@ -28,9 +28,9 @@ export function useCabinetKits() {
   useEffect(() => {
     if (!uid) return;
     const links = readLinks(uid);
-    if (!links.size) return;
     let alive = true;
     cabinetKitReferences(uid).then(models => {
+      for (const m of models) if (m.kitId) links.set(m.id, m.kitId);
       if (alive) setResult({ uid, ids: activeKitIds(links, models) });
     }).catch(() => { /* 展柜不可用时仍允许浏览市场 */ });
     return () => { alive = false; };
@@ -38,28 +38,33 @@ export function useCabinetKits() {
   return result && result.uid === uid ? result.ids : empty;
 }
 
-export function CabinetKitPicker({ uid, modelId }: { uid: string; modelId: string }) {
+export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUpdated?: (item: OwnedModel) => void }) {
   const owned = useCabinetKits();
-  const [id, setId] = useState("");
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setId(readLinks(uid).get(modelId) ?? ""); }, [uid, modelId]);
+  const legacy = readLinks(model.ownerId).get(model.id);
+  const id = model.kitId ?? legacy ?? "";
   const [kit] = useKitRecords([id]);
-  function bind(value: string) {
-    const links = readLinks(uid);
-    if (value) links.set(modelId, value);
-    else links.delete(modelId);
-    setId(value);
+  async function bind(value: string) {
+    if (busy) return;
+    setBusy(true);
     try {
-      localStorage.setItem(storageKey(uid), JSON.stringify([...links]));
+      const updated = await bindCabinetKit(model, value);
+      onUpdated?.(updated);
+      const links = readLinks(model.ownerId);
+      if (links.delete(model.id)) localStorage.setItem(storageKey(model.ownerId), JSON.stringify([...links]));
       setFailed(false);
     } catch { setFailed(true); }
+    finally { setBusy(false); }
   }
   return (
     <div className="lm-kit-picker">
       <KitSelector label="关联机体" selected={kit?.id === id ? kit : undefined} owned={owned}
-        value={id ? [id] : []} onChange={ids => bind(ids[0] ?? "")} />
-      <span className="lm-kit-local">关联仅保存在本机</span>
-      {failed && <span role="alert">本机保存失败，重新打开后请再次选择</span>}
+        value={id ? [id] : []} onChange={ids => void bind(ids[0] ?? "")} />
+      {busy && <span role="status">保存中…</span>}
+      {failed && <span role="alert">关联未完成，请刷新藏品后重试</span>}
+      {legacy && !model.kitId && <button className="lm-btn lm-btn--soft" onClick={() => void bind(legacy)}>确认原本机关联</button>}
+      {id && <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(id)}>查看商品资料 <IconChevronRight size={16} /></Link>}
       <Link className="lm-kit-row" href={kitUrl(id)}>
         <IconPuzzle size={18} /><span>{id ? "查看适配改件" : "浏览改件市场"}</span><IconChevronRight size={16} />
       </Link>

@@ -35,7 +35,8 @@ import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import { useToast } from "@/components/ui/Toast";
-import { addOwnedModel, getModPartCatalog, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { listModPartsPage } from "@/lib/api/modparts";
+import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
@@ -54,6 +55,7 @@ interface AddItemSheetProps {
   open: boolean;
   onClose: () => void;
   ownerId: string;
+  initialKit?: { id: string; name: string; brand?: string };
   author?: string;
   /** 保存成功后回调（父组件把新藏品插入列表，模拟后端返回） */
   onAdded: (model: OwnedModel) => void;
@@ -94,7 +96,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
   const {
@@ -123,9 +125,9 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
   useEffect(() => {
     if (!open || !modPartsOn) return;
     let dead = false;
-    getModPartCatalog().then((c) => {
+    listModPartsPage({ perPage: 200 }).then((c) => {
       if (!dead) setTagAll(c.parts);
-    });
+    }).catch(() => { if (!dead) setTagAll([]); });
     return () => {
       dead = true;
     };
@@ -139,7 +141,7 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
 
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
      编辑态 autoSave=false：改已有藏品不写"新建草稿"，避免污染下次新建的恢复内容 */
-  const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit });
+  const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit && !initialKit });
 
   const coverIndex = watch("coverIndex");
   const [previewStarted, setPreviewStarted] = useState(false);
@@ -171,6 +173,10 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
       return;
     }
     photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）
+    if (initialKit) {
+      reset({ ...ADD_ITEM_DEFAULT, kitId: initialKit.id, name: initialKit.name, brand: initialKit.brand?.slice(0,30) ?? "" });
+      return;
+    }
     const saved = draft.readDraft();
     if (saved) {
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
@@ -242,6 +248,7 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
         const newItem: OwnedModel = {
           id: uid("om"),
           ownerId,
+          kitId: data.kitId,
           modelName: data.name,
           brand: data.brand || undefined,
           status: data.status,
@@ -259,7 +266,7 @@ export default function AddItemSheet({ open, onClose, ownerId, author, onAdded, 
         await syncTags(saved.id, data);
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
-        draft.clearDraft();
+        if (!initialKit) draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
         toast.show(files.length && !saved.cover.url ? "藏品已入库，照片未同步，请编辑补传" : "藏品已入库");

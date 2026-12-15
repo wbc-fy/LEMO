@@ -1,0 +1,93 @@
+"use client";
+
+import { useState } from "react";
+import { z } from "zod";
+import { pb } from "@/lib/pocketbase";
+import { saveKit, type KitInput } from "@/lib/api/admin/content";
+import { kitInputSchema } from "@/lib/formSchemas";
+import { kitFields } from "@/lib/config";
+import type { Kit } from "@/lib/types";
+import Button from "@/components/ui/Button";
+
+export function KitFields({ details, change }: { details: Partial<KitInput>; change: (data: Partial<KitInput>) => void }) {
+  return <details className="lm-publish__detail" open>
+    <summary>商品版本与来源</summary>
+    <div className="lm-library-fields">
+      {(Object.keys(kitFields) as (keyof typeof kitFields)[]).map(key =>
+        <label key={key} className="lm-field">{kitFields[key]}
+          <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
+            onChange={e => change({ ...details, [key]: e.target.value })} />
+        </label>)}
+      <label className="lm-field">授权商品图（不选保留原图）
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => change({ ...details, photo: e.target.files?.[0] })} />
+      </label>
+    </div>
+  </details>;
+}
+
+type Suggestion = { id: string; title: string };
+
+export function LibraryOperations({ list, refresh }: { list: Kit[]; refresh: () => void }) {
+  const [input, setInput] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [matches, setMatches] = useState<Record<string,string>>({});
+  const [requests, setRequests] = useState<Suggestion[]>();
+  async function load() {
+    try {
+      const rows = await pb().collection("kit_requests").getList<Suggestion>(1, 30, {filter:'status="pending"', fields:"id,title"});
+      setRequests(rows.items);
+    } catch { setMessage("申请加载失败，请重试"); }
+  }
+  async function review(row: Suggestion, status: "accepted" | "rejected") {
+    setBusy(true);
+    try {
+      await pb().collection("kit_requests").update(row.id, { status });
+      await load();
+    } catch { setMessage("处理失败，请重试"); } finally { setBusy(false); }
+  }
+  async function run() {
+    setBusy(true);
+    let inserted = 0, skipped = 0;
+    try {
+      const rows = z.array(kitInputSchema).min(1).max(100).parse(JSON.parse(input));
+      const names = new Set(list.map(k => k.name));
+      const codes = new Set(list.filter(k => k.productNo).map(k => JSON.stringify([k.brand,k.productNo])));
+      const barcodes = new Set(list.map(k => k.jan).filter(Boolean));
+      for (const row of rows) {
+        const code = JSON.stringify([row.brand,row.productNo]);
+        if (names.has(row.name) || (row.productNo && codes.has(code)) || (row.jan && barcodes.has(row.jan))) {
+          skipped++;
+          continue;
+        }
+        await saveKit(null, row);
+        inserted++;
+        names.add(row.name);
+        if (row.productNo) codes.add(code);
+        if (row.jan) barcodes.add(row.jan);
+      }
+      setMessage("新增 " + inserted + " 款，跳过重复 " + skipped + " 款");
+    } catch (error) {
+      const reason = error instanceof z.ZodError ? error.issues[0].path.join(".") + " " + error.issues[0].message : error instanceof Error ? error.message : "导入失败";
+      setMessage("已新增 " + inserted + " 款，停止导入。" + reason);
+    } finally { if (inserted) refresh(); setBusy(false); }
+  }
+  return <details className="lm-publish__detail">
+    <summary>批量导入与收录申请</summary>
+    <p className="lm-meta">粘贴 JSON 数组，每批最多 100 款。仅新增，重名、同厂同品番或相同条码会跳过。</p>
+    <textarea className="lm-textarea" aria-label="商品资料 JSON" value={input} onChange={e => setInput(e.target.value)}
+      placeholder={'[{"name":"示例机体","brand":"示例厂商","productNo":"001","grade":"MG","scale":"1/100"}]'} />
+    <Button type="button" disabled={busy || !input.trim()} onClick={run}>校验并导入</Button>
+    <Button type="button" variant="soft" disabled={busy} onClick={load}>查看待处理申请</Button>
+    <p role="status">{message}</p>
+    {requests && <p className="lm-meta">请先核实来源并录入商品，再标记已收录。每次显示前 30 条待处理申请。</p>}
+    {requests?.map(row => <div key={row.id} className="lm-kit-row">
+      <label>{row.title}
+        <input className="lm-input" aria-label="核对标准商品名" placeholder="填写对应的标准商品名"
+          value={matches[row.id] ?? row.title} onChange={e => setMatches({ ...matches, [row.id]: e.target.value })} />
+      </label>
+      <Button disabled={busy || !list.some(k => k.name === (matches[row.id] ?? row.title))} onClick={() => review(row,"accepted")}>已收录</Button>
+      <Button disabled={busy} variant="soft" onClick={() => review(row,"rejected")}>驳回</Button>
+    </div>)}
+  </details>;
+}

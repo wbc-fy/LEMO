@@ -13,6 +13,7 @@ import { z } from "zod";
 /* ---------- 藏品录入（AddItemSheet，规范 §05.3 最短任务流） ---------- */
 
 export const addItemFormSchema = z.object({
+  kitId: z.string().max(64).optional(),
   name: z
     .string()
     .trim()
@@ -68,6 +69,7 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
 /* ---------- 发布笔记（/publish） ---------- */
 
 export const publishFormSchema = z.object({
+  kitId: z.string().max(64).optional(),
   title: z
     .string()
     .trim()
@@ -218,3 +220,21 @@ export const PROFILE_DEFAULT: ProfileFormValues = {
   coverIndex: 0,
   customCoverDataUrl: undefined,
 };
+
+/** 资料导入与管理员编辑共用同一套校验。 */
+const optionalKitText = z.string().trim().max(160).optional();
+const sourceLink = z.string().trim().max(500).refine(v => !v || v.startsWith("https://") && URL.canParse(v), "来源须为 HTTPS 地址").optional();
+export const kitInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  brand: z.string().trim().max(40).optional(),
+  grade: z.enum(["HG", "MG", "RG", "PG", "MGEX", "other"]).nullable().optional(),
+  scale: z.string().trim().max(20).optional(),
+  intro: z.string().trim().max(300).optional(),
+  machineCode: optionalKitText, productNo: optionalKitText, version: optionalKitText,
+  englishName: optionalKitText, aliases: optionalKitText,
+  releaseDate: z.union([z.literal(""), z.iso.date()]).optional(),
+  priceJpy: z.string().regex(/^\d{0,9}$/, "标价请输入整数日元").optional(),
+  jan: z.string().trim().refine(v => !v || /^\d{13}$/.test(v) &&
+    [...v].reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 3 : 1), 0) % 10 === 0, "JAN 条码校验失败").optional(),
+  sourceUrl: sourceLink, manualUrl: sourceLink, janUrl: sourceLink,
+}).strict().refine(v => !v.productNo || !!v.brand, "填写品番时必须填写厂商");

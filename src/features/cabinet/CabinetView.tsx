@@ -202,6 +202,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={own}
+        onKitUpdated={data.onKitUpdated}
         onEdit={mode === "own" ? data.onEditModel : undefined}
         onDelete={(m) => void data.onDeleted(m)}
       />

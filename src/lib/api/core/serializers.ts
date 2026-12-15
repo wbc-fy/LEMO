@@ -26,6 +26,7 @@ export function serializeOwnedModel(m: OwnedModel): Row {
     legacyId: m.id,
     ownerId: currentOwnerId(),
     modelName: m.modelName,
+    ...(m.kitId !== undefined ? { kitId: m.kitId } : {}),
     brand: m.brand ?? "",
     status: m.status,
     cover,
@@ -79,6 +80,7 @@ export function serializePost(p: Post): Row {
   return {
     legacyId: p.id,
     board: p.board,
+    ...(p.kitId !== undefined ? { kitId: p.kitId } : {}),
     kind: p.kind,
     title: p.title,
     authorId: currentOwnerId(),

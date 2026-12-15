@@ -118,6 +118,7 @@ export default async function PostPage({ params }: Props) {
                 </Link>
               ) : null}
 
+              {post.kitId && <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>查看关联模型资料 <IconChevronRight size={16} /></Link>}
               {/* 关联预拼装型号（LEMO 专有入口） */}
               {linkedModel ? (
                 <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">

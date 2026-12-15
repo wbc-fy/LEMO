@@ -25,7 +25,8 @@ export async function listKitsAdmin(): Promise<Kit[]> {
   return parseRows(kitSchema, await listRows("kits", "", "name"));
 }
 
-export interface KitInput {
+export interface KitInput extends Omit<Kit, "id" | "grade" | "imageUrl"> {
+  photo?: File;
   name: string;
   brand?: string;
   /** null=清空等级（select 空值语义） */
@@ -41,6 +42,18 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
   if (!name) throw new Error("机体名称不能为空");
   const body: Row = {
     name,
+    ...(input.machineCode !== undefined ? { machineCode: input.machineCode.trim() } : {}),
+    ...(input.productNo !== undefined ? { productNo: input.productNo.trim() } : {}),
+    ...(input.version !== undefined ? { version: input.version.trim() } : {}),
+    ...(input.englishName !== undefined ? { englishName: input.englishName.trim() } : {}),
+    ...(input.aliases !== undefined ? { aliases: input.aliases.trim() } : {}),
+    ...(input.jan !== undefined ? { jan: input.jan.trim() } : {}),
+    ...(input.releaseDate !== undefined ? { releaseDate: input.releaseDate.trim() } : {}),
+    ...(input.priceJpy !== undefined ? { priceJpy: input.priceJpy.trim() } : {}),
+    ...(input.sourceUrl !== undefined ? { sourceUrl: input.sourceUrl.trim() } : {}),
+    ...(input.manualUrl !== undefined ? { manualUrl: input.manualUrl.trim() } : {}),
+    ...(input.janUrl !== undefined ? { janUrl: input.janUrl.trim() } : {}),
+    ...(input.photo ? { photo: input.photo } : {}),
     brand: (input.brand ?? "").trim(),
     scale: (input.scale ?? "").trim(),
     intro: (input.intro ?? "").trim(),
@@ -52,7 +65,7 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
       : await pb().collection("kits").create(body, { requestKey: rk() });
     return parseRow(kitSchema, rec) ?? { id: String(rec.id), name };
   } catch (err) {
-    if (isUniqueConflict(err)) throw new Error("已存在同名机体，请改名称后重试");
+    if (isUniqueConflict(err)) throw new Error("名称、同厂商品番或 JAN 条码已存在，请核对资料");
     throw err;
   }
 }

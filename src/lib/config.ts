@@ -309,7 +309,7 @@ export const mascotConfig = {
   dragThresholdPx: 6,
   /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
    *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
-  hideRoutes: ["/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit"],
   welcomeText: "我是小乐，点我一下试试？",
   hintText: "点我，聊两句",
   /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */
@@ -578,4 +578,19 @@ export const apiConfig = {
   demoPassword:
     process.env.NEXT_PUBLIC_LEMO_DEMO_PASSWORD ??
     (process.env.NODE_ENV !== "production" ? "demo12345678" : ""),
+} as const;
+
+// 同一机体的不同商品版本共享 machineCode，关联始终使用 kits.id。
+export const kitFields = {
+  "machineCode": "机体编号",
+  "productNo": "厂商品番",
+  "version": "版本",
+  "englishName": "英文名",
+  "aliases": "别名",
+  "jan": "已知 JAN 条码",
+  "releaseDate": "日本发售日",
+  "priceJpy": "日本含税标价（日元）",
+  "sourceUrl": "商品来源",
+  "manualUrl": "说明书来源",
+  "janUrl": "条码来源"
 } as const;

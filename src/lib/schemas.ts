@@ -55,6 +55,7 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  kitId: textOpt,
   id: z.string(),
   ownerId: z.string(),
   modelName: z.string(),
@@ -170,6 +171,18 @@ export const adSlotSchema = z.object({
  * 整行丢弃（reports 同款教义，不用 .catch）。
  */
 export const kitSchema = z.object({
+  machineCode: textOpt,
+  productNo: textOpt,
+  version: textOpt,
+  englishName: textOpt,
+  aliases: textOpt,
+  jan: textOpt,
+  releaseDate: textOpt,
+  priceJpy: textOpt,
+  sourceUrl: textOpt,
+  manualUrl: textOpt,
+  janUrl: textOpt,
+  imageUrl: textOpt,
   id: z.string(),
   name: z.string(),
   brand: textOpt,
@@ -418,6 +431,7 @@ export const commentSchema = z.object({
 });
 
 export const postSchema = z.object({
+  kitId: textOpt,
   id: z.string(),
   board: z.string(),
   kind: z.enum(["gallery", "text"]),

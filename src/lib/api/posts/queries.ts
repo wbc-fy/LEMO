@@ -570,3 +570,15 @@ export function recordPostView(legacyId: string): void {
     } catch { /* 静默：上报失败不打扰用户 */ }
   })();
 }
+
+// 详情只取公开作品，教程由作者显式添加 #教程 标签。
+export async function kitPosts(kitId: string) {
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("社区暂不可用");
+    return getVisibleLocalPosts().filter(p => p.kitId === kitId && (!p.status || p.status === "published"));
+  }
+  const rows = await pb().collection("posts").getList<Row>(1, 24, {
+    filter: PUBLISHED + " && kitId=" + q(kitId) + " && isAd=false", sort: "-created", requestKey: rk(),
+  });
+  return parsePostRows(rows.items);
+}

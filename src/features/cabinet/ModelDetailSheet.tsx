@@ -44,6 +44,7 @@ interface ModelDetailSheetProps {
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
+  onKitUpdated?: (item: OwnedModel) => void;
   onEdit?: (model: OwnedModel) => void;
   onDelete?: (model: OwnedModel) => void;
 }
@@ -54,6 +55,7 @@ export default function ModelDetailSheet({
   onSelect,
   onClose,
   canEdit,
+  onKitUpdated,
   onEdit,
   onDelete,
 }: ModelDetailSheetProps) {
@@ -252,7 +254,7 @@ export default function ModelDetailSheet({
           </>
           )}
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
-            <CabinetKitPicker key={model.id} uid={model.ownerId} modelId={model.id} />
+            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
           )}
           {model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>

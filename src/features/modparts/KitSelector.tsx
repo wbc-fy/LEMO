@@ -156,7 +156,7 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
               <span className="lm-kit-grade" data-grade={grade}>{grade || <IconBuild size={22} />}</span>
               <span className="lm-kit-copy">
                 <strong>{k.name}</strong>
-                <small>{[k.brand, k.scale].filter(Boolean).join(" · ")}{owned.has(k.id) && <em>展柜已关联</em>}</small>
+                <small>{[k.brand, k.scale, k.productNo].filter(Boolean).join(" · ")}{owned.has(k.id) && <em>展柜已关联</em>}</small>
               </span>
               {checked || multiple ? (
                 <span className="lm-kit-tick">{checked && <IconCheck size={15} strokeWidth={2.4} />}</span>
@@ -170,7 +170,7 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
             <IconSearch size={28} />
             <p>{filtered ? "没有匹配的机体" : scope === "我的展柜" ? "还没有关联机体的藏品" : scope === "最近使用" ? "还没有选择记录" : scope === "已选" ? "暂无已选机体" : "资料库暂无机体"}</p>
             {scope !== "全部机体" ? <Button variant="soft" type="button" onClick={() => { setScope("全部机体"); setPage(1); }}>查看全部机体</Button> :
-              <Link href="/help" target="_blank" rel="noopener">建议收录新机体 <IconChevronRight size={15} /></Link>}
+              <Link href={"/kits?request=" + encodeURIComponent(query.keyword)} target="_blank" rel="noopener">申请收录新机体 <IconChevronRight size={15} /></Link>}
           </div>
         )}
         {state === "ready" && page * KIT_PAGE_SIZE < total &&

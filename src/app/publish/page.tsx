@@ -28,6 +28,8 @@ import {
   writePostDraft,
 } from "@/lib/api";
 import { featureFlags, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
+import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
+import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
@@ -61,9 +63,10 @@ function draftSig(v: {
   content: string;
   dest: string;
   category: string;
+  kitId?: string;
   coverIdx: number;
 }): string {
-  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx]);
+  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx, v.kitId || ""]);
 }
 
 /** 从正文提取 #话题 作为标签（最多 5 个，去重） */
@@ -106,6 +109,7 @@ function postToForm(p: Post): PublishFormValues {
     (c) => c.gradient[0] === (p.covers?.[0]?.gradient?.[0] ?? "")
   );
   return {
+    kitId: p.kitId,
     title: p.title,
     content: p.excerpt ?? "",
     dest: p.board === "广场" ? "发现" : p.board,
@@ -120,6 +124,7 @@ function PublishForm() {
   const searchParams = useSearchParams();
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
   const editId = searchParams.get("edit");
+  const requestedKit = searchParams.get("kit") ?? "";
   const isEdit = Boolean(editId);
   const postsReturn = searchParams.get("from") === "my-posts" ? "/me/posts" : null;
   const [original, setOriginal] = useState<Post | null>(null);
@@ -133,7 +138,8 @@ function PublishForm() {
     formState: { errors, isSubmitting },
   } = useForm<PublishFormValues>({
     resolver: zodResolver(publishFormSchema),
-    defaultValues: PUBLISH_DEFAULT,
+    defaultValues: !editId && /^[a-zA-Z0-9_-]{1,64}$/.test(requestedKit)
+      ? { ...PUBLISH_DEFAULT, kitId: requestedKit } : PUBLISH_DEFAULT,
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false);
@@ -164,6 +170,9 @@ function PublishForm() {
      动 formSchemas/zod（红线：formSchemas 禁 z.preprocess），收益为零。 */
   const [category, setCategory] = useState<string>("");
 
+  const kitId = watch("kitId") ?? "";
+  const [selectedKit] = useKitRecords([kitId]);
+  const ownedKits = useCabinetKits();
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
   const title = watch("title");
@@ -205,7 +214,7 @@ function PublishForm() {
     serverDraft: false,
     pushedSig: "",
   });
-  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", coverIdx: 0 });
+  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", kitId: "", coverIdx: 0 });
   const pendingSnapRef = useRef<PostDraftSnapshot | null>(null);
   const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
   const serverEligibleRef = useRef(true);
@@ -224,6 +233,7 @@ function PublishForm() {
     if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
     return {
       legacyId: draftRef.current.legacyId,
+      kitId: v.kitId,
       title: v.title,
       content: v.content,
       dest: v.dest || "发现",
@@ -241,6 +251,7 @@ function PublishForm() {
       const me = authorRef.current;
       return {
         id: snap.legacyId,
+        kitId: snap.kitId,
         board: snap.dest === "发现" ? "广场" : snap.dest,
         kind: "gallery",
         title: snap.title.trim(),
@@ -310,7 +321,7 @@ function PublishForm() {
   /** 快照回填表单（图片状态机不吃快照——图片本来就不进草稿） */
   const applyDraftSnapshot = useCallback(
     (snap: PostDraftSnapshot) => {
-      reset({ title: snap.title, content: snap.content, dest: snap.dest, coverIdx: snap.coverIdx });
+      reset({ kitId: snap.kitId, title: snap.title, content: snap.content, dest: snap.dest, coverIdx: snap.coverIdx });
       setCategory(snap.category);
     },
     [reset]
@@ -320,7 +331,7 @@ function PublishForm() {
      定时器——这就是防抖本体，不需要额外的脏标记 */
   useEffect(() => {
     if (!featureFlags.postDraftAutosave) return;
-    valuesRef.current = { title, content, dest, category, coverIdx };
+    valuesRef.current = { title, content, dest, category, coverIdx, kitId };
     const t = timersRef.current;
     if (t.local) clearTimeout(t.local);
     if (t.server) clearTimeout(t.server);
@@ -330,7 +341,7 @@ function PublishForm() {
       if (t.local) clearTimeout(t.local);
       if (t.server) clearTimeout(t.server);
     };
-  }, [category, content, coverIdx, dest, flushLocalDraft, pushServerDraft, title]);
+  }, [category, content, coverIdx, kitId, dest, flushLocalDraft, pushServerDraft, title]);
 
   /* pagehide 只补最后一脚：优雅退出才有信号，崩溃/杀进程不触发——所以真正的兜底
      是上面那两档定时写，这里只是把最后几秒的输入也带上（服务器那趟大概率被掐，
@@ -520,6 +531,7 @@ function PublishForm() {
           coverIndex != null && selEntry?.kind === "existing" ? selEntry.filename : undefined;
         const updated: Post = {
           ...original,
+          kitId: data.kitId,
           board: data.dest === "发现" ? "广场" : data.dest,
           title: data.title, // zod 契约已 trim
           excerpt: data.content.trim() || undefined,
@@ -545,6 +557,7 @@ function PublishForm() {
       const now = new Date().toISOString();
       if (!newPostIdRef.current) newPostIdRef.current = uid("local");
       const post: Post = {
+        kitId: data.kitId,
         id: newPostIdRef.current,
         board: data.dest === "发现" ? "广场" : data.dest,
         kind: "gallery",
@@ -781,6 +794,9 @@ function PublishForm() {
               </span>
             </div>
 
+            <KitSelector label="关联模型" owned={ownedKits} value={kitId ? [kitId] : []}
+              selected={selectedKit?.id === kitId ? selectedKit : undefined}
+              onChange={ids => setValue("kitId", ids[0] ?? "", { shouldDirty: true })} />
             <section className="lm-publish__field" aria-label="发布分类">
               <span className="lm-field__label">发布分类</span>
               <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
