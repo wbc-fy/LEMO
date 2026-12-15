@@ -6,8 +6,7 @@ test("条码定位商品，区分同机体其他版本，入柜后刷新保留",
   await page.goto("/kits");
   await page.getByLabel("搜索模型资料").fill("4549660048831");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
-  await expect(page.locator(".lm-library-gallery")).toHaveText("看官图 ↗");
-  await expect(page.locator(".lm-library-gallery")).toHaveAttribute("href",/^https:\/\/www\.bandaispirits\.co\.jp\//);
+  await expect(page.locator(".lm-library-card")).toContainText("图源 · BANDAI SPIRITS");
   await page.locator(".lm-library-open").click();
   await expect(page.getByRole("link",{name:"图源 · BANDAI SPIRITS ↗"})).toBeVisible();
   await expect(page.getByRole("heading", { name: "MG 自由高达 Ver.2.0" })).toBeVisible();
@@ -52,14 +51,20 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   });
   await expect(page.getByLabel("搜索模型资料")).toHaveValue("6976038440290");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
-  await expect(page.locator(".lm-library-gallery")).toHaveText("看图集 ↗");
+  await expect(page.locator(".lm-library-card")).toContainText("图源 · 蜜蜂自营");
   await page.locator(".lm-library-open").click();
   await expect(page.getByRole("heading",{name:"超限零点 拳击手 巴奇"})).toBeVisible();
   await expect(page.locator(".lm-library-buy a")).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
 });
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
-  await page.goto("/kits/gallerykit00001");
+  await page.goto("/kits");
+  await page.getByLabel("搜索模型资料").fill("图库测试机甲");
+  const cover = page.locator(".lm-library-card img");
+  await expect(cover).toHaveAttribute("src",/front_.*thumb=640x0/);
+  await expect.poll(() => cover.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await cover.click();
+  await expect(page).toHaveURL(/kits\/gallerykit00001$/);
   await expect(page.getByText("图片署名 · 乐模测试")).toBeVisible();
   const image = page.getByRole("button",{name:"查看产品原图"});
   await expect(image.locator("img")).toHaveAttribute("src",/front_.*thumb=1080x0/);

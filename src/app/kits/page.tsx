@@ -1,3 +1,4 @@
+import { localKitPreviews } from "./previews";
 import TopBar from "@/components/ui/TopBar";
 import { Library } from "@/features/kits/Library";
 
@@ -7,6 +8,6 @@ export default async function KitsPage({ searchParams }: { searchParams: Promise
   const { request } = await searchParams;
   return <>
     <TopBar title="模型资料库" showBack backHref="/mod-parts" />
-    <Library request={typeof request === "string" ? request.slice(0,80) : undefined} />
+    <Library previews={await localKitPreviews()} request={typeof request === "string" ? request.slice(0,80) : undefined} />
   </>;
 }

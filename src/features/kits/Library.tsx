@@ -3,6 +3,7 @@
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
+import type { KitPreviews, KitPreview } from "@/lib/kitPreviews";
 import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
@@ -11,7 +12,7 @@ import { useEffect, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { IconBuild, IconGallery, IconChevronLeft, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
+import { IconChevronLeft, IconWrench, IconShare, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
@@ -23,37 +24,22 @@ import type { Kit, Post } from "@/lib/types";
 
 const blank = { productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-function Art({ kit }: { kit: Kit }) {
-  const [failed, setFailed] = useState<string>();
-  const source = kitArtSource(kit);
-  if (kit.imageUrl && failed !== kit.imageUrl) return (
-    <div className="lm-library-art">
-      <img src={kit.imageUrl} alt={kit.name} loading="lazy" onError={() => setFailed(kit.imageUrl)} />
-    </div>
-  );
-  if (source?.href) return (
-    <a className="lm-library-art lm-library-gallery" href={source.href} target="_blank" rel="noopener noreferrer"
-      aria-label={kit.name + "，在" + source.credit + "查看产品图（新窗口）"}>
-      <IconGallery size={23} />
-      <span>{source.official ? "看官图" : "看图集"} ↗</span>
-    </a>
-  );
-  return <div className="lm-library-art" data-grade={kit.grade} data-type={kit.productType}>
-    <IconBuild size={26} /><b>{kit.grade && kit.grade !== "other" ? kit.grade : kit.productType || "模型"}</b>
-  </div>;
-}
-
-function Card({ kit, owned }: { kit: Kit; owned: boolean }) {
+function Card({ kit, owned, preview }: { kit: Kit; owned: boolean; preview?: KitPreview }) {
+  const [broken, setBroken] = useState<string>();
+  const image = kit.imageUrl || preview?.image;
   const source = kitArtSource(kit);
   return <article className="lm-library-card">
-    <Art kit={kit} />
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
+      {image && image !== broken && <span className="lm-library-art">
+        <img src={image} alt={kit.name} loading="lazy" width={112} height={112} onError={() => setBroken(image)} />
+      </span>}
       <span className="lm-library-copy">
         <strong>{kit.name}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {kit.releaseDate && <small>{kit.releaseDate} 发售</small>}
-        {source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
+        {!kit.imageUrl && preview && image !== broken ? <small>图源 · {preview.site}</small> :
+          source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
         {owned && <em>已入柜</em>}
       </span>
       <IconChevronRight size={16} />
@@ -89,7 +75,7 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
   </Sheet>;
 }
 
-export function Library({ request }: { request?: string }) {
+export function Library({ request, previews }: { request?: string; previews:KitPreviews }) {
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Kit[]>([]);
@@ -103,7 +89,7 @@ export function Library({ request }: { request?: string }) {
     setState("loading");
     if (page === 1) setRows([]);
     const timer = setTimeout(() => {
-      searchKits(query, page).then(result => {
+      searchKits({ ...query, catalog:true }, page).then(result => {
         if (!active) return;
         setRows(old => page === 1 ? result.items : [...old,...result.items]);
         setTotal(result.total);
@@ -137,18 +123,14 @@ export function Library({ request }: { request?: string }) {
         </button>)}
     </div>
     <p role="status" className="lm-meta">{state === "loading" ? "查询中…" : state === "error" ? "暂时无法查询" : total ? "共 " + total + " 款" : "没有匹配的商品，试试其他名称或申请收录"}</p>
-    <div className="lm-library-grid">{rows.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div className="lm-library-grid">{rows.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
   </main>;
 }
 
-export function KitDetail({ id }: { id: string }) {
-  return <Product key={id} id={id} />;
-}
-
-function Product({ id }: { id:string }) {
+export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -182,6 +164,7 @@ function Product({ id }: { id:string }) {
   const artPage = kitArtSource(kit)?.href;
   const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
+  const preview = hasPhoto ? undefined : previews[kit.id];
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,kit.scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
@@ -193,7 +176,7 @@ function Product({ id }: { id:string }) {
     <div className="lm-product-layout">
       <div className="lm-product-column">
       <section className="lm-product-summary">
-        {hasPhoto && <ProductGallery kit={kit} />}
+        {(hasPhoto || preview) && <ProductGallery kit={kit} preview={preview} />}
         <header className="lm-product-title" data-kind={kit.productType}>
           <div className="lm-product-maker">
             <strong>{kit.brand || "模型资料库"}</strong>
@@ -204,7 +187,7 @@ function Product({ id }: { id:string }) {
           {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
           {kit.productNo && !kit.name.includes(kit.productNo) && <small>品番　{kit.productNo}</small>}
         </header>
-        {!hasPhoto && hasSource && <ProductGallery kit={kit} />}
+        {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
         {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
@@ -249,7 +232,7 @@ function Product({ id }: { id:string }) {
       </div>
     </div>
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
-      <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+      <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
     {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
   </main>;

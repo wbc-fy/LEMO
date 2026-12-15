@@ -13,6 +13,7 @@ export interface KitQuery {
   scale: string;
   productType?: string;
   machineCode?: string;
+  catalog?: boolean;
 }
 
 const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "productNo", "englishName", "aliases", "jan", "extraBarcodes", "productType", "version"] as const;
@@ -54,7 +55,8 @@ export function matchesKit(kit: Kit, query: KitQuery) {
 export async function searchKits(query: KitQuery, page: number) {
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
-    const rows = mockKits.filter(kit => matchesKit(kit, query));
+    // 纯演示机体仍供改件关系选择，不混进商品资料库。
+    const rows = mockKits.filter(kit => (!query.catalog || !!kit.sourceUrl) && matchesKit(kit, query));
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
