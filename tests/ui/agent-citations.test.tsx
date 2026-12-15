@@ -10,6 +10,7 @@ import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import AgentCitations from "../../src/features/agent/AgentCitations";
+import AgentWelcome from "../../src/features/agent/AgentWelcome";
 import AgentMessage from "../../src/features/agent/AgentMessage";
 import type { CitationSource } from "../../src/lib/knowledge/citation-types";
 import type { UiMessage } from "../../src/features/agent/agentStore";
@@ -107,4 +108,14 @@ describe("P2-E 回答依据", () => {
     }));
     expect(screen.getByText(long)).toBeTruthy();
   });
+});
+
+it("小乐首页只展示选型和拼装话题，旧计算卡不再显示", () => {
+  render(h(AgentWelcome));
+  expect(screen.getByText("第一盒模型")).toBeTruthy();
+  expect(screen.queryByText(/工具箱|稀释|算比例|查颜色/)).toBeNull();
+  const kit = citation({title:"HGCE 自由高达",sourceId:"kits/bandai002304000",href:"/kits/bandai002304000",section:"小乐推荐",excerpt:"万代 · HGCE 自由高达 · HG · 1/144"});
+  render(h(AgentMessage,{msg:message({citations:[kit],tools:[{name:"calculate_scale",result:{}}]})}));
+  expect(screen.getByRole("link",{name:/查看这款模型/}).getAttribute("href")).toBe(kit.href);
+  expect(screen.queryByText("比例换算")).toBeNull();
 });

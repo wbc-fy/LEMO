@@ -6,6 +6,7 @@
  */
 
 export type CitationSource = {
+  thumbnail?: string;
   /** 服务端生成的编号，形如 "S1"（正文里展示为 [S1]） */
   marker: string;
   /** 公开文档标题（服务端按授权清单重建） */
@@ -65,7 +66,12 @@ export function normalizeClientCitations(value: unknown): CitationSource[] {
     const sourceId = cleanText(row.sourceId, 200);
     if (!title || !section || !excerpt || !sourceId) continue;
     seen.add(number);
-    out.push({ marker: `S${number}`, title, section, excerpt, href, sourceId });
+    const thumbnail = typeof row.thumbnail === "string" &&
+      /^kits\/[a-z0-9]{15}$/.test(sourceId) && href === "/" + sourceId &&
+      row.thumbnail.startsWith("/api/kit-covers/" + sourceId.slice(5) + "-") &&
+      /^\/api\/kit-covers\/[a-z0-9]{15}-[a-f0-9]{20}-thumb\.webp$/.test(row.thumbnail)
+      ? row.thumbnail : undefined;
+    out.push({ marker: `S${number}`, title, section, excerpt, href, sourceId, ...(thumbnail ? { thumbnail } : {}) });
     if (out.length >= MAX_CITATIONS) break;
   }
   return out;
