@@ -2,15 +2,16 @@
 
 /**
  * 底部抽屉 Sheet（规范 §04.1 / §04.2）—— M3：Radix Dialog 实现
- * - 外部 API 不变（open/onClose/title/headerExtra/children/className），调用方零改动
+ * - 默认自行管理全屏状态，内容需要切换布局时可通过 full/onFullChange 受控
  * - Radix 提供：Portal 渲染、焦点陷阱与关闭后焦点归还、Escape/遮罩点击关闭、
  *   body 滚动锁定、role/aria-modal 自动接线（首版手写的这些逻辑移除）
  * - 全局约束不变：模态窗口禁止多层嵌套 —— 同一时刻只允许一个 Sheet，由页面层保证
  * - 视觉不变：沿用 lm-sheet* 全局类与进出场动画（挂到 Radix 的 Overlay/Content 上）
  */
 import * as Dialog from "@radix-ui/react-dialog";
-import { type ReactNode } from "react";
+import { useState, useLayoutEffect, type ReactNode } from "react";
 import { IconClose } from "@/components/ui/Icons";
+import { useDrawerMotion } from "./useDrawerMotion";
 import { cn } from "@/lib/utils";
 
 interface SheetProps {
@@ -18,19 +19,32 @@ interface SheetProps {
   onClose: () => void;
   title?: ReactNode;
   /** 标题右侧操作区（如"完成"按钮） */
-  headerExtra?: ReactNode;
+  headerExtra?: ReactNode | ((toggle: () => void) => ReactNode);
+  full?: boolean;
+  onFullChange?: (full: boolean) => void;
   children: ReactNode;
   className?: string;
   returnFocus?: () => void;
 }
 
-export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus }: SheetProps) {
+export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+  const [expanded, setExpanded] = useState(false);
+  const isFull = open && (full ?? expanded);
+  useLayoutEffect(() => {
+    if (!open) setExpanded(false);
+  }, [open]);
+  const motion = useDrawerMotion(!open ? "collapsed" : isFull ? "full" : "open", next => {
+    (onFullChange ?? setExpanded)(next === "full");
+  }, { dismiss: onClose });
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
         {/* 遮罩：Radix 内置点击关闭 */}
         <Dialog.Overlay className="lm-sheet-mask" />
         <Dialog.Content
+          ref={motion.ref}
+          {...motion.gestures}
+          data-full={isFull}
           className={cn("lm-sheet", className)}
           onCloseAutoFocus={returnFocus ? (event) => {
             event.preventDefault();
@@ -38,9 +52,9 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
           } : undefined}
           aria-label={typeof title === "string" ? undefined : "抽屉面板"}
         >
-          <div className="lm-sheet__handle" aria-hidden />
+          <div className="lm-sheet__handle" data-drawer-grip aria-hidden />
           {(title || headerExtra) && (
-            <div className="lm-sheet__header">
+            <div className="lm-sheet__header" data-drawer-grip>
               {/* Radix 要求 Title 存在（读屏播报抽屉名称）；无标题时视觉隐藏兜底 */}
               <Dialog.Title className={cn("lm-sheet__title", !title && "lm-sr-only")}>
                 {title ?? "抽屉面板"}
@@ -49,7 +63,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
                 底部抽屉面板，按 Escape 或点击遮罩可关闭
               </Dialog.Description>
               <div className="lm-row">
-                {headerExtra}
+                {typeof headerExtra === "function" ? headerExtra(motion.toggle) : headerExtra}
                 <Dialog.Close asChild>
                   <button
                     type="button"

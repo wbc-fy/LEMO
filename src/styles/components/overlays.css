@@ -24,6 +24,31 @@
   padding-bottom: var(--lemo-bottom-safe);
   animation: lm-sheet-up 0.25s ease;
 }
+.lm-sheet[data-full="true"] {
+  height: calc(100dvh - var(--lemo-keyboard-inset, 0px));
+  max-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  border-radius: 0;
+}
+.lm-sheet[data-dragging] {
+  height: var(--drawer-height);
+  max-height: calc(100dvh - var(--lemo-keyboard-inset, 0px));
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-sheet { transition: border-radius 220ms ease, padding-top 220ms ease; }
+}
+.lm-sheet__handle, .lm-sheet__header {
+  touch-action: none;
+  user-select: none;
+  cursor: ns-resize;
+}
+.lm-sheet__handle::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--lemo-space-4);
+}
 @keyframes lm-fade-in {
   from {
     opacity: 0;
@@ -62,6 +87,7 @@
   font-weight: 700;
 }
 .lm-sheet__body {
+  overscroll-behavior-y: contain;
   flex: 1;
   overflow-y: auto;
   padding: 0 var(--lemo-space-4) var(--lemo-space-4);

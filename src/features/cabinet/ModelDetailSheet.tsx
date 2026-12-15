@@ -25,7 +25,6 @@ import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import Sheet from "@/components/ui/Sheet";
-import { useDetailPull } from "./useDetailPull";
 import styles from "./detail.module.css";
 import { CabinetKitPicker } from "@/features/modparts/KitMarket";
 import { cabinetStatusMeta, featureFlags } from "@/lib/config";
@@ -60,7 +59,7 @@ export default function ModelDetailSheet({
   onDelete,
 }: ModelDetailSheetProps) {
   /* 当前主图索引（多图切换；切换藏品时重置） */
-  const pull = useDetailPull();
+  const [full, setFull] = useState(false);
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -74,7 +73,7 @@ export default function ModelDetailSheet({
     const list = rail.current;
     const active = list?.querySelector<HTMLElement>('[aria-current="true"]');
     if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
-  }, [modelId, pull.full]);
+  }, [modelId, full]);
 
   function selectItem(item: OwnedModel) {
     if (item.id === modelId) return;
@@ -144,7 +143,7 @@ export default function ModelDetailSheet({
   const thumbnails = photos.length > 1 ? (
     <div
       className="lm-row"
-      style={{ gap: 8, overflowX: "auto", paddingBottom: 2, marginTop: pull.full ? 12 : 0 }}
+      style={{ gap: 8, overflowX: "auto", paddingBottom: 2, marginTop: full ? 12 : 0 }}
       role="tablist"
       aria-label="藏品图片列表"
     >
@@ -179,13 +178,13 @@ export default function ModelDetailSheet({
   ) : null;
 
   return (
-    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情"
-      className={pull.full ? `${styles.detail} ${styles.full}` : styles.detail}
-      headerExtra={
-        <button type="button" className={styles.grip} {...pull.gestures}
-          onClick={pull.toggle} aria-expanded={pull.full}
-          aria-label={pull.full ? "收起藏品详情" : "全屏展示藏品详情"}>
-          {pull.full ? "收起" : "全屏"}<IconChevronRight size={15} />
+    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情" full={full} onFullChange={setFull}
+      className={full ? `${styles.detail} ${styles.full}` : styles.detail}
+      headerExtra={toggle =>
+        <button type="button" className={styles.grip} data-drawer-action
+          onClick={toggle} aria-expanded={full}
+          aria-label={full ? "收起藏品详情" : "全屏展示藏品详情"}>
+          {full ? "收起" : "全屏"}<IconChevronRight size={15} />
         </button>
       }
     >
@@ -193,7 +192,7 @@ export default function ModelDetailSheet({
         <div className={styles.layout}>
           <div className={styles.reading} ref={content}>
           <div className={styles.media}>
-          <div className={`lm-photo-frame ${styles.photo}`} {...pull.gestures}
+          <div className={`lm-photo-frame ${styles.photo}`} data-drawer-grip={full ? undefined : true} data-drawer-action
             onDragStart={event => event.preventDefault()}>
             <Cover
               key={model.id}
@@ -211,14 +210,14 @@ export default function ModelDetailSheet({
                 onOpen={() => setLightboxOpen(true)}
                 label={photos.length > 1 ? `查看第 ${safeIdx + 1} 张原图` : "查看原图"}
               />
-            ) : pull.full && onEdit ? (
+            ) : full && onEdit ? (
               <button type="button" className={styles.supply} onClick={() => onEdit(model)}>
                 <IconGallery size={17} />补充照片
               </button>
             ) : null}
           </div>
           </div>
-          {pull.full ? (
+          {full ? (
             <section className={styles.record}>
               <div className={styles.headline}>
                 <h3 aria-live="polite">{model.modelName}</h3>
@@ -264,7 +263,7 @@ export default function ModelDetailSheet({
               ))}
             </div>
           ) : null}
-          {!pull.full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
+          {!full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
 
           </div>
           {canEdit && (
@@ -280,7 +279,7 @@ export default function ModelDetailSheet({
               </button>
             </div>
           )}
-          {pull.full && items.length > 1 && position >= 0 && (
+          {full && items.length > 1 && position >= 0 && (
             <nav className={styles.neighbors} aria-label="同柜藏品">
               <div className={styles.controls}>
                 <strong>同柜藏品</strong>
