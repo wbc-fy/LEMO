@@ -543,7 +543,7 @@
   }
   .skeleton,
   .hero[data-expanded="true"] {
-    min-height: clamp(18rem, min(92vw, 45dvh), 32rem);
+    min-height: clamp(360px, 102.31vw, 520px);
     padding-bottom: 5px;
   }
   .hero:after {
