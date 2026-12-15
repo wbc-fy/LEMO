@@ -735,3 +735,17 @@ describe("机体/改件 id 对调兜底（rev-006 实测）", () => {
     expect(result.argsSwapped).toBeUndefined();
   });
 });
+
+describe("适配结论必须说明证据类型（rev-006 复验要求）", () => {
+  it("成功结果的 disclaimer 明确要求在回答里说明运营实测/作者声明/仅线索", async () => {
+    const result = await findPartFits(
+      { kit: KIT_UC_MG, part: PART_FUNNEL },
+      deps({ async searchPublishedParts() { return PUBLISHED_PARTS; } }),
+    );
+    expect(result.status).toBe("ok");
+    expect(result.disclaimer).toContain("证据类型");
+    expect(result.disclaimer).toContain("运营实测");
+    expect(result.disclaimer).toContain("作者声明");
+    expect(result.disclaimer).toContain("仅线索");
+  });
+});
