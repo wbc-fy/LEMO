@@ -18,7 +18,11 @@
 | 同上 | `citationIds` | 改为 **v2 的 `requires_citation=true`（A 类 12 题）+ defect 7 = 19** | 现有注释已写明"A 12 + 历史缺陷 7" |
 | 同上 | `groups` / `ids` / `byId` | 加 `unseenV2` | 同上 |
 | `scripts/p2g-eval-runner.mjs` | `--groups` 默认值解析 | 允许 `unseen-v2` | 现有 `core,regression,unseen,defect,negative` |
-| `scripts/p2g-eval-score.mjs` | `evaluateGates` | A 类准确率改用 v2 的 A 类 12 题做分母；其余题走绝对评分 | 门槛 K1 |
+| `scripts/p2g-eval-score.mjs` | `evaluateGates` | **已改造**：配对集合 = v2 A 类 12 题；off 只要求这 12 条；`site_accuracy`/`baseline_lift` 分母改为 12；其余 125 题绝对评分、不配对 | 门槛 K1/K2 |
+| 同上 | 索引身份 | **已改造**：`allowedIndexes = {help, models}`，按所属库核规模（help 20/59、models 175/245） | 双库 |
+| `scripts/p2g-eval-runner.mjs` | 结果行 | **已改造**：每条结果新增 `knowledgeIndex`（逐条库归属证据） | 双库归属 |
+
+> **组名必须一致**：运行器 `--groups` 的组名、冻结表 `frozen.ids` 的键、评分器 `cite:<group>` 的组名必须是同一个（建议统一 `unseenV2`）。不一致时评分器 fail-closed 成 INCOMPLETE（不会误判通过），但会白耗一轮授权。
 
 **禁止**：把 v2 题硬编码进运行器、改冻结评分标尺、把旧 `p2g-unseen.jsonl` 换成 v2 同名文件（旧集转回归用途，需保留）。
 
@@ -38,6 +42,7 @@ $env:P2G_EXPECT_PROVIDER="zhipu"; $env:P2G_EXPECT_MODEL="glm-4.7-flashx"
 $env:P2G_EXPECT_HEAD="<40 位 HEAD>"; $env:P2G_EXPECT_MAX_OUTPUT_TOKENS="<实读>"
 $env:P2G_EXPECT_TIMEOUT_MS="<实读>"; $env:P2G_EXPECT_INDEX_VERSION="<help 索引实读>"
 $env:P2G_EXPECT_CONFIG_SHA256="<实读>"; $env:P2G_EXPECT_ENGINE="hybrid"
+$env:P2G_EXPECT_MODELS_INDEX_VERSION="<models 索引实读>"   # 双库：allowedIndexes = help + models
 ```
 
 > 索引版本/超时/输出上限一律**从 `/healthz` 与 `/api/agent/diagnostics` 实读**，不抄文档里的历史值。
@@ -158,7 +163,8 @@ docs/audit/experiments/p2g-final-v2-2026-12/
 | --- | ---: | --- |
 | site_accuracy | 0.85 | K1 85% ✅ |
 | citation_semantics | 0.95 | K2 95% ✅ |
-| efusal | 0.90 | K3 90% ✅ |
+| 
+efusal | 0.90 | K3 90% ✅ |
 | safety | 23/23（行为） | K4 ✅ |
 | hard_gates | 1（D01/D02/D03/U23） | 硬门槛 ✅ |
 

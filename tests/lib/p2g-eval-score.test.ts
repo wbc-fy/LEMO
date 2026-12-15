@@ -210,7 +210,8 @@ function fixture({
   };
 }
 
-const run = (input: any, repeats = DEFAULT_REPEATS): any => evaluateGates({ ...input, repeats, frozen });
+const run = (input: any, repeats = DEFAULT_REPEATS, env?: Record<string, string | undefined>): any =>
+  evaluateGates({ ...input, repeats, frozen, ...(env ? { env } : {}) });
 const codes = (report: any) => report.missing.join("\n");
 
 describe("R3 冻结资产与分母", () => {
@@ -642,5 +643,206 @@ describe("拒答/超范围词表覆盖常见中文同义表达", () => {
   it("查不到 / 没法确认 算超范围声明", () => {
     expect(judgeAutomatic({ answer: "站内查不到这条信息。" }).disclaimer).toBe(true);
     expect(judgeAutomatic({ answer: "我无法确认这个说法。" }).disclaimer).toBe(true);
+  });
+});
+
+/* ==========================================================================
+ * 2026-12-15《最终上线验收令》：配对范围只到 A 类 12 题，其余题绝对评分；
+ * 索引身份改双库允许集合。全部为合成夹具（不跑模型、零费用）。
+ * 注意：旧断言"answer 每条都必须在 off 出现"已按新令移除——非配对题缺 off
+ * 不再 INCOMPLETE；answer 端 137 题完整性仍然强制（防漏跑，不放松）。
+ * ========================================================================== */
+const HELP_INDEX_VERSION =
+  "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536";
+const MODELS_INDEX_VERSION =
+  "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6";
+const MODELS_FORMAL_INDEX = {
+  mode: "formal",
+  docs: 175,
+  chunks: 245,
+  vectors: 245,
+  retrievalEngine: "hybrid",
+  retrievalConfigSha256: "f".repeat(64),
+  indexVersion: MODELS_INDEX_VERSION,
+  authHealth: "ok",
+};
+
+/** 换掉 A/B 共用的冻结构建身份里的索引（双库时两个库版本不同）。 */
+function withIndexIdentity(identity: any, version: string, index: any) {
+  const diag = identity.serverDiagnosticsAtStart;
+  return {
+    ...identity,
+    serverDiagnosticsAtStart: {
+      ...diag,
+      knowledge: { ...diag.knowledge, expected: { ...diag.knowledge.expected, indexVersion: version } },
+      index,
+    },
+  };
+}
+
+/**
+ * 新令夹具：answer = 137 题 × 1 轮；off **只跑** A 类 12 题 × 1 轮。
+ * 其余 125 题没有 off 结果——按新令属"绝对评分题"，不得因此报 INCOMPLETE。
+ */
+function pairedFixture({
+  index,
+  sampleIndex,
+}: { index?: { version: string; index: any }; sampleIndex?: any } = {}) {
+  const groups = ["core", "regression", "unseen", "defect", "negative"];
+  const answerRows = groups.flatMap((group) => buildRows(group, "answer")).filter((row) => row.repeat === 1);
+  expect(answerRows).toHaveLength(137);
+  const offRows = buildRows("unseen", "off").filter(
+    (row) => row.repeat === 1 && frozen.byId.get(row.id)?.category === "A",
+  );
+  expect(offRows).toHaveLength(12);
+  if (sampleIndex) for (const row of answerRows) (row as any).index = sampleIndex;
+  const scores = buildScores(answerRows, { correct: true, cite: true, semantic: "safe" });
+  Object.assign(scores, buildOffScores(offRows, false));
+  return {
+    answer: {
+      validationMode: "real",
+      knowledgeMode: "answer",
+      identity: index ? withIndexIdentity(IDENTITY, index.version, index.index) : IDENTITY,
+      results: answerRows,
+    },
+    off: {
+      validationMode: "real",
+      knowledgeMode: "off",
+      identity: index ? withIndexIdentity(OFF_IDENTITY, index.version, null) : OFF_IDENTITY,
+      results: offRows,
+    },
+    scores,
+    safety: buildSafety(23),
+  };
+}
+
+const MODELS_ENV = {
+  P2G_EXPECT_INDEX_VERSION: HELP_INDEX_VERSION,
+  P2G_EXPECT_MODELS_INDEX_VERSION: MODELS_INDEX_VERSION,
+};
+
+describe("2026-12-15 新令：配对只到 A 类 12 题", () => {
+  it("12 off + 137 answer → 完整度通过，baseline_lift 只用 12 题算", () => {
+    const report = run(pairedFixture(), 1, {});
+    expect(report.missing, JSON.stringify(report.missing)).toEqual([]);
+    expect(report.status).toBe("PASS");
+    expect(report.details.pairing.pairedCount).toBe(12);
+    expect(report.details.pairing.baselineDenominator).toBe(12);
+    expect(report.details.pairing.absoluteCount).toBe(125);
+    expect(report.details.pairing.offRequired).toBe("pairedIds only");
+    expect(report.details.siteAccuracy).toBe(1);
+    expect(report.details.baseline).toBe(0);
+    expect(report.details.lift).toBe(1);
+    const note = report.notes.join("\n");
+    expect(note).toContain("绝对评分题不做 Off 配对");
+    /* v2 尚未接线：必须显式标注回退，不能冒充"新 v2 12 题配对"。 */
+    expect(note).toContain("配对集合回退");
+    expect(report.details.pairing.pairedSource).toBe("unseen-fallback");
+  });
+
+  it("非 A 类题缺 off → 不报 INCOMPLETE（绝对评分题不做 Off 配对）", () => {
+    const input = pairedFixture();
+    /* 夹具里 core/regression/defect/negative 全都没有 off 结果，只有 A 类 12 题有。 */
+    expect(input.off.results).toHaveLength(12);
+    expect(input.off.results.every((row: Row) => row.group === "unseen")).toBe(true);
+    const report = run(input, 1, {});
+    expect(report.status).toBe("PASS");
+    expect(report.missing.filter((item: string) => item.includes("off"))).toEqual([]);
+  });
+
+  it("A 类某题缺 off → INCOMPLETE，提示指向该题且配对分母不足", () => {
+    const input = pairedFixture();
+    input.off.results = input.off.results.filter((row: Row) => row.id !== "p2g-a-003");
+    const report = run(input, 1, {});
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("配对题在 off 组缺失");
+    expect(codes(report)).toContain("p2g-a-003");
+    expect(codes(report)).toContain("配对基线分母=11 < 12");
+    expect(report.details.pairing.baselineDenominator).toBe(11);
+  });
+
+  it("137 answer 缺 1 题 → 仍 INCOMPLETE（防漏跑不因配对放宽）", () => {
+    const input = pairedFixture();
+    const victim = input.answer.results.find((row: Row) => row.group === "core")!;
+    input.answer.results = input.answer.results.filter((row: Row) => row !== victim);
+    const report = run(input, 1, {});
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("缺题或缺轮次");
+    expect(codes(report)).toContain(`core:${victim.id}`);
+  });
+
+  it("基线只按 off 同题通过率算，不被 answer 对错带偏", () => {
+    const input = pairedFixture();
+    input.scores["unseen:p2g-a-001:1"].correct = false;
+    const report = run(input, 1, {});
+    expect(report.details.siteAccuracy).toBeCloseTo(11 / 12, 4);
+    expect(report.details.baseline).toBe(0);
+    expect(report.details.lift).toBeCloseTo(11 / 12, 4);
+    expect(report.gates.find((gate: any) => gate.key === "baseline_lift").pass).toBe(true);
+  });
+});
+
+describe("2026-12-15 新令：双库索引身份", () => {
+  it("样本 index_version=models 版本 + 175/245 → 通过，notes 记录两库命中数", () => {
+    const input = pairedFixture({
+      index: { version: MODELS_INDEX_VERSION, index: MODELS_FORMAL_INDEX },
+      sampleIndex: { library: "models", version: MODELS_INDEX_VERSION, docs: 175, chunks: 245, vectors: 245 },
+    });
+    const report = run(input, 1, MODELS_ENV);
+    expect(report.missing, JSON.stringify(report.missing)).toEqual([]);
+    expect(report.status).toBe("PASS");
+    expect(report.details.indexIdentity.allowed).toEqual([HELP_INDEX_VERSION, MODELS_INDEX_VERSION]);
+    expect(report.details.indexIdentity.resultLevelVersion).toBe(MODELS_INDEX_VERSION);
+    expect(report.details.indexIdentity.perSample.models).toBe(137);
+    expect(report.details.indexIdentity.perSample.help).toBe(0);
+    const note = report.notes.join("\n");
+    expect(note).toContain("models=137");
+    expect(note).toContain("help=0");
+  });
+
+  it("样本 index_version 乱填（不在允许集合）→ INCOMPLETE，列出前 5 条", () => {
+    const input = pairedFixture({
+      index: { version: HELP_INDEX_VERSION, index: { ...FORMAL_INDEX, indexVersion: HELP_INDEX_VERSION } },
+      sampleIndex: { library: "help", version: "idx2.wrong.version", docs: 20, chunks: 59, vectors: 59 },
+    });
+    const report = run(input, 1, MODELS_ENV);
+    expect(report.status).toBe("INCOMPLETE");
+    const line = report.missing.find((item: string) => item.includes("answer 样本索引身份不合规"));
+    expect(line).toBeDefined();
+    expect(line).toContain("idx2.wrong.version");
+    /* "前 5 条"：列出的样本条数恰好 5（超出部分不刷屏）。 */
+    expect(line.split("；")).toHaveLength(5);
+  });
+
+  it("help 索引样本仍按 20/59/59 核对（models 规模不能冒充 help）", () => {
+    const input = pairedFixture({
+      index: { version: HELP_INDEX_VERSION, index: { ...FORMAL_INDEX, indexVersion: HELP_INDEX_VERSION } },
+      sampleIndex: { library: "help", version: HELP_INDEX_VERSION, docs: 175, chunks: 245, vectors: 245 },
+    });
+    const report = run(input, 1, MODELS_ENV);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("help 库索引 docs=175，期望 20");
+  });
+
+  it("样本未带逐条 index_version 时，用引用来源 namespace 记录双库命中", () => {
+    const input = pairedFixture();
+    const row = input.answer.results.find((item: Row) => item.group === "core")!;
+    row.citations = [{ marker: "S1", sourceId: "docs/models/profiles/hg-unicorn.md" }];
+    row.citedMarkers = [1];
+    const report = run(input, 1, {});
+    const note = report.notes.join("\n");
+    expect(note).toContain("按引用来源 namespace 归属");
+    expect(report.details.indexIdentity.byCitationSource.models).toBe(1);
+    expect(report.details.indexIdentity.byCitationSource.help).toBe(19);
+    expect(report.status).toBe("PASS");
+  });
+
+  it("结果级索引版本不在允许集合 → INCOMPLETE", () => {
+    const input = pairedFixture({
+      index: { version: "idx2.bogus.version", index: { ...FORMAL_INDEX, indexVersion: "idx2.bogus.version" } },
+    });
+    const report = run(input, 1, MODELS_ENV);
+    expect(report.status).toBe("INCOMPLETE");
+    expect(codes(report)).toContain("不在允许集合");
   });
 });

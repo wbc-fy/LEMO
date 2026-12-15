@@ -1551,6 +1551,8 @@ async function main() {
         toolStarts: answer.eventCounts?.tool_start ?? 0,
         knowledgeTurnMs: metrics?.timings?.knowledgeTurnMs ?? null,
         retrievalState: metrics?.retrievalState ?? null,
+        /* 双库归属证据：逐条记录本轮实际命中的知识库索引，供评分器核对 help/models */
+        knowledgeIndex: metrics?.index ?? null,
         retrievalMode: metrics?.mode ?? null,
         injected: metrics?.evidence?.injected ?? null,
         citationMetrics: metrics?.citations ?? null,
