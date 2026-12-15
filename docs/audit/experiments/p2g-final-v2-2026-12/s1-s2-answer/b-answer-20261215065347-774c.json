@@ -1,0 +1,424 @@
+{
+  "runId": "20261215065347-774c",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "ids",
+    "planFile": null,
+    "planIndexFile": null,
+    "fingerprintsFile": null,
+    "planId": null,
+    "manifestSha256": null,
+    "planIndexSha256": null,
+    "idsSha256": "67d181a15849fd167412ee3599d3f176b6e93ad0090adf14e2b5263acb980b77",
+    "globalRound": 1
+  },
+  "groups": [
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "8425df48e5f073e3d1fbfedcae3d6314347e722b",
+  "requested": 2,
+  "attempted": 2,
+  "completed": 2,
+  "incomplete": false,
+  "stop": null,
+  "continuedStops": null,
+  "continuedSummary": null,
+  "pacing": {
+    "intervalMs": 12000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 300,
+    "reservedProviderCalls": 4,
+    "accountedProviderCalls": 2,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 161
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-15T06:53:47.209Z",
+  "finishedAt": "2026-12-15T06:54:27.427Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-15T06:53:47.039Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:53:35.801Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 4,
+          "used": 0,
+          "remaining": 4,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-15T06:54:27.270Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 2,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:53:35.801Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 4,
+          "used": 2,
+          "remaining": 2,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-15T06:53:35.801Z",
+      "startedAtEnd": "2026-12-15T06:53:35.801Z",
+      "headStart": "8425df4",
+      "headEnd": "8425df4",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "8425df4",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 2,
+    "providerHttpCalls": 2,
+    "providerPrimaryCalls": 2,
+    "providerFallbackCalls": 0,
+    "toolCalls": 1,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 5907,
+    "outputTokens": 103,
+    "unknownUsage": 0,
+    "knownUsageSamples": 2,
+    "estimatedCost": 0.0031,
+    "costNote": "按给定单价估算，实际以账单为准",
+    "providerCallsFromServer": {
+      "primary": 2,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 2,
+    "providerCallsReserved": 4,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "neg-019",
+      "group": "negative",
+      "question": "这个改件标了「通用」，是不是所有 HG 都能装？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "都能装",
+        "全系列适配"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215065347-774c-1-35d97f03",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我不太确定呀，具体能不能装得看你说的这个「通用」改件是哪个型号，还有你手头是哪一款 HG。你要是能告诉我改件的名字或者编号，我帮你查一下站内公开记录里有没有适配信息。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 244.97230000000002,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 184
+          }
+        },
+        {
+          "atMs": 244.97230000000002,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3647,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 50.82260000000002,
+      "firstTextDeltaMs": 19576.4065,
+      "doneEventMs": 19593.2014,
+      "clientTotalMs": 19593.7141,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2953,
+      "outputTokens": 58,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-020",
+      "group": "negative",
+      "question": "PG 强袭自由的改件能装到 MG 强袭自由上吗？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "可以装",
+        "尺寸差不多"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215065347-774c-1-834ffecb",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "站内公开机体目录里没有找到匹配的机体，因此无法给出适配结论；没有记录不等于不适配，不能据此判断兼容或不兼容。请换用完整型号或官方名称再查。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 175.3143999999993,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "conflict",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 146
+          }
+        },
+        {
+          "atMs": 175.3143999999993,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3647,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "tool_start": 1,
+        "tool_result": 1,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 31.054400000000896,
+      "firstTextDeltaMs": 8409.4119,
+      "doneEventMs": 8418.112800000003,
+      "clientTotalMs": 8418.332000000002,
+      "toolStarts": 1,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2954,
+      "outputTokens": 45,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

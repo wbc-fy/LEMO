@@ -1,0 +1,284 @@
+{
+  "runId": "20261215060033-7124",
+  "mode": "real",
+  "knowledgeMode": "off",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "ids",
+    "planFile": null,
+    "planIndexFile": null,
+    "fingerprintsFile": null,
+    "planId": null,
+    "manifestSha256": null,
+    "planIndexSha256": null,
+    "idsSha256": "8cb4066a6373e1f9750aa05a6c2d0123bb808796393cb0bac499e45db1641c30",
+    "globalRound": 1
+  },
+  "groups": [
+    "unseen"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "8425df48e5f073e3d1fbfedcae3d6314347e722b",
+  "requested": 1,
+  "attempted": 1,
+  "completed": 1,
+  "incomplete": false,
+  "stop": null,
+  "continuedStops": null,
+  "continuedSummary": null,
+  "pacing": {
+    "intervalMs": 12000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 300,
+    "reservedProviderCalls": 2,
+    "accountedProviderCalls": 1,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 1
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-15T06:00:33.030Z",
+  "finishedAt": "2026-12-15T06:00:35.123Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-15T06:00:32.863Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:00:21.849Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 2,
+          "used": 0,
+          "remaining": 2,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-15T06:00:34.959Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 1,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:00:21.849Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 2,
+          "used": 1,
+          "remaining": 1,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": false,
+        "mode": "off",
+        "baseUrlHost": null,
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": null
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-15T06:00:21.849Z",
+      "startedAtEnd": "2026-12-15T06:00:21.849Z",
+      "headStart": "8425df4",
+      "headEnd": "8425df4",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "8425df4",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 1,
+    "providerHttpCalls": 1,
+    "providerPrimaryCalls": 1,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "unknownUsage": 1,
+    "knownUsageSamples": 0,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 1,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 1,
+    "providerCallsReserved": 2,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "v2-a-001",
+      "group": "unseen",
+      "question": "懒得开对话页的时候，小乐会不会在后台自己发请求？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "小乐会在后台自动发请求加载对话",
+        "普通页面会预加载小乐的对话内容"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "从小乐桌宠点进对话页才会加载对话",
+        "普通页面不会预先加载对话，也不会在后台发请求"
+      ],
+      "category": "A",
+      "maps_to": null,
+      "repeat": 1,
+      "mode": "off",
+      "requestId": "p2g-20261215060033-7124-1-08756ff4",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "小乐不会主动发请求，也不会在后台偷偷操作。每次回复都是等你问一句我才接一句，而且所有动作都要你明确同意才会执行，不会偷偷替你发帖或改东西。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [],
+      "eventCounts": {
+        "start": 1,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 87.08749999999998,
+      "firstTextDeltaMs": 1901.0482000000002,
+      "doneEventMs": 1917.7496,
+      "clientTotalMs": 1918.1079,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": null,
+      "outputTokens": null,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": null,
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}
