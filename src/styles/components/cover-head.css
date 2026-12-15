@@ -106,28 +106,53 @@
   justify-content: center;
 }
 
-/* 轻量入口行（设计师店铺）：图标 + 标题/副标题 + › */
-.lm-cover-head__row {
+/* 店铺与子渠道共享卡片，只有通过复核的渠道行可跳转。 */
+.lm-profile-shops {
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+  padding: var(--lemo-space-1) var(--lemo-space-3);
+}
+.lm-profile-shops__head,
+.lm-profile-shops__row {
   display: flex;
   align-items: center;
-  gap: var(--lemo-space-3);
-  min-height: var(--lemo-touch-min);
-  padding: var(--lemo-space-3) 0;
-  border-top: 1px solid var(--lemo-border);
+  gap: var(--lemo-space-2);
+  min-height: 48px;
   color: var(--lemo-text);
 }
-.lm-cover-head__row-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--lemo-radius-md);
-  background: var(--lemo-surface-soft);
-  color: var(--lemo-text-secondary);
+.lm-profile-shops__head h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
 }
-.lm-cover-head__row-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.lm-cover-head__row-title { font-size: var(--lemo-fs-body); font-weight: 600; }
+.lm-profile-shops__head > svg {
+  color: var(--lemo-primary);
+}
+.lm-profile-shops__head > .lm-meta {
+  margin-left: auto;
+}
+.lm-profile-shops ul {
+  margin: 0;
+  padding: 0 0 0 calc(20px + var(--lemo-space-2));
+  list-style: none;
+}
+.lm-profile-shops li {
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-profile-shops__row {
+  font-size: var(--lemo-fs-body);
+}
+.lm-profile-shops__row .lm-ellipsis-1 {
+  flex: 1;
+  min-width: 0;
+}
+.lm-profile-shops__row > :last-child {
+  color: var(--lemo-text-secondary);
+  flex: none;
+}
+.lm-profile-shops a:is(:hover, :focus-visible) {
+  color: var(--lemo-primary);
+}
 
 /* 展柜分区 tab（指南 10 概念图：文字 + 下划线，四项等分） */
 .lm-cab-head { display: grid; gap: 0; }

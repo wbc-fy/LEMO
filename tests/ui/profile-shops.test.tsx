@@ -103,7 +103,11 @@ describe("R-14：待复核店铺不渲染可点击外链", () => {
 
   it("ProfileTabs：needsReview 行只显示「待复核」且无 href", () => {
     render(h(ProfileTabs, { notes: [], likes: [], parts: [], shops: [pending, approved], official: false }));
-    expect(screen.getByText("待复核的店")).toBeTruthy();
+    const group = screen.getByRole("region", { name: "设计师店铺" });
+    expect(group.querySelectorAll("li")).toHaveLength(2);
+    expect(group.contains(screen.getByText("待复核的店"))).toBe(true);
+    expect(group.contains(screen.getByText("已复核的店"))).toBe(true);
+    expect(screen.queryByText("全部作品")).toBeNull();
     expect(screen.getByText("待复核")).toBeTruthy();
     const pendingLink = screen.queryByRole("link", { name: /待复核的店/ });
     expect(pendingLink).toBeNull();

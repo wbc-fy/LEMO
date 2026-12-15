@@ -6,7 +6,7 @@
  *   → 简介
  *   → 作品 / 粉丝 / 关注 / 获赞（真实统计）
  *   → 关注 · 私信 · 展柜（三颗动作按钮；作者本人是「编辑资料」）
- *   → 设计师店铺（有店铺才出现的轻量入口行）
+ *   → 设计师店铺（按平台列出购买渠道）
  *   → 设计作品 / 笔记 / 喜欢 + 全部作品 / 3D / 图文 筛选
  *
  * 三态（指南 09 验收）：本人 = 编辑资料；访客 = 关注 + 私信 + 拉黑收进更多；
@@ -16,14 +16,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
-import { IconChevronRight, IconShop } from "@/components/ui/Icons";
+import { IconChevronRight } from "@/components/ui/Icons";
 import BlockButton from "@/features/messages/BlockButton";
 import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import ProfileTabs from "@/features/profile/ProfileTabs";
 import { getOwnedModelsPage, listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
-import { featureFlags, shopPlatformMeta } from "@/lib/config";
+import { featureFlags } from "@/lib/config";
 
 interface Props {
   params: Promise<{ handle: string }>;
@@ -94,22 +94,6 @@ export default async function UserProfilePage({ params }: Props) {
             <IconChevronRight size={16} aria-hidden />
           </Link>
         )}
-
-        {/* 设计师店铺：有店铺才渲染（无店铺不占位，指南 09 异常与边界） */}
-        {featureFlags.modPartsIndex && shops.length > 0 ? (
-          <Link href="#profile-parts" className="lm-cover-head__row">
-            <span className="lm-cover-head__row-icon" aria-hidden><IconShop size={20} strokeWidth={1.7} /></span>
-            <span className="lm-cover-head__row-main">
-              <span className="lm-cover-head__row-title">设计师店铺</span>
-              <span className="lm-meta">
-                {shops.length === 1
-                  ? `${shops[0].label || shopPlatformMeta[shops[0].platform].label} · 实体改件与购买渠道`
-                  : `${shops.length} 个购买渠道 · 实体改件`}
-              </span>
-            </span>
-            <IconChevronRight size={16} aria-hidden />
-          </Link>
-        ) : null}
 
         <div id="profile-parts">
           <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} official={user.official} />
