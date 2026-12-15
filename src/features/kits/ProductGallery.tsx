@@ -17,13 +17,17 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
   const usable = photos.filter(p => !failed.includes(p.urlLg));
   const current = Math.min(index, Math.max(0, usable.length - 1));
   const main = usable[current];
-  const credit = source && (photos.length ? "图片署名 · " : preview ? "官方发布 · " : "图源 · ") + source.credit;
+  const credit = source && (photos.length ? "图片署名 · " : preview && source.official ? "官方发布 · " : "图源 · ") + source.credit;
 
   return <div className="lm-product-gallery">
     {!photos.length && preview && !failed.includes(preview.image) &&
       <a className="lm-product-preview" href={preview.page} target="_blank" rel="noopener noreferrer">
         <img decoding="async" fetchPriority="high" src={preview.image} alt={kit.name} onError={() => setFailed([preview.image])} />
         <small>封面来源 · {preview.site} ↗</small>
+      </a>}
+    {!photos.length && preview && failed.includes(preview.image) &&
+      <a className="lm-product-source" href={preview.page} target="_blank" rel="noopener noreferrer">
+        <span>图片加载失败 · {preview.site}</span><strong>查看出处 ↗</strong>
       </a>}
     {main && <>
       <button className="lm-product-image" type="button" aria-label="查看产品原图" onClick={() => setOpen(true)}>
@@ -41,7 +45,7 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
     </>}
     {!main && photos.length > 0 && <button className="lm-library-entry" type="button"
       onClick={() => { setIndex(0); setFailed([]); }}>图片加载失败，点击重试</button>}
-    {source && (!preview || failed.length > 0 || source.href !== preview.page) && (source.href ?
+    {source && (!preview || source.href !== preview.page) && (source.href ?
       <a className="lm-product-source" href={source.href} target="_blank" rel="noopener noreferrer" aria-label={credit + " ↗"}>
         <IconGallery size={18} />
         <span>{credit}</span>

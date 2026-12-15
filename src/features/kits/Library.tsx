@@ -6,7 +6,7 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
-import type { KitPreviews, KitPreview } from "@/lib/kitPreviews";
+import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
 import { releaseLabel, today } from "@/lib/kitWatch";
 import { purchase } from "@/lib/kitProduct";
@@ -28,8 +28,9 @@ import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-export function Card({ kit, owned, preview, showRelease = true }: { showRelease?: boolean; kit: Kit; owned: boolean; preview?: KitPreview }) {
+export function Card({ kit, owned, showRelease = true }: { showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
+  const preview = useKitCover(kit);
   const image = kit.imageUrl || preview?.image;
   const source = kitArtSource(kit);
   const release = showRelease && kit.releaseDate ? releaseLabel(kit.releaseDate, today()) : "";
@@ -43,7 +44,7 @@ export function Card({ kit, owned, preview, showRelease = true }: { showRelease?
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {release && <small>{release}</small>}
-        {!kit.imageUrl && preview && image !== broken ? <small>图源 · {preview.site}</small> :
+        {!kit.imageUrl && preview ? <small>图源 · {preview.site}</small> :
           source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
         {owned && <em>已入柜</em>}
       </span>
@@ -80,7 +81,7 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
   </Sheet>;
 }
 
-export function Library({ request, previews }: { request?: string; previews:KitPreviews }) {
+export function Library({ request }: { request?: string }) {
   const [grid,setGrid] = useState(true);
   const restore = useRef<number | null>(null);
   const [query, setQuery] = useState(blank);
@@ -197,7 +198,7 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">没有匹配的商品，试试其他名称或申请收录</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div className="lm-library-grid" onClickCapture={remember}>{rows.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div className="lm-library-grid" onClickCapture={remember}>{rows.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
@@ -205,7 +206,7 @@ export function Library({ request, previews }: { request?: string; previews:KitP
   </>;
 }
 
-export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }) {
+export function KitDetail({ id }: { id: string }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -225,6 +226,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
     return () => { active = false; };
   }, [id]);
+  const preview = useKitCover(kit);
   if (!kit) return <main className="lm-page lm-library">
     {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}
     <p role="status">{message}</p>
@@ -240,7 +242,6 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
   const artPage = kitArtSource(kit)?.href;
   const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
-  const preview = hasPhoto ? undefined : previews[kit.id];
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,kit.scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
@@ -301,7 +302,7 @@ export function KitDetail({ id, previews }: { id: string; previews:KitPreviews }
       </div>
     </div>
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
-      <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} preview={previews[k.id]} kit={k} owned={owned.has(k.id)} />)}</div>
+      <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
     {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
   </main>;

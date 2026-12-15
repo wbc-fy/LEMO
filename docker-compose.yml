@@ -225,6 +225,8 @@ services:
     mem_limit: 512m
     ports:
       - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    volumes:
+      - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
     environment:
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
