@@ -1,5 +1,6 @@
 "use client";
 
+import { IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
@@ -55,10 +56,13 @@ export function CabinetKitPicker({ uid, modelId }: { uid: string; modelId: strin
   }
   return (
     <div className="lm-kit-picker">
-      <KitSelector label="关联机体 · 仅本机" selected={kit?.id === id ? kit : undefined} owned={owned}
+      <KitSelector label="关联机体" selected={kit?.id === id ? kit : undefined} owned={owned}
         value={id ? [id] : []} onChange={ids => bind(ids[0] ?? "")} />
+      <span className="lm-kit-local">关联仅保存在本机</span>
       {failed && <span role="alert">本机保存失败，重新打开后请再次选择</span>}
-      <Link className="lm-kit-row" href={kitUrl(id)}>{id ? "查看适配改件" : "浏览改件市场"} →</Link>
+      <Link className="lm-kit-row" href={kitUrl(id)}>
+        <IconPuzzle size={18} /><span>{id ? "查看适配改件" : "浏览改件市场"}</span><IconChevronRight size={16} />
+      </Link>
     </div>
   );
 }
@@ -71,7 +75,7 @@ export function KitEntries({ kits }: { kits: Kit[] }) {
       {kits.map(k => (
         <Link key={k.id} className="lm-kit-row" href={kitUrl(k.id)}>
           <span>{owned.has(k.id) && <strong>展柜已关联 · </strong>}{kitLabel(k)}</span>
-          <span aria-hidden>→</span>
+          <IconChevronRight size={16} />
         </Link>
       ))}
     </section>

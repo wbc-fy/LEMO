@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import Button from "@/components/ui/Button";
+import SearchInput from "@/components/ui/SearchInput";
+import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSliders } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
 import { KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/modparts/kitSearch";
-import { kitLabel } from "@/lib/kitMarket";
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
@@ -42,14 +44,18 @@ interface Props {
 export default function KitSelector(props: Props) {
   const [open, setOpen] = useState(false);
   const { value, label, multiple, selected, onChange } = props;
-  const name = multiple ? "已选 " + value.length + " 款" : selected ? kitLabel(selected) : value.length ? "查看已选机体" : "搜索机体";
+  const name = multiple ? "已选 " + value.length + " 款" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
   return (
     <div className="lm-kit-trigger">
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <strong>{label}</strong><span className="lm-ellipsis-1">{name}</span><span aria-hidden>›</span>
+      <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <IconBuild size={18} /><strong>{label}</strong>
+        <span className="lm-ellipsis-1">{name}</span>
+        {!value.length || multiple ? <IconChevronRight size={16} /> : null}
       </button>
-      {!!value.length && !multiple && <button type="button" onClick={() => onChange([])}>清除</button>}
-      <Sheet title={multiple ? "选择适配机体" : label} open={open} onClose={() => setOpen(false)}>
+      {!!value.length && !multiple && (
+        <button type="button" className="lm-icon-btn" aria-label="清除机体" onClick={() => onChange([])}><IconClose size={16} /></button>
+      )}
+      <Sheet className="lm-kit-sheet" title={multiple ? "选择适配机体" : "选择机体"} open={open} onClose={() => setOpen(false)}>
         {open && <Picker {...props} close={() => setOpen(false)} />}
       </Sheet>
     </div>
@@ -61,6 +67,7 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
   const recentKey = "lemo.kit.recents." + (user?.id ?? "guest");
   const [scope, setScope] = useState<typeof scopes[number]>("全部机体");
   const [draft, setDraft] = useState(value);
+  const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -109,50 +116,69 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
     setDraft(old => old.includes(id) ? old.filter(k => k !== id) : [...old, id]);
   }
 
+  const count = [query.brand, query.grade, query.scale].filter(Boolean).length;
   const filtered = Object.values(query).some(Boolean);
   return (
     <div className="lm-kit-panel">
-      <input className="lm-input" type="search" aria-label="搜索机体" placeholder="名称、型号、编号或别名" maxLength={60}
-        value={query.keyword} onChange={e => change({ keyword: e.target.value })} />
-      <div className="lm-kit-scopes">
-        {scopes.filter(s => multiple || s !== "已选").map(s =>
-          <button type="button" key={s} aria-pressed={scope === s} onClick={() => { setScope(s); setPage(1); }}>{s}</button>)}
+      <div className="lm-kit-tools">
+        <SearchInput ariaLabel="搜索机体" placeholder="搜索名称、型号或别名" value={query.keyword}
+          onChange={text => change({ keyword: text.slice(0, 60) })} />
+        <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
+          onClick={() => setExpanded(v => !v)}>
+          <IconSliders size={18} />筛选{count > 0 && <b>{count}</b>}
+        </button>
       </div>
-      <div className="lm-kit-facets">
-        <input className="lm-input" aria-label="品牌" placeholder="品牌" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} />
-        <select className="lm-input" aria-label="等级" value={query.grade} onChange={e => change({ grade: e.target.value })}>
-          <option value="">等级</option>
-          {["MG", "HG", "RG", "PG", "MGEX", "other"].map(g => <option key={g} value={g}>{g === "other" ? "其他" : g}</option>)}
-        </select>
-        <input className="lm-input" aria-label="比例" placeholder="比例 1/100" maxLength={16} value={query.scale} onChange={e => change({ scale: e.target.value.trim().replace(":", "/") })} />
+      {expanded && (
+        <div className="lm-kit-facets">
+          <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>
+          <label>等级<select className="lm-input" aria-label="等级" value={query.grade} onChange={e => change({ grade: e.target.value })}>
+            <option value="">不限</option>
+            {["MG", "HG", "RG", "PG", "MGEX", "other"].map(g => <option key={g} value={g}>{g === "other" ? "其他" : g}</option>)}
+          </select></label>
+          <label>比例<input className="lm-input" aria-label="比例" placeholder="如 1/100" maxLength={16} value={query.scale} onChange={e => change({ scale: e.target.value.trim().replace(":", "/") })} /></label>
+        </div>
+      )}
+      <div className="lm-discovery__tabs">
+        {scopes.filter(s => multiple || s !== "已选").map(s =>
+          <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
+            aria-pressed={scope === s} onClick={() => { setScope(s); setPage(1); }}>{s}</button>)}
       </div>
       <div className="lm-kit-status" role="status">
-        {state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + total + " 款"}
-        {filtered && <button type="button" onClick={() => change(blank)}>重置筛选</button>}
+        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + total + " 款"}</span>
+        {filtered && <button type="button" className="lm-kit-reset" onClick={() => change(blank)}>重置筛选</button>}
       </div>
       <div className="lm-kit-results" key={JSON.stringify([scope, query])}>
-        {rows.map(k => (
-          <button key={k.id} type="button" aria-pressed={draft.includes(k.id)} onClick={() => toggle(k.id)}>
-            <span><strong>{k.name}</strong>
-              <small>{[k.brand, k.grade === "other" ? "" : k.grade, k.scale, owned.has(k.id) && "展柜已关联"].filter(Boolean).join(" · ")}</small>
-            </span>
-            <b aria-hidden>{draft.includes(k.id) ? "✓" : multiple ? "＋" : "›"}</b>
-          </button>
-        ))}
-        {state === "error" && <button type="button" onClick={() => setRetry(n => n + 1)}>重试</button>}
+        {rows.map(k => {
+          const checked = draft.includes(k.id);
+          const grade = k.grade && k.grade !== "other" ? k.grade : "";
+          return (
+            <button key={k.id} type="button" className="lm-kit-result" aria-pressed={checked} onClick={() => toggle(k.id)}>
+              <span className="lm-kit-grade" data-grade={grade}>{grade || <IconBuild size={22} />}</span>
+              <span className="lm-kit-copy">
+                <strong>{k.name}</strong>
+                <small>{[k.brand, k.scale].filter(Boolean).join(" · ")}{owned.has(k.id) && <em>展柜已关联</em>}</small>
+              </span>
+              {checked || multiple ? (
+                <span className="lm-kit-tick">{checked && <IconCheck size={15} strokeWidth={2.4} />}</span>
+              ) : <IconChevronRight size={17} />}
+            </button>
+          );
+        })}
+        {state === "error" && <Button variant="soft" block type="button" onClick={() => setRetry(n => n + 1)}>重试</Button>}
         {state === "ready" && !total && (
           <div className="lm-kit-empty">
+            <IconSearch size={28} />
             <p>{filtered ? "没有匹配的机体" : scope === "我的展柜" ? "还没有关联机体的藏品" : scope === "最近使用" ? "还没有选择记录" : scope === "已选" ? "暂无已选机体" : "资料库暂无机体"}</p>
-            {scope !== "全部机体" ? <button type="button" onClick={() => { setScope("全部机体"); setPage(1); }}>查看全部机体</button> :
-              <Link href="/help" target="_blank" rel="noopener">通过帮助与反馈建议收录 ↗</Link>}
+            {scope !== "全部机体" ? <Button variant="soft" type="button" onClick={() => { setScope("全部机体"); setPage(1); }}>查看全部机体</Button> :
+              <Link href="/help" target="_blank" rel="noopener">建议收录新机体 <IconChevronRight size={15} /></Link>}
           </div>
         )}
         {state === "ready" && page * KIT_PAGE_SIZE < total &&
-          <button type="button" onClick={() => setPage(p => p + 1)}>加载更多</button>}
+          <Button block variant="soft" type="button" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
       </div>
-      {multiple && <div className="lm-kit-status">
-        <button type="button" onClick={() => { setPage(1); setDraft([]); }}>清空已选</button>
-        <button type="button" className="lm-btn lm-btn--primary" onClick={() => save(draft)}>确认选择（{draft.length}）</button>
+      {multiple && <div className="lm-filter-sheet__actions">
+        <Button variant="soft" type="button" onClick={() => { setPage(1); setDraft([]); }}>清空已选</Button>
+        <Button block type="button" onClick={() => save(draft)}>确认选择（{draft.length}）</Button>
       </div>}
     </div>
   );

@@ -7,10 +7,16 @@ test("机体库服务端分页与组合筛选", async ({ page }) => {
   const panel = page.locator(".lm-kit-panel");
   await panel.getByLabel("搜索机体").fill("样机");
   await expect(panel.locator(".lm-kit-results > button[aria-pressed]")).toHaveCount(30);
+  // 防止回退到浏览器默认按钮的灰底和凸起边框。
+  await expect(panel.getByRole("button", { name: "全部机体" })).toHaveCSS("border-top-width", "0px");
+  await expect(panel.locator(".lm-kit-result").first()).toHaveCSS("border-top-width", "0px");
+  await page.mouse.move(0, 0);
+  await expect(panel.locator(".lm-kit-result").first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await panel.getByText("加载更多", { exact: true }).click();
   await expect(panel.getByText("样机 31")).toBeVisible();
   await panel.getByLabel("搜索机体").fill("MG样机");
   await panel.getByLabel("搜索机体").fill("RG样机 alias-31");
+  await panel.getByRole("button", { name: "筛选条件" }).click();
   await panel.getByLabel("品牌").fill("工坊");
   await panel.getByLabel("等级").selectOption("RG");
   await panel.getByLabel("比例").fill("1/144");

@@ -55,6 +55,7 @@
 @import "./components/official.css";
 @import "./components/collectible.css";
 @import "./components/modparts-discovery.css";
+@import "./components/kit-selector.css";
 /* 指南 02 全局搜索：排在桌面覆盖层之前 */
 @import "./components/search.css";
 /* 指南 04 设计师索引：排在桌面覆盖层之前 */
