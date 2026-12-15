@@ -204,7 +204,15 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
     await page.mouse.move(150, y + delta, { steps: 8 });
     await page.mouse.up();
   };
-  const photo = await detail.locator(".lm-photo-frame").boundingBox();
+  // 等待切图与抽屉入场结束，再用稳定的照片坐标执行真实拖动。
+  await expect(detail.getByRole("tab", { name: /查看第 2 张图/ })).toHaveAttribute("aria-selected", "true");
+  await detail.evaluate(async el => {
+    const animations = el.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity);
+    await Promise.allSettled(animations.map(a => a.finished));
+  });
+  const frame = detail.locator(".lm-photo-frame");
+  await frame.hover({ position: { x: 100, y: 64 } });
+  const photo = await frame.boundingBox();
   await pull(photo!.y + 64, -100);
   await expect.poll(async () => (await detail.boundingBox())?.height).toBe(844);
   await expect(detail.getByRole("tab", { name: /查看第 2 张图/ })).toHaveAttribute("aria-selected", "true");
