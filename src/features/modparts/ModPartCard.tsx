@@ -60,7 +60,8 @@ export default function ModPartCard({
     <Link
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
-      aria-label={fit ? [a11yLabel, part.category, fit].filter(Boolean).join("，") : a11yLabel}
+      aria-label={a11yLabel}
+      aria-description={fit ? [part.category, fit].filter(Boolean).join("，") : undefined}
     >
       <div style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
