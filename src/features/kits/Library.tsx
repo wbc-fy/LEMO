@@ -3,6 +3,7 @@
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
+import { modelBrands } from "@/lib/modelSync";
 import type { KitPreviews, KitPreview } from "@/lib/kitPreviews";
 import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
@@ -109,7 +110,7 @@ export function Library({ request, previews }: { request?: string; previews:KitP
     <div className="lm-library-controls">
       <ScanCode found={keyword => { setPage(1); setQuery({ ...blank, keyword }); }} />
       <ChoiceMenu label="厂商" value={query.brand} active={!!query.brand}
-        options={[{value:"",label:"全部厂商"},"核金重构","和模线","酋长大陆","摩动核","万代"]}
+        options={[{value:"",label:"全部厂商"},...modelBrands]}
         onChange={brand => { setPage(1); setQuery({ ...query, brand }); }} />
       <ChoiceMenu label="等级" value={query.grade} active={!!query.grade}
         options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}

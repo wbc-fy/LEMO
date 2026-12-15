@@ -11,6 +11,7 @@ import { kitInputSchema } from "@/lib/formSchemas";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
 import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
 import { kitPhotoLimit, kitFields } from "@/lib/config";
+import SyncPanel from "@/features/kits/SyncPanel";
 import { KitFields, LibraryOperations } from "@/features/kits/KitAdmin";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -215,6 +216,7 @@ function KitsSection() {
       <Button size="sm" icon={<IconPlus size={14} strokeWidth={2} />} onClick={() => { setCreating(true); setEditingId(null); }} style={{ alignSelf: "flex-start" }}>
         新增机体
       </Button>
+      <details className="lm-publish__detail"><summary>厂商与自动采集</summary><SyncPanel /></details>
       {list && <LibraryOperations list={list} refresh={load} />}
       {creating ? (
         <KitEditor

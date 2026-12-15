@@ -157,3 +157,13 @@
   .lm-product-spec { grid-row: 1; }
   .lm-product-link:hover, .lm-product-source:hover strong { color: var(--lemo-primary); }
 }
+
+.lm-sync { display: grid; gap: var(--lemo-space-3); min-width: 0; }
+.lm-sync .lm-library-grid { align-items: start; }
+.lm-sync details { border: 1px solid var(--lemo-border); overflow-wrap: anywhere; }
+.lm-sync summary { display: grid; grid-template-columns: 1fr auto; cursor: pointer; gap: var(--lemo-space-2); align-items: center; }
+.lm-sync summary span, .lm-sync summary small { font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
+.lm-sync summary small { grid-column: 1/-1; }
+.lm-sync summary span::after { content: " ＋"; }
+.lm-sync details[open] summary span::after { content: " －"; }
+.lm-sync details a { display: flex; align-items: center; min-height: var(--lemo-touch-min); color: var(--lemo-link); font-size: var(--lemo-fs-aux); }

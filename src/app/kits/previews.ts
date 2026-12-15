@@ -9,7 +9,7 @@ export async function localKitPreviews() {
   const { products } = await modelSnapshot();
   const previews = readKitPreviews(host, backend, process.env.LEMO_LOCAL_KIT_PREVIEWS, products.map(p => p.kit));
   for (const { kit, image } of products) {
-    if (kit.brand === "摩动核" && image) previews[kit.id] = { image, page:kit.sourceUrl, site:"摩动核" };
+    if (image) previews[kit.id] = { image, page:kit.sourceUrl, site:kit.brand };
   }
   return previews;
 }

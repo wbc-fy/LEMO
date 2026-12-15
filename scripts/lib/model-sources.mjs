@@ -3,9 +3,9 @@ import { collectedSchema, newsSchema } from "../../src/lib/modelSync.ts";
 
 // 上游固定，拒绝跟随外站给出的任意 URL。
 export const brands = [
-  { brand:"核金重构", company:"855", uid:"7741654964" },
-  { brand:"和模线", company:"930", uid:"7772681952" },
-  { brand:"酋长大陆", company:"1457", uid:"6214491717", author:"酋长大陆-超动骑兵" },
+  { brand:"核金重构", uid:"7741654964" },
+  { brand:"和模线", uid:"7772681952" },
+  { brand:"酋长大陆", uid:"6214491717", author:"酋长大陆-超动骑兵" },
 ];
 
 export async function download(url) {
@@ -22,7 +22,7 @@ export async function download(url) {
   return s;
 }
 
-function product(fields, image) {
+export function product(fields, image) {
   const id = "auto" + createHash("sha256").update(fields.brand + ":" + (fields.productNo || fields.sourceUrl)).digest("hex").slice(0,11);
   return collectedSchema.parse({ kit:{ id, grade:"other", ...fields }, image });
 }
@@ -56,7 +56,7 @@ export function hpoiProduct(html, brand, sourceUrl, name) {
   const heading = html.match(/<title>([^|]+)/)?.[1];
   if (!heading || clean(heading)!==name || !html.includes('rel="canonical" href="'+sourceUrl+'"') ||
       !maker?.includes(brand) || !meta.startsWith("属性:") || !meta.includes("观感安心")) throw Error("单品页、制作方或内容不匹配");
-  if (/配件包|武器包|替换件|特效件|补件|待定|试模(?!型)|灰模|原型展示/.test(name) ||
+  if (/配件包|武器包|替换件|特效件|补件|暂名|待定|试模(?!型)|灰模|原型展示/.test(name) ||
       /套装版|特典版|单体版|角色版|组合版|豪华版|通贩版|限定版|典藏版|日版|普通版|标准版/.test(meta.split("制作:")[0]))
     throw Error("需核对版本或配件");
   const traits = meta.split(",")[0];
