@@ -89,3 +89,18 @@ it("未分级的商品保留图库署名，未知等级仍拒绝", () => {
   expect(kitSchema.parse(row)).toMatchObject({grade:undefined, photoCredit:"乐模测试"});
   expect(kitSchema.safeParse({...row,grade:"错误值"}).success).toBe(false);
 });
+
+it("第二批仅发布可验证的资料字段，保持版本编号、名称和来源唯一", () => {
+  const source = readFileSync("backend/pb_migrations/1799500000_verified_kit_catalog.js", "utf8");
+  const rows = JSON.parse(source.split("const products = ")[1].split("\n  ];")[0] + "]") as {id:string;name:string;sourceUrl:string}[];
+  expect(rows).toHaveLength(837);
+  for (const field of ["id", "name", "sourceUrl"] as const) {
+    expect(new Set(rows.map(row => row[field])).size).toBe(rows.length);
+  }
+  for (const {id, ...row} of rows) {
+    expect(id).toMatch(/^auto[a-f0-9]{11}$/);
+    expect(kitInputSchema.parse(row).sourceUrl).toMatch(/^https:\/\//);
+    expect(row).not.toHaveProperty("photoSourceUrl");
+    expect(row).not.toHaveProperty("photoCredit");
+  }
+});

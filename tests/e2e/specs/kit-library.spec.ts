@@ -57,7 +57,8 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await page.getByRole("button",{name:"厂商，和模线"}).click();
   await page.getByRole("menuitemradio",{name:"核金重构",exact:true}).click();
   await page.getByRole("button",{name:"成品",exact:true}).click();
-  await expect(page.locator(".lm-library-card")).toHaveCount(4);
+  await expect(page.locator(".lm-library-card")).toHaveCount(7);
+  await expect(page.locator('.lm-library-open[href="/kits/autode76e61a37e"]')).toContainText("碧蓝兔子");
   const png = await page.evaluate(() => {
     // EAN-13 6976038440290，左右各留 12 个模块的静区。
     const bits = "10100010110010001000010101001110111101011011101010101110010111001110010110110011101001110010101";
