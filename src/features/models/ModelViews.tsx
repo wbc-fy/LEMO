@@ -77,7 +77,7 @@ export function ProfileView({ profile }: { profile: ModelProfile }) {
         <p className="lm-meta" style={{ margin: 0, lineHeight: 1.8 }}>
           本页只登记公开事实摘要，未复制官方图片、说明书或产品介绍。权利范围：
           <code style={{ margin: "0 4px" }}>rights=facts-only</code>；发布状态：
-          <code style={{ margin: "0 4px" }}>publication=pending</code>。资料仍在审核中，引用时请以官方页面为准。
+          <code style={{ margin: "0 4px" }}>publication={profile.publication}</code>。引用时请以官方页面为准。
         </p>
       </section>
     </div>

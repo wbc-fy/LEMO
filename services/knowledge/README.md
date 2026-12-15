@@ -1,4 +1,16 @@
-# LEMO 知识服务（P1-A：关键词检索 MVP）
+# LEMO 知识服务
+
+## 随版本自动同步
+
+本地使用 `npm run docker:up`，发布使用仓库部署脚本。首次配置时将 knowledge 加入 COMPOSE_PROFILES，KNOWLEDGE_MODEL_DIR_HOST 指向已验签的 BGE 模型目录。双库同进程时将 LEMO_KNOWLEDGE_URL 与 LEMO_KNOWLEDGE_MODELS_URL 都设为 http://knowledge:8091，两个 EXPECT_INDEX_VERSION 留空。问答仍受 ENABLED、MODE 和灰度控制，构建索引不会开启问答。裸 docker compose up 可能复用旧容器，单纯保存文件不会热更新。
+
+- 前端和小乐共读 src/lib/public-business.json，覆盖主导航、已登记的个人中心菜单、私信开关、图片数量与大小、GLB 大小。新增业务类型时需在 public_corpus.py 登记对应模板，并让页面使用同一配置。不会抓取任意 JSX、用户内容或后台数据。
+- 模型档案只维护 src/lib/models/data/batch-数字.json。通过审核的公开事实使用 publication=approved、rights=facts-only。新增批次自动发现，修改档案时同步更新 updatedAt，改回 pending 或移除记录会撤下索引与引用。现有 105 条的生成文本已与历史授权摘要逐条核对。拒绝意外清空全部档案。
+- 历史 docs/models 和授权清单保留作审核基线。人工编写的帮助原文与教程仍须通过原有摘要校验。公开配置派生内容单独标明 public-config-v1，日期取档案更新日或本规则生效日，不能视为新的人工签名。
+
+部署预检按来源摘要、切片规则和向量模型版本查找快照。变更时复制上一版 SQLite，删除已撤回来源，复用校验通过的相同切片向量。新旧版本分别保存在 /data/releases 下，旧数据卷保留。校验通过后启动脚本原子替换 /release/current.json，Web 只读该清单，显式指定版本优先。健康检查核对启用的各库版本。预检失败中止部署，启动后异常需按发布流程回退到上一提交并重新部署，已有快照可直接复用。快照目前保留，需关注卷空间。
+
+## 历史 P1-A 说明
 
 > 状态：P1-A（含 PR #132 复审整改 R1–R14）。**仅本地离线**：不接 Next.js、不写 PocketBase、
 > 不调生成式模型、不开放公网端口；未引入 Embedding/NumPy/Qdrant/reranker/Redis。

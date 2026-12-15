@@ -1,3 +1,8 @@
+import business from "../public-business.json";
+
+const reportKeywords = business.privateMessages ? "帖子、评论、私信" : "帖子、评论";
+const reportTargets = business.privateMessages ? "帖子、评论和私信" : "帖子和评论";
+
 /**
  * P2 确定性回答（高频固定站内规则）。
  *
@@ -123,7 +128,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "publish-note-images",
     sourceId: "docs/help/publish-note.md",
-    requires: { sections: ["图片数量", "单张大小"], facts: ["9 张图片"] },
+    requires: { sections: ["图片数量"], facts: [`${business.maxPhotos} 张图片`] },
     questions: [
       "发布笔记最多几张图",
       "发布笔记最多能放几张图",
@@ -134,14 +139,6 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       "发布笔记能放几张图片",
       "发布笔记图片最多几张",
       "发布笔记最多几张图片",
-      "发布笔记单张图片多大",
-      "发布笔记单张图片上限",
-      "发布笔记单张图片大小上限",
-      "发布笔记图片大小上限",
-      "发布笔记图片大小上限是多少",
-      "发布笔记图片上限是多少",
-      "发布笔记一张图最大多少",
-      "发布笔记图片最大多少",
       "笔记最多几张图",
       "发笔记最多几张图",
       "发笔记最多能放几张图片",
@@ -150,11 +147,30 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     ],
     patterns: [
       /^(发布笔记|发笔记|笔记|单帖|帖子)(最多|最多能|最多可以|能|可以|允许)?(放|发|上传|传|加)?(几|多少)张(图|图片|照片)$/u,
+    ],
+    answer: (evidence) =>
+      `发布笔记单帖最多 ${business.maxPhotos} 张图片。${evidence.marker}`,
+  },
+  {
+    id: "publish-note-size",
+    sourceId: "docs/help/publish-note.md",
+    requires: { sections: ["单张大小"], facts: [`${business.photoMB}MB`] },
+    questions: [
+      "发布笔记单张图片多大",
+      "发布笔记单张图片上限",
+      "发布笔记单张图片大小上限",
+      "发布笔记图片大小上限",
+      "发布笔记图片大小上限是多少",
+      "发布笔记图片上限是多少",
+      "发布笔记一张图最大多少",
+      "发布笔记图片最大多少",
+    ],
+    patterns: [
       /^(发布笔记|笔记|单帖|帖子)(的)?(单张)?(图片|图|照片)(多大|大小|体积|上限|最大)(是|为)?(多少|多大|几mb|多少mb)?$/u,
       /^(发布笔记|笔记|单帖|帖子)(单张)?(图片|图|照片)(最大|上限)(是|为)?(多少|多大|几mb|多少mb)$/u,
     ],
     answer: (evidence) =>
-      `发布笔记单帖最多 9 张图片，单张图片上限 5MB。${evidence.marker}`,
+      `单张图片上限 ${business.photoMB}MB。${evidence.marker}`,
   },
   {
     id: "agent-concurrency",
@@ -325,7 +341,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
   {
     id: "mod-part-glb",
     sourceId: "docs/help/publish-mod-part.md",
-    requires: { sections: ["文件上限", "无文件改件"], facts: ["32mb"] },
+    requires: { sections: ["文件上限"], facts: [`${business.glbMB}mb`] },
     questions: [
       "改件GLB最大多少",
       "改件GLB上限是多少",
@@ -334,6 +350,23 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       "改件模型文件上限是多少",
       "改件模型文件最大是多少",
       "改件模型文件最大多少",
+      `改件GLB超过${business.glbMB}MB怎么办`,
+      `改件模型文件超过${business.glbMB}MB怎么办`,
+      "GLB文件最大多少",
+      "改件文件上限是多少",
+    ],
+    patterns: [
+      /^(改件)?(的)?(glb|模型文件|模型)(文件)?(单件)?(上限|最大|大小)(是|为)?(多少|多大|几mb|多少mb)?$/u,
+      new RegExp(`^(改件)?(的)?(glb|模型文件|模型)(文件)?(超过|大于)${business.glbMB}mb?(怎么办|怎么处理|会怎样)?$`, "u"),
+    ],
+    answer: (evidence) =>
+      `改件的 GLB 文件单件上限 ${business.glbMB}MB，超过会被拦下来。${evidence.marker}`,
+  },
+  {
+    id: "mod-part-optional",
+    sourceId: "docs/help/publish-mod-part.md",
+    requires: { sections: ["无文件改件"], facts: ["模型文件可以为空", "图文内容展示"] },
+    questions: [
       "改件没有模型文件能展示吗",
       "改件没有模型文件怎么展示",
       "改件没有模型文件可以吗",
@@ -342,22 +375,15 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       "改件模型文件可以为空吗",
       "没有模型文件的改件能展示吗",
       "没有模型文件的改件怎么展示",
-      "改件GLB超过32MB怎么办",
-      "改件模型文件超过32MB怎么办",
-      "GLB文件最大多少",
-      "改件文件上限是多少",
     ],
     patterns: [
-      /^(改件)?(的)?(glb|模型文件|模型)(文件)?(单件)?(上限|最大|大小)(是|为)?(多少|多大|几mb|多少mb)?$/u,
-      /^(改件)?(的)?(glb|模型文件|模型)(文件)?(超过|大于)(32mb|32m)(怎么办|怎么处理|会怎样)?$/u,
       /^(改件)?(没有|不传|不提供|可以没有|可以留空)(模型)?文件(吗|可以吗|能展示吗|怎么展示|可以展示吗)?$/u,
       /^没有模型文件的改件(能|可以)?(展示|显示|预览)(出来吗)?$/u,
     ],
     answer: (evidence) =>
-      `改件的 GLB 文件单件上限 32MB，超过会被拦下来；模型文件可以为空，没有模型文件的改件按图文内容展示，不要求下载模型。${evidence.marker}`,
+      `模型文件可以为空，没有模型文件的改件按图文内容展示，不要求下载模型。${evidence.marker}`,
   },
   {
-    /* 2026-12-15 整改：只保留「拉黑后果」；解除/反枚举各自独立规则，避免跨切片拼接。 */
     id: "block-visibility",
     sourceId: "docs/help/messages.md",
     requires: { sections: ["拉黑"], facts: ["私信断开"] },
@@ -381,7 +407,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     id: "block-manage",
     sourceId: "docs/help/messages.md",
     requires: { sections: ["黑名单"], facts: ["随时解除"] },
-    retrievalKeywords: "拉黑名单在「我的黑名单」里管理 可以随时解除",
+    retrievalKeywords: `拉黑名单在「${business.blocks.label}」里管理 可以随时解除`,
     questions: [
       "拉黑后怎么解除",
       "拉黑后在哪里解除",
@@ -395,7 +421,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       /^黑名单(在)?(哪里|哪)(看|管理|找)$/u,
     ],
     answer: (evidence) =>
-      `拉黑名单在「我的黑名单」里管理，可以随时解除。${evidence.marker}`,
+      `拉黑名单在「${business.blocks.label}」里管理，可以随时解除。${evidence.marker}`,
   },
   {
     /* 反枚举单独成规则：只回答文档写明的"查不到是谁"和"不单独通知"。 */
@@ -494,7 +520,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
     id: "report-entry",
     sourceId: "docs/help/reports.md",
     requires: { sections: ["举报入口"], facts: ["右上角"] },
-    retrievalKeywords: "帖子、评论、私信右上角都有举报入口 选择原因并提交即可",
+    retrievalKeywords: `${reportKeywords}右上角都有举报入口 选择原因并提交即可`,
     questions: [
       "举报入口在哪里",
       "在哪里提交举报",
@@ -508,7 +534,7 @@ export const DETERMINISTIC_RULES: readonly DeterministicRule[] = [
       /^(怎么|如何)(举报|提交举报)$/u,
     ],
     answer: (evidence) =>
-      `帖子、评论和私信的右上角都有举报入口，选择原因并提交即可。${evidence.marker}`,
+      `${reportTargets}的右上角都有举报入口，选择原因并提交即可。${evidence.marker}`,
   },
 ];
 
@@ -523,6 +549,7 @@ export function matchDeterministicAnswer(
   const normalized = normalizeDeterministicQuestion(question);
   if (!normalized) return null;
   for (const rule of DETERMINISTIC_RULES) {
+    if (!business.privateMessages && rule.sourceId === "docs/help/messages.md") continue;
     if (!matchesQuestion(rule, normalized)) continue;
     const evidence = evidenceItems.find((item) => evidenceSupportsRule(rule, item));
     if (!evidence) continue;
@@ -549,16 +576,16 @@ const RETRIEVAL_EXPANSIONS: readonly { test: RegExp; keywords: string }[] = [
   /* 复验 rev-001：重发/重复点击属于并发限制意图。 */
   { test: /(还没答完|没答完|上一个问题|上一条).*(再点|重新点|再发|重复)/u, keywords: "全站最多 2 个 忙的时候会提示稍等" },
   { test: /(展柜).*(状态|收藏|切换)/u, keywords: "展柜 堆积 制作中 完成 状态可以随时切换 收藏 喜欢 内容标记" },
-  { test: /(glb|模型文件|32mb|图文展示)/iu, keywords: "GLB 单件 32MB 无模型文件 图文展示" },
+  { test: /(glb|模型文件|图文展示)/iu, keywords: `GLB 单件 ${business.glbMB}MB 无模型文件 图文展示` },
   { test: /(拉黑|黑名单).*(私信|可见|解除|查看)/u, keywords: "拉黑 双方私信断开 黑名单 仅本人可见" },
-  { test: /(图片|配图|照片).*(几张|多少张|大小|5mb|上限)|(发布笔记|笔记).*(几张|多少张).*(图|图片|照片)/iu, keywords: "发布笔记 单帖最多 9 张图片 单张不超过 5MB" },
+  { test: /(图片|配图|照片).*(几张|多少张|大小|上限)|(发布笔记|笔记).*(几张|多少张).*(图|图片|照片)/iu, keywords: `发布笔记 单帖最多 ${business.maxPhotos} 张图片 单张不超过 ${business.photoMB}MB` },
   { test: /(通知|未读|额度余量).*(看|读|查|多少)/u, keywords: "额度余量 未读通知 本人页面查看 Agent 无法代读" },
   /* 2026-12-15 整改：五类失败问法的检索扩展（用证据原文，不改索引与阈值）。 */
   { test: /(回答|回复|等)(太久|很久|半天|好久)|等太久/u, keywords: "单轮回答最多等 60 秒 超时会停止 可以重试" },
   { test: /(关注|点赞|评论).*(提醒|通知)|互动提醒/u, keywords: "点赞、评论、关注等互动提醒都在「通知中心」查看 点顶栏的通知入口进入" },
-  { test: /(举报).*(入口|哪里|怎么|按钮)|怎么举报/u, keywords: "帖子、评论、私信右上角都有举报入口 选择原因并提交即可" },
-  { test: /(笔记|草稿).*(存|保存|继续|编辑|接着写)|没写完/u, keywords: "写到一半可以先存草稿 之后在「我的草稿」里继续编辑 不会自动发布" },
-  { test: /(不想收到|别再|拉黑|黑名单)/u, keywords: "拉黑 双方私信断开 拉黑名单在「我的黑名单」里管理 可以随时解除" },
+  { test: /(举报).*(入口|哪里|怎么|按钮)|怎么举报/u, keywords: `${reportKeywords}右上角都有举报入口 选择原因并提交即可` },
+  { test: /(笔记|草稿).*(存|保存|继续|编辑|接着写)|没写完/u, keywords: `写到一半可以先存草稿 之后在「${business.drafts.label}」里继续编辑 不会自动发布` },
+  { test: /(不想收到|别再|拉黑|黑名单)/u, keywords: `拉黑 双方私信断开 拉黑名单在「${business.blocks.label}」里管理 可以随时解除` },
 ];
 
 export function expandQueryForRetrieval(question: string): string {
@@ -571,7 +598,7 @@ export function expandQueryForRetrieval(question: string): string {
   if (/页面|网页|站内|网站/u.test(normalized) && /出错|报错|异常|故障|反馈|错误/u.test(normalized))
     topics.push("页面异常 反馈 操作步骤 提示");
   if (/个人简介|个人资料|头像|昵称|我的简介/u.test(normalized) && /改|换|保存|更新|显示|生效|查看/u.test(normalized))
-    topics.push("修改个人简介 账号与隐私设置 个人主页");
+    topics.push(`修改个人简介 ${business.account} ${business.profile.label} 个人主页`);
   for (const item of RETRIEVAL_EXPANSIONS) {
     if (item.test.test(normalized)) {
       topics.push(item.keywords);
@@ -589,6 +616,7 @@ export function deterministicRetrievalQuery(question: string): string | null {
   const normalized = normalizeDeterministicQuestion(question);
   if (!normalized) return null;
   for (const rule of DETERMINISTIC_RULES) {
+    if (!business.privateMessages && rule.sourceId === "docs/help/messages.md") continue;
     if (!matchesQuestion(rule, normalized)) continue;
     return rule.retrievalKeywords ?? null;
   }

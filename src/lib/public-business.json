@@ -1,0 +1,67 @@
+{
+  "maxPhotos": 9,
+  "photoMB": 5,
+  "glbMB": 32,
+  "account": "账号与隐私",
+  "profile": {
+    "label": "编辑资料",
+    "href": "/me/edit"
+  },
+  "blocks": {
+    "label": "黑名单",
+    "href": "/me/blocks"
+  },
+  "reports": {
+    "label": "举报记录",
+    "href": "/me/reports"
+  },
+  "drafts": {
+    "label": "草稿箱",
+    "href": "/me/drafts"
+  },
+  "privateMessages": true,
+  "help": {
+    "label": "帮助与反馈",
+    "href": "/help"
+  },
+  "agent": {
+    "label": "小乐模型助手",
+    "href": "/agent"
+  },
+  "tools": {
+    "label": "模型工具箱",
+    "href": "/tools"
+  },
+  "navigation": [
+    {
+      "key": "home",
+      "label": "首页",
+      "href": "/",
+      "icon": "home"
+    },
+    {
+      "key": "parts",
+      "label": "改件",
+      "href": "/mod-parts",
+      "icon": "parts"
+    },
+    {
+      "key": "publish",
+      "label": "发布",
+      "href": "/publish",
+      "icon": "publish"
+    },
+    {
+      "key": "cabinet",
+      "label": "展柜",
+      "href": "/cabinet",
+      "icon": "cabinet"
+    },
+    {
+      "key": "me",
+      "label": "我",
+      "href": "/me",
+      "icon": "me"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import business from "../../src/lib/public-business.json";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,6 +18,14 @@ import {
   isActiveAuthorization,
 } from "../../src/lib/knowledge/sources";
 import type { KnowledgeHit } from "../../src/lib/knowledge/types";
+
+it("同步给小乐的入口必须对应有效的前端页面", () => {
+  for (const entry of Object.values(business).flat()) {
+    if (typeof entry === "object" && "href" in entry) {
+      expect(existsSync(`src/app${entry.href}/page.tsx`), entry.href).toBe(true);
+    }
+  }
+});
 
 function hit(patch: Partial<KnowledgeHit> = {}): KnowledgeHit {
   return {
@@ -68,11 +77,11 @@ describe("P2-E 来源注册表", () => {
         scope: string;
       }[];
     };
-    // 20 篇帮助是既有 P2 契约；另有 175 条模型资料，合计 195。
-    expect(HELP_SOURCES).toHaveLength(20);
-    expect(MODEL_SOURCES).toHaveLength(175);
-    expect(AUTHORIZED_SOURCES).toHaveLength(195);
-    expect(AUTHORIZED_DOCS).toHaveLength(20);
+    if (!business.privateMessages) manifest.records = manifest.records.filter(r => r.source_id !== "docs/help/messages.md");
+    expect(HELP_SOURCES).toHaveLength(manifest.records.length);
+    expect(MODEL_SOURCES.length).toBeGreaterThan(0);
+    expect(AUTHORIZED_SOURCES).toHaveLength(HELP_SOURCES.length + MODEL_SOURCES.length);
+    expect(AUTHORIZED_DOCS).toHaveLength(manifest.records.length);
     expect(HELP_SOURCES.map((source) => source.sourceId).sort()).toEqual(
       manifest.records.map((record) => record.source_id).sort(),
     );

@@ -1,4 +1,5 @@
 import "server-only";
+import business from "../public-business.json";
 
 import { MODEL_GUIDES, MODEL_PROFILES, modelProfileTitle } from "../models/catalog";
 import type { KnowledgeSourceType } from "./source-types";
@@ -40,7 +41,7 @@ export type AuthorizedSource = {
   sourceType: KnowledgeSourceType;
 };
 
-export const HELP_LANDING = "/help";
+export const HELP_LANDING = business.help.href;
 export const MODEL_LANDING = "/models";
 export const HELP_SCOPE = "public-user-help";
 export const MODEL_SCOPE = "public-model-knowledge";
@@ -95,7 +96,7 @@ const DOCS: ReadonlyArray<[file: string, title: string]> = [
 ];
 
 /** 既有 20 篇帮助文档；行为与 P2 完全一致。 */
-export const HELP_SOURCES: ReadonlyArray<AuthorizedSource> = DOCS.map(([file, title]) => ({
+export const HELP_SOURCES: ReadonlyArray<AuthorizedSource> = DOCS.filter(([file]) => business.privateMessages || file !== "messages.md").map(([file, title]) => ({
   sourceId: `docs/help/${file}`,
   file,
   title,

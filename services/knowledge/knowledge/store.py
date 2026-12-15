@@ -420,6 +420,21 @@ class Store:
         return {str(row["source_id"]) for row in rows}
 
     @_locked
+    def cached_vectors(self, doc_id: str, revision: str, dim: int) -> dict[str, tuple[bytes, float, str]]:
+        """只在同一文档、同一模型下复用校验通过的向量。"""
+        import hashlib
+
+        rows = self.conn.execute(
+            "SELECT c.text, v.vec, v.norm, v.checksum FROM chunks c "
+            "JOIN chunk_vectors v ON v.chunk_id=c.chunk_id "
+            "WHERE c.doc_id=? AND v.model_revision=? AND v.dim=?", (doc_id, revision, dim)
+        )
+        return {
+            text: (vec, norm, checksum) for text, vec, norm, checksum in rows
+            if len(vec) == 4 * dim and hashlib.sha256(vec + revision.encode()).hexdigest()[:16] == checksum
+        }
+
+    @_locked
     def chunk_hashes(self, doc_id: str) -> list[str]:
         rows = self.conn.execute(
             "SELECT content_hash FROM chunks WHERE doc_id = ? ORDER BY ordinal", (doc_id,)

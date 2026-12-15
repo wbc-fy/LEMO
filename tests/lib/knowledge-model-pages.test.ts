@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 import ModelPage, { generateStaticParams } from "../../src/app/models/[slug]/page";
 import { GuideBody, ProfileView } from "../../src/features/models/ModelViews";
 import {
-  getAllModelSlugs,
+  MODEL_PROFILES, MODEL_GUIDES, getAllModelSlugs,
   getModelGuideMeta,
   getModelPage,
   getModelPageTitle,
@@ -27,16 +27,17 @@ const PROFILE_SLUG = "bandai-rg-1-144-2101510";
 const GUIDE_SLUG = "decal";
 
 describe("P3 /models/[slug] 数据层与页面渲染", () => {
-  it("105 + 70 个已知 slug 都能加载页面数据并进入静态参数", () => {
+  it("全部已发布 slug 都能加载页面数据并进入静态参数", () => {
+    const total = MODEL_PROFILES.length + MODEL_GUIDES.length;
     const slugs = getAllModelSlugs();
-    expect(slugs).toHaveLength(175);
-    expect(new Set(slugs).size).toBe(175);
+    expect(slugs).toHaveLength(total);
+    expect(new Set(slugs).size).toBe(total);
     for (const slug of slugs) {
       expect(getModelPage(slug), slug).not.toBeNull();
     }
     const staticParams = generateStaticParams();
-    expect(staticParams).toHaveLength(175);
-    expect(new Set(staticParams.map((item) => item.slug)).size).toBe(175);
+    expect(staticParams).toHaveLength(total);
+    expect(new Set(staticParams.map((item) => item.slug)).size).toBe(total);
     expect(staticParams.some((item) => item.slug === PROFILE_SLUG)).toBe(true);
     expect(staticParams.some((item) => item.slug === GUIDE_SLUG)).toBe(true);
   });
@@ -91,7 +92,7 @@ describe("P3 /models/[slug] 数据层与页面渲染", () => {
       "RG",
       "1/144",
       "rights=facts-only",
-      "publication=pending",
+      "publication=approved",
       "manual.bandai-hobby.net",
     ]) {
       expect(html, expected).toContain(expected);

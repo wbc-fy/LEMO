@@ -697,7 +697,7 @@ function PublishForm() {
                 presets={COVER_PRESETS}
                 presetIndex={coverIdx}
                 maxFiles={uploadConfig.maxPhotos}
-                label="图片（最多 9 张）"
+                label={`图片（最多 ${uploadConfig.maxPhotos} 张）`}
                 compact
                 busy={isSubmitting || Boolean(pendingPhotos)}
                 onAddFiles={photos.addFiles}
