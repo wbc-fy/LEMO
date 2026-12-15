@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
 import { attachInternalKey } from "@/lib/agent/pbInternal";
+import { historySources } from "@/lib/knowledge/live";
 import { parseStoredCitations } from "@/lib/knowledge/citation-metadata";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
@@ -41,13 +42,15 @@ export async function GET(req: Request) {
         filter: pb.filter("conversationId = {:cid}", { cid }),
         sort: "created",
       });
+      const resolveSource = await historySources(rows.flatMap(row =>
+        Array.isArray(row.citations) ? row.citations.map(c => String(c?.sourceId ?? "")) : []));
       return NextResponse.json({
         ok: true,
         messages: rows.map((r) => ({
           id: r.id, role: r.role, content: r.content, status: r.status, toolResults: r.toolResults ?? [],
           /* P2-E：旧消息无 citations 字段 → []；读取时重新按当前授权注册表校验，
              撤权/伪造来源不会通过历史接口复活。 */
-          citations: parseStoredCitations(r.citations),
+          citations: parseStoredCitations(r.citations, resolveSource),
         })),
       });
     }
