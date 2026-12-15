@@ -54,7 +54,7 @@
 
 .lm-creator-stats__section { display: grid; gap: var(--lemo-space-2); min-width: 0; }
 .lm-creator-stats__section h2 { margin: 0; font-size: var(--lemo-fs-h2); }
-.lm-creator-stats__chart-controls select { min-width: 0; width: 100%; }
+.lm-creator-stats__chart-controls .lm-choice { min-width: 0; width: 100%; }
 .lm-creator-stats__chart-style { display: grid; grid-column: 1 / -1; gap: var(--lemo-space-1); }
 
 .lm-creator-stats__chart,

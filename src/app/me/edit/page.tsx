@@ -1,10 +1,11 @@
 "use client";
 
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
@@ -114,7 +115,7 @@ function ProfileEditor({ user }: { user: User }) {
   const avatarPreview = usePhotoPreview(avatarFile);
   const coverPreview = usePhotoPreview(cover === "remove" ? null : cover);
   const {
-    register, handleSubmit, watch, reset,
+    register, handleSubmit, watch, reset, control,
     formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
@@ -362,10 +363,10 @@ function ProfileEditor({ user }: { user: User }) {
             </label>
             <label className="lm-profile-edit__field" htmlFor="pf-gender">
               <span className="lm-field__label">性别</span>
-              <select id="pf-gender" className="lm-input" aria-invalid={Boolean(errors.gender)}
-                aria-describedby={errors.gender ? "pf-gender-error" : undefined} {...register("gender")}>
-                {genderOptions.map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
+              <Controller control={control} name="gender" render={({field}) => (
+                <ChoiceMenu id="pf-gender" label="性别" value={field.value} options={genderOptions}
+                  errorId={errors.gender ? "pf-gender-error" : undefined} onChange={field.onChange} onBlur={field.onBlur} />
+              )} />
               {errors.gender ? <span className="lm-field__error" id="pf-gender-error">{errors.gender.message}</span> : null}
             </label>
           </fieldset>

@@ -1,5 +1,6 @@
 "use client";
 
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -133,10 +134,9 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
       {expanded && (
         <div className="lm-kit-facets">
           <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>
-          <label>等级<select className="lm-input" aria-label="等级" value={query.grade} onChange={e => change({ grade: e.target.value })}>
-            <option value="">不限</option>
-            {["MG", "HG", "RG", "PG", "MGEX", "other"].map(g => <option key={g} value={g}>{g === "other" ? "其他" : g}</option>)}
-          </select></label>
+          <label>等级<ChoiceMenu label="等级" value={query.grade}
+            options={[{value:"",label:"不限"},"MG","HG","RG","PG","MGEX",{value:"other",label:"其他"}]}
+            onChange={grade => change({ grade })} /></label>
           <label>比例<input className="lm-input" aria-label="比例" placeholder="如 1/100" maxLength={16} value={query.scale} onChange={e => change({ scale: e.target.value.trim().replace(":", "/") })} /></label>
         </div>
       )}

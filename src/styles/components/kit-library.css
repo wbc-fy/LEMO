@@ -73,10 +73,10 @@
 }
 
 .lm-library-controls { display: grid; grid-template-columns: auto repeat(2,minmax(0,1fr)); gap: var(--lemo-space-2); }
-.lm-library-controls select { min-width: 0; padding-inline: var(--lemo-space-2); }
+.lm-library-controls .lm-choice { min-width: 0; padding-inline: var(--lemo-space-2); }
 .lm-kit-scan { display: flex; align-items: center; gap: var(--lemo-space-2); flex-wrap: wrap; }
 .lm-library-controls .lm-kit-scan { max-width: 6rem; }
-.lm-kit-scan button, .lm-library-tabs button, .lm-library-controls select { min-height: var(--lemo-touch-min); }
+.lm-kit-scan button, .lm-library-tabs button, .lm-library-controls .lm-choice { min-height: var(--lemo-touch-min); }
 .lm-library-art[data-type="成品"] { color: var(--lemo-success); }
 .lm-library-buy { background: var(--lemo-surface); padding: var(--lemo-space-4); border-radius: var(--lemo-radius-card); display: grid; gap: var(--lemo-space-3); }
 .lm-library-buy h2 { padding: 0; }

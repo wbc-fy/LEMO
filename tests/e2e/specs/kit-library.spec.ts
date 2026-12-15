@@ -21,7 +21,14 @@ test("条码定位商品，区分同机体其他版本，入柜后刷新保留",
 
 test("选择国产模型，条码照片定位拼装版本并清空旧筛选", async ({page}) => {
   await page.goto("/kits");
-  await page.getByLabel("厂商",{exact:true}).selectOption("核金重构");
+  await expect(page.locator("select")).toHaveCount(0);
+  const grade = page.getByRole("button",{name:"等级，全部等级"});
+  await grade.click();
+  await expect(page.getByRole("menuitemradio",{name:"全部等级"})).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(grade).toBeFocused();
+  await page.getByRole("button",{name:"厂商，全部厂商"}).click();
+  await page.getByRole("menuitemradio",{name:"核金重构"}).click();
   await page.getByRole("button",{name:"成品",exact:true}).click();
   await expect(page.locator(".lm-library-card")).toHaveCount(4);
   const png = await page.evaluate(() => {

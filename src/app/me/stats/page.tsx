@@ -1,5 +1,6 @@
 "use client";
 
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -285,19 +286,14 @@ function Trend({ summary, range, kind, measure, setKind, setMeasure, chartStyle,
       {summary.daily === undefined ? <p className="lm-meta">当前后端未返回趋势数据。</p> : (
         <>
           <div className="lm-creator-stats__chart-controls">
-            <select className="lm-input" aria-label="趋势指标" value={kind} onChange={(event) => setKind(event.target.value as ModEventKind)}>
-              {metrics.map(({ key, label: name }) => <option key={key} value={key}>{name}</option>)}
-            </select>
-            <select className="lm-input" aria-label="趋势统计口径" value={measure} onChange={(event) => setMeasure(event.target.value as Measure)}>
-              <option value="total">次数</option>
-              <option value="persons">累计日人次</option>
-            </select>
+            <ChoiceMenu label="趋势指标" value={kind} onChange={v => setKind(v as ModEventKind)}
+              options={metrics.map(({key,label}) => ({value:key,label}))} />
+            <ChoiceMenu label="趋势统计口径" value={measure} onChange={v => setMeasure(v as Measure)}
+              options={[{value:"total",label:"次数"},{value:"persons",label:"累计日人次"}]} />
             <label className="lm-creator-stats__chart-style">
               <span className="lm-meta">显示样式</span>
-              <select className="lm-input" value={chartStyle} onChange={(event) => setChartStyle(event.target.value as ChartStyle)}>
-                <option value="line">折线图</option>
-                <option value="bar">柱状图</option>
-              </select>
+              <ChoiceMenu label="显示样式" value={chartStyle} onChange={v => setChartStyle(v as ChartStyle)}
+                options={[{value:"line",label:"折线图"},{value:"bar",label:"柱状图"}]} />
             </label>
           </div>
           {points.length ? (

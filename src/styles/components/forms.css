@@ -159,3 +159,53 @@
 .lm-upload-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--lemo-space-2); }
 .lm-upload-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--lemo-radius-sm); }
 .lm-upload-photos button { margin-block-start: var(--lemo-space-2); }
+
+/* 站内单选菜单，与抽屉共用焦点管理，层级在抽屉与提示之间。 */
+.lm-input.lm-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  gap: var(--lemo-space-1);
+  cursor: pointer;
+  color: var(--lemo-text);
+  text-align: left;
+}
+.lm-choice > svg { flex: none; color: var(--lemo-text-secondary); transform: rotate(90deg); }
+.lm-choice[data-state="open"] > svg { transform: rotate(-90deg); }
+.lm-choice:is([data-active], [data-state="open"]) { background: var(--lemo-primary-soft); color: var(--lemo-primary); }
+.lm-choice:is([data-active], [data-state="open"]) > svg { color: currentColor; }
+.lm-choice:focus:not(:focus-visible) { border-color: transparent; }
+.lm-choice-menu {
+  z-index: 95;
+  min-width: max(10rem,var(--radix-dropdown-menu-trigger-width));
+  max-width: var(--radix-dropdown-menu-content-available-width);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-lg);
+  padding: var(--lemo-space-2);
+  background: var(--lemo-surface);
+  box-shadow: var(--lemo-shadow-soft);
+  outline: none;
+}
+.lm-choice-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  font-size: var(--lemo-fs-body);
+  color: var(--lemo-text);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.lm-choice-item > span { display: flex; }
+.lm-choice-item[data-highlighted] { background: var(--lemo-surface-soft); }
+.lm-choice-item[data-state="checked"] { background: var(--lemo-primary-soft); color: var(--lemo-primary); font-weight: 600; }
+.lm-choice-item:focus-visible { box-shadow: inset 0 0 0 1px var(--lemo-primary); }

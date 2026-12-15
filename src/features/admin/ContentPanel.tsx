@@ -6,6 +6,7 @@
  * 挂载即拉全量（后台面板教义）。写权限服务端兜底（kits/build_models=isAdmin，
  * mod_parts=本人||isAdmin），错误 toast 真因（管理端不静默）。
  */
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { kitInputSchema } from "@/lib/formSchemas";
 import { kitFields } from "@/lib/config";
 import { KitFields, LibraryOperations } from "@/features/kits/KitAdmin";
@@ -303,10 +304,8 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">等级</span>
-          <select className="lm-input" value={grade} onChange={(e) => setGrade(e.target.value as KitGrade | "")}>
-            <option value="">未标</option>
-            {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
+          <ChoiceMenu label="等级" value={grade} onChange={v => setGrade(v as KitGrade | "")}
+            options={[{value:"",label:"未标"},...GRADES.map(g => g === "other" ? {value:g,label:"其他"} : g)]} />
         </label>
         <label className="lm-field" style={{ flex: 1 }}>
           <span className="lm-field__label">比例</span>

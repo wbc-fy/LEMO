@@ -1,5 +1,6 @@
 "use client";
 
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
@@ -102,14 +103,12 @@ export function Library({ request }: { request?: string }) {
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />
     <div className="lm-library-controls">
       <ScanCode found={keyword => { setPage(1); setQuery({ ...blank, keyword }); }} />
-      <select aria-label="厂商" className="lm-input" value={query.brand} onChange={e => { setPage(1); setQuery({ ...query, brand:e.target.value }); }}>
-        <option value="">全部厂商</option>
-        {["核金重构","和模线","酋长大陆","摩动核","万代"].map(b => <option key={b}>{b}</option>)}
-      </select>
-      <select aria-label="等级" className="lm-input" value={query.grade} onChange={e => { setPage(1); setQuery({ ...query, grade:e.target.value }); }}>
-        <option value="">全部等级</option>
-        {["HG","RG","MG","MGEX","PG","other"].map(g => <option value={g} key={g}>{g === "other" ? "其他" : g}</option>)}
-      </select>
+      <ChoiceMenu label="厂商" value={query.brand} active={!!query.brand}
+        options={[{value:"",label:"全部厂商"},"核金重构","和模线","酋长大陆","摩动核","万代"]}
+        onChange={brand => { setPage(1); setQuery({ ...query, brand }); }} />
+      <ChoiceMenu label="等级" value={query.grade} active={!!query.grade}
+        options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
+        onChange={grade => { setPage(1); setQuery({ ...query, grade }); }} />
     </div>
     <div className="lm-library-tabs">
       {["","拼装","成品"].map(productType =>

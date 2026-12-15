@@ -1,0 +1,40 @@
+"use client";
+
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { IconCheck, IconChevronRight } from "./Icons";
+
+type Choice = string | { value: string; label: string };
+
+interface Props {
+  label: string;
+  value: string;
+  options: readonly Choice[];
+  onChange: (value: string) => void;
+  id?: string;
+  errorId?: string;
+  onBlur?: () => void;
+  active?: boolean;
+}
+
+/** 抽屉内也使用同一套非模态单选菜单，不再叠加 Sheet。 */
+export default function ChoiceMenu({ label, value, options, onChange, id, errorId, onBlur, active }: Props) {
+  const items = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
+  const current = items.find(item => item.value === value)?.label ?? value;
+  return <Menu.Root modal={false}>
+    <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
+      aria-label={label + "，" + current} aria-invalid={!!errorId} aria-describedby={errorId} onBlur={onBlur}>
+      <span className="lm-ellipsis-1">{current}</span>
+      <IconChevronRight size={16} />
+    </Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Content aria-label={label} className="lm-choice-menu" sideOffset={6} align="start" collisionPadding={12}>
+        <Menu.RadioGroup value={value} onValueChange={onChange}>
+          {items.map(item => <Menu.RadioItem className="lm-choice-item" key={item.value} value={item.value}>
+            {item.label}
+            <Menu.ItemIndicator><IconCheck size={17} strokeWidth={2.4} /></Menu.ItemIndicator>
+          </Menu.RadioItem>)}
+        </Menu.RadioGroup>
+      </Menu.Content>
+    </Menu.Portal>
+  </Menu.Root>;
+}

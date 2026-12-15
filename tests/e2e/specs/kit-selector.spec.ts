@@ -18,7 +18,8 @@ test("机体库服务端分页与组合筛选", async ({ page }) => {
   await panel.getByLabel("搜索机体").fill("RG样机 alias-31");
   await panel.getByRole("button", { name: "筛选条件" }).click();
   await panel.getByLabel("品牌").fill("工坊");
-  await panel.getByLabel("等级").selectOption("RG");
+  await panel.getByRole("button",{name:"等级，不限"}).click();
+  await page.getByRole("menuitemradio",{name:"RG",exact:true}).click();
   await panel.getByLabel("比例").fill("1/144");
   await expect(panel.getByText("共 1 款")).toBeVisible();
   await panel.getByText("样机 31").click();

@@ -1,5 +1,6 @@
 "use client";
 
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useState } from "react";
 import { z } from "zod";
 import { pb } from "@/lib/pocketbase";
@@ -16,9 +17,8 @@ export function KitFields({ details, change }: { details: Partial<KitInput>; cha
     <div className="lm-library-fields">
       {(Object.keys(kitFields) as (keyof typeof kitFields)[]).map(key =>
         <label key={key} className="lm-field">{kitFields[key]}
-          {key === "productType" ? <select className="lm-input" value={details[key] ?? ""} onChange={e => change({ ...details, productType:e.target.value })}>
-            <option value="">待核对</option><option>拼装</option><option>成品</option>
-          </select> : <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
+          {key === "productType" ? <ChoiceMenu label="商品类型" value={details[key] ?? ""}
+            options={[{value:"",label:"待核对"},"拼装","成品"]} onChange={productType => change({ ...details, productType })} /> : <input className="lm-input" value={details[key] ?? ""} type={key === "releaseDate" ? "date" : key.endsWith("Url") ? "url" : "text"}
             onChange={e => change({ ...details, [key]: e.target.value })} />}
         </label>)}
       <label className="lm-field">授权商品图（不选保留原图）

@@ -92,5 +92,5 @@
 .lm-profile-edit__count .lm-field__error { margin-inline-end: auto; }
 .lm-profile-edit__feedback { position: sticky; top: var(--lemo-header-h); z-index: 2; margin: 0 0 var(--lemo-space-3); padding: var(--lemo-space-3); border-radius: var(--lemo-radius-md); background: var(--lemo-surface); }
 .lm-profile-edit__feedback[role="alert"] { color: var(--lemo-danger); }
-.lm-profile-edit :is(input, textarea, select).lm-input,
+.lm-profile-edit :is(input, textarea, .lm-choice).lm-input,
 .lm-profile-edit .lm-textarea { min-width: 0; font-size: max(16px, var(--lemo-fs-body)); }
