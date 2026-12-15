@@ -1,9 +1,4 @@
-.detail {
-  --rest-height: auto;
-  height: var(--pull-height, var(--rest-height));
-  max-height: min(100dvh, var(--pull-height, 82dvh));
-  overflow: hidden;
-}
+.detail { overflow: hidden; }
 .detail :global(.lm-sheet__handle) {
   width: 42px;
   background: #c9cbd0;
@@ -30,13 +25,7 @@
 .grip svg { transform: rotate(-90deg); }
 .full .grip svg { transform: rotate(90deg); }
 .detail:not(.full) .photo { touch-action: pan-x pinch-zoom; user-select: none; }
-.full {
-  --rest-height: 100dvh;
-  max-height: 100dvh;
-  --safe-top: env(safe-area-inset-top, 0px);
-  padding-top: var(--safe-top);
-  border-radius: 0;
-}
+.full { --safe-top: env(safe-area-inset-top, 0px); }
 .layout, .reading, .media {
   display: flex;
   flex-direction: column;
@@ -220,6 +209,7 @@
   .full .media { height: max(180px, 48dvh); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .full .layout { animation: revealPhoto 260ms ease-out; }
   .photo img { animation: revealPhoto 160ms ease-out; }
   @keyframes revealPhoto { from { opacity: .65; } to { opacity: 1; } }
 }

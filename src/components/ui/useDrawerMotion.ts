@@ -1,0 +1,142 @@
+import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from "react";
+import { resolveDrawerDrag, type DrawerLevel } from "./drawerGesture";
+
+interface Drag {
+  id: number;
+  y: number;
+  x: number;
+  time: number;
+  height: number;
+  moved: boolean;
+  frame: number;
+  cancel: () => void;
+}
+
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// 拖动只写每帧的高度。换档后重新测量，兼容内容自适应高度和不同的全屏布局。
+export function useDrawerMotion(
+  level: DrawerLevel,
+  change: (next: DrawerLevel) => void,
+  options: { onDrag?: (active: boolean) => void; dismiss?: () => void },
+) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const from = useRef<number | null>(null);
+  const animation = useRef<Animation | null>(null);
+  const suppress = useRef(false);
+
+  function animate(start: number) {
+    const el = ref.current;
+    if (!el) return;
+    animation.current?.cancel();
+    el.style.removeProperty("--drawer-height");
+    delete el.dataset.dragging;
+    if (reduced()) return;
+    const end = el.getBoundingClientRect().height;
+    if (Math.abs(end - start) < 1) return;
+    animation.current = el.animate(
+      [{ height: start + "px", maxHeight: "100dvh" }, { height: end + "px", maxHeight: "100dvh" }],
+      { duration: end < start ? 155 : 300, easing: "cubic-bezier(.22,.68,.22,1)" },
+    );
+  }
+
+  useLayoutEffect(() => {
+    if (from.current !== null) animate(from.current);
+    from.current = null;
+  }, [level]);
+
+  function settle(next: DrawerLevel) {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.getBoundingClientRect().height;
+    if (level === next) return animate(start);
+    if (next === "collapsed" && options.dismiss) {
+      if (reduced()) return options.dismiss();
+      const exit = el.animate([{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
+        { duration: 135, easing: "ease-in", fill: "forwards" });
+      animation.current = exit;
+      exit.onfinish = options.dismiss;
+      return;
+    }
+    from.current = start;
+    change(next);
+  }
+
+  function start(event: PointerEvent<HTMLElement>) {
+    const target = event.target as HTMLElement;
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
+    suppress.current = false;
+    if (!target.closest("[data-drawer-grip]") ||
+        (target.closest("button,a,input,select,textarea") && !target.closest("[data-drawer-action]"))) return;
+    const el = ref.current!;
+    drag.current = {
+      id: event.pointerId, y: event.clientY, x: event.clientX, time: event.timeStamp,
+      height: el.getBoundingClientRect().height, moved: false, frame: 0, cancel,
+    };
+    target.setPointerCapture(event.pointerId);
+    window.addEventListener("blur", cancel);
+  }
+
+  function move(event: PointerEvent<HTMLElement>) {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId) return;
+    const dy = event.clientY - d.y;
+    if (!d.moved) {
+      if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(event.clientX - d.x)) return;
+      d.moved = true;
+      ref.current!.dataset.dragging = "true";
+      ref.current!.style.setProperty("--drawer-height", d.height + "px");
+      options.onDrag?.(true);
+      animation.current?.cancel();
+    }
+    cancelAnimationFrame(d.frame);
+    d.frame = requestAnimationFrame(() => {
+      const height = level === "collapsed" ? Math.max(d.height, d.height - dy) : Math.max(64, d.height - dy);
+      ref.current?.style.setProperty("--drawer-height", height + "px");
+    });
+  }
+
+  function clear() {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    window.removeEventListener("blur", d.cancel);
+    cancelAnimationFrame(d.frame);
+    if (d.moved) options.onDrag?.(false);
+    return d;
+  }
+  function cancel() {
+    if (clear()?.moved) settle(level);
+  }
+  useLayoutEffect(() => () => {
+    clear();
+    animation.current?.cancel();
+  }, [level]);
+
+  function finish(event: PointerEvent<HTMLElement>) {
+    if (event.pointerId !== drag.current?.id) return;
+    const d = clear();
+    if (!d?.moved) return;
+    suppress.current = true;
+    settle(event.type === "pointerup"
+      ? resolveDrawerDrag(level, event.clientY - d.y, event.timeStamp - d.time)
+      : level);
+  }
+
+  return {
+    ref,
+    toggle: () => settle(level === "full" ? "open" : "full"),
+    gestures: {
+      onPointerDown: start, onPointerMove: move, onPointerUp: finish,
+      onPointerCancel: finish, onLostPointerCapture: finish,
+      onClickCapture(event: MouseEvent<HTMLElement>) {
+        if (suppress.current && event.detail) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppress.current = false;
+        }
+      },
+    },
+  };
+}
