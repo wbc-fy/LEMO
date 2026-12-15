@@ -44,6 +44,11 @@ export interface E2EState {
   /** Batch 02A：公开作品总数（排序分页用例的跨页基准） */
   partsTotal: number;
   designers: { total: number; pageSize: number; keyword: string; keywordTotal: number };
+  /** Batch 03A：认证创作者 / 超长昵称与简介的创作者 */
+  creators: {
+    certified: { id: string; name: string; handle: string };
+    long: { id: string; name: string; handle: string; bio: string };
+  };
   /** P2-E：爱丽丝的引用历史会话（手机/桌面引用展示用例） */
   agent: {
     conversationId: string;

@@ -58,12 +58,14 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const password = `E2e-${randomBytes(9).toString("hex")}`;
   const created = { users: 0, posts: 0, parts: 0 };
 
-  async function user(handle, name) {
+  async function user(handle, name, { official = false, bio = "" } = {}) {
     const row = await api.create("users", {
       handle, name, password, passwordConfirm: password, verified: true,
+      ...(official ? { official: true } : {}),
+      ...(bio ? { bio } : {}),
     });
     created.users += 1;
-    return { id: String(row.id), handle, name, password };
+    return { id: String(row.id), handle, name, password, official, bio };
   }
   async function post(author, { title, excerpt, tags = [] }) {
     const row = await api.create("posts", {
@@ -112,6 +114,12 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const raceOld = await user("e2e_race_old", "旧世代工作室");
   const raceNew = await user("e2e_race_new", "新星工作室");
 
+  /* Batch 03A 创作者卡验收夹具：超长昵称 + 超长简介（默认「普通创作者」，不得有认证）。 */
+  const LONG_NAME = "超长昵称的独立创作者工作室（E2E 截断验证用）";
+  const LONG_BIO =
+    "专注 1/144 与 1/100 比例机甲的树脂改件开发，长期承接联名与量产打样，简介刻意写长用于验证创作者卡片的单行截断。";
+  const longCreator = await user("e2e_long_creator", LONG_NAME, { bio: LONG_BIO });
+
   const alicePost = await post(alice, { title: "E2E 爱丽丝专属笔记", excerpt: "爱丽丝的正文" });
   const bobPost = await post(bob, { title: "E2E 鲍勃专属笔记", excerpt: "鲍勃的正文" });
   const searchPost = await post(alice, {
@@ -134,7 +142,8 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const pageDesigners = [];
   for (let i = 1; i <= PAGE_DESIGNERS; i += 1) {
     const suffix = String(i).padStart(2, "0");
-    const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`);
+    /* 01 号设为认证创作者（Batch 03A 认证标识验收；其余保持普通用户，不得出现认证）。 */
+    const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`, { official: i === 1 });
     pageDesigners.push(designer);
     seededParts.push(await part(designer, { title: `分页作品 ${suffix}` }));
   }
@@ -212,9 +221,13 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     glbKey: "e2e/ticket-e2eprocessed/model.glb",
     processedKey: "e2e/processed-out.glb",
   });
-  seededParts.push(previewable3d, processing3d, photoMulti, processed3d);
+  /* Batch 03A：超长昵称创作者的代表作（原创品类，不改变机娘/手办/高达的既有计数；
+     同样放在计数循环之后，保持排序用例的同值组位次不变）。 */
+  const longPart = await part(longCreator, { title: "E2E 长昵称创作者的代表作", category: "原创" });
+  seededParts.push(previewable3d, processing3d, photoMulti, processed3d, longPart);
 
-  const designersTotal = PAGE_DESIGNERS + 3; // 分页 25 + 爱丽丝（搜索夹具作者）+ 竞态 2
+  const designersTotal = PAGE_DESIGNERS + 4; // 分页 25 + 爱丽丝 + 竞态 2 + 03A 长昵称创作者
+  const certifiedCreator = pageDesigners[0];
   /* P2-E：给爱丽丝一条带 citations 的历史会话（真实 PB schema + 钩子 + 历史接口读取）。
      超管直写视为可信；引用元数据本身会由历史接口按当前 20 篇授权注册表二次校验/重建。
      第二条摘录故意很长，用来覆盖移动端长文本换行与滚动。 */
@@ -285,6 +298,11 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
       processed3d,
     },
     designers: { total: designersTotal, pageSize: 20, keyword: "分页", keywordTotal: PAGE_DESIGNERS },
+    /** Batch 03A：认证创作者与超长昵称/简介创作者（卡片规则验收） */
+    creators: {
+      certified: { id: certifiedCreator.id, name: certifiedCreator.name, handle: certifiedCreator.handle },
+      long: { id: longCreator.id, name: longCreator.name, handle: longCreator.handle, bio: longCreator.bio },
+    },
     /** 排序用例的公开作品总数（分页跨页断言用） */
     partsTotal: seededParts.length,
     agent: {

@@ -332,7 +332,7 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     await expect(page.locator(".lm-discovery__sort").getByRole("button")).toHaveCount(3);
 
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".lm-discovery__sort")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__cats")).toHaveCount(0);
 

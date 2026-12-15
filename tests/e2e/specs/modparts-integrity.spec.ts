@@ -367,7 +367,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
 
     // 放行迟到的第一次请求：它必须被丢弃，不能顶掉第二次的结果
     releaseFirst();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
     // 不是"还没有公开作品的设计师"空态
     await expect(page.locator(".lm-empty__text")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
@@ -380,7 +380,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
 
     // 先成功加载一次设计师索引（写入成功缓存）
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
 
     // 切回作品，并让这次作品请求失败一次
     let fail = 1;
@@ -404,7 +404,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
 
     // 再进设计师：命中成功缓存，必须清掉作品查询留下的错误态并直接展示列表
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
     await expect(page.locator(".lm-empty__text")).toHaveCount(0);
   });
@@ -415,7 +415,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await waitFirstPaint(page);
 
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
 
     // 切回作品并把这条作品请求挂住（不返回）
     let release!: () => void;
@@ -438,7 +438,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
 
     // 作品请求还挂着：进设计师必须立刻显示缓存，且没有加载中/错误残留
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 5_000 });
     await expect(page.locator(".lm-discovery__loading")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
@@ -446,7 +446,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     // 放行作品请求：不能在设计师列表上叠加作品结果或错误
     release();
     await page.waitForTimeout(400);
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible();
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible();
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
   });
 
@@ -476,7 +476,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await expect(page.locator(".lm-empty__text")).toHaveCount(0);
 
     await page.locator(".lm-discovery__error").getByRole("button", { name: "重试" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
   });
 });
@@ -586,14 +586,17 @@ test.describe("改件发现页 · 同值排序的稳定性", () => {
 
     const rows = await pbRows(request);
     const byId = new Map(rows.map((row) => [String(row.id), row]));
-    /* 找同点赞组（夹具把 i=22..25 压成同一个 8，跨两页） */
+    /* 夹具刻意把 i=22..25 压成同一个 likeCount=20，且这组跨第 1/2 页。
+       明确按 likeCount=20 选取这组，不用"条数最多的组"去猜——02C/03A 追加的收尾作品
+       都是 0 赞（同样会形成多条的组），用最大组会选错组。 */
+    const TIE_LIKES = 20;
     const groups = new Map<number, string[]>();
     for (const id of ids) {
       const likes = Number(byId.get(id)?.likeCount ?? 0);
       groups.set(likes, [...(groups.get(likes) ?? []), id]);
     }
-    const tied = [...groups.values()].filter((group) => group.length > 1).sort((a, b) => b.length - a.length)[0];
-    expect(tied, "夹具应存在同点赞数的一组").toBeTruthy();
+    const tied = groups.get(TIE_LIKES) ?? [];
+    expect(tied, "夹具应存在 likeCount=20 的同值组").toBeTruthy();
     expect(tied.length).toBeGreaterThanOrEqual(4);
     const positions = tied.map((id) => ids.indexOf(id));
     // 同值组跨页：首页 24 条里有、第 2 页里也有

@@ -604,7 +604,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
     await expect(filterOpenButton(page)).toBeVisible();
 
     await page.getByRole("tab", { name: "设计师" }).click();
-    await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".lm-designers__entry").first()).toBeVisible({ timeout: 20_000 });
     await expect(filterOpenButton(page)).toHaveCount(0);
     await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(0);
     await expect(page.locator(".lm-filter-sheet")).toHaveCount(0);
