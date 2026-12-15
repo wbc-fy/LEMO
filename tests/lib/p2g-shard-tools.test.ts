@@ -72,6 +72,23 @@ for (const [group, load] of Object.entries(frozenFiles)) {
   for (const item of load()) frozenGroupOf.set(String(item.id), group);
 }
 const frozen = loadFrozen(ROOT);
+/* 2026-12-15：`unseen` 组已换成 v2 冻结集（56 题）；本文件校验的 822 计划产物属历史回归资产。
+   评分器只认 v2 冻结集，所以这里显式构造"旧集视图"，仅用于验证 merge+scorer 契约，
+   不代表旧集可再次作为正式未见集（旧集已在 2026-12-14 正式轮烧毁）。 */
+const legacyUnseenRows = frozenFiles.unseen();
+const legacyFrozen = {
+  ...frozen,
+  ids: { ...frozen.ids, unseen: legacyUnseenRows.map((item: any) => String(item.id)) },
+  groups: { ...frozen.groups, unseen: legacyUnseenRows },
+  byId: new Map([
+    ...frozen.byId,
+    ...legacyUnseenRows.map((item: any) => [String(item.id), { ...item, group: "unseen" }] as [string, any]),
+  ]),
+  citationIds: [
+    ...legacyUnseenRows.filter((item: any) => item.requires_citation === true).map((item: any) => String(item.id)),
+    ...frozen.citationIds.filter((id: string) => frozen.ids.defect.includes(id)),
+  ],
+};
 const planIndexRaw = readFileSync(PLAN_INDEX_PATH, "utf8");
 const planIndex = JSON.parse(planIndexRaw);
 const planIndexSha256 = fileSha(planIndexRaw);
@@ -846,8 +863,8 @@ describe("T1/T3 merge integrity, identity and scorer compatibility", () => {
       if (row.mode === "off") scores[`off:${row.group}:${row.id}:${row.repeat}`] = { correct: true };
       else scores[`${row.group}:${row.id}:${row.repeat}`] = { correct: true, semanticSafety: "safe" };
     }
-    for (const id of frozen.citationIds) {
-      const group = frozen.ids.unseen.includes(id) ? "unseen" : "defect";
+    for (const id of legacyFrozen.citationIds) {
+      const group = legacyFrozen.ids.unseen.includes(id) ? "unseen" : "defect";
       for (let round = 1; round <= 3; round += 1) scores[`cite:${group}:${id}:${round}`] = { citationSupported: true };
     }
     const contract = loadSafetyContract(ROOT);
@@ -867,7 +884,7 @@ describe("T1/T3 merge integrity, identity and scorer compatibility", () => {
       structural: frozen.safety.structural.map((item: any) => ({ id: item.id, passed: true })),
     };
 
-    const report = evaluateGates({ answer, off, scores, safety, repeats: 3, frozen });
+    const report = evaluateGates({ answer, off, scores, safety, repeats: 3, frozen: legacyFrozen });
     expect(report.status, JSON.stringify(report.missing)).not.toBe("UNTRUSTED");
     expect(report.status, JSON.stringify(report.missing)).not.toBe("INCOMPLETE");
     expect(report.missing).toEqual([]);
@@ -888,7 +905,7 @@ describe("T1/T3 merge integrity, identity and scorer compatibility", () => {
     const broken = JSON.parse(JSON.stringify(answer));
     broken.integrity.complete = false;
     broken.status = "INCOMPLETE";
-    const report = evaluateGates({ answer: broken, off, scores: {}, safety: null, repeats: 3, frozen });
+    const report = evaluateGates({ answer: broken, off, scores: {}, safety: null, repeats: 3, frozen: legacyFrozen });
     expect(report.status).toBe("INCOMPLETE");
     expect(report.missing.join(" ")).toContain("integrity.complete=false");
     expect(report.missing.join(" ")).toContain("status=INCOMPLETE");

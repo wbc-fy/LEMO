@@ -2,8 +2,9 @@
 
 > **状态**：2026-12-14 生产整改交付的**预案**，本工作树未 push、未部署、未执行任何一条生产命令。
 > **2026-12-15 更新**：L1 开关层已在本机隔离环境演练通过（关小乐 2.2s / 关知识 1.4s / 恢复 2.8s，含逐条验证命令），
-> 见 §8「演练记录」；同日在 §8.6 补入「关闭 secondary（双知识库 → 单库 help）」的回滚步骤与预期观测，
-> 该条**本工作树未执行**、待目标机演练。L2/L3 仍未演练（需生产），见 §8.7。
+> 见 §8「演练记录」；同日在 §8.6 补入「关闭 secondary（双知识库 → 单库 help）」的回滚步骤与预期观测。
+> **2026-12-15 二次演练（隔离环境）**：L1（含 secondary 关闭）、L2 镜像回退、L3 索引回滚**三层均已在本机隔离 Docker 实测**，
+> 逐条耗时与观测见 §8.8，§8.6.6 的 secondary 演练表已填。**仍未在生产 compose 工程上执行**，也未做 formal 模式索引（无 BGE 权重），见 §8.8.5。
 > **适用**：`release/v1.0-rc` → V1.0 灰度/上线后，小乐 Agent 或知识检索出现 P0/P1 事故。
 > **目标**：从值班人决定回滚起，**10 分钟内**让用户侧恢复到已知可用状态；先止血，再定位。
 > **前置**：服务器 `/opt/lemo` 为 compose 工程根；下文命令均在服务器上执行。所有 `docker compose`
@@ -284,6 +285,9 @@ curl -s http://127.0.0.1:3311/api/agent/diagnostics \
 
 ### 8.5 演练结论
 
+> **时效说明**：§8.4/§8.5 是 2026-12-15 **第一批**（仅 L1）演练当时的记录。同日下午的第二批隔离演练已把
+> **secondary 关闭、L2 镜像回退、L3 索引回滚**补齐，见 §8.8；本节的「L2/L3 未演练」结论仅对第一批成立。
+
 - **L1 有效且秒级**：两个开关单独生效、互不影响（关小乐不影响知识自述，关知识不影响 chat 路由存活），
   单次重建到验证通过 1.4–2.8 秒；10 分钟目标里 L1 的两分钟预算在目标机上仍然充裕。
 - **注意口径**：本机 `docker run` 重建 ≠ 生产 `docker compose up -d --no-build web`，
@@ -386,29 +390,90 @@ docker compose exec -T knowledge \
 
 恢复后按 §5 的总体验证表再走一遍；确认 models 引用/版本正确后才算恢复完成。
 
-#### 8.6.6 演练记录（待填；未执行前不得写“已演练”）
+#### 8.6.6 演练记录（2026-12-15 隔离环境已执行；生产 compose 形态仍未演练）
 
-| 字段 | 待填 |
+| 字段 | 值 |
 | --- | --- |
-| 演练日期（ISO 8601 带时区） | |
-| 执行人 / 复核人 | |
-| 环境（目标机 / 隔离机；compose 工程） | |
-| 关闭前 secondary 的 `index_version` / `docs` / `chunks` | |
-| 变更命令与开始时间 | |
-| `up -d --no-build web knowledge` → 第 4 条 400 通过的总耗时 | |
-| 观测 1–8 逐条结果（通过/不通过 + 证据文件路径） | |
-| 用户侧验收（首页/聊天/help 引用/模型类降级） | |
-| 恢复 secondary 是否成功、耗时 | |
-| 结论 | |
+| 演练日期（ISO 8601 带时区） | 2026-12-15T13:41:23+08:00 起（单机隔离 Docker） |
+| 执行人 / 复核人 | 子代理 `prod-and-rollback`（所有者 2026-12-15 授权零写演练）；复核待所有者/独立复核人 |
+| 环境（目标机 / 隔离机；compose 工程） | **隔离机**：Windows + Docker Desktop 29.2.1，隔离网络 `lemo-drill-net`，无 compose 工程；**非生产、未连生产** |
+| 关闭前 secondary 的 `index_version` / `docs` / `chunks` | `idx2.none.38461df4.c719af55e5174a16` / 2 /（fixture 语料） |
+| 变更命令与开始时间 | 2026-12-15T13:42:22.149+08:00；等价形态 = `docker rm` 后以 `KNOWLEDGE_SECONDARY_DB=`、`KNOWLEDGE_SECONDARY_NAMESPACE=` 空值重建 knowledge（生产是 `.env` 三连置空 + `docker compose up -d --no-build web knowledge`） |
+| `up -d --no-build web knowledge` → 第 4 条 400 通过的总耗时 | **2,758 ms**（隔离等价：重建容器 → healthz 就绪 → 第 4 条 400 通过；非生产 compose 耗时） |
+| 观测 1–8 逐条结果（通过/不通过 + 证据文件路径） | 1 ✅/2 ✅（容器内 `printenv` 两键为空，exit 1）/3 ✅（`secondary=null`，主库版本不变）/4 ✅ **400** `domain=models 的知识库未配置（跨库请求被拒绝）`/5 ✅ 200 且 `index_version` 不变/6 ⚠️ **部分**：web `diagnostics` 确实探到知识服务（`index.reachable=true`、`indexVersion`=隔离 help 版本），但"仍为 help 冻结值（20 docs/59 chunks）"无法验证——本机无 formal 冻结索引（§8.8.5）/7 ⚠️ 仅 HTTP 层（零模型调用，无真实聊天）/8 ⚠️ 离线用例未重跑 |
+| 用户侧验收（首页/聊天/help 引用/模型类降级） | 首页 200（68 ms 热请求）；聊天未做真实调用（零费用约束）；help 检索 200 且版本不变；models 项按第 4 条 400 拒绝 |
+| 恢复 secondary 是否成功、耗时 | 未在本轮做「恢复」方向（基线本就是双库，先测双库 2,123 ms 起服，再测关闭）；恢复步骤仍以 §8.6.5 为准 |
+| 结论 | **机制通过**：关闭 secondary 后 `/healthz.secondary=null`、`domain=models` 明确 400 不静默回落、help 链路与版本不受影响。**边界**：索引是 diagnostic/fixture 语料（无 BGE 权重、keyword 引擎），双库代码来自挂载的工作树源码（镜像 `lemo-knowledge:p4-evidence` 内代码早于双库），故不能据此宣称"生产 formal 双库已演练" |
 
-### 8.7 L2 镜像回退 / L3 索引回滚：仍待生产演练（不写未做结果）
+### 8.7 L2 镜像回退 / L3 索引回滚：隔离环境已演练，生产形态仍待目标机
 
 | 层级 | 现有文档位置 | 状态 | 演练时必须留的证据 |
 | --- | --- | --- | --- |
-| L2 镜像回退 | §3.1–§3.2（发版前 `lemo-web:prev-<ts>`；回滚 `docker tag` + `up -d --no-build --force-recreate web`） | **未演练**（本机没有两个已验证 tag 与生产 compose 工程） | 容器 `.Image` == 目标 tag `.Id`；`/api/health` 200；首页 200；从决定回滚到三条验证通过的总耗时；外部浏览器验收 |
-| L3 索引回滚 | §4（`knowledge_data` 卷快照恢复 + `LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION` 回退） | **未演练**（需要生产卷与备份；本机 knowledge 无权重） | `/healthz.index_version` == 预期旧值；`retrieval_config_sha256` 匹配；引用/检索恢复；耗时；快照文件名与校验和 |
+| L2 镜像回退 | §3.1–§3.2（发版前 `lemo-web:prev-<ts>`；回滚 `docker tag` + `up -d --no-build --force-recreate web`） | **本机隔离已演练（2,106/3,953 ms，见 §8.8.4）**；生产 compose 形态未演练 | 容器 `.Image` == 目标 tag `.Id`；首页 200；从决定回滚到验证通过总耗时；外部浏览器验收 |
+| L3 索引回滚 | §4（`knowledge_data` 卷快照恢复 + `LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION` 回退） | **本机隔离已演练（2,935/2,636 ms，见 §8.8.4）**，但用 diagnostic/fixture 索引（非 formal/ONNX） | `/healthz.index_version` == 预期旧值；`retrieval_config_sha256` 匹配；引用/检索恢复；耗时；快照文件名与校验和 |
 | PB 镜像回退 | §3.2 末段（先确认备份 < 24h 再 retag PB） | **未演练** | PB 容器镜像 ID、备份时间、`/api/health`、登录/列表抽验 |
 
-> **口径纪律**：本节列出的都是“待演练”，事故记录/周报里只能写“未演练（计划在 … 窗口补）”。
-> 任何耗时、成功率、观测结果**必须来自目标机实操**；本机 `docker run` 的 L1 数字不能套用到 L2/L3。
-> 演练完成后：把实测填进上面表格、更新 §8.5 结论、在事故记录附证据路径。
+> **口径纪律**：本机隔离演练的耗时**不能**当作生产 compose 耗时（`docker run` 不含编排、healthcheck 等待、依赖启动）。
+> 事故记录/周报里，L2/L3 只能写「隔离环境机制已演练 + 生产耗时未测」。
+
+### 8.8 2026-12-15 隔离环境演练（L1 开关 + L1-secondary + L2 镜像 + L3 索引）
+
+> **一句话**：三层都**真的在本机隔离 Docker 里跑过**，逐条有状态码/JSON 证据与耗时；但**没有一条**碰生产，
+> 且知识索引是 fixture 语料 + keyword 引擎（无 BGE 权重），所以证明的是**机制与契约**，不是生产 formal 索引身份。
+
+#### 8.8.1 环境与边界（先看这张，避免把结论放大）
+
+| 项 | 值 |
+| --- | --- |
+| 环境 | Windows + Docker Desktop 29.2.1；隔离网络 `lemo-drill-net`；宿主回环端口 3391/3392/3393/3394；临时目录 `%TEMP%\lemo-audit-20261215\drill`（演练后已清） |
+| web 当前版 | `lemo-web:latest` sha256:`c21b9057…`，Next `BUILD_ID=OEkJY7jE-i_2h93MBrtnK`（2026-12-15 13:38 构建） |
+| web 上一版 | `lemo-web:p4-evidence` sha256:`12445d56…`，Next `BUILD_ID=HYsk3BO0YVWiWCVDIhDEX`（2026-12-15 00:42 构建） |
+| 知识镜像 | `lemo-knowledge:p4-evidence` sha256:`711af338…`（**注意**：镜像内代码早于双库，见 §8.8.5） |
+| 索引 | diagnostic 模式 fixture 语料、keyword 引擎、无 ONNX 权重：`help-v1` 3 docs/10 chunks `idx2.none.38461df4.d5eb9410359b5699`；`help-v2` 4 docs/14 chunks `idx2.none.38461df4.1a3a091ada39fd81`；`models` 2 docs `idx2.none.38461df4.c719af55e5174a16` |
+| 硬边界 | 未连生产、未 push、未发版、未调用生成模型（`LEMO_AI_API_KEY` 为空）；演练容器/网络/临时 tag 全部删除，`docker ps` 无残留 |
+
+#### 8.8.2 L1 开关层（web 容器重建 → 验证）
+
+| 序 | 动作 | 观测（原文） | 期望 | 耗时 |
+| --- | --- | --- | --- | --- |
+| D1 | `LEMO_AGENT_ENABLED=false`（知识仍 `answer`） | `POST /api/agent/chat` → **503** `{"ok":false,"error":"小乐对话尚未开放，先去工具箱玩玩"}`；带伪造 `Bearer` 仍 503（闸门在鉴权之前）；`diagnostics`：`agent.enabled=false`、`knowledge.mode=answer`、`knowledge.enabled=true`、`index.reachable=true` | 503 + 开关互不影响 | **1,854 ms** |
+| D2 | `LEMO_KNOWLEDGE_MODE=off`（Agent 保持 `true`） | `diagnostics`：`agent.enabled=true`、`knowledge.mode=off`、`knowledge.enabled=false`；`chat` → **401** `{"ok":false,"error":"请先登录"}`（≠503，路由存活）；首页 200（热请求 68 ms） | mode=off/enabled=false | **2,638 ms** |
+| D3 | 恢复 `LEMO_KNOWLEDGE_MODE=answer` | `diagnostics`：`mode=answer`、`enabled=true`、`index.reachable=true`；`chat` → 401（回到鉴权） | mode=answer | **2,392 ms** |
+| D1b | 复测 D1 响应体（补证据） | 同 503 与同 body；**带伪造 Bearer 也是 503** | 闸门先于鉴权 | 4,411 ms（冷启动抖动，非优化结论） |
+
+#### 8.8.3 L1-secondary：双库 → 单库 help
+
+| 序 | 动作 | 观测（原文） | 耗时 |
+| --- | --- | --- | --- |
+| S1 | 双库基线（`KNOWLEDGE_SECONDARY_DB=/data-models/knowledge.db`、`KNOWLEDGE_SECONDARY_NAMESPACE=docs/models`） | `/healthz`：主库 `docs/help` `idx2…d5eb9410…` docs=3 **+** `secondary`：`docs/models` `idx2…c719af55…` docs=2，status 均 ok；`POST /v1/retrieve domain=help` → 200 主库版本；`domain=models` → 200 **models 版本**（证明真的路由到第二库） | **2,123 ms** |
+| S2 | 关闭 secondary（两键置空 + 移除 models 卷，等价 `.env` 三连置空 + web `LEMO_KNOWLEDGE_MODELS_URL` 空） | `/healthz.secondary=null`，主库 `index_version` 不变（`d5eb9410…`）；`domain=models` → **400** `{"detail":"domain=models 的知识库未配置（跨库请求被拒绝）"}`；`domain=help` → 200 且 `index_version` 不变；容器内 `printenv KNOWLEDGE_SECONDARY_DB KNOWLEDGE_SECONDARY_NAMESPACE` 为空（exit 1） | **2,758 ms** |
+
+#### 8.8.4 L2 镜像回退 / L3 索引回滚
+
+| 层 | 步骤（隔离等价形态） | 观测 | 耗时 |
+| --- | --- | --- | --- |
+| **L2 基线** | 运行当前版（`docker run lemo-rollback-drill:head` → 端口 3393） | 首页 200；容器 `.Image` == tag `.Id`（`c21b9057…`）；容器内 `BUILD_ID=OEkJY7jE-i_2h93MBrtnK` | **2,106 ms** |
+| **L2 回滚** | `docker tag` 上一版 → drill latest（等价生产 `retag prev→latest`）+ 删除容器重建（等价 `up -d --no-build --force-recreate web`） | 首页 200；容器 `.Image` == 上一版 `.Id`（`12445d56…`）；`BUILD_ID` 变回 `HYsk3BO0YVWiWCVDIhDEX`；首页字节 81,552 → **44,331**（两版渲染差异旁证） | **3,953 ms** |
+| **L3 当前** | 以 `help-v2` 挂 `/data` 起 knowledge | `/healthz`：`index_version=idx2.none.38461df4.1a3a091ada39fd81`、docs=4、chunks=14、status=ok | **2,935 ms** |
+| **L3 回滚** | 换挂载卷 `/data` ← `help-v1`（等价「恢复上一版卷快照」）并重启 knowledge；**不重建索引、不重跑 embedding** | `/healthz`：`index_version=idx2.none.38461df4.d5eb9410359b5699`、docs=3、chunks=10；恢复后 `POST /v1/retrieve` 返回同一旧版本号 | **2,636 ms** |
+
+#### 8.8.5 本次仍然没做 / 不能宣称的（未做就是未做）
+
+| 未做/边界 | 原因 | 何时补 |
+| --- | --- | --- |
+| 生产 compose 形态耗时（`up -d --no-build` / `--force-recreate`） | 本机没有生产 compose 工程，演练用 `docker run` 等价替代，不含编排/healthcheck/依赖启动 | 目标机发版窗口内各测一次 |
+| formal 模式索引（BGE ONNX + 冻结 20 docs/59 chunks） | 本机 `services/knowledge/models` 只有 `MANIFEST.example.json`，无权重；formal 启动校验会直接拒绝无权重索引 | 目标机首次发版后 24h 内用真实卷快照演练 |
+| web /healthz 与 `/api/health` 联合验证 | 生产 `/api/health` 由站点侧提供，隔离 web 容器不自带该路由；本轮以「首页 200 + 镜像 ID + BUILD_ID」证明版本回退 | 目标机按 §3.2 三条验证执行 |
+| 真实用户侧验收（浏览器：首页/帖子详情/搜索/登录；真实流式回答） | 零费用约束不调生成模型；本轮只到 HTTP 层 | 所有者授权后的验收窗口 |
+| PB 镜像回退 | 不在本次三层范围内 | 按 §3.2 末段单独演练 |
+| lemo-knowledge:p4-evidence 镜像内代码 | 该镜像 baked 代码早于双库（`domain 只支持 help`），双库演练改用挂载工作树 `services/knowledge/knowledge`（= RC HEAD 源码，复用镜像依赖）跑；**镜像本身需重建才含双库** | 下次构建镜像时验证 |
+
+> 另注：web 镜像**未内建 commit**，「版本标识」只能靠 image ID 与 Next `BUILD_ID`（本次即用这两者）。
+> 生产部署建议注入 `LEMO_BUILD_HEAD`（`/api/agent/diagnostics` 的 `build.head` 读它），否则回滚后无法从运行时自述确认代码身份。
+
+#### 8.8.6 结论
+
+- **三层机制全部跑通**：L1 关小乐 503（且带伪造 token 仍 503，闸门确在鉴权之前）、关知识 `mode=off/enabled=false` 而 chat 路由存活、secondary 关闭后 `domain=models` 明确 **400 不静默回落**；L2 retag+重建后运行镜像 ID 与上一版一致、`BUILD_ID` 回退；L3 换索引后 `index_version` 回到旧值、检索版本号同步。
+- **耗时**（隔离等价，非生产）：L1 单次 1.9–2.6 s、secondary 关闭 2.8 s、L2 回滚 4.0 s、L3 回滚 2.6 s——都在 runbook 预算量级内，但**生产 compose 耗时必须在目标机复测**。
+- **严格边界**：知识索引为 fixture 语料 + keyword 引擎，无 BGE 权重；因此 L3 与 secondary 证明的是「切索引/切库 → 重启 → 观测回旧值」的机制与契约，**不能**写成「生产 formal 索引回滚已验收」。
+- 演练环境已清理：`docker ps` 无 `lemo-drill-*` 容器、无 `lemo-drill-net` 网络、无 `lemo-rollback-drill` 镜像 tag；未触碰既有容器（`stock-*` 三条与演练前一致）。

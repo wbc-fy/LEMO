@@ -797,7 +797,8 @@ export function loadGroups({ groups, rootDir = process.cwd() }) {
       requires_citation: item.retrieval_evaluated === true,
       answer_points: item.answer_points ?? [],
     })),
-    unseen: () => readJsonl(path.join(base, "p2g-unseen.jsonl")).map((item) => ({
+    /* 2026-12-15：正式验收集换为 v2（旧集转历史回归，不再作为未见集）。 */
+    unseen: () => readJsonl(path.join(base, "p2g-unseen-v2.jsonl")).map((item) => ({
       id: item.id,
       group: "unseen",
       question: item.question,
