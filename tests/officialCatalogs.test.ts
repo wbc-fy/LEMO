@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { catalogs, catalogCards, officialProduct } from "../scripts/lib/official-catalogs.mjs";
+import { bandaiCover, catalogs, catalogCards, officialProduct } from "../scripts/lib/official-catalogs.mjs";
 import { collectedSchema, modelBrands } from "../src/lib/modelSync";
 import { kitInputSchema } from "../src/lib/formSchemas";
 import { duplicate } from "../scripts/lib/model-sources.mjs";
@@ -13,6 +13,16 @@ it("万代以说明书详情核实品番，不从封面文件名推断条码",()
   const {kit}=officialProduct(feed,card,detail)!;
   expect(kit).toMatchObject({brand:"万代",productNo:"1234567",grade:"HG",scale:"1/144"});
   expect(kit).not.toHaveProperty("jan");
+  const photo="https://bandai-a.akamaihd.net/bc/img/model/b/1234_1.jpg";
+  const cardHtml='<div class="m_cardA"><a href="/products/search/detail.php?prd_id=123&grp_id=5325"></a><img src="'+photo+'" alt="HG 1/144 ガンダム"></div>';
+  const row={kit,image};
+  const preview=bandaiCover(row,cardHtml);
+  expect(preview.image).toBe(photo);
+  expect(preview.kit.sourceUrl).toBe(kit.sourceUrl);
+  expect(preview.imagePage).toContain("www.bandaispirits.co.jp");
+  expect(()=>bandaiCover(row,cardHtml+cardHtml)).toThrow();
+  expect(()=>bandaiCover(row,cardHtml.replace("ガンダム","ガンダム限定版"))).toThrow();
+  expect(()=>bandaiCover(row,cardHtml.replace("bandai-a.akamaihd.net","rfx.hpoi.net"))).toThrow();
   const old=image.replace("1234567.jpg","12.jpg");
   expect(officialProduct(feed,{...card,image:old},detail.replace(image,old))?.kit.productNo).toBe("1234567");
   expect(()=>officialProduct(feed,{...card,name:"HG 1/144 別商品"},detail)).toThrow();

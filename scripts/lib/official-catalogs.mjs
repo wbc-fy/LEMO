@@ -1,3 +1,4 @@
+import { collectedSchema } from "../../src/lib/modelSync.ts";
 import { product } from "./model-sources.mjs";
 
 // URL 只从固定的厂商目录构造。每轮查首页，同时按游标回填一页历史商品。
@@ -63,4 +64,19 @@ export function officialProduct(feed,card,detail=""){
   }
   const productType=feed.key==="figures" || ["成品机娘","变形机甲"].includes(feed.title) ? "成品":"拼装";
   return product({brand,name,sourceUrl,productType,aliases:brand==="寿屋"?"KOTOBUKIYA 壽屋":"CANG-TOYS"},image);
+}
+
+// 说明书负责品番，商品目录负责图片。相同标题的不同再版不自动选择。
+export function bandaiCover(row,html) {
+  const normalize = text=>clean(text).normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+  const matches=[];
+  for (const block of html.split('class="m_cardA"').slice(1)) {
+    const card=block.split('class="m_cardA__contents"')[0];
+    const path=card.match(/href="(\/products\/search\/detail\.php\?prd_id=\d+&grp_id=5325)"/)?.[1];
+    const img=card.match(/<img src="([^"]+)" alt="([^"]+)"/);
+    if(path && img && normalize(img[2])===normalize(row.kit.name))
+      matches.push({image:img[1],imagePage:"https://www.bandaispirits.co.jp"+path});
+  }
+  if(matches.length!==1) throw Error("商品图未匹配或有多个版次");
+  return collectedSchema.parse({...row,...matches[0]});
 }

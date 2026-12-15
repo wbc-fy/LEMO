@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, rename, rmdir, stat, unlink } from "node:fs
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mockKits } from "../src/lib/mock/modparts.ts";
-import { catalogs, catalogCards, officialProduct } from "./lib/official-catalogs.mjs";
+import { catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
 import { companies, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
 import { brands, download, companyLinks, hpoiProduct, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
 
@@ -60,6 +60,10 @@ async function run(depth) {
       if(existing.name!==kit.name && existing.id===kit.id || existing.name===kit.name && existing.sourceUrl!==kit.sourceUrl && !kit.productNo) review.push({brand:current,url:kit.sourceUrl,name:kit.name,reason:"名称或版本与已收录商品冲突"});
       return;
     }
+    if (!row.image) {
+      review.push({brand:current,url:kit.sourceUrl,name:kit.name,reason:"已核对资料，待补首图后收录"});
+      return;
+    }
     if (db) {
       // 永远只创建，不修改管理员维护的既有行，也不把外站图片导入正式图库。
       if (state.products.some(p=>p.kit.id===kit.id)) return;
@@ -106,6 +110,11 @@ async function run(depth) {
                 const detail=await download(sourceUrl);
                 fetching=false;
                 row=officialProduct(feed,card,detail);
+                await sleep(700);
+                fetching=true;
+                const results=await download("https://www.bandaispirits.co.jp/products/search/result.php?search=true&freeword="+encodeURIComponent(name));
+                fetching=false;
+                row=bandaiCover(row,results);
               }
             } catch(e) {
               if(fetching) throw e;

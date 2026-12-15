@@ -25,14 +25,19 @@ export const collectedSchema = z.object({
     sourceUrl: z.string().url(),
   }).strict(),
   image: z.string().optional(),
-}).transform(({kit,image}) => {
+  imagePage: z.string().optional(),
+}).transform(({kit,image,imagePage}): {kit:typeof kit; image?:string; imagePage?:string} => {
   // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
-  return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image};
-}).refine(({kit,image}) => {
+  return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
+}).refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
   if (brand === "万代") return kit.productType === "拼装" && /^\d{7}$/.test(productNo ?? "")
     && /^https:\/\/manual\.bandai-hobby\.net\/menus\/detail\/\d+$/.test(sourceUrl)
-    && /^https:\/\/bandai-hobby\.net\/images\/\d{1,7}(?:_\w+)?\.jpe?g$/i.test(image ?? "");
+    && (imagePage
+      ? /^https:\/\/www\.bandaispirits\.co\.jp\/products\/search\/detail\.php\?prd_id=\d+&grp_id=5325$/.test(imagePage)
+        && /^https:\/\/bandai-a\.akamaihd\.net\/bc\/img\/model\/b\/\d+_1\.jpg$/.test(image ?? "")
+      : /^https:\/\/bandai-hobby\.net\/images\/\d{1,7}(?:_\w+)?\.jpe?g$/i.test(image ?? ""));
+  if (imagePage) return false;
   if (grade !== "other") return false;
   if (brand === "摩动核") return /^MN[PQ]-XH\d+[A-Z]*$/.test(productNo ?? "")
     && /^https:\/\/www\.mdhtoy\.com\/MN[PQ]\/\d+\.html$/.test(sourceUrl)
