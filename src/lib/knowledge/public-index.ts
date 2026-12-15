@@ -1,0 +1,213 @@
+import "server-only";
+import { createHash } from "node:crypto";
+
+export const hash = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+const fields =
+  "id,updated,name,brand,grade,scale,productType,productNo,machineCode,version,englishName,aliases,jan";
+type Row = Record<string, string>;
+export type Kit = {
+  id: string;
+  updated: string;
+  name: string;
+  brand: string;
+  grade: string;
+  scale: string;
+  text: string;
+  search: string;
+};
+const clean = (v: unknown) =>
+  typeof v === "string"
+    ? v
+        .replace(/[\x00-\x1f<>［］\[\]]/g, " ")
+        .trim()
+        .slice(0, 120)
+    : "";
+export const compact = (v: string) =>
+  v
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s·\-_/]/g, "");
+
+function indexKit(row: Row): Kit {
+  const [name, brand, grade, scale] = [
+    row.name,
+    row.brand,
+    row.grade,
+    row.scale,
+  ].map(clean);
+  if (!name || !brand) throw Error("模型档案不完整");
+  const text = [
+    brand,
+    name,
+    grade === "other" ? "" : grade,
+    scale,
+    clean(row.productType),
+    clean(row.version),
+    clean(row.productNo) && "品番 " + clean(row.productNo),
+    clean(row.machineCode),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    id: row.id,
+    updated: row.updated,
+    name,
+    brand,
+    grade,
+    scale,
+    text,
+    search: compact(
+      [
+        text,
+        clean(row.englishName),
+        clean(row.jan),
+        clean(String(row.aliases || "")),
+      ].join(" "),
+    ),
+  };
+}
+
+// 匿名读取与网站一致的公开集合，严禁转发聊天用户的凭证。
+export async function pages(
+  base: string,
+  collection: "kits" | "mod_parts",
+  columns: string,
+  filter: string,
+  signal: AbortSignal,
+) {
+  const all: Row[] = [];
+  let expected = -1;
+  for (let page = 1; page <= 100; page++) {
+    const params = new URLSearchParams({
+      fields: columns,
+      filter,
+      sort: "id",
+      page: String(page),
+      perPage: "1000",
+    });
+    const res = await fetch(
+      base + "/api/collections/" + collection + "/records?" + params,
+      { cache: "no-store", redirect: "error", signal },
+    );
+    if (!res.ok) throw Error("公开目录不可用");
+    const data = await res.json();
+    if (expected < 0) expected = data.totalItems;
+    if (
+      !Number.isInteger(expected) ||
+      data.totalItems !== expected ||
+      !Array.isArray(data.items)
+    )
+      throw Error("分页快照已变化");
+    for (const row of data.items) {
+      if (
+        !/^[a-z0-9]{15}$/.test(row.id) ||
+        !row.updated ||
+        (all.length && row.id <= all[all.length - 1].id)
+      )
+        throw Error("目录标识无效");
+      all.push(row);
+    }
+    if (all.length === expected) return all;
+    if (!data.items.length) break;
+  }
+  throw Error("公开目录不完整");
+}
+
+export type Snapshot = {
+  kits: Map<string, Kit>;
+  version: string;
+  changed: number;
+  removed: number;
+};
+export class PublicIndex {
+  private current?: Snapshot;
+  private pending?: Promise<Snapshot>;
+  constructor(private base: string) {}
+  // 同时到达的请求共享同步。只更新变化行，旧快照永不原地修改，失败不向模型注入陈旧数据。
+  refresh() {
+    return (this.pending ??= this.sync().finally(() => {
+      this.pending = undefined;
+    }));
+  }
+  private async sync(): Promise<Snapshot> {
+    const previous = this.current?.kits;
+    const signal = AbortSignal.timeout(4500);
+    const rows = await pages(
+      this.base,
+      "kits",
+      previous ? "id,updated" : fields,
+      'sourceUrl != ""',
+      signal,
+    );
+    const kits = new Map<string, Kit>();
+    const dirty = new Map<string, string>();
+    for (const row of rows) {
+      const old = previous?.get(row.id);
+      if (old && old.updated === row.updated) kits.set(row.id, old);
+      else dirty.set(row.id, row.updated);
+    }
+    const changed = dirty.size;
+    const apply = (row: Row) => {
+      if (dirty.get(row.id) !== row.updated)
+        throw Error("档案在同步过程中变化");
+      kits.set(row.id, indexKit(row));
+      dirty.delete(row.id);
+    };
+    if (!previous) rows.forEach(apply);
+    else if (changed > 50) {
+      const full = await pages(
+        this.base,
+        "kits",
+        fields,
+        'sourceUrl != ""',
+        signal,
+      );
+      if (full.length !== rows.length) throw Error("批量更新未完成");
+      for (const row of full) {
+        if (dirty.has(row.id)) apply(row);
+        else if (kits.get(row.id)?.updated !== row.updated)
+          throw Error("批量更新未完成");
+      }
+    } else if (changed) {
+      const filter =
+        'sourceUrl != "" && (' +
+        [...dirty.keys()].map((id) => 'id="' + id + '"').join(" || ") +
+        ")";
+      (await pages(this.base, "kits", fields, filter, signal)).forEach(apply);
+    }
+    if (dirty.size || kits.size !== rows.length) throw Error("档案缺失");
+    const removed = previous
+      ? [...previous.keys()].filter((id) => !kits.has(id)).length
+      : 0;
+    const version = hash(JSON.stringify(rows.map((r) => [r.id, r.updated])));
+    return (this.current = { kits, version, changed, removed });
+  }
+}
+
+let index: PublicIndex | undefined;
+export function publicBase() {
+  const base = process.env.LEMO_PB_SERVER_URL?.replace(/\/+$/, "");
+  if (!base) throw Error("未配置公开数据服务");
+  return base;
+}
+export const refreshCatalog = () =>
+  (index ??= new PublicIndex(publicBase())).refresh();
+
+export async function publishedParts() {
+  const rows = await pages(
+    publicBase(),
+    "mod_parts",
+    "id,updated,title,fitText,status",
+    'status="published"',
+    AbortSignal.timeout(3000),
+  );
+  return rows
+    .filter((r) => r.status === "published")
+    .map((r) => ({
+      id: r.id,
+      updated: r.updated,
+      title: clean(r.title),
+      fit: clean(r.fitText),
+    }));
+}

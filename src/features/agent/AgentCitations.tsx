@@ -68,7 +68,8 @@ export default function AgentCitations({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                打开帮助页面
+                {citation.href.startsWith("/kits") ? "查看模型资料" :
+                  citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
               </a>
             </li>
           ))}
