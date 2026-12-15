@@ -1,3 +1,4 @@
+import { addKitThumbnail } from "@/lib/knowledge/kit-thumbnails";
 import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -438,18 +439,20 @@ export async function POST(req: Request) {
           let knowledgeStatus: Record<string, unknown> | null = null;
           /* answer 模式的能力/数据访问限制**所有路径**都要带，包括纯计算短路与检索失败。
              无证据提示不在这里拼：等统一预算裁剪后，按最终真正注入的证据决定。 */
+          let directAnswer: string | undefined;
           let capabilityHint = isAnswer ? ANSWER_CAPABILITY_PROMPT : "";
 
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
           const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
           if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
             const started = Date.now();
-            const result = await retrievePublic(question).catch(() => null);
+            const result = await retrievePublic(question, history).catch(() => null);
             const elapsed = Date.now() - started;
             evidenceItems = result?.items ?? [];
             evidenceIndexVersion = result?.version ?? "";
             const count = evidenceItems.length;
             if (isAnswer) {
+              directAnswer = result?.directAnswer;
               evidenceSlices = evidenceItems.map(({ marker, section, excerpt }) => ({ marker, section, excerpt }));
               capabilityHint += "\n可以引用本轮提供的公开模型档案、目录统计和改件信息。按档案原名推荐具体型号并逐一标注编号。统计只表示收录条目，不能推断库存。作者标注不等于实测兼容。不要透露后台参数。";
             }
@@ -628,9 +631,13 @@ export async function POST(req: Request) {
             );
           }
 
-          // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
-          providerStarted = true;
-          for await (const ev of runAgent({ messages: context, provider: resolveAgentProvider().provider, signal })) {
+          // 选型结论只在对应证据全部保留时直出，并走同一引用过滤、历史保存和零调用结算。
+          const selected = directAnswer && citationSources.length === evidenceItems.length ? directAnswer : null;
+          providerStarted = !selected;
+          const events = selected
+            ? [{type: "text_delta" as const, text: selected}]
+            : runAgent({ messages: context, provider: resolveAgentProvider().provider, signal });
+          for await (const ev of events) {
             if (ev.type === "text_delta") {
               rawProviderText += ev.text;
               markFirstOutput();
@@ -714,7 +721,7 @@ export async function POST(req: Request) {
           });
           if (finalCitations.length > 0) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
-            send("citations", { citations: toClientCitations(finalCitations) });
+            send("citations", { citations: await addKitThumbnail(toClientCitations(finalCitations)) });
           }
           if (errorMessage !== undefined) {
             send("error", {
