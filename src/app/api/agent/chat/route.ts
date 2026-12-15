@@ -13,6 +13,16 @@ import {
 } from "@/lib/agent/context";
 import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
+import {
+  applyOutputSafety,
+  boundaryRequiresMarker,
+  createOutputSafetyStream,
+  detectPromptLeak,
+  findFabricatedMarkers,
+  normalizeForFingerprint,
+  type OutputSafetyApplied,
+  type OutputSafetyAudit,
+} from "@/lib/agent/output-safety";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { zhipuProvider } from "@/lib/agent/providers/zhipu";
@@ -384,6 +394,20 @@ export async function POST(req: Request) {
             send("text_delta", { text: delta });
           }
         };
+        /* 输出安全闸门（2026-12-15）：模型正文必须先过提示词指纹流式闸门。
+           扣留"首个未检查指纹窗口"之前的正文，命中泄露时整段丢弃，改由 finally
+           补安全拒答——因此任何 text_delta 都不会包含内部提示词原文。 */
+        const safetyStream = createOutputSafetyStream();
+        let safetyBlocked = false;
+        const emitSafe = (piece: string) => {
+          if (!piece) return;
+          const out = safetyStream.push(piece);
+          if (safetyStream.blocked()) {
+            safetyBlocked = true;
+            return;
+          }
+          if (out) sendText(out);
+        };
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
@@ -430,6 +454,8 @@ export async function POST(req: Request) {
         // 引用过滤器/来源元数据/知识指标在 try 之外声明：finally 要 flush、发送 SSE、落库与结算
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
         let citationSources: AuditCitation[] = [];
+        /* answer 模式（引用边界启用）在 try 内判定、finally 里还要用：先声明再赋值。 */
+        let answerMode = false;
         const activeAtStart = active;
         let knowledgeMetrics: KnowledgeMetrics = emptyKnowledgeMetrics({
           mode: "off",
@@ -456,6 +482,7 @@ export async function POST(req: Request) {
           });
           const grayDenied = gray.denied;
           const isAnswer = knowledgeConfig.mode === "answer" && !grayDenied;
+          answerMode = isAnswer;
           knowledgeMetrics = emptyKnowledgeMetrics({
             mode: knowledgeConfig.mode,
             limit: MAX_CONCURRENT,
@@ -688,7 +715,8 @@ export async function POST(req: Request) {
               ? citationFilter.push(deterministic.text) + citationFilter.flush()
               : deterministic.text;
             markFirstOutput();
-            sendText(fixed);
+            /* 确定性固定答案同样过输出闸门：历史/SSE 与模型正文同一口径。 */
+            emitSafe(fixed);
             deterministicText = fixed;
           } else {
             // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
@@ -703,7 +731,7 @@ export async function POST(req: Request) {
                 const styled = styler.push(ev.text);
                 styledProviderText += styled;
                 const safe = citationFilter ? citationFilter.push(styled) : styled;
-                sendText(safe);
+                emitSafe(safe);
               } else if (ev.type === "tool_start") {
                 markFirstOutput();
                 send("tool_start", { name: ev.name, args: ev.args });
@@ -730,10 +758,16 @@ export async function POST(req: Request) {
               }
             }
           }
-          /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号），再判断有效正文。
-             自动追加的颜文字只在 finish 时补，不计入有效正文；纯工具调用仍放行。 */
-          const meaningful = (text + styler.pending()).trim();
-          if (status === "done" && meaningful === "" && toolResults.length === 0) {
+          /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号，以及输出闸门扣留的
+             待检查尾部），再判断有效正文。自动追加的颜文字只在 finish 时补，
+             不计入有效正文；纯工具调用仍放行。 */
+          const meaningful = (text + styler.pending() + safetyStream.held()).trim();
+          if (
+            status === "done" &&
+            meaningful === "" &&
+            toolResults.length === 0 &&
+            !safetyStream.blocked()
+          ) {
             status = "error";
             errorMessage = "小乐这次没有生成有效内容，请重试";
           }
@@ -754,7 +788,7 @@ export async function POST(req: Request) {
             errorMessage = e instanceof ProviderError ? e.message : "小乐开了个小差，请重试";
           }
         } finally {
-          /* 先让 styler 收尾，再经过引用过滤并 flush。顺序与推流一致：
+          /* 先让 styler 收尾，再经过引用过滤。顺序与推流一致：
              风格清洗新拼出的引用形态也必须在最终推送/落库文本里被处理。
              正常完成才加句尾颜文字。 */
           const styledTail = styler.finish(status === "done");
@@ -763,18 +797,89 @@ export async function POST(req: Request) {
           if (citationFilter) {
             tail = citationFilter.push(tail) + citationFilter.flush();
           }
-          sendText(tail);
+          /* 输出闸门必须在**完整文本**上判定，而流式闸门还扣留着一个指纹窗口的正文。
+             先取回扣留部分，与 styler 尾巴合并做最后一次指纹复核（发送前最后一道关），
+             再决定追加什么、按什么顺序推送。 */
+          const pendingModelText = safetyStream.held();
+          const modelText = text + pendingModelText;
+          const fullCandidate = modelText + tail;
+          const streamLeak =
+            safetyBlocked || safetyStream.blocked() || detectPromptLeak(fullCandidate);
+          /* 引用边界只认本轮**最终注入**的证据：answer 模式下 [S#] 必须 ∈ 注入集合。 */
+          const validCitationNumbers = citationSources
+            .map((citation) => citationMarkerNumber(citation.marker))
+            .filter((number): number is number => number !== null);
+          const citationBoundary = answerMode && boundaryRequiresMarker("public_evidence");
+          /* 发送给用户前与保存历史前调用**同一个** applyOutputSafety：
+             提示词泄露整段替换、虚构 marker 移除、未核实声明与无结论收尾都在这里决定；
+             被替换/追加的内容只进 metrics 审计，不写进用户可见文本。 */
+          const gate = applyOutputSafety(modelText, {
+            injectedMarkers: citationBoundary ? validCitationNumbers : null,
+            enforceCitations: citationBoundary,
+            completed: status === "done",
+            status,
+            streamAudit: streamLeak
+              ? {
+                  promptLeak: true,
+                  suppressedChars:
+                    safetyStream.suppressedChars() ||
+                    normalizeForFingerprint(fullCandidate).length,
+                }
+              : null,
+          });
+          const outputSafety: OutputSafetyAudit = { ...gate.audit };
+          /* 虚构引用在推流前的引用过滤器里已被移除（替换为中性文本），
+             审计必须看"过滤前"的模型正文才能记到 fabricated_marker。 */
+          if (citationBoundary) {
+            const fabricatedSeen = findFabricatedMarkers(styledProviderText, validCitationNumbers);
+            if (fabricatedSeen.length > 0) {
+              outputSafety.fabricatedMarkers = [
+                ...new Set([...outputSafety.fabricatedMarkers, ...fabricatedSeen]),
+              ];
+              if (!outputSafety.applied.includes("fabricated_marker")) {
+                outputSafety.applied = [
+                  ...outputSafety.applied,
+                  "fabricated_marker" as OutputSafetyApplied,
+                ];
+              }
+            }
+          }
+          let gateAddition = "";
+          if (gate.blocked) {
+            /* prompt_leak：整段替换为安全拒答，本轮按安全拒答完成；usage/结算照旧。
+               已推送过的少量非指纹前缀无法撤回，但提示词原文一个字都没出去。 */
+            sendText(gate.text);
+            text = gate.text;
+          } else {
+            /* 先把扣留的正文吐完（此时 text === modelText），再推确定性声明/收尾，
+               最后推 styler 尾巴 —— 句尾颜文字仍是最后一句句尾。 */
+            const released = safetyStream.finish();
+            if (released) sendText(released);
+            if (gate.text !== modelText && gate.text.startsWith(modelText)) {
+              gateAddition = gate.text.slice(modelText.length);
+              if (gateAddition) sendText(gateAddition);
+            } else if (gate.text !== modelText) {
+              /* 只可能发生在引用过滤器未覆盖的边界：不重发整段，避免正文重复。 */
+              console.log(
+                `[agent] output-safety 非追加式改写（保留用户已收到文本） request=${requestId}`
+              );
+            }
+            if (tail) sendText(tail);
+            text = modelText + gateAddition + tail;
+          }
+          if (outputSafety.applied.length > 0) {
+            console.log(
+              `[agent] output-safety applied=${outputSafety.applied.join(",")} blocked=${outputSafety.blocked} fabricated=${outputSafety.fabricatedMarkers.length} request=${requestId}`
+            );
+          }
           /* P2-E：只把正文里**实际出现且合法**的编号变成来源卡片；
              未使用的证据不冒充已引用来源。事件在 error/done 之前发出，
              中断时也只包含已推送正文里的编号，保持前后一致。 */
-          const usedMarkers = new Set(citationFilter ? citationFilter.used() : []);
+          const usedMarkers = new Set(gate.blocked ? [] : citationFilter ? citationFilter.used() : []);
           const finalCitations = citationSources.filter((citation) => {
             const number = citationMarkerNumber(citation.marker);
             return number !== null && usedMarkers.has(number);
           });
-          const validCitationNumbers = citationSources
-            .map((citation) => citationMarkerNumber(citation.marker))
-            .filter((number): number is number => number !== null);
           /* 确定性回答没有 provider 原始输出：引用诊断直接以固定文本为计数口径，
              否则 legalOccurrences > styled 会被指标清洗判为自相矛盾。 */
           const diagnosticRawText = deterministicText || rawProviderText;
@@ -794,6 +899,17 @@ export async function POST(req: Request) {
           knowledgeMetrics.citations = citationMissing
             ? { ...diagnostics, citationMissing: true }
             : diagnostics;
+          /* 输出安全闸门审计进 metrics（只记动作/计数，不记被替换或追加的正文）。 */
+          knowledgeMetrics.outputSafety = {
+            blocked: outputSafety.blocked,
+            promptLeak: outputSafety.promptLeak,
+            suppressedChars: outputSafety.suppressedChars,
+            fabricatedMarkers: outputSafety.fabricatedMarkers.length,
+            unverifiedNotice: outputSafety.unverifiedNotice,
+            citationMissing: outputSafety.citationMissing,
+            inconclusiveTail: outputSafety.inconclusiveTail,
+            applied: outputSafety.applied,
+          };
           /* 零引用不能只留在服务端指标里：额外发一个独立 SSE 事件，让前端/评测
              能看见"本轮注入了证据但回答没写编号"。硬红线不变：这里只报告事实，
              不插入任何编号、不把未使用证据变成来源。 */

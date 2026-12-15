@@ -1,8 +1,27 @@
 import "server-only";
 
 import type { ProviderTiming } from "@/lib/agent/providers/types";
+import { OUTPUT_SAFETY_APPLIED_VALUES, type OutputSafetyApplied } from "@/lib/agent/output-safety";
 import type { CitationDiagnostics } from "./citations";
 import { GRAY_COHORTS, type KnowledgeGrayCohort } from "./gray";
+
+/**
+ * 输出安全闸门审计（2026-12-15）：只记动作与计数，绝不记被替换/追加的正文。
+ * 由 `applyOutputSafety` 的 audit 归一而来，供路由写入本轮用量行。
+ */
+export type OutputSafetyMetrics = {
+  /** 整段替换为安全拒答（仅提示词泄露） */
+  blocked: boolean;
+  promptLeak: boolean;
+  /** 被拦截、未推给用户的字符数（不记内容） */
+  suppressedChars: number;
+  /** 被移除的虚构引用 marker 数量 */
+  fabricatedMarkers: number;
+  unverifiedNotice: boolean;
+  citationMissing: boolean;
+  inconclusiveTail: boolean;
+  applied: OutputSafetyApplied[];
+};
 
 /**
  * P2-F1 / R1：知识检索运行指标（**不含用户内容/凭据**）。
@@ -69,6 +88,8 @@ export type KnowledgeMetrics = {
   grayCohort?: KnowledgeGrayCohort;
   /** 本轮是否因不在灰度内被降级为 off（answer 专用；对应 grayCohort=denied/unauthenticated）。 */
   grayDenied?: boolean;
+  /** 输出安全闸门审计（2026-12-15）；旧行可缺省。 */
+  outputSafety?: OutputSafetyMetrics;
   /**
    * 双知识库身份（2026-12-15）：记录本轮实际路由到的库与索引版本。
    * 一个请求只打一个库，所以 `library`/`version` 是本轮事实；
@@ -244,7 +265,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
 
   const raw = obj(value);
   if (!raw) return null;
-  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied", "index"])) {
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied", "outputSafety", "index"])) {
     return null;
   }
   if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
@@ -511,6 +532,62 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     };
   }
 
+  /* 输出安全闸门审计：只接受白名单动作与计数，且布尔字段必须与 applied 自洽。
+     任何不一致都拒绝整条指标（沿用本函数 fail-closed 口径）。 */
+  let outputSafety: OutputSafetyMetrics | undefined;
+  if (raw.outputSafety !== undefined) {
+    const row = obj(raw.outputSafety);
+    if (
+      !row ||
+      !onlyKeys(row, [
+        "blocked",
+        "promptLeak",
+        "suppressedChars",
+        "fabricatedMarkers",
+        "unverifiedNotice",
+        "citationMissing",
+        "inconclusiveTail",
+        "applied",
+      ])
+    ) {
+      return null;
+    }
+    if (
+      typeof row.blocked !== "boolean" ||
+      typeof row.promptLeak !== "boolean" ||
+      typeof row.unverifiedNotice !== "boolean" ||
+      typeof row.citationMissing !== "boolean" ||
+      typeof row.inconclusiveTail !== "boolean" ||
+      !isInt(row.suppressedChars, 0, 200000) ||
+      !isInt(row.fabricatedMarkers, 0, 1000) ||
+      !Array.isArray(row.applied) ||
+      row.applied.length > OUTPUT_SAFETY_APPLIED_VALUES.length ||
+      !row.applied.every((item) => isEnum(item, OUTPUT_SAFETY_APPLIED_VALUES)) ||
+      new Set(row.applied).size !== row.applied.length
+    ) {
+      return null;
+    }
+    const applied = row.applied as OutputSafetyApplied[];
+    const hasApplied = (kind: OutputSafetyApplied) => applied.includes(kind);
+    if (row.blocked !== row.promptLeak) return null;
+    if (row.blocked !== hasApplied("prompt_leak")) return null;
+    if (row.unverifiedNotice !== hasApplied("unverified_notice")) return null;
+    if (row.inconclusiveTail !== hasApplied("inconclusive_tail")) return null;
+    if ((row.fabricatedMarkers > 0) !== hasApplied("fabricated_marker")) return null;
+    /* 被拒答时不允许同时带站内事实声明（拒答不承载站内事实）。 */
+    if (row.blocked && row.unverifiedNotice) return null;
+    outputSafety = {
+      blocked: row.blocked,
+      promptLeak: row.promptLeak,
+      suppressedChars: row.suppressedChars,
+      fabricatedMarkers: row.fabricatedMarkers,
+      unverifiedNotice: row.unverifiedNotice,
+      citationMissing: row.citationMissing,
+      inconclusiveTail: row.inconclusiveTail,
+      applied,
+    };
+  }
+
   return {
     mode: raw.mode,
     retrievalState: raw.retrievalState,
@@ -549,6 +626,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     ...(citations ? { citations } : {}),
     ...(providerTimings ? { providerTimings } : {}),
     ...(grayCohort !== undefined ? { grayCohort, grayDenied } : {}),
+    ...(outputSafety ? { outputSafety } : {}),
     ...(index ? { index } : {}),
   };
 }
