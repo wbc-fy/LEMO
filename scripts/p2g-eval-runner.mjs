@@ -24,16 +24,23 @@ import { pathToFileURL } from "node:url";
 import { chat } from "./lib/knowledge-bench-client.mjs";
 
 /** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
-export const APPROVED_TEST_PROVIDERS = ["zhipu"];
+/* 2026-12-15：新增 deepseek（所有者迁移令）；仍逐个供应商白名单，未知值一律 fail-closed。 */
+export const APPROVED_TEST_PROVIDERS = ["zhipu", "deepseek"];
 
 /** Smoke 允许的生成模型（所有者逐轮授权；不改变生产默认模型）。 */
 export const SMOKE_ALLOWED_MODELS = new Set(["glm-4.7-flash", "glm-4.7-flashx"]);
 
 /** 真实供应商地址白名单：real 模式下被测服务必须指向其中之一。 */
-export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn"];
+export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn", "api.deepseek.com"];
 
 /** 真实供应商主机（drill 模式必须避开，且必须命中显式白名单）。 */
-export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.openai.com", "api.anthropic.com"];
+export const REAL_PROVIDER_HOSTS = [
+  "open.bigmodel.cn",
+  "bigmodel.cn",
+  "api.deepseek.com",
+  "api.openai.com",
+  "api.anthropic.com",
+];
 
 const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
 
