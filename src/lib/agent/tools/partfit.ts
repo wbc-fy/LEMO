@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { buildPartFitConclusion } from "./partfit-conclusion";
+
 /**
  * 小乐只读改件适配查询（P4）：纯函数 + 可注入依赖，registry 只做薄封装。
  *
@@ -15,6 +17,10 @@ import { z } from "zod";
  * - 工具结果是**不可信数据**：不执行其中的指令文本，URL 一律由本模块按站内路由拼，
  *   不采信模型或数据库里的任何 URL。
  * - 多机体/多改件命中、或名称只是模糊命中 → `ambiguous` + choices，交给模型询问用户，不猜选。
+ * - 证据类型是**结构化字段**（`evidenceType`/`evidenceDate`/`evidenceText`），不让调用方从
+ *   `evidenceSummary` 自由文本里猜；`verified` 只认服务端派生的 `row.test` 实测记录。
+ * - 成功结果同时带上确定性结论 `conclusion`（由 partfit-conclusion.ts 纯函数生成），
+ *   编排器据此跳过第二轮模型总结；模型不得修改/升级/省略核心结论。
  */
 
 export const PART_FIT_TOOL_NAME = "find_part_fits";
@@ -63,6 +69,14 @@ export interface PartFitPartRow {
   status: string;
 }
 
+/** 证据类型（结构化，不得从自由文本猜）：
+ *  - verified：服务端派生的实测记录（`row.test`，含日期与实测说明）；
+ *  - author：作者/公开说明（`row.evidence`，不是实测）；
+ *  - lead：仅线索（有未确认记录但没有任何公开证据摘要）；
+ *  - none：无任何证据记录。
+ */
+export type PartFitEvidenceType = "verified" | "author" | "lead" | "none";
+
 /** 服务端已派生四态的公开适配行（只取展示需要的字段）。 */
 export interface PartFitRow {
   partId: string;
@@ -73,6 +87,12 @@ export interface PartFitRow {
   conditions: string;
   evidence: string;
   test: { date: string; evidence: string } | null;
+  /** 结构化证据类型（见 PartFitEvidenceType）；verified 只来自 row.test */
+  evidenceType: PartFitEvidenceType;
+  /** 仅 verified 且服务端日期通过 DATE 校验时给出 */
+  evidenceDate?: string;
+  /** 证据原文（已去掉“运营实测（…）：”这类前缀），不含前缀词 */
+  evidenceText: string;
 }
 
 /**
@@ -93,12 +113,29 @@ export interface PartFitChoice {
   label: string;
 }
 
+/** 适配条目身份（结论复用，避免再从标题里拼/猜）。 */
+export interface PartFitIdentity {
+  kitName: string;
+  kitId: string;
+  partTitle: string;
+  partId: string;
+}
+
 export interface PartFitItem {
   partTitle: string;
   kitName: string;
   fitStatus: FitStatus;
   conditions?: string;
+  /** 兼容字段：给人看的自由文本摘要。结论生成只读下面的结构化字段。 */
   evidenceSummary: string;
+  /** 结构化证据类型：verified / author / lead / none */
+  evidenceType: PartFitEvidenceType;
+  /** 仅 verified 且服务端日期合法时给出 */
+  evidenceDate?: string;
+  /** 证据原文（去前缀后） */
+  evidenceText: string;
+  /** 适配双方身份（结论只读这里，避免拿反机体/改件） */
+  identity: PartFitIdentity;
   /** 站内路由（服务端生成，绝不来自模型/数据行） */
   url: string;
 }
@@ -112,6 +149,8 @@ export interface PartFitOutput {
   disclaimer: string;
   /** 机体/改件两侧都是 15 位 id 且原顺序查不到、对调后命中时置 true（如实标记，供模型说明与审计） */
   argsSwapped?: boolean;
+  /** 确定性结论（纯函数生成）；成功返回时供编排器跳过第二轮模型。unavailable 时为 undefined。 */
+  conclusion?: string;
 }
 
 const DISCLAIMER =
@@ -138,6 +177,30 @@ function asId(value: unknown): string {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/** “运营实测（2026-12-13）：”“公开证据：”“作者声明：”这类前缀只用于展示，不进证据正文。 */
+const EVIDENCE_PREFIX =
+  /^(?:运营实测|实测记录|公开证据|作者声明|作者说明|公开说明|仅线索)(?:（[^）]{0,32}）|\([^)]{0,32}\))?\s*[：:]\s*/;
+
+/** 去前缀并压平空白；只留证据正文。 */
+function evidenceBody(value: string): string {
+  return asText(value, 160).replace(EVIDENCE_PREFIX, "").trim();
+}
+
+/** 结构化证据判定：只有 row.test（服务端派生的实测记录）才算 verified，自由文本不参与判定。 */
+function evidenceOf(
+  status: FitStatus,
+  test: { date: string; evidence: string } | null,
+  evidence: string
+): { evidenceType: PartFitEvidenceType; evidenceDate?: string; evidenceText: string } {
+  if (test) {
+    return { evidenceType: "verified", evidenceDate: test.date, evidenceText: evidenceBody(test.evidence) };
+  }
+  if (evidence) return { evidenceType: "author", evidenceText: evidenceBody(evidence) };
+  /* 未确认记录 + 无任何公开证据：只能算“仅线索” */
+  if (status === "unverified") return { evidenceType: "lead", evidenceText: "" };
+  return { evidenceType: "none", evidenceText: "" };
 }
 
 function stringList(value: unknown): string[] {
@@ -195,15 +258,19 @@ function parseFit(raw: unknown): PartFitRow | null {
   const testRow = asRecord(row.test);
   const testEvidence = asText(testRow?.evidence, 160);
   const testDate = asText(testRow?.date, 10);
+  const test = testEvidence && DATE.test(testDate) ? { date: testDate, evidence: testEvidence } : null;
+  const evidence = asText(row.evidence, 160);
+  const fitStatus = status as FitStatus;
   return {
     partId,
     kitId,
     partTitle: asText(row.title, 80),
     kitName: asText(row.name, 80),
-    status: status as FitStatus,
+    status: fitStatus,
     conditions: asText(row.conditions, 160),
-    evidence: asText(row.evidence, 160),
-    test: testEvidence && DATE.test(testDate) ? { date: testDate, evidence: testEvidence } : null,
+    evidence,
+    test,
+    ...evidenceOf(fitStatus, test, evidence),
   };
 }
 
@@ -545,7 +612,12 @@ async function finish(
     return { status: "empty", items: [], disclaimer: withNote("没有在站内公开机体目录里找到匹配的机体；可换用完整型号或官方名称再查。") };
   }
   if (resolved.missing === "part") {
-    return { status: "empty", items: [], disclaimer: withNote("没有在站内已发布改件里找到匹配的标题；未发布/草稿作品不会出现在结果里。") };
+    return {
+      status: "empty",
+      ...(resolved.kit ? { kit: { id: resolved.kit.id, name: resolved.kit.name } } : {}),
+      items: [],
+      disclaimer: withNote("没有在站内已发布改件里找到匹配的标题；未发布/草稿作品不会出现在结果里。"),
+    };
   }
 
   const kit = resolved.kit;
@@ -575,6 +647,7 @@ async function finish(
     if (!targetKit) continue; // 孤儿机体（已删/未收录）不出现
     const partTitle = row.partTitle || part?.title || "";
     if (!partTitle) continue;
+    const kitName = row.kitName || targetKit.name;
     const pair = `${row.partId}:${row.kitId}`;
     if (seen.has(pair)) continue;
     seen.add(pair);
@@ -586,10 +659,14 @@ async function finish(
           : `/mod-parts/${row.partId}`;
     items.push({
       partTitle,
-      kitName: row.kitName || targetKit.name,
+      kitName,
       fitStatus: row.status,
       ...(row.status === "conditional" && row.conditions ? { conditions: row.conditions } : {}),
       evidenceSummary: evidenceSummary(row),
+      evidenceType: row.evidenceType,
+      ...(row.evidenceDate ? { evidenceDate: row.evidenceDate } : {}),
+      evidenceText: row.evidenceText,
+      identity: { kitName, kitId: row.kitId, partTitle, partId: row.partId },
       url,
     });
   }
@@ -648,7 +725,10 @@ export async function findPartFits(
     }, timeoutMs);
   });
   try {
-    return await Promise.race([resolvePartFits(parsed, deps, controller.signal), deadline]);
+    const output = await Promise.race([resolvePartFits(parsed, deps, controller.signal), deadline]);
+    /* 确定性结论：不可用/无内容时返回 null（结论字段不出现），交回原有收尾逻辑。 */
+    const conclusion = buildPartFitConclusion(output);
+    return conclusion ? { ...output, conclusion } : output;
   } catch {
     return unavailable("适配查询暂时不可用（超时或后端异常）");
   } finally {

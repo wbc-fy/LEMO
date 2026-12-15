@@ -514,7 +514,24 @@ describe("find_part_fits 公开边界：草稿/隐藏/孤儿行绝不出现", ()
     );
     expect(out.status).toBe("ok");
     const item = out.items[0];
-    expect(Object.keys(item).sort()).toEqual(["evidenceSummary", "fitStatus", "kitName", "partTitle", "url"]);
+    /* 结构化字段是任务「确定性适配结论」新增的公开白名单成员；evidenceDate 只在 verified 出现 */
+    expect(Object.keys(item).sort()).toEqual([
+      "evidenceSummary",
+      "evidenceText",
+      "evidenceType",
+      "fitStatus",
+      "identity",
+      "kitName",
+      "partTitle",
+      "url",
+    ]);
+    expect(item.evidenceType).toBe("author");
+    expect(item.identity).toEqual({
+      kitName: "独角兽高达",
+      kitId: KIT_UC_MG,
+      partTitle: "独角兽高达 浮游炮改件",
+      partId: PART_FUNNEL,
+    });
     const json = JSON.stringify(out);
     expect(json).not.toContain("作者私名");
     expect(json).not.toContain("private-handle");

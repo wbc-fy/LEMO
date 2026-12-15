@@ -1,11 +1,25 @@
 import "server-only";
 
 import { findTool, TOOL_REGISTRY } from "./registry";
+import { PART_FIT_TOOL_NAME } from "./tools/partfit";
 import { ProviderError, type AgentEvent, type AgentProvider, type ChatMessage, type ProviderTiming, type UsageState } from "./providers/types";
 
 const MAX_TOOL_CALLS = Number(process.env.LEMO_AI_MAX_TOOL_CALLS ?? 3);
 /** 第二轮起的轮内上限：免费档排队时不让模型空等吃满全局 60s，到点走确定性兜底 */
 const FOLLOWUP_ROUND_TIMEOUT_MS = 15_000;
+
+/**
+ * 明确适配查询的确定性收尾（2026-12-15 所有者令）：工具成功返回 `conclusion` 时
+ * **直接输出结论、跳过第二轮模型**，模型不得修改/升级/省略核心结论。
+ * 仅当工具名是 find_part_fits 且结论非空才成立；其他工具、unavailable 仍走原逻辑。
+ */
+function expectsPartFitClosure(name: string, result: unknown): string | null {
+  if (name !== PART_FIT_TOOL_NAME) return null;
+  const row = result as Record<string, unknown> | null;
+  if (!row || typeof row !== "object" || "error" in row) return null;
+  const conclusion = row.conclusion;
+  return typeof conclusion === "string" && conclusion.trim() ? conclusion.trim() : null;
+}
 
 /** 模型连接不稳但工具已算出结果时的确定性收尾（方案「免费模型也要稳定可验证工具结果」） */
 function summarizeResults(results: { name: string; result: unknown }[]): string {
@@ -154,6 +168,8 @@ export async function* runAgent(opts: {
       content: text,
       toolCalls: pending.map((p) => ({ id: p.id, name: p.name, arguments: p.args })),
     });
+    /* 只有本轮唯一一个工具调用才据此直接收尾：多工具轮里其余结果仍需模型/模板收尾，不能丢。 */
+    let closure: string | null = null;
     for (const p of pending) {
       if (calls >= MAX_TOOL_CALLS) {
         msgs.push({ role: "tool", toolCallId: p.id, content: JSON.stringify({ error: "工具调用次数已达上限" }) });
@@ -177,6 +193,15 @@ export async function* runAgent(opts: {
       yield { type: "tool_result", name: p.name, result };
       results.push({ name: p.name, result });
       msgs.push({ role: "tool", toolCallId: p.id, content: JSON.stringify(result) });
+      if (pending.length === 1) closure = expectsPartFitClosure(p.name, result);
+    }
+    if (closure) {
+      /* 已发出的 text_delta 不能回撤：模型本轮若已经说了正文，就在其后加分隔再给确定性结论。 */
+      const prefix = text.trim() ? "以下为站内记录结论：\n" : "";
+      yield { type: "text_delta", text: prefix + closure };
+      yield { type: "usage", input, output, state: usageStateOf() };
+      yield { type: "done" };
+      return;
     }
   }
   yield { type: "usage", input, output, state: usageStateOf() };
