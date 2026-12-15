@@ -160,11 +160,33 @@
   min-height: var(--lemo-touch-min);
   font-size: var(--lemo-fs-aux);
 }
-.lm-library-controls .lm-choice[data-active], .lm-library-tabs .lm-choice[data-active] {
-  color: var(--lemo-text);
-  font-weight: 600;
+.lm-catalog .lm-input.lm-choice,
+.lm-catalog .lm-kit-scan .lm-btn {
+  height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-pill);
+  padding-inline: var(--lemo-space-3);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-catalog .lm-input.lm-choice {
+  border: none;
   background: var(--lemo-surface);
-  border-color: currentColor;
+  color: var(--lemo-text-secondary);
+}
+.lm-catalog .lm-choice:is([data-active], [data-state="open"]) {
+  background: var(--lemo-primary-soft);
+  color: color-mix(in srgb, var(--lemo-primary) 68%, var(--lemo-text));
+  font-weight: 600;
+}
+.lm-catalog .lm-choice:is([data-active], [data-state="open"]) > svg {
+  color: var(--lemo-primary);
+}
+.lm-catalog .lm-input.lm-choice:focus-visible {
+  outline: none;
+}
+.lm-catalog .lm-input.lm-choice:focus-visible > span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: var(--lemo-space-1);
 }
 .lm-choice-count {
   margin-inline-start: auto;
