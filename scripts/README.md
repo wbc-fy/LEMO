@@ -9,6 +9,7 @@
 | 基础回归 | `npm run typecheck`、`npm test` | 本地运行，检查类型与测试退出码 |
 | 检查 3D 工作台 | `npm run verify:3d` | 本地 Edge CDP，见下方前置条件 |
 | 改件链路验收 | `npm run verify:m1` | 目标 PocketBase 上创建并清理验收数据 |
+| P4 身份映射对账（离线） | [partfit-identity-audit.mjs](partfit-identity-audit.mjs) | 只读本地 JSON 快照，不连生产；用法见[审计文档](../docs/audit/2026-12-14-p4-identity-audit.md) |
 | 发版步骤 | [release.mjs](release.mjs)、[deploy.mjs](deploy.mjs) | 按部署手册配置目标与凭据，记录版本和健康检查 |
 | 查看生产资源与演练恢复 | [observe.sh](observe.sh)、[recovery-drill.sh](recovery-drill.sh) | 生产服务器执行，演练在临时隔离实例中恢复 |
 | 复跑备选后端 | [独立 Compose 与压测说明](../experiments/backend-lab-r2/README.md) | 本地独立网络、实验数据卷与 results/ |
@@ -84,3 +85,12 @@ LEMO_WEB=http://<生产IP>:3000 node scripts/gate/cdp-skeleton.mjs
 ```
 
 发版流程配合 `deploy.mjs` v2（nohup 脱管 + 串行构建 + 断线重跑自动续接 + 三查旧镜像假象闸门，§八.39）。
+
+# v1-demo.mjs —— V1.0 RC2 离线演示（2026-12-14）
+
+只读演示正式知识检索与改件适配四态，不调用生成模型：
+
+```bash
+node scripts/v1-demo.mjs --knowledge-url http://127.0.0.1:18091 \
+  --pb-url http://127.0.0.1:18090 --kit-id <15位机体id>
+```

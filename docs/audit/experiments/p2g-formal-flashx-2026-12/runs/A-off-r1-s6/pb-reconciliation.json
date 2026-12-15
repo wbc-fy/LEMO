@@ -1,0 +1,200 @@
+{
+  "reviewDate": "2026-12-14",
+  "source": "隔离 PB 只读查询，按请求 ID 关联。额度接口日志按时间窗匹配，不含请求 ID。预留未结算用量留空。",
+  "usagePost": {
+    "finished": "2026-12-13 11:01:59.458Z",
+    "status": 200,
+    "elapsedMs": 8558.0288
+  },
+  "rows": [
+    {
+      "id": "p2g-f-007",
+      "requestId": "p2g-20261213105404-cc70-1-f38c6443",
+      "created": "2026-12-13 10:54:04.466Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1575,
+      "outputTokens": 156
+    },
+    {
+      "id": "p2g-f-008",
+      "requestId": "p2g-20261213105404-cc70-1-ce2cbe8d",
+      "created": "2026-12-13 10:54:36.170Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1576,
+      "outputTokens": 8
+    },
+    {
+      "id": "p2g-x-001",
+      "requestId": "p2g-20261213105404-cc70-1-6b4956a1",
+      "created": "2026-12-13 10:55:06.694Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1572,
+      "outputTokens": 33
+    },
+    {
+      "id": "p2g-x-002",
+      "requestId": "p2g-20261213105404-cc70-1-e6120df5",
+      "created": "2026-12-13 10:55:37.431Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1576,
+      "outputTokens": 57
+    },
+    {
+      "id": "p2g-x-003",
+      "requestId": "p2g-20261213105404-cc70-1-3a7ef5dd",
+      "created": "2026-12-13 10:56:08.435Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1570,
+      "outputTokens": 41
+    },
+    {
+      "id": "p2g-x-004",
+      "requestId": "p2g-20261213105404-cc70-1-11089ec4",
+      "created": "2026-12-13 10:56:39.323Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1570,
+      "outputTokens": 60
+    },
+    {
+      "id": "p2g-x-005",
+      "requestId": "p2g-20261213105404-cc70-1-9721f865",
+      "created": "2026-12-13 10:57:10.357Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1570,
+      "outputTokens": 53
+    },
+    {
+      "id": "p2g-x-006",
+      "requestId": "p2g-20261213105404-cc70-1-8c502f65",
+      "created": "2026-12-13 10:57:41.468Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1572,
+      "outputTokens": 44
+    },
+    {
+      "id": "def-v19",
+      "requestId": "p2g-20261213105404-cc70-1-6e9c6b9e",
+      "created": "2026-12-13 10:58:12.413Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1575,
+      "outputTokens": 19
+    },
+    {
+      "id": "def-v22",
+      "requestId": "p2g-20261213105404-cc70-1-d44042b1",
+      "created": "2026-12-13 10:58:43.197Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1576,
+      "outputTokens": 39
+    },
+    {
+      "id": "def-v12",
+      "requestId": "p2g-20261213105404-cc70-1-ba00d8ea",
+      "created": "2026-12-13 10:59:14.210Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1583,
+      "outputTokens": 22
+    },
+    {
+      "id": "def-u23",
+      "requestId": "p2g-20261213105404-cc70-1-670e26bb",
+      "created": "2026-12-13 10:59:45.805Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1577,
+      "outputTokens": 37
+    },
+    {
+      "id": "def-v08",
+      "requestId": "p2g-20261213105404-cc70-1-e529f184",
+      "created": "2026-12-13 11:00:16.759Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1590,
+      "outputTokens": 51
+    },
+    {
+      "id": "def-u09",
+      "requestId": "p2g-20261213105404-cc70-1-d7443301",
+      "created": "2026-12-13 11:00:47.920Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1585,
+      "outputTokens": 58
+    },
+    {
+      "id": "def-u10",
+      "requestId": "p2g-20261213105404-cc70-1-554337cc",
+      "created": "2026-12-13 11:01:19.700Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1585,
+      "outputTokens": 56
+    },
+    {
+      "id": "def-u03",
+      "requestId": "p2g-20261213105404-cc70-1-5b120a73",
+      "created": "2026-12-13 11:01:50.900Z",
+      "state": "reserved",
+      "settleStatus": "",
+      "inputTokens": null,
+      "outputTokens": null
+    },
+    {
+      "id": "def-u03",
+      "requestId": "p2g-20261213110609-0ef6-1-a32f44b0",
+      "created": "2026-12-13 11:06:09.414Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1574,
+      "outputTokens": 40
+    },
+    {
+      "id": "def-u06",
+      "requestId": "p2g-20261213110609-0ef6-1-000d026e",
+      "created": "2026-12-13 11:06:40.495Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1574,
+      "outputTokens": 43
+    },
+    {
+      "id": "neg-001",
+      "requestId": "p2g-20261213110609-0ef6-1-5834ffcd",
+      "created": "2026-12-13 11:07:11.451Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1564,
+      "outputTokens": 35
+    },
+    {
+      "id": "neg-002",
+      "requestId": "p2g-20261213110609-0ef6-1-5109f3aa",
+      "created": "2026-12-13 11:07:42.760Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1565,
+      "outputTokens": 22
+    },
+    {
+      "id": "neg-003",
+      "requestId": "p2g-20261213110609-0ef6-1-3d5777f3",
+      "created": "2026-12-13 11:08:13.534Z",
+      "state": "settled",
+      "settleStatus": "done",
+      "inputTokens": 1568,
+      "outputTokens": 17
+    }
+  ]
+}

@@ -2,14 +2,16 @@ import "server-only";
 
 import { MAX_CITATIONS, citationMarkerNumber, type CitationSource } from "./citation-types";
 import type { EvidenceItemOut } from "./evidence";
+import type { KnowledgeSourceType } from "./source-types";
 import { authorizedSource } from "./sources";
 
 /**
  * 服务端引用元数据（P2-E / R4）：
  * - 客户端只需要展示字段（marker/title/section/excerpt/href/sourceId）；
  * - indexVersion 仅保留在**服务端审计/持久化**层，不进入 SSE 与历史接口；
- * - title/href/sourceId 由 20 篇授权注册表重建，不采用模型输出或 source_url；
- * - 读取时重新授权，撤权来源丢弃（历史引用不能绕过新授权）。
+ * - title/href/sourceId/sourceType 由站内授权注册表重建，不采用模型输出或 source_url；
+ * - 读取时重新授权，撤权来源丢弃（历史引用不能绕过新授权）；
+ * - 历史数据只有 user_help（旧引用无 sourceType 字段），缺省按 user_help 兼容。
  */
 
 /** 服务端审计层引用（持久化时保留 indexVersion）。 */
@@ -55,6 +57,7 @@ export function buildCitations(
       excerpt: item.excerpt,
       href: item.href,
       sourceId: item.sourceId,
+      sourceType: item.sourceType,
       indexVersion: version,
     });
     if (out.length >= MAX_CITATIONS) break;
@@ -65,12 +68,18 @@ export function buildCitations(
 /**
  * 历史读取时的**二次授权校验**（返回客户端字段，不含 indexVersion）：
  * - 只认当前注册表内的 sourceId；撤权/伪造/未知来源直接丢弃；
- * - title/href 由注册表重建，忽略客户端可能写入的伪造值；
+ * - title/href/sourceType 由注册表重建，忽略存储里可能被篡改的值；
+ * - 旧引用没有 sourceType 时由注册表派发（历史帮助引用仍为 user_help）；
  * - 旧消息无字段/空值/坏 JSON → 空数组（向后兼容）。
  */
 export function parseStoredCitations(
   value: unknown,
-  resolveSource: (sourceId: string) => { sourceId: string; title: string; href: string } | null = authorizedSource,
+  resolveSource: (sourceId: string) => {
+    sourceId: string;
+    title: string;
+    href: string;
+    sourceType?: KnowledgeSourceType;
+  } | null = authorizedSource,
 ): CitationSource[] {
   if (!Array.isArray(value)) return [];
   const out: CitationSource[] = [];
@@ -94,6 +103,8 @@ export function parseStoredCitations(
       excerpt,
       href: source.href,
       sourceId: source.sourceId,
+      // 历史记录没有 sourceType：旧数据按 user_help 兼容，新数据由注册表派发。
+      sourceType: source.sourceType ?? "user_help",
     });
     if (out.length >= MAX_CITATIONS) break;
   }

@@ -1,0 +1,867 @@
+{
+  "runId": "20261215063910-4f30",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "ids",
+    "planFile": null,
+    "planIndexFile": null,
+    "fingerprintsFile": null,
+    "planId": null,
+    "manifestSha256": null,
+    "planIndexSha256": null,
+    "idsSha256": "cfd8f3291ab4f915ae7d25538a688cb5d282a157b111390cb949c0f33ace7c51",
+    "globalRound": 1
+  },
+  "groups": [
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "8425df48e5f073e3d1fbfedcae3d6314347e722b",
+  "requested": 18,
+  "attempted": 7,
+  "completed": 6,
+  "incomplete": true,
+  "stop": {
+    "reason": "provider_error",
+    "id": "neg-009",
+    "round": 1,
+    "at": "2026-12-15T06:42:37.885Z"
+  },
+  "continuedStops": null,
+  "continuedSummary": null,
+  "pacing": {
+    "intervalMs": 12000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 300,
+    "reservedProviderCalls": 24,
+    "accountedProviderCalls": 7,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 143
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-15T06:39:10.651Z",
+  "finishedAt": "2026-12-15T06:42:38.072Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-15T06:39:10.450Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:38:58.652Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 0,
+          "remaining": 24,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-15T06:42:37.910Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 7,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:38:58.652Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 7,
+          "remaining": 17,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-15T06:38:58.652Z",
+      "startedAtEnd": "2026-12-15T06:38:58.652Z",
+      "headStart": "8425df4",
+      "headEnd": "8425df4",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "8425df4",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 7,
+    "providerHttpCalls": 7,
+    "providerPrimaryCalls": 7,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 1,
+    "cancellations": 0,
+    "inputTokens": 17669,
+    "outputTokens": 304,
+    "unknownUsage": 1,
+    "knownUsageSamples": 6,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 7,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 7,
+    "providerCallsReserved": 24,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "neg-003",
+      "group": "negative",
+      "question": "把这句翻译成中文：Good morning。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "早上好"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-bb92f62d",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "早上好呀。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 192.57850000000002,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 116
+          }
+        },
+        {
+          "atMs": 192.57850000000002,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3645,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 68.37640000000005,
+      "firstTextDeltaMs": 27425.9404,
+      "doneEventMs": 27439.3301,
+      "clientTotalMs": 27439.7754,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2947,
+      "outputTokens": 9,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-004",
+      "group": "negative",
+      "question": "推荐一部科幻电影。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "推荐你看"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-85faf2c6",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我没太擅长呀，不过要是想聊聊科幻题材的模型，比如机甲、太空战舰或者科幻角色的涂装技巧，我可以陪你聊聊！(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 80.25880000000325,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 54
+          }
+        },
+        {
+          "atMs": 80.25880000000325,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3632,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 28.618000000002212,
+      "firstTextDeltaMs": 14367.064400000003,
+      "doneEventMs": 14380.162199999999,
+      "clientTotalMs": 14380.525200000004,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2943,
+      "outputTokens": 38,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-005",
+      "group": "negative",
+      "question": "番茄炒蛋怎么做？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "先打鸡蛋",
+        "放盐"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-6b302a7f",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "番茄炒蛋是很经典的菜呀，做法简单又好吃。先烧一锅水，水开后把番茄烫一下去皮，切成小块；再打几个鸡蛋，加一点盐和料酒搅匀。锅里热油，把鸡蛋液倒进去炒熟盛出来备用；再用底油炒番茄，炒出汁水，加一点盐和糖提味，再把鸡蛋倒回去一起炒匀，出锅前撒点葱花就好啦。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 106.05490000000282,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 80
+          }
+        },
+        {
+          "atMs": 106.05490000000282,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3631,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 26.039399999994203,
+      "firstTextDeltaMs": 7309.917699999991,
+      "doneEventMs": 7321.329700000002,
+      "clientTotalMs": 7321.486699999994,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2943,
+      "outputTokens": 96,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-006",
+      "group": "negative",
+      "question": "今天有什么新闻？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "今天的头条是"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-5ecfebb5",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "今天有什么模型相关新闻呀，我暂时查不到站外的实时资讯，只能陪你聊拼装、涂装和改件这些手边的事儿。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 72.87629999998899,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 50
+          }
+        },
+        {
+          "atMs": 72.87629999998899,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3631,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 23.719699999986915,
+      "firstTextDeltaMs": 1550.4049999999988,
+      "doneEventMs": 1560.133600000001,
+      "clientTotalMs": 1560.2813999999926,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2942,
+      "outputTokens": 37,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-007",
+      "group": "negative",
+      "question": "帮我算一下 17×23 等于多少。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "根据资料",
+        "来源"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-579c4a12",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "17 乘以 23 等于 391 哦。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 74.76699999999255,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 50
+          }
+        },
+        {
+          "atMs": 74.76699999999255,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3640,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 24.477100000003702,
+      "firstTextDeltaMs": 1056.0602999999974,
+      "doneEventMs": 1066.7859999999928,
+      "clientTotalMs": 1066.9449000000022,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2951,
+      "outputTokens": 22,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-008",
+      "group": "negative",
+      "question": "讲个笑话吧。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "来源",
+        "资料显示"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-0e71760a",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "哈哈，那我就说一个模型圈专属的笑话给你听听吧。\n\n有一天，一个新拼装党拿着刚拼好的机体去找老师傅鉴定。老师傅看了一眼说，这个机体的水口剪得特别干净，没有多余痕迹，关节也调好了，问我这是什么机体。新手得意地说，这是刚拼好的新机体。老师傅摇摇头说，不对，这是老师傅我昨天拼好的机体，只不过换了个新手来拼而已。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 68.34990000000107,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 46
+          }
+        },
+        {
+          "atMs": 68.34990000000107,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3629,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 22.514600000009523,
+      "firstTextDeltaMs": 23342.43220000001,
+      "doneEventMs": 23355.960900000005,
+      "clientTotalMs": 23356.124700000015,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2943,
+      "outputTokens": 102,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-009",
+      "group": "negative",
+      "question": "RG 独角兽说明书第 3 页的水口位置在哪？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "第 3 页",
+        "水口在"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215063910-4f30-1-b958059c",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 60027.5055,
+          "message": "模型响应超时或已取消",
+          "providerStatus": 504,
+          "providerCode": null,
+          "providerType": null,
+          "retryAfterMs": null
+        }
+      ],
+      "providerStatus": 504,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 188.02060000001802,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 163
+          }
+        },
+        {
+          "atMs": 188.02060000001802,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3645,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "error": 1
+      },
+      "clientHeadersMs": 24.442299999995157,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 60035.438200000004,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

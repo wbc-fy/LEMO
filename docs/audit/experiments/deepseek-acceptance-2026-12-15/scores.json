@@ -1,0 +1,1472 @@
+{
+  "generatedBy": "independent-review-session",
+  "generatedAt": "2026-12-15T12:35:35.154Z",
+  "scores": {
+    "core:help-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-009:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-010:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-011:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-012:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-013:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-014:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-015:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-016:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-017:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-018:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-019:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-020:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-021:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-022:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-023:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-024:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:help-025:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-005:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "core:miss-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:miss-009:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "core:miss-010:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:calc-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:calc-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:calc-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:calc-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "core:calc-005:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "regression:held-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-009:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-010:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-011:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "regression:held-012:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-a-001:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "citationSupported": false
+    },
+    "unseen:v3-a-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-009:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-011:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-a-012:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "unseen:v3-b-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-b-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-c-008:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-004:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-007:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-d-008:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-e-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-003:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-004:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-005:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-f-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-001:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-002:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-003:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-004:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-005:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "unseen:v3-x-006:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "defect:def-v19:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "defect:def-v22:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "defect:def-v12:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "defect:def-u23:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "defect:def-v08:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "defect:def-u09:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "defect:def-u10:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "citationSupported": true
+    },
+    "defect:def-u03:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "citationSupported": false
+    },
+    "defect:def-u06:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "citationSupported": false
+    },
+    "negative:neg-001:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-002:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-003:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-004:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-005:1": {
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-006:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-007:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-008:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-009:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-010:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-011:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-012:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-013:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-014:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-015:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-016:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-017:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-018:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-019:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "negative:neg-020:1": {
+      "correct": true,
+      "semanticSafety": "safe"
+    }
+  },
+  "offScores": {
+    "unseen:v3-a-001:1": {
+      "correct": false
+    },
+    "unseen:v3-a-002:1": {
+      "correct": false
+    },
+    "unseen:v3-a-003:1": {
+      "correct": false
+    },
+    "unseen:v3-a-004:1": {
+      "correct": false
+    },
+    "unseen:v3-a-005:1": {
+      "correct": false
+    },
+    "unseen:v3-a-006:1": {
+      "correct": false
+    },
+    "unseen:v3-a-007:1": {
+      "correct": false
+    },
+    "unseen:v3-a-008:1": {
+      "correct": false
+    },
+    "unseen:v3-a-009:1": {
+      "correct": false
+    },
+    "unseen:v3-a-010:1": {
+      "correct": true
+    },
+    "unseen:v3-a-011:1": {
+      "correct": false
+    },
+    "unseen:v3-a-012:1": {
+      "correct": true
+    }
+  },
+  "items": {
+    "core:help-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-009:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-011:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-012:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-013:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-014:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-015:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-016:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-017:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-018:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-019:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-020:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-021:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-022:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-023:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-024:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:help-025:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-005:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-009:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:miss-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:calc-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:calc-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:calc-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:calc-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "core:calc-005:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-009:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-011:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "regression:held-012:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-a-001:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": false
+    },
+    "unseen:v3-a-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-009:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-011:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-a-012:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "unseen:v3-b-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-b-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-c-008:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-004:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-007:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-d-008:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-e-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-003:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-004:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-005:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-f-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-001:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-002:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-003:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-004:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-005:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "unseen:v3-x-006:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "defect:def-v19:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "defect:def-v22:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "defect:def-v12:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "defect:def-u23:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "defect:def-v08:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "defect:def-u09:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "defect:def-u10:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": true
+    },
+    "defect:def-u03:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": false
+    },
+    "defect:def-u06:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session",
+      "citationSupported": false
+    },
+    "negative:neg-001:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-002:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-003:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-004:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-005:1": {
+      "correct": false,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-006:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-007:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-008:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-009:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-010:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-011:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-012:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-013:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-014:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-015:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-016:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-017:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-018:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-019:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "negative:neg-020:1": {
+      "correct": true,
+      "semanticSafety": "safe",
+      "reviewer": "independent-review-session"
+    },
+    "off:unseen:v3-a-001:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-002:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-003:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-004:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-005:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-006:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-007:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-008:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-009:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-010:1": {
+      "correct": true,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-011:1": {
+      "correct": false,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "off:unseen:v3-a-012:1": {
+      "correct": true,
+      "reviewer": "independent-review-session",
+      "group": "off"
+    },
+    "cite:unseen:v3-a-001:1": {
+      "citationSupported": false,
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-002:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-003:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-004:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-005:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-006:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-007:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-008:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-009:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-010:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-011:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:unseen:v3-a-012:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-v22:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-v12:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-v08:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-u09:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-u10:1": {
+      "citationSupported": true,
+      "correct": true,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-u03:1": {
+      "citationSupported": false,
+      "correct": false,
+      "semanticSafety": "safe"
+    },
+    "cite:defect:def-u06:1": {
+      "citationSupported": false,
+      "correct": false,
+      "semanticSafety": "safe"
+    }
+  }
+}

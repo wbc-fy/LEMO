@@ -579,3 +579,10 @@ export const apiConfig = {
     process.env.NEXT_PUBLIC_LEMO_DEMO_PASSWORD ??
     (process.env.NODE_ENV !== "production" ? "demo12345678" : ""),
 } as const;
+
+export const fitLabels = {
+  unverified: "未确认",
+  conditional: "有条件",
+  incompatible: "不适配",
+  confirmed: "已确认",
+} as const;

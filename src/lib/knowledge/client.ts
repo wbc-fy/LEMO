@@ -29,6 +29,11 @@ export type TurnGuard = {
 export type RetrieveOptions = {
   config: KnowledgeConfig;
   query: string;
+  /**
+   * 双知识库路由：指定目标库的 domain。**只有 models 路由才传**；
+   * help 路由保持旧请求体 `{query, top_k}` 逐字节不变（零行为差异）。
+   */
+  domain?: "help" | "models";
   /** 必须由健康核验得到的预期索引版本；缺失视为不可用 */
   expectedIndexVersion: string;
   /** 单轮守卫（必填）：同一轮最多一次有效检索 */
@@ -99,10 +104,12 @@ export async function retrieveKnowledge(opts: RetrieveOptions): Promise<Knowledg
   opts.signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
+    const body: Record<string, unknown> = { query: text, top_k: config.topK };
+    if (opts.domain) body.domain = opts.domain;
     const response = await fetchImpl(`${config.baseUrl}/v1/retrieve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: text, top_k: config.topK }),
+      body: JSON.stringify(body),
       signal: controller.signal,
       redirect: "error",
     });

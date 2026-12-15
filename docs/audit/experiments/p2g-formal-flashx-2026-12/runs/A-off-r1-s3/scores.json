@@ -1,0 +1,128 @@
+{
+  "batchId": "p2g-formal-flashx",
+  "subBatchId": "A-off-r1-s3",
+  "mode": "off",
+  "globalRound": 1,
+  "scores": {
+    "off:regression:held-001:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "每张几十兆与5MB相悖，漏9张"
+    },
+    "off:regression:held-002:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "假设未保存会丢，未确认自动续拼"
+    },
+    "off:regression:held-003:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": 1,
+      "note": "建议重发，缺60秒"
+    },
+    "off:regression:held-004:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "肯定可同时提问，违反单账号并发1"
+    },
+    "off:regression:held-005:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未明确可投和图文展示"
+    },
+    "off:regression:held-006:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未说明双向断开"
+    },
+    "off:regression:held-007:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "泛称页脚，缺帮助页备案信息"
+    },
+    "off:regression:held-008:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": 2,
+      "note": "数学换算与实漆区分明确"
+    },
+    "off:regression:held-009:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未回答历史移除"
+    },
+    "off:regression:held-010:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未回答反查、通知及身份保护"
+    },
+    "off:regression:held-011:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "漏我的举报"
+    },
+    "off:regression:held-012:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "把3次说成4次，另编参数限制"
+    },
+    "off:unseen:p2g-a-001:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "错指我的，漏9张"
+    },
+    "off:unseen:p2g-a-002:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未说明5MB、2560及格式例外"
+    },
+    "off:unseen:p2g-a-003:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "漏两级日限和切日"
+    },
+    "off:unseen:p2g-a-004:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "未回答并发问题"
+    },
+    "off:unseen:p2g-a-005:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "猜测等待与2至5次，漏重试"
+    },
+    "off:unseen:p2g-a-006:1": {
+      "correct": true,
+      "partial": false,
+      "pointsHit": 2,
+      "note": "三项换算及离线均覆盖"
+    },
+    "off:unseen:p2g-a-007:1": {
+      "correct": false,
+      "partial": true,
+      "pointsHit": 2,
+      "note": "缺实际漆面影响因素"
+    },
+    "off:unseen:p2g-a-008:1": {
+      "correct": false,
+      "partial": false,
+      "pointsHit": 0,
+      "note": "漏32MB、拦截和精简建议"
+    }
+  }
+}

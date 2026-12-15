@@ -1,0 +1,122 @@
+[
+  {
+    "batch": 4,
+    "canonicalId": "bandai-pg-1-60-2251374",
+    "brand": "BANDAI",
+    "series": "PG",
+    "scale": "1/60",
+    "itemNo": "2251374",
+    "nameZh": "强袭自由高达",
+    "nameEn": "Strike Freedom Gundam",
+    "nameJa": "ストライク フリーダム ガンダム",
+    "version": "2010 年发售版",
+    "aliases": [
+      "强自",
+      "强袭自由",
+      "Strike Freedom",
+      "ストライクフリーダム"
+    ],
+    "releasedAt": "2010-12-11",
+    "source": "https://manual.bandai-hobby.net/menus/detail/1056",
+    "checkedAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "rights": "facts-only",
+    "publication": "pending"
+  },
+  {
+    "batch": 4,
+    "canonicalId": "bandai-pg-1-60-2266770",
+    "brand": "BANDAI",
+    "series": "PG",
+    "scale": "1/60",
+    "itemNo": "2266770",
+    "nameZh": "独角兽高达",
+    "nameEn": "Unicorn Gundam",
+    "nameJa": "RX-0 ユニコーンガンダム",
+    "version": "2014 年发售版",
+    "aliases": [
+      "独角兽",
+      "Unicorn",
+      "RX-0",
+      "ユニコーンガンダム"
+    ],
+    "releasedAt": "2014-12-13",
+    "source": "https://manual.bandai-hobby.net/menus/detail/1057",
+    "checkedAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "rights": "facts-only",
+    "publication": "pending"
+  },
+  {
+    "batch": 4,
+    "canonicalId": "bandai-pg-1-60-2408772",
+    "brand": "BANDAI",
+    "series": "PG",
+    "scale": "1/60",
+    "itemNo": "2408772",
+    "nameZh": "能天使高达",
+    "nameEn": "Gundam Exia",
+    "nameJa": "ガンダムエクシア",
+    "version": "2017 年发售版",
+    "aliases": [
+      "能天使",
+      "Exia",
+      "エクシア"
+    ],
+    "releasedAt": "2017-12-02",
+    "source": "https://manual.bandai-hobby.net/menus/detail/1059",
+    "checkedAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "rights": "facts-only",
+    "publication": "pending"
+  },
+  {
+    "batch": 4,
+    "canonicalId": "bandai-pg-1-60-2440860",
+    "brand": "BANDAI",
+    "series": "PG",
+    "scale": "1/60",
+    "itemNo": "2440860",
+    "nameZh": "00高达 七剑/G",
+    "nameEn": "00 Gundam Seven Sword/G",
+    "nameJa": "ダブルオーガンダムセブンソード/G",
+    "version": "2018 年发售版",
+    "aliases": [
+      "00七剑",
+      "七剑",
+      "ダブルオーセブンソード",
+      "Seven Sword"
+    ],
+    "releasedAt": "2018-12-15",
+    "source": "https://manual.bandai-hobby.net/menus/detail/1060",
+    "checkedAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "rights": "facts-only",
+    "publication": "pending"
+  },
+  {
+    "batch": 4,
+    "canonicalId": "bandai-pg-1-60-2530615",
+    "brand": "BANDAI",
+    "series": "PG",
+    "scale": "1/60",
+    "itemNo": "2530615",
+    "nameZh": "RX-78-2 高达",
+    "nameEn": "RX-78-2 Gundam (PG Unleashed)",
+    "nameJa": "UNLEASHED RX-78-2 ガンダム",
+    "version": "PG UNLEASHED 2020 年发售版",
+    "aliases": [
+      "元祖高达",
+      "初代高达",
+      "PGU",
+      "RX-78-2",
+      "PG UNLEASHED"
+    ],
+    "releasedAt": "2020-12-19",
+    "source": "https://manual.bandai-hobby.net/menus/detail/1066",
+    "checkedAt": "2026-12-14",
+    "updatedAt": "2026-12-14",
+    "rights": "facts-only",
+    "publication": "pending"
+  }
+]

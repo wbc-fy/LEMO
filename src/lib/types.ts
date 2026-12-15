@@ -150,6 +150,23 @@ export interface ModPlacement {
  *  mech/human/vehicle=虚拟模特（方块积木感参照）。select 列 1794800000。 */
 export type ModDisplayBody = "mech" | "human" | "vehicle" | "none";
 
+export type FitStatus = "confirmed" | "conditional" | "unverified" | "incompatible";
+export interface FitDeclaration {
+  claim: FitStatus;
+  conditions: string;
+  evidence: string;
+}
+export interface PublicPartFit extends FitDeclaration {
+  partId: string;
+  title: string;
+  author: string;
+  handle: string;
+  kitId: string;
+  name: string;
+  status: FitStatus;
+  test: { by: string; date: string; evidence: string } | null;
+}
+
 export interface ModPart {
   id: string;
   /** 设计师 users.id（设计师=users 行+official 标志，不建 designers 集合） */
@@ -161,10 +178,13 @@ export interface ModPart {
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
+  /** 仅本人续编读取，未关联的机体不创建占位证据。 */
+  declarations?: Record<string, FitDeclaration>;
+  lockedKits?: string[];
   /** 作品选择的购买渠道，空数组表示不展示店铺。 */
   shopIds?: string[];
   /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
-   *  消费端优先它，空才回落 kitIds 拼名） */
+   *  仅作机体线索，不作为适配结论） */
   fitText?: string;
   /** 效果图三档（读取端由 effectPhotos 文件字段派生 ModelPhoto，数据面/消费面教义同
    *  posts.photo；灯箱只吃 urlFull——"灯箱是唯一原图出口"纪律） */

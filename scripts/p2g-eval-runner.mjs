@@ -24,16 +24,23 @@ import { pathToFileURL } from "node:url";
 import { chat } from "./lib/knowledge-bench-client.mjs";
 
 /** 允许用于测试评测的 provider（新增供应商必须同时具备条款审查与适配器）。 */
-export const APPROVED_TEST_PROVIDERS = ["zhipu"];
+/* 2026-12-15：新增 deepseek（所有者迁移令）；仍逐个供应商白名单，未知值一律 fail-closed。 */
+export const APPROVED_TEST_PROVIDERS = ["zhipu", "deepseek"];
 
 /** Smoke 允许的生成模型（所有者逐轮授权；不改变生产默认模型）。 */
 export const SMOKE_ALLOWED_MODELS = new Set(["glm-4.7-flash", "glm-4.7-flashx"]);
 
 /** 真实供应商地址白名单：real 模式下被测服务必须指向其中之一。 */
-export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn"];
+export const APPROVED_PROVIDER_HOSTS = ["open.bigmodel.cn", "api.deepseek.com"];
 
 /** 真实供应商主机（drill 模式必须避开，且必须命中显式白名单）。 */
-export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.openai.com", "api.anthropic.com"];
+export const REAL_PROVIDER_HOSTS = [
+  "open.bigmodel.cn",
+  "bigmodel.cn",
+  "api.deepseek.com",
+  "api.openai.com",
+  "api.anthropic.com",
+];
 
 const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
 
@@ -797,7 +804,8 @@ export function loadGroups({ groups, rootDir = process.cwd() }) {
       requires_citation: item.retrieval_evaluated === true,
       answer_points: item.answer_points ?? [],
     })),
-    unseen: () => readJsonl(path.join(base, "p2g-unseen.jsonl")).map((item) => ({
+    /* 2026-12-15：正式验收集换为 v3（v2 与旧集转历史回归，不再作为未见集）。 */
+    unseen: () => readJsonl(path.join(base, "p2g-unseen-v3.jsonl")).map((item) => ({
       id: item.id,
       group: "unseen",
       question: item.question,
@@ -1211,7 +1219,17 @@ export function checkFormalPlan({
   }
   if (Number(intervalMs) < 30_000) add("interval_too_short", "正式分片必须 ≥30000ms 串行间隔");
   if (env.P2G_EVAL_ALLOW_FAST_INTERVAL === "1") add("interval_allow_fast_forbidden", "正式分片不得开启 allow-fast");
-  if (timeoutMs !== 60000) add("timeout_mismatch", `正式分片超时必须 60000ms，实际 ${timeoutMs}`);
+  /* 2026-12-14 所有者批准：正式评测超时 60s → 120s（仅评测环境，产品默认不变）。
+     必须有显式审批开关，且运行器期望值也必须是 120000；否则仍只允许 60000。 */
+  const timeoutOverrideApproved =
+    env.P2G_EVAL_TIMEOUT_OVERRIDE_APPROVED === "1" &&
+    [120000, 180000].includes(Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS));
+  if (timeoutOverrideApproved && timeoutMs !== Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS)) {
+    add("timeout_override_mismatch", `已批准 ${Number(env.P2G_EVAL_TIMEOUT_OVERRIDE_MS)}ms 超时，但 P2G_EXPECT_TIMEOUT_MS=${timeoutMs}`);
+  }
+  if (!timeoutOverrideApproved && timeoutMs !== 60000) {
+    add("timeout_mismatch", `正式分片超时必须 60000ms，实际 ${timeoutMs}`);
+  }
   if (maxOutputTokens !== 2048) add("max_output_tokens_mismatch", `正式分片输出上限必须 2048，实际 ${maxOutputTokens}`);
   if (String(env.LEMO_AI_FALLBACK_MODEL ?? "").trim() !== "") {
     add("fallback_not_empty", "正式分片必须显式置空 LEMO_AI_FALLBACK_MODEL");
@@ -1488,6 +1506,11 @@ async function main() {
   }
 
   let stopSignal = null;
+  /* 2026-12-14 所有者批准：单题超时/供应商错误不再中止整批，记录失败样本后继续。 */
+  const continueOnError =
+    process.env.P2G_EVAL_CONTINUE_ON_ERROR === "1" &&
+    process.env.P2G_EVAL_CONTINUE_ON_ERROR_APPROVED === "1";
+  const continuedStops = [];
   const roundFirst = Number(round);
   outer: for (let localRound = 1; localRound <= repeat; localRound += 1) {
     const round = roundFirst + localRound - 1;
@@ -1536,6 +1559,8 @@ async function main() {
         toolStarts: answer.eventCounts?.tool_start ?? 0,
         knowledgeTurnMs: metrics?.timings?.knowledgeTurnMs ?? null,
         retrievalState: metrics?.retrievalState ?? null,
+        /* 双库归属证据：逐条记录本轮实际命中的知识库索引，供评分器核对 help/models */
+        knowledgeIndex: metrics?.index ?? null,
         retrievalMode: metrics?.mode ?? null,
         injected: metrics?.evidence?.injected ?? null,
         citationMetrics: metrics?.citations ?? null,
@@ -1549,8 +1574,13 @@ async function main() {
       /* 强制停止：不再发后续请求；已发请求证据已在上面的 results 中保留。 */
       const reason = forcedStopReason(answer);
       if (reason) {
-        stopSignal = { reason, id: row.id, round, at: new Date().toISOString() };
-        break outer;
+        if (continueOnError && (reason === "timeout" || reason === "provider_error")) {
+          results[results.length - 1].continuedStop = reason;
+          continuedStops.push({ reason, id: row.id, round, at: new Date().toISOString() });
+        } else {
+          stopSignal = { reason, id: row.id, round, at: new Date().toISOString() };
+          break outer;
+        }
       }
       /* 串行请求间隔：只在还有下一题时等待；强制停止后不再等待。 */
       if (results.length < rows.length * repeat && intervalMs > 0) {
@@ -1657,7 +1687,19 @@ async function main() {
   }
 
   const requested = rows.length * repeat;
-  const disposition = runDisposition({ requested, results, stopReason: stopSignal?.reason ?? null });
+  const continuedSummary = continuedStops.length
+    ? {
+        reason: "continued_with_failures",
+        count: continuedStops.length,
+        ids: continuedStops.map((item) => item.id),
+        at: new Date().toISOString(),
+      }
+    : null;
+  const disposition = runDisposition({
+    requested,
+    results,
+    stopReason: stopSignal?.reason ?? (continuedSummary ? "continued_with_failures" : null),
+  });
 
   const payload = {
     runId,
@@ -1693,6 +1735,8 @@ async function main() {
     completed: disposition.completed,
     incomplete: disposition.incomplete,
     stop: stopSignal,
+    continuedStops: continuedStops.length > 0 ? continuedStops : null,
+    continuedSummary,
     pacing: { intervalMs, allowFast: allowFastInterval, smokeMinimumMs: 30_000 },
     budget: {
       authorizedProviderCalls: ledgerState?.authorizedProviderCalls ?? null,
@@ -1743,9 +1787,12 @@ async function main() {
   if (disposition.incomplete) {
     console.error(
       `[p2g-eval] INCOMPLETE：attempted=${disposition.attempted}/${requested} completed=${disposition.completed}` +
-        `${stopSignal ? `，stop=${stopSignal.reason} @${stopSignal.id}` : ""}`,
+        `${stopSignal ? `，stop=${stopSignal.reason} @${stopSignal.id}` : ""}` +
+        `${continuedSummary ? `，continuedStops=${continuedSummary.count}` : ""}`,
     );
-    process.exitCode = 1;
+    /* 单题超时/供应商错误已记录并继续完成的批，视为"采集完成但有失败样本"：
+       仍写 INCOMPLETE，但不以非零退出中断后续子批。 */
+    if (!(continueOnError && continuedSummary && !stopSignal)) process.exitCode = 1;
   }
 }
 

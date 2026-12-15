@@ -244,21 +244,50 @@ services:
       LEMO_MOD_DELIVERY: ${LEMO_MOD_DELIVERY:-}
       CDN_MODS_BASE: ${CDN_MODS_BASE:-}
       CDN_MODS_AUTH_KEY: ${CDN_MODS_AUTH_KEY:-}
+      # 2026-12-15 迁移：生产 .env 显式设置 LEMO_AI_PROVIDER=deepseek / LEMO_AI_MODEL=deepseek-flash /
+      # LEMO_AI_BASE_URL=https://api.deepseek.com；这里的默认值**故意保留 zhipu**，
+      # 避免老 .env（未写 PROVIDER）被静默切到新供应商。回滚 = 改回 zhipu 三项。
+      # DeepSeek 适配器恒为「无自动回落」；FALLBACK_MODEL 置空语义见下。
       # ---- agent 批C：小乐模型通道。LEMO_AGENT_ENABLED!=true 或密钥缺 = chat 503，
       # 工具箱/桌宠不受影响。密钥只进服务端 env，绝不进 NEXT_PUBLIC_*。
       LEMO_AGENT_ENABLED: ${LEMO_AGENT_ENABLED:-false}
       LEMO_AI_PROVIDER: ${LEMO_AI_PROVIDER:-zhipu}
       LEMO_AI_MODEL: ${LEMO_AI_MODEL:-glm-4.7-flash}
-      LEMO_AI_FALLBACK_MODEL: ${LEMO_AI_FALLBACK_MODEL:-glm-4-flash-250414}
+      # ⚠️ 这里必须用 `-` 而不是 `:-`：`:-` 会在 .env 显式置空时恢复默认值，
+      # 等于把"空回落=禁止回落"变回"空回落=启用未授权回落模型"（2026-12-14 生产整改）。
+      # 语义：未设置/置空都保持空；需要回落必须显式填模型名并确认商用许可。
+      LEMO_AI_FALLBACK_MODEL: ${LEMO_AI_FALLBACK_MODEL-}
       LEMO_AI_BASE_URL: ${LEMO_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}
+      # ---- 费用控制（可选）：当日人民币估算上限；空=关闭，0=一律拦截 ----
+      # 设置上限时必须同时设置两个单价，否则 chat 路由按"无法确认"fail-closed 503。
+      LEMO_AI_SPEND_CAP_CNY: ${LEMO_AI_SPEND_CAP_CNY:-}
+      LEMO_AI_INPUT_PRICE_CNY_PER_1K: ${LEMO_AI_INPUT_PRICE_CNY_PER_1K:-}
+      LEMO_AI_OUTPUT_PRICE_CNY_PER_1K: ${LEMO_AI_OUTPUT_PRICE_CNY_PER_1K:-}
       # ---- P2 知识服务接入（默认关闭；容器间用服务名，不用 web 自己的 loopback） ----
       LEMO_KNOWLEDGE_ENABLED: ${LEMO_KNOWLEDGE_ENABLED:-false}
       LEMO_KNOWLEDGE_MODE: ${LEMO_KNOWLEDGE_MODE:-off}
+      # ---- 按账号灰度（只影响 answer；稳定哈希 sha256(salt:uid)%100，allowlist 优先） ----
+      # 100=全部（默认，保持旧行为）；0=仅 allowlist；非法值在代码里 fail-closed 为 0。
+      LEMO_KNOWLEDGE_GRAY_PERCENT: ${LEMO_KNOWLEDGE_GRAY_PERCENT:-100}
+      LEMO_KNOWLEDGE_GRAY_ALLOWLIST: ${LEMO_KNOWLEDGE_GRAY_ALLOWLIST:-}
+      # 上线后不要随意改盐，否则同一账号的灰度 cohort 会漂移。
+      LEMO_KNOWLEDGE_GRAY_SALT: ${LEMO_KNOWLEDGE_GRAY_SALT:-}
+      # 索引身份预期（回滚 R3 用）：留空 = 代码内冻结值；填值 = 校验该快照版本。
+      LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256: ${LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256:-}
+      LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: ${LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION:-}
+      LEMO_KNOWLEDGE_EXPECT_ENGINE: ${LEMO_KNOWLEDGE_EXPECT_ENGINE:-}
       LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
       LEMO_KNOWLEDGE_TIMEOUT_MS: ${LEMO_KNOWLEDGE_TIMEOUT_MS:-1500}
       LEMO_KNOWLEDGE_TOP_K: ${LEMO_KNOWLEDGE_TOP_K:-5}
+      # ---- 双知识库（models，可选；默认关闭）----
+      # 与 help 同一个知识服务进程、共享一份 BGE ONNX 内存；不填 = 只走 help（现网行为不变）。
+      # 单进程双库时这里与 LEMO_KNOWLEDGE_URL 同值；models 的索引身份单独核对（不能复用 help 的）。
+      LEMO_KNOWLEDGE_MODELS_URL: ${LEMO_KNOWLEDGE_MODELS_URL:-}
+      LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION: ${LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION:-}
+      LEMO_KNOWLEDGE_MODELS_EXPECT_CONFIG_SHA256: ${LEMO_KNOWLEDGE_MODELS_EXPECT_CONFIG_SHA256:-}
+      LEMO_KNOWLEDGE_MODELS_EXPECT_ENGINE: ${LEMO_KNOWLEDGE_MODELS_EXPECT_ENGINE:-}
       LEMO_AI_MAX_TOOL_CALLS: ${LEMO_AI_MAX_TOOL_CALLS:-3}
       # V3.1.1：调 PB 额度路由的内部凭证（与 pocketbase 服务同值；空 = 不带头，旧行为）
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
@@ -355,9 +384,18 @@ services:
       KNOWLEDGE_ENGINE: ${KNOWLEDGE_ENGINE:-hybrid}
       KNOWLEDGE_EMBEDDER: ${KNOWLEDGE_EMBEDDER:-onnx}
       KNOWLEDGE_MODEL_DIR: /models
+      # ---- 可选第二库（models）：两个 env 都留空 = 单库，现网行为不变 ----
+      # 默认空 = 关闭；启用时指向**独立卷** /data-models（不复用 help 的 /data）。
+      # 两个库共用一个进程与一份 BGE 会话；第二库缺失/损坏只降级 secondary，
+      # 主库（help）继续服务，/healthz 顶层字段语义不变。
+      KNOWLEDGE_SECONDARY_DB: ${KNOWLEDGE_SECONDARY_DB:-}
+      KNOWLEDGE_SECONDARY_NAMESPACE: ${KNOWLEDGE_SECONDARY_NAMESPACE:-}
       LEMO_REPO_ROOT: /app
     volumes:
       - knowledge_data:/data
+      # models 库独立卷：与 help 的 knowledge_data 分开，避免同卷覆盖/串库。
+      # 首次启用前需把正式 models 库导入该卷（见 docs/audit/2026-12-15-dual-kb-routing.md）。
+      - knowledge_models_data:/data-models
       # 正式语料只读挂载：容器内 /app/docs/help 与 formal 固定根一致。
       - ./docs/help:/app/docs/help:ro
       # 模型权重只读挂载；目录缺失时容器启动会因模型校验失败而拒绝服务（fail closed）。
@@ -378,3 +416,5 @@ volumes:
   caddy_logs:
   backup_state:
   knowledge_data:
+  # 第二知识库（models）独立卷：与 help 的 knowledge_data 分开，不复用。
+  knowledge_models_data:

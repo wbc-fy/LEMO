@@ -204,7 +204,12 @@ describe("knowledge client · R1 取消与超时", () => {
 });
 
 describe("knowledge client · R2 严格校验", () => {
-  it("source_type 非 user_help 一律拒绝", async () => {
+  it("source_type 只接受 user_help / model_profile / model_guide", async () => {
+    for (const sourceType of ["user_help", "model_profile", "model_guide"] as const) {
+      const body = { ...okBody, hits: [{ ...hit, source_type: sourceType }] };
+      const outcome = await run({ fetchImpl: (async () => jsonResponse(body)) as unknown as typeof fetch });
+      expect(outcome.kind).toBe("ok");
+    }
     const body = { ...okBody, hits: [{ ...hit, source_type: "private_message" }] };
     const outcome = await run({ fetchImpl: (async () => jsonResponse(body)) as unknown as typeof fetch });
     expect(outcome.kind).toBe("failed");

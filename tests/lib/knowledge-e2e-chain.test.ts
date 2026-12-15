@@ -73,6 +73,12 @@ let healthHits = 0;
 let retrieveHits = 0;
 let lastQuery = "";
 
+/** 检索 query = 可信问题本身，或在其后追加由确定性规则派生的事实关键词（不改变提问内容）。 */
+function expectRetrievalQuery(source: string) {
+  expect(lastQuery === source || lastQuery.startsWith(`${source} `)).toBe(true);
+}
+
+
 async function startKb(): Promise<string> {
   const server = createServer((req, res) => {
     if (req.url === "/healthz") {
@@ -203,7 +209,7 @@ async function invoke(
     new Request("http://localhost/api/agent/chat", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ message: "发布笔记最多几张图", requestId: "req-abcdefgh", ...body }),
+      body: JSON.stringify({ message: "发布笔记最多几张图，顺便说说拍摄技巧", requestId: "req-abcdefgh", ...body }),
     }),
   );
   const raw = await response.text();
@@ -331,14 +337,14 @@ describe("R7 真实链路", () => {
     const total = messages.reduce((sum, message) => sum + message.content.length, 0);
     expect(total).toBeLessThanOrEqual(8000);
     // 本轮问题一定保留
-    expect(messages.some((message) => message.content === "发布笔记最多几张图")).toBe(true);
+    expect(messages.some((message) => message.content === "发布笔记最多几张图，顺便说说拍摄技巧")).toBe(true);
   });
 
   it("3. regenerate：不丢失、不替换本轮问题；检索与生成用同一个问题", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
     kb.retrieve = hitsPayload([hit()], "sufficient");
-    const question = "发布笔记最多几张图";
+    const question = "发布笔记最多几张图，顺便说说拍摄技巧";
     const history = [
       { role: "user", content: "更早的问题" },
       { role: "assistant", content: "更早的回答" },
@@ -350,7 +356,7 @@ describe("R7 真实链路", () => {
     const userTurns = messages.filter((m) => m.role === "user" && m.content === question);
     expect(userTurns).toHaveLength(1); // 不重复
     expect(userTurns[0]?.content).toBe(question);
-    expect(lastQuery).toBe(question); // 检索用同一问题
+    expectRetrievalQuery(question);
   });
 
   it("4. 空证据与检索失败：不产生虚构引用（正文里的 [S1] 被替换）", async () => {
@@ -467,7 +473,7 @@ describe("R7 真实链路", () => {
     const request = new Request("http://localhost/api/agent/chat", {
       method: "POST",
       headers: { authorization: "Bearer tok", "content-type": "application/json" },
-      body: JSON.stringify({ message: "发布笔记最多几张图", requestId: "req-abcdefgh" }),
+      body: JSON.stringify({ message: "发布笔记最多几张图，顺便说说拍摄技巧", requestId: "req-abcdefgh" }),
       signal: controller.signal,
     });
     mocks.collections.agent_messages = makeCollection();
@@ -509,7 +515,7 @@ describe("S1 regenerate：可信历史问题", () => {
     return [
       { role: "user", content: "更早的问题" },
       { role: "assistant", content: "更早的回答" },
-      { role: "user", content: "发布笔记最多几张图" },
+      { role: "user", content: "发布笔记最多几张图，顺便说说拍摄技巧" },
       { role: "assistant", content: "待替换的旧回答" },
     ];
   }
@@ -525,9 +531,9 @@ describe("S1 regenerate：可信历史问题", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(lastQuery).toBe("发布笔记最多几张图");
+    expectRetrievalQuery("发布笔记最多几张图，顺便说说拍摄技巧");
     const userTexts = messages().filter((message) => message.role === "user").map((message) => message.content);
-    expect(userTexts.filter((text) => text === "发布笔记最多几张图")).toHaveLength(1);
+    expect(userTexts.filter((text) => text === "发布笔记最多几张图，顺便说说拍摄技巧")).toHaveLength(1);
     expect(userTexts).not.toContain("客户端伪造的问题");
     // 只删被重新生成的那条回答（m3），更早问题的回答（m1）不能动
     expect(deletedIds()).toEqual(["m3"]);
@@ -546,13 +552,13 @@ describe("S1 regenerate：可信历史问题", () => {
       [
         { role: "user", content: "更早的问题" },
         { role: "assistant", content: "更早的回答" },
-        { role: "user", content: "发布笔记最多几张图" },
+        { role: "user", content: "发布笔记最多几张图，顺便说说拍摄技巧" },
       ],
     );
 
-    expect(lastQuery).toBe("发布笔记最多几张图");
+    expectRetrievalQuery("发布笔记最多几张图，顺便说说拍摄技巧");
     expect(
-      messages().filter((message) => message.role === "user" && message.content === "发布笔记最多几张图"),
+      messages().filter((message) => message.role === "user" && message.content === "发布笔记最多几张图，顺便说说拍摄技巧"),
     ).toHaveLength(1);
     expect(deletedIds()).toEqual([]);
   });
@@ -567,9 +573,9 @@ describe("S1 regenerate：可信历史问题", () => {
     ]);
 
     await invoke(
-      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图，顺便说说拍摄技巧" },
       [
-        { role: "user", content: "发布笔记最多几张图" },
+        { role: "user", content: "发布笔记最多几张图，顺便说说拍摄技巧" },
         { role: "assistant", content: "第一次失败回答" },
         { role: "assistant", content: "第二次失败回答" },
       ],
@@ -615,7 +621,7 @@ describe("S1 regenerate：可信历史问题", () => {
 
     expect(lastQuery).toBe("");
     const userTexts = messages().filter((message) => message.role === "user").map((message) => message.content);
-    expect(userTexts.filter((text) => text === "发布笔记最多几张图")).toHaveLength(1);
+    expect(userTexts.filter((text) => text === "发布笔记最多几张图，顺便说说拍摄技巧")).toHaveLength(1);
     expect(userTexts).not.toContain("客户端伪造的问题");
     expect(deletedIds()).toEqual(["m3"]);
   });
@@ -623,7 +629,7 @@ describe("S1 regenerate：可信历史问题", () => {
   it("预算紧张：原始问题仍保留且只出现一次，最终上下文 ≤ 8000 字符", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
-    const question = "发布笔记最多几张图：" + "问".repeat(300);
+    const question = "发布笔记最多几张图，顺便说说拍摄技巧：" + "问".repeat(300);
     kb.retrieve = hitsPayload(
       Array.from({ length: 5 }, (_, index) => hit({ chunk_id: `c${index}`, excerpt: "证".repeat(240) })),
       "sufficient",
@@ -642,7 +648,7 @@ describe("S1 regenerate：可信历史问题", () => {
       history,
     );
 
-    expect(lastQuery).toBe(question);
+    expectRetrievalQuery(question);
     const userTurns = messages().filter((message) => message.role === "user" && message.content === question);
     expect(userTurns).toHaveLength(1);
     const total = messages().reduce((sum, message) => sum + message.content.length, 0);
@@ -833,9 +839,9 @@ describe("S3 Provider 启动状态与真实零用量", () => {
     });
 
     const { events } = await invoke(
-      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图，顺便说说拍摄技巧" },
       [
-        { role: "user", content: "发布笔记最多几张图" },
+        { role: "user", content: "发布笔记最多几张图，顺便说说拍摄技巧" },
         { role: "assistant", content: "旧回答必须保留" },
       ],
     );
@@ -872,7 +878,7 @@ describe("附带局部修正：answer 数据限制与最终证据", () => {
     kb.retrieve = hitsPayload([hit()], "sufficient");
 
     // 没有分句标点/连接词，靠"两个疑问点"识别为混合问题（不扩充站内词表）
-    await invoke({ message: "1/144 的 18 米有多长 发布笔记最多几张图" });
+    await invoke({ message: "1/144 的 18 米有多长 发布笔记最多几张图怎么拍摄" });
 
     expect(retrieveHits).toBe(1);
     expect(lastQuery).toContain("发布笔记");
@@ -909,9 +915,9 @@ describe("P2-E 请求幂等与引用事件", () => {
     ]);
 
     const { events } = await invoke(
-      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图" },
+      { regenerate: true, conversationId: "conv00000000001", message: "发布笔记最多几张图，顺便说说拍摄技巧" },
       [
-        { role: "user", content: "发布笔记最多几张图" },
+        { role: "user", content: "发布笔记最多几张图，顺便说说拍摄技巧" },
         { role: "assistant", content: "旧回答 [S1]。" },
       ],
     );
@@ -958,7 +964,7 @@ describe("P2-F1 知识运行指标", () => {
     });
     expect(metrics.timings).toHaveProperty("knowledgeTurnMs");
     expect(metrics.timings).toHaveProperty("totalMs");
-    expect(JSON.stringify(metrics)).not.toContain("发布笔记最多几张图");
+    expect(JSON.stringify(metrics)).not.toContain("发布笔记最多几张图，顺便说说拍摄技巧");
   });
 
   it("shadow 也落可审计指标，off 记录 skipped/零检索", async () => {
@@ -992,7 +998,7 @@ describe("P2-F4 并发槽与故障边界", () => {
       new Request("http://localhost/api/agent/chat", {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ message: "发布笔记最多几张图", requestId }),
+        body: JSON.stringify({ message: "发布笔记最多几张图，顺便说说拍摄技巧", requestId }),
       }),
     );
   }
@@ -1043,7 +1049,7 @@ describe("P2-F4 并发槽与故障边界", () => {
         new Request("http://localhost/api/agent/chat", {
           method: "POST",
           headers: { authorization: "Bearer tok", "content-type": "application/json" },
-          body: JSON.stringify({ message: "发布笔记最多几张图", requestId: `req-cancel-${i}` }),
+          body: JSON.stringify({ message: "发布笔记最多几张图，顺便说说拍摄技巧", requestId: `req-cancel-${i}` }),
           signal: controller.signal,
         }),
       ).then((response) => response.text());

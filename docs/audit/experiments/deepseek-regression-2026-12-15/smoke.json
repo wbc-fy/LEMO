@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-15T09:46:47.772Z",
+  "head": "defac39",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "host": "api.deepseek.com",
+  "keyFingerprint": "092c20be32d8",
+  "status": 200,
+  "ms": 685,
+  "providerCalls": 1,
+  "text": "你好呀，我是小乐，你的模型搭子，能陪你聊拼装涂装，也能帮你算比例、算稀释、换算颜色 [S2]。(＾▽＾)",
+  "errors": [],
+  "cache": {
+    "hit": 0,
+    "miss": 3225
+  }
+}

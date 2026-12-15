@@ -14,6 +14,21 @@ FORMAT_VERSION = "2"
 # 打开时不一致直接拒绝，避免同一库被不同模式复用。
 MODES = frozenset({"formal", "fixture", "diagnostic"})
 FORMAL_NAMESPACE = "docs/help"
+# 第二个正式命名空间：同一个服务/浏览器容器，仅切换语料根、前缀与授权清单。
+# P2 的 docs/help 常量与默认值保持不变，docs/models 是显式选项而不是替换。
+MODELS_NAMESPACE = "docs/models"
+FORMAL_NAMESPACES = frozenset({FORMAL_NAMESPACE, MODELS_NAMESPACE})
+# 2026-12-15 双知识库：一个进程内按 domain 路由到各自 namespace 的 Store。
+# domain 只允许 help / models，且**绑定**到唯一 namespace；跨库复用直接 400。
+DOMAIN_NAMESPACES = {
+    "help": FORMAL_NAMESPACE,
+    "models": MODELS_NAMESPACE,
+}
+# 第二库（可选）：两个 env 都留空 = 单库（现网行为）。DB 给了但 namespace 空，
+# 默认按 docs/models 解释；模型权重与 BGE 会话仍只有一份（见 api.create_app）。
+SECONDARY_DB_ENV = "KNOWLEDGE_SECONDARY_DB"
+SECONDARY_NAMESPACE_ENV = "KNOWLEDGE_SECONDARY_NAMESPACE"
+DEFAULT_SECONDARY_NAMESPACE = MODELS_NAMESPACE
 
 # P1-A 不引入任何模型；P1-B 在这里换成模型短哈希。
 MODEL_REVISION = "none"
@@ -31,8 +46,13 @@ PREPROCESS = {
 ALLOWED_LICENSES = frozenset({"project", "licensed", "public-domain"})
 ALLOWED_VISIBILITY = frozenset({"public"})
 ALLOWED_REVIEW_STATUS = frozenset({"approved"})
-# 授权记录 scope 白名单：只允许"公开用户帮助"这一种用途。
-ALLOWED_SCOPES = frozenset({"public-user-help"})
+# 授权记录 scope 白名单：每个正式命名空间只允许自己声明的用途。
+# docs/help = 公开用户帮助；docs/models = 公开模型知识（型号事实摘要 + 编辑部教程）。
+NAMESPACE_SCOPES = {
+    FORMAL_NAMESPACE: frozenset({"public-user-help"}),
+    MODELS_NAMESPACE: frozenset({"public-model-knowledge"}),
+}
+ALLOWED_SCOPES = frozenset().union(*NAMESPACE_SCOPES.values())
 
 # 引用 URL 白名单：只允许站内真实存在的路由，缺一个就返回 None。
 ALLOWED_SOURCE_URLS = frozenset({"/help", "/tools", "/agent"})
@@ -43,8 +63,13 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 # 正式模式固定根目录与 source_id 前缀；夹具/草案诊断必须显式使用 fixture 模式。
+# docs/help 的路径是 P2 冻结值，不得因新增命名空间而改变。
 FORMAL_CORPUS_ROOT = Path("docs/help")
 FORMAL_SOURCE_PREFIX = "docs/help/"
+MODELS_SOURCE_PREFIX = "docs/models/"
+# 容器内默认根目录；可用 KNOWLEDGE_CORPUS_ROOT 覆盖（只影响 docs/models）。
+MODELS_CORPUS_ROOT_DEFAULT = Path("/app/docs/models")
+MODELS_CORPUS_ROOT_ENV = "KNOWLEDGE_CORPUS_ROOT"
 
 MAX_QUERY_CHARS = 500
 MAX_TOP_K = 10

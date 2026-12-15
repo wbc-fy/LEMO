@@ -11,6 +11,9 @@ CONTROL = {c: None for c in range(0x00, 0x20) if chr(c) not in "\n\t"}
 MODEL_SEPARATORS = re.compile(r"[\s/\-_.·•、，,。:：;；|()（）\[\]【】]+")
 LATIN_OR_NUMBER = re.compile(r"[a-z0-9]+")
 CJK_RUN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+# docs/models 的日文名需要单独成词；docs/help 的冻结分词不认识假名，故只在新命名空间
+# 的查询侧使用本规则，不改动冻结的 tokenize/FTS 口径。
+KANA_RUN = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]+")
 # 型号等价：RG-19 / RG_19 / RG/19 / RG·19 与 RG19 视为同一 token。
 # 只认"字母 + 分隔符 + 数字"，不把空格连起来（"MG 3 次" 不生成 mg3）。
 MODEL_COMPOUND = re.compile(r"([a-z]{1,6})[-_/·]([0-9]{1,4})")
@@ -78,6 +81,28 @@ def tokenize(text: str) -> list[str]:
 
 def query_terms(query: str) -> list[str]:
     return tokenize(query)
+
+
+def models_query_terms(query: str) -> list[str]:
+    """docs/models 专用查询分词：在冻结分词基础上补假名 bigram。
+
+    只用于**查询**；索引侧仍用冻结的 `tokenize`，因此 docs/help 的 token/FTS
+    口径与索引版本完全不变。纯日文查询靠该函数拿到非空词元，再走向量召回。
+    """
+    ordered = tokenize(query)
+    seen = set(ordered)
+    for match in KANA_RUN.finditer(normalize(query)):
+        run = match.group(0)
+        candidates = [run] if len(run) == 1 else [run[index : index + 2] for index in range(len(run) - 1)]
+        for token in candidates:
+            if token not in seen:
+                seen.add(token)
+                ordered.append(token)
+    return ordered
+
+
+def contains_kana(text: str) -> bool:
+    return bool(KANA_RUN.search(normalize(text)))
 
 
 def fts_tokens(text: str) -> str:

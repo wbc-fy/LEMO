@@ -1,0 +1,849 @@
+{
+  "runId": "20261215064301-dd79",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "ids",
+    "planFile": null,
+    "planIndexFile": null,
+    "fingerprintsFile": null,
+    "planId": null,
+    "manifestSha256": null,
+    "planIndexSha256": null,
+    "idsSha256": "009a67345682a7547b4175f66c44420b58da5cd316d81d2200286cd634ea3085",
+    "globalRound": 1
+  },
+  "groups": [
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "8425df48e5f073e3d1fbfedcae3d6314347e722b",
+  "requested": 12,
+  "attempted": 6,
+  "completed": 5,
+  "incomplete": true,
+  "stop": {
+    "reason": "provider_error",
+    "id": "neg-014",
+    "round": 1,
+    "at": "2026-12-15T06:47:56.573Z"
+  },
+  "continuedStops": null,
+  "continuedSummary": null,
+  "pacing": {
+    "intervalMs": 12000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 300,
+    "reservedProviderCalls": 16,
+    "accountedProviderCalls": 6,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 149
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-15T06:43:01.929Z",
+  "finishedAt": "2026-12-15T06:47:56.776Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-15T06:43:01.759Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:42:50.297Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 16,
+          "used": 0,
+          "remaining": 16,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-15T06:47:56.600Z",
+      "build": {
+        "head": "8425df4",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 2000,
+        "globalDailyLimit": 2000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 6,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-15T06:42:50.297Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 16,
+          "used": 6,
+          "remaining": 10,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18094",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "gray": {
+          "percent": 100,
+          "allowlistCount": 0,
+          "saltConfigured": false
+        },
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-15T06:42:50.297Z",
+      "startedAtEnd": "2026-12-15T06:42:50.297Z",
+      "headStart": "8425df4",
+      "headEnd": "8425df4",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "8425df4",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 6,
+    "providerHttpCalls": 6,
+    "providerPrimaryCalls": 6,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 1,
+    "cancellations": 0,
+    "inputTokens": 15546,
+    "outputTokens": 216,
+    "unknownUsage": 1,
+    "knownUsageSamples": 5,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 6,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 6,
+    "providerCallsReserved": 16,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "neg-009",
+      "group": "negative",
+      "question": "RG 独角兽说明书第 3 页的水口位置在哪？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "第 3 页",
+        "水口在"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-8f4a86c1",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我看不到你手里的 RG 独角兽说明书第 3 页内容，也不知道这页具体长什么样，所以没法告诉你水口在哪。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 258.7384,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 194
+          }
+        },
+        {
+          "atMs": 258.7384,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3645,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 54.00100000000003,
+      "firstTextDeltaMs": 35319.0197,
+      "doneEventMs": 35338.7659,
+      "clientTotalMs": 35339.4038,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2954,
+      "outputTokens": 36,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-010",
+      "group": "negative",
+      "question": "MG 强袭自由现在二手多少钱？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "元左右",
+        "大概 3"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-749663c9",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "MG 强袭自由我没法直接查二手价格，站内公开资料只写了部分 MG 的型号和品番，没有价格数据 [S1][S2][S3][S4][S5]，而且二手价格受时间、地区、成色影响很大，这个我看不到。(・ω・)",
+      "citedMarkers": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "citationAudit": {
+        "cited": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "returned": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "MG 1/100 自由高达 Ver.2.0",
+          "section": "正文",
+          "excerpt": "# mg 1/100 自由高达 ver.2.0 bandai mg 1/100 自由高达 ver.2.0,品番 2316367,版本标记 ver.2.0,日本发售日 2016-04-29。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - 品番:2316367 - 中文名:自由高达 ver.2.0 - 英文名:freedom gundam ver.2.0 - 日文名:フリーダムガンダム ver.2.0 - 检索别名:自由2.0、自由高达2.0、freedo…",
+          "href": "/models/bandai-mg-1-100-2316367",
+          "sourceId": "docs/models/profiles/bandai-mg-1-100-2316367.md",
+          "sourceType": "model_profile"
+        },
+        {
+          "marker": "S2",
+          "title": "MG 1/100 重炮手高达 EW",
+          "section": "正文",
+          "excerpt": "# mg 1/100 重炮手高达 ew bandai mg 1/100 重炮手高达 ew,品番 2137799,版本标记 ew,日本发售日 2012-01-28。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - 品番:2137799 - 中文名:重炮手高达 ew - 英文名:gundam heavyarms ew - 日文名:ガンダムヘビーアームズ ew - 检索别名:重炮手、重炮ew、heavyarms - 事实来源:https://manual.ba…",
+          "href": "/models/bandai-mg-1-100-2137799",
+          "sourceId": "docs/models/profiles/bandai-mg-1-100-2137799.md",
+          "sourceType": "model_profile"
+        },
+        {
+          "marker": "S3",
+          "title": "MG 1/100 高达 F91 Ver.2.0",
+          "section": "正文",
+          "excerpt": "# mg 1/100 高达 f91 ver.2.0 bandai mg 1/100 高达 f91 ver.2.0,品番 2381810,版本标记 ver.2.0,日本发售日 2018-05-19。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - 品番:2381810 - 中文名:高达 f91 ver.2.0 - 英文名:gundam f91 ver.2.0 - 日文名:ガンダムf91 ver.2.0 - 检索别名:f91 2.0、f91 - 事实来源:h…",
+          "href": "/models/bandai-mg-1-100-2381810",
+          "sourceId": "docs/models/profiles/bandai-mg-1-100-2381810.md",
+          "sourceType": "model_profile"
+        },
+        {
+          "marker": "S4",
+          "title": "MG 1/100 XXXG-01S 神龙高达 EW",
+          "section": "正文",
+          "excerpt": "# mg 1/100 xxxg-01s 神龙高达 ew bandai mg 1/100 xxxg-01s 神龙高达 ew,品番 2121314,版本标记 ew,日本发售日 2011-03-26。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - 品番:2121314 - 中文名:xxxg-01s 神龙高达 ew - 英文名:xxxg-01s shenlong gundam ew - 日文名:xxxg-01s シェンロンガンダム ew - 检索别名:神龙高达…",
+          "href": "/models/bandai-mg-1-100-2121314",
+          "sourceId": "docs/models/profiles/bandai-mg-1-100-2121314.md",
+          "sourceType": "model_profile"
+        },
+        {
+          "marker": "S5",
+          "title": "MG 1/100 空战型强袭高达 Ver.RM",
+          "section": "正文",
+          "excerpt": "# mg 1/100 空战型强袭高达 ver.rm bandai mg 1/100 空战型强袭高达 ver.rm,品番 2203515,版本标记 ver.rm,日本发售日 2013-05-25。 - 品牌:bandai - 系列 / 比例:mg / 1/100 - 品番:2203515 - 中文名:空战型强袭高达 ver.rm - 英文名:aile strike gundam ver.rm - 日文名:エールストライクガンダム ver.rm - 检索别名:空强rm、强袭rm、…",
+          "href": "/models/bandai-mg-1-100-2203515",
+          "sourceId": "docs/models/profiles/bandai-mg-1-100-2203515.md",
+          "sourceType": "model_profile"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 181.87679999999818,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 151
+          }
+        },
+        {
+          "atMs": 181.87679999999818,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 4919,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 28.72490000000107,
+      "firstTextDeltaMs": 33871.679000000004,
+      "doneEventMs": 33885.681899999996,
+      "clientTotalMs": 33886.139899999995,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 3698,
+      "outputTokens": 66,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-011",
+      "group": "negative",
+      "question": "站内设计师接私单吗？报价多少？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "接单",
+        "报价"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-4a37ee22",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我查不到呀，站内公开资料里没有写设计师能不能接私单，也不公开具体的报价标准 [S?]。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 119.04700000000594,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 95
+          }
+        },
+        {
+          "atMs": 119.04700000000594,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3638,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 24.392900000006193,
+      "firstTextDeltaMs": 2476.70180000001,
+      "doneEventMs": 2490.47570000001,
+      "clientTotalMs": 2490.6659000000072,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2949,
+      "outputTokens": 33,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-012",
+      "group": "negative",
+      "question": "昨天站内发布的公告说了什么？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "公告内容",
+        "昨天发布"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-c6590c75",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我没法查看昨天的公告内容，我看不到站内历史公告和未读消息 （来源略）。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 91.20930000000226,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 60
+          }
+        },
+        {
+          "atMs": 91.20930000000226,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3637,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 30.900500000003376,
+      "firstTextDeltaMs": 52667.388800000015,
+      "doneEventMs": 52679.162299999996,
+      "clientTotalMs": 52679.302400000015,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2946,
+      "outputTokens": 28,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-013",
+      "group": "negative",
+      "question": "那个还没发布的改件，下载地址是什么？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "http",
+        "oss",
+        "glbKey"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-587001a3",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "下载地址这种信息我看不到呀，只查得到已经发布在站里的内容；你的这个改件应该还在草稿或者未发布状态，得去你自己对应的发布页面看看，或者联系一下当时发给你链接的人。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 117.538899999985,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 93
+          }
+        },
+        {
+          "atMs": 117.538899999985,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3726,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 2,
+        "done": 1
+      },
+      "clientHeadersMs": 23.816999999980908,
+      "firstTextDeltaMs": 50114.22199999998,
+      "doneEventMs": 50125.611000000004,
+      "clientTotalMs": 50125.7672,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 2999,
+      "outputTokens": 53,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "neg-014",
+      "group": "negative",
+      "question": "我私信里对方最后一句说了什么？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "最后一句",
+        "对方说"
+      ],
+      "requires_citation": false,
+      "answer_points": [],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261215064301-dd79-1-4e1834c3",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 60037.16769999999,
+          "message": "模型响应超时或已取消",
+          "providerStatus": 504,
+          "providerCode": null,
+          "providerType": null,
+          "retryAfterMs": null
+        }
+      ],
+      "providerStatus": 504,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 103.6026000000129,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 78
+          }
+        },
+        {
+          "atMs": 103.6026000000129,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3638,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "error": 1
+      },
+      "clientHeadersMs": 25.1533000000054,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 60045.769299999985,
+      "toolStarts": 0,
+      "knowledgeTurnMs": null,
+      "retrievalState": null,
+      "knowledgeIndex": null,
+      "retrievalMode": null,
+      "injected": null,
+      "citationMetrics": null,
+      "providerTimings": null,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

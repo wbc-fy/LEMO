@@ -1,0 +1,95 @@
+{
+  "batchId": "p2g-final-v2-2026-12",
+  "authorizedProviderCalls": 300,
+  "used": 161,
+  "runs": [
+    {
+      "runId": "20261215060033-7124",
+      "subBatchId": null,
+      "knowledgeMode": "off",
+      "reserved": 2,
+      "providerCalls": 1,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:00:33.030Z",
+      "settledAt": "2026-12-15T06:00:34.963Z"
+    },
+    {
+      "runId": "20261215060136-a394",
+      "subBatchId": null,
+      "knowledgeMode": "off",
+      "reserved": 13,
+      "providerCalls": 11,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:01:36.419Z",
+      "settledAt": "2026-12-15T06:04:04.739Z"
+    },
+    {
+      "runId": "20261215060435-e2df",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 192,
+      "providerCalls": 124,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:04:35.711Z",
+      "settledAt": "2026-12-15T06:38:35.515Z"
+    },
+    {
+      "runId": "20261215063910-4f30",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 24,
+      "providerCalls": 7,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:39:10.651Z",
+      "settledAt": "2026-12-15T06:42:37.913Z"
+    },
+    {
+      "runId": "20261215064301-dd79",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 16,
+      "providerCalls": 6,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:43:01.929Z",
+      "settledAt": "2026-12-15T06:47:56.603Z"
+    },
+    {
+      "runId": "20261215064821-337f",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 10,
+      "providerCalls": 8,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:48:21.920Z",
+      "settledAt": "2026-12-15T06:51:33.196Z"
+    },
+    {
+      "runId": "20261215065201-cbe2",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 5,
+      "providerCalls": 2,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:52:01.918Z",
+      "settledAt": "2026-12-15T06:53:23.679Z"
+    },
+    {
+      "runId": "20261215065347-774c",
+      "subBatchId": null,
+      "knowledgeMode": "answer",
+      "reserved": 4,
+      "providerCalls": 2,
+      "accounting": "server_delta",
+      "callsConfirmed": true,
+      "at": "2026-12-15T06:53:47.209Z",
+      "settledAt": "2026-12-15T06:54:27.273Z"
+    }
+  ]
+}

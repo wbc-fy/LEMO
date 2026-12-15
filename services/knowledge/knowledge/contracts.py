@@ -47,6 +47,24 @@ class RetrieveResponse(BaseModel):
     request_id: str | None = None
 
 
+class SecondaryHealth(BaseModel):
+    """第二库健康快照（只描述该库自己的索引身份，不改变顶层字段语义）。"""
+
+    status: Literal["ok", "degraded"]
+    index_version: str
+    docs: int
+    chunks: int
+    namespace: str
+    mode: str
+    model_revision: str
+    auth_health: str
+    vectors: int
+    model_dim: int
+    retrieval_config_sha256: str
+    retrieval_config_frozen: bool
+    retrieval_engine: str
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     index_version: str
@@ -66,3 +84,6 @@ class HealthResponse(BaseModel):
     retrieval_config_frozen: bool
     retrieval_engine: str
     uptime_s: int
+    # 2026-12-15 双知识库：字段形状向后兼容——上面全部字段仍指主库，
+    # 第二库只在启用时以独立对象出现；关闭时为 null（旧客户端忽略即可）。
+    secondary: SecondaryHealth | None = None

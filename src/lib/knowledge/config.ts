@@ -5,8 +5,10 @@ import "server-only";
  *
  * 三条铁律：
  * 1. **默认全关**：`LEMO_KNOWLEDGE_ENABLED` 不为 `"true"` 时一律 `off`，不发起任何网络请求。
- * 2. **URL 只来自可信服务端配置**：只读 `LEMO_KNOWLEDGE_URL`，绝不接受请求方传入的地址；
- *    只允许 http/https，且拒绝带用户信息的 URL。容器间互访必须用内部服务名（见 P2 审计 §4）。
+ *    第二知识库（`LEMO_KNOWLEDGE_MODELS_URL`）同样受总开关约束，留空即不启用。
+ * 2. **URL 只来自可信服务端配置**：只读 `LEMO_KNOWLEDGE_URL` / `LEMO_KNOWLEDGE_MODELS_URL`，
+ *    绝不接受请求方传入的地址；只允许 http/https，且拒绝带用户信息的 URL。
+ *    容器间互访必须用内部服务名（见 P2 审计 §4）。
  * 3. **模式显式**：`off` / `shadow` / `answer`，未知值一律降级为 `off`（fail closed）。
  */
 
@@ -17,6 +19,26 @@ export const FROZEN_CONFIG_SHA256 = "fbcaa872c8350b23b87d30248967da2844c5f6c7cb5
 export const FROZEN_INDEX_VERSION =
   "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536";
 export const FROZEN_ENGINE = "hybrid";
+/**
+ * docs/models 正式索引（P3 正式接入：175 docs / 245 chunks）。
+ * 与 help 的冻结值分开：一个 index_version 不能同时校验两个库。
+ * 可用 `LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION` 覆盖（回滚/重建索引时）。
+ */
+export const FROZEN_MODELS_INDEX_VERSION =
+  "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.cd21bcb771c0d7a6";
+
+export type KnowledgeExpectation = {
+  configSha256: string;
+  indexVersion: string;
+  engine: string;
+};
+
+/** 第二知识库（models）：独立地址 + 独立索引身份预期。 */
+export type KnowledgeSecondary = {
+  /** 已规范化的服务根地址（无尾部斜杠） */
+  baseUrl: string;
+  expectations: KnowledgeExpectation;
+};
 
 export type KnowledgeConfig = {
   enabled: boolean;
@@ -28,11 +50,12 @@ export type KnowledgeConfig = {
   /** 证据总预算（token），与知识服务内部预算一致 */
   maxEvidenceTokens: number;
   /** 健康核验与版本核对的预期值（可由 env 覆盖，便于灰度切换） */
-  expectation: {
-    configSha256: string;
-    indexVersion: string;
-    engine: string;
-  };
+  expectation: KnowledgeExpectation;
+  /**
+   * 第二知识库（可选，默认 null）。为 null 时行为与单库版本完全一致：
+   * 只走 help，不发任何 models 请求。
+   */
+  secondary?: KnowledgeSecondary | null;
   /** 健康核验缓存有效期（毫秒），默认 60s */
   healthTtlMs: number;
 };
@@ -95,6 +118,25 @@ export function resolveKnowledgeConfig(
   // 未启用、或模式需要服务地址但地址缺失/非法 → 一律 off（fail closed）
   const active = enabledFlag && baseUrl !== null && requested !== "off";
 
+  /**
+   * 第二知识库（models）：URL 缺失/非法 = 不启用（secondary=null），
+   * 此时与单库版本完全一致；启用与否同样受总开关 `LEMO_KNOWLEDGE_ENABLED` 约束。
+   */
+  const modelsBaseUrl = parseKnowledgeUrl(env.LEMO_KNOWLEDGE_MODELS_URL);
+  const secondary: KnowledgeSecondary | null =
+    active && modelsBaseUrl !== null
+      ? {
+          baseUrl: modelsBaseUrl,
+          expectations: {
+            configSha256:
+              (env.LEMO_KNOWLEDGE_MODELS_EXPECT_CONFIG_SHA256 ?? "").trim() || FROZEN_CONFIG_SHA256,
+            indexVersion:
+              (env.LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION ?? "").trim() || FROZEN_MODELS_INDEX_VERSION,
+            engine: (env.LEMO_KNOWLEDGE_MODELS_EXPECT_ENGINE ?? "").trim() || FROZEN_ENGINE,
+          },
+        }
+      : null;
+
   return {
     enabled: active,
     mode: active ? requested : "off",
@@ -103,10 +145,13 @@ export function resolveKnowledgeConfig(
     topK,
     maxEvidenceTokens: DEFAULT_MAX_EVIDENCE_TOKENS,
     expectation: {
-      configSha256: (env.LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256 ?? FROZEN_CONFIG_SHA256).trim(),
-      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? FROZEN_INDEX_VERSION).trim(),
-      engine: (env.LEMO_KNOWLEDGE_EXPECT_ENGINE ?? FROZEN_ENGINE).trim(),
+      /* 空值 = 未覆盖，回落到代码内冻结值（不能用 `??`：compose 透传的空串会保留，
+         把预期值变成 "" 导致健康核验永远 index_mismatch）。 */
+      configSha256: (env.LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256 ?? "").trim() || FROZEN_CONFIG_SHA256,
+      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? "").trim() || FROZEN_INDEX_VERSION,
+      engine: (env.LEMO_KNOWLEDGE_EXPECT_ENGINE ?? "").trim() || FROZEN_ENGINE,
     },
+    secondary,
     healthTtlMs,
   };
 }

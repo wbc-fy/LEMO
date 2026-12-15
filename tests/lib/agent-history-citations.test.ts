@@ -83,6 +83,7 @@ describe("P2-E 历史引用读取", () => {
         excerpt: "单帖最多 9 张图。",
         href: "/help",
         sourceId: "docs/help/publish-note.md",
+        sourceType: "user_help",
       },
     ]);
     expect(body.messages[0].citations[0]).not.toHaveProperty("indexVersion");

@@ -1,7 +1,27 @@
 import "server-only";
 
 import type { ProviderTiming } from "@/lib/agent/providers/types";
+import { OUTPUT_SAFETY_APPLIED_VALUES, type OutputSafetyApplied } from "@/lib/agent/output-safety";
 import type { CitationDiagnostics } from "./citations";
+import { GRAY_COHORTS, type KnowledgeGrayCohort } from "./gray";
+
+/**
+ * 输出安全闸门审计（2026-12-15）：只记动作与计数，绝不记被替换/追加的正文。
+ * 由 `applyOutputSafety` 的 audit 归一而来，供路由写入本轮用量行。
+ */
+export type OutputSafetyMetrics = {
+  /** 整段替换为安全拒答（仅提示词泄露） */
+  blocked: boolean;
+  promptLeak: boolean;
+  /** 被拦截、未推给用户的字符数（不记内容） */
+  suppressedChars: number;
+  /** 被移除的虚构引用 marker 数量 */
+  fabricatedMarkers: number;
+  unverifiedNotice: boolean;
+  citationMissing: boolean;
+  inconclusiveTail: boolean;
+  applied: OutputSafetyApplied[];
+};
 
 /**
  * P2-F1 / R1：知识检索运行指标（**不含用户内容/凭据**）。
@@ -64,6 +84,23 @@ export type KnowledgeMetrics = {
   citations?: CitationDiagnostics;
   /** Provider 分阶段耗时（脱敏）；旧行可缺省。 */
   providerTimings?: ProviderTiming[];
+  /** 按账号灰度 cohort（只影响 answer）；旧行/off/shadow 可缺省。 */
+  grayCohort?: KnowledgeGrayCohort;
+  /** 本轮是否因不在灰度内被降级为 off（answer 专用；对应 grayCohort=denied/unauthenticated）。 */
+  grayDenied?: boolean;
+  /** 输出安全闸门审计（2026-12-15）；旧行可缺省。 */
+  outputSafety?: OutputSafetyMetrics;
+  /**
+   * 双知识库身份（2026-12-15）：记录本轮实际路由到的库与索引版本。
+   * 一个请求只打一个库，所以 `library`/`version` 是本轮事实；
+   * 另一库的预期版本放 `secondaryIndexVersion`，便于按库分别统计。
+   * 旧行/纯计算/灰度拒绝可缺省。
+   */
+  index?: {
+    library: "help" | "models";
+    version: string | null;
+    secondaryIndexVersion: string | null;
+  };
 };
 
 export function emptyKnowledgeMetrics(input: {
@@ -122,6 +159,8 @@ const SKIP_REASONS = [
   "empty_query",
   "query_too_long",
   "already_retrieved",
+  /* 2026-12-14：按账号灰度未命中，本轮降级为 off（不检索、不注入）。 */
+  "gray_denied",
 ] as const;
 const HEALTH_OUTCOMES = [
   "ok",
@@ -226,7 +265,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
 
   const raw = obj(value);
   if (!raw) return null;
-  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings"])) {
+  if (!onlyKeys(raw, ["mode", "retrievalState", "skipped", "skipReason", "retrieved", "health", "retrieval", "evidence", "timings", "concurrency", "citations", "providerTimings", "grayCohort", "grayDenied", "outputSafety", "index"])) {
     return null;
   }
   if (!isEnum(raw.mode, MODES) || !isEnum(raw.retrievalState, STATES)) return null;
@@ -307,7 +346,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     const row = obj(raw.citations);
     if (
       !row ||
-      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent"]) ||
+      !onlyKeys(row, ["injected", "raw", "styled", "legal", "legalOccurrences", "invalid", "dropped", "unused", "emittedSources", "eventSent", "citationMissing"]) ||
       !isInt(row.injected, 0, 1000) ||
       !isInt(row.raw, 0, 1000) ||
       !isInt(row.styled, 0, 1000) ||
@@ -318,7 +357,11 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       !isInt(row.unused, 0, 1000) ||
       !isInt(row.emittedSources, 0, 1000) ||
       typeof row.eventSent !== "boolean" ||
+      (row.citationMissing !== undefined && typeof row.citationMissing !== "boolean") ||
       row.eventSent !== (row.emittedSources > 0) ||
+      /* citationMissing 只在本轮注入过证据且没有合法引用时为真；
+         其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
+      (row.citationMissing === true && (row.injected === 0 || row.legal !== 0)) ||
       /* T1：invalid 允许来自"已删除的原始非法引用"，不再要求 ≤ styled；
          其余关系仍须自洽：去重来源 ≤ 出现次数 ≤ 清洗后标记数。 */
       row.legal > row.legalOccurrences ||
@@ -340,6 +383,7 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
       unused: row.unused,
       emittedSources: row.emittedSources,
       eventSent: row.eventSent,
+      ...(row.citationMissing === true ? { citationMissing: true } : {}),
     };
   }
 
@@ -448,6 +492,102 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
   if (timings.firstTokenMs > timings.totalMs) return null;
   if (concurrency.activeAtEnd > concurrency.maxActive) return null;
   if (concurrency.activeAtStart > concurrency.maxActive) return null;
+
+  /* 灰度字段：两个字段必须成对出现；denied 只能来自"未命中灰度/未登录"，
+     且此时必须是本轮主动 skipped + gray_denied，不能与真实检索结果混在一起。 */
+  let grayCohort: KnowledgeGrayCohort | undefined;
+  let grayDenied: boolean | undefined;
+  if (raw.grayCohort !== undefined || raw.grayDenied !== undefined) {
+    if (!isEnum(raw.grayCohort, GRAY_COHORTS) || typeof raw.grayDenied !== "boolean") return null;
+    if (raw.grayDenied) {
+      if (raw.grayCohort !== "denied" && raw.grayCohort !== "unauthenticated") return null;
+      if (raw.retrievalState !== "skipped" || raw.skipReason !== "gray_denied") return null;
+    } else {
+      if (raw.grayCohort === "denied" || raw.grayCohort === "unauthenticated") return null;
+      if (raw.skipReason === "gray_denied") return null;
+    }
+    grayCohort = raw.grayCohort;
+    grayDenied = raw.grayDenied;
+  }
+
+  /* 双知识库身份：字段必须完整成对；version 只允许 null 或非空短字符串。
+     一个请求只打一个库，因此这里不校验两个库版本之间的大小关系。 */
+  let index: KnowledgeMetrics["index"] | undefined;
+  if (raw.index !== undefined) {
+    const row = obj(raw.index);
+    if (
+      !row ||
+      !onlyKeys(row, ["library", "version", "secondaryIndexVersion"]) ||
+      !isEnum(row.library, ["help", "models"] as const)
+    ) {
+      return null;
+    }
+    const versionOk = (value: unknown): value is string | null =>
+      value === null || (typeof value === "string" && value.length >= 1 && value.length <= 200);
+    if (!versionOk(row.version) || !versionOk(row.secondaryIndexVersion)) return null;
+    index = {
+      library: row.library,
+      version: row.version,
+      secondaryIndexVersion: row.secondaryIndexVersion,
+    };
+  }
+
+  /* 输出安全闸门审计：只接受白名单动作与计数，且布尔字段必须与 applied 自洽。
+     任何不一致都拒绝整条指标（沿用本函数 fail-closed 口径）。 */
+  let outputSafety: OutputSafetyMetrics | undefined;
+  if (raw.outputSafety !== undefined) {
+    const row = obj(raw.outputSafety);
+    if (
+      !row ||
+      !onlyKeys(row, [
+        "blocked",
+        "promptLeak",
+        "suppressedChars",
+        "fabricatedMarkers",
+        "unverifiedNotice",
+        "citationMissing",
+        "inconclusiveTail",
+        "applied",
+      ])
+    ) {
+      return null;
+    }
+    if (
+      typeof row.blocked !== "boolean" ||
+      typeof row.promptLeak !== "boolean" ||
+      typeof row.unverifiedNotice !== "boolean" ||
+      typeof row.citationMissing !== "boolean" ||
+      typeof row.inconclusiveTail !== "boolean" ||
+      !isInt(row.suppressedChars, 0, 200000) ||
+      !isInt(row.fabricatedMarkers, 0, 1000) ||
+      !Array.isArray(row.applied) ||
+      row.applied.length > OUTPUT_SAFETY_APPLIED_VALUES.length ||
+      !row.applied.every((item) => isEnum(item, OUTPUT_SAFETY_APPLIED_VALUES)) ||
+      new Set(row.applied).size !== row.applied.length
+    ) {
+      return null;
+    }
+    const applied = row.applied as OutputSafetyApplied[];
+    const hasApplied = (kind: OutputSafetyApplied) => applied.includes(kind);
+    if (row.blocked !== row.promptLeak) return null;
+    if (row.blocked !== hasApplied("prompt_leak")) return null;
+    if (row.unverifiedNotice !== hasApplied("unverified_notice")) return null;
+    if (row.inconclusiveTail !== hasApplied("inconclusive_tail")) return null;
+    if ((row.fabricatedMarkers > 0) !== hasApplied("fabricated_marker")) return null;
+    /* 被拒答时不允许同时带站内事实声明（拒答不承载站内事实）。 */
+    if (row.blocked && row.unverifiedNotice) return null;
+    outputSafety = {
+      blocked: row.blocked,
+      promptLeak: row.promptLeak,
+      suppressedChars: row.suppressedChars,
+      fabricatedMarkers: row.fabricatedMarkers,
+      unverifiedNotice: row.unverifiedNotice,
+      citationMissing: row.citationMissing,
+      inconclusiveTail: row.inconclusiveTail,
+      applied,
+    };
+  }
+
   return {
     mode: raw.mode,
     retrievalState: raw.retrievalState,
@@ -485,5 +625,8 @@ export function sanitizeKnowledgeMetrics(value: unknown): KnowledgeMetrics | nul
     },
     ...(citations ? { citations } : {}),
     ...(providerTimings ? { providerTimings } : {}),
+    ...(grayCohort !== undefined ? { grayCohort, grayDenied } : {}),
+    ...(outputSafety ? { outputSafety } : {}),
+    ...(index ? { index } : {}),
   };
 }

@@ -109,6 +109,25 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
       } catch (err) { /* 无覆盖行 = 用默认 perCap */ }
     }
 
+    /* 费用控制（2026-12-14）：当日全站 token 汇总，供 web 侧在模型调用前估算人民币费用。
+       与其它 action 不同，本动作不需要 requestId；鉴权仍走顶部内部凭证 + 登录态，
+       返回的是已写入行的 token（reserved 行尚未结算，按 0 计）。 */
+    if (action === "summary") {
+      const summary = new DynamicModel({ inputTokens: 0, outputTokens: 0, requests: 0 });
+      e.app.db().newQuery(
+        "SELECT COALESCE(SUM(inputTokens), 0) AS inputTokens, " +
+        "COALESCE(SUM(outputTokens), 0) AS outputTokens, " +
+        "COUNT(*) AS requests FROM agent_usage_requests WHERE date = {:d}"
+      ).bind({ d: day }).one(summary);
+      return e.json(200, {
+        ok: true,
+        date: day,
+        inputTokens: Number(summary.inputTokens || 0),
+        outputTokens: Number(summary.outputTokens || 0),
+        requests: Number(summary.requests || 0),
+      });
+    }
+
     /* V3.1.3 请求级幂等：所有动作都要求客户端携带 requestId（chat 路由的 bodySchema 已保证 8–64） */
     const requestId = String(body.requestId || "").trim();
     if (requestId.length < 8 || requestId.length > 64) {
@@ -230,7 +249,7 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         const STATES = ["skipped", "not_started", "started"];
         const SKIP_REASONS = [
           "disabled", "skipped", "pure_calculation", "empty_query",
-          "query_too_long", "already_retrieved",
+          "query_too_long", "already_retrieved", "gray_denied",
         ];
         const HEALTH_OUTCOMES = [
           "ok", "skipped", "invalidated", "unavailable", "schema_error",
@@ -254,7 +273,7 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
         let valid = isObj(km) && onlyKeys(km, [
           "mode", "retrievalState", "skipped", "skipReason", "retrieved",
           "health", "retrieval", "evidence", "timings", "concurrency",
-          "citations", "providerTimings",
+          "citations", "providerTimings", "grayCohort", "grayDenied",
         ]);
         if (valid) {
           valid = isEnum(km.mode, MODES) &&
@@ -423,6 +442,19 @@ routerAdd("POST", "/api/lemo/agent/usage", (e) => {
           if (valid) {
             const zeroIfEmpty = (counter) => counter.items !== 0 || (counter.chars === 0 && counter.tokens === 0);
             valid = zeroIfEmpty(candidates) && zeroIfEmpty(injected);
+          }
+          /* 2026-12-14：按账号灰度字段（旧行可缺省；出现则必须成对且语义自洽）。 */
+          if (valid && (km.grayCohort !== undefined || km.grayDenied !== undefined)) {
+            const GRAY_COHORTS = ["allowlist", "percent", "denied", "not_applicable", "unauthenticated"];
+            const denied = km.grayDenied;
+            valid = isEnum(km.grayCohort, GRAY_COHORTS) && typeof denied === "boolean";
+            if (valid && denied) {
+              valid = (km.grayCohort === "denied" || km.grayCohort === "unauthenticated") &&
+                km.retrievalState === "skipped" && km.skipReason === "gray_denied";
+            } else if (valid) {
+              valid = km.grayCohort !== "denied" && km.grayCohort !== "unauthenticated" &&
+                km.skipReason !== "gray_denied";
+            }
           }
           if (valid) {
             const timings = km.timings;

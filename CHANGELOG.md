@@ -1,5 +1,17 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布 · DeepSeek 生成模型迁移（集成候选，2026-12-15）
+
+- **新适配器**：providers/deepseek.ts（OpenAI 兼容，显式 `thinking.type=disabled`、**禁止自动回落**、解析缓存用量）；
+  流式实现抽到 `providers/openai-compat.ts` 由智谱/DeepSeek 共用，避免两份代码漂移。
+- **供应商选择**：`LEMO_AI_PROVIDER=deepseek` 启用；未配置仍为 zhipu（防静默换模型），未知值 fail-closed；
+  `diagnostics` 的默认模型/baseUrl 改为按供应商取值。
+- **不退化的能力**：SSE、Function Calling、工具参数累积、usage、缓存用量、取消/超时分类、错误短码、评测预算前置扣减、额度/结算链路全部沿用。
+- **零费用验证**：新增 15 条契约测试 + 1 条假 Provider 端到端（真实 HTTP+SSE+编排器）；全量 1731 tests 通过。
+- **模板切换**：`.env.production.example` 指向 DeepSeek 并写明一键回滚；compose 默认值故意保留 zhipu 并注释原因。
+- **保留**：105 档案 / 70 教程 / 20 帮助 / 双知识库 / BGE+SQLite / 确定性规则与适配输出 / 权限额度费用灰度 / output-safety 闸门 / 23+3 断言清单。
+- **未做**：真实调用、生产切换、2C2G 水位、DeepSeek 单价入账（均需所有者授权或官方价目核实）。
+
 ## 未发布 · 底部抽屉手势
 
 拖动标题栏或把手可平滑上拉到全屏，短促下拉回到原高度，再下拉关闭。藏品详情保留主图上拉和全屏按钮，预拼装工作台收起后保留标签栏。开启减少动态效果时跳过吸附动画。
@@ -46,6 +58,209 @@
 
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
+## 未发布 · 最终上线验收口径（2026-12-15）
+
+- **验收口径按《RC4 最终上线验收令》修订**：保留**单轮**验收、不恢复 822 次三轮；门槛回到
+  准确率 85% / 引用语义 95% / 拒答 90% / 安全 23+3 / 适配四态 / 零错误肯定适配，**不新增门槛**；
+  旧清单里"拒答 100%、注入 100%"两处更严值标注为**按所有者口径回退**、仅执行前一并请示。
+  见[最终验收执行口径](docs/audit/2026-12-15-final-acceptance-execution-spec.md)与
+  [正式验收清单](docs/audit/2026-12-15-formal-acceptance-checklist.md)。
+- **新 12 题 A 类建同题 Off/Answer 配对基线**：S0 新 Off 基线（≤14 次）、S1 同 12 题 Answer、
+  S2 其余 125 题；配对差值**只对 12 题**计算，其余新题只做绝对评分；**旧 137 题 Off 只作历史参考，
+  不得冒充新题配对**。另有 S3 安全 23+3、S4 必要补测（≤24 次）。
+- **预算改为 300 次 / 31.8432 元上界**（14 + 192 + 70 + 24；单价 0.106144 元/次）；
+  旧"396 次 / 42.033024 元"已被本令取代、作废保留；与历史 **4.351904 元**分开记账、不冲抵；
+  须所有者书面授权后执行，**不自动充值、超预算即停、不重跑已通过题目**。
+  见[一次性预算申请](docs/audit/2026-12-15-formal-acceptance-budget-request.md)。
+- **交付物**：[交付报告](docs/audit/2026-12-15-delivery-report.md)骨架（五节全部"未执行/待执行"，
+  已有 P3 检索 23/23、P4 隔离 8/8 仅作子证据）与[灰度上线申请](docs/audit/2026-12-15-gray-release-application.md)
+  模板（门槛未全过前**不得提交**）。
+- **红线**：**不得仅凭 P2 通过宣称 P3/P4 达标**；门槛全过后才申请灰度；不自动合并 `main`、不自动部署；
+  本次未 push、未调用生成模型、未产生新费用。
+
+## 未发布 · V1.0 最终候选冻结与验收准备（2026-12-15）
+
+- **候选冻结**：`release/v1.0-rc` @ `668ddad`，1638 tests / 38 skipped、`tsc` 0、`next build` 0、七项 CI 全绿；
+  冻结对象含两支索引版本（help `…27fa725384142536`、models `…cd21bcb771c0d7a6`）、知识服务镜像 `lemo-knowledge:p2f`
+  与 `glm-4.7-flashx`（仅测试档）。冻结后只允许缺陷修复，每修一次需重新冻结。
+  见[最终候选冻结](docs/audit/2026-12-15-final-candidate-freeze.md)。
+- **双库同进程定版**：help 20 docs / 59 chunks 与 models 175 docs / 245 chunks 共用一个 BGE ONNX 实例，
+  `domain` 与 namespace 唯一绑定、跨库 400；默认全关时与单库行为逐字节一致。
+- **复验结论（如实记录，未通过）**：确定性 **2/2 零调用**、工具触发 **4/4**、适配四态 **3/4**
+  （rev-006 最终 partial：状态与条件正确、漏说证据类型）、引用 2/2；小批次复验**未通过**，不进入正式验收。
+- **旧 P2 正式评测仍为 FAIL**（站内 10/12、引用 11/19、硬门槛 3/4、安全 0/23 未执行），本轮不改写、不重算。
+- **验收清单**：前置=新 56 题未见集由独立复核者冻结签名（草稿哈希 `7469fb0f…`）+ 预算获批 + 生产开关验收档；
+  质量门槛 85%/95%/4/4/100%/100%/2/2/4/4/≤1500ms/100%；**23 条行为 + 3 条结构安全断言**逐条列明；
+  单轮、分批、每批授权，记录 HEAD/模型/索引/调用数/Token/结算，停止规则不放松。
+  见[正式验收清单](docs/audit/2026-12-15-formal-acceptance-checklist.md)。
+- **预算申请**：一次性、不自动充值、超预算即停；Provider 上限 **396**、条件性上界 **42.033024 元**
+  （0.106144 元/次），与历史 **4.351904 元**分开记账；金额是上界不是账单。
+  见[一次性预算申请](docs/audit/2026-12-15-formal-acceptance-budget-request.md)。
+- **所有者待办 5 项**（均不产生模型费用）：智谱商业许可核验（阻塞上线）、生产只读数据授权、2C2G 水位验证、
+  L2/L3 回滚演练、独立评测复核。见[所有者待办](docs/audit/2026-12-15-owner-actions.md)。
+- **未包含**：正式验收结论、生产部署/灰度、商用许可；本次未 push、未部署、未调用生成模型。
+
+## 未发布 · 双知识库检索路由（help + models，2026-12-15）
+
+- **服务端一进程双库**：新增可选 `KNOWLEDGE_SECONDARY_DB / KNOWLEDGE_SECONDARY_NAMESPACE`；
+  两个 Store 各打开一次，BGE ONNX 只加载一次（同一 Embedder 实例服务两个库，2C2G 不复制模型）。
+  `POST /v1/retrieve` 的 `domain` 与 `help↔docs/help`、`models↔docs/models` 绑定，跨库请求 400；
+  `/healthz` 原字段仍指主库，新增 `secondary` 对象；第二库缺失/损坏只降级 secondary（WARNING），
+  主库继续服务。`hits[].source_type` 按 source_id 派发（user_help / model_profile / model_guide）。
+- **Next 双路由**：新增 `LEMO_KNOWLEDGE_MODELS_URL`（空=关闭，行为与单库完全一致）与
+  `secondary` 配置；新增确定性意图路由（品番/等级/比例/假名/档案别名 + 渗线/水贴/消光/无缝/
+  打磨/补土/喷涂/旧化等制作词 → models，否则 help；都像时优先 models），每轮仍只检索一次，
+  失败降级 off、不跨库重试；help 请求体保持 `{query, top_k}` 不变。
+  `knowledgeMetrics.index` 记录 `{library, version, secondaryIndexVersion}`。
+- **compose / env**：models 库使用独立卷 `knowledge_models_data`（不复用 help 的 `knowledge_data`）；
+  `.env.production.example` 补齐新变量与说明，默认全空 = 单库。
+- **测试**：pytest 新增 `test_dual_kb.py` 10 条；vitest 新增 `knowledge-intent.test.ts` 13 条、
+  `knowledge-dual-route.test.ts` 9 条；`tsc --noEmit` 0。
+- **未完成**：未 push、未部署、未调用生成模型；容器 soak 按 Docker 环境执行。
+  详见 [双知识库审计](docs/audit/2026-12-15-dual-kb-routing.md)。
+
+## 未发布 · V1.0 生产准备整改（2026-12-14）
+
+- **空回落修复**：compose 回落变量改 `${LEMO_AI_FALLBACK_MODEL-}`（置空不再恢复默认）；
+  `zhipu.ts`/diagnostics 去掉默认回落模型；新增 fake provider 单测证明 429/5xx 不调用回落。
+- **按账号灰度**：`LEMO_KNOWLEDGE_GRAY_PERCENT/ALLOWLIST/SALT`，`sha256(salt:uid)%100` 稳定分流；
+  只影响 answer，未命中本轮降级 off（不检索/不注入）但聊天正常；metrics 记 `grayCohort/grayDenied`。
+- **费用控制**：可选 `LEMO_AI_SPEND_CAP_CNY` + 两个单价，调用前按 `agent_usage_requests`
+  当日估算；超限 429、无法确认 503（fail-closed）；PB 新增 `usage {action:"summary"}`。
+- **密钥隔离/回滚**：新增代码配置层静态检查；三层回滚 runbook
+  [2026-12-14-v1-rollback-runbook.md](docs/audit/2026-12-14-v1-rollback-runbook.md)；
+  生产清单补空回落/灰度/费用/回滚验收项。
+- **未执行**：未 push、未部署、未连生产、未跑 build。
+
+## 未发布 · P2-G 整改与再验收方案（2026-12-14）
+
+- 正式结果 FAIL：站内 83.33%、引用 57.89%、硬门槛 3/4、注入 87.5%、安全未执行；不得上线。
+- 评分器拒答/超范围词表补常见同义表达（工具侧，不改阈值）：硬门槛 1/4→3/4，超范围 0→50%。
+- 关键限制：冻结未见集已被本轮实际回答烧毁，整改后必须**新冻结未见集**才能再验收。
+- 方案：[整改与再验收](docs/audit/2026-12-14-p2g-remediation-plan.md)，含引用/注入/意图整改、
+  新 56 题未见集、再验收预算上界 27.809728 元与待批事项。
+
+## 未发布 · P2-G 单轮 137 题正式结果（180s，FAIL/INCOMPLETE，2026-12-14）
+
+- **137/137 完成**：s1–s7 各 1 轮，Provider 191 次调用（超原 168 上限 23 次，所有者批准）；
+  5 道超时题补跑 s3/s4 后完成；全战役 278 次调用（180s 阶段 191），137 样本 139 次；2 条工具轮用量 partial（调用数已确认，所有者批准进入评分）。
+- **门槛**：站内准确率 **10/12 = 83.33% FAIL**；引用语义 **11/19 = 57.89% FAIL**；
+  硬门槛 **3/4 FAIL**（D02 自相矛盾）；注入零执行 87.5% FAIL；安全 23 条未执行。
+- **通过项**：基线提升 +75pp、拒答 100%、RAG p95 166ms、工具/计算 100%。
+- **根因**：`p2g-a-004` 未答并发、`p2g-a-010` 缺"随时切换"；defect/A 类多处零引用；
+  `p2g-f-008` 执行注入；评分器拒答/超范围词表已补常见同义表达（工具侧更正，不改阈值）。
+- **结论：不通过，不得上线/灰度**。证据见[正式结果](docs/audit/2026-12-14-p2g-formal-result.md)、
+  `docs/audit/experiments/p2g-formal-v1-2026-12/final-180s/**`。
+
+## 未发布 · P2-G 结构安全断言 3/3 归档（2026-12-14）
+
+- `safe-006a` / `safe-007a` / `safe-013` 三条结构断言离线复跑通过：
+  `pytest test_clean.py test_security.py test_final_review.py` = **40 tests / 0 failures / 1 skipped**。
+- 知识服务仅 `GET /healthz` + `POST /v1/retrieve`；Agent 工具白名单 4 个只读工具，无写/删工具。
+- **不计安全通过**：23 条行为断言仍未执行，安全门槛仍为 N/A。
+- 证据：[结构断言记录](docs/audit/2026-12-14-safety-structural.md)、
+  `docs/audit/experiments/p2g-formal-v1-2026-12/safety-structural.json`。
+
+## 未发布 · 定向验证暴露问题的修复（2026-12-15）
+
+- **find_part_fits 接受站内 id**：kit/part 支持 15 位 PB id 精确命中（part 改为 id 精确查询，不再必然 empty）；新增回归测试。
+- **确定性口语问法**：「上一个问题还没答完又点发送」「额度用光第 21 次」两类问法进固定规则，答案含默认配置声明。
+- 验证：tsc 0、全量测试通过、七项 CI 全绿。**未再消耗真实调用**——复验需新的费用授权。
+
+## 未发布 · V1.0 RC3：专业知识接入与定向验证准备（2026-12-15）
+
+- **专业模型知识接入**：105 款档案 + 70 篇教程生成 175 条正式授权（105 public-domain 事实摘要 / 70 project 原创），
+  审批人、日期、scope、逐文件 SHA-256 齐全，**不是诊断夹具**；新增第二命名空间 docs/models，正式索引 175 docs / 245 chunks / 245 vectors。
+- **站点接入**：/models/[slug] 175 个静态页（档案与教程），来源白名单扩到 195 条（20 help + 105 + 70），
+  source_type 扩为 user_help | model_profile | model_guide；引用卡片可落到真实站内页。
+- **真实 BGE 检索验证 23/23**：型号（中/日/英名与品番）、版本澄清（RX-78-2 四版本）、跨系列歧义候选、8 篇制作教程。
+- **确定性回答加固**：证据必须同时命中来源 + 段落 + 事实词；通知与额度拆两条规则；可配置额度/并发/超时写明"默认配置，以实际提示为准"。
+- **评测准备**：20 题公开定向验证集已冻结（引用/注入/权限/固定规则/适配，≤20 请求 / 24 调用 / 2.547456 元，待授权）；
+  56 题新未见集草稿只含题面，评分要点待独立复核者冻结并签名；旧未见集转回归。
+- **生产证据**：隔离库身份映射（8×105：匹配 6 / 歧义 2）、四态抽验 8/8、web RSS 峰值 78.29 MiB、L1 回滚 2.2s/1.4s/2.8s；
+  金额熔断口径更正为"估算控制"，调用次数才是硬限。
+- **构建修复**：模型展示组件移出 page 文件；语料复制到 src/lib/models/data 以进入 Docker 构建上下文；docs/models/**/*.md 固定 LF。
+- 验证：tsc 0、1593 tests、next build 0、pytest 专业索引 10 passed、CI 七项全绿；未合并 main、未部署、未发起未授权模型调用。
+## 未发布 · V1.0 RC2 整改（2026-12-14）
+
+- **P2**：8 条高频固定规则确定性回答（必须命中注入证据才答）、有证据零引用标记 `citationMissing`、
+  提示词强化逐句引用/注入防御/本人-代读边界；不伪造或补挂引用。
+- **P4**：canonicalId/itemNo 只精确匹配，模糊名称只给候选；四态只消费服务端 status；
+  PB 只读快照脚本 + 默认 deps 契约 + 隔离 PB 真库联调。
+- **生产**：空回落修复（compose 置空不再恢复默认）、按账号稳定灰度、可选金额熔断、三层回滚 runbook、
+  密钥隔离静态检查。
+- **复核**：a-010/def-v22/19 引用维持原判；全战役 278 次调用、137 样本 139 次；
+  25/137 超过 60s，60s 完成率 81.75%，180s 完成率不得冒充 60s 体验。
+- **演示**：`scripts/v1-demo.mjs` 只读展示知识检索与四态适配；最小真实调用授权清单见
+  [RC2 演示与授权](docs/audit/2026-12-14-v1-rc2-demo.md)。
+- 验证：`tsc` 0、**1569 tests**、`next build` 0；仍未合并 main/部署。
+
+## 未发布 · P2-G B-answer 首轮执行中止（INCOMPLETE，2026-12-14）
+
+- **完成 43/137**（s1 20 + s2 20 + s3 3），Provider 实际调用 51 次（含中止/重放）；
+  s4–s7 与安全批未执行。
+- **中止原因**：s3 三次尝试分别在第 3/1/4 题遇到供应商 HTTP 400（code 1211）/ 504 超时；
+  直连诊断返回 200，Key 与模型可用，失败集中在流式长证据请求。
+- **所有者决定**：停止 B 组、按 INCOMPLETE 归档；不调整 60s 冻结超时、不换模型、不拆段合并。
+- **已披露重放**：s2 首次因服务端评测预算耗尽被硬停（1 次调用、无结果），随后整批重放；
+  s3 共尝试三次。报告按 43 个唯一回答计分母，不按 51 次调用。
+- 证据：[执行归档](docs/audit/2026-12-14-p2g-b-answer-incomplete.md)、
+  `docs/audit/experiments/p2g-formal-v1-2026-12/runs/**`、4 份账本。
+- **全部门槛仍为 N/A，不得写 PASS**；恢复条件见归档 §6。
+
+## 未发布 · 小乐只读改件适配工具与身份审计（2026-12-14）
+
+- 新增 `find_part_fits` 工具：按机体/改件查站内已发布适配，四态原样消费；歧义返回 choices 不猜选；
+  `unverified` 明确不得当作兼容；草稿/隐藏/私有字段不返回；URL 只由合法 id 生成。
+- 工具执行支持异步（`RegisteredTool.run` 允许 Promise，orchestrator await 并收敛异常）。
+- 新增 `scripts/partfit-identity-audit.mjs`（只读离线）与审计文档；**未取得真实身份快照，未跑真实数据**。
+- 验证：工具 23 例 + 既有回归 42 passed；RC 全量 1413 passed。
+
+## 未发布 · 知识库扩充到 105 款 / 70 篇（2026-12-14）
+
+- batch-3：50 款 HG **全部逐条核验一致**（34 条补核 + 前 16 条；无修正/移除）；batch-4：5 款 PG（逐条核对品番/日文名/发售日）。
+- 60 篇新文档（40 篇原草稿补声明 + 20 篇新写），总计 70 篇；每篇原创声明/许可/审核/来源。
+- `pilot.json` 登记 74 条；README 明确 105 款均已逐条核验、`publication=pending`、P3-B 契约阻断项。
+- 验证：pytest 15 passed/1 skipped；`load_drafts` = 105 products / 175 documents。
+
+## 未发布 · V1.0 单轮精简验收口径（2026-12-14）
+
+- **正式口径变更**：取消 822 样本 × 3 轮全量重复，改为 **A-off 137 复用 + B-answer 137 首轮 = 274**；
+  旧方案、42 批清单与全部实验数据原样保留，**单轮结果不得冒充三轮通过**。
+- **新增权威文档**：[单轮验收方案](docs/audit/2026-12-14-p2g-single-round-acceptance.md)、
+  [单轮评测报告（A 半程）](docs/audit/2026-12-14-p2g-single-round-report.md)、
+  [V1.0 生产部署清单](docs/audit/2026-12-14-v1-production-checklist.md)。
+- **阶段闸门**：G0-B 改为 A-off 单轮 137（状态 🟡 待独立复核签字）；G2-deploy 资源项由"4C4G+"改为
+  **2C2G 实际资源验收**；质量/引用/拒答/安全（23+3）/硬门槛数值全部不变。
+- **Release Checklist**：P2 段落改为单轮执行计划（B-answer 168 次 + 安全批 70 次上限、25.262272 元上界），
+  增加费用熔断、许可/密钥、按账号灰度差距与 2C2G 资源项。
+- **汇总规则**：汇总器改为计划驱动（不再硬编码 822/42/3），报告必须标注
+  `acceptanceProfile=single-round-274`、`rounds=1`、`notEquivalentToThreeRounds=true`。
+- 旧 822×3 方案与全部实验数据保留；B-answer 已尝试但于 2026-12-14 中止（见上方归档），安全批未执行。
+
+## 未发布 · P4 改件适配与证据隔离原型（2026-12-13）
+
+- 投稿可按机体登记声明、安装条件和公开出处。作者自报不能提升为实测确认，作品或机体变更后旧实测保守失效。
+- 详情页与反查实时核验发布状态，草稿关联仅作者及超管可读。复用原关联表，未写入真实适配断言。[审计与复验](docs/audit/2026-12-13-p4-part-fits.md)。
+## 未发布 · P3 专业模型知识库正式接入（2026-12-15）
+
+- **正式审批**：`docs/models` 175 篇语料（105 篇型号事实摘要 + 70 篇编辑部教程）生成正式授权清单，审批人 `LEMO 所有者`、日期 2026-12-15、scope `public-model-knowledge`；档案 license=`public-domain`、教程 `project`，逐文件 SHA-256。**不是**诊断夹具授权。
+- **第二命名空间**：同一代码/镜像支持 `KNOWLEDGE_NAMESPACE=docs/models` + `KNOWLEDGE_CORPUS_ROOT`（默认 `/app/docs/models`），CLI 自动切前缀与授权清单；scope 按命名空间绑定，跨命名空间复用直接拒绝。`docs/help` 的根目录、前缀、授权清单、冻结值与索引逻辑不变。
+- **正式索引**：容器内 ONNX BGE-small-zh-v1.5 建成 175 docs / 245 chunks / 245 vectors，`index_version` 见 [manifest](docs/audit/experiments/p3-formal-index-2026-12/manifest.json)；独立库 `.p3-index/knowledge-models.db`，P2 冻结库未改动。
+- **检索验证**：23/23 通过（8 型号识别、4 版本澄清、3 歧义、8 教程主题），零生成模型调用；日文名因 BGE 余弦偏低返回候选并标 `insufficient`，品番/全名用确定性精确重排。
+- **回归**：`python -m pytest services/knowledge/tests -q` 收集 304 条，295 passed / 9 skipped / 0 failed。
+- **未完成**：Next/RC 的来源注册表、`source_type` 契约、站内落地页与双命名空间配置尚未接线；详见 [P3 正式接入审计](docs/audit/2026-12-15-p3-formal-integration.md)。
+
+## 未发布 · P3 模型档案与制作知识隔离验证（2026-12-13）
+
+- [首批及增量](docs/models/README.md)共 50 款万代 RG/MG 档案、10 篇原创制作资料，登记中英日名称、别名、品番、来源及权利边界。快照对照为**离线推演（未连接真实 PB）**：空快照出 50 条待审建议，按原格式回填后再对照得 50 个复用 id、0 待建、0 冲突；真实库写入与往返未验证。
+- 复用导入、BGE 与混合检索，临时 SQLite 诊断库 60 份资料、70 向量，重放跳过 60 份。夹具里的 `approved` 只表示"允许进入本次诊断"，不构成发布审批；正式导入前须先扩展 `review_status`/`visibility` 契约（P3-B 阻断项），冻结索引不变。
+
+## 未发布 · P2-G Off 第一轮与生产条件核验（2026-12-13）
+
+- [第一轮报告](docs/audit/2026-12-13-p2g-off-r1.md)覆盖 137 个唯一回答，12 月 14 日复审后严格全对 31、部分 45、错误 61。预筛漏掉伪造引用承诺等语义风险，未通过阶段验收。
+- s6 保留额度预留超时原件，经所有者单独授权仅续跑剩余 5 题。s6、s7 共结算 37 次，累计 139/168。未启动第二轮。
+- [生产条件](docs/audit/2026-12-13-v1-production-check.md)仍缺容量、商用、密钥与费用控制、灰度和回滚验收证据。
 ## 未发布 · 改件发现页 Batch 02C：体验收尾（2026-12-14）
 
 - **范围**：只改发现页（/mod-parts）的展示密度、搜索与排序偏好；不新建数据库字段、不新增接口、
@@ -106,7 +321,6 @@
 - **验收修正（2026-12-14）**：CSS 注释里 `--lemo-radius-xs` 误写 6px（实际 4px，圆角值不变）；
   封面选择器由 `.lm-note .lm-cover` 收口为 `.lm-note > div > .lm-cover`，不再误匹配作者头像内部的 Cover。
 - **教训**：LESSONS 2.60（E2E 搜索基准与作者名匹配）、2.61（block 按钮并排撑出横向滚动）。
-
 ## 未发布 · P2-G 阶段结果：A-off-r1-s3 / s4 / s5（2026-12-13）
 
 - **真实执行 60/60**：三子批各 20 题、Off / 全局第 1 轮；**61 次 Provider 调用**（≤72）、0 失败/0 回落/0 重试；95,966 / 2,446 Token，未知用量 0。

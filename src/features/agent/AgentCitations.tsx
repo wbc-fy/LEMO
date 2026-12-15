@@ -68,7 +68,7 @@ export default function AgentCitations({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                打开帮助页面
+                {citation.sourceType === "user_help" ? "打开帮助页面" : "打开资料来源"}
               </a>
             </li>
           ))}

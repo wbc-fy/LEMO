@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { KnowledgeSourceType } from "./source-types";
+
 /**
  * 知识服务契约（与 services/knowledge/knowledge/contracts.py 对应）。
  * 运行时可校验版本见 `contracts.ts`（zod schema），这里只保留类型。
@@ -16,7 +18,7 @@ export type KnowledgeHit = {
   doc_id: string;
   section: string;
   excerpt: string;
-  source_type: "user_help";
+  source_type: KnowledgeSourceType;
   source_id: string;
   source_url: string | null;
   source_updated_at: string | null;
