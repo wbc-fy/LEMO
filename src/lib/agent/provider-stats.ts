@@ -20,6 +20,12 @@ export type ProviderCallStats = {
   rateLimited: number;
   /** 调用抛错（网络层）的次数 */
   transportErrors: number;
+  /**
+   * 缓存命中/未命中 token 累计（2026-12-15，DeepSeek 迁移）。
+   * 只有供应商在 usage 里返回缓存字段时才累加；未返回时保持 0（不猜测）。
+   */
+  cacheHitTokens: number;
+  cacheMissTokens: number;
   startedAt: string;
 };
 
@@ -29,6 +35,8 @@ const state: ProviderCallStats = {
   fallbackTriggered: 0,
   rateLimited: 0,
   transportErrors: 0,
+  cacheHitTokens: 0,
+  cacheMissTokens: 0,
   startedAt: new Date().toISOString(),
 };
 
@@ -49,6 +57,12 @@ export function recordTransportError(): void {
   state.transportErrors += 1;
 }
 
+/** 缓存用量累计：只接受非负有限数，异常值直接忽略（不把 NaN 写进指标）。 */
+export function recordCacheUsage(hit: number, miss: number): void {
+  if (Number.isFinite(hit) && hit > 0) state.cacheHitTokens += Math.floor(hit);
+  if (Number.isFinite(miss) && miss > 0) state.cacheMissTokens += Math.floor(miss);
+}
+
 export function providerCallStats(): ProviderCallStats {
   return { ...state };
 }
@@ -60,5 +74,7 @@ export function resetProviderCallStats(): void {
   state.fallbackTriggered = 0;
   state.rateLimited = 0;
   state.transportErrors = 0;
+  state.cacheHitTokens = 0;
+  state.cacheMissTokens = 0;
   state.startedAt = new Date().toISOString();
 }

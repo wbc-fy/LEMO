@@ -5,6 +5,13 @@ import { providerBudgetState } from "@/lib/agent/eval-budget";
 import { providerCallStats } from "@/lib/agent/provider-stats";
 import { resolveKnowledgeConfig } from "@/lib/knowledge/config";
 import { resolveKnowledgeGrayConfig } from "@/lib/knowledge/gray";
+import { providerDefaults } from "@/lib/agent/providers";
+
+/* 供应商默认值解析：未知取值不抛错（诊断接口必须始终可用），回落历史默认。 */
+function providerNameOf(env: Record<string, string | undefined>): "zhipu" | "deepseek" {
+  const raw = (env.LEMO_AI_PROVIDER ?? "").trim().toLowerCase();
+  return raw === "deepseek" ? "deepseek" : "zhipu";
+}
 
 /**
  * P2-G R1：评测用的**服务端自述**诊断端点。
@@ -97,10 +104,13 @@ export async function GET(req: Request) {
     agent: {
       enabled: process.env.LEMO_AGENT_ENABLED === "true",
       provider: (process.env.LEMO_AI_PROVIDER ?? "zhipu").trim(),
-      model: (process.env.LEMO_AI_MODEL ?? "glm-4.7-flash").trim(),
+      /* 2026-12-15：默认模型随供应商走（deepseek → deepseek-flash），未配置时仍按智谱历史默认。 */
+      model: (process.env.LEMO_AI_MODEL ?? providerDefaults(providerNameOf(process.env)).model).trim(),
       /* 2026-12-14：没有默认回落模型；未配置/显式置空都显示空，运行器据此确认"禁止回落"。 */
       fallbackModel: (process.env.LEMO_AI_FALLBACK_MODEL ?? "").trim(),
-      baseUrlHost: hostOf((process.env.LEMO_AI_BASE_URL ?? "https://open.bigmodel.cn/api/paas/v4").trim()),
+      baseUrlHost: hostOf(
+        (process.env.LEMO_AI_BASE_URL ?? providerDefaults(providerNameOf(process.env)).baseUrl).trim(),
+      ),
       maxOutputTokens: Number(process.env.LEMO_AI_MAX_OUTPUT_TOKENS ?? 2048),
       /** 代码里没有显式 temperature（用服务端默认），这里如实给 null */
       temperature: null,

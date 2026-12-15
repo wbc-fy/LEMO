@@ -25,7 +25,7 @@ import {
 } from "@/lib/agent/output-safety";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
-import { zhipuProvider } from "@/lib/agent/providers/zhipu";
+import { resolveAgentProvider } from "@/lib/agent/providers";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { checkSpendCap, queryDailyUsage, resolveSpendCapConfig } from "@/lib/agent/spend-cap";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
@@ -721,7 +721,7 @@ export async function POST(req: Request) {
           } else {
             // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
             providerStarted = true;
-            for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
+            for await (const ev of runAgent({ messages: context, provider: resolveAgentProvider().provider, signal })) {
               if (ev.type === "text_delta") {
                 rawProviderText += ev.text;
                 markFirstOutput();

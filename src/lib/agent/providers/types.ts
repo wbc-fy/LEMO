@@ -43,7 +43,11 @@ export type ProviderTiming = {
 export type ProviderEvent =
   | { kind: "text"; text: string }
   | { kind: "tool"; id: string; name: string; args: string }
-  | { kind: "usage"; input: number; output: number }
+  /**
+   * usage：缓存命中/未命中 token 为**可选**字段（2026-12-15，DeepSeek 迁移）。
+   * 供应商未返回缓存字段时不出现，编排器与 SSE 契约不受影响（只用于观测与费用口径）。
+   */
+  | { kind: "usage"; input: number; output: number; cacheHit?: number; cacheMiss?: number }
   | { kind: "timing"; timing: ProviderTiming }
   | { kind: "finish" };
 

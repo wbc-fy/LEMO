@@ -1,5 +1,17 @@
 # 乐模 LEMO · 成果日志
 
+## 未发布 · DeepSeek 生成模型迁移（集成候选，2026-12-15）
+
+- **新适配器**：providers/deepseek.ts（OpenAI 兼容，显式 `thinking.type=disabled`、**禁止自动回落**、解析缓存用量）；
+  流式实现抽到 `providers/openai-compat.ts` 由智谱/DeepSeek 共用，避免两份代码漂移。
+- **供应商选择**：`LEMO_AI_PROVIDER=deepseek` 启用；未配置仍为 zhipu（防静默换模型），未知值 fail-closed；
+  `diagnostics` 的默认模型/baseUrl 改为按供应商取值。
+- **不退化的能力**：SSE、Function Calling、工具参数累积、usage、缓存用量、取消/超时分类、错误短码、评测预算前置扣减、额度/结算链路全部沿用。
+- **零费用验证**：新增 15 条契约测试 + 1 条假 Provider 端到端（真实 HTTP+SSE+编排器）；全量 1731 tests 通过。
+- **模板切换**：`.env.production.example` 指向 DeepSeek 并写明一键回滚；compose 默认值故意保留 zhipu 并注释原因。
+- **保留**：105 档案 / 70 教程 / 20 帮助 / 双知识库 / BGE+SQLite / 确定性规则与适配输出 / 权限额度费用灰度 / output-safety 闸门 / 23+3 断言清单。
+- **未做**：真实调用、生产切换、2C2G 水位、DeepSeek 单价入账（均需所有者授权或官方价目核实）。
+
 历史记录可按月份查看。[2026 年 11 月 1–19 日](docs/changelog/2026-11.md) · [2026 年 10 月](docs/changelog/2026-10.md)
 
 ## 未发布 · 最终上线验收口径（2026-12-15）

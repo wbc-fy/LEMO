@@ -244,6 +244,10 @@ services:
       LEMO_MOD_DELIVERY: ${LEMO_MOD_DELIVERY:-}
       CDN_MODS_BASE: ${CDN_MODS_BASE:-}
       CDN_MODS_AUTH_KEY: ${CDN_MODS_AUTH_KEY:-}
+      # 2026-12-15 迁移：生产 .env 显式设置 LEMO_AI_PROVIDER=deepseek / LEMO_AI_MODEL=deepseek-flash /
+      # LEMO_AI_BASE_URL=https://api.deepseek.com；这里的默认值**故意保留 zhipu**，
+      # 避免老 .env（未写 PROVIDER）被静默切到新供应商。回滚 = 改回 zhipu 三项。
+      # DeepSeek 适配器恒为「无自动回落」；FALLBACK_MODEL 置空语义见下。
       # ---- agent 批C：小乐模型通道。LEMO_AGENT_ENABLED!=true 或密钥缺 = chat 503，
       # 工具箱/桌宠不受影响。密钥只进服务端 env，绝不进 NEXT_PUBLIC_*。
       LEMO_AGENT_ENABLED: ${LEMO_AGENT_ENABLED:-false}
