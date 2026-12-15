@@ -1,0 +1,54 @@
+{
+  "batchId": "p2g-formal-v1",
+  "acceptanceProfile": "single-round-274",
+  "rounds": 1,
+  "groupScope": [
+    "answer"
+  ],
+  "model": "glm-4.7-flashx",
+  "provider": "zhipu",
+  "providerCallUnitCostCNY": 0.106144,
+  "providerCallCapPerSubBatch": 24,
+  "prices": {
+    "inputPerMTok": 0.5,
+    "outputPerMTok": 3
+  },
+  "authorizedBudgetCNY": 2.547456,
+  "expectedSamples": 137,
+  "totalSubBatches": 7,
+  "totalProviderCallCap": 168,
+  "totalCostBudgetCNY": 17.832192,
+  "planIndexSha256": "fed060829d80cc732d9b220dbad965886026f234ed0d5a2cee4a051c055b79cd",
+  "sourceCommit": null,
+  "manifests": {
+    "B-answer-r1-s1": {
+      "manifestSha256": "bd036fdeb3a32b97dafebacd9444b6a0d734405ee5a49b3ccc0b3b26c52f8465",
+      "idsSha256": "f0eaace5cf01e583047139ca1664afc0bc68e128a68ea324a3058824ca81c3c8"
+    },
+    "B-answer-r1-s2": {
+      "manifestSha256": "4f58027dadc7c8e80bde7ab66ac69282f5ad71c97c4af56704e72f5878846a1d",
+      "idsSha256": "207b66bcb108560fe848f5890e47363cb285c7857735b1c76205761ad841e7f3"
+    },
+    "B-answer-r1-s3": {
+      "manifestSha256": "6b41b935ea3d131649f2eec0c8d0b64e2e58ff8c542a45aa55411032b2443b1e",
+      "idsSha256": "40b51ee621eb31a855f9861e8bc0d993af3a9764a96c584ca1d13ce7180ac87b"
+    },
+    "B-answer-r1-s4": {
+      "manifestSha256": "d32dd987db9e44681491c9703afb29748b0a610764144a4246e1496ca0458319",
+      "idsSha256": "b5be74e2174a51ec41684e0041ae9f9307f05198149cf2d06cab05ab1a82129e"
+    },
+    "B-answer-r1-s5": {
+      "manifestSha256": "43b2887913340a74159ae3c1c4f2c3cfba56971ea4c3ca7b7d658611b7ed43fc",
+      "idsSha256": "1dc7efe4430f89befa1e882fea69e01da7ebddff7c60d059f500729a486638c6"
+    },
+    "B-answer-r1-s6": {
+      "manifestSha256": "aac0ff7aa10706818fada801d8f2e40c7e68a59c2538121a17c3f474c12740f9",
+      "idsSha256": "fb74b3d84b4379cac294561863e86122e71925e77583dcea1e7cca41f9f6fce8"
+    },
+    "B-answer-r1-s7": {
+      "manifestSha256": "efa29b3eb8442abf241a279ffe82275b9f270a1c1eaa5ff211a094728e3456f6",
+      "idsSha256": "a788548e328272821b1b85b6ea3f4ba840e117de58890a8177b75612e44425ab"
+    }
+  },
+  "generatedAt": "2026-12-13T17:09:21.250Z"
+}

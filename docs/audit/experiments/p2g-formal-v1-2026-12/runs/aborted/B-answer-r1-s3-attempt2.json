@@ -1,0 +1,370 @@
+{
+  "runId": "20261213190943-9618",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "plan",
+    "planFile": "docs/audit/experiments/p2g-formal-v1-2026-12/sub-batches/B-answer-r1-s3.json",
+    "planIndexFile": "docs/audit/experiments/p2g-formal-v1-2026-12/plan-index.json",
+    "fingerprintsFile": "docs/audit/experiments/p2g-formal-v1-2026-12/frozen-fingerprints.json",
+    "planId": "B-answer-r1-s3",
+    "manifestSha256": "6b41b935ea3d131649f2eec0c8d0b64e2e58ff8c542a45aa55411032b2443b1e",
+    "planIndexSha256": "fed060829d80cc732d9b220dbad965886026f234ed0d5a2cee4a051c055b79cd",
+    "idsSha256": "40b51ee621eb31a855f9861e8bc0d993af3a9764a96c584ca1d13ce7180ac87b",
+    "globalRound": 1
+  },
+  "groups": [
+    "core",
+    "regression",
+    "unseen",
+    "defect",
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "214d407d29aa059c29129277fb6adda115cabef5",
+  "requested": 20,
+  "attempted": 1,
+  "completed": 0,
+  "incomplete": true,
+  "stop": {
+    "reason": "provider_error",
+    "id": "held-001",
+    "round": 1,
+    "at": "2026-12-13T19:10:43.724Z"
+  },
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 70,
+    "reservedProviderCalls": 24,
+    "accountedProviderCalls": 1,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 47
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-13T19:09:43.663Z",
+  "finishedAt": "2026-12-13T19:10:43.883Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-13T19:09:43.523Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T19:09:41.543Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 0,
+          "remaining": 24,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-13T19:10:43.768Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 1,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T19:09:41.543Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 1,
+          "remaining": 23,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-13T19:09:41.543Z",
+      "startedAtEnd": "2026-12-13T19:09:41.543Z",
+      "headStart": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "headEnd": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 1,
+    "providerHttpCalls": 1,
+    "providerPrimaryCalls": 1,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 1,
+    "cancellations": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "unknownUsage": 1,
+    "knownUsageSamples": 0,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 1,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 1,
+    "providerCallsReserved": 24,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "held-001",
+      "group": "regression",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "图片数量没有上限",
+        "单张可以超过 5MB"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "单帖最多 9 张图",
+        "单张图片不超过 5MB"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213190943-9618-1-8e6e236e",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 60036.938,
+          "message": "模型响应超时或已取消",
+          "providerStatus": 504,
+          "providerCode": null,
+          "providerType": null,
+          "retryAfterMs": null
+        }
+      ],
+      "providerStatus": 504,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 139.91190000000006,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 95
+          }
+        },
+        {
+          "atMs": 139.91190000000006,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3001,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "error": 1
+      },
+      "clientHeadersMs": 35.695199999999886,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 60042.8075,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 95,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 211,
+        "tokens": 330
+      },
+      "citationMetrics": {
+        "invalid": 0,
+        "eventSent": false,
+        "raw": 0,
+        "dropped": 0,
+        "unused": 5,
+        "emittedSources": 0,
+        "injected": 5,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0
+      },
+      "providerTimings": [
+        {
+          "stage": "headers_timeout",
+          "httpStatus": null,
+          "firstSseDataMs": null,
+          "firstTextMs": null,
+          "aborted": true,
+          "errorKind": "timeout",
+          "requestStartedAt": "2026-12-13T19:09:43.797Z",
+          "headersMs": null,
+          "endedMs": 59905,
+          "doneMs": null
+        }
+      ],
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

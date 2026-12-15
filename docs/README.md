@@ -30,6 +30,14 @@
 | **P2-G 第四轮 RAG 专项诊断** | [第四轮报告](audit/2026-12-11-p2g-rag-diagnostic-4.md) | Answer-only、held-001/004/005、检索 3/3、回答 2/2 正确但引用 0/2、held-005 超时、3/4 预算 |
 | **P2-G 第五轮 RAG 专项诊断** | [第五轮报告](audit/2026-12-11-p2g-rag-diagnostic-5.md) | Answer-only、3/3 完成、严格评分 1 完全 + 2 部分、引用 5 条（4 直接 + 1 间接）、3/4 预算、约 0.004 元 |
 | **P2-G 冻结与正式评测方案** | [执行方案（A+ 落地版）](audit/2026-12-12-p2g-formal-eval-a-plus.md) | 首次 FlashX 基线、822 A/B + 安全断言、42 子批清单与指纹、`--ids/--round/--plan`、离线汇总、隔离额度（待逐批授权） |
+| **P2-G 单轮精简验收（生效）** | [单轮验收方案](audit/2026-12-14-p2g-single-round-acceptance.md) | A-off 137 复用 + B-answer 137 首轮 = **274**、汇总计划驱动、单轮标记、定向复测、预算上限 25.262272 元 |
+| **P2-G 单轮报告（A 半程）** | [单轮评测报告](audit/2026-12-14-p2g-single-round-report.md) | A-off 137 结果、全部门槛 N/A、B 组与安全批待授权；不冒充三轮通过 |
+| **P2-G B-answer 执行归档** | [B-answer 归档（INCOMPLETE）](audit/2026-12-14-p2g-b-answer-incomplete.md) | 43/137、供应商 400/504 中止与重放记录、全部门槛 N/A、恢复条件 |
+| **P2-G 整改与再验收方案** | [整改方案](audit/2026-12-14-p2g-remediation-plan.md) | 引用/注入/意图整改、新未见集、再验收预算；未见集已烧毁，不可复用 |
+| **P2-G 单轮正式结果（180s）** | [结果报告](audit/2026-12-14-p2g-formal-result.md) | 137/137 完成；站内 83.3% FAIL、引用 57.9% FAIL、硬门槛 3/4；不得上线 |
+| **P2-G 结构安全断言** | [结构断言 3/3](audit/2026-12-14-safety-structural.md) | safe-006a/007a/013 离线证据；23 条行为断言仍未执行，不计安全通过 |
+| **P2-G B-answer 执行 Runbook** | [执行手册](audit/2026-12-14-p2g-b-answer-runbook.md) | 冻结应用/隔离 PB/正式索引/逐批命令/停止规则与恢复步骤 |
+| **V1.0 生产部署清单（2C2G）** | [生产部署清单](audit/2026-12-14-v1-production-checklist.md) | 2C2G 实际资源验收、商用许可、生产密钥隔离、费用控制、灰度/监控/回滚、命令级检查 |
 | **P2-G 正式评测首个子批** | [A-off-r1-s1 报告](audit/2026-12-13-p2g-formal-a-off-r1-s1.md) | Off 基线 20/20 完成、严格正确 1/20、0 失败/0 回落、账本 20/24、账单未确认 |
 | **P2-G 第二子批中止** | [A-off-r1-s2 零调用中止](audit/2026-12-13-p2g-formal-a-off-r1-s2-abort.md) | PB 日额度未同步导致 400；0 调用 0 费用，环境已修复，重跑待授权 |
 | **P2-G 零调用恢复机制** | [恢复机制说明](audit/2026-12-13-p2g-zero-call-recovery.md) | 绑定原 runId、零调用校验、一次性授权、账本只追加、汇总证据保留 |

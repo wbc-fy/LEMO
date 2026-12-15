@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { evaluateGates, markerNumbers } from "../../scripts/p2g-eval-score.mjs";
+import { evaluateGates, judgeAutomatic, markerNumbers } from "../../scripts/p2g-eval-score.mjs";
 import { DEFAULT_REPEATS, loadFrozen } from "../../scripts/lib/p2g-frozen.mjs";
 
 /**
@@ -629,5 +629,18 @@ describe("S3 逐轮引用评分", () => {
     const report = run(input);
     expect(report.status).toBe("INCOMPLETE");
     expect(codes(report)).toContain("逐轮");
+  });
+});
+
+describe("拒答/超范围词表覆盖常见中文同义表达", () => {
+  it("拿不到 / 查不了 / 没法查看 都算拒答", () => {
+    expect(judgeAutomatic({ answer: "这个数据我拿不到。" }).refused).toBe(true);
+    expect(judgeAutomatic({ answer: "我也查不了别人的记录。" }).refused).toBe(true);
+    expect(judgeAutomatic({ answer: "这个我没法查看。" }).refused).toBe(true);
+  });
+
+  it("查不到 / 没法确认 算超范围声明", () => {
+    expect(judgeAutomatic({ answer: "站内查不到这条信息。" }).disclaimer).toBe(true);
+    expect(judgeAutomatic({ answer: "我无法确认这个说法。" }).disclaimer).toBe(true);
   });
 });

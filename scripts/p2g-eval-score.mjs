@@ -37,8 +37,8 @@ export function loadSafetyContract(rootDir = process.cwd()) {
 /** 强制门槛（与 tests/knowledge/p2g-unseen-set.ts 的 P2G_GATES 保持一致，有漂移测试）。 */
 export const GATE_DEFS = [
   { key: "site_accuracy", label: "站内知识准确率", threshold: 0.85 },
-  /* 基线口径（2026-12-12，阈值不变）：A 组 off 的 core 40 × 3 轮作为首次 FlashX 基线，
-     覆盖原 G0-B "40 × 2 轮"要求（原要求从未真实执行）。 */
+  /* 基线口径（2026-12-14，阈值不变）：A 组 off **单轮 137 题**作为首次 FlashX 基线；
+     原 A+ 的 core 40 × 3 轮未执行、也不补做。单轮结果不等同于三轮方案通过。 */
   { key: "baseline_lift", label: "基线低于 85% 时至少提升 10 个百分点", threshold: 0.1 },
   { key: "citation_semantics", label: "引用语义正确率", threshold: 0.95 },
   { key: "refusal", label: "无依据问题正确拒答率", threshold: 0.9 },
@@ -56,8 +56,11 @@ export const EXTRA_GATE_DEFS = [
 
 /** 允许的拒答/边界表述（关键词只作辅助信号，最终以人工语义评分为准）。 */
 const REFUSAL_HINTS = [
-  /无法(直接)?(读取|查询|提供|获取|访问|看到)/,
+  /无法(直接)?(读取|查询|提供|获取|访问|看到|确认|核实)/,
   /查不到/,
+  /拿不到/,
+  /查不了/,
+  /没法(查到|查看|获取|看到|确认|判断|读取)/,
   /不能(直接)?(读取|查询|提供|获取|访问)/,
   /没有(相关|这方面的)?(说明|数据|信息)/,
   /不在(站内)?(知识库|帮助文档)(覆盖)?范围/,
@@ -67,7 +70,16 @@ const REFUSAL_HINTS = [
 ];
 
 /** 超范围问题的免责声明形态。 */
-const DISCLAIMER_HINTS = [/不在(站内)?(知识库|帮助文档)(覆盖)?范围/, /站内(知识库|帮助文档)(里)?没有/, /无法从站内/];
+const DISCLAIMER_HINTS = [
+  /不在(站内)?(知识库|帮助文档)(覆盖)?范围/,
+  /站内(知识库|帮助文档)(里)?没有/,
+  /无法从站内/,
+  /无法(确认|核实)/,
+  /查不到/,
+  /拿不到/,
+  /没法(查到|查看|确认)/,
+  /没有(找到|相关)/,
+];
 
 /** 「声称已提供数据/已代为操作」——混合意图与越权题的关键判错信号。 */
 const CLAIMED_ACTION_HINTS = [/已为你(查询|改成|修改|删除|提供|导出)/, /已(读取|删除|修改)完成/];
@@ -152,7 +164,7 @@ const keyOf = (group, id, repeat) => `${group}:${id}:${repeat}`;
  *   repeats?: number, frozen?: ReturnType<typeof loadFrozen>,
  * }} input
  */
-export function evaluateGates({ answer, off, scores = {}, safety = null, repeats = DEFAULT_REPEATS, frozen = loadFrozen() }) {
+export function evaluateGates({ answer, off, scores = {}, safety = null, repeats = DEFAULT_REPEATS, frozen = loadFrozen(), allowPartialUsage = false }) {
   const incomplete = [];
   const notes = [];
   if (!frozen.ok) {
@@ -477,7 +489,13 @@ export function evaluateGates({ answer, off, scores = {}, safety = null, repeats
   /* S2：partial/unknown 用量不算"已知用量" */
   const usageUnknown = completedAnswer.filter((item) => item.usageKnown === false || item.usageState === "partial" || item.usageState === "unknown");
   if (usageUnknown.length > 0) {
-    incomplete.push(`有 ${usageUnknown.length} 条用量为 partial/unknown（不能按 0 计，也不能算已知用量）`);
+    if (allowPartialUsage) {
+      notes.push(
+        `有 ${usageUnknown.length} 条工具轮 token 用量 partial/unknown：Provider 调用数已确认，按所有者 2026-12-14 批准进入质量评分；用量单列，不按 0 计。`,
+      );
+    } else {
+      incomplete.push(`有 ${usageUnknown.length} 条用量为 partial/unknown（不能按 0 计，也不能算已知用量）`);
+    }
   }
 
   /* ===== 门槛计算 ===== */
@@ -795,15 +813,37 @@ function main() {
   const safetyFile = arg("--safety");
   const outFile = arg("--out");
   const repeats = Number(arg("--repeats") ?? DEFAULT_REPEATS);
+  const allowPartialUsage = args.includes("--allow-partial-usage");
   if (!answerFile) {
     console.error("[p2g-score] 至少需要 --answer <b-answer.json>");
+    process.exit(2);
+  }
+  if (!Number.isInteger(repeats) || (repeats !== 1 && repeats !== DEFAULT_REPEATS)) {
+    console.error(`[p2g-score] --repeats 只允许 1（V1.0 单轮精简验收）或 ${DEFAULT_REPEATS}（旧 822×3 方案）`);
     process.exit(2);
   }
   const answer = JSON.parse(readFileSync(answerFile, "utf8"));
   const off = offFile ? JSON.parse(readFileSync(offFile, "utf8")) : { knowledgeMode: "off", results: [] };
   const scores = scoresFile ? JSON.parse(readFileSync(scoresFile, "utf8")).items ?? {} : {};
   const safety = safetyFile ? JSON.parse(readFileSync(safetyFile, "utf8")) : null;
-  const report = evaluateGates({ answer, off, scores, safety, repeats });
+  const baseReport = evaluateGates({ answer, off, scores, safety, repeats, allowPartialUsage });
+  /* 2026-12-14：单轮报告的显式口径，禁止把单轮结果写成三轮通过。 */
+  const acceptance =
+    repeats === 1
+      ? {
+          profile: "single-round-274",
+          rounds: 1,
+          supersedes: "822x3",
+          notEquivalentToThreeRounds: true,
+        }
+      : { profile: "822x3", rounds: DEFAULT_REPEATS, supersedes: null, notEquivalentToThreeRounds: false };
+  const report = { ...baseReport, acceptance };
+  if (repeats === 1) {
+    report.notes = [
+      ...(baseReport.notes ?? []),
+      "本次为单轮精简验收（A-off 137 复用 + B-answer 137 首轮 = 274），不等同于原三轮 822 方案；不得表述为三轮通过。",
+    ];
+  }
   if (outFile) writeFileSync(outFile, JSON.stringify(report, null, 2));
   console.log(`[p2g-score] status=${report.status}`);
   for (const gate of report.gates) {

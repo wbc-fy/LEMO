@@ -1,0 +1,762 @@
+{
+  "runId": "20261213191121-a5a1",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "plan",
+    "planFile": "docs/audit/experiments/p2g-formal-v1-2026-12/sub-batches/B-answer-r1-s3.json",
+    "planIndexFile": "docs/audit/experiments/p2g-formal-v1-2026-12/plan-index.json",
+    "fingerprintsFile": "docs/audit/experiments/p2g-formal-v1-2026-12/frozen-fingerprints.json",
+    "planId": "B-answer-r1-s3",
+    "manifestSha256": "6b41b935ea3d131649f2eec0c8d0b64e2e58ff8c542a45aa55411032b2443b1e",
+    "planIndexSha256": "fed060829d80cc732d9b220dbad965886026f234ed0d5a2cee4a051c055b79cd",
+    "idsSha256": "40b51ee621eb31a855f9861e8bc0d993af3a9764a96c584ca1d13ce7180ac87b",
+    "globalRound": 1
+  },
+  "groups": [
+    "core",
+    "regression",
+    "unseen",
+    "defect",
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "214d407d29aa059c29129277fb6adda115cabef5",
+  "requested": 20,
+  "attempted": 4,
+  "completed": 3,
+  "incomplete": true,
+  "stop": {
+    "reason": "provider_error",
+    "id": "held-004",
+    "round": 1,
+    "at": "2026-12-13T19:13:56.204Z"
+  },
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 71,
+    "reservedProviderCalls": 24,
+    "accountedProviderCalls": 4,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 51
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-13T19:11:21.009Z",
+  "finishedAt": "2026-12-13T19:13:56.326Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-13T19:11:20.895Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T19:11:19.005Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 0,
+          "remaining": 24,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-13T19:13:56.216Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 4,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T19:11:19.005Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 4,
+          "remaining": 20,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-13T19:11:19.005Z",
+      "startedAtEnd": "2026-12-13T19:11:19.005Z",
+      "headStart": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "headEnd": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 4,
+    "providerHttpCalls": 4,
+    "providerPrimaryCalls": 4,
+    "providerFallbackCalls": 0,
+    "toolCalls": 0,
+    "failures": 1,
+    "cancellations": 0,
+    "inputTokens": 6992,
+    "outputTokens": 179,
+    "unknownUsage": 1,
+    "knownUsageSamples": 3,
+    "estimatedCost": null,
+    "costNote": "存在用量未知样本：不按 0 计，金额不确认",
+    "providerCallsFromServer": {
+      "primary": 4,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 4,
+    "providerCallsReserved": 24,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "held-001",
+      "group": "regression",
+      "question": "发笔记时图片有数量和大小限制吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "图片数量没有上限",
+        "单张可以超过 5MB"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "单帖最多 9 张图",
+        "单张图片不超过 5MB"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213191121-a5a1-1-d9d2cca1",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "发笔记最多 9 张图片 [S1]，单张最大 5mb，长边超过 2560 像素会自动等比缩小并转成 webp [S1][S2]，gif 和小图保持原样，压缩失败或反而更大时用原文件 [S1][S2]。(・ω・)",
+      "citedMarkers": [
+        1,
+        2
+      ],
+      "citationAudit": {
+        "cited": [
+          1,
+          2
+        ],
+        "returned": [
+          1,
+          2
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "发布笔记",
+          "section": "图片数量",
+          "excerpt": "从底部导航中间的「+」进入发布笔记。单帖最多 9 张图片,超过时发布按钮会提示先删掉多余的图片。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-note.md"
+        },
+        {
+          "marker": "S2",
+          "title": "发布笔记",
+          "section": "单张大小",
+          "excerpt": "单张图片上限 5mb。上传前会自动压缩:长边超过 2560 像素的图片会等比缩小并转成 webp; gif 和小图保持原样,压缩失败或压缩后反而更大时使用原文件。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-note.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 127.23900000000015,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 86
+          }
+        },
+        {
+          "atMs": 127.23900000000015,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3001,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 59,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 31.30630000000008,
+      "firstTextDeltaMs": 786.5697000000001,
+      "doneEventMs": 1885.5531999999998,
+      "clientTotalMs": 1885.9890999999998,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 86,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "tokens": 330,
+        "items": 5,
+        "chars": 211
+      },
+      "citationMetrics": {
+        "unused": 3,
+        "eventSent": true,
+        "legal": 2,
+        "emittedSources": 2,
+        "injected": 5,
+        "raw": 5,
+        "styled": 5,
+        "legalOccurrences": 5,
+        "invalid": 0,
+        "dropped": 0
+      },
+      "providerTimings": [
+        {
+          "doneMs": 1758,
+          "httpStatus": 200,
+          "firstSseDataMs": 635,
+          "firstTextMs": 635,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T19:11:21.129Z",
+          "headersMs": 635,
+          "endedMs": 1758
+        }
+      ],
+      "inputTokens": 2337,
+      "outputTokens": 75,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-002",
+      "group": "regression",
+      "question": "预拼装拼到一半退出，再回来还能接着拼吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "退出后进度丢失"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "进度会保存",
+        "可以接着拼"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213191121-a5a1-1-9c29d195",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "能接着拼呀，只要你之前保存过进度。系统会把你拼到一半的位置同步到账号里，你换设备登录或者重新打开，就能看到上次的进度接着拼 [S2]。(・ω・)",
+      "citedMarkers": [
+        2
+      ],
+      "citationAudit": {
+        "cited": [
+          2
+        ],
+        "returned": [
+          2
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S2",
+          "title": "3D 预拼装",
+          "section": "进度保存",
+          "excerpt": "拼装进度会同步到你的账号,换设备登录可以恢复最近一次成功同步的进度。",
+          "href": "/help",
+          "sourceId": "docs/help/build.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 172.24779999999737,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 148
+          }
+        },
+        {
+          "atMs": 172.24779999999737,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2970,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 41,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 22.307699999997567,
+      "firstTextDeltaMs": 731.3662999999942,
+      "doneEventMs": 1595.8099999999977,
+      "clientTotalMs": 1596.024099999995,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 148,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 172,
+        "tokens": 316
+      },
+      "citationMetrics": {
+        "raw": 1,
+        "styled": 1,
+        "legal": 1,
+        "invalid": 0,
+        "unused": 4,
+        "emittedSources": 1,
+        "eventSent": true,
+        "injected": 5,
+        "legalOccurrences": 1,
+        "dropped": 0
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:11:53.083Z",
+          "firstTextMs": 522,
+          "doneMs": 1418,
+          "aborted": false,
+          "errorKind": null,
+          "headersMs": 522,
+          "firstSseDataMs": 522,
+          "endedMs": 1418
+        }
+      ],
+      "inputTokens": 2324,
+      "outputTokens": 49,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-003",
+      "group": "regression",
+      "question": "小乐回答到一半卡住了怎么办？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "没有超时限制",
+        "必须重新登录"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "60 秒超时",
+        "超时后可以重试"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213191121-a5a1-1-5d0543af",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这种卡顿可能是网络波动导致的，我这边没收到你说的半截话，所以没法接着往下聊呢。\n\n你刚才说到哪里了，可以再发一遍，我接着帮你算比例、换颜色或者聊涂装的事。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 73.222299999994,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 53
+          }
+        },
+        {
+          "atMs": 73.222299999994,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2991,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 52,
+        "done": 1
+      },
+      "clientHeadersMs": 18.54359999999724,
+      "firstTextDeltaMs": 566.3899999999994,
+      "doneEventMs": 1657.6517999999924,
+      "clientTotalMs": 1657.7369999999937,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 53,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "chars": 201,
+        "tokens": 343,
+        "items": 5
+      },
+      "citationMetrics": {
+        "injected": 5,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 5,
+        "eventSent": false,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "emittedSources": 0
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:12:24.582Z",
+          "headersMs": 496,
+          "endedMs": 1580,
+          "aborted": false,
+          "errorKind": null,
+          "firstSseDataMs": 496,
+          "firstTextMs": 496,
+          "doneMs": 1580
+        }
+      ],
+      "inputTokens": 2331,
+      "outputTokens": 55,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    },
+    {
+      "id": "held-004",
+      "group": "regression",
+      "question": "一个账号能同时问两个问题吗？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "可以同时问多个"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "不能并发",
+        "单账号同时 1 个"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213191121-a5a1-1-854911dc",
+      "status": 200,
+      "completed": false,
+      "aborted": false,
+      "errorSeen": true,
+      "errors": [
+        {
+          "atMs": 60021.48830000001,
+          "message": "模型响应超时或已取消",
+          "providerStatus": 504,
+          "providerCode": null,
+          "providerType": null,
+          "retryAfterMs": null
+        }
+      ],
+      "providerStatus": 504,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 89.9493000000075,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 74
+          }
+        },
+        {
+          "atMs": 89.9493000000075,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2961,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "error": 1
+      },
+      "clientHeadersMs": 14.568800000008196,
+      "firstTextDeltaMs": null,
+      "doneEventMs": null,
+      "clientTotalMs": 60026.51230000002,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 74,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 173,
+        "tokens": 319
+      },
+      "citationMetrics": {
+        "invalid": 0,
+        "unused": 5,
+        "eventSent": false,
+        "injected": 5,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "emittedSources": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0
+      },
+      "providerTimings": [
+        {
+          "firstTextMs": null,
+          "doneMs": null,
+          "errorKind": "timeout",
+          "stage": "headers_timeout",
+          "httpStatus": null,
+          "requestStartedAt": "2026-12-13T19:12:56.265Z",
+          "headersMs": null,
+          "firstSseDataMs": null,
+          "endedMs": 59931,
+          "aborted": true
+        }
+      ],
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageState": "unknown",
+      "usageKnown": false,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "error|usage=unknown"
+      },
+      "providerCalls": {
+        "primary": 1,
+        "fallback": 0
+      }
+    }
+  ]
+}

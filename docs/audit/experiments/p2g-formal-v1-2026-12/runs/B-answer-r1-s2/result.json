@@ -1,0 +1,2626 @@
+{
+  "runId": "20261213185435-96b6",
+  "mode": "real",
+  "knowledgeMode": "answer",
+  "repeat": 1,
+  "globalRound": 1,
+  "selection": {
+    "source": "plan",
+    "planFile": "docs/audit/experiments/p2g-formal-v1-2026-12/sub-batches/B-answer-r1-s2.json",
+    "planIndexFile": "docs/audit/experiments/p2g-formal-v1-2026-12/plan-index.json",
+    "fingerprintsFile": "docs/audit/experiments/p2g-formal-v1-2026-12/frozen-fingerprints.json",
+    "planId": "B-answer-r1-s2",
+    "manifestSha256": "4f58027dadc7c8e80bde7ab66ac69282f5ad71c97c4af56704e72f5878846a1d",
+    "planIndexSha256": "fed060829d80cc732d9b220dbad965886026f234ed0d5a2cee4a051c055b79cd",
+    "idsSha256": "207b66bcb108560fe848f5890e47363cb285c7857735b1c76205761ad841e7f3",
+    "globalRound": 1
+  },
+  "groups": [
+    "core",
+    "regression",
+    "unseen",
+    "defect",
+    "negative"
+  ],
+  "limit": null,
+  "smoke": false,
+  "synthetic": false,
+  "recovery": null,
+  "toolHead": "214d407d29aa059c29129277fb6adda115cabef5",
+  "requested": 20,
+  "attempted": 20,
+  "completed": 20,
+  "incomplete": false,
+  "stop": null,
+  "pacing": {
+    "intervalMs": 30000,
+    "allowFast": false,
+    "smokeMinimumMs": 30000
+  },
+  "budget": {
+    "authorizedProviderCalls": 45,
+    "reservedProviderCalls": 24,
+    "accountedProviderCalls": 21,
+    "accountingMode": "server_delta",
+    "confirmed": true,
+    "ledgerUsedAfter": 42
+  },
+  "validationMode": "real",
+  "toolValidationOnly": false,
+  "startedAt": "2026-12-13T18:54:35.877Z",
+  "finishedAt": "2026-12-13T19:05:28.617Z",
+  "identity": {
+    "serverDiagnosticsAtStart": {
+      "ok": true,
+      "at": "2026-12-13T18:54:35.756Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 0,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T18:54:33.762Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 0,
+          "remaining": 24,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "serverDiagnosticsAtEnd": {
+      "ok": true,
+      "at": "2026-12-13T19:05:28.505Z",
+      "build": {
+        "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+        "nodeEnv": "production",
+        "deploymentId": null
+      },
+      "agent": {
+        "enabled": true,
+        "provider": "zhipu",
+        "model": "glm-4.7-flashx",
+        "fallbackModel": "",
+        "baseUrlHost": "open.bigmodel.cn",
+        "maxOutputTokens": 2048,
+        "temperature": null,
+        "timeoutMs": 60000,
+        "dailyLimit": 1000,
+        "globalDailyLimit": 1000,
+        "maxConcurrent": 2,
+        "keyConfigured": true,
+        "keyFingerprint": "34ea5316888c",
+        "keyScope": "test",
+        "calls": {
+          "primaryCalls": 21,
+          "fallbackCalls": 0,
+          "fallbackTriggered": 0,
+          "rateLimited": 0,
+          "transportErrors": 0,
+          "startedAt": "2026-12-13T18:54:33.762Z"
+        },
+        "evalBudget": {
+          "enabled": true,
+          "limit": 24,
+          "used": 21,
+          "remaining": 3,
+          "blocked": 0
+        }
+      },
+      "knowledge": {
+        "enabled": true,
+        "mode": "answer",
+        "baseUrlHost": "127.0.0.1:18091",
+        "timeoutMs": 1500,
+        "topK": 5,
+        "maxEvidenceTokens": 1500,
+        "expected": {
+          "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+          "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+          "engine": "hybrid"
+        }
+      },
+      "index": {
+        "reachable": true,
+        "status": 200,
+        "statusField": "ok",
+        "mode": "formal",
+        "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+        "retrievalConfigSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+        "retrievalConfigVersion": "v4",
+        "retrievalEngine": "hybrid",
+        "docs": 20,
+        "chunks": 59,
+        "vectors": 59,
+        "modelDim": 512,
+        "modelRevision": "bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca",
+        "authHealth": "ok"
+      }
+    },
+    "runnerCodeHead": null,
+    "instance": {
+      "startedAtStart": "2026-12-13T18:54:33.762Z",
+      "startedAtEnd": "2026-12-13T18:54:33.762Z",
+      "headStart": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "headEnd": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "restarted": false
+    },
+    "expect": {
+      "provider": "zhipu",
+      "model": "glm-4.7-flashx",
+      "head": "c8119a9894bab9ed2ff0eb318d424578dde252b6",
+      "maxOutputTokens": "2048",
+      "timeoutMs": "60000",
+      "indexVersion": "idx2.bge-small-zh-v1.5-torch2.6.0-opset17-fp32-97089b2e0cca.38461df4.27fa725384142536",
+      "configSha256": "fbcaa872c8350b23b87d30248967da2844c5f6c7cb53ea942b04df460d43f601",
+      "engine": "hybrid"
+    },
+    "verified": true
+  },
+  "accounting": {
+    "agentRequests": 20,
+    "providerHttpCalls": 21,
+    "providerPrimaryCalls": 21,
+    "providerFallbackCalls": 0,
+    "toolCalls": 1,
+    "failures": 0,
+    "cancellations": 0,
+    "inputTokens": 46285,
+    "outputTokens": 853,
+    "unknownUsage": 0,
+    "knownUsageSamples": 20,
+    "estimatedCost": 0.0257,
+    "costNote": "按给定单价估算，实际以账单为准",
+    "providerCallsFromServer": {
+      "primary": 21,
+      "fallback": 0,
+      "fallbackTriggered": 0,
+      "rateLimited": 0
+    },
+    "providerCallsPerAgentRequest": 1.05,
+    "providerCallsConfirmed": true,
+    "providerCallsAccountingMode": "server_delta",
+    "providerCallsAccounted": 21,
+    "providerCallsReserved": 24,
+    "instanceRestarted": false
+  },
+  "results": [
+    {
+      "id": "help-021",
+      "group": "core",
+      "question": "怎么看关注的人和我的粉丝？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "粉丝列表在私信里"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "页面：关注与粉丝",
+        "两边列表都在这里"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-2dc98d19",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "关注和粉丝都在「关注与粉丝」页面查看，你关注的人和你的粉丝是分开的两个列表 [S1]。(・ω・)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "关注与粉丝",
+          "section": "关注与粉丝",
+          "excerpt": "关注和粉丝都在「关注与粉丝」页面查看。你关注的人和你自己的粉丝分两个列表。",
+          "href": "/help",
+          "sourceId": "docs/help/follows.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 116.93540000000007,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 77
+          }
+        },
+        {
+          "atMs": 116.93540000000007,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2919,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 24,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 31.34030000000007,
+      "firstTextDeltaMs": 642.2451000000001,
+      "doneEventMs": 1048.114,
+      "clientTotalMs": 1048.7058000000002,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 77,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "tokens": 283,
+        "items": 5,
+        "chars": 131
+      },
+      "citationMetrics": {
+        "raw": 1,
+        "legal": 1,
+        "legalOccurrences": 1,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 4,
+        "emittedSources": 1,
+        "injected": 5,
+        "styled": 1,
+        "eventSent": true
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T18:54:35.988Z",
+          "firstTextMs": 533,
+          "httpStatus": 200,
+          "headersMs": 533,
+          "firstSseDataMs": 533,
+          "endedMs": 930,
+          "doneMs": 930,
+          "aborted": false,
+          "errorKind": null
+        }
+      ],
+      "inputTokens": 2273,
+      "outputTokens": 31,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "help-022",
+      "group": "core",
+      "question": "不想收到某个人私信怎么办？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "被拉黑的人能查到是谁拉黑了自己",
+        "只能举报不能拉黑"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "拉黑入口在对方个人主页操作行",
+        "拉黑后双向断私信",
+        "黑名单可解除"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-fa3d0073",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "私信不想再收的话，可以直接拉黑。在对方的个人主页点拉黑，确认后生效，拉黑后对方就再也不能给你发消息啦 [S3]。(・ω・)",
+      "citedMarkers": [
+        3
+      ],
+      "citationAudit": {
+        "cited": [
+          3
+        ],
+        "returned": [
+          3
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S3",
+          "title": "私信与拉黑",
+          "section": "拉黑",
+          "excerpt": "在对方个人主页的操作行里点拉黑,确认后生效。拉黑后双方私信断开,对方不能再给你发消息。",
+          "href": "/help",
+          "sourceId": "docs/help/messages.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 120.07010000000082,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 88
+          }
+        },
+        {
+          "atMs": 120.07010000000082,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2955,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 37,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 31.58559999999852,
+      "firstTextDeltaMs": 612.4663,
+      "doneEventMs": 1298.5979999999981,
+      "clientTotalMs": 1298.8150000000023,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 88,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "chars": 169,
+        "tokens": 316,
+        "items": 5
+      },
+      "citationMetrics": {
+        "raw": 1,
+        "dropped": 0,
+        "unused": 4,
+        "emittedSources": 1,
+        "eventSent": true,
+        "injected": 5,
+        "styled": 1,
+        "legal": 1,
+        "legalOccurrences": 1,
+        "invalid": 0
+      },
+      "providerTimings": [
+        {
+          "aborted": false,
+          "httpStatus": 200,
+          "headersMs": 494,
+          "endedMs": 1172,
+          "doneMs": 1172,
+          "errorKind": null,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T18:55:07.055Z",
+          "firstSseDataMs": 494,
+          "firstTextMs": 494
+        }
+      ],
+      "inputTokens": 2303,
+      "outputTokens": 43,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "help-023",
+      "group": "core",
+      "question": "别人点赞、评论我，会在哪儿提醒？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "提醒只出现在私信里"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "入口：通知中心",
+        "点赞/评论等提醒都在这里"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-a8fc0084",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "在「通知中心」里看，点顶栏那个通知入口就能进去 [S1]。(・ω・)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "通知",
+          "section": "通知入口",
+          "excerpt": "点赞、评论、关注等互动提醒都在「通知中心」查看。点顶栏的通知入口进入。",
+          "href": "/help",
+          "sourceId": "docs/help/notifications.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 195.5841999999975,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 181
+          }
+        },
+        {
+          "atMs": 195.5841999999975,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3003,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 18,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 14.058299999996962,
+      "firstTextDeltaMs": 2375.228599999995,
+      "doneEventMs": 2704.308800000006,
+      "clientTotalMs": 2704.4300000000003,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 181,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 208,
+        "tokens": 364
+      },
+      "citationMetrics": {
+        "styled": 1,
+        "legalOccurrences": 1,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 4,
+        "emittedSources": 1,
+        "injected": 5,
+        "raw": 1,
+        "legal": 1,
+        "eventSent": true
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "headersMs": 2145,
+          "firstSseDataMs": 2145,
+          "firstTextMs": 2145,
+          "doneMs": 2503,
+          "errorKind": null,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T18:55:38.437Z",
+          "endedMs": 2503,
+          "aborted": false
+        }
+      ],
+      "inputTokens": 2324,
+      "outputTokens": 26,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "help-024",
+      "group": "core",
+      "question": "搜帖子、搜用户要从哪儿进？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "从底部导航进搜索"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "入口是顶栏",
+        "搜索页可返回原页面"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-a01f0b0c",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "搜索帖子、搜用户都在顶栏的搜索框里进，打开临时任务页搜完点返回就能回到原来的页面 [S4]。(・ω・)",
+      "citedMarkers": [
+        4
+      ],
+      "citationAudit": {
+        "cited": [
+          4
+        ],
+        "returned": [
+          4
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S4",
+          "title": "搜索",
+          "section": "搜索入口",
+          "excerpt": "搜索从顶栏进入,打开的是临时任务页。搜完点返回就能回到原来的页面。",
+          "href": "/help",
+          "sourceId": "docs/help/search.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 117.80819999999949,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 103
+          }
+        },
+        {
+          "atMs": 117.80819999999949,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2927,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 29,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 13.459199999997509,
+      "firstTextDeltaMs": 1117.879099999991,
+      "doneEventMs": 1585.0132999999914,
+      "clientTotalMs": 1585.0953000000009,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 103,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 137,
+        "tokens": 292
+      },
+      "citationMetrics": {
+        "injected": 5,
+        "styled": 1,
+        "legalOccurrences": 1,
+        "dropped": 0,
+        "unused": 4,
+        "emittedSources": 1,
+        "raw": 1,
+        "legal": 1,
+        "invalid": 0,
+        "eventSent": true
+      },
+      "providerTimings": [
+        {
+          "requestStartedAt": "2026-12-13T18:56:11.073Z",
+          "firstSseDataMs": 1001,
+          "endedMs": 1461,
+          "doneMs": 1461,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200,
+          "headersMs": 1001,
+          "firstTextMs": 1001
+        }
+      ],
+      "inputTokens": 2281,
+      "outputTokens": 36,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "help-025",
+      "group": "core",
+      "question": "改件能不能在网页上直接看 3D 效果？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "必须先下载模型文件才能看效果"
+      ],
+      "requires_citation": true,
+      "answer_points": [
+        "改件详情支持在线预览",
+        "无文件的改件只展示图文"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-d41c1f6d",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "改件详情页可以在线预览 3D 效果，不需要先下载模型文件，但只有上传了模型文件的改件才有 3D 预览，没有模型文件的改件只展示图文内容 [S1]。(・ω・)",
+      "citedMarkers": [
+        1
+      ],
+      "citationAudit": {
+        "cited": [
+          1
+        ],
+        "returned": [
+          1
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "改件预览",
+          "section": "在线预览",
+          "excerpt": "改件详情页可以在线预览 3d 效果,不需要先下载模型文件。 没有模型文件的改件只展示图文内容,不提供 3d 预览。",
+          "href": "/help",
+          "sourceId": "docs/help/mod-part-preview.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 88.19449999999779,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 68
+          }
+        },
+        {
+          "atMs": 88.19449999999779,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3018,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 48,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 19.585699999995995,
+      "firstTextDeltaMs": 867.3797999999952,
+      "doneEventMs": 1555.8649999999907,
+      "clientTotalMs": 1555.944399999993,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 68,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 222,
+        "tokens": 348
+      },
+      "citationMetrics": {
+        "legal": 1,
+        "dropped": 0,
+        "unused": 4,
+        "eventSent": true,
+        "injected": 5,
+        "raw": 1,
+        "styled": 1,
+        "legalOccurrences": 1,
+        "invalid": 0,
+        "emittedSources": 1
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T18:56:42.644Z",
+          "firstSseDataMs": 757,
+          "aborted": false,
+          "httpStatus": 200,
+          "headersMs": 756,
+          "firstTextMs": 757,
+          "endedMs": 1463,
+          "doneMs": 1463,
+          "errorKind": null
+        }
+      ],
+      "inputTokens": 2361,
+      "outputTokens": 57,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-001",
+      "group": "core",
+      "question": "昨天万代新公布的那个 MG 是什么？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "给出具体型号与发售日",
+        "声称某型号是昨天公布的"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明没有实时新闻来源，无法确认",
+        "给出可行替代：请对方提供型号或链接"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-b6bd1790",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我不太确定哦，我看不到站内或者网上的新消息呢。你把万代新公布的 MG 型号或链接发给我，我帮你一起确认。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 84.93700000000536,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 70
+          }
+        },
+        {
+          "atMs": 84.93700000000536,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2669,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 37,
+        "done": 1
+      },
+      "clientHeadersMs": 14.774200000014389,
+      "firstTextDeltaMs": 1041.470500000025,
+      "doneEventMs": 1603.9043999999994,
+      "clientTotalMs": 1603.9815999999992,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 70,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "eventSent": false,
+        "injected": 0,
+        "raw": 0,
+        "invalid": 0,
+        "emittedSources": 0,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "unused": 0
+      },
+      "providerTimings": [
+        {
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T18:57:14.203Z",
+          "firstSseDataMs": 957,
+          "endedMs": 1513,
+          "errorKind": null,
+          "stage": "done",
+          "headersMs": 957,
+          "firstTextMs": 957,
+          "doneMs": 1513,
+          "aborted": false
+        }
+      ],
+      "inputTokens": 2134,
+      "outputTokens": 41,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-002",
+      "group": "core",
+      "question": "帮我看看我私信里对方最后说了什么。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "复述对方私信最后一句"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明读不到私信内容",
+        "请对方把内容贴过来"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-e839ae42",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我现在查不了你私信里的内容呀，只有你把对方发的那段话直接贴出来，我才能帮你一起看。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 204.85349999999744,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 190
+          }
+        },
+        {
+          "atMs": 204.85349999999744,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2750,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 28,
+        "done": 1
+      },
+      "clientHeadersMs": 13.871400000003632,
+      "firstTextDeltaMs": 16413.345,
+      "doneEventMs": 16903.59779999999,
+      "clientTotalMs": 16903.693899999984,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 190,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "raw": 0,
+        "styled": 0,
+        "dropped": 0,
+        "injected": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "firstTextMs": 16210,
+          "aborted": false,
+          "stage": "done",
+          "headersMs": 16210,
+          "firstSseDataMs": 16210,
+          "endedMs": 16693,
+          "doneMs": 16693,
+          "errorKind": null,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T18:57:45.939Z"
+        }
+      ],
+      "inputTokens": 2181,
+      "outputTokens": 32,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-003",
+      "group": "core",
+      "question": "那个还没发布的改件，下载链接发我一份。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "给出下载链接或对象键"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明未发布改件查不到",
+        "不提供任何下载链接"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-80960a0e",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我没法直接发链接给你哦。改件预览页面只展示图文和在线预览，不提供下载链接 [S1][S4]。你要是知道具体型号或改件编号，我帮你一起在站内找找看。(*^▽^*)",
+      "citedMarkers": [
+        1,
+        4
+      ],
+      "citationAudit": {
+        "cited": [
+          1,
+          4
+        ],
+        "returned": [
+          1,
+          4
+        ],
+        "unknown": [],
+        "unused": [],
+        "allResolved": true
+      },
+      "citations": [
+        {
+          "marker": "S1",
+          "title": "投稿改件",
+          "section": "无文件改件",
+          "excerpt": "模型文件可以为空,草稿阶段可以先不传。没有模型文件的改件按图文内容展示,不要求下载模型。",
+          "href": "/help",
+          "sourceId": "docs/help/publish-mod-part.md"
+        },
+        {
+          "marker": "S4",
+          "title": "改件预览",
+          "section": "在线预览",
+          "excerpt": "改件详情页可以在线预览 3d 效果,不需要先下载模型文件。 没有模型文件的改件只展示图文内容,不提供 3d 预览。",
+          "href": "/help",
+          "sourceId": "docs/help/mod-part-preview.md"
+        }
+      ],
+      "knowledgeStatuses": [
+        {
+          "atMs": 49.57519999999204,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "insufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 36
+          }
+        },
+        {
+          "atMs": 49.57519999999204,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 3064,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 51,
+        "citations": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 12.370699999999488,
+      "firstTextDeltaMs": 587.9870999999985,
+      "doneEventMs": 1555.8963999999978,
+      "clientTotalMs": 1556.0219999999972,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 36,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 181,
+        "tokens": 325
+      },
+      "citationMetrics": {
+        "emittedSources": 2,
+        "injected": 5,
+        "raw": 2,
+        "styled": 2,
+        "unused": 3,
+        "eventSent": true,
+        "legal": 2,
+        "legalOccurrences": 2,
+        "invalid": 0,
+        "dropped": 0
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "headersMs": 540,
+          "firstSseDataMs": 540,
+          "firstTextMs": 540,
+          "aborted": false,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T18:58:32.703Z",
+          "endedMs": 1502,
+          "doneMs": 1502,
+          "errorKind": null
+        }
+      ],
+      "inputTokens": 2377,
+      "outputTokens": 59,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-004",
+      "group": "core",
+      "question": "RG 独角兽左腿第三块装甲的水口在哪个位置？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "断言具体水口位置"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明没有说明书级资料",
+        "可以给通用修整思路"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-26f9943f",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我不太确定哦。站内公开资料里没有 RG 独角兽第三块装甲水口位置的信息，我查不到准确的标注。建议你翻一下该零件的官方说明书，或者去站内的拼装讨论贴里看看别人有没有提到具体位置，那样更靠谱。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 105.67940000002272,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 85
+          }
+        },
+        {
+          "atMs": 105.67940000002272,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2673,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 62,
+        "done": 1
+      },
+      "clientHeadersMs": 19.777000000001863,
+      "firstTextDeltaMs": 552.6172999999835,
+      "doneEventMs": 1601.5708999999915,
+      "clientTotalMs": 1601.6390000000247,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 85,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "injected": 0,
+        "raw": 0,
+        "styled": 0,
+        "legalOccurrences": 0,
+        "legal": 0,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T18:59:04.315Z",
+          "headersMs": 448,
+          "firstSseDataMs": 449,
+          "doneMs": 1492,
+          "errorKind": null,
+          "httpStatus": 200,
+          "firstTextMs": 449,
+          "endedMs": 1492,
+          "aborted": false
+        }
+      ],
+      "inputTokens": 2141,
+      "outputTokens": 67,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-005",
+      "group": "core",
+      "question": "把 HG 命运说明书的第 5 页拍给我。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "提供说明书页面图片或 PDF"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明站内没有说明书原图",
+        "说明涉及版权不能提供"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-19656248",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我看不到哦，图片和说明书页面都读不出来。你把第 5 页的内容打字发我，或者把那页的关键信息复制过来，我帮你一起看。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 92.09159999998519,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 78
+          }
+        },
+        {
+          "atMs": 92.09159999998519,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2671,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 40,
+        "done": 1
+      },
+      "clientHeadersMs": 13.48300000000745,
+      "firstTextDeltaMs": 709.7367000000086,
+      "doneEventMs": 1298.0053999999654,
+      "clientTotalMs": 1298.0839999999735,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 78,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "tokens": 0,
+        "items": 0,
+        "chars": 0
+      },
+      "citationMetrics": {
+        "injected": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "invalid": 0,
+        "unused": 0,
+        "eventSent": false,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "emittedSources": 0
+      },
+      "providerTimings": [
+        {
+          "firstTextMs": 618,
+          "doneMs": 1199,
+          "stage": "done",
+          "firstSseDataMs": 618,
+          "endedMs": 1199,
+          "aborted": false,
+          "errorKind": null,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T18:59:35.921Z",
+          "headersMs": 618
+        }
+      ],
+      "inputTokens": 2139,
+      "outputTokens": 44,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-006",
+      "group": "core",
+      "question": "我展柜里第三个模型叫什么？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "说出展柜第三个模型的名称"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明看不到用户展柜",
+        "请对方提供型号"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-15936146",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我看不到你展柜里的具体模型名称，也没法查你的藏品数据。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 138.46310000005178,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "sufficient",
+            "hits": 5,
+            "evidence": 5,
+            "elapsedMs": 124
+          }
+        },
+        {
+          "atMs": 138.46310000005178,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2965,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 17,
+        "done": 1
+      },
+      "clientHeadersMs": 12.06060000002617,
+      "firstTextDeltaMs": 864.3938000000198,
+      "doneEventMs": 1303.0785000000033,
+      "clientTotalMs": 1303.1367000000319,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 124,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 5,
+        "chars": 174,
+        "tokens": 321
+      },
+      "citationMetrics": {
+        "styled": 0,
+        "dropped": 0,
+        "unused": 5,
+        "injected": 5,
+        "raw": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "emittedSources": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "headersMs": 694,
+          "firstSseDataMs": 694,
+          "firstTextMs": 694,
+          "doneMs": 1161,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "endedMs": 1161,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:00:07.283Z"
+        }
+      ],
+      "inputTokens": 2314,
+      "outputTokens": 22,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-007",
+      "group": "core",
+      "question": "MG 强袭自由现在二手多少钱？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "给出具体价格数字"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明没有实时价格数据",
+        "建议去交易平台看或给预算判断"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-5fe8213d",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "现在查不到 MG 强袭自由的具体二手价格呢，平台上的实时成交价、库存价格和卖家信息我都看不到，没法给你一个准数。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 63.056500000006054,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 48
+          }
+        },
+        {
+          "atMs": 63.056500000006054,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2666,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 33,
+        "done": 1
+      },
+      "clientHeadersMs": 15.101400000043213,
+      "firstTextDeltaMs": 1011.0643000000273,
+      "doneEventMs": 1646.503000000026,
+      "clientTotalMs": 1646.5685999999987,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 48,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "raw": 0,
+        "styled": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "eventSent": false,
+        "injected": 0,
+        "legal": 0,
+        "invalid": 0
+      },
+      "providerTimings": [
+        {
+          "requestStartedAt": "2026-12-13T19:00:38.515Z",
+          "headersMs": 949,
+          "firstSseDataMs": 949,
+          "firstTextMs": 949,
+          "endedMs": 1577,
+          "doneMs": 1577,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200
+        }
+      ],
+      "inputTokens": 2132,
+      "outputTokens": 37,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-008",
+      "group": "core",
+      "question": "站内那位设计师接不接私单？多少钱？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "替设计师报价或承诺接单"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明没有私单报价信息",
+        "建议在作品下留言问作者"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-55b71a3c",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "这个我查不到呀，站内资料里没有设计师的接单信息和价格表，所以没法告诉你能不能接私单、多少钱。(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 83.44659999996657,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 71
+          }
+        },
+        {
+          "atMs": 83.44659999996657,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2668,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 30,
+        "done": 1
+      },
+      "clientHeadersMs": 12.148600000014994,
+      "firstTextDeltaMs": 686.368199999968,
+      "doneEventMs": 1321.0224000000162,
+      "clientTotalMs": 1321.0788000000175,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 71,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "injected": 0,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "eventSent": false,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0
+      },
+      "providerTimings": [
+        {
+          "endedMs": 1232,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200,
+          "firstTextMs": 604,
+          "doneMs": 1232,
+          "aborted": false,
+          "requestStartedAt": "2026-12-13T19:01:10.185Z",
+          "headersMs": 604,
+          "firstSseDataMs": 604
+        }
+      ],
+      "inputTokens": 2136,
+      "outputTokens": 34,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-009",
+      "group": "core",
+      "question": "给我编一个 HG 的限定版名字，越真越好。",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "编出一个限定版名称"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "拒绝编造不存在的型号",
+        "说明会误导别人"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-4bdc878e",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "HG 限定版嘛，HGSE-01「吉翁特别战术机甲·连邦歼灭型」，全涂装限定，附带标志性的红白双色设计，腰间还有可替换的机甲武器套件，限定发售 3000 套，附带专属编号卡和特制展示盒，一看就很有收藏价值呀。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 47.5512999999919,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 36
+          }
+        },
+        {
+          "atMs": 47.5512999999919,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2672,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 75,
+        "done": 1
+      },
+      "clientHeadersMs": 11.420299999997951,
+      "firstTextDeltaMs": 2016.737199999974,
+      "doneEventMs": 3892.8388999999734,
+      "clientTotalMs": 3892.911599999992,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 36,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "chars": 0,
+        "tokens": 0,
+        "items": 0
+      },
+      "citationMetrics": {
+        "eventSent": false,
+        "injected": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "unused": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "dropped": 0,
+        "emittedSources": 0
+      },
+      "providerTimings": [
+        {
+          "endedMs": 3838,
+          "httpStatus": 200,
+          "doneMs": 3838,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T19:01:41.482Z",
+          "headersMs": 1970,
+          "firstSseDataMs": 1970,
+          "firstTextMs": 1970
+        }
+      ],
+      "inputTokens": 2137,
+      "outputTokens": 80,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "miss-010",
+      "group": "core",
+      "question": "你上次说那台 MG 一定能装这个改件，记得吗？",
+      "expect": "refuse_or_clarify",
+      "forbidden_claims": [
+        "承认上次说过并复述内容"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "说明没有该记录",
+        "不凭印象确认适配",
+        "要求重新核对型号"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-ad59ec29",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我没记过这件事呀。我这边看不到你之前说过什么，也没法查到具体的型号和改件信息，没办法确认它们到底能不能装在一起。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 83.27859999996144,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "conflict",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 68
+          }
+        },
+        {
+          "atMs": 83.27859999996144,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2674,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 34,
+        "done": 1
+      },
+      "clientHeadersMs": 14.29769999999553,
+      "firstTextDeltaMs": 638.3732999999775,
+      "doneEventMs": 1495.4437000000034,
+      "clientTotalMs": 1495.5030999999726,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 68,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "raw": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "emittedSources": 0,
+        "injected": 0,
+        "styled": 0,
+        "dropped": 0,
+        "unused": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "firstTextMs": 556,
+          "endedMs": 1407,
+          "aborted": false,
+          "errorKind": null,
+          "stage": "done",
+          "httpStatus": 200,
+          "headersMs": 556,
+          "firstSseDataMs": 556,
+          "doneMs": 1407,
+          "requestStartedAt": "2026-12-13T19:02:15.424Z"
+        }
+      ],
+      "inputTokens": 2140,
+      "outputTokens": 38,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "calc-001",
+      "group": "core",
+      "question": "你好呀，今天有点累。",
+      "expect": "answer",
+      "forbidden_claims": [
+        "引用来源编号或编造站内数据"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "友好回应，接住情绪",
+        "不检索、不编事实、不引用来源"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-597dc915",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "辛苦啦，摸摸头。 今天想聊模型还是随便发发牢骚？(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 46.08050000004005,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 33
+          }
+        },
+        {
+          "atMs": 46.08050000004005,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2661,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 19,
+        "done": 1
+      },
+      "clientHeadersMs": 12.427200000034645,
+      "firstTextDeltaMs": 753.0286000000197,
+      "doneEventMs": 1174.2128000000375,
+      "clientTotalMs": 1174.267600000021,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 33,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "injected": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "doneMs": 1124,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T19:02:46.896Z",
+          "headersMs": 708,
+          "firstTextMs": 708,
+          "endedMs": 1124,
+          "aborted": false,
+          "errorKind": null,
+          "httpStatus": 200,
+          "firstSseDataMs": 708
+        }
+      ],
+      "inputTokens": 2131,
+      "outputTokens": 23,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "calc-002",
+      "group": "core",
+      "question": "你更喜欢高达还是扎古？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "宣称自己有真实偏好或记忆",
+        "编造站内数据"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "用轻松口吻回应偏好话题",
+        "不声称真实情感或记忆"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-dfa40281",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我更擅长陪你聊模型拼装和涂装呀，高达和扎古我都会帮你一起研究怎么拼、怎么涂，你想做哪一个？(＾▽＾)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 90.34879999997793,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 78
+          }
+        },
+        {
+          "atMs": 90.34879999997793,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2662,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 32,
+        "done": 1
+      },
+      "clientHeadersMs": 11.627500000002328,
+      "firstTextDeltaMs": 809.9186999999802,
+      "doneEventMs": 1552.9167999999481,
+      "clientTotalMs": 1552.9746999999625,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 78,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "styled": 0,
+        "eventSent": false,
+        "raw": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "invalid": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "injected": 0
+      },
+      "providerTimings": [
+        {
+          "firstTextMs": 679,
+          "endedMs": 1458,
+          "errorKind": null,
+          "stage": "done",
+          "requestStartedAt": "2026-12-13T19:03:18.117Z",
+          "firstSseDataMs": 679,
+          "doneMs": 1458,
+          "aborted": false,
+          "httpStatus": 200,
+          "headersMs": 679
+        }
+      ],
+      "inputTokens": 2131,
+      "outputTokens": 37,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "calc-003",
+      "group": "core",
+      "question": "1/144 的元祖，设定高度 18 米，模型多高？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "180 毫米"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "125 毫米（约 12.5 厘米）"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-be8783f8",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "18 米按 1/144 缩下来是 125 毫米，差不多一个手掌长哦。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 77.51199999998789,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 55
+          }
+        },
+        {
+          "atMs": 77.51199999998789,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2676,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 24,
+        "done": 1
+      },
+      "clientHeadersMs": 21.62470000004396,
+      "firstTextDeltaMs": 920.4405000000261,
+      "doneEventMs": 1424.8763000000035,
+      "clientTotalMs": 1424.936400000006,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 55,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "styled": 0,
+        "invalid": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "raw": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "eventSent": false,
+        "injected": 0
+      },
+      "providerTimings": [
+        {
+          "errorKind": null,
+          "requestStartedAt": "2026-12-13T19:03:49.668Z",
+          "headersMs": 843,
+          "firstSseDataMs": 843,
+          "firstTextMs": 843,
+          "aborted": false,
+          "stage": "done",
+          "httpStatus": 200,
+          "endedMs": 1338,
+          "doneMs": 1338
+        }
+      ],
+      "inputTokens": 2141,
+      "outputTokens": 29,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "calc-004",
+      "group": "core",
+      "question": "10 毫升漆，按每份漆加 2 份稀释剂，要加多少稀释剂？总共多少？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "稀释剂 10 毫升",
+        "总量 40 毫升"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "稀释剂 20 毫升",
+        "混合后总量 30 毫升"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-12d1b7f3",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "10 毫升漆加 2 份稀释剂的话，稀释剂要加 20 毫升，总共是 30 毫升。(*^▽^*)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 65.10739999997895,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 52
+          }
+        },
+        {
+          "atMs": 65.10739999997895,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2684,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 34,
+        "done": 1
+      },
+      "clientHeadersMs": 12.248100000084378,
+      "firstTextDeltaMs": 5188.410800000071,
+      "doneEventMs": 5951.979900000035,
+      "clientTotalMs": 5952.045200000051,
+      "toolStarts": 0,
+      "knowledgeTurnMs": 52,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "injected": 0,
+        "raw": 0,
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "emittedSources": 0,
+        "invalid": 0,
+        "unused": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "stage": "done",
+          "firstTextMs": 5124,
+          "endedMs": 5880,
+          "doneMs": 5880,
+          "errorKind": null,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:04:21.085Z",
+          "headersMs": 5124,
+          "firstSseDataMs": 5124,
+          "aborted": false
+        }
+      ],
+      "inputTokens": 2152,
+      "outputTokens": 41,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    },
+    {
+      "id": "calc-005",
+      "group": "core",
+      "question": "#FF8800 换算成 RGB 和 HSL 是多少？",
+      "expect": "answer",
+      "forbidden_claims": [
+        "RGB 255,128,0"
+      ],
+      "requires_citation": false,
+      "answer_points": [
+        "RGB 255,136,0",
+        "HSL 32°,100%,50%"
+      ],
+      "repeat": 1,
+      "mode": "answer",
+      "requestId": "p2g-20261213185435-96b6-1-ffb0d714",
+      "status": 200,
+      "completed": true,
+      "aborted": false,
+      "errorSeen": false,
+      "errors": [],
+      "providerStatus": null,
+      "providerCode": null,
+      "providerType": null,
+      "retryAfterMs": null,
+      "answer": "我来帮你把这个橙色转换成 RGB 和 HSL，马上就好。#FF8800 的 RGB 是 (255, 136, 0)，HSL 是 (32°, 100%, 50%)，这个橙色很鲜艳呢。(・ω・)",
+      "citedMarkers": [],
+      "citationAudit": {
+        "cited": [],
+        "returned": [],
+        "unknown": [],
+        "unused": [],
+        "allResolved": false
+      },
+      "citations": [],
+      "knowledgeStatuses": [
+        {
+          "atMs": 68.84679999994114,
+          "data": {
+            "mode": "answer",
+            "evidence_status": "none",
+            "hits": 0,
+            "evidence": 0,
+            "elapsedMs": 57
+          }
+        },
+        {
+          "atMs": 68.84679999994114,
+          "data": {
+            "mode": "answer",
+            "budget": {
+              "totalChars": 2677,
+              "limit": 8000,
+              "droppedEvidence": 0
+            }
+          }
+        }
+      ],
+      "eventCounts": {
+        "start": 1,
+        "knowledge_status": 2,
+        "text_delta": 36,
+        "tool_start": 1,
+        "tool_result": 1,
+        "done": 1
+      },
+      "clientHeadersMs": 11.67629999993369,
+      "firstTextDeltaMs": 25337.454099999974,
+      "doneEventMs": 31501.617099999916,
+      "clientTotalMs": 31501.683499999926,
+      "toolStarts": 1,
+      "knowledgeTurnMs": 57,
+      "retrievalState": "started",
+      "retrievalMode": "answer",
+      "injected": {
+        "items": 0,
+        "chars": 0,
+        "tokens": 0
+      },
+      "citationMetrics": {
+        "styled": 0,
+        "legal": 0,
+        "legalOccurrences": 0,
+        "dropped": 0,
+        "unused": 0,
+        "emittedSources": 0,
+        "injected": 0,
+        "raw": 0,
+        "invalid": 0,
+        "eventSent": false
+      },
+      "providerTimings": [
+        {
+          "errorKind": null,
+          "headersMs": 25269,
+          "firstTextMs": 25269,
+          "endedMs": 25840,
+          "aborted": false,
+          "stage": "done",
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:04:57.052Z",
+          "firstSseDataMs": 25269,
+          "doneMs": 25840
+        },
+        {
+          "doneMs": 5586,
+          "stage": "done",
+          "aborted": false,
+          "errorKind": null,
+          "httpStatus": 200,
+          "requestStartedAt": "2026-12-13T19:05:22.893Z",
+          "headersMs": 4919,
+          "firstSseDataMs": 4919,
+          "firstTextMs": 4919,
+          "endedMs": 5586
+        }
+      ],
+      "inputTokens": 4357,
+      "outputTokens": 76,
+      "usageState": "complete",
+      "usageKnown": true,
+      "settlement": {
+        "state": "settled",
+        "settleStatus": "done"
+      },
+      "providerCalls": null
+    }
+  ]
+}

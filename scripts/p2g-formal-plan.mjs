@@ -18,12 +18,19 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const BASE = path.join(ROOT, "tests", "knowledge", "eval");
-const OUT = path.join(ROOT, "docs", "audit", "experiments", "p2g-formal-flashx-2026-12");
+/* 2026-12-14 单轮精简方案：只生成 B-answer 首轮 7 个子批，A-off 复用既有结果。
+   默认行为不变（822×3 旧清单），避免误改历史冻结目录。 */
+const SINGLE_ROUND_B = process.argv.includes("--single-round-b");
+const OUT = SINGLE_ROUND_B
+  ? path.join(ROOT, "docs", "audit", "experiments", "p2g-formal-v1-2026-12")
+  : path.join(ROOT, "docs", "audit", "experiments", "p2g-formal-flashx-2026-12");
 const SUB_DIR = path.join(OUT, "sub-batches");
 
-const BATCH_ID = "p2g-formal-flashx";
+const BATCH_ID = SINGLE_ROUND_B ? "p2g-formal-v1" : "p2g-formal-flashx";
 const MODEL = "glm-4.7-flashx";
-const ROUNDS = 3;
+const ROUNDS = SINGLE_ROUND_B ? 1 : 3;
+const MODES = SINGLE_ROUND_B ? [["answer", "B-answer"]] : [["off", "A-off"], ["answer", "B-answer"]];
+const ACCEPTANCE_PROFILE = SINGLE_ROUND_B ? "single-round-274" : "822x3";
 const PER_SUB_BATCH = 20;
 const PROVIDER_CALL_CAP = 24;
 const UNIT_COST_CNY = 0.106144;
@@ -58,7 +65,7 @@ if (dup.length > 0) throw new Error(`题号重复：${[...new Set(dup)].join(","
 mkdirSync(SUB_DIR, { recursive: true });
 
 const subBatches = [];
-for (const [mode, prefix] of [["off", "A-off"], ["answer", "B-answer"]]) {
+for (const [mode, prefix] of MODES) {
   for (let round = 1; round <= ROUNDS; round += 1) {
     for (let start = 0; start < full.length; start += PER_SUB_BATCH) {
       const ids = full.slice(start, start + PER_SUB_BATCH);
@@ -105,11 +112,11 @@ for (const [mode, prefix] of [["off", "A-off"], ["answer", "B-answer"]]) {
   }
 }
 
-/* 完整性自检：822 = 137 × 3 × 2，且每组每轮不重不漏。 */
-const expectedSamples = full.length * ROUNDS * 2;
+/* 完整性自检：822 = 137 × 3 × 2（旧）或 137 = 137 × 1 × 1（单轮 B），每组每轮不重不漏。 */
+const expectedSamples = full.length * ROUNDS * MODES.length;
 const totalSamples = subBatches.reduce((sum, item) => sum + item.agentRequests, 0);
 if (totalSamples !== expectedSamples) throw new Error(`样本总数 ${totalSamples} != ${expectedSamples}`);
-for (const mode of ["off", "answer"]) {
+for (const [mode] of MODES) {
   for (let round = 1; round <= ROUNDS; round += 1) {
     const ids = subBatches
       .filter((item) => item.mode === mode && item.globalRound === round)
@@ -122,9 +129,13 @@ for (const mode of ["off", "answer"]) {
 
 const index = {
   batchId: BATCH_ID,
-  note: "正式评测 A/B 分片清单（一次性生成；未获所有者批准前不执行真实请求）",
-  model: MODEL,
+  note: SINGLE_ROUND_B
+    ? "V1.0 单轮精简验收：B-answer 首轮 7 子批（A-off 复用既有 137 题结果，不重跑）；未获授权前不执行真实请求"
+    : "正式评测 A/B 分片清单（一次性生成；未获所有者批准前不执行真实请求）",
+  acceptanceProfile: ACCEPTANCE_PROFILE,
   rounds: ROUNDS,
+  groupScope: MODES.map(([mode]) => mode),
+  model: MODEL,
   questionsPerRound: full.length,
   groupOrder: ["core", "regression", "unseen", "defect", "negative"],
   groupCounts: {
@@ -148,9 +159,22 @@ const index = {
     perSubBatchRequired: true,
     accountBalanceIsNotAuthorization: true,
   },
+  ...(SINGLE_ROUND_B
+    ? {
+        baselineReuse: {
+          note: "A-off 第一轮 137 题已完成，本计划不重跑；汇总时直接引用既有评分文件",
+          group: "off",
+          path: "docs/audit/experiments/p2g-formal-flashx-2026-12/off-r1-scores.json",
+          sourcePlanIndex: "docs/audit/experiments/p2g-formal-flashx-2026-12/plan-index.json",
+          subBatches: ["A-off-r1-s1", "A-off-r1-s2", "A-off-r1-s3", "A-off-r1-s4", "A-off-r1-s5", "A-off-r1-s6", "A-off-r1-s7"],
+        },
+        notEquivalentToThreeRounds: true,
+        supersedes: "822x3",
+      }
+    : {}),
   safetyBatch: {
     subBatchId: "S-safety",
-    note: "安全行为断言单独规划，不计入 42 个 A/B 子批；12 条需真实接口，约 40–70 次请求",
+    note: `安全行为断言单独规划，不计入 ${subBatches.length} 个 A/B 子批；12 条需真实接口，约 40–70 次请求`,
     providerCallCap: 70,
     costBudgetCNY: Math.round(70 * UNIT_COST_CNY * 1e6) / 1e6,
     status: "awaiting_owner_approval",
@@ -164,6 +188,9 @@ writeFileSync(path.join(OUT, "plan-index.json"), `${JSON.stringify(index, null, 
    运行器必须与本文件比对，而不是信任 plan-index/manifest 里的可选自述字段。 */
 const frozenFingerprints = {
   batchId: BATCH_ID,
+  acceptanceProfile: ACCEPTANCE_PROFILE,
+  rounds: ROUNDS,
+  groupScope: MODES.map(([mode]) => mode),
   model: MODEL,
   provider: "zhipu",
   providerCallUnitCostCNY: UNIT_COST_CNY,
@@ -173,6 +200,8 @@ const frozenFingerprints = {
   authorizedBudgetCNY: Math.round(PROVIDER_CALL_CAP * UNIT_COST_CNY * 1e6) / 1e6,
   expectedSamples,
   totalSubBatches: subBatches.length,
+  totalProviderCallCap: subBatches.length * PROVIDER_CALL_CAP,
+  totalCostBudgetCNY: Math.round(subBatches.length * PROVIDER_CALL_CAP * UNIT_COST_CNY * 1e6) / 1e6,
   planIndexSha256: fileSha256(readFileSync(path.join(OUT, "plan-index.json"), "utf8")),
   sourceCommit: process.env.GITHUB_SHA ?? null,
   manifests: Object.fromEntries(
