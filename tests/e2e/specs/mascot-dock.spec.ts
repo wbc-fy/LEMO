@@ -18,6 +18,8 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
   }
   await drag(195);
   await expect(root).not.toHaveAttribute("data-edge",/left|right/);
+  // 首个 pointermove 已移除贴边标志，须等松手坐标提交再取下一次拖动的起点。
+  await expect.poll(async()=> (await root.boundingBox())?.y).toBeCloseTo(276,0);
   await expect(pet).toBeInViewport({ratio:1});
   await drag(5);
   await expect(root).toHaveAttribute("data-edge","left");
