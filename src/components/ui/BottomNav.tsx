@@ -158,6 +158,11 @@ export default function BottomNav() {
                 key={item.key}
                 href={item.href}
                 prefetch={prefetchReady ? undefined : false}
+                onClick={(event) => {
+                  if (pathname !== item.href || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                }}
                 className={cn(
                   "lm-bottomnav__item",
                   accent && "lm-bottomnav__item--accent",

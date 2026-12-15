@@ -1368,6 +1368,11 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 
 - 浏览器从 390 切到 1280 时，右贴边位置偶发偏移 24px。窗口 resize 可能早于媒体查询将 88px 切到 112px。贴边使用 CSS 左右锚点，ResizeObserver 监听实际尺寸后再校准坐标，保留跨端测试。
 
+### Android 模拟器启动与版本验证（2026-12-16）
+
+- 调试包启动报 Activity 不存在。调试安装 ID 有 .debug 后缀，Java 类名没有。启动用 `adb shell am start -n com.lemo67.app.debug/com.lemo67.app.ConsentActivity`。
+- Android SDK 有多份时，先核实 ANDROID_HOME 下有 platforms/android-35。Capacitor 同步后验证 APK 内含 public/policies.json，再用全新模拟器检查拒绝、确认、冷启动。
+
 ### 数据迁移新增后演练实例未就绪（2026-12-16）
 
 - 18115 启动超时，前面的全量升级成功。回滚演练写死了后续迁移数量和排除名单，导致重启重跑依赖已回退字段的迁移。按目标时间戳倒序回退，再仅复制目标之前的脚本。

@@ -185,3 +185,10 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 - 应用内更新只做“发现新版本 → 打开下载页”，不做静默安装/差量更新；
 - 未做推送、深链、崩溃上报，均列入后续版本。
 - 版本检测输入是站点静态 `public/app-version.json`；发版时必须同步 `latestVersionCode`。
+
+## 首次启动、版本与协议（2026-12-16）
+
+- 入口为 ConsentActivity。协议随包保存在 mobile/www/policies.json，网站也从这里读取。协议修订时更新 revision，执行 npm run sync 后重新构建。新版包发现本地同意版本不一致时重新展示。旧包不会自动获得原生确认流程。
+- 正式上线前由运营与法务核实运营主体、隐私和注销受理方式、数据保留与删除规则、第三方处理范围及未成年人条款。当前确认只保存在设备上，网页注册为前端勾选，未建立服务端同意记录。
+- 安装包在 User-Agent 中附带 LemoAndroid/构建号/版本名，仅用于展示。版本检测比较构建号。发版时同步 public/app-version.json 的 latestVersionCode 和 latestVersionName。updateUrl 应指向站内 HTTPS 更新页，当前与反馈页相同，不展示下载按钮。
+- 官网可先部署兼容页面，Android 包独立发布。回滚网站时已安装包继续使用随包协议。验证时还要覆盖无网络、系统手势与三键导航、键盘、长列表边缘滑动和横竖屏切换。

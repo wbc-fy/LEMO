@@ -16,7 +16,15 @@ test.describe("认证与会话", () => {
     await form.getByLabel("昵称（选填）").fill(user.name);
     await form.getByLabel("密码", { exact: true }).fill(user.password);
     await form.getByLabel("确认密码").fill(user.password);
-    await form.getByRole("button", { name: "注册", exact: true }).click();
+    const signup = form.getByRole("button", { name: "注册", exact: true });
+    await signup.click();
+    await expect(form.getByRole("alert")).toHaveText("请先阅读并同意隐私政策与用户协议");
+    await form.getByRole("button", { name: "《隐私政策》" }).click();
+    await expect(page.getByRole("dialog")).toContainText("账号与安全");
+    await page.keyboard.press("Escape");
+    await expect(form.getByLabel("用户名（LEMO号）")).toHaveValue(user.handle);
+    await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();
+    await signup.click();
 
     await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
     await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
