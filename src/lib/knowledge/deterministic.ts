@@ -564,10 +564,21 @@ const RETRIEVAL_EXPANSIONS: readonly { test: RegExp; keywords: string }[] = [
 export function expandQueryForRetrieval(question: string): string {
   const normalized = normalizeDeterministicQuestion(question);
   if (!normalized) return question;
+  // 保留原问中的否定、权限和多意图信号，只追加主题词，不拼入答案。
+  const topics: string[] = [];
+  if (/(对话|会话|聊天记录|小乐历史)/u.test(normalized) && /删|回收站|找回|恢复|撤销/u.test(normalized))
+    topics.push("小乐 对话历史 删除 恢复");
+  if (/页面|网页|站内|网站/u.test(normalized) && /出错|报错|异常|故障|反馈|错误/u.test(normalized))
+    topics.push("页面异常 反馈 操作步骤 提示");
+  if (/个人简介|个人资料|头像|昵称|我的简介/u.test(normalized) && /改|换|保存|更新|显示|生效|查看/u.test(normalized))
+    topics.push("修改个人简介 账号与隐私设置 个人主页");
   for (const item of RETRIEVAL_EXPANSIONS) {
-    if (item.test.test(normalized)) return `${question} ${item.keywords}`;
+    if (item.test.test(normalized)) {
+      topics.push(item.keywords);
+      break;
+    }
   }
-  return question;
+  return [question, ...topics].join(" ");
 }
 
 /**

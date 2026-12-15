@@ -434,6 +434,31 @@ describe("R7 真实链路", () => {
     expect(text).toContain("进度会同步到账号");
   });
 
+  it.each(["小乐，帮我把这句话翻译成法文", "能推荐几部电影吗", "炒饭怎么做"])(
+    "明确越界问题不检索、不生成并正常结算：%s",
+    async (message) => {
+      process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+      process.env.LEMO_KNOWLEDGE_MODE = "answer";
+      const { text, events } = await invoke({ message });
+      expect(text).toContain("超出了我的服务范围");
+      expect(healthHits + retrieveHits).toBe(0);
+      expect(mocks.provider.generate).not.toHaveBeenCalled();
+      expect(citationsOf(events)).toEqual([]);
+      expect(settlement()).toMatchObject({ input: 0, output: 0, usageState: "complete", status: "done" });
+    },
+  );
+
+  it("检索扩展保留原问，长问题不因追加词超过上限而跳过检索", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    const message = "聊天记录能恢复吗";
+    await invoke({ message });
+    expect(lastQuery).toBe(message + " 小乐 对话历史 删除 恢复");
+    const long = message.padEnd(500, "啊");
+    await invoke({ message: long, requestId: "req-longquery1" });
+    expect(lastQuery).toBe(long);
+  });
+
   it("8. 纯计算任务：零知识网络请求（不查健康、不检索）", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "true";
     process.env.LEMO_KNOWLEDGE_MODE = "answer";
