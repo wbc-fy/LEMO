@@ -209,6 +209,8 @@ services:
         condition: service_started
 
   web:
+    volumes:
+      - knowledge_release:/run/lemo-knowledge:ro
     build:
       context: .
       args:
@@ -278,6 +280,7 @@ services:
       LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256: ${LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256:-}
       LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: ${LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION:-}
       LEMO_KNOWLEDGE_EXPECT_ENGINE: ${LEMO_KNOWLEDGE_EXPECT_ENGINE:-}
+      LEMO_KNOWLEDGE_RELEASE: /run/lemo-knowledge/current.json
       LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
       LEMO_KNOWLEDGE_TIMEOUT_MS: ${LEMO_KNOWLEDGE_TIMEOUT_MS:-1500}
       LEMO_KNOWLEDGE_TOP_K: ${LEMO_KNOWLEDGE_TOP_K:-5}
@@ -371,6 +374,7 @@ services:
     build:
       context: ./services/knowledge
     container_name: lemo-knowledge
+    command: ["python", "-m", "knowledge.sync"]
     restart: unless-stopped
     # 与 PB/web 同款"爆炸半径上限"：超限被杀并重启，而不是拖垮整机。
     mem_limit: 512m
@@ -378,6 +382,7 @@ services:
     expose:
       - "8091"
     environment:
+      LEMO_KNOWLEDGE_MODELS_URL: ${LEMO_KNOWLEDGE_MODELS_URL:-}
       KNOWLEDGE_DB: /data/knowledge.db
       KNOWLEDGE_MODE: formal
       KNOWLEDGE_NAMESPACE: docs/help
@@ -385,7 +390,7 @@ services:
       KNOWLEDGE_EMBEDDER: ${KNOWLEDGE_EMBEDDER:-onnx}
       KNOWLEDGE_MODEL_DIR: /models
       # ---- 可选第二库（models）：两个 env 都留空 = 单库，现网行为不变 ----
-      # 默认空 = 关闭；启用时指向**独立卷** /data-models（不复用 help 的 /data）。
+      # 旧路径仅用于兼容启用开关。自动同步从同一版本目录打开两个独立数据库。
       # 两个库共用一个进程与一份 BGE 会话；第二库缺失/损坏只降级 secondary，
       # 主库（help）继续服务，/healthz 顶层字段语义不变。
       KNOWLEDGE_SECONDARY_DB: ${KNOWLEDGE_SECONDARY_DB:-}
@@ -393,8 +398,10 @@ services:
       LEMO_REPO_ROOT: /app
     volumes:
       - knowledge_data:/data
-      # models 库独立卷：与 help 的 knowledge_data 分开，避免同卷覆盖/串库。
-      # 首次启用前需把正式 models 库导入该卷（见 docs/audit/2026-12-15-dual-kb-routing.md）。
+      - knowledge_release:/release
+      - ./src/lib/public-business.json:/inputs/public-business.json:ro
+      - ./src/lib/models/data:/inputs/models/data:ro
+      # 保留旧卷供回退。新双库快照在 /data/releases 内分别存储。
       - knowledge_models_data:/data-models
       # 正式语料只读挂载：容器内 /app/docs/help 与 formal 固定根一致。
       - ./docs/help:/app/docs/help:ro
@@ -402,13 +409,14 @@ services:
       - ${KNOWLEDGE_MODEL_DIR_HOST:-./services/knowledge/models}:/models:ro
     healthcheck:
       test:
-        ["CMD", "python", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=3)); raise SystemExit(0 if d.get('status')=='ok' else 1)"]
+        ["CMD", "python", "-c", "from knowledge.sync import healthcheck; healthcheck()"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 20s
 
 volumes:
+  knowledge_release:
   worker_auth:
   pb_data:
   caddy_data:
@@ -416,5 +424,5 @@ volumes:
   caddy_logs:
   backup_state:
   knowledge_data:
-  # 第二知识库（models）独立卷：与 help 的 knowledge_data 分开，不复用。
+  # 保留旧版 models 数据，自动同步不会覆盖。
   knowledge_models_data:

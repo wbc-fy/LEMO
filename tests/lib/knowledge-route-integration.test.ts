@@ -1,3 +1,4 @@
+import business from "../../src/lib/public-business.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -136,7 +137,7 @@ const hit = {
   chunk_id: "c1",
   doc_id: "d1",
   section: "图片数量",
-  excerpt: "单帖最多 9 张图片。",
+  excerpt: `单帖最多 ${business.maxPhotos} 张图片。`,
   source_type: "user_help" as const,
   source_id: "docs/help/publish-note.md",
   source_url: "/help",
@@ -244,7 +245,7 @@ describe("P2-C 接线：off / shadow / answer", () => {
 
     const { events, evidence, capabilityHint } = await invoke();
     expect(evidence.map((item) => item.marker)).toEqual(["[S1]"]);
-    expect(evidence[0].excerpt).toContain("9 张图");
+    expect(evidence[0].excerpt).toContain(`${business.maxPhotos} 张图`);
     expect(capabilityHint).toContain("不要编造");
     expect(capabilityHint).toContain("拿不到这些数据");
     expect(events.some((item) => item.event === "knowledge_status")).toBe(true);
@@ -355,8 +356,8 @@ describe("P2 确定性回答与引用后置校验", () => {
 
     const { events, text } = await invoke({ message: "发布笔记最多能放几张图片？" });
     expect(mocks.run).not.toHaveBeenCalled();
-    expect(text).toContain("9 张图片");
-    expect(text).toContain("5MB");
+    expect(text).toContain(`${business.maxPhotos} 张图片`);
+    expect(text).not.toContain("MB"); // 本轮只引用数量，不附带未引用的容量
     expect(text).toContain("[S1]");
 
     const citations = events.find((item) => item.event === "citations");

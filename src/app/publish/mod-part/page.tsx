@@ -15,7 +15,7 @@ import {
   putGlbToOss, requestGlbTicket, setModPartStatus, syncModPartKits, updateModPartFields, updateModPartPhotos,
   type GlbTicket,
 } from "@/lib/api/modparts";
-import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
+import { business, buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { FitFields } from "@/features/modparts/FitFields";
@@ -131,7 +131,7 @@ export default function ModPartUploadPage() {
   function pickPhotos(files: File[]) {
     const valid = files.filter((file) => uploadConfig.mimeTypes.includes(file.type) && file.size <= uploadConfig.maxBytes);
     const room = MAX_EFFECT_PHOTOS - kept.length - photos.length;
-    if (valid.length !== files.length) toast("仅添加支持的图片格式，每张不超过 5MB", "info");
+    if (valid.length !== files.length) toast(`仅添加支持的图片格式，每张不超过 ${business.photoMB}MB`, "info");
     else if (valid.length > room) toast("最多 " + MAX_EFFECT_PHOTOS + " 张作品图片", "info");
     setPhotos((current) => [...current, ...valid.slice(0, room)]);
   }
@@ -330,7 +330,7 @@ export default function ModPartUploadPage() {
                 </li>
               ) : null}
             </ul>
-            <p className="lm-meta">图文作品发布需至少一张图片，每张不超过 5MB。</p>
+            <p className="lm-meta">图文作品发布需至少一张图片，每张不超过 {business.photoMB}MB。</p>
             {coverSrc ? (
               <details className="lm-publish__detail">
                 <summary>调整封面取景</summary>

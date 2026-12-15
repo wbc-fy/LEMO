@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -119,4 +122,23 @@ describe("knowledge config", () => {
     expect(parseKnowledgeUrl("/relative")).toBeNull();
     expect(parseKnowledgeUrl(undefined)).toBeNull();
   });
+});
+it("自动发布一次切换两库，显式版本锁优先，损坏清单不进入检索预期", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lemo-sync-"));
+  try {
+    const file = join(dir, "current.json");
+    const env = { ...base, LEMO_KNOWLEDGE_ENABLED: "true", LEMO_KNOWLEDGE_MODE: "answer",
+      LEMO_KNOWLEDGE_MODELS_URL: base.LEMO_KNOWLEDGE_URL, LEMO_KNOWLEDGE_RELEASE: file };
+    const help = FROZEN_INDEX_VERSION.slice(0, -16) + "0000000000000001";
+    const models = FROZEN_INDEX_VERSION.slice(0, -16) + "0000000000000002";
+    writeFileSync(file, JSON.stringify({ versions: { help, models } }));
+    expect(resolveKnowledgeConfig(env).expectation.indexVersion).toBe(help);
+    expect(resolveKnowledgeConfig(env).secondary?.expectations.indexVersion).toBe(models);
+    expect(resolveKnowledgeConfig({ ...env, LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION: "pinned" })
+      .expectation.indexVersion).toBe("pinned");
+    writeFileSync(file, "{");
+    expect(resolveKnowledgeConfig(env).expectation.indexVersion).toBe(FROZEN_INDEX_VERSION);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -25,6 +25,7 @@ const nextConfig = {
   // Docker 运行层直接 COPY 即跑（node server.js），镜像体积大幅下降；
   // 本地 next dev / next start 行为不变
   output: "standalone",
+  outputFileTracingIncludes: { "/models/*": ["./src/lib/models/data/batch-*.json", "./src/lib/models/data/guides/*.md"] },
 };
 
 export default nextConfig;

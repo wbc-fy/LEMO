@@ -1,4 +1,16 @@
 import "server-only";
+import { readFileSync } from "node:fs";
+
+// 只读同步任务原子发布的版本，不能拿待校验服务的 healthz 自证。
+function releaseVersions(file?: string): Record<string, string> {
+  if (!file) return {};
+  try {
+    const { versions } = JSON.parse(readFileSync(file, "utf8"));
+    if (["help", "models"].every(k => typeof versions?.[k] === "string" &&
+      /^idx[0-9]+[.][a-zA-Z0-9._-]{1,180}[.][0-9a-f]{16}$/.test(versions[k]))) return versions;
+  } catch { /* 未启用同步时沿用冻结版本；新版本不匹配仍会降级 */ }
+  return {};
+}
 
 /**
  * 知识服务接入配置（P2-B）。
@@ -122,6 +134,7 @@ export function resolveKnowledgeConfig(
    * 第二知识库（models）：URL 缺失/非法 = 不启用（secondary=null），
    * 此时与单库版本完全一致；启用与否同样受总开关 `LEMO_KNOWLEDGE_ENABLED` 约束。
    */
+  const synced = active ? releaseVersions(env.LEMO_KNOWLEDGE_RELEASE) : {};
   const modelsBaseUrl = parseKnowledgeUrl(env.LEMO_KNOWLEDGE_MODELS_URL);
   const secondary: KnowledgeSecondary | null =
     active && modelsBaseUrl !== null
@@ -131,7 +144,7 @@ export function resolveKnowledgeConfig(
             configSha256:
               (env.LEMO_KNOWLEDGE_MODELS_EXPECT_CONFIG_SHA256 ?? "").trim() || FROZEN_CONFIG_SHA256,
             indexVersion:
-              (env.LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION ?? "").trim() || FROZEN_MODELS_INDEX_VERSION,
+              (env.LEMO_KNOWLEDGE_MODELS_EXPECT_INDEX_VERSION ?? "").trim() || synced.models || FROZEN_MODELS_INDEX_VERSION,
             engine: (env.LEMO_KNOWLEDGE_MODELS_EXPECT_ENGINE ?? "").trim() || FROZEN_ENGINE,
           },
         }
@@ -148,7 +161,7 @@ export function resolveKnowledgeConfig(
       /* 空值 = 未覆盖，回落到代码内冻结值（不能用 `??`：compose 透传的空串会保留，
          把预期值变成 "" 导致健康核验永远 index_mismatch）。 */
       configSha256: (env.LEMO_KNOWLEDGE_EXPECT_CONFIG_SHA256 ?? "").trim() || FROZEN_CONFIG_SHA256,
-      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? "").trim() || FROZEN_INDEX_VERSION,
+      indexVersion: (env.LEMO_KNOWLEDGE_EXPECT_INDEX_VERSION ?? "").trim() || synced.help || FROZEN_INDEX_VERSION,
       engine: (env.LEMO_KNOWLEDGE_EXPECT_ENGINE ?? "").trim() || FROZEN_ENGINE,
     },
     secondary,

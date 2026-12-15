@@ -302,6 +302,13 @@ if docker compose config --services 2>/dev/null | grep -qx worker; then
 else
   echo "（COMPOSE_PROFILES 未含 worker，跳过构建与检查）"
 fi
+# 新索引先在独立快照中完成，预检失败不替换运行中的容器。
+if docker compose config --services | grep -qx knowledge; then
+  docker compose build knowledge &&
+    docker compose run --rm --no-deps -T knowledge python -m knowledge.sync --prepare &&
+    docker compose up -d --no-deps --force-recreate --wait --wait-timeout 180 knowledge ||
+    { echo "DEPLOY_EXIT=98"; exit 98; }
+fi
 echo "── up -d（不带 build，镜像已就绪）──"
 docker compose up -d || { echo "DEPLOY_EXIT=95"; exit 95; }
 sleep 20

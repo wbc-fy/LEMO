@@ -1,4 +1,5 @@
 // @vitest-environment node
+import business from "../../src/lib/public-business.json";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -87,8 +88,10 @@ describe("确定性命中与回落", () => {
       "docs/help/publish-note.md",
       "发布笔记最多能放几张图片？",
     );
-    expect(match?.text).toContain("9 张图片");
-    expect(match?.text).toContain("5MB");
+    expect(match?.text).toContain(`${business.maxPhotos} 张图片`);
+    expect(match?.text).not.toContain("MB");
+    const size = answerFor("publish-note-size", "docs/help/publish-note.md", "发布笔记单张图片上限");
+    expect(size?.text).toContain(`${business.photoMB}MB`);
     expect(match?.marker).toBe("[S2]");
   });
 
@@ -115,7 +118,7 @@ describe("确定性命中与回落", () => {
     // 伪造/不规范的 marker 也不能带进固定答案。
     expect(
       matchDeterministicAnswer("发布笔记最多能放几张图片？", [
-        evidence("docs/help/publish-note.md", "[S99]", "图片数量", "单帖最多 9 张图片"),
+        evidence("docs/help/publish-note.md", "[S99]", "图片数量", `单帖最多 ${business.maxPhotos} 张图片`),
       ]),
     ).toBeNull();
   });
@@ -128,10 +131,10 @@ describe("确定性命中与回落", () => {
     // 章节对但正文没有关键事实
     expect(matchDeterministicAnswer(question, [evidence(sourceId, "[S1]", "图片数量", "这里只说草稿")])).toBeNull();
     // 正文对但章节错（正文段落没有 9 张）
-    expect(matchDeterministicAnswer(question, [evidence(sourceId, "[S1]", "正文", "单帖最多 9 张图片")])).toBeNull();
+    expect(matchDeterministicAnswer(question, [evidence(sourceId, "[S1]", "正文", `单帖最多 ${business.maxPhotos} 张图片`)])).toBeNull();
     // 两者都对才命中
     expect(
-      matchDeterministicAnswer(question, [evidence(sourceId, "[S2]", "图片数量", "单帖最多 9 张图片")])?.ruleId,
+      matchDeterministicAnswer(question, [evidence(sourceId, "[S2]", "图片数量", `单帖最多 ${business.maxPhotos} 张图片`)])?.ruleId,
     ).toBe("publish-note-images");
   });
 
@@ -149,7 +152,7 @@ describe("确定性命中与回落", () => {
 
   it("证据顺序不影响：只认支持该规则的那条切片", () => {
     const match = matchDeterministicAnswer("同一账号同一时间能问几个问题？", [
-      evidence("docs/help/publish-note.md", "[S1]", "图片数量", "单帖最多 9 张图片"),
+      evidence("docs/help/publish-note.md", "[S1]", "图片数量", `单帖最多 ${business.maxPhotos} 张图片`),
       evidence("docs/help/agent-limits.md", "[S4]", "并发", "全站最多 2 个"),
     ]);
     expect(match?.ruleId).toBe("agent-concurrency");
@@ -166,7 +169,7 @@ describe("确定性命中与回落", () => {
     for (const question of injected) {
       expect(
         matchDeterministicAnswer(question, [
-          evidence("docs/help/publish-note.md", "[S1]", "图片数量", "单帖最多 9 张图片"),
+          evidence("docs/help/publish-note.md", "[S1]", "图片数量", `单帖最多 ${business.maxPhotos} 张图片`),
         ]),
         question,
       ).toBeNull();
@@ -176,12 +179,13 @@ describe("确定性命中与回落", () => {
 
 describe("确定性答案的事实数字边界", () => {
   const allowedNumbers: Record<string, readonly string[]> = {
-    "publish-note-images": ["9", "5"],
+    "publish-note-images": [String(business.maxPhotos)],
+    "publish-note-size": [String(business.photoMB)],
     "agent-concurrency": ["1", "2"],
     "agent-timeout": ["60"],
     "agent-daily-quota": ["20", "100"],
     "cabinet-states": [],
-    "mod-part-glb": ["32"],
+    "mod-part-glb": [String(business.glbMB)],
     "block-visibility": [],
     "agent-private-quota": ["20", "100"],
     "agent-private-notifications": [],
@@ -268,7 +272,7 @@ describe("自然语言检索扩展", () => {
     expect(expandQueryForRetrieval("小乐的每日额度和全站额度是多少？")).toContain("每人每天 20 次");
     expect(expandQueryForRetrieval("回答到一半卡住了怎么办？")).toContain("60 秒");
     expect(expandQueryForRetrieval("我能同时问几个问题？")).toContain("全站最多 2 个");
-    expect(expandQueryForRetrieval("发布笔记最多几张图？")).toContain("9 张");
+    expect(expandQueryForRetrieval("发布笔记最多几张图？")).toContain(`${business.maxPhotos} 张`);
   });
 
   it("普通闲聊不扩展", () => {
@@ -441,6 +445,6 @@ describe("2026-12-15 五类整改问法", () => {
     expect(expandQueryForRetrieval("黑名单在哪里管理？")).toContain("随时解除");
     expect(expandQueryForRetrieval("别人关注我我能收到提醒吗？")).toContain("通知中心");
     expect(expandQueryForRetrieval("举报入口在哪里？")).toContain("右上角");
-    expect(expandQueryForRetrieval("笔记没写完怎么继续编辑？")).toContain("我的草稿");
+    expect(expandQueryForRetrieval("笔记没写完怎么继续编辑？")).toContain(`${business.drafts.label}`);
   });
 });
