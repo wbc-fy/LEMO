@@ -26,7 +26,7 @@ interface TopBarProps {
   backHref?: string;
   /** 返回导航前可同步保存当前页面的本机状态。 */
   onBeforeBack?: () => void;
-  canGoBack?: () => boolean;
+  canGoBack?: () => boolean | Promise<boolean>;
   immersive?: boolean;
   children?: ReactNode;
   className?: string;
@@ -34,8 +34,8 @@ interface TopBarProps {
 
 export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, children, className }: TopBarProps) {
   const router = useRouter();
-  const onBack = () => {
-    if (canGoBack && !canGoBack()) return;
+  const onBack = async () => {
+    if (canGoBack && !(await canGoBack())) return;
     onBeforeBack?.();
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();

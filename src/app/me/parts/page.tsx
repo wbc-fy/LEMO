@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -98,7 +99,7 @@ function MySubmissions() {
 
   async function changeWork(part: ModPart, action: "draft" | "published" | "delete") {
     if (busyRef.current || loading) return;
-    if (action === "delete" && !window.confirm("确定删除「" + part.title + "」吗？删除后不可恢复。")) return;
+    if (action === "delete" && !await confirmAction("删除作品", "确定删除「" + part.title + "」吗？删除后不可恢复。")) return;
     busyRef.current = true;
     setBusy(part.id + action);
     try {

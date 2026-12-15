@@ -109,7 +109,7 @@ export function useTileActions(data: CabinetDataApi, enabled: boolean) {
         <button type="button" onClick={() => { setActive(null); data.onEditModel(active); }}>
           <IconEdit size={19} />编辑藏品
         </button>
-        <button type="button" onClick={() => { setActive(null); void data.onDeleted(active); }}>
+        <button type="button" onClick={async () => { await data.onDeleted(active); setActive(null); }}>
           <IconTrash size={19} />删除藏品
         </button>
       </div>

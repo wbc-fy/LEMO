@@ -9,6 +9,7 @@
  * 编辑跳转 /publish?edit=<id>（发布页复用为编辑页）；删除经确认后调 api，
  * 成功回首页，失败 toast 服务端原因（非本人 404 / 弱网）。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
@@ -29,7 +30,7 @@ export default function PostManage({ post }: { post: Post }) {
   /* 删除前二次确认（不可逆，规范 §04.2 破坏性操作双保险） */
   const onDelete = async () => {
     if (busy) return;
-    if (!window.confirm(`删除「${post.title}」？此操作不可撤销。`)) return;
+    if (!await confirmAction("删除笔记", `删除「${post.title}」？此操作不可撤销。`)) return;
     setBusy(true);
     try {
       await deletePost(post.id);

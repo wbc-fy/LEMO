@@ -255,9 +255,9 @@ export default function ModelDetailSheet({
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
           )}
-          {model.buildLog?.length ? (
+          {canEdit && user?.id === model.ownerId && model.buildLog?.length ? (
             <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
-              <span className="lm-field__label">制作日志</span>
+              <span className="lm-field__label">制作日志 · 仅自己可见</span>
               {model.buildLog.map((line, i) => (
                 <span key={i} className="lm-meta">· {line}</span>
               ))}

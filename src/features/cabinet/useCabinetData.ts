@@ -27,6 +27,7 @@
  *      「筛选后为空」与「展柜本来就空」判定错位，也会随翻页增长。
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -392,7 +393,7 @@ export default function useCabinetData({
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
       if (!pinKey || model.ownerId !== owner.id) return;
-      if (!window.confirm(`删除「${model.modelName}」？此操作不可撤销。`)) return;
+      if (!await confirmAction("删除藏品", `删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id);
         setModels((list) => list.filter((m) => m.id !== model.id));

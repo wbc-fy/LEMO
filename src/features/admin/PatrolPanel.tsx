@@ -17,6 +17,7 @@
  * PB 记录级 404 =「目标已不存在」→ 本地移除 + info toast（探针定型的拒绝语义：
  * record 级越权/不存在统一 404，非 403）。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -106,7 +107,7 @@ export default function PatrolPanel() {
    */
   const onModeratePost = async (row: AdminPostRow, action: "return" | "remove") => {
     const noun = action === "return" ? "退回草稿箱" : "移入回收站";
-    const reason = askReason(noun, row.title, () => toast.show("处置原因不能为空", "error"));
+    const reason = await askReason(noun, row.title);
     if (!reason) return;
     try {
       await moderatePost(row.id, action, reason);
@@ -147,7 +148,7 @@ export default function PatrolPanel() {
   };
 
   const onDeleteComment = async (row: AdminCommentRow) => {
-    if (!window.confirm(`确认删除 @${row.authorName || "匿名"} 的这条评论？删除后不可恢复。`)) return;
+    if (!await confirmAction("删除评论", `确认删除 @${row.authorName || "匿名"} 的这条评论？删除后不可恢复。`)) return;
     try {
       await deleteAnyComment(row.id);
       removeComment(row.id);

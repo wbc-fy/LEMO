@@ -6,6 +6,7 @@
  * 几何（234 分件/步骤）不在此处——仍走 Blender 管线代码（展示层 CMS 决策）。
  * 表单取舍同 AnnouncementsPanel：轻量受控表单，不上 react-hook-form。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
@@ -62,7 +63,7 @@ export default function BuildModelAdminEditor({ row, onSaved, onClose }: Props) 
 
   const onClearCover = async () => {
     if (!coverFilename) return;
-    if (!window.confirm("移除封面真图？将回落渐变+线描占位封面。")) return;
+    if (!await confirmAction("移除封面", "移除后将恢复默认封面。")) return;
     try {
       await adminClearBuildModelCover(row.id, coverFilename);
       setCoverUrl(undefined);

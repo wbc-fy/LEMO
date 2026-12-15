@@ -13,6 +13,7 @@
  * addSensitiveWord 走 isUniqueConflict 幂等判定返回 false → toast info。
  * 添加成功后整表重拉（create 不回传新行 id，本地无法拼行；量小无碍）。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
@@ -76,7 +77,7 @@ export default function WordsPanel() {
   };
 
   const onDelete = async (w: SensitiveWord) => {
-    if (!window.confirm(`确认删除敏感词「${w.word}」？删除后含该词的内容即可正常发布（即时生效）。`)) return;
+    if (!await confirmAction("删除敏感词", `确认删除敏感词「${w.word}」？删除后含该词的内容即可正常发布（即时生效）。`)) return;
     setDeletingId(w.id);
     try {
       await deleteSensitiveWord(w.id);

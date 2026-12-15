@@ -17,9 +17,10 @@
  *   - guard 兜底：普通用户即使拿到本面板代码也无法自提（P10/P11 服务端回滚）。
  *
  * 交互取舍：verified/official = 低风险可逆 → 直接乐观更新（失败回滚+toast）；
- * isAdmin = 高危授权 → 先 window.confirm 再走同一乐观更新链（自我撤销有专属警示文案）。
+ * isAdmin = 高危授权 → 先 站内确认 再走同一乐观更新链（自我撤销有专属警示文案）。
  * 隐私：email 受 emailVisibility 保护本面板拿不到——明示「邮箱仅超管在 /_/ 可见」。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
@@ -201,7 +202,7 @@ export default function UsersPanel() {
       : u.id === me
         ? `这是你自己的账号：撤销后你将立即失去运营后台权限（页面即时降级），需超管或其他管理员恢复。确认撤销？`
         : `确认撤销 @${u.handle} 的运营管理员权限？撤销即时生效——对方即使在线也会立刻失去权限。`;
-    if (!window.confirm(text)) return;
+    if (!await confirmAction(next ? "授予管理员权限" : "撤销管理员权限", text)) return;
     await toggleFlag(u, "isAdmin", next);
   };
 
@@ -210,7 +211,7 @@ export default function UsersPanel() {
   const confirmBan = async () => {
     if (!banTarget) return;
     const label = banDurationLabel(banDuration);
-    if (!window.confirm(`确认封禁 @${banTarget.handle}（时长：${label}）？封禁立即生效：在线会话会被马上踢出，封禁期间无法登录和发布内容。`)) return;
+    if (!await confirmAction("封禁用户", `确认封禁 @${banTarget.handle}（时长：${label}）？封禁立即生效：在线会话会被马上踢出，封禁期间无法登录和发布内容。`)) return;
     setBanning(true);
     try {
       await setUserBan(banTarget.id, banDuration);
@@ -229,7 +230,7 @@ export default function UsersPanel() {
 
   /** 立即解封（Sheet 内按钮；只清 isBanned，残留 bannedUntil 被布尔短路，见 admin.ts） */
   const unban = async (u: User) => {
-    if (!window.confirm(`确认解封 @${u.handle}？解封后该用户立即可登录。`)) return;
+    if (!await confirmAction("解封用户", `确认解封 @${u.handle}？解封后该用户立即可登录。`)) return;
     setBanning(true);
     try {
       await setUserBan(u.id, null);

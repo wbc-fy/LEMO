@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/ui/ActionDialog";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -141,16 +142,14 @@ function ProfileEditor({ user }: { user: User }) {
       addGuard();
     }
     backGuard.current = true;
-    const onHistoryBack = () => {
+    const onHistoryBack = async () => {
       // 浏览器返回到同一编辑页时先确认，再决定恢复当前记录还是继续返回。
       if (!backGuard.current || currentIsGuard() || window.location.pathname !== "/me/edit") return;
-      if (busy.current || cropping || !window.confirm(EXIT_MESSAGE)) {
-        addGuard();
-        return;
-      }
+      addGuard();
+      if (busy.current || cropping || !await confirmAction("放弃修改", EXIT_MESSAGE)) return;
       backGuard.current = false;
       allowLeave.current = true;
-      if (hasBackEntry.current) history.back();
+      if (hasBackEntry.current) history.go(-2);
       else router.replace("/me");
     };
     const warn = (event: BeforeUnloadEvent) => {
@@ -270,7 +269,7 @@ function ProfileEditor({ user }: { user: User }) {
   return (
     <>
       <TopBar title="编辑资料" showBack backHref="/me" immersive
-        canGoBack={() => !busy.current && !cropping && (backGuard.current || !dirty || window.confirm(EXIT_MESSAGE))}>
+        canGoBack={async () => !busy.current && !cropping && (backGuard.current || !dirty || await confirmAction("放弃修改", EXIT_MESSAGE))}>
         <Button id="pf-save" type="submit" form="profile-edit-form" loading={saving} disabled={!dirty || cropping || cropOpen}>保存</Button>
       </TopBar>
       <form id="profile-edit-form" className="lm-page lm-profile-edit" onSubmit={onSubmit} noValidate>

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Button from "@/components/ui/Button";
@@ -283,7 +284,7 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
 
   async function changeBlock() {
     if (blockBusy || offline || permissionLost || sessionUserId() !== ownerId) return;
-    if (!blocked && !window.confirm(`将「${name}」加入黑名单？双方将无法互发私信。`)) return;
+    if (!blocked && !await confirmAction("加入黑名单", `将「${name}」加入黑名单？双方将无法互发私信。`)) return;
     setBlockBusy(true);
     try {
       if (blocked) await unblockUser(userId, ownerId);
@@ -383,8 +384,8 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
           else stream.current?.focus();
         }}>
         <div className="lm-msg-chat__actions">
-          <Button variant="soft" disabled={offline || permissionLost} onClick={() => {
-            if (!messageAction || !window.confirm("隐藏这条消息？对方仍然可以看到原消息。")) return;
+          <Button variant="soft" disabled={offline || permissionLost} onClick={async () => {
+            if (!messageAction || !await confirmAction("隐藏消息", "隐藏这条消息？对方仍然可以看到原消息。")) return;
             void handleHide(messageAction.id);
             setMessageAction(null);
           }}>隐藏消息</Button>

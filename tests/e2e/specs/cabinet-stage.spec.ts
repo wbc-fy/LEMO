@@ -161,8 +161,8 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await quickMenu.getByRole("button", { name: /取消置顶/ }).click();
   await expect(firstCard.getByLabel("已置顶")).toHaveCount(0);
   await cardButton.press("Shift+F10");
-  page.once("dialog", dialog => void dialog.dismiss());
   await quickMenu.getByRole("button", { name: "删除藏品" }).click();
+  await page.getByRole("dialog", { name: "删除藏品？" }).getByRole("button", { name: "取消" }).click();
   await expect(quickMenu).toHaveCount(0);
   await expect(cardButton).toBeVisible();
 

@@ -57,7 +57,7 @@ export default function AgentChat() {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setHistOpen(false);
+      if (e.key === "Escape" && !e.defaultPrevented) setHistOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {

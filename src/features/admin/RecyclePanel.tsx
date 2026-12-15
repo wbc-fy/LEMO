@@ -15,6 +15,7 @@
  * 结构照 PatrolPanel：ChipRow 切队列 + 每队列独立分页状态（回切不重拉）+ 乐观移除 +
  * isNotFound 当"内容已不存在"优雅处理（404 语义见 shared.ts）+ 真分页「加载更多」。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -120,9 +121,7 @@ export default function RecyclePanel() {
     const q = queue;
     let reason: string | undefined;
     if (action === "return") {
-      const asked = askReason("再退回草稿箱", row.title, () =>
-        toast.show("处置原因不能为空", "error")
-      );
+      const asked = await askReason("再退回草稿箱", row.title);
       if (!asked) return;
       reason = asked;
     }
@@ -151,7 +150,7 @@ export default function RecyclePanel() {
   /** 彻底删除：唯一的不可逆动作，故二次确认文案把"不可恢复"说满 */
   const onPurge = async (row: AdminPostRow) => {
     if (
-      !window.confirm(
+      !await confirmAction("彻底删除",
         `确认彻底删除「${row.title}」？\n\n此操作不可恢复，帖子及其回收站记录会立即消失（评论不级联，与作者自删同语义）。`
       )
     )

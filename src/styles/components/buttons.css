@@ -129,7 +129,9 @@
   color: var(--lemo-text-secondary);
 }
 
+.lm-confirm-field { margin-bottom: var(--lemo-space-4); }
 .lm-confirm-copy {
+  white-space: pre-line;
   margin: 0 0 var(--lemo-space-4);
   color: var(--lemo-text-secondary);
   overflow-wrap: anywhere;

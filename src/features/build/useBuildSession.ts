@@ -26,6 +26,7 @@
  *   orderedSteps 与 steps 引用相等 = 旧路径零行为变化。布局形态与
  *   步骤排列随存档持久化（layout/stepOrder 可选字段，旧档回落 linear）。
  */
+import { confirmAction } from "@/components/ui/ActionDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { loadBuildSession, saveBuildSession, grantVirtualCollectible, currentOwnerId } from "@/lib/api";
@@ -433,9 +434,9 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
     toast.show(`已切换至部位「${seq.runner.name}」：剩余 ${focused.length} 步`, "info");
   };
 
-  const resetProgress = () => {
+  const resetProgress = async () => {
     // 重要操作需确认（规范 §04.2 全局交互约束）
-    if (!window.confirm("确定重置拼装进度吗？当前进度存档将被清空。")) return;
+    if (!await confirmAction("重置进度", "确定重置拼装进度吗？当前进度存档将被清空。")) return;
     setPlaying(false);
     setStepIndex(0);
     setLayout("linear");    // M5-B：布局回线性默认（排列随档清空）
