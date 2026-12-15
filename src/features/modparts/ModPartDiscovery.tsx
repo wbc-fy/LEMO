@@ -69,6 +69,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
+  const showNotes = !kitId && !hasFilters && sort==="comprehensive" && !error;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
@@ -137,7 +138,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
             />
           ) : null}
 
-          {items.length ? (
+          {items.length || (showNotes && !loading) ? (
             <ModPartDiscoveryList
               catalog={catalog}
               owned={owned}
@@ -147,9 +148,11 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               hasMore={hasMore}
               onLoadMore={loadMore}
               onNavigate={freezeScroll}
-            />
+            >
+              {showNotes && <CommunityPicks section="parts" />}
+            </ModPartDiscoveryList>
           ) : null}
-          {!kitId && !hasFilters && sort==="comprehensive" && !loading && !error && <CommunityPicks section="parts" />}
+
         </>
       )}
     </div>

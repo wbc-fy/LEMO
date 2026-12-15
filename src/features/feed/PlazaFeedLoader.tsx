@@ -135,7 +135,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", local
   }
   const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;
   if (items.length === 0) {
-    if (picks && !kwKey) return picks;
+    if (picks && !kwKey) return <WaterfallFeed>{picks}</WaterfallFeed>;
     return (
       <EmptyState
         icon={<IconSearch size={40} strokeWidth={1.5} />}

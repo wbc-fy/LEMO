@@ -23,7 +23,9 @@ export default function ModPartDiscoveryList({
   hasMore,
   onLoadMore,
   onNavigate,
+  children,
 }: {
+  children?: React.ReactNode;
   catalog: Map<string, Kit>;
   owned: Set<string>;
   items: ModPart[];
@@ -54,6 +56,7 @@ export default function ModPartDiscoveryList({
             variant="discovery"
           />
         ))}
+        {children}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">

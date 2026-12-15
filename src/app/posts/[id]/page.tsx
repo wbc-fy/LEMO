@@ -10,6 +10,8 @@
  *     同一套 DOM 由 thread.css 的 ≥960 段还原（文字、圆点、"猜你想搜" 在桌面隐藏）。
  * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
+import { findCommunityPost } from "@/lib/communityLinks";
+import CommunityArticle from "@/components/post/CommunityArticle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -31,6 +33,8 @@ interface Props {
 /* 页面标题取自帖子标题（服务端渲染） */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
+  const article = findCommunityPost(id);
+  if (article) return { title: article.title };
   const post = await getPostById(id);
   return { title: post?.title ?? "帖子详情" };
 }
@@ -40,6 +44,8 @@ const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
 
 export default async function PostPage({ params }: Props) {
   const { id } = await params;
+  const article = findCommunityPost(id);
+  if (article) return <CommunityArticle item={article} />;
   const post = await getPostById(id);
   if (!post) notFound();
 
