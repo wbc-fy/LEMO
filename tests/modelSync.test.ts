@@ -16,12 +16,16 @@ it("厂商与详情交叉验证，拒绝多版本、未确认类型、伪造图�
   expect(companyLinks(index, "和模线").get(page)).toBe(title);
   expect(() => companyLinks(index, "核金重构")).toThrow();
   const row = hpoiProduct(html,"和模线",page,title);
+  expect(row).not.toHaveProperty("image");
+  const old = {updated:new Date().toISOString(),news:[],products:[{...row,image}]};
+  expect(snapshotSchema.parse(old).products[0]).toEqual({kit:row.kit});
+  expect(hpoiProduct(html.replace(image,"https://evil.example/track.png"),"和模线",page,title)).toEqual(row);
   const {id,...fields} = row.kit;
   expect(id).toHaveLength(15);
   expect(kitInputSchema.parse(fields)).toMatchObject({ productType:"拼装", scale:"1/10" });
   expect(duplicate(row.kit,[row.kit])).toBe(row.kit);
   for (const bad of [html.replace("和模线","其他"),html.replace("比例","套装版, 比例"),html.replace("可动 需拼装",""),
-    html.replace("hpoi.net/gk","hpoi.net.example.com/gk"),html.replace("123","124")])
+    html.replace("123","124")])
     expect(() => hpoiProduct(bad,"和模线",page,title)).toThrow();
 });
 
@@ -29,6 +33,9 @@ it("摩动核精制版与通常版保留独立编号，重复品番停止该目�
   const card = '<a class="item" href="/MNP/1.html"><img src="/static/upload/image/20260101/10001.jpg"><p>MNP-XH01 | 白起</p>';
   const rows = motorCatalog(card+card.replace("01 |","01E |").replace("/1.html","/2.html"),"MNP");
   expect(rows).toHaveLength(2);
+  const snapshot = {updated:new Date().toISOString(), news:[], products:rows};
+  expect(snapshotSchema.parse(snapshot)).toEqual(snapshot);
+  expect(() => snapshotSchema.parse({...snapshot,products:[{...rows[0],image}]})).toThrow();
   expect(duplicate(rows[1].kit,[rows[0].kit])).toBeUndefined();
   expect(() => motorCatalog(card+card,"MNP")).toThrow();
   expect(() => motorCatalog(card,"MNQ")).toThrow();

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Kit } from "./types";
 import { mockKits } from "./mock/modparts";
 import { kitArtSource } from "./kitArt";
 
@@ -28,26 +29,34 @@ const verified: Readonly<Record<string,string>> = {
 
 // 第三方分享图独立署名。将型号和品番一起校验，避免记录换版后继续显示旧图。
 const supplements: Readonly<Record<string, readonly [string, string]>> = {
-  cnmodel00000001: ["Hpoi", "1e6c9159d71076867d9b8101659894aaf6616408bade2db806ed1859a07c1546"],
-  cnmodel00000002: ["Hpoi", "56e047df8b306aa5ed751aab36b9fd245210371ffbb9adb28fdcf396a0b96b76"],
-  cnmodel00000003: ["Hpoi", "96f677bf12d3c94951bf39ab16b040348258e122b885b776fde460c08a6526b3"],
-  cnmodel00000004: ["Hpoi", "d4cd714223f3e5ab05326b6ec30357bad726d1d681e45440858498d82de81506"],
-  cnmodel00000005: ["Hpoi", "1eaa87955108b976138cf58597db274eae42d4cd180df69ab962ad7c37a9cece"],
-  cnmodel00000006: ["Hpoi（共用本体图）", "77f8b484b9b5746114189bae3d6353689873c81d56df4f6e1e5bd70601532fbc"],
-  cnmodel00000007: ["Hpoi（共用本体图）", "5a7024aac40aa72232f44ec90db4528eda9d35bc761c464097ec156a243e11a5"],
-  cnmodel00000008: ["Hpoi", "9cbee0b271ded725b186d659cc932dd670874161f4dee337508beab00dfc09fc"],
-  cnmodel00000009: ["Hpoi", "38dce7cd3b4cc9e77efaf0772947eea56ab01d632917bc402d285ce9d914272b"],
-  cnmodel00000010: ["Hpoi", "3b9ca8fbe8382df8a127ba149b960fdf3fa93ab8041f6c38e0821c8c3604752f"],
-  cnmodel00000011: ["Hpoi", "57207f1d8f508cc1a01d629af683aef24ec6c500e185aaf02ac0d016942d84d7"],
-  cnmodel00000012: ["Hpoi", "ff51d46964107297820d3947e12a4124617d2178528e715f928ee61c261b533d"],
-  cnmodel00000013: ["Hpoi", "b57a6ba0450617dc837f2f767878447653b17aee6ed99b62e66fd9626d51efcf"],
-  cnmodel00000014: ["Hpoi", "08ff96fe0e75652d2a59e268d074faf9529a1cc2ac490edebb901caa3f3fd207"],
-  cnmodel00000015: ["Hpoi", "39e723e407891f5df900b98c665f980fd4692ff1c45bfd8126c87630dbd8e664"],
-  cnmodel00000016: ["Hpoi", "248da339b5f3f7215b0494e93b5e3e0f7cbedc7096b5865280e9a34fe156bbd7"],
-  cnmodel00000017: ["Hpoi", "61c28a18ecf2b35d371534a8a55f564d9fdeee8a4fca60253abe0255eea2638d"],
-  cnmodel00000018: ["Hpoi", "514021f85dced91ba6baaff3db98c1a0ae7c209dad1e4693e03a60dbb6181faf"],
-  cnmodel00000019: ["Hpoi", "4f9b522726194e47ae4091ed9856774b9b04b111cd654db03f9cfd1375eaee7d"],
-  cnmodel00000020: ["Hpoi", "db3ab6807dfc53b87392487ffaea4063996a6be64f7d73a260234eb6fed63fed"],
+  cnmodel00000001: ["Bow Tie Cat Toys", "4d04beb370b079f8bc6c0b3560facfb912f1c879f642395c695b73e22b7b15d7"],
+  cnmodel00000002: ["Bow Tie Cat Toys", "1d618b95d875ad88ce29726fd156f1cac3553abe153fa960ff25aa3bdc6785de"],
+  cnmodel00000003: ["Bow Tie Cat Toys", "a5b0bd1efd4715ce6c2cc3bee83ddbd0960345c6e536e9e9b51f8afc95bd8129"],
+  cnmodel00000004: ["Bow Tie Cat Toys", "0daa021b99bb5b098352715381ba87121bb0dc06a043ea659f66a896c6d17626"],
+  cnmodel00000005: ["Bow Tie Cat Toys", "0a6c21d438a4d498125ad509ef5022678778627c250a91f78a337ec6e06f0000"],
+  cnmodel00000006: ["Bow Tie Cat Toys", "b4513808b336d9d7135adf786bf7eed1deaf24638b94024b71da4d7ac54af1a3"],
+  cnmodel00000007: ["WAVE（本体图）", "30eebe5740b88df2de905c617630e276901daf2de88f2142f9804b0b8046b303"],
+  cnmodel00000008: ["Bow Tie Cat Toys", "099e598f534ef90ace0a46c8d293ebadba24988463f3412e5a32abe730181db8"],
+  cnmodel00000009: ["Side00", "69a465ffed10a0f3715c04488773eebc93255b7c0242cc71005ebe7ef125516e"],
+  cnmodel00000010: ["Bow Tie Cat Toys", "d88044bb144ce7e5aea3cb8ab760097f31b0dff57af86386a51b465d4520e15b"],
+  cnmodel00000011: ["Bow Tie Cat Toys", "a3ec255d2444fd39d180891d65e68ab7cea8595634d3bf55b0563c5ff0e2d63a"],
+  cnmodel00000012: ["Bow Tie Cat Toys", "be64d50a8f44593ad6b27a95487467b91263090fc824201d7f2ad0a503b0c566"],
+  cnmodel00000013: ["Bow Tie Cat Toys", "9a2157a2242919f13c4b3a023fb72b61196ba44f67aa96829ab70584c1a9f42b"],
+  cnmodel00000015: ["Bow Tie Cat Toys", "091a4b8aeaf923dc6d2d02efec5ece7017016f11900dc4d3fee6a35c3289c8ac"],
+  cnmodel00000016: ["Bow Tie Cat Toys", "24b6b590500ca0000aa5eae76e0509026a6a77de0ce0ec8c19224351ba073b67"],
+  cnmodel00000017: ["WAVE（本体图）", "1d5df17e93d9ff2b98cdb647b6e40757d7cbc572433a333cb7de0d26e0378d7d"],
+  cnmodel00000018: ["STAR Model", "c8ab9af9ad9a889aeb22f343f2e41b76816e9d7d262585dd8779577e5e2ca49c"],
+  cnmodel00000019: ["WAVE", "be64b7514e0faf40204f428dc813f4077e8341c1c3aead14bc9d838133c76774"],
+  autode76e61a37e: ["Bow Tie Cat Toys", "2892ed9fc4e9309f3b101d3e930a7659b30eeeee523524ed9b5940c91c68bb79"],
+  autoba2001fcbec: ["Bow Tie Cat Toys", "b3c0a270cb6e5b6e853ec6de767df8593f62486b581dc7f6bec55e888fd0e5f8"],
+  autofb7c07774d3: ["Bow Tie Cat Toys", "780b9162240daac79f0b967eb0c44d32e32325d85cde8ac521047b832025cac0"],
+  autoee09eda02bb: ["HobbyLink Japan", "9102c0eac377a830d1084ea0a4dc330c7b578cf02053a3468d1543a7e7f391a1"],
+  auto85dd96ab569: ["Bow Tie Cat Toys", "df2acf0c2b5e776302882959bff41dce418a7b48c9afa03577903fa18be24409"],
+  auto6e37707186c: ["Bow Tie Cat Toys", "156f928a1c32633a561e9177f2b9c795fc994298f1286030a90fb28329ca0123"],
+  auto7bedc9246b2: ["DL Model Shop", "54c7daec609ae110c8b8684e63796c009a22318881f3dfaef8c8ac102e268f92"],
+  auto1f0064bbef6: ["Bow Tie Cat Toys", "3a542cc240cd1a398196154d28cbee6f0d2dfb6c3fc542e7f20791f59263ba46"],
+  auto295ad7a9dba: ["Hobbybase Vienna", "58f80d16628f476c889ef4e8dab054d5cf964d0fd99df7bc17f4873c9bd77fd4"],
+  auto43743c80928: ["Navito World", "7d33a580a54af30a0fc504ae65a7dcc7f70b890e9a9939df370d056fbd56e757"],
   bandai002316367: ["Newtype", "6c2cb2b2bb4da3a9961ac159c9e78ff300fd843216ce3d9e923b8ab821d3c777"],
   bandai002143383: ["USA Gundam Store", "bdaccbe9c9aba323a55bb31e6cf41a93179764d5cce6f9170f321ac0bd01195e"],
   bandai002304000: ["Newtype", "a7f57cb7cfc6122611fe5b3212d933da97abeae19a667ab6ba38aceed6d96b8b"],
@@ -68,14 +77,15 @@ export function isLocalPreview(host: string, backend?: string) {
   return backend === "mock" && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
 }
 
-export function readKitPreviews(host: string, backend?: string, raw?: string): KitPreviews {
+export function readKitPreviews(host: string, backend?: string, raw?: string, extra: readonly Kit[] = []): KitPreviews {
   if (!raw || !isLocalPreview(host, backend)) return {};
   const result: KitPreviews = {};
   try {
     const pairs = JSON.parse(raw);
-    for (const kit of mockKits) {
+    for (const kit of [...mockKits, ...extra]) {
       const pair = pairs?.[kit.id];
       if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(url => typeof url === "string" && url.startsWith("https://"))) continue;
+      if (pair.some(url => /^(?:[^/]+\.)?hpoi\.net(?:\.cn)?\.?$/i.test(URL.parse(url)?.hostname ?? ""))) continue;
       if (Object.hasOwn(supplements, kit.id)) {
         const [site, expected] = supplements[kit.id];
         if (digest([kit.brand, kit.name, kit.productNo, ...pair]) === expected)

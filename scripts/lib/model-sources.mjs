@@ -51,7 +51,7 @@ export function companyLinks(html, brand) {
 
 export function hpoiProduct(html, brand, sourceUrl, name) {
   const meta = html.match(/<meta name="description" content="([^"]+)"/)?.[1] || "";
-  const image = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+  // Hpoi 仅核实产品事实，不采集封面或分享图。
   const maker = meta.split("制作:")[1]?.split(/, (?:发行|原画|尺寸|作品|材质|角色|协助厂商):/)[0];
   const heading = html.match(/<title>([^|]+)/)?.[1];
   if (!heading || clean(heading)!==name || !html.includes('rel="canonical" href="'+sourceUrl+'"') ||
@@ -64,7 +64,7 @@ export function hpoiProduct(html, brand, sourceUrl, name) {
     /可动|成品/.test(traits) && /比例人形|机甲|特摄英雄/.test(traits) ? "成品" : null;
   if (!productType) throw Error("无法确认产品类型");
   const scale = meta.match(/比例:\s*(1\/\d+)\b/)?.[1];
-  return product({name,brand,sourceUrl,productType,...(scale ? {scale} : {})},image);
+  return product({name,brand,sourceUrl,productType,...(scale ? {scale} : {})});
 }
 
 export function timeline(html) {

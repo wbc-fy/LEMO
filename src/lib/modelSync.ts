@@ -18,12 +18,14 @@ export const collectedSchema = z.object({
     scale: z.string().regex(/^1\/[1-9]\d{0,3}$/).optional(),
     sourceUrl: z.string().url(),
   }).strict(),
-  image: z.string().url(),
+  image: z.string().optional(),
+}).transform(({kit,image}) => {
+  // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
+  return kit.brand === "摩动核" ? {kit,image} : {kit};
 }).refine(({kit,image}) => kit.brand === "摩动核"
   ? /^https:\/\/www\.mdhtoy\.com\/MN[PQ]\/\d+\.html$/.test(kit.sourceUrl)
-    && /^https:\/\/www\.mdhtoy\.com\/static\/upload\/image\/[\d/]+\.(png|jpe?g|webp)$/i.test(image)
-  : /^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(kit.sourceUrl)
-    && /^https:\/\/rfx\.hpoi\.net\/gk\/cover\/s\/[\d/]+[a-f0-9]+\.(png|jpe?g|webp)$/i.test(image));
+    && !!image && /^https:\/\/www\.mdhtoy\.com\/static\/upload\/image\/[\d/]+\.(png|jpe?g|webp)$/i.test(image)
+  : /^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(kit.sourceUrl));
 
 export const snapshotSchema = z.object({
   updated: z.iso.datetime(), news: z.array(newsSchema), products: z.array(collectedSchema),
