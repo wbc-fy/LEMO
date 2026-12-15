@@ -702,7 +702,7 @@ export async function POST(req: Request) {
                 sendText(safe);
               } else if (ev.type === "tool_start") {
                 markFirstOutput();
-                send("tool_start", { name: ev.name });
+                send("tool_start", { name: ev.name, args: ev.args });
               } else if (ev.type === "tool_result") {
                 toolResults.push({ name: ev.name, result: ev.result });
                 send("tool_result", { name: ev.name, result: ev.result });

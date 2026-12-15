@@ -160,7 +160,7 @@ export async function* runAgent(opts: {
         continue;
       }
       calls += 1;
-      yield { type: "tool_start", name: p.name };
+      yield { type: "tool_start", name: p.name, args: p.args };
       const tool = findTool(p.name);
       let result: unknown;
       if (!tool) {

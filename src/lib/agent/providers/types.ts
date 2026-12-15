@@ -58,7 +58,7 @@ export type UsageState = "complete" | "partial" | "unknown";
 /** 编排器对前端 SSE 的事件面（与 /api/agent/chat 协议一一对应） */
 export type AgentEvent =
   | { type: "text_delta"; text: string }
-  | { type: "tool_start"; name: string }
+  | { type: "tool_start"; name: string; args?: string }
   | { type: "tool_result"; name: string; result: unknown }
   /** state 表示用量完整性：unknown 不能当成真实 0 消耗 */
   | { type: "usage"; input: number; output: number; state: UsageState }
