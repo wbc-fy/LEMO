@@ -113,5 +113,9 @@ export const releasedBrands = [
   "WAVE",
   "I8 Toys",
   "Mastermind Creations",
-  "PlayToy"
+  "PlayToy",
+  "Hobby Sakura",
+  "TAITO",
+  "Union Creative",
+  "拼酷"
 ];
