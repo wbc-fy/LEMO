@@ -200,10 +200,24 @@ function catalog(): Product[] {
   return combined.concat(feed.slice(next));
 }
 
-const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\-·]/g, "");
+const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/m\.s\.g\.?/g, "msg").replace(/[\s\-·]/g, "");
+
+function bodyKeywords({ category, title }: Product) {
+  if (category !== "机娘" || !title.includes("寿屋")) return "";
+  const tags = [];
+  if (/上身|躯干/.test(title)) tags.push("上身", "上半身", "躯干");
+  if (/下身/.test(title)) tags.push("下身", "下半身");
+  if (/肩部/.test(title)) tags.push("肩膀", "肩关节");
+  if (/关节补件/.test(title)) tags.push("关节");
+  if (/素体/.test(title)) tags.push("素体");
+  return tags.length ? ["身体改件", "身体配件", ...tags].join("|") : "";
+}
+
 const indexed = catalog().map(product => ({
   product,
-  text: normalize([product.category, labels[product.platform], product.title, product.via?.shop, product.via ? "" : product.id,
+  text: normalize([
+    bodyKeywords(product), product.category, labels[product.platform], product.title,
+    product.via?.shop, product.via ? "" : product.id,
     /女神装置|女神裝置|朱罗|皇巫|PUNI\s*MOFU|BUSTER\s*DOLL|MEGAMI\s*DEVICE/i.test(product.title)
       ? "女神装置|女神裝置|Megami Device" : "",
     product.category === "汽车" ? "车模" : "", product.title.includes("LED") ? "灯组" : "",
@@ -211,7 +225,11 @@ const indexed = catalog().map(product => ({
 }));
 
 export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
-  const terms = keyword.replace(/(女神装置|女神裝置|机娘|30ms|高达|车模)\s*(?:改件)?/gi, " $1 ")
+  const terms = keyword.normalize("NFKC")
+    .replace(/寿屋|壽屋|kotobukiya/gi, " 寿屋 ")
+    .replace(/寿屋\s*素体改件/g, "寿屋 身体改件")
+    .replace(/(上半身|下半身|上身|下身|躯干|肩部|肩膀|关节|素体|身体)\s*(?:配件|改件)?/g, " $1 ")
+    .replace(/(女神装置|女神裝置|机娘|30ms|高达|车模)\s*(?:改件)?/gi, " $1 ")
     .trim().split(/\s+/).map(normalize)
     .filter(Boolean);
   return indexed.filter(({ product, text }) =>

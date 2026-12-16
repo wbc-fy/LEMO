@@ -35,6 +35,18 @@ describe("改件商品目录", () => {
     expect(filterMarket(offer.via!.shop, [])).toContain(offer);
     expect(filterMarket(offer.id, [])).toEqual([]);
   });
+  it("寿屋身体改件可按系列、部位、编号和肤色检索", () => {
+    const body = filterMarket("寿屋身体改件", []);
+    expect(body.length).toBeGreaterThanOrEqual(13);
+    expect(body.every(x => x.category === "机娘" && x.title.includes("寿屋"))).toBe(true);
+    expect(filterMarket("壽屋 素体改件", [])).toEqual(body);
+    expect(filterMarket("寿屋女神装置身体改件", []).length).toBeGreaterThanOrEqual(6);
+    expect(filterMarket("寿屋上半身 肤色B", ["机娘"])[0]?.price).toBe("28.7");
+    expect(filterMarket("寿屋 MSG02 下身", [])[0]?.price).toBe("39.5");
+    expect(filterMarket("Kotobukiya KP832 肤色B", [])[0]?.platform).toBe("jd");
+    expect(filterMarket("寿屋肩膀 FG041", [])[0]?.price).toBe("22");
+    expect(filterMarket("寿屋身体改件", ["汽车"])).toEqual([]);
+  });
   it("机娘和机甲都在首屏，品类取并集，关键词取交集", () => {
     const first = all.slice(0, 6).map(x => x.category);
     expect(first).toContain("机娘");
