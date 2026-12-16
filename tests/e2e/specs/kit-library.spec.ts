@@ -111,3 +111,39 @@ test("授权产品图可选副图、全屏看原图和返回，来源独立于�
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+for (const width of [375, 1280]) {
+  test("各平台每日最低价与历史报价 " + width, async ({page}) => {
+    await page.setViewportSize({ width, height: 850 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    const chunks: number[] = [];
+    cdp.on("Network.responseReceived", ({response}) => {
+      if (response.url.includes("/_next/static/") && response.url.endsWith(".js")) chunks.push(response.status);
+    });
+    const hour = Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
+    let historyRequests = 0;
+    await page.route("**/api/collections/kit_prices/records**", async route => {
+      const past = new URL(route.request().url()).searchParams.get("filter")?.includes("hour <");
+      if (past) historyRequests++;
+      const items = past
+        ? [{hour:hour-24,jd:9900,taobao:0,pinduoduo:8000},{hour:hour-22,jd:8900,taobao:0,pinduoduo:8500}]
+        : [{hour,jd:13500,taobao:12999,pinduoduo:11900}];
+      await route.fulfill({json:{page:1,totalPages:1,perPage:100,totalItems:items.length,
+        items:items.map(row=>({...row,kit:"cnmodel00000004"}))}});
+    });
+    await page.goto("/kits");
+    await page.waitForFunction(() => "next" in window);
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(code=>code===200)).toBe(true);
+    await page.getByLabel("搜索模型资料").fill("6976038440290");
+    await page.locator(".lm-library-open").click();
+    const panel = page.locator("#kit-prices");
+    await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
+    expect(historyRequests).toBe(0);
+    await panel.locator("summary").click();
+    await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00"]);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await cdp.detach();
+  });
+}

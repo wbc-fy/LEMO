@@ -127,15 +127,16 @@ if (login) {
   await mkdir(dir,{recursive:true});
   do {
     // 常驻进程当天重启时不重复采集。手动单次命令仍可补采。
+    const today = day();
     let done = false;
     if (watch) {
       try {
         const report = JSON.parse(await readFile(resolve(dir,(name || "all")+"-latest.json"), "utf8"));
-        done = report.hour === day();
+        done = report.hour === today;
       } catch { /* 尚无可用报告 */ }
     }
     const count = done ? 0 : await run();
     if (!watch) { if (!count) process.exitCode=2; break; }
-    await sleep((day()+24)*3600000+60000-Date.now());
+    await sleep((today+24)*3600000+60000-Date.now());
   } while (watch);
 }
