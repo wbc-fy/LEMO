@@ -85,3 +85,29 @@
 info 支持 scale、size、material、series、sku、contents、sculptor、price、date、age 和 finish，缺项省略。尺寸用成品尺寸，包装尺寸不能代替。价格附币种和口径。仅有预定月份时不写实际发售日。优先沿用已有数据库事实。出图前核对厂商品番、条码、变体和来源页。清单只进入 Web 只读挂载，不写入公开仓库。
 
 打包工具接受 index.json 中的 gallery 数组，每个副图对象包含 format、sha256、list，按顺序读取 <id>.1.original.<format> 与 <id>.1.list.webp，依次递增。info 与 gallery 同级。核验最终清单摘要后更新 coverDigest。首图、全部副图及其缩略图均需读回校验。上一批 catalog-oss.json 留给旧版回滚。
+
+## 成品厂商与自动扩库
+
+厂商注册在 scripts/lib/makers.mjs，站内可信来源在 src/lib/modelSync.ts，产品线在 src/lib/kitLines.ts。增加厂商时同步补齐三处及 tests/makerSync.test.ts。成品采集器依赖开发环境的 sharp，使用 Node 22.13+ 与完整 npm ci。采集目录与发布环境分别隔离，生产账号只交给正式入库进程。
+
+|键|厂商|首批目录|核对规则|
+|---|---|---|---|
+|ice|冰感工作室|Bow Tie Cat Toys|虫系列，多版本同页转待核|
+|hot|Hot Toys|Hot Toys 日本|MMS / TMS，核对条码、系列号和大图编号|
+|three|threezero|Toy Dojo|核对供应商和产品线，MDLX 与 DLX 分开|
+|inart|INART|INART 全球官网|1/6 收藏人偶，区分订金与不同版本，使用详情大图|
+|good|Good Smile|Good Smile US|黏土人、POP UP PARADE，目录与单品制造商一致|
+
+### 采集与审核
+
+- 运行 `npm run makers:scan -- --list` 查看各厂商启用状态、候选数、待核数和游标。环境变量 LEMO_MAKERS 接受英文逗号分隔的厂商键，例如 ice,hot，未指定时启用五家。更改后重启常驻任务，暂停不删除历史。
+- `npm run makers:scan -- --only=ice,hot --limit=10 --backfill` 单独运行，按厂商限制本轮处理条数。先查第一页，再续查历史页。每个成功候选落盘并按商品页跳过，失败保留游标。限流时暂停对应域名。加 --retry-review 重试当前扫描页的待核项。直跑单厂不会写客户数据库或刷新主任务报告。
+- `npm run models:watch` 在原有每六小时任务中触发采集，管理页的立即采集也由同一进程消费。可用 `npm run models:sync -- --makers` 单次联跑。厂商报告沿用管理员接口，未审核的图片及参数不会写进公开快照。成品目录不生成虚构的发售日或新品资讯。
+- 在 LEMO_SYNC_DIR（默认 .model-sync）下的 makers/<键>.json 查看候选、来源、参数和异常。逐张核对 objects 中的原始照片和缩略图，保留型号、版别及署名。每款至少两张长边 900 px 以上的图片，不放大原图。只记录能确认的规格。条码与店铺 SKU 不混用。
+- 在 makers/approved.json 按型号 ID 保存本批全部已选记录，包括要继续保留的成品。值例如 `{"name":"核对后的商品名","aliases":"原名及产品线","order":[2,1,3]}`。序号从 1 开始，首项为封面。name、aliases、info 为可选的核对修正。不得将该文件或原图提交到 Git。核对来源与使用范围后运行 `npm run makers:pack`，检查编号冲突、文件摘要和封面顺序。
+
+### 发布与回滚
+
+1. 以 makers/<摘要>/upload 为源，向私有桶根执行前述 rclone copy 目录上传。该目录仅包含已选文件和 mod-parts/kit-covers/manifests/makers-<摘要>.json。对照同级 checks.txt 验证每个签名 CDN 响应及图片类型，单独核对清单摘要。旧批次继续保留。
+2. 在 src/lib/makerRelease.ts 固定摘要。将核验后的清单以同名放到对应 LEMO_SYNC_DIR/public-covers/ 下，采集进程和 Web 读取同一版本。与存量图库清单分开挂载，冲突时原库图片优先。更新 Web 前检查公开展示范围。回滚保留匹配的清单和镜像，新建的记录单独审核处置。
+3. `npm run makers:import` 仅向本地 mock.json 增量导入。获得正式入库授权后使用 `npm run models:sync -- --import-makers --pb`，沿用管理员鉴权和只增不改规则，先确保 Web 已能读取该批图片。清单缺失或摘要不符时导入失败。不要在管理网页暴露上传凭据。
