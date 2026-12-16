@@ -1,3 +1,4 @@
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
@@ -116,7 +117,7 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await expect(switcher).toHaveCSS("border-top-width","0px");
   await expect(page.locator(".lm-explore-switch + button")).toHaveAccessibleName("搜索改件");
   await expect(page.locator(".lm-search__input")).toHaveCount(0);
-  await page.getByRole("tab",{name:"图文展示",exact:true}).click();
+  await applyPartFilters(page, "图文展示");
   await expect(page.locator(".lm-note").first()).toHaveAttribute("aria-label", /（图文展示）$/);
   await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
   const partCover = await page.locator(".lm-discovery__grid .lm-part-visual").first().boundingBox();
@@ -124,14 +125,18 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await expect(switcher).toHaveAccessibleName("切换到改件");
   const kitCover = page.locator(".lm-library-art").first();
   await expect(kitCover).toBeVisible();
-  await expect.poll(() => kitCover.boundingBox()).toEqual(partCover);
+  await expect.poll(async () => {
+    const box = await kitCover.boundingBox();
+    return box && { x: box.x, width: box.width, height: box.height };
+  }).toEqual({ x: partCover!.x, width: partCover!.width, height: partCover!.height });
+  expect(partCover!.y).toBeLessThan((await kitCover.boundingBox())!.y);
   await expect(page.locator(".lm-explore-switch + button")).toHaveAccessibleName("搜索模型");
   await expect(page.getByRole("link",{name:"探索",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.getByRole("button",{name:"比例，全部比例"})).toHaveText("比例");
   await page.getByRole("button",{name:"比例，全部比例"}).click();
   await page.getByRole("menuitemradio",{name:"1/100",exact:true}).click();
   await switcher.click();
-  await expect(page.getByRole("tab",{name:"图文展示",exact:true})).toHaveAttribute("aria-selected","true");
+  await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName("筛选，图文展示");
   await switcher.click();
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
 });

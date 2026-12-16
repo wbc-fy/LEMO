@@ -3,17 +3,8 @@
   display: flex;
   flex-direction: column;
 }
-.lm-discovery > :is(.lm-discovery__cats, .lm-discovery__grid, .lm-kit-trigger) {
+.lm-discovery > :is(.lm-discovery__sortrow, .lm-discovery__grid, .lm-kit-trigger) {
   margin-bottom: var(--lemo-space-2);
-}
-@media (min-width: 960px) {
-  .lm-discovery {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: center;
-  }
-  .lm-discovery > :not(.lm-discovery__tabs, .lm-discovery__sortrow),
-  .lm-discovery__tabs:not(:has(+ .lm-discovery__sortrow)) { grid-column: 1 / -1; }
 }
 @media (max-width: 959px) {
   /* 搜索框：紧凑浅灰胶囊（白底在 #fafafa 页面上几乎看不出边界）。
@@ -126,7 +117,7 @@
   }
 }
 
-/* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
+/* 适配机体选择器的页签 */
 .lm-discovery__tabs {
   display: flex;
   overflow-x: auto;
@@ -168,7 +159,7 @@
   background: var(--lemo-primary);
 }
 
-/* ---------- 排序栏（Batch 02A）：类型导航与品类筛选之间 ----------
+/* ---------- 排序栏（Batch 02A）：作品列表与筛选共用一行 ----------
    紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
    不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
 .lm-discovery__sort {
@@ -200,7 +191,7 @@
   gap: var(--lemo-space-2);
 }
 /* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
-.lm-discovery__filter-open {
+.lm-discovery__return, .lm-discovery__filter-open {
   display: inline-flex;
   align-items: center;
   gap: var(--lemo-space-1);
@@ -225,37 +216,12 @@
   height: 18px;
   padding: 0 var(--lemo-space-1);
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-primary-soft);
   color: var(--lemo-primary);
   font-size: var(--lemo-fs-meta);
   font-weight: 600;
   line-height: 1;
 }
 
-/* 已选品类的"可移除"兼容类（Batch 02C）：
-   旧 Batch 02B 有一整行独立的「已生效条件」胶囊，与下面的快捷胶囊重复展示同一批品类。
-   02C 把两者合并成一行：已选胶囊直接在快捷行里变成可移除态，但仍带
-   `.lm-discovery__applied-chip` 兼容类（既有 e2e 定位与"已生效 N 项"语义不换名）。
-   因此这里**不再定义整行布局与白底样式**——视觉由 `.lm-discovery__cat--active` 决定，
-   只补一个 × 的内边距。 */
-.lm-discovery__applied-chip {
-  gap: var(--lemo-space-1);
-}
-.lm-discovery__cat-remove {
-  margin-left: 1px;
-  color: var(--lemo-text-muted);
-  font-size: 14px;
-  line-height: 1;
-}
-
-/* 品类：纯文字横滚，选中加粗 */
-.lm-discovery__cats {
-  display: flex;
-  gap: var(--lemo-space-2);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.lm-discovery__cats::-webkit-scrollbar { display: none; }
 .lm-discovery__cat {
   display: inline-flex;
   align-items: center;
@@ -270,9 +236,12 @@
   color: var(--lemo-text-secondary);
   cursor: pointer;
 }
-.lm-discovery__cat--active {
-  color: var(--lemo-text);
+.lm-discovery__cat[aria-pressed="true"] {
+  color: var(--lemo-primary);
   font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: var(--lemo-space-1);
 }
 
 .lm-discovery .lm-discovery__grid > * {
@@ -544,16 +513,13 @@
   font-weight: 600;
 }
 .lm-filter-sheet__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lemo-space-2);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-/* 抽屉品类可换行 */
-.lm-filter-sheet__chips .lm-discovery__cat {
-  font-size: var(--lemo-fs-aux);
-}
+.lm-filter-sheet__chips .lm-discovery__cat { padding: 0; white-space: nowrap; }
 .lm-filter-sheet__hint {
-  margin: 0;
+  margin-left: var(--lemo-space-1);
+  font-weight: 400;
   color: var(--lemo-text-muted);
   font-size: var(--lemo-fs-meta);
 }

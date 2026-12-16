@@ -5,7 +5,7 @@
  *
  * 分层对齐既有页面（MessagesLoader / FollowLists 同构）：
  * - 本文件 = 容器：开关门控 + 数据 hook + 空/错/骨架分支
- * - ModPartDiscoveryFilters = 筛选区（搜索 / 类型文字 tab / 品类浅粉胶囊）
+ * - ModPartDiscoveryFilters = 筛选区（搜索 / 排序 / 筛选抽屉）
  * - ModPartDiscoveryList = 作品网格 + 加载更多
  * - ModPartDiscoverySkeleton = 发现页骨架（全端 4:5，与正式卡同版式）
  * - useModPartDiscovery = 服务端分页、竞态、返回保持（含纯函数快照解析）
@@ -14,8 +14,8 @@
  * - 3D 体验用 `canPreviewModPart` 同一判据（列表说有、点进去没有 = 不合格）；
  *   图文展示 = 没有模型文件（加工中的件不进图文，避免误标可下载）
  * - 列表不请求 GLB：卡片只吃效果图（模型文件只在详情页/体验浮层按需加载）
- * - 4 个文字 tab 等分宽度：全部作品 / 3D 体验 / 图文展示 / 设计师
- * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
+ * - 抽屉内单选：全部作品 / 3D 体验 / 图文展示 / 设计师
+ * - 设计师是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
 import { useState } from "react";

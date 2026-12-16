@@ -13,6 +13,7 @@
  *  6) 筛选 + 排序 + 搜索组合仍走服务端；快速切换后迟到响应不污染；弱网错误可重试；
  *     全程零 GLB 请求。
  */
+import { applyPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -123,12 +124,12 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await expect(processing.locator(".lm-corner-badge")).toHaveCount(0);
 
     // 服务端同一判据：3D 档 2 件（可预览 + 加工完成但键仍是 ticket）；图文档不含加工中作品
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(".lm-note")).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator(".lm-note .lm-note__kind")).toHaveCount(2);
     // 加工完成但保留 ticket 路径的作品，靠列表投影的 processedKey 才判得对
     await expect(cardByTitle(page, state.parts.processed3d.title).locator(".lm-note__kind")).toHaveText("3D 体验");
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
     await expect(cardByTitle(page, state.parts.processing3d.title)).toHaveCount(0);
     await expect(cardByTitle(page, state.parts.previewable3d.title)).toHaveCount(0);
@@ -417,8 +418,8 @@ test.describe("改件发现页 · 组合与收尾（Batch 02C）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
+    await applyPartFilters(page, "机娘");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
     await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     const expected = await pbRows(page.request, {
@@ -551,10 +552,10 @@ test.describe("改件发现页 · 02C 视觉证据", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
-    await page.locator(".lm-discovery__cat", { hasText: "手办/雕像" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(2);
+    await applyPartFilters(page, "机娘");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
+    await applyPartFilters(page, "手办/雕像");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+、[^、]+$/);
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
     await page.screenshot({ path: join(EVIDENCE_DIR, "c-390-filtered.png") });
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");

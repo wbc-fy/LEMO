@@ -13,6 +13,7 @@
  * 证据（截图 + 首屏指标）写进 `e2e-artifacts/modparts-evidence/`，由 CI 的
  * 「改件发现页视觉证据」步骤上传为 artifact；目录已在 .gitignore，不提交源码仓库。
  */
+import { applyPartFilters, openPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -136,7 +137,9 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    const modelTab = page.getByRole("tab", { name: "3D 体验" });
+    const sheet = await openPartFilters(page);
+    const modelTab = sheet.getByRole("button", { name: "3D 体验", exact: true });
+    await modelTab.hover();
     const box = (await modelTab.boundingBox())!;
     expect(box.height, "tab 实体高度必须 ≥ 44（触控下限）").toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThan(0);
@@ -147,21 +150,27 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     expect(before, "tab 不应再有伪元素热区").toBe("none");
 
     // 命中测试：盒子四角内缩 4px 仍应落在 tab 上（没有别的层挡住 / 没有被裁）
-    const probe = await cornerHits(page, ".lm-discovery__tab:nth-child(2)");
+    const probe = await cornerHits(page, ".lm-filter-sheet__section:first-child .lm-discovery__cat:nth-child(2)");
     expect(probe.hits, "tab 四角都应命中自身").toEqual([true, true, true, true]);
 
     // 真实坐标：点盒子右上角内 6px（不是居中点）
     await page.mouse.click(box.x + box.width - 6, box.y + 6);
-    await expect(modelTab).toHaveAttribute("aria-selected", "true");
+    await expect(modelTab).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: "确认" }).click();
+    await expect(sheet).toHaveCount(0);
     // Batch 02C 夹具含 2 件可预览 3D（其中 1 件 processedKey 已回写）；列表只给它们上「3D 体验」角标
     await expect(page.locator(CARD)).toHaveCount(2);
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
 
     // 再点另一个 tab 的左下角
-    const photoTab = page.getByRole("tab", { name: "图文展示" });
+    await openPartFilters(page);
+    const photoTab = sheet.getByRole("button", { name: "图文展示", exact: true });
+    await photoTab.hover();
     const pbox = (await photoTab.boundingBox())!;
     await page.mouse.click(pbox.x + 6, pbox.y + pbox.height - 6);
-    await expect(photoTab).toHaveAttribute("aria-selected", "true");
+    await expect(photoTab).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: "确认" }).click();
+    await expect(sheet).toHaveCount(0);
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE);
   });
 
@@ -324,19 +333,19 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await expect(more).toHaveCount(0);
 
     // 筛选：3D 体验 → 夹具 2 件可预览 3D（含加工完成但键仍是 ticket 的一件）；图文展示 → 回到第一页
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(CARD)).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
     // Batch 02C 角标降噪：图文作品不再默认挂「图文展示」角标（读屏语义仍在 aria-label）
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveCount(0);
     await expect(page.locator(CARD).first()).toHaveAttribute("aria-label", /（图文展示）$/);
 
-    // 品类胶囊：全部作品 + 高达/机甲（夹具作品都在这个品类）→ 仍为第一页
-    await page.locator(".lm-discovery__cat", { hasText: "高达/机甲" }).first().click();
+    // 品类筛选：全部作品 + 高达/机甲（夹具作品都在这个品类）→ 仍为第一页
+    await applyPartFilters(page, "高达/机甲");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await applyPartFilters(page, "全部作品");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
 
     // 列表阶段结束：这一段绝不允许出现 GLB 请求（详情页可能会按需取模型，不在本断言范围）
