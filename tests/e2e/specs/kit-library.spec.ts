@@ -145,8 +145,9 @@ for (const width of [375, 1280]) {
     await expect(panel.getByRole("heading",{name:"最低价走势"})).toBeVisible();
     const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
     await expect(statement).toBeVisible();
-    await expect(statement).toContainText("乐模坚决反对炒作，倡导理性消费。");
-    await expect(statement).toContainText("让每位玩家都能以心仪的价格买到喜欢的玩具");
+    await expect(statement).toContainText("本站反对价格炒作，倡导理性消费。");
+    await expect(statement).toContainText("价格短期内快速上涨时，不建议追高买入。");
+    await expect(statement).toContainText("请结合实际需求和预算");
     await expect(panel.locator(".lm-price-value")).toContainText("+48.75%");
     await panel.getByRole("button",{name:"淘宝"}).click();
     await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");

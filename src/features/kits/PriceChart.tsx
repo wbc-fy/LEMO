@@ -38,8 +38,8 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
       </div>
     </div>
     <aside className="lm-price-statement" aria-label="乐模消费倡议">
-      <strong>乐模坚决反对炒作，倡导理性消费。</strong>
-      <p>我们希望和大家一起维护健康的玩具市场，让每位玩家都能以心仪的价格买到喜欢的玩具。</p>
+      <strong>本站反对价格炒作，倡导理性消费。</strong>
+      <p>历史价格仅供参考。价格短期内快速上涨时，不建议追高买入。请结合实际需求和预算，在价格符合预期时购买。</p>
     </aside>
     <div className="lm-prices-tabs" role="group" aria-label="报价平台">
       {(["all", ...platforms] as const).map(m =>
