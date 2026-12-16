@@ -75,8 +75,8 @@
 生产资料库使用私有 OSS 的 mod-parts/kit-covers/，由自有 CDN 签名分发。清单只保存型号、署名、原页面和带内容摘要的文件名，不接受站外图片 URL。列表、想买清单和首屏预加载使用配对的 -thumb.webp，详情取归档原图。来源页供点击查看，禁止把原页面当作图片回退。站内已有图库优先，本地 mock 采集核对与正式库隔离。
 
 1. 素材保留在私有目录。每款准备 <id>.original.<format> 与 <id>.list.webp，index.json 为记录数组，包含 id、name、brand、productNo、site、page、format（jpeg/png/webp）、sha256（原图摘要）、list（缩略图字节数）。核对型号、版本、出处和权利范围。合并旧记录后生成全量清单。
-2. 运行 node scripts/prepare-kit-oss.mjs 私有目录 批次名。输出位于 .model-sync/批次名。核对型号数、两倍文件数和摘要。只把 objects 内容发布至上述固定前缀，凭据由服务端注入。rclone copy 以包含 mod-parts/kit-covers/ 的目录为源、桶根为目标，使用 --no-traverse --no-check-dest，不能列桶。按 checks.txt 从签名 CDN 读回校验内容与类型。不要把 index.json 或任何凭据发布到桶。
-3. 保存旧清单备份，将核对完成的最终清单保存为 catalog-gallery.json，原子替换到 Web 只读挂载 .model-sync/public-covers/ 下，在 publicKitCovers.ts 更新 coverDigest 并重发 Web。清单更换与代码切换需协调，摘要不符时停止出图。回滚时恢复匹配的清单与镜像。长期保留有引用的对象，不能按改件孤儿文件删除。
+2. 运行 node scripts/prepare-kit-oss.mjs 私有目录 批次名。输出位于 .model-sync/批次名。核对型号数、全部主副图数量、配对缩略图数量和摘要。只把 objects 内容发布至上述固定前缀，凭据由服务端注入。rclone copy 以包含 mod-parts/kit-covers/ 的目录为源、桶根为目标，使用 --no-traverse --no-check-dest，不能列桶。按 checks.txt 从签名 CDN 读回校验内容与类型。不要把 index.json 或任何凭据发布到桶。
+3. 打包输出 catalog-<SHA256>.json。新旧清单并存，禁止覆盖正在使用的文件。发布时先校验清单摘要并放入 Web 只读挂载 .model-sync/public-covers/，再用相同 coverDigest 的镜像启动 Web。仅当本批文件缺失时读取固定摘要的 catalog-gallery.json，摘要错误时拒绝出图。进程会缓存成功加载的版本，补挂后须重启。回滚使用旧镜像和对应清单。长期保留有引用的对象，不能按改件孤儿文件删除。
 
 ### 多图与参数
 

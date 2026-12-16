@@ -38,6 +38,6 @@ for (const row of JSON.parse(fs.readFileSync(path.join(input,"index.json"), "utf
   catalog[id] = { name, brand, productNo, site, page, file, ...(extra.length ? {gallery:extra} : {}), info };
 }
 const raw = JSON.stringify(catalog);
-fs.writeFileSync(path.join(dest,"catalog-gallery.json"),raw);
+fs.writeFileSync(path.join(dest,"catalog-" + hash(raw) + ".json"),raw);
 fs.writeFileSync(path.join(dest,"checks.txt"),checks.join("\n")+"\n");
 console.log("型号",Object.keys(catalog).length,"文件",checks.length,"清单 SHA256",hash(raw));

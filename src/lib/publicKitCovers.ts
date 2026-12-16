@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import type { KitInfo, KitPreviews } from "./kitPreviews";
 import { listCover } from "./listCover";
 
-export const coverDigest = "3914ef9fd9e002e17a7c47ea67f50bd9ae2402346463b731a9787c69f5f1e1f1";
+export const coverDigest = "146ffca91ae963a1ed6f53d32ff319ba9b5e7f45c87be0775836c1004976b79a";
+const previousDigest = "3914ef9fd9e002e17a7c47ea67f50bd9ae2402346463b731a9787c69f5f1e1f1";
 export const coverPath = "/api/kit-covers/";
 
 function publicPage(value: string) {
@@ -38,11 +39,22 @@ export function parsePublicCovers(raw: string, digest: string): KitPreviews {
   return covers;
 }
 
+// 只在新清单尚未挂载时读取旧版。校验失败不能降级或尝试其他文件。
+async function loadCovers() {
+  const root = ".model-sync/public-covers/";
+  try {
+    const raw = await readFile(root + "catalog-" + coverDigest + ".json", "utf8");
+    return parsePublicCovers(raw, coverDigest);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return parsePublicCovers(await readFile(root + "catalog-gallery.json", "utf8"), previousDigest);
+  }
+}
+
 // 按发布摘要固定版本。每个 Web 进程只解析一次，读取失败允许后续重试。
 let current: Promise<KitPreviews> | undefined;
 export function publicCovers() {
-  return current ??= readFile(".model-sync/public-covers/catalog-gallery.json", "utf8")
-    .then(raw => parsePublicCovers(raw, coverDigest))
+  return current ??= loadCovers()
     .catch(error => {
       current = undefined;
       if (error.code !== "ENOENT") console.error("模型封面清单校验失败");

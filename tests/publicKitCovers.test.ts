@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
-import { coverKey, parsePublicCovers } from "../src/lib/publicKitCovers";
+import { expect, it, vi } from "vitest";
+import { coverDigest, coverKey, parsePublicCovers, publicCovers } from "../src/lib/publicKitCovers";
 
 const row = { name:"测试", brand:"示例", productNo:"", site:"来源", file:"abcdefghijklmno-1234567890abcdefabcd.jpg", page:"https://example.org/a" };
 function read(fields = {}, digest?: string) {
@@ -40,3 +40,25 @@ it("只接受同款图库并过滤无关参数", () => {
     expect(() => read({gallery})).toThrow();
   }
 });
+
+it("按摘要读取清单，只有文件不存在时才允许尝试上一版", async () => {
+  const readFile = vi.mocked((await import("node:fs/promises")).readFile);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const missing = Object.assign(new Error("missing"), { code:"ENOENT" });
+  try {
+    readFile.mockRejectedValueOnce(missing).mockRejectedValueOnce(missing);
+    expect(await publicCovers()).toEqual({});
+    expect(readFile.mock.calls.map(args => args[0])).toEqual([
+      ".model-sync/public-covers/catalog-" + coverDigest + ".json",
+      ".model-sync/public-covers/catalog-gallery.json",
+    ]);
+    readFile.mockClear().mockResolvedValueOnce("{}");
+    expect(await publicCovers()).toEqual({});
+    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("模型封面清单校验失败");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+vi.mock("node:fs/promises", () => ({ readFile:vi.fn() }));
