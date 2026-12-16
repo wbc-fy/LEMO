@@ -76,6 +76,7 @@ export async function listRows(collection: string, filter?: string, sort?: strin
     .getList<Row>(1, 200, {
       filter: filter ?? "",
       sort: sort ?? "",
+      skipTotal: true, // 该辅助函数只返回 items，调用方不消费总数。
       requestKey: rk(),
       ...(fields ? { fields } : {}),
     });

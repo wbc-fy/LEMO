@@ -16,7 +16,7 @@ const original = () => new Response(input, { headers: {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("只处理标准 WebP 文件名，不接受路径或参数", async () => {
+it("只处理白名单图片文件名，不接受路径或参数", async () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   for (const name of ["../a.webp", "a.webp?token=1", "a.gif", "x%2fy.webp"]) {
@@ -71,4 +71,32 @@ it("协商缓存仅在源站确认可读后返回空体，撤回不可继续命�
   expect(hit.status).toBe(304);
   expect(hit.body).toBeNull();
   expect((await conditional()).status).toBe(302);
+});
+
+it.each(["jpeg", "png"] as const)("压缩 %s 缩略档，命中仍校验，拒绝后不返回缓存", async format => {
+  const source = await sharp(input).resize(640).toFormat(format, { quality: 96 }).toBuffer();
+  const fetcher = vi.fn().mockImplementationOnce(() => new Response(new Uint8Array(source), { headers: {
+    "content-length": String(source.length), "content-type": "image/" + format,
+  } })).mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", fetcher);
+  const name = "photo." + format;
+  const res = await get(name);
+  expect(fetcher.mock.calls[0][0].search).toBe("?thumb=640x0");
+  expect(res.headers.get("content-type")).toBe("image/webp");
+  expect(res.headers.get("cache-control")).toContain("private");
+  expect((await res.arrayBuffer()).byteLength).toBeLessThan(source.length);
+  const denied = await get(name);
+  expect(fetcher.mock.calls[1][1].method).toBe("HEAD");
+  expect(denied.status).toBe(302);
+  expect(new URL(denied.headers.get("location")!).search).toBe("?thumb=640x0");
+});
+
+it("小图保留实际文件类型和原始字节", async () => {
+  const source = await sharp(input).resize(32).jpeg().toBuffer();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new Uint8Array(source), { headers: {
+    "content-length": String(source.length), "content-type": "image/jpeg",
+  } })));
+  const res = await get("tiny.jpg");
+  expect(res.headers.get("content-type")).toBe("image/jpeg");
+  expect(Buffer.from(await res.arrayBuffer())).toEqual(source);
 });

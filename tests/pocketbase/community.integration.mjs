@@ -281,6 +281,34 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await superuser.remove(parts, draft.id);
   });
 
+  await t.test("论坛同时间翻页不漏帖，等值过滤排除广告及草稿", async () => {
+    const title = "并列翻页夹具";
+    const time = "2026-12-16T08:00:00Z";
+    const rows = [];
+    for (const extra of [{}, {}, {}, { isAd: true }, { status: "draft" }]) {
+      rows.push(await superuser.create("posts", {
+        legacyId: `integration_feed_${++sequence}`, authorId: idOf(author),
+        kind: "text", title, time, lastReplyTime: time, status: "published", ...extra,
+      }));
+    }
+    const expected = rows.slice(0, 3).map(row => row.id).sort();
+    for (const sort of ["-pinned,-lastReplyTime,id", "-pinned,-time,id", "-pinned,-repliesCount,-likes,id", "-time,id"]) {
+      const ids = [];
+      for (const page of ["1", "2"]) {
+        const params = new URLSearchParams({
+          filter: `status="published" && isAd=false && title="${title}"`,
+          sort, page, perPage: "2", fields: "id,title,legacyId,photo",
+        });
+        const res = await guest.request("GET", "/api/collections/posts/records?" + params);
+        assert.equal(res.status, 200);
+        assert.equal(res.body.totalItems, 3);
+        ids.push(...res.body.items.map(row => row.id));
+      }
+      assert.deepEqual(ids, expected);
+    }
+    for (const row of rows) await superuser.remove("posts", row.id);
+  });
+
   await t.test("全局搜索只命中已发布笔记的标题/摘要/标签", async () => {
     /* 与 src/lib/api/posts/queries.ts buildSearchPostFilter 同口径：
        标题/摘要/作者名 LIKE + 标签 JSON 元素匹配；未发布不进结果 */

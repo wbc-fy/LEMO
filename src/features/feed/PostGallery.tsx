@@ -14,15 +14,14 @@
  * 三档口径（批次13③ 纪律，全站唯一原图出口=Lightbox）：主图吃 1080x0、列表卡片吃
  * 640x0、灯箱吃原图 urlFull。photos/photoFull/photoLg 均由 posts.ts 读取端派生，
  * 其中 photoLg/photoFull 在多图语义下指**选中那一张**（withPhotoSelection 折算）。
- * 批次14 切换提速两条：① 主图 `eager`（当帧内容不该 lazy）+ 展示档预取（仅相邻两张）；② 主图右上角固定「原图」角标——三档纪律里"默认压缩、
+ * 批次14 切换提速两条：① 主图 `eager`（当帧内容不该 lazy）+ 切图时按需加载展示档；② 主图右上角固定「原图」角标——三档纪律里"默认压缩、
  * 原图按需"此前只靠点整张图发现，看不见就等于没有。
  */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import type { CoverStyle, ModelPhoto } from "@/lib/types";
-import { preloadPhotoTiers } from "@/lib/image";
 import { cn } from "@/lib/utils";
 
 interface PostGalleryProps {
@@ -49,16 +48,8 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
   });
   const [open, setOpen] = useState(false);
 
-  /* 只预取相邻展示档，原图留给灯箱。 */
-  useEffect(() => {
-    const items = photos ?? [];
-    if (items.length < 2) return;
-    const at = items.length ? Math.min(Math.max(idx, 0), items.length - 1) : 0;
-    preloadPhotoTiers([
-      items[(at + 1) % items.length]?.urlLg,
-      items[(at - 1 + items.length) % items.length]?.urlLg,
-    ]);
-  }, [photos, idx]);
+  // 首张大图已在加载，缩略条复用同一地址。切图后也不补下载首张的小图。
+  const [firstImage] = useState(() => list[idx]?.urlLg);
 
   if (!covers.length) return null;
   if (covers[0].noteArt && !photos?.length && !photoFull) {
@@ -182,8 +173,8 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
               }}
               className={cn("lm-gallery__thumb", i === safeIdx && "lm-gallery__thumb--active")}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-              <img src={p.url} alt="" loading="lazy" decoding="async" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- 首张复用主图，其余按需加载缩略档 */}
+              <img src={p.urlLg === firstImage ? p.urlLg : p.url} alt="" loading="lazy" decoding="async" />
             </button>
           ))}
         </div>
