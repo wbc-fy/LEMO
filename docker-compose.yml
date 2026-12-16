@@ -49,6 +49,8 @@ services:
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      LEMO_LIMIT_POST_PER_10MIN: ${LEMO_LIMIT_POST_PER_10MIN:-15}
+      LEMO_LIMIT_REPEAT_PER_10MIN: ${LEMO_LIMIT_REPEAT_PER_10MIN:-3}
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
       # ---- R-01/R-06/R-08：生产安全基线（严格模式 fail-closed） ----
@@ -87,6 +89,7 @@ services:
       LEMO_AI_DAILY_LIMIT: ${LEMO_AI_DAILY_LIMIT:-20}
       LEMO_AI_GLOBAL_DAILY_LIMIT: ${LEMO_AI_GLOBAL_DAILY_LIMIT:-100}
       # ---- V3.1.1：额度路由的内部调用凭证（web 与 PB 必须同值；空 = 拒绝，生产必配） ----
+      LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       # 本地显式开关：未配置 secret 时只有 =1 才放行旧行为（生产不要设）
       LEMO_INTERNAL_ALLOW_OPEN: ${LEMO_INTERNAL_ALLOW_OPEN:-}
@@ -229,6 +232,10 @@ services:
       - ./docs/help:/app/docs/help:ro
       - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
     environment:
+      LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
+      LEMO_VAPID_PUBLIC_KEY: ${LEMO_VAPID_PUBLIC_KEY:-}
+      LEMO_VAPID_PRIVATE_KEY: ${LEMO_VAPID_PRIVATE_KEY:-}
+      LEMO_VAPID_SUBJECT: ${LEMO_VAPID_SUBJECT:-}
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       # R-06/R-25：Next 侧 Turnstile/限流路由同样按严格模式 fail-closed

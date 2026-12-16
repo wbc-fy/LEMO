@@ -21,6 +21,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import GrowthCard from "@/features/profile/GrowthCard";
 import TopBar from "@/components/ui/TopBar";
 import Sheet from "@/components/ui/Sheet";
 import RecentShelf from "./RecentShelf";
@@ -252,6 +253,7 @@ export default function MePage() {
               </nav>
 
             </section>
+            {apiConfig.backend !== "mock" && <GrowthCard key={"growth-" + user.id} owner={user.id} />}
             <RecentShelf key={user.id} ownerId={user.id} handle={user.handle} />
             </div>
             <div className="lm-me__manage">

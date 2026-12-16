@@ -28,7 +28,7 @@ export async function checkAdmin(): Promise<boolean> {
 /**
  * 全站统计：4 路 getList(1,1,{filter}) 并行，只取 totalItems（users.getUserStats 范式）。
  * users/posts/comments listRule 公开、reports 经 isAdmin 放行全量 → 管理员可直调。
- * 单路失败（规则/网络）独立回落 0，不拖垮整组。
+ * 失败时保留上一次成功快照，避免把请求失败记为零。
  */
 export async function getAdminStats(): Promise<AdminStats> {
   await requireRemote();
@@ -36,8 +36,7 @@ export async function getAdminStats(): Promise<AdminStats> {
     pb()
       .collection(collection)
       .getList(1, 1, { filter, requestKey: rk() })
-      .then((r) => r.totalItems)
-      .catch(() => 0);
+      .then((r) => r.totalItems);
   const [users, posts, comments, pendingReports] = await Promise.all([
     count("users", ""),
     // 只数线上可见的（迁移 1793132800）：概览的"帖子"是站点内容量，管理员移除一帖

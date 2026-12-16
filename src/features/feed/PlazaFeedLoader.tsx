@@ -19,6 +19,10 @@
  */
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { IconMore } from "@/components/ui/Icons";
+import { useFeedback } from "./useFeedback";
+import { feedbackChange } from "./feedback";
 import { arrangeFeed, defaultTaste, type FeedTaste } from "./recommend";
 import { useToast } from "@/components/ui/Toast";
 import { conserveData, preferences } from "@/lib/experience";
@@ -31,6 +35,8 @@ import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api/posts/queries";
 import type { Post } from "@/lib/types";
+
+const FeedbackSheet = dynamic(() => import("./FeedbackSheet"), { ssr: false });
 
 interface PlazaFeedLoaderProps {
   taste?: FeedTaste;
@@ -66,6 +72,8 @@ function toErrText(err: unknown): string {
 export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onTaste }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<(PlazaPage & { batches?: Post[][] }) | null>(initial);
+  const [target, setTarget] = useState<Post>();
+  const { data: feedback, save, undo } = useFeedback();
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -156,8 +164,8 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
       localPosts.filter((p) => p.featured && matchCategory(p, category)),
       debouncedKw
     );
-    return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds);
-  }, [data, localPosts, debouncedKw, category, hideAds, taste]);
+    return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds, feedback);
+  }, [data, localPosts, debouncedKw, category, hideAds, taste, feedback]);
   const topics = useMemo(() => Array.from(new Set(
     (data?.items ?? []).filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
   )).slice(0, 30), [data]);
@@ -200,7 +208,13 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     );
   }
   const picks = !keyword.trim() && !category ? <CommunityPicks section="learn" /> : null;
-  if (items.length === 0 && !hasMore && !error) {
+  const adjusted = taste.mode === "推荐" && (feedback.hidden.length > 0 || feedback.muted.length > 0);
+  const card = (post: Post, i: number) => <div className="lm-recommended" key={post.id}>
+    <NoteCard post={post} eager={i < 2} />
+    {taste.mode === "推荐" && <button className="lm-recommended__more" aria-label={"调整推荐 " + post.title}
+      onClick={() => setTarget(post)}><IconMore size={17} /></button>}
+  </div>;
+  if (items.length === 0 && !hasMore && !error && !adjusted) {
     if (hideAds && data.items.length) return <EmptyState text="本页推广已隐藏，可在设置中调整浏览偏好" />;
     if (picks && !kwKey) return <WaterfallFeed>{picks}</WaterfallFeed>;
     return (
@@ -220,7 +234,12 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
-      {onTaste && items.length > 0 && <div className="lm-flow-tools">
+      {target && <FeedbackSheet post={target} feedback={feedback} tag={taste.tag} close={() => setTarget(undefined)}
+        choose={(field, value) => {
+          save(feedbackChange(feedback, field, value));
+          setTarget(undefined);
+        }} />}
+      {onTaste && (items.length > 0 || adjusted) && <div className="lm-flow-tools">
         <div className="lm-flow-row" role="group" aria-label="发现排序">
           {(["推荐", "最新", "讨论"] as const).map(mode =>
             <button key={mode} aria-pressed={taste.mode === mode} onClick={() => onTaste({ ...taste, mode })}>{mode}</button>)}
@@ -230,16 +249,16 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
                 .map(tag => ({ value: tag, label: "优先 #" + tag }))]} />
           )}
         </div>
+        {undo && <div className="lm-flow-row"><button onClick={undo}>撤销上次调整</button></div>}
+        {!items.length && <p className="lm-meta">当前推荐没有可见作品，可切换到最新或在设置中重置偏好。</p>}
         <p className="lm-meta" role="status">{taste.mode === "推荐" ?
           "每页综合新鲜度、互动和话题偏好，尽量错开同一作者" :
           taste.mode === "最新" ? "按发布时间浏览，本机投稿优先" : "每页优先展示评论多的作品"}</p>
       </div>}
       <WaterfallFeed>
-        {items.slice(0,4).map((post, i) => (
-          <NoteCard key={post.id} post={post} eager={i < 2} />
-        ))}
+        {items.slice(0,4).map(card)}
         {picks}
-        {items.slice(4).map(post => <NoteCard key={post.id} post={post} />)}
+        {items.slice(4).map((post, index) => card(post, index + 4))}
       </WaterfallFeed>
 
       {/* 续页脚部：失败重试 / 加载更多 / 已全部加载（回落路径 paged=false 三者皆不渲染） */}

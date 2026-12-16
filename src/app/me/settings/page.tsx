@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { featureFlags } from "@/lib/config";
 import { useMascotStore } from "@/features/mascot/mascotStore";
+import { useFeedback } from "@/features/feed/useFeedback";
+import { emptyFeedback } from "@/features/feed/feedback";
+import PushSettings from "@/features/notifications/PushSettings";
 import TopBar from "@/components/ui/TopBar";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
@@ -13,6 +16,8 @@ import { preferences, setPreference, watchPreferences, type Preferences } from "
 export default function SettingsPage() {
   const [values, setValues] = useState<Preferences>();
   const [report, setReport] = useState("");
+  const { data: feedback, save, undo } = useFeedback();
+  const total = Object.values(feedback).reduce((n, items) => n + items.length, 0);
   const toast = useToast();
   const mascot = useMascotStore(state => state.enabled);
   const setMascot = useMascotStore(state => state.setEnabled);
@@ -69,6 +74,24 @@ export default function SettingsPage() {
         </div>
         <p className="lm-meta">偏好保存在本机。系统省流或 2G 网络下会自动减少预取。</p>
       </section>
+      <section>
+        <h2>推荐反馈</h2>
+        <div className="lm-panel">
+          <button className="lm-list-item" disabled={!total} onClick={() => save(emptyFeedback)}>
+            <span className="lm-list-item__main">重置当前账号的本机反馈</span>
+            <span className="lm-meta">{total} 条</span>
+          </button>
+          {undo && <button className="lm-list-item" onClick={undo}>撤销重置</button>}
+        </div>
+        <p className="lm-meta">隐藏 {feedback.hidden.length} 篇 · 减少推荐 {feedback.muted.length} 位作者 · 话题偏好 {feedback.more.length + feedback.less.length} 条</p>
+      </section>
+      <section>
+        <h2>消息提醒</h2>
+        <div className="lm-panel">
+          {toggle("liveAlerts", "应用内实时提醒", "打开乐模时提示新私信与互动，不展示正文，15 秒内最多一次")}
+        </div>
+      </section>
+      <PushSettings />
       <section>
         <h2>账号与服务</h2>
         <div className="lm-panel">

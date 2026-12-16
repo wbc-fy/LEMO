@@ -22,6 +22,7 @@
  *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
  *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
+import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore } from "pocketbase";
 import { readWithRetry } from "./network";
 import { apiConfig } from "./config";
@@ -101,6 +102,7 @@ export function pb(): PocketBase {
         initial: lsGet(AUTH_STORE_KEY) ?? undefined,
       });
       client = new PocketBase(apiConfig.pbUrl, store);
+      store.onChange((_token, record) => { void releaseDevice(record?.id); });
       client.beforeSend = (url, options) => {
         if (!options.fetch && (options.method ?? "GET").toUpperCase() === "GET" &&
             url.includes("/api/collections/") && url.includes("/records")) {

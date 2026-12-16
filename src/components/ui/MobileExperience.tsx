@@ -4,7 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gestureDirection, gestureReady, type Gesture } from "@/lib/mobileGesture";
 import { monitorPage } from "@/lib/diagnostics";
 import { preferences, watchPreferences } from "@/lib/experience";
+import dynamic from "next/dynamic";
 import NetworkStatus from "./NetworkStatus";
+
+const LiveAlerts = dynamic(() => import("@/features/notifications/LiveAlerts"), { ssr: false });
 
 function scrollsSeparately(node: Element) {
   for (let el: Element | null = node; el && el.tagName !== "MAIN"; el = el.parentElement) {
@@ -20,10 +23,12 @@ const canAnimate = () => !preferences().quiet && matchMedia("(max-width: 959px) 
 const roots = ["/", "/me", "/mod-parts", "/cabinet"];
 
 export default function MobileExperience({ pathname }: { pathname: string }) {
+  const [alerts, setAlerts] = useState(false);
   useEffect(() => {
     let stop: (() => void) | undefined;
     const unsubscribe = watchPreferences(() => {
-      const { quiet, diagnostics } = preferences();
+      const { quiet, diagnostics, liveAlerts } = preferences();
+      setAlerts(liveAlerts);
       document.documentElement.toggleAttribute("data-lemo-quiet", quiet);
       if (diagnostics) stop ??= monitorPage();
       else { stop?.(); stop = undefined; }
@@ -130,5 +135,6 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
   return <>
     {hint && <div className="lm-gesture-hint">{hint}</div>}
     <NetworkStatus />
+    {alerts && <LiveAlerts />}
   </>;
 }

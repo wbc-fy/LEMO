@@ -131,7 +131,13 @@ onRecordCreateRequest((e) => {
     const rcol = e.collection ? String(e.collection.name) : "";
     if (e.auth && !superuser && rrec) {
       const rates = require(__hooks + "/_ratecounters.js");
-      if (rcol === "comments") {
+      const risk = require(__hooks + "/_communitylimits.js");
+      if (rcol === "posts") {
+        rates.enforce(e, [{
+          bucket: "post:user:" + e.auth.id, windowSeconds: 600, limitEnv: "LEMO_LIMIT_POST_PER_10MIN",
+          fallback: 15, message: "创建笔记太频繁，请稍后再试",
+        }].concat(risk.duplicate(e, rcol)));
+      } else if (rcol === "comments") {
         const entries = [{
           bucket: "comment:user:" + e.auth.id,
           windowSeconds: 60,
@@ -151,7 +157,7 @@ onRecordCreateRequest((e) => {
             message: "这个作品的评论太频繁，请稍后再试",
           });
         }
-        rates.enforce(e, entries);
+        rates.enforce(e, entries.concat(risk.duplicate(e, rcol)));
       } else if (rcol === "private_messages") {
         const entries = [{
           bucket: "dm:user:" + e.auth.id,
@@ -170,11 +176,14 @@ onRecordCreateRequest((e) => {
             message: "给这位用户的私信太频繁，请稍后再试",
           });
         }
-        rates.enforce(e, entries);
+        rates.enforce(e, entries.concat(risk.duplicate(e, rcol)));
       }
     }
   } catch (err) {
-    if (err && err.status === 429) throw err;
+    if (err && err.status === 429) {
+      require(__hooks + "/_communitylimits.js").noteBlock(e);
+      throw err;
+    }
     console.log("[moderation] 业务限流检查异常，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
   }

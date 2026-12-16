@@ -1,5 +1,5 @@
 const key = "lemo.experience.v1";
-export const defaults = { hideAds: false, saver: false, continuous: true, quiet: false, diagnostics: false };
+export const defaults = { liveAlerts: false, hideAds: false, saver: false, continuous: true, quiet: false, diagnostics: false };
 export type Preferences = typeof defaults;
 
 export function preferences(): Preferences {
