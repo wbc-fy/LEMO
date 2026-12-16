@@ -209,7 +209,33 @@
 
 /* 图鉴和列表共享筛选与数据，使用固定画幅为加载和历史返回预留空间。 */
 .lm-catalog { gap: var(--lemo-space-2); padding-top: var(--lemo-space-3); }
-.lm-catalog .lm-library-controls { grid-template-columns: repeat(2,minmax(0,1fr)) auto; }
+.lm-catalog .lm-library-controls {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lm-catalog .lm-library-controls .lm-choice {
+  flex: 1 0 auto;
+  width: auto;
+  max-width: 48%;
+}
+.lm-catalog-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--lemo-space-2); }
+.lm-catalog-actions .lm-product-link, .lm-catalog-actions .lm-kit-scan .lm-btn {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  color: var(--lemo-text-secondary);
+  background: transparent;
+}
+.lm-library.lm-catalog .lm-input.lm-choice {
+  padding-inline: var(--lemo-space-1);
+  gap: 0;
+  background: transparent;
+  border-radius: 0;
+  justify-content: center;
+}
+.lm-catalog.lm-library { gap: 0; padding-top: var(--lemo-space-1); }
+.lm-catalog .lm-library-tabs { margin-bottom: var(--lemo-space-2); }
 .lm-catalog .lm-library-tabs { gap: var(--lemo-space-1); }
 .lm-catalog .lm-chip {
   padding-inline: var(--lemo-space-2);
@@ -264,7 +290,7 @@
 @media (min-width: 960px) {
   .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--lemo-space-4); }
   .lm-catalog { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-  .lm-catalog > :nth-child(n+3) { grid-column: 1/-1; }
+  .lm-catalog > :not(.lm-library-controls, .lm-catalog-actions) { grid-column: 1/-1; }
 }
 .lm-product-loading { height: min(96vw,46dvh,28rem); }
 .lm-product .lm-product-gallery { display: contents; }

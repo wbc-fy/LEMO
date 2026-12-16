@@ -607,3 +607,36 @@
 @media (prefers-reduced-motion: no-preference) {
   .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
 }
+
+/* 两个入口共用顶栏中槽，左右操作宽度不影响频道居中。 */
+.lm-explore-header .lm-topbar__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.lm-explore-header .lm-topbar__center { display: block; }
+.lm-explore-tabs {
+  display: flex;
+  gap: var(--lemo-space-4);
+  font-size: var(--lemo-fs-h2);
+  color: var(--lemo-text-secondary);
+}
+.lm-explore-tabs a {
+  display: grid;
+  place-items: center;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+  position: relative;
+}
+.lm-explore-tabs [aria-current] { color: var(--lemo-text); font-weight: 700; }
+.lm-explore-tabs [aria-current]::after {
+  content: "";
+  position: absolute;
+  bottom: var(--lemo-space-1);
+  width: 1.2em;
+  height: 3px;
+  border-radius: var(--lemo-radius-pill);
+  background: var(--lemo-primary);
+}
+@media (max-width: 389px) {
+  .lm-explore-header .lm-topbar__logo span { display: none; }
+}

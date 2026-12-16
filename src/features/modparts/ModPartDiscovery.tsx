@@ -18,6 +18,8 @@
  * - 设计师 tab 是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
+import { useState } from "react";
+import ExploreHeader from "@/components/ui/ExploreHeader";
 import CommunityPicks from "@/components/post/CommunityPicks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,6 +36,7 @@ import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
 export default function ModPartDiscovery({ kitId }: { kitId: string }) {
+  const [searching, setSearching] = useState(false);
   const router = useRouter();
   const owned = useCabinetKits();
 
@@ -73,12 +76,19 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
+    <>
+    <ExploreHeader kitId={kitId} open={searching || !!keyword} toggle={() => {
+      if (keyword) setKeyword("");
+      setSearching(!searching && !keyword);
+    }} />
+    <div className="lm-page lm-page--discovery">
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
+        searchOpen={searching || !!keyword}
         selector={!kitId && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
         keyword={keyword}
-        onKeyword={setKeyword}
+        onKeyword={value => { setSearching(true); setKeyword(value); }}
         kind={kind}
         onKind={setKind}
         sort={sort}
@@ -156,5 +166,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         </>
       )}
     </div>
+    </div>
+    </>
   );
 }

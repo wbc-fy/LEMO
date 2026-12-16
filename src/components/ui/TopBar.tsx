@@ -28,11 +28,12 @@ interface TopBarProps {
   onBeforeBack?: () => void;
   canGoBack?: () => boolean | Promise<boolean>;
   immersive?: boolean;
+  center?: ReactNode;
   children?: ReactNode;
   className?: string;
 }
 
-export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, center, children, className }: TopBarProps) {
   const router = useRouter();
   const onBack = async () => {
     if (canGoBack && !(await canGoBack())) return;
@@ -72,7 +73,7 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
           {immersive ? null : <TopNav />}
         </div>
         <div className="lm-topbar__center">
-          {immersive ? null : <HeaderSearch />}
+          {immersive ? null : center ?? <HeaderSearch />}
         </div>
         <div className="lm-topbar__right">
           {children}

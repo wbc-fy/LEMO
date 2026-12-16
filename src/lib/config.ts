@@ -46,7 +46,7 @@ export const filingConfig = {
    收藏集功能整体暂存：代码保留，入口移除。 */
 export const navItems = [
   { key: "home", label: "首页", href: "/", icon: "home" },
-  { key: "parts", label: "改件", href: "/mod-parts", icon: "parts" },
+  { key: "parts", label: "探索", href: "/mod-parts", icon: "parts" },
   { key: "publish", label: "发布", href: "/publish", icon: "publish" },
   { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
   { key: "me", label: "我", href: "/me", icon: "me" },

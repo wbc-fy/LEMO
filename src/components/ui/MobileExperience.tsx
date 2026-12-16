@@ -21,7 +21,7 @@ function scrollsSeparately(node: Element) {
 }
 
 const canAnimate = () => !preferences().quiet && matchMedia("(max-width: 959px) and (prefers-reduced-motion: no-preference)").matches;
-const roots = ["/", "/me", "/mod-parts", "/cabinet"];
+const roots = ["/", "/me", "/mod-parts", "/kits", "/cabinet"];
 
 export default function MobileExperience({ pathname }: { pathname: string }) {
   const [alerts, setAlerts] = useState(false);
@@ -78,6 +78,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
     const main = document.querySelector<HTMLElement>("main.lm-main");
     if (!main || pathname.startsWith("/build/")) return;
     const home = pathname === "/";
+    const explore = pathname === "/mod-parts" || pathname === "/kits";
     let drag: { x: number; y: number; edge: boolean; pull: boolean; action?: Gesture } | null = null;
     const reset = () => { drag = null; setHint(""); };
     const blocked = () => document.querySelector('[role="dialog"], [role="alertdialog"]') ||
@@ -93,7 +94,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       if (!edge && target.closest("button")) return;
       const plaza = home && !!main.querySelector<HTMLElement>("#lm-panel-plaza")?.getClientRects().length;
       const pull = scrollY <= 0 && (plaza || pathname === "/mod-parts");
-      if (edge || home || pull) drag = { x, y, edge, pull };
+      if (edge || home || explore || pull) drag = { x, y, edge, pull };
     };
     const move = (event: TouchEvent) => {
       if (!drag) return;
@@ -102,7 +103,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       const dy = event.touches[0].clientY - drag.y;
       if (!drag.action) {
         if (Math.hypot(dx, dy) < 10) return;
-        const action = gestureDirection(dx, dy, drag.edge, home, drag.pull);
+        const action = gestureDirection(dx, dy, drag.edge, home || explore, drag.pull);
         if (!action) return reset();
         drag.action = action;
       }
@@ -121,6 +122,8 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       if (current.action === "back") main.querySelector<HTMLButtonElement>("[data-lemo-back]")?.click();
       else if (current.action === "refresh") {
         if (scrollY <= 0) window.dispatchEvent(new Event("lemo:pull-refresh"));
+      } else if (explore) {
+        main.querySelector<HTMLAnchorElement>(`[data-explore-channel="${current.action}"]:not([aria-current])`)?.click();
       } else {
         const tabs = Array.from(main.querySelectorAll<HTMLButtonElement>('.lm-channelbar [role="tab"]'));
         const active = tabs.findIndex(tab => tab.ariaSelected === "true");

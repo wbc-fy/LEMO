@@ -263,6 +263,7 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     const keywordResp = page.waitForResponse(
       (res) => res.url().includes(LIST) && decodeURIComponent(res.url()).includes(KEYWORD)
     );
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill(KEYWORD);
     await keywordResp;
     await expect(page.locator(".lm-note")).toHaveCount(13);

@@ -207,6 +207,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
     await expect(page.locator(".lm-discovery__history")).toHaveCount(0);
     expect(await storedHistory(page)).toBeNull();
 
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     const input = page.locator(".lm-search__input");
     // 只输入不提交：不记录
     await input.fill("E2E 3D");
@@ -259,6 +260,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
 
     // 坏数据 → 空历史 → 不渲染空面板；页面照常可用
     await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").click();
     await expect(page.locator(".lm-discovery__history")).toHaveCount(0);
 
@@ -293,6 +295,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
       }
     );
 
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("E2E 3D");
     await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
     // 旧列表仍在，并明确说明是上一次成功结果（不是伪装成"没有结果"）
@@ -416,6 +419,7 @@ test.describe("改件发现页 · 组合与收尾（Batch 02C）", () => {
 
     await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
     await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     const expected = await pbRows(page.request, {
       filter: `status="published" && category="机娘" && title~"多品类"`,
@@ -559,6 +563,7 @@ test.describe("改件发现页 · 02C 视觉证据", () => {
     await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify(["E2E 3D", "多品类"])), HISTORY_KEY);
     await page.goto(PAGE);
     await waitFirstPaint(page);
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").click();
     await expect(page.locator(".lm-discovery__history")).toBeVisible();
     const historyMetrics = await page.evaluate(() => ({

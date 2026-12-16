@@ -33,6 +33,7 @@ import {
 import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
+  searchOpen,
   selector,
   keyword,
   onKeyword,
@@ -43,6 +44,7 @@ export default function ModPartDiscoveryFilters({
   categories,
   onCategories,
 }: {
+  searchOpen: boolean;
   selector?: React.ReactNode;
   keyword: string;
   onKeyword: (value: string) => void;
@@ -113,7 +115,7 @@ export default function ModPartDiscoveryFilters({
 
   return (
     <>
-      <div
+      {searchOpen && <div
         className="lm-discovery__searchwrap"
         onFocusCapture={() => setHistoryOpen(true)}
         onBlurCapture={(e) => {
@@ -128,6 +130,7 @@ export default function ModPartDiscoveryFilters({
         }}
       >
         <SearchInput
+          autoFocus={!keyword}
           value={keyword}
           onChange={onKeyword}
           onSubmit={commitKeyword}
@@ -143,7 +146,7 @@ export default function ModPartDiscoveryFilters({
             onClear={clearHistory}
           />
         ) : null}
-      </div>
+      </div>}
       {/* 类型筛选：文字 tab + 选中红下划线（对齐指南 03 概念图，不用深色胶囊） */}
       <div className="lm-discovery__tabs" role="tablist" aria-label="作品类型：全部作品 / 3D 体验 / 图文展示">
         {DISCOVERY_KINDS.map((item) => (

@@ -4,6 +4,7 @@ import { loginAs, state } from "../support/helpers";
 test("条码定位商品，区分同机体其他版本，入柜后刷新保留", async ({ page }) => {
   await loginAs(page, state.accounts.bob);
   await page.goto("/kits");
+  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
   await page.getByLabel("搜索模型资料").fill("4549660048831");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
   await expect(page.locator(".lm-library-card")).toContainText("图源 · BANDAI SPIRITS");
@@ -85,6 +86,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
   await page.goto("/kits");
+  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
   await page.getByLabel("搜索模型资料").fill("图库测试机甲");
   const cover = page.locator(".lm-library-card img");
   await expect(cover).toHaveAttribute("src",/front_.*thumb=640x0/);
@@ -103,4 +105,23 @@ test("授权产品图可选副图、全屏看原图和返回，来源独立于�
   await expect(page.locator(".lm-product-image")).toContainText("1 / 2");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+});
+
+test("探索频道并列，切换后保留模型筛选与改件类型", async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/mod-parts");
+  const channels = page.getByRole("navigation",{name:"探索频道"});
+  await expect(page.locator(".lm-search__input")).toHaveCount(0);
+  await page.getByRole("tab",{name:"图文展示",exact:true}).click();
+  await expect(page.locator(".lm-note").first()).toHaveAttribute("aria-label", /（图文展示）$/);
+  await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
+  await channels.getByText("模型库").click();
+  await expect(page.getByRole("link",{name:"探索",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(page.getByRole("button",{name:"比例，全部比例"})).toHaveText("比例");
+  await page.getByRole("button",{name:"比例，全部比例"}).click();
+  await page.getByRole("menuitemradio",{name:"1/100",exact:true}).click();
+  await channels.getByText("改件").click();
+  await expect(page.getByRole("tab",{name:"图文展示",exact:true})).toHaveAttribute("aria-selected","true");
+  await channels.getByText("模型库").click();
+  await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
 });
