@@ -8,7 +8,7 @@
  * 气泡里「聊两句」进对话、「收起」收桌宠（触屏没有 hover，关闭入口必须可达）。
  * 拖拽仍按 6px 判别；拖动结束不触发反馈。
  *
- * 隐藏规则：全屏路由（isFullscreenRoute）+ 登录页 + 输入密集页 + 软键盘弹起 + 用户关闭。
+ * 全站显示，用户可随时收起，软键盘弹起时临时避让。
  * 位置：默认右侧探身；有悬浮按钮时向上避让，避免覆盖「添加藏品」。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -212,8 +212,15 @@ export default function MascotPet() {
   useEffect(() => {
     if (prevPath.current === pathname) return;
     prevPath.current = pathname;
+    window.clearTimeout(recallTimer.current);
+    setRecall(false);
     setBubble(null);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!enabled) setBubble(null);
+    else setRecall(false);
+  }, [enabled]);
 
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
@@ -332,6 +339,10 @@ export default function MascotPet() {
 
   const openChat = () => {
     setBubble(null);
+    if (pathname === "/agent") {
+      document.querySelector<HTMLTextAreaElement>(".lm-agentcomposer__input")?.focus();
+      return;
+    }
     /* 交接入口页：/agent 是全屏路由，进去后读不到「从哪来」。只记路径，
        文案和资源名都由服务端白名单重查（路线图 D1）。 */
     try {
@@ -364,20 +375,15 @@ export default function MascotPet() {
     armSleep();
   };
 
-  if (!featureFlags.mascot || !mounted) return null;
-  const hidden =
-    isFullscreenRoute(pathname) ||
-    pathname.startsWith("/login") ||
-    mascotConfig.hideRoutes.some((p) => pathname === p || pathname.startsWith(p + "/")) ||
-    keyboardOpen;
-  if (hidden) return null;
+  if (!featureFlags.mascot || !mounted || keyboardOpen) return null;
 
   /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
      /me「小乐与工具」也保留稳定入口 */
+  const raised = isFullscreenRoute(pathname) || pathname === "/kits" || pathname.startsWith("/kits/");
   if (!enabled) {
     if (!recall) return null;
     return (
-      <div className="lm-mascot-recall">
+      <div className={cn("lm-mascot-recall", raised && "lm-mascot--raised")}>
         <button type="button" className="lm-mascot-recall__btn" onClick={recallPet}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/mascot/avatar.webp" alt="" />
@@ -403,6 +409,7 @@ export default function MascotPet() {
       ref={rootRef}
       className={cn(
         "lm-mascot",
+        raised && "lm-mascot--raised",
         placed && "lm-mascot--placed",
         left && "lm-mascot--left",
         placed && placed.y < 160 && "lm-mascot--below",

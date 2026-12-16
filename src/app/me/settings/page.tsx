@@ -62,12 +62,11 @@ export default function SettingsPage() {
           {toggle("quiet", "减少动效", "简化页面切换、按钮和点赞收藏动画")}
           {featureFlags.mascot && <button className="lm-list-item" role="switch" aria-checked={mascot}
             onClick={() => {
-              try { setMascot(!mascot); }
-              catch { toast.show("无法保存小乐显示偏好", "error"); }
+              if (!setMascot(!mascot)) toast.show("仅本次生效，无法保存小乐显示偏好", "error");
             }}>
             <span className="lm-list-item__main lm-col">
               <b>小乐悬浮入口</b>
-              <span className="lm-meta">在浏览页面显示，可随时在这里重新开启</span>
+              <span className="lm-meta">全站显示，可随时收起或在这里重新开启</span>
             </span>
             <span className="lm-switch" aria-hidden />
           </button>}

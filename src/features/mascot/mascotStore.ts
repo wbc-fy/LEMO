@@ -45,7 +45,7 @@ type MascotStore = {
   bubble: string | null;
   setMood: (m: MascotMood) => void;
   setPos: (p: MascotPos | null) => void;
-  setEnabled: (v: boolean) => void;
+  setEnabled: (v: boolean) => boolean;
   setBubble: (t: string | null) => void;
 };
 
@@ -65,10 +65,14 @@ export const useMascotStore = create<MascotStore>((set) => ({
     set({ pos });
   },
   setEnabled: (enabled) => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
-    }
     set({ enabled });
+    try {
+      window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
+      return true;
+    } catch {
+      // 浏览器禁止存储时，当前会话仍能收起或唤回。
+      return false;
+    }
   },
   setBubble: (bubble) => set({ bubble }),
 }));
