@@ -7,7 +7,7 @@
  * - 本文件 = 容器：开关门控 + 数据 hook + 空/错/骨架分支
  * - ModPartDiscoveryFilters = 筛选区（搜索 / 类型文字 tab / 品类浅粉胶囊）
  * - ModPartDiscoveryList = 作品网格 + 加载更多
- * - ModPartDiscoverySkeleton = 发现页骨架（移动 1:1 / 桌面 16:9，与正式卡同版式）
+ * - ModPartDiscoverySkeleton = 发现页骨架（全端 4:5，与正式卡同版式）
  * - useModPartDiscovery = 服务端分页、竞态、返回保持（含纯函数快照解析）
  *
  * 口径：

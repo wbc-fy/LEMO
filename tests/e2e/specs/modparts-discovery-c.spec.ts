@@ -191,7 +191,7 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     const background = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
     expect(background, "失败后应保留淡染渐变占位").toContain("gradient");
     const box = (await cover.boundingBox())!;
-    expect(box.width / box.height, "占位不改变 1:1 封面比例").toBeCloseTo(1, 2);
+    expect(box.width / box.height, "占位不改变 4:5 封面比例").toBeCloseTo(4 / 5, 2);
     // 版式不塌：标题与作者行仍在
     await expect(page.locator(".lm-note .lm-note__title").first()).toBeVisible();
     await expect(page.locator(".lm-note .lm-note__author").first()).toBeVisible();

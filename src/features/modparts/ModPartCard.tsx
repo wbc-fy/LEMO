@@ -8,8 +8,7 @@ import { canPreviewModPart } from "@/lib/modPartAvailability";
 import type { CoverStyle, ModPart } from "@/lib/types";
 
 /**
- * 改件卡（M0-b）——NoteCard 同款骨架（.lm-note 白嫖 ≥960 桌面覆盖层：
- * grid 多列/透明底/16:9，见 feed-desktop.css；本卡不另写桌面规则）。
+ * 改件卡沿用 NoteCard 结构，探索页单独对齐模型库图鉴。
  * ModPart 无 cover 列：封面按 id 稳定哈希从 config 渐变池取对 +
  * 效果图首图 url（img 失败回落渐变是 Cover 的契约，弱网不破图）。
  *
@@ -77,7 +76,7 @@ export default function ModPartCard({
             <span className="lm-badge lm-badge--neutral">{photoCount} 图</span>
           </span>
         ) : null}
-        <Cover cover={modPartCover(part)} ratio={discovery ? "1-1" : "4-5"} artSize={44} />
+        <Cover cover={modPartCover(part)} ratio="4-5" artSize={44} />
         {demo && <span className="lm-part-demo">AI 示意</span>}
         {!photoCount && <div className="lm-part-sheet" aria-hidden>
           <small>{fit || part.fitText ? "适配机体" : "改件设计"}</small>

@@ -28,23 +28,19 @@ interface VpSpec {
   width: number;
   height: number;
   cols: number;
-  /** 封面宽高比：移动 1:1，桌面 16:9≈1.778 */
+  /** 封面宽高比与模型库一致 */
   cover: number;
   colGap: number;
   rowGap: number;
 }
 
-/** 移动端卡片左边缘固定 12（页面 gutter 16 用负 margin 收到 12）；
- *  桌面端不写死数字——版心在 ≥960 会换到 1400 并居中，断言改成"与版心内容左缘对齐"。 */
-const MOBILE_GUTTER = 12;
-
 const VIEWPORTS: VpSpec[] = [
-  { name: "360", width: 360, height: 780, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "390", width: 390, height: 844, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "430", width: 430, height: 932, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "768", width: 768, height: 1024, cols: 3, cover: 1, colGap: 12, rowGap: 12 },
-  { name: "1280", width: 1280, height: 900, cols: 4, cover: 16 / 9, colGap: 16, rowGap: 24 },
-  { name: "1440", width: 1440, height: 900, cols: 5, cover: 16 / 9, colGap: 16, rowGap: 24 },
+  { name: "360", width: 360, height: 780, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
+  { name: "390", width: 390, height: 844, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
+  { name: "430", width: 430, height: 932, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
+  { name: "768", width: 768, height: 1024, cols: 3, cover: 4 / 5, colGap: 8, rowGap: 12 },
+  { name: "1280", width: 1280, height: 900, cols: 4, cover: 4 / 5, colGap: 16, rowGap: 16 },
+  { name: "1440", width: 1440, height: 900, cols: 4, cover: 4 / 5, colGap: 16, rowGap: 16 },
 ];
 
 const EVIDENCE_DIR = join(process.env.E2E_REPO_ROOT || process.cwd(), "e2e-artifacts", "modparts-evidence");
@@ -81,6 +77,7 @@ async function measureLayout(page: import("@playwright/test").Page) {
       pageContentLeft: pageBox.left + pagePaddingLeft,
       coverRatio: coverBox.width / coverBox.height,
       coverRadius: cs.borderRadius,
+      cardRadius: getComputedStyle(card).borderRadius,
       cards: document.querySelectorAll(".lm-note").length,
     };
   });
@@ -88,7 +85,7 @@ async function measureLayout(page: import("@playwright/test").Page) {
 
 test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
   for (const vp of VIEWPORTS) {
-    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 ${vp.cover === 1 ? "1:1" : "16:9"}`, async ({ page }) => {
+    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 4:5`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto(PAGE);
       await waitFirstPaint(page);
@@ -98,17 +95,12 @@ test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
       expect(m!.cols, `${vp.name}px 列数`).toBe(vp.cols);
       expect(m!.colGap).toBeCloseTo(vp.colGap, 0);
       expect(m!.rowGap).toBeCloseTo(vp.rowGap, 0);
-      if (vp.width < 960) {
-        // 移动：负 margin 把 16 的页面 gutter 收到 12（页面 padding 本身不变）
-        expect(m!.cardLeft, `${vp.name}px 卡片左边缘`).toBeCloseTo(MOBILE_GUTTER, 0);
-        expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
-      } else {
-        // 桌面：卡片左缘必须与版心内容左缘对齐（版心在 ≥960 是 1400，不写死像素）
-        expect(m!.cardLeft, `${vp.name}px 卡片左缘对齐版心`).toBeCloseTo(m!.pageContentLeft, 0);
-        expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
-      }
+      expect(m!.cardLeft, `${vp.name}px 卡片左缘对齐版心`).toBeCloseTo(m!.pageContentLeft, 0);
+      expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
+      expect(m!.cardLeft).toBeCloseTo(Math.max(0, (vp.width - (vp.width < 960 ? 720 : 928)) / 2) + 16, 0);
       expect(m!.coverRatio, `${vp.name}px 封面宽高比`).toBeCloseTo(vp.cover, 2);
-      expect(m!.coverRadius, `${vp.name}px 封面圆角`).toBe("4px");
+      expect(m!.coverRadius, `${vp.name}px 封面贴合卡片`).toBe("0px");
+      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("12px");
       expect(m!.cards).toBe(PER_PAGE);
     });
   }
@@ -203,7 +195,7 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
 });
 
 test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
-  test("慢网下 390 骨架 1:1、1280 骨架 16:9，放行后与正式封面一致", async ({ page }) => {
+  test("慢网下 390 和 1280 骨架均为 4:5，放行后与正式封面一致", async ({ page }) => {
     // 用「可复位的闸门」把列表请求挂住：每次进入新视口前重新上闸，测完再放行。
     // 不要在中途 unroute——已挂起的 handler 会继续跑，再 fallback 就成了重复处理。
     let hold: Promise<void> | null = null;
@@ -259,7 +251,8 @@ test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
       const sb = (await skelCover.boundingBox())!;
       expect(sb.width / sb.height, `${vp.name}px 骨架封面比`).toBeCloseTo(vp.cover, 2);
       const skelRadius = await skelCover.evaluate((el) => getComputedStyle(el).borderRadius);
-      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("4px");
+      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("0px");
+      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "12px");
 
       // 放行：骨架 → 正式卡。只量这一段的发现页内布局位移（骨架与正式卡同比例则应≈0）
       await page.evaluate(() => {

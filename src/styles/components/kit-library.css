@@ -1,5 +1,5 @@
+.lm-page.lm-page--discovery, .lm-library { max-width: var(--lemo-thread-w); }
 .lm-library {
-  max-width: var(--lemo-thread-w);
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-4);
@@ -62,7 +62,7 @@
 @media (min-width: 960px) {
   .lm-library { padding-top: var(--lemo-space-8); }
   .lm-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-   .lm-library:not(.lm-product) { max-width: 58rem; }
+  .lm-page.lm-page--discovery, .lm-library:not(.lm-product) { max-width: 58rem; }
   .lm-library-open:hover strong { color: var(--lemo-primary); }
   .lm-library-request { max-width: var(--lemo-thread-w); margin-inline: auto; }
 }
@@ -234,7 +234,8 @@
   border-radius: 0;
   justify-content: center;
 }
-.lm-catalog.lm-library { gap: 0; padding-top: var(--lemo-space-1); }
+.lm-catalog.lm-library { gap: 0; }
+.lm-page.lm-page--discovery, .lm-catalog.lm-library { padding-top: var(--lemo-space-1); }
 .lm-catalog .lm-library-tabs { margin-bottom: var(--lemo-space-2); }
 .lm-catalog .lm-library-tabs { gap: var(--lemo-space-1); }
 .lm-catalog .lm-chip {
@@ -265,7 +266,8 @@
   font-size: var(--lemo-fs-meta); padding: var(--lemo-space-2);
 }
 .lm-library-placeholder strong { font-size: var(--lemo-fs-body); }
-.lm-catalog[data-grid=true] .lm-library-grid {
+.lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid {
+  display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   gap: var(--lemo-space-3) var(--lemo-space-2);
 }
@@ -285,10 +287,10 @@
 }
 .lm-catalog[data-grid=true] .lm-library-copy small:not(:last-of-type) { display: none; }
 @media (min-width: 640px) {
-  .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (min-width: 960px) {
-  .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--lemo-space-4); }
+  .lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--lemo-space-4); }
   .lm-catalog { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
   .lm-catalog > :not(.lm-library-controls, .lm-catalog-actions) { grid-column: 1/-1; }
 }

@@ -119,8 +119,12 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await page.getByRole("tab",{name:"图文展示",exact:true}).click();
   await expect(page.locator(".lm-note").first()).toHaveAttribute("aria-label", /（图文展示）$/);
   await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
+  const partCover = await page.locator(".lm-discovery__grid .lm-part-visual").first().boundingBox();
   await switcher.click();
   await expect(switcher).toHaveAccessibleName("切换到改件");
+  const kitCover = page.locator(".lm-library-art").first();
+  await expect(kitCover).toBeVisible();
+  await expect.poll(() => kitCover.boundingBox()).toEqual(partCover);
   await expect(page.locator(".lm-explore-switch + button")).toHaveAccessibleName("搜索模型");
   await expect(page.getByRole("link",{name:"探索",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.getByRole("button",{name:"比例，全部比例"})).toHaveText("比例");

@@ -182,7 +182,7 @@ describe("ModPartDiscoverySkeleton 契约", () => {
     expect(container.querySelectorAll(".lm-discovery__skel-cover")).toHaveLength(4);
     expect(container.querySelectorAll(".lm-discovery__skel-avatar")).toHaveLength(4);
     expect(container.querySelectorAll(".lm-discovery__skel-like")).toHaveLength(4);
-    // 通用卡骨架不应出现（否则桌面 4:5 vs 16:9 又会错位）
+    // 发现页使用带作者行的专用骨架。
     expect(container.querySelector(".lm-card")).toBeNull();
   });
 });
