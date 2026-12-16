@@ -15,7 +15,7 @@
 #
 # 80 → 443 跳转与证书签发/续期由 Caddy 自动 HTTPS 负责，本文件不写 http:// 站点块。
 #
-# ⚠️ **api 子域块里别加 `encode gzip`/`encode zstd`**：PocketBase 的 realtime 走 SSE
+# ⚠️ API 只压缩读取集合的响应，禁止全域压缩：PocketBase 的 realtime 走 SSE
 #   （/api/realtime，浏览器侧 ThreadSection 楼层 append 与 BanKickListener 都订阅它）。
 #   压缩会把事件流攒在缓冲区里，症状是"广播永不达、零报错"。Go 的 ReverseProxy 对
 #   Content-Type=text/event-stream 本就逐块直 flush，不写 encode 即可，无需 flush_interval。
@@ -88,6 +88,13 @@
 	# 但升级公网入口不搭本批车。普通 HTML/JS/CSS 压缩保留（0.44 MB/s 出口教义）。
 	@notAgentSSE not path /api/agent/*
 	encode @notAgentSSE zstd gzip
+	# 动态详情页会再向 PB 取数，单独排队，避免挤占静态页面和对话流。
+	@detail path /posts/* /mod-parts/*
+	reverse_proxy @detail web:3000 {
+		transport http {
+			max_conns_per_host 8
+		}
+	}
 	reverse_proxy web:3000
 }
 
@@ -99,7 +106,7 @@ www.{$LEMO_DOMAIN} {
 
 # 浏览器直连后端的地址 = NEXT_PUBLIC_POCKETBASE_URL 指到这里
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
-# ⚠️ 本块绝不加 encode（SSE 见文件头）
+# 仅集合 GET 允许压缩，SSE 使用独立连接池。
 {$LEMO_API_DOMAIN} {
 	log {
 		output file /var/log/caddy/access-api.log {
@@ -136,7 +143,29 @@ www.{$LEMO_DOMAIN} {
 		respond @notAllowed 404
 		reverse_proxy pocketbase:8090
 	}
-	handle {
+	@realtime path /api/realtime /api/realtime/*
+	handle @realtime {
 		reverse_proxy pocketbase:8090
+	}
+	@files path /api/files/*
+	handle @files {
+		reverse_proxy pocketbase:8090 {
+			transport http {
+				max_conns_per_host 8
+			}
+		}
+	}
+	handle {
+		@records {
+			method GET
+			path /api/collections/*/records /api/collections/*/records/*
+		}
+		encode @records zstd gzip
+		# 限制同时进入 PB 的短请求，避免突发时无界创建钩子执行环境。
+		reverse_proxy pocketbase:8090 {
+			transport http {
+				max_conns_per_host 8
+			}
+		}
 	}
 }
