@@ -161,6 +161,11 @@
 <a id="browser"></a>
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
+
+### 模型档案行情纵轴（2026-12-16）
+- 症状：桌面和手机都无横向溢出，但纵轴价格逐字换行。
+- 根因：产品面板继承的 `overflow-wrap: anywhere` 让定位到绘图区左侧的绝对定位标签收缩到一字宽。
+- 对策：轴标签声明 `width: max-content; white-space: nowrap`，截图外再检查标签高度。
 ### 2.0 `next start` 跑着的时候重建 `.next`，页面必然卡在骨架屏（2026-12-05 实证）
 - 症状：`/admin` 打开后只有 4 行骨架屏、永远不出内容；HTTP 200、`Invoke-WebRequest` 也 200，看着像"取数卡住/权限探针不返回"。
 - 根因：在 **`next start` 正在服务**时执行了 `npm run build`。构建会整体替换 `.next`，而老进程内存里仍是旧 chunk manifest → 浏览器请求的新 chunk 命中 404 或版本不符，React 根本没水合，于是 `useEffect` 一次都没跑，加载态自然是永久的。和 §1.1 的 `next dev` + `build` 互污是同一族问题，只是这里另一个进程是 `next start`。

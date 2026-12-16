@@ -46,6 +46,8 @@ services:
       - worker_auth:/run/lemo-worker
     environment:
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
+      ONEBOUND_KEY: ${ONEBOUND_KEY:-}
+      ONEBOUND_SECRET: ${ONEBOUND_SECRET:-}
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
