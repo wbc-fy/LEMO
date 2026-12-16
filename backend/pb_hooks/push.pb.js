@@ -3,7 +3,7 @@ routerAdd("POST", "/api/lemo/push/device", e => {
   const body = e.requestInfo().body || {};
   const endpoint = body.endpoint;
   if (typeof endpoint !== "string" || endpoint.length > 2048 ||
-    !/^https:\/\/(?:fcm\.googleapis\.com\/(?:fcm|wp)\/send|updates\.push\.services\.mozilla\.com\/wpush\/v[12]|web\.push\.apple\.com)\/[a-zA-Z0-9_.:=-]+$/.test(endpoint))
+    !/^fcm:[A-Za-z0-9_:-]{40,1800}$/.test(endpoint) && !/^https:\/\/(?:fcm\.googleapis\.com\/(?:fcm|wp)\/send|updates\.push\.services\.mozilla\.com\/wpush\/v[12]|web\.push\.apple\.com)\/[a-zA-Z0-9_.:=-]+$/.test(endpoint))
     throw new BadRequestError("暂不支持此推送服务");
   const owner = e.auth.id;
   if (body.status === true) {
@@ -16,12 +16,17 @@ routerAdd("POST", "/api/lemo/push/device", e => {
     return e.json(200, { enabled: false });
   }
   if (String($os.getenv("LEMO_PUSH_SECRET") || "").length < 32) throw new ApiError(503, "推送服务尚未启用");
-  if (!body.inbox && !body.activity) throw new BadRequestError("请选择提醒类型");
+  if (body.inbox !== true && body.activity !== true) throw new BadRequestError("请选择提醒类型");
   require(__hooks + "/_ratecounters.js").enforce(e, [{
     bucket: "push:user:" + owner, windowSeconds: 3600, limitEnv: "LEMO_LIMIT_PUSH_PER_HOUR",
     fallback: 30, message: "设置过于频繁，请稍后再试",
   }]);
   e.app.runInTransaction(tx => {
+    // 令牌轮换与重新绑定在同一事务，五台已满时也能换新。
+    if (typeof body.previous === "string" && body.previous !== endpoint &&
+        /^fcm:[A-Za-z0-9_:-]{40,1800}$/.test(body.previous) && endpoint.startsWith("fcm:"))
+      tx.db().newQuery("DELETE FROM push_devices WHERE owner={:owner} AND endpoint={:endpoint}")
+        .bind({ owner, endpoint: body.previous }).execute();
     const found = tx.findRecordsByFilter("push_devices", "endpoint={:ep}", "", 1, 0, { ep: endpoint });
     if (found.length && found[0].getString("owner") !== owner) throw new BadRequestError("请重新订阅此设备");
     if (!found.length && tx.findRecordsByFilter("push_devices", "owner={:uid} && expires>{:now}", "", 5, 0,

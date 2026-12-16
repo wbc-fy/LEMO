@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { androidBridge } from "@/lib/nativePush";
+import { changeAndroid, readAndroid } from "./androidSubscription";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { bindDevice, deviceSubscription, supportsPush } from "@/lib/devicePush";
@@ -17,6 +19,8 @@ export default function PushSettings() {
 }
 
 function Device({ owner }: { owner: string }) {
+  const android = !!androidBridge();
+  const [previous, setPrevious] = useState<string>();
   const [channels, setChannels] = useState(off);
   const [key, setKey] = useState("");
   const [hint, setHint] = useState("正在检查设备…");
@@ -26,6 +30,20 @@ function Device({ owner }: { owner: string }) {
   useEffect(() => {
     let active = true;
     async function check() {
+      if (android) {
+        const { device, channels } = await readAndroid(owner);
+        if (!active) return;
+        setPrevious(device.endpoint);
+        setChannels(channels);
+        const response = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        if (!response.ok) throw new Error();
+        const enabled = device.available && (await response.json()).android;
+        if (!active) return;
+        setKey(enabled ? "android" : "");
+        setHint(!enabled ? "当前版本或服务暂未启用系统推送，仍可查看站内消息。" :
+          device.endpoint && !device.allowed ? "请在系统设置中允许通知后重试。" : "");
+        return;
+      }
       if (!supportsPush()) return setHint("此环境不支持浏览器推送，消息仍可在站内查看。");
       const subscription = await deviceSubscription();
       if (subscription) {
@@ -42,7 +60,7 @@ function Device({ owner }: { owner: string }) {
     }
     void check().catch(() => { if (active) setHint("暂时无法核对订阅，请重试。"); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [android, attempt, owner]);
 
   async function change(field: keyof Channels) {
     if (busy || sessionUserId() !== owner) return;
@@ -51,6 +69,13 @@ function Device({ owner }: { owner: string }) {
     setBusy(true);
     let created: PushSubscription | null = null;
     try {
+      if (android) {
+        await changeAndroid(owner, next, previous);
+        setChannels(next);
+        setAttempt(n => n + 1);
+        toast.show(remove ? "已关闭本机推送" : "系统提醒已保存", "success");
+        return;
+      }
       if (!remove && await Notification.requestPermission() !== "granted") {
         setHint("尚未获得通知权限，请允许后重试。");
         return;
@@ -71,13 +96,13 @@ function Device({ owner }: { owner: string }) {
       toast.show(remove ? "已关闭本机推送" : "提醒设置已保存", "success");
     } catch {
       if (created) await created.unsubscribe().catch(() => false);
-      toast.show("未能确认订阅结果，请检查权限和网络后重试", "error");
+      toast.show(android ? "请检查系统通知权限、Google Play 服务和网络后重试" : "未能确认订阅结果，请检查权限和网络后重试", "error");
       setAttempt(n => n + 1);
     } finally { setBusy(false); }
   }
 
   return <section>
-    <h2>浏览器推送</h2>
+    <h2>{android ? "Android 系统推送" : "浏览器推送"}</h2>
     <div className="lm-panel">
       {(["inbox", "activity"] as const).map(field =>
         <button key={field} className="lm-list-item" role="switch" aria-checked={channels[field]}
@@ -89,6 +114,6 @@ function Device({ owner }: { owner: string }) {
     </div>
     {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
       {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
-    <p className="lm-meta">开启后通过浏览器推送服务发送通用提醒，不展示正文。仅此设备生效，订阅有效期 90 天。</p>
+    <p className="lm-meta">开启后通过{android ? " Google Firebase " : "浏览器推送服务"}发送通用提醒，不展示正文。仅此设备生效，订阅有效期 90 天。</p>
   </section>;
 }

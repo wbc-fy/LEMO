@@ -18,7 +18,7 @@ WebView → https://lemo67.com  （现有 Next.js 站点）
 
 ## 环境
 
-- Node.js ≥ 20（CI 使用 22）
+- Node.js ≥ 22（CI 使用 22）
 - JDK 21
 - Android SDK Platform 35 / Build-Tools 35.0.0
 - Android Studio（可选）

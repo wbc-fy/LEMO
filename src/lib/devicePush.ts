@@ -1,3 +1,5 @@
+import { androidBridge } from "./nativePush";
+
 const subscriptionOwner = "lemo.push.owner.v1";
 
 export function supportsPush() {
@@ -18,6 +20,8 @@ export function bindDevice(owner: string) {
 // 切换账号和退出时直接撤销本机订阅。服务端随后收到失效响应或按到期时间清理。
 export async function releaseDevice(nextOwner?: string) {
   try {
+    const native = androidBridge();
+    if (native) await native("disable", { keep: nextOwner || "-" });
     const bound = localStorage.getItem(subscriptionOwner);
     if (!bound || nextOwner === bound) return;
     const current = await deviceSubscription();

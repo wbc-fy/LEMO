@@ -56,6 +56,13 @@ test("成长、重复提交、推送设备隔离和运营聚合", async t => {
   assert.equal((await superuser.list("push_devices", "")).length, 1);
   await owner.request("POST", device, { endpoint, remove: true });
   assert.equal((await superuser.list("push_devices", "")).length, 0);
+  const android = "fcm:" + randomUUID() + randomUUID();
+  const rotated = "fcm:" + randomUUID() + randomUUID();
+  assert.equal((await owner.request("POST", device, { ...prefs, endpoint: "fcm:short" })).status, 400);
+  assert.equal((await owner.request("POST", device, { ...prefs, endpoint: android })).status, 200);
+  assert.equal((await peer.request("POST", device, { ...prefs, endpoint: android })).status, 400);
+  assert.equal((await owner.request("POST", device, { ...prefs, endpoint: rotated, previous: android })).status, 200);
+  assert.deepEqual((await superuser.list("push_devices", "")).map(d => d.endpoint), [rotated]);
   await owner.request("POST", device, prefs);
   await superuser.remove("users", ownerId);
   assert.equal((await superuser.list("push_devices", "")).length, 0);

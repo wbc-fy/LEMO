@@ -5,6 +5,7 @@ import { gestureDirection, gestureReady, type Gesture } from "@/lib/mobileGestur
 import { monitorPage } from "@/lib/diagnostics";
 import { preferences, watchPreferences } from "@/lib/experience";
 import dynamic from "next/dynamic";
+import { androidBridge } from "@/lib/nativePush";
 import NetworkStatus from "./NetworkStatus";
 
 const LiveAlerts = dynamic(() => import("@/features/notifications/LiveAlerts"), { ssr: false });
@@ -25,6 +26,15 @@ const roots = ["/", "/me", "/mod-parts", "/cabinet"];
 export default function MobileExperience({ pathname }: { pathname: string }) {
   const [alerts, setAlerts] = useState(false);
   useEffect(() => {
+    if (androidBridge()) {
+      void import("@/lib/pocketbase").then(async ({ pb, sessionUserId }) => {
+        pb();
+        // 等待本机异步会话恢复，避免冷启动时错过令牌轮换。
+        await Promise.resolve();
+        const owner = sessionUserId();
+        if (owner) await (await import("@/features/notifications/androidSubscription")).readAndroid(owner);
+      }).catch(() => { /* 令牌更新失败可在设置重试 */ });
+    }
     let stop: (() => void) | undefined;
     const unsubscribe = watchPreferences(() => {
       const { quiet, diagnostics, liveAlerts } = preferences();

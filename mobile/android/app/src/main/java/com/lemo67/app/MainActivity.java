@@ -60,6 +60,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(LemoPush.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         applyWindowInsets();
@@ -175,7 +176,22 @@ public class MainActivity extends BridgeActivity {
                 .start();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openInbox();
+    }
+
+    private void openInbox() {
+        if (!LemoMessages.OPEN.equals(getIntent().getAction()) || bridge == null) return;
+        WebView view = bridge.getWebView();
+        if (view == null || !LemoSecurityPolicy.isBridgeOrigin(view.getUrl())) return;
+        getIntent().setAction(null);
+        view.loadUrl("https://lemo67.com/messages");
+    }
+
     public void onWebPageFinished() {
+        openInbox();
         hideSplash();
         checkVersionOnce();
     }

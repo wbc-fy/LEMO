@@ -50,7 +50,9 @@ public final class ConsentActivity extends Activity {
     }
 
     private void enter() {
-        startActivity(new Intent(this, MainActivity.class));
+        Intent next = new Intent(this, MainActivity.class);
+        if (LemoMessages.OPEN.equals(getIntent().getAction())) next.setAction(LemoMessages.OPEN);
+        startActivity(next);
         finish();
     }
 

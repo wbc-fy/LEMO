@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { androidConfig, nativeEndpoint, sendAndroid } from "@/lib/server/androidPush";
 import { deliver, pushConfig } from "@/lib/server/webPush";
 
 export const runtime = "nodejs";
@@ -6,18 +7,25 @@ export const dynamic = "force-dynamic";
 const hash = (value: string) => createHash("sha256").update(value).digest();
 
 export function GET() {
-  return Response.json({ publicKey: pushConfig()?.publicKey ?? "" }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ publicKey: pushConfig()?.publicKey ?? "", android: !!androidConfig() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {
-  const config = pushConfig();
-  if (!config || !timingSafeEqual(hash(req.headers.get("X-Lemo-Push") || ""), hash(config.secret)))
+  const secret = process.env.LEMO_PUSH_SECRET || "";
+  if (secret.length < 32 || !timingSafeEqual(hash(req.headers.get("X-Lemo-Push") || ""), hash(secret)))
     return new Response(null, { status: 403 });
+  const size = Number(req.headers.get("content-length"));
+  if (!(size > 0 && size <= 65536)) return new Response(null, { status: 413 });
   const data = await req.json().catch(() => null);
   if (!Array.isArray(data?.jobs) || data.jobs.length > 30 ||
-    !data.jobs.every((job: { id?: string }) => typeof job?.id === "string" && /^[a-z0-9]{15}$/i.test(job.id)))
+    !data.jobs.every((job: { id?: string; endpoint?: unknown }) =>
+      typeof job?.endpoint === "string" && typeof job.id === "string" && /^[a-z0-9]{15}$/i.test(job.id)))
     return new Response(null, { status: 400 });
   const jobs: { id: string; endpoint: string }[] = data.jobs;
-  const results = await Promise.all(jobs.map(async job => [job.id, await deliver(job.endpoint, config)]));
+  const config = pushConfig();
+  const android = androidConfig();
+  const results = await Promise.all(jobs.map(async ({ id, endpoint }) => [id,
+    nativeEndpoint(endpoint) ? await sendAndroid(endpoint, android)
+      : config ? await deliver(endpoint, config) : "retry"]));
   return Response.json({ results: Object.fromEntries(results) });
 }

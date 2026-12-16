@@ -214,6 +214,26 @@ services:
       web:
         condition: service_started
 
+  community-watch:
+    profiles: ["monitoring"]
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    environment:
+      LEMO_OPS_WEBHOOK: ${LEMO_OPS_WEBHOOK:-}
+    volumes:
+      - ./scripts/ops/community-watch.mjs:/opt/community-watch.mjs:ro
+    command: ["node", "/opt/community-watch.mjs"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   web:
     build:
       context: .
@@ -238,6 +258,7 @@ services:
       LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
       LEMO_VAPID_PUBLIC_KEY: ${LEMO_VAPID_PUBLIC_KEY:-}
       LEMO_VAPID_PRIVATE_KEY: ${LEMO_VAPID_PRIVATE_KEY:-}
+      LEMO_FCM_ACCOUNT_BASE64: ${LEMO_FCM_ACCOUNT_BASE64:-}
       LEMO_VAPID_SUBJECT: ${LEMO_VAPID_SUBJECT:-}
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
