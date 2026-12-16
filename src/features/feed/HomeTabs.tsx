@@ -21,8 +21,9 @@ import dynamic from "next/dynamic";
 import { defaultTaste } from "./recommend";
 import { previousHome, rememberHome, resumeScroll } from "./homeReturn";
 import { preferences, watchPreferences } from "@/lib/experience";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
 import Tabs from "@/components/ui/Tabs";
@@ -80,6 +81,10 @@ interface HomeTabsProps {
 
 export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const [taste, setTaste] = useState(defaultTaste);
+  const [feedItems, setFeedItems] = useState(plazaInitial.items);
+  const topics = useMemo(() => Array.from(new Set(
+    feedItems.filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
+  )).slice(0, 30), [feedItems]);
   const [hideAds, setHideAds] = useState(false);
   useEffect(() => watchPreferences(() => setHideAds(preferences().hideAds)), []);
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
@@ -110,7 +115,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     setOfficialVisited(saved.tab === "official");
     setForumVisited(saved.tab === "forum");
     setChannelFilters({ [saved.tab]: { ...EMPTY_FILTER, category: saved.category } });
-    setBarShown(true);
+    setBarShown(saved.tab !== "plaza");
     if (saved.y > 0) return resumeScroll(saved.y);
   }, []);
 
@@ -426,10 +431,22 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </button>
             </div>
           ) : null}
+          {/* 与频道栏共用显隐、滑动和高度测量，不在内容流里额外占位。 */}
+          {activeTab === "plaza" && (feedItems.length > 0 || localPosts.length > 0) && (
+            <div className="lm-flow-row lm-plaza__sort" role="group" aria-label="发现排序">
+              {(["推荐", "最新", "讨论"] as const).map(mode =>
+                <button key={mode} aria-pressed={taste.mode === mode} onClick={() => setTaste({ ...taste, mode })}>{mode}</button>)}
+              {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
+                <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => setTaste({ ...taste, tag })}
+                  options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
+                    .map(tag => ({ value: tag, label: "#" + tag }))]} />
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="lm-page">
+      <div className={cn("lm-page", activeTab === "plaza" && "lm-plaza-page")}>
         <div className="lm-col" style={{ gap: 12 }}>
           {/* ============ 面板一：发现（小红书式瀑布流） ============ */}
           <div
@@ -448,7 +465,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
 
             {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader taste={taste} onTaste={setTaste} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

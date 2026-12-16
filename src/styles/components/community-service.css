@@ -34,10 +34,19 @@
   margin: var(--lemo-space-2) 0;
 }
 .lm-plaza { gap: var(--lemo-space-2); }
-.lm-plaza__sort {
-  flex-wrap: nowrap;
-  padding-inline: var(--lemo-space-2);
+.lm-plaza-page { padding-block-start: var(--lemo-space-2); }
+.lm-plaza__sort { flex-wrap: nowrap; }
+/* 视觉行高 32px，向上下留白扩展触控范围，避免覆盖上一行的频道按钮。 */
+.lm-channelbar .lm-plaza__sort > button {
+  position: relative;
+  min-height: var(--lemo-space-8);
 }
+.lm-plaza__sort > button::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--lemo-space-1)) 0 calc(-1 * var(--lemo-space-2));
+}
+.lm-channelbar__row + .lm-plaza__sort { margin-block-start: var(--lemo-space-1); }
 .lm-plaza__sort > button[aria-pressed] { flex: none; }
 .lm-plaza__sort > .lm-choice { margin-inline-start: auto; }
 .lm-plaza__sort > .lm-choice > span { min-width: 0; }
@@ -73,7 +82,7 @@
 .lm-recommended__more:is(:hover, :focus-visible) { color: var(--lemo-text); }
 .lm-feedback-tag { min-width: 0; flex: 1; }
 @media (min-width: 960px) {
-  .lm-plaza__sort { padding-inline: 0; }
+  .lm-channelbar__inner:has(.lm-plaza__sort) { gap: 0; }
   .lm-recommended:has(.lm-recommended__more) .lm-note__author { padding-inline-end: var(--lemo-touch-min); }
   .lm-recommended__more { align-items: end; }
   .lm-recommended__more svg { transform: rotate(90deg); }

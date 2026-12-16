@@ -17,7 +17,6 @@
  *   （写穿成功后远程行与本地副本同 legacyId，dedupe 保留靠前者 = 旧 HomeTabs 语义）。
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
  */
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { IconMore } from "@/components/ui/Icons";
@@ -40,7 +39,7 @@ const FeedbackSheet = dynamic(() => import("./FeedbackSheet"), { ssr: false });
 
 interface PlazaFeedLoaderProps {
   taste?: FeedTaste;
-  onTaste?: (taste: FeedTaste) => void;
+  onFeedItems: (items: Post[]) => void;
   hideAds?: boolean;
   /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词 × 不筛分类结果；page.tsx plazaFirstScreen） */
   initial: PlazaPage;
@@ -69,7 +68,7 @@ function toErrText(err: unknown): string {
   return msg || "网络错误，请重试";
 }
 
-export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onTaste }: PlazaFeedLoaderProps) {
+export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onFeedItems }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<(PlazaPage & { batches?: Post[][] }) | null>(initial);
   const [target, setTarget] = useState<Post>();
@@ -166,9 +165,10 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     );
     return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds, feedback);
   }, [data, localPosts, debouncedKw, category, hideAds, taste, feedback]);
-  const topics = useMemo(() => Array.from(new Set(
-    (data?.items ?? []).filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
-  )).slice(0, 30), [data]);
+  // 话题跟随实际加载的列表，切换查询的骨架阶段保留原栏高。
+  useEffect(() => {
+    if (data) onFeedItems(data.items);
+  }, [data, onFeedItems]);
 
   useEffect(() => {
     if (!refreshing) return;
@@ -239,16 +239,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
           save(feedbackChange(feedback, field, value));
           setTarget(undefined);
         }} />}
-      {onTaste && (items.length > 0 || adjusted) && <div className="lm-flow-tools">
-        <div className="lm-flow-row lm-plaza__sort" role="group" aria-label="发现排序">
-          {(["推荐", "最新", "讨论"] as const).map(mode =>
-            <button key={mode} aria-pressed={taste.mode === mode} onClick={() => onTaste({ ...taste, mode })}>{mode}</button>)}
-          {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
-            <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => onTaste({ ...taste, tag })}
-              options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
-                .map(tag => ({ value: tag, label: "#" + tag }))]} />
-          )}
-        </div>
+      {(undo || (!items.length && adjusted)) && <div className="lm-flow-tools">
         {undo && <div className="lm-flow-row"><button onClick={undo}>撤销上次调整</button></div>}
         {!items.length && <p className="lm-meta">暂无推荐，试试「最新」</p>}
       </div>}
