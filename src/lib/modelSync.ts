@@ -1,3 +1,4 @@
+import { reviewedEditions } from "./reviewedEditions.mjs";
 import { releasedBrands } from "./releasedBrands.mjs";
 import { brands, catalogSource } from "./catalogRegistry.mjs";
 import { z } from "zod";
@@ -32,6 +33,19 @@ export function supplementSource(brand:string, url:string) {
   return source==="gs" && ["酋长大陆","无限维度"].includes(brand);
 }
 
+// 部分经销商同时经营多个厂商。补录只认逐款核对的版本，不把整站加入白名单。
+type Edition = {
+  id:string; brand:string; sourceUrl:string; name:string;
+  grade:string; productType:string; scale?:string; productNo?:string;
+};
+export function reviewedEdition(kit:Edition) {
+  const editions: Readonly<Record<string, readonly string[]>> = reviewedEditions;
+  if (!Object.hasOwn(editions, kit.id) || kit.productNo || !catalogSource(kit.sourceUrl)) return false;
+  const [brand, page, name, type, grade, scale] = editions[kit.id];
+  return kit.brand === brand && kit.sourceUrl === page && kit.name === name &&
+    kit.productType === type && kit.grade === grade && (kit.scale ?? "") === scale;
+}
+
 export const collectedSchema = z.object({
   kit: z.object({
     id: z.string().regex(/^auto[a-f0-9]{11}$/),
@@ -51,6 +65,7 @@ export const collectedSchema = z.object({
   return Object.hasOwn(companies,kit.brand) && !supplementSource(kit.brand,kit.sourceUrl) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
 }).refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
+  if (Object.hasOwn(reviewedEditions, kit.id)) return !image && !imagePage && reviewedEdition(kit);
   if (!image && supplementSource(brand,sourceUrl)) {
     if (imagePage || productNo) return false;
     if (brand==="万代") return kit.productType==="拼装" && !!kit.scale && kit.name.includes(kit.scale) && grade!=="other"

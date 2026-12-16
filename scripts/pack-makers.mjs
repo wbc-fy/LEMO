@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir,copyFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {resolve} from "node:path";
 import {catalogSource,manufacturer,sources} from "../src/lib/catalogRegistry.mjs";
-import {catalogBrands,modelBrands,supplementSource} from "../src/lib/modelSync.ts";
+import {catalogBrands,modelBrands,reviewedEdition,supplementSource} from "../src/lib/modelSync.ts";
 import {validPhoto} from "./lib/catalog-index.mjs";
 import {makers,imageAllowed} from "./lib/makers.mjs";
 import {product,duplicate} from "./lib/model-sources.mjs";
@@ -25,7 +25,7 @@ for(const [key,m] of Object.entries({...makers,catalog:null})){
     const {kit}=product(data);
     const source=catalogSource(kit.sourceUrl);
     const site=m?.site??sources[source]?.[2];
-    if(!m&&(!source||!(catalogBrands.includes(kit.brand)||supplementSource(kit.brand,kit.sourceUrl)))) throw Error("目录厂商或来源无效 "+id);
+    if(!m&&(!source||!(catalogBrands.includes(kit.brand)||reviewedEdition(kit)||supplementSource(kit.brand,kit.sourceUrl)))) throw Error("目录厂商或来源无效 "+id);
     if(kit.id!==id||kit.brand!==(m?.brand??manufacturer(item.vendor))||item.site!==site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
     known.push(kit);
     const order=selected.order;
