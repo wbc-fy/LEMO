@@ -39,7 +39,7 @@ const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
  *  canPreviewModPart；缺这一列时，加工完成但 glbKey 仍是 ticket 路径的作品
  *  会在列表里被判成不可预览（Batch 02C 与 previewableModPartFilter 对齐）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,fitScopes,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,fitScopes,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount,rev";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {
@@ -227,6 +227,7 @@ export function mapPartRow(
     displayBody: p.displayBody,
     created: p.created,
     kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
+    rev: p.rev,
     fitText: p.fitText,
     fitScopes: p.fitScopes,
     coverFocus: p.coverFocus,

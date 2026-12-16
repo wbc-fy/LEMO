@@ -423,6 +423,7 @@ export function loadHook(
     ) {
       return new MockRecord({ collection: collection?.name ?? "", data: { ...(data ?? {}) } });
     },
+    ForbiddenError: class MockForbiddenError extends Error {},
     BadRequestError: class MockBadRequestError extends Error {},
     ApiError: class MockApiError extends Error {
       status: number;

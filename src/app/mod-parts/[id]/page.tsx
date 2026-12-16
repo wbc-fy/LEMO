@@ -15,6 +15,7 @@
  * 3D 入口用 canPreviewModPart 判「真能预览」，票据路径没加工完的作品不挂空入口。
  * 店铺：展示作品关联的作者店铺，停用渠道不展示。
  */
+import DesignerBadges from "@/features/modparts/DesignerBadges";
 import Link from "next/link";
 import { cache } from "react";
 import type { Metadata } from "next";
@@ -94,7 +95,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 )}
                 {part.authorOfficial ? <VerifyBadge /> : null}
               </span>
-              <span className="lm-meta lm-ellipsis-1">原创模型设计</span>
+              <DesignerBadges owner={part.authorId} compact />
             </span>
           </span>
           {part.authorHandle ? <FollowButton profileUserId={part.authorId} compact /> : null}

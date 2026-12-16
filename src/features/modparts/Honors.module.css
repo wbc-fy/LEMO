@@ -1,0 +1,53 @@
+.channels, .row, .badges, .directory, .person, .badge {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.channels {
+  justify-content: center;
+  gap: var(--lemo-space-6);
+  margin-bottom: var(--lemo-space-2);
+}
+.channels a, .action, .work {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
+  position: relative;
+}
+.channels a[aria-current] { color: var(--lemo-text); font-weight: 700; }
+.channels a[aria-current]::after {
+  content: "";
+  position: absolute;
+  bottom: var(--lemo-space-1);
+  width: 22px;
+  height: 3px;
+  background: var(--lemo-primary);
+  border-radius: var(--lemo-radius-pill);
+}
+.channels a:active, .action:active, .work:active { opacity: .65; }
+.badges { flex-wrap: wrap; margin-block: var(--lemo-space-2); }
+.badge {
+  width: fit-content;
+  gap: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+}
+.badge svg { color: var(--lemo-primary); }
+.badge[data-code="certified"] { color: var(--lemo-text); }
+.badge[data-code="certified"] svg { color: var(--lemo-primary); }
+.content { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-3); }
+.directory { overflow-x: auto; padding-block: var(--lemo-space-2); }
+.person { flex-direction: column; flex: 0 0 96px; width: 96px; gap: var(--lemo-space-1); }
+.person > a { max-width: 100%; font-size: var(--lemo-fs-meta); font-weight: 600; }
+.heading { font-size: var(--lemo-fs-h2); margin: var(--lemo-space-2) 0; }
+.grid { display: grid; gap: var(--lemo-space-3); grid-template-columns: repeat(2,minmax(0,1fr)); }
+.row { justify-content: space-between; }
+.work { overflow-wrap: anywhere; justify-content: flex-start; color: var(--lemo-text); }
+.action { flex: none; color: var(--lemo-primary); font-size: var(--lemo-fs-meta); font-weight: 600; }
+.action:disabled { color: var(--lemo-text-muted); }
+@media (min-width: 768px) { .grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (min-width: 960px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }

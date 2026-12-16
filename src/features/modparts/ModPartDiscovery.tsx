@@ -19,6 +19,7 @@
  *   完整的设计师索引页仍属指南 04
  */
 import { useMemo, useState } from "react";
+import PartChannels from "./PartChannels";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
@@ -90,6 +91,7 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
       setSearching(!searching && !keyword);
     }} />
     <div className="lm-page lm-page--discovery">
+    <PartChannels discovery={kitUrl(target)} />
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
         searchOpen={searching || !!keyword}
