@@ -10,7 +10,7 @@
     jd: {
       title:".sku-name,#name h1,#itemName,.prod_buy .fn,.buy_area .fn,h1.sku-title",
       shop:".shopName,.shop-name,.J-hove-wrap .name,#popbox .mt .name,[class*='shopName']",
-      price:"#jd-price,.summary-price .price,#priceSale,.price_wrap .price,.price-area .price",
+      price:"#jd-price,.p-price .price,.summary-price .price,#priceSale,.price_wrap .price,.price-area .price",
       option:"#choose-attrs .selected,.choose-attrs .selected,#choose .selected,.sku_choose .selected",
     },
     pinduoduo: {
@@ -51,10 +51,13 @@
     const pre=/预[定订售购约]|[定订]金|意向金|尾款|补款|订货|截单/.test(context+" "+body);
     const kinds=[[/[定订]金/,"deposit"],[/尾款|补款/,"balance"],[/全款|预[订定]全价/,"total"]].filter(([re])=>re.test(context));
     const kind=pre && kinds.length===1 ? kinds[0][1] : "";
-    const amounts=nodes.map(n=>clean(n).normalize("NFKC").replace(/^¥\s*/,""));
+    const amounts=nodes.map(n=>{
+      const value=clean(n).normalize("NFKC").replace(/^¥\s*/,"");
+      return /^[1-9]\d{0,2},\d{3}(?:\.\d{1,2})?$/.test(value) ? value.replace(",","") : value;
+    });
     const ambiguous=!amounts.length || new Set(amounts).size!==1 ||
       !/^\d{1,6}(?:\.\d{1,2})?$/.test(amounts[0]) || !Number(amounts[0]) ||
-      /[?？]|新人价|学生价|会员价|专享|券后|到手价|补贴后|预估|起售|起步|[元\d]起|[~至-]\s*[¥￥]?\d/.test(surrounding) ||
+      /[?？]|优惠前|新人价|学生价|会员价|专享|券后|到手价|补贴后|预估|起售|起步|[元\d]起|[~至-]\s*[¥￥]?\d/.test(surrounding) ||
       (pre && !kind);
     const ship=pre ? context.match(/(?:预计)?(?:20\d{2}年)?\d{1,2}月(?:上旬|中旬|下旬|底|\d{1,2}日)?\s*(?:发货|出货)|(?:出货|发货)(?:时间)?[：: ]*(?:20\d{2}年)?\d{1,2}月(?:上旬|中旬|下旬|底|\d{1,2}日)?/)?.[0] : "";
     return {platform,item,sku:/^[1-9]\d{0,19}$/.test(sku)?sku:"",title,shop,option,pre,kind,

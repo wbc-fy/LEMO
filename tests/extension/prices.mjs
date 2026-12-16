@@ -81,7 +81,13 @@ try {
     await pop.getByText(/页面或规格已变化/).waitFor({timeout:4000});
     await pop.close();
   }
-  for(const value of ["¥2??","¥100-199","会员价 ¥99","¥0","¥99起"]){
+  html='<h1>模型</h1><div class="p-price"><span class="price">￥3,699.00</span></div><div>到手价 ¥3499</div>';
+  await product.goto("https://item.jd.com/12345.html");
+  const grouped=await open();
+  assert.equal(await grouped.inputValue("#amount"),"3699.00");
+  await grouped.close();
+  await product.goto("https://mobile.yangkeduo.com/goods.html?goods_id=12345");
+  for(const value of ["¥2??","¥100-199","会员价 ¥99","¥0","¥99起","¥12,34.00"]){
     html='<h1>万代模型</h1><div class="groupPrice">'+value+'</div>';
     await product.reload();
     const pop=await open();
