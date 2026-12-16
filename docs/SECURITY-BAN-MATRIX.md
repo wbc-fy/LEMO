@@ -33,7 +33,7 @@
 - **永久封禁**：`bannedUntil` 为 2099 哨兵；不会自动过期，只有管理员解封。
 - **解封**：`isBanned=false`；unban 触发器把 `user_sanctions.active` 置 false，保留历史。
 - **重复封禁**：同值重复 PATCH 不新增处罚；延长封禁更新同一条 active 的 `until`。
-- **账号注销**：封禁期本人禁止自删；管理员/超管删除账号时保留 `user_sanctions`，同 handle 不能复活。
+- **账号注销**：用户集合直接删除限超管。普通用户须通过 POST /api/lemo/account/close 校验当前账号与密码，封禁、管理员及演示账号禁止自助注销。超管删除账号时保留 `user_sanctions`，同 handle 不能复活。
 - **同一事务**：`isBanned/bannedUntil` 更新由 users 触发器在同一 SQLite 事务内完成 tokenKey 轮换与处罚表写入；不依赖 hook 的“先查后写”。
 
 ## 已知边界

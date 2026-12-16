@@ -6,6 +6,7 @@
  * - 位置：MainShell 末尾，content 之后、底部导航留白之内；
  *   全屏页（3D 工作台 / 发布 / 帖子详情 / 私信会话）由 MainShell 判定后不渲染
  */
+import Link from "next/link";
 import FilingLinks from "./FilingLinks";
 
 export default function SiteFooter() {
@@ -13,6 +14,7 @@ export default function SiteFooter() {
     <footer className="lm-footer">
       <div className="lm-footer__inner">
         <span>© 2026 乐模 LEMO</span>
+        <Link href="/about">关于乐模与隐私</Link>
         <FilingLinks />
       </div>
     </footer>

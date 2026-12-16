@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { getConversations, subscribeInbox, type ConversationCursor } from "@/lib/api/messages";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import type { ConversationCard } from "@/lib/types";
+import SearchInput from "@/components/ui/SearchInput";
 import ConversationList from "./ConversationList";
 
 function subscribeSession(notify: () => void) {
@@ -27,6 +28,8 @@ export default function MessagesLoader() {
 }
 
 function Inbox({ ownerId }: { ownerId: string }) {
+  const [search, setSearch] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [items, setItems] = useState<ConversationCard[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<"refresh" | "more" | null>(null);
@@ -154,15 +157,31 @@ function Inbox({ ownerId }: { ownerId: string }) {
     if (!items) return <SkeletonRows count={4} />;
     return <EmptyState icon={<IconMail size={40} strokeWidth={1.5} />} text="还没有私信" />;
   }
+  const needle = search.trim().normalize("NFKC").toLowerCase();
+  const unread = items.filter(item => item.unread > 0);
+  const visible = (unreadOnly ? unread : items).filter(item =>
+    !needle || [item.peer?.name, item.peer?.handle, item.lastMessage]
+      .some(text => text?.normalize("NFKC").toLowerCase().includes(needle)));
   return (
     <div className="lm-msg-inbox">
+      <div className="lm-flow-tools">
+        <SearchInput value={search} onChange={setSearch} placeholder="搜索已加载的联系人或最后一条消息" ariaLabel="搜索会话" />
+        <div className="lm-flow-row">
+          <button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>只看未读 · {unread.length}</button>
+          <span role="status" className="lm-meta">显示 {visible.length} / 已加载 {items.length} 个会话</span>
+        </div>
+      </div>
       {error === "refresh" ? (
         <div className="lm-msg-inbox__notice">
           <p className="lm-meta" role="status">暂时无法同步，当前显示最近加载的会话。</p>
           <Button type="button" variant="soft" onClick={refresh}>重试</Button>
         </div>
       ) : null}
-      <ConversationList items={items} />
+      {visible.length ? <ConversationList items={visible} /> :
+        <div className="lm-flow-row">
+          <span className="lm-meta">{hasMore ? "已加载的会话中没有匹配项，可继续加载" : "没有符合条件的会话"}</span>
+          <button onClick={() => { setSearch(""); setUnreadOnly(false); }}>显示全部</button>
+        </div>}
       {error === "more" ? <p className="lm-meta" role="status">更多会话加载失败，请重试。</p> : null}
       {hasMore && error !== "refresh" ? (
         <Button type="button" variant="soft" className="lm-msg-inbox__more" loading={loadingMore} onClick={() => void loadMore()}>

@@ -1,5 +1,9 @@
 "use client";
 
+import { resumeScroll } from "@/features/feed/homeReturn";
+import { MODPART_CATEGORY_KEYS } from "@/lib/config";
+import { savesSearches } from "@/lib/searchPrivacy";
+
 /**
  * 指南 02 全局搜索容器（/search）
  *
@@ -61,12 +65,13 @@ function emptyDesigners(query: string, loading = false): SearchDesignerState {
 }
 
 export default function SearchView({ models }: { models: BuildModelSummary[] }) {
+  const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<SearchTab>("all");
   /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
-  const { history, remember, clear } = useSearchHistory();
+  const { history, remember, clear, remove } = useSearchHistory();
 
   const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
   const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
@@ -89,11 +94,16 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       setTab(urlTab);
     }
     try {
+      if (!savesSearches()) return;
       const raw = window.sessionStorage.getItem(SEARCH_STATE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { scroll?: number };
-        if (typeof saved.scroll === "number" && q) {
-          requestAnimationFrame(() => window.scrollTo(0, saved.scroll ?? 0));
+        const saved = JSON.parse(raw) as { scroll?: number; query?: string; tab?: SearchTab; category?: string };
+        if (typeof saved.scroll === "number" && q && saved.query === q && saved.tab === urlTab) {
+          if (saved.category) {
+            if (!MODPART_CATEGORY_KEYS.includes(saved.category)) return;
+            setPartCategory(saved.category);
+          }
+          if (saved.scroll > 0) return resumeScroll(saved.scroll);
         }
       }
     } catch {
@@ -103,25 +113,35 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
 
   /* 卸载：记住滚动位（返回搜索页可继续浏览） */
   useEffect(() => {
+    if (!query) return;
+    let y = window.scrollY;
+    const track = () => { if (location.pathname === "/search") y = window.scrollY; };
+    window.addEventListener("scroll", track, { passive: true });
     const save = () => {
       try {
-        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, scroll: window.scrollY }));
+        if (!savesSearches()) return;
+        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, category: partCategory, scroll: y }));
       } catch {
         /* 隐私模式忽略 */
       }
     };
     window.addEventListener("pagehide", save);
     return () => {
+      window.removeEventListener("scroll", track);
       window.removeEventListener("pagehide", save);
       save();
     };
-  }, [query, tab]);
+  }, [query, tab, partCategory]);
 
   /* 输入防抖 300ms → 查询词 */
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(input.trim()), 300);
+    if (composing) return;
+    const timer = setTimeout(() => {
+      if (input.trim() !== query) setPartCategory("");
+      setQuery(input.trim());
+    }, 300);
     return () => clearTimeout(timer);
-  }, [input]);
+  }, [input, composing, query]);
 
   /* 提交后同步 URL（不新增历史栈：返回键应回上一页，而不是在搜索态里倒退） */
   useEffect(() => {
@@ -231,21 +251,33 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
 
   const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
 
+  const suggestions = useMemo(() => {
+    const prefix = input.trim().toLowerCase();
+    if (!prefix || composing) return [];
+    const names = filterSearchModels(models, prefix).map(model => model.name);
+    return [...new Set([...history, ...names])].filter(word =>
+      word.toLowerCase() !== prefix && word.toLowerCase().includes(prefix)).slice(0, 5);
+  }, [input, composing, history, models]);
+
   function submit() {
+    if (composing) return;
     const next = input.trim();
     if (!next) return;
+    if (next !== query) setPartCategory("");
     setQuery(next);
     remember(next);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function pickHistory(word: string) {
+    setPartCategory("");
     setInput(word);
     setQuery(word);
     remember(word);
   }
 
   function clearAll() {
+    setPartCategory("");
     setInput("");
     setQuery("");
   }
@@ -368,6 +400,8 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       <div className="lm-page lm-search-page">
         <form
           className="lm-search-page__form"
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           onSubmit={(event) => {
             event.preventDefault();
             submit();
@@ -381,6 +415,9 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
             autoFocus
           />
         </form>
+        {!!suggestions.length && <div className="lm-flow-row lm-flow-scroll" aria-label="搜索建议" role="group">
+          {suggestions.map(word => <button key={word} type="button" onClick={() => pickHistory(word)}>{word}</button>)}
+        </div>}
         <SearchTabs tab={tab} onChange={setTab} />
 
         {!query ? (
@@ -395,9 +432,10 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
                 </div>
                 <div className="lm-search-page__history-list">
                   {history.map((word) => (
-                    <button key={word} type="button" className="lm-search-page__history-chip" onClick={() => pickHistory(word)}>
-                      {word}
-                    </button>
+                    <div key={word} className="lm-flow-history">
+                      <button type="button" onClick={() => pickHistory(word)}>{word}</button>
+                      <button type="button" aria-label={"删除搜索记录 " + word} onClick={() => remove(word)}>×</button>
+                    </div>
                   ))}
                 </div>
               </>
@@ -407,7 +445,16 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           </div>
         ) : (
           /* 点任一结果 = 完成一次搜索：离开前把当前词写进本机历史（提交按钮之外的第二条入口） */
-          <div onClickCapture={() => remember(query)}>
+          <div onClickCapture={event => {
+            if ((event.target as Element).closest("a[href]")) remember(query);
+          }}>
+            <p className="lm-meta lm-flow-wrap" role="status">
+              {([
+                ["改件", parts], ["笔记", notes], ["设计师", designers],
+              ] as const).map(([label, state]) => {
+                return label + " " + (state.query !== query || state.loading ? "搜索中" : state.error && !state.items.length ? "暂不可用" : state.total);
+              }).join(" · ")} · 模型 {filteredModels.length}
+            </p>
             <SearchResults
               tab={tab}
               query={query}

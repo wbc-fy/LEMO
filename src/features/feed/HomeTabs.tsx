@@ -18,7 +18,10 @@
  */
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { defaultTaste } from "./recommend";
+import { previousHome, rememberHome, resumeScroll } from "./homeReturn";
+import { preferences, watchPreferences } from "@/lib/experience";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
@@ -76,6 +79,9 @@ interface HomeTabsProps {
 }
 
 export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
+  const [taste, setTaste] = useState(defaultTaste);
+  const [hideAds, setHideAds] = useState(false);
+  useEffect(() => watchPreferences(() => setHideAds(preferences().hideAds)), []);
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [channelFilters, setChannelFilters] = useState<Record<string, ChannelFilter>>({});
   const [followingVisited, setFollowingVisited] = useState(false);
@@ -91,6 +97,34 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const followingFilter = channelFilters.following ?? EMPTY_FILTER;
   const forumFilter = channelFilters.forum ?? EMPTY_FILTER;
   const officialFilter = channelFilters.official ?? EMPTY_FILTER;
+
+  useLayoutEffect(() => {
+    if (!window.matchMedia?.("(max-width: 959px)").matches || location.hash) return;
+    const params = new URLSearchParams(location.search);
+    const saved = previousHome();
+    if (!saved || params.has("q") || (params.has("tab") && params.get("tab") !== saved.tab)) return;
+    setTaste(saved.taste);
+    setActiveTab(saved.tab);
+    setFollowingVisited(saved.tab === "following");
+    setNewsVisited(saved.tab === "news");
+    setOfficialVisited(saved.tab === "official");
+    setForumVisited(saved.tab === "forum");
+    setChannelFilters({ [saved.tab]: { ...EMPTY_FILTER, category: saved.category } });
+    setBarShown(true);
+    if (saved.y > 0) return resumeScroll(saved.y);
+  }, []);
+
+  useEffect(() => {
+    if (!window.matchMedia?.("(max-width: 959px)").matches) return;
+    // 在路由切换前取值，避免把 Next 的新页面回顶误记为离开位置。
+    let y = window.scrollY;
+    const track = () => { if (location.pathname === "/") y = window.scrollY; };
+    window.addEventListener("scroll", track, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", track);
+      rememberHome(activeTab, category, keyword ? 0 : y, taste);
+    };
+  }, [activeTab, category, keyword, taste]);
 
   const updateFilter = (key: string, patch: Partial<ChannelFilter>) => {
     setChannelFilters((previous) => ({
@@ -249,6 +283,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     if (key === "official") setOfficialVisited(true);
     setCatOpen(false);
     setActiveTab(key);
+    if (window.matchMedia("(max-width: 959px)").matches) setBarShown(true);
     pendingScroll.current = requestAnimationFrame(() => {
       pendingScroll.current = requestAnimationFrame(() => {
         pendingScroll.current = null;
@@ -406,14 +441,14 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
           >
             {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
                 否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
-            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
+            {!hideAds && featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
               <section style={{ margin: "4px 0 12px" }}>
                 <AdCard ad={ads[0]} />
               </section>
             ) : null}
 
             {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            <PlazaFeedLoader taste={taste} onTaste={setTaste} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

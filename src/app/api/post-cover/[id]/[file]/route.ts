@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { validPostCover } from "../../../../../lib/postCoverPath";
 
 // 仅在进程内保留有限数量的小图。命中时仍向 PB 匿名确认文件存在且可读。
 const cache = new Map<string, Uint8Array<ArrayBuffer>>();
+const validators = new WeakMap<Uint8Array, string>();
 const pending = new Map<string, Promise<Uint8Array<ArrayBuffer> | null>>();
 const MAX_SOURCE = 5 * 1024 * 1024;
 const MAX_PREVIEW = 96 * 1024;
@@ -76,7 +78,17 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
   const body = await job;
   if (!body) return fallback();
+  // 保留匿名可见性校验。命中后用内容摘要协商，弱引用随缓存一起回收。
+  let etag = validators.get(body);
+  if (!etag) {
+    etag = '"' + createHash("sha256").update(body).digest("base64url") + '"';
+    validators.set(body, etag);
+  }
+  const matches = _request.headers.get("if-none-match")?.split(",")
+    .some(tag => tag.trim().replace(/^W\//, "") === etag || tag.trim() === "*");
+  if (matches) return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=60" } });
   return new Response(body, { headers: {
+    ETag: etag,
     "Content-Type": "image/webp", "Cache-Control": "private, max-age=60",
     "X-Content-Type-Options": "nosniff",
   } });

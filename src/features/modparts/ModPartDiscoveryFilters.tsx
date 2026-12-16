@@ -16,6 +16,7 @@
  *   不记录每次输入；读写全部本地 localStorage，不上传。
  */
 import { useEffect, useState } from "react";
+import { savesSearches } from "@/lib/searchPrivacy";
 import SearchInput from "@/components/ui/SearchInput";
 import ModPartDiscoveryFilterSheet from "@/features/modparts/ModPartDiscoveryFilterSheet";
 import ModPartSearchHistory from "@/features/modparts/ModPartSearchHistory";
@@ -61,7 +62,7 @@ export default function ModPartDiscoveryFilters({
 
   /* 挂载后再读：首帧服务端没有 localStorage（也不要为它读一次），面板本来也不展开 */
   useEffect(() => {
-    setHistory(readModPartSearchHistory());
+    setHistory(savesSearches() ? readModPartSearchHistory() : []);
   }, []);
 
   /* 历史面板的展示时机：输入框聚焦 + 关键词为空 + 有历史 + 不在抽屉里。
@@ -71,7 +72,7 @@ export default function ModPartDiscoveryFilters({
   const commitKeyword = (value: string) => {
     const word = value.trim();
     setHistoryOpen(false);
-    if (!word) return;
+    if (!word || !savesSearches()) return;
     const next = addModPartSearchHistory(history, word);
     if (next === history) return;
     setHistory(next);
@@ -79,6 +80,7 @@ export default function ModPartDiscoveryFilters({
   };
 
   const pickHistory = (word: string) => {
+    if (!savesSearches()) return setHistory([]);
     /* 复用现有搜索机制：只回传关键词，查询仍走容器的防抖 + 服务端筛选 */
     onKeyword(word);
     const next = addModPartSearchHistory(history, word);
@@ -88,6 +90,7 @@ export default function ModPartDiscoveryFilters({
   };
 
   const removeHistory = (word: string) => {
+    if (!savesSearches()) return setHistory([]);
     const next = removeModPartSearchHistory(history, word);
     setHistory(next);
     writeModPartSearchHistory(next);

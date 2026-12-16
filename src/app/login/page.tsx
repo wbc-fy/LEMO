@@ -17,6 +17,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import Policies from "@/components/ui/Policies";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import Turnstile from "@/components/ui/Turnstile";
@@ -195,6 +196,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
   /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
   const [tsRound, setTsRound] = useState(0);
@@ -214,6 +216,10 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
     busyRef.current = true;
     try {
       setServerError("");
+      if (!accepted) {
+        setServerError("请先阅读并同意隐私政策与用户协议");
+        return;
+      }
       const token = tsToken;
       setTsToken("");
       setTsRound((n) => n + 1);
@@ -292,7 +298,15 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         inputProps={register("passwordConfirm")}
       />
       {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
-      <Turnstile onToken={setTsToken} resetKey={tsRound} />
+      <div className="lm-consent">
+        <label><input type="checkbox" checked={accepted} onChange={event => {
+          setAccepted(event.target.checked);
+          if (!event.target.checked) setTsToken("");
+          setServerError("");
+        }} />我已阅读并同意</label>
+        <Policies inline />
+      </div>
+      {accepted && <Turnstile onToken={setTsToken} resetKey={tsRound} />}
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
@@ -433,7 +447,7 @@ export default function LoginPage() {
         )}
 
         <p className="lm-auth__note">
-          {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : "注册时邮箱选填；填写邮箱有助于账号找回。"}
+          {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : <Policies inline />}
         </p>
         {local ? (
           <p className="lm-auth__note">

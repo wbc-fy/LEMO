@@ -1,0 +1,41 @@
+"use client";
+
+import { useEffect, useSyncExternalStore } from "react";
+import { pb, sessionUserId } from "@/lib/pocketbase";
+import { createIsolatedRealtime } from "@/lib/isolatedRealtime";
+import { useToast } from "@/components/ui/Toast";
+
+const subscribe = (notify: () => void) => pb().authStore.onChange(notify);
+
+// 前台提醒只消费实时事件，不因首屏未读基线、已读变更或重连而重放。
+export default function LiveAlerts() {
+  const owner = useSyncExternalStore(subscribe, sessionUserId, () => null);
+  const { show } = useToast();
+  useEffect(() => {
+    if (!owner) return;
+    let active = true;
+    let previous = 0;
+    const alert = (text: string) => {
+      if (!active || sessionUserId() !== owner || document.hidden ||
+          /^\/(messages|notifications)(\/|$)/.test(location.pathname) || Date.now() - previous < 15000) return;
+      previous = Date.now();
+      show(text, "info");
+    };
+    const { client, stop } = createIsolatedRealtime();
+    void Promise.all([
+      client.collection("private_messages").subscribe("*", event => {
+        if (event.action === "create" && event.record.recipientId === owner &&
+            !event.record.read && !event.record.deletedForRecipient) alert("收到新私信，可在消息中心查看");
+      }, { filter: 'recipientId="' + owner + '"' }),
+      client.collection("notifications").subscribe("*", event => {
+        if (event.action !== "delete" && event.record.ownerId === owner)
+          alert("有新的互动或通知，可在消息中心查看");
+      }, { filter: 'ownerId="' + owner + '"' }),
+    ]).then(() => { if (!active) stop(); }).catch(() => {
+      stop();
+      if (active) show("实时提醒暂不可用，可在消息中心查看", "info");
+    });
+    return () => { active = false; stop(); };
+  }, [owner, show]);
+  return null;
+}

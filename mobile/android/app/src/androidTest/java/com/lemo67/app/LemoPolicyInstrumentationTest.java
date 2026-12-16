@@ -24,7 +24,12 @@ public class LemoPolicyInstrumentationTest {
     @Test
     public void securityPolicyRunsOnDevice() {
         assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://lemo67.com/build/lm01"));
-        assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://www.lemo67.com/login"));
+        String legacy = "https://www.lemo67.com/login";
+        assertFalse(LemoSecurityPolicy.isAllowedMainFrame(legacy));
+        assertFalse(LemoSecurityPolicy.isBridgeOrigin(legacy));
+        String canonical = LemoSecurityPolicy.canonicalMainFrame(legacy);
+        assertEquals("https://lemo67.com/login", canonical);
+        assertTrue(LemoSecurityPolicy.isBridgeOrigin(canonical));
         assertFalse(LemoSecurityPolicy.isAllowedMainFrame("https://evil.lemo67.com/"));
         assertFalse(LemoSecurityPolicy.isAllowedMainFrame("http://lemo67.com/"));
         assertTrue(LemoSecurityPolicy.isSafeExternalUrl("https://shop.example/item"));
