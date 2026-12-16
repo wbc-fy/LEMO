@@ -37,7 +37,7 @@
   gap: var(--lemo-space-1);
 }
 .picked svg { flex: none; }
-.links { row-gap: var(--lemo-space-2); }
+.links { row-gap: var(--lemo-space-2); margin-block: var(--lemo-space-2); }
 .links a { text-decoration: none; }
 .sources button[aria-pressed=true] { color: var(--lemo-text); font-weight: 600; }
 .sources small { margin-left: auto; color: var(--lemo-text-secondary); }

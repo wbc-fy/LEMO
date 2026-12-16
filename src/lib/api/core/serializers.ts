@@ -94,7 +94,7 @@ export function serializePost(p: Post): Row {
     views: p.views ?? 0,
     excerpt: p.excerpt ?? "",
     covers: (p.covers ?? []).map(({ url: _u, ...c }) => c),
-    tags: p.tags ?? [],
+    tags: [...(p.tags ?? []), ...(p.siteTags ?? [])],
     comments: p.comments ?? [],
     isAd: p.isAd ?? false,
     adLabel: p.adLabel ?? "",

@@ -287,6 +287,7 @@ export type PostStatus = "published" | "removed" | "draft" | "pending";
  */
 export interface Post {
   kitId?: string;
+  siteTags?: string[];
   id: string;
   /** 所属板块（见 config.forumBoards） */
   board: string;
@@ -366,6 +367,7 @@ export interface Post {
  */
 export interface PostDraftSnapshot {
   kitId?: string;
+  siteTags?: string[];
   legacyId: string;
   title: string;
   /** 正文（表单 content，落库为 excerpt） */

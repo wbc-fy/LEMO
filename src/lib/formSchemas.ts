@@ -75,6 +75,7 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
 /* ---------- 发布笔记（/publish） ---------- */
 
 export const publishFormSchema = z.object({
+  siteTags: z.array(z.string().max(160)).max(collectionPartLimit + 2).optional(),
   kitId: z.string().max(64).optional(),
   title: z
     .string()

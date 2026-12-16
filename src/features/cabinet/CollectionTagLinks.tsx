@@ -5,7 +5,7 @@ import Link from "next/link";
 import { listModTagsByLegacy } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getPublishedModPartsByIds } from "@/lib/api/modparts";
-import { kitUrl } from "@/lib/kitMarket";
+import { tagHref } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
 import type { OwnedModel } from "@/lib/types";
 import s from "./tags.module.css";
@@ -28,32 +28,27 @@ export function useTagNames(kitId: string, partIds: string[], marketIds: string[
   return names;
 }
 
-export default function CollectionTagLinks({ model, loadParts = false }: { model: OwnedModel; loadParts?: boolean }) {
+type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[] };
+
+export default function CollectionTagLinks({ model, loadParts = false }: { model: TaggedItem; loadParts?: boolean }) {
   const [ids, setIds] = useState<string[]>([]);
-  const [offers, setOffers] = useState<{ href: string; name: string; via: boolean }[]>([]);
-  const names = useTagNames(model.kitId ?? "", ids, []);
-  const market = JSON.stringify(model.marketPartIds ?? []);
+  const parts = model.modPartIds ?? ids;
+  const market = model.marketPartIds ?? [];
+  const names = useTagNames(model.kitId ?? "", parts, market);
   useEffect(() => {
     let active = true;
     if (loadParts) listModTagsByLegacy(model.id).then(rows => {
       if (active) setIds(rows.map(t => t.modPartId).filter(Boolean));
     }).catch(() => {});
-    if (market === "[]") setOffers([]);
-    else import("@/features/modparts/MarketParts").then(m => {
-      if (active) setOffers(m.marketByIds(JSON.parse(market)).map(p => ({
-        href: m.marketHref(p), name: p.title, via: !!p.via,
-      })));
-    }).catch(() => {});
     return () => { active = false; };
-  }, [model.id, loadParts, market]);
+  }, [model.id, loadParts]);
   const line = model.productLine && isFitScope(model.productLine) ? model.productLine : "";
-  if (!line && !model.kitId && !ids.length && !offers.length) return null;
+  if (!model.brand && !line && !model.kitId && !parts.length && !market.length) return null;
   return <div className={s.links} aria-label="站内标签">
-    {line && <Link href={kitUrl(line)}>#{line.split(" · ")[1]}</Link>}
-    {model.kitId && <Link href={"/kits/" + encodeURIComponent(model.kitId)}>#{names[model.kitId] || "型号资料"}</Link>}
-    {ids.map(id => names[id] && <Link key={id} href={"/mod-parts/" + encodeURIComponent(id)}>#{names[id]}</Link>)}
-    {offers.map(o => <a key={o.href} href={o.href} target="_blank" rel={o.via ? "noopener noreferrer nofollow sponsored" : "noopener noreferrer nofollow"}>
-      #{o.name} · {o.via ? "淘宝中转，可能含推广" : "商品页"} ↗
-    </a>)}
+    {model.brand && <Link href={tagHref("brand", model.brand)}>#{model.brand}</Link>}
+    {line && <Link href={tagHref("line", line)}>#{line.split(" · ")[1]}</Link>}
+    {model.kitId && <Link href={tagHref("kit", model.kitId)}>#{names[model.kitId] || "型号资料"}</Link>}
+    {parts.map(id => names[id] && <Link key={id} href={tagHref("part", id)}>#{names[id]}</Link>)}
+    {market.map(id => names[id] && <Link key={id} href={tagHref("market", id)}>#{names[id]}</Link>)}
   </div>;
 }

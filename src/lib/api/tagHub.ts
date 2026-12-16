@@ -1,0 +1,199 @@
+import { type SiteTag, tagKey } from "../siteTags";
+import { kitLines } from "../kitLines";
+import { kitFitScopes } from "../modPartFits";
+import { pb } from "../pocketbase";
+import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk, type Row } from "./core";
+import { parsePostRows } from "./posts/photos";
+import { getPublishedModPartsByIds, listModPartsPage } from "./modparts/catalog";
+import { kitsByIds } from "./modparts/kitSearch";
+import type { CoverStyle, Kit, ModPart } from "../types";
+
+export const size = 18;
+export type Entry = { title: string; href: string; by: string; cover?: CoverStyle; image?: string; external?: boolean; via?: boolean };
+export type Results = { items: Entry[]; total: number };
+
+function element(field: string, value: string) {
+  const literal = JSON.stringify(value).replace(/[\\%_]/g, "\\$&");
+  return field + "~" + q("%" + literal + "%");
+}
+
+export function taggedPostsFilter(tag: SiteTag) {
+  const condition = tag.kind === "kit" ? "kitId=" + q(tag.value) : element("tags", tagKey(tag));
+  const brand = tag.kind === "brand" ? " || kitId.brand=" + q(tag.value) : "";
+  return 'status="published" && isAd=false && (' + condition + brand + ")";
+}
+
+export function taggedModelsFilter({ kind, value }: SiteTag) {
+  const id = q(value);
+  switch (kind) {
+    case "brand": return "(brand=" + id + " || kitId.brand=" + id + ")";
+    case "line": return "productLine=" + id;
+    case "kit": return "kitId=" + id;
+    case "part": return "owned_model_parts_via_ownedModelId.modPartId?=" + id;
+    case "market": return element("marketPartIds", value);
+  }
+}
+
+function slice(items: Entry[], page: number): Results {
+  return { items: items.slice((page - 1) * size, page * size), total: items.length };
+}
+
+// 老帖子和藏品可能只选了型号。按关联型号的厂商收窄候选，使用资料库的系列规则，
+// 不用标题关键词推断。先取索引，按创建顺序去重分页后再拉本页内容。
+async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page: number, fields: string) {
+  const posts = collection === "posts";
+  const visible = posts ? 'status="published" && isAd=false' : 'legacyId!=""';
+  const exact = posts ? element("tags", tagKey(tag)) : taggedModelsFilter(tag);
+  const brand = tag.value.split(" · ")[0];
+  const byKit = "kitId.brand=" + q(brand);
+  const index = (legacy: boolean) => pb().collection(collection).getFullList<Row>({
+    filter: visible + " && (" + (legacy ? byKit : exact + " || " + byKit) + ")",
+    fields: "id,kitId," + (posts ? "tags" : "productLine"), sort: "-created,id", requestKey: rk(),
+  });
+  const rows = await index(false).catch(error => {
+    if (posts || error.status !== 400) throw error;
+    return index(true);
+  });
+  const exactTag = tagKey(tag);
+  const direct = (row: Row) => posts ? Array.isArray(row.tags) && row.tags.includes(exactTag) : row.productLine === tag.value;
+  const versions = [...new Set(rows.filter(row => row.kitId && !direct(row)).map(row => String(row.kitId)))];
+  const related = new Set<string>();
+  for (let i = 0; i < versions.length; i += 40) {
+    const batch = await pb().collection("kits").getList<Kit>(1, 40, {
+      filter: versions.slice(i, i + 40).map(id => "id=" + q(id)).join(" || "),
+      fields: "id,name,brand,productNo,aliases,sourceUrl,grade,productType", skipTotal: true, requestKey: rk(),
+    });
+    for (const kit of batch.items) if (matchesFamily(tag, kit)) related.add(kit.id);
+  }
+  const matches = rows.filter(row => direct(row) || related.has(String(row.kitId)));
+  const selected = matches.slice((page - 1) * size, page * size);
+  if (!selected.length) return { items: [] as Row[], totalItems: matches.length };
+  const result = await pb().collection(collection).getList<Row>(1, size, {
+    filter: visible + " && (" + selected.map(row => "id=" + q(String(row.id))).join(" || ") + ")",
+    fields, sort: "-created,id", requestKey: rk(), skipTotal: true,
+  });
+  return { items: result.items, totalItems: matches.length };
+}
+
+export async function taggedPosts(tag: SiteTag, page: number): Promise<Results> {
+  const link = (id: string) => "/posts/" + encodeURIComponent(id);
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("帖子暂时无法加载");
+    const { mockPosts } = await import("../mock/posts");
+    return slice(mockPosts.filter(p => (!p.status || p.status === "published") && !p.isAd &&
+      (tag.kind === "kit" ? p.kitId === tag.value : p.siteTags?.includes(tagKey(tag))))
+      .map(p => ({ title: p.title, href: link(p.id), by: p.authorName, cover: p.covers[0] })), page);
+  }
+  const fields = "id,legacyId,collectionId,collectionName,board,kind,title,authorId,authorName,authorAvatar,time,lastReplyTime,photo,covers,status,isAd";
+  const result = tag.kind === "line" ? await linePage("posts", tag, page, fields)
+    : await pb().collection("posts").getList<Row>(page, size, {
+      filter: taggedPostsFilter(tag), sort: "-created,id", requestKey: rk(), fields,
+    });
+  const posts = parsePostRows(result.items.filter(p => p.status === "published" && !p.isAd));
+  return { total: result.totalItems, items: posts.map(p => ({
+    title: p.title, href: link(p.id), by: p.authorName, cover: p.covers.find(c => c.url) ?? p.covers[0],
+  })) };
+}
+
+export async function taggedModels(tag: SiteTag, page: number): Promise<Results> {
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("藏品暂时无法加载");
+    return { total: 0, items: [] };
+  }
+  // 仅取公开展品页所需字段，私人备注、入手价和制作日志均不进入聚合页。
+  const fields = "id,legacyId,collectionId,collectionName,ownerId,modelName,photo";
+  const result = tag.kind === "line" ? await linePage("owned_models", tag, page, fields)
+    : await pb().collection("owned_models").getList<Row>(page, size, {
+      filter: 'legacyId!="" && ' + taggedModelsFilter(tag), sort: "-created,id", requestKey: rk(), fields,
+    }).catch(error => {
+      if (tag.kind !== "market" || error.status !== 400) throw error;
+      return { items: [] as Row[], totalItems: 0 };
+    });
+  const owners = [...new Set(result.items.map(r => String(r.ownerId)))];
+  const users = owners.length ? await pb().collection("users").getList<Row>(1, size, {
+    fields: "id,handle,name", filter: owners.map(id => "id=" + q(id)).join(" || "), requestKey: rk(),
+  }) : null;
+  const byId = new Map(users?.items.map(u => [u.id, u]));
+  return { total: result.totalItems, items: result.items.flatMap(row => {
+    const user = byId.get(row.ownerId);
+    if (!user?.handle) return [];
+    return [{ title: String(row.modelName), by: String(user.name || user.handle), image: derivePhotoUrl(row, "640x0"),
+      href: "/u/" + encodeURIComponent(String(user.handle)) + "/collectibles/" + encodeURIComponent(String(row.legacyId)) }];
+  }) };
+}
+
+export function partEntry(part: ModPart): Entry {
+  return { href: "/mod-parts/" + encodeURIComponent(part.id), title: part.title, by: part.authorName || "站内作品",
+    image: part.effectPhotos[0]?.url };
+}
+
+export function inFamily(tag: SiteTag, scope: string) {
+  return scope === tag.value || scope.startsWith(tag.value + " · ");
+}
+
+// 产品线标签页展示全系、细分样式和单款作品；适配筛选仍只展示适用于所选范围的作品。
+async function familyParts(tag: SiteTag, page: number): Promise<Results> {
+  if (!(await remoteBoot())) {
+    if (!isIntentionalMock()) throw new Error("改件暂时无法加载");
+    const { mockModParts } = await import("../mock/modparts");
+    const kits = await kitsByIds(mockModParts.flatMap(p => p.kitIds));
+    return slice(mockModParts.filter(p => kits.some(k => p.kitIds.includes(k.id) && matchesFamily(tag, k))).map(partEntry), page);
+  }
+  const [links, scopes] = await Promise.all([
+    pb().collection("mod_part_kits").getFullList<Row>({ fields: "kitId,partId", requestKey: rk() }),
+    pb().collection("mod_parts").getFullList<Row>({
+      fields: "id,fitScopes", filter: 'status="published" && fitScopes:each?~' + q(tag.value), requestKey: rk(),
+    }).catch(error => { if (error.status === 400) return [] as Row[]; throw error; }),
+  ]);
+  const matches = new Set(scopes.filter(row => Array.isArray(row.fitScopes) && row.fitScopes.some(s => inFamily(tag, s))).map(r => String(r.id)));
+  if (links.length) {
+    const brand = tag.value.split(" · ")[0];
+    const kits = await pb().collection("kits").getFullList<Kit>({
+      filter: "brand=" + q(brand), requestKey: rk(),
+      fields: tag.kind === "brand" ? "id,brand" : "id,name,brand,productNo,aliases,sourceUrl,grade,productType",
+    });
+    const ids = new Set(kits.filter(k => matchesFamily(tag, k)).map(k => k.id));
+    for (const row of links) if (ids.has(String(row.kitId))) matches.add(String(row.partId));
+  }
+  // 链接表可能还有已下架作品。只交付公开记录，避免在分页总数中泄露草稿。
+  const ids = [...matches];
+  const published: { id: string; time: string }[] = [];
+  for (let i = 0; i < ids.length; i += 40) {
+    const rows = await pb().collection("mod_parts").getList<Row>(1, 40, {
+      fields: "id,created", filter: 'status="published" && (' + ids.slice(i, i + 40).map(id => "id=" + q(id)).join(" || ") + ")",
+      sort: "-created,id", requestKey: rk(), skipTotal: true,
+    });
+    published.push(...rows.items.map(row => ({ id: String(row.id), time: String(row.created) })));
+  }
+  published.sort((a, b) => b.time.localeCompare(a.time) || a.id.localeCompare(b.id));
+  const selected = published.slice((page - 1) * size, page * size).map(row => row.id);
+  const parts = await getPublishedModPartsByIds(selected);
+  parts.sort((a, b) => selected.indexOf(a.id) - selected.indexOf(b.id));
+  return { items: parts.map(partEntry), total: published.length };
+}
+
+function matchesFamily(tag: SiteTag, kit: Kit) {
+  return tag.kind === "brand" ? kit.brand === tag.value : kitLines(kit).some(line => kit.brand + " · " + line === tag.value);
+}
+
+export async function taggedParts(tag: SiteTag, page: number, kit?: Kit): Promise<Results> {
+  if (tag.kind === "part") {
+    const parts = await getPublishedModPartsByIds([tag.value]);
+    return slice(parts.map(partEntry), page);
+  }
+  const market = await import("@/features/modparts/MarketParts");
+  const offers = tag.kind === "market" ? market.marketByIds([tag.value])
+    : market.familyOffers(scope => kit ? kitFitScopes(kit).includes(scope) : inFamily(tag, scope));
+  const remote = tag.kind === "kit" ? await listModPartsPage({ kitId: tag.value, page, perPage: size, strict: true })
+    : undefined;
+  const result: Results = remote ? { items: remote.parts.map(partEntry), total: remote.totalItems }
+    : tag.kind === "market" ? { items: [], total: 0 } : await familyParts(tag, page);
+  const offset = Math.max(0, (page - 1) * size - result.total);
+  const available = Math.max(0, Math.min(size, page * size - result.total));
+  for (const item of offers.slice(offset, offset + available)) {
+    const shop = item.via ? "淘宝中转 · 可能含推广" : ({ jd: "京东", xianyu: "闲鱼", taobao: "淘宝" })[item.platform];
+    result.items.push({ href: market.marketHref(item), title: item.title, by: shop + (item.price ? " · ¥" + item.price : ""),
+      image: item.image, external: true, via: !!item.via });
+  }
+  return { items: result.items, total: result.total + offers.length };
+}

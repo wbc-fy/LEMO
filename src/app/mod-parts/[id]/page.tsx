@@ -22,6 +22,7 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
+import { tagHref } from "@/lib/siteTags";
 import { KitEntries } from "@/features/modparts/KitMarket";
 import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
@@ -110,6 +111,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
+          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>查看相关帖子和藏品 →</Link>
           <div className="lm-work-info">
             {part.category && <span>{part.category}</span>}
             <span>{hasModel ? "3D 体验" : "图文展示"}</span>

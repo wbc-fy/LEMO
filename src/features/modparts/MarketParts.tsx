@@ -237,6 +237,13 @@ const productFits = new Map([
   ["m97dOvjfktJ7od884YFzAXcot3-4RDrrQF8VZD3DYZh2", megami + " · 皇巫"],
 ]);
 
+export function familyOffers(matches: (scope: string) => boolean) {
+  return indexed.flatMap(({ product }) => {
+    const scope = productFits.get(product.id);
+    return scope && matches(scope) ? [product] : [];
+  });
+}
+
 export function marketKey(product: Product) {
   return product.platform + ":" + product.id;
 }

@@ -99,7 +99,7 @@ export default async function CollectiblePage({ params }: Props) {
         {/* 制作说明：概念图里标题下的说明段位；作者只公开愿意公开的这一段 */}
         {model.craftNote ? <p className="lm-detail__text">{model.craftNote}</p> : null}
 
-        <CollectionTagLinks model={model} />
+        <CollectionTagLinks model={{ ...model, modPartIds: partIds }} />
         {parts.length || noteTags.length ? (
           <section className="lm-detail__section">
             <h2 className="lm-detail__section-title">使用的改件</h2>
