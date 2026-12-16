@@ -12,12 +12,14 @@ export function useSearchHistory() {
   const [history, setHistory] = useState<string[]>([]);
 
   useEffect(() => {
-    try {
-      if (!savesSearches()) return;
-      setHistory(parseSearchHistory(window.localStorage.getItem(SEARCH_HISTORY_KEY)));
-    } catch {
-      setHistory([]);
-    }
+    const sync = () => {
+      try {
+        setHistory(savesSearches() ? parseSearchHistory(window.localStorage.getItem(SEARCH_HISTORY_KEY)) : []);
+      } catch { setHistory([]); }
+    };
+    sync();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, []);
 
   const remember = useCallback((keyword: string) => {
@@ -42,5 +44,13 @@ export function useSearchHistory() {
     setHistory([]);
   }, []);
 
-  return { history, remember, clear };
+  const remove = useCallback((word: string) => {
+    try {
+      const latest = parseSearchHistory(window.localStorage.getItem(SEARCH_HISTORY_KEY));
+      const next = savesSearches() ? latest.filter(item => item !== word) : [];
+      window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next));
+      setHistory(next);
+    } catch { setHistory(prev => prev.filter(item => item !== word)); }
+  }, []);
+  return { history, remember, clear, remove };
 }

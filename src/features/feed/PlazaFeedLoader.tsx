@@ -17,7 +17,9 @@
  *   （写穿成功后远程行与本地副本同 legacyId，dedupe 保留靠前者 = 旧 HomeTabs 语义）。
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
  */
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { arrangeFeed, defaultTaste, type FeedTaste } from "./recommend";
 import { useToast } from "@/components/ui/Toast";
 import { conserveData, preferences } from "@/lib/experience";
 import { apiConfig } from "@/lib/config";
@@ -31,6 +33,8 @@ import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } fro
 import type { Post } from "@/lib/types";
 
 interface PlazaFeedLoaderProps {
+  taste?: FeedTaste;
+  onTaste?: (taste: FeedTaste) => void;
   hideAds?: boolean;
   /** RSC 首屏（getPlazaFeedPaged 第 1 页 × 无关键词 × 不筛分类结果；page.tsx plazaFirstScreen） */
   initial: PlazaPage;
@@ -59,9 +63,9 @@ function toErrText(err: unknown): string {
   return msg || "网络错误，请重试";
 }
 
-export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts }: PlazaFeedLoaderProps) {
+export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onTaste }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<PlazaPage | null>(initial);
+  const [data, setData] = useState<(PlazaPage & { batches?: Post[][] }) | null>(initial);
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -136,7 +140,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     try {
       const next = await getPlazaFeedPaged({ ...query, page: data.page + 1 });
       if (generation.current !== request) return;
-      setData({ ...next, items: dedupeById([...data.items, ...next.items]) });
+      setData({ ...next, batches: [...(data.batches ?? [data.items]), next.items], items: dedupeById([...data.items, ...next.items]) });
     } catch (err) {
       if (generation.current === request) setError(toErrText(err));
     } finally {
@@ -152,15 +156,11 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
       localPosts.filter((p) => p.featured && matchCategory(p, category)),
       debouncedKw
     );
-    const feed = dedupeById([...mine, ...base]);
-    // 首屏优先展示玩家作品，保持两类内容各自的顺序和分页边界。
-    const ads = feed.filter(post => post.isAd);
-    if (!ads.length) return feed;
-    const works = feed.filter(post => !post.isAd);
-    if (hideAds) return works;
-    ads.forEach((ad,index) => works.splice(4 + index * 6,0,ad));
-    return works;
-  }, [data, localPosts, debouncedKw, category, hideAds]);
+    return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds);
+  }, [data, localPosts, debouncedKw, category, hideAds, taste]);
+  const topics = useMemo(() => Array.from(new Set(
+    (data?.items ?? []).filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
+  )).slice(0, 30), [data]);
 
   useEffect(() => {
     if (!refreshing) return;
@@ -220,6 +220,20 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
+      {onTaste && items.length > 0 && <div className="lm-flow-tools">
+        <div className="lm-flow-row" role="group" aria-label="发现排序">
+          {(["推荐", "最新", "讨论"] as const).map(mode =>
+            <button key={mode} aria-pressed={taste.mode === mode} onClick={() => onTaste({ ...taste, mode })}>{mode}</button>)}
+          {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
+            <ChoiceMenu label="优先推荐话题" value={taste.tag} onChange={tag => onTaste({ ...taste, tag })}
+              options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
+                .map(tag => ({ value: tag, label: "优先 #" + tag }))]} />
+          )}
+        </div>
+        <p className="lm-meta" role="status">{taste.mode === "推荐" ?
+          "每页综合新鲜度、互动和话题偏好，尽量错开同一作者" :
+          taste.mode === "最新" ? "按发布时间浏览，本机投稿优先" : "每页优先展示评论多的作品"}</p>
+      </div>}
       <WaterfallFeed>
         {items.slice(0,4).map((post, i) => (
           <NoteCard key={post.id} post={post} eager={i < 2} />

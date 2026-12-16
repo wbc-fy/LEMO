@@ -18,6 +18,7 @@
  */
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { defaultTaste } from "./recommend";
 import { previousHome, rememberHome, resumeScroll } from "./homeReturn";
 import { preferences, watchPreferences } from "@/lib/experience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -78,6 +79,7 @@ interface HomeTabsProps {
 }
 
 export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
+  const [taste, setTaste] = useState(defaultTaste);
   const [hideAds, setHideAds] = useState(false);
   useEffect(() => watchPreferences(() => setHideAds(preferences().hideAds)), []);
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
@@ -101,6 +103,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     const params = new URLSearchParams(location.search);
     const saved = previousHome();
     if (!saved || params.has("q") || (params.has("tab") && params.get("tab") !== saved.tab)) return;
+    setTaste(saved.taste);
     setActiveTab(saved.tab);
     setFollowingVisited(saved.tab === "following");
     setNewsVisited(saved.tab === "news");
@@ -119,9 +122,9 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     window.addEventListener("scroll", track, { passive: true });
     return () => {
       window.removeEventListener("scroll", track);
-      rememberHome(activeTab, category, keyword ? 0 : y);
+      rememberHome(activeTab, category, keyword ? 0 : y, taste);
     };
-  }, [activeTab, category, keyword]);
+  }, [activeTab, category, keyword, taste]);
 
   const updateFilter = (key: string, patch: Partial<ChannelFilter>) => {
     setChannelFilters((previous) => ({
@@ -445,7 +448,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
 
             {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            <PlazaFeedLoader taste={taste} onTaste={setTaste} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

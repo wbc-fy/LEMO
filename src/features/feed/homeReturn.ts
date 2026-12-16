@@ -1,10 +1,11 @@
+import { defaultTaste, type FeedTaste } from "./recommend";
 import { persistedUserId } from "@/lib/pocketbase";
 
 // 仅在当前文档内短暂保留一个首页位置，不持久化内容、搜索词或用户标识。
-let last: { owner: string | null; at: number; tab: string; category: string; y: number } | undefined;
+let last: { owner: string | null; at: number; tab: string; category: string; y: number; taste: FeedTaste } | undefined;
 
-export function rememberHome(tab: string, category: string, y: number) {
-  last = { owner: persistedUserId(), at: Date.now(), tab, category, y };
+export function rememberHome(tab: string, category: string, y: number, taste = defaultTaste) {
+  last = { owner: persistedUserId(), at: Date.now(), tab, category, y, taste };
 }
 
 export function previousHome() {
