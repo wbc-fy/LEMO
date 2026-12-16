@@ -37,6 +37,10 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
           onClick={() => { setDays(n); setCursor(undefined); }}>{n}日</button>)}
       </div>
     </div>
+    <aside className="lm-price-statement" aria-label="乐模消费倡议">
+      <strong>乐模坚决反对炒作，倡导理性消费。</strong>
+      <p>我们希望和大家一起维护健康的玩具市场，让每位玩家都能以心仪的价格买到喜欢的玩具。</p>
+    </aside>
     <div className="lm-prices-tabs" role="group" aria-label="报价平台">
       {(["all", ...platforms] as const).map(m =>
         <button key={m} aria-pressed={market === m} onClick={() => { setMarket(m); setCursor(undefined); }}>

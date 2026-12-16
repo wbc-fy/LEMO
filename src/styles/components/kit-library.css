@@ -400,6 +400,9 @@
 .lm-price-chart { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-2); border-block: 1px solid var(--lemo-border); padding-block: var(--lemo-space-2) var(--lemo-space-3); }
 .lm-price-toolbar, .lm-price-toolbar div, .lm-price-value, .lm-price-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--lemo-space-1); }
 .lm-price-toolbar h3 { color: var(--lemo-text); font-size: var(--lemo-fs-body); margin: 0; }
+.lm-price-statement { padding: var(--lemo-space-3); background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-sm); line-height: 1.6; }
+.lm-price-statement strong { color: var(--lemo-text); }
+.lm-prices .lm-price-statement p { font-size: var(--lemo-fs-aux); margin: var(--lemo-space-1) 0 0; }
 .lm-price-chart button { min-height: var(--lemo-touch-min); min-width: var(--lemo-touch-min); border: none; border-radius: var(--lemo-radius-sm); cursor: pointer; color: inherit; background: transparent; font-size: var(--lemo-fs-aux); }
 .lm-price-chart .lm-prices-tabs button { flex: 1; background: var(--lemo-bg); }
 .lm-price-chart button[aria-pressed="true"] { color: var(--lemo-text); font-weight: 700; text-decoration: underline; text-underline-offset: var(--lemo-space-1); }

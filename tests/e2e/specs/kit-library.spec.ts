@@ -86,6 +86,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
   await expect(page.getByRole("heading",{name:"各平台最低价"})).toBeVisible();
   await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
+  await expect(page.getByRole("complementary", {name:"乐模消费倡议"})).toBeVisible();
   await page.locator("#kit-prices summary").click();
   await expect(page.getByText("暂无历史报价")).toBeVisible();
 });
@@ -142,6 +143,10 @@ for (const width of [375, 1280]) {
     const panel = page.locator("#kit-prices");
     await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
     await expect(panel.getByRole("heading",{name:"最低价走势"})).toBeVisible();
+    const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
+    await expect(statement).toBeVisible();
+    await expect(statement).toContainText("乐模坚决反对炒作，倡导理性消费。");
+    await expect(statement).toContainText("让每位玩家都能以心仪的价格买到喜欢的玩具");
     await expect(panel.locator(".lm-price-value")).toContainText("+48.75%");
     await panel.getByRole("button",{name:"淘宝"}).click();
     await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");
