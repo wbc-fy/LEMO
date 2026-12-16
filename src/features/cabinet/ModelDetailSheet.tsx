@@ -26,6 +26,7 @@ import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import { ModelSuggestions } from "@/features/kits/CabinetDiscovery";
 import Sheet from "@/components/ui/Sheet";
 import styles from "./detail.module.css";
+import CollectionTagLinks from "./CollectionTagLinks";
 import { CabinetKitPicker } from "@/features/modparts/KitMarket";
 import { cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
@@ -246,6 +247,7 @@ export default function ModelDetailSheet({
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
           )}
+          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <>
               <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />

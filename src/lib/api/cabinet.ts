@@ -121,21 +121,21 @@ export async function cabinetKitReferences(ownerId: string): Promise<{ id: strin
 }
 
 /** 单独修改关联，避免用旧副本覆盖另一台设备的照片和备注。 */
-export async function bindCabinetKit(item: OwnedModel, kitId: string): Promise<OwnedModel> {
+export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pick<OwnedModel, "brand" | "productLine">): Promise<OwnedModel> {
   if (currentOwnerId() !== item.ownerId) throw new Error("请重新登录后再试");
   if (await remoteBoot()) {
     const row = await rowByLegacyId("owned_models", item.id);
     if (row && row.ownerId === item.ownerId) {
-      const updated = await pb().collection("owned_models").update<Row>(row.id, { kitId }, {
+      const updated = await pb().collection("owned_models").update<Row>(row.id, { ...tags, kitId }, {
         query: { expectedUpdatedAt: item.baseUpdated || String(row.updated ?? "") }, requestKey: rk(),
       });
       if (String(updated.kitId || "") !== kitId) throw new Error("关联保存失败");
-      return patchLocalModel({ ...item, kitId, baseUpdated: String(updated.updated) });
+      return patchLocalModel({ ...item, ...tags, kitId, baseUpdated: String(updated.updated) });
     }
     if (!demoLocal()) throw new Error("请先同步藏品");
   } else if (item.baseUpdated) throw new Error("请联网后关联");
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const next = { ...item, kitId };
+  const next = { ...item, ...tags, kitId };
   if (!storageSet(storageKeys.addedModels, [next, ...existing.filter(m => m.id !== item.id || m.ownerId !== item.ownerId)])) {
     throw new Error("本机保存失败");
   }
@@ -149,6 +149,7 @@ export async function bindCabinetKit(item: OwnedModel, kitId: string): Promise<O
 export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
   const remote = await remoteBoot();
   let added: OwnedModel[] = [];
+  const legacyRows = new Set<string>();
   if (remote) {
     try {
       const rows = await pb().collection("owned_models").getFullList<Row>({ filter: `ownerId=${q(ownerId)}`, sort: "-created,id", requestKey: rk() });
@@ -156,6 +157,7 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
         .map((r): OwnedModel | null => {
           const parsed = parseRow(ownedModelSchema, withId(r));
           if (!parsed) return null;
+          if (!("productLine" in r)) legacyRows.add(parsed.id);
           // 批次13④：多图派生 + 选中封面回填（原批次3④ 单图内联派生升级，
           // getURL 需原始行 collectionId/id 故仍在 zod 解析前取行）
           return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
@@ -181,7 +183,18 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
   // 批次3 删除墓碑：mock 种子内容无远程/本地行，删除后仍会被 base 重新并入，
   // 须按 deletedModels 过滤才能跨刷新持久消失（真实行删除后本就查不到，过滤冗余无害）
   const deleted = new Set(storageGet<string[]>(storageKeys.deletedModels, []));
+  // 旧服务端没有目录字段时，保留本机录入的标签。已迁移的空值表示用户主动清除。
   const merged = mergeById(added, [...localAdded, ...base]).filter((m) => !deleted.has(m.id));
+  if (legacyRows.size) {
+    const local = new Map(localAdded.map(item => [item.id, item]));
+    for (const item of merged) {
+      const copy = local.get(item.id);
+      if (copy && legacyRows.has(item.id) && item.brand === copy.brand && item.kitId === (copy.kitId || undefined)) {
+        item.productLine = copy.productLine;
+        item.marketPartIds = copy.marketPartIds;
+      }
+    }
+  }
   return result(merged, remote);
 }
 
@@ -281,7 +294,7 @@ function cabinetSort(
 /** 实体藏品 filter：ownerId 恒有；状态与关键词按白名单拼成合取式。
  *  ⚠️ 关键词只搜**公开可读**三列：note / buildLog 是隐藏字段（cabinetprivacy 钩子
  *  仅向本人序列化），拼进公开路径 filter 等于把私密备注变成"关键词探测"信道。 */
-function ownedModelFilter(ownerId: string, query: CabinetPageQuery): string {
+function ownedModelFilter(ownerId: string, query: CabinetPageQuery, legacy = false): string {
   const parts = [`ownerId=${q(ownerId)}`];
   const status = (query.status ?? "").trim();
   if (status && status !== "all" && CABINET_STATUS_VALUES.has(status)) {
@@ -290,13 +303,13 @@ function ownedModelFilter(ownerId: string, query: CabinetPageQuery): string {
   const groups = [
     query.statuses?.filter(value => CABINET_STATUS_VALUES.has(value)).map(value => `status=${q(value)}`),
     query.brands?.map(value => `brand=${q(value)}`),
-    query.tags?.map(value => `modelName~${q(value)} || craftNote~${q(value)}`),
+    query.tags?.map(value => `modelName~${q(value)} || craftNote~${q(value)}` + (legacy ? "" : ` || productLine~${q(value)}`)),
   ];
   for (const group of groups) if (group?.length) parts.push("(" + group.join(" || ") + ")");
   const kw = (query.q ?? "").trim();
   if (kw) {
     const like = q(kw); // q() 转义反斜杠与双引号：用户输入拼不出越权 filter 分支
-    parts.push(`(modelName~${like} || brand~${like} || craftNote~${like})`);
+    parts.push(`(modelName~${like} || brand~${like} || craftNote~${like}${legacy ? "" : ` || productLine~${like}`})`);
   }
   return parts.join(" && ");
 }
@@ -304,9 +317,9 @@ function ownedModelFilter(ownerId: string, query: CabinetPageQuery): string {
 /** 仅当公开展柜跨页且打开筛选时读取候选项，不拉取图片和私密字段。 */
 export async function getCabinetFacets(ownerId: string) {
   await remoteBoot();
-  return pb().collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "craftNote" | "status">>({
+  return pb().collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "productLine" | "craftNote" | "status">>({
     filter: `ownerId=${q(ownerId)}`,
-    fields: "id,modelName,brand,craftNote,status",
+    fields: "id,modelName,brand,productLine,craftNote,status",
     requestKey: rk(),
   });
 }
@@ -346,10 +359,14 @@ export async function getOwnedModelsPage(
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const res = await pb().collection("owned_models").getList<Row>(page, perPage, {
-      filter: ownedModelFilter(ownerId, query),
+    const list = (legacy: boolean) => pb().collection("owned_models").getList<Row>(page, perPage, {
+      filter: ownedModelFilter(ownerId, query, legacy),
       sort: cabinetSort(CABINET_SORTS, DEFAULT_CABINET_SORT, query.sortKey, query.sortDir),
       requestKey: rk(),
+    });
+    const res = await list(false).catch(error => {
+      if (error?.status !== 400 || !(query.tags?.length || query.q?.trim())) throw error;
+      return list(true);
     });
     const items = res.items
       .map((r): OwnedModel | null => {
@@ -853,7 +870,7 @@ export interface OwnedModTag {
   note: string;
 }
 
-export async function listModTagsByRow(rowId: string): Promise<OwnedModTag[]> {
+export async function listModTagsByRow(rowId: string, strict = false): Promise<OwnedModTag[]> {
   try {
     const res = await pb()
       .collection("owned_model_parts")
@@ -863,14 +880,15 @@ export async function listModTagsByRow(rowId: string): Promise<OwnedModTag[]> {
       modPartId: String(r.modPartId ?? ""),
       note: String(r.note ?? ""),
     }));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
 
-export async function listModTagsByLegacy(legacyId: string): Promise<OwnedModTag[]> {
+export async function listModTagsByLegacy(legacyId: string, strict = false): Promise<OwnedModTag[]> {
   const row = await rowByLegacyId("owned_models", legacyId);
-  return row ? listModTagsByRow(row.id) : [];
+  return row ? listModTagsByRow(row.id, strict) : [];
 }
 
 /** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
@@ -883,7 +901,7 @@ export async function syncOwnedModTags(legacyId: string, modPartIds: string[], n
     if (!row) return false;
     const wantNote = note.trim();
     const want = new Set(modPartIds);
-    const existing = await listModTagsByRow(row.id);
+    const existing = await listModTagsByRow(row.id, true);
     let noteRowKept = false;
     for (const t of existing) {
       const isNote = !t.modPartId;

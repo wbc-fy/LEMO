@@ -1,0 +1,32 @@
+import { expect, test } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("入柜可用产品线、型号和两类改件，关闭标签页放弃改动", async ({ page }) => {
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/cabinet");
+  await page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first().click();
+  const name = page.locator("#item-name");
+  const tags = page.getByRole("button", { name: /^站内标签/ });
+  await tags.click();
+  const dialog = page.getByRole("dialog", { name: "站内标签" });
+  const choose = (text: string) => dialog.getByRole("button", { name: text, exact: true }).click();
+  await choose("品牌");
+  await choose("万代");
+  await dialog.getByText("高达", { exact: true }).click();
+  await dialog.getByLabel("搜索具体型号").fill("4549660048831");
+  await dialog.getByText("MG 自由高达 Ver.2.0", { exact: true }).click();
+  await choose("改件");
+  await dialog.getByLabel("搜索改件").fill("E2E 星尘改件");
+  await dialog.getByText("E2E 星尘改件", { exact: true }).click();
+  await choose("市场收录");
+  await dialog.getByLabel("搜索改件").fill("BUSTER DOLL");
+  await dialog.getByText("女神装置 BUSTER DOLL 脸部套组", { exact: true }).click();
+  await choose("完成（5）");
+  await expect(name).toHaveValue("MG 自由高达 Ver.2.0");
+  await expect(tags).toContainText("万代 · 高达");
+  await expect(tags).toContainText("2 件改件");
+  await tags.click();
+  await choose("移除万代");
+  await choose("取消");
+  await expect(tags).toContainText("万代 · 高达");
+});

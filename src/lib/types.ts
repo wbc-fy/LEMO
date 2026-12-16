@@ -592,6 +592,8 @@ export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
   kitId?: string;
+  productLine?: string;
+  marketPartIds?: string[];
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;

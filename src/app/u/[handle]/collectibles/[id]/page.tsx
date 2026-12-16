@@ -17,6 +17,7 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import PageShareButton from "@/components/ui/PageShareButton";
 import { StatusBadge } from "@/components/ui/Badges";
+import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
 import CollectibleMedia from "@/features/cabinet/CollectibleMedia";
 import CollectibleOwnerEdit from "@/features/cabinet/CollectibleOwnerEdit";
 import { modPartCover } from "@/features/modparts/ModPartCard";
@@ -98,6 +99,7 @@ export default async function CollectiblePage({ params }: Props) {
         {/* 制作说明：概念图里标题下的说明段位；作者只公开愿意公开的这一段 */}
         {model.craftNote ? <p className="lm-detail__text">{model.craftNote}</p> : null}
 
+        <CollectionTagLinks model={model} />
         {parts.length || noteTags.length ? (
           <section className="lm-detail__section">
             <h2 className="lm-detail__section-title">使用的改件</h2>

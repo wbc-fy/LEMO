@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { bindCabinetKit, cabinetKitReferences } from "@/lib/api/cabinet";
 import KitSelector, { useKitRecords } from "./KitSelector";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { productTags } from "@/lib/collectionTags";
 import { fitLabel } from "@/lib/modPartFits";
 import { activeKitIds, kitUrl } from "@/lib/kitMarket";
 import type { Kit, OwnedModel } from "@/lib/types";
@@ -50,7 +52,10 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
     if (busy) return;
     setBusy(true);
     try {
-      const updated = await bindCabinetKit(model, value);
+      const [nextKit] = value ? await kitsByIds([value]) : [];
+      if (value && !nextKit) throw new Error("型号不存在");
+      const next = nextKit && productTags(nextKit);
+      const updated = await bindCabinetKit(model, value, next && { brand: next.brand, productLine: next.productLine });
       onUpdated?.(updated);
       const links = readLinks(model.ownerId);
       if (links.delete(model.id)) localStorage.setItem(storageKey(model.ownerId), JSON.stringify([...links]));
@@ -66,8 +71,8 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
       {failed && <span role="alert">关联未完成，请刷新藏品后重试</span>}
       {legacy && !model.kitId && <button className="lm-btn lm-btn--soft" onClick={() => void bind(legacy)}>确认原本机关联</button>}
       {id && <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(id)}>查看商品资料 <IconChevronRight size={16} /></Link>}
-      <Link className="lm-kit-row" href={kitUrl(id)}>
-        <IconPuzzle size={18} /><span>{id ? "查看适配改件" : "浏览改件市场"}</span><IconChevronRight size={16} />
+      <Link className="lm-kit-row" href={kitUrl(id || model.productLine || "")}>
+        <IconPuzzle size={18} /><span>{id || model.productLine ? "查看适配改件" : "浏览改件市场"}</span><IconChevronRight size={16} />
       </Link>
     </div>
   );

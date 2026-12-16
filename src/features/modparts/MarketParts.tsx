@@ -237,6 +237,15 @@ const productFits = new Map([
   ["m97dOvjfktJ7od884YFzAXcot3-4RDrrQF8VZD3DYZh2", megami + " · 皇巫"],
 ]);
 
+export function marketKey(product: Product) {
+  return product.platform + ":" + product.id;
+}
+
+export function marketByIds(ids: readonly string[]) {
+  const keys = new Set(ids);
+  return indexed.filter(({ product }) => keys.has(marketKey(product))).map(row => row.product);
+}
+
 export function filterMarket(keyword: string, categories: readonly string[], target?: Kit | string): Product[] {
   const scopes = typeof target === "string" ? scopeTargets(target) : target && kitFitScopes(target);
   const query = normalize(keyword);

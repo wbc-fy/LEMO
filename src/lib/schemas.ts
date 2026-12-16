@@ -57,6 +57,8 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  productLine: textOpt,
+  marketPartIds: json(z.array(z.string().max(128)).max(20)).catch(undefined),
   kitId: textOpt,
   id: z.string(),
   ownerId: z.string(),

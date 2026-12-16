@@ -343,6 +343,8 @@ export const mascotConfig = {
    改限制 = 两处同步改（迁移只增不改原则下需追加新迁移）。
    批次13：maxPhotos 与迁移 1793046401 的 maxSelect=9 两处同步（同款纪律）；
    压缩参数见 src/lib/image.ts（上传出口 core.uploadPhoto 统一压缩，GIF 直通保动图）。 */
+export const collectionPartLimit = 20;
+
 export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; maxPhotos: number } = {
   /** 单图大小上限（字节）；与 FileField.maxSize 一致 */
   maxBytes: 5 * 1024 * 1024,

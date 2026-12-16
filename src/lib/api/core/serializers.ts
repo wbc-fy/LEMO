@@ -27,6 +27,8 @@ export function serializeOwnedModel(m: OwnedModel): Row {
     ownerId: currentOwnerId(),
     modelName: m.modelName,
     ...(m.kitId !== undefined ? { kitId: m.kitId } : {}),
+    ...(m.productLine !== undefined ? { productLine: m.productLine } : {}),
+    ...(m.marketPartIds !== undefined ? { marketPartIds: m.marketPartIds } : {}),
     brand: m.brand ?? "",
     status: m.status,
     cover,
