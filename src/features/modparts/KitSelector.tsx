@@ -50,7 +50,7 @@ export default function KitSelector(props: Props) {
   const { value, label, multiple, selected, onChange } = props;
   const first = props.allowLines && isFitScope(value[0]) ? fitLabel(value[0]).replace(/^[^·]+ · /, "") : "";
   const name = first ? first + (value.length > 1 ? " 等 " + value.length + " 项" : "")
-    : multiple ? "已选 " + value.length + " 项" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
+    : multiple ? "已选 " + value.length + " 款" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
   return (
     <div className="lm-kit-trigger">
       <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
