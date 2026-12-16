@@ -16,6 +16,7 @@
  * 键盘：fixed bottom + safe-area + `--lemo-keyboard-inset`（useKeyboardInset 在
  * MainShell 常驻写入）。
  */
+import { reactionFeedback } from "@/lib/experience";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import {
@@ -171,9 +172,11 @@ export default function QuickReplyBar({
         className="lm-qreply__like"
         aria-pressed={liked}
         aria-label={liked ? "取消喜欢" : "喜欢"}
-        onClick={() => {
+        onClick={(event) => {
           const next = toggleLike(postId);
+          reactionFeedback(event.currentTarget, next);
           if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
+          else toast.show("已取消喜欢", "info");
         }}
       >
         <IconHeart size={22} filled={liked} />
@@ -184,10 +187,12 @@ export default function QuickReplyBar({
         className="lm-favorite-toggle"
         aria-pressed={favorited}
         aria-label={favorited ? "取消收藏" : "收藏"}
-        onClick={() => {
+        onClick={(event) => {
           const next = toggleFavorite(postId);
+          reactionFeedback(event.currentTarget, next);
           setFavDelta((d) => d + (next ? 1 : -1));
           if (next) toast.show("已收藏，可在「我的收藏」中查看", "success");
+          else toast.show("已取消收藏", "info");
         }}
       >
         <IconStar size={22} filled={favorited} aria-hidden />

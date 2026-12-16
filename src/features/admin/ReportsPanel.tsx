@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 举报处理面板（批次7）：全量举报队列（listRule 的 isAdmin 分支放行，探针 P5 实证）。
+ * 举报处理面板（批次7）：分页举报队列（listRule 的 isAdmin 分支放行，探针 P5 实证）。
  *
  * 处置动作（仅 pending 行显示，全部 站内确认 二次确认——全仓删除场景先例）：
  *   [处置内容按钮]（danger）：deleteReportTarget 处置目标 → 标记 resolved。
@@ -11,21 +11,23 @@
  *     返回 "missing"（目标已被作者自删/重复处置）→ toast info「内容已不存在，
  *     直接标记已处置」，不视为失败；
  *   [处置] → resolved；[驳回] → rejected。
- * 操作成功后**本地更新行状态**（不整表重拉）+ toast；失败 toast 真错误 + 重试按钮。
+ * 操作后重读当前页，末页清空则返回上页。
  *
  * ⚠️ 已知边角：「删除内容并处置」两步（删内容 → 改状态）之间失败会留下
- * 「内容已删但举报仍 pending」——重试即走 "missing" 分支补记 resolved，可自愈。
+ * 「内容已删但举报仍 pending」——刷新核实后可单独标记处置，不自动重放删除。
  */
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import { IconFlag } from "@/components/ui/Icons";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { deleteReportTarget, listAllReports, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
-import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
+import { deleteReportTarget, reportQueue, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
+import { reportReasons, reportReasonLabel, reportStatusMeta } from "@/lib/config";
 import type { ReportRecord, ReportStatus } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 import MessageContextSheet from "./MessageContextSheet";
@@ -45,9 +47,16 @@ const FILTERS: { key: string; label: string }[] = [
   })),
 ];
 
-export default function ReportsPanel() {
+export default function ReportsPanel({ completed = false, overdueOnly = false }: { completed?: boolean; overdueOnly?: boolean }) {
   const toast = useToast();
-  const [filter, setFilter] = useState("pending");
+  const [filter, setFilter] = useState(completed ? "resolved" : "pending");
+  const [kind, setKind] = useState<ReportRecord["targetKind"]>();
+  const [reason, setReason] = useState<ReportRecord["reason"]>();
+  const [overdue, setOverdue] = useState(overdueOnly);
+  const [today, setToday] = useState(completed);
+  const [oldest, setOldest] = useState(!completed);
+  const [page, setPage] = useState(1);
+  const [counts, setCounts] = useState({ total: 0, pages: 1 });
   const [reports, setReports] = useState<ReportRecord[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -63,9 +72,13 @@ export default function ReportsPanel() {
     setLoading(true);
     setError("");
     try {
-      const rows = await listAllReports(filter === "all" ? undefined : (filter as ReportStatus));
+      const rows = await reportQueue({
+        status: filter === "all" ? undefined : filter as ReportStatus, kind, reason, oldest, today, overdue, page,
+      });
       if (my !== loadSeq.current) return;
-      setReports(rows);
+      if (page > rows.pages) { setPage(rows.pages); return; }
+      setCounts({ total: rows.total, pages: rows.pages });
+      setReports(rows.items);
     } catch (err) {
       if (my !== loadSeq.current) return;
       setError(errText(err));
@@ -73,7 +86,7 @@ export default function ReportsPanel() {
     } finally {
       if (my === loadSeq.current) setLoading(false);
     }
-  }, [filter]);
+  }, [filter, kind, reason, oldest, today, overdue, page]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -84,15 +97,25 @@ export default function ReportsPanel() {
   const [auditFor, setAuditFor] = useState<string | null>(null);
   const [auditRows, setAuditRows] = useState<ReportAuditRow[] | null>(null);
 
+  const auditSeq = useRef(0);
+  const [auditError, setAuditError] = useState(false);
   const toggleAudit = async (id: string) => {
+    const token = ++auditSeq.current;
+    setAuditError(false);
     if (auditFor === id) { setAuditFor(null); setAuditRows(null); return; }
     setAuditFor(id);
     setAuditRows(null);
-    try { setAuditRows(await listReportAudit(id)); } catch { setAuditRows([]); }
+    try {
+      const rows = await listReportAudit(id);
+      if (auditSeq.current === token) setAuditRows(rows);
+    } catch { if (auditSeq.current === token) setAuditError(true); }
   };
 
-  const patchLocal = (id: string, status: ReportStatus) =>
-    setReports((list) => list?.map((r) => (r.id === id ? { ...r, status } : r)) ?? list);
+  const reload = () => {
+    auditSeq.current++;
+    setAuditFor(null);
+    void load();
+  };
 
   /** 仅改状态（处置 / 驳回）：B6 开对话框填双备注后确认 */
   const mark = (r: ReportRecord, status: "resolved" | "rejected") => {
@@ -102,18 +125,19 @@ export default function ReportsPanel() {
   };
 
   const confirmResolve = async () => {
-    if (!resolving) return;
+    if (!resolving || busyId) return;
     const { id, status } = resolving;
     const label = reportStatusMeta[status].label;
     setBusyId(id);
     try {
       await setReportStatus(id, status, { handleNote: noteInternal, resultNote: noteResult });
-      patchLocal(id, status);
+      reload();
       setResolving(null);
       toast.show(`已标记为「${label}」，举报人可在「我的举报记录」查看结论`, "success");
     } catch (err) {
       const msg = errText(err);
       // 冲突（另一管理员先处理）：提示最新结果并重拉，不重试旧动作
+      if (msg.includes("已被处理")) { setResolving(null); reload(); }
       toast.show(msg.includes("已被处理") ? msg : `操作失败：${msg}`, "error", () => void load());
     } finally {
       setBusyId(null);
@@ -130,18 +154,22 @@ export default function ReportsPanel() {
       !await confirmAction(isMsg ? "隐藏私信" : "删除内容",
         isMsg
           ? `将隐藏被举报的私信（双方聊天记录中均移除，保留审计痕迹），并把举报标记为「已处置」。确认继续？`
+          : r.targetKind === "post" ? "将帖子移入回收站并处置举报。帖子可在 30 天内恢复，确认继续？"
           : `将删除被举报的${label}，并把举报标记为「已处置」。删除后不可恢复，确认继续？`
       )
     ) return;
+    let acted = false;
     setBusyId(r.id);
     try {
       const outcome = await deleteReportTarget(r);
+      acted = true;
       await setReportStatus(r.id, "resolved");
-      patchLocal(r.id, "resolved");
+      reload();
       if (outcome === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
       else toast.show(isMsg ? `已隐藏${label}并标记为「已处置」` : `已删除${label}并标记为「已处置」`, "success");
     } catch (err) {
-      toast.show(`操作失败：${errText(err)}`, "error", () => void deleteAndResolve(r));
+      reload();
+      toast.show(acted ? "内容已处理或不存在，举报状态待核实，请刷新后查看" : "操作结果待核实：" + errText(err), "error");
     } finally {
       setBusyId(null);
     }
@@ -152,19 +180,34 @@ export default function ReportsPanel() {
       <p className="lm-meta" style={{ margin: 0 }}>
         用户举报的内容队列。「查看现场」跳转被举报内容所在帖；处置结果对举报人可见（我的 → 举报记录）。
       </p>
-      <ChipRow items={FILTERS} activeKey={filter} onChange={setFilter} ariaLabel="按处置状态筛选" />
+      <fieldset className="lm-flow-tools" disabled={!!busyId}>
+        <ChipRow items={FILTERS} activeKey={filter} onChange={key => { setFilter(key); setToday(false); setOverdue(false); setPage(1); }} ariaLabel="按处置状态筛选" />
+        <div className="lm-flow-row">
+          {filter === "pending" && <button aria-pressed={overdue} onClick={() => { setOverdue(!overdue); setPage(1); }}>等待满 24 小时</button>}
+          {filter === "resolved" && <button aria-pressed={today} onClick={() => { setToday(!today); setPage(1); }}>仅今日处置（UTC）</button>}
+          <ChoiceMenu label="举报对象" value={kind ?? ""} options={[{ value: "", label: "全部对象" }, { value: "post", label: "帖子" },
+            { value: "comment", label: "评论" }, { value: "message", label: "私信" }]}
+            onChange={value => { setKind(value as typeof kind || undefined); setPage(1); }} />
+          <ChoiceMenu label="举报原因" value={reason ?? ""} options={[{ value: "", label: "全部原因" },
+            ...reportReasons.map(item => ({ value: item.key, label: item.label }))]}
+            onChange={value => { setReason(value as typeof reason || undefined); setPage(1); }} />
+          <button aria-pressed={oldest} onClick={() => { setOldest(!oldest); setPage(1); }}>{oldest ? "最早优先" : "最新优先"}</button>
+          <button disabled={loading} onClick={reload}>刷新</button>
+        </div>
+      </fieldset>
 
-      {loading && !reports ? (
+      {loading ? (
         <SkeletonRows count={4} />
       ) : error ? (
         <ErrorBox title="举报列表加载失败" desc={error} onRetry={() => void load()} />
       ) : !reports?.length ? (
         <EmptyState
           icon={<IconFlag size={40} strokeWidth={1.5} />}
-          text={filter === "pending" ? "没有待处理的举报，队列清空" : "当前筛选下没有举报记录"}
+          text={!overdue && !kind && !reason && filter === "pending" ? "没有待处理的举报，队列清空" : "当前筛选下没有举报记录"}
         />
       ) : (
         <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
+          <li className="lm-meta" role="status">共 {counts.total} 条 · 第 {page} / {counts.pages} 页</li>
           {reports.map((r) => {
             const meta = reportStatusMeta[r.status];
             const busy = busyId === r.id;
@@ -181,8 +224,9 @@ export default function ReportsPanel() {
                   <span className={`lm-badge lm-badge--${meta.tone}`}>{meta.label}</span>
                 </div>
 
+                {r.status === "pending" && r.created && Date.now() - Date.parse(r.created) >= 86400000 && <strong className="lm-meta">已等待至少 24 小时</strong>}
                 {r.detail ? (
-                  <p className="lm-meta lm-admin-clamp2" style={{ margin: 0 }}>
+                  <p className="lm-meta lm-flow-wrap" style={{ margin: 0 }}>
                     补充说明：{r.detail}
                   </p>
                 ) : null}
@@ -194,7 +238,7 @@ export default function ReportsPanel() {
                 ) : null}
                 {auditFor === r.id ? (
                   <div className="lm-col" style={{ gap: 4 }}>
-                    {auditRows === null ? (
+                    {auditError ? <p role="alert">审计记录读取失败，请收起后重试</p> : auditRows === null ? (
                       <p className="lm-meta" style={{ margin: 0 }}>审计痕读取中…</p>
                     ) : auditRows.length === 0 ? (
                       <p className="lm-meta" style={{ margin: 0 }}>无审计痕（旧数据或落痕失败）。</p>
@@ -273,6 +317,11 @@ export default function ReportsPanel() {
         </ul>
       )}
 
+      {!loading && !error && counts.pages > 1 && <div className="lm-flow-row">
+        <button disabled={!!busyId || page <= 1} onClick={() => setPage(page - 1)}>上一页</button>
+        <span>第 {page} / {counts.pages} 页</span>
+        <button disabled={!!busyId || page >= counts.pages} onClick={() => setPage(page + 1)}>下一页</button>
+      </div>}
       {/* 私信上下文抽屉（批次12 Q3；模态单层——本面板唯一 Sheet，打开期间处置按钮 disabled） */}
       <MessageContextSheet
         open={ctxMsgId !== null}
@@ -280,13 +329,15 @@ export default function ReportsPanel() {
         onClose={() => setCtxMsgId(null)}
       />
       {resolving ? (
+        <Sheet open title={"举报编号 " + resolving.id} onClose={() => { if (!busyId) setResolving(null); }}>
         <div className="lm-card lm-card--pad lm-col" style={{ gap: 8 }}>
           <p className="lm-card__title" style={{ margin: 0 }}>
-            确认{reportStatusMeta[resolving.status].label}（内部备注与举报者结论分开）
+            {resolving.status === "rejected" ? "确认驳回举报" : "确认已处置"}（内部备注与公开结论分开）
           </p>
           <textarea
             className="lm-input"
             rows={2}
+            aria-label="内部处置备注"
             placeholder="内部处置备注（仅管理员可见，进审计表）"
             value={noteInternal}
             onChange={(e) => setNoteInternal(e.target.value)}
@@ -294,17 +345,19 @@ export default function ReportsPanel() {
           <textarea
             className="lm-input"
             rows={2}
+            aria-label="给举报者的结论"
             placeholder="给举报者的结论（我的举报记录可见；留空则只显状态）"
             value={noteResult}
             onChange={(e) => setNoteResult(e.target.value)}
           />
           <div className="lm-row" style={{ gap: 8 }}>
             <Button size="sm" variant="primary" loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
-              确认{reportStatusMeta[resolving.status].label}
+              {resolving.status === "rejected" ? "确认驳回" : "确认处置"}
             </Button>
-            <Button size="sm" variant="soft" onClick={() => setResolving(null)}>取消</Button>
+            <Button size="sm" variant="soft" disabled={!!busyId} onClick={() => setResolving(null)}>取消</Button>
           </div>
         </div>
+        </Sheet>
       ) : null}
     </div>
   );

@@ -193,3 +193,106 @@ it("厂商目录只补充同编号同名的站内档案，忽略同名以外的�
     }),
   ).toMatchObject([{ count: 1 }]);
 });
+
+function comparisonSetup() {
+  const items = records.map((r, i) => ({
+    ...r,
+    updated: "comparison",
+    grade: ["HG", "RG", "MG"][i],
+    name: ["HGCE 样品", "RG 样品", "MG 样品"][i],
+    productNo: String(1234567 + i),
+    priceJpy: ["2200", "3080", ""][i],
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: 3, items })),
+  );
+  return setup();
+}
+it("逐款保留指定型号，忽略误填等级和组内价格过滤，不能漏掉超支与无价档案", async () => {
+  const { run, session } = comparisonSetup();
+  const result = await run("search_models", {
+    budgetJpy: 2200,
+    groups: [
+      { target: "HGCE 样品", grade: "HGCE", maxJpy: 2200, offset: 30 },
+      { target: "RG 样品", grade: "RG", maxJpy: 2200 },
+      { target: "1234569", maxJpy: 2200 },
+      { target: "无此款", grade: "PG" },
+    ],
+  });
+  expect(result).toMatchObject([
+    { count: 1 },
+    { count: 1 },
+    { count: 1 },
+    { count: 0 },
+  ]);
+  expect(session.missing).toEqual(["无此款"]);
+  await run("compare_models", { keys: ["K1"], online: false });
+  expect(session.citations.map((c) => c.title)).toEqual([
+    "HGCE 样品",
+    "RG 样品",
+    "MG 样品",
+  ]);
+  expect(session.required.size).toBe(3);
+  expect(session.eligible("S1")).toBe(true);
+  expect(session.eligible("S2")).toBe(false);
+  expect(session.eligible("S3")).toBe(false);
+  expect(session.budgetStatus("S2")).toContain("880");
+  expect(session.budgetStatus("S3")).toContain("未知");
+  expect(session.comparisonFact(session.citations[1])).toContain("3080");
+});
+it("普通价格统计仍过滤超预算和未标价档案", async () => {
+  const { run } = comparisonSetup();
+  expect(
+    await run("search_models", { groups: [{ maxJpy: 2200 }], stats: true }),
+  ).toMatchObject([{ count: 1 }]);
+});
+it("对比引用遗漏时补齐事实，不能把超预算档案设为首选卡片", async () => {
+  const { session } = comparisonSetup();
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "search_models",
+      args: {
+        budgetJpy: 2000,
+        groups: [{ target: "HGCE 样品" }, { target: "RG 样品" }],
+      },
+    }),
+    JSON.stringify({
+      action: "compare_models",
+      args: { keys: ["K1"], online: false },
+    }),
+    "PICK=S1\nHGCE 样品 [S1] 已超预算。",
+  ];
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        if (!req.json) {
+          const msg = req.messages.at(-1)!.content;
+          expect(msg).toContain("超预算 1080 日元");
+          expect(msg).toContain("超预算 200 日元");
+        }
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const event of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "预算2000日元，比这两款" },
+    ],
+  })) {
+    if (event.type === "text_delta") text += event.text;
+  }
+  expect(text).toContain("RG 样品 [S2]，参考价 3080 日元，超预算 1080 日元");
+  expect(text).toContain("HGCE 样品 [S1]");
+  expect(session.pick).toBe("");
+});

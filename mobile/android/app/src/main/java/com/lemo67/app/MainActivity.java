@@ -60,6 +60,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(LemoPush.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         applyWindowInsets();
@@ -107,7 +108,11 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
 
         webView.setBackgroundColor(Color.parseColor("#FAFAFA"));
+        // Android 边缘拉伸会带动网页内 fixed 导航一起移动。
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = webView.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " LemoAndroid/"
+                + BuildConfig.VERSION_CODE + "/" + BuildConfig.VERSION_NAME);
         // target=_blank 仍需多窗口回调，但只能由 LemoWebChromeClient 的用户手势路径打开。
         settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -171,7 +176,22 @@ public class MainActivity extends BridgeActivity {
                 .start();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openInbox();
+    }
+
+    private void openInbox() {
+        if (!LemoMessages.OPEN.equals(getIntent().getAction()) || bridge == null) return;
+        WebView view = bridge.getWebView();
+        if (view == null || !LemoSecurityPolicy.isBridgeOrigin(view.getUrl())) return;
+        getIntent().setAction(null);
+        view.loadUrl("https://lemo67.com/messages");
+    }
+
     public void onWebPageFinished() {
+        openInbox();
         hideSplash();
         checkVersionOnce();
     }
@@ -193,12 +213,12 @@ public class MainActivity extends BridgeActivity {
                 AlertDialog.Builder builder = new AlertDialog.Builder(MainActivity.this)
                         .setTitle("发现新版本")
                         .setMessage("当前版本 " + BuildConfig.VERSION_NAME
-                                + "，Alpha 渠道最新版本 " + manifest.latestVersionCode
-                                + "。建议更新后再继续验收。")
-                        .setPositiveButton("去下载", (dialog, which) -> {
-                            if (!updateUrl.isEmpty()) openExternalUrl(updateUrl);
-                        })
+                                + "，可用更新的构建号为 " + manifest.latestVersionCode
+                                + "。")
                         .setNegativeButton("稍后", null);
+                if (!updateUrl.isEmpty() && !updateUrl.equals(feedbackUrl)) {
+                    builder.setPositiveButton("查看更新", (dialog, which) -> openExternalUrl(updateUrl));
+                }
                 if (!feedbackUrl.isEmpty()) {
                     builder.setNeutralButton("问题反馈", (dialog, which) -> openExternalUrl(feedbackUrl));
                 }

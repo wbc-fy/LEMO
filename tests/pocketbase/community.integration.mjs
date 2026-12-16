@@ -87,6 +87,30 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await alice.update("users", aid, { name: before.name });
   });
 
+  await t.test("注销只允许本人验证当前密码，旧删除接口不可绕过", async () => {
+    const leaving = await account("int_close_me");
+    const uid = idOf(leaving);
+    const route = "/api/lemo/account/close";
+    const body = { accountId: uid, confirm: "注销账号", password };
+    const record = "/api/collections/users/records/" + uid;
+    assert.equal((await guest.request("POST", route, body)).status, 401);
+    assert.equal((await leaving.request("DELETE", record)).status, 403);
+    for (const invalid of [{ accountId: idOf(alice) }, { confirm: "" }, { password: "wrong" }]) {
+      assert.equal((await leaving.request("POST", route, { ...body, ...invalid })).status, 400);
+    }
+    assert.equal((await admin.request("POST", route, { ...body, accountId: idOf(admin) })).status, 403);
+    const banned = await account("int_close_banned");
+    await superuser.update("users", idOf(banned), { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
+    // 封禁会立即轮换令牌，先由认证中间件拒绝。
+    assert.equal((await banned.request("POST", route, { ...body, accountId: idOf(banned) })).status, 401);
+    assert.equal((await superuser.get("users", idOf(banned))).isBanned, true);
+    assert.equal((await superuser.get("users", uid)).id, uid);
+    assert.equal((await leaving.request("POST", route, body)).body.closed, true);
+    assert.equal((await superuser.request("GET", record)).status, 404);
+    assert.equal((await leaving.request("POST", route, body)).status, 401);
+    assert.equal((await superuser.get("users", idOf(alice))).id, idOf(alice));
+  });
+
   let sequence = 0;
   function newPart(values = {}) {
     const data = {

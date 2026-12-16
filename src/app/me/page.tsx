@@ -21,6 +21,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import GrowthCard from "@/features/profile/GrowthCard";
 import TopBar from "@/components/ui/TopBar";
 import Sheet from "@/components/ui/Sheet";
 import RecentShelf from "./RecentShelf";
@@ -37,7 +38,9 @@ import {
   IconBell,
   IconHeart,
   IconHelp,
+  IconInfo,
   IconMail,
+  IconGear,
   IconShield,
   IconGrid,
   IconSpark,
@@ -73,10 +76,16 @@ interface Row {
   extra?: string;
 }
 
+const supportRows: Row[] = [
+  { icon: IconShield, label: "隐私与账号", href: "/me/privacy", extra: "搜索记录与注销" },
+  { icon: IconInfo, label: "关于乐模", href: "/about", extra: "版本与协议" },
+  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+];
+
 const accountRows = (isAdmin: boolean): Row[] => [
   ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+  ...supportRows,
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
 ];
 
@@ -172,10 +181,14 @@ export default function MePage() {
     <>
       <TopBar>
         {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
+        <Link className="lm-settings-link" href="/me/settings" aria-label="设置"><IconGear size={22} /></Link>
       </TopBar>
       <div className="lm-page lm-me">
         {loggedOut ? (
-          <LoginPrompt title="登录后查看「我的」" />
+          <>
+            <LoginPrompt title="登录后查看「我的」" />
+            {renderRows(supportRows, "服务与支持")}
+          </>
         ) : !ready ? (
           <div className="lm-me__loading" role="status" aria-label="正在加载个人资料">
             <SkeletonRows count={1} />
@@ -183,7 +196,10 @@ export default function MePage() {
             <SkeletonRows count={3} />
           </div>
         ) : !user ? (
-          <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
+          <>
+            <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
+            {renderRows(supportRows, "服务与支持")}
+          </>
         ) : (
           <>
             <div className="lm-me__profile">
@@ -237,6 +253,7 @@ export default function MePage() {
               </nav>
 
             </section>
+            {apiConfig.backend !== "mock" && <GrowthCard key={"growth-" + user.id} owner={user.id} />}
             <RecentShelf key={user.id} ownerId={user.id} handle={user.handle} />
             </div>
             <div className="lm-me__manage">

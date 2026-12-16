@@ -243,6 +243,7 @@ export const HOME_SEARCH_EVENT = "lemo:home-search";
 
 /* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
 export const storageKeys = {
+  searchPaused: "lemo.search.paused.v1",
   /** 「我的笔记」同标签页的返回位置，按账号隔离。 */
   myPostsPositionPrefix: "lemo.my-posts.position.",
   /** 用户自行添加的实体藏品 */
@@ -310,7 +311,7 @@ export const mascotConfig = {
   dragThresholdPx: 6,
   /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
    *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
-  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit", "/me/privacy", "/me/settings", "/about"],
   welcomeText: "我是小乐，点我一下试试？",
   hintText: "点我，聊两句",
   /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */

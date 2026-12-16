@@ -102,7 +102,8 @@ describe("评论限流：独立原子计数表（moderation）", () => {
     expect(() => handlerOf(hook(), "onRecordCreateRequest")(e.e)).toThrow();
     expect(e.nextCount()).toBe(0);
     const buckets = app.queries.map((q) => q.params.b);
-    expect(buckets).toEqual(["comment:user:u1", "comment:target:p1"]);
+    expect(buckets).toEqual(["comment:user:u1", "comment:target:p1", "risk:blocked"]);
+    expect(queryFor(app, "risk:blocked")?.params.b).toBe("risk:blocked");
     const target = queryFor(app, "comment:target:p1")!;
     expect(target.params.limit).toBe(60);
     assertWindowStart(target.params.w, 3600);

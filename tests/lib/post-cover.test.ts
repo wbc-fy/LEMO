@@ -58,3 +58,17 @@ it("列表使用真实记录 ID，详情图和原图保留原地址", () => {
   expect(post.photoFull).toContain("/api/files/posts/" + id + "/" + file);
   expect(post.photoLg).toBe(post.photoFull);
 });
+
+it("协商缓存仅在源站确认可读后返回空体，撤回不可继续命中", async () => {
+  const name = "cached.webp";
+  vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(original).mockImplementationOnce(original)
+    .mockResolvedValueOnce(new Response(null, { status: 404 })));
+  const tag = (await get(name)).headers.get("etag")!;
+  expect(tag).toBeTruthy();
+  const conditional = () => GET(new Request("http://localhost/", { headers: { "if-none-match": "W/" + tag } }),
+    { params: Promise.resolve({ id, file: name }) });
+  const hit = await conditional();
+  expect(hit.status).toBe(304);
+  expect(hit.body).toBeNull();
+  expect((await conditional()).status).toBe(302);
+});
