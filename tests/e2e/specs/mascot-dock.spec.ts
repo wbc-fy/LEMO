@@ -1,4 +1,6 @@
 import { expect, test } from "../support/fixtures";
+import { loginAs } from "../support/helpers";
+import { state } from "../support/state";
 
 test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({page})=>{
   await page.setViewportSize({width:390,height:820});
@@ -32,4 +34,62 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
   await page.setViewportSize({width:1280,height:820});
   await expect(root).toHaveCSS("width","112px");
   await expect.poll(async()=> (await root.boundingBox())?.x).toBe(1168);
+});
+
+for (const width of [390, 1280]) {
+  test(`小乐全站显示，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const pet = page.locator(".lm-mascot__pet");
+    await page.goto("/login");
+    await expect(pet).toBeVisible();
+    await loginAs(page, state.accounts.alice);
+    // 隔离环境默认关闭 AI 服务，仅启用输入框，不发起模型请求。
+    await page.route("**/api/agent/state", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), enabled: true } });
+    });
+    for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish", "/agent"]) {
+      await page.goto(path);
+      expect(new URL(page.url()).pathname).toBe(path);
+      await expect(pet).toBeInViewport();
+      await pet.click({ trial: true });
+    }
+    const composer = page.locator(".lm-agentcomposer__input");
+    await expect(composer).toBeVisible();
+    const box = (await pet.boundingBox())!;
+    expect(box.y + box.height).toBeLessThan((await composer.boundingBox())!.y);
+    await pet.click();
+    await page.getByRole("button", { name: "聊两句", exact: true }).click();
+    await expect(composer).toBeFocused();
+    await pet.click();
+    await page.getByRole("button", { name: "收起小乐", exact: true }).click();
+    await expect(pet).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "唤回桌宠" })).toBeVisible();
+    await page.goto("/me/settings");
+    const toggle = page.getByRole("switch", { name: /小乐悬浮入口/ });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(pet).toHaveCount(0);
+    await toggle.click();
+    await expect(pet).toBeVisible();
+    await page.goto("/about");
+    await expect(pet).toBeVisible();
+  });
+}
+
+test("偏好无法保存时，仍能当场收起和唤回小乐", async ({ page }) => {
+  await page.addInitScript(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "lemo.mascot.enabled") throw new DOMException("Blocked", "SecurityError");
+      save.call(this, key, value);
+    };
+  });
+  await page.goto("/about");
+  const pet = page.locator(".lm-mascot__pet");
+  await pet.click();
+  await page.getByRole("button", { name: "收起小乐", exact: true }).click();
+  await expect(pet).toHaveCount(0);
+  await page.getByRole("button", { name: /唤回小乐/ }).click();
+  await expect(pet).toBeVisible();
 });
