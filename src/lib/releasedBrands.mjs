@@ -112,5 +112,6 @@ export const releasedBrands = [
   "APEX",
   "WAVE",
   "I8 Toys",
-  "Mastermind Creations"
+  "Mastermind Creations",
+  "PlayToy"
 ];
