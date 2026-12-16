@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DealerPrices from "./DealerPrices";
 import PriceChart from "./PriceChart";
 import { pb } from "@/lib/pocketbase";
 import { currentHour, dailyPrices, dateLabel, dayStart, markets, platforms, type Quote } from "@/lib/kitPrices";
@@ -89,7 +90,9 @@ export default function KitPrices({ id }: { id: string }) {
   const recent = rows?.filter(row => row.hour < today) ?? [];
   const past = [...recent, ...(older ?? [])];
 
-  return <section className="lm-product-panel lm-prices" id="kit-prices">
+  return <>
+    <DealerPrices id={id} today={today} stamp={stamp} />
+    <section className="lm-product-panel lm-prices" id="kit-prices">
     <div className="lm-library-head"><h2>各平台最低价</h2><span>每日更新</span></div>
     {rows == null ? <p role="status">{rows === null ? "报价暂时无法加载" : "正在加载报价…"}</p> : <>
       <dl>{platforms.map(m => <div key={m}>
@@ -109,5 +112,6 @@ export default function KitPrices({ id }: { id: string }) {
         {older === undefined ? <p>正在加载更早记录…</p> : older === null ? <p>更早的价格暂时无法加载</p> : !past.length && <p>暂无历史报价</p>}
       </details>
     </>}
-  </section>;
+    </section>
+  </>;
 }

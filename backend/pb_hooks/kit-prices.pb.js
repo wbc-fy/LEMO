@@ -27,7 +27,7 @@ cronAdd("kit_prices_daily", "5 16 * * *", () => {
       if (!variant || !/^\d+(\.\d{1,2})?$/.test(String(variant.price))) throw new Error();
       const cents = Math.round(Number(variant.price) * 100);
       if (!Number.isSafeInteger(cents) || cents < 1 || !(Number(variant.quantity) > 0) ||
-          /定金|订金|尾款|预售|预定|二手|补款/.test([data.title,variant.properties_name].join(" "))) continue;
+          /定金|订金|尾款|预[定订售购约]|二手|补款|意向金|订购|订货|先行款/.test([data.title,variant.properties_name].join(" "))) continue;
       const prices = quotes.get(kit) || {};
       prices[platform] = Math.min(prices[platform] || cents, cents);
       quotes.set(kit, prices);
@@ -46,4 +46,13 @@ cronAdd("kit_prices_daily", "5 16 * * *", () => {
 cronAdd("kit_prices_public", "*/5 * * * *", () => {
   const dir=$os.getenv("LEMO_PRICE_DIR");
   if (dir) require(__hooks+"/_kitprices.js").importFeed($app,dir,Math.floor(Date.now()/3600000));
+});
+
+routerAdd("GET","/api/lemo/kit-dealers",e=>{
+  const kit=String((e.requestInfo().query || {}).kit || "");
+  if (!/^[a-z0-9]{15}$/.test(kit)) return e.json(400,{error:"模型编号无效"});
+  const dir=$os.getenv("LEMO_PRICE_DIR");
+  const hour=Math.floor((Date.now()/3600000+8)/24)*24-8;
+  const rows=dir ? require(__hooks+"/_kitprices.js").dealers(dir,hour,kit) : [];
+  return e.json(200,{hour,rows});
 });

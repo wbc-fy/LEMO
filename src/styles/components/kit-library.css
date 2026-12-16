@@ -418,3 +418,14 @@
 .lm-price-plot i { position: absolute; transform: translate(-50%,-50%); width: var(--lemo-space-1); aspect-ratio: 1; background: currentColor; border-radius: 50%; }
 .lm-price-plot i[data-active="true"] { width: var(--lemo-space-2); outline: 2px solid var(--lemo-surface); z-index: 1; }
 .lm-price-axis { position: absolute; white-space: nowrap; width: max-content; right: calc(100% + var(--lemo-space-2)); transform: translateY(-50%); color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
+
+.lm-dealers { min-width: 0; font-size: var(--lemo-fs-aux); font-variant-numeric: tabular-nums; }
+.lm-dealers h3, .lm-dealers summary { font-size: var(--lemo-fs-aux); font-weight: 600; line-height: var(--lemo-touch-min); }
+.lm-dealers summary { cursor: pointer; }
+.lm-dealers ul { list-style: none; margin: 0; padding: 0; }
+.lm-dealers li { border-top: 1px solid var(--lemo-border); padding-bottom: var(--lemo-space-2); }
+.lm-dealers li a, .lm-dealers li div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lemo-space-2); overflow-wrap: anywhere; }
+.lm-dealers li a { justify-content: space-between; min-height: var(--lemo-touch-min); }
+.lm-dealers li a span:last-child { text-decoration: underline; }
+.lm-dealers p, .lm-dealers li div span { color: var(--lemo-text-secondary); }
+.lm-dealers p { font-size: var(--lemo-fs-meta); margin: var(--lemo-space-2) 0 0; }

@@ -56,3 +56,19 @@ it("快照合并同一天多平台最低价，跳过过期和非法报价，重�
   expect(writes).toBe(1);
   expect(record).toEqual({kit,hour:16,jd:16000,pinduoduo:19500,taobao:20000});
 });
+
+it("经销商只读接口只返回当天同款、合规平台链接和展示字段",()=>{
+  const kit=targets[0].kit;
+  const base={kit,shop:"模型店",label:"优惠价",referenceCents:2700,preorder:{deposit:2700,private:"隐私"},url:"https://tao.hooos.com/goods_123.html"};
+  const read=runInNewContext(readFileSync("backend/pb_hooks/_kitprices.js","utf8")+"\nmodule.exports.dealers",{
+    module:{},toString:String,$os:{readFile:(path:string)=>JSON.stringify({version:3,hour:16,references:path.includes("guides-") ?
+      [base,{...base,kit:"other"},{...base,url:"javascript:alert(1)"},{...base,reason:"待确认"}] :
+      [{...base,platform:"jd",url:"https://item.m.jd.com/product/123.html"},{...base,platform:"jd",url:"https://item.m.jd.com.evil/product/123.html"}]})},
+  });
+  expect(read(".",40,kit)).toEqual([]);
+  const rows=read(".",16,kit);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].preorder).toEqual({deposit:2700,total:0,balance:0,ship:""});
+  expect(rows[1].platform).toBe("jd");
+  expect(extract(targets[0],"jd",{...sample,body:"预订 立即购买"})).toHaveProperty("reason");
+});

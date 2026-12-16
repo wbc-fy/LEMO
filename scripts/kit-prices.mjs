@@ -124,7 +124,7 @@ async function run() {
     const file = "guides-"+started+".json";
     try {
       const cached = JSON.parse(await readFile(resolve(dir,file),"utf8"));
-      if (cached.version===2 && cached.hour===started && Array.isArray(cached.references)) {
+      if (cached.version===3 && cached.hour===started && Array.isArray(cached.references)) {
         references=cached.references;
         guideTime=cached.at;
       }
@@ -134,8 +134,8 @@ async function run() {
       guideTime=new Date().toISOString();
     }
     references=review(references);
-    await save(file,{version:2,hour:started,at:guideTime,references});
-    console.table(references.map(({kit,shop,label,referenceCents,reason})=>({kit,shop,label,参考元:referenceCents/100 || reason})));
+    await save(file,{version:3,hour:started,at:guideTime,references});
+    console.table(references.map(({kit,shop,label,referenceCents,reason,preorder})=>({kit,shop,label:preorder?"预订页标价":label,参考元:referenceCents/100 || reason})));
   }
   for (const platform of name ? [name] : Object.keys(platforms)) {
     try { await collect(platform,rows,started,check,references); }

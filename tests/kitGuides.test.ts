@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { accessCheck, parseGuide, shortlist, review } from "../scripts/lib/kit-guides.mjs";
+import { accessCheck, parseGuide, shortlist, review, preorderInfo } from "../scripts/lib/kit-guides.mjs";
 import { targets } from "../scripts/lib/kit-market.mjs";
 
 const html = `<meta property="product:price:amount" content="199.5">
@@ -59,4 +59,20 @@ it("混售、异版不取最低价，同店不同推广地址只计一次",()=>{
     {...base,title:base.title+" 极限爆发版",referenceCents:13200},
     {...base,kit:"bandai002583176",title:"万代 MGEX 1/100 高达露娜扎古红蓝异端嫣红强袭自由高达2.0",referenceCents:24300}]);
   expect(rows.filter((r:{referenceCents?:number})=>r.referenceCents)).toEqual([base]);
+});
+
+it("预订金额分开标注，页面优惠截止日期不能当作出货时间",()=>{
+  expect(preorderInfo("预订 定金30元 尾款170元 全款200元 预计2027年4月出货",3000))
+    .toEqual({deposit:3000,balance:17000,total:20000,ship:"2027年4月"});
+  expect(preorderInfo("预定 预计发货时间：2027年5月下旬",3000)).toEqual({ship:"2027年5月下旬"});
+  expect(preorderInfo("预订 12月31日优惠结束",2700)).toEqual({});
+  expect(preorderInfo("尾款专拍",9000)).toEqual({balance:9000});
+  expect(preorderInfo("预定 定金10元抵50元",1000)).toEqual({});
+  expect(preorderInfo("整盒现货",19900)).toBeUndefined();
+  const page=html.replace("现货","定金预定");
+  const parsed=parseGuide(target,page);
+  expect(parsed).toMatchObject({preorder:{deposit:19950}});
+  const row={kit:"cnmodel00000004",...parsed};
+  expect(review([row,{...row,url:"另一地址"},{...row,preorder:{deposit:19950,ship:"2027年3月"}}])).toHaveLength(2);
+  expect(parseGuide(target,page.replace("预定","预定已截单"))).toHaveProperty("reason");
 });

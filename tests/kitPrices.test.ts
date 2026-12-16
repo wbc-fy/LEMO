@@ -29,6 +29,7 @@ describe("模型每日最低价",()=>{
       getString:(k:string)=>({platform:sku==="7"?"jd":"taobao",kit:"a",item:sku==="2"?"1":sku,sku}[k]),
     }));
     runInNewContext(readFileSync("backend/pb_hooks/kit-prices.pb.js","utf8"),{
+      routerAdd:(method:string,path:string)=>expect([method,path]).toEqual(["GET","/api/lemo/kit-dealers"]),
       cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_daily"){expect(_time).toBe("5 16 * * *");run();}},
       __hooks:".", require:()=>({merge:(_:unknown,_hour:number,kit:string,prices:object)=>saved.push({kit,...prices})}),
       $os:{getenv:()=>"test"},

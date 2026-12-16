@@ -1,9 +1,10 @@
 // 先从少量有明确版本特征的模型开始。关键词全部命中，排除词任意命中就跳过。
 export const targets = [
   { kit:"bandai002316367", query:"万代 MG 1/100 自由高达 2.0", omit:["正义","强袭","MGEX","限定","透明","电镀"], jd:["https://item.m.jd.com/product/12187292857.html"] },
-  { kit:"bandai002583176", query:"万代 MGEX 1/100 强袭自由高达", omit:["扎古","异端","嫣红","2.0","限定","透明","电镀"] },
+  { kit:"bandai002583176", query:"万代 MGEX 1/100 强袭自由高达", omit:["非凡","扎古","异端","嫣红","2.0","限定","透明","电镀"] },
   { kit:"cnmodel00000029", query:"摩动核 MNP-XH04 哪吒", omit:["金属色","佛怒红莲","限定","透明","电镀"] },
   { kit:"cnmodel00000004", query:"和模线 超限零点 拳击手 巴奇", omit:["塔斯提尔","孤影","离民众","极限爆发","曜夜","黑色","限定"] },
+  { kit:"autof7369a231e9", query:"万代 HG 1/144 阿斯塔隆", omit:["赫米特","哈米特","HC版","限定","改装","透明","电镀"] },
 ];
 
 export const platforms = {
@@ -19,11 +20,14 @@ export const platforms = {
 };
 
 const normalize = s => s.normalize("NFKC").toUpperCase().replace(/[\s·-]/g,"");
-export function matches(target, title) {
+export const preorderPattern = /预[定订售购约]|[订定]金|尾款|补款|意向金|订购|订货|截单|先行款/;
+
+export function matches(target, title, allowPreorder = false) {
   const text = normalize(title);
   return target.query.split(" ").every(part => text.includes(normalize(part))) &&
     !target.omit.some(part=>text.includes(normalize(part))) &&
-    !/预[定订售]|[订定]金|尾款|补款|二手|散货|水[贴帖]|支架|配件|改件|补件|替换|特效|代工|成品|空盒|盲盒|福袋|非万代|适用|专用|套装|组合|租赁|瑕疵|损盒|多款|随机|包邮补差|改色|配色|喷涂|千手改|光翼|外甲|翻模|高仿/.test(text);
+    (allowPreorder || !preorderPattern.test(text)) &&
+    !/二手|散货|水[贴帖]|支架|配件|改件|补件|替换|特效|代工|成品|空盒|盲盒|福袋|非万代|适用|专用|套装|组合|租赁|瑕疵|损盒|多款|随机|包邮补差|改色|配色|喷涂|千手改|光翼|外甲|翻模|高仿/.test(text);
 }
 
 // 只重建平台自己的商品页地址，不保留跟踪参数或跳转链接。
@@ -55,7 +59,7 @@ export function blocked(url, text) {
 }
 
 export function extract(target, platform, {title,prices,body,multi}) {
-  if (!matches(target,title)) return {reason:"型号或版本不符"};
+  if (!matches(target,title) || preorderPattern.test(body)) return {reason:"型号或版本不符"};
   if (platform!=="jd" && (multi || /选择规格|请选择款式|多种规格|颜色分类|选择款式|选择商品规格/.test(body))) return {reason:"多规格待核对"};
   if (/已售罄|已下架|暂无报价|无货|到货通知|暂时缺货|预售中|暂不销售/.test(body) ||
       !/现货|有货|加入购物车|立即购买|发起拼单|单独购买/.test(body)) return {reason:"未确认在售"};
