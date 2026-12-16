@@ -109,5 +109,6 @@ export const releasedBrands = [
   "YOLOPARK",
   "Youtooz",
   "大漫匠",
-  "APEX"
+  "APEX",
+  "WAVE"
 ];
