@@ -69,7 +69,7 @@ export default function ModPartDiscoveryFilterSheet({
               );
             })}
           </div>
-          <p className="lm-filter-sheet__hint">未选择表示全部品类，可多选</p>
+          <p className="lm-filter-sheet__hint">可多选</p>
         </section>
 
         <div className="lm-filter-sheet__actions">

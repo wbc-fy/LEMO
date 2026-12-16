@@ -823,7 +823,7 @@ export default function ThreadSection({
             ) : (
               <EmptyState
                 icon={<IconComment size={40} strokeWidth={1.5} />}
-                text={onlyOp ? "作者还没有参与讨论" : "还没有评论，来说说你的看法"}
+                text={onlyOp ? "作者还没有参与讨论" : "暂无评论"}
               />
             )}
           </section>

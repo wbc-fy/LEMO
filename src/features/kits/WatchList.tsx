@@ -51,8 +51,7 @@ export default function WatchList() {
         <Link href="/kits">逛资料库 <IconChevronRight size={15} /></Link>
       </header>
       {!wishes.length && key && <div className={s.empty}>
-        <IconBell size={28} /><strong>先挑一款喜欢的模型</strong>
-        <p>在型号详情点「想买」，就能在这里找到它。</p>
+        <IconBell size={28} /><strong>暂无想买的模型</strong>
         <Link className="lm-btn lm-btn--soft" href="/kits">去挑模型</Link>
       </div>}
       {wishes.some(item => item.scheduled) && <p>开启提醒后，首页会在发售前 7 天内和发售当天提示。日期以厂商公告为准。</p>}

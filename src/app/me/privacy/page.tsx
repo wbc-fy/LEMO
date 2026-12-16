@@ -73,7 +73,7 @@ export default function PrivacyPage() {
           </button>
           <button className="lm-list-item" onClick={() => void changeHistory("clear")}>清空搜索记录</button>
         </div>
-        <p className="lm-meta">同时管理全站搜索和改件搜索。关闭后不再保存新词，浏览器访问历史需单独管理。</p>
+        <p className="lm-meta">含全站和改件搜索，不含浏览器历史。</p>
       </section>
       {account && <section>
         <h2>公开资料与互动</h2>

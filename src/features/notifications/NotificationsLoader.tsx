@@ -199,7 +199,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
       </div>
       {page && <div className="lm-flow-row">
         <button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>只看未读</button>
-        <span className="lm-meta" role="status">已加载 {rows.length} 条，未读 {unreadRows.length} 条</span>
+        {unreadRows.length > 0 && <span className="lm-meta" role="status">{unreadRows.length} 条未读</span>}
       </div>}
       {page && (updates || initialError) ? (
         <div className="lm-notify__updates">
@@ -212,7 +212,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
         <>
           {groups.length === 0 ? (
             <EmptyState icon={<IconBell size={32} aria-hidden />}
-              text={unreadOnly ? (page.next ? "当前页没有未读通知，可加载更早通知" : "没有未读通知") : filter === "all" ? "暂时没有通知" : "暂时没有这一类通知"} />
+              text={unreadOnly ? (page.next ? "暂无未读，可加载更早通知" : "没有未读通知") : filter === "all" ? "暂时没有通知" : "暂时没有这一类通知"} />
           ) : groups.map(({ label, key, items }) => (
             <section className="lm-notify__group" key={key} aria-label={label}>
               <h2>{label}</h2>

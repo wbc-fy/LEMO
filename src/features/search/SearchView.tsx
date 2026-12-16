@@ -439,9 +439,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
                   ))}
                 </div>
               </>
-            ) : (
-              <p className="lm-meta">搜索改件、设计师、笔记与模型</p>
-            )}
+            ) : null}
           </div>
         ) : (
           /* 点任一结果 = 完成一次搜索：离开前把当前词写进本机历史（提交按钮之外的第二条入口） */

@@ -21,7 +21,6 @@ export default function ScaleCalculator() {
   return (
     <section className="lm-tool-card" id="tool-scale" tabIndex={-1} aria-labelledby="tool-scale-title">
       <h3 className="lm-tool-card__title" id="tool-scale-title">比例计算器</h3>
-      <p className="lm-tool-card__hint">输入真实高度/长度（毫米），换算模型尺寸。</p>
       <label className="lm-tool-card__label" htmlFor="tool-scale-real">真实尺寸（mm）</label>
       <input
         id="tool-scale-real"

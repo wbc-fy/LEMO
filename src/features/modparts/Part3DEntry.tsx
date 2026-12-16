@@ -41,7 +41,6 @@ export default function Part3DEntry({
         <span className="lm-work__entry-icon" aria-hidden><IconBuild size={20} strokeWidth={1.7} /></span>
         <span className="lm-work__entry-main">
           <span className="lm-work__entry-title">在线 3D 体验</span>
-          <span className="lm-meta">自由旋转，查看零件细节</span>
         </span>
         <IconChevronRight size={16} aria-hidden />
       </button>

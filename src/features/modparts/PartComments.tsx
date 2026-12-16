@@ -176,7 +176,7 @@ export default function PartComments({ partId, initialCount }: { partId: string;
         <ErrorBox title="评论加载失败" onRetry={() => setLoadAttempt((attempt) => attempt + 1)} />
       ) : null}
       {loadStatus === "ready" && comments.length === 0 ? (
-        <p className="lm-meta">还没有评论，来说点什么。</p>
+        <p className="lm-meta">暂无评论</p>
       ) : null}
 
       {comments.length ? (

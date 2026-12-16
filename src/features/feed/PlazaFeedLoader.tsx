@@ -212,10 +212,10 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
   const card = (post: Post, i: number) => <div className="lm-recommended" key={post.id}>
     <NoteCard post={post} eager={i < 2} />
     {taste.mode === "推荐" && <button className="lm-recommended__more" aria-label={"调整推荐 " + post.title}
-      onClick={() => setTarget(post)}><IconMore size={17} /></button>}
+      onClick={() => setTarget(post)}><IconMore size={18} /></button>}
   </div>;
   if (items.length === 0 && !hasMore && !error && !adjusted) {
-    if (hideAds && data.items.length) return <EmptyState text="本页推广已隐藏，可在设置中调整浏览偏好" />;
+    if (hideAds && data.items.length) return <EmptyState text="已隐藏推广" />;
     if (picks && !kwKey) return <WaterfallFeed>{picks}</WaterfallFeed>;
     return (
       <EmptyState
@@ -233,27 +233,24 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
   }
 
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
+    <div className="lm-col lm-plaza">
       {target && <FeedbackSheet post={target} feedback={feedback} tag={taste.tag} close={() => setTarget(undefined)}
         choose={(field, value) => {
           save(feedbackChange(feedback, field, value));
           setTarget(undefined);
         }} />}
       {onTaste && (items.length > 0 || adjusted) && <div className="lm-flow-tools">
-        <div className="lm-flow-row" role="group" aria-label="发现排序">
+        <div className="lm-flow-row lm-plaza__sort" role="group" aria-label="发现排序">
           {(["推荐", "最新", "讨论"] as const).map(mode =>
             <button key={mode} aria-pressed={taste.mode === mode} onClick={() => onTaste({ ...taste, mode })}>{mode}</button>)}
           {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
-            <ChoiceMenu label="优先推荐话题" value={taste.tag} onChange={tag => onTaste({ ...taste, tag })}
+            <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => onTaste({ ...taste, tag })}
               options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
-                .map(tag => ({ value: tag, label: "优先 #" + tag }))]} />
+                .map(tag => ({ value: tag, label: "#" + tag }))]} />
           )}
         </div>
         {undo && <div className="lm-flow-row"><button onClick={undo}>撤销上次调整</button></div>}
-        {!items.length && <p className="lm-meta">当前推荐没有可见作品，可切换到最新或在设置中重置偏好。</p>}
-        <p className="lm-meta" role="status">{taste.mode === "推荐" ?
-          "每页综合新鲜度、互动和话题偏好，尽量错开同一作者" :
-          taste.mode === "最新" ? "按发布时间浏览，本机投稿优先" : "每页优先展示评论多的作品"}</p>
+        {!items.length && <p className="lm-meta">暂无推荐，试试「最新」</p>}
       </div>}
       <WaterfallFeed>
         {items.slice(0,4).map(card)}
@@ -267,12 +264,12 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
       ) : hasMore ? (
         <div ref={footer} aria-busy={loadingMore}>
           <Button variant="soft" block loading={loadingMore} onClick={() => void loadMore()}>
-            加载更多（第 {data.page} / {data.totalPages} 页）
+            加载更多
           </Button>
         </div>
       ) : data.paged && data.totalPages > 1 ? (
         <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-          已全部加载（共 {data.totalItems} 条）
+          到底了
         </p>
       ) : null}
     </div>

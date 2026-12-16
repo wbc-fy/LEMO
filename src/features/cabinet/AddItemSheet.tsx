@@ -431,7 +431,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
                   <SearchInput value={tagQ} onChange={setTagQ} placeholder="搜改件名" ariaLabel="搜索改件" />
                   <div className="lm-modtag-list" role="group" aria-label="用过的改件">
                     {tagOptions.length === 0 ? (
-                      <span className="lm-meta">没有匹配的改件；未收录的可在下方兜底写一句。</span>
+                      <span className="lm-meta">未找到改件，可手动填写</span>
                     ) : (
                       tagOptions.map((p) => {
                         const picked = watch("modPartIds") ?? [];
@@ -459,7 +459,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
                   <input
                     id="item-modnote"
                     className="lm-input"
-                    placeholder="其他改件描述（未收录改件兜底，选填）"
+                    placeholder="其他改件（选填）"
                     maxLength={200}
                     {...register("modNote")}
                   />

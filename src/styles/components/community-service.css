@@ -33,27 +33,48 @@
   accent-color: var(--lemo-primary);
   margin: var(--lemo-space-2) 0;
 }
-.lm-recommended { position: relative; min-width: 0; }
+.lm-plaza { gap: var(--lemo-space-2); }
+.lm-plaza__sort {
+  flex-wrap: nowrap;
+  padding-inline: var(--lemo-space-2);
+}
+.lm-plaza__sort > button[aria-pressed] { flex: none; }
+.lm-plaza__sort > .lm-choice { margin-inline-start: auto; }
+.lm-plaza__sort > .lm-choice > span { min-width: 0; }
+.lm-recommended {
+  position: relative;
+  min-width: 0;
+  align-self: start;
+  container-type: inline-size;
+}
+/* 只看单卡可用空间，窄卡优先保留作者名、赞数和操作入口。 */
+@container (max-width: 10.5rem) {
+  .lm-recommended:has(.lm-recommended__more) .lm-note__avatar { display: none; }
+}
+/* 菜单与作品链接为同级元素。热区留在作者行，封面右上只放图数。 */
+.lm-recommended:has(.lm-recommended__more) .lm-note__author {
+  padding-inline-end: var(--lemo-space-8);
+}
 .lm-recommended__more {
   position: absolute;
-  top: 0;
-  right: 0;
+  inset-block-end: 0;
+  inset-inline-end: 0;
   display: grid;
   place-items: center;
-  background: transparent;
-  border: none;
+  background: none;
+  padding: 0;
+  border: 0;
   width: var(--lemo-touch-min);
   height: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
   cursor: pointer;
 }
-.lm-recommended__more svg {
-  box-sizing: content-box;
-  padding: var(--lemo-space-1);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface);
-  color: var(--lemo-text);
-}
-.lm-recommended:has(.lm-recommended__more) .lm-corner-badge--right {
-  right: var(--lemo-touch-min);
-}
+.lm-recommended__more svg { transform: translateY(var(--lemo-space-1)) rotate(90deg); }
+.lm-recommended__more:is(:hover, :focus-visible) { color: var(--lemo-text); }
 .lm-feedback-tag { min-width: 0; flex: 1; }
+@media (min-width: 960px) {
+  .lm-plaza__sort { padding-inline: 0; }
+  .lm-recommended:has(.lm-recommended__more) .lm-note__author { padding-inline-end: var(--lemo-touch-min); }
+  .lm-recommended__more { align-items: end; }
+  .lm-recommended__more svg { transform: rotate(90deg); }
+}

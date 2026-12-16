@@ -99,7 +99,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
   const onClick = async (confirmed = false) => {
     if (authPending) return; // 初始化中按钮已禁用，双保险
     if (offline) {
-      toast.show("后端不可达，离线演示模式暂不能操作黑名单", "info");
+      toast.show("离线时无法修改黑名单", "info");
       return;
     }
     if (guest) {

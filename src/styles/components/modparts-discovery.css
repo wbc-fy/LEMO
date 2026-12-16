@@ -269,7 +269,7 @@
   line-height: 1;
 }
 
-/* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
+/* 品类：纯文字横滚，选中加粗 */
 .lm-discovery__cats {
   display: flex;
   gap: var(--lemo-space-2);
@@ -281,21 +281,20 @@
 .lm-discovery__cat {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
-  min-height: 32px;
-  padding: 0 var(--lemo-space-3);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface-soft);
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
   font-size: var(--lemo-fs-meta);
   color: var(--lemo-text-secondary);
   cursor: pointer;
 }
 .lm-discovery__cat--active {
-  border-color: transparent;
-  background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
-  font-weight: 600;
+  color: var(--lemo-text);
+  font-weight: 700;
 }
 
 /* ---------- 作品网格 ----------
@@ -619,10 +618,8 @@
   flex-wrap: wrap;
   gap: var(--lemo-space-2);
 }
-/* 抽屉里的品类是主要操作，热区拉到 44（页面上的快捷胶囊仍保持 32 的横滑密度） */
+/* 抽屉品类可换行 */
 .lm-filter-sheet__chips .lm-discovery__cat {
-  min-height: var(--lemo-touch-min);
-  padding: 0 var(--lemo-space-4);
   font-size: var(--lemo-fs-aux);
 }
 .lm-filter-sheet__hint {

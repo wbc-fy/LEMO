@@ -33,6 +33,6 @@ export default function GrowthCard({ owner }: { owner: string }) {
       <span>{task.label} · {task.count}<small className="lm-meta">每项 {task.value} 点，最多 {task.limit} 项</small></span>
       <b>{task.points} 点 ›</b>
     </Link>)}
-    <p className="lm-meta">按当前有效作品和藏品计算，删除或下架会相应扣减。等级用于展示，不影响权限或收益。</p>
+    <p className="lm-meta">作品或藏品删除、下架后会扣除对应成长值。</p>
   </details>;
 }

@@ -134,7 +134,7 @@ export default function OverviewPanel() {
           </ol>
         )}
         <p className="lm-meta" style={{ margin: 0 }}>
-          按笔记创建日统计当前仍公开的非推广作品，作者每日去重。柱高按本期最大值归一。
+          仅统计仍公开的非推广笔记，作者按日去重。
         </p>
       </section>
     </div>
