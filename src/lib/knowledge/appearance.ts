@@ -1,0 +1,147 @@
+import "server-only";
+import { z } from "zod";
+import { compact, type Kit } from "./public-index";
+
+// 同一个特征的多语种词只算一次命中。排序只用于召回，最终由模型对照原文作取舍。
+const term = z.string().trim().min(1).max(50);
+export const appearanceInput = z.strictObject({
+  kind: z.enum(["机娘", "机甲", "其他"]),
+  traits: z
+    .array(z.array(term).min(1).max(12))
+    .max(10)
+    .describe(
+      "每个内数组表示一个特征的中英日同义词，如 [[小巧,petite],[猫耳,cat ears]]，不可把不同偏好放在同一组",
+    ),
+  exclude: z.array(term).max(16).optional(),
+  brand: term.optional(),
+  grade: term.optional(),
+  scale: term.optional(),
+  maxHeightMm: z
+    .number()
+    .positive()
+    .max(5000)
+    .optional()
+    .describe("用户明确限制的成品高度上限，毫米"),
+  budgetJpy: z.number().int().positive().optional(),
+});
+type Look = z.infer<typeof appearanceInput>;
+
+const girl =
+  /机娘|機娘|美少女|メガミデバイス|frame arms girl|megami device|mecha girl|armored girl|girl model kit|girl kit|bishoujo/i;
+const robot =
+  /机甲|機甲|机器人|機器人|高达|ガンダム|モビルスーツ|メカ|\b(?:mecha|mech|mechs|robot|robots|humanoid mecha|gundam|mobile suit|armored core|frame arms|hexa gear|muv-luv|zoids|combat machine|mechanical beast)\b/i;
+const accessory =
+  /^(?:M\.S\.G|MSG |WEAPON UNIT|MODELING SUPPORT)|(?:配件包|扩展包|专用支架|DECAL SET|PARTS SET|OPTION PARTS|WEAPON SET|BASE ONLY)/i;
+function category(k: Kit, desc: string) {
+  const head = k.name + " " + desc.slice(0, 500);
+  if (girl.test(head) || (girl.test(desc) && !robot.test(head))) return "机娘";
+  if (
+    robot.test(head) ||
+    robot.test(desc) ||
+    /^(HG|MG|MGEX|PG|RG|EG)$/i.test(k.grade)
+  )
+    return "机甲";
+  return "其他";
+}
+function norm(s: string) {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[-‐‑–—\s]+/g, " ")
+    .trim();
+}
+function findTerm(text: string, raw: string) {
+  const t = norm(raw);
+  if (!t || /^[a-z]$/.test(t)) return -1;
+  let i = text.indexOf(t);
+  while (i >= 0) {
+    const misleading =
+      (t === "tall" &&
+        /\d\s*(?:mm|cm|inches)\s*$/.test(text.slice(Math.max(0, i - 15), i))) ||
+      (/^(short|long|slim|thin)$/.test(t) &&
+        /^ (hair|hairstyle|skirt|sword|blade|barrel|range)\b/.test(
+          text.slice(i + t.length),
+        ));
+    if (
+      !misleading &&
+      !(/^[a-z]/.test(t) && /[a-z]/.test(text[i - 1] ?? "")) &&
+      !(/[a-z]$/.test(t) && /[a-z]/.test(text[i + t.length] ?? ""))
+    )
+      return i;
+    i = text.indexOf(t, i + 1);
+  }
+  return -1;
+}
+export function lookMatches(
+  kits: Kit[],
+  feed: Map<string, string> | undefined,
+  q: Look,
+) {
+  const matches = [];
+  const groups = q.traits.map((group) =>
+    [...group].sort((a, b) => b.length - a.length),
+  );
+  for (const k of kits) {
+    if (k.productType !== "拼装" || accessory.test(k.name)) continue;
+    const desc = feed?.get(k.sourceUrl + "#" + compact(k.name)) ?? "";
+    if (q.kind !== "其他" && category(k, desc) !== q.kind) continue;
+    if (q.brand && !k.search.includes(compact(q.brand))) continue;
+    if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
+    if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
+    const text = norm(k.text + " " + desc);
+    if (q.exclude?.some((t) => findTerm(text, t) >= 0)) continue;
+    const height = text.match(
+      /(?:全高|成品高|total height|height of|stands)\s*(?:约|約|:|approximately|approx\.?|about)?\s*(\d{2,4})\s*mm\b|(\d{2,4})\s*mm tall\b/i,
+    );
+    const mm = height ? Number(height[1] ?? height[2]) : undefined;
+    if (q.maxHeightMm && (!mm || mm > q.maxHeightMm)) continue;
+    const hits = new Set<string>();
+    for (const synonyms of groups) {
+      const hit = synonyms.find((t) => findTerm(text, t) >= 0);
+      if (hit) hits.add(norm(hit));
+    }
+    const coverage = hits.size;
+    if (height) hits.add(height[0]);
+    matches.push({ kit: k, hits: [...hits], coverage });
+  }
+  return matches
+    .sort((a, b) => b.coverage - a.coverage)
+    .slice(0, 16)
+    .map((row) => {
+      const desc = feed?.get(row.kit.sourceUrl + "#" + compact(row.kit.name));
+      return {
+        ...row,
+        preview: row.hits.length
+          ? focusedExcerpt(desc || row.kit.text, row.hits, 155)
+          : undefined,
+      };
+    });
+}
+
+// 只从再次核对过的商品描述截取上下文，保留否定词，不能把搜索词自身当证据。
+export function focusedExcerpt(desc: string, terms: string[], limit: number) {
+  const text = norm(desc);
+  const spans: { start: number; end: number }[] = [];
+  for (const t of terms) {
+    const index = findTerm(text, t);
+    if (index < 0) continue;
+    const start = Math.max(0, index - 50),
+      end = Math.min(text.length, index + t.length + 68);
+    const prior = spans.find((r) => r.start <= end && r.end >= start);
+    if (prior) {
+      prior.start = Math.min(prior.start, start);
+      prior.end = Math.max(prior.end, end);
+    } else spans.push({ start, end });
+  }
+  if (!spans.length) return desc.slice(0, limit);
+  // 规范化可能改变字符数，用相同的规范化结果取片段，避免中文、全角字符导致偏移。
+  return spans
+    .map(
+      ({ start, end }) =>
+        (start ? "…" : "") +
+        text.slice(start, end) +
+        (end < text.length ? "…" : ""),
+    )
+    .join(" ")
+    .slice(0, limit);
+}
