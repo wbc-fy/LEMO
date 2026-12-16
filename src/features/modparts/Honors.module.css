@@ -4,9 +4,16 @@
   gap: var(--lemo-space-2);
 }
 .channels {
-  justify-content: center;
-  gap: var(--lemo-space-6);
-  margin-bottom: var(--lemo-space-2);
+  flex: none;
+  gap: var(--lemo-space-3);
+  white-space: nowrap;
+}
+@media (max-width: 419px) {
+  .channels { gap: var(--lemo-space-2); }
+}
+@media (max-width: 359px) {
+  .channels { gap: var(--lemo-space-1); font-size: var(--lemo-fs-aux); }
+  .channels a:last-child { min-width: 36px; }
 }
 .channels a, .action, .work {
   display: inline-flex;

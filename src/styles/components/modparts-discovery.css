@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
 }
-.lm-discovery > :is(.lm-discovery__sortrow, .lm-discovery__grid, .lm-kit-trigger) {
+.lm-discovery > :is(.lm-discovery__grid, .lm-kit-trigger) {
   margin-bottom: var(--lemo-space-2);
 }
 @media (max-width: 959px) {
@@ -163,6 +163,7 @@
    紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
    不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
 .lm-discovery__sort {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--lemo-space-4);
@@ -179,25 +180,18 @@
   cursor: pointer;
 }
 .lm-discovery__sort-item--active {
-  position: relative;
-  color: var(--lemo-text);
+  color: var(--lemo-primary);
   font-weight: 700;
 }
-.lm-discovery__sort-item--active::after {
-  content: "";
-  position: absolute;
-  inset: auto 25% var(--lemo-space-1);
-  height: 3px;
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-primary);
-}
 
-/* 排序行 + 右侧筛选入口（Batch 02B）：同一行两端对齐，入口不自带大卡片底 */
+/* 品牌栏下仅一行。大字号或极窄屏允许换行，保留按钮高度。 */
 .lm-discovery__sortrow {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 0;
   align-items: center;
   justify-content: space-between;
-  gap: var(--lemo-space-2);
+  column-gap: var(--lemo-space-3);
 }
 /* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
 .lm-discovery__return, .lm-discovery__filter-open {
@@ -565,11 +559,13 @@
 }
 
 .lm-discovery__sortrow .lm-kit-trigger {
-  margin: 0 0 0 auto; background: transparent; padding: 0; flex: none;
+  margin: 0; background: transparent; padding: 0; flex: none;
 }
 .lm-discovery__sortrow .lm-kit-open { padding: 0; gap: var(--lemo-space-1); }
 .lm-discovery__sortrow .lm-kit-open span,
 .lm-discovery__sortrow .lm-kit-open svg:last-child { display: none; }
+.lm-discovery__filter-open { position: relative; }
+.lm-discovery__filter-open:has(.lm-discovery__filter-count) { color: var(--lemo-primary); }
 .lm-discovery > .lm-kit-trigger { margin-block: 0; }
 .lm-part-sheet {
   position: absolute; inset: 0; overflow: hidden;
@@ -585,12 +581,28 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
 }
 .lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 959px) {
-  .lm-discovery__sort { gap: var(--lemo-space-2); }
-  .lm-discovery__sortrow { gap: var(--lemo-space-1); }
-}
-@media (max-width: 359px) {
-  .lm-discovery__sortrow .lm-kit-open svg { display: none; }
+@media (max-width: 599px) {
+  .lm-discovery__sortrow { column-gap: 0; margin-right: calc(-1 * var(--lemo-space-2)); }
+  .lm-discovery__sort { gap: 0; }
+  .lm-discovery__sort-item, .lm-discovery__filter-open, .lm-discovery__sortrow .lm-kit-open {
+    min-width: clamp(32px, 11vw, var(--lemo-touch-min));
+    justify-content: center;
+    padding: 0;
+  }
+  .lm-discovery__sortrow .lm-kit-open strong, .lm-discovery__filter-open > span:first-of-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .lm-discovery__filter-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--lemo-bg);
+    font-size: var(--lemo-fs-aux);
+  }
 }
 
 .lm-part-demo {

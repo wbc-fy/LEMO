@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { savesSearches } from "@/lib/searchPrivacy";
+import { IconSliders } from "@/components/ui/Icons";
 import SearchInput from "@/components/ui/SearchInput";
 import ModPartDiscoveryFilterSheet from "@/features/modparts/ModPartDiscoveryFilterSheet";
 import ModPartSearchHistory from "@/features/modparts/ModPartSearchHistory";
@@ -18,6 +19,7 @@ import {
 import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
+  channels,
   searchOpen,
   selector,
   keyword,
@@ -29,6 +31,7 @@ export default function ModPartDiscoveryFilters({
   categories,
   onCategories,
 }: {
+  channels: React.ReactNode;
   searchOpen: boolean;
   selector?: React.ReactNode;
   keyword: string;
@@ -124,24 +127,23 @@ export default function ModPartDiscoveryFilters({
           />
         ) : null}
       </div>}
-      {showWorksFilters ? (
-        <div className="lm-discovery__sortrow">
+      <div className="lm-discovery__sortrow">
+        {channels}
+        {showWorksFilters ? <>
           <ModPartDiscoverySort sort={sort} onSort={onSort} />
           {selector}
           <button type="button" className="lm-discovery__filter-open"
             aria-haspopup="dialog" aria-expanded={sheetOpen}
             aria-label={selected.length ? "筛选，" + selected.join("、") : "筛选"}
             onClick={() => { setHistoryOpen(false); setSheetOpen(true); }}>
-            筛选
+            <IconSliders size={18} /><span>筛选</span>
             {selected.length > 0 && <span className="lm-discovery__filter-count">{selected.length}</span>}
           </button>
-        </div>
-      ) : (
-        <div className="lm-discovery__sortrow">
-          <strong>设计师</strong>
+        </> : <>
+          <strong className="lm-meta">设计师</strong>
           <button type="button" className="lm-discovery__return" onClick={() => onKind("all")}>返回作品</button>
-        </div>
-      )}
+        </>}
+      </div>
       <ModPartDiscoveryFilterSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
