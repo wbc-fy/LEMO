@@ -1,5 +1,6 @@
 "use client";
 
+import PriceChart, { useLatestPrices } from "./PriceChart";
 import TopBar from "@/components/ui/TopBar";
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
@@ -30,7 +31,7 @@ import type { Kit } from "@/lib/types";
 
 const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-export function Card({ kit, owned, priority = false, showRelease = true }: { priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
+export function Card({ kit, owned, quote, priority = false, showRelease = true }: { quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
   const preview = useKitCover(kit);
   const original = kit.imageUrl || preview?.image;
@@ -60,6 +61,7 @@ export function Card({ kit, owned, priority = false, showRelease = true }: { pri
         <strong>{kit.name}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
+        {quote && <b>{quote}</b>}
         {release && <small>{release}</small>}
         {!kit.imageUrl && preview ? <small>图源 · {preview.site}</small> :
           source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
@@ -104,6 +106,7 @@ export function Library({ request }: { request?: string }) {
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Kit[]>([]);
+  const prices = useLatestPrices(rows);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
   const cache = useRef<{ brand:string; retry:number; task:ReturnType<typeof brandCatalog> } | null>(null);
@@ -215,7 +218,7 @@ export function Library({ request }: { request?: string }) {
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">没有匹配的商品，试试其他名称或申请收录</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
@@ -303,9 +306,10 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
       <KitCommunity id={id} />
       </div>
       <div className="lm-product-column">
+      <PriceChart id={id} key={id} />
       <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
         <div className="lm-library-head">
-          <h2>拼多多</h2>
+          <h2>购买渠道</h2>
           <button type="button" className="lm-product-link" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>
             <span aria-live="polite">{copied || "复制搜索词"}</span>
           </button>
@@ -314,6 +318,10 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
         <a className="lm-btn lm-btn--secondary" href={buy.href} target="_blank" rel="noopener noreferrer">
           <IconSearch size={17} />{buy.direct ? "查看拼多多商品 ↗" : "去拼多多搜同款 ↗"}
         </a>
+        <div className="lm-prices-tabs">
+          <a href={"https://s.taobao.com/search?q="+encodeURIComponent(buy.keyword)} target="_blank" rel="noopener noreferrer">淘宝搜同款 ↗</a>
+          <a href={"https://search.jd.com/Search?keyword="+encodeURIComponent(buy.keyword)} target="_blank" rel="noopener noreferrer">京东搜同款 ↗</a>
+        </div>
         <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
       </section>
       {(facts.length > 0 || sources.some(([,url]) => url)) && <section id="kit-spec" className="lm-product-panel lm-product-spec">
