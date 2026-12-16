@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "乐模采价",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "在淘宝、京东、拼多多商品详情页核对模型版本、在售价与预订款项，提交给乐模审核。",
   "action": {
     "default_title": "乐模采价",

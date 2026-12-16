@@ -38,15 +38,25 @@
       !el.closest("del,s,aside,[class*='recommend'],[class*='Recommend'],[class*='related']"));
     const clean=el=>el.innerText?.replace(/\s+/g," ").trim() || "";
     const first=selector=>visible(selector).map(clean).find(Boolean) || "";
-    const title=(first(rule.title) || first("h1") || document.title).slice(0,180);
-    const shop=first(rule.shop).slice(0,80);
-    const option=[...new Set(visible(rule.option+",[aria-selected=true][role=option]").map(clean).filter(Boolean))].join(" / ").slice(0,100);
+    // 淘宝详情的评价区也有 mainTitle，优先限定商品标题块，再排除评价标题。
+    const tb=platform==="taobao";
+    const heading=tb && first("[class*='ItemTitle--'] [class*='mainTitle--'],[class*='ItemTitle--'] h1");
+    const title=(heading || visible(rule.title).map(clean).find(t=>t && !/^(用户评价|宝贝评价|商品评价|商品详情|商品参数|猜你喜欢)/.test(t)) || first("h1") || document.title).slice(0,180);
+    const shop=((tb && first("[class^='shopName--']")) || first(rule.shop)).slice(0,80);
+    const selected=tb ? visible("[class*='valueItem--'][class*='isSelected--'] [class*='valueItemText--']") : [];
+    const option=[...new Set((selected.length ? selected : visible(rule.option+",[aria-selected=true][role=option]")).map(clean).filter(Boolean))].join(" / ").slice(0,100);
     const sku=platform==="jd" ? item : u.searchParams.get("skuId") || u.searchParams.get("sku_id") || "";
     const body=document.body.innerText.slice(0,1200);
     if (/访问过于频繁|滑动验证|登录后查看|安全验证|系统繁忙|已下架|已售罄|暂时缺货|暂不销售|已截单/.test(body+title))
       return {error:"商品不可售或页面受限，未采集。"};
     const nodes=visible(rule.price+",[itemprop=price]");
-    const surrounding=nodes.map(n=>clean(n.parentElement).slice(0,160)).join(" ");
+    if (tb && !nodes.length) {
+      // 整个价格块必须只有单一带货币符号的金额，拒绝带折扣说明和起售价的组合块。
+      for (const block of visible("[class^='block2--']")) {
+        if (/^[¥￥]\s*\d+(?:\.\d{1,2})?$/.test(clean(block))) nodes.push(block);
+      }
+    }
+    const surrounding=nodes.map(n=>clean(n.matches("[class^='block2--']")?n:n.parentElement).slice(0,160)).join(" ");
     const context=title+" "+surrounding;
     const pre=/预[定订售购约]|[定订]金|意向金|尾款|补款|订货|截单/.test(context+" "+body);
     const kinds=[[/[定订]金/,"deposit"],[/尾款|补款/,"balance"],[/全款|预[订定]全价/,"total"]].filter(([re])=>re.test(context));

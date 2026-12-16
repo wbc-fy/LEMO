@@ -81,6 +81,22 @@ try {
     await pop.getByText(/页面或规格已变化/).waitFor({timeout:4000});
     await pop.close();
   }
+  html='<div class="mainTitle--reviews">用户评价·51</div><div class="ItemTitle--item"><span class="mainTitle--a">MG 自由高达</span>已售100</div>'+
+    '<div class="shopNameWrap--a"><span class="shopName--a">模型店</span>评分 4.8</div>'+
+    '<div class="valueItem--a isSelected--b"><span class="valueItemText--c">基础版</span>多人加购</div>'+
+    '<div class="block2--p">￥235</div>';
+  await product.goto("https://item.taobao.com/item.htm?id=12345&skuId=666");
+  const detail=await open();
+  assert.equal(await detail.innerText("#product"),"淘宝 · MG 自由高达");
+  assert.equal(await detail.inputValue("#shop"),"模型店");
+  assert.equal(await detail.inputValue("#variant"),"基础版");
+  assert.equal(await detail.inputValue("#amount"),"235");
+  await detail.close();
+  html=html.replace("￥235","平台加补后 ￥227.95 优惠前 ￥235 起");
+  await product.reload();
+  const discount=await open();
+  assert.equal(await discount.inputValue("#amount"),"");
+  await discount.close();
   html='<h1>模型</h1><div class="p-price"><span class="price">￥3,699.00</span></div><div>到手价 ¥3499</div>';
   await product.goto("https://item.jd.com/12345.html");
   const grouped=await open();
