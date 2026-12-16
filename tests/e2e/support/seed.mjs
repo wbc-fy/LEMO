@@ -9,6 +9,8 @@
  *   - 账号密码每次运行随机生成，只存在临时 artifacts/state 与页面 localStorage。
  */
 import assert from "node:assert/strict";
+import sharp from "sharp";
+import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 
@@ -138,6 +140,16 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     excerpt: "星尘 关键词正文",
     tags: ["星尘"],
   });
+  // 同一张仓库图片生成三张独立文件，测量使用真实 PB 缩略档的请求数和体积。
+  const photos = new FormData();
+  const jpeg = await sharp(fileURLToPath(new URL("../../../public/note-covers/train.webp", import.meta.url)))
+    .resize(1200).jpeg({ quality: 95 }).toBuffer();
+  for (const name of ["front", "side", "back"]) {
+    photos.append("photo", new Blob([jpeg], { type: "image/jpeg" }), name + ".jpg");
+  }
+  const pictured = await api.update("posts", searchPost.id, photos);
+  searchPost.legacyId = pictured.legacyId;
+  searchPost.photo = pictured.photo;
   const searchPart = await part(alice, {
     title: "E2E 星尘改件",
     intro: "星尘 适配说明",
