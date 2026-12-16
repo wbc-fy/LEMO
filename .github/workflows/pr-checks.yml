@@ -44,6 +44,7 @@ jobs:
         run: npm run verify:head
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:ops
       - run: npm run build
       - name: 备选后端的压测工具回归
         working-directory: experiments/backend-lab-r2

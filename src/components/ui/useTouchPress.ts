@@ -5,7 +5,7 @@ import { useEffect } from "react";
 /** 触屏手势取消时立即复位。卡片先区分轻点与滚动，其他按钮在按下时反馈。 */
 export function useTouchPress() {
   useEffect(() => {
-    type Press = { element: Element; id: number; x: number; y: number; timer?: number };
+    type Press = { element: Element; id: number; x: number; y: number; started: number; timer?: number };
     let press: Press | undefined;
     const clear = () => {
       if (!press) return;
@@ -18,7 +18,7 @@ export function useTouchPress() {
       clear();
       const element = event.target.closest("button, a[href], [role=button]");
       if (!element || element.matches(":disabled, [aria-disabled=true]")) return;
-      press = { element, id: event.pointerId, x: event.clientX, y: event.clientY };
+      press = { element, id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now() };
       if (element.matches(".lm-note, .lm-card")) {
         press.timer = window.setTimeout(() => element.setAttribute("data-lm-pressed", ""), 90);
       } else {
@@ -31,13 +31,13 @@ export function useTouchPress() {
     const up = (event: PointerEvent) => {
       const current = press;
       if (current?.id !== event.pointerId) return;
-      const flash = current.timer !== undefined && !current.element.hasAttribute("data-lm-pressed");
-      clear();
-      if (flash) {
-        current.element.setAttribute("data-lm-pressed", "");
-        current.timer = window.setTimeout(clear, 100);
-        press = current;
-      }
+      // 快速轻点至少跨过一次绘制。滚动、取消和下一次按压仍同步清除。
+      const elapsed = current.element.hasAttribute("data-lm-pressed")
+        ? performance.now() - current.started : 0;
+      if (elapsed >= 100) return clear();
+      window.clearTimeout(current.timer);
+      current.element.setAttribute("data-lm-pressed", "");
+      current.timer = window.setTimeout(clear, 100 - elapsed);
     };
     const controller = new AbortController();
     const options = { capture: true, passive: true, signal: controller.signal };

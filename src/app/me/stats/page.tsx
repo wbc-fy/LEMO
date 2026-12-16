@@ -139,6 +139,13 @@ export default function MyStatsPage() {
 
 function Dashboard({ report, range, trend }: { report: Report; range: Range; trend: ReactNode }) {
   const { summary, works, jobs } = report;
+  const [order, setOrder] = useState<"jumpTotal" | "dlTotal" | "expOpenPersons" | "expDonePersons">("jumpTotal");
+  const [status, setStatus] = useState("");
+  const [word, setWord] = useState("");
+  const needle = word.trim().toLowerCase();
+  const drafts = works.filter(part => part.status === "draft").length;
+  const hidden = works.filter(part => part.status === "hidden").length;
+  const failures = jobs?.filter(job => job.status === "failed").length;
   const cohort = works.filter((part) => {
     if (range === "all") return true;
     const day = part.created?.slice(0, 10);
@@ -149,9 +156,12 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
   const publishedWithModel = withModel.filter((part) => part.status === "published").length;
   const statById = new Map(summary.parts.map((row) => [row.partId, row]));
   const currentIds = new Set(works.map((part) => part.id));
-  const activity = (stats = zeroStats) => stats.jumpTotal + stats.dlTotal + stats.expOpenPersons;
-  const rows = works.map((part) => ({ part, stats: statById.get(part.id) }))
-    .sort((a, b) => activity(b.stats) - activity(a.stats));
+  const rows = works.filter(part => (!status || part.status === status) && part.title.toLowerCase().includes(needle))
+    .map(part => ({ part, stats: statById.get(part.id) }))
+    .sort((a, b) => (b.stats?.[order] ?? -1) - (a.stats?.[order] ?? -1));
+  const history = summary.parts.filter(row => !status && !currentIds.has(row.partId) && row.title.toLowerCase().includes(needle));
+  const best = rows[0];
+  const labels = { jumpTotal: "跳店次数", dlTotal: "下载点击次数", expOpenPersons: "3D 打开日人次", expDonePersons: "3D 完成日人次" };
   const licenses = new Map<ModPart["license"], number>();
   for (const part of works) licenses.set(part.license, (licenses.get(part.license) ?? 0) + 1);
   const startsBeforeRecords = summary.from && summary.earliestDay && summary.from < summary.earliestDay;
@@ -182,11 +192,40 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
         {summary.earliestDay ? " 最早记录 " + summary.earliestDay + "。" : ""}
         {startsBeforeRecords ? " 所选区间包含首条事件之前的日期，该段暂无采集记录。" : ""}
       </p>
+      <section className="lm-creator-stats__section">
+        <h2>创作工作台</h2>
+        <div className="lm-flow-row">
+          <Link href="/me/parts">管理作品 · {works.length}</Link>
+          <Link href="/me/parts?status=draft">继续草稿 · {drafts}</Link>
+          {hidden > 0 && <Link href="/me/parts?status=hidden">查看下架 · {hidden}</Link>}
+          <Link href="/me/posts">我的笔记</Link>
+          <Link href="/me/drafts">笔记草稿箱</Link>
+          {featureFlags.modPartsUpload && <Link href="/publish/mod-part">上传改件</Link>}
+        </div>
+        {!!failures && <p className="lm-meta">最近最多 500 条加工记录中有 {failures} 次失败，当前状态请在「管理作品」核对。</p>}
+      </section>
       {trend}
 
       <section className="lm-creator-stats__section" aria-labelledby="creator-works-heading">
         <h2 id="creator-works-heading">作品表现</h2>
-        {!rows.length && !summary.parts.length ? (
+        {(works.length > 0 || summary.parts.length > 0) && <div className="lm-flow-tools">
+          <input type="search" className="lm-input" aria-label="搜索我的作品" placeholder="搜索作品标题" value={word} onChange={event => setWord(event.target.value)} />
+          <div className="lm-flow-row">
+            <ChoiceMenu label="作品状态" value={status} onChange={setStatus} options={[
+              { value: "", label: "全部状态" }, { value: "published", label: "已发布" },
+              { value: "draft", label: "草稿" }, { value: "hidden", label: "已下架" },
+            ]} />
+            <ChoiceMenu label="作品排名依据" value={order} onChange={value => setOrder(value as typeof order)}
+              options={Object.entries(labels).map(([value, label]) => ({ value, label: label + "优先" }))} />
+          </div>
+          <p role="status" className="lm-meta lm-flow-wrap">
+            当前作品 {rows.length} 件{history.length ? " · 历史记录另列 " + history.length + " 件" : ""}
+            {!summary.truncated && best?.stats && best.stats[order] > 0 ?
+              " · " + labels[order] + "最高的作品之一为「" + best.part.title + "」，共 " + count.format(best.stats[order]) : ""}
+          </p>
+          {!rows.length && !history.length && <div className="lm-flow-row"><button onClick={() => { setStatus(""); setWord(""); }}>清除筛选</button></div>}
+        </div>}
+        {!works.length && !summary.parts.length ? (
           <EmptyState text="还没有投稿。" action={featureFlags.modPartsUpload ? (
             <Link href="/publish/mod-part" className="lm-btn lm-btn--soft">新建作品</Link>
           ) : undefined} />
@@ -204,7 +243,7 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
                 </div>
               </li>
             ))}
-            {summary.parts.filter((row) => !currentIds.has(row.partId)).map((row) =>
+            {history.map((row) =>
               <li key={row.partId} className="lm-creator-stats__history">
                 <strong>{row.title}</strong>
                 <WorkEvents stats={row} show3D={Boolean(row.dlTotal || row.expOpenPersons || row.expDonePersons)} partial={summary.truncated} />

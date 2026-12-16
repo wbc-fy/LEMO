@@ -1,3 +1,4 @@
+import { conserveData } from "@/lib/experience";
 /**
  * ============================================================
  * 乐模 LEMO —— 上传图片客户端压缩（批次13③）
@@ -82,7 +83,8 @@ export async function compressImageFile(file: File): Promise<File> {
  */
 export function preloadPhotoTiers(urls: Array<string | undefined | null>): void {
   if (typeof window === "undefined" || typeof Image !== "function") return;
-  for (const url of urls) {
+  if (conserveData()) return;
+  for (const url of new Set(urls)) {
     if (!url) continue;
     const img = new Image();
     img.decoding = "async";

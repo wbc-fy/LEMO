@@ -22,7 +22,9 @@
  *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
  *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
+import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore } from "pocketbase";
+import { readWithRetry } from "./network";
 import { apiConfig } from "./config";
 
 let client: PocketBase | null = null;
@@ -100,6 +102,14 @@ export function pb(): PocketBase {
         initial: lsGet(AUTH_STORE_KEY) ?? undefined,
       });
       client = new PocketBase(apiConfig.pbUrl, store);
+      store.onChange((_token, record) => { void releaseDevice(record?.id); });
+      client.beforeSend = (url, options) => {
+        if (!options.fetch && (options.method ?? "GET").toUpperCase() === "GET" &&
+            url.includes("/api/collections/") && url.includes("/records")) {
+          options.fetch = readWithRetry;
+        }
+        return { url, options };
+      };
     }
   }
   return client;
@@ -136,11 +146,14 @@ export async function remoteAvailable(force = false): Promise<boolean> {
     // 在容器部署下靠公网 IP 回环可达纯属侥幸（hairpin NAT 被云商禁掉即 RSC 全落 mock）。
     // 2026-11-14 ISR 化：no-store 会把整条路由钉成动态（首页//build 慢核现渲染 0.3–0.5s
     // 的根因之一），改 60s fetch 缓存与 revalidate 窗口同寿命；客户端忽略该选项。
-    const res = await fetch(`${pb().baseUrl}/api/health`, { next: { revalidate: 60 } });
+    const res = await fetch(`${pb().baseUrl}/api/health`, isServer()
+      ? { next: { revalidate: 60 } }
+      : { cache: "no-store", signal: AbortSignal.timeout(6000) });
     health = res.ok;
   } catch {
     health = false;
   }
+  if (!health && !isServer() && !isLocalBackend()) window.dispatchEvent(new Event("lemo:unreachable"));
   return health;
 }
 

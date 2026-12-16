@@ -33,7 +33,13 @@ export default function MessagesHub() {
         { key: TAB_NOTIF, label: "通知" },
       ]}
       activeKey={tab}
-      onChange={setTab}
+      onChange={key => {
+        setTab(key);
+        const url = new URL(window.location.href);
+        if (key === TAB_NOTIF) url.searchParams.set("tab", key);
+        else url.searchParams.delete("tab");
+        window.history.replaceState(window.history.state, "", url);
+      }}
       className="lm-msghub__tabs"
       panels={{
         [TAB_MESSAGES]: <MessagesLoader />,

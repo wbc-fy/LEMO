@@ -86,6 +86,20 @@ info 支持 scale、size、material、series、sku、contents、sculptor、price
 
 打包工具接受 index.json 中的 gallery 数组，每个副图对象包含 format、sha256、list，按顺序读取 <id>.1.original.<format> 与 <id>.1.list.webp，依次递增。info 与 gallery 同级。核验最终清单摘要后更新 coverDigest。首图、全部副图及其缩略图均需读回校验。上一批 catalog-oss.json 留给旧版回滚。
 
+### 小乐中文视觉索引
+
+图库打包机使用本地 Ollama 及 `qwen3-vl:2b-instruct`。把核对过的清单放在工作目录的 `.model-sync/public-covers/catalog-gallery.json`。在项目根目录运行以下常驻任务，末尾可追加多个批次的 objects 目录。去掉 `--watch` 则只同步一次。
+
+```sh
+ollama pull qwen3-vl:2b-instruct
+node scripts/kit-visual-index.mjs --watch .model-sync/批次名/objects
+```
+
+- 任务只走回环地址，端口默认 11434，可设置 `LEMO_VISION_PORT`。每轮完成后等待 60 秒再检查清单。先核对原图与缩略图的组合摘要，只有首图缩略图和商品名进入本地模型。旧版原图目录的 `<id>.original.jpeg` 等及 `<id>.list.webp` 也可用。
+- 每个目录运行一个写入任务。按档案 ID、品牌、名称、品番、首图文件名及模型提示版本复用结果，清单移除的项会回收。处理期间原子替换 `visual-zh.json`，中断可续跑。失败退出码非零，常驻模式下下一轮重试。升级模型或提示后核对样本并检查成功数。
+- 将生成的 `visual-zh.json` 和匹配的图库清单放在同一私有发布目录，沿用图库发布流程。两者均不入 Git。Web 仍只读挂载该目录，无需 GPU。只更新标签文件时原子替换，下一轮查询重新加载。更换图库清单仍按上文要求更新发布摘要。回滚标签时移走派生文件即可，原始档案和外文检索仍可用。
+- 封面识别含主观判断，局部图、包装、背景色可能造成误判。视觉标签只辅助选型，不能代替尺寸、零件、价格等厂商资料。中文索引保留外文原名、品番和别名供匹配，引用卡从已核对记录提取中文信息和原文关键词。广告语或否定句里的关键词不表示商品一定有该特征。
+
 ## 成品厂商与自动扩库
 
 厂商注册在 scripts/lib/makers.mjs，站内可信来源在 src/lib/modelSync.ts，产品线在 src/lib/kitLines.ts。增加厂商时同步补齐三处及 tests/makerSync.test.ts。成品采集器依赖开发环境的 sharp，使用 Node 22.13+ 与完整 npm ci。采集目录与发布环境分别隔离，生产账号只交给正式入库进程。
