@@ -61,6 +61,8 @@ export const collectedSchema = z.object({
   image: z.string().optional(),
   imagePage: z.string().optional(),
 }).transform(({kit,image,imagePage}): {kit:typeof kit; image?:string; imagePage?:string} => {
+  // 已核验版本保留原始输入供下方校验，避免兼容逻辑提前吞掉外链。
+  if (Object.hasOwn(reviewedEditions, kit.id)) return {kit, image, imagePage};
   // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
   return Object.hasOwn(companies,kit.brand) && !supplementSource(kit.brand,kit.sourceUrl) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
 }).refine(({kit,image,imagePage}) => {
