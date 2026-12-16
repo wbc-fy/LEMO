@@ -82,7 +82,15 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(page.locator(".lm-library-card")).toContainText("图源 · 和模线");
   await page.locator(".lm-library-open").click();
   await expect(page.getByRole("heading",{name:"超限零点 拳击手 巴奇"})).toBeVisible();
-  await expect(page.locator(".lm-library-buy a")).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
+  const buy = page.locator(".lm-library-buy");
+  await expect(buy.getByRole("link",{name:/拼多多/})).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
+  await expect(buy.getByRole("link",{name:/淘宝/})).toHaveAttribute("href",/^https:\/\/s\.taobao\.com\/search\?q=.+/);
+  await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
+  await expect(page.getByRole("heading",{name:"各平台最低价"})).toBeVisible();
+  await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
+  await expect(page.getByRole("complementary", {name:"乐模消费倡议"})).toBeVisible();
+  await page.locator("#kit-prices summary").click();
+  await expect(page.getByText("暂无历史报价")).toBeVisible();
 });
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
@@ -139,4 +147,78 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName("筛选，图文展示");
   await switcher.click();
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
+});
+
+for (const width of [375, 1280]) {
+  test("各平台每日最低价与历史报价 " + width, async ({page}) => {
+    await page.setViewportSize({ width, height: 850 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    const chunks: number[] = [];
+    cdp.on("Network.responseReceived", ({response}) => {
+      if (response.url.includes("/_next/static/") && response.url.endsWith(".js")) chunks.push(response.status);
+    });
+    const hour = Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
+    let historyRequests = 0;
+    await page.route("**/api/collections/kit_prices/records**", async route => {
+      const past = new URL(route.request().url()).searchParams.get("filter")?.includes("hour <");
+      if (past) historyRequests++;
+      const items = past
+        ? [{hour:hour-100*24,jd:6000,taobao:0,pinduoduo:7100}]
+        : [{hour,jd:13500,taobao:12999,pinduoduo:11900},
+          {hour:hour-24,jd:9900,taobao:0,pinduoduo:8000},{hour:hour-22,jd:8900,taobao:0,pinduoduo:8500}];
+      await route.fulfill({json:{page:1,totalPages:1,perPage:100,totalItems:items.length,
+        items:items.map(row=>({...row,kit:"cnmodel00000004"}))}});
+    });
+    await page.goto("/kits");
+    await page.waitForFunction(() => "next" in window);
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(code=>code===200)).toBe(true);
+    await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+    await page.getByLabel("搜索模型资料").fill("6976038440290");
+    await page.locator(".lm-library-open").click();
+    const panel = page.locator("#kit-prices");
+    await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
+    await expect(panel.getByRole("heading",{name:"最低价走势"})).toBeVisible();
+    const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
+    await expect(statement).toBeVisible();
+    await expect(statement).toContainText("本站反对价格炒作，倡导理性消费。");
+    await expect(statement).toContainText("价格短期内快速上涨时，不建议追高买入。");
+    await expect(statement).toContainText("请结合实际需求和预算");
+    await expect(panel.locator(".lm-price-value")).toContainText("+48.75%");
+    await panel.getByRole("button",{name:"淘宝"}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");
+    await panel.getByRole("button",{name:"京东"}).click();
+    await panel.getByRole("button",{name:"7日",exact:true}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("+51.69%");
+    await panel.getByRole("slider").press("ArrowLeft");
+    await expect(panel.locator(".lm-price-value")).toContainText("¥89.00");
+    expect(historyRequests).toBe(0);
+    await panel.locator("summary").click();
+    await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00","¥71.00","—","¥60.00"]);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await cdp.detach();
+  });
+}
+
+test("从扩展草稿核对预订，主动确认后送审，待审金额不计入走势",async({page})=>{
+  await loginAs(page,state.accounts.bob);
+  const kit="bandai002316367";
+  const draft={kit,platform:"pinduoduo",item:"12345",sku:"",tmall:false,title:"测试预订定金",
+    kind:"deposit",cents:2700,ship:"2027年3月",shop:"测试模型店",variant:"整盒标准版",captured:Date.now()};
+  const link="/kits/"+kit+"#quote="+encodeURIComponent(JSON.stringify(draft));
+  let writes=0;
+  page.on("request",req=>{
+    if(req.method()==="POST" && req.url().includes("/kit_quote_reviews/records")) writes++;
+  });
+  await page.goto(link);
+  const panel=page.locator(".lm-quote-review");
+  await expect(panel).toContainText("预订定金 ¥27.00");
+  await expect(panel).toContainText("2027年3月");
+  expect(writes).toBe(0);
+  await panel.getByRole("button",{name:"确认提交审核"}).click();
+  await expect(panel).toContainText("已提交审核");
+  expect(writes).toBe(1);
+  await expect(page.locator("#kit-prices")).not.toContainText("¥27.00");
+  await expect(page).not.toHaveURL(/#quote=/);
 });

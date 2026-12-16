@@ -179,6 +179,7 @@ jobs:
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - name: 安装 Chromium（Playwright）
         run: npx playwright install --with-deps chromium
+      - run: npm run test:prices
       - run: npm run test:e2e
       - name: 改件发现页视觉证据（六档宽度截图 + 首屏指标）
         if: always()

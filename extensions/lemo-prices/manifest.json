@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "乐模采价",
+  "version": "1.0.1",
+  "description": "在淘宝、京东、拼多多商品详情页核对模型版本、在售价与预订款项，提交给乐模审核。",
+  "action": {
+    "default_title": "乐模采价",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://item.taobao.com/item.htm*",
+        "https://detail.tmall.com/item.htm*",
+        "https://item.m.taobao.com/item.htm*",
+        "https://item.jd.com/*.html*",
+        "https://item.m.jd.com/product/*.html*",
+        "https://mobile.yangkeduo.com/goods.html*",
+        "https://mobile.pinduoduo.com/goods.html*"
+      ],
+      "js": [
+        "read.js"
+      ]
+    }
+  ]
+}
