@@ -97,6 +97,11 @@ async function pbRows(
   return ((await res.json()) as { items?: { id: string }[] }).items ?? [];
 }
 
+// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问闲鱼。
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+});
+
 test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
   test("3D 角标只给可预览作品；图文不显示类型角标；加工中不误标", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

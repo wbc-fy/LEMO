@@ -84,6 +84,11 @@ async function measureLayout(page: import("@playwright/test").Page) {
   });
 }
 
+// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问闲鱼。
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+});
+
 test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
   for (const vp of VIEWPORTS) {
     test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 4:5`, async ({ page }) => {
@@ -475,7 +480,6 @@ test.describe("改件发现页 · 视觉证据", () => {
 
 test("综合页在作品之后显示闲鱼商品，筛选后隐藏", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("https://img.alicdn.com/**", route => route.abort());
   await page.goto("/mod-parts");
   await waitFirstPaint(page);
   const listings = page.locator("a.lm-xianyu-part");
