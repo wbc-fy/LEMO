@@ -1,4 +1,4 @@
-import { taobaoParts } from "./taobaoParts";
+import { taobaoParts, type StudioBody } from "./taobaoParts";
 import { jdParts } from "./jdParts";
 import { markets } from "@/lib/kitPrices";
 
@@ -154,7 +154,7 @@ const parts: Listing[] = [
 
 export const MARKET_BATCH = 24;
 
-type Product = Listing & { category: string; via?: { shop: string } };
+type Product = Listing & { category: string; via?: { shop: string }; studioBody?: StudioBody };
 
 export function marketHref(product: Product) {
   return product.via
@@ -183,10 +183,10 @@ function catalog(): Product[] {
 
   // 保留前三个直达入口。每两件淘宝中转商品穿插一件直达商品。
   const offers = Object.entries(taobaoParts).flatMap(([category, items]) =>
-    items.map(([id, title, path, price, shop], index) => ({
+    items.map(([id, title, path, price, shop, studioBody], index) => ({
       rank: index * (intervals[category] ?? 10) + (category === "机娘" ? 0 : intervals[category] ?? 10),
       product: {
-        platform: "taobao" as const, id, title, price, category, via: { shop },
+        platform: "taobao" as const, id, title, price, category, studioBody, via: { shop },
         width: 500, height: 500, image: "https://img.alicdn.com/bao/uploaded/" + path,
       },
     }))
@@ -202,7 +202,8 @@ function catalog(): Product[] {
 
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/m\.s\.g\.?/g, "msg").replace(/[\s\-·]/g, "");
 
-function bodyKeywords({ category, title }: Product) {
+function bodyKeywords({ category, title, studioBody }: Product) {
+  if (studioBody) return [studioBody, "第三方改件", "工作室", "身体改件", "身体配件", "素体"].join("|");
   if (category !== "机娘" || !title.includes("寿屋")) return "";
   const tags = [];
   if (/上身|躯干/.test(title)) tags.push("上身", "上半身", "躯干");
@@ -210,7 +211,6 @@ function bodyKeywords({ category, title }: Product) {
   if (/肩部/.test(title)) tags.push("肩膀", "肩关节");
   if (/关节补件/.test(title)) tags.push("关节");
   if (/素体|身体改件/.test(title)) tags.push("素体");
-  if (title.includes("第三方")) tags.push("第三方改件", "工作室");
   return tags.length ? ["身体改件", "身体配件", ...tags].join("|") : "";
 }
 
@@ -226,9 +226,12 @@ const indexed = catalog().map(product => ({
 }));
 
 export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
+  const query = normalize(keyword);
+  const dedicated = /女神装置|女神裝置|megamidevice/.test(query) &&
+    /第三方|工作室|专用/.test(query) && /身体|素体|躯干|上身|下身/.test(query);
   const terms = keyword.normalize("NFKC")
     .replace(/(宸玑研造|宸玑|86toys|龙山金属|d[ -]?house|龙魔改件|龙魔|通用|包胶|王权)/gi, " $1 ")
-    .replace(/(第三方|工作室)\s*(?:改件)?/g, " $1 ")
+    .replace(/(第三方|工作室|专用)\s*(?:改件)?/g, " $1 ")
     .replace(/寿屋|壽屋|kotobukiya/gi, " 寿屋 ")
     .replace(/寿屋\s*素体改件/g, "寿屋 身体改件")
     .replace(/(上半身|下半身|上身|下身|躯干|肩部|肩膀|关节|素体|身体)\s*(?:配件|改件)?/g, " $1 ")
@@ -236,6 +239,7 @@ export function filterMarket(keyword: string, categories: readonly string[]): Pr
     .trim().split(/\s+/).map(normalize)
     .filter(Boolean);
   return indexed.filter(({ product, text }) =>
+    (!dedicated || product.studioBody === "女神装置专用") &&
     (!categories.length || categories.includes(product.category)) &&
     terms.every(term => text.includes(term))
   ).map(row => row.product);

@@ -49,19 +49,22 @@ describe("改件商品目录", () => {
   });
   it("第三方身体改件与原厂件分开检索，不推断打印工艺", () => {
     const studio = filterMarket("女神装置第三方身体改件", []);
-    expect(studio.map(x => x.title)).toEqual(expect.arrayContaining([
-      expect.stringContaining("D House"), expect.stringContaining("龙魔改件"),
-    ]));
-    expect(studio.every(x => x.title.includes("第三方"))).toBe(true);
+    expect(studio.some(x => x.title.includes("龙魔改件"))).toBe(true);
+    expect(studio.every(x => x.studioBody === "女神装置专用")).toBe(true);
+    expect(filterMarket("女神装置第三方工作室专用身体改件", ["机娘"])).toEqual(studio);
+    expect(filterMarket("Megami Device 专用 素体", [])).toEqual(studio);
+    expect(filterMarket("女神装置 D-house 苍炎", [])).toEqual([]);
+    expect(filterMarket("女神装置第三方通用素体", [])).toEqual([]);
     expect(filterMarket("寿屋 工作室 素体", ["机娘"])).toEqual(studio);
     expect(filterMarket("D-house 苍炎", [])[0]?.price).toBe("65");
     expect(filterMarket("龙魔 玉藻前 光固化", [])).toEqual([]);
   });
   it("通用改造件标明接口限制，可按工作室、型号和部件组合查询", () => {
-    const rows = filterMarket("女神装置第三方通用素体", ["机娘"]);
-    expect(rows.length).toBeGreaterThanOrEqual(4);
-    expect(rows.every(x => x.title.includes("需核对接口"))).toBe(true);
-    expect(filterMarket("女神装置宸玑再构", [])[0]?.price).toBe("30");
+    const rows = filterMarket("第三方通用素体", ["机娘"]);
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows.every(x => x.studioBody === "通用")).toBe(true);
+    expect(filterMarket("女神装置", []).some(x => x.studioBody === "通用" || x.studioBody === "兼容")).toBe(false);
+    expect(filterMarket("宸玑再构", [])[0]?.price).toBe("30");
     expect(filterMarket("86TOYS半包胶 T86-ST01", [])[0]?.price).toBe("68");
     expect(filterMarket("D-house王权素体", [])[0]?.price).toBe("74");
     expect(filterMarket("宸玑 2.0 XL", [])[0]?.via?.shop).toBe("鱼贩的模玩屋");
