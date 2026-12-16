@@ -1,3 +1,4 @@
+import { taobaoParts } from "./taobaoParts";
 import { jdParts } from "./jdParts";
 import { markets } from "@/lib/kitPrices";
 
@@ -153,7 +154,13 @@ const parts: Listing[] = [
 
 export const MARKET_BATCH = 24;
 
-type Product = Listing & { category: string };
+type Product = Listing & { category: string; via?: { shop: string } };
+
+export function marketHref(product: Product) {
+  return product.via
+    ? `https://tao.hooos.com/goods_${product.id}.html`
+    : productLinks[product.platform](product.id);
+}
 function catalog(): Product[] {
   const rows = parts.map(part => ({ ...part, category: "高达/机甲" }));
   // 同品类错开出现，按原始顺序稳定排列。分页和返回时不重新洗牌。
@@ -172,19 +179,41 @@ function catalog(): Product[] {
     feed.push(product);
     if (index % 2 === 0 && rows[2 + index / 2]) feed.push(rows[2 + index / 2]);
   });
-  return feed.concat(rows.slice(2 + Math.ceil(added.length / 2)));
+  feed.push(...rows.slice(2 + Math.ceil(added.length / 2)));
+
+  // 保留前三个直达入口。每两件淘宝中转商品穿插一件直达商品。
+  const offers = Object.entries(taobaoParts).flatMap(([category, items]) =>
+    items.map(([id, title, path, price, shop], index) => ({
+      rank: index * (intervals[category] ?? 10) + (category === "机娘" ? 0 : intervals[category] ?? 10),
+      product: {
+        platform: "taobao" as const, id, title, price, category, via: { shop },
+        width: 500, height: 500, image: "https://img.alicdn.com/bao/uploaded/" + path,
+      },
+    }))
+  );
+  const combined = feed.slice(0, 3);
+  let next = combined.length;
+  offers.sort((a, b) => a.rank - b.rank).forEach(({ product }, index) => {
+    combined.push(product);
+    if (index % 2 && next < feed.length) combined.push(feed[next++]);
+  });
+  return combined.concat(feed.slice(next));
 }
 
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\-·]/g, "");
 const indexed = catalog().map(product => ({
   product,
-  text: normalize([product.category, labels[product.platform], product.title, product.id,
+  text: normalize([product.category, labels[product.platform], product.title, product.via?.shop, product.via ? "" : product.id,
+    /女神装置|女神裝置|朱罗|皇巫|PUNI\s*MOFU|BUSTER\s*DOLL|MEGAMI\s*DEVICE/i.test(product.title)
+      ? "女神装置|女神裝置|Megami Device" : "",
     product.category === "汽车" ? "车模" : "", product.title.includes("LED") ? "灯组" : "",
   ].join("|")),
 }));
 
 export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
-  const terms = keyword.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const terms = keyword.replace(/(女神装置|女神裝置|机娘|30ms|高达|车模)\s*(?:改件)?/gi, " $1 ")
+    .trim().split(/\s+/).map(normalize)
+    .filter(Boolean);
   return indexed.filter(({ product, text }) =>
     (!categories.length || categories.includes(product.category)) &&
     terms.every(term => text.includes(term))
@@ -192,42 +221,48 @@ export function filterMarket(keyword: string, categories: readonly string[]): Pr
 }
 
 export default function MarketParts({ listings }: { listings: Product[] }) {
-  return listings.map(({ category, platform, id, title, price, image, width, height }) => (
-    <a
-      key={platform + id}
-      data-market={platform}
-      data-category={category}
-      className="lm-market-part"
-      href={productLinks[platform](id)}
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-    >
-      <span className="lm-market-photo" style={{ aspectRatio: `${width} / ${height}` }}>
-        <img
-          src={image}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={(event) => { event.currentTarget.hidden = true; }}
-        />
-        <span aria-hidden>去{labels[platform]}看原图 ↗</span>
-      </span>
-      <span className="lm-note__body">
-        <span className="lm-note__title">
-          <span className="lm-part-label">{labels[platform]} ↗</span>{title}
+  return listings.map(product => {
+    const { category, platform, id, title, price, image, width, height, via } = product;
+    const source = via ? "淘宝·中转" : labels[platform];
+    return (
+      <a
+        key={platform + id}
+        data-market={platform}
+        data-category={category}
+        className="lm-market-part"
+        href={marketHref(product)}
+        title={via ? "经虎窝淘前往淘宝，可能含推广链接" : undefined}
+        target="_blank"
+        rel={via ? "noopener noreferrer nofollow sponsored" : "noopener noreferrer nofollow"}
+      >
+        <span className="lm-market-photo" style={{ aspectRatio: `${width} / ${height}` }}>
+          <img
+            src={image}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={(event) => { event.currentTarget.hidden = true; }}
+          />
+          <span aria-hidden>{via ? "去中转页看原图" : `去${labels[platform]}看原图`} ↗</span>
         </span>
-        <span className="lm-market-meta">
-          {price ? (
-            <>
-              <span className="lm-market-price">¥<b>{price}</b></span>
-              <time dateTime="2026-12-16">12/16 {platform === "taobao" ? "参考价" : "标价"}</time>
-            </>
-          ) : (
-            <span className="lm-market-quote">去{labels[platform]}看价 ↗</span>
-          )}
+        <span className="lm-note__body">
+          <span className="lm-note__title">
+            <span className="lm-part-label">{source} ↗</span>{title}
+          </span>
+          {via && <span className="lm-market-shop lm-ellipsis-1">可能含推广 · {via.shop}</span>}
+          <span className="lm-market-meta">
+            {price ? (
+              <>
+                <span className="lm-market-price">¥<b>{price}</b></span>
+                <time dateTime="2026-12-16">12/16 {platform === "taobao" ? "参考价" : "标价"}</time>
+              </>
+            ) : (
+              <span className="lm-market-quote">去{labels[platform]}看价 ↗</span>
+            )}
+          </span>
         </span>
-      </span>
-    </a>
-  ));
+      </a>
+    );
+  });
 }

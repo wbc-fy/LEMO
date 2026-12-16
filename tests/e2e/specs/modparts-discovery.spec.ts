@@ -493,6 +493,12 @@ test("综合页在作品之后混排三个平台的商品，支持翻页和机�
   await expect(taobao).toContainText("¥85");
   await expect(taobao).toContainText("参考价");
   await expect(listings.nth(2)).toHaveAttribute("data-category", "机娘");
+  const via = listings.filter({ hasText: "淘宝·中转" }).first();
+  await expect(via).toHaveAttribute("href", /^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/);
+  await expect(via).toHaveAttribute("rel", /sponsored/);
+  await expect(via).toContainText("女神装置");
+  await expect(via).toContainText("参考价");
+  await expect(via.locator(".lm-market-shop")).toContainText("可能含推广");
   const jd = listings.filter({ hasText: "海牛 HWS 配件包" }).first();
   await expect(jd).toHaveAttribute("href", "https://item.jd.com/10232108924443.html");
   await expect(jd).toContainText("去京东看价");

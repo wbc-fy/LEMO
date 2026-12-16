@@ -709,6 +709,11 @@
   height: 100%;
   object-fit: contain;
 }
+.lm-market-shop {
+  display: block;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
 .lm-market-meta {
   display: flex;
   align-items: baseline;
