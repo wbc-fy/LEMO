@@ -121,3 +121,41 @@ for (const viewport of [
     });
   });
 }
+
+for (const width of [390, 1280]) {
+  test(`回答依据在当前窗口打开模型，返回保留对话 · ${width}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // 仅替换历史中的来源，详情页使用本轮临时库的真实模型。
+    await page.route("**/api/agent/history?id=" + state.agent.conversationId, async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const answer = body.messages.find((m: { role: string }) => m.role === "assistant");
+      answer.citations = [{
+        marker: "S1", section: "模型档案", title: "图库测试机甲",
+        excerpt: "测试工坊", href: "/kits/gallerykit00001", sourceId: "kits/gallerykit00001",
+      }];
+      await route.fulfill({ response, json: body });
+    });
+    const cdp = await context.newCDPSession(page);
+    const chunks: number[] = [];
+    await cdp.send("Network.enable");
+    cdp.on("Network.responseReceived", ({ response }) => {
+      if (response.url.includes("/_next/static/")) chunks.push(response.status);
+    });
+    await openSeededAgent(page);
+    await page.waitForFunction(() => "next" in window);
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(status => status === 200)).toBe(true);
+    await cdp.detach();
+    await page.getByRole("button", { name: /回答依据/ }).click();
+    const opened: string[] = [];
+    context.on("page", tab => opened.push(tab.url()));
+    await page.getByRole("link", { name: "查看模型资料" }).click();
+    await expect(page).toHaveURL(/\/kits\/gallerykit00001$/);
+    await expect(page.getByText("图片署名 · 乐模测试")).toBeVisible();
+    await page.getByRole("button", { name: "返回上一页" }).click();
+    await expect(page).toHaveURL(/\/agent$/);
+    await expect(page.getByText(state.agent.answer)).toBeVisible();
+    expect(opened).toEqual([]);
+  });
+}

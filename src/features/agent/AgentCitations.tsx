@@ -5,8 +5,9 @@
  *
  * 视觉跟全站一致：白卡 / 12px 圆角 / 细边框 / 红色主操作；移动端触控目标 ≥ 44px。
  * 不展示分数、embedding、索引哈希或任何调试字段。
- * 帮助入口用普通 <a>：不触发 Next 预取，满足"不新增首屏请求"。
+ * 站内来源在当前页面跳转，禁用预取，避免 WebView 把新窗口交给系统浏览器。
  */
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { type CitationSource } from "@/lib/knowledge/citation-types";
 
@@ -62,15 +63,14 @@ export default function AgentCitations({
               </div>
               <p className="lm-agentcites__section">{citation.section}</p>
               <p className="lm-agentcites__excerpt">{citation.excerpt}</p>
-              <a
+              <Link
                 className="lm-agentcites__link"
                 href={citation.href}
-                target="_blank"
-                rel="noopener noreferrer"
+                prefetch={false}
               >
                 {citation.href.startsWith("/kits") ? "查看模型资料" :
                   citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
