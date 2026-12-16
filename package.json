@@ -78,6 +78,8 @@
     "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.3.1",
     "happy-dom": "^21.0.4",
+    "node-html-parser": "^9.0.22",
+    "robots-parser": "^3.1.2",
     "typescript": "^5.9.0",
     "vitest": "^5.0.5"
   },

@@ -1,4 +1,5 @@
 // 只访问平台前台可见页面。浏览器使用专用资料目录，不读取系统浏览器或后端密钥。
+import { accessCheck, agent, guides, review } from "./lib/kit-guides.mjs";
 import { chromium } from "playwright";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -15,7 +16,7 @@ const dir = resolve(".model-sync/prices");
 const profile = resolve(homedir(), ".lemo-market-browser");
 const day = () => Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
 const open = platform => chromium.launchPersistentContext(resolve(profile,platform),{
-  headless:!login, locale:"zh-CN", acceptDownloads:false, permissions:[],
+  headless:!login, ...(!login ? {userAgent:agent} : {}), locale:"zh-CN", acceptDownloads:false, permissions:[],
   ...(login && platform==="pinduoduo" ? {viewport:{width:440,height:790},args:["--window-size=500,890"]} : {}),
 });
 
@@ -57,21 +58,34 @@ async function inspect(page, platform, target, url) {
   return extract(target,platform,data);
 }
 
-async function collect(platform, rows, started) {
+async function collect(platform, rows, started, check, references) {
   const browser = await open(platform);
   try {
     const page = browser.pages()[0] || await browser.newPage();
     page.setDefaultTimeout(10000);
     const seen = new Set();
+    let skipSearch = false;
     for (const target of targets) {
       const record = {kit:target.kit,platform};
       const urls = new Set((target[platform] || []).map(url=>product(platform,url)).filter(Boolean));
+      if (platform==="taobao") for (const ref of references) {
+        const item = ref.kit===target.kit && product(platform,ref.item);
+        if (item) urls.add(item);
+      }
       // 先采已知详情页，再从搜索补充同版商品。任何平台验证页都会终止该平台本轮任务。
       for (const phase of ["已知商品","搜索"]) {
         if (day()!==started) return;
         if (phase==="搜索") {
+          if (skipSearch) continue;
           await sleep(1800);
-          const reason = await visit(page,platforms[platform].search+encodeURIComponent(target.query),false);
+          const search = platforms[platform].search+encodeURIComponent(target.query);
+          const denied = await check(search);
+          if (denied) {
+            rows.push({platform,reason:denied});
+            skipSearch = true;
+            continue;
+          }
+          const reason = await visit(page,search,false);
           if (reason) { rows.push({...record,reason}); return; }
           const links = await page.locator("a[href]").evaluateAll(as=>as.filter(a=>a.checkVisibility()).map(a=>({
             href:a.href, text:[a.innerText,a.title,a.querySelector("img")?.alt].filter(Boolean).join(" "),
@@ -88,6 +102,8 @@ async function collect(platform, rows, started) {
           if (seen.has(url)) continue;
           seen.add(url);
           await sleep(1800);
+          const denied = await check(url);
+          if (denied) { rows.push({...record,url,reason:denied}); continue; }
           const result = await inspect(page,platform,target,url);
           if (day()!==started) return;
           rows.push({...record,url,...result});
@@ -101,8 +117,28 @@ async function collect(platform, rows, started) {
 async function run() {
   const started=day();
   const rows=[];
+  const check = accessCheck();
+  let references = [];
+  let guideTime;
+  if (!name || name==="taobao") {
+    const file = "guides-"+started+".json";
+    try {
+      const cached = JSON.parse(await readFile(resolve(dir,file),"utf8"));
+      if (cached.version===2 && cached.hour===started && Array.isArray(cached.references)) {
+        references=cached.references;
+        guideTime=cached.at;
+      }
+    } catch { /* 本日首次采集 */ }
+    if (!references.length) {
+      references = await guides(check);
+      guideTime=new Date().toISOString();
+    }
+    references=review(references);
+    await save(file,{version:2,hour:started,at:guideTime,references});
+    console.table(references.map(({kit,shop,label,referenceCents,reason})=>({kit,shop,label,参考元:referenceCents/100 || reason})));
+  }
   for (const platform of name ? [name] : Object.keys(platforms)) {
-    try { await collect(platform,rows,started); }
+    try { await collect(platform,rows,started,check,references); }
     catch (error) {
       rows.push({platform,reason:error.name==="TimeoutError"?"访问超时":"浏览器或网络异常"});
     }

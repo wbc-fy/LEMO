@@ -1,9 +1,9 @@
 // 先从少量有明确版本特征的模型开始。关键词全部命中，排除词任意命中就跳过。
 export const targets = [
-  { kit:"bandai002316367", query:"万代 MG 1/100 自由高达 2.0", omit:["强袭","MGEX","限定","透明","电镀"], jd:["https://item.m.jd.com/product/12187292857.html"] },
-  { kit:"bandai002583176", query:"万代 MGEX 1/100 强袭自由高达", omit:["限定","透明","电镀"] },
-  { kit:"cnmodel00000029", query:"摩动核 MNP-XH04 哪吒", omit:["限定","透明","电镀"] },
-  { kit:"cnmodel00000004", query:"和模线 超限零点 拳击手 巴奇", omit:["曜夜","黑色","限定"] },
+  { kit:"bandai002316367", query:"万代 MG 1/100 自由高达 2.0", omit:["正义","强袭","MGEX","限定","透明","电镀"], jd:["https://item.m.jd.com/product/12187292857.html"] },
+  { kit:"bandai002583176", query:"万代 MGEX 1/100 强袭自由高达", omit:["扎古","异端","嫣红","2.0","限定","透明","电镀"] },
+  { kit:"cnmodel00000029", query:"摩动核 MNP-XH04 哪吒", omit:["金属色","佛怒红莲","限定","透明","电镀"] },
+  { kit:"cnmodel00000004", query:"和模线 超限零点 拳击手 巴奇", omit:["塔斯提尔","孤影","离民众","极限爆发","曜夜","黑色","限定"] },
 ];
 
 export const platforms = {
@@ -23,7 +23,7 @@ export function matches(target, title) {
   const text = normalize(title);
   return target.query.split(" ").every(part => text.includes(normalize(part))) &&
     !target.omit.some(part=>text.includes(normalize(part))) &&
-    !/预[定订售]|[订定]金|尾款|补款|二手|散货|水[贴帖]|支架|配件|改件|补件|替换|特效|代工|成品|空盒|盲盒|福袋|非万代|适用|专用|套装|组合|租赁|瑕疵|损盒|多款|随机|包邮补差/.test(text);
+    !/预[定订售]|[订定]金|尾款|补款|二手|散货|水[贴帖]|支架|配件|改件|补件|替换|特效|代工|成品|空盒|盲盒|福袋|非万代|适用|专用|套装|组合|租赁|瑕疵|损盒|多款|随机|包邮补差|改色|配色|喷涂|千手改|光翼|外甲|翻模|高仿/.test(text);
 }
 
 // 只重建平台自己的商品页地址，不保留跟踪参数或跳转链接。
