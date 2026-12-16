@@ -1,4 +1,5 @@
 import "server-only";
+import { localizedName } from "./kit-chinese";
 import { createHash } from "node:crypto";
 
 export const hash = (value: string) =>
@@ -7,6 +8,9 @@ const fields =
   "id,updated,name,brand,grade,scale,productType,productNo,priceJpy,machineCode,version,englishName,aliases,jan,releaseDate,intro,sourceUrl";
 type Row = Record<string, string>;
 export type Kit = {
+  identityHash?: string;
+  zh?: string;
+  visual?: string;
   id: string;
   updated: string;
   name: string;
@@ -20,13 +24,14 @@ export type Kit = {
   text: string;
   search: string;
 };
-const clean = (v: unknown) =>
+export const cleanKitField = (v: unknown) =>
   typeof v === "string"
     ? v
         .replace(/[\x00-\x1f<>［］\[\]]/g, " ")
         .trim()
         .slice(0, 120)
     : "";
+const clean = cleanKitField;
 export const compact = (v: string) =>
   v
     .normalize("NFKC")
@@ -41,6 +46,7 @@ function indexKit(row: Row): Kit {
     row.scale,
   ].map(clean);
   if (!name || !brand) throw Error("模型档案不完整");
+  const zh = localizedName(name);
   const text = [
     brand,
     name,
@@ -52,19 +58,26 @@ function indexKit(row: Row): Kit {
     clean(row.machineCode),
     clean(row.releaseDate),
     clean(row.intro),
+    zh && "中文检索别名 " + zh,
   ]
     .filter(Boolean)
     .join(" · ");
   return {
     id: row.id,
+    identityHash: hash(
+      JSON.stringify([row.id, row.name, row.brand, row.productNo ?? ""]),
+    ),
     updated: row.updated,
     name,
+    zh: zh || undefined,
     brand,
     grade,
     scale,
     productType: clean(row.productType),
     productNo: clean(row.productNo),
-    priceJpy: /^[1-9][0-9]{0,6}$/.test(row.priceJpy) ? Number(row.priceJpy) : null,
+    priceJpy: /^[1-9][0-9]{0,6}$/.test(row.priceJpy)
+      ? Number(row.priceJpy)
+      : null,
     sourceUrl: String(row.sourceUrl ?? ""),
     text,
     search: compact(
