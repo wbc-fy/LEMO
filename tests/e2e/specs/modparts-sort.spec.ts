@@ -114,9 +114,11 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
       const filter = document.querySelector(".lm-discovery__filter-open")!.getBoundingClientRect();
       const grid = document.querySelector(".lm-discovery__grid")!.getBoundingClientRect();
       const channels = document.querySelector('nav[aria-label="改件分区"]')!.getBoundingClientRect();
-      return { sortH: sort.height, channelOffset: channels.top - sort.top, offset: filter.top - sort.top, gap: grid.top - sort.bottom };
+      return { sortH: sort.height, channelGap: sort.top - channels.bottom, channelH: channels.height, offset: filter.top - sort.top, gap: grid.top - sort.bottom };
     });
-    expect(geometry.channelOffset).toBe(0);
+    expect(geometry.channelH).toBeGreaterThanOrEqual(44);
+    expect(geometry.channelGap).toBeGreaterThanOrEqual(0);
+    expect(geometry.channelGap).toBeLessThanOrEqual(4);
     expect(geometry.offset).toBe(0);
     expect(geometry.gap).toBeLessThanOrEqual(8);
     // 触控：排序栏的实体高度不压缩 44px 口径

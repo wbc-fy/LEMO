@@ -163,15 +163,16 @@
    紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
    不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
 .lm-discovery__sort {
-  margin-left: auto;
+  margin-right: auto;
+  gap: var(--lemo-space-2);
   display: flex;
   align-items: center;
-  gap: var(--lemo-space-4);
   min-height: var(--lemo-touch-min);
 }
 .lm-discovery__sort-item {
   min-height: var(--lemo-touch-min);
-  padding: 0 var(--lemo-space-1);
+  min-width: var(--lemo-touch-min);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--lemo-text-secondary);
@@ -179,19 +180,20 @@
   font-weight: 400;
   cursor: pointer;
 }
+.lm-discovery__sort-item:first-child { margin-left: calc(-1 * var(--lemo-space-2)); }
 .lm-discovery__sort-item--active {
-  color: var(--lemo-primary);
+  color: var(--lemo-text);
   font-weight: 700;
 }
 
-/* 品牌栏下仅一行。大字号或极窄屏允许换行，保留按钮高度。 */
+/* 分区下方独立工具行。大字号或极窄屏允许换行，保留按钮高度。 */
 .lm-discovery__sortrow {
   display: flex;
   flex-wrap: wrap;
   row-gap: 0;
   align-items: center;
   justify-content: space-between;
-  column-gap: var(--lemo-space-3);
+  column-gap: var(--lemo-space-4);
 }
 /* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
 .lm-discovery__return, .lm-discovery__filter-open {
@@ -564,7 +566,7 @@
 .lm-discovery__sortrow .lm-kit-open { padding: 0; gap: var(--lemo-space-1); }
 .lm-discovery__sortrow .lm-kit-open span,
 .lm-discovery__sortrow .lm-kit-open svg:last-child { display: none; }
-.lm-discovery__filter-open { position: relative; }
+.lm-discovery__filter-open { position: relative; padding: 0; }
 .lm-discovery__filter-open:has(.lm-discovery__filter-count) { color: var(--lemo-primary); }
 .lm-discovery > .lm-kit-trigger { margin-block: 0; }
 .lm-part-sheet {
@@ -581,14 +583,14 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
 }
 .lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 599px) {
-  .lm-discovery__sortrow { column-gap: 0; margin-right: calc(-1 * var(--lemo-space-2)); }
+.lm-page.lm-page--discovery:has(> nav) { padding-top: 0; }
+.lm-discovery__sortrow .lm-kit-open strong { font-weight: 400; color: var(--lemo-text-secondary); }
+.lm-discovery__sortrow :is(.lm-kit-open, .lm-discovery__filter-open) > svg { width: 16px; height: 16px; }
+@media (max-width: 389px) {
   .lm-discovery__sort { gap: 0; }
-  .lm-discovery__sort-item, .lm-discovery__filter-open, .lm-discovery__sortrow .lm-kit-open {
-    min-width: clamp(32px, 11vw, var(--lemo-touch-min));
-    justify-content: center;
-    padding: 0;
-  }
+  .lm-discovery__sortrow { column-gap: var(--lemo-space-3); }
+}
+@media (max-width: 359px) {
   .lm-discovery__sortrow .lm-kit-open strong, .lm-discovery__filter-open > span:first-of-type {
     position: absolute;
     width: 1px;
@@ -596,13 +598,12 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .lm-discovery__filter-count {
-    position: absolute;
-    top: 0;
-    right: 0;
-    background: var(--lemo-bg);
-    font-size: var(--lemo-fs-aux);
+  .lm-discovery__sortrow { column-gap: 0; }
+  .lm-discovery__filter-open, .lm-discovery__sortrow .lm-kit-open {
+    min-width: var(--lemo-touch-min);
+    justify-content: center;
   }
+  .lm-discovery__filter-count { position: absolute; top: 0; right: 0; background: var(--lemo-bg); }
 }
 
 .lm-part-demo {

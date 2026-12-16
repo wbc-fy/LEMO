@@ -4,16 +4,11 @@
   gap: var(--lemo-space-2);
 }
 .channels {
-  flex: none;
-  gap: var(--lemo-space-3);
+  justify-content: center;
+  gap: var(--lemo-space-6);
+  font-size: var(--lemo-fs-h2);
   white-space: nowrap;
-}
-@media (max-width: 419px) {
-  .channels { gap: var(--lemo-space-2); }
-}
-@media (max-width: 359px) {
-  .channels { gap: var(--lemo-space-1); font-size: var(--lemo-fs-aux); }
-  .channels a:last-child { min-width: 36px; }
+  box-shadow: inset 0 -1px var(--lemo-border);
 }
 .channels a, .action, .work {
   display: inline-flex;

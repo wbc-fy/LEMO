@@ -91,9 +91,9 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
       setSearching(!searching && !keyword);
     }} />
     <div className="lm-page lm-page--discovery">
+    <PartChannels discovery={kitUrl(target)} />
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
-        channels={<PartChannels discovery={kitUrl(target)} />}
         searchOpen={searching || !!keyword}
         selector={!target && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
