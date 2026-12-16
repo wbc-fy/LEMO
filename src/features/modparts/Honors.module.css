@@ -36,7 +36,7 @@
   font-weight: 600;
   color: var(--lemo-text-secondary);
 }
-.badge svg { color: var(--lemo-primary); }
+.badge svg { color: var(--lemo-warning); }
 .badge[data-code="certified"] { color: var(--lemo-text); }
 .badge[data-code="certified"] svg { color: var(--lemo-primary); }
 .content { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-3); }
@@ -46,8 +46,20 @@
 .heading { font-size: var(--lemo-fs-h2); margin: var(--lemo-space-2) 0; }
 .grid { display: grid; gap: var(--lemo-space-3); grid-template-columns: repeat(2,minmax(0,1fr)); }
 .row { justify-content: space-between; }
+.row + .row { border-top: 1px solid var(--lemo-surface-soft); }
 .work { overflow-wrap: anywhere; justify-content: flex-start; color: var(--lemo-text); }
-.action { flex: none; color: var(--lemo-primary); font-size: var(--lemo-fs-meta); font-weight: 600; }
-.action:disabled { color: var(--lemo-text-muted); }
+.action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  flex: none;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+}
+.action:disabled { cursor: default; color: var(--lemo-text-muted); }
 @media (min-width: 768px) { .grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media (min-width: 960px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
