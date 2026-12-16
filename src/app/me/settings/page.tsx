@@ -62,8 +62,7 @@ export default function SettingsPage() {
           {toggle("quiet", "减少动效")}
           {featureFlags.mascot && <button className="lm-list-item" role="switch" aria-checked={mascot}
             onClick={() => {
-              try { setMascot(!mascot); }
-              catch { toast.show("无法保存小乐显示偏好", "error"); }
+              if (!setMascot(!mascot)) toast.show("仅本次生效，无法保存小乐显示偏好", "error");
             }}>
             <span className="lm-list-item__main lm-col">
               <b>小乐悬浮入口</b>
