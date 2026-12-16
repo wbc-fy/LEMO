@@ -1,4 +1,5 @@
 import "server-only";
+import { focusedExcerpt } from "./appearance";
 import { compact, type Kit } from "./public-index";
 
 // 只重建已登记商品的固定厂商端点。模型、聊天和网页都不能指定 URL、请求头或重定向。
@@ -27,7 +28,11 @@ const plain = (s: string) =>
     .trim();
 
 // 不转发提问和凭证，只取短事实摘录。读取上限按解压后的流计算。
-export async function officialSummary(kit: Kit, signal: AbortSignal) {
+export async function officialSummary(
+  kit: Kit,
+  signal: AbortSignal,
+  terms: string[] = [],
+) {
   const url = endpoint(kit.sourceUrl);
   if (!url) return "";
   try {
@@ -43,7 +48,7 @@ export async function officialSummary(kit: Kit, signal: AbortSignal) {
       const desc = plain(product.description)
         .replace(/^Preorders are limited.*?without notice\./i, "")
         .trim();
-      return desc ? "寿屋美国商品页 " + desc.slice(0, 310) : "";
+      return desc ? "寿屋美国商品页 " + focusedExcerpt(desc, terms, 310) : "";
     }
     const title = body.match(
       /<h1 class="l_productsTitle__title">([^<]{1,160})</,
@@ -52,7 +57,10 @@ export async function officialSummary(kit: Kit, signal: AbortSignal) {
       .split(/\r?\n/)
       .find((s) => s.trim().startsWith("■") && s.includes("<br"));
     return title && desc
-      ? "万代商品页 " + plain(title) + " " + plain(desc).slice(0, 155)
+      ? "万代商品页 " +
+          plain(title) +
+          " " +
+          focusedExcerpt(plain(desc), terms, 155)
       : "";
   } catch {
     return "";
@@ -89,7 +97,7 @@ async function limitedText(url: string, signal: AbortSignal, limit: number) {
   }
 }
 
-// 固定页公开目录只作召回辅助。只存短搜索片段，不能作为引用，实际比较时重新核对单品。
+// 固定页公开目录只作召回辅助。只存限长搜索文本，不能作为引用，实际比较时重新核对单品。
 let feed:
   | { expires: number; pending: Promise<Map<string, string>> }
   | undefined;
@@ -119,10 +127,7 @@ export function seriesIndex() {
             item.handle +
             "#" +
             compact(item.title);
-          index.set(
-            key,
-            compact(plain(item.body_html.slice(0, 1800))).slice(0, 620),
-          );
+          index.set(key, plain(item.body_html.slice(0, 16000)).slice(0, 8000));
         }
       } catch {
         /* 目录缺页不影响站内检索 */
