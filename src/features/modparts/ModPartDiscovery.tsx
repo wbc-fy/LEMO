@@ -20,6 +20,7 @@
  */
 import { useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
+import PartGuides from "./PartGuides";
 import CommunityPicks from "@/components/post/CommunityPicks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -159,7 +160,9 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               onLoadMore={loadMore}
               onNavigate={freezeScroll}
             >
-              {showNotes && <CommunityPicks section="parts" />}
+              {showNotes && !loading && (hasMore ? <CommunityPicks section="parts" /> : (
+                <PartGuides><CommunityPicks section="parts" /></PartGuides>
+              ))}
             </ModPartDiscoveryList>
           ) : null}
 

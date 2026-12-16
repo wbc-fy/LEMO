@@ -472,3 +472,27 @@ test.describe("改件发现页 · 视觉证据", () => {
     expect(rows).toHaveLength(VIEWPORTS.length);
   });
 });
+
+test("综合页选件清单可逐项勾选，筛选结果只展示匹配的作品", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/mod-parts");
+  await waitFirstPaint(page);
+  const more = page.getByRole("button", { name: /^加载更多（/ });
+  await more.click();
+  await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
+  const guide = page.getByRole("button", {name:/换头雕/});
+  await expect(guide).toBeVisible();
+  await guide.click();
+  const sheet = page.getByRole("dialog", {name:"头雕选件清单"});
+  await sheet.getByText("颈部球径").click();
+  await expect(sheet.getByRole("status")).toHaveText("已核对 1 / 3");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await guide.click();
+  await expect(sheet.getByRole("checkbox").first()).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await applyPartFilters(page, "3D 体验");
+  await expect(guide).toHaveCount(0);
+  await expect(page.locator(".lm-part-source")).toHaveCount(0);
+});

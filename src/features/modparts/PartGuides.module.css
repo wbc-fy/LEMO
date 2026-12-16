@@ -1,0 +1,71 @@
+.card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--lemo-text);
+  cursor: pointer;
+}
+.cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: var(--lemo-surface-soft);
+  overflow: hidden;
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.tag, .cover small {
+  position: absolute;
+  font-size: var(--lemo-fs-meta);
+  padding: 2px var(--lemo-space-1);
+  border-radius: var(--lemo-radius-xs);
+}
+.tag {
+  top: var(--lemo-space-2);
+  left: var(--lemo-space-2);
+  background: var(--lemo-surface-float);
+  font-weight: 600;
+}
+.cover small {
+  bottom: var(--lemo-space-1);
+  right: var(--lemo-space-1);
+  color: var(--lemo-text-secondary);
+  background: var(--lemo-surface-float);
+}
+.card > strong { margin: var(--lemo-space-2); line-height: 1.4; }
+.byline {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--lemo-space-1);
+  padding: 0 var(--lemo-space-2) var(--lemo-space-2);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.byline svg:last-child { margin-left: auto; }
+.card:active strong, .byline svg:first-child { color: var(--lemo-primary); }
+.checklist { max-width: var(--lemo-thread-w); margin: auto; }
+.intro, .checklist label { display: flex; gap: var(--lemo-space-3); padding-block: var(--lemo-space-3); }
+.intro { align-items: center; }
+.intro img { object-fit: cover; border-radius: var(--lemo-radius-md); }
+.intro h2 { font-size: var(--lemo-fs-h2); }
+.intro span, .checklist small { font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
+.checklist label { position: relative; cursor: pointer; border-top: 1px solid var(--lemo-border); }
+.checklist input { position: absolute; opacity: 0; }
+.checklist small { display: block; }
+.checklist input + span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: transparent;
+  border: 1px solid var(--lemo-text-muted);
+  border-radius: 50%;
+}
+.checklist input:checked + span { background: var(--lemo-primary); border-color: var(--lemo-primary); color: var(--lemo-surface); }
+.checklist input:focus-visible + span { outline: 2px solid var(--lemo-text); outline-offset: 2px; }

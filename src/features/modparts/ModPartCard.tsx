@@ -46,6 +46,8 @@ export default function ModPartCard({
   /** 见文件头：只改发现页，其他页面 DOM 不变 */
   variant?: "default" | "discovery";
 }) {
+  const matched = fit?.startsWith("展柜适配");
+  const pieces = part.pieceCount ?? 0;
   const photoCount = part.effectPhotos.length;
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const discovery = variant === "discovery";
@@ -85,11 +87,14 @@ export default function ModPartCard({
         </div>}
       </div>
       <div className="lm-note__body">
-        <div className="lm-note__title lm-ellipsis-2">{part.title}</div>
-        {discovery && fit && photoCount > 0 && (
-          <div className="lm-kit-spec">
-            {!fit.startsWith("展柜适配") && part.category && <strong>{part.category}</strong>}
-            <span className="lm-ellipsis-1">{fit}</span>
+        <div className="lm-note__title lm-ellipsis-2">
+          {discovery && <span className="lm-part-label">{part.category || "改件"}</span>}
+          {part.title}
+        </div>
+        {discovery && ((fit && photoCount > 0) || pieces > 0) && (
+          <div className="lm-kit-spec" data-owned={matched || undefined}>
+            {pieces > 0 && <span className="lm-part-pieces">{pieces} 个分件</span>}
+            {photoCount > 0 && <span className="lm-ellipsis-1">{fit}</span>}
           </div>
         )}
         <div className="lm-note__author lm-part-byline">

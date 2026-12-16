@@ -307,7 +307,8 @@
   font-weight: 700;
 }
 .lm-discovery .lm-note__author {
-  margin-top: var(--lemo-space-1);
+  margin-top: auto;
+  padding-top: var(--lemo-space-1);
   gap: var(--lemo-space-1);
   flex-wrap: nowrap;
 }
@@ -317,14 +318,6 @@
   color: var(--lemo-text-secondary);
 }
 .lm-discovery .lm-kit-spec { gap: var(--lemo-space-1); }
-.lm-discovery .lm-kit-spec strong {
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  font-weight: 500;
-}
-.lm-discovery .lm-kit-spec strong::after { content: " ·"; }
-
 /* 作者行与标题的窄屏细节（Batch 02C）：
    360px 两列时作者行只剩 ~164px，「长昵称 + 认证 + 点赞」最容易互相挤压。 */
 .lm-discovery .lm-note__author {
@@ -562,13 +555,6 @@
   color: var(--lemo-text-secondary);
   margin-block: var(--lemo-space-1);
 }
-.lm-kit-spec strong {
-  padding-inline: var(--lemo-space-1);
-  background: var(--lemo-primary-soft);
-  color: var(--lemo-text);
-  border-radius: var(--lemo-radius-xs);
-  white-space: nowrap;
-}
 @media (min-width: 960px) {
   .lm-discovery > .lm-kit-trigger { max-width: 50%; }
 }
@@ -628,8 +614,7 @@
 .lm-discovery .lm-kit-spec { min-width: 0; }
 .lm-discovery .lm-kit-spec .lm-ellipsis-1 { min-width: 0; }
 @media (max-width: 359px) {
-  .lm-discovery .lm-part-byline .lm-note__avatar,
-  .lm-discovery .lm-kit-spec strong { display: none; }
+  .lm-discovery .lm-part-byline .lm-note__avatar { display: none; }
 }
 
 .lm-note__author.lm-part-byline .lm-badge--verify {
@@ -642,3 +627,61 @@
 }
 .lm-note__author.lm-part-byline .lm-note__name { min-width: 0; }
 .lm-note__author.lm-part-byline .lm-note__like { flex-wrap: nowrap; }
+
+/* 作品卡优先显示展柜匹配和分件信息，导读用独立的来源标识。 */
+.lm-discovery .lm-note--discovery, .lm-discovery .lm-part-source {
+  display: flex;
+  flex-direction: column;
+}
+.lm-discovery .lm-note__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.lm-discovery .lm-part-label {
+  display: inline-block;
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  line-height: 1.4;
+  padding-inline: var(--lemo-space-1);
+  margin-right: var(--lemo-space-1);
+  border-radius: var(--lemo-radius-xs);
+  vertical-align: 1px;
+  color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+}
+.lm-discovery .lm-kit-spec[data-owned] { color: var(--lemo-success); font-weight: 600; }
+.lm-discovery .lm-kit-spec .lm-part-pieces {
+  color: var(--lemo-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lm-discovery .lm-part-source .lm-note-paper {
+  align-items: flex-start;
+  justify-content: flex-end;
+  position: relative;
+  text-align: left;
+  padding: var(--lemo-space-3);
+  color: var(--lemo-surface);
+  background:
+    linear-gradient(140deg, transparent 36%, color-mix(in srgb, var(--lemo-surface) 9%, transparent) 36% 55%, transparent 55%),
+    linear-gradient(145deg, var(--lemo-text), color-mix(in srgb, var(--lemo-link) 42%, var(--lemo-text)));
+}
+.lm-part-source .lm-note-paper > svg {
+  position: absolute;
+  right: var(--lemo-space-3);
+  top: var(--lemo-space-3);
+  opacity: .32;
+  transform: rotate(12deg);
+}
+.lm-discovery .lm-part-source .lm-note-paper small {
+  background: var(--lemo-star);
+  color: var(--lemo-text);
+  padding: 1px var(--lemo-space-1);
+  font-weight: 700;
+  border-radius: var(--lemo-radius-xs);
+}
+.lm-discovery .lm-part-source .lm-note-paper strong {
+  font-size: var(--lemo-fs-h2);
+  -webkit-line-clamp: 4;
+}
