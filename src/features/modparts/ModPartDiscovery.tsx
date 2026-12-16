@@ -20,8 +20,7 @@
  */
 import { useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import PartGuides from "./PartGuides";
-import CommunityPicks from "@/components/post/CommunityPicks";
+import XianyuParts from "./XianyuParts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -73,7 +72,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const showNotes = !kitId && !hasFilters && sort==="comprehensive" && !error;
+  const showMarket = !kitId && !hasFilters && sort === "comprehensive" && !error && !loading && !hasMore;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
@@ -136,7 +135,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         !loading && !error ? <ModPartDesignerList designers={designers} keyword={keyword} /> : null
       ) : (
         <>
-          {!loading && !items.length && !error ? (
+          {!loading && !items.length && !error && !showMarket ? (
             <EmptyState
               text={emptyText}
               action={
@@ -149,7 +148,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
             />
           ) : null}
 
-          {items.length || (showNotes && !loading) ? (
+          {items.length || showMarket ? (
             <ModPartDiscoveryList
               catalog={catalog}
               owned={owned}
@@ -160,9 +159,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               onLoadMore={loadMore}
               onNavigate={freezeScroll}
             >
-              {showNotes && !loading && (hasMore ? <CommunityPicks section="parts" /> : (
-                <PartGuides><CommunityPicks section="parts" /></PartGuides>
-              ))}
+              {showMarket && <XianyuParts />}
             </ModPartDiscoveryList>
           ) : null}
 

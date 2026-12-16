@@ -1,4 +1,3 @@
-import { IconPuzzle } from "@/components/ui/Icons";
 import Link from "next/link";
 import { communityLinks, communityPostId, originalLink, type CommunityLink } from "@/lib/communityLinks";
 import styles from "./communityPicks.module.css";
@@ -7,9 +6,8 @@ import styles from "./communityPicks.module.css";
 export default function CommunityPicks({ section }: { section: CommunityLink["section"] }) {
   return communityLinks.filter(item=>item.section===section && originalLink(item)).map(item=>(
     <Link key={item.id} href={"/posts/"+communityPostId(item)} prefetch={false}
-      className={section === "parts" ? styles.card + " lm-part-source" : styles.card} aria-label={"查看笔记："+item.title+"，"+item.credit}>
+      className={styles.card} aria-label={"查看笔记："+item.title+"，"+item.credit}>
       <div className="lm-note-paper" aria-hidden>
-        {section === "parts" && <IconPuzzle size={72} strokeWidth={1.3} />}
         <small>{section==="learn" ? "制作教程" : "改件分享"}</small>
         <strong>{item.title}</strong>
       </div>

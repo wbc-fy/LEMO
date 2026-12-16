@@ -473,26 +473,23 @@ test.describe("改件发现页 · 视觉证据", () => {
   });
 });
 
-test("综合页选件清单可逐项勾选，筛选结果只展示匹配的作品", async ({page}) => {
-  await page.setViewportSize({width:390,height:844});
+test("综合页在作品之后显示闲鱼商品，筛选后隐藏", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://img.alicdn.com/**", route => route.abort());
   await page.goto("/mod-parts");
   await waitFirstPaint(page);
-  const more = page.getByRole("button", { name: /^加载更多（/ });
-  await more.click();
+  const listings = page.locator("a.lm-xianyu-part");
+  await expect(listings).toHaveCount(0);
+  await page.getByRole("button", { name: /^加载更多（/ }).click();
   await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
-  const guide = page.getByRole("button", {name:/换头雕/});
-  await expect(guide).toBeVisible();
-  await guide.click();
-  const sheet = page.getByRole("dialog", {name:"头雕选件清单"});
-  await sheet.getByText("颈部球径").click();
-  await expect(sheet.getByRole("status")).toHaveText("已核对 1 / 3");
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
-  await guide.click();
-  await expect(sheet.getByRole("checkbox").first()).toBeChecked();
-  await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
+  await expect(listings).toHaveCount(9);
+  const first = listings.first();
+  await expect(first).toHaveAttribute("href", "https://www.goofish.com/item?id=815651516492&categoryId=126860318");
+  await expect(first).toContainText("¥25–30");
+  await expect(first.locator("img")).toHaveAttribute("src", /^https:\/\/img\.alicdn\.com\//);
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("img")).toBeHidden();
+  await expect(first.getByText("去闲鱼看原图", { exact: false })).toBeVisible();
   await applyPartFilters(page, "3D 体验");
-  await expect(guide).toHaveCount(0);
-  await expect(page.locator(".lm-part-source")).toHaveCount(0);
+  await expect(listings).toHaveCount(0);
 });

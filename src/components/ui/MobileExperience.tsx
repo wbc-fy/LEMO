@@ -104,11 +104,11 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       reset();
       const target = event.target;
       if (event.touches.length !== 1 || innerWidth >= 960 || blocked() || !(target instanceof Element) ||
-          target.closest('button:not(.lm-list-item, [data-explore-swipe]),input,textarea,select,label,video,canvas,[contenteditable],[role="slider"],[role="tablist"],.lm-channelbar') ||
+          target.closest('button:not(.lm-list-item),input,textarea,select,label,video,canvas,[contenteditable],[role="slider"],[role="tablist"],.lm-channelbar') ||
           scrollsSeparately(target)) return;
       const { clientX: x, clientY: y } = event.touches[0];
       const edge = x >= 18 && x <= 48 && !!main.querySelector("[data-lemo-back]");
-      if (!edge && target.closest("button:not([data-explore-swipe])")) return;
+      if (!edge && target.closest("button")) return;
       const plaza = home && !!main.querySelector<HTMLElement>("#lm-panel-plaza")?.getClientRects().length;
       const pull = scrollY <= 0 && (plaza || pathname === "/mod-parts");
       if (edge || home || explore || pull) drag = { x, y, edge, pull };
