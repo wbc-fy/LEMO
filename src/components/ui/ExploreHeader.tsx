@@ -8,17 +8,17 @@ import TopBar from "./TopBar";
 
 interface Props {
   kits?: boolean;
-  kitId?: string;
+  partsHref?: string;
   open: boolean;
   toggle: () => void;
 }
 
-export default function ExploreHeader({ kits = false, kitId = "", open, toggle }: Props) {
+export default function ExploreHeader({ kits = false, partsHref = "/mod-parts", open, toggle }: Props) {
   const router = useRouter();
   const target = kits ? "改件" : "模型库";
   useEffect(() => {
-    rememberExplore(kits, kitId);
-  }, [kits, kitId]);
+    rememberExplore(kits, partsHref);
+  }, [kits, partsHref]);
 
   return <TopBar hideGlobalSearch className="lm-explore-header">
     <button type="button" className="lm-explore-switch" aria-label={"切换到" + target}

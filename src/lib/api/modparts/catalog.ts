@@ -15,6 +15,8 @@ import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { normalizeModPartCategories } from "../../config";
 import { localCatalog } from "./localCatalog";
+import { kitsByIds } from "./kitSearch";
+import { fitOptions, isFitScope, kitFitScopes, matchesScope, scopeTargets } from "../../modPartFits";
 import { mockModParts, mockShops } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
@@ -37,7 +39,7 @@ const EMPTY_CATALOG: ModPartCatalog = { kits: [], parts: [], shops: [] };
  *  canPreviewModPart；缺这一列时，加工完成但 glbKey 仍是 ticket 路径的作品
  *  会在列表里被判成不可预览（Batch 02C 与 previewableModPartFilter 对齐）。 */
 const CARD_FIELDS =
-  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount";
+  "id,collectionId,collectionName,title,category,license,status,pieceCount,authorId,fitText,fitScopes,glbKey,processedKey,effectPhotos,coverFocus,created,likeCount";
 
 /** 服务端 filter 构造入参（partIds/authorIds 为调用侧预解析的存在性轴） */
 export interface PartsFilterQuery {
@@ -51,6 +53,8 @@ export interface PartsFilterQuery {
   kind?: "all" | "model" | "photo";
   /** 机体反查预解析的改件 id 集；空数组 = 该机体无关联（恒假子句，不回落全表） */
   partIds?: string[];
+  fitScopes?: string[];
+  legacy?: boolean;
   /** 关键词命中作者名/handle 预解析的 users id 集；空数组 = 不拼作者子句 */
   authorIds?: string[];
 }
@@ -72,10 +76,12 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
      图文展示 = 没有模型文件（有 glbKey 但还在加工的也不算图文，宁可不进这一档） */
   if (query.kind === "model") clauses.push(previewableModPartFilter);
   if (query.kind === "photo") clauses.push('glbKey=""');
-  if (query.partIds) {
-    clauses.push(
-      query.partIds.length ? `(${query.partIds.map((id) => `id=${q(id)}`).join(" || ")})` : 'id=""'
-    );
+  if (query.partIds || query.fitScopes) {
+    const hits = (query.partIds ?? []).map(id => "id=" + q(id));
+    if (!query.legacy) for (const scope of query.fitScopes ?? []) {
+      if (isFitScope(scope)) hits.push("fitScopes:each?=" + q(scope));
+    }
+    clauses.push(hits.length ? "(" + hits.join(" || ") + ")" : 'id=""');
   }
   const kw = (query.keyword ?? "").trim();
   if (kw) {
@@ -87,6 +93,11 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
       `titleHistory~${like}`,
       `category~${like}`,
     ];
+    if (!query.legacy && kw.length >= 2) {
+      const matches = fitOptions.filter(scope => matchesScope(scope, kw));
+      if (matches.length > 10) hits.push("fitScopes?~" + like);
+      else for (const scope of matches) hits.push("fitScopes:each?=" + q(scope));
+    }
     if (query.authorIds?.length) {
       hits.push(`(${query.authorIds.map((id) => `authorId=${q(id)}`).join(" || ")})`);
     }
@@ -217,6 +228,7 @@ export function mapPartRow(
     created: p.created,
     kitIds: kitIdsByPart.get(String(raw.id)) ?? [],
     fitText: p.fitText,
+    fitScopes: p.fitScopes,
     coverFocus: p.coverFocus,
     likeCount: p.likeCount,
     favoriteCount: p.favoriteCount,
@@ -264,6 +276,7 @@ export async function listModPartsPage(
     authorId?: string;
     kitId?: string;
     kitIds?: string[];
+    fitScope?: string;
     kind?: "all" | "model" | "photo";
     /** 排序枚举（白名单）；缺省 = 最新，保持既有调用方行为 */
     sort?: ModPartSort;
@@ -272,7 +285,10 @@ export async function listModPartsPage(
   } = {}
 ): Promise<ModPartPage> {
   const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all", strict = false } = opts;
-  const versions = kitId ? [kitId] : opts.kitIds;
+  const versions = opts.fitScope ? undefined : kitId ? [kitId] : opts.kitIds;
+  const targets = opts.fitScope ? scopeTargets(opts.fitScope) : versions
+    ? [...new Set((await kitsByIds(versions).catch(() => [])).flatMap(kitFitScopes))]
+    : undefined;
   const sortExpr = modPartSortExpr(opts.sort);
   const sortKey = resolveModPartSort(opts.sort);
   /* 品类先规范化（白名单 + 去重 + 码点排序）：mock 与远程共用同一份条件 */
@@ -283,7 +299,7 @@ export async function listModPartsPage(
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const hit = mockModParts.filter((p) => {
-      if (versions && !p.kitIds.some(id => versions.includes(id))) return false;
+      if (targets && !p.kitIds.some(id => versions?.includes(id)) && !p.fitScopes?.some(scope => targets.includes(scope))) return false;
       if (cats.length && !cats.includes(p.category ?? "")) return false;
       if (authorId && p.authorId !== authorId) return false;
       if (kind === "model" && !canPreviewModPart(p)) return false;
@@ -294,6 +310,7 @@ export async function listModPartsPage(
         p.title.toLowerCase().includes(k) ||
         (p.intro ?? "").toLowerCase().includes(k) ||
         (p.fitText ?? "").toLowerCase().includes(k) ||
+        (kw.length >= 2 && p.fitScopes?.some(scope => matchesScope(scope, k))) ||
         (p.category ?? "").toLowerCase().includes(k) ||
         (p.authorName ?? "").toLowerCase().includes(k)
       );
@@ -314,7 +331,7 @@ export async function listModPartsPage(
     if (versions) {
       if (!versions.length) return empty;
       const links = await listRows("mod_part_kits", versions.map(id => "kitId=" + q(id)).join(" || "));
-      if (!links.length) return empty;
+      if (!links.length && !targets?.length) return empty;
       partIds = [...new Set(links.map((l) => String(l.partId ?? "")).filter(Boolean))];
     }
     let authorIds: string[] | undefined;
@@ -322,14 +339,19 @@ export async function listModPartsPage(
       const us = await listRows("users", `name~${q(kw)} || handle~${q(kw)}`);
       authorIds = us.map((u) => String(u.id));
     }
-    const res = await pb()
-      .collection("mod_parts")
-      .getList<Row>(page, perPage, {
-        filter: buildPartsFilter({ keyword: kw, categories: cats, authorId, kind, partIds, authorIds }),
-        sort: sortExpr,
-        fields: CARD_FIELDS,
-        requestKey: rk(),
-      });
+    const query = { keyword: kw, categories: cats, authorId, kind, partIds, authorIds, fitScopes: targets };
+    const filter = buildPartsFilter(query);
+    const list = (filter: string) => pb().collection("mod_parts").getList<Row>(page, perPage, {
+      filter,
+      sort: sortExpr,
+      fields: CARD_FIELDS,
+      requestKey: rk(),
+    });
+    // 旧版服务端还没有多选字段，保留原有的单款和关键词查询。
+    const res = await list(filter).catch(error => {
+      if (error?.status !== 400 || !filter.includes("fitScopes")) throw error;
+      return list(buildPartsFilter({ ...query, legacy: true }));
+    });
     const rows = res.items ?? [];
     const ids = rows.map((r) => String(r.id));
     const pageAuthorIds = [...new Set(rows.map((r) => String(r.authorId ?? "")).filter(Boolean))];

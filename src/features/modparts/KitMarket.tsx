@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { bindCabinetKit, cabinetKitReferences } from "@/lib/api/cabinet";
 import KitSelector, { useKitRecords } from "./KitSelector";
+import { fitLabel } from "@/lib/modPartFits";
 import { activeKitIds, kitUrl } from "@/lib/kitMarket";
 import type { Kit, OwnedModel } from "@/lib/types";
 
@@ -72,12 +73,17 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
   );
 }
 
-export function KitEntries({ kits, fitText }: { kits: Kit[]; fitText?: string }) {
+export function KitEntries({ kits, fitText, fitScopes }: { kits: Kit[]; fitText?: string; fitScopes?: string[] }) {
   const owned = useCabinetKits();
   return (
     <section className="lm-part-fit" aria-label="适配机体">
       <h2 className="lm-section-title">适配机体</h2>
       {fitText && <p>设计师说明 · {fitText}</p>}
+      {fitScopes?.map(scope => (
+        <Link key={scope} className="lm-kit-row" href={kitUrl(scope)}>
+          {fitLabel(scope)}<IconChevronRight size={14} />
+        </Link>
+      ))}
       {kits.map(kit => (
         <div key={kit.id} className="lm-part-fit__item">
           <div className="lm-part-fit__model">

@@ -10,6 +10,7 @@ import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { listModPartsPage } from "@/lib/api/modparts/catalog";
 import { kitPosts } from "@/lib/api/posts/queries";
 import type { CoverStyle } from "@/lib/types";
+import { fitsKit } from "@/lib/modPartFits";
 import styles from "./discovery.module.css";
 
 type Pick = { title: string; href: string; kind: string; kit: string; cover?: CoverStyle };
@@ -24,7 +25,7 @@ async function suggestions(ids: string[]) {
   const entries: Pick[] = [];
   for (let i = 0; i < 6; i++) {
     const part = parts?.parts[i];
-    const version = part?.kitIds.find(id => ids.includes(id));
+    const version = part?.kitIds.find(id => ids.includes(id)) ?? (part && kits.find(kit => fitsKit(part, kit))?.id);
     if (part && version) entries.push({
       title: part.title, href: "/mod-parts/" + encodeURIComponent(part.id),
       kind: part.effectPhotos[0]?.url.startsWith("/demo-parts/") ? "适配改件 · AI 示意" : "适配改件",

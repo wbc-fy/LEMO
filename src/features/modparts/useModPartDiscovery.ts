@@ -242,7 +242,8 @@ function readSnapshot(kitId: string): DiscoverySnapshot | null {
   return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY_V1), { version: 1 });
 }
 
-export function useModPartDiscovery(kitId = "") {
+export function useModPartDiscovery(kitId = "", fitScope = "") {
+  const target = fitScope || kitId;
   const [kind, setKind] = useState<DiscoveryKind>("all");
   const [categories, setCategoriesState] = useState<string[]>([]);
   const [keyword, setKeyword] = useState("");
@@ -316,7 +317,7 @@ export function useModPartDiscovery(kitId = "") {
      摆好，否则默认条件的请求会覆盖快照里的多页结果。 */
   useEffect(() => {
     navPending.current = false;
-    const snap = readSnapshot(kitId);
+    const snap = readSnapshot(target);
     const preference = readModPartSortPreference();
     /* 首屏排序优先级：合法快照 > 合法本地偏好 > 默认综合。
        快照的排序对应"离开时真正加载过的那组数据"，绝不能被本地偏好改写
@@ -427,7 +428,7 @@ export function useModPartDiscovery(kitId = "") {
           };
       try {
         if (!savesSearches()) return;
-        window.sessionStorage.setItem(kitId ? STORE_KEY + ":" + kitId : STORE_KEY, JSON.stringify(payload));
+        window.sessionStorage.setItem(target ? STORE_KEY + ":" + target : STORE_KEY, JSON.stringify(payload));
         /* v3 已写入：清掉 v2 / v1，避免多代快照长期并存（读取顺序 v3 → v2 → v1，兜底仍在） */
         window.sessionStorage.removeItem(LEGACY_STORE_KEY_V2);
         window.sessionStorage.removeItem(LEGACY_STORE_KEY_V1);
@@ -536,7 +537,7 @@ export function useModPartDiscovery(kitId = "") {
        切换瞬间点进详情，快照仍会写"最后归属明确"的那组条件，不会错配。
        结果回来后才整体替换。 */
 
-    listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, ...params, strict: true })
+    listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
         if (liveKey.current !== key) return;
@@ -588,7 +589,7 @@ export function useModPartDiscovery(kitId = "") {
     setLoading(true);
     setError("");
     setErrorKind("");
-    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, ...params, strict: true })
+    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
         if (ownedKey.current !== key || liveKey.current !== key) return;

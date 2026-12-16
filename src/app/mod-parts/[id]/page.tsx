@@ -119,7 +119,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || linkedKits.length || part.fitText ? (
+        {hasModel || linkedKits.length || part.fitScopes?.length || part.fitText ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -129,7 +129,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 poster={part.effectPhotos[0]?.url}
               />
             ) : null}
-            {linkedKits.length || part.fitText ? <KitEntries kits={linkedKits} fitText={part.fitText} /> : null}
+            {linkedKits.length || part.fitScopes?.length || part.fitText ? <KitEntries kits={linkedKits} fitScopes={part.fitScopes} fitText={part.fitText} /> : null}
           </div>
         ) : null}
 

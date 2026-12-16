@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { kitUrl } from "@/lib/kitMarket";
 
 const channelKey = "lemo.explore.channel";
 let partsHref = "/mod-parts";
 
-export function rememberExplore(kits: boolean, kitId: string) {
-  if (!kits) partsHref = kitUrl(kitId);
+export function rememberExplore(kits: boolean, href: string) {
+  if (!kits) partsHref = href;
   try { sessionStorage.setItem(channelKey, kits ? "kits" : "parts"); }
   catch { /* 隐私模式下仍可通过地址直接进入频道 */ }
 }

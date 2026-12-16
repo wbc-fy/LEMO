@@ -1,3 +1,5 @@
+import { fitLabel, kitFitScopes, megami, scopeTargets } from "@/lib/modPartFits";
+import type { Kit } from "@/lib/types";
 import { taobaoParts, type StudioBody } from "./taobaoParts";
 import { jdParts } from "./jdParts";
 import { markets } from "@/lib/kitPrices";
@@ -225,7 +227,18 @@ const indexed = catalog().map(product => ({
   ].join("|")),
 }));
 
-export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
+// 单品逐项核对，只把明确标注女神装置泛用的水贴归到全系。通用素体不参与。
+const productFits = new Map([
+  ["a29dZwVIotMJnOaNdrcQzDSjty-p3j775c2WeyZKKxHq", megami],
+  ["j40XaMZI0tJ72eQOWQsBB6iJte-0Rakk7FBXjNDyjBtw", megami],
+  ["PK3pzWAt3t6a0WP2zpHvVAcPt6-Gn755MIq6pnYQmeHP", megami],
+  ["10240411821525", megami + " · BUSTER DOLL"],
+  ["10240411821523", megami + " · PUNI☆MOFU"],
+  ["m97dOvjfktJ7od884YFzAXcot3-4RDrrQF8VZD3DYZh2", megami + " · 皇巫"],
+]);
+
+export function filterMarket(keyword: string, categories: readonly string[], target?: Kit | string): Product[] {
+  const scopes = typeof target === "string" ? scopeTargets(target) : target && kitFitScopes(target);
   const query = normalize(keyword);
   const dedicated = /女神装置|女神裝置|megamidevice/.test(query) &&
     /第三方|工作室|专用/.test(query) && /身体|素体|躯干|上身|下身/.test(query);
@@ -239,6 +252,7 @@ export function filterMarket(keyword: string, categories: readonly string[]): Pr
     .trim().split(/\s+/).map(normalize)
     .filter(Boolean);
   return indexed.filter(({ product, text }) =>
+    (!scopes || scopes.includes(productFits.get(product.id) ?? "")) &&
     (!dedicated || product.studioBody === "女神装置专用") &&
     (!categories.length || categories.includes(product.category)) &&
     terms.every(term => text.includes(term))
@@ -248,6 +262,7 @@ export function filterMarket(keyword: string, categories: readonly string[]): Pr
 export default function MarketParts({ listings }: { listings: Product[] }) {
   return listings.map(product => {
     const { category, platform, id, title, price, image, width, height, via } = product;
+    const scope = productFits.get(id);
     const source = via ? "淘宝·中转" : labels[platform];
     return (
       <a
@@ -275,6 +290,7 @@ export default function MarketParts({ listings }: { listings: Product[] }) {
           <span className="lm-note__title">
             <span className="lm-part-label">{source} ↗</span>{title}
           </span>
+          {scope && <span className="lm-market-shop lm-ellipsis-1">{fitLabel(scope)}</span>}
           {via && <span className="lm-market-shop lm-ellipsis-1">可能含推广 · {via.shop}</span>}
           <span className="lm-market-meta">
             {price ? (

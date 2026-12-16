@@ -35,7 +35,8 @@ import ModPartDiscoverySkeleton from "@/features/modparts/ModPartDiscoverySkelet
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
-export default function ModPartDiscovery({ kitId }: { kitId: string }) {
+export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: string; fitScope?: string }) {
+  const target = fitScope || kitId;
   const [searching, setSearching] = useState(false);
   const router = useRouter();
   const owned = useCabinetKits();
@@ -63,11 +64,13 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
     freezeScroll,
     marketPage,
     moreMarket,
-  } = useModPartDiscovery(kitId);
+  } = useModPartDiscovery(kitId, fitScope);
   const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)]);
   const catalog = new Map(kits.map(k => [k.id, k]));
 
-  const market = useMemo(() => filterMarket(keyword, categories), [keyword, categories]);
+  const selected = catalog.get(kitId);
+  const market = useMemo(() => kitId && !selected ? [] : filterMarket(keyword, categories, fitScope || selected),
+    [keyword, categories, fitScope, kitId, selected]);
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
@@ -75,14 +78,14 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
 
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
-  const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const showMarket = !kitId && kind === "all" && sort === "comprehensive" && !error && !loading && !hasMore && !stale && !staleError && market.length > 0;
+  const emptyText = target && !hasFilters ? "暂无关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
+  const showMarket = kind === "all" && sort === "comprehensive" && !error && !loading && !hasMore && !stale && !staleError && market.length > 0;
   const limit = marketPage * MARKET_BATCH;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
     <>
-    <ExploreHeader kitId={kitId} open={searching || !!keyword} toggle={() => {
+    <ExploreHeader partsHref={kitUrl(target)} open={searching || !!keyword} toggle={() => {
       if (keyword) setKeyword("");
       setSearching(!searching && !keyword);
     }} />
@@ -90,7 +93,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
     <div className="lm-discovery">
       <ModPartDiscoveryFilters
         searchOpen={searching || !!keyword}
-        selector={!kitId && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+        selector={!target && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
         keyword={keyword}
         onKeyword={value => { setSearching(true); setKeyword(value); }}
@@ -102,7 +105,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         onCategories={setCategories}
       />
 
-      {kitId && !isDesigners && (<KitSelector label="适配机体" selected={catalog.get(kitId)} owned={owned} value={kitId ? [kitId] : []}
+      {target && !isDesigners && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
 
       {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
@@ -148,7 +151,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
                   <Button variant="soft" onClick={clearFilters}>
                     清除筛选
                   </Button>
-                ) : kitId ? <Link className="lm-library-entry" href="/mod-parts">浏览全部改件 →</Link> : undefined
+                ) : target ? <Link className="lm-library-entry" href="/mod-parts">浏览全部改件 →</Link> : undefined
               }
             />
           ) : null}
