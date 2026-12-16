@@ -100,6 +100,7 @@ export interface DiscoverySnapshot {
   total: number;
   page: number;
   totalPages: number;
+  marketPage?: number;
   scroll: number;
 }
 
@@ -190,6 +191,8 @@ export function parseDiscoverySnapshot(
       total: rawSnap.total,
       page: rawSnap.page,
       totalPages,
+      ...(Number.isSafeInteger(rawSnap.marketPage) && Number(rawSnap.marketPage) > 1
+        ? { marketPage: Number(rawSnap.marketPage) } : {}),
       scroll: rawSnap.scroll,
     };
   } catch {
@@ -248,6 +251,9 @@ export function useModPartDiscovery(kitId = "") {
   const [items, setItems] = useState<ModPart[]>([]);
   const [designers, setDesigners] = useState<ModPartDesigner[]>([]);
   const [total, setTotal] = useState(0);
+  const [marketPage, setMarketPage] = useState(1);
+  const marketPageRef = useRef(1);
+  marketPageRef.current = marketPage;
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -352,6 +358,7 @@ export function useModPartDiscovery(kitId = "") {
         setItems(snap.items);
         setTotal(snap.total);
         setPage(snap.page);
+        setMarketPage(snap.marketPage ?? 1);
         setTotalPages(snap.totalPages);
         ownedKey.current = key;
         ownedParams.current = params;
@@ -415,6 +422,7 @@ export function useModPartDiscovery(kitId = "") {
             total: ownedResult!.total,
             page: ownedResult!.page,
             totalPages: ownedResult!.totalPages,
+            ...(marketPageRef.current > 1 ? { marketPage: marketPageRef.current } : {}),
             scroll: scrollRef.current,
           };
       try {
@@ -510,6 +518,7 @@ export function useModPartDiscovery(kitId = "") {
       return;
     }
 
+    setMarketPage(1);
     const key = currentKey;
     const params: QueryParams = {
       kind,
@@ -667,6 +676,8 @@ export function useModPartDiscovery(kitId = "") {
     setKeyword,
     sort,
     setSort: chooseSort,
+    marketPage,
+    moreMarket: () => setMarketPage(n => n + 1),
     items,
     designers,
     total,

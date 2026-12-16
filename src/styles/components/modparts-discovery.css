@@ -669,6 +669,17 @@
   font-weight: 700;
   white-space: nowrap;
 }
+.lm-market-more {
+  align-self: center;
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lm-market-more:active { color: var(--lemo-primary); }
 .lm-market-quote {
   color: var(--lemo-primary);
   font-size: var(--lemo-fs-aux);
@@ -690,6 +701,7 @@
   color: var(--lemo-text-secondary);
   font-size: var(--lemo-fs-meta);
 }
+.lm-market-photo img:not([hidden]) + span { display: none; }
 .lm-market-photo img:not([hidden]) {
   position: absolute;
   inset: 0;

@@ -14,6 +14,11 @@ import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
+
 const LIST = "/api/collections/mod_parts/records";
 const PAGE = "/mod-parts";
 const PER_PAGE = 24;

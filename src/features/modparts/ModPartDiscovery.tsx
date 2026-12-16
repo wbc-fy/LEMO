@@ -18,9 +18,9 @@
  * - 设计师是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import MarketParts from "./MarketParts";
+import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -61,9 +61,13 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
     retry,
     clearFilters,
     freezeScroll,
+    marketPage,
+    moreMarket,
   } = useModPartDiscovery(kitId);
   const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)]);
   const catalog = new Map(kits.map(k => [k.id, k]));
+
+  const market = useMemo(() => filterMarket(keyword, categories), [keyword, categories]);
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
@@ -72,7 +76,8 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const showMarket = !kitId && !hasFilters && sort === "comprehensive" && !error && !loading && !hasMore;
+  const showMarket = !kitId && kind === "all" && sort === "comprehensive" && !error && !loading && !hasMore && !stale && !staleError && market.length > 0;
+  const limit = marketPage * MARKET_BATCH;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
   return (
@@ -157,12 +162,17 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               loading={loading}
               hasMore={hasMore}
               onLoadMore={loadMore}
+              marketCount={showMarket ? Math.min(limit, market.length) : 0}
               onNavigate={freezeScroll}
             >
-              {showMarket && <MarketParts />}
+              {showMarket && <MarketParts listings={market.slice(0, limit)} />}
             </ModPartDiscoveryList>
           ) : null}
-
+          {showMarket && limit < market.length && (
+            <button type="button" className="lm-market-more" onClick={moreMarket}>
+              更多商品（{limit}/{market.length}）
+            </button>
+          )}
         </>
       )}
     </div>

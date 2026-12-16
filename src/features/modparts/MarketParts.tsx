@@ -1,3 +1,4 @@
+import { jdParts } from "./jdParts";
 import { markets } from "@/lib/kitPrices";
 
 const labels = { ...markets, xianyu: "闲鱼" };
@@ -150,18 +151,58 @@ const parts: Listing[] = [
   },
 ];
 
-export default function MarketParts() {
-  return parts.map(({ platform, id, title, price, image, width, height }) => (
+export const MARKET_BATCH = 24;
+
+type Product = Listing & { category: string };
+function catalog(): Product[] {
+  const rows = parts.map(part => ({ ...part, category: "高达/机甲" }));
+  // 同品类错开出现，按原始顺序稳定排列。分页和返回时不重新洗牌。
+  const intervals: Record<string, number> = { "高达/机甲": 1, "机娘": 3, "汽车": 8, "手办/雕像": 12 };
+  const added = Object.entries(jdParts).flatMap(([category, entries]) =>
+    entries.map(([id, title, path], index) => ({
+      rank: index * (intervals[category] ?? 10) + (category === "机娘" ? 0 : intervals[category] ?? 10),
+      product: {
+        platform: "jd" as const, id, title, category, width: 220, height: 220,
+        image: "https://img30.360buyimg.com/n7/jfs/" + path,
+      },
+    }))
+  );
+  const feed: Product[] = rows.slice(0, 2);
+  added.sort((a, b) => a.rank - b.rank).forEach(({ product }, index) => {
+    feed.push(product);
+    if (index % 2 === 0 && rows[2 + index / 2]) feed.push(rows[2 + index / 2]);
+  });
+  return feed.concat(rows.slice(2 + Math.ceil(added.length / 2)));
+}
+
+const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\-·]/g, "");
+const indexed = catalog().map(product => ({
+  product,
+  text: normalize([product.category, labels[product.platform], product.title, product.id,
+    product.category === "汽车" ? "车模" : "", product.title.includes("LED") ? "灯组" : "",
+  ].join("|")),
+}));
+
+export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
+  const terms = keyword.trim().split(/\s+/).map(normalize).filter(Boolean);
+  return indexed.filter(({ product, text }) =>
+    (!categories.length || categories.includes(product.category)) &&
+    terms.every(term => text.includes(term))
+  ).map(row => row.product);
+}
+
+export default function MarketParts({ listings }: { listings: Product[] }) {
+  return listings.map(({ category, platform, id, title, price, image, width, height }) => (
     <a
       key={platform + id}
       data-market={platform}
+      data-category={category}
       className="lm-market-part"
       href={productLinks[platform](id)}
       target="_blank"
       rel="noopener noreferrer nofollow"
     >
       <span className="lm-market-photo" style={{ aspectRatio: `${width} / ${height}` }}>
-        <span aria-hidden>去{labels[platform]}看原图 ↗</span>
         <img
           src={image}
           alt=""
@@ -170,6 +211,7 @@ export default function MarketParts() {
           referrerPolicy="no-referrer"
           onError={(event) => { event.currentTarget.hidden = true; }}
         />
+        <span aria-hidden>去{labels[platform]}看原图 ↗</span>
       </span>
       <span className="lm-note__body">
         <span className="lm-note__title">

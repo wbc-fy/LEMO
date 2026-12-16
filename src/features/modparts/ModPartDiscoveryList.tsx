@@ -24,8 +24,10 @@ export default function ModPartDiscoveryList({
   hasMore,
   onLoadMore,
   onNavigate,
+  marketCount,
   children,
 }: {
+  marketCount: number;
   children?: React.ReactNode;
   catalog: Map<string, Kit>;
   owned: Set<string>;
@@ -38,10 +40,9 @@ export default function ModPartDiscoveryList({
   onNavigate: () => void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
-  const mixed = Boolean(children);
   useLayoutEffect(() => {
     const node = grid.current;
-    if (!node || !mixed || typeof ResizeObserver === "undefined") return;
+    if (!node || !marketCount || typeof ResizeObserver === "undefined") return;
     const cards = Array.from(node.children) as HTMLElement[];
     // 先读完自然高度再写入行跨度。预留两格间隙，不改变 DOM 和键盘访问顺序。
     node.dataset.waterfall = "";
@@ -59,7 +60,7 @@ export default function ModPartDiscoveryList({
       delete node.dataset.waterfall;
       cards.forEach(card => card.style.removeProperty("grid-row-end"));
     };
-  }, [mixed, items]);
+  }, [marketCount, items]);
 
   const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
@@ -69,7 +70,7 @@ export default function ModPartDiscoveryList({
         ref={grid}
         className="lm-discovery__grid"
         onClickCapture={(e) => {
-          if ((e.target as Element).closest("a")) onNavigate();
+          if ((e.target as Element).closest("a.lm-note")) onNavigate();
         }}
       >
         {items.map((part) => (

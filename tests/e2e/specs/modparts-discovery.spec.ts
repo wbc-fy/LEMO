@@ -479,7 +479,7 @@ test.describe("改件发现页 · 视觉证据", () => {
   });
 });
 
-test("综合页在作品之后混排三个平台的商品，筛选后隐藏", async ({ page }) => {
+test("综合页在作品之后混排三个平台的商品，支持翻页和机娘筛选", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/mod-parts");
   await waitFirstPaint(page);
@@ -487,12 +487,13 @@ test("综合页在作品之后混排三个平台的商品，筛选后隐藏", as
   await expect(listings).toHaveCount(0);
   await page.getByRole("button", { name: /^加载更多（/ }).click();
   await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
-  await expect(listings).toHaveCount(14);
+  await expect(listings).toHaveCount(24);
   const taobao = listings.nth(1);
   await expect(taobao).toHaveAttribute("href", "https://item.taobao.com/item.htm?id=749470497278");
   await expect(taobao).toContainText("¥85");
   await expect(taobao).toContainText("参考价");
-  const jd = listings.nth(3);
+  await expect(listings.nth(2)).toHaveAttribute("data-category", "机娘");
+  const jd = listings.filter({ hasText: "海牛 HWS 配件包" }).first();
   await expect(jd).toHaveAttribute("href", "https://item.jd.com/10232108924443.html");
   await expect(jd).toContainText("去京东看价");
   await expect(jd).not.toContainText("¥");
@@ -502,7 +503,7 @@ test("综合页在作品之后混排三个平台的商品，筛选后隐藏", as
     nodes.map(node => node.clientWidth / node.clientHeight)
   );
   expect(photos[0]).toBeCloseTo(450 / 507, 1);
-  expect(photos.at(-1)).toBeCloseTo(450 / 338, 1);
+  expect(photos[2]).toBeCloseTo(1, 1);
   const first = listings.first();
   await expect(first).toHaveAttribute("href", "https://www.goofish.com/item?id=815651516492&categoryId=126860318");
   await expect(first).toContainText("¥25–30");
@@ -510,6 +511,11 @@ test("综合页在作品之后混排三个平台的商品，筛选后隐藏", as
   await first.scrollIntoViewIfNeeded();
   await expect(first.locator("img")).toBeHidden();
   await expect(first.getByText("去闲鱼看原图", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: /^更多商品/ }).click();
+  await expect(listings).toHaveCount(48);
+  await applyPartFilters(page, "机娘");
+  await expect(listings).toHaveCount(24);
+  await expect(page.locator('a.lm-market-part:not([data-category="机娘"])')).toHaveCount(0);
   await applyPartFilters(page, "3D 体验");
   await expect(listings).toHaveCount(0);
   await expect(page.locator(".lm-discovery__grid")).not.toHaveAttribute("data-waterfall", "");
