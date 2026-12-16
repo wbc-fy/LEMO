@@ -54,5 +54,10 @@ routerAdd("GET","/api/lemo/kit-dealers",e=>{
   const dir=$os.getenv("LEMO_PRICE_DIR");
   const hour=Math.floor((Date.now()/3600000+8)/24)*24-8;
   const rows=dir ? require(__hooks+"/_kitprices.js").dealers(dir,hour,kit) : [];
-  return e.json(200,{hour,rows});
+  const reviewed=require(__hooks+"/_reviewprices.js").display($app,hour,kit);
+  return e.json(200,{hour,rows:reviewed.concat(rows)});
+});
+
+cronAdd("kit_prices_reviewed","*/5 * * * *",()=>{
+  require(__hooks+"/_reviewprices.js").publish($app,Math.floor(Date.now()/3600000),require(__hooks+"/_kitprices.js"));
 });

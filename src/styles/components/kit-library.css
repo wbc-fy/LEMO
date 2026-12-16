@@ -429,3 +429,7 @@
 .lm-dealers li a span:last-child { text-decoration: underline; }
 .lm-dealers p, .lm-dealers li div span { color: var(--lemo-text-secondary); }
 .lm-dealers p { font-size: var(--lemo-fs-meta); margin: var(--lemo-space-2) 0 0; }
+
+.lm-quote-review { margin-bottom: var(--lemo-space-4); overflow-wrap: anywhere; }
+.lm-quote-review p { margin-block: var(--lemo-space-2); font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
+.lm-quote-review > div { display: flex; gap: var(--lemo-space-2); flex-wrap: wrap; }

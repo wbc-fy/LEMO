@@ -8,6 +8,7 @@ type Dealer = {
   platform: keyof typeof markets;
   shop: string;
   guide: boolean;
+  variant?: string;
   label: string;
   url: string;
   referenceCents: number;
@@ -23,6 +24,7 @@ function Offer({ row }: { row: Dealer }) {
       <span>{markets[row.platform]} · {row.shop}</span>
       <span>{row.guide ? "导购页" : "商品页"} ↗</span>
     </a>
+    {row.variant && <p>已审核 · {row.variant}</p>}
     {p ? <>
       <div>
         <strong>{p.total ? "预订全款 " + price(p.total) : "全款未公布"}</strong>
@@ -54,13 +56,13 @@ export default function DealerPrices({ id, today, stamp }: { id: string; today: 
     <div className="lm-library-head"><h2>店铺报价与预订</h2><span>{dateLabel(today)}</span></div>
     {orders.length > 0 && <>
       <h3>预订信息</h3>
-      <ul>{orders.map(row => <Offer row={row} key={row.url} />)}</ul>
+      <ul>{orders.map(row => <Offer row={row} key={JSON.stringify([row.url,row.variant,row.label,row.referenceCents,row.preorder])} />)}</ul>
       <p>定金和尾款不代表全款。出货时间以店铺通知为准。</p>
     </>}
     {other.length > 0 && <details open={!orders.length}>
       <summary>店铺参考价 · {other.length} 条</summary>
-      <ul>{other.map(row => <Offer row={row} key={row.url} />)}</ul>
+      <ul>{other.map(row => <Offer row={row} key={JSON.stringify([row.url,row.variant,row.label,row.referenceCents,row.preorder])} />)}</ul>
     </details>}
-    <p>仅供比价，未计入现货走势。请在下单前核对版本、库存和优惠条件。</p>
+    <p>仅经核实的现货价计入走势。请在下单前核对版本、库存和优惠条件。</p>
   </section>;
 }

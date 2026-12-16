@@ -72,3 +72,20 @@ it("经销商只读接口只返回当天同款、合规平台链接和展示字�
   expect(rows[1].platform).toBe("jd");
   expect(extract(targets[0],"jd",{...sample,body:"预订 立即购买"})).toHaveProperty("reason");
 });
+
+it("审核任务仅合并当天已通过的现货，不混入定金、尾款和错标预售",()=>{
+  const kit=targets[0].kit;
+  const store=runInNewContext(readFileSync("backend/pb_hooks/_reviewprices.js","utf8")+"\nmodule.exports", {module:{}});
+  const rows=[["stock",23500,"整盒"],["stock",22700,"整盒"],["stock",1200,"预订定金"],
+    ["deposit",2700,"预订"],["balance",3000,"尾款"],["total",19000,"全款"]].map(([kind,cents,title])=>({
+      getString:(key:string)=>({kit,shop:"模型店",variant:"标准版",kind,title,platform:"taobao"} as Record<string,unknown>)[key]||"",
+      getBool:()=>false,getInt:()=>cents,
+    }));
+  const merged:unknown[]=[];
+  store.publish({findRecordsByFilter:(_:unknown,filter:string)=>{
+    expect(filter).toContain("status='approved'");
+    expect(filter).toContain("created < {:end}");
+    return rows;
+  }},25,{merge:(_:unknown,...args:unknown[])=>merged.push(args)});
+  expect(merged).toEqual([[16,kit,{taobao:22700}]]);
+});

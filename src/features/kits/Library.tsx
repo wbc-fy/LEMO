@@ -1,5 +1,6 @@
 "use client";
 
+import QuoteReview from "./QuoteReview";
 import KitPrices, { useLatestPrices } from "./KitPrices";
 import TopBar from "@/components/ui/TopBar";
 import ProductGallery from "./ProductGallery";
@@ -271,6 +272,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
   return <main className="lm-page lm-library lm-product">
+    <QuoteReview id={id} name={kit.name} key={id} />
     <div className="lm-product-layout">
       <div className="lm-product-column">
       <section className="lm-product-summary">

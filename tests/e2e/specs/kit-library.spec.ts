@@ -163,3 +163,25 @@ for (const width of [375, 1280]) {
     await cdp.detach();
   });
 }
+
+test("从扩展草稿核对预订，主动确认后送审，待审金额不计入走势",async({page})=>{
+  await loginAs(page,state.accounts.bob);
+  const kit="bandai002316367";
+  const draft={kit,platform:"pinduoduo",item:"12345",sku:"",tmall:false,title:"测试预订定金",
+    kind:"deposit",cents:2700,ship:"2027年3月",shop:"测试模型店",variant:"整盒标准版",captured:Date.now()};
+  const link="/kits/"+kit+"#quote="+encodeURIComponent(JSON.stringify(draft));
+  let writes=0;
+  page.on("request",req=>{
+    if(req.method()==="POST" && req.url().includes("/kit_quote_reviews/records")) writes++;
+  });
+  await page.goto(link);
+  const panel=page.locator(".lm-quote-review");
+  await expect(panel).toContainText("预订定金 ¥27.00");
+  await expect(panel).toContainText("2027年3月");
+  expect(writes).toBe(0);
+  await panel.getByRole("button",{name:"确认提交审核"}).click();
+  await expect(panel).toContainText("已提交审核");
+  expect(writes).toBe(1);
+  await expect(page.locator("#kit-prices")).not.toContainText("¥27.00");
+  await expect(page).not.toHaveURL(/#quote=/);
+});

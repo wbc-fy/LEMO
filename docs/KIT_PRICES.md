@@ -1,5 +1,14 @@
 # 模型库国内报价
 
+## 乐模采价扩展
+
+见[安装和操作说明](../extensions/lemo-prices/README.md)。Chrome / Edge 桌面版 Manifest V3，无需编译。使用浏览器扩展管理页加载 extensions/lemo-prices，更新后重载扩展和原商品页。浏览器只取当前页面可见标价，不猜测分、元单位，不使用第三方采集服务。设计借鉴了 PriceMonitor 的规格区分、xuanpin-mvp 的金额核对与 price-comparator-tracker 的去重思路，独立实现，不含上述项目代码或模拟回退。
+
+- 先部署 PocketBase 迁移 1799900000 与配套钩子并重启，再更新网站。扩展从公开模型库读取档案，通过模型详情页 #quote 片段交接本日草稿，登录后再次核实才创建记录。未部署时可单独下载本地 JSON。扩展不会在后台发送待审记录。
+- 管理员在 PocketBase 的 kit_quote_reviews 表筛选 pending，核实原平台商品编号、SKU、店铺、版本、库存与价格条件后置为 approved 或 rejected。公开链接由服务器按平台及商品编号重建。普通用户只可创建本人的 pending 记录，不能读取其他人的记录、改价或直接核准。相同用户、平台、商品、SKU、规格与款项同时只能有一条待审核记录。
+- 按服务端收到时间划分北京时间自然日。已审核报价在当日店铺接口展示，不返回提交人。stock 为整盒现货，审核通过后每五分钟按平台合并当日最低价。deposit、balance 和 total 分别代表预订定金、尾款、全款，只供查阅。请当日完成审核，并在跨日前留出一次定时任务的时间。已合并的日最低价不会因后续撤销审核自动回升，有误时须同步核对并修正 kit_prices。
+- 验证可运行 npm run test:prices（隔离 Chromium 加载扩展），npm run test:pb（含真实权限检查）和 npm run test:e2e（含档案确认投稿）。扩展测试使用拦截的三平台本地商品页面，不向电商或线上乐模投稿。停用时卸载扩展、还原网页及钩子，保留审核历史。回退迁移前先归档并清空审核表。
+
 ## 公开商品页采集（无需万邦）
 
 在仓库根目录运行，使用 Node 22 和项目锁定的 Playwright。安装开发依赖后执行 `npx playwright install chromium`。
