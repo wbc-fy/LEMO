@@ -117,5 +117,6 @@ export const releasedBrands = [
   "Hobby Sakura",
   "TAITO",
   "Union Creative",
-  "拼酷"
+  "拼酷",
+  "Playmates"
 ];
