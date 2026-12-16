@@ -111,11 +111,13 @@ test("探索频道并列，切换后保留模型筛选与改件类型", async ({
   await page.setViewportSize({width:390,height:844});
   await page.goto("/mod-parts");
   const channels = page.getByRole("navigation",{name:"探索频道"});
+  await expect(page.locator(".lm-topbar + .lm-explore-tabs")).toBeVisible();
   await expect(page.locator(".lm-search__input")).toHaveCount(0);
   await page.getByRole("tab",{name:"图文展示",exact:true}).click();
   await expect(page.locator(".lm-note").first()).toHaveAttribute("aria-label", /（图文展示）$/);
   await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
   await channels.getByText("模型库").click();
+  await expect(page.locator(".lm-topbar + .lm-explore-tabs")).toBeVisible();
   await expect(page.getByRole("link",{name:"探索",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.getByRole("button",{name:"比例，全部比例"})).toHaveText("比例");
   await page.getByRole("button",{name:"比例，全部比例"}).click();

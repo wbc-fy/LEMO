@@ -608,15 +608,12 @@
   .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
 }
 
-/* 两个入口共用顶栏中槽，左右操作宽度不影响频道居中。 */
-.lm-explore-header .lm-topbar__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-}
-.lm-explore-header .lm-topbar__center { display: block; }
+/* 频道跟随内容滚动，只有品牌栏吸顶。 */
 .lm-explore-tabs {
   display: flex;
-  gap: var(--lemo-space-4);
+  justify-content: center;
+  background: var(--lemo-surface);
+  gap: var(--lemo-space-6);
   font-size: var(--lemo-fs-h2);
   color: var(--lemo-text-secondary);
 }
@@ -637,6 +634,4 @@
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-primary);
 }
-@media (max-width: 389px) {
-  .lm-explore-header .lm-topbar__logo span { display: none; }
-}
+.lm-explore-tabs + :is(.lm-page--discovery, .lm-catalog) { padding-top: 0; }
