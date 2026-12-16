@@ -1,4 +1,5 @@
 import "server-only";
+import { featureWords } from "./kit-chinese";
 import { z } from "zod";
 import { compact, type Kit } from "./public-index";
 
@@ -78,9 +79,22 @@ export function lookMatches(
   q: Look,
 ) {
   const matches = [];
-  const groups = q.traits.map((group) =>
-    [...group].sort((a, b) => b.length - a.length),
-  );
+  const groups = q.traits
+    .flatMap((group) => {
+      const compound = group
+        .map(
+          (t) =>
+            t.match(/^([红橙黄绿蓝紫黑白灰粉金银棕]{2,3})(?:配色|色)?$/)?.[1],
+        )
+        .find(Boolean);
+      return compound ? [...compound].map((c) => [c + "色"]) : [group];
+    })
+    .map((group) =>
+      [...new Set(group.flatMap(featureWords))].sort(
+        (a, b) => b.length - a.length,
+      ),
+    );
+  const exclude = q.exclude?.flatMap(featureWords);
   for (const k of kits) {
     if (k.productType !== "拼装" || accessory.test(k.name)) continue;
     const desc = feed?.get(k.sourceUrl + "#" + compact(k.name)) ?? "";
@@ -89,7 +103,7 @@ export function lookMatches(
     if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
     if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
     const text = norm(k.text + " " + desc);
-    if (q.exclude?.some((t) => findTerm(text, t) >= 0)) continue;
+    if (exclude?.some((t) => findTerm(text, t) >= 0)) continue;
     const height = text.match(
       /(?:全高|成品高|total height|height of|stands)\s*(?:约|約|:|approximately|approx\.?|about)?\s*(\d{2,4})\s*mm\b|(\d{2,4})\s*mm tall\b/i,
     );
