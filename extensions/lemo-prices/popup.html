@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>乐模采价</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><h1>乐模采价</h1><button id="read" type="button">重新读取</button></header>
+<p id="status" role="status">正在读取当前商品…</p>
+<form hidden>
+  <p id="product"></p>
+  <label>对应模型<input id="query" placeholder="按名称、品番或模型档案链接查找" autocomplete="off" maxlength="150"></label>
+  <select id="kit" aria-label="选择乐模档案" required><option value="">请先搜索并选择模型</option></select>
+  <p id="selected"></p>
+  <div class="pair">
+    <label>店铺<input id="shop" required maxlength="80"></label>
+    <label>具体规格<input id="variant" required maxlength="100" placeholder="整盒版本、配色等"></label>
+  </div>
+  <label>规格编号（可选）<input id="sku" inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20"></label>
+  <div class="pair">
+    <label>款项<select id="kind" required>
+      <option value="">请选择</option><option value="stock">整盒现货</option>
+      <option value="total">预订全款</option><option value="deposit">预订定金</option>
+      <option value="balance">预订尾款</option></select></label>
+    <label>金额（元）<input id="amount" required inputmode="decimal" placeholder="手动核实金额" pattern="[0-9]{1,6}([.][0-9]{1,2})?"></label>
+  </div>
+  <label id="shipRow" hidden>预计出货（店铺未公布请留空）<input id="ship" maxlength="32" placeholder="例如 2027 年 3 月下旬"></label>
+  <p>请核对所选版本。排除配件、券后价、会员价和起售价。拼多多请核实普通拼单价。</p>
+  <button class="primary" type="submit">去乐模核对并提交</button>
+  <button id="save" type="button">导出本地报价</button>
+  <p id="error" role="alert"></p>
+</form>
+<footer>只读取当前商品。提交前可在乐模查看全部字段。</footer>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
