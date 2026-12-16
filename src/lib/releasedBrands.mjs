@@ -110,5 +110,7 @@ export const releasedBrands = [
   "Youtooz",
   "大漫匠",
   "APEX",
-  "WAVE"
+  "WAVE",
+  "I8 Toys",
+  "Mastermind Creations"
 ];
