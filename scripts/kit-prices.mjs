@@ -16,6 +16,7 @@ const profile = resolve(homedir(), ".lemo-market-browser");
 const hour = ()=>Math.floor(Date.now()/3600000);
 const open = platform => chromium.launchPersistentContext(resolve(profile,platform),{
   headless:!login, locale:"zh-CN", acceptDownloads:false, permissions:[],
+  ...(login && platform==="pinduoduo" ? {viewport:{width:440,height:790},args:["--window-size=500,890"]} : {}),
 });
 
 async function save(file,data) {
@@ -29,12 +30,12 @@ async function visit(page,url,detail) {
   if (!response?.ok()) return "请求失败 "+response?.status();
   await page.waitForFunction(detail=>{
     const text = document.body?.innerText || "";
-    return /扫码登录|登录查看价格|手机登录|安全验证|访问过于频繁/.test(text) ||
+    return /扫码登录|登录查看价格|手机登录|安全验证|访问过于频繁|系统繁忙|系统忙碌|服务繁忙/.test(text) ||
       (detail ? /[¥￥]\s*\d/.test(text) : document.querySelector("a[href*='item.htm'],a[href*='goods.html'],a[href*='item.jd.com/']"));
   },detail,{timeout:9000}).catch(()=>{});
   await sleep(1200);
   const body = await page.locator("body").innerText({timeout:4000});
-  return blocked(page.url(),body.slice(0,1200));
+  return blocked(page.url(),body.replace(/[\u200b-\u200d\ufeff]/g,"").slice(0,1200));
 }
 
 async function inspect(page, platform, target, url) {

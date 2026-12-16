@@ -13,7 +13,7 @@ export const platforms = {
   taobao: { search:"https://s.taobao.com/search?q=", home:"https://www.taobao.com/",
     title:"[class*='mainTitle'], [class*='Title--'] h1, .tb-main-title",
     price:"[class*='extraPrice'], [class*='priceText'], #J_PromoPriceNum, #J_StrPrice .tb-rmb-num" },
-  pinduoduo: { search:"https://mobile.yangkeduo.com/search_result.html?search_key=", home:"https://mobile.yangkeduo.com/",
+  pinduoduo: { search:"https://mobile.yangkeduo.com/search_result.html?search_key=", home:"https://mobile.yangkeduo.com/login.html",
     title:"[class*='goodsName'], [class*='goods-title'], [class*='goods_name']",
     price:"[class*='groupPrice'], [class*='goods-price'], [class*='goods_price']" },
 };
@@ -49,6 +49,7 @@ export function product(platform, href) {
 
 export function blocked(url, text) {
   const host = new URL(url).hostname;
+  if (/系统繁忙|系统忙碌|服务繁忙/.test(text)) return "平台繁忙";
   if (/频控|访问过于频繁|安全验证|滑动验证|请完成验证|暂时无法展示该商品/.test(text)) return "访问受限";
   if (/^(passport|login)\./.test(host) || /登录查看价格|登录后查看|手机登录|扫码登录|登录后继续|[¥￥]\s*[\d.]*[?？]/.test(text)) return "需登录";
 }

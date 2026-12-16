@@ -19,6 +19,7 @@ it("区分强袭、自由、整盒和周边，登录遮价及区间价不入库"
   for (const part of ["支架","水贴","预定","强袭","MGEX","限定"]) expect(matches(targets[0],title+part)).toBe(false);
   expect(blocked("https://item.m.jd.com/","¥2?? 登录查看价格")).toBe("需登录");
   expect(blocked("https://mobile.yangkeduo.com/","手机登录")).toBe("需登录");
+  expect(blocked("https://mobile.yangkeduo.com/search_result.html","系统繁忙\n请稍后再试")).toBe("平台繁忙");
   expect(blocked("https://s.taobao.com/","安全验证")).toBe("访问受限");
   for (const platform of ["jd","taobao","pinduoduo"]) {
     expect(extract(targets[0],platform,sample)).toEqual({cents:18990});
