@@ -1,6 +1,6 @@
 // 只访问平台前台可见页面。浏览器使用专用资料目录，不读取系统浏览器或后端密钥。
 import { chromium } from "playwright";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,7 +13,7 @@ const name = args.find(v=>!v.startsWith("--"));
 if ((name && !Object.hasOwn(platforms,name)) || (login && (!name || watch))) throw Error("登录时请指定 jd、taobao 或 pinduoduo");
 const dir = resolve(".model-sync/prices");
 const profile = resolve(homedir(), ".lemo-market-browser");
-const hour = ()=>Math.floor(Date.now()/3600000);
+const day = () => Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
 const open = platform => chromium.launchPersistentContext(resolve(profile,platform),{
   headless:!login, locale:"zh-CN", acceptDownloads:false, permissions:[],
 });
@@ -67,7 +67,7 @@ async function collect(platform, rows, started) {
       const urls = new Set((target[platform] || []).map(url=>product(platform,url)).filter(Boolean));
       // 先采已知详情页，再从搜索补充同版商品。任何平台验证页都会终止该平台本轮任务。
       for (const phase of ["已知商品","搜索"]) {
-        if (hour()!==started) return;
+        if (day()!==started) return;
         if (phase==="搜索") {
           await sleep(1800);
           const reason = await visit(page,platforms[platform].search+encodeURIComponent(target.query),false);
@@ -88,7 +88,7 @@ async function collect(platform, rows, started) {
           seen.add(url);
           await sleep(1800);
           const result = await inspect(page,platform,target,url);
-          if (hour()!==started) return;
+          if (day()!==started) return;
           rows.push({...record,url,...result});
           if (result.stop) return;
         }
@@ -98,7 +98,7 @@ async function collect(platform, rows, started) {
 }
 
 async function run() {
-  const started=hour();
+  const started=day();
   const rows=[];
   for (const platform of name ? [name] : Object.keys(platforms)) {
     try { await collect(platform,rows,started); }
@@ -126,8 +126,16 @@ if (login) {
 } else {
   await mkdir(dir,{recursive:true});
   do {
-    const count=await run();
+    // 常驻进程当天重启时不重复采集。手动单次命令仍可补采。
+    let done = false;
+    if (watch) {
+      try {
+        const report = JSON.parse(await readFile(resolve(dir,(name || "all")+"-latest.json"), "utf8"));
+        done = report.hour === day();
+      } catch { /* 尚无可用报告 */ }
+    }
+    const count = done ? 0 : await run();
     if (!watch) { if (!count) process.exitCode=2; break; }
-    await sleep((hour()+1)*3600000+60000-Date.now());
+    await sleep((day()+24)*3600000+60000-Date.now());
   } while (watch);
 }

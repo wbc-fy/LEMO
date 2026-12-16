@@ -1,5 +1,6 @@
-// 浏览器快照和可选的万邦报价共用小时记录。重复导入不产生新价格，也不覆盖更低报价。
+// 浏览器快照和可选的万邦报价共用北京时间当天零点的记录。重复导入不产生新价格，也不覆盖更低报价。
 function merge(app, hour, kit, prices) {
+  hour = Math.floor((hour + 8) / 24) * 24 - 8;
   app.runInTransaction(tx=>{
     const rows=tx.findRecordsByFilter("kit_prices","kit={:kit} && hour={:hour}","",1,0,{kit,hour});
     const record=rows[0] || new Record(tx.findCollectionByNameOrId("kit_prices"));
@@ -21,7 +22,8 @@ function merge(app, hour, kit, prices) {
 }
 
 function importFeed(app, dir, now) {
-  for (const hour of [now-1,now]) {
+  const today = Math.floor((now + 8) / 24) * 24 - 8;
+  for (const hour of now === today ? [today - 24, today] : [today]) {
     for (const channel of ["all","jd","taobao","pinduoduo"]) {
       const file=dir+"/"+channel+"-"+hour+".json";
       let raw;

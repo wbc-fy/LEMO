@@ -31,7 +31,7 @@ it("区分强袭、自由、整盒和周边，登录遮价及区间价不入库"
   expect(extract(targets[0],"pinduoduo",{...sample,body:"立即购买 选择规格"})).toHaveProperty("reason");
 });
 
-it("快照合并同小时多平台最低价，跳过过期和非法报价，重复导入不写库",()=>{
+it("快照合并同一天多平台最低价，跳过过期和非法报价，重复导入不写库",()=>{
   const kit=targets[0].kit;
   const offers=[{kit,platform:"jd",cents:18000},{kit,platform:"jd",cents:16000},
     {kit,platform:"taobao",cents:20000},{kit,platform:"pinduoduo",cents:-1}];
@@ -44,14 +44,14 @@ it("快照合并同小时多平台最低价，跳过过期和非法报价，重�
   const app={runInTransaction:(fn:(t:typeof tx)=>void)=>fn(tx)};
   const load=runInNewContext(readFileSync("backend/pb_hooks/_kitprices.js","utf8")+"\nmodule.exports.importFeed",{
     module:{},toString:String,$os:{readFile:(path:string)=>{
-      if (!path.endsWith("all-25.json")) throw Error();
-      return JSON.stringify({hour:25,offers});
+      if (!path.endsWith("all-16.json")) throw Error();
+      return JSON.stringify({hour:16,offers});
     }},
   });
-  load(app,".",27);
+  load(app,".",41);
   expect(writes).toBe(0);
   load(app,".",25);
   load(app,".",26);
   expect(writes).toBe(1);
-  expect(record).toEqual({kit,hour:25,jd:16000,pinduoduo:19500,taobao:20000});
+  expect(record).toEqual({kit,hour:16,jd:16000,pinduoduo:19500,taobao:20000});
 });

@@ -84,8 +84,10 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(buy.getByRole("link",{name:/拼多多/})).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
   await expect(buy.getByRole("link",{name:/淘宝/})).toHaveAttribute("href",/^https:\/\/s\.taobao\.com\/search\?q=.+/);
   await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
-  await expect(page.getByRole("heading",{name:"最低价走势"})).toBeVisible();
-  await expect(page.getByText("近 90 天暂无已核实的同款报价")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"各平台最低价"})).toBeVisible();
+  await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
+  await page.locator("#kit-prices summary").click();
+  await expect(page.getByText("暂无历史报价")).toBeVisible();
 });
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {

@@ -382,20 +382,17 @@
 
 .lm-prices { min-width: 0; font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; display: grid; gap: var(--lemo-space-2); }
 .lm-prices h2 { color: var(--lemo-text); }
-.lm-prices-tabs, .lm-prices-stats, .lm-prices-value { display: flex; align-items: center; gap: var(--lemo-space-2); justify-content: space-between; flex-wrap: wrap; }
+.lm-prices-tabs { display: flex; align-items: center; gap: var(--lemo-space-2); justify-content: space-between; flex-wrap: wrap; }
 .lm-prices-tabs { gap: var(--lemo-space-1); }
-.lm-prices-tabs :is(button,a) { border: 0; cursor: pointer; flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); border-radius: var(--lemo-radius-sm); background: var(--lemo-bg); font-size: var(--lemo-fs-aux); }
-.lm-prices-tabs [aria-pressed="true"] { background: var(--lemo-text); color: var(--lemo-surface); font-weight: 700; }
-.lm-prices-value { justify-content: start; gap: var(--lemo-space-3); }
-.lm-prices-value strong { font-size: var(--lemo-fs-brand); }
-.lm-prices [data-trend="1"] { color: var(--lemo-danger); }
-.lm-prices [data-trend="-1"] { color: var(--lemo-success); }
-.lm-prices-plot { position: relative; height: 10rem; margin: var(--lemo-space-2); touch-action: pan-y; cursor: crosshair; }
-.lm-prices-plot svg { width: 100%; height: 100%; overflow: visible; }
-.lm-prices-plot path { vector-effect: non-scaling-stroke; }
-.lm-prices-plot i { position: absolute; transform: translate(-50%,-50%); width: var(--lemo-space-1); aspect-ratio: 1; background: currentColor; border-radius: 50%; }
-.lm-prices-plot i[data-active="true"] { width: var(--lemo-space-2); outline: 2px solid var(--lemo-surface); z-index: 1; }
-.lm-prices p, .lm-prices-stats { font-size: var(--lemo-fs-meta); }
-.lm-prices .lm-prices-plot { margin-inline-start: 9ch; }
-.lm-price-axis { position: absolute; white-space: nowrap; width: max-content; right: calc(100% + var(--lemo-space-2)); top: 0; color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
-.lm-price-axis--low { top: auto; bottom: 0; }
+.lm-prices-tabs a { border: 0; cursor: pointer; flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); border-radius: var(--lemo-radius-sm); background: var(--lemo-bg); font-size: var(--lemo-fs-aux); }
+.lm-prices dl { margin: 0; }
+.lm-prices dl div { display: flex; justify-content: space-between; align-items: baseline; padding-block: var(--lemo-space-2); }
+.lm-prices dd { color: var(--lemo-text); font-weight: 700; margin: 0; }
+.lm-prices p, .lm-prices table { font-size: var(--lemo-fs-meta); }
+.lm-prices summary { cursor: pointer; line-height: var(--lemo-touch-min); color: var(--lemo-text); }
+.lm-prices details { min-width: 0; }
+.lm-prices-history { overflow: auto; max-height: calc(6 * var(--lemo-touch-min)); }
+.lm-prices table { width: 100%; white-space: nowrap; border-collapse: collapse; }
+.lm-prices :is(th,td) { text-align: right; padding: var(--lemo-space-2) var(--lemo-space-1); }
+.lm-prices tr > :first-child { text-align: left; }
+.lm-prices thead th { position: sticky; top: 0; background: var(--lemo-surface); }

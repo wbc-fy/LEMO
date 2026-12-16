@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-cronAdd("kit_prices_hourly", "5 * * * *", () => {
+cronAdd("kit_prices_daily", "5 16 * * *", () => {
   const key = $os.getenv("ONEBOUND_KEY");
   const secret = $os.getenv("ONEBOUND_SECRET");
   if (!key || !secret) return;

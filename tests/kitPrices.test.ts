@@ -1,18 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { series } from "../src/lib/kitPrices";
+import { dailyPrices } from "../src/lib/kitPrices";
 
 const quote = (hour:number,jd:number,taobao=0)=>({kit:"a",hour,jd,taobao,pinduoduo:0});
-describe("模型行情",()=>{
-  it("北京时间零点换日，综合最低按昨收计算，缺日不回填",()=>{
-    const data = [quote(40,300),quote(16,110,90),quote(15,100),quote(14,120)];
-    const daily = series(data,"all",3,40);
-    expect(daily[1]?.move?.percent).toBe("-10.00%");
-    expect(series(data,"jd",3,40)[1]?.move?.percent).toBe("+10.00%");
-    expect(series(data,"taobao",3,40)[1]?.move).toBeNull();
-    expect(series(data,"all",1,16)[0]?.price).toBe(90);
-    expect(series(data.slice(0,1),"all",3,40)).toEqual([null,null,expect.objectContaining({move:null})]);
+describe("模型每日最低价",()=>{
+  it("北京时间零点换日，旧小时记录按平台取最低，忽略空值与未来报价",()=>{
+    const data = [quote(40,300),quote(16,110,90),quote(15,100),quote(14,120),quote(18,80,100),
+      quote(41,1),quote(12,0),{...quote(16,1),kit:"b"}];
+    expect(dailyPrices(data,40)).toEqual([quote(40,300),quote(16,80,90),{...quote(16,1),kit:"b"},quote(-8,100)]);
   });
 
   it("按规格查库存、排除定金、同店去重并取多店最低，失败的平台不写零价",()=>{
@@ -22,7 +18,7 @@ describe("模型行情",()=>{
       getString:(k:string)=>({platform:sku==="7"?"jd":"taobao",kit:"a",item:sku==="2"?"1":sku,sku}[k]),
     }));
     runInNewContext(readFileSync("backend/pb_hooks/kit-prices.pb.js","utf8"),{
-      cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_hourly")run();},
+      cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_daily"){expect(_time).toBe("5 16 * * *");run();}},
       __hooks:".", require:()=>({merge:(_:unknown,_hour:number,kit:string,prices:object)=>saved.push({kit,...prices})}),
       $os:{getenv:()=>"test"},
       $app:{findRecordsByFilter:()=>sources,findCollectionByNameOrId:()=>({}),save:(r:unknown)=>saved.push(r)},

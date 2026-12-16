@@ -1,6 +1,6 @@
 "use client";
 
-import PriceChart, { useLatestPrices } from "./PriceChart";
+import KitPrices, { useLatestPrices } from "./KitPrices";
 import TopBar from "@/components/ui/TopBar";
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
@@ -306,7 +306,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
       <KitCommunity id={id} />
       </div>
       <div className="lm-product-column">
-      <PriceChart id={id} key={id} />
+      <KitPrices id={id} key={id} />
       <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
         <div className="lm-library-head">
           <h2>购买渠道</h2>
