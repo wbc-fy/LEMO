@@ -379,3 +379,57 @@
 .lm-product .lm-product-spec { order: 0; }
 
 .lm-product-image { touch-action: pan-y pinch-zoom; }
+
+.lm-prices { min-width: 0; font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; display: grid; gap: var(--lemo-space-2); }
+.lm-prices h2 { color: var(--lemo-text); }
+.lm-prices-tabs { display: flex; align-items: center; gap: var(--lemo-space-2); justify-content: space-between; flex-wrap: wrap; }
+.lm-prices-tabs { gap: var(--lemo-space-1); }
+.lm-prices-tabs a { border: 0; cursor: pointer; flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); border-radius: var(--lemo-radius-sm); background: var(--lemo-bg); font-size: var(--lemo-fs-aux); }
+.lm-prices dl { margin: 0; }
+.lm-prices dl div { display: flex; justify-content: space-between; align-items: baseline; padding-block: var(--lemo-space-2); }
+.lm-prices dd { color: var(--lemo-text); font-weight: 700; margin: 0; }
+.lm-prices p, .lm-prices table { font-size: var(--lemo-fs-meta); }
+.lm-prices summary { cursor: pointer; line-height: var(--lemo-touch-min); color: var(--lemo-text); }
+.lm-prices details { min-width: 0; }
+.lm-prices-history { overflow: auto; max-height: calc(6 * var(--lemo-touch-min)); }
+.lm-prices table { width: 100%; white-space: nowrap; border-collapse: collapse; }
+.lm-prices :is(th,td) { text-align: right; padding: var(--lemo-space-2) var(--lemo-space-1); }
+.lm-prices tr > :first-child { text-align: left; }
+.lm-prices thead th { position: sticky; top: 0; background: var(--lemo-surface); }
+
+.lm-price-chart { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-2); border-block: 1px solid var(--lemo-border); padding-block: var(--lemo-space-2) var(--lemo-space-3); }
+.lm-price-toolbar, .lm-price-toolbar div, .lm-price-value, .lm-price-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--lemo-space-1); }
+.lm-price-toolbar h3 { color: var(--lemo-text); font-size: var(--lemo-fs-body); margin: 0; }
+.lm-price-statement { padding: var(--lemo-space-3); background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-sm); line-height: 1.6; }
+.lm-price-statement strong { color: var(--lemo-text); }
+.lm-prices .lm-price-statement p { font-size: var(--lemo-fs-aux); margin: var(--lemo-space-1) 0 0; }
+.lm-price-chart button { min-height: var(--lemo-touch-min); min-width: var(--lemo-touch-min); border: none; border-radius: var(--lemo-radius-sm); cursor: pointer; color: inherit; background: transparent; font-size: var(--lemo-fs-aux); }
+.lm-price-chart .lm-prices-tabs button { flex: 1; background: var(--lemo-bg); }
+.lm-price-chart button[aria-pressed="true"] { color: var(--lemo-text); font-weight: 700; text-decoration: underline; text-underline-offset: var(--lemo-space-1); }
+.lm-price-chart .lm-prices-tabs button[aria-pressed="true"] { background: var(--lemo-text); color: var(--lemo-surface); text-decoration: none; }
+.lm-price-value { justify-content: start; gap: var(--lemo-space-3); }
+.lm-price-value strong { font-size: var(--lemo-fs-brand); }
+.lm-price-chart [data-trend="1"] { color: var(--lemo-danger); }
+.lm-price-chart [data-trend="-1"] { color: var(--lemo-success); }
+.lm-price-row { font-size: var(--lemo-fs-meta); }
+.lm-price-plot { position: relative; height: 10rem; margin: var(--lemo-space-4) var(--lemo-space-2) var(--lemo-space-3) 9ch; touch-action: pan-y; cursor: crosshair; }
+.lm-price-plot svg { width: 100%; height: 100%; overflow: visible; }
+.lm-price-plot path { vector-effect: non-scaling-stroke; }
+.lm-price-plot i { position: absolute; transform: translate(-50%,-50%); width: var(--lemo-space-1); aspect-ratio: 1; background: currentColor; border-radius: 50%; }
+.lm-price-plot i[data-active="true"] { width: var(--lemo-space-2); outline: 2px solid var(--lemo-surface); z-index: 1; }
+.lm-price-axis { position: absolute; white-space: nowrap; width: max-content; right: calc(100% + var(--lemo-space-2)); transform: translateY(-50%); color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
+
+.lm-dealers { min-width: 0; font-size: var(--lemo-fs-aux); font-variant-numeric: tabular-nums; }
+.lm-dealers h3, .lm-dealers summary { font-size: var(--lemo-fs-aux); font-weight: 600; line-height: var(--lemo-touch-min); }
+.lm-dealers summary { cursor: pointer; }
+.lm-dealers ul { list-style: none; margin: 0; padding: 0; }
+.lm-dealers li { border-top: 1px solid var(--lemo-border); padding-bottom: var(--lemo-space-2); }
+.lm-dealers li a, .lm-dealers li div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lemo-space-2); overflow-wrap: anywhere; }
+.lm-dealers li a { justify-content: space-between; min-height: var(--lemo-touch-min); }
+.lm-dealers li a span:last-child { text-decoration: underline; }
+.lm-dealers p, .lm-dealers li div span { color: var(--lemo-text-secondary); }
+.lm-dealers p { font-size: var(--lemo-fs-meta); margin: var(--lemo-space-2) 0 0; }
+
+.lm-quote-review { margin-bottom: var(--lemo-space-4); overflow-wrap: anywhere; }
+.lm-quote-review p { margin-block: var(--lemo-space-2); font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
+.lm-quote-review > div { display: flex; gap: var(--lemo-space-2); flex-wrap: wrap; }

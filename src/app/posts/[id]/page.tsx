@@ -23,7 +23,7 @@ import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
 import PostViewTracker from "@/features/feed/PostViewTracker";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import AuthorNotes from "@/features/feed/AuthorNotes";
 import ThreadSection from "@/features/feed/ThreadSection";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
@@ -33,12 +33,15 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
+// 标题与正文共享本次渲染的读取，不跨请求缓存可见性或作者信息。
+const loadPost = cache(getPostById);
+
 /* 页面标题取自帖子标题（服务端渲染） */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const article = findCommunityPost(id);
   if (article) return { title: article.title };
-  const post = await getPostById(id);
+  const post = await loadPost(id);
   return { title: post?.title ?? "帖子详情" };
 }
 
@@ -49,7 +52,7 @@ export default async function PostPage({ params }: Props) {
   const { id } = await params;
   const article = findCommunityPost(id);
   if (article) return <CommunityArticle item={article} />;
-  const post = await getPostById(id);
+  const post = await loadPost(id);
   if (!post) notFound();
 
   /* 关联的可预拼装型号（浏览→发现模型→预拼装 行动闭环） */
