@@ -1,6 +1,6 @@
 import { cache } from "react";
 import type { KitPreviews } from "@/lib/kitPreviews";
-import { publicCovers } from "@/lib/publicKitCovers";
+import { allCovers, makerCovers } from "@/lib/makerCovers";
 import { headers } from "next/headers";
 import { modelSnapshot } from "@/lib/modelSnapshot.server";
 import { isLocalPreview, readKitPreviews } from "@/lib/kitPreviews";
@@ -21,6 +21,6 @@ export async function localKitPreviews() {
 
 export const kitCovers = cache(async function kitCovers(): Promise<KitPreviews> {
   await headers(); // 运行时读取挂载文件，构建时不打包公开清单或本地预览。
-  if (process.env.NEXT_PUBLIC_LEMO_BACKEND === "mock") return localKitPreviews();
-  return publicCovers();
+  if (process.env.NEXT_PUBLIC_LEMO_BACKEND === "mock") return { ...await makerCovers(), ...await localKitPreviews() };
+  return allCovers();
 });

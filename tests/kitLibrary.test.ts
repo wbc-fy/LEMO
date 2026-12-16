@@ -104,3 +104,22 @@ it("第二批仅发布可验证的资料字段，保持版本编号、名称和�
     expect(row).not.toHaveProperty("photoCredit");
   }
 });
+
+it("发布后导入的型号事实通过表单校验，版本唯一且不包含图库文件", () => {
+  const script = readFileSync("scripts/ops/kit-import/1800006100_catalog_facts.js", "utf8");
+  const rows = JSON.parse(script.split("const products = ")[1].split("\n  ];")[0] + "]") as Array<{
+    id: string; name: string; brand: string; sourceUrl: string; productNo?: string;
+  }>;
+  expect(rows).toHaveLength(610);
+  for (const key of ["id", "name", "sourceUrl"] as const) {
+    expect(new Set(rows.map(row => row[key])).size).toBe(rows.length);
+  }
+  const numbered = rows.filter(row => row.productNo);
+  expect(new Set(numbered.map(row => row.brand + ":" + row.productNo)).size).toBe(numbered.length);
+  for (const {id, ...row} of rows) {
+    expect(id).toMatch(/^auto[a-f0-9]{11}$/);
+    expect(kitInputSchema.parse(row).sourceUrl).toMatch(/^https:\/\//);
+    expect(row).not.toHaveProperty("photoSourceUrl");
+    expect(row).not.toHaveProperty("photoCredit");
+  }
+});
