@@ -12,19 +12,23 @@ function facts(file: string) {
   }>;
 }
 
-const kits = facts("1800006200_assembled.js");
-const figures = facts("1800006300_finished.js");
-const nextKits = facts("1800006400_assembled.js");
-const nextFigures = facts("1800006500_finished.js");
-const added = [...kits, ...figures, ...nextKits, ...nextFigures];
+const waves = [
+  ["1800006200_assembled.js", "拼装", 55],
+  ["1800006300_finished.js", "成品", 99],
+  ["1800006400_assembled.js", "拼装", 74],
+  ["1800006500_finished.js", "成品", 114],
+  ["1800006600_assembled.js", "拼装", 125],
+  ["1800006700_finished.js", "成品", 213],
+] as const;
+const batches = waves.map(([file, type, count]) => ({file, type, count, rows: facts(file)}));
+const added = batches.flatMap(batch => batch.rows);
+
+it.each(batches)("$file 只导入指定数量的$type", ({ rows, count, type }) => {
+  expect(rows).toHaveLength(count);
+  expect(rows.every(row => row.productType === type)).toBe(true);
+});
 
 it("分批导入只包含型号事实，且不会重复上一批的编号或来源", () => {
-  expect(kits).toHaveLength(55);
-  expect(figures).toHaveLength(99);
-  expect(nextKits).toHaveLength(74);
-  expect(nextFigures).toHaveLength(114);
-  expect([...kits, ...nextKits].every(row => row.productType === "拼装")).toBe(true);
-  expect([...figures, ...nextFigures].every(row => row.productType === "成品")).toBe(true);
   const all = [...facts("1800006100_catalog_facts.js"), ...added];
   for (const k of ["id", "sourceUrl", "name"] as const) {
     expect(new Set(all.map(row => row[k])).size).toBe(all.length);
