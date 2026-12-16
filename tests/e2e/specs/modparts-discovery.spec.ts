@@ -487,6 +487,12 @@ test("综合页在作品之后显示闲鱼商品，筛选后隐藏", async ({ pa
   await page.getByRole("button", { name: /^加载更多（/ }).click();
   await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
   await expect(listings).toHaveCount(9);
+  await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
+  const photos = await listings.locator(".lm-xianyu-photo").evaluateAll(nodes =>
+    nodes.map(node => node.clientWidth / node.clientHeight)
+  );
+  expect(photos[0]).toBeCloseTo(450 / 507, 1);
+  expect(photos.at(-1)).toBeCloseTo(450 / 338, 1);
   const first = listings.first();
   await expect(first).toHaveAttribute("href", "https://www.goofish.com/item?id=815651516492&categoryId=126860318");
   await expect(first).toContainText("¥25–30");
@@ -496,4 +502,5 @@ test("综合页在作品之后显示闲鱼商品，筛选后隐藏", async ({ pa
   await expect(first.getByText("去闲鱼看原图", { exact: false })).toBeVisible();
   await applyPartFilters(page, "3D 体验");
   await expect(listings).toHaveCount(0);
+  await expect(page.locator(".lm-discovery__grid")).not.toHaveAttribute("data-waterfall", "");
 });

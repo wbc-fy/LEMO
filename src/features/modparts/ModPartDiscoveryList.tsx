@@ -8,6 +8,7 @@
  * （移动 2 列 / 8px 间距，封面上角标写类型、作者行写创作者与点赞），
  * 卡片走 `variant="discovery"`，其他页面的 ModPartCard 保持 default 不变。
  */
+import { useLayoutEffect, useRef } from "react";
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
@@ -36,11 +37,36 @@ export default function ModPartDiscoveryList({
   /** 点卡片前的滚动位冻结（返回保持用） */
   onNavigate: () => void;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const mixed = Boolean(children);
+  useLayoutEffect(() => {
+    const node = grid.current;
+    if (!node || !mixed || typeof ResizeObserver === "undefined") return;
+    const cards = Array.from(node.children) as HTMLElement[];
+    // 先读完自然高度再写入行跨度。预留两格间隙，不改变 DOM 和键盘访问顺序。
+    node.dataset.waterfall = "";
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(node).gridAutoRows);
+      if (!unit) return;
+      const spans = cards.map(card => Math.ceil(card.offsetHeight / unit) + 2);
+      cards.forEach((card, i) => { card.style.gridRowEnd = "span " + spans[i]; });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    cards.forEach(card => observer.observe(card));
+    return () => {
+      observer.disconnect();
+      delete node.dataset.waterfall;
+      cards.forEach(card => card.style.removeProperty("grid-row-end"));
+    };
+  }, [mixed, items]);
+
   const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
   return (
     <>
       <div
+        ref={grid}
         className="lm-discovery__grid"
         onClickCapture={(e) => {
           if ((e.target as Element).closest("a")) onNavigate();
