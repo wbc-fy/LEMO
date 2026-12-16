@@ -111,3 +111,11 @@ info 支持 scale、size、material、series、sku、contents、sculptor、price
 1. 以 makers/<摘要>/upload 为源，向私有桶根执行前述 rclone copy 目录上传。该目录仅包含已选文件和 mod-parts/kit-covers/manifests/makers-<摘要>.json。对照同级 checks.txt 验证每个签名 CDN 响应及图片类型，单独核对清单摘要。旧批次继续保留。
 2. 在 src/lib/makerRelease.ts 固定摘要。将核验后的清单以同名放到对应 LEMO_SYNC_DIR/public-covers/ 下，采集进程和 Web 读取同一版本。与存量图库清单分开挂载，冲突时原库图片优先。更新 Web 前检查公开展示范围。回滚保留匹配的清单和镜像，新建的记录单独审核处置。
 3. `npm run makers:import` 仅向本地 mock.json 增量导入。获得正式入库授权后使用 `npm run models:sync -- --import-makers --pb`，沿用管理员鉴权和只增不改规则，先确保 Web 已能读取该批图片。清单缺失或摘要不符时导入失败。不要在管理网页暴露上传凭据。
+
+## 多品牌目录与批次审核
+
+1. 以 Node 22.13 以上版本运行 `npm run catalog:sync -- --sources=good,toy --pages=1`。来源键在 src/lib/catalogRegistry.mjs 内，对应目录域名、图片路径和署名。每次更新首页并继续指定页数的历史目录，达到尾页后重置。来源可单独停用，不从其他域名重试受限请求。历史目录仍留在私有缓存中。
+2. `npm run catalog:sync -- --offline` 只读已缓存的目录页并重建索引。LEMO_SYNC_DIR 下 makers/index.json 是所有候选，makers/catalog-report.json 记录各厂商数量。ready 仅代表目录声称有至少两张长边 900、短边 400 像素以上的图片，至少有一项参数且没有检测出混合版本或比例冲突。相同商品不同语言标题还需人工比对，不作在售、已核或已授权统计。
+3. `npm run catalog:sync -- --sources=toy --prepare=5` 按厂商轮转，最多尝试五款，支持 `--brand=孩之宝`。默认跳过独立采集器管理的品牌。下载前核对商品页 canonical 和文件名，下载后校验格式、宽高及内容去重。目录被限流时保留旧数据并停止本轮对该站请求。定时采集需在现有 models:watch 进程显式配置 LEMO_CATALOG_SOURCES 为逗号分隔的来源键，每轮尝试十款。默认不开启。
+4. 核对 makers/catalog.json 的 products、review 和 errors。人工借助公开目录核对的记录保留 evidence 为 catalog，详情页核对的记为 page。遇到无法核实的品牌、比例、配件、套装或包装占图，暂缓收录。检查后可指定来源及厂商搭配 `--retry-review` 重试。失败不会自动批准图片或写生产库。管理员报告展示已处理的单品，整站错误和未下载候选留在私有目录。
+5. 沿用上节 approved.json、makers:pack、私有上传、摘要读回和本地导入流程。将清单内新增厂商品牌去重写入 src/lib/releasedBrands.mjs，保留先前已入库品牌。登记目录与前台筛选分开，避免展示没有实际商品的厂商。新批次同时支持拼装和成品，旧清单缺少类型时沿用成品。公开使用前需核实来源及授权范围。

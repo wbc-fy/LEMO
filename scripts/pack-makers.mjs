@@ -2,6 +2,9 @@
 import {readFile,writeFile,mkdir,copyFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {resolve} from "node:path";
+import {catalogSource,manufacturer,sources} from "../src/lib/catalogRegistry.mjs";
+import {catalogBrands} from "../src/lib/modelSync.ts";
+import {validPhoto} from "./lib/catalog-index.mjs";
 import {makers,imageAllowed} from "./lib/makers.mjs";
 import {product,duplicate} from "./lib/model-sources.mjs";
 
@@ -10,7 +13,7 @@ const read=async name=>JSON.parse(await readFile(resolve(root,name),"utf8"));
 const sha=buf=>createHash("sha256").update(buf).digest("hex");
 const approved=await read("approved.json");
 const rows={}, known=[], checks=[];
-for(const [key,m] of Object.entries(makers)){
+for(const [key,m] of Object.entries({...makers,catalog:null})){
   const state=await read(key+".json").catch(e=>{if(e.code!=="ENOENT") throw e;return {products:[]}});
   for(const item of state.products){
     const id=item.kit.id;
@@ -20,14 +23,17 @@ for(const [key,m] of Object.entries(makers)){
     if(selected.name) data.name=selected.name;
     if(selected.aliases) data.aliases=selected.aliases;
     const {kit}=product(data);
-    if(kit.id!==id||kit.brand!==m.brand||item.site!==m.site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
+    const source=catalogSource(kit.sourceUrl);
+    const site=m?.site??sources[source]?.[2];
+    if(!m&&(!source||!catalogBrands.includes(kit.brand))) throw Error("目录厂商或来源无效 "+id);
+    if(kit.id!==id||kit.brand!==(m?.brand??manufacturer(item.vendor))||item.site!==site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
     known.push(kit);
     const order=selected.order;
     if(!Array.isArray(order)||order.length<2||order.length>9||new Set(order).size!==order.length) throw Error("选图数量错误 "+id);
     const files=[];
     for(const index of order){
       const p=item.photos[index-1];
-      if(!Number.isInteger(index)||!p||!imageAllowed(key,p.url)||Math.max(p.width,p.height)<900) throw Error("选图无效 "+id);
+      if(!Number.isInteger(index)||!p||!(m?imageAllowed(key,p.url):validPhoto(source,p.url))||Math.max(p.width,p.height)<900) throw Error("选图无效 "+id);
       const stem=id+"-"+sha(p.sha+p.thumb).slice(0,20);
       if(!p.file.startsWith(stem+".")||!/^[a-z0-9-]+\.(jpg|png|webp)$/.test(p.file)) throw Error("文件名不符 "+id);
       for(const [name,digest] of [[p.file,p.sha],[stem+"-thumb.webp",p.thumb]]){
@@ -38,7 +44,7 @@ for(const [key,m] of Object.entries(makers)){
       files.push(p.file);
     }
     const {name,brand,sourceUrl:page,productNo="",aliases,scale}=kit;
-    rows[id]={name,brand,page,productNo,aliases,scale,site:m.site,info:{...item.info,...selected.info},file:files[0],gallery:files.slice(1)};
+    rows[id]={name,brand,page,productNo,aliases,scale,site,productType:kit.productType,info:{...item.info,...selected.info},file:files[0],gallery:files.slice(1)};
   }
 }
 if(!known.length||known.length!==Object.keys(approved).length) throw Error("审核清单存在未知编号或为空");

@@ -13,6 +13,13 @@ for (const [line, ids] of Object.entries(kotobukiya)) {
 const gunplaNumbers = new Set(["2898622","2845058","2815193","2825364","2836582","2815163","2845053","2780468","2805079","2836519","2794161","2794159","2815148","2773842","2773840","2794142","2783959","2805106","2773826","2773833","2783936","2762140","2773818","2784363","2801712","2773793","2773792","2762148","2762135","2762133","2753047"]);
 
 const lines: Record<string,Record<string,RegExp>> = {
+  "孩之宝":{"Studio Series":/Studio Series/i,"Marvel Legends":/Marvel Legends/i,"Transformers Legacy":/Transformers Legacy/i},
+  "Max Factory":{"figma":/\bfigma\b/i,"PLAMAX":/PLAMAX/i,"POP UP PARADE":/POP UP PARADE/i},
+  "MegaHouse":{"FigUnity":/FigUnity/i,"Look Up":/look\s?up/i},
+  "Medicom Toy":{"MAFEX":/MAFEX/i},
+  "Orange Rouge":{"黏土娃":/Nendoroid Doll/i,"黏土人":/Nendoroid(?! Doll)/i},
+  "SNAA":{"圆桌骑士":/Round Table Knight/i},
+  "Nuke Matrix":{"Cyber Forest":/Cyber Forest/i},
   "冰感工作室":{"虫系列":/虫系列|蟲系列|VERMIN/i},
   "Hot Toys":{"MMS":/MM#|\bMMS\b|Movie Masterpiece/i,"TMS":/TM#|\bTMS\b|Television Masterpiece/i},
   threezero:{"MDLX":/\bMDLX\b/i,"DLX":/\bDLX\b/i,"FigZero":/FigZero/i,"ROBO-DOU":/ROBO-DOU/i,"Premium":/\bPremium\b/i},

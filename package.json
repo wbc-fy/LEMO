@@ -7,6 +7,7 @@
     "dev": "next dev",
     "models:sync": "node --experimental-strip-types scripts/model-sync.mjs",
     "models:watch": "npm run models:sync -- --watch --makers --backfill-makers",
+    "catalog:sync": "node --experimental-strip-types scripts/catalog.mjs",
     "makers:scan": "node --experimental-strip-types scripts/makers.mjs",
     "makers:pack": "node --experimental-strip-types scripts/pack-makers.mjs",
     "makers:import": "npm run models:sync -- --import-makers",

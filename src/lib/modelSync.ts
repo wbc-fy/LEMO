@@ -1,3 +1,5 @@
+import { releasedBrands } from "./releasedBrands.mjs";
+import { brands, catalogSource } from "./catalogRegistry.mjs";
 import { z } from "zod";
 
 export const newsTopics = ["新品", "出货", "展会", "改良"] as const;
@@ -17,13 +19,16 @@ export const makerPages = {
   INART: /^https:\/\/global\.inart\.studio\/products\/[a-z0-9_-]+$/i,
   "Good Smile": /^https:\/\/www\.goodsmileus\.com\/products\/[a-z0-9_-]+$/i,
 };
-export const modelBrands = ["摩动核","万代","寿屋","藏玩阁",...Object.keys(companies),...Object.keys(makerPages)] as const;
+const existingBrands = ["摩动核","万代","寿屋","藏玩阁",...Object.keys(companies),...Object.keys(makerPages)] as const;
+
+export const catalogBrands = brands.filter(brand => !existingBrands.includes(brand));
+export const modelBrands = [...existingBrands, ...releasedBrands] as const;
 
 export const collectedSchema = z.object({
   kit: z.object({
     id: z.string().regex(/^auto[a-f0-9]{11}$/),
     name: z.string().min(1).max(60).regex(/^[^<>\r\n]+$/),
-    brand: z.enum(modelBrands),
+    brand: z.enum([...existingBrands, ...catalogBrands]),
     grade: z.enum(["HG","MG","MGEX","PG","RG","other"]), productType: z.enum(["拼装","成品"]),
     productNo: z.string().regex(/^(?:[MT]M#\d+[a-zA-Z0-9-]*|MN[PQ]-XH\d+[A-Z]*|\d{7})$/).optional(),
     aliases: z.string().max(160).optional(),
@@ -38,6 +43,7 @@ export const collectedSchema = z.object({
   return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
 }).refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
+  if (catalogBrands.includes(brand)) return !image && !imagePage && grade==="other" && !productNo && !!catalogSource(sourceUrl);
   if (Object.hasOwn(makerPages,brand)) return !image && !imagePage && grade==="other" && kit.productType==="成品"
     && makerPages[brand as keyof typeof makerPages].test(sourceUrl)
     && (brand==="Hot Toys" ? /^[MT]M#\d+[a-zA-Z0-9-]*$/.test(productNo ?? "") : !productNo);

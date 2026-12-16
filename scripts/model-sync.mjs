@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mockKits } from "../src/lib/mock/kits.ts";
 import { candyCatalog, candyUrl, catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
-import { companies, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
+import { companies, catalogBrands, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
 import { brands, download, companyLinks, hpoiProduct, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
 
 const dir = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
@@ -52,7 +52,7 @@ async function run(depth) {
   const seen = new Set([...curated,...state.news].map(n=>n.source));
   const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   const review=[], errors=[];
-  const approvedIds=new Set(state.products.filter(p=>Object.hasOwn(makerPages,p.kit.brand)).map(p=>p.kit.id));
+  const approvedIds=new Set(state.products.filter(p=>Object.hasOwn(makerPages,p.kit.brand)||catalogBrands.includes(p.kit.brand)).map(p=>p.kit.id));
   let current="摩动核";
   const initial=known.length;
   let added=0, stories=0, sources=0;
@@ -88,7 +88,7 @@ async function run(depth) {
     if(createHash("sha256").update(raw).digest("hex")!==makerDigest) throw Error("厂商清单摘要不符");
     const records=Object.entries(JSON.parse(raw)).map(([id,r])=>({kit:{
       id,brand:r.brand,name:r.name,sourceUrl:r.page,aliases:r.aliases,scale:r.scale,
-      productType:"成品",grade:"other",productNo:r.productNo||undefined
+      productType:r.productType??"成品",grade:"other",productNo:r.productNo||undefined
     }}));
     const validated=snapshotSchema.parse({updated:new Date().toISOString(),news:[],products:records});
     for(const row of validated.products){
@@ -98,6 +98,11 @@ async function run(depth) {
     }
     sources++;
   } else {
+    if(watch && process.env.LEMO_CATALOG_SOURCES){
+      const args=["--experimental-strip-types",fileURLToPath(new URL("./catalog.mjs",import.meta.url)),"--prepare=10"];
+      try { await promisify(execFile)(process.execPath,args,{timeout:45*60*1000}); }
+      catch { console.error("扩库异常，请检查目录报告"); process.exitCode=1; }
+    }
     if(options.has("--makers") || watch){
       const args=["--experimental-strip-types",fileURLToPath(new URL("./makers.mjs",import.meta.url))];
       if(options.has("--backfill-makers") || watch) args.push("--backfill");
@@ -220,7 +225,7 @@ async function run(depth) {
     await save(file,snapshotSchema.parse({updated,cursors,news:latest,products:state.products}));
   }
   const result={updated,sources,added,stories,models:known.filter(k=>k.sourceUrl).length,review:review.length,errors:errors.length};
-  const manufacturers=modelBrands.map(brand=>{
+  const manufacturers=[...new Set([...modelBrands,...catalogBrands])].map(brand=>{
     const rows=known.filter(k=>k.brand===brand && k.sourceUrl);
     return {brand,total:rows.length,added:known.slice(initial).filter(k=>k.brand===brand).length,
       missing:rows.filter(k=>!k.photo?.length).map(({id,name})=>({id,name})),
@@ -236,6 +241,16 @@ async function run(depth) {
     row.review.push(...pending.map(p=>({name:p.kit.name,url:p.kit.sourceUrl,reason:p.photos.length+" 张高清图，待核验"})),
       ...stats.review.map(r=>({url:r.page,reason:r.reason})));
     row.errors.push(...(stats.errors||[]).map(r=>({url:r.page||r.url,reason:r.reason})));
+  }
+  const catalog=await readFile(resolve(dir,"makers","catalog.json"),"utf8").then(JSON.parse)
+    .catch(e=>{if(e.code!=="ENOENT") throw e;});
+  for(const row of manufacturers.filter(r=>catalogBrands.includes(r.brand))){
+    row.missing=row.missing.filter(p=>!approvedIds.has(p.id));
+    if(!catalog) continue;
+    for(const p of catalog.products.filter(p=>p.kit.brand===row.brand&&!duplicate(p.kit,known)))
+      row.review.push({name:p.kit.name,url:p.kit.sourceUrl,reason:p.photos.length+" 张高清图，待核验"});
+    for(const r of catalog.review.filter(r=>r.brand===row.brand)) row.review.push(r);
+    for(const r of catalog.errors.filter(r=>r.brand===row.brand)) row.errors.push(r);
   }
   result.review=manufacturers.reduce((n,row)=>n+row.review.length,0);
   result.errors=manufacturers.reduce((n,row)=>n+row.errors.length,0);
