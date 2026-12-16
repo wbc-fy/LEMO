@@ -115,9 +115,9 @@ export async function getPosts(board?: string): Promise<Post[]> {
  * 真实帖优先的种子基底策略靠 time 承载；created 为 autodate 外部不可写）。
  */
 const SORT_MAP: Record<string, string> = {
-  lastReply: "-pinned,-lastReplyTime",
-  newest: "-pinned,-time",
-  hot: "-pinned,-repliesCount,-likes",
+  lastReply: "-pinned,-lastReplyTime,id",
+  newest: "-pinned,-time,id",
+  hot: "-pinned,-repliesCount,-likes,id",
 };
 
 /** getPostsPaged 返回形状（ForumFeedLoader / 首页 RSC 首屏共用） */
@@ -134,7 +134,7 @@ export interface PostsPage {
 /**
  * 论坛列表分页查询（批次11⑥，计划五细节落点）：
  * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
- *   filter = isAd!=true（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
+ *   filter = isAd=false（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
  *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
  *   + keyword（细节②迁服务端：title~/authorName~ 模糊。**tags 维度仍不参与关键词搜索**：
  *   json 列 `~` 语义现已探针实证（LESSONS §八）——裸 `tags~"kw"` 就是子串 LIKE，技术上
@@ -163,7 +163,7 @@ export async function getPostsPaged(
     const items = sortPosts(filterByKeyword(base, keyword), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, "isAd!=true"];
+  const filters = [PUBLISHED, "isAd=false"];
   if (board && board !== "全部") filters.push(`board=${q(board)}`);
   // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
   if (essenceOnly) filters.push("essence=true");
@@ -262,11 +262,11 @@ export async function searchPostsPaged({
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
-      filter: `${PUBLISHED} && isAd!=true && ${buildSearchPostFilter(kw)}`,
-      sort: "-time",
+      filter: `${PUBLISHED} && isAd=false && ${buildSearchPostFilter(kw)}`,
+      sort: "-time,id",
       requestKey: rk(),
     });
-  const posts = await overlayAuthors(parsePostRows(res.items));
+  const posts = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { posts, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages };
 }
 
@@ -384,10 +384,10 @@ export async function getPlazaFeedPaged(
     .collection("posts")
     .getList<Row>(page, perPage, {
       filter: filters.join(" && "),
-      sort: "-time",
+      sort: "-time,id",
       requestKey: rk(),
     });
-  const items = await overlayAuthors(parsePostRows(res.items));
+  const items = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }
 

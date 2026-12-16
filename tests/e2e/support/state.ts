@@ -30,7 +30,7 @@ export interface E2EState {
     raceNew: E2EAccount;
   };
   newUser: { handle: string; name: string; password: string };
-  posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
+  posts: { alice: E2EPost; bob: E2EPost; search: E2EPost & { legacyId: string; photo: string[] } };
   parts: {
     search: E2EPart;
     raceOld: E2EPart;
