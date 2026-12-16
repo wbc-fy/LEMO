@@ -22,3 +22,32 @@ export function dailyPrices(rows: Quote[], now: number) {
   }
   return [...days.values()].sort((a, b) => b.hour - a.hour);
 }
+
+export type Market = keyof typeof markets | "all";
+
+// 输入为一个版本逐日去重后的报价。仅与相邻自然日比较，缺报不会跨日回填。
+export function priceSeries(rows: Quote[], today: number, days: number, market: Market) {
+  const prices = new Map<number, { price: number; source: keyof typeof markets }>();
+  for (const row of rows) {
+    const source = market === "all"
+      ? platforms.filter(m => row[m] > 0).sort((a, b) => row[a] - row[b])[0]
+      : market;
+    if (source && row[source] > 0) prices.set(row.hour, { price: row[source], source });
+  }
+  return Array.from({ length: days }, (_, i) => {
+    const hour = today - (days - 1 - i) * 24;
+    const quote = prices.get(hour);
+    if (!quote) return null;
+    const previous = prices.get(hour - 24)?.price;
+    const delta = previous ? quote.price - previous : 0;
+    const sign = delta > 0 ? "+" : "";
+    return {
+      ...quote, hour, previous,
+      move: previous ? {
+        trend: Math.sign(delta),
+        amount: sign + (delta / 100).toFixed(2),
+        percent: sign + (delta * 100 / previous).toFixed(2) + "%",
+      } : null,
+    };
+  }).filter(point => point !== null);
+}

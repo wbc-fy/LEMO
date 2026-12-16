@@ -127,8 +127,9 @@ for (const width of [375, 1280]) {
       const past = new URL(route.request().url()).searchParams.get("filter")?.includes("hour <");
       if (past) historyRequests++;
       const items = past
-        ? [{hour:hour-24,jd:9900,taobao:0,pinduoduo:8000},{hour:hour-22,jd:8900,taobao:0,pinduoduo:8500}]
-        : [{hour,jd:13500,taobao:12999,pinduoduo:11900}];
+        ? [{hour:hour-100*24,jd:6000,taobao:0,pinduoduo:7100}]
+        : [{hour,jd:13500,taobao:12999,pinduoduo:11900},
+          {hour:hour-24,jd:9900,taobao:0,pinduoduo:8000},{hour:hour-22,jd:8900,taobao:0,pinduoduo:8500}];
       await route.fulfill({json:{page:1,totalPages:1,perPage:100,totalItems:items.length,
         items:items.map(row=>({...row,kit:"cnmodel00000004"}))}});
     });
@@ -140,9 +141,18 @@ for (const width of [375, 1280]) {
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
     await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
+    await expect(panel.getByRole("heading",{name:"最低价走势"})).toBeVisible();
+    await expect(panel.locator(".lm-price-value")).toContainText("+48.75%");
+    await panel.getByRole("button",{name:"淘宝"}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");
+    await panel.getByRole("button",{name:"京东"}).click();
+    await panel.getByRole("button",{name:"7日",exact:true}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("+51.69%");
+    await panel.getByRole("slider").press("ArrowLeft");
+    await expect(panel.locator(".lm-price-value")).toContainText("¥89.00");
     expect(historyRequests).toBe(0);
     await panel.locator("summary").click();
-    await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00"]);
+    await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00","¥71.00","—","¥60.00"]);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await cdp.detach();
   });

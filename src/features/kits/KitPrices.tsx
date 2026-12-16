@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PriceChart from "./PriceChart";
 import { pb } from "@/lib/pocketbase";
 import { currentHour, dailyPrices, dateLabel, dayStart, markets, platforms, type Quote } from "@/lib/kitPrices";
 import type { Kit } from "@/lib/types";
@@ -65,7 +66,8 @@ export default function KitPrices({ id }: { id: string }) {
   useEffect(() => {
     let active = true;
     const db = pb();
-    const filter = db.filter("kit={:id}", { id }) + " && hour >= " + today;
+    // 额外读取一天，供 90 日线首个样本计算涨跌。
+    const filter = db.filter("kit={:id} && hour >= {:start}", { id, start: today - 90 * 24 });
     void db.collection("kit_prices").getFullList<Quote>({ filter, requestKey: null })
       .then(data => { if (active) setRows(dailyPrices(data, currentHour())); })
       .catch(() => { if (active) setRows(null); });
@@ -75,7 +77,8 @@ export default function KitPrices({ id }: { id: string }) {
     if (!history) return;
     let active = true;
     const db = pb();
-    const filter = db.filter("kit={:id} && hour < {:today}", { id, today });
+    setOlder(undefined);
+    const filter = db.filter("kit={:id} && hour < {:start}", { id, start: today - 90 * 24 });
     void db.collection("kit_prices").getFullList<Quote>({ filter, requestKey: null })
       .then(data => { if (active) setOlder(dailyPrices(data, today - 1)); })
       .catch(() => { if (active) setOlder(null); });
@@ -83,6 +86,8 @@ export default function KitPrices({ id }: { id: string }) {
   }, [id, today, history]);
 
   const current = rows?.find(row => row.hour === today);
+  const recent = rows?.filter(row => row.hour < today) ?? [];
+  const past = [...recent, ...(older ?? [])];
 
   return <section className="lm-product-panel lm-prices" id="kit-prices">
     <div className="lm-library-head"><h2>各平台最低价</h2><span>每日更新</span></div>
@@ -91,15 +96,17 @@ export default function KitPrices({ id }: { id: string }) {
         <dt>{markets[m]}</dt><dd>{money(current?.[m] ?? 0)}</dd>
       </div>)}</dl>
       <p>{dateLabel(today)} · 仅统计同款在售商品，不含运费和个人优惠。</p>
+      <PriceChart key={today} rows={rows} today={today} />
       <details onToggle={event => { if (event.currentTarget.open) setHistory(true); }}>
         <summary>历史价格</summary>
-        {older === undefined ? <p>正在加载…</p> : older === null ? <p>历史价格暂时无法加载</p> : !older.length ? <p>暂无历史报价</p> :
+        {past.length > 0 &&
           <div className="lm-prices-history"><table aria-label="历史价格">
             <thead><tr><th>日期</th>{platforms.map(m => <th key={m}>{markets[m]}</th>)}</tr></thead>
-            <tbody>{older.map(row => <tr key={row.hour}><th scope="row">{dateLabel(row.hour)}</th>
+            <tbody>{past.map(row => <tr key={row.hour}><th scope="row">{dateLabel(row.hour)}</th>
               {platforms.map(m => <td key={m}>{row[m] ? money(row[m]) : "—"}</td>)}
             </tr>)}</tbody>
           </table></div>}
+        {older === undefined ? <p>正在加载更早记录…</p> : older === null ? <p>更早的价格暂时无法加载</p> : !past.length && <p>暂无历史报价</p>}
       </details>
     </>}
   </section>;
