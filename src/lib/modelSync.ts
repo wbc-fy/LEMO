@@ -24,6 +24,14 @@ const existingBrands = ["摩动核","万代","寿屋","藏玩阁",...Object.keys
 export const catalogBrands = brands.filter(brand => !existingBrands.includes(brand));
 export const modelBrands = [...existingBrands, ...releasedBrands] as const;
 
+// 有独立采集器的厂商只接受以下补充来源。不能借此导入站外图片。
+export function supplementSource(brand:string, url:string) {
+  const source=catalogSource(url);
+  if (brand==="寿屋") return source==="kot" && /\/\d{12,13}$/.test(url);
+  if (brand==="万代") return source==="gs" || source==="g2";
+  return source==="gs" && ["酋长大陆","无限维度"].includes(brand);
+}
+
 export const collectedSchema = z.object({
   kit: z.object({
     id: z.string().regex(/^auto[a-f0-9]{11}$/),
@@ -40,9 +48,18 @@ export const collectedSchema = z.object({
   imagePage: z.string().optional(),
 }).transform(({kit,image,imagePage}): {kit:typeof kit; image?:string; imagePage?:string} => {
   // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
-  return Object.hasOwn(companies,kit.brand) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
+  return Object.hasOwn(companies,kit.brand) && !supplementSource(kit.brand,kit.sourceUrl) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
 }).refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
+  if (!image && supplementSource(brand,sourceUrl)) {
+    if (imagePage || productNo) return false;
+    if (brand==="万代") return kit.productType==="拼装" && !!kit.scale && kit.name.includes(kit.scale) && grade!=="other"
+      && new RegExp("\\b"+grade+"\\b","i").test(kit.name);
+    return grade==="other";
+  }
+  if (brand==="Good Smile" && kit.productType==="拼装")
+    return !image && !imagePage && !productNo && grade==="other" && /\bMODEROID\b/i.test(kit.name)
+      && /^https:\/\/www\.goodsmileus\.com\/products\/moderoid-[a-z0-9_-]+$/i.test(sourceUrl);
   if (catalogBrands.includes(brand)) return !image && !imagePage && grade==="other" && !productNo && !!catalogSource(sourceUrl);
   if (Object.hasOwn(makerPages,brand)) return !image && !imagePage && grade==="other" && kit.productType==="成品"
     && makerPages[brand as keyof typeof makerPages].test(sourceUrl)

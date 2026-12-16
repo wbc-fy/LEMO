@@ -44,3 +44,26 @@ it("只允许登记的商品页与对应商铺的图片，快照不存站外图"
   expect(validPhoto("good",url+"a.jpg")).toBe(false);
   expect(validPhoto("toy",url+"../a.jpg")).toBe(false);
 });
+it("MODEROID 保持拼装分类，仅接受品牌站对应产品线的详情",()=>{
+  const kit={id:"auto01234567890",brand:"Good Smile",grade:"other",productType:"拼装",
+    name:"MODEROID Demo",sourceUrl:"https://www.goodsmileus.com/products/moderoid-demo"};
+  expect(collectedSchema.safeParse({kit}).success).toBe(true);
+  expect(kitLines({...kit,grade:"other",productType:"拼装"})).toEqual(["MODEROID"]);
+  expect(collectedSchema.safeParse({kit:{...kit,sourceUrl:kit.sourceUrl.replace("moderoid","nendoroid")}}).success).toBe(false);
+  expect(collectedSchema.safeParse({kit,image:url+"a.jpg"}).success).toBe(false);
+});
+
+it("补充目录限制来源、厂商和等级，不能透传第三方图片或用店铺 SKU 作厂商品番",()=>{
+  const kit={id:"auto01234567890",brand:"万代",name:"RG 1/144 Demo",grade:"RG",scale:"1/144",
+    productType:"拼装",sourceUrl:"https://g2bgundamstore.com/products/demo"};
+  expect(collectedSchema.safeParse({kit}).success).toBe(true);
+  for(const changed of [{grade:"HG"},{productNo:"1234567"},{brand:"寿屋"},{productType:"成品"},{scale:undefined},{scale:"1/100"}])
+    expect(collectedSchema.safeParse({kit:{...kit,...changed}}).success).toBe(false);
+  const cn={...kit,grade:"other",brand:"酋长大陆",sourceUrl:"https://www.gunplastyle.com/products/demo"};
+  expect(collectedSchema.safeParse({kit:cn}).success).toBe(true);
+  expect(collectedSchema.safeParse({kit:cn,image:url+"a.jpg"}).success).toBe(false);
+  const koto={...cn,brand:"寿屋",sourceUrl:"https://kotobukiya-us.com/products/190526059221"};
+  expect(collectedSchema.safeParse({kit:koto}).success).toBe(true);
+  const image="https://kotobukiya-us.com/cdn/shop/files/demo.jpg?v=123&width=400";
+  expect(collectedSchema.safeParse({kit:koto,image}).success).toBe(true);
+});

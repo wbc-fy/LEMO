@@ -118,4 +118,10 @@ info 支持 scale、size、material、series、sku、contents、sculptor、price
 2. `npm run catalog:sync -- --offline` 只读已缓存的目录页并重建索引。LEMO_SYNC_DIR 下 makers/index.json 是所有候选，makers/catalog-report.json 记录各厂商数量。ready 仅代表目录声称有至少两张长边 900、短边 400 像素以上的图片，至少有一项参数且没有检测出混合版本或比例冲突。相同商品不同语言标题还需人工比对，不作在售、已核或已授权统计。
 3. `npm run catalog:sync -- --sources=toy --prepare=5` 按厂商轮转，最多尝试五款，支持 `--brand=孩之宝`。默认跳过独立采集器管理的品牌。下载前核对商品页 canonical 和文件名，下载后校验格式、宽高及内容去重。目录被限流时保留旧数据并停止本轮对该站请求。定时采集需在现有 models:watch 进程显式配置 LEMO_CATALOG_SOURCES 为逗号分隔的来源键，每轮尝试十款。默认不开启。
 4. 核对 makers/catalog.json 的 products、review 和 errors。人工借助公开目录核对的记录保留 evidence 为 catalog，详情页核对的记为 page。遇到无法核实的品牌、比例、配件、套装或包装占图，暂缓收录。检查后可指定来源及厂商搭配 `--retry-review` 重试。失败不会自动批准图片或写生产库。管理员报告展示已处理的单品，整站错误和未下载候选留在私有目录。
-5. 沿用上节 approved.json、makers:pack、私有上传、摘要读回和本地导入流程。将清单内新增厂商品牌去重写入 src/lib/releasedBrands.mjs，保留先前已入库品牌。登记目录与前台筛选分开，避免展示没有实际商品的厂商。新批次同时支持拼装和成品，旧清单缺少类型时沿用成品。公开使用前需核实来源及授权范围。
+5. 沿用上节 approved.json、makers:pack、私有上传、摘要读回和本地导入流程。打包前将清单内新增厂商品牌去重写入 src/lib/releasedBrands.mjs，保留先前已入库品牌。登记目录与前台筛选分开，避免展示没有实际商品的厂商。新批次同时支持拼装和成品，旧清单缺少类型时沿用成品。公开使用前需核实来源及授权范围。
+
+### 拼装清单补充规则
+
+- Good Smile 的 MODEROID 必须在官网单品路径和品名同时确认产品线。按拼装导入，不转为成品。按版本逐项保存选图顺序。
+- 寿屋仅接受官网数字商品页。万代补充来源限 Gunpla Style、G2B，需有比例、等级和对应标题。酋长大陆、无限维度可从 Gunpla Style 核对，记录实际来源。经销商货号不能直接充当官方编号。
+- 补充商品以已选批次导入，独立采集器仍优先。仅核实了网页条码的记录保留在核对表和搜索别名中，正式扫码字段需另行确认。旧清单未提供等级时使用 other。

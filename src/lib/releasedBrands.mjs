@@ -98,6 +98,7 @@ export const releasedBrands = [
   "System Service",
   "Takara Tomy",
   "Toy Notch",
+  "Tomytec",
   "Toys Battalion",
   "Unique Toys",
   "VERYCOOL",

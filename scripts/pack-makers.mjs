@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdir,copyFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {resolve} from "node:path";
 import {catalogSource,manufacturer,sources} from "../src/lib/catalogRegistry.mjs";
-import {catalogBrands} from "../src/lib/modelSync.ts";
+import {catalogBrands,modelBrands,supplementSource} from "../src/lib/modelSync.ts";
 import {validPhoto} from "./lib/catalog-index.mjs";
 import {makers,imageAllowed} from "./lib/makers.mjs";
 import {product,duplicate} from "./lib/model-sources.mjs";
@@ -25,7 +25,7 @@ for(const [key,m] of Object.entries({...makers,catalog:null})){
     const {kit}=product(data);
     const source=catalogSource(kit.sourceUrl);
     const site=m?.site??sources[source]?.[2];
-    if(!m&&(!source||!catalogBrands.includes(kit.brand))) throw Error("目录厂商或来源无效 "+id);
+    if(!m&&(!source||!(catalogBrands.includes(kit.brand)||supplementSource(kit.brand,kit.sourceUrl)))) throw Error("目录厂商或来源无效 "+id);
     if(kit.id!==id||kit.brand!==(m?.brand??manufacturer(item.vendor))||item.site!==site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
     known.push(kit);
     const order=selected.order;
@@ -44,10 +44,12 @@ for(const [key,m] of Object.entries({...makers,catalog:null})){
       files.push(p.file);
     }
     const {name,brand,sourceUrl:page,productNo="",aliases,scale}=kit;
-    rows[id]={name,brand,page,productNo,aliases,scale,site,productType:kit.productType,info:{...item.info,...selected.info},file:files[0],gallery:files.slice(1)};
+    rows[id]={name,brand,page,productNo,aliases,scale,site,productType:kit.productType,...(kit.grade!=="other"?{grade:kit.grade}:{}),info:{...item.info,...selected.info},file:files[0],gallery:files.slice(1)};
   }
 }
 if(!known.length||known.length!==Object.keys(approved).length) throw Error("审核清单存在未知编号或为空");
+const absent=[...new Set(known.map(k=>k.brand).filter(b=>!modelBrands.includes(b)))];
+if(absent.length) throw Error("请先登记前台筛选品牌 "+absent.join("、"));
 const raw=JSON.stringify(rows), digest=sha(raw);
 const dest=resolve(root,digest);
 const base=resolve(dest,"upload/mod-parts/kit-covers");

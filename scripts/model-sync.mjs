@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mockKits } from "../src/lib/mock/kits.ts";
 import { candyCatalog, candyUrl, catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
-import { companies, catalogBrands, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
+import { companies, catalogBrands, supplementSource, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
 import { brands, download, companyLinks, hpoiProduct, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
 
 const dir = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
@@ -52,7 +52,7 @@ async function run(depth) {
   const seen = new Set([...curated,...state.news].map(n=>n.source));
   const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   const review=[], errors=[];
-  const approvedIds=new Set(state.products.filter(p=>Object.hasOwn(makerPages,p.kit.brand)||catalogBrands.includes(p.kit.brand)).map(p=>p.kit.id));
+  const approvedIds=new Set(state.products.filter(p=>(!p.image&&supplementSource(p.kit.brand,p.kit.sourceUrl))||Object.hasOwn(makerPages,p.kit.brand)||catalogBrands.includes(p.kit.brand)).map(p=>p.kit.id));
   let current="摩动核";
   const initial=known.length;
   let added=0, stories=0, sources=0;
@@ -88,7 +88,7 @@ async function run(depth) {
     if(createHash("sha256").update(raw).digest("hex")!==makerDigest) throw Error("厂商清单摘要不符");
     const records=Object.entries(JSON.parse(raw)).map(([id,r])=>({kit:{
       id,brand:r.brand,name:r.name,sourceUrl:r.page,aliases:r.aliases,scale:r.scale,
-      productType:r.productType??"成品",grade:"other",productNo:r.productNo||undefined
+      productType:r.productType??"成品",grade:r.grade??"other",productNo:r.productNo||undefined
     }}));
     const validated=snapshotSchema.parse({updated:new Date().toISOString(),news:[],products:records});
     for(const row of validated.products){
@@ -244,7 +244,7 @@ async function run(depth) {
   }
   const catalog=await readFile(resolve(dir,"makers","catalog.json"),"utf8").then(JSON.parse)
     .catch(e=>{if(e.code!=="ENOENT") throw e;});
-  for(const row of manufacturers.filter(r=>catalogBrands.includes(r.brand))){
+  for(const row of manufacturers){
     row.missing=row.missing.filter(p=>!approvedIds.has(p.id));
     if(!catalog) continue;
     for(const p of catalog.products.filter(p=>p.kit.brand===row.brand&&!duplicate(p.kit,known)))

@@ -24,7 +24,7 @@ const lines: Record<string,Record<string,RegExp>> = {
   "Hot Toys":{"MMS":/MM#|\bMMS\b|Movie Masterpiece/i,"TMS":/TM#|\bTMS\b|Television Masterpiece/i},
   threezero:{"MDLX":/\bMDLX\b/i,"DLX":/\bDLX\b/i,"FigZero":/FigZero/i,"ROBO-DOU":/ROBO-DOU/i,"Premium":/\bPremium\b/i},
   INART:{"1/6 收藏人偶":/1\/6 收藏人偶|1\/6 Collectible Figure/i,"INART Action":/INART Action/i},
-  "Good Smile":{"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
+  "Good Smile":{"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
   "核金重构":{"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
   "和模线":{"超限零点":/超限零点/,"永劫无间":/永劫无间/,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
   "摩动核":{"星甲魂将传":/星甲魂将传|MN[PQ]-XH/,"MNP 拼装":/MNP-XH/,"MNQ 合金":/MNQ-XH/},
@@ -62,6 +62,8 @@ export function kitLines(kit:Product):string[] {
     if (/FRAME ARMS GIRL|机甲少女/i.test(text)) return ["机甲少女"];
     if (/创彩少女庭园|創彩少女庭園|SOUSAISHOJOTEIEN/i.test(text)) return ["创彩少女庭园"];
     if (/HEXA GEAR|六角机牙/i.test(text)) return ["六角机牙"];
+    if (/ARCANADEA|阿尔卡纳蒂亚/i.test(text)) return ["阿尔卡纳蒂亚"];
+    if (/MARUTTOYS/i.test(text)) return ["MARUTTOYS"];
     if (/D-STYLE/i.test(text)) return ["D-STYLE"];
     if (/OSHI WORKS/i.test(text)) return ["OSHI WORKS"];
     if (/Q VILLAGE/i.test(text)) return ["Q VILLAGE"];
