@@ -38,7 +38,7 @@ export {
   IconGlobe,
 } from "./icons/nav";
 
-/* ---------- 顶栏与通用操作（19） ---------- */
+/* ---------- 顶栏与通用操作（20） ---------- */
 export {
   IconBell,
   IconMore,
@@ -53,6 +53,7 @@ export {
   IconTrash,
   IconArrowUp,
   IconArrowDown,
+  IconSwap,
   IconPlay,
   IconPause,
   IconStepBack,

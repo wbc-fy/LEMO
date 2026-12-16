@@ -107,23 +107,27 @@ test("授权产品图可选副图、全屏看原图和返回，来源独立于�
   await expect(dialog).toHaveCount(0);
 });
 
-test("探索频道并列，切换后保留模型筛选与改件类型", async ({ page }) => {
+test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改件类型", async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
   await page.goto("/mod-parts");
-  const channels = page.getByRole("navigation",{name:"探索频道"});
-  await expect(page.locator(".lm-topbar + .lm-explore-tabs")).toBeVisible();
+  const switcher = page.locator(".lm-topbar__right .lm-explore-switch");
+  await expect(switcher).toHaveAccessibleName("切换到模型库");
+  await expect(switcher).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+  await expect(switcher).toHaveCSS("border-top-width","0px");
+  await expect(page.locator(".lm-explore-switch + button")).toHaveAccessibleName("搜索改件");
   await expect(page.locator(".lm-search__input")).toHaveCount(0);
   await page.getByRole("tab",{name:"图文展示",exact:true}).click();
   await expect(page.locator(".lm-note").first()).toHaveAttribute("aria-label", /（图文展示）$/);
   await expect(page.locator(".lm-discovery__stale")).toHaveCount(0);
-  await channels.getByText("模型库").click();
-  await expect(page.locator(".lm-topbar + .lm-explore-tabs")).toBeVisible();
+  await switcher.click();
+  await expect(switcher).toHaveAccessibleName("切换到改件");
+  await expect(page.locator(".lm-explore-switch + button")).toHaveAccessibleName("搜索模型");
   await expect(page.getByRole("link",{name:"探索",exact:true})).toHaveAttribute("aria-current","page");
   await expect(page.getByRole("button",{name:"比例，全部比例"})).toHaveText("比例");
   await page.getByRole("button",{name:"比例，全部比例"}).click();
   await page.getByRole("menuitemradio",{name:"1/100",exact:true}).click();
-  await channels.getByText("改件").click();
+  await switcher.click();
   await expect(page.getByRole("tab",{name:"图文展示",exact:true})).toHaveAttribute("aria-selected","true");
-  await channels.getByText("模型库").click();
+  await switcher.click();
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
 });

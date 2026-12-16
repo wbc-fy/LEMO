@@ -608,30 +608,25 @@
   .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
 }
 
-/* 频道跟随内容滚动，只有品牌栏吸顶。 */
-.lm-explore-tabs {
-  display: flex;
-  justify-content: center;
-  background: var(--lemo-surface);
-  gap: var(--lemo-space-6);
-  font-size: var(--lemo-fs-h2);
-  color: var(--lemo-text-secondary);
+/* 切换入口与搜索并排，目标名称变化时图标不移位。 */
+.lm-explore-header .lm-topbar__inner {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
-.lm-explore-tabs a {
-  display: grid;
-  place-items: center;
-  min-width: var(--lemo-touch-min);
+.lm-explore-switch {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
   min-height: var(--lemo-touch-min);
-  position: relative;
+  min-width: calc(3em + 17px + var(--lemo-space-1));
+  white-space: nowrap;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text);
 }
-.lm-explore-tabs [aria-current] { color: var(--lemo-text); font-weight: 700; }
-.lm-explore-tabs [aria-current]::after {
-  content: "";
-  position: absolute;
-  bottom: var(--lemo-space-1);
-  width: 1.2em;
-  height: 3px;
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-primary);
-}
-.lm-explore-tabs + :is(.lm-page--discovery, .lm-catalog) { padding-top: 0; }
+.lm-explore-switch:active { color: var(--lemo-primary); }
+.lm-main:has(.lm-explore-header) { overflow-x: clip; }

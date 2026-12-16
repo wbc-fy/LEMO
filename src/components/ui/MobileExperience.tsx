@@ -20,7 +20,7 @@ function scrollsSeparately(node: Element) {
   return false;
 }
 
-const canAnimate = () => !preferences().quiet && matchMedia("(max-width: 959px) and (prefers-reduced-motion: no-preference)").matches;
+const canAnimate = () => !preferences().quiet && matchMedia("(prefers-reduced-motion: no-preference)").matches;
 const roots = ["/", "/me", "/mod-parts", "/kits", "/cabinet"];
 
 export default function MobileExperience({ pathname }: { pathname: string }) {
@@ -59,6 +59,23 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
     const back = returning.current;
     returning.current = false;
     if (before === pathname || !canAnimate() || pathname.startsWith("/build/")) return;
+    const switching = (before === "/kits" && pathname === "/mod-parts") ||
+      (before === "/mod-parts" && pathname === "/kits");
+    if (switching) {
+      // 只移动新频道内容，品牌、搜索和底栏保持静止。
+      const direction = pathname === "/kits" ? 1 : -1;
+      const timing = { duration: 190, easing: "ease-out" };
+      const content = document.querySelector(".lm-explore-header + .lm-page");
+      const enter = content?.animate?.([
+        { opacity: .55, translate: direction * 12 + "px 0" },
+        { opacity: 1, translate: "0 0" },
+      ], timing);
+      const swap = document.querySelector(".lm-explore-switch svg")?.animate?.([
+        { rotate: -direction * 180 + "deg" }, { rotate: "0deg" },
+      ], timing);
+      return () => { enter?.cancel(); swap?.cancel(); };
+    }
+    if (!matchMedia("(max-width: 959px)").matches) return;
     // 主容器只做淡入，避免 transform 改变吸底编辑栏的定位参照。
     const main = document.querySelector("main.lm-main");
     const fade = main?.animate?.([{ opacity: .68 }, { opacity: 1 }], { duration: 165, easing: "ease-out" });
@@ -123,7 +140,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       else if (current.action === "refresh") {
         if (scrollY <= 0) window.dispatchEvent(new Event("lemo:pull-refresh"));
       } else if (explore) {
-        main.querySelector<HTMLAnchorElement>(`[data-explore-channel="${current.action}"]:not([aria-current])`)?.click();
+        main.querySelector<HTMLButtonElement>(`[data-explore-channel="${current.action}"]`)?.click();
       } else {
         const tabs = Array.from(main.querySelectorAll<HTMLButtonElement>('.lm-channelbar [role="tab"]'));
         const active = tabs.findIndex(tab => tab.ariaSelected === "true");
