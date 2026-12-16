@@ -518,5 +518,10 @@ test("综合页在作品之后混排三个平台的商品，支持翻页和机�
   await expect(page.locator('a.lm-market-part:not([data-category="机娘"])')).toHaveCount(0);
   await applyPartFilters(page, "3D 体验");
   await expect(listings).toHaveCount(0);
+  await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
+  await expect(page.locator(".lm-discovery__grid[data-waterfall]")).toHaveCount(0);
+  await applyPartFilters(page, "图文展示");
+  await expect(page.locator(CARD)).toHaveCount(7);
+  await expect(listings).toHaveCount(0);
   await expect(page.locator(".lm-discovery__grid")).not.toHaveAttribute("data-waterfall", "");
 });
