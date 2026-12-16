@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "next dev",
     "models:sync": "node --experimental-strip-types scripts/model-sync.mjs",
+    "prices:collect": "node scripts/kit-prices.mjs",
+    "prices:watch": "node scripts/kit-prices.mjs --watch",
     "models:watch": "npm run models:sync -- --watch",
     "build": "next build",
     "start": "next start",

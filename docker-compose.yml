@@ -43,12 +43,14 @@ services:
       - "${HOST_BIND:-127.0.0.1}:${PB_PORT:-8090}:8090"
     volumes:
       - pb_data:/pb/pb_data
+      - ./.model-sync/prices:/run/lemo-prices:ro
       - worker_auth:/run/lemo-worker
     environment:
       # 384 MiB 硬上限内给 SQLite、套接字和突发分配留余量。Go 软目标不能替代容器限制。
       GOMEMLIMIT: ${LEMO_PB_GOMEMLIMIT:-240MiB}
       GOMAXPROCS: ${LEMO_PB_GOMAXPROCS:-2}
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
+      LEMO_PRICE_DIR: /run/lemo-prices
       ONEBOUND_KEY: ${ONEBOUND_KEY:-}
       ONEBOUND_SECRET: ${ONEBOUND_SECRET:-}
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}

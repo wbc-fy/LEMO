@@ -22,7 +22,8 @@ describe("模型行情",()=>{
       getString:(k:string)=>({platform:sku==="7"?"jd":"taobao",kit:"a",item:sku==="2"?"1":sku,sku}[k]),
     }));
     runInNewContext(readFileSync("backend/pb_hooks/kit-prices.pb.js","utf8"),{
-      cronAdd:(_name:string,_time:string,run:()=>void)=>run(),
+      cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_hourly")run();},
+      __hooks:".", require:()=>({merge:(_:unknown,_hour:number,kit:string,prices:object)=>saved.push({kit,...prices})}),
       $os:{getenv:()=>"test"},
       $app:{findRecordsByFilter:()=>sources,findCollectionByNameOrId:()=>({}),save:(r:unknown)=>saved.push(r)},
       Record:class {set(k:string,v:unknown){Object.assign(this,{[k]:v});}},

@@ -36,14 +36,14 @@ cronAdd("kit_prices_hourly", "5 * * * *", () => {
       console.warn("模型报价不可用", source.id);
     }
   }
-  const collection = $app.findCollectionByNameOrId("kit_prices");
+  const store=require(__hooks+"/_kitprices.js");
   for (const [kit, prices] of quotes) {
-    try {
-      const record = new Record(collection);
-      record.set("kit", kit);
-      record.set("hour", hour);
-      for (const platform of Object.keys(prices)) record.set(platform, prices[platform]);
-      $app.save(record);
-    } catch { console.warn("模型报价未写入", kit, hour); }
+    try { store.merge($app,hour,kit,prices); }
+    catch { console.warn("模型报价未写入", kit, hour); }
   }
+});
+
+cronAdd("kit_prices_public", "*/5 * * * *", () => {
+  const dir=$os.getenv("LEMO_PRICE_DIR");
+  if (dir) require(__hooks+"/_kitprices.js").importFeed($app,dir,Math.floor(Date.now()/3600000));
 });
