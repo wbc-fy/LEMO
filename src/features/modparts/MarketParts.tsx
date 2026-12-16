@@ -202,21 +202,6 @@ function catalog(): Product[] {
 
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/m\.s\.g\.?/g, "msg").replace(/[\s\-·]/g, "");
 
-// 工作室入口独立于商品索引，避免把店铺当成在售单品。只保留公开地址。
-const studioLinks = [
-  { label: "闲鱼", href: "https://www.goofish.com/personal?userId=69613614" },
-  { label: "淘宝", href: "https://shop481800137.taobao.com/" },
-];
-
-export function findStudioLinks(keyword: string, categories: readonly string[]) {
-  if (categories.length && !categories.includes("机娘")) return [];
-  const query = normalize(keyword);
-  const named = /^(?:淘宝|闲鱼)?xp(?:肉改)?(?:工房|工作室)?(?:淘宝|闲鱼)?$/.test(query);
-  const topic = /^(?:寿屋)?(?:机娘|女神装置|女神裝置)?(?:第三方|工作室|xp肉改)(?:身体改件|素体改件|改件|素体)?$/.test(query);
-  if (!named && !topic && !/^(?:机娘|女神装置)?肉改$/.test(query)) return [];
-  return studioLinks.filter(({ label }) => !/淘宝|闲鱼/.test(query) || query.includes(label));
-}
-
 function bodyKeywords({ category, title }: Product) {
   if (category !== "机娘" || !title.includes("寿屋")) return "";
   const tags = [];

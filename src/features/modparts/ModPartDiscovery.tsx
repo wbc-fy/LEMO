@@ -20,7 +20,7 @@
  */
 import { useMemo, useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import MarketParts, { filterMarket, findStudioLinks, MARKET_BATCH } from "./MarketParts";
+import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -76,9 +76,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
   const isDesigners = kind === "designers";
   const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = kitId && !hasFilters ? "这款机体还没有关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const canShowMarket = !kitId && kind === "all" && sort === "comprehensive" && !error && !loading && !stale && !staleError;
-  const studioLinks = canShowMarket ? findStudioLinks(keyword, categories) : [];
-  const showMarket = canShowMarket && !hasMore && market.length > 0;
+  const showMarket = !kitId && kind === "all" && sort === "comprehensive" && !error && !loading && !hasMore && !stale && !staleError && market.length > 0;
   const limit = marketPage * MARKET_BATCH;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
@@ -142,17 +140,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
         !loading && !error ? <ModPartDesignerList designers={designers} keyword={keyword} /> : null
       ) : (
         <>
-          {studioLinks.length > 0 && (
-            <nav className="lm-market-studio" aria-label="XP肉改工房店铺">
-              <strong>XP肉改工房</strong>
-              {studioLinks.map(({ label, href }) => (
-                <a key={label} href={href} target="_blank" rel="noopener noreferrer nofollow">
-                  {label} ↗
-                </a>
-              ))}
-            </nav>
-          )}
-          {!loading && !items.length && !error && !showMarket && !studioLinks.length ? (
+          {!loading && !items.length && !error && !showMarket ? (
             <EmptyState
               text={emptyText}
               action={
