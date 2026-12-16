@@ -14,7 +14,8 @@
  */
 import { useEffect, useState } from "react";
 import { isNavSection } from "@/lib/navSection";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { conserveData, preferences, watchPreferences } from "@/lib/experience";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -84,6 +85,11 @@ const UPLOAD_OPTIONS: UploadOption[] = [
 ];
 
 
+function NavLabel({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  return <span aria-live="polite" className={pending ? "lm-nav-wait" : undefined}>{pending ? "进入中" : label}</span>;
+}
+
 export default function BottomNav() {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
@@ -92,6 +98,8 @@ export default function BottomNav() {
      底部四个一级入口都是静态路由，Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
      及对应路由 chunk（实测约 100KB JS），与封面图抢带宽。延后到 load/idle 后
      再预取，点击时导航依旧是热的，只是首帧不再为它付账。 */
+  const [limited, setLimited] = useState(true);
+  useEffect(() => watchPreferences(() => setLimited(conserveData())), []);
   const [prefetchReady, setPrefetchReady] = useState(false);
   useEffect(() => {
     let idleId: number | undefined;
@@ -157,7 +165,12 @@ export default function BottomNav() {
               <Link
                 key={item.key}
                 href={item.href}
-                prefetch={prefetchReady ? undefined : false}
+                prefetch={prefetchReady && !limited ? undefined : false}
+                onClick={(event) => {
+                  if (pathname !== item.href || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  window.scrollTo({ top: 0, behavior: preferences().quiet || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                }}
                 className={cn(
                   "lm-bottomnav__item",
                   accent && "lm-bottomnav__item--accent",
@@ -168,7 +181,7 @@ export default function BottomNav() {
                 <span className="lm-bottomnav__icon" aria-hidden>
                   <Icon size={22} strokeWidth={active ? 2.2 : 1.8} />
                 </span>
-                <span>{item.label}</span>
+                <NavLabel label={item.label} />
               </Link>
             );
           })}

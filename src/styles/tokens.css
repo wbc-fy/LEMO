@@ -52,6 +52,8 @@
   --lemo-shadow-soft: 0 6px 24px rgba(0, 0, 0, 0.08);
   --lemo-shadow-sheet: 0 -6px 32px rgba(0, 0, 0, 0.12);
   --lemo-press-scale: .98;
+  --lemo-tap-scale: .92;
+  --lemo-tap-return: 220ms cubic-bezier(.2, 1.5, .4, 1);
   --lemo-press-overlay: rgb(50 50 50 / 14%);
   --lemo-tap-highlight: rgb(0 0 0 / 10%);
   --lemo-press-release: 140ms ease-out;
@@ -103,5 +105,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --lemo-press-scale: 1; }
+  :root { --lemo-press-scale: 1; --lemo-tap-scale: 1; }
 }

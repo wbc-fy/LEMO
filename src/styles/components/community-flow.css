@@ -1,0 +1,78 @@
+.lm-flow-tools {
+  display: grid;
+  min-width: 0;
+  gap: var(--lemo-space-2);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.lm-flow-tools p { margin: 0; }
+.lm-flow-wrap { overflow-wrap: anywhere; }
+.lm-flow-row, .lm-flow-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.lm-flow-row > :is(button, a), .lm-flow-history {
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-pill);
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  max-width: 100%;
+  font-size: var(--lemo-fs-aux);
+}
+.lm-flow-row > a { display: inline-flex; align-items: center; }
+.lm-flow-row > button[aria-pressed="true"] {
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+  font-weight: 700;
+}
+.lm-flow-row > button:disabled { opacity: .5; }
+.lm-flow-history {
+  padding: 0;
+  gap: 0;
+  flex-wrap: nowrap;
+}
+.lm-flow-history > button, .lm-flow-scroll > button {
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lm-flow-history > button:first-child { padding-left: var(--lemo-space-3); }
+.lm-flow-history > button:last-child { flex: none; font-size: var(--lemo-fs-h2); }
+.lm-flow-scroll {
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  overscroll-behavior-inline: contain;
+}
+.lm-flow-scroll > button { flex: none; }
+.lm-flow-row > .lm-input.lm-choice { width: auto; max-width: 100%; font-size: var(--lemo-fs-aux); }
+.lm-adminhome button.lm-adminhome__metric {
+  appearance: none;
+  min-width: 0;
+  cursor: pointer;
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+  padding: var(--lemo-space-3) var(--lemo-space-1);
+  gap: var(--lemo-space-1);
+  transition: transform var(--lemo-tap-return);
+}
+.lm-adminhome button.lm-adminhome__metric:active { transform: scale(.96); }
+.lm-adminhome__metric:first-child .lm-adminhome__num { color: var(--lemo-primary); }
+.lm-adminhome__metric .lm-adminhome__num { font-size: var(--lemo-fs-h1); overflow-wrap: anywhere; max-width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .lm-adminhome button.lm-adminhome__metric:active { transform: none; }
+}
+@media (hover: hover) {
+  .lm-flow-row > :is(button, a):hover, .lm-flow-history:hover {
+    border-color: var(--lemo-text-muted);
+  }
+}

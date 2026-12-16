@@ -19,6 +19,7 @@ export type {
   AdminHomeMetrics,
 } from "./admin/home";
 export {
+  reportQueue,
   listAllReports,
   setReportStatus,
   listReportAudit,

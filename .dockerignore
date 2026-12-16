@@ -47,3 +47,9 @@ _lab-archive/
 
 # 采集快照、待核记录和本机外站预览
 .model-sync/
+
+**/google-services.json
+mobile/android/
+mobile/node_modules/
+**/*.jks
+**/*.keystore

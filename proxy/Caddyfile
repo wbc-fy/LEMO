@@ -64,6 +64,7 @@
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
@@ -86,6 +87,13 @@
 	# v2.4.6 的压缩写入器不按 SSE 事件 flush：响应 >512B 起压后整条流憋到结束才吐
 	# （gzip/zstd 双口径复现）；<512B 走 identity 直通是假阴性陷阱。新版 caddy 已修，
 	# 但升级公网入口不搭本批车。普通 HTML/JS/CSS 压缩保留（0.44 MB/s 出口教义）。
+	# 内部投递只允许容器网络调用。外部仅读取公钥与可用状态。
+	@pushDelivery {
+		path /api/push/deliver /api/push/deliver/
+		not method GET HEAD
+	}
+	respond @pushDelivery 403
+	request_header -X-Lemo-Push
 	@notAgentSSE not path /api/agent/*
 	encode @notAgentSSE zstd gzip
 	# 动态详情页会再向 PB 取数，单独排队，避免挤占静态页面和对话流。
@@ -116,6 +124,7 @@ www.{$LEMO_DOMAIN} {
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete

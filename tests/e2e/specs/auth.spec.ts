@@ -16,7 +16,15 @@ test.describe("认证与会话", () => {
     await form.getByLabel("昵称（选填）").fill(user.name);
     await form.getByLabel("密码", { exact: true }).fill(user.password);
     await form.getByLabel("确认密码").fill(user.password);
-    await form.getByRole("button", { name: "注册", exact: true }).click();
+    const signup = form.getByRole("button", { name: "注册", exact: true });
+    await signup.click();
+    await expect(form.getByRole("alert")).toHaveText("请先阅读并同意隐私政策与用户协议");
+    await form.getByRole("button", { name: "《隐私政策》" }).click();
+    await expect(page.getByRole("dialog")).toContainText("账号与安全");
+    await page.keyboard.press("Escape");
+    await expect(form.getByLabel("用户名（LEMO号）")).toHaveValue(user.handle);
+    await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();
+    await signup.click();
 
     await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
     await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
@@ -48,5 +56,20 @@ test.describe("认证与会话", () => {
     await relogin.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
     await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();
+
+    // 仅操作此用例刚注册的临时账号，先取消，再确认。
+    await page.getByRole("link", { name: /隐私与账号/ }).click();
+    await page.getByRole("link", { name: "注销账号" }).click();
+    await expect(page.getByText("注销 @" + user.handle)).toBeVisible();
+    await page.getByLabel("当前密码").fill(user.password);
+    await page.getByRole("checkbox", { name: /已了解注销/ }).check();
+    const close = page.getByRole("button", { name: "申请注销" });
+    await close.click();
+    await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+    await expect(close).toBeVisible();
+    await close.click();
+    await page.getByRole("dialog").getByRole("button", { name: "永久注销", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "账号已注销" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth"))).toBeNull();
   });
 });

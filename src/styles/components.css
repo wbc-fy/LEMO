@@ -70,4 +70,8 @@
 @import "./components/auth.css";
 /* 指南 35 运营后台台账（/admin 首屏） */
 @import "./components/admin-home.css";
+@import "./components/about.css";
+@import "./components/mobile-experience.css";
+@import "./components/community-flow.css";
+@import "./components/community-service.css";
 @import "./components/feed-desktop.css";

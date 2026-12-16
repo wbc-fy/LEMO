@@ -81,12 +81,15 @@
         }
       }
       function retryLoad() {
+        if (retry.disabled) return;
         retry.disabled = true;
         retry.textContent = "正在连接…";
-        window.location.replace("https://lemo67.com/");
+        var path = location.hash.slice(1);
+        var safe = /^\/(?:mod-parts|posts|kits|u|official|help|about)(?:\/[a-zA-Z0-9_-]+)*$/.test(path);
+        window.location.replace("https://lemo67.com" + (safe ? path : "/"));
       }
       retry.addEventListener("click", retryLoad);
-      window.addEventListener("online", refreshHint);
+      window.addEventListener("online", retryLoad, { once: true });
       window.addEventListener("offline", refreshHint);
       refreshHint();
     </script>

@@ -10,7 +10,7 @@
 import Link from "next/link";
 import FilingLinks from "@/components/ui/FilingLinks";
 import TopBar from "@/components/ui/TopBar";
-import { IconChevronRight, IconFlag, IconSpark } from "@/components/ui/Icons";
+import { IconInfo, IconChevronRight, IconFlag, IconSpark } from "@/components/ui/Icons";
 
 export const metadata = { title: "帮助与反馈" };
 
@@ -24,6 +24,7 @@ const FAQ = [
 
 /** 反馈渠道：只列站内真实可用的两个入口 */
 const FEEDBACK = [
+  { icon: IconInfo, label: "关于乐模", desc: "检查更新、隐私政策与用户协议", href: "/about" },
   { icon: IconFlag, label: "举报违规内容", desc: "帖子、评论、私信右上角举报", href: "/me/reports" },
   { icon: IconSpark, label: "功能建议与问题", desc: "找小乐聊聊，或在任意帖子下留言", href: "/agent" },
 ] as const;
