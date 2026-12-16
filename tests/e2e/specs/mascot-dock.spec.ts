@@ -44,6 +44,11 @@ for (const width of [390, 1280]) {
     await page.goto("/login");
     await expect(pet).toBeVisible();
     await loginAs(page, state.accounts.alice);
+    // 隔离环境默认关闭 AI 服务，仅启用输入框，不发起模型请求。
+    await page.route("**/api/agent/state", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), enabled: true } });
+    });
     for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish", "/agent"]) {
       await page.goto(path);
       expect(new URL(page.url()).pathname).toBe(path);
