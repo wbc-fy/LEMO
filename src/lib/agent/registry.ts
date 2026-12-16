@@ -6,9 +6,9 @@ import { calculateScale, scaleInput } from "@/lib/tools/scale";
 import { colorInput, convertColor } from "@/lib/tools/color";
 import type { ToolDef } from "./providers/types";
 
-export type RegisteredTool = ToolDef & { run: (args: unknown) => unknown };
+export type RegisteredTool = ToolDef & { available?: (remaining: number) => boolean; run: (args: unknown) => unknown };
 
-function schemaOf(s: z.ZodType): Record<string, unknown> {
+export function schemaOf(s: z.ZodType): Record<string, unknown> {
   const { $schema, ...rest } = z.toJSONSchema(s) as Record<string, unknown>;
   void $schema;
   return rest;

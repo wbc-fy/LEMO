@@ -12,7 +12,7 @@ export type ToolDef = {
   parameters: Record<string, unknown>;
 };
 
-export type AgentRequest = { messages: ChatMessage[]; tools: ToolDef[] };
+export type AgentRequest = { messages: ChatMessage[]; tools: ToolDef[]; json?: boolean };
 
 export type ProviderTimingStage =
   | "done"
