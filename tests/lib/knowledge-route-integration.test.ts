@@ -377,36 +377,35 @@ describe("P2-C 回归：不触发检索的路径", () => {
   });
 });
 
-it("新手选 HG 直出一款，比较同机体价格，引用可直达档案，换款排除上一盒", async () => {
+it("推荐经模型主动筛选，模型指定并实际引用的档案决定卡片，工具原始候选不下发", async () => {
   vi.stubEnv("LEMO_KNOWLEDGE_ENABLED","true");
   vi.stubEnv("LEMO_KNOWLEDGE_MODE","answer");
   vi.stubEnv("LEMO_KNOWLEDGE_BACKEND","public");
   vi.stubEnv("LEMO_PB_SERVER_URL","http://pb.test");
   const hg = {id:"bandai002304000",brand:"万代",name:"HGCE 自由高达",grade:"HG",productType:"拼装",priceJpy:"2200",scale:"1/144",updated:"1"};
-  const rg = {...hg,id:"bandai002304001",name:"RG 自由高达",grade:"RG",priceJpy:"3080"};
-  const other = {...hg,id:"bandai002304002",name:"HG 扎古",priceJpy:""};
-  const items = [hg,rg,other,{...hg,id:"bandai002304003",name:"低价成品",productType:"成品",priceJpy:"100"}];
+  const items=[hg,{...hg,id:"bandai002304001",name:"HG 扎古",priceJpy:""}];
   vi.stubGlobal("fetch",vi.fn(async()=>Response.json({items,totalItems:items.length})));
-  mocks.run.mockClear();
+  vi.stubEnv("LEMO_AI_PROVIDER","deepseek");
+  const deepseek=await import("@/lib/agent/providers/deepseek");
+  const mock=vi.spyOn(deepseek,"createDeepSeekProvider").mockReturnValue({
+    async *complete(){yield {kind:"text",text:"PICK=S2\n我首选 HG 扎古 [S2]，对比自由 [S1]，无效 [S8]"}}
+  });
+  mocks.run.mockImplementationOnce(async function*({publicTools,provider}: {publicTools: import("@/lib/agent/registry").RegisteredTool[];provider:import("@/lib/agent/providers/types").AgentProvider}) {
+    for (const [name,args] of [["search_models",{groups:[{grade:"HG"}]}],["compare_models",{keys:["K1","K2"],online:false,recommend:true}]] as const) {
+      yield {type:"tool_start",name};
+      yield {type:"tool_result",name,result:await publicTools.find(t=>t.name===name)!.run(args)};
+    }
+
+    for await(const ev of provider.complete({messages:[{role:"system",content:"SYS"}],tools:[]},AbortSignal.timeout(1000))) {
+      if(ev.kind==="text")yield {type:"text_delta",text:ev.text};
+    }
+    yield {type:"done"};
+  });
   try {
-    const message="我想要入门推荐一款hg";
-    const {text,events}=await invoke({message});
-    expect(text).toContain("HGCE 自由高达");
-    expect(text).toContain("880 日元");
-    expect(text).not.toContain("成品");
-    expect(events.find(e=>e.event==="citations")?.data).toMatchObject({citations:[{href:"/kits/"+hg.id,section:"小乐推荐"},{href:"/kits/"+rg.id,section:"对比款"}]});
-    expect(mocks.run).not.toHaveBeenCalled();
-    const {retrievePublic}=await import("../../src/lib/knowledge/live");
-    const history=[{role:"user",content:message},{role:"assistant",content:text}];
-    expect((await retrievePublic("再换一款",history)).items[0].title).toBe(other.name);
-    expect((await retrievePublic("那和 RG 比呢",history)).items.map(i=>i.title)).toEqual([hg.name,rg.name]);
-    expect((await retrievePublic("新手推荐一款HG，想要扎古")).items[0].title).toBe(other.name);
-    expect((await retrievePublic("自由高达 HG 和 RG 怎么选，细节优先")).items[0].title).toBe(rg.name);
-    expect((await retrievePublic("推荐一款HG，预算1500日元")).items).toHaveLength(0);
-    expect((await retrievePublic("推荐一款MG")).items).toHaveLength(0);
-    expect((await retrievePublic("推荐一款 HG 1/100")).items).toHaveLength(0);
-    expect((await retrievePublic("新手推荐一款HG 1/144")).items[0].title).toBe(hg.name);
-    expect((await retrievePublic("推荐万代的模型")).directAnswer).toBeUndefined();
-    expect((await retrievePublic("新手怎么发布笔记")).directAnswer).toBeUndefined();
-  } finally {vi.unstubAllGlobals();vi.unstubAllEnvs();}
+    const {text,events}=await invoke({message:"我想要入门推荐一款hg"});
+    expect(text).toContain("HG 扎古 [S2]");
+    expect(text).not.toContain("[S8]");
+    expect(events.some(e=>e.event==="tool_result")).toBe(false);
+    expect(events.find(e=>e.event==="citations")?.data).toMatchObject({citations:[{href:"/kits/"+hg.id,section:"对比款"},{href:"/kits/"+items[1].id,section:"小乐推荐"}]});
+  } finally {mock.mockRestore();vi.unstubAllGlobals();vi.unstubAllEnvs();}
 });
