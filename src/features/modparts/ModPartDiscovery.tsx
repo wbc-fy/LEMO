@@ -20,7 +20,7 @@
  */
 import { useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import XianyuParts from "./XianyuParts";
+import MarketParts from "./MarketParts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -159,7 +159,7 @@ export default function ModPartDiscovery({ kitId }: { kitId: string }) {
               onLoadMore={loadMore}
               onNavigate={freezeScroll}
             >
-              {showMarket && <XianyuParts />}
+              {showMarket && <MarketParts />}
             </ModPartDiscoveryList>
           ) : null}
 

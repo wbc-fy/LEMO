@@ -1,0 +1,191 @@
+import { markets } from "@/lib/kitPrices";
+
+const labels = { ...markets, xianyu: "闲鱼" };
+const productLinks = {
+  xianyu: (id: string) => `https://www.goofish.com/item?id=${id}&categoryId=126860318`,
+  taobao: (id: string) => `https://item.taobao.com/item.htm?id=${id}`,
+  jd: (id: string) => `https://item.jd.com/${id}.html`,
+};
+
+type Listing = {
+  title: string;
+  id: string;
+  width: number;
+  height: number;
+  image: string;
+} & (
+  | { platform: "xianyu" | "taobao"; price: string }
+  | { platform: "jd"; price?: never }
+);
+
+// 2026-12-16 人工选品。闲鱼为详情标价，淘宝为同款参考价，京东未展示公开价格。
+// 淘宝链接按 MADWORKS 发布顺序，图片和价格来自模型工具店 S56 / S57。
+// https://www.bilibili.com/opus/872251026815582227
+// https://tao.hooos.com/goods_NnYaKqVf5tG6mJ4emRTxxgiRtB-mOZQQNu7x8044RqSN.html
+// https://tao.hooos.com/goods_nMzkODMiMt3jkQVdabTkmwi0tP-2RmPPyFMe0vPbY5cv.html
+// https://www.jd.com/brand/6233c8c15235d34c985c.html
+const parts: Listing[] = [
+  {
+    platform: "xianyu",
+    id: "815651516492",
+    title: "非凡自由背包机翼抬升件",
+    price: "25–30",
+    width: 450,
+    height: 507,
+    image: "https://img.alicdn.com/bao/uploaded/i1/O1CN01qX3AEN1p5ZgceAISu_!!0-fleamarket.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "taobao",
+    id: "749470497278",
+    title: "吉乌魔灵蚀刻片＋荧光水贴 HG 1/144 · S56",
+    price: "85",
+    width: 333,
+    height: 500,
+    image: "https://img.alicdn.com/bao/uploaded/i4/755542637/O1CN01CDVHLb1VLnKDSAMTH_!!755542637.jpg_500x500q90",
+  },
+  {
+    platform: "xianyu",
+    id: "1014491268491",
+    title: "强袭自由头部替换件 ZGMF-X20A",
+    price: "69–72",
+    width: 450,
+    height: 552,
+    image: "https://img.alicdn.com/bao/uploaded/i1/2217821251475/O1CN011Fq7wb1MlbKhnaI3f_!!4611686018427381651-0-xy_item.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "jd",
+    id: "10232108924443",
+    title: "海牛 HWS 配件包 EW RG",
+    width: 220,
+    height: 220,
+    image: "https://img30.360buyimg.com/n7/jfs/t1/494108/29/9336/126440/6a7ac1e8Fc0e19f28/0083320320b5784b.jpg",
+  },
+  {
+    platform: "xianyu",
+    id: "1098547042071",
+    title: "风灵高达金属蚀刻片 FM 1/100 MXR001",
+    price: "18",
+    width: 450,
+    height: 600,
+    image: "https://img.alicdn.com/bao/uploaded/i2/2705562283/O1CN01uewOCzQelfJ2vHAO_!!4611686018427386539-0-xy_item.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "xianyu",
+    id: "802370801962",
+    title: "全装甲高达改件 EG 1/144 FA-78-1",
+    price: "60",
+    width: 393,
+    height: 592,
+    image: "https://img.alicdn.com/bao/uploaded/i2/O1CN01R3Qhl02FwrlniWsiB_!!0-fleamarket.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "jd",
+    id: "10232108924444",
+    title: "红色异端飞行背包 EW MG",
+    width: 220,
+    height: 220,
+    image: "https://img30.360buyimg.com/n7/jfs/t1/501411/10/4008/110229/6a7ac1eaF6e269b8e/0083320320c0e8ad.jpg",
+  },
+  {
+    platform: "xianyu",
+    id: "1088346602407",
+    title: "高跟鞋一双 百万式 / 新生百式",
+    price: "26",
+    width: 450,
+    height: 600,
+    image: "https://img.alicdn.com/bao/uploaded/i3/55602181/O1CN01eDaLlSbn0GB2vHAO_!!4611686018427382789-0-xy_item.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "taobao",
+    id: "751075649518",
+    title: "创制强袭银河蚀刻片＋水贴 EG 1/144 · S57",
+    price: "78",
+    width: 375,
+    height: 500,
+    image: "https://img.alicdn.com/bao/uploaded/i2/755542637/O1CN01841aja1VLnK9tRZ92_!!755542637.jpg_500x500q90",
+  },
+  {
+    platform: "xianyu",
+    id: "1100876308966",
+    title: "KMR 脉冲 内构填充改件",
+    price: "28–50",
+    width: 450,
+    height: 450,
+    image: "https://img.alicdn.com/bao/uploaded/i4/2870345160/O1CN01DuaqWpOlnZI3thOC_!!4611686018427387336-0-xy_item.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "xianyu",
+    id: "762471252753",
+    title: "摩动核威远式 辫发改件",
+    price: "15",
+    width: 450,
+    height: 800,
+    image: "https://img.alicdn.com/bao/uploaded/i1/O1CN01eUYqgS1aLrTkkZVC2_!!0-fleamarket.jpg_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "jd",
+    id: "10232108924441",
+    title: "德天使爆甲支架 EW MG",
+    width: 220,
+    height: 220,
+    image: "https://img30.360buyimg.com/n7/jfs/t1/485437/37/16328/74004/6a7ac1e5F058a2968/0083320320857ab0.jpg",
+  },
+  {
+    platform: "xianyu",
+    id: "731356168638",
+    title: "GK 外挂燃料罐 海牛 / 卡沙 / 夜莺",
+    price: "50–200",
+    width: 450,
+    height: 600,
+    image: "https://img.alicdn.com/bao/uploaded/i3/O1CN01A5vvMI2GQB87TDdmE_!!53-fleamarket.heic_450x10000Q90.jpg_.webp",
+  },
+  {
+    platform: "xianyu",
+    id: "1108626821569",
+    title: "MG 卡牛头部改件 GK 风格 · 已拼装",
+    price: "22",
+    width: 450,
+    height: 338,
+    image: "https://img.alicdn.com/bao/uploaded/i2/432574383/O1CN01xQxfSMmCRzE3thGS_!!4611686018427383727-0-xy_item.jpg_450x10000Q90.jpg_.webp",
+  },
+];
+
+export default function MarketParts() {
+  return parts.map(({ platform, id, title, price, image, width, height }) => (
+    <a
+      key={platform + id}
+      data-market={platform}
+      className="lm-market-part"
+      href={productLinks[platform](id)}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+    >
+      <span className="lm-market-photo" style={{ aspectRatio: `${width} / ${height}` }}>
+        <span aria-hidden>去{labels[platform]}看原图 ↗</span>
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={(event) => { event.currentTarget.hidden = true; }}
+        />
+      </span>
+      <span className="lm-note__body">
+        <span className="lm-note__title">
+          <span className="lm-part-label">{labels[platform]} ↗</span>{title}
+        </span>
+        <span className="lm-market-meta">
+          {price ? (
+            <>
+              <span className="lm-market-price">¥<b>{price}</b></span>
+              <time dateTime="2026-12-16">12/16 {platform === "taobao" ? "参考价" : "标价"}</time>
+            </>
+          ) : (
+            <span className="lm-market-quote">去{labels[platform]}看价 ↗</span>
+          )}
+        </span>
+      </span>
+    </a>
+  ));
+}

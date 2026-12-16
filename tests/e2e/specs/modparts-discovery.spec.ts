@@ -84,9 +84,10 @@ async function measureLayout(page: import("@playwright/test").Page) {
   });
 }
 
-// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问闲鱼。
+// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问外部图床。
 test.beforeEach(async ({ page }) => {
   await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
 });
 
 test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
@@ -478,17 +479,26 @@ test.describe("改件发现页 · 视觉证据", () => {
   });
 });
 
-test("综合页在作品之后显示闲鱼商品，筛选后隐藏", async ({ page }) => {
+test("综合页在作品之后混排三个平台的商品，筛选后隐藏", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/mod-parts");
   await waitFirstPaint(page);
-  const listings = page.locator("a.lm-xianyu-part");
+  const listings = page.locator("a.lm-market-part");
   await expect(listings).toHaveCount(0);
   await page.getByRole("button", { name: /^加载更多（/ }).click();
   await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
-  await expect(listings).toHaveCount(9);
+  await expect(listings).toHaveCount(14);
+  const taobao = listings.nth(1);
+  await expect(taobao).toHaveAttribute("href", "https://item.taobao.com/item.htm?id=749470497278");
+  await expect(taobao).toContainText("¥85");
+  await expect(taobao).toContainText("参考价");
+  const jd = listings.nth(3);
+  await expect(jd).toHaveAttribute("href", "https://item.jd.com/10232108924443.html");
+  await expect(jd).toContainText("去京东看价");
+  await expect(jd).not.toContainText("¥");
+  await expect(jd.locator("img")).toHaveAttribute("src", /^https:\/\/img30\.360buyimg\.com\//);
   await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
-  const photos = await listings.locator(".lm-xianyu-photo").evaluateAll(nodes =>
+  const photos = await listings.locator(".lm-market-photo").evaluateAll(nodes =>
     nodes.map(node => node.clientWidth / node.clientHeight)
   );
   expect(photos[0]).toBeCloseTo(450 / 507, 1);
