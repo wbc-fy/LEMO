@@ -83,7 +83,12 @@ export default function AdminLoader() {
   }, [ready, loggedOut, uid, seq]);
 
   /* 台账 → 面板的统一入口（必须在门控 return 之前，否则 hook 顺序会变 → React #310） */
-  const openPanel = useCallback((tab: string) => {
+  const [overdue, setOverdue] = useState(false);
+  const [completed, setCompleted] = useState(false);
+  const openPanel = useCallback((key: string) => {
+    setCompleted(key === "resolved");
+    setOverdue(key === "overdue");
+    const tab = key === "resolved" || key === "overdue" ? "reports" : key;
     setActiveKey(tab);
     setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab)));
   }, []);
@@ -136,7 +141,7 @@ export default function AdminLoader() {
 
   const panels: Record<string, ReactNode> = {
     overview: visited.has("overview") ? <OverviewPanel /> : null,
-    reports: visited.has("reports") ? <ReportsPanel /> : null,
+    reports: visited.has("reports") ? <ReportsPanel overdueOnly={overdue} completed={completed} /> : null,
     words: visited.has("words") ? <WordsPanel /> : null,
     users: visited.has("users") ? <UsersPanel /> : null,
     jobs: visited.has("jobs") ? <JobsPanel /> : null,

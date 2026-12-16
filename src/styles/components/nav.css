@@ -405,8 +405,17 @@
 /* ============================================================
    底部导航（小红书式五位布局：60px + 安全区；中央红色发布按钮）
    ============================================================ */
+@media (max-width: 959px) {
+  html:has(.lm-bottomnav) {
+    overscroll-behavior-y: none;
+    scroll-padding-bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-space-4));
+  }
+}
 .lm-bottomnav {
   position: fixed;
+  /* 独立合成底栏，避免长列表重绘时随内容抖动。 */
+  transform: translateZ(0);
+  touch-action: manipulation;
   left: 0;
   right: 0;
   bottom: 0;
@@ -439,6 +448,17 @@
   font-size: var(--lemo-fs-meta);
   min-height: var(--lemo-touch-min);
 }
+.lm-bottomnav__item--active .lm-bottomnav__icon svg {
+  fill: var(--lemo-primary-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-bottomnav__item--active .lm-bottomnav__icon {
+    animation: lm-nav-select 250ms ease-out;
+  }
+  @keyframes lm-nav-select {
+    45% { transform: translateY(-2px) scale(1.12); }
+  }
+}
 .lm-bottomnav__icon {
   font-size: 20px;
   line-height: 1;
@@ -447,10 +467,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 .lm-bottomnav__item > :first-child {
-  transition: scale var(--lemo-press-release), color var(--lemo-press-release);
+  transition: scale var(--lemo-tap-return), color var(--lemo-press-release);
 }
 .lm-bottomnav__item:is(:active, [data-lm-pressed]) > :first-child {
-  scale: var(--lemo-press-scale);
+  scale: var(--lemo-tap-scale);
   color: var(--lemo-primary);
   transition-duration: 65ms;
 }

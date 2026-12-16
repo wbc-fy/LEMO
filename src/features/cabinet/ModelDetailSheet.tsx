@@ -15,8 +15,7 @@
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
  *   与主图共享索引）；批次14 追加右上角「原图」角标（PhotoOriginalAction）把这一层
  *   说明白——默认吃 1080x0 展示档是省流设计，看不见原图入口就等于没有；
- * - 批次14 切换提速：主图 `eager`（当帧内容不该 lazy）+ 展示档预取（相邻两张先行，
- *   用户翻过一张再补齐其余；原图永不预取）；
+ * - 批次14 切换提速：主图 `eager`（当帧内容不该 lazy）+ 展示档预取（仅相邻两张；原图永不预取）；
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
@@ -82,12 +81,9 @@ export default function ModelDetailSheet({
     setIdx(0);
     onSelect(item);
   }
-  /* 用户是否手动翻过图（换藏品时重置）——翻过才补齐其余展示档 */
-  const engagedRef = useRef(false);
   useEffect(() => {
     setIdx(0);
     setLightboxOpen(false);
-    engagedRef.current = false;
   }, [modelId]);
 
   /* 展示图集：photos 三档派生优先；本地副本/mock 行回落 cover.url 合成单图 */
@@ -109,13 +105,11 @@ export default function ModelDetailSheet({
       : model.cover
     : null;
 
-  /* 展示档预取（批次14 切换提速，PostGallery 同款两条）：相邻两张先行，翻过一张
-     之后补齐其余；原图永不预取（灯箱是唯一原图出口，按需）。单图无需预取。 */
+  /* 只预取相邻展示档，原图留给灯箱。 */
   useEffect(() => {
     if (photos.length < 2) return;
     const n = photos.length;
     preloadPhotoTiers([photos[(safeIdx + 1) % n]?.urlLg, photos[(safeIdx - 1 + n) % n]?.urlLg]);
-    if (engagedRef.current) preloadPhotoTiers(photos.map((p) => p.urlLg));
   }, [photos, safeIdx]);
 
   /**
@@ -156,7 +150,6 @@ export default function ModelDetailSheet({
           aria-selected={i === safeIdx}
           aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
           onClick={() => {
-            engagedRef.current = true; // 翻过一张 = 真在用图集，补齐其余展示档
             setIdx(i);
           }}
           style={{

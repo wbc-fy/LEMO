@@ -65,6 +65,12 @@ export default function Cover({
   /* img 可用态：加载失败置 false 回落占位；url 变化（换记录）时重置重试 */
   const [imgOk, setImgOk] = useState(true);
   useEffect(() => setImgOk(true), [url]);
+  useEffect(() => {
+    if (imgOk || !url) return;
+    const retry = () => setImgOk(true);
+    window.addEventListener("online", retry, { once: true });
+    return () => window.removeEventListener("online", retry);
+  }, [imgOk, url]);
   const showImg = Boolean(url) && imgOk;
   /* 批次14 限高自适应变体：归一化 max-height 值（容器与 img 共用——img 不显式封顶
      会被 .lm-cover 的 overflow:hidden 裁切，反而违背「完整显示」语义） */

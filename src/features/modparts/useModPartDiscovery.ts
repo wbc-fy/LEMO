@@ -1,5 +1,7 @@
 "use client";
 
+import { savesSearches } from "@/lib/searchPrivacy";
+
 /**
  * 指南 03 改件发现的数据与返回保持（与渲染分离，便于单测/复用）。
  *
@@ -227,6 +229,7 @@ export function snapshotHasUnknownPreviewState(snap: {
 
 function readSnapshot(kitId: string): DiscoverySnapshot | null {
   if (typeof window === "undefined") return null;
+  if (!savesSearches()) return null;
   if (kitId) return parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY + ":" + kitId));
   const fresh = parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY));
   if (fresh) return fresh;
@@ -415,6 +418,7 @@ export function useModPartDiscovery(kitId = "") {
             scroll: scrollRef.current,
           };
       try {
+        if (!savesSearches()) return;
         window.sessionStorage.setItem(kitId ? STORE_KEY + ":" + kitId : STORE_KEY, JSON.stringify(payload));
         /* v3 已写入：清掉 v2 / v1，避免多代快照长期并存（读取顺序 v3 → v2 → v1，兜底仍在） */
         window.sessionStorage.removeItem(LEGACY_STORE_KEY_V2);
@@ -607,6 +611,14 @@ export function useModPartDiscovery(kitId = "") {
         }
       });
   }
+
+  useEffect(() => {
+    const refresh = () => {
+      if (!loadingRef.current && navigator.onLine) setAttempt(value => value + 1);
+    };
+    window.addEventListener("lemo:pull-refresh", refresh);
+    return () => window.removeEventListener("lemo:pull-refresh", refresh);
+  }, []);
 
   function retry() {
     setError("");

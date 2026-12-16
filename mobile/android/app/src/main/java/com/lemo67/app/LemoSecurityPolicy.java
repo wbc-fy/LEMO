@@ -117,6 +117,14 @@ final class LemoSecurityPolicy {
         return allowLocal && "http".equalsIgnoreCase(scheme) && isLocalHost(uri.getHost());
     }
 
+    // 仅恢复公开阅读页路径。查询、片段、身份验证和下载操作不传给离线页。
+    static String retryPath(String method, String rawUrl) {
+        if (!"GET".equals(method) || !isAllowedMainFrame(rawUrl)) return "/";
+        String path = parse(rawUrl).getRawPath();
+        if (path == null || !path.matches("/(?:mod-parts|posts|kits|u|official|help|about)(?:/[a-zA-Z0-9_-]+)*")) return "/";
+        return path;
+    }
+
     /** Capacitor 本地错误页/离线页使用 https://localhost；不交给外部浏览器。 */
     static boolean isLocalAssetUrl(String rawUrl) {
         URI uri = parse(rawUrl);

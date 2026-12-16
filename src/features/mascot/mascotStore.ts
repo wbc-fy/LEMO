@@ -33,7 +33,8 @@ function readPos(): MascotPos | null {
 
 function readEnabled(): boolean {
   if (typeof window === "undefined") return true;
-  return window.localStorage.getItem(ENABLED_KEY) !== "0";
+  try { return window.localStorage.getItem(ENABLED_KEY) !== "0"; }
+  catch { return true; }
 }
 
 type MascotStore = {

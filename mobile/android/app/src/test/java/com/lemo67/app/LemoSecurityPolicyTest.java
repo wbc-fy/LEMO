@@ -9,6 +9,16 @@ import org.junit.Test;
 public class LemoSecurityPolicyTest {
 
     @Test
+    public void offlineRetryOnlyRestoresReadingPaths() {
+        assertEquals("/posts/p1", LemoSecurityPolicy.retryPath("GET", "https://lemo67.com/posts/p1?q=private#reply"));
+        assertEquals("/", LemoSecurityPolicy.retryPath("POST", "https://lemo67.com/posts/p1"));
+        assertEquals("/", LemoSecurityPolicy.retryPath("GET", "https://other.example/posts/p1"));
+        assertEquals("/", LemoSecurityPolicy.retryPath("GET", "https://lemo67.com/verify/secret"));
+        assertEquals("/", LemoSecurityPolicy.retryPath("GET", "https://lemo67.com/posts/../api/private"));
+        assertEquals("/", LemoSecurityPolicy.retryPath("GET", "https://lemo67.com/posts/%2F%2Fexternal"));
+    }
+
+    @Test
     public void mainFrameOnlyAllowsLemoHttpsOrigins() {
         assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://lemo67.com/"));
         assertTrue(LemoSecurityPolicy.isAllowedMainFrame("https://lemo67.com/build/lm01?x=1#top"));
