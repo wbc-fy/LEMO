@@ -1,8 +1,10 @@
+import { showPartTools } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
 test("机体库服务端分页与组合筛选", async ({ page }) => {
   await page.goto("/mod-parts");
+  await showPartTools(page);
   await page.locator(".lm-kit-trigger button").first().click();
   const panel = page.locator(".lm-kit-panel");
   await panel.getByLabel("搜索机体").fill("样机");

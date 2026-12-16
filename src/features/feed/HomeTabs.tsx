@@ -16,6 +16,7 @@
  * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
  * 永远残留一张点进去 404 的卡）。
  */
+import { usePullBar } from "@/components/ui/usePullBar";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { defaultTaste } from "./recommend";
@@ -163,66 +164,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      所以另挂两条兜底：顶部往上滚（滚轮/触控板 deltaY<0）或按住往下拖 12px（触摸）
      都直接拉出（照用户录屏里那一下）。
      桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
-  const [barShown, setBarShown] = useState(false);
-  /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
-  const suppressDirUntil = useRef(0);
-  useEffect(() => {
-    let lastY = window.scrollY || 0;
-    let acc = 0;
-    let startX = 0;
-    let startY = 0;
-    /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
-    const DIR_EPS = 6;
-    /* 顶部下拉 / 上滚阈值 */
-    const PULL_EPS = 12;
-    const WHEEL_EPS = 4;
-    const onScroll = () => {
-      const y = window.scrollY || 0;
-      const dy = y - lastY;
-      lastY = y;
-      if (performance.now() < suppressDirUntil.current) return;
-      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
-      if (y <= 0) return;
-      acc += dy;
-      if (Math.abs(acc) < DIR_EPS) return;
-      /* 往回看（往下划）→ 拉出；继续看内容（往上划）→ 收回 */
-      setBarShown(acc < 0);
-      acc = 0;
-    };
-    /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
-    const onWheel = (e: WheelEvent) => {
-      if ((window.scrollY || 0) > 0) return;
-      if (e.deltaY < -WHEEL_EPS) setBarShown(true);
-    };
-    const onTouchStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (!t) return;
-      startX = t.clientX;
-      startY = t.clientY;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
-      if ((window.scrollY || 0) > 0) return;
-      const t = e.touches[0];
-      if (!t) return;
-      const dy = t.clientY - startY;
-      const dx = Math.abs(t.clientX - startX);
-      if (dy > PULL_EPS && dy > dx) {
-        startY = t.clientY;
-        setBarShown(true);
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-    };
-  }, []);
+  const { barShown, setBarShown, suppressDirUntil } = usePullBar();
 
   /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供推位占位同步长出。
      渠道条是 fixed 不占文档流；没有这个占位，内容不会被「推下去」，看着就还是浮层。 */

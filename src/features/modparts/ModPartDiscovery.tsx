@@ -19,6 +19,7 @@
  *   完整的设计师索引页仍属指南 04
  */
 import { useMemo, useState } from "react";
+import { usePullBar } from "@/components/ui/usePullBar";
 import PartChannels from "./PartChannels";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
@@ -73,6 +74,9 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
   const market = useMemo(() => kitId && !selected ? [] : filterMarket(keyword, categories, fitScope || selected),
     [keyword, categories, fitScope, kitId, selected]);
 
+  const { barShown, setBarShown } = usePullBar();
+  const toolsOpen = barShown || searching || !!keyword || kind === "designers";
+
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
   }
@@ -91,21 +95,25 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
       setSearching(!searching && !keyword);
     }} />
     <div className="lm-page lm-page--discovery">
-    <PartChannels discovery={kitUrl(target)} />
     <div className="lm-discovery">
-      <ModPartDiscoveryFilters
-        searchOpen={searching || !!keyword}
-        selector={!target && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
-          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
-        keyword={keyword}
-        onKeyword={value => { setSearching(true); setKeyword(value); }}
-        kind={kind}
-        onKind={setKind}
-        sort={sort}
-        onSort={setSort}
-        categories={categories}
-        onCategories={setCategories}
-      />
+      <div className="lm-discovery__head">
+        <PartChannels discovery={kitUrl(target)} expanded={toolsOpen}
+          toggle={searching || keyword || isDesigners ? undefined : () => setBarShown(value => !value)} />
+        <ModPartDiscoveryFilters
+          expanded={toolsOpen}
+          searchOpen={searching || !!keyword}
+          selector={!target && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
+            onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
+          keyword={keyword}
+          onKeyword={value => { setSearching(true); setKeyword(value); }}
+          kind={kind}
+          onKind={setKind}
+          sort={sort}
+          onSort={setSort}
+          categories={categories}
+          onCategories={setCategories}
+        />
+      </div>
 
       {target && !isDesigners && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
           onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}

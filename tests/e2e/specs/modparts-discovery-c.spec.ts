@@ -13,7 +13,7 @@
  *  6) 筛选 + 排序 + 搜索组合仍走服务端；快速切换后迟到响应不污染；弱网错误可重试；
  *     全程零 GLB 请求。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { applyPartFilters, showPartTools } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -36,6 +36,7 @@ const EVIDENCE_DIR = join(process.env.E2E_REPO_ROOT || process.cwd(), "e2e-artif
 
 async function waitFirstPaint(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-note, .lm-empty, .lm-discovery__error").first()).toBeVisible({ timeout: 20_000 });
+  await showPartTools(page);
 }
 
 function sortButton(page: import("@playwright/test").Page, name: "综合" | "最新" | "热门") {

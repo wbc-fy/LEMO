@@ -19,6 +19,7 @@ import {
 import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
+  expanded,
   searchOpen,
   selector,
   keyword,
@@ -30,6 +31,7 @@ export default function ModPartDiscoveryFilters({
   categories,
   onCategories,
 }: {
+  expanded: boolean;
   searchOpen: boolean;
   selector?: React.ReactNode;
   keyword: string;
@@ -125,21 +127,25 @@ export default function ModPartDiscoveryFilters({
           />
         ) : null}
       </div>}
-      <div className="lm-discovery__sortrow">
-        {showWorksFilters ? <>
-          <ModPartDiscoverySort sort={sort} onSort={onSort} />
-          {selector}
-          <button type="button" className="lm-discovery__filter-open"
-            aria-haspopup="dialog" aria-expanded={sheetOpen}
-            aria-label={selected.length ? "筛选，" + selected.join("、") : "筛选"}
-            onClick={() => { setHistoryOpen(false); setSheetOpen(true); }}>
-            <IconSliders size={18} /><span>筛选</span>
-            {selected.length > 0 && <span className="lm-discovery__filter-count">{selected.length}</span>}
-          </button>
-        </> : <>
-          <strong className="lm-meta">设计师</strong>
-          <button type="button" className="lm-discovery__return" onClick={() => onKind("all")}>返回作品</button>
-        </>}
+      <div id="part-tools" className="lm-discovery__tools" data-open={expanded || sheetOpen} inert={!expanded && !sheetOpen}>
+        <div>
+          <div className="lm-discovery__sortrow">
+            {showWorksFilters ? <>
+              <ModPartDiscoverySort sort={sort} onSort={onSort} />
+              {selector}
+              <button type="button" className="lm-discovery__filter-open"
+                aria-haspopup="dialog" aria-expanded={sheetOpen}
+                aria-label={selected.length ? "筛选，" + selected.join("、") : "筛选"}
+                onClick={() => { setHistoryOpen(false); setSheetOpen(true); }}>
+                <IconSliders size={18} /><span>筛选</span>
+                {selected.length > 0 && <span className="lm-discovery__filter-count">{selected.length}</span>}
+              </button>
+            </> : <>
+              <strong className="lm-meta">设计师</strong>
+              <button type="button" className="lm-discovery__return" onClick={() => onKind("all")}>返回作品</button>
+            </>}
+          </div>
+        </div>
       </div>
       <ModPartDiscoveryFilterSheet
         open={sheetOpen}

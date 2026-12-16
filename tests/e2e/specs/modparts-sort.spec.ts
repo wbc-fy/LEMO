@@ -13,7 +13,7 @@
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），用同一个 sort 表达式取全量顺序，
  * 与被测 UI 的分页拼接结果对比 —— 这能同时证明「服务端在排」与「分页不重不漏」。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { applyPartFilters, showPartTools } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -70,6 +70,7 @@ async function pbSorted(
 
 async function waitFirstPaint(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-note, .lm-empty, .lm-discovery__error").first()).toBeVisible({ timeout: 20_000 });
+  await showPartTools(page);
 }
 
 /** 点排序并等对应 sort 表达式的响应；返回该响应的 id 顺序（= 服务端顺序） */
@@ -97,6 +98,27 @@ async function selectSort(
 }
 
 test.describe("改件发现页 · 排序（Batch 02A）", () => {
+  test("首屏只保留认证和发现，下拉显示工具，继续浏览收起", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(PAGE);
+    await expect(page.locator(".lm-note").first()).toBeVisible();
+    const nav = page.getByRole("navigation", {name: "改件分区"});
+    await expect(nav.getByRole("link", {name: "认证", exact: true})).toBeVisible();
+    const trigger = nav.getByRole("button", {name: "发现"});
+    const tools = page.locator("#part-tools");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(tools).toHaveCSS("height", "0px");
+    await page.mouse.move(180, 260);
+    await page.mouse.wheel(0, -100);
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(tools).toHaveCSS("height", "44px");
+    await page.mouse.wheel(0, 300);
+    await expect(tools).toHaveCSS("height", "0px");
+    await expect(nav).toBeInViewport();
+    await page.mouse.wheel(0, -80);
+    await expect(tools).toHaveCSS("height", "44px");
+  });
+
   test("三个排序只发白名单表达式，DOM 顺序 = 响应顺序，选中态语义正确", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // 全程记录列表请求实际带的 sort 参数：任何白名单之外的值都会让本用例红

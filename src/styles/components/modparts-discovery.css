@@ -1,8 +1,31 @@
 /* 探索两频道共用 kit-library.css 中的版心和网格，改件筛选只在这里排版。 */
 .lm-discovery {
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
 }
+.lm-page--discovery > nav, .lm-discovery__head {
+  position: sticky;
+  top: var(--lemo-header-h);
+  z-index: 25;
+  background: var(--lemo-bg);
+}
+.lm-discovery__tools {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 180ms ease, visibility 0s 180ms;
+}
+.lm-discovery__tools[data-open="true"] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.lm-discovery__tools > div { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .lm-discovery__tools { transition: none; }
+}
+html[data-lemo-quiet] .lm-discovery__tools { transition: none; }
 .lm-discovery > :is(.lm-discovery__grid, .lm-kit-trigger) {
   margin-bottom: var(--lemo-space-2);
 }
@@ -583,7 +606,7 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
 }
 .lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lm-page.lm-page--discovery:has(> nav) { padding-top: 0; }
+.lm-page.lm-page--discovery:has(> nav, .lm-discovery__head) { padding-top: 0; }
 .lm-discovery__sortrow .lm-kit-open strong { font-weight: 400; color: var(--lemo-text-secondary); }
 .lm-discovery__sortrow :is(.lm-kit-open, .lm-discovery__filter-open) > svg { width: 16px; height: 16px; }
 @media (max-width: 389px) {

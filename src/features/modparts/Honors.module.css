@@ -10,7 +10,8 @@
   white-space: nowrap;
   box-shadow: inset 0 -1px var(--lemo-border);
 }
-.channels a, .action, .work {
+.channels button { font: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+.channels :is(a, button), .action, .work {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -19,8 +20,8 @@
   color: var(--lemo-text-secondary);
   position: relative;
 }
-.channels a[aria-current] { color: var(--lemo-text); font-weight: 700; }
-.channels a[aria-current]::after {
+.channels :is(a, button)[aria-current] { color: var(--lemo-text); font-weight: 700; }
+.channels :is(a, button)[aria-current]::after {
   content: "";
   position: absolute;
   bottom: var(--lemo-space-1);
@@ -29,7 +30,7 @@
   background: var(--lemo-primary);
   border-radius: var(--lemo-radius-pill);
 }
-.channels a:active, .action:active, .work:active { opacity: .65; }
+.channels :is(a, button):active, .action:active, .work:active { opacity: .65; }
 .badges { flex-wrap: wrap; margin-block: var(--lemo-space-2); }
 .badge {
   width: fit-content;
