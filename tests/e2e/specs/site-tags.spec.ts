@@ -2,6 +2,9 @@ import { test, expect } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
 test("站内标签贯通发布预览、公开帖子、藏品与改件", async ({ page }) => {
+  // 与改件市场测试一致，隔离商品图外网请求，断图时仍可通过名称进入商品页。
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
   await loginAs(page, state.accounts.bob);
   const title = "标签试装 " + state.runId;
   await page.goto("/publish");
@@ -36,5 +39,7 @@ test("站内标签贯通发布预览、公开帖子、藏品与改件", async ({
   await expect(tabs.getByText("藏品")).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("加载失败", { exact: false })).toHaveCount(0);
   await tabs.getByText("改件").click();
-  await expect(page.getByRole("link", { name: /BUSTER DOLL 脸部套组/ })).toHaveAttribute("href", "https://item.jd.com/10240411821525.html");
+  const item = page.getByRole("link", { name: /BUSTER DOLL 脸部套组/ });
+  await expect(item).toBeVisible();
+  await expect(item).toHaveAttribute("href", "https://item.jd.com/10240411821525.html");
 });
