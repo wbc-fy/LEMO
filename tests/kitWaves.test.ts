@@ -8,19 +8,23 @@ import { kitLines } from "../src/lib/kitLines";
 function facts(file: string) {
   const script = readFileSync("scripts/ops/kit-import/" + file, "utf8");
   return JSON.parse(script.split("const products = ")[1].split("\n  ];")[0] + "]") as Array<{
-    id: string; brand: string; name: string; sourceUrl: string; productType: string;
+    id: string; brand: string; name: string; sourceUrl: string; productType: string; grade: string;
   }>;
 }
 
 const kits = facts("1800006200_assembled.js");
 const figures = facts("1800006300_finished.js");
-const added = [...kits, ...figures];
+const nextKits = facts("1800006400_assembled.js");
+const nextFigures = facts("1800006500_finished.js");
+const added = [...kits, ...figures, ...nextKits, ...nextFigures];
 
 it("分批导入只包含型号事实，且不会重复上一批的编号或来源", () => {
   expect(kits).toHaveLength(55);
   expect(figures).toHaveLength(99);
-  expect(kits.every(row => row.productType === "拼装")).toBe(true);
-  expect(figures.every(row => row.productType === "成品")).toBe(true);
+  expect(nextKits).toHaveLength(74);
+  expect(nextFigures).toHaveLength(114);
+  expect([...kits, ...nextKits].every(row => row.productType === "拼装")).toBe(true);
+  expect([...figures, ...nextFigures].every(row => row.productType === "成品")).toBe(true);
   const all = [...facts("1800006100_catalog_facts.js"), ...added];
   for (const k of ["id", "sourceUrl", "name"] as const) {
     expect(new Set(all.map(row => row[k])).size).toBe(all.length);
@@ -39,10 +43,11 @@ it("经销商核对记录逐款绑定来源、版本与等级，不接受外站�
     const kit = added.find(row => row.id === id)!;
     expect(kit).toBeDefined();
     for (const change of [{name:"其他版本"}, {brand:"寿屋测试"}, {scale:"1/999"},
-      {grade:"PG"}, {sourceUrl:kit.sourceUrl + "-other"}, {productNo:"1234567"},
+      {grade:kit.grade === "PG" ? "HG" : "PG"}, {sourceUrl:kit.sourceUrl + "-other"}, {productNo:"1234567"},
       {productType:kit.productType === "成品" ? "拼装" : "成品"}]) {
       expect(collectedSchema.safeParse({kit:{...kit,...change}}).success).toBe(false);
     }
+    expect(collectedSchema.safeParse({kit, imagePage:"https://example.org/page"}).success).toBe(false);
     expect(collectedSchema.safeParse({kit, image:"https://example.org/example.jpg"}).success).toBe(false);
   }
 });
