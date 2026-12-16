@@ -395,6 +395,10 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
     bottom: 24px;
   }
 }
+/* 全屏页和模型库的底部操作区需要留空，拖动后沿用用户的位置。 */
+.lm-mascot--raised:not(.lm-mascot--placed) {
+  bottom: max(calc(var(--lemo-bottom-safe) + 120px), 28dvh);
+}
 .lm-mascot-recall__btn {
   display: inline-flex;
   align-items: center;

@@ -45,14 +45,14 @@ type MascotStore = {
   bubble: string | null;
   setMood: (m: MascotMood) => void;
   setPos: (p: MascotPos | null) => void;
-  setEnabled: (v: boolean) => void;
+  setEnabled: (v: boolean) => boolean;
   setBubble: (t: string | null) => void;
 };
 
 export const useMascotStore = create<MascotStore>((set) => ({
   mood: "idle",
   pos: readPos(),
-  enabled: readEnabled(),
+  enabled: true,
   bubble: null,
   setMood: (mood) => set({ mood }),
   setPos: (pos) => {
@@ -65,13 +65,23 @@ export const useMascotStore = create<MascotStore>((set) => ({
     set({ pos });
   },
   setEnabled: (enabled) => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
-    }
     set({ enabled });
+    try {
+      window.localStorage.setItem(ENABLED_KEY, enabled ? "1" : "0");
+      return true;
+    } catch {
+      // 浏览器禁止存储时，当前会话仍能收起或唤回。
+      return false;
+    }
   },
   setBubble: (bubble) => set({ bubble }),
 }));
+
+// Zustand 用 getInitialState 水合服务端 HTML。初始快照保持一致，
+// 本地偏好只写入实时状态，避免刷新后设置开关仍显示服务端默认值。
+if (typeof window !== "undefined" && !readEnabled()) {
+  useMascotStore.setState({ enabled: false });
+}
 
 let revertTimer = 0;
 /** 对话事件联动：摆一个表情，ms 后回待机（sleep 除外，由组件唤醒逻辑管） */
