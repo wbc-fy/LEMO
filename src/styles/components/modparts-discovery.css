@@ -669,6 +669,24 @@
   font-weight: 700;
   white-space: nowrap;
 }
+.lm-market-studio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-2);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-market-studio strong { margin-inline-end: auto; }
+.lm-market-studio a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
+  color: var(--lemo-primary);
+}
+.lm-market-studio a:active { scale: var(--lemo-press-scale); }
 .lm-market-more {
   align-self: center;
   min-height: var(--lemo-touch-min);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterMarket, MARKET_BATCH, marketHref } from "../../src/features/modparts/MarketParts";
+import { filterMarket, findStudioLinks, MARKET_BATCH, marketHref } from "../../src/features/modparts/MarketParts";
 
 describe("改件商品目录", () => {
   const all = filterMarket("", []);
@@ -56,6 +56,16 @@ describe("改件商品目录", () => {
     expect(filterMarket("寿屋 工作室 素体", ["机娘"])).toEqual(studio);
     expect(filterMarket("D-house 苍炎", [])[0]?.price).toBe("65");
     expect(filterMarket("龙魔 玉藻前 光固化", [])).toEqual([]);
+  });
+  it("店铺仅出现在相关搜索，不作为商品或代替具体工艺", () => {
+    const links = findStudioLinks("ＸＰ 肉改工房", ["机娘"]);
+    expect(links.map(x => x.label)).toEqual(["闲鱼", "淘宝"]);
+    expect(findStudioLinks("女神装置第三方身体改件", [])).toEqual(links);
+    expect(findStudioLinks("淘宝xp肉改", [])).toEqual([links[1]]);
+    expect(findStudioLinks("XP肉改", ["汽车"])).toEqual([]);
+    expect(findStudioLinks("光固化", [])).toEqual([]);
+    expect(findStudioLinks("", [])).toEqual([]);
+    expect(filterMarket("XP肉改工房", [])).toEqual([]);
   });
   it("机娘和机甲都在首屏，品类取并集，关键词取交集", () => {
     const first = all.slice(0, 6).map(x => x.category);
