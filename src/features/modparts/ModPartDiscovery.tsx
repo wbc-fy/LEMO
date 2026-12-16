@@ -19,7 +19,7 @@
  *   完整的设计师索引页仍属指南 04
  */
 import { useMemo, useState } from "react";
-import { usePullBar } from "@/components/ui/usePullBar";
+import { usePullBar } from "@/components/ui/Tabs";
 import PartChannels from "./PartChannels";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";

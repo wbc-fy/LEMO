@@ -16,7 +16,6 @@
  * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
  * 永远残留一张点进去 404 的卡）。
  */
-import { usePullBar } from "@/components/ui/usePullBar";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { defaultTaste } from "./recommend";
@@ -27,7 +26,7 @@ import type { CSSProperties } from "react";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
-import Tabs from "@/components/ui/Tabs";
+import Tabs, { usePullBar } from "@/components/ui/Tabs";
 import { IconSliders } from "@/components/ui/Icons";
 import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
