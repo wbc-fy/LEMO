@@ -57,6 +57,15 @@ describe("改件商品目录", () => {
     expect(filterMarket("D-house 苍炎", [])[0]?.price).toBe("65");
     expect(filterMarket("龙魔 玉藻前 光固化", [])).toEqual([]);
   });
+  it("通用改造件标明接口限制，可按工作室、型号和部件组合查询", () => {
+    const rows = filterMarket("女神装置第三方通用素体", ["机娘"]);
+    expect(rows.length).toBeGreaterThanOrEqual(4);
+    expect(rows.every(x => x.title.includes("需核对接口"))).toBe(true);
+    expect(filterMarket("女神装置宸玑再构", [])[0]?.price).toBe("30");
+    expect(filterMarket("86TOYS半包胶 T86-ST01", [])[0]?.price).toBe("68");
+    expect(filterMarket("D-house王权素体", [])[0]?.price).toBe("74");
+    expect(filterMarket("宸玑 2.0 XL", [])[0]?.via?.shop).toBe("鱼贩的模玩屋");
+  });
   it("机娘和机甲都在首屏，品类取并集，关键词取交集", () => {
     const first = all.slice(0, 6).map(x => x.category);
     expect(first).toContain("机娘");

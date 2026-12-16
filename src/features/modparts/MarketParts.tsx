@@ -227,6 +227,7 @@ const indexed = catalog().map(product => ({
 
 export function filterMarket(keyword: string, categories: readonly string[]): Product[] {
   const terms = keyword.normalize("NFKC")
+    .replace(/(宸玑研造|宸玑|86toys|龙山金属|d[ -]?house|龙魔改件|龙魔|通用|包胶|王权)/gi, " $1 ")
     .replace(/(第三方|工作室)\s*(?:改件)?/g, " $1 ")
     .replace(/寿屋|壽屋|kotobukiya/gi, " 寿屋 ")
     .replace(/寿屋\s*素体改件/g, "寿屋 身体改件")

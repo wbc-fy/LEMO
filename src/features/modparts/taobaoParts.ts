@@ -5,6 +5,12 @@ export const taobaoParts: Record<string, readonly Offer[]> = {
   "机娘": [
     ["v9bRX20IZtQ7N4KSAANf0te-WkRwwpuQKrgNJXkSZ","D House 第三方素体 适配寿屋女神装置 须佐之男苍炎 1/12","i1/82800238/O1CN013KMW1r1Dd3DnWOWL8_!!82800238.jpg_500x500q90","65","玩模主义商行"],
     ["D48jzOwsDt5Q8PaKdwFQQAsjtn-KaykkBHn5aPMrxbfv","龙魔改件 第三方身体改件 适配寿屋女神装置 玉藻前","i2/2218486895240/O1CN01S2Sd521zxIRFoD6Ka_!!4611686018427385036-0-item_pic.jpg_500x500q90","271","谷金旗舢店企业店"],
+    // 王权有女神装置适配记录，其余为通用改造件，需核对具体机体接口。
+    ["9ZbwNW6cBtODvrDzYVi22RTQt6-xzQZZ4s6YQoaXOJf7","D House 王权 1/12 第三方素体配件包 · 寿屋女神装置","i1/82800238/O1CN01X4KQcdmxoaL17Egm_!!82800238.jpg_500x500q90","74","玩模主义商行"],
+    ["zz5oxxMietaV0JvVpVUvdRcdt4-oMZ778FB8DeaOkqI4","86TOYS × 龙山金属 1/12 半包胶素体 T86-ST01-04AB · 第三方通用，寿屋女神装置需核对接口","i1/385013700/O1CN01lygCbd1dCeLwwWEl9_!!385013700.jpg_500x500q90","68","龙山重工"],
+    ["86w5d7Msnt9NMq5jKAIgKwCbt8-wzQnnOsMj6y8r7Ns8","宸玑研造 1/12 完整素体 I 包胶 · 第三方通用，寿屋女神装置需核对接口","i1/126330677/O1CN01IDP4Ob1Gs7HuDY9FS_!!126330677.jpg_500x500q90","125","模玩地带 人气店铺"],
+    ["mWRDqmXFktJ7oY749jIzzjSot3-nMYPPWFjdnyAYabsZ","宸玑研造 完整素体 2.0 配件包 S / L / XL · 第三方通用，寿屋女神装置需核对接口","i1/2208008562863/O1CN01W57jIyeHbGJ1wqh6_!!2208008562863.png_500x500q90","118","鱼贩的模玩屋"],
+    ["awkDA7zUotMJngk0v3CQQ6ijty-p3j775c26D5qBBNfq7","宸玑研造 1/12 素体再构扩展包 · 第三方通用，寿屋女神装置需核对接口","i1/247770827/O1CN01BS0P9z1Hyoh3NphBi_!!247770827.jpg_500x500q90","30","猫屋nekoya"],
     ["G9JnJj4c8tYk73kRZRCYYncQtJ-Mw0WW4FVyKa2QZNUW","寿屋 女神装置 M.S.G 上身替换套装 肤色 B","i1/84358886/O1CN019fwesS2FVqWHqaWCn_!!84358886.png_500x500q90","28.7","Hpoi正版手办店"],
     ["m97dOvjfktJ7od884YFzAXcot3-4RDrrQF8VZD3DYZh2","寿屋 女神装置 皇巫 脸部配件套装 肤色A 拼装模型","i4/84358886/O1CN01rzCVnN2FVqWQCo4as_!!84358886.png_500x500q90","62.1","Hpoi正版手办店"],
     ["B4NjRBjh6t85Q20rb7ippQSrte-PNzeejCKK2PVPdmC2","三红领域 女神装置15 朱罗 玉藻前 黑九尾 机娘 专用水贴 追加眼","i1/2497090856/O1CN0196nNpR1IC5jzWjjKu_!!2497090856.jpg_500x500q90","10.5","唐球高达改件集合店"],
