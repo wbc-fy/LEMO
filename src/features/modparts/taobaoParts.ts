@@ -5,8 +5,8 @@ type Offer = readonly [token: string, title: string, photo: string, price: strin
 
 export const taobaoParts: Record<string, readonly Offer[]> = {
   "机娘": [
-    ["v9bRX20IZtQ7N4KSAANf0te-WkRwwpuQKrgNJXkSZ","D House 1/12 第三方素体配件包 · 兼容须佐之男苍炎","i1/82800238/O1CN013KMW1r1Dd3DnWOWL8_!!82800238.jpg_500x500q90","65","玩模主义商行","兼容"],
     ["D48jzOwsDt5Q8PaKdwFQQAsjtn-KaykkBHn5aPMrxbfv","龙魔改件 · 寿屋女神装置 玉藻前专用第三方身体改件","i2/2218486895240/O1CN01S2Sd521zxIRFoD6Ka_!!4611686018427385036-0-item_pic.jpg_500x500q90","271","谷金旗舢店企业店","女神装置专用"],
+    ["v9bRX20IZtQ7N4KSAANf0te-WkRwwpuQKrgNJXkSZ","D House 1/12 第三方素体配件包 · 兼容须佐之男苍炎","i1/82800238/O1CN013KMW1r1Dd3DnWOWL8_!!82800238.jpg_500x500q90","65","玩模主义商行","兼容"],
     ["9ZbwNW6cBtODvrDzYVi22RTQt6-xzQZZ4s6YQoaXOJf7","D House 王权 1/12 第三方通用素体配件包","i1/82800238/O1CN01X4KQcdmxoaL17Egm_!!82800238.jpg_500x500q90","74","玩模主义商行","通用"],
     ["zz5oxxMietaV0JvVpVUvdRcdt4-oMZ778FB8DeaOkqI4","86TOYS × 龙山金属 1/12 半包胶素体 T86-ST01-04AB · 第三方通用，需核对接口","i1/385013700/O1CN01lygCbd1dCeLwwWEl9_!!385013700.jpg_500x500q90","68","龙山重工","通用"],
     ["86w5d7Msnt9NMq5jKAIgKwCbt8-wzQnnOsMj6y8r7Ns8","宸玑研造 1/12 完整素体 I 包胶 · 第三方通用，需核对接口","i1/126330677/O1CN01IDP4Ob1Gs7HuDY9FS_!!126330677.jpg_500x500q90","125","模玩地带 人气店铺","通用"],
