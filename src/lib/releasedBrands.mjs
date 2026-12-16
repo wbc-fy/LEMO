@@ -107,5 +107,6 @@ export const releasedBrands = [
   "Welly",
   "X-Transbots",
   "YOLOPARK",
-  "Youtooz"
+  "Youtooz",
+  "大漫匠"
 ];
