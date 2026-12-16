@@ -1,7 +1,7 @@
 import "server-only";
 import { cleanKitField } from "./public-index";
 import { localizedName, foreignTopics } from "./kit-chinese";
-import { publicCovers } from "../publicKitCovers";
+import { allCovers } from "../makerCovers";
 import { listCover } from "../listCover";
 import type { CitationSource } from "./citation-types";
 
@@ -11,7 +11,7 @@ export async function addKitThumbnail(sources: CitationSource[]) {
     (s) => s.section === "小乐推荐" && /^kits\/[a-z0-9]{15}$/.test(s.sourceId),
   );
   if (pick) {
-    const covers: import("../kitPreviews").KitPreviews = await publicCovers();
+    const covers: import("../kitPreviews").KitPreviews = await allCovers();
     const cover = covers[pick.sourceId.slice(5)];
     const identity = cover?.identity;
     if (

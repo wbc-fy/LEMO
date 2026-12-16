@@ -13,6 +13,18 @@ for (const [line, ids] of Object.entries(kotobukiya)) {
 const gunplaNumbers = new Set(["2898622","2845058","2815193","2825364","2836582","2815163","2845053","2780468","2805079","2836519","2794161","2794159","2815148","2773842","2773840","2794142","2783959","2805106","2773826","2773833","2783936","2762140","2773818","2784363","2801712","2773793","2773792","2762148","2762135","2762133","2753047"]);
 
 const lines: Record<string,Record<string,RegExp>> = {
+  "孩之宝":{"Studio Series":/Studio Series/i,"Marvel Legends":/Marvel Legends/i,"Transformers Legacy":/Transformers Legacy/i},
+  "Max Factory":{"figma":/\bfigma\b/i,"PLAMAX":/PLAMAX/i,"POP UP PARADE":/POP UP PARADE/i},
+  "MegaHouse":{"FigUnity":/FigUnity/i,"Look Up":/look\s?up/i},
+  "Medicom Toy":{"MAFEX":/MAFEX/i},
+  "Orange Rouge":{"黏土娃":/Nendoroid Doll/i,"黏土人":/Nendoroid(?! Doll)/i},
+  "SNAA":{"圆桌骑士":/Round Table Knight/i},
+  "Nuke Matrix":{"Cyber Forest":/Cyber Forest/i},
+  "冰感工作室":{"虫系列":/虫系列|蟲系列|VERMIN/i},
+  "Hot Toys":{"MMS":/MM#|\bMMS\b|Movie Masterpiece/i,"TMS":/TM#|\bTMS\b|Television Masterpiece/i},
+  threezero:{"MDLX":/\bMDLX\b/i,"DLX":/\bDLX\b/i,"FigZero":/FigZero/i,"ROBO-DOU":/ROBO-DOU/i,"Premium":/\bPremium\b/i},
+  INART:{"1/6 收藏人偶":/1\/6 收藏人偶|1\/6 Collectible Figure/i,"INART Action":/INART Action/i},
+  "Good Smile":{"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
   "核金重构":{"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
   "和模线":{"超限零点":/超限零点/,"永劫无间":/永劫无间/,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
   "摩动核":{"星甲魂将传":/星甲魂将传|MN[PQ]-XH/,"MNP 拼装":/MNP-XH/,"MNQ 合金":/MNQ-XH/},
@@ -50,6 +62,8 @@ export function kitLines(kit:Product):string[] {
     if (/FRAME ARMS GIRL|机甲少女/i.test(text)) return ["机甲少女"];
     if (/创彩少女庭园|創彩少女庭園|SOUSAISHOJOTEIEN/i.test(text)) return ["创彩少女庭园"];
     if (/HEXA GEAR|六角机牙/i.test(text)) return ["六角机牙"];
+    if (/ARCANADEA|阿尔卡纳蒂亚/i.test(text)) return ["阿尔卡纳蒂亚"];
+    if (/MARUTTOYS/i.test(text)) return ["MARUTTOYS"];
     if (/D-STYLE/i.test(text)) return ["D-STYLE"];
     if (/OSHI WORKS/i.test(text)) return ["OSHI WORKS"];
     if (/Q VILLAGE/i.test(text)) return ["Q VILLAGE"];
