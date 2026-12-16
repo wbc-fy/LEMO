@@ -47,6 +47,16 @@ describe("改件商品目录", () => {
     expect(filterMarket("寿屋肩膀 FG041", [])[0]?.price).toBe("22");
     expect(filterMarket("寿屋身体改件", ["汽车"])).toEqual([]);
   });
+  it("第三方身体改件与原厂件分开检索，不推断打印工艺", () => {
+    const studio = filterMarket("女神装置第三方身体改件", []);
+    expect(studio.map(x => x.title)).toEqual(expect.arrayContaining([
+      expect.stringContaining("D House"), expect.stringContaining("龙魔改件"),
+    ]));
+    expect(studio.every(x => x.title.includes("第三方"))).toBe(true);
+    expect(filterMarket("寿屋 工作室 素体", ["机娘"])).toEqual(studio);
+    expect(filterMarket("D-house 苍炎", [])[0]?.price).toBe("65");
+    expect(filterMarket("龙魔 玉藻前 光固化", [])).toEqual([]);
+  });
   it("机娘和机甲都在首屏，品类取并集，关键词取交集", () => {
     const first = all.slice(0, 6).map(x => x.category);
     expect(first).toContain("机娘");
