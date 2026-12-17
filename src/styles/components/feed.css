@@ -120,28 +120,53 @@
   color: var(--lemo-text-muted);
 }
 
-/* ---------- 首页公告横幅（移动端首屏折叠） ---------- */
-.lm-announce__body {
-  overflow-wrap: anywhere;
+/* 首页公告弹窗，长标题和正文一起滚动，关闭操作始终可见。 */
+.lm-announce {
+  position: fixed;
+  z-index: 91;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - var(--lemo-space-8)));
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-4);
+  padding: var(--lemo-space-3) var(--lemo-space-6) var(--lemo-space-6);
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-lg);
+  box-shadow: var(--lemo-shadow-soft);
+  animation: lm-fade-in 0.2s ease;
 }
-/* 3 行截断里点「展开全文」：视觉 32px，伪元素把热区补到 44px（不额外撑高公告） */
-.lm-announce__toggle {
-  position: relative;
-  align-self: flex-start;
-  border: none;
-  background: none;
+.lm-announce__header {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
   color: var(--lemo-primary);
   font-size: var(--lemo-fs-aux);
-  line-height: 1.5;
-  padding: 0;
-  cursor: pointer;
+  font-weight: 600;
 }
-.lm-announce__toggle::before {
-  content: "";
-  position: absolute;
-  inset: -12px -4px;
+.lm-announce__header .lm-icon-btn {
+  margin-left: auto;
+  margin-right: calc(-1 * var(--lemo-space-3));
+  color: var(--lemo-text-secondary);
 }
-
+.lm-announce__content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.lm-announce__content h2 {
+  margin: 0;
+  font-size: var(--lemo-fs-h2);
+}
+.lm-announce__content p {
+  margin: var(--lemo-space-3) 0 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-body);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.lm-announce__content p:empty { display: none; }
 
 /* 无图笔记用真实标题做封面，预留广告标识区域。 */
 .lm-note-paper {
