@@ -17,6 +17,19 @@ import {
 } from "../agent/providers/types";
 import type { catalogTools } from "./catalog-tools";
 
+// 明确切回某一品番时，即使规划器误判为闲聊，也必须重新取证。
+export function namedReturn(question: string) {
+  const target = question
+    .trim()
+    .match(/^(?:回到|再查|改看|换回)\s*([^，,。！？?]{1,64})[，,。！？?]/)?.[1]
+    ?.trim();
+  return target &&
+    /[a-z]+[- ]?[a-z]*\d+/i.test(target) &&
+    !/和|与|对比|、|以及|还是/.test(target)
+    ? target
+    : undefined;
+}
+
 // 只绑定已经展示并可按 ID 复查的档案；点名新款、切换需求和模糊多选交回规划器。
 export function referencedModels(
   previous: Map<string, string>,
@@ -687,6 +700,17 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
             budgetCny: args?.budgetCny,
             budgetJpy: args?.budgetJpy,
           };
+        }
+        if (
+          !step &&
+          action === "chat" &&
+          available.some((t) => t.name === "search_models")
+        ) {
+          const target = namedReturn(currentQuestion);
+          if (target) {
+            action = "search_models";
+            args = { groups: [{ target }] };
+          }
         }
         // 规划器有时把无预算写成空占位；真实负值、非空非法参数仍交给 schema 拒绝。
         if (

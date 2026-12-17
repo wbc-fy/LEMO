@@ -519,9 +519,13 @@ it("点名成品时品类尾词可拆分，不混用不同品牌、拼装或其�
 });
 
 it("追问按已引用的唯一档案绑定，换款和明确新型号不绑定", async () => {
-  const { referencedModels } = await import(
-    "../../src/lib/knowledge/catalog-planner"
-  );
+  const { referencedModels, namedReturn } =
+    await import("../../src/lib/knowledge/catalog-planner");
+  expect(
+    namedReturn("回到摩动核 MNP-XH03 敖丙普通版，能把刚才的反馈算给它吗？"),
+  ).toBe("摩动核 MNP-XH03 敖丙普通版");
+  expect(namedReturn("回到之前的话题，怎么修桩？")).toBeUndefined();
+  expect(namedReturn("改看AMS-129和AMS-119，有什么区别？")).toBeUndefined();
   const refs = new Map([
     ["前款2", "A"],
     ["上轮首选", "A"],
