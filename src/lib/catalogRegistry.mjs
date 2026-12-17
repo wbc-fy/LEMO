@@ -227,7 +227,10 @@ Nuke Matrix|Nuke Matrix（ヌークマトリックス）`.split("\n").map(line=>
 export const brands = groups.map(row=>row[0]);
 export const normalize = value => value.normalize("NFKC").toLowerCase().replace(/[\s.・_-]+/gu,"");
 const vendors = new Map(groups.flatMap(([name,...aliases])=>[name,...aliases].map(s=>[normalize(s),name])));
-export function manufacturer(value) {
+export function manufacturer(value, page) {
+  // 仅此商品由大漫匠以核金重构品牌发布，其他同店产品仍按原厂商归类。
+  if (page === "https://77figure.com/products/animester-polestars-white-model-kit" &&
+      normalize(value) === "animester") return "核金重构";
   return vendors.get(normalize(value));
 }
 export function catalogSource(url) {

@@ -26,7 +26,7 @@ for(const [key,m] of Object.entries({...makers,catalog:null})){
     const source=catalogSource(kit.sourceUrl);
     const site=m?.site??sources[source]?.[2];
     if(!m&&(!source||!(catalogBrands.includes(kit.brand)||reviewedEdition(kit)||supplementSource(kit.brand,kit.sourceUrl)))) throw Error("目录厂商或来源无效 "+id);
-    if(kit.id!==id||kit.brand!==(m?.brand??manufacturer(item.vendor))||item.site!==site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
+    if(kit.id!==id||kit.brand!==(m?.brand??manufacturer(item.vendor,kit.sourceUrl))||item.site!==site||duplicate(kit,known)) throw Error("厂商或版本冲突 "+id);
     known.push(kit);
     const order=selected.order;
     if(!Array.isArray(order)||order.length<2||order.length>9||new Set(order).size!==order.length) throw Error("选图数量错误 "+id);

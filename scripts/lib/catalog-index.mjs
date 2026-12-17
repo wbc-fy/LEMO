@@ -11,7 +11,8 @@ export function validPhoto(k,url){
 }
 
 export function candidate(k,p){
-  const brand=manufacturer(p.v);
+  const page="https://"+sources[k][0]+"/products/"+p.h;
+  const brand=manufacturer(p.v,page);
   if(!brand||!/^[-\w]+$/.test(p.h)||!p.t||/[<>\n]/.test(p.t)) return;
   if(/(?:decal|face parts|parts case|outfit|spare parts|option set|dress up|replacement|soft vinyl coin bank|keychain|storage|trading card|accessor(?:y|ies)|stand only|plush|keychain|upgrade kit|upgrade set|expansion set|option parts|parts set|body only|head sculpt|outfit set|replacement|weapon set|water slide|display base|light kit|lighting kit|effect parts|face plate|doll clothes|交換用|改造パーツ|特典のみ|素体のみ|武器セット|専用装備|換装パーツ|抱き枕|アクリル|ぬいぐるみ|18禁|成人向|NSFW|hentai|nude|cast.off|18\+)/i.test(p.t)) return;
   const label=p.type+" "+p.t;
@@ -42,7 +43,6 @@ export function candidate(k,p){
   const payment=/^(?:Default Title|(?:全額|予約金|頭金|Deposit|Full Payment)(?:\((?:未定|未知|予約期間限定)\))?|残金\(予約金?支払い(?:済の方専用|後限定)\))$/i;
   const split=p.variants.length>1&&p.variants.some(t=>!payment.test(t.normalize("NFKC").trim()));
   const issue=split?"版本待拆分":scales.length>1?"存在多种比例":photos.length<2?"高清图不足":!Object.keys(info).length?"待补参数":"";
-  const page="https://"+sources[k][0]+"/products/"+p.h;
   return {brand,name,productType:assembled?"拼装":"成品",page,info,photos,issue,k,vendor:p.v};
 }
 
