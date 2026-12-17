@@ -1,3 +1,4 @@
+import { liveGallery } from "./lib/live-gallery.mjs";
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { resolve } from "node:path";
 import { makerDigest } from "../src/lib/makerRelease.ts";
@@ -21,6 +22,7 @@ const base = (
   )
 ).match(/coverDigest = "([a-f0-9]{64})"/)?.[1];
 const all = {
+  ...liveGallery(root),
   ...(await load("makers-" + makerDigest + ".json", makerDigest)),
   ...(await load("catalog-gallery.json", base)),
 };

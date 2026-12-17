@@ -16,12 +16,27 @@ export function reviewPlatform(url: string) {
     return "微博";
   if (/^https:\/\/bbs\.78dm\.net\/forum\/post\/\d+\.html$/.test(url))
     return "78动漫";
+  if (/^https:\/\/gunplapocchi\.com\/[a-z0-9-]{1,100}\/$/.test(url))
+    return "Pocchi";
   return "";
 }
 
 export const observations = [
   "桩位紧（大力金刚指）",
   "组合顺畅",
+  "背包较重，独立站立困难",
+  "背包和侧翼易脱落",
+  "喷口易脱落",
+  "活动受限",
+  "需局部补色",
+  "存在明显拼缝",
+  "拼装顺手",
+  "保持力好",
+  "作者未遇掉件",
+  "水口明显",
+  "关节稳固",
+  "贴纸偏多",
+  "把玩易掉漆",
   "组合略紧",
   "手感偏软（未说明部位）",
   "身体松散",
@@ -44,3 +59,28 @@ export const observations = [
   "断件经历",
   "J4断桩修复教程",
 ];
+
+// 只读有出处的个人观察。缺项保留未知，评测入口和教程不进入体验结论。
+export function experienceEvidence(excerpt: string, question: string) {
+  const entries = [
+    ...excerpt.matchAll(
+      /玩家观察·([^（]{1,24})（([^〔]{1,128})）〔评[a-f0-9]{12}〕/g,
+    ),
+  ];
+  const noStand =
+    /无支架|不用支架|不要支架|不靠支架|裸站|独立站立|自己站稳/.test(question);
+  return entries.map(([, source, labels]) => {
+    const terms = labels.split("、").filter((t) => observations.includes(t));
+    const positives = terms.filter((t) =>
+      /好评|丰富|顺畅|顺手|稳固|保持力好|效果好|未遇/.test(t),
+    );
+    const risks = terms.filter((t) => !positives.includes(t));
+    return {
+      来源: source,
+      优点: positives,
+      风险或局限: risks,
+      与独立站立要求冲突:
+        noStand && risks.some((t) => /站立不稳|独立站立困难/.test(t)),
+    };
+  });
+}

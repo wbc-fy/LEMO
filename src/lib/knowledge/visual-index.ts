@@ -94,8 +94,8 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
   if (!sameEdition(k, identity)) return k;
   const entry = rows[k.id];
   if (entry && typeof entry === "object" && "views" in entry) {
-    const files = [cover.image, ...(cover.gallery ?? [])].map((path) =>
-      path.slice(coverPath.length),
+    const files = [...new Set([cover.image, ...(cover.gallery ?? [])])].map(
+      (path) => path.slice(coverPath.length),
     );
     if (
       !("key" in entry) ||
