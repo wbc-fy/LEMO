@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value, row = "cabinet23") {
+async function store(mode, value, row = "cabinet24") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -259,7 +259,7 @@ function render() {
       : guest
         ? button("leave", "返回我的展柜", "back")
         : button("preview", "预览", "eye") + button("share", "分享", "share") + button("add", "入柜", "add"));
-  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.3　·　体验副本";
+  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.4　·　体验副本";
   hero();
   drawTreasures();
   library();
@@ -288,14 +288,14 @@ function enrich() {
     const [s, t, p] = demo[m.id] || [0, "", null];
     if (!stamp) m.status ??= statuses[s];
     m.tags ??= t.split(" ").filter(Boolean);
-    if (!stamp) m.price ??= p;
+    if (!stamp && !m.copies) m.price ??= p;
   }
 }
 const brand = (m) => m.meta.split("·")[0].trim();
 function matches(m, chosen) {
   const tags = m.tags || [];
   if (tab === 0) {
-    const fields = [[m.status], [brand(m)], tags];
+    const fields = [m.copies?.map((b) => b.status) || [m.status], [brand(m)], tags];
     if (
       fields.some((values, i) => {
         const group = chosen.filter((v) => v.group === i);
@@ -304,7 +304,7 @@ function matches(m, chosen) {
     )
       return false;
   }
-  return [m.name, m.meta, ...tags, guest ? "" : m.status]
+  return [m.name, m.meta, ...tags, guest ? "" : boxLabel(m)]
     .join(" ")
     .toLowerCase()
     .includes(query.trim().toLowerCase());
@@ -378,7 +378,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".cabinet23.browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".cabinet24.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -387,7 +387,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".cabinet23.browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".cabinet24.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -431,6 +431,8 @@ function toolbar() {
           )
           .join("")
       : "";
+  if (!guest && tab === 0 && filters.some((f) => f.group === 0 && f.value === statuses[2]))
+    $("#applied").insertAdjacentHTML("beforeend", button("drawBuild", "今天拼什么", "grid"));
   if (searching) {
     const input = $("#query");
     input.oninput = () => {
@@ -452,7 +454,7 @@ function metadata(m) {
     esc(m.meta) +
     (m.boxes > 1 ? " · " + m.boxes + " 盒" : "") +
     ' <span class="status">' +
-    esc(m.status) +
+    esc(boxLabel(m)) +
     "</span>" +
     price
   );
@@ -566,11 +568,12 @@ function detail(id) {
       esc(m.name) +
       '</h3><p class="muted">' +
       esc(m.meta) +
-      (!guest && m.status ? " · " + esc(m.status) : "") +
+      (!guest && m.status ? " · " + esc(boxLabel(m)) : "") +
       (m.boxes > 1 ? " · " + m.boxes + " 盒" : "") +
-      (tools && m.price != null ? " · 入手价 ¥" + m.price : "") +
+      (tools && m.price != null ? (m.boxes > 1 ? " · 已录合计 ¥" : " · 入手价 ¥") + m.price : "") +
       (m.tags?.length ? "<br>" + esc(m.tags.join(" · ")) : "") +
       "</p>" +
+      archiveBlock(m) +
       storyBlock(m) +
       (m.kitId && byKit.has(m.kitId)
         ? button(
@@ -756,7 +759,7 @@ function share() {
           button(act, '<span class="grow">' + text + "</span>" + icon("right"), key, 'class="line"'),
         )
         .join("") +
-      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片、上台作品的展示图和已公开的故事和配图。私密故事、入手价与心愿单不会导出。</p>',
+      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片、上台作品的展示图和已公开的故事、配图和制作日志。私密日志、入手价、渠道、备注与心愿单不会导出。</p>',
   );
 }
 function download(blob, ext, name = cabinet.name) {
@@ -776,6 +779,9 @@ function exportViewer() {
   delete copy.wishes;
   guestCatalog(doc, copy);
   for (const m of copy.items) {
+    const shared = publicBuilds(m);
+    if (shared.length) m.sharedBuilds = shared;
+    delete m.copies;
     delete m.status;
     delete m.price;
     if (!m.published) {
@@ -836,6 +842,7 @@ function resetList() {
   library();
 }
 const actions = {
+  ...workshopActions,
   ...batchActions,
   ...museumActions,
   ...albumActions,
@@ -1130,6 +1137,7 @@ window.addEventListener("resize", () => {
     try {
       cabinet =
         (await store("readonly")) ||
+        (await store("readonly", undefined, "cabinet23")) ||
         (await store("readonly", undefined, "museum22-polish")) ||
         (await store("readonly", undefined, "museum22")) ||
         (await store("readonly", undefined, "catalog-preview")) ||
