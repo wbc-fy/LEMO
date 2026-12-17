@@ -127,5 +127,9 @@ export const releasedBrands = [
   "壹理创玩",
   "伊达斯科技",
   "万象聚变",
-  "NUMBER 57"
+  "NUMBER 57",
+  "ZZA Model",
+  "铭匠传",
+  "小T",
+  "Sunday Hobby"
 ];
