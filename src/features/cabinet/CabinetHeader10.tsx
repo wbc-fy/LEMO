@@ -122,7 +122,7 @@ export default function CabinetHeader10({
                 <IconGallery size={19} />海报工坊
               </button>
             )}
-            {add && <p className={s.hint}>展台顺序仅保存在本机，公开链接按默认顺序展示。</p>}
+            {add && <p className={s.hint}>{location.protocol === "file:" ? "离线副本仅供预览，选择不会对外公开。" : "访客可看到展台上的作品与顺序，入手价和私人备注仅自己可见。"}</p>}
           </div>
         </Sheet>
       )}

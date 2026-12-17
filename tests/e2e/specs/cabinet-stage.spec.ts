@@ -1,5 +1,5 @@
 import { test, expect } from "../support/fixtures";
-import { loginAs, state } from "../support/helpers";
+import { loginAs, logout, state } from "../support/helpers";
 
 test("展台预览、入柜和单件海报切换", async ({ page }) => {
   const broken: string[] = [];
@@ -252,6 +252,7 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(expand).toBeVisible();
   await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
   await page.keyboard.press("Escape");
+  await logout(page);
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
   const tabs = page.getByRole("tablist", { name: "展柜分区" });
@@ -262,7 +263,10 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(cardButton).not.toHaveAttribute("aria-keyshortcuts", "Shift+F10");
   await cardButton.dispatchEvent("contextmenu", { button: 2 });
   await expect(quickMenu).toHaveCount(0);
-  await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
+  await expect(banner.getByRole("heading")).toHaveText("巡检机");
+  await page.screenshot({ path: "e2e-artifacts/cabinet-visitor.png", animations: "disabled" });
+  await expect(banner.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "从展台撤下" })).toHaveCount(0);
   const title = await banner.getByRole("heading").innerText();
   await sorting.click();
   await expect(sortPanel).toBeVisible();

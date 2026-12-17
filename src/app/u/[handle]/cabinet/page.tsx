@@ -11,7 +11,7 @@
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+import { getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
 
 interface Props {
   params: Promise<{ handle: string }>;
@@ -22,11 +22,12 @@ export default async function PublicCabinetPage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [modelsPage, virtualPage, setsPage, notes] = await Promise.all([
+  const [modelsPage, virtualPage, setsPage, notes, stage] = await Promise.all([
     getOwnedModelsPage(user.id, 1, 24),
     getVirtualCollectiblesPage(user.id, 1, 12),
     getCollectionSetsPage(user.handle, 1, 12),
     getPostsByAuthor(user.id),
+    getCabinetStage(user.id),
   ]);
   /* 获赞合计：概念图头部有这一项，用帖子获赞聚合（与公开主页同一口径） */
   const likes = notes.reduce((sum, note) => sum + (note.likes ?? 0), 0);
@@ -37,6 +38,7 @@ export default async function PublicCabinetPage({ params }: Props) {
       <div className="lm-page">
         <CabinetView
           mode="public"
+          initialStage={stage}
           owner={user}
           initialModels={modelsPage.items}
           initialVirtual={virtualPage.items}
