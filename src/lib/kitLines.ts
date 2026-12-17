@@ -72,7 +72,7 @@ const lines: Record<string,Record<string,RegExp>> = {
   threezero:{"MDLX":/\bMDLX\b/i,"DLX":/\bDLX\b/i,"FigZero":/FigZero/i,"ROBO-DOU":/ROBO-DOU/i,"Premium":/\bPremium\b/i},
   INART:{"1/6 收藏人偶":/1\/6 收藏人偶|1\/6 Collectible Figure/i,"INART Action":/INART Action/i},
   "Good Smile":{"figma":/\bfigma\b/i,"THE合体":/THE\s*合体|THE GATTAI/i,"HELLO! GOOD SMILE":/HELLO! GOOD SMILE/i,"G.S. Collection":/G\.S\. Collection/i,"PLAMATEA":/PLAMATEA/i,"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
-  "核金重构":{"紫微星":/紫微星|紫薇星|Polestars?/i,"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
+  "核金重构":{"交错战线":/交错战线/,"紫微星":/紫微星|紫薇星|Polestars?/i,"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
   "和模线":{"猫狗特攻队":/猫狗特攻队|Meow! Woof! Secret Service/i,"极速猎手":/极速猎手|Speed Hunter|スピード ハンター/i,"无限夺体":/无限夺体|無限奪体/i,"十二神将":/十二神将|十二神將/i,"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
   "摩动核":{"星烁级":/星烁级|SP-XH/i,"迅勇级":/迅勇[级級]|BV-XH/i,"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
   "酋长大陆":{"超动骑兵":/超动骑兵|维吉兰特|斯塔格/,"锋狼":/锋狼|Fenrir-[AS]/i,"异人":/异人/,"三分钟计划":/三分钟计划|巫术师|3\s*min project/i},

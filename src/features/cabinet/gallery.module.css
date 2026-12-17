@@ -6,7 +6,12 @@
   padding: 0;
   font: inherit;
 }
+.panel {
+  /* 空结果也留出足够的滚动范围，避免浏览器把分区栏挤回展台。 */
+  min-block-size: calc(100dvh - var(--lemo-header-h) - 48px);
+}
 .gallery {
+  overflow-anchor: none;
   min-width: 0;
   color: var(--lemo-text);
 }
@@ -188,8 +193,15 @@
   border-bottom: 1px solid var(--lemo-border);
 }
 .tabs {
-  gap: clamp(16px, 3vw, 50px);
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding-inline: 3%;
+  gap: 0;
+  justify-items: stretch;
 }
+.tabs button {justify-content:center;}
+.tabs button[aria-selected="true"]::after {max-width:4em;margin:auto;}
 .tabs button {
   display: flex;
   align-items: baseline;
@@ -728,3 +740,10 @@
   .dock [data-browse] ~ div { grid-column: 1 / -1; }
   .caption h1 { margin-block: var(--lemo-space-2); }
 }
+
+.bar{position:relative;z-index:1;align-items:flex-start}
+.identity .name,.expandArt{background:none;border:0;border-radius:0;padding:0;color:inherit;font:inherit;text-shadow:inherit;display:flex;align-items:center;gap:7px;cursor:pointer;max-width:100%}
+.name svg{flex:none}
+.identity .intro{color:#fff;font-size:13px;line-height:19px}
+.expandArt{justify-content:center;min-height:44px;min-width:44px;filter:drop-shadow(0 1px 3px #0006)}
+@media(max-width:959px){.expandArt{margin-right:-10px}.identity .intro{font-size:12px}}

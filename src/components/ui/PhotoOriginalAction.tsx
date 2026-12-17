@@ -18,24 +18,26 @@ interface PhotoOriginalActionProps {
   onOpen: () => void;
   /** 无障碍名（默认「查看原图」；多图时可带上第几张） */
   label?: string;
+  textOnly?: boolean;
 }
 
 export default function PhotoOriginalAction({
   onOpen,
   label = "查看原图",
+  textOnly = false,
 }: PhotoOriginalActionProps) {
   return (
     <button
       type="button"
       className="lm-photo-zoom"
       aria-label={label}
-      title={label}
+      title={textOnly ? undefined : label}
       onClick={(e) => {
         e.stopPropagation();
         onOpen();
       }}
     >
-      <IconSearch size={15} strokeWidth={2} />
+      {!textOnly && <IconSearch size={15} strokeWidth={2} />}
       <span>原图</span>
     </button>
   );

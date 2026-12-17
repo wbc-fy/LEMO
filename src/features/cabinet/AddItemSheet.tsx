@@ -26,7 +26,7 @@
  *   zod 契约只管文本字段；formSchemas 同步删键，旧草稿携带该键被 zod strip 无害）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { IconChevronRight, IconGallery } from "@/components/ui/Icons";
 import styles from "./entry.module.css";
@@ -48,6 +48,8 @@ import useDraftForm from "@/lib/useDraftForm";
 import { clamp, uid } from "@/lib/utils";
 import { remember, type Settings } from "./poster";
 import { Showcase } from "./Showcase";
+import {JournalContext} from "./Journal";
+import {BatchEntry} from "./Series";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
@@ -59,6 +61,7 @@ interface AddItemSheetProps {
   onClose: () => void;
   ownerId: string;
   initialKit?: Kit;
+  protectedBoxes?:number;
   author?: string;
   /** 保存成功后回调（父组件把新藏品插入列表，模拟后端返回） */
   onAdded: (model: OwnedModel) => void;
@@ -102,7 +105,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
   const {
@@ -117,6 +120,16 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
     defaultValues: ADD_ITEM_DEFAULT,
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
+  const journal=useContext(JournalContext);
+  const [labels,setLabels]=useState("");
+  useEffect(()=>{
+    if(open)setLabels(editModel?journal?.state.tags[editModel.id]?.join(" ")??"":"");
+  },[open,editModel?.id,journal?.ready]);
+  function saveLabels(id:string){
+    if(!journal?.own)return;
+    const tags=[...new Set(labels.split(/[\s,，]+/).map(v=>v.replace(/^#+/,"")).filter(Boolean))];
+    if(tags.length||journal.state.tags[id]) journal.save({tags:{...journal.state.tags,[id]:tags}});
+  }
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
@@ -228,6 +241,13 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
     // 入手价格（选填）：清空输入经 valueAsNumber 为 NaN，归一为未填
     const price = typeof data.price === "number" && !Number.isNaN(data.price) ? data.price : undefined;
     try {
+      if(isEdit && boxes<protectedBoxes){
+        toast.show("已记录分盒档案，请在藏品档案中确认移除对应盒子，以免误删日志","info");
+        return;
+      }
+      // 独立演示环境没有附件服务器，在本地保留编辑器选中的图片与封面。
+      const previews=apiConfig.backend==="mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW==="1" && photos.touched?
+        {photos:photos.entries.map(e=>({filename:e.key,url:e.src,urlLg:e.src,urlFull:e.src})),cover:{...cover,url:entry?.src,photo:entry?.key}}:{};
       if (isEdit && editModel) {
         // 编辑：保留 id/ownerId/addedAt/progress/buildLog 等，只改表单可编辑字段
         const updated: OwnedModel = {
@@ -243,15 +263,17 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
           price,
           note: data.note || undefined, // zod 契约已 trim
           craftNote: data.craftNote || undefined,
+          ...previews,
         };
         // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
         const edit = photos.buildEdit();
         const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null);
+        saveLabels(saved.id);
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        const previewOnly = apiConfig.backend === "mock" && entry?.kind === "new";
+        const previewOnly = apiConfig.backend === "mock" && !previews.photos && entry?.kind === "new";
         toast.show(previewOnly ? "照片仅在当前页面预览" : "藏品已更新");
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         onUpdated?.(previewOnly ? { ...saved, cover: { ...saved.cover, url: entry.src } } : saved);
@@ -272,11 +294,13 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
           price,
           note: data.note || undefined,
           craftNote: data.craftNote || undefined,
+          ...previews,
         };
         const files = photos.entries
           .filter((e) => e.kind === "new" && e.file)
           .map((e) => e.file as File);
         const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
+        saveLabels(saved.id);
         await syncTags(saved.id, data);
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
@@ -315,6 +339,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
           finishPicking();
         }} />}
       <div className={styles.fields} hidden={picking}>
+        {!isEdit && !initialKit && <BatchEntry close={onClose}/>}
         {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
         <MultiPhotoPicker
           cabinet
@@ -409,6 +434,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
                 />
                 {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
               </div>
+              {journal?.own&&journal.ready&&<label className="lm-field__label">自定义标签（访客可见）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
               {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>

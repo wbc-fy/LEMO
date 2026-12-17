@@ -19,14 +19,17 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
+import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
-import { storageGet } from "@/lib/utils";
+import { saveCabinetStage } from "@/lib/api";
+import { storageSet, storageGet } from "@/lib/utils";
 import { featuredIds, featuredKey } from "./featured";
 import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
@@ -34,11 +37,14 @@ import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
 import BrowseTools from "./BrowseTools";
 import PhysicalSection from "./PhysicalSection";
-import SetsSection from "./SetsSection";
+import {Shelves} from "./Themes";
 import useCabinetData from "./useCabinetData";
-import VirtualSection from "./VirtualSection";
+
 
 interface CabinetViewProps {
+  references?: (OwnedModel|VirtualCollectible)[];
+  publicJournal?: Partial<Journal>;
+  leavePreview?: () => void;
   initialStage?: OwnedModel[];
   mode: "own" | "public";
   owner: User;
@@ -66,20 +72,61 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
-export default function CabinetView({ mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
-  const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
+export default function CabinetView({ references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+  const journal=useJournal(owner.id,mode==="own",!!leavePreview,publicJournal);
+  const [preview,setPreview]=useState(false);
+  const backY=useRef(0);
+  useLayoutEffect(()=>{
+    if(!preview && backY.current){
+      window.scrollTo({top:backY.current,behavior:"instant"});
+      backY.current=0;
+    }
+  },[preview]);
+  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
   const [studio, setStudio] = useState("");
   // 访客筛选只修改分页列表，首屏作品及海报始终使用原来的展台。
   const own = mode === "own";
+  const gallery = useRef<HTMLDivElement>(null);
+  const depths = useRef(new Map<string, number>());
+  const pendingDepth = useRef<number | undefined>(undefined);
+
+  // 未吸顶时共享当前视角，吸顶后分别记住各列表在分区栏下滚过的距离。
+  function stickyDepth() {
+    const dock = gallery.current?.querySelector<HTMLElement>("[data-cabinet-dock]");
+    const panel = gallery.current?.querySelector<HTMLElement>("[data-active-panel]");
+    if (!dock || !panel) return -1;
+    const style = getComputedStyle(dock);
+    const rect = dock.getBoundingClientRect();
+    if (rect.top > parseFloat(style.top) + 1) return -1;
+    return Math.max(0, rect.bottom + parseFloat(style.marginBottom) - panel.getBoundingClientRect().top);
+  }
+
+  function changeSection(next: string) {
+    if (next === data.section) return;
+    const depth = stickyDepth();
+    if (depth >= 0) depths.current.set(data.section, depth);
+    else depths.current.delete(data.section);
+    pendingDepth.current = depth >= 0 ? depths.current.get(next) : undefined;
+    data.setSection(next);
+  }
+
+  useLayoutEffect(() => {
+    const target = pendingDepth.current;
+    pendingDepth.current = undefined;
+    if (target === undefined) return;
+    const current = stickyDepth();
+    if (current >= 0 && Math.abs(target - current) > 1)
+      window.scrollBy({ top: target - current, behavior: "instant" });
+  }, [data.section]);
   const extra = initialStage.filter(m => !initialModels.some(item => item.id === m.id));
   const exhibits = own ? data.models : [...initialModels, ...extra];
   const preferenceKey = own ? featuredKey(owner.id) : "";
   const [pins, setPins] = useState(() => initialStage.map(m => m.id));
   useEffect(() => {
     // 仅文件副本模拟保存。线上不自动公开此前只存在浏览器里的选择。
-    if (own && location.protocol === "file:") setPins(storageGet<string[]>(preferenceKey, []));
+    if (own && (location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock")) setPins(storageGet<string[]>(preferenceKey, []));
   }, [own, preferenceKey]);
   const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
 
@@ -101,7 +148,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
        （见 lib/cabinetAddIntent.ts）；
      - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
-    if (mode !== "own") return;
+    if (mode !== "own" || preview) return;
     const openRequestedAdd = () => {
       setStudio("");
       openAddNew();
@@ -123,14 +170,28 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
       window.removeEventListener("hashchange", openFromHash);
       window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
     };
-  }, [mode, openAddNew]);
+  }, [mode, openAddNew, preview]);
 
+  async function updateStage(next:string[]) {
+    if(!own)throw Error("只读展柜");
+    if(process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock"||location.protocol==="file:"){
+      if(!storageSet(preferenceKey,next)) throw Error("无法保存");
+    } else await saveCabinetStage(owner.id,ids,next);
+    setPins(next);
+  }
+  if(own && preview) return <CabinetView mode="public" owner={owner} likes={likes}
+    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id)??[])}
+    initialModels={data.models.map(({price,note,buildLog,...m})=>m)}
+    initialSets={data.sets.filter(s=>s.isPublic)} initialVirtual={data.virtual}/>;
   return (
-    <div className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
-        toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
-          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
+        preview={own?()=>{if(journal.status!=="local"){window.location.assign("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
+        leavePreview={leavePreview}
+        treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
+        toolbar={data.totalBoxes > 0 ? (
+          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
         ids={ids}
         preferenceKey={preferenceKey}
@@ -141,12 +202,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
         onShare={data.onShare}
-        onSection={(next) => {
-          if (next === data.section) return;
-          data.setSection(next);
-          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-        }}
+        onSection={changeSection}
       />
 
       {studio && (
@@ -158,7 +214,8 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
       )}
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
-      <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+      <div className={styles.panel} data-active-panel={data.section === "physical" ? "" : undefined} style={{ display: data.section === "physical" ? "flow-root" : "none" }}>
+        {own && data.filters.statuses.includes("stash") && <NextBuild/>}
         <PhysicalSection
           featured={own ? ids : []}
           onAddPhoto={mode === "own" ? data.onEditModel : undefined}
@@ -169,25 +226,12 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         />
         <LoadMore kind="models" data={data} />
       </div>
-      <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
-        <VirtualSection
-          virtual={data.virtual}
-          gridClass={data.gridClass}
-          layout={data.layout}
-          canEdit={own}
-          onCoverChanged={data.onVirtualUpdated}
-        />
+      <div className={styles.panel} data-active-panel={data.section === "virtual" ? "" : undefined} style={{ display: data.section === "virtual" ? "flow-root" : "none" }}>
+        <Shelves virtual library={data.section==="virtual" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>
         <LoadMore kind="virtual" data={data} />
       </div>
-      <div style={{ display: data.section === "sets" ? "block" : "none" }}>
-        <SetsSection
-          mode={mode}
-          sets={data.sets}
-          onOpenEditor={(set: CollectionSet | null) => {
-            data.setEditingSet(set);
-            data.setEditorOpen(true);
-          }}
-        />
+      <div className={styles.panel} data-active-panel={data.section === "sets" ? "" : undefined} style={{ display: data.section === "sets" ? "flow-root" : "none" }}>
+        <Shelves library={data.section==="sets" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>
         <LoadMore kind="sets" data={data} />
       </div>
 
@@ -219,6 +263,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
             ownerId={owner.id}
             author={owner.name}
             onAdded={data.onAdded}
+            protectedBoxes={data.editingModel?journal.state.boxes[data.editingModel.id]?.length:0}
             editModel={data.editingModel}
             onUpdated={data.onUpdated}
           />
@@ -235,6 +280,6 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
             onSaved={data.onSetSaved}
           />
       ) : null}
-    </div>
+    </div></JournalContext.Provider>
   );
 }

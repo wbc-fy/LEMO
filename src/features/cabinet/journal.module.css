@@ -1,0 +1,320 @@
+.body,
+.treasures {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  color: var(--lemo-text);
+  font-size: 14px;
+  min-width: 0;
+  padding-block: 12px;
+}
+.body h2,
+.body h3,
+.treasures h3,
+.body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.body h3,
+.treasures h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.body p {
+  white-space: pre-wrap;
+  line-height: 1.85;
+}
+.body button,
+.treasures button,
+.action,
+.line {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+.body button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.body button[aria-pressed="true"]:not(.tile),
+.sticky button:last-child {
+  color: var(--lemo-primary);
+}
+.row,
+.line,
+.sticky,
+.head,
+.facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.body small,
+.treasures small,
+.line small {
+  font-size: 12px;
+  color: var(--lemo-text-secondary);
+  font-weight: 400;
+  display: block;
+  line-height: 1.6;
+}
+.line,
+.body .line {
+  display: flex;
+  width: 100%;
+  min-height: 57px;
+  border-bottom: 1px solid var(--lemo-border);
+  justify-content: flex-start;
+  padding: 8px 0;
+}
+.line > :last-child {
+  margin-left: auto;
+}
+.line span,
+.line small {
+  margin-left: auto;
+}
+.line div small {
+  margin-top: 5px;
+}
+.head {
+  justify-content: flex-start;
+}
+.thumb,
+.head img {
+  width: 64px;
+  height: 64px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.pair,
+.guides,
+.trio,
+.products,
+.stats,
+.facets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.trio,
+.products,
+.stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats {
+  padding: 15px 0;
+  text-align: center;
+  border-block: 1px solid var(--lemo-border);
+}
+.stats b {
+  font-size: 22px;
+}
+.stats small {
+  margin-top: 6px;
+}
+.facts > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--lemo-border);
+  overflow-wrap: anywhere;
+}
+.body label:not(.action) {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.body :global(.lm-choice) {
+  border-bottom: 1px solid var(--lemo-border);
+  padding: 6px 0;
+  min-width: 0;
+  width: 100%;
+  justify-content: space-between;
+}
+.body :global(.lm-input) {
+  min-width: 0;
+  width: 100%;
+}
+.body .timeline {
+  display: block;
+  text-align: left;
+  border-left: 1px solid var(--lemo-border);
+  padding-left: 16px;
+}
+.timeline p {
+  margin: 8px 0;
+}
+.art {
+  width: 100%;
+  max-height: 42dvh;
+  object-fit: contain;
+  display: block;
+  background: #f6f6f8;
+  border-radius: 5px;
+}
+.treasures {
+  border-bottom: 1px solid var(--lemo-border);
+  margin: 0 0 10px;
+  gap: 5px;
+}
+.trio button,
+.guides button,
+.products button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.trio div,
+.guide {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  aspect-ratio: 1.65;
+  background: #16181f;
+}
+.trio div:after,
+.guide:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 50%, #0009);
+}
+.trio img,
+.guide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.trio small,
+.guide b,
+.guide small {
+  position: absolute;
+  z-index: 1;
+  left: 9px;
+  bottom: 6px;
+  color: white;
+}
+.trio b {
+  display: block;
+  margin-top: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guide {
+  aspect-ratio: 3.5;
+}
+.guide img {
+  width: 75%;
+  margin-left: 25%;
+  mask-image: linear-gradient(90deg, transparent, black 65%);
+}
+.guide small {
+  bottom: 31px;
+}
+.meter > div:last-child {
+  background: var(--lemo-border);
+  height: 3px;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--lemo-primary);
+}
+.meter .row {
+  padding: 7px 0;
+  font-size: 12px;
+}
+.body .tile {
+  aspect-ratio: 1;
+  position: relative;
+  overflow: hidden;
+  background: #f4f5f7;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+}
+.tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  position: absolute;
+}
+.tile[aria-pressed="true"] {
+  outline: 2px solid var(--lemo-primary);
+  outline-offset: -2px;
+}
+.tile i {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: var(--lemo-primary);
+  color: white;
+  border-radius: 3px;
+  display: flex;
+}
+.products .productName {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 0;
+  height: 3em;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.sticky {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: white;
+  border-top: 1px solid var(--lemo-border);
+  z-index: 2;
+}
+@media (max-width: 700px) {
+  .row,
+  .trio,
+  .guides,
+  .products {
+    gap: 9px;
+  }
+  .trio div {
+    aspect-ratio: 1.22;
+  }
+  .trio b,
+  .row button {
+    font-size: 13px;
+  }
+  .guide {
+    aspect-ratio: 1.5;
+  }
+  .body {
+    gap: 11px;
+  }
+  .guide small {
+    left: 10px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+}
+
+.body :is(input:not([type=range]):not([type=file]),textarea):not(:global(.lm-input)) {
+  appearance:none;width:100%;min-width:0;padding:10px 0;border:0;border-bottom:1px solid var(--lemo-border);border-radius:0;font:inherit;font-size:15px;background:none;color:inherit
+}
+.body input[type=search]::-webkit-search-cancel-button { appearance:none }
+.body :is(input,textarea):focus-visible{outline-color:var(--lemo-primary)}

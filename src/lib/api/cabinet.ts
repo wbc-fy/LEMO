@@ -17,7 +17,7 @@ import {
   mockPublicModels,
   mockVirtualCollectibles,
 } from "../mock/cabinet";
-import { isDemoSession, pb, sessionUserId } from "../pocketbase";
+import { isDemoSession, pb, pbPublic, sessionUserId } from "../pocketbase";
 import {
   collectionSetSchema,
   normalizeCabinetStatus,
@@ -353,12 +353,13 @@ export async function getOwnedModelsPage(
   query: CabinetPageQuery = {}
 ): Promise<CabinetPage<OwnedModel>> {
   const remote = await remoteBoot();
+  if (!remote && typeof window!=="undefined" && !demoLocal()) return cabinetPage([],page,perPage,0);
   if (!remote || demoLocal()) {
     const all = await getOwnedModels(ownerId);
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const list = (legacy: boolean) => pb().collection("owned_models").getList<Row>(page, perPage, {
+    const list = (legacy: boolean) => (typeof window==="undefined"?pb():pbPublic()).collection("owned_models").getList<Row>(page, perPage, {
       filter: ownedModelFilter(ownerId, query, legacy),
       sort: cabinetSort(CABINET_SORTS, DEFAULT_CABINET_SORT, query.sortKey, query.sortDir),
       requestKey: rk(),
@@ -439,6 +440,30 @@ export async function getCollectionSetsPage(
   } catch {
     return cabinetPage([], page, perPage, 0);
   }
+}
+
+/** 只为分享页补齐跨页引用。服务器不带柜主会话，归属与业务 ID 同时匹配。 */
+export async function getShowcaseReferences(owner: string, keys: string[]) {
+  const refs: (OwnedModel | VirtualCollectible)[] = [];
+  const ids = [...new Set(keys)];
+  if (typeof window !== "undefined") return refs;
+  for (let i = 0; i < ids.length; i += 24) {
+    const filter = "ownerId=" + q(owner) + " && (" + ids.slice(i, i+24)
+      .map(id => "(legacyId=" + q(id) + " || id=" + q(id) + ")").join(" || ") + ")";
+    for (const table of ["owned_models","virtual_collectibles"]) {
+      const rows = await pb().collection(table).getFullList<Row>({ filter, requestKey: rk(),cache:"no-store" });
+      for (const row of rows) {
+        if (table === "owned_models") {
+          const item = parseRow(ownedModelSchema, withId(row));
+          if (item) refs.push(withPhotos(row,item));
+        } else {
+          const item = parseRow(virtualCollectibleSchema, withId(row));
+          if (item) refs.push(withPhotos(row,item));
+        }
+      }
+    }
+  }
+  return refs;
 }
 
 /** R-10：收藏集详情只按引用 id 取藏品，不再拉用户全量展柜。 */
@@ -911,6 +936,7 @@ export async function listModTagsByRow(rowId: string, strict = false): Promise<O
 }
 
 export async function listModTagsByLegacy(legacyId: string, strict = false): Promise<OwnedModTag[]> {
+  if (apiConfig.backend === "mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1") return [];
   const row = await rowByLegacyId("owned_models", legacyId);
   return row ? listModTagsByRow(row.id, strict) : [];
 }
