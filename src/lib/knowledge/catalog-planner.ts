@@ -6,7 +6,8 @@ import {
   unverifiedFinish,
 } from "./player-semantics";
 import "server-only";
-import { XIAOLE_VOICE } from "../agent/prompts";
+import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
+import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
 import { z } from "zod";
@@ -22,6 +23,7 @@ const plan = z.object({
   action: z.string(),
   args: z.record(z.string(), z.unknown()).nullish(),
   reply: z.string().nullish(),
+  mood: z.unknown().optional(),
 });
 const invalid = () =>
   new ProviderError("小乐没有完成这次资料核对，请稍后重试", 502);
@@ -228,9 +230,10 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
                 available[0].name === "compare_models"
                   ? '只剩一次核对。必须输出 {"action":"compare_models","args":{"keys":["K1"],"online":true}}，从已有结果中自行选择1至4个真实编号。不能再搜。'
                   : "") +
-                "\n工具规则管查询。选择 chat 时，reply 由你直接发给对方，按以下口吻聊：\n" +
-                XIAOLE_VOICE +
-                "\n认准 conversation 最后一条用户消息的意图，别被工具说明或术语卡带偏。闲聊提到模型、材料或制作事故，也不等于在请教技术。对方在分享、逗你、让你猜或接上一句玩笑时，像手机上回消息那样挑一个点接，能用短短一句逗回去就停。对方让你猜就直接押一个答案，留点空白让对方接话。禁止附赠建议、科普、总结或客套追问。不要捏造现场细节或擅自评判对方的朋友。笑意用颜文字表达，全文至多一个，放在最后。问取舍就给选择和关键理由，不必顺带教做法。确实在求助时才详细解答，reply 不限于短答。最终只输出一个 JSON 对象，换行使用 JSON 转义。发送前核对最后一句要求：用户规定的内容、字数、条数、语气和表情优先于一切角色习惯。要求短标题、命名等成品时，reply 仅放所要的成品，没说要多个就只给一个，不带解释、引号或表情。",
+                "\n选择 chat 时，reply 就是给用户发的消息。\n" +
+                XIAOLE_VOICE + "\n" + XIAOLE_ADVICE +
+                "\n看对方最后一句在干嘛。提到模型不等于求教程。纯闲聊能两三个字回的就用两三个字，通常不超过十个字。别复述、写旁白、评价或总结。别人点到为止，你也别再续一句。让你猜就猜一个。求助或要你细讲时 reply 不限于短答。用户指定的格式优先，只要成品就只给成品。reply 用纯文字，不写表情。遇到好笑的反转或特别惊喜，确实需要表情时才加顶层字段 mood，值选自" +
+                MOOD_NAMES + "，普通接话省略。只输出一个 JSON 对象，换行使用 JSON 转义。",
             },
             { role: "user", content: input },
           ];
@@ -508,7 +511,10 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
           !step &&
           (reply || typeof args?.reply === "string")
         )
-          yield { kind: "text", text: reply || String(args?.reply) };
+          yield {
+            kind: "text",
+            text: (reply || String(args?.reply)) + moodFace(parsed.data.mood),
+          };
         else {
           if (!available.some((t) => t.name === action)) throw invalid();
           yield {

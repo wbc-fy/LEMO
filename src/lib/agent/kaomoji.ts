@@ -1,4 +1,4 @@
-/** 模型按当下语气选用。只在最近用过同一个表情时，才从同组换一个。 */
+/** 模型按当下语气选用。默认留白，近期已用过的同类表情可换款。 */
 const moods: Record<string, readonly string[]> = {
   忍笑: ["(๑´ლ`๑)", "(≧艸≦*)", "(つ≧▽≦)"],
   得意: ["( •̀ ω •́ ✧)", "(๑•̀ㅂ•́و✧)", "(￣︶￣*)"],
@@ -12,20 +12,27 @@ const moods: Record<string, readonly string[]> = {
 };
 
 export const KAOMOJI_LIST = Object.values(moods).flat();
-export const KAOMOJI_GUIDE = Object.entries(moods)
-  .map(([mood, faces]) => mood + " " + faces.join(" "))
-  .join("，");
+// 直答仅提供可选情绪，不向模型展示一长串可模仿的符号。
+export const MOOD_NAMES = Object.keys(moods).join("、");
+
+export function moodFace(mood: unknown) {
+  if (typeof mood !== "string" || !Object.hasOwn(moods, mood)) return "";
+  const faces = moods[mood];
+  return faces[Math.floor(Math.random() * faces.length)];
+}
 
 export function variedFace(face: string, recent: readonly string[]) {
   if (!face || !recent.length) return face;
+  // 让表情之间至少留两轮纯文字。用户发的表情不参与计算。
+  if (recent.slice(0, 2).some((line) => {
+    const body = line.match(/\(([^()\r\n]{1,24})\)$/u)?.[1];
+    return body && KAOMOJI_FACES.has(body);
+  })) return "";
   const normalized = face.replace(/^（/, "(").replace(/）$/, ")");
   const group = Object.values(moods).find((faces) => faces.includes(normalized));
   if (!group) return face;
-  const lastUsed = (candidate: string) =>
-    recent.findIndex((line) => line.endsWith(candidate));
-  if (lastUsed(normalized) < 0) return face;
-  return group.find((candidate) => lastUsed(candidate) < 0) ??
-    group.reduce((older, next) => lastUsed(next) > lastUsed(older) ? next : older);
+  if (!recent.some((line) => line.endsWith(normalized))) return face;
+  return group.find((candidate) => candidate !== normalized) ?? face;
 }
 
 export const KAOMOJI_FACES: ReadonlySet<string> = new Set(

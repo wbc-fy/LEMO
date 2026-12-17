@@ -56,8 +56,8 @@ describe("颜文字单一真相源", () => {
     expect(XIAOLE_VOICE).not.toMatch(/玩家说“|玩家问“|小乐答|用户说，/);
   });
 
-  it("提示词列出了 kaomoji.ts 里的全部颜文字", () => {
-    for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).toContain(face);
+  it("提示词不再展示整排可模仿的颜文字", () => {
+    for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).not.toContain(face);
   });
 
   it("清单里的每个颜文字都能穿过服务端清洗，不被当成 emoji 吃掉", () => {
