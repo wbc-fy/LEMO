@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { KAOMOJI_LIST, moodFace } from "@/lib/agent/kaomoji";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 function styleReply(text: string): string {
@@ -19,11 +20,17 @@ describe("小乐回复风格兜底", () => {
       .toBe("　RX-78-2［A1→B2］✓，φ3.0±0.1 × 2");
   });
 
-  it("保留普通括号、计算结果和零件编号，缺少颜文字时补在句尾", () => {
+  it("保留普通括号、计算结果和零件编号，不自动追加颜文字", () => {
     expect(styleReply("(18 × 1000) / 144 = 125 mm（RX-78-2）"))
-      .toBe("(18 × 1000) / 144 = 125 mm（RX-78-2）(＾▽＾)");
+      .toBe("(18 × 1000) / 144 = 125 mm（RX-78-2）");
     expect(styleReply("公式 f(x) = √(x²)；零件 (A-12)、螺丝 M2×6"))
-      .toBe("公式 f(x) = √(x²)；零件 (A-12)、螺丝 M2×6(＾▽＾)");
+      .toBe("公式 f(x) = √(x²)；零件 (A-12)、螺丝 M2×6");
+  });
+
+  it("保留跨分片的步骤、空行、列表与引用，安全提醒不补笑脸", () => {
+    const styler = createReplyStyler();
+    const chunks = ["先核对。\n\n1", ". 看型号 [S", "1]\n2. 看接口\n", "• 刀口朝外。"];
+    expect(chunks.map(styler.push).join("") + styler.finish(true)).toBe(chunks.join(""));
   });
 
   it("在回复最后只保留模型给出的最后一个颜文字", () => {
@@ -48,7 +55,7 @@ describe("小乐回复风格兜底", () => {
   it("拆开肤色修饰符的代理对也不会漏出手势", () => {
     const styler = createReplyStyler();
     expect(styler.push("按 ✓ 确认✌\uD83C") + styler.push("\uDFFD。") + styler.finish(true))
-      .toBe("按 ✓ 确认。(＾▽＾)");
+      .toBe("按 ✓ 确认。");
   });
 
   it("中断时发完已收到的技术文本，不补颜文字", () => {
@@ -62,12 +69,50 @@ describe("小乐回复风格兜底", () => {
     expect(styler.pending()).toBe("好");
     /* 再取一次结果一致，不破坏缓冲区。 */
     expect(styler.pending()).toBe("好");
-    expect(styler.finish(true)).toBe("好(＾▽＾)");
+    expect(styler.finish(true)).toBe("好");
   });
 
-  it("pending 不包含自动追加的颜文字", () => {
+  it("空白回复不补颜文字", () => {
     const styler = createReplyStyler();
     expect(styler.push("")).toBe("");
+    expect(styler.finish(true)).toBe("");
     expect(styler.pending()).toBe("");
+  });
+});
+
+describe("小乐随会话变化的颜文字", () => {
+  it("复杂颜文字即使逐字符到达也只保留一次，不影响型号和引用", () => {
+    expect(new Set(KAOMOJI_LIST).size).toBe(KAOMOJI_LIST.length);
+    for (const face of KAOMOJI_LIST) {
+      const styler = createReplyStyler();
+      const text = "RX-78-2 [S1]" + face;
+      expect([...text].map(styler.push).join("") + styler.finish(true)).toBe(text);
+    }
+  });
+
+  it("仅在模型给出已知情绪时选表情，普通聊天和非法标签保持纯文字", () => {
+    for (const mood of [undefined, null, "constructor", "其他", ["偷瞄"]]) {
+      expect(moodFace(mood)).toBe("");
+    }
+    expect(["(；￣Д￣)", "(눈_눈)", "(；一一)"]).toContain(moodFace("无奈"));
+  });
+
+  it("近期有表情时留出两轮空白，用户的表情和型号都不计入", () => {
+    const assistant = (content: string) => ({ role: "assistant", content });
+    const history = [assistant("嗯（≧艸≦*）"), { role: "user", content: "(つ≧▽≦)" }];
+    const reply = (text: string) => {
+      const styler = createReplyStyler(history);
+      return styler.push(text) + styler.finish(true);
+    };
+    expect(reply("好(✧ω✧)")).toBe("好");
+    history.push(assistant("刚刚组完 (A-12)"));
+    expect(reply("诶(눈_눈)")).toBe("诶");
+    history.push(assistant("好了"), { role: "user", content: "(つ≧▽≦)" });
+    expect(reply("嗯(≧艸≦*)")).toBe("嗯(๑´ლ`๑)");
+    expect(reply("好(✧ω✧)")).toBe("好(✧ω✧)");
+    expect(reply("好")).toBe("好");
+    expect(styleReply("好(≧艸≦*)")).toBe("好(≧艸≦*)");
+    const stopped = createReplyStyler(history);
+    expect(stopped.push("诶(눈_눈)") + stopped.finish(false)).toBe("诶");
   });
 });

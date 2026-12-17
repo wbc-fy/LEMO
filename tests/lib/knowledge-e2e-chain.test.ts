@@ -748,7 +748,7 @@ describe("S3 Provider 启动状态与真实零用量", () => {
     expect(text).toContain("好");
   });
 
-  it("B 自动颜文字不算有效正文：无正文仍判空回答", async () => {
+  it("B 没有正文时不补颜文字，仍判空回答", async () => {
     process.env.LEMO_KNOWLEDGE_ENABLED = "false";
     process.env.LEMO_KNOWLEDGE_MODE = "off";
     mocks.provider.generate.mockImplementation(() => [{ kind: "finish" }]);

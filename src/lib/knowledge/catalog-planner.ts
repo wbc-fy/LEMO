@@ -6,6 +6,8 @@ import {
   unverifiedFinish,
 } from "./player-semantics";
 import "server-only";
+import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
+import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
 import { z } from "zod";
@@ -164,6 +166,7 @@ const plan = z.object({
   action: z.string(),
   args: z.record(z.string(), z.unknown()).nullish(),
   reply: z.string().nullish(),
+  mood: z.unknown().optional(),
 });
 const invalid = () =>
   new ProviderError("小乐没有完成这次资料核对，请稍后重试", 502);
@@ -409,7 +412,11 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
                 (available.length === 1 &&
                 available[0].name === "compare_models"
                   ? '只剩一次核对。必须输出 {"action":"compare_models","args":{"keys":["K1"],"online":true}}，从已有结果中自行选择1至4个真实编号。不能再搜。'
-                  : ""),
+                  : "") +
+                "\n选择 chat 时，reply 就是给用户发的消息。\n" +
+                XIAOLE_VOICE + "\n" + XIAOLE_ADVICE +
+                "\n看对方最后一句在干嘛。提到模型不等于求教程。纯闲聊能两三个字回的就用两三个字，通常不超过十个字。别复述、写旁白、评价或总结。别人点到为止，你也别再续一句。让你猜就猜一个。求助或要你细讲时 reply 不限于短答。用户指定的格式优先，只要成品就只给成品。reply 用纯文字，不写表情。遇到好笑的反转或特别惊喜，确实需要表情时才加顶层字段 mood，值选自" +
+                MOOD_NAMES + "，普通接话省略。只输出一个 JSON 对象，换行使用 JSON 转义。",
             },
             { role: "user", content: input },
           ];
@@ -727,7 +734,10 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
           !step &&
           (reply || typeof args?.reply === "string")
         )
-          yield { kind: "text", text: reply || String(args?.reply) };
+          yield {
+            kind: "text",
+            text: (reply || String(args?.reply)) + moodFace(parsed.data.mood),
+          };
         else {
           if (!available.some((t) => t.name === action)) throw invalid();
           yield {
