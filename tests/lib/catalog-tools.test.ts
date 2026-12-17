@@ -632,3 +632,24 @@ it("同款译名带双空格时不重复渲染已有的名称与编号", async (
   const name = "万代 MGEX 1/100 强袭自由高达 机械透明版 [S2]";
   expect(renderKitNames("【款2】" + name, rows)).toBe(name);
 });
+
+it("全名位于句首时，句末及后续同款占位符只补引文", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/cnmodel00000028",
+      title: "MNP-XH03E 地会星 寒龙子 敖丙（精制版）",
+    },
+  ];
+  for (const s of [
+    "摩动核 MNP-XH03E 地会星 寒龙子 敖丙精制版，组合略紧【款1】。",
+    "【款1】有反馈，追问【款1】。",
+  ]) {
+    const answer = renderKitNames(s, rows);
+    expect(answer.match(/MNP-XH03E/g)).toHaveLength(1);
+    expect(answer).toContain("[S1]");
+  }
+});

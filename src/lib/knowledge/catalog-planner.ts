@@ -91,9 +91,15 @@ export function renderKitNames(
   text: string,
   records: { marker: string; sourceId: string; title: string }[],
 ) {
-  return text.replace(
-    /【款(\d{1,2})】(?:\s*\[S\1\])?/g,
-    (token, n, offset: number) => {
+  const rendered = new Set<string>();
+  const key = (s: string) =>
+    s
+      .normalize("NFKC")
+      .replace(/[\s()·]/g, "")
+      .toLowerCase();
+  const body = key(text);
+  return text
+    .replace(/【款(\d{1,2})】(?:\s*\[S\1\])?/g, (token, n, offset: number) => {
       const kit = records.find(
         (r) => r.marker === "S" + n && /^kits\/[a-z0-9]{15}$/.test(r.sourceId),
       );
@@ -121,9 +127,21 @@ export function renderKitNames(
             ? ""
             : citation + " ";
       }
-      return normalize(title) + " " + citation;
-    },
-  );
+      // 模型也可能在句首写了全名，把占位符放到句末，或多次使用同一占位符。
+      if (
+        rendered.has(kit.sourceId) ||
+        [title, kit.title].some(
+          (s) => key(s).length >= 4 && body.includes(key(s)),
+        )
+      )
+        return " " + citation;
+      rendered.add(kit.sourceId);
+      return " " + normalize(title) + " " + citation + " ";
+    })
+    .replace(/(\[S\d+\])(?:\s*\1)+/g, "$1")
+    .replace(/ {2,}/g, " ")
+    .replace(/ +([，。、；！？])/g, "$1")
+    .trim();
 }
 
 const plan = z.object({
