@@ -16,6 +16,8 @@ export function line(row) {
 
 export function hold(row) {
   if(row.issue) return row.issue;
+  // 有独立条码和完整多图的配件仍不属于整机。含混的本体加改件组合先留待核。
+  if(/\b(?:M\.?\s*S\.?\s*G\.?\s+\d+|modeling support goods|hands?|hair|faces?|heads?|eyes?|legs?|feet|joints?|arms? unit|torso|emblem|base set|stand set|customi[sz]e|option|optional|expansion|attachment|booster pack|support unit|dress up|costume|equipment set|conversion|armament|backpack|water ?slides?|sticker|decals?|add[ -]?on|loadout|extension kit|skin colou?r|weapons?)\b|ハンドパーツ|手首|替换手|手型|表情包|配件|扩展包|武器包/i.test(row.name.normalize("NFKC"))) return "配件或组合待核";
   if(!modelFocus(row)||!line(row)) return "待核产品线";
   if(row.name.length>100 || row.name.length<4 || row.variants!==1 ||
      /re[\s-]?issue|restock|re[\s-]?release|damaged|used|pre.?owned|deposit|pre.?order|bonus|limited stock|bundle|lot of|pack of|sale\b|clearance|&(?:#\d+|\w+);|再販|中古|予約|特典|[\u0000-\u001f]/i.test(row.name)) return "待核版本";
