@@ -1,4 +1,5 @@
 import "server-only";
+import { sameBrand } from "./hobby";
 import { similarity, type Vector } from "./clip";
 import { featureWords } from "./kit-chinese";
 import { z } from "zod";
@@ -25,6 +26,7 @@ export const appearanceInput = z.strictObject({
     .max(5000)
     .optional()
     .describe("用户明确限制的成品高度上限，毫米"),
+  budgetCny: z.number().positive().max(1e7).optional(),
   budgetJpy: z.number().int().positive().optional(),
 });
 type Look = z.infer<typeof appearanceInput>;
@@ -113,7 +115,7 @@ export function lookMatches(
       continue;
     const desc = feed?.get(k.sourceUrl + "#" + compact(k.name)) ?? "";
     if (q.kind !== "其他" && category(k, desc) !== q.kind) continue;
-    if (q.brand && !k.search.includes(compact(q.brand))) continue;
+    if (q.brand && !sameBrand(k.brand, q.brand)) continue;
     if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
     if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
     const text = norm([k.text, desc, ...(k.playerTerms ?? [])].join(" "));

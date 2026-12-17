@@ -13,6 +13,7 @@ export type Kit = {
   visual?: string;
   views?: { tags: string[]; vector?: import("./clip").Vector }[];
   playerTerms?: string[];
+  feedback?: string;
   id: string;
   updated: string;
   name: string;

@@ -142,14 +142,16 @@ export async function visualCatalog() {
 
   const kits = new Map<string, Kit>();
   for (const [id, k] of snapshot.kits) {
-    const aliases = playerTerms(k.name, terms.get(id));
+    const aliases = playerTerms(k.name, terms.aliases.get(id));
     const entry = enrich(k, covers, rows);
+    const feedback = terms.feedback.get(id);
     kits.set(
       id,
-      aliases.length
+      aliases.length || feedback
         ? {
             ...entry,
             playerTerms: aliases,
+            feedback,
             search: entry.search + "|" + aliases.join("|"),
           }
         : entry,
