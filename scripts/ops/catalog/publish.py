@@ -1,0 +1,228 @@
+"""Run from /opt/lemo. The unprivileged crawler never gets Docker access or credentials."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import time
+
+ROOT = Path.cwd()
+OPS = ROOT / "scripts/ops/catalog"
+SYNC = ROOT / ".model-sync"
+WORK = SYNC / "continuous"
+PUBLIC = SYNC / "public-covers"
+DB = "file:/var/lib/docker/volumes/lemo_pb_data/_data/data.db?mode=ro"
+WEB = ["docker", "exec", "-i", "lemo-web-1", "node", "-e"]
+PB = ["docker", "compose", "exec", "-T", "pocketbase"]
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def run(args, data=b"", timeout=90):
+    return subprocess.run(args, input=data, stdout=subprocess.PIPE, check=True, timeout=timeout).stdout
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def atomic(path, data, public=False):
+    temp = path.with_suffix(path.suffix + ".new")
+    temp.write_bytes(data)
+    if public:
+        temp.chmod(0o644)
+    temp.replace(path)
+
+
+def snapshot():
+    with sqlite3.connect(DB, uri=True, timeout=5) as db:
+        db.row_factory = sqlite3.Row
+        return [dict(row) for row in db.execute(
+            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName FROM kits")]
+
+
+def scan(root):
+    inputs, output, state = root/"input", root/"output", WORK/"state"
+    inputs.mkdir()
+    output.mkdir()
+    state.mkdir(exist_ok=True)
+    for path in [output, state]:
+        os.chown(path, 1001, 1001)
+    atomic(inputs/"kits.json", encode(snapshot()), True)
+    atomic(inputs/"hashes", (WORK/"hashes").read_bytes(), True)
+    inputs.chmod(0o755)
+    image = run(["docker", "inspect", "lemo-web-1", "--format", "{{.Image}}"]).decode().strip()
+    args = ["docker", "run", "--rm", "--pull=never", "--name=lemo-cycle", "--read-only",
+            "--user=1001:1001", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "--cpus=.4", "--memory=256m", "--pids-limit=64",
+            "-v", f"{inputs}:/input:ro", "-v", f"{output}:/output", "-v", f"{state}:/state",
+            "-v", f"{ROOT}/scripts:/app/scripts:ro", "-v", f"{ROOT}/src/lib:/app/src/lib:ro",
+            image, "node", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
+    summary = json.loads(run(args, timeout=600))
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    atomic(WORK/"last-scan.json", encode(summary))
+    path = output/"batch.json"
+    require(not path.is_symlink() and path.stat().st_size < 500000, "invalid batch")
+    return json.loads(path.read_bytes())
+
+
+def stage(root, rows):
+    require(0 < len(rows) <= 8, "batch size")
+    upload = root/"upload"
+    upload.mkdir()
+    checks, covers = {}, {}
+    for row in rows:
+        kit = row["kit"]
+        page, uid = kit["sourceUrl"], kit["id"]
+        require(uid == "auto"+digest((kit["brand"]+":"+page).encode())[:11], "identity mismatch")
+        require(re.fullmatch(r"https://[a-z0-9.-]+/products/[-\w]+", page) and
+                row["evidence"] == "page" and row["proof"] and row["info"]["series"] and
+                kit["productType"] in ("拼装", "成品") and kit["grade"] == "other" and
+                4 <= len(kit["name"]) <= 100 and uid not in covers, "invalid kit")
+        photos = row["photos"]
+        require(2 <= len(photos) <= 3, "gallery size")
+        folder = root/"output"/digest(page.encode())
+        require(not folder.is_symlink(), "invalid directory")
+        for photo in photos:
+            stem = uid+"-"+digest((photo["sha"]+photo["thumb"]).encode())[:20]
+            require(re.fullmatch(stem+r"\.(jpg|png|webp)", photo["file"]) and
+                    max(photo["width"], photo["height"]) >= 900 and
+                    min(photo["width"], photo["height"]) >= 400, "invalid photo")
+            for name, sha in [(photo["file"], photo["sha"]), (stem+"-thumb.webp", photo["thumb"])]:
+                path = folder/name
+                require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 16000000, "invalid file")
+                data = path.read_bytes()
+                require(digest(data) == sha and name not in checks, "file digest")
+                (upload/name).write_bytes(data)
+                checks[name] = sha
+        covers[uid] = dict(name=kit["name"], brand=kit["brand"], productNo="", page=page,
+                           site=row["site"], file=photos[0]["file"], info=row["info"],
+                           gallery=[p["file"] for p in photos[1:]])
+    return checks, covers
+
+
+def push(upload, checks):
+    # Credentials are piped directly into a separate rclone process.
+    env = run(WEB + ["""
+      const e=process.env;
+      if(e.OSS_MODS_BUCKET!=="lemo-mods-hb2" || !e.OSS_MODS_AK || !e.OSS_MODS_SK || !e.OSS_MODS_INTERNAL_ENDPOINT)process.exit(2);
+      for(const [key,value] of Object.entries({TYPE:"s3",PROVIDER:"Alibaba",ACCESS_KEY_ID:e.OSS_MODS_AK,
+        SECRET_ACCESS_KEY:e.OSS_MODS_SK,ENDPOINT:e.OSS_MODS_INTERNAL_ENDPOINT,REGION:"cn-beijing",
+        NO_CHECK_BUCKET:"true",ACL:"private"}))console.log("RCLONE_CONFIG_KITS_"+key+"="+value);
+    """])
+    run(["docker", "run", "--rm", "--pull=never", "--env-file", "/dev/stdin", "--memory=128m",
+         "-v", f"{upload}:/data:ro", "rclone/rclone:1.76.0", "copy", "/data",
+         "kits:lemo-mods-hb2/mod-parts/kit-covers", "--config", "/dev/null", "--immutable",
+         "--no-traverse", "--transfers", "2", "--retries", "2", "--size-only"], env, 240)
+    run(WEB + ["""
+      const crypto=require("crypto"),e=process.env;
+      const files=Object.entries(JSON.parse(require("fs").readFileSync(0,"utf8")));
+      async function check(){
+        while(files.length){
+          const [name,hash]=files.pop(),path="/mod-parts/kit-covers/"+name,ts=Math.floor(Date.now()/1000);
+          const sig=crypto.createHash("md5").update(path+"-"+ts+"-0-0-"+e.CDN_MODS_AUTH_KEY).digest("hex");
+          const r=await fetch(e.CDN_MODS_BASE+path+"?auth_key="+ts+"-0-0-"+sig,{redirect:"error",signal:AbortSignal.timeout(30000)});
+          if(!r.ok||!r.headers.get("content-type")?.startsWith("image/")||
+             crypto.createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex")!==hash)throw Error();
+        }
+      }
+      Promise.all([check(),check()]).catch(()=>process.exit(2));
+    """], encode(checks), 240)
+
+
+def expose(covers, checks):
+    pointer = PUBLIC/"live.sha256"
+    current = {}
+    if pointer.exists():
+        old = pointer.read_text().strip()
+        require(re.fullmatch("[a-f0-9]{64}", old), "invalid gallery pointer")
+        data = (PUBLIC/f"live-{old}.json").read_bytes()
+        require(digest(data) == old, "invalid previous gallery")
+        current = json.loads(data)
+    for uid, row in covers.items():
+        require(current.setdefault(uid, row) == row, "gallery conflict")
+    raw = encode(current)
+    version = digest(raw)
+    atomic(PUBLIC/f"live-{version}.json", raw, True)
+    atomic(pointer, version.encode(), True)
+    run(WEB + ["""
+      (async()=>{
+        for(const name of JSON.parse(require("fs").readFileSync(0,"utf8"))){
+          const r=await fetch("http://127.0.0.1:3000/api/kit-covers/"+name,{redirect:"manual",signal:AbortSignal.timeout(8000)});
+          if(r.status!==302||!r.headers.get("location")?.includes("/mod-parts/kit-covers/"+name+"?auth_key="))process.exit(2);
+        }
+      })().catch(()=>process.exit(2));
+    """], encode(list(checks)))
+    for path in sorted(PUBLIC.glob("live-*.json"), key=lambda p:p.stat().st_mtime, reverse=True)[4:]:
+        if path.name != f"live-{version}.json":
+            path.unlink()
+
+
+def commit(root, kits):
+    payload = encode(kits)
+    batch = digest(payload)
+    remote = "/tmp/lemo-cycle"
+    migrations = remote+"/"+batch
+    atomic(root/"kits.json", payload)
+    run(PB+["mkdir", "-p", migrations])
+    for path, dest in [(root/"kits.json", remote+"/batch.json"),
+                       (OPS/"insert.js", migrations+"/1810000000_live_"+batch+".js")]:
+        run(["docker","compose","cp",str(path),"pocketbase:"+dest])
+    run(PB+["/pb/pocketbase","migrate","up","--dir=/pb/pb_data","--migrationsDir="+migrations,
+            "--hooksDir="+remote+"/nohooks"])
+    actual = {r["id"]:r for r in snapshot()}
+    require(all(all(actual[k["id"]][key] == k[key] for key in ("name","brand","sourceUrl")) for k in kits),
+            "missing inserted row")
+    return batch
+
+
+def record(pending, rows):
+    hashes = set((WORK/"hashes").read_text().split())
+    for row in rows:
+        for photo in row["photos"]:
+            hashes.update([photo["sha"], photo["thumb"]])
+    atomic(WORK/"hashes", ("\n".join(sorted(hashes))+"\n").encode())
+    pending.replace(pending.with_suffix(".json"))
+
+
+def main():
+    os.umask(0o077)
+    require(shutil.disk_usage(ROOT).free > 2*1024**3, "disk pressure")
+    require(int(re.search(r"MemAvailable:\s+(\d+)",Path("/proc/meminfo").read_text())[1])>350000, "memory pressure")
+    require(run(["docker","inspect","lemo-web-1","--format","{{.State.Health.Status}}"]).strip()==b"healthy","web unhealthy")
+    # Reconcile completed commits even if the previous client lost its connection.
+    receipts = WORK/"receipts"
+    receipts.mkdir(exist_ok=True)
+    for pending in receipts.glob("*.pending"):
+        rows = json.loads(pending.read_bytes())
+        known = {k["id"]:k["sourceUrl"] for k in snapshot()}
+        if all(known.get(r["kit"]["id"]) == r["kit"]["sourceUrl"] for r in rows):
+            record(pending, rows)
+    with tempfile.TemporaryDirectory(dir=WORK) as folder:
+        root = Path(folder)
+        rows = scan(root)
+        if not rows:
+            return
+        checks, covers = stage(root, rows)
+        push(root/"upload", checks)
+        pending = receipts/(digest(encode(rows))+".pending")
+        atomic(pending, encode(rows))
+        expose(covers, checks)
+        batch = commit(root, [r["kit"] for r in rows])
+        record(pending, rows)
+        print(json.dumps(dict(batch=batch, inserted=len(rows), objects=len(checks), at=int(time.time()))))
+
+
+if __name__ == "__main__":
+    main()
