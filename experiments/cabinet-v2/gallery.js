@@ -2,6 +2,13 @@
 const $ = (selector) => document.querySelector(selector);
 const dialog = $("dialog");
 const icons = {
+  sliders: "M3 7h4m6 0h8M3 17h9m6 0h3M13 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m5 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  single: "M3 3h18v18H3Z",
+  compact: Array.from(
+    { length: 9 },
+    (_, i) => "M" + (2 + (i % 3) * 7) + " " + (2 + Math.floor(i / 3) * 7) + "h5v5h-5z",
+  ).join(""),
+
   share: "M12 15V2m-5 5 5-5 5 5M4 11v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9",
   add: "M12 4v16M4 12h16",
   edit: "m15 5 4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1Z",
@@ -71,8 +78,8 @@ let cabinet = stamp || structuredClone(seed),
   guest = !!stamp,
   index = 0,
   tab = 0,
-  dense = false,
-  reverse = false;
+  layout = 0,
+  sort = 0;
 let query = "",
   group = -1,
   draft,
@@ -256,6 +263,184 @@ function render() {
   hero();
   library();
 }
+// 与正式展柜共用的浏览规则：同组多选取并集，不同组取交集。
+const statuses = ["收藏展示", "预定中", "堆积中", "已完成"];
+const sortNames = ["最新入柜", "最早入柜", "价格从高到低", "价格从低到高", "名称排序"];
+const layouts = ["画廊", "紧凑陈列", "单列大图"];
+let filters = [],
+  pending = [],
+  options = [],
+  searching = false;
+function enrich() {
+  const demo = [
+    [3, "机甲 重涂", 368],
+    [2, "车模 跑车", 89],
+    [1, "手办", 599],
+    [0, "机甲 重涂", 459],
+    [3, "机甲 高达", 298],
+    [2, "机甲 胸像", 120],
+    [0, "车模 跑车", 166],
+    [2, "车模 太空", 95],
+  ];
+  for (const m of cabinet.items) {
+    if (m.virtual) continue;
+    const [s, t, p] = demo[m.id] || [0, "", null];
+    m.status ??= statuses[s];
+    m.tags ??= t.split(" ").filter(Boolean);
+    if (!stamp) m.price ??= p;
+  }
+}
+const brand = (m) => m.meta.split("·")[0].trim();
+function matches(m, chosen) {
+  const tags = m.tags || [];
+  if (tab === 0) {
+    const fields = [[m.status], [brand(m)], tags];
+    if (
+      fields.some((values, i) => {
+        const group = chosen.filter((v) => v.group === i);
+        return group.length && !group.some((f) => values.includes(f.value));
+      })
+    )
+      return false;
+  }
+  return [m.name, m.meta, ...tags, guest ? "" : m.status]
+    .join(" ")
+    .toLowerCase()
+    .includes(query.trim().toLowerCase());
+}
+function filterPanel() {
+  const models = cabinet.items.filter((m) => !m.virtual);
+  const groups = [statuses, [...new Set(models.map(brand))], [...new Set(models.flatMap((m) => m.tags))]];
+  pending = filters.slice();
+  options = [];
+  const html = groups
+    .map((values, group) =>
+      !values.length
+        ? ""
+        : "<fieldset><legend>" +
+          ["收藏状态", "品牌", "标签"][group] +
+          '</legend><div class="facets">' +
+          values
+            .map((value) => {
+              const id = options.push({ group, value }) - 1;
+              return button("pickFilter", esc(value), "", 'data-id="' + id + '"');
+            })
+            .join("") +
+          "</div></fieldset>",
+    )
+    .join("");
+  panel(
+    "筛选藏品",
+    html +
+      '<div class="foot filterFoot">' +
+      button("resetFilters", "重置") +
+      button("applyFilters", "查看结果") +
+      "</div>",
+  );
+  updateChoices();
+}
+function updateChoices() {
+  for (const btn of dialog.querySelectorAll("[data-act=pickFilter]")) {
+    const f = options[btn.dataset.id];
+    btn.setAttribute(
+      "aria-pressed",
+      pending.some((v) => v.group === f.group && v.value === f.value),
+    );
+  }
+  const count = cabinet.items.filter((m) => !m.virtual && matches(m, pending)).length;
+  dialog.querySelector("[data-act=applyFilters]").textContent = "查看 " + count + " 件藏品";
+}
+function sorts() {
+  return guest || tab !== 0 ? [0, 1, 4] : [0, 1, 2, 3, 4];
+}
+function sortPanel() {
+  panel(
+    "藏品排序",
+    sorts()
+      .map((i) =>
+        button(
+          "chooseSort",
+          '<span class="grow">' + sortNames[i] + "</span>" + (sort === i ? icon("check") : ""),
+          "",
+          'class="line" data-id="' + i + '" aria-pressed="' + (i === sort) + '"',
+        ),
+      )
+      .join(""),
+  );
+}
+function preferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key + ".browse." + guest) || "{}");
+    layout = layouts[saved.layout] ? saved.layout : 0;
+    sort = sorts().includes(saved.sort) ? saved.sort : 0;
+  } catch {
+    sort = layout = 0;
+  }
+}
+function remember() {
+  try {
+    localStorage.setItem(key + ".browse." + guest, JSON.stringify({ sort, layout }));
+  } catch {}
+}
+function toolbar() {
+  const count = tab === 0 ? filters.length : 0;
+  $("#filters").innerHTML = searching
+    ? '<div class="row grow live">' +
+      icon("search") +
+      '<input type="search" id="query" aria-label="搜索藏品" placeholder="搜索藏品、品牌或标签" value="' +
+      esc(query) +
+      '"></div>' +
+      button("cancelSearch", "取消")
+    : (tab === 0
+        ? button(
+            "filter",
+            "筛选" + (count ? " " + count : ""),
+            "sliders",
+            'aria-haspopup="dialog" aria-pressed="' + !!count + '"',
+          )
+        : "") +
+      (group >= 0
+        ? button("sets", sets[group][0], "left")
+        : button("sort", sortNames[sort] + icon("down"), "", 'aria-haspopup="dialog"')) +
+      '<div class="grow"></div>' +
+      square("search", "search", "搜索藏品") +
+      square(
+        "density",
+        ["grid", "compact", "single"][layout],
+        "当前" + layouts[layout] + "，切换到" + layouts[(layout + 1) % 3],
+      );
+  $("#applied").innerHTML =
+    tab === 0
+      ? filters
+          .map(({ value }, i) =>
+            button(
+              "removeFilter",
+              esc(value) + " ×",
+              "",
+              'aria-label="移除筛选：' + esc(value) + '" data-id="' + i + '"',
+            ),
+          )
+          .join("")
+      : "";
+  if (searching) {
+    const input = $("#query");
+    input.oninput = () => {
+      query = input.value;
+      drawList();
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Escape" && !e.isComposing) {
+        e.preventDefault();
+        actions.cancelSearch();
+      }
+    };
+  }
+}
+function metadata(m) {
+  if (!m.status) return esc(m.meta);
+  const price = !guest && [2, 3].includes(sort) && m.price != null ? " · ¥" + m.price : "";
+  return esc(m.meta) + ' <span class="status">' + esc(m.status) + "</span>" + price;
+}
 function library() {
   const nums = [
     cabinet.items.filter((m) => !m.virtual).length,
@@ -272,13 +457,10 @@ function library() {
       ),
     )
     .join("");
-  $("#filters").innerHTML =
-    (group >= 0
-      ? button("sets", sets[group][0], "left")
-      : button("sort", reverse ? "最早入柜" : "最新入柜", "sort")) +
-    '<div class="grow"></div>' +
-    button("search", query ? esc(query.slice(0, 8)) : "搜索", "search") +
-    square("density", dense ? "grid" : "more", "切换布局");
+  toolbar();
+  drawList();
+}
+function drawList() {
   const list =
     tab === 2 && group < 0
       ? sets.map(([name, ids], id) => ({
@@ -291,11 +473,22 @@ function library() {
       : group >= 0
         ? sets[group][1].map(item)
         : cabinet.items.filter((m) => +m.virtual === tab);
-  if (reverse && group < 0) list.reverse();
-  $("#grid").className = dense ? "dense" : "";
+  if (group < 0) {
+    if (sort === 1) list.reverse();
+    if (sort === 4) list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
+    if (!guest && tab === 0 && (sort === 2 || sort === 3))
+      list.sort((a, b) =>
+        a.price == null
+          ? Number(b.price != null)
+          : b.price == null
+            ? -1
+            : (a.price - b.price) * (sort === 2 ? -1 : 1),
+      );
+  }
+  $("#grid").className = ["", "dense", "single"][layout];
   $("#grid").innerHTML =
     list
-      .filter((m) => (m.name + " " + m.meta).toLowerCase().includes(query.toLowerCase()))
+      .filter((m) => matches(m, filters))
       .map((m) =>
         button(
           m.set ? "set" : "detail",
@@ -308,13 +501,14 @@ function library() {
             '</div><b class="cut">' +
             esc(m.name) +
             '</b><small class="cut">' +
-            esc(m.meta) +
+            metadata(m) +
             "</small>",
           "",
           'class="card" data-id="' + m.id + '"',
         ),
       )
-      .join("") || '<p class="empty">没有匹配的收藏　' + button("clear", "清除搜索") + "</p>";
+      .join("") ||
+    '<p class="empty">没有匹配的收藏　' + button("clear", tab === 0 ? "清除搜索和筛选" : "清除搜索") + "</p>";
 }
 function showViewer() {
   const m = item(active()[index]);
@@ -355,6 +549,9 @@ function detail(id) {
       esc(m.name) +
       '</h3><p class="muted">' +
       esc(m.meta) +
+      (m.status ? " · " + esc(m.status) : "") +
+      (tools && m.price != null ? " · 入手价 ¥" + m.price : "") +
+      (m.tags?.length ? "<br>" + esc(m.tags.join(" · ")) : "") +
       "</p>" +
       (tools
         ? button(
@@ -489,6 +686,9 @@ function add() {
   panel(
     "新藏品",
     '<label>名称<input id="name" maxlength="30" placeholder="藏品名称"></label><label>品牌与比例<input id="meta" maxlength="30" placeholder="如 万代 · 1/100"></label>' +
+      '<label>收藏状态<select id="status">' +
+      statuses.map((s) => "<option>" + s + "</option>").join("") +
+      '</select></label><label>标签<input id="tags" maxlength="50" placeholder="如 机甲 重涂，用空格分隔"></label><label>入手价（仅自己可见）<input id="price" type="number" min="0" inputmode="decimal" placeholder="选填"></label>' +
       button("upload", "选择照片", "photo", 'class="line"') +
       '<img id="newPhoto" style="max-height:28dvh;max-width:100%;margin:auto" alt="">',
     button("create", "确认入柜", "check"),
@@ -538,11 +738,13 @@ function exportViewer() {
   doc.querySelector("dialog").removeAttribute("open");
   doc.querySelector("title").textContent = cabinet.name + " · 乐模展柜";
   const copy = structuredClone(cabinet);
-  for (const m of copy.items)
+  for (const m of copy.items) {
+    delete m.price;
     if (!active().includes(m.id)) {
       delete m.banner;
       delete m.view;
     }
+  }
   doc.querySelector("#snapshot").textContent = JSON.stringify(copy).replaceAll("<", "\\u003c");
   download(new Blob(["<!doctype html>\n", doc.outerHTML], { type: "text/html;charset=utf-8" }), "html");
 }
@@ -586,7 +788,8 @@ async function poster() {
 function resetList() {
   query = "";
   group = -1;
-  reverse = false;
+  searching = false;
+  preferences();
   library();
 }
 const actions = {
@@ -611,37 +814,51 @@ const actions = {
   },
   sets: resetList,
   density: () => {
-    dense = !dense;
+    layout = (layout + 1) % 3;
+    remember();
     library();
   },
-  sort: () => {
-    reverse = !reverse;
+  filter: filterPanel,
+  pickFilter: (id) => {
+    const f = options[id],
+      pos = pending.findIndex((v) => v.group === f.group && v.value === f.value);
+    if (pos >= 0) pending.splice(pos, 1);
+    else pending.push(f);
+    updateChoices();
+  },
+  resetFilters: () => {
+    pending = [];
+    updateChoices();
+  },
+  applyFilters: () => {
+    filters = pending;
+    closeDialog();
+    library();
+  },
+  removeFilter: (id) => {
+    filters.splice(id, 1);
+    library();
+  },
+  sort: sortPanel,
+  chooseSort: (id) => {
+    sort = id;
+    remember();
+    closeDialog();
     library();
   },
   search: () => {
-    panel(
-      "搜索收藏",
-      '<input type="search" aria-label="关键词" id="query" placeholder="名称、品牌或比例" value="' +
-        esc(query) +
-        '"><div class="foot">' +
-        button("clear", "清除") +
-        button("find", "搜索", "search") +
-        "</div>",
-    );
+    searching = true;
+    toolbar();
     $("#query").focus();
-    $("#query").onkeydown = (e) => {
-      if (e.key === "Enter") actions.find();
-    };
   },
-  find: () => {
-    query = $("#query").value.trim();
-    closeDialog();
+  cancelSearch: () => {
+    searching = false;
+    query = "";
     library();
   },
   clear: () => {
-    query = "";
-    closeDialog();
-    library();
+    if (!tab) filters = [];
+    actions.cancelSearch();
   },
   up: (id) => move(id, id - 1),
   down: (id) => move(id, id + 1),
@@ -704,15 +921,23 @@ const actions = {
       name,
       meta: $("#meta").value.trim() || "个人收藏",
       id: cabinet.items.length,
+      status: $("#status").value,
+      tags: $("#tags")
+        .value.trim()
+        .split(/[\s,，]+/)
+        .filter(Boolean),
+      price: $("#price").value ? Math.max(0, $("#price").valueAsNumber) : null,
       photo: draft,
       virtual: false,
     });
     tab = 0;
+    filters = [];
     resetList();
     commit("已加入实体收藏");
   },
   preview: () => {
-    backTo = { index, tab, group, query, reverse };
+    backTo = { index, tab, group, query, sort, layout, filters, searching };
+    filters = [];
     guest = true;
     closeDialog();
     tab = index = 0;
@@ -722,7 +947,7 @@ const actions = {
   },
   leave: () => {
     guest = false;
-    ({ index, tab, group, query, reverse } = backTo);
+    ({ index, tab, group, query, sort, layout, filters, searching } = backTo);
     render();
   },
   poster: () => poster().catch(() => toast("海报生成失败，请重试")),
@@ -820,5 +1045,7 @@ window.addEventListener("resize", () => {
     } catch {
       toast("仅本次预览有效");
     }
+  enrich();
+  preferences();
   render();
 })();

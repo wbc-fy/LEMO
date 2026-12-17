@@ -782,3 +782,131 @@ input[type="range"] {
     transition: none !important;
   }
 }
+
+/* 与首屏共用无底色图文操作，分组选项用字重和勾选标记。 */
+#filters {
+  color: var(--ink);
+  gap: 14px;
+}
+#filters .square {
+  margin: 0 -6px;
+}
+#filters [data-act="sort"] svg {
+  width: 14px;
+}
+#filters [data-act="filter"] svg {
+  width: 17px;
+}
+#filters .live {
+  border-bottom: 1px solid var(--line);
+}
+#filters input {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  height: 42px;
+  outline-offset: 1px;
+}
+#applied {
+  display: flex;
+  margin: 0 var(--pad);
+  gap: 0 18px;
+  flex-wrap: wrap;
+}
+#applied button {
+  font-size: 13px;
+  color: var(--muted);
+}
+#grid.single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 740px;
+  margin: auto;
+  width: calc(100% - 2 * var(--pad));
+}
+#grid.single .tile img {
+  aspect-ratio: auto;
+  max-height: 78vh;
+  object-fit: contain;
+}
+#grid .card small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.status {
+  display: inline-block;
+}
+.status:before {
+  content: "·";
+  margin-right: 4px;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+legend {
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 3px;
+}
+.facets {
+  display: flex;
+  gap: 0 20px;
+  flex-wrap: wrap;
+}
+.facets button,
+[data-act="chooseSort"] {
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.facets [aria-pressed="true"],
+[data-act="chooseSort"][aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--ink);
+}
+.facets button:after {
+  content: "";
+  width: 11px;
+}
+.facets button[aria-pressed="true"]:after {
+  content: "✓";
+}
+.filterFoot {
+  position: sticky;
+  bottom: 0;
+  background: white;
+}
+#status {
+  display: block;
+  padding: 10px 8px;
+  background: none;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 959px) {
+  #filters {
+    gap: 8px;
+  }
+  #filters [data-act="filter"] {
+    margin-right: 6px;
+  }
+  #filters .square {
+    margin: 0;
+  }
+  #filters .square:last-child {
+    margin-right: -10px;
+  }
+  #filters .grow {
+    min-width: 0;
+  }
+  #filters button {
+    white-space: nowrap;
+  }
+  .facets {
+    column-gap: 12px;
+  }
+}

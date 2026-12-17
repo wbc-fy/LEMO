@@ -50,6 +50,42 @@ try {
     await snap("home" + width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  const heading = await page.innerText(".title");
+  await click("filter");
+  await snap("filter");
+  await page.getByRole("button", { name: "机甲工坊", exact: true }).click();
+  await page.getByRole("button", { name: "已完成", exact: true }).click();
+  assert.match(await page.innerText("[data-act=applyFilters]"), /1 件/);
+  await click("applyFilters");
+  assert.equal(await page.locator(".card").count(), 1);
+  await click("search");
+  await page.fill("#query", "白昼");
+  assert.equal(await page.locator(".card").count(), 0);
+  await page.fill("#query", "苍蓝");
+  assert.equal(await page.locator(".card").count(), 1);
+  await click("cancelSearch");
+  await click("removeFilter");
+  await click("removeFilter");
+  assert.equal(await page.locator(".card").count(), 8);
+  await click("sort");
+  await snap("sort");
+  await click("chooseSort", '[data-id="2"]');
+  assert.match(await page.locator(".card").first().innerText(), /599/);
+  await click("preview");
+  await click("sort");
+  assert.equal(await page.locator("[data-act=chooseSort]").count(), 3);
+  await click("close");
+  await click("leave");
+  await click("sort");
+  await click("chooseSort", '[data-id="0"]');
+  for (const n of [3, 1, 2]) {
+    await click("density");
+    assert.equal(
+      await page.locator("#grid").evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length),
+      n,
+    );
+  }
+  assert.equal(await page.innerText(".title"), heading);
   await click("settings");
   await snap("settings");
   await page.fill("#name", "月光模型馆");
@@ -104,6 +140,12 @@ try {
   monitor(guest);
   await guest.goto(pathToFileURL(dest).href);
   await guest.waitForSelector(".title");
+  assert.equal(
+    await guest
+      .locator("#snapshot")
+      .evaluate((el) => JSON.parse(el.textContent).items.some((m) => "price" in m)),
+    false,
+  );
   assert.match(await guest.innerText(".identity"), /月光模型馆/);
   assert.equal(await guest.locator('[data-act="settings"],[data-act="add"]').count(), 0);
   await guest.locator(".title").click();

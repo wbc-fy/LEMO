@@ -15,7 +15,11 @@ const js = read("gallery.js").replace(
     readFileSync(new URL(path, import.meta.url)).toString("base64"),
 );
 html = html.replace('<script src="gallery.js"></script>', () => "<script>" + js + "</script>");
-if (html.includes('<link rel="stylesheet"') || html.includes('<script src=') || html.includes("../../public/")) {
+if (
+  html.includes('<link rel="stylesheet"') ||
+  html.includes("<script src=") ||
+  html.includes("../../public/")
+) {
   throw new Error("文件仍有外部依赖，打包中止");
 }
 writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.0.html", import.meta.url)), html);
