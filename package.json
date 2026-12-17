@@ -21,7 +21,7 @@
     "test:prices": "node tests/extension/prices.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:load": "node scripts/ops/community-load.mjs",
-    "test:ops": "node --test scripts/ops/community.test.mjs",
+    "test:ops": "node --test scripts/ops/community.test.mjs && python -B -m unittest scripts.ops.catalog.test_pressure",
     "test:pb": "node --experimental-eventsource --test tests/pocketbase/quotes.integration.mjs tests/pocketbase/community.integration.mjs tests/pocketbase/community-growth.integration.mjs tests/pocketbase/limits.integration.mjs tests/pocketbase/media-quota.integration.mjs tests/pocketbase/agent-citations.integration.mjs",
     "integrity:comments": "node scripts/comment-integrity.mjs",
     "test:watch": "vitest",

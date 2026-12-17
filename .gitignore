@@ -74,3 +74,6 @@ backend/.seed-local-superuser.json
 
 # 采集快照、待核记录和本机外站预览
 .model-sync/
+
+# 自动采集宿主机脚本的字节码缓存
+/scripts/ops/catalog/__pycache__/
