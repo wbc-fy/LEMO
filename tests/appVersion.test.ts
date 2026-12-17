@@ -21,7 +21,15 @@ it("帮助页和外部链接不作为升级入口", () => {
 
 it("校验最低支持版本，更新说明仅展示面向用户的短文本", () => {
   expect(() => parseRelease({ ...manifest, minSupportedVersionCode: 999999 })).toThrow();
-  expect(parseRelease(manifest).changes).toEqual([]);
+  expect(parseRelease({ ...manifest, highlights: undefined }).changes).toEqual([]);
   expect(parseRelease({ ...manifest, highlights: [null, "", "改进浏览体验", "x".repeat(101)] }).changes)
     .toEqual(["改进浏览体验"]);
+});
+
+it("官网更新链接对应当前 Android 安装包，旧版仍可使用", () => {
+  const release = parseRelease(manifest);
+  expect(release.url).toBe(`https://lemo67.com/downloads/lemo-${release.name}.apk`);
+  expect(release.code).toBeGreaterThan(32);
+  expect(release.minimum).toBeLessThanOrEqual(32);
+  expect(release.changes.length).toBeGreaterThan(0);
 });

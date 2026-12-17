@@ -190,7 +190,13 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 
 - 入口为 ConsentActivity。协议随包保存在 mobile/www/policies.json，网站也从这里读取。协议修订时更新 revision，执行 npm run sync 后重新构建。新版包发现本地同意版本不一致时重新展示。旧包不会自动获得原生确认流程。
 - 正式上线前由运营与法务核实运营主体、隐私和注销受理方式、数据保留与删除规则、第三方处理范围及未成年人条款。当前确认只保存在设备上，网页注册为前端勾选，未建立服务端同意记录。
-- 安装包在 User-Agent 中附带 LemoAndroid/构建号/版本名，仅用于展示。版本检测比较构建号。发版时同步 public/app-version.json 的 latestVersionCode 和 latestVersionName。updateUrl 应指向站内 HTTPS 更新页，当前与反馈页相同，不展示下载按钮。
+- 安装包在 User-Agent 中附带 LemoAndroid/构建号/版本名，仅用于展示。版本检测比较构建号。发版时同步 public/app-version.json 的 latestVersionCode 和 latestVersionName。updateUrl 应指向站内 HTTPS 更新页，自 0.1.43 起指向官网签名 APK。
+
+### 官网安装包发布
+
+- 核验签名指纹与上个版本相同、包名为 com.lemo67.app、构建号递增，再把签名 APK 存在服务器 /opt/lemo-releases/android/downloads/lemo-版本名.apk。只放可公开下载的成品。Caddy 只读挂载，仓库不保存安装包。
+- 首次部署先更新 Caddy 挂载和路由。用公网链接完整下载，验证 SHA-256 和旧版覆盖安装，确认后才部署新版 app-version.json。若下载异常，保持旧清单。
+- 已安装用户下次启动可选择更新，最低支持版本保持不变。网站用户在「关于乐模」点击「检查更新」后可获取安装包。
 - 官网可先部署兼容页面，Android 包独立发布。回滚网站时已安装包继续使用随包协议。验证时还要覆盖无网络、系统手势与三键导航、键盘、长列表边缘滑动和横竖屏切换。
 
 ## 移动端交互与账号验收（2026-12-16）

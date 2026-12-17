@@ -206,6 +206,7 @@ services:
       LEMO_ADMIN_ALLOW_IPS: "${LEMO_ADMIN_ALLOW_IPS:-127.0.0.1 ::1}"
     volumes:
       - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/lemo-releases/android:/srv/lemo-android:ro
       # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
       #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。
       - caddy_data:/data
