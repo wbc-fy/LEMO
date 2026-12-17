@@ -29,7 +29,7 @@ import type { Row } from "./core";
    排版开关），离线/读失败回落 mock 展示值（C 端容错教义，管理端才抛真错）。 */
 
 /** 远程展示行 → 覆盖字段（url 由 photo 派生 640x0，不入库教义同 posts） */
-function cmsDisplay(raw: Row | undefined): Partial<BuildModelDetail> | null {
+function cmsDisplay(raw: Row | undefined, model: BuildModelDetail): Partial<BuildModelDetail> | null {
   if (!raw) return null;
   const p = parseRow(buildModelCmsSchema, raw);
   if (!p) return null;
@@ -39,14 +39,20 @@ function cmsDisplay(raw: Row | undefined): Partial<BuildModelDetail> | null {
     series: p.series,
     category: p.category,
     difficulty: p.difficulty,
-    integrity: p.integrity,
+    integrity: model.integrity === "verified" ? p.integrity : "beta",
     estQuickMinutes: p.estQuickMinutes || undefined,
     partsCount: p.partsCount,
     stepsCount: p.stepsCount,
     cover: { ...p.cover, url: url || undefined },
     layout: p.layout,
   };
-  if (p.sourceNote !== undefined) out.sourceNote = p.sourceNote;
+  if (p.sourceNote !== undefined && p.integrity === out.integrity) out.sourceNote = p.sourceNote;
+  // 旧 CMS 种子可能仍声明整包已验证。以当前资产包为准，展示配置不能补出缺失的标注。
+  if (model.parts.length && !model.parts.some(part => part.gates?.length)) {
+    out.integrity = "beta";
+    out.sourceNote = model.sourceNote;
+    out.estQuickMinutes = undefined;
+  }
   return out;
 }
 
@@ -68,8 +74,8 @@ export async function getBuildModels(): Promise<BuildModelSummary[]> {
     try {
       const rows = await listRows("build_models", "", "");
       const byModel = new Map(rows.map((r) => [String(r.modelId ?? ""), r]));
-      for (const s of summaries) {
-        const d = cmsDisplay(byModel.get(s.id));
+      for (const [index, s] of summaries.entries()) {
+        const d = cmsDisplay(byModel.get(s.id), mockBuildModels[index]);
         if (d) Object.assign(s, d);
       }
     } catch { /* 读失败回落 mock 展示值 */ }
@@ -81,12 +87,12 @@ export async function getBuildModels(): Promise<BuildModelSummary[]> {
 export async function getBuildModelDetail(id: string): Promise<BuildModelDetail | undefined> {
   const base = findBuildModel(id);
   if (!base) return undefined;
-  const detail = mockClone(base);
+  const detail = await mockClone(base);
   if (await remoteBoot()) {
     try {
       const rows = await listRows("build_models", `modelId=${q(id)}`, "");
-      const d = cmsDisplay(rows[0]);
-      if (d) Object.assign(detail, d);
+      const d = cmsDisplay(rows[0], base);
+      if (d) return { ...detail, ...d };
     } catch { /* 读失败回落 mock 展示值 */ }
   }
   return detail;
