@@ -340,7 +340,7 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
                     {olderError ? "加载失败，重试" : "加载更早消息"}
                   </Button>
                 ) : null}
-                {items.length === 0 && !hasMore ? <EmptyState text="还没有消息，发送第一条私信开启对话" /> : null}
+                {items.length === 0 && !hasMore ? <EmptyState text="暂无消息" /> : null}
                 {items.map((message, index) => (
                   <div key={message.id}>
                     {startsChatTimeGroup(message, items[index - 1]) ? (

@@ -8,6 +8,13 @@ import { Svg, type IconProps } from "./base";
 
 /* ---------- 顶栏与通用操作 ---------- */
 
+/** 频道切换 */
+export const IconSwap = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 8h18l-4-4M21 16H3l4 4" />
+  </Svg>
+);
+
 /** 通知铃铛 */
 export const IconBell = (p: IconProps) => (
   <Svg {...p}>

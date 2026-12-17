@@ -35,9 +35,10 @@
   color: var(--lemo-text);
 }
 
-/* 轻量按钮：浅蓝底深蓝字 */
+/* 辅助操作用文字，保留原有热区。 */
 .lm-btn--soft {
-  background: var(--lemo-primary-soft);
+  background: none;
+  padding-inline: var(--lemo-space-2);
   color: var(--lemo-primary);
 }
 

@@ -10,8 +10,14 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行）按相同 filter/sort 取全量顺序。
  */
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
 
 const LIST = "/api/collections/mod_parts/records";
 const PAGE = "/mod-parts";
@@ -101,6 +107,27 @@ async function waitListByFilter(page: import("@playwright/test").Page, mustConta
 }
 
 test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
+  test("作品类型和品类同时确认、取消与重置", async ({ page }) => {
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    await expect(page.locator(".lm-discovery > .lm-discovery__tabs, .lm-discovery__cats")).toHaveCount(0);
+    await applyPartFilters(page, "图文展示", CAT.machine);
+    await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");
+    await openFilter(page);
+    await toggleInSheet(page, "3D 体验");
+    await toggleInSheet(page, "全部");
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await openFilter(page);
+    for (const name of ["图文展示", CAT.machine]) {
+      await expect(sheet(page).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
+    }
+    await toggleInSheet(page, "重置");
+    await confirmFilter(page);
+    await expect(filterOpenButton(page)).toHaveAccessibleName("筛选");
+    await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
+  });
+
   test("多品类 OR：只出所选两个品类，且明显少于全部", async ({ page, request }) => {
     const machine = await pbRows(request, { filter: `status="published" && category="${CAT.machine}"` });
     const figure = await pbRows(request, { filter: `status="published" && category="${CAT.figure}"` });
@@ -126,7 +153,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     expect(ids.some((id) => mechaIds.has(id))).toBe(false);
     // 入口角标 + 已生效条件
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(2);
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+、[^、]+$/);
   });
 
   test("品类 × 关键词 × 作品类型 × 排序：组合条件仍走服务端", async ({ page, request }) => {
@@ -150,13 +177,14 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     expect((sortedBody.items ?? []).map((r: PbRow) => String(r.id))).toEqual(idsOf(expected));
 
     // 关键词：多品类 + "E2E 多品类"
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await expect.poll(() => cardIds(page)).toEqual(idsOf(expected));
 
     // 作品类型：3D 体验（机娘/手办里没有 3D 作品 → 诚实空态）；图文展示回到 13 件（两个品类）
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
   });
 
@@ -209,8 +237,8 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     // 已生效条件不变（仍只有机娘 7 件）
     await expect(page.locator(".lm-note")).toHaveCount(7);
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("1");
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
-    await expect(page.locator(".lm-discovery__applied-chip")).toContainText(CAT.machine);
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
+    await expect(filterOpenButton(page)).toHaveAccessibleName("筛选，" + CAT.machine);
 
     // 再次打开：草稿回到"已生效条件"（机娘），而不是上次取消的草稿
     await openFilter(page);
@@ -247,6 +275,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
     // 先设置关键词与排序，验证重置不碰它们
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await page.locator(".lm-discovery__sort").getByRole("button", { name: "最新", exact: true }).click();
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
@@ -260,7 +289,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     await sheet(page).getByRole("button", { name: "重置", exact: true }).click();
     await confirmFilter(page);
     await expect(page.locator(".lm-discovery__filter-count")).toHaveCount(0);
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__cat")).toHaveCount(0);
     await expect(page.locator(".lm-search__input")).toHaveValue("多品类");
     await expect(page.locator(".lm-discovery__sort").getByRole("button", { name: "最新", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -269,20 +298,19 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
 
     // 单独移除：选两个后点掉其中一个
     await selectCategories(page, [CAT.machine, CAT.figure]);
-    const removeMachine = page.locator(`.lm-discovery__applied-chip[aria-label="移除筛选：${CAT.machine}"]`);
-    await removeMachine.click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
+    await applyPartFilters(page, CAT.machine);
+    await expect(filterOpenButton(page)).toHaveAccessibleName("筛选，" + CAT.figure);
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("1");
     await expect(page.locator(".lm-note")).toHaveCount(6, { timeout: 20_000 });
   });
 
-  test("快捷胶囊与抽屉共享同一状态（点胶囊 = 加入/移除）", async ({ page }) => {
+  test("多次打开抽屉可追加品类，取消不改变已生效条件", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.locator(".lm-discovery__cat", { hasText: CAT.machine }).click();
+    await applyPartFilters(page, CAT.machine);
     await expect(page.locator(".lm-note")).toHaveCount(7, { timeout: 20_000 });
-    await page.locator(".lm-discovery__cat", { hasText: CAT.figure }).click();
+    await applyPartFilters(page, CAT.figure);
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");
     // 抽屉打开后看到的是同一份状态
@@ -297,7 +325,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
 
 /**
  * 02B 视觉证据（E2E_EVIDENCE=1 时随 CI 产出到 modparts-evidence artifact）：
- * 折叠态（筛选入口 + 已生效条件 + 快捷胶囊）与抽屉态（多选草稿）各一屏。
+ * 折叠态（筛选入口和已选数量）与抽屉态（多选草稿）各一屏。
  */
 test.describe("改件发现页 · 多品类筛选视觉证据", () => {
   test.skip(!process.env.E2E_EVIDENCE, "仅在 E2E_EVIDENCE=1 时采集证据");
@@ -350,11 +378,11 @@ test.describe("改件发现页 · 多品类筛选视觉证据", () => {
       });
       await confirmFilter(page);
       await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
-      // 已生效态：入口角标 + 可移除胶囊 + 快捷胶囊同步
+      // 已生效态：入口角标和无障碍名称
       await page.screenshot({ path: path.join(dir, `filter-${vp.name}-applied.png`) });
       const applied = await page.evaluate(() => ({
         badge: document.querySelector(".lm-discovery__filter-count")?.textContent ?? null,
-        appliedChips: [...document.querySelectorAll(".lm-discovery__applied-chip")].map((el) => (el.textContent || "").trim()),
+        filters: document.querySelector(".lm-discovery__filter-open")?.getAttribute("aria-label"),
         filterOpenHeight: Math.round(document.querySelector(".lm-discovery__filter-open")?.getBoundingClientRect().height ?? 0),
       }));
       rows.push({ viewport: vp.name, sheet: sheetInfo, applied });
@@ -402,7 +430,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
       "true"
     );
     await expect(page.locator(".lm-note")).toHaveCount(7);
-    await expect(page.locator(".lm-discovery__applied-chip")).toContainText(CAT.machine);
+    await expect(filterOpenButton(page)).toHaveAccessibleName("筛选，" + CAT.machine);
 
     // v2：sort 保留（hot），单品类迁移为数组
     /* 注意：reload 的卸载回调会把当前返回态写成 v3；init script 必须在应用读取前
@@ -463,7 +491,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
 
     // 不恢复快照：默认条件第 1 页 24 件，已生效品类为 0
     await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE, { timeout: 20_000 });
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__cat")).toHaveCount(0);
     expect(requests.length, "作废后必须真的重新查询").toBeGreaterThanOrEqual(1);
     expect(new URL(requests[0]).searchParams.get("page")).toBe("1");
     expect(new URL(requests[0]).searchParams.get("filter")).not.toContain(CAT.machine);
@@ -497,7 +525,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
     await expect(page.locator(".lm-note")).toHaveCount(35);
     expect(await cardIds(page)).toEqual(full);
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(2);
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+、[^、]+$/);
     await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThanOrEqual(
       Math.max(0, frozenAt - 4)
     );
@@ -560,7 +588,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.locator(".lm-discovery__cat", { hasText: CAT.machine }).click();
+    await applyPartFilters(page, CAT.machine);
     await expect(page.locator(".lm-note")).toHaveCount(7, { timeout: 20_000 });
     const before = await cardIds(page);
 
@@ -580,7 +608,7 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
         await route.fallback();
       }
     );
-    await page.locator(".lm-discovery__cat", { hasText: CAT.figure }).click();
+    await applyPartFilters(page, CAT.figure);
     await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
     await expect(page.locator(".lm-discovery__stale--error")).toContainText("当前展示的是上一次成功的结果");
     await expect(page.locator(".lm-note")).toHaveCount(7);
@@ -603,13 +631,13 @@ test.describe("改件发现页 · 多品类快照与竞态（Batch 02B）", () =
     await waitFirstPaint(page);
     await expect(filterOpenButton(page)).toBeVisible();
 
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
     await expect(filterOpenButton(page)).toHaveCount(0);
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(0);
+    await expect(page.locator(".lm-discovery__cat")).toHaveCount(0);
     await expect(page.locator(".lm-filter-sheet")).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await page.getByRole("button", { name: "返回作品" }).click();
     await expect(filterOpenButton(page)).toBeVisible();
     expect(glb, `列表不应请求 GLB：${glb.slice(0, 3).join(", ")}`).toEqual([]);
   });

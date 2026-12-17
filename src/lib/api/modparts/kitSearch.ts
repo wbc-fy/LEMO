@@ -14,6 +14,7 @@ export interface KitQuery {
   scale: string;
   productType?: string;
   machineCode?: string;
+  newest?: boolean;
   catalog?: boolean;
 }
 
@@ -53,15 +54,21 @@ export function matchesKit(kit: Kit, query: KitQuery) {
       kit[field]?.toLowerCase().includes(term.toLowerCase())));
 }
 
+// 发售日期按 ISO 日期降序，缺失日期排末尾；与后端翻页顺序一致。
+function orderKits(rows: Kit[], query: KitQuery) {
+  if (query.newest) rows.sort((a,b) => (b.releaseDate || "").localeCompare(a.releaseDate || "") || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
 export async function searchKits(query: KitQuery, page: number) {
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     // 纯演示机体仍供改件关系选择，不混进商品资料库。
     const rows = (await localCatalog()).filter(kit => (!query.catalog || !!kit.sourceUrl) && matchesKit(kit, query));
+    orderKits(rows, query);
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
-    filter: kitFilter(query), sort: "name,id", requestKey: rk(),
+    filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
     fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
@@ -93,13 +100,14 @@ export async function brandCatalog(brand:string) {
   const kits=local
     ? (await localCatalog()).filter(k=>k.brand===brand && !!k.sourceUrl)
     : parseRows(kitSchema,await pb().collection("kits").getFullList({
-      filter:"brand="+q(brand),fields:["id","sourceUrl",...fields].join(","),sort:"name,id",requestKey:rk(),
+      filter:"brand="+q(brand),fields:["id","sourceUrl","releaseDate",...fields].join(","),sort:"name,id",requestKey:rk(),
     }));
   return {brand,kits,local};
 }
 
 export function brandResults(kits:Kit[],query:KitQuery & {line:string},page:number) {
   const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matchesKit(k,query));
+  orderKits(rows, query);
   return {items:rows.slice((page-1)*KIT_PAGE_SIZE,page*KIT_PAGE_SIZE),total:rows.length};
 }
 

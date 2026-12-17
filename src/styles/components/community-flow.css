@@ -17,19 +17,20 @@
   max-width: 100%;
 }
 .lm-flow-row > :is(button, a), .lm-flow-history {
-  background: var(--lemo-surface-soft);
-  color: var(--lemo-text);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
+  background: none;
+  color: var(--lemo-text-secondary);
+  border: 0;
+  border-radius: 0;
+  min-width: var(--lemo-touch-min);
+  cursor: pointer;
   min-height: var(--lemo-touch-min);
-  padding-inline: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-1);
   max-width: 100%;
   font-size: var(--lemo-fs-aux);
 }
 .lm-flow-row > a { display: inline-flex; align-items: center; }
 .lm-flow-row > button[aria-pressed="true"] {
-  background: var(--lemo-text);
-  color: var(--lemo-surface);
+  color: var(--lemo-text);
   font-weight: 700;
 }
 .lm-flow-row > button:disabled { opacity: .5; }
@@ -45,15 +46,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lm-flow-history > button:first-child { padding-left: var(--lemo-space-3); }
-.lm-flow-history > button:last-child { flex: none; font-size: var(--lemo-fs-h2); }
+.lm-flow-history > button:first-child { padding: 0; }
+.lm-flow-history > button:last-child { flex: none; color: var(--lemo-text-secondary); font-size: var(--lemo-fs-body); }
 .lm-flow-scroll {
   overflow-x: auto;
   flex-wrap: nowrap;
   overscroll-behavior-inline: contain;
 }
 .lm-flow-scroll > button { flex: none; }
-.lm-flow-row > .lm-input.lm-choice { width: auto; max-width: 100%; font-size: var(--lemo-fs-aux); }
+.lm-flow-row > .lm-input.lm-choice {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-flow-row > .lm-choice:is([data-active], [data-state="open"]) {
+  color: var(--lemo-text);
+  font-weight: 700;
+}
 .lm-adminhome button.lm-adminhome__metric {
   appearance: none;
   min-width: 0;
@@ -73,6 +88,6 @@
 }
 @media (hover: hover) {
   .lm-flow-row > :is(button, a):hover, .lm-flow-history:hover {
-    border-color: var(--lemo-text-muted);
+    color: var(--lemo-text);
   }
 }

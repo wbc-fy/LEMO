@@ -23,7 +23,7 @@ export default function DMButton({ profileUserId }: { profileUserId: string }) {
 
   const onClick = () => {
     if (!ready || !isRemote) {
-      toast.show("后端不可达，离线演示模式暂不能发私信", "info");
+      toast.show("离线时无法发送私信", "info");
       return;
     }
     if (!isLoggedIn) {

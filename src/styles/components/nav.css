@@ -607,3 +607,26 @@
 @media (prefers-reduced-motion: no-preference) {
   .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
 }
+
+/* 切换入口与搜索并排，目标名称变化时图标不移位。 */
+.lm-explore-header .lm-topbar__inner {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.lm-explore-switch {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  min-width: calc(3em + 17px + var(--lemo-space-1));
+  white-space: nowrap;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text);
+}
+.lm-explore-switch:active { color: var(--lemo-primary); }
+.lm-main:has(.lm-explore-header) { overflow-x: clip; }

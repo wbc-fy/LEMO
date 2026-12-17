@@ -160,7 +160,6 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
     .map(part => ({ part, stats: statById.get(part.id) }))
     .sort((a, b) => (b.stats?.[order] ?? -1) - (a.stats?.[order] ?? -1));
   const history = summary.parts.filter(row => !status && !currentIds.has(row.partId) && row.title.toLowerCase().includes(needle));
-  const best = rows[0];
   const labels = { jumpTotal: "跳店次数", dlTotal: "下载点击次数", expOpenPersons: "3D 打开日人次", expDonePersons: "3D 完成日人次" };
   const licenses = new Map<ModPart["license"], number>();
   for (const part of works) licenses.set(part.license, (licenses.get(part.license) ?? 0) + 1);
@@ -169,7 +168,7 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
 
   return (
     <>
-      {summary.truncated ? <p className="lm-meta lm-creator-stats__definition">事件超出汇总上限，事件总览、趋势和作品表现只显示已读取的记录。</p> : null}
+      {summary.truncated ? <p className="lm-meta lm-creator-stats__definition">数据量较大，仅显示部分记录。</p> : null}
       <section className="lm-creator-stats__metrics" aria-label="数据总览">
         <div className="lm-creator-stats__metric">
           <span>{range === "all" ? "当前作品" : "新增作品"}</span>
@@ -188,9 +187,9 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
         })}
       </section>
       <p className="lm-meta lm-creator-stats__definition">
-        累计日人次在 UTC 自然日内，按作品、事件、IP、浏览器标识和链接去重后求和。次数包含重复操作。
+        日人次按 UTC 日期去重，次数含重复操作。
         {summary.earliestDay ? " 最早记录 " + summary.earliestDay + "。" : ""}
-        {startsBeforeRecords ? " 所选区间包含首条事件之前的日期，该段暂无采集记录。" : ""}
+        {startsBeforeRecords ? " 此前暂无数据。" : ""}
       </p>
       <section className="lm-creator-stats__section">
         <h2>创作工作台</h2>
@@ -202,7 +201,7 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
           <Link href="/me/drafts">笔记草稿箱</Link>
           {featureFlags.modPartsUpload && <Link href="/publish/mod-part">上传改件</Link>}
         </div>
-        {!!failures && <p className="lm-meta">最近最多 500 条加工记录中有 {failures} 次失败，当前状态请在「管理作品」核对。</p>}
+        {!!failures && <p className="lm-meta">近期加工失败 {failures} 次</p>}
       </section>
       {trend}
 
@@ -219,9 +218,7 @@ function Dashboard({ report, range, trend }: { report: Report; range: Range; tre
               options={Object.entries(labels).map(([value, label]) => ({ value, label: label + "优先" }))} />
           </div>
           <p role="status" className="lm-meta lm-flow-wrap">
-            当前作品 {rows.length} 件{history.length ? " · 历史记录另列 " + history.length + " 件" : ""}
-            {!summary.truncated && best?.stats && best.stats[order] > 0 ?
-              " · " + labels[order] + "最高的作品之一为「" + best.part.title + "」，共 " + count.format(best.stats[order]) : ""}
+            {rows.length} 件作品{history.length ? " · 历史记录 " + history.length + " 件" : ""}
           </p>
           {!rows.length && !history.length && <div className="lm-flow-row"><button onClick={() => { setStatus(""); setWord(""); }}>清除筛选</button></div>}
         </div>}
@@ -322,7 +319,7 @@ function Trend({ summary, range, kind, measure, setKind, setMeasure, chartStyle,
   return (
     <section className="lm-creator-stats__section" aria-labelledby="creator-trend-heading">
       <h2 id="creator-trend-heading">事件趋势</h2>
-      {summary.daily === undefined ? <p className="lm-meta">当前后端未返回趋势数据。</p> : (
+      {summary.daily === undefined ? <p className="lm-meta">暂无趋势数据</p> : (
         <>
           <div className="lm-creator-stats__chart-controls">
             <ChoiceMenu label="趋势指标" value={kind} onChange={v => setKind(v as ModEventKind)}

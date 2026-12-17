@@ -175,7 +175,7 @@ export default function QuickReplyBar({
         onClick={(event) => {
           const next = toggleLike(postId);
           reactionFeedback(event.currentTarget, next);
-          if (next) toast.show("已喜欢，可在「我的喜欢」中查看", "success");
+          if (next) toast.show("已喜欢", "success");
           else toast.show("已取消喜欢", "info");
         }}
       >
@@ -191,7 +191,7 @@ export default function QuickReplyBar({
           const next = toggleFavorite(postId);
           reactionFeedback(event.currentTarget, next);
           setFavDelta((d) => d + (next ? 1 : -1));
-          if (next) toast.show("已收藏，可在「我的收藏」中查看", "success");
+          if (next) toast.show("已收藏", "success");
           else toast.show("已取消收藏", "info");
         }}
       >

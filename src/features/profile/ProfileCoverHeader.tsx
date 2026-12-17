@@ -16,6 +16,7 @@
  * 无封面时按指南 09 的异常边界「无封面则纯白头部」：不画灰块、不占位，
  * 头像直接落在白底上。
  */
+import DesignerBadges from "@/features/modparts/DesignerBadges";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import AvatarLink from "@/components/ui/AvatarLink";
@@ -72,6 +73,7 @@ export default function ProfileCoverHeader({
           {nameAction ? <span className="lm-cover-head__name-action">{nameAction}</span> : null}
         </div>
 
+        <DesignerBadges owner={user.id} />
         {subtitle ? <p className="lm-cover-head__bio">{subtitle}</p> : null}
 
         {/* 统计：数字在上、标签在下；未取到显示「—」而不是 0 */}

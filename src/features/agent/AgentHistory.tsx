@@ -93,7 +93,7 @@ export default function AgentHistory({ variant }: { variant: "sidebar" | "drawer
       {streaming ? <p className="lm-agenthist__note">回答中，暂不能切换会话</p> : null}
       <div className="lm-agenthist__list">
         {groups.length === 0 ? (
-          <p className="lm-agenthist__empty">{query ? "没有匹配的会话" : "还没有历史会话，先聊一句吧"}</p>
+          <p className="lm-agenthist__empty">{query ? "没有匹配的会话" : "暂无历史会话"}</p>
         ) : (
           groups.map((g) => (
             <div key={g.label} className="lm-agenthist__group">

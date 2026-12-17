@@ -228,7 +228,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
             ))}
           </ul>
         ) : loading ? <SkeletonGrid /> : !hasError && !(favoriteReadFailed && category !== "part" && category !== "model") && (category !== "part" || ownerId) ? (
-          <EmptyState text={keyword ? "没有找到匹配的收藏。" : "还没有收藏，去发现看看吧。"}
+          <EmptyState text={keyword ? "没有找到匹配的收藏。" : "暂无收藏"}
             action={keyword ? <Button variant="soft" onClick={() => setQuery("")}>清空搜索</Button> :
               <Link className="lm-btn lm-btn--soft" href="/">去发现</Link>} />
         ) : null}

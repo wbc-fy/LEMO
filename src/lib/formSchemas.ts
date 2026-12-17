@@ -9,10 +9,13 @@
  * react-hook-form 通过 zodResolver 消费本文件，组件内不再手写 if 校验。
  */
 import { z } from "zod";
+import { collectionPartLimit } from "./config";
 
 /* ---------- 藏品录入（AddItemSheet，规范 §05.3 最短任务流） ---------- */
 
 export const addItemFormSchema = z.object({
+  productLine: z.string().max(120).optional(),
+  marketPartIds: z.array(z.string().max(128)).max(collectionPartLimit).optional(),
   kitId: z.string().max(64).optional(),
   name: z
     .string()
@@ -45,14 +48,17 @@ export const addItemFormSchema = z.object({
   craftNote: z.string().trim().max(500, "制作说明不超过 500 字"),
   /** M2-b 改件标签（D4）：关联已收录改件 id 列表 + 自由文本兜底（未收录改件记一句）。
    *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
-  modPartIds: z.array(z.string()).max(20, "最多关联 20 件改件"),
+  modPartIds: z.array(z.string()).max(collectionPartLimit, "最多关联 20 件改件"),
   modNote: z.string().trim().max(200, "改件备注不超过 200 字"),
   /** 选填区折叠状态（随草稿保留） */
   showMore: z.boolean(),
-});
+}).refine(data => data.modPartIds.length + (data.marketPartIds?.length ?? 0) <= collectionPartLimit,
+  { path: ["modPartIds"], message: "最多关联 20 件改件" });
 export type AddItemFormValues = z.infer<typeof addItemFormSchema>;
 
 export const ADD_ITEM_DEFAULT: AddItemFormValues = {
+  productLine: "",
+  marketPartIds: [],
   name: "",
   brand: "",
   boxes: 1,
@@ -69,6 +75,7 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
 /* ---------- 发布笔记（/publish） ---------- */
 
 export const publishFormSchema = z.object({
+  siteTags: z.array(z.string().max(160)).max(collectionPartLimit + 2).optional(),
   kitId: z.string().max(64).optional(),
   title: z
     .string()

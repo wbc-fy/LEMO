@@ -11,7 +11,13 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），按同一 sort 表达式取全量顺序。
  */
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
 import { state } from "../support/helpers";
 
 const LIST = "/api/collections/mod_parts/records";
@@ -354,15 +360,15 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
 
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect.poll(() => calls).toBe(1);
 
     /* 切回作品：作品查询会推进 seq，把这次设计师请求作废 */
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await page.getByRole("button", { name: "返回作品" }).click();
     await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
 
     /* 再进设计师：旧 pending 已随代次失效，必须重新发一次请求 */
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect.poll(() => calls, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
 
     // 放行迟到的第一次请求：它必须被丢弃，不能顶掉第二次的结果
@@ -379,7 +385,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await waitFirstPaint(page);
 
     // 先成功加载一次设计师索引（写入成功缓存）
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
 
     // 切回作品，并让这次作品请求失败一次
@@ -399,11 +405,11 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
         await route.fallback();
       }
     );
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await page.getByRole("button", { name: "返回作品" }).click();
     await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
 
     // 再进设计师：命中成功缓存，必须清掉作品查询留下的错误态并直接展示列表
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
     await expect(page.locator(".lm-empty__text")).toHaveCount(0);
@@ -414,7 +420,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
 
     // 切回作品并把这条作品请求挂住（不返回）
@@ -433,11 +439,11 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
         await route.fallback();
       }
     );
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await page.getByRole("button", { name: "返回作品" }).click();
     await expect.poll(() => held).toBe(true);
 
     // 作品请求还挂着：进设计师必须立刻显示缓存，且没有加载中/错误残留
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 5_000 });
     await expect(page.locator(".lm-discovery__loading")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__error")).toHaveCount(0);
@@ -470,7 +476,7 @@ test.describe("改件发现页 · 设计师索引与失败提示", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
 
     await expect(page.locator(".lm-discovery__error")).toContainText("设计师加载失败", { timeout: 20_000 });
     await expect(page.locator(".lm-empty__text")).toHaveCount(0);
@@ -555,14 +561,15 @@ test.describe("改件发现页 · 快速混合切换", () => {
       }
     );
 
+    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
     await page.locator(".lm-search__input").fill(KEYWORD);
     await expect.poll(() => held).toBe(true);
 
     /* 挂起期间连切：品类→机娘、类型→图文展示、再回全部作品。
        旧请求（无品类 + 关键词）若落地，会显示 1 张卡；新条件（星尘 ∩ 机娘）是 0 张。 */
-    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
-    await page.getByRole("tab", { name: "图文展示" }).click();
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await applyPartFilters(page, "机娘");
+    await applyPartFilters(page, "图文展示");
+    await applyPartFilters(page, "全部作品");
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件", { timeout: 20_000 });
 
     // 放行迟到的旧请求：必须被所有权/代次校验丢弃

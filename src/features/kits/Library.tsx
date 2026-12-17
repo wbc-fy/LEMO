@@ -1,5 +1,7 @@
 "use client";
 
+import ExploreHeader from "@/components/ui/ExploreHeader";
+import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
 import QuoteReview from "./QuoteReview";
 import KitPrices, { useLatestPrices } from "./KitPrices";
 import TopBar from "@/components/ui/TopBar";
@@ -30,7 +32,9 @@ import KitCommunity from "./KitCommunity";
 import { pb } from "@/lib/pocketbase";
 import type { Kit } from "@/lib/types";
 
-const blank = { line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
+const blank = { newest: false, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
+
+let lastLibrary: { generation: number; query: typeof blank; page: number; grid: boolean; y: number } | undefined;
 
 export function Card({ kit, owned, quote, priority = false, showRelease = true }: { quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
@@ -111,15 +115,29 @@ export function Library({ request }: { request?: string }) {
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
   const cache = useRef<{ brand:string; retry:number; task:ReturnType<typeof brandCatalog> } | null>(null);
-  // 只把快照留在当前历史记录，重新从导航进入时不带上一次的关键词。
+  const [searching, setSearching] = useState(false);
+  const open = searching || !!query.keyword;
   useLayoutEffect(() => {
-    const saved = history.state?.lemoLibrary;
-    if (!saved || request !== undefined) return;
+    if (request !== undefined) return;
+    const saved = history.state?.lemoLibrary ?? lastLibrary;
+    if (!saved || (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) return;
     restore.current = saved.y;
+    setSearching(!!saved.query.keyword);
     setQuery(saved.query);
     setGrid(saved.grid);
     setPage(saved.page);
   }, [request]);
+  // 只在当前页面会话内保留轻量条件，滚动时持续更新，避免路由卸载前已归零。
+  useLayoutEffect(() => {
+    if (request !== undefined) return;
+    const save = () => {
+      if (location.pathname !== "/kits" || restore.current !== null) return;
+      lastLibrary = query.keyword && !savesSearches() ? undefined : { generation: searchGeneration, query, page, grid, y: window.scrollY };
+    };
+    save();
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [request, query, page, grid]);
   useLayoutEffect(() => {
     if (state !== "ready" || restore.current === null) return;
     const y = restore.current;
@@ -130,7 +148,7 @@ export function Library({ request }: { request?: string }) {
     return () => cancelAnimationFrame(frame);
   }, [state]);
   function remember() {
-    history.replaceState({...history.state, lemoLibrary:{query,page,grid,y:window.scrollY}}, "");
+    history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : lastLibrary}, "");
   }
   const [lines,setLines] = useState<[string,number][]>([]);
   const [suggest, setSuggest] = useState(request);
@@ -180,29 +198,39 @@ export function Library({ request }: { request?: string }) {
     cache.current=null;
     setLines([]);
     setPage(1);
-    setQuery({...blank,brand,keyword:query.keyword});
+    setQuery({...blank,brand,keyword:query.keyword,scale:query.scale,newest:query.newest});
   }
-  const grades=<ChoiceMenu label="等级" value={query.grade} active={!!query.grade}
+  const grades=<ChoiceMenu compact label="等级" value={query.grade} active={!!query.grade}
     options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
     onChange={grade => { setPage(1); setQuery({ ...query, grade }); }} />;
 
   const showGrade = query.brand==="万代" && (!query.line || query.line==="高达");
   return <>
-  <TopBar title="模型资料库" showBack backHref="/mod-parts">
-    <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
-    <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
-  </TopBar>
+  <ExploreHeader kits open={open} toggle={() => {
+    if (query.keyword) { setPage(1); setQuery({...query,keyword:""}); }
+    setSearching(!open);
+  }} />
   <main className="lm-page lm-library lm-catalog" data-grid={grid}>
-    <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
-      onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />
+    {open && <SearchInput autoFocus={!query.keyword} placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
+      onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />}
+    <div className="lm-catalog-actions">
+      <ScanCode found={keyword => { setSearching(true); cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
+      <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
+      <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
+    </div>
     <div className="lm-library-controls">
-      <ChoiceMenu label="厂商" value={query.brand} active={!!query.brand}
+      <ChoiceMenu compact label="厂商" value={query.brand} active={!!query.brand}
         options={[{value:"",label:"全部厂商"},...modelBrands]}
         onChange={changeBrand} />
-      {query.brand ? <ChoiceMenu key={query.brand} label="产品线" value={query.line} active={!!query.line}
+      {query.brand ? <ChoiceMenu compact key={query.brand} label="产品线" value={query.line} active={!!query.line}
         options={[{value:"",label:"全部产品线"},...lines.map(([value,count])=>({value,label:value,count}))]}
         onChange={line=>{setPage(1);setQuery({...query,line,grade:"",productType:""});}} /> : grades}
-      <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
+      <ChoiceMenu compact label="比例" value={query.scale} active={!!query.scale}
+        options={[{value:"",label:"全部比例"},"1/144","1/100","1/60","1/72","1/48","1/35","1/24","1/12","1/10","1/8","1/7","1/6"]}
+        onChange={scale => { setPage(1); setQuery({...query,scale}); }} />
+      <ChoiceMenu compact label="排序" value={query.newest ? "new" : ""} active={query.newest}
+        options={[{value:"",label:"默认排序"},{value:"new",label:"发售时间"}]}
+        onChange={value => { setPage(1); setQuery({...query,newest:value==="new"}); }} />
     </div>
     <div className="lm-library-tabs">
       {["","拼装","成品"].map(productType =>

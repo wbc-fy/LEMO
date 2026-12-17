@@ -71,6 +71,7 @@ export const mockPosts: Post[] = [
   {
     id: "p1",
     kitId: "k1",
+    siteTags: ["乐模 品牌/乐模", "乐模 改件/mp1"],
     board: "作品展示",
     kind: "gallery",
     title: "LM-01 星空侦察机甲 素组完成！第一次认真处理水口",

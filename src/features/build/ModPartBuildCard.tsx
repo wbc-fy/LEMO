@@ -6,6 +6,7 @@
  * 角标=授权档、meta=设计师/适配机体/分件数/效果图数（11-16 换改件语义，去品类）；
  * 无收藏星与拼装进度（改件不是可拼对象）。
  */
+import { fitLabel } from "@/lib/modPartFits";
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
 import { LicenseBadge } from "@/components/ui/Badges";
@@ -26,15 +27,15 @@ export default function ModPartBuildCard({
     .map((id) => kits.find((k) => k.id === id)?.name)
     .filter(Boolean) as string[];
   // 适配信息自填文本优先（11-16 王睿令），空才回落旧链接表拼名
-  const fitNames = part.fitText
+  const fitNames = [...(part.fitScopes ?? []).map(fitLabel), ...(part.fitText
     ? part.fitText.split(/[,，、;；]+/).map((s) => s.trim()).filter(Boolean)
-    : kitNames;
+    : kitNames)];
   const kitText =
     fitNames.length === 0
       ? "适配机体未标注"
       : fitNames.length <= 2
         ? `适配：${fitNames.join("、")}`
-        : `适配：${fitNames.slice(0, 2).join("、")} 等 ${fitNames.length} 台`;
+        : `适配：${fitNames.slice(0, 2).join("、")} 等 ${fitNames.length} 项`;
   return (
     <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
       {/* 11-16 修「改件卡没圆角」：本层须为 flex column，Link.lm-card 才是 flex item

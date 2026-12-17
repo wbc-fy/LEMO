@@ -324,7 +324,7 @@ function ToolsPanel({
         </button>
       </div>
       {schemes.length === 0 ? (
-        <p className="lm-meta" style={{ margin: 0 }}>还没有保存的改色方案；先改色再「保存当前方案」。</p>
+        <p className="lm-meta" style={{ margin: 0 }}>暂无改色方案</p>
       ) : (
         schemes.map((s) => (
           <div key={s.id} className={styles.rowItem} style={{ cursor: "default" }}>

@@ -14,16 +14,17 @@ interface Props {
   errorId?: string;
   onBlur?: () => void;
   active?: boolean;
+  compact?: boolean;
 }
 
 /** 抽屉内也使用同一套非模态单选菜单，不再叠加 Sheet。 */
-export default function ChoiceMenu({ label, value, options, onChange, id, errorId, onBlur, active }: Props) {
+export default function ChoiceMenu({ label, value, options, onChange, id, errorId, onBlur, active, compact }: Props) {
   const items: Exclude<Choice,string>[] = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
   const current = items.find(item => item.value === value)?.label ?? value;
   return <Menu.Root modal={false}>
     <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
       aria-label={label + "，" + current} aria-invalid={!!errorId} aria-describedby={errorId} onBlur={onBlur}>
-      <span className="lm-ellipsis-1">{current}</span>
+      <span className="lm-ellipsis-1">{compact && !value ? label : current}</span>
       <IconChevronRight size={16} />
     </Menu.Trigger>
     <Menu.Portal>
