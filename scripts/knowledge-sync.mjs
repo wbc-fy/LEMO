@@ -97,6 +97,10 @@ try {
             "scripts/kit-palette.mjs",
             ...dirs,
           ]);
+          if (log.tasks.多图配色 !== "成功") {
+            log.tasks.图文向量 = "待重试";
+            return;
+          }
           if (process.env.LEMO_CLIP_WEIGHTS) {
             try {
               await run(

@@ -21,8 +21,9 @@ const base = (
     "utf8",
   )
 ).match(/coverDigest = "([a-f0-9]{64})"/)?.[1];
+const live = liveGallery(root);
 const all = {
-  ...liveGallery(root),
+  ...live,
   ...(await load("makers-" + makerDigest + ".json", makerDigest)),
   ...(await load("catalog-gallery.json", base)),
 };
@@ -75,8 +76,9 @@ for (let i = 0; i < jobs.length; i += 4) {
   );
   if ((i + 4) % 1000 === 0) console.log("已检查", i + 4);
 }
+if (failed || JSON.stringify(liveGallery(root)) !== JSON.stringify(live))
+  throw Error("图片缺失或图库已切换，保留原配色索引并等待重试");
 const tmp = file + "." + process.pid + ".tmp";
 await writeFile(tmp, JSON.stringify(rows), { mode: 0o600 });
 await rename(tmp, file);
 console.log("覆盖图片", Object.keys(rows).length, "不可用", failed);
-if (failed) process.exitCode = 1;

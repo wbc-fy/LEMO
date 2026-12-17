@@ -225,9 +225,17 @@ export function lookMatches(
   matches.sort((a, b) => specific(b) - specific(a) || score(b) - score(a));
   return [
     ...new Set([
-      ...matches.slice(0, 12),
+      ...matches.slice(0, 6),
+      // 分特征补召回，防止高频配色挤掉风格或体型等稀有特征。
+      ...groups
+        .map((terms) =>
+          matches.find((r) => terms.some((t) => r.hits.includes(norm(t)))),
+        )
+        .filter((r): r is (typeof matches)[number] => !!r)
+        .slice(0, 5),
+      ...matches.slice(6, 10),
       ...neighbors,
-      ...matches.slice(12, 16),
+      ...matches.slice(10, 16),
     ]),
   ]
     .slice(0, 16)
