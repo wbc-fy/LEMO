@@ -25,7 +25,7 @@ const lines: Record<string,Record<string,RegExp>> = {
     "MAXIMATIC":/MAXIMATIC/i,"Relax time":/Relax time/i,"Memorable Saga":/Memorable Saga/i,
     "30MP":/30MP|30 MINUTES PREFERENCE/i,"HI-METAL R":/HI-METAL R/i,"Grandista":/Grandista/i,"星球大战":/星球大战|Star Wars/i,"龙珠":/龙珠|Dragon Ball/i,"境界战机":/境界战机|境界戦機|Kyoukai Senki/i,"超时空要塞":/超时空要塞|Macross|VF-31[CF]/i,"机动警察":/机动警察|Patlabor/i,"反叛的鲁路修":/反叛的鲁路修|Code Geass|兰斯洛特·阿尔比昂/i,"全金属狂潮":/全金属狂潮|Full Metal Panic/i,"装甲骑兵":/装甲骑兵|VOTOMS/i,"军曹":/军曹|Keroro/i,"超级机器人大战":/超级机器人大战|Super Robot Wars/i},
   "寿屋":{
-    "武装神姬":/TYPE DEVIL STRARF|武装神姬/i,"死亡搁浅":/LUDENS|REVERSE TRIKE|Death Stranding/i,
+    "武装神姬":/TYPE DEVIL STRARF|武装神姬/i,"死亡搁浅":/LUDENS|REVERSE TRIKE|Death Stranding|GHOST MECH COFFINS/i,
     "Medabots":/ARC BEETLE|HEAD SCISSORS|METAL BEETLE|Medabots/i,"BellaBot":/Bellabot/i,
     "ToyR!se":/ToyR!se/i,"Nacchin":/Nacchin/i,"ARTIST SUPPORT ITEM":/ARTIST SUPPORT ITEM/i,
     "AMAKUNITECH":/AMAKUNITECH/i,"英雄传说":/英雄传说/,"异度神剑":/异度神剑/,"合金装备":/合金装备|Metal Gear/i,"攻壳机动队":/攻壳机动队|Ghost in the Shell|塔奇克马|HAW206/i,
@@ -62,13 +62,13 @@ const lines: Record<string,Record<string,RegExp>> = {
   INART:{"1/6 收藏人偶":/1\/6 收藏人偶|1\/6 Collectible Figure/i,"INART Action":/INART Action/i},
   "Good Smile":{"figma":/\bfigma\b/i,"THE合体":/THE\s*合体|THE GATTAI/i,"HELLO! GOOD SMILE":/HELLO! GOOD SMILE/i,"G.S. Collection":/G\.S\. Collection/i,"PLAMATEA":/PLAMATEA/i,"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
   "核金重构":{"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
-  "和模线":{"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
-  "摩动核":{"迅勇级":/迅勇[级級]|BV-XH/i,"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
+  "和模线":{"无限夺体":/无限夺体|無限奪体/i,"十二神将":/十二神将|十二神將/i,"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
+  "摩动核":{"星烁级":/星烁级|SP-XH/i,"迅勇级":/迅勇[级級]|BV-XH/i,"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
   "酋长大陆":{"超动骑兵":/超动骑兵|维吉兰特|斯塔格/,"锋狼":/锋狼|Fenrir-[AS]/i,"异人":/异人/,"三分钟计划":/三分钟计划|巫术师|3\s*min project/i},
   "藏玩阁":{"变创纪":/帝威|剑羿|罡雷|天啸|破刃|巨犀|异虫小队|变创纪/,"界神之战":/女娲|巴风特|炎帝|须佐之男|奥丁|伏羲|阿努比斯|界神之战/,"机娘":/赛玛瑙|莫菈|^珑(?: |$)/},
   "无限维度":{"复仇女神":/复仇女神/,"核心晶者":/核心晶者/},
   "将魂姬":{"七宗罪":/七宗罪|Seven Deadly Sins/i,"影系列":/影系列|RS-\d/,"解限机":/解限机/,"MG 系列":/MG-\d/,"极次元":/极次元/},
-  "模寿":{"先祖效应":/先祖效应|MCT-(E|AP)\d/,"先锋级":/先锋级/,"至臻级":/至臻级|Ultimate Class/i,"至臻X级":/至臻X级/,"卓越级":/卓越级|Excellent Class/i,"精英级":/精英级/},
+  "模寿":{"机械奔马":/机械奔马|玄龙驰墨/i,"匠心级":/匠心级/i,"先祖效应":/先祖效应|MCT-(E|AP)\d/,"先锋级":/先锋级/,"至臻级":/至臻级|Ultimate Class/i,"至臻X级":/至臻X级/,"卓越级":/卓越级|Excellent Class/i,"精英级":/精英级/},
   "藏道模型":{"巡界使":/巡界使/,"皇家骑士团":/皇家骑士团/,"御魂使":/御魂使/,"四圣兽":/四圣兽/,"白银骑士团":/白银骑士团|CD-SK-/i,"三国":/三国/,"影域众":/影域众/,"和平装备":/和平装备/},
   "御模道":{"永恒白昼":/永恒白昼|永遠の白昼|Eternal Daylight/i,"无尽黑夜":/无尽黑夜/,"四圣兽":/四圣兽/,"复仇者联盟":/复仇者联盟/},
   "橘猫工业":{"宇宙骑士":/宇宙骑士|宇宙の騎士|Tekkaman/i,"多用途人形机器人":/多用途人形机器人|Multipurpose Humanoid Robot/i,"QOSMOS":/QOSMOS/i,"SUPER ROBOT HEROES":/SUPER ROBOT HEROES/i,"CODE BEAST":/CODE BEAST/i,"光能使者":/光能使者/},
@@ -109,6 +109,7 @@ export function kitLines(kit:Product):string[] {
     if (/YGGDRASIS|世界树|世界樹系列/i.test(text)) return ["女神装置","世界树"];
     const id=kit.sourceUrl?.match(/^https:\/\/kotobukiya-us\.com\/products\/(\d+)$/)?.[1];
     const line=id && seriesByProduct.get(id);
+    if (line === "比例手办" && /PUNI☆MOFU/i.test(text)) return ["女神装置",line];
     if (line) return [line];
     if (/MEGAMI DEVICE|女神装置|メガミデバイス|PUNI☆MOFU|BUSTER DOLL/i.test(text)) return ["女神装置"];
     if (/FRAME ARMS[ -]GIRL|机甲少女|フレームアームズ・ガール/i.test(text)) return ["机甲少女"];

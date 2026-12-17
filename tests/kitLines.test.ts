@@ -42,3 +42,11 @@ it("按实际厂商分配产品线，支持玩家惯用名",()=>{
     ["暗源 JOYTOY","荷鲁斯之乱 禁军","荷鲁斯之乱"],["将魂姬","七宗罪 暴食","七宗罪"]
   ]) expect(kitLines({brand,name})).toContain(line);
 });
+
+it("区分同角色不同产品线，保留寿屋成品分类",()=>{
+  expect(kitLines({brand:"摩动核",name:"SP-XH02 闻仲"})).toEqual(["星烁级"]);
+  expect(kitLines({brand:"摩动核",name:"BV-XH02 闻仲"})).toEqual(["迅勇级"]);
+  expect(kitLines({brand:"和模线",name:"守护降临 十二神将 禁卫猛牛"})).toEqual(["十二神将"]);
+  expect(kitLines({brand:"寿屋",name:"GHOST MECH COFFINS COMMANDER"})).toEqual(["死亡搁浅"]);
+  expect(kitLines({brand:"寿屋",name:"PUNI☆MOFU TU",sourceUrl:"https://kotobukiya-us.com/products/190526071698"})).toEqual(["女神装置","比例手办"]);
+});
