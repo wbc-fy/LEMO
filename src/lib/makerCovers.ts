@@ -20,7 +20,12 @@ export function makerCovers() {
 
 const live = liveReader(resolve(process.env.LEMO_SYNC_DIR || ".model-sync","public-covers"));
 
+// 读取器仅在清单切换时返回新对象。签名请求复用当前索引，仍逐次检查增量指针。
+let snapshot: { base:KitPreviews; extra:KitPreviews; incremental:KitPreviews; rows:KitPreviews } | undefined;
 export async function allCovers(): Promise<KitPreviews> {
   const [base, extra, incremental] = await Promise.all([publicCovers(), makerCovers(), live()]);
-  return { ...incremental, ...extra, ...base };
+  if (snapshot?.base === base && snapshot.extra === extra && snapshot.incremental === incremental) return snapshot.rows;
+  const rows={ ...incremental, ...extra, ...base };
+  snapshot={base,extra,incremental,rows};
+  return rows;
 }

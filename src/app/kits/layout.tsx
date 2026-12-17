@@ -1,11 +1,6 @@
-import { KitCoverProvider } from "@/features/kits/KitCovers";
-import { kitCovers } from "./previews";
+export const metadata = { title: "模型资料库" };
 
-export default async function KitLayout({ children }: { children: React.ReactNode }) {
-  // 列表只传首图。额外图片和参数按当前型号在详情页提供。
-  const covers = Object.fromEntries(Object.entries(await kitCovers()).map(([id, row]) => {
-    const { image, site, page, identity } = row;
-    return [id, { image, site, page, identity }];
-  }));
-  return <KitCoverProvider covers={covers}>{children}</KitCoverProvider>;
+// 子页自行提供需要的封面。共享布局不得向客户端序列化全库。
+export default function KitLayout({ children }: { children: React.ReactNode }) {
+  return children;
 }
