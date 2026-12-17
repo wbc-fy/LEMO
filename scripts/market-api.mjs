@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { targets } from "./lib/kit-market.mjs";
+import { monitored, trial } from "./lib/pdd-targets.mjs";
 import { pdd } from "./lib/pdd-prices.mjs";
 import { runHour } from "./lib/market-feed.mjs";
 
@@ -9,7 +9,9 @@ const live = args.includes("--publish");
 const dir = ".model-sync/prices";
 
 async function main() {
-  if (args.some(a=>!["--watch","--publish","--authorize"].includes(a)) ||
+  const benchmark = args.includes("--benchmark");
+  const targets = benchmark ? trial : monitored;
+  if ((benchmark && args.length!==1) || args.some(a=>!["--watch","--publish","--authorize","--benchmark"].includes(a)) ||
       (args.includes("--authorize") && args.length!==1)) throw Error("参数错误");
   const providers = {pinduoduo:pdd(process.env)};
   if (args.includes("--authorize")) {
@@ -19,7 +21,7 @@ async function main() {
   }
   do {
     try {
-      const rows = await runHour(dir,providers,targets,{watch,live});
+      const rows = await runHour(benchmark ? dir+"/benchmark" : dir,providers,targets,{watch,live});
       if (rows) {
         const count = rows.filter(r=>live ? r.confirmed : r.cents).length;
         console.log(live?"已核实报价":"试采候选",count);

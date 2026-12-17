@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { matches, preorderPattern } from "./kit-market.mjs";
+import { eligible, flagOutliers, shopId } from "./pdd-match.mjs";
 
 export function sign(params, secret) {
   const fields = Object.keys(params).sort().map(key => key + params[key]).join("");
@@ -57,18 +57,22 @@ export function pdd(env, request = fetch, pause = ms => sleep(ms)) {
       return link;
     },
     async collect(target) {
-      const data = await call("goods.search", {pid, keyword:target.query, sort_type:"3", page:"1", page_size:"50"});
-      const search = data?.goods_search_response;
-      if (!Array.isArray(search?.goods_list)) throw new Error("商品搜索响应异常");
       const unique = new Map();
-      for (const item of search.goods_list) {
-        if (valid(target, item)) unique.set(item.goods_sign, item);
+      for (const keyword of new Set([target.query,target.alt].filter(Boolean))) {
+        const data = await call("goods.search", {pid, keyword, sort_type:"3", page:"1", page_size:"50"});
+        const search = data?.goods_search_response;
+        if (!Array.isArray(search?.goods_list)) throw new Error("商品搜索响应异常");
+        for (const item of search.goods_list) {
+          if (eligible(target,item) && !unique.has(item.goods_sign)) {
+            unique.set(item.goods_sign,{...item, searchId:search.search_id});
+          }
+        }
       }
       const rows = [];
       const items = [...unique.values()].sort((a,b)=>a.min_group_price-b.min_group_price);
       for (const item of items.slice(0,5)) {
         const fields = {pid, goods_sign:item.goods_sign};
-        if (search.search_id) fields.search_id = search.search_id;
+        if (item.searchId) fields.search_id = item.searchId;
         let details;
         try {
           const result = await call("goods.detail", fields);
@@ -79,28 +83,15 @@ export function pdd(env, request = fetch, pause = ms => sleep(ms)) {
           continue;
         }
         const d = details?.[0];
-        if (!Array.isArray(details) || details.length !== 1 || !valid(target,d) ||
+        if (!Array.isArray(details) || details.length !== 1 || !eligible(target,d) ||
             d.goods_sign !== item.goods_sign || d.goods_name !== item.goods_name ||
-            d.mall_id !== item.mall_id || d.min_group_price !== item.min_group_price) {
+            (shopId(d) && shopId(item) && shopId(d)!==shopId(item)) || d.min_group_price !== item.min_group_price) {
           rows.push({reason:"商品信息不一致或详情不可用"});
           continue;
         }
-        rows.push({item:d.goods_sign, title:d.goods_name, shop:String(d.mall_id), cents:d.min_group_price});
+        rows.push({item:d.goods_sign, title:d.goods_name, shop:shopId(d) ?? shopId(item), cents:d.min_group_price});
       }
-      return rows;
+      return flagOutliers(rows);
     },
   };
-}
-
-// 接口返回商品级最低拼团价，不能据此推断任意 SKU 价格，也不再扣个性化券。
-function valid(target, item) {
-  if (typeof item?.goods_sign !== "string" || !item.goods_sign.trim() ||
-      typeof item.goods_name !== "string" || !matches(target,item.goods_name) ||
-      !Number.isSafeInteger(item.mall_id) || item.mall_id < 1 ||
-      !Number.isSafeInteger(item.min_group_price) || item.min_group_price <= 0 ||
-      item.min_group_price > 99999999) return false;
-  const text = (item.goods_name + " " + (item.goods_desc || "")).normalize("NFKC").replace(/\s/g,"");
-  return !preorderPattern.test(text) &&
-    !/无货|缺货|售罄|下架|已售完|多规格|混售|任选|起步价|补差|空盒|单卖|散件|不含本体|仅配件|订制/.test(text) &&
-    (item.stock == null || Number(item.stock)>0) && (item.is_onsale == null || Number(item.is_onsale)===1);
 }

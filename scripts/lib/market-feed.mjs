@@ -34,11 +34,14 @@ export async function sample(providers, targets, approved) {
         if (!items.length) rows.push({platform,kit,reason:"无匹配商品"});
         for (const item of items) {
           const {title, shop, cents} = item;
-          const confirmed = !item.reason && money(cents) && [title,shop,item.item].every(v=>typeof v==="string" && v.trim()) &&
+          const confirmed = !item.reason && money(cents) && [title,item.item].every(v=>typeof v==="string" && v.trim()) &&
+            ((typeof shop==="string" && shop.trim()) || (platform==="pinduoduo" && shop===null)) &&
             approved.some(a => a.kit===kit && a.platform===platform && a.item===item.item &&
-              a.title===title && a.shop===shop && a.singleStock===true && money(a.floor) &&
+              a.title===title && a.shop===shop && (shop!==null || a.verifiedWithoutShop===true) &&
+              a.singleStock===true && money(a.floor) &&
               cents>=a.floor && Date.parse(a.expires)>Date.now());
-          rows.push({platform,kit,item:item.item,title,shop,cents,confirmed,reason:item.reason});
+          rows.push({platform,kit,item:item.item,title,shop,cents,confirmed,reason:item.reason,
+            referenceCents:item.referenceCents});
         }
       }
     } catch (e) {
