@@ -1,13 +1,12 @@
 import "server-only";
 
-import { DEFAULT_KAOMOJI, KAOMOJI_FACES } from "./kaomoji";
+import { KAOMOJI_FACES } from "./kaomoji";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // 默认以表情呈现、显式选择表情样式或键帽的字素才移除。保留箭头、勾选等文本符号。
 const EMOJI_GRAPHEME = /\p{Emoji_Presentation}(?!\uFE0E)|\p{Emoji}\uFE0F|[#*0-9]\uFE0F?\u20E3/u;
 const FACE_CANDIDATE = /[（(][^（）()\r\n]{0,24}(?:[）)]|(?![\s\S]))/gu;
 // 颜文字清单与提示词同源（kaomoji.ts），避免把形似表情的公式或型号移出正文。
-const FALLBACK_KAOMOJI = DEFAULT_KAOMOJI;
 
 export function stripEmoji(text: string): string {
   return Array.from(graphemes.segment(text), ({ segment }) => segment)
@@ -55,7 +54,7 @@ export function createReplyStyler() {
     },
     finish(completed: boolean): string {
       const tail = read("", true);
-      return completed ? tail + (lastFace || FALLBACK_KAOMOJI) : tail;
+      return completed ? tail + lastFace : tail;
     },
   };
 }
