@@ -25,7 +25,7 @@ import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/co
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { kitReference } from "@/lib/kitReferences";
+import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { kitTitle, kitIntroduction } from "@/lib/kitText";
 import { needsKitIndex } from "@/lib/kitMatching";
 import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
@@ -269,7 +269,7 @@ export function Library({ request }: { request?: string }) {
   </>;
 }
 
-export function KitDetail({ id }: { id: string }) {
+export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -300,7 +300,7 @@ export function KitDetail({ id }: { id: string }) {
   const sku = kit.productNo || info?.sku;
   const categories = kitLines(kit).filter(line=>line!=="其他系列");
   const lines = categories.join(" · ");
-  const reference = kitReference(kit, categories);
+  const reference = kitReference(kit, categories, entry);
   const facts = [
     ["厂商",kit.brand], ["产品线",lines], ["作品系列", info?.series !== lines ? info?.series : ""], ["产品类型",kit.productType], ["比例",scale], ["成品尺寸",info?.size], ["材质",info?.material], ["制作规格",info?.finish], ["套装内容",info?.contents], ["原型师",info?.sculptor], ["适用年龄",info?.age], ["等级",kit.grade === "other" ? "" : kit.grade],
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",sku],

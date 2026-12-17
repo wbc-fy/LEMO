@@ -3,6 +3,7 @@ import type { Kit } from "./types";
 import { kitTitle } from "./kitText";
 
 // 2026-12-18 参照厂商及零售商商品页整理。商品细节限定厂商与完整原名，不能沿用到限定色或后续版本。
+export type CatalogNote = Note & { brand: string; name: string };
 type Note = { text: string; url: string };
 const bandai = (code: string) => "https://www.bandaispirits.co.jp/products/search/detail.php?grp_id=5325&prd_id=" + code;
 const products = new Map<string, Note>([
@@ -133,8 +134,11 @@ const kotobukiya: Record<string, Note> = {
   "六角机牙": { url: "https://www.kotobukiya.co.jp/product/detail/p4934054109302/", text: "六角机牙的改装玩法建立在六角形接口上。六边形的结构让玩家能按 60 度的间隔改变连接方向，重新安排部件的位置。" },
 };
 
-export function kitReference(kit: Kit, lines: string[]): (Note & { label: string; specific?: boolean }) | undefined {
+export function kitReference(kit: Kit, lines: string[], entry?: CatalogNote): (Note & { label: string; specific?: boolean }) | undefined {
   if (kit.intro && /[一-龥]/.test(kit.intro)) return;
+  if (entry && entry.brand === kit.brand && entry.name === kit.name) {
+    return { text: entry.text, url: entry.url, specific: true, label: "单品介绍来源" };
+  }
   const product = products.get(kit.brand + "/" + kit.name);
   if (product) return { ...product, specific: true, label: "单品介绍来源" };
 
