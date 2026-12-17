@@ -61,7 +61,7 @@ function guidePhoto(a) {
   const k = byKit.get(chosen || a.cover);
   return (
     '<div class="guidePhoto"><img loading="lazy" src="' +
-    picture(chosen ? k : byKit.get(targetSlots(a)[0])||k) +
+    picture(chosen ? k : byKit.get(targetSlots(a)[0]) || k) +
     '" alt=""><div><small>' +
     esc(a.brand) +
     "</small><b>" +
@@ -194,11 +194,17 @@ function drawFacets() {
 function drawKits() {
   const f = catalogFilter;
   const rows = f.mode
-    ? guides.filter(
-        (a) =>
-          (!f.brand || a.brand === f.brand) &&
-          (!f.text || clean(a.key).includes(clean(f.text)) || a.slots.some((id) => kitMatches(byKit.get(id)))),
-      ).sort((a, b) => Number(clean(b.key).includes(clean(f.text))) - Number(clean(a.key).includes(clean(f.text))))
+    ? guides
+        .filter(
+          (a) =>
+            (!f.brand || a.brand === f.brand) &&
+            (!f.text ||
+              clean(a.key).includes(clean(f.text)) ||
+              a.slots.some((id) => kitMatches(byKit.get(id)))),
+        )
+        .sort(
+          (a, b) => Number(clean(b.key).includes(clean(f.text))) - Number(clean(a.key).includes(clean(f.text))),
+        )
     : kits.filter(kitMatches);
   $("#kitCount").textContent =
     rows.length + (f.mode ? " 个系列 · 订阅后显示在收藏集" : " 款 · 按资料库型号区分版本");
@@ -414,10 +420,10 @@ function addKit(virtual) {
     );
     return;
   }
-  insertKit(k,virtual);
+  insertKit(k, virtual);
   commit(virtual ? "已加入虚拟收藏，图鉴进度不变" : "已加入实体收藏", index);
 }
-function insertKit(k,virtual){
+function insertKit(k, virtual) {
   const id = Math.max(...cabinet.items.map((m) => m.id)) + 1;
   const m = {
     id,
@@ -454,7 +460,8 @@ async function saveBrowse(msg) {
   }
 }
 function guestCatalog(doc, copy) {
-  delete copy.plans; delete copy.goals;
+  delete copy.plans;
+  delete copy.goals;
   const visible = new Set([...atlas.slice(2).flatMap((a) => a.slots), ...copy.items.map((m) => m.kitId)]);
   doc.querySelector("#catalog").textContent = JSON.stringify(
     JSON.parse($("#catalog").textContent).filter((k) => visible.has(k.id)),
@@ -518,7 +525,12 @@ const kitActions = {
   saveBoxes: () => {
     const input = $("#boxes");
     if (!input.value || !input.reportValidity()) return;
-    owned(selectedKit.id).boxes = input.valueAsNumber;
+    const model = owned(selectedKit.id);
+    if (model.copies) {
+      if (input.valueAsNumber < model.copies.length) return toast("请在藏品档案里逐盒确认移除，避免丢失日志");
+      while (model.copies.length < input.valueAsNumber) model.copies.push(newCopy(model));
+      summarizeCopies(model);
+    } else model.boxes = input.valueAsNumber;
     commit("盒数已更新，收集进度按款计算", index);
   },
 };

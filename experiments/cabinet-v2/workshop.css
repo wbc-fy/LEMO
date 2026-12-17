@@ -1,0 +1,224 @@
+.workHead,
+.workTools,
+.workStats,
+.workSection,
+.workPhoto,
+.drawFilters,
+.logEntry > div,
+.copyFacts > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.workHead {
+  margin-bottom: 16px;
+}
+.workHead img {
+  width: 84px;
+  height: 84px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.workHead h3,
+.drawResult h3 {
+  font-size: 20px;
+  line-height: 1.35;
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.workHead small,
+.workStats small,
+.workSection small,
+.copyRow small,
+.copyFacts small,
+.logEntry small,
+.drawResult small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.workStats {
+  padding: 15px 0;
+  border-block: 1px solid var(--line);
+  text-align: center;
+}
+.workStats div {
+  flex: 1;
+}
+.workStats b {
+  display: block;
+  font-size: 23px;
+}
+.workSection {
+  margin-top: 20px;
+  justify-content: space-between;
+  font-size: 17px;
+  font-weight: 700;
+}
+.copyRow small {
+  display: block;
+  margin-top: 3px;
+}
+button.copyRow {
+  min-height: 78px;
+}
+.copyRow img {
+  width: 50px;
+  height: 50px;
+}
+.copyRow b,
+.copyFacts {
+  font-size: 13px;
+  font-weight: 500;
+}
+.copyFacts > div {
+  justify-content: space-between;
+  align-items: baseline;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.copyFacts small {
+  flex: none;
+}
+.workTools {
+  justify-content: space-between;
+  min-height: 55px;
+  border-bottom: 1px solid var(--line);
+}
+.workTools button:last-child,
+#applied button[data-act="drawBuild"] {
+  color: var(--red);
+}
+#applied button[data-act="drawBuild"] {
+  margin-left: auto;
+}
+.workForm {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+.workForm select,
+#finishStage {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  height: 48px;
+  padding: 0 10px;
+  color: var(--ink);
+  border: 1px solid #d8dae2;
+  border-radius: 5px;
+  background: white;
+  font-weight: 400;
+}
+.workForm label,
+.workForm input,
+.workForm select,
+.drawFilters select {
+  min-width: 0;
+}
+.workPhoto {
+  margin: 12px 0;
+  border-block: 1px solid var(--line);
+  padding: 6px 0;
+}
+.workPhoto img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+.workPhoto button:last-child:not(:only-child) {
+  margin-left: auto;
+}
+.editLog {
+  width: 100%;
+  display: block;
+  text-align: left;
+  font-weight: 400;
+}
+.logEntry {
+  margin-left: 5px;
+  border-left: 1px solid var(--line);
+  padding: 18px 0 8px 18px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.logEntry:before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  left: -4px;
+  top: 25px;
+  background: var(--red);
+  border-radius: 50%;
+}
+.logEntry > div {
+  justify-content: space-between;
+}
+.logEntry p {
+  white-space: pre-wrap;
+  line-height: 1.8;
+}
+.logEntry img,
+.compareThumb {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  margin-top: 10px;
+  background: #f5f5f6;
+}
+.removeCopy {
+  color: var(--muted);
+  margin-top: 14px;
+  font-size: 13px;
+}
+.drawFilters select {
+  flex: 1;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: white;
+  height: 44px;
+  padding: 0;
+  font-size: 13px;
+}
+.drawResult {
+  text-align: center;
+}
+.drawResult img {
+  display: block;
+  width: 100%;
+  max-height: 36dvh;
+  aspect-ratio: 1.55;
+  object-fit: contain;
+  background: #f5f5f6;
+  margin: 18px auto 14px;
+}
+.drawResult p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.drawResult + .workTools {
+  border-top: 1px solid var(--line);
+}
+.publicWork {
+  margin: 20px 0;
+}
+@media (max-width: 380px) {
+  .workTools {
+    gap: 4px;
+  }
+  .workTools button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .workForm {
+    gap: 0 8px;
+  }
+  .drawFilters {
+    gap: 6px;
+  }
+}

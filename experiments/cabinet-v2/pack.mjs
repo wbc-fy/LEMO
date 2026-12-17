@@ -32,4 +32,4 @@ if (process.argv[3]) {
   );
   if (!html.includes(data[0].id)) throw Error("资料库写入失败");
 }
-writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.3.html", import.meta.url)), html);
+writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.4.html", import.meta.url)), html);
