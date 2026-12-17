@@ -556,7 +556,7 @@ export interface SensitiveWord {
 }
 
 /**
- * 全站公告（批次7，announcements 集合）—— 管理员在 /admin 发布，首页顶部横幅展示
+ * 全站公告（批次7，announcements 集合）—— 管理员在 /admin 发布，首页弹窗展示
  * 最新一条 pinned=true。⚠️ 与 Organization.announcements（机构级新品公告字段）无关。
  * 纯服务端实体，无 legacyId；正文纯文本（不引富文本）。
  */
@@ -565,7 +565,7 @@ export interface Announcement {
   title: string;
   /** 正文（纯文本，选填——可只发标题） */
   body?: string;
-  /** 是否置顶（首页横幅只显最新一条 pinned=true） */
+  /** 是否置顶（首页弹窗只显最新一条 pinned=true） */
   pinned: boolean;
   created?: string;
   updated?: string;
