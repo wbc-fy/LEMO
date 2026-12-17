@@ -4,11 +4,15 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import sqlite3
 import subprocess
 import tempfile
 import time
+
+if __package__:
+    from .pressure import Deferred, check, limits
+else:
+    from pressure import Deferred, check, limits
 
 ROOT = Path.cwd()
 OPS = ROOT / "scripts/ops/catalog"
@@ -52,7 +56,32 @@ def snapshot():
             "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName,productNo FROM kits")]
 
 
-def scan(root):
+def guarded_scan(args, inputs):
+    # 仅在本轮独占的只读输入挂载中发出退让信号，避免按容器名误停其他任务。
+    deadline = time.monotonic()+600
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as proc:
+        try:
+            while time.monotonic() < deadline:
+                try:
+                    output, _ = proc.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    check("scan")
+                    continue
+                if proc.returncode:
+                    raise subprocess.CalledProcessError(proc.returncode, args)
+                return output
+            raise subprocess.TimeoutExpired(args, 600)
+        except (Deferred, subprocess.TimeoutExpired):
+            (inputs/"pause").touch()
+            try:
+                proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.communicate(timeout=10)
+            raise
+
+
+def scan(root, cpu, batch_limit):
     inputs, output, state = root/"input", root/"output", WORK/"state"
     inputs.mkdir()
     output.mkdir()
@@ -65,11 +94,11 @@ def scan(root):
     image = run(["docker", "inspect", "lemo-web-1", "--format", "{{.Image}}"]).decode().strip()
     args = ["docker", "run", "--rm", "--pull=never", "--name=lemo-cycle", "--read-only",
             "--user=1001:1001", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-            "--cpus=.4", "--memory=256m", "--pids-limit=64",
+            "--cpus="+cpu, "--cpu-shares=128", "--env", f"LEMO_BATCH_LIMIT={batch_limit}", "--memory=256m", "--pids-limit=64",
             "-v", f"{inputs}:/input:ro", "-v", f"{output}:/output", "-v", f"{state}:/state",
             "-v", f"{ROOT}/scripts:/app/scripts:ro", "-v", f"{ROOT}/src/lib:/app/src/lib:ro",
             image, "node", "--expose-gc", "--max-old-space-size=96", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
-    summary = json.loads(run(args, timeout=600))
+    summary = json.loads(guarded_scan(args, inputs))
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     atomic(WORK/"last-scan.json", encode(summary))
     path = output/"batch.json"
@@ -131,10 +160,11 @@ def push(upload, checks):
         SECRET_ACCESS_KEY:e.OSS_MODS_SK,ENDPOINT:e.OSS_MODS_INTERNAL_ENDPOINT,REGION:"cn-beijing",
         NO_CHECK_BUCKET:"true",ACL:"private"}))console.log("RCLONE_CONFIG_KITS_"+key+"="+value);
     """])
-    run(["docker", "run", "--rm", "--pull=never", "--env-file", "/dev/stdin", "--memory=128m",
+    run(["docker", "run", "--rm", "--pull=never", "--env-file", "/dev/stdin", "--memory=128m", "--cpus=.15", "--cpu-shares=128",
          "-v", f"{upload}:/data:ro", "rclone/rclone:1.76.0", "copy", "/data",
          "kits:lemo-mods-hb2/mod-parts/kit-covers", "--config", "/dev/null", "--immutable",
-         "--no-traverse", "--transfers", "2", "--retries", "2", "--size-only"], env, 240)
+         "--no-traverse", "--transfers", "1", "--bwlimit", "2M", "--retries", "2", "--size-only"], env, 240)
+    check("cdn")
     run(WEB + ["""
       const crypto=require("crypto"),e=process.env;
       const files=Object.entries(JSON.parse(require("fs").readFileSync(0,"utf8")));
@@ -147,7 +177,7 @@ def push(upload, checks):
              crypto.createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex")!==hash)throw Error();
         }
       }
-      Promise.all([check(),check()]).catch(()=>process.exit(2));
+      check().catch(()=>process.exit(2));
     """], encode(checks), 240)
 
 
@@ -227,9 +257,10 @@ def daily(receipts):
 
 def main():
     os.umask(0o077)
-    require(shutil.disk_usage(ROOT).free > 2*1024**3, "disk pressure")
-    require(int(re.search(r"MemAvailable:\s+(\d+)",Path("/proc/meminfo").read_text())[1])>350000, "memory pressure")
-    require(run(["docker","inspect","lemo-web-1","--format","{{.State.Health.Status}}"]).strip()==b"healthy","web unhealthy")
+    stats = check("start")
+    cpu, batch_limit = limits(stats, time.gmtime(time.time()+28800).tm_hour)
+    healthy("start")
+    report(dict(status="running", stats=stats, cpu=cpu, batchLimit=batch_limit))
     # Reconcile completed commits even if the previous client lost its connection.
     receipts = WORK/"receipts"
     receipts.mkdir(exist_ok=True)
@@ -240,12 +271,16 @@ def main():
             record(pending, rows)
     with tempfile.TemporaryDirectory(dir=WORK) as folder:
         root = Path(folder)
-        rows = scan(root)
+        rows = scan(root, cpu, batch_limit)
         if not rows:
             daily(receipts)
             return
+        require(len(rows) <= batch_limit, "batch limit")
+        check("upload")
         checks, covers = stage(root, rows)
         push(root/"upload", checks)
+        check("publish")
+        healthy("publish")
         pending = receipts/(digest(encode(rows))+".pending")
         atomic(pending, encode(rows))
         expose(covers, checks)
@@ -255,5 +290,30 @@ def main():
         print(json.dumps(dict(batch=batch, inserted=len(rows), objects=len(checks), at=int(time.time()))))
 
 
+def healthy(phase):
+    states = run(["docker", "inspect", "--format", "{{.State.Health.Status}}",
+                  "lemo-web-1", "lemo-pocketbase-1"]).split()
+    if states != [b"healthy", b"healthy"]:
+        raise Deferred(phase, "app_unhealthy", {})
+
+
+def report(event):
+    event["at"] = int(time.time())
+    print(json.dumps(event), flush=True)
+    atomic(WORK/"load.json", encode(event))
+
+
+def cycle():
+    try:
+        main()
+    except Deferred as pause:
+        report(pause.event)
+        return
+    except Exception:
+        report(dict(status="failed"))
+        raise
+    report(dict(status="completed"))
+
+
 if __name__ == "__main__":
-    main()
+    cycle()
