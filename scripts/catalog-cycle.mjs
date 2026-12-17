@@ -1,4 +1,5 @@
 // 单次限量扫描。容器不持有数据库写权限、OSS 密钥或用户数据。
+import {weiboCycle} from "./lib/weibo-cycle.mjs";
 import {domesticCycle} from "./lib/domestic-cycle.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
@@ -77,6 +78,7 @@ function saveFor(r) {
   mkdirSync(dir,{recursive:true});
   return (name,data)=>writeFileSync(dir+"/"+name,data);
 }
+await weiboCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
 await domesticCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
 // 热门线索优先，其次是本轮多站同时出现的同名产品；每四次留一次给积压记录。
 const signals=new Map();

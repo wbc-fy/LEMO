@@ -36,7 +36,7 @@ export async function prepare(row,fetchBytes,save,verifyPage=true){
   return {kit,vendor:row.vendor,info,evidence:html?"page":"catalog",site:sources[k][2],photos,checkedAt:new Date().toISOString()};
 }
 
-export async function buildGallery(id,urls,fetchBytes,save,official=false){
+export async function buildGallery(id,urls,fetchBytes,save,official=false,reviewedPoster=false){
   const photos=[];
   const sharp=(await import("sharp")).default;
   for(const [url,expectedW,expectedH] of urls.slice(0,6)){
@@ -44,10 +44,10 @@ export async function buildGallery(id,urls,fetchBytes,save,official=false){
     globalThis.gc?.();
     const buf=await fetchBytes(url,true),im=sharp(buf,{limitInputPixels:40000000}), meta=await im.metadata();
     const {width,height}=meta;
-    if((!official&&(width!==expectedW||height!==expectedH))||(official&&Math.max(width,height)/Math.min(width,height)>3.2)||Math.max(width,height)<900||Math.min(width,height)<400||!["jpeg","png","webp"].includes(meta.format))continue;
+    if((!official&&(width!==expectedW||height!==expectedH))||(official&&Math.max(width,height)/Math.min(width,height)>(reviewedPoster?10:3.2))||Math.max(width,height)<900||Math.min(width,height)<400||!["jpeg","png","webp"].includes(meta.format))continue;
     const hash=sha(buf);
     if(photos.some(p=>p.sha===hash)) continue;
-    const thumb=await im.rotate().resize({width:400,withoutEnlargement:true}).webp({quality:78}).toBuffer();
+    const thumb=await im.rotate().resize(reviewedPoster&&height>width*3.2?{width:400,height:540,position:"north"}:{width:400,withoutEnlargement:true}).webp({quality:78}).toBuffer();
     const stem=id+"-"+sha(hash+sha(thumb)).slice(0,20),file=stem+"."+(meta.format==="jpeg"?"jpg":meta.format);
     await save(file,buf);
     await save(stem+"-thumb.webp",thumb);
