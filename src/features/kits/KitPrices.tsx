@@ -46,7 +46,7 @@ export function useLatestPrices(rows: Kit[]) {
         });
         for (const row of dailyPrices(batch, now)) {
           const best = platforms.filter(m => row[m]).sort((a, b) => row[a] - row[b])[0];
-          result[row.kit] = money(row[best]) + " 起 · " + markets[best];
+          result[row.kit] = money(row[best]) + " · " + markets[best] + "参考价";
         }
       }
       if (active) setPrices(result);
@@ -93,12 +93,13 @@ export default function KitPrices({ id }: { id: string }) {
   return <>
     <DealerPrices id={id} today={today} stamp={stamp} />
     <section className="lm-product-panel lm-prices" id="kit-prices">
-    <div className="lm-library-head"><h2>各平台最低价</h2><span>每日更新</span></div>
+    <div className="lm-library-head"><h2>平台参考价</h2><span>仅供参考</span></div>
+    <p>数据来自拼多多、淘宝、京东的部分商品报价，可能有遗漏、延迟或误差。请核对款式和优惠条件，以实际结算价为准。</p>
     {rows == null ? <p role="status">{rows === null ? "报价暂时无法加载" : "正在加载报价…"}</p> : <>
       <dl>{platforms.map(m => <div key={m}>
         <dt>{markets[m]}</dt><dd>{money(current?.[m] ?? 0)}</dd>
       </div>)}</dl>
-      <p>{dateLabel(today)} · 仅统计同款在售商品，不含运费和个人优惠。</p>
+      <p>{dateLabel(today)} · 北京时间，按各平台当日已收录的同款报价取低，不含运费和个人优惠。</p>
       <PriceChart key={today} rows={rows} today={today} />
       <details onToggle={event => { if (event.currentTarget.open) setHistory(true); }}>
         <summary>历史价格</summary>
