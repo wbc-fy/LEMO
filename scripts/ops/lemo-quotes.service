@@ -1,0 +1,23 @@
+[Unit]
+Description=LEMO daily model price samples
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lemo-quotes
+Group=lemo-quotes
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/lemo/daily_quotes.py /opt/lemo/.model-sync/quote-pilot /opt/lemo/.model-sync/prices
+TimeoutStartSec=90min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+InaccessiblePaths=-/opt/lemo/.env -/var/lib/docker
+ReadWritePaths=/opt/lemo/.model-sync/quote-pilot /opt/lemo/.model-sync/prices
