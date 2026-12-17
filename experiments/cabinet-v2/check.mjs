@@ -1,0 +1,140 @@
+// 先用 pack.mjs 生成单文件，再运行 node check.mjs 文件路径。只在隔离浏览器中测试。
+import { chromium } from "playwright";
+import { strict as assert } from "node:assert";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+const file = resolve(process.argv[2]);
+const out = await mkdtemp(join(tmpdir(), "lemo-v2-"));
+const browser = await chromium.launch();
+const errors = [];
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+function monitor(p) {
+  p.setDefaultTimeout(10000);
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("request", (r) => {
+    if (/^https?:/.test(r.url())) errors.push(r.url());
+  });
+}
+monitor(page);
+const click = (act, suffix = "") =>
+  page
+    .locator('[data-act="' + act + '"]' + suffix)
+    .first()
+    .click();
+const snap = async (name) => {
+  if (process.argv[3]) await page.screenshot({ path: join(process.argv[3], name + ".png") });
+};
+const choose = async (name) => {
+  const wait = page.waitForEvent("filechooser");
+  await click("pick");
+  await (
+    await wait
+  ).setFiles(fileURLToPath(new URL("../../public/cabinet/" + name + ".webp", import.meta.url)));
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".crop img")?.src.startsWith("data:image/webp;base64,") &&
+      document.querySelector(".crop img").naturalWidth > 0,
+  );
+};
+try {
+  await page.goto(pathToFileURL(file).href);
+  await page.waitForSelector("#hero .art");
+  await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode())));
+  for (const width of [360, 390, 960, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(210);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+    await snap("home" + width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("settings");
+  await snap("settings");
+  await page.fill("#name", "月光模型馆");
+  await page.fill("#intro", "收藏喜欢的机甲与跑车。");
+  await click("down");
+  await click("save");
+  await page.waitForSelector("#notice:not(:empty)");
+  await page.reload();
+  await page.waitForSelector(".title");
+  assert.match(await page.innerText(".title"), /白昼/);
+  assert.match(await page.innerText(".identity"), /月光模型馆/);
+  await click("detail", '[data-id="1"]');
+  await snap("detail");
+  await click("crop");
+  await page.locator("input[type=range]").fill("1.46");
+  await snap("crop");
+  await click("wide");
+  assert.equal(await page.inputValue("input[type=range]"), "1");
+  await click("mobile");
+  assert.equal(await page.inputValue("input[type=range]"), "1.46");
+  const cover = await page.locator('.card[data-id="1"] img').getAttribute("src");
+  const old = await page.locator(".crop img").getAttribute("style");
+  const box = await page.locator(".crop").boundingBox();
+  await page.mouse.move(box.x + 90, box.y + 110);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, box.y + 140);
+  await page.mouse.up();
+  assert.notEqual(await page.locator(".crop img").getAttribute("style"), old);
+  await choose("blue");
+  await page.waitForFunction((src) => document.querySelector(".crop img").src !== src, cover);
+  const alt = await page.locator(".crop img").getAttribute("src");
+  await click("apply");
+  assert.equal((await page.locator('.card[data-id="1"] img').getAttribute("src")) === cover, true);
+  assert.equal((await page.locator("#hero .art").getAttribute("src")) === alt, true);
+  await click("view");
+  await snap("viewer");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await click("detail", '[data-id="1"]');
+  await click("pin");
+  await click("share");
+  await snap("share");
+  const poster = page.waitForEvent("download");
+  await click("poster");
+  assert.ok((await poster).suggestedFilename().endsWith(".png"));
+  const dl = page.waitForEvent("download");
+  await click("export");
+  const dest = join(out, "visitor.html");
+  await (await dl).saveAs(dest);
+  assert.ok(!(await readFile(dest, "utf8")).includes(alt));
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  monitor(guest);
+  await guest.goto(pathToFileURL(dest).href);
+  await guest.waitForSelector(".title");
+  assert.match(await guest.innerText(".identity"), /月光模型馆/);
+  assert.equal(await guest.locator('[data-act="settings"],[data-act="add"]').count(), 0);
+  await guest.locator(".title").click();
+  assert.equal(await guest.locator('[data-act="pin"]').count(), 0);
+  await page.locator('dialog [data-act="preview"]').click();
+  await snap("guest");
+  await click("leave");
+  await click("add");
+  await page.fill("#name", "新机体");
+  const newFile = page.waitForEvent("filechooser");
+  await click("upload");
+  await (await newFile).setFiles(fileURLToPath(new URL("../../public/cabinet/samurai.webp", import.meta.url)));
+  await page.waitForSelector("#newPhoto[src]");
+  await click("create");
+  await click("detail", '[data-id="12"]');
+  await click("pin");
+  assert.match(await page.innerText(".title"), /新机体/);
+  await click("settings");
+  const first = await page.locator(".grip").first().boundingBox();
+  await page.mouse.move(first.x + 12, first.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 12, first.y + 82, { steps: 10 });
+  await page.mouse.up();
+  await click("save");
+  assert.doesNotMatch(await page.innerText(".title"), /新机体/);
+  await click("tab", '[data-id="2"]');
+  await click("set");
+  assert.equal(await page.locator(".card").count(), 4);
+  assert.deepEqual(errors, []);
+  console.log("四种宽度、刷新、排序、分端构图、独立换图、全屏、只读导出、海报均通过");
+} finally {
+  await browser.close();
+  await rm(out, { recursive: true, force: true });
+}
