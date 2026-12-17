@@ -1,4 +1,4 @@
-import { supportsPreference, appearanceInput, asksExtreme } from "./appearance";
+import { preferenceEvidence, appearanceInput, asksExtreme } from "./appearance";
 import { experienceEvidence } from "./review-links";
 import {
   checkedVisualReply,
@@ -187,8 +187,6 @@ export function plannedProvider(
   let step = 0;
   let anchored = false;
   let preferences: string[][] = [];
-  const supported = (excerpt: string) =>
-    !preferences.length || supportsPreference(excerpt, preferences);
   const results: unknown[] = [];
   let conversation: ChatMessage[] = [];
   return {
@@ -314,6 +312,29 @@ export function plannedProvider(
       );
 
       const currentQuestion = conversation.at(-1)?.content ?? "";
+      // 以本轮重新取得的商品说明为准。只有选件线索时，优先核对还提供比较范围的款式。
+      const evidence = new Map(
+        session.citations.map((c) => [
+          c.marker,
+          preferenceEvidence(c.excerpt, preferences),
+        ]),
+      );
+      const scopedOption =
+        asksExtreme(currentQuestion) &&
+        [...evidence].some(
+          ([marker, fact]) =>
+            session.eligible(marker) && fact.option && fact.scope,
+        );
+      const supported = (marker: string) => {
+        const fact = evidence.get(marker);
+        return (
+          !preferences.length ||
+          !!(
+            fact?.supported &&
+            (!scopedOption || fact.matched.length || fact.scope)
+          )
+        );
+      };
       const reference = referencedModels(session.previous, currentQuestion);
       const previousCount = new Set(session.previous.values()).size;
       const hints = conceptHints(conversation.at(-1)?.content ?? "");
@@ -362,7 +383,10 @@ export function plannedProvider(
                             ? "【款" + c.marker.slice(1) + "】"
                             : undefined,
                           required: session.required.has(c.marker),
-                          首选依据可用: supported(c.excerpt),
+                          首选依据可用: supported(c.marker),
+                          偏好核对: preferences.length
+                            ? evidence.get(c.marker)
+                            : undefined,
                           appearance: session.evidence.get(c.sourceId),
                           ...(c.excerpt.includes("〔评")
                             ? {
@@ -440,7 +464,7 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
         messages.push({
           role: "system",
           content:
-            "本轮只要一款。内部比较后仅输出一款，首行 PICK，正文直接以对应【款数字】开头，不另写名称，不提备选。两三句说清可核实的理由与比较局限。不要补充无关的价格、比例和拼装手感。若无符合依据的款，PICK=NONE，仅说明最接近的可核实线索或缺口。",
+            "本轮只要一款。逐条核对偏好核对字段，option 是可选部件，scope 仅是厂商原文中的比较范围，必须说明所比较的是整体还是部位。首选依据可用为 false 的款不选。不得声称唯一，不介绍其他款。内部比较后仅输出一款，首行 PICK，正文直接以对应【款数字】开头，不另写名称，不提备选。两三句说清可核实的理由与比较局限。不要补充无关的价格、比例和拼装手感。若无符合依据的款，PICK=NONE，仅说明最接近的可核实线索或缺口。",
         });
       let raw = "";
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -463,7 +487,7 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
             (pick &&
               (!refs.has(pick) ||
                 !session.citations.some(
-                  (c) => c.marker === pick && supported(c.excerpt),
+                  (c) => c.marker === pick && supported(c.marker),
                 )))
           ) {
             messages.push({
@@ -629,7 +653,7 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
           selected &&
           session.eligible(marker) &&
           (!preferences.length ||
-            (supported(selected.excerpt) && reply.includes("[" + marker + "]")))
+            (supported(selected.marker) && reply.includes("[" + marker + "]")))
             ? marker
             : "";
         if (
@@ -819,6 +843,11 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
                   ),
                 ].slice(0, limit);
             }
+            // 同一特征的多语种同义词偶尔超过上限，只裁剪组内扩展词，不丢掉独立条件。
+            if (Array.isArray(args.traits))
+              args.traits = args.traits.map((group) =>
+                Array.isArray(group) ? [...new Set(group)].slice(0, 12) : group,
+              );
             const look = appearanceInput.safeParse(args);
             if (look.success) {
               // 单一明确的最高级偏好以用户原词为准，避免翻译时把局部特征泛化成整体风格。

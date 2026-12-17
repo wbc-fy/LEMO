@@ -329,8 +329,20 @@ export function catalogTools(
         hits = ranked;
       }
       const rows = hits.map(
-        ({ kit, hits, preview, coverage, related, imageRank, consensus }) => {
-          features.set(kit.id, hits);
+        ({
+          kit,
+          hits,
+          preview,
+          coverage,
+          related,
+          imageRank,
+          consensus,
+          clues,
+        }) => {
+          // 比对时用检索短语定位官网上下文，不写进 matched 或引用。
+          features.set(kit.id, [
+            ...new Set([...clues, ...hits, ...(input.clues ?? [])]),
+          ]);
           evidence.set("kits/" + kit.id, {
             matched: hits,
             imageEvidence: kit.visual,
@@ -363,13 +375,6 @@ export function catalogTools(
           };
         },
       );
-      // 比对时用检索短语定位官网上下文，不写进 matched 或引用。
-      for (const row of hits)
-        features.set(row.kit.id, [
-          ...row.clues,
-          ...row.hits,
-          ...(input.clues ?? []),
-        ]);
       // 避免选型时漏读多项特征同时命中的候选。只补入比对，不指定首选。
       await loadPrices();
 
@@ -667,7 +672,9 @@ export function catalogTools(
       const focused =
         exactTargets.size >= 2 && exactTargets.size === targets.size;
       const supplement =
-        !targets.size && strongest && !args.keys.includes(strongest)
+        !targets.size &&
+        strongest &&
+        (asksExtreme(originalQuestion) || !args.keys.includes(strongest))
           ? [strongest]
           : [];
       // 两款选购限定本轮可引用的候选，避免补充项让下一轮指代变成四选二。点名型号始终保留。

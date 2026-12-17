@@ -115,19 +115,31 @@ export const asksExtreme = (question: string) =>
     question,
   );
 
+export const comparisonScope = (source: string) =>
+  source.match(
+    /\b(?:[a-z]{3,20}est|most|least)\b[^.。・]{0,50}\b(?:in the (?:entire )?(?:series|line)|to date|so far|ever)\b|(?:シリーズ|系列)史上最[^。・]{1,20}/i,
+  )?.[0];
+
 // 首选依据必须来自比对后仍可引用的文字，不能只凭召回时的目录、相似度或提名。
-export function supportsPreference(excerpt: string, traits: string[][]) {
+export function preferenceEvidence(excerpt: string, traits: string[][]) {
   const text = norm(
     excerpt.replace(/(?:档案来源|规格出处|中文检索别名) [^·]+/g, ""),
   );
-  return queryGroups(traits).some(
-    (g) =>
-      g.direct.some((t) => findTerm(text, t) >= 0) ||
-      (g.key === "胸部丰满" &&
-        /(?:two|three|four) different sized chests are included|chest parts can be selected from [^.]{0,55}small[^.]{0,35}large/.test(
-          text,
-        )),
-  );
+  const groups = queryGroups(traits);
+  const matched = groups
+    .filter((g) => g.direct.some((t) => findTerm(text, t) >= 0))
+    .map((g) => g.key);
+  const option = groups.some((g) => g.key === "胸部丰满")
+    ? text.match(
+        /(?:two|three|four) different sized chests are included|chest parts can be selected from [^.]{0,55}small[^.]{0,35}large/,
+      )?.[0]
+    : undefined;
+  return {
+    matched,
+    option,
+    scope: comparisonScope(text),
+    supported: matched.length > 0 || !!option,
+  };
 }
 
 export function lookMatches(
@@ -244,18 +256,14 @@ export function lookMatches(
         (name) => name && proposals.some((t) => compact(name).includes(t)),
       );
     const leads = [...new Set(clues.filter((t) => findTerm(text, t) >= 0))];
-    const comparison = leads.length
-      ? desc.match(
-          /\b(?:[a-z]{3,20}est|most|least)\b[^.。・]{0,50}\b(?:in the (?:entire )?(?:series|line)|to date|so far|ever)\b|(?:シリーズ|系列)史上最[^。・]{1,20}/i,
-        )?.[0]
-      : undefined;
+    const comparison = leads.length ? comparisonScope(desc) : undefined;
     if (comparison) leads.unshift(comparison);
     if (nominated) related.push("型号待核：" + k.name);
     related.push(...leads);
     matches.push({
       nominated,
       clues: leads,
-      comparison: !!comparison && leads.length > 0,
+      comparison: !!comparison,
       kit: k,
       hits: [...hits],
       coverage,
@@ -287,12 +295,6 @@ export function lookMatches(
   return [
     ...new Set([
       ...matches.slice(0, 6),
-      ...matches.filter((r) => r.comparison).slice(0, 2),
-      ...matches.filter((r) => r.nominated).slice(0, 4),
-      ...matches
-        .filter((r) => r.clues.length)
-        .sort((a, b) => b.clues.length - a.clues.length)
-        .slice(0, 3),
       // 分特征补召回，防止高频配色挤掉风格或体型等稀有特征。
       ...groups
         .map((terms) =>
@@ -300,6 +302,12 @@ export function lookMatches(
         )
         .filter((r): r is (typeof matches)[number] => !!r)
         .slice(0, 5),
+      ...matches.filter((r) => r.comparison).slice(0, 2),
+      ...matches.filter((r) => r.nominated).slice(0, 4),
+      ...matches
+        .filter((r) => r.clues.length)
+        .sort((a, b) => b.clues.length - a.clues.length)
+        .slice(0, 3),
       ...matches.slice(6, 10),
       ...neighbors,
       ...matches.slice(10, 16),

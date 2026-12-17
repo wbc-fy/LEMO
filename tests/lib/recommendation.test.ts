@@ -1,10 +1,26 @@
-import { it, expect } from "vitest";
+import { runAgent } from "../../src/lib/agent/orchestrator";
+import {
+  plannedProvider,
+  renderKitNames,
+} from "../../src/lib/knowledge/catalog-planner";
+import { catalogTools } from "../../src/lib/knowledge/catalog-tools";
+import { it, expect, vi } from "vitest";
 import {
   lookMatches,
-  supportsPreference,
+  preferenceEvidence,
 } from "../../src/lib/knowledge/appearance";
 import { compact, type Kit } from "../../src/lib/knowledge/public-index";
-import { renderKitNames } from "../../src/lib/knowledge/catalog-planner";
+const supportsPreference = (text: string, traits: string[][]) =>
+  preferenceEvidence(text, traits).supported;
+it("选件与厂商比较范围分开保留，不把系列极值写成局部实测", () => {
+  const evidence = preferenceEvidence(
+    "The thickest proportions in the series so far. Two different sized chests are included.",
+    [["胸部丰满"]],
+  );
+  expect(evidence.matched).toEqual([]);
+  expect(evidence.scope).toContain("thickest proportions");
+  expect(evidence.option).toContain("two different sized chests");
+});
 
 function robot(name: string, text = ""): Kit {
   return {
@@ -93,11 +109,6 @@ it("同一引用后重复的简称只显示一次", () => {
   ).toBe("机甲少女 辉锤·乙〈白兵战规格〉 [S1] 有选件");
 });
 
-import { catalogTools } from "../../src/lib/knowledge/catalog-tools";
-import { plannedProvider } from "../../src/lib/knowledge/catalog-planner";
-import { runAgent } from "../../src/lib/agent/orchestrator";
-import { vi } from "vitest";
-
 it.each([true, false])(
   "提名只在同版商品页复核且正文引用后才出卡 %s",
   async (confirmed) => {
@@ -135,7 +146,9 @@ it.each([true, false])(
           args: {
             kind: "机甲",
             productType: "拼装",
-            traits: [["巨剑"]],
+            traits: [
+              ["巨剑", ...Array.from({ length: 13 }, (_, i) => "synonym" + i)],
+            ],
             proposals: ["Saber"],
             clues: Array.from({ length: 11 }, (_, i) => "feature" + i),
           },
