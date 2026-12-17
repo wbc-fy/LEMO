@@ -1,6 +1,6 @@
 import "server-only";
 
-import { KAOMOJI_FACES } from "./kaomoji";
+import { KAOMOJI_FACES, variedFace } from "./kaomoji";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // 默认以表情呈现、显式选择表情样式或键帽的字素才移除。保留箭头、勾选等文本符号。
@@ -15,7 +15,10 @@ export function stripEmoji(text: string): string {
 }
 
 /** 流式清理小乐回复。保留分片末尾尚未完整的字素和短括号，等待下一片判定。 */
-export function createReplyStyler() {
+export function createReplyStyler(history: readonly { role: string; content: string }[] = []) {
+  // 仅看本会话最近三条小乐回复，不跨用户保存状态，也不拿用户发的表情凑数。
+  const recent = history.filter((row) => row.role === "assistant").slice(-3).reverse()
+    .map((row) => row.content.trimEnd().replace(/（([^（）]{1,24})）$/, "($1)"));
   let pendingGrapheme = "";
   let pendingFace = "";
   let lastFace = "";
@@ -54,7 +57,7 @@ export function createReplyStyler() {
     },
     finish(completed: boolean): string {
       const tail = read("", true);
-      return completed ? tail + lastFace : tail;
+      return completed ? tail + variedFace(lastFace, recent) : tail;
     },
   };
 }

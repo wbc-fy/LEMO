@@ -361,7 +361,7 @@ export async function POST(req: Request) {
           }
         };
         let text = "";
-        const styler = createReplyStyler();
+        const styler = createReplyStyler(history);
         const sendText = (delta: string) => {
           if (delta) {
             text += delta;

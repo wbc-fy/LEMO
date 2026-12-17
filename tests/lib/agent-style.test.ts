@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { KAOMOJI_LIST } from "@/lib/agent/kaomoji";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 function styleReply(text: string): string {
@@ -76,5 +77,40 @@ describe("小乐回复风格兜底", () => {
     expect(styler.push("")).toBe("");
     expect(styler.finish(true)).toBe("");
     expect(styler.pending()).toBe("");
+  });
+});
+
+describe("小乐随会话变化的颜文字", () => {
+  it("复杂颜文字即使逐字符到达也只保留一次，不影响型号和引用", () => {
+    expect(new Set(KAOMOJI_LIST).size).toBe(KAOMOJI_LIST.length);
+    for (const face of KAOMOJI_LIST) {
+      const styler = createReplyStyler();
+      const text = "RX-78-2 [S1]" + face;
+      expect([...text].map(styler.push).join("") + styler.finish(true)).toBe(text);
+    }
+  });
+
+  it("只在本会话最近三条回复中避重，保留语气且不强行加表情", () => {
+    const assistant = (content: string) => ({ role: "assistant", content });
+    const face = "(≧艸≦*)";
+    const history = [assistant("嗯（≧艸≦*）"), { role: "user", content: "(つ≧▽≦)" }];
+    const reply = (text: string) => {
+      const styler = createReplyStyler(history);
+      return styler.push(text) + styler.finish(true);
+    };
+    expect(reply("好" + face)).toBe("好(๑´ლ`๑)");
+    expect(reply("好(✧ω✧)")).toBe("好(✧ω✧)");
+    expect(reply("好")).toBe("好");
+    expect(styleReply("好" + face)).toBe("好" + face);
+    history.push(assistant("甲"), assistant("乙"), assistant("丙"));
+    expect(reply("好" + face)).toBe("好" + face);
+  });
+
+  it("同组全部用过时选择离现在最久的一次，打断不补表情", () => {
+    const history = ["(；一一)", "(눈_눈)", "(；￣Д￣)"].map((content) => ({ role: "assistant", content }));
+    const styler = createReplyStyler(history);
+    expect(styler.push("诶(눈_눈)") + styler.finish(true)).toBe("诶(；一一)");
+    const stopped = createReplyStyler(history);
+    expect(stopped.push("诶(눈_눈)") + stopped.finish(false)).toBe("诶");
   });
 });

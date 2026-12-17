@@ -51,6 +51,11 @@ describe("小乐上下文", () => {
 });
 
 describe("颜文字单一真相源", () => {
+  it("聊天风格由原则引导，不嵌入用户问答脚本", () => {
+    expect(XIAOLE_VOICE).toContain("女性模友");
+    expect(XIAOLE_VOICE).not.toMatch(/玩家说“|玩家问“|小乐答|用户说，/);
+  });
+
   it("提示词列出了 kaomoji.ts 里的全部颜文字", () => {
     for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).toContain(face);
   });
