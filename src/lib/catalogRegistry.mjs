@@ -59,18 +59,18 @@ export const sources = {
 const groups = `万代|Bandai|Bandai Hobby|Bandai Spirits|BANDAI SPIRITS: Hobby|BANDAI SPIRITS: Ichibansho|BANDAI SPIRITS: Tamashii Nations|BANDAI SPIRITS: Banpresto|BANDAI: Shokugan|Tamashii Nations|Banpresto
 寿屋|Kotobukiya|KOTOBUKIYA US ONLINE
 大漫匠|AniMester
-和模线|和模線（Hemoxian）
-摩动核|摩動核
+和模线|和模線（Hemoxian）|和模線|Hemoxian
+摩动核|摩動核|Motor Nuclear|摩動核 Motor Nuclear
 酋长大陆|酋長大陸|Sheik Mainland
 模寿|Moshow|Moshow 模寿
 蜗之壳|Snail Shell|蝸之殻スタジオ（スネイルシェルスタジオ）
 藏玩阁|Cang Toys|蔵玩閣（Cang-Toys）
-藏道模型|蔵道模型|蔵道模型 CangDao Model|Cangdao
-将魂姬|将魂姫 MS General
+藏道模型|CangDao Model|蔵道模型|蔵道模型 CangDao Model|Cangdao
+将魂姬|将魂姫 MS General|MS General
 御模道|御模道（Eastern Model/E-Model）
 橘猫工业|橘猫工業（オレンジキャットインダストリー）
 无限维度|Infinite Dimension
-无限新星|IN ERA+
+无限新星|IN ERA+|IN ERA
 Hot Toys|Hot Toys（ホットトイズ）
 Good Smile|Good Smile Company
 threezero
@@ -111,6 +111,10 @@ Claynel
 Morstorm
 Storm Collectibles
 SNAA|SNAA Model
+机甲之城|Mechanicore|Mechanicore（機甲の城）|機甲の城 Mechanicore
+机核工业|Mecha Core Industry|Mecha Core Industry 機核工業
+核诚治造|Earnestcore Craft|核誠治造（Earnestcore Craft）
+铁创模型|鉄創模型
 吞时工作室|Tunshi Studio
 Hobby Sakura
 FondJoy

@@ -5,7 +5,7 @@ import {sources,brands} from "../src/lib/catalogRegistry.mjs";
 import {indexCatalog,normalizeProduct} from "./lib/catalog-index.mjs";
 import {prepare,rowId,shortlist} from "./lib/catalog-prepare.mjs";
 import {downloader} from "./lib/catalog-download.mjs";
-import {companies,makerPages} from "../src/lib/modelSync.ts";
+import {focusQueue,modelFocus} from "./lib/model-focus.mjs";
 
 const args=process.argv.slice(2);
 const opt=(name,def)=>args.find(s=>s.startsWith("--"+name+"="))?.split("=")[1]??def;
@@ -60,18 +60,21 @@ async function run(){
   const done=new Set(state.products.map(r=>r.kit.id));
   const used=new Set(state.products.map(r=>r.kit.sourceUrl));
   if(!args.includes("--retry-review")) for(const r of state.review)done.add(r.id);
-  const skip=new Set([...Object.keys(companies),...Object.keys(makerPages),"万代","寿屋","藏玩阁","摩动核"]);
+  // 独立采集器覆盖不到的发行版本也进入私有审核，发布仍受来源及逐款版本绑定约束。
   const filter=opt("brand","");
   if(filter&&!brands.includes(filter)) throw Error("未知厂商");
-  const groups=shortlist(rows.filter(r=>keys.includes(r.k)&&!used.has(r.page)&&(!filter||r.brand===filter)&&!done.has(rowId(r))),skip);
+  const groups=shortlist(rows.filter(r=>keys.includes(r.k)&&!used.has(r.page)&&(!filter||r.brand===filter)&&!done.has(rowId(r))),new Set());
   const totals=new Map();
   for(const r of state.products) totals.set(r.kit.brand,(totals.get(r.kit.brand)||0)+1);
   groups.sort((a,b)=>(totals.get(a[0].brand)||0)-(totals.get(b[0].brand)||0));
+  const queue=focusQueue(groups);
+  await save(resolve(root,"catalog-queue.json"),queue.map(r=>({
+    id:rowId(r),brand:r.brand,name:r.name,page:r.page,productType:r.productType,...modelFocus(r)
+  })));
   let attempts=0;
   // 每轮按厂商轮转，不让单个大厂耗尽下载预算。
-  while(groups.length&&attempts<limit){
-    const group=groups.shift(),r=group.shift();
-    if(group.length) groups.push(group);
+  for(const r of queue){
+    if(attempts>=limit)break;
     const id=rowId(r);
     if(done.has(id)) continue;
     attempts++;
@@ -91,6 +94,7 @@ async function run(){
   state.errors=failures;
   await save(file,state);
   const summary={updated:state.updated,raw:pages.reduce((n,[,a])=>n+a.length,0),
+    queued:queue.length,domestic:queue.filter(r=>modelFocus(r)?.domestic).length,
     candidates:rows.length,ready:rows.filter(r=>!r.issue).length,added:state.products.length-count,
     prepared:state.products.length,errors:failures.length,manufacturers:[]};
   for(const [brand,items] of Object.entries(Object.groupBy(rows,r=>r.brand))){

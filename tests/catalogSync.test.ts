@@ -67,3 +67,12 @@ it("补充目录限制来源、厂商和等级，不能透传第三方图片或�
   const image="https://kotobukiya-us.com/cdn/shop/files/demo.jpg?v=123&width=400";
   expect(collectedSchema.safeParse({kit:koto,image}).success).toBe(true);
 });
+
+it("日文目录的定金和尾款不算版本，明确配色和未知选项仍分开复核",()=>{
+  const issue=(variants:string[])=>candidate("toy",{...sample,variants})?.issue;
+  expect(issue(["予約金","全額(未定）"])).toBe("");
+  expect(issue(["全額","残金（予約金支払い済の方専用）","予約金"])).toBe("");
+  expect(issue(["残金（予約金支払い後限定）","全額（予約期間限定）"])).toBe("");
+  expect(issue(["全額（赤）","全額（白）"])).toBe("版本待拆分");
+  expect(issue(["Deposit | Standard","Full Payment | Deluxe"])).toBe("版本待拆分");
+});
